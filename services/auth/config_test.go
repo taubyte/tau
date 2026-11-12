@@ -4,13 +4,12 @@ import (
 	"context"
 	"errors"
 	"testing"
-	"time"
 
 	"connectrpc.com/connect"
 	"github.com/stretchr/testify/require"
 
 	"github.com/taubyte/tau/core/kvdb"
-	kvdbmock "github.com/taubyte/tau/pkg/kvdb/mock"
+	"github.com/taubyte/tau/p2p/peer/peertest"
 	authv2 "github.com/taubyte/tau/pkg/proto/gen/tau/auth/v2"
 	"github.com/taubyte/tau/services/auth/password"
 )
@@ -53,27 +52,16 @@ func TestConfigDefaultsAndRefusals(t *testing.T) {
 	}
 }
 
-func TestOptionsRefuseNil(t *testing.T) {
-	h := newHost(t, newMocknet(t))
-	db, err := kvdbmock.New().New(nil, "a", 0)
-	require.NoError(t, err)
-	for _, o := range []Option{
-		withUsers(nil, newVault(), Config{Issuer: "x"}),
-		withUsers(db, newVault(), Config{}),
-		withForges(nil),
-		withHTTPClient(nil),
-		withClock(nil),
-		withIdentity(nil),
+// Start refuses a config it could not serve rather than start half of it.
+func TestStartRefusesAConfigItCannotServe(t *testing.T) {
+	for name, cfg := range map[string]hostConfig{
+		"a forge app no forge serves": {Auth: Config{Forges: []ForgeApp{{Host: "nobody.example", ClientID: "c"}}}},
+		"a sign-up mode":              {Auth: Config{SignUp: "sometimes"}},
 	} {
-		_, err := build(h, o)
-		require.Error(t, err)
+		n := newNode(t, peertest.Net(t), shared{})
+		n.auth = cfg
+		require.Error(t, New().Start(t.Context(), n), name)
 	}
-	// A forge app on a host no driver serves, or with no registry at all.
-	_, err = build(h, withUsers(db, newVault(), Config{Issuer: "x", Forges: []ForgeApp{{Host: "h", ClientID: "c"}}}))
-	require.Error(t, err)
-	f := newFx(t)
-	_, err = build(h, withUsers(db, newVault(), Config{Issuer: "x", Forges: []ForgeApp{{Host: "nobody.example", ClientID: "c"}}}), withForges(f.reg))
-	require.Error(t, err)
 }
 
 func TestUsersIdentityAdmits(t *testing.T) {
@@ -87,35 +75,35 @@ func TestUsersIdentityAdmits(t *testing.T) {
 	}
 
 	// A stranger on an invite-only cloud.
-	a := admit(&authv2.Caller{Forge: testHost, Subject: "42", Login: "alice"})
+	a := admit(&authv2.Caller{Forge: f.forge.host, Subject: "42", Login: "alice"})
 	require.False(t, a.GetAdmitted())
 	require.Contains(t, a.GetReason(), "sign in")
 
 	// A caller carrying a valid tau token is a user, whatever forge account.
-	a = admit(&authv2.Caller{Forge: testHost, Subject: "42", Token: f.adminToken()})
+	a = admit(&authv2.Caller{Forge: f.forge.host, Subject: "42", Token: f.adminToken()})
 	require.True(t, a.GetAdmitted())
 
 	// A bad token is a refusal with a reason, not an error.
-	a = admit(&authv2.Caller{Forge: testHost, Subject: "42", Token: "garbage"})
+	a = admit(&authv2.Caller{Forge: f.forge.host, Subject: "42", Token: "garbage"})
 	require.False(t, a.GetAdmitted())
 	require.Contains(t, a.GetReason(), "sign in again")
 
 	// A forge identity linked to a user is admitted without a tau token.
 	u, err := f.s.create(ctx, newUser{Name: "alice"})
 	require.NoError(t, err)
-	require.NoError(t, f.s.link(ctx, u.ID, testHost, "42", "alice"))
-	require.True(t, admit(&authv2.Caller{Forge: testHost, Subject: "42"}).GetAdmitted())
+	require.NoError(t, f.s.link(ctx, u.ID, f.forge.host, "42", "alice"))
+	require.True(t, admit(&authv2.Caller{Forge: f.forge.host, Subject: "42"}).GetAdmitted())
 
 	// Open sign-up admits anyone the forge vouched for.
 	f.s.cfg.SignUp = SignUpOpen
-	require.True(t, admit(&authv2.Caller{Forge: testHost, Subject: "99"}).GetAdmitted())
+	require.True(t, admit(&authv2.Caller{Forge: f.forge.host, Subject: "99"}).GetAdmitted())
 
 	// A store that cannot answer is an error, never a refusal.
 	f.s.cfg.SignUp = SignUpInvite
 	f.s.store.db = &failing{Instance: f.db, fail: true}
-	_, err = f.identity().Admit(ctx, req(&authv2.Caller{Forge: testHost, Subject: "77"}, ""))
+	_, err = f.identity().Admit(ctx, req(&authv2.Caller{Forge: f.forge.host, Subject: "77"}, ""))
 	require.Error(t, err)
-	_, err = f.identity().Admit(ctx, req(&authv2.Caller{Forge: testHost, Subject: "77", Token: "tau_000000000000000000000000_x"}, ""))
+	_, err = f.identity().Admit(ctx, req(&authv2.Caller{Forge: f.forge.host, Subject: "77", Token: "tau_000000000000000000000000_x"}, ""))
 	require.Error(t, err)
 
 	got, err := AdmitAll{}.Admit(ctx, Caller{})
@@ -174,15 +162,15 @@ func TestStoreOutagesAreErrors(t *testing.T) {
 	require.NoError(t, err)
 	f.forge.give("tok", identity("5", "eve"))
 	v, c := binding()
-	az, err := f.sessions().Authorize(ctx, req(&authv2.AuthorizeRequest{Provider: testHost, RedirectUri: loopback, BindingChallenge: c}, ""))
+	az, err := f.sessions().Authorize(ctx, req(&authv2.AuthorizeRequest{Provider: f.forge.host, RedirectUri: loopback, BindingChallenge: c}, ""))
 	require.NoError(t, err)
-	cd, state := f.oauth.approve(az.Msg.GetUrl(), "tok")
-	dev, err := f.sessions().DeviceStart(ctx, req(&authv2.DeviceStartRequest{Provider: testHost}, ""))
+	cd, state := f.forge.approve(az.Msg.GetUrl(), "tok")
+	dev, err := f.sessions().DeviceStart(ctx, req(&authv2.DeviceStartRequest{Provider: f.forge.host}, ""))
 	require.NoError(t, err)
 
 	db := &failing{Instance: f.db}
-	f.s.store.db = db
-	other := newTestService(t, withUsers(db, f.vault, f.s.cfg), withForges(f.reg), withClock(func() time.Time { return f.now }))
+	f.s.store.db, f.db = db, db
+	other := f.peer()
 
 	calls := map[string]func() error{
 		"login": func() error {
@@ -207,19 +195,19 @@ func TestStoreOutagesAreErrors(t *testing.T) {
 			return err
 		},
 		"authorize": func() error {
-			_, err := f.sessions().Authorize(ctx, req(&authv2.AuthorizeRequest{Provider: testHost, RedirectUri: loopback, BindingChallenge: c}, ""))
+			_, err := f.sessions().Authorize(ctx, req(&authv2.AuthorizeRequest{Provider: f.forge.host, RedirectUri: loopback, BindingChallenge: c}, ""))
 			return err
 		},
 		"device start": func() error {
-			_, err := f.sessions().DeviceStart(ctx, req(&authv2.DeviceStartRequest{Provider: testHost}, ""))
+			_, err := f.sessions().DeviceStart(ctx, req(&authv2.DeviceStartRequest{Provider: f.forge.host}, ""))
 			return err
 		},
 		"device poll": func() error {
-			_, err := f.sessions().DevicePoll(ctx, req(&authv2.DevicePollRequest{Provider: testHost, DeviceCode: dev.Msg.GetDeviceCode()}, ""))
+			_, err := f.sessions().DevicePoll(ctx, req(&authv2.DevicePollRequest{Provider: f.forge.host, DeviceCode: dev.Msg.GetDeviceCode()}, ""))
 			return err
 		},
 		"pasted": func() error {
-			_, err := f.sessions().Pasted(ctx, req(&authv2.PastedRequest{Provider: testHost, Token: "tok", Invite: inv.Msg.GetCode()}, ""))
+			_, err := f.sessions().Pasted(ctx, req(&authv2.PastedRequest{Provider: f.forge.host, Token: "tok", Invite: inv.Msg.GetCode()}, ""))
 			return err
 		},
 		"list users": func() error { _, err := f.users().ListUsers(ctx, req(&authv2.ListUsersRequest{}, admin)); return err },

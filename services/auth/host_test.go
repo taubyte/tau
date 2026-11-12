@@ -18,14 +18,19 @@ import (
 	"github.com/taubyte/tau/services/auth/projects"
 )
 
-// node is what auth starts on: a peer, its root, the databases it shares and the
-// raft groups it opens, what runs beside it, and the config an operator wrote.
+// node is what auth starts on: a peer, its root, its clock, the databases it
+// shares and the raft groups it opens, what runs beside it, the nodes discovery
+// names, and auth's section of the config an operator wrote.
 type node struct {
 	peer.Node
 	*service.Served
 	root    string
+	now     func() time.Time
+	auth    hostConfig
+	finds   *finding
 	running []service.Running
-	config  func(into any) error
+	// config, when set, is how reading any config goes instead.
+	config func(into any) error
 }
 
 func (n *node) Peer() peer.Node            { return n.Node }
@@ -33,20 +38,34 @@ func (n *node) Running() []service.Running { return n.running }
 func (n *node) Root() string               { return n.root }
 func (*node) Cloud() string                { return "auth-test" }
 func (*node) Region() string               { return "" }
-func (*node) Now() time.Time               { return time.Now() }
-func (n *node) Config(into any) error {
-	if n.config == nil {
-		return nil
+func (n *node) Now() time.Time {
+	if n.now != nil {
+		return n.now()
 	}
-	return n.config(into)
+	return time.Now()
+}
+func (n *node) Config(into any) error {
+	if n.config != nil {
+		return n.config(into)
+	}
+	if c, ok := into.(*hostConfig); ok {
+		*c = n.auth
+	}
+	return nil
 }
 
-// shared is a node's databases.
-type shared struct{ err error }
+// shared is a node's databases: one store for every name, or a fresh one each.
+type shared struct {
+	db  kvdb.Instance
+	err error
+}
 
 func (s shared) Database(name string) (kvdb.Instance, error) {
 	if s.err != nil {
 		return nil, s.err
+	}
+	if s.db != nil {
+		return s.db, nil
 	}
 	return kvdbmock.New().New(nil, name, 0)
 }
@@ -56,7 +75,8 @@ func newNode(t *testing.T, mn *peer.Mocknet, running ...any) *node {
 	t.Helper()
 	p := mn.Mock(t.Context())
 	t.Cleanup(p.Close)
-	n := &node{Node: p, root: t.TempDir(), Served: service.NewServed(p.ID(), nil, rpc.Retry{For: 50 * time.Millisecond})}
+	n := &node{Node: p, root: t.TempDir(), finds: &finding{}}
+	n.Served = service.NewServed(p.ID(), n.finds, rpc.Retry{For: 50 * time.Millisecond})
 	for _, r := range append(running, raft.MockGroups{}) {
 		n.running = append(n.running, service.Running{Service: r})
 	}
@@ -95,13 +115,8 @@ func TestTheProjectTableIsAuthsOwnBesideIt(t *testing.T) {
 	require.Equal(t, rec, held, "the link landed in auth's own table, with no client between")
 }
 
-func TestAuthWithNoStoreKeepsNoTable(t *testing.T) {
-	mn := peertest.Net(t)
-	p := mn.Mock(t.Context())
-	t.Cleanup(p.Close)
-	s, err := build(p.Host())
-	require.NoError(t, err)
-	require.Nil(t, s.Projects())
+func TestAuthKeepsNoTableUntilItStarts(t *testing.T) {
+	require.Nil(t, New().Projects())
 }
 
 func TestAuthTakesTheIdentityItsNodeGivesIt(t *testing.T) {

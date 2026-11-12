@@ -58,17 +58,7 @@ func (s *Service) signedIn(ctx context.Context, h http.Header) (*principal, erro
 
 type sessionHandler struct{ s *Service }
 
-func (h *sessionHandler) ready() error {
-	if h.s.store == nil {
-		return errNoUsers
-	}
-	return nil
-}
-
 func (h *sessionHandler) Providers(ctx context.Context, _ *connect.Request[authv2.ProvidersRequest]) (*connect.Response[authv2.ProvidersResponse], error) {
-	if err := h.ready(); err != nil {
-		return nil, err
-	}
 	return connect.NewResponse(&authv2.ProvidersResponse{Providers: h.s.providerList(), Password: true}), nil
 }
 
@@ -76,9 +66,6 @@ func (h *sessionHandler) Providers(ctx context.Context, _ *connect.Request[authv
 var errLogin = connect.NewError(connect.CodeUnauthenticated, errors.New("auth: the name or the password is wrong"))
 
 func (h *sessionHandler) Login(ctx context.Context, req *connect.Request[authv2.LoginRequest]) (*connect.Response[authv2.SignedIn], error) {
-	if err := h.ready(); err != nil {
-		return nil, err
-	}
 	u, err := h.s.byName(ctx, req.Msg.GetName())
 	switch {
 	case errors.Is(err, ErrNotFound):
@@ -103,9 +90,6 @@ func (h *sessionHandler) Login(ctx context.Context, req *connect.Request[authv2.
 }
 
 func (h *sessionHandler) Refresh(ctx context.Context, req *connect.Request[authv2.RefreshRequest]) (*connect.Response[authv2.SignedIn], error) {
-	if err := h.ready(); err != nil {
-		return nil, err
-	}
 	sess, err := h.s.refresh(ctx, req.Msg.GetRefreshToken())
 	if err != nil {
 		return nil, err
@@ -114,9 +98,6 @@ func (h *sessionHandler) Refresh(ctx context.Context, req *connect.Request[authv
 }
 
 func (h *sessionHandler) Logout(ctx context.Context, req *connect.Request[authv2.LogoutRequest]) (*connect.Response[authv2.LogoutResponse], error) {
-	if err := h.ready(); err != nil {
-		return nil, err
-	}
 	// The access token the call carries is revoked too, when it has one.
 	if p, err := h.s.caller(ctx, req.Header()); err == nil && !p.apiKey {
 		if err := h.s.store.revoke(ctx, revokedAccess, p.tokenID, h.s.now(), p.expires); err != nil {
@@ -135,9 +116,6 @@ func (h *sessionHandler) Logout(ctx context.Context, req *connect.Request[authv2
 }
 
 func (h *sessionHandler) Authorize(ctx context.Context, req *connect.Request[authv2.AuthorizeRequest]) (*connect.Response[authv2.AuthorizeResponse], error) {
-	if err := h.ready(); err != nil {
-		return nil, err
-	}
 	resp, err := h.s.authorize(ctx, req.Msg)
 	if err != nil {
 		return nil, err
@@ -146,9 +124,6 @@ func (h *sessionHandler) Authorize(ctx context.Context, req *connect.Request[aut
 }
 
 func (h *sessionHandler) Exchange(ctx context.Context, req *connect.Request[authv2.ExchangeRequest]) (*connect.Response[authv2.SignedIn], error) {
-	if err := h.ready(); err != nil {
-		return nil, err
-	}
 	as, err := h.s.signedIn(ctx, req.Header())
 	if err != nil {
 		return nil, err
@@ -161,9 +136,6 @@ func (h *sessionHandler) Exchange(ctx context.Context, req *connect.Request[auth
 }
 
 func (h *sessionHandler) DeviceStart(ctx context.Context, req *connect.Request[authv2.DeviceStartRequest]) (*connect.Response[authv2.DeviceStartResponse], error) {
-	if err := h.ready(); err != nil {
-		return nil, err
-	}
 	resp, err := h.s.deviceStart(ctx, req.Msg)
 	if err != nil {
 		return nil, err
@@ -172,9 +144,6 @@ func (h *sessionHandler) DeviceStart(ctx context.Context, req *connect.Request[a
 }
 
 func (h *sessionHandler) DevicePoll(ctx context.Context, req *connect.Request[authv2.DevicePollRequest]) (*connect.Response[authv2.DevicePollResponse], error) {
-	if err := h.ready(); err != nil {
-		return nil, err
-	}
 	as, err := h.s.signedIn(ctx, req.Header())
 	if err != nil {
 		return nil, err
@@ -187,9 +156,6 @@ func (h *sessionHandler) DevicePoll(ctx context.Context, req *connect.Request[au
 }
 
 func (h *sessionHandler) Pasted(ctx context.Context, req *connect.Request[authv2.PastedRequest]) (*connect.Response[authv2.SignedIn], error) {
-	if err := h.ready(); err != nil {
-		return nil, err
-	}
 	if req.Msg.GetToken() == "" {
 		return nil, invalid("no token")
 	}
@@ -205,9 +171,6 @@ func (h *sessionHandler) Pasted(ctx context.Context, req *connect.Request[authv2
 }
 
 func (h *sessionHandler) Renew(ctx context.Context, req *connect.Request[authv2.RenewRequest]) (*connect.Response[authv2.ForgeToken], error) {
-	if err := h.ready(); err != nil {
-		return nil, err
-	}
 	if _, err := h.s.caller(ctx, req.Header()); err != nil {
 		return nil, err
 	}
@@ -219,9 +182,6 @@ func (h *sessionHandler) Renew(ctx context.Context, req *connect.Request[authv2.
 }
 
 func (h *sessionHandler) Whoami(ctx context.Context, req *connect.Request[authv2.WhoamiRequest]) (*connect.Response[authv2.User], error) {
-	if err := h.ready(); err != nil {
-		return nil, err
-	}
 	p, err := h.s.caller(ctx, req.Header())
 	if err != nil {
 		return nil, err
@@ -237,9 +197,6 @@ type userHandler struct{ s *Service }
 
 // as is the caller; admin says they must be an admin.
 func (h *userHandler) as(ctx context.Context, hd http.Header, admin bool) (user, error) {
-	if h.s.store == nil {
-		return user{}, errNoUsers
-	}
 	p, err := h.s.caller(ctx, hd)
 	if err != nil {
 		return user{}, err

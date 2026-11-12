@@ -55,8 +55,6 @@ func (u user) can(c string) bool {
 	}
 }
 
-var errNoUsers = connect.NewError(connect.CodeFailedPrecondition, errors.New("auth: this node keeps no users"))
-
 func newID() string {
 	b := make([]byte, 16)
 	rand.Read(b)

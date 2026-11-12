@@ -1,7 +1,6 @@
 package auth
 
 import (
-	"errors"
 	"testing"
 	"time"
 
@@ -38,33 +37,33 @@ func TestTheAdminWaitsForItsPasswordInTheVault(t *testing.T) {
 	f := newFx(t)
 	ctx := t.Context()
 	logs := observeLogs(f.s)
-	phc := f.vault.m[AdminSecret]
-	delete(f.vault.m, AdminSecret)
-	_, err := f.sessions().Login(ctx, req(&authv2.LoginRequest{Name: "root", Password: f.adminP}, ""))
+	phc, err := f.vault.Get(ctx, AdminSecret)
+	require.NoError(t, err)
+	require.NoError(t, f.vault.Delete(ctx, AdminSecret))
+	_, err = f.sessions().Login(ctx, req(&authv2.LoginRequest{Name: "root", Password: f.adminP}, ""))
 	require.Equal(t, connect.CodeNotFound, code(t, err))
 	require.ErrorContains(t, err, "the admin has no password in the secrets service yet")
 	requireOneLog(t, logs, zapcore.WarnLevel, "admin password has not been initialized in the secrets service", AdminSecret)
 
-	f.vault.fail = errors.New("no quorum")
-	_, err = f.sessions().Login(ctx, req(&authv2.LoginRequest{Name: "root", Password: f.adminP}, ""))
-	require.Equal(t, connect.CodeUnavailable, code(t, err))
-	require.ErrorContains(t, err, "the admin cannot sign in until the secrets service answers")
-	requireOneLog(t, logs, zapcore.ErrorLevel, "reading secret", AdminSecret, "no quorum")
-	f.vault.fail = nil
-
-	f.vault.m[AdminSecret] = []byte("plaintext")
+	require.NoError(t, f.vault.Set(ctx, AdminSecret, []byte("plaintext")))
 	_, err = f.sessions().Login(ctx, req(&authv2.LoginRequest{Name: "root", Password: f.adminP}, ""))
 	require.Equal(t, connect.CodeFailedPrecondition, code(t, err))
 	require.ErrorContains(t, err, "is not a hash")
 	require.NotContains(t, requireOneLog(t, logs, zapcore.ErrorLevel, "is not a password hash", AdminSecret), "plaintext")
 
-	f.vault.m[AdminSecret] = phc
+	require.NoError(t, f.vault.Set(ctx, AdminSecret, phc))
 	_, err = f.sessions().Login(ctx, req(&authv2.LoginRequest{Name: "root", Password: "wrong password"}, ""))
 	require.Equal(t, connect.CodeUnauthenticated, code(t, err))
 	require.Zero(t, logs.Len())
 	_, err = f.sessions().Login(ctx, req(&authv2.LoginRequest{Name: "root", Password: f.adminP}, ""))
 	require.NoError(t, err)
 	require.Zero(t, logs.Len())
+
+	f.outage()
+	_, err = f.sessions().Login(ctx, req(&authv2.LoginRequest{Name: "root", Password: f.adminP}, ""))
+	require.Equal(t, connect.CodeUnavailable, code(t, err))
+	require.ErrorContains(t, err, "the admin cannot sign in until the secrets service answers")
+	requireOneLog(t, logs, zapcore.ErrorLevel, "reading secret", AdminSecret)
 }
 
 func TestBuiltinAdminLogsInAndIsNeverStored(t *testing.T) {
@@ -372,7 +371,7 @@ func TestRefreshAndLogout(t *testing.T) {
 func TestTokensVerifyAcrossNodes(t *testing.T) {
 	f := newFx(t)
 	tok := f.adminToken()
-	other := newTestService(t, withUsers(f.db, f.vault, f.s.cfg), withForges(f.reg), withClock(func() time.Time { return f.now }))
+	other := f.peer()
 	who, err := (&sessionHandler{other}).Whoami(t.Context(), req(&authv2.WhoamiRequest{}, tok))
 	require.NoError(t, err)
 	require.Equal(t, AdminID, who.Msg.GetId())
@@ -389,9 +388,7 @@ func TestTokensVerifyAcrossNodes(t *testing.T) {
 	require.NoError(t, err)
 
 	// A token from another cloud does not verify here.
-	cfg := f.s.cfg
-	cfg.Issuer = "tau:elsewhere"
-	elsewhere := newTestService(t, withUsers(f.db, f.vault, cfg), withForges(f.reg), withClock(func() time.Time { return f.now }))
+	elsewhere := f.peer(func(c *Config) { c.Issuer = "tau:elsewhere" })
 	foreign, err := (&sessionHandler{elsewhere}).Login(t.Context(), req(&authv2.LoginRequest{Name: "root", Password: f.adminP}, ""))
 	require.NoError(t, err)
 	_, err = f.sessions().Whoami(t.Context(), req(&authv2.WhoamiRequest{}, foreign.Msg.GetSession().GetAccessToken()))
@@ -422,27 +419,27 @@ func TestInvites(t *testing.T) {
 
 	// Redeemed by a pasted sign-in: the new user has the invite's role.
 	f.forge.give("alice-token", identity("1", "alice"))
-	in, err := f.sessions().Pasted(ctx, req(&authv2.PastedRequest{Provider: testHost, Token: "alice-token", Invite: inv.Msg.GetCode()}, ""))
+	in, err := f.sessions().Pasted(ctx, req(&authv2.PastedRequest{Provider: f.forge.host, Token: "alice-token", Invite: inv.Msg.GetCode()}, ""))
 	require.NoError(t, err)
 	require.Equal(t, authv2.Role_ROLE_ADMIN, in.Msg.GetSession().GetUser().GetRole())
 
 	// Used once, it admits no one else.
 	f.forge.give("bob-token", identity("2", "bob"))
-	_, err = f.sessions().Pasted(ctx, req(&authv2.PastedRequest{Provider: testHost, Token: "bob-token", Invite: inv.Msg.GetCode()}, ""))
+	_, err = f.sessions().Pasted(ctx, req(&authv2.PastedRequest{Provider: f.forge.host, Token: "bob-token", Invite: inv.Msg.GetCode()}, ""))
 	require.Equal(t, connect.CodePermissionDenied, code(t, err))
 
 	// An expired invite is refused; a deleted one too.
 	inv2, err := f.users().CreateInvite(ctx, req(&authv2.CreateInviteRequest{TtlSeconds: 60}, admin))
 	require.NoError(t, err)
 	f.now = f.now.Add(time.Minute)
-	_, err = f.sessions().Pasted(ctx, req(&authv2.PastedRequest{Provider: testHost, Token: "bob-token", Invite: inv2.Msg.GetCode()}, ""))
+	_, err = f.sessions().Pasted(ctx, req(&authv2.PastedRequest{Provider: f.forge.host, Token: "bob-token", Invite: inv2.Msg.GetCode()}, ""))
 	require.Equal(t, connect.CodePermissionDenied, code(t, err))
 	admin = f.adminToken()
 	inv3, err := f.users().CreateInvite(ctx, req(&authv2.CreateInviteRequest{}, admin))
 	require.NoError(t, err)
 	_, err = f.users().DeleteInvite(ctx, req(&authv2.UserRequest{Id: inv3.Msg.GetId()}, admin))
 	require.NoError(t, err)
-	_, err = f.sessions().Pasted(ctx, req(&authv2.PastedRequest{Provider: testHost, Token: "bob-token", Invite: inv3.Msg.GetCode()}, ""))
+	_, err = f.sessions().Pasted(ctx, req(&authv2.PastedRequest{Provider: f.forge.host, Token: "bob-token", Invite: inv3.Msg.GetCode()}, ""))
 	require.Equal(t, connect.CodePermissionDenied, code(t, err))
 	_, err = f.users().ListInvites(ctx, req(&authv2.Empty{}, member))
 	require.Error(t, err)
@@ -450,59 +447,9 @@ func TestInvites(t *testing.T) {
 	require.Error(t, err)
 }
 
-func TestNoStoreAnswersAdmissionOnly(t *testing.T) {
-	s := newTestService(t)
-	_, err := (&sessionHandler{s}).Providers(t.Context(), req(&authv2.ProvidersRequest{}, ""))
-	require.Equal(t, connect.CodeFailedPrecondition, code(t, err))
-	_, err = (&userHandler{s}).ListUsers(t.Context(), req(&authv2.ListUsersRequest{}, "x"))
-	require.Equal(t, connect.CodeFailedPrecondition, code(t, err))
-	_, err = (&identityHandler{s}).Verify(t.Context(), req(&authv2.VerifyRequest{Token: "x"}, ""))
-	require.Equal(t, connect.CodeFailedPrecondition, code(t, err))
-	for _, h := range []func() error{
-		func() error {
-			_, err := (&sessionHandler{s}).Login(t.Context(), req(&authv2.LoginRequest{}, ""))
-			return err
-		},
-		func() error {
-			_, err := (&sessionHandler{s}).Refresh(t.Context(), req(&authv2.RefreshRequest{}, ""))
-			return err
-		},
-		func() error {
-			_, err := (&sessionHandler{s}).Logout(t.Context(), req(&authv2.LogoutRequest{}, ""))
-			return err
-		},
-		func() error {
-			_, err := (&sessionHandler{s}).Authorize(t.Context(), req(&authv2.AuthorizeRequest{}, ""))
-			return err
-		},
-		func() error {
-			_, err := (&sessionHandler{s}).Exchange(t.Context(), req(&authv2.ExchangeRequest{}, ""))
-			return err
-		},
-		func() error {
-			_, err := (&sessionHandler{s}).DeviceStart(t.Context(), req(&authv2.DeviceStartRequest{}, ""))
-			return err
-		},
-		func() error {
-			_, err := (&sessionHandler{s}).DevicePoll(t.Context(), req(&authv2.DevicePollRequest{}, ""))
-			return err
-		},
-		func() error {
-			_, err := (&sessionHandler{s}).Pasted(t.Context(), req(&authv2.PastedRequest{}, ""))
-			return err
-		},
-		func() error {
-			_, err := (&sessionHandler{s}).Whoami(t.Context(), req(&authv2.WhoamiRequest{}, ""))
-			return err
-		},
-	} {
-		require.Equal(t, connect.CodeFailedPrecondition, code(t, h()))
-	}
-}
-
 func TestVaultOutageIsUnavailable(t *testing.T) {
 	f := newFx(t)
-	f.vault.fail = errors.New("no members")
+	f.outage()
 	_, err := f.sessions().Login(t.Context(), req(&authv2.LoginRequest{Name: "root", Password: f.adminP}, ""))
 	require.Equal(t, connect.CodeUnavailable, code(t, err))
 	_, err = f.users().CreateUser(t.Context(), req(&authv2.CreateUserRequest{}, "x"))

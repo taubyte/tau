@@ -8,6 +8,7 @@ import (
 	"connectrpc.com/connect"
 	"github.com/stretchr/testify/require"
 
+	"github.com/taubyte/tau/p2p/peer/peertest"
 	authv2 "github.com/taubyte/tau/pkg/proto/gen/tau/auth/v2"
 	"github.com/taubyte/tau/pkg/proto/gen/tau/auth/v2/authv2connect"
 )
@@ -25,21 +26,27 @@ func (a accounts) Admit(_ context.Context, c Caller) (Admission, error) {
 	return Admission{Admitted: true, Accounts: []string{"acct-" + c.Forge}}, nil
 }
 
-func identityClient(t *testing.T, opts ...Option) authv2connect.IdentityServiceClient {
+// identityClient is auth's IdentityService, auth started on a node that runs
+// running beside it, reached from another node.
+func identityClient(t *testing.T, running ...any) authv2connect.IdentityServiceClient {
 	t.Helper()
-	h := newWireHarness(t, opts...)
-	client := dialAuth(t, h.CallerHost, h.ServerHost)
+	mn := peertest.Net(t)
+	n := newNode(t, mn, append([]any{shared{}}, running...)...)
+	s := New()
+	t.Cleanup(func() { s.Close() })
+	require.NoError(t, s.Start(t.Context(), n))
+	client := reach(t, mn, newNode(t, mn), n)
 	return authv2connect.NewIdentityServiceClient(client.HTTP(), client.URL())
 }
 
-func TestAuthAdmitsWhoeverTheForgeVouchedForByDefault(t *testing.T) {
-	got, err := identityClient(t).Admit(t.Context(), connect.NewRequest(&authv2.Caller{Forge: "github.com", Subject: "42"}))
+func TestANodesIdentityAdmitsWhoeverItSays(t *testing.T) {
+	got, err := identityClient(t, AdmitAll{}).Admit(t.Context(), connect.NewRequest(&authv2.Caller{Forge: "github.com", Subject: "42"}))
 	require.NoError(t, err)
 	require.True(t, got.Msg.GetAdmitted())
 }
 
 func TestAComposedIdentityDecidesAdmission(t *testing.T) {
-	c := identityClient(t, withIdentity(accounts{}))
+	c := identityClient(t, accounts{})
 
 	got, err := c.Admit(t.Context(), connect.NewRequest(&authv2.Caller{Forge: "github.com", Subject: "1", Login: "ada"}))
 	require.NoError(t, err)
@@ -56,13 +63,7 @@ func TestAComposedIdentityDecidesAdmission(t *testing.T) {
 }
 
 func TestAnIdentityThatCannotAnswerIsUnavailable(t *testing.T) {
-	c := identityClient(t, withIdentity(accounts{err: errors.New("accounts unreachable")}))
+	c := identityClient(t, accounts{err: errors.New("accounts unreachable")})
 	_, err := c.Admit(t.Context(), connect.NewRequest(&authv2.Caller{Forge: "github.com", Subject: "1"}))
 	require.Equal(t, connect.CodeUnavailable, connect.CodeOf(err))
-}
-
-func TestANilIdentityIsRefused(t *testing.T) {
-	mn := newMocknet(t)
-	_, err := build(newHost(t, mn), withIdentity(nil))
-	require.Error(t, err)
 }

@@ -105,9 +105,6 @@ type principal struct {
 }
 
 func (s *Service) verify(ctx context.Context, raw string) (principal, error) {
-	if s.store == nil {
-		return principal{}, errNoUsers
-	}
 	var p principal
 	var err error
 	if strings.HasPrefix(raw, apiKeyPrefix) {

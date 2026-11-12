@@ -338,9 +338,6 @@ func (s *Service) expiry(tok *oauth2.Token) int64 {
 }
 
 func (s *Service) whoOnForge(ctx context.Context, host, token string) (signedInAs, error) {
-	if s.forges == nil {
-		return signedInAs{}, invalid("no forge %q", host)
-	}
 	sess, err := s.forges.Host(host, forge.Token(token))
 	if err != nil {
 		return signedInAs{}, invalid("%v", err)

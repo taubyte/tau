@@ -37,8 +37,8 @@ type Identity interface {
 }
 
 // AdmitAll admits whoever the forge vouched for; what they may touch is still
-// decided per repository by the forge. It is the identity of an auth that keeps
-// no users.
+// decided per repository by the forge. A node can give auth it in place of its
+// users.
 type AdmitAll struct{}
 
 func (AdmitAll) Admit(context.Context, Caller) (Admission, error) {
@@ -64,18 +64,6 @@ func (u *Users) Admit(ctx context.Context, c Caller) (Admission, error) {
 		return Admission{Admitted: true}, nil
 	}
 	return Admission{Reason: "not a user of this cloud: sign in to it first"}, nil
-}
-
-// withIdentity sets who decides admission. Without it, Users when auth keeps
-// users and AdmitAll when it does not.
-func withIdentity(i Identity) Option {
-	return func(s *Service) error {
-		if i == nil {
-			return errors.New("auth: a nil identity")
-		}
-		s.identity = i
-		return nil
-	}
 }
 
 type identityHandler struct{ s *Service }

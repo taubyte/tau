@@ -7,6 +7,9 @@ import (
 	"github.com/taubyte/tau/core/service"
 	"github.com/taubyte/tau/pkg/forge/drivers"
 	"github.com/taubyte/tau/pkg/raft"
+	"github.com/taubyte/tau/services/auth/oidc"
+	"github.com/taubyte/tau/services/auth/orgs"
+	"github.com/taubyte/tau/services/auth/projects"
 	"github.com/taubyte/tau/services/secrets"
 )
 
@@ -35,6 +38,9 @@ func (s *Service) Start(ctx context.Context, h service.Host) (err error) {
 	if cfg.Auth.Issuer == "" {
 		cfg.Auth.Issuer = "tau:" + h.Cloud()
 	}
+	if err := cfg.Auth.defaults(); err != nil {
+		return err
+	}
 	dbs, ok := service.Get[service.Databases](h)
 	if !ok {
 		return fmt.Errorf("auth: its node shares no databases")
@@ -47,22 +53,32 @@ func (s *Service) Start(ctx context.Context, h service.Host) (err error) {
 	if !ok {
 		return fmt.Errorf("auth: its node opens no raft groups")
 	}
-	if s.orgsDB, err = openOrgsDB(ctx, h.Root(), groups, h.Peer().Host(), h); err != nil {
-		return err
-	}
 	registry, err := drivers.Registry(cfg.Forges)
 	if err != nil {
 		return err
 	}
+	for _, f := range cfg.Auth.Forges {
+		if _, err := registry.Driver(f.Host); err != nil {
+			return fmt.Errorf("auth: forge app for %s: %w", f.Host, err)
+		}
+	}
 	vault := secrets.VaultOn(h)
 	s.vaultClient = vault
-	opts := []Option{withUsers(db, vault.Cloud(VaultService), cfg.Auth), withForges(registry)}
+
+	s.host, s.cfg, s.store, s.vault, s.forges = h.Peer().Host(), cfg.Auth, &store{db: db}, vault.Cloud(VaultService), registry
+	s.now, s.http = h.Now, oidc.Client(nil)
+	s.providers, s.hashing = map[string]*oidc.Provider{}, make(chan struct{}, 2)
+	s.projects = projects.New(projects.Over(db), s.now)
+	s.keys = newKeyring(s.vault, *s.store, s.host.ID().String(), func() int64 { return s.now().UnixNano() })
+	s.identity = &Users{s: s}
 	if identity, ok := service.Get[Identity](h); ok {
-		opts = append(opts, withIdentity(identity))
+		s.identity = identity
 	}
-	if err := s.assemble(h.Peer().Host(), opts...); err != nil {
+	if s.orgsDB, err = openOrgsDB(ctx, h.Root(), groups, s.host, h); err != nil {
 		return err
 	}
+	s.orgs = orgs.New(s.orgsDB.db, clock{s})
+	s.orgServer = orgs.NewServer(s.orgs, callers{s}, s.orgsDB.group, s.host, Protocol)
 	if err := s.serve(ctx); err != nil {
 		return err
 	}

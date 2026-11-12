@@ -1,8 +1,8 @@
 package auth
 
 import (
-	"context"
 	"encoding/json"
+	"encoding/pem"
 	"errors"
 	"fmt"
 	"net/http"
@@ -14,138 +14,46 @@ import (
 	"time"
 
 	"connectrpc.com/connect"
+	libp2ppeer "github.com/libp2p/go-libp2p/core/peer"
 	"github.com/stretchr/testify/require"
 
 	"github.com/taubyte/tau/core/kvdb"
+	"github.com/taubyte/tau/p2p/peer"
+	"github.com/taubyte/tau/p2p/peer/peertest"
 	"github.com/taubyte/tau/pkg/forge"
-	"github.com/taubyte/tau/pkg/git/repokey"
+	"github.com/taubyte/tau/pkg/forge/drivers"
 	kvdbmock "github.com/taubyte/tau/pkg/kvdb/mock"
 	authv2 "github.com/taubyte/tau/pkg/proto/gen/tau/auth/v2"
 	"github.com/taubyte/tau/services/auth/password"
 	"github.com/taubyte/tau/services/secrets"
 )
 
-// The users half's fixture: an in-memory kvdb, a map for a vault, a forge
-// driver whose tokens are a map, and an OAuth server standing in for the
-// forge's.
+// The users half's fixture: auth started on a node the way an operator runs it,
+// beside the cloud's secrets service, with two forges configured as an operator
+// configures them, each served over TLS and trusted through its CA.
 
 // cheap is the Argon2 cost tests hash with.
 var cheap = password.Params{Time: 1, Memory: 64, Threads: 1, KeyLen: 32}
 
-type memVault struct {
-	mu   sync.Mutex
-	m    map[string][]byte
-	fail error
-	gets int
-}
-
-func newVault() *memVault { return &memVault{m: map[string][]byte{}} }
-
-func (v *memVault) Get(_ context.Context, n string) ([]byte, error) {
-	v.mu.Lock()
-	defer v.mu.Unlock()
-	v.gets++
-	if v.fail != nil {
-		return nil, v.fail
-	}
-	b, ok := v.m[n]
-	if !ok {
-		return nil, secrets.ErrNotSet
-	}
-	return b, nil
-}
-
-func (v *memVault) Set(_ context.Context, n string, b []byte) error {
-	v.mu.Lock()
-	defer v.mu.Unlock()
-	if v.fail != nil {
-		return v.fail
-	}
-	v.m[n] = b
-	return nil
-}
-
-func (v *memVault) List(context.Context) ([]string, error) {
-	v.mu.Lock()
-	defer v.mu.Unlock()
-	if v.fail != nil {
-		return nil, v.fail
-	}
-	var out []string
-	for k := range v.m {
-		out = append(out, k)
-	}
-	return out, nil
-}
-
-// testDriver is a forge whose tokens are a map from token to identity.
-type testDriver struct {
-	host   string
-	oauth  *forge.OAuth
-	mu     sync.Mutex
-	tokens map[string]forge.Identity
-	broken bool
-}
-
-type signInDriver struct{ *testDriver }
-
-func (d signInDriver) OAuth() forge.OAuth { return *d.oauth }
-
-func (d *testDriver) Host() string                  { return d.host }
-func (d *testDriver) Addressable(repokey.Key) error { return nil }
-func (d *testDriver) Bind(c forge.Credential) (forge.Client, error) {
-	return &testClient{d: d, token: string(c.Expose())}, nil
-}
-
-func (d *testDriver) give(token string, id forge.Identity) {
-	d.mu.Lock()
-	defer d.mu.Unlock()
-	d.tokens[token] = id
-}
-
-type testClient struct {
-	d     *testDriver
-	token string
-}
-
-func (c *testClient) Host() string { return c.d.host }
-func (c *testClient) Whoami(context.Context) (forge.Identity, error) {
-	c.d.mu.Lock()
-	defer c.d.mu.Unlock()
-	if c.d.broken {
-		return forge.Identity{}, errors.New("forge down")
-	}
-	id, ok := c.d.tokens[c.token]
-	if !ok {
-		return forge.Identity{}, &forge.CredentialError{Host: c.d.host, Reason: "bad token"}
-	}
-	return id, nil
-}
-func (c *testClient) Access(context.Context, repokey.Key) (forge.Access, error) {
-	return forge.AccessNone, nil
-}
-func (c *testClient) Repository(context.Context, repokey.Key) (forge.Repository, error) {
-	return forge.Repository{}, errors.New("unused")
-}
-
-// oauthServer is a forge's OAuth endpoints. A test plays the browser: it
-// reads the authorize URL, approves it with grant, and gets the code the
-// forge would have redirected with.
+// oauthServer is an OAuth provider's token endpoints. A test plays the browser:
+// it reads the authorize URL, approves it with a token, and gets the code the
+// provider would have redirected with.
 type oauthServer struct {
-	t   *testing.T
-	srv *httptest.Server
+	t *testing.T
 
 	mu       sync.Mutex
 	codes    map[string]grant
 	devices  map[string]*device
 	secret   string
 	lastForm url.Values
-	// rotate makes the forge rotate refresh tokens the way Bitbucket Cloud
+	// rotate makes the provider rotate refresh tokens the way Bitbucket Cloud
 	// does: each renewal hands out a new one and spends the one it took.
 	rotate   bool
 	spent    map[string]bool
 	rotation int
 	idToken  func(nonce string) string
+	// base is where the provider's verification page is, for the device flow.
+	base string
 }
 
 type grant struct {
@@ -159,35 +67,23 @@ type device struct {
 }
 
 func newOAuthServer(t *testing.T) *oauthServer {
-	o := &oauthServer{t: t, codes: map[string]grant{}, devices: map[string]*device{}, secret: "client-secret"}
-	mux := http.NewServeMux()
-	mux.HandleFunc("/token", o.handleToken)
-	mux.HandleFunc("/device", func(w http.ResponseWriter, r *http.Request) {
-		r.ParseForm()
-		o.mu.Lock()
-		code := "dc-" + r.Form.Get("client_id") + "-" + time.Now().Format("150405.000000000")
-		o.devices[code] = &device{}
-		o.mu.Unlock()
-		w.Header().Set("Content-Type", "application/json")
-		json.NewEncoder(w).Encode(map[string]any{
-			"device_code": code, "user_code": "ABCD-EFGH", "verification_uri": o.srv.URL + "/activate",
-			"verification_uri_complete": o.srv.URL + "/activate?code=ABCD-EFGH", "interval": 1, "expires_in": 600,
-		})
+	return &oauthServer{t: t, codes: map[string]grant{}, devices: map[string]*device{}, secret: "client-secret"}
+}
+
+func (o *oauthServer) handleDevice(w http.ResponseWriter, r *http.Request) {
+	r.ParseForm()
+	o.mu.Lock()
+	code := "dc-" + r.Form.Get("client_id") + "-" + time.Now().Format("150405.000000000")
+	o.devices[code] = &device{}
+	o.mu.Unlock()
+	w.Header().Set("Content-Type", "application/json")
+	json.NewEncoder(w).Encode(map[string]any{
+		"device_code": code, "user_code": "ABCD-EFGH", "verification_uri": o.base + "/activate",
+		"verification_uri_complete": o.base + "/activate?code=ABCD-EFGH", "interval": 1, "expires_in": 600,
 	})
-	o.srv = httptest.NewServer(mux)
-	t.Cleanup(o.srv.Close)
-	return o
 }
 
-func (o *oauthServer) endpoints(device bool) *forge.OAuth {
-	f := &forge.OAuth{AuthorizeURL: o.srv.URL + "/authorize", TokenURL: o.srv.URL + "/token", Scopes: []string{"repo"}, PKCE: true, SecretInBody: true}
-	if device {
-		f.DeviceURL = o.srv.URL + "/device"
-	}
-	return f
-}
-
-// approve plays the browser on an authorize URL: the forge issues code for
+// approve plays the browser on an authorize URL: the provider issues code for
 // token, and the redirect carries it with the state.
 func (o *oauthServer) approve(authURL, token string) (code, state string) {
 	u, err := url.Parse(authURL)
@@ -269,53 +165,178 @@ func (o *oauthServer) approveDevice(code, token string) {
 	o.devices[code].approved = token
 }
 
-const testHost = "forge.example"
+func (o *oauthServer) deny(code string) {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	o.devices[code].denied = true
+}
+
+// mockForge is a forge served over TLS for auth to be configured with, as an
+// operator would, naming its CA: speaking GitHub's API and sign-in, or Gogs' API,
+// which signs nobody in. Who a token is, is what the test gave it.
+type mockForge struct {
+	*oauthServer
+	srv    *httptest.Server
+	host   string
+	ca     string
+	driver string
+
+	mu     sync.Mutex
+	people map[string]forge.Identity
+	broken bool
+}
+
+func serveForge(t *testing.T, driver string) *mockForge {
+	t.Helper()
+	f := &mockForge{oauthServer: newOAuthServer(t), driver: driver, people: map[string]forge.Identity{}}
+	mux := http.NewServeMux()
+	switch driver {
+	case drivers.GitHub:
+		mux.HandleFunc("GET /api/v3/user", f.whoami)
+		mux.HandleFunc("POST /login/oauth/access_token", f.handleToken)
+		mux.HandleFunc("POST /login/device/code", f.handleDevice)
+	case drivers.Gogs:
+		mux.HandleFunc("GET /api/v1/user", f.whoami)
+	}
+	f.srv = httptest.NewTLSServer(mux)
+	t.Cleanup(f.srv.Close)
+	f.host = strings.TrimPrefix(f.srv.URL, "https://")
+	f.base = f.srv.URL
+	f.ca = string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: f.srv.Certificate().Raw}))
+	return f
+}
+
+// give makes token the person who.
+func (f *mockForge) give(token string, who forge.Identity) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.people[token] = who
+}
+
+func (f *mockForge) breaks(broken bool) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.broken = broken
+}
+
+func (f *mockForge) whoami(w http.ResponseWriter, r *http.Request) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.broken {
+		w.WriteHeader(http.StatusInternalServerError)
+		return
+	}
+	auth := r.Header.Get("Authorization")
+	token, ok := strings.CutPrefix(auth, "Bearer ")
+	if !ok {
+		token, _ = strings.CutPrefix(auth, "token ")
+	}
+	who, ok := f.people[token]
+	if !ok {
+		w.WriteHeader(http.StatusUnauthorized)
+		return
+	}
+	var id int64
+	fmt.Sscan(who.Subject, &id)
+	w.Header().Set("Content-Type", "application/json")
+	json.NewEncoder(w).Encode(map[string]any{"login": who.Login, "id": id, "email": who.Email})
+}
+
+// configured is the forge as an operator names it.
+func (f *mockForge) configured() drivers.Forge {
+	return drivers.Forge{Host: f.host, Driver: f.driver, CA: f.ca}
+}
 
 type fx struct {
 	t      *testing.T
 	s      *Service
+	n      *node
+	mn     *peer.Mocknet
 	db     kvdb.Instance
-	vault  *memVault
-	forge  *testDriver
-	oauth  *oauthServer
-	reg    *forge.Registry
+	vault  secrets.CloudVault
+	vaults secrets.Service
+	forge  *mockForge
+	plain  *mockForge
+	cfg    hostConfig
 	now    time.Time
 	adminP string
 }
 
+// newFx is auth started on a node, its users in a store of their own, beside the
+// cloud's secrets service holding the admin's password and the forge app's
+// secret. A forge that signs in and one that does not are configured, and the
+// clock stands still until the test moves it.
 func newFx(t *testing.T, mutate ...func(*Config)) *fx {
 	t.Helper()
-	f := &fx{t: t, vault: newVault(), now: time.Unix(1_800_000_000, 0), adminP: "admin password"}
-	f.oauth = newOAuthServer(t)
-	f.forge = &testDriver{host: testHost, oauth: f.oauth.endpoints(true), tokens: map[string]forge.Identity{}}
-	plain := &testDriver{host: "plain.example", tokens: map[string]forge.Identity{}}
-	reg, err := forge.New(forge.Policy{},
-		forge.Binding{Host: testHost, Driver: signInDriver{f.forge}},
-		forge.Binding{Host: plain.host, Driver: plain})
-	require.NoError(t, err)
-	f.reg = reg
+	ctx := t.Context()
+	f := &fx{t: t, now: time.Unix(1_800_000_000, 0), adminP: "admin password", mn: peertest.Net(t)}
+	f.forge, f.plain = serveForge(t, drivers.GitHub), serveForge(t, drivers.Gogs)
 	db, err := kvdbmock.New().New(nil, "auth", 0)
 	require.NoError(t, err)
 	f.db = db
 
-	h, err := password.New(f.adminP, "", nil, cheap)
-	require.NoError(t, err)
-	phc, err := h.Encode()
-	require.NoError(t, err)
 	cfg := Config{
 		Issuer:    "tau:test",
 		Admin:     Admin{Name: "root"},
-		Forges:    []ForgeApp{{Host: testHost, ClientID: "client-1"}},
+		Forges:    []ForgeApp{{Host: f.forge.host, ClientID: "client-1"}},
 		Redirects: []string{"https://console.example/auth/callback"},
 		Params:    cheap,
 	}
 	for _, m := range mutate {
 		m(&cfg)
 	}
-	f.vault.m[OAuthSecretName(testHost)] = []byte(f.oauth.secret)
-	f.vault.m[AdminSecret] = []byte(phc)
-	f.s = newTestService(t, withUsers(db, f.vault, cfg), withForges(reg), withHTTPClient(f.oauth.srv.Client()), withClock(func() time.Time { return f.now }))
+	f.cfg = hostConfig{Auth: cfg, Forges: []drivers.Forge{f.forge.configured(), f.plain.configured()}}
+
+	f.n = f.node()
+	f.vaults = secrets.New()
+	t.Cleanup(func() { f.vaults.Close() })
+	require.NoError(t, f.vaults.Start(ctx, f.n))
+	vault := secrets.VaultOn(f.n)
+	t.Cleanup(func() { vault.Close() })
+	f.vault = vault.Cloud(VaultService)
+
+	h, err := password.New(f.adminP, "", nil, cheap)
+	require.NoError(t, err)
+	phc, err := h.Encode()
+	require.NoError(t, err)
+	require.NoError(t, f.vault.Set(ctx, OAuthSecretName(f.forge.host), []byte(f.forge.secret)))
+	require.NoError(t, f.vault.Set(ctx, AdminSecret, []byte(phc)))
+
+	f.s = New()
+	t.Cleanup(func() { f.s.Close() })
+	require.NoError(t, f.s.Start(ctx, f.n))
 	return f
+}
+
+// node is a node of the fixture's: its users store, its config, its clock.
+func (f *fx) node() *node {
+	n := newNode(f.t, f.mn, shared{db: f.db})
+	n.now = func() time.Time { return f.now }
+	n.auth = f.cfg
+	return n
+}
+
+// peer is auth on another node of the same cloud: the same users store, the
+// fixture's secrets service found through discovery, and its own config.
+func (f *fx) peer(mutate ...func(*Config)) *Service {
+	f.t.Helper()
+	n := f.node()
+	for _, m := range mutate {
+		m(&n.auth.Auth)
+	}
+	require.NoError(f.t, f.mn.LinkAll())
+	require.NoError(f.t, n.Host().Connect(f.t.Context(), libp2ppeer.AddrInfo{ID: f.n.ID(), Addrs: f.n.Host().Addrs()}))
+	*n.finds = append(*n.finds, f.n.ID())
+	s := New()
+	f.t.Cleanup(func() { s.Close() })
+	require.NoError(f.t, s.Start(f.t.Context(), n))
+	return s
+}
+
+// outage stops the secrets service for good, as when it loses its quorum.
+func (f *fx) outage() {
+	f.t.Helper()
+	require.NoError(f.t, f.vaults.Close())
 }
 
 func (f *fx) sessions() *sessionHandler { return &sessionHandler{f.s} }
