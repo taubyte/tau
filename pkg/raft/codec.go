@@ -125,6 +125,8 @@ func decodeCommand(raw []byte) (Command, error) {
 		return Command{Type: CommandBatch, Batch: batch}, nil
 	case *raftv2.Command_Merge:
 		return Command{Type: CommandMerge, Merge: &MergeCommand{Delta: entriesFrom(op.Merge.GetDelta())}}, nil
+	case *raftv2.Command_Entry:
+		return Command{Type: CommandEntry, Entry: op.Entry}, nil
 	}
 	return Command{}, nil
 }
