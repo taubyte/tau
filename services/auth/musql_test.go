@@ -89,7 +89,9 @@ func (unsettled) Settled() bool { return false }
 // it was restored from held.
 func TestAMemberWritesOnlyOnceSettledAndHoldingItsSnapshot(t *testing.T) {
 	ctx := t.Context()
-	db, err := openOrgsDB(ctx, t.TempDir(), raft.MockGroups{}, peertest.Net(t).Mock(ctx).Host(), finding{})
+	p := peertest.Net(t).Mock(ctx)
+	t.Cleanup(p.Close)
+	db, err := openOrgsDB(ctx, t.TempDir(), raft.MockGroups{}, p.Host(), finding{})
 	require.NoError(t, err)
 	t.Cleanup(func() { db.Close() })
 	_, err = orgs.New(db.db, wallClock{}).CreatePersonal(ctx, "u1", "alice")
@@ -249,7 +251,9 @@ func (refusing) Group(string, ...raft.Option) (raft.Cluster, error) {
 
 func TestAnOrgsDatabaseThatCannotOpenIsRefused(t *testing.T) {
 	ctx := t.Context()
-	h := peertest.Net(t).Mock(ctx).Host()
+	p := peertest.Net(t).Mock(ctx)
+	t.Cleanup(p.Close)
+	h := p.Host()
 	_, err := openOrgsDB(ctx, t.TempDir(), refusing{}, h, finding{})
 	require.ErrorContains(t, err, "no group opens here")
 

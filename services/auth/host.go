@@ -20,8 +20,14 @@ type hostConfig struct {
 // Start runs auth on its node: its users in the database the node shares under its
 // name, its orgs in its own musql database under the node's root, its keys and
 // OAuth secrets in the cloud's vault, the forges the cloud serves, and whoever the
-// node says decides admission, when it says.
-func (s *Service) Start(ctx context.Context, h service.Host) error {
+// node says decides admission, when it says. A Start that fails releases what it
+// opened.
+func (s *Service) Start(ctx context.Context, h service.Host) (err error) {
+	defer func() {
+		if err != nil {
+			s.Close()
+		}
+	}()
 	var cfg hostConfig
 	if err := h.Config(&cfg); err != nil {
 		return err
