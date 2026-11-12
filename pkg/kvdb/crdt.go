@@ -770,6 +770,7 @@ func (store *Datastore) handleNext(ctx context.Context) {
 
 func (store *Datastore) adoptHeads(ctx context.Context, received []Head) {
 	dg := &crdtNodeGetter{NodeGetter: store.dagService}
+	heard := make([]Head, 0, len(received))
 	for _, head := range received {
 		cctx, cancel := context.WithTimeout(ctx, store.opts.DAGSyncerTimeout)
 		_, delta, err := dg.GetDelta(cctx, head.Cid)
@@ -781,8 +782,16 @@ func (store *Datastore) adoptHeads(ctx context.Context, received []Head) {
 		head.Height = delta.GetPriority()
 		head.Dot = store.replicas.dotFromPB(delta.GetDot())
 		head.At, head.TTL = delta.GetAt(), delta.GetTtl()
-		// A walk that merged it meanwhile made it a head, or a parent.
-		if store.covered(head.Dot) {
+		heard = append(heard, head)
+	}
+	// UNDER THE MERGES' LOCK, so a head lands before a merge or after it: one
+	// added between a merge reading the heads and applying its changes to them
+	// is a tip the merge never weighed, though its snapshot may cover it.
+	store.mu.Lock()
+	defer store.mu.Unlock()
+	for _, head := range heard {
+		// A merge that covered it meanwhile made it a head, or a parent.
+		if store.cc.covers(head.Dot) {
 			continue
 		}
 		if err := store.heads.add(ctx, head); err != nil {
