@@ -12,6 +12,7 @@ import (
 	"github.com/samyfodil/musql/replication"
 
 	"github.com/taubyte/tau/pkg/database"
+	"github.com/taubyte/tau/pkg/raft"
 )
 
 const Name = "distributed"
@@ -25,12 +26,9 @@ const Name = "distributed"
 const fileName = "database.db"
 
 var (
-	// ErrRaft is a `sql` database that declared raft. musql commits through a
-	// caller's consensus log (replication.Leader with a Quorum), which needs a
-	// log that applies an opaque entry on every node in order -- and pkg/raft's
-	// state machine is key-value only. Refused by name until it has that, rather
-	// than served as something weaker than raft.
-	ErrRaft = errors.New("distributed: a raft sql database needs a consensus log this node cannot give it yet")
+	// ErrRaft is a `sql` database that declared raft, on an engine given no raft
+	// groups (WithRaft). Refused rather than served as something weaker than raft.
+	ErrRaft = errors.New("distributed: a raft sql database needs raft groups, and this engine has none")
 
 	ErrNoFiles   = errors.New("distributed: no directory provider to open a database in")
 	ErrWrongType = errors.New("distributed: this engine backs sql and nothing else")
@@ -90,8 +88,9 @@ func InDir(dir string) Files {
 }
 
 type Engine struct {
-	files Files
-	sync  func(topic string) replication.Option
+	files  Files
+	sync   func(topic string) replication.Option
+	groups raft.Groups
 }
 
 var _ database.Engine = (*Engine)(nil)
@@ -103,6 +102,12 @@ type Option func(*Engine)
 // Without it writes still land in the op log for a later sync.
 func WithSync(sync func(topic string) replication.Option) Option {
 	return func(e *Engine) { e.sync = sync }
+}
+
+// WithRaft is where a raft database's group comes from: one per database, named
+// by its topic, which orders its commits and elects the node that writes it.
+func WithRaft(groups raft.Groups) Option {
+	return func(e *Engine) { e.groups = groups }
 }
 
 func New(files Files, opts ...Option) (*Engine, error) {
@@ -143,13 +148,19 @@ func (e *Engine) Open(ctx context.Context, spec database.Spec) (database.Conn, e
 		return nil, err
 	}
 
-	// crdt converges; raft is refused (ErrRaft).
-	var mode replication.Option
+	var (
+		mode replication.Option
+		q    *quorum
+	)
 	switch spec.Consensus {
 	case database.CRDT, "":
 		mode = replication.CRDT()
 	case database.Raft:
-		return nil, fmt.Errorf("%w: %s", ErrRaft, prefix)
+		if e.groups == nil {
+			return nil, fmt.Errorf("%w: %s", ErrRaft, prefix)
+		}
+		q = newQuorum()
+		mode = replication.Leader(q.writes, q.musql)
 	default:
 		return nil, fmt.Errorf("distributed: consensus %q is not one a sql database is served with", spec.Consensus)
 	}
@@ -172,7 +183,16 @@ func (e *Engine) Open(ctx context.Context, spec database.Spec) (database.Conn, e
 	if err != nil {
 		return nil, fmt.Errorf("distributed: opening a database in %s: %w", dir, err)
 	}
-	return &conn{db: db}, nil
+	if q == nil {
+		return &conn{db: db}, nil
+	}
+	// The group opens after the database: its log replays into it.
+	group, err := e.groups.Group(topicOf(prefix), raft.WithEntries(q))
+	if err != nil {
+		return nil, errors.Join(fmt.Errorf("distributed: opening the raft group of %s: %w", prefix, err), db.Close())
+	}
+	q.cluster = group
+	return &conn{db: db, group: group}, nil
 }
 
 // conn is one database with the `sql` surface (query, exec). Not shared with
@@ -180,6 +200,9 @@ func (e *Engine) Open(ctx context.Context, spec database.Spec) (database.Conn, e
 // a musql Syncer.
 type conn struct {
 	db *sql.DB
+
+	// group is a raft database's group, nil otherwise.
+	group raft.Cluster
 
 	// err is why this connection addresses nothing, when it does. Every
 	// operation answers it — see Open.
@@ -220,12 +243,17 @@ func (c *conn) Exec(ctx context.Context, statement string, args ...any) (databas
 	return out, nil
 }
 
-// Close releases the pool. A connection that addresses nothing has none.
+// Close releases the pool, and a raft database's group first, which applies to
+// it. A connection that addresses nothing has neither.
 func (c *conn) Close() error {
 	if c.db == nil {
 		return nil
 	}
-	return c.db.Close()
+	var err error
+	if c.group != nil {
+		err = c.group.Close()
+	}
+	return errors.Join(err, c.db.Close())
 }
 
 // rows adapts database/sql's result set to the seam's.

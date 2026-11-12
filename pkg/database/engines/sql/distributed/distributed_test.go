@@ -191,6 +191,20 @@ func TestADatabaseNamedWithASeparatorIsRefused(t *testing.T) {
 	}
 }
 
+func TestANodeKeepsEachSQLDatabaseInADirectoryOfItsOwnUnderItsRoot(t *testing.T) {
+	root := t.TempDir()
+	dir, err := distributed.UnderRoot(root)(context.Background(), ledger(t))
+	if err != nil {
+		t.Fatalf("placing a database under a root: %v", err)
+	}
+	if want := filepath.Join(root, "databases", "acme%2Fprod%2Fsql%2Fledger"); dir != want {
+		t.Fatalf("the database lives in %s, wanted %s", dir, want)
+	}
+	if info, err := os.Stat(dir); err != nil || !info.IsDir() {
+		t.Fatalf("the database's directory was not made: %v", err)
+	}
+}
+
 func TestANodeWithNoRootHasNowhereToKeepASQLDatabase(t *testing.T) {
 	if _, err := distributed.UnderRoot("")(context.Background(), ledger(t)); !errors.Is(err, distributed.ErrNoRoot) {
 		t.Fatalf("a rootless node gave %v, wanted ErrNoRoot", err)
