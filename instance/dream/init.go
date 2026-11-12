@@ -181,7 +181,7 @@ func Start(ctx context.Context, name string, cfg Config) (*Cloud, error) {
 	// THE CLOUD'S OWN KEYS (D107) and one ACME account per cloud, minted and
 	// sealed once and written by every secrets-keeping node before it starts, as
 	// `taud init` does.
-	keys, err := authKeys(time.Now())
+	keys, err := cloudKeys(time.Now())
 	if err != nil {
 		m.Close()
 		return nil, err
@@ -359,8 +359,9 @@ func (c closer) Close() error {
 	return err
 }
 
-// authKeys are auth's keys for one cloud, sealed for init.
-func authKeys(at time.Time) ([]*secretsv2.InitSecret, error) {
+// cloudKeys are the cloud's own keys, auth's and cm's domain key, sealed for
+// init.
+func cloudKeys(at time.Time) ([]*secretsv2.InitSecret, error) {
 	keys, err := auth.NewKeys()
 	if err != nil {
 		return nil, err
@@ -373,5 +374,13 @@ func authKeys(at time.Time) ([]*secretsv2.InitSecret, error) {
 		}
 		out = append(out, sealed)
 	}
-	return out, nil
+	domain, err := cm.NewDomainKey()
+	if err != nil {
+		return nil, err
+	}
+	sealed, err := secrets.Sealed(secrets.Ref{Scope: secrets.Cloud(cm.VaultService), Name: cm.DomainSecret}, domain, at)
+	if err != nil {
+		return nil, err
+	}
+	return append(out, sealed), nil
 }

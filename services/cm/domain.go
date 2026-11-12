@@ -6,12 +6,13 @@
 // project's once a lookup there returns a token this cloud signed for that
 // pair. Nobody else can produce one, so the record proves control of the zone.
 //
-// # One signing key per cm node
+// # One signing key for the cloud
 //
-// Each cm node signs with its own key, kept in the secrets service under
-// VaultService and named for the node, and publishes the
-// public half in this service's database at /domain/key/<peer id>. Two nodes
-// never write one key (AGENTS.md), and a token verifies against any of them.
+// Every cm node signs with the cloud's domain key, DomainSecret in
+// VaultService, generated with the cloud's configuration and written at init
+// like every key of the cloud's (D107); no node mints one. A token verifies
+// against that key or the one it replaced, so a claim made before the key
+// changed still proves until it changes again.
 //
 // # Checked at deploy and at issuance, per zone
 //
@@ -27,7 +28,9 @@ import (
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rand"
+	"crypto/sha256"
 	"crypto/x509"
+	"encoding/hex"
 	"encoding/pem"
 	"errors"
 	"fmt"
@@ -47,10 +50,11 @@ import (
 	"github.com/taubyte/tau/pkg/proto/gen/tau/cm/v2/cmv2connect"
 )
 
-const (
-	domainKeyPrefix    = "/domain/key/"
-	domainProvenPrefix = "/domain/proven/"
-)
+const domainProvenPrefix = "/domain/proven/"
+
+// DomainSecret is the vault name of the cloud's domain key, an EC P-256 private
+// key in PEM, in the cloud scope VaultService.
+const DomainSecret = "domain-key"
 
 var (
 	// ErrUnproven is a custom domain whose TXT record carries no claim this
@@ -74,68 +78,59 @@ func WithVault(v Vault) Option { return func(s *Store) { s.vault = v } }
 // it, net.DefaultResolver.
 func WithResolver(r Resolver) Option { return func(s *Store) { s.resolver = r } }
 
-// signer holds this node's key once it is read or made.
-type signer struct {
-	mu      sync.Mutex
+// domainKey is one version of the cloud's domain key: its private half as the
+// vault holds it and its public half, both PEM, named by a digest of the public.
+type domainKey struct {
 	private []byte
 	public  []byte
 }
 
-func (s *Store) keyName() string { return "key-" + s.host.ID().String() }
+type domainKind struct{}
 
-// signingKey is this node's key pair, PEM, made on first use.
-func (s *Store) signingKey(ctx context.Context) ([]byte, []byte, error) {
-	s.signer.mu.Lock()
-	defer s.signer.mu.Unlock()
-	if s.signer.private != nil {
-		return s.signer.private, s.signer.public, nil
+func (domainKind) Parse(raw []byte) (domainKey, string, error) {
+	block, _ := pem.Decode(raw)
+	if block == nil {
+		return domainKey{}, "", errors.New("not PEM")
 	}
-	if s.vault == nil {
-		return nil, nil, ErrNoVault
-	}
-	public, err := s.db.Get(ctx, domainKeyPrefix+s.host.ID().String())
-	if err == nil && len(public) > 0 {
-		private, err := s.vault.Get(ctx, s.keyName())
-		if err != nil {
-			return nil, nil, fmt.Errorf("cm: reading the domain key: %w", err)
-		}
-		s.signer.private, s.signer.public = private, public
-		return private, public, nil
-	}
-	private, public, err := newSigningKey()
+	key, err := x509.ParseECPrivateKey(block.Bytes)
 	if err != nil {
-		return nil, nil, err
+		return domainKey{}, "", err
 	}
-	// THE PRIVATE HALF FIRST, so no public key is published whose private one
-	// is not kept.
-	if err := s.vault.Set(ctx, s.keyName(), private); err != nil {
-		return nil, nil, fmt.Errorf("cm: keeping the domain key: %w", err)
+	der, err := x509.MarshalPKIXPublicKey(&key.PublicKey)
+	if err != nil {
+		return domainKey{}, "", err
 	}
-	if err := s.db.Put(ctx, domainKeyPrefix+s.host.ID().String(), public); err != nil {
-		return nil, nil, fmt.Errorf("cm: publishing the domain key: %w", err)
-	}
-	s.signer.private, s.signer.public = private, public
-	return private, public, nil
+	sum := sha256.Sum256(der)
+	return domainKey{private: raw, public: pem.EncodeToMemory(&pem.Block{Type: "PUBLIC KEY", Bytes: der})}, hex.EncodeToString(sum[:8]), nil
 }
 
-func newSigningKey() ([]byte, []byte, error) {
+// NewDomainKey is a fresh domain key, as the vault holds it: what dream mints for
+// each cloud, and what spore-drive generates once with a cloud's configuration.
+func NewDomainKey() ([]byte, error) {
 	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	if err != nil {
-		return nil, nil, err
+		return nil, err
 	}
 	der, err := x509.MarshalECPrivateKey(key)
 	if err != nil {
-		return nil, nil, err
+		return nil, err
 	}
-	pub, err := x509.MarshalPKIXPublicKey(&key.PublicKey)
-	if err != nil {
-		return nil, nil, err
-	}
-	return pem.EncodeToMemory(&pem.Block{Type: "EC PRIVATE KEY", Bytes: der}),
-		pem.EncodeToMemory(&pem.Block{Type: "PUBLIC KEY", Bytes: pub}), nil
+	return pem.EncodeToMemory(&pem.Block{Type: "EC PRIVATE KEY", Bytes: der}), nil
 }
 
-// claim signs (fqdn, project) with this node's key.
+// signingKey is the cloud's newest domain key, private and public halves.
+func (s *Store) signingKey(ctx context.Context) ([]byte, []byte, error) {
+	if s.domain == nil {
+		return nil, nil, ErrNoVault
+	}
+	_, key, err := s.domain.Current(ctx)
+	if err != nil {
+		return nil, nil, fmt.Errorf("cm: reading the domain key: %w", err)
+	}
+	return key.private, key.public, nil
+}
+
+// claim signs (fqdn, project) with the cloud's key.
 func (s *Store) claim(ctx context.Context, fqdn, project string) (*cmv2.DomainClaim, error) {
 	fqdn = normal(fqdn)
 	id, err := cid.Decode(project)
@@ -157,18 +152,19 @@ func (s *Store) claim(ctx context.Context, fqdn, project string) (*cmv2.DomainCl
 	return &cmv2.DomainClaim{Entry: dv.TXTEntry(&id, fqdn), Type: "txt", Token: string(token)}, nil
 }
 
-// keys is every signing key this node's replica holds.
+// keys is the public half of the cloud's domain key and of the one it
+// replaced.
 func (s *Store) keys(ctx context.Context) ([][]byte, error) {
-	names, err := s.db.List(ctx, domainKeyPrefix)
-	if err != nil {
-		return nil, fmt.Errorf("cm: listing the domain keys: %w", err)
+	if s.domain == nil {
+		return nil, nil
 	}
-	slices.Sort(names)
-	var out [][]byte
-	for _, n := range names {
-		if b, err := s.db.Get(ctx, n); err == nil && len(b) > 0 {
-			out = append(out, b)
-		}
+	all, err := s.domain.All(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("cm: reading the domain key: %w", err)
+	}
+	out := make([][]byte, len(all))
+	for i, k := range all {
+		out[i] = k.public
 	}
 	return out, nil
 }

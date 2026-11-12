@@ -119,12 +119,9 @@ func TestParserSchema(t *testing.T) {
 	ca, err := p.Cloud().P2P().CA().Load()
 	assert.NilError(t, err)
 	assert.Equal(t, ca.Root.Subject.CommonName, "test.com")
-	for _, name := range p.Cloud().Keys().Names() {
-		path, err := p.Cloud().Keys().Path(name)
-		assert.NilError(t, err)
-		assert.Equal(t, path, "keys/"+name)
-		_, err = p.Cloud().Keys().Read(name)
-		assert.NilError(t, err, name)
+	for _, key := range p.Cloud().Keys().List() {
+		_, err := p.Cloud().Keys().Read(key)
+		assert.NilError(t, err, key.Name)
 	}
 
 	assert.Equal(t, p.Auth().Get("main").Username(), "tau")

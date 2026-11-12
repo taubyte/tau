@@ -86,9 +86,9 @@ func missing(p config.Parser) []string {
 		out = append(out, "the cloud's CA")
 	}
 	keys := p.Cloud().Keys()
-	for _, name := range keys.Names() {
-		if !opens(func() (io.ReadCloser, error) { return keys.Open(name) }) {
-			out = append(out, "the cloud's key "+name)
+	for _, key := range keys.List() {
+		if !opens(func() (io.ReadCloser, error) { return keys.Open(key) }) {
+			out = append(out, "the cloud's key "+key.Service+"/"+key.Name)
 		}
 	}
 	for _, h := range sorted(p.Hosts().List()) {

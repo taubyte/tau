@@ -2,7 +2,6 @@ package auth
 
 import (
 	"context"
-	"errors"
 	"testing"
 	"time"
 
@@ -58,122 +57,22 @@ func newHistory(t *testing.T) *history {
 	return h
 }
 
-// readAgo makes r's last read of the vault d ago.
-func readAgo[T any](r *rotating[T], d time.Duration) {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	r.read = time.Now().Add(-d)
-}
+// at is a clock that stands at one time.
+type at time.Time
 
-func aged[T any](r *rotating[T]) { readAgo(r, reread) }
+func (a at) Now() time.Time { return time.Time(a) }
 
 // No key is minted: a vault without the cloud's keys signs, hashes and seals
 // nothing.
 func TestACloudKeyIsReadNeverMinted(t *testing.T) {
 	ctx := t.Context()
-	k := newKeyring(&history{held: map[string][][]byte{}}, "tau:test")
+	k := newKeyring(&history{held: map[string][][]byte{}}, "tau:test", at{})
 	_, err := k.Signer(ctx)
 	require.ErrorIs(t, err, secrets.ErrNotSet)
 	_, _, err = k.Pepper(ctx)
 	require.ErrorIs(t, err, secrets.ErrNotSet)
 	_, err = k.seal(ctx, sealSession, &authv2.SessionRow{Id: "s"})
 	require.ErrorIs(t, err, secrets.ErrNotSet)
-}
-
-// The newest version is taken up a reread after the last read, and the one it
-// replaced is still found by its id.
-func TestANewVersionIsTakenUpAfterAReread(t *testing.T) {
-	ctx := t.Context()
-	h := newHistory(t)
-	k := newKeyring(h, "tau:test")
-	first, err := k.Signer(ctx)
-	require.NoError(t, err)
-
-	keys, err := NewKeys()
-	require.NoError(t, err)
-	h.set(SigningSecret, keys[SigningSecret])
-	again, err := k.Signer(ctx)
-	require.NoError(t, err)
-	require.Equal(t, first.KeyID(), again.KeyID(), "read again before its reread")
-
-	aged(k.signing)
-	second, err := k.Signer(ctx)
-	require.NoError(t, err)
-	require.NotEqual(t, first.KeyID(), second.KeyID())
-	pub, err := k.PublicKey(ctx, first.KeyID())
-	require.NoError(t, err)
-	require.Equal(t, first.Public(), pub)
-}
-
-// An id the node does not hold reads the vault again, but at most once per
-// missed: an id anyone may send does not make every request a vault read.
-func TestAnUnknownIDReadsTheVaultAtMostOncePerMissed(t *testing.T) {
-	ctx := t.Context()
-	h := newHistory(t)
-	k := newKeyring(h, "tau:test")
-	_, err := k.Signer(ctx)
-	require.NoError(t, err)
-	gets := h.gets
-
-	_, err = k.PublicKey(ctx, "no such kid")
-	require.ErrorIs(t, err, errUnknownKey)
-	_, err = k.PublicKey(ctx, "nor this one")
-	require.ErrorIs(t, err, errUnknownKey)
-	require.Equal(t, gets, h.gets, "an unknown id read the vault within missed of the last read")
-
-	readAgo(k.signing, missed)
-	_, err = k.PublicKey(ctx, "no such kid")
-	require.ErrorIs(t, err, errUnknownKey)
-	require.Equal(t, gets+1, h.gets)
-
-	// A version written since is found by that read.
-	keys, err := NewKeys()
-	require.NoError(t, err)
-	h.set(SigningSecret, keys[SigningSecret])
-	_, kid, err := signing{"tau:test"}.parse(keys[SigningSecret])
-	require.NoError(t, err)
-	readAgo(k.signing, missed)
-	_, err = k.PublicKey(ctx, kid)
-	require.NoError(t, err)
-}
-
-// A vault that stops answering leaves the version held in use, and an unknown
-// id is then the vault's error.
-func TestAKeyHeldOutlivesAnUnansweringVault(t *testing.T) {
-	ctx := t.Context()
-	h := newHistory(t)
-	k := newKeyring(h, "tau:test")
-	held, err := k.Signer(ctx)
-	require.NoError(t, err)
-
-	h.fail = errors.New("no member answers")
-	aged(k.signing)
-	still, err := k.Signer(ctx)
-	require.NoError(t, err)
-	require.Equal(t, held.KeyID(), still.KeyID())
-	aged(k.signing)
-	_, err = k.PublicKey(ctx, "unknown")
-	require.ErrorIs(t, err, h.fail)
-}
-
-// A previous version the vault cannot read fails the read, so the node keeps
-// what it held rather than forgetting the version before.
-func TestAnUnreadablePreviousVersionFailsTheRead(t *testing.T) {
-	h := newHistory(t)
-	h.prev = errors.New("partials time out")
-	_, err := newKeyring(h, "tau:test").Signer(t.Context())
-	require.ErrorIs(t, err, h.prev)
-	require.ErrorContains(t, err, "previous "+SigningSecret)
-}
-
-// A version the same as the one it replaced is held once.
-func TestARewrittenVersionIsHeldOnce(t *testing.T) {
-	h := newHistory(t)
-	h.set(PepperSecret, h.held[PepperSecret][0])
-	k := newKeyring(h, "tau:test")
-	_, _, err := k.Pepper(t.Context())
-	require.NoError(t, err)
-	require.Len(t, k.pepper.versions, 1)
 }
 
 // A value that is not the key it is named as is refused, naming the secret.
@@ -189,7 +88,7 @@ func TestAKeyOfTheWrongShapeIsRefused(t *testing.T) {
 	} {
 		h := newHistory(t)
 		h.set(name, []byte("short"))
-		require.ErrorContains(t, use(newKeyring(h, "tau:test")), name)
+		require.ErrorContains(t, use(newKeyring(h, "tau:test", at{})), name)
 	}
 }
 
@@ -198,7 +97,7 @@ func TestAnOperatorSecretIsReadOnce(t *testing.T) {
 	ctx := t.Context()
 	h := newHistory(t)
 	h.set("oauth-example.com", []byte("s3cret"))
-	k := newKeyring(h, "tau:test")
+	k := newKeyring(h, "tau:test", at{})
 	for range 2 {
 		v, err := k.Secret(ctx, "oauth-example.com")
 		require.NoError(t, err)
@@ -221,8 +120,7 @@ func TestTheSigningKeyChanges(t *testing.T) {
 		keys, err := NewKeys()
 		require.NoError(t, err)
 		require.NoError(t, f.vault.Set(ctx, SigningSecret, keys[SigningSecret]))
-		aged(f.s.keys.signing)
-		aged(p.keys.signing)
+		f.now = f.now.Add(secrets.Reread)
 	}
 	change()
 	after := f.adminToken()
@@ -257,7 +155,7 @@ func TestThePepperChanges(t *testing.T) {
 		keys, err := NewKeys()
 		require.NoError(t, err)
 		require.NoError(t, f.vault.Set(ctx, PepperSecret, keys[PepperSecret]))
-		aged(f.s.keys.pepper)
+		f.now = f.now.Add(secrets.Reread)
 	}
 	change()
 	require.NoError(t, login())

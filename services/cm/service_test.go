@@ -38,6 +38,7 @@ import (
 	"github.com/taubyte/tau/pkg/certificate/acme"
 	kvdbmock "github.com/taubyte/tau/pkg/kvdb/mock"
 	cmv2 "github.com/taubyte/tau/pkg/proto/gen/tau/cm/v2"
+	"github.com/taubyte/tau/services/secrets"
 )
 
 const zone = "tau.example.io"
@@ -47,9 +48,12 @@ const zone = "tau.example.io"
 // node does, and A lookups outside the zone from loopback, where a server
 // answers HTTP-01 for a custom domain's name.
 
+// vault is a cloud scope of the secrets service: each name's newest value and
+// the one it replaced.
 type vault struct {
 	mu   sync.Mutex
 	data map[string][]byte
+	prev map[string][]byte
 	fail error
 }
 
@@ -66,11 +70,30 @@ func (v *vault) Get(_ context.Context, n string) ([]byte, error) {
 	return b, nil
 }
 
+func (v *vault) Previous(_ context.Context, n string) ([]byte, time.Time, error) {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	if v.fail != nil {
+		return nil, time.Time{}, v.fail
+	}
+	b, ok := v.prev[n]
+	if !ok {
+		return nil, time.Time{}, secrets.ErrNotSet
+	}
+	return b, time.Time{}, nil
+}
+
 func (v *vault) Set(_ context.Context, n string, value []byte) error {
 	v.mu.Lock()
 	defer v.mu.Unlock()
 	if v.fail != nil {
 		return v.fail
+	}
+	if old, ok := v.data[n]; ok {
+		if v.prev == nil {
+			v.prev = map[string][]byte{}
+		}
+		v.prev[n] = old
 	}
 	v.data[n] = value
 	return nil
@@ -155,7 +178,9 @@ func newFleet(t *testing.T, n int, wildcard bool) *fleet {
 	t.Cleanup(func() { mn.Close() })
 	database, err := kvdbmock.New().New(nil, "certificate", 0)
 	require.NoError(t, err)
-	f := &fleet{mn: mn, db: database, vault: &vault{data: map[string][]byte{AccountSecret: []byte(accountKey(t))}}, now: time.Now(), chStore: pkgcache.NewMemStore(), txt: &records{m: map[string][]string{}}}
+	domain, err := NewDomainKey()
+	require.NoError(t, err)
+	f := &fleet{mn: mn, db: database, vault: &vault{data: map[string][]byte{AccountSecret: []byte(accountKey(t)), DomainSecret: domain}}, now: time.Now(), chStore: pkgcache.NewMemStore(), txt: &records{m: map[string][]string{}}}
 
 	logger := log.New(io.Discard, "", 0)
 	store := db.NewMemoryStore()

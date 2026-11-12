@@ -63,12 +63,12 @@ func servicesOf(p config.Parser) (*cloudServices, error) {
 			out.secrets = append(out.secrets, cloudSecret{ref: secrets.Ref{Scope: secrets.Cloud(authService.VaultService), Name: name}, value: value})
 		}
 	}
-	for _, name := range keys.Names() {
-		v, err := keys.Read(name)
+	for _, key := range keys.List() {
+		v, err := keys.Read(key)
 		if err != nil {
-			return nil, fmt.Errorf("cloud.keys.%s: %w", name, err)
+			return nil, fmt.Errorf("cloud.keys.%s.%s: %w", key.Service, key.Name, err)
 		}
-		secret(name, string(v))
+		out.secrets = append(out.secrets, cloudSecret{ref: secrets.Ref{Scope: secrets.Cloud(key.Service), Name: key.Name}, value: string(v)})
 	}
 	if a.Admin.Name != "" {
 		hash, err := authService.HashAdminPassword(a.Admin.Password)

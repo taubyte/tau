@@ -69,7 +69,7 @@ func (s *Service) Start(ctx context.Context, h service.Host) (err error) {
 	s.now, s.http = h.Now, oidc.Client(nil)
 	s.providers, s.hashing = map[string]*oidc.Provider{}, make(chan struct{}, 2)
 	s.projects = projects.New(projects.Over(db), s.now)
-	s.keys = newKeyring(s.vault, s.cfg.Issuer)
+	s.keys = newKeyring(s.vault, s.cfg.Issuer, clock{s})
 	s.identity = &Users{s: s}
 	if identity, ok := service.Get[Identity](h); ok {
 		s.identity = identity

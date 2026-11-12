@@ -110,15 +110,16 @@ func TestSignInAndCertificatesReachEveryNodeAndTheirSecretsOnlyTheBundle(t *test
 	assert.NilError(t, err)
 	assert.NilError(t, hash.Verify("correct-horse", nil))
 	assert.Equal(t, hash.Pepper, "", "the admin's hash is kept in the vault, so no pepper is in it")
-	for _, name := range p.Cloud().Keys().Names() {
-		want, err := p.Cloud().Keys().Read(name)
+	for _, key := range p.Cloud().Keys().List() {
+		want, err := p.Cloud().Keys().Read(key)
 		assert.NilError(t, err)
-		assert.Equal(t, opened[name], string(want), "the cloud's %s is sealed as its file holds it", name)
+		assert.Equal(t, opened[key.Name], string(want), "the cloud's %s is sealed as its file holds it", key.Name)
 	}
 	assert.DeepEqual(t, refs, []string{
 		auth.VaultService + "/" + auth.SigningSecret,
 		auth.VaultService + "/" + auth.PepperSecret,
 		auth.VaultService + "/" + auth.SealingSecret,
+		cm.VaultService + "/" + cm.DomainSecret,
 		auth.VaultService + "/" + auth.AdminSecret,
 		auth.VaultService + "/" + auth.OAuthSecretName("github.com"),
 		auth.VaultService + "/" + auth.OIDCSecretName("corp"),
@@ -278,7 +279,7 @@ func TestSporeDriveOwnsTheBuildSections(t *testing.T) {
 // refused it already, and the bundle says which key.
 func TestAMissingCloudKeySealsNothing(t *testing.T) {
 	fs, p := fixtures.VirtConfig()
-	assert.NilError(t, fs.Remove("/keys/"+auth.PepperSecret))
+	assert.NilError(t, fs.Remove("/keys/auth/"+auth.PepperSecret))
 	_, err := driveFor(p).sealSecrets()
-	assert.ErrorContains(t, err, "cloud.keys."+auth.PepperSecret)
+	assert.ErrorContains(t, err, "cloud.keys.auth."+auth.PepperSecret)
 }

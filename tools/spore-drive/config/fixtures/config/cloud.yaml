@@ -1,6 +1,9 @@
 domain:
     root: test.com
     generated: gtest.com
+    validation:
+        key:
+            private: keys/dv_private.key
 p2p:
     ca:
         certificate: keys/ca.crt
@@ -13,6 +16,7 @@ p2p:
             - host2
             - host1
 keys:
-    signing-key: keys/signing-key
-    pepper: keys/pepper
-    sealing-key: keys/sealing-key
+    auth:
+        signing-key: keys/auth/signing-key
+        pepper: keys/auth/pepper
+        sealing-key: keys/auth/sealing-key

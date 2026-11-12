@@ -1,11 +1,8 @@
 package config
 
 import (
-	"crypto/ed25519"
-	"crypto/x509"
 	"encoding/base64"
 	"encoding/pem"
-	"errors"
 	"fmt"
 	"io"
 	"path"
@@ -14,57 +11,82 @@ import (
 	"github.com/spf13/afero"
 
 	authService "github.com/taubyte/tau/services/auth"
+	"github.com/taubyte/tau/services/cm"
 )
 
 // KeysParser is the cloud's own keys (D107): auth's token-signing key, password
-// pepper and sealing key, files inside the config like the CA's, which every
+// pepper and sealing key under cloud.keys, and cm's domain key where v1 kept it,
+// domain.validation.key; files inside the config like the CA's, which every
 // deploy seals into the init bundle. Generate mints the ones missing and never
 // replaces a file; a user who has their own puts it at the path instead. A key
 // is changed by replacing its file and deploying.
 type KeysParser interface {
-	// Names are the keys, by the vault name auth reads each by.
-	Names() []string
-	// Path is the file name is kept in, inside the config: what cloud.keys
-	// names, or keys/<name>, which it is then set to.
-	Path(name string) (string, error)
-	Open(name string) (io.ReadCloser, error)
-	// Read is name's value as the vault holds it: the signing key's ed25519
-	// seed, read from a PKCS#8 PEM; the others' bytes, read from base64.
-	Read(name string) ([]byte, error)
+	List() []Key
+	// Path is the file k is kept in, inside the config: what the cloud's
+	// config says, or the key's default, which it is then set to.
+	Path(k Key) (string, error)
+	Open(k Key) (io.ReadCloser, error)
+	// Read is k's value as the vault holds it.
+	Read(k Key) ([]byte, error)
 	// Generate mints every key whose file does not open.
 	Generate() error
+}
+
+// Key is one of the cloud's keys: the service whose cloud scope of the vault
+// keeps it, its name there, and how its file holds it: a PEM key as the vault
+// holds it, any other in base64.
+type Key struct {
+	Service string
+	Name    string
+	PEM     bool
+
+	// at is where the cloud's config names its file, file the file when it
+	// names none.
+	at   []string
+	file string
 }
 
 type keys leaf
 
 func (c *cloud) Keys() KeysParser {
-	return &keys{root: c.root, Query: c.Query.Get("keys")}
+	return &keys{root: c.root, Query: c.Query}
 }
 
-func (k *keys) Names() []string {
-	return []string{authService.SigningSecret, authService.PepperSecret, authService.SealingSecret}
+func (k *keys) List() []Key {
+	auth := func(name string, isPEM bool) Key {
+		return Key{Service: authService.VaultService, Name: name, PEM: isPEM, at: []string{"keys", authService.VaultService, name}, file: path.Join("keys", authService.VaultService, name)}
+	}
+	return []Key{
+		auth(authService.SigningSecret, true),
+		auth(authService.PepperSecret, false),
+		auth(authService.SealingSecret, false),
+		{Service: cm.VaultService, Name: cm.DomainSecret, PEM: true, at: []string{"domain", "validation", "key", "private"}, file: "keys/dv_private.key"},
+	}
 }
 
-func (k *keys) Path(name string) (string, error) {
+func (k *keys) Path(key Key) (string, error) {
+	q := k.Query
+	for _, s := range key.at {
+		q = q.Get(s)
+	}
 	var p string
-	k.Query.Get(name).Value(&p)
+	q.Value(&p)
 	if p != "" {
 		return p, nil
 	}
-	p = "keys/" + name
-	return p, k.Query.Get(name).Set(p).Commit()
+	return key.file, q.Set(key.file).Commit()
 }
 
-func (k *keys) Open(name string) (io.ReadCloser, error) {
-	p, err := k.Path(name)
+func (k *keys) Open(key Key) (io.ReadCloser, error) {
+	p, err := k.Path(key)
 	if err != nil {
 		return nil, err
 	}
 	return k.root.fs.Open(p)
 }
 
-func (k *keys) Read(name string) ([]byte, error) {
-	p, err := k.Path(name)
+func (k *keys) Read(key Key) ([]byte, error) {
+	p, err := k.Path(key)
 	if err != nil {
 		return nil, err
 	}
@@ -72,26 +94,17 @@ func (k *keys) Read(name string) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	if name != authService.SigningSecret {
-		v, err := base64.StdEncoding.DecodeString(strings.TrimSpace(string(raw)))
-		if err != nil {
-			return nil, fmt.Errorf("%s is not base64: %w", p, err)
+	if key.PEM {
+		if block, _ := pem.Decode(raw); block == nil {
+			return nil, fmt.Errorf("%s is not PEM", p)
 		}
-		return v, nil
+		return raw, nil
 	}
-	block, _ := pem.Decode(raw)
-	if block == nil {
-		return nil, fmt.Errorf("%s is not PEM", p)
-	}
-	parsed, err := x509.ParsePKCS8PrivateKey(block.Bytes)
+	v, err := base64.StdEncoding.DecodeString(strings.TrimSpace(string(raw)))
 	if err != nil {
-		return nil, fmt.Errorf("%s: %w", p, err)
+		return nil, fmt.Errorf("%s is not base64: %w", p, err)
 	}
-	priv, ok := parsed.(ed25519.PrivateKey)
-	if !ok {
-		return nil, fmt.Errorf("%s is not an ed25519 key", p)
-	}
-	return priv.Seed(), nil
+	return v, nil
 }
 
 func (k *keys) Generate() error {
@@ -99,16 +112,19 @@ func (k *keys) Generate() error {
 	if err != nil {
 		return err
 	}
-	for _, name := range k.Names() {
-		if r, err := k.Open(name); err == nil {
+	if fresh[cm.DomainSecret], err = cm.NewDomainKey(); err != nil {
+		return err
+	}
+	for _, key := range k.List() {
+		if r, err := k.Open(key); err == nil {
 			r.Close()
 			continue
 		}
-		file, err := encodeKey(name, fresh[name])
-		if err != nil {
-			return err
+		file := fresh[key.Name]
+		if !key.PEM {
+			file = []byte(base64.StdEncoding.EncodeToString(file) + "\n")
 		}
-		p, err := k.Path(name)
+		p, err := k.Path(key)
 		if err != nil {
 			return err
 		}
@@ -118,19 +134,4 @@ func (k *keys) Generate() error {
 		}
 	}
 	return nil
-}
-
-// encodeKey is a key's value as its file holds it.
-func encodeKey(name string, v []byte) ([]byte, error) {
-	if name != authService.SigningSecret {
-		return []byte(base64.StdEncoding.EncodeToString(v) + "\n"), nil
-	}
-	if len(v) != ed25519.SeedSize {
-		return nil, errors.New("not an ed25519 seed")
-	}
-	der, err := x509.MarshalPKCS8PrivateKey(ed25519.NewKeyFromSeed(v))
-	if err != nil {
-		return nil, err
-	}
-	return pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: der}), nil
 }

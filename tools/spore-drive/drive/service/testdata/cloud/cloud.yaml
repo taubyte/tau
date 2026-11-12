@@ -13,6 +13,7 @@ p2p:
         all:
             - node1.example.com
 keys:
-    signing-key: keys/signing-key
-    pepper: keys/pepper
-    sealing-key: keys/sealing-key
+    auth:
+        signing-key: keys/auth/signing-key
+        pepper: keys/auth/pepper
+        sealing-key: keys/auth/sealing-key

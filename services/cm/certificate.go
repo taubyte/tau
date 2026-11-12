@@ -42,6 +42,7 @@ import (
 	"github.com/taubyte/tau/p2p/rpc"
 	pkgcertificate "github.com/taubyte/tau/pkg/certificate"
 	"github.com/taubyte/tau/pkg/certificate/acme"
+	"github.com/taubyte/tau/services/secrets"
 )
 
 // VaultService is the cloud scope this service's keys are kept in. It is a
@@ -179,7 +180,7 @@ type Store struct {
 
 	vault    Vault
 	resolver Resolver
-	signer   signer
+	domain   *secrets.Rotating[domainKey]
 }
 
 // Open is the certificate store over db, unstarted.
@@ -205,8 +206,15 @@ func Open(h host.Host, db kvdb.Instance, whole Config, opts ...Option) (*Store, 
 	for _, opt := range opts {
 		opt(s)
 	}
+	if s.vault != nil {
+		s.domain = secrets.NewRotating[domainKey](s.vault, DomainSecret, domainKind{}, storeClock{s})
+	}
 	return s, nil
 }
+
+type storeClock struct{ s *Store }
+
+func (c storeClock) Now() time.Time { return c.s.now() }
 
 // Start answers on Protocol.
 func (s *Store) Start(ctx context.Context) error {

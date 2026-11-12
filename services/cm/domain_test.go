@@ -13,6 +13,7 @@ import (
 
 	kvdbmock "github.com/taubyte/tau/pkg/kvdb/mock"
 	cmv2 "github.com/taubyte/tau/pkg/proto/gen/tau/cm/v2"
+	"github.com/taubyte/tau/services/secrets"
 )
 
 const (
@@ -62,7 +63,7 @@ func TestAClaimInTheTXTRecordProvesTheDomain(t *testing.T) {
 	f := newFleet(t, 2, false)
 	d := f.domains(t)
 
-	require.ErrorIs(t, d.Prove(t.Context(), projectID, customZone), ErrUnproven, "no node has a key yet")
+	require.ErrorIs(t, d.Prove(t.Context(), projectID, customZone), ErrUnproven, "nothing is claimed yet")
 
 	c, err := d.Claim(t.Context(), projectID, "Shop.Test.")
 	require.NoError(t, err)
@@ -76,23 +77,20 @@ func TestAClaimInTheTXTRecordProvesTheDomain(t *testing.T) {
 	require.ErrorIs(t, d.Prove(t.Context(), otherID, customZone), ErrUnproven, "a claim is for one project")
 	require.ErrorIs(t, d.Prove(t.Context(), "not a cid", customZone), ErrUnproven)
 
-	// EVERY NODE'S KEY VERIFIES: a claim signed by the second node proves too.
+	// EVERY NODE SIGNS WITH THE CLOUD'S KEY: a claim signed by the second node
+	// proves too, and there is one key to check it against.
 	second, err := f.nodes[1].claim(t.Context(), "other.test", projectID)
 	require.NoError(t, err)
 	f.publish(t, second)
 	require.NoError(t, d.Prove(t.Context(), projectID, "other.test"))
 	keys, err := f.nodes[0].keys(t.Context())
 	require.NoError(t, err)
-	require.Len(t, keys, 2)
-
-	// A NODE REOPENED SIGNS WITH THE KEY IT KEPT.
-	again, err := Open(f.nodes[0].host, f.db, f.cfg, WithVault(f.vault))
+	require.Len(t, keys, 1)
+	_, mine, err := f.nodes[0].signingKey(t.Context())
 	require.NoError(t, err)
-	_, public, err := again.signingKey(t.Context())
+	_, theirs, err := f.nodes[1].signingKey(t.Context())
 	require.NoError(t, err)
-	_, before, err := f.nodes[0].signingKey(t.Context())
-	require.NoError(t, err)
-	require.Equal(t, before, public)
+	require.Equal(t, mine, theirs)
 
 	// A CHILD NEEDS NO RECORD OF ITS OWN, and another project's is refused,
 	// its own record or not.
@@ -189,11 +187,24 @@ func TestWhatAClaimRefuses(t *testing.T) {
 	require.NoError(t, err)
 	_, err = broken.claim(t.Context(), customZone, projectID)
 	require.ErrorContains(t, err, "down")
+	_, err = broken.keys(t.Context())
+	require.ErrorContains(t, err, "down")
 
-	// ONE PUBLISHED, ITS PRIVATE HALF LOST: refused rather than re-made.
-	require.NoError(t, db.Put(t.Context(), domainKeyPrefix+h.ID().String(), []byte("pub")))
-	_, err = broken.claim(t.Context(), customZone, projectID)
-	require.ErrorContains(t, err, "reading the domain key")
+	// NO KEY IN THE VAULT, NONE MADE: a claim is refused, not signed by a key of
+	// this node's.
+	unset, err := Open(h, db, f.cfg, WithVault(&vault{data: map[string][]byte{}}))
+	require.NoError(t, err)
+	_, err = unset.claim(t.Context(), customZone, projectID)
+	require.ErrorIs(t, err, secrets.ErrNotSet)
+	garbled, err := Open(h, db, f.cfg, WithVault(&vault{data: map[string][]byte{DomainSecret: []byte("not a key")}}))
+	require.NoError(t, err)
+	_, err = garbled.claim(t.Context(), customZone, projectID)
+	require.ErrorContains(t, err, "not PEM")
+	keyless, err = Open(h, db, f.cfg)
+	require.NoError(t, err)
+	held, err := keyless.keys(t.Context())
+	require.NoError(t, err)
+	require.Empty(t, held)
 
 	local, err := NewDomains(h, at{local: f.nodes[0]})
 	require.NoError(t, err)
@@ -277,4 +288,36 @@ func TestAPairKeepsOnlyItsLatestOutcome(t *testing.T) {
 	_, ok, err := s.provenOwner(t.Context(), "a.test")
 	require.NoError(t, err)
 	require.False(t, ok, "the newest outcome stands")
+}
+
+// The cloud's domain key changes: a claim signed before still proves until the
+// key changes again, and every node signs with the newest.
+func TestTheDomainKeyChanges(t *testing.T) {
+	f := newFleet(t, 2, false)
+	d := f.domains(t)
+	before, err := d.Claim(t.Context(), projectID, customZone)
+	require.NoError(t, err)
+	f.publish(t, before)
+
+	change := func() {
+		key, err := NewDomainKey()
+		require.NoError(t, err)
+		require.NoError(t, f.vault.Set(t.Context(), DomainSecret, key))
+		f.nowMu.Lock()
+		f.now = f.now.Add(secrets.Reread)
+		f.nowMu.Unlock()
+	}
+	change()
+	require.NoError(t, d.Prove(t.Context(), projectID, customZone), "a claim signed under the key replaced")
+	after, err := d.Claim(t.Context(), projectID, "other.test")
+	require.NoError(t, err)
+	require.NotEqual(t, before.GetToken(), after.GetToken())
+	_, mine, err := f.nodes[0].signingKey(t.Context())
+	require.NoError(t, err)
+	_, theirs, err := f.nodes[1].signingKey(t.Context())
+	require.NoError(t, err)
+	require.Equal(t, mine, theirs)
+
+	change()
+	require.ErrorIs(t, d.Prove(t.Context(), projectID, customZone), ErrUnproven, "a claim signed two keys ago")
 }

@@ -5,7 +5,9 @@ import (
 	"crypto/ed25519"
 	"crypto/rand"
 	"crypto/sha256"
+	"crypto/x509"
 	"encoding/hex"
+	"encoding/pem"
 	"errors"
 	"fmt"
 	"slices"
@@ -30,9 +32,8 @@ import (
 // by kid, a hash its pepper and a sealed value its key by id, so the version
 // that made each is found.
 //
-// The vault is read again a reread after the last read, to take up a new
-// version, and for an id the node does not hold once the last read is missed
-// old: an id anyone may send must not make every request a vault read.
+// Each is read through secrets.Rotating, which says when the vault is read
+// again.
 
 // Vault is the part of the secrets client auth uses, already bound to
 // VaultService.
@@ -48,7 +49,8 @@ const VaultService = "auth"
 
 // The cloud's keys, by their vault names in VaultService.
 const (
-	// SigningSecret is the key access tokens are signed with: an ed25519 seed.
+	// SigningSecret is the key access tokens are signed with: an ed25519 key,
+	// PKCS#8 PEM.
 	SigningSecret = "signing-key"
 	// PepperSecret is mixed into every password hash: at least PepperSize bytes.
 	PepperSecret = "pepper"
@@ -70,10 +72,18 @@ func NewKeys() (map[string][]byte, error) {
 	if err != nil {
 		return nil, err
 	}
+	der, err := x509.MarshalPKCS8PrivateKey(signer)
+	if err != nil {
+		return nil, err
+	}
 	pepper, sealing := make([]byte, PepperSize), make([]byte, SealingSize)
 	rand.Read(pepper)
 	rand.Read(sealing)
-	return map[string][]byte{SigningSecret: signer.Seed(), PepperSecret: pepper, SealingSecret: sealing}, nil
+	return map[string][]byte{
+		SigningSecret: pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: der}),
+		PepperSecret:  pepper,
+		SealingSecret: sealing,
+	}, nil
 }
 
 // AdminSecret is the vault name of the built-in admin's password hash
@@ -94,112 +104,23 @@ func OAuthSecretName(host string) string { return secretOAuth + host }
 // OIDCSecretName is the same for an OIDC provider.
 func OIDCSecretName(provider string) string { return secretOIDC + provider }
 
-const (
-	reread = time.Minute
-	missed = 5 * time.Second
-)
-
-// errUnknownKey is an id no version of a cloud key the vault holds has.
-var errUnknownKey = errors.New("auth: the cloud holds no key with that id")
-
-// kind is what one cloud key's raw value becomes, and the id it is named by.
-type kind[T any] interface {
-	parse(raw []byte) (T, string, error)
-}
-
-// rotating is one of the cloud's keys as the vault holds it: the newest version
-// and the one it replaced, newest first.
-type rotating[T any] struct {
-	vault Vault
-	name  string
-	kind  kind[T]
-
-	mu       sync.Mutex
-	versions []version[T]
-	read     time.Time
-}
-
-type version[T any] struct {
-	id  string
-	key T
-}
-
-func newRotating[T any](v Vault, name string, k kind[T]) *rotating[T] {
-	return &rotating[T]{vault: v, name: name, kind: k}
-}
-
-// load reads the newest version and the one it replaced. r.mu is held.
-func (r *rotating[T]) load(ctx context.Context) error {
-	raw, err := r.vault.Get(ctx, r.name)
-	if err != nil {
-		return fmt.Errorf("auth: reading %s from the secrets service: %w", r.name, err)
-	}
-	key, id, err := r.kind.parse(raw)
-	if err != nil {
-		return fmt.Errorf("auth: %s: %w", r.name, err)
-	}
-	versions := []version[T]{{id, key}}
-	prev, _, err := r.vault.Previous(ctx, r.name)
-	switch {
-	case errors.Is(err, secrets.ErrNotSet):
-	case err != nil:
-		return fmt.Errorf("auth: reading the previous %s from the secrets service: %w", r.name, err)
-	default:
-		if key, pid, err := r.kind.parse(prev); err == nil && pid != id {
-			versions = append(versions, version[T]{pid, key})
-		}
-	}
-	r.versions, r.read = versions, time.Now()
-	return nil
-}
-
-// current is the newest version, read again once a reread old. A vault that
-// cannot answer then leaves the version held in use.
-func (r *rotating[T]) current(ctx context.Context) (string, T, error) {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	if len(r.versions) == 0 || time.Since(r.read) >= reread {
-		if err := r.load(ctx); err != nil {
-			if len(r.versions) == 0 {
-				var zero T
-				return "", zero, err
-			}
-			r.read = time.Now()
-		}
-	}
-	return r.versions[0].id, r.versions[0].key, nil
-}
-
-// named is the version id names, read again for an id not held once the last
-// read is missed old.
-func (r *rotating[T]) named(ctx context.Context, id string) (T, error) {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	var zero T
-	for range 2 {
-		for _, v := range r.versions {
-			if v.id == id {
-				return v.key, nil
-			}
-		}
-		if len(r.versions) > 0 && time.Since(r.read) < missed {
-			break
-		}
-		if err := r.load(ctx); err != nil {
-			return zero, err
-		}
-	}
-	return zero, errUnknownKey
-}
-
 // signing is the cloud's token-signing key, named by its kid.
 type signing struct{ issuer string }
 
-func (s signing) parse(seed []byte) (*token.Signer, string, error) {
-	if len(seed) != ed25519.SeedSize {
-		return nil, "", errors.New("not an ed25519 seed")
+func (s signing) Parse(raw []byte) (*token.Signer, string, error) {
+	block, _ := pem.Decode(raw)
+	if block == nil {
+		return nil, "", errors.New("not PEM")
 	}
-	signer, err := token.NewSigner(s.issuer, ed25519.NewKeyFromSeed(seed))
+	parsed, err := x509.ParsePKCS8PrivateKey(block.Bytes)
+	if err != nil {
+		return nil, "", err
+	}
+	key, ok := parsed.(ed25519.PrivateKey)
+	if !ok {
+		return nil, "", errors.New("not an ed25519 key")
+	}
+	signer, err := token.NewSigner(s.issuer, key)
 	if err != nil {
 		return nil, "", err
 	}
@@ -209,7 +130,7 @@ func (s signing) parse(seed []byte) (*token.Signer, string, error) {
 // pepper is the cloud's password pepper, named by a digest of it.
 type pepper struct{}
 
-func (pepper) parse(raw []byte) ([]byte, string, error) {
+func (pepper) Parse(raw []byte) ([]byte, string, error) {
 	if len(raw) < PepperSize {
 		return nil, "", fmt.Errorf("a pepper is at least %d bytes", PepperSize)
 	}
@@ -219,33 +140,33 @@ func (pepper) parse(raw []byte) ([]byte, string, error) {
 
 type keyring struct {
 	vault   Vault
-	signing *rotating[*token.Signer]
-	pepper  *rotating[[]byte]
-	sealing *rotating[sealingKey]
+	signing *secrets.Rotating[*token.Signer]
+	pepper  *secrets.Rotating[[]byte]
+	sealing *secrets.Rotating[sealingKey]
 
 	mu      sync.Mutex
 	secrets map[string][]byte
 }
 
-func newKeyring(v Vault, issuer string) *keyring {
+func newKeyring(v Vault, issuer string, c secrets.Clock) *keyring {
 	return &keyring{
 		vault:   v,
-		signing: newRotating[*token.Signer](v, SigningSecret, signing{issuer}),
-		pepper:  newRotating[[]byte](v, PepperSecret, pepper{}),
-		sealing: newRotating[sealingKey](v, SealingSecret, sealing{}),
+		signing: secrets.NewRotating[*token.Signer](v, SigningSecret, signing{issuer}, c),
+		pepper:  secrets.NewRotating[[]byte](v, PepperSecret, pepper{}, c),
+		sealing: secrets.NewRotating[sealingKey](v, SealingSecret, sealing{}, c),
 		secrets: map[string][]byte{},
 	}
 }
 
 // Signer is the cloud's newest token signer.
 func (k *keyring) Signer(ctx context.Context) (*token.Signer, error) {
-	_, s, err := k.signing.current(ctx)
+	_, s, err := k.signing.Current(ctx)
 	return s, err
 }
 
 // PublicKey is the public half of the cloud's signing key kid names.
 func (k *keyring) PublicKey(ctx context.Context, kid string) (ed25519.PublicKey, error) {
-	s, err := k.signing.named(ctx, kid)
+	s, err := k.signing.Named(ctx, kid)
 	if err != nil {
 		return nil, err
 	}
@@ -254,12 +175,12 @@ func (k *keyring) PublicKey(ctx context.Context, kid string) (ed25519.PublicKey,
 
 // Pepper is the cloud's newest pepper and its id, for a new hash.
 func (k *keyring) Pepper(ctx context.Context) (string, []byte, error) {
-	return k.pepper.current(ctx)
+	return k.pepper.Current(ctx)
 }
 
 // PepperNamed is the pepper a stored hash names.
 func (k *keyring) PepperNamed(ctx context.Context, id string) ([]byte, error) {
-	return k.pepper.named(ctx, id)
+	return k.pepper.Named(ctx, id)
 }
 
 // Secret is an operator's secret by name, read once.

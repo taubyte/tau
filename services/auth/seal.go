@@ -11,6 +11,7 @@ import (
 	"golang.org/x/crypto/chacha20poly1305"
 
 	"github.com/taubyte/tau/pkg/proto/codec"
+	"github.com/taubyte/tau/services/secrets"
 )
 
 // seal.go is the sign-in state auth hands out instead of keeping (D101): a
@@ -49,7 +50,7 @@ type sealingKey struct {
 // sealing is the cloud's sealing key, named by its kid.
 type sealing struct{}
 
-func (sealing) parse(key []byte) (sealingKey, string, error) {
+func (sealing) Parse(key []byte) (sealingKey, string, error) {
 	aead, err := chacha20poly1305.NewX(key)
 	if err != nil {
 		return sealingKey{}, "", err
@@ -64,7 +65,7 @@ func sealAAD(purpose string, kid []byte) []byte {
 
 // seal is m sealed for purpose under the cloud's key.
 func (k *keyring) seal(ctx context.Context, purpose string, m codec.Record) (string, error) {
-	_, key, err := k.sealing.current(ctx)
+	_, key, err := k.sealing.Current(ctx)
 	if err != nil {
 		return "", err
 	}
@@ -89,8 +90,8 @@ func (k *keyring) open(ctx context.Context, purpose, sealed string, m codec.Reco
 		return errSealed
 	}
 	kid, nonce, ciphertext := raw[:kidSize], raw[kidSize:kidSize+chacha20poly1305.NonceSizeX], raw[kidSize+chacha20poly1305.NonceSizeX:]
-	key, err := k.sealing.named(ctx, string(kid))
-	if errors.Is(err, errUnknownKey) {
+	key, err := k.sealing.Named(ctx, string(kid))
+	if errors.Is(err, secrets.ErrUnknownVersion) {
 		return errSealed
 	}
 	if err != nil {

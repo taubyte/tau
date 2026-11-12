@@ -49,6 +49,8 @@ var ErrNoMembers = errors.New("cm: no cm node is reachable")
 // bound to VaultService.
 type Vault interface {
 	Get(ctx context.Context, name string) ([]byte, error)
+	// Previous is the version the newest one of name replaced, and when.
+	Previous(ctx context.Context, name string) ([]byte, time.Time, error)
 	Set(ctx context.Context, name string, value []byte) error
 }
 
