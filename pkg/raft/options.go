@@ -18,6 +18,16 @@ func WithTimeouts(cfg TimeoutConfig) Option {
 	}
 }
 
+// WithEntries opens the group with what takes its entries (Propose): applied in
+// log order on every member, from the log's first entry, so e must be ready
+// before the group is opened.
+func WithEntries(e Entries) Option {
+	return func(c *cluster) error {
+		c.entries = e
+		return nil
+	}
+}
+
 // WithForceBootstrap bootstraps a group of one at once, skipping discovery.
 // Only for a node known to be the first of a new group.
 func WithForceBootstrap() Option {

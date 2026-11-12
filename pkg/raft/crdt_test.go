@@ -33,7 +33,7 @@ func TestCRDTEntryWins(t *testing.T) {
 
 func TestCommandMerge_LWW(t *testing.T) {
 	store := newTestStore()
-	fsm := newKVFSM(t.Context(), store, "/raft/test")
+	fsm := newKVFSM(t.Context(), store, "/raft/test", nil)
 
 	setCmd := Command{
 		Type: CommandSet,
@@ -65,7 +65,7 @@ func TestCommandMerge_LWW(t *testing.T) {
 
 func TestCommandMerge_LowerTimestampLoses(t *testing.T) {
 	store := newTestStore()
-	fsm := newKVFSM(t.Context(), store, "/raft/test")
+	fsm := newKVFSM(t.Context(), store, "/raft/test", nil)
 
 	setCmd := Command{
 		Type: CommandSet,
@@ -88,7 +88,7 @@ func TestCommandMerge_LowerTimestampLoses(t *testing.T) {
 
 func TestCommandMerge_Tombstone(t *testing.T) {
 	store := newTestStore()
-	fsm := newKVFSM(t.Context(), store, "/raft/test")
+	fsm := newKVFSM(t.Context(), store, "/raft/test", nil)
 
 	setCmd := Command{
 		Type: CommandSet,
@@ -113,7 +113,7 @@ func TestCommandMerge_Tombstone(t *testing.T) {
 
 func TestExportState(t *testing.T) {
 	store := newTestStore()
-	fsm := newKVFSM(t.Context(), store, "/raft/test")
+	fsm := newKVFSM(t.Context(), store, "/raft/test", nil)
 
 	for i, key := range []string{"a", "b", "c"} {
 		cmd := Command{
@@ -137,7 +137,7 @@ func TestExportState(t *testing.T) {
 
 func TestFSM_Delete_CreatesTombstone(t *testing.T) {
 	store := newTestStore()
-	fsm := newKVFSM(t.Context(), store, "/raft/test")
+	fsm := newKVFSM(t.Context(), store, "/raft/test", nil)
 
 	setCmd := Command{Type: CommandSet, Set: &SetCommand{Key: "k", Value: []byte("v")}}
 	data, _ := encodeCommand(setCmd)
@@ -160,7 +160,7 @@ func TestFSM_Delete_CreatesTombstone(t *testing.T) {
 
 func TestFSM_LamportClock_Increments(t *testing.T) {
 	store := newTestStore()
-	fsm := newKVFSM(t.Context(), store, "/raft/test")
+	fsm := newKVFSM(t.Context(), store, "/raft/test", nil)
 
 	for i := 0; i < 5; i++ {
 		cmd := Command{
@@ -179,7 +179,7 @@ func TestFSM_LamportClock_Increments(t *testing.T) {
 
 func TestFSM_SnapshotRestorePreservesClock(t *testing.T) {
 	store1 := newTestStore()
-	fsm1 := newKVFSM(t.Context(), store1, "/raft/test")
+	fsm1 := newKVFSM(t.Context(), store1, "/raft/test", nil)
 
 	for i := 0; i < 3; i++ {
 		cmd := Command{
@@ -194,7 +194,7 @@ func TestFSM_SnapshotRestorePreservesClock(t *testing.T) {
 	require.NoError(t, err)
 
 	store2 := newTestStore()
-	fsm2 := newKVFSM(t.Context(), store2, "/raft/test")
+	fsm2 := newKVFSM(t.Context(), store2, "/raft/test", nil)
 	require.NoError(t, fsm2.Restore(snap))
 
 	cmd := Command{
@@ -242,7 +242,7 @@ func TestNegotiateWinner(t *testing.T) {
 
 func TestCommandMerge_Empty(t *testing.T) {
 	store := newTestStore()
-	fsm := newKVFSM(t.Context(), store, "/raft/test")
+	fsm := newKVFSM(t.Context(), store, "/raft/test", nil)
 
 	mergeCmd := Command{
 		Type:  CommandMerge,
@@ -256,7 +256,7 @@ func TestCommandMerge_Empty(t *testing.T) {
 
 func TestCommandMerge_AdvancesClock(t *testing.T) {
 	store := newTestStore()
-	fsm := newKVFSM(t.Context(), store, "/raft/test")
+	fsm := newKVFSM(t.Context(), store, "/raft/test", nil)
 
 	delta := map[string]CRDTEntry{
 		"k": {Value: []byte("v"), Timestamp: 42, WallClock: time.Now().UnixNano()},

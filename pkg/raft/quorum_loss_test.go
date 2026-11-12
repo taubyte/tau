@@ -252,7 +252,7 @@ func TestHealing_WhatAMemberHoldsFoldsInItsArchive(t *testing.T) {
 	const namespace = "holding-folds"
 	store := newFaultStore()
 	c := &cluster{Node: storeNode{Node: newMockNode(t, mn), store: store}, namespace: namespace, ctx: t.Context()}
-	m := &member{fsm: newKVFSM(t.Context(), store, path.Join(RaftStoragePrefix, namespace))}
+	m := &member{fsm: newKVFSM(t.Context(), store, path.Join(RaftStoragePrefix, namespace), nil)}
 	set, err := encodeSetCommand("held", []byte("new"))
 	require.NoError(t, err)
 	require.NoError(t, m.fsm.Apply(1, set).Error)

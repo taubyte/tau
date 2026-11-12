@@ -10,7 +10,19 @@ import (
 // Groups opens consensus groups on a node: each namespace is one group, and its
 // members are whichever nodes open it, found by discovery.
 type Groups interface {
-	Group(namespace string) (Cluster, error)
+	Group(namespace string, opts ...Option) (Cluster, error)
+}
+
+// Entries takes a group's entries: bytes that are not key-value writes, which a
+// caller's own store proposes and applies, such as musql's replication.Quorum.
+// Apply runs on every member, in log order, once per committed entry.
+//
+// WHAT ENTRIES APPLY IS NOT IN THE GROUP'S STATE. A snapshot, an export and a
+// healing merge carry the key-value state only, so a member restored from a
+// snapshot, or one yielding in a healed split, gets the caller's state some other
+// way (musql: its own transport and images).
+type Entries interface {
+	Apply(ctx context.Context, entry []byte) error
 }
 
 type Cluster interface {
@@ -47,6 +59,11 @@ type Cluster interface {
 	// (0, MaxApplyTimeout], else ErrInvalidTimeout; ErrNotLeader on a member that
 	// does not lead.
 	Apply(cmd []byte, timeout time.Duration) (FSMResponse, error)
+
+	// Propose replicates an entry for the group's Entries and returns once it is
+	// committed and applied on this member. ErrNotLeader on a member that does not
+	// lead; ErrNoEntries when the group was opened without Entries.
+	Propose(entry []byte, timeout time.Duration) error
 
 	// Barrier ensures all preceding operations are committed
 	Barrier(timeout time.Duration) error

@@ -1199,7 +1199,7 @@ func TestCluster_Get_NotFound(t *testing.T) {
 
 func TestFsmAdapter_Apply_ViaCluster(t *testing.T) {
 	store := newTestStore()
-	fsm := newKVFSM(t.Context(), store, "/raft/adapter-test")
+	fsm := newKVFSM(t.Context(), store, "/raft/adapter-test", nil)
 
 	cmd := Command{
 		Type: CommandSet,
@@ -1218,7 +1218,7 @@ func TestFsmAdapter_Apply_ViaCluster(t *testing.T) {
 
 func TestFsmAdapter_Snapshot_ViaCluster(t *testing.T) {
 	store := newTestStore()
-	fsm := newKVFSM(t.Context(), store, "/raft/adapter-test")
+	fsm := newKVFSM(t.Context(), store, "/raft/adapter-test", nil)
 	snap, err := fsm.Snapshot()
 	assert.NoError(t, err)
 	assert.NotNil(t, snap)

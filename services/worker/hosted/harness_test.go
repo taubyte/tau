@@ -279,12 +279,14 @@ type opensDatabases interface {
 // mockGroups opens a fresh group of one, in memory, for every namespace.
 type mockGroups struct{}
 
-func (mockGroups) Group(string) (raft.Cluster, error) { return raft.NewMockCluster(), nil }
+func (mockGroups) Group(string, ...raft.Option) (raft.Cluster, error) {
+	return raft.NewMockCluster(), nil
+}
 
 // oneGroup answers every namespace with the same group.
 type oneGroup struct{ raft.Cluster }
 
-func (g oneGroup) Group(string) (raft.Cluster, error) { return g.Cluster, nil }
+func (g oneGroup) Group(string, ...raft.Option) (raft.Cluster, error) { return g.Cluster, nil }
 
 // memFactory is a kvdb.Factory over maps: what matters here is that one is asked for
 // and used.

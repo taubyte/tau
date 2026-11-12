@@ -31,7 +31,7 @@ func TestAMergeThatCannotLandWritesNoneOfIt(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			store := newFaultStore()
-			fsm := newKVFSM(t.Context(), store, faultPrefix)
+			fsm := newKVFSM(t.Context(), store, faultPrefix, nil)
 
 			delta := make(map[string]CRDTEntry, 64)
 			for i := range 64 {
@@ -53,7 +53,7 @@ func TestAMergeThatCannotLandWritesNoneOfIt(t *testing.T) {
 
 func TestAMergeTheStoreWillNotOpenWritesNothing(t *testing.T) {
 	store := newFaultStore()
-	fsm := newKVFSM(t.Context(), store, faultPrefix)
+	fsm := newKVFSM(t.Context(), store, faultPrefix, nil)
 	store.failBatches(errNoSpace)
 
 	resp := applied(t, fsm, Command{Type: CommandMerge, Merge: &MergeCommand{Delta: map[string]CRDTEntry{
@@ -65,7 +65,7 @@ func TestAMergeTheStoreWillNotOpenWritesNothing(t *testing.T) {
 
 func TestAMergeKeepsWhatItLoses(t *testing.T) {
 	store := newFaultStore()
-	fsm := newKVFSM(t.Context(), store, faultPrefix)
+	fsm := newKVFSM(t.Context(), store, faultPrefix, nil)
 	for range 5 {
 		require.Nil(t, applied(t, fsm, Command{Type: CommandSet, Set: &SetCommand{Key: "kept", Value: []byte("ours")}}).Error)
 	}
@@ -121,7 +121,7 @@ func TestAMergeOverAnEntryItCannotReadIsRefused(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			store := newFaultStore()
-			fsm := newKVFSM(t.Context(), store, faultPrefix)
+			fsm := newKVFSM(t.Context(), store, faultPrefix, nil)
 			for range 5 {
 				require.Nil(t, applied(t, fsm, Command{Type: CommandSet, Set: &SetCommand{Key: "held", Value: []byte("ours")}}).Error)
 			}
@@ -142,7 +142,7 @@ func TestAMergeOverAnEntryItCannotReadIsRefused(t *testing.T) {
 
 func TestABatchTheStoreWillNotStageWritesNoneOfIt(t *testing.T) {
 	store := newFaultStore()
-	fsm := newKVFSM(t.Context(), store, faultPrefix)
+	fsm := newKVFSM(t.Context(), store, faultPrefix, nil)
 	store.failStaging(faultPrefix+"/data/b", errNoSpace)
 
 	resp := applied(t, fsm, Command{
@@ -161,7 +161,7 @@ func TestABatchTheStoreWillNotStageWritesNoneOfIt(t *testing.T) {
 
 func TestABatchTheStoreWillNotOpenWritesNothing(t *testing.T) {
 	store := newFaultStore()
-	fsm := newKVFSM(t.Context(), store, faultPrefix)
+	fsm := newKVFSM(t.Context(), store, faultPrefix, nil)
 	store.failBatches(errNoSpace)
 
 	resp := applied(t, fsm, Command{
@@ -185,7 +185,7 @@ func TestASnapshotOfAStoreThatCannotBeReadFails(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			store := newFaultStore()
-			fsm := newKVFSM(t.Context(), store, faultPrefix)
+			fsm := newKVFSM(t.Context(), store, faultPrefix, nil)
 			for _, key := range []string{"a", "b"} {
 				require.Nil(t, applied(t, fsm, Command{Type: CommandSet, Set: &SetCommand{Key: key, Value: []byte(key)}}).Error)
 			}
@@ -223,7 +223,7 @@ func TestARestoreTheStoreRefusesSaysSo(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			store := newFaultStore()
-			fsm := newKVFSM(t.Context(), store, faultPrefix)
+			fsm := newKVFSM(t.Context(), store, faultPrefix, nil)
 			require.Nil(t, applied(t, fsm, Command{Type: CommandSet, Set: &SetCommand{Key: "old", Value: []byte("1")}}).Error)
 			tc.fault(store, errDisk)
 
@@ -235,7 +235,7 @@ func TestARestoreTheStoreRefusesSaysSo(t *testing.T) {
 
 func TestARestoreReplacesTheState(t *testing.T) {
 	store := newFaultStore()
-	fsm := newKVFSM(t.Context(), store, faultPrefix)
+	fsm := newKVFSM(t.Context(), store, faultPrefix, nil)
 	require.Nil(t, applied(t, fsm, Command{Type: CommandSet, Set: &SetCommand{Key: "old", Value: []byte("1")}}).Error)
 
 	require.NoError(t, fsm.Restore(snapshotOf(t, map[string]CRDTEntry{"new": {Value: []byte("2"), Timestamp: 4}}, 4)))

@@ -34,6 +34,7 @@ type Command struct {
 	//	*Command_Delete
 	//	*Command_Batch
 	//	*Command_Merge
+	//	*Command_Entry
 	Op            isCommand_Op `protobuf_oneof:"op"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -112,6 +113,15 @@ func (x *Command) GetMerge() *Merge {
 	return nil
 }
 
+func (x *Command) GetEntry() []byte {
+	if x != nil {
+		if x, ok := x.Op.(*Command_Entry); ok {
+			return x.Entry
+		}
+	}
+	return nil
+}
+
 type isCommand_Op interface {
 	isCommand_Op()
 }
@@ -132,6 +142,12 @@ type Command_Merge struct {
 	Merge *Merge `protobuf:"bytes,4,opt,name=merge,proto3,oneof"`
 }
 
+type Command_Entry struct {
+	// entry is bytes for the group's Entries, not a key-value write: applied in log
+	// order on every member by handing them to the Entries the group was opened with.
+	Entry []byte `protobuf:"bytes,5,opt,name=entry,proto3,oneof"`
+}
+
 func (*Command_Set) isCommand_Op() {}
 
 func (*Command_Delete) isCommand_Op() {}
@@ -139,6 +155,8 @@ func (*Command_Delete) isCommand_Op() {}
 func (*Command_Batch) isCommand_Op() {}
 
 func (*Command_Merge) isCommand_Op() {}
+
+func (*Command_Entry) isCommand_Op() {}
 
 type Set struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
@@ -534,12 +552,13 @@ var File_tau_raft_v2_state_proto protoreflect.FileDescriptor
 
 const file_tau_raft_v2_state_proto_rawDesc = "" +
 	"\n" +
-	"\x17tau/raft/v2/state.proto\x12\vtau.raft.v2\"\xbc\x01\n" +
+	"\x17tau/raft/v2/state.proto\x12\vtau.raft.v2\"\xd4\x01\n" +
 	"\aCommand\x12$\n" +
 	"\x03set\x18\x01 \x01(\v2\x10.tau.raft.v2.SetH\x00R\x03set\x12-\n" +
 	"\x06delete\x18\x02 \x01(\v2\x13.tau.raft.v2.DeleteH\x00R\x06delete\x12*\n" +
 	"\x05batch\x18\x03 \x01(\v2\x12.tau.raft.v2.BatchH\x00R\x05batch\x12*\n" +
-	"\x05merge\x18\x04 \x01(\v2\x12.tau.raft.v2.MergeH\x00R\x05mergeB\x04\n" +
+	"\x05merge\x18\x04 \x01(\v2\x12.tau.raft.v2.MergeH\x00R\x05merge\x12\x16\n" +
+	"\x05entry\x18\x05 \x01(\fH\x00R\x05entryB\x04\n" +
 	"\x02op\"-\n" +
 	"\x03Set\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
@@ -627,6 +646,7 @@ func file_tau_raft_v2_state_proto_init() {
 		(*Command_Delete)(nil),
 		(*Command_Batch)(nil),
 		(*Command_Merge)(nil),
+		(*Command_Entry)(nil),
 	}
 	file_tau_raft_v2_state_proto_msgTypes[4].OneofWrappers = []any{
 		(*Write_Set)(nil),

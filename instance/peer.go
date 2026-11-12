@@ -143,11 +143,11 @@ func (d *databases) Paths(ctx context.Context, under string, depth int) ([]strin
 // discovery. What a group keeps is in the peer's datastore.
 type groups struct{ n *Instance }
 
-func (g groups) Group(namespace string) (raft.Cluster, error) {
+func (g groups) Group(namespace string, opts ...raft.Option) (raft.Cluster, error) {
 	if g.n.opts.groups != nil {
-		return g.n.opts.groups.Group(namespace)
+		return g.n.opts.groups.Group(namespace, opts...)
 	}
-	return raft.New(g.n.Node, namespace, append(g.n.cfg.Raft.Options(), raft.WithClientRetry(g.n.cfg.Clients.Retry))...)
+	return raft.New(g.n.Node, namespace, append(append(g.n.cfg.Raft.Options(), raft.WithClientRetry(g.n.cfg.Clients.Retry)), opts...)...)
 }
 
 // ErrNoRoot is a node asked for what lives in a directory and given none.

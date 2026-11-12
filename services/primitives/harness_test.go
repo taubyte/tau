@@ -158,12 +158,12 @@ type fakeCluster struct {
 // oneGroup answers every namespace with the same group.
 type oneGroup struct{ raft.Cluster }
 
-func (g oneGroup) Group(string) (raft.Cluster, error) { return g.Cluster, nil }
+func (g oneGroup) Group(string, ...raft.Option) (raft.Cluster, error) { return g.Cluster, nil }
 
 // freshGroups opens a new fake group for every namespace.
 type freshGroups struct{}
 
-func (freshGroups) Group(string) (raft.Cluster, error) { return newCluster(), nil }
+func (freshGroups) Group(string, ...raft.Option) (raft.Cluster, error) { return newCluster(), nil }
 
 func newCluster() *fakeCluster {
 	return &fakeCluster{MockCluster: raft.NewMockCluster()}

@@ -182,8 +182,8 @@ type groupsOn struct {
 	root string
 }
 
-func (g groupsOn) Group(namespace string) (raft.Cluster, error) {
-	return raft.New(g.node, namespace, quickRaft.Options()...)
+func (g groupsOn) Group(namespace string, opts ...raft.Option) (raft.Cluster, error) {
+	return raft.New(g.node, namespace, append(quickRaft.Options(), opts...)...)
 }
 
 // quickRaft is raft timed for one process.

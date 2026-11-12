@@ -17,7 +17,7 @@ func newTestStore() datastore.Batching {
 
 func TestKVFSM_Apply_Set(t *testing.T) {
 	store := newTestStore()
-	fsm := newKVFSM(t.Context(), store, "/raft/test")
+	fsm := newKVFSM(t.Context(), store, "/raft/test", nil)
 
 	cmd := Command{
 		Type: CommandSet,
@@ -46,7 +46,7 @@ func TestKVFSM_Apply_Set(t *testing.T) {
 
 func TestKVFSM_Apply_Delete(t *testing.T) {
 	store := newTestStore()
-	fsm := newKVFSM(t.Context(), store, "/raft/test")
+	fsm := newKVFSM(t.Context(), store, "/raft/test", nil)
 
 	setCmd := Command{
 		Type: CommandSet,
@@ -79,7 +79,7 @@ func TestKVFSM_Apply_Delete(t *testing.T) {
 
 func TestKVFSM_Apply_InvalidCommand(t *testing.T) {
 	store := newTestStore()
-	fsm := newKVFSM(t.Context(), store, "/raft/test")
+	fsm := newKVFSM(t.Context(), store, "/raft/test", nil)
 
 	resp := fsm.Apply(1, []byte("invalid"))
 	fsmResp := resp
@@ -90,7 +90,7 @@ func TestKVFSM_Apply_InvalidCommand(t *testing.T) {
 
 func TestKVFSM_Apply_UnknownCommandType(t *testing.T) {
 	store := newTestStore()
-	fsm := newKVFSM(t.Context(), store, "/raft/test")
+	fsm := newKVFSM(t.Context(), store, "/raft/test", nil)
 
 	cmd := Command{
 		Type: CommandType(99), // Unknown type
@@ -105,7 +105,7 @@ func TestKVFSM_Apply_UnknownCommandType(t *testing.T) {
 
 func TestKVFSM_Apply_SetWithNilPayload(t *testing.T) {
 	store := newTestStore()
-	fsm := newKVFSM(t.Context(), store, "/raft/test")
+	fsm := newKVFSM(t.Context(), store, "/raft/test", nil)
 
 	cmd := Command{
 		Type: CommandSet,
@@ -121,7 +121,7 @@ func TestKVFSM_Apply_SetWithNilPayload(t *testing.T) {
 
 func TestKVFSM_Get_NotFound(t *testing.T) {
 	store := newTestStore()
-	fsm := newKVFSM(t.Context(), store, "/raft/test")
+	fsm := newKVFSM(t.Context(), store, "/raft/test", nil)
 
 	val, ok := fsm.Get("nonexistent")
 	if ok {
@@ -134,7 +134,7 @@ func TestKVFSM_Get_NotFound(t *testing.T) {
 
 func TestKVFSM_Keys(t *testing.T) {
 	store := newTestStore()
-	fsm := newKVFSM(t.Context(), store, "/raft/test")
+	fsm := newKVFSM(t.Context(), store, "/raft/test", nil)
 
 	keys := []string{"config/a", "config/b", "data/x"}
 	for i, key := range keys {
@@ -159,7 +159,7 @@ func TestKVFSM_Keys(t *testing.T) {
 
 func TestKVFSM_Snapshot_Restore(t *testing.T) {
 	store1 := newTestStore()
-	fsm1 := newKVFSM(t.Context(), store1, "/raft/test")
+	fsm1 := newKVFSM(t.Context(), store1, "/raft/test", nil)
 
 	for i, key := range []string{"key1", "key2", "key3"} {
 		cmd := Command{
@@ -176,7 +176,7 @@ func TestKVFSM_Snapshot_Restore(t *testing.T) {
 	}
 
 	store2 := newTestStore()
-	fsm2 := newKVFSM(t.Context(), store2, "/raft/test")
+	fsm2 := newKVFSM(t.Context(), store2, "/raft/test", nil)
 
 	if err := fsm2.Restore(snap); err != nil {
 		t.Fatalf("failed to restore snapshot: %v", err)
@@ -197,7 +197,7 @@ func TestKVFSM_Snapshot_Restore(t *testing.T) {
 
 func TestKVFSM_Apply_Batch(t *testing.T) {
 	store := newTestStore()
-	fsm := newKVFSM(t.Context(), store, "/raft/test")
+	fsm := newKVFSM(t.Context(), store, "/raft/test", nil)
 
 	cmd := Command{
 		Type: CommandBatch,
@@ -229,7 +229,7 @@ func TestKVFSM_Apply_Batch(t *testing.T) {
 
 func TestKVFSM_Apply_Batch_SetAndDelete(t *testing.T) {
 	store := newTestStore()
-	fsm := newKVFSM(t.Context(), store, "/raft/test")
+	fsm := newKVFSM(t.Context(), store, "/raft/test", nil)
 
 	setCmd := Command{
 		Type: CommandSet,
@@ -264,7 +264,7 @@ func TestKVFSM_Apply_Batch_SetAndDelete(t *testing.T) {
 
 func TestKVFSM_Apply_Batch_Empty(t *testing.T) {
 	store := newTestStore()
-	fsm := newKVFSM(t.Context(), store, "/raft/test")
+	fsm := newKVFSM(t.Context(), store, "/raft/test", nil)
 
 	cmd := Command{
 		Type:  CommandBatch,
@@ -280,7 +280,7 @@ func TestKVFSM_Apply_Batch_Empty(t *testing.T) {
 
 func TestKVFSM_Apply_Batch_NestedBatchRejected(t *testing.T) {
 	store := newTestStore()
-	fsm := newKVFSM(t.Context(), store, "/raft/test")
+	fsm := newKVFSM(t.Context(), store, "/raft/test", nil)
 
 	cmd := Command{
 		Type: CommandBatch,
@@ -376,7 +376,7 @@ func TestEncodeDeleteCommand(t *testing.T) {
 
 func TestFsmAdapter_Apply(t *testing.T) {
 	store := newTestStore()
-	fsm := newKVFSM(t.Context(), store, "/raft/test")
+	fsm := newKVFSM(t.Context(), store, "/raft/test", nil)
 
 	cmd := Command{
 		Type: CommandSet,
@@ -401,7 +401,7 @@ func TestFsmAdapter_Apply(t *testing.T) {
 
 func TestFsmAdapter_Snapshot(t *testing.T) {
 	store := newTestStore()
-	fsm := newKVFSM(t.Context(), store, "/raft/test")
+	fsm := newKVFSM(t.Context(), store, "/raft/test", nil)
 
 	cmd := Command{
 		Type: CommandSet,
@@ -421,7 +421,7 @@ func TestFsmAdapter_Snapshot(t *testing.T) {
 
 func TestFsmAdapter_Restore(t *testing.T) {
 	store := newTestStore()
-	fsm := newKVFSM(t.Context(), store, "/raft/test")
+	fsm := newKVFSM(t.Context(), store, "/raft/test", nil)
 
 	payload := snapshotPayload{
 		Data: map[string]CRDTEntry{
@@ -450,7 +450,7 @@ func TestFsmAdapter_Restore(t *testing.T) {
 
 func TestKVFSM_Restore_EmptyStore(t *testing.T) {
 	store := newTestStore()
-	fsm := newKVFSM(t.Context(), store, "/raft/test")
+	fsm := newKVFSM(t.Context(), store, "/raft/test", nil)
 
 	cmd := Command{
 		Type: CommandSet,
@@ -472,7 +472,7 @@ func TestKVFSM_Restore_EmptyStore(t *testing.T) {
 
 func TestNewKVFSM(t *testing.T) {
 	store := newTestStore()
-	fsm := newKVFSM(t.Context(), store, "/raft/test")
+	fsm := newKVFSM(t.Context(), store, "/raft/test", nil)
 
 	if fsm == nil {
 		t.Fatal("expected non-nil FSM")
@@ -491,7 +491,7 @@ func TestNewKVFSM(t *testing.T) {
 
 func TestKVFSM_DataKey(t *testing.T) {
 	store := newTestStore()
-	fsm := newKVFSM(t.Context(), store, "/raft/test")
+	fsm := newKVFSM(t.Context(), store, "/raft/test", nil)
 
 	kvFSM, ok := fsm.(*kvFSM)
 	if !ok {
@@ -508,7 +508,7 @@ func TestKVFSM_DataKey(t *testing.T) {
 
 func TestKVFSM_Concurrent(t *testing.T) {
 	store := newTestStore()
-	fsm := newKVFSM(t.Context(), store, "/raft/test")
+	fsm := newKVFSM(t.Context(), store, "/raft/test", nil)
 
 	done := make(chan bool)
 
@@ -537,7 +537,7 @@ func TestKVFSM_Concurrent(t *testing.T) {
 
 func TestKVFSM_Apply_DeleteWithNilPayload(t *testing.T) {
 	store := newTestStore()
-	fsm := newKVFSM(t.Context(), store, "/raft/test")
+	fsm := newKVFSM(t.Context(), store, "/raft/test", nil)
 
 	cmd := Command{
 		Type:   CommandDelete,
@@ -553,7 +553,7 @@ func TestKVFSM_Apply_DeleteWithNilPayload(t *testing.T) {
 
 func TestKVFSM_Keys_Empty(t *testing.T) {
 	store := newTestStore()
-	fsm := newKVFSM(t.Context(), store, "/raft/test")
+	fsm := newKVFSM(t.Context(), store, "/raft/test", nil)
 
 	keys := keysOf(t, fsm, "")
 	if len(keys) != 0 {
@@ -563,7 +563,7 @@ func TestKVFSM_Keys_Empty(t *testing.T) {
 
 func TestKVFSM_Restore_RefusesWhatIsNotASnapshot(t *testing.T) {
 	store := newTestStore()
-	fsm := newKVFSM(t.Context(), store, "/raft/test")
+	fsm := newKVFSM(t.Context(), store, "/raft/test", nil)
 
 	err := fsm.Restore([]byte("not a snapshot"))
 	if err == nil {
@@ -600,7 +600,7 @@ func (f *failingWriter) ID() string {
 
 func TestKVFSM_Keys_Error(t *testing.T) {
 	store := newTestStore()
-	fsm := newKVFSM(t.Context(), store, "/raft/test")
+	fsm := newKVFSM(t.Context(), store, "/raft/test", nil)
 
 	keys := keysOf(t, fsm, "nonexistent/")
 	if len(keys) != 0 {
@@ -610,7 +610,7 @@ func TestKVFSM_Keys_Error(t *testing.T) {
 
 func TestKVFSM_Multiple_Set_Delete(t *testing.T) {
 	store := newTestStore()
-	fsm := newKVFSM(t.Context(), store, "/raft/test")
+	fsm := newKVFSM(t.Context(), store, "/raft/test", nil)
 
 	for i := 0; i < 10; i++ {
 		cmd := Command{
@@ -656,7 +656,7 @@ func TestKVFSM_Multiple_Set_Delete(t *testing.T) {
 
 func TestKVFSM_Keys_EmptyPrefix(t *testing.T) {
 	store := newTestStore()
-	fsm := newKVFSM(t.Context(), store, "/raft/test")
+	fsm := newKVFSM(t.Context(), store, "/raft/test", nil)
 
 	for i := 0; i < 3; i++ {
 		cmd := Command{
@@ -675,7 +675,7 @@ func TestKVFSM_Keys_EmptyPrefix(t *testing.T) {
 
 func TestKVFSM_Keys_NoMatch(t *testing.T) {
 	store := newTestStore()
-	fsm := newKVFSM(t.Context(), store, "/raft/test")
+	fsm := newKVFSM(t.Context(), store, "/raft/test", nil)
 
 	cmd := Command{
 		Type: CommandSet,
@@ -692,7 +692,7 @@ func TestKVFSM_Keys_NoMatch(t *testing.T) {
 
 func TestKVFSM_Restore_WithExistingData(t *testing.T) {
 	store := newTestStore()
-	fsm := newKVFSM(t.Context(), store, "/raft/test")
+	fsm := newKVFSM(t.Context(), store, "/raft/test", nil)
 
 	for _, key := range []string{"key1", "key2", "key3"} {
 		cmd := Command{
@@ -740,7 +740,7 @@ func TestKVFSM_Restore_WithExistingData(t *testing.T) {
 
 func TestKVFSM_SnapshotAndRestore_RoundTrip(t *testing.T) {
 	store := newTestStore()
-	fsm := newKVFSM(t.Context(), store, "/raft/test")
+	fsm := newKVFSM(t.Context(), store, "/raft/test", nil)
 
 	testData := map[string]string{
 		"config/host": "localhost",
@@ -763,7 +763,7 @@ func TestKVFSM_SnapshotAndRestore_RoundTrip(t *testing.T) {
 	}
 
 	store2 := newTestStore()
-	fsm2 := newKVFSM(t.Context(), store2, "/raft/test2")
+	fsm2 := newKVFSM(t.Context(), store2, "/raft/test2", nil)
 
 	if err := fsm2.Restore(snap); err != nil {
 		t.Fatalf("failed to restore: %v", err)
@@ -791,7 +791,7 @@ func TestKVFSM_AppliesACommittedLogPastCancellation(t *testing.T) {
 	}
 	defer store.Close()
 	ctx, cancel := context.WithCancel(t.Context())
-	fsm := newKVFSM(ctx, store, "/raft/test")
+	fsm := newKVFSM(ctx, store, "/raft/test", nil)
 	cancel()
 	data, err := encodeCommand(Command{Type: CommandSet, Set: &SetCommand{Key: "k", Value: []byte("v")}})
 	if err != nil {

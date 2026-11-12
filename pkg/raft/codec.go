@@ -90,6 +90,8 @@ func commandProto(cmd Command) *raftv2.Command {
 		if cmd.Merge != nil {
 			return &raftv2.Command{Op: &raftv2.Command_Merge{Merge: &raftv2.Merge{Delta: entriesProto(cmd.Merge.Delta)}}}
 		}
+	case CommandEntry:
+		return &raftv2.Command{Op: &raftv2.Command_Entry{Entry: cmd.Entry}}
 	}
 	return &raftv2.Command{}
 }

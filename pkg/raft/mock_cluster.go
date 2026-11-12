@@ -78,6 +78,7 @@ func (m *MockCluster) Batch(ops []BatchOp, _ time.Duration) error {
 }
 
 func (m *MockCluster) Apply([]byte, time.Duration) (FSMResponse, error) { return FSMResponse{}, nil }
+func (m *MockCluster) Propose([]byte, time.Duration) error              { return nil }
 func (m *MockCluster) Close() error                                     { return nil }
 func (m *MockCluster) Namespace() string                                { return "test" }
 func (m *MockCluster) Barrier(time.Duration) error                      { return nil }

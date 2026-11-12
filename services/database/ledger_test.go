@@ -196,7 +196,7 @@ func answering(c raft.Cluster) *opens {
 	return &opens{answer: func() (raft.Cluster, error) { return c, nil }}
 }
 
-func (o *opens) Group(string) (raft.Cluster, error) {
+func (o *opens) Group(string, ...raft.Option) (raft.Cluster, error) {
 	if o.hold != nil {
 		<-o.hold
 	}

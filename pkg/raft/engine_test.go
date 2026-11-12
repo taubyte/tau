@@ -41,7 +41,7 @@ func onEngine(t *testing.T, node taupeer.Node, namespace string, timeouts Timeou
 	t.Helper()
 	e := engineFor(node)
 	t.Cleanup(e.release)
-	fsm := newKVFSM(t.Context(), node.Store(), path.Join(RaftStoragePrefix, namespace))
+	fsm := newKVFSM(t.Context(), node.Store(), path.Join(RaftStoragePrefix, namespace), nil)
 	g, err := e.open(namespace, groupConfig{timeouts: timeouts, machine: fsm, store: node.Store()})
 	require.NoError(t, err)
 	t.Cleanup(func() { g.Close() })
@@ -94,7 +94,7 @@ func TestAGroupOfOneElectsItselfAppliesAndKeepsItsLog(t *testing.T) {
 	t.Cleanup(node.Close)
 
 	e := engineFor(node)
-	fsm := newKVFSM(t.Context(), node.Store(), path.Join(RaftStoragePrefix, "one"))
+	fsm := newKVFSM(t.Context(), node.Store(), path.Join(RaftStoragePrefix, "one"), nil)
 	g, err := e.open("one", groupConfig{timeouts: quickTimeouts, machine: fsm, store: node.Store()})
 	require.NoError(t, err)
 	require.NoError(t, g.Bootstrap([]peer.ID{node.ID()}))
@@ -400,7 +400,7 @@ func TestAFollowerWhoseEngineRestartsHearsItsLeaderAgain(t *testing.T) {
 	ids := []peer.ID{nodes[0].ID(), nodes[1].ID(), nodes[2].ID()}
 	open := func(node taupeer.Node) (*engine, *group) {
 		e := engineFor(node)
-		fsm := newKVFSM(t.Context(), node.Store(), path.Join(RaftStoragePrefix, "restart"))
+		fsm := newKVFSM(t.Context(), node.Store(), path.Join(RaftStoragePrefix, "restart"), nil)
 		g, err := e.open("restart", groupConfig{timeouts: quickTimeouts, machine: fsm, store: node.Store()})
 		require.NoError(t, err)
 		return e, g
@@ -503,7 +503,7 @@ func TestAMachineThatCannotSnapshotOrRestoreSaysSo(t *testing.T) {
 		return e.open("machine", groupConfig{timeouts: often, machine: m, store: node.Store()})
 	}
 
-	m := &refusingMachine{FSM: newKVFSM(t.Context(), node.Store(), path.Join(RaftStoragePrefix, "machine"))}
+	m := &refusingMachine{FSM: newKVFSM(t.Context(), node.Store(), path.Join(RaftStoragePrefix, "machine"), nil)}
 	g, err := open(m)
 	require.NoError(t, err)
 	require.NoError(t, g.Bootstrap([]peer.ID{node.ID()}))
@@ -546,7 +546,7 @@ func TestAGroupWhoseSnapshotDoesNotReadIsNotOpened(t *testing.T) {
 
 	e := engineFor(node)
 	t.Cleanup(e.release)
-	fsm := newKVFSM(t.Context(), node.Store(), path.Join(RaftStoragePrefix, "garbled"))
+	fsm := newKVFSM(t.Context(), node.Store(), path.Join(RaftStoragePrefix, "garbled"), nil)
 	_, err = e.open("garbled", groupConfig{timeouts: quickTimeouts, machine: fsm, store: node.Store()})
 	require.ErrorContains(t, err, "reading its snapshot")
 }

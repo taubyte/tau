@@ -10,6 +10,8 @@ var (
 	ErrShutdown = errors.New("cluster shutdown")
 
 	ErrInvalidCommand = errors.New("invalid command")
+	// ErrNoEntries is an entry for a group opened without Entries to take it.
+	ErrNoEntries = errors.New("raft: this group was opened without Entries, so it takes no entries")
 
 	// ErrNoFSM is returned by a read on a cluster that has no state machine to
 	// read from, which is a cluster that never finished initializing

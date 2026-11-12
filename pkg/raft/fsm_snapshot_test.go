@@ -9,7 +9,7 @@ import (
 
 func TestKVFSM_Restore_WithManyKeys(t *testing.T) {
 	store := newTestStore()
-	fsm := newKVFSM(t.Context(), store, "/raft/test")
+	fsm := newKVFSM(t.Context(), store, "/raft/test", nil)
 
 	entries := make(map[string]CRDTEntry)
 	for i := 0; i < 100; i++ {
@@ -38,7 +38,7 @@ func TestKVFSM_Restore_WithManyKeys(t *testing.T) {
 
 func TestFsmAdapter_Restore_Comprehensive(t *testing.T) {
 	store := newTestStore()
-	fsm := newKVFSM(t.Context(), store, "/raft/test")
+	fsm := newKVFSM(t.Context(), store, "/raft/test", nil)
 
 	payload := snapshotPayload{
 		Data: map[string]CRDTEntry{

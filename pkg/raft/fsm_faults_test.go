@@ -26,7 +26,7 @@ func applied(t *testing.T, fsm FSM, cmd Command) FSMResponse {
 
 func TestAStoreErrorDoesNotReadAsAnAbsentKey(t *testing.T) {
 	store := newFaultStore()
-	fsm := newKVFSM(t.Context(), store, faultPrefix)
+	fsm := newKVFSM(t.Context(), store, faultPrefix, nil)
 
 	if resp := applied(t, fsm, Command{Type: CommandSet, Set: &SetCommand{Key: "head", Value: []byte("5")}}); resp.Error != nil {
 		t.Fatalf("writing the key the store will later refuse to read: %v", resp.Error)
@@ -48,7 +48,7 @@ func TestAStoreErrorDoesNotReadAsAnAbsentKey(t *testing.T) {
 }
 
 func TestAKeyNobodyWroteIsAbsentAndNotAnError(t *testing.T) {
-	fsm := newKVFSM(t.Context(), newFaultStore(), faultPrefix)
+	fsm := newKVFSM(t.Context(), newFaultStore(), faultPrefix, nil)
 
 	value, found, err := fsm.TryGet("head")
 	if err != nil {
@@ -68,7 +68,7 @@ func TestAKeyNobodyWroteIsAbsentAndNotAnError(t *testing.T) {
 
 func TestAnEntryThatWillNotDecodeIsAnErrorAndNotAnAbsence(t *testing.T) {
 	store := newFaultStore()
-	fsm := newKVFSM(t.Context(), store, faultPrefix)
+	fsm := newKVFSM(t.Context(), store, faultPrefix, nil)
 
 	if err := store.Put(t.Context(), ds.NewKey(faultPrefix+"/data/head"), []byte("not an entry")); err != nil {
 		t.Fatalf("planting the corrupt entry: %v", err)
@@ -83,7 +83,7 @@ func TestAnEntryThatWillNotDecodeIsAnErrorAndNotAnAbsence(t *testing.T) {
 // staged.
 func TestABatchWithAMalformedMemberWritesNoneOfIt(t *testing.T) {
 	store := newTestStore()
-	fsm := newKVFSM(t.Context(), store, faultPrefix)
+	fsm := newKVFSM(t.Context(), store, faultPrefix, nil)
 
 	resp := applied(t, fsm, Command{
 		Type: CommandBatch,
@@ -106,7 +106,7 @@ func TestABatchWithAMalformedMemberWritesNoneOfIt(t *testing.T) {
 
 func TestABatchThatCannotCommitWritesNoneOfIt(t *testing.T) {
 	store := newFaultStore()
-	fsm := newKVFSM(t.Context(), store, faultPrefix)
+	fsm := newKVFSM(t.Context(), store, faultPrefix, nil)
 
 	disk := errors.New("pebble error during set: no space left on device")
 	store.failPut(faultPrefix+"/data/b", disk)
@@ -130,7 +130,7 @@ func TestABatchThatCannotCommitWritesNoneOfIt(t *testing.T) {
 // The Lamport clock is state too: the healing merge arbitrates on timestamps.
 func TestARefusedBatchDoesNotSpendTheClock(t *testing.T) {
 	store := newTestStore()
-	fsm := newKVFSM(t.Context(), store, faultPrefix)
+	fsm := newKVFSM(t.Context(), store, faultPrefix, nil)
 
 	resp := applied(t, fsm, Command{
 		Type: CommandBatch,
@@ -166,7 +166,7 @@ func TestARefusedBatchDoesNotSpendTheClock(t *testing.T) {
 
 func TestAMergeIsNotABatchMember(t *testing.T) {
 	store := newTestStore()
-	fsm := newKVFSM(t.Context(), store, faultPrefix)
+	fsm := newKVFSM(t.Context(), store, faultPrefix, nil)
 
 	resp := applied(t, fsm, Command{
 		Type: CommandBatch,

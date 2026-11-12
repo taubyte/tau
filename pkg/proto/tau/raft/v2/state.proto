@@ -12,6 +12,9 @@ message Command {
     Delete delete = 2;
     Batch batch = 3;
     Merge merge = 4;
+    // entry is bytes for the group's Entries, not a key-value write: applied in log
+    // order on every member by handing them to the Entries the group was opened with.
+    bytes entry = 5;
   }
 }
 

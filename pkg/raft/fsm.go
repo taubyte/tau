@@ -22,6 +22,8 @@ const (
 	CommandBatch
 	// CommandMerge applies a merged CRDT delta when a split brain heals.
 	CommandMerge
+	// CommandEntry hands bytes to the group's Entries, in log order.
+	CommandEntry
 )
 
 // CRDTEntry is LWW with Lamport Timestamp; WallClock breaks ties on equal Timestamp.
@@ -58,6 +60,7 @@ type Command struct {
 	Delete *DeleteCommand
 	Batch  []Command
 	Merge  *MergeCommand
+	Entry  []byte
 }
 
 type kvFSM struct {
@@ -68,15 +71,18 @@ type kvFSM struct {
 	clock  uint64
 	// applied is the index of the last log Apply was given.
 	applied atomic.Uint64
+	// entries takes the group's entries, nil for a group opened without any.
+	entries Entries
 }
 
 // A log raft committed is applied whole: cancelling ctx, as Close does, stops
 // raft, not an apply under way.
-func newKVFSM(ctx context.Context, store ds.Batching, prefix string) FSM {
+func newKVFSM(ctx context.Context, store ds.Batching, prefix string, entries Entries) FSM {
 	return &kvFSM{
-		ctx:    context.WithoutCancel(ctx),
-		store:  store,
-		prefix: prefix,
+		ctx:     context.WithoutCancel(ctx),
+		store:   store,
+		prefix:  prefix,
+		entries: entries,
 	}
 }
 
@@ -143,6 +149,12 @@ func (f *kvFSM) applyCommand(ctx context.Context, cmd *Command) FSMResponse {
 			return FSMResponse{Error: ErrInvalidCommand}
 		}
 		return f.applyMerge(ctx, cmd.Merge.Delta)
+
+	case CommandEntry:
+		if f.entries == nil {
+			return FSMResponse{Error: ErrNoEntries}
+		}
+		return FSMResponse{Error: f.entries.Apply(ctx, cmd.Entry)}
 
 	default:
 		return FSMResponse{Error: ErrInvalidCommand}

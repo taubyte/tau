@@ -21,7 +21,7 @@ func BenchmarkEncodeSetCommand(b *testing.B) {
 }
 
 func BenchmarkFSMApplySet(b *testing.B) {
-	f := newKVFSM(context.Background(), dssync.MutexWrap(ds.NewMapDatastore()), "/raft/bench")
+	f := newKVFSM(context.Background(), dssync.MutexWrap(ds.NewMapDatastore()), "/raft/bench", nil)
 	data, err := encodeSetCommand("orders/2026/11/01/abc", make([]byte, 256))
 	if err != nil {
 		b.Fatal(err)

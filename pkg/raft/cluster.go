@@ -49,6 +49,8 @@ type cluster struct {
 	bootstrapThreshold float64
 	encryptionCipher   cipher.AEAD
 	clientRetry        rpc.Retry
+	// entries takes the group's entries; nil for a key-value group only.
+	entries Entries
 
 	// engine is the node's, shared with every group it runs.
 	engine *engine
@@ -138,7 +140,7 @@ func New(node taupeer.Node, namespace string, opts ...Option) (Cluster, error) {
 // it replaces. The member is published before its stream service listens, so a
 // call the new service answers reads the new member.
 func (c *cluster) initialize() (err error) {
-	fsm := newKVFSM(c.ctx, c.Store(), path.Join(RaftStoragePrefix, c.namespace))
+	fsm := newKVFSM(c.ctx, c.Store(), path.Join(RaftStoragePrefix, c.namespace), c.entries)
 	g, err := c.engine.open(c.namespace, groupConfig{timeouts: c.getTimeoutConfig(), machine: fsm, cipher: c.encryptionCipher, store: c.Store()})
 	if err != nil {
 		return fmt.Errorf("failed to open raft group: %w", err)
@@ -851,6 +853,20 @@ func (c *cluster) Apply(cmd []byte, timeout time.Duration) (FSMResponse, error) 
 	}
 
 	return m.raft.Propose(cmd, timeout)
+}
+
+// Propose replicates entry for the group's Entries and returns once it is
+// committed and applied on this member, Entries' error included.
+func (c *cluster) Propose(entry []byte, timeout time.Duration) error {
+	cmd, err := encodeCommand(Command{Type: CommandEntry, Entry: entry})
+	if err != nil {
+		return err
+	}
+	res, err := c.Apply(cmd, timeout)
+	if err != nil {
+		return err
+	}
+	return res.Error
 }
 
 func (c *cluster) Barrier(timeout time.Duration) error {

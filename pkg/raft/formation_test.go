@@ -133,7 +133,7 @@ func TestAGroupOnAStoppedEngineBindsToNothing(t *testing.T) {
 	mn := peertest.Net(t)
 	node := newMockNode(t, mn)
 	e := engineFor(node)
-	fsm := newKVFSM(t.Context(), node.Store(), path.Join(RaftStoragePrefix, "stopped"))
+	fsm := newKVFSM(t.Context(), node.Store(), path.Join(RaftStoragePrefix, "stopped"), nil)
 	g, err := e.open("stopped", groupConfig{timeouts: quickTimeouts, machine: fsm, store: node.Store()})
 	require.NoError(t, err)
 	require.NoError(t, g.Close())
@@ -342,7 +342,7 @@ func TestALogHoldsNoDataUntilAWriteIsInItOrInItsSnapshot(t *testing.T) {
 	require.False(t, g.HoldsNoData(), "a snapshot of a write holds no data")
 
 	e := engineFor(newMockNode(t, mn))
-	stopped, err := e.open("stopped", groupConfig{timeouts: quickTimeouts, machine: newKVFSM(t.Context(), node.Store(), "/raft/stopped"), store: node.Store()})
+	stopped, err := e.open("stopped", groupConfig{timeouts: quickTimeouts, machine: newKVFSM(t.Context(), node.Store(), "/raft/stopped", nil), store: node.Store()})
 	require.NoError(t, err)
 	require.NoError(t, stopped.Close())
 	e.release()
