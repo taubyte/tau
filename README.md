@@ -39,7 +39,8 @@ each other over ConnectRPC carried on libp2p streams; their schemas are the
 `.proto` files under `pkg/proto` (regenerate with `make proto-v2`).
 
 `tools/spore-drive` deploys nodes to a fleet of hosts over SSH, with
-JavaScript and Python clients under `tools/spore-drive/clients`.
+JavaScript and Python clients under `tools/spore-drive/clients`. Its README says
+where each secret in a cloud's config goes, and what the cloud's own keys are.
 
 ## Projects
 
