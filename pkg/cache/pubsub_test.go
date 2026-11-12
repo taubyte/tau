@@ -1,0 +1,138 @@
+package cache
+
+import (
+	"net/http"
+	"testing"
+	"time"
+
+	"connectrpc.com/connect"
+	libp2ppeer "github.com/libp2p/go-libp2p/core/peer"
+	"github.com/libp2p/go-libp2p/core/protocol"
+	"github.com/stretchr/testify/require"
+
+	"github.com/taubyte/tau/p2p/discovery"
+	"github.com/taubyte/tau/p2p/peer"
+	"github.com/taubyte/tau/p2p/peer/peertest"
+	"github.com/taubyte/tau/p2p/rpc"
+	"github.com/taubyte/tau/pkg/proto/codec"
+	cachev2 "github.com/taubyte/tau/pkg/proto/gen/tau/cache/v2"
+	"github.com/taubyte/tau/pkg/proto/gen/tau/cache/v2/cachev2connect"
+)
+
+const testProtocol = protocol.ID("/tau/cachetest/v2")
+
+// finding finds the same nodes for every protocol.
+type finding []libp2ppeer.ID
+
+func (f finding) Find(protocol.ID) discovery.Resolver { return discovery.Static(f...) }
+
+type wallClock struct{}
+
+func (wallClock) Now() time.Time { return time.Now() }
+
+// cluster is n nodes linked in one mock network, each serving testProtocol.
+type cluster struct {
+	nodes  []peer.Node
+	copies []*Copies
+	links  []*Pubsub
+}
+
+func newCluster(t *testing.T, n int) *cluster {
+	t.Helper()
+	ctx := t.Context()
+	mn := peertest.Net(t)
+	var all finding
+	c := &cluster{}
+	for range n {
+		p := mn.Mock(ctx)
+		t.Cleanup(p.Close)
+		c.nodes = append(c.nodes, p)
+		all = append(all, p.ID())
+	}
+	require.NoError(t, mn.LinkAll())
+	for _, p := range c.nodes[1:] {
+		require.NoError(t, p.Host().Connect(ctx, libp2ppeer.AddrInfo{ID: c.nodes[0].ID(), Addrs: c.nodes[0].Host().Addrs()}))
+	}
+	for _, p := range c.nodes {
+		cs := NewCopies()
+		mux := http.NewServeMux()
+		mux.Handle(cachev2connect.NewCacheSyncServiceHandler(cs, codec.Option()))
+		srv, err := rpc.Listen(ctx, p.Host(), testProtocol, mux)
+		require.NoError(t, err)
+		t.Cleanup(func() { srv.Close() })
+		l, err := Linked(ctx, p, testProtocol, all, cs)
+		require.NoError(t, err)
+		c.copies, c.links = append(c.copies, cs), append(c.links, l)
+	}
+	return c
+}
+
+func (c *cluster) replica(t *testing.T, i int, name string) *Replicated {
+	t.Helper()
+	r, err := Replicate(t.Context(), Replica{Name: name, Self: c.nodes[i].ID().String(), Links: c.links[i], Clock: wallClock{}, Resync: time.Hour})
+	require.NoError(t, err)
+	t.Cleanup(func() { r.Close() })
+	c.copies[i].Hold(r)
+	return r
+}
+
+func TestCopiesReachEachOtherOverPubsub(t *testing.T) {
+	ctx := t.Context()
+	c := newCluster(t, 3)
+	a, b := c.replica(t, 0, "keys"), c.replica(t, 1, "keys")
+
+	require.NoError(t, a.Put(ctx, "k1", []byte("v1")))
+	require.Eventually(t, func() bool { return held(t, b, "k1") == "v1" }, 10*time.Second, 20*time.Millisecond)
+	require.NoError(t, b.Delete(ctx, "k1"))
+	require.Eventually(t, func() bool { return held(t, a, "k1") == "" }, 10*time.Second, 20*time.Millisecond)
+	require.NoError(t, b.Put(ctx, "k2", []byte("v2")))
+	require.Eventually(t, func() bool { return held(t, a, "k2") == "v2" }, 10*time.Second, 20*time.Millisecond)
+
+	// A node that opens the cache later holds what was written before, deletes
+	// included.
+	late := c.replica(t, 2, "keys")
+	require.Equal(t, "v2", held(t, late, "k2"))
+	_, ok, err := late.Get(ctx, "k1")
+	require.NoError(t, err)
+	require.False(t, ok)
+
+	// Another cache on the same nodes is apart from it.
+	other := c.replica(t, 2, "other")
+	keys, err := other.List(ctx, "")
+	require.NoError(t, err)
+	require.Empty(t, keys)
+}
+
+func TestACopyIsAskedOfTheNodesHoldingIt(t *testing.T) {
+	ctx := t.Context()
+	c := newCluster(t, 2)
+	a := c.replica(t, 0, "keys")
+	require.NoError(t, a.Put(ctx, "k", []byte("v")))
+
+	// A node that holds no copy says so, and is no error.
+	ws, err := c.links[1].Pull(ctx, "nobody holds this")
+	require.NoError(t, err)
+	require.Empty(t, ws)
+	conn, err := rpc.NewClient(c.nodes[1].Host(), c.nodes[0].ID(), testProtocol)
+	require.NoError(t, err)
+	t.Cleanup(conn.Close)
+	stream, err := cachev2connect.NewCacheSyncServiceClient(conn.HTTP(), conn.URL(), codec.Option()).Copy(ctx, connect.NewRequest(&cachev2.CopyRequest{Cache: "nobody holds this"}))
+	require.NoError(t, err)
+	require.False(t, stream.Receive())
+	require.Equal(t, connect.CodeNotFound, connect.CodeOf(stream.Err()))
+
+	// Released, it answers for it no more.
+	c.copies[0].Release("keys")
+	ws, err = c.links[1].Pull(ctx, "keys")
+	require.NoError(t, err)
+	require.Empty(t, ws)
+
+	// Nodes found but none answering is an error; none found is not.
+	gone := &Pubsub{node: c.nodes[1], protocol: "/tau/nobody/v2", find: finding{c.nodes[0].ID()}, topic: Topic("/tau/nobody/v2")}
+	_, err = gone.Pull(ctx, "keys")
+	require.Error(t, err)
+	alone := &Pubsub{node: c.nodes[1], protocol: testProtocol, find: finding{c.nodes[1].ID()}, topic: Topic(testProtocol)}
+	ws, err = alone.Pull(ctx, "keys")
+	require.NoError(t, err)
+	require.Empty(t, ws)
+}
