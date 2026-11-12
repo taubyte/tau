@@ -899,6 +899,14 @@ func (c *cluster) IsLeader() bool {
 	return c.current().isLeader()
 }
 
+func (c *cluster) Settled() bool {
+	if c.closed.Load() {
+		return false
+	}
+
+	return c.current().raft.Settled()
+}
+
 func (c *cluster) Leader() (peer.ID, error) {
 	if c.closed.Load() {
 		return "", ErrShutdown

@@ -173,15 +173,15 @@ func entriesFrom(entries map[string]*raftv2.Entry) map[string]CRDTEntry {
 	return out
 }
 
-func encodeSnapshot(entries map[string]CRDTEntry, clock uint64) ([]byte, error) {
-	return (&raftv2.Snapshot{Entries: entriesProto(entries), Clock: clock}).MarshalVT()
+func encodeSnapshot(entries map[string]CRDTEntry, clock uint64, mark []byte) ([]byte, error) {
+	return (&raftv2.Snapshot{Entries: entriesProto(entries), Clock: clock, EntriesMark: mark}).MarshalVT()
 }
 
 // decodeSnapshot reads a snapshot. An empty FSM at clock zero encodes to nothing.
-func decodeSnapshot(raw []byte) (map[string]CRDTEntry, uint64, error) {
+func decodeSnapshot(raw []byte) (map[string]CRDTEntry, uint64, []byte, error) {
 	var m raftv2.Snapshot
 	if err := codec.Decode(raw, &m); err != nil {
-		return nil, 0, err
+		return nil, 0, nil, err
 	}
-	return entriesFrom(m.GetEntries()), m.GetClock(), nil
+	return entriesFrom(m.GetEntries()), m.GetClock(), m.GetEntriesMark(), nil
 }

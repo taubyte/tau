@@ -284,9 +284,14 @@ func (f *kvFSM) getEntry(ctx context.Context, key string) (CRDTEntry, error) {
 }
 
 func (f *kvFSM) Restore(snapshot []byte) error {
-	entries, clock, err := decodeSnapshot(snapshot)
+	entries, clock, mark, err := decodeSnapshot(snapshot)
 	if err != nil {
 		return err
+	}
+	if f.entries != nil && len(mark) > 0 {
+		if err := f.entries.Restored(mark); err != nil {
+			return err
+		}
 	}
 
 	f.mu.Lock()
@@ -433,7 +438,13 @@ func (f *kvFSM) Snapshot() ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	return encodeSnapshot(data, f.clock)
+	var mark []byte
+	if f.entries != nil {
+		if mark, err = f.entries.Mark(); err != nil {
+			return nil, err
+		}
+	}
+	return encodeSnapshot(data, f.clock, mark)
 }
 
 func encodeSetCommand(key string, value []byte) ([]byte, error) { return encodeSet(key, value) }

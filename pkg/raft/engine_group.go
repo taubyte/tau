@@ -88,6 +88,7 @@ type group struct {
 	last         uint64
 	lastTerm     uint64
 	appliedCache uint64
+	appliedTerm  uint64
 	members      []Member
 	pending      map[uint64]chan FSMResponse
 	reads        map[uint64]chan uint64
@@ -309,7 +310,7 @@ func (g *group) apply(rd etcdraft.Ready) {
 			g.refreshMembers()
 			g.resolve(id, FSMResponse{})
 		}
-		item.last = ent.GetIndex()
+		item.last, item.lastTerm = ent.GetIndex(), ent.GetTerm()
 	}
 	if item.snap != nil || item.last > 0 {
 		item.conf = proto.Clone(g.conf).(*pb.ConfState)
@@ -1193,6 +1194,14 @@ func (g *group) CommitIndex() uint64 {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	return g.commit
+}
+
+// Settled says this member leads and has applied an entry of its own term, which
+// follows everything committed before it led.
+func (g *group) Settled() bool {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	return g.state == Leader && g.err == nil && g.appliedTerm == g.term
 }
 
 // AppliedIndex is how far the machine has applied.

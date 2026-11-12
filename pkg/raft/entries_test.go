@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strconv"
 	"sync"
 	"testing"
 	"time"
@@ -18,11 +19,12 @@ import (
 )
 
 // recorded is an Entries that keeps what it was handed, in order, and refuses
-// the entries it is told to.
+// the entries it is told to. Its mark is how many it applied.
 type recorded struct {
-	mu      sync.Mutex
-	got     [][]byte
-	refuses []byte
+	mu       sync.Mutex
+	got      [][]byte
+	refuses  []byte
+	restored []byte
 }
 
 var errRefused = errors.New("entries: refused")
@@ -34,6 +36,19 @@ func (r *recorded) Apply(_ context.Context, entry []byte) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.got = append(r.got, slices.Clone(entry))
+	return nil
+}
+
+func (r *recorded) Mark() ([]byte, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return []byte(strconv.Itoa(len(r.got))), nil
+}
+
+func (r *recorded) Restored(mark []byte) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.restored = slices.Clone(mark)
 	return nil
 }
 
@@ -71,6 +86,28 @@ func TestEntriesAreHandedOverInLogOrderWithTheirErrors(t *testing.T) {
 	require.ErrorIs(t, fsm.Apply(4, entryCommand(t, "bad")).Error, errRefused, "what Entries refuses is the entry's answer")
 }
 
+func TestASnapshotCarriesHowFarItsEntriesHadGot(t *testing.T) {
+	store := func() ds.Batching { return dssync.MutexWrap(ds.NewMapDatastore()) }
+	from := &recorded{}
+	fsm := newKVFSM(t.Context(), store(), "/raft/entries", from)
+	for i, e := range []string{"one", "two"} {
+		require.NoError(t, fsm.Apply(uint64(i+1), entryCommand(t, e)).Error)
+	}
+	snap, err := fsm.Snapshot()
+	require.NoError(t, err)
+
+	to := &recorded{}
+	require.NoError(t, newKVFSM(t.Context(), store(), "/raft/entries", to).Restore(snap))
+	require.Equal(t, "2", string(to.restored), "the restored member was not told how far the snapshot's entries had got")
+	require.Empty(t, to.entries(), "a snapshot replays no entries")
+
+	plain, err := newKVFSM(t.Context(), store(), "/raft/entries", nil).Snapshot()
+	require.NoError(t, err)
+	unmarked := &recorded{}
+	require.NoError(t, newKVFSM(t.Context(), store(), "/raft/entries", unmarked).Restore(plain))
+	require.Nil(t, unmarked.restored, "a snapshot without a mark handed one over")
+}
+
 func TestAnEntryForAGroupWithoutEntriesIsRefused(t *testing.T) {
 	fsm := newKVFSM(t.Context(), dssync.MutexWrap(ds.NewMapDatastore()), "/raft/entries", nil)
 	require.ErrorIs(t, fsm.Apply(1, entryCommand(t, "one")).Error, ErrNoEntries)
@@ -83,6 +120,7 @@ func TestProposeReturnsOnceTheEntryIsAppliedHere(t *testing.T) {
 	require.NoError(t, err)
 	t.Cleanup(func() { cluster.Close() })
 	waitLeader(t, cluster, 5*time.Second)
+	require.Eventually(t, cluster.Settled, 5*time.Second, 10*time.Millisecond, "a lone leader never applied an entry of its own term")
 
 	require.NoError(t, cluster.Propose([]byte("one"), time.Second))
 	require.Equal(t, []string{"one"}, rec.entries(), "Propose returned before the entry was applied here")
@@ -130,9 +168,13 @@ func TestEveryMemberAppliesTheEntriesInLogOrder(t *testing.T) {
 		return slices.Equal(slices.Compact(recA.entries()), want) && slices.Equal(slices.Compact(recB.entries()), want)
 	}, 10*time.Second, 20*time.Millisecond, "the members did not apply the same entries in order: a=%v b=%v", recA.entries(), recB.entries())
 
-	follower := a
+	follower, leader := a, b
 	if a.IsLeader() {
-		follower = b
+		follower, leader = b, a
 	}
 	require.ErrorIs(t, follower.Propose([]byte("off the leader"), time.Second), ErrNotLeader)
+	require.False(t, follower.Settled(), "a follower says it is settled")
+	require.True(t, leader.Settled(), "a leader whose proposals were applied here is not settled")
+	require.NoError(t, leader.Close())
+	require.False(t, leader.Settled(), "a closed member says it is settled")
 }

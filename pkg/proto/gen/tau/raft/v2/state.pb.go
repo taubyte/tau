@@ -495,11 +495,13 @@ func (x *Entry) GetDeleted() bool {
 	return false
 }
 
-// Snapshot is every entry, tombstones included, and the clock.
+// Snapshot is every entry, tombstones included, the clock, and how far the
+// group's Entries had got when it was taken (raft.Entries.Mark).
 type Snapshot struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Entries       map[string]*Entry      `protobuf:"bytes,1,rep,name=entries,proto3" json:"entries,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
 	Clock         uint64                 `protobuf:"varint,2,opt,name=clock,proto3" json:"clock,omitempty"`
+	EntriesMark   []byte                 `protobuf:"bytes,3,opt,name=entries_mark,json=entriesMark,proto3" json:"entries_mark,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -548,6 +550,13 @@ func (x *Snapshot) GetClock() uint64 {
 	return 0
 }
 
+func (x *Snapshot) GetEntriesMark() []byte {
+	if x != nil {
+		return x.EntriesMark
+	}
+	return nil
+}
+
 var File_tau_raft_v2_state_proto protoreflect.FileDescriptor
 
 const file_tau_raft_v2_state_proto_rawDesc = "" +
@@ -582,10 +591,11 @@ const file_tau_raft_v2_state_proto_rawDesc = "" +
 	"\ttimestamp\x18\x02 \x01(\x04R\ttimestamp\x12\x1d\n" +
 	"\n" +
 	"wall_clock\x18\x03 \x01(\x03R\twallClock\x12\x18\n" +
-	"\adeleted\x18\x04 \x01(\bR\adeleted\"\xae\x01\n" +
+	"\adeleted\x18\x04 \x01(\bR\adeleted\"\xd1\x01\n" +
 	"\bSnapshot\x12<\n" +
 	"\aentries\x18\x01 \x03(\v2\".tau.raft.v2.Snapshot.EntriesEntryR\aentries\x12\x14\n" +
-	"\x05clock\x18\x02 \x01(\x04R\x05clock\x1aN\n" +
+	"\x05clock\x18\x02 \x01(\x04R\x05clock\x12!\n" +
+	"\fentries_mark\x18\x03 \x01(\fR\ventriesMark\x1aN\n" +
 	"\fEntriesEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12(\n" +
 	"\x05value\x18\x02 \x01(\v2\x12.tau.raft.v2.EntryR\x05value:\x028\x01B\xa4\x01\n" +

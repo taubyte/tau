@@ -83,6 +83,7 @@ func (m *MockCluster) Close() error                                     { return
 func (m *MockCluster) Namespace() string                                { return "test" }
 func (m *MockCluster) Barrier(time.Duration) error                      { return nil }
 func (m *MockCluster) IsLeader() bool                                   { return true }
+func (m *MockCluster) Settled() bool                                    { return true }
 func (m *MockCluster) Leader() (peer.ID, error)                         { return "", nil }
 func (m *MockCluster) State() State                                     { return Leader }
 func (m *MockCluster) WaitForLeader(context.Context) error              { return nil }

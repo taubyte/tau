@@ -52,8 +52,10 @@ message Entry {
   bool deleted = 4;
 }
 
-// Snapshot is every entry, tombstones included, and the clock.
+// Snapshot is every entry, tombstones included, the clock, and how far the
+// group's Entries had got when it was taken (raft.Entries.Mark).
 message Snapshot {
   map<string, Entry> entries = 1;
   uint64 clock = 2;
+  bytes entries_mark = 3;
 }

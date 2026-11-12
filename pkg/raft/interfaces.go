@@ -20,9 +20,13 @@ type Groups interface {
 // WHAT ENTRIES APPLY IS NOT IN THE GROUP'S STATE. A snapshot, an export and a
 // healing merge carry the key-value state only, so a member restored from a
 // snapshot, or one yielding in a healed split, gets the caller's state some other
-// way (musql: its own transport and images).
+// way (musql: its own transport and images). A snapshot carries Mark, how far
+// Apply had got when it was taken, and a member restored from it is handed that
+// mark through Restored: its own state may be behind it until it catches up.
 type Entries interface {
 	Apply(ctx context.Context, entry []byte) error
+	Mark() ([]byte, error)
+	Restored(mark []byte) error
 }
 
 type Cluster interface {
@@ -69,6 +73,10 @@ type Cluster interface {
 	Barrier(timeout time.Duration) error
 
 	IsLeader() bool
+
+	// Settled reports whether this member leads and has applied everything
+	// committed before it led: what a Barrier waits for, answered without waiting.
+	Settled() bool
 
 	Leader() (peer.ID, error)
 

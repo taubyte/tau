@@ -6,10 +6,10 @@ type snapshotPayload struct {
 	Clock uint64
 }
 
-func marshalPayload(p snapshotPayload) ([]byte, error) { return encodeSnapshot(p.Data, p.Clock) }
+func marshalPayload(p snapshotPayload) ([]byte, error) { return encodeSnapshot(p.Data, p.Clock, nil) }
 
 func unmarshalPayload(raw []byte, p *snapshotPayload) error {
-	data, clock, err := decodeSnapshot(raw)
+	data, clock, _, err := decodeSnapshot(raw)
 	p.Data, p.Clock = data, clock
 	return err
 }

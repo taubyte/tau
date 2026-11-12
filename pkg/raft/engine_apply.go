@@ -22,9 +22,10 @@ type applyItem struct {
 	snap    *pb.Snapshot
 	machine []byte
 	// entries are the commands to apply; last is the index the pass reached,
-	// membership changes included.
-	entries []*pb.Entry
-	last    uint64
+	// membership changes included, and lastTerm its term.
+	entries  []*pb.Entry
+	last     uint64
+	lastTerm uint64
 	// conf is the membership as of last, which a snapshot taken at last names.
 	conf        *pb.ConfState
 	confChanged bool
@@ -42,6 +43,7 @@ type applier struct {
 
 	// The applier's own: what the machine holds, and the snapshot behind it.
 	applied     uint64
+	appliedTerm uint64
 	snapIndex   uint64
 	confChanged bool
 }
@@ -124,7 +126,7 @@ func (g *group) applyItem(item applyItem) {
 		if err := g.fsm.Restore(item.machine); err != nil {
 			engineLogger.Errorf("[%s] %s: restoring a snapshot: %v", g.e.id.ShortString(), g.namespace, err)
 		}
-		a.applied = snap.GetMetadata().GetIndex()
+		a.applied, a.appliedTerm = snap.GetMetadata().GetIndex(), snap.GetMetadata().GetTerm()
 		a.snapIndex = a.applied
 	}
 	for _, ent := range item.entries {
@@ -135,14 +137,14 @@ func (g *group) applyItem(item applyItem) {
 		g.resolve(p.GetId(), g.fsm.Apply(ent.GetIndex(), p.GetCommand()))
 	}
 	if item.last > a.applied {
-		a.applied = item.last
+		a.applied, a.appliedTerm = item.last, item.lastTerm
 	}
 	if item.confChanged {
 		a.confChanged = true
 	}
 
 	g.mu.Lock()
-	g.appliedCache = a.applied
+	g.appliedCache, g.appliedTerm = a.applied, a.appliedTerm
 	kept := g.waits[:0]
 	for _, w := range g.waits {
 		if w.index <= a.applied {
