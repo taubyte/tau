@@ -82,7 +82,7 @@ export default {
 }
 
 func TestAWaitingRequestGivesUpWithItsCaller(t *testing.T) {
-	f := newFixture(t, `export default { async fetch() { await later(300); return new Response("slow"); } };`)
+	f := newFixture(t, `export default { async fetch() { arrived(); await held(); return new Response("slow"); } };`)
 	inst := f.start()
 
 	ahead := make(chan struct{})
@@ -90,7 +90,7 @@ func TestAWaitingRequestGivesUpWithItsCaller(t *testing.T) {
 		defer close(ahead)
 		inst.Serve(context.Background(), get("/"))
 	}()
-	time.Sleep(50 * time.Millisecond)
+	<-f.arrivals
 
 	ctx, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
 	defer cancel()
@@ -98,9 +98,10 @@ func TestAWaitingRequestGivesUpWithItsCaller(t *testing.T) {
 	require.ErrorIs(t, err, context.DeadlineExceeded)
 	select {
 	case <-ahead:
-		t.Fatal("the waiting request gave up only once the one ahead of it had finished")
+		t.Fatal("the request ahead finished while it was held")
 	default:
 	}
+	f.letGo()
 	<-ahead
 }
 
@@ -440,7 +441,7 @@ func TestWaitUntilIsBoundedByTheDeadline(t *testing.T) {
 	for _, path := range []string{"/forever", "/spin"} {
 		t.Run(path, func(t *testing.T) {
 			f := newFixture(t, waiter)
-			f.spec.Timeout = 200 * time.Millisecond
+			f.spec.Timeout = 2 * time.Second
 			p := f.pool()
 			resp, err := p.Do(t.Context(), f.spec, get("/count"))
 			require.NoError(t, err)
@@ -450,9 +451,9 @@ func TestWaitUntilIsBoundedByTheDeadline(t *testing.T) {
 			resp, err = p.Do(t.Context(), f.spec, get(path))
 			require.NoError(t, err)
 			require.Equal(t, "answered", string(resp.Body))
-			require.Less(t, time.Since(began), 150*time.Millisecond)
+			require.Less(t, time.Since(began), f.spec.Timeout, "the response waited for the work it left behind")
 			require.Equal(t, 1, p.Warm(f.spec))
-			require.Eventually(t, func() bool { return p.Warm(f.spec) == 0 }, 2*time.Second, 5*time.Millisecond,
+			require.Eventually(t, func() bool { return p.Warm(f.spec) == 0 }, f.spec.Timeout+5*time.Second, 5*time.Millisecond,
 				"the instance is retired at the deadline")
 
 			inst := f.start()

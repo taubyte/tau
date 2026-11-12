@@ -131,12 +131,25 @@ type fixture struct {
 	// hold is closed when the test lets every held() promise resolve.
 	hold    chan struct{}
 	letGoes sync.Once
+	// arrivals has one value for every call of arrived().
+	arrivals chan struct{}
 }
 
-// realm is what a fixture's realm has: later(ms), and held(), a promise resolved
-// only when the test lets go, so the test, not a clock, says when work ends.
+// realm is what a fixture's realm has: later(ms); held(), a promise resolved only
+// when the test lets go, so the test, not a clock, says when work ends; and
+// arrived(), which tells the test a script got that far.
 func (f *fixture) realm(rt *engine.Runtime) error {
 	if err := later(rt); err != nil {
+		return err
+	}
+	arrived, err := rt.NewFunction("arrived", func(engine.FunctionCall) (engine.Value, error) {
+		f.arrivals <- struct{}{}
+		return engine.Value{}, nil
+	})
+	if err != nil {
+		return err
+	}
+	if err := rt.Set("arrived", arrived); err != nil {
 		return err
 	}
 	fn, err := rt.NewFunction("held", func(engine.FunctionCall) (engine.Value, error) {
@@ -168,7 +181,7 @@ func newFixture(t testing.TB, worker string, opts ...js.Option) *fixture {
 
 func newFixtureFiles(t testing.TB, files map[string]string, opts ...js.Option) *fixture {
 	t.Helper()
-	f := &fixture{t: t, store: &store{}, logs: &logs{}, hold: make(chan struct{})}
+	f := &fixture{t: t, store: &store{}, logs: &logs{}, hold: make(chan struct{}), arrivals: make(chan struct{}, 64)}
 	t.Cleanup(f.letGo)
 	f.store.put("asset", pack(t, files))
 	tier, err := js.New(f.store, append([]js.Option{f.logs.option(), js.WithRealm(f.realm)}, opts...)...)
