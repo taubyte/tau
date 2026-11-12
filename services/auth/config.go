@@ -20,8 +20,7 @@ type Config struct {
 
 	Admin Admin
 
-	// SignUp says who may become a user by signing in. The default is
-	// SignUpInvite.
+	// SignUp says who may make an account. The default is SignUpInvite.
 	SignUp SignUp
 
 	// Redirects are the console callback URLs a browser sign-in may return
@@ -72,9 +71,9 @@ func HashAdminPassword(pw string) (string, error) {
 type SignUp string
 
 const (
-	// SignUpInvite admits a first sign-in only with an invite.
+	// SignUpInvite makes an account only for a sign-up bringing an invite.
 	SignUpInvite SignUp = "invite"
-	// SignUpOpen admits anyone a provider vouches for.
+	// SignUpOpen makes an account for anyone who signs up.
 	SignUpOpen SignUp = "open"
 )
 

@@ -27,35 +27,44 @@ func binding() (verifier, challengeOf string) {
 	return v, challenge(v)
 }
 
-func (f *fx) browserSignIn(provider, redirect, token, invite string) (*authv2.SignedIn, error) {
+// browserSignIn signs in as username through the forge, which answers for token.
+func (f *fx) browserSignIn(provider, redirect, token, username string) (*authv2.SignedIn, error) {
 	f.t.Helper()
-	return f.browserSignInAt(f.forge.oauthServer, provider, redirect, token, invite)
+	return f.browserSignInAt(f.forge.oauthServer, provider, redirect, token, username, "")
 }
 
-// browserSignInAt is a browser sign-in whose provider is o.
-func (f *fx) browserSignInAt(o *oauthServer, provider, redirect, token, invite string) (*authv2.SignedIn, error) {
+// browserSignInAt is a browser sign-in whose provider is o, as username, or as
+// the caller bearer is when it is set.
+func (f *fx) browserSignInAt(o *oauthServer, provider, redirect, token, username, bearer string) (*authv2.SignedIn, error) {
 	f.t.Helper()
 	v, c := binding()
-	az, err := f.sessions().Authorize(f.t.Context(), req(&authv2.AuthorizeRequest{Provider: provider, RedirectUri: redirect, BindingChallenge: c, Invite: invite}, ""))
+	az, err := f.sessions().Authorize(f.t.Context(), req(&authv2.AuthorizeRequest{Provider: provider, RedirectUri: redirect, BindingChallenge: c, Username: username}, ""))
 	require.NoError(f.t, err)
 	code, state := o.approve(az.Msg.GetUrl(), token)
 	require.Equal(f.t, az.Msg.GetState(), state)
-	resp, err := f.sessions().Exchange(f.t.Context(), req(&authv2.ExchangeRequest{State: state, Code: code, BindingVerifier: v}, ""))
+	resp, err := f.sessions().Exchange(f.t.Context(), req(&authv2.ExchangeRequest{State: state, Code: code, BindingVerifier: v}, bearer))
 	if err != nil {
 		return nil, err
 	}
 	return resp.Msg, nil
 }
 
+// A forge stands in for the password of an account it was linked to (D103): the
+// sign-in names the account, and no sign-in makes one (D83).
 func TestForgeBrowserSignIn(t *testing.T) {
 	f := newFx(t, func(c *Config) { c.SignUp = SignUpOpen })
 	f.forge.give("gho_alice", identity("42", "alice"))
+	_, err := f.browserSignIn(f.forge.host, loopback, "gho_alice", "alice")
+	require.Equal(t, connect.CodePermissionDenied, code(t, err), "a forge sign-in made an account")
+	alice, _ := f.linkedAccount("alice", "gho_alice")
+	f.account("bob")
 
-	in, err := f.browserSignIn(f.forge.host, loopback, "gho_alice", "")
+	in, err := f.browserSignIn(f.forge.host, loopback, "gho_alice", "alice")
 	require.NoError(t, err)
 	// The tau session and the forge's own credential come back, apart.
+	require.Equal(t, alice.GetId(), in.GetSession().GetUser().GetId())
 	require.Equal(t, "alice", in.GetSession().GetUser().GetName())
-	require.Equal(t, "alice@example.com", in.GetSession().GetUser().GetEmail())
+	require.Empty(t, in.GetSession().GetUser().GetEmail(), "the forge's email became the account's")
 	require.Equal(t, []*authv2.Link{{Issuer: f.forge.host, Subject: "42", Login: "alice"}}, in.GetSession().GetUser().GetLinks())
 	require.NotContains(t, in.GetSession().GetAccessToken(), "gho_alice")
 	require.NotContains(t, in.GetSession().GetRefreshToken(), "gho_alice")
@@ -81,18 +90,25 @@ func TestForgeBrowserSignIn(t *testing.T) {
 	}
 
 	// Signing in again is the same user.
-	again, err := f.browserSignIn(f.forge.host, "https://console.example/auth/callback", "gho_alice", "")
+	again, err := f.browserSignIn(f.forge.host, "https://console.example/auth/callback", "gho_alice", "alice")
 	require.NoError(t, err)
 	require.Equal(t, in.GetSession().GetUser().GetId(), again.GetSession().GetUser().GetId())
+
+	// It signs in no account it is not linked to, and only a named one.
+	_, err = f.browserSignIn(f.forge.host, loopback, "gho_alice", "bob")
+	require.Equal(t, connect.CodePermissionDenied, code(t, err))
+	_, err = f.browserSignIn(f.forge.host, loopback, "gho_alice", "")
+	require.Equal(t, connect.CodeInvalidArgument, code(t, err))
 }
 
 func TestExchangeIsBoundToTheClientThatStartedIt(t *testing.T) {
 	f := newFx(t, func(c *Config) { c.SignUp = SignUpOpen })
 	f.forge.give("gho_alice", identity("42", "alice"))
+	f.linkedAccount("alice", "gho_alice")
 	ctx := t.Context()
 
 	v, c := binding()
-	az, err := f.sessions().Authorize(ctx, req(&authv2.AuthorizeRequest{Provider: f.forge.host, RedirectUri: loopback, BindingChallenge: c}, ""))
+	az, err := f.sessions().Authorize(ctx, req(&authv2.AuthorizeRequest{Provider: f.forge.host, RedirectUri: loopback, BindingChallenge: c, Username: "alice"}, ""))
 	require.NoError(t, err)
 	code, state := f.forge.approve(az.Msg.GetUrl(), "gho_alice")
 
@@ -126,19 +142,20 @@ func TestExchangeRefusals(t *testing.T) {
 	f.forge.give("gho_alice", identity("42", "alice"))
 	ctx := t.Context()
 
-	// Invite-only: a stranger is refused.
-	_, err := f.browserSignIn(f.forge.host, loopback, "gho_alice", "")
+	// An account the identity is not linked to is refused.
+	f.account("alice")
+	_, err := f.browserSignIn(f.forge.host, loopback, "gho_alice", "alice")
 	require.Equal(t, connect.CodePermissionDenied, code(t, err))
 
 	// The forge refuses the code (a wrong secret).
 	f.forge.secret = "rotated"
-	_, err = f.browserSignIn(f.forge.host, loopback, "gho_alice", "")
+	_, err = f.browserSignIn(f.forge.host, loopback, "gho_alice", "alice")
 	require.Equal(t, connect.CodePermissionDenied, code(t, err))
 	f.forge.secret = "client-secret"
 
 	// The forge's identity face is down.
 	f.forge.breaks(true)
-	_, err = f.browserSignIn(f.forge.host, loopback, "gho_alice", "")
+	_, err = f.browserSignIn(f.forge.host, loopback, "gho_alice", "alice")
 	require.Equal(t, connect.CodeUnavailable, code(t, err))
 	f.forge.breaks(false)
 
@@ -146,7 +163,7 @@ func TestExchangeRefusals(t *testing.T) {
 	f2 := newFx(t)
 	f2.forge.give("gho_alice", identity("42", "alice"))
 	require.NoError(t, f2.vault.Delete(ctx, OAuthSecretName(f2.forge.host)))
-	_, err = f2.browserSignIn(f2.forge.host, loopback, "gho_alice", "")
+	_, err = f2.browserSignIn(f2.forge.host, loopback, "gho_alice", "alice")
 	require.Equal(t, connect.CodeUnavailable, code(t, err))
 
 	// The provider's client id changed between the two halves.
@@ -212,57 +229,59 @@ func TestProviders(t *testing.T) {
 func TestPastedSignIn(t *testing.T) {
 	f := newFx(t, func(c *Config) { c.SignUp = SignUpOpen })
 	ctx := t.Context()
-	// A forge with no OAuth app still signs people in with a token they paste:
+	// A forge with no OAuth app still stands in for a password with a token pasted:
 	// its identity face is mandatory.
 	f.plain.give("pat", identity("7", "carol"))
-	in, err := f.sessions().Pasted(ctx, req(&authv2.PastedRequest{Provider: f.plain.host, Token: "pat"}, ""))
+	_, carol := f.account("carol")
+	_, err := f.sessions().Pasted(ctx, req(&authv2.PastedRequest{Provider: f.plain.host, Token: "pat"}, carol))
+	require.NoError(t, err)
+	in, err := f.sessions().Pasted(ctx, req(&authv2.PastedRequest{Provider: f.plain.host, Token: "pat", Username: "carol"}, ""))
 	require.NoError(t, err)
 	require.Equal(t, "carol", in.Msg.GetSession().GetUser().GetName())
 	require.Equal(t, "pat", in.Msg.GetForge().GetAccessToken())
 
-	_, err = f.sessions().Pasted(ctx, req(&authv2.PastedRequest{Provider: f.plain.host, Token: "wrong"}, ""))
+	_, err = f.sessions().Pasted(ctx, req(&authv2.PastedRequest{Provider: f.plain.host, Token: "wrong", Username: "carol"}, ""))
 	require.Equal(t, connect.CodeUnauthenticated, code(t, err))
 	_, err = f.sessions().Pasted(ctx, req(&authv2.PastedRequest{Provider: f.plain.host}, ""))
 	require.Equal(t, connect.CodeInvalidArgument, code(t, err))
 	_, err = f.sessions().Pasted(ctx, req(&authv2.PastedRequest{Provider: "nobody.example", Token: "pat"}, ""))
 	require.Equal(t, connect.CodeInvalidArgument, code(t, err))
 	f.plain.give("nobody", identity("8", ""))
-	_, err = f.sessions().Pasted(ctx, req(&authv2.PastedRequest{Provider: f.plain.host, Token: "nobody"}, ""))
+	_, err = f.sessions().Pasted(ctx, req(&authv2.PastedRequest{Provider: f.plain.host, Token: "nobody", Username: "carol"}, ""))
 	require.Equal(t, connect.CodeUnavailable, code(t, err), "a forge naming nobody signed someone in")
 }
 
-func TestDoubleLinkResolvesToTheEarlier(t *testing.T) {
-	f := newFx(t, func(c *Config) { c.SignUp = SignUpOpen })
+// One forge identity may stand in for several accounts' passwords (D103): each
+// sign-in names its account, and a deleted account takes only its own link.
+func TestOneIdentitySignsInEveryAccountItIsLinkedTo(t *testing.T) {
+	f := newFx(t)
 	ctx := t.Context()
 	f.forge.give("tok", identity("42", "alice"))
-	in, err := f.sessions().Pasted(ctx, req(&authv2.PastedRequest{Provider: f.forge.host, Token: "tok"}, ""))
-	require.NoError(t, err)
-	first := in.Msg.GetSession().GetUser().GetId()
+	alice, _ := f.linkedAccount("alice", "tok")
+	work, _ := f.linkedAccount("alice-work", "tok")
 
-	// Another node, concurrently, created a second user for the same identity.
-	f.now = f.now.Add(time.Second)
-	second, err := f.s.create(ctx, newUser{Name: "alice"})
-	require.NoError(t, err)
-	require.NoError(t, f.s.link(ctx, second.ID, f.forge.host, "42", "alice"))
+	for _, want := range []*authv2.User{alice, work} {
+		in, err := f.sessions().Pasted(ctx, req(&authv2.PastedRequest{Provider: f.forge.host, Token: "tok", Username: want.GetName()}, ""))
+		require.NoError(t, err)
+		require.Equal(t, want.GetId(), in.Msg.GetSession().GetUser().GetId())
+	}
 
-	got, err := f.s.linked(ctx, f.forge.host, "42")
+	_, err := f.users().DeleteUser(ctx, req(&authv2.UserRequest{Id: alice.GetId()}, f.adminToken()))
 	require.NoError(t, err)
-	require.Equal(t, first, got.ID)
-
-	// When the earlier is deleted, the identity falls to the other.
-	_, err = f.users().DeleteUser(ctx, req(&authv2.UserRequest{Id: first}, f.adminToken()))
+	_, err = f.sessions().Pasted(ctx, req(&authv2.PastedRequest{Provider: f.forge.host, Token: "tok", Username: "alice"}, ""))
+	require.Equal(t, connect.CodePermissionDenied, code(t, err))
+	in, err := f.sessions().Pasted(ctx, req(&authv2.PastedRequest{Provider: f.forge.host, Token: "tok", Username: "alice-work"}, ""))
 	require.NoError(t, err)
-	got, err = f.s.linked(ctx, f.forge.host, "42")
-	require.NoError(t, err)
-	require.Equal(t, second.ID, got.ID)
+	require.Equal(t, work.GetId(), in.Msg.GetSession().GetUser().GetId())
 }
 
 func TestDeviceSignIn(t *testing.T) {
 	f := newFx(t, func(c *Config) { c.SignUp = SignUpOpen })
 	ctx := t.Context()
 	f.forge.give("gho_dev", identity("9", "dana"))
+	f.linkedAccount("dana", "gho_dev")
 
-	start, err := f.sessions().DeviceStart(ctx, req(&authv2.DeviceStartRequest{Provider: f.forge.host}, ""))
+	start, err := f.sessions().DeviceStart(ctx, req(&authv2.DeviceStartRequest{Provider: f.forge.host, Username: "dana"}, ""))
 	require.NoError(t, err)
 	require.Equal(t, "ABCD-EFGH", start.Msg.GetUserCode())
 	require.EqualValues(t, 1, start.Msg.GetIntervalSeconds())
@@ -361,9 +380,14 @@ func TestOIDCSignIn(t *testing.T) {
 		"iss": p.url, "sub": "corp-sub-1", "aud": "oidc-client",
 		"email": "Erin@Corp.example", "email_verified": true, "preferred_username": "erin",
 	})
+	// The issuer stands in for the password of an account it was linked to (D103).
+	erin, bearer := f.account("erin")
+	linked, err := f.browserSignInAt(p.oauthServer, "corp", loopback, "x", "", bearer)
+	require.NoError(t, err)
+	require.Nil(t, linked.GetSession(), "linking an issuer signed someone in")
 
 	v, c := binding()
-	az, err := f.sessions().Authorize(t.Context(), req(&authv2.AuthorizeRequest{Provider: "corp", RedirectUri: loopback, BindingChallenge: c}, ""))
+	az, err := f.sessions().Authorize(t.Context(), req(&authv2.AuthorizeRequest{Provider: "corp", RedirectUri: loopback, BindingChallenge: c, Username: "erin"}, ""))
 	require.NoError(t, err)
 	u, err := url.Parse(az.Msg.GetUrl())
 	require.NoError(t, err)
@@ -374,15 +398,15 @@ func TestOIDCSignIn(t *testing.T) {
 	in, err := f.sessions().Exchange(t.Context(), req(&authv2.ExchangeRequest{State: state, Code: cd, BindingVerifier: v}, ""))
 	require.NoError(t, err)
 	user := in.Msg.GetSession().GetUser()
+	require.Equal(t, erin.GetId(), user.GetId())
 	require.Equal(t, "erin", user.GetName())
-	require.Equal(t, "erin@corp.example", user.GetEmail())
 	require.Equal(t, []*authv2.Link{{Issuer: p.url, Subject: "corp-sub-1", Login: "erin"}}, user.GetLinks())
 	require.Nil(t, in.Msg.GetForge(), "an OIDC sign-in obtains no forge credential")
 	require.Nil(t, in.Msg.GetConnection())
 
 	// A token whose nonce is not the one sent is refused.
 	p.signs(f, jwt.MapClaims{"iss": p.url, "sub": "x", "aud": "oidc-client", "nonce": "replayed"})
-	_, err = f.browserSignInAt(p.oauthServer, "corp", loopback, "x", "")
+	_, err = f.browserSignInAt(p.oauthServer, "corp", loopback, "x", "erin", "")
 	require.Equal(t, connect.CodePermissionDenied, code(t, err))
 }
 

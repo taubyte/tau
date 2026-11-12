@@ -6,46 +6,20 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
-	"slices"
-	"strings"
-	"time"
 
 	ds "github.com/ipfs/go-datastore"
 
 	"github.com/taubyte/tau/core/kvdb"
 	"github.com/taubyte/tau/pkg/proto/codec"
-	authv2 "github.com/taubyte/tau/pkg/proto/gen/tau/auth/v2"
-	"github.com/taubyte/tau/services/auth/password"
 )
 
-// store.go is every row auth keeps, laid out by AGENTS.md's kvdb rules. The
-// store is a CRDT that merges by last-write-wins per key, so:
-//
-//   - A KEY TWO NODES COULD WRITE DIFFERENTLY DOES NOT EXIST. A user is a
-//     handful of keys, one per field that changes on its own, so a password
-//     change cannot overwrite a concurrent disable. An index is a key per
-//     entry with the user id in the path, so two claims on one name or one
-//     identity are two keys, both visible.
-//   - TWO CLAIMS RESOLVE ON READ, the same way on every node: earliest
-//     creation, user id breaking the tie (claims below).
-//   - A DELETE IS A MARKER. A user is deleted by a tombstone, and a token is
-//     revoked by a key of its own, so a concurrent write cannot resurrect
-//     either.
-//   - WHAT IS CASE-INSENSITIVE IS LOWERCASED before it is a key: names and
-//     emails. An issuer and a subject are not, since OIDC compares them
-//     exactly; they are hashed, so any byte they carry is a safe segment.
-//
-// Every row below is in its own prefix, and every prefix is a path segment. A row's
-// value is one of authv2's *Row messages (store.proto).
+// store.go is what auth keeps in kvdb until its sign-in state is sealed and its
+// keys move to a replicated cache (D101, D102): sessions, pending browser and
+// device sign-ins, and each node's published key. Accounts are in auth's musql
+// database (accounts.go). Every row is in its own prefix, and its value is one of
+// authv2's *Row messages (store.proto).
 const (
-	prefixUsers    = "/users/"
-	prefixNames    = "/names/"
-	prefixEmails   = "/emails/"
-	prefixLinks    = "/links/"
-	prefixInvites  = "/invites/"
 	prefixSessions = "/sessions/"
-	prefixAPIKeys  = "/apikeys/"
-	prefixRevoked  = "/revoked/"
 	prefixPending  = "/pending/"
 	prefixDevice   = "/device/"
 	prefixKeys     = "/keys/"
@@ -92,122 +66,9 @@ func (s store) get(ctx context.Context, key string, v codec.Record) error {
 	return nil
 }
 
-func (s store) has(ctx context.Context, key string) (bool, error) {
-	_, err := s.db.Get(ctx, key)
-	switch {
-	case errors.Is(err, ds.ErrNotFound):
-		return false, nil
-	case err != nil:
-		return false, fmt.Errorf("auth: reading %s: %w", key, err)
-	}
-	return true, nil
-}
-
 func (s store) del(ctx context.Context, key string) error {
 	if err := s.db.Delete(ctx, key); err != nil && !errors.Is(err, ds.ErrNotFound) {
 		return fmt.Errorf("auth: deleting %s: %w", key, err)
 	}
 	return nil
-}
-
-// children lists the segment directly under prefix of every key below it,
-// once each, sorted.
-func (s store) children(ctx context.Context, prefix string) ([]string, error) {
-	keys, err := s.db.List(ctx, prefix)
-	if err != nil {
-		return nil, fmt.Errorf("auth: listing %s: %w", prefix, err)
-	}
-	var out []string
-	for _, k := range keys {
-		rest, ok := strings.CutPrefix(k, prefix)
-		if !ok || rest == "" {
-			continue
-		}
-		seg, _, _ := strings.Cut(rest, "/")
-		out = append(out, seg)
-	}
-	slices.Sort(out)
-	return slices.Compact(out), nil
-}
-
-// winner resolves the claims under prefix to one user: earliest creation,
-// lowest user id on a tie, skipping users that are gone. Every node computes
-// the same answer from the same replicated rows.
-func (s store) winner(ctx context.Context, prefix string, live func(string) bool) (string, *authv2.ClaimRow, error) {
-	ids, err := s.children(ctx, prefix)
-	if err != nil {
-		return "", nil, err
-	}
-	var (
-		best   string
-		bestAt *authv2.ClaimRow
-	)
-	for _, id := range ids {
-		c := new(authv2.ClaimRow)
-		if err := s.get(ctx, prefix+id, c); err != nil {
-			if errors.Is(err, ErrNotFound) {
-				continue
-			}
-			return "", nil, err
-		}
-		if live != nil && !live(id) {
-			continue
-		}
-		if best == "" || c.Created < bestAt.Created || c.Created == bestAt.Created && id < best {
-			best, bestAt = id, c
-		}
-	}
-	if best == "" {
-		return "", nil, ErrNotFound
-	}
-	return best, bestAt, nil
-}
-
-func nameKey(name string) string   { return prefixNames + strings.ToLower(name) + "/" }
-func emailKey(email string) string { return prefixEmails + strings.ToLower(email) + "/" }
-func linkKey(issuer, subject string) string {
-	return prefixLinks + digest(issuer) + "/" + digest(subject) + "/"
-}
-
-// A user's fields, one key each.
-const (
-	fieldProfile  = "profile"
-	fieldRole     = "role"
-	fieldDisabled = "disabled"
-	fieldPassword = "password"
-	fieldDeleted  = "deleted"
-	fieldLinks    = "links"
-	fieldAPIKeys  = "apikeys"
-)
-
-func userKey(id, field string) string { return prefixUsers + id + "/" + field }
-
-func passwordRow(h password.Hash) *authv2.PasswordRow {
-	return &authv2.PasswordRow{
-		Pepper: h.Pepper, Time: h.Params.Time, MemoryKib: h.Params.Memory, Threads: uint32(h.Params.Threads),
-		KeyLen: h.Params.KeyLen, Salt: h.Salt, Sum: h.Sum,
-	}
-}
-
-func passwordFrom(r *authv2.PasswordRow) password.Hash {
-	return password.Hash{
-		Pepper: r.Pepper,
-		Params: password.Params{Time: r.Time, Memory: r.MemoryKib, Threads: uint8(r.Threads), KeyLen: r.KeyLen},
-		Salt:   r.Salt, Sum: r.Sum,
-	}
-}
-
-// Revocations are namespaced by what they revoke.
-const (
-	revokedAccess  = "access/"
-	revokedSession = "session/"
-	revokedAPIKey  = "apikey/"
-)
-
-func (s store) revoked(ctx context.Context, kind, id string) (bool, error) {
-	return s.has(ctx, prefixRevoked+kind+id)
-}
-
-func (s store) revoke(ctx context.Context, kind, id string, now time.Time, expires int64) error {
-	return s.put(ctx, prefixRevoked+kind+id, &authv2.RevokedRow{At: now.UnixNano(), Expires: expires})
 }

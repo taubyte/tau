@@ -13,6 +13,7 @@ import (
 	"go.uber.org/zap/zaptest/observer"
 
 	authv2 "github.com/taubyte/tau/pkg/proto/gen/tau/auth/v2"
+	"github.com/taubyte/tau/services/auth/orgs"
 )
 
 // observeLogs has s write where the test reads.
@@ -78,10 +79,10 @@ func TestBuiltinAdminLogsInAndIsNeverStored(t *testing.T) {
 	require.Equal(t, authv2.Role_ROLE_ADMIN, sess.GetUser().GetRole())
 	require.Equal(t, f.now.Add(DefaultAccessTTL).Unix(), sess.GetAccessExpiresUnix())
 
-	// Nothing about the admin is a row.
-	keys, err := f.db.List(ctx, prefixUsers)
+	// Nothing about the admin is a row: its sign-in wrote nothing at all.
+	made, err := f.s.tables.Made(ctx)
 	require.NoError(t, err)
-	require.Empty(t, keys)
+	require.False(t, made)
 
 	// Wrong password, unknown name: the same refusal.
 	_, err = f.sessions().Login(ctx, req(&authv2.LoginRequest{Name: "root", Password: "wrong password"}, ""))
@@ -142,14 +143,13 @@ func TestLocalUsers(t *testing.T) {
 	require.ElementsMatch(t, []authv2.Capability{authv2.Capability_CAPABILITY_LOGIN, authv2.Capability_CAPABILITY_APIKEY}, u.GetCapabilities())
 
 	// The stored hash is peppered and names the pepper.
-	var row authv2.PasswordRow
-	require.NoError(t, f.s.store.get(ctx, userKey(u.GetId(), fieldPassword), &row))
-	h := passwordFrom(&row)
+	h, err := f.s.passwordOf(ctx, u.GetId())
+	require.NoError(t, err)
 	require.Contains(t, h.Pepper, secretPepper+f.s.host.ID().String())
 	require.Equal(t, cheap, h.Params)
 
 	// A member is not an admin.
-	_, err := f.users().ListUsers(ctx, req(&authv2.ListUsersRequest{}, tok))
+	_, err = f.users().ListUsers(ctx, req(&authv2.ListUsersRequest{}, tok))
 	require.Equal(t, connect.CodePermissionDenied, code(t, err))
 
 	// Names are unique, case-insensitively, and the admin's is taken.
@@ -219,28 +219,24 @@ func TestLocalUsers(t *testing.T) {
 	}
 }
 
-func TestConcurrentNameClaimsResolveTheSameEverywhere(t *testing.T) {
+// A username is a name in the namespace orgs share (D88, D97): one an org holds
+// is taken, and an account's personal org holds its own.
+func TestAUsernameSharesTheOrgsNamespace(t *testing.T) {
 	f := newFx(t)
 	ctx := t.Context()
-	first, _ := f.local("shared", authv2.Role_ROLE_MEMBER, authv2.Capability_CAPABILITY_LOGIN)
-
-	// The second node's write, which its guard could not see.
-	f.now = f.now.Add(time.Second)
-	second := newID()
-	require.NoError(t, f.s.store.put(ctx, userKey(second, fieldProfile), &authv2.ProfileRow{Name: "shared", Local: true, Capabilities: []string{capLogin}, Created: f.now.UnixNano()}))
-	require.NoError(t, f.s.store.put(ctx, nameKey("shared")+second, &authv2.ClaimRow{Created: f.now.UnixNano()}))
-
-	got, err := f.s.byName(ctx, "shared")
+	admin := f.adminToken()
+	owner, _ := f.local("owner", authv2.Role_ROLE_MEMBER, authv2.Capability_CAPABILITY_LOGIN)
+	_, err := f.s.orgs.CreateOrg(ctx, owner.GetId(), "acme")
 	require.NoError(t, err)
-	require.Equal(t, first.GetId(), got.ID)
+	_, err = f.users().CreateUser(ctx, req(&authv2.CreateUserRequest{Name: "ACME", Capabilities: []authv2.Capability{authv2.Capability_CAPABILITY_APIKEY}}, admin))
+	require.Equal(t, connect.CodeAlreadyExists, code(t, err))
+	_, err = f.s.orgs.CreateOrg(ctx, owner.GetId(), "owner")
+	require.ErrorIs(t, err, orgs.ErrTaken)
 
-	// A tie on time goes to the lower id.
-	var c authv2.ClaimRow
-	require.NoError(t, f.s.store.get(ctx, nameKey("shared")+first.GetId(), &c))
-	require.NoError(t, f.s.store.put(ctx, nameKey("shared")+second, &c))
-	got, err = f.s.byName(ctx, "shared")
-	require.NoError(t, err)
-	require.Equal(t, min(first.GetId(), second), got.ID)
+	// Nor does a failed account leave its org behind.
+	var n int
+	require.NoError(t, f.s.tables.QueryRowContext(ctx, `SELECT count(*) FROM orgs WHERE name = 'acme'`).Scan(&n))
+	require.Equal(t, 1, n)
 }
 
 func TestAPITokens(t *testing.T) {
@@ -256,9 +252,9 @@ func TestAPITokens(t *testing.T) {
 	require.Regexp(t, `^tau_[0-9a-f]{24}_`, secret)
 
 	// Only the digest is stored.
-	var row authv2.ApiKeyRow
-	require.NoError(t, f.s.store.get(ctx, prefixAPIKeys+made.Msg.GetId(), &row))
-	require.NotContains(t, string(row.Sum), secret)
+	var sum []byte
+	require.NoError(t, f.s.tables.QueryRowContext(ctx, `SELECT sum FROM api_keys WHERE id = ?`, made.Msg.GetId()).Scan(&sum))
+	require.NotContains(t, string(sum), secret)
 
 	who, err := f.identity().Verify(ctx, req(&authv2.VerifyRequest{Token: secret}, ""))
 	require.NoError(t, err)
@@ -417,29 +413,34 @@ func TestInvites(t *testing.T) {
 	require.Empty(t, list.Msg.GetInvites()[0].GetCode(), "a code is shown once")
 	require.Equal(t, "for alice", list.Msg.GetInvites()[0].GetNote())
 
-	// Redeemed by a pasted sign-in: the new user has the invite's role.
-	f.forge.give("alice-token", identity("1", "alice"))
-	in, err := f.sessions().Pasted(ctx, req(&authv2.PastedRequest{Provider: f.forge.host, Token: "alice-token", Invite: inv.Msg.GetCode()}, ""))
+	// Redeemed by a sign-up: the new user has the invite's role.
+	signUp := func(name, invite string) (*connect.Response[authv2.SignedIn], error) {
+		return f.sessions().SignUp(ctx, req(&authv2.SignUpRequest{Username: name, Password: name + " password", Invite: invite}, ""))
+	}
+	in, err := signUp("alice", inv.Msg.GetCode())
 	require.NoError(t, err)
 	require.Equal(t, authv2.Role_ROLE_ADMIN, in.Msg.GetSession().GetUser().GetRole())
 
-	// Used once, it admits no one else.
-	f.forge.give("bob-token", identity("2", "bob"))
-	_, err = f.sessions().Pasted(ctx, req(&authv2.PastedRequest{Provider: f.forge.host, Token: "bob-token", Invite: inv.Msg.GetCode()}, ""))
-	require.Equal(t, connect.CodePermissionDenied, code(t, err))
+	// Used once, it admits no one else; nor does no invite, or a made-up one.
+	for _, c := range []string{inv.Msg.GetCode(), "", "made-up"} {
+		_, err = signUp("bob", c)
+		require.Equal(t, connect.CodePermissionDenied, code(t, err), c)
+	}
+	_, err = f.s.byName(ctx, "bob")
+	require.ErrorIs(t, err, ErrNotFound, "a refused sign-up left an account")
 
 	// An expired invite is refused; a deleted one too.
 	inv2, err := f.users().CreateInvite(ctx, req(&authv2.CreateInviteRequest{TtlSeconds: 60}, admin))
 	require.NoError(t, err)
 	f.now = f.now.Add(time.Minute)
-	_, err = f.sessions().Pasted(ctx, req(&authv2.PastedRequest{Provider: f.forge.host, Token: "bob-token", Invite: inv2.Msg.GetCode()}, ""))
+	_, err = signUp("bob", inv2.Msg.GetCode())
 	require.Equal(t, connect.CodePermissionDenied, code(t, err))
 	admin = f.adminToken()
 	inv3, err := f.users().CreateInvite(ctx, req(&authv2.CreateInviteRequest{}, admin))
 	require.NoError(t, err)
 	_, err = f.users().DeleteInvite(ctx, req(&authv2.UserRequest{Id: inv3.Msg.GetId()}, admin))
 	require.NoError(t, err)
-	_, err = f.sessions().Pasted(ctx, req(&authv2.PastedRequest{Provider: f.forge.host, Token: "bob-token", Invite: inv3.Msg.GetCode()}, ""))
+	_, err = signUp("bob", inv3.Msg.GetCode())
 	require.Equal(t, connect.CodePermissionDenied, code(t, err))
 	_, err = f.users().ListInvites(ctx, req(&authv2.Empty{}, member))
 	require.Error(t, err)
@@ -462,4 +463,57 @@ func TestCallerNeedsABearer(t *testing.T) {
 	require.Equal(t, connect.CodeUnauthenticated, code(t, err))
 	_, err = f.sessions().Whoami(t.Context(), req(&authv2.WhoamiRequest{}, "garbage"))
 	require.Equal(t, connect.CodeUnauthenticated, code(t, err))
+}
+
+// refusedSignUp is a sign-up refused with code.
+type refusedSignUp struct {
+	name, pw, email string
+	code            connect.Code
+}
+
+// Every account starts at a sign-up (D83, D84) with a username and a password;
+// its email is optional (D104).
+func TestSignUp(t *testing.T) {
+	f := newFx(t, func(c *Config) { c.SignUp = SignUpOpen })
+	ctx := t.Context()
+	signUp := func(name, pw, email string) (*connect.Response[authv2.SignedIn], error) {
+		return f.sessions().SignUp(ctx, req(&authv2.SignUpRequest{Username: name, Password: pw, Email: email}, ""))
+	}
+
+	in, err := signUp("Ada", "ada password", " Ada@Example.com ")
+	require.NoError(t, err)
+	ada := in.Msg.GetSession().GetUser()
+	require.Equal(t, "ada", ada.GetName())
+	require.Equal(t, "ada@example.com", ada.GetEmail())
+	require.Equal(t, authv2.Role_ROLE_MEMBER, ada.GetRole())
+	require.ElementsMatch(t, []authv2.Capability{authv2.Capability_CAPABILITY_LOGIN, authv2.Capability_CAPABILITY_APIKEY}, ada.GetCapabilities())
+	_, err = f.sessions().Whoami(ctx, req(&authv2.WhoamiRequest{}, in.Msg.GetSession().GetAccessToken()))
+	require.NoError(t, err)
+	_, err = f.sessions().Login(ctx, req(&authv2.LoginRequest{Name: "ada", Password: "ada password"}, ""))
+	require.NoError(t, err)
+	personal, err := f.s.orgs.Orgs(ctx, ada.GetId())
+	require.NoError(t, err)
+	require.Len(t, personal, 1)
+	require.Equal(t, "ada", personal[0].Name)
+
+	// No email is fine, for any number of accounts.
+	for _, name := range []string{"bob", "carol"} {
+		_, err = signUp(name, name+" password", "")
+		require.NoError(t, err, name)
+	}
+
+	for _, refused := range []refusedSignUp{
+		{"dave", "", "", connect.CodeInvalidArgument},
+		{"dave", "short", "", connect.CodeInvalidArgument},
+		{"Bad Name", "dave password", "", connect.CodeInvalidArgument},
+		{"dave", "dave password", "a/b@x", connect.CodeInvalidArgument},
+		{"ADA", "dave password", "", connect.CodeAlreadyExists},
+		{"root", "dave password", "", connect.CodeAlreadyExists},
+		{"dave", "dave password", "ADA@example.com", connect.CodeAlreadyExists},
+	} {
+		_, err = signUp(refused.name, refused.pw, refused.email)
+		require.Equal(t, refused.code, code(t, err), "%+v", refused)
+	}
+	_, err = f.s.byName(ctx, "dave")
+	require.ErrorIs(t, err, ErrNotFound, "a refused sign-up left an account")
 }

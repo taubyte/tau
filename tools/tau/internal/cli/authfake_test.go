@@ -28,7 +28,8 @@ type fakeAuth struct {
 	n         int
 	sessions  map[string]*fakeSession // access token -> session
 	refresh   map[string]string       // refresh token -> access token
-	pending   map[string]string       // state -> challenge
+	pending   map[string]fakePending  // state -> the sign-in it is
+	device    string                  // the account the device sign-in is to
 	polls     int
 	loggedOut []string
 	users     []*authv2.User
@@ -42,6 +43,8 @@ type fakeAuth struct {
 	now          func() int64
 }
 
+type fakePending struct{ challenge, username string }
+
 type fakeSession struct {
 	user *authv2.User
 	// sid is what the real token carries in the clear.
@@ -49,7 +52,7 @@ type fakeSession struct {
 }
 
 func newFakeAuth(now func() int64) *fakeAuth {
-	a := &fakeAuth{sessions: map[string]*fakeSession{}, refresh: map[string]string{}, pending: map[string]string{}, now: now}
+	a := &fakeAuth{sessions: map[string]*fakeSession{}, refresh: map[string]string{}, pending: map[string]fakePending{}, now: now}
 	a.users = []*authv2.User{
 		{Id: "u-admin", Name: "root", Role: authv2.Role_ROLE_ADMIN, Builtin: true},
 		{Id: "u-dev", Name: "dev", Role: authv2.Role_ROLE_MEMBER},
@@ -151,16 +154,28 @@ func (a *fakeAuth) Authorize(_ context.Context, req *connect.Request[authv2.Auth
 	defer a.mu.Unlock()
 	a.n++
 	state := fmt.Sprintf("state-%d", a.n)
-	a.pending[state] = req.Msg.GetBindingChallenge()
+	a.pending[state] = fakePending{req.Msg.GetBindingChallenge(), req.Msg.GetUsername()}
 	// The provider would send the browser back here once the user approved.
 	u := req.Msg.GetRedirectUri() + "?" + url.Values{"code": {"code-" + req.Msg.GetProvider()}, "state": {state}}.Encode()
 	return connect.NewResponse(&authv2.AuthorizeResponse{Url: u, State: state}), nil
 }
 
-// connectOrSignIn is a forge sign-in: the forge credential alone when the
-// request carries a session, a new session beside it when it does not;
+// account is the account a sign-in names, which its identity is linked to;
 // locked.
-func (a *fakeAuth) connectOrSignIn(h interface{ Get(string) string }, host, token string) (*authv2.SignedIn, error) {
+func (a *fakeAuth) account(username string) (*authv2.User, error) {
+	switch username {
+	case "":
+		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("a sign-in names its account"))
+	case a.users[1].GetName():
+		return a.users[1], nil
+	}
+	return nil, connect.NewError(connect.CodePermissionDenied, errors.New("the identity is not linked to that account"))
+}
+
+// connectOrSignIn is a forge sign-in: the forge credential alone when the
+// request carries a session, a new session beside it, as username, when it
+// does not; locked.
+func (a *fakeAuth) connectOrSignIn(h interface{ Get(string) string }, host, token, username string) (*authv2.SignedIn, error) {
 	in := &authv2.SignedIn{
 		Forge:      &authv2.ForgeToken{Host: host, AccessToken: token, RefreshToken: "forge-refresh", ExpiresUnix: a.forgeExpires, Login: "fake-user"},
 		Connection: &authv2.Connection{Host: host, Login: "fake-user", SignIn: authv2.SignInLink_SIGN_IN_LINK_THIS_USER},
@@ -171,7 +186,11 @@ func (a *fakeAuth) connectOrSignIn(h interface{ Get(string) string }, host, toke
 		}
 		return in, nil
 	}
-	in.Session = a.issue(a.users[1])
+	u, err := a.account(username)
+	if err != nil {
+		return nil, err
+	}
+	in.Session = a.issue(u)
 	return in, nil
 }
 
@@ -180,15 +199,19 @@ func (a *fakeAuth) Exchange(_ context.Context, req *connect.Request[authv2.Excha
 	defer a.mu.Unlock()
 	want, ok := a.pending[req.Msg.GetState()]
 	sum := sha256.Sum256([]byte(req.Msg.GetBindingVerifier()))
-	if !ok || base64.RawURLEncoding.EncodeToString(sum[:]) != want {
+	if !ok || base64.RawURLEncoding.EncodeToString(sum[:]) != want.challenge {
 		return nil, connect.NewError(connect.CodePermissionDenied, errors.New("the binding verifier does not match"))
 	}
 	delete(a.pending, req.Msg.GetState())
 	host := strings.TrimPrefix(req.Msg.GetCode(), "code-")
 	if host == "corp" {
-		return signed(a.issue(a.users[1])), nil
+		u, err := a.account(want.username)
+		if err != nil {
+			return nil, err
+		}
+		return signed(a.issue(u)), nil
 	}
-	in, err := a.connectOrSignIn(req.Header(), host, forgeToken)
+	in, err := a.connectOrSignIn(req.Header(), host, forgeToken, want.username)
 	if err != nil {
 		return nil, err
 	}
@@ -196,6 +219,9 @@ func (a *fakeAuth) Exchange(_ context.Context, req *connect.Request[authv2.Excha
 }
 
 func (a *fakeAuth) DeviceStart(_ context.Context, req *connect.Request[authv2.DeviceStartRequest]) (*connect.Response[authv2.DeviceStartResponse], error) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	a.device = req.Msg.GetUsername()
 	return connect.NewResponse(&authv2.DeviceStartResponse{DeviceCode: "dc", UserCode: "ABCD-EFGH", VerificationUri: "https://forge.example/device", IntervalSeconds: 0}), nil
 }
 
@@ -205,7 +231,7 @@ func (a *fakeAuth) DevicePoll(_ context.Context, req *connect.Request[authv2.Dev
 	if a.polls++; a.polls == 1 {
 		return connect.NewResponse(&authv2.DevicePollResponse{Pending: true}), nil
 	}
-	in, err := a.connectOrSignIn(req.Header(), req.Msg.GetProvider(), forgeToken)
+	in, err := a.connectOrSignIn(req.Header(), req.Msg.GetProvider(), forgeToken, a.device)
 	if err != nil {
 		return nil, err
 	}
@@ -218,11 +244,28 @@ func (a *fakeAuth) Pasted(_ context.Context, req *connect.Request[authv2.PastedR
 	if req.Msg.GetToken() != forgeToken {
 		return nil, connect.NewError(connect.CodeUnauthenticated, errors.New("the forge does not accept that token"))
 	}
-	in, err := a.connectOrSignIn(req.Header(), req.Msg.GetProvider(), req.Msg.GetToken())
+	in, err := a.connectOrSignIn(req.Header(), req.Msg.GetProvider(), req.Msg.GetToken(), req.Msg.GetUsername())
 	if err != nil {
 		return nil, err
 	}
 	return connect.NewResponse(in), nil
+}
+
+// SignUp makes an account, bringing the invite CreateInvite hands out.
+func (a *fakeAuth) SignUp(_ context.Context, req *connect.Request[authv2.SignUpRequest]) (*connect.Response[authv2.SignedIn], error) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if req.Msg.GetInvite() != "taui_code" {
+		return nil, connect.NewError(connect.CodePermissionDenied, errors.New("signing up here needs an invite"))
+	}
+	for _, u := range a.users {
+		if u.GetName() == req.Msg.GetUsername() {
+			return nil, connect.NewError(connect.CodeAlreadyExists, errors.New("that name is taken"))
+		}
+	}
+	u := &authv2.User{Id: "u-" + req.Msg.GetUsername(), Name: req.Msg.GetUsername(), Email: req.Msg.GetEmail(), Role: authv2.Role_ROLE_MEMBER}
+	a.users = append(a.users, u)
+	return signed(a.issue(u)), nil
 }
 
 func (a *fakeAuth) Whoami(_ context.Context, req *connect.Request[authv2.WhoamiRequest]) (*connect.Response[authv2.User], error) {

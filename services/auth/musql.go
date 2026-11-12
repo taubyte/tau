@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -24,6 +25,8 @@ import (
 	sqlsyncv2 "github.com/taubyte/tau/pkg/proto/gen/tau/sqlsync/v2"
 	"github.com/taubyte/tau/pkg/proto/gen/tau/sqlsync/v2/sqlsyncv2connect"
 	"github.com/taubyte/tau/pkg/raft"
+	"github.com/taubyte/tau/services/auth/orgs"
+	"github.com/taubyte/tau/services/auth/txn"
 )
 
 // Database is auth's one musql database (D86, D95): its raft group's namespace, and
@@ -41,6 +44,7 @@ const proposeTimeout = 10 * time.Second
 // catches up a member restored from a snapshot (D93).
 type authDB struct {
 	db     *sql.DB
+	tables *txn.DB
 	group  raft.Cluster
 	quorum *quorum
 	sync   *musqlSync
@@ -71,7 +75,8 @@ func openDB(ctx context.Context, root string, groups raft.Groups, h host.Host, p
 		return nil, errors.Join(fmt.Errorf("auth: opening its database's group: %w", err), db.Close())
 	}
 	q.cluster = group
-	return &authDB{db: db, group: group, quorum: q, sync: ms}, nil
+	tables := txn.New(db, "users", append(slices.Clone(accountsSchema), orgs.Schema...)...)
+	return &authDB{db: db, tables: tables, group: group, quorum: q, sync: ms}, nil
 }
 
 // quorum is auth's database's side of its group: the group's Entries, handing

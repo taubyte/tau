@@ -520,9 +520,7 @@ func signedIn(t *testing.T, configure func(*instance.Config)) *underTest {
 	t.Cleanup(func() { f.Close() })
 	cloud, serving := cloud(t, f, configure)
 
-	until(t, "login", func() result {
-		return tauIn(f.TokenString()+"\n", "login", "--cloud", cloud, "--sso", f.Host(), "--paste")
-	})
+	signUp(t, cloud, f, "")
 	return &underTest{f: f, serving: serving}
 }
 

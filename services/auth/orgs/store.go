@@ -171,22 +171,52 @@ func (o *Orgs) insertOrg(ctx context.Context, tx *sql.Tx, id, n, by string) erro
 	return err
 }
 
-// CreatePersonal makes user's personal org, named username, which claims the name
-// in the namespace orgs share with usernames (D96, D97). Sign-up makes it before
-// the account.
-func (o *Orgs) CreatePersonal(ctx context.Context, user, username string) (Org, error) {
+// InsertPersonal makes user's personal org within tx, which writes the account
+// too: the username's claim and the account land together or not at all.
+func (o *Orgs) InsertPersonal(ctx context.Context, tx *sql.Tx, user, username string) error {
 	n, err := name("user", username)
 	if err != nil {
-		return Org{}, err
+		return err
 	}
 	if user == "" {
-		return Org{}, fmt.Errorf("%w: a personal org needs its user", ErrInvalid)
+		return fmt.Errorf("%w: a personal org needs its user", ErrInvalid)
 	}
-	id := PersonalID(user)
-	if err := o.write(ctx, func(tx *sql.Tx) error { return o.insertOrg(ctx, tx, id, n, user) }); err != nil {
-		return Org{}, err
+	return o.insertOrg(ctx, tx, PersonalID(user), n, user)
+}
+
+// RemoveUser takes user out of every org and space within tx, which deletes the
+// account, and deletes their personal org. An org they alone own, and a personal
+// org still holding a project, keep the account.
+func (o *Orgs) RemoveUser(ctx context.Context, tx *sql.Tx, user string) error {
+	personal := PersonalID(user)
+	var alone int
+	if err := tx.QueryRowContext(ctx, `SELECT count(*) FROM org_members m WHERE m.user_id = ? AND m.role = ? AND m.org_id <> ?
+		AND (SELECT count(*) FROM org_members o WHERE o.org_id = m.org_id AND o.role = ?) = 1`,
+		user, Owner.String(), personal, Owner.String()).Scan(&alone); err != nil {
+		return err
 	}
-	return o.orgFor(ctx, user, n)
+	if alone > 0 {
+		return ErrLastOwner
+	}
+	n, err := projectsIn(ctx, tx, `space_id IN (SELECT id FROM spaces WHERE org_id = ?)`, personal)
+	if err != nil {
+		return err
+	}
+	if n > 0 {
+		return ErrNotEmpty
+	}
+	for _, stmt := range []string{
+		`DELETE FROM space_members WHERE user_id = ?1 OR space_id IN (SELECT id FROM spaces WHERE org_id = ?2)`,
+		`DELETE FROM invitations WHERE user_id = ?1 OR org_id = ?2`,
+		`DELETE FROM org_members WHERE user_id = ?1 OR org_id = ?2`,
+		`DELETE FROM spaces WHERE org_id = ?2`,
+		`DELETE FROM orgs WHERE id = ?2`,
+	} {
+		if _, err := tx.ExecContext(ctx, stmt, user, personal); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // CreateOrg makes an org owned by caller.

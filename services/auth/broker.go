@@ -199,7 +199,7 @@ func (s *Service) authorize(ctx context.Context, req *authv2.AuthorizeRequest) (
 	state := randomToken()
 	row := &authv2.PendingRow{
 		Provider: p.id, Redirect: req.GetRedirectUri(), Verifier: oauth2.GenerateVerifier(), Binding: req.GetBindingChallenge(),
-		Invite: req.GetInvite(), ClientId: p.oauth.ClientID, Created: now.UnixNano(), Expires: now.Add(pendingTTL).UnixNano(),
+		Username: req.GetUsername(), ClientId: p.oauth.ClientID, Created: now.UnixNano(), Expires: now.Add(pendingTTL).UnixNano(),
 	}
 	opts := []oauth2.AuthCodeOption{}
 	if p.pkce {
@@ -269,7 +269,15 @@ func (s *Service) exchange(ctx context.Context, as *principal, req *authv2.Excha
 		if id.EmailVerified {
 			who.email = id.Email
 		}
-		u, err := s.signIn(ctx, who, row.Invite)
+		// A signed-in caller links the issuer's identity to their account, to
+		// stand in for its password from then on (D103).
+		if as != nil {
+			if err := s.link(ctx, as.user.ID, who.issuer, who.subject, who.login); err != nil {
+				return nil, err
+			}
+			return &authv2.SignedIn{}, nil
+		}
+		u, err := s.signIn(ctx, who, row.Username)
 		if err != nil {
 			return nil, err
 		}
@@ -279,7 +287,7 @@ func (s *Service) exchange(ctx context.Context, as *principal, req *authv2.Excha
 		}
 		return &authv2.SignedIn{Session: sess}, nil
 	}
-	return s.signInForge(ctx, as, p.forge, tok, row.Invite)
+	return s.signInForge(ctx, as, p.forge, tok, row.Username)
 }
 
 func (s *Service) withSecret(ctx context.Context, p *provider) error {
@@ -296,10 +304,10 @@ func oauthContext(ctx context.Context, p *provider) context.Context {
 	return context.WithValue(ctx, oauth2.HTTPClient, p.client)
 }
 
-// signInForge asks host who tok is, then signs them in — or, when as is a
-// signed-in caller, links the account to them. Either way the credential goes
-// back to the client.
-func (s *Service) signInForge(ctx context.Context, as *principal, host string, tok *oauth2.Token, invite string) (*authv2.SignedIn, error) {
+// signInForge asks host who tok is, then signs in the account named username it
+// is linked to; or, when as is a signed-in caller, links it to them. Either way
+// the credential goes back to the client.
+func (s *Service) signInForge(ctx context.Context, as *principal, host string, tok *oauth2.Token, username string) (*authv2.SignedIn, error) {
 	who, err := s.whoOnForge(ctx, host, tok.AccessToken)
 	if err != nil {
 		return nil, err
@@ -308,7 +316,7 @@ func (s *Service) signInForge(ctx context.Context, as *principal, host string, t
 	if as != nil {
 		return s.connectForge(ctx, *as, who, ft)
 	}
-	u, err := s.signIn(ctx, who, invite)
+	u, err := s.signIn(ctx, who, username)
 	if err != nil {
 		return nil, err
 	}
@@ -355,40 +363,21 @@ func (s *Service) whoOnForge(ctx context.Context, host, token string) (signedInA
 	return signedInAs{issuer: host, subject: who.Subject, login: who.Login, email: who.Email}, nil
 }
 
-// signIn maps an identity to its user, creating one when sign-up allows it.
-// An identity is never linked to an existing user by email: an email says
-// where to write, not who someone is.
-func (s *Service) signIn(ctx context.Context, who signedInAs, invite string) (user, error) {
-	u, err := s.linked(ctx, who.issuer, who.subject)
+// signIn is the account named username, signed in by an identity standing in for
+// its password (D103): only one linked to it does. No sign-in makes an account
+// (D83); sign-up does.
+func (s *Service) signIn(ctx context.Context, who signedInAs, username string) (user, error) {
+	if username == "" {
+		return user{}, invalid("a sign-in names the account it is for")
+	}
+	u, err := s.linkedTo(ctx, who.issuer, who.subject, username)
 	switch {
-	case err == nil:
-		return u, nil
-	case !errors.Is(err, ErrNotFound):
+	case errors.Is(err, ErrNotFound):
+		return user{}, connect.NewError(connect.CodePermissionDenied, fmt.Errorf("auth: that %s account is not linked to %s: sign in with its password and connect it first", who.issuer, username))
+	case err != nil:
 		return user{}, connect.NewError(connect.CodeUnavailable, err)
-	}
-	role := roleMember
-	inv, err := s.invite(ctx, invite)
-	switch {
-	case err == nil:
-		role = inv.Role
-	case !errors.Is(err, ErrNotFound):
-		return user{}, connect.NewError(connect.CodeUnavailable, err)
-	case invite != "":
-		return user{}, connect.NewError(connect.CodePermissionDenied, errors.New("auth: that invite is not valid"))
-	case s.cfg.SignUp != SignUpOpen:
-		return user{}, connect.NewError(connect.CodePermissionDenied, errors.New("auth: this cloud is invite-only; ask an admin for an invite"))
-	}
-	u, err = s.create(ctx, newUser{Name: who.login, Email: who.email, Role: role})
-	if err != nil {
-		return user{}, err
-	}
-	if err := s.link(ctx, u.ID, who.issuer, who.subject, who.login); err != nil {
-		return user{}, err
-	}
-	if inv != nil {
-		if err := s.redeem(ctx, inv, u.ID); err != nil {
-			return user{}, err
-		}
+	case u.Disabled:
+		return user{}, connect.NewError(connect.CodePermissionDenied, errors.New("auth: that account is disabled"))
 	}
 	return u, nil
 }
@@ -415,7 +404,7 @@ func (s *Service) deviceStart(ctx context.Context, req *authv2.DeviceStartReques
 		ttl = time.Until(da.Expiry)
 	}
 	expires := s.now().Add(ttl)
-	if err := s.store.put(ctx, prefixDevice+digest(da.DeviceCode), &authv2.DeviceRow{Provider: p.id, Interval: da.Interval, Expires: expires.UnixNano()}); err != nil {
+	if err := s.store.put(ctx, prefixDevice+digest(da.DeviceCode), &authv2.DeviceRow{Provider: p.id, Interval: da.Interval, Expires: expires.UnixNano(), Username: req.GetUsername()}); err != nil {
 		return nil, err
 	}
 	return &authv2.DeviceStartResponse{
@@ -459,7 +448,7 @@ func (s *Service) devicePoll(ctx context.Context, as *principal, req *authv2.Dev
 		return nil, connect.NewError(connect.CodePermissionDenied, fmt.Errorf("auth: %s refused the device sign-in: %w", p.id, err))
 	}
 	s.store.del(ctx, key)
-	signed, err := s.signInForge(ctx, as, p.forge, tok, req.GetInvite())
+	signed, err := s.signInForge(ctx, as, p.forge, tok, row.Username)
 	if err != nil {
 		return nil, err
 	}

@@ -145,21 +145,18 @@ func (Capability) EnumDescriptor() ([]byte, []int) {
 	return file_tau_auth_v2_auth_proto_rawDescGZIP(), []int{1}
 }
 
-// SignInLink is who a forge account signs in as, on this cloud.
-//
-// "LINKED FIRST" IS A DETERMINISTIC WINNER, not wall-clock arrival: two users
-// claiming one forge account concurrently on two nodes each write their own
-// claim, and every node resolves them the same way — earliest claim
-// timestamp, then lowest user id (services/auth/store.go winner).
+// SignInLink is whether a forge account signs in to an account on this cloud.
+// A sign-in always names the account (D103): one forge account may be linked to
+// several, and stands in for the password of each.
 type SignInLink int32
 
 const (
-	// SIGN_IN_LINK_NONE: no user is linked to the account.
+	// SIGN_IN_LINK_NONE: no account is linked to it.
 	SignInLink_SIGN_IN_LINK_NONE SignInLink = 0
-	// SIGN_IN_LINK_THIS_USER: signing in with the account is this user.
+	// SIGN_IN_LINK_THIS_USER: it signs in to the caller's account, and perhaps
+	// others.
 	SignInLink_SIGN_IN_LINK_THIS_USER SignInLink = 1
-	// SIGN_IN_LINK_OTHER_USER: signing in with the account is another user,
-	// who holds the link.
+	// SIGN_IN_LINK_OTHER_USER: it signs in to other accounts, not the caller's.
 	SignInLink_SIGN_IN_LINK_OTHER_USER SignInLink = 2
 )
 
@@ -753,9 +750,7 @@ type Connection struct {
 	Scopes      []string `protobuf:"bytes,5,rep,name=scopes,proto3" json:"scopes,omitempty"`
 	// refreshable is whether the credential carries a refresh token.
 	Refreshable bool `protobuf:"varint,6,opt,name=refreshable,proto3" json:"refreshable,omitempty"`
-	// sign_in is whether signing in with this forge account signs in as the
-	// caller. Connecting an account another user is linked to neither moves
-	// that link nor switches who the caller is.
+	// sign_in is whether this forge account stands in for the caller's password.
 	SignIn        SignInLink `protobuf:"varint,7,opt,name=sign_in,json=signIn,proto3,enum=tau.auth.v2.SignInLink" json:"sign_in,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -1187,9 +1182,10 @@ func (x *ProvidersResponse) GetPassword() bool {
 }
 
 type LoginRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Name          string                 `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
-	Password      string                 `protobuf:"bytes,2,opt,name=password,proto3" json:"password,omitempty"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// name is the username.
+	Name          string `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
+	Password      string `protobuf:"bytes,2,opt,name=password,proto3" json:"password,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1238,6 +1234,78 @@ func (x *LoginRequest) GetPassword() string {
 	return ""
 }
 
+// SignUpRequest makes an account (D83, D84): a username, unique in the cloud and
+// never changing, which is also the name of the account's personal org; a
+// password; an email, optional until it can be confirmed (D104); and an invite,
+// unless the cloud's sign-up is open.
+type SignUpRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Username      string                 `protobuf:"bytes,1,opt,name=username,proto3" json:"username,omitempty"`
+	Password      string                 `protobuf:"bytes,2,opt,name=password,proto3" json:"password,omitempty"`
+	Email         string                 `protobuf:"bytes,3,opt,name=email,proto3" json:"email,omitempty"`
+	Invite        string                 `protobuf:"bytes,4,opt,name=invite,proto3" json:"invite,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SignUpRequest) Reset() {
+	*x = SignUpRequest{}
+	mi := &file_tau_auth_v2_auth_proto_msgTypes[14]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SignUpRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SignUpRequest) ProtoMessage() {}
+
+func (x *SignUpRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_tau_auth_v2_auth_proto_msgTypes[14]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SignUpRequest.ProtoReflect.Descriptor instead.
+func (*SignUpRequest) Descriptor() ([]byte, []int) {
+	return file_tau_auth_v2_auth_proto_rawDescGZIP(), []int{14}
+}
+
+func (x *SignUpRequest) GetUsername() string {
+	if x != nil {
+		return x.Username
+	}
+	return ""
+}
+
+func (x *SignUpRequest) GetPassword() string {
+	if x != nil {
+		return x.Password
+	}
+	return ""
+}
+
+func (x *SignUpRequest) GetEmail() string {
+	if x != nil {
+		return x.Email
+	}
+	return ""
+}
+
+func (x *SignUpRequest) GetInvite() string {
+	if x != nil {
+		return x.Invite
+	}
+	return ""
+}
+
 type RefreshRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	RefreshToken  string                 `protobuf:"bytes,1,opt,name=refresh_token,json=refreshToken,proto3" json:"refresh_token,omitempty"`
@@ -1247,7 +1315,7 @@ type RefreshRequest struct {
 
 func (x *RefreshRequest) Reset() {
 	*x = RefreshRequest{}
-	mi := &file_tau_auth_v2_auth_proto_msgTypes[14]
+	mi := &file_tau_auth_v2_auth_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1259,7 +1327,7 @@ func (x *RefreshRequest) String() string {
 func (*RefreshRequest) ProtoMessage() {}
 
 func (x *RefreshRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_tau_auth_v2_auth_proto_msgTypes[14]
+	mi := &file_tau_auth_v2_auth_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1272,7 +1340,7 @@ func (x *RefreshRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RefreshRequest.ProtoReflect.Descriptor instead.
 func (*RefreshRequest) Descriptor() ([]byte, []int) {
-	return file_tau_auth_v2_auth_proto_rawDescGZIP(), []int{14}
+	return file_tau_auth_v2_auth_proto_rawDescGZIP(), []int{15}
 }
 
 func (x *RefreshRequest) GetRefreshToken() string {
@@ -1291,7 +1359,7 @@ type LogoutRequest struct {
 
 func (x *LogoutRequest) Reset() {
 	*x = LogoutRequest{}
-	mi := &file_tau_auth_v2_auth_proto_msgTypes[15]
+	mi := &file_tau_auth_v2_auth_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1303,7 +1371,7 @@ func (x *LogoutRequest) String() string {
 func (*LogoutRequest) ProtoMessage() {}
 
 func (x *LogoutRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_tau_auth_v2_auth_proto_msgTypes[15]
+	mi := &file_tau_auth_v2_auth_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1316,7 +1384,7 @@ func (x *LogoutRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LogoutRequest.ProtoReflect.Descriptor instead.
 func (*LogoutRequest) Descriptor() ([]byte, []int) {
-	return file_tau_auth_v2_auth_proto_rawDescGZIP(), []int{15}
+	return file_tau_auth_v2_auth_proto_rawDescGZIP(), []int{16}
 }
 
 func (x *LogoutRequest) GetRefreshToken() string {
@@ -1334,7 +1402,7 @@ type LogoutResponse struct {
 
 func (x *LogoutResponse) Reset() {
 	*x = LogoutResponse{}
-	mi := &file_tau_auth_v2_auth_proto_msgTypes[16]
+	mi := &file_tau_auth_v2_auth_proto_msgTypes[17]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1346,7 +1414,7 @@ func (x *LogoutResponse) String() string {
 func (*LogoutResponse) ProtoMessage() {}
 
 func (x *LogoutResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_tau_auth_v2_auth_proto_msgTypes[16]
+	mi := &file_tau_auth_v2_auth_proto_msgTypes[17]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1359,7 +1427,7 @@ func (x *LogoutResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LogoutResponse.ProtoReflect.Descriptor instead.
 func (*LogoutResponse) Descriptor() ([]byte, []int) {
-	return file_tau_auth_v2_auth_proto_rawDescGZIP(), []int{16}
+	return file_tau_auth_v2_auth_proto_rawDescGZIP(), []int{17}
 }
 
 type AuthorizeRequest struct {
@@ -1373,15 +1441,17 @@ type AuthorizeRequest struct {
 	// client. Exchange refuses a code whose redeemer cannot show the verifier,
 	// so an intercepted callback cannot be redeemed by someone else.
 	BindingChallenge string `protobuf:"bytes,3,opt,name=binding_challenge,json=bindingChallenge,proto3" json:"binding_challenge,omitempty"`
-	// invite is a code that lets a first sign-in create its user.
-	Invite        string `protobuf:"bytes,4,opt,name=invite,proto3" json:"invite,omitempty"`
+	// username is the account the sign-in is for (D103): the provider stands in
+	// for its password, and only for an account it was linked to. It is empty when
+	// a signed-in caller connects the provider to their own account.
+	Username      string `protobuf:"bytes,5,opt,name=username,proto3" json:"username,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *AuthorizeRequest) Reset() {
 	*x = AuthorizeRequest{}
-	mi := &file_tau_auth_v2_auth_proto_msgTypes[17]
+	mi := &file_tau_auth_v2_auth_proto_msgTypes[18]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1393,7 +1463,7 @@ func (x *AuthorizeRequest) String() string {
 func (*AuthorizeRequest) ProtoMessage() {}
 
 func (x *AuthorizeRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_tau_auth_v2_auth_proto_msgTypes[17]
+	mi := &file_tau_auth_v2_auth_proto_msgTypes[18]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1406,7 +1476,7 @@ func (x *AuthorizeRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AuthorizeRequest.ProtoReflect.Descriptor instead.
 func (*AuthorizeRequest) Descriptor() ([]byte, []int) {
-	return file_tau_auth_v2_auth_proto_rawDescGZIP(), []int{17}
+	return file_tau_auth_v2_auth_proto_rawDescGZIP(), []int{18}
 }
 
 func (x *AuthorizeRequest) GetProvider() string {
@@ -1430,9 +1500,9 @@ func (x *AuthorizeRequest) GetBindingChallenge() string {
 	return ""
 }
 
-func (x *AuthorizeRequest) GetInvite() string {
+func (x *AuthorizeRequest) GetUsername() string {
 	if x != nil {
-		return x.Invite
+		return x.Username
 	}
 	return ""
 }
@@ -1449,7 +1519,7 @@ type AuthorizeResponse struct {
 
 func (x *AuthorizeResponse) Reset() {
 	*x = AuthorizeResponse{}
-	mi := &file_tau_auth_v2_auth_proto_msgTypes[18]
+	mi := &file_tau_auth_v2_auth_proto_msgTypes[19]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1461,7 +1531,7 @@ func (x *AuthorizeResponse) String() string {
 func (*AuthorizeResponse) ProtoMessage() {}
 
 func (x *AuthorizeResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_tau_auth_v2_auth_proto_msgTypes[18]
+	mi := &file_tau_auth_v2_auth_proto_msgTypes[19]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1474,7 +1544,7 @@ func (x *AuthorizeResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AuthorizeResponse.ProtoReflect.Descriptor instead.
 func (*AuthorizeResponse) Descriptor() ([]byte, []int) {
-	return file_tau_auth_v2_auth_proto_rawDescGZIP(), []int{18}
+	return file_tau_auth_v2_auth_proto_rawDescGZIP(), []int{19}
 }
 
 func (x *AuthorizeResponse) GetUrl() string {
@@ -1509,7 +1579,7 @@ type ExchangeRequest struct {
 
 func (x *ExchangeRequest) Reset() {
 	*x = ExchangeRequest{}
-	mi := &file_tau_auth_v2_auth_proto_msgTypes[19]
+	mi := &file_tau_auth_v2_auth_proto_msgTypes[20]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1521,7 +1591,7 @@ func (x *ExchangeRequest) String() string {
 func (*ExchangeRequest) ProtoMessage() {}
 
 func (x *ExchangeRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_tau_auth_v2_auth_proto_msgTypes[19]
+	mi := &file_tau_auth_v2_auth_proto_msgTypes[20]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1534,7 +1604,7 @@ func (x *ExchangeRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ExchangeRequest.ProtoReflect.Descriptor instead.
 func (*ExchangeRequest) Descriptor() ([]byte, []int) {
-	return file_tau_auth_v2_auth_proto_rawDescGZIP(), []int{19}
+	return file_tau_auth_v2_auth_proto_rawDescGZIP(), []int{20}
 }
 
 func (x *ExchangeRequest) GetState() string {
@@ -1559,15 +1629,17 @@ func (x *ExchangeRequest) GetBindingVerifier() string {
 }
 
 type DeviceStartRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Provider      string                 `protobuf:"bytes,1,opt,name=provider,proto3" json:"provider,omitempty"`
+	state    protoimpl.MessageState `protogen:"open.v1"`
+	Provider string                 `protobuf:"bytes,1,opt,name=provider,proto3" json:"provider,omitempty"`
+	// username is the account the sign-in is for, as in AuthorizeRequest.
+	Username      string `protobuf:"bytes,2,opt,name=username,proto3" json:"username,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *DeviceStartRequest) Reset() {
 	*x = DeviceStartRequest{}
-	mi := &file_tau_auth_v2_auth_proto_msgTypes[20]
+	mi := &file_tau_auth_v2_auth_proto_msgTypes[21]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1579,7 +1651,7 @@ func (x *DeviceStartRequest) String() string {
 func (*DeviceStartRequest) ProtoMessage() {}
 
 func (x *DeviceStartRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_tau_auth_v2_auth_proto_msgTypes[20]
+	mi := &file_tau_auth_v2_auth_proto_msgTypes[21]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1592,12 +1664,19 @@ func (x *DeviceStartRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeviceStartRequest.ProtoReflect.Descriptor instead.
 func (*DeviceStartRequest) Descriptor() ([]byte, []int) {
-	return file_tau_auth_v2_auth_proto_rawDescGZIP(), []int{20}
+	return file_tau_auth_v2_auth_proto_rawDescGZIP(), []int{21}
 }
 
 func (x *DeviceStartRequest) GetProvider() string {
 	if x != nil {
 		return x.Provider
+	}
+	return ""
+}
+
+func (x *DeviceStartRequest) GetUsername() string {
+	if x != nil {
+		return x.Username
 	}
 	return ""
 }
@@ -1616,7 +1695,7 @@ type DeviceStartResponse struct {
 
 func (x *DeviceStartResponse) Reset() {
 	*x = DeviceStartResponse{}
-	mi := &file_tau_auth_v2_auth_proto_msgTypes[21]
+	mi := &file_tau_auth_v2_auth_proto_msgTypes[22]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1628,7 +1707,7 @@ func (x *DeviceStartResponse) String() string {
 func (*DeviceStartResponse) ProtoMessage() {}
 
 func (x *DeviceStartResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_tau_auth_v2_auth_proto_msgTypes[21]
+	mi := &file_tau_auth_v2_auth_proto_msgTypes[22]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1641,7 +1720,7 @@ func (x *DeviceStartResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeviceStartResponse.ProtoReflect.Descriptor instead.
 func (*DeviceStartResponse) Descriptor() ([]byte, []int) {
-	return file_tau_auth_v2_auth_proto_rawDescGZIP(), []int{21}
+	return file_tau_auth_v2_auth_proto_rawDescGZIP(), []int{22}
 }
 
 func (x *DeviceStartResponse) GetDeviceCode() string {
@@ -1690,14 +1769,13 @@ type DevicePollRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Provider      string                 `protobuf:"bytes,1,opt,name=provider,proto3" json:"provider,omitempty"`
 	DeviceCode    string                 `protobuf:"bytes,2,opt,name=device_code,json=deviceCode,proto3" json:"device_code,omitempty"`
-	Invite        string                 `protobuf:"bytes,3,opt,name=invite,proto3" json:"invite,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *DevicePollRequest) Reset() {
 	*x = DevicePollRequest{}
-	mi := &file_tau_auth_v2_auth_proto_msgTypes[22]
+	mi := &file_tau_auth_v2_auth_proto_msgTypes[23]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1709,7 +1787,7 @@ func (x *DevicePollRequest) String() string {
 func (*DevicePollRequest) ProtoMessage() {}
 
 func (x *DevicePollRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_tau_auth_v2_auth_proto_msgTypes[22]
+	mi := &file_tau_auth_v2_auth_proto_msgTypes[23]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1722,7 +1800,7 @@ func (x *DevicePollRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DevicePollRequest.ProtoReflect.Descriptor instead.
 func (*DevicePollRequest) Descriptor() ([]byte, []int) {
-	return file_tau_auth_v2_auth_proto_rawDescGZIP(), []int{22}
+	return file_tau_auth_v2_auth_proto_rawDescGZIP(), []int{23}
 }
 
 func (x *DevicePollRequest) GetProvider() string {
@@ -1735,13 +1813,6 @@ func (x *DevicePollRequest) GetProvider() string {
 func (x *DevicePollRequest) GetDeviceCode() string {
 	if x != nil {
 		return x.DeviceCode
-	}
-	return ""
-}
-
-func (x *DevicePollRequest) GetInvite() string {
-	if x != nil {
-		return x.Invite
 	}
 	return ""
 }
@@ -1759,7 +1830,7 @@ type DevicePollResponse struct {
 
 func (x *DevicePollResponse) Reset() {
 	*x = DevicePollResponse{}
-	mi := &file_tau_auth_v2_auth_proto_msgTypes[23]
+	mi := &file_tau_auth_v2_auth_proto_msgTypes[24]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1771,7 +1842,7 @@ func (x *DevicePollResponse) String() string {
 func (*DevicePollResponse) ProtoMessage() {}
 
 func (x *DevicePollResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_tau_auth_v2_auth_proto_msgTypes[23]
+	mi := &file_tau_auth_v2_auth_proto_msgTypes[24]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1784,7 +1855,7 @@ func (x *DevicePollResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DevicePollResponse.ProtoReflect.Descriptor instead.
 func (*DevicePollResponse) Descriptor() ([]byte, []int) {
-	return file_tau_auth_v2_auth_proto_rawDescGZIP(), []int{23}
+	return file_tau_auth_v2_auth_proto_rawDescGZIP(), []int{24}
 }
 
 func (x *DevicePollResponse) GetPending() bool {
@@ -1809,17 +1880,18 @@ func (x *DevicePollResponse) GetSignedIn() *SignedIn {
 }
 
 type PastedRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Provider      string                 `protobuf:"bytes,1,opt,name=provider,proto3" json:"provider,omitempty"`
-	Token         string                 `protobuf:"bytes,2,opt,name=token,proto3" json:"token,omitempty"`
-	Invite        string                 `protobuf:"bytes,3,opt,name=invite,proto3" json:"invite,omitempty"`
+	state    protoimpl.MessageState `protogen:"open.v1"`
+	Provider string                 `protobuf:"bytes,1,opt,name=provider,proto3" json:"provider,omitempty"`
+	Token    string                 `protobuf:"bytes,2,opt,name=token,proto3" json:"token,omitempty"`
+	// username is the account the sign-in is for, as in AuthorizeRequest.
+	Username      string `protobuf:"bytes,5,opt,name=username,proto3" json:"username,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *PastedRequest) Reset() {
 	*x = PastedRequest{}
-	mi := &file_tau_auth_v2_auth_proto_msgTypes[24]
+	mi := &file_tau_auth_v2_auth_proto_msgTypes[25]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1831,7 +1903,7 @@ func (x *PastedRequest) String() string {
 func (*PastedRequest) ProtoMessage() {}
 
 func (x *PastedRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_tau_auth_v2_auth_proto_msgTypes[24]
+	mi := &file_tau_auth_v2_auth_proto_msgTypes[25]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1844,7 +1916,7 @@ func (x *PastedRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PastedRequest.ProtoReflect.Descriptor instead.
 func (*PastedRequest) Descriptor() ([]byte, []int) {
-	return file_tau_auth_v2_auth_proto_rawDescGZIP(), []int{24}
+	return file_tau_auth_v2_auth_proto_rawDescGZIP(), []int{25}
 }
 
 func (x *PastedRequest) GetProvider() string {
@@ -1861,9 +1933,9 @@ func (x *PastedRequest) GetToken() string {
 	return ""
 }
 
-func (x *PastedRequest) GetInvite() string {
+func (x *PastedRequest) GetUsername() string {
 	if x != nil {
-		return x.Invite
+		return x.Username
 	}
 	return ""
 }
@@ -1876,7 +1948,7 @@ type WhoamiRequest struct {
 
 func (x *WhoamiRequest) Reset() {
 	*x = WhoamiRequest{}
-	mi := &file_tau_auth_v2_auth_proto_msgTypes[25]
+	mi := &file_tau_auth_v2_auth_proto_msgTypes[26]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1888,7 +1960,7 @@ func (x *WhoamiRequest) String() string {
 func (*WhoamiRequest) ProtoMessage() {}
 
 func (x *WhoamiRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_tau_auth_v2_auth_proto_msgTypes[25]
+	mi := &file_tau_auth_v2_auth_proto_msgTypes[26]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1901,7 +1973,7 @@ func (x *WhoamiRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WhoamiRequest.ProtoReflect.Descriptor instead.
 func (*WhoamiRequest) Descriptor() ([]byte, []int) {
-	return file_tau_auth_v2_auth_proto_rawDescGZIP(), []int{25}
+	return file_tau_auth_v2_auth_proto_rawDescGZIP(), []int{26}
 }
 
 // RenewRequest is a forge refresh token the client holds, renewed through
@@ -1916,7 +1988,7 @@ type RenewRequest struct {
 
 func (x *RenewRequest) Reset() {
 	*x = RenewRequest{}
-	mi := &file_tau_auth_v2_auth_proto_msgTypes[26]
+	mi := &file_tau_auth_v2_auth_proto_msgTypes[27]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1928,7 +2000,7 @@ func (x *RenewRequest) String() string {
 func (*RenewRequest) ProtoMessage() {}
 
 func (x *RenewRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_tau_auth_v2_auth_proto_msgTypes[26]
+	mi := &file_tau_auth_v2_auth_proto_msgTypes[27]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1941,7 +2013,7 @@ func (x *RenewRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RenewRequest.ProtoReflect.Descriptor instead.
 func (*RenewRequest) Descriptor() ([]byte, []int) {
-	return file_tau_auth_v2_auth_proto_rawDescGZIP(), []int{26}
+	return file_tau_auth_v2_auth_proto_rawDescGZIP(), []int{27}
 }
 
 func (x *RenewRequest) GetHost() string {
@@ -1966,7 +2038,7 @@ type ListUsersRequest struct {
 
 func (x *ListUsersRequest) Reset() {
 	*x = ListUsersRequest{}
-	mi := &file_tau_auth_v2_auth_proto_msgTypes[27]
+	mi := &file_tau_auth_v2_auth_proto_msgTypes[28]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1978,7 +2050,7 @@ func (x *ListUsersRequest) String() string {
 func (*ListUsersRequest) ProtoMessage() {}
 
 func (x *ListUsersRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_tau_auth_v2_auth_proto_msgTypes[27]
+	mi := &file_tau_auth_v2_auth_proto_msgTypes[28]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1991,7 +2063,7 @@ func (x *ListUsersRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListUsersRequest.ProtoReflect.Descriptor instead.
 func (*ListUsersRequest) Descriptor() ([]byte, []int) {
-	return file_tau_auth_v2_auth_proto_rawDescGZIP(), []int{27}
+	return file_tau_auth_v2_auth_proto_rawDescGZIP(), []int{28}
 }
 
 type ListUsersResponse struct {
@@ -2003,7 +2075,7 @@ type ListUsersResponse struct {
 
 func (x *ListUsersResponse) Reset() {
 	*x = ListUsersResponse{}
-	mi := &file_tau_auth_v2_auth_proto_msgTypes[28]
+	mi := &file_tau_auth_v2_auth_proto_msgTypes[29]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2015,7 +2087,7 @@ func (x *ListUsersResponse) String() string {
 func (*ListUsersResponse) ProtoMessage() {}
 
 func (x *ListUsersResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_tau_auth_v2_auth_proto_msgTypes[28]
+	mi := &file_tau_auth_v2_auth_proto_msgTypes[29]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2028,7 +2100,7 @@ func (x *ListUsersResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListUsersResponse.ProtoReflect.Descriptor instead.
 func (*ListUsersResponse) Descriptor() ([]byte, []int) {
-	return file_tau_auth_v2_auth_proto_rawDescGZIP(), []int{28}
+	return file_tau_auth_v2_auth_proto_rawDescGZIP(), []int{29}
 }
 
 func (x *ListUsersResponse) GetUsers() []*User {
@@ -2052,7 +2124,7 @@ type CreateUserRequest struct {
 
 func (x *CreateUserRequest) Reset() {
 	*x = CreateUserRequest{}
-	mi := &file_tau_auth_v2_auth_proto_msgTypes[29]
+	mi := &file_tau_auth_v2_auth_proto_msgTypes[30]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2064,7 +2136,7 @@ func (x *CreateUserRequest) String() string {
 func (*CreateUserRequest) ProtoMessage() {}
 
 func (x *CreateUserRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_tau_auth_v2_auth_proto_msgTypes[29]
+	mi := &file_tau_auth_v2_auth_proto_msgTypes[30]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2077,7 +2149,7 @@ func (x *CreateUserRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateUserRequest.ProtoReflect.Descriptor instead.
 func (*CreateUserRequest) Descriptor() ([]byte, []int) {
-	return file_tau_auth_v2_auth_proto_rawDescGZIP(), []int{29}
+	return file_tau_auth_v2_auth_proto_rawDescGZIP(), []int{30}
 }
 
 func (x *CreateUserRequest) GetName() string {
@@ -2124,7 +2196,7 @@ type UserRequest struct {
 
 func (x *UserRequest) Reset() {
 	*x = UserRequest{}
-	mi := &file_tau_auth_v2_auth_proto_msgTypes[30]
+	mi := &file_tau_auth_v2_auth_proto_msgTypes[31]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2136,7 +2208,7 @@ func (x *UserRequest) String() string {
 func (*UserRequest) ProtoMessage() {}
 
 func (x *UserRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_tau_auth_v2_auth_proto_msgTypes[30]
+	mi := &file_tau_auth_v2_auth_proto_msgTypes[31]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2149,7 +2221,7 @@ func (x *UserRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UserRequest.ProtoReflect.Descriptor instead.
 func (*UserRequest) Descriptor() ([]byte, []int) {
-	return file_tau_auth_v2_auth_proto_rawDescGZIP(), []int{30}
+	return file_tau_auth_v2_auth_proto_rawDescGZIP(), []int{31}
 }
 
 func (x *UserRequest) GetId() string {
@@ -2169,7 +2241,7 @@ type SetRoleRequest struct {
 
 func (x *SetRoleRequest) Reset() {
 	*x = SetRoleRequest{}
-	mi := &file_tau_auth_v2_auth_proto_msgTypes[31]
+	mi := &file_tau_auth_v2_auth_proto_msgTypes[32]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2181,7 +2253,7 @@ func (x *SetRoleRequest) String() string {
 func (*SetRoleRequest) ProtoMessage() {}
 
 func (x *SetRoleRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_tau_auth_v2_auth_proto_msgTypes[31]
+	mi := &file_tau_auth_v2_auth_proto_msgTypes[32]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2194,7 +2266,7 @@ func (x *SetRoleRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetRoleRequest.ProtoReflect.Descriptor instead.
 func (*SetRoleRequest) Descriptor() ([]byte, []int) {
-	return file_tau_auth_v2_auth_proto_rawDescGZIP(), []int{31}
+	return file_tau_auth_v2_auth_proto_rawDescGZIP(), []int{32}
 }
 
 func (x *SetRoleRequest) GetId() string {
@@ -2221,7 +2293,7 @@ type SetDisabledRequest struct {
 
 func (x *SetDisabledRequest) Reset() {
 	*x = SetDisabledRequest{}
-	mi := &file_tau_auth_v2_auth_proto_msgTypes[32]
+	mi := &file_tau_auth_v2_auth_proto_msgTypes[33]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2233,7 +2305,7 @@ func (x *SetDisabledRequest) String() string {
 func (*SetDisabledRequest) ProtoMessage() {}
 
 func (x *SetDisabledRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_tau_auth_v2_auth_proto_msgTypes[32]
+	mi := &file_tau_auth_v2_auth_proto_msgTypes[33]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2246,7 +2318,7 @@ func (x *SetDisabledRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetDisabledRequest.ProtoReflect.Descriptor instead.
 func (*SetDisabledRequest) Descriptor() ([]byte, []int) {
-	return file_tau_auth_v2_auth_proto_rawDescGZIP(), []int{32}
+	return file_tau_auth_v2_auth_proto_rawDescGZIP(), []int{33}
 }
 
 func (x *SetDisabledRequest) GetId() string {
@@ -2274,7 +2346,7 @@ type SetPasswordRequest struct {
 
 func (x *SetPasswordRequest) Reset() {
 	*x = SetPasswordRequest{}
-	mi := &file_tau_auth_v2_auth_proto_msgTypes[33]
+	mi := &file_tau_auth_v2_auth_proto_msgTypes[34]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2286,7 +2358,7 @@ func (x *SetPasswordRequest) String() string {
 func (*SetPasswordRequest) ProtoMessage() {}
 
 func (x *SetPasswordRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_tau_auth_v2_auth_proto_msgTypes[33]
+	mi := &file_tau_auth_v2_auth_proto_msgTypes[34]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2299,7 +2371,7 @@ func (x *SetPasswordRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetPasswordRequest.ProtoReflect.Descriptor instead.
 func (*SetPasswordRequest) Descriptor() ([]byte, []int) {
-	return file_tau_auth_v2_auth_proto_rawDescGZIP(), []int{33}
+	return file_tau_auth_v2_auth_proto_rawDescGZIP(), []int{34}
 }
 
 func (x *SetPasswordRequest) GetId() string {
@@ -2324,7 +2396,7 @@ type Empty struct {
 
 func (x *Empty) Reset() {
 	*x = Empty{}
-	mi := &file_tau_auth_v2_auth_proto_msgTypes[34]
+	mi := &file_tau_auth_v2_auth_proto_msgTypes[35]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2336,7 +2408,7 @@ func (x *Empty) String() string {
 func (*Empty) ProtoMessage() {}
 
 func (x *Empty) ProtoReflect() protoreflect.Message {
-	mi := &file_tau_auth_v2_auth_proto_msgTypes[34]
+	mi := &file_tau_auth_v2_auth_proto_msgTypes[35]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2349,7 +2421,7 @@ func (x *Empty) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Empty.ProtoReflect.Descriptor instead.
 func (*Empty) Descriptor() ([]byte, []int) {
-	return file_tau_auth_v2_auth_proto_rawDescGZIP(), []int{34}
+	return file_tau_auth_v2_auth_proto_rawDescGZIP(), []int{35}
 }
 
 type CreateInviteRequest struct {
@@ -2364,7 +2436,7 @@ type CreateInviteRequest struct {
 
 func (x *CreateInviteRequest) Reset() {
 	*x = CreateInviteRequest{}
-	mi := &file_tau_auth_v2_auth_proto_msgTypes[35]
+	mi := &file_tau_auth_v2_auth_proto_msgTypes[36]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2376,7 +2448,7 @@ func (x *CreateInviteRequest) String() string {
 func (*CreateInviteRequest) ProtoMessage() {}
 
 func (x *CreateInviteRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_tau_auth_v2_auth_proto_msgTypes[35]
+	mi := &file_tau_auth_v2_auth_proto_msgTypes[36]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2389,7 +2461,7 @@ func (x *CreateInviteRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateInviteRequest.ProtoReflect.Descriptor instead.
 func (*CreateInviteRequest) Descriptor() ([]byte, []int) {
-	return file_tau_auth_v2_auth_proto_rawDescGZIP(), []int{35}
+	return file_tau_auth_v2_auth_proto_rawDescGZIP(), []int{36}
 }
 
 func (x *CreateInviteRequest) GetRole() Role {
@@ -2428,7 +2500,7 @@ type Invite struct {
 
 func (x *Invite) Reset() {
 	*x = Invite{}
-	mi := &file_tau_auth_v2_auth_proto_msgTypes[36]
+	mi := &file_tau_auth_v2_auth_proto_msgTypes[37]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2440,7 +2512,7 @@ func (x *Invite) String() string {
 func (*Invite) ProtoMessage() {}
 
 func (x *Invite) ProtoReflect() protoreflect.Message {
-	mi := &file_tau_auth_v2_auth_proto_msgTypes[36]
+	mi := &file_tau_auth_v2_auth_proto_msgTypes[37]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2453,7 +2525,7 @@ func (x *Invite) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Invite.ProtoReflect.Descriptor instead.
 func (*Invite) Descriptor() ([]byte, []int) {
-	return file_tau_auth_v2_auth_proto_rawDescGZIP(), []int{36}
+	return file_tau_auth_v2_auth_proto_rawDescGZIP(), []int{37}
 }
 
 func (x *Invite) GetId() string {
@@ -2507,7 +2579,7 @@ type ListInvitesResponse struct {
 
 func (x *ListInvitesResponse) Reset() {
 	*x = ListInvitesResponse{}
-	mi := &file_tau_auth_v2_auth_proto_msgTypes[37]
+	mi := &file_tau_auth_v2_auth_proto_msgTypes[38]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2519,7 +2591,7 @@ func (x *ListInvitesResponse) String() string {
 func (*ListInvitesResponse) ProtoMessage() {}
 
 func (x *ListInvitesResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_tau_auth_v2_auth_proto_msgTypes[37]
+	mi := &file_tau_auth_v2_auth_proto_msgTypes[38]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2532,7 +2604,7 @@ func (x *ListInvitesResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListInvitesResponse.ProtoReflect.Descriptor instead.
 func (*ListInvitesResponse) Descriptor() ([]byte, []int) {
-	return file_tau_auth_v2_auth_proto_rawDescGZIP(), []int{37}
+	return file_tau_auth_v2_auth_proto_rawDescGZIP(), []int{38}
 }
 
 func (x *ListInvitesResponse) GetInvites() []*Invite {
@@ -2556,7 +2628,7 @@ type CreateTokenRequest struct {
 
 func (x *CreateTokenRequest) Reset() {
 	*x = CreateTokenRequest{}
-	mi := &file_tau_auth_v2_auth_proto_msgTypes[38]
+	mi := &file_tau_auth_v2_auth_proto_msgTypes[39]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2568,7 +2640,7 @@ func (x *CreateTokenRequest) String() string {
 func (*CreateTokenRequest) ProtoMessage() {}
 
 func (x *CreateTokenRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_tau_auth_v2_auth_proto_msgTypes[38]
+	mi := &file_tau_auth_v2_auth_proto_msgTypes[39]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2581,7 +2653,7 @@ func (x *CreateTokenRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateTokenRequest.ProtoReflect.Descriptor instead.
 func (*CreateTokenRequest) Descriptor() ([]byte, []int) {
-	return file_tau_auth_v2_auth_proto_rawDescGZIP(), []int{38}
+	return file_tau_auth_v2_auth_proto_rawDescGZIP(), []int{39}
 }
 
 func (x *CreateTokenRequest) GetName() string {
@@ -2620,7 +2692,7 @@ type Token struct {
 
 func (x *Token) Reset() {
 	*x = Token{}
-	mi := &file_tau_auth_v2_auth_proto_msgTypes[39]
+	mi := &file_tau_auth_v2_auth_proto_msgTypes[40]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2632,7 +2704,7 @@ func (x *Token) String() string {
 func (*Token) ProtoMessage() {}
 
 func (x *Token) ProtoReflect() protoreflect.Message {
-	mi := &file_tau_auth_v2_auth_proto_msgTypes[39]
+	mi := &file_tau_auth_v2_auth_proto_msgTypes[40]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2645,7 +2717,7 @@ func (x *Token) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Token.ProtoReflect.Descriptor instead.
 func (*Token) Descriptor() ([]byte, []int) {
-	return file_tau_auth_v2_auth_proto_rawDescGZIP(), []int{39}
+	return file_tau_auth_v2_auth_proto_rawDescGZIP(), []int{40}
 }
 
 func (x *Token) GetId() string {
@@ -2699,7 +2771,7 @@ type ListTokensRequest struct {
 
 func (x *ListTokensRequest) Reset() {
 	*x = ListTokensRequest{}
-	mi := &file_tau_auth_v2_auth_proto_msgTypes[40]
+	mi := &file_tau_auth_v2_auth_proto_msgTypes[41]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2711,7 +2783,7 @@ func (x *ListTokensRequest) String() string {
 func (*ListTokensRequest) ProtoMessage() {}
 
 func (x *ListTokensRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_tau_auth_v2_auth_proto_msgTypes[40]
+	mi := &file_tau_auth_v2_auth_proto_msgTypes[41]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2724,7 +2796,7 @@ func (x *ListTokensRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListTokensRequest.ProtoReflect.Descriptor instead.
 func (*ListTokensRequest) Descriptor() ([]byte, []int) {
-	return file_tau_auth_v2_auth_proto_rawDescGZIP(), []int{40}
+	return file_tau_auth_v2_auth_proto_rawDescGZIP(), []int{41}
 }
 
 func (x *ListTokensRequest) GetUser() string {
@@ -2743,7 +2815,7 @@ type ListTokensResponse struct {
 
 func (x *ListTokensResponse) Reset() {
 	*x = ListTokensResponse{}
-	mi := &file_tau_auth_v2_auth_proto_msgTypes[41]
+	mi := &file_tau_auth_v2_auth_proto_msgTypes[42]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2755,7 +2827,7 @@ func (x *ListTokensResponse) String() string {
 func (*ListTokensResponse) ProtoMessage() {}
 
 func (x *ListTokensResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_tau_auth_v2_auth_proto_msgTypes[41]
+	mi := &file_tau_auth_v2_auth_proto_msgTypes[42]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2768,7 +2840,7 @@ func (x *ListTokensResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListTokensResponse.ProtoReflect.Descriptor instead.
 func (*ListTokensResponse) Descriptor() ([]byte, []int) {
-	return file_tau_auth_v2_auth_proto_rawDescGZIP(), []int{41}
+	return file_tau_auth_v2_auth_proto_rawDescGZIP(), []int{42}
 }
 
 func (x *ListTokensResponse) GetTokens() []*Token {
@@ -2787,7 +2859,7 @@ type RevokeTokenRequest struct {
 
 func (x *RevokeTokenRequest) Reset() {
 	*x = RevokeTokenRequest{}
-	mi := &file_tau_auth_v2_auth_proto_msgTypes[42]
+	mi := &file_tau_auth_v2_auth_proto_msgTypes[43]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2799,7 +2871,7 @@ func (x *RevokeTokenRequest) String() string {
 func (*RevokeTokenRequest) ProtoMessage() {}
 
 func (x *RevokeTokenRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_tau_auth_v2_auth_proto_msgTypes[42]
+	mi := &file_tau_auth_v2_auth_proto_msgTypes[43]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2812,7 +2884,7 @@ func (x *RevokeTokenRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RevokeTokenRequest.ProtoReflect.Descriptor instead.
 func (*RevokeTokenRequest) Descriptor() ([]byte, []int) {
-	return file_tau_auth_v2_auth_proto_rawDescGZIP(), []int{42}
+	return file_tau_auth_v2_auth_proto_rawDescGZIP(), []int{43}
 }
 
 func (x *RevokeTokenRequest) GetId() string {
@@ -2831,7 +2903,7 @@ type ProjectRequest struct {
 
 func (x *ProjectRequest) Reset() {
 	*x = ProjectRequest{}
-	mi := &file_tau_auth_v2_auth_proto_msgTypes[43]
+	mi := &file_tau_auth_v2_auth_proto_msgTypes[44]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2843,7 +2915,7 @@ func (x *ProjectRequest) String() string {
 func (*ProjectRequest) ProtoMessage() {}
 
 func (x *ProjectRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_tau_auth_v2_auth_proto_msgTypes[43]
+	mi := &file_tau_auth_v2_auth_proto_msgTypes[44]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2856,7 +2928,7 @@ func (x *ProjectRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ProjectRequest.ProtoReflect.Descriptor instead.
 func (*ProjectRequest) Descriptor() ([]byte, []int) {
-	return file_tau_auth_v2_auth_proto_rawDescGZIP(), []int{43}
+	return file_tau_auth_v2_auth_proto_rawDescGZIP(), []int{44}
 }
 
 func (x *ProjectRequest) GetProject() string {
@@ -2884,7 +2956,7 @@ type LinkRequest struct {
 
 func (x *LinkRequest) Reset() {
 	*x = LinkRequest{}
-	mi := &file_tau_auth_v2_auth_proto_msgTypes[44]
+	mi := &file_tau_auth_v2_auth_proto_msgTypes[45]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2896,7 +2968,7 @@ func (x *LinkRequest) String() string {
 func (*LinkRequest) ProtoMessage() {}
 
 func (x *LinkRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_tau_auth_v2_auth_proto_msgTypes[44]
+	mi := &file_tau_auth_v2_auth_proto_msgTypes[45]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2909,7 +2981,7 @@ func (x *LinkRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LinkRequest.ProtoReflect.Descriptor instead.
 func (*LinkRequest) Descriptor() ([]byte, []int) {
-	return file_tau_auth_v2_auth_proto_rawDescGZIP(), []int{44}
+	return file_tau_auth_v2_auth_proto_rawDescGZIP(), []int{45}
 }
 
 func (x *LinkRequest) GetProject() string {
@@ -2962,7 +3034,7 @@ type ProjectRecord struct {
 
 func (x *ProjectRecord) Reset() {
 	*x = ProjectRecord{}
-	mi := &file_tau_auth_v2_auth_proto_msgTypes[45]
+	mi := &file_tau_auth_v2_auth_proto_msgTypes[46]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2974,7 +3046,7 @@ func (x *ProjectRecord) String() string {
 func (*ProjectRecord) ProtoMessage() {}
 
 func (x *ProjectRecord) ProtoReflect() protoreflect.Message {
-	mi := &file_tau_auth_v2_auth_proto_msgTypes[45]
+	mi := &file_tau_auth_v2_auth_proto_msgTypes[46]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2987,7 +3059,7 @@ func (x *ProjectRecord) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ProjectRecord.ProtoReflect.Descriptor instead.
 func (*ProjectRecord) Descriptor() ([]byte, []int) {
-	return file_tau_auth_v2_auth_proto_rawDescGZIP(), []int{45}
+	return file_tau_auth_v2_auth_proto_rawDescGZIP(), []int{46}
 }
 
 func (x *ProjectRecord) GetId() string {
@@ -3034,7 +3106,7 @@ type RepositoryRequest struct {
 
 func (x *RepositoryRequest) Reset() {
 	*x = RepositoryRequest{}
-	mi := &file_tau_auth_v2_auth_proto_msgTypes[46]
+	mi := &file_tau_auth_v2_auth_proto_msgTypes[47]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3046,7 +3118,7 @@ func (x *RepositoryRequest) String() string {
 func (*RepositoryRequest) ProtoMessage() {}
 
 func (x *RepositoryRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_tau_auth_v2_auth_proto_msgTypes[46]
+	mi := &file_tau_auth_v2_auth_proto_msgTypes[47]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3059,7 +3131,7 @@ func (x *RepositoryRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RepositoryRequest.ProtoReflect.Descriptor instead.
 func (*RepositoryRequest) Descriptor() ([]byte, []int) {
-	return file_tau_auth_v2_auth_proto_rawDescGZIP(), []int{46}
+	return file_tau_auth_v2_auth_proto_rawDescGZIP(), []int{47}
 }
 
 func (x *RepositoryRequest) GetRepository() string {
@@ -3082,7 +3154,7 @@ type RepositoryRecord struct {
 
 func (x *RepositoryRecord) Reset() {
 	*x = RepositoryRecord{}
-	mi := &file_tau_auth_v2_auth_proto_msgTypes[47]
+	mi := &file_tau_auth_v2_auth_proto_msgTypes[48]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3094,7 +3166,7 @@ func (x *RepositoryRecord) String() string {
 func (*RepositoryRecord) ProtoMessage() {}
 
 func (x *RepositoryRecord) ProtoReflect() protoreflect.Message {
-	mi := &file_tau_auth_v2_auth_proto_msgTypes[47]
+	mi := &file_tau_auth_v2_auth_proto_msgTypes[48]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3107,7 +3179,7 @@ func (x *RepositoryRecord) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RepositoryRecord.ProtoReflect.Descriptor instead.
 func (*RepositoryRecord) Descriptor() ([]byte, []int) {
-	return file_tau_auth_v2_auth_proto_rawDescGZIP(), []int{47}
+	return file_tau_auth_v2_auth_proto_rawDescGZIP(), []int{48}
 }
 
 func (x *RepositoryRecord) GetProject() string {
@@ -3140,7 +3212,7 @@ type ClaimantRequest struct {
 
 func (x *ClaimantRequest) Reset() {
 	*x = ClaimantRequest{}
-	mi := &file_tau_auth_v2_auth_proto_msgTypes[48]
+	mi := &file_tau_auth_v2_auth_proto_msgTypes[49]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3152,7 +3224,7 @@ func (x *ClaimantRequest) String() string {
 func (*ClaimantRequest) ProtoMessage() {}
 
 func (x *ClaimantRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_tau_auth_v2_auth_proto_msgTypes[48]
+	mi := &file_tau_auth_v2_auth_proto_msgTypes[49]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3165,7 +3237,7 @@ func (x *ClaimantRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ClaimantRequest.ProtoReflect.Descriptor instead.
 func (*ClaimantRequest) Descriptor() ([]byte, []int) {
-	return file_tau_auth_v2_auth_proto_rawDescGZIP(), []int{48}
+	return file_tau_auth_v2_auth_proto_rawDescGZIP(), []int{49}
 }
 
 func (x *ClaimantRequest) GetClaimant() string {
@@ -3184,7 +3256,7 @@ type ProjectRecords struct {
 
 func (x *ProjectRecords) Reset() {
 	*x = ProjectRecords{}
-	mi := &file_tau_auth_v2_auth_proto_msgTypes[49]
+	mi := &file_tau_auth_v2_auth_proto_msgTypes[50]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3196,7 +3268,7 @@ func (x *ProjectRecords) String() string {
 func (*ProjectRecords) ProtoMessage() {}
 
 func (x *ProjectRecords) ProtoReflect() protoreflect.Message {
-	mi := &file_tau_auth_v2_auth_proto_msgTypes[49]
+	mi := &file_tau_auth_v2_auth_proto_msgTypes[50]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3209,7 +3281,7 @@ func (x *ProjectRecords) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ProjectRecords.ProtoReflect.Descriptor instead.
 func (*ProjectRecords) Descriptor() ([]byte, []int) {
-	return file_tau_auth_v2_auth_proto_rawDescGZIP(), []int{49}
+	return file_tau_auth_v2_auth_proto_rawDescGZIP(), []int{50}
 }
 
 func (x *ProjectRecords) GetProjects() []*ProjectRecord {
@@ -3227,7 +3299,7 @@ type ListProjectsRequest struct {
 
 func (x *ListProjectsRequest) Reset() {
 	*x = ListProjectsRequest{}
-	mi := &file_tau_auth_v2_auth_proto_msgTypes[50]
+	mi := &file_tau_auth_v2_auth_proto_msgTypes[51]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3239,7 +3311,7 @@ func (x *ListProjectsRequest) String() string {
 func (*ListProjectsRequest) ProtoMessage() {}
 
 func (x *ListProjectsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_tau_auth_v2_auth_proto_msgTypes[50]
+	mi := &file_tau_auth_v2_auth_proto_msgTypes[51]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3252,7 +3324,7 @@ func (x *ListProjectsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListProjectsRequest.ProtoReflect.Descriptor instead.
 func (*ListProjectsRequest) Descriptor() ([]byte, []int) {
-	return file_tau_auth_v2_auth_proto_rawDescGZIP(), []int{50}
+	return file_tau_auth_v2_auth_proto_rawDescGZIP(), []int{51}
 }
 
 // GrantRequest gives grantee, a tau user id, one role on a linked project.
@@ -3270,7 +3342,7 @@ type GrantRequest struct {
 
 func (x *GrantRequest) Reset() {
 	*x = GrantRequest{}
-	mi := &file_tau_auth_v2_auth_proto_msgTypes[51]
+	mi := &file_tau_auth_v2_auth_proto_msgTypes[52]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3282,7 +3354,7 @@ func (x *GrantRequest) String() string {
 func (*GrantRequest) ProtoMessage() {}
 
 func (x *GrantRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_tau_auth_v2_auth_proto_msgTypes[51]
+	mi := &file_tau_auth_v2_auth_proto_msgTypes[52]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3295,7 +3367,7 @@ func (x *GrantRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GrantRequest.ProtoReflect.Descriptor instead.
 func (*GrantRequest) Descriptor() ([]byte, []int) {
-	return file_tau_auth_v2_auth_proto_rawDescGZIP(), []int{51}
+	return file_tau_auth_v2_auth_proto_rawDescGZIP(), []int{52}
 }
 
 func (x *GrantRequest) GetProject() string {
@@ -3341,7 +3413,7 @@ type GrantRecord struct {
 
 func (x *GrantRecord) Reset() {
 	*x = GrantRecord{}
-	mi := &file_tau_auth_v2_auth_proto_msgTypes[52]
+	mi := &file_tau_auth_v2_auth_proto_msgTypes[53]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3353,7 +3425,7 @@ func (x *GrantRecord) String() string {
 func (*GrantRecord) ProtoMessage() {}
 
 func (x *GrantRecord) ProtoReflect() protoreflect.Message {
-	mi := &file_tau_auth_v2_auth_proto_msgTypes[52]
+	mi := &file_tau_auth_v2_auth_proto_msgTypes[53]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3366,7 +3438,7 @@ func (x *GrantRecord) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GrantRecord.ProtoReflect.Descriptor instead.
 func (*GrantRecord) Descriptor() ([]byte, []int) {
-	return file_tau_auth_v2_auth_proto_rawDescGZIP(), []int{52}
+	return file_tau_auth_v2_auth_proto_rawDescGZIP(), []int{53}
 }
 
 func (x *GrantRecord) GetId() string {
@@ -3420,7 +3492,7 @@ type GrantRecords struct {
 
 func (x *GrantRecords) Reset() {
 	*x = GrantRecords{}
-	mi := &file_tau_auth_v2_auth_proto_msgTypes[53]
+	mi := &file_tau_auth_v2_auth_proto_msgTypes[54]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3432,7 +3504,7 @@ func (x *GrantRecords) String() string {
 func (*GrantRecords) ProtoMessage() {}
 
 func (x *GrantRecords) ProtoReflect() protoreflect.Message {
-	mi := &file_tau_auth_v2_auth_proto_msgTypes[53]
+	mi := &file_tau_auth_v2_auth_proto_msgTypes[54]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3445,7 +3517,7 @@ func (x *GrantRecords) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GrantRecords.ProtoReflect.Descriptor instead.
 func (*GrantRecords) Descriptor() ([]byte, []int) {
-	return file_tau_auth_v2_auth_proto_rawDescGZIP(), []int{53}
+	return file_tau_auth_v2_auth_proto_rawDescGZIP(), []int{54}
 }
 
 func (x *GrantRecords) GetGrants() []*GrantRecord {
@@ -3467,7 +3539,7 @@ type RevokeRequest struct {
 
 func (x *RevokeRequest) Reset() {
 	*x = RevokeRequest{}
-	mi := &file_tau_auth_v2_auth_proto_msgTypes[54]
+	mi := &file_tau_auth_v2_auth_proto_msgTypes[55]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3479,7 +3551,7 @@ func (x *RevokeRequest) String() string {
 func (*RevokeRequest) ProtoMessage() {}
 
 func (x *RevokeRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_tau_auth_v2_auth_proto_msgTypes[54]
+	mi := &file_tau_auth_v2_auth_proto_msgTypes[55]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3492,7 +3564,7 @@ func (x *RevokeRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RevokeRequest.ProtoReflect.Descriptor instead.
 func (*RevokeRequest) Descriptor() ([]byte, []int) {
-	return file_tau_auth_v2_auth_proto_rawDescGZIP(), []int{54}
+	return file_tau_auth_v2_auth_proto_rawDescGZIP(), []int{55}
 }
 
 func (x *RevokeRequest) GetProject() string {
@@ -3524,7 +3596,7 @@ type RevokeResponse struct {
 
 func (x *RevokeResponse) Reset() {
 	*x = RevokeResponse{}
-	mi := &file_tau_auth_v2_auth_proto_msgTypes[55]
+	mi := &file_tau_auth_v2_auth_proto_msgTypes[56]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3536,7 +3608,7 @@ func (x *RevokeResponse) String() string {
 func (*RevokeResponse) ProtoMessage() {}
 
 func (x *RevokeResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_tau_auth_v2_auth_proto_msgTypes[55]
+	mi := &file_tau_auth_v2_auth_proto_msgTypes[56]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3549,7 +3621,7 @@ func (x *RevokeResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RevokeResponse.ProtoReflect.Descriptor instead.
 func (*RevokeResponse) Descriptor() ([]byte, []int) {
-	return file_tau_auth_v2_auth_proto_rawDescGZIP(), []int{55}
+	return file_tau_auth_v2_auth_proto_rawDescGZIP(), []int{56}
 }
 
 type RoleRequest struct {
@@ -3562,7 +3634,7 @@ type RoleRequest struct {
 
 func (x *RoleRequest) Reset() {
 	*x = RoleRequest{}
-	mi := &file_tau_auth_v2_auth_proto_msgTypes[56]
+	mi := &file_tau_auth_v2_auth_proto_msgTypes[57]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3574,7 +3646,7 @@ func (x *RoleRequest) String() string {
 func (*RoleRequest) ProtoMessage() {}
 
 func (x *RoleRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_tau_auth_v2_auth_proto_msgTypes[56]
+	mi := &file_tau_auth_v2_auth_proto_msgTypes[57]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3587,7 +3659,7 @@ func (x *RoleRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RoleRequest.ProtoReflect.Descriptor instead.
 func (*RoleRequest) Descriptor() ([]byte, []int) {
-	return file_tau_auth_v2_auth_proto_rawDescGZIP(), []int{56}
+	return file_tau_auth_v2_auth_proto_rawDescGZIP(), []int{57}
 }
 
 func (x *RoleRequest) GetProject() string {
@@ -3614,7 +3686,7 @@ type RoleAnswer struct {
 
 func (x *RoleAnswer) Reset() {
 	*x = RoleAnswer{}
-	mi := &file_tau_auth_v2_auth_proto_msgTypes[57]
+	mi := &file_tau_auth_v2_auth_proto_msgTypes[58]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3626,7 +3698,7 @@ func (x *RoleAnswer) String() string {
 func (*RoleAnswer) ProtoMessage() {}
 
 func (x *RoleAnswer) ProtoReflect() protoreflect.Message {
-	mi := &file_tau_auth_v2_auth_proto_msgTypes[57]
+	mi := &file_tau_auth_v2_auth_proto_msgTypes[58]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3639,7 +3711,7 @@ func (x *RoleAnswer) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RoleAnswer.ProtoReflect.Descriptor instead.
 func (*RoleAnswer) Descriptor() ([]byte, []int) {
-	return file_tau_auth_v2_auth_proto_rawDescGZIP(), []int{57}
+	return file_tau_auth_v2_auth_proto_rawDescGZIP(), []int{58}
 }
 
 func (x *RoleAnswer) GetRole() string {
@@ -3729,17 +3801,22 @@ const file_tau_auth_v2_auth_proto_rawDesc = "" +
 	"\bpassword\x18\x02 \x01(\bR\bpassword\">\n" +
 	"\fLoginRequest\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x1a\n" +
-	"\bpassword\x18\x02 \x01(\tR\bpassword\";\n" +
+	"\bpassword\x18\x02 \x01(\tR\bpassword\"u\n" +
+	"\rSignUpRequest\x12\x1a\n" +
+	"\busername\x18\x01 \x01(\tR\busername\x12\x1a\n" +
+	"\bpassword\x18\x02 \x01(\tR\bpassword\x12\x14\n" +
+	"\x05email\x18\x03 \x01(\tR\x05email\x12\x16\n" +
+	"\x06invite\x18\x04 \x01(\tR\x06invite\";\n" +
 	"\x0eRefreshRequest\x12#\n" +
 	"\rrefresh_token\x18\x01 \x01(\tR\frefreshTokenJ\x04\b\x02\x10\x03\"4\n" +
 	"\rLogoutRequest\x12#\n" +
 	"\rrefresh_token\x18\x01 \x01(\tR\frefreshToken\"\x10\n" +
-	"\x0eLogoutResponse\"\x96\x01\n" +
+	"\x0eLogoutResponse\"\xa0\x01\n" +
 	"\x10AuthorizeRequest\x12\x1a\n" +
 	"\bprovider\x18\x01 \x01(\tR\bprovider\x12!\n" +
 	"\fredirect_uri\x18\x02 \x01(\tR\vredirectUri\x12+\n" +
-	"\x11binding_challenge\x18\x03 \x01(\tR\x10bindingChallenge\x12\x16\n" +
-	"\x06invite\x18\x04 \x01(\tR\x06invite\"^\n" +
+	"\x11binding_challenge\x18\x03 \x01(\tR\x10bindingChallenge\x12\x1a\n" +
+	"\busername\x18\x05 \x01(\tR\busernameJ\x04\b\x04\x10\x05\"^\n" +
 	"\x11AuthorizeResponse\x12\x10\n" +
 	"\x03url\x18\x01 \x01(\tR\x03url\x12\x14\n" +
 	"\x05state\x18\x02 \x01(\tR\x05state\x12!\n" +
@@ -3747,9 +3824,10 @@ const file_tau_auth_v2_auth_proto_rawDesc = "" +
 	"\x0fExchangeRequest\x12\x14\n" +
 	"\x05state\x18\x01 \x01(\tR\x05state\x12\x12\n" +
 	"\x04code\x18\x02 \x01(\tR\x04code\x12)\n" +
-	"\x10binding_verifier\x18\x03 \x01(\tR\x0fbindingVerifierJ\x04\b\x04\x10\x05\"0\n" +
+	"\x10binding_verifier\x18\x03 \x01(\tR\x0fbindingVerifierJ\x04\b\x04\x10\x05\"L\n" +
 	"\x12DeviceStartRequest\x12\x1a\n" +
-	"\bprovider\x18\x01 \x01(\tR\bprovider\"\x88\x02\n" +
+	"\bprovider\x18\x01 \x01(\tR\bprovider\x12\x1a\n" +
+	"\busername\x18\x02 \x01(\tR\busername\"\x88\x02\n" +
 	"\x13DeviceStartResponse\x12\x1f\n" +
 	"\vdevice_code\x18\x01 \x01(\tR\n" +
 	"deviceCode\x12\x1b\n" +
@@ -3757,20 +3835,19 @@ const file_tau_auth_v2_auth_proto_rawDesc = "" +
 	"\x10verification_uri\x18\x03 \x01(\tR\x0fverificationUri\x12:\n" +
 	"\x19verification_uri_complete\x18\x04 \x01(\tR\x17verificationUriComplete\x12)\n" +
 	"\x10interval_seconds\x18\x05 \x01(\x03R\x0fintervalSeconds\x12!\n" +
-	"\fexpires_unix\x18\x06 \x01(\x03R\vexpiresUnix\"n\n" +
+	"\fexpires_unix\x18\x06 \x01(\x03R\vexpiresUnix\"\\\n" +
 	"\x11DevicePollRequest\x12\x1a\n" +
 	"\bprovider\x18\x01 \x01(\tR\bprovider\x12\x1f\n" +
 	"\vdevice_code\x18\x02 \x01(\tR\n" +
-	"deviceCode\x12\x16\n" +
-	"\x06invite\x18\x03 \x01(\tR\x06inviteJ\x04\b\x04\x10\x05\"\x8d\x01\n" +
+	"deviceCodeJ\x04\b\x03\x10\x04J\x04\b\x04\x10\x05\"\x8d\x01\n" +
 	"\x12DevicePollResponse\x12\x18\n" +
 	"\apending\x18\x01 \x01(\bR\apending\x12)\n" +
 	"\x10interval_seconds\x18\x02 \x01(\x03R\x0fintervalSeconds\x122\n" +
-	"\tsigned_in\x18\x03 \x01(\v2\x15.tau.auth.v2.SignedInR\bsignedIn\"_\n" +
+	"\tsigned_in\x18\x03 \x01(\v2\x15.tau.auth.v2.SignedInR\bsignedIn\"i\n" +
 	"\rPastedRequest\x12\x1a\n" +
 	"\bprovider\x18\x01 \x01(\tR\bprovider\x12\x14\n" +
-	"\x05token\x18\x02 \x01(\tR\x05token\x12\x16\n" +
-	"\x06invite\x18\x03 \x01(\tR\x06inviteJ\x04\b\x04\x10\x05\"\x0f\n" +
+	"\x05token\x18\x02 \x01(\tR\x05token\x12\x1a\n" +
+	"\busername\x18\x05 \x01(\tR\busernameJ\x04\b\x03\x10\x04J\x04\b\x04\x10\x05\"\x0f\n" +
 	"\rWhoamiRequest\"G\n" +
 	"\fRenewRequest\x12\x12\n" +
 	"\x04host\x18\x01 \x01(\tR\x04host\x12#\n" +
@@ -3907,10 +3984,11 @@ const file_tau_auth_v2_auth_proto_rawDesc = "" +
 	"\x12PROVIDER_KIND_OIDC\x10\x022\x85\x01\n" +
 	"\x0fIdentityService\x124\n" +
 	"\x05Admit\x12\x13.tau.auth.v2.Caller\x1a\x16.tau.auth.v2.Admission\x12<\n" +
-	"\x06Verify\x12\x1a.tau.auth.v2.VerifyRequest\x1a\x16.tau.auth.v2.Principal2\xfa\x05\n" +
+	"\x06Verify\x12\x1a.tau.auth.v2.VerifyRequest\x1a\x16.tau.auth.v2.Principal2\xb7\x06\n" +
 	"\x0eSessionService\x12J\n" +
 	"\tProviders\x12\x1d.tau.auth.v2.ProvidersRequest\x1a\x1e.tau.auth.v2.ProvidersResponse\x129\n" +
-	"\x05Login\x12\x19.tau.auth.v2.LoginRequest\x1a\x15.tau.auth.v2.SignedIn\x12=\n" +
+	"\x05Login\x12\x19.tau.auth.v2.LoginRequest\x1a\x15.tau.auth.v2.SignedIn\x12;\n" +
+	"\x06SignUp\x12\x1a.tau.auth.v2.SignUpRequest\x1a\x15.tau.auth.v2.SignedIn\x12=\n" +
 	"\aRefresh\x12\x1b.tau.auth.v2.RefreshRequest\x1a\x15.tau.auth.v2.SignedIn\x12A\n" +
 	"\x06Logout\x12\x1a.tau.auth.v2.LogoutRequest\x1a\x1b.tau.auth.v2.LogoutResponse\x12J\n" +
 	"\tAuthorize\x12\x1d.tau.auth.v2.AuthorizeRequest\x1a\x1e.tau.auth.v2.AuthorizeResponse\x12?\n" +
@@ -3964,7 +4042,7 @@ func file_tau_auth_v2_auth_proto_rawDescGZIP() []byte {
 }
 
 var file_tau_auth_v2_auth_proto_enumTypes = make([]protoimpl.EnumInfo, 4)
-var file_tau_auth_v2_auth_proto_msgTypes = make([]protoimpl.MessageInfo, 58)
+var file_tau_auth_v2_auth_proto_msgTypes = make([]protoimpl.MessageInfo, 59)
 var file_tau_auth_v2_auth_proto_goTypes = []any{
 	(Role)(0),                   // 0: tau.auth.v2.Role
 	(Capability)(0),             // 1: tau.auth.v2.Capability
@@ -3984,50 +4062,51 @@ var file_tau_auth_v2_auth_proto_goTypes = []any{
 	(*ProvidersRequest)(nil),    // 15: tau.auth.v2.ProvidersRequest
 	(*ProvidersResponse)(nil),   // 16: tau.auth.v2.ProvidersResponse
 	(*LoginRequest)(nil),        // 17: tau.auth.v2.LoginRequest
-	(*RefreshRequest)(nil),      // 18: tau.auth.v2.RefreshRequest
-	(*LogoutRequest)(nil),       // 19: tau.auth.v2.LogoutRequest
-	(*LogoutResponse)(nil),      // 20: tau.auth.v2.LogoutResponse
-	(*AuthorizeRequest)(nil),    // 21: tau.auth.v2.AuthorizeRequest
-	(*AuthorizeResponse)(nil),   // 22: tau.auth.v2.AuthorizeResponse
-	(*ExchangeRequest)(nil),     // 23: tau.auth.v2.ExchangeRequest
-	(*DeviceStartRequest)(nil),  // 24: tau.auth.v2.DeviceStartRequest
-	(*DeviceStartResponse)(nil), // 25: tau.auth.v2.DeviceStartResponse
-	(*DevicePollRequest)(nil),   // 26: tau.auth.v2.DevicePollRequest
-	(*DevicePollResponse)(nil),  // 27: tau.auth.v2.DevicePollResponse
-	(*PastedRequest)(nil),       // 28: tau.auth.v2.PastedRequest
-	(*WhoamiRequest)(nil),       // 29: tau.auth.v2.WhoamiRequest
-	(*RenewRequest)(nil),        // 30: tau.auth.v2.RenewRequest
-	(*ListUsersRequest)(nil),    // 31: tau.auth.v2.ListUsersRequest
-	(*ListUsersResponse)(nil),   // 32: tau.auth.v2.ListUsersResponse
-	(*CreateUserRequest)(nil),   // 33: tau.auth.v2.CreateUserRequest
-	(*UserRequest)(nil),         // 34: tau.auth.v2.UserRequest
-	(*SetRoleRequest)(nil),      // 35: tau.auth.v2.SetRoleRequest
-	(*SetDisabledRequest)(nil),  // 36: tau.auth.v2.SetDisabledRequest
-	(*SetPasswordRequest)(nil),  // 37: tau.auth.v2.SetPasswordRequest
-	(*Empty)(nil),               // 38: tau.auth.v2.Empty
-	(*CreateInviteRequest)(nil), // 39: tau.auth.v2.CreateInviteRequest
-	(*Invite)(nil),              // 40: tau.auth.v2.Invite
-	(*ListInvitesResponse)(nil), // 41: tau.auth.v2.ListInvitesResponse
-	(*CreateTokenRequest)(nil),  // 42: tau.auth.v2.CreateTokenRequest
-	(*Token)(nil),               // 43: tau.auth.v2.Token
-	(*ListTokensRequest)(nil),   // 44: tau.auth.v2.ListTokensRequest
-	(*ListTokensResponse)(nil),  // 45: tau.auth.v2.ListTokensResponse
-	(*RevokeTokenRequest)(nil),  // 46: tau.auth.v2.RevokeTokenRequest
-	(*ProjectRequest)(nil),      // 47: tau.auth.v2.ProjectRequest
-	(*LinkRequest)(nil),         // 48: tau.auth.v2.LinkRequest
-	(*ProjectRecord)(nil),       // 49: tau.auth.v2.ProjectRecord
-	(*RepositoryRequest)(nil),   // 50: tau.auth.v2.RepositoryRequest
-	(*RepositoryRecord)(nil),    // 51: tau.auth.v2.RepositoryRecord
-	(*ClaimantRequest)(nil),     // 52: tau.auth.v2.ClaimantRequest
-	(*ProjectRecords)(nil),      // 53: tau.auth.v2.ProjectRecords
-	(*ListProjectsRequest)(nil), // 54: tau.auth.v2.ListProjectsRequest
-	(*GrantRequest)(nil),        // 55: tau.auth.v2.GrantRequest
-	(*GrantRecord)(nil),         // 56: tau.auth.v2.GrantRecord
-	(*GrantRecords)(nil),        // 57: tau.auth.v2.GrantRecords
-	(*RevokeRequest)(nil),       // 58: tau.auth.v2.RevokeRequest
-	(*RevokeResponse)(nil),      // 59: tau.auth.v2.RevokeResponse
-	(*RoleRequest)(nil),         // 60: tau.auth.v2.RoleRequest
-	(*RoleAnswer)(nil),          // 61: tau.auth.v2.RoleAnswer
+	(*SignUpRequest)(nil),       // 18: tau.auth.v2.SignUpRequest
+	(*RefreshRequest)(nil),      // 19: tau.auth.v2.RefreshRequest
+	(*LogoutRequest)(nil),       // 20: tau.auth.v2.LogoutRequest
+	(*LogoutResponse)(nil),      // 21: tau.auth.v2.LogoutResponse
+	(*AuthorizeRequest)(nil),    // 22: tau.auth.v2.AuthorizeRequest
+	(*AuthorizeResponse)(nil),   // 23: tau.auth.v2.AuthorizeResponse
+	(*ExchangeRequest)(nil),     // 24: tau.auth.v2.ExchangeRequest
+	(*DeviceStartRequest)(nil),  // 25: tau.auth.v2.DeviceStartRequest
+	(*DeviceStartResponse)(nil), // 26: tau.auth.v2.DeviceStartResponse
+	(*DevicePollRequest)(nil),   // 27: tau.auth.v2.DevicePollRequest
+	(*DevicePollResponse)(nil),  // 28: tau.auth.v2.DevicePollResponse
+	(*PastedRequest)(nil),       // 29: tau.auth.v2.PastedRequest
+	(*WhoamiRequest)(nil),       // 30: tau.auth.v2.WhoamiRequest
+	(*RenewRequest)(nil),        // 31: tau.auth.v2.RenewRequest
+	(*ListUsersRequest)(nil),    // 32: tau.auth.v2.ListUsersRequest
+	(*ListUsersResponse)(nil),   // 33: tau.auth.v2.ListUsersResponse
+	(*CreateUserRequest)(nil),   // 34: tau.auth.v2.CreateUserRequest
+	(*UserRequest)(nil),         // 35: tau.auth.v2.UserRequest
+	(*SetRoleRequest)(nil),      // 36: tau.auth.v2.SetRoleRequest
+	(*SetDisabledRequest)(nil),  // 37: tau.auth.v2.SetDisabledRequest
+	(*SetPasswordRequest)(nil),  // 38: tau.auth.v2.SetPasswordRequest
+	(*Empty)(nil),               // 39: tau.auth.v2.Empty
+	(*CreateInviteRequest)(nil), // 40: tau.auth.v2.CreateInviteRequest
+	(*Invite)(nil),              // 41: tau.auth.v2.Invite
+	(*ListInvitesResponse)(nil), // 42: tau.auth.v2.ListInvitesResponse
+	(*CreateTokenRequest)(nil),  // 43: tau.auth.v2.CreateTokenRequest
+	(*Token)(nil),               // 44: tau.auth.v2.Token
+	(*ListTokensRequest)(nil),   // 45: tau.auth.v2.ListTokensRequest
+	(*ListTokensResponse)(nil),  // 46: tau.auth.v2.ListTokensResponse
+	(*RevokeTokenRequest)(nil),  // 47: tau.auth.v2.RevokeTokenRequest
+	(*ProjectRequest)(nil),      // 48: tau.auth.v2.ProjectRequest
+	(*LinkRequest)(nil),         // 49: tau.auth.v2.LinkRequest
+	(*ProjectRecord)(nil),       // 50: tau.auth.v2.ProjectRecord
+	(*RepositoryRequest)(nil),   // 51: tau.auth.v2.RepositoryRequest
+	(*RepositoryRecord)(nil),    // 52: tau.auth.v2.RepositoryRecord
+	(*ClaimantRequest)(nil),     // 53: tau.auth.v2.ClaimantRequest
+	(*ProjectRecords)(nil),      // 54: tau.auth.v2.ProjectRecords
+	(*ListProjectsRequest)(nil), // 55: tau.auth.v2.ListProjectsRequest
+	(*GrantRequest)(nil),        // 56: tau.auth.v2.GrantRequest
+	(*GrantRecord)(nil),         // 57: tau.auth.v2.GrantRecord
+	(*GrantRecords)(nil),        // 58: tau.auth.v2.GrantRecords
+	(*RevokeRequest)(nil),       // 59: tau.auth.v2.RevokeRequest
+	(*RevokeResponse)(nil),      // 60: tau.auth.v2.RevokeResponse
+	(*RoleRequest)(nil),         // 61: tau.auth.v2.RoleRequest
+	(*RoleAnswer)(nil),          // 62: tau.auth.v2.RoleAnswer
 }
 var file_tau_auth_v2_auth_proto_depIdxs = []int32{
 	8,  // 0: tau.auth.v2.Principal.user:type_name -> tau.auth.v2.User
@@ -4048,80 +4127,82 @@ var file_tau_auth_v2_auth_proto_depIdxs = []int32{
 	0,  // 15: tau.auth.v2.SetRoleRequest.role:type_name -> tau.auth.v2.Role
 	0,  // 16: tau.auth.v2.CreateInviteRequest.role:type_name -> tau.auth.v2.Role
 	0,  // 17: tau.auth.v2.Invite.role:type_name -> tau.auth.v2.Role
-	40, // 18: tau.auth.v2.ListInvitesResponse.invites:type_name -> tau.auth.v2.Invite
-	43, // 19: tau.auth.v2.ListTokensResponse.tokens:type_name -> tau.auth.v2.Token
-	49, // 20: tau.auth.v2.ProjectRecords.projects:type_name -> tau.auth.v2.ProjectRecord
-	56, // 21: tau.auth.v2.GrantRecords.grants:type_name -> tau.auth.v2.GrantRecord
+	41, // 18: tau.auth.v2.ListInvitesResponse.invites:type_name -> tau.auth.v2.Invite
+	44, // 19: tau.auth.v2.ListTokensResponse.tokens:type_name -> tau.auth.v2.Token
+	50, // 20: tau.auth.v2.ProjectRecords.projects:type_name -> tau.auth.v2.ProjectRecord
+	57, // 21: tau.auth.v2.GrantRecords.grants:type_name -> tau.auth.v2.GrantRecord
 	4,  // 22: tau.auth.v2.IdentityService.Admit:input_type -> tau.auth.v2.Caller
 	6,  // 23: tau.auth.v2.IdentityService.Verify:input_type -> tau.auth.v2.VerifyRequest
 	15, // 24: tau.auth.v2.SessionService.Providers:input_type -> tau.auth.v2.ProvidersRequest
 	17, // 25: tau.auth.v2.SessionService.Login:input_type -> tau.auth.v2.LoginRequest
-	18, // 26: tau.auth.v2.SessionService.Refresh:input_type -> tau.auth.v2.RefreshRequest
-	19, // 27: tau.auth.v2.SessionService.Logout:input_type -> tau.auth.v2.LogoutRequest
-	21, // 28: tau.auth.v2.SessionService.Authorize:input_type -> tau.auth.v2.AuthorizeRequest
-	23, // 29: tau.auth.v2.SessionService.Exchange:input_type -> tau.auth.v2.ExchangeRequest
-	24, // 30: tau.auth.v2.SessionService.DeviceStart:input_type -> tau.auth.v2.DeviceStartRequest
-	26, // 31: tau.auth.v2.SessionService.DevicePoll:input_type -> tau.auth.v2.DevicePollRequest
-	28, // 32: tau.auth.v2.SessionService.Pasted:input_type -> tau.auth.v2.PastedRequest
-	29, // 33: tau.auth.v2.SessionService.Whoami:input_type -> tau.auth.v2.WhoamiRequest
-	30, // 34: tau.auth.v2.SessionService.Renew:input_type -> tau.auth.v2.RenewRequest
-	31, // 35: tau.auth.v2.UserService.ListUsers:input_type -> tau.auth.v2.ListUsersRequest
-	33, // 36: tau.auth.v2.UserService.CreateUser:input_type -> tau.auth.v2.CreateUserRequest
-	34, // 37: tau.auth.v2.UserService.DeleteUser:input_type -> tau.auth.v2.UserRequest
-	35, // 38: tau.auth.v2.UserService.SetRole:input_type -> tau.auth.v2.SetRoleRequest
-	36, // 39: tau.auth.v2.UserService.SetDisabled:input_type -> tau.auth.v2.SetDisabledRequest
-	37, // 40: tau.auth.v2.UserService.SetPassword:input_type -> tau.auth.v2.SetPasswordRequest
-	39, // 41: tau.auth.v2.UserService.CreateInvite:input_type -> tau.auth.v2.CreateInviteRequest
-	38, // 42: tau.auth.v2.UserService.ListInvites:input_type -> tau.auth.v2.Empty
-	34, // 43: tau.auth.v2.UserService.DeleteInvite:input_type -> tau.auth.v2.UserRequest
-	42, // 44: tau.auth.v2.UserService.CreateToken:input_type -> tau.auth.v2.CreateTokenRequest
-	44, // 45: tau.auth.v2.UserService.ListTokens:input_type -> tau.auth.v2.ListTokensRequest
-	46, // 46: tau.auth.v2.UserService.RevokeToken:input_type -> tau.auth.v2.RevokeTokenRequest
-	48, // 47: tau.auth.v2.ProjectService.Link:input_type -> tau.auth.v2.LinkRequest
-	47, // 48: tau.auth.v2.ProjectService.Project:input_type -> tau.auth.v2.ProjectRequest
-	50, // 49: tau.auth.v2.ProjectService.Repository:input_type -> tau.auth.v2.RepositoryRequest
-	52, // 50: tau.auth.v2.ProjectService.ProjectsOf:input_type -> tau.auth.v2.ClaimantRequest
-	54, // 51: tau.auth.v2.ProjectService.ListProjects:input_type -> tau.auth.v2.ListProjectsRequest
-	55, // 52: tau.auth.v2.ProjectService.Grant:input_type -> tau.auth.v2.GrantRequest
-	58, // 53: tau.auth.v2.ProjectService.Revoke:input_type -> tau.auth.v2.RevokeRequest
-	47, // 54: tau.auth.v2.ProjectService.Grants:input_type -> tau.auth.v2.ProjectRequest
-	60, // 55: tau.auth.v2.ProjectService.Role:input_type -> tau.auth.v2.RoleRequest
-	5,  // 56: tau.auth.v2.IdentityService.Admit:output_type -> tau.auth.v2.Admission
-	7,  // 57: tau.auth.v2.IdentityService.Verify:output_type -> tau.auth.v2.Principal
-	16, // 58: tau.auth.v2.SessionService.Providers:output_type -> tau.auth.v2.ProvidersResponse
-	13, // 59: tau.auth.v2.SessionService.Login:output_type -> tau.auth.v2.SignedIn
-	13, // 60: tau.auth.v2.SessionService.Refresh:output_type -> tau.auth.v2.SignedIn
-	20, // 61: tau.auth.v2.SessionService.Logout:output_type -> tau.auth.v2.LogoutResponse
-	22, // 62: tau.auth.v2.SessionService.Authorize:output_type -> tau.auth.v2.AuthorizeResponse
-	13, // 63: tau.auth.v2.SessionService.Exchange:output_type -> tau.auth.v2.SignedIn
-	25, // 64: tau.auth.v2.SessionService.DeviceStart:output_type -> tau.auth.v2.DeviceStartResponse
-	27, // 65: tau.auth.v2.SessionService.DevicePoll:output_type -> tau.auth.v2.DevicePollResponse
-	13, // 66: tau.auth.v2.SessionService.Pasted:output_type -> tau.auth.v2.SignedIn
-	8,  // 67: tau.auth.v2.SessionService.Whoami:output_type -> tau.auth.v2.User
-	12, // 68: tau.auth.v2.SessionService.Renew:output_type -> tau.auth.v2.ForgeToken
-	32, // 69: tau.auth.v2.UserService.ListUsers:output_type -> tau.auth.v2.ListUsersResponse
-	8,  // 70: tau.auth.v2.UserService.CreateUser:output_type -> tau.auth.v2.User
-	38, // 71: tau.auth.v2.UserService.DeleteUser:output_type -> tau.auth.v2.Empty
-	8,  // 72: tau.auth.v2.UserService.SetRole:output_type -> tau.auth.v2.User
-	8,  // 73: tau.auth.v2.UserService.SetDisabled:output_type -> tau.auth.v2.User
-	38, // 74: tau.auth.v2.UserService.SetPassword:output_type -> tau.auth.v2.Empty
-	40, // 75: tau.auth.v2.UserService.CreateInvite:output_type -> tau.auth.v2.Invite
-	41, // 76: tau.auth.v2.UserService.ListInvites:output_type -> tau.auth.v2.ListInvitesResponse
-	38, // 77: tau.auth.v2.UserService.DeleteInvite:output_type -> tau.auth.v2.Empty
-	43, // 78: tau.auth.v2.UserService.CreateToken:output_type -> tau.auth.v2.Token
-	45, // 79: tau.auth.v2.UserService.ListTokens:output_type -> tau.auth.v2.ListTokensResponse
-	38, // 80: tau.auth.v2.UserService.RevokeToken:output_type -> tau.auth.v2.Empty
-	49, // 81: tau.auth.v2.ProjectService.Link:output_type -> tau.auth.v2.ProjectRecord
-	49, // 82: tau.auth.v2.ProjectService.Project:output_type -> tau.auth.v2.ProjectRecord
-	51, // 83: tau.auth.v2.ProjectService.Repository:output_type -> tau.auth.v2.RepositoryRecord
-	53, // 84: tau.auth.v2.ProjectService.ProjectsOf:output_type -> tau.auth.v2.ProjectRecords
-	53, // 85: tau.auth.v2.ProjectService.ListProjects:output_type -> tau.auth.v2.ProjectRecords
-	56, // 86: tau.auth.v2.ProjectService.Grant:output_type -> tau.auth.v2.GrantRecord
-	59, // 87: tau.auth.v2.ProjectService.Revoke:output_type -> tau.auth.v2.RevokeResponse
-	57, // 88: tau.auth.v2.ProjectService.Grants:output_type -> tau.auth.v2.GrantRecords
-	61, // 89: tau.auth.v2.ProjectService.Role:output_type -> tau.auth.v2.RoleAnswer
-	56, // [56:90] is the sub-list for method output_type
-	22, // [22:56] is the sub-list for method input_type
+	18, // 26: tau.auth.v2.SessionService.SignUp:input_type -> tau.auth.v2.SignUpRequest
+	19, // 27: tau.auth.v2.SessionService.Refresh:input_type -> tau.auth.v2.RefreshRequest
+	20, // 28: tau.auth.v2.SessionService.Logout:input_type -> tau.auth.v2.LogoutRequest
+	22, // 29: tau.auth.v2.SessionService.Authorize:input_type -> tau.auth.v2.AuthorizeRequest
+	24, // 30: tau.auth.v2.SessionService.Exchange:input_type -> tau.auth.v2.ExchangeRequest
+	25, // 31: tau.auth.v2.SessionService.DeviceStart:input_type -> tau.auth.v2.DeviceStartRequest
+	27, // 32: tau.auth.v2.SessionService.DevicePoll:input_type -> tau.auth.v2.DevicePollRequest
+	29, // 33: tau.auth.v2.SessionService.Pasted:input_type -> tau.auth.v2.PastedRequest
+	30, // 34: tau.auth.v2.SessionService.Whoami:input_type -> tau.auth.v2.WhoamiRequest
+	31, // 35: tau.auth.v2.SessionService.Renew:input_type -> tau.auth.v2.RenewRequest
+	32, // 36: tau.auth.v2.UserService.ListUsers:input_type -> tau.auth.v2.ListUsersRequest
+	34, // 37: tau.auth.v2.UserService.CreateUser:input_type -> tau.auth.v2.CreateUserRequest
+	35, // 38: tau.auth.v2.UserService.DeleteUser:input_type -> tau.auth.v2.UserRequest
+	36, // 39: tau.auth.v2.UserService.SetRole:input_type -> tau.auth.v2.SetRoleRequest
+	37, // 40: tau.auth.v2.UserService.SetDisabled:input_type -> tau.auth.v2.SetDisabledRequest
+	38, // 41: tau.auth.v2.UserService.SetPassword:input_type -> tau.auth.v2.SetPasswordRequest
+	40, // 42: tau.auth.v2.UserService.CreateInvite:input_type -> tau.auth.v2.CreateInviteRequest
+	39, // 43: tau.auth.v2.UserService.ListInvites:input_type -> tau.auth.v2.Empty
+	35, // 44: tau.auth.v2.UserService.DeleteInvite:input_type -> tau.auth.v2.UserRequest
+	43, // 45: tau.auth.v2.UserService.CreateToken:input_type -> tau.auth.v2.CreateTokenRequest
+	45, // 46: tau.auth.v2.UserService.ListTokens:input_type -> tau.auth.v2.ListTokensRequest
+	47, // 47: tau.auth.v2.UserService.RevokeToken:input_type -> tau.auth.v2.RevokeTokenRequest
+	49, // 48: tau.auth.v2.ProjectService.Link:input_type -> tau.auth.v2.LinkRequest
+	48, // 49: tau.auth.v2.ProjectService.Project:input_type -> tau.auth.v2.ProjectRequest
+	51, // 50: tau.auth.v2.ProjectService.Repository:input_type -> tau.auth.v2.RepositoryRequest
+	53, // 51: tau.auth.v2.ProjectService.ProjectsOf:input_type -> tau.auth.v2.ClaimantRequest
+	55, // 52: tau.auth.v2.ProjectService.ListProjects:input_type -> tau.auth.v2.ListProjectsRequest
+	56, // 53: tau.auth.v2.ProjectService.Grant:input_type -> tau.auth.v2.GrantRequest
+	59, // 54: tau.auth.v2.ProjectService.Revoke:input_type -> tau.auth.v2.RevokeRequest
+	48, // 55: tau.auth.v2.ProjectService.Grants:input_type -> tau.auth.v2.ProjectRequest
+	61, // 56: tau.auth.v2.ProjectService.Role:input_type -> tau.auth.v2.RoleRequest
+	5,  // 57: tau.auth.v2.IdentityService.Admit:output_type -> tau.auth.v2.Admission
+	7,  // 58: tau.auth.v2.IdentityService.Verify:output_type -> tau.auth.v2.Principal
+	16, // 59: tau.auth.v2.SessionService.Providers:output_type -> tau.auth.v2.ProvidersResponse
+	13, // 60: tau.auth.v2.SessionService.Login:output_type -> tau.auth.v2.SignedIn
+	13, // 61: tau.auth.v2.SessionService.SignUp:output_type -> tau.auth.v2.SignedIn
+	13, // 62: tau.auth.v2.SessionService.Refresh:output_type -> tau.auth.v2.SignedIn
+	21, // 63: tau.auth.v2.SessionService.Logout:output_type -> tau.auth.v2.LogoutResponse
+	23, // 64: tau.auth.v2.SessionService.Authorize:output_type -> tau.auth.v2.AuthorizeResponse
+	13, // 65: tau.auth.v2.SessionService.Exchange:output_type -> tau.auth.v2.SignedIn
+	26, // 66: tau.auth.v2.SessionService.DeviceStart:output_type -> tau.auth.v2.DeviceStartResponse
+	28, // 67: tau.auth.v2.SessionService.DevicePoll:output_type -> tau.auth.v2.DevicePollResponse
+	13, // 68: tau.auth.v2.SessionService.Pasted:output_type -> tau.auth.v2.SignedIn
+	8,  // 69: tau.auth.v2.SessionService.Whoami:output_type -> tau.auth.v2.User
+	12, // 70: tau.auth.v2.SessionService.Renew:output_type -> tau.auth.v2.ForgeToken
+	33, // 71: tau.auth.v2.UserService.ListUsers:output_type -> tau.auth.v2.ListUsersResponse
+	8,  // 72: tau.auth.v2.UserService.CreateUser:output_type -> tau.auth.v2.User
+	39, // 73: tau.auth.v2.UserService.DeleteUser:output_type -> tau.auth.v2.Empty
+	8,  // 74: tau.auth.v2.UserService.SetRole:output_type -> tau.auth.v2.User
+	8,  // 75: tau.auth.v2.UserService.SetDisabled:output_type -> tau.auth.v2.User
+	39, // 76: tau.auth.v2.UserService.SetPassword:output_type -> tau.auth.v2.Empty
+	41, // 77: tau.auth.v2.UserService.CreateInvite:output_type -> tau.auth.v2.Invite
+	42, // 78: tau.auth.v2.UserService.ListInvites:output_type -> tau.auth.v2.ListInvitesResponse
+	39, // 79: tau.auth.v2.UserService.DeleteInvite:output_type -> tau.auth.v2.Empty
+	44, // 80: tau.auth.v2.UserService.CreateToken:output_type -> tau.auth.v2.Token
+	46, // 81: tau.auth.v2.UserService.ListTokens:output_type -> tau.auth.v2.ListTokensResponse
+	39, // 82: tau.auth.v2.UserService.RevokeToken:output_type -> tau.auth.v2.Empty
+	50, // 83: tau.auth.v2.ProjectService.Link:output_type -> tau.auth.v2.ProjectRecord
+	50, // 84: tau.auth.v2.ProjectService.Project:output_type -> tau.auth.v2.ProjectRecord
+	52, // 85: tau.auth.v2.ProjectService.Repository:output_type -> tau.auth.v2.RepositoryRecord
+	54, // 86: tau.auth.v2.ProjectService.ProjectsOf:output_type -> tau.auth.v2.ProjectRecords
+	54, // 87: tau.auth.v2.ProjectService.ListProjects:output_type -> tau.auth.v2.ProjectRecords
+	57, // 88: tau.auth.v2.ProjectService.Grant:output_type -> tau.auth.v2.GrantRecord
+	60, // 89: tau.auth.v2.ProjectService.Revoke:output_type -> tau.auth.v2.RevokeResponse
+	58, // 90: tau.auth.v2.ProjectService.Grants:output_type -> tau.auth.v2.GrantRecords
+	62, // 91: tau.auth.v2.ProjectService.Role:output_type -> tau.auth.v2.RoleAnswer
+	57, // [57:92] is the sub-list for method output_type
+	22, // [22:57] is the sub-list for method input_type
 	22, // [22:22] is the sub-list for extension type_name
 	22, // [22:22] is the sub-list for extension extendee
 	0,  // [0:22] is the sub-list for field type_name
@@ -4138,7 +4219,7 @@ func file_tau_auth_v2_auth_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_tau_auth_v2_auth_proto_rawDesc), len(file_tau_auth_v2_auth_proto_rawDesc)),
 			NumEnums:      4,
-			NumMessages:   58,
+			NumMessages:   59,
 			NumExtensions: 0,
 			NumServices:   4,
 		},

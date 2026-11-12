@@ -81,26 +81,47 @@ func TestSignInAcrossAFleet(t *testing.T) {
 	inv, err := u0.CreateInvite(ctx, req)
 	require.NoError(t, err)
 
-	// Redeemed on the other node, once the invite has replicated there.
+	// Signed up on the other node, which hands the write to the node leading auth's
+	// database; then the forge account is connected to it there.
+	var signedUp *authv2.SignedIn
+	require.Eventually(t, func() bool {
+		resp, err := s1.SignUp(ctx, connect.NewRequest(&authv2.SignUpRequest{Username: "person", Password: "a person's password", Invite: inv.Msg.GetCode()}))
+		if err != nil {
+			return false
+		}
+		signedUp = resp.Msg
+		return true
+	}, 60*time.Second, time.Second, "the other node signs up through the leader")
+	link := connect.NewRequest(&authv2.PastedRequest{Provider: f.Host(), Token: f.TokenString()})
+	link.Header().Set("Authorization", "Bearer "+signedUp.GetSession().GetAccessToken())
+	connected, err := s1.Pasted(ctx, link)
+	require.NoError(t, err)
+	require.Nil(t, connected.Msg.GetSession())
+
+	// The forge stands in for the account's password, on either node, once the
+	// link has replicated there.
 	var person *authv2.SignedIn
 	require.Eventually(t, func() bool {
-		resp, err := s1.Pasted(ctx, connect.NewRequest(&authv2.PastedRequest{Provider: f.Host(), Token: f.TokenString(), Invite: inv.Msg.GetCode()}))
+		resp, err := s0.Pasted(ctx, connect.NewRequest(&authv2.PastedRequest{Provider: f.Host(), Token: f.TokenString(), Username: "person"}))
 		if err != nil {
 			return false
 		}
 		person = resp.Msg
 		return true
-	}, 60*time.Second, time.Second, "the invite replicates to the other node")
-	require.Equal(t, "fake-user", person.GetSession().GetUser().GetName())
+	}, 60*time.Second, time.Second, "the link replicates to the other node")
+	require.Equal(t, "person", person.GetSession().GetUser().GetName())
 
-	// Each node verifies the other's token.
+	// Every node verifies every token, whichever node signed it.
 	require.Eventually(t, func() bool {
-		a, err := id1.Verify(ctx, connect.NewRequest(&authv2.VerifyRequest{Token: admin.GetSession().GetAccessToken()}))
-		if err != nil || a.Msg.GetUser().GetId() != auth.AdminID {
-			return false
+		for _, id := range []authv2connect.IdentityServiceClient{id0, id1} {
+			for _, in := range []*authv2.SignedIn{admin, signedUp, person} {
+				who, err := id.Verify(ctx, connect.NewRequest(&authv2.VerifyRequest{Token: in.GetSession().GetAccessToken()}))
+				if err != nil || who.Msg.GetUser().GetId() != in.GetSession().GetUser().GetId() {
+					return false
+				}
+			}
 		}
-		p, err := id0.Verify(ctx, connect.NewRequest(&authv2.VerifyRequest{Token: person.GetSession().GetAccessToken()}))
-		return err == nil && p.Msg.GetUser().GetName() == "fake-user"
+		return true
 	}, 60*time.Second, time.Second, "each node's signing key and user reach the other")
 
 	// And the forge identity is now admitted without a tau token, on either.

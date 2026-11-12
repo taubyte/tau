@@ -16,8 +16,9 @@ func TestConnectWithABearerReturnsNoSession(t *testing.T) {
 	ctx := t.Context()
 	f.forge.give("gho_alice", identity("42", "alice"))
 	f.plain.give("pat", identity("7", "alice-plain"))
+	f.linkedAccount("alice", "gho_alice")
 
-	in, err := f.browserSignIn(f.forge.host, loopback, "gho_alice", "")
+	in, err := f.browserSignIn(f.forge.host, loopback, "gho_alice", "alice")
 	require.NoError(t, err)
 	first := in.GetSession()
 
@@ -28,9 +29,9 @@ func TestConnectWithABearerReturnsNoSession(t *testing.T) {
 	require.Equal(t, f.plain.host, got.Msg.GetForge().GetHost())
 	require.Equal(t, &authv2.Connection{Host: f.plain.host, Subject: "7", Login: "alice-plain", Scopes: []string{}, SignIn: authv2.SignInLink_SIGN_IN_LINK_THIS_USER}, got.Msg.GetConnection())
 
-	u, err := f.s.linked(ctx, f.plain.host, "7")
+	ids, err := f.s.linkedUsers(ctx, f.plain.host, "7")
 	require.NoError(t, err)
-	require.Equal(t, first.GetUser().GetId(), u.ID)
+	require.Equal(t, []string{first.GetUser().GetId()}, ids)
 
 	// The caller's session is untouched, both halves.
 	_, err = f.sessions().Refresh(ctx, req(&authv2.RefreshRequest{RefreshToken: first.GetRefreshToken()}, ""))
@@ -59,30 +60,48 @@ func TestConnectWithAnAPIToken(t *testing.T) {
 	require.NoError(t, err)
 	require.Nil(t, in.Msg.GetSession())
 	require.Equal(t, "gho_bot", in.Msg.GetForge().GetAccessToken())
-	linked, err := f.s.linked(ctx, f.forge.host, "99")
+	ids, err := f.s.linkedUsers(ctx, f.forge.host, "99")
 	require.NoError(t, err)
-	require.Equal(t, u.GetId(), linked.ID)
+	require.Equal(t, []string{u.GetId()}, ids)
 	_, err = f.sessions().Whoami(ctx, req(&authv2.WhoamiRequest{}, key))
 	require.NoError(t, err)
 }
 
-func TestConnectLeavesAnotherUsersLink(t *testing.T) {
+// One forge account links to every account that connects it (D103), and is
+// described to each by whether it signs in to theirs.
+func TestConnectLinksEveryAccountThatAsks(t *testing.T) {
 	f := newFx(t, func(c *Config) { c.SignUp = SignUpOpen })
 	ctx := t.Context()
-	f.forge.give("bob", identity("1", "bob"))
-	bob, err := f.sessions().Pasted(ctx, req(&authv2.PastedRequest{Provider: f.forge.host, Token: "bob"}, ""))
+	f.forge.give("tok", identity("1", "shared"))
+	bob, bobToken := f.account("bob")
+	in, err := f.sessions().Pasted(ctx, req(&authv2.PastedRequest{Provider: f.forge.host, Token: "tok"}, bobToken))
 	require.NoError(t, err)
-	require.Equal(t, authv2.SignInLink_SIGN_IN_LINK_THIS_USER, bob.Msg.GetConnection().GetSignIn())
-	_, carol := f.local("carol", authv2.Role_ROLE_MEMBER, authv2.Capability_CAPABILITY_LOGIN)
-	in, err := f.sessions().Pasted(ctx, req(&authv2.PastedRequest{Provider: f.forge.host, Token: "bob"}, carol))
-	require.NoError(t, err)
-	require.Equal(t, authv2.SignInLink_SIGN_IN_LINK_OTHER_USER, in.Msg.GetConnection().GetSignIn())
-	u, err := f.s.linked(ctx, f.forge.host, "1")
-	require.NoError(t, err)
-	require.Equal(t, bob.Msg.GetSession().GetUser().GetId(), u.ID)
+	require.Equal(t, authv2.SignInLink_SIGN_IN_LINK_THIS_USER, in.Msg.GetConnection().GetSignIn())
 
-	require.NoError(t, f.s.remove(ctx, u))
-	d, err := f.s.describe(ctx, "carol", &authv2.ForgeToken{Host: f.forge.host, Subject: "1"})
+	carol, carolToken := f.local("carol", authv2.Role_ROLE_MEMBER, authv2.Capability_CAPABILITY_LOGIN)
+	d, err := f.s.describe(ctx, carol.GetId(), &authv2.ForgeToken{Host: f.forge.host, Subject: "1"})
+	require.NoError(t, err)
+	require.Equal(t, authv2.SignInLink_SIGN_IN_LINK_OTHER_USER, d.GetSignIn())
+	in, err = f.sessions().Pasted(ctx, req(&authv2.PastedRequest{Provider: f.forge.host, Token: "tok"}, carolToken))
+	require.NoError(t, err)
+	require.Equal(t, authv2.SignInLink_SIGN_IN_LINK_THIS_USER, in.Msg.GetConnection().GetSignIn())
+	ids, err := f.s.linkedUsers(ctx, f.forge.host, "1")
+	require.NoError(t, err)
+	require.ElementsMatch(t, []string{bob.GetId(), carol.GetId()}, ids)
+
+	// Connecting it again changes nothing.
+	_, err = f.sessions().Pasted(ctx, req(&authv2.PastedRequest{Provider: f.forge.host, Token: "tok"}, bobToken))
+	require.NoError(t, err)
+	ids, err = f.s.linkedUsers(ctx, f.forge.host, "1")
+	require.NoError(t, err)
+	require.ElementsMatch(t, []string{bob.GetId(), carol.GetId()}, ids)
+
+	for _, u := range []*authv2.User{bob, carol} {
+		got, err := f.s.user(ctx, u.GetId())
+		require.NoError(t, err)
+		require.NoError(t, f.s.remove(ctx, got))
+	}
+	d, err = f.s.describe(ctx, carol.GetId(), &authv2.ForgeToken{Host: f.forge.host, Subject: "1"})
 	require.NoError(t, err)
 	require.Equal(t, authv2.SignInLink_SIGN_IN_LINK_NONE, d.GetSignIn())
 }
@@ -99,7 +118,8 @@ func TestRenew(t *testing.T) {
 	f := newFx(t, func(c *Config) { c.SignUp = SignUpOpen })
 	ctx := t.Context()
 	f.forge.give("gho_alice", identity("42", "alice"))
-	in, err := f.browserSignIn(f.forge.host, loopback, "gho_alice", "")
+	f.linkedAccount("alice", "gho_alice")
+	in, err := f.browserSignIn(f.forge.host, loopback, "gho_alice", "alice")
 	require.NoError(t, err)
 	access := in.GetSession().GetAccessToken()
 	require.Equal(t, "forge-refresh", in.GetForge().GetRefreshToken())
@@ -145,7 +165,8 @@ func TestLogoutRetiresTheCallersSession(t *testing.T) {
 	f := newFx(t, func(c *Config) { c.SignUp = SignUpOpen })
 	ctx := t.Context()
 	f.forge.give("gho_alice", identity("42", "alice"))
-	in, err := f.browserSignIn(f.forge.host, loopback, "gho_alice", "")
+	f.linkedAccount("alice", "gho_alice")
+	in, err := f.browserSignIn(f.forge.host, loopback, "gho_alice", "alice")
 	require.NoError(t, err)
 	s := in.GetSession()
 	re, err := f.sessions().Refresh(ctx, req(&authv2.RefreshRequest{RefreshToken: s.GetRefreshToken()}, ""))

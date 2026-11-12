@@ -16,11 +16,11 @@ import (
 	"fmt"
 	"regexp"
 	"strings"
-	"sync/atomic"
 	"time"
 
 	"github.com/google/uuid"
-	"github.com/samyfodil/musql/engine"
+
+	"github.com/taubyte/tau/services/auth/txn"
 )
 
 // PersonalPrefix starts a personal org's id, followed by its user's (D96).
@@ -85,21 +85,18 @@ type Clock interface {
 	Now() time.Time
 }
 
-// Orgs is the orgs database.
+// Orgs is the orgs half of auth's database.
 type Orgs struct {
-	db    *sql.DB
+	db    *txn.DB
 	clock Clock
-
-	// made is set once the tables exist, which the first write makes on the leader
-	// and the log brings to the others.
-	made atomic.Bool
 }
 
-func New(db *sql.DB, clock Clock) *Orgs {
+func New(db *txn.DB, clock Clock) *Orgs {
 	return &Orgs{db: db, clock: clock}
 }
 
-var schema = []string{
+// Schema makes the orgs' tables.
+var Schema = []string{
 	`CREATE TABLE IF NOT EXISTS orgs (
 		id TEXT PRIMARY KEY,
 		name TEXT NOT NULL UNIQUE,
@@ -152,68 +149,10 @@ var schema = []string{
 	)`,
 }
 
-// ready reports whether the tables exist yet. Before the first write made them,
-// every read is of nothing.
-func (o *Orgs) ready(ctx context.Context) (bool, error) {
-	if o.made.Load() {
-		return true, nil
-	}
-	var n int
-	if err := o.db.QueryRowContext(ctx, `SELECT count(*) FROM sqlite_master WHERE type = 'table' AND name = 'projects'`).Scan(&n); err != nil {
-		return false, err
-	}
-	if n > 0 {
-		o.made.Store(true)
-	}
-	return n > 0, nil
-}
+func (o *Orgs) ready(ctx context.Context) (bool, error) { return o.db.Made(ctx) }
 
-// busyTries is how many times a write is run again when another commit landed
-// while it was open.
-const busyTries = 5
-
-// write runs fn in one transaction, the tables made first when they are not yet.
-// Run on any node but the writer, it fails with replication.ErrNotWriter.
 func (o *Orgs) write(ctx context.Context, fn func(*sql.Tx) error) error {
-	ok, err := o.ready(ctx)
-	if err != nil {
-		return err
-	}
-	if !ok {
-		if err := o.tx(ctx, func(tx *sql.Tx) error {
-			for _, stmt := range schema {
-				if _, err := tx.ExecContext(ctx, stmt); err != nil {
-					return err
-				}
-			}
-			return nil
-		}); err != nil {
-			return fmt.Errorf("orgs: making the tables: %w", err)
-		}
-		o.made.Store(true)
-	}
-	return o.tx(ctx, fn)
-}
-
-func (o *Orgs) tx(ctx context.Context, fn func(*sql.Tx) error) error {
-	var err error
-	for range busyTries {
-		if err = o.once(ctx, fn); !errors.Is(err, engine.ErrBusy) {
-			return err
-		}
-	}
-	return err
-}
-
-func (o *Orgs) once(ctx context.Context, fn func(*sql.Tx) error) error {
-	tx, err := o.db.BeginTx(ctx, nil)
-	if err != nil {
-		return err
-	}
-	if err := fn(tx); err != nil {
-		return errors.Join(err, tx.Rollback())
-	}
-	return tx.Commit()
+	return o.db.Write(ctx, fn)
 }
 
 func (o *Orgs) now() int64 { return o.clock.Now().UnixNano() }

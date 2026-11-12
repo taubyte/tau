@@ -4,8 +4,9 @@
 // 	protoc        (unknown)
 // source: tau/auth/v2/store.proto
 
-// store is every row the auth service keeps. None of it is an RPC. Times are
-// unix nanoseconds.
+// store is the rows auth keeps outside its database's tables: in its key-value
+// store, and in its raft group's snapshots. None of it is an RPC. Times are unix
+// nanoseconds.
 
 package authv2
 
@@ -24,335 +25,6 @@ const (
 	_ = protoimpl.EnforceVersion(protoimpl.MaxVersion - 20)
 )
 
-// ClaimRow is one claim on a name, an email or an identity link. issuer,
-// subject and login are a link's, kept so a user's links can be listed without
-// reversing a hash.
-type ClaimRow struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Created       int64                  `protobuf:"varint,1,opt,name=created,proto3" json:"created,omitempty"`
-	Issuer        string                 `protobuf:"bytes,2,opt,name=issuer,proto3" json:"issuer,omitempty"`
-	Subject       string                 `protobuf:"bytes,3,opt,name=subject,proto3" json:"subject,omitempty"`
-	Login         string                 `protobuf:"bytes,4,opt,name=login,proto3" json:"login,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *ClaimRow) Reset() {
-	*x = ClaimRow{}
-	mi := &file_tau_auth_v2_store_proto_msgTypes[0]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *ClaimRow) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*ClaimRow) ProtoMessage() {}
-
-func (x *ClaimRow) ProtoReflect() protoreflect.Message {
-	mi := &file_tau_auth_v2_store_proto_msgTypes[0]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use ClaimRow.ProtoReflect.Descriptor instead.
-func (*ClaimRow) Descriptor() ([]byte, []int) {
-	return file_tau_auth_v2_store_proto_rawDescGZIP(), []int{0}
-}
-
-func (x *ClaimRow) GetCreated() int64 {
-	if x != nil {
-		return x.Created
-	}
-	return 0
-}
-
-func (x *ClaimRow) GetIssuer() string {
-	if x != nil {
-		return x.Issuer
-	}
-	return ""
-}
-
-func (x *ClaimRow) GetSubject() string {
-	if x != nil {
-		return x.Subject
-	}
-	return ""
-}
-
-func (x *ClaimRow) GetLogin() string {
-	if x != nil {
-		return x.Login
-	}
-	return ""
-}
-
-type ProfileRow struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Name          string                 `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
-	Email         string                 `protobuf:"bytes,2,opt,name=email,proto3" json:"email,omitempty"`
-	Local         bool                   `protobuf:"varint,3,opt,name=local,proto3" json:"local,omitempty"`
-	Capabilities  []string               `protobuf:"bytes,4,rep,name=capabilities,proto3" json:"capabilities,omitempty"`
-	Created       int64                  `protobuf:"varint,5,opt,name=created,proto3" json:"created,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *ProfileRow) Reset() {
-	*x = ProfileRow{}
-	mi := &file_tau_auth_v2_store_proto_msgTypes[1]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *ProfileRow) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*ProfileRow) ProtoMessage() {}
-
-func (x *ProfileRow) ProtoReflect() protoreflect.Message {
-	mi := &file_tau_auth_v2_store_proto_msgTypes[1]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use ProfileRow.ProtoReflect.Descriptor instead.
-func (*ProfileRow) Descriptor() ([]byte, []int) {
-	return file_tau_auth_v2_store_proto_rawDescGZIP(), []int{1}
-}
-
-func (x *ProfileRow) GetName() string {
-	if x != nil {
-		return x.Name
-	}
-	return ""
-}
-
-func (x *ProfileRow) GetEmail() string {
-	if x != nil {
-		return x.Email
-	}
-	return ""
-}
-
-func (x *ProfileRow) GetLocal() bool {
-	if x != nil {
-		return x.Local
-	}
-	return false
-}
-
-func (x *ProfileRow) GetCapabilities() []string {
-	if x != nil {
-		return x.Capabilities
-	}
-	return nil
-}
-
-func (x *ProfileRow) GetCreated() int64 {
-	if x != nil {
-		return x.Created
-	}
-	return 0
-}
-
-type RoleRow struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Role          string                 `protobuf:"bytes,1,opt,name=role,proto3" json:"role,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *RoleRow) Reset() {
-	*x = RoleRow{}
-	mi := &file_tau_auth_v2_store_proto_msgTypes[2]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *RoleRow) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*RoleRow) ProtoMessage() {}
-
-func (x *RoleRow) ProtoReflect() protoreflect.Message {
-	mi := &file_tau_auth_v2_store_proto_msgTypes[2]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use RoleRow.ProtoReflect.Descriptor instead.
-func (*RoleRow) Descriptor() ([]byte, []int) {
-	return file_tau_auth_v2_store_proto_rawDescGZIP(), []int{2}
-}
-
-func (x *RoleRow) GetRole() string {
-	if x != nil {
-		return x.Role
-	}
-	return ""
-}
-
-type FlagRow struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Set           bool                   `protobuf:"varint,1,opt,name=set,proto3" json:"set,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *FlagRow) Reset() {
-	*x = FlagRow{}
-	mi := &file_tau_auth_v2_store_proto_msgTypes[3]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *FlagRow) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*FlagRow) ProtoMessage() {}
-
-func (x *FlagRow) ProtoReflect() protoreflect.Message {
-	mi := &file_tau_auth_v2_store_proto_msgTypes[3]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use FlagRow.ProtoReflect.Descriptor instead.
-func (*FlagRow) Descriptor() ([]byte, []int) {
-	return file_tau_auth_v2_store_proto_rawDescGZIP(), []int{3}
-}
-
-func (x *FlagRow) GetSet() bool {
-	if x != nil {
-		return x.Set
-	}
-	return false
-}
-
-// PasswordRow is an argon2id hash. pepper is the id of the pepper it was made
-// with; empty is none.
-type PasswordRow struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Pepper        string                 `protobuf:"bytes,1,opt,name=pepper,proto3" json:"pepper,omitempty"`
-	Time          uint32                 `protobuf:"varint,2,opt,name=time,proto3" json:"time,omitempty"`
-	MemoryKib     uint32                 `protobuf:"varint,3,opt,name=memory_kib,json=memoryKib,proto3" json:"memory_kib,omitempty"`
-	Threads       uint32                 `protobuf:"varint,4,opt,name=threads,proto3" json:"threads,omitempty"`
-	KeyLen        uint32                 `protobuf:"varint,5,opt,name=key_len,json=keyLen,proto3" json:"key_len,omitempty"`
-	Salt          []byte                 `protobuf:"bytes,6,opt,name=salt,proto3" json:"salt,omitempty"`
-	Sum           []byte                 `protobuf:"bytes,7,opt,name=sum,proto3" json:"sum,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *PasswordRow) Reset() {
-	*x = PasswordRow{}
-	mi := &file_tau_auth_v2_store_proto_msgTypes[4]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *PasswordRow) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*PasswordRow) ProtoMessage() {}
-
-func (x *PasswordRow) ProtoReflect() protoreflect.Message {
-	mi := &file_tau_auth_v2_store_proto_msgTypes[4]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use PasswordRow.ProtoReflect.Descriptor instead.
-func (*PasswordRow) Descriptor() ([]byte, []int) {
-	return file_tau_auth_v2_store_proto_rawDescGZIP(), []int{4}
-}
-
-func (x *PasswordRow) GetPepper() string {
-	if x != nil {
-		return x.Pepper
-	}
-	return ""
-}
-
-func (x *PasswordRow) GetTime() uint32 {
-	if x != nil {
-		return x.Time
-	}
-	return 0
-}
-
-func (x *PasswordRow) GetMemoryKib() uint32 {
-	if x != nil {
-		return x.MemoryKib
-	}
-	return 0
-}
-
-func (x *PasswordRow) GetThreads() uint32 {
-	if x != nil {
-		return x.Threads
-	}
-	return 0
-}
-
-func (x *PasswordRow) GetKeyLen() uint32 {
-	if x != nil {
-		return x.KeyLen
-	}
-	return 0
-}
-
-func (x *PasswordRow) GetSalt() []byte {
-	if x != nil {
-		return x.Salt
-	}
-	return nil
-}
-
-func (x *PasswordRow) GetSum() []byte {
-	if x != nil {
-		return x.Sum
-	}
-	return nil
-}
-
 type SessionRow struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	User          string                 `protobuf:"bytes,1,opt,name=user,proto3" json:"user,omitempty"`
@@ -364,7 +36,7 @@ type SessionRow struct {
 
 func (x *SessionRow) Reset() {
 	*x = SessionRow{}
-	mi := &file_tau_auth_v2_store_proto_msgTypes[5]
+	mi := &file_tau_auth_v2_store_proto_msgTypes[0]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -376,7 +48,7 @@ func (x *SessionRow) String() string {
 func (*SessionRow) ProtoMessage() {}
 
 func (x *SessionRow) ProtoReflect() protoreflect.Message {
-	mi := &file_tau_auth_v2_store_proto_msgTypes[5]
+	mi := &file_tau_auth_v2_store_proto_msgTypes[0]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -389,7 +61,7 @@ func (x *SessionRow) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SessionRow.ProtoReflect.Descriptor instead.
 func (*SessionRow) Descriptor() ([]byte, []int) {
-	return file_tau_auth_v2_store_proto_rawDescGZIP(), []int{5}
+	return file_tau_auth_v2_store_proto_rawDescGZIP(), []int{0}
 }
 
 func (x *SessionRow) GetUser() string {
@@ -413,243 +85,28 @@ func (x *SessionRow) GetExpires() int64 {
 	return 0
 }
 
-// ApiKeyRow is an API token, keyed by its id. sum is the SHA-256 of the secret;
-// the secret itself is never stored.
-type ApiKeyRow struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	User          string                 `protobuf:"bytes,1,opt,name=user,proto3" json:"user,omitempty"`
-	Name          string                 `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
-	Sum           []byte                 `protobuf:"bytes,3,opt,name=sum,proto3" json:"sum,omitempty"`
-	Created       int64                  `protobuf:"varint,4,opt,name=created,proto3" json:"created,omitempty"`
-	Expires       int64                  `protobuf:"varint,5,opt,name=expires,proto3" json:"expires,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *ApiKeyRow) Reset() {
-	*x = ApiKeyRow{}
-	mi := &file_tau_auth_v2_store_proto_msgTypes[6]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *ApiKeyRow) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*ApiKeyRow) ProtoMessage() {}
-
-func (x *ApiKeyRow) ProtoReflect() protoreflect.Message {
-	mi := &file_tau_auth_v2_store_proto_msgTypes[6]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use ApiKeyRow.ProtoReflect.Descriptor instead.
-func (*ApiKeyRow) Descriptor() ([]byte, []int) {
-	return file_tau_auth_v2_store_proto_rawDescGZIP(), []int{6}
-}
-
-func (x *ApiKeyRow) GetUser() string {
-	if x != nil {
-		return x.User
-	}
-	return ""
-}
-
-func (x *ApiKeyRow) GetName() string {
-	if x != nil {
-		return x.Name
-	}
-	return ""
-}
-
-func (x *ApiKeyRow) GetSum() []byte {
-	if x != nil {
-		return x.Sum
-	}
-	return nil
-}
-
-func (x *ApiKeyRow) GetCreated() int64 {
-	if x != nil {
-		return x.Created
-	}
-	return 0
-}
-
-func (x *ApiKeyRow) GetExpires() int64 {
-	if x != nil {
-		return x.Expires
-	}
-	return 0
-}
-
-// RevokedRow marks a credential revoked. expires says when the marker may be
-// forgotten, since the credential stops verifying then anyway.
-type RevokedRow struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	At            int64                  `protobuf:"varint,1,opt,name=at,proto3" json:"at,omitempty"`
-	Expires       int64                  `protobuf:"varint,2,opt,name=expires,proto3" json:"expires,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *RevokedRow) Reset() {
-	*x = RevokedRow{}
-	mi := &file_tau_auth_v2_store_proto_msgTypes[7]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *RevokedRow) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*RevokedRow) ProtoMessage() {}
-
-func (x *RevokedRow) ProtoReflect() protoreflect.Message {
-	mi := &file_tau_auth_v2_store_proto_msgTypes[7]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use RevokedRow.ProtoReflect.Descriptor instead.
-func (*RevokedRow) Descriptor() ([]byte, []int) {
-	return file_tau_auth_v2_store_proto_rawDescGZIP(), []int{7}
-}
-
-func (x *RevokedRow) GetAt() int64 {
-	if x != nil {
-		return x.At
-	}
-	return 0
-}
-
-func (x *RevokedRow) GetExpires() int64 {
-	if x != nil {
-		return x.Expires
-	}
-	return 0
-}
-
-// InviteRow is an invite, keyed by the digest of its code.
-type InviteRow struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Id            string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
-	Role          string                 `protobuf:"bytes,2,opt,name=role,proto3" json:"role,omitempty"`
-	Note          string                 `protobuf:"bytes,3,opt,name=note,proto3" json:"note,omitempty"`
-	CreatedBy     string                 `protobuf:"bytes,4,opt,name=created_by,json=createdBy,proto3" json:"created_by,omitempty"`
-	Created       int64                  `protobuf:"varint,5,opt,name=created,proto3" json:"created,omitempty"`
-	Expires       int64                  `protobuf:"varint,6,opt,name=expires,proto3" json:"expires,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *InviteRow) Reset() {
-	*x = InviteRow{}
-	mi := &file_tau_auth_v2_store_proto_msgTypes[8]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *InviteRow) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*InviteRow) ProtoMessage() {}
-
-func (x *InviteRow) ProtoReflect() protoreflect.Message {
-	mi := &file_tau_auth_v2_store_proto_msgTypes[8]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use InviteRow.ProtoReflect.Descriptor instead.
-func (*InviteRow) Descriptor() ([]byte, []int) {
-	return file_tau_auth_v2_store_proto_rawDescGZIP(), []int{8}
-}
-
-func (x *InviteRow) GetId() string {
-	if x != nil {
-		return x.Id
-	}
-	return ""
-}
-
-func (x *InviteRow) GetRole() string {
-	if x != nil {
-		return x.Role
-	}
-	return ""
-}
-
-func (x *InviteRow) GetNote() string {
-	if x != nil {
-		return x.Note
-	}
-	return ""
-}
-
-func (x *InviteRow) GetCreatedBy() string {
-	if x != nil {
-		return x.CreatedBy
-	}
-	return ""
-}
-
-func (x *InviteRow) GetCreated() int64 {
-	if x != nil {
-		return x.Created
-	}
-	return 0
-}
-
-func (x *InviteRow) GetExpires() int64 {
-	if x != nil {
-		return x.Expires
-	}
-	return 0
-}
-
 // PendingRow is a browser sign-in between Authorize and Exchange.
 type PendingRow struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Provider      string                 `protobuf:"bytes,1,opt,name=provider,proto3" json:"provider,omitempty"`
-	Redirect      string                 `protobuf:"bytes,2,opt,name=redirect,proto3" json:"redirect,omitempty"`
-	Verifier      string                 `protobuf:"bytes,3,opt,name=verifier,proto3" json:"verifier,omitempty"`
-	Nonce         string                 `protobuf:"bytes,4,opt,name=nonce,proto3" json:"nonce,omitempty"`
-	Binding       string                 `protobuf:"bytes,5,opt,name=binding,proto3" json:"binding,omitempty"`
-	Invite        string                 `protobuf:"bytes,6,opt,name=invite,proto3" json:"invite,omitempty"`
-	ClientId      string                 `protobuf:"bytes,7,opt,name=client_id,json=clientId,proto3" json:"client_id,omitempty"`
-	Created       int64                  `protobuf:"varint,8,opt,name=created,proto3" json:"created,omitempty"`
-	Expires       int64                  `protobuf:"varint,9,opt,name=expires,proto3" json:"expires,omitempty"`
-	Exchanged     bool                   `protobuf:"varint,10,opt,name=exchanged,proto3" json:"exchanged,omitempty"`
+	state    protoimpl.MessageState `protogen:"open.v1"`
+	Provider string                 `protobuf:"bytes,1,opt,name=provider,proto3" json:"provider,omitempty"`
+	Redirect string                 `protobuf:"bytes,2,opt,name=redirect,proto3" json:"redirect,omitempty"`
+	Verifier string                 `protobuf:"bytes,3,opt,name=verifier,proto3" json:"verifier,omitempty"`
+	Nonce    string                 `protobuf:"bytes,4,opt,name=nonce,proto3" json:"nonce,omitempty"`
+	Binding  string                 `protobuf:"bytes,5,opt,name=binding,proto3" json:"binding,omitempty"`
+	// username is the account the sign-in is for; empty when a signed-in caller
+	// connects the provider.
+	Username      string `protobuf:"bytes,6,opt,name=username,proto3" json:"username,omitempty"`
+	ClientId      string `protobuf:"bytes,7,opt,name=client_id,json=clientId,proto3" json:"client_id,omitempty"`
+	Created       int64  `protobuf:"varint,8,opt,name=created,proto3" json:"created,omitempty"`
+	Expires       int64  `protobuf:"varint,9,opt,name=expires,proto3" json:"expires,omitempty"`
+	Exchanged     bool   `protobuf:"varint,10,opt,name=exchanged,proto3" json:"exchanged,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *PendingRow) Reset() {
 	*x = PendingRow{}
-	mi := &file_tau_auth_v2_store_proto_msgTypes[9]
+	mi := &file_tau_auth_v2_store_proto_msgTypes[1]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -661,7 +118,7 @@ func (x *PendingRow) String() string {
 func (*PendingRow) ProtoMessage() {}
 
 func (x *PendingRow) ProtoReflect() protoreflect.Message {
-	mi := &file_tau_auth_v2_store_proto_msgTypes[9]
+	mi := &file_tau_auth_v2_store_proto_msgTypes[1]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -674,7 +131,7 @@ func (x *PendingRow) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PendingRow.ProtoReflect.Descriptor instead.
 func (*PendingRow) Descriptor() ([]byte, []int) {
-	return file_tau_auth_v2_store_proto_rawDescGZIP(), []int{9}
+	return file_tau_auth_v2_store_proto_rawDescGZIP(), []int{1}
 }
 
 func (x *PendingRow) GetProvider() string {
@@ -712,9 +169,9 @@ func (x *PendingRow) GetBinding() string {
 	return ""
 }
 
-func (x *PendingRow) GetInvite() string {
+func (x *PendingRow) GetUsername() string {
 	if x != nil {
-		return x.Invite
+		return x.Username
 	}
 	return ""
 }
@@ -754,13 +211,14 @@ type DeviceRow struct {
 	Provider      string                 `protobuf:"bytes,1,opt,name=provider,proto3" json:"provider,omitempty"`
 	Interval      int64                  `protobuf:"varint,2,opt,name=interval,proto3" json:"interval,omitempty"`
 	Expires       int64                  `protobuf:"varint,3,opt,name=expires,proto3" json:"expires,omitempty"`
+	Username      string                 `protobuf:"bytes,4,opt,name=username,proto3" json:"username,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *DeviceRow) Reset() {
 	*x = DeviceRow{}
-	mi := &file_tau_auth_v2_store_proto_msgTypes[10]
+	mi := &file_tau_auth_v2_store_proto_msgTypes[2]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -772,7 +230,7 @@ func (x *DeviceRow) String() string {
 func (*DeviceRow) ProtoMessage() {}
 
 func (x *DeviceRow) ProtoReflect() protoreflect.Message {
-	mi := &file_tau_auth_v2_store_proto_msgTypes[10]
+	mi := &file_tau_auth_v2_store_proto_msgTypes[2]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -785,7 +243,7 @@ func (x *DeviceRow) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeviceRow.ProtoReflect.Descriptor instead.
 func (*DeviceRow) Descriptor() ([]byte, []int) {
-	return file_tau_auth_v2_store_proto_rawDescGZIP(), []int{10}
+	return file_tau_auth_v2_store_proto_rawDescGZIP(), []int{2}
 }
 
 func (x *DeviceRow) GetProvider() string {
@@ -809,6 +267,13 @@ func (x *DeviceRow) GetExpires() int64 {
 	return 0
 }
 
+func (x *DeviceRow) GetUsername() string {
+	if x != nil {
+		return x.Username
+	}
+	return ""
+}
+
 // KeyRow is a node's published signing key.
 type KeyRow struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
@@ -821,7 +286,7 @@ type KeyRow struct {
 
 func (x *KeyRow) Reset() {
 	*x = KeyRow{}
-	mi := &file_tau_auth_v2_store_proto_msgTypes[11]
+	mi := &file_tau_auth_v2_store_proto_msgTypes[3]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -833,7 +298,7 @@ func (x *KeyRow) String() string {
 func (*KeyRow) ProtoMessage() {}
 
 func (x *KeyRow) ProtoReflect() protoreflect.Message {
-	mi := &file_tau_auth_v2_store_proto_msgTypes[11]
+	mi := &file_tau_auth_v2_store_proto_msgTypes[3]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -846,7 +311,7 @@ func (x *KeyRow) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use KeyRow.ProtoReflect.Descriptor instead.
 func (*KeyRow) Descriptor() ([]byte, []int) {
-	return file_tau_auth_v2_store_proto_rawDescGZIP(), []int{11}
+	return file_tau_auth_v2_store_proto_rawDescGZIP(), []int{3}
 }
 
 func (x *KeyRow) GetPublic() []byte {
@@ -886,7 +351,7 @@ type ProjectClaimRow struct {
 
 func (x *ProjectClaimRow) Reset() {
 	*x = ProjectClaimRow{}
-	mi := &file_tau_auth_v2_store_proto_msgTypes[12]
+	mi := &file_tau_auth_v2_store_proto_msgTypes[4]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -898,7 +363,7 @@ func (x *ProjectClaimRow) String() string {
 func (*ProjectClaimRow) ProtoMessage() {}
 
 func (x *ProjectClaimRow) ProtoReflect() protoreflect.Message {
-	mi := &file_tau_auth_v2_store_proto_msgTypes[12]
+	mi := &file_tau_auth_v2_store_proto_msgTypes[4]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -911,7 +376,7 @@ func (x *ProjectClaimRow) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ProjectClaimRow.ProtoReflect.Descriptor instead.
 func (*ProjectClaimRow) Descriptor() ([]byte, []int) {
-	return file_tau_auth_v2_store_proto_rawDescGZIP(), []int{12}
+	return file_tau_auth_v2_store_proto_rawDescGZIP(), []int{4}
 }
 
 func (x *ProjectClaimRow) GetAt() int64 {
@@ -954,7 +419,7 @@ type GrantRow struct {
 
 func (x *GrantRow) Reset() {
 	*x = GrantRow{}
-	mi := &file_tau_auth_v2_store_proto_msgTypes[13]
+	mi := &file_tau_auth_v2_store_proto_msgTypes[5]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -966,7 +431,7 @@ func (x *GrantRow) String() string {
 func (*GrantRow) ProtoMessage() {}
 
 func (x *GrantRow) ProtoReflect() protoreflect.Message {
-	mi := &file_tau_auth_v2_store_proto_msgTypes[13]
+	mi := &file_tau_auth_v2_store_proto_msgTypes[5]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -979,7 +444,7 @@ func (x *GrantRow) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GrantRow.ProtoReflect.Descriptor instead.
 func (*GrantRow) Descriptor() ([]byte, []int) {
-	return file_tau_auth_v2_store_proto_rawDescGZIP(), []int{13}
+	return file_tau_auth_v2_store_proto_rawDescGZIP(), []int{5}
 }
 
 func (x *GrantRow) GetRole() string {
@@ -1014,7 +479,7 @@ type GrantRevokedRow struct {
 
 func (x *GrantRevokedRow) Reset() {
 	*x = GrantRevokedRow{}
-	mi := &file_tau_auth_v2_store_proto_msgTypes[14]
+	mi := &file_tau_auth_v2_store_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1026,7 +491,7 @@ func (x *GrantRevokedRow) String() string {
 func (*GrantRevokedRow) ProtoMessage() {}
 
 func (x *GrantRevokedRow) ProtoReflect() protoreflect.Message {
-	mi := &file_tau_auth_v2_store_proto_msgTypes[14]
+	mi := &file_tau_auth_v2_store_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1039,7 +504,7 @@ func (x *GrantRevokedRow) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GrantRevokedRow.ProtoReflect.Descriptor instead.
 func (*GrantRevokedRow) Descriptor() ([]byte, []int) {
-	return file_tau_auth_v2_store_proto_rawDescGZIP(), []int{14}
+	return file_tau_auth_v2_store_proto_rawDescGZIP(), []int{6}
 }
 
 func (x *GrantRevokedRow) GetAt() int64 {
@@ -1056,7 +521,7 @@ func (x *GrantRevokedRow) GetBy() string {
 	return ""
 }
 
-// FrontierRow is how far auth's orgs database had got, each site's highest
+// FrontierRow is how far auth's database had got, each site's highest
 // contiguous sequence number. Every raft snapshot of its group carries one, so a
 // member restored from the snapshot writes only once its database holds as much.
 type FrontierRow struct {
@@ -1068,7 +533,7 @@ type FrontierRow struct {
 
 func (x *FrontierRow) Reset() {
 	*x = FrontierRow{}
-	mi := &file_tau_auth_v2_store_proto_msgTypes[15]
+	mi := &file_tau_auth_v2_store_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1080,7 +545,7 @@ func (x *FrontierRow) String() string {
 func (*FrontierRow) ProtoMessage() {}
 
 func (x *FrontierRow) ProtoReflect() protoreflect.Message {
-	mi := &file_tau_auth_v2_store_proto_msgTypes[15]
+	mi := &file_tau_auth_v2_store_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1093,7 +558,7 @@ func (x *FrontierRow) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FrontierRow.ProtoReflect.Descriptor instead.
 func (*FrontierRow) Descriptor() ([]byte, []int) {
-	return file_tau_auth_v2_store_proto_rawDescGZIP(), []int{15}
+	return file_tau_auth_v2_store_proto_rawDescGZIP(), []int{7}
 }
 
 func (x *FrontierRow) GetSites() map[string]uint64 {
@@ -1107,72 +572,30 @@ var File_tau_auth_v2_store_proto protoreflect.FileDescriptor
 
 const file_tau_auth_v2_store_proto_rawDesc = "" +
 	"\n" +
-	"\x17tau/auth/v2/store.proto\x12\vtau.auth.v2\"l\n" +
-	"\bClaimRow\x12\x18\n" +
-	"\acreated\x18\x01 \x01(\x03R\acreated\x12\x16\n" +
-	"\x06issuer\x18\x02 \x01(\tR\x06issuer\x12\x18\n" +
-	"\asubject\x18\x03 \x01(\tR\asubject\x12\x14\n" +
-	"\x05login\x18\x04 \x01(\tR\x05login\"\x8a\x01\n" +
-	"\n" +
-	"ProfileRow\x12\x12\n" +
-	"\x04name\x18\x01 \x01(\tR\x04name\x12\x14\n" +
-	"\x05email\x18\x02 \x01(\tR\x05email\x12\x14\n" +
-	"\x05local\x18\x03 \x01(\bR\x05local\x12\"\n" +
-	"\fcapabilities\x18\x04 \x03(\tR\fcapabilities\x12\x18\n" +
-	"\acreated\x18\x05 \x01(\x03R\acreated\"\x1d\n" +
-	"\aRoleRow\x12\x12\n" +
-	"\x04role\x18\x01 \x01(\tR\x04role\"\x1b\n" +
-	"\aFlagRow\x12\x10\n" +
-	"\x03set\x18\x01 \x01(\bR\x03set\"\xb1\x01\n" +
-	"\vPasswordRow\x12\x16\n" +
-	"\x06pepper\x18\x01 \x01(\tR\x06pepper\x12\x12\n" +
-	"\x04time\x18\x02 \x01(\rR\x04time\x12\x1d\n" +
-	"\n" +
-	"memory_kib\x18\x03 \x01(\rR\tmemoryKib\x12\x18\n" +
-	"\athreads\x18\x04 \x01(\rR\athreads\x12\x17\n" +
-	"\akey_len\x18\x05 \x01(\rR\x06keyLen\x12\x12\n" +
-	"\x04salt\x18\x06 \x01(\fR\x04salt\x12\x10\n" +
-	"\x03sum\x18\a \x01(\fR\x03sum\"T\n" +
+	"\x17tau/auth/v2/store.proto\x12\vtau.auth.v2\"T\n" +
 	"\n" +
 	"SessionRow\x12\x12\n" +
 	"\x04user\x18\x01 \x01(\tR\x04user\x12\x18\n" +
 	"\acreated\x18\x02 \x01(\x03R\acreated\x12\x18\n" +
-	"\aexpires\x18\x03 \x01(\x03R\aexpires\"y\n" +
-	"\tApiKeyRow\x12\x12\n" +
-	"\x04user\x18\x01 \x01(\tR\x04user\x12\x12\n" +
-	"\x04name\x18\x02 \x01(\tR\x04name\x12\x10\n" +
-	"\x03sum\x18\x03 \x01(\fR\x03sum\x12\x18\n" +
-	"\acreated\x18\x04 \x01(\x03R\acreated\x12\x18\n" +
-	"\aexpires\x18\x05 \x01(\x03R\aexpires\"6\n" +
-	"\n" +
-	"RevokedRow\x12\x0e\n" +
-	"\x02at\x18\x01 \x01(\x03R\x02at\x12\x18\n" +
-	"\aexpires\x18\x02 \x01(\x03R\aexpires\"\x96\x01\n" +
-	"\tInviteRow\x12\x0e\n" +
-	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
-	"\x04role\x18\x02 \x01(\tR\x04role\x12\x12\n" +
-	"\x04note\x18\x03 \x01(\tR\x04note\x12\x1d\n" +
-	"\n" +
-	"created_by\x18\x04 \x01(\tR\tcreatedBy\x12\x18\n" +
-	"\acreated\x18\x05 \x01(\x03R\acreated\x12\x18\n" +
-	"\aexpires\x18\x06 \x01(\x03R\aexpires\"\x97\x02\n" +
+	"\aexpires\x18\x03 \x01(\x03R\aexpires\"\x9b\x02\n" +
 	"\n" +
 	"PendingRow\x12\x1a\n" +
 	"\bprovider\x18\x01 \x01(\tR\bprovider\x12\x1a\n" +
 	"\bredirect\x18\x02 \x01(\tR\bredirect\x12\x1a\n" +
 	"\bverifier\x18\x03 \x01(\tR\bverifier\x12\x14\n" +
 	"\x05nonce\x18\x04 \x01(\tR\x05nonce\x12\x18\n" +
-	"\abinding\x18\x05 \x01(\tR\abinding\x12\x16\n" +
-	"\x06invite\x18\x06 \x01(\tR\x06invite\x12\x1b\n" +
+	"\abinding\x18\x05 \x01(\tR\abinding\x12\x1a\n" +
+	"\busername\x18\x06 \x01(\tR\busername\x12\x1b\n" +
 	"\tclient_id\x18\a \x01(\tR\bclientId\x12\x18\n" +
 	"\acreated\x18\b \x01(\x03R\acreated\x12\x18\n" +
 	"\aexpires\x18\t \x01(\x03R\aexpires\x12\x1c\n" +
 	"\texchanged\x18\n" +
-	" \x01(\bR\texchanged\"]\n" +
+	" \x01(\bR\texchanged\"y\n" +
 	"\tDeviceRow\x12\x1a\n" +
 	"\bprovider\x18\x01 \x01(\tR\bprovider\x12\x1a\n" +
 	"\binterval\x18\x02 \x01(\x03R\binterval\x12\x18\n" +
-	"\aexpires\x18\x03 \x01(\x03R\aexpires\"N\n" +
+	"\aexpires\x18\x03 \x01(\x03R\aexpires\x12\x1a\n" +
+	"\busername\x18\x04 \x01(\tR\busername\"N\n" +
 	"\x06KeyRow\x12\x16\n" +
 	"\x06public\x18\x01 \x01(\fR\x06public\x12\x12\n" +
 	"\x04node\x18\x02 \x01(\tR\x04node\x12\x18\n" +
@@ -1210,33 +633,25 @@ func file_tau_auth_v2_store_proto_rawDescGZIP() []byte {
 	return file_tau_auth_v2_store_proto_rawDescData
 }
 
-var file_tau_auth_v2_store_proto_msgTypes = make([]protoimpl.MessageInfo, 17)
+var file_tau_auth_v2_store_proto_msgTypes = make([]protoimpl.MessageInfo, 9)
 var file_tau_auth_v2_store_proto_goTypes = []any{
-	(*ClaimRow)(nil),        // 0: tau.auth.v2.ClaimRow
-	(*ProfileRow)(nil),      // 1: tau.auth.v2.ProfileRow
-	(*RoleRow)(nil),         // 2: tau.auth.v2.RoleRow
-	(*FlagRow)(nil),         // 3: tau.auth.v2.FlagRow
-	(*PasswordRow)(nil),     // 4: tau.auth.v2.PasswordRow
-	(*SessionRow)(nil),      // 5: tau.auth.v2.SessionRow
-	(*ApiKeyRow)(nil),       // 6: tau.auth.v2.ApiKeyRow
-	(*RevokedRow)(nil),      // 7: tau.auth.v2.RevokedRow
-	(*InviteRow)(nil),       // 8: tau.auth.v2.InviteRow
-	(*PendingRow)(nil),      // 9: tau.auth.v2.PendingRow
-	(*DeviceRow)(nil),       // 10: tau.auth.v2.DeviceRow
-	(*KeyRow)(nil),          // 11: tau.auth.v2.KeyRow
-	(*ProjectClaimRow)(nil), // 12: tau.auth.v2.ProjectClaimRow
-	(*GrantRow)(nil),        // 13: tau.auth.v2.GrantRow
-	(*GrantRevokedRow)(nil), // 14: tau.auth.v2.GrantRevokedRow
-	(*FrontierRow)(nil),     // 15: tau.auth.v2.FrontierRow
-	nil,                     // 16: tau.auth.v2.FrontierRow.SitesEntry
+	(*SessionRow)(nil),      // 0: tau.auth.v2.SessionRow
+	(*PendingRow)(nil),      // 1: tau.auth.v2.PendingRow
+	(*DeviceRow)(nil),       // 2: tau.auth.v2.DeviceRow
+	(*KeyRow)(nil),          // 3: tau.auth.v2.KeyRow
+	(*ProjectClaimRow)(nil), // 4: tau.auth.v2.ProjectClaimRow
+	(*GrantRow)(nil),        // 5: tau.auth.v2.GrantRow
+	(*GrantRevokedRow)(nil), // 6: tau.auth.v2.GrantRevokedRow
+	(*FrontierRow)(nil),     // 7: tau.auth.v2.FrontierRow
+	nil,                     // 8: tau.auth.v2.FrontierRow.SitesEntry
 }
 var file_tau_auth_v2_store_proto_depIdxs = []int32{
-	16, // 0: tau.auth.v2.FrontierRow.sites:type_name -> tau.auth.v2.FrontierRow.SitesEntry
-	1,  // [1:1] is the sub-list for method output_type
-	1,  // [1:1] is the sub-list for method input_type
-	1,  // [1:1] is the sub-list for extension type_name
-	1,  // [1:1] is the sub-list for extension extendee
-	0,  // [0:1] is the sub-list for field type_name
+	8, // 0: tau.auth.v2.FrontierRow.sites:type_name -> tau.auth.v2.FrontierRow.SitesEntry
+	1, // [1:1] is the sub-list for method output_type
+	1, // [1:1] is the sub-list for method input_type
+	1, // [1:1] is the sub-list for extension type_name
+	1, // [1:1] is the sub-list for extension extendee
+	0, // [0:1] is the sub-list for field type_name
 }
 
 func init() { file_tau_auth_v2_store_proto_init() }
@@ -1250,7 +665,7 @@ func file_tau_auth_v2_store_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_tau_auth_v2_store_proto_rawDesc), len(file_tau_auth_v2_store_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   17,
+			NumMessages:   9,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

@@ -94,9 +94,7 @@ func TestTauCIRunFollowsALiveBuild(t *testing.T) {
 	require.NoError(t, err)
 	t.Cleanup(func() { f.Close() })
 	cloud, _ := cloud(t, f, nil)
-	until(t, "login", func() result {
-		return tauIn(f.TokenString()+"\n", "login", "--cloud", cloud, "--sso", f.Host(), "--paste")
-	})
+	signUp(t, cloud, f, "")
 
 	work := t.TempDir()
 	require.NoError(t, copyProject(filepath.Join("..", "..", "..", "instance", "dream", "projects", "with", "function", "wasm"), work))

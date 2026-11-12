@@ -6,6 +6,7 @@ import (
 	"crypto/rand"
 	"crypto/sha256"
 	"crypto/subtle"
+	"database/sql"
 	"encoding/base64"
 	"encoding/hex"
 	"errors"
@@ -135,7 +136,7 @@ func (s *Service) verifyAccess(ctx context.Context, raw string) (principal, erro
 	if err != nil {
 		return principal{}, errUnauthenticated
 	}
-	revoked, err := s.store.revoked(ctx, revokedAccess, c.ID)
+	revoked, err := s.revoked(ctx, revokedAccess, c.ID)
 	if err != nil {
 		return principal{}, connect.NewError(connect.CodeUnavailable, err)
 	}
@@ -145,7 +146,7 @@ func (s *Service) verifyAccess(ctx context.Context, raw string) (principal, erro
 	// THE SESSION IS CHECKED TOO, so retiring one (a sign-out)
 	// ends every access token minted from it, not only the one presented.
 	if c.Session != "" {
-		if revoked, err = s.store.revoked(ctx, revokedSession, c.Session); err != nil {
+		if revoked, err = s.revoked(ctx, revokedSession, c.Session); err != nil {
 			return principal{}, connect.NewError(connect.CodeUnavailable, err)
 		}
 		if revoked {
@@ -179,32 +180,32 @@ func (s *Service) verifyAPIKey(ctx context.Context, raw string) (principal, erro
 	if !ok {
 		return principal{}, errUnauthenticated
 	}
-	var row authv2.ApiKeyRow
-	switch err := s.store.get(ctx, prefixAPIKeys+id, &row); {
+	row, err := s.apiKey(ctx, id)
+	switch {
 	case errors.Is(err, ErrNotFound):
 		return principal{}, errUnauthenticated
 	case err != nil:
 		return principal{}, connect.NewError(connect.CodeUnavailable, err)
 	}
 	sum := sha256.Sum256([]byte(raw))
-	if subtle.ConstantTimeCompare(sum[:], row.Sum) != 1 {
+	if subtle.ConstantTimeCompare(sum[:], row.sum) != 1 {
 		return principal{}, errUnauthenticated
 	}
-	if row.Expires != 0 && s.now().UnixNano() >= row.Expires {
+	if row.expires != 0 && s.now().UnixNano() >= row.expires {
 		return principal{}, errUnauthenticated
 	}
-	revoked, err := s.store.revoked(ctx, revokedAPIKey, id)
+	revoked, err := s.revoked(ctx, revokedAPIKey, id)
 	if err != nil {
 		return principal{}, connect.NewError(connect.CodeUnavailable, err)
 	}
 	if revoked {
 		return principal{}, errUnauthenticated
 	}
-	u, err := s.user(ctx, row.User)
+	u, err := s.user(ctx, row.user)
 	if err == nil && !u.can(capAPIKey) {
 		return principal{}, errUnauthenticated
 	}
-	return principal{user: user{ID: row.User}, tokenID: id, apiKey: true, expires: row.Expires}, nil
+	return principal{user: user{ID: row.user}, tokenID: id, apiKey: true, expires: row.expires}, nil
 }
 
 // session is the live session sid: not expired, not revoked.
@@ -219,7 +220,7 @@ func (s *Service) session(ctx context.Context, sid string) (*authv2.SessionRow, 
 	if s.now().UnixNano() >= row.Expires {
 		return row, errUnauthenticated
 	}
-	revoked, err := s.store.revoked(ctx, revokedSession, sid)
+	revoked, err := s.revoked(ctx, revokedSession, sid)
 	if err != nil {
 		return row, connect.NewError(connect.CodeUnavailable, err)
 	}
@@ -258,7 +259,43 @@ func (s *Service) logout(ctx context.Context, raw string) error {
 		}
 		return err
 	}
-	return s.store.revoke(ctx, revokedSession, d, s.now(), row.Expires)
+	return s.revoke(ctx, revokedSession, d, row.Expires)
+}
+
+// apiKeyRow is an API token as kept: its secret's SHA-256, never the secret.
+type apiKeyRow struct {
+	id, user, name   string
+	sum              []byte
+	created, expires int64
+}
+
+func (r apiKeyRow) proto() *authv2.Token {
+	t := &authv2.Token{Id: r.id, Name: r.name, User: r.user, CreatedUnix: r.created / 1e9}
+	if r.expires != 0 {
+		t.ExpiresUnix = r.expires / 1e9
+	}
+	return t
+}
+
+const apiKeyColumns = `id, user_id, name, sum, created, expires FROM api_keys`
+
+func scanAPIKey(r interface{ Scan(...any) error }) (apiKeyRow, error) {
+	var k apiKeyRow
+	err := r.Scan(&k.id, &k.user, &k.name, &k.sum, &k.created, &k.expires)
+	return k, err
+}
+
+func (s *Service) apiKey(ctx context.Context, id string) (apiKeyRow, error) {
+	if ok, err := s.made(ctx); err != nil {
+		return apiKeyRow{}, err
+	} else if !ok {
+		return apiKeyRow{}, ErrNotFound
+	}
+	k, err := scanAPIKey(s.tables.QueryRowContext(ctx, `SELECT `+apiKeyColumns+` WHERE id = ?`, id))
+	if errors.Is(err, sql.ErrNoRows) {
+		return apiKeyRow{}, ErrNotFound
+	}
+	return k, err
 }
 
 func (s *Service) createAPIKey(ctx context.Context, u user, name string, ttl time.Duration) (*authv2.Token, error) {
@@ -272,62 +309,54 @@ func (s *Service) createAPIKey(ctx context.Context, u user, name string, ttl tim
 	raw := apiKeyPrefix + id + "_" + randomToken()
 	sum := sha256.Sum256([]byte(raw))
 	now := s.now()
-	row := &authv2.ApiKeyRow{User: u.ID, Name: name, Sum: sum[:], Created: now.UnixNano()}
+	k := apiKeyRow{id: id, user: u.ID, name: name, sum: sum[:], created: now.UnixNano()}
 	if ttl > 0 {
-		row.Expires = now.Add(ttl).UnixNano()
+		k.expires = now.Add(ttl).UnixNano()
 	}
-	if err := s.store.put(ctx, prefixAPIKeys+id, row); err != nil {
+	if err := s.tables.Write(ctx, func(tx *sql.Tx) error {
+		_, err := tx.ExecContext(ctx, `INSERT INTO api_keys (id, user_id, name, sum, created, expires) VALUES (?, ?, ?, ?, ?, ?)`, k.id, k.user, k.name, k.sum, k.created, k.expires)
+		return err
+	}); err != nil {
 		return nil, err
 	}
-	if err := s.store.put(ctx, userKey(u.ID, fieldAPIKeys)+"/"+id, &authv2.ClaimRow{Created: row.Created}); err != nil {
-		return nil, err
-	}
-	t := apiKeyProto(id, row)
+	t := k.proto()
 	t.Secret = raw
 	return t, nil
 }
 
-func apiKeyProto(id string, row *authv2.ApiKeyRow) *authv2.Token {
-	t := &authv2.Token{Id: id, Name: row.Name, User: row.User, CreatedUnix: row.Created / 1e9}
-	if row.Expires != 0 {
-		t.ExpiresUnix = row.Expires / 1e9
-	}
-	return t
-}
-
 func (s *Service) listAPIKeys(ctx context.Context, userID string) ([]*authv2.Token, error) {
-	prefix := userKey(userID, fieldAPIKeys) + "/"
-	ids, err := s.store.children(ctx, prefix)
+	if ok, err := s.made(ctx); err != nil || !ok {
+		return nil, err
+	}
+	rows, err := s.tables.QueryContext(ctx, `SELECT `+apiKeyColumns+` WHERE user_id = ?
+		AND NOT EXISTS (SELECT 1 FROM revocations r WHERE r.kind = ? AND r.id = api_keys.id) ORDER BY created, id`, userID, revokedAPIKey)
 	if err != nil {
 		return nil, err
 	}
+	defer rows.Close()
 	var out []*authv2.Token
-	for _, id := range ids {
-		revoked, err := s.store.revoked(ctx, revokedAPIKey, id)
+	for rows.Next() {
+		k, err := scanAPIKey(rows)
 		if err != nil {
 			return nil, err
 		}
-		var row authv2.ApiKeyRow
-		if revoked || s.store.get(ctx, prefixAPIKeys+id, &row) != nil {
-			continue
-		}
-		out = append(out, apiKeyProto(id, &row))
+		out = append(out, k.proto())
 	}
-	return out, nil
+	return out, rows.Err()
 }
 
 // revokeAPIKey revokes an API token; by is who asks, and must own it or be an
 // admin.
 func (s *Service) revokeAPIKey(ctx context.Context, by user, id string) error {
-	var row authv2.ApiKeyRow
-	switch err := s.store.get(ctx, prefixAPIKeys+id, &row); {
+	k, err := s.apiKey(ctx, id)
+	switch {
 	case errors.Is(err, ErrNotFound):
 		return connect.NewError(connect.CodeNotFound, errors.New("auth: no such token"))
 	case err != nil:
 		return err
 	}
-	if row.User != by.ID && by.Role != roleAdmin {
+	if k.user != by.ID && by.Role != roleAdmin {
 		return connect.NewError(connect.CodeNotFound, errors.New("auth: no such token"))
 	}
-	return s.store.revoke(ctx, revokedAPIKey, id, s.now(), row.Expires)
+	return s.revoke(ctx, revokedAPIKey, id, k.expires)
 }

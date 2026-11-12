@@ -97,9 +97,9 @@ func TestLoginRefusals(t *testing.T) {
 func TestLoginPromptsAtATerminal(t *testing.T) {
 	x := newTester(t)
 	x.interactive = true
-	x.prompter.answers = []string{x.f.srv.URL, "password", "root", "hunter2"}
+	x.prompter.answers = []string{x.f.srv.URL, "root", "password", "hunter2"}
 	x.ok("login")
-	require.Equal(t, []string{"Cloud URL (the plm service)", "Sign in with", "User", "Password"}, x.prompter.asked)
+	require.Equal(t, []string{"Cloud URL (the plm service)", "User", "Sign in with", "Password"}, x.prompter.asked)
 }
 
 func TestInitValidateViews(t *testing.T) {

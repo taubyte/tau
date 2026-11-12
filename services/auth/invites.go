@@ -2,6 +2,7 @@ package auth
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"time"
 
@@ -10,16 +11,13 @@ import (
 	authv2 "github.com/taubyte/tau/pkg/proto/gen/tau/auth/v2"
 )
 
-// invites.go is how someone becomes a user on an invite-only cloud.
+// invites.go is how someone gets an account on an invite-only cloud.
 //
-// AN INVITE IS A BEARER CODE FOR A ROLE, keyed by the digest of the code, and
-// it is not bound to an email: a forge's email is whatever its user set
-// public, and binding an invite to one would trust it. Redeeming one writes a
-// marker per redeeming user and the invite is refused once any marker exists.
-// That guard is a read before a write, so two sign-ins on two nodes in the same
-// instant can both redeem one invite; each becomes a user of the invite's
-// role, which is what the admin handed out the code for. An admin who needs a
-// code to admit exactly one person deletes it once it is used.
+// AN INVITE IS A BEARER CODE FOR A ROLE, kept by the digest of the code, and it is
+// not bound to an email: an address no one has confirmed yet (D104) says where to
+// write, not who someone is. Sign-up redeems it in the transaction that makes the
+// account, on the one node that writes auth's database, so a code makes one
+// account. An admin who hands out a code deletes it once it is not wanted.
 
 const inviteCodePrefix = "taui_"
 
@@ -32,65 +30,75 @@ func (s *Service) createInvite(ctx context.Context, by user, role string, ttl ti
 	}
 	code := inviteCodePrefix + randomToken()
 	now := s.now()
-	row := &authv2.InviteRow{Id: digest(code)[:apiKeyIDLen], Role: role, Note: note, CreatedBy: by.ID, Created: now.UnixNano(), Expires: now.Add(ttl).UnixNano()}
-	if err := s.store.put(ctx, prefixInvites+row.Id, row); err != nil {
+	inv := invite{id: digest(code)[:apiKeyIDLen], role: role, note: note, by: by.ID, expires: now.Add(ttl).UnixNano()}
+	if err := s.tables.Write(ctx, func(tx *sql.Tx) error {
+		_, err := tx.ExecContext(ctx, `INSERT INTO invites (id, role, note, created_by, created, expires, redeemed_by) VALUES (?, ?, ?, ?, ?, ?, '')`,
+			inv.id, inv.role, inv.note, inv.by, now.UnixNano(), inv.expires)
+		return err
+	}); err != nil {
 		return nil, err
 	}
-	p := inviteProto(row)
+	p := inv.proto()
 	p.Code = code
 	return p, nil
 }
 
-func inviteProto(r *authv2.InviteRow) *authv2.Invite {
-	p := &authv2.Invite{Id: r.Id, Role: authv2.Role_ROLE_MEMBER, ExpiresUnix: r.Expires / 1e9, Note: r.Note, CreatedBy: r.CreatedBy}
-	if r.Role == roleAdmin {
+type invite struct {
+	id, role, note, by string
+	expires            int64
+}
+
+func (inv invite) proto() *authv2.Invite {
+	p := &authv2.Invite{Id: inv.id, Role: authv2.Role_ROLE_MEMBER, ExpiresUnix: inv.expires / 1e9, Note: inv.note, CreatedBy: inv.by}
+	if inv.role == roleAdmin {
 		p.Role = authv2.Role_ROLE_ADMIN
 	}
 	return p
 }
 
-func (s *Service) invite(ctx context.Context, code string) (*authv2.InviteRow, error) {
+// redeem spends the invite code names within tx, which makes the account it is
+// for, and is the role it gives. A code that is unknown, expired or spent is
+// ErrNotFound.
+func (s *Service) redeem(ctx context.Context, tx *sql.Tx, code, userID string) (string, error) {
 	if code == "" {
-		return nil, ErrNotFound
+		return "", ErrNotFound
 	}
 	id := digest(code)[:apiKeyIDLen]
-	row := new(authv2.InviteRow)
-	if err := s.store.get(ctx, prefixInvites+id, row); err != nil {
-		return nil, err
+	var role string
+	err := tx.QueryRowContext(ctx, `SELECT role FROM invites WHERE id = ? AND redeemed_by = '' AND expires > ?`, id, s.now().UnixNano()).Scan(&role)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", ErrNotFound
 	}
-	if s.now().UnixNano() >= row.Expires {
-		return nil, ErrNotFound
-	}
-	used, err := s.store.children(ctx, prefixInvites+id+"/redeemed/")
 	if err != nil {
-		return nil, err
+		return "", err
 	}
-	if len(used) > 0 {
-		return nil, ErrNotFound
-	}
-	return row, nil
-}
-
-func (s *Service) redeem(ctx context.Context, row *authv2.InviteRow, userID string) error {
-	return s.store.put(ctx, prefixInvites+row.Id+"/redeemed/"+userID, &authv2.ClaimRow{Created: s.now().UnixNano()})
+	_, err = tx.ExecContext(ctx, `UPDATE invites SET redeemed_by = ? WHERE id = ?`, userID, id)
+	return role, err
 }
 
 func (s *Service) listInvites(ctx context.Context) ([]*authv2.Invite, error) {
-	ids, err := s.store.children(ctx, prefixInvites)
+	if ok, err := s.made(ctx); err != nil || !ok {
+		return nil, err
+	}
+	rows, err := s.tables.QueryContext(ctx, `SELECT id, role, note, created_by, expires FROM invites ORDER BY created, id`)
 	if err != nil {
 		return nil, err
 	}
+	defer rows.Close()
 	var out []*authv2.Invite
-	for _, id := range ids {
-		row := new(authv2.InviteRow)
-		if err := s.store.get(ctx, prefixInvites+id, row); err != nil {
-			continue
+	for rows.Next() {
+		var inv invite
+		if err := rows.Scan(&inv.id, &inv.role, &inv.note, &inv.by, &inv.expires); err != nil {
+			return nil, err
 		}
-		out = append(out, inviteProto(row))
+		out = append(out, inv.proto())
 	}
-	return out, nil
+	return out, rows.Err()
 }
 
 func (s *Service) deleteInvite(ctx context.Context, id string) error {
-	return s.store.del(ctx, prefixInvites+id)
+	return s.tables.Write(ctx, func(tx *sql.Tx) error {
+		_, err := tx.ExecContext(ctx, `DELETE FROM invites WHERE id = ?`, id)
+		return err
+	})
 }

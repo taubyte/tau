@@ -89,6 +89,22 @@ func (h *sessionHandler) Login(ctx context.Context, req *connect.Request[authv2.
 	return connect.NewResponse(&authv2.SignedIn{Session: sess}), nil
 }
 
+// SignUp makes an account and signs it in (D83, D84).
+func (h *sessionHandler) SignUp(ctx context.Context, req *connect.Request[authv2.SignUpRequest]) (*connect.Response[authv2.SignedIn], error) {
+	if res, sent, err := onLeader(ctx, h.s, req, authv2connect.NewSessionServiceClient, authv2connect.SessionServiceClient.SignUp); sent {
+		return res, err
+	}
+	u, err := h.s.signUp(ctx, req.Msg)
+	if err != nil {
+		return nil, err
+	}
+	sess, err := h.s.issue(ctx, u)
+	if err != nil {
+		return nil, err
+	}
+	return connect.NewResponse(&authv2.SignedIn{Session: sess}), nil
+}
+
 func (h *sessionHandler) Refresh(ctx context.Context, req *connect.Request[authv2.RefreshRequest]) (*connect.Response[authv2.SignedIn], error) {
 	sess, err := h.s.refresh(ctx, req.Msg.GetRefreshToken())
 	if err != nil {
@@ -98,13 +114,16 @@ func (h *sessionHandler) Refresh(ctx context.Context, req *connect.Request[authv
 }
 
 func (h *sessionHandler) Logout(ctx context.Context, req *connect.Request[authv2.LogoutRequest]) (*connect.Response[authv2.LogoutResponse], error) {
+	if res, sent, err := onLeader(ctx, h.s, req, authv2connect.NewSessionServiceClient, authv2connect.SessionServiceClient.Logout); sent {
+		return res, err
+	}
 	// The access token the call carries is revoked too, when it has one.
 	if p, err := h.s.caller(ctx, req.Header()); err == nil && !p.apiKey {
-		if err := h.s.store.revoke(ctx, revokedAccess, p.tokenID, h.s.now(), p.expires); err != nil {
+		if err := h.s.revoke(ctx, revokedAccess, p.tokenID, p.expires); err != nil {
 			return nil, err
 		}
 		if p.session != "" {
-			if err := h.s.store.revoke(ctx, revokedSession, p.session, h.s.now(), h.s.now().Add(h.s.cfg.RefreshTTL).UnixNano()); err != nil {
+			if err := h.s.revoke(ctx, revokedSession, p.session, h.s.now().Add(h.s.cfg.RefreshTTL).UnixNano()); err != nil {
 				return nil, err
 			}
 		}
@@ -123,7 +142,16 @@ func (h *sessionHandler) Authorize(ctx context.Context, req *connect.Request[aut
 	return connect.NewResponse(resp), nil
 }
 
+// connecting reports whether a forge sign-in is made by a signed-in caller, which
+// links the forge account to them: a write.
+func connecting(h http.Header) bool { return h.Get("Authorization") != "" }
+
 func (h *sessionHandler) Exchange(ctx context.Context, req *connect.Request[authv2.ExchangeRequest]) (*connect.Response[authv2.SignedIn], error) {
+	if connecting(req.Header()) {
+		if res, sent, err := onLeader(ctx, h.s, req, authv2connect.NewSessionServiceClient, authv2connect.SessionServiceClient.Exchange); sent {
+			return res, err
+		}
+	}
 	as, err := h.s.signedIn(ctx, req.Header())
 	if err != nil {
 		return nil, err
@@ -144,6 +172,11 @@ func (h *sessionHandler) DeviceStart(ctx context.Context, req *connect.Request[a
 }
 
 func (h *sessionHandler) DevicePoll(ctx context.Context, req *connect.Request[authv2.DevicePollRequest]) (*connect.Response[authv2.DevicePollResponse], error) {
+	if connecting(req.Header()) {
+		if res, sent, err := onLeader(ctx, h.s, req, authv2connect.NewSessionServiceClient, authv2connect.SessionServiceClient.DevicePoll); sent {
+			return res, err
+		}
+	}
 	as, err := h.s.signedIn(ctx, req.Header())
 	if err != nil {
 		return nil, err
@@ -159,11 +192,16 @@ func (h *sessionHandler) Pasted(ctx context.Context, req *connect.Request[authv2
 	if req.Msg.GetToken() == "" {
 		return nil, invalid("no token")
 	}
+	if connecting(req.Header()) {
+		if res, sent, err := onLeader(ctx, h.s, req, authv2connect.NewSessionServiceClient, authv2connect.SessionServiceClient.Pasted); sent {
+			return res, err
+		}
+	}
 	as, err := h.s.signedIn(ctx, req.Header())
 	if err != nil {
 		return nil, err
 	}
-	signed, err := h.s.signInForge(ctx, as, req.Msg.GetProvider(), &oauth2.Token{AccessToken: req.Msg.GetToken()}, req.Msg.GetInvite())
+	signed, err := h.s.signInForge(ctx, as, req.Msg.GetProvider(), &oauth2.Token{AccessToken: req.Msg.GetToken()}, req.Msg.GetUsername())
 	if err != nil {
 		return nil, err
 	}
@@ -259,6 +297,9 @@ func role(r authv2.Role) string {
 }
 
 func (h *userHandler) CreateUser(ctx context.Context, req *connect.Request[authv2.CreateUserRequest]) (*connect.Response[authv2.User], error) {
+	if res, sent, err := onLeader(ctx, h.s, req, authv2connect.NewUserServiceClient, authv2connect.UserServiceClient.CreateUser); sent {
+		return res, err
+	}
 	if _, err := h.as(ctx, req.Header(), true); err != nil {
 		return nil, err
 	}
@@ -285,19 +326,17 @@ func (h *userHandler) CreateUser(ctx context.Context, req *connect.Request[authv
 	} else if m.GetPassword() != "" {
 		return nil, invalid("a user without the login capability has no password")
 	}
-	u, err := h.s.create(ctx, newUser{Name: m.GetName(), Email: m.GetEmail(), Role: role(m.GetRole()), Local: true, Caps: caps, Claim: true})
+	u, err := h.s.create(ctx, newUser{Name: m.GetName(), Email: m.GetEmail(), Role: role(m.GetRole()), Caps: caps, Password: m.GetPassword()})
 	if err != nil {
 		return nil, err
-	}
-	if login {
-		if err := h.s.setPassword(ctx, u.ID, m.GetPassword()); err != nil {
-			return nil, err
-		}
 	}
 	return h.reply(ctx, u.ID)
 }
 
 func (h *userHandler) DeleteUser(ctx context.Context, req *connect.Request[authv2.UserRequest]) (*connect.Response[authv2.Empty], error) {
+	if res, sent, err := onLeader(ctx, h.s, req, authv2connect.NewUserServiceClient, authv2connect.UserServiceClient.DeleteUser); sent {
+		return res, err
+	}
 	if _, err := h.as(ctx, req.Header(), true); err != nil {
 		return nil, err
 	}
@@ -315,6 +354,9 @@ func (h *userHandler) DeleteUser(ctx context.Context, req *connect.Request[authv
 }
 
 func (h *userHandler) SetRole(ctx context.Context, req *connect.Request[authv2.SetRoleRequest]) (*connect.Response[authv2.User], error) {
+	if res, sent, err := onLeader(ctx, h.s, req, authv2connect.NewUserServiceClient, authv2connect.UserServiceClient.SetRole); sent {
+		return res, err
+	}
 	if _, err := h.as(ctx, req.Header(), true); err != nil {
 		return nil, err
 	}
@@ -325,13 +367,16 @@ func (h *userHandler) SetRole(ctx context.Context, req *connect.Request[authv2.S
 	if u.Builtin {
 		return nil, errBuiltin
 	}
-	if err := h.s.store.put(ctx, userKey(u.ID, fieldRole), &authv2.RoleRow{Role: role(req.Msg.GetRole())}); err != nil {
+	if err := h.s.setField(ctx, u.ID, "role", role(req.Msg.GetRole())); err != nil {
 		return nil, err
 	}
 	return h.reply(ctx, u.ID)
 }
 
 func (h *userHandler) SetDisabled(ctx context.Context, req *connect.Request[authv2.SetDisabledRequest]) (*connect.Response[authv2.User], error) {
+	if res, sent, err := onLeader(ctx, h.s, req, authv2connect.NewUserServiceClient, authv2connect.UserServiceClient.SetDisabled); sent {
+		return res, err
+	}
 	if _, err := h.as(ctx, req.Header(), true); err != nil {
 		return nil, err
 	}
@@ -342,13 +387,16 @@ func (h *userHandler) SetDisabled(ctx context.Context, req *connect.Request[auth
 	if u.Builtin {
 		return nil, errBuiltin
 	}
-	if err := h.s.store.put(ctx, userKey(u.ID, fieldDisabled), &authv2.FlagRow{Set: req.Msg.GetDisabled()}); err != nil {
+	if err := h.s.setField(ctx, u.ID, "disabled", req.Msg.GetDisabled()); err != nil {
 		return nil, err
 	}
 	return h.reply(ctx, u.ID)
 }
 
 func (h *userHandler) SetPassword(ctx context.Context, req *connect.Request[authv2.SetPasswordRequest]) (*connect.Response[authv2.Empty], error) {
+	if res, sent, err := onLeader(ctx, h.s, req, authv2connect.NewUserServiceClient, authv2connect.UserServiceClient.SetPassword); sent {
+		return res, err
+	}
 	id := req.Msg.GetId()
 	me, err := h.as(ctx, req.Header(), id != "")
 	if err != nil {
@@ -365,7 +413,7 @@ func (h *userHandler) SetPassword(ctx context.Context, req *connect.Request[auth
 		return nil, errBuiltin
 	}
 	if !u.can(capLogin) {
-		return nil, connect.NewError(connect.CodeFailedPrecondition, errors.New("auth: that user signs in through a provider and has no password"))
+		return nil, connect.NewError(connect.CodeFailedPrecondition, errors.New("auth: that user may not sign in with a password"))
 	}
 	if err := h.s.setPassword(ctx, u.ID, req.Msg.GetPassword()); err != nil {
 		return nil, err
@@ -374,6 +422,9 @@ func (h *userHandler) SetPassword(ctx context.Context, req *connect.Request[auth
 }
 
 func (h *userHandler) CreateInvite(ctx context.Context, req *connect.Request[authv2.CreateInviteRequest]) (*connect.Response[authv2.Invite], error) {
+	if res, sent, err := onLeader(ctx, h.s, req, authv2connect.NewUserServiceClient, authv2connect.UserServiceClient.CreateInvite); sent {
+		return res, err
+	}
 	me, err := h.as(ctx, req.Header(), true)
 	if err != nil {
 		return nil, err
@@ -397,6 +448,9 @@ func (h *userHandler) ListInvites(ctx context.Context, req *connect.Request[auth
 }
 
 func (h *userHandler) DeleteInvite(ctx context.Context, req *connect.Request[authv2.UserRequest]) (*connect.Response[authv2.Empty], error) {
+	if res, sent, err := onLeader(ctx, h.s, req, authv2connect.NewUserServiceClient, authv2connect.UserServiceClient.DeleteInvite); sent {
+		return res, err
+	}
 	if _, err := h.as(ctx, req.Header(), true); err != nil {
 		return nil, err
 	}
@@ -407,6 +461,9 @@ func (h *userHandler) DeleteInvite(ctx context.Context, req *connect.Request[aut
 }
 
 func (h *userHandler) CreateToken(ctx context.Context, req *connect.Request[authv2.CreateTokenRequest]) (*connect.Response[authv2.Token], error) {
+	if res, sent, err := onLeader(ctx, h.s, req, authv2connect.NewUserServiceClient, authv2connect.UserServiceClient.CreateToken); sent {
+		return res, err
+	}
 	forUser := req.Msg.GetUser()
 	me, err := h.as(ctx, req.Header(), forUser != "")
 	if err != nil {
@@ -444,6 +501,9 @@ func (h *userHandler) ListTokens(ctx context.Context, req *connect.Request[authv
 }
 
 func (h *userHandler) RevokeToken(ctx context.Context, req *connect.Request[authv2.RevokeTokenRequest]) (*connect.Response[authv2.Empty], error) {
+	if res, sent, err := onLeader(ctx, h.s, req, authv2connect.NewUserServiceClient, authv2connect.UserServiceClient.RevokeToken); sent {
+		return res, err
+	}
 	me, err := h.as(ctx, req.Header(), false)
 	if err != nil {
 		return nil, err

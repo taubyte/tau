@@ -126,25 +126,20 @@ message Connection {
   repeated string scopes = 5;
   // refreshable is whether the credential carries a refresh token.
   bool refreshable = 6;
-  // sign_in is whether signing in with this forge account signs in as the
-  // caller. Connecting an account another user is linked to neither moves
-  // that link nor switches who the caller is.
+  // sign_in is whether this forge account stands in for the caller's password.
   SignInLink sign_in = 7;
 }
 
-// SignInLink is who a forge account signs in as, on this cloud.
-//
-// "LINKED FIRST" IS A DETERMINISTIC WINNER, not wall-clock arrival: two users
-// claiming one forge account concurrently on two nodes each write their own
-// claim, and every node resolves them the same way — earliest claim
-// timestamp, then lowest user id (services/auth/store.go winner).
+// SignInLink is whether a forge account signs in to an account on this cloud.
+// A sign-in always names the account (D103): one forge account may be linked to
+// several, and stands in for the password of each.
 enum SignInLink {
-  // SIGN_IN_LINK_NONE: no user is linked to the account.
+  // SIGN_IN_LINK_NONE: no account is linked to it.
   SIGN_IN_LINK_NONE = 0;
-  // SIGN_IN_LINK_THIS_USER: signing in with the account is this user.
+  // SIGN_IN_LINK_THIS_USER: it signs in to the caller's account, and perhaps
+  // others.
   SIGN_IN_LINK_THIS_USER = 1;
-  // SIGN_IN_LINK_OTHER_USER: signing in with the account is another user,
-  // who holds the link.
+  // SIGN_IN_LINK_OTHER_USER: it signs in to other accounts, not the caller's.
   SIGN_IN_LINK_OTHER_USER = 2;
 }
 
@@ -203,8 +198,20 @@ message ProvidersResponse {
 }
 
 message LoginRequest {
+  // name is the username.
   string name = 1;
   string password = 2;
+}
+
+// SignUpRequest makes an account (D83, D84): a username, unique in the cloud and
+// never changing, which is also the name of the account's personal org; a
+// password; an email, optional until it can be confirmed (D104); and an invite,
+// unless the cloud's sign-up is open.
+message SignUpRequest {
+  string username = 1;
+  string password = 2;
+  string email = 3;
+  string invite = 4;
 }
 
 message RefreshRequest {
@@ -228,8 +235,11 @@ message AuthorizeRequest {
   // client. Exchange refuses a code whose redeemer cannot show the verifier,
   // so an intercepted callback cannot be redeemed by someone else.
   string binding_challenge = 3;
-  // invite is a code that lets a first sign-in create its user.
-  string invite = 4;
+  reserved 4;
+  // username is the account the sign-in is for (D103): the provider stands in
+  // for its password, and only for an account it was linked to. It is empty when
+  // a signed-in caller connects the provider to their own account.
+  string username = 5;
 }
 
 message AuthorizeResponse {
@@ -248,6 +258,8 @@ message ExchangeRequest {
 
 message DeviceStartRequest {
   string provider = 1;
+  // username is the account the sign-in is for, as in AuthorizeRequest.
+  string username = 2;
 }
 
 message DeviceStartResponse {
@@ -262,8 +274,7 @@ message DeviceStartResponse {
 message DevicePollRequest {
   string provider = 1;
   string device_code = 2;
-  string invite = 3;
-  reserved 4;
+  reserved 3, 4;
 }
 
 message DevicePollResponse {
@@ -277,8 +288,9 @@ message DevicePollResponse {
 message PastedRequest {
   string provider = 1;
   string token = 2;
-  string invite = 3;
-  reserved 4;
+  reserved 3, 4;
+  // username is the account the sign-in is for, as in AuthorizeRequest.
+  string username = 5;
 }
 
 message WhoamiRequest {}
@@ -296,8 +308,9 @@ message RenewRequest {
 //
 // CONNECTING A FORGE is a forge sign-in (Exchange, DevicePoll, Pasted) made
 // while carrying a tau token: the answer has no session, only the forge
-// credential and its connection, and links the forge account to the caller
-// when no user holds it. The caller's session is untouched.
+// credential and its connection, and links the forge account to the caller,
+// whichever other accounts it is linked to (D103). The caller's session is
+// untouched.
 //
 // THE FORGE CREDENTIAL IS THE CLIENT'S. Every forge sign-in returns it, and
 // the client acts at the forge itself; Renew refreshes it through this
@@ -309,6 +322,7 @@ message RenewRequest {
 service SessionService {
   rpc Providers(ProvidersRequest) returns (ProvidersResponse);
   rpc Login(LoginRequest) returns (SignedIn);
+  rpc SignUp(SignUpRequest) returns (SignedIn);
   rpc Refresh(RefreshRequest) returns (SignedIn);
   rpc Logout(LogoutRequest) returns (LogoutResponse);
   rpc Authorize(AuthorizeRequest) returns (AuthorizeResponse);

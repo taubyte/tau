@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"connectrpc.com/connect"
+	"github.com/samyfodil/musql/replication"
 	"github.com/stretchr/testify/require"
 
 	"github.com/taubyte/tau/core/kvdb"
@@ -89,19 +90,18 @@ func TestUsersIdentityAdmits(t *testing.T) {
 	require.Contains(t, a.GetReason(), "sign in again")
 
 	// A forge identity linked to a user is admitted without a tau token.
-	u, err := f.s.create(ctx, newUser{Name: "alice"})
-	require.NoError(t, err)
-	require.NoError(t, f.s.link(ctx, u.ID, f.forge.host, "42", "alice"))
+	f.forge.give("tok", identity("42", "alice"))
+	f.linkedAccount("alice", "tok")
 	require.True(t, admit(&authv2.Caller{Forge: f.forge.host, Subject: "42"}).GetAdmitted())
 
 	// Open sign-up admits anyone the forge vouched for.
 	f.s.cfg.SignUp = SignUpOpen
 	require.True(t, admit(&authv2.Caller{Forge: f.forge.host, Subject: "99"}).GetAdmitted())
 
-	// A store that cannot answer is an error, never a refusal.
+	// A database that cannot answer is an error, never a refusal.
 	f.s.cfg.SignUp = SignUpInvite
-	f.s.store.db = &failing{Instance: f.db, fail: true}
-	_, err = f.identity().Admit(ctx, req(&authv2.Caller{Forge: f.forge.host, Subject: "77"}, ""))
+	require.NoError(t, f.s.db.db.Close())
+	_, err := f.identity().Admit(ctx, req(&authv2.Caller{Forge: f.forge.host, Subject: "77"}, ""))
 	require.Error(t, err)
 	_, err = f.identity().Admit(ctx, req(&authv2.Caller{Forge: f.forge.host, Subject: "77", Token: "tau_000000000000000000000000_x"}, ""))
 	require.Error(t, err)
@@ -148,6 +148,8 @@ func (f *failing) List(ctx context.Context, p string) ([]string, error) {
 	return f.Instance.List(ctx, p)
 }
 
+// What auth keeps fails as the store it is kept in fails: an error, never an
+// answer made up from nothing.
 func TestStoreOutagesAreErrors(t *testing.T) {
 	f := newFx(t, func(c *Config) { c.SignUp = SignUpOpen })
 	ctx := t.Context()
@@ -161,25 +163,23 @@ func TestStoreOutagesAreErrors(t *testing.T) {
 	inv, err := f.users().CreateInvite(ctx, req(&authv2.CreateInviteRequest{}, admin))
 	require.NoError(t, err)
 	f.forge.give("tok", identity("5", "eve"))
+	f.linkedAccount("eve", "tok")
 	v, c := binding()
-	az, err := f.sessions().Authorize(ctx, req(&authv2.AuthorizeRequest{Provider: f.forge.host, RedirectUri: loopback, BindingChallenge: c}, ""))
+	az, err := f.sessions().Authorize(ctx, req(&authv2.AuthorizeRequest{Provider: f.forge.host, RedirectUri: loopback, BindingChallenge: c, Username: "eve"}, ""))
 	require.NoError(t, err)
 	cd, state := f.forge.approve(az.Msg.GetUrl(), "tok")
-	dev, err := f.sessions().DeviceStart(ctx, req(&authv2.DeviceStartRequest{Provider: f.forge.host}, ""))
+	dev, err := f.sessions().DeviceStart(ctx, req(&authv2.DeviceStartRequest{Provider: f.forge.host, Username: "eve"}, ""))
 	require.NoError(t, err)
 
-	db := &failing{Instance: f.db}
-	f.s.store.db, f.db = db, db
+	kv := &failing{Instance: f.db}
+	f.s.store.db, f.db = kv, kv
 	other := f.peer()
 
-	calls := map[string]func() error{
+	// Sessions, sign-ins in flight and node keys are kept in kvdb.
+	kv.fail = true
+	for name, call := range map[string]func() error{
 		"login": func() error {
 			_, err := f.sessions().Login(ctx, req(&authv2.LoginRequest{Name: "dev", Password: "dev password"}, ""))
-			return err
-		},
-		"whoami": func() error { _, err := f.sessions().Whoami(ctx, req(&authv2.WhoamiRequest{}, tok)); return err },
-		"api key": func() error {
-			_, err := f.identity().Verify(ctx, req(&authv2.VerifyRequest{Token: api.Msg.GetSecret()}, ""))
 			return err
 		},
 		"refresh": func() error {
@@ -207,50 +207,39 @@ func TestStoreOutagesAreErrors(t *testing.T) {
 			return err
 		},
 		"pasted": func() error {
-			_, err := f.sessions().Pasted(ctx, req(&authv2.PastedRequest{Provider: f.forge.host, Token: "tok", Invite: inv.Msg.GetCode()}, ""))
+			_, err := f.sessions().Pasted(ctx, req(&authv2.PastedRequest{Provider: f.forge.host, Token: "tok", Username: "eve"}, ""))
 			return err
 		},
-		"list users": func() error { _, err := f.users().ListUsers(ctx, req(&authv2.ListUsersRequest{}, admin)); return err },
 		"sign a fresh key": func() error {
 			_, err := (&sessionHandler{other}).Login(ctx, req(&authv2.LoginRequest{Name: "root", Password: f.adminP}, ""))
 			return err
 		},
-		"pepper by name": func() error {
-			_, err := f.s.keys.PepperNamed(ctx, "not-a-pepper")
-			return err
-		},
-		"list invites": func() error { _, err := f.s.listInvites(ctx); return err },
-		"list keys":    func() error { _, err := f.s.listAPIKeys(ctx, u.GetId()); return err },
-		"revoke key":   func() error { return f.s.revokeAPIKey(ctx, user{ID: u.GetId()}, api.Msg.GetId()) },
-		"remove":       func() error { return f.s.remove(ctx, user{ID: u.GetId(), Name: "dev", Local: true}) },
-		"list":         func() error { _, err := f.s.list(ctx); return err },
-		"links":        func() error { _, err := f.s.links(ctx, u.GetId()); return err },
-		"create": func() error {
-			_, err := f.s.create(ctx, newUser{Name: "new", Claim: true})
-			return err
-		},
-		"by name": func() error { _, err := f.s.byName(ctx, "dev"); return err },
-		"user":    func() error { _, err := f.s.user(ctx, u.GetId()); return err },
-	}
-	db.fail = true
-	for name, call := range calls {
+	} {
 		require.Error(t, call(), name)
 	}
+	kv.fail = false
 
-	// Reads answer, writes do not.
-	db.fail, db.failPuts = false, true
+	// A node that may not write auth's database yet answers its reads, and refuses
+	// its writes: here, one restored from a snapshot its database does not hold.
+	behind := replication.VersionVector{"a site it has not heard from": 1}
+	f.s.db.quorum.need.Store(&behind)
 	for name, call := range map[string]func() error{
-		"login": calls["login"],
+		"whoami":     func() error { _, err := f.sessions().Whoami(ctx, req(&authv2.WhoamiRequest{}, tok)); return err },
+		"list users": func() error { _, err := f.users().ListUsers(ctx, req(&authv2.ListUsersRequest{}, admin)); return err },
+	} {
+		require.NoError(t, call(), name)
+	}
+	for name, call := range map[string]func() error{
 		"create": func() error {
-			_, err := f.s.create(ctx, newUser{Name: "new", Email: "n@x", Role: roleAdmin, Claim: true})
+			_, err := f.s.create(ctx, newUser{Name: "new", Email: "n@x", Role: roleAdmin})
 			return err
 		},
 		"set role": func() error {
-			_, err := f.users().SetRole(ctx, req(&authv2.SetRoleRequest{Id: u.GetId()}, admin))
+			_, err := f.users().SetRole(ctx, req(&authv2.SetRoleRequest{Id: u.GetId(), Role: authv2.Role_ROLE_ADMIN}, admin))
 			return err
 		},
 		"set disabled": func() error {
-			_, err := f.users().SetDisabled(ctx, req(&authv2.SetDisabledRequest{Id: u.GetId()}, admin))
+			_, err := f.users().SetDisabled(ctx, req(&authv2.SetDisabledRequest{Id: u.GetId(), Disabled: true}, admin))
 			return err
 		},
 		"delete user": func() error {
@@ -277,12 +266,46 @@ func TestStoreOutagesAreErrors(t *testing.T) {
 			_, err := f.users().RevokeToken(ctx, req(&authv2.RevokeTokenRequest{Id: api.Msg.GetId()}, tok))
 			return err
 		},
-		"logout":    calls["logout"],
-		"authorize": calls["authorize"],
-		"pasted":    calls["pasted"],
-		"device":    calls["device start"],
-		"link":      func() error { return f.s.link(ctx, u.GetId(), "i", "s", "l") },
-		"sign":      calls["sign a fresh key"],
+		"sign up": func() error {
+			_, err := f.sessions().SignUp(ctx, req(&authv2.SignUpRequest{Username: "late", Password: "late password"}, ""))
+			return err
+		},
+		"logout": func() error {
+			_, err := f.sessions().Logout(ctx, req(&authv2.LogoutRequest{}, tok))
+			return err
+		},
+		"link": func() error { return f.s.link(ctx, u.GetId(), "i", "s", "l") },
+	} {
+		require.Error(t, call(), name)
+	}
+	f.s.db.quorum.need.Store(nil)
+
+	// Accounts are kept in auth's database.
+	require.NoError(t, f.s.db.db.Close())
+	for name, call := range map[string]func() error{
+		"login": func() error {
+			_, err := f.sessions().Login(ctx, req(&authv2.LoginRequest{Name: "dev", Password: "dev password"}, ""))
+			return err
+		},
+		"whoami": func() error { _, err := f.sessions().Whoami(ctx, req(&authv2.WhoamiRequest{}, tok)); return err },
+		"api key": func() error {
+			_, err := f.identity().Verify(ctx, req(&authv2.VerifyRequest{Token: api.Msg.GetSecret()}, ""))
+			return err
+		},
+		"pasted": func() error {
+			_, err := f.sessions().Pasted(ctx, req(&authv2.PastedRequest{Provider: f.forge.host, Token: "tok", Username: "eve"}, ""))
+			return err
+		},
+		"list users":   func() error { _, err := f.users().ListUsers(ctx, req(&authv2.ListUsersRequest{}, admin)); return err },
+		"list invites": func() error { _, err := f.s.listInvites(ctx); return err },
+		"list keys":    func() error { _, err := f.s.listAPIKeys(ctx, u.GetId()); return err },
+		"revoke key":   func() error { return f.s.revokeAPIKey(ctx, user{ID: u.GetId()}, api.Msg.GetId()) },
+		"remove":       func() error { return f.s.remove(ctx, user{ID: u.GetId(), Name: "dev"}) },
+		"list":         func() error { _, err := f.s.list(ctx); return err },
+		"links":        func() error { _, err := f.s.links(ctx, u.GetId()); return err },
+		"create":       func() error { _, err := f.s.create(ctx, newUser{Name: "new"}); return err },
+		"by name":      func() error { _, err := f.s.byName(ctx, "dev"); return err },
+		"user":         func() error { _, err := f.s.user(ctx, u.GetId()); return err },
 	} {
 		require.Error(t, call(), name)
 	}

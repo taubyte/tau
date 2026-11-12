@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"time"
 
 	"connectrpc.com/connect"
@@ -15,21 +16,12 @@ import (
 // The cloud keeps no forge credential: a forge sign-in returns it to the client, and
 // Renew refreshes it with this cloud's OAuth app, whose secret only the cloud holds.
 
-// connectForge links the forge identity to the caller when no user holds it
-// yet, so a later sign-in with that forge finds them; a link another user
-// holds is left alone. The caller's session is untouched.
-//
-// WHO A FORGE ACCOUNT SIGNS IN AS is the deterministic winner of its link
-// claims (store.go winner: earliest claim timestamp, then lowest user id),
-// not whoever reached a node first; this check before linking is UX only.
+// connectForge links the forge identity to the caller, whichever other accounts
+// it is linked to (D103), so a later sign-in as them can use it in place of their
+// password. The caller's session is untouched.
 func (s *Service) connectForge(ctx context.Context, as principal, who signedInAs, ft *authv2.ForgeToken) (*authv2.SignedIn, error) {
-	switch _, err := s.linked(ctx, who.issuer, who.subject); {
-	case errors.Is(err, ErrNotFound):
-		if err := s.link(ctx, as.user.ID, who.issuer, who.subject, who.login); err != nil {
-			return nil, err
-		}
-	case err != nil:
-		return nil, connect.NewError(connect.CodeUnavailable, err)
+	if err := s.link(ctx, as.user.ID, who.issuer, who.subject, who.login); err != nil {
+		return nil, err
 	}
 	return s.forgeSignedIn(ctx, as.user.ID, nil, ft)
 }
@@ -45,19 +37,19 @@ func (s *Service) forgeSignedIn(ctx context.Context, userID string, sess *authv2
 }
 
 // describe is ft as a client is told about it, and whether its forge account
-// signs in as userID, read as of now from the replicated link claims.
+// signs in as userID, or only as other accounts.
 func (s *Service) describe(ctx context.Context, userID string, ft *authv2.ForgeToken) (*authv2.Connection, error) {
 	d := &authv2.Connection{
 		Host: ft.GetHost(), Subject: ft.GetSubject(), Login: ft.GetLogin(), ExpiresUnix: ft.GetExpiresUnix(),
 		Scopes: ft.GetScopes(), Refreshable: ft.GetRefreshToken() != "",
 	}
-	switch u, err := s.linked(ctx, ft.GetHost(), ft.GetSubject()); {
-	case errors.Is(err, ErrNotFound):
+	ids, err := s.linkedUsers(ctx, ft.GetHost(), ft.GetSubject())
+	switch {
 	case err != nil:
 		return nil, connect.NewError(connect.CodeUnavailable, err)
-	case u.ID == userID:
+	case slices.Contains(ids, userID):
 		d.SignIn = authv2.SignInLink_SIGN_IN_LINK_THIS_USER
-	default:
+	case len(ids) > 0:
 		d.SignIn = authv2.SignInLink_SIGN_IN_LINK_OTHER_USER
 	}
 	return d, nil

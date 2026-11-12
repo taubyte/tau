@@ -24,6 +24,7 @@ import (
 	"github.com/taubyte/tau/services/auth/oidc"
 	"github.com/taubyte/tau/services/auth/orgs"
 	"github.com/taubyte/tau/services/auth/projects"
+	"github.com/taubyte/tau/services/auth/txn"
 )
 
 var serviceLog = logging.Logger("tau.auth.service")
@@ -56,6 +57,7 @@ type Service struct {
 	// db is auth's own musql database (D86, D95); orgs is its orgs, and orgServer
 	// what serves them, sending a write to the auth node leading the database.
 	db        *authDB
+	tables    *txn.DB
 	orgs      *orgs.Orgs
 	orgServer *orgs.Server
 

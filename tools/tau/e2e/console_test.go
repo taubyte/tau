@@ -34,9 +34,7 @@ func TestTheConsolePathAgainstARealFleet(t *testing.T) {
 	t.Cleanup(func() { f.Close() })
 	cloud, _ := fleet(t, f)
 
-	until(t, "login", func() result {
-		return tauIn(f.TokenString()+"\n", "login", "--cloud", cloud, "--sso", f.Host(), "--paste")
-	})
+	signUp(t, cloud, f, "")
 	path, err := config.Path()
 	require.NoError(t, err)
 	cfg, err := config.Load(path)

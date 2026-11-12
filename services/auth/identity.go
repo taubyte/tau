@@ -46,21 +46,19 @@ func (AdmitAll) Admit(context.Context, Caller) (Admission, error) {
 }
 
 // Users is the identity of an auth that keeps users: a caller is admitted when
-// they are a user of this cloud — their tau token says so, or the forge
-// identity they hold is linked to one — or when sign-up is open.
+// they are a user of this cloud (their tau token says so, or the forge identity
+// they hold is linked to an account), or when sign-up is open.
 type Users struct{ s *Service }
 
 func (u *Users) Admit(ctx context.Context, c Caller) (Admission, error) {
 	if c.User != "" {
 		return Admission{Admitted: true}, nil
 	}
-	_, err := u.s.linked(ctx, c.Forge, c.Subject)
+	ids, err := u.s.linkedUsers(ctx, c.Forge, c.Subject)
 	switch {
-	case err == nil:
-		return Admission{Admitted: true}, nil
-	case !errors.Is(err, ErrNotFound):
+	case err != nil:
 		return Admission{}, err
-	case u.s.cfg.SignUp == SignUpOpen:
+	case len(ids) > 0, u.s.cfg.SignUp == SignUpOpen:
 		return Admission{Admitted: true}, nil
 	}
 	return Admission{Reason: "not a user of this cloud: sign in to it first"}, nil

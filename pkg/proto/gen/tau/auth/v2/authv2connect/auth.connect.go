@@ -69,6 +69,8 @@ const (
 	SessionServiceProvidersProcedure = "/tau.auth.v2.SessionService/Providers"
 	// SessionServiceLoginProcedure is the fully-qualified name of the SessionService's Login RPC.
 	SessionServiceLoginProcedure = "/tau.auth.v2.SessionService/Login"
+	// SessionServiceSignUpProcedure is the fully-qualified name of the SessionService's SignUp RPC.
+	SessionServiceSignUpProcedure = "/tau.auth.v2.SessionService/SignUp"
 	// SessionServiceRefreshProcedure is the fully-qualified name of the SessionService's Refresh RPC.
 	SessionServiceRefreshProcedure = "/tau.auth.v2.SessionService/Refresh"
 	// SessionServiceLogoutProcedure is the fully-qualified name of the SessionService's Logout RPC.
@@ -243,6 +245,7 @@ func (UnimplementedIdentityServiceHandler) Verify(context.Context, *connect.Requ
 type SessionServiceClient interface {
 	Providers(context.Context, *connect.Request[v2.ProvidersRequest]) (*connect.Response[v2.ProvidersResponse], error)
 	Login(context.Context, *connect.Request[v2.LoginRequest]) (*connect.Response[v2.SignedIn], error)
+	SignUp(context.Context, *connect.Request[v2.SignUpRequest]) (*connect.Response[v2.SignedIn], error)
 	Refresh(context.Context, *connect.Request[v2.RefreshRequest]) (*connect.Response[v2.SignedIn], error)
 	Logout(context.Context, *connect.Request[v2.LogoutRequest]) (*connect.Response[v2.LogoutResponse], error)
 	Authorize(context.Context, *connect.Request[v2.AuthorizeRequest]) (*connect.Response[v2.AuthorizeResponse], error)
@@ -275,6 +278,12 @@ func NewSessionServiceClient(httpClient connect.HTTPClient, baseURL string, opts
 			httpClient,
 			baseURL+SessionServiceLoginProcedure,
 			connect.WithSchema(sessionServiceMethods.ByName("Login")),
+			connect.WithClientOptions(opts...),
+		),
+		signUp: connect.NewClient[v2.SignUpRequest, v2.SignedIn](
+			httpClient,
+			baseURL+SessionServiceSignUpProcedure,
+			connect.WithSchema(sessionServiceMethods.ByName("SignUp")),
 			connect.WithClientOptions(opts...),
 		),
 		refresh: connect.NewClient[v2.RefreshRequest, v2.SignedIn](
@@ -338,6 +347,7 @@ func NewSessionServiceClient(httpClient connect.HTTPClient, baseURL string, opts
 type sessionServiceClient struct {
 	providers   *connect.Client[v2.ProvidersRequest, v2.ProvidersResponse]
 	login       *connect.Client[v2.LoginRequest, v2.SignedIn]
+	signUp      *connect.Client[v2.SignUpRequest, v2.SignedIn]
 	refresh     *connect.Client[v2.RefreshRequest, v2.SignedIn]
 	logout      *connect.Client[v2.LogoutRequest, v2.LogoutResponse]
 	authorize   *connect.Client[v2.AuthorizeRequest, v2.AuthorizeResponse]
@@ -357,6 +367,11 @@ func (c *sessionServiceClient) Providers(ctx context.Context, req *connect.Reque
 // Login calls tau.auth.v2.SessionService.Login.
 func (c *sessionServiceClient) Login(ctx context.Context, req *connect.Request[v2.LoginRequest]) (*connect.Response[v2.SignedIn], error) {
 	return c.login.CallUnary(ctx, req)
+}
+
+// SignUp calls tau.auth.v2.SessionService.SignUp.
+func (c *sessionServiceClient) SignUp(ctx context.Context, req *connect.Request[v2.SignUpRequest]) (*connect.Response[v2.SignedIn], error) {
+	return c.signUp.CallUnary(ctx, req)
 }
 
 // Refresh calls tau.auth.v2.SessionService.Refresh.
@@ -408,6 +423,7 @@ func (c *sessionServiceClient) Renew(ctx context.Context, req *connect.Request[v
 type SessionServiceHandler interface {
 	Providers(context.Context, *connect.Request[v2.ProvidersRequest]) (*connect.Response[v2.ProvidersResponse], error)
 	Login(context.Context, *connect.Request[v2.LoginRequest]) (*connect.Response[v2.SignedIn], error)
+	SignUp(context.Context, *connect.Request[v2.SignUpRequest]) (*connect.Response[v2.SignedIn], error)
 	Refresh(context.Context, *connect.Request[v2.RefreshRequest]) (*connect.Response[v2.SignedIn], error)
 	Logout(context.Context, *connect.Request[v2.LogoutRequest]) (*connect.Response[v2.LogoutResponse], error)
 	Authorize(context.Context, *connect.Request[v2.AuthorizeRequest]) (*connect.Response[v2.AuthorizeResponse], error)
@@ -436,6 +452,12 @@ func NewSessionServiceHandler(svc SessionServiceHandler, opts ...connect.Handler
 		SessionServiceLoginProcedure,
 		svc.Login,
 		connect.WithSchema(sessionServiceMethods.ByName("Login")),
+		connect.WithHandlerOptions(opts...),
+	)
+	sessionServiceSignUpHandler := connect.NewUnaryHandler(
+		SessionServiceSignUpProcedure,
+		svc.SignUp,
+		connect.WithSchema(sessionServiceMethods.ByName("SignUp")),
 		connect.WithHandlerOptions(opts...),
 	)
 	sessionServiceRefreshHandler := connect.NewUnaryHandler(
@@ -498,6 +520,8 @@ func NewSessionServiceHandler(svc SessionServiceHandler, opts ...connect.Handler
 			sessionServiceProvidersHandler.ServeHTTP(w, r)
 		case SessionServiceLoginProcedure:
 			sessionServiceLoginHandler.ServeHTTP(w, r)
+		case SessionServiceSignUpProcedure:
+			sessionServiceSignUpHandler.ServeHTTP(w, r)
 		case SessionServiceRefreshProcedure:
 			sessionServiceRefreshHandler.ServeHTTP(w, r)
 		case SessionServiceLogoutProcedure:
@@ -531,6 +555,10 @@ func (UnimplementedSessionServiceHandler) Providers(context.Context, *connect.Re
 
 func (UnimplementedSessionServiceHandler) Login(context.Context, *connect.Request[v2.LoginRequest]) (*connect.Response[v2.SignedIn], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("tau.auth.v2.SessionService.Login is not implemented"))
+}
+
+func (UnimplementedSessionServiceHandler) SignUp(context.Context, *connect.Request[v2.SignUpRequest]) (*connect.Response[v2.SignedIn], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("tau.auth.v2.SessionService.SignUp is not implemented"))
 }
 
 func (UnimplementedSessionServiceHandler) Refresh(context.Context, *connect.Request[v2.RefreshRequest]) (*connect.Response[v2.SignedIn], error) {

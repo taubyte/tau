@@ -88,6 +88,20 @@ func ok(t *testing.T, args ...string) string {
 	return r.stdout
 }
 
+// signUp makes the account dev on cloud, which a dream cloud lets anyone do,
+// connects the forge to it, and signs in to it through the forge, as profile.
+func signUp(t *testing.T, cloud string, f *fake.Served, profile string) {
+	t.Helper()
+	until(t, "signup", func() result {
+		return tauIn("dev's password\n", "signup", "--profile", profile, "--cloud", cloud, "--name", "dev", "--password-stdin")
+	})
+	r := tauIn(f.TokenString()+"\n", "forge", "connect", f.Host(), "--profile", profile, "--paste")
+	require.Equal(t, 0, r.code, r.stderr)
+	until(t, "login", func() result {
+		return tauIn(f.TokenString()+"\n", "login", "--profile", profile, "--cloud", cloud, "--name", "dev", "--sso", f.Host(), "--paste")
+	})
+}
+
 // e2eCloud is the fleet's cloud fqdn.
 const e2eCloud = "tau.e2e.test"
 
@@ -165,9 +179,7 @@ func TestTheCLIAgainstARealFleet(t *testing.T) {
 	cloud, otherCloud := fleet(t, f)
 
 	// The forge sign-in hands its credential back, and the CLI keeps it.
-	until(t, "login", func() result {
-		return tauIn(f.TokenString()+"\n", "login", "--profile", "owner", "--cloud", cloud, "--sso", f.Host(), "--paste")
-	})
+	signUp(t, cloud, f, "owner")
 	path, err := config.Path()
 	require.NoError(t, err)
 	cfg, err := config.Load(path)

@@ -391,3 +391,24 @@ func (f *fx) local(name string, role authv2.Role, caps ...authv2.Capability) (*a
 func identity(subject, login string) forge.Identity {
 	return forge.Identity{Subject: subject, Login: login, Email: login + "@Example.com"}
 }
+
+// account signs username up on an admin's invite, and is the account and its
+// access token.
+func (f *fx) account(username string) (*authv2.User, string) {
+	f.t.Helper()
+	inv, err := f.users().CreateInvite(f.t.Context(), req(&authv2.CreateInviteRequest{}, f.adminToken()))
+	require.NoError(f.t, err)
+	in, err := f.sessions().SignUp(f.t.Context(), req(&authv2.SignUpRequest{Username: username, Password: username + " password", Invite: inv.Msg.GetCode()}, ""))
+	require.NoError(f.t, err)
+	return in.Msg.GetSession().GetUser(), in.Msg.GetSession().GetAccessToken()
+}
+
+// linkedAccount is account, with the forge person token stands for connected to
+// it, so the forge may stand in for its password.
+func (f *fx) linkedAccount(username, token string) (*authv2.User, string) {
+	f.t.Helper()
+	u, access := f.account(username)
+	_, err := f.sessions().Pasted(f.t.Context(), req(&authv2.PastedRequest{Provider: f.forge.host, Token: token}, access))
+	require.NoError(f.t, err)
+	return u, access
+}

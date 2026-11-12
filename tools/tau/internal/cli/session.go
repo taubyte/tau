@@ -127,7 +127,8 @@ type signIn struct {
 		DevicePoll(context.Context, *connect.Request[authv2.DevicePollRequest]) (*connect.Response[authv2.DevicePollResponse], error)
 		Pasted(context.Context, *connect.Request[authv2.PastedRequest]) (*connect.Response[authv2.SignedIn], error)
 	}
-	invite string
+	// username is the account a sign-in is to; a connection names none.
+	username string
 }
 
 // browser signs in through provider with a loopback redirect (RFC 8252).
@@ -148,7 +149,7 @@ func (s signIn) browser(provider string) (*authv2.SignedIn, error) {
 	verifier := base64.RawURLEncoding.EncodeToString(b)
 	sum := sha256.Sum256([]byte(verifier))
 	az, err := s.sessions.Authorize(ctx, connect.NewRequest(&authv2.AuthorizeRequest{
-		Provider: provider, RedirectUri: redirect, BindingChallenge: base64.RawURLEncoding.EncodeToString(sum[:]), Invite: s.invite,
+		Provider: provider, RedirectUri: redirect, BindingChallenge: base64.RawURLEncoding.EncodeToString(sum[:]), Username: s.username,
 	}))
 	if err != nil {
 		return nil, err
@@ -201,7 +202,7 @@ func (s signIn) browser(provider string) (*authv2.SignedIn, error) {
 func (s signIn) device(provider string) (*authv2.SignedIn, error) {
 	ctx, cancel := context.WithTimeout(s.cmd.Context(), flagDuration(s.cmd, "timeout"))
 	defer cancel()
-	start, err := s.sessions.DeviceStart(ctx, connect.NewRequest(&authv2.DeviceStartRequest{Provider: provider}))
+	start, err := s.sessions.DeviceStart(ctx, connect.NewRequest(&authv2.DeviceStartRequest{Provider: provider, Username: s.username}))
 	if err != nil {
 		return nil, err
 	}
@@ -211,7 +212,7 @@ func (s signIn) device(provider string) (*authv2.SignedIn, error) {
 		s.env.Browse(d.GetVerificationUriComplete())
 	}
 	for {
-		poll, err := s.sessions.DevicePoll(ctx, connect.NewRequest(&authv2.DevicePollRequest{Provider: provider, DeviceCode: d.GetDeviceCode(), Invite: s.invite}))
+		poll, err := s.sessions.DevicePoll(ctx, connect.NewRequest(&authv2.DevicePollRequest{Provider: provider, DeviceCode: d.GetDeviceCode()}))
 		if err != nil {
 			return nil, err
 		}
@@ -228,7 +229,7 @@ func (s signIn) device(provider string) (*authv2.SignedIn, error) {
 
 // pasted signs in with a forge token the developer already holds.
 func (s signIn) pasted(provider, token string) (*authv2.SignedIn, error) {
-	in, err := s.sessions.Pasted(s.cmd.Context(), connect.NewRequest(&authv2.PastedRequest{Provider: provider, Token: token, Invite: s.invite}))
+	in, err := s.sessions.Pasted(s.cmd.Context(), connect.NewRequest(&authv2.PastedRequest{Provider: provider, Token: token, Username: s.username}))
 	if err != nil {
 		return nil, err
 	}
@@ -312,38 +313,49 @@ func sessionOut(name, cloud string, in *authv2.SignedIn) sessionJSON {
 	return sessionJSON{Profile: name, Cloud: cloud, ID: u.GetId(), User: u.GetName(), Role: roleName(u.GetRole()), Connection: in.GetConnection()}
 }
 
+// profileTo is the profile --profile names, on the cloud --cloud names or the
+// profile already has, with a client to it carrying no credential.
+func profileTo(cmd *cobra.Command, env Env) (*config.Config, string, config.Profile, *api.Client, error) {
+	cfg, err := loadConfig()
+	if err != nil {
+		return nil, "", config.Profile{}, nil, err
+	}
+	name := flagString(cmd, "profile")
+	if name == "" {
+		name = config.DefaultProfile
+	}
+	p := cfg.Profiles[name]
+	if v := flagString(cmd, "cloud"); v != "" {
+		p.Cloud = v
+	}
+	if p.Cloud == "" {
+		if p.Cloud, err = need(cmd, env, "cloud", "Cloud URL (the plm service)", validCloud); err != nil {
+			return nil, "", config.Profile{}, nil, err
+		}
+	}
+	if err := validCloud(p.Cloud); err != nil {
+		return nil, "", config.Profile{}, nil, err
+	}
+	cfg.Profiles[name] = p
+	anon, err := api.New(p.Cloud, nil, env.HTTP)
+	if err != nil {
+		return nil, "", config.Profile{}, nil, err
+	}
+	return cfg, name, p, anon, nil
+}
+
 // loginCommand signs in to a cloud and keeps the tau token as a profile.
 func loginCommand(env Env) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "login",
 		Short: "sign in to a cloud",
-		Long: "Signs in with a password (--name, --password-stdin), through a provider (--sso <provider>:\n" +
-			"a browser redirect to this machine, --device, or --paste a forge token on stdin), or with an\n" +
-			"API token (--token-stdin). The cloud's tau token is stored 0600 in the user config directory.",
+		Long: "Signs in to the account --name names, with its password (--password-stdin) or through a\n" +
+			"provider linked to it (--sso <provider>: a browser redirect to this machine, --device, or\n" +
+			"--paste a forge token on stdin), or with an API token (--token-stdin). The cloud's tau token\n" +
+			"is stored 0600 in the user config directory.",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			cfg, err := loadConfig()
-			if err != nil {
-				return err
-			}
-			name := flagString(cmd, "profile")
-			if name == "" {
-				name = config.DefaultProfile
-			}
-			p := cfg.Profiles[name]
-			if v := flagString(cmd, "cloud"); v != "" {
-				p.Cloud = v
-			}
-			if p.Cloud == "" {
-				if p.Cloud, err = need(cmd, env, "cloud", "Cloud URL (the plm service)", validCloud); err != nil {
-					return err
-				}
-			}
-			if err := validCloud(p.Cloud); err != nil {
-				return err
-			}
-			cfg.Profiles[name] = p
-			anon, err := api.New(p.Cloud, nil, env.HTTP)
+			cfg, name, p, anon, err := profileTo(cmd, env)
 			if err != nil {
 				return err
 			}
@@ -363,7 +375,7 @@ func loginCommand(env Env) *cobra.Command {
 				return emit(cmd, env, sessionOut(name, p.Cloud, in), signedInText(env, p.Cloud, in))
 			}
 
-			s := signIn{cmd: cmd, env: env, sessions: anon.Anonymous(), invite: flagString(cmd, "invite")}
+			s := signIn{cmd: cmd, env: env, sessions: anon.Anonymous()}
 			var in *authv2.SignedIn
 			provider := flagString(cmd, "sso")
 			user := flagString(cmd, "name")
@@ -371,6 +383,9 @@ func loginCommand(env Env) *cobra.Command {
 			case provider != "":
 				ps, err := anon.Anonymous().Providers(cmd.Context(), connect.NewRequest(&authv2.ProvidersRequest{}))
 				if err != nil {
+					return err
+				}
+				if s.username, err = need(cmd, env, "name", "User", nil); err != nil {
 					return err
 				}
 				if in, err = s.through(provider, providerNamed(ps.Msg.GetProviders(), provider)); err != nil {
@@ -385,6 +400,9 @@ func loginCommand(env Env) *cobra.Command {
 				if err != nil {
 					return err
 				}
+				if s.username, err = need(cmd, env, "name", "User", nil); err != nil {
+					return err
+				}
 				var options []string
 				if ps.Msg.GetPassword() {
 					options = append(options, "password")
@@ -397,7 +415,7 @@ func loginCommand(env Env) *cobra.Command {
 					return err
 				}
 				if pick == "password" {
-					in, err = passwordLogin(cmd, env, anon, "")
+					in, err = passwordLogin(cmd, env, anon, s.username)
 				} else {
 					in, err = s.through(pick, providerNamed(ps.Msg.GetProviders(), pick))
 				}
@@ -405,7 +423,7 @@ func loginCommand(env Env) *cobra.Command {
 					return err
 				}
 			default:
-				return errors.New("say how to sign in: --name with --password-stdin, --sso <provider>, or --token-stdin")
+				return errors.New("say how to sign in: --name with --password-stdin or --sso <provider>, or --token-stdin")
 			}
 			if err := keep(cfg, name, in.GetSession(), in.GetForge(), flagBool(cmd, "use")); err != nil {
 				return err
@@ -413,14 +431,56 @@ func loginCommand(env Env) *cobra.Command {
 			return emit(cmd, env, sessionOut(name, p.Cloud, in), signedInText(env, p.Cloud, in))
 		},
 	}
-	cmd.Flags().String("name", "", "sign in with a password as this user")
+	cmd.Flags().String("name", "", "the account to sign in to")
 	cmd.Flags().Bool("password-stdin", false, "read the password from stdin")
 	cmd.Flags().String("sso", "", "sign in through this provider (a forge host, or an OIDC provider's name)")
-	cmd.Flags().String("invite", "", "an invite code, for a first sign-in on an invite-only cloud")
 	cmd.Flags().String("token", "", "an API token (prefer --token-stdin: a flag lands in shell history)")
 	cmd.Flags().Bool("token-stdin", false, "read an API token from stdin")
 	cmd.Flags().Bool("use", true, "make this the current profile")
 	addFlowFlags(cmd)
+	return cmd
+}
+
+// signupCommand makes an account on a cloud, signed in, and keeps its tau token
+// as a profile.
+func signupCommand(env Env) *cobra.Command {
+	cmd := &cobra.Command{
+		Use:   "signup",
+		Short: "make an account on a cloud",
+		Long: "Makes the account --name names, with a password (--password-stdin), bringing an invite\n" +
+			"code (--invite) on an invite-only cloud, and signs in to it. A forge connected to it\n" +
+			"afterwards (tau forge connect) signs in to it in place of the password.",
+		Args: cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			cfg, name, p, anon, err := profileTo(cmd, env)
+			if err != nil {
+				return err
+			}
+			user, err := need(cmd, env, "name", "User", nil)
+			if err != nil {
+				return err
+			}
+			pw, err := readPassword(cmd, env)
+			if err != nil {
+				return err
+			}
+			in, err := anon.Anonymous().SignUp(cmd.Context(), connect.NewRequest(&authv2.SignUpRequest{
+				Username: user, Password: pw, Email: flagString(cmd, "email"), Invite: flagString(cmd, "invite"),
+			}))
+			if err != nil {
+				return err
+			}
+			if err := keep(cfg, name, in.Msg.GetSession(), nil, flagBool(cmd, "use")); err != nil {
+				return err
+			}
+			return emit(cmd, env, sessionOut(name, p.Cloud, in.Msg), signedInText(env, p.Cloud, in.Msg))
+		},
+	}
+	cmd.Flags().String("name", "", "the account's username")
+	cmd.Flags().Bool("password-stdin", false, "read the password from stdin")
+	cmd.Flags().String("email", "", "the account's email address")
+	cmd.Flags().String("invite", "", "an invite code, on an invite-only cloud")
+	cmd.Flags().Bool("use", true, "make this the current profile")
 	return cmd
 }
 
@@ -448,24 +508,26 @@ func passwordLogin(cmd *cobra.Command, env Env, anon *api.Client, user string) (
 			return nil, err
 		}
 	}
-	var pw string
-	switch {
-	case flagBool(cmd, "password-stdin"):
-		if pw, err = readLine(env.Stdin, "password"); err != nil {
-			return nil, err
-		}
-	case prompting(cmd, env):
-		if pw, err = env.Prompter.Secret("Password", ""); err != nil {
-			return nil, err
-		}
-	default:
-		return nil, errors.New("--password-stdin is required")
+	pw, err := readPassword(cmd, env)
+	if err != nil {
+		return nil, err
 	}
 	in, err := anon.Anonymous().Login(cmd.Context(), connect.NewRequest(&authv2.LoginRequest{Name: user, Password: pw}))
 	if err != nil {
 		return nil, err
 	}
 	return in.Msg, nil
+}
+
+// readPassword is the password on stdin with --password-stdin, or asked for.
+func readPassword(cmd *cobra.Command, env Env) (string, error) {
+	switch {
+	case flagBool(cmd, "password-stdin"):
+		return readLine(env.Stdin, "password")
+	case prompting(cmd, env):
+		return env.Prompter.Secret("Password", "")
+	}
+	return "", errors.New("--password-stdin is required")
 }
 
 // current is the selected profile, which must be signed in.
@@ -562,8 +624,8 @@ func forgeCommand(env Env) *cobra.Command {
 		Short: "sign in to a forge as yourself, linking it to your user",
 		Long: "Signs in to the forge through the cloud's OAuth app there (a browser redirect to this\n" +
 			"machine, or --device), or takes a token you paste (--paste). The forge account is linked\n" +
-			"to your user when nobody holds it. The forge credential is kept in this profile, and\n" +
-			"`tau link` acts at the forge with it; the cloud stores none.",
+			"to your account, and signs in to it in place of your password. The forge credential is kept\n" +
+			"in this profile, and `tau link` acts at the forge with it; the cloud stores none.",
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			cfg, name, _, cl, err := current(cmd, env)

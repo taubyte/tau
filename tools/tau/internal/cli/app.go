@@ -105,7 +105,7 @@ func New(env Env) *cobra.Command {
 	pf.BoolP("yes", "y", false, "assume yes to every confirmation")
 
 	root.AddCommand(
-		loginCommand(env), logoutCommand(env), whoamiCommand(env), profilesCommand(env),
+		loginCommand(env), signupCommand(env), logoutCommand(env), whoamiCommand(env), profilesCommand(env),
 		forgeCommand(env), usersCommand(env), tokensCommand(env),
 		initCommand(env), newCommand(env), validateCommand(env), viewsCommand(env),
 		linkCommand(env), projectsCommand(env), deployCommand(env), statusCommand(env),

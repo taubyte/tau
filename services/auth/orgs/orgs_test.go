@@ -1,14 +1,18 @@
 package orgs
 
 import (
+	"context"
 	"database/sql"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/google/uuid"
 	"github.com/samyfodil/musql/replication"
 	"github.com/stretchr/testify/require"
+
+	"github.com/taubyte/tau/services/auth/txn"
 )
 
 // ticking is a clock a second further on at every read, so what is made later
@@ -21,13 +25,13 @@ func (c *ticking) Now() time.Time {
 }
 
 // openDB is a musql database in Leader mode, which this node writes when writes
-// says so.
-func openDB(t *testing.T, writes bool) *sql.DB {
+// says so, holding the orgs' tables.
+func openDB(t *testing.T, writes bool) *txn.DB {
 	t.Helper()
 	db, err := replication.Open(t.Context(), filepath.Join(t.TempDir(), "orgs.db"), replication.Leader(func() bool { return writes }))
 	require.NoError(t, err)
 	t.Cleanup(func() { db.Close() })
-	return db
+	return txn.New(db, "projects", Schema...)
 }
 
 func openOrgs(t *testing.T) *Orgs {
@@ -39,7 +43,7 @@ func openOrgs(t *testing.T) *Orgs {
 func people(t *testing.T, o *Orgs, users ...string) {
 	t.Helper()
 	for _, u := range users {
-		_, err := o.CreatePersonal(t.Context(), u, u+"-name")
+		_, err := o.createPersonal(t.Context(), u, u+"-name")
 		require.NoError(t, err)
 	}
 }
@@ -83,23 +87,23 @@ func TestAPersonalOrgClaimsItsUsersName(t *testing.T) {
 	ctx := t.Context()
 	o := openOrgs(t)
 
-	g, err := o.CreatePersonal(ctx, "u1", "Samy")
+	g, err := o.createPersonal(ctx, "u1", "Samy")
 	require.NoError(t, err)
 	require.Equal(t, Org{ID: "user-org-u1", Name: "samy", Personal: true, Role: Owner, Created: g.Created}, g)
 	sps, err := o.Spaces(ctx, "u1", "samy")
 	require.NoError(t, err)
 	require.Equal(t, []string{DefaultSpace}, names(sps, func(s Space) string { return s.Name }))
 
-	_, err = o.CreatePersonal(ctx, "u2", "samy")
+	_, err = o.createPersonal(ctx, "u2", "samy")
 	require.ErrorIs(t, err, ErrTaken, "a second user took a name")
 	_, err = o.CreateOrg(ctx, "u2", "SAMY")
 	require.ErrorIs(t, err, ErrTaken, "an org took a username")
 
 	for _, bad := range []string{"", "-lead", "has space", "a/b", string(make([]byte, 65))} {
-		_, err := o.CreatePersonal(ctx, "u3", bad)
+		_, err := o.createPersonal(ctx, "u3", bad)
 		require.ErrorIs(t, err, ErrInvalid, "the name %q was taken", bad)
 	}
-	_, err = o.CreatePersonal(ctx, "", "nobody")
+	_, err = o.createPersonal(ctx, "", "nobody")
 	require.ErrorIs(t, err, ErrInvalid)
 
 	user, err := userNamed(ctx, o.db, "samy")
@@ -443,7 +447,7 @@ func TestEveryCallFailsWithTheDatabase(t *testing.T) {
 	require.NoError(t, err)
 	require.NoError(t, db.Close())
 
-	_, err = o.CreatePersonal(ctx, "u2", "bob")
+	_, err = o.createPersonal(ctx, "u2", "bob")
 	require.Error(t, err)
 	_, err = o.CreateOrg(ctx, "u1", "other")
 	require.Error(t, err)
@@ -476,7 +480,7 @@ func TestEveryCallFailsWithTheDatabase(t *testing.T) {
 	_, err = o.Project(ctx, "u1", ProjectRef{ID: "x"})
 	require.Error(t, err)
 
-	fresh := New(db, &ticking{})
+	fresh := New(txn.New(db.DB, "projects", Schema...), &ticking{})
 	_, err = fresh.Orgs(ctx, "u1")
 	require.Error(t, err, "a database that cannot say whether it has tables answered nothing")
 	_, err = fresh.CreateOrg(ctx, "u1", "acme")
@@ -491,4 +495,47 @@ func TestEveryCallFailsWithTheDatabase(t *testing.T) {
 		require.Error(t, read())
 		require.NotErrorIs(t, read(), ErrNotFound)
 	}
+}
+
+// A user removed from the orgs leaves every org and space, and their personal org
+// goes; but not while an org has them alone as owner, or their personal org holds
+// a project.
+func TestRemovingAUserLeavesNoTraceUnlessTheyHoldSomething(t *testing.T) {
+	ctx := t.Context()
+	o := openOrgs(t)
+	people(t, o, "u1", "u2")
+	remove := func(user string) error {
+		return o.db.Write(ctx, func(tx *sql.Tx) error { return o.RemoveUser(ctx, tx, user) })
+	}
+	_, err := o.CreateOrg(ctx, "u1", "acme")
+	require.NoError(t, err)
+	require.ErrorIs(t, remove("u1"), ErrLastOwner)
+
+	in, err := o.Invite(ctx, "u1", "acme", "", "u2-name", Owner)
+	require.NoError(t, err)
+	_, err = o.Accept(ctx, "u2", in.ID)
+	require.NoError(t, err)
+	p, err := o.CreateProject(ctx, "u1", "u1-name", "", "notes")
+	require.NoError(t, err)
+	require.ErrorIs(t, remove("u1"), ErrNotEmpty)
+
+	_, err = o.db.ExecContext(ctx, `DELETE FROM projects WHERE id = ?`, p.ID)
+	require.NoError(t, err)
+	require.NoError(t, remove("u1"))
+	gs, err := o.Orgs(ctx, "u1")
+	require.NoError(t, err)
+	require.Empty(t, gs, "a removed user is still in an org")
+	ms, err := o.Members(ctx, "u2", "acme", "")
+	require.NoError(t, err)
+	require.Equal(t, []string{"u2-name"}, names(ms, func(m Member) string { return m.Username }))
+	_, err = o.createPersonal(ctx, "u3", "u1-name")
+	require.NoError(t, err, "a removed user's name was not free again")
+}
+
+// createPersonal makes user's personal org as making their account does.
+func (o *Orgs) createPersonal(ctx context.Context, user, username string) (Org, error) {
+	if err := o.write(ctx, func(tx *sql.Tx) error { return o.InsertPersonal(ctx, tx, user, username) }); err != nil {
+		return Org{}, err
+	}
+	return o.orgFor(ctx, user, strings.ToLower(username))
 }

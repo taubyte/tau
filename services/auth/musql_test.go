@@ -2,6 +2,7 @@ package auth
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"net/http"
 	"os"
@@ -94,7 +95,7 @@ func TestAMemberWritesOnlyOnceSettledAndHoldingItsSnapshot(t *testing.T) {
 	db, err := openDB(ctx, t.TempDir(), raft.MockGroups{}, p.Host(), finding{})
 	require.NoError(t, err)
 	t.Cleanup(func() { db.Close() })
-	_, err = orgs.New(db.db, wallClock{}).CreatePersonal(ctx, "u1", "alice")
+	err = personal(ctx, db, "u1", "alice")
 	require.NoError(t, err)
 
 	mark, err := db.quorum.Mark()
@@ -152,11 +153,11 @@ func sidesOf(t *testing.T, n int) ([]*authDB, []host.Host) {
 func TestTwoSidesThatWroteApartConverge(t *testing.T) {
 	ctx := t.Context()
 	dbs, _ := sidesOf(t, 2)
-	sides := []*orgs.Orgs{orgs.New(dbs[0].db, wallClock{}), orgs.New(dbs[1].db, wallClock{})}
+	sides := []*orgs.Orgs{orgs.New(dbs[0].tables, wallClock{}), orgs.New(dbs[1].tables, wallClock{})}
 
-	_, err := sides[0].CreatePersonal(ctx, "u1", "alice")
+	err := personal(ctx, dbs[0], "u1", "alice")
 	require.NoError(t, err)
-	_, err = sides[1].CreatePersonal(ctx, "u2", "bob")
+	err = personal(ctx, dbs[1], "u2", "bob")
 	require.NoError(t, err)
 	_, err = sides[0].CreateOrg(ctx, "u1", "acme")
 	require.NoError(t, err)
@@ -186,7 +187,7 @@ func TestTwoSidesThatWroteApartConverge(t *testing.T) {
 func TestAuthNodesAnswerEachOthersSyncCalls(t *testing.T) {
 	ctx := t.Context()
 	dbs, hosts := sidesOf(t, 2)
-	_, err := orgs.New(dbs[0].db, wallClock{}).CreatePersonal(ctx, "u1", "alice")
+	err := personal(ctx, dbs[0], "u1", "alice")
 	require.NoError(t, err)
 	a := replication.PeerID(hosts[0].ID().String())
 	b := dbs[1].sync
@@ -277,4 +278,11 @@ func countOrgs(ctx context.Context, t *testing.T, o *orgs.Orgs) int {
 		n += len(gs)
 	}
 	return n
+}
+
+// personal makes user's personal org in db, as making their account does.
+func personal(ctx context.Context, db *authDB, user, username string) error {
+	return db.tables.Write(ctx, func(tx *sql.Tx) error {
+		return orgs.New(db.tables, wallClock{}).InsertPersonal(ctx, tx, user, username)
+	})
 }
