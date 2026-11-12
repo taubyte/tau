@@ -59,7 +59,7 @@ func TestAuthServesItsOrgsAndTheirSyncOnItsProtocol(t *testing.T) {
 	require.Equal(t, connect.CodeUnauthenticated, connect.CodeOf(err), "%v", err)
 
 	sync := sqlsyncv2connect.NewSQLSyncServiceClient(conn.HTTP(), conn.URL(), codec.Option())
-	_, err = sync.ExchangeVV(t.Context(), connect.NewRequest(&sqlsyncv2.ExchangeVVRequest{Database: OrgsDatabase}))
+	_, err = sync.ExchangeVV(t.Context(), connect.NewRequest(&sqlsyncv2.ExchangeVVRequest{Database: Database}))
 	require.NoError(t, err)
 	_, err = sync.ExchangeVV(t.Context(), connect.NewRequest(&sqlsyncv2.ExchangeVVRequest{Database: "elsewhere"}))
 	require.Equal(t, connect.CodeNotFound, connect.CodeOf(err))
@@ -91,7 +91,7 @@ func TestAMemberWritesOnlyOnceSettledAndHoldingItsSnapshot(t *testing.T) {
 	ctx := t.Context()
 	p := peertest.Net(t).Mock(ctx)
 	t.Cleanup(p.Close)
-	db, err := openDB(ctx, t.TempDir(), OrgsDatabase, raft.MockGroups{}, newMusqlSync(p.Host(), finding{}))
+	db, err := openDB(ctx, t.TempDir(), raft.MockGroups{}, p.Host(), finding{})
 	require.NoError(t, err)
 	t.Cleanup(func() { db.Close() })
 	_, err = orgs.New(db.db, wallClock{}).CreatePersonal(ctx, "u1", "alice")
@@ -113,15 +113,9 @@ func TestAMemberWritesOnlyOnceSettledAndHoldingItsSnapshot(t *testing.T) {
 	require.False(t, behind.writes(), "a leader that has not settled writes")
 }
 
-// side is one auth node's orgs database and how it syncs.
-type side struct {
-	db   *authDB
-	sync *musqlSync
-}
-
 // sidesOf is n auth nodes' orgs databases, each a raft group of one leading and
 // writing alone, their sync served on auth's protocol and each finding all.
-func sidesOf(t *testing.T, n int) ([]side, []host.Host) {
+func sidesOf(t *testing.T, n int) ([]*authDB, []host.Host) {
 	t.Helper()
 	ctx := t.Context()
 	mn := peertest.Net(t)
@@ -137,20 +131,19 @@ func sidesOf(t *testing.T, n int) ([]side, []host.Host) {
 	for _, h := range hosts[1:] {
 		require.NoError(t, h.Connect(ctx, libp2ppeer.AddrInfo{ID: hosts[0].ID(), Addrs: hosts[0].Addrs()}))
 	}
-	var sides []side
+	var dbs []*authDB
 	for _, h := range hosts {
-		sync := newMusqlSync(h, all)
-		db, err := openDB(ctx, t.TempDir(), OrgsDatabase, raft.MockGroups{}, sync)
+		db, err := openDB(ctx, t.TempDir(), raft.MockGroups{}, h, all)
 		require.NoError(t, err)
 		t.Cleanup(func() { db.Close() })
 		mux := http.NewServeMux()
-		sync.Mount(mux)
+		db.sync.Mount(mux)
 		srv, err := rpc.Listen(ctx, h, Protocol, mux)
 		require.NoError(t, err)
 		t.Cleanup(func() { srv.Close() })
-		sides = append(sides, side{db: db, sync: sync})
+		dbs = append(dbs, db)
 	}
-	return sides, hosts
+	return dbs, hosts
 }
 
 // Two groups of auth nodes that wrote apart converge once they meet, through
@@ -159,7 +152,7 @@ func sidesOf(t *testing.T, n int) ([]side, []host.Host) {
 func TestTwoSidesThatWroteApartConverge(t *testing.T) {
 	ctx := t.Context()
 	dbs, _ := sidesOf(t, 2)
-	sides := []*orgs.Orgs{orgs.New(dbs[0].db.db, wallClock{}), orgs.New(dbs[1].db.db, wallClock{})}
+	sides := []*orgs.Orgs{orgs.New(dbs[0].db, wallClock{}), orgs.New(dbs[1].db, wallClock{})}
 
 	_, err := sides[0].CreatePersonal(ctx, "u1", "alice")
 	require.NoError(t, err)
@@ -193,10 +186,10 @@ func TestTwoSidesThatWroteApartConverge(t *testing.T) {
 func TestAuthNodesAnswerEachOthersSyncCalls(t *testing.T) {
 	ctx := t.Context()
 	dbs, hosts := sidesOf(t, 2)
-	_, err := orgs.New(dbs[0].db.db, wallClock{}).CreatePersonal(ctx, "u1", "alice")
+	_, err := orgs.New(dbs[0].db, wallClock{}).CreatePersonal(ctx, "u1", "alice")
 	require.NoError(t, err)
 	a := replication.PeerID(hosts[0].ID().String())
-	b := dbSync{m: dbs[1].sync, name: OrgsDatabase}
+	b := dbs[1].sync
 
 	vv, err := b.ExchangeVV(ctx, a, nil)
 	require.NoError(t, err)
@@ -249,7 +242,7 @@ func TestAuthNodesAnswerEachOthersSyncCalls(t *testing.T) {
 	require.Equal(t, connect.CodeNotFound, connect.CodeOf(err))
 	_, err = elsewhere.GetSnapshot(ctx, connect.NewRequest(&sqlsyncv2.GetSnapshotRequest{Database: "elsewhere"}))
 	require.Equal(t, connect.CodeNotFound, connect.CodeOf(err))
-	_, err = elsewhere.GetSnapshot(ctx, connect.NewRequest(&sqlsyncv2.GetSnapshotRequest{Database: OrgsDatabase, Part: 99}))
+	_, err = elsewhere.GetSnapshot(ctx, connect.NewRequest(&sqlsyncv2.GetSnapshotRequest{Database: Database, Part: 99}))
 	require.Equal(t, connect.CodeInternal, connect.CodeOf(err), "a snapshot part the store does not have was answered")
 }
 
@@ -260,20 +253,18 @@ func (refusing) Group(string, ...raft.Option) (raft.Cluster, error) {
 	return nil, errors.New("no group opens here")
 }
 
-func TestAnOrgsDatabaseThatCannotOpenIsRefused(t *testing.T) {
+func TestADatabaseThatCannotOpenIsRefused(t *testing.T) {
 	ctx := t.Context()
 	p := peertest.Net(t).Mock(ctx)
 	t.Cleanup(p.Close)
 	h := p.Host()
-	_, err := openDB(ctx, t.TempDir(), OrgsDatabase, refusing{}, newMusqlSync(h, finding{}))
+	_, err := openDB(ctx, t.TempDir(), refusing{}, h, finding{})
 	require.ErrorContains(t, err, "no group opens here")
 
 	file := filepath.Join(t.TempDir(), "a file")
 	require.NoError(t, os.WriteFile(file, nil, 0o600))
-	_, err = openDB(ctx, file, OrgsDatabase, raft.MockGroups{}, newMusqlSync(h, finding{}))
+	_, err = openDB(ctx, file, raft.MockGroups{}, h, finding{})
 	require.ErrorContains(t, err, "directory")
-	_, err = openDB(ctx, "", OrgsDatabase, raft.MockGroups{}, newMusqlSync(h, finding{}))
-	require.ErrorContains(t, err, "no root")
 }
 
 // countOrgs is how many orgs a side holds in its table, contested names held back.

@@ -53,11 +53,9 @@ type Service struct {
 	// projects is the project table, kept in the users' store.
 	projects *projects.Table
 
-	// sync is how auth's databases reach their copies on the other auth nodes.
-	// orgsDB is the orgs database (D95), orgs what it holds, and orgServer what
-	// serves it, sending a write to the auth node leading it.
-	sync      *musqlSync
-	orgsDB    *authDB
+	// db is auth's own musql database (D86, D95); orgs is its orgs, and orgServer
+	// what serves them, sending a write to the auth node leading the database.
+	db        *authDB
 	orgs      *orgs.Orgs
 	orgServer *orgs.Server
 
@@ -138,8 +136,8 @@ func (s *Service) Close() error {
 		if s.vaultClient != nil {
 			s.vaultClient.Close()
 		}
-		if s.orgsDB != nil {
-			s.closeErr = errors.Join(s.closeErr, s.orgsDB.Close())
+		if s.db != nil {
+			s.closeErr = errors.Join(s.closeErr, s.db.Close())
 		}
 	})
 	return s.closeErr
