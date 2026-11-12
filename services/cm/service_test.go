@@ -65,7 +65,7 @@ func (v *vault) Get(_ context.Context, n string) ([]byte, error) {
 	}
 	b, ok := v.data[n]
 	if !ok {
-		return nil, errors.New("not set")
+		return nil, secrets.ErrNotSet
 	}
 	return b, nil
 }
