@@ -232,8 +232,7 @@ func (d *sporedrive) uploadConfig(h remoteHost, inst unit) error {
 }
 
 // sealSecrets is the bundle every host running the secrets service is
-// initialized with, marshaled for its stdin. It is nil when the cloud has no
-// secret to hand over.
+// initialized with, marshaled for its stdin: the cloud's keys at least.
 func (d *sporedrive) sealSecrets() ([]byte, error) {
 	services, err := servicesOf(d.parser)
 	if err != nil {
@@ -242,9 +241,6 @@ func (d *sporedrive) sealSecrets() ([]byte, error) {
 	bundle, err := services.bundle(d.now())
 	if err != nil {
 		return nil, err
-	}
-	if len(bundle.GetSecrets()) == 0 {
-		return nil, nil
 	}
 	return proto.Marshal(bundle)
 }

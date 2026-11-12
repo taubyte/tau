@@ -60,7 +60,8 @@ async def test_validate_plan_apply(mock_url, tmp_path):
         assert list(res.errors) == []
         # the secrets were generated and written in
         files = res.document.files
-        assert "keys/ca.crt" in files and "keys/ca.key" in files
+        for key in ("keys/ca.crt", "keys/ca.key", "keys/auth/signing-key", "keys/auth/pepper", "keys/auth/sealing-key", "keys/dv_private.key"):
+            assert key in files, key
         assert yaml.safe_load(files["hosts.yaml"])[name]["shapes"]["all"]["key"]
         write_dir(res.document, cfg)
 
@@ -97,11 +98,11 @@ async def test_validate_plan_apply(mock_url, tmp_path):
     assert node["node"]["services"] == ["auth", "secrets", "stats", "dns"]
     assert node["node"]["cloud"] == "test.com"
     assert node["node"]["tenancy"] == ["github.com/acme"]
-    assert node["node"]["added"] == {"example": {"greeting": "hello", "replicas": 2}}
+    assert node["node"]["example"] == {"greeting": "hello", "replicas": 2}
     assert "BEGIN CERTIFICATE" in node["ca"] and "BEGIN CERTIFICATE" in node["certificate"] and node["privatekey"]
     assert node["listen"] == ["/ip4/0.0.0.0/tcp/4242"]
     assert node["bootstrap"] == []  # a fleet of one bootstraps from nobody
-    assert b"PRIVATE KEY" not in raw, "no domain key reaches a node: none signs a domain claim"
+    assert b"PRIVATE KEY" not in raw, "no key of the cloud's reaches a node's file: init has them on stdin"
     # an OIDC provider reaches the node, and its secret no file: init has it on stdin
     assert node["node"]["auth"]["oidc"] == [{"name": "corp", "issuer": "https://id.test.com", "clientid": "corp-id", "scopes": ["email"]}]
     assert node["node"]["auth"]["admin"] == {"name": "root", "disabled": False}

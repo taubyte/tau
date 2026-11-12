@@ -149,14 +149,13 @@ func testDisplace(t *testing.T, sd Spore, root string, secrets []string, openDel
 		rh.On("Sudo", ctx, "grep", "-qs", "^node:", root+"/config/shape1.yaml").Once().Return(nil, errors.New("exit 1"))
 		rh.On("Sudo", ctx, "mv", root+"/storage/shape1", root+"/storage/shape1.v1-20261022T093000").Once().Return(nil, nil)
 
-		if secrets != nil {
-			rh.On("SudoInput", ctx, mock.Anything, root+"/bin/tau", "init", "--config", root+"/config/shape1.yaml", "--root", root+"/storage/shape1", "-").
-				Once().Run(func(args mock.Arguments) {
-				stdinsLock.Lock()
-				stdins = append(stdins, args.Get(1).([]byte))
-				stdinsLock.Unlock()
-			}).Return(nil, nil)
-		}
+		// EVERY SECRETS NODE IS INITIALIZED, with the cloud's keys at least.
+		rh.On("SudoInput", ctx, mock.Anything, root+"/bin/tau", "init", "--config", root+"/config/shape1.yaml", "--root", root+"/storage/shape1", "-").
+			Once().Run(func(args mock.Arguments) {
+			stdinsLock.Lock()
+			stdins = append(stdins, args.Get(1).([]byte))
+			stdinsLock.Unlock()
+		}).Return(nil, nil)
 
 		// v1 left a unit per shape, and an earlier v2 deploy a unit named node.
 		rh.On("Sudo", ctx, "systemctl", "list-units", "--type=service", "--quiet", "--no-pager", "--all", "tau@*.service").Once().Return([]byte(`  tau@shape1.service   loaded inactive dead Description of shape1
@@ -207,17 +206,19 @@ func testDisplace(t *testing.T, sd Spore, root string, secrets []string, openDel
 		assert.Equal(t, len(steps), 58)
 	}
 
-	if secrets != nil {
-		assert.Equal(t, len(stdins), 2, "every secrets node is initialized")
-		assert.DeepEqual(t, stdins[0], stdins[1])
-		var bundle secretsv2.InitBundle
-		assert.NilError(t, proto.Unmarshal(stdins[0], &bundle))
-		var names []string
-		for _, s := range bundle.GetSecrets() {
-			names = append(names, s.GetRef().GetName())
-		}
-		assert.DeepEqual(t, names, []string{auth.SigningSecret, auth.PepperSecret, auth.SealingSecret, cm.DomainSecret, auth.AdminSecret, auth.OAuthSecretName("github.com"), auth.OIDCSecretName("corp"), cm.AccountSecret})
+	assert.Equal(t, len(stdins), 2, "every secrets node is initialized")
+	assert.DeepEqual(t, stdins[0], stdins[1])
+	var bundle secretsv2.InitBundle
+	assert.NilError(t, proto.Unmarshal(stdins[0], &bundle))
+	var names []string
+	for _, s := range bundle.GetSecrets() {
+		names = append(names, s.GetRef().GetName())
 	}
+	want := []string{auth.SigningSecret, auth.PepperSecret, auth.SealingSecret, cm.DomainSecret}
+	if secrets != nil {
+		want = append(want, auth.AdminSecret, auth.OAuthSecretName("github.com"), auth.OIDCSecretName("corp"), cm.AccountSecret)
+	}
+	assert.DeepEqual(t, names, want)
 
 	for h, mfs := range fses {
 		read := func(path string) []byte {

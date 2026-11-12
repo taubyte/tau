@@ -213,13 +213,17 @@ func TestAV1NodesDataIsMovedAside(t *testing.T) {
 	}
 }
 
-func TestNoSignInOrCertificatesSealsNothing(t *testing.T) {
+// A cloud with no sign-in or certificates configured still seals its own keys,
+// and nothing else.
+func TestNoSignInOrCertificatesSealsOnlyTheCloudsKeys(t *testing.T) {
 	_, p := fixtures.VirtConfig()
 	nodes, err := driveFor(p).nodesFor("host1")
 	assert.NilError(t, err)
 	sealed, err := driveFor(p).sealSecrets()
 	assert.NilError(t, err)
-	assert.Assert(t, sealed == nil, "nothing to hand a node")
+	var bundle secretsv2.InitBundle
+	assert.NilError(t, proto.Unmarshal(sealed, &bundle))
+	assert.Equal(t, len(bundle.GetSecrets()), len(p.Cloud().Keys().List()))
 	assert.Assert(t, !nodes.instances[0].file.Node.CM.Certificate.ACME.Enabled)
 	assert.Assert(t, nodes.instances[0].file.Node.Forges == nil)
 }

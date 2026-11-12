@@ -52,8 +52,9 @@ func (p *parser) Auth() AuthParser {
 }
 
 // Added is the configuration of each service a node is built with beyond the
-// ones tau ships, keyed by the name it is added by: added.yaml, copied into
-// every node's `node.added` unread. Which services those are is the binary's
+// ones tau ships, keyed by the name it is added by: added.yaml, copied unread
+// into every node's file, each beside the shipped services' sections under
+// `node`. Which services those are is the binary's
 // business; a node built without one refuses its entry by name.
 func (p *parser) Added() map[string]any {
 	var m map[string]any

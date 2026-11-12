@@ -253,13 +253,13 @@ describe("Drive against the mock", () => {
     expect(node.node.services).toEqual(["auth", "secrets", "stats", "dns"]);
     expect(node.node.cloud).toBe("test.com");
     expect(node.node.tenancy).toEqual(["github.com/acme"]);
-    expect(node.node.added).toEqual({ example: { greeting: "hello", replicas: 2 } });
+    expect(node.node.example).toEqual({ greeting: "hello", replicas: 2 });
     expect(node.ca).toContain("BEGIN CERTIFICATE");
     expect(node.certificate).toContain("BEGIN CERTIFICATE");
     expect(node.privatekey).toBeTruthy();
     expect(node.listen).toEqual(["/ip4/0.0.0.0/tcp/4242"]);
     expect(node.bootstrap).toHaveLength(1);
-    // No domain key reaches a node: none signs a domain claim.
+    // No key of the cloud's reaches a node's file: init has them on stdin.
     expect(raw).not.toContain("PRIVATE KEY");
     // Sign-in and certificates reach the node; their secrets no file at all.
     expect(node.node.auth.admin).toEqual({ name: "root", disabled: false });

@@ -104,12 +104,18 @@ func (r *Rotating[T]) Current(ctx context.Context) (string, T, error) {
 	return r.versions[0].id, r.versions[0].key, nil
 }
 
-// Named is the version id names, the vault read again for an id not held once
-// the last read is Missed old.
+// Named is the version id names, read again once Reread old like Current, so a
+// version replaced twice stops being accepted; and for an id not held once the
+// last read is Missed old.
 func (r *Rotating[T]) Named(ctx context.Context, id string) (T, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	var zero T
+	if len(r.versions) > 0 && r.clock.Now().Sub(r.read) >= Reread {
+		if err := r.load(ctx); err != nil {
+			r.read = r.clock.Now()
+		}
+	}
 	for range 2 {
 		for _, v := range r.versions {
 			if v.id == id {
