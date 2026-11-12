@@ -36,6 +36,7 @@ func WithAuthAPI(a AuthAPI) Option {
 var authProcedures = []string{
 	authv2connect.SessionServiceProvidersProcedure,
 	authv2connect.SessionServiceLoginProcedure,
+	authv2connect.SessionServiceSignUpProcedure,
 	authv2connect.SessionServiceRefreshProcedure,
 	authv2connect.SessionServiceLogoutProcedure,
 	authv2connect.SessionServiceAuthorizeProcedure,
