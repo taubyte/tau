@@ -2,6 +2,7 @@ package forge
 
 import (
 	"errors"
+	"net/http"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -44,4 +45,24 @@ func TestOAuthIsAFaceNeverAZeroValue(t *testing.T) {
 	s, err := reg.Host(signs.host, Token("t"))
 	require.NoError(t, err)
 	require.True(t, s.Capabilities().Has(CapSignIn))
+}
+
+// trusting is a transport that is not the machine's default.
+type trusting struct{ http.RoundTripper }
+
+// A forge's sign-in is reached over the transport it was bound with, the one that
+// trusts its CA; one bound with none is reached over the machine's default.
+func TestSignInIsReachedOverTheForgesTransport(t *testing.T) {
+	own := &signing{bare: bare{host: "own.example"}}
+	plain := &signing{bare: bare{host: "plain.example"}}
+	rt := trusting{http.DefaultTransport}
+	reg, err := New(Policy{}, Binding{Host: own.host, Driver: own, Transport: rt}, Binding{Host: plain.host, Driver: plain})
+	require.NoError(t, err)
+
+	o, err := reg.OAuth(own.host)
+	require.NoError(t, err)
+	require.Equal(t, rt, o.Client.Transport)
+	o, err = reg.OAuth(plain.host)
+	require.NoError(t, err)
+	require.Nil(t, o.Client.Transport)
 }

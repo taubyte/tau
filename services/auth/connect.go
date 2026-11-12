@@ -74,7 +74,7 @@ func (s *Service) renew(ctx context.Context, host, refreshToken string) (*authv2
 	if err := s.withSecret(ctx, p); err != nil {
 		return nil, err
 	}
-	tok, err := p.oauth.TokenSource(s.oauthContext(ctx), &oauth2.Token{RefreshToken: refreshToken, Expiry: time.Unix(1, 0)}).Token()
+	tok, err := p.oauth.TokenSource(oauthContext(ctx, p), &oauth2.Token{RefreshToken: refreshToken, Expiry: time.Unix(1, 0)}).Token()
 	if err != nil {
 		return nil, errReconnect(host, "was refused renewal by the forge (its refresh token was revoked, or rotated by another renewal)", err)
 	}

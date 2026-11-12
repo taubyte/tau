@@ -260,6 +260,9 @@ type Spellings interface {
 type Binding struct {
 	Host   string
 	Driver Driver
+	// Transport is how the forge is reached, trusting the CA it was configured
+	// with; nil is the machine's default.
+	Transport http.RoundTripper
 }
 
 // Policy is what a deployment accepts. THE ZERO VALUE IS THE STRICT ONE, so
@@ -283,7 +286,8 @@ type Policy struct {
 // Registry maps a host to its driver and is immutable after construction, so no
 // lookup races a rebinding.
 type Registry struct {
-	drivers map[string]Driver
+	drivers    map[string]Driver
+	transports map[string]http.RoundTripper
 	// spellings binds each SpellingHosts host to the driver that spells it.
 	// Key consults it; nothing that binds a credential does.
 	spellings map[string]Driver
@@ -303,7 +307,7 @@ type Registry struct {
 //     driver of its own, or that two drivers claim — one address would name
 //     two repositories, decided by map order
 func New(policy Policy, bindings ...Binding) (*Registry, error) {
-	r := &Registry{drivers: make(map[string]Driver, len(bindings)), spellings: map[string]Driver{}, policy: policy}
+	r := &Registry{drivers: make(map[string]Driver, len(bindings)), transports: map[string]http.RoundTripper{}, spellings: map[string]Driver{}, policy: policy}
 	for _, b := range bindings {
 		if b.Driver == nil {
 			return nil, fmt.Errorf("forge: binding for host %q has no driver", b.Host)
@@ -333,6 +337,9 @@ func New(policy Policy, bindings ...Binding) (*Registry, error) {
 			}
 		}
 		r.drivers[b.Host] = b.Driver
+		if b.Transport != nil {
+			r.transports[b.Host] = b.Transport
+		}
 	}
 	// After every binding, so a spelling host colliding with a bound host is
 	// refused whichever order the bindings came in.

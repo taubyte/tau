@@ -242,7 +242,7 @@ func Registry(declared []Forge) (*forge.Registry, error) {
 		if err != nil {
 			return nil, fmt.Errorf("forge %q: %w", f.Host, err)
 		}
-		bindings = append(bindings, forge.Binding{Host: f.Host, Driver: d})
+		bindings = append(bindings, forge.Binding{Host: f.Host, Driver: d, Transport: rt})
 	}
 	return forge.New(forge.Policy{}, bindings...)
 }

@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"net/http"
 	"net/url"
 	"slices"
 	"strings"
@@ -63,6 +64,9 @@ type provider struct {
 	oidc  *oidc.Provider
 	// secret is the vault name of the client secret.
 	secret string
+	// client reaches the provider's endpoints: a forge's own transport, so a
+	// forge behind a private CA is signed in through, or auth's for OIDC.
+	client *http.Client
 }
 
 func (s *Service) providerList() []*authv2.Provider {
@@ -107,7 +111,7 @@ func (s *Service) resolve(ctx context.Context, id, redirect string) (*provider, 
 			style = oauth2.AuthStyleInParams
 		}
 		return &provider{
-			id: id, forge: f.Host, pkce: o.PKCE, device: o.DeviceURL != "", secret: OAuthSecretName(f.Host),
+			id: id, forge: f.Host, pkce: o.PKCE, device: o.DeviceURL != "", secret: OAuthSecretName(f.Host), client: oidc.Client(o.Client),
 			oauth: &oauth2.Config{
 				ClientID:    f.ClientID,
 				Endpoint:    oauth2.Endpoint{AuthURL: o.AuthorizeURL, TokenURL: o.TokenURL, DeviceAuthURL: o.DeviceURL, AuthStyle: style},
@@ -130,7 +134,7 @@ func (s *Service) resolve(ctx context.Context, id, redirect string) (*provider, 
 			scopes = []string{"email", "profile"}
 		}
 		return &provider{
-			id: id, oidc: disc, pkce: true, secret: OIDCSecretName(o.Name),
+			id: id, oidc: disc, pkce: true, secret: OIDCSecretName(o.Name), client: s.http,
 			oauth: &oauth2.Config{
 				ClientID:    o.ClientID,
 				Endpoint:    oauth2.Endpoint{AuthURL: d.AuthorizationEndpoint, TokenURL: d.TokenEndpoint, AuthStyle: oauth2.AuthStyleInParams},
@@ -248,7 +252,7 @@ func (s *Service) exchange(ctx context.Context, as *principal, req *authv2.Excha
 	if p.pkce {
 		opts = append(opts, oauth2.VerifierOption(row.Verifier))
 	}
-	tok, err := p.oauth.Exchange(s.oauthContext(ctx), req.GetCode(), opts...)
+	tok, err := p.oauth.Exchange(oauthContext(ctx, p), req.GetCode(), opts...)
 	if err != nil {
 		return nil, connect.NewError(connect.CodePermissionDenied, fmt.Errorf("auth: %s refused the code: %w", p.id, err))
 	}
@@ -287,8 +291,9 @@ func (s *Service) withSecret(ctx context.Context, p *provider) error {
 	return nil
 }
 
-func (s *Service) oauthContext(ctx context.Context) context.Context {
-	return context.WithValue(ctx, oauth2.HTTPClient, s.http)
+// oauthContext is ctx carrying the client p's endpoints are reached with.
+func oauthContext(ctx context.Context, p *provider) context.Context {
+	return context.WithValue(ctx, oauth2.HTTPClient, p.client)
 }
 
 // signInForge asks host who tok is, then signs them in — or, when as is a
@@ -402,7 +407,7 @@ func (s *Service) deviceStart(ctx context.Context, req *authv2.DeviceStartReques
 	if err := s.withSecret(ctx, p); err != nil {
 		return nil, err
 	}
-	da, err := p.oauth.DeviceAuth(s.oauthContext(ctx))
+	da, err := p.oauth.DeviceAuth(oauthContext(ctx, p))
 	if err != nil {
 		return nil, connect.NewError(connect.CodeUnavailable, fmt.Errorf("auth: starting a device sign-in on %s: %w", p.id, err))
 	}
@@ -447,7 +452,7 @@ func (s *Service) devicePoll(ctx context.Context, as *principal, req *authv2.Dev
 	}
 	wait, cancel := context.WithTimeout(ctx, bound)
 	defer cancel()
-	tok, err := p.oauth.DeviceAccessToken(s.oauthContext(wait), &oauth2.DeviceAuthResponse{
+	tok, err := p.oauth.DeviceAccessToken(oauthContext(wait, p), &oauth2.DeviceAuthResponse{
 		DeviceCode: req.GetDeviceCode(), Interval: row.Interval, Expiry: time.Now().Add(time.Duration(row.Expires - s.now().UnixNano())),
 	})
 	if err != nil {

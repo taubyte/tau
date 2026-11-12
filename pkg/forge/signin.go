@@ -5,7 +5,10 @@ package forge
 // is no caller credential yet; the OAuth exchange itself is written once by
 // whoever redeems a code.
 
-import "slices"
+import (
+	"net/http"
+	"slices"
+)
 
 const CapSignIn Capability = "sign-in"
 
@@ -25,6 +28,9 @@ type OAuth struct {
 	// SecretInBody sends the client secret as form parameters rather than
 	// HTTP basic authentication.
 	SecretInBody bool
+	// Client reaches the endpoints over the forge's own transport, so a forge
+	// behind a private CA is signed in through as it is cloned from.
+	Client *http.Client
 }
 
 type SignIn interface {
@@ -45,5 +51,6 @@ func (r *Registry) OAuth(host string) (OAuth, error) {
 	}
 	o := s.OAuth()
 	o.Scopes = slices.Clone(o.Scopes)
+	o.Client = &http.Client{Transport: r.transports[host]}
 	return o, nil
 }
