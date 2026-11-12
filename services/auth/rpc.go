@@ -26,6 +26,10 @@ func (s *Service) mount() http.Handler {
 	if s.projects != nil {
 		projects.Serve(mux, s.projects)
 	}
+	if s.orgServer != nil {
+		s.orgServer.Mount(mux)
+		s.orgsDB.sync.Mount(mux)
+	}
 	return mux
 }
 

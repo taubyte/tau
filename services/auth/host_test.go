@@ -2,6 +2,7 @@ package auth
 
 import (
 	"errors"
+	"slices"
 	"testing"
 	"time"
 
@@ -13,21 +14,23 @@ import (
 	"github.com/taubyte/tau/p2p/peer/peertest"
 	"github.com/taubyte/tau/p2p/rpc"
 	kvdbmock "github.com/taubyte/tau/pkg/kvdb/mock"
+	"github.com/taubyte/tau/pkg/raft"
 	"github.com/taubyte/tau/services/auth/projects"
 )
 
-// node is what auth starts on: a peer, the databases it shares, what runs beside
-// it, and the config an operator wrote.
+// node is what auth starts on: a peer, its root, the databases it shares and the
+// raft groups it opens, what runs beside it, and the config an operator wrote.
 type node struct {
 	peer.Node
 	*service.Served
+	root    string
 	running []service.Running
 	config  func(into any) error
 }
 
 func (n *node) Peer() peer.Node            { return n.Node }
 func (n *node) Running() []service.Running { return n.running }
-func (*node) Root() string                 { return "" }
+func (n *node) Root() string               { return n.root }
 func (*node) Cloud() string                { return "auth-test" }
 func (*node) Region() string               { return "" }
 func (*node) Now() time.Time               { return time.Now() }
@@ -48,12 +51,13 @@ func (s shared) Database(name string) (kvdb.Instance, error) {
 	return kvdbmock.New().New(nil, name, 0)
 }
 
+// newNode runs what it is given beside auth, and raft groups of one after them.
 func newNode(t *testing.T, mn *peer.Mocknet, running ...any) *node {
 	t.Helper()
 	p := mn.Mock(t.Context())
 	t.Cleanup(p.Close)
-	n := &node{Node: p, Served: service.NewServed(p.ID(), nil, rpc.Retry{For: 50 * time.Millisecond})}
-	for _, r := range running {
+	n := &node{Node: p, root: t.TempDir(), Served: service.NewServed(p.ID(), nil, rpc.Retry{For: 50 * time.Millisecond})}
+	for _, r := range append(running, raft.MockGroups{}) {
 		n.running = append(n.running, service.Running{Service: r})
 	}
 	return n
@@ -113,6 +117,13 @@ func TestAuthRefusesWhatItCannotStartWith(t *testing.T) {
 	mn := peertest.Net(t)
 	require.ErrorContains(t, New().Start(t.Context(), newNode(t, mn)), "no databases")
 	require.ErrorContains(t, New().Start(t.Context(), newNode(t, mn, shared{err: errors.New("disk gone")})), "disk gone")
+
+	groupless := newNode(t, mn, shared{})
+	groupless.running = slices.DeleteFunc(groupless.running, func(r service.Running) bool { _, ok := r.Service.(raft.MockGroups); return ok })
+	require.ErrorContains(t, New().Start(t.Context(), groupless), "no raft groups")
+	rootless := newNode(t, mn, shared{})
+	rootless.root = ""
+	require.ErrorContains(t, New().Start(t.Context(), rootless), "no root")
 
 	broken := newNode(t, mn, shared{})
 	broken.config = func(any) error { return errors.New("no such key") }

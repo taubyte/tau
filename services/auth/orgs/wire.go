@@ -1,0 +1,272 @@
+package orgs
+
+import (
+	"context"
+	"errors"
+	"net/http"
+
+	"connectrpc.com/connect"
+	"github.com/libp2p/go-libp2p/core/host"
+	"github.com/libp2p/go-libp2p/core/protocol"
+	"github.com/samyfodil/musql/replication"
+
+	"github.com/taubyte/tau/p2p/rpc"
+	"github.com/taubyte/tau/pkg/proto/codec"
+	authv2 "github.com/taubyte/tau/pkg/proto/gen/tau/auth/v2"
+	"github.com/taubyte/tau/pkg/proto/gen/tau/auth/v2/authv2connect"
+	"github.com/taubyte/tau/pkg/raft"
+)
+
+// Callers is who a request comes from: auth verifies the tau token it carries.
+type Callers interface {
+	Caller(ctx context.Context, h http.Header) (string, error)
+}
+
+// Server serves OrgService. A write reaching a node that does not lead the orgs
+// database is sent to the one that does, once.
+type Server struct {
+	orgs    *Orgs
+	callers Callers
+
+	// group is the orgs database's raft group, and host and protocol are how its
+	// leader's auth is reached. Without a group, this node writes.
+	group    raft.Cluster
+	host     host.Host
+	protocol protocol.ID
+}
+
+func NewServer(o *Orgs, callers Callers, group raft.Cluster, h host.Host, id protocol.ID) *Server {
+	return &Server{orgs: o, callers: callers, group: group, host: h, protocol: id}
+}
+
+// Mount serves OrgService on mux.
+func (s *Server) Mount(mux *http.ServeMux) {
+	mux.Handle(authv2connect.NewOrgServiceHandler(handler{s}, codec.Option()))
+}
+
+// sentHeader marks a write one node sent on to the leader. Sent again, it would be
+// chasing leadership round the group; it is refused instead, to be retried.
+const sentHeader = "Tau-Orgs-Sent"
+
+var (
+	errNoLeader = errors.New("orgs: the orgs database has no leader to write it")
+	errMoving   = errors.New("orgs: the orgs database's leadership is moving")
+)
+
+// leader is a client of the node leading the orgs database, when that is another.
+func (s *Server) leader(h http.Header) (authv2connect.OrgServiceClient, *rpc.Client, error) {
+	if s.group == nil || s.group.IsLeader() {
+		return nil, nil, nil
+	}
+	if h.Get(sentHeader) != "" {
+		return nil, nil, connect.NewError(connect.CodeUnavailable, errMoving)
+	}
+	id, err := s.group.Leader()
+	if err != nil {
+		return nil, nil, connect.NewError(connect.CodeUnavailable, errors.Join(errNoLeader, err))
+	}
+	conn, err := rpc.NewClient(s.host, id, s.protocol)
+	if err != nil {
+		return nil, nil, connect.NewError(connect.CodeUnavailable, err)
+	}
+	return authv2connect.NewOrgServiceClient(conn.HTTP(), conn.URL(), codec.Option()), conn, nil
+}
+
+// write makes a write here when this node leads, and on the leader otherwise.
+func write[Req, Res any](
+	ctx context.Context, s *Server, req *connect.Request[Req],
+	remote func(authv2connect.OrgServiceClient, context.Context, *connect.Request[Req]) (*connect.Response[Res], error),
+	local func(caller string) (*Res, error),
+) (*connect.Response[Res], error) {
+	client, conn, err := s.leader(req.Header())
+	if err != nil {
+		return nil, err
+	}
+	if client != nil {
+		defer conn.Close()
+		sent := connect.NewRequest(req.Msg)
+		sent.Header().Set("Authorization", req.Header().Get("Authorization"))
+		sent.Header().Set(sentHeader, "1")
+		return remote(client, ctx, sent)
+	}
+	return read(ctx, s, req, local)
+}
+
+// read answers here.
+func read[Req, Res any](ctx context.Context, s *Server, req *connect.Request[Req], local func(caller string) (*Res, error)) (*connect.Response[Res], error) {
+	caller, err := s.callers.Caller(ctx, req.Header())
+	if err != nil {
+		return nil, err
+	}
+	res, err := local(caller)
+	if err != nil {
+		return nil, wire(err)
+	}
+	return connect.NewResponse(res), nil
+}
+
+func wire(err error) error {
+	var ce *connect.Error
+	switch {
+	case errors.As(err, &ce):
+		return err
+	case errors.Is(err, ErrInvalid):
+		return connect.NewError(connect.CodeInvalidArgument, err)
+	case errors.Is(err, ErrNotFound):
+		return connect.NewError(connect.CodeNotFound, err)
+	case errors.Is(err, ErrTaken), errors.Is(err, ErrMember):
+		return connect.NewError(connect.CodeAlreadyExists, err)
+	case errors.Is(err, ErrForbidden):
+		return connect.NewError(connect.CodePermissionDenied, err)
+	case errors.Is(err, ErrPersonal), errors.Is(err, ErrNotEmpty), errors.Is(err, ErrLastOwner), errors.Is(err, ErrLastSpace):
+		return connect.NewError(connect.CodeFailedPrecondition, err)
+	// The leader that has not yet applied all before it, and a node that stopped
+	// leading mid-write: both are a write to try again.
+	case errors.Is(err, replication.ErrNotWriter):
+		return connect.NewError(connect.CodeUnavailable, err)
+	}
+	return connect.NewError(connect.CodeInternal, err)
+}
+
+func orgToWire(g Org) *authv2.Org {
+	return &authv2.Org{Id: g.ID, Name: g.Name, Personal: g.Personal, Role: authv2.OrgRole(g.Role), CreatedUnix: g.Created / 1e9}
+}
+
+func spaceToWire(s Space) *authv2.Space {
+	return &authv2.Space{Id: s.ID, Org: s.Org, Name: s.Name, Role: authv2.OrgRole(s.Role), CreatedUnix: s.Created / 1e9}
+}
+
+func memberToWire(m Member) *authv2.Membership {
+	return &authv2.Membership{Org: m.Org, Space: m.Space, User: m.User, Username: m.Username, Role: authv2.OrgRole(m.Role), AddedUnix: m.Added / 1e9}
+}
+
+func invitationToWire(in Invitation) *authv2.Invitation {
+	return &authv2.Invitation{
+		Id: in.ID, Org: in.Org, Space: in.Space, User: in.User, Username: in.Username,
+		Role: authv2.OrgRole(in.Role), InvitedBy: in.By, CreatedUnix: in.Created / 1e9,
+	}
+}
+
+func projectToWire(p Project) *authv2.OrgProject {
+	return &authv2.OrgProject{Id: p.ID, Org: p.Org, Space: p.Space, Name: p.Name, CreatedBy: p.CreatedBy, CreatedUnix: p.Created / 1e9}
+}
+
+func wireAll[T, W any](in []T, to func(T) W) []W {
+	out := make([]W, 0, len(in))
+	for _, t := range in {
+		out = append(out, to(t))
+	}
+	return out
+}
+
+type handler struct{ s *Server }
+
+var _ authv2connect.OrgServiceHandler = handler{}
+
+func (h handler) CreateOrg(ctx context.Context, req *connect.Request[authv2.CreateOrgRequest]) (*connect.Response[authv2.Org], error) {
+	return write(ctx, h.s, req, authv2connect.OrgServiceClient.CreateOrg, func(caller string) (*authv2.Org, error) {
+		g, err := h.s.orgs.CreateOrg(ctx, caller, req.Msg.GetName())
+		return orgToWire(g), err
+	})
+}
+
+func (h handler) ListOrgs(ctx context.Context, req *connect.Request[authv2.ListOrgsRequest]) (*connect.Response[authv2.ListOrgsResponse], error) {
+	return read(ctx, h.s, req, func(caller string) (*authv2.ListOrgsResponse, error) {
+		gs, err := h.s.orgs.Orgs(ctx, caller)
+		return &authv2.ListOrgsResponse{Orgs: wireAll(gs, orgToWire)}, err
+	})
+}
+
+func (h handler) DeleteOrg(ctx context.Context, req *connect.Request[authv2.OrgRequest]) (*connect.Response[authv2.Empty], error) {
+	return write(ctx, h.s, req, authv2connect.OrgServiceClient.DeleteOrg, func(caller string) (*authv2.Empty, error) {
+		return &authv2.Empty{}, h.s.orgs.DeleteOrg(ctx, caller, req.Msg.GetOrg())
+	})
+}
+
+func (h handler) CreateSpace(ctx context.Context, req *connect.Request[authv2.CreateSpaceRequest]) (*connect.Response[authv2.Space], error) {
+	return write(ctx, h.s, req, authv2connect.OrgServiceClient.CreateSpace, func(caller string) (*authv2.Space, error) {
+		sp, err := h.s.orgs.CreateSpace(ctx, caller, req.Msg.GetOrg(), req.Msg.GetName())
+		return spaceToWire(sp), err
+	})
+}
+
+func (h handler) ListSpaces(ctx context.Context, req *connect.Request[authv2.OrgRequest]) (*connect.Response[authv2.ListSpacesResponse], error) {
+	return read(ctx, h.s, req, func(caller string) (*authv2.ListSpacesResponse, error) {
+		sps, err := h.s.orgs.Spaces(ctx, caller, req.Msg.GetOrg())
+		return &authv2.ListSpacesResponse{Spaces: wireAll(sps, spaceToWire)}, err
+	})
+}
+
+func (h handler) DeleteSpace(ctx context.Context, req *connect.Request[authv2.SpaceRequest]) (*connect.Response[authv2.Empty], error) {
+	return write(ctx, h.s, req, authv2connect.OrgServiceClient.DeleteSpace, func(caller string) (*authv2.Empty, error) {
+		return &authv2.Empty{}, h.s.orgs.DeleteSpace(ctx, caller, req.Msg.GetOrg(), req.Msg.GetSpace())
+	})
+}
+
+func (h handler) ListMembers(ctx context.Context, req *connect.Request[authv2.MembersRequest]) (*connect.Response[authv2.ListMembersResponse], error) {
+	return read(ctx, h.s, req, func(caller string) (*authv2.ListMembersResponse, error) {
+		ms, err := h.s.orgs.Members(ctx, caller, req.Msg.GetOrg(), req.Msg.GetSpace())
+		return &authv2.ListMembersResponse{Members: wireAll(ms, memberToWire)}, err
+	})
+}
+
+func (h handler) SetMemberRole(ctx context.Context, req *connect.Request[authv2.SetMemberRoleRequest]) (*connect.Response[authv2.Membership], error) {
+	return write(ctx, h.s, req, authv2connect.OrgServiceClient.SetMemberRole, func(caller string) (*authv2.Membership, error) {
+		m, err := h.s.orgs.SetRole(ctx, caller, req.Msg.GetOrg(), req.Msg.GetSpace(), req.Msg.GetUsername(), Role(req.Msg.GetRole()))
+		return memberToWire(m), err
+	})
+}
+
+func (h handler) RemoveMember(ctx context.Context, req *connect.Request[authv2.RemoveMemberRequest]) (*connect.Response[authv2.Empty], error) {
+	return write(ctx, h.s, req, authv2connect.OrgServiceClient.RemoveMember, func(caller string) (*authv2.Empty, error) {
+		return &authv2.Empty{}, h.s.orgs.RemoveMember(ctx, caller, req.Msg.GetOrg(), req.Msg.GetSpace(), req.Msg.GetUsername())
+	})
+}
+
+func (h handler) Invite(ctx context.Context, req *connect.Request[authv2.InviteRequest]) (*connect.Response[authv2.Invitation], error) {
+	return write(ctx, h.s, req, authv2connect.OrgServiceClient.Invite, func(caller string) (*authv2.Invitation, error) {
+		in, err := h.s.orgs.Invite(ctx, caller, req.Msg.GetOrg(), req.Msg.GetSpace(), req.Msg.GetUsername(), Role(req.Msg.GetRole()))
+		return invitationToWire(in), err
+	})
+}
+
+func (h handler) ListInvitations(ctx context.Context, req *connect.Request[authv2.ListInvitationsRequest]) (*connect.Response[authv2.ListInvitationsResponse], error) {
+	return read(ctx, h.s, req, func(caller string) (*authv2.ListInvitationsResponse, error) {
+		ins, err := h.s.orgs.Invitations(ctx, caller, req.Msg.GetOrg())
+		return &authv2.ListInvitationsResponse{Invitations: wireAll(ins, invitationToWire)}, err
+	})
+}
+
+func (h handler) AcceptInvitation(ctx context.Context, req *connect.Request[authv2.InvitationRequest]) (*connect.Response[authv2.Membership], error) {
+	return write(ctx, h.s, req, authv2connect.OrgServiceClient.AcceptInvitation, func(caller string) (*authv2.Membership, error) {
+		m, err := h.s.orgs.Accept(ctx, caller, req.Msg.GetId())
+		return memberToWire(m), err
+	})
+}
+
+func (h handler) DeclineInvitation(ctx context.Context, req *connect.Request[authv2.InvitationRequest]) (*connect.Response[authv2.Empty], error) {
+	return write(ctx, h.s, req, authv2connect.OrgServiceClient.DeclineInvitation, func(caller string) (*authv2.Empty, error) {
+		return &authv2.Empty{}, h.s.orgs.Decline(ctx, caller, req.Msg.GetId())
+	})
+}
+
+func (h handler) CreateProject(ctx context.Context, req *connect.Request[authv2.CreateProjectRequest]) (*connect.Response[authv2.OrgProject], error) {
+	return write(ctx, h.s, req, authv2connect.OrgServiceClient.CreateProject, func(caller string) (*authv2.OrgProject, error) {
+		p, err := h.s.orgs.CreateProject(ctx, caller, req.Msg.GetOrg(), req.Msg.GetSpace(), req.Msg.GetName())
+		return projectToWire(p), err
+	})
+}
+
+func (h handler) ListProjects(ctx context.Context, req *connect.Request[authv2.ListOrgProjectsRequest]) (*connect.Response[authv2.ListOrgProjectsResponse], error) {
+	return read(ctx, h.s, req, func(caller string) (*authv2.ListOrgProjectsResponse, error) {
+		ps, err := h.s.orgs.Projects(ctx, caller, req.Msg.GetOrg(), req.Msg.GetSpace())
+		return &authv2.ListOrgProjectsResponse{Projects: wireAll(ps, projectToWire)}, err
+	})
+}
+
+func (h handler) GetProject(ctx context.Context, req *connect.Request[authv2.OrgProjectRequest]) (*connect.Response[authv2.OrgProject], error) {
+	return read(ctx, h.s, req, func(caller string) (*authv2.OrgProject, error) {
+		p, err := h.s.orgs.Project(ctx, caller, ProjectRef{ID: req.Msg.GetId(), Org: req.Msg.GetOrg(), Space: req.Msg.GetSpace(), Name: req.Msg.GetName()})
+		return projectToWire(p), err
+	})
+}

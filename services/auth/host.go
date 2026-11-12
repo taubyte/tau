@@ -6,6 +6,7 @@ import (
 
 	"github.com/taubyte/tau/core/service"
 	"github.com/taubyte/tau/pkg/forge/drivers"
+	"github.com/taubyte/tau/pkg/raft"
 	"github.com/taubyte/tau/services/secrets"
 )
 
@@ -17,8 +18,9 @@ type hostConfig struct {
 }
 
 // Start runs auth on its node: its users in the database the node shares under its
-// name, its keys and OAuth secrets in the cloud's vault, the forges the cloud serves,
-// and whoever the node says decides admission, when it says.
+// name, its orgs in its own musql database under the node's root, its keys and
+// OAuth secrets in the cloud's vault, the forges the cloud serves, and whoever the
+// node says decides admission, when it says.
 func (s *Service) Start(ctx context.Context, h service.Host) error {
 	var cfg hostConfig
 	if err := h.Config(&cfg); err != nil {
@@ -33,6 +35,13 @@ func (s *Service) Start(ctx context.Context, h service.Host) error {
 	}
 	db, err := dbs.Database(Descriptor.Name)
 	if err != nil {
+		return err
+	}
+	groups, ok := service.Get[raft.Groups](h)
+	if !ok {
+		return fmt.Errorf("auth: its node opens no raft groups")
+	}
+	if s.orgsDB, err = openOrgsDB(ctx, h.Root(), groups, h.Peer().Host(), h); err != nil {
 		return err
 	}
 	registry, err := drivers.Registry(cfg.Forges)

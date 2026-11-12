@@ -1056,6 +1056,53 @@ func (x *GrantRevokedRow) GetBy() string {
 	return ""
 }
 
+// FrontierRow is how far auth's orgs database had got, each site's highest
+// contiguous sequence number. Every raft snapshot of its group carries one, so a
+// member restored from the snapshot writes only once its database holds as much.
+type FrontierRow struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Sites         map[string]uint64      `protobuf:"bytes,1,rep,name=sites,proto3" json:"sites,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"varint,2,opt,name=value"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *FrontierRow) Reset() {
+	*x = FrontierRow{}
+	mi := &file_tau_auth_v2_store_proto_msgTypes[15]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *FrontierRow) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*FrontierRow) ProtoMessage() {}
+
+func (x *FrontierRow) ProtoReflect() protoreflect.Message {
+	mi := &file_tau_auth_v2_store_proto_msgTypes[15]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use FrontierRow.ProtoReflect.Descriptor instead.
+func (*FrontierRow) Descriptor() ([]byte, []int) {
+	return file_tau_auth_v2_store_proto_rawDescGZIP(), []int{15}
+}
+
+func (x *FrontierRow) GetSites() map[string]uint64 {
+	if x != nil {
+		return x.Sites
+	}
+	return nil
+}
+
 var File_tau_auth_v2_store_proto protoreflect.FileDescriptor
 
 const file_tau_auth_v2_store_proto_rawDesc = "" +
@@ -1141,7 +1188,13 @@ const file_tau_auth_v2_store_proto_rawDesc = "" +
 	"\x02by\x18\x03 \x01(\tR\x02by\"1\n" +
 	"\x0fGrantRevokedRow\x12\x0e\n" +
 	"\x02at\x18\x01 \x01(\x03R\x02at\x12\x0e\n" +
-	"\x02by\x18\x02 \x01(\tR\x02byB\xa4\x01\n" +
+	"\x02by\x18\x02 \x01(\tR\x02by\"\x82\x01\n" +
+	"\vFrontierRow\x129\n" +
+	"\x05sites\x18\x01 \x03(\v2#.tau.auth.v2.FrontierRow.SitesEntryR\x05sites\x1a8\n" +
+	"\n" +
+	"SitesEntry\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
+	"\x05value\x18\x02 \x01(\x04R\x05value:\x028\x01B\xa4\x01\n" +
 	"\x0fcom.tau.auth.v2B\n" +
 	"StoreProtoP\x01Z7github.com/taubyte/tau/pkg/proto/gen/tau/auth/v2;authv2\xa2\x02\x03TAX\xaa\x02\vTau.Auth.V2\xca\x02\vTau\\Auth\\V2\xe2\x02\x17Tau\\Auth\\V2\\GPBMetadata\xea\x02\rTau::Auth::V2b\x06proto3"
 
@@ -1157,7 +1210,7 @@ func file_tau_auth_v2_store_proto_rawDescGZIP() []byte {
 	return file_tau_auth_v2_store_proto_rawDescData
 }
 
-var file_tau_auth_v2_store_proto_msgTypes = make([]protoimpl.MessageInfo, 15)
+var file_tau_auth_v2_store_proto_msgTypes = make([]protoimpl.MessageInfo, 17)
 var file_tau_auth_v2_store_proto_goTypes = []any{
 	(*ClaimRow)(nil),        // 0: tau.auth.v2.ClaimRow
 	(*ProfileRow)(nil),      // 1: tau.auth.v2.ProfileRow
@@ -1174,13 +1227,16 @@ var file_tau_auth_v2_store_proto_goTypes = []any{
 	(*ProjectClaimRow)(nil), // 12: tau.auth.v2.ProjectClaimRow
 	(*GrantRow)(nil),        // 13: tau.auth.v2.GrantRow
 	(*GrantRevokedRow)(nil), // 14: tau.auth.v2.GrantRevokedRow
+	(*FrontierRow)(nil),     // 15: tau.auth.v2.FrontierRow
+	nil,                     // 16: tau.auth.v2.FrontierRow.SitesEntry
 }
 var file_tau_auth_v2_store_proto_depIdxs = []int32{
-	0, // [0:0] is the sub-list for method output_type
-	0, // [0:0] is the sub-list for method input_type
-	0, // [0:0] is the sub-list for extension type_name
-	0, // [0:0] is the sub-list for extension extendee
-	0, // [0:0] is the sub-list for field type_name
+	16, // 0: tau.auth.v2.FrontierRow.sites:type_name -> tau.auth.v2.FrontierRow.SitesEntry
+	1,  // [1:1] is the sub-list for method output_type
+	1,  // [1:1] is the sub-list for method input_type
+	1,  // [1:1] is the sub-list for extension type_name
+	1,  // [1:1] is the sub-list for extension extendee
+	0,  // [0:1] is the sub-list for field type_name
 }
 
 func init() { file_tau_auth_v2_store_proto_init() }
@@ -1194,7 +1250,7 @@ func file_tau_auth_v2_store_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_tau_auth_v2_store_proto_rawDesc), len(file_tau_auth_v2_store_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   15,
+			NumMessages:   17,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

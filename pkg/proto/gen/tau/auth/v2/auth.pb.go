@@ -11,7 +11,8 @@
 // issues them, and whether someone a forge vouched for is admitted. And who a
 // project is: which configuration repository claimed its id (the author's, from
 // project.yaml), which code repositories it attaches, who linked it, and the
-// roles its owner granted (ProjectService).
+// roles its owner granted (ProjectService). And where people work together: orgs,
+// their spaces and members, and the projects in them (OrgService, orgs.proto).
 //
 // What a project compiled to is the register's (tau/register/v2). A project's
 // webhook secret and its repositories' deploy keys are the developer's,

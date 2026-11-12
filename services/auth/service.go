@@ -23,6 +23,7 @@ import (
 	"github.com/taubyte/tau/p2p/rpc"
 	"github.com/taubyte/tau/pkg/forge"
 	"github.com/taubyte/tau/services/auth/oidc"
+	"github.com/taubyte/tau/services/auth/orgs"
 	"github.com/taubyte/tau/services/auth/projects"
 )
 
@@ -53,6 +54,12 @@ type Service struct {
 
 	// projects is the project table, kept in the users' store.
 	projects *projects.Table
+
+	// orgsDB is auth's own orgs database (D95), orgs what it holds, and orgServer
+	// what serves it, sending a write to the auth node leading it.
+	orgsDB    *orgsDB
+	orgs      *orgs.Orgs
+	orgServer *orgs.Server
 
 	oidcMu    sync.Mutex
 	providers map[string]*oidc.Provider
@@ -169,6 +176,10 @@ func (s *Service) assemble(h host.Host, opts ...Option) error {
 			}
 		}
 	}
+	if s.orgsDB != nil {
+		s.orgs = orgs.New(s.orgsDB.db, clock{s})
+		s.orgServer = orgs.NewServer(s.orgs, callers{s}, s.orgsDB.group, h, Protocol)
+	}
 	if s.identity == nil {
 		if s.store != nil {
 			s.identity = &Users{s: s}
@@ -177,6 +188,22 @@ func (s *Service) assemble(h host.Host, opts ...Option) error {
 		}
 	}
 	return nil
+}
+
+// clock is the service's clock as the orgs read it.
+type clock struct{ s *Service }
+
+func (c clock) Now() time.Time { return c.s.now() }
+
+// callers is who an orgs request comes from: the user its tau token names.
+type callers struct{ s *Service }
+
+func (c callers) Caller(ctx context.Context, h http.Header) (string, error) {
+	p, err := c.s.caller(ctx, h)
+	if err != nil {
+		return "", err
+	}
+	return p.user.ID, nil
 }
 
 // Projects is the project table auth keeps, nil when it keeps no store.
@@ -218,6 +245,9 @@ func (s *Service) Close() error {
 		s.startMu.Unlock()
 		if s.vaultClient != nil {
 			s.vaultClient.Close()
+		}
+		if s.orgsDB != nil {
+			s.closeErr = errors.Join(s.closeErr, s.orgsDB.Close())
 		}
 	})
 	return s.closeErr
