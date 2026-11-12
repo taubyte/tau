@@ -26,55 +26,57 @@ import (
 	"github.com/taubyte/tau/pkg/raft"
 )
 
-// OrgsDatabase is auth's orgs database (D95): its raft group's namespace, and the
-// name its copies sync under.
-const OrgsDatabase = "auth-orgs"
+// auth's two databases (D95): each is its raft group's namespace and the name its
+// copies sync under.
+const (
+	OrgsDatabase  = "auth-orgs"
+	UsersDatabase = "auth-users"
+)
 
 // proposeTimeout is how long a commit waits for the group: musql proposes without
 // a deadline.
 const proposeTimeout = 10 * time.Second
 
-// orgsDB is auth's own musql database for its orgs, in Leader mode on a raft group
-// of auth's nodes (D87, D91): the group's leader writes it, every commit goes
-// through the group's log, and every node applies the log. musql's anti-entropy
-// runs between auth nodes on auth's own protocol, which heals a split group and
-// catches up a member restored from a snapshot (D93).
-type orgsDB struct {
+// authDB is one of auth's own musql databases, in Leader mode on a raft group of
+// auth's nodes (D87, D91): the group's leader writes it, every commit goes through
+// the group's log, and every node applies the log. musql's anti-entropy runs
+// between auth nodes on auth's own protocol, which heals a split group and catches
+// up a member restored from a snapshot (D93).
+type authDB struct {
 	db     *sql.DB
 	group  raft.Cluster
 	quorum *quorum
-	sync   *musqlSync
 }
 
-func (o *orgsDB) Close() error {
-	return errors.Join(o.group.Close(), o.db.Close())
+func (a *authDB) Close() error {
+	return errors.Join(a.group.Close(), a.db.Close())
 }
 
-// openOrgsDB opens the orgs database under root, its group on groups.
-func openOrgsDB(ctx context.Context, root string, groups raft.Groups, h host.Host, peers service.Finder) (*orgsDB, error) {
+// openDB opens the database called name under root, its group on groups, its
+// copies synced through sync.
+func openDB(ctx context.Context, root, name string, groups raft.Groups, sync *musqlSync) (*authDB, error) {
 	if root == "" {
-		return nil, errors.New("auth: its node has no root to keep its orgs database in")
+		return nil, fmt.Errorf("auth: its node has no root to keep %s in", name)
 	}
 	dir := filepath.Join(root, "auth")
 	if err := os.MkdirAll(dir, 0o750); err != nil {
-		return nil, fmt.Errorf("auth: making the orgs database's directory: %w", err)
+		return nil, fmt.Errorf("auth: making the directory of %s: %w", name, err)
 	}
 	q := newQuorum()
-	ms := &musqlSync{host: h, peers: peers, clients: map[peer.ID]sqlsyncv2connect.SQLSyncServiceClient{}}
-	db, err := replication.Open(ctx, filepath.Join(dir, "orgs.db"), replication.Leader(q.writes, q.musql), replication.WithTransport(ms.attach))
+	db, err := replication.Open(ctx, filepath.Join(dir, name+".db"), replication.Leader(q.writes, q.musql), replication.WithTransport(sync.transport(name)))
 	if err != nil {
-		return nil, fmt.Errorf("auth: opening the orgs database: %w", err)
+		return nil, fmt.Errorf("auth: opening %s: %w", name, err)
 	}
 	// The group opens after the database: its log replays into it.
-	group, err := groups.Group(OrgsDatabase, raft.WithEntries(q))
+	group, err := groups.Group(name, raft.WithEntries(q))
 	if err != nil {
-		return nil, errors.Join(fmt.Errorf("auth: opening the orgs database's group: %w", err), db.Close())
+		return nil, errors.Join(fmt.Errorf("auth: opening the group of %s: %w", name, err), db.Close())
 	}
 	q.cluster = group
-	return &orgsDB{db: db, group: group, quorum: q, sync: ms}, nil
+	return &authDB{db: db, group: group, quorum: q}, nil
 }
 
-// quorum is the orgs database's side of its group: the group's Entries, handing
+// quorum is a database's side of its group: the group's Entries, handing
 // every committed entry to musql's Quorum, and musql's answer, at every commit, to
 // whether this node writes.
 type quorum struct {
@@ -128,32 +130,55 @@ func (q *quorum) Restored(mark []byte) error {
 	return nil
 }
 
-// musqlSync is the orgs database's musql transport: anti-entropy with the other
-// auth nodes, on auth's protocol. It pushes nothing, since every commit already
-// reaches them through the group's log.
+// musqlSync is auth's databases' musql transport: anti-entropy with the other auth
+// nodes, on auth's protocol, one service answering for every database. It pushes
+// nothing, since every commit already reaches them through the group's log.
 type musqlSync struct {
 	host  host.Host
 	peers service.Finder
 
-	store atomic.Pointer[replication.Store]
-
 	mu      sync.Mutex
+	stores  map[string]*replication.Store
 	clients map[peer.ID]sqlsyncv2connect.SQLSyncServiceClient
 }
 
-var _ replication.Transport = (*musqlSync)(nil)
-
-func (m *musqlSync) attach(_ context.Context, s *replication.Syncer) (replication.Transport, error) {
-	m.store.Store(s.Store())
-	return m, nil
+func newMusqlSync(h host.Host, peers service.Finder) *musqlSync {
+	return &musqlSync{host: h, peers: peers, stores: map[string]*replication.Store{}, clients: map[peer.ID]sqlsyncv2connect.SQLSyncServiceClient{}}
 }
+
+// transport is the database called name's: its store answers the other nodes, and
+// what it asks them names it.
+func (m *musqlSync) transport(name string) func(context.Context, *replication.Syncer) (replication.Transport, error) {
+	return func(_ context.Context, s *replication.Syncer) (replication.Transport, error) {
+		m.mu.Lock()
+		m.stores[name] = s.Store()
+		m.mu.Unlock()
+		return dbSync{m: m, name: name}, nil
+	}
+}
+
+func (m *musqlSync) store(name string) (*replication.Store, bool) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	s, ok := m.stores[name]
+	return s, ok
+}
+
+// dbSync is one database's replication.Transport.
+type dbSync struct {
+	m    *musqlSync
+	name string
+}
+
+var _ replication.Transport = dbSync{}
 
 // Mount answers the other auth nodes' anti-entropy on mux.
 func (m *musqlSync) Mount(mux *http.ServeMux) {
 	mux.Handle(sqlsyncv2connect.NewSQLSyncServiceHandler(syncHandler{m}, codec.Option()))
 }
 
-func (m *musqlSync) Peers() []replication.PeerID {
+func (d dbSync) Peers() []replication.PeerID {
+	m := d.m
 	var out []replication.PeerID
 	for _, p := range m.peers.Find(Protocol).Known() {
 		if p != m.host.ID() {
@@ -182,24 +207,24 @@ func (m *musqlSync) client(p replication.PeerID) (sqlsyncv2connect.SQLSyncServic
 	return c, nil
 }
 
-func (m *musqlSync) ExchangeVV(ctx context.Context, p replication.PeerID, vv replication.VersionVector) (replication.VersionVector, error) {
-	c, err := m.client(p)
+func (d dbSync) ExchangeVV(ctx context.Context, p replication.PeerID, vv replication.VersionVector) (replication.VersionVector, error) {
+	c, err := d.m.client(p)
 	if err != nil {
 		return nil, err
 	}
-	res, err := c.ExchangeVV(ctx, connect.NewRequest(&sqlsyncv2.ExchangeVVRequest{Database: OrgsDatabase, Vv: vvToPB(vv)}))
+	res, err := c.ExchangeVV(ctx, connect.NewRequest(&sqlsyncv2.ExchangeVVRequest{Database: d.name, Vv: vvToPB(vv)}))
 	if err != nil {
 		return nil, err
 	}
 	return vvFromPB(res.Msg.GetVv()), nil
 }
 
-func (m *musqlSync) GetOps(ctx context.Context, p replication.PeerID, site string, fromSeq uint64, limit int) ([]replication.Op, error) {
-	c, err := m.client(p)
+func (d dbSync) GetOps(ctx context.Context, p replication.PeerID, site string, fromSeq uint64, limit int) ([]replication.Op, error) {
+	c, err := d.m.client(p)
 	if err != nil {
 		return nil, err
 	}
-	res, err := c.GetOps(ctx, connect.NewRequest(&sqlsyncv2.GetOpsRequest{Database: OrgsDatabase, Site: site, FromSeq: fromSeq, Limit: uint32(limit)}))
+	res, err := c.GetOps(ctx, connect.NewRequest(&sqlsyncv2.GetOpsRequest{Database: d.name, Site: site, FromSeq: fromSeq, Limit: uint32(limit)}))
 	if err != nil {
 		return nil, err
 	}
@@ -209,41 +234,41 @@ func (m *musqlSync) GetOps(ctx context.Context, p replication.PeerID, site strin
 	return opsFromPB(res.Msg.GetOps()), nil
 }
 
-func (m *musqlSync) ExchangeAcks(ctx context.Context, p replication.PeerID, acks replication.Acks) (replication.Acks, error) {
-	c, err := m.client(p)
+func (d dbSync) ExchangeAcks(ctx context.Context, p replication.PeerID, acks replication.Acks) (replication.Acks, error) {
+	c, err := d.m.client(p)
 	if err != nil {
 		return nil, err
 	}
-	res, err := c.ExchangeAcks(ctx, connect.NewRequest(&sqlsyncv2.ExchangeAcksRequest{Database: OrgsDatabase, Acks: acksToPB(acks)}))
+	res, err := c.ExchangeAcks(ctx, connect.NewRequest(&sqlsyncv2.ExchangeAcksRequest{Database: d.name, Acks: acksToPB(acks)}))
 	if err != nil {
 		return nil, err
 	}
 	return acksFromPB(res.Msg.GetAcks()), nil
 }
 
-func (m *musqlSync) GetSnapshot(ctx context.Context, p replication.PeerID, part int, cursor []byte) (replication.SnapshotPage, error) {
-	c, err := m.client(p)
+func (d dbSync) GetSnapshot(ctx context.Context, p replication.PeerID, part int, cursor []byte) (replication.SnapshotPage, error) {
+	c, err := d.m.client(p)
 	if err != nil {
 		return replication.SnapshotPage{}, err
 	}
-	res, err := c.GetSnapshot(ctx, connect.NewRequest(&sqlsyncv2.GetSnapshotRequest{Database: OrgsDatabase, Part: uint32(part), Cursor: cursor}))
+	res, err := c.GetSnapshot(ctx, connect.NewRequest(&sqlsyncv2.GetSnapshotRequest{Database: d.name, Part: uint32(part), Cursor: cursor}))
 	if err != nil {
 		return replication.SnapshotPage{}, err
 	}
 	return pageFromPB(res.Msg), nil
 }
 
-func (m *musqlSync) PushOp(context.Context, replication.PeerID, replication.Op) error { return nil }
+func (d dbSync) PushOp(context.Context, replication.PeerID, replication.Op) error { return nil }
 
 // SubscribePush answers a closed stream: with nothing pushed, musql relies on its
 // rounds of anti-entropy.
-func (m *musqlSync) SubscribePush(context.Context) (<-chan replication.PeerOp, error) {
+func (d dbSync) SubscribePush(context.Context) (<-chan replication.PeerOp, error) {
 	ch := make(chan replication.PeerOp)
 	close(ch)
 	return ch, nil
 }
 
-var errNoOrgsDB = connect.NewError(connect.CodeNotFound, errors.New("auth: no such database here"))
+var errNoDB = connect.NewError(connect.CodeNotFound, errors.New("auth: no such database here"))
 
 // syncHandler answers another auth node's anti-entropy.
 type syncHandler struct{ m *musqlSync }
@@ -251,9 +276,9 @@ type syncHandler struct{ m *musqlSync }
 var _ sqlsyncv2connect.SQLSyncServiceHandler = syncHandler{}
 
 func (h syncHandler) storeFor(database string) (*replication.Store, error) {
-	s := h.m.store.Load()
-	if s == nil || database != OrgsDatabase {
-		return nil, errNoOrgsDB
+	s, ok := h.m.store(database)
+	if !ok {
+		return nil, errNoDB
 	}
 	return s, nil
 }

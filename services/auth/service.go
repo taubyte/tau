@@ -53,9 +53,11 @@ type Service struct {
 	// projects is the project table, kept in the users' store.
 	projects *projects.Table
 
-	// orgsDB is auth's own orgs database (D95), orgs what it holds, and orgServer
-	// what serves it, sending a write to the auth node leading it.
-	orgsDB    *orgsDB
+	// sync is how auth's databases reach their copies on the other auth nodes.
+	// orgsDB is the orgs database (D95), orgs what it holds, and orgServer what
+	// serves it, sending a write to the auth node leading it.
+	sync      *musqlSync
+	orgsDB    *authDB
 	orgs      *orgs.Orgs
 	orgServer *orgs.Server
 

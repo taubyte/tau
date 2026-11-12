@@ -74,7 +74,8 @@ func (s *Service) Start(ctx context.Context, h service.Host) (err error) {
 	if identity, ok := service.Get[Identity](h); ok {
 		s.identity = identity
 	}
-	if s.orgsDB, err = openOrgsDB(ctx, h.Root(), groups, s.host, h); err != nil {
+	s.sync = newMusqlSync(s.host, h)
+	if s.orgsDB, err = openDB(ctx, h.Root(), OrgsDatabase, groups, s.sync); err != nil {
 		return err
 	}
 	s.orgs = orgs.New(s.orgsDB.db, clock{s})
