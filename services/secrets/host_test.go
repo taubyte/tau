@@ -84,6 +84,12 @@ func TestAVaultIsWrittenBeforeItServesAndReadThroughItsHost(t *testing.T) {
 	names, err := cloud.List(ctx)
 	require.NoError(t, err)
 	require.Equal(t, []string{"pepper", "signing"}, names)
+	require.NoError(t, cloud.Delete(ctx, "signing"))
+	_, err = cloud.Get(ctx, "signing")
+	require.ErrorIs(t, err, ErrNotSet)
+	names, err = cloud.List(ctx)
+	require.NoError(t, err)
+	require.Equal(t, []string{"pepper"}, names)
 
 	// A PROJECT'S HALF: the developer's writes, a run's read, a guest's grant.
 	require.NoError(t, vault.Set(ctx, "shop", "prod", "dbpass", []byte("one")))

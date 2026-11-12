@@ -118,6 +118,10 @@ func (c CloudVault) List(ctx context.Context) ([]string, error) {
 	return names, absent(err)
 }
 
+func (c CloudVault) Delete(ctx context.Context, name string) error {
+	return absent(c.client.Delete(ctx, Ref{Scope: c.scope, Name: name}))
+}
+
 // SecretFor is pkg/invoke/wasm's Secrets: the value a grant names, read at the moment
 // the guest asks rather than at start.
 //
