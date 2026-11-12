@@ -117,11 +117,12 @@ func TestExchangeIsBoundToTheClientThatStartedIt(t *testing.T) {
 	_, err = f.sessions().Exchange(ctx, req(&authv2.ExchangeRequest{State: state, Code: code, BindingVerifier: "guess"}, ""))
 	require.Equal(t, connect.CodePermissionDenied, code2(t, err))
 
-	// The client that started it still can, once.
+	// The client that started it still can, once: the forge's code is spent
+	// (D101).
 	_, err = f.sessions().Exchange(ctx, req(&authv2.ExchangeRequest{State: state, Code: code, BindingVerifier: v}, ""))
 	require.NoError(t, err)
 	_, err = f.sessions().Exchange(ctx, req(&authv2.ExchangeRequest{State: state, Code: code, BindingVerifier: v}, ""))
-	require.Equal(t, connect.CodeInvalidArgument, code2(t, err))
+	require.Equal(t, connect.CodePermissionDenied, code2(t, err))
 
 	// An unknown state; an expired one.
 	_, err = f.sessions().Exchange(ctx, req(&authv2.ExchangeRequest{State: "nope", Code: code, BindingVerifier: v}, ""))
@@ -283,13 +284,13 @@ func TestDeviceSignIn(t *testing.T) {
 
 	start, err := f.sessions().DeviceStart(ctx, req(&authv2.DeviceStartRequest{Provider: f.forge.host, Username: "dana"}, ""))
 	require.NoError(t, err)
-	require.Equal(t, "ABCD-EFGH", start.Msg.GetUserCode())
+	require.Equal(t, "USER-0001", start.Msg.GetUserCode())
 	require.EqualValues(t, 1, start.Msg.GetIntervalSeconds())
 
 	// Approved while the poll waits.
 	go func() {
 		time.Sleep(200 * time.Millisecond)
-		f.forge.approveDevice(start.Msg.GetDeviceCode(), "gho_dev")
+		f.forge.approveDevice(start.Msg.GetUserCode(), "gho_dev")
 	}()
 	poll, err := f.sessions().DevicePoll(ctx, req(&authv2.DevicePollRequest{Provider: f.forge.host, DeviceCode: start.Msg.GetDeviceCode()}, ""))
 	require.NoError(t, err)
@@ -297,14 +298,14 @@ func TestDeviceSignIn(t *testing.T) {
 	require.Equal(t, "dana", poll.Msg.GetSignedIn().GetSession().GetUser().GetName())
 	require.Equal(t, "gho_dev", poll.Msg.GetSignedIn().GetForge().GetAccessToken())
 
-	// The code is spent.
+	// The code is spent, at the forge (D101).
 	_, err = f.sessions().DevicePoll(ctx, req(&authv2.DevicePollRequest{Provider: f.forge.host, DeviceCode: start.Msg.GetDeviceCode()}, ""))
-	require.Equal(t, connect.CodeInvalidArgument, code(t, err))
+	require.Equal(t, connect.CodePermissionDenied, code(t, err))
 
 	// Denied.
 	start, err = f.sessions().DeviceStart(ctx, req(&authv2.DeviceStartRequest{Provider: f.forge.host}, ""))
 	require.NoError(t, err)
-	f.forge.deny(start.Msg.GetDeviceCode())
+	f.forge.deny(start.Msg.GetUserCode())
 	_, err = f.sessions().DevicePoll(ctx, req(&authv2.DevicePollRequest{Provider: f.forge.host, DeviceCode: start.Msg.GetDeviceCode()}, ""))
 	require.Equal(t, connect.CodePermissionDenied, code(t, err))
 

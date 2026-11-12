@@ -216,7 +216,7 @@ func testDisplace(t *testing.T, sd Spore, root string, secrets []string, openDel
 		for _, s := range bundle.GetSecrets() {
 			names = append(names, s.GetRef().GetName())
 		}
-		assert.DeepEqual(t, names, []string{auth.AdminSecret, auth.OAuthSecretName("github.com"), auth.OIDCSecretName("corp"), cm.AccountSecret})
+		assert.DeepEqual(t, names, []string{auth.SigningSecret, auth.PepperSecret, auth.SealingSecret, auth.AdminSecret, auth.OAuthSecretName("github.com"), auth.OIDCSecretName("corp"), cm.AccountSecret})
 	}
 
 	for h, mfs := range fses {

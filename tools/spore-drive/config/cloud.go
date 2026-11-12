@@ -15,6 +15,7 @@ type CloudParser interface {
 	Auth() (Auth, error)
 	CM() (CM, error)
 	AccountKey(ACME) ([]byte, error)
+	Keys() KeysParser
 }
 
 type P2PParser interface {

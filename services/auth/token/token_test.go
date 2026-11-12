@@ -1,6 +1,7 @@
 package token
 
 import (
+	"context"
 	"crypto/ed25519"
 	"crypto/rand"
 	"errors"
@@ -22,23 +23,28 @@ type fixture struct {
 	signer *Signer
 	verify *Verifier
 	now    time.Time
-	pub    map[string]ed25519.PublicKey
+	pub    keys
+}
+
+// keys is the public keys a verifier is told of, by kid.
+type keys map[string]ed25519.PublicKey
+
+func (k keys) PublicKey(_ context.Context, kid string) (ed25519.PublicKey, error) {
+	if p, ok := k[kid]; ok {
+		return p, nil
+	}
+	return nil, errors.New("unknown kid")
 }
 
 func newFixture(t *testing.T) *fixture {
 	t.Helper()
-	f := &fixture{now: time.Unix(1_700_000_000, 0), pub: map[string]ed25519.PublicKey{}}
+	f := &fixture{now: time.Unix(1_700_000_000, 0), pub: keys{}}
 	priv := newKey(t)
 	s, err := NewSigner("tau:example.com", priv)
 	require.NoError(t, err)
 	f.signer = s
 	f.pub[s.KeyID()] = priv.Public().(ed25519.PublicKey)
-	v, err := NewVerifier("tau:example.com", func(kid string) (ed25519.PublicKey, error) {
-		if p, ok := f.pub[kid]; ok {
-			return p, nil
-		}
-		return nil, errors.New("unknown kid")
-	}, func() time.Time { return f.now })
+	v, err := NewVerifier("tau:example.com", f.pub, func() time.Time { return f.now })
 	require.NoError(t, err)
 	f.verify = v
 	return f
@@ -52,7 +58,7 @@ func TestRoundTrip(t *testing.T) {
 	f := newFixture(t)
 	raw, err := f.signer.Sign(f.claims())
 	require.NoError(t, err)
-	got, err := f.verify.Verify(raw)
+	got, err := f.verify.Verify(t.Context(), raw)
 	require.NoError(t, err)
 	require.Equal(t, "u1", got.Subject)
 	require.Equal(t, "t1", got.ID)
@@ -60,10 +66,10 @@ func TestRoundTrip(t *testing.T) {
 
 	// Within skew, still valid; beyond it, not.
 	f.now = f.now.Add(15*time.Minute + Skew/2)
-	_, err = f.verify.Verify(raw)
+	_, err = f.verify.Verify(t.Context(), raw)
 	require.NoError(t, err)
 	f.now = f.now.Add(Skew)
-	_, err = f.verify.Verify(raw)
+	_, err = f.verify.Verify(t.Context(), raw)
 	require.ErrorIs(t, err, ErrInvalid)
 }
 
@@ -74,7 +80,7 @@ func TestConstructors(t *testing.T) {
 	require.Error(t, err)
 	_, err = NewVerifier("", nil, nil)
 	require.Error(t, err)
-	v, err := NewVerifier("x", func(string) (ed25519.PublicKey, error) { return nil, nil }, nil)
+	v, err := NewVerifier("x", keys{}, nil)
 	require.NoError(t, err)
 	require.NotNil(t, v.now)
 
@@ -133,12 +139,12 @@ func TestRefusals(t *testing.T) {
 	cases["kid mismatch"] = sign(jwt.SigningMethodEdDSA, other, map[string]any{"kid": "swapped", "typ": Type}, base())
 
 	for name, raw := range cases {
-		_, err := f.verify.Verify(raw)
+		_, err := f.verify.Verify(t.Context(), raw)
 		require.ErrorIs(t, err, ErrInvalid, name)
 	}
 
 	// And the control: the same construction, correct, verifies.
-	_, err := f.verify.Verify(sign(jwt.SigningMethodEdDSA, priv, hdr, base()))
+	_, err := f.verify.Verify(t.Context(), sign(jwt.SigningMethodEdDSA, priv, hdr, base()))
 	require.NoError(t, err)
 }
 
@@ -148,10 +154,10 @@ func TestSessionRoundTrips(t *testing.T) {
 	c.Session = "sid"
 	raw, err := f.signer.Sign(c)
 	require.NoError(t, err)
-	got, err := f.verify.Verify(raw)
+	got, err := f.verify.Verify(t.Context(), raw)
 	require.NoError(t, err)
 	require.Equal(t, "sid", got.Session)
 	f.now = f.now.Add(time.Hour)
-	_, err = f.verify.Verify(raw)
+	_, err = f.verify.Verify(t.Context(), raw)
 	require.ErrorIs(t, err, ErrInvalid)
 }

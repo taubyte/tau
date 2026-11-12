@@ -12,3 +12,7 @@ p2p:
         shape2:
             - host2
             - host1
+keys:
+    signing-key: keys/signing-key
+    pepper: keys/pepper
+    sealing-key: keys/sealing-key

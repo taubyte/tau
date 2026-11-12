@@ -109,8 +109,16 @@ func TestSignInAndCertificatesReachEveryNodeAndTheirSecretsOnlyTheBundle(t *test
 	hash, err := password.Parse(opened[auth.AdminSecret])
 	assert.NilError(t, err)
 	assert.NilError(t, hash.Verify("correct-horse", nil))
-	assert.Equal(t, hash.Pepper, "", "every node verifies the admin, so no node's pepper is in it")
+	assert.Equal(t, hash.Pepper, "", "the admin's hash is kept in the vault, so no pepper is in it")
+	for _, name := range p.Cloud().Keys().Names() {
+		want, err := p.Cloud().Keys().Read(name)
+		assert.NilError(t, err)
+		assert.Equal(t, opened[name], string(want), "the cloud's %s is sealed as its file holds it", name)
+	}
 	assert.DeepEqual(t, refs, []string{
+		auth.VaultService + "/" + auth.SigningSecret,
+		auth.VaultService + "/" + auth.PepperSecret,
+		auth.VaultService + "/" + auth.SealingSecret,
 		auth.VaultService + "/" + auth.AdminSecret,
 		auth.VaultService + "/" + auth.OAuthSecretName("github.com"),
 		auth.VaultService + "/" + auth.OIDCSecretName("corp"),
@@ -264,4 +272,13 @@ func TestSporeDriveOwnsTheBuildSections(t *testing.T) {
 	kept, err := withBuild(map[string]any{"mail": 1}, &cloudServices{})
 	assert.NilError(t, err)
 	assert.DeepEqual(t, kept, map[string]any{"mail": 1})
+}
+
+// A deploy whose config lacks one of the cloud's keys seals nothing: Plan has
+// refused it already, and the bundle says which key.
+func TestAMissingCloudKeySealsNothing(t *testing.T) {
+	fs, p := fixtures.VirtConfig()
+	assert.NilError(t, fs.Remove("/keys/"+auth.PepperSecret))
+	_, err := driveFor(p).sealSecrets()
+	assert.ErrorContains(t, err, "cloud.keys."+auth.PepperSecret)
 }

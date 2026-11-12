@@ -41,9 +41,13 @@ var cheap = password.Params{Time: 1, Memory: 64, Threads: 1, KeyLen: 32}
 type oauthServer struct {
 	t *testing.T
 
-	mu       sync.Mutex
-	codes    map[string]grant
-	devices  map[string]*device
+	mu      sync.Mutex
+	issued  int
+	codes   map[string]grant
+	devices map[string]*device
+	// users is each device sign-in's user code, which the person enters at the
+	// provider, to its device code.
+	users    map[string]string
 	secret   string
 	lastForm url.Values
 	// rotate makes the provider rotate refresh tokens the way Bitbucket Cloud
@@ -67,19 +71,21 @@ type device struct {
 }
 
 func newOAuthServer(t *testing.T) *oauthServer {
-	return &oauthServer{t: t, codes: map[string]grant{}, devices: map[string]*device{}, secret: "client-secret"}
+	return &oauthServer{t: t, codes: map[string]grant{}, devices: map[string]*device{}, users: map[string]string{}, secret: "client-secret"}
 }
 
 func (o *oauthServer) handleDevice(w http.ResponseWriter, r *http.Request) {
 	r.ParseForm()
 	o.mu.Lock()
-	code := "dc-" + r.Form.Get("client_id") + "-" + time.Now().Format("150405.000000000")
-	o.devices[code] = &device{}
+	o.issued++
+	code := fmt.Sprintf("dc-%s-%d", r.Form.Get("client_id"), o.issued)
+	user := fmt.Sprintf("USER-%04d", o.issued)
+	o.devices[code], o.users[user] = &device{}, code
 	o.mu.Unlock()
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(map[string]any{
-		"device_code": code, "user_code": "ABCD-EFGH", "verification_uri": o.base + "/activate",
-		"verification_uri_complete": o.base + "/activate?code=ABCD-EFGH", "interval": 1, "expires_in": 600,
+		"device_code": code, "user_code": user, "verification_uri": o.base + "/activate",
+		"verification_uri_complete": o.base + "/activate?code=" + user, "interval": 1, "expires_in": 600,
 	})
 }
 
@@ -89,8 +95,9 @@ func (o *oauthServer) approve(authURL, token string) (code, state string) {
 	u, err := url.Parse(authURL)
 	require.NoError(o.t, err)
 	q := u.Query()
-	code = "code-" + q.Get("state")[:8]
 	o.mu.Lock()
+	o.issued++
+	code = fmt.Sprintf("code-%d", o.issued)
 	o.codes[code] = grant{challenge: q.Get("code_challenge"), redirect: q.Get("redirect_uri"), nonce: q.Get("nonce"), token: token}
 	o.mu.Unlock()
 	return code, q.Get("state")
@@ -131,6 +138,8 @@ func (o *oauthServer) handleToken(w http.ResponseWriter, r *http.Request) {
 			fail("authorization_pending")
 			return
 		}
+		// A device code is spent once its token is issued, as a forge's is.
+		delete(o.devices, r.Form.Get("device_code"))
 		token = d.approved
 	case "refresh_token":
 		rt := r.Form.Get("refresh_token")
@@ -159,16 +168,18 @@ func (o *oauthServer) handleToken(w http.ResponseWriter, r *http.Request) {
 	json.NewEncoder(w).Encode(body)
 }
 
-func (o *oauthServer) approveDevice(code, token string) {
+// approveDevice is the person entering user at the provider and approving it, as
+// the account token stands for.
+func (o *oauthServer) approveDevice(user, token string) {
 	o.mu.Lock()
 	defer o.mu.Unlock()
-	o.devices[code].approved = token
+	o.devices[o.users[user]].approved = token
 }
 
-func (o *oauthServer) deny(code string) {
+func (o *oauthServer) deny(user string) {
 	o.mu.Lock()
 	defer o.mu.Unlock()
-	o.devices[code].denied = true
+	o.devices[o.users[user]].denied = true
 }
 
 // mockForge is a forge served over TLS for auth to be configured with, as an
@@ -263,8 +274,8 @@ type fx struct {
 }
 
 // newFx is auth started on a node, its users in a store of their own, beside the
-// cloud's secrets service holding the admin's password and the forge app's
-// secret. A forge that signs in and one that does not are configured, and the
+// cloud's secrets service holding the cloud's keys, the admin's password and the
+// forge app's secret, as init writes them. A forge that signs in and one that does not are configured, and the
 // clock stands still until the test moves it.
 func newFx(t *testing.T, mutate ...func(*Config)) *fx {
 	t.Helper()
@@ -301,6 +312,11 @@ func newFx(t *testing.T, mutate ...func(*Config)) *fx {
 	require.NoError(t, err)
 	require.NoError(t, f.vault.Set(ctx, OAuthSecretName(f.forge.host), []byte(f.forge.secret)))
 	require.NoError(t, f.vault.Set(ctx, AdminSecret, []byte(phc)))
+	keys, err := NewKeys()
+	require.NoError(t, err)
+	for name, v := range keys {
+		require.NoError(t, f.vault.Set(ctx, name, v))
+	}
 
 	f.s = New()
 	t.Cleanup(func() { f.s.Close() })

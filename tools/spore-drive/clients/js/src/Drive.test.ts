@@ -183,7 +183,7 @@ describe("Drive against the mock", () => {
 
   it("validates, plans and applies", async () => {
     const doc = await validated();
-    for (const k of ["keys/ca.crt", "keys/ca.key"]) {
+    for (const k of ["keys/ca.crt", "keys/ca.key", "keys/signing-key", "keys/pepper", "keys/sealing-key"]) {
       expect(doc.get(k)?.length).toBeGreaterThan(0);
     }
     const hosts = yaml.load(doc.text("hosts.yaml")!) as any;
@@ -234,6 +234,9 @@ describe("Drive against the mock", () => {
     for (const b of bundles) expect(b.equals(bundles[0])).toBe(true);
     expect(bundles[0].includes("oauth-github.com")).toBe(true);
     expect(bundles[0].includes("admin-password")).toBe(true);
+    for (const name of ["signing-key", "pepper", "sealing-key"]) {
+      expect(bundles[0].includes(name)).toBe(true);
+    }
     for (const secret of ["correct-horse", "gh-secret", "ACME ACCOUNT KEY"]) {
       expect(bundles[0].includes(secret)).toBe(false);
     }

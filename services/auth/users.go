@@ -132,8 +132,11 @@ func (s *Service) checkPassword(ctx context.Context, u user, pw string) error {
 		}
 		if h.Pepper != "" {
 			p, err := s.keys.PepperNamed(ctx, h.Pepper)
+			if errors.Is(err, errUnknownKey) {
+				return connect.NewError(connect.CodeFailedPrecondition, fmt.Errorf("auth: this password was hashed under a pepper the cloud no longer holds, so it must be set again: %w", err))
+			}
 			if err != nil {
-				return err
+				return connect.NewError(connect.CodeUnavailable, err)
 			}
 			pepper = p
 		}

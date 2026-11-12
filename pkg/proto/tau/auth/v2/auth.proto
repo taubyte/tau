@@ -263,6 +263,8 @@ message DeviceStartRequest {
 }
 
 message DeviceStartResponse {
+  // device_code is what DevicePoll takes: a handle holding the provider's own
+  // device code, not that code.
   string device_code = 1;
   string user_code = 2;
   string verification_uri = 3;

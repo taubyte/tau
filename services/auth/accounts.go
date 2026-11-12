@@ -122,6 +122,8 @@ type newUser struct {
 	Password string
 }
 
+var ErrNotFound = errors.New("auth: not found")
+
 var errNameTaken = connect.NewError(connect.CodeAlreadyExists, errors.New("auth: that name is taken"))
 
 // insertUser writes an account within tx with its personal org, which claims its
@@ -189,7 +191,7 @@ func (s *Service) create(ctx context.Context, n newUser) (user, error) {
 	return s.user(ctx, id)
 }
 
-// hashPassword is pw's hash under this node's pepper. It is made before the
+// hashPassword is pw's hash under the cloud's pepper. It is made before the
 // transaction that writes it opens: hashing is slow, and a transaction run again
 // would make it again.
 func (s *Service) hashPassword(ctx context.Context, pw string) (*password.Hash, error) {

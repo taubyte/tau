@@ -42,7 +42,6 @@ type Service struct {
 	identity Identity
 
 	cfg    Config
-	store  *store
 	keys   *keyring
 	forges *forge.Registry
 	vault  Vault

@@ -12,3 +12,7 @@ p2p:
     bootstrap:
         all:
             - node1.example.com
+keys:
+    signing-key: keys/signing-key
+    pepper: keys/pepper
+    sealing-key: keys/sealing-key

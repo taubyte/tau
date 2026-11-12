@@ -59,7 +59,8 @@ type Admin struct {
 }
 
 // HashAdminPassword is what the vault holds under AdminSecret for pw. It
-// carries no pepper: a pepper is per node, and every node verifies this hash.
+// carries no pepper: it is kept in the vault beside the pepper, not in the store
+// a pepper protects.
 func HashAdminPassword(pw string) (string, error) {
 	h, err := password.New(pw, "", nil, password.Default)
 	if err != nil {

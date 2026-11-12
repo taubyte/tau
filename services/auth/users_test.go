@@ -142,10 +142,12 @@ func TestLocalUsers(t *testing.T) {
 	require.Equal(t, "ci-bot", u.GetName())
 	require.ElementsMatch(t, []authv2.Capability{authv2.Capability_CAPABILITY_LOGIN, authv2.Capability_CAPABILITY_APIKEY}, u.GetCapabilities())
 
-	// The stored hash is peppered and names the pepper.
+	// The stored hash is peppered and names the cloud's pepper.
 	h, err := f.s.passwordOf(ctx, u.GetId())
 	require.NoError(t, err)
-	require.Contains(t, h.Pepper, secretPepper+f.s.host.ID().String())
+	pepperID, _, err := f.s.keys.Pepper(ctx)
+	require.NoError(t, err)
+	require.Equal(t, pepperID, h.Pepper)
 	require.Equal(t, cheap, h.Params)
 
 	// A member is not an admin.
@@ -372,14 +374,14 @@ func TestTokensVerifyAcrossNodes(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, AdminID, who.Msg.GetId())
 
-	// And the other node signs with its own key.
+	// And the other node signs with the same key, the cloud's.
 	resp, err := (&sessionHandler{other}).Login(t.Context(), req(&authv2.LoginRequest{Name: "root", Password: f.adminP}, ""))
 	require.NoError(t, err)
-	k1, err := f.s.keys.Signer(t.Context(), "tau:test")
+	k1, err := f.s.keys.Signer(t.Context())
 	require.NoError(t, err)
-	k2, err := other.keys.Signer(t.Context(), "tau:test")
+	k2, err := other.keys.Signer(t.Context())
 	require.NoError(t, err)
-	require.NotEqual(t, k1.KeyID(), k2.KeyID())
+	require.Equal(t, k1.KeyID(), k2.KeyID())
 	_, err = f.sessions().Whoami(t.Context(), req(&authv2.WhoamiRequest{}, resp.Msg.GetSession().GetAccessToken()))
 	require.NoError(t, err)
 

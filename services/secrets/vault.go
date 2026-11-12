@@ -109,6 +109,13 @@ func (c CloudVault) Get(ctx context.Context, name string) ([]byte, error) {
 	return value, absent(err)
 }
 
+// Previous is the version the newest one replaced, while a member still holds it,
+// and when it was replaced.
+func (c CloudVault) Previous(ctx context.Context, name string) ([]byte, time.Time, error) {
+	value, at, err := c.client.Previous(ctx, Ref{Scope: c.scope, Name: name})
+	return value, at, absent(err)
+}
+
 func (c CloudVault) Set(ctx context.Context, name string, value []byte) error {
 	return absent(c.client.Set(ctx, Ref{Scope: c.scope, Name: name}, value))
 }

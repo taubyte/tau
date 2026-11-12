@@ -1,15 +1,12 @@
 package auth
 
 import (
-	"context"
-	"errors"
 	"testing"
 
 	"connectrpc.com/connect"
 	"github.com/samyfodil/musql/replication"
 	"github.com/stretchr/testify/require"
 
-	"github.com/taubyte/tau/core/kvdb"
 	"github.com/taubyte/tau/p2p/peer/peertest"
 	authv2 "github.com/taubyte/tau/pkg/proto/gen/tau/auth/v2"
 	"github.com/taubyte/tau/services/auth/password"
@@ -112,42 +109,6 @@ func TestUsersIdentityAdmits(t *testing.T) {
 }
 
 // failing is a kvdb that stops answering when told to.
-type failing struct {
-	kvdb.Instance
-	fail     bool
-	failPuts bool
-}
-
-var errStore = errors.New("store down")
-
-func (f *failing) Get(ctx context.Context, k string) ([]byte, error) {
-	if f.fail {
-		return nil, errStore
-	}
-	return f.Instance.Get(ctx, k)
-}
-
-func (f *failing) Put(ctx context.Context, k string, v []byte) error {
-	if f.fail || f.failPuts {
-		return errStore
-	}
-	return f.Instance.Put(ctx, k, v)
-}
-
-func (f *failing) Delete(ctx context.Context, k string) error {
-	if f.fail || f.failPuts {
-		return errStore
-	}
-	return f.Instance.Delete(ctx, k)
-}
-
-func (f *failing) List(ctx context.Context, p string) ([]string, error) {
-	if f.fail {
-		return nil, errStore
-	}
-	return f.Instance.List(ctx, p)
-}
-
 // What auth keeps fails as the store it is kept in fails: an error, never an
 // answer made up from nothing.
 func TestStoreOutagesAreErrors(t *testing.T) {
@@ -157,67 +118,14 @@ func TestStoreOutagesAreErrors(t *testing.T) {
 	u, tok := f.local("dev", authv2.Role_ROLE_MEMBER, authv2.Capability_CAPABILITY_LOGIN, authv2.Capability_CAPABILITY_APIKEY)
 	api, err := f.users().CreateToken(ctx, req(&authv2.CreateTokenRequest{Name: "x"}, tok))
 	require.NoError(t, err)
-	in, err := f.sessions().Login(ctx, req(&authv2.LoginRequest{Name: "dev", Password: "dev password"}, ""))
-	require.NoError(t, err)
-	refresh := in.Msg.GetSession().GetRefreshToken()
 	inv, err := f.users().CreateInvite(ctx, req(&authv2.CreateInviteRequest{}, admin))
 	require.NoError(t, err)
 	f.forge.give("tok", identity("5", "eve"))
 	f.linkedAccount("eve", "tok")
-	v, c := binding()
-	az, err := f.sessions().Authorize(ctx, req(&authv2.AuthorizeRequest{Provider: f.forge.host, RedirectUri: loopback, BindingChallenge: c, Username: "eve"}, ""))
-	require.NoError(t, err)
-	cd, state := f.forge.approve(az.Msg.GetUrl(), "tok")
-	dev, err := f.sessions().DeviceStart(ctx, req(&authv2.DeviceStartRequest{Provider: f.forge.host, Username: "eve"}, ""))
-	require.NoError(t, err)
-
-	kv := &failing{Instance: f.db}
-	f.s.store.db, f.db = kv, kv
 	other := f.peer()
-
-	// Sessions, sign-ins in flight and node keys are kept in kvdb.
-	kv.fail = true
-	for name, call := range map[string]func() error{
-		"login": func() error {
-			_, err := f.sessions().Login(ctx, req(&authv2.LoginRequest{Name: "dev", Password: "dev password"}, ""))
-			return err
-		},
-		"refresh": func() error {
-			_, err := f.sessions().Refresh(ctx, req(&authv2.RefreshRequest{RefreshToken: refresh}, ""))
-			return err
-		},
-		"logout": func() error {
-			_, err := f.sessions().Logout(ctx, req(&authv2.LogoutRequest{RefreshToken: refresh}, ""))
-			return err
-		},
-		"exchange": func() error {
-			_, err := f.sessions().Exchange(ctx, req(&authv2.ExchangeRequest{State: state, Code: cd, BindingVerifier: v}, ""))
-			return err
-		},
-		"authorize": func() error {
-			_, err := f.sessions().Authorize(ctx, req(&authv2.AuthorizeRequest{Provider: f.forge.host, RedirectUri: loopback, BindingChallenge: c}, ""))
-			return err
-		},
-		"device start": func() error {
-			_, err := f.sessions().DeviceStart(ctx, req(&authv2.DeviceStartRequest{Provider: f.forge.host}, ""))
-			return err
-		},
-		"device poll": func() error {
-			_, err := f.sessions().DevicePoll(ctx, req(&authv2.DevicePollRequest{Provider: f.forge.host, DeviceCode: dev.Msg.GetDeviceCode()}, ""))
-			return err
-		},
-		"pasted": func() error {
-			_, err := f.sessions().Pasted(ctx, req(&authv2.PastedRequest{Provider: f.forge.host, Token: "tok", Username: "eve"}, ""))
-			return err
-		},
-		"sign a fresh key": func() error {
-			_, err := (&sessionHandler{other}).Login(ctx, req(&authv2.LoginRequest{Name: "root", Password: f.adminP}, ""))
-			return err
-		},
-	} {
-		require.Error(t, call(), name)
-	}
-	kv.fail = false
+	elsewhere, err := (&sessionHandler{other}).Login(ctx, req(&authv2.LoginRequest{Name: "root", Password: f.adminP}, ""))
+	require.NoError(t, err)
+	late := f.peer()
 
 	// A node that may not write auth's database yet answers its reads, and refuses
 	// its writes: here, one restored from a snapshot its database does not hold.
@@ -280,6 +188,28 @@ func TestStoreOutagesAreErrors(t *testing.T) {
 	}
 	f.s.db.quorum.need.Store(nil)
 
+	// Sign-in state is sealed under the cloud's key in the vault (D101): a node that
+	// has not read it yet neither seals nor opens while the vault is out, and one
+	// that has goes on doing both.
+	_, c := binding()
+	f.outage()
+	for name, call := range map[string]func() error{
+		"open a session": func() error {
+			_, err := (&sessionHandler{late}).Refresh(ctx, req(&authv2.RefreshRequest{RefreshToken: elsewhere.Msg.GetSession().GetRefreshToken()}, ""))
+			return err
+		},
+		"seal a sign-in": func() error {
+			_, err := (&sessionHandler{late}).Authorize(ctx, req(&authv2.AuthorizeRequest{Provider: f.forge.host, RedirectUri: loopback, BindingChallenge: c, Username: "eve"}, ""))
+			return err
+		},
+	} {
+		require.Equal(t, connect.CodeUnavailable, code(t, call()), name)
+	}
+	_, err = f.sessions().Refresh(ctx, req(&authv2.RefreshRequest{RefreshToken: elsewhere.Msg.GetSession().GetRefreshToken()}, ""))
+	require.NoError(t, err, "a node that read the key opens another's session")
+	_, err = f.sessions().Authorize(ctx, req(&authv2.AuthorizeRequest{Provider: f.forge.host, RedirectUri: loopback, BindingChallenge: c, Username: "eve"}, ""))
+	require.NoError(t, err, "a node that read the key seals")
+
 	// Accounts are kept in auth's database.
 	require.NoError(t, f.s.db.db.Close())
 	for name, call := range map[string]func() error{
@@ -309,6 +239,4 @@ func TestStoreOutagesAreErrors(t *testing.T) {
 	} {
 		require.Error(t, call(), name)
 	}
-	var ce *connect.Error
-	require.False(t, errors.As(errStore, &ce))
 }

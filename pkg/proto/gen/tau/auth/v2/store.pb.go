@@ -4,9 +4,9 @@
 // 	protoc        (unknown)
 // source: tau/auth/v2/store.proto
 
-// store is the rows auth keeps outside its database's tables: in its key-value
-// store, and in its raft group's snapshots. None of it is an RPC. Times are unix
-// nanoseconds.
+// store is what auth keeps outside its database's tables: the sign-in state it
+// seals and hands out (seal.go), each node's published key, and its raft group's
+// snapshots. None of it is an RPC. Times are unix nanoseconds.
 
 package authv2
 
@@ -25,11 +25,14 @@ const (
 	_ = protoimpl.EnforceVersion(protoimpl.MaxVersion - 20)
 )
 
+// SessionRow is a session, sealed into its refresh token (D101). id is what its
+// access tokens name and a sign-out revokes.
 type SessionRow struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	User          string                 `protobuf:"bytes,1,opt,name=user,proto3" json:"user,omitempty"`
 	Created       int64                  `protobuf:"varint,2,opt,name=created,proto3" json:"created,omitempty"`
 	Expires       int64                  `protobuf:"varint,3,opt,name=expires,proto3" json:"expires,omitempty"`
+	Id            string                 `protobuf:"bytes,4,opt,name=id,proto3" json:"id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -85,7 +88,15 @@ func (x *SessionRow) GetExpires() int64 {
 	return 0
 }
 
-// PendingRow is a browser sign-in between Authorize and Exchange.
+func (x *SessionRow) GetId() string {
+	if x != nil {
+		return x.Id
+	}
+	return ""
+}
+
+// PendingRow is a browser sign-in between Authorize and Exchange, sealed into
+// the OAuth state.
 type PendingRow struct {
 	state    protoimpl.MessageState `protogen:"open.v1"`
 	Provider string                 `protobuf:"bytes,1,opt,name=provider,proto3" json:"provider,omitempty"`
@@ -99,7 +110,6 @@ type PendingRow struct {
 	ClientId      string `protobuf:"bytes,7,opt,name=client_id,json=clientId,proto3" json:"client_id,omitempty"`
 	Created       int64  `protobuf:"varint,8,opt,name=created,proto3" json:"created,omitempty"`
 	Expires       int64  `protobuf:"varint,9,opt,name=expires,proto3" json:"expires,omitempty"`
-	Exchanged     bool   `protobuf:"varint,10,opt,name=exchanged,proto3" json:"exchanged,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -197,21 +207,16 @@ func (x *PendingRow) GetExpires() int64 {
 	return 0
 }
 
-func (x *PendingRow) GetExchanged() bool {
-	if x != nil {
-		return x.Exchanged
-	}
-	return false
-}
-
-// DeviceRow is a device sign-in between DeviceStart and DevicePoll. interval is
-// seconds.
+// DeviceRow is a device sign-in between DeviceStart and DevicePoll, sealed into
+// the handle DeviceStart returns in place of the provider's device code, which it
+// holds. interval is seconds.
 type DeviceRow struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Provider      string                 `protobuf:"bytes,1,opt,name=provider,proto3" json:"provider,omitempty"`
 	Interval      int64                  `protobuf:"varint,2,opt,name=interval,proto3" json:"interval,omitempty"`
 	Expires       int64                  `protobuf:"varint,3,opt,name=expires,proto3" json:"expires,omitempty"`
 	Username      string                 `protobuf:"bytes,4,opt,name=username,proto3" json:"username,omitempty"`
+	DeviceCode    string                 `protobuf:"bytes,5,opt,name=device_code,json=deviceCode,proto3" json:"device_code,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -274,65 +279,11 @@ func (x *DeviceRow) GetUsername() string {
 	return ""
 }
 
-// KeyRow is a node's published signing key.
-type KeyRow struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Public        []byte                 `protobuf:"bytes,1,opt,name=public,proto3" json:"public,omitempty"`
-	Node          string                 `protobuf:"bytes,2,opt,name=node,proto3" json:"node,omitempty"`
-	Created       int64                  `protobuf:"varint,3,opt,name=created,proto3" json:"created,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *KeyRow) Reset() {
-	*x = KeyRow{}
-	mi := &file_tau_auth_v2_store_proto_msgTypes[3]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *KeyRow) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*KeyRow) ProtoMessage() {}
-
-func (x *KeyRow) ProtoReflect() protoreflect.Message {
-	mi := &file_tau_auth_v2_store_proto_msgTypes[3]
+func (x *DeviceRow) GetDeviceCode() string {
 	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use KeyRow.ProtoReflect.Descriptor instead.
-func (*KeyRow) Descriptor() ([]byte, []int) {
-	return file_tau_auth_v2_store_proto_rawDescGZIP(), []int{3}
-}
-
-func (x *KeyRow) GetPublic() []byte {
-	if x != nil {
-		return x.Public
-	}
-	return nil
-}
-
-func (x *KeyRow) GetNode() string {
-	if x != nil {
-		return x.Node
+		return x.DeviceCode
 	}
 	return ""
-}
-
-func (x *KeyRow) GetCreated() int64 {
-	if x != nil {
-		return x.Created
-	}
-	return 0
 }
 
 // ProjectClaimRow is every row of the project table: a claim on a project id, a
@@ -351,7 +302,7 @@ type ProjectClaimRow struct {
 
 func (x *ProjectClaimRow) Reset() {
 	*x = ProjectClaimRow{}
-	mi := &file_tau_auth_v2_store_proto_msgTypes[4]
+	mi := &file_tau_auth_v2_store_proto_msgTypes[3]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -363,7 +314,7 @@ func (x *ProjectClaimRow) String() string {
 func (*ProjectClaimRow) ProtoMessage() {}
 
 func (x *ProjectClaimRow) ProtoReflect() protoreflect.Message {
-	mi := &file_tau_auth_v2_store_proto_msgTypes[4]
+	mi := &file_tau_auth_v2_store_proto_msgTypes[3]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -376,7 +327,7 @@ func (x *ProjectClaimRow) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ProjectClaimRow.ProtoReflect.Descriptor instead.
 func (*ProjectClaimRow) Descriptor() ([]byte, []int) {
-	return file_tau_auth_v2_store_proto_rawDescGZIP(), []int{4}
+	return file_tau_auth_v2_store_proto_rawDescGZIP(), []int{3}
 }
 
 func (x *ProjectClaimRow) GetAt() int64 {
@@ -419,7 +370,7 @@ type GrantRow struct {
 
 func (x *GrantRow) Reset() {
 	*x = GrantRow{}
-	mi := &file_tau_auth_v2_store_proto_msgTypes[5]
+	mi := &file_tau_auth_v2_store_proto_msgTypes[4]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -431,7 +382,7 @@ func (x *GrantRow) String() string {
 func (*GrantRow) ProtoMessage() {}
 
 func (x *GrantRow) ProtoReflect() protoreflect.Message {
-	mi := &file_tau_auth_v2_store_proto_msgTypes[5]
+	mi := &file_tau_auth_v2_store_proto_msgTypes[4]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -444,7 +395,7 @@ func (x *GrantRow) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GrantRow.ProtoReflect.Descriptor instead.
 func (*GrantRow) Descriptor() ([]byte, []int) {
-	return file_tau_auth_v2_store_proto_rawDescGZIP(), []int{5}
+	return file_tau_auth_v2_store_proto_rawDescGZIP(), []int{4}
 }
 
 func (x *GrantRow) GetRole() string {
@@ -479,7 +430,7 @@ type GrantRevokedRow struct {
 
 func (x *GrantRevokedRow) Reset() {
 	*x = GrantRevokedRow{}
-	mi := &file_tau_auth_v2_store_proto_msgTypes[6]
+	mi := &file_tau_auth_v2_store_proto_msgTypes[5]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -491,7 +442,7 @@ func (x *GrantRevokedRow) String() string {
 func (*GrantRevokedRow) ProtoMessage() {}
 
 func (x *GrantRevokedRow) ProtoReflect() protoreflect.Message {
-	mi := &file_tau_auth_v2_store_proto_msgTypes[6]
+	mi := &file_tau_auth_v2_store_proto_msgTypes[5]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -504,7 +455,7 @@ func (x *GrantRevokedRow) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GrantRevokedRow.ProtoReflect.Descriptor instead.
 func (*GrantRevokedRow) Descriptor() ([]byte, []int) {
-	return file_tau_auth_v2_store_proto_rawDescGZIP(), []int{6}
+	return file_tau_auth_v2_store_proto_rawDescGZIP(), []int{5}
 }
 
 func (x *GrantRevokedRow) GetAt() int64 {
@@ -533,7 +484,7 @@ type FrontierRow struct {
 
 func (x *FrontierRow) Reset() {
 	*x = FrontierRow{}
-	mi := &file_tau_auth_v2_store_proto_msgTypes[7]
+	mi := &file_tau_auth_v2_store_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -545,7 +496,7 @@ func (x *FrontierRow) String() string {
 func (*FrontierRow) ProtoMessage() {}
 
 func (x *FrontierRow) ProtoReflect() protoreflect.Message {
-	mi := &file_tau_auth_v2_store_proto_msgTypes[7]
+	mi := &file_tau_auth_v2_store_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -558,7 +509,7 @@ func (x *FrontierRow) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FrontierRow.ProtoReflect.Descriptor instead.
 func (*FrontierRow) Descriptor() ([]byte, []int) {
-	return file_tau_auth_v2_store_proto_rawDescGZIP(), []int{7}
+	return file_tau_auth_v2_store_proto_rawDescGZIP(), []int{6}
 }
 
 func (x *FrontierRow) GetSites() map[string]uint64 {
@@ -572,12 +523,13 @@ var File_tau_auth_v2_store_proto protoreflect.FileDescriptor
 
 const file_tau_auth_v2_store_proto_rawDesc = "" +
 	"\n" +
-	"\x17tau/auth/v2/store.proto\x12\vtau.auth.v2\"T\n" +
+	"\x17tau/auth/v2/store.proto\x12\vtau.auth.v2\"d\n" +
 	"\n" +
 	"SessionRow\x12\x12\n" +
 	"\x04user\x18\x01 \x01(\tR\x04user\x12\x18\n" +
 	"\acreated\x18\x02 \x01(\x03R\acreated\x12\x18\n" +
-	"\aexpires\x18\x03 \x01(\x03R\aexpires\"\x9b\x02\n" +
+	"\aexpires\x18\x03 \x01(\x03R\aexpires\x12\x0e\n" +
+	"\x02id\x18\x04 \x01(\tR\x02id\"\x83\x02\n" +
 	"\n" +
 	"PendingRow\x12\x1a\n" +
 	"\bprovider\x18\x01 \x01(\tR\bprovider\x12\x1a\n" +
@@ -588,18 +540,15 @@ const file_tau_auth_v2_store_proto_rawDesc = "" +
 	"\busername\x18\x06 \x01(\tR\busername\x12\x1b\n" +
 	"\tclient_id\x18\a \x01(\tR\bclientId\x12\x18\n" +
 	"\acreated\x18\b \x01(\x03R\acreated\x12\x18\n" +
-	"\aexpires\x18\t \x01(\x03R\aexpires\x12\x1c\n" +
-	"\texchanged\x18\n" +
-	" \x01(\bR\texchanged\"y\n" +
+	"\aexpires\x18\t \x01(\x03R\aexpiresJ\x04\b\n" +
+	"\x10\v\"\x9a\x01\n" +
 	"\tDeviceRow\x12\x1a\n" +
 	"\bprovider\x18\x01 \x01(\tR\bprovider\x12\x1a\n" +
 	"\binterval\x18\x02 \x01(\x03R\binterval\x12\x18\n" +
 	"\aexpires\x18\x03 \x01(\x03R\aexpires\x12\x1a\n" +
-	"\busername\x18\x04 \x01(\tR\busername\"N\n" +
-	"\x06KeyRow\x12\x16\n" +
-	"\x06public\x18\x01 \x01(\fR\x06public\x12\x12\n" +
-	"\x04node\x18\x02 \x01(\tR\x04node\x12\x18\n" +
-	"\acreated\x18\x03 \x01(\x03R\acreated\"i\n" +
+	"\busername\x18\x04 \x01(\tR\busername\x12\x1f\n" +
+	"\vdevice_code\x18\x05 \x01(\tR\n" +
+	"deviceCode\"i\n" +
 	"\x0fProjectClaimRow\x12\x0e\n" +
 	"\x02at\x18\x01 \x01(\x03R\x02at\x12\x1a\n" +
 	"\bclaimant\x18\x02 \x01(\tR\bclaimant\x12\x16\n" +
@@ -633,20 +582,19 @@ func file_tau_auth_v2_store_proto_rawDescGZIP() []byte {
 	return file_tau_auth_v2_store_proto_rawDescData
 }
 
-var file_tau_auth_v2_store_proto_msgTypes = make([]protoimpl.MessageInfo, 9)
+var file_tau_auth_v2_store_proto_msgTypes = make([]protoimpl.MessageInfo, 8)
 var file_tau_auth_v2_store_proto_goTypes = []any{
 	(*SessionRow)(nil),      // 0: tau.auth.v2.SessionRow
 	(*PendingRow)(nil),      // 1: tau.auth.v2.PendingRow
 	(*DeviceRow)(nil),       // 2: tau.auth.v2.DeviceRow
-	(*KeyRow)(nil),          // 3: tau.auth.v2.KeyRow
-	(*ProjectClaimRow)(nil), // 4: tau.auth.v2.ProjectClaimRow
-	(*GrantRow)(nil),        // 5: tau.auth.v2.GrantRow
-	(*GrantRevokedRow)(nil), // 6: tau.auth.v2.GrantRevokedRow
-	(*FrontierRow)(nil),     // 7: tau.auth.v2.FrontierRow
-	nil,                     // 8: tau.auth.v2.FrontierRow.SitesEntry
+	(*ProjectClaimRow)(nil), // 3: tau.auth.v2.ProjectClaimRow
+	(*GrantRow)(nil),        // 4: tau.auth.v2.GrantRow
+	(*GrantRevokedRow)(nil), // 5: tau.auth.v2.GrantRevokedRow
+	(*FrontierRow)(nil),     // 6: tau.auth.v2.FrontierRow
+	nil,                     // 7: tau.auth.v2.FrontierRow.SitesEntry
 }
 var file_tau_auth_v2_store_proto_depIdxs = []int32{
-	8, // 0: tau.auth.v2.FrontierRow.sites:type_name -> tau.auth.v2.FrontierRow.SitesEntry
+	7, // 0: tau.auth.v2.FrontierRow.sites:type_name -> tau.auth.v2.FrontierRow.SitesEntry
 	1, // [1:1] is the sub-list for method output_type
 	1, // [1:1] is the sub-list for method input_type
 	1, // [1:1] is the sub-list for extension type_name
@@ -665,7 +613,7 @@ func file_tau_auth_v2_store_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_tau_auth_v2_store_proto_rawDesc), len(file_tau_auth_v2_store_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   9,
+			NumMessages:   8,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

@@ -2,7 +2,6 @@ package auth
 
 import (
 	"context"
-	"crypto/ed25519"
 	"crypto/rand"
 	"crypto/sha256"
 	"crypto/subtle"
@@ -27,11 +26,10 @@ import (
 // names its user and nothing else; the role is read at verification, so a
 // demotion or a disable takes effect at once on every node that has seen it.
 //
-// A REFRESH TOKEN is an opaque random value stored by its digest. It is not
-// rotated on use: rotation needs a compare-and-swap the store does not have,
-// and two nodes rotating one token concurrently would each mint a successor.
-// Its lifetime is the bound instead — DefaultRefreshTTL — and a sign-out or a
-// revocation is a marker of its own that every node consults.
+// A REFRESH TOKEN is its session, sealed (seal.go, D101): issuing and refreshing
+// write nothing, and any node opens it. It is not rotated on use; its lifetime
+// is the bound instead — DefaultRefreshTTL — and a sign-out is a revocation of
+// the session's id that every node consults.
 //
 // AN API TOKEN is an opaque random value, shown once and stored as SHA-256.
 // It carries its id in the clear, so the row is found without a scan and the
@@ -55,28 +53,27 @@ func randomToken() string {
 	return base64.RawURLEncoding.EncodeToString(b)
 }
 
-// issue starts a session for u. The refresh token is taur_<random>, stored
-// by its digest, which is the session's id.
+// issue starts a session for u. The refresh token is taur_<the session sealed>.
 func (s *Service) issue(ctx context.Context, u user) (*authv2.Session, error) {
 	now := s.now()
-	random := refreshPrefix + randomToken()
-	sid := digest(random)
 	expires := now.Add(s.cfg.RefreshTTL)
-	if err := s.store.put(ctx, prefixSessions+sid, &authv2.SessionRow{User: u.ID, Created: now.UnixNano(), Expires: expires.UnixNano()}); err != nil {
-		return nil, err
+	row := &authv2.SessionRow{Id: randomToken(), User: u.ID, Created: now.UnixNano(), Expires: expires.UnixNano()}
+	sealed, err := s.keys.seal(ctx, sealSession, row)
+	if err != nil {
+		return nil, connect.NewError(connect.CodeUnavailable, err)
 	}
-	sess, err := s.access(ctx, u, sid, expires)
+	sess, err := s.access(ctx, u, row.Id, expires)
 	if err != nil {
 		return nil, err
 	}
-	sess.RefreshToken, sess.RefreshExpiresUnix = random, expires.Unix()
+	sess.RefreshToken, sess.RefreshExpiresUnix = refreshPrefix+sealed, expires.Unix()
 	return sess, nil
 }
 
 // access mints an access token for u's session sid; it never outlives the
 // session.
 func (s *Service) access(ctx context.Context, u user, sid string, until time.Time) (*authv2.Session, error) {
-	signer, err := s.keys.Signer(ctx, s.cfg.Issuer)
+	signer, err := s.keys.Signer(ctx)
 	if err != nil {
 		return nil, connect.NewError(connect.CodeUnavailable, err)
 	}
@@ -128,11 +125,11 @@ func (s *Service) verify(ctx context.Context, raw string) (principal, error) {
 }
 
 func (s *Service) verifyAccess(ctx context.Context, raw string) (principal, error) {
-	v, err := s.verifier(ctx)
+	v, err := token.NewVerifier(s.cfg.Issuer, s.keys, s.now)
 	if err != nil {
 		return principal{}, err
 	}
-	c, err := v.Verify(raw)
+	c, err := v.Verify(ctx, raw)
 	if err != nil {
 		return principal{}, errUnauthenticated
 	}
@@ -154,12 +151,6 @@ func (s *Service) verifyAccess(ctx context.Context, raw string) (principal, erro
 		}
 	}
 	return principal{user: user{ID: c.Subject}, tokenID: c.ID, expires: c.Expires.UnixNano(), session: c.Session}, nil
-}
-
-func (s *Service) verifier(ctx context.Context) (*token.Verifier, error) {
-	return token.NewVerifier(s.cfg.Issuer, func(kid string) (ed25519.PublicKey, error) {
-		return s.keys.PublicKey(ctx, kid)
-	}, s.now)
 }
 
 // splitAPIKey reads tau_<id>_<secret>.
@@ -208,19 +199,33 @@ func (s *Service) verifyAPIKey(ctx context.Context, raw string) (principal, erro
 	return principal{user: user{ID: row.user}, tokenID: id, apiKey: true, expires: row.expires}, nil
 }
 
-// session is the live session sid: not expired, not revoked.
-func (s *Service) session(ctx context.Context, sid string) (*authv2.SessionRow, error) {
+// opened is the session a refresh token seals; errUnauthenticated when it is not
+// one.
+func (s *Service) opened(ctx context.Context, raw string) (*authv2.SessionRow, error) {
 	row := new(authv2.SessionRow)
-	switch err := s.store.get(ctx, prefixSessions+sid, row); {
-	case errors.Is(err, ErrNotFound):
+	sealed, ok := strings.CutPrefix(raw, refreshPrefix)
+	if !ok {
+		return row, errUnauthenticated
+	}
+	switch err := s.keys.open(ctx, sealSession, sealed, row); {
+	case errors.Is(err, errSealed):
 		return row, errUnauthenticated
 	case err != nil:
 		return row, connect.NewError(connect.CodeUnavailable, err)
 	}
+	return row, nil
+}
+
+// session is the live session raw seals: not expired, not revoked.
+func (s *Service) session(ctx context.Context, raw string) (*authv2.SessionRow, error) {
+	row, err := s.opened(ctx, raw)
+	if err != nil {
+		return row, err
+	}
 	if s.now().UnixNano() >= row.Expires {
 		return row, errUnauthenticated
 	}
-	revoked, err := s.revoked(ctx, revokedSession, sid)
+	revoked, err := s.revoked(ctx, revokedSession, row.Id)
 	if err != nil {
 		return row, connect.NewError(connect.CodeUnavailable, err)
 	}
@@ -231,10 +236,7 @@ func (s *Service) session(ctx context.Context, sid string) (*authv2.SessionRow, 
 }
 
 func (s *Service) refresh(ctx context.Context, raw string) (*authv2.Session, error) {
-	if !strings.HasPrefix(raw, refreshPrefix) {
-		return nil, errUnauthenticated
-	}
-	row, err := s.session(ctx, digest(raw))
+	row, err := s.session(ctx, raw)
 	if err != nil {
 		return nil, err
 	}
@@ -242,7 +244,7 @@ func (s *Service) refresh(ctx context.Context, raw string) (*authv2.Session, err
 	if err != nil {
 		return nil, errUnauthenticated
 	}
-	sess, err := s.access(ctx, u, digest(raw), time.Unix(0, row.Expires))
+	sess, err := s.access(ctx, u, row.Id, time.Unix(0, row.Expires))
 	if err != nil {
 		return nil, err
 	}
@@ -250,16 +252,17 @@ func (s *Service) refresh(ctx context.Context, raw string) (*authv2.Session, err
 	return sess, nil
 }
 
+// logout revokes the session raw seals. A token that is not one signs nothing
+// out, and is not an error.
 func (s *Service) logout(ctx context.Context, raw string) error {
-	d := digest(raw)
-	var row authv2.SessionRow
-	if err := s.store.get(ctx, prefixSessions+d, &row); err != nil {
-		if errors.Is(err, ErrNotFound) {
-			return nil
-		}
+	row, err := s.opened(ctx, raw)
+	switch {
+	case errors.Is(err, errUnauthenticated):
+		return nil
+	case err != nil:
 		return err
 	}
-	return s.revoke(ctx, revokedSession, d, row.Expires)
+	return s.revoke(ctx, revokedSession, row.Id, row.Expires)
 }
 
 // apiKeyRow is an API token as kept: its secret's SHA-256, never the secret.

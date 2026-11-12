@@ -5,12 +5,11 @@
 // parameters stored beside each hash so they can be raised later. The pepper
 // lives in the secrets service and the hash in auth's store, so a copied store
 // alone yields nothing a dictionary can be run against. Each hash names the
-// pepper it was made with, so a cloud whose nodes each hold their own pepper
-// verifies any of them.
+// pepper it was made with, so one made before the cloud's pepper changed still
+// names the pepper it needs.
 //
-// The admin named in node configuration is the one hash without a pepper: it
-// is written by an operator before the cloud has a secrets service to hold
-// one, and lives in configuration, not in the store a pepper protects. It is
+// The built-in admin's is the one hash without a pepper: the operator's tooling
+// writes it into the vault itself, not into the store a pepper protects. It is
 // spelled in the PHC string format Argon2's reference implementation prints.
 package password
 

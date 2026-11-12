@@ -59,6 +59,11 @@ func main() {
 		panic(err)
 	}
 
+	err = p.Cloud().Keys().Generate()
+	if err != nil {
+		panic(err)
+	}
+
 	err = p.Auth().Add("main").SetUsername("tau")
 	if err != nil {
 		panic(err)

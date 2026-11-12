@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -114,9 +115,23 @@ func TestAMemberWritesOnlyOnceSettledAndHoldingItsSnapshot(t *testing.T) {
 	require.False(t, behind.writes(), "a leader that has not settled writes")
 }
 
+// apart finds no other auth node until the sides meet.
+type apart struct {
+	met *atomic.Bool
+	all finding
+}
+
+func (a apart) Find(p protocol.ID) discovery.Resolver {
+	if a.met.Load() {
+		return a.all.Find(p)
+	}
+	return discovery.Static()
+}
+
 // sidesOf is n auth nodes' orgs databases, each a raft group of one leading and
-// writing alone, their sync served on auth's protocol and each finding all.
-func sidesOf(t *testing.T, n int) ([]*authDB, []host.Host) {
+// writing alone, their sync served on auth's protocol and each finding all once
+// met is set.
+func sidesOf(t *testing.T, n int, met *atomic.Bool) ([]*authDB, []host.Host) {
 	t.Helper()
 	ctx := t.Context()
 	mn := peertest.Net(t)
@@ -134,7 +149,7 @@ func sidesOf(t *testing.T, n int) ([]*authDB, []host.Host) {
 	}
 	var dbs []*authDB
 	for _, h := range hosts {
-		db, err := openDB(ctx, t.TempDir(), raft.MockGroups{}, h, all)
+		db, err := openDB(ctx, t.TempDir(), raft.MockGroups{}, h, apart{met: met, all: all})
 		require.NoError(t, err)
 		t.Cleanup(func() { db.Close() })
 		mux := http.NewServeMux()
@@ -152,7 +167,8 @@ func sidesOf(t *testing.T, n int) ([]*authDB, []host.Host) {
 // name both took ends up one org, the same on each.
 func TestTwoSidesThatWroteApartConverge(t *testing.T) {
 	ctx := t.Context()
-	dbs, _ := sidesOf(t, 2)
+	var met atomic.Bool
+	dbs, _ := sidesOf(t, 2, &met)
 	sides := []*orgs.Orgs{orgs.New(dbs[0].tables, wallClock{}), orgs.New(dbs[1].tables, wallClock{})}
 
 	err := personal(ctx, dbs[0], "u1", "alice")
@@ -163,6 +179,7 @@ func TestTwoSidesThatWroteApartConverge(t *testing.T) {
 	require.NoError(t, err)
 	_, err = sides[1].CreateOrg(ctx, "u2", "acme")
 	require.NoError(t, err, "the other side took the same name while apart")
+	met.Store(true)
 
 	names := func(o *orgs.Orgs, user string) string {
 		gs, err := o.Orgs(ctx, user)
@@ -186,7 +203,9 @@ func TestTwoSidesThatWroteApartConverge(t *testing.T) {
 // orgs database, and refused for any other database or peer.
 func TestAuthNodesAnswerEachOthersSyncCalls(t *testing.T) {
 	ctx := t.Context()
-	dbs, hosts := sidesOf(t, 2)
+	var met atomic.Bool
+	met.Store(true)
+	dbs, hosts := sidesOf(t, 2, &met)
 	err := personal(ctx, dbs[0], "u1", "alice")
 	require.NoError(t, err)
 	a := replication.PeerID(hosts[0].ID().String())

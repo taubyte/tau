@@ -196,7 +196,6 @@ func (s *Service) authorize(ctx context.Context, req *authv2.AuthorizeRequest) (
 		return nil, err
 	}
 	now := s.now()
-	state := randomToken()
 	row := &authv2.PendingRow{
 		Provider: p.id, Redirect: req.GetRedirectUri(), Verifier: oauth2.GenerateVerifier(), Binding: req.GetBindingChallenge(),
 		Username: req.GetUsername(), ClientId: p.oauth.ClientID, Created: now.UnixNano(), Expires: now.Add(pendingTTL).UnixNano(),
@@ -209,8 +208,9 @@ func (s *Service) authorize(ctx context.Context, req *authv2.AuthorizeRequest) (
 		row.Nonce = randomToken()
 		opts = append(opts, oauth2.SetAuthURLParam("nonce", row.Nonce))
 	}
-	if err := s.store.put(ctx, prefixPending+digest(state), row); err != nil {
-		return nil, err
+	state, err := s.keys.seal(ctx, sealPending, row)
+	if err != nil {
+		return nil, connect.NewError(connect.CodeUnavailable, err)
 	}
 	return &authv2.AuthorizeResponse{Url: p.oauth.AuthCodeURL(state, opts...), State: state, ExpiresUnix: now.Add(pendingTTL).Unix()}, nil
 }
@@ -220,23 +220,20 @@ type signedInAs struct {
 }
 
 func (s *Service) exchange(ctx context.Context, as *principal, req *authv2.ExchangeRequest) (*authv2.SignedIn, error) {
-	key := prefixPending + digest(req.GetState())
+	// A SEALED STATE IS NOT SPENT here: the forge's code is single-use, and only
+	// the client holding the binding verifier gets past the check below (D101).
 	var row authv2.PendingRow
-	switch err := s.store.get(ctx, key, &row); {
-	case errors.Is(err, ErrNotFound):
+	switch err := s.keys.open(ctx, sealPending, req.GetState(), &row); {
+	case errors.Is(err, errSealed):
 		return nil, invalid("no sign-in is waiting on that state")
 	case err != nil:
-		return nil, err
+		return nil, connect.NewError(connect.CodeUnavailable, err)
 	}
-	if s.now().UnixNano() >= row.Expires || row.Exchanged {
-		return nil, invalid("that sign-in has expired or was used")
+	if s.now().UnixNano() >= row.Expires {
+		return nil, invalid("that sign-in has expired")
 	}
 	if subtle.ConstantTimeCompare([]byte(challenge(req.GetBindingVerifier())), []byte(row.Binding)) != 1 {
 		return nil, connect.NewError(connect.CodePermissionDenied, errors.New("auth: the binding verifier does not match the sign-in"))
-	}
-	row.Exchanged = true
-	if err := s.store.put(ctx, key, &row); err != nil {
-		return nil, err
 	}
 	p, err := s.resolve(ctx, row.Provider, row.Redirect)
 	if err != nil {
@@ -256,7 +253,6 @@ func (s *Service) exchange(ctx context.Context, as *principal, req *authv2.Excha
 	if err != nil {
 		return nil, connect.NewError(connect.CodePermissionDenied, fmt.Errorf("auth: %s refused the code: %w", p.id, err))
 	}
-	s.store.del(ctx, key)
 
 	var who signedInAs
 	if p.oidc != nil {
@@ -404,23 +400,23 @@ func (s *Service) deviceStart(ctx context.Context, req *authv2.DeviceStartReques
 		ttl = time.Until(da.Expiry)
 	}
 	expires := s.now().Add(ttl)
-	if err := s.store.put(ctx, prefixDevice+digest(da.DeviceCode), &authv2.DeviceRow{Provider: p.id, Interval: da.Interval, Expires: expires.UnixNano(), Username: req.GetUsername()}); err != nil {
-		return nil, err
+	handle, err := s.keys.seal(ctx, sealDevice, &authv2.DeviceRow{Provider: p.id, Interval: da.Interval, Expires: expires.UnixNano(), Username: req.GetUsername(), DeviceCode: da.DeviceCode})
+	if err != nil {
+		return nil, connect.NewError(connect.CodeUnavailable, err)
 	}
 	return &authv2.DeviceStartResponse{
-		DeviceCode: da.DeviceCode, UserCode: da.UserCode, VerificationUri: da.VerificationURI,
+		DeviceCode: handle, UserCode: da.UserCode, VerificationUri: da.VerificationURI,
 		VerificationUriComplete: da.VerificationURIComplete, IntervalSeconds: da.Interval, ExpiresUnix: expires.Unix(),
 	}, nil
 }
 
 func (s *Service) devicePoll(ctx context.Context, as *principal, req *authv2.DevicePollRequest) (*authv2.DevicePollResponse, error) {
-	key := prefixDevice + digest(req.GetDeviceCode())
 	var row authv2.DeviceRow
-	switch err := s.store.get(ctx, key, &row); {
-	case errors.Is(err, ErrNotFound):
+	switch err := s.keys.open(ctx, sealDevice, req.GetDeviceCode(), &row); {
+	case errors.Is(err, errSealed):
 		return nil, invalid("no device sign-in is waiting on that code")
 	case err != nil:
-		return nil, err
+		return nil, connect.NewError(connect.CodeUnavailable, err)
 	}
 	if row.Provider != req.GetProvider() || s.now().UnixNano() >= row.Expires {
 		return nil, invalid("that device sign-in has expired or is another provider's")
@@ -439,7 +435,7 @@ func (s *Service) devicePoll(ctx context.Context, as *principal, req *authv2.Dev
 	wait, cancel := context.WithTimeout(ctx, bound)
 	defer cancel()
 	tok, err := p.oauth.DeviceAccessToken(oauthContext(wait, p), &oauth2.DeviceAuthResponse{
-		DeviceCode: req.GetDeviceCode(), Interval: row.Interval, Expiry: time.Now().Add(time.Duration(row.Expires - s.now().UnixNano())),
+		DeviceCode: row.DeviceCode, Interval: row.Interval, Expiry: time.Now().Add(time.Duration(row.Expires - s.now().UnixNano())),
 	})
 	if err != nil {
 		if errors.Is(err, context.DeadlineExceeded) && ctx.Err() == nil {
@@ -447,7 +443,6 @@ func (s *Service) devicePoll(ctx context.Context, as *principal, req *authv2.Dev
 		}
 		return nil, connect.NewError(connect.CodePermissionDenied, fmt.Errorf("auth: %s refused the device sign-in: %w", p.id, err))
 	}
-	s.store.del(ctx, key)
 	signed, err := s.signInForge(ctx, as, p.forge, tok, row.Username)
 	if err != nil {
 		return nil, err

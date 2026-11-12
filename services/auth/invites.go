@@ -2,7 +2,9 @@ package auth
 
 import (
 	"context"
+	"crypto/sha256"
 	"database/sql"
+	"encoding/hex"
 	"errors"
 	"time"
 
@@ -101,4 +103,10 @@ func (s *Service) deleteInvite(ctx context.Context, id string) error {
 		_, err := tx.ExecContext(ctx, `DELETE FROM invites WHERE id = ?`, id)
 		return err
 	})
+}
+
+// digest is a fixed-width stand-in for an invite's code, which is secret.
+func digest(code string) string {
+	sum := sha256.Sum256([]byte(code))
+	return hex.EncodeToString(sum[:])
 }

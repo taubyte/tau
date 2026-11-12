@@ -13,18 +13,18 @@ import (
 	"github.com/taubyte/tau/services/secrets"
 )
 
-// hostConfig is what auth reads off its node: its own keys and the forges the cloud
-// serves.
+// hostConfig is what auth reads off its node: its configuration and the forges
+// the cloud serves.
 type hostConfig struct {
 	Auth   Config          `yaml:"auth,omitempty"`
 	Forges []drivers.Forge `yaml:"forges,omitempty"`
 }
 
-// Start runs auth on its node: its users in the database the node shares under its
-// name, its orgs in its own musql database under the node's root, its keys and
-// OAuth secrets in the cloud's vault, the forges the cloud serves, and whoever the
-// node says decides admission, when it says. A Start that fails releases what it
-// opened.
+// Start runs auth on its node: its accounts and orgs in its own musql database
+// under the node's root, the old project table in the database the node shares
+// under its name, the cloud's keys and OAuth secrets in its vault, the forges the
+// cloud serves, and whoever the node says decides admission, when it says. A
+// Start that fails releases what it opened.
 func (s *Service) Start(ctx context.Context, h service.Host) (err error) {
 	defer func() {
 		if err != nil {
@@ -65,11 +65,11 @@ func (s *Service) Start(ctx context.Context, h service.Host) (err error) {
 	vault := secrets.VaultOn(h)
 	s.vaultClient = vault
 
-	s.host, s.cfg, s.store, s.vault, s.forges = h.Peer().Host(), cfg.Auth, &store{db: db}, vault.Cloud(VaultService), registry
+	s.host, s.cfg, s.vault, s.forges = h.Peer().Host(), cfg.Auth, vault.Cloud(VaultService), registry
 	s.now, s.http = h.Now, oidc.Client(nil)
 	s.providers, s.hashing = map[string]*oidc.Provider{}, make(chan struct{}, 2)
 	s.projects = projects.New(projects.Over(db), s.now)
-	s.keys = newKeyring(s.vault, *s.store, s.host.ID().String(), func() int64 { return s.now().UnixNano() })
+	s.keys = newKeyring(s.vault, s.cfg.Issuer)
 	s.identity = &Users{s: s}
 	if identity, ok := service.Get[Identity](h); ok {
 		s.identity = identity

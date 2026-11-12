@@ -53,6 +53,7 @@ func servicesOf(p config.Parser) (*cloudServices, error) {
 	if err != nil {
 		return nil, fmt.Errorf("cloud.cm: %w", err)
 	}
+	keys := p.Cloud().Keys()
 
 	out := &cloudServices{}
 	out.auth.SignUp = authService.SignUp(a.SignUp)
@@ -61,6 +62,13 @@ func servicesOf(p config.Parser) (*cloudServices, error) {
 		if value != "" {
 			out.secrets = append(out.secrets, cloudSecret{ref: secrets.Ref{Scope: secrets.Cloud(authService.VaultService), Name: name}, value: value})
 		}
+	}
+	for _, name := range keys.Names() {
+		v, err := keys.Read(name)
+		if err != nil {
+			return nil, fmt.Errorf("cloud.keys.%s: %w", name, err)
+		}
+		secret(name, string(v))
 	}
 	if a.Admin.Name != "" {
 		hash, err := authService.HashAdminPassword(a.Admin.Password)

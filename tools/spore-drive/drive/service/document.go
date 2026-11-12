@@ -85,6 +85,12 @@ func missing(p config.Parser) []string {
 	if !opens(ca.OpenCertificate) || !opens(ca.OpenKey) {
 		out = append(out, "the cloud's CA")
 	}
+	keys := p.Cloud().Keys()
+	for _, name := range keys.Names() {
+		if !opens(func() (io.ReadCloser, error) { return keys.Open(name) }) {
+			out = append(out, "the cloud's key "+name)
+		}
+	}
 	for _, h := range sorted(p.Hosts().List()) {
 		for _, shape := range sorted(p.Hosts().Host(h).Shapes().List()) {
 			if p.Hosts().Host(h).Shapes().Instance(shape).Key() == "" {
@@ -104,6 +110,9 @@ func complete(p config.Parser) error {
 		if err := ca.Generate(); err != nil {
 			return fmt.Errorf("generating the cloud's CA: %w", err)
 		}
+	}
+	if err := p.Cloud().Keys().Generate(); err != nil {
+		return fmt.Errorf("generating the cloud's keys: %w", err)
 	}
 	for _, h := range p.Hosts().List() {
 		for _, shape := range p.Hosts().Host(h).Shapes().List() {

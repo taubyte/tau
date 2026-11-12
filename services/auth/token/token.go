@@ -1,10 +1,10 @@
 // Package token issues and verifies tau's access tokens: JWTs signed with
 // Ed25519 (RFC 8037 EdDSA), and nothing else.
 //
-// ANY NODE VERIFIES WHAT ANY NODE SIGNED. Each auth node signs with its own
-// key, held in the secrets service, and names it in the header's kid; the kid
-// is derived from the public key, so two keys can never share one. A verifier
-// is handed a lookup from kid to public key and asks it for every token.
+// ANY NODE VERIFIES WHAT ANY NODE SIGNED. Every auth node signs with the
+// cloud's key, held in the secrets service, and names it in the header's kid;
+// the kid is derived from the public key, so a replaced key and its successor
+// never share one. A verifier asks its Keys for the key of every token's kid.
 //
 // A token says who and until when, never what: a role is read from the
 // store at verification, so a demotion does not wait for an expiry. It may
@@ -18,6 +18,7 @@
 package token
 
 import (
+	"context"
 	"crypto/ed25519"
 	"crypto/sha256"
 	"encoding/base64"
@@ -66,6 +67,8 @@ func NewSigner(issuer string, key ed25519.PrivateKey) (*Signer, error) {
 
 func (s *Signer) KeyID() string { return s.kid }
 
+func (s *Signer) Public() ed25519.PublicKey { return s.key.Public().(ed25519.PublicKey) }
+
 type Claims struct {
 	Subject string
 	ID      string
@@ -99,7 +102,9 @@ func (s *Signer) Sign(c Claims) (string, error) {
 }
 
 // Keys resolves a kid to the public key that signs under it.
-type Keys func(kid string) (ed25519.PublicKey, error)
+type Keys interface {
+	PublicKey(ctx context.Context, kid string) (ed25519.PublicKey, error)
+}
 
 type Verifier struct {
 	issuer string
@@ -117,7 +122,7 @@ func NewVerifier(issuer string, keys Keys, now func() time.Time) (*Verifier, err
 	return &Verifier{issuer: issuer, keys: keys, now: now}, nil
 }
 
-func (v *Verifier) Verify(raw string) (Claims, error) {
+func (v *Verifier) Verify(ctx context.Context, raw string) (Claims, error) {
 	var rc claims
 	opts := []jwt.ParserOption{
 		jwt.WithValidMethods([]string{jwt.SigningMethodEdDSA.Alg()}),
@@ -136,7 +141,7 @@ func (v *Verifier) Verify(raw string) (Claims, error) {
 		if kid == "" {
 			return nil, errors.New("no kid")
 		}
-		pub, err := v.keys(kid)
+		pub, err := v.keys.PublicKey(ctx, kid)
 		if err != nil {
 			return nil, err
 		}

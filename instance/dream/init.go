@@ -9,6 +9,7 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"slices"
 	"sync"
@@ -125,8 +126,9 @@ type Config struct {
 	Configure func(index int, c *instance.Config)
 
 	// Secrets are cloud secrets every node that keeps secrets is initialized
-	// with, beside the cloud's ACME account, as `taud init -` writes a
-	// sealed bundle (see secrets.Sealed).
+	// with, after the cloud's own keys and ACME account, as `taud init -` writes
+	// a sealed bundle (see secrets.Sealed); one of the same name replaces the
+	// cloud's.
 	Secrets []*secretsv2.InitSecret
 
 	// Listen is where the cloud answers DreamService (rpc.go), "127.0.0.1:0"
@@ -176,8 +178,14 @@ func Start(ctx context.Context, name string, cfg Config) (*Cloud, error) {
 		return nil, err
 	}
 
-	// One ACME account per cloud, sealed once and written by every secrets-keeping
-	// node before it starts, as `taud init` does.
+	// THE CLOUD'S OWN KEYS (D107) and one ACME account per cloud, minted and
+	// sealed once and written by every secrets-keeping node before it starts, as
+	// `taud init` does.
+	keys, err := authKeys(time.Now())
+	if err != nil {
+		m.Close()
+		return nil, err
+	}
 	_, minted, err := acme.MintKey()
 	if err != nil {
 		m.Close()
@@ -209,7 +217,7 @@ func Start(ctx context.Context, name string, cfg Config) (*Cloud, error) {
 	u := &Cloud{mesh: m, mirror: mirror, uploads: held}
 	copies := max(cfg.Copies, 1)
 	for index := range copies {
-		p, err := m.Add(func(p peer.Node) error { return create(u, m, p, cfg, index, account, held, mirror) })
+		p, err := m.Add(func(p peer.Node) error { return create(u, m, p, cfg, index, keys, account, held, mirror) })
 		if err != nil {
 			u.Close()
 			return nil, fmt.Errorf("dream: node %d: %w", index, err)
@@ -254,7 +262,7 @@ func (u *Cloud) Close() {
 	u.mesh.Close()
 }
 
-func create(u *Cloud, m *mesh.Mesh, p peer.Node, cfg Config, index int, account []*secretsv2.InitSecret, uploads, mirror string) error {
+func create(u *Cloud, m *mesh.Mesh, p peer.Node, cfg Config, index int, keys, account []*secretsv2.InitSecret, uploads, mirror string) error {
 	ctx := m.Context()
 	h := p.Host()
 
@@ -298,10 +306,11 @@ func create(u *Cloud, m *mesh.Mesh, p peer.Node, cfg Config, index int, account 
 	nodeConfig.Root = root
 	nodeConfig.Raft = raft.Timing{Timeouts: dreamTimeouts, BootstrapTimeout: dreamBootstrapTimeout}
 
-	bundle := &secretsv2.InitBundle{Secrets: cfg.Secrets}
+	bundle := &secretsv2.InitBundle{Secrets: slices.Clone(keys)}
 	if nodeConfig.CM.Certificate.ACME.Enabled {
-		bundle.Secrets = append(account, cfg.Secrets...)
+		bundle.Secrets = append(bundle.Secrets, account...)
 	}
+	bundle.Secrets = append(bundle.Secrets, cfg.Secrets...)
 	runsSecrets := len(nodeConfig.Services) == 0 || slices.Contains(nodeConfig.Services, secrets.Descriptor.Name)
 	if len(bundle.Secrets) > 0 && runsSecrets {
 		var section secrets.Config
@@ -348,4 +357,21 @@ func (c closer) Close() error {
 		os.RemoveAll(c.root)
 	}
 	return err
+}
+
+// authKeys are auth's keys for one cloud, sealed for init.
+func authKeys(at time.Time) ([]*secretsv2.InitSecret, error) {
+	keys, err := auth.NewKeys()
+	if err != nil {
+		return nil, err
+	}
+	var out []*secretsv2.InitSecret
+	for _, name := range slices.Sorted(maps.Keys(keys)) {
+		sealed, err := secrets.Sealed(secrets.Ref{Scope: secrets.Cloud(auth.VaultService), Name: name}, keys[name], at)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, sealed)
+	}
+	return out, nil
 }
