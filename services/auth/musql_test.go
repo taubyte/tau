@@ -198,21 +198,25 @@ func TestAuthNodesAnswerEachOthersSyncCalls(t *testing.T) {
 	for s := range vv {
 		site = s
 	}
-	ops, err := b.GetOps(ctx, a, site, 0, 10)
+	ops, err := b.GetOps(ctx, a, site, vv[site], 10)
 	require.NoError(t, err)
-	require.NotEmpty(t, ops)
+	require.Empty(t, ops, "ops were answered beyond the frontier")
 	_, err = b.ExchangeAcks(ctx, a, replication.Acks{})
 	require.NoError(t, err)
-	page, err := b.GetSnapshot(ctx, a, replication.SnapshotOps, nil)
+	_, err = b.GetSnapshot(ctx, a, replication.SnapshotOps, nil)
 	require.NoError(t, err)
-	require.NotEmpty(t, page.Ops)
-	page, err = b.GetSnapshot(ctx, a, replication.SnapshotMeta, nil)
+	page, err := b.GetSnapshot(ctx, a, replication.SnapshotMeta, nil)
 	require.NoError(t, err)
 	require.NotEmpty(t, page.Ranges)
 	page, err = b.GetSnapshot(ctx, a, replication.SnapshotClock, nil)
 	require.NoError(t, err)
 	require.NotEmpty(t, page.Cells)
-	require.NoError(t, b.PushOp(ctx, a, ops[0]), "a push, which the group's log carries instead")
+	// Once every member holds them, a node prunes its ops and says so.
+	require.Eventually(t, func() bool {
+		_, err := b.GetOps(ctx, a, site, 0, 10)
+		return errors.Is(err, replication.ErrPruned)
+	}, 30*time.Second, 50*time.Millisecond, "the ops every member holds were never pruned")
+	require.NoError(t, b.PushOp(ctx, a, replication.Op{}), "a push, which the group's log carries instead")
 	ch, err := b.SubscribePush(ctx)
 	require.NoError(t, err)
 	_, open := <-ch
