@@ -18,6 +18,27 @@ func NewMockCluster() *MockCluster {
 type MockCluster struct {
 	mu   sync.Mutex
 	data map[string][]byte
+
+	// entries takes what is proposed, one at a time, in the order proposed.
+	entries  Entries
+	applying sync.Mutex
+}
+
+// MockGroups opens MockClusters: a group of one that leads from the start, and
+// applies a proposal to its Entries before Propose returns, as a member of a real
+// group does.
+type MockGroups struct{}
+
+func (MockGroups) Group(_ string, opts ...Option) (Cluster, error) {
+	var c cluster
+	for _, apply := range opts {
+		if err := apply(&c); err != nil {
+			return nil, err
+		}
+	}
+	m := NewMockCluster()
+	m.entries = c.entries
+	return m, nil
 }
 
 func (m *MockCluster) Set(key string, value []byte, _ time.Duration) error {
@@ -78,7 +99,6 @@ func (m *MockCluster) Batch(ops []BatchOp, _ time.Duration) error {
 }
 
 func (m *MockCluster) Apply([]byte, time.Duration) (FSMResponse, error) { return FSMResponse{}, nil }
-func (m *MockCluster) Propose([]byte, time.Duration) error              { return nil }
 func (m *MockCluster) Close() error                                     { return nil }
 func (m *MockCluster) Namespace() string                                { return "test" }
 func (m *MockCluster) Barrier(time.Duration) error                      { return nil }
@@ -91,3 +111,12 @@ func (m *MockCluster) Members() ([]Member, error)                       { return
 func (m *MockCluster) AddVoter(peer.ID, time.Duration) error            { return nil }
 func (m *MockCluster) RemoveServer(peer.ID, time.Duration) error        { return nil }
 func (m *MockCluster) TransferLeadership() error                        { return nil }
+
+func (m *MockCluster) Propose(entry []byte, _ time.Duration) error {
+	if m.entries == nil {
+		return ErrNoEntries
+	}
+	m.applying.Lock()
+	defer m.applying.Unlock()
+	return m.entries.Apply(context.Background(), entry)
+}

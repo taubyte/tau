@@ -178,3 +178,19 @@ func TestEveryMemberAppliesTheEntriesInLogOrder(t *testing.T) {
 	require.NoError(t, leader.Close())
 	require.False(t, leader.Settled(), "a closed member says it is settled")
 }
+
+func TestAMockGroupAppliesWhatIsProposedToItsEntries(t *testing.T) {
+	rec := &recorded{refuses: []byte("bad")}
+	c, err := MockGroups{}.Group("mocked", WithEntries(rec))
+	require.NoError(t, err)
+	require.NoError(t, c.Propose([]byte("one"), time.Second))
+	require.Equal(t, []string{"one"}, rec.entries(), "Propose returned before the entry was applied")
+	require.ErrorIs(t, c.Propose([]byte("bad"), time.Second), errRefused)
+
+	plain, err := MockGroups{}.Group("plain")
+	require.NoError(t, err)
+	require.ErrorIs(t, plain.Propose([]byte("one"), time.Second), ErrNoEntries)
+
+	_, err = MockGroups{}.Group("refused", WithQuorumLossRecovery(0))
+	require.Error(t, err, "an option that fails opened a group")
+}
