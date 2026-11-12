@@ -9,11 +9,8 @@
 //   - crdt: every node writes and copies converge. Constraints hold on a node's own
 //     writes; a peer's rows apply without them, so two nodes writing one UNIQUE
 //     value keep the newer row and hold the other back until the value is free.
-//   - raft: one node writes, the leader of the database's raft group (WithRaft), and
-//     every commit goes through the group's log before it returns, so the writer
-//     checks every constraint and the others hold what it holds. A node that does
-//     not lead refuses writes with replication.ErrNotWriter. Without groups, raft
-//     is refused by name (ErrRaft).
+//   - raft: refused by name (ErrRaft): musql needs a consensus log applying opaque
+//     entries in order, and pkg/raft's state machine is key-value only.
 //
 // No node registers this engine yet.
 package distributed

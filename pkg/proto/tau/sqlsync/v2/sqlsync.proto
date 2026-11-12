@@ -38,13 +38,6 @@ message VVEntry {
   uint64 seq = 2;
 }
 
-// Frontier is how far one copy of a database has got. A raft database's
-// snapshot carries it, so a copy restored from that snapshot writes only once it
-// holds as much.
-message Frontier {
-  repeated VVEntry vv = 1;
-}
-
 message AckEntry {
   string site = 1;
   uint64 hlc = 2;

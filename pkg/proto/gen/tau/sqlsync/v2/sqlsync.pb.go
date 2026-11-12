@@ -241,53 +241,6 @@ func (x *VVEntry) GetSeq() uint64 {
 	return 0
 }
 
-// Frontier is how far one copy of a database has got. A raft database's
-// snapshot carries it, so a copy restored from that snapshot writes only once it
-// holds as much.
-type Frontier struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Vv            []*VVEntry             `protobuf:"bytes,1,rep,name=vv,proto3" json:"vv,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *Frontier) Reset() {
-	*x = Frontier{}
-	mi := &file_tau_sqlsync_v2_sqlsync_proto_msgTypes[3]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *Frontier) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*Frontier) ProtoMessage() {}
-
-func (x *Frontier) ProtoReflect() protoreflect.Message {
-	mi := &file_tau_sqlsync_v2_sqlsync_proto_msgTypes[3]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use Frontier.ProtoReflect.Descriptor instead.
-func (*Frontier) Descriptor() ([]byte, []int) {
-	return file_tau_sqlsync_v2_sqlsync_proto_rawDescGZIP(), []int{3}
-}
-
-func (x *Frontier) GetVv() []*VVEntry {
-	if x != nil {
-		return x.Vv
-	}
-	return nil
-}
-
 type AckEntry struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Site          string                 `protobuf:"bytes,1,opt,name=site,proto3" json:"site,omitempty"`
@@ -299,7 +252,7 @@ type AckEntry struct {
 
 func (x *AckEntry) Reset() {
 	*x = AckEntry{}
-	mi := &file_tau_sqlsync_v2_sqlsync_proto_msgTypes[4]
+	mi := &file_tau_sqlsync_v2_sqlsync_proto_msgTypes[3]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -311,7 +264,7 @@ func (x *AckEntry) String() string {
 func (*AckEntry) ProtoMessage() {}
 
 func (x *AckEntry) ProtoReflect() protoreflect.Message {
-	mi := &file_tau_sqlsync_v2_sqlsync_proto_msgTypes[4]
+	mi := &file_tau_sqlsync_v2_sqlsync_proto_msgTypes[3]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -324,7 +277,7 @@ func (x *AckEntry) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AckEntry.ProtoReflect.Descriptor instead.
 func (*AckEntry) Descriptor() ([]byte, []int) {
-	return file_tau_sqlsync_v2_sqlsync_proto_rawDescGZIP(), []int{4}
+	return file_tau_sqlsync_v2_sqlsync_proto_rawDescGZIP(), []int{3}
 }
 
 func (x *AckEntry) GetSite() string {
@@ -362,7 +315,7 @@ type ClockCell struct {
 
 func (x *ClockCell) Reset() {
 	*x = ClockCell{}
-	mi := &file_tau_sqlsync_v2_sqlsync_proto_msgTypes[5]
+	mi := &file_tau_sqlsync_v2_sqlsync_proto_msgTypes[4]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -374,7 +327,7 @@ func (x *ClockCell) String() string {
 func (*ClockCell) ProtoMessage() {}
 
 func (x *ClockCell) ProtoReflect() protoreflect.Message {
-	mi := &file_tau_sqlsync_v2_sqlsync_proto_msgTypes[5]
+	mi := &file_tau_sqlsync_v2_sqlsync_proto_msgTypes[4]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -387,7 +340,7 @@ func (x *ClockCell) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ClockCell.ProtoReflect.Descriptor instead.
 func (*ClockCell) Descriptor() ([]byte, []int) {
-	return file_tau_sqlsync_v2_sqlsync_proto_rawDescGZIP(), []int{5}
+	return file_tau_sqlsync_v2_sqlsync_proto_rawDescGZIP(), []int{4}
 }
 
 func (x *ClockCell) GetTbl() string {
@@ -442,7 +395,7 @@ type RangeEntry struct {
 
 func (x *RangeEntry) Reset() {
 	*x = RangeEntry{}
-	mi := &file_tau_sqlsync_v2_sqlsync_proto_msgTypes[6]
+	mi := &file_tau_sqlsync_v2_sqlsync_proto_msgTypes[5]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -454,7 +407,7 @@ func (x *RangeEntry) String() string {
 func (*RangeEntry) ProtoMessage() {}
 
 func (x *RangeEntry) ProtoReflect() protoreflect.Message {
-	mi := &file_tau_sqlsync_v2_sqlsync_proto_msgTypes[6]
+	mi := &file_tau_sqlsync_v2_sqlsync_proto_msgTypes[5]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -467,7 +420,7 @@ func (x *RangeEntry) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RangeEntry.ProtoReflect.Descriptor instead.
 func (*RangeEntry) Descriptor() ([]byte, []int) {
-	return file_tau_sqlsync_v2_sqlsync_proto_rawDescGZIP(), []int{6}
+	return file_tau_sqlsync_v2_sqlsync_proto_rawDescGZIP(), []int{5}
 }
 
 func (x *RangeEntry) GetSite() string {
@@ -494,7 +447,7 @@ type ExchangeVVRequest struct {
 
 func (x *ExchangeVVRequest) Reset() {
 	*x = ExchangeVVRequest{}
-	mi := &file_tau_sqlsync_v2_sqlsync_proto_msgTypes[7]
+	mi := &file_tau_sqlsync_v2_sqlsync_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -506,7 +459,7 @@ func (x *ExchangeVVRequest) String() string {
 func (*ExchangeVVRequest) ProtoMessage() {}
 
 func (x *ExchangeVVRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_tau_sqlsync_v2_sqlsync_proto_msgTypes[7]
+	mi := &file_tau_sqlsync_v2_sqlsync_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -519,7 +472,7 @@ func (x *ExchangeVVRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ExchangeVVRequest.ProtoReflect.Descriptor instead.
 func (*ExchangeVVRequest) Descriptor() ([]byte, []int) {
-	return file_tau_sqlsync_v2_sqlsync_proto_rawDescGZIP(), []int{7}
+	return file_tau_sqlsync_v2_sqlsync_proto_rawDescGZIP(), []int{6}
 }
 
 func (x *ExchangeVVRequest) GetDatabase() string {
@@ -545,7 +498,7 @@ type ExchangeVVResponse struct {
 
 func (x *ExchangeVVResponse) Reset() {
 	*x = ExchangeVVResponse{}
-	mi := &file_tau_sqlsync_v2_sqlsync_proto_msgTypes[8]
+	mi := &file_tau_sqlsync_v2_sqlsync_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -557,7 +510,7 @@ func (x *ExchangeVVResponse) String() string {
 func (*ExchangeVVResponse) ProtoMessage() {}
 
 func (x *ExchangeVVResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_tau_sqlsync_v2_sqlsync_proto_msgTypes[8]
+	mi := &file_tau_sqlsync_v2_sqlsync_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -570,7 +523,7 @@ func (x *ExchangeVVResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ExchangeVVResponse.ProtoReflect.Descriptor instead.
 func (*ExchangeVVResponse) Descriptor() ([]byte, []int) {
-	return file_tau_sqlsync_v2_sqlsync_proto_rawDescGZIP(), []int{8}
+	return file_tau_sqlsync_v2_sqlsync_proto_rawDescGZIP(), []int{7}
 }
 
 func (x *ExchangeVVResponse) GetVv() []*VVEntry {
@@ -592,7 +545,7 @@ type GetOpsRequest struct {
 
 func (x *GetOpsRequest) Reset() {
 	*x = GetOpsRequest{}
-	mi := &file_tau_sqlsync_v2_sqlsync_proto_msgTypes[9]
+	mi := &file_tau_sqlsync_v2_sqlsync_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -604,7 +557,7 @@ func (x *GetOpsRequest) String() string {
 func (*GetOpsRequest) ProtoMessage() {}
 
 func (x *GetOpsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_tau_sqlsync_v2_sqlsync_proto_msgTypes[9]
+	mi := &file_tau_sqlsync_v2_sqlsync_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -617,7 +570,7 @@ func (x *GetOpsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetOpsRequest.ProtoReflect.Descriptor instead.
 func (*GetOpsRequest) Descriptor() ([]byte, []int) {
-	return file_tau_sqlsync_v2_sqlsync_proto_rawDescGZIP(), []int{9}
+	return file_tau_sqlsync_v2_sqlsync_proto_rawDescGZIP(), []int{8}
 }
 
 func (x *GetOpsRequest) GetDatabase() string {
@@ -660,7 +613,7 @@ type GetOpsResponse struct {
 
 func (x *GetOpsResponse) Reset() {
 	*x = GetOpsResponse{}
-	mi := &file_tau_sqlsync_v2_sqlsync_proto_msgTypes[10]
+	mi := &file_tau_sqlsync_v2_sqlsync_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -672,7 +625,7 @@ func (x *GetOpsResponse) String() string {
 func (*GetOpsResponse) ProtoMessage() {}
 
 func (x *GetOpsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_tau_sqlsync_v2_sqlsync_proto_msgTypes[10]
+	mi := &file_tau_sqlsync_v2_sqlsync_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -685,7 +638,7 @@ func (x *GetOpsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetOpsResponse.ProtoReflect.Descriptor instead.
 func (*GetOpsResponse) Descriptor() ([]byte, []int) {
-	return file_tau_sqlsync_v2_sqlsync_proto_rawDescGZIP(), []int{10}
+	return file_tau_sqlsync_v2_sqlsync_proto_rawDescGZIP(), []int{9}
 }
 
 func (x *GetOpsResponse) GetOps() []*Op {
@@ -712,7 +665,7 @@ type ExchangeAcksRequest struct {
 
 func (x *ExchangeAcksRequest) Reset() {
 	*x = ExchangeAcksRequest{}
-	mi := &file_tau_sqlsync_v2_sqlsync_proto_msgTypes[11]
+	mi := &file_tau_sqlsync_v2_sqlsync_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -724,7 +677,7 @@ func (x *ExchangeAcksRequest) String() string {
 func (*ExchangeAcksRequest) ProtoMessage() {}
 
 func (x *ExchangeAcksRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_tau_sqlsync_v2_sqlsync_proto_msgTypes[11]
+	mi := &file_tau_sqlsync_v2_sqlsync_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -737,7 +690,7 @@ func (x *ExchangeAcksRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ExchangeAcksRequest.ProtoReflect.Descriptor instead.
 func (*ExchangeAcksRequest) Descriptor() ([]byte, []int) {
-	return file_tau_sqlsync_v2_sqlsync_proto_rawDescGZIP(), []int{11}
+	return file_tau_sqlsync_v2_sqlsync_proto_rawDescGZIP(), []int{10}
 }
 
 func (x *ExchangeAcksRequest) GetDatabase() string {
@@ -763,7 +716,7 @@ type ExchangeAcksResponse struct {
 
 func (x *ExchangeAcksResponse) Reset() {
 	*x = ExchangeAcksResponse{}
-	mi := &file_tau_sqlsync_v2_sqlsync_proto_msgTypes[12]
+	mi := &file_tau_sqlsync_v2_sqlsync_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -775,7 +728,7 @@ func (x *ExchangeAcksResponse) String() string {
 func (*ExchangeAcksResponse) ProtoMessage() {}
 
 func (x *ExchangeAcksResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_tau_sqlsync_v2_sqlsync_proto_msgTypes[12]
+	mi := &file_tau_sqlsync_v2_sqlsync_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -788,7 +741,7 @@ func (x *ExchangeAcksResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ExchangeAcksResponse.ProtoReflect.Descriptor instead.
 func (*ExchangeAcksResponse) Descriptor() ([]byte, []int) {
-	return file_tau_sqlsync_v2_sqlsync_proto_rawDescGZIP(), []int{12}
+	return file_tau_sqlsync_v2_sqlsync_proto_rawDescGZIP(), []int{11}
 }
 
 func (x *ExchangeAcksResponse) GetAcks() []*AckEntry {
@@ -809,7 +762,7 @@ type GetSnapshotRequest struct {
 
 func (x *GetSnapshotRequest) Reset() {
 	*x = GetSnapshotRequest{}
-	mi := &file_tau_sqlsync_v2_sqlsync_proto_msgTypes[13]
+	mi := &file_tau_sqlsync_v2_sqlsync_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -821,7 +774,7 @@ func (x *GetSnapshotRequest) String() string {
 func (*GetSnapshotRequest) ProtoMessage() {}
 
 func (x *GetSnapshotRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_tau_sqlsync_v2_sqlsync_proto_msgTypes[13]
+	mi := &file_tau_sqlsync_v2_sqlsync_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -834,7 +787,7 @@ func (x *GetSnapshotRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetSnapshotRequest.ProtoReflect.Descriptor instead.
 func (*GetSnapshotRequest) Descriptor() ([]byte, []int) {
-	return file_tau_sqlsync_v2_sqlsync_proto_rawDescGZIP(), []int{13}
+	return file_tau_sqlsync_v2_sqlsync_proto_rawDescGZIP(), []int{12}
 }
 
 func (x *GetSnapshotRequest) GetDatabase() string {
@@ -871,7 +824,7 @@ type GetSnapshotResponse struct {
 
 func (x *GetSnapshotResponse) Reset() {
 	*x = GetSnapshotResponse{}
-	mi := &file_tau_sqlsync_v2_sqlsync_proto_msgTypes[14]
+	mi := &file_tau_sqlsync_v2_sqlsync_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -883,7 +836,7 @@ func (x *GetSnapshotResponse) String() string {
 func (*GetSnapshotResponse) ProtoMessage() {}
 
 func (x *GetSnapshotResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_tau_sqlsync_v2_sqlsync_proto_msgTypes[14]
+	mi := &file_tau_sqlsync_v2_sqlsync_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -896,7 +849,7 @@ func (x *GetSnapshotResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetSnapshotResponse.ProtoReflect.Descriptor instead.
 func (*GetSnapshotResponse) Descriptor() ([]byte, []int) {
-	return file_tau_sqlsync_v2_sqlsync_proto_rawDescGZIP(), []int{14}
+	return file_tau_sqlsync_v2_sqlsync_proto_rawDescGZIP(), []int{13}
 }
 
 func (x *GetSnapshotResponse) GetOps() []*Op {
@@ -945,7 +898,7 @@ type Push struct {
 
 func (x *Push) Reset() {
 	*x = Push{}
-	mi := &file_tau_sqlsync_v2_sqlsync_proto_msgTypes[15]
+	mi := &file_tau_sqlsync_v2_sqlsync_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -957,7 +910,7 @@ func (x *Push) String() string {
 func (*Push) ProtoMessage() {}
 
 func (x *Push) ProtoReflect() protoreflect.Message {
-	mi := &file_tau_sqlsync_v2_sqlsync_proto_msgTypes[15]
+	mi := &file_tau_sqlsync_v2_sqlsync_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -970,7 +923,7 @@ func (x *Push) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Push.ProtoReflect.Descriptor instead.
 func (*Push) Descriptor() ([]byte, []int) {
-	return file_tau_sqlsync_v2_sqlsync_proto_rawDescGZIP(), []int{15}
+	return file_tau_sqlsync_v2_sqlsync_proto_rawDescGZIP(), []int{14}
 }
 
 func (x *Push) GetOp() *Op {
@@ -999,9 +952,7 @@ const file_tau_sqlsync_v2_sqlsync_proto_rawDesc = "" +
 	"\x05cells\x18\a \x03(\v2\x14.tau.sqlsync.v2.CellR\x05cells\"/\n" +
 	"\aVVEntry\x12\x12\n" +
 	"\x04site\x18\x01 \x01(\tR\x04site\x12\x10\n" +
-	"\x03seq\x18\x02 \x01(\x04R\x03seq\"3\n" +
-	"\bFrontier\x12'\n" +
-	"\x02vv\x18\x01 \x03(\v2\x17.tau.sqlsync.v2.VVEntryR\x02vv\"Y\n" +
+	"\x03seq\x18\x02 \x01(\x04R\x03seq\"Y\n" +
 	"\bAckEntry\x12\x12\n" +
 	"\x04site\x18\x01 \x01(\tR\x04site\x12\x10\n" +
 	"\x03hlc\x18\x02 \x01(\x04R\x03hlc\x12'\n" +
@@ -1067,52 +1018,50 @@ func file_tau_sqlsync_v2_sqlsync_proto_rawDescGZIP() []byte {
 	return file_tau_sqlsync_v2_sqlsync_proto_rawDescData
 }
 
-var file_tau_sqlsync_v2_sqlsync_proto_msgTypes = make([]protoimpl.MessageInfo, 16)
+var file_tau_sqlsync_v2_sqlsync_proto_msgTypes = make([]protoimpl.MessageInfo, 15)
 var file_tau_sqlsync_v2_sqlsync_proto_goTypes = []any{
 	(*Cell)(nil),                 // 0: tau.sqlsync.v2.Cell
 	(*Op)(nil),                   // 1: tau.sqlsync.v2.Op
 	(*VVEntry)(nil),              // 2: tau.sqlsync.v2.VVEntry
-	(*Frontier)(nil),             // 3: tau.sqlsync.v2.Frontier
-	(*AckEntry)(nil),             // 4: tau.sqlsync.v2.AckEntry
-	(*ClockCell)(nil),            // 5: tau.sqlsync.v2.ClockCell
-	(*RangeEntry)(nil),           // 6: tau.sqlsync.v2.RangeEntry
-	(*ExchangeVVRequest)(nil),    // 7: tau.sqlsync.v2.ExchangeVVRequest
-	(*ExchangeVVResponse)(nil),   // 8: tau.sqlsync.v2.ExchangeVVResponse
-	(*GetOpsRequest)(nil),        // 9: tau.sqlsync.v2.GetOpsRequest
-	(*GetOpsResponse)(nil),       // 10: tau.sqlsync.v2.GetOpsResponse
-	(*ExchangeAcksRequest)(nil),  // 11: tau.sqlsync.v2.ExchangeAcksRequest
-	(*ExchangeAcksResponse)(nil), // 12: tau.sqlsync.v2.ExchangeAcksResponse
-	(*GetSnapshotRequest)(nil),   // 13: tau.sqlsync.v2.GetSnapshotRequest
-	(*GetSnapshotResponse)(nil),  // 14: tau.sqlsync.v2.GetSnapshotResponse
-	(*Push)(nil),                 // 15: tau.sqlsync.v2.Push
+	(*AckEntry)(nil),             // 3: tau.sqlsync.v2.AckEntry
+	(*ClockCell)(nil),            // 4: tau.sqlsync.v2.ClockCell
+	(*RangeEntry)(nil),           // 5: tau.sqlsync.v2.RangeEntry
+	(*ExchangeVVRequest)(nil),    // 6: tau.sqlsync.v2.ExchangeVVRequest
+	(*ExchangeVVResponse)(nil),   // 7: tau.sqlsync.v2.ExchangeVVResponse
+	(*GetOpsRequest)(nil),        // 8: tau.sqlsync.v2.GetOpsRequest
+	(*GetOpsResponse)(nil),       // 9: tau.sqlsync.v2.GetOpsResponse
+	(*ExchangeAcksRequest)(nil),  // 10: tau.sqlsync.v2.ExchangeAcksRequest
+	(*ExchangeAcksResponse)(nil), // 11: tau.sqlsync.v2.ExchangeAcksResponse
+	(*GetSnapshotRequest)(nil),   // 12: tau.sqlsync.v2.GetSnapshotRequest
+	(*GetSnapshotResponse)(nil),  // 13: tau.sqlsync.v2.GetSnapshotResponse
+	(*Push)(nil),                 // 14: tau.sqlsync.v2.Push
 }
 var file_tau_sqlsync_v2_sqlsync_proto_depIdxs = []int32{
 	0,  // 0: tau.sqlsync.v2.Op.cells:type_name -> tau.sqlsync.v2.Cell
-	2,  // 1: tau.sqlsync.v2.Frontier.vv:type_name -> tau.sqlsync.v2.VVEntry
-	2,  // 2: tau.sqlsync.v2.AckEntry.vv:type_name -> tau.sqlsync.v2.VVEntry
-	2,  // 3: tau.sqlsync.v2.ExchangeVVRequest.vv:type_name -> tau.sqlsync.v2.VVEntry
-	2,  // 4: tau.sqlsync.v2.ExchangeVVResponse.vv:type_name -> tau.sqlsync.v2.VVEntry
-	1,  // 5: tau.sqlsync.v2.GetOpsResponse.ops:type_name -> tau.sqlsync.v2.Op
-	4,  // 6: tau.sqlsync.v2.ExchangeAcksRequest.acks:type_name -> tau.sqlsync.v2.AckEntry
-	4,  // 7: tau.sqlsync.v2.ExchangeAcksResponse.acks:type_name -> tau.sqlsync.v2.AckEntry
-	1,  // 8: tau.sqlsync.v2.GetSnapshotResponse.ops:type_name -> tau.sqlsync.v2.Op
-	2,  // 9: tau.sqlsync.v2.GetSnapshotResponse.floors:type_name -> tau.sqlsync.v2.VVEntry
-	6,  // 10: tau.sqlsync.v2.GetSnapshotResponse.ranges:type_name -> tau.sqlsync.v2.RangeEntry
-	5,  // 11: tau.sqlsync.v2.GetSnapshotResponse.cells:type_name -> tau.sqlsync.v2.ClockCell
-	1,  // 12: tau.sqlsync.v2.Push.op:type_name -> tau.sqlsync.v2.Op
-	7,  // 13: tau.sqlsync.v2.SQLSyncService.ExchangeVV:input_type -> tau.sqlsync.v2.ExchangeVVRequest
-	9,  // 14: tau.sqlsync.v2.SQLSyncService.GetOps:input_type -> tau.sqlsync.v2.GetOpsRequest
-	11, // 15: tau.sqlsync.v2.SQLSyncService.ExchangeAcks:input_type -> tau.sqlsync.v2.ExchangeAcksRequest
-	13, // 16: tau.sqlsync.v2.SQLSyncService.GetSnapshot:input_type -> tau.sqlsync.v2.GetSnapshotRequest
-	8,  // 17: tau.sqlsync.v2.SQLSyncService.ExchangeVV:output_type -> tau.sqlsync.v2.ExchangeVVResponse
-	10, // 18: tau.sqlsync.v2.SQLSyncService.GetOps:output_type -> tau.sqlsync.v2.GetOpsResponse
-	12, // 19: tau.sqlsync.v2.SQLSyncService.ExchangeAcks:output_type -> tau.sqlsync.v2.ExchangeAcksResponse
-	14, // 20: tau.sqlsync.v2.SQLSyncService.GetSnapshot:output_type -> tau.sqlsync.v2.GetSnapshotResponse
-	17, // [17:21] is the sub-list for method output_type
-	13, // [13:17] is the sub-list for method input_type
-	13, // [13:13] is the sub-list for extension type_name
-	13, // [13:13] is the sub-list for extension extendee
-	0,  // [0:13] is the sub-list for field type_name
+	2,  // 1: tau.sqlsync.v2.AckEntry.vv:type_name -> tau.sqlsync.v2.VVEntry
+	2,  // 2: tau.sqlsync.v2.ExchangeVVRequest.vv:type_name -> tau.sqlsync.v2.VVEntry
+	2,  // 3: tau.sqlsync.v2.ExchangeVVResponse.vv:type_name -> tau.sqlsync.v2.VVEntry
+	1,  // 4: tau.sqlsync.v2.GetOpsResponse.ops:type_name -> tau.sqlsync.v2.Op
+	3,  // 5: tau.sqlsync.v2.ExchangeAcksRequest.acks:type_name -> tau.sqlsync.v2.AckEntry
+	3,  // 6: tau.sqlsync.v2.ExchangeAcksResponse.acks:type_name -> tau.sqlsync.v2.AckEntry
+	1,  // 7: tau.sqlsync.v2.GetSnapshotResponse.ops:type_name -> tau.sqlsync.v2.Op
+	2,  // 8: tau.sqlsync.v2.GetSnapshotResponse.floors:type_name -> tau.sqlsync.v2.VVEntry
+	5,  // 9: tau.sqlsync.v2.GetSnapshotResponse.ranges:type_name -> tau.sqlsync.v2.RangeEntry
+	4,  // 10: tau.sqlsync.v2.GetSnapshotResponse.cells:type_name -> tau.sqlsync.v2.ClockCell
+	1,  // 11: tau.sqlsync.v2.Push.op:type_name -> tau.sqlsync.v2.Op
+	6,  // 12: tau.sqlsync.v2.SQLSyncService.ExchangeVV:input_type -> tau.sqlsync.v2.ExchangeVVRequest
+	8,  // 13: tau.sqlsync.v2.SQLSyncService.GetOps:input_type -> tau.sqlsync.v2.GetOpsRequest
+	10, // 14: tau.sqlsync.v2.SQLSyncService.ExchangeAcks:input_type -> tau.sqlsync.v2.ExchangeAcksRequest
+	12, // 15: tau.sqlsync.v2.SQLSyncService.GetSnapshot:input_type -> tau.sqlsync.v2.GetSnapshotRequest
+	7,  // 16: tau.sqlsync.v2.SQLSyncService.ExchangeVV:output_type -> tau.sqlsync.v2.ExchangeVVResponse
+	9,  // 17: tau.sqlsync.v2.SQLSyncService.GetOps:output_type -> tau.sqlsync.v2.GetOpsResponse
+	11, // 18: tau.sqlsync.v2.SQLSyncService.ExchangeAcks:output_type -> tau.sqlsync.v2.ExchangeAcksResponse
+	13, // 19: tau.sqlsync.v2.SQLSyncService.GetSnapshot:output_type -> tau.sqlsync.v2.GetSnapshotResponse
+	16, // [16:20] is the sub-list for method output_type
+	12, // [12:16] is the sub-list for method input_type
+	12, // [12:12] is the sub-list for extension type_name
+	12, // [12:12] is the sub-list for extension extendee
+	0,  // [0:12] is the sub-list for field type_name
 }
 
 func init() { file_tau_sqlsync_v2_sqlsync_proto_init() }
@@ -1126,7 +1075,7 @@ func file_tau_sqlsync_v2_sqlsync_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_tau_sqlsync_v2_sqlsync_proto_rawDesc), len(file_tau_sqlsync_v2_sqlsync_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   16,
+			NumMessages:   15,
 			NumExtensions: 0,
 			NumServices:   1,
 		},
