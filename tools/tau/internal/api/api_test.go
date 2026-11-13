@@ -14,9 +14,12 @@ import (
 	"testing"
 	"time"
 
+	"connectrpc.com/connect"
 	"github.com/stretchr/testify/require"
 	"google.golang.org/protobuf/encoding/protojson"
 
+	authv2 "github.com/taubyte/tau/pkg/proto/gen/tau/auth/v2"
+	"github.com/taubyte/tau/pkg/proto/gen/tau/auth/v2/authv2connect"
 	plmv2 "github.com/taubyte/tau/pkg/proto/gen/tau/plm/v2"
 )
 
@@ -24,17 +27,17 @@ func server(t *testing.T, h http.HandlerFunc) *Client {
 	t.Helper()
 	srv := httptest.NewServer(h)
 	t.Cleanup(srv.Close)
-	c, err := New(srv.URL+"/", Static("tok"), srv.Client())
+	c, err := New(both(srv.URL+"/"), Static("tok"), srv.Client())
 	require.NoError(t, err)
 	return c
 }
 
 func TestNewRefusesWhatIsNotACloudURL(t *testing.T) {
 	for _, bad := range []string{"", "ftp://x", "http://", "::"} {
-		_, err := New(bad, Static("t"), nil)
+		_, err := New(both(bad), Static("t"), nil)
 		require.Error(t, err, bad)
 	}
-	c, err := New("https://build.example.com/base/", Static("t"), nil)
+	c, err := New(both("https://build.example.com/base/"), Static("t"), nil)
 	require.NoError(t, err)
 	require.Equal(t, "https://build.example.com/base", c.Base())
 }
@@ -74,14 +77,14 @@ func TestNoTokenIsRefusedBeforeAnyRequest(t *testing.T) {
 	var hits atomic.Int32
 	srv := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { hits.Add(1) }))
 	t.Cleanup(srv.Close)
-	c, err := New(srv.URL, nil, nil)
+	c, err := New(both(srv.URL), nil, nil)
 	require.NoError(t, err)
 	require.ErrorContains(t, c.Retry(t.Context(), "j"), "no token")
 	require.Zero(t, hits.Load())
 }
 
 func TestUnreachable(t *testing.T) {
-	c, err := New("http://127.0.0.1:1", Static("t"), nil)
+	c, err := New(both("http://127.0.0.1:1"), Static("t"), nil)
 	require.NoError(t, err)
 	_, err = c.Job(t.Context(), "j")
 	require.Error(t, err)
@@ -348,7 +351,7 @@ func TestTheStreamStopsOnARefusal(t *testing.T) {
 }
 
 func TestTheStreamRetriesAnUnreachableCloudThenStops(t *testing.T) {
-	c, err := New("http://127.0.0.1:1", Static("t"), nil)
+	c, err := New(both("http://127.0.0.1:1"), Static("t"), nil)
 	require.NoError(t, err)
 	s := c.Stream(t.Context(), "j", 0, 0)
 	s.Backoff, s.Retries = time.Millisecond, 1
@@ -566,4 +569,33 @@ func TestAWaitForTheRateEndsWithTheCaller(t *testing.T) {
 	})
 	_, err := c.Jobs(ctx, "proj")
 	require.ErrorIs(t, err, context.Canceled)
+}
+
+// both is a cloud whose auth and plm answer at one address, as a test's server does.
+func both(u string) Doors { return Doors{Auth: u, PLM: u} }
+
+// Signing in goes to auth's door and a job to plm's, each at its own address.
+func TestEachCallGoesToItsServicesDoor(t *testing.T) {
+	var authPaths, plmPaths []string
+	authSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		authPaths = append(authPaths, r.URL.Path)
+		w.WriteHeader(http.StatusNotFound)
+	}))
+	t.Cleanup(authSrv.Close)
+	plmSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		plmPaths = append(plmPaths, r.URL.Path)
+		w.WriteHeader(http.StatusNotFound)
+	}))
+	t.Cleanup(plmSrv.Close)
+
+	c, err := New(Doors{Auth: authSrv.URL, PLM: plmSrv.URL}, Static("t"), nil)
+	require.NoError(t, err)
+	_, err = c.Sessions().Whoami(t.Context(), connect.NewRequest(&authv2.WhoamiRequest{}))
+	require.Error(t, err)
+	_, err = c.Job(t.Context(), "j1")
+	require.Error(t, err)
+
+	require.Equal(t, []string{authv2connect.SessionServiceWhoamiProcedure}, authPaths)
+	require.Equal(t, []string{"/job/j1"}, plmPaths)
+	require.Equal(t, plmSrv.URL, c.Base())
 }

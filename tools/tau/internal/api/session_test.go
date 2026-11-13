@@ -50,13 +50,13 @@ func TestRefreshingRenewsBeforeUse(t *testing.T) {
 	srv := httptest.NewServer(mux)
 	t.Cleanup(srv.Close)
 
-	anon, err := New(srv.URL, nil, srv.Client())
+	anon, err := New(both(srv.URL), nil, srv.Client())
 	require.NoError(t, err)
 	var saved []string
 	now := int64(1000)
 	r := &Refreshing{Token: jwt("s1", 900), Expires: 1030, Refresh: "taur_1", Sessions: anon.Anonymous(), Now: func() int64 { return now },
 		Save: func(token string, _ int64, _ string) { saved = append(saved, token) }}
-	c, err := New(srv.URL, r, srv.Client())
+	c, err := New(both(srv.URL), r, srv.Client())
 	require.NoError(t, err)
 
 	// About to expire: renewed before use.
@@ -98,7 +98,7 @@ func (failingTransport) RoundTrip(*http.Request) (*http.Response, error) {
 }
 
 func TestATransportThatFails(t *testing.T) {
-	c, err := New("http://127.0.0.1:1", Static("t"), &http.Client{Transport: failingTransport{}})
+	c, err := New(both("http://127.0.0.1:1"), Static("t"), &http.Client{Transport: failingTransport{}})
 	require.NoError(t, err)
 	_, err = c.Job(t.Context(), "j")
 	require.ErrorContains(t, err, "offline")

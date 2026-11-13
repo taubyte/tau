@@ -62,15 +62,6 @@ func (s *Service) mount() http.Handler {
 	mux.HandleFunc("POST /projects/{projectId}/grants", s.admitted("projectId", s.handleGrant))
 	mux.HandleFunc("DELETE /projects/{projectId}/grants/{grantId}", s.admitted("projectId", s.handleRevoke))
 
-	// Signing in, and managing this cloud's users: auth's own calls, carried
-	// to it unchanged and authorized by it (authapi.go). Only when this node
-	// was given a way to reach auth.
-	if s.authAPI != nil {
-		for _, p := range authProcedures {
-			mux.HandleFunc("POST "+p, s.handleAuth(p))
-		}
-	}
-
 	// No /ping: nothing reads one, and this process tells the internet nothing
 	// unasked.
 	return mux

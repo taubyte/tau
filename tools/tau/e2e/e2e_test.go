@@ -90,16 +90,38 @@ func ok(t *testing.T, args ...string) string {
 
 // signUp makes the account dev on cloud, which a dream cloud lets anyone do,
 // connects the forge to it, and signs in to it through the forge, as profile.
-func signUp(t *testing.T, cloud string, f *fake.Served, profile string) {
+func signUp(t *testing.T, cloud at, f *fake.Served, profile string) {
 	t.Helper()
 	until(t, "signup", func() result {
-		return tauIn("dev's password\n", "signup", "--profile", profile, "--cloud", cloud, "--name", "dev", "--password-stdin")
+		return tauIn("dev's password\n", append([]string{"signup", "--profile", profile, "--name", "dev", "--password-stdin"}, cloud.flags()...)...)
 	})
 	r := tauIn(f.TokenString()+"\n", "forge", "connect", f.Host(), "--profile", profile, "--paste")
 	require.Equal(t, 0, r.code, r.stderr)
 	until(t, "login", func() result {
-		return tauIn(f.TokenString()+"\n", "login", "--profile", profile, "--cloud", cloud, "--name", "dev", "--sso", f.Host(), "--paste")
+		return tauIn(f.TokenString()+"\n", append([]string{"login", "--profile", profile, "--name", "dev", "--sso", f.Host(), "--paste"}, cloud.flags()...)...)
 	})
+}
+
+// e2eName is the fleet's cloud as the CLI names it.
+const e2eName = "e2e.test"
+
+// at is a dream cloud as the CLI reaches it: dream serves each public service on
+// a loopback address of its own, so the CLI is handed auth's and plm's.
+type at struct{ auth, plm string }
+
+func (a at) flags() []string {
+	return []string{"--cloud", e2eName, "--auth", a.auth, "--plm", a.plm}
+}
+
+// doors is where dream serves auth on node and plm on build.
+func doors(t *testing.T, u *dream.Cloud, node, build int) at {
+	t.Helper()
+	door := func(i int, name string) string {
+		a := u.DoorAddr(u.Pids()[i], name)
+		require.NotNil(t, a, "dream serves no door for %s", name)
+		return "http://" + a.String()
+	}
+	return at{auth: door(node, instance.Auth), plm: door(build, instance.PLM)}
 }
 
 // e2eCloud is the fleet's cloud fqdn.
@@ -109,7 +131,7 @@ const e2eCloud = "tau.e2e.test"
 // the others only build. The fake forge serves git over https and
 // ssh, and every node pins its ssh host key, so a build confirms and clones
 // over the deploy key the CLI installed.
-func fleet(t *testing.T, f *fake.Served, opts ...instance.Option) (front, otherFront string) {
+func fleet(t *testing.T, f *fake.Served, opts ...instance.Option) (front at, otherPLM string) {
 	t.Helper()
 	var err error
 	forges, err = f.Registry(forge.Policy{AllowInsecureCallback: true})
@@ -146,12 +168,7 @@ func fleet(t *testing.T, f *fake.Served, opts ...instance.Option) (front, otherF
 		}
 		return true
 	}, time.Minute, 100*time.Millisecond, "the plm nodes never found each other")
-	addr := func(i int) string {
-		a := u.DoorAddr(u.Pids()[i], instance.PLM)
-		require.NotNil(t, a, "dream serves no door for plm")
-		return "http://" + a.String()
-	}
-	return addr(1), addr(2)
+	return doors(t, u, 0, 1), doors(t, u, 0, 2).plm
 }
 
 const adminPassword = "correct horse battery"
@@ -230,7 +247,7 @@ func TestTheCLIAgainstARealFleet(t *testing.T) {
 	// THE PUSH IS VERIFIED BY THE REPOSITORY'S OWN SECRET, and confirmed at the
 	// forge over the deploy key by the builder that plans it: a commit the branch
 	// does not hold is queued, and builds nothing.
-	hook := cloud + "/hook/" + linked.ProjectID
+	hook := cloud.plm + "/hook/" + linked.ProjectID
 	require.Equal(t, http.StatusNotFound, deliver(t, f.Forge, hook, configRepo, "not-the-secret", linked.Pushed).StatusCode)
 	require.Equal(t, http.StatusAccepted, deliver(t, f.Forge, hook, configRepo, wire, strings.Repeat("a", 40)).StatusCode)
 	require.Eventually(t, func() bool {
@@ -273,7 +290,7 @@ func TestTheCLIAgainstARealFleet(t *testing.T) {
 
 	// A SECOND TAU USER sees nothing until granted, then reads; revoked, the
 	// project is a 404 again.
-	r := tauIn(adminPassword+"\n", "login", "--profile", "admin", "--cloud", cloud, "--name", "root", "--password-stdin")
+	r := tauIn(adminPassword+"\n", append([]string{"login", "--profile", "admin", "--name", "root", "--password-stdin"}, cloud.flags()...)...)
 	require.Equal(t, 0, r.code, r.stderr)
 	type createdUser struct {
 		ID string `json:"id"`
@@ -282,7 +299,7 @@ func TestTheCLIAgainstARealFleet(t *testing.T) {
 	r = tauIn("bobs-password-1\n", "users", "create", "bob", "--profile", "admin", "--login", "--password-stdin", "-o", "json")
 	require.Equal(t, 0, r.code, r.stderr)
 	require.NoError(t, json.Unmarshal([]byte(r.stdout), &bob))
-	r = tauIn("bobs-password-1\n", "login", "--profile", "bob", "--cloud", cloud, "--name", "bob", "--password-stdin")
+	r = tauIn("bobs-password-1\n", append([]string{"login", "--profile", "bob", "--name", "bob", "--password-stdin"}, cloud.flags()...)...)
 	require.Equal(t, 0, r.code, r.stderr)
 
 	// The same id from another tau user is refused by name, whatever the

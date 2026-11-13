@@ -24,7 +24,7 @@ func (x *tester) profile() config.Profile {
 func TestASSOSignInPastedKeepsTheForgeCredential(t *testing.T) {
 	x := newTester(t)
 	x.stdin = forgeToken + "\n"
-	out := x.ok("login", "--cloud", x.f.srv.URL, "--name", "dev", "--sso", "github.com", "--paste", "-o", "json")
+	out := x.ok("login", "--cloud", "test.example", "--auth", x.f.srv.URL, "--plm", x.f.srv.URL, "--name", "dev", "--sso", "github.com", "--paste", "-o", "json")
 	var got sessionJSON
 	require.NoError(t, json.Unmarshal([]byte(out), &got))
 	require.Equal(t, "dev", got.User)
@@ -42,9 +42,9 @@ func TestASSOSignInPastedKeepsTheForgeCredential(t *testing.T) {
 	require.Equal(t, forgeToken, p.Forges["github.com"].Token)
 
 	x.stdin = "wrong\n"
-	r := x.run("login", "--cloud", x.f.srv.URL, "--name", "dev", "--sso", "github.com", "--paste")
+	r := x.run("login", "--cloud", "test.example", "--auth", x.f.srv.URL, "--plm", x.f.srv.URL, "--name", "dev", "--sso", "github.com", "--paste")
 	require.Contains(t, r.stderr, "does not accept")
-	r = x.run("login", "--cloud", x.f.srv.URL, "--name", "dev", "--sso", "github.com", "--forge-token", "wrong")
+	r = x.run("login", "--cloud", "test.example", "--auth", x.f.srv.URL, "--plm", x.f.srv.URL, "--name", "dev", "--sso", "github.com", "--forge-token", "wrong")
 	require.Contains(t, r.stderr, "does not accept")
 }
 
@@ -59,18 +59,18 @@ func TestABrowserSignInComesBackToThisMachine(t *testing.T) {
 		}
 		return resp.Body.Close()
 	}
-	out := x.ok("login", "--cloud", x.f.srv.URL, "--name", "dev", "--sso", "github.com")
+	out := x.ok("login", "--cloud", "test.example", "--auth", x.f.srv.URL, "--plm", x.f.srv.URL, "--name", "dev", "--sso", "github.com")
 	require.Contains(t, out, "signed in to")
 	require.Contains(t, out, "github.com")
 
 	// An OIDC provider signs in too, with no forge.
-	out = x.ok("login", "--cloud", x.f.srv.URL, "--name", "dev", "--sso", "corp")
+	out = x.ok("login", "--cloud", "test.example", "--auth", x.f.srv.URL, "--plm", x.f.srv.URL, "--name", "dev", "--sso", "corp")
 	require.NotContains(t, out, "signed in with")
 
 	// A browser that will not open still shows the URL; the sign-in waits
 	// until its timeout.
 	x.browse = func(string) error { return errors.New("no display") }
-	r := x.run("login", "--cloud", x.f.srv.URL, "--name", "dev", "--sso", "github.com", "--timeout", "50ms")
+	r := x.run("login", "--cloud", "test.example", "--auth", x.f.srv.URL, "--plm", x.f.srv.URL, "--name", "dev", "--sso", "github.com", "--timeout", "50ms")
 	require.Contains(t, r.stderr, "Open this URL")
 	require.Contains(t, r.stderr, "could not open a browser")
 	require.Contains(t, r.stderr, "waiting for the sign-in")
@@ -78,37 +78,37 @@ func TestABrowserSignInComesBackToThisMachine(t *testing.T) {
 
 func TestADeviceSignIn(t *testing.T) {
 	x := newTester(t)
-	r := x.run("login", "--cloud", x.f.srv.URL, "--name", "dev", "--sso", "github.com", "--device")
+	r := x.run("login", "--cloud", "test.example", "--auth", x.f.srv.URL, "--plm", x.f.srv.URL, "--name", "dev", "--sso", "github.com", "--device")
 	require.Equal(t, 0, r.code, r.stderr)
 	require.Contains(t, r.stderr, "ABCD-EFGH")
 	require.Contains(t, r.stdout, "github.com")
 
 	// A provider with only a device flow uses it without being told.
 	x.f.auth.polls = 0
-	r = x.run("login", "--cloud", x.f.srv.URL, "--name", "dev", "--sso", "devices.example")
+	r = x.run("login", "--cloud", "test.example", "--auth", x.f.srv.URL, "--plm", x.f.srv.URL, "--name", "dev", "--sso", "devices.example")
 	require.Equal(t, 0, r.code, r.stderr)
 
 	// One that only takes a pasted token says so, or asks at a terminal.
-	r = x.run("login", "--cloud", x.f.srv.URL, "--name", "dev", "--sso", "plain.example")
+	r = x.run("login", "--cloud", "test.example", "--auth", x.f.srv.URL, "--plm", x.f.srv.URL, "--name", "dev", "--sso", "plain.example")
 	require.Contains(t, r.stderr, "--paste")
 	x.interactive = true
 	x.prompter.answers = []string{forgeToken}
-	x.ok("login", "--cloud", x.f.srv.URL, "--name", "dev", "--sso", "plain.example")
+	x.ok("login", "--cloud", "test.example", "--auth", x.f.srv.URL, "--plm", x.f.srv.URL, "--name", "dev", "--sso", "plain.example")
 	require.Equal(t, []string{"plain.example token"}, x.prompter.asked)
 }
 
 func TestPasswordSignIn(t *testing.T) {
 	x := newTester(t)
 	x.stdin = "hunter2\n"
-	out := x.ok("login", "--cloud", x.f.srv.URL, "--name", "root", "--password-stdin")
+	out := x.ok("login", "--cloud", "test.example", "--auth", x.f.srv.URL, "--plm", x.f.srv.URL, "--name", "root", "--password-stdin")
 	require.Contains(t, out, "as root")
 	x.stdin = "wrong\n"
-	r := x.run("login", "--cloud", x.f.srv.URL, "--name", "root", "--password-stdin")
+	r := x.run("login", "--cloud", "test.example", "--auth", x.f.srv.URL, "--plm", x.f.srv.URL, "--name", "root", "--password-stdin")
 	require.Contains(t, r.stderr, "wrong")
-	r = x.run("login", "--cloud", x.f.srv.URL, "--name", "root")
+	r = x.run("login", "--cloud", "test.example", "--auth", x.f.srv.URL, "--plm", x.f.srv.URL, "--name", "root")
 	require.Contains(t, r.stderr, "--password-stdin is required")
 	x.stdin = ""
-	r = x.run("login", "--cloud", x.f.srv.URL, "--password-stdin")
+	r = x.run("login", "--cloud", "test.example", "--auth", x.f.srv.URL, "--plm", x.f.srv.URL, "--password-stdin")
 	require.Contains(t, r.stderr, "--name is required")
 }
 
@@ -116,39 +116,39 @@ func TestPasswordSignIn(t *testing.T) {
 func TestASSOSignInNamesItsAccount(t *testing.T) {
 	x := newTester(t)
 	x.stdin = forgeToken + "\n"
-	r := x.run("login", "--cloud", x.f.srv.URL, "--sso", "github.com", "--paste")
+	r := x.run("login", "--cloud", "test.example", "--auth", x.f.srv.URL, "--plm", x.f.srv.URL, "--sso", "github.com", "--paste")
 	require.Contains(t, r.stderr, "--name is required")
 	x.stdin = forgeToken + "\n"
-	r = x.run("login", "--cloud", x.f.srv.URL, "--name", "root", "--sso", "github.com", "--paste")
+	r = x.run("login", "--cloud", "test.example", "--auth", x.f.srv.URL, "--plm", x.f.srv.URL, "--name", "root", "--sso", "github.com", "--paste")
 	require.Contains(t, r.stderr, "not linked")
-	r = x.run("login", "--cloud", x.f.srv.URL, "--name", "root", "--sso", "github.com", "--device")
+	r = x.run("login", "--cloud", "test.example", "--auth", x.f.srv.URL, "--plm", x.f.srv.URL, "--name", "root", "--sso", "github.com", "--device")
 	require.Contains(t, r.stderr, "not linked")
 
 	// At a terminal it asks for the account first.
 	x.interactive = true
 	x.prompter.answers = []string{"dev", "plain.example", forgeToken}
-	x.ok("login", "--cloud", x.f.srv.URL)
+	x.ok("login", "--cloud", "test.example", "--auth", x.f.srv.URL, "--plm", x.f.srv.URL)
 	require.Equal(t, []string{"User", "Sign in with", "plain.example token"}, x.prompter.asked)
 }
 
 func TestSignUp(t *testing.T) {
 	x := newTester(t)
 	x.stdin = "a long password\n"
-	out := x.ok("signup", "--cloud", x.f.srv.URL, "--name", "ada", "--email", "ada@example.com", "--invite", "taui_code", "--password-stdin", "-o", "json")
+	out := x.ok("signup", "--cloud", "test.example", "--auth", x.f.srv.URL, "--plm", x.f.srv.URL, "--name", "ada", "--email", "ada@example.com", "--invite", "taui_code", "--password-stdin", "-o", "json")
 	var got sessionJSON
 	require.NoError(t, json.Unmarshal([]byte(out), &got))
 	require.Equal(t, "ada", got.User)
 	require.NotEmpty(t, x.profile().Token)
 
 	x.stdin = "a long password\n"
-	r := x.run("signup", "--cloud", x.f.srv.URL, "--name", "ada", "--invite", "taui_code", "--password-stdin")
+	r := x.run("signup", "--cloud", "test.example", "--auth", x.f.srv.URL, "--plm", x.f.srv.URL, "--name", "ada", "--invite", "taui_code", "--password-stdin")
 	require.Contains(t, r.stderr, "taken")
 	x.stdin = "a long password\n"
-	r = x.run("signup", "--cloud", x.f.srv.URL, "--name", "bob", "--password-stdin")
+	r = x.run("signup", "--cloud", "test.example", "--auth", x.f.srv.URL, "--plm", x.f.srv.URL, "--name", "bob", "--password-stdin")
 	require.Contains(t, r.stderr, "needs an invite")
-	r = x.run("signup", "--cloud", x.f.srv.URL, "--password-stdin")
+	r = x.run("signup", "--cloud", "test.example", "--auth", x.f.srv.URL, "--plm", x.f.srv.URL, "--password-stdin")
 	require.Contains(t, r.stderr, "--name is required")
-	r = x.run("signup", "--cloud", x.f.srv.URL, "--name", "bob")
+	r = x.run("signup", "--cloud", "test.example", "--auth", x.f.srv.URL, "--plm", x.f.srv.URL, "--name", "bob")
 	require.Contains(t, r.stderr, "--password-stdin is required")
 	r = x.run("signup", "--profile", "elsewhere")
 	require.Contains(t, r.stderr, "--cloud is required")
@@ -158,7 +158,7 @@ func TestATokenIsRenewedAndKept(t *testing.T) {
 	x := newTester(t)
 	x.f.auth.expiresIn = 30
 	x.stdin = forgeToken + "\n"
-	x.ok("login", "--cloud", x.f.srv.URL, "--name", "dev", "--sso", "github.com", "--paste")
+	x.ok("login", "--cloud", "test.example", "--auth", x.f.srv.URL, "--plm", x.f.srv.URL, "--name", "dev", "--sso", "github.com", "--paste")
 	before := x.profile()
 
 	x.ok("job", "job-1")
@@ -190,7 +190,7 @@ func TestAnEnvironmentTokenIsNotSaved(t *testing.T) {
 func TestForgeConnect(t *testing.T) {
 	x := newTester(t)
 	x.stdin = forgeToken + "\n"
-	x.ok("login", "--cloud", x.f.srv.URL, "--name", "dev", "--sso", "github.com", "--paste")
+	x.ok("login", "--cloud", "test.example", "--auth", x.f.srv.URL, "--plm", x.f.srv.URL, "--name", "dev", "--sso", "github.com", "--paste")
 	first := x.profile()
 
 	x.stdin = forgeToken + "\n"
@@ -238,7 +238,7 @@ func TestSessionCommandsNeedASignIn(t *testing.T) {
 func TestLogoutTellsTheCloud(t *testing.T) {
 	x := newTester(t)
 	x.stdin = "hunter2\n"
-	x.ok("login", "--cloud", x.f.srv.URL, "--name", "root", "--password-stdin")
+	x.ok("login", "--cloud", "test.example", "--auth", x.f.srv.URL, "--plm", x.f.srv.URL, "--name", "root", "--password-stdin")
 	refresh := x.profile().Refresh
 	x.stdin = forgeToken + "\n"
 	x.ok("forge", "connect", "plain.example", "--paste")
@@ -271,7 +271,7 @@ func TestWhoami(t *testing.T) {
 func (x *tester) asAdmin() {
 	x.t.Helper()
 	x.stdin = "hunter2\n"
-	x.ok("login", "--cloud", x.f.srv.URL, "--name", "root", "--password-stdin")
+	x.ok("login", "--cloud", "test.example", "--auth", x.f.srv.URL, "--plm", x.f.srv.URL, "--name", "root", "--password-stdin")
 	x.stdin = ""
 }
 
@@ -377,7 +377,7 @@ func TestTokens(t *testing.T) {
 	t.Setenv(config.EnvToken, "tok-bad")
 	for _, args := range [][]string{{"tokens", "list"}, {"tokens", "create", "x"}, {"tokens", "revoke", "tok-1"}, {"users", "password", "--password-stdin"}, {"whoami"}} {
 		x.stdin = "longenough\n"
-		r := x.run(append(args, "--cloud", x.f.srv.URL)...)
+		r := x.run(append(args, "--cloud", "test.example", "--auth", x.f.srv.URL, "--plm", x.f.srv.URL)...)
 		require.Contains(t, r.stderr, "unauthenticated", args)
 	}
 }

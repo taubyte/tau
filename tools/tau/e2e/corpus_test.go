@@ -153,9 +153,9 @@ func copyFile(from, to string) error {
 
 // cloud is a development cloud that builds: one node running every private
 // service with a container daemon to plm and run in, and one running the
-// public plm service. It answers build's address and the node that
+// public plm service. It answers where the CLI reaches it and the node that
 // serves.
-func cloud(t *testing.T, f *fake.Served, configure func(*instance.Config)) (string, *instance.Instance) {
+func cloud(t *testing.T, f *fake.Served, configure func(*instance.Config)) (at, *instance.Instance) {
 	t.Helper()
 	var err error
 	forges, err = f.Registry(forge.Policy{AllowInsecureCallback: true})
@@ -187,9 +187,7 @@ func cloud(t *testing.T, f *fake.Served, configure func(*instance.Config)) (stri
 
 	serving, ok := u.Node(u.Pids()[0])
 	require.True(t, ok)
-	addr := u.DoorAddr(u.Pids()[1], instance.PLM)
-	require.NotNil(t, addr, "dream serves no door for plm")
-	return "http://" + addr.String(), serving
+	return doors(t, u, 0, 1), serving
 }
 
 // probe is something a deployed project must answer, and what it answers: a

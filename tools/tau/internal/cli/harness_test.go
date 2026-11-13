@@ -785,7 +785,7 @@ func (x *tester) ok(args ...string) string {
 
 func (x *tester) login() {
 	x.t.Helper()
-	x.ok("login", "--cloud", x.f.srv.URL, "--token", goodToken)
+	x.ok("login", "--cloud", "test.example", "--auth", x.f.srv.URL, "--plm", x.f.srv.URL, "--token", goodToken)
 }
 
 func (x *tester) link(project string) {

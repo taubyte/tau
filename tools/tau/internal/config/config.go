@@ -26,8 +26,13 @@ const DefaultProfile = "default"
 
 // Profile is one cloud and the credential used against it.
 type Profile struct {
-	// Cloud is the plm service's base URL, e.g. https://build.example.com.
+	// Cloud is the cloud's root domain, e.g. example.com. Its services are reached at
+	// auth.tau.<cloud> and plm.tau.<cloud> (D108).
 	Cloud string `yaml:"cloud" json:"cloud"`
+	// Auth and PLM are the services' addresses when they are not under the cloud's
+	// domain, as in dream, which serves each on a loopback port: URLs.
+	Auth string `yaml:"auth,omitempty" json:"auth,omitempty"`
+	PLM  string `yaml:"plm,omitempty" json:"plm,omitempty"`
 	// Token is the tau token: a short-lived access token, or an API token.
 	// It is the only credential the cloud takes.
 	Token string `yaml:"token,omitempty" json:"-"`
@@ -131,9 +136,37 @@ func (c *Config) Names() []string {
 	return out
 }
 
+// Doors is where p's cloud is reached: its services under tau.<cloud>, or the
+// addresses p names.
+func (p Profile) Doors() (auth, plm string) {
+	auth, plm = p.Auth, p.PLM
+	if auth == "" {
+		auth = "https://auth.tau." + p.Cloud
+	}
+	if plm == "" {
+		plm = "https://plm.tau." + p.Cloud
+	}
+	return auth, plm
+}
+
+// Over lays the addresses a command was given over p's.
+func (p Profile) Over(cloud, auth, plm string) Profile {
+	if cloud != "" {
+		p.Cloud = cloud
+	}
+	if auth != "" {
+		p.Auth = auth
+	}
+	if plm != "" {
+		p.PLM = plm
+	}
+	return p
+}
+
 // Resolve is the profile a command runs against: the named one (or the current
-// one), with $TAU_CLOUD/$TAU_TOKEN and then the --cloud flag laid over it.
-func (c *Config) Resolve(name, cloud string) (string, Profile, error) {
+// one), with $TAU_CLOUD/$TAU_TOKEN and then the --cloud, --auth and --plm flags
+// laid over it.
+func (c *Config) Resolve(name, cloud, auth, plm string) (string, Profile, error) {
 	if name == "" {
 		name = c.Current
 	}
@@ -149,11 +182,9 @@ func (c *Config) Resolve(name, cloud string) (string, Profile, error) {
 		// with, and nowhere to save a renewal.
 		p.Token, p.Expires, p.Refresh = v, 0, ""
 	}
-	if cloud != "" {
-		p.Cloud = cloud
-	}
+	p = p.Over(cloud, auth, plm)
 	if !known && p.Cloud == "" {
-		return name, p, fmt.Errorf("no profile %q: run `tau login --cloud <url>`", name)
+		return name, p, fmt.Errorf("no profile %q: run `tau login --cloud <domain>`", name)
 	}
 	if p.Cloud == "" {
 		return name, p, fmt.Errorf("profile %q names no cloud: pass --cloud", name)

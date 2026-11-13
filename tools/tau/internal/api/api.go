@@ -54,8 +54,17 @@ func IsStatus(err error, status int) bool {
 	return errors.As(err, &e) && e.Status == status
 }
 
-// Client calls one cloud's plm service with one token: the tau token.
+// Doors is where a cloud's services are reached: auth's door, auth.tau.<cloud>, and
+// plm's, plm.tau.<cloud> (D108, D111).
+type Doors struct {
+	Auth string
+	PLM  string
+}
+
+// Client calls one cloud with one token, the tau token: auth for signing in, users
+// and orgs, plm for jobs, builds and logs.
 type Client struct {
+	auth   *url.URL
 	base   *url.URL
 	tokens Tokens
 	// http is the caller's client; authed is it with the tau token added.
@@ -63,12 +72,16 @@ type Client struct {
 	authed *http.Client
 }
 
-// New builds a client for the plm service at base. A nil tokens is a client with
-// no credential, for signing in.
-func New(base string, tokens Tokens, hc *http.Client) (*Client, error) {
-	u, err := url.Parse(strings.TrimRight(base, "/"))
-	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
-		return nil, fmt.Errorf("%q is not a cloud URL (want https://host[:port])", base)
+// New builds a client for the cloud at doors. A nil tokens is a client with no
+// credential, for signing in.
+func New(doors Doors, tokens Tokens, hc *http.Client) (*Client, error) {
+	auth, err := door(doors.Auth)
+	if err != nil {
+		return nil, err
+	}
+	u, err := door(doors.PLM)
+	if err != nil {
+		return nil, err
 	}
 	if hc == nil {
 		hc = http.DefaultClient
@@ -78,9 +91,18 @@ func New(base string, tokens Tokens, hc *http.Client) (*Client, error) {
 	}
 	authed := *hc
 	authed.Transport = &bearer{next: transport(hc), tokens: tokens}
-	return &Client{base: u, tokens: tokens, http: hc, authed: &authed}, nil
+	return &Client{auth: auth, base: u, tokens: tokens, http: hc, authed: &authed}, nil
 }
 
+func door(raw string) (*url.URL, error) {
+	u, err := url.Parse(strings.TrimRight(raw, "/"))
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+		return nil, fmt.Errorf("%q is not a service URL (want https://host[:port])", raw)
+	}
+	return u, nil
+}
+
+// Base is plm's address.
 func (c *Client) Base() string { return c.base.String() }
 
 func (c *Client) do(ctx context.Context, method string, path []string, query url.Values, body io.Reader) (*http.Response, error) {

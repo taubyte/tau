@@ -2,16 +2,15 @@ package cli
 
 import (
 	"fmt"
-	"net/url"
 	"strings"
 
 	"github.com/spf13/cobra"
 )
 
+// validCloud is a cloud's domain: a name its services are under, never a URL.
 func validCloud(s string) error {
-	u, err := url.Parse(s)
-	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
-		return fmt.Errorf("%q is not a cloud URL (want https://host[:port])", s)
+	if s == "" || strings.ContainsAny(s, "/: \t") {
+		return fmt.Errorf("%q is not a cloud's domain (want example.com)", s)
 	}
 	return nil
 }

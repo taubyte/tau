@@ -1,5 +1,5 @@
 profile  default
-cloud    URL
+cloud    test.example
 linked   proj-1
 ┌───────┬─────────┬─────────────────────┬─────────────────┬──────────────┬─────┬──────────────────────┐
 │ JOB   │ STATUS  │ REPOSITORY          │ REF             │ COMMIT       │ TRY │ QUEUED               │

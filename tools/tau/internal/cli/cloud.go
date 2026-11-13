@@ -484,7 +484,7 @@ func statusCommand(env Env) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			profile, p, perr := cfg.Resolve(flagString(cmd, "profile"), flagString(cmd, "cloud"))
+			profile, p, perr := resolve(cmd, cfg)
 			out := map[string]any{"profile": profile, "cloud": p.Cloud, "logged_in": p.Token != ""}
 			var b strings.Builder
 			field := func(k, v string) { fmt.Fprintf(&b, "%s %s\n", t.Muted.Render(fmt.Sprintf("%-8s", k)), v) }

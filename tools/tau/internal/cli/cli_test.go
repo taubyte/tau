@@ -46,7 +46,7 @@ func TestLoginFromStdinAndASecondProfile(t *testing.T) {
 	x := newTester(t)
 	x.login()
 	x.stdin = goodToken + "\n"
-	x.ok("login", "--profile", "staging", "--cloud", x.f.srv.URL, "--token-stdin", "--use=false")
+	x.ok("login", "--profile", "staging", "--cloud", "test.example", "--auth", x.f.srv.URL, "--plm", x.f.srv.URL, "--token-stdin", "--use=false")
 
 	cfg, err := loadConfig()
 	require.NoError(t, err)
@@ -74,18 +74,18 @@ func TestLoginRefusals(t *testing.T) {
 	r = x.run("login", "--cloud", "ftp://nope", "--token", goodToken)
 	require.Contains(t, r.stderr, "not a cloud URL")
 
-	r = x.run("login", "--cloud", x.f.srv.URL)
+	r = x.run("login", "--cloud", "test.example", "--auth", x.f.srv.URL, "--plm", x.f.srv.URL)
 	require.Contains(t, r.stderr, "say how to sign in")
 
-	r = x.run("login", "--cloud", x.f.srv.URL, "--token", "tok-bad")
+	r = x.run("login", "--cloud", "test.example", "--auth", x.f.srv.URL, "--plm", x.f.srv.URL, "--token", "tok-bad")
 	require.Contains(t, r.stderr, "unauthenticated")
 
 	x.stdin = ""
-	r = x.run("login", "--cloud", x.f.srv.URL, "--token-stdin")
+	r = x.run("login", "--cloud", "test.example", "--auth", x.f.srv.URL, "--plm", x.f.srv.URL, "--token-stdin")
 	require.Contains(t, r.stderr, "nothing there")
 
 	x.stdin = "  \n"
-	r = x.run("login", "--cloud", x.f.srv.URL, "--token-stdin")
+	r = x.run("login", "--cloud", "test.example", "--auth", x.f.srv.URL, "--plm", x.f.srv.URL, "--token-stdin")
 	require.Contains(t, r.stderr, "empty")
 
 	r = x.run("profiles", "-o", "yaml")
@@ -97,9 +97,9 @@ func TestLoginRefusals(t *testing.T) {
 func TestLoginPromptsAtATerminal(t *testing.T) {
 	x := newTester(t)
 	x.interactive = true
-	x.prompter.answers = []string{x.f.srv.URL, "root", "password", "hunter2"}
-	x.ok("login")
-	require.Equal(t, []string{"Cloud URL (the plm service)", "User", "Sign in with", "Password"}, x.prompter.asked)
+	x.prompter.answers = []string{"test.example", "root", "password", "hunter2"}
+	x.ok("login", "--auth", x.f.srv.URL, "--plm", x.f.srv.URL)
+	require.Equal(t, []string{"Cloud (its domain, e.g. example.com)", "User", "Sign in with", "Password"}, x.prompter.asked)
 }
 
 func TestInitValidateViews(t *testing.T) {

@@ -31,7 +31,7 @@ func linkTesterOn(t *testing.T, f *fake.Forge) (*tester, *fake.Forge) {
 	require.NoError(t, err)
 	x.forges = reg
 	x.stdin = f.TokenString() + "\n"
-	x.ok("login", "--cloud", x.f.srv.URL, "--name", "dev", "--sso", f.Host(), "--paste")
+	x.ok("login", "--cloud", "test.example", "--auth", x.f.srv.URL, "--plm", x.f.srv.URL, "--name", "dev", "--sso", f.Host(), "--paste")
 	x.stdin = ""
 	x.ok("init", "shop", "--dir", x.dir)
 	return x, f
@@ -238,7 +238,7 @@ func TestLinkRenewsAnExpiredForgeCredential(t *testing.T) {
 	x.forges = reg
 	x.f.auth.forgeExpires = 1
 	x.stdin = f.TokenString() + "\n"
-	x.ok("login", "--cloud", x.f.srv.URL, "--name", "dev", "--sso", f.Host(), "--paste")
+	x.ok("login", "--cloud", "test.example", "--auth", x.f.srv.URL, "--plm", x.f.srv.URL, "--name", "dev", "--sso", f.Host(), "--paste")
 	x.ok("init", "shop", "--dir", x.dir)
 
 	x.ok("link", "--dir", x.dir, "--config-repo", f.Keys().Admin.String())

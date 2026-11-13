@@ -48,7 +48,7 @@ func TestTheConsolePathAgainstARealFleet(t *testing.T) {
 		if body == nil {
 			body = http.NoBody
 		}
-		req, err := http.NewRequestWithContext(t.Context(), method, cloud+route, body)
+		req, err := http.NewRequestWithContext(t.Context(), method, cloud.plm+route, body)
 		require.NoError(t, err)
 		req.Header.Set("Authorization", "Bearer "+bearer)
 		resp, err := http.DefaultClient.Do(req)
@@ -111,7 +111,7 @@ func TestTheConsolePathAgainstARealFleet(t *testing.T) {
 	wire, err := hook.Scheme.Wire(secret)
 	require.NoError(t, err)
 	require.Eventually(t, func() bool {
-		return deliver(t, f.Forge, cloud+"/hook/"+project, repo, wire, commit).StatusCode == http.StatusAccepted
+		return deliver(t, f.Forge, cloud.plm+"/hook/"+project, repo, wire, commit).StatusCode == http.StatusAccepted
 	}, time.Minute, time.Second, "the push was never confirmed")
 	require.Eventually(t, func() bool {
 		code, out = call(http.MethodGet, "/jobs/"+project, nil)
@@ -132,16 +132,16 @@ func TestTheConsolePathAgainstARealFleet(t *testing.T) {
 	newWire, err := newHook.Scheme.Wire(rotated)
 	require.NoError(t, err)
 	require.Eventually(t, func() bool {
-		return deliver(t, f.Forge, cloud+"/hook/"+project, repo, newWire, commit).StatusCode == http.StatusAccepted
+		return deliver(t, f.Forge, cloud.plm+"/hook/"+project, repo, newWire, commit).StatusCode == http.StatusAccepted
 	}, time.Minute, time.Second, "the rotated secret never verified")
-	require.Equal(t, http.StatusAccepted, deliver(t, f.Forge, cloud+"/hook/"+project, repo, wire, commit).StatusCode,
+	require.Equal(t, http.StatusAccepted, deliver(t, f.Forge, cloud.plm+"/hook/"+project, repo, wire, commit).StatusCode,
 		"the replaced secret is refused inside its grace")
 
 	stranger, err := forge.NewSecret()
 	require.NoError(t, err)
 	strangerWire, err := newHook.Scheme.Wire(stranger)
 	require.NoError(t, err)
-	require.Equal(t, http.StatusNotFound, deliver(t, f.Forge, cloud+"/hook/"+project, repo, strangerWire, commit).StatusCode)
+	require.Equal(t, http.StatusNotFound, deliver(t, f.Forge, cloud.plm+"/hook/"+project, repo, strangerWire, commit).StatusCode)
 }
 
 func gitOK(t *testing.T, dir string, args ...string) { gitOut(t, dir, args...) }

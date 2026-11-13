@@ -31,7 +31,6 @@ type Service struct {
 	tenancy    tenancy.Tenancy
 	streams    Streams
 	linked     Linked
-	authAPI    AuthAPI
 	uploads    *uploads.Dir
 	published  Published
 	cfg        Config
@@ -76,7 +75,6 @@ type options struct {
 	tenancy    tenancy.Tenancy
 	streams    Streams
 	linked     Linked
-	authAPI    AuthAPI
 	published  Published
 	cloudFqdn  string
 
@@ -298,7 +296,6 @@ func New(cfg Config, opts ...Option) (*Service, error) {
 		tenancy:    o.tenancy,
 		streams:    o.streams,
 		linked:     o.linked,
-		authAPI:    o.authAPI,
 		published:  o.published,
 		cfg:        effective,
 		cloudFqdn:  o.cloudFqdn,

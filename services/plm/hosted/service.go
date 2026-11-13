@@ -116,10 +116,6 @@ func (f *server) wire(ctx context.Context, h service.Host, cfg config) ([]ingres
 	if err != nil {
 		return nil, err
 	}
-	authCalls, err := clients.AuthCalls(auth)
-	if err != nil {
-		return nil, err
-	}
 
 	served, err := tenancy.Parse(cfg.Tenancy)
 	if err != nil {
@@ -156,8 +152,6 @@ func (f *server) wire(ctx context.Context, h service.Host, cfg config) ([]ingres
 		ingress.WithProjects(links),
 		// WHO A CALLER IS IS AUTH'S TO SAY, from their tau token.
 		ingress.WithCallers(identities),
-		// SIGNING IN IS AUTH'S, carried here because auth has no ingress.
-		ingress.WithAuthAPI(authCalls),
 		ingress.WithJobs(builds),
 		ingress.WithDeliveries(forges),
 		ingress.WithTenancy(served),

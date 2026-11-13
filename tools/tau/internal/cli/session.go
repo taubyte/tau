@@ -32,7 +32,7 @@ import (
 // profileClient is a client for profile name that renews its token and saves
 // the renewal, unless the token came from $TAU_TOKEN.
 func profileClient(env Env, cfg *config.Config, name string, p config.Profile) (*api.Client, error) {
-	anon, err := api.New(p.Cloud, nil, env.HTTP)
+	anon, err := api.New(doors(p), nil, env.HTTP)
 	if err != nil {
 		return nil, err
 	}
@@ -42,7 +42,18 @@ func profileClient(env Env, cfg *config.Config, name string, p config.Profile) (
 		Now:      func() int64 { return time.Now().Unix() },
 		Save:     profileSaver(env, cfg, name, p.Token),
 	}
-	return api.New(p.Cloud, tokens, env.HTTP)
+	return api.New(doors(p), tokens, env.HTTP)
+}
+
+// doors is where profile p's cloud is reached.
+func doors(p config.Profile) api.Doors {
+	auth, plm := p.Doors()
+	return api.Doors{Auth: auth, PLM: plm}
+}
+
+// resolve is the profile cmd runs against, its flags laid over it.
+func resolve(cmd *cobra.Command, cfg *config.Config) (string, config.Profile, error) {
+	return cfg.Resolve(flagString(cmd, "profile"), flagString(cmd, "cloud"), flagString(cmd, "auth"), flagString(cmd, "plm"))
 }
 
 // profileSaver writes each token Refreshing keeps to profile name, unless it came
@@ -324,12 +335,9 @@ func profileTo(cmd *cobra.Command, env Env) (*config.Config, string, config.Prof
 	if name == "" {
 		name = config.DefaultProfile
 	}
-	p := cfg.Profiles[name]
-	if v := flagString(cmd, "cloud"); v != "" {
-		p.Cloud = v
-	}
+	p := cfg.Profiles[name].Over(flagString(cmd, "cloud"), flagString(cmd, "auth"), flagString(cmd, "plm"))
 	if p.Cloud == "" {
-		if p.Cloud, err = need(cmd, env, "cloud", "Cloud URL (the plm service)", validCloud); err != nil {
+		if p.Cloud, err = need(cmd, env, "cloud", "Cloud (its domain, e.g. example.com)", validCloud); err != nil {
 			return nil, "", config.Profile{}, nil, err
 		}
 	}
@@ -337,7 +345,7 @@ func profileTo(cmd *cobra.Command, env Env) (*config.Config, string, config.Prof
 		return nil, "", config.Profile{}, nil, err
 	}
 	cfg.Profiles[name] = p
-	anon, err := api.New(p.Cloud, nil, env.HTTP)
+	anon, err := api.New(doors(p), nil, env.HTTP)
 	if err != nil {
 		return nil, "", config.Profile{}, nil, err
 	}
@@ -536,7 +544,7 @@ func current(cmd *cobra.Command, env Env) (*config.Config, string, config.Profil
 	if err != nil {
 		return nil, "", config.Profile{}, nil, err
 	}
-	name, p, err := cfg.Resolve(flagString(cmd, "profile"), flagString(cmd, "cloud"))
+	name, p, err := resolve(cmd, cfg)
 	if err != nil {
 		return nil, "", p, nil, err
 	}
@@ -568,7 +576,7 @@ func logoutCommand(env Env) *cobra.Command {
 			// THE TOKEN IS FORGOTTEN WHATEVER THE CLOUD SAYS: a cloud that
 			// cannot be reached must not keep a developer signed in here.
 			if p.Token != "" {
-				if cl, err := api.New(p.Cloud, api.Static(p.Token), env.HTTP); err == nil {
+				if cl, err := api.New(doors(p), api.Static(p.Token), env.HTTP); err == nil {
 					if _, err := cl.Sessions().Logout(cmd.Context(), connect.NewRequest(&authv2.LogoutRequest{RefreshToken: p.Refresh})); err != nil {
 						fmt.Fprintf(env.Stderr, "warning: the cloud did not take the sign-out: %v\n", err)
 					}

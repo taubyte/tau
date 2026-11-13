@@ -100,7 +100,9 @@ func New(env Env) *cobra.Command {
 	root.SetErr(env.Stderr)
 	pf := root.PersistentFlags()
 	pf.String("profile", os.Getenv("TAU_PROFILE"), "the profile to use (see `tau profiles`)")
-	pf.String("cloud", "", "the cloud's plm service URL, overriding the profile's")
+	pf.String("cloud", "", "the cloud's domain, e.g. example.com, overriding the profile's")
+	pf.String("auth", "", "auth's URL, when it is not auth.tau.<cloud> (dream)")
+	pf.String("plm", "", "plm's URL, when it is not plm.tau.<cloud> (dream)")
 	pf.StringP("output", "o", "text", "text or json")
 	pf.BoolP("yes", "y", false, "assume yes to every confirmation")
 
@@ -245,7 +247,7 @@ func client(cmd *cobra.Command, env Env) (*api.Client, error) {
 	if err != nil {
 		return nil, err
 	}
-	name, p, err := cfg.Resolve(flagString(cmd, "profile"), flagString(cmd, "cloud"))
+	name, p, err := resolve(cmd, cfg)
 	if err != nil {
 		return nil, err
 	}
