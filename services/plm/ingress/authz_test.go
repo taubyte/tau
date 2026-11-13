@@ -25,9 +25,7 @@ func guardedRoutes() []route {
 		{"get", http.MethodGet, "/job/" + testJobID, projects.RoleViewer},
 		{"cancel", http.MethodPost, "/cancel/" + testJobID, projects.RoleBuilder},
 		{"retry", http.MethodPost, "/retry/" + testJobID, projects.RoleBuilder},
-		{"project", http.MethodGet, "/projects/" + testProject, projects.RoleViewer},
 		{"secrets", http.MethodGet, "/secrets/" + testProject + "/main", projects.RoleSecretManager},
-		{"grants", http.MethodGet, "/projects/" + testProject + "/grants", projects.RoleOwner},
 	}
 }
 

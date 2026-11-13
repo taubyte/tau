@@ -320,17 +320,12 @@ type Vault interface {
 	List(ctx context.Context, project, environment string) ([]string, error)
 }
 
-// Linker is auth's project table as this role writes it: linking, the
-// caller's index and grants, only after authorization.
+// Linker is auth's project table as an upload reads it: the repositories a
+// project is linked to.
 type Linker interface {
-	LinkProject(ctx context.Context, l projects.Link) (projects.ProjectRecord, error)
-	ProjectsOf(ctx context.Context, user string) ([]projects.ProjectRecord, error)
 	// ProjectRecord is one linked project; an unknown id is
 	// projects.ErrNotLinked.
 	ProjectRecord(ctx context.Context, projectID string) (projects.ProjectRecord, error)
-	GrantRole(ctx context.Context, project, grantee string, role projects.Role, by string) (projects.Grant, error)
-	Revoke(ctx context.Context, project, id, by string) error
-	Grants(ctx context.Context, project string) ([]projects.Grant, error)
 }
 
 // Streams is a forge's own push feed, for forges with no signed webhook (Gerrit).

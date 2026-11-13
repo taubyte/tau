@@ -77,37 +77,10 @@ func (p Projects) ProjectRecord(ctx context.Context, projectID string) (projects
 	return rec, notLinked(err)
 }
 
-// LinkProject writes a link: ingress's, after authorizing the caller.
-func (p Projects) LinkProject(ctx context.Context, l projects.Link) (projects.ProjectRecord, error) {
-	return p.Table.LinkProject(ctx, l)
-}
-
-// ProjectsOf is every project a claimant linked.
-func (p Projects) ProjectsOf(ctx context.Context, claimant string) ([]projects.ProjectRecord, error) {
-	return p.Table.ProjectsOf(ctx, claimant)
-}
-
 // Role is a user's role on a project.
 func (p Projects) Role(ctx context.Context, projectID, user string) (projects.Role, error) {
 	role, err := p.Table.RoleOf(ctx, projectID, user)
 	return role, notLinked(err)
-}
-
-func (p Projects) GrantRole(ctx context.Context, project, grantee string, role projects.Role, by string) (projects.Grant, error) {
-	g, err := p.Table.GrantRole(ctx, project, grantee, role, by)
-	return g, notLinked(err)
-}
-
-func (p Projects) Revoke(ctx context.Context, project, id, by string) error {
-	err := p.Table.Revoke(ctx, project, id, by)
-	if errors.Is(err, projects.ErrNoGrant) {
-		return connect.NewError(connect.CodeNotFound, err)
-	}
-	return err
-}
-
-func (p Projects) Grants(ctx context.Context, project string) ([]projects.Grant, error) {
-	return p.Table.Grants(ctx, project)
 }
 
 // LinkedRepositories is every repository of every linked project: what a

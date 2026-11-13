@@ -27,6 +27,8 @@ const _ = connect.IsAtLeastVersion1_13_0
 const (
 	// OrgServiceName is the fully-qualified name of the OrgService service.
 	OrgServiceName = "tau.auth.v2.OrgService"
+	// LinkServiceName is the fully-qualified name of the LinkService service.
+	LinkServiceName = "tau.auth.v2.LinkService"
 )
 
 // These constants are the fully-qualified names of the RPCs defined in this package. They're
@@ -82,6 +84,8 @@ const (
 	OrgServiceUnlinkRepositoryProcedure = "/tau.auth.v2.OrgService/UnlinkRepository"
 	// OrgServiceListLinksProcedure is the fully-qualified name of the OrgService's ListLinks RPC.
 	OrgServiceListLinksProcedure = "/tau.auth.v2.OrgService/ListLinks"
+	// LinkServiceLinksProcedure is the fully-qualified name of the LinkService's Links RPC.
+	LinkServiceLinksProcedure = "/tau.auth.v2.LinkService/Links"
 )
 
 // OrgServiceClient is a client for the tau.auth.v2.OrgService service.
@@ -630,4 +634,74 @@ func (UnimplementedOrgServiceHandler) UnlinkRepository(context.Context, *connect
 
 func (UnimplementedOrgServiceHandler) ListLinks(context.Context, *connect.Request[v2.ListLinksRequest]) (*connect.Response[v2.ListLinksResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("tau.auth.v2.OrgService.ListLinks is not implemented"))
+}
+
+// LinkServiceClient is a client for the tau.auth.v2.LinkService service.
+type LinkServiceClient interface {
+	Links(context.Context, *connect.Request[v2.LinksRequest]) (*connect.Response[v2.ListLinksResponse], error)
+}
+
+// NewLinkServiceClient constructs a client for the tau.auth.v2.LinkService service. By default, it
+// uses the Connect protocol with the binary Protobuf Codec, asks for gzipped responses, and sends
+// uncompressed requests. To use the gRPC or gRPC-Web protocols, supply the connect.WithGRPC() or
+// connect.WithGRPCWeb() options.
+//
+// The URL supplied here should be the base URL for the Connect or gRPC server (for example,
+// http://api.acme.com or https://acme.com/grpc).
+func NewLinkServiceClient(httpClient connect.HTTPClient, baseURL string, opts ...connect.ClientOption) LinkServiceClient {
+	baseURL = strings.TrimRight(baseURL, "/")
+	linkServiceMethods := v2.File_tau_auth_v2_orgs_proto.Services().ByName("LinkService").Methods()
+	return &linkServiceClient{
+		links: connect.NewClient[v2.LinksRequest, v2.ListLinksResponse](
+			httpClient,
+			baseURL+LinkServiceLinksProcedure,
+			connect.WithSchema(linkServiceMethods.ByName("Links")),
+			connect.WithClientOptions(opts...),
+		),
+	}
+}
+
+// linkServiceClient implements LinkServiceClient.
+type linkServiceClient struct {
+	links *connect.Client[v2.LinksRequest, v2.ListLinksResponse]
+}
+
+// Links calls tau.auth.v2.LinkService.Links.
+func (c *linkServiceClient) Links(ctx context.Context, req *connect.Request[v2.LinksRequest]) (*connect.Response[v2.ListLinksResponse], error) {
+	return c.links.CallUnary(ctx, req)
+}
+
+// LinkServiceHandler is an implementation of the tau.auth.v2.LinkService service.
+type LinkServiceHandler interface {
+	Links(context.Context, *connect.Request[v2.LinksRequest]) (*connect.Response[v2.ListLinksResponse], error)
+}
+
+// NewLinkServiceHandler builds an HTTP handler from the service implementation. It returns the path
+// on which to mount the handler and the handler itself.
+//
+// By default, handlers support the Connect, gRPC, and gRPC-Web protocols with the binary Protobuf
+// and JSON codecs. They also support gzip compression.
+func NewLinkServiceHandler(svc LinkServiceHandler, opts ...connect.HandlerOption) (string, http.Handler) {
+	linkServiceMethods := v2.File_tau_auth_v2_orgs_proto.Services().ByName("LinkService").Methods()
+	linkServiceLinksHandler := connect.NewUnaryHandler(
+		LinkServiceLinksProcedure,
+		svc.Links,
+		connect.WithSchema(linkServiceMethods.ByName("Links")),
+		connect.WithHandlerOptions(opts...),
+	)
+	return "/tau.auth.v2.LinkService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case LinkServiceLinksProcedure:
+			linkServiceLinksHandler.ServeHTTP(w, r)
+		default:
+			http.NotFound(w, r)
+		}
+	})
+}
+
+// UnimplementedLinkServiceHandler returns CodeUnimplemented from all methods.
+type UnimplementedLinkServiceHandler struct{}
+
+func (UnimplementedLinkServiceHandler) Links(context.Context, *connect.Request[v2.LinksRequest]) (*connect.Response[v2.ListLinksResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("tau.auth.v2.LinkService.Links is not implemented"))
 }

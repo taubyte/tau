@@ -28,6 +28,7 @@ func (s *Service) mount() http.Handler {
 	}
 	if s.orgServer != nil {
 		s.orgServer.Mount(mux)
+		s.orgServer.MountLinks(mux)
 		s.db.sync.Mount(mux)
 	}
 	return mux

@@ -71,8 +71,19 @@ var Table = map[string]map[string]Class{
 	"tau.auth.v2.SessionService": {
 		"Providers": R, "Login": W, "Refresh": W, "Logout": W, "Authorize": W,
 		"Exchange": W, "DeviceStart": W, "DevicePoll": W, "Pasted": W,
-		"Whoami": S, "Renew": W,
+		"Whoami": S, "Renew": W, "SignUp": W,
 	},
+	// Who holds which role is tenant data; a link carries a hook secret and a
+	// deploy key.
+	"tau.auth.v2.OrgService": {
+		"CreateOrg": W, "ListOrgs": R, "DeleteOrg": W,
+		"CreateSpace": W, "ListSpaces": R, "DeleteSpace": W,
+		"ListMembers": S, "SetMemberRole": W, "RemoveMember": W,
+		"Invite": W, "ListInvitations": S, "AcceptInvitation": W, "DeclineInvitation": W,
+		"CreateProject": W, "ListProjects": R, "GetProject": R,
+		"LinkRepository": W, "UnlinkRepository": W, "ListLinks": R,
+	},
+	"tau.auth.v2.LinkService": {"Links": R},
 	"tau.auth.v2.ProjectService": {
 		"Link": W, "Project": R, "Repository": R, "ProjectsOf": R, "ListProjects": R,
 		"Grant": W, "Revoke": W, "Grants": R, "Role": R,

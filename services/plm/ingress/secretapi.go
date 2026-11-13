@@ -5,6 +5,7 @@ import (
 	"io"
 	"net/http"
 
+	"github.com/taubyte/tau/pkg/linkcreds"
 	"github.com/taubyte/tau/services/auth/projects"
 )
 
@@ -19,7 +20,7 @@ const maxSecretValue = 64 << 10
 // handleListSecrets is GET /secrets/{projectId}/{environment}: names, never
 // values.
 func (s *Service) handleListSecrets(w http.ResponseWriter, r *http.Request, token, projectID string) {
-	environment, err := pathID(r, "environment")
+	environment, err := environmentOf(r)
 	if err != nil {
 		respond(w, err)
 		return
@@ -101,13 +102,23 @@ func (s *Service) handleDeleteSecret(w http.ResponseWriter, r *http.Request, tok
 // secretPath reads the two bounded segments beyond the project id. admitted()
 // has already read and bounded that one.
 func (s *Service) secretPath(r *http.Request) (environment, name string, err error) {
-	if environment, err = pathID(r, "environment"); err != nil {
+	if environment, err = environmentOf(r); err != nil {
 		return "", "", err
 	}
 	if name, err = pathID(r, "name"); err != nil {
 		return "", "", err
 	}
 	return environment, name, nil
+}
+
+// environmentOf is the path's environment. A link's credentials are auth's to
+// write (D54), so their scope is no environment here.
+func environmentOf(r *http.Request) (string, error) {
+	environment, err := pathID(r, "environment")
+	if err == nil && environment == linkcreds.Environment {
+		return "", errDenied
+	}
+	return environment, err
 }
 
 // mayTouchSecrets is mayTouchProject, refusing first (as a denial) when there is no

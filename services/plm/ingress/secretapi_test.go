@@ -14,6 +14,7 @@ import (
 	"connectrpc.com/connect"
 	"github.com/stretchr/testify/require"
 
+	"github.com/taubyte/tau/pkg/linkcreds"
 	"github.com/taubyte/tau/services/auth/projects"
 )
 
@@ -220,6 +221,19 @@ func TestAnEnvironmentCannotCarryASlash(t *testing.T) {
 	// And a fourth segment matches nothing at all.
 	w = h.do(t, withBody(authed(http.MethodPut, "/secrets/"+testProject+"/prod/a/b", testToken), []byte("v")))
 	require.Equal(t, http.StatusNotFound, w.Code)
+	require.Empty(t, v.held())
+}
+
+// A link's credentials are written by auth alone (D54): their scope is no
+// environment at this route, for reading names or for writing.
+func TestTheLinkScopeIsNotReachedFromHere(t *testing.T) {
+	v := newVault()
+	h := newHarness(t, Config{}, WithVault(v))
+	at := "/secrets/" + testProject + "/" + linkcreds.Environment
+
+	require.Equal(t, http.StatusNotFound, h.do(t, authed(http.MethodGet, at, testToken)).Code)
+	require.Equal(t, http.StatusNotFound, h.do(t, withBody(authed(http.MethodPut, at+"/hook-secret-x", testToken), []byte("v"))).Code)
+	require.Equal(t, http.StatusNotFound, h.do(t, authed(http.MethodDelete, at+"/hook-secret-x", testToken)).Code)
 	require.Empty(t, v.held())
 }
 

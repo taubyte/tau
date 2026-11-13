@@ -52,16 +52,6 @@ func (s *Service) mount() http.Handler {
 	// The TXT record that proves a custom domain is the project's (domainapi.go).
 	mux.HandleFunc("POST /domain/{fqdn}/for/{projectId}", s.admitted("projectId", s.handleClaimDomain))
 
-	// Linking a project, the caller's own projects, and an owner's grants:
-	// the one public door to auth's project table (projectapi.go,
-	// grantapi.go).
-	mux.HandleFunc("POST /projects/{projectId}", s.admitted("projectId", s.handleLinkProject))
-	mux.HandleFunc("GET /projects/{projectId}", s.admitted("projectId", s.handleGetProject))
-	mux.HandleFunc("GET /projects", s.admitted("", s.handleListProjects))
-	mux.HandleFunc("GET /projects/{projectId}/grants", s.admitted("projectId", s.handleListGrants))
-	mux.HandleFunc("POST /projects/{projectId}/grants", s.admitted("projectId", s.handleGrant))
-	mux.HandleFunc("DELETE /projects/{projectId}/grants/{grantId}", s.admitted("projectId", s.handleRevoke))
-
 	// No /ping: nothing reads one, and this process tells the internet nothing
 	// unasked.
 	return mux

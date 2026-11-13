@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"maps"
+	"net/http"
+	"net/http/httptest"
 	"slices"
 	"testing"
 	"time"
@@ -12,7 +14,9 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/taubyte/tau/pkg/linkcreds"
+	"github.com/taubyte/tau/pkg/proto/codec"
 	authv2 "github.com/taubyte/tau/pkg/proto/gen/tau/auth/v2"
+	"github.com/taubyte/tau/pkg/proto/gen/tau/auth/v2/authv2connect"
 	"github.com/taubyte/tau/services/secrets"
 )
 
@@ -351,4 +355,57 @@ func TestLinksOverTheWire(t *testing.T) {
 	_, err = c.UnlinkRepository(ctx, as("u1", &authv2.UnlinkRepositoryRequest{Project: p.ID, Repository: shopRepo}))
 	require.NoError(t, err)
 	require.Empty(t, v.keys())
+}
+
+// The cloud's own services read links by project, by repository, or all of them,
+// with no caller to answer to.
+func TestTheCloudsServicesReadLinksByProjectOrRepository(t *testing.T) {
+	ctx := t.Context()
+	o, _, p := acmeShop(t)
+	other, err := o.CreateProject(ctx, "u1", "acme", "", "admin")
+	require.NoError(t, err)
+
+	none, err := openOrgs(t).LinksOf(ctx, "", "")
+	require.NoError(t, err)
+	require.Empty(t, none, "before the tables are made there is nothing")
+
+	_, err = o.LinkRepository(ctx, "u1", p.ID, shopRepo, []byte("a"), "")
+	require.NoError(t, err)
+	_, err = o.LinkRepository(ctx, "u1", p.ID, codeRepo, []byte("a"), "")
+	require.NoError(t, err)
+	_, err = o.LinkRepository(ctx, "u1", other.ID, shopRepo, []byte("b"), "")
+	require.NoError(t, err)
+
+	repos := func(ls []Link) []string {
+		return names(ls, func(l Link) string { return l.Project + " " + l.Repository })
+	}
+	ls, err := o.LinksOf(ctx, p.ID, "")
+	require.NoError(t, err)
+	require.Equal(t, []string{p.ID + " " + shopRepo, p.ID + " " + codeRepo}, repos(ls))
+	ls, err = o.LinksOf(ctx, "", "GitHub.com/Acme/Shop")
+	require.NoError(t, err)
+	require.ElementsMatch(t, []string{p.ID + " " + shopRepo, other.ID + " " + shopRepo}, repos(ls))
+	ls, err = o.LinksOf(ctx, other.ID, shopRepo)
+	require.NoError(t, err)
+	require.Len(t, ls, 1)
+	ls, err = o.LinksOf(ctx, "", "")
+	require.NoError(t, err)
+	require.Len(t, ls, 3)
+	_, err = o.LinksOf(ctx, "", "nope")
+	require.ErrorIs(t, err, ErrInvalid)
+
+	mux := http.NewServeMux()
+	NewServer(o, bearer{}, nil, nil, "").MountLinks(mux)
+	srv := httptest.NewServer(mux)
+	t.Cleanup(srv.Close)
+	c := authv2connect.NewLinkServiceClient(srv.Client(), srv.URL, codec.Option())
+	got, err := c.Links(ctx, connect.NewRequest(&authv2.LinksRequest{Repository: shopRepo}))
+	require.NoError(t, err)
+	require.Len(t, got.Msg.GetLinks(), 2)
+	_, err = c.Links(ctx, connect.NewRequest(&authv2.LinksRequest{Repository: "nope"}))
+	require.Equal(t, connect.CodeInvalidArgument, code(err))
+
+	require.NoError(t, o.db.Close())
+	_, err = o.LinksOf(ctx, p.ID, "")
+	require.Error(t, err)
 }

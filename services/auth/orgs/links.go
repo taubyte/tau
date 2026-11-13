@@ -224,7 +224,31 @@ func (o *Orgs) Links(ctx context.Context, caller, projectID string) ([]Link, err
 	if _, err := projectFor(ctx, o.db, caller, projectID); err != nil {
 		return nil, err
 	}
-	rows, err := o.db.QueryContext(ctx, `SELECT project_id, repository, host, main, linked_by, linked, proven FROM repository_links WHERE project_id = ? ORDER BY main DESC, repository`, projectID)
+	return o.scanLinks(ctx, `project_id = ?`, projectID)
+}
+
+// LinksOf is the links of a project, of a repository, or every one when neither is
+// named, for the cloud's own services.
+func (o *Orgs) LinksOf(ctx context.Context, projectID, key string) ([]Link, error) {
+	where, args := `1 = 1`, []any{}
+	if projectID != "" {
+		where, args = where+` AND project_id = ?`, append(args, projectID)
+	}
+	if key != "" {
+		k, err := repository(key)
+		if err != nil {
+			return nil, err
+		}
+		where, args = where+` AND repository = ?`, append(args, k.String())
+	}
+	if ok, err := o.ready(ctx); err != nil || !ok {
+		return nil, err
+	}
+	return o.scanLinks(ctx, where, args...)
+}
+
+func (o *Orgs) scanLinks(ctx context.Context, where string, args ...any) ([]Link, error) {
+	rows, err := o.db.QueryContext(ctx, `SELECT project_id, repository, host, main, linked_by, linked, proven FROM repository_links WHERE `+where+` ORDER BY project_id, main DESC, repository`, args...)
 	if err != nil {
 		return nil, err
 	}

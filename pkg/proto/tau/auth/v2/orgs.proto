@@ -207,6 +207,13 @@ message ListLinksResponse {
   repeated RepositoryLink links = 1;
 }
 
+// LinksRequest names the links wanted: a project's, a repository's, or every one
+// when neither is set.
+message LinksRequest {
+  string project = 1;
+  string repository = 2;
+}
+
 // OrgService is orgs and what is in them. Every call carries a tau token. A write
 // is made by the auth node leading the orgs database; any other sends it there.
 service OrgService {
@@ -239,4 +246,11 @@ service OrgService {
   // unlinked last.
   rpc UnlinkRepository(UnlinkRepositoryRequest) returns (Empty);
   rpc ListLinks(ListLinksRequest) returns (ListLinksResponse);
+}
+
+// LinkService is links as the cloud's own services read them, over p2p: plm finds
+// a push's projects and a project's repositories here. auth's door does not serve
+// it.
+service LinkService {
+  rpc Links(LinksRequest) returns (ListLinksResponse);
 }

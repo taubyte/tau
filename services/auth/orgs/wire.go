@@ -44,6 +44,12 @@ func (s *Server) Mount(mux *http.ServeMux) {
 	mux.Handle(authv2connect.NewOrgServiceHandler(handler{s}, codec.Option()))
 }
 
+// MountLinks serves LinkService on mux, auth's p2p one: the cloud's own services
+// read links there.
+func (s *Server) MountLinks(mux *http.ServeMux) {
+	mux.Handle(authv2connect.NewLinkServiceHandler(linkHandler{s.orgs}, codec.Option()))
+}
+
 // sentHeader marks a write one node sent on to the leader. Sent again, it would be
 // chasing leadership round the group; it is refused instead, to be retried.
 const sentHeader = "Tau-Orgs-Sent"
@@ -294,4 +300,16 @@ func (h handler) ListLinks(ctx context.Context, req *connect.Request[authv2.List
 		ls, err := h.s.orgs.Links(ctx, caller, req.Msg.GetProject())
 		return &authv2.ListLinksResponse{Links: wireAll(ls, linkToWire)}, err
 	})
+}
+
+type linkHandler struct{ o *Orgs }
+
+var _ authv2connect.LinkServiceHandler = linkHandler{}
+
+func (h linkHandler) Links(ctx context.Context, req *connect.Request[authv2.LinksRequest]) (*connect.Response[authv2.ListLinksResponse], error) {
+	ls, err := h.o.LinksOf(ctx, req.Msg.GetProject(), req.Msg.GetRepository())
+	if err != nil {
+		return nil, wire(err)
+	}
+	return connect.NewResponse(&authv2.ListLinksResponse{Links: wireAll(ls, linkToWire)}), nil
 }

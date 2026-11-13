@@ -45,7 +45,7 @@ const (
 func linkedTable(t *testing.T) linked.Projects {
 	t.Helper()
 	p := linked.Projects{Table: authmock.New().Projects()}
-	_, err := p.LinkProject(t.Context(), projects.Link{
+	_, err := p.Table.LinkProject(t.Context(), projects.Link{
 		Project: linkedID, Config: linkedCfg, Code: []string{linkedCode}, Claimant: "github.com/1",
 	})
 	require.NoError(t, err)

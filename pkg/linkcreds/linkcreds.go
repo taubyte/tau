@@ -1,10 +1,10 @@
 // Package linkcreds names the credentials linking a project stores in the secrets
-// service, so the CLI that writes them and the services that read them agree.
+// service, so auth, which writes them, and the services that read them agree.
 //
 // The credentials are the developer's: `tau link` generates a webhook secret and a
 // deploy key locally, installs the public halves on the forge with the developer's
-// token, and stores the private halves here through the plm service's secret
-// routes. The cloud generates neither and holds no forge token.
+// token, and hands the private halves to auth with the link, which stores them
+// here (D54). The cloud generates neither and holds no forge token.
 //
 // Every name lives in Environment, a scope no deployment can be named ("@" is not in
 // a DSL identifier), so a function's own secrets can never reach these.
@@ -15,7 +15,7 @@
 //	                                                  private half, OpenSSH PEM
 //
 // A name carries a digest of the normalised repository key, which may hold several
-// segments. PLM verifies pushes with the hook secret; a builder
+// segments. plm verifies pushes with the hook secret; a builder
 // clones with the deploy key. A Gerrit project's deploy key is the service account's
 // ssh key. A repository with no deploy key is cloned with none.
 package linkcreds

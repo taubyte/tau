@@ -47,7 +47,7 @@ func table(t *testing.T) (Projects, projects.Projects) {
 func linkedTable(t *testing.T) Projects {
 	t.Helper()
 	p, _ := table(t)
-	_, err := p.LinkProject(t.Context(), projects.Link{
+	_, err := p.Table.LinkProject(t.Context(), projects.Link{
 		Project: linkedID, Config: linkedCfg, Code: []string{linkedCode}, Claimant: "github.com/1",
 	})
 	require.NoError(t, err)
@@ -86,13 +86,9 @@ func TestTheProjectTableAnswersBothBuildRoles(t *testing.T) {
 	require.ErrorIs(t, err, projects.ErrNotLinked)
 	require.Equal(t, connect.CodeNotFound, connect.CodeOf(err))
 
-	mine, err := p.ProjectsOf(ctx, "github.com/1")
-	require.NoError(t, err)
-	require.Len(t, mine, 1)
-
 	// SEVERAL CODE REPOSITORIES, in an order that is not sorted: the bare path is
 	// still the configuration repository, never the first of them.
-	_, err = p.LinkProject(ctx, projects.Link{Project: "QmManyCode", Config: "github.com/acme/many-config",
+	_, err = p.Table.LinkProject(ctx, projects.Link{Project: "QmManyCode", Config: "github.com/acme/many-config",
 		Code: []string{"github.com/acme/zeta", "github.com/acme/alpha", "github.com/acme/mid"}, Claimant: "github.com/1"})
 	require.NoError(t, err)
 	main, err = p.MainRepository(ctx, "QmManyCode")
@@ -112,17 +108,6 @@ func TestTheProjectTableHoldsRoles(t *testing.T) {
 	_, err = p.Role(ctx, "QmNobody", "github.com/1")
 	require.Equal(t, connect.CodeNotFound, connect.CodeOf(err))
 
-	g, err := p.GrantRole(ctx, linkedID, "bob", projects.RoleBuilder, "github.com/1")
-	require.NoError(t, err)
-	role, err = p.Role(ctx, linkedID, "bob")
-	require.NoError(t, err)
-	require.Equal(t, projects.RoleBuilder, role)
-	grants, err := p.Grants(ctx, linkedID)
-	require.NoError(t, err)
-	require.Len(t, grants, 1)
-
-	require.NoError(t, p.Revoke(ctx, linkedID, g.ID, "github.com/1"))
-	require.Equal(t, connect.CodeNotFound, connect.CodeOf(p.Revoke(ctx, linkedID, "nope", "github.com/1")))
 	role, err = p.Role(ctx, linkedID, "bob")
 	require.NoError(t, err)
 	require.Equal(t, projects.RoleNone, role)
@@ -174,18 +159,9 @@ func TestWithNoAuthTheTableSaysSo(t *testing.T) {
 	require.ErrorIs(t, err, gone)
 	_, err = p.Repositories(ctx, linkedID)
 	require.ErrorIs(t, err, gone)
-	_, err = p.LinkProject(ctx, projects.Link{Project: linkedID, Config: linkedCfg, Claimant: "x"})
-	require.ErrorIs(t, err, gone)
-	_, err = p.ProjectsOf(ctx, "x")
-	require.ErrorIs(t, err, gone)
 	_, err = p.LinkedRepositories(ctx)
 	require.ErrorIs(t, err, gone)
 	_, err = p.Role(ctx, linkedID, "x")
-	require.ErrorIs(t, err, gone)
-	_, err = p.GrantRole(ctx, linkedID, "x", projects.RoleViewer, "y")
-	require.ErrorIs(t, err, gone)
-	require.ErrorIs(t, p.Revoke(ctx, linkedID, "id", "y"), gone)
-	_, err = p.Grants(ctx, linkedID)
 	require.ErrorIs(t, err, gone)
 
 	_, err = Credentials{Projects: p, Vault: secretsMap{}}.DeployKey(ctx, linkedCode)
@@ -227,9 +203,9 @@ func TestLinkedRepositoriesIsEveryRepositoryOfEveryProject(t *testing.T) {
 	require.NoError(t, err)
 	require.Empty(t, repos, "an empty table links nothing")
 
-	_, err = p.LinkProject(ctx, projects.Link{Project: linkedID, Config: linkedCfg, Code: []string{linkedCode}, Claimant: "github.com/1"})
+	_, err = p.Table.LinkProject(ctx, projects.Link{Project: linkedID, Config: linkedCfg, Code: []string{linkedCode}, Claimant: "github.com/1"})
 	require.NoError(t, err)
-	_, err = p.LinkProject(ctx, projects.Link{Project: "QmConfigOnly", Config: "github.com/acme/other", Claimant: "github.com/2"})
+	_, err = p.Table.LinkProject(ctx, projects.Link{Project: "QmConfigOnly", Config: "github.com/acme/other", Claimant: "github.com/2"})
 	require.NoError(t, err)
 
 	repos, err = p.LinkedRepositories(ctx)
