@@ -2,8 +2,6 @@ package instance
 
 import (
 	"crypto/tls"
-	"io"
-	"net/http"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -12,7 +10,6 @@ import (
 	"github.com/taubyte/tau/pkg/certificate"
 	"github.com/taubyte/tau/pkg/certificate/acme"
 	"github.com/taubyte/tau/services/cm"
-	"github.com/taubyte/tau/services/plm/ingress"
 )
 
 func TestACloudIssuingCertificatesNeedsItsZoneAndAWorkableConfig(t *testing.T) {
@@ -45,34 +42,30 @@ func accountKey(t *testing.T) string {
 	return string(blob)
 }
 
-func TestBuildServesTLSWhenTheCloudIssues(t *testing.T) {
+// The node answers a public service's name, <name>.tau.<cloud>, with the cloud's
+// certificate from its cm client, and has none to give when the cloud issues none
+// (D108, D111).
+func TestTheNodeAnswersAServicesNameWithTheCloudsCertificate(t *testing.T) {
 	mn := peertest.Net(t)
 	n, _, _ := makeNode(t, mn, Config{
 		Services:  []string{Stats, PLM},
-		Sections:  map[string]any{PLM: ingress.Config{Listen: "127.0.0.1:0"}},
+		Cloud:     "example.com",
 		CloudFqdn: "tau.example.io",
 		CM:        cm.Config{Certificate: cm.CertificateConfig{ACME: certificate.ACME{Enabled: true}}},
 	})
 	require.NoError(t, n.Start(t.Context()))
+	secure := n.TLSConfig()
+	require.NotNil(t, secure)
 
-	res, err := http.Get("http://" + n.PLMAddr().String() + "/")
-	require.NoError(t, err)
-	body, err := io.ReadAll(res.Body)
-	res.Body.Close()
-	require.NoError(t, err)
-	require.Equal(t, http.StatusBadRequest, res.StatusCode)
-	require.Contains(t, string(body), "HTTPS server")
-
-	_, err = tls.Dial("tcp", n.PLMAddr().String(), &tls.Config{ServerName: "build.tau.example.io"})
+	_, err := secure.GetCertificate(&tls.ClientHelloInfo{ServerName: "plm.tau.example.com"})
 	require.Error(t, err, "no cm node keeps one, so nothing is presented")
+	require.NotContains(t, err.Error(), "issues no certificate", "the name went to cm")
+	_, err = secure.GetCertificate(&tls.ClientHelloInfo{ServerName: "elsewhere.example.com"})
+	require.ErrorContains(t, err, "serves nothing at", "a name the node serves nothing at")
 
-	secure, err := n.ServiceTLS()
-	require.NoError(t, err)
-	require.NotNil(t, secure.GetCertificate)
-
-	// A CLOUD THAT ISSUES NOTHING serves its frontend as it did.
-	plain, _, _ := makeNode(t, mn, Config{Services: []string{Stats, PLM}, Sections: map[string]any{PLM: ingress.Config{Listen: "127.0.0.1:0"}}})
-	secure, err = plain.ServiceTLS()
-	require.NoError(t, err)
-	require.Nil(t, secure)
+	// A CLOUD THAT ISSUES NOTHING has no certificate for its services' names.
+	plain, _, _ := makeNode(t, mn, Config{Services: []string{Stats, PLM}, Cloud: "example.com"})
+	require.NoError(t, plain.Start(t.Context()))
+	_, err = plain.TLSConfig().GetCertificate(&tls.ClientHelloInfo{ServerName: "plm.tau.example.com"})
+	require.ErrorContains(t, err, "issues no certificate")
 }

@@ -2,6 +2,7 @@ package hosted
 
 import (
 	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
@@ -17,7 +18,6 @@ import (
 	"github.com/taubyte/tau/p2p/rpc"
 	"github.com/taubyte/tau/pkg/git/gittest"
 	"github.com/taubyte/tau/pkg/raft"
-	"github.com/taubyte/tau/services/cm"
 	"github.com/taubyte/tau/services/plm/ingress"
 	"github.com/taubyte/tau/services/plm/jobs"
 )
@@ -61,11 +61,11 @@ func lone(t *testing.T, mn *peer.Mocknet, section map[string]any) *node {
 func TestBuildStartsFromItsInstance(t *testing.T) {
 	mn := peertest.Net(t)
 	s := New()
-	require.Nil(t, s.(Service).Addr(), "nothing bound before it starts")
+	require.Nil(t, s.(Service).Public(), "no routes before it starts")
 	_, err := s.(Service).Built("shop", "prod", "QmNothing")
 	require.ErrorIs(t, err, jobs.ErrNotStarted)
 	require.ErrorIs(t, s.(Service).WaitForLeader(t.Context()), jobs.ErrNotStarted)
-	require.NoError(t, s.Start(t.Context(), lone(t, mn, map[string]any{"listen": "127.0.0.1:0", "cloudfqdn": "tau.example.io"})))
+	require.NoError(t, s.Start(t.Context(), lone(t, mn, map[string]any{"cloudfqdn": "tau.example.io"})))
 	t.Cleanup(func() { s.Close() })
 
 	require.NoError(t, s.(Service).WaitForLeader(t.Context()), "it leads its own queue")
@@ -74,12 +74,12 @@ func TestBuildStartsFromItsInstance(t *testing.T) {
 	_, err = s.(Service).Local().Enqueue(t.Context(), "github.com/acme/app", "refs/heads/main", strings.Repeat("c", 40))
 	require.Equal(t, connect.CodeUnavailable, connect.CodeOf(err), "asked in-process, with no register to say whose the repository is")
 
-	addr := s.(Service).Addr()
-	require.NotNil(t, addr)
-	res, err := http.Get("http://" + addr.String() + "/cloud")
+	srv := httptest.NewServer(s.(Service).Public())
+	t.Cleanup(srv.Close)
+	res, err := http.Get(srv.URL + "/cloud")
 	require.NoError(t, err)
 	res.Body.Close()
-	require.Equal(t, http.StatusUnauthorized, res.StatusCode, "it serves its routes, and asks who is calling")
+	require.Equal(t, http.StatusUnauthorized, res.StatusCode, "its routes, which its node's HTTP serves, ask who is calling")
 
 	require.ErrorContains(t, s.Start(t.Context(), lone(t, mn, nil)), "already started")
 	require.NoError(t, s.Close())
@@ -89,14 +89,11 @@ func TestBuildRefusesWhatItCannotServeWith(t *testing.T) {
 	gerrit := map[string]any{"host": "review.example.com", "driver": "gerrit", "events": map[string]any{
 		"address": "review.example.com:29418", "user": "tau", "key": "not a key"}}
 	for name, section := range map[string]map[string]any{
-		"no address to listen on":       {},
-		"a section of the wrong shape":  {"listen": []any{"many"}},
-		"a namespace that is not one":   {"listen": "127.0.0.1:0", "tenancy": []any{"not a namespace"}},
-		"a forge with no driver":        {"listen": "127.0.0.1:0", "forges": []any{map[string]any{"host": "code.example.com", "driver": "fossil"}}},
-		"a stream with no pinned key":   {"listen": "127.0.0.1:0", "forges": []any{gerrit}},
-		"certificates and no zone":      {"listen": "127.0.0.1:0", "cm": map[string]any{"certificate": map[string]any{"acme": map[string]any{"enabled": true}}}},
-		"uploads it cannot keep":        {"listen": "127.0.0.1:0", "uploads": "/dev/null/uploads"},
-		"certificates with a bad block": {"listen": "127.0.0.1:0", "cloudfqdn": "tau.example.io", "cm": map[string]any{"certificate": map[string]any{"acme": map[string]any{"enabled": true}, "challenge": "carrier-pigeon"}}},
+		"a section of the wrong shape": {"maxBodyBytes": []any{"many"}},
+		"a namespace that is not one":  {"tenancy": []any{"not a namespace"}},
+		"a forge with no driver":       {"forges": []any{map[string]any{"host": "code.example.com", "driver": "fossil"}}},
+		"a stream with no pinned key":  {"forges": []any{gerrit}},
+		"uploads it cannot keep":       {"uploads": "/dev/null/uploads"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			mn := peertest.Net(t)
@@ -107,46 +104,11 @@ func TestBuildRefusesWhatItCannotServeWith(t *testing.T) {
 	}
 }
 
-// servedTLS is the instance's certificate client as a service asks for it.
-var issuing = map[string]any{
-	"listen": "127.0.0.1:0", "cloudfqdn": "tau.example.io",
-	"cm": map[string]any{"certificate": map[string]any{"acme": map[string]any{"enabled": true}}},
-}
-
-func TestACloudThatIssuesServesBuildOverTLS(t *testing.T) {
-	mn := peertest.Net(t)
-	n := lone(t, mn, issuing)
-	s := New()
-	require.NoError(t, s.Start(t.Context(), n))
-	t.Cleanup(func() { s.Close() })
-
-	res, err := http.Get("http://" + s.(Service).Addr().String() + "/cloud")
-	require.NoError(t, err)
-	res.Body.Close()
-	require.Equal(t, http.StatusBadRequest, res.StatusCode, "plain http to its TLS listener is refused")
-}
-
-// ITS CERTIFICATES ARE FOR THE CLOUD'S ZONE, and a cloud that issues them without
-// naming one is refused. A refused start is still closed, as the instance closes it:
-// its queue's group opened before the refusal.
-func TestACloudThatIssuesNamesItsZone(t *testing.T) {
-	mn := peertest.Net(t)
-	unzoned := map[string]any{}
-	for k, v := range issuing {
-		unzoned[k] = v
-	}
-	delete(unzoned, "cloudfqdn")
-	refused := New()
-	t.Cleanup(func() { refused.Close() })
-	require.ErrorIs(t, refused.Start(t.Context(), lone(t, mn, unzoned)), cm.ErrNoZone)
-}
-
 func TestAForgeWithAnEventStreamIsFollowed(t *testing.T) {
 	mn := peertest.Net(t)
 	priv, pub := gittest.KeyPair(t)
 	s := New()
 	require.NoError(t, s.Start(t.Context(), lone(t, mn, map[string]any{
-		"listen": "127.0.0.1:0",
 		"forges": []any{map[string]any{
 			"host": "review.example.com", "driver": "gerrit",
 			"hostkeys": []any{strings.TrimSpace(string(gossh.MarshalAuthorizedKey(pub)))},
@@ -157,7 +119,7 @@ func TestAForgeWithAnEventStreamIsFollowed(t *testing.T) {
 }
 
 func TestASectionGivenInGoKeepsTheDefaultsItLeavesOut(t *testing.T) {
-	raw, err := yaml.Marshal(ingress.Config{Listen: "127.0.0.1:0"})
+	raw, err := yaml.Marshal(ingress.Config{MaxBodyBytes: 1 << 20})
 	require.NoError(t, err)
 	var cfg config
 	require.NoError(t, yaml.Unmarshal(raw, &cfg))

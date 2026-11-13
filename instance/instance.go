@@ -222,15 +222,32 @@ func (n *Instance) Handler() http.Handler {
 	return byHost{n}
 }
 
-// TLSConfig is what a composer serving Handler over TLS answers handshakes
-// with: each name's certificate is the one its gateway declares. Nil when this
-// node runs no gateway.
+// TLSConfig is what a composer serving Handler over TLS answers handshakes with:
+// a public service's name, <name>.tau.<cloud>, with the cloud's certificate from
+// the node's cm client (ServiceTLS), and every other name with the one its gateway
+// declares. Nil when the node serves nothing over HTTP.
 func (n *Instance) TLSConfig() *tls.Config {
-	g := n.runningGateway()
-	if g == nil {
+	if n.Handler() == nil {
 		return nil
 	}
-	return &tls.Config{GetCertificate: g.Certificate, MinVersion: tls.VersionTLS12}
+	return &tls.Config{GetCertificate: n.certificate, MinVersion: tls.VersionTLS12}
+}
+
+func (n *Instance) certificate(hello *tls.ClientHelloInfo) (*tls.Certificate, error) {
+	if _, ok := n.public(n.serviceNamed(hello.ServerName)); ok {
+		secure, err := n.ServiceTLS()
+		if err != nil {
+			return nil, err
+		}
+		if secure == nil {
+			return nil, fmt.Errorf("instance: this cloud issues no certificate for %s", hello.ServerName)
+		}
+		return secure.GetCertificate(hello)
+	}
+	if g := n.runningGateway(); g != nil {
+		return g.Certificate(hello)
+	}
+	return nil, fmt.Errorf("instance: this node serves nothing at %s", hello.ServerName)
 }
 
 // runningGateway is the gateway this node runs, once started, or nil.

@@ -295,8 +295,7 @@ func create(u *Cloud, m *mesh.Mesh, p peer.Node, cfg Config, index int, keys, ac
 	nodeConfig.Auth.SignUp = auth.SignUpOpen
 	// A development cloud serves declared zones unproven, takes a developer's build,
 	// and clones from its mirror.
-	// A node running the public plm role listens on an ephemeral loopback port too.
-	nodeConfig.Sections[instance.PLM] = ingress.Config{Uploads: uploads, Listen: "127.0.0.1:0"}
+	nodeConfig.Sections[instance.PLM] = ingress.Config{Uploads: uploads}
 	nodeConfig.Sections[instance.Builder] = builder.Config{
 		Uploads: uploads, Mirror: "file://" + mirror, Domains: builder.Domains{Trusted: true},
 	}

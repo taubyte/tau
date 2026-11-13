@@ -147,10 +147,8 @@ func fleet(t *testing.T, f *fake.Served, opts ...instance.Option) (front, otherF
 		return true
 	}, time.Minute, 100*time.Millisecond, "the plm nodes never found each other")
 	addr := func(i int) string {
-		n, found := u.Node(u.Pids()[i])
-		require.True(t, found)
-		a := n.PLMAddr()
-		require.NotNil(t, a)
+		a := u.DoorAddr(u.Pids()[i], instance.PLM)
+		require.NotNil(t, a, "dream serves no door for plm")
 		return "http://" + a.String()
 	}
 	return addr(1), addr(2)

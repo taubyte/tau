@@ -2,10 +2,8 @@ package ingress
 
 import (
 	"context"
-	"crypto/tls"
 	"errors"
 	"fmt"
-	"net"
 	"net/http"
 	"strings"
 	"sync"
@@ -16,9 +14,10 @@ import (
 	"github.com/taubyte/tau/services/plm/uploads"
 )
 
-// Service is build's public half: an http.Server, a mux, and the questions it may
-// ask the rest of the cloud through interfaces. It holds no host.Host, so the
-// swarm cannot dial it.
+// Service is plm's public half: its routes, attached to its node's HTTP at
+// plm.tau.<cloud> (D111), and the questions it may ask the rest of the cloud
+// through interfaces. It binds no port and holds no host.Host, so the swarm cannot
+// dial it.
 type Service struct {
 	hooks      Hooks
 	deliveries Deliveries
@@ -40,8 +39,6 @@ type Service struct {
 
 	now    func() time.Time
 	logf   func(string, ...any)
-	tune   func(*http.Server)
-	tls    *tls.Config
 	router http.Handler
 
 	// Four limiters, two per public surface, and the hook cache; the keyed ones share
@@ -53,11 +50,9 @@ type Service struct {
 	globalJobs    *bucket
 
 	startMu     sync.Mutex
+	started     bool
 	stopStreams context.CancelFunc
 	streaming   sync.WaitGroup
-	server      *http.Server
-	listener    net.Listener
-	serving     chan struct{}
 
 	closeOnce sync.Once
 	closeErr  error
@@ -85,8 +80,6 @@ type options struct {
 	published  Published
 	cloudFqdn  string
 
-	tune func(*http.Server)
-	tls  *tls.Config
 	now  func() time.Time
 	logf func(format string, args ...any)
 }
@@ -225,31 +218,6 @@ func WithCloudFqdn(fqdn string) Option {
 	}
 }
 
-// WithHTTPServer hands the caller the *http.Server before it serves, for knobs
-// this package does not name; Handler and the timeouts are already set.
-func WithHTTPServer(f func(*http.Server)) Option {
-	return func(o *options) error {
-		if f == nil {
-			return errors.New("build: http server hook must not be nil")
-		}
-		o.tune = f
-		return nil
-	}
-}
-
-// WithTLS serves Listen over TLS, answering each handshake from c. A node
-// hands over the cloud's certificates for `build.<cloud fqdn>`,
-// which is the address a forge's webhook is installed at.
-func WithTLS(c *tls.Config) Option {
-	return func(o *options) error {
-		if c == nil {
-			return errors.New("build: a nil tls config")
-		}
-		o.tls = c
-		return nil
-	}
-}
-
 // WithClock replaces the time source for the hook cache and rate limiters.
 func WithClock(now func() time.Time) Option {
 	return func(o *options) error {
@@ -334,8 +302,6 @@ func New(cfg Config, opts ...Option) (*Service, error) {
 		published:  o.published,
 		cfg:        effective,
 		cloudFqdn:  o.cloudFqdn,
-		tune:       o.tune,
-		tls:        o.tls,
 		now:        o.now,
 		logf:       o.logf,
 	}
@@ -354,12 +320,11 @@ func New(cfg Config, opts ...Option) (*Service, error) {
 	return s, nil
 }
 
-// Handler is the routes with no listener, for tests and for a node terminating
-// TLS elsewhere.
+// Handler is the routes, which plm attaches to its node's HTTP.
 func (s *Service) Handler() http.Handler { return s.router }
 
-// Start binds cfg.Listen and serves an http.Server only; twice or after Close is
-// an error.
+// Start starts what the routes need running: the subscriptions to forges' event
+// streams. Twice or after Close is an error.
 func (s *Service) Start(ctx context.Context) error {
 	s.startMu.Lock()
 	defer s.startMu.Unlock()
@@ -367,88 +332,28 @@ func (s *Service) Start(ctx context.Context) error {
 	if s.closed.Load() {
 		return errors.New("build: closed")
 	}
-	if s.server != nil {
+	if s.started {
 		return errors.New("build: already started")
 	}
-	if s.cfg.Listen == "" {
-		return errors.New("build: no address to listen on")
-	}
-
-	listener, err := net.Listen("tcp", s.cfg.Listen)
-	if err != nil {
-		return fmt.Errorf("build: listen on %s: %w", s.cfg.Listen, err)
-	}
-
-	server := &http.Server{
-		Handler: s.router,
-		// Without it a connection that never finishes its headers holds a goroutine
-		// forever.
-		ReadHeaderTimeout: s.cfg.ReadHeaderTimeout,
-		IdleTimeout:       s.cfg.IdleTimeout,
-		BaseContext:       func(net.Listener) context.Context { return ctx },
-	}
-	if s.tune != nil {
-		s.tune(server)
-	}
-
-	s.server = server
-	s.listener = listener
-	served := listener
-	if s.tls != nil {
-		served = tls.NewListener(listener, s.tls)
-	}
-	s.serving = make(chan struct{})
-
-	go func() {
-		defer close(s.serving)
-		if err := server.Serve(served); err != nil && !errors.Is(err, http.ErrServerClosed) {
-			s.log("serving on %s: %v", listener.Addr(), err)
-		}
-	}()
-
+	s.started = true
 	s.startStreams(ctx)
 	return nil
 }
 
-// Addr is what Start actually bound, which is not what Config said when the
-// port was zero. Nil before Start.
-func (s *Service) Addr() net.Addr {
-	s.startMu.Lock()
-	defer s.startMu.Unlock()
-
-	if s.listener == nil {
-		return nil
-	}
-	return s.listener.Addr()
-}
-
-// Close is idempotent: it gives in-flight requests ShutdownTimeout, then takes the
-// listener regardless. It closes nothing it was handed.
+// Close is idempotent: it stops the stream subscriptions and waits for them. It
+// closes nothing it was handed.
 func (s *Service) Close() error {
 	s.closeOnce.Do(func() {
 		s.closed.Store(true)
 
 		s.startMu.Lock()
-		server, serving, stop := s.server, s.serving, s.stopStreams
+		stop := s.stopStreams
 		s.startMu.Unlock()
 
 		if stop != nil {
 			stop()
 			s.streaming.Wait()
 		}
-
-		if server == nil {
-			return
-		}
-
-		ctx, cancel := context.WithTimeout(context.Background(), s.cfg.ShutdownTimeout)
-		defer cancel()
-
-		s.closeErr = server.Shutdown(ctx)
-		if s.closeErr != nil {
-			s.closeErr = errors.Join(s.closeErr, server.Close())
-		}
-		<-serving
 	})
 	return s.closeErr
 }

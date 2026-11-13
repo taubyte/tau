@@ -5,7 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"net"
+	"net/http"
 
 	"connectrpc.com/connect"
 	logging "github.com/ipfs/go-log/v2"
@@ -33,12 +33,11 @@ import (
 const maxConnections = 4
 
 // Service is the plm service as an instance runs it: the queue and the job
-// records, and the routes in front of them.
+// records, and the routes in front of them, attached to the node's HTTP at
+// plm.tau.<cloud> (D111).
 type Service interface {
 	jobs.Service
-
-	// Addr is where it listens, nil before it starts.
-	Addr() net.Addr
+	service.Public
 }
 
 // config is the plm service's section, and the cloud-wide keys it reads.
@@ -176,17 +175,6 @@ func (f *server) wire(ctx context.Context, h service.Host, cfg config) ([]ingres
 	if len(registry.EventHosts()) > 0 {
 		options = append(options, ingress.WithStreams(forges, links))
 	}
-	// TLS WHEN THE CLOUD ISSUES CERTIFICATES, the cloud's certificate for
-	// `<service>.<zone>` from its own cm client, which presents its DNS-01 values in
-	// the node's copy of the challenge store as every client on the node does.
-	certs, err := cm.ClientOn(ctx, h)
-	if err != nil {
-		return nil, err
-	}
-	if certs != nil {
-		f.also = append(f.also, certs)
-		options = append(options, ingress.WithTLS(certs.TLSConfig()))
-	}
 	return options, nil
 }
 
@@ -224,12 +212,13 @@ func (f *server) WaitForLeader(ctx context.Context) error {
 
 func (f *server) Local() jobs.Local { return f.control.Local() }
 
-// Addr is nil before Start, as ingress's own is.
-func (f *server) Addr() net.Addr {
+// Public is plm's routes, which the node's HTTP serves at plm.tau.<cloud>; nil
+// before Start.
+func (f *server) Public() http.Handler {
 	if f.Service == nil {
 		return nil
 	}
-	return f.Service.Addr()
+	return f.Service.Handler()
 }
 
 // published is what a deployment runs, read back for a developer's build against

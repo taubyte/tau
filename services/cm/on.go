@@ -51,6 +51,7 @@ func ClientOn(ctx context.Context, h service.Host) (*Client, error) {
 	vault := secrets.VaultOn(h)
 	cfg := at.CM
 	cfg.Certificate.Zone = at.CloudFqdn
+	cfg.Certificate.Services = ServicesZone(h.Cloud())
 	c, err := NewClient(h.Peer().Host(), On(h), vault.Cloud(VaultService), cfg,
 		WithLogger(clientLog.Warnf), WithChallengeStore(challenges), WithProver(domains))
 	if err != nil {

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"sync"
 	"testing"
+	"time"
 
 	"connectrpc.com/connect"
 	libp2ppeer "github.com/libp2p/go-libp2p/core/peer"
@@ -12,6 +13,7 @@ import (
 	"github.com/taubyte/tau/p2p/peer/peertest"
 	kvdbmock "github.com/taubyte/tau/pkg/kvdb/mock"
 	"github.com/taubyte/tau/services/cm"
+	"github.com/taubyte/tau/services/secrets"
 )
 
 // memVault is cm's vault, in memory.
@@ -28,6 +30,10 @@ func (v *memVault) Get(_ context.Context, n string) ([]byte, error) {
 		return nil, errors.New("not set")
 	}
 	return b, nil
+}
+
+func (v *memVault) Previous(context.Context, string) ([]byte, time.Time, error) {
+	return nil, time.Time{}, secrets.ErrNotSet
 }
 
 func (v *memVault) Set(_ context.Context, n string, b []byte) error {

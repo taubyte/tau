@@ -3,6 +3,8 @@
 package services
 
 import (
+	"slices"
+
 	"github.com/taubyte/tau/core/service"
 	"github.com/taubyte/tau/services/auth"
 	"github.com/taubyte/tau/services/builder"
@@ -31,6 +33,10 @@ type shipped struct {
 	// onlyNamed is a service an instance runs only when its list names it, never as
 	// part of the every-service default.
 	onlyNamed bool
+
+	// public is a service clients reach over HTTP: it attaches to its node's HTTP
+	// (D111), so a node running one serves HTTP.
+	public bool
 }
 
 // catalog is every service tau ships, IN THE ORDER AN INSTANCE STARTS THEM: what a
@@ -41,7 +47,7 @@ func catalog() []shipped {
 		{name: statsService.Descriptor.Name, new: func() service.Service { return statsService.New() }},
 		{name: register.Descriptor.Name, new: func() service.Service { return register.New() }},
 		{name: secrets.Descriptor.Name, new: func() service.Service { return secrets.New() }},
-		{name: auth.Descriptor.Name, new: func() service.Service { return auth.New() }},
+		{name: auth.Descriptor.Name, new: func() service.Service { return auth.New() }, public: true},
 		{name: primitives.Descriptor.Name, new: func() service.Service { return primitives.New() }, needs: []string{cm.Name}},
 		{name: database.Descriptor.Name, new: func() service.Service { return database.New() }, needs: []string{cm.Name}},
 		{name: storage.Descriptor.Name, new: func() service.Service { return storage.New() }, needs: []string{cm.Name}},
@@ -52,14 +58,24 @@ func catalog() []shipped {
 		{name: workerHosted.Name, new: func() service.Service { return workerHosted.New() }},
 		// A gateway and a proxy reach their workloads through placement, which routes
 		// from the stats view.
-		{name: gateway.Descriptor.Name, new: func() service.Service { return gateway.New() }, needs: []string{statsService.Descriptor.Name}},
+		{name: gateway.Descriptor.Name, new: func() service.Service { return gateway.New() }, needs: []string{statsService.Descriptor.Name}, public: true},
 		{name: proxy.Name, new: func() service.Service { return proxy.New() }, needs: []string{statsService.Descriptor.Name}},
 		// DNS answers from the stats view, so a node naming it runs stats too.
 		{name: dns.Name, new: func() service.Service { return dns.New() }, needs: []string{statsService.Descriptor.Name}},
-		// PLM is never part of the default: it binds a public listener, which has no
-		// default port. Its queue is a raft group.
-		{name: plm.PLM.Name, new: func() service.Service { return hosted.New() }, needs: []string{cm.Name}, onlyNamed: true},
+		// PLM is never part of the default; its queue is a raft group.
+		{name: plm.PLM.Name, new: func() service.Service { return hosted.New() }, needs: []string{cm.Name}, onlyNamed: true, public: true},
 	}
+}
+
+// Public reports whether any of names is a service clients reach over HTTP, so the
+// node running them serves HTTP (D111).
+func Public(names ...string) bool {
+	for _, s := range catalog() {
+		if s.public && slices.Contains(names, s.name) {
+			return true
+		}
+	}
+	return false
 }
 
 // New is the service named, unstarted.

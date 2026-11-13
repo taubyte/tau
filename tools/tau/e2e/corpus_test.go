@@ -187,10 +187,8 @@ func cloud(t *testing.T, f *fake.Served, configure func(*instance.Config)) (stri
 
 	serving, ok := u.Node(u.Pids()[0])
 	require.True(t, ok)
-	front, ok := u.Node(u.Pids()[1])
-	require.True(t, ok)
-	addr := front.PLMAddr()
-	require.NotNil(t, addr)
+	addr := u.DoorAddr(u.Pids()[1], instance.PLM)
+	require.NotNil(t, addr, "dream serves no door for plm")
 	return "http://" + addr.String(), serving
 }
 

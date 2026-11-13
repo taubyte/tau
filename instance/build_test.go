@@ -28,7 +28,6 @@ import (
 	"github.com/taubyte/tau/p2p/peer/peertest"
 	pkgregister "github.com/taubyte/tau/pkg/register"
 	"github.com/taubyte/tau/pkg/stats"
-	"github.com/taubyte/tau/services/plm/ingress"
 	"github.com/taubyte/tau/services/plm/jobs"
 	workerHosted "github.com/taubyte/tau/services/worker/hosted"
 )
@@ -69,30 +68,19 @@ func TestANodeAdvertisesTheRolesItRuns(t *testing.T) {
 	require.True(t, ok, "the node does not serve auth's protocol with the auth it runs")
 	_, built := jobsOf(n)
 	require.False(t, built, "a builder holds no queue")
-	require.Nil(t, n.PLMAddr(), "and no build listens")
+	require.NotContains(t, n.Publics(), PLM, "and no plm routes are served")
 }
 
 func TestBuildHoldsTheQueueAndNotAuthsStore(t *testing.T) {
 	mn := peertest.Net(t)
-	// PLM BINDS ITS OWN LISTENER and there is no default port for it — a port
-	// baked into a service is why sibling worktrees collide — so an operator names
-	// one.
-	n, _, _ := makeNode(t, mn, Config{
-		Services: []string{Stats, PLM},
-		Sections: map[string]any{PLM: ingress.Config{Listen: "127.0.0.1:0"}},
-	})
+	n, _, _ := makeNode(t, mn, Config{Services: []string{Stats, PLM}})
 	require.NoError(t, n.Start(t.Context()))
 
 	_, ok := service.Local[*authService.Service](n.HostOf(PLM), authService.Protocol)
 	require.False(t, ok, "plm does not hold auth's store")
 	_, built := jobsOf(n)
 	require.True(t, built, "it holds the queue")
-	require.NotNil(t, n.PLMAddr(), "it listens where a CLI can reach it")
-}
-
-func TestANodeRunningNoBuildHasNoBuildAddress(t *testing.T) {
-	mn := peertest.Net(t)
-	require.Nil(t, (&Instance{Node: mockPeer(t, mn)}).PLMAddr())
+	require.Contains(t, n.Publics(), PLM, "its routes are on the node's HTTP, where a CLI reaches them")
 }
 
 // A PEER IS FOUND BY WHAT IT SERVES, through p2p discovery, on a node that runs no
@@ -146,7 +134,7 @@ func TestABuilderWithADaemonThatIsNotOne(t *testing.T) {
 func TestAWorkerReadsBuildsRecordsOnItsOwnNode(t *testing.T) {
 	mn := peertest.Net(t)
 	nodes := fleet(t,
-		mn, Config{Services: []string{Register, Stats, PLM}, Sections: map[string]any{PLM: ingress.Config{Listen: "127.0.0.1:0"}}},
+		mn, Config{Services: []string{Register, Stats, PLM}},
 		Config{Services: []string{Worker, Stats}},
 	)
 	compute := nodes[1]
@@ -197,8 +185,7 @@ func TestADevelopmentCloudsBuilderIsConfigured(t *testing.T) {
 
 func TestANodeReadsItsOwnBuild(t *testing.T) {
 	mn := peertest.Net(t)
-	n, _, _ := makeNode(t, mn, Config{Services: []string{Stats, PLM, Worker},
-		Sections: map[string]any{PLM: ingress.Config{Listen: "127.0.0.1:0"}}})
+	n, _, _ := makeNode(t, mn, Config{Services: []string{Stats, PLM, Worker}})
 	require.NoError(t, n.Start(t.Context()))
 	built, ok := jobsOf(n)
 	require.True(t, ok)

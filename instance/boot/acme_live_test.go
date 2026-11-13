@@ -42,7 +42,6 @@ import (
 	"github.com/taubyte/tau/pkg/register"
 	"github.com/taubyte/tau/services/cm"
 	dnsService "github.com/taubyte/tau/services/dns"
-	"github.com/taubyte/tau/services/plm/ingress"
 )
 
 // Issuance with nothing in process but tau: pebble in its own container, resolving
@@ -99,7 +98,8 @@ func TestARealCAIssuesThroughARealDelegation(t *testing.T) {
 				file = initialized(t, bundle, file)
 			} else {
 				file.Node.Services = []string{instance.Register, instance.Stats, instance.Gateway, instance.PLM}
-				file.Node.Sections = map[string]any{instance.PLM: ingress.Config{Listen: addr + ":8443"}}
+				// plm attaches to the node's HTTPS, which routes plm.tau.<cloud> to it (D111).
+				file.HTTPS = addr + ":8443"
 			}
 			if i > 0 {
 				h := f.nodes[0].Host()
@@ -226,6 +226,7 @@ func liveNode(t *testing.T, ca *livePebble, cfg cm.CertificateConfig, addr strin
 	cfg.ACME = certificate.ACME{Enabled: true, Directory: ca.directory, Email: "ops@example.test", RootCA: ca.serverCA}
 	return admit(t, File{
 		Node: instance.Config{
+			Cloud:     liveParent,
 			CloudFqdn: liveCloud,
 			CM:        cm.Config{Certificate: cfg},
 		},

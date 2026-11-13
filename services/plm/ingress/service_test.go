@@ -3,7 +3,6 @@ package ingress
 import (
 	"errors"
 	"fmt"
-	"net"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -62,9 +61,6 @@ func TestNewRefusesAnUnusableConfig(t *testing.T) {
 	}
 	for _, tc := range []testCase{
 		{"negative body cap", Config{MaxBodyBytes: -1}, "maxBodyBytes"},
-		{"negative header timeout", Config{ReadHeaderTimeout: -time.Second}, "readHeaderTimeout"},
-		{"negative idle timeout", Config{IdleTimeout: -time.Second}, "idleTimeout"},
-		{"negative shutdown timeout", Config{ShutdownTimeout: -time.Second}, "shutdownTimeout"},
 		{"negative call timeout", Config{CallTimeout: -time.Second}, "callTimeout"},
 		{"negative follow backoff", Config{FollowBackoff: -time.Second}, "followBackoff"},
 		{"negative follow backoff ceiling", Config{FollowBackoffMax: -time.Second}, "followBackoffMax"},
@@ -95,7 +91,6 @@ func TestNewRefusesANilOption(t *testing.T) {
 	for _, tc := range []testCase{
 		{"clock", WithClock(nil)},
 		{"logger", WithLogger(nil)},
-		{"http server", WithHTTPServer(nil)},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			s, err := New(Config{}, WithHooks(&fakeHooks{}), WithProjects(&fakeProjects{}), WithJobs(&fakeJobs{}), WithCallers(&fakeCallers{}), tc.opt)
@@ -113,35 +108,24 @@ func TestAnOptionsOwnErrorSurvives(t *testing.T) {
 	require.ErrorIs(t, err, sentinel)
 }
 
-func TestNewBindsNothing(t *testing.T) {
-	h := newHarness(t, Config{Listen: "127.0.0.1:0"})
-
-	require.NotNil(t, h.Handler())
-	require.Nil(t, h.Addr())
-}
-
-func TestStartServesAndCloseStops(t *testing.T) {
-	h := newHarness(t, Config{Listen: "127.0.0.1:0"})
-
+// plm binds nothing: its routes are a handler its node's HTTP serves (D111).
+func TestTheRoutesAreAHandlerTheNodeServes(t *testing.T) {
+	h := newHarness(t, Config{})
 	require.NoError(t, h.Start(t.Context()))
-	addr := h.Addr()
-	require.NotNil(t, addr)
+	t.Cleanup(func() { h.Close() })
 
-	// A real request on a kernel-chosen port.
-	resp, err := http.Get(fmt.Sprintf("http://%s/job/%s", addr, testJobID))
+	srv := httptest.NewServer(h.Handler())
+	t.Cleanup(srv.Close)
+	resp, err := http.Get(fmt.Sprintf("%s/job/%s", srv.URL, testJobID))
 	require.NoError(t, err)
 	resp.Body.Close()
 	require.Equal(t, http.StatusUnauthorized, resp.StatusCode)
-
 	require.NoError(t, h.Close())
 	require.NoError(t, h.Close(), "Close is idempotent")
-
-	_, err = net.DialTimeout("tcp", addr.String(), time.Second)
-	require.Error(t, err, "the listener is gone")
 }
 
 func TestStartIsRefusedTwiceAndAfterClose(t *testing.T) {
-	h := newHarness(t, Config{Listen: "127.0.0.1:0"})
+	h := newHarness(t, Config{})
 
 	require.NoError(t, h.Start(t.Context()))
 	require.ErrorContains(t, h.Start(t.Context()), "already started")
@@ -149,40 +133,15 @@ func TestStartIsRefusedTwiceAndAfterClose(t *testing.T) {
 	require.ErrorContains(t, h.Start(t.Context()), "closed")
 }
 
-func TestStartRefusesToInventAnAddress(t *testing.T) {
-	h := newHarness(t, Config{})
-	require.ErrorContains(t, h.Start(t.Context()), "no address")
-}
-
-func TestStartReportsAnUnusableAddress(t *testing.T) {
-	h := newHarness(t, Config{Listen: "256.256.256.256:1"})
-	require.ErrorContains(t, h.Start(t.Context()), "listen on")
-}
-
 func TestCloseBeforeStartIsFine(t *testing.T) {
 	h := newHarness(t, Config{})
 	require.NoError(t, h.Close())
-}
-
-func TestTheHTTPServerHookRunsBeforeItServes(t *testing.T) {
-	var seen *http.Server
-	h := newHarness(t, Config{Listen: "127.0.0.1:0", ReadHeaderTimeout: 3 * time.Second},
-		WithHTTPServer(func(s *http.Server) { seen = s; s.ReadTimeout = 7 * time.Second }))
-
-	require.NoError(t, h.Start(t.Context()))
-	t.Cleanup(func() { h.Close() })
-
-	require.NotNil(t, seen)
-	require.Equal(t, 3*time.Second, seen.ReadHeaderTimeout)
-	require.Equal(t, 7*time.Second, seen.ReadTimeout)
-	require.Equal(t, h.Handler(), seen.Handler)
 }
 
 func TestServiceNeedsOnlyFakes(t *testing.T) {
 	s, err := New(Config{}, WithHooks(&fakeHooks{}), WithDeliveries(&fakeDeliveries{}), WithProjects(&fakeProjects{}), WithJobs(&fakeJobs{}), WithCallers(&fakeCallers{}),
 		WithLinker(linkedTestProject(t)), WithVault(&fakeVault{}))
 	require.NoError(t, err)
-	require.Nil(t, s.Addr())
 
 	for _, r := range guardedRoutes() {
 		w := httptest.NewRecorder()
@@ -205,52 +164,4 @@ func TestEveryCallOutOfThisProcessCarriesADeadline(t *testing.T) {
 	deadline, ok = h.jobs.lastContext().Deadline()
 	require.True(t, ok)
 	require.LessOrEqual(t, time.Until(deadline), 25*time.Millisecond)
-}
-
-func TestAServerThatDiesSaysSoInTheLog(t *testing.T) {
-	h := newHarness(t, Config{Listen: "127.0.0.1:0"})
-	require.NoError(t, h.Start(t.Context()))
-	t.Cleanup(func() { h.Close() })
-
-	h.startMu.Lock()
-	listener, serving := h.listener, h.serving
-	h.startMu.Unlock()
-
-	require.NoError(t, listener.Close())
-	<-serving
-
-	require.Contains(t, h.logs.joined(), "serving on")
-}
-
-func TestCloseStopsEvenWhenARequestWillNot(t *testing.T) {
-	release := make(chan struct{})
-	t.Cleanup(func() { close(release) })
-	entered := make(chan struct{})
-
-	h := newHarness(t, Config{Listen: "127.0.0.1:0", ShutdownTimeout: time.Millisecond},
-		WithHTTPServer(func(s *http.Server) {
-			s.Handler = http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
-				close(entered)
-				<-release
-			})
-		}))
-
-	require.NoError(t, h.Start(t.Context()))
-	addr := h.Addr().String()
-
-	go func() {
-		resp, err := http.Get("http://" + addr + "/anything")
-		if err == nil {
-			resp.Body.Close()
-		}
-	}()
-	<-entered
-
-	// Shutdown gives up and Close takes the listener regardless; the error says
-	// which of the two happened.
-	require.Error(t, h.Close())
-	require.Error(t, h.Close(), "and the same error every time")
-
-	_, err := net.DialTimeout("tcp", addr, time.Second)
-	require.Error(t, err)
 }

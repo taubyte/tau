@@ -8,19 +8,19 @@ import (
 	"github.com/miekg/dns"
 )
 
-// The cloud's own services by name: `<service>.<cloud>`, e.g.
-// `build.tau.example.io`. A service is one label under the cloud fqdn,
-// beside the project labels, which are fixed-width derived labels and cannot collide.
+// The cloud's own services by name: `<service>.tau.<cloud>`, e.g.
+// `auth.tau.example.com`, <cloud> the cloud's root domain (D108). A service is one
+// label under tau.<cloud>.
 //
 // The addresses are the nodes reporting the service in discovery. A known service
-// nobody reports is SERVFAIL: unserved is not absent. A label that is no service
-// carries on to the generated names, since NXDOMAIN there would cut off a project's
-// names; only a server with no generated names says NXDOMAIN.
+// nobody reports is SERVFAIL: unserved is not absent. A label that is no service is
+// NXDOMAIN, unless the generated names share the zone, where it may be a project's
+// label and carries on to them.
 
-// Services is the cloud's zone and the services that may be named under it.
+// Services is the zone the cloud's services are named under and the services that
+// may be.
 type Services struct {
-	// Zone is the cloud's fqdn: the node's cloudfqdn, the same value the generated
-	// names use.
+	// Zone is tau.<cloud> (cm.ServicesZone).
 	Zone string
 
 	// Names are the services this cloud knows how to run. A name outside them

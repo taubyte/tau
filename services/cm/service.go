@@ -89,6 +89,7 @@ func (s *server) keep(h service.Host, cfg hostConfig, mux *http.ServeMux) error 
 	s.also = append(s.also, vault)
 	whole := cfg.CM
 	whole.Certificate.Zone = cfg.CloudFqdn
+	whole.Certificate.Services = ServicesZone(h.Cloud())
 	resolver, err := whole.resolver()
 	if err != nil {
 		return err

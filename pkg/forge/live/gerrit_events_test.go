@@ -156,7 +156,7 @@ func TestARealGerritStreamsItsPushes(t *testing.T) {
 	forges, err := forgeauth.New(reg)
 	require.NoError(t, err)
 	queued := &recordingJobs{}
-	svc, err := ingress.New(ingress.Config{Listen: "127.0.0.1:0", StreamResync: time.Hour},
+	svc, err := ingress.New(ingress.Config{StreamResync: time.Hour},
 		ingress.WithHooks(noHooks{}), ingress.WithDeliveries(forges), ingress.WithProjects(noProjects{}),
 		ingress.WithJobs(queued), ingress.WithCallers(noCallers{}),
 		ingress.WithStreams(forges, linkedRepos{key.String()}),

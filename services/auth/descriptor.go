@@ -26,10 +26,10 @@ type descriptor struct {
 	Ingress  Ingress
 }
 
-// Descriptor states that auth answers other tau nodes only; this package never
-// imports pkg/http.
+// Descriptor states that auth faces the internet: clients reach its door over its
+// node's HTTP (door.go), and other tau nodes its protocol.
 var Descriptor = descriptor{
 	Name:     "auth",
 	Protocol: Protocol,
-	Ingress:  IngressNone,
+	Ingress:  IngressPublic,
 }

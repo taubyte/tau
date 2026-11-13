@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"errors"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -251,7 +252,22 @@ func TestACertificateNodeKnowsTheZone(t *testing.T) {
 	f := nodes.instances[0].file
 	assert.DeepEqual(t, f.Node.Services, []string{instance.CM, instance.Register, instance.Stats})
 	assert.Equal(t, f.Node.CloudFqdn, "gtest.com")
-	assert.Equal(t, f.HTTP, "", "only a gateway serves http")
+	assert.Equal(t, f.HTTP, "", "a node running no public service serves no http")
+}
+
+// A node running auth and no gateway still serves HTTP: auth attaches its door to
+// the node's (D111).
+func TestANodeRunningAuthServesHTTP(t *testing.T) {
+	_, p := fixtures.VirtConfig()
+	assert.NilError(t, p.Shapes().Shape("shape1").Services().Set("auth"))
+	assert.NilError(t, p.Shapes().Shape("shape2").Services().Set("tns"))
+	nodes, err := driveFor(p).nodesFor("host1")
+	assert.NilError(t, err)
+	f := nodes.instances[0].file
+	assert.Assert(t, slices.Contains(f.Node.Services, instance.Auth))
+	assert.Assert(t, !slices.Contains(f.Node.Services, instance.Gateway))
+	assert.Equal(t, f.HTTP, ":80")
+	assert.Equal(t, f.HTTPS, ":443")
 }
 
 func TestSealingRefusesWhatCannotBeASecret(t *testing.T) {

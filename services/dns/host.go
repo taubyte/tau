@@ -70,13 +70,13 @@ func (s *Service) Start(ctx context.Context, h service.Host) error {
 		opts = append(opts, withZones(z), withResolvers(z))
 	}
 
-	// THE CLOUD'S GENERATED NAMES and its services by name, when the node knows the
-	// cloud's zone.
+	// THE CLOUD'S GENERATED NAMES, when the node knows the cloud's zone, and its own
+	// services by name under tau.<cloud> (D108).
 	if cfg.CloudFqdn != "" {
 		opts = append(opts, withGenerated(Generated{Zone: cfg.CloudFqdn, Hosts: views, Service: gateway.Descriptor.Name}))
-		if catalog, ok := service.Get[Catalog](h); ok {
-			opts = append(opts, withServices(Services{Zone: cfg.CloudFqdn, Names: catalog.ServiceNames()}))
-		}
+	}
+	if catalog, ok := service.Get[Catalog](h); ok && h.Cloud() != "" {
+		opts = append(opts, withServices(Services{Zone: cm.ServicesZone(h.Cloud()), Names: catalog.ServiceNames()}))
 	}
 
 	challenges, err := cm.ChallengesOn(ctx, h)
@@ -85,7 +85,7 @@ func (s *Service) Start(ctx context.Context, h service.Host) error {
 	}
 	if challenges != nil {
 		s.owned = append(s.owned, challenges)
-		opts = append(opts, withChallenges(cfg.CloudFqdn, challenges))
+		opts = append(opts, withChallenges(challenges, cfg.CloudFqdn, cm.ServicesZone(h.Cloud())))
 	}
 
 	if err := s.assemble(cfg.Config, opts...); err != nil {

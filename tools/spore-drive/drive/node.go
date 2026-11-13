@@ -18,6 +18,7 @@ import (
 	"github.com/taubyte/tau/instance/boot"
 	"github.com/taubyte/tau/p2p/sectls"
 	"github.com/taubyte/tau/pkg/tenancy"
+	tauServices "github.com/taubyte/tau/services"
 	"github.com/taubyte/tau/tools/spore-drive/config"
 )
 
@@ -266,7 +267,9 @@ func (d *sporedrive) nodesFor(hostName string) (*hostNodes, error) {
 			CA:          string(ca.CertificatePEM()),
 			Certificate: string(certificate),
 		}
-		if slices.Contains(services, instance.Gateway) {
+		// A NODE RUNNING A PUBLIC SERVICE serves HTTP once, on 80 and 443, and routes
+		// each service's name to it (D111).
+		if tauServices.Public(services...) {
 			f.HTTP = ":80"
 			f.HTTPS = ":443"
 		}

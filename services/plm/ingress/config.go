@@ -17,12 +17,6 @@ const (
 	// DefaultMaxBodyBytes bounds a webhook body; GitHub's push payloads stay well
 	// under a mebibyte, and a stranger must not decide how much this process reads.
 	DefaultMaxBodyBytes = 1 << 20
-	// DefaultReadHeaderTimeout bounds slow headers; net/http has no default.
-	DefaultReadHeaderTimeout = 10 * time.Second
-	// DefaultIdleTimeout closes a kept-alive connection nobody is using.
-	DefaultIdleTimeout = 60 * time.Second
-	// DefaultShutdownTimeout bounds how long Close waits for in-flight requests.
-	DefaultShutdownTimeout = 10 * time.Second
 	// DefaultCallTimeout bounds one call into jobs or auth, so a silent
 	// one costs bounded memory on internet-facing connections.
 	DefaultCallTimeout = 30 * time.Second
@@ -95,18 +89,8 @@ func (r Rate) valid() error {
 // Config is what an operator declared. A plain value: no live objects, no
 // setters, and it round-trips through yaml.
 type Config struct {
-	// Listen is the address Start binds; no default. Tests use Handler() and bind
-	// nothing.
-	Listen string `yaml:"listen"`
-
 	// MaxBodyBytes bounds one webhook body. Zero means DefaultMaxBodyBytes.
 	MaxBodyBytes int64 `yaml:"maxBodyBytes"`
-
-	// ReadHeaderTimeout, IdleTimeout and ShutdownTimeout are the http.Server's.
-	// Zero means the matching default.
-	ReadHeaderTimeout time.Duration `yaml:"readHeaderTimeout"`
-	IdleTimeout       time.Duration `yaml:"idleTimeout"`
-	ShutdownTimeout   time.Duration `yaml:"shutdownTimeout"`
 
 	// CallTimeout bounds one call out of this process. Zero means
 	// DefaultCallTimeout.
@@ -161,9 +145,6 @@ func (c Config) withDefaults() (Config, error) {
 		value time.Duration
 	}
 	for _, d := range []namedDuration{
-		{"readHeaderTimeout", c.ReadHeaderTimeout},
-		{"idleTimeout", c.IdleTimeout},
-		{"shutdownTimeout", c.ShutdownTimeout},
 		{"callTimeout", c.CallTimeout},
 		{"secretCacheTTL", c.SecretCacheTTL},
 		{"hookSecretGrace", c.HookSecretGrace},
@@ -203,15 +184,6 @@ func (c Config) withDefaults() (Config, error) {
 
 	if c.MaxBodyBytes == 0 {
 		c.MaxBodyBytes = DefaultMaxBodyBytes
-	}
-	if c.ReadHeaderTimeout == 0 {
-		c.ReadHeaderTimeout = DefaultReadHeaderTimeout
-	}
-	if c.IdleTimeout == 0 {
-		c.IdleTimeout = DefaultIdleTimeout
-	}
-	if c.ShutdownTimeout == 0 {
-		c.ShutdownTimeout = DefaultShutdownTimeout
 	}
 	if c.CallTimeout == 0 {
 		c.CallTimeout = DefaultCallTimeout

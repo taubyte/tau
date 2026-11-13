@@ -128,7 +128,7 @@ func TestDnsStartsFromItsNodeAndAnswersThere(t *testing.T) {
 	presenting, err := cm.ChallengesOn(t.Context(), n)
 	require.NoError(t, err)
 	t.Cleanup(func() { presenting.Close() })
-	require.NoError(t, presenting.Present(t.Context(), "build.tau.example.io", "proof"))
+	require.NoError(t, presenting.Present(t.Context(), "build.tau.dns-test", "proof"))
 
 	addrs := s.Addrs()
 	require.Len(t, addrs, 2, "udp and tcp, on the section's address")
@@ -144,11 +144,11 @@ func TestDnsStartsFromItsNodeAndAnswersThere(t *testing.T) {
 		return reply
 	}
 
-	reply := ask("build.tau.example.io", dns.TypeA)
-	require.Len(t, reply.Answer, 1, "a service the catalog names, routed from the stats view beside it")
+	reply := ask("build.tau.dns-test", dns.TypeA)
+	require.Len(t, reply.Answer, 1, "a service the catalog names, under tau.<cloud>, routed from the stats view beside it")
 	require.Equal(t, "203.0.113.7", reply.Answer[0].(*dns.A).A.String())
 
-	reply = ask("_acme-challenge.build.tau.example.io", dns.TypeTXT)
+	reply = ask("_acme-challenge.build.tau.dns-test", dns.TypeTXT)
 	require.Len(t, reply.Answer, 1, "DNS-01 from the node's copy of the challenge store")
 	require.Equal(t, []string{"proof"}, reply.Answer[0].(*dns.TXT).Txt)
 

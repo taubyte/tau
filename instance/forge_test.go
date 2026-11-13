@@ -9,7 +9,6 @@ import (
 
 	"github.com/taubyte/tau/p2p/peer/peertest"
 	"github.com/taubyte/tau/pkg/git/gittest"
-	"github.com/taubyte/tau/services/plm/ingress"
 
 	"github.com/stretchr/testify/require"
 	gossh "golang.org/x/crypto/ssh"
@@ -33,7 +32,6 @@ func TestAFrontendFollowsAForgesEventStream(t *testing.T) {
 	priv, pub := gittest.KeyPair(t)
 	n, _, _ := makeNode(t, mn, Config{
 		Services: []string{Stats, PLM},
-		Sections: map[string]any{PLM: ingress.Config{Listen: "127.0.0.1:0"}},
 		Forges: []drivers.Forge{{
 			Host: "review.example.com", Driver: drivers.Gerrit,
 			Events:   &drivers.Events{Address: sshd.Addr().String(), User: "tau-bot", Key: priv},

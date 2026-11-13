@@ -117,6 +117,10 @@ type CertificateConfig struct {
 
 	// Zone is the cloud's fqdn: the node's cloudfqdn, filled by whoever builds a client.
 	Zone string `yaml:"-"`
+
+	// Services is tau.<cloud>, the zone the cloud's own services are named under
+	// (D108): each name under it is certified on its own. Filled as Zone is.
+	Services string `yaml:"-"`
 }
 
 // normalised checks c and fills its defaults.
@@ -125,6 +129,7 @@ func (c CertificateConfig) normalised() (CertificateConfig, error) {
 		return c, fmt.Errorf("cm: %w", err)
 	}
 	c.Zone = strings.ToLower(strings.Trim(c.Zone, "."))
+	c.Services = strings.ToLower(strings.Trim(c.Services, "."))
 	if c.Zone == "" {
 		return c, ErrNoZone
 	}
@@ -142,15 +147,25 @@ func (c CertificateConfig) normalised() (CertificateConfig, error) {
 	return c, nil
 }
 
+// ServicesZone is tau.<cloud>, the zone the cloud's own services are named under
+// (D108); empty for a node that names no cloud.
+func ServicesZone(cloud string) string {
+	if cloud = normal(cloud); cloud == "" {
+		return ""
+	}
+	return "tau." + cloud
+}
+
 // normal spells a name the way every key and order does.
 func normal(name string) string {
 	return strings.ToLower(strings.TrimSuffix(strings.TrimSpace(name), "."))
 }
 
-// inZone is the zone, a name under it, or its wildcard.
+// inZone is the zone, a name under it, or its wildcard; or a name under the
+// services' zone.
 func (c CertificateConfig) inZone(name string) bool {
 	bare := strings.TrimPrefix(name, "*.")
-	return bare == c.Zone || strings.HasSuffix(bare, "."+c.Zone)
+	return bare == c.Zone || strings.HasSuffix(bare, "."+c.Zone) || c.Services != "" && strings.HasSuffix(name, "."+c.Services)
 }
 
 // served is the certificate that answers name: the wildcard, when there is

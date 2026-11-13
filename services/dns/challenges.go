@@ -26,20 +26,36 @@ var ErrBadChallenges = errors.New("dns: DNS-01 answers need the cloud's zone and
 const challengeLabel = "_acme-challenge."
 
 type challenges struct {
-	zone   string
+	zones  []string
 	reader Challenges
 }
 
-// withChallenges answers `_acme-challenge.<name>` TXT for names in zone.
-func withChallenges(zone string, reader Challenges) option {
+// withChallenges answers `_acme-challenge.<name>` TXT for names in zones: the
+// cloud's generated zone, and tau.<cloud> its own services are named under (D108).
+func withChallenges(reader Challenges, zones ...string) option {
 	return func(o *options) error {
-		zone = strings.ToLower(strings.Trim(zone, "."))
-		if zone == "" || reader == nil {
+		var clean []string
+		for _, z := range zones {
+			if z = strings.ToLower(strings.Trim(z, ".")); z != "" {
+				clean = append(clean, z)
+			}
+		}
+		if len(clean) == 0 || reader == nil {
 			return ErrBadChallenges
 		}
-		o.challenges = &challenges{zone: zone, reader: reader}
+		o.challenges = &challenges{zones: clean, reader: reader}
 		return nil
 	}
+}
+
+// covers reports whether fqdn is one of the zones or under one.
+func (c *challenges) covers(fqdn string) bool {
+	for _, z := range c.zones {
+		if fqdn == z || strings.HasSuffix(fqdn, "."+z) {
+			return true
+		}
+	}
+	return false
 }
 
 // answerChallenge answers a DNS-01 name, or reports false when name is not one.
@@ -49,7 +65,7 @@ func (s *Service) answerChallenge(ctx context.Context, reply *dns.Msg, name stri
 		return false
 	}
 	fqdn, ok := strings.CutPrefix(name, challengeLabel)
-	if !ok || (fqdn != c.zone && !strings.HasSuffix(fqdn, "."+c.zone)) {
+	if !ok || !c.covers(fqdn) {
 		return false
 	}
 	if q.Qtype != dns.TypeTXT {

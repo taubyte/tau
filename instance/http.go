@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/taubyte/tau/core/service"
+	"github.com/taubyte/tau/services/cm"
 )
 
 // byHost is the node's HTTP: a request for <name>.tau.<cloud> goes to the public
@@ -30,9 +31,10 @@ func (n *Instance) serviceNamed(host string) string {
 	if h, _, err := net.SplitHostPort(host); err == nil {
 		host = h
 	}
+	zone := cm.ServicesZone(n.cfg.Cloud)
 	host = strings.ToLower(strings.TrimSuffix(host, "."))
-	name, ok := strings.CutSuffix(host, ".tau."+strings.ToLower(n.cfg.Cloud))
-	if !ok || name == "" || strings.Contains(name, ".") {
+	name, ok := strings.CutSuffix(host, "."+zone)
+	if zone == "" || !ok || name == "" || strings.Contains(name, ".") {
 		return ""
 	}
 	return name
@@ -47,7 +49,8 @@ func (n *Instance) public(name string) (http.Handler, bool) {
 	defer n.runningMu.Unlock()
 	for _, r := range n.running {
 		if p, ok := r.Service.(service.Public); ok && r.Name == name {
-			return p.Public(), true
+			h := p.Public()
+			return h, h != nil
 		}
 	}
 	return nil, false
@@ -73,7 +76,9 @@ func (n *Instance) Publics() map[string]http.Handler {
 	out := map[string]http.Handler{}
 	for _, r := range n.running {
 		if p, ok := r.Service.(service.Public); ok && r.Name != "" {
-			out[r.Name] = p.Public()
+			if h := p.Public(); h != nil {
+				out[r.Name] = h
+			}
 		}
 	}
 	return out
