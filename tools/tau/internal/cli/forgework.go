@@ -15,7 +15,7 @@ import (
 	"github.com/taubyte/tau/pkg/git/repokey"
 )
 
-// forgeWork is what `tau link` does at the forges, one session per host under
+// forgeWork is what `tau link` and `tau unlink` do at the forges, one session per host under
 // the profile's own credential for it.
 type forgeWork struct {
 	forges   *forge.Registry
@@ -105,27 +105,8 @@ func (w *forgeWork) install(ctx context.Context, c repoCreds, callback *url.URL)
 		return err
 	}
 	if c.replace {
-		hooks, err := s.ListPushHooks(ctx, c.repository)
-		if err != nil {
+		if err := remove(ctx, s, c.repository, callback, c.title); err != nil {
 			return err
-		}
-		for _, h := range hooks {
-			if h.Callback == callback.String() {
-				if err := s.RemovePushHook(ctx, c.repository, h.Handle); err != nil {
-					return err
-				}
-			}
-		}
-		keys, err := s.ListDeployKeys(ctx, c.repository)
-		if err != nil {
-			return err
-		}
-		for _, k := range keys {
-			if k.Title == c.title {
-				if err := s.RemoveDeployKey(ctx, c.repository, k.Handle); err != nil {
-					return err
-				}
-			}
 		}
 	}
 	if _, err := s.RegisterPushHook(ctx, c.repository, callback, c.hook); err != nil {
@@ -133,6 +114,43 @@ func (w *forgeWork) install(ctx context.Context, c repoCreds, callback *url.URL)
 	}
 	_, err = s.InstallDeployKey(ctx, c.repository, c.title, c.authz)
 	return err
+}
+
+// uninstall removes the webhook and deploy key a link installed on k.
+func (w *forgeWork) uninstall(ctx context.Context, k repokey.Key, callback *url.URL, title string) error {
+	s, err := w.session(ctx, k.Host)
+	if err != nil {
+		return err
+	}
+	return remove(ctx, s, k, callback, title)
+}
+
+// remove deletes this cloud's webhook for callback and its deploy key named title,
+// found by those names.
+func remove(ctx context.Context, s *forge.Session, k repokey.Key, callback *url.URL, title string) error {
+	hooks, err := s.ListPushHooks(ctx, k)
+	if err != nil {
+		return err
+	}
+	for _, h := range hooks {
+		if h.Callback == callback.String() {
+			if err := s.RemovePushHook(ctx, k, h.Handle); err != nil {
+				return err
+			}
+		}
+	}
+	keys, err := s.ListDeployKeys(ctx, k)
+	if err != nil {
+		return err
+	}
+	for _, dk := range keys {
+		if dk.Title == title {
+			if err := s.RemoveDeployKey(ctx, k, dk.Handle); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
 }
 
 // push pushes dir's HEAD to st's default branch over https with the forge

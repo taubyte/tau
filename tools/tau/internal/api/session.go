@@ -15,8 +15,8 @@ import (
 	"github.com/taubyte/tau/pkg/proto/gen/tau/auth/v2/authv2connect"
 )
 
-// session.go is the cloud's sign-in and user calls (auth's SessionService
-// and UserService, carried by the plm service as ConnectRPC), and the one
+// session.go is auth's calls at its own door (D47, D108): signing in, the cloud's
+// users, and orgs with their spaces, projects and repository links; and the one
 // credential every call carries.
 
 // Tokens is where a client's tau token comes from.
@@ -70,6 +70,12 @@ func (c *Client) Anonymous() authv2connect.SessionServiceClient {
 
 func (c *Client) Users() authv2connect.UserServiceClient {
 	return authv2connect.NewUserServiceClient(c.authed, c.auth.String(), codec.Option())
+}
+
+// Orgs is auth's orgs, their spaces and members, invitations, and the projects in
+// spaces with their repository links.
+func (c *Client) Orgs() authv2connect.OrgServiceClient {
+	return authv2connect.NewOrgServiceClient(c.authed, c.auth.String(), codec.Option())
 }
 
 // Refreshing is Tokens kept in memory and renewed from a refresh token. Save

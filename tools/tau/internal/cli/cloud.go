@@ -57,40 +57,6 @@ func originOf(ctx context.Context, dir string) string {
 	return strings.TrimSpace(string(out))
 }
 
-// projectsCommand lists the projects the caller owns or holds a role on.
-func projectsCommand(env Env) *cobra.Command {
-	cmd := &cobra.Command{
-		Use:   "projects",
-		Short: "the projects you own or were granted a role on",
-		RunE: func(cmd *cobra.Command, args []string) error {
-			cl, err := client(cmd, env)
-			if err != nil {
-				return err
-			}
-			ps, err := cl.Projects(cmd.Context())
-			if err != nil {
-				return err
-			}
-			t := theme(env)
-			var b strings.Builder
-			if len(ps) == 0 {
-				b.WriteString(t.Muted.Render("no projects linked yet: run `tau link` in a project") + "\n")
-			}
-			for _, p := range ps {
-				fmt.Fprintf(&b, "%s  %s\n", t.Accent.Render(p.ID), p.Config)
-				for _, c := range p.Code {
-					b.WriteString(t.Muted.Render("    code "+c) + "\n")
-				}
-			}
-			if ps == nil {
-				ps = []api.Project{}
-			}
-			return emit(cmd, env, ps, b.String())
-		},
-	}
-	return cmd
-}
-
 // jobsOf reads up to limit of a project's jobs in full.
 func jobsOf(ctx context.Context, cl *api.Client, projectID string, limit int) ([]*api.Job, error) {
 	ids, err := cl.Jobs(ctx, projectID)
@@ -389,10 +355,10 @@ func deployCommand(env Env) *cobra.Command {
 			}
 			t := theme(env)
 			var b strings.Builder
-			if link, err := config.ReadLink(dir); err == nil {
-				fmt.Fprintf(&b, "Deploys are push-driven. Push the configuration repository to deploy it:\n  %s\n", t.Accent.Render(link.Config))
-				for _, code := range link.Code {
-					fmt.Fprintf(&b, "and the code repository to build it:\n  %s\n", t.Accent.Render(code))
+			if link, err := config.ReadLink(dir); err == nil && link.Main() != "" {
+				fmt.Fprintf(&b, "Deploys are push-driven. Push the main repository to deploy it:\n  %s\n", t.Accent.Render(link.Main()))
+				for _, code := range link.Repositories[1:] {
+					fmt.Fprintf(&b, "and the repository to build it:\n  %s\n", t.Accent.Render(code))
 				}
 			} else {
 				b.WriteString("Deploys are push-driven: push the project's repositories.\n")
@@ -503,7 +469,7 @@ func statusCommand(env Env) *cobra.Command {
 			}
 			id, err := projectID(cmd)
 			if err != nil {
-				field("linked", t.Warn.Render("no — run `tau link`"))
+				field("linked", t.Warn.Render("no — run `tau project create`, then `tau link`"))
 				return emit(cmd, env, out, b.String())
 			}
 			field("linked", id)

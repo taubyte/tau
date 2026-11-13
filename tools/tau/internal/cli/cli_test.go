@@ -72,7 +72,7 @@ func TestLoginRefusals(t *testing.T) {
 	require.Contains(t, r.stderr, "--cloud is required")
 
 	r = x.run("login", "--cloud", "ftp://nope", "--token", goodToken)
-	require.Contains(t, r.stderr, "not a cloud URL")
+	require.Contains(t, r.stderr, "not a cloud's domain")
 
 	r = x.run("login", "--cloud", "test.example", "--auth", x.f.srv.URL, "--plm", x.f.srv.URL)
 	require.Contains(t, r.stderr, "say how to sign in")
@@ -222,7 +222,7 @@ func TestJobs(t *testing.T) {
 	require.Equal(t, "failed", jobs[0].Status)
 
 	require.Len(t, mustJobs(t, x.ok("jobs", "--project", "proj-1", "--limit", "1", "-o", "json")), 1)
-	require.Contains(t, x.run("jobs", "--dir", t.TempDir()).stderr, "not linked")
+	require.Contains(t, x.run("jobs", "--dir", t.TempDir()).stderr, "not bound to a project")
 	require.Contains(t, x.run("jobs", "--project", "proj-nope").stderr, "not found")
 
 	x.f.byProj["proj-empty"] = nil
@@ -497,7 +497,7 @@ func TestSecrets(t *testing.T) {
 	require.Contains(t, x.run("secrets", "set", "api_key", "--dir", x.dir, "--env", "prod").stderr, "a value is required")
 	require.NotZero(t, x.run("secrets", "unset", "--dir", x.dir, "--env", "prod").code)
 	require.NotZero(t, x.run("secrets", "list", "--dir", t.TempDir(), "--env", "prod").code)
-	require.NotZero(t, x.run("secrets", "list", "--project", "proj-1", "--env", "prod", "--cloud", "::").code)
+	require.NotZero(t, x.run("secrets", "list", "--project", "proj-1", "--env", "prod", "--plm", "::").code)
 
 	// At a terminal, the environment and the value are asked for, the value hidden.
 	x.interactive = true

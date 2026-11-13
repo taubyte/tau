@@ -7,69 +7,60 @@ import (
 	"encoding/pem"
 	"errors"
 	"fmt"
-	"net/http"
 	"net/url"
 	"strings"
 	"time"
 
+	"connectrpc.com/connect"
 	"github.com/spf13/cobra"
 	"golang.org/x/crypto/ssh"
 
 	"github.com/taubyte/tau/pkg/forge"
 	"github.com/taubyte/tau/pkg/forge/public"
 	"github.com/taubyte/tau/pkg/git/repokey"
-	"github.com/taubyte/tau/pkg/linkcreds"
+	authv2 "github.com/taubyte/tau/pkg/proto/gen/tau/auth/v2"
 	"github.com/taubyte/tau/tools/tau/internal/api"
 	"github.com/taubyte/tau/tools/tau/internal/config"
-	"github.com/taubyte/tau/tools/tau/internal/project"
 )
 
-// link.go is `tau link`: register project.yaml's id on a cloud for the project's
-// repositories and wire each one, doing everything at the forge with this
-// profile's own credential (the cloud never acts at a forge). Per repository it
+// link.go is `tau link` and `tau unlink`: a repository joins or leaves a project,
+// one at a time, the main repository first and last (D73). Everything at the git
+// host is done with this profile's own credential, never the cloud's. Linking
 // generates a webhook secret and an ed25519 deploy key, installs the hook (to
-// https://build.<fqdn>/hook/<id>) and the read-only key, and hands the
-// cloud the secret and private key under pkg/linkcreds' names. --create creates
-// missing repositories; --push pushes the project last, so that push is the first
-// build. A repository already holding this cloud's hook is replaced or kept (asked,
-// or --replace-hook / --keep-hook). --manual installs nothing and prints what to
-// install.
+// https://plm.<fqdn>/hook/<id>) and the read-only key, and hands auth their secret
+// halves (D54). Unlinking has auth drop the link and its credentials, then removes
+// the hook and the key, found by their names, which carry the cloud and the project
+// (D76). --create creates a repository that does not exist yet; --push pushes the
+// directory to the main repository last, so that push is its first build;
+// --manual installs nothing and prints what to install.
 
 func linkCommand(env Env) *cobra.Command {
 	cmd := &cobra.Command{
-		Use:   "link",
-		Short: "register this project on the cloud and install its webhooks and deploy keys",
-		Long: "The id is project.yaml's own. The webhooks and read-only deploy keys are installed by this\n" +
-			"CLI with your forge credential (`tau forge connect <host>`), which needs admin on each\n" +
-			"repository; --manual prints them instead. Repositories may belong to any user, organization,\n" +
-			"group or workspace the cloud's tenancy serves. The configuration repository defaults to the\n" +
-			"directory's git origin. What was linked is written to " + config.LinkFile + ".",
+		Use:   "link [repository...]",
+		Short: "link repositories to the project, the main one first, installing their webhooks and deploy keys",
+		Long: "The project is the directory's (`tau project create`) or --project. A project's first repository is\n" +
+			"its main one. The webhooks and read-only deploy keys are installed by this CLI with your forge\n" +
+			"credential (`tau forge connect <host>`), which needs admin on each repository; --manual prints them\n" +
+			"instead. With no repository named, the directory's git origin is linked.",
 		RunE: func(cmd *cobra.Command, args []string) error {
 			dir := flagString(cmd, "dir")
-			p, err := project.Open(dir)
-			if err != nil {
-				return err
-			}
-			id := p.ID()
-			if !p.IsProject() || id == "" {
-				return errors.New("no project id here: run `tau init` first, or pass --dir")
-			}
-
 			keyer, err := keysFor(env)
 			if err != nil {
 				return err
 			}
-			check := func(s string) error { _, err := repoKey(keyer, s); return err }
-			configRepo := flagString(cmd, "config-repo")
-			if configRepo == "" {
-				configRepo = originOf(cmd.Context(), dir)
-			}
-			if configRepo == "" {
-				if configRepo, err = need(cmd, env, "config-repo", "Configuration repository", check); err != nil {
-					return err
+			repos := args
+			if len(repos) == 0 {
+				origin := originOf(cmd.Context(), dir)
+				if origin == "" {
+					if !prompting(cmd, env) {
+						return errors.New("name a repository to link: tau link <repository>")
+					}
+					if origin, err = env.Prompter.Input("Repository", "", func(s string) error { _, err := repoKey(keyer, s); return err }); err != nil {
+						return err
+					}
 				}
+				repos = []string{origin}
 			}
-			repos := append([]string{configRepo}, flagStrings(cmd, "code-repo")...)
 			keys := make([]repokey.Key, 0, len(repos))
 			for _, r := range repos {
 				k, err := repoKey(keyer, r)
@@ -78,12 +69,20 @@ func linkCommand(env Env) *cobra.Command {
 				}
 				keys = append(keys, k)
 			}
+			manual := flagBool(cmd, "manual")
+			if manual && (flagBool(cmd, "create") || flagBool(cmd, "push")) {
+				return errors.New("--manual touches no forge, so it cannot --create or --push")
+			}
 
 			cfg, name, _, cl, err := current(cmd, env)
 			if err != nil {
 				return err
 			}
-			callback, err := hookURL(cmd, cl, id)
+			bound, err := boundProject(cmd, cl)
+			if err != nil {
+				return err
+			}
+			callback, err := hookURL(cmd, cl, bound.ProjectID)
 			if err != nil {
 				return err
 			}
@@ -91,129 +90,191 @@ func linkCommand(env Env) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			manual := flagBool(cmd, "manual")
-			if manual && (flagBool(cmd, "create") || flagBool(cmd, "push")) {
-				return errors.New("--manual touches no forge, so it cannot --create or --push")
-			}
-
 			at := &forgeWork{forges: forges, creds: forgeCreds{env: env, cfg: cfg, name: name, cl: cl, now: time.Now}, sessions: map[string]*forge.Session{}}
-			state := make([]repoState, len(keys))
-			if !manual {
-				for i := range keys {
-					if state[i], err = at.inspect(cmd.Context(), keys[i], callback, flagBool(cmd, "create"), !flagBool(cmd, "public")); err != nil {
-						return err
-					}
-					keys[i] = state[i].key
-				}
-			}
-			relinking, err := relinkDecision(cmd, env, keys, state)
-			if err != nil {
-				return err
-			}
-
-			// THE CREDENTIALS, AND WHAT --manual WOULD PRINT, BEFORE THE CLAIM,
-			// so a forge this CLI cannot sign for refuses the link rather than
-			// leaving a registered id nobody can push to.
-			var creds []repoCreds
-			for i, k := range keys {
-				if state[i].hooked && relinking == keepHook {
-					continue
-				}
-				c, err := newRepoCreds(k, callback)
-				if err != nil {
-					return err
-				}
-				c.replace = state[i].hooked
-				creds = append(creds, c)
-			}
-			var paste []manualInstall
-			if manual {
-				if paste, err = manualFor(forges, creds, callback); err != nil {
-					return err
-				}
-			}
-
-			codeKeys := make([]string, 0, len(keys)-1)
-			for _, k := range keys[1:] {
-				codeKeys = append(codeKeys, k.String())
-			}
-			linked, err := cl.LinkProject(cmd.Context(), id, keys[0].String(), codeKeys)
-			if refusal := (*api.Error)(nil); errors.As(err, &refusal) && (refusal.Status == http.StatusConflict || refusal.Status == http.StatusForbidden) {
-				return errors.New(refusal.Message)
-			}
-			if err != nil {
-				return err
-			}
-			for _, c := range creds {
-				if err := c.store(cmd.Context(), cl, id); err != nil {
-					return fmt.Errorf("storing the link's credentials on the cloud: %w", err)
-				}
-			}
+			title := deployKeyTitle(callback, bound.ProjectID)
 
 			t := theme(env)
 			var b strings.Builder
-			b.WriteString(t.Done(fmt.Sprintf("linked %s as %s", keys[0], id)))
-			for _, c := range codeKeys {
-				b.WriteString(t.Muted.Render("  code   "+c) + "\n")
-			}
-			for i, k := range keys {
-				if state[i].created {
-					b.WriteString(t.Muted.Render("  created "+k.String()) + "\n")
+			out := linkOutput{Link: *bound}
+			var main repoState
+			for _, k := range keys {
+				st := repoState{key: k}
+				if !manual {
+					if st, err = at.inspect(cmd.Context(), k, callback, flagBool(cmd, "create"), !flagBool(cmd, "public")); err != nil {
+						return err
+					}
 				}
+				c, err := newRepoCreds(st.key, title)
+				if err != nil {
+					return err
+				}
+				// A hook of this cloud's for this project, on a repository auth has
+				// no link for, is a link's that is gone: it goes with its key.
+				c.replace = st.hooked
+				var paste []manualInstall
+				if manual {
+					if paste, err = manualFor(forges, []repoCreds{c}, callback); err != nil {
+						return err
+					}
+				}
+				// AUTH FIRST: a caller it refuses has nothing installed at the forge.
+				linked, err := cl.Orgs().LinkRepository(cmd.Context(), connect.NewRequest(&authv2.LinkRepositoryRequest{
+					Project: bound.ProjectID, Repository: st.key.String(), HookSecret: c.hook.Expose(), DeployKey: c.private,
+				}))
+				if err != nil {
+					return fmt.Errorf("linking %s: %w", st.key, err)
+				}
+				role := "linked"
+				if linked.Msg.GetMain() {
+					role, main = "linked as the main repository", st
+				}
+				b.WriteString(t.Done(fmt.Sprintf("%s %s", role, st.key)))
+				if st.created {
+					b.WriteString(t.Muted.Render("  created "+st.key.String()) + "\n")
+				}
+				if manual {
+					out.Install = append(out.Install, paste...)
+					continue
+				}
+				if err := at.install(cmd.Context(), c, callback); err != nil {
+					return fmt.Errorf("installing the webhook and deploy key on %s: %w", st.key, err)
+				}
+				if c.replace {
+					b.WriteString(t.Muted.Render("  deleted this cloud's earlier webhook and deploy key on "+st.key.String()) + "\n")
+				}
+				b.WriteString(t.Muted.Render("  installed a webhook and a read-only deploy key on "+st.key.String()) + "\n")
 			}
-
-			out := linkOutput{Link: config.Link{ProjectID: id, Name: p.Name(), Profile: flagString(cmd, "profile"), Config: linked.Config, Code: linked.Code}}
 			if manual {
-				out.Install = paste
 				b.WriteString("\nInstall these yourself; nothing was sent to the forge.\n")
-				for _, m := range paste {
+				for _, m := range out.Install {
 					fmt.Fprintf(&b, "\n%s\n  webhook      %s (push events, application/json)\n  secret       %s\n  deploy key   %s (read-only)\n",
 						t.Accent.Render(m.Repository), m.Webhook, m.Secret, m.DeployKey)
 				}
-			} else {
-				// THE OLD ONES GO ONLY NOW, after the new credentials are
-				// stored: from that moment the old hook's secret is gone from
-				// the cloud and its deliveries are refused anyway.
-				for _, c := range creds {
-					if err := at.install(cmd.Context(), c, callback); err != nil {
-						return fmt.Errorf("installing the webhook and deploy key on %s: %w", c.repository, err)
-					}
-					if c.replace {
-						b.WriteString(t.Muted.Render("  deleted this cloud's previous webhook and deploy key on "+c.repository.String()) + "\n")
-					}
-					b.WriteString(t.Muted.Render("  installed a webhook and a read-only deploy key on "+c.repository.String()) + "\n")
-				}
-				if relinking == keepHook {
-					b.WriteString(t.Muted.Render("  kept the webhooks and deploy keys already installed") + "\n")
-				}
 			}
+			b.WriteString(t.Muted.Render("  pending until the cloud proves the link") + "\n")
 
+			if out.Repositories, err = linkedTo(cmd.Context(), cl, bound.ProjectID); err != nil {
+				return err
+			}
 			if err := config.WriteLink(dir, out.Link); err != nil {
 				return err
 			}
 			if flagBool(cmd, "push") {
-				commit, err := at.push(cmd.Context(), dir, state[0])
+				if main.key.Host == "" {
+					return errors.New("--push pushes to the main repository, and none was linked here")
+				}
+				commit, err := at.push(cmd.Context(), dir, main)
 				if err != nil {
-					return fmt.Errorf("pushing %s: %w", keys[0], err)
+					return fmt.Errorf("pushing %s: %w", main.key, err)
 				}
 				out.Pushed = commit
-				b.WriteString(t.Muted.Render("  pushed "+commit+" to "+keys[0].String()) + "\n")
+				b.WriteString(t.Muted.Render("  pushed "+commit+" to "+main.key.String()) + "\n")
 			}
 			return emit(cmd, env, out, b.String())
 		},
 	}
 	addDir(cmd)
-	cmd.Flags().String("config-repo", "", "the configuration repository (clone URL or host/owner/name; default: git origin)")
-	cmd.Flags().StringArray("code-repo", nil, "a code repository the project builds; repeatable")
+	addProject(cmd)
 	cmd.Flags().Bool("create", false, "create the repositories that do not exist yet, in the namespace each one names")
 	cmd.Flags().Bool("public", false, "with --create, make the new repositories public (default private)")
-	cmd.Flags().Bool("push", false, "push this directory to the configuration repository once it is linked")
-	cmd.Flags().String("callback", "", "the webhook URL to install (default https://build.<cloud fqdn>/hook/<id>)")
+	cmd.Flags().Bool("push", false, "push this directory to the main repository once it is linked")
+	cmd.Flags().String("callback", "", "the webhook URL to install (default https://plm.<cloud fqdn>/hook/<id>)")
 	cmd.Flags().Bool("manual", false, "install nothing on the forge: print the webhooks and deploy keys to add by hand")
-	cmd.Flags().Bool("replace-hook", false, "when a repository already has this cloud's webhook, delete it and this cloud's deploy key and install new ones")
-	cmd.Flags().Bool("keep-hook", false, "when a repository already has this cloud's webhook, keep it and its stored credentials")
-	cmd.MarkFlagsMutuallyExclusive("replace-hook", "keep-hook")
 	return cmd
+}
+
+func unlinkCommand(env Env) *cobra.Command {
+	cmd := &cobra.Command{
+		Use:   "unlink <repository>",
+		Short: "unlink a repository from the project and remove its webhook and deploy key",
+		Long: "The main repository is unlinked last. auth drops the link and its credentials; this CLI then\n" +
+			"removes the webhook and deploy key it installed, with your forge credential. --manual removes\n" +
+			"nothing at the forge.",
+		Args: cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			keyer, err := keysFor(env)
+			if err != nil {
+				return err
+			}
+			k, err := repoKey(keyer, args[0])
+			if err != nil {
+				return err
+			}
+			cfg, name, _, cl, err := current(cmd, env)
+			if err != nil {
+				return err
+			}
+			bound, err := boundProject(cmd, cl)
+			if err != nil {
+				return err
+			}
+			callback, err := hookURL(cmd, cl, bound.ProjectID)
+			if err != nil {
+				return err
+			}
+			if _, err := cl.Orgs().UnlinkRepository(cmd.Context(), connect.NewRequest(&authv2.UnlinkRepositoryRequest{Project: bound.ProjectID, Repository: k.String()})); err != nil {
+				return fmt.Errorf("unlinking %s: %w", k, err)
+			}
+			t := theme(env)
+			text := t.Done("unlinked " + k.String())
+			if !flagBool(cmd, "manual") {
+				forges, err := forgesFor(env, callback)
+				if err != nil {
+					return err
+				}
+				at := &forgeWork{forges: forges, creds: forgeCreds{env: env, cfg: cfg, name: name, cl: cl, now: time.Now}, sessions: map[string]*forge.Session{}}
+				if err := at.uninstall(cmd.Context(), k, callback, deployKeyTitle(callback, bound.ProjectID)); err != nil {
+					return fmt.Errorf("removing the webhook and deploy key from %s: %w", k, err)
+				}
+				text += t.Muted.Render("  removed its webhook and deploy key") + "\n"
+			}
+			out := linkOutput{Link: *bound}
+			if out.Repositories, err = linkedTo(cmd.Context(), cl, bound.ProjectID); err != nil {
+				return err
+			}
+			if err := config.WriteLink(flagString(cmd, "dir"), out.Link); err != nil {
+				return err
+			}
+			return emit(cmd, env, out, text)
+		},
+	}
+	addDir(cmd)
+	addProject(cmd)
+	cmd.Flags().String("callback", "", "the webhook URL that was installed (default https://plm.<cloud fqdn>/hook/<id>)")
+	cmd.Flags().Bool("manual", false, "remove nothing at the forge")
+	return cmd
+}
+
+// boundProject is the project a command acts on, as auth knows it: --project, or
+// the directory's.
+func boundProject(cmd *cobra.Command, cl *api.Client) (*config.Link, error) {
+	id := flagString(cmd, "project")
+	l, err := config.ReadLink(flagString(cmd, "dir"))
+	switch {
+	case id != "" && (err != nil || l.ProjectID != id):
+		l = &config.Link{ProjectID: id, Profile: flagString(cmd, "profile")}
+	case err != nil:
+		return nil, err
+	}
+	p, err := cl.Orgs().GetProject(cmd.Context(), connect.NewRequest(&authv2.OrgProjectRequest{Id: l.ProjectID}))
+	if err != nil {
+		return nil, fmt.Errorf("project %s: %w", l.ProjectID, err)
+	}
+	l.Name = projectOut(p.Msg).path()
+	return l, nil
+}
+
+// linkedTo is a project's repositories, the main one first.
+func linkedTo(ctx context.Context, cl *api.Client, project string) ([]string, error) {
+	resp, err := cl.Orgs().ListLinks(ctx, connect.NewRequest(&authv2.ListLinksRequest{Project: project}))
+	if err != nil {
+		return nil, err
+	}
+	var out []string
+	for _, l := range resp.Msg.GetLinks() {
+		out = append(out, l.GetRepository())
+	}
+	return out, nil
 }
 
 // hookURL is where a forge delivers id's pushes: --callback, or the cloud's
@@ -243,7 +304,7 @@ func forgesFor(env Env, callback *url.URL) (*forge.Registry, error) {
 	return public.Registry(forge.Policy{AllowInsecureCallback: callback.Scheme == "http"})
 }
 
-// linkOutput is what link prints under -o json.
+// linkOutput is what link and unlink print under -o json.
 type linkOutput struct {
 	config.Link
 	Pushed  string          `json:"pushed,omitempty"`
@@ -268,12 +329,11 @@ type repoCreds struct {
 	replace bool
 }
 
-func newRepoCreds(k repokey.Key, callback *url.URL) (repoCreds, error) {
+func newRepoCreds(k repokey.Key, title string) (repoCreds, error) {
 	secret, err := forge.NewSecret()
 	if err != nil {
 		return repoCreds{}, err
 	}
-	title := deployKeyTitle(callback)
 	private, authz, err := newDeployKey(title + " " + k.String())
 	if err != nil {
 		return repoCreds{}, err
@@ -281,8 +341,11 @@ func newRepoCreds(k repokey.Key, callback *url.URL) (repoCreds, error) {
 	return repoCreds{repository: k, hook: secret, title: title, private: private, authz: authz}, nil
 }
 
-// deployKeyTitle names this cloud's deploy keys, so a relink finds its own.
-func deployKeyTitle(callback *url.URL) string { return "tau " + callback.Host }
+// deployKeyTitle names this cloud's deploy keys for one project, so a link finds
+// its own and two projects sharing a repository never touch each other's (D76).
+func deployKeyTitle(callback *url.URL, project string) string {
+	return "tau " + callback.Host + " " + project
+}
 
 // newDeployKey is an ed25519 key pair: the private half in OpenSSH PEM, the
 // public half as an authorized_keys line.
@@ -300,15 +363,6 @@ func newDeployKey(comment string) (private, authz string, err error) {
 		return "", "", err
 	}
 	return string(pem.EncodeToMemory(block)), strings.TrimSpace(string(ssh.MarshalAuthorizedKey(sshPub))), nil
-}
-
-// store puts the private halves on the cloud, through the same secret route
-// every other secret takes.
-func (c repoCreds) store(ctx context.Context, cl *api.Client, id string) error {
-	if err := cl.SetSecret(ctx, id, linkcreds.Environment, linkcreds.HookSecret(c.repository.String()), c.hook.Expose()); err != nil {
-		return err
-	}
-	return cl.SetSecret(ctx, id, linkcreds.Environment, linkcreds.DeployKey(c.repository.String()), []byte(c.private))
 }
 
 // manualFor is what would have been installed on each forge. The secret is the
@@ -332,43 +386,4 @@ func manualFor(forges *forge.Registry, creds []repoCreds, callback *url.URL) ([]
 		out = append(out, manualInstall{Repository: c.repository.String(), Webhook: callback.String(), Secret: wire, DeployKey: c.authz})
 	}
 	return out, nil
-}
-
-// relink is what to do about hooks a previous link installed.
-type relink int
-
-const (
-	freshLink   relink = iota // no repository has this cloud's hook
-	replaceHook               // delete them and install anew
-	keepHook                  // leave those repositories alone
-)
-
-// relinkDecision asks, at a terminal, whether to replace this cloud's hooks
-// found on the repositories; elsewhere it takes --replace-hook or --keep-hook
-// and refuses without one.
-func relinkDecision(cmd *cobra.Command, env Env, keys []repokey.Key, state []repoState) (relink, error) {
-	var with []string
-	for i, k := range keys {
-		if state[i].hooked {
-			with = append(with, k.String())
-		}
-	}
-	switch {
-	case len(with) == 0:
-		return freshLink, nil
-	case flagBool(cmd, "replace-hook"):
-		return replaceHook, nil
-	case flagBool(cmd, "keep-hook"):
-		return keepHook, nil
-	case prompting(cmd, env):
-		yes, err := env.Prompter.Confirm(fmt.Sprintf("%s already has this cloud's webhook from an earlier link. Delete it and its deploy key, and install new ones?", strings.Join(with, ", ")))
-		if err != nil {
-			return freshLink, err
-		}
-		if yes {
-			return replaceHook, nil
-		}
-		return keepHook, nil
-	}
-	return freshLink, fmt.Errorf("%s already has this cloud's webhook from an earlier link: pass --replace-hook to delete it and install new credentials, or --keep-hook to keep it", strings.Join(with, ", "))
 }

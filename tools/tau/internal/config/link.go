@@ -13,20 +13,28 @@ import (
 // relative to the directory.
 const LinkFile = ".tau/link.yaml"
 
-// Link is a project directory's binding to a cloud. The project id is
-// project.yaml's own — the cloud mints none — so this records only which cloud
-// profile it was linked on and which repositories the link claimed. It holds
-// no credential, so it may be committed or not as the developer likes.
+// Link is a project directory's binding to a cloud project: the project auth
+// issued (D69, D73), the profile it is on, and the repositories linked to it, the
+// main one first. It holds no credential, so it may be committed or not as the
+// developer likes.
 type Link struct {
-	ProjectID string   `yaml:"project_id" json:"project_id"`
-	Name      string   `yaml:"name" json:"name"`
-	Profile   string   `yaml:"profile,omitempty" json:"profile,omitempty"`
-	Config    string   `yaml:"config_repository_key" json:"config_repository_key"`
-	Code      []string `yaml:"code_repository_keys,omitempty" json:"code_repository_keys,omitempty"`
+	ProjectID string `yaml:"project_id" json:"project_id"`
+	// Name is the project's path, org/space/name.
+	Name         string   `yaml:"name" json:"name"`
+	Profile      string   `yaml:"profile,omitempty" json:"profile,omitempty"`
+	Repositories []string `yaml:"repositories,omitempty" json:"repositories,omitempty"`
 }
 
-// ErrNotLinked is a directory no `tau link` has run in.
-var ErrNotLinked = errors.New("this directory is not linked to a project: run `tau link`, or pass --project")
+// Main is the project's main repository, or empty before one is linked.
+func (l Link) Main() string {
+	if len(l.Repositories) == 0 {
+		return ""
+	}
+	return l.Repositories[0]
+}
+
+// ErrNotLinked is a directory no project was made or linked in.
+var ErrNotLinked = errors.New("this directory is not bound to a project: run `tau project create`, or pass --project")
 
 func ReadLink(dir string) (*Link, error) {
 	data, err := os.ReadFile(filepath.Join(dir, LinkFile))

@@ -41,6 +41,8 @@ type fakeAuth struct {
 	forgeExpires int64
 	renewed      int
 	now          func() int64
+	// orgs makes a signed-up user's personal org.
+	orgs *fakeBuild
 }
 
 type fakePending struct{ challenge, username string }
@@ -252,7 +254,7 @@ func (a *fakeAuth) Pasted(_ context.Context, req *connect.Request[authv2.PastedR
 }
 
 // SignUp makes an account, bringing the invite CreateInvite hands out.
-func (a *fakeAuth) SignUp(_ context.Context, req *connect.Request[authv2.SignUpRequest]) (*connect.Response[authv2.SignedIn], error) {
+func (a *fakeAuth) SignUp(ctx context.Context, req *connect.Request[authv2.SignUpRequest]) (*connect.Response[authv2.SignedIn], error) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	if req.Msg.GetInvite() != "taui_code" {
@@ -265,6 +267,11 @@ func (a *fakeAuth) SignUp(_ context.Context, req *connect.Request[authv2.SignUpR
 	}
 	u := &authv2.User{Id: "u-" + req.Msg.GetUsername(), Name: req.Msg.GetUsername(), Email: req.Msg.GetEmail(), Role: authv2.Role_ROLE_MEMBER}
 	a.users = append(a.users, u)
+	if a.orgs != nil {
+		if err := a.orgs.personal(ctx, u); err != nil {
+			return nil, err
+		}
+	}
 	return signed(a.issue(u)), nil
 }
 

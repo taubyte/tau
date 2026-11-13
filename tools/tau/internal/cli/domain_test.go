@@ -23,6 +23,6 @@ func TestDomainClaimPrintsTheTXTRecord(t *testing.T) {
 
 	require.Contains(t, x.run("domain", "claim", "--dir", x.dir).stderr, "a domain is required")
 	require.Contains(t, x.run("domain", "claim", "shop.example.com", "--project", "proj-other").stderr, "not found")
-	require.Contains(t, x.run("domain", "claim", "shop.example.com", "--dir", t.TempDir()).stderr, "not linked")
-	require.NotZero(t, x.run("domain", "claim", "shop.example.com", "--project", "proj-1", "--cloud", "::").code)
+	require.Contains(t, x.run("domain", "claim", "shop.example.com", "--dir", t.TempDir()).stderr, "not bound to a project")
+	require.NotZero(t, x.run("domain", "claim", "shop.example.com", "--project", "proj-1", "--plm", "::").code)
 }

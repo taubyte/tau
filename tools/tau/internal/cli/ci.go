@@ -52,9 +52,11 @@ func ciRunCommand(env Env) *cobra.Command {
 			if repo == "" {
 				l, err := config.ReadLink(dir)
 				if err != nil {
-					return fmt.Errorf("--repo is required outside a linked directory: %w", err)
+					return fmt.Errorf("--repo is required outside a bound directory: %w", err)
 				}
-				repo = l.Config
+				if repo = l.Main(); repo == "" {
+					return errors.New("--repo is required: the project has no repository linked yet")
+				}
 			}
 
 			branch := flagString(cmd, "branch")

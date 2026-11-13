@@ -134,6 +134,12 @@ func TestLinks(t *testing.T) {
 	l, err := ReadLink(dir)
 	require.NoError(t, err)
 	require.Equal(t, "p", l.ProjectID)
+	require.Empty(t, l.Main(), "no repository is linked yet")
+
+	require.NoError(t, WriteLink(dir, Link{ProjectID: "p", Name: "n", Repositories: []string{"github.com/a/main", "github.com/a/other"}}))
+	l, err = ReadLink(dir)
+	require.NoError(t, err)
+	require.Equal(t, "github.com/a/main", l.Main())
 
 	require.NoError(t, os.WriteFile(filepath.Join(dir, LinkFile), []byte("name: x\n"), 0o644))
 	_, err = ReadLink(dir)

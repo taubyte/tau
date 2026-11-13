@@ -2,6 +2,8 @@ package cli
 
 import (
 	"bytes"
+	"context"
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"flag"
@@ -11,6 +13,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -20,29 +23,30 @@ import (
 
 	"github.com/charmbracelet/bubbles/spinner"
 	tea "github.com/charmbracelet/bubbletea"
+	"github.com/samyfodil/musql/replication"
 	"github.com/stretchr/testify/require"
 	"google.golang.org/protobuf/encoding/protojson"
 
 	"github.com/taubyte/tau/pkg/forge"
 	"github.com/taubyte/tau/pkg/forge/fake"
+	authv2 "github.com/taubyte/tau/pkg/proto/gen/tau/auth/v2"
 	"github.com/taubyte/tau/pkg/proto/gen/tau/auth/v2/authv2connect"
 	plmv2 "github.com/taubyte/tau/pkg/proto/gen/tau/plm/v2"
+	"github.com/taubyte/tau/services/auth/orgs"
+	"github.com/taubyte/tau/services/auth/txn"
 	"github.com/taubyte/tau/services/plm/artifact"
 	"github.com/taubyte/tau/tools/tau/internal/config"
 )
 
 var update = flag.Bool("update", false, "rewrite the golden files")
 
-var mintedID = regexp.MustCompile(`Qm[1-9A-HJ-NP-Za-km-z]{44}`)
+var mintedID = regexp.MustCompile(`Qm[1-9A-HJ-NP-Za-km-z]{44}|[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[0-9a-f]{4}-[0-9a-f]{12}`)
 
 const goodToken = "tok-good"
 
 // forgeToken is the fake forge's good token: the one a forge sign-in hands
 // back to the CLI.
 var forgeToken = fake.New(fake.GitHubLike).TokenString()
-
-// takenID is a project id the fake plm service says somebody else claimed.
-const takenID = "QmTakenTakenTakenTakenTakenTakenTakenTakenTake"
 
 // fakeBuild is a fake plm service: the routes ingress.go mounts, answering
 // from memory, refusing any token but goodToken the way the real one does.
@@ -52,8 +56,6 @@ type fakeBuild struct {
 	byProj   map[string][]string
 	logs     map[string]string
 	secrets  map[string]map[string][]byte
-	created  []string
-	grants   [][3]string
 	fqdn     string
 	calls    []string
 	dropOnce bool
@@ -64,6 +66,12 @@ type fakeBuild struct {
 	pushed    func()
 	auth      *fakeAuth
 	srv       *httptest.Server
+
+	// orgs is auth's own orgs, projects and links, on a database of its own;
+	// people is the users given their personal org.
+	orgs   *orgs.Orgs
+	tables *txn.DB
+	people map[string]bool
 
 	// uploads makes this a development cloud that takes a build in.
 	uploads bool
@@ -112,9 +120,17 @@ func newFakeBuild(t *testing.T) *fakeBuild {
 		fqdn:    "cloud.example",
 	}
 	f.auth = newFakeAuth(func() int64 { return time.Now().Unix() })
+	db, err := replication.Open(t.Context(), filepath.Join(t.TempDir(), "auth.db"), replication.Leader(func() bool { return true }))
+	require.NoError(t, err)
+	t.Cleanup(func() { db.Close() })
+	f.tables = txn.New(db, "projects", slices.Concat(orgs.Schema, orgs.LinkSchema)...)
+	f.orgs = orgs.New(f.tables, wallClock{}, linkVault{f})
+	f.people = map[string]bool{}
+	f.auth.orgs = f
 	mux := http.NewServeMux()
 	mux.Handle(authv2connect.NewSessionServiceHandler(f.auth))
 	mux.Handle(authv2connect.NewUserServiceHandler(f.auth))
+	orgs.NewServer(f.orgs, orgCallers{f}, nil, nil, "").Mount(mux)
 	authed := func(h http.HandlerFunc) http.HandlerFunc {
 		return func(w http.ResponseWriter, r *http.Request) {
 			f.mu.Lock()
@@ -142,9 +158,12 @@ func newFakeBuild(t *testing.T) *fakeBuild {
 		}
 		ids, ok := f.byProj[r.PathValue("projectId")]
 		f.mu.Unlock()
-		if !ok {
+		if !ok && !f.made(r.Context(), r.PathValue("projectId")) {
 			denied(w)
 			return
+		}
+		if ids == nil {
+			ids = []string{}
 		}
 		json.NewEncoder(w).Encode(ids)
 	}))
@@ -301,39 +320,6 @@ func newFakeBuild(t *testing.T) *fakeBuild {
 		delete(f.secrets[secretKey(r)], r.PathValue("name"))
 		w.WriteHeader(http.StatusNoContent)
 	}))
-	mux.HandleFunc("POST /projects/{projectId}", authed(func(w http.ResponseWriter, r *http.Request) {
-		type hookBody struct {
-			Config string   `json:"config_repository_key"`
-			Code   []string `json:"code_repository_keys"`
-		}
-		var body hookBody
-		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
-			w.WriteHeader(http.StatusBadRequest)
-			return
-		}
-		id := r.PathValue("projectId")
-		if id == takenID {
-			w.WriteHeader(http.StatusConflict)
-			json.NewEncoder(w).Encode(map[string]string{"error": "auth: project id is already claimed: project " + id + " is already claimed by github.com/someone/else; generate a new id in project.yaml"})
-			return
-		}
-		f.mu.Lock()
-		f.created = append(f.created, id+"|"+body.Config+"|"+strings.Join(body.Code, ","))
-		f.byProj[id] = nil
-		f.mu.Unlock()
-		w.WriteHeader(http.StatusCreated)
-		json.NewEncoder(w).Encode(map[string]any{"id": id, "config_repository_key": body.Config, "code_repository_keys": body.Code})
-	}))
-	mux.HandleFunc("GET /projects", authed(func(w http.ResponseWriter, r *http.Request) {
-		f.mu.Lock()
-		defer f.mu.Unlock()
-		out := []map[string]any{}
-		for _, c := range f.created {
-			parts := strings.SplitN(c, "|", 3)
-			out = append(out, map[string]any{"id": parts[0], "config_repository_key": parts[1], "code_repository_keys": strings.Split(parts[2], ",")})
-		}
-		json.NewEncoder(w).Encode(out)
-	}))
 	mux.HandleFunc("GET /cloud", authed(func(w http.ResponseWriter, r *http.Request) {
 		if f.fqdn == "" {
 			w.WriteHeader(http.StatusServiceUnavailable)
@@ -434,47 +420,6 @@ func newFakeBuild(t *testing.T) *fakeBuild {
 			return
 		}
 		json.NewEncoder(w).Encode(map[string]string{"entry": "proj-1xx." + r.PathValue("fqdn"), "type": "txt", "token": "signed"})
-	}))
-	mux.HandleFunc("GET /projects/{projectId}/grants", authed(func(w http.ResponseWriter, r *http.Request) {
-		f.mu.Lock()
-		defer f.mu.Unlock()
-		if r.PathValue("projectId") != "proj-1" {
-			denied(w)
-			return
-		}
-		out := []map[string]any{}
-		for _, g := range f.grants {
-			out = append(out, map[string]any{"id": g[0], "user": g[1], "role": g[2], "by": "u-dev", "at": "2026-10-21T00:00:00Z"})
-		}
-		json.NewEncoder(w).Encode(out)
-	}))
-	mux.HandleFunc("POST /projects/{projectId}/grants", authed(func(w http.ResponseWriter, r *http.Request) {
-		type grantBody struct{ User, Role string }
-		var body grantBody
-		json.NewDecoder(r.Body).Decode(&body)
-		if body.Role == "emperor" {
-			w.WriteHeader(http.StatusBadRequest)
-			json.NewEncoder(w).Encode(map[string]string{"error": "not a role: emperor"})
-			return
-		}
-		f.mu.Lock()
-		defer f.mu.Unlock()
-		id := "g-" + strconv.Itoa(len(f.grants)+1)
-		f.grants = append(f.grants, [3]string{id, body.User, body.Role})
-		w.WriteHeader(http.StatusCreated)
-		json.NewEncoder(w).Encode(map[string]string{"id": id})
-	}))
-	mux.HandleFunc("DELETE /projects/{projectId}/grants/{grantId}", authed(func(w http.ResponseWriter, r *http.Request) {
-		f.mu.Lock()
-		defer f.mu.Unlock()
-		for i, g := range f.grants {
-			if g[0] == r.PathValue("grantId") {
-				f.grants = append(f.grants[:i], f.grants[i+1:]...)
-				w.WriteHeader(http.StatusNoContent)
-				return
-			}
-		}
-		denied(w)
 	}))
 	f.srv = httptest.NewServer(mux)
 	t.Cleanup(f.srv.Close)
@@ -790,7 +735,68 @@ func (x *tester) login() {
 
 func (x *tester) link(project string) {
 	x.t.Helper()
-	require.NoError(x.t, config.WriteLink(x.dir, config.Link{ProjectID: project, Name: "shop", Config: "github.com/acme/cfg", Code: []string{"github.com/acme/pay"}}))
+	require.NoError(x.t, config.WriteLink(x.dir, config.Link{ProjectID: project, Name: "dev/default/shop", Repositories: []string{"github.com/acme/cfg", "github.com/acme/pay"}}))
+}
+
+type wallClock struct{}
+
+func (wallClock) Now() time.Time { return time.Now() }
+
+// linkVault is the project link scopes a link's credentials go into, kept with
+// every other secret the fake holds.
+type linkVault struct{ f *fakeBuild }
+
+func (v linkVault) Set(_ context.Context, project, environment, name string, value []byte) error {
+	v.f.mu.Lock()
+	defer v.f.mu.Unlock()
+	if v.f.failSecrets {
+		return errors.New("the vault is down")
+	}
+	k := project + "/" + environment
+	if v.f.secrets[k] == nil {
+		v.f.secrets[k] = map[string][]byte{}
+	}
+	v.f.secrets[k][name] = value
+	return nil
+}
+
+func (v linkVault) Delete(_ context.Context, project, environment, name string) error {
+	v.f.mu.Lock()
+	defer v.f.mu.Unlock()
+	delete(v.f.secrets[project+"/"+environment], name)
+	return nil
+}
+
+// made is whether auth holds the project, which a fake plm knows with no jobs.
+func (f *fakeBuild) made(ctx context.Context, project string) bool {
+	var n int
+	return f.tables.QueryRowContext(ctx, `SELECT count(*) FROM projects WHERE id = ?`, project).Scan(&n) == nil && n > 0
+}
+
+// personal makes u's personal org, as signing up does.
+func (f *fakeBuild) personal(ctx context.Context, u *authv2.User) error {
+	f.mu.Lock()
+	known := f.people[u.GetId()]
+	f.people[u.GetId()] = true
+	f.mu.Unlock()
+	if known {
+		return nil
+	}
+	return f.tables.Write(ctx, func(tx *sql.Tx) error { return f.orgs.InsertPersonal(ctx, tx, u.GetId(), u.GetName()) })
+}
+
+// orgCallers is who an orgs call comes from, as the fake's sessions say, each user
+// given their personal org the first time, as signing up does.
+type orgCallers struct{ f *fakeBuild }
+
+func (c orgCallers) Caller(ctx context.Context, h http.Header) (string, error) {
+	c.f.auth.mu.Lock()
+	s, _, err := c.f.auth.caller(h)
+	c.f.auth.mu.Unlock()
+	if err != nil {
+		return "", err
+	}
+	return s.user.GetId(), c.f.personal(ctx, s.user)
 }
 
 // golden compares got against testdata/name.golden, rewriting it under -update.

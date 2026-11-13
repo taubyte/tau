@@ -110,9 +110,10 @@ func New(env Env) *cobra.Command {
 		loginCommand(env), signupCommand(env), logoutCommand(env), whoamiCommand(env), profilesCommand(env),
 		forgeCommand(env), usersCommand(env), tokensCommand(env),
 		initCommand(env), newCommand(env), validateCommand(env), viewsCommand(env),
-		linkCommand(env), projectsCommand(env), deployCommand(env), statusCommand(env),
+		projectCommand(env), projectsCommand(env), linkCommand(env), unlinkCommand(env), deployCommand(env), statusCommand(env),
 		jobsCommand(env), jobCommand(env), logsCommand(env), cancelCommand(env), retryCommand(env),
-		secretsCommand(env), grantsCommand(env), domainCommand(env),
+		secretsCommand(env), domainCommand(env),
+		orgCommand(env), spaceCommand(env), memberCommand(env), inviteCommand(env), invitationsCommand(env), acceptCommand(env), declineCommand(env),
 		buildCommand(env), ciCommand(env),
 	)
 	return root

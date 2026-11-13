@@ -277,45 +277,7 @@ func (c *Client) UnsetSecret(ctx context.Context, projectID, environment, name s
 	return c.json(ctx, http.MethodDelete, []string{"secrets", projectID, environment, name}, nil, nil)
 }
 
-// Project is a project linked on a cloud: project.yaml's id, the
-// configuration repository that claimed it, and the code repositories it
-// attaches.
-type Project struct {
-	ID     string   `json:"id"`
-	Config string   `json:"config_repository_key"`
-	Code   []string `json:"code_repository_keys"`
-}
-
-// LinkProject claims project.yaml's id on the cloud for a configuration
-// repository and attaches code repositories. An id another repository claimed
-// is a 409 whose message says so.
-func (c *Client) LinkProject(ctx context.Context, id, configKey string, codeKeys []string) (*Project, error) {
-	if codeKeys == nil {
-		codeKeys = []string{}
-	}
-	body, err := json.Marshal(map[string]any{
-		"config_repository_key": configKey,
-		"code_repository_keys":  codeKeys,
-	})
-	if err != nil {
-		return nil, err
-	}
-	var p Project
-	if err := c.json(ctx, http.MethodPost, []string{"projects", id}, bytes.NewReader(body), &p); err != nil {
-		return nil, err
-	}
-	return &p, nil
-}
-
-// Projects is every project the caller owns or holds a role on.
-func (c *Client) Projects(ctx context.Context) ([]Project, error) {
-	var out []Project
-	err := c.json(ctx, http.MethodGet, []string{"projects"}, nil, &out)
-	return out, err
-}
-
-// Fqdn is the name the cloud serves under; its plm service is
-// build.<fqdn>.
+// Fqdn is the name the cloud's generated zone is under, which plm reports.
 func (c *Client) Fqdn(ctx context.Context) (string, error) {
 	type domainAnswer struct {
 		Fqdn string `json:"fqdn"`
@@ -328,41 +290,6 @@ func (c *Client) Fqdn(ctx context.Context) (string, error) {
 		return "", errors.New("the cloud named no fqdn")
 	}
 	return out.Fqdn, nil
-}
-
-// Grant is one role an owner gave a tau user on a project.
-type Grant struct {
-	ID   string    `json:"id"`
-	User string    `json:"user"`
-	Role string    `json:"role"`
-	By   string    `json:"by"`
-	At   time.Time `json:"at"`
-}
-
-// Grants lists a project's grants; owners only.
-func (c *Client) Grants(ctx context.Context, projectID string) ([]Grant, error) {
-	var out []Grant
-	err := c.json(ctx, http.MethodGet, []string{"projects", projectID, "grants"}, nil, &out)
-	return out, err
-}
-
-// GrantRole gives user role on a project and returns the grant's id.
-func (c *Client) GrantRole(ctx context.Context, projectID, user, role string) (string, error) {
-	body, err := json.Marshal(map[string]string{"user": user, "role": role})
-	if err != nil {
-		return "", err
-	}
-	type domainAnswer struct {
-		ID string `json:"id"`
-	}
-	var out domainAnswer
-	err = c.json(ctx, http.MethodPost, []string{"projects", projectID, "grants"}, bytes.NewReader(body), &out)
-	return out.ID, err
-}
-
-// Revoke withdraws one grant.
-func (c *Client) Revoke(ctx context.Context, projectID, grantID string) error {
-	return c.json(ctx, http.MethodDelete, []string{"projects", projectID, "grants", grantID}, nil, nil)
 }
 
 // DomainClaim is the TXT record that proves a custom domain is a project's.

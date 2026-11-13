@@ -37,7 +37,7 @@ func initCommand(env Env) *cobra.Command {
 			for _, w := range written {
 				b.WriteString("  " + t.Muted.Render(w) + "\n")
 			}
-			b.WriteString(t.Muted.Render("next: `tau validate`, then `tau link` it to a cloud") + "\n")
+			b.WriteString(t.Muted.Render("next: `tau validate`, then `tau project create` on a cloud and `tau link` its repositories") + "\n")
 			return emit(cmd, env, map[string]any{"name": name, "dir": dir, "written": written}, b.String())
 		},
 	}
