@@ -572,6 +572,10 @@ func (o *Orgs) SetRole(ctx context.Context, caller, orgName, spaceName, username
 		if err != nil {
 			return err
 		}
+		// A personal org's one member, in it and in its spaces, never changes.
+		if sc.org.personal() {
+			return ErrPersonal
+		}
 		user, err := userNamed(ctx, tx, username)
 		if err != nil {
 			return err
@@ -608,6 +612,10 @@ func (o *Orgs) RemoveMember(ctx context.Context, caller, orgName, spaceName, use
 		sc, err := scopeOf(ctx, tx, caller, orgName, spaceName)
 		if err != nil {
 			return err
+		}
+		// A personal org's one member, in it and in its spaces, never changes.
+		if sc.org.personal() {
+			return ErrPersonal
 		}
 		user, err := userNamed(ctx, tx, username)
 		if err != nil {

@@ -2,7 +2,6 @@ package hosted
 
 import (
 	"context"
-	"errors"
 	"sync"
 	"testing"
 	"time"
@@ -27,7 +26,7 @@ func (v *memVault) Get(_ context.Context, n string) ([]byte, error) {
 	defer v.mu.Unlock()
 	b, ok := v.m[n]
 	if !ok {
-		return nil, errors.New("not set")
+		return nil, secrets.ErrNotSet
 	}
 	return b, nil
 }
@@ -50,7 +49,9 @@ func TestTheClaimRouteSeamSaysWhatIsMalformed(t *testing.T) {
 	h := p.Host()
 	db, err := kvdbmock.New().New(nil, "cm", 0)
 	require.NoError(t, err)
-	svc, err := cm.Open(h, db, cm.Config{Certificate: cm.CertificateConfig{Zone: "tau.example"}}, cm.WithVault(&memVault{m: map[string][]byte{}}))
+	domainKey, err := cm.NewDomainKey()
+	require.NoError(t, err)
+	svc, err := cm.Open(h, db, cm.Config{Certificate: cm.CertificateConfig{Zone: "tau.example"}}, cm.WithVault(&memVault{m: map[string][]byte{cm.DomainSecret: domainKey}}))
 	require.NoError(t, err)
 
 	d, err := cm.NewDomains(h, beside{svc})
