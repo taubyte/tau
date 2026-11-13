@@ -104,14 +104,14 @@ func TestTheFirstLinkIsTheMainRepositoryAndEachKeepsItsOwnCredentials(t *testing
 	require.NotZero(t, l.Linked)
 	require.Zero(t, l.Proven, "a link is pending until forge proves it")
 
-	code, err := o.LinkRepository(ctx, "u1", p.ID, codeRepo, []byte("hook2"), "")
+	code, err := o.LinkRepository(ctx, "u1", p.ID, codeRepo, []byte("hook2"), "deploy")
 	require.NoError(t, err)
 	require.False(t, code.Main)
 
 	require.Equal(t, []byte("hook"), v.values[vaultKey(p.ID, linkcreds.Environment, linkcreds.HookSecret(shopRepo))])
 	require.Equal(t, []byte("deploy"), v.values[vaultKey(p.ID, linkcreds.Environment, linkcreds.DeployKey(shopRepo))])
 	require.Equal(t, []byte("hook2"), v.values[vaultKey(p.ID, linkcreds.Environment, linkcreds.HookSecret(codeRepo))])
-	require.NotContains(t, v.values, vaultKey(p.ID, linkcreds.Environment, linkcreds.DeployKey(codeRepo)), "a repository cloned with no key has none")
+	require.Equal(t, []byte("deploy"), v.values[vaultKey(p.ID, linkcreds.Environment, linkcreds.DeployKey(codeRepo))])
 
 	ls, err := o.Links(ctx, "u1", p.ID)
 	require.NoError(t, err)
@@ -204,7 +204,7 @@ func TestTheMainRepositoryIsUnlinkedLast(t *testing.T) {
 	require.NoError(t, err)
 	require.Empty(t, ls)
 
-	l, err := o.LinkRepository(ctx, "u1", p.ID, codeRepo, []byte("hook"), "")
+	l, err := o.LinkRepository(ctx, "u1", p.ID, codeRepo, []byte("hook"), "deploy")
 	require.NoError(t, err)
 	require.True(t, l.Main, "with every link gone, the next is the main one")
 }
@@ -214,7 +214,7 @@ func TestTheMainRepositoryIsUnlinkedLast(t *testing.T) {
 func TestUnlinkingAgainFinishesAnUnlinkTheVaultTook(t *testing.T) {
 	ctx := t.Context()
 	o, v, p := acmeShop(t)
-	_, err := o.LinkRepository(ctx, "u1", p.ID, shopRepo, []byte("hook"), "")
+	_, err := o.LinkRepository(ctx, "u1", p.ID, shopRepo, []byte("hook"), "deploy")
 	require.NoError(t, err)
 	clear(v.values)
 
@@ -228,13 +228,15 @@ func TestALinkNamesARepositoryAndCarriesItsHookSecret(t *testing.T) {
 	ctx := t.Context()
 	o, v, p := acmeShop(t)
 	for _, key := range []string{"", "github.com", "https://github.com/acme/shop", "github.com/acme/../shop", "github.com//shop"} {
-		_, err := o.LinkRepository(ctx, "u1", p.ID, key, []byte("hook"), "")
+		_, err := o.LinkRepository(ctx, "u1", p.ID, key, []byte("hook"), "deploy")
 		require.ErrorIs(t, err, ErrInvalid, key)
 		require.ErrorIs(t, o.UnlinkRepository(ctx, "u1", p.ID, key), ErrInvalid, key)
 	}
 	_, err := o.LinkRepository(ctx, "u1", p.ID, shopRepo, nil, "deploy")
 	require.ErrorIs(t, err, ErrInvalid)
-	_, err = o.LinkRepository(ctx, "u1", "no-such-project", shopRepo, []byte("hook"), "")
+	_, err = o.LinkRepository(ctx, "u1", p.ID, shopRepo, []byte("hook"), "")
+	require.ErrorIs(t, err, ErrInvalid, "a link carries its deploy key")
+	_, err = o.LinkRepository(ctx, "u1", "no-such-project", shopRepo, []byte("hook"), "deploy")
 	require.ErrorIs(t, err, ErrNotFound)
 	require.Empty(t, v.keys())
 }
@@ -254,7 +256,7 @@ func TestAVaultThatFailsLeavesTheLinksAsTheyWere(t *testing.T) {
 	require.Empty(t, ls)
 
 	v.fail = nil
-	_, err = o.LinkRepository(ctx, "u1", p.ID, shopRepo, []byte("hook"), "")
+	_, err = o.LinkRepository(ctx, "u1", p.ID, shopRepo, []byte("hook"), "deploy")
 	require.NoError(t, err)
 	v.fail = down
 	_, err = o.LinkRepository(ctx, "u1", p.ID, codeRepo, []byte("hook"), "deploy")
@@ -297,7 +299,7 @@ func TestADeployKeyTheVaultRefusesLeavesNoLink(t *testing.T) {
 func TestNoLinkIsReadOrWrittenBeforeTheTablesAreMade(t *testing.T) {
 	ctx := t.Context()
 	o := openOrgs(t)
-	_, err := o.LinkRepository(ctx, "u1", "p", shopRepo, []byte("hook"), "")
+	_, err := o.LinkRepository(ctx, "u1", "p", shopRepo, []byte("hook"), "deploy")
 	require.ErrorIs(t, err, ErrNotFound)
 	require.ErrorIs(t, o.UnlinkRepository(ctx, "u1", "p", shopRepo), ErrNotFound)
 	_, err = o.Links(ctx, "u1", "p")
@@ -307,11 +309,11 @@ func TestNoLinkIsReadOrWrittenBeforeTheTablesAreMade(t *testing.T) {
 func TestEveryLinkCallFailsWithTheDatabase(t *testing.T) {
 	ctx := t.Context()
 	o, _, p := acmeShop(t)
-	_, err := o.LinkRepository(ctx, "u1", p.ID, shopRepo, []byte("hook"), "")
+	_, err := o.LinkRepository(ctx, "u1", p.ID, shopRepo, []byte("hook"), "deploy")
 	require.NoError(t, err)
 	require.NoError(t, o.db.Close())
 
-	_, err = o.LinkRepository(ctx, "u1", p.ID, codeRepo, []byte("hook"), "")
+	_, err = o.LinkRepository(ctx, "u1", p.ID, codeRepo, []byte("hook"), "deploy")
 	require.Error(t, err)
 	require.NotErrorIs(t, err, ErrNotFound)
 	require.Error(t, o.UnlinkRepository(ctx, "u1", p.ID, shopRepo))
@@ -332,12 +334,12 @@ func TestLinksOverTheWire(t *testing.T) {
 	require.True(t, l.Msg.GetMain())
 	require.Equal(t, "github.com", l.Msg.GetHost())
 	require.Zero(t, l.Msg.GetProvenUnix())
-	_, err = c.LinkRepository(ctx, as("u1", &authv2.LinkRepositoryRequest{Project: p.ID, Repository: codeRepo, HookSecret: []byte("hook")}))
+	_, err = c.LinkRepository(ctx, as("u1", &authv2.LinkRepositoryRequest{Project: p.ID, Repository: codeRepo, HookSecret: []byte("hook"), DeployKey: "deploy"}))
 	require.NoError(t, err)
 
-	_, err = c.LinkRepository(ctx, as("u1", &authv2.LinkRepositoryRequest{Project: p.ID, Repository: shopRepo, HookSecret: []byte("hook")}))
+	_, err = c.LinkRepository(ctx, as("u1", &authv2.LinkRepositoryRequest{Project: p.ID, Repository: shopRepo, HookSecret: []byte("hook"), DeployKey: "deploy"}))
 	require.Equal(t, connect.CodeAlreadyExists, code(err))
-	_, err = c.LinkRepository(ctx, as("u2", &authv2.LinkRepositoryRequest{Project: p.ID, Repository: "github.com/acme/x", HookSecret: []byte("hook")}))
+	_, err = c.LinkRepository(ctx, as("u2", &authv2.LinkRepositoryRequest{Project: p.ID, Repository: "github.com/acme/x", HookSecret: []byte("hook"), DeployKey: "deploy"}))
 	require.Equal(t, connect.CodePermissionDenied, code(err))
 	_, err = c.LinkRepository(ctx, as("u1", &authv2.LinkRepositoryRequest{Project: p.ID, Repository: "nope"}))
 	require.Equal(t, connect.CodeInvalidArgument, code(err))
@@ -369,11 +371,11 @@ func TestTheCloudsServicesReadLinksByProjectOrRepository(t *testing.T) {
 	require.NoError(t, err)
 	require.Empty(t, none, "before the tables are made there is nothing")
 
-	_, err = o.LinkRepository(ctx, "u1", p.ID, shopRepo, []byte("a"), "")
+	_, err = o.LinkRepository(ctx, "u1", p.ID, shopRepo, []byte("a"), "deploy")
 	require.NoError(t, err)
-	_, err = o.LinkRepository(ctx, "u1", p.ID, codeRepo, []byte("a"), "")
+	_, err = o.LinkRepository(ctx, "u1", p.ID, codeRepo, []byte("a"), "deploy")
 	require.NoError(t, err)
-	_, err = o.LinkRepository(ctx, "u1", other.ID, shopRepo, []byte("b"), "")
+	_, err = o.LinkRepository(ctx, "u1", other.ID, shopRepo, []byte("b"), "deploy")
 	require.NoError(t, err)
 
 	repos := func(ls []Link) []string {

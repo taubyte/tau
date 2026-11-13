@@ -189,8 +189,7 @@ message LinkRepositoryRequest {
   string project = 1;
   string repository = 2;
   bytes hook_secret = 3;
-  // deploy_key is the private half, OpenSSH PEM; empty for a repository cloned
-  // with none.
+  // deploy_key is the private half, OpenSSH PEM.
   string deploy_key = 4;
 }
 

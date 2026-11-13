@@ -121,8 +121,8 @@ func (o *Orgs) LinkRepository(ctx context.Context, caller, projectID, key string
 	if err != nil {
 		return Link{}, err
 	}
-	if len(hookSecret) == 0 {
-		return Link{}, fmt.Errorf("%w: a link carries its webhook's secret", ErrInvalid)
+	if len(hookSecret) == 0 || deployKey == "" {
+		return Link{}, fmt.Errorf("%w: a link carries its webhook's secret and its deploy key", ErrInvalid)
 	}
 	if ok, err := o.ready(ctx); err != nil {
 		return Link{}, err
@@ -136,10 +136,8 @@ func (o *Orgs) LinkRepository(ctx context.Context, caller, projectID, key string
 	if err := o.vault.Set(ctx, projectID, linkcreds.Environment, linkcreds.HookSecret(k.String()), hookSecret); err != nil {
 		return Link{}, err
 	}
-	if deployKey != "" {
-		if err := o.vault.Set(ctx, projectID, linkcreds.Environment, linkcreds.DeployKey(k.String()), []byte(deployKey)); err != nil {
-			return Link{}, err
-		}
+	if err := o.vault.Set(ctx, projectID, linkcreds.Environment, linkcreds.DeployKey(k.String()), []byte(deployKey)); err != nil {
+		return Link{}, err
 	}
 	out := Link{Project: projectID, Repository: k.String(), Host: k.Host, LinkedBy: caller, Linked: o.now()}
 	err = o.write(ctx, func(tx *sql.Tx) error {

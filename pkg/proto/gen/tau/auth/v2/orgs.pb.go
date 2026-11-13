@@ -1585,8 +1585,7 @@ type LinkRepositoryRequest struct {
 	Project    string                 `protobuf:"bytes,1,opt,name=project,proto3" json:"project,omitempty"`
 	Repository string                 `protobuf:"bytes,2,opt,name=repository,proto3" json:"repository,omitempty"`
 	HookSecret []byte                 `protobuf:"bytes,3,opt,name=hook_secret,json=hookSecret,proto3" json:"hook_secret,omitempty"`
-	// deploy_key is the private half, OpenSSH PEM; empty for a repository cloned
-	// with none.
+	// deploy_key is the private half, OpenSSH PEM.
 	DeployKey     string `protobuf:"bytes,4,opt,name=deploy_key,json=deployKey,proto3" json:"deploy_key,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
