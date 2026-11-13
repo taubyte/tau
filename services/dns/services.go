@@ -13,9 +13,10 @@ import (
 // label under tau.<cloud>.
 //
 // The addresses are the nodes reporting the service in discovery. A known service
-// nobody reports is SERVFAIL: unserved is not absent. A label that is no service is
-// NXDOMAIN, unless the generated names share the zone, where it may be a project's
-// label and carries on to them.
+// nobody reports is SERVFAIL: unserved is not absent. Any other name under the zone
+// is NXDOMAIN, since nothing but a service and its ACME challenge (answered before)
+// is ever named there, unless it is under the generated names' zone, where it may be
+// a project's and carries on to them.
 
 // Services is the zone the cloud's services are named under and the services that
 // may be.
@@ -52,12 +53,12 @@ func (s *Service) answerService(reply *dns.Msg, name string, q dns.Question) boo
 		return false
 	}
 	label, ok := strings.CutSuffix(name, "."+svc.Zone)
-	if !ok || label == "" || strings.Contains(label, ".") {
+	if !ok || label == "" {
 		return false
 	}
-	if !slices.Contains(svc.Names, label) {
-		if s.opts.generated != nil && s.opts.generated.Zone == svc.Zone {
-			return false // possibly a project label: see the file doc
+	if strings.Contains(label, ".") || !slices.Contains(svc.Names, label) {
+		if g := s.opts.generated; g != nil && (name == g.Zone || strings.HasSuffix(name, "."+g.Zone)) {
+			return false // possibly a project's: see the file doc
 		}
 		reply.Rcode = dns.RcodeNameError
 		return true

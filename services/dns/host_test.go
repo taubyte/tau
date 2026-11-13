@@ -171,13 +171,15 @@ func TestACloudIssuingNothingAnswersNoChallenge(t *testing.T) {
 	require.NotNil(t, s.opts.generated)
 }
 
+// A node that knows no generated zone answers no generated name, and still names
+// the cloud's services under tau.<cloud>, which the zone has no part in (D108).
 func TestANodeWithNoZoneAnswersNoGeneratedName(t *testing.T) {
 	mn := peertest.Net(t)
 	s := New()
 	t.Cleanup(func() { s.Close() })
 	require.NoError(t, s.Start(t.Context(), newNode(t, mn, builders, names{"build"})))
 	require.Nil(t, s.opts.generated)
-	require.Nil(t, s.opts.services)
+	require.Equal(t, &Services{Zone: "tau.dns-test", Names: []string{"build"}}, s.opts.services)
 	require.Nil(t, s.opts.zones, "no worker beside it, so no authored records")
 }
 

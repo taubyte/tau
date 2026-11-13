@@ -11,15 +11,16 @@ import (
 
 	"github.com/taubyte/tau/instance"
 	nodeDream "github.com/taubyte/tau/instance/dream"
+	"github.com/taubyte/tau/services/cm"
 )
 
+// The cloud's services are named under tau.<cloud> (D108), the cloud being the one
+// dream names.
 func TestAServiceIsResolvedByNameToTheNodeRunningIt(t *testing.T) {
-	const cloud = "tau.dream.test"
-
 	u, err := nodeDream.Start(t.Context(), t.Name(), nodeDream.Config{
 		Copies: 2,
 		Configure: func(index int, c *instance.Config) {
-			c.CloudFqdn = cloud
+			c.CloudFqdn = "tau.dream.test"
 			if index > 0 {
 				c.Services = []string{instance.Stats, instance.PLM}
 			}
@@ -29,6 +30,7 @@ func TestAServiceIsResolvedByNameToTheNodeRunningIt(t *testing.T) {
 	t.Cleanup(u.Close)
 
 	ask := asking(t, nodeOf(t, u, u.Pids()[0]))
+	cloud := cm.ServicesZone(u.Name())
 	name := instance.PLM + "." + cloud
 
 	var reply *dns.Msg

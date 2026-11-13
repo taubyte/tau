@@ -69,11 +69,25 @@ func TestAnUnknownLabelBesideGeneratedNamesIsAProjectLabel(t *testing.T) {
 func TestNamesThatAreNotOneLabelUnderTheZoneAreNotServices(t *testing.T) {
 	r := serving("build", builders.nodes["build"]...)
 	s := servicesService(t, r)
-	// The apex, a name two labels down, and a name outside are routed as any
-	// other name, which nothing reports.
-	for _, name := range []string{"tau.example.io", "x.build.tau.example.io", "build.example.io"} {
+	// The apex and a name outside are routed as any other name, which nothing
+	// reports.
+	for _, name := range []string{"tau.example.io", "build.example.io"} {
 		require.Equal(t, dns.RcodeServerFailure, s.Answer(query(name, dns.TypeA)).Rcode, name)
 	}
+	// Below a service nothing is named: absent, not unserved.
+	require.Equal(t, dns.RcodeNameError, s.Answer(query("x.build.tau.example.io", dns.TypeA)).Rcode)
+}
+
+// Generated names in a zone under the services' are the generated answerer's,
+// however deep.
+func TestGeneratedNamesUnderTheServicesZoneAreTheirs(t *testing.T) {
+	r := serving("build", builders.nodes["build"]...)
+	r.nodes["gateway"] = gateways.nodes["gateway"]
+	s := servicesService(t, r, withGenerated(Generated{Zone: "g.tau.example.io", Hosts: fakeHosts{published: map[string]bool{"api.p1.g.tau.example.io": true}}, Service: "gateway"}))
+
+	require.Len(t, s.Answer(query("api.p1.g.tau.example.io", dns.TypeA)).Answer, 2)
+	require.Equal(t, dns.RcodeNameError, s.Answer(query("x.build.tau.example.io", dns.TypeA)).Rcode)
+	require.Equal(t, dns.RcodeNameError, s.Answer(query("nope.tau.example.io", dns.TypeA)).Rcode)
 }
 
 func TestAServicesZoneNeedsBothParts(t *testing.T) {
