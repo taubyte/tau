@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -31,12 +32,12 @@ func openDB(t *testing.T, writes bool) *txn.DB {
 	db, err := replication.Open(t.Context(), filepath.Join(t.TempDir(), "orgs.db"), replication.Leader(func() bool { return writes }))
 	require.NoError(t, err)
 	t.Cleanup(func() { db.Close() })
-	return txn.New(db, "projects", Schema...)
+	return txn.New(db, "projects", slices.Concat(Schema, LinkSchema)...)
 }
 
 func openOrgs(t *testing.T) *Orgs {
 	t.Helper()
-	return New(openDB(t, true), &ticking{at: time.Unix(1_800_000_000, 0)})
+	return New(openDB(t, true), &ticking{at: time.Unix(1_800_000_000, 0)}, &memVault{})
 }
 
 // people signs each user up: a personal org named after them.
@@ -441,7 +442,7 @@ func TestAnOrgIsDeletedByItsOwnerOnceItHoldsNoProject(t *testing.T) {
 func TestEveryCallFailsWithTheDatabase(t *testing.T) {
 	ctx := t.Context()
 	db := openDB(t, true)
-	o := New(db, &ticking{})
+	o := New(db, &ticking{}, &memVault{})
 	people(t, o, "u1")
 	_, err := o.CreateOrg(ctx, "u1", "acme")
 	require.NoError(t, err)
@@ -480,7 +481,7 @@ func TestEveryCallFailsWithTheDatabase(t *testing.T) {
 	_, err = o.Project(ctx, "u1", ProjectRef{ID: "x"})
 	require.Error(t, err)
 
-	fresh := New(txn.New(db.DB, "projects", Schema...), &ticking{})
+	fresh := New(txn.New(db.DB, "projects", Schema...), &ticking{}, &memVault{})
 	_, err = fresh.Orgs(ctx, "u1")
 	require.Error(t, err, "a database that cannot say whether it has tables answered nothing")
 	_, err = fresh.CreateOrg(ctx, "u1", "acme")

@@ -74,6 +74,14 @@ const (
 	OrgServiceListProjectsProcedure = "/tau.auth.v2.OrgService/ListProjects"
 	// OrgServiceGetProjectProcedure is the fully-qualified name of the OrgService's GetProject RPC.
 	OrgServiceGetProjectProcedure = "/tau.auth.v2.OrgService/GetProject"
+	// OrgServiceLinkRepositoryProcedure is the fully-qualified name of the OrgService's LinkRepository
+	// RPC.
+	OrgServiceLinkRepositoryProcedure = "/tau.auth.v2.OrgService/LinkRepository"
+	// OrgServiceUnlinkRepositoryProcedure is the fully-qualified name of the OrgService's
+	// UnlinkRepository RPC.
+	OrgServiceUnlinkRepositoryProcedure = "/tau.auth.v2.OrgService/UnlinkRepository"
+	// OrgServiceListLinksProcedure is the fully-qualified name of the OrgService's ListLinks RPC.
+	OrgServiceListLinksProcedure = "/tau.auth.v2.OrgService/ListLinks"
 )
 
 // OrgServiceClient is a client for the tau.auth.v2.OrgService service.
@@ -95,6 +103,13 @@ type OrgServiceClient interface {
 	CreateProject(context.Context, *connect.Request[v2.CreateProjectRequest]) (*connect.Response[v2.OrgProject], error)
 	ListProjects(context.Context, *connect.Request[v2.ListOrgProjectsRequest]) (*connect.Response[v2.ListOrgProjectsResponse], error)
 	GetProject(context.Context, *connect.Request[v2.OrgProjectRequest]) (*connect.Response[v2.OrgProject], error)
+	// LinkRepository links one repository to a project, which takes admin in the
+	// project's space. The first is the project's main repository.
+	LinkRepository(context.Context, *connect.Request[v2.LinkRepositoryRequest]) (*connect.Response[v2.RepositoryLink], error)
+	// UnlinkRepository removes a link and its credentials. The main repository is
+	// unlinked last.
+	UnlinkRepository(context.Context, *connect.Request[v2.UnlinkRepositoryRequest]) (*connect.Response[v2.Empty], error)
+	ListLinks(context.Context, *connect.Request[v2.ListLinksRequest]) (*connect.Response[v2.ListLinksResponse], error)
 }
 
 // NewOrgServiceClient constructs a client for the tau.auth.v2.OrgService service. By default, it
@@ -204,6 +219,24 @@ func NewOrgServiceClient(httpClient connect.HTTPClient, baseURL string, opts ...
 			connect.WithSchema(orgServiceMethods.ByName("GetProject")),
 			connect.WithClientOptions(opts...),
 		),
+		linkRepository: connect.NewClient[v2.LinkRepositoryRequest, v2.RepositoryLink](
+			httpClient,
+			baseURL+OrgServiceLinkRepositoryProcedure,
+			connect.WithSchema(orgServiceMethods.ByName("LinkRepository")),
+			connect.WithClientOptions(opts...),
+		),
+		unlinkRepository: connect.NewClient[v2.UnlinkRepositoryRequest, v2.Empty](
+			httpClient,
+			baseURL+OrgServiceUnlinkRepositoryProcedure,
+			connect.WithSchema(orgServiceMethods.ByName("UnlinkRepository")),
+			connect.WithClientOptions(opts...),
+		),
+		listLinks: connect.NewClient[v2.ListLinksRequest, v2.ListLinksResponse](
+			httpClient,
+			baseURL+OrgServiceListLinksProcedure,
+			connect.WithSchema(orgServiceMethods.ByName("ListLinks")),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
@@ -225,6 +258,9 @@ type orgServiceClient struct {
 	createProject     *connect.Client[v2.CreateProjectRequest, v2.OrgProject]
 	listProjects      *connect.Client[v2.ListOrgProjectsRequest, v2.ListOrgProjectsResponse]
 	getProject        *connect.Client[v2.OrgProjectRequest, v2.OrgProject]
+	linkRepository    *connect.Client[v2.LinkRepositoryRequest, v2.RepositoryLink]
+	unlinkRepository  *connect.Client[v2.UnlinkRepositoryRequest, v2.Empty]
+	listLinks         *connect.Client[v2.ListLinksRequest, v2.ListLinksResponse]
 }
 
 // CreateOrg calls tau.auth.v2.OrgService.CreateOrg.
@@ -307,6 +343,21 @@ func (c *orgServiceClient) GetProject(ctx context.Context, req *connect.Request[
 	return c.getProject.CallUnary(ctx, req)
 }
 
+// LinkRepository calls tau.auth.v2.OrgService.LinkRepository.
+func (c *orgServiceClient) LinkRepository(ctx context.Context, req *connect.Request[v2.LinkRepositoryRequest]) (*connect.Response[v2.RepositoryLink], error) {
+	return c.linkRepository.CallUnary(ctx, req)
+}
+
+// UnlinkRepository calls tau.auth.v2.OrgService.UnlinkRepository.
+func (c *orgServiceClient) UnlinkRepository(ctx context.Context, req *connect.Request[v2.UnlinkRepositoryRequest]) (*connect.Response[v2.Empty], error) {
+	return c.unlinkRepository.CallUnary(ctx, req)
+}
+
+// ListLinks calls tau.auth.v2.OrgService.ListLinks.
+func (c *orgServiceClient) ListLinks(ctx context.Context, req *connect.Request[v2.ListLinksRequest]) (*connect.Response[v2.ListLinksResponse], error) {
+	return c.listLinks.CallUnary(ctx, req)
+}
+
 // OrgServiceHandler is an implementation of the tau.auth.v2.OrgService service.
 type OrgServiceHandler interface {
 	CreateOrg(context.Context, *connect.Request[v2.CreateOrgRequest]) (*connect.Response[v2.Org], error)
@@ -326,6 +377,13 @@ type OrgServiceHandler interface {
 	CreateProject(context.Context, *connect.Request[v2.CreateProjectRequest]) (*connect.Response[v2.OrgProject], error)
 	ListProjects(context.Context, *connect.Request[v2.ListOrgProjectsRequest]) (*connect.Response[v2.ListOrgProjectsResponse], error)
 	GetProject(context.Context, *connect.Request[v2.OrgProjectRequest]) (*connect.Response[v2.OrgProject], error)
+	// LinkRepository links one repository to a project, which takes admin in the
+	// project's space. The first is the project's main repository.
+	LinkRepository(context.Context, *connect.Request[v2.LinkRepositoryRequest]) (*connect.Response[v2.RepositoryLink], error)
+	// UnlinkRepository removes a link and its credentials. The main repository is
+	// unlinked last.
+	UnlinkRepository(context.Context, *connect.Request[v2.UnlinkRepositoryRequest]) (*connect.Response[v2.Empty], error)
+	ListLinks(context.Context, *connect.Request[v2.ListLinksRequest]) (*connect.Response[v2.ListLinksResponse], error)
 }
 
 // NewOrgServiceHandler builds an HTTP handler from the service implementation. It returns the path
@@ -431,6 +489,24 @@ func NewOrgServiceHandler(svc OrgServiceHandler, opts ...connect.HandlerOption) 
 		connect.WithSchema(orgServiceMethods.ByName("GetProject")),
 		connect.WithHandlerOptions(opts...),
 	)
+	orgServiceLinkRepositoryHandler := connect.NewUnaryHandler(
+		OrgServiceLinkRepositoryProcedure,
+		svc.LinkRepository,
+		connect.WithSchema(orgServiceMethods.ByName("LinkRepository")),
+		connect.WithHandlerOptions(opts...),
+	)
+	orgServiceUnlinkRepositoryHandler := connect.NewUnaryHandler(
+		OrgServiceUnlinkRepositoryProcedure,
+		svc.UnlinkRepository,
+		connect.WithSchema(orgServiceMethods.ByName("UnlinkRepository")),
+		connect.WithHandlerOptions(opts...),
+	)
+	orgServiceListLinksHandler := connect.NewUnaryHandler(
+		OrgServiceListLinksProcedure,
+		svc.ListLinks,
+		connect.WithSchema(orgServiceMethods.ByName("ListLinks")),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/tau.auth.v2.OrgService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case OrgServiceCreateOrgProcedure:
@@ -465,6 +541,12 @@ func NewOrgServiceHandler(svc OrgServiceHandler, opts ...connect.HandlerOption) 
 			orgServiceListProjectsHandler.ServeHTTP(w, r)
 		case OrgServiceGetProjectProcedure:
 			orgServiceGetProjectHandler.ServeHTTP(w, r)
+		case OrgServiceLinkRepositoryProcedure:
+			orgServiceLinkRepositoryHandler.ServeHTTP(w, r)
+		case OrgServiceUnlinkRepositoryProcedure:
+			orgServiceUnlinkRepositoryHandler.ServeHTTP(w, r)
+		case OrgServiceListLinksProcedure:
+			orgServiceListLinksHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -536,4 +618,16 @@ func (UnimplementedOrgServiceHandler) ListProjects(context.Context, *connect.Req
 
 func (UnimplementedOrgServiceHandler) GetProject(context.Context, *connect.Request[v2.OrgProjectRequest]) (*connect.Response[v2.OrgProject], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("tau.auth.v2.OrgService.GetProject is not implemented"))
+}
+
+func (UnimplementedOrgServiceHandler) LinkRepository(context.Context, *connect.Request[v2.LinkRepositoryRequest]) (*connect.Response[v2.RepositoryLink], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("tau.auth.v2.OrgService.LinkRepository is not implemented"))
+}
+
+func (UnimplementedOrgServiceHandler) UnlinkRepository(context.Context, *connect.Request[v2.UnlinkRepositoryRequest]) (*connect.Response[v2.Empty], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("tau.auth.v2.OrgService.UnlinkRepository is not implemented"))
+}
+
+func (UnimplementedOrgServiceHandler) ListLinks(context.Context, *connect.Request[v2.ListLinksRequest]) (*connect.Response[v2.ListLinksResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("tau.auth.v2.OrgService.ListLinks is not implemented"))
 }

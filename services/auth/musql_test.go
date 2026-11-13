@@ -169,7 +169,7 @@ func TestTwoSidesThatWroteApartConverge(t *testing.T) {
 	ctx := t.Context()
 	var met atomic.Bool
 	dbs, _ := sidesOf(t, 2, &met)
-	sides := []*orgs.Orgs{orgs.New(dbs[0].tables, wallClock{}), orgs.New(dbs[1].tables, wallClock{})}
+	sides := []*orgs.Orgs{orgs.New(dbs[0].tables, wallClock{}, nil), orgs.New(dbs[1].tables, wallClock{}, nil)}
 
 	err := personal(ctx, dbs[0], "u1", "alice")
 	require.NoError(t, err)
@@ -302,6 +302,6 @@ func countOrgs(ctx context.Context, t *testing.T, o *orgs.Orgs) int {
 // personal makes user's personal org in db, as making their account does.
 func personal(ctx context.Context, db *authDB, user, username string) error {
 	return db.tables.Write(ctx, func(tx *sql.Tx) error {
-		return orgs.New(db.tables, wallClock{}).InsertPersonal(ctx, tx, user, username)
+		return orgs.New(db.tables, wallClock{}, nil).InsertPersonal(ctx, tx, user, username)
 	})
 }

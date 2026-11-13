@@ -1,0 +1,241 @@
+package orgs
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"fmt"
+
+	"github.com/taubyte/tau/pkg/git/repokey"
+	"github.com/taubyte/tau/pkg/linkcreds"
+	"github.com/taubyte/tau/services/secrets"
+)
+
+// A repository is linked to a project one at a time, the project's main repository
+// first (D65, D73). The client installs the webhook and the deploy key at the git
+// host and hands auth their secret halves, which auth keeps in the project's link
+// scope of the vault under names carrying the repository, so two projects sharing
+// one never touch each other's (D54, D76). A link builds nothing until forge proves
+// it (D55, D90). Linking and unlinking take admin in the project's space (D81).
+
+var (
+	ErrLinked     = errors.New("orgs: the repository is already linked to the project")
+	ErrMainLinked = errors.New("orgs: the main repository is unlinked last")
+)
+
+// Link is a repository linked to a project.
+type Link struct {
+	Project    string
+	Repository string
+	Host       string
+	Main       bool
+	LinkedBy   string
+	Linked     int64
+	// Proven is when forge proved the link; zero while it is pending.
+	Proven int64
+}
+
+// Vault is the project's link scope of the vault, where a link's credentials are
+// kept.
+type Vault interface {
+	Set(ctx context.Context, project, environment, name string, value []byte) error
+	Delete(ctx context.Context, project, environment, name string) error
+}
+
+// LinkSchema makes the links' table.
+var LinkSchema = []string{
+	`CREATE TABLE IF NOT EXISTS repository_links (
+		project_id TEXT NOT NULL,
+		repository TEXT NOT NULL,
+		host TEXT NOT NULL,
+		main INTEGER NOT NULL,
+		linked INTEGER NOT NULL,
+		linked_by TEXT NOT NULL,
+		proven INTEGER NOT NULL,
+		PRIMARY KEY (project_id, repository)
+	)`,
+	`CREATE INDEX IF NOT EXISTS repository_links_repository ON repository_links (repository)`,
+}
+
+// repository is the canonical key a link is kept under.
+func repository(key string) (repokey.Key, error) {
+	k, err := repokey.Parse("https://" + repokey.Normalise(key))
+	if err != nil || k.String() != repokey.Normalise(key) {
+		return repokey.Key{}, fmt.Errorf("%w: %q is not a repository key, host/owner/name", ErrInvalid, key)
+	}
+	return k, nil
+}
+
+// projectFor is a project and the role that applies to caller in its space, or
+// ErrNotFound when the caller holds none there.
+func projectFor(ctx context.Context, q query, caller, projectID string) (Role, error) {
+	var orgID, spaceID string
+	err := q.QueryRowContext(ctx, `SELECT s.org_id, s.id FROM projects p JOIN spaces s ON s.id = p.space_id WHERE p.id = ?`, projectID).Scan(&orgID, &spaceID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return None, ErrNotFound
+	}
+	if err != nil {
+		return None, err
+	}
+	r, err := applies(ctx, q, orgID, spaceID, caller)
+	if err != nil {
+		return None, err
+	}
+	if r == None {
+		return None, ErrNotFound
+	}
+	return r, nil
+}
+
+func linksOf(ctx context.Context, q query, projectID string) (int, error) {
+	var n int
+	err := q.QueryRowContext(ctx, `SELECT count(*) FROM repository_links WHERE project_id = ?`, projectID).Scan(&n)
+	return n, err
+}
+
+// linkable says whether caller may link repository to the project, and whether it
+// would be the main one.
+func linkable(ctx context.Context, q query, caller, projectID, repository string) (main bool, err error) {
+	r, err := projectFor(ctx, q, caller, projectID)
+	if err != nil {
+		return false, err
+	}
+	if err := atLeast(r, Admin); err != nil {
+		return false, err
+	}
+	var linked int
+	if err := q.QueryRowContext(ctx, `SELECT count(*) FROM repository_links WHERE project_id = ? AND repository = ?`, projectID, repository).Scan(&linked); err != nil {
+		return false, err
+	}
+	if linked > 0 {
+		return false, ErrLinked
+	}
+	n, err := linksOf(ctx, q, projectID)
+	return n == 0, err
+}
+
+// LinkRepository links repository to a project, keeping its hook secret and deploy
+// key in the vault. The link is pending until forge proves it.
+func (o *Orgs) LinkRepository(ctx context.Context, caller, projectID, key string, hookSecret []byte, deployKey string) (Link, error) {
+	k, err := repository(key)
+	if err != nil {
+		return Link{}, err
+	}
+	if len(hookSecret) == 0 {
+		return Link{}, fmt.Errorf("%w: a link carries its webhook's secret", ErrInvalid)
+	}
+	if ok, err := o.ready(ctx); err != nil {
+		return Link{}, err
+	} else if !ok {
+		return Link{}, ErrNotFound
+	}
+	// Nothing reaches the vault for a caller who may not link here.
+	if _, err := linkable(ctx, o.db, caller, projectID, k.String()); err != nil {
+		return Link{}, err
+	}
+	if err := o.vault.Set(ctx, projectID, linkcreds.Environment, linkcreds.HookSecret(k.String()), hookSecret); err != nil {
+		return Link{}, err
+	}
+	if deployKey != "" {
+		if err := o.vault.Set(ctx, projectID, linkcreds.Environment, linkcreds.DeployKey(k.String()), []byte(deployKey)); err != nil {
+			return Link{}, err
+		}
+	}
+	out := Link{Project: projectID, Repository: k.String(), Host: k.Host, LinkedBy: caller, Linked: o.now()}
+	err = o.write(ctx, func(tx *sql.Tx) error {
+		main, err := linkable(ctx, tx, caller, projectID, out.Repository)
+		if err != nil {
+			return err
+		}
+		out.Main = main
+		_, err = tx.ExecContext(ctx, `INSERT INTO repository_links (project_id, repository, host, main, linked, linked_by, proven) VALUES (?, ?, ?, ?, ?, ?, 0)`,
+			out.Project, out.Repository, out.Host, out.Main, out.Linked, out.LinkedBy)
+		return err
+	})
+	return out, err
+}
+
+// unlinkable says whether caller may unlink repository from the project: the main
+// repository goes last.
+func unlinkable(ctx context.Context, q query, caller, projectID, repository string) error {
+	r, err := projectFor(ctx, q, caller, projectID)
+	if err != nil {
+		return err
+	}
+	if err := atLeast(r, Admin); err != nil {
+		return err
+	}
+	var main bool
+	err = q.QueryRowContext(ctx, `SELECT main FROM repository_links WHERE project_id = ? AND repository = ?`, projectID, repository).Scan(&main)
+	if errors.Is(err, sql.ErrNoRows) {
+		return ErrNotFound
+	}
+	if err != nil || !main {
+		return err
+	}
+	n, err := linksOf(ctx, q, projectID)
+	if err != nil {
+		return err
+	}
+	if n > 1 {
+		return ErrMainLinked
+	}
+	return nil
+}
+
+// UnlinkRepository removes a link and its credentials from the vault.
+func (o *Orgs) UnlinkRepository(ctx context.Context, caller, projectID, key string) error {
+	k, err := repository(key)
+	if err != nil {
+		return err
+	}
+	if ok, err := o.ready(ctx); err != nil {
+		return err
+	} else if !ok {
+		return ErrNotFound
+	}
+	if err := unlinkable(ctx, o.db, caller, projectID, k.String()); err != nil {
+		return err
+	}
+	// The credentials go first: a link left without them fails as unlinked would,
+	// and unlinking it again finishes the job.
+	for _, name := range []string{linkcreds.HookSecret(k.String()), linkcreds.DeployKey(k.String())} {
+		if err := o.vault.Delete(ctx, projectID, linkcreds.Environment, name); err != nil && !errors.Is(err, secrets.ErrNotSet) {
+			return err
+		}
+	}
+	return o.write(ctx, func(tx *sql.Tx) error {
+		if err := unlinkable(ctx, tx, caller, projectID, k.String()); err != nil {
+			return err
+		}
+		_, err := tx.ExecContext(ctx, `DELETE FROM repository_links WHERE project_id = ? AND repository = ?`, projectID, k.String())
+		return err
+	})
+}
+
+// Links is a project's links, the main repository first, for a caller who may see
+// the project.
+func (o *Orgs) Links(ctx context.Context, caller, projectID string) ([]Link, error) {
+	if ok, err := o.ready(ctx); err != nil {
+		return nil, err
+	} else if !ok {
+		return nil, ErrNotFound
+	}
+	if _, err := projectFor(ctx, o.db, caller, projectID); err != nil {
+		return nil, err
+	}
+	rows, err := o.db.QueryContext(ctx, `SELECT project_id, repository, host, main, linked_by, linked, proven FROM repository_links WHERE project_id = ? ORDER BY main DESC, repository`, projectID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []Link
+	for rows.Next() {
+		var l Link
+		if err := rows.Scan(&l.Project, &l.Repository, &l.Host, &l.Main, &l.LinkedBy, &l.Linked, &l.Proven); err != nil {
+			return nil, err
+		}
+		out = append(out, l)
+	}
+	return out, rows.Err()
+}

@@ -75,7 +75,7 @@ func openDB(ctx context.Context, root string, groups raft.Groups, h host.Host, p
 		return nil, errors.Join(fmt.Errorf("auth: opening its database's group: %w", err), db.Close())
 	}
 	q.cluster = group
-	tables := txn.New(db, "users", append(slices.Clone(accountsSchema), orgs.Schema...)...)
+	tables := txn.New(db, "users", slices.Concat(accountsSchema, orgs.Schema, orgs.LinkSchema)...)
 	return &authDB{db: db, tables: tables, group: group, quorum: q, sync: ms}, nil
 }
 

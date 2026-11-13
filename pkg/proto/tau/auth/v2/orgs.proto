@@ -168,6 +168,45 @@ message OrgProjectRequest {
   string name = 4;
 }
 
+// RepositoryLink is a repository linked to a project (D54, D73). A project's first link is
+// its main repository. A link builds nothing until forge proves it (D55, D90).
+message RepositoryLink {
+  string project = 1;
+  // repository is the normalised repository key: host, then its path.
+  string repository = 2;
+  string host = 3;
+  bool main = 4;
+  string linked_by = 5;
+  int64 linked_unix = 6;
+  // proven_unix is when forge proved the link, zero while it is pending.
+  int64 proven_unix = 7;
+}
+
+// LinkRepositoryRequest carries what the client installed at the git host: the
+// webhook's secret and the deploy key's private half, which auth keeps in the
+// project's link scope of the vault (D54, D76).
+message LinkRepositoryRequest {
+  string project = 1;
+  string repository = 2;
+  bytes hook_secret = 3;
+  // deploy_key is the private half, OpenSSH PEM; empty for a repository cloned
+  // with none.
+  string deploy_key = 4;
+}
+
+message UnlinkRepositoryRequest {
+  string project = 1;
+  string repository = 2;
+}
+
+message ListLinksRequest {
+  string project = 1;
+}
+
+message ListLinksResponse {
+  repeated RepositoryLink links = 1;
+}
+
 // OrgService is orgs and what is in them. Every call carries a tau token. A write
 // is made by the auth node leading the orgs database; any other sends it there.
 service OrgService {
@@ -192,4 +231,12 @@ service OrgService {
   rpc CreateProject(CreateProjectRequest) returns (OrgProject);
   rpc ListProjects(ListOrgProjectsRequest) returns (ListOrgProjectsResponse);
   rpc GetProject(OrgProjectRequest) returns (OrgProject);
+
+  // LinkRepository links one repository to a project, which takes admin in the
+  // project's space. The first is the project's main repository.
+  rpc LinkRepository(LinkRepositoryRequest) returns (RepositoryLink);
+  // UnlinkRepository removes a link and its credentials. The main repository is
+  // unlinked last.
+  rpc UnlinkRepository(UnlinkRepositoryRequest) returns (Empty);
+  rpc ListLinks(ListLinksRequest) returns (ListLinksResponse);
 }

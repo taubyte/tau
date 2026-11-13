@@ -114,11 +114,11 @@ func wire(err error) error {
 		return connect.NewError(connect.CodeInvalidArgument, err)
 	case errors.Is(err, ErrNotFound):
 		return connect.NewError(connect.CodeNotFound, err)
-	case errors.Is(err, ErrTaken), errors.Is(err, ErrMember):
+	case errors.Is(err, ErrTaken), errors.Is(err, ErrMember), errors.Is(err, ErrLinked):
 		return connect.NewError(connect.CodeAlreadyExists, err)
 	case errors.Is(err, ErrForbidden):
 		return connect.NewError(connect.CodePermissionDenied, err)
-	case errors.Is(err, ErrPersonal), errors.Is(err, ErrNotEmpty), errors.Is(err, ErrLastOwner), errors.Is(err, ErrLastSpace):
+	case errors.Is(err, ErrPersonal), errors.Is(err, ErrNotEmpty), errors.Is(err, ErrLastOwner), errors.Is(err, ErrLastSpace), errors.Is(err, ErrMainLinked):
 		return connect.NewError(connect.CodeFailedPrecondition, err)
 	// The leader that has not yet applied all before it, and a node that stopped
 	// leading mid-write: both are a write to try again.
@@ -145,6 +145,10 @@ func invitationToWire(in Invitation) *authv2.Invitation {
 		Id: in.ID, Org: in.Org, Space: in.Space, User: in.User, Username: in.Username,
 		Role: authv2.OrgRole(in.Role), InvitedBy: in.By, CreatedUnix: in.Created / 1e9,
 	}
+}
+
+func linkToWire(l Link) *authv2.RepositoryLink {
+	return &authv2.RepositoryLink{Project: l.Project, Repository: l.Repository, Host: l.Host, Main: l.Main, LinkedBy: l.LinkedBy, LinkedUnix: l.Linked, ProvenUnix: l.Proven}
 }
 
 func projectToWire(p Project) *authv2.OrgProject {
@@ -268,5 +272,26 @@ func (h handler) GetProject(ctx context.Context, req *connect.Request[authv2.Org
 	return read(ctx, h.s, req, func(caller string) (*authv2.OrgProject, error) {
 		p, err := h.s.orgs.Project(ctx, caller, ProjectRef{ID: req.Msg.GetId(), Org: req.Msg.GetOrg(), Space: req.Msg.GetSpace(), Name: req.Msg.GetName()})
 		return projectToWire(p), err
+	})
+}
+
+func (h handler) LinkRepository(ctx context.Context, req *connect.Request[authv2.LinkRepositoryRequest]) (*connect.Response[authv2.RepositoryLink], error) {
+	return write(ctx, h.s, req, authv2connect.OrgServiceClient.LinkRepository, func(caller string) (*authv2.RepositoryLink, error) {
+		m := req.Msg
+		l, err := h.s.orgs.LinkRepository(ctx, caller, m.GetProject(), m.GetRepository(), m.GetHookSecret(), m.GetDeployKey())
+		return linkToWire(l), err
+	})
+}
+
+func (h handler) UnlinkRepository(ctx context.Context, req *connect.Request[authv2.UnlinkRepositoryRequest]) (*connect.Response[authv2.Empty], error) {
+	return write(ctx, h.s, req, authv2connect.OrgServiceClient.UnlinkRepository, func(caller string) (*authv2.Empty, error) {
+		return &authv2.Empty{}, h.s.orgs.UnlinkRepository(ctx, caller, req.Msg.GetProject(), req.Msg.GetRepository())
+	})
+}
+
+func (h handler) ListLinks(ctx context.Context, req *connect.Request[authv2.ListLinksRequest]) (*connect.Response[authv2.ListLinksResponse], error) {
+	return read(ctx, h.s, req, func(caller string) (*authv2.ListLinksResponse, error) {
+		ls, err := h.s.orgs.Links(ctx, caller, req.Msg.GetProject())
+		return &authv2.ListLinksResponse{Links: wireAll(ls, linkToWire)}, err
 	})
 }

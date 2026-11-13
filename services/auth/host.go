@@ -78,7 +78,7 @@ func (s *Service) Start(ctx context.Context, h service.Host) (err error) {
 		return err
 	}
 	s.tables = s.db.tables
-	s.orgs = orgs.New(s.tables, clock{s})
+	s.orgs = orgs.New(s.tables, clock{s}, vault)
 	s.orgServer = orgs.NewServer(s.orgs, callers{s}, s.db.group, s.host, Protocol)
 	if err := s.serve(ctx); err != nil {
 		return err

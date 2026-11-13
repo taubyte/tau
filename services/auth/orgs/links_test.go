@@ -1,0 +1,354 @@
+package orgs
+
+import (
+	"context"
+	"errors"
+	"maps"
+	"slices"
+	"testing"
+	"time"
+
+	"connectrpc.com/connect"
+	"github.com/stretchr/testify/require"
+
+	"github.com/taubyte/tau/pkg/linkcreds"
+	authv2 "github.com/taubyte/tau/pkg/proto/gen/tau/auth/v2"
+	"github.com/taubyte/tau/services/secrets"
+)
+
+// memVault is the project link scopes of a vault, in memory, failing every write
+// with fail when it is set.
+type memVault struct {
+	values map[string][]byte
+	fail   error
+}
+
+func vaultKey(project, environment, name string) string {
+	return project + "/" + environment + "/" + name
+}
+
+func (v *memVault) Set(_ context.Context, project, environment, name string, value []byte) error {
+	if v.fail != nil {
+		return v.fail
+	}
+	if v.values == nil {
+		v.values = map[string][]byte{}
+	}
+	v.values[vaultKey(project, environment, name)] = value
+	return nil
+}
+
+func (v *memVault) Delete(_ context.Context, project, environment, name string) error {
+	if v.fail != nil {
+		return v.fail
+	}
+	k := vaultKey(project, environment, name)
+	if _, ok := v.values[k]; !ok {
+		return secrets.ErrNotSet
+	}
+	delete(v.values, k)
+	return nil
+}
+
+func (v *memVault) keys() []string { return slices.Sorted(maps.Keys(v.values)) }
+
+func credentials(project, repository string) []string {
+	return []string{
+		vaultKey(project, linkcreds.Environment, linkcreds.DeployKey(repository)),
+		vaultKey(project, linkcreds.Environment, linkcreds.HookSecret(repository)),
+	}
+}
+
+// member makes user a member of acme, or of one of its spaces, with role.
+func member(t *testing.T, o *Orgs, user, space string, role Role) {
+	t.Helper()
+	in, err := o.Invite(t.Context(), "u1", "acme", space, user+"-name", role)
+	require.NoError(t, err)
+	_, err = o.Accept(t.Context(), user, in.ID)
+	require.NoError(t, err)
+}
+
+// acmeShop is the org acme, owned by u1, with the project shop in its default
+// space.
+func acmeShop(t *testing.T) (*Orgs, *memVault, Project) {
+	t.Helper()
+	v := &memVault{}
+	o := New(openDB(t, true), &ticking{at: time.Unix(1_800_000_000, 0)}, v)
+	people(t, o, "u1", "u2", "u3", "u4")
+	_, err := o.CreateOrg(t.Context(), "u1", "acme")
+	require.NoError(t, err)
+	p, err := o.CreateProject(t.Context(), "u1", "acme", "", "shop")
+	require.NoError(t, err)
+	return o, v, p
+}
+
+const (
+	shopRepo = "github.com/acme/shop"
+	codeRepo = "github.com/acme/shop-code"
+)
+
+// The first repository linked is the project's main one; each link keeps its
+// credentials under the repository's own names in the project's link scope, and is
+// pending until forge proves it.
+func TestTheFirstLinkIsTheMainRepositoryAndEachKeepsItsOwnCredentials(t *testing.T) {
+	ctx := t.Context()
+	o, v, p := acmeShop(t)
+
+	l, err := o.LinkRepository(ctx, "u1", p.ID, "GitHub.com/Acme/Shop/", []byte("hook"), "deploy")
+	require.NoError(t, err)
+	require.Equal(t, Link{Project: p.ID, Repository: shopRepo, Host: "github.com", Main: true, LinkedBy: "u1", Linked: l.Linked}, l)
+	require.NotZero(t, l.Linked)
+	require.Zero(t, l.Proven, "a link is pending until forge proves it")
+
+	code, err := o.LinkRepository(ctx, "u1", p.ID, codeRepo, []byte("hook2"), "")
+	require.NoError(t, err)
+	require.False(t, code.Main)
+
+	require.Equal(t, []byte("hook"), v.values[vaultKey(p.ID, linkcreds.Environment, linkcreds.HookSecret(shopRepo))])
+	require.Equal(t, []byte("deploy"), v.values[vaultKey(p.ID, linkcreds.Environment, linkcreds.DeployKey(shopRepo))])
+	require.Equal(t, []byte("hook2"), v.values[vaultKey(p.ID, linkcreds.Environment, linkcreds.HookSecret(codeRepo))])
+	require.NotContains(t, v.values, vaultKey(p.ID, linkcreds.Environment, linkcreds.DeployKey(codeRepo)), "a repository cloned with no key has none")
+
+	ls, err := o.Links(ctx, "u1", p.ID)
+	require.NoError(t, err)
+	require.Equal(t, []string{shopRepo, codeRepo}, names(ls, func(l Link) string { return l.Repository }))
+	require.True(t, ls[0].Main)
+}
+
+// One repository may belong to several projects, each with its own credentials.
+func TestARepositoryLinkedToTwoProjectsKeepsTwoSetsOfCredentials(t *testing.T) {
+	ctx := t.Context()
+	o, v, p := acmeShop(t)
+	other, err := o.CreateProject(ctx, "u1", "acme", "", "admin")
+	require.NoError(t, err)
+
+	_, err = o.LinkRepository(ctx, "u1", p.ID, shopRepo, []byte("a"), "ka")
+	require.NoError(t, err)
+	l, err := o.LinkRepository(ctx, "u1", other.ID, shopRepo, []byte("b"), "kb")
+	require.NoError(t, err)
+	require.True(t, l.Main, "each project has its own main repository")
+	require.Equal(t, slices.Sorted(slices.Values(append(credentials(p.ID, shopRepo), credentials(other.ID, shopRepo)...))), v.keys())
+
+	require.NoError(t, o.UnlinkRepository(ctx, "u1", other.ID, shopRepo))
+	require.Equal(t, credentials(p.ID, shopRepo), v.keys(), "unlinking from one project left the other's credentials alone")
+}
+
+// A relink is refused until it is decided what it does, and nothing reaches the
+// vault for it.
+func TestARepositoryIsLinkedToAProjectOnce(t *testing.T) {
+	ctx := t.Context()
+	o, v, p := acmeShop(t)
+	_, err := o.LinkRepository(ctx, "u1", p.ID, shopRepo, []byte("hook"), "deploy")
+	require.NoError(t, err)
+
+	_, err = o.LinkRepository(ctx, "u1", p.ID, "github.com/ACME/shop", []byte("other"), "other")
+	require.ErrorIs(t, err, ErrLinked)
+	require.Equal(t, []byte("hook"), v.values[vaultKey(p.ID, linkcreds.Environment, linkcreds.HookSecret(shopRepo))])
+}
+
+// Linking and unlinking take admin in the project's space; a member below sees the
+// links, and someone outside does not learn the project exists. Nothing reaches the
+// vault for a caller refused.
+func TestLinkingTakesAdminInTheProjectsSpace(t *testing.T) {
+	ctx := t.Context()
+	o, v, p := acmeShop(t)
+	member(t, o, "u2", "", Contributor)
+	member(t, o, "u3", "default", Admin)
+
+	_, err := o.LinkRepository(ctx, "u2", p.ID, shopRepo, []byte("hook"), "deploy")
+	require.ErrorIs(t, err, ErrForbidden)
+	_, err = o.LinkRepository(ctx, "u4", p.ID, shopRepo, []byte("hook"), "deploy")
+	require.ErrorIs(t, err, ErrNotFound)
+	require.Empty(t, v.keys())
+
+	_, err = o.LinkRepository(ctx, "u3", p.ID, shopRepo, []byte("hook"), "deploy")
+	require.NoError(t, err, "an admin of the space links, with no role in the org")
+
+	ls, err := o.Links(ctx, "u2", p.ID)
+	require.NoError(t, err)
+	require.Len(t, ls, 1)
+	_, err = o.Links(ctx, "u4", p.ID)
+	require.ErrorIs(t, err, ErrNotFound)
+
+	require.ErrorIs(t, o.UnlinkRepository(ctx, "u2", p.ID, shopRepo), ErrForbidden)
+	require.ErrorIs(t, o.UnlinkRepository(ctx, "u4", p.ID, shopRepo), ErrNotFound)
+	require.Len(t, v.keys(), 2)
+	require.NoError(t, o.UnlinkRepository(ctx, "u3", p.ID, shopRepo))
+	require.Empty(t, v.keys())
+}
+
+// The main repository is unlinked after every other; unlinking removes the
+// repository's credentials.
+func TestTheMainRepositoryIsUnlinkedLast(t *testing.T) {
+	ctx := t.Context()
+	o, v, p := acmeShop(t)
+	_, err := o.LinkRepository(ctx, "u1", p.ID, shopRepo, []byte("hook"), "deploy")
+	require.NoError(t, err)
+	_, err = o.LinkRepository(ctx, "u1", p.ID, codeRepo, []byte("hook"), "deploy")
+	require.NoError(t, err)
+
+	require.ErrorIs(t, o.UnlinkRepository(ctx, "u1", p.ID, shopRepo), ErrMainLinked)
+	require.Len(t, v.keys(), 4, "a refused unlink removed no credential")
+
+	require.NoError(t, o.UnlinkRepository(ctx, "u1", p.ID, codeRepo))
+	require.Equal(t, credentials(p.ID, shopRepo), v.keys())
+	require.ErrorIs(t, o.UnlinkRepository(ctx, "u1", p.ID, codeRepo), ErrNotFound)
+
+	require.NoError(t, o.UnlinkRepository(ctx, "u1", p.ID, shopRepo))
+	require.Empty(t, v.keys())
+	ls, err := o.Links(ctx, "u1", p.ID)
+	require.NoError(t, err)
+	require.Empty(t, ls)
+
+	l, err := o.LinkRepository(ctx, "u1", p.ID, codeRepo, []byte("hook"), "")
+	require.NoError(t, err)
+	require.True(t, l.Main, "with every link gone, the next is the main one")
+}
+
+// A link left without its credentials, by an unlink the vault took and the
+// database did not, is unlinked by unlinking it again.
+func TestUnlinkingAgainFinishesAnUnlinkTheVaultTook(t *testing.T) {
+	ctx := t.Context()
+	o, v, p := acmeShop(t)
+	_, err := o.LinkRepository(ctx, "u1", p.ID, shopRepo, []byte("hook"), "")
+	require.NoError(t, err)
+	clear(v.values)
+
+	require.NoError(t, o.UnlinkRepository(ctx, "u1", p.ID, shopRepo))
+	ls, err := o.Links(ctx, "u1", p.ID)
+	require.NoError(t, err)
+	require.Empty(t, ls)
+}
+
+func TestALinkNamesARepositoryAndCarriesItsHookSecret(t *testing.T) {
+	ctx := t.Context()
+	o, v, p := acmeShop(t)
+	for _, key := range []string{"", "github.com", "https://github.com/acme/shop", "github.com/acme/../shop", "github.com//shop"} {
+		_, err := o.LinkRepository(ctx, "u1", p.ID, key, []byte("hook"), "")
+		require.ErrorIs(t, err, ErrInvalid, key)
+		require.ErrorIs(t, o.UnlinkRepository(ctx, "u1", p.ID, key), ErrInvalid, key)
+	}
+	_, err := o.LinkRepository(ctx, "u1", p.ID, shopRepo, nil, "deploy")
+	require.ErrorIs(t, err, ErrInvalid)
+	_, err = o.LinkRepository(ctx, "u1", "no-such-project", shopRepo, []byte("hook"), "")
+	require.ErrorIs(t, err, ErrNotFound)
+	require.Empty(t, v.keys())
+}
+
+// A vault that refuses a write leaves no link behind; one that refuses a delete
+// leaves the link, to be unlinked again.
+func TestAVaultThatFailsLeavesTheLinksAsTheyWere(t *testing.T) {
+	ctx := t.Context()
+	o, v, p := acmeShop(t)
+	down := errors.New("vault down")
+
+	v.fail = down
+	_, err := o.LinkRepository(ctx, "u1", p.ID, shopRepo, []byte("hook"), "deploy")
+	require.ErrorIs(t, err, down)
+	ls, err := o.Links(ctx, "u1", p.ID)
+	require.NoError(t, err)
+	require.Empty(t, ls)
+
+	v.fail = nil
+	_, err = o.LinkRepository(ctx, "u1", p.ID, shopRepo, []byte("hook"), "")
+	require.NoError(t, err)
+	v.fail = down
+	_, err = o.LinkRepository(ctx, "u1", p.ID, codeRepo, []byte("hook"), "deploy")
+	require.ErrorIs(t, err, down)
+	require.ErrorIs(t, o.UnlinkRepository(ctx, "u1", p.ID, shopRepo), down)
+	ls, err = o.Links(ctx, "u1", p.ID)
+	require.NoError(t, err)
+	require.Len(t, ls, 1)
+}
+
+// failingDeployKey refuses the deploy key alone, after the hook secret is in.
+type failingDeployKey struct {
+	memVault
+	err error
+}
+
+func (f *failingDeployKey) Set(ctx context.Context, project, environment, name string, value []byte) error {
+	if name == linkcreds.DeployKey(shopRepo) {
+		return f.err
+	}
+	return f.memVault.Set(ctx, project, environment, name, value)
+}
+
+func TestADeployKeyTheVaultRefusesLeavesNoLink(t *testing.T) {
+	ctx := t.Context()
+	down := errors.New("vault down")
+	v := &failingDeployKey{err: down}
+	o := New(openDB(t, true), &ticking{}, v)
+	people(t, o, "u1")
+	p, err := o.CreateProject(ctx, "u1", "u1-name", "", "shop")
+	require.NoError(t, err)
+
+	_, err = o.LinkRepository(ctx, "u1", p.ID, shopRepo, []byte("hook"), "deploy")
+	require.ErrorIs(t, err, down)
+	ls, err := o.Links(ctx, "u1", p.ID)
+	require.NoError(t, err)
+	require.Empty(t, ls)
+}
+
+func TestNoLinkIsReadOrWrittenBeforeTheTablesAreMade(t *testing.T) {
+	ctx := t.Context()
+	o := openOrgs(t)
+	_, err := o.LinkRepository(ctx, "u1", "p", shopRepo, []byte("hook"), "")
+	require.ErrorIs(t, err, ErrNotFound)
+	require.ErrorIs(t, o.UnlinkRepository(ctx, "u1", "p", shopRepo), ErrNotFound)
+	_, err = o.Links(ctx, "u1", "p")
+	require.ErrorIs(t, err, ErrNotFound)
+}
+
+func TestEveryLinkCallFailsWithTheDatabase(t *testing.T) {
+	ctx := t.Context()
+	o, _, p := acmeShop(t)
+	_, err := o.LinkRepository(ctx, "u1", p.ID, shopRepo, []byte("hook"), "")
+	require.NoError(t, err)
+	require.NoError(t, o.db.Close())
+
+	_, err = o.LinkRepository(ctx, "u1", p.ID, codeRepo, []byte("hook"), "")
+	require.Error(t, err)
+	require.NotErrorIs(t, err, ErrNotFound)
+	require.Error(t, o.UnlinkRepository(ctx, "u1", p.ID, shopRepo))
+	_, err = o.Links(ctx, "u1", p.ID)
+	require.Error(t, err)
+	require.NotErrorIs(t, err, ErrNotFound)
+}
+
+// Every link call over the wire, with the codes a client reads.
+func TestLinksOverTheWire(t *testing.T) {
+	ctx := t.Context()
+	o, v, p := acmeShop(t)
+	member(t, o, "u2", "", Viewer)
+	c := serveHTTP(t, NewServer(o, bearer{}, nil, nil, ""))
+
+	l, err := c.LinkRepository(ctx, as("u1", &authv2.LinkRepositoryRequest{Project: p.ID, Repository: shopRepo, HookSecret: []byte("hook"), DeployKey: "deploy"}))
+	require.NoError(t, err)
+	require.True(t, l.Msg.GetMain())
+	require.Equal(t, "github.com", l.Msg.GetHost())
+	require.Zero(t, l.Msg.GetProvenUnix())
+	_, err = c.LinkRepository(ctx, as("u1", &authv2.LinkRepositoryRequest{Project: p.ID, Repository: codeRepo, HookSecret: []byte("hook")}))
+	require.NoError(t, err)
+
+	_, err = c.LinkRepository(ctx, as("u1", &authv2.LinkRepositoryRequest{Project: p.ID, Repository: shopRepo, HookSecret: []byte("hook")}))
+	require.Equal(t, connect.CodeAlreadyExists, code(err))
+	_, err = c.LinkRepository(ctx, as("u2", &authv2.LinkRepositoryRequest{Project: p.ID, Repository: "github.com/acme/x", HookSecret: []byte("hook")}))
+	require.Equal(t, connect.CodePermissionDenied, code(err))
+	_, err = c.LinkRepository(ctx, as("u1", &authv2.LinkRepositoryRequest{Project: p.ID, Repository: "nope"}))
+	require.Equal(t, connect.CodeInvalidArgument, code(err))
+
+	ls, err := c.ListLinks(ctx, as("u2", &authv2.ListLinksRequest{Project: p.ID}))
+	require.NoError(t, err)
+	require.Len(t, ls.Msg.GetLinks(), 2)
+	_, err = c.ListLinks(ctx, as("u3", &authv2.ListLinksRequest{Project: p.ID}))
+	require.Equal(t, connect.CodeNotFound, code(err))
+
+	_, err = c.UnlinkRepository(ctx, as("u1", &authv2.UnlinkRepositoryRequest{Project: p.ID, Repository: shopRepo}))
+	require.Equal(t, connect.CodeFailedPrecondition, code(err))
+	_, err = c.UnlinkRepository(ctx, as("u1", &authv2.UnlinkRepositoryRequest{Project: p.ID, Repository: codeRepo}))
+	require.NoError(t, err)
+	_, err = c.UnlinkRepository(ctx, as("u1", &authv2.UnlinkRepositoryRequest{Project: p.ID, Repository: shopRepo}))
+	require.NoError(t, err)
+	require.Empty(t, v.keys())
+}

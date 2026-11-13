@@ -89,10 +89,11 @@ type Clock interface {
 type Orgs struct {
 	db    *txn.DB
 	clock Clock
+	vault Vault
 }
 
-func New(db *txn.DB, clock Clock) *Orgs {
-	return &Orgs{db: db, clock: clock}
+func New(db *txn.DB, clock Clock, vault Vault) *Orgs {
+	return &Orgs{db: db, clock: clock, vault: vault}
 }
 
 // Schema makes the orgs' tables.
