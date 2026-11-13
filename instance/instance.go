@@ -212,14 +212,14 @@ func (n *Instance) addCloser(c io.Closer) {
 	n.closersMu.Unlock()
 }
 
-// Handler is what this node serves on the internet, or nil when it runs no
-// gateway.
+// Handler is what this node serves on the internet (D111): each public service it
+// runs at <name>.tau.<cloud>, routed by host name, and everything else to its
+// gateway. Nil when it runs neither.
 func (n *Instance) Handler() http.Handler {
-	g := n.runningGateway()
-	if g == nil {
+	if n.runningGateway() == nil && !n.servesPublic() {
 		return nil
 	}
-	return g.Handler()
+	return byHost{n}
 }
 
 // TLSConfig is what a composer serving Handler over TLS answers handshakes

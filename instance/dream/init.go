@@ -46,14 +46,15 @@ func (u *Cloud) Node(peerID string) (*instance.Instance, bool) {
 	return n, ok
 }
 
-// ran records n as the node on peerID, until closing it forgets it.
-func (u *Cloud) ran(peerID string, n *instance.Instance) io.Closer {
+// ran records n as the node on peerID, and d what dream serves of it, until closing
+// it forgets both and closes d.
+func (u *Cloud) ran(peerID string, n *instance.Instance, d *doors) io.Closer {
 	u.runningMu.Lock()
 	defer u.runningMu.Unlock()
 	if u.running == nil {
-		u.running = map[string]*instance.Instance{}
+		u.running, u.doors = map[string]*instance.Instance{}, map[string]*doors{}
 	}
-	u.running[peerID] = n
+	u.running[peerID], u.doors[peerID] = n, d
 	return forgotten{u: u, id: peerID}
 }
 
@@ -65,8 +66,13 @@ type forgotten struct {
 
 func (f forgotten) Close() error {
 	f.u.runningMu.Lock()
-	defer f.u.runningMu.Unlock()
+	d := f.u.doors[f.id]
 	delete(f.u.running, f.id)
+	delete(f.u.doors, f.id)
+	f.u.runningMu.Unlock()
+	if d != nil {
+		return d.Close()
+	}
 	return nil
 }
 
@@ -164,9 +170,11 @@ type Cloud struct {
 
 	rpc *served
 
-	// running is the node on each peer, by peer id.
+	// running is the node on each peer, by peer id, and doors what dream serves of
+	// its public services.
 	runningMu sync.Mutex
 	running   map[string]*instance.Instance
+	doors     map[string]*doors
 }
 
 // Start runs a cloud of cfg.Copies nodes, one after another, each meshed
@@ -339,8 +347,14 @@ func create(u *Cloud, m *mesh.Mesh, p peer.Node, cfg Config, index int, keys, ac
 		os.RemoveAll(root)
 		return err
 	}
+	d, err := serveDoors(n)
+	if err != nil {
+		n.Close()
+		os.RemoveAll(root)
+		return err
+	}
 
-	m.OnClose(closer{forget: u.ran(h.ID().String(), n), node: n, root: root})
+	m.OnClose(closer{forget: u.ran(h.ID().String(), n, d), node: n, root: root})
 	return nil
 }
 

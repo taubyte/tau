@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/http"
 	"slices"
 	"sync"
 	"time"
@@ -86,6 +87,13 @@ type Discovery interface {
 type Running struct {
 	Name    string
 	Service any
+}
+
+// Public is a service a client reaches over HTTP: it attaches to its node's HTTP, as
+// v1's services did, and the node routes a request for <name>.tau.<cloud> to its
+// handler by host name (D108, D111). It binds no port of its own.
+type Public interface {
+	Public() http.Handler
 }
 
 // Databases is the instance's replicated databases, one per name, shared by all

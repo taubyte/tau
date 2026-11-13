@@ -3,6 +3,7 @@
 package dream_test
 
 import (
+	"net/http"
 	"testing"
 	"time"
 
@@ -17,6 +18,7 @@ import (
 	nodeDream "github.com/taubyte/tau/instance/dream"
 	"github.com/taubyte/tau/p2p/rpc"
 	"github.com/taubyte/tau/pkg/forge/fake"
+	"github.com/taubyte/tau/pkg/proto/codec"
 	authv2 "github.com/taubyte/tau/pkg/proto/gen/tau/auth/v2"
 	"github.com/taubyte/tau/pkg/proto/gen/tau/auth/v2/authv2connect"
 	secretsv2 "github.com/taubyte/tau/pkg/proto/gen/tau/secrets/v2"
@@ -185,4 +187,36 @@ func TestTheAdminSignsInOnceItsPasswordIsWritten(t *testing.T) {
 	require.NoError(t, vault.Set(ctx, secrets.Ref{Scope: secrets.Cloud(auth.VaultService), Name: auth.AdminSecret}, []byte(hash)))
 
 	require.NoError(t, login())
+}
+
+// A client reaches auth's door over HTTP alone, at the loopback address dream serves
+// it on (D111), signs in there, and the session holds on the other node's door.
+func TestAuthsDoorIsReachedOverHTTP(t *testing.T) {
+	hash, err := auth.HashAdminPassword("correct horse battery")
+	require.NoError(t, err)
+	adminSecret, err := secrets.Sealed(secrets.Ref{Scope: secrets.Cloud(auth.VaultService), Name: auth.AdminSecret}, []byte(hash), time.Now())
+	require.NoError(t, err)
+	u, err := nodeDream.Start(t.Context(), t.Name(), nodeDream.Config{
+		Copies:    2,
+		Services:  []string{instance.Stats, instance.Secrets, instance.Auth},
+		Secrets:   []*secretsv2.InitSecret{adminSecret},
+		Configure: func(_ int, c *instance.Config) { c.Auth.Admin = auth.Admin{Name: "root"} },
+	})
+	require.NoError(t, err)
+	defer u.Close()
+
+	door := func(i int) string {
+		a := u.DoorAddr(u.Pids()[i], instance.Auth)
+		require.NotNil(t, a, "dream serves no door for auth")
+		return "http://" + a.String()
+	}
+	in, err := authv2connect.NewSessionServiceClient(http.DefaultClient, door(0), codec.Option()).
+		Login(t.Context(), connect.NewRequest(&authv2.LoginRequest{Name: "root", Password: "correct horse battery"}))
+	require.NoError(t, err)
+	who := connect.NewRequest(&authv2.WhoamiRequest{})
+	who.Header().Set("Authorization", "Bearer "+in.Msg.GetSession().GetAccessToken())
+	me, err := authv2connect.NewSessionServiceClient(http.DefaultClient, door(1), codec.Option()).Whoami(t.Context(), who)
+	require.NoError(t, err)
+	require.Equal(t, auth.AdminID, me.Msg.GetId())
+	require.Nil(t, u.DoorAddr(u.Pids()[0], instance.Stats), "a service that is not public got a door")
 }

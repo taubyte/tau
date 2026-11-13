@@ -66,6 +66,9 @@ type Service struct {
 	// vaultClient is the vault Start reached, closed with the service.
 	vaultClient io.Closer
 
+	// door is what auth serves a client over its node's HTTP (door.go).
+	door http.Handler
+
 	startMu   sync.Mutex
 	server    *rpc.Server
 	closeOnce sync.Once

@@ -539,3 +539,24 @@ func (o *Orgs) createPersonal(ctx context.Context, user, username string) (Org, 
 	}
 	return o.orgFor(ctx, user, strings.ToLower(username))
 }
+
+// A personal org is limited to its user, its owner, and that never changes: they
+// are not removed, their role is not changed, in the org or in its spaces, and
+// nobody joins it.
+func TestAPersonalOrgKeepsItsUserAsItsOnlyOwner(t *testing.T) {
+	ctx := t.Context()
+	o := openOrgs(t)
+	people(t, o, "u1", "u2")
+
+	require.ErrorIs(t, o.RemoveMember(ctx, "u1", "u1-name", "", "u1-name"), ErrPersonal)
+	_, err := o.SetRole(ctx, "u1", "u1-name", "", "u1-name", Admin)
+	require.ErrorIs(t, err, ErrPersonal)
+	_, err = o.SetRole(ctx, "u1", "u1-name", DefaultSpace, "u1-name", Viewer)
+	require.ErrorIs(t, err, ErrPersonal)
+	_, err = o.Invite(ctx, "u1", "u1-name", DefaultSpace, "u2-name", Viewer)
+	require.ErrorIs(t, err, ErrPersonal)
+
+	ms, err := o.Members(ctx, "u1", "u1-name", "")
+	require.NoError(t, err)
+	require.Equal(t, []string{"u1-name:owner"}, names(ms, func(m Member) string { return m.Username + ":" + m.Role.String() }))
+}

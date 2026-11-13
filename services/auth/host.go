@@ -83,6 +83,7 @@ func (s *Service) Start(ctx context.Context, h service.Host) (err error) {
 	if err := s.serve(ctx); err != nil {
 		return err
 	}
+	s.door = s.public()
 	h.Serve(Protocol, s)
 	return nil
 }
