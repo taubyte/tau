@@ -539,15 +539,20 @@ func (u *underTest) bothWays(t *testing.T, c corpusCase) {
 	}
 	code := codeRepos(t, work, f)
 	configRepo := repokey.Key{Host: f.Host(), Owner: fake.Namespace, Name: c.repo()}
-	args := []string{"link", "--create", "--push", "--dir", work, "--config-repo", configRepo.String(), "-o", "json"}
-	for _, r := range code {
-		args = append(args, "--code-repo", r.key.String())
+	id := made(t, work, strings.ToLower(c.repo()))
+	until(t, "link", func() result {
+		return tau("link", "--create", "--push", "--dir", work, configRepo.String(), "-o", "json")
+	})
+	if len(code) > 0 {
+		args := []string{"link", "--create", "--dir", work, "-o", "json"}
+		for _, r := range code {
+			args = append(args, r.key.String())
+		}
+		until(t, "link", func() result { return tau(args...) })
 	}
-	until(t, "link", func() result { return tau(args...) })
 	for _, r := range code {
 		pushed(t, f, r)
 	}
-	id := projectYAMLIDIn(t, work)
 	if c.prepare != nil {
 		c.prepare(t, work)
 	}
@@ -805,7 +810,7 @@ func TestTheDomainCorpusBuildsBothWays(t *testing.T) {
 			dns.Set(owner.Entry, owner.Token)
 		}, probes: []probe{{host: "www.shop.test", method: http.MethodGet, path: "/", status: 200}}},
 		{name: "refused/domain/stolen", refused: "tau domain claim shop.test", prepare: func(t *testing.T, work string) {
-			dns.Set(projectYAMLIDIn(t, work)[:8]+".shop.test", owner.Token)
+			dns.Set(boundTo(t, work)[:8]+".shop.test", owner.Token)
 		}},
 		{name: "with/domain/child", probes: []probe{{host: "www.eu.shop.test", method: http.MethodGet, path: "/", status: 200}}},
 		{name: "refused/domain/stolenchild", refused: "shop.test is proven to be another project's", prepare: func(t *testing.T, work string) {

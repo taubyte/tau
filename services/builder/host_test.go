@@ -119,7 +119,7 @@ func TestABuilderConfirmsAPrivateRepositoryWithTheDeployKeyALinkStored(t *testin
 	require.NoError(t, err)
 	table := func(context.Context) (register.Table, error) { return reg, nil }
 	links := linked.Projects{Table: authmock.New().Projects()}
-	_, err = links.LinkProject(t.Context(), projects.Link{Project: "QmPrivate", Config: repository, Claimant: "github.com/1"})
+	_, err = links.Table.LinkProject(t.Context(), projects.Link{Project: "QmPrivate", Config: repository, Claimant: "github.com/1"})
 	require.NoError(t, err)
 
 	vault := secretsMap{}

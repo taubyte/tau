@@ -14,12 +14,16 @@ import (
 	"testing"
 	"time"
 
+	"connectrpc.com/connect"
 	"github.com/stretchr/testify/require"
 
 	"github.com/taubyte/tau/pkg/forge"
 	"github.com/taubyte/tau/pkg/forge/fake"
 	"github.com/taubyte/tau/pkg/git/repokey"
 	"github.com/taubyte/tau/pkg/linkcreds"
+	"github.com/taubyte/tau/pkg/proto/codec"
+	authv2 "github.com/taubyte/tau/pkg/proto/gen/tau/auth/v2"
+	"github.com/taubyte/tau/pkg/proto/gen/tau/auth/v2/authv2connect"
 	"github.com/taubyte/tau/tools/tau/internal/config"
 )
 
@@ -66,6 +70,12 @@ func TestTheConsolePathAgainstARealFleet(t *testing.T) {
 	require.NoError(t, json.Unmarshal(out, &named))
 	require.Equal(t, e2eCloud, named.Fqdn)
 
+	// At auth, as the user: the project, in their own org, whose id auth issues.
+	orgs := authv2connect.NewOrgServiceClient(http.DefaultClient, cloud.auth, codec.Option())
+	made, err := orgs.CreateProject(t.Context(), bearing(bearer, &authv2.CreateProjectRequest{Org: "dev", Name: "console-site"}))
+	require.NoError(t, err)
+	project := made.Msg.GetId()
+
 	// At the forge, as the user: a repository in an organization, pushed.
 	repo := repokey.Key{Host: f.Host(), Owner: fake.Namespace, Name: "console-site"}
 	s, err := forges.For(repo, forge.Token(forgeToken))
@@ -74,7 +84,6 @@ func TestTheConsolePathAgainstARealFleet(t *testing.T) {
 	require.NoError(t, err)
 	work := t.TempDir()
 	ok(t, "init", "site", "--dir", work)
-	project := projectYAMLIDIn(t, work)
 	addr, err := s.CloneAddress(repo, forge.HTTPS)
 	require.NoError(t, err)
 	auth := "Authorization: Basic " + basic(addr.HTTPUsername, forgeToken)
@@ -83,30 +92,29 @@ func TestTheConsolePathAgainstARealFleet(t *testing.T) {
 	}
 	commit := strings.TrimSpace(gitOut(t, work, "rev-parse", "HEAD"))
 
+	// THE LINK, AUTH FIRST: the client hands auth the hook secret and the deploy
+	// key's private half, then installs their other halves at the forge (D54).
 	secret, err := forge.NewSecret()
 	require.NoError(t, err)
+	private, public := deployKeyPair(t)
+	linked, err := orgs.LinkRepository(t.Context(), bearing(bearer, &authv2.LinkRepositoryRequest{Project: project, Repository: repo.String(), HookSecret: secret.Expose(), DeployKey: private}))
+	require.NoError(t, err)
+	require.True(t, linked.Msg.GetMain())
 	callback, err := url.Parse("https://plm." + named.Fqdn + "/hook/" + project)
 	require.NoError(t, err)
 	hook, err := s.RegisterPushHook(t.Context(), repo, callback, secret)
 	require.NoError(t, err)
-	private, public := deployKeyPair(t)
 	_, err = s.InstallDeployKey(t.Context(), repo, "tau console", public)
 	require.NoError(t, err)
 
-	// At the cloud: register, then hand over the two credentials.
-	body, err := json.Marshal(map[string]any{"config_repository_key": repo.String(), "code_repository_keys": []string{}})
+	listed, err := orgs.ListProjects(t.Context(), bearing(bearer, &authv2.ListOrgProjectsRequest{}))
 	require.NoError(t, err)
-	require.Eventually(t, func() bool {
-		code, out = call(http.MethodPost, "/projects/"+project, bytes.NewReader(body))
-		return code == http.StatusCreated
-	}, 2*time.Minute, time.Second, "registering: %d %s", code, out)
-	for name, value := range map[string][]byte{linkcreds.HookSecret(repo.String()): secret.Expose(), linkcreds.DeployKey(repo.String()): []byte(private)} {
-		code, out = call(http.MethodPut, "/secrets/"+project+"/"+linkcreds.Environment+"/"+name, bytes.NewReader(value))
-		require.Equal(t, http.StatusNoContent, code, string(out))
-	}
-	code, out = call(http.MethodGet, "/projects", nil)
-	require.Equal(t, http.StatusOK, code, string(out))
-	require.Contains(t, string(out), project)
+	require.Len(t, listed.Msg.GetProjects(), 1)
+	require.Equal(t, project, listed.Msg.GetProjects()[0].GetId())
+
+	// The link's credentials are auth's to write, never through plm (D54).
+	code, out = call(http.MethodPut, "/secrets/"+project+"/"+linkcreds.Environment+"/"+linkcreds.HookSecret(repo.String()), bytes.NewReader([]byte("x")))
+	require.Equal(t, http.StatusNotFound, code, string(out))
 
 	wire, err := hook.Scheme.Wire(secret)
 	require.NoError(t, err)
@@ -119,29 +127,18 @@ func TestTheConsolePathAgainstARealFleet(t *testing.T) {
 		return code == http.StatusOK && json.Unmarshal(out, &ids) == nil && len(ids) == 1
 	}, time.Minute, time.Second, "the push queued no job")
 
-	// A rotation as the client makes it: a delivery signed with the old secret still
-	// verifies for the grace, the new one at once, anything else is refused.
-	rotated, err := forge.NewSecret()
-	require.NoError(t, err)
-	require.NoError(t, s.RemovePushHook(t.Context(), repo, hook.Handle))
-	newHook, err := s.RegisterPushHook(t.Context(), repo, callback, rotated)
-	require.NoError(t, err)
-	code, out = call(http.MethodPut, "/secrets/"+project+"/"+linkcreds.Environment+"/"+linkcreds.HookSecret(repo.String()), bytes.NewReader(rotated.Expose()))
-	require.Equal(t, http.StatusNoContent, code, string(out))
-
-	newWire, err := newHook.Scheme.Wire(rotated)
-	require.NoError(t, err)
-	require.Eventually(t, func() bool {
-		return deliver(t, f.Forge, cloud.plm+"/hook/"+project, repo, newWire, commit).StatusCode == http.StatusAccepted
-	}, time.Minute, time.Second, "the rotated secret never verified")
-	require.Equal(t, http.StatusAccepted, deliver(t, f.Forge, cloud.plm+"/hook/"+project, repo, wire, commit).StatusCode,
-		"the replaced secret is refused inside its grace")
-
 	stranger, err := forge.NewSecret()
 	require.NoError(t, err)
-	strangerWire, err := newHook.Scheme.Wire(stranger)
+	strangerWire, err := hook.Scheme.Wire(stranger)
 	require.NoError(t, err)
 	require.Equal(t, http.StatusNotFound, deliver(t, f.Forge, cloud.plm+"/hook/"+project, repo, strangerWire, commit).StatusCode)
+}
+
+// bearing is a call carrying the tau token, as the console makes it.
+func bearing[T any](token string, msg *T) *connect.Request[T] {
+	r := connect.NewRequest(msg)
+	r.Header().Set("Authorization", "Bearer "+token)
+	return r
 }
 
 func gitOK(t *testing.T, dir string, args ...string) { gitOut(t, dir, args...) }

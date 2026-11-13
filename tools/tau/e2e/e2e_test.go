@@ -43,7 +43,6 @@ import (
 	"github.com/taubyte/tau/services/secrets"
 	"github.com/taubyte/tau/tools/tau/internal/cli"
 	"github.com/taubyte/tau/tools/tau/internal/config"
-	"github.com/taubyte/tau/tools/tau/internal/project"
 )
 
 type result struct {
@@ -206,12 +205,19 @@ func TestTheCLIAgainstARealFleet(t *testing.T) {
 	ok(t, "new", "secret", "db_url", "--dir", dir)
 	require.Contains(t, ok(t, "validate", "--dir", dir), "✓ compiles")
 
+	// THE PROJECT IS AUTH'S, made in an org's space, where auth issues its id; its
+	// repositories are linked to it afterwards, the main one first (D69, D73).
+	until(t, "org", func() result { return tau("org", "create", "acme", "--profile", "owner") })
+	ok(t, "project", "create", "shop", "--org", "acme", "--profile", "owner", "--dir", dir)
+	bound, err := config.ReadLink(dir)
+	require.NoError(t, err)
+
 	configRepo := repokey.Key{Host: f.Host(), Owner: fake.Namespace, Name: "shop"}
 	codeRepo := repokey.Key{Host: f.Host(), Owner: fake.Namespace, Name: "payments"}
 	require.NotEqual(t, "fake-user", configRepo.Owner, "owned by an organization, not the login")
 
 	link := until(t, "link", func() result {
-		return tau("link", "--profile", "owner", "--create", "--dir", dir, "--config-repo", configRepo.String(), "-o", "json")
+		return tau("link", "--profile", "owner", "--create", "--push", "--dir", dir, configRepo.String(), "-o", "json")
 	})
 	type linkAnswer struct {
 		config.Link
@@ -219,30 +225,25 @@ func TestTheCLIAgainstARealFleet(t *testing.T) {
 	}
 	var linked linkAnswer
 	require.NoError(t, json.Unmarshal([]byte(link.stdout), &linked))
-	require.NotEmpty(t, linked.ProjectID)
+	require.Equal(t, bound.ProjectID, linked.ProjectID)
+	require.Len(t, linked.Pushed, 40)
 	wire := f.LastHookWire()
 	hooks := installed(t, f.Forge, configRepo)
 	require.Len(t, hooks, 1)
 	require.Equal(t, "https://"+instance.PLM+"."+e2eCloud+"/hook/"+linked.ProjectID, hooks[0].Callback)
 	require.True(t, f.LastDeployKeyReadOnly())
 
-	// Relinking keeps the config repository's hook, creates and wires the
-	// code repository, and pushes the project.
-	link = until(t, "relink", func() result {
-		return tau("link", "--profile", "owner", "--create", "--push", "--keep-hook", "--dir", dir, "--config-repo", configRepo.String(), "--code-repo", codeRepo.String(), "-o", "json")
+	// A second repository joins the project on its own link.
+	link = until(t, "link", func() result {
+		return tau("link", "--profile", "owner", "--create", "--dir", dir, codeRepo.String(), "-o", "json")
 	})
 	require.NoError(t, json.Unmarshal([]byte(link.stdout), &linked))
-	require.Len(t, linked.Pushed, 40)
-	require.Equal(t, []string{codeRepo.String()}, linked.Code)
+	require.Equal(t, []string{configRepo.String(), codeRepo.String()}, linked.Repositories, "the main repository first")
 	require.Len(t, installed(t, f.Forge, configRepo), 1)
 	require.Len(t, installed(t, f.Forge, codeRepo), 1)
 
-	var names []string
-	require.NoError(t, json.Unmarshal([]byte(ok(t, "secrets", "list", "--profile", "owner", "--dir", dir, "--env", linkcreds.Environment, "-o", "json")), &names))
-	require.ElementsMatch(t, []string{
-		linkcreds.HookSecret(configRepo.String()), linkcreds.DeployKey(configRepo.String()),
-		linkcreds.HookSecret(codeRepo.String()), linkcreds.DeployKey(codeRepo.String()),
-	}, names)
+	// The link's credentials went to auth, and nothing reaches them through plm (D54).
+	require.Contains(t, tau("secrets", "list", "--profile", "owner", "--dir", dir, "--env", linkcreds.Environment).stderr, "not found")
 
 	// THE PUSH IS VERIFIED BY THE REPOSITORY'S OWN SECRET, and confirmed at the
 	// forge over the deploy key by the builder that plans it: a commit the branch
@@ -288,8 +289,8 @@ func TestTheCLIAgainstARealFleet(t *testing.T) {
 	require.Contains(t, ok(t, "job", "--profile", "owner", "-o", "json", "--", refused), "does not hold",
 		"the commit the branch does not hold is refused at the forge, by name")
 
-	// A SECOND TAU USER sees nothing until granted, then reads; revoked, the
-	// project is a 404 again.
+	// A SECOND TAU USER sees nothing until invited to the project's org, then
+	// reads; removed, the project is a 404 again (D81).
 	r := tauIn(adminPassword+"\n", append([]string{"login", "--profile", "admin", "--name", "root", "--password-stdin"}, cloud.flags()...)...)
 	require.Equal(t, 0, r.code, r.stderr)
 	type createdUser struct {
@@ -302,38 +303,39 @@ func TestTheCLIAgainstARealFleet(t *testing.T) {
 	r = tauIn("bobs-password-1\n", append([]string{"login", "--profile", "bob", "--name", "bob", "--password-stdin"}, cloud.flags()...)...)
 	require.Equal(t, 0, r.code, r.stderr)
 
-	// The same id from another tau user is refused by name, whatever the
-	// repository.
+	// Someone outside the project's org learns nothing of it, and links nothing
+	// to it.
 	other := t.TempDir()
 	require.NoError(t, copyProject(dir, other))
 	require.NoError(t, os.RemoveAll(filepath.Join(other, ".git")))
-	r = tau("link", "--profile", "bob", "--dir", other, "--config-repo", f.Keys().Admin.String(), "--manual", "--callback", "https://x.example/hook")
+	require.NoError(t, os.Remove(filepath.Join(other, config.LinkFile)))
+	r = tau("link", "--profile", "bob", "--dir", other, "--project", linked.ProjectID, f.Keys().Admin.String(), "--manual", "--callback", "https://x.example/hook")
 	require.NotZero(t, r.code)
-	require.Contains(t, r.stderr, "already claimed")
+	require.Contains(t, r.stderr, "not found")
 
 	r = tau("jobs", "--profile", "bob", "--project", linked.ProjectID)
 	require.Contains(t, r.stderr, "not found")
 	require.Equal(t, "[]\n", ok(t, "projects", "--profile", "bob", "-o", "json"))
 
-	type createdGrant struct {
+	type invited struct {
 		ID string `json:"id"`
 	}
-	var grant createdGrant
-	require.NoError(t, json.Unmarshal([]byte(ok(t, "grants", "add", bob.ID, "viewer", "--profile", "owner", "--dir", dir, "-o", "json")), &grant))
-	require.Contains(t, tau("grants", "list", "--profile", "bob", "--project", linked.ProjectID).stderr, "not found", "a viewer does not see the grants")
+	var invitation invited
+	require.NoError(t, json.Unmarshal([]byte(ok(t, "invite", "bob", "--org", "acme", "--role", "viewer", "--profile", "owner", "-o", "json")), &invitation))
+	ok(t, "accept", invitation.ID, "--profile", "bob")
 	require.Eventually(t, func() bool {
 		r := tau("jobs", "--profile", "bob", "--project", linked.ProjectID, "-o", "json")
 		return r.code == 0 && strings.Contains(r.stdout, jobs[0].ID)
-	}, time.Minute, time.Second, "the grant never let bob read the jobs")
-	require.Contains(t, ok(t, "projects", "--profile", "bob"), linked.ProjectID)
+	}, time.Minute, time.Second, "joining the org never let bob read the jobs")
+	require.Contains(t, ok(t, "projects", "--profile", "bob"), "acme/default/shop")
 	viewer := tau("secrets", "set", "db_url", "y", "--profile", "bob", "--dir", dir, "--project", linked.ProjectID, "--env", "prod")
 	require.NotZero(t, viewer.code)
 	require.Contains(t, viewer.stderr, "not found", "a viewer manages no secrets")
 
-	ok(t, "grants", "revoke", grant.ID, "--profile", "owner", "--dir", dir, "--yes")
+	ok(t, "member", "remove", "bob", "--org", "acme", "--profile", "owner")
 	require.Eventually(t, func() bool {
 		return strings.Contains(tau("jobs", "--profile", "bob", "--project", linked.ProjectID).stderr, "not found")
-	}, time.Minute, time.Second, "the revoked grant still let bob in")
+	}, time.Minute, time.Second, "removed from the org, bob still got in")
 
 	// Secrets, owner only.
 	require.Eventually(t, func() bool {
@@ -407,11 +409,20 @@ func basic(user, token string) string {
 	return base64.StdEncoding.EncodeToString([]byte(user + ":" + token))
 }
 
-func projectYAMLIDIn(t *testing.T, dir string) string {
+// made makes the project name on the cloud the CLI is signed in to, in the
+// signed-in user's own org, binds dir to it, and is its id.
+func made(t *testing.T, dir, name string) string {
 	t.Helper()
-	p, err := project.Open(dir)
+	until(t, "project", func() result { return tau("project", "create", name, "--dir", dir) })
+	return boundTo(t, dir)
+}
+
+// boundTo is the id of the project dir is bound to.
+func boundTo(t *testing.T, dir string) string {
+	t.Helper()
+	l, err := config.ReadLink(dir)
 	require.NoError(t, err)
-	return p.ID()
+	return l.ProjectID
 }
 
 func deployKeyPair(t *testing.T) (private, public string) {
