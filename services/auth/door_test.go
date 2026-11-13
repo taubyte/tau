@@ -22,8 +22,8 @@ func door(t *testing.T, s *Service) string {
 	return srv.URL
 }
 
-// A client signs up, signs in, manages the cloud's users and works with orgs on
-// auth's door, with nothing but HTTP between them.
+// A client signs up, signs in, manages the cloud's users, keeps its git tokens and
+// works with orgs on auth's door, with nothing but HTTP between them.
 func TestTheDoorServesSigningInUsersAndOrgs(t *testing.T) {
 	f := newFx(t)
 	ctx := t.Context()
@@ -42,16 +42,22 @@ func TestTheDoorServesSigningInUsersAndOrgs(t *testing.T) {
 	orgs := authv2connect.NewOrgServiceClient(http.DefaultClient, base, codec.Option())
 	_, err = orgs.ListOrgs(ctx, req(&authv2.ListOrgsRequest{}, tok))
 	require.NoError(t, err)
+
+	tokens := authv2connect.NewGitTokenServiceClient(http.DefaultClient, base, codec.Option())
+	_, err = tokens.ListGitTokens(ctx, req(&authv2.ListGitTokensRequest{}, tok))
+	require.NoError(t, err)
 }
 
-// What only the cloud's own services call is not on the door: verifying a token
-// stays on p2p.
+// What only the cloud's own services call is not on the door: verifying a token,
+// reading links and forge's storing of tokens stay on p2p.
 func TestTheDoorServesNothingInternal(t *testing.T) {
 	f := newFx(t)
-	r, err := http.Post(door(t, f.s)+authv2connect.IdentityServiceVerifyProcedure, "application/proto", strings.NewReader(""))
-	require.NoError(t, err)
-	r.Body.Close()
-	require.Equal(t, http.StatusNotFound, r.StatusCode)
+	for _, procedure := range []string{authv2connect.IdentityServiceVerifyProcedure, authv2connect.LinkServiceLinksProcedure, authv2connect.ForgeTokenServiceStoreGitTokenProcedure} {
+		r, err := http.Post(door(t, f.s)+procedure, "application/proto", strings.NewReader(""))
+		require.NoError(t, err)
+		r.Body.Close()
+		require.Equal(t, http.StatusNotFound, r.StatusCode, procedure)
+	}
 }
 
 // A browser on the console's origin may call the door; any other origin is told

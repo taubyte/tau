@@ -11,7 +11,7 @@ import (
 )
 
 // door.go is auth's door (D47): a client signs up, signs in, manages the cloud's
-// users, and works with orgs, spaces and projects here. auth attaches it to its
+// users, keeps its git host tokens, and works with orgs, spaces and projects here. auth attaches it to its
 // node's HTTP, which routes auth.tau.<cloud> to it (D108, D111); auth binds no port
 // of its own. Other tau services keep reaching auth over p2p, and what only they
 // call (verifying a token, the database's sync, the old project table) is not
@@ -33,6 +33,7 @@ func (s *Service) public() http.Handler {
 	mux := http.NewServeMux()
 	mux.Handle(authv2connect.NewSessionServiceHandler(&sessionHandler{s}, codec.Option()))
 	mux.Handle(authv2connect.NewUserServiceHandler(&userHandler{s}, codec.Option()))
+	mux.Handle(authv2connect.NewGitTokenServiceHandler(gitTokenHandler{s}, codec.Option()))
 	if s.orgServer != nil {
 		s.orgServer.Mount(mux)
 	}

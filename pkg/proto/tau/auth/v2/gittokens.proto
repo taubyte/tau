@@ -1,0 +1,94 @@
+syntax = "proto3";
+
+// A user's git host tokens, kept so that only a client holding one of the user's
+// passkeys reads them (D48 to D50): the account's passkey public keys, and each
+// token encrypted to every one of them. auth never holds a token in clear.
+package tau.auth.v2;
+
+import "tau/auth/v2/auth.proto";
+
+// PasskeyKey is a public key a client derives from one of the user's passkeys: an
+// X25519 key, since a passkey itself only signs. An account holds one per passkey.
+message PasskeyKey {
+  string id = 1;
+  string name = 2;
+  bytes public_key = 3;
+  int64 added_unix = 4;
+}
+
+message AddPasskeyKeyRequest {
+  string name = 1;
+  bytes public_key = 2;
+}
+
+message PasskeyKeyRequest {
+  string id = 1;
+}
+
+message ListPasskeyKeysRequest {}
+
+message ListPasskeyKeysResponse {
+  repeated PasskeyKey keys = 1;
+}
+
+// SealedToken is one git host token encrypted to one passkey key.
+message SealedToken {
+  string key = 1;
+  bytes ciphertext = 2;
+}
+
+// GitToken is an account's token for one git host, encrypted to its passkey keys.
+message GitToken {
+  string host = 1;
+  repeated SealedToken sealed = 2;
+  int64 stored_unix = 3;
+}
+
+// StoreGitTokenRequest replaces the account's token for host: one ciphertext per
+// passkey key it is encrypted to.
+message StoreGitTokenRequest {
+  string host = 1;
+  repeated SealedToken sealed = 2;
+}
+
+message GitTokenRequest {
+  string host = 1;
+}
+
+message ListGitTokensRequest {}
+
+// ListGitTokensResponse names the hosts the account holds a token for, without the
+// ciphertexts.
+message ListGitTokensResponse {
+  repeated GitToken tokens = 1;
+}
+
+// GitTokenService is the user's own: their passkey keys, and their git host tokens,
+// which they upload encrypted and read back. Every call carries a tau token.
+service GitTokenService {
+  rpc AddPasskeyKey(AddPasskeyKeyRequest) returns (PasskeyKey);
+  rpc ListPasskeyKeys(ListPasskeyKeysRequest) returns (ListPasskeyKeysResponse);
+  // RemovePasskeyKey removes a key and every token encrypted to it.
+  rpc RemovePasskeyKey(PasskeyKeyRequest) returns (Empty);
+  rpc StoreGitToken(StoreGitTokenRequest) returns (GitToken);
+  rpc GetGitToken(GitTokenRequest) returns (GitToken);
+  rpc ListGitTokens(ListGitTokensRequest) returns (ListGitTokensResponse);
+}
+
+message AccountKeysRequest {
+  string user = 1;
+}
+
+message StoreAccountTokenRequest {
+  string user = 1;
+  string host = 2;
+  repeated SealedToken sealed = 3;
+}
+
+// ForgeTokenService is forge's, over p2p: it asks an account's passkey keys before
+// encrypting the token it redeemed at a git host, and stores what it encrypted.
+// auth's door does not serve it.
+service ForgeTokenService {
+  rpc PasskeyKeys(AccountKeysRequest) returns (ListPasskeyKeysResponse);
+  rpc StoreGitToken(StoreAccountTokenRequest) returns (GitToken);
+}

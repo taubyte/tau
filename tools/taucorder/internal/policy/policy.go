@@ -84,6 +84,13 @@ var Table = map[string]map[string]Class{
 		"LinkRepository": W, "UnlinkRepository": W, "ListLinks": R,
 	},
 	"tau.auth.v2.LinkService": {"Links": R},
+	// The tokens are ciphertexts only a passkey opens, but whose they are is
+	// tenant data.
+	"tau.auth.v2.GitTokenService": {
+		"AddPasskeyKey": W, "ListPasskeyKeys": S, "RemovePasskeyKey": W,
+		"StoreGitToken": W, "GetGitToken": S, "ListGitTokens": S,
+	},
+	"tau.auth.v2.ForgeTokenService": {"PasskeyKeys": S, "StoreGitToken": W},
 	"tau.auth.v2.ProjectService": {
 		"Link": W, "Project": R, "Repository": R, "ProjectsOf": R, "ListProjects": R,
 		"Grant": W, "Revoke": W, "Grants": R, "Role": R,

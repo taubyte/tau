@@ -266,6 +266,8 @@ func (s *Service) remove(ctx context.Context, u user) error {
 			`DELETE FROM passwords WHERE user_id = ?`,
 			`DELETE FROM links WHERE user_id = ?`,
 			`DELETE FROM api_keys WHERE user_id = ?`,
+			`DELETE FROM passkey_keys WHERE user_id = ?`,
+			`DELETE FROM git_tokens WHERE user_id = ?`,
 		} {
 			if _, err := tx.ExecContext(ctx, stmt, u.ID); err != nil {
 				return err

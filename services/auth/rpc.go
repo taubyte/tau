@@ -23,6 +23,8 @@ func (s *Service) mount() http.Handler {
 	mux.Handle(authv2connect.NewIdentityServiceHandler(&identityHandler{s}, codec.Option()))
 	mux.Handle(authv2connect.NewSessionServiceHandler(&sessionHandler{s}, codec.Option()))
 	mux.Handle(authv2connect.NewUserServiceHandler(&userHandler{s}, codec.Option()))
+	mux.Handle(authv2connect.NewGitTokenServiceHandler(gitTokenHandler{s}, codec.Option()))
+	mux.Handle(authv2connect.NewForgeTokenServiceHandler(forgeTokenHandler{s}, codec.Option()))
 	if s.projects != nil {
 		projects.Serve(mux, s.projects)
 	}
