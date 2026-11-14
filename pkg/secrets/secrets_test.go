@@ -10,6 +10,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/taubyte/tau/core/service/servicetest"
 	"github.com/taubyte/tau/pkg/proto/codec"
 	keyringv2 "github.com/taubyte/tau/pkg/proto/gen/tau/keyring/v2"
 	"github.com/taubyte/tau/services/keyring"
@@ -255,4 +256,90 @@ func TestTheBestRingIsTheOneMostWorthChoosing(t *testing.T) {
 	assert.Equal(t, "newer", best([]*keyringv2.Ring{ring("older", 1, 2, time.Hour), ring("newer", 1, 2, 0), ring("lone", 1, 1, 0)}).GetId())
 	assert.Equal(t, "first", best([]*keyringv2.Ring{ring("first", 1, 2, 0), ring("tie", 1, 2, 0)}).GetId())
 	assert.Nil(t, best(nil))
+}
+
+func TestASecretWhoseRingLostItsThresholdFailsClosed(t *testing.T) {
+	c := newCloud(t, 3)
+	store := newMemory()
+	require.NoError(t, c.secrets(store).Set(t.Context(), "k", "n", []byte("v")))
+
+	// A client with nothing hot, after two of the ring's three members are gone.
+	fresh := c.secrets(store)
+	require.NoError(t, c.rings[1].Close())
+	require.NoError(t, c.rings[2].Close())
+	_, err := fresh.Get(t.Context(), "n")
+	require.ErrorContains(t, err, "partial decryptions", "a secret opened below its ring's threshold")
+}
+
+func TestRotationRunsOnItsOwn(t *testing.T) {
+	c := newCloud(t, 1, keyring.WithRingEvery(time.Second), keyring.WithMinInterval(0), keyring.WithReconcileEvery(100*time.Millisecond))
+	store := newMemory()
+	s := c.secrets(store, WithRotationEvery(100*time.Millisecond), WithGrace(0))
+	require.NoError(t, s.Set(t.Context(), "k", "n", []byte("v")))
+
+	require.Eventually(t, func() bool {
+		raw, err := store.Get(t.Context(), "n")
+		if err != nil {
+			return false
+		}
+		sealed := new(keyringv2.Sealed)
+		return codec.DecodeNonEmpty(raw, sealed) == nil && sealed.GetVersion() > 1
+	}, 30*time.Second, 100*time.Millisecond, "nothing rotated the key on its own")
+	got, err := s.Get(t.Context(), "n")
+	require.NoError(t, err)
+	assert.Equal(t, "v", string(got))
+}
+
+func TestAServiceBesideAKeyringNodeCallsItDirectly(t *testing.T) {
+	c := newCloud(t, 1)
+	beside := OnHost(servicetest.As(c.keyed[0], "beside"))
+	t.Cleanup(func() { beside.Close() })
+	known := beside.Known()
+	require.NotEmpty(t, known)
+	require.Equal(t, c.keyed[0].ID(), known[0], "a node serving the keyring finds itself first")
+	api, err := beside.At(known[0])
+	require.NoError(t, err)
+	_, isRPC := api.(interface{ Close() error })
+	assert.False(t, isRPC)
+
+	s, err := New(beside, newMemory(), "cm")
+	require.NoError(t, err)
+	t.Cleanup(func() { s.Close() })
+	require.NoError(t, s.Set(t.Context(), "domain", "key", []byte("ec")))
+	got, err := s.Get(t.Context(), "key")
+	require.NoError(t, err)
+	assert.Equal(t, "ec", string(got))
+}
+
+func TestARotationWithTheKeyringGoneIsReported(t *testing.T) {
+	c := newCloud(t, 1)
+	s := c.secrets(newMemory())
+	require.NoError(t, s.Set(t.Context(), "k", "n", []byte("v")))
+	require.NoError(t, c.rings[0].Close())
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+	require.Error(t, s.Rotate(ctx))
+}
+
+func TestASealOpensOnlyWithItsKeyNonceAndBinding(t *testing.T) {
+	key, err := newKey()
+	require.NoError(t, err)
+	nonce, ciphertext, err := seal(key, []byte("v"), []byte("aad"))
+	require.NoError(t, err)
+	got, err := unseal(key, nonce, ciphertext, []byte("aad"))
+	require.NoError(t, err)
+	assert.Equal(t, "v", string(got))
+
+	_, err = unseal(key, nonce, ciphertext, []byte("elsewhere"))
+	assert.Error(t, err)
+	_, err = unseal(key, nonce[:4], ciphertext, []byte("aad"))
+	assert.Error(t, err)
+	other, err := newKey()
+	require.NoError(t, err)
+	_, err = unseal(other, nonce, ciphertext, []byte("aad"))
+	assert.Error(t, err)
+	_, _, err = seal([]byte("short"), []byte("v"), nil)
+	assert.Error(t, err)
+	_, err = unseal([]byte("short"), nonce, ciphertext, nil)
+	assert.Error(t, err)
 }
