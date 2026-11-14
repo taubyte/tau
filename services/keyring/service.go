@@ -364,20 +364,22 @@ func (srv *server) reconcileLoop() {
 	}
 }
 
-// watchRoster wakes the upkeep when the roster changes, rather than leaving a new
-// member to wait out the reconcile interval.
+// watchRoster wakes the upkeep when the roster changes, or when this node comes to
+// lead, rather than leaving a new member, or a cloud's first ring after boot or a
+// failover, to wait out the reconcile interval.
 func (srv *server) watchRoster() {
-	last := srv.roster()
+	last, led := srv.roster(), srv.storage.Leading()
 	for {
 		select {
 		case <-srv.ctx.Done():
 			return
 		case <-time.After(rosterPoll):
 		}
-		if now := srv.roster(); !slices.Equal(now, last) {
-			last = now
+		now, leads := srv.roster(), srv.storage.Leading()
+		if !slices.Equal(now, last) || (leads && !led) {
 			srv.wake()
 		}
+		last, led = now, leads
 	}
 }
 

@@ -158,3 +158,10 @@ func TestARebuiltShareIsCheckedAgainstTheRingBeforeItIsKept(t *testing.T) {
 	stranger.Members = []string{leader.self()}
 	require.ErrorContains(t, follower.recoverShare(ctx, stranger), "not a member")
 }
+
+func TestANodeComingToLeadMakesTheFirstRingWithoutWaitingItsInterval(t *testing.T) {
+	start := time.Now()
+	c := newCluster(t, 1, WithReconcileEvery(time.Hour))
+	c.awaitRing()
+	assert.Less(t, time.Since(start), 30*time.Second, "the first ring waited for the reconcile interval")
+}
