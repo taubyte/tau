@@ -228,6 +228,7 @@ func Decode(b []byte) (stats.Report, error) {
 		Sockets:     socketsOf(r.GetSockets()),
 
 		DatabasesPending: int(r.GetDatabasesPending()),
+		TransientSecrets: transientOf(r.GetTransientSecrets()),
 	}, nil
 }
 
@@ -279,6 +280,7 @@ func (s *server) report(ctx context.Context) {
 		// What this node's own services answer about themselves, which
 		// changes every tick.
 		DatabasesPending: uint32(snap.DatabasesPending),
+		TransientSecrets: wireTransient(snap.TransientSecrets),
 	})
 	if err != nil {
 		return
@@ -298,6 +300,7 @@ func (s *server) report(ctx context.Context) {
 		Sockets:     snap.Sockets,
 
 		DatabasesPending: snap.DatabasesPending,
+		TransientSecrets: snap.TransientSecrets,
 	})
 
 	s.opts.bus.Publish(ctx, b)
@@ -354,6 +357,29 @@ func (s *server) Get(peer string) (stats.Node, bool) {
 		return stats.Node{}, false
 	}
 	return s.view.Get(peer)
+}
+
+// transientOf and wireTransient convert the transient counts each way; none is nil.
+func transientOf(in map[string]uint32) map[string]int {
+	if len(in) == 0 {
+		return nil
+	}
+	out := make(map[string]int, len(in))
+	for service, n := range in {
+		out[service] = int(n)
+	}
+	return out
+}
+
+func wireTransient(in map[string]int) map[string]uint32 {
+	if len(in) == 0 {
+		return nil
+	}
+	out := make(map[string]uint32, len(in))
+	for service, n := range in {
+		out[service] = uint32(n)
+	}
+	return out
 }
 
 // socketsOf and wireSockets convert one message per direction.

@@ -54,6 +54,9 @@ const (
 	KeyringServiceKeyProcedure = "/tau.keyring.v2.KeyringService/Key"
 	// KeyringServicePartialProcedure is the fully-qualified name of the KeyringService's Partial RPC.
 	KeyringServicePartialProcedure = "/tau.keyring.v2.KeyringService/Partial"
+	// KeyringServiceGenesisPartialProcedure is the fully-qualified name of the KeyringService's
+	// GenesisPartial RPC.
+	KeyringServiceGenesisPartialProcedure = "/tau.keyring.v2.KeyringService/GenesisPartial"
 	// KeyringServiceDeleteProcedure is the fully-qualified name of the KeyringService's Delete RPC.
 	KeyringServiceDeleteProcedure = "/tau.keyring.v2.KeyringService/Delete"
 	// KeyringServiceHealthProcedure is the fully-qualified name of the KeyringService's Health RPC.
@@ -71,6 +74,12 @@ type KeyringServiceClient interface {
 	Store(context.Context, *connect.Request[v2.StoreRequest]) (*connect.Response[v2.Stored], error)
 	Key(context.Context, *connect.Request[v2.KeyRequest]) (*connect.Response[v2.StoredKey], error)
 	Partial(context.Context, *connect.Request[v2.KeyRequest]) (*connect.Response[v2.PartialDecryption], error)
+	// GenesisPartial is the one partial computed against bytes the caller supplies:
+	// no key is stored in the genesis ring, so the caller carries the key it holds.
+	// Opening one needs a Sealed record of the service that made it, as Partial does
+	// for a ring of the keyring; the genesis ring is weaker in that one node's share
+	// is all of it, which is why what is sealed under it is transient.
+	GenesisPartial(context.Context, *connect.Request[v2.GenesisRequest]) (*connect.Response[v2.PartialDecryption], error)
 	// Delete removes one version of a key, or every version when version is 0.
 	Delete(context.Context, *connect.Request[v2.KeyRequest]) (*connect.Response[v2.Empty], error)
 	Health(context.Context, *connect.Request[v2.Empty]) (*connect.Response[v2.HealthState], error)
@@ -111,6 +120,12 @@ func NewKeyringServiceClient(httpClient connect.HTTPClient, baseURL string, opts
 			connect.WithSchema(keyringServiceMethods.ByName("Partial")),
 			connect.WithClientOptions(opts...),
 		),
+		genesisPartial: connect.NewClient[v2.GenesisRequest, v2.PartialDecryption](
+			httpClient,
+			baseURL+KeyringServiceGenesisPartialProcedure,
+			connect.WithSchema(keyringServiceMethods.ByName("GenesisPartial")),
+			connect.WithClientOptions(opts...),
+		),
 		delete: connect.NewClient[v2.KeyRequest, v2.Empty](
 			httpClient,
 			baseURL+KeyringServiceDeleteProcedure,
@@ -128,12 +143,13 @@ func NewKeyringServiceClient(httpClient connect.HTTPClient, baseURL string, opts
 
 // keyringServiceClient implements KeyringServiceClient.
 type keyringServiceClient struct {
-	rings   *connect.Client[v2.Empty, v2.RingList]
-	store   *connect.Client[v2.StoreRequest, v2.Stored]
-	key     *connect.Client[v2.KeyRequest, v2.StoredKey]
-	partial *connect.Client[v2.KeyRequest, v2.PartialDecryption]
-	delete  *connect.Client[v2.KeyRequest, v2.Empty]
-	health  *connect.Client[v2.Empty, v2.HealthState]
+	rings          *connect.Client[v2.Empty, v2.RingList]
+	store          *connect.Client[v2.StoreRequest, v2.Stored]
+	key            *connect.Client[v2.KeyRequest, v2.StoredKey]
+	partial        *connect.Client[v2.KeyRequest, v2.PartialDecryption]
+	genesisPartial *connect.Client[v2.GenesisRequest, v2.PartialDecryption]
+	delete         *connect.Client[v2.KeyRequest, v2.Empty]
+	health         *connect.Client[v2.Empty, v2.HealthState]
 }
 
 // Rings calls tau.keyring.v2.KeyringService.Rings.
@@ -156,6 +172,11 @@ func (c *keyringServiceClient) Partial(ctx context.Context, req *connect.Request
 	return c.partial.CallUnary(ctx, req)
 }
 
+// GenesisPartial calls tau.keyring.v2.KeyringService.GenesisPartial.
+func (c *keyringServiceClient) GenesisPartial(ctx context.Context, req *connect.Request[v2.GenesisRequest]) (*connect.Response[v2.PartialDecryption], error) {
+	return c.genesisPartial.CallUnary(ctx, req)
+}
+
 // Delete calls tau.keyring.v2.KeyringService.Delete.
 func (c *keyringServiceClient) Delete(ctx context.Context, req *connect.Request[v2.KeyRequest]) (*connect.Response[v2.Empty], error) {
 	return c.delete.CallUnary(ctx, req)
@@ -172,6 +193,12 @@ type KeyringServiceHandler interface {
 	Store(context.Context, *connect.Request[v2.StoreRequest]) (*connect.Response[v2.Stored], error)
 	Key(context.Context, *connect.Request[v2.KeyRequest]) (*connect.Response[v2.StoredKey], error)
 	Partial(context.Context, *connect.Request[v2.KeyRequest]) (*connect.Response[v2.PartialDecryption], error)
+	// GenesisPartial is the one partial computed against bytes the caller supplies:
+	// no key is stored in the genesis ring, so the caller carries the key it holds.
+	// Opening one needs a Sealed record of the service that made it, as Partial does
+	// for a ring of the keyring; the genesis ring is weaker in that one node's share
+	// is all of it, which is why what is sealed under it is transient.
+	GenesisPartial(context.Context, *connect.Request[v2.GenesisRequest]) (*connect.Response[v2.PartialDecryption], error)
 	// Delete removes one version of a key, or every version when version is 0.
 	Delete(context.Context, *connect.Request[v2.KeyRequest]) (*connect.Response[v2.Empty], error)
 	Health(context.Context, *connect.Request[v2.Empty]) (*connect.Response[v2.HealthState], error)
@@ -208,6 +235,12 @@ func NewKeyringServiceHandler(svc KeyringServiceHandler, opts ...connect.Handler
 		connect.WithSchema(keyringServiceMethods.ByName("Partial")),
 		connect.WithHandlerOptions(opts...),
 	)
+	keyringServiceGenesisPartialHandler := connect.NewUnaryHandler(
+		KeyringServiceGenesisPartialProcedure,
+		svc.GenesisPartial,
+		connect.WithSchema(keyringServiceMethods.ByName("GenesisPartial")),
+		connect.WithHandlerOptions(opts...),
+	)
 	keyringServiceDeleteHandler := connect.NewUnaryHandler(
 		KeyringServiceDeleteProcedure,
 		svc.Delete,
@@ -230,6 +263,8 @@ func NewKeyringServiceHandler(svc KeyringServiceHandler, opts ...connect.Handler
 			keyringServiceKeyHandler.ServeHTTP(w, r)
 		case KeyringServicePartialProcedure:
 			keyringServicePartialHandler.ServeHTTP(w, r)
+		case KeyringServiceGenesisPartialProcedure:
+			keyringServiceGenesisPartialHandler.ServeHTTP(w, r)
 		case KeyringServiceDeleteProcedure:
 			keyringServiceDeleteHandler.ServeHTTP(w, r)
 		case KeyringServiceHealthProcedure:
@@ -257,6 +292,10 @@ func (UnimplementedKeyringServiceHandler) Key(context.Context, *connect.Request[
 
 func (UnimplementedKeyringServiceHandler) Partial(context.Context, *connect.Request[v2.KeyRequest]) (*connect.Response[v2.PartialDecryption], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("tau.keyring.v2.KeyringService.Partial is not implemented"))
+}
+
+func (UnimplementedKeyringServiceHandler) GenesisPartial(context.Context, *connect.Request[v2.GenesisRequest]) (*connect.Response[v2.PartialDecryption], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("tau.keyring.v2.KeyringService.GenesisPartial is not implemented"))
 }
 
 func (UnimplementedKeyringServiceHandler) Delete(context.Context, *connect.Request[v2.KeyRequest]) (*connect.Response[v2.Empty], error) {

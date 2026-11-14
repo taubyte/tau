@@ -145,6 +145,7 @@ type server struct {
 	storage  Storage
 	local    Local
 	clock    Clock
+	genesis  *heldGenesis
 
 	maxVersions int
 	minInterval time.Duration
@@ -177,7 +178,8 @@ type server struct {
 
 // Start runs the keyring on an instance: its rings and stored keys in the raft
 // group its instance opens, its shares under the instance's directory, its roster
-// the nodes discovery finds serving it.
+// the nodes discovery finds serving it. On the boot its node finds a genesis.yaml,
+// it keeps the genesis key the file carries.
 func (srv *server) Start(ctx context.Context, h service.Host) error {
 	var cfg Config
 	if err := h.Config(&cfg); err != nil {
@@ -210,6 +212,10 @@ func (srv *server) Start(ctx context.Context, h service.Host) error {
 		return fmt.Errorf("keyring: opening its raft group: %w", err)
 	}
 	srv.assemble(h, raftStorage{cluster}, local, o)
+	if err := srv.takeGenesis(ctx, h); err != nil {
+		srv.Close()
+		return err
+	}
 	if err := srv.serve(ctx); err != nil {
 		return err
 	}

@@ -3,6 +3,7 @@ package secrets
 import (
 	"bytes"
 	"context"
+	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
@@ -15,6 +16,7 @@ import (
 
 	"github.com/taubyte/tau/core/service/servicetest"
 	"github.com/taubyte/tau/p2p/peer/peertest"
+	"github.com/taubyte/tau/pkg/genesis"
 	keyringv2 "github.com/taubyte/tau/pkg/proto/gen/tau/keyring/v2"
 	"github.com/taubyte/tau/pkg/proto/gen/tau/keyring/v2/keyringv2connect"
 	"github.com/taubyte/tau/services/keyring"
@@ -86,10 +88,20 @@ type cloud struct {
 
 func newCloud(t *testing.T, n int, opts ...keyring.Option) *cloud {
 	t.Helper()
+	return newCloudFrom(t, n, "", opts...)
+}
+
+// newCloudFrom is a cloud whose nodes each found a genesis.yaml carrying the
+// genesis key on their first boot, or none when it is empty.
+func newCloudFrom(t *testing.T, n int, key string, opts ...keyring.Option) *cloud {
+	t.Helper()
 	mn := peertest.Net(t)
 	c := &cloud{t: t}
 	for range n {
 		in := servicetest.New(t, mn, c.keyed...)
+		if key != "" {
+			require.NoError(t, genesis.File{Key: key}.Write(filepath.Join(in.Root(), genesis.Name)))
+		}
 		s := keyring.New(opts...)
 		in.Start(t, keyring.Descriptor.Name, s)
 		c.keyed = append(c.keyed, in)

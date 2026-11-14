@@ -6,6 +6,7 @@ package query
 import (
 	"context"
 	"errors"
+	"maps"
 	"net/http"
 	"slices"
 	"sort"
@@ -54,6 +55,9 @@ type Node struct {
 	Serving []string `json:"serving"`
 	Address []string `json:"addresses"`
 	Pending int      `json:"databases_pending"`
+	// Transient is how many secrets each service holds sealed under the genesis
+	// ring: the figure to alarm on.
+	Transient map[string]int `json:"transient_secrets,omitempty"`
 }
 
 // Duration marshals as a Go duration string.
@@ -77,7 +81,7 @@ func (c *Client) Nodes() []Node {
 		out = append(out, Node{
 			Peer: n.Peer, Ready: n.Ready, Load: n.Load, Age: Duration(n.Age),
 			Serving: slices.Clone(n.Serving), Address: slices.Clone(n.Addresses),
-			Pending: n.DatabasesPending,
+			Pending: n.DatabasesPending, Transient: maps.Clone(n.TransientSecrets),
 		})
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Peer < out[j].Peer })

@@ -7,11 +7,14 @@ import (
 	"testing"
 	"time"
 
+	"connectrpc.com/connect"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/taubyte/tau/instance"
 	nodeDream "github.com/taubyte/tau/instance/dream"
+	keyringv2 "github.com/taubyte/tau/pkg/proto/gen/tau/keyring/v2"
+	"github.com/taubyte/tau/pkg/secrets"
 	"github.com/taubyte/tau/services/cm"
 	"github.com/taubyte/tau/services/vault"
 )
@@ -45,6 +48,22 @@ func TestAProjectsSecretIsKeptByTheVaultUnderAKeyTheKeyringHolds(t *testing.T) {
 	}
 	writer, reader := clientOn(pids[0]), clientOn(pids[2])
 	ctx := t.Context()
+
+	// Every node found the cloud's genesis.yaml on its first boot, and its keyring
+	// kept the genesis key: the ring it offers last.
+	for _, pid := range pids {
+		n, ok := u.Node(pid)
+		require.True(t, ok)
+		nodes := secrets.OnHost(n.HostOf("dream-test"))
+		t.Cleanup(func() { nodes.Close() })
+		api, err := nodes.At(n.ID())
+		require.NoError(t, err)
+		res, err := api.Rings(ctx, connect.NewRequest(&keyringv2.Empty{}))
+		require.NoError(t, err)
+		rings := res.Msg.GetRings()
+		require.NotEmpty(t, rings)
+		require.True(t, rings[len(rings)-1].GetGenesis(), "node %s kept no genesis ring", pid)
+	}
 
 	require.Eventually(t, func() bool {
 		return writer.Set(ctx, "shop", "prod", "stripe", []byte("sk_live_1")) == nil

@@ -39,9 +39,14 @@ func score(r *keyringv2.Ring) float64 {
 }
 
 // best is the ring most worth choosing; on a tie the first, which is the newest.
+// Never the genesis ring: a key goes there only when no ring of the keyring can
+// keep it.
 func best(rings []*keyringv2.Ring) *keyringv2.Ring {
 	var out *keyringv2.Ring
 	for _, r := range rings {
+		if r.GetGenesis() {
+			continue
+		}
 		if out == nil || score(r) > score(out) {
 			out = r
 		}

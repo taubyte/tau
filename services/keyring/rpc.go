@@ -78,6 +78,15 @@ func (h *keyringHandler) Partial(ctx context.Context, req *connect.Request[keyri
 	return connect.NewResponse(&keyringv2.PartialDecryption{Id: p.ID, D: p.D}), nil
 }
 
+func (h *keyringHandler) GenesisPartial(ctx context.Context, req *connect.Request[keyringv2.GenesisRequest]) (*connect.Response[keyringv2.PartialDecryption], error) {
+	p, err := h.srv.genesisPartial(req.Msg)
+	audit(ctx, "genesis-partial", req.Msg.GetRef(), err)
+	if err != nil {
+		return nil, wire(err)
+	}
+	return connect.NewResponse(&keyringv2.PartialDecryption{Id: p.ID, D: p.D}), nil
+}
+
 func (h *keyringHandler) Delete(ctx context.Context, req *connect.Request[keyringv2.KeyRequest]) (*connect.Response[keyringv2.Empty], error) {
 	if err := h.srv.closing(); err != nil {
 		return nil, wire(err)

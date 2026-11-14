@@ -11,6 +11,7 @@ import (
 	"io"
 	"maps"
 	"os"
+	"path/filepath"
 	"slices"
 	"sync"
 	"time"
@@ -28,6 +29,7 @@ import (
 	cmmock "github.com/taubyte/tau/services/cm/mock"
 	"github.com/taubyte/tau/services/cm/settings"
 	"github.com/taubyte/tau/services/dns"
+	"github.com/taubyte/tau/services/keyring"
 	"github.com/taubyte/tau/services/secrets"
 
 	"github.com/taubyte/tau/instance"
@@ -35,6 +37,7 @@ import (
 	"github.com/taubyte/tau/p2p/peer"
 	"github.com/taubyte/tau/p2p/sectls"
 	"github.com/taubyte/tau/pkg/certificate/acme"
+	"github.com/taubyte/tau/pkg/genesis"
 	"github.com/taubyte/tau/pkg/raft"
 )
 
@@ -206,6 +209,15 @@ func Start(ctx context.Context, name string, cfg Config) (*Cloud, error) {
 	}
 	account := []*secretsv2.InitSecret{sealed}
 
+	// THE CLOUD'S GENESIS KEY, one per cloud, as spore-drive makes one: every node
+	// finds it in a genesis.yaml on its first boot, its keyring keeps it, and the
+	// file goes.
+	genesisKey, err := keyring.GenerateGenesis()
+	if err != nil {
+		m.Close()
+		return nil, err
+	}
+
 	// ONE UPLOADS DIRECTORY PER CLOUD, named in every node's build configuration,
 	// since build, which takes a developer's build, and the builder that builds it
 	// are often two nodes.
@@ -225,7 +237,7 @@ func Start(ctx context.Context, name string, cfg Config) (*Cloud, error) {
 	u := &Cloud{mesh: m, mirror: mirror, uploads: held}
 	copies := max(cfg.Copies, 1)
 	for index := range copies {
-		p, err := m.Add(func(p peer.Node) error { return create(u, m, p, cfg, index, keys, account, held, mirror) })
+		p, err := m.Add(func(p peer.Node) error { return create(u, m, p, cfg, index, keys, account, genesisKey, held, mirror) })
 		if err != nil {
 			u.Close()
 			return nil, fmt.Errorf("dream: node %d: %w", index, err)
@@ -270,7 +282,7 @@ func (u *Cloud) Close() {
 	u.mesh.Close()
 }
 
-func create(u *Cloud, m *mesh.Mesh, p peer.Node, cfg Config, index int, keys, account []*secretsv2.InitSecret, uploads, mirror string) error {
+func create(u *Cloud, m *mesh.Mesh, p peer.Node, cfg Config, index int, keys, account []*secretsv2.InitSecret, genesisKey, uploads, mirror string) error {
 	ctx := m.Context()
 	h := p.Host()
 
@@ -312,6 +324,10 @@ func create(u *Cloud, m *mesh.Mesh, p peer.Node, cfg Config, index int, keys, ac
 	// timed for nodes one process apart.
 	nodeConfig.Root = root
 	nodeConfig.Raft = raft.Timing{Timeouts: dreamTimeouts, BootstrapTimeout: dreamBootstrapTimeout}
+	if err := (genesis.File{Key: genesisKey}).Write(filepath.Join(root, genesis.Name)); err != nil {
+		os.RemoveAll(root)
+		return err
+	}
 
 	bundle := &secretsv2.InitBundle{Secrets: slices.Clone(keys)}
 	if nodeConfig.CM.Certificate.ACME.Enabled {

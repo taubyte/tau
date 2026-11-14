@@ -132,6 +132,15 @@ message Report {
   // anybody who needs to know WHICH asks that node directly. A list here would
   // make the heartbeat grow with the data.
   uint32 databases_pending = 10;
+
+  // transient_secrets is how many secrets each of this node's services holds
+  // sealed under the genesis ring, by service name; a service holding none is
+  // absent, so a healthy cloud sends nothing here. A keyring without a leader
+  // stops no service, which is why this is the figure an operator alarms on.
+  //
+  // Nodes sharing a service's store each count the same secrets: the cloud's
+  // figure for a service is the largest over fresh rows, never the sum.
+  map<string, uint32> transient_secrets = 11;
 }
 
 // Socket is one name a client can open a connection to, and where.

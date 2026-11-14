@@ -29,6 +29,11 @@ message Ring {
   int64 age = 6;
   // live is how many of the members are in the answering node's roster.
   uint32 live = 7;
+  // genesis is the cloud's genesis ring: one share, which every keyring node took
+  // from genesis.yaml on its first boot, so any one of them answers for it alone.
+  // It has no members, and no key is stored in it: a key encrypted to it is kept by
+  // the client, in its Sealed records.
+  bool genesis = 8;
 }
 
 // RingList is the rings the answering node holds a share of, newest first.
@@ -78,6 +83,14 @@ message KeyRequest {
   uint64 version = 2;
 }
 
+// GenesisRequest names a key a client encrypted to the genesis ring, and carries
+// it: r is pkg/secrets/tdh's Wrapping.R, the half a partial decryption is made of.
+message GenesisRequest {
+  KeyRef ref = 1;
+  string ring = 2;
+  bytes r = 3;
+}
+
 // PartialDecryption is one member's partial decryption of a stored key, made
 // with its share.
 message PartialDecryption {
@@ -98,6 +111,12 @@ service KeyringService {
   rpc Store(StoreRequest) returns (Stored);
   rpc Key(KeyRequest) returns (StoredKey);
   rpc Partial(KeyRequest) returns (PartialDecryption);
+  // GenesisPartial is the one partial computed against bytes the caller supplies:
+  // no key is stored in the genesis ring, so the caller carries the key it holds.
+  // Opening one needs a Sealed record of the service that made it, as Partial does
+  // for a ring of the keyring; the genesis ring is weaker in that one node's share
+  // is all of it, which is why what is sealed under it is transient.
+  rpc GenesisPartial(GenesisRequest) returns (PartialDecryption);
   // Delete removes one version of a key, or every version when version is 0.
   rpc Delete(KeyRequest) returns (Empty);
   rpc Health(Empty) returns (HealthState);
@@ -129,8 +148,15 @@ service DealerService {
 // key, version and ring it was encrypted under, and the AES-GCM ciphertext.
 message Sealed {
   KeyRef key = 1;
+  // version is the key's version in the keyring, from 1; zero when the key is
+  // encrypted to the genesis ring, which stores none.
   uint64 version = 2;
   string ring = 3;
   bytes nonce = 4;
   bytes ciphertext = 5;
+  // genesis_r and genesis_key are set when version is zero: the key the secret is
+  // sealed under, encrypted to the genesis ring, kept with the secret since the
+  // keyring stores no key in that ring.
+  bytes genesis_r = 6;
+  bytes genesis_key = 7;
 }

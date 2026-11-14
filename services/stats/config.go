@@ -56,6 +56,22 @@ type Snapshot struct {
 	// Sockets is every L4 proxy this node accepts connections for, and the port each
 	// landed on. Empty says this node accepts no raw connections.
 	Sockets []stats.Socket
+
+	// TransientSecrets is how many secrets each of this node's services holds sealed
+	// under the genesis ring, by service. See Transient.
+	TransientSecrets map[string]int
+}
+
+// Transient records that service holds n secrets sealed under the genesis ring. A
+// service holding none adds nothing, so a healthy node reports nothing.
+func (s *Snapshot) Transient(service string, n int) {
+	if n <= 0 {
+		return
+	}
+	if s.TransientSecrets == nil {
+		s.TransientSecrets = map[string]int{}
+	}
+	s.TransientSecrets[service] = n
 }
 
 // ReporterFunc adapts a function to Reporter.

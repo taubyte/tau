@@ -17,6 +17,7 @@ import (
 	"github.com/taubyte/tau/p2p/discovery"
 	taupeer "github.com/taubyte/tau/p2p/peer"
 	"github.com/taubyte/tau/p2p/rpc"
+	"github.com/taubyte/tau/pkg/genesis"
 	"github.com/taubyte/tau/pkg/raft"
 )
 
@@ -68,12 +69,26 @@ func (in *Instance) Configure(name string, section func(into any) error) {
 	in.config[name] = section
 }
 
+// Root is the instance's directory.
+func (in *Instance) Root() string { return in.root }
+
 // Start starts s on this instance as the service called name, and closes it when
-// the test ends.
+// the test ends. A genesis.yaml in the instance's directory is taken first, as a
+// node takes it: read, removed, and given to this service and every later one.
 func (in *Instance) Start(t testing.TB, name string, s service.Service) {
 	t.Helper()
+	taken, err := genesis.Take(in.root)
+	require.NoError(t, err)
+	if taken != nil {
+		in.mu.Lock()
+		in.running = append(in.running, service.Running{Service: taken})
+		in.mu.Unlock()
+	}
 	t.Cleanup(func() { s.Close() })
 	require.NoError(t, s.Start(t.Context(), As(in, name)))
+	if taken != nil {
+		require.NoError(t, taken.Remove())
+	}
 	in.mu.Lock()
 	in.running = append(in.running, service.Running{Name: name, Service: s})
 	in.mu.Unlock()

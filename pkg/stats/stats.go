@@ -23,6 +23,7 @@ import (
 	"cmp"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"sort"
 	"strings"
@@ -87,6 +88,12 @@ type Report struct {
 	// floor as far as it can tell. One number, not a list — the fleet figure is
 	// the sum over fresh rows, and which ones is asked of that node directly.
 	DatabasesPending int
+
+	// TransientSecrets is how many secrets each of this node's services holds
+	// sealed under the genesis ring, by service; nil when none does. Nodes sharing
+	// a service's store count the same secrets, so a cloud figure is the largest
+	// over fresh rows, never the sum.
+	TransientSecrets map[string]int
 }
 
 // Socket is one name a client can open a connection to, and where — an SRV
@@ -117,6 +124,7 @@ type Node struct {
 	Sockets     []Socket
 
 	DatabasesPending int
+	TransientSecrets map[string]int
 
 	// Age is how long ago this process received the report. It is on every row
 	// because a stale load figure is a confidently wrong one, and a caller
@@ -187,6 +195,7 @@ type row struct {
 	addresses   []string
 	sockets     []Socket
 	pending     int
+	transient   map[string]int
 	received    time.Time
 }
 
@@ -237,6 +246,7 @@ func (v *View) Observe(r Report) error {
 		addresses:   append([]string(nil), r.Addresses...),
 		sockets:     append([]Socket(nil), r.Sockets...),
 		pending:     r.DatabasesPending,
+		transient:   maps.Clone(r.TransientSecrets),
 		received:    now,
 	}
 	// A heartbeat mostly repeats what it served, and then the index stands.
@@ -427,6 +437,7 @@ func ownedFrom(n Node, strs []string, socks []Socket) (Node, []string, []Socket)
 	from := len(socks)
 	socks = append(socks, n.Sockets...)
 	n.Sockets = socks[from:len(socks):len(socks)]
+	n.TransientSecrets = maps.Clone(n.TransientSecrets)
 	return n, strs, socks
 }
 
@@ -462,6 +473,7 @@ func shared(peer string, r *row, now time.Time) Node {
 		Sockets:     r.sockets,
 
 		DatabasesPending: r.pending,
+		TransientSecrets: r.transient,
 
 		Age: now.Sub(r.received),
 	}
@@ -473,6 +485,7 @@ func owned(n Node) Node {
 	n.Serving = append([]string(nil), n.Serving...)
 	n.Addresses = append([]string(nil), n.Addresses...)
 	n.Sockets = append([]Socket(nil), n.Sockets...)
+	n.TransientSecrets = maps.Clone(n.TransientSecrets)
 	return n
 }
 

@@ -21,6 +21,9 @@ var (
 	ErrNoKeyring = errors.New("secrets: no keyring node is reachable")
 	// ErrNoRing is a keyring that offers no ring to store a key in.
 	ErrNoRing = errors.New("secrets: the keyring offers no ring")
+	// ErrNoGenesis is a keyring that offers no genesis ring: no node it reaches
+	// took a genesis.yaml.
+	ErrNoGenesis = errors.New("secrets: the keyring offers no genesis ring")
 	// errNoKey is a key the keyring holds no version of.
 	errNoKey = errors.New("secrets: the keyring holds no such key")
 )
@@ -131,6 +134,9 @@ func (k *keyringClient) store(ctx context.Context, ref *keyringv2.KeyRef, key []
 		return nil, nil, err
 	}
 	ring := best(rings)
+	if ring == nil {
+		return nil, nil, ErrNoRing
+	}
 	public := tdh.Group.NewElement()
 	if err := public.UnmarshalBinary(ring.GetPublic()); err != nil {
 		return nil, nil, fmt.Errorf("ring %s's public half: %w", ring.GetId(), err)
@@ -214,6 +220,68 @@ func (k *keyringClient) open(ctx context.Context, sk *keyringv2.StoredKey) ([]by
 		return nil, fmt.Errorf("collected %d of %d partial decryptions of %s: %w", len(partials), ring.GetThreshold(), sk.GetRing(), errors.Join(failures...))
 	}
 	return tdh.Unwrap(&tdh.Wrapping{R: sk.GetR(), WrappedDEK: sk.GetEncrypted()}, public, partials, uint(ring.GetThreshold()), keyAAD(sk.GetRef(), sk.GetRing()))
+}
+
+// genesisRing is the genesis ring as the keyring offers it.
+func (k *keyringClient) genesisRing(ctx context.Context) (*keyringv2.Ring, error) {
+	rings, err := k.offered(ctx)
+	if err != nil {
+		return nil, err
+	}
+	for _, r := range rings {
+		if r.GetGenesis() {
+			return r, nil
+		}
+	}
+	return nil, ErrNoGenesis
+}
+
+// wrapGenesis encrypts a key to the genesis ring. Nothing is stored: the key goes
+// with every secret sealed under it.
+func (k *keyringClient) wrapGenesis(ctx context.Context, ref *keyringv2.KeyRef, key []byte) (*keyringv2.StoredKey, error) {
+	ring, err := k.genesisRing(ctx)
+	if err != nil {
+		return nil, err
+	}
+	public := tdh.Group.NewElement()
+	if err := public.UnmarshalBinary(ring.GetPublic()); err != nil {
+		return nil, fmt.Errorf("ring %s's public half: %w", ring.GetId(), err)
+	}
+	w, err := tdh.Wrap(public, key, keyAAD(ref, ring.GetId()))
+	if err != nil {
+		return nil, err
+	}
+	return &keyringv2.StoredKey{Ref: ref, Ring: ring.GetId(), R: w.R, Encrypted: w.WrappedDEK}, nil
+}
+
+// openGenesis is a key encrypted to the genesis ring, opened with the one partial
+// decryption any node holding that ring makes: asked of each node in turn, since a
+// node that took no genesis.yaml, or another one, holds none.
+func (k *keyringClient) openGenesis(ctx context.Context, sk *keyringv2.StoredKey) ([]byte, error) {
+	ring, err := k.ring(ctx, sk.GetRing())
+	if err != nil {
+		return nil, err
+	}
+	public := tdh.Group.NewElement()
+	if err := public.UnmarshalBinary(ring.GetPublic()); err != nil {
+		return nil, fmt.Errorf("ring %s's public half: %w", ring.GetId(), err)
+	}
+	var failures []error
+	for _, id := range k.nodes.Known() {
+		api, err := k.nodes.At(id)
+		if err != nil {
+			failures = append(failures, fmt.Errorf("%s: %w", id, err))
+			continue
+		}
+		res, err := api.GenesisPartial(ctx, connect.NewRequest(&keyringv2.GenesisRequest{Ref: sk.GetRef(), Ring: sk.GetRing(), R: sk.GetR()}))
+		if err != nil {
+			failures = append(failures, fmt.Errorf("%s: %w", id, err))
+			continue
+		}
+		p := &tdh.Partial{ID: res.Msg.GetId(), D: res.Msg.GetD()}
+		return tdh.Unwrap(&tdh.Wrapping{R: sk.GetR(), WrappedDEK: sk.GetEncrypted()}, public, []*tdh.Partial{p}, 1, keyAAD(sk.GetRef(), sk.GetRing()))
+	}
+	return nil, fmt.Errorf("no node opened a key in %s: %w", sk.GetRing(), errors.Join(append(failures, ErrNoKeyring)...))
 }
 
 // delete removes one version of ref from the keyring.

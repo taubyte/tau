@@ -436,6 +436,59 @@ func TestSocketsReachTheWireAndComeBack(t *testing.T) {
 	require.Equal(t, []stats.Socket{mine}, got[1].Sockets)
 }
 
+// Secrets on the genesis ring are the figure an operator alarms on: a node's count
+// per service reaches the wire, another node's comes back, and a healthy node
+// sends none at all.
+func TestTransientSecretsReachTheWireAndComeBack(t *testing.T) {
+	var snap Snapshot
+	snap.Transient("cm", 0)
+	require.Nil(t, snap.TransientSecrets, "a service holding none reported a count")
+	snap.Transient("auth", 2)
+	snap.Transient("cm", 1)
+	snap.Load, snap.Ready = 0.2, true
+
+	bus := &memBus{}
+	s := newService(t, bus, fixedSnapshot(snap), nil)
+	require.NoError(t, s.serve(context.Background()))
+	eventually(t, "a report to be published", func() bool { return len(bus.published()) > 0 })
+
+	var decoded statsv2.Report
+	require.NoError(t, proto.Unmarshal(bus.published()[0], &decoded))
+	require.Equal(t, map[string]uint32{"auth": 2, "cm": 1}, decoded.GetTransientSecrets())
+
+	b, err := proto.Marshal(&statsv2.Report{Peer: "other", Incarnation: 1, Load: 0.1, Ready: true, TransientSecrets: map[string]uint32{"auth": 3}})
+	require.NoError(t, err)
+	bus.deliver(b)
+	eventually(t, "the other node to be heard", func() bool {
+		n, ok := s.Get("other")
+		return ok && n.TransientSecrets["auth"] == 3
+	})
+
+	healthy, err := proto.Marshal(&statsv2.Report{Peer: "healthy", Incarnation: 1, Load: 0.1, Ready: true})
+	require.NoError(t, err)
+	bus.deliver(healthy)
+	eventually(t, "the healthy node to be heard", func() bool {
+		n, ok := s.Get("healthy")
+		return ok && n.TransientSecrets == nil
+	})
+
+	// A row read out is the caller's own: changing it changes nothing held.
+	n, ok := s.Get("other")
+	require.True(t, ok)
+	n.TransientSecrets["auth"] = 0
+	again, ok := s.Get("other")
+	require.True(t, ok)
+	require.Equal(t, 3, again.TransientSecrets["auth"])
+	for _, node := range s.All() {
+		if node.Peer == "other" {
+			node.TransientSecrets["auth"] = 0
+		}
+	}
+	again, ok = s.Get("other")
+	require.True(t, ok)
+	require.Equal(t, 3, again.TransientSecrets["auth"])
+}
+
 // TestAPORTTHATCANNOTBEAPORT is dropped rather than truncated: the wire carries
 // uint32 because proto3 has no uint16, and 70000 silently became 4464 — a
 // routable-looking answer to a listener nobody has.

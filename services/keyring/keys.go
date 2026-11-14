@@ -119,7 +119,7 @@ func (srv *server) partial(ctx context.Context, ref *keyringv2.KeyRef, v uint64)
 }
 
 // offered is the rings this node holds a share of, newest first, each as this node
-// sees it, for a client to choose one by.
+// sees it, for a client to choose one by; the genesis ring last, when it holds it.
 func (srv *server) offered(ctx context.Context) ([]*keyringv2.Ring, error) {
 	all, err := rings(srv.storage)
 	if err != nil {
@@ -147,6 +147,9 @@ func (srv *server) offered(ctx context.Context) ([]*keyringv2.Ring, error) {
 			Age:       srv.clock.Now().Sub(stored).Nanoseconds(),
 			Live:      uint32(live),
 		})
+	}
+	if g, ok := srv.genesisRing(ctx); ok {
+		out = append(out, g)
 	}
 	return out, nil
 }

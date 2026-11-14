@@ -131,6 +131,13 @@ func (n *Instance) provide(name string, handle any) {
 	n.running = append(n.running, service.Running{Name: name, Service: handle})
 }
 
+// withdraw takes a handle provide added back out of what the services can Get.
+func (n *Instance) withdraw(handle any) {
+	n.runningMu.Lock()
+	defer n.runningMu.Unlock()
+	n.running = slices.DeleteFunc(n.running, func(r service.Running) bool { return r.Service == handle })
+}
+
 func (n *Instance) runningNow() []service.Running {
 	n.runningMu.Lock()
 	defer n.runningMu.Unlock()

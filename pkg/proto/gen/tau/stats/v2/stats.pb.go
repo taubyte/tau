@@ -140,6 +140,14 @@ type Report struct {
 	// anybody who needs to know WHICH asks that node directly. A list here would
 	// make the heartbeat grow with the data.
 	DatabasesPending uint32 `protobuf:"varint,10,opt,name=databases_pending,json=databasesPending,proto3" json:"databases_pending,omitempty"`
+	// transient_secrets is how many secrets each of this node's services holds
+	// sealed under the genesis ring, by service name; a service holding none is
+	// absent, so a healthy cloud sends nothing here. A keyring without a leader
+	// stops no service, which is why this is the figure an operator alarms on.
+	//
+	// Nodes sharing a service's store each count the same secrets: the cloud's
+	// figure for a service is the largest over fresh rows, never the sum.
+	TransientSecrets map[string]uint32 `protobuf:"bytes,11,rep,name=transient_secrets,json=transientSecrets,proto3" json:"transient_secrets,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"varint,2,opt,name=value"`
 	unknownFields    protoimpl.UnknownFields
 	sizeCache        protoimpl.SizeCache
 }
@@ -230,6 +238,13 @@ func (x *Report) GetDatabasesPending() uint32 {
 	return 0
 }
 
+func (x *Report) GetTransientSecrets() map[string]uint32 {
+	if x != nil {
+		return x.TransientSecrets
+	}
+	return nil
+}
+
 // Socket is one name a client can open a connection to, and where.
 //
 // It is an SRV record with the node left out: a lookup of
@@ -316,7 +331,7 @@ var File_tau_stats_v2_stats_proto protoreflect.FileDescriptor
 
 const file_tau_stats_v2_stats_proto_rawDesc = "" +
 	"\n" +
-	"\x18tau/stats/v2/stats.proto\x12\ftau.stats.v2\"\xa1\x02\n" +
+	"\x18tau/stats/v2/stats.proto\x12\ftau.stats.v2\"\xbf\x03\n" +
 	"\x06Report\x12\x12\n" +
 	"\x04peer\x18\x01 \x01(\tR\x04peer\x12 \n" +
 	"\vincarnation\x18\x02 \x01(\x04R\vincarnation\x12\x12\n" +
@@ -326,7 +341,11 @@ const file_tau_stats_v2_stats_proto_rawDesc = "" +
 	"\taddresses\x18\x06 \x03(\tR\taddresses\x12.\n" +
 	"\asockets\x18\a \x03(\v2\x14.tau.stats.v2.SocketR\asockets\x12+\n" +
 	"\x11databases_pending\x18\n" +
-	" \x01(\rR\x10databasesPendingJ\x04\b\b\x10\tJ\x04\b\t\x10\n" +
+	" \x01(\rR\x10databasesPending\x12W\n" +
+	"\x11transient_secrets\x18\v \x03(\v2*.tau.stats.v2.Report.TransientSecretsEntryR\x10transientSecrets\x1aC\n" +
+	"\x15TransientSecretsEntry\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
+	"\x05value\x18\x02 \x01(\rR\x05value:\x028\x01J\x04\b\b\x10\tJ\x04\b\t\x10\n" +
 	"R\x06regionR\x0efleet_revision\"j\n" +
 	"\x06Socket\x12\x12\n" +
 	"\x04host\x18\x01 \x01(\tR\x04host\x12\x1a\n" +
@@ -348,18 +367,20 @@ func file_tau_stats_v2_stats_proto_rawDescGZIP() []byte {
 	return file_tau_stats_v2_stats_proto_rawDescData
 }
 
-var file_tau_stats_v2_stats_proto_msgTypes = make([]protoimpl.MessageInfo, 2)
+var file_tau_stats_v2_stats_proto_msgTypes = make([]protoimpl.MessageInfo, 3)
 var file_tau_stats_v2_stats_proto_goTypes = []any{
 	(*Report)(nil), // 0: tau.stats.v2.Report
 	(*Socket)(nil), // 1: tau.stats.v2.Socket
+	nil,            // 2: tau.stats.v2.Report.TransientSecretsEntry
 }
 var file_tau_stats_v2_stats_proto_depIdxs = []int32{
 	1, // 0: tau.stats.v2.Report.sockets:type_name -> tau.stats.v2.Socket
-	1, // [1:1] is the sub-list for method output_type
-	1, // [1:1] is the sub-list for method input_type
-	1, // [1:1] is the sub-list for extension type_name
-	1, // [1:1] is the sub-list for extension extendee
-	0, // [0:1] is the sub-list for field type_name
+	2, // 1: tau.stats.v2.Report.transient_secrets:type_name -> tau.stats.v2.Report.TransientSecretsEntry
+	2, // [2:2] is the sub-list for method output_type
+	2, // [2:2] is the sub-list for method input_type
+	2, // [2:2] is the sub-list for extension type_name
+	2, // [2:2] is the sub-list for extension extendee
+	0, // [0:2] is the sub-list for field type_name
 }
 
 func init() { file_tau_stats_v2_stats_proto_init() }
@@ -373,7 +394,7 @@ func file_tau_stats_v2_stats_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_tau_stats_v2_stats_proto_rawDesc), len(file_tau_stats_v2_stats_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   2,
+			NumMessages:   3,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

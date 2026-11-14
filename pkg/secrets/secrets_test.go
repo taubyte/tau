@@ -133,7 +133,7 @@ func TestRotationMovesSecretsToANewerRingAndDropsTheOldKey(t *testing.T) {
 		_, err := s.kr.key(ctx, ref, before.GetVersion())
 		return errors.Is(err, errNoKey)
 	}, 30*time.Second, 200*time.Millisecond, "the old key was never deleted")
-	_, held := s.hotKey(ref, before.GetVersion())
+	_, held := s.hotKey(&keyringv2.StoredKey{Ref: ref, Version: before.GetVersion()})
 	assert.False(t, held, "the old key stayed in memory")
 }
 
@@ -179,12 +179,12 @@ func TestAHotKeyIsForgottenOnlyWhileTheKeyringIsHealthy(t *testing.T) {
 	require.NoError(t, s.Set(ctx, "k", "a", []byte("1")))
 	clock.advance(30 * time.Second)
 	s.forgetIdle(ctx)
-	_, held := s.hotKey(ref, 1)
+	_, held := s.hotKey(&keyringv2.StoredKey{Ref: ref, Version: 1})
 	require.True(t, held, "a key in use was forgotten")
 
 	clock.advance(time.Minute)
 	s.forgetIdle(ctx)
-	_, held = s.hotKey(ref, 1)
+	_, held = s.hotKey(&keyringv2.StoredKey{Ref: ref, Version: 1})
 	require.False(t, held, "an idle key stayed while the keyring was healthy")
 
 	// Hot again, then the keyring goes: the key is held, and its secrets still open.
@@ -202,7 +202,7 @@ func TestAHotKeyIsForgottenOnlyWhileTheKeyringIsHealthy(t *testing.T) {
 	// Held, it waits out the hold before asking again.
 	clock.advance(30 * time.Second)
 	s.forgetIdle(ctx)
-	_, held = s.hotKey(ref, 1)
+	_, held = s.hotKey(&keyringv2.StoredKey{Ref: ref, Version: 1})
 	assert.True(t, held)
 }
 

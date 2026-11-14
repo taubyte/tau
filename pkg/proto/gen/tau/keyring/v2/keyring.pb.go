@@ -83,7 +83,12 @@ type Ring struct {
 	// zero when it holds none.
 	Age int64 `protobuf:"varint,6,opt,name=age,proto3" json:"age,omitempty"`
 	// live is how many of the members are in the answering node's roster.
-	Live          uint32 `protobuf:"varint,7,opt,name=live,proto3" json:"live,omitempty"`
+	Live uint32 `protobuf:"varint,7,opt,name=live,proto3" json:"live,omitempty"`
+	// genesis is the cloud's genesis ring: one share, which every keyring node took
+	// from genesis.yaml on its first boot, so any one of them answers for it alone.
+	// It has no members, and no key is stored in it: a key encrypted to it is kept by
+	// the client, in its Sealed records.
+	Genesis       bool `protobuf:"varint,8,opt,name=genesis,proto3" json:"genesis,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -165,6 +170,13 @@ func (x *Ring) GetLive() uint32 {
 		return x.Live
 	}
 	return 0
+}
+
+func (x *Ring) GetGenesis() bool {
+	if x != nil {
+		return x.Genesis
+	}
+	return false
 }
 
 // RingList is the rings the answering node holds a share of, newest first.
@@ -531,6 +543,68 @@ func (x *KeyRequest) GetVersion() uint64 {
 	return 0
 }
 
+// GenesisRequest names a key a client encrypted to the genesis ring, and carries
+// it: r is pkg/secrets/tdh's Wrapping.R, the half a partial decryption is made of.
+type GenesisRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Ref           *KeyRef                `protobuf:"bytes,1,opt,name=ref,proto3" json:"ref,omitempty"`
+	Ring          string                 `protobuf:"bytes,2,opt,name=ring,proto3" json:"ring,omitempty"`
+	R             []byte                 `protobuf:"bytes,3,opt,name=r,proto3" json:"r,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GenesisRequest) Reset() {
+	*x = GenesisRequest{}
+	mi := &file_tau_keyring_v2_keyring_proto_msgTypes[8]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GenesisRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GenesisRequest) ProtoMessage() {}
+
+func (x *GenesisRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_tau_keyring_v2_keyring_proto_msgTypes[8]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GenesisRequest.ProtoReflect.Descriptor instead.
+func (*GenesisRequest) Descriptor() ([]byte, []int) {
+	return file_tau_keyring_v2_keyring_proto_rawDescGZIP(), []int{8}
+}
+
+func (x *GenesisRequest) GetRef() *KeyRef {
+	if x != nil {
+		return x.Ref
+	}
+	return nil
+}
+
+func (x *GenesisRequest) GetRing() string {
+	if x != nil {
+		return x.Ring
+	}
+	return ""
+}
+
+func (x *GenesisRequest) GetR() []byte {
+	if x != nil {
+		return x.R
+	}
+	return nil
+}
+
 // PartialDecryption is one member's partial decryption of a stored key, made
 // with its share.
 type PartialDecryption struct {
@@ -543,7 +617,7 @@ type PartialDecryption struct {
 
 func (x *PartialDecryption) Reset() {
 	*x = PartialDecryption{}
-	mi := &file_tau_keyring_v2_keyring_proto_msgTypes[8]
+	mi := &file_tau_keyring_v2_keyring_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -555,7 +629,7 @@ func (x *PartialDecryption) String() string {
 func (*PartialDecryption) ProtoMessage() {}
 
 func (x *PartialDecryption) ProtoReflect() protoreflect.Message {
-	mi := &file_tau_keyring_v2_keyring_proto_msgTypes[8]
+	mi := &file_tau_keyring_v2_keyring_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -568,7 +642,7 @@ func (x *PartialDecryption) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PartialDecryption.ProtoReflect.Descriptor instead.
 func (*PartialDecryption) Descriptor() ([]byte, []int) {
-	return file_tau_keyring_v2_keyring_proto_rawDescGZIP(), []int{8}
+	return file_tau_keyring_v2_keyring_proto_rawDescGZIP(), []int{9}
 }
 
 func (x *PartialDecryption) GetId() []byte {
@@ -596,7 +670,7 @@ type HealthState struct {
 
 func (x *HealthState) Reset() {
 	*x = HealthState{}
-	mi := &file_tau_keyring_v2_keyring_proto_msgTypes[9]
+	mi := &file_tau_keyring_v2_keyring_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -608,7 +682,7 @@ func (x *HealthState) String() string {
 func (*HealthState) ProtoMessage() {}
 
 func (x *HealthState) ProtoReflect() protoreflect.Message {
-	mi := &file_tau_keyring_v2_keyring_proto_msgTypes[9]
+	mi := &file_tau_keyring_v2_keyring_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -621,7 +695,7 @@ func (x *HealthState) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use HealthState.ProtoReflect.Descriptor instead.
 func (*HealthState) Descriptor() ([]byte, []int) {
-	return file_tau_keyring_v2_keyring_proto_rawDescGZIP(), []int{9}
+	return file_tau_keyring_v2_keyring_proto_rawDescGZIP(), []int{10}
 }
 
 func (x *HealthState) GetHealthy() bool {
@@ -647,7 +721,7 @@ type Contribution struct {
 
 func (x *Contribution) Reset() {
 	*x = Contribution{}
-	mi := &file_tau_keyring_v2_keyring_proto_msgTypes[10]
+	mi := &file_tau_keyring_v2_keyring_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -659,7 +733,7 @@ func (x *Contribution) String() string {
 func (*Contribution) ProtoMessage() {}
 
 func (x *Contribution) ProtoReflect() protoreflect.Message {
-	mi := &file_tau_keyring_v2_keyring_proto_msgTypes[10]
+	mi := &file_tau_keyring_v2_keyring_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -672,7 +746,7 @@ func (x *Contribution) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Contribution.ProtoReflect.Descriptor instead.
 func (*Contribution) Descriptor() ([]byte, []int) {
-	return file_tau_keyring_v2_keyring_proto_rawDescGZIP(), []int{10}
+	return file_tau_keyring_v2_keyring_proto_rawDescGZIP(), []int{11}
 }
 
 func (x *Contribution) GetRound() string {
@@ -733,7 +807,7 @@ type ReplayRequest struct {
 
 func (x *ReplayRequest) Reset() {
 	*x = ReplayRequest{}
-	mi := &file_tau_keyring_v2_keyring_proto_msgTypes[11]
+	mi := &file_tau_keyring_v2_keyring_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -745,7 +819,7 @@ func (x *ReplayRequest) String() string {
 func (*ReplayRequest) ProtoMessage() {}
 
 func (x *ReplayRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_tau_keyring_v2_keyring_proto_msgTypes[11]
+	mi := &file_tau_keyring_v2_keyring_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -758,7 +832,7 @@ func (x *ReplayRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReplayRequest.ProtoReflect.Descriptor instead.
 func (*ReplayRequest) Descriptor() ([]byte, []int) {
-	return file_tau_keyring_v2_keyring_proto_rawDescGZIP(), []int{11}
+	return file_tau_keyring_v2_keyring_proto_rawDescGZIP(), []int{12}
 }
 
 func (x *ReplayRequest) GetRing() string {
@@ -771,19 +845,26 @@ func (x *ReplayRequest) GetRing() string {
 // Sealed is a client's secret as the client keeps it in its own store: the
 // key, version and ring it was encrypted under, and the AES-GCM ciphertext.
 type Sealed struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Key           *KeyRef                `protobuf:"bytes,1,opt,name=key,proto3" json:"key,omitempty"`
-	Version       uint64                 `protobuf:"varint,2,opt,name=version,proto3" json:"version,omitempty"`
-	Ring          string                 `protobuf:"bytes,3,opt,name=ring,proto3" json:"ring,omitempty"`
-	Nonce         []byte                 `protobuf:"bytes,4,opt,name=nonce,proto3" json:"nonce,omitempty"`
-	Ciphertext    []byte                 `protobuf:"bytes,5,opt,name=ciphertext,proto3" json:"ciphertext,omitempty"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	Key   *KeyRef                `protobuf:"bytes,1,opt,name=key,proto3" json:"key,omitempty"`
+	// version is the key's version in the keyring, from 1; zero when the key is
+	// encrypted to the genesis ring, which stores none.
+	Version    uint64 `protobuf:"varint,2,opt,name=version,proto3" json:"version,omitempty"`
+	Ring       string `protobuf:"bytes,3,opt,name=ring,proto3" json:"ring,omitempty"`
+	Nonce      []byte `protobuf:"bytes,4,opt,name=nonce,proto3" json:"nonce,omitempty"`
+	Ciphertext []byte `protobuf:"bytes,5,opt,name=ciphertext,proto3" json:"ciphertext,omitempty"`
+	// genesis_r and genesis_key are set when version is zero: the key the secret is
+	// sealed under, encrypted to the genesis ring, kept with the secret since the
+	// keyring stores no key in that ring.
+	GenesisR      []byte `protobuf:"bytes,6,opt,name=genesis_r,json=genesisR,proto3" json:"genesis_r,omitempty"`
+	GenesisKey    []byte `protobuf:"bytes,7,opt,name=genesis_key,json=genesisKey,proto3" json:"genesis_key,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *Sealed) Reset() {
 	*x = Sealed{}
-	mi := &file_tau_keyring_v2_keyring_proto_msgTypes[12]
+	mi := &file_tau_keyring_v2_keyring_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -795,7 +876,7 @@ func (x *Sealed) String() string {
 func (*Sealed) ProtoMessage() {}
 
 func (x *Sealed) ProtoReflect() protoreflect.Message {
-	mi := &file_tau_keyring_v2_keyring_proto_msgTypes[12]
+	mi := &file_tau_keyring_v2_keyring_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -808,7 +889,7 @@ func (x *Sealed) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Sealed.ProtoReflect.Descriptor instead.
 func (*Sealed) Descriptor() ([]byte, []int) {
-	return file_tau_keyring_v2_keyring_proto_rawDescGZIP(), []int{12}
+	return file_tau_keyring_v2_keyring_proto_rawDescGZIP(), []int{13}
 }
 
 func (x *Sealed) GetKey() *KeyRef {
@@ -846,12 +927,26 @@ func (x *Sealed) GetCiphertext() []byte {
 	return nil
 }
 
+func (x *Sealed) GetGenesisR() []byte {
+	if x != nil {
+		return x.GenesisR
+	}
+	return nil
+}
+
+func (x *Sealed) GetGenesisKey() []byte {
+	if x != nil {
+		return x.GenesisKey
+	}
+	return nil
+}
+
 var File_tau_keyring_v2_keyring_proto protoreflect.FileDescriptor
 
 const file_tau_keyring_v2_keyring_proto_rawDesc = "" +
 	"\n" +
 	"\x1ctau/keyring/v2/keyring.proto\x12\x0etau.keyring.v2\"\a\n" +
-	"\x05Empty\"\xa2\x01\n" +
+	"\x05Empty\"\xbc\x01\n" +
 	"\x04Ring\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x14\n" +
 	"\x05epoch\x18\x02 \x01(\x04R\x05epoch\x12\x16\n" +
@@ -859,7 +954,8 @@ const file_tau_keyring_v2_keyring_proto_rawDesc = "" +
 	"\tthreshold\x18\x04 \x01(\rR\tthreshold\x12\x18\n" +
 	"\amembers\x18\x05 \x03(\tR\amembers\x12\x10\n" +
 	"\x03age\x18\x06 \x01(\x03R\x03age\x12\x12\n" +
-	"\x04live\x18\a \x01(\rR\x04live\"6\n" +
+	"\x04live\x18\a \x01(\rR\x04live\x12\x18\n" +
+	"\agenesis\x18\b \x01(\bR\agenesis\"6\n" +
 	"\bRingList\x12*\n" +
 	"\x05rings\x18\x01 \x03(\v2\x14.tau.keyring.v2.RingR\x05rings\"2\n" +
 	"\x06KeyRef\x12\x14\n" +
@@ -883,7 +979,11 @@ const file_tau_keyring_v2_keyring_proto_rawDesc = "" +
 	"\n" +
 	"KeyRequest\x12(\n" +
 	"\x03ref\x18\x01 \x01(\v2\x16.tau.keyring.v2.KeyRefR\x03ref\x12\x18\n" +
-	"\aversion\x18\x02 \x01(\x04R\aversion\"1\n" +
+	"\aversion\x18\x02 \x01(\x04R\aversion\"\\\n" +
+	"\x0eGenesisRequest\x12(\n" +
+	"\x03ref\x18\x01 \x01(\v2\x16.tau.keyring.v2.KeyRefR\x03ref\x12\x12\n" +
+	"\x04ring\x18\x02 \x01(\tR\x04ring\x12\f\n" +
+	"\x01r\x18\x03 \x01(\fR\x01r\"1\n" +
 	"\x11PartialDecryption\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\fR\x02id\x12\f\n" +
 	"\x01d\x18\x02 \x01(\fR\x01d\"'\n" +
@@ -901,7 +1001,7 @@ const file_tau_keyring_v2_keyring_proto_rawDesc = "" +
 	"\vshare_value\x18\a \x01(\fR\n" +
 	"shareValue\"#\n" +
 	"\rReplayRequest\x12\x12\n" +
-	"\x04ring\x18\x01 \x01(\tR\x04ring\"\x96\x01\n" +
+	"\x04ring\x18\x01 \x01(\tR\x04ring\"\xd4\x01\n" +
 	"\x06Sealed\x12(\n" +
 	"\x03key\x18\x01 \x01(\v2\x16.tau.keyring.v2.KeyRefR\x03key\x12\x18\n" +
 	"\aversion\x18\x02 \x01(\x04R\aversion\x12\x12\n" +
@@ -909,12 +1009,16 @@ const file_tau_keyring_v2_keyring_proto_rawDesc = "" +
 	"\x05nonce\x18\x04 \x01(\fR\x05nonce\x12\x1e\n" +
 	"\n" +
 	"ciphertext\x18\x05 \x01(\fR\n" +
-	"ciphertext2\x8c\x03\n" +
+	"ciphertext\x12\x1b\n" +
+	"\tgenesis_r\x18\x06 \x01(\fR\bgenesisR\x12\x1f\n" +
+	"\vgenesis_key\x18\a \x01(\fR\n" +
+	"genesisKey2\xe1\x03\n" +
 	"\x0eKeyringService\x128\n" +
 	"\x05Rings\x12\x15.tau.keyring.v2.Empty\x1a\x18.tau.keyring.v2.RingList\x12=\n" +
 	"\x05Store\x12\x1c.tau.keyring.v2.StoreRequest\x1a\x16.tau.keyring.v2.Stored\x12<\n" +
 	"\x03Key\x12\x1a.tau.keyring.v2.KeyRequest\x1a\x19.tau.keyring.v2.StoredKey\x12H\n" +
-	"\aPartial\x12\x1a.tau.keyring.v2.KeyRequest\x1a!.tau.keyring.v2.PartialDecryption\x12;\n" +
+	"\aPartial\x12\x1a.tau.keyring.v2.KeyRequest\x1a!.tau.keyring.v2.PartialDecryption\x12S\n" +
+	"\x0eGenesisPartial\x12\x1e.tau.keyring.v2.GenesisRequest\x1a!.tau.keyring.v2.PartialDecryption\x12;\n" +
 	"\x06Delete\x12\x1a.tau.keyring.v2.KeyRequest\x1a\x15.tau.keyring.v2.Empty\x12<\n" +
 	"\x06Health\x12\x15.tau.keyring.v2.Empty\x1a\x1b.tau.keyring.v2.HealthState2\x99\x01\n" +
 	"\rDealerService\x12A\n" +
@@ -935,7 +1039,7 @@ func file_tau_keyring_v2_keyring_proto_rawDescGZIP() []byte {
 	return file_tau_keyring_v2_keyring_proto_rawDescData
 }
 
-var file_tau_keyring_v2_keyring_proto_msgTypes = make([]protoimpl.MessageInfo, 13)
+var file_tau_keyring_v2_keyring_proto_msgTypes = make([]protoimpl.MessageInfo, 14)
 var file_tau_keyring_v2_keyring_proto_goTypes = []any{
 	(*Empty)(nil),             // 0: tau.keyring.v2.Empty
 	(*Ring)(nil),              // 1: tau.keyring.v2.Ring
@@ -945,11 +1049,12 @@ var file_tau_keyring_v2_keyring_proto_goTypes = []any{
 	(*StoreRequest)(nil),      // 5: tau.keyring.v2.StoreRequest
 	(*Stored)(nil),            // 6: tau.keyring.v2.Stored
 	(*KeyRequest)(nil),        // 7: tau.keyring.v2.KeyRequest
-	(*PartialDecryption)(nil), // 8: tau.keyring.v2.PartialDecryption
-	(*HealthState)(nil),       // 9: tau.keyring.v2.HealthState
-	(*Contribution)(nil),      // 10: tau.keyring.v2.Contribution
-	(*ReplayRequest)(nil),     // 11: tau.keyring.v2.ReplayRequest
-	(*Sealed)(nil),            // 12: tau.keyring.v2.Sealed
+	(*GenesisRequest)(nil),    // 8: tau.keyring.v2.GenesisRequest
+	(*PartialDecryption)(nil), // 9: tau.keyring.v2.PartialDecryption
+	(*HealthState)(nil),       // 10: tau.keyring.v2.HealthState
+	(*Contribution)(nil),      // 11: tau.keyring.v2.Contribution
+	(*ReplayRequest)(nil),     // 12: tau.keyring.v2.ReplayRequest
+	(*Sealed)(nil),            // 13: tau.keyring.v2.Sealed
 }
 var file_tau_keyring_v2_keyring_proto_depIdxs = []int32{
 	1,  // 0: tau.keyring.v2.RingList.rings:type_name -> tau.keyring.v2.Ring
@@ -957,28 +1062,31 @@ var file_tau_keyring_v2_keyring_proto_depIdxs = []int32{
 	3,  // 2: tau.keyring.v2.StoreRequest.ref:type_name -> tau.keyring.v2.KeyRef
 	4,  // 3: tau.keyring.v2.Stored.newest:type_name -> tau.keyring.v2.StoredKey
 	3,  // 4: tau.keyring.v2.KeyRequest.ref:type_name -> tau.keyring.v2.KeyRef
-	3,  // 5: tau.keyring.v2.Sealed.key:type_name -> tau.keyring.v2.KeyRef
-	0,  // 6: tau.keyring.v2.KeyringService.Rings:input_type -> tau.keyring.v2.Empty
-	5,  // 7: tau.keyring.v2.KeyringService.Store:input_type -> tau.keyring.v2.StoreRequest
-	7,  // 8: tau.keyring.v2.KeyringService.Key:input_type -> tau.keyring.v2.KeyRequest
-	7,  // 9: tau.keyring.v2.KeyringService.Partial:input_type -> tau.keyring.v2.KeyRequest
-	7,  // 10: tau.keyring.v2.KeyringService.Delete:input_type -> tau.keyring.v2.KeyRequest
-	0,  // 11: tau.keyring.v2.KeyringService.Health:input_type -> tau.keyring.v2.Empty
-	10, // 12: tau.keyring.v2.DealerService.Contribute:input_type -> tau.keyring.v2.Contribution
-	11, // 13: tau.keyring.v2.DealerService.Replay:input_type -> tau.keyring.v2.ReplayRequest
-	2,  // 14: tau.keyring.v2.KeyringService.Rings:output_type -> tau.keyring.v2.RingList
-	6,  // 15: tau.keyring.v2.KeyringService.Store:output_type -> tau.keyring.v2.Stored
-	4,  // 16: tau.keyring.v2.KeyringService.Key:output_type -> tau.keyring.v2.StoredKey
-	8,  // 17: tau.keyring.v2.KeyringService.Partial:output_type -> tau.keyring.v2.PartialDecryption
-	0,  // 18: tau.keyring.v2.KeyringService.Delete:output_type -> tau.keyring.v2.Empty
-	9,  // 19: tau.keyring.v2.KeyringService.Health:output_type -> tau.keyring.v2.HealthState
-	0,  // 20: tau.keyring.v2.DealerService.Contribute:output_type -> tau.keyring.v2.Empty
-	10, // 21: tau.keyring.v2.DealerService.Replay:output_type -> tau.keyring.v2.Contribution
-	14, // [14:22] is the sub-list for method output_type
-	6,  // [6:14] is the sub-list for method input_type
-	6,  // [6:6] is the sub-list for extension type_name
-	6,  // [6:6] is the sub-list for extension extendee
-	0,  // [0:6] is the sub-list for field type_name
+	3,  // 5: tau.keyring.v2.GenesisRequest.ref:type_name -> tau.keyring.v2.KeyRef
+	3,  // 6: tau.keyring.v2.Sealed.key:type_name -> tau.keyring.v2.KeyRef
+	0,  // 7: tau.keyring.v2.KeyringService.Rings:input_type -> tau.keyring.v2.Empty
+	5,  // 8: tau.keyring.v2.KeyringService.Store:input_type -> tau.keyring.v2.StoreRequest
+	7,  // 9: tau.keyring.v2.KeyringService.Key:input_type -> tau.keyring.v2.KeyRequest
+	7,  // 10: tau.keyring.v2.KeyringService.Partial:input_type -> tau.keyring.v2.KeyRequest
+	8,  // 11: tau.keyring.v2.KeyringService.GenesisPartial:input_type -> tau.keyring.v2.GenesisRequest
+	7,  // 12: tau.keyring.v2.KeyringService.Delete:input_type -> tau.keyring.v2.KeyRequest
+	0,  // 13: tau.keyring.v2.KeyringService.Health:input_type -> tau.keyring.v2.Empty
+	11, // 14: tau.keyring.v2.DealerService.Contribute:input_type -> tau.keyring.v2.Contribution
+	12, // 15: tau.keyring.v2.DealerService.Replay:input_type -> tau.keyring.v2.ReplayRequest
+	2,  // 16: tau.keyring.v2.KeyringService.Rings:output_type -> tau.keyring.v2.RingList
+	6,  // 17: tau.keyring.v2.KeyringService.Store:output_type -> tau.keyring.v2.Stored
+	4,  // 18: tau.keyring.v2.KeyringService.Key:output_type -> tau.keyring.v2.StoredKey
+	9,  // 19: tau.keyring.v2.KeyringService.Partial:output_type -> tau.keyring.v2.PartialDecryption
+	9,  // 20: tau.keyring.v2.KeyringService.GenesisPartial:output_type -> tau.keyring.v2.PartialDecryption
+	0,  // 21: tau.keyring.v2.KeyringService.Delete:output_type -> tau.keyring.v2.Empty
+	10, // 22: tau.keyring.v2.KeyringService.Health:output_type -> tau.keyring.v2.HealthState
+	0,  // 23: tau.keyring.v2.DealerService.Contribute:output_type -> tau.keyring.v2.Empty
+	11, // 24: tau.keyring.v2.DealerService.Replay:output_type -> tau.keyring.v2.Contribution
+	16, // [16:25] is the sub-list for method output_type
+	7,  // [7:16] is the sub-list for method input_type
+	7,  // [7:7] is the sub-list for extension type_name
+	7,  // [7:7] is the sub-list for extension extendee
+	0,  // [0:7] is the sub-list for field type_name
 }
 
 func init() { file_tau_keyring_v2_keyring_proto_init() }
@@ -992,7 +1100,7 @@ func file_tau_keyring_v2_keyring_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_tau_keyring_v2_keyring_proto_rawDesc), len(file_tau_keyring_v2_keyring_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   13,
+			NumMessages:   14,
 			NumExtensions: 0,
 			NumServices:   2,
 		},

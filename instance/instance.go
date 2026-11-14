@@ -186,7 +186,7 @@ func (n *Instance) Start(ctx context.Context) error {
 	if n.started {
 		return errors.New("node: already started")
 	}
-	if err := n.startServices(ctx); err != nil {
+	if err := n.startTakingGenesis(ctx); err != nil {
 		return err
 	}
 	n.advertise()

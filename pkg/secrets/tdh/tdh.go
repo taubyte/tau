@@ -324,8 +324,9 @@ type Partial struct {
 	D  []byte
 }
 
-// PartialDecrypt computes this holder's x_i*R for the wrapping. The holder must
-// never apply its share to anything but a stored wrapping.
+// PartialDecrypt computes this holder's x_i*R for the wrapping. A holder applies
+// its share of a ring only to a wrapping stored in it; the genesis ring stores
+// none, so its holders apply theirs to what the caller carries.
 func PartialDecrypt(share secretsharing.Share, w *Wrapping) (*Partial, error) {
 	if share.ID == nil || share.Value == nil {
 		return nil, errors.New("tdh: incomplete share")
