@@ -142,10 +142,7 @@ func TestAStorageThatFailsIsAnErrorEverywhere(t *testing.T) {
 	_, err = epoch(garbled{})
 	assert.Error(t, err, "an epoch that is not a number")
 
-	c := newCluster(t, 1)
-	c.awaitRing()
-	srv := c.srvs[0]
-	srv.storage = broken{}
+	srv := idle(t, broken{})
 	ctx := t.Context()
 	_, err = srv.store(&keyringv2.StoreRequest{Ref: r, Ring: "x", R: []byte("r"), Encrypted: []byte("e")})
 	assert.Error(t, err)

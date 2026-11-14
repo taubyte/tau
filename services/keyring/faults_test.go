@@ -1,0 +1,133 @@
+package keyring
+
+import (
+	"testing"
+	"time"
+
+	"connectrpc.com/connect"
+	"github.com/libp2p/go-libp2p/core/network"
+	"github.com/libp2p/go-libp2p/core/peer"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	keyringv2 "github.com/taubyte/tau/pkg/proto/gen/tau/keyring/v2"
+)
+
+// mute is a node that says it serves the keyring and answers nothing: up, found by
+// discovery, and broken.
+func (c *cluster) mute() peer.ID {
+	c.t.Helper()
+	p := c.mn.Mock(c.t.Context())
+	c.t.Cleanup(p.Close)
+	p.Host().SetStreamHandler(Protocol, func(s network.Stream) { s.Reset() })
+	require.NoError(c.t, c.mn.LinkAll())
+	for _, other := range c.nodes {
+		require.NoError(c.t, p.Host().Connect(c.t.Context(), other.Host().Peerstore().PeerInfo(other.ID())))
+	}
+	return p.ID()
+}
+
+func TestARoundAMemberCannotFinishIsGivenUpAndRetired(t *testing.T) {
+	c := newCluster(t, 1, withRoundTimeout(300*time.Millisecond))
+	first := c.awaitRing()
+	leader := c.leader()
+
+	broken := c.mute()
+	var given string
+	require.Eventually(t, func() bool {
+		paths, err := leader.storage.Keys(retiredPrefix)
+		if err != nil {
+			return false
+		}
+		for _, p := range paths {
+			if id := p[len(retiredPrefix):]; id != first.GetId() {
+				given = id
+				return true
+			}
+		}
+		return false
+	}, 30*time.Second, 20*time.Millisecond, "a round a broken member stalled was never given up")
+
+	// It is retired, not recorded: no client is ever offered it, and the ring in use
+	// stays the one before.
+	_, err := ring(leader.storage, given)
+	require.ErrorIs(t, err, ErrNotFound)
+	all, err := rings(leader.storage)
+	require.NoError(t, err)
+	require.NotEmpty(t, all)
+	assert.Equal(t, first.GetId(), all[0].GetId())
+	assert.NotContains(t, all[0].GetMembers(), broken.String())
+	_, err = leader.local.Get(t.Context(), given)
+	assert.Error(t, err, "the leader kept its share of a round it gave up")
+}
+
+func TestARepairThatCannotReachAMemberIsReported(t *testing.T) {
+	c := newCluster(t, 3, WithMinInterval(0))
+	ring := c.awaitRing()
+	// A key keeps the ring from being retired once the roster moves on.
+	storeKey(t, c.leader(), ref("cm", "domain"), ring, newKey(t))
+
+	gone := c.follower()
+	var other *server
+	for _, s := range c.live() {
+		if s != gone {
+			other = s
+		}
+	}
+	require.NoError(t, gone.Close())
+	require.NoError(t, other.local.Delete(t.Context(), ring.GetId()))
+
+	err := other.repair(t.Context())
+	require.ErrorContains(t, err, "replay from")
+	_, err = other.local.Get(t.Context(), ring.GetId())
+	assert.Error(t, err, "a share rebuilt without every member's contribution")
+}
+
+// leaderless is storage that does not lead and knows no leader to send a write to.
+type leaderless struct{ Storage }
+
+func (leaderless) Leading() bool            { return false }
+func (leaderless) Leader() (peer.ID, error) { return "", errNoLeader }
+func (l leaderless) Healthy() bool          { return false }
+
+func TestAWriteWithNoLeaderIsRefusedToBeRetried(t *testing.T) {
+	h := &keyringHandler{idle(t, leaderless{broken{}})}
+
+	_, err := h.Store(t.Context(), connect.NewRequest(&keyringv2.StoreRequest{Ref: ref("k"), Ring: "r", R: []byte("r"), Encrypted: []byte("e")}))
+	assert.Equal(t, connect.CodeUnavailable, connect.CodeOf(err))
+	_, err = h.Delete(t.Context(), connect.NewRequest(&keyringv2.KeyRequest{Ref: ref("k")}))
+	assert.Equal(t, connect.CodeUnavailable, connect.CodeOf(err))
+	health, err := h.Health(t.Context(), connect.NewRequest(&keyringv2.Empty{}))
+	require.NoError(t, err)
+	assert.False(t, health.Msg.GetHealthy(), "a keyring with no leader says so")
+}
+
+func TestNoRingIntervalLeavesNewRingsToTheRoster(t *testing.T) {
+	clock := newFakeClock()
+	c := newCluster(t, 1, WithRingEvery(0), withClock(clock))
+	first := c.awaitRing()
+	clock.advance(365 * 24 * time.Hour)
+	for range 3 {
+		require.NoError(t, c.leader().reconcile(t.Context()))
+	}
+	all, err := rings(c.leader().storage)
+	require.NoError(t, err)
+	require.Len(t, all, 1)
+	assert.Equal(t, first.GetId(), all[0].GetId())
+}
+
+func TestARingRecordThatDoesNotDecodeIsRefused(t *testing.T) {
+	_, err := publicOf(&keyringv2.StoredRing{Id: "x", Public: []byte{1, 2, 3}})
+	assert.Error(t, err)
+	_, err = verificationOf(&keyringv2.StoredRing{Id: "x", Verification: [][]byte{{1, 2, 3}}})
+	assert.Error(t, err)
+
+	c := newCluster(t, 1)
+	c.awaitRing()
+	leader := c.leader()
+	require.NoError(t, leader.storage.Write(Write{Key: ringPrefix + "garbled", Value: []byte{0xff, 0xff}}))
+	_, err = rings(leader.storage)
+	assert.Error(t, err)
+	_, err = (&keyringHandler{leader}).Rings(t.Context(), connect.NewRequest(&keyringv2.Empty{}))
+	assert.Equal(t, connect.CodeUnavailable, connect.CodeOf(err))
+}

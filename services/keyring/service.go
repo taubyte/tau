@@ -56,6 +56,7 @@ type options struct {
 	ringEvery   time.Duration
 	reconcile   time.Duration
 	settle      time.Duration
+	round       time.Duration
 	clock       Clock
 }
 
@@ -104,6 +105,17 @@ func withReconcile(d time.Duration) Option {
 	}
 }
 
+// withRoundTimeout is how long a round may take before the leader gives up on it.
+func withRoundTimeout(d time.Duration) Option {
+	return func(o *options) error {
+		if d <= 0 {
+			return errors.New("a round timeout must be positive")
+		}
+		o.round = d
+		return nil
+	}
+}
+
 func withSettle(d time.Duration) Option {
 	return func(o *options) error {
 		o.settle = d
@@ -135,6 +147,8 @@ type server struct {
 	ringEvery   time.Duration
 	reconcileEv time.Duration
 	settle      time.Duration
+
+	roundTimeout time.Duration
 
 	ctx    context.Context
 	cancel context.CancelFunc
@@ -207,6 +221,7 @@ func resolve(opts []Option) (options, error) {
 		ringEvery:   defaultRingEvery,
 		reconcile:   defaultReconcile,
 		settle:      defaultSettle,
+		round:       defaultRoundTimeout,
 		clock:       systemClock{},
 	}
 	for _, apply := range opts {
@@ -222,6 +237,7 @@ func (srv *server) assemble(h service.Host, storage Storage, local Local, o opti
 	ctx, cancel := context.WithCancel(context.Background())
 	srv.host, srv.instance, srv.storage, srv.local, srv.clock = h.Peer().Host(), h, storage, local, o.clock
 	srv.maxVersions, srv.minInterval, srv.ringEvery, srv.reconcileEv, srv.settle = o.maxVersions, o.minInterval, o.ringEvery, o.reconcile, o.settle
+	srv.roundTimeout = o.round
 	srv.ctx, srv.cancel = ctx, cancel
 	srv.nudge = make(chan struct{}, 1)
 	srv.rounds = map[string]*round{}

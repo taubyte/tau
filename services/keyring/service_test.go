@@ -189,9 +189,11 @@ func TestTheRingsOnOfferAreThoseThisNodeHolds(t *testing.T) {
 	ring := c.awaitRing()
 	h := &keyringHandler{c.srvs[0]}
 
+	// Newest first; a ring made before the second node was found may still be on
+	// offer until nothing uses it and it retires.
 	got, err := h.Rings(t.Context(), connect.NewRequest(&keyringv2.Empty{}))
 	require.NoError(t, err)
-	require.Len(t, got.Msg.GetRings(), 1)
+	require.NotEmpty(t, got.Msg.GetRings())
 	r := got.Msg.GetRings()[0]
 	assert.Equal(t, ring.GetId(), r.GetId())
 	assert.EqualValues(t, 2, r.GetLive())
@@ -310,7 +312,7 @@ func TestARoundNeverRecordedIsRetiredAndItsSharesDropped(t *testing.T) {
 	require.NoError(t, err)
 	require.False(t, gone, "a round still within its time was retired")
 
-	clock.advance(2 * roundTimeout)
+	clock.advance(2 * defaultRoundTimeout)
 	require.Eventually(t, func() bool {
 		gone, err := retired(leader.storage, "orphan")
 		if err != nil || !gone {

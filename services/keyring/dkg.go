@@ -23,9 +23,9 @@ import (
 )
 
 const (
-	maxMembers   = 10
-	maxRounds    = 8
-	roundTimeout = 60 * time.Second
+	maxMembers          = 10
+	maxRounds           = 8
+	defaultRoundTimeout = 60 * time.Second
 )
 
 // round is one ring's generation this node takes part in. The leader starts it by
@@ -112,9 +112,9 @@ func ringRecord(r *round) (*keyringv2.StoredRing, error) {
 	}, nil
 }
 
-// await waits for a round to finish, or for ctx, the service or roundTimeout.
+// await waits for a round to finish, or for ctx, the service or the round timeout.
 func (srv *server) await(ctx context.Context, r *round) error {
-	timer := time.NewTimer(roundTimeout)
+	timer := time.NewTimer(srv.roundTimeout)
 	defer timer.Stop()
 	select {
 	case <-r.done:
@@ -124,7 +124,7 @@ func (srv *server) await(ctx context.Context, r *round) error {
 	case <-srv.ctx.Done():
 		return srv.ctx.Err()
 	case <-timer.C:
-		return fmt.Errorf("round %s did not complete within %s", r.id, roundTimeout)
+		return fmt.Errorf("round %s did not complete within %s", r.id, srv.roundTimeout)
 	}
 }
 

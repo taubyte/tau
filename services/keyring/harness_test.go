@@ -227,6 +227,25 @@ func (c *cluster) awaitRing() *keyringv2.StoredRing {
 	return newest
 }
 
+// idle is a keyring over storage that serves nothing and runs no upkeep: a test
+// drives it by hand and may give it storage that fails.
+func idle(t *testing.T, storage Storage) *server {
+	t.Helper()
+	p := peertest.Net(t).Mock(t.Context())
+	t.Cleanup(p.Close)
+	m := &machine{Node: p, root: t.TempDir(), Served: service.NewServed(p.ID(), nil, rpc.Retry{})}
+	atRest, err := newAtRest(p.Host(), "")
+	require.NoError(t, err)
+	local, err := openShares(m.root, atRest, systemClock{})
+	require.NoError(t, err)
+	o, err := resolve(nil)
+	require.NoError(t, err)
+	srv := &server{}
+	srv.assemble(m, storage, local, o)
+	t.Cleanup(func() { srv.Close() })
+	return srv
+}
+
 func ref(name ...string) *keyringv2.KeyRef {
 	return &keyringv2.KeyRef{Owner: "test", Name: name}
 }

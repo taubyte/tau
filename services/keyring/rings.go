@@ -95,7 +95,7 @@ func (srv *server) abandon() error {
 			failures = append(failures, fmt.Errorf("%s: %w", p, err))
 			continue
 		}
-		if srv.clock.Now().UnixNano()-r.GetStartedAt() < (2 * roundTimeout).Nanoseconds() {
+		if srv.clock.Now().UnixNano()-r.GetStartedAt() < (2 * srv.roundTimeout).Nanoseconds() {
 			continue
 		}
 		failures = append(failures, srv.retireRound(r.GetId(), r.GetEpoch()))
