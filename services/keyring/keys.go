@@ -2,9 +2,11 @@ package keyring
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 
+	"connectrpc.com/connect"
 	"google.golang.org/protobuf/proto"
 
 	keyringv2 "github.com/taubyte/tau/pkg/proto/gen/tau/keyring/v2"
@@ -103,11 +105,53 @@ func (srv *server) key(ref *keyringv2.KeyRef, v uint64) (*keyringv2.StoredKey, e
 	return version(srv.storage, ref, v)
 }
 
+// read is one version of a stored key as the keyring holds it, not only as this
+// node has applied it so far: a version this node has not seen is read where it
+// was written. sent is a read another node already sent here, which goes no further.
+func (srv *server) read(ctx context.Context, ref *keyringv2.KeyRef, v uint64, sent bool) (*keyringv2.StoredKey, error) {
+	k, err := srv.key(ref, v)
+	if !errors.Is(err, ErrNotFound) {
+		return k, err
+	}
+	return srv.fromLeader(ctx, ref, v, sent)
+}
+
+// fromLeader is a key this node does not hold, as the leader holds it: read here
+// behind a barrier when this node leads, else asked of the leader once. Without a
+// leader, what this node holds is all there is to answer with.
+func (srv *server) fromLeader(ctx context.Context, ref *keyringv2.KeyRef, v uint64, sent bool) (*keyringv2.StoredKey, error) {
+	if srv.storage.Leading() {
+		if err := srv.storage.Sync(); err != nil {
+			return nil, err
+		}
+		return srv.key(ref, v)
+	}
+	id, err := srv.storage.Leader()
+	if sent || err != nil {
+		return srv.key(ref, v)
+	}
+	api, err := srv.keyringAt(id)
+	if err != nil {
+		return nil, err
+	}
+	req := connect.NewRequest(&keyringv2.KeyRequest{Ref: ref, Version: v})
+	req.Header().Set(sentHeader, "1")
+	res, err := api.Key(ctx, req)
+	if connect.CodeOf(err) == connect.CodeNotFound {
+		return nil, fmt.Errorf("key %s version %d: %w", keyDir(ref), v, ErrNotFound)
+	}
+	if err != nil {
+		return nil, err
+	}
+	return res.Msg, nil
+}
+
 // partial applies this node's share to a stored key the request names. It never
 // takes the bytes to decrypt from the caller: a member must not be an oracle for
-// whatever a caller made up.
+// whatever a caller made up. A key this node has not applied yet is read from the
+// leader, so a member that lags still answers for a key just stored.
 func (srv *server) partial(ctx context.Context, ref *keyringv2.KeyRef, v uint64) (*tdh.Partial, error) {
-	k, err := srv.key(ref, v)
+	k, err := srv.read(ctx, ref, v, false)
 	if err != nil {
 		return nil, err
 	}

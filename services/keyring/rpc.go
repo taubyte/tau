@@ -61,8 +61,10 @@ func (h *keyringHandler) Store(ctx context.Context, req *connect.Request[keyring
 	return connect.NewResponse(stored), nil
 }
 
+// Key answers from this node, or from the leader for a version this node has not
+// applied yet: a client told a key is not there must be able to believe it.
 func (h *keyringHandler) Key(ctx context.Context, req *connect.Request[keyringv2.KeyRequest]) (*connect.Response[keyringv2.StoredKey], error) {
-	k, err := h.srv.key(req.Msg.GetRef(), req.Msg.GetVersion())
+	k, err := h.srv.read(ctx, req.Msg.GetRef(), req.Msg.GetVersion(), req.Header().Get(sentHeader) != "")
 	if err != nil {
 		return nil, wire(err)
 	}
