@@ -319,9 +319,16 @@ func newCluster(t *testing.T, n int, catalog Catalog, opts ...option) *cluster {
 		c.clocks = append(c.clocks, clock)
 	}
 	// Every node's first maintenance pass is done before a test drives the cluster:
-	// the next is an hour away, so the passes a test runs are the only ones.
+	// the next is an hour away, so the passes a test runs are the only ones. A sweep
+	// clears owed as it starts and holds collectMu until it ends, so owed is read
+	// under that lock: clear before the sweep finished is a sweep still running, which
+	// takes whatever a test puts down meanwhile.
 	for _, s := range c.nodes {
-		require.Eventually(t, func() bool { return !s.owed.Load() }, 10*time.Second, 5*time.Millisecond, "a first pass never finished")
+		require.Eventually(t, func() bool {
+			s.collectMu.Lock()
+			defer s.collectMu.Unlock()
+			return !s.owed.Load()
+		}, 10*time.Second, 5*time.Millisecond, "a first pass never finished")
 	}
 	return c
 }
