@@ -513,9 +513,12 @@ func (s *Secrets) rotate(ctx context.Context, ref *keyringv2.KeyRef, secs []seal
 			used[sec.sealed.GetVersion()] = true
 			continue
 		}
-		if err := s.reseal(ctx, sec, sk, sym); err != nil {
-			used[sec.sealed.GetVersion()] = true
+		moved, err := s.reseal(ctx, sec, sk, sym)
+		if err != nil {
 			failures = append(failures, fmt.Errorf("%s: %w", sec.name, err))
+		}
+		if !moved {
+			used[sec.sealed.GetVersion()] = true
 		}
 	}
 	return errors.Join(append(failures, s.dropOld(ctx, sk, used))...)
@@ -535,21 +538,25 @@ func (s *Secrets) due(ctx context.Context, sk *keyringv2.StoredKey) (bool, error
 }
 
 // reseal moves one secret to sk's key through Replace, so a value set meanwhile is
-// never overwritten: it is already under some key, and the next pass sees it.
-func (s *Secrets) reseal(ctx context.Context, sec sealedSecret, sk *keyringv2.StoredKey, sym []byte) error {
+// never overwritten. moved is false when it was not: the version it was read under
+// may still be in use, and the next pass sees what is there now.
+func (s *Secrets) reseal(ctx context.Context, sec sealedSecret, sk *keyringv2.StoredKey, sym []byte) (moved bool, err error) {
 	value, err := s.open(ctx, sec.name, sec.raw)
 	if err != nil {
-		return err
+		return false, err
 	}
 	defer clear(value)
 	again, err := s.seal(sec.name, sk, sym, value)
 	if err != nil {
-		return err
+		return false, err
 	}
-	if err := s.store.Replace(ctx, sec.name, sec.raw, again); err != nil && !errors.Is(err, ErrChanged) {
-		return err
+	switch err := s.store.Replace(ctx, sec.name, sec.raw, again); {
+	case errors.Is(err, ErrChanged):
+		return false, nil
+	case err != nil:
+		return false, err
 	}
-	return nil
+	return true, nil
 }
 
 // dropOld deletes a key's versions older than sk from the keyring and from memory,
