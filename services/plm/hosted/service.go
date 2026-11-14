@@ -25,6 +25,7 @@ import (
 	"github.com/taubyte/tau/services/register"
 	"github.com/taubyte/tau/services/secrets"
 	"github.com/taubyte/tau/services/storage"
+	"github.com/taubyte/tau/services/vault"
 )
 
 // maxConnections bounds the streams plm keeps to auth and to the other build
@@ -131,10 +132,13 @@ func (f *server) wire(ctx context.Context, h service.Host, cfg config) ([]ingres
 	}
 
 	table := register.TableOn(h)
-	vault := secrets.VaultOn(h)
+	// A link's credentials are still where auth writes them; a developer's secrets
+	// are the vault's.
+	credentials := secrets.VaultOn(h)
+	projectSecrets := vault.NewClient(h)
 	assets := storage.StoreOn(h)
 	linkedTo := projects.On(h)
-	f.also = append(f.also, table, vault, assets, linkedTo)
+	f.also = append(f.also, table, credentials, projectSecrets, assets, linkedTo)
 	links := linked.Projects{Table: linkedTo}
 
 	domains, err := cm.NewDomains(self, cm.On(h))
@@ -158,10 +162,11 @@ func (f *server) wire(ctx context.Context, h service.Host, cfg config) ([]ingres
 		ingress.WithCloudFqdn(cfg.CloudFqdn),
 		ingress.WithAssets(assets),
 		ingress.WithPublished(published{table.Now}),
-		// PLM never holds a vault: it is the process strangers reach. This
-		// is a stream to a node that does, used for hook secrets and a project's own.
-		ingress.WithVault(vault),
-		ingress.WithHooks(hooks{linked.Credentials{Projects: links, Vault: vault}}),
+		// PLM never holds a secret: it is the process strangers reach. A project's
+		// secrets go to the vault over p2p; a link's hook secret is read where auth
+		// writes it.
+		ingress.WithVault(projectSecrets),
+		ingress.WithHooks(hooks{linked.Credentials{Projects: links, Vault: credentials}}),
 		ingress.WithDomains(claims{domains}),
 	}
 	// A forge with no signed webhook reports pushes on its own feed (Gerrit's

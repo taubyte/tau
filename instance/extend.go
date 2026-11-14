@@ -23,7 +23,7 @@ import (
 // Host is what an instance gives each service it runs; see core/service.
 type Host = service.Host
 
-// Vault is what the cloud's secrets service answers, from whichever node runs it.
+// Vault is the vault's project secrets, from whichever node runs it.
 type Vault interface {
 	Secret(ctx context.Context, project, environment, secretID string) (string, error)
 	Set(ctx context.Context, project, environment, name string, value []byte) error

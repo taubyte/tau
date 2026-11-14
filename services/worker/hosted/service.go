@@ -33,9 +33,9 @@ import (
 	"github.com/taubyte/tau/services/dns/zone"
 	primitivesService "github.com/taubyte/tau/services/primitives"
 	"github.com/taubyte/tau/services/register"
-	"github.com/taubyte/tau/services/secrets"
 	statsService "github.com/taubyte/tau/services/stats"
 	"github.com/taubyte/tau/services/storage"
+	"github.com/taubyte/tau/services/vault"
 	"github.com/taubyte/tau/services/worker"
 	"github.com/taubyte/tau/services/worker/admit"
 	"github.com/taubyte/tau/services/worker/cache"
@@ -80,7 +80,7 @@ type Service struct {
 	database databaseService.Service
 	workers  *placement.Workers
 	bus      *stream.Bus
-	vault    *secrets.Vault
+	vault    *vault.Client
 
 	worker        *worker.Service
 	built         *artifacts
@@ -152,7 +152,7 @@ func (n *Service) Start(ctx context.Context, h service.Host) error {
 
 	n.store = storage.StoreOn(h)
 	n.views = register.ViewsOn(h)
-	n.vault = secrets.VaultOn(h)
+	n.vault = vault.NewClient(h)
 	n.closers = append(n.closers, n.store, n.views, n.vault)
 	n.openPrimitivesReach()
 

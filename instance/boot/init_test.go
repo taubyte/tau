@@ -38,8 +38,11 @@ func TestInitWritesTheVaultTheNodeThenReads(t *testing.T) {
 	running, err := Start(t.Context(), f)
 	require.NoError(t, err)
 	t.Cleanup(func() { running.Close() })
+	// What init wrote, read from the service init writes into.
+	written := secretsService.VaultOn(running.HostOf("init-test"))
+	t.Cleanup(func() { written.Close() })
 	require.Eventually(t, func() bool {
-		got, err := running.Vault().Secret(t.Context(), "p", "e", "n")
+		got, err := written.Secret(t.Context(), "p", "e", "n")
 		return err == nil && got == "v"
 	}, time.Minute, 50*time.Millisecond)
 }

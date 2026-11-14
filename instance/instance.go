@@ -27,6 +27,7 @@ import (
 	registerService "github.com/taubyte/tau/services/register"
 	secretsService "github.com/taubyte/tau/services/secrets"
 	statsService "github.com/taubyte/tau/services/stats"
+	vaultService "github.com/taubyte/tau/services/vault"
 	"github.com/taubyte/tau/services/worker"
 	workerHosted "github.com/taubyte/tau/services/worker/hosted"
 	"github.com/taubyte/tau/services/worker/stream"
@@ -74,7 +75,7 @@ type Instance struct {
 
 	// shared is the vault Vault hands out, made on first use.
 	sharedMu sync.Mutex
-	shared   *secretsService.Vault
+	shared   *vaultService.Client
 
 	// loopsStop ends the node's own loop, and retentionDone is closed once it has.
 	loopsStop     context.CancelFunc
@@ -282,14 +283,14 @@ func (n *Instance) Close() error {
 	return n.closeErr
 }
 
-// Vault is the cloud's secrets as this node reads and writes them: through its own
-// service when it runs one, otherwise through whichever nodes the finder names. It
-// is made once and closed with the node.
+// Vault is the vault's project secrets as this node reads and writes them: the vault
+// on this node when it runs one, otherwise whichever nodes discovery finds serving
+// it. It is made once and closed with the node.
 func (n *Instance) Vault() Vault {
 	n.sharedMu.Lock()
 	defer n.sharedMu.Unlock()
 	if n.shared == nil {
-		n.shared = secretsService.VaultOn(&added{node: n})
+		n.shared = vaultService.NewClient(&added{node: n})
 		n.addCloser(n.shared)
 	}
 	return n.shared

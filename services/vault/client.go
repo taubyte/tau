@@ -12,9 +12,12 @@ import (
 
 	"github.com/taubyte/tau/core/service"
 	"github.com/taubyte/tau/p2p/rpc"
+	"github.com/taubyte/tau/pkg/invoke"
+	invokesecret "github.com/taubyte/tau/pkg/invoke/secret"
 	"github.com/taubyte/tau/pkg/proto/codec"
 	vaultv2 "github.com/taubyte/tau/pkg/proto/gen/tau/vault/v2"
 	"github.com/taubyte/tau/pkg/proto/gen/tau/vault/v2/vaultv2connect"
+	"github.com/taubyte/tau/pkg/specs"
 )
 
 var (
@@ -155,7 +158,27 @@ func ref(project, environment, name string) *vaultv2.Ref {
 }
 
 // Secret is a secret's value, kept from an earlier read while nothing changed it.
-func (c *Client) Secret(ctx context.Context, project, environment, name string) ([]byte, error) {
+// A secret not set is ErrNotSet, a refusal, never an empty value.
+func (c *Client) Secret(ctx context.Context, project, environment, name string) (string, error) {
+	v, err := c.value(ctx, project, environment, name)
+	return string(v), err
+}
+
+// SecretFor is the value a workload's grant names, read when the guest asks: a
+// secret not set is the guest's own "nothing is set".
+func (c *Client) SecretFor(ctx context.Context, grant invoke.Grant) ([]byte, error) {
+	project, environment, id := specs.SplitHandle(grant.Handle)
+	if project == "" || environment == "" || id == "" {
+		return nil, fmt.Errorf("vault: %q does not address a secret", grant.Handle)
+	}
+	v, err := c.value(ctx, project, environment, id)
+	if errors.Is(err, ErrNotSet) {
+		return nil, fmt.Errorf("%w: %w", invokesecret.ErrNotSet, err)
+	}
+	return v, err
+}
+
+func (c *Client) value(ctx context.Context, project, environment, name string) ([]byte, error) {
 	r := ref(project, environment, name)
 	key := refKey(r)
 	c.mu.Lock()

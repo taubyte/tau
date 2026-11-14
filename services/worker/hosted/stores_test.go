@@ -7,7 +7,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/taubyte/tau/p2p/peer/peertest"
-	secretsService "github.com/taubyte/tau/services/secrets"
+	vaultService "github.com/taubyte/tau/services/vault"
 )
 
 func TestEveryBackingOpensItsDatabaseByName(t *testing.T) {
@@ -68,5 +68,5 @@ func TestADatabaseCredentialNeedsAVault(t *testing.T) {
 	mn := peertest.Net(t)
 	n, _, _ := makeNode(t, mn, Config{Services: []string{Register, Worker, Stats}})
 	_, err := vaultSecrets{node: n.Service}.Secret(t.Context(), "shop", "prod", "dbpass")
-	require.ErrorIs(t, err, secretsService.ErrNoSecrets)
+	require.ErrorIs(t, err, vaultService.ErrNoVault)
 }

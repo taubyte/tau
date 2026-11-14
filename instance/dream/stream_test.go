@@ -77,14 +77,14 @@ func TestANatsStreamIsDeliveredByItsConsumer(t *testing.T) {
 
 // logServices is what a node serving a stream on a log runs: a fleet's, and the
 // secrets service its credential is read from.
-var logServices = append(append([]string{}, fleetServices...), instance.Secrets)
+var logServices = append(append([]string{}, fleetServices...), instance.Keyring, instance.VaultService)
 
 // servingLog deploys a project whose streams live on a log the test started at
 // address, and sets their credential.
 func servingLog(t *testing.T, name, creds, declared, address string) *running {
 	t.Helper()
 	r := deployServing(t, streamPointedAt(t, name, declared, address), "orders.example.com", cacherWASM(t), nil, logServices...)
-	require.NoError(t, r.node.Vault().Set(t.Context(), r.project, "prod", r.idOf(t, "secret", creds), []byte("tau:s3cret")))
+	setSecret(t, r.node, r.project, "prod", r.idOf(t, "secret", creds), []byte("tau:s3cret"))
 	return r
 }
 
@@ -202,7 +202,7 @@ func TestANatsStreamIsSplitBetweenTheNodesHoldingIt(t *testing.T) {
 	cloud := deployFleetServing(t, 2, logServices, cacherWASM(t), nil,
 		deployed{name: streamPointedAt(t, "with/stream/nats", "127.0.0.1:4222", address), host: "orders.example.com"}).fleets[0]
 	first, second := cloud[0], cloud[1]
-	require.NoError(t, first.node.Vault().Set(t.Context(), first.project, "prod", first.idOf(t, "secret", "natscreds"), []byte("tau:s3cret")))
+	setSecret(t, first.node, first.project, "prod", first.idOf(t, "secret", "natscreds"), []byte("tau:s3cret"))
 
 	// Each node holding the deployment runs the subscriber's consumer: two connections
 	// named for the one consumer. A deployment is held once something reached it.

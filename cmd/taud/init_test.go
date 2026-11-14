@@ -65,9 +65,12 @@ func TestInitWritesWhatStartThenServes(t *testing.T) {
 	case err := <-done:
 		t.Fatalf("start returned before serving: %v", err)
 	}
+	// What init wrote, read from the service init writes into.
+	written := secretsService.VaultOn(r.HostOf("init-test"))
+	defer written.Close()
 	for project, want := range map[string]string{"from-stdin": "a", "from-file": "b"} {
 		require.Eventually(t, func() bool {
-			got, err := r.Vault().Secret(ctx, project, "e", "n")
+			got, err := written.Secret(ctx, project, "e", "n")
 			return err == nil && got == want
 		}, 30*time.Second, 50*time.Millisecond, project)
 	}

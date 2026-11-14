@@ -73,7 +73,7 @@ func TestAContainerWorkerRunsToCompletionPerInvocation(t *testing.T) {
 
 func TestAContainerWorkerReadsItsSecretThroughTheHelper(t *testing.T) {
 	u, err := nodeDream.Start(t.Context(), t.Name(), nodeDream.Config{
-		Services:  []string{instance.Register, instance.Worker, instance.Stats, instance.Secrets, storageService.Descriptor.Name, instance.PLM, instance.Builder, instance.Auth},
+		Services:  []string{instance.Register, instance.Worker, instance.Stats, instance.Secrets, instance.Keyring, instance.VaultService, storageService.Descriptor.Name, instance.PLM, instance.Builder, instance.Auth},
 		Container: containers.Docker,
 	})
 	require.NoError(t, err)
@@ -87,7 +87,7 @@ func TestAContainerWorkerReadsItsSecretThroughTheHelper(t *testing.T) {
 
 	// SET THE WAY A DEVELOPER SETS ONE; the first run retries until it lands.
 	ctx := t.Context()
-	require.NoError(t, at.node.Vault().Set(ctx, at.project, "prod", token, []byte("sk_live_1")))
+	setSecret(t, at.node, at.project, "prod", token, []byte("sk_live_1"))
 
 	run := func(script string) (string, error) {
 		res, err := at.onCarrying(ctx, exporter, http.MethodPost, "/", script)

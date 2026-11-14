@@ -16,6 +16,15 @@ import (
 	"github.com/taubyte/tau/services/vault"
 )
 
+// setSecret sets a project's secret through n's vault, once the vault can seal one:
+// the keyring makes its first ring a moment after a cloud starts.
+func setSecret(t *testing.T, n *instance.Instance, project, environment, name string, value []byte) {
+	t.Helper()
+	require.Eventually(t, func() bool {
+		return n.Vault().Set(t.Context(), project, environment, name, value) == nil
+	}, 90*time.Second, 200*time.Millisecond, "the vault never took the secret")
+}
+
 // The keyring and the vault end to end: a project's secret set on one node of a
 // cloud of three, sealed under its environment's key in a ring the three made
 // together, read on another, and that reader told when it changes.

@@ -128,12 +128,12 @@ func externalSQL(t *testing.T, name string, s server, port int) {
 	s.start(t, port)
 
 	r := deployServing(t, pointedAt(t, name, port), "orders.example.com", kitchenSinkWASM(t), nil,
-		instance.Register, instance.Worker, instance.Stats, instance.Gateway, instance.Database, instance.Primitives, instance.Secrets, storageService.Descriptor.Name)
+		instance.Register, instance.Worker, instance.Stats, instance.Gateway, instance.Database, instance.Primitives, instance.Keyring, instance.VaultService, storageService.Descriptor.Name)
 
 	// The credentials are a secret set the way a developer sets one; the first exec
 	// retries until it lands.
 	ctx := t.Context()
-	require.NoError(t, r.node.Vault().Set(ctx, r.project, "prod", r.idOf(t, "secret", "dbcreds"), []byte("tau:s3cret")))
+	setSecret(t, r.node, r.project, "prod", r.idOf(t, "secret", "dbcreds"), []byte("tau:s3cret"))
 
 	exec := func(statement string) {
 		t.Helper()

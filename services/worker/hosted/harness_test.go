@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"connectrpc.com/connect"
 	ds "github.com/ipfs/go-datastore"
 	"github.com/ipfs/go-log/v2"
 	"github.com/libp2p/go-libp2p/core/host"
@@ -22,11 +23,14 @@ import (
 	"github.com/taubyte/tau/p2p/rpc"
 	"github.com/taubyte/tau/pkg/containers"
 	"github.com/taubyte/tau/pkg/invoke"
+	keyringv2 "github.com/taubyte/tau/pkg/proto/gen/tau/keyring/v2"
 	"github.com/taubyte/tau/pkg/raft"
+	"github.com/taubyte/tau/pkg/secrets"
+	"github.com/taubyte/tau/services/keyring"
 	primitivesService "github.com/taubyte/tau/services/primitives"
 	registerService "github.com/taubyte/tau/services/register"
-	secretsService "github.com/taubyte/tau/services/secrets"
 	statsService "github.com/taubyte/tau/services/stats"
+	vaultService "github.com/taubyte/tau/services/vault"
 	"github.com/taubyte/tau/services/worker"
 	"github.com/taubyte/tau/services/worker/stream"
 )
@@ -39,7 +43,8 @@ import (
 const (
 	Register   = "register"
 	Stats      = "stats"
-	Secrets    = "secrets"
+	Keyring    = "keyring"
+	Vault      = "vault"
 	Primitives = "primitives"
 	Worker     = "worker"
 )
@@ -105,13 +110,15 @@ type node struct {
 	register   registerService.Service
 	stats      statsService.Service
 	primitives primitivesService.Service
-	secrets    secretsService.Service
+	// The keyring and the vault this node runs, apart from the worker's own vault
+	// client.
+	keyrings service.Service
+	vaults   service.Service
 }
 
 func (n *node) Register() registerService.Service     { return n.register }
 func (n *node) Stats() statsService.Service           { return n.stats }
 func (n *node) Primitives() primitivesService.Service { return n.primitives }
-func (n *node) Secrets() secretsService.Service       { return n.secrets }
 
 // makeNode starts the services cfg names on a fresh peer, in a node's order, and the
 // worker last; each closes with the test. Its databases are a double the test can see
@@ -161,13 +168,16 @@ func startNode(t *testing.T, mn *peer.Mocknet, cfg Config, opts ...Option) (*nod
 	if cfg.runs(Register) {
 		n.register = registerService.New()
 	}
-	if cfg.runs(Secrets) {
-		n.secrets = secretsService.New()
+	if cfg.runs(Keyring) {
+		n.keyrings = keyring.New()
+	}
+	if cfg.runs(Vault) {
+		n.vaults = vaultService.New()
 	}
 	if cfg.runs(Primitives) {
 		n.primitives = primitivesService.New()
 	}
-	for _, s := range []named{{Stats, n.stats}, {Register, n.register}, {Secrets, n.secrets}, {Primitives, n.primitives}} {
+	for _, s := range []named{{Stats, n.stats}, {Register, n.register}, {Keyring, n.keyrings}, {Vault, n.vaults}, {Primitives, n.primitives}} {
 		if s.service == nil {
 			continue
 		}
@@ -177,6 +187,9 @@ func startNode(t *testing.T, mn *peer.Mocknet, cfg Config, opts ...Option) (*nod
 		}
 		h.provide(s.name, s.service)
 	}
+	if n.keyrings != nil {
+		awaitRing(t, h)
+	}
 	if cfg.runs(Worker) {
 		t.Cleanup(func() { n.Service.Close() })
 		if err := n.Service.Start(t.Context(), h.as(Worker)); err != nil {
@@ -185,6 +198,21 @@ func startNode(t *testing.T, mn *peer.Mocknet, cfg Config, opts ...Option) (*nod
 		h.provide(Worker, n.Service)
 	}
 	return n, factory, nil
+}
+
+// awaitRing waits for the keyring on h to offer a ring, before a test seals anything.
+func awaitRing(t *testing.T, h *testHost) {
+	t.Helper()
+	nodes := secrets.OnHost(h.as("ring"))
+	t.Cleanup(func() { nodes.Close() })
+	require.Eventually(t, func() bool {
+		api, err := nodes.At(h.ID())
+		if err != nil {
+			return false
+		}
+		res, err := api.Rings(t.Context(), connect.NewRequest(&keyringv2.Empty{}))
+		return err == nil && len(res.Msg.GetRings()) > 0
+	}, 30*time.Second, 10*time.Millisecond, "the keyring never offered a ring")
 }
 
 // named is one service a test's node runs, under its name.
