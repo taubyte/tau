@@ -8,6 +8,7 @@ import (
 	"time"
 
 	vaultv2 "github.com/taubyte/tau/pkg/proto/gen/tau/vault/v2"
+	"github.com/taubyte/tau/pkg/secrets/kvstore"
 )
 
 // The headers a Get binds with: the session it is sent with, and the answer's mark
@@ -150,8 +151,12 @@ func refKey(ref *vaultv2.Ref) string {
 
 // refOfEntry is the secret a database key is an entry of.
 func refOfEntry(key string) (*vaultv2.Ref, bool) {
-	parts := strings.Split(strings.TrimPrefix(key, "/"), "/")
-	if len(parts) != 4 {
+	name, ok := kvstore.NameOf(key)
+	if !ok {
+		return nil, false
+	}
+	parts := strings.Split(name, "/")
+	if len(parts) != 3 {
 		return nil, false
 	}
 	return &vaultv2.Ref{Project: parts[0], Environment: parts[1], Name: parts[2]}, true
