@@ -9,6 +9,7 @@ import (
 	"github.com/libp2p/go-libp2p/core/peer"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"google.golang.org/protobuf/proto"
 
 	keyringv2 "github.com/taubyte/tau/pkg/proto/gen/tau/keyring/v2"
 )
@@ -130,4 +131,30 @@ func TestARingRecordThatDoesNotDecodeIsRefused(t *testing.T) {
 	assert.Error(t, err)
 	_, err = (&keyringHandler{leader}).Rings(t.Context(), connect.NewRequest(&keyringv2.Empty{}))
 	assert.Equal(t, connect.CodeUnavailable, connect.CodeOf(err))
+}
+
+func TestARebuiltShareIsCheckedAgainstTheRingBeforeItIsKept(t *testing.T) {
+	c := newCluster(t, 2, WithMinInterval(0))
+	ring := c.awaitRing()
+	leader, follower := c.leader(), c.follower()
+	ctx := t.Context()
+
+	// A record whose public half is not the one the members' contributions sum to.
+	forged := proto.Clone(ring).(*keyringv2.StoredRing)
+	forged.Public[len(forged.Public)-1] ^= 1
+	require.NoError(t, follower.local.Delete(ctx, ring.GetId()))
+	err := follower.recoverShare(ctx, forged)
+	require.Error(t, err)
+	_, err = follower.local.Get(ctx, ring.GetId())
+	require.Error(t, err, "a share that does not belong to the ring was kept")
+
+	// A record with no verification vector cannot check a rebuilt share at all.
+	bare := proto.Clone(ring).(*keyringv2.StoredRing)
+	bare.Verification = nil
+	require.ErrorContains(t, follower.recoverShare(ctx, bare), "no verification vector")
+
+	// One this node is not a member of is not its to rebuild.
+	stranger := proto.Clone(ring).(*keyringv2.StoredRing)
+	stranger.Members = []string{leader.self()}
+	require.ErrorContains(t, follower.recoverShare(ctx, stranger), "not a member")
 }
