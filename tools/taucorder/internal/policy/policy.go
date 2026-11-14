@@ -115,6 +115,16 @@ var Table = map[string]map[string]Class{
 		"Key": S, "Put": W, "Get": S, "Previous": S, "Partial": S, "Delete": W, "List": S,
 	},
 	"tau.secrets.v2.DealerService": {"Contribute": W, "Replay": S},
+	// A ring's public half and the keyring's health are metadata; a stored key is
+	// key material, encrypted or not, and so is a partial decryption of one.
+	"tau.keyring.v2.KeyringService": {
+		"Rings": R, "Store": W, "Key": S, "Partial": S, "Delete": W, "Health": R,
+	},
+	"tau.keyring.v2.DealerService": {"Contribute": W, "Replay": S},
+	// A secret's name is tenant data too, so List and Watch are as sensitive as Get.
+	"tau.vault.v2.VaultService": {
+		"Set": W, "Get": S, "List": S, "Delete": W, "Watch": S,
+	},
 	"tau.sqlsync.v2.SQLSyncService": {
 		"ExchangeVV": W, "GetOps": S, "ExchangeAcks": W, "GetSnapshot": S,
 	},
