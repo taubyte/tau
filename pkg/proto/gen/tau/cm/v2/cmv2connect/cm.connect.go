@@ -5,10 +5,10 @@
 // The cm service's surface between tau nodes, over p2p/rpc: what the
 // cloud holds once for every region. Certificates are the first of it.
 //
-// A cm node keeps the cloud's certificate chains, one record per
-// issuance; the private key of each is in the secrets service. Any node that
-// needs a certificate orders it itself, keeps it here, and reads the newest
-// one back.
+// A cm node orders the cloud's certificates (D46): it makes each private key,
+// places the order, keeps the chain as one record per issuance and the key sealed
+// among cm's own secrets, and hands a node that serves a name its certificate,
+// chain and key. A node holding one is told when its name gets a newer one.
 package cmv2connect
 
 import (
@@ -47,8 +47,15 @@ const (
 	// CertificateServiceCertificateProcedure is the fully-qualified name of the CertificateService's
 	// Certificate RPC.
 	CertificateServiceCertificateProcedure = "/tau.cm.v2.CertificateService/Certificate"
-	// CertificateServiceKeepProcedure is the fully-qualified name of the CertificateService's Keep RPC.
-	CertificateServiceKeepProcedure = "/tau.cm.v2.CertificateService/Keep"
+	// CertificateServiceObtainProcedure is the fully-qualified name of the CertificateService's Obtain
+	// RPC.
+	CertificateServiceObtainProcedure = "/tau.cm.v2.CertificateService/Obtain"
+	// CertificateServiceThumbprintProcedure is the fully-qualified name of the CertificateService's
+	// Thumbprint RPC.
+	CertificateServiceThumbprintProcedure = "/tau.cm.v2.CertificateService/Thumbprint"
+	// CertificateServiceWatchProcedure is the fully-qualified name of the CertificateService's Watch
+	// RPC.
+	CertificateServiceWatchProcedure = "/tau.cm.v2.CertificateService/Watch"
 	// SettingsServiceCurrentProcedure is the fully-qualified name of the SettingsService's Current RPC.
 	SettingsServiceCurrentProcedure = "/tau.cm.v2.SettingsService/Current"
 	// DomainServiceClaimProcedure is the fully-qualified name of the DomainService's Claim RPC.
@@ -59,10 +66,20 @@ const (
 
 // CertificateServiceClient is a client for the tau.cm.v2.CertificateService service.
 type CertificateServiceClient interface {
-	// Certificate is the newest unexpired certificate kept for a name.
+	// Certificate is the newest unexpired certificate kept for a name, its chain
+	// only.
 	Certificate(context.Context, *connect.Request[v2.CertificateRequest]) (*connect.Response[v2.Issued], error)
-	// Keep stores one issuance beside the others kept for its name.
-	Keep(context.Context, *connect.Request[v2.Issued]) (*connect.Response[v2.Empty], error)
+	// Obtain is a name's certificate with its private key: the newest kept, or one
+	// this cm node orders when none is or the newest is due. Sent with a watch
+	// session (the Tau-CM-Session header), the name is bound to it.
+	Obtain(context.Context, *connect.Request[v2.ObtainRequest]) (*connect.Response[v2.Obtained], error)
+	// Thumbprint is the cloud's ACME account key's: what a node answers an HTTP-01
+	// challenge with, for an order a cm node placed.
+	Thumbprint(context.Context, *connect.Request[v2.Empty]) (*connect.Response[v2.AccountThumbprint], error)
+	// Watch opens a session: its first event names it, then a name bound to it is
+	// reported changed once, when a newer issuance of it is kept, and a beat keeps
+	// the stream open.
+	Watch(context.Context, *connect.Request[v2.Empty]) (*connect.ServerStreamForClient[v2.CertificateEvent], error)
 }
 
 // NewCertificateServiceClient constructs a client for the tau.cm.v2.CertificateService service. By
@@ -82,10 +99,22 @@ func NewCertificateServiceClient(httpClient connect.HTTPClient, baseURL string, 
 			connect.WithSchema(certificateServiceMethods.ByName("Certificate")),
 			connect.WithClientOptions(opts...),
 		),
-		keep: connect.NewClient[v2.Issued, v2.Empty](
+		obtain: connect.NewClient[v2.ObtainRequest, v2.Obtained](
 			httpClient,
-			baseURL+CertificateServiceKeepProcedure,
-			connect.WithSchema(certificateServiceMethods.ByName("Keep")),
+			baseURL+CertificateServiceObtainProcedure,
+			connect.WithSchema(certificateServiceMethods.ByName("Obtain")),
+			connect.WithClientOptions(opts...),
+		),
+		thumbprint: connect.NewClient[v2.Empty, v2.AccountThumbprint](
+			httpClient,
+			baseURL+CertificateServiceThumbprintProcedure,
+			connect.WithSchema(certificateServiceMethods.ByName("Thumbprint")),
+			connect.WithClientOptions(opts...),
+		),
+		watch: connect.NewClient[v2.Empty, v2.CertificateEvent](
+			httpClient,
+			baseURL+CertificateServiceWatchProcedure,
+			connect.WithSchema(certificateServiceMethods.ByName("Watch")),
 			connect.WithClientOptions(opts...),
 		),
 	}
@@ -94,7 +123,9 @@ func NewCertificateServiceClient(httpClient connect.HTTPClient, baseURL string, 
 // certificateServiceClient implements CertificateServiceClient.
 type certificateServiceClient struct {
 	certificate *connect.Client[v2.CertificateRequest, v2.Issued]
-	keep        *connect.Client[v2.Issued, v2.Empty]
+	obtain      *connect.Client[v2.ObtainRequest, v2.Obtained]
+	thumbprint  *connect.Client[v2.Empty, v2.AccountThumbprint]
+	watch       *connect.Client[v2.Empty, v2.CertificateEvent]
 }
 
 // Certificate calls tau.cm.v2.CertificateService.Certificate.
@@ -102,17 +133,37 @@ func (c *certificateServiceClient) Certificate(ctx context.Context, req *connect
 	return c.certificate.CallUnary(ctx, req)
 }
 
-// Keep calls tau.cm.v2.CertificateService.Keep.
-func (c *certificateServiceClient) Keep(ctx context.Context, req *connect.Request[v2.Issued]) (*connect.Response[v2.Empty], error) {
-	return c.keep.CallUnary(ctx, req)
+// Obtain calls tau.cm.v2.CertificateService.Obtain.
+func (c *certificateServiceClient) Obtain(ctx context.Context, req *connect.Request[v2.ObtainRequest]) (*connect.Response[v2.Obtained], error) {
+	return c.obtain.CallUnary(ctx, req)
+}
+
+// Thumbprint calls tau.cm.v2.CertificateService.Thumbprint.
+func (c *certificateServiceClient) Thumbprint(ctx context.Context, req *connect.Request[v2.Empty]) (*connect.Response[v2.AccountThumbprint], error) {
+	return c.thumbprint.CallUnary(ctx, req)
+}
+
+// Watch calls tau.cm.v2.CertificateService.Watch.
+func (c *certificateServiceClient) Watch(ctx context.Context, req *connect.Request[v2.Empty]) (*connect.ServerStreamForClient[v2.CertificateEvent], error) {
+	return c.watch.CallServerStream(ctx, req)
 }
 
 // CertificateServiceHandler is an implementation of the tau.cm.v2.CertificateService service.
 type CertificateServiceHandler interface {
-	// Certificate is the newest unexpired certificate kept for a name.
+	// Certificate is the newest unexpired certificate kept for a name, its chain
+	// only.
 	Certificate(context.Context, *connect.Request[v2.CertificateRequest]) (*connect.Response[v2.Issued], error)
-	// Keep stores one issuance beside the others kept for its name.
-	Keep(context.Context, *connect.Request[v2.Issued]) (*connect.Response[v2.Empty], error)
+	// Obtain is a name's certificate with its private key: the newest kept, or one
+	// this cm node orders when none is or the newest is due. Sent with a watch
+	// session (the Tau-CM-Session header), the name is bound to it.
+	Obtain(context.Context, *connect.Request[v2.ObtainRequest]) (*connect.Response[v2.Obtained], error)
+	// Thumbprint is the cloud's ACME account key's: what a node answers an HTTP-01
+	// challenge with, for an order a cm node placed.
+	Thumbprint(context.Context, *connect.Request[v2.Empty]) (*connect.Response[v2.AccountThumbprint], error)
+	// Watch opens a session: its first event names it, then a name bound to it is
+	// reported changed once, when a newer issuance of it is kept, and a beat keeps
+	// the stream open.
+	Watch(context.Context, *connect.Request[v2.Empty], *connect.ServerStream[v2.CertificateEvent]) error
 }
 
 // NewCertificateServiceHandler builds an HTTP handler from the service implementation. It returns
@@ -128,18 +179,34 @@ func NewCertificateServiceHandler(svc CertificateServiceHandler, opts ...connect
 		connect.WithSchema(certificateServiceMethods.ByName("Certificate")),
 		connect.WithHandlerOptions(opts...),
 	)
-	certificateServiceKeepHandler := connect.NewUnaryHandler(
-		CertificateServiceKeepProcedure,
-		svc.Keep,
-		connect.WithSchema(certificateServiceMethods.ByName("Keep")),
+	certificateServiceObtainHandler := connect.NewUnaryHandler(
+		CertificateServiceObtainProcedure,
+		svc.Obtain,
+		connect.WithSchema(certificateServiceMethods.ByName("Obtain")),
+		connect.WithHandlerOptions(opts...),
+	)
+	certificateServiceThumbprintHandler := connect.NewUnaryHandler(
+		CertificateServiceThumbprintProcedure,
+		svc.Thumbprint,
+		connect.WithSchema(certificateServiceMethods.ByName("Thumbprint")),
+		connect.WithHandlerOptions(opts...),
+	)
+	certificateServiceWatchHandler := connect.NewServerStreamHandler(
+		CertificateServiceWatchProcedure,
+		svc.Watch,
+		connect.WithSchema(certificateServiceMethods.ByName("Watch")),
 		connect.WithHandlerOptions(opts...),
 	)
 	return "/tau.cm.v2.CertificateService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case CertificateServiceCertificateProcedure:
 			certificateServiceCertificateHandler.ServeHTTP(w, r)
-		case CertificateServiceKeepProcedure:
-			certificateServiceKeepHandler.ServeHTTP(w, r)
+		case CertificateServiceObtainProcedure:
+			certificateServiceObtainHandler.ServeHTTP(w, r)
+		case CertificateServiceThumbprintProcedure:
+			certificateServiceThumbprintHandler.ServeHTTP(w, r)
+		case CertificateServiceWatchProcedure:
+			certificateServiceWatchHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -153,8 +220,16 @@ func (UnimplementedCertificateServiceHandler) Certificate(context.Context, *conn
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("tau.cm.v2.CertificateService.Certificate is not implemented"))
 }
 
-func (UnimplementedCertificateServiceHandler) Keep(context.Context, *connect.Request[v2.Issued]) (*connect.Response[v2.Empty], error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("tau.cm.v2.CertificateService.Keep is not implemented"))
+func (UnimplementedCertificateServiceHandler) Obtain(context.Context, *connect.Request[v2.ObtainRequest]) (*connect.Response[v2.Obtained], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("tau.cm.v2.CertificateService.Obtain is not implemented"))
+}
+
+func (UnimplementedCertificateServiceHandler) Thumbprint(context.Context, *connect.Request[v2.Empty]) (*connect.Response[v2.AccountThumbprint], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("tau.cm.v2.CertificateService.Thumbprint is not implemented"))
+}
+
+func (UnimplementedCertificateServiceHandler) Watch(context.Context, *connect.Request[v2.Empty], *connect.ServerStream[v2.CertificateEvent]) error {
+	return connect.NewError(connect.CodeUnimplemented, errors.New("tau.cm.v2.CertificateService.Watch is not implemented"))
 }
 
 // SettingsServiceClient is a client for the tau.cm.v2.SettingsService service.

@@ -71,17 +71,13 @@ func (s *Store) newest(ctx context.Context, name string) (*kept, error) {
 	return nil, fmt.Errorf("%w: %s", ErrNotKept, name)
 }
 
-// keep stores one issuance under a key of its own.
+// keep stores one issuance under a key of its own, tells the nodes holding its name,
+// and drops the name's expired issuances and their keys. A name outside the cloud's
+// zone is ordered only once proven, so it is checked to be under its zone here.
 func (s *Store) keep(ctx context.Context, rec *cmv2.Issued) error {
 	name := normal(rec.GetName())
-	if !s.cfg.inZone(name) {
-		zone := normal(rec.GetZone())
-		if !under(zone, name) {
-			return fmt.Errorf("%w: %s is not in %s", ErrNotZone, name, s.cfg.Zone)
-		}
-		if err := s.prove(ctx, rec.GetProject(), zone); err != nil {
-			return err
-		}
+	if !s.cfg.inZone(name) && !under(normal(rec.GetZone()), name) {
+		return fmt.Errorf("%w: %s is not in %s", ErrNotZone, name, s.cfg.Zone)
 	}
 	k, err := parseRecord(rec)
 	if err != nil {
@@ -94,9 +90,36 @@ func (s *Store) keep(ctx context.Context, rec *cmv2.Issued) error {
 	if ref.GetName() == "" {
 		return errors.New("cm: an issuance names no secret holding its key")
 	}
-	blob, err := proto.Marshal(&cmv2.Issued{Name: name, Chain: rec.GetChain(), Key: ref, NotAfter: k.leaf.NotAfter.Unix()})
+	blob, err := proto.Marshal(&cmv2.Issued{Name: name, Chain: rec.GetChain(), Key: ref, NotAfter: k.leaf.NotAfter.Unix(), Project: rec.GetProject(), Zone: rec.GetZone()})
 	if err != nil {
 		return err
 	}
-	return s.db.Put(ctx, certKey(name, k.leaf.NotAfter, ref.GetName()), blob)
+	if err := s.db.Put(ctx, certKey(name, k.leaf.NotAfter, ref.GetName()), blob); err != nil {
+		return err
+	}
+	s.watches.Fire(name)
+	s.prune(ctx, name)
+	return nil
+}
+
+// prune drops name's expired issuances and their keys. What fails stays, for the
+// next issuance to drop.
+func (s *Store) prune(ctx context.Context, name string) {
+	keys, err := s.db.List(ctx, certPrefix+name+"/")
+	if err != nil {
+		return
+	}
+	for _, key := range keys {
+		blob, err := s.db.Get(ctx, key)
+		if err != nil {
+			continue
+		}
+		k, err := parseIssued(blob)
+		if err != nil || s.now().Before(k.leaf.NotAfter) {
+			continue
+		}
+		if err := s.secrets.Delete(ctx, k.record.GetKey().GetName()); err == nil {
+			s.db.Delete(ctx, key)
+		}
+	}
 }

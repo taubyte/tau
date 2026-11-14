@@ -1,7 +1,6 @@
 package instance
 
 import (
-	"context"
 	"crypto/tls"
 
 	"github.com/taubyte/tau/services/cm"
@@ -20,7 +19,7 @@ func (n *Instance) ServiceTLS() (*tls.Config, error) {
 	n.sharedMu.Lock()
 	defer n.sharedMu.Unlock()
 	if n.certs == nil {
-		c, err := cm.ClientOn(context.Background(), n.HostOf(""))
+		c, err := cm.ClientOn(n.HostOf(""))
 		if c == nil || err != nil {
 			return nil, err
 		}

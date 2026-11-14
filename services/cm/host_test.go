@@ -5,15 +5,22 @@ import (
 	"testing"
 	"time"
 
+	libp2ppeer "github.com/libp2p/go-libp2p/core/peer"
+	"github.com/libp2p/go-libp2p/core/protocol"
 	"github.com/stretchr/testify/require"
 
 	"github.com/taubyte/tau/core/kvdb"
 	"github.com/taubyte/tau/core/service"
+	"github.com/taubyte/tau/core/service/servicetest"
+	"github.com/taubyte/tau/p2p/discovery"
 	"github.com/taubyte/tau/p2p/peer"
 	"github.com/taubyte/tau/p2p/peer/peertest"
 	"github.com/taubyte/tau/p2p/rpc"
 	pkgcertificate "github.com/taubyte/tau/pkg/certificate"
+	"github.com/taubyte/tau/pkg/genesis"
 	kvdbmock "github.com/taubyte/tau/pkg/kvdb/mock"
+	"github.com/taubyte/tau/services/keyring"
+	statsService "github.com/taubyte/tau/services/stats"
 )
 
 // instance is what cm starts on: a peer, a directory, its config.
@@ -113,4 +120,50 @@ func TestCMKeepsTheStoreWhereTheCloudNamesAZone(t *testing.T) {
 	acme := pkgcertificate.ACME{Enabled: true}
 	refused := hosting{instance: zoned(t, mn, Config{Certificate: CertificateConfig{ACME: acme, Challenge: "tls-alpn-01"}})}
 	require.Error(t, New().Start(t.Context(), refused), "a challenge it does not answer")
+}
+
+// finding finds the peers it is given serving any protocol.
+type finding []libp2ppeer.ID
+
+func (f finding) Find(protocol.ID) discovery.Resolver { return discovery.Static(f...) }
+
+// On the boot its node finds a genesis.yaml, cm keeps the domain key an operator
+// brought, as the cloud's key, and says how many of its secrets are on genesis.
+func TestCMKeepsTheDomainKeyGenesisYamlBringsIt(t *testing.T) {
+	mn := peertest.Net(t)
+	kr := servicetest.New(t, mn)
+	kr.Start(t, keyring.Descriptor.Name, keyring.New())
+	domain, err := NewDomainKey()
+	require.NoError(t, err)
+	brought, broughtID, err := domainKind{}.Parse(domain)
+	require.NoError(t, err)
+
+	i := zoned(t, mn, Config{})
+	require.NoError(t, mn.LinkAll())
+	require.NoError(t, i.Host().Connect(t.Context(), kr.Host().Peerstore().PeerInfo(kr.ID())))
+	i.Served = service.NewServed(i.ID(), finding{kr.ID()}, rpc.Retry{For: 30 * time.Second})
+	file := &genesis.File{Key: "unused", Secrets: map[string]map[string]string{Name: {DomainSecret: string(domain), "other": "x"}}}
+	h := hosting{instance: i, running: []service.Running{{Service: file}}}
+	s := New()
+	t.Cleanup(func() { s.Close() })
+	require.NoError(t, s.Start(t.Context(), h))
+
+	_, public, err := s.Store().signingKey(t.Context())
+	require.NoError(t, err)
+	require.Equal(t, brought.public, public, "cm signs with a key of its own over the one brought")
+	id, _, err := s.Store().domain.Current(t.Context())
+	require.NoError(t, err)
+	require.Equal(t, broughtID, id)
+	var snap statsService.Snapshot
+	s.(*server).Report(&snap)
+	require.Equal(t, s.(*server).secrets.Transient(), snap.TransientSecrets[Name])
+}
+
+func TestCMDoesNotStartWithoutKeepingWhatGenesisYamlGaveIt(t *testing.T) {
+	mn := peertest.Net(t)
+	file := &genesis.File{Key: "unused", Secrets: map[string]map[string]string{Name: {DomainSecret: "key"}}}
+	h := hosting{instance: zoned(t, mn, Config{}), running: []service.Running{{Service: file}}}
+	s := New()
+	t.Cleanup(func() { s.Close() })
+	require.ErrorContains(t, s.Start(t.Context(), h), "from genesis.yaml")
 }

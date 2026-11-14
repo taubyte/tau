@@ -5,21 +5,23 @@
 // A certificate's chain is public and lives in this service's own database,
 // one key per issuance (/cert/<name>/<not after, 20 digits>/<issuance id>), so
 // two issuances never overwrite each other and the newest is the last key in
-// byte order. Its private key and the ACME account key are secrets and live in
-// the secrets service, in the cloud scope VaultService.
+// byte order. Its private key and the ACME account key are secrets, sealed among
+// cm's own (SecretsDatabase) under keys the keyring holds.
 //
 // # Who orders
 //
-// Any node that needs a certificate, as v1's autocert did. Before ordering it
-// reads the store again and waits up to CertWait for one ordered elsewhere.
-// Two nodes can still order the same name; both issuances are kept and the
-// newest is read, so they converge.
+// A cm node (D46): the one a node asks for a name's certificate when none is
+// kept or the newest is due. It makes the key, places the order, keeps the key and
+// then the chain, and hands the node the certificate, chain and key; a node never
+// holds a key cm did not give it. Two cm nodes can still order one name at once;
+// both issuances are kept and the newest is read, so they converge, and every node
+// holding the name is told.
 //
 // # The account
 //
-// One account for the whole cloud: the key in the vault under AccountSecret,
-// read by every node. Without one nothing is issued. HTTP-01 therefore stores
-// nothing: any gateway answers any token from the account's thumbprint.
+// One account for the whole cloud, its key minted by the first cm node that orders
+// and kept as AccountSecret. HTTP-01 therefore stores nothing: any gateway answers
+// any token from the account's thumbprint, which cm gives it.
 //
 // # DNS-01
 //
@@ -36,22 +38,33 @@ import (
 	"strings"
 	"time"
 
+	"crypto"
+	"sync"
+
 	"github.com/libp2p/go-libp2p/core/host"
+	"golang.org/x/sync/singleflight"
 
 	"github.com/taubyte/tau/core/kvdb"
 	"github.com/taubyte/tau/p2p/rpc"
 	pkgcertificate "github.com/taubyte/tau/pkg/certificate"
 	"github.com/taubyte/tau/pkg/certificate/acme"
-	"github.com/taubyte/tau/services/secrets"
+	"github.com/taubyte/tau/pkg/secrets"
+	"github.com/taubyte/tau/pkg/watch"
 )
 
-// VaultService is the cloud scope this service's keys are kept in. It is a
-// scope no project can name.
 const (
-	VaultService = "cm"
+	// SecretsDatabase is the replicated database cm keeps its sealed secrets in.
+	SecretsDatabase = "cm-secrets"
 
-	// AccountSecret is the vault name of the cloud's ACME account key, PEM.
+	// AccountSecret is the name the cloud's ACME account key's versions are kept
+	// under, PEM.
 	AccountSecret = "acme-account"
+
+	// The keys cm seals under: the cloud's own keys, and certificates' keys.
+	cloudKey = "cloud"
+	leafKey  = "leaf"
+	// leafPrefix is what a certificate key's secret is named by.
+	leafPrefix = "leaf/"
 )
 
 // The challenge types a zone can be proved by.
@@ -66,12 +79,11 @@ const ChallengeTTL = 10 * time.Minute
 var (
 	ErrNoHost       = errors.New("cm: a service needs a host")
 	ErrNoDB         = errors.New("cm: a service needs a database")
-	ErrNoVault      = errors.New("cm: keys are kept in the secrets service, and this node reaches none")
+	ErrNoSecrets    = errors.New("cm: its keys are sealed among its secrets, and it was given none")
 	ErrNoChallenges = errors.New("cm: DNS-01 needs a store to hold its values in")
 	ErrNoZone       = errors.New("cm: issuance needs the cloud's zone")
 	ErrNotZone      = errors.New("cm: only names in the cloud's zone are issued")
 	ErrNotKept      = errors.New("cm: nothing is kept for that name")
-	ErrNoAccount    = errors.New("cm: issuance needs the cloud's ACME account key, in the vault as cloud/" + VaultService + "/" + AccountSecret)
 	ErrDisabled     = acme.ErrDisabled
 )
 
@@ -185,26 +197,53 @@ type Option func(*Store)
 // WithClock injects the clock. Tests use it.
 func WithClock(now func() time.Time) Option { return func(s *Store) { s.now = now } }
 
-// Store hosts the certificate store.
+// WithStoreLogger is where what no caller waits on is said.
+func WithStoreLogger(logf func(string, ...any)) Option { return func(s *Store) { s.logf = logf } }
+
+// Store hosts the certificate store, and orders what it keeps.
 type Store struct {
 	cfg    CertificateConfig
 	host   host.Host
 	db     kvdb.Instance
 	now    func() time.Time
+	logf   func(string, ...any)
 	server *rpc.Server
 
-	vault    Vault
-	resolver Resolver
-	domain   *secrets.Rotating[domainKey]
+	resolver   Resolver
+	secrets    *secrets.Secrets
+	domain     *secrets.Minted[domainKey]
+	account    *secrets.Minted[crypto.Signer]
+	challenges *Challenges
+
+	issueMu sync.Mutex
+	issuer  *acme.Issuer
+	flight  singleflight.Group
+
+	// custom is the project and zone of each name being ordered outside the
+	// cloud's zone; handed is the issuance of each name last handed to a node.
+	mu      sync.Mutex
+	custom  map[string]custom
+	handed  map[string]string
+	watches *watch.Watches[string]
+
+	stop context.CancelFunc
+	done chan struct{}
 }
 
-// Open is the certificate store over db, unstarted.
-func Open(h host.Host, db kvdb.Instance, whole Config, opts ...Option) (*Store, error) {
+// custom is the project and zone a name outside the cloud's zone is ordered for.
+type custom struct{ project, zone string }
+
+// Open is the certificate store over db, its keys sealed by sealed, its DNS-01
+// values presented in challenges (nil where nothing is proved by DNS-01). It starts
+// telling the nodes that hold a certificate when a newer one is kept.
+func Open(h host.Host, db kvdb.Instance, whole Config, sealed *secrets.Secrets, challenges *Challenges, opts ...Option) (*Store, error) {
 	switch {
 	case h == nil:
 		return nil, ErrNoHost
 	case db == nil:
 		return nil, ErrNoDB
+	case sealed == nil:
+		return nil, ErrNoSecrets
 	}
 	// A CLOUD THAT ISSUES NO CERTIFICATE STILL PROVES ITS DOMAINS, so the
 	// certificate half is checked only when it is on.
@@ -217,19 +256,21 @@ func Open(h host.Host, db kvdb.Instance, whole Config, opts ...Option) (*Store, 
 	} else if cfg.Zone = normal(cfg.Zone); cfg.Zone == "" {
 		return nil, ErrNoZone
 	}
-	s := &Store{cfg: cfg, host: h, db: db, now: time.Now, resolver: net.DefaultResolver}
+	s := &Store{
+		cfg: cfg, host: h, db: db, now: time.Now, logf: func(string, ...any) {}, resolver: net.DefaultResolver,
+		secrets: sealed, challenges: challenges,
+		domain:  secrets.NewMinted[domainKey](sealed, cloudKey, DomainSecret, domainKind{}),
+		account: secrets.NewMinted[crypto.Signer](sealed, cloudKey, AccountSecret, accountKind{}),
+		custom:  map[string]custom{}, handed: map[string]string{}, watches: watch.New[string](maxBound),
+	}
 	for _, opt := range opts {
 		opt(s)
 	}
-	if s.vault != nil {
-		s.domain = secrets.NewRotating[domainKey](s.vault, DomainSecret, domainKind{}, storeClock{s})
-	}
+	ctx, stop := context.WithCancel(context.Background())
+	s.stop, s.done = stop, make(chan struct{})
+	go s.rechecking(ctx)
 	return s, nil
 }
-
-type storeClock struct{ s *Store }
-
-func (c storeClock) Now() time.Time { return c.s.now() }
 
 // Start answers on Protocol.
 func (s *Store) Start(ctx context.Context) error {
@@ -241,8 +282,13 @@ func (s *Store) Start(ctx context.Context) error {
 	return nil
 }
 
-// Close stops the listener.
+// Close stops the listener and the rechecks.
 func (s *Store) Close() error {
+	if s.stop != nil {
+		s.stop()
+		<-s.done
+		s.stop = nil
+	}
 	if s.server != nil {
 		return s.server.Close()
 	}

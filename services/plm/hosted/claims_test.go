@@ -1,46 +1,21 @@
 package hosted
 
 import (
-	"context"
-	"sync"
 	"testing"
 	"time"
 
 	"connectrpc.com/connect"
 	libp2ppeer "github.com/libp2p/go-libp2p/core/peer"
 	"github.com/stretchr/testify/require"
+	"github.com/taubyte/tau/core/service/servicetest"
 	"github.com/taubyte/tau/p2p/peer/peertest"
 	kvdbmock "github.com/taubyte/tau/pkg/kvdb/mock"
+	"github.com/taubyte/tau/pkg/secrets"
+	"github.com/taubyte/tau/pkg/secrets/kvstore"
 	"github.com/taubyte/tau/services/cm"
-	"github.com/taubyte/tau/services/secrets"
+	"github.com/taubyte/tau/services/keyring"
+	"github.com/taubyte/tau/services/plm/ingress"
 )
-
-// memVault is cm's vault, in memory.
-type memVault struct {
-	mu sync.Mutex
-	m  map[string][]byte
-}
-
-func (v *memVault) Get(_ context.Context, n string) ([]byte, error) {
-	v.mu.Lock()
-	defer v.mu.Unlock()
-	b, ok := v.m[n]
-	if !ok {
-		return nil, secrets.ErrNotSet
-	}
-	return b, nil
-}
-
-func (v *memVault) Previous(context.Context, string) ([]byte, time.Time, error) {
-	return nil, time.Time{}, secrets.ErrNotSet
-}
-
-func (v *memVault) Set(_ context.Context, n string, b []byte) error {
-	v.mu.Lock()
-	defer v.mu.Unlock()
-	v.m[n] = b
-	return nil
-}
 
 func TestTheClaimRouteSeamSaysWhatIsMalformed(t *testing.T) {
 	mn := peertest.Net(t)
@@ -49,17 +24,29 @@ func TestTheClaimRouteSeamSaysWhatIsMalformed(t *testing.T) {
 	h := p.Host()
 	db, err := kvdbmock.New().New(nil, "cm", 0)
 	require.NoError(t, err)
-	domainKey, err := cm.NewDomainKey()
+	kept, err := kvdbmock.New().New(nil, cm.SecretsDatabase, 0)
 	require.NoError(t, err)
-	svc, err := cm.Open(h, db, cm.Config{Certificate: cm.CertificateConfig{Zone: "tau.example"}}, cm.WithVault(&memVault{m: map[string][]byte{cm.DomainSecret: domainKey}}))
+	kr := servicetest.New(t, mn)
+	kr.Start(t, keyring.Descriptor.Name, keyring.New())
+	nodes := secrets.OnHost(servicetest.As(kr, cm.Name))
+	t.Cleanup(func() { nodes.Close() })
+	sealed, err := secrets.New(nodes, kvstore.New(kept, kvstore.SystemClock{}), cm.Name)
 	require.NoError(t, err)
+	t.Cleanup(func() { sealed.Close() })
+	svc, err := cm.Open(h, db, cm.Config{Certificate: cm.CertificateConfig{Zone: "tau.example"}}, sealed, nil)
+	require.NoError(t, err)
+	t.Cleanup(func() { svc.Close() })
 
 	d, err := cm.NewDomains(h, beside{svc})
 	require.NoError(t, err)
 	t.Cleanup(func() { d.Close() })
 
-	c, err := claims{d}.Claim(t.Context(), "QmNTj7BY3YNySGaUrfuWjkomCME8fTcynvgHiNdX1hyLME", "shop.test")
-	require.NoError(t, err)
+	// The first claim mints the cloud's domain key, once the keyring has a ring.
+	var c ingress.DomainClaim
+	require.Eventually(t, func() bool {
+		c, err = claims{d}.Claim(t.Context(), "QmNTj7BY3YNySGaUrfuWjkomCME8fTcynvgHiNdX1hyLME", "shop.test")
+		return err == nil
+	}, 30*time.Second, 20*time.Millisecond, "no claim was ever signed")
 	require.Equal(t, "QmNTj7BY.shop.test", c.Entry)
 	require.Equal(t, "txt", c.Type)
 	require.NotEmpty(t, c.Token)

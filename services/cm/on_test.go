@@ -1,7 +1,6 @@
 package cm
 
 import (
-	"errors"
 	"net"
 	"testing"
 
@@ -39,7 +38,7 @@ func issuingCM(extra map[string]any) map[string]any {
 func TestACloudIssuingNothingGivesAServiceNoCertificates(t *testing.T) {
 	mn := peertest.Net(t)
 	h := sectioned(t, mn, map[string]any{"cloudfqdn": "tau.example"})
-	c, err := ClientOn(t.Context(), h)
+	c, err := ClientOn(h)
 	require.NoError(t, err)
 	require.Nil(t, c)
 	challenges, err := ChallengesOn(t.Context(), h)
@@ -49,36 +48,23 @@ func TestACloudIssuingNothingGivesAServiceNoCertificates(t *testing.T) {
 
 func TestAServiceTakingCertificatesNeedsTheZone(t *testing.T) {
 	mn := peertest.Net(t)
-	_, err := ClientOn(t.Context(), sectioned(t, mn, map[string]any{"cm": issuingCM(nil)}))
+	_, err := ClientOn(sectioned(t, mn, map[string]any{"cm": issuingCM(nil)}))
 	require.ErrorIs(t, err, ErrNoZone)
 }
 
 func TestAServiceBuildsItsOwnClient(t *testing.T) {
-	for name, running := range map[string][]service.Running{
-		"over the node's databases": {{Service: databases{}}},
-		"over a store of its own":   nil,
-	} {
-		t.Run(name, func(t *testing.T) {
-			mn := peertest.Net(t)
-			h := sectioned(t, mn, map[string]any{"cloudfqdn": "tau.example", "cm": issuingCM(nil)}, running...)
-			c, err := ClientOn(t.Context(), h)
-			require.NoError(t, err)
-			require.NotNil(t, c.TLSConfig().GetCertificate)
-			require.NoError(t, c.Close())
-			require.NoError(t, c.Close(), "closing twice closes nothing twice")
-		})
-	}
+	mn := peertest.Net(t)
+	h := sectioned(t, mn, map[string]any{"cloudfqdn": "tau.example", "cm": issuingCM(nil)})
+	c, err := ClientOn(h)
+	require.NoError(t, err)
+	require.NotNil(t, c.TLSConfig().GetCertificate)
+	require.NoError(t, c.Close())
 }
 
-func TestAClientWhoseStoreOrConfigFailsIsRefused(t *testing.T) {
+func TestAClientWhoseConfigFailsIsRefused(t *testing.T) {
 	mn := peertest.Net(t)
-	broken := sectioned(t, mn, map[string]any{"cloudfqdn": "tau.example", "cm": issuingCM(nil)},
-		service.Running{Service: databases{err: errors.New("disk gone")}})
-	_, err := ClientOn(t.Context(), broken)
-	require.ErrorContains(t, err, "disk gone")
-
 	half := sectioned(t, mn, map[string]any{"cloudfqdn": "tau.example", "cm": issuingCM(map[string]any{"eab": map[string]any{"kid": "half"}})})
-	_, err = ClientOn(t.Context(), half)
+	_, err := ClientOn(half)
 	require.ErrorContains(t, err, "external account binding")
 }
 

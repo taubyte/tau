@@ -10,7 +10,6 @@ import (
 	"github.com/taubyte/tau/core/service"
 	pkgcache "github.com/taubyte/tau/pkg/cache"
 	pkgkvdb "github.com/taubyte/tau/pkg/kvdb"
-	"github.com/taubyte/tau/services/secrets"
 )
 
 var clientLog = logging.Logger("tau.cm.client")
@@ -28,10 +27,9 @@ func issuingOn(h service.Host) (issuing, error) {
 }
 
 // ClientOn is the certificates a service on h serves its public listener with: a
-// client over the cm nodes h's discovery finds, presenting DNS-01 values in the
-// node's copy of the challenge store and proving a custom zone through the cm nodes.
-// Nil in a cloud that issues none. Closing it closes what it opened.
-func ClientOn(ctx context.Context, h service.Host) (*Client, error) {
+// client of the cm nodes h's discovery finds, its own first. Nil in a cloud that
+// issues none.
+func ClientOn(h service.Host) (*Client, error) {
 	at, err := issuingOn(h)
 	if err != nil || !at.CM.Certificate.ACME.Enabled {
 		return nil, err
@@ -39,29 +37,10 @@ func ClientOn(ctx context.Context, h service.Host) (*Client, error) {
 	if at.CloudFqdn == "" {
 		return nil, ErrNoZone
 	}
-	challenges, err := ChallengesOn(ctx, h)
-	if err != nil {
-		return nil, err
-	}
-	domains, err := NewDomains(h.Peer().Host(), On(h))
-	if err != nil {
-		challenges.Close()
-		return nil, err
-	}
-	vault := secrets.VaultOn(h)
 	cfg := at.CM
 	cfg.Certificate.Zone = at.CloudFqdn
 	cfg.Certificate.Services = ServicesZone(h.Cloud())
-	c, err := NewClient(h.Peer().Host(), On(h), vault.Cloud(VaultService), cfg,
-		WithLogger(clientLog.Warnf), WithChallengeStore(challenges), WithProver(domains))
-	if err != nil {
-		domains.Close()
-		vault.Close()
-		challenges.Close()
-		return nil, err
-	}
-	c.also = []io.Closer{domains, vault, challenges}
-	return c, nil
+	return NewClient(h.Peer().Host(), On(h), cfg, WithLogger(clientLog.Warnf))
 }
 
 // ChallengesOn is h's node's copy of the cloud's DNS-01 values: what its dns server

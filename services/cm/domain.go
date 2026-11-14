@@ -8,11 +8,11 @@
 //
 // # One signing key for the cloud
 //
-// Every cm node signs with the cloud's domain key, DomainSecret in
-// VaultService, generated with the cloud's configuration and written at init
-// like every key of the cloud's (D107); no node mints one. A token verifies
-// against that key or the one it replaced, so a claim made before the key
-// changed still proves until it changes again.
+// Every cm node signs with the cloud's domain key, DomainSecret: the one the
+// cloud's genesis.yaml gives cm when an operator brings one, else one the first cm
+// node needing it mints, kept sealed among cm's secrets, one secret per version. A
+// token verifies against every version kept, so a claim made before a newer one
+// still proves.
 //
 // # Checked at deploy and at issuance, per zone
 //
@@ -52,8 +52,8 @@ import (
 
 const domainProvenPrefix = "/domain/proven/"
 
-// DomainSecret is the vault name of the cloud's domain key, an EC P-256 private
-// key in PEM, in the cloud scope VaultService.
+// DomainSecret is the name the cloud's domain key's versions are kept under, an EC
+// P-256 private key in PEM.
 const DomainSecret = "domain-key"
 
 var (
@@ -70,22 +70,20 @@ type Resolver interface {
 	LookupTXT(ctx context.Context, name string) ([]string, error)
 }
 
-// WithVault is where the domain signing key is kept. Without one this node
-// signs no claim.
-func WithVault(v Vault) Option { return func(s *Store) { s.vault = v } }
-
 // WithResolver is what a custom domain's TXT proof is looked up through; without
 // it, net.DefaultResolver.
 func WithResolver(r Resolver) Option { return func(s *Store) { s.resolver = r } }
 
-// domainKey is one version of the cloud's domain key: its private half as the
-// vault holds it and its public half, both PEM, named by a digest of the public.
+// domainKey is one version of the cloud's domain key: its private half as it is
+// kept and its public half, both PEM, named by a digest of the public.
 type domainKey struct {
 	private []byte
 	public  []byte
 }
 
 type domainKind struct{}
+
+func (domainKind) Mint() ([]byte, error) { return NewDomainKey() }
 
 func (domainKind) Parse(raw []byte) (domainKey, string, error) {
 	block, _ := pem.Decode(raw)
@@ -104,8 +102,8 @@ func (domainKind) Parse(raw []byte) (domainKey, string, error) {
 	return domainKey{private: raw, public: pem.EncodeToMemory(&pem.Block{Type: "PUBLIC KEY", Bytes: der})}, hex.EncodeToString(sum[:8]), nil
 }
 
-// NewDomainKey is a fresh domain key, as the vault holds it: what dream mints for
-// each cloud, and what spore-drive generates once with a cloud's configuration.
+// NewDomainKey is a fresh domain key, as it is kept: what cm mints when the cloud
+// brings none, and what spore-drive generates with a cloud's configuration.
 func NewDomainKey() ([]byte, error) {
 	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	if err != nil {
@@ -120,9 +118,6 @@ func NewDomainKey() ([]byte, error) {
 
 // signingKey is the cloud's newest domain key, private and public halves.
 func (s *Store) signingKey(ctx context.Context) ([]byte, []byte, error) {
-	if s.domain == nil {
-		return nil, nil, ErrNoVault
-	}
 	_, key, err := s.domain.Current(ctx)
 	if err != nil {
 		return nil, nil, fmt.Errorf("cm: reading the domain key: %w", err)
@@ -152,12 +147,8 @@ func (s *Store) claim(ctx context.Context, fqdn, project string) (*cmv2.DomainCl
 	return &cmv2.DomainClaim{Entry: dv.TXTEntry(&id, fqdn), Type: "txt", Token: string(token)}, nil
 }
 
-// keys is the public half of the cloud's domain key and of the one it
-// replaced.
+// keys is the public half of every version of the cloud's domain key.
 func (s *Store) keys(ctx context.Context) ([][]byte, error) {
-	if s.domain == nil {
-		return nil, nil
-	}
 	all, err := s.domain.All(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("cm: reading the domain key: %w", err)

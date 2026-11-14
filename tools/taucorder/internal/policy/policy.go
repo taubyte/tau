@@ -83,7 +83,8 @@ var Table = map[string]map[string]Class{
 		"CreateProject": W, "ListProjects": R, "GetProject": R,
 		"LinkRepository": W, "UnlinkRepository": W, "ListLinks": R,
 	},
-	"tau.auth.v2.LinkService": {"Links": R},
+	// A link's credentials are its webhook secret and deploy key.
+	"tau.auth.v2.LinkService": {"Links": R, "Credentials": S},
 	// The tokens are ciphertexts only a passkey opens, but whose they are is
 	// tenant data.
 	"tau.auth.v2.GitTokenService": {
@@ -121,6 +122,12 @@ var Table = map[string]map[string]Class{
 		"Rings": R, "Store": W, "Key": S, "Partial": S, "GenesisPartial": S, "Delete": W, "Health": R,
 	},
 	"tau.keyring.v2.DealerService": {"Contribute": W, "Replay": S},
+	// cm hands a certificate's private key out through Obtain, which may also order
+	// one; a chain, the account thumbprint and a session's changes are public.
+	"tau.cm.v2.CertificateService": {"Certificate": R, "Obtain": S, "Thumbprint": R, "Watch": R},
+	"tau.cm.v2.SettingsService":    {"Current": R},
+	// A claim may mint the cloud's domain key; a proof records its outcome.
+	"tau.cm.v2.DomainService": {"Claim": W, "Prove": W},
 	// A secret's name is tenant data too, so List and Watch are as sensitive as Get.
 	"tau.vault.v2.VaultService": {
 		"Set": W, "Get": S, "List": S, "Delete": W, "Watch": S,

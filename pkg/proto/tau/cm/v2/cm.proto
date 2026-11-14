@@ -3,18 +3,30 @@ syntax = "proto3";
 // The cm service's surface between tau nodes, over p2p/rpc: what the
 // cloud holds once for every region. Certificates are the first of it.
 //
-// A cm node keeps the cloud's certificate chains, one record per
-// issuance; the private key of each is in the secrets service. Any node that
-// needs a certificate orders it itself, keeps it here, and reads the newest
-// one back.
+// A cm node orders the cloud's certificates (D46): it makes each private key,
+// places the order, keeps the chain as one record per issuance and the key sealed
+// among cm's own secrets, and hands a node that serves a name its certificate,
+// chain and key. A node holding one is told when its name gets a newer one.
 package tau.cm.v2;
 
 service CertificateService {
-  // Certificate is the newest unexpired certificate kept for a name.
+  // Certificate is the newest unexpired certificate kept for a name, its chain
+  // only.
   rpc Certificate(CertificateRequest) returns (Issued);
 
-  // Keep stores one issuance beside the others kept for its name.
-  rpc Keep(Issued) returns (Empty);
+  // Obtain is a name's certificate with its private key: the newest kept, or one
+  // this cm node orders when none is or the newest is due. Sent with a watch
+  // session (the Tau-CM-Session header), the name is bound to it.
+  rpc Obtain(ObtainRequest) returns (Obtained);
+
+  // Thumbprint is the cloud's ACME account key's: what a node answers an HTTP-01
+  // challenge with, for an order a cm node placed.
+  rpc Thumbprint(Empty) returns (AccountThumbprint);
+
+  // Watch opens a session: its first event names it, then a name bound to it is
+  // reported changed once, when a newer issuance of it is kept, and a beat keeps
+  // the stream open.
+  rpc Watch(Empty) returns (stream CertificateEvent);
 }
 
 message Empty {}
@@ -60,9 +72,43 @@ message Issued {
   string zone = 6;
 }
 
-// SecretRef names a secret in the certificate service's cloud scope.
+// SecretRef names the secret, among cm's own, an issuance's private key is kept
+// as.
 message SecretRef {
   string name = 1;
+}
+
+// ObtainRequest names a certificate wanted: a name in the cloud's zone, or one in
+// a project's custom zone, which is proven to be the project's before it is
+// ordered.
+message ObtainRequest {
+  string name = 1;
+  string project = 2;
+  string zone = 3;
+}
+
+// Obtained is a certificate as a node serves it: the chain, leaf first, and the
+// private key, both PEM; not_after in unix seconds; issuance names it among the
+// name's issuances.
+message Obtained {
+  bytes chain = 1;
+  bytes key = 2;
+  int64 not_after = 3;
+  string issuance = 4;
+}
+
+message AccountThumbprint {
+  string value = 1;
+}
+
+message CertificateEvent {
+  oneof event {
+    // ready is the session's id.
+    string ready = 1;
+    // changed is a name bound to the session that has a newer issuance.
+    string changed = 2;
+    bool beat = 3;
+  }
 }
 
 // DomainService proves a custom domain is the project's, the way v1 did: the

@@ -2,17 +2,12 @@ package cm
 
 import (
 	"context"
-	"crypto"
-	"crypto/rand"
 	"crypto/tls"
 	"crypto/x509"
-	"encoding/hex"
-	"encoding/pem"
 	"errors"
 	"fmt"
 	"io"
 	"slices"
-	"strings"
 	"sync"
 	"time"
 
@@ -29,94 +24,68 @@ import (
 	"github.com/taubyte/tau/pkg/proto/gen/tau/cm/v2/cmv2connect"
 )
 
-// client.go is how a node gets its certificates: it reads the newest one kept
-// on the cm nodes, and orders one from the CA itself when none is. It is
-// the one helper every public listener takes its certificates from:
-// GetCertificate is a tls.Config's.
-
-// CertWait bounds how long a node finding nothing kept waits for a
-// certificate another node may be ordering, before ordering one itself.
-const CertWait = 3 * time.Second
-
-// Recheck is how long a certificate is served before the store is read
-// again, so nodes that ordered one name at once converge on the newest.
-const Recheck = time.Minute
+// client.go is how a node gets the certificates its public listener serves: from cm
+// (D46). It asks a cm node, its own first, for a name's certificate and key, and
+// keeps them until that node says the name has a newer one, or the one held is due.
+// HTTP-01 is answered from the cloud's account thumbprint, which cm gives it. It is
+// the one helper every public listener takes its certificates from: GetCertificate
+// is a tls.Config's.
 
 // ErrNoMembers is a cloud where no node reports this service.
 var ErrNoMembers = errors.New("cm: no cm node is reachable")
 
-// Vault is the slice of the secrets service the keys are kept in, already
-// bound to VaultService.
-type Vault interface {
-	Get(ctx context.Context, name string) ([]byte, error)
-	// Previous is the version the newest one of name replaced, and when.
-	Previous(ctx context.Context, name string) ([]byte, time.Time, error)
-	Set(ctx context.Context, name string, value []byte) error
-}
-
+// cached is a certificate held, the issuance it is and the cm node that handed it
+// out; until is when it is asked for again, zero while a session holds it.
 type cached struct {
-	cert   *tls.Certificate
-	looked time.Time
+	cert     *tls.Certificate
+	issuance string
+	on       peer.ID
+	until    time.Time
 }
 
-// Client reads, orders and keeps the cloud's certificates.
+// Client reads the cloud's certificates from cm and keeps them.
 type Client struct {
-	host       host.Host
-	locate     Locator
-	vault      Vault
-	cfg        CertificateConfig
-	challenges *Challenges
-	timeout    time.Duration
-	wait       time.Duration
-	poll       time.Duration
-	now        func() time.Time
-	logf       func(string, ...any)
+	host    host.Host
+	locate  Locator
+	cfg     CertificateConfig
+	timeout time.Duration
+	now     func() time.Time
+	logf    func(string, ...any)
 
-	mu      sync.Mutex
-	cache   map[string]*cached
-	conns   map[peer.ID]*rpc.Client
-	refresh map[string]bool
-	flight  singleflight.Group
+	mu       sync.Mutex
+	cache    map[string]*cached
+	conns    map[peer.ID]*rpc.Client
+	watching map[peer.ID]*watching
+	// changes counts what each session was told changed, per name, so an answer a
+	// change overtook is not kept.
+	changes    map[string]uint64
+	refresh    map[string]bool
+	thumbprint string
+	flight     singleflight.Group
 
-	keyMu   sync.Mutex
-	account crypto.Signer
-	issuer  *acme.Issuer
-
-	domains Prover
-	custom  map[string]custom
+	ctx    context.Context
+	cancel context.CancelFunc
+	wg     sync.WaitGroup
 
 	// also is what ClientOn opened for the client, closed with it.
 	also []io.Closer
 }
 
-// Prover proves a custom domain is a project's. Domains is one.
-type Prover interface {
-	Prove(ctx context.Context, project, fqdn string) error
+// watching is a session on one cm node.
+type watching struct {
+	id    string
+	ready chan struct{}
+	err   error
+	stop  func()
 }
-
-// custom is the project and zone a name outside the cloud's zone is ordered for.
-type custom struct{ project, zone string }
-
-// WithProver is what proves a custom zone before a name in it is ordered.
-// Without one no name outside the cloud's zone is.
-func WithProver(p Prover) ClientOption { return func(c *Client) { c.domains = p } }
 
 // ClientOption configures a Client.
 type ClientOption func(*Client)
-
-// WithChallengeStore is where this node presents its DNS-01 values: its copy
-// of the replicated challenge store. Required to order by DNS-01.
-func WithChallengeStore(c *Challenges) ClientOption {
-	return func(cl *Client) { cl.challenges = c }
-}
 
 // WithClientClock injects the clock. Tests use it.
 func WithClientClock(now func() time.Time) ClientOption {
 	return func(c *Client) { c.now = now }
 }
-
-// WithCertWait replaces CertWait. Tests use it.
-func WithCertWait(d time.Duration) ClientOption { return func(c *Client) { c.wait = d } }
 
 // WithLogger is where what no caller waits on is said.
 func WithLogger(logf func(string, ...any)) ClientOption {
@@ -124,28 +93,26 @@ func WithLogger(logf func(string, ...any)) ClientOption {
 }
 
 // NewClient builds a client over the cm at finds, asked at call time.
-func NewClient(h host.Host, at Locator, v Vault, whole Config, opts ...ClientOption) (*Client, error) {
+func NewClient(h host.Host, at Locator, whole Config, opts ...ClientOption) (*Client, error) {
 	if h == nil {
 		return nil, ErrNoHost
-	}
-	if v == nil {
-		return nil, ErrNoVault
 	}
 	cfg, err := whole.Certificate.normalised()
 	if err != nil {
 		return nil, err
 	}
+	ctx, cancel := context.WithCancel(context.Background())
 	c := &Client{
-		host: h, locate: at, vault: v, cfg: cfg,
-		timeout: 30 * time.Second,
-		wait:    CertWait,
-		poll:    250 * time.Millisecond,
-		now:     time.Now,
-		logf:    func(string, ...any) {},
-		cache:   map[string]*cached{},
-		conns:   map[peer.ID]*rpc.Client{},
-		refresh: map[string]bool{},
-		custom:  map[string]custom{},
+		host: h, locate: at, cfg: cfg,
+		timeout:  30 * time.Second,
+		now:      time.Now,
+		logf:     func(string, ...any) {},
+		cache:    map[string]*cached{},
+		conns:    map[peer.ID]*rpc.Client{},
+		watching: map[peer.ID]*watching{},
+		changes:  map[string]uint64{},
+		refresh:  map[string]bool{},
+		ctx:      ctx, cancel: cancel,
 	}
 	for _, opt := range opts {
 		opt(c)
@@ -153,14 +120,22 @@ func NewClient(h host.Host, at Locator, v Vault, whole Config, opts ...ClientOpt
 	return c, nil
 }
 
-// Close releases every stream.
+// Close ends every session and stream.
 func (c *Client) Close() error {
+	c.cancel()
+	c.mu.Lock()
+	for _, w := range c.watching {
+		w.stop()
+	}
+	c.mu.Unlock()
+	c.wg.Wait()
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	for id, conn := range c.conns {
 		conn.Close()
 		delete(c.conns, id)
 	}
+	clear(c.cache)
 	var errs []error
 	for _, also := range c.also {
 		errs = append(errs, also.Close())
@@ -183,71 +158,95 @@ func (c *Client) targets() []peer.ID {
 	return all
 }
 
-func (c *Client) at(p peer.ID) (cmv2connect.CertificateServiceClient, error) {
+// unary is the part of cm's certificates a client calls without a stream: the
+// generated client, or the handler of the store beside it.
+type unary interface {
+	Obtain(context.Context, *connect.Request[cmv2.ObtainRequest]) (*connect.Response[cmv2.Obtained], error)
+	Thumbprint(context.Context, *connect.Request[cmv2.Empty]) (*connect.Response[cmv2.AccountThumbprint], error)
+}
+
+func (c *Client) at(p peer.ID) (unary, error) {
 	if p == c.host.ID() {
 		if s := c.locate.Store(); s != nil {
 			return handler{s}, nil
 		}
 	}
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	conn, ok := c.conns[p]
-	if !ok {
-		var err error
-		if conn, err = rpc.NewClient(c.host, p, Protocol); err != nil {
-			return nil, err
-		}
-		c.conns[p] = conn
+	conn, err := c.conn(p)
+	if err != nil {
+		return nil, err
 	}
 	return cmv2connect.NewCertificateServiceClient(conn.HTTP(), conn.URL(), codec.Option()), nil
 }
 
-// stored is the newest issuance of name any cm node holds: each holds a
-// replica, and one behind the others must not hide a newer one.
-func (c *Client) stored(ctx context.Context, name string) (*kept, error) {
-	targets := c.targets()
-	if len(targets) == 0 {
-		return nil, ErrNoMembers
+func (c *Client) conn(p peer.ID) (*rpc.Client, error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if conn, ok := c.conns[p]; ok {
+		return conn, nil
 	}
-	var best *kept
-	var errs []error
-	for _, p := range targets {
-		svc, err := c.at(p)
-		if err == nil {
-			var res *connect.Response[cmv2.Issued]
-			if res, err = svc.Certificate(ctx, connect.NewRequest(&cmv2.CertificateRequest{Name: name})); err == nil {
-				k, perr := parseRecord(res.Msg)
-				if perr == nil && c.now().Before(k.leaf.NotAfter) && (best == nil || k.leaf.NotAfter.After(best.leaf.NotAfter)) {
-					best = k
-				}
-				continue
-			}
-		}
-		if connect.CodeOf(err) != connect.CodeNotFound {
-			errs = append(errs, fmt.Errorf("%s: %w", p, err))
-		}
+	conn, err := rpc.NewClient(c.host, p, Protocol)
+	if err != nil {
+		return nil, err
 	}
-	if best != nil {
-		return best, nil
-	}
-	if len(errs) == len(targets) {
-		return nil, errors.Join(errs...)
-	}
-	return nil, fmt.Errorf("%w: %s", ErrNotKept, name)
+	c.conns[p] = conn
+	return conn, nil
 }
 
-// Certificate is the certificate for name, ordered when nothing is kept. One
-// past two thirds of its life is renewed in the background and keeps
-// answering until a newer one is.
+// first calls fn on cm's nodes in turn until one answers; an answer about the request
+// is the answer.
+func (c *Client) first(fn func(p peer.ID, api unary) error) error {
+	targets := c.targets()
+	if len(targets) == 0 {
+		return ErrNoMembers
+	}
+	var failures []error
+	for _, p := range targets {
+		api, err := c.at(p)
+		if err == nil {
+			err = fn(p, api)
+		}
+		switch connect.CodeOf(err) {
+		case connect.CodeInvalidArgument, connect.CodeFailedPrecondition, connect.CodeNotFound, connect.CodeUnimplemented:
+			return unwire(err)
+		}
+		if err == nil {
+			return nil
+		}
+		failures = append(failures, fmt.Errorf("%s: %w", p, err))
+	}
+	return errors.Join(failures...)
+}
+
+// unwire is a cm node's refusal as this package's sentinel, so a caller tells a name
+// outside its zone, an unproven domain and a cloud issuing nothing apart.
+func unwire(err error) error {
+	var refused *connect.Error
+	if !errors.As(err, &refused) {
+		return err
+	}
+	switch refused.Code() {
+	case connect.CodeInvalidArgument:
+		return fmt.Errorf("%w: %s", ErrNotZone, refused.Message())
+	case connect.CodeFailedPrecondition:
+		return fmt.Errorf("%w: %s", ErrUnproven, refused.Message())
+	case connect.CodeUnimplemented:
+		return fmt.Errorf("%w: %s", ErrDisabled, refused.Message())
+	}
+	return err
+}
+
+// Certificate is the certificate for name, a name in the cloud's zone. One past two
+// thirds of its life is asked for again in the background, and keeps answering until
+// a newer one is.
 func (c *Client) Certificate(ctx context.Context, name string) (tls.Certificate, error) {
 	name = normal(name)
 	if !c.cfg.inZone(name) {
 		return tls.Certificate{}, fmt.Errorf("%w: %s is not in %s", ErrNotZone, name, c.cfg.Zone)
 	}
-	return c.certificate(ctx, c.cfg.served(name))
+	return c.certificate(ctx, c.cfg.served(name), custom{})
 }
 
-// ForProject is the certificate for name in project's custom zone, ordered
+// ForProject is the certificate for name in project's custom zone, ordered by cm
 // only while the zone is proven to be the project's.
 func (c *Client) ForProject(ctx context.Context, project, zone, name string) (tls.Certificate, error) {
 	name, zone = normal(name), normal(zone)
@@ -257,29 +256,23 @@ func (c *Client) ForProject(ctx context.Context, project, zone, name string) (tl
 	if !under(zone, name) {
 		return tls.Certificate{}, fmt.Errorf("%w: %s is not in %s", ErrNotZone, name, zone)
 	}
-	if c.domains == nil {
-		return tls.Certificate{}, fmt.Errorf("%w: %s: this node proves no domain", ErrUnproven, zone)
-	}
-	c.mu.Lock()
-	c.custom[name] = custom{project: project, zone: zone}
-	c.mu.Unlock()
-	return c.certificate(ctx, name)
+	return c.certificate(ctx, name, custom{project: project, zone: zone})
 }
 
-func (c *Client) certificate(ctx context.Context, name string) (tls.Certificate, error) {
+func (c *Client) certificate(ctx context.Context, name string, owner custom) (tls.Certificate, error) {
 	c.mu.Lock()
 	hit := c.cache[name]
 	c.mu.Unlock()
-	if hit != nil && c.now().Before(hit.cert.Leaf.NotAfter) {
-		if c.due(hit.cert.Leaf) || c.now().Sub(hit.looked) >= Recheck {
-			c.refreshInBackground(name)
+	if hit != nil && c.now().Before(hit.cert.Leaf.NotAfter) && (hit.until.IsZero() || c.now().Before(hit.until)) {
+		if c.due(hit.cert.Leaf) {
+			c.refreshInBackground(name, owner)
 		}
 		return *hit.cert, nil
 	}
 	res := c.flight.DoChan(name, func() (any, error) {
-		ctx, cancel := context.WithTimeout(context.Background(), acme.DefaultTimeout+c.wait+c.timeout)
+		ctx, cancel := context.WithTimeout(context.Background(), acme.DefaultTimeout+c.timeout)
 		defer cancel()
-		return c.obtain(ctx, name)
+		return c.obtain(ctx, name, owner)
 	})
 	select {
 	case <-ctx.Done():
@@ -297,7 +290,7 @@ func (c *Client) due(leaf *x509.Certificate) bool {
 	return leaf.NotAfter.Sub(c.now()) < lifetime/3
 }
 
-func (c *Client) refreshInBackground(name string) {
+func (c *Client) refreshInBackground(name string, owner custom) {
 	c.mu.Lock()
 	if c.refresh[name] {
 		c.mu.Unlock()
@@ -305,158 +298,195 @@ func (c *Client) refreshInBackground(name string) {
 	}
 	c.refresh[name] = true
 	c.mu.Unlock()
+	c.wg.Add(1)
 	go func() {
+		defer c.wg.Done()
 		defer func() {
 			c.mu.Lock()
 			delete(c.refresh, name)
 			c.mu.Unlock()
 		}()
-		ctx, cancel := context.WithTimeout(context.Background(), acme.DefaultTimeout+c.timeout)
+		ctx, cancel := context.WithTimeout(c.ctx, acme.DefaultTimeout+c.timeout)
 		defer cancel()
-		if _, err := c.obtain(ctx, name); err != nil {
+		if _, err := c.obtain(ctx, name, owner); err != nil {
 			c.logf("cm: renewing %s: %v", name, err)
 		}
 	}()
 }
 
-// obtain is the newest kept certificate for name, ordered by this node when
-// none is kept or the newest is due.
-func (c *Client) obtain(ctx context.Context, name string) (*tls.Certificate, error) {
-	k, err := c.stored(ctx, name)
-	if errors.Is(err, ErrNotKept) {
-		// ANOTHER NODE MAY BE ORDERING IT: wait a bounded while for its
-		// issuance before ordering a second.
-		deadline := c.now().Add(c.wait)
-		for errors.Is(err, ErrNotKept) && c.now().Before(deadline) {
-			select {
-			case <-ctx.Done():
-				return nil, ctx.Err()
-			case <-time.After(c.poll):
+// obtain asks a cm node for name's certificate and key, and keeps them while that
+// node's session holds the name: a change it is told drops them.
+func (c *Client) obtain(ctx context.Context, name string, owner custom) (*tls.Certificate, error) {
+	var out *tls.Certificate
+	err := c.first(func(p peer.ID, api unary) error {
+		req := connect.NewRequest(&cmv2.ObtainRequest{Name: name, Project: owner.project, Zone: owner.zone})
+		session, serr := c.session(ctx, p)
+		if serr == nil {
+			req.Header().Set(sessionHeader, session)
+		}
+		c.mu.Lock()
+		before := c.changes[name]
+		c.mu.Unlock()
+		res, err := api.Obtain(ctx, req)
+		if err != nil {
+			return err
+		}
+		key := res.Msg.GetKey()
+		cert, err := pkgcertificate.KeyPair(append(append([]byte(nil), res.Msg.GetChain()...), key...))
+		clear(key)
+		if err != nil {
+			return err
+		}
+		if cert.Leaf == nil {
+			if cert.Leaf, err = x509.ParseCertificate(cert.Certificate[0]); err != nil {
+				return err
 			}
-			k, err = c.stored(ctx, name)
 		}
-	}
-	if err != nil && !errors.Is(err, ErrNotKept) {
-		return nil, err
-	}
-	if k != nil && !c.due(k.leaf) {
-		return c.open(ctx, name, k)
-	}
+		held := &cached{cert: &cert, issuance: res.Msg.GetIssuance(), on: p}
+		c.mu.Lock()
+		w, watched := c.watching[p]
+		bound := res.Header().Get(boundHeader) != "" && watched && w.id == session
+		if !bound {
+			held.until = c.now().Add(Recheck)
+		}
+		// A change told while the answer was on its way overtook it: keep nothing.
+		if c.changes[name] == before {
+			c.cache[name] = held
+		}
+		c.mu.Unlock()
+		out = &cert
+		return nil
+	})
+	return out, err
+}
+
+// drop forgets name: a cm node said it has a newer issuance.
+func (c *Client) drop(name string) {
 	c.mu.Lock()
-	owner, isCustom := c.custom[name]
-	c.mu.Unlock()
-	var ierr error
-	if isCustom {
-		ierr = c.domains.Prove(ctx, owner.project, owner.zone)
-	}
-	var issuer *acme.Issuer
-	if ierr == nil {
-		issuer, ierr = c.acmeIssuer(ctx)
-	}
-	if ierr == nil {
-		_, ierr = issuer.Issue(name)
-	}
-	if ierr != nil {
-		if k != nil {
-			c.logf("cm: renewing %s: %v", name, ierr)
-			return c.open(ctx, name, k)
-		}
-		return nil, ierr
-	}
-	// THE NEWEST WINS, which is this order's or one another node kept since.
-	if k, err = c.stored(ctx, name); err != nil {
-		return nil, err
-	}
-	return c.open(ctx, name, k)
+	defer c.mu.Unlock()
+	c.changes[name]++
+	delete(c.cache, name)
 }
 
-// open reads k's key from the vault and caches the pair.
-func (c *Client) open(ctx context.Context, name string, k *kept) (*tls.Certificate, error) {
-	ref := k.record.GetKey()
-	key, err := c.vault.Get(ctx, ref.GetName())
-	if err != nil {
-		return nil, fmt.Errorf("cm: opening the key of %s: %w", name, err)
-	}
-	cert, err := pkgcertificate.KeyPair(append(append([]byte(nil), k.record.GetChain()...), key...))
-	if err != nil {
-		return nil, err
-	}
-	cert.Leaf = k.leaf
+// dropAll forgets every name bound to w, node's session, which has ended.
+func (c *Client) dropAll(node peer.ID, w *watching) {
 	c.mu.Lock()
-	c.cache[name] = &cached{cert: &cert, looked: c.now()}
-	c.mu.Unlock()
-	return &cert, nil
-}
-
-// acmeIssuer is this node's issuer, built on first use.
-func (c *Client) acmeIssuer(ctx context.Context) (*acme.Issuer, error) {
-	c.keyMu.Lock()
-	defer c.keyMu.Unlock()
-	if c.issuer != nil {
-		return c.issuer, nil
-	}
-	account, err := c.accountLocked(ctx)
-	if err != nil {
-		return nil, err
-	}
-	opts := []acme.Option{
-		acme.WithStore(keeper{c}),
-		acme.WithAccountKey(account),
-		acme.WithClock(c.now),
-		acme.WithLogger(c.logf),
-	}
-	if c.cfg.Challenge == ChallengeDNS {
-		if c.challenges == nil {
-			return nil, ErrNoChallenges
+	defer c.mu.Unlock()
+	for name, held := range c.cache {
+		if held.on == node && held.until.IsZero() {
+			c.changes[name]++
+			delete(c.cache, name)
 		}
-		opts = append(opts, acme.WithDNS(c.cfg.Zone, c.challenges))
 	}
-	issuer, err := acme.New(c.cfg.ACME, "", opts...)
-	if err != nil {
-		return nil, err
+	if c.watching[node] == w {
+		delete(c.watching, node)
 	}
-	c.issuer = issuer
-	return issuer, nil
 }
 
-// accountLocked is the cloud's ACME account key, read from the vault once it
-// is there. c.keyMu is held.
-func (c *Client) accountLocked(ctx context.Context) (crypto.Signer, error) {
-	if c.account != nil {
-		return c.account, nil
+// session is this client's session on node, opened on first use.
+func (c *Client) session(ctx context.Context, node peer.ID) (string, error) {
+	c.mu.Lock()
+	w, ok := c.watching[node]
+	if !ok {
+		wctx, cancel := context.WithCancel(c.ctx)
+		w = &watching{ready: make(chan struct{}), stop: cancel}
+		c.watching[node] = w
+		c.wg.Add(1)
+		go c.watch(wctx, node, w)
 	}
-	// A KEY NOT READABLE YET IS WAITED FOR, until ctx ends: a CA asking a node
-	// whose vault has not caught up must still be answered.
-	blob, err := c.vault.Get(ctx, AccountSecret)
-	for err != nil {
+	c.mu.Unlock()
+	select {
+	case <-w.ready:
+		return w.id, w.err
+	case <-ctx.Done():
+		return "", ctx.Err()
+	}
+}
+
+// watch holds a session on node until it ends, dropping what it is told changed,
+// and everything bound to it once it ends.
+func (c *Client) watch(ctx context.Context, node peer.ID, w *watching) {
+	defer c.wg.Done()
+	defer c.dropAll(node, w)
+	defer w.stop()
+
+	if node == c.host.ID() {
+		if s := c.locate.Store(); s != nil {
+			c.watchLocal(ctx, s, w)
+			return
+		}
+	}
+	conn, err := c.conn(node)
+	if err != nil {
+		w.err = err
+		close(w.ready)
+		return
+	}
+	stream, err := cmv2connect.NewCertificateServiceClient(conn.HTTP(), conn.URL(), codec.Option()).Watch(ctx, connect.NewRequest(&cmv2.Empty{}))
+	if err != nil {
+		w.err = err
+		close(w.ready)
+		return
+	}
+	defer stream.Close()
+	if !stream.Receive() || stream.Msg().GetReady() == "" {
+		w.err = errors.Join(errors.New("cm: a session that did not open"), stream.Err())
+		close(w.ready)
+		return
+	}
+	w.id = stream.Msg().GetReady()
+	close(w.ready)
+	for stream.Receive() {
+		if name := stream.Msg().GetChanged(); name != "" {
+			c.drop(name)
+		}
+	}
+}
+
+// watchLocal holds a session on the store beside this client.
+func (c *Client) watchLocal(ctx context.Context, s *Store, w *watching) {
+	session, err := s.watches.Open()
+	if err != nil {
+		w.err = err
+		close(w.ready)
+		return
+	}
+	defer s.watches.Close(session)
+	w.id = session.ID
+	close(w.ready)
+	for {
 		select {
 		case <-ctx.Done():
-			return nil, fmt.Errorf("%w: %w", ErrNoAccount, err)
-		case <-time.After(c.poll):
+			return
+		case <-session.Wake():
+			for _, name := range session.Take() {
+				c.drop(name)
+			}
 		}
-		blob, err = c.vault.Get(ctx, AccountSecret)
 	}
-	key, err := acme.ParseKey(blob)
-	if err != nil {
-		return nil, err
-	}
-	c.account = key
-	return key, nil
 }
 
-// Challenge is the HTTP-01 answer for token, from the account key alone.
+// Challenge is the HTTP-01 answer for token, from the account thumbprint cm gives.
 func (c *Client) Challenge(token string) (string, bool) {
-	ctx, cancel := context.WithTimeout(context.Background(), c.timeout)
-	defer cancel()
-	c.keyMu.Lock()
-	account, err := c.accountLocked(ctx)
-	c.keyMu.Unlock()
-	if err != nil {
-		return "", false
-	}
-	thumbprint, err := acme.Thumbprint(account)
-	if err != nil {
-		return "", false
+	c.mu.Lock()
+	thumbprint := c.thumbprint
+	c.mu.Unlock()
+	if thumbprint == "" {
+		ctx, cancel := context.WithTimeout(c.ctx, c.timeout)
+		defer cancel()
+		err := c.first(func(_ peer.ID, api unary) error {
+			res, err := api.Thumbprint(ctx, connect.NewRequest(&cmv2.Empty{}))
+			if err == nil {
+				thumbprint = res.Msg.GetValue()
+			}
+			return err
+		})
+		if err != nil || thumbprint == "" {
+			return "", false
+		}
+		c.mu.Lock()
+		c.thumbprint = thumbprint
+		c.mu.Unlock()
 	}
 	return acme.Answer(thumbprint, token)
 }
@@ -483,63 +513,4 @@ func (c *Client) GetCertificate(hello *tls.ClientHelloInfo) (*tls.Certificate, e
 // TLSConfig serves every name in the zone with what this client holds.
 func (c *Client) TLSConfig() *tls.Config {
 	return &tls.Config{GetCertificate: c.GetCertificate, MinVersion: tls.VersionTLS12}
-}
-
-// keeper is the issuer's Store: the key into the vault first and the chain
-// onto a cm node after, so no chain is kept whose key is not.
-type keeper struct{ c *Client }
-
-// Load is never asked: the client decides what to order itself.
-func (keeper) Load(context.Context, string) ([]byte, error) { return nil, acme.ErrMiss }
-
-func (st keeper) Keep(ctx context.Context, name string, blob []byte) error {
-	c := st.c
-	var chain, key []byte
-	for rest := blob; ; {
-		var block *pem.Block
-		block, rest = pem.Decode(rest)
-		if block == nil {
-			break
-		}
-		switch {
-		case block.Type == "CERTIFICATE":
-			chain = append(chain, pem.EncodeToMemory(block)...)
-		case strings.HasSuffix(block.Type, "PRIVATE KEY"):
-			key = pem.EncodeToMemory(block)
-		}
-	}
-	if chain == nil || key == nil {
-		return errors.New("cm: an issuance holds no chain or no key")
-	}
-	ref := &cmv2.SecretRef{Name: "leaf-" + issuanceID()}
-	if err := c.vault.Set(ctx, ref.Name, key); err != nil {
-		return fmt.Errorf("cm: keeping the key of %s: %w", name, err)
-	}
-	rec := &cmv2.Issued{Name: name, Chain: chain, Key: ref}
-	c.mu.Lock()
-	if owner, ok := c.custom[name]; ok {
-		rec.Project, rec.Zone = owner.project, owner.zone
-	}
-	c.mu.Unlock()
-	targets := c.targets()
-	if len(targets) == 0 {
-		return ErrNoMembers
-	}
-	var errs []error
-	for _, p := range targets {
-		svc, err := c.at(p)
-		if err == nil {
-			if _, err = svc.Keep(ctx, connect.NewRequest(rec)); err == nil {
-				return nil
-			}
-		}
-		errs = append(errs, fmt.Errorf("%s: %w", p, err))
-	}
-	return errors.Join(errs...)
-}
-
-func issuanceID() string {
-	b := make([]byte, 8)
-	rand.Read(b)
-	return hex.EncodeToString(b)
 }

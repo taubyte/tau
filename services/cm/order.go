@@ -1,0 +1,257 @@
+package cm
+
+import (
+	"context"
+	"crypto"
+	"crypto/rand"
+	"crypto/x509"
+	"encoding/hex"
+	"encoding/pem"
+	"errors"
+	"fmt"
+	"strings"
+	"time"
+
+	"github.com/taubyte/tau/pkg/certificate/acme"
+	cmv2 "github.com/taubyte/tau/pkg/proto/gen/tau/cm/v2"
+)
+
+// order.go is a cm node ordering the cloud's certificates (D46): a node asks for a
+// name's certificate, and the cm node it asks hands it the newest one kept, or
+// orders one when none is or the newest is due, minting the key, keeping it sealed
+// and then the chain, before handing the node the pair.
+
+// Recheck is how often a cm node reads again the names it handed out, for a newer
+// issuance another cm node kept, so the nodes holding one are told.
+const Recheck = time.Minute
+
+// maxBound is how many names one node's session holds at once.
+const maxBound = 1 << 16
+
+// accountKind is the cloud's ACME account key, named by its thumbprint.
+type accountKind struct{}
+
+func (accountKind) Mint() ([]byte, error) {
+	_, raw, err := acme.MintKey()
+	return raw, err
+}
+
+func (accountKind) Parse(raw []byte) (crypto.Signer, string, error) {
+	key, err := acme.ParseKey(raw)
+	if err != nil {
+		return nil, "", err
+	}
+	thumbprint, err := acme.Thumbprint(key)
+	if err != nil {
+		return nil, "", err
+	}
+	return key, thumbprint, nil
+}
+
+// thumbprint is the cloud's ACME account key's, minted when there is none.
+func (s *Store) thumbprint(ctx context.Context) (string, error) {
+	if !s.cfg.ACME.Enabled {
+		return "", ErrDisabled
+	}
+	id, _, err := s.account.Current(ctx)
+	return id, err
+}
+
+// served is the name a request's certificate is ordered and kept under, and the
+// project and zone it is proven for when it is outside the cloud's zone.
+func (s *Store) served(req *cmv2.ObtainRequest) (string, custom, error) {
+	name := normal(req.GetName())
+	if s.cfg.inZone(name) {
+		return s.cfg.served(name), custom{}, nil
+	}
+	zone := normal(req.GetZone())
+	if !under(zone, name) {
+		return "", custom{}, fmt.Errorf("%w: %s is not in %s", ErrNotZone, name, zone)
+	}
+	return name, custom{project: req.GetProject(), zone: zone}, nil
+}
+
+// obtain is name's certificate and its key: the newest kept, or one this node orders
+// when none is or the newest is due. A due one that cannot be renewed is still
+// handed out while it lasts.
+func (s *Store) obtain(ctx context.Context, name string, owner custom) (*kept, []byte, error) {
+	if !s.cfg.ACME.Enabled {
+		return nil, nil, ErrDisabled
+	}
+	k, err := s.newest(ctx, name)
+	switch {
+	case err == nil && !s.due(k.leaf):
+	case err != nil && !errors.Is(err, ErrNotKept):
+		return nil, nil, err
+	default:
+		ordered, oerr := s.ordered(ctx, name, owner)
+		switch {
+		case oerr == nil:
+			k = ordered
+		case k == nil:
+			return nil, nil, oerr
+		default:
+			s.logf("cm: renewing %s: %v", name, oerr)
+		}
+	}
+	key, err := s.secrets.Get(ctx, k.record.GetKey().GetName())
+	if err != nil {
+		return nil, nil, fmt.Errorf("cm: opening the key of %s: %w", name, err)
+	}
+	s.mu.Lock()
+	s.handed[name] = k.record.GetKey().GetName()
+	s.mu.Unlock()
+	return k, key, nil
+}
+
+// due is a certificate past two thirds of its life.
+func (s *Store) due(leaf *x509.Certificate) bool {
+	lifetime := leaf.NotAfter.Sub(leaf.NotBefore)
+	return leaf.NotAfter.Sub(s.now()) < lifetime/3
+}
+
+// ordered is a new issuance of name, one order per name at a time on this node; a
+// project's custom zone is proven first. The newest kept after it is the answer:
+// this order's, or one another cm node kept meanwhile.
+func (s *Store) ordered(ctx context.Context, name string, owner custom) (*kept, error) {
+	v, err, _ := s.flight.Do(name, func() (any, error) {
+		// THE ORDER IS THE CLOUD'S, not the caller's: one caller going away does not
+		// abandon what every node holding the name waits on.
+		ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), acme.DefaultTimeout)
+		defer cancel()
+		if owner.project != "" {
+			if err := s.prove(ctx, owner.project, owner.zone); err != nil {
+				return nil, err
+			}
+		}
+		issuer, err := s.acmeIssuer(ctx)
+		if err != nil {
+			return nil, err
+		}
+		s.mu.Lock()
+		s.custom[name] = owner
+		s.mu.Unlock()
+		defer func() {
+			s.mu.Lock()
+			delete(s.custom, name)
+			s.mu.Unlock()
+		}()
+		if _, err := issuer.Issue(name); err != nil {
+			return nil, err
+		}
+		return s.newest(ctx, name)
+	})
+	if err != nil {
+		return nil, err
+	}
+	return v.(*kept), nil
+}
+
+// acmeIssuer is this node's issuer, built on first use over the cloud's account.
+func (s *Store) acmeIssuer(ctx context.Context) (*acme.Issuer, error) {
+	s.issueMu.Lock()
+	defer s.issueMu.Unlock()
+	if s.issuer != nil {
+		return s.issuer, nil
+	}
+	_, account, err := s.account.Current(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("cm: the cloud's ACME account key: %w", err)
+	}
+	opts := []acme.Option{
+		acme.WithStore(keeper{s}),
+		acme.WithAccountKey(account),
+		acme.WithClock(s.now),
+		acme.WithLogger(s.logf),
+	}
+	if s.cfg.Challenge == ChallengeDNS {
+		if s.challenges == nil {
+			return nil, ErrNoChallenges
+		}
+		opts = append(opts, acme.WithDNS(s.cfg.Zone, s.challenges))
+	}
+	issuer, err := acme.New(s.cfg.ACME, "", opts...)
+	if err != nil {
+		return nil, err
+	}
+	s.issuer = issuer
+	return issuer, nil
+}
+
+// keeper is the issuer's Store: the key sealed among cm's secrets first and the
+// chain after, so no chain is kept whose key is not.
+type keeper struct{ s *Store }
+
+// Load is never asked: the store decides what to order itself.
+func (keeper) Load(context.Context, string) ([]byte, error) { return nil, acme.ErrMiss }
+
+func (k keeper) Keep(ctx context.Context, name string, blob []byte) error {
+	s := k.s
+	var chain, key []byte
+	for rest := blob; ; {
+		var block *pem.Block
+		block, rest = pem.Decode(rest)
+		if block == nil {
+			break
+		}
+		switch {
+		case block.Type == "CERTIFICATE":
+			chain = append(chain, pem.EncodeToMemory(block)...)
+		case strings.HasSuffix(block.Type, "PRIVATE KEY"):
+			key = pem.EncodeToMemory(block)
+		}
+	}
+	if chain == nil || key == nil {
+		return errors.New("cm: an issuance holds no chain or no key")
+	}
+	defer clear(key)
+	ref := &cmv2.SecretRef{Name: leafPrefix + issuanceID()}
+	if err := s.secrets.Set(ctx, leafKey, ref.Name, key); err != nil {
+		return fmt.Errorf("cm: keeping the key of %s: %w", name, err)
+	}
+	rec := &cmv2.Issued{Name: name, Chain: chain, Key: ref}
+	s.mu.Lock()
+	if owner, ok := s.custom[name]; ok {
+		rec.Project, rec.Zone = owner.project, owner.zone
+	}
+	s.mu.Unlock()
+	return s.keep(ctx, rec)
+}
+
+func issuanceID() string {
+	b := make([]byte, 8)
+	rand.Read(b)
+	return hex.EncodeToString(b)
+}
+
+// rechecking reads the names handed out again every Recheck, and tells the nodes
+// holding one when a newer issuance is kept: by this node it is told at once, by
+// another it is found here.
+func (s *Store) rechecking(ctx context.Context) {
+	defer close(s.done)
+	tick := time.NewTicker(Recheck)
+	defer tick.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-tick.C:
+		}
+		s.recheck(ctx)
+	}
+}
+
+func (s *Store) recheck(ctx context.Context) {
+	for _, name := range s.watches.Bound() {
+		k, err := s.newest(ctx, name)
+		if err != nil {
+			continue
+		}
+		s.mu.Lock()
+		changed := s.handed[name] != k.record.GetKey().GetName()
+		s.mu.Unlock()
+		if changed {
+			s.watches.Fire(name)
+		}
+	}
+}

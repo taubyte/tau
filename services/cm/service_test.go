@@ -2,7 +2,6 @@ package cm
 
 import (
 	"context"
-	"crypto"
 	"crypto/rand"
 	"crypto/tls"
 	"crypto/x509"
@@ -32,13 +31,19 @@ import (
 	mdns "github.com/miekg/dns"
 	"github.com/stretchr/testify/require"
 
+	"github.com/stretchr/testify/assert"
 	"github.com/taubyte/tau/core/kvdb"
+	"github.com/taubyte/tau/core/service/servicetest"
+	"github.com/taubyte/tau/p2p/peer/peertest"
 	pkgcache "github.com/taubyte/tau/pkg/cache"
 	pkgcertificate "github.com/taubyte/tau/pkg/certificate"
 	"github.com/taubyte/tau/pkg/certificate/acme"
 	kvdbmock "github.com/taubyte/tau/pkg/kvdb/mock"
 	cmv2 "github.com/taubyte/tau/pkg/proto/gen/tau/cm/v2"
-	"github.com/taubyte/tau/services/secrets"
+	"github.com/taubyte/tau/pkg/secrets"
+	"github.com/taubyte/tau/pkg/secrets/kvstore"
+	"github.com/taubyte/tau/services/keyring"
+	"google.golang.org/protobuf/proto"
 )
 
 const zone = "tau.example.io"
@@ -48,71 +53,24 @@ const zone = "tau.example.io"
 // node does, and A lookups outside the zone from loopback, where a server
 // answers HTTP-01 for a custom domain's name.
 
-// vault is a cloud scope of the secrets service: each name's newest value and
-// the one it replaced.
-type vault struct {
-	mu   sync.Mutex
-	data map[string][]byte
-	prev map[string][]byte
-	fail error
-}
-
-func (v *vault) Get(_ context.Context, n string) ([]byte, error) {
-	v.mu.Lock()
-	defer v.mu.Unlock()
-	if v.fail != nil {
-		return nil, v.fail
-	}
-	b, ok := v.data[n]
-	if !ok {
-		return nil, secrets.ErrNotSet
-	}
-	return b, nil
-}
-
-func (v *vault) Previous(_ context.Context, n string) ([]byte, time.Time, error) {
-	v.mu.Lock()
-	defer v.mu.Unlock()
-	if v.fail != nil {
-		return nil, time.Time{}, v.fail
-	}
-	b, ok := v.prev[n]
-	if !ok {
-		return nil, time.Time{}, secrets.ErrNotSet
-	}
-	return b, time.Time{}, nil
-}
-
-func (v *vault) Set(_ context.Context, n string, value []byte) error {
-	v.mu.Lock()
-	defer v.mu.Unlock()
-	if v.fail != nil {
-		return v.fail
-	}
-	if old, ok := v.data[n]; ok {
-		if v.prev == nil {
-			v.prev = map[string][]byte{}
-		}
-		v.prev[n] = old
-	}
-	v.data[n] = value
-	return nil
-}
-
 type fleet struct {
-	mn      mocknet.Mocknet
-	db      kvdb.Instance
-	vault   *vault
-	cfg     Config
-	chStore *pkgcache.MemStore
-	nodes   []*Store
-	ca      *ca.CAImpl
-	pebble  *httptest.Server
-	txt     *records
-	http01  atomic.Pointer[func(string) (string, bool)]
-	now     time.Time
-	nowMu   sync.Mutex
-	nodesMu sync.Mutex
+	mn mocknet.Mocknet
+	// db is the certificate store and sealedDB cm's sealed secrets, each the one every
+	// cm node's replica converges to; keyring is the keyring cm seals under.
+	db       kvdb.Instance
+	sealedDB kvdb.Instance
+	keyring  secrets.Nodes
+	sealed   []*secrets.Secrets
+	cfg      Config
+	chStore  *pkgcache.MemStore
+	nodes    []*Store
+	ca       *ca.CAImpl
+	pebble   *httptest.Server
+	txt      *records
+	http01   atomic.Pointer[func(string) (string, bool)]
+	now      time.Time
+	nowMu    sync.Mutex
+	nodesMu  sync.Mutex
 }
 
 func (f *fleet) clock() time.Time {
@@ -167,8 +125,35 @@ func (f *fleet) challenges(t *testing.T) *Challenges {
 	return c
 }
 
-// newFleet starts pebble and n cm nodes over one database and one
-// vault, which is what replication converges them to.
+// newKeyring is a keyring of one node, as a cm node reaches it, once it has made
+// the ring cm's keys are stored in.
+func newKeyring(t *testing.T) secrets.Nodes {
+	t.Helper()
+	in := servicetest.New(t, peertest.Net(t))
+	in.Start(t, keyring.Descriptor.Name, keyring.New())
+	nodes := secrets.OnHost(servicetest.As(in, Name))
+	t.Cleanup(func() { nodes.Close() })
+	db, err := kvdbmock.New().New(nil, "probe", 0)
+	require.NoError(t, err)
+	probe, err := secrets.New(nodes, kvstore.New(db, kvstore.SystemClock{}), "probe")
+	require.NoError(t, err)
+	defer probe.Close()
+	require.Eventually(t, func() bool { return probe.Set(t.Context(), "probe", "probe", []byte("x")) == nil },
+		30*time.Second, 20*time.Millisecond, "the keyring never made a ring")
+	return nodes
+}
+
+// sealer is a cm node's sealed secrets, over the store every one replicates to.
+func (f *fleet) sealer(t *testing.T) *secrets.Secrets {
+	t.Helper()
+	s, err := secrets.New(f.keyring, kvstore.New(f.sealedDB, kvstore.SystemClock{}), Name)
+	require.NoError(t, err)
+	t.Cleanup(func() { s.Close() })
+	return s
+}
+
+// newFleet starts pebble and n cm nodes over one certificate store and one store of
+// sealed secrets, which is what replication converges them to, and a keyring.
 func newFleet(t *testing.T, n int, wildcard bool) *fleet {
 	t.Helper()
 	t.Setenv("PEBBLE_VA_NOSLEEP", "1")
@@ -178,9 +163,9 @@ func newFleet(t *testing.T, n int, wildcard bool) *fleet {
 	t.Cleanup(func() { mn.Close() })
 	database, err := kvdbmock.New().New(nil, "certificate", 0)
 	require.NoError(t, err)
-	domain, err := NewDomainKey()
+	kept, err := kvdbmock.New().New(nil, SecretsDatabase, 0)
 	require.NoError(t, err)
-	f := &fleet{mn: mn, db: database, vault: &vault{data: map[string][]byte{AccountSecret: []byte(accountKey(t)), DomainSecret: domain}}, now: time.Now(), chStore: pkgcache.NewMemStore(), txt: &records{m: map[string][]string{}}}
+	f := &fleet{mn: mn, db: database, sealedDB: kept, keyring: newKeyring(t), now: time.Now(), chStore: pkgcache.NewMemStore(), txt: &records{m: map[string][]string{}}}
 
 	logger := log.New(io.Discard, "", 0)
 	store := db.NewMemoryStore()
@@ -251,25 +236,23 @@ func newFleet(t *testing.T, n int, wildcard bool) *fleet {
 
 func (f *fleet) add(t *testing.T) *Store {
 	t.Helper()
-	s, err := Open(newHost(t, f.mn), f.db, f.cfg, WithClock(f.clock), WithVault(f.vault), WithResolver(f.txt))
+	sealed := f.sealer(t)
+	s, err := Open(newHost(t, f.mn), f.db, f.cfg, sealed, f.challenges(t), WithClock(f.clock), WithResolver(f.txt), WithStoreLogger(t.Logf))
 	require.NoError(t, err)
 	require.NoError(t, s.Start(t.Context()))
 	t.Cleanup(func() { s.Close() })
 	f.nodesMu.Lock()
 	f.nodes = append(f.nodes, s)
+	f.sealed = append(f.sealed, sealed)
 	f.nodesMu.Unlock()
 	return s
 }
 
-// client is a node that is not a cm node, with its own copy of the
-// challenge store.
+// client is a node that is not a cm node: it reaches the fleet's.
 func (f *fleet) client(t *testing.T, opts ...ClientOption) *Client {
 	t.Helper()
-	c, err := NewClient(newHost(t, f.mn), fleetAt{f}, f.vault, f.cfg, append([]ClientOption{
-		WithChallengeStore(f.challenges(t)), WithClientClock(f.clock), WithCertWait(0), WithLogger(t.Logf),
-	}, opts...)...)
+	c, err := NewClient(newHost(t, f.mn), fleetAt{f}, f.cfg, append([]ClientOption{WithClientClock(f.clock), WithLogger(t.Logf)}, opts...)...)
 	require.NoError(t, err)
-	c.poll = 20 * time.Millisecond
 	t.Cleanup(func() { c.Close() })
 	f.connect(t)
 	return c
@@ -298,7 +281,7 @@ func (f *fleet) kept(t *testing.T, name string) int {
 	return len(keys)
 }
 
-func TestANodeOrdersWhatItNeedsAndAnotherReadsIt(t *testing.T) {
+func TestCmOrdersWhatANodeAsksForAndHandsEveryNodeTheSame(t *testing.T) {
 	f := newFleet(t, 2, false)
 	c := f.client(t)
 
@@ -307,14 +290,27 @@ func TestANodeOrdersWhatItNeedsAndAnotherReadsIt(t *testing.T) {
 		require.NoError(t, err, name)
 		f.verify(t, *cert, name)
 
-		// ANOTHER NODE READS THE SAME ONE, from the store and the vault.
+		// ANOTHER NODE IS HANDED THE SAME ONE: cm orders once.
 		again, err := f.client(t).Certificate(t.Context(), name)
 		require.NoError(t, err)
 		require.Equal(t, cert.Certificate[0], again.Certificate[0])
 		require.Equal(t, 1, f.kept(t, name))
 	}
 
-	// ONE ACCOUNT, and HTTP-01 answered by any node from it.
+	// THE KEYS ARE CM'S, sealed: one per issuance, none in the clear.
+	leaves, err := f.sealed[0].List(t.Context(), leafPrefix)
+	require.NoError(t, err)
+	require.Len(t, leaves, 2)
+	all, err := f.sealedDB.List(t.Context(), "/")
+	require.NoError(t, err)
+	for _, k := range all {
+		v, err := f.sealedDB.Get(t.Context(), k)
+		require.NoError(t, err)
+		require.NotContains(t, string(v), "PRIVATE KEY", "a key was kept in the clear")
+	}
+
+	// ONE ACCOUNT, minted by cm, and HTTP-01 answered by any node from its
+	// thumbprint.
 	a, ok := c.Challenge("tok")
 	require.True(t, ok)
 	b, ok := f.client(t).Challenge("tok")
@@ -323,6 +319,9 @@ func TestANodeOrdersWhatItNeedsAndAnotherReadsIt(t *testing.T) {
 	require.True(t, strings.HasPrefix(a, "tok."))
 	_, ok = c.Challenge("not/a/token")
 	require.False(t, ok)
+	accounts, err := f.sealed[1].List(t.Context(), AccountSecret+"/")
+	require.NoError(t, err)
+	require.Len(t, accounts, 1)
 
 	// NO TXT RECORD OUTLIVES ITS CHALLENGE.
 	values, err := f.challenges(t).values(t.Context(), "build.tau.example.io")
@@ -354,72 +353,70 @@ func TestTheWildcardAnswersEveryServiceName(t *testing.T) {
 	require.Equal(t, []string{"api.shop.tau.example.io"}, generated.Leaf.DNSNames)
 }
 
-func TestANodeWaitsForOneOrderedElsewhere(t *testing.T) {
+func TestNodesAskingOneCmNodeAtOnceGetOneIssuance(t *testing.T) {
 	f := newFleet(t, 1, false)
 	const name = "w." + zone
-	waiting := f.client(t, WithCertWait(time.Minute))
-	got := make(chan tls.Certificate, 1)
-	go func() {
-		cert, err := waiting.Certificate(context.Background(), name)
-		if err == nil {
-			got <- cert
-		}
-		close(got)
-	}()
-	ordered, err := f.client(t).Certificate(t.Context(), name)
-	require.NoError(t, err)
-	select {
-	case cert := <-got:
-		require.Equal(t, ordered.Certificate[0], cert.Certificate[0])
-	case <-time.After(30 * time.Second):
-		t.Fatal("the waiting node never read the one ordered elsewhere")
+	var wg sync.WaitGroup
+	certs := make([]tls.Certificate, 4)
+	for i := range certs {
+		c := f.client(t)
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			cert, err := c.Certificate(context.Background(), name)
+			assert.NoError(t, err)
+			certs[i] = cert
+		}()
 	}
-	require.Equal(t, 1, f.kept(t, name), "the waiting node ordered nothing")
+	wg.Wait()
+	for _, cert := range certs[1:] {
+		require.Equal(t, certs[0].Certificate[0], cert.Certificate[0])
+	}
+	require.Equal(t, 1, f.kept(t, name), "one cm node ordered one name twice")
 }
 
-func TestTwoOrdersOfOneNameConvergeOnTheNewest(t *testing.T) {
+func TestANodeHoldingACertificateIsToldOfANewerOne(t *testing.T) {
 	f := newFleet(t, 2, false)
 	const name = "dup." + zone
-	a, b := f.client(t), f.client(t)
+	a := f.client(t)
 	first, err := a.Certificate(t.Context(), name)
 	require.NoError(t, err)
-	// b ORDERS ITS OWN as a node that did not see a's would.
-	issuer, err := b.acmeIssuer(t.Context())
-	require.NoError(t, err)
-	_, err = issuer.Issue(name)
+
+	// THE OTHER CM NODE ORDERS ITS OWN, as one that had not seen the first would.
+	ordered, err := f.nodes[1].ordered(t.Context(), name, custom{})
 	require.NoError(t, err)
 	require.Equal(t, 2, f.kept(t, name))
 	newest, err := f.nodes[0].newest(t.Context(), name)
 	require.NoError(t, err)
+	require.Equal(t, ordered.leaf.Raw, newest.leaf.Raw)
 
-	got, err := b.Certificate(t.Context(), name)
-	require.NoError(t, err)
-	require.Equal(t, newest.leaf.Raw, got.Certificate[0])
-
-	// a SERVES ITS OWN until it reads the store again, then the newest.
+	// a SERVES WHAT IT HOLDS until the cm node that handed it out finds the newer
+	// one, and tells it.
 	again, err := a.Certificate(t.Context(), name)
 	require.NoError(t, err)
 	require.Equal(t, first.Certificate[0], again.Certificate[0])
-	f.advance(Recheck)
+	for _, n := range f.nodes {
+		n.recheck(t.Context())
+	}
 	require.Eventually(t, func() bool {
 		got, err := a.Certificate(t.Context(), name)
 		return err == nil && slices.Equal(got.Certificate[0], newest.leaf.Raw)
-	}, 10*time.Second, 20*time.Millisecond)
+	}, 10*time.Second, 20*time.Millisecond, "a node holding a certificate was never told of a newer one")
 }
 
 func TestADueCertificateIsRenewedAndAnOutageKeepsTheOldOne(t *testing.T) {
 	f := newFleet(t, 1, false)
 	s := f.nodes[0]
-	// A CLIENT ON THE GLOBALS NODE ITSELF calls it without a stream.
-	c, err := NewClient(s.host, at{local: s}, f.vault, f.cfg,
-		WithChallengeStore(f.challenges(t)), WithClientClock(f.clock), WithCertWait(0))
+	// A CLIENT ON THE CM NODE ITSELF calls it without a stream.
+	c, err := NewClient(s.host, at{local: s}, f.cfg, WithClientClock(f.clock))
 	require.NoError(t, err)
+	t.Cleanup(func() { c.Close() })
 	const name = "r." + zone
 
 	first, err := c.TLSConfig().GetCertificate(&tls.ClientHelloInfo{ServerName: name})
 	require.NoError(t, err)
 
-	// DUE: the cached one answers while its successor is ordered.
+	// DUE: the held one answers while cm orders its successor.
 	f.advance(first.Leaf.NotAfter.Sub(first.Leaf.NotBefore) * 3 / 4)
 	again, err := c.Certificate(t.Context(), name)
 	require.NoError(t, err)
@@ -429,13 +426,12 @@ func TestADueCertificateIsRenewedAndAnOutageKeepsTheOldOne(t *testing.T) {
 		return err == nil && !got.Leaf.Equal(first.Leaf)
 	}, 30*time.Second, 50*time.Millisecond, "the renewed certificate replaces it")
 
-	// THE CA GONE, a due certificate is still served. pebble dates what it
-	// issues by the real clock, so the renewed one is due by the advanced
-	// clock already.
+	// THE CA GONE, a due certificate is still handed out. pebble dates what it
+	// issues by the real clock, so the renewed one is due by the advanced clock.
 	f.pebble.Close()
 	renewed, err := s.newest(t.Context(), name)
 	require.NoError(t, err)
-	got, err := c.obtain(t.Context(), name)
+	got, err := c.obtain(t.Context(), name, custom{})
 	require.NoError(t, err)
 	require.Equal(t, renewed.leaf.Raw, got.Certificate[0])
 
@@ -453,88 +449,93 @@ func TestWhatIsRefused(t *testing.T) {
 	cfg := func(c CertificateConfig) Config { return Config{Certificate: c} }
 	acmeOn := pkgcertificate.ACME{Enabled: true}
 	on := cfg(CertificateConfig{ACME: acmeOn, Zone: zone})
+	f := &fleet{keyring: newKeyring(t)}
+	f.sealedDB, err = kvdbmock.New().New(nil, SecretsDatabase, 0)
+	require.NoError(t, err)
+	sealed := f.sealer(t)
 
-	_, err = Open(nil, database, on)
+	_, err = Open(nil, database, on, sealed, nil)
 	require.ErrorIs(t, err, ErrNoHost)
-	_, err = Open(h, nil, on)
+	_, err = Open(h, nil, on, sealed, nil)
 	require.ErrorIs(t, err, ErrNoDB)
-	_, err = Open(h, database, cfg(CertificateConfig{Zone: zone}))
+	_, err = Open(h, database, on, nil, nil)
+	require.ErrorIs(t, err, ErrNoSecrets)
+	open := func(c Config) (*Store, error) {
+		s, err := Open(h, database, c, sealed, nil)
+		if err == nil {
+			t.Cleanup(func() { s.Close() })
+		}
+		return s, err
+	}
+	_, err = open(cfg(CertificateConfig{Zone: zone}))
 	require.NoError(t, err, "a cloud that issues nothing still proves its domains")
-	_, err = Open(h, database, cfg(CertificateConfig{}))
+	_, err = open(cfg(CertificateConfig{}))
 	require.ErrorIs(t, err, ErrNoZone)
-	_, err = Open(h, database, cfg(CertificateConfig{ACME: acmeOn}))
+	_, err = open(cfg(CertificateConfig{ACME: acmeOn}))
 	require.ErrorIs(t, err, ErrNoZone)
-	_, err = Open(h, database, cfg(CertificateConfig{ACME: acmeOn, Zone: zone, Challenge: "tls-alpn-01"}))
+	_, err = open(cfg(CertificateConfig{ACME: acmeOn, Zone: zone, Challenge: "tls-alpn-01"}))
 	require.ErrorContains(t, err, "neither")
-	_, err = Open(h, database, cfg(CertificateConfig{ACME: acmeOn, Zone: zone, Challenge: ChallengeHTTP, Wildcard: true}))
+	_, err = open(cfg(CertificateConfig{ACME: acmeOn, Zone: zone, Challenge: ChallengeHTTP, Wildcard: true}))
 	require.ErrorContains(t, err, "dns-01 only")
-	_, err = Open(h, database, cfg(CertificateConfig{ACME: acmeOn, Zone: zone, Challenge: ChallengeDNS}))
-	require.NoError(t, err)
-	s, err := Open(h, database, on)
-	require.NoError(t, err)
-	require.NoError(t, s.Close(), "closing what was never started")
 
-	empty := &vault{data: map[string][]byte{}}
-	none := at{}
-	_, err = NewClient(nil, none, empty, on)
-	require.ErrorIs(t, err, ErrNoHost)
-	_, err = NewClient(h, none, nil, on)
-	require.ErrorIs(t, err, ErrNoVault)
-	_, err = NewClient(h, none, empty, cfg(CertificateConfig{ACME: acmeOn}))
-	require.ErrorIs(t, err, ErrNoZone)
-
-	// NO KEY IN THE VAULT: nothing is issued, and no challenge answered.
-	c, err := NewClient(h, none, empty, on)
+	// A CLOUD THAT ISSUES NOTHING orders nothing and has no account to answer from.
+	quiet, err := open(cfg(CertificateConfig{Zone: zone}))
 	require.NoError(t, err)
-	c.timeout, c.poll = 20*time.Millisecond, time.Millisecond
-	_, ok := c.Challenge("tok")
-	require.False(t, ok)
-	short, cancel := context.WithTimeout(t.Context(), 20*time.Millisecond)
-	defer cancel()
-	_, err = c.acmeIssuer(short)
-	require.ErrorIs(t, err, ErrNoAccount)
-	empty.data[AccountSecret] = []byte("not pem")
-	_, err = c.acmeIssuer(t.Context())
-	require.Error(t, err)
+	_, _, err = quiet.obtain(t.Context(), "a."+zone, custom{})
+	require.ErrorIs(t, err, ErrDisabled)
+	_, err = quiet.thumbprint(t.Context())
+	require.ErrorIs(t, err, ErrDisabled)
+	require.ErrorIs(t, unwire(wire(ErrDisabled)), ErrDisabled)
+	require.ErrorIs(t, unwire(wire(ErrUnproven)), ErrUnproven)
+	require.Equal(t, connect.CodeUnavailable, connect.CodeOf(wire(errors.New("x"))))
 
-	// THE VAULT'S KEY is the account; DNS-01 without a store is refused.
-	key := accountKey(t)
-	empty.data[AccountSecret] = []byte(key)
-	_, ok = c.Challenge("tok")
-	require.True(t, ok)
-	want, err := acme.ParseKey([]byte(key))
+	// DNS-01 WITHOUT A STORE to present in is refused; HTTP-01 needs none.
+	dns, err := open(cfg(CertificateConfig{ACME: acmeOn, Zone: zone, Challenge: ChallengeDNS}))
 	require.NoError(t, err)
-	require.True(t, c.account.Public().(interface{ Equal(crypto.PublicKey) bool }).Equal(want.Public()))
-	_, err = c.acmeIssuer(t.Context())
+	_, err = dns.acmeIssuer(t.Context())
 	require.ErrorIs(t, err, ErrNoChallenges)
+	http01, err := open(cfg(CertificateConfig{ACME: acmeOn, Zone: zone, Challenge: ChallengeHTTP}))
+	require.NoError(t, err)
+	_, err = http01.acmeIssuer(t.Context())
+	require.NoError(t, err)
 
-	// A REACHABLE CLIENT REACHING NO MEMBER says so.
+	// WHAT AN ISSUER HANDS OVER is kept only whole, and only where it can be sealed.
+	require.ErrorContains(t, keeper{http01}.Keep(t.Context(), "a."+zone, []byte("no pem")), "no chain")
+	broken, err := secrets.New(f.keyring, failingStore{}, Name)
+	require.NoError(t, err)
+	t.Cleanup(func() { broken.Close() })
+	unsealable, err := Open(h, database, on, broken, nil)
+	require.NoError(t, err)
+	t.Cleanup(func() { unsealable.Close() })
+	require.ErrorContains(t, keeper{unsealable}.Keep(t.Context(), "a."+zone, pemOf(t)), "keeping the key")
+	require.NoError(t, keeper{http01}.Keep(t.Context(), "a."+zone, pemOf(t)))
+
+	// CLIENTS.
+	none := at{}
+	_, err = NewClient(nil, none, on)
+	require.ErrorIs(t, err, ErrNoHost)
+	_, err = NewClient(h, none, cfg(CertificateConfig{ACME: acmeOn}))
+	require.ErrorIs(t, err, ErrNoZone)
+	c, err := NewClient(h, none, on)
+	require.NoError(t, err)
+	t.Cleanup(func() { c.Close() })
+	c.timeout = 20 * time.Millisecond
+	_, ok := c.Challenge("tok")
+	require.False(t, ok, "a client reaching no cm node answers no challenge")
 	_, err = c.Certificate(t.Context(), "a."+zone)
 	require.ErrorIs(t, err, ErrNoMembers)
-	require.ErrorIs(t, keeper{c}.Keep(t.Context(), "a."+zone, pemOf(t)), ErrNoMembers)
-	require.ErrorContains(t, keeper{c}.Keep(t.Context(), "a."+zone, []byte("no pem")), "no chain")
-
-	// HTTP-01 needs no store.
-	httpOn := cfg(CertificateConfig{ACME: acmeOn, Zone: zone, Challenge: ChallengeHTTP})
-	c, err = NewClient(h, none, empty, httpOn)
-	require.NoError(t, err)
-	_, err = c.acmeIssuer(t.Context())
-	require.NoError(t, err)
-
-	// A VAULT THAT FAILS fails a leaf key.
-	broken := &vault{data: map[string][]byte{}, fail: errors.New("down")}
-	c, err = NewClient(h, none, broken, httpOn)
-	require.NoError(t, err)
-	require.ErrorContains(t, keeper{c}.Keep(t.Context(), "a."+zone, pemOf(t)), "down")
 }
 
-// accountKey is a fresh ACME account key, PEM.
-func accountKey(t *testing.T) string {
-	t.Helper()
-	_, blob, err := acme.MintKey()
-	require.NoError(t, err)
-	return string(blob)
-}
+// failingStore is a store of sealed secrets that fails every call.
+type failingStore struct{}
+
+func (failingStore) Get(context.Context, string) ([]byte, error)           { return nil, errDown }
+func (failingStore) Put(context.Context, string, []byte) error             { return errDown }
+func (failingStore) Replace(context.Context, string, []byte, []byte) error { return errDown }
+func (failingStore) Delete(context.Context, string) error                  { return errDown }
+func (failingStore) List(context.Context, string) ([]string, error)        { return nil, errDown }
+
+var errDown = errors.New("down")
 
 // pemOf is a self-signed chain and its key, as an issuer hands a store.
 func pemOf(t *testing.T) []byte {
@@ -562,25 +563,35 @@ func TestTheStoreKeepsOnlyWhatItCanServe(t *testing.T) {
 	blob := pemOf(t)
 	block, _ := pem.Decode(blob)
 	chain := pem.EncodeToMemory(block)
-	ref := &cmv2.SecretRef{Name: "leaf-x"}
-	keep := func(rec *cmv2.Issued) error {
-		_, err := h.Keep(t.Context(), connect.NewRequest(rec))
-		return err
-	}
-	require.Equal(t, connect.CodeInvalidArgument, connect.CodeOf(keep(&cmv2.Issued{Name: "a.example.com", Chain: chain, Key: ref})))
-	require.Error(t, keep(&cmv2.Issued{Name: name, Chain: []byte("x"), Key: ref}))
-	require.ErrorContains(t, keep(&cmv2.Issued{Name: "b." + zone, Chain: chain, Key: ref}), "does not name it")
-	require.ErrorContains(t, keep(&cmv2.Issued{Name: name, Chain: chain, Key: &cmv2.SecretRef{}}), "names no secret")
-	require.NoError(t, keep(&cmv2.Issued{Name: name, Chain: chain, Key: ref}))
+	ref := &cmv2.SecretRef{Name: leafPrefix + "x"}
+	require.ErrorIs(t, s.keep(t.Context(), &cmv2.Issued{Name: "a.example.com", Chain: chain, Key: ref}), ErrNotZone)
+	require.Error(t, s.keep(t.Context(), &cmv2.Issued{Name: name, Chain: []byte("x"), Key: ref}))
+	require.ErrorContains(t, s.keep(t.Context(), &cmv2.Issued{Name: "b." + zone, Chain: chain, Key: ref}), "does not name it")
+	require.ErrorContains(t, s.keep(t.Context(), &cmv2.Issued{Name: name, Chain: chain, Key: &cmv2.SecretRef{}}), "names no secret")
+	require.NoError(t, s.keep(t.Context(), &cmv2.Issued{Name: name, Chain: chain, Key: ref}))
 	got, err := h.Certificate(t.Context(), connect.NewRequest(&cmv2.CertificateRequest{Name: name}))
 	require.NoError(t, err)
-	require.Equal(t, "leaf-x", got.Msg.GetKey().GetName())
+	require.Equal(t, ref.GetName(), got.Msg.GetKey().GetName())
 
-	// A KEY THE VAULT DOES NOT HOLD fails the read by name.
-	c := f.client(t)
-	_, err = c.Certificate(t.Context(), name)
+	// A KEY CM DOES NOT HOLD fails the read by name rather than handing out a chain
+	// alone.
+	_, err = f.client(t).Certificate(t.Context(), name)
 	require.ErrorContains(t, err, "opening the key")
-	require.Equal(t, connect.CodeUnavailable, connect.CodeOf(wire(errors.New("x"))))
+
+	// AN EXPIRED ISSUANCE GOES, with its key, once a newer one is kept.
+	require.NoError(t, f.sealed[0].Set(t.Context(), leafKey, leafPrefix+"old", []byte("key")))
+	require.NoError(t, f.db.Put(t.Context(), certKey(name, far, "z"), mustMarshal(t, &cmv2.Issued{Name: name, Chain: chain, Key: &cmv2.SecretRef{Name: leafPrefix + "old"}})))
+	f.advance(2 * time.Hour)
+	require.NoError(t, s.keep(t.Context(), &cmv2.Issued{Name: name, Chain: chain, Key: ref}))
+	_, err = f.sealed[0].Get(t.Context(), leafPrefix+"old")
+	require.ErrorIs(t, err, secrets.ErrNotFound, "an expired issuance's key was kept")
+}
+
+func mustMarshal(t *testing.T, m proto.Message) []byte {
+	t.Helper()
+	b, err := proto.Marshal(m)
+	require.NoError(t, err)
+	return b
 }
 
 func TestChallengesAreOnePerPresentationAndWaitedFor(t *testing.T) {
@@ -617,21 +628,4 @@ func TestChallengesAreOnePerPresentationAndWaitedFor(t *testing.T) {
 
 	_, err = ChallengesIn(t.Context(), nil, f.clock)
 	require.ErrorIs(t, err, ErrNoChallenges)
-}
-
-func TestAKeyNotReadableYetIsWaitedFor(t *testing.T) {
-	mn := mocknet.New()
-	t.Cleanup(func() { mn.Close() })
-	v := &vault{data: map[string][]byte{}}
-	c, err := NewClient(newHost(t, mn), at{}, v,
-		Config{Certificate: CertificateConfig{ACME: pkgcertificate.ACME{Enabled: true}, Zone: zone}})
-	require.NoError(t, err)
-	c.poll = time.Millisecond
-	key := accountKey(t)
-	go func() {
-		time.Sleep(30 * time.Millisecond)
-		v.Set(t.Context(), AccountSecret, []byte(key))
-	}()
-	_, ok := c.Challenge("tok")
-	require.True(t, ok)
 }

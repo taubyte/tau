@@ -57,7 +57,7 @@ func (s *Service) Start(ctx context.Context, h service.Host) error {
 	if artifacts, ok := service.Local[Artifacts](h, worker.Protocol); ok {
 		opts = append(opts, withFiles(artifacts, assets))
 	}
-	certs, err := cm.ClientOn(ctx, h)
+	certs, err := cm.ClientOn(h)
 	if err != nil {
 		return fmt.Errorf("gateway: %w", err)
 	}

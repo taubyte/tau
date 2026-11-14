@@ -9,6 +9,7 @@ import (
 
 	_ "github.com/taubyte/tau/pkg/proto/gen/tau/auth/v2"
 	_ "github.com/taubyte/tau/pkg/proto/gen/tau/builder/v2"
+	_ "github.com/taubyte/tau/pkg/proto/gen/tau/cm/v2"
 	_ "github.com/taubyte/tau/pkg/proto/gen/tau/database/v2"
 	_ "github.com/taubyte/tau/pkg/proto/gen/tau/keyring/v2"
 	_ "github.com/taubyte/tau/pkg/proto/gen/tau/plm/v2"
