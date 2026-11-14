@@ -1,0 +1,155 @@
+package secrets
+
+import (
+	"bytes"
+	"context"
+	"slices"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"connectrpc.com/connect"
+	"github.com/libp2p/go-libp2p/core/peer"
+	"github.com/stretchr/testify/require"
+
+	"github.com/taubyte/tau/core/service/servicetest"
+	"github.com/taubyte/tau/p2p/peer/peertest"
+	keyringv2 "github.com/taubyte/tau/pkg/proto/gen/tau/keyring/v2"
+	"github.com/taubyte/tau/pkg/proto/gen/tau/keyring/v2/keyringv2connect"
+	"github.com/taubyte/tau/services/keyring"
+)
+
+// memory is a Store in a map, its Replace a compare-and-swap.
+type memory struct {
+	mu   sync.Mutex
+	kept map[string][]byte
+}
+
+func newMemory() *memory { return &memory{kept: map[string][]byte{}} }
+
+func (m *memory) Get(_ context.Context, name string) ([]byte, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	v, ok := m.kept[name]
+	if !ok {
+		return nil, ErrNotFound
+	}
+	return bytes.Clone(v), nil
+}
+
+func (m *memory) Put(_ context.Context, name string, sealed []byte) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.kept[name] = bytes.Clone(sealed)
+	return nil
+}
+
+func (m *memory) Replace(_ context.Context, name string, old, sealed []byte) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if !bytes.Equal(m.kept[name], old) {
+		return ErrChanged
+	}
+	m.kept[name] = bytes.Clone(sealed)
+	return nil
+}
+
+func (m *memory) Delete(_ context.Context, name string) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	delete(m.kept, name)
+	return nil
+}
+
+func (m *memory) List(_ context.Context, prefix string) ([]string, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	var out []string
+	for k := range m.kept {
+		if strings.HasPrefix(k, prefix) {
+			out = append(out, k)
+		}
+	}
+	slices.Sort(out)
+	return out, nil
+}
+
+// cloud is keyring nodes, and a node running none that reaches them by discovery.
+type cloud struct {
+	t      *testing.T
+	keyed  []*servicetest.Instance
+	rings  []interface{ Close() error }
+	client *servicetest.Instance
+	nodes  Nodes
+}
+
+func newCloud(t *testing.T, n int, opts ...keyring.Option) *cloud {
+	t.Helper()
+	mn := peertest.Net(t)
+	c := &cloud{t: t}
+	for range n {
+		in := servicetest.New(t, mn, c.keyed...)
+		s := keyring.New(opts...)
+		in.Start(t, keyring.Descriptor.Name, s)
+		c.keyed = append(c.keyed, in)
+		c.rings = append(c.rings, s)
+	}
+	c.client = servicetest.New(t, mn, c.keyed...)
+	c.nodes = OnHost(servicetest.As(c.client, "client"))
+	t.Cleanup(func() { c.nodes.Close() })
+	c.awaitRing(n)
+	return c
+}
+
+// awaitRing waits until the client is offered a ring over n live members.
+func (c *cloud) awaitRing(n int) *keyringv2.Ring {
+	c.t.Helper()
+	var ring *keyringv2.Ring
+	require.Eventually(c.t, func() bool {
+		rings, err := newKeyringClient(c.nodes).offered(c.t.Context())
+		if err != nil || len(rings) == 0 || rings[0].GetLive() != uint32(n) || len(rings[0].GetMembers()) != n {
+			return false
+		}
+		ring = rings[0]
+		return true
+	}, 90*time.Second, 50*time.Millisecond, "the keyring never offered a ring over %d members", n)
+	return ring
+}
+
+func (c *cloud) secrets(store Store, opts ...Option) *Secrets {
+	c.t.Helper()
+	s, err := New(c.nodes, store, "vault", opts...)
+	require.NoError(c.t, err)
+	c.t.Cleanup(func() { s.Close() })
+	return s
+}
+
+// fakeClock is a clock a test moves by hand.
+type fakeClock struct {
+	mu sync.Mutex
+	at time.Time
+}
+
+func newFakeClock() *fakeClock { return &fakeClock{at: time.Unix(1_700_000_000, 0)} }
+
+func (c *fakeClock) Now() time.Time {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.at
+}
+
+func (c *fakeClock) advance(d time.Duration) {
+	c.mu.Lock()
+	c.at = c.at.Add(d)
+	c.mu.Unlock()
+}
+
+// none is a client that finds no keyring node.
+type none struct{}
+
+func (none) Known() []peer.ID { return nil }
+func (none) At(peer.ID) (keyringv2connect.KeyringServiceClient, error) {
+	return nil, connect.NewError(connect.CodeUnavailable, ErrNoKeyring)
+}
+func (none) Close() error { return nil }
