@@ -1,0 +1,75 @@
+package vault
+
+import (
+	"testing"
+	"time"
+
+	"connectrpc.com/connect"
+	"github.com/stretchr/testify/require"
+
+	"github.com/taubyte/tau/core/service/servicetest"
+	taupeer "github.com/taubyte/tau/p2p/peer"
+	"github.com/taubyte/tau/p2p/peer/peertest"
+	keyringv2 "github.com/taubyte/tau/pkg/proto/gen/tau/keyring/v2"
+	"github.com/taubyte/tau/pkg/secrets"
+	cmmock "github.com/taubyte/tau/services/cm/mock"
+	"github.com/taubyte/tau/services/cm/settings"
+	"github.com/taubyte/tau/services/keyring"
+)
+
+// cloud is n nodes each running the keyring and the vault, beside a cm for the
+// region's settings.
+type cloud struct {
+	t      *testing.T
+	mn     *taupeer.Mocknet
+	nodes  []*servicetest.Instance
+	vaults []*server
+}
+
+func newCloud(t *testing.T, n int, opts ...Option) *cloud {
+	t.Helper()
+	c := &cloud{t: t, mn: peertest.Net(t)}
+	for range n {
+		in := servicetest.New(t, c.mn, c.nodes...)
+		in.Serve(settings.Protocol, cmmock.New(settings.Defaults()))
+		in.Start(t, keyring.Descriptor.Name, keyring.New())
+		v := New(opts...)
+		in.Start(t, Descriptor.Name, v)
+		c.nodes = append(c.nodes, in)
+		c.vaults = append(c.vaults, v.(*server))
+	}
+	// The keyring has a ring over every node before anything is sealed.
+	peek := secrets.OnHost(servicetest.As(c.nodes[0], "peek"))
+	t.Cleanup(func() { peek.Close() })
+	require.Eventually(t, func() bool {
+		for _, id := range peek.Known() {
+			api, err := peek.At(id)
+			if err != nil {
+				continue
+			}
+			res, err := api.Rings(t.Context(), connect.NewRequest(&keyringv2.Empty{}))
+			if err == nil && len(res.Msg.GetRings()) > 0 && len(res.Msg.GetRings()[0].GetMembers()) == n {
+				return true
+			}
+		}
+		return false
+	}, 90*time.Second, 50*time.Millisecond, "the keyring never made a ring over every node")
+	return c
+}
+
+// client is a node running nothing, reaching the vault by discovery.
+func (c *cloud) client() *Client {
+	c.t.Helper()
+	in := servicetest.New(c.t, c.mn, c.nodes...)
+	cl := NewClient(servicetest.As(in, "client"))
+	c.t.Cleanup(func() { cl.Close() })
+	return cl
+}
+
+// beside is a client on vault node i, which calls its vault directly.
+func (c *cloud) beside(i int) *Client {
+	c.t.Helper()
+	cl := NewClient(servicetest.As(c.nodes[i], "beside"))
+	c.t.Cleanup(func() { cl.Close() })
+	return cl
+}

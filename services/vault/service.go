@@ -1,0 +1,156 @@
+package vault
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"sync"
+	"time"
+
+	logging "github.com/ipfs/go-log/v2"
+
+	"github.com/taubyte/tau/core/kvdb"
+	"github.com/taubyte/tau/core/service"
+	"github.com/taubyte/tau/p2p/rpc"
+	pkgkvdb "github.com/taubyte/tau/pkg/kvdb"
+	"github.com/taubyte/tau/pkg/secrets"
+	"github.com/taubyte/tau/services/cm/settings"
+)
+
+// retentionPoll is how often the vault's database rereads the region's retention.
+const retentionPoll = time.Minute
+
+var errClosed = errors.New("vault: closed")
+
+// Option configures the vault.
+type Option func(*options) error
+
+type options struct {
+	secrets []secrets.Option
+	beat    time.Duration
+	clock   Clock
+}
+
+// WithSecrets configures the keyring client the vault embeds: how long a key stays
+// hot, how often rotation is looked for.
+func WithSecrets(opts ...secrets.Option) Option {
+	return func(o *options) error {
+		o.secrets = append(o.secrets, opts...)
+		return nil
+	}
+}
+
+func withBeat(d time.Duration) Option {
+	return func(o *options) error {
+		if d <= 0 {
+			return errors.New("a session beats every positive time")
+		}
+		o.beat = d
+		return nil
+	}
+}
+
+func withClock(c Clock) Option {
+	return func(o *options) error {
+		o.clock = c
+		return nil
+	}
+}
+
+// New is the vault, unstarted; Start builds it from its instance.
+func New(opts ...Option) service.Service { return &server{opts: opts} }
+
+type server struct {
+	opts []Option
+
+	region  *settings.Client
+	db      kvdb.Instance
+	store   *store
+	nodes   secrets.Nodes
+	secrets *secrets.Secrets
+	watches *watches
+	beat    time.Duration
+	server  *rpc.Server
+
+	ctx    context.Context
+	cancel context.CancelFunc
+
+	lifecycle sync.Mutex
+	closed    bool
+}
+
+// Start runs the vault on an instance: its secrets in a replicated database on the
+// peer, following the region's retention, their keys in the keyring.
+func (srv *server) Start(ctx context.Context, h service.Host) error {
+	o := options{beat: defaultBeat, clock: systemClock{}}
+	for _, apply := range srv.opts {
+		if err := apply(&o); err != nil {
+			return fmt.Errorf("vault: %w", err)
+		}
+	}
+	srv.ctx, srv.cancel = context.WithCancel(context.Background())
+	srv.beat = o.beat
+	srv.region = settings.On(h)
+	srv.watches = newWatches(o.beat)
+	db, err := pkgkvdb.Open(h.Peer(), Descriptor.Name,
+		pkgkvdb.WithLogger(logging.Logger("tau.vault.db")),
+		pkgkvdb.WithObserver(srv.watches),
+		pkgkvdb.WithRetentionFrom(srv.region.Retention, retentionPoll))
+	if err != nil {
+		srv.Close()
+		return fmt.Errorf("vault: opening its database: %w", err)
+	}
+	srv.db = db
+	srv.store = &store{db: db, clock: o.clock}
+	srv.nodes = secrets.OnHost(h)
+	if srv.secrets, err = secrets.New(srv.nodes, srv.store, Descriptor.Name, o.secrets...); err != nil {
+		srv.Close()
+		return err
+	}
+	if srv.server, err = rpc.Listen(ctx, h.Peer().Host(), Protocol, srv.mount()); err != nil {
+		srv.Close()
+		return fmt.Errorf("vault: listen on %s: %w", Protocol, err)
+	}
+	h.Serve(Protocol, srv)
+	return nil
+}
+
+// Close stops serving and closes what Start opened.
+func (srv *server) Close() error {
+	srv.lifecycle.Lock()
+	if srv.closed {
+		srv.lifecycle.Unlock()
+		return nil
+	}
+	srv.closed = true
+	srv.lifecycle.Unlock()
+	if srv.cancel != nil {
+		srv.cancel()
+	}
+	var errs []error
+	if srv.server != nil {
+		errs = append(errs, srv.server.Close())
+	}
+	if srv.secrets != nil {
+		errs = append(errs, srv.secrets.Close())
+	}
+	if srv.nodes != nil {
+		errs = append(errs, srv.nodes.Close())
+	}
+	if srv.db != nil {
+		srv.db.Close()
+	}
+	if srv.region != nil {
+		errs = append(errs, srv.region.Close())
+	}
+	return errors.Join(errs...)
+}
+
+func (srv *server) closing() error {
+	srv.lifecycle.Lock()
+	defer srv.lifecycle.Unlock()
+	if srv.closed {
+		return errClosed
+	}
+	return nil
+}
