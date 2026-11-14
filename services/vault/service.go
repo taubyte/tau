@@ -28,7 +28,6 @@ type Option func(*options) error
 type options struct {
 	secrets []secrets.Option
 	beat    time.Duration
-	clock   Clock
 }
 
 // WithSecrets configures the keyring client the vault embeds: how long a key stays
@@ -46,13 +45,6 @@ func withBeat(d time.Duration) Option {
 			return errors.New("a session beats every positive time")
 		}
 		o.beat = d
-		return nil
-	}
-}
-
-func withClock(c Clock) Option {
-	return func(o *options) error {
-		o.clock = c
 		return nil
 	}
 }
@@ -82,7 +74,7 @@ type server struct {
 // Start runs the vault on an instance: its secrets in a replicated database on the
 // peer, following the region's retention, their keys in the keyring.
 func (srv *server) Start(ctx context.Context, h service.Host) error {
-	o := options{beat: defaultBeat, clock: systemClock{}}
+	o := options{beat: defaultBeat}
 	for _, apply := range srv.opts {
 		if err := apply(&o); err != nil {
 			return fmt.Errorf("vault: %w", err)
@@ -101,7 +93,7 @@ func (srv *server) Start(ctx context.Context, h service.Host) error {
 		return fmt.Errorf("vault: opening its database: %w", err)
 	}
 	srv.db = db
-	srv.store = &store{db: db, clock: o.clock}
+	srv.store = &store{db: db, clock: systemClock{}}
 	srv.nodes = secrets.OnHost(h)
 	if srv.secrets, err = secrets.New(srv.nodes, srv.store, Descriptor.Name, o.secrets...); err != nil {
 		srv.Close()

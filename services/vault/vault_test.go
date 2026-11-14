@@ -1,6 +1,7 @@
 package vault
 
 import (
+	"context"
 	"errors"
 	"strconv"
 	"testing"
@@ -11,6 +12,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/taubyte/tau/core/kvdb"
 	"github.com/taubyte/tau/core/service/servicetest"
 	"github.com/taubyte/tau/p2p/peer/peertest"
 	pkgkvdb "github.com/taubyte/tau/pkg/kvdb"
@@ -18,6 +20,7 @@ import (
 	keyringv2 "github.com/taubyte/tau/pkg/proto/gen/tau/keyring/v2"
 	vaultv2 "github.com/taubyte/tau/pkg/proto/gen/tau/vault/v2"
 	"github.com/taubyte/tau/pkg/secrets"
+	"github.com/taubyte/tau/services/keyring"
 )
 
 func TestASecretIsSetAndReadFromAnyVaultNode(t *testing.T) {
@@ -295,4 +298,83 @@ func TestABindingFiresOnceAndASessionHoldsABoundedNumber(t *testing.T) {
 	assert.True(t, w.bind(s.id, &vaultv2.Ref{Project: "p", Environment: "e", Name: "0"}), "binding what it holds again is no more")
 	w.close(s)
 	assert.Empty(t, w.bound, "a closed session left bindings")
+}
+
+func TestEachEnvironmentsKeyRotatesAndItsSecretsKeepTheirValues(t *testing.T) {
+	c := newCloudWith(t, 1,
+		[]keyring.Option{keyring.WithRingEvery(time.Second), keyring.WithMinInterval(0), keyring.WithReconcileEvery(100 * time.Millisecond)},
+		WithSecrets(secrets.WithRotationEvery(100*time.Millisecond), secrets.WithGrace(0)))
+	cl := c.client()
+	ctx := t.Context()
+	require.NoError(t, cl.Set(ctx, "shop", "prod", "token", []byte("v")))
+
+	sealedVersion := func() uint64 {
+		keys, err := c.vaults[0].db.List(ctx, "/shop/prod/token/")
+		if err != nil || len(keys) != 1 {
+			return 0
+		}
+		raw, err := c.vaults[0].db.Get(ctx, keys[0])
+		if err != nil {
+			return 0
+		}
+		sealed := new(keyringv2.Sealed)
+		if codec.DecodeNonEmpty(raw, sealed) != nil {
+			return 0
+		}
+		return sealed.GetVersion()
+	}
+	require.Eventually(t, func() bool { return sealedVersion() > 1 }, 30*time.Second, 100*time.Millisecond, "the environment's key never rotated")
+	got, err := c.client().Secret(ctx, "shop", "prod", "token")
+	require.NoError(t, err)
+	assert.Equal(t, "v", string(got))
+}
+
+func TestAVaultNodeThatCannotOpenAKeyRefusesRatherThanSayingNotSet(t *testing.T) {
+	c := newCloud(t, 2)
+	ctx := t.Context()
+	_, err := (&vaultHandler{c.vaults[0]}).Set(ctx, connect.NewRequest(&vaultv2.SetRequest{Ref: &vaultv2.Ref{Project: "shop", Environment: "prod", Name: "token"}, Value: []byte("v")}))
+	require.NoError(t, err)
+	require.Eventually(t, func() bool {
+		keys, err := c.vaults[1].db.List(ctx, "/shop/prod/token/")
+		return err == nil && len(keys) == 1
+	}, 30*time.Second, 50*time.Millisecond, "the write never replicated")
+
+	for _, k := range c.keyrings {
+		require.NoError(t, k.Close())
+	}
+	cold, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	_, err = (&vaultHandler{c.vaults[1]}).Get(cold, connect.NewRequest(&vaultv2.Ref{Project: "shop", Environment: "prod", Name: "token"}))
+	assert.Equal(t, connect.CodeUnavailable, connect.CodeOf(err), "a secret whose key could not be opened was answered")
+}
+
+// failing is the vault's database failing every read and write.
+type failing struct{ kvdb.Instance }
+
+func (failing) Get(context.Context, string) ([]byte, error)    { return nil, errFailing }
+func (failing) Put(context.Context, string, []byte) error      { return errFailing }
+func (failing) Delete(context.Context, string) error           { return errFailing }
+func (failing) List(context.Context, string) ([]string, error) { return nil, errFailing }
+
+var errFailing = errors.New("the database is failing")
+
+// listing lists one entry it then fails to read or write.
+type listing struct{ failing }
+
+func (listing) List(_ context.Context, prefix string) ([]string, error) {
+	return []string{prefix + "00000000000000000001-ab"}, nil
+}
+
+func TestAStoreWhoseDatabaseFailsSaysSo(t *testing.T) {
+	ctx := t.Context()
+	for _, db := range []kvdb.Instance{failing{}, listing{}} {
+		s := &store{db: db, clock: systemClock{}}
+		_, err := s.Get(ctx, "p/e/n")
+		assert.ErrorIs(t, err, errFailing)
+		assert.ErrorIs(t, s.Put(ctx, "p/e/n", []byte("v")), errFailing)
+		assert.ErrorIs(t, s.Delete(ctx, "p/e/n"), errFailing)
+		assert.ErrorIs(t, s.Replace(ctx, "p/e/n", nil, []byte("v")), errFailing)
+	}
+	_, err := (&store{db: failing{}}).List(ctx, "p/")
+	assert.ErrorIs(t, err, errFailing)
 }

@@ -20,19 +20,28 @@ import (
 // cloud is n nodes each running the keyring and the vault, beside a cm for the
 // region's settings.
 type cloud struct {
-	t      *testing.T
-	mn     *taupeer.Mocknet
-	nodes  []*servicetest.Instance
-	vaults []*server
+	t        *testing.T
+	mn       *taupeer.Mocknet
+	nodes    []*servicetest.Instance
+	vaults   []*server
+	keyrings []interface{ Close() error }
 }
 
 func newCloud(t *testing.T, n int, opts ...Option) *cloud {
+	t.Helper()
+	return newCloudWith(t, n, nil, opts...)
+}
+
+// newCloudWith is newCloud with its keyring configured.
+func newCloudWith(t *testing.T, n int, rings []keyring.Option, opts ...Option) *cloud {
 	t.Helper()
 	c := &cloud{t: t, mn: peertest.Net(t)}
 	for range n {
 		in := servicetest.New(t, c.mn, c.nodes...)
 		in.Serve(settings.Protocol, cmmock.New(settings.Defaults()))
-		in.Start(t, keyring.Descriptor.Name, keyring.New())
+		k := keyring.New(rings...)
+		in.Start(t, keyring.Descriptor.Name, k)
+		c.keyrings = append(c.keyrings, k)
 		v := New(opts...)
 		in.Start(t, Descriptor.Name, v)
 		c.nodes = append(c.nodes, in)
