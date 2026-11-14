@@ -146,7 +146,7 @@ func (c *cluster) grow() *server {
 	m := &machine{Node: p, root: c.t.TempDir()}
 	m.Served = service.NewServed(p.ID(), finder, rpc.Retry{For: 50 * time.Millisecond})
 	m.running = []service.Running{{Service: groupsOn{p}}}
-	opts := append([]Option{withReconcile(30 * time.Millisecond), withSettle(20 * time.Millisecond)}, c.opts...)
+	opts := append([]Option{WithReconcileEvery(30 * time.Millisecond), withSettle(20 * time.Millisecond)}, c.opts...)
 	s := New(opts...)
 	require.NoError(c.t, s.Start(c.t.Context(), m))
 	c.t.Cleanup(func() { s.Close() })

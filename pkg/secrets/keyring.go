@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"strings"
 	"sync"
+	"time"
 
 	"connectrpc.com/connect"
 	"github.com/libp2p/go-libp2p/core/peer"
@@ -223,8 +224,14 @@ func (k *keyringClient) delete(ctx context.Context, ref *keyringv2.KeyRef, v uin
 	})
 }
 
+// healthTimeout bounds asking whether the keyring is healthy: a node that does not
+// answer is an answer.
+const healthTimeout = 5 * time.Second
+
 // healthy is whether the keyring's raft group has a leader, as a node it reaches says.
 func (k *keyringClient) healthy(ctx context.Context) bool {
+	ctx, cancel := context.WithTimeout(ctx, healthTimeout)
+	defer cancel()
 	healthy := false
 	err := k.first(func(api keyringv2connect.KeyringServiceClient) error {
 		res, err := api.Health(ctx, connect.NewRequest(&keyringv2.Empty{}))

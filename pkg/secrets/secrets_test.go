@@ -94,7 +94,7 @@ func TestTwoWritersMintingAKeyAtOnceShareOne(t *testing.T) {
 }
 
 func TestRotationMovesSecretsToANewerRingAndDropsTheOldKey(t *testing.T) {
-	c := newCloud(t, 2, keyring.WithRingEvery(time.Second), keyring.WithMinInterval(0))
+	c := newCloud(t, 2, keyring.WithRingEvery(time.Second), keyring.WithMinInterval(0), keyring.WithReconcileEvery(100*time.Millisecond))
 	store := newMemory()
 	s := c.secrets(store, WithGrace(0))
 	ctx := t.Context()
@@ -143,7 +143,7 @@ type changing struct{ *memory }
 func (changing) Replace(context.Context, string, []byte, []byte) error { return ErrChanged }
 
 func TestARotationNeverOverwritesAValueSetMeanwhile(t *testing.T) {
-	c := newCloud(t, 1, keyring.WithRingEvery(time.Second), keyring.WithMinInterval(0))
+	c := newCloud(t, 1, keyring.WithRingEvery(time.Second), keyring.WithMinInterval(0), keyring.WithReconcileEvery(100*time.Millisecond))
 	store := changing{newMemory()}
 	s := c.secrets(store, WithGrace(0))
 	ctx := t.Context()

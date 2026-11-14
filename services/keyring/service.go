@@ -95,7 +95,9 @@ func WithRingEvery(d time.Duration) Option {
 	}
 }
 
-func withReconcile(d time.Duration) Option {
+// WithReconcileEvery is how often a node runs its upkeep: the leader makes a ring
+// that is due and retires what is unused, every node repairs its shares.
+func WithReconcileEvery(d time.Duration) Option {
 	return func(o *options) error {
 		if d <= 0 {
 			return errors.New("a reconcile interval must be positive")

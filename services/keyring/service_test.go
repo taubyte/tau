@@ -361,7 +361,7 @@ func TestReplayAnswersOnlyAMemberAboutItself(t *testing.T) {
 }
 
 func TestTheOptionsRefuseWhatTheyCannotUse(t *testing.T) {
-	for _, o := range []Option{WithMaxVersions(0), WithMinInterval(-1), WithRingEvery(-1), withReconcile(0)} {
+	for _, o := range []Option{WithMaxVersions(0), WithMinInterval(-1), WithRingEvery(-1), WithReconcileEvery(0)} {
 		_, err := resolve([]Option{o})
 		assert.Error(t, err)
 	}
