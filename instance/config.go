@@ -17,9 +17,11 @@ import (
 	"github.com/taubyte/tau/services/cm"
 	"github.com/taubyte/tau/services/dns"
 	gateway "github.com/taubyte/tau/services/gateway"
+	"github.com/taubyte/tau/services/keyring"
 	"github.com/taubyte/tau/services/plm"
 	"github.com/taubyte/tau/services/primitives"
 	proxy "github.com/taubyte/tau/services/proxy"
+	"github.com/taubyte/tau/services/vault"
 	workerHosted "github.com/taubyte/tau/services/worker/hosted"
 	"gopkg.in/yaml.v3"
 )
@@ -53,6 +55,10 @@ const (
 var (
 	Primitives = primitives.Descriptor.Name
 	Gateway    = gateway.Descriptor.Name
+	// Keyring makes rings and keeps the keys services store in them;
+	// VaultService keeps developers' secrets. See services/keyring and services/vault.
+	Keyring      = keyring.Descriptor.Name
+	VaultService = vault.Descriptor.Name
 	// Worker runs a project's workloads. See services/worker/hosted.
 	Worker = workerHosted.Name
 )

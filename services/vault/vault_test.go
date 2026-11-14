@@ -40,10 +40,13 @@ func TestASecretIsSetAndReadFromAnyVaultNode(t *testing.T) {
 		return err == nil && string(got) == "sk_live_123"
 	}, 30*time.Second, 50*time.Millisecond, "the second vault node never served the secret")
 
-	// What the vault keeps is sealed under the project environment's key.
-	keys, err := c.vaults[0].db.List(ctx, "/shop/prod/stripe/")
-	require.NoError(t, err)
-	require.Len(t, keys, 1)
+	// What the vault keeps is sealed under the project environment's key: on this
+	// node once the write, made through whichever node answered, has reached it.
+	var keys []string
+	require.Eventually(t, func() bool {
+		keys, err = c.vaults[0].db.List(ctx, "/shop/prod/stripe/")
+		return err == nil && len(keys) == 1
+	}, 30*time.Second, 50*time.Millisecond)
 	raw, err := c.vaults[0].db.Get(ctx, keys[0])
 	require.NoError(t, err)
 	assert.NotContains(t, string(raw), "sk_live_123")

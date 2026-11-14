@@ -12,6 +12,7 @@ import (
 	"github.com/taubyte/tau/services/database"
 	"github.com/taubyte/tau/services/dns"
 	"github.com/taubyte/tau/services/gateway"
+	"github.com/taubyte/tau/services/keyring"
 	"github.com/taubyte/tau/services/plm"
 	"github.com/taubyte/tau/services/plm/hosted"
 	"github.com/taubyte/tau/services/primitives"
@@ -20,6 +21,7 @@ import (
 	"github.com/taubyte/tau/services/secrets"
 	statsService "github.com/taubyte/tau/services/stats"
 	"github.com/taubyte/tau/services/storage"
+	"github.com/taubyte/tau/services/vault"
 	workerHosted "github.com/taubyte/tau/services/worker/hosted"
 )
 
@@ -47,6 +49,8 @@ func catalog() []shipped {
 		{name: statsService.Descriptor.Name, new: func() service.Service { return statsService.New() }},
 		{name: register.Descriptor.Name, new: func() service.Service { return register.New() }},
 		{name: secrets.Descriptor.Name, new: func() service.Service { return secrets.New() }},
+		{name: keyring.Descriptor.Name, new: func() service.Service { return keyring.New() }},
+		{name: vault.Descriptor.Name, new: func() service.Service { return vault.New() }},
 		{name: auth.Descriptor.Name, new: func() service.Service { return auth.New() }, public: true},
 		{name: primitives.Descriptor.Name, new: func() service.Service { return primitives.New() }, needs: []string{cm.Name}},
 		{name: database.Descriptor.Name, new: func() service.Service { return database.New() }, needs: []string{cm.Name}},
