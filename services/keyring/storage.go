@@ -75,11 +75,13 @@ func (s raftStorage) Healthy() bool {
 
 func (s raftStorage) Close() error { return s.cluster.Close() }
 
+// The storage's keys carry no leading slash: the raft group joins them under its
+// own prefix, and lists them back without one.
 const (
-	ringPrefix    = "/rings/"
-	retiredPrefix = "/retired/"
-	keyPrefix     = "/keys/"
-	epochKey      = "/epoch"
+	ringPrefix    = "rings/"
+	retiredPrefix = "retired/"
+	keyPrefix     = "keys/"
+	epochKey      = "epoch"
 
 	// versionDigits pads a version so the storage's byte order is version order.
 	versionDigits = 20

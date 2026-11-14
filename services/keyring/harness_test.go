@@ -146,9 +146,10 @@ func (c *cluster) grow() *server {
 	m.running = []service.Running{{Service: groupsOn{p}}}
 	opts := append([]Option{withRoster(c.fleet), withReconcile(30 * time.Millisecond), withSettle(20 * time.Millisecond)}, c.opts...)
 	s := New(opts...)
-	c.fleet.add(p.ID())
 	require.NoError(c.t, s.Start(c.t.Context(), m))
 	c.t.Cleanup(func() { s.Close() })
+	// Discovery names a node once it serves the keyring, not before.
+	c.fleet.add(p.ID())
 	c.nodes = append(c.nodes, m)
 	c.srvs = append(c.srvs, s.(*server))
 	return s.(*server)
