@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"strconv"
 	"sync"
 
 	"connectrpc.com/connect"
@@ -130,13 +131,26 @@ func (s *Service) Free(_ context.Context, in *connect.Request[pb.Host]) (*connec
 	return connect.NewResponse(&pb.Empty{}), nil
 }
 
+// unusedName is a random name no host here has. randname's lists are small, so a
+// host can draw a name another already holds; it then takes a numbered one.
+func (s *Service) unusedName() string {
+	base := randname.Get()
+	name := base
+	for i := 2; ; i++ {
+		if _, taken := s.hosts[name]; !taken {
+			return name
+		}
+		name = base + "_" + strconv.Itoa(i)
+	}
+}
+
 func (s *Service) New(_ context.Context, in *connect.Request[pb.HostConfig]) (*connect.Response[pb.HostConfig], error) {
 	s.lock.Lock()
 	defer s.lock.Unlock()
 
 	if hc := in.Msg.GetHost(); hc == nil || hc.GetName() == "" {
 		in.Msg.Host = &pb.Host{
-			Name: randname.Get(),
+			Name: s.unusedName(),
 		}
 	}
 
