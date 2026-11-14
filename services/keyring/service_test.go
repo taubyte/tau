@@ -1,0 +1,328 @@
+package keyring
+
+import (
+	"crypto/rand"
+	"testing"
+	"time"
+
+	"connectrpc.com/connect"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	keyringv2 "github.com/taubyte/tau/pkg/proto/gen/tau/keyring/v2"
+)
+
+func newKey(t *testing.T) []byte {
+	t.Helper()
+	k := make([]byte, 32)
+	_, err := rand.Read(k)
+	require.NoError(t, err)
+	return k
+}
+
+func TestAStoredKeyOpensOnlyFromAThresholdOfPartials(t *testing.T) {
+	c := newCluster(t, 3)
+	ring := c.awaitRing()
+	require.EqualValues(t, 2, ring.GetThreshold())
+
+	key := newKey(t)
+	stored := storeKey(t, c.follower(), ref("cm", "domain"), ring, key)
+	require.True(t, stored.GetStored())
+	require.EqualValues(t, 1, stored.GetNewest().GetVersion())
+	assert.Equal(t, ring.GetId(), stored.GetNewest().GetRing())
+
+	var got []byte
+	require.Eventually(t, func() bool {
+		var err error
+		got, err = openKey(t.Context(), c, stored.GetNewest(), ring)
+		return err == nil
+	}, 10*time.Second, 20*time.Millisecond)
+	assert.Equal(t, key, got)
+
+	// The storage holds the key encrypted, never in the clear.
+	raw, held, err := c.leader().storage.Get(versionPath(ref("cm", "domain"), 1))
+	require.NoError(t, err)
+	require.True(t, held)
+	assert.NotContains(t, string(raw), string(key))
+
+	// One member's partial is not enough.
+	c.stop(2)
+	c.stop(1)
+	_, err = openKey(t.Context(), c, stored.GetNewest(), ring)
+	require.Error(t, err, "a key opened below its ring's threshold")
+}
+
+func TestAStoreInsideTheMinimumIntervalAnswersWithTheNewest(t *testing.T) {
+	clock := newFakeClock()
+	c := newCluster(t, 2, WithMinInterval(time.Minute), withClock(clock))
+	ring := c.awaitRing()
+
+	first := storeKey(t, c.leader(), ref("auth", "signing"), ring, newKey(t))
+	require.True(t, first.GetStored())
+
+	// Two nodes minting at once end with one key: the later gets the first back.
+	second := storeKey(t, c.follower(), ref("auth", "signing"), ring, newKey(t))
+	assert.False(t, second.GetStored())
+	assert.EqualValues(t, 1, second.GetNewest().GetVersion())
+	assert.Equal(t, first.GetNewest().GetEncrypted(), second.GetNewest().GetEncrypted())
+
+	clock.advance(time.Minute)
+	third := storeKey(t, c.follower(), ref("auth", "signing"), ring, newKey(t))
+	assert.True(t, third.GetStored())
+	assert.EqualValues(t, 2, third.GetNewest().GetVersion())
+}
+
+func TestOnlyTheNewestVersionsAreKept(t *testing.T) {
+	clock := newFakeClock()
+	c := newCluster(t, 1, WithMaxVersions(3), WithMinInterval(time.Second), withClock(clock))
+	ring := c.awaitRing()
+	s := c.leader()
+	r := ref("vault", "shop", "prod")
+
+	for range 5 {
+		require.True(t, storeKey(t, s, r, ring, newKey(t)).GetStored())
+		clock.advance(time.Second)
+	}
+	all, err := versions(s.storage, r)
+	require.NoError(t, err)
+	var kept []uint64
+	for _, k := range all {
+		kept = append(kept, k.GetVersion())
+	}
+	assert.Equal(t, []uint64{3, 4, 5}, kept)
+
+	h := &keyringHandler{s}
+	newest, err := h.Key(t.Context(), connect.NewRequest(&keyringv2.KeyRequest{Ref: r}))
+	require.NoError(t, err)
+	assert.EqualValues(t, 5, newest.Msg.GetVersion())
+	_, err = h.Key(t.Context(), connect.NewRequest(&keyringv2.KeyRequest{Ref: r, Version: 1}))
+	assert.Equal(t, connect.CodeNotFound, connect.CodeOf(err))
+
+	// A key named below another is its own key, not one of its versions.
+	require.True(t, storeKey(t, s, ref("vault", "shop", "prod", "nested"), ring, newKey(t)).GetStored())
+	all, err = versions(s.storage, r)
+	require.NoError(t, err)
+	assert.Len(t, all, 3)
+
+	_, err = h.Delete(t.Context(), connect.NewRequest(&keyringv2.KeyRequest{Ref: r, Version: 4}))
+	require.NoError(t, err)
+	all, err = versions(s.storage, r)
+	require.NoError(t, err)
+	assert.Len(t, all, 2)
+	_, err = h.Delete(t.Context(), connect.NewRequest(&keyringv2.KeyRequest{Ref: r}))
+	require.NoError(t, err)
+	_, err = h.Key(t.Context(), connect.NewRequest(&keyringv2.KeyRequest{Ref: r}))
+	assert.Equal(t, connect.CodeNotFound, connect.CodeOf(err))
+	_, err = h.Delete(t.Context(), connect.NewRequest(&keyringv2.KeyRequest{Ref: r}))
+	require.NoError(t, err, "deleting what is not there is nothing")
+}
+
+func TestAWriteOffTheLeaderIsMadeOnTheLeader(t *testing.T) {
+	c := newCluster(t, 3)
+	ring := c.awaitRing()
+	follower := c.follower()
+
+	stored := storeKey(t, follower, ref("cm", "acme"), ring, newKey(t))
+	require.True(t, stored.GetStored())
+	k, err := version(c.leader().storage, ref("cm", "acme"), 0)
+	require.NoError(t, err)
+	assert.Equal(t, stored.GetNewest().GetEncrypted(), k.GetEncrypted())
+
+	_, err = (&keyringHandler{follower}).Delete(t.Context(), connect.NewRequest(&keyringv2.KeyRequest{Ref: ref("cm", "acme")}))
+	require.NoError(t, err)
+	_, err = version(c.leader().storage, ref("cm", "acme"), 0)
+	require.ErrorIs(t, err, ErrNotFound)
+
+	// A write already sent on once is refused rather than chasing leadership.
+	sent := connect.NewRequest(&keyringv2.StoreRequest{Ref: ref("cm", "acme"), Ring: ring.GetId(), R: []byte("r"), Encrypted: []byte("e")})
+	sent.Header().Set(sentHeader, "1")
+	_, err = (&keyringHandler{follower}).Store(t.Context(), sent)
+	assert.Equal(t, connect.CodeUnavailable, connect.CodeOf(err))
+}
+
+func TestTheHandlersRefuseWhatTheyCannotUse(t *testing.T) {
+	c := newCluster(t, 1)
+	ring := c.awaitRing()
+	h := &keyringHandler{c.leader()}
+	ctx := t.Context()
+
+	for _, bad := range []*keyringv2.KeyRef{nil, {Owner: "o"}, {Name: []string{"n"}}, {Owner: "o", Name: []string{""}}, {Owner: "o", Name: []string{"a/b"}}, {Owner: "o/x", Name: []string{"n"}}, {Owner: "o", Name: []string{".."}}} {
+		_, err := h.Store(ctx, connect.NewRequest(&keyringv2.StoreRequest{Ref: bad, Ring: ring.GetId(), R: []byte("r"), Encrypted: []byte("e")}))
+		assert.Equal(t, connect.CodeInvalidArgument, connect.CodeOf(err), "%v", bad)
+		_, err = h.Key(ctx, connect.NewRequest(&keyringv2.KeyRequest{Ref: bad}))
+		assert.Equal(t, connect.CodeInvalidArgument, connect.CodeOf(err))
+		_, err = h.Partial(ctx, connect.NewRequest(&keyringv2.KeyRequest{Ref: bad}))
+		assert.Equal(t, connect.CodeInvalidArgument, connect.CodeOf(err))
+		_, err = h.Delete(ctx, connect.NewRequest(&keyringv2.KeyRequest{Ref: bad}))
+		assert.Equal(t, connect.CodeInvalidArgument, connect.CodeOf(err))
+	}
+	_, err := h.Store(ctx, connect.NewRequest(&keyringv2.StoreRequest{Ref: ref("k"), Ring: ring.GetId()}))
+	assert.Equal(t, connect.CodeInvalidArgument, connect.CodeOf(err), "no encrypted key")
+	_, err = h.Store(ctx, connect.NewRequest(&keyringv2.StoreRequest{Ref: ref("k"), Ring: "no-such-ring", R: []byte("r"), Encrypted: []byte("e")}))
+	assert.Equal(t, connect.CodeNotFound, connect.CodeOf(err))
+	_, err = h.Partial(ctx, connect.NewRequest(&keyringv2.KeyRequest{Ref: ref("absent")}))
+	assert.Equal(t, connect.CodeNotFound, connect.CodeOf(err))
+
+	health, err := h.Health(ctx, connect.NewRequest(&keyringv2.Empty{}))
+	require.NoError(t, err)
+	assert.True(t, health.Msg.GetHealthy())
+
+	d := &dealerHandler{c.leader()}
+	_, err = d.Replay(ctx, connect.NewRequest(&keyringv2.ReplayRequest{Ring: ring.GetId()}))
+	assert.Equal(t, connect.CodeUnauthenticated, connect.CodeOf(err), "a local call names no caller")
+	_, err = d.Contribute(ctx, connect.NewRequest(&keyringv2.Contribution{Round: "x"}))
+	assert.Equal(t, connect.CodeFailedPrecondition, connect.CodeOf(err))
+
+	require.NoError(t, c.srvs[0].Close())
+	_, err = h.Store(ctx, connect.NewRequest(&keyringv2.StoreRequest{Ref: ref("k")}))
+	assert.Equal(t, connect.CodeUnavailable, connect.CodeOf(err))
+	_, err = h.Delete(ctx, connect.NewRequest(&keyringv2.KeyRequest{Ref: ref("k")}))
+	assert.Equal(t, connect.CodeUnavailable, connect.CodeOf(err))
+	_, err = d.Contribute(ctx, connect.NewRequest(&keyringv2.Contribution{}))
+	assert.Equal(t, connect.CodeUnavailable, connect.CodeOf(err))
+	require.NoError(t, c.srvs[0].Close(), "closing twice is nothing")
+}
+
+func TestTheRingsOnOfferAreThoseThisNodeHolds(t *testing.T) {
+	c := newCluster(t, 2)
+	ring := c.awaitRing()
+	h := &keyringHandler{c.srvs[0]}
+
+	got, err := h.Rings(t.Context(), connect.NewRequest(&keyringv2.Empty{}))
+	require.NoError(t, err)
+	require.Len(t, got.Msg.GetRings(), 1)
+	r := got.Msg.GetRings()[0]
+	assert.Equal(t, ring.GetId(), r.GetId())
+	assert.EqualValues(t, 2, r.GetLive())
+	assert.GreaterOrEqual(t, r.GetAge(), int64(0))
+	assert.Equal(t, ring.GetPublic(), r.GetPublic())
+}
+
+func TestANewRingWhenTheRosterChanges(t *testing.T) {
+	c := newCluster(t, 2)
+	first := c.awaitRing()
+
+	c.grow()
+	second := c.awaitRing()
+	assert.Greater(t, second.GetEpoch(), first.GetEpoch())
+	assert.Len(t, second.GetMembers(), 3)
+	assert.EqualValues(t, 2, second.GetThreshold())
+
+	// Losing a member makes one over who is left.
+	c.stop(2)
+	third := c.awaitRing()
+	assert.Greater(t, third.GetEpoch(), second.GetEpoch())
+	assert.Len(t, third.GetMembers(), 2)
+}
+
+func TestANewRingWhenTheNewestAgesOut(t *testing.T) {
+	clock := newFakeClock()
+	c := newCluster(t, 2, WithRingEvery(time.Hour), withClock(clock))
+	first := c.awaitRing()
+
+	for range 5 {
+		require.NoError(t, c.leader().reconcile(t.Context()))
+	}
+	all, err := rings(c.leader().storage)
+	require.NoError(t, err)
+	require.Len(t, all, 1, "a young ring was replaced")
+
+	clock.advance(time.Hour)
+	var second *keyringv2.StoredRing
+	require.Eventually(t, func() bool {
+		all, err := rings(c.leader().storage)
+		if err != nil || len(all) == 0 || all[0].GetId() == first.GetId() {
+			return false
+		}
+		second = all[0]
+		return true
+	}, 30*time.Second, 20*time.Millisecond)
+	assert.Equal(t, first.GetMembers(), second.GetMembers(), "the same roster, so age made it")
+	assert.NotEqual(t, first.GetPublic(), second.GetPublic(), "a new ring is generated, never reshared")
+}
+
+func TestARingNoKeyUsesIsRetiredAndItsSharesDropped(t *testing.T) {
+	clock := newFakeClock()
+	c := newCluster(t, 2, WithRingEvery(time.Hour), WithMinInterval(0), withClock(clock))
+	first := c.awaitRing()
+	stored := storeKey(t, c.leader(), ref("cm", "domain"), first, newKey(t))
+
+	clock.advance(time.Hour)
+	require.Eventually(t, func() bool {
+		all, err := rings(c.leader().storage)
+		return err == nil && len(all) == 2
+	}, 30*time.Second, 20*time.Millisecond, "no second ring")
+
+	// The first ring is still in use, so it stays.
+	for range 3 {
+		require.NoError(t, c.leader().reconcile(t.Context()))
+	}
+	_, err := ring(c.leader().storage, first.GetId())
+	require.NoError(t, err, "a ring a key is encrypted to was retired")
+
+	_, err = (&keyringHandler{c.leader()}).Delete(t.Context(), connect.NewRequest(&keyringv2.KeyRequest{Ref: stored.GetNewest().GetRef()}))
+	require.NoError(t, err)
+	require.Eventually(t, func() bool {
+		gone, err := retired(c.leader().storage, first.GetId())
+		if err != nil || !gone {
+			return false
+		}
+		for _, s := range c.live() {
+			if _, err := s.local.Get(t.Context(), first.GetId()); err == nil {
+				return false
+			}
+		}
+		return true
+	}, 30*time.Second, 20*time.Millisecond, "the unused ring was not retired, or a member kept its share")
+	_, err = ring(c.leader().storage, first.GetId())
+	require.ErrorIs(t, err, ErrNotFound)
+}
+
+func TestALostShareIsRebuiltFromTheOtherMembers(t *testing.T) {
+	c := newCluster(t, 3)
+	ring := c.awaitRing()
+	lost := c.follower()
+	want, err := lost.local.Get(t.Context(), ring.GetId())
+	require.NoError(t, err)
+
+	require.NoError(t, lost.local.Delete(t.Context(), ring.GetId()))
+	require.Eventually(t, func() bool {
+		got, err := lost.local.Get(t.Context(), ring.GetId())
+		return err == nil && got.Value.IsEqual(want.Value)
+	}, 30*time.Second, 20*time.Millisecond, "the lost share was not rebuilt")
+}
+
+func TestReplayAnswersOnlyAMemberAboutItself(t *testing.T) {
+	c := newCluster(t, 2)
+	ring := c.awaitRing()
+	s := c.srvs[0]
+	other := c.srvs[1].self()
+
+	_, err := s.replay(ring.GetId(), other)
+	require.NoError(t, err)
+	_, err = s.replay(ring.GetId(), s.self())
+	require.ErrorContains(t, err, "never goes over the wire")
+	_, err = s.replay(ring.GetId(), "somebody-else")
+	require.ErrorContains(t, err, "not a member")
+	_, err = s.replay("no-such-ring", other)
+	require.ErrorIs(t, err, ErrNotFound)
+}
+
+func TestTheOptionsRefuseWhatTheyCannotUse(t *testing.T) {
+	for _, o := range []Option{WithMaxVersions(0), WithMinInterval(-1), WithRingEvery(-1), withReconcile(0)} {
+		_, err := resolve([]Option{o})
+		assert.Error(t, err)
+	}
+	o, err := resolve(nil)
+	require.NoError(t, err)
+	assert.Equal(t, defaultMaxVersions, o.maxVersions)
+	assert.Equal(t, defaultMinInterval, o.minInterval)
+	assert.Equal(t, defaultRingEvery, o.ringEvery)
+}
+
+func TestThresholdSurvivesLosingOne(t *testing.T) {
+	for n, want := range map[int]uint{1: 1, 2: 1, 3: 2, 4: 3, 5: 3, 7: 4} {
+		members := make([]string, n)
+		assert.Equal(t, want, thresholdFor(members), "%d members", n)
+	}
+}

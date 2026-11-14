@@ -1,0 +1,449 @@
+package keyring
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"path/filepath"
+	"slices"
+	"sync"
+	"time"
+
+	"github.com/libp2p/go-libp2p/core/host"
+	"github.com/libp2p/go-libp2p/core/peer"
+
+	"github.com/taubyte/tau/core/service"
+	"github.com/taubyte/tau/p2p/rpc"
+	"github.com/taubyte/tau/pkg/proto/codec"
+	"github.com/taubyte/tau/pkg/proto/gen/tau/keyring/v2/keyringv2connect"
+	"github.com/taubyte/tau/pkg/raft"
+)
+
+const (
+	defaultMaxVersions = 4
+	defaultMinInterval = time.Minute
+	defaultRingEvery   = 24 * time.Hour
+	defaultReconcile   = time.Minute
+	defaultSettle      = 2 * time.Second
+
+	// rosterPoll is how often the roster is read for a change worth a pass.
+	rosterPoll = time.Second
+
+	// callTimeout bounds one call to another member.
+	callTimeout = 10 * time.Second
+)
+
+// Config is the operator's configuration of a node's keyring.
+type Config struct {
+	// Key seals this node's shares on disk. It never leaves the node. Empty
+	// derives one from the node's identity, which sits beside the shares.
+	Key string `yaml:"key"`
+}
+
+var (
+	ErrNoRoot      = errors.New("keyring: no directory to keep this node's shares in")
+	ErrNoConsensus = errors.New("keyring: no raft groups to keep rings and keys in")
+	errClosed      = errors.New("keyring: closed")
+)
+
+// Roster is the keyring's nodes as this node sees them, itself included.
+type Roster interface {
+	Members() []peer.ID
+}
+
+// Option configures the keyring.
+type Option func(*options) error
+
+type options struct {
+	maxVersions int
+	minInterval time.Duration
+	ringEvery   time.Duration
+	reconcile   time.Duration
+	settle      time.Duration
+	roster      Roster
+	clock       Clock
+}
+
+// WithMaxVersions is how many versions of a stored key are kept; the oldest go.
+func WithMaxVersions(n int) Option {
+	return func(o *options) error {
+		if n < 1 {
+			return errors.New("a key keeps at least one version")
+		}
+		o.maxVersions = n
+		return nil
+	}
+}
+
+// WithMinInterval is the least time between two versions of a stored key. A store
+// inside it keeps nothing and answers with the newest version.
+func WithMinInterval(d time.Duration) Option {
+	return func(o *options) error {
+		if d < 0 {
+			return errors.New("a minimum interval cannot be negative")
+		}
+		o.minInterval = d
+		return nil
+	}
+}
+
+// WithRingEvery is how old the newest ring may get before the leader makes the
+// next one over the same roster. Zero leaves it to roster changes.
+func WithRingEvery(d time.Duration) Option {
+	return func(o *options) error {
+		if d < 0 {
+			return errors.New("a ring interval cannot be negative")
+		}
+		o.ringEvery = d
+		return nil
+	}
+}
+
+func withReconcile(d time.Duration) Option {
+	return func(o *options) error {
+		if d <= 0 {
+			return errors.New("a reconcile interval must be positive")
+		}
+		o.reconcile = d
+		return nil
+	}
+}
+
+func withSettle(d time.Duration) Option {
+	return func(o *options) error {
+		o.settle = d
+		return nil
+	}
+}
+
+func withRoster(r Roster) Option {
+	return func(o *options) error {
+		o.roster = r
+		return nil
+	}
+}
+
+func withClock(c Clock) Option {
+	return func(o *options) error {
+		o.clock = c
+		return nil
+	}
+}
+
+// New is the keyring, unstarted; Start builds it from its instance.
+func New(opts ...Option) service.Service { return &server{opts: opts} }
+
+type server struct {
+	opts []Option
+
+	host    host.Host
+	storage Storage
+	local   Local
+	nodes   Roster
+	clock   Clock
+
+	maxVersions int
+	minInterval time.Duration
+	ringEvery   time.Duration
+	reconcileEv time.Duration
+	settle      time.Duration
+
+	ctx    context.Context
+	cancel context.CancelFunc
+	wg     sync.WaitGroup
+	nudge  chan struct{}
+
+	lifecycle sync.Mutex
+	started   bool
+	closed    bool
+	server    *rpc.Server
+
+	mu         sync.Mutex
+	rounds     map[string]*round
+	lastRoster []string
+
+	// writing serialises the leader's versioned writes.
+	writing sync.Mutex
+
+	conns peers
+	owned []io.Closer
+}
+
+// Start runs the keyring on an instance: its rings and stored keys in the raft
+// group its instance opens, its shares under the instance's directory, its roster
+// the nodes discovery finds serving it.
+func (srv *server) Start(ctx context.Context, h service.Host) error {
+	var cfg Config
+	if err := h.Config(&cfg); err != nil {
+		return err
+	}
+	if h.Root() == "" {
+		return ErrNoRoot
+	}
+	groups, ok := service.Get[raft.Groups](h)
+	if !ok {
+		return ErrNoConsensus
+	}
+	o, err := resolve(append([]Option{withRoster(discovered{h})}, srv.opts...))
+	if err != nil {
+		return err
+	}
+	self := h.Peer().Host()
+	atRest, err := newAtRest(self, cfg.Key)
+	if err != nil {
+		return err
+	}
+	logger.Info(atRest.posture())
+	local, err := openShares(filepath.Join(h.Root(), Descriptor.Name), atRest, o.clock)
+	if err != nil {
+		return err
+	}
+	cluster, err := groups.Group(Namespace)
+	if err != nil {
+		local.Close()
+		return fmt.Errorf("keyring: opening its raft group: %w", err)
+	}
+	srv.assemble(self, raftStorage{cluster}, local, o)
+	if err := srv.serve(ctx); err != nil {
+		return err
+	}
+	h.Serve(Protocol, srv)
+	return nil
+}
+
+// resolve is the options applied over the defaults.
+func resolve(opts []Option) (options, error) {
+	o := options{
+		maxVersions: defaultMaxVersions,
+		minInterval: defaultMinInterval,
+		ringEvery:   defaultRingEvery,
+		reconcile:   defaultReconcile,
+		settle:      defaultSettle,
+		clock:       systemClock{},
+	}
+	for _, apply := range opts {
+		if err := apply(&o); err != nil {
+			return o, fmt.Errorf("keyring: %w", err)
+		}
+	}
+	return o, nil
+}
+
+// assemble builds the keyring over its storage and local shares. It starts nothing.
+func (srv *server) assemble(h host.Host, storage Storage, local Local, o options) {
+	if o.roster == nil {
+		o.roster = alone{h.ID()}
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	srv.host, srv.storage, srv.local, srv.nodes, srv.clock = h, storage, local, o.roster, o.clock
+	srv.maxVersions, srv.minInterval, srv.ringEvery, srv.reconcileEv, srv.settle = o.maxVersions, o.minInterval, o.ringEvery, o.reconcile, o.settle
+	srv.ctx, srv.cancel = ctx, cancel
+	srv.nudge = make(chan struct{}, 1)
+	srv.rounds = map[string]*round{}
+	srv.conns = peers{host: h, open: map[peer.ID]*rpc.Client{}}
+	srv.owned = []io.Closer{storage, local}
+}
+
+// serve listens and starts the upkeep: a pass every reconcile interval, and one
+// whenever the roster changes.
+func (srv *server) serve(ctx context.Context) error {
+	srv.lifecycle.Lock()
+	defer srv.lifecycle.Unlock()
+	switch {
+	case srv.closed:
+		return errClosed
+	case srv.started:
+		return errors.New("keyring: already started")
+	}
+	server, err := rpc.Listen(ctx, srv.host, Protocol, srv.mount())
+	if err != nil {
+		return fmt.Errorf("keyring: listen on %s: %w", Protocol, err)
+	}
+	srv.server, srv.started = server, true
+	srv.wg.Add(2)
+	go func() {
+		defer srv.wg.Done()
+		srv.reconcileLoop()
+	}()
+	go func() {
+		defer srv.wg.Done()
+		srv.watchRoster()
+	}()
+	return nil
+}
+
+// Close stops serving, waits for background work, and closes the storage and the
+// share store.
+func (srv *server) Close() error {
+	if srv.cancel == nil {
+		return nil
+	}
+	srv.cancel()
+	srv.lifecycle.Lock()
+	if srv.closed {
+		srv.lifecycle.Unlock()
+		return nil
+	}
+	srv.closed = true
+	srv.lifecycle.Unlock()
+	srv.wg.Wait()
+
+	var errs []error
+	if srv.server != nil {
+		errs = append(errs, srv.server.Close())
+	}
+	srv.conns.close()
+	for _, c := range srv.owned {
+		errs = append(errs, c.Close())
+	}
+	return errors.Join(errs...)
+}
+
+func (srv *server) closing() error {
+	srv.lifecycle.Lock()
+	defer srv.lifecycle.Unlock()
+	if srv.closed {
+		return errClosed
+	}
+	return nil
+}
+
+// background runs fn under the service's lifetime, so Close waits for it.
+func (srv *server) background(fn func()) {
+	srv.lifecycle.Lock()
+	if srv.closed {
+		srv.lifecycle.Unlock()
+		return
+	}
+	srv.wg.Add(1)
+	srv.lifecycle.Unlock()
+	go func() {
+		defer srv.wg.Done()
+		fn()
+	}()
+}
+
+// wake asks for a pass now, without blocking if one is owed already.
+func (srv *server) wake() {
+	select {
+	case srv.nudge <- struct{}{}:
+	default:
+	}
+}
+
+// wakeSoon runs a pass once the roster has had settle to show itself again.
+func (srv *server) wakeSoon() {
+	srv.background(func() {
+		select {
+		case <-srv.ctx.Done():
+		case <-time.After(srv.settle):
+			srv.wake()
+		}
+	})
+}
+
+func (srv *server) reconcileLoop() {
+	ticker := time.NewTicker(srv.reconcileEv)
+	defer ticker.Stop()
+	srv.wake()
+	for {
+		select {
+		case <-srv.ctx.Done():
+			return
+		case <-ticker.C:
+		case <-srv.nudge:
+		}
+		if err := srv.reconcile(srv.ctx); err != nil && srv.ctx.Err() == nil {
+			logger.Errorf("reconciling: %s", err)
+		}
+	}
+}
+
+// watchRoster wakes the upkeep when the roster changes, rather than leaving a new
+// member to wait out the reconcile interval.
+func (srv *server) watchRoster() {
+	last := srv.roster()
+	for {
+		select {
+		case <-srv.ctx.Done():
+			return
+		case <-time.After(rosterPoll):
+		}
+		if now := srv.roster(); !slices.Equal(now, last) {
+			last = now
+			srv.wake()
+		}
+	}
+}
+
+// roster is the keyring's nodes as this node sees them, itself included, sorted,
+// at most maxMembers.
+func (srv *server) roster() []string {
+	members := []string{srv.self()}
+	for _, p := range srv.nodes.Members() {
+		if s := p.String(); !slices.Contains(members, s) && len(members) < maxMembers {
+			members = append(members, s)
+		}
+	}
+	slices.Sort(members)
+	return members
+}
+
+func (srv *server) self() string { return srv.host.ID().String() }
+
+// discovered is the roster as discovery finds the nodes serving the keyring.
+type discovered struct{ h service.Host }
+
+func (d discovered) Members() []peer.ID { return service.Serving(d.h, Protocol) }
+
+// alone is a roster of this node only.
+type alone struct{ self peer.ID }
+
+func (a alone) Members() []peer.ID { return []peer.ID{a.self} }
+
+func (srv *server) keyringAt(to peer.ID) (keyringv2connect.KeyringServiceClient, error) {
+	c, err := srv.conns.get(to)
+	if err != nil {
+		return nil, err
+	}
+	return keyringv2connect.NewKeyringServiceClient(c.HTTP(), c.URL(), codec.Option()), nil
+}
+
+func (srv *server) dealerAt(to peer.ID) (keyringv2connect.DealerServiceClient, error) {
+	c, err := srv.conns.get(to)
+	if err != nil {
+		return nil, err
+	}
+	return keyringv2connect.NewDealerServiceClient(c.HTTP(), c.URL(), codec.Option()), nil
+}
+
+// peers holds one p2p/rpc client per member, opened on first use.
+type peers struct {
+	host host.Host
+	mu   sync.Mutex
+	open map[peer.ID]*rpc.Client
+}
+
+func (p *peers) get(to peer.ID) (*rpc.Client, error) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if c, ok := p.open[to]; ok {
+		return c, nil
+	}
+	c, err := rpc.NewClient(p.host, to, Protocol)
+	if err != nil {
+		return nil, err
+	}
+	p.open[to] = c
+	return c, nil
+}
+
+func (p *peers) close() {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	for id, c := range p.open {
+		c.Close()
+		delete(p.open, id)
+	}
+}

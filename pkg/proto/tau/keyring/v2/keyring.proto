@@ -1,0 +1,136 @@
+syntax = "proto3";
+
+// keyring makes rings and keeps the symmetric keys clients store in them.
+//
+// A RING is an asymmetric key the keyring's nodes make together by distributed
+// key generation: each holds one share of its private half, and none holds the
+// whole. A client makes its own symmetric key, encrypts it with a ring's public
+// half and stores it here; to use it again, it asks enough of the ring's members
+// for a partial decryption of the stored key and combines them itself.
+//
+// NO MESSAGE HERE CARRIES A SYMMETRIC KEY IN THE CLEAR, and the keyring never
+// holds a secret: a client keeps its secrets, encrypted with its key, in its own
+// store, in the Sealed format below.
+package tau.keyring.v2;
+
+message Empty {}
+
+// Ring is one ring as the answering node sees it.
+message Ring {
+  string id = 1;
+  uint64 epoch = 2;
+  // public is the ring's public half, compressed.
+  bytes public = 3;
+  uint32 threshold = 4;
+  // members are the peer ids holding a share, sorted.
+  repeated string members = 5;
+  // age is how long ago, in nanoseconds, the answering node stored its share;
+  // zero when it holds none.
+  int64 age = 6;
+  // live is how many of the members are in the answering node's roster.
+  uint32 live = 7;
+}
+
+// RingList is the rings the answering node holds a share of, newest first.
+message RingList {
+  repeated Ring rings = 1;
+}
+
+// KeyRef names a stored key: the client that owns it, and the key's name
+// within it, as path segments.
+message KeyRef {
+  string owner = 1;
+  repeated string name = 2;
+}
+
+// StoredKey is one version of a client's symmetric key, encrypted with a ring's
+// public half.
+message StoredKey {
+  KeyRef ref = 1;
+  uint64 version = 2;
+  string ring = 3;
+  // r and encrypted are the key encrypted to the ring: pkg/secrets/tdh's
+  // Wrapping.
+  bytes r = 4;
+  bytes encrypted = 5;
+  // stored_at is when it was stored, in unix nanoseconds on the leader's clock.
+  int64 stored_at = 6;
+}
+
+message StoreRequest {
+  KeyRef ref = 1;
+  string ring = 2;
+  bytes r = 3;
+  bytes encrypted = 4;
+}
+
+// Stored is a key's newest version after a Store: the one just stored, or,
+// when the newest was stored less than the keyring's minimum time before, that
+// one, which the client then uses instead of its own.
+message Stored {
+  StoredKey newest = 1;
+  bool stored = 2;
+}
+
+// KeyRequest names one version of a key; version 0 is its newest.
+message KeyRequest {
+  KeyRef ref = 1;
+  uint64 version = 2;
+}
+
+// PartialDecryption is one member's partial decryption of a stored key, made
+// with its share.
+message PartialDecryption {
+  bytes id = 1;
+  bytes d = 2;
+}
+
+// HealthState is whether the keyring's raft group has a leader, as the
+// answering node sees it.
+message HealthState {
+  bool healthy = 1;
+}
+
+// KeyringService answers tau nodes only, over p2p. Partial is computed against a
+// stored key the request names, never against bytes a caller supplies.
+service KeyringService {
+  rpc Rings(Empty) returns (RingList);
+  rpc Store(StoreRequest) returns (Stored);
+  rpc Key(KeyRequest) returns (StoredKey);
+  rpc Partial(KeyRequest) returns (PartialDecryption);
+  // Delete removes one version of a key, or every version when version is 0.
+  rpc Delete(KeyRequest) returns (Empty);
+  rpc Health(Empty) returns (HealthState);
+}
+
+// Contribution is one dealer's part of a ring's round, addressed to one member.
+message Contribution {
+  string round = 1;
+  uint64 epoch = 2;
+  string from = 3;
+  repeated string members = 4;
+  repeated bytes commitment = 5;
+  bytes share_id = 6;
+  bytes share_value = 7;
+}
+
+message ReplayRequest {
+  string ring = 1;
+}
+
+// DealerService is how members make a ring together and repair a lost share.
+// Replay answers only the authenticated caller's own contribution.
+service DealerService {
+  rpc Contribute(Contribution) returns (Empty);
+  rpc Replay(ReplayRequest) returns (Contribution);
+}
+
+// Sealed is a client's secret as the client keeps it in its own store: the
+// key, version and ring it was encrypted under, and the AES-GCM ciphertext.
+message Sealed {
+  KeyRef key = 1;
+  uint64 version = 2;
+  string ring = 3;
+  bytes nonce = 4;
+  bytes ciphertext = 5;
+}

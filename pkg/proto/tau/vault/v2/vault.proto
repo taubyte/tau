@@ -1,0 +1,78 @@
+syntax = "proto3";
+
+// vault keeps developers' secrets, per project environment: what a project's
+// model, database and stream credentials name.
+//
+// The vault is a keyring client like any other service. It encrypts each project
+// environment's secrets with that environment's own symmetric key, which it
+// stores in a ring of the keyring, and keeps them in its own store. It answers
+// tau nodes only: control forwards developers' writes, and workers read.
+package tau.vault.v2;
+
+message Empty {}
+
+// Ref names one secret.
+message Ref {
+  string project = 1;
+  string environment = 2;
+  string name = 3;
+}
+
+message SetRequest {
+  Ref ref = 1;
+  bytes value = 2;
+}
+
+// Secret is a secret's value; found is false when no such secret is set.
+message Secret {
+  bool found = 1;
+  bytes value = 2;
+}
+
+// Scope names one project environment.
+message Scope {
+  string project = 1;
+  string environment = 2;
+}
+
+message Names {
+  repeated string names = 1;
+}
+
+// VaultService answers tau nodes only, over p2p.
+service VaultService {
+  rpc Set(SetRequest) returns (Empty);
+  // Get sent with a session's header binds the secret to that session: the vault
+  // names it on the session's stream, once, when it is set again or deleted,
+  // here or by a merge from another vault node.
+  rpc Get(Ref) returns (Secret);
+  rpc List(Scope) returns (Names);
+  rpc Delete(Ref) returns (Empty);
+  // Watch is a session a reader binds the secrets it caches to. The stream opens
+  // with the session and beats while nothing changes, so a reader can tell a
+  // quiet vault from a gone one.
+  rpc Watch(WatchRequest) returns (stream WatchEvent);
+}
+
+message WatchRequest {}
+
+message WatchEvent {
+  oneof event {
+    WatchReady ready = 1;
+    WatchChanged changed = 2;
+    WatchBeat beat = 3;
+  }
+}
+
+// WatchReady opens a session: its id, and how often it beats.
+message WatchReady {
+  string session = 1;
+  uint32 beat_ms = 2;
+}
+
+// WatchChanged is secrets that were set again or deleted. Each is released.
+message WatchChanged {
+  repeated Ref refs = 1;
+}
+
+message WatchBeat {}

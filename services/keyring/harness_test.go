@@ -1,0 +1,268 @@
+package keyring
+
+import (
+	"context"
+	"slices"
+	"sync"
+	"testing"
+	"time"
+
+	"connectrpc.com/connect"
+	"github.com/libp2p/go-libp2p/core/peer"
+	"github.com/libp2p/go-libp2p/core/protocol"
+	"github.com/stretchr/testify/require"
+
+	"github.com/taubyte/tau/core/service"
+	"github.com/taubyte/tau/p2p/discovery"
+	taupeer "github.com/taubyte/tau/p2p/peer"
+	"github.com/taubyte/tau/p2p/peer/peertest"
+	"github.com/taubyte/tau/p2p/rpc"
+	keyringv2 "github.com/taubyte/tau/pkg/proto/gen/tau/keyring/v2"
+	"github.com/taubyte/tau/pkg/raft"
+	"github.com/taubyte/tau/pkg/secrets/tdh"
+)
+
+// quickRaft is raft timed for nodes one process apart.
+var quickRaft = raft.Timing{
+	Timeouts: raft.TimeoutConfig{
+		HeartbeatTimeout:   50 * time.Millisecond,
+		ElectionTimeout:    50 * time.Millisecond,
+		CommitTimeout:      25 * time.Millisecond,
+		LeaderLeaseTimeout: 25 * time.Millisecond,
+		SnapshotInterval:   time.Minute,
+		SnapshotThreshold:  1000,
+	},
+	BootstrapTimeout: 200 * time.Millisecond,
+}
+
+// groupsOn opens real raft groups on a test's node.
+type groupsOn struct{ node taupeer.Node }
+
+func (g groupsOn) Group(namespace string, opts ...raft.Option) (raft.Cluster, error) {
+	return raft.New(g.node, namespace, append(quickRaft.Options(), opts...)...)
+}
+
+// machine is an instance the keyring runs on.
+type machine struct {
+	taupeer.Node
+	*service.Served
+	root    string
+	config  func(into any) error
+	running []service.Running
+}
+
+func (m *machine) Peer() taupeer.Node         { return m.Node }
+func (m *machine) Running() []service.Running { return m.running }
+func (m *machine) Root() string               { return m.root }
+func (*machine) Cloud() string                { return "keyring-test" }
+func (*machine) Region() string               { return "" }
+func (*machine) Now() time.Time               { return time.Now() }
+func (m *machine) Config(into any) error {
+	if m.config != nil {
+		return m.config(into)
+	}
+	return nil
+}
+
+var _ service.Host = (*machine)(nil)
+
+// fleet is the keyring's nodes in a test: who runs it, as each one's roster and
+// discovery see it.
+type fleet struct {
+	mu      sync.Mutex
+	running []peer.ID
+}
+
+func (f *fleet) Members() []peer.ID {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return slices.Clone(f.running)
+}
+
+func (f *fleet) Find(protocol.ID) discovery.Resolver { return discovery.Static(f.Members()...) }
+
+func (f *fleet) add(id peer.ID) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.running = append(f.running, id)
+}
+
+func (f *fleet) remove(id peer.ID) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.running = slices.DeleteFunc(f.running, func(p peer.ID) bool { return p == id })
+}
+
+// fakeClock is a clock a test moves by hand.
+type fakeClock struct {
+	mu sync.Mutex
+	at time.Time
+}
+
+func newFakeClock() *fakeClock { return &fakeClock{at: time.Unix(1_700_000_000, 0)} }
+
+func (c *fakeClock) Now() time.Time {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.at
+}
+
+func (c *fakeClock) advance(d time.Duration) {
+	c.mu.Lock()
+	c.at = c.at.Add(d)
+	c.mu.Unlock()
+}
+
+// cluster is n keyring nodes on one mock network.
+type cluster struct {
+	t     *testing.T
+	mn    *taupeer.Mocknet
+	fleet *fleet
+	opts  []Option
+	nodes []*machine
+	srvs  []*server
+}
+
+func newCluster(t *testing.T, n int, opts ...Option) *cluster {
+	t.Helper()
+	c := &cluster{t: t, mn: peertest.Net(t), fleet: &fleet{}, opts: opts}
+	for range n {
+		c.grow()
+	}
+	return c
+}
+
+// grow starts the keyring on one more node.
+func (c *cluster) grow() *server {
+	c.t.Helper()
+	p := c.mn.Mock(c.t.Context())
+	c.t.Cleanup(p.Close)
+	require.NoError(c.t, c.mn.LinkAll())
+	for _, other := range c.nodes {
+		require.NoError(c.t, p.Host().Connect(c.t.Context(), other.Host().Peerstore().PeerInfo(other.ID())))
+	}
+	m := &machine{Node: p, root: c.t.TempDir()}
+	m.Served = service.NewServed(p.ID(), c.fleet, rpc.Retry{For: 50 * time.Millisecond})
+	m.running = []service.Running{{Service: groupsOn{p}}}
+	opts := append([]Option{withRoster(c.fleet), withReconcile(30 * time.Millisecond), withSettle(20 * time.Millisecond)}, c.opts...)
+	s := New(opts...)
+	c.fleet.add(p.ID())
+	require.NoError(c.t, s.Start(c.t.Context(), m))
+	c.t.Cleanup(func() { s.Close() })
+	c.nodes = append(c.nodes, m)
+	c.srvs = append(c.srvs, s.(*server))
+	return s.(*server)
+}
+
+// stop takes node i out for good.
+func (c *cluster) stop(i int) {
+	c.t.Helper()
+	c.fleet.remove(c.nodes[i].ID())
+	require.NoError(c.t, c.srvs[i].Close())
+}
+
+func (c *cluster) live() []*server {
+	var out []*server
+	for _, s := range c.srvs {
+		if s.closing() == nil {
+			out = append(out, s)
+		}
+	}
+	return out
+}
+
+// leader is the live node leading the keyring's storage.
+func (c *cluster) leader() *server {
+	c.t.Helper()
+	var leader *server
+	require.Eventually(c.t, func() bool {
+		for _, s := range c.live() {
+			if s.storage.Leading() {
+				leader = s
+				return true
+			}
+		}
+		return false
+	}, 30*time.Second, 10*time.Millisecond, "no keyring node leads")
+	return leader
+}
+
+// follower is a live node that does not lead.
+func (c *cluster) follower() *server {
+	c.t.Helper()
+	leader := c.leader()
+	for _, s := range c.live() {
+		if s != leader {
+			return s
+		}
+	}
+	c.t.Fatal("no follower")
+	return nil
+}
+
+// awaitRing waits for a ring over every live node that every live node holds a
+// share of, and returns it.
+func (c *cluster) awaitRing() *keyringv2.StoredRing {
+	c.t.Helper()
+	var newest *keyringv2.StoredRing
+	require.Eventually(c.t, func() bool {
+		live := c.live()
+		for _, s := range live {
+			all, err := rings(s.storage)
+			if err != nil || len(all) == 0 || len(all[0].GetMembers()) != len(live) {
+				return false
+			}
+			if newest != nil && all[0].GetId() != newest.GetId() {
+				newest = nil
+				return false
+			}
+			newest = all[0]
+			if _, err := s.local.Get(c.t.Context(), newest.GetId()); err != nil {
+				return false
+			}
+		}
+		return newest != nil
+	}, 60*time.Second, 20*time.Millisecond, "the keyring never settled on a ring over its nodes")
+	return newest
+}
+
+func ref(name ...string) *keyringv2.KeyRef {
+	return &keyringv2.KeyRef{Owner: "test", Name: name}
+}
+
+// aad binds a test's key to where it is stored, as pkg/secrets does.
+func aad(r *keyringv2.KeyRef, ring string) []byte {
+	return []byte(keyDir(r) + ring)
+}
+
+// storeKey encrypts key to ring and stores it through s.
+func storeKey(t *testing.T, s *server, r *keyringv2.KeyRef, ring *keyringv2.StoredRing, key []byte) *keyringv2.Stored {
+	t.Helper()
+	public, err := publicOf(ring)
+	require.NoError(t, err)
+	w, err := tdh.Wrap(public, key, aad(r, ring.GetId()))
+	require.NoError(t, err)
+	res, err := (&keyringHandler{s}).Store(t.Context(), connect.NewRequest(&keyringv2.StoreRequest{Ref: r, Ring: ring.GetId(), R: w.R, Encrypted: w.WrappedDEK}))
+	require.NoError(t, err)
+	return res.Msg
+}
+
+// openKey combines a threshold of partials from ring's members into the key.
+func openKey(ctx context.Context, c *cluster, k *keyringv2.StoredKey, ring *keyringv2.StoredRing) ([]byte, error) {
+	var partials []*tdh.Partial
+	for _, s := range c.live() {
+		if uint32(len(partials)) == ring.GetThreshold() {
+			break
+		}
+		p, err := (&keyringHandler{s}).Partial(ctx, connect.NewRequest(&keyringv2.KeyRequest{Ref: k.GetRef(), Version: k.GetVersion()}))
+		if err != nil {
+			continue
+		}
+		partials = append(partials, &tdh.Partial{ID: p.Msg.GetId(), D: p.Msg.GetD()})
+	}
+	public, err := publicOf(ring)
+	if err != nil {
+		return nil, err
+	}
+	return tdh.Unwrap(&tdh.Wrapping{R: k.GetR(), WrappedDEK: k.GetEncrypted()}, public, partials, uint(ring.GetThreshold()), aad(k.GetRef(), ring.GetId()))
+}
