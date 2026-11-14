@@ -2,13 +2,11 @@ package keyring
 
 import (
 	"context"
-	"slices"
 	"sync"
 	"testing"
 	"time"
 
 	"connectrpc.com/connect"
-	"github.com/libp2p/go-libp2p/core/peer"
 	"github.com/libp2p/go-libp2p/core/protocol"
 	"github.com/stretchr/testify/require"
 
@@ -66,31 +64,34 @@ func (m *machine) Config(into any) error {
 
 var _ service.Host = (*machine)(nil)
 
-// fleet is the keyring's nodes in a test: who runs it, as each one's roster and
-// discovery see it.
-type fleet struct {
-	mu      sync.Mutex
-	running []peer.ID
+// p2pFinder finds the nodes serving a protocol by libp2p discovery, as an instance
+// does: identify for the peers a node is connected to.
+type p2pFinder struct {
+	node taupeer.Node
+	mu   sync.Mutex
+	by   map[protocol.ID]*discovery.Discovery
 }
 
-func (f *fleet) Members() []peer.ID {
+func (f *p2pFinder) Find(id protocol.ID) discovery.Resolver {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	return slices.Clone(f.running)
+	if d, ok := f.by[id]; ok {
+		return d
+	}
+	d, err := discovery.New(f.node.Context(), f.node.Host(), id)
+	if err != nil {
+		return discovery.Static()
+	}
+	f.by[id] = d
+	return d
 }
 
-func (f *fleet) Find(protocol.ID) discovery.Resolver { return discovery.Static(f.Members()...) }
-
-func (f *fleet) add(id peer.ID) {
+func (f *p2pFinder) Close() {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	f.running = append(f.running, id)
-}
-
-func (f *fleet) remove(id peer.ID) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	f.running = slices.DeleteFunc(f.running, func(p peer.ID) bool { return p == id })
+	for _, d := range f.by {
+		d.Close()
+	}
 }
 
 // fakeClock is a clock a test moves by hand.
@@ -117,7 +118,6 @@ func (c *fakeClock) advance(d time.Duration) {
 type cluster struct {
 	t     *testing.T
 	mn    *taupeer.Mocknet
-	fleet *fleet
 	opts  []Option
 	nodes []*machine
 	srvs  []*server
@@ -125,7 +125,7 @@ type cluster struct {
 
 func newCluster(t *testing.T, n int, opts ...Option) *cluster {
 	t.Helper()
-	c := &cluster{t: t, mn: peertest.Net(t), fleet: &fleet{}, opts: opts}
+	c := &cluster{t: t, mn: peertest.Net(t), opts: opts}
 	for range n {
 		c.grow()
 	}
@@ -141,24 +141,24 @@ func (c *cluster) grow() *server {
 	for _, other := range c.nodes {
 		require.NoError(c.t, p.Host().Connect(c.t.Context(), other.Host().Peerstore().PeerInfo(other.ID())))
 	}
+	finder := &p2pFinder{node: p, by: map[protocol.ID]*discovery.Discovery{}}
+	c.t.Cleanup(finder.Close)
 	m := &machine{Node: p, root: c.t.TempDir()}
-	m.Served = service.NewServed(p.ID(), c.fleet, rpc.Retry{For: 50 * time.Millisecond})
+	m.Served = service.NewServed(p.ID(), finder, rpc.Retry{For: 50 * time.Millisecond})
 	m.running = []service.Running{{Service: groupsOn{p}}}
-	opts := append([]Option{withRoster(c.fleet), withReconcile(30 * time.Millisecond), withSettle(20 * time.Millisecond)}, c.opts...)
+	opts := append([]Option{withReconcile(30 * time.Millisecond), withSettle(20 * time.Millisecond)}, c.opts...)
 	s := New(opts...)
 	require.NoError(c.t, s.Start(c.t.Context(), m))
 	c.t.Cleanup(func() { s.Close() })
-	// Discovery names a node once it serves the keyring, not before.
-	c.fleet.add(p.ID())
 	c.nodes = append(c.nodes, m)
 	c.srvs = append(c.srvs, s.(*server))
 	return s.(*server)
 }
 
-// stop takes node i out for good.
+// stop takes node i out for good: its keyring stops serving, so the others'
+// discovery no longer finds it.
 func (c *cluster) stop(i int) {
 	c.t.Helper()
-	c.fleet.remove(c.nodes[i].ID())
 	require.NoError(c.t, c.srvs[i].Close())
 }
 

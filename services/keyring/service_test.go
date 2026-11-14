@@ -10,6 +10,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	keyringv2 "github.com/taubyte/tau/pkg/proto/gen/tau/keyring/v2"
+	"github.com/taubyte/tau/pkg/secrets/tdh"
 )
 
 func newKey(t *testing.T) []byte {
@@ -276,6 +277,55 @@ func TestARingNoKeyUsesIsRetiredAndItsSharesDropped(t *testing.T) {
 	}, 30*time.Second, 20*time.Millisecond, "the unused ring was not retired, or a member kept its share")
 	_, err = ring(c.leader().storage, first.GetId())
 	require.ErrorIs(t, err, ErrNotFound)
+
+	// And nothing is stored to it any more: a client offered it before it went
+	// picks another.
+	public, err := publicOf(first)
+	require.NoError(t, err)
+	w, err := tdh.Wrap(public, newKey(t), aad(ref("late"), first.GetId()))
+	require.NoError(t, err)
+	_, err = (&keyringHandler{c.leader()}).Store(t.Context(), connect.NewRequest(&keyringv2.StoreRequest{Ref: ref("late"), Ring: first.GetId(), R: w.R, Encrypted: w.WrappedDEK}))
+	assert.Equal(t, connect.CodeNotFound, connect.CodeOf(err))
+}
+
+func TestARoundNeverRecordedIsRetiredAndItsSharesDropped(t *testing.T) {
+	clock := newFakeClock()
+	c := newCluster(t, 1, withClock(clock))
+	ring := c.awaitRing()
+	leader := c.leader()
+	ctx := t.Context()
+
+	// The state a leader that lost the role mid-round leaves: a round on record, and
+	// a share of it on a member.
+	share, err := leader.local.Get(ctx, ring.GetId())
+	require.NoError(t, err)
+	require.NoError(t, leader.local.Put(ctx, "orphan", share))
+	started, err := (&keyringv2.StoredRound{Id: "orphan", Epoch: 99, Members: []string{leader.self()}, StartedAt: clock.Now().UnixNano()}).MarshalVT()
+	require.NoError(t, err)
+	require.NoError(t, leader.storage.Write(Write{Key: roundPrefix + "orphan", Value: started}))
+
+	// Young, it may yet finish.
+	require.NoError(t, leader.reconcile(ctx))
+	gone, err := retired(leader.storage, "orphan")
+	require.NoError(t, err)
+	require.False(t, gone, "a round still within its time was retired")
+
+	clock.advance(2 * roundTimeout)
+	require.Eventually(t, func() bool {
+		gone, err := retired(leader.storage, "orphan")
+		if err != nil || !gone {
+			return false
+		}
+		_, err = leader.local.Get(ctx, "orphan")
+		return err != nil
+	}, 30*time.Second, 20*time.Millisecond, "an abandoned round was not retired, or its share kept")
+	keys, err := leader.storage.Keys(roundPrefix)
+	require.NoError(t, err)
+	assert.Empty(t, keys, "the round's record was not cleared")
+
+	// A round record that does not decode is reported, never acted on.
+	require.NoError(t, leader.storage.Write(Write{Key: roundPrefix + "garbled", Value: []byte{0xff, 0xff}}))
+	require.Error(t, leader.abandon())
 }
 
 func TestALostShareIsRebuiltFromTheOtherMembers(t *testing.T) {

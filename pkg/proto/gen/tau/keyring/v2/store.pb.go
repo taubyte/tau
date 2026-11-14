@@ -171,6 +171,78 @@ func (x *StoredShare) GetStoredAt() int64 {
 	return 0
 }
 
+// StoredRound is a round the leader started and has not recorded as a ring yet:
+// what lets a later leader tell a round that never finished, and retire it so its
+// members drop whatever shares they made. started_at is unix nanoseconds on the
+// leader's clock.
+type StoredRound struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Id            string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	Epoch         uint64                 `protobuf:"varint,2,opt,name=epoch,proto3" json:"epoch,omitempty"`
+	Members       []string               `protobuf:"bytes,3,rep,name=members,proto3" json:"members,omitempty"`
+	StartedAt     int64                  `protobuf:"varint,4,opt,name=started_at,json=startedAt,proto3" json:"started_at,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *StoredRound) Reset() {
+	*x = StoredRound{}
+	mi := &file_tau_keyring_v2_store_proto_msgTypes[2]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *StoredRound) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*StoredRound) ProtoMessage() {}
+
+func (x *StoredRound) ProtoReflect() protoreflect.Message {
+	mi := &file_tau_keyring_v2_store_proto_msgTypes[2]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use StoredRound.ProtoReflect.Descriptor instead.
+func (*StoredRound) Descriptor() ([]byte, []int) {
+	return file_tau_keyring_v2_store_proto_rawDescGZIP(), []int{2}
+}
+
+func (x *StoredRound) GetId() string {
+	if x != nil {
+		return x.Id
+	}
+	return ""
+}
+
+func (x *StoredRound) GetEpoch() uint64 {
+	if x != nil {
+		return x.Epoch
+	}
+	return 0
+}
+
+func (x *StoredRound) GetMembers() []string {
+	if x != nil {
+		return x.Members
+	}
+	return nil
+}
+
+func (x *StoredRound) GetStartedAt() int64 {
+	if x != nil {
+		return x.StartedAt
+	}
+	return 0
+}
+
 var File_tau_keyring_v2_store_proto protoreflect.FileDescriptor
 
 const file_tau_keyring_v2_store_proto_rawDesc = "" +
@@ -187,7 +259,13 @@ const file_tau_keyring_v2_store_proto_rawDesc = "" +
 	"\vStoredShare\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\fR\x02id\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\fR\x05value\x12\x1b\n" +
-	"\tstored_at\x18\x03 \x01(\x03R\bstoredAtB\xb9\x01\n" +
+	"\tstored_at\x18\x03 \x01(\x03R\bstoredAt\"l\n" +
+	"\vStoredRound\x12\x0e\n" +
+	"\x02id\x18\x01 \x01(\tR\x02id\x12\x14\n" +
+	"\x05epoch\x18\x02 \x01(\x04R\x05epoch\x12\x18\n" +
+	"\amembers\x18\x03 \x03(\tR\amembers\x12\x1d\n" +
+	"\n" +
+	"started_at\x18\x04 \x01(\x03R\tstartedAtB\xb9\x01\n" +
 	"\x12com.tau.keyring.v2B\n" +
 	"StoreProtoP\x01Z=github.com/taubyte/tau/pkg/proto/gen/tau/keyring/v2;keyringv2\xa2\x02\x03TKX\xaa\x02\x0eTau.Keyring.V2\xca\x02\x0eTau\\Keyring\\V2\xe2\x02\x1aTau\\Keyring\\V2\\GPBMetadata\xea\x02\x10Tau::Keyring::V2b\x06proto3"
 
@@ -203,10 +281,11 @@ func file_tau_keyring_v2_store_proto_rawDescGZIP() []byte {
 	return file_tau_keyring_v2_store_proto_rawDescData
 }
 
-var file_tau_keyring_v2_store_proto_msgTypes = make([]protoimpl.MessageInfo, 2)
+var file_tau_keyring_v2_store_proto_msgTypes = make([]protoimpl.MessageInfo, 3)
 var file_tau_keyring_v2_store_proto_goTypes = []any{
 	(*StoredRing)(nil),  // 0: tau.keyring.v2.StoredRing
 	(*StoredShare)(nil), // 1: tau.keyring.v2.StoredShare
+	(*StoredRound)(nil), // 2: tau.keyring.v2.StoredRound
 }
 var file_tau_keyring_v2_store_proto_depIdxs = []int32{
 	0, // [0:0] is the sub-list for method output_type
@@ -227,7 +306,7 @@ func file_tau_keyring_v2_store_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_tau_keyring_v2_store_proto_rawDesc), len(file_tau_keyring_v2_store_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   2,
+			NumMessages:   3,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

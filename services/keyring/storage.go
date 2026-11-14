@@ -79,6 +79,7 @@ func (s raftStorage) Close() error { return s.cluster.Close() }
 // own prefix, and lists them back without one.
 const (
 	ringPrefix    = "rings/"
+	roundPrefix   = "rounds/"
 	retiredPrefix = "retired/"
 	keyPrefix     = "keys/"
 	epochKey      = "epoch"

@@ -65,8 +65,8 @@ func thresholdFor(members []string) uint {
 	return uint(majority)
 }
 
-// generateRing runs one round at epoch over members, waits for it, and records the
-// ring. Only the leader calls it.
+// generateRing runs a round the leader has recorded as started, waits for it, and
+// records the ring in the same write that clears the round. Only the leader calls it.
 func (srv *server) generateRing(ctx context.Context, epoch uint64, members []string) (*keyringv2.StoredRing, error) {
 	r, err := srv.joinRound(ctx, roundID(epoch, members), epoch, members)
 	if err != nil {
@@ -84,7 +84,7 @@ func (srv *server) generateRing(ctx context.Context, epoch uint64, members []str
 	if err != nil {
 		return nil, err
 	}
-	if err := srv.storage.Write(Write{Key: ringPrefix + r.id, Value: data}); err != nil {
+	if err := srv.storage.Write(Write{Key: ringPrefix + r.id, Value: data}, Write{Key: roundPrefix + r.id, Delete: true}); err != nil {
 		return nil, fmt.Errorf("recording ring %s: %w", r.id, err)
 	}
 	return record, nil

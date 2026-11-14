@@ -21,3 +21,14 @@ message StoredShare {
   bytes value = 2;
   int64 stored_at = 3;
 }
+
+// StoredRound is a round the leader started and has not recorded as a ring yet:
+// what lets a later leader tell a round that never finished, and retire it so its
+// members drop whatever shares they made. started_at is unix nanoseconds on the
+// leader's clock.
+message StoredRound {
+  string id = 1;
+  uint64 epoch = 2;
+  repeated string members = 3;
+  int64 started_at = 4;
+}

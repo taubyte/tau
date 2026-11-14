@@ -25,13 +25,14 @@ func (srv *server) store(req *keyringv2.StoreRequest) (*keyringv2.Stored, error)
 	if len(req.GetR()) == 0 || len(req.GetEncrypted()) == 0 {
 		return nil, fmt.Errorf("%w: a stored key needs its encryption", ErrInvalidRef)
 	}
-	if _, err := ring(srv.storage, req.GetRing()); err != nil {
-		return nil, err
-	}
-
 	srv.writing.Lock()
 	defer srv.writing.Unlock()
 	if err := srv.storage.Sync(); err != nil {
+		return nil, err
+	}
+	// Under the lock retire takes, so the ring cannot be judged unused between this
+	// check and the write.
+	if _, err := ring(srv.storage, req.GetRing()); err != nil {
 		return nil, err
 	}
 	all, err := versions(srv.storage, ref)
@@ -79,6 +80,9 @@ func (srv *server) remove(ref *keyringv2.KeyRef, v uint64) error {
 	defer srv.writing.Unlock()
 	if v != 0 {
 		return srv.storage.Write(Write{Key: versionPath(ref, v), Delete: true})
+	}
+	if err := srv.storage.Sync(); err != nil {
+		return err
 	}
 	all, err := versions(srv.storage, ref)
 	if err != nil || len(all) == 0 {

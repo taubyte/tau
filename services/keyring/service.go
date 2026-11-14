@@ -47,11 +47,6 @@ var (
 	errClosed      = errors.New("keyring: closed")
 )
 
-// Roster is the keyring's nodes as this node sees them, itself included.
-type Roster interface {
-	Members() []peer.ID
-}
-
 // Option configures the keyring.
 type Option func(*options) error
 
@@ -61,7 +56,6 @@ type options struct {
 	ringEvery   time.Duration
 	reconcile   time.Duration
 	settle      time.Duration
-	roster      Roster
 	clock       Clock
 }
 
@@ -117,13 +111,6 @@ func withSettle(d time.Duration) Option {
 	}
 }
 
-func withRoster(r Roster) Option {
-	return func(o *options) error {
-		o.roster = r
-		return nil
-	}
-}
-
 func withClock(c Clock) Option {
 	return func(o *options) error {
 		o.clock = c
@@ -137,11 +124,11 @@ func New(opts ...Option) service.Service { return &server{opts: opts} }
 type server struct {
 	opts []Option
 
-	host    host.Host
-	storage Storage
-	local   Local
-	nodes   Roster
-	clock   Clock
+	host     host.Host
+	instance service.Host
+	storage  Storage
+	local    Local
+	clock    Clock
 
 	maxVersions int
 	minInterval time.Duration
@@ -185,7 +172,7 @@ func (srv *server) Start(ctx context.Context, h service.Host) error {
 	if !ok {
 		return ErrNoConsensus
 	}
-	o, err := resolve(append([]Option{withRoster(discovered{h})}, srv.opts...))
+	o, err := resolve(srv.opts)
 	if err != nil {
 		return err
 	}
@@ -204,7 +191,7 @@ func (srv *server) Start(ctx context.Context, h service.Host) error {
 		local.Close()
 		return fmt.Errorf("keyring: opening its raft group: %w", err)
 	}
-	srv.assemble(self, raftStorage{cluster}, local, o)
+	srv.assemble(h, raftStorage{cluster}, local, o)
 	if err := srv.serve(ctx); err != nil {
 		return err
 	}
@@ -231,17 +218,14 @@ func resolve(opts []Option) (options, error) {
 }
 
 // assemble builds the keyring over its storage and local shares. It starts nothing.
-func (srv *server) assemble(h host.Host, storage Storage, local Local, o options) {
-	if o.roster == nil {
-		o.roster = alone{h.ID()}
-	}
+func (srv *server) assemble(h service.Host, storage Storage, local Local, o options) {
 	ctx, cancel := context.WithCancel(context.Background())
-	srv.host, srv.storage, srv.local, srv.nodes, srv.clock = h, storage, local, o.roster, o.clock
+	srv.host, srv.instance, srv.storage, srv.local, srv.clock = h.Peer().Host(), h, storage, local, o.clock
 	srv.maxVersions, srv.minInterval, srv.ringEvery, srv.reconcileEv, srv.settle = o.maxVersions, o.minInterval, o.ringEvery, o.reconcile, o.settle
 	srv.ctx, srv.cancel = ctx, cancel
 	srv.nudge = make(chan struct{}, 1)
 	srv.rounds = map[string]*round{}
-	srv.conns = peers{host: h, open: map[peer.ID]*rpc.Client{}}
+	srv.conns = peers{host: srv.host, open: map[peer.ID]*rpc.Client{}}
 	srv.owned = []io.Closer{storage, local}
 }
 
@@ -377,11 +361,11 @@ func (srv *server) watchRoster() {
 	}
 }
 
-// roster is the keyring's nodes as this node sees them, itself included, sorted,
-// at most maxMembers.
+// roster is the keyring's nodes as libp2p discovery finds them serving it, this node
+// included, sorted, at most maxMembers.
 func (srv *server) roster() []string {
 	members := []string{srv.self()}
-	for _, p := range srv.nodes.Members() {
+	for _, p := range service.Serving(srv.instance, Protocol) {
 		if s := p.String(); !slices.Contains(members, s) && len(members) < maxMembers {
 			members = append(members, s)
 		}
@@ -391,16 +375,6 @@ func (srv *server) roster() []string {
 }
 
 func (srv *server) self() string { return srv.host.ID().String() }
-
-// discovered is the roster as discovery finds the nodes serving the keyring.
-type discovered struct{ h service.Host }
-
-func (d discovered) Members() []peer.ID { return service.Serving(d.h, Protocol) }
-
-// alone is a roster of this node only.
-type alone struct{ self peer.ID }
-
-func (a alone) Members() []peer.ID { return []peer.ID{a.self} }
 
 func (srv *server) keyringAt(to peer.ID) (keyringv2connect.KeyringServiceClient, error) {
 	c, err := srv.conns.get(to)
