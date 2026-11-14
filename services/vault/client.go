@@ -338,14 +338,14 @@ func (c *Client) watch(ctx context.Context, node peer.ID, w *watching) {
 
 // watchLocal holds a session on the vault beside this client.
 func (c *Client) watchLocal(ctx context.Context, srv *server, w *watching) {
-	s, err := srv.watches.open()
+	s, err := srv.watches.Open()
 	if err != nil {
 		w.err = err
 		close(w.ready)
 		return
 	}
-	defer srv.watches.close(s)
-	w.id = s.id
+	defer srv.watches.Close(s)
+	w.id = s.ID
 	close(w.ready)
 	for {
 		select {
@@ -353,9 +353,9 @@ func (c *Client) watchLocal(ctx context.Context, srv *server, w *watching) {
 			return
 		case <-srv.ctx.Done():
 			return
-		case <-s.wake:
-			for _, r := range s.take() {
-				c.drop(refKey(r))
+		case <-s.Wake():
+			for _, changed := range s.Take() {
+				c.drop(refKey(changed.ref()))
 			}
 		}
 	}

@@ -97,9 +97,13 @@ func TestAnEntryKeyIsReadOnlyWhenItIsOne(t *testing.T) {
 	assert.False(t, ok)
 	_, ok = NameOf("/p/e/n/x")
 	assert.False(t, ok)
-	name, ok := NameOf("/p/e/n/00000000000000000001-ab")
-	require.True(t, ok)
-	assert.Equal(t, "p/e/n", name)
+	_, ok = NameOf("00000000000000000001-ab")
+	assert.False(t, ok, "an entry of no secret")
+	for _, key := range []string{"/p/e/n/00000000000000000001-ab", "p/e/n/00000000000000000001-ab"} {
+		name, ok := NameOf(key)
+		require.True(t, ok, key)
+		assert.Equal(t, "p/e/n", name, "an observer hears keys without the slash a listing carries")
+	}
 }
 
 // failing is a database failing every read and write.

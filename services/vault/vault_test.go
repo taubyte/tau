@@ -205,25 +205,25 @@ func TestAnEntryKeyIsTheSecretItIsAnEntryOf(t *testing.T) {
 }
 
 func TestABindingFiresOnceAndASessionHoldsABoundedNumber(t *testing.T) {
-	w := newWatches(time.Second)
-	s, err := w.open()
+	w := newWatches()
+	s, err := w.Open()
 	require.NoError(t, err)
 	r := &vaultv2.Ref{Project: "p", Environment: "e", Name: "n"}
-	require.True(t, w.bind(s.id, r))
+	require.True(t, w.Bind(s.ID, secretOf(r)))
 	w.Put("p/e/n/00000000000000000001-ab", nil)
-	assert.Len(t, s.take(), 1)
+	assert.Equal(t, []*vaultv2.Ref{r}, refs(s.Take()), "a change the database's observer heard was not told")
 	w.Delete("p/e/n/00000000000000000002-ab")
-	assert.Empty(t, s.take(), "a binding fired twice")
+	assert.Empty(t, s.Take(), "a binding fired twice")
 	w.Put("not an entry", nil)
-	assert.False(t, w.bind("no-such-session", r))
+	assert.False(t, w.Bind("no-such-session", secretOf(r)))
 
 	for i := range maxBound {
-		require.True(t, w.bind(s.id, &vaultv2.Ref{Project: "p", Environment: "e", Name: strconv.Itoa(i)}))
+		require.True(t, w.Bind(s.ID, secret{"p", "e", strconv.Itoa(i)}))
 	}
-	assert.False(t, w.bind(s.id, &vaultv2.Ref{Project: "p", Environment: "e", Name: "one-too-many"}), "a session held more than it may")
-	assert.True(t, w.bind(s.id, &vaultv2.Ref{Project: "p", Environment: "e", Name: "0"}), "binding what it holds again is no more")
-	w.close(s)
-	assert.Empty(t, w.bound, "a closed session left bindings")
+	assert.False(t, w.Bind(s.ID, secret{"p", "e", "one-too-many"}), "a session held more than it may")
+	assert.True(t, w.Bind(s.ID, secret{"p", "e", "0"}), "binding what it holds again is no more")
+	w.Close(s)
+	assert.Empty(t, w.Bound(), "a closed session left bindings")
 }
 
 func TestEachEnvironmentsKeyRotatesAndItsSecretsKeepTheirValues(t *testing.T) {

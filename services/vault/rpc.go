@@ -83,7 +83,7 @@ func (h *vaultHandler) Get(ctx context.Context, req *connect.Request[vaultv2.Ref
 	}
 	bound := false
 	if id := req.Header().Get(sessionHeader); id != "" {
-		bound = h.srv.watches.bind(id, ref)
+		bound = h.srv.watches.Bind(id, secretOf(ref))
 	}
 	value, err := h.srv.secrets.Get(ctx, refKey(ref))
 	audit(ctx, "get", refKey(ref), err)
@@ -138,12 +138,12 @@ func (h *vaultHandler) Watch(ctx context.Context, _ *connect.Request[vaultv2.Wat
 	if err := h.srv.closing(); err != nil {
 		return wire(err)
 	}
-	s, err := h.srv.watches.open()
+	s, err := h.srv.watches.Open()
 	if err != nil {
 		return wire(err)
 	}
-	defer h.srv.watches.close(s)
-	if err := stream.Send(&vaultv2.WatchEvent{Event: &vaultv2.WatchEvent_Ready{Ready: &vaultv2.WatchReady{Session: s.id, BeatMs: uint32(h.srv.beat / time.Millisecond)}}}); err != nil {
+	defer h.srv.watches.Close(s)
+	if err := stream.Send(&vaultv2.WatchEvent{Event: &vaultv2.WatchEvent_Ready{Ready: &vaultv2.WatchReady{Session: s.ID, BeatMs: uint32(h.srv.beat / time.Millisecond)}}}); err != nil {
 		return err
 	}
 	beat := time.NewTicker(h.srv.beat)
@@ -155,8 +155,8 @@ func (h *vaultHandler) Watch(ctx context.Context, _ *connect.Request[vaultv2.Wat
 			return nil
 		case <-h.srv.ctx.Done():
 			return nil
-		case <-s.wake:
-			event = &vaultv2.WatchEvent{Event: &vaultv2.WatchEvent_Changed{Changed: &vaultv2.WatchChanged{Refs: s.take()}}}
+		case <-s.Wake():
+			event = &vaultv2.WatchEvent{Event: &vaultv2.WatchEvent_Changed{Changed: &vaultv2.WatchChanged{Refs: refs(s.Take())}}}
 		case <-beat.C:
 			event = &vaultv2.WatchEvent{Event: &vaultv2.WatchEvent_Beat{Beat: &vaultv2.WatchBeat{}}}
 		}

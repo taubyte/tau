@@ -84,7 +84,7 @@ func (srv *server) Start(ctx context.Context, h service.Host) error {
 	srv.ctx, srv.cancel = context.WithCancel(context.Background())
 	srv.beat = o.beat
 	srv.region = settings.On(h)
-	srv.watches = newWatches(o.beat)
+	srv.watches = newWatches()
 	db, err := pkgkvdb.Open(h.Peer(), Descriptor.Name,
 		pkgkvdb.WithLogger(logging.Logger("tau.vault.db")),
 		pkgkvdb.WithObserver(srv.watches),

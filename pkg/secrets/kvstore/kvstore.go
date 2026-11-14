@@ -49,14 +49,16 @@ var _ secrets.Store = (*Store)(nil)
 // New is the secrets kept in db, each write stamped by clock.
 func New(db kvdb.Instance, clock Clock) *Store { return &Store{db: db, clock: clock} }
 
-// NameOf is the secret a database key is an entry of, for an observer of db.
+// NameOf is the secret a database key is an entry of, for an observer of db, which
+// hears keys without the leading slash a listing carries; either is read.
 func NameOf(key string) (string, bool) {
+	key = strings.TrimPrefix(key, "/")
 	i := strings.LastIndex(key, "/")
-	if i < 1 || !strings.HasPrefix(key, "/") {
+	if i < 1 {
 		return "", false
 	}
-	name := key[1:i]
-	if _, ok := parseEntry("/"+name+"/", key); !ok {
+	name := key[:i]
+	if _, ok := parseEntry("/"+name+"/", "/"+key); !ok {
 		return "", false
 	}
 	return name, true
