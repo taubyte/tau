@@ -60,11 +60,13 @@ type options struct {
 	clock       Clock
 }
 
-// WithMaxVersions is how many versions of a stored key are kept; the oldest go.
+// WithMaxVersions is how many versions of a stored key are kept; the oldest go. At
+// least two: the version a client's secrets are moving to, and the one they are
+// moving from, which must outlive the move.
 func WithMaxVersions(n int) Option {
 	return func(o *options) error {
-		if n < 1 {
-			return errors.New("a key keeps at least one version")
+		if n < 2 {
+			return errors.New("a key keeps at least two versions")
 		}
 		o.maxVersions = n
 		return nil

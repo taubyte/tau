@@ -52,7 +52,7 @@ func TestStartRefusesWhatItCannotStartWith(t *testing.T) {
 	require.ErrorIs(t, New().Start(t.Context(), m), errBroken)
 	m.config = nil
 	m.running = []service.Running{{Service: groupsOn{p}}}
-	require.Error(t, New(WithMaxVersions(0)).Start(t.Context(), m))
+	require.Error(t, New(WithMaxVersions(1)).Start(t.Context(), m))
 
 	m.config = func(into any) error {
 		*into.(*Config) = Config{Key: "configured"}

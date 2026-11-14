@@ -6,6 +6,7 @@ import (
 	"crypto/subtle"
 	"errors"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -477,6 +478,13 @@ func (s *Secrets) secrets(ctx context.Context) ([]sealedSecret, error) {
 	return out, errors.Join(failures...)
 }
 
+// rotate moves one key on, when it is due and its last rotation is finished.
+//
+// A KEY IS NEVER ROTATED AGAIN WHILE A SECRET IS STILL SEALED UNDER AN OLDER
+// VERSION. The keyring keeps a bounded number of versions and drops the oldest past
+// it; rotating on regardless, while one secret's re-encryption keeps being refused,
+// would push the version it is sealed under off the end. Finishing first keeps at
+// most two versions in use.
 func (s *Secrets) rotate(ctx context.Context, ref *keyringv2.KeyRef, secs []sealedSecret) error {
 	sk, err := s.kr.key(ctx, ref, 0)
 	if err != nil {
@@ -486,11 +494,12 @@ func (s *Secrets) rotate(ctx context.Context, ref *keyringv2.KeyRef, secs []seal
 	if err != nil {
 		return err
 	}
+	pending := slices.ContainsFunc(secs, func(sec sealedSecret) bool { return sec.sealed.GetVersion() < sk.GetVersion() })
 	sym, err := s.keyOf(ctx, sk)
 	if err != nil {
 		return err
 	}
-	if due {
+	if due && !pending {
 		clear(sym)
 		if sk, sym, err = s.mint(ctx, ref); err != nil {
 			return err
