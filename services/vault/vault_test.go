@@ -1,6 +1,7 @@
 package vault
 
 import (
+	"errors"
 	"strconv"
 	"testing"
 	"time"
@@ -48,18 +49,24 @@ func TestASecretIsSetAndReadFromAnyVaultNode(t *testing.T) {
 	assert.Equal(t, []string{"shop", "prod"}, sealed.GetKey().GetName())
 	assert.Equal(t, "vault", sealed.GetKey().GetOwner())
 
+	// Whichever vault node answers, once the writes have reached it: the vault's
+	// database is replicated, not a single order.
 	require.NoError(t, writer.Set(ctx, "shop", "prod", "db", []byte("user:pass")))
 	require.NoError(t, writer.Set(ctx, "shop", "dev", "db", []byte("dev")))
-	names, err := writer.List(ctx, "shop", "prod")
-	require.NoError(t, err)
-	assert.Equal(t, []string{"db", "stripe"}, names)
+	listed := func(want ...string) func() bool {
+		return func() bool {
+			names, err := writer.List(ctx, "shop", "prod")
+			return err == nil && assert.ObjectsAreEqual(want, names)
+		}
+	}
+	require.Eventually(t, listed("db", "stripe"), 30*time.Second, 50*time.Millisecond)
 
 	require.NoError(t, writer.Delete(ctx, "shop", "prod", "stripe"))
-	_, err = c.client().Secret(ctx, "shop", "prod", "stripe")
-	require.ErrorIs(t, err, ErrNotSet)
-	names, err = writer.List(ctx, "shop", "prod")
-	require.NoError(t, err)
-	assert.Equal(t, []string{"db"}, names)
+	require.Eventually(t, listed("db"), 30*time.Second, 50*time.Millisecond)
+	require.Eventually(t, func() bool {
+		_, err := c.client().Secret(ctx, "shop", "prod", "stripe")
+		return errors.Is(err, ErrNotSet)
+	}, 30*time.Second, 50*time.Millisecond, "a deleted secret was still served")
 }
 
 func TestAReaderKeepsASecretUntilItChanges(t *testing.T) {
