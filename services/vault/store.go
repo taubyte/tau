@@ -21,7 +21,9 @@ import (
 // THE DATABASE KEEPS THE LAST WRITE PER KEY AND HAS NO TRANSACTIONS, so every
 // write of a secret is an entry of its own, never written over another's:
 //
-//	<name>/<written-at>-<id>[-deleted]
+//	/<name>/<written-at>-<id>[-deleted]
+//
+// The leading slash is the database's: it lists its keys as datastore keys.
 //
 // A read takes the newest entry. Replace rewrites only the entry it read, so a
 // value set meanwhile, an entry of its own, still wins; a delete is an entry too,
@@ -87,7 +89,7 @@ func (s *store) newEntry(name string, deleted bool) (entry, error) {
 		return entry{}, err
 	}
 	e := entry{writtenAt: s.clock.Now().UnixNano(), id: hex.EncodeToString(raw), deleted: deleted}
-	e.key = name + "/" + fmt.Sprintf("%0*d", writtenDigits, e.writtenAt) + "-" + e.id
+	e.key = "/" + name + "/" + fmt.Sprintf("%0*d", writtenDigits, e.writtenAt) + "-" + e.id
 	if deleted {
 		e.key += deletedMark
 	}
@@ -96,7 +98,7 @@ func (s *store) newEntry(name string, deleted bool) (entry, error) {
 
 // entries is every entry of one secret, newest last.
 func (s *store) entries(ctx context.Context, name string) ([]entry, error) {
-	prefix := name + "/"
+	prefix := "/" + name + "/"
 	keys, err := s.db.List(ctx, prefix)
 	if err != nil {
 		return nil, err
@@ -193,18 +195,18 @@ func (s *store) Replace(ctx context.Context, name string, old, sealed []byte) er
 
 // List is the names below prefix with a value: their newest entry not a delete.
 func (s *store) List(ctx context.Context, prefix string) ([]string, error) {
-	keys, err := s.db.List(ctx, prefix)
+	keys, err := s.db.List(ctx, "/"+prefix)
 	if err != nil {
 		return nil, err
 	}
 	newest := map[string]entry{}
 	for _, k := range keys {
 		i := strings.LastIndex(k, "/")
-		if i < 0 {
+		if i < 1 {
 			continue
 		}
-		name := k[:i]
-		e, ok := parseEntry(name+"/", k)
+		name := k[1:i]
+		e, ok := parseEntry("/"+name+"/", k)
 		if !ok {
 			continue
 		}

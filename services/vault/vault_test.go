@@ -37,7 +37,7 @@ func TestASecretIsSetAndReadFromAnyVaultNode(t *testing.T) {
 	}, 30*time.Second, 50*time.Millisecond, "the second vault node never served the secret")
 
 	// What the vault keeps is sealed under the project environment's key.
-	keys, err := c.vaults[0].db.List(ctx, "shop/prod/stripe/")
+	keys, err := c.vaults[0].db.List(ctx, "/shop/prod/stripe/")
 	require.NoError(t, err)
 	require.Len(t, keys, 1)
 	raw, err := c.vaults[0].db.Get(ctx, keys[0])
@@ -243,18 +243,18 @@ func TestTheStoreKeepsTheNewestWriteAndReplaceNeverOverwritesANewerOne(t *testin
 	require.NoError(t, s.Put(ctx, "p/e/m", []byte("m")))
 	require.NoError(t, s.Put(ctx, "p/f/x", []byte("x")))
 	require.NoError(t, s.Delete(ctx, "p/e/gone"))
-	require.NoError(t, s.db.Put(ctx, "p/e/stray", []byte("not an entry")))
+	require.NoError(t, s.db.Put(ctx, "/p/e/stray", []byte("not an entry")))
 	names, err := s.List(ctx, "p/e/")
 	require.NoError(t, err)
 	assert.Equal(t, []string{"p/e/m", "p/e/n"}, names)
 }
 
 func TestAnEntryKeyIsReadOnlyWhenItIsOne(t *testing.T) {
-	for _, k := range []string{"n/x", "n/00000000000000000001", "n/0000000000000000000a-id", "n/00000000000000000001-", "n/a/00000000000000000001-id", "m/00000000000000000001-id"} {
-		_, ok := parseEntry("n/", k)
+	for _, k := range []string{"/n/x", "/n/00000000000000000001", "/n/0000000000000000000a-id", "/n/00000000000000000001-", "/n/a/00000000000000000001-id", "/m/00000000000000000001-id"} {
+		_, ok := parseEntry("/n/", k)
 		assert.False(t, ok, k)
 	}
-	e, ok := parseEntry("n/", "n/00000000000000000002-ab-deleted")
+	e, ok := parseEntry("/n/", "/n/00000000000000000002-ab-deleted")
 	require.True(t, ok)
 	assert.True(t, e.deleted)
 	assert.Equal(t, "ab", e.id)
@@ -263,7 +263,7 @@ func TestAnEntryKeyIsReadOnlyWhenItIsOne(t *testing.T) {
 
 	_, ok = refOfEntry("p/e/n")
 	assert.False(t, ok)
-	r, ok := refOfEntry("p/e/n/00000000000000000001-ab")
+	r, ok := refOfEntry("/p/e/n/00000000000000000001-ab")
 	require.True(t, ok)
 	assert.Equal(t, "p/e/n", refKey(r))
 }

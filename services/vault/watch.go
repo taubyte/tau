@@ -150,7 +150,7 @@ func refKey(ref *vaultv2.Ref) string {
 
 // refOfEntry is the secret a database key is an entry of.
 func refOfEntry(key string) (*vaultv2.Ref, bool) {
-	parts := strings.Split(key, "/")
+	parts := strings.Split(strings.TrimPrefix(key, "/"), "/")
 	if len(parts) != 4 {
 		return nil, false
 	}
