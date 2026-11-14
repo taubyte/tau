@@ -247,9 +247,28 @@ service OrgService {
   rpc ListLinks(ListLinksRequest) returns (ListLinksResponse);
 }
 
+// CredentialsRequest names one link: a project and one of its repositories.
+message CredentialsRequest {
+  string project = 1;
+  string repository = 2;
+}
+
+// LinkCredentials are the secret halves of a link, which the developer's client
+// made and handed auth with it: the webhook's secret and the deploy key's private
+// half, OpenSSH PEM. previous_hook_secret is the secret the current one replaced,
+// at replaced_at (unix nanoseconds), for a delivery signed just before.
+message LinkCredentials {
+  bytes hook_secret = 1;
+  string deploy_key = 2;
+  bytes previous_hook_secret = 3;
+  int64 replaced_at = 4;
+}
+
 // LinkService is links as the cloud's own services read them, over p2p: plm finds
-// a push's projects and a project's repositories here. auth's door does not serve
-// it.
+// a push's projects and a project's repositories here, checks a push against its
+// webhook's secret, and a builder clones with its deploy key. auth's door does not
+// serve it.
 service LinkService {
   rpc Links(LinksRequest) returns (ListLinksResponse);
+  rpc Credentials(CredentialsRequest) returns (LinkCredentials);
 }

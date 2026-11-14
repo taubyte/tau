@@ -87,13 +87,13 @@ type Clock interface {
 
 // Orgs is the orgs half of auth's database.
 type Orgs struct {
-	db    *txn.DB
-	clock Clock
-	vault Vault
+	db          *txn.DB
+	clock       Clock
+	credentials Credentials
 }
 
-func New(db *txn.DB, clock Clock, vault Vault) *Orgs {
-	return &Orgs{db: db, clock: clock, vault: vault}
+func New(db *txn.DB, clock Clock, credentials Credentials) *Orgs {
+	return &Orgs{db: db, clock: clock, credentials: credentials}
 }
 
 // Schema makes the orgs' tables.

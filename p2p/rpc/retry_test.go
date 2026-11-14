@@ -176,3 +176,25 @@ func TestACallToANodeListedForAProtocolItDoesNotServeNeverReachedIt(t *testing.T
 		require.True(t, rpc.Unreached(err), "a refusal after the dial was taken for an answer: %v", err)
 	}
 }
+
+func TestDoTriesUntilACallSucceedsOrTheRetryRunsOut(t *testing.T) {
+	var calls atomic.Int32
+	err := patient.Do(t.Context(), func() error {
+		if calls.Add(1) < 3 {
+			return errors.New("not yet")
+		}
+		return nil
+	})
+	require.NoError(t, err)
+	require.EqualValues(t, 3, calls.Load())
+
+	brief := rpc.Retry{First: time.Millisecond, Max: time.Millisecond, For: 20 * time.Millisecond}
+	never := errors.New("never")
+	require.ErrorIs(t, brief.Do(t.Context(), func() error { return never }), never)
+
+	gone, cancel := context.WithCancel(t.Context())
+	cancel()
+	calls.Store(0)
+	require.ErrorIs(t, patient.Do(gone, func() error { calls.Add(1); return never }), never)
+	require.EqualValues(t, 1, calls.Load(), "a caller already gone was waited for")
+}

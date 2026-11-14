@@ -7,8 +7,8 @@ import (
 	"github.com/taubyte/tau/core/service"
 	"github.com/taubyte/tau/services/cm"
 	"github.com/taubyte/tau/services/register"
-	"github.com/taubyte/tau/services/secrets"
 	"github.com/taubyte/tau/services/storage"
+	vaultService "github.com/taubyte/tau/services/vault"
 	"github.com/taubyte/tau/services/worker"
 	"github.com/taubyte/tau/services/worker/placement"
 )
@@ -37,7 +37,7 @@ func (s *Service) Start(ctx context.Context, h service.Host) error {
 		return fmt.Errorf("gateway: a gateway places requests from stats: %w", err)
 	}
 	views := register.ViewsOn(h)
-	vault := secrets.VaultOn(h)
+	vault := vaultService.NewClient(h)
 	assets := storage.StoreOn(h)
 	s.owned = append(s.owned, workers, views, vault, assets)
 

@@ -163,7 +163,7 @@ func TestExchangeRefusals(t *testing.T) {
 	// The client secret is not in the vault.
 	f2 := newFx(t)
 	f2.forge.give("gho_alice", identity("42", "alice"))
-	require.NoError(t, f2.vault.Delete(ctx, OAuthSecretName(f2.forge.host)))
+	require.NoError(t, f2.cloud.Delete(ctx, OAuthSecretName(f2.forge.host)))
 	_, err = f2.browserSignIn(f2.forge.host, loopback, "gho_alice", "alice")
 	require.Equal(t, connect.CodeUnavailable, code(t, err))
 
@@ -376,7 +376,7 @@ func TestOIDCSignIn(t *testing.T) {
 		c.SignUp = SignUpOpen
 		c.OIDC = []OIDCProvider{{Name: "corp", Issuer: p.url, ClientID: "oidc-client"}}
 	})
-	require.NoError(t, f.vault.Set(t.Context(), OIDCSecretName("corp"), []byte(p.secret)))
+	require.NoError(t, f.cloud.Set(t.Context(), OIDCSecretName("corp"), []byte(p.secret)))
 	p.signs(f, jwt.MapClaims{
 		"iss": p.url, "sub": "corp-sub-1", "aud": "oidc-client",
 		"email": "Erin@Corp.example", "email_verified": true, "preferred_username": "erin",

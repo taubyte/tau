@@ -1,17 +1,16 @@
 // Package linked is what a link wrote, as build's two halves read it: auth's project
-// table and the credentials the link stored in the vault under pkg/linkcreds' names.
+// table and the credentials auth keeps for the link.
 package linked
 
 import (
 	"context"
 	"errors"
-	"time"
 
 	"connectrpc.com/connect"
 
-	"github.com/taubyte/tau/pkg/linkcreds"
+	authv2 "github.com/taubyte/tau/pkg/proto/gen/tau/auth/v2"
+	"github.com/taubyte/tau/services/auth/orgs"
 	"github.com/taubyte/tau/services/auth/projects"
-	"github.com/taubyte/tau/services/secrets"
 )
 
 // Projects is auth's project table as build reads and writes it.
@@ -97,52 +96,34 @@ func (p Projects) LinkedRepositories(ctx context.Context) ([]string, error) {
 	return out, nil
 }
 
-// Vault is the one call a link credential is read with.
-type Vault interface {
-	Secret(ctx context.Context, project, environment, secretID string) (string, error)
+// Links is where a link's credentials are read: auth keeps them, and serves them to
+// the cloud's own services (auth.LinkCredentialsOn).
+type Links interface {
+	Of(ctx context.Context, project, repository string) (*authv2.LinkCredentials, error)
 }
 
-// previousReader is a vault that still serves the value a secret's newest version
-// replaced, and when.
-type previousReader interface {
-	Previous(ctx context.Context, project, environment, secretID string) (string, time.Time, error)
-}
+// ErrNoLinks is a cloud with nothing to read a link's credentials from.
+var ErrNoLinks = errors.New("linked: no auth to read a link's credentials from")
 
-// Credentials reads what a link stored in the vault.
+// Credentials reads what a link keeps.
 type Credentials struct {
 	Projects Projects
-	Vault    Vault
+	Links    Links
 }
 
-// Value is one link credential, or false when none is set.
-func (c Credentials) Value(ctx context.Context, project, name string) ([]byte, bool, error) {
-	if c.Vault == nil {
-		return nil, false, secrets.ErrNoSecrets
+// Of is one link's credentials, or false when none are kept for it.
+func (c Credentials) Of(ctx context.Context, project, repository string) (*authv2.LinkCredentials, bool, error) {
+	if c.Links == nil {
+		return nil, false, ErrNoLinks
 	}
-	v, err := c.Vault.Secret(ctx, project, linkcreds.Environment, name)
+	rec, err := c.Links.Of(ctx, project, repository)
 	switch {
-	case errors.Is(err, secrets.ErrNotSet):
+	case errors.Is(err, orgs.ErrNoCredentials):
 		return nil, false, nil
 	case err != nil:
 		return nil, false, err
 	}
-	return []byte(v), true, nil
-}
-
-// Previous is the value a link credential's newest version replaced, or none.
-func (c Credentials) Previous(ctx context.Context, project, name string) ([]byte, time.Time, error) {
-	vault, ok := c.Vault.(previousReader)
-	if !ok {
-		return nil, time.Time{}, nil
-	}
-	v, at, err := vault.Previous(ctx, project, linkcreds.Environment, name)
-	switch {
-	case errors.Is(err, secrets.ErrNotSet):
-		return nil, time.Time{}, nil
-	case err != nil:
-		return nil, time.Time{}, err
-	}
-	return []byte(v), at, nil
+	return rec, true, nil
 }
 
 // DeployKey is a repository's deploy key, private half. A repository no project
@@ -157,6 +138,9 @@ func (c Credentials) DeployKey(ctx context.Context, repositoryKey string) (strin
 	if err != nil {
 		return "", err
 	}
-	key, _, err := c.Value(ctx, project, linkcreds.DeployKey(repositoryKey))
-	return string(key), err
+	rec, found, err := c.Of(ctx, project, repositoryKey)
+	if err != nil || !found {
+		return "", err
+	}
+	return rec.GetDeployKey(), nil
 }

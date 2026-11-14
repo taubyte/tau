@@ -34,25 +34,25 @@ func requireOneLog(t *testing.T, logs *observer.ObservedLogs, level zapcore.Leve
 	return all[0].Message
 }
 
-func TestTheAdminWaitsForItsPasswordInTheVault(t *testing.T) {
+func TestTheAdminWaitsForItsPassword(t *testing.T) {
 	f := newFx(t)
 	ctx := t.Context()
 	logs := observeLogs(f.s)
-	phc, err := f.vault.Get(ctx, AdminSecret)
+	phc, err := f.cloud.Get(ctx, AdminSecret)
 	require.NoError(t, err)
-	require.NoError(t, f.vault.Delete(ctx, AdminSecret))
+	require.NoError(t, f.cloud.Delete(ctx, AdminSecret))
 	_, err = f.sessions().Login(ctx, req(&authv2.LoginRequest{Name: "root", Password: f.adminP}, ""))
 	require.Equal(t, connect.CodeNotFound, code(t, err))
-	require.ErrorContains(t, err, "the admin has no password in the secrets service yet")
-	requireOneLog(t, logs, zapcore.WarnLevel, "admin password has not been initialized in the secrets service", AdminSecret)
+	require.ErrorContains(t, err, "the admin has no password")
+	requireOneLog(t, logs, zapcore.WarnLevel, "genesis.yaml gave auth no admin password", AdminSecret)
 
-	require.NoError(t, f.vault.Set(ctx, AdminSecret, []byte("plaintext")))
+	require.NoError(t, f.cloud.Set(ctx, AdminSecret, []byte("plaintext")))
 	_, err = f.sessions().Login(ctx, req(&authv2.LoginRequest{Name: "root", Password: f.adminP}, ""))
 	require.Equal(t, connect.CodeFailedPrecondition, code(t, err))
 	require.ErrorContains(t, err, "is not a hash")
 	require.NotContains(t, requireOneLog(t, logs, zapcore.ErrorLevel, "is not a password hash", AdminSecret), "plaintext")
 
-	require.NoError(t, f.vault.Set(ctx, AdminSecret, phc))
+	require.NoError(t, f.cloud.Set(ctx, AdminSecret, phc))
 	_, err = f.sessions().Login(ctx, req(&authv2.LoginRequest{Name: "root", Password: "wrong password"}, ""))
 	require.Equal(t, connect.CodeUnauthenticated, code(t, err))
 	require.Zero(t, logs.Len())
@@ -60,11 +60,17 @@ func TestTheAdminWaitsForItsPasswordInTheVault(t *testing.T) {
 	require.NoError(t, err)
 	require.Zero(t, logs.Len())
 
+	// With the keyring out, a node holding the key the password is sealed under still
+	// signs the admin in; one holding none cannot open it.
+	p := f.peer()
+	peerLogs := observeLogs(p)
 	f.outage()
 	_, err = f.sessions().Login(ctx, req(&authv2.LoginRequest{Name: "root", Password: f.adminP}, ""))
+	require.NoError(t, err)
+	_, err = (&sessionHandler{p}).Login(ctx, req(&authv2.LoginRequest{Name: "root", Password: f.adminP}, ""))
 	require.Equal(t, connect.CodeUnavailable, code(t, err))
-	require.ErrorContains(t, err, "the admin cannot sign in until the secrets service answers")
-	requireOneLog(t, logs, zapcore.ErrorLevel, "reading secret", AdminSecret)
+	require.ErrorContains(t, err, "the admin cannot sign in until its password can be read")
+	requireOneLog(t, peerLogs, zapcore.ErrorLevel, "admin login refused: reading", AdminSecret)
 }
 
 func TestBuiltinAdminLogsInAndIsNeverStored(t *testing.T) {
@@ -450,12 +456,13 @@ func TestInvites(t *testing.T) {
 	require.Error(t, err)
 }
 
-func TestVaultOutageIsUnavailable(t *testing.T) {
+func TestAKeyringOutageIsUnavailableToANodeHoldingNoKey(t *testing.T) {
 	f := newFx(t)
+	p := f.peer()
 	f.outage()
-	_, err := f.sessions().Login(t.Context(), req(&authv2.LoginRequest{Name: "root", Password: f.adminP}, ""))
+	_, err := (&sessionHandler{p}).Login(t.Context(), req(&authv2.LoginRequest{Name: "root", Password: f.adminP}, ""))
 	require.Equal(t, connect.CodeUnavailable, code(t, err))
-	_, err = f.users().CreateUser(t.Context(), req(&authv2.CreateUserRequest{}, "x"))
+	_, err = (&userHandler{p}).CreateUser(t.Context(), req(&authv2.CreateUserRequest{}, "x"))
 	require.Equal(t, connect.CodeUnauthenticated, code(t, err))
 }
 

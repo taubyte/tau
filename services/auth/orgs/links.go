@@ -7,20 +7,21 @@ import (
 	"fmt"
 
 	"github.com/taubyte/tau/pkg/git/repokey"
-	"github.com/taubyte/tau/pkg/linkcreds"
-	"github.com/taubyte/tau/services/secrets"
+	authv2 "github.com/taubyte/tau/pkg/proto/gen/tau/auth/v2"
 )
 
 // A repository is linked to a project one at a time, the project's main repository
 // first (D65, D73). The client installs the webhook and the deploy key at the git
-// host and hands auth their secret halves, which auth keeps in the project's link
-// scope of the vault under names carrying the repository, so two projects sharing
-// one never touch each other's (D54, D76). A link builds nothing until forge proves
+// host and hands auth their secret halves, which auth keeps sealed, one record per
+// project and repository, so two projects sharing one never touch each other's
+// (D54, D76). A link builds nothing until forge proves
 // it (D55, D90). Linking and unlinking take admin in the project's space (D81).
 
 var (
 	ErrLinked     = errors.New("orgs: the repository is already linked to the project")
 	ErrMainLinked = errors.New("orgs: the main repository is unlinked last")
+	// ErrNoCredentials is a link no credentials are kept for.
+	ErrNoCredentials = errors.New("orgs: no credentials are kept for that link")
 )
 
 // Link is a repository linked to a project.
@@ -35,11 +36,13 @@ type Link struct {
 	Proven int64
 }
 
-// Vault is the project's link scope of the vault, where a link's credentials are
-// kept.
-type Vault interface {
-	Set(ctx context.Context, project, environment, name string, value []byte) error
-	Delete(ctx context.Context, project, environment, name string) error
+// Credentials is where a link's credentials are kept: sealed, apart from the links'
+// table, which holds no secret. Keep replaces what is kept for the link, at the time
+// given. Read is ErrNoCredentials for a link none are kept for.
+type Credentials interface {
+	Keep(ctx context.Context, project, repository string, hookSecret []byte, deployKey string, at int64) error
+	Drop(ctx context.Context, project, repository string) error
+	Read(ctx context.Context, project, repository string) (*authv2.LinkCredentials, error)
 }
 
 // LinkSchema makes the links' table.
@@ -115,7 +118,7 @@ func linkable(ctx context.Context, q query, caller, projectID, repository string
 }
 
 // LinkRepository links repository to a project, keeping its hook secret and deploy
-// key in the vault. The link is pending until forge proves it.
+// key. The link is pending until forge proves it.
 func (o *Orgs) LinkRepository(ctx context.Context, caller, projectID, key string, hookSecret []byte, deployKey string) (Link, error) {
 	k, err := repository(key)
 	if err != nil {
@@ -129,14 +132,11 @@ func (o *Orgs) LinkRepository(ctx context.Context, caller, projectID, key string
 	} else if !ok {
 		return Link{}, ErrNotFound
 	}
-	// Nothing reaches the vault for a caller who may not link here.
+	// Nothing is kept for a caller who may not link here.
 	if _, err := linkable(ctx, o.db, caller, projectID, k.String()); err != nil {
 		return Link{}, err
 	}
-	if err := o.vault.Set(ctx, projectID, linkcreds.Environment, linkcreds.HookSecret(k.String()), hookSecret); err != nil {
-		return Link{}, err
-	}
-	if err := o.vault.Set(ctx, projectID, linkcreds.Environment, linkcreds.DeployKey(k.String()), []byte(deployKey)); err != nil {
+	if err := o.credentials.Keep(ctx, projectID, k.String(), hookSecret, deployKey, o.now()); err != nil {
 		return Link{}, err
 	}
 	out := Link{Project: projectID, Repository: k.String(), Host: k.Host, LinkedBy: caller, Linked: o.now()}
@@ -181,7 +181,7 @@ func unlinkable(ctx context.Context, q query, caller, projectID, repository stri
 	return nil
 }
 
-// UnlinkRepository removes a link and its credentials from the vault.
+// UnlinkRepository removes a link and its credentials.
 func (o *Orgs) UnlinkRepository(ctx context.Context, caller, projectID, key string) error {
 	k, err := repository(key)
 	if err != nil {
@@ -197,10 +197,8 @@ func (o *Orgs) UnlinkRepository(ctx context.Context, caller, projectID, key stri
 	}
 	// The credentials go first: a link left without them fails as unlinked would,
 	// and unlinking it again finishes the job.
-	for _, name := range []string{linkcreds.HookSecret(k.String()), linkcreds.DeployKey(k.String())} {
-		if err := o.vault.Delete(ctx, projectID, linkcreds.Environment, name); err != nil && !errors.Is(err, secrets.ErrNotSet) {
-			return err
-		}
+	if err := o.credentials.Drop(ctx, projectID, k.String()); err != nil {
+		return err
 	}
 	return o.write(ctx, func(tx *sql.Tx) error {
 		if err := unlinkable(ctx, tx, caller, projectID, k.String()); err != nil {

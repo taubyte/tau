@@ -1,6 +1,7 @@
 package auth
 
 import (
+	"context"
 	"encoding/json"
 	"encoding/pem"
 	"errors"
@@ -18,14 +19,17 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/taubyte/tau/core/kvdb"
+	"github.com/taubyte/tau/core/service"
 	"github.com/taubyte/tau/p2p/peer"
 	"github.com/taubyte/tau/p2p/peer/peertest"
 	"github.com/taubyte/tau/pkg/forge"
 	"github.com/taubyte/tau/pkg/forge/drivers"
+	"github.com/taubyte/tau/pkg/genesis"
 	kvdbmock "github.com/taubyte/tau/pkg/kvdb/mock"
 	authv2 "github.com/taubyte/tau/pkg/proto/gen/tau/auth/v2"
+	"github.com/taubyte/tau/pkg/secrets"
 	"github.com/taubyte/tau/services/auth/password"
-	"github.com/taubyte/tau/services/secrets"
+	"github.com/taubyte/tau/services/keyring"
 )
 
 // The users half's fixture: auth started on a node the way an operator runs it,
@@ -264,8 +268,8 @@ type fx struct {
 	n      *node
 	mn     *peer.Mocknet
 	db     kvdb.Instance
-	vault  secrets.CloudVault
-	vaults secrets.Service
+	cloud  cloudSecrets
+	ring   service.Service
 	forge  *mockForge
 	plain  *mockForge
 	cfg    hostConfig
@@ -273,10 +277,10 @@ type fx struct {
 	adminP string
 }
 
-// newFx is auth started on a node, its users in a store of their own, beside the
-// cloud's secrets service holding the cloud's keys, the admin's password and the
-// forge app's secret, as init writes them. A forge that signs in and one that does not are configured, and the
-// clock stands still until the test moves it.
+// newFx is auth started on a node, its users in a store of their own, beside a
+// keyring, on the boot its node found a genesis.yaml giving auth the admin's
+// password and the forge app's secret. A forge that signs in and one that does not
+// are configured, and the clock stands still until the test moves it.
 func newFx(t *testing.T, mutate ...func(*Config)) *fx {
 	t.Helper()
 	ctx := t.Context()
@@ -299,30 +303,37 @@ func newFx(t *testing.T, mutate ...func(*Config)) *fx {
 	f.cfg = hostConfig{Auth: cfg, Forges: []drivers.Forge{f.forge.configured(), f.plain.configured()}}
 
 	f.n = f.node()
-	f.vaults = secrets.New()
-	t.Cleanup(func() { f.vaults.Close() })
-	require.NoError(t, f.vaults.Start(ctx, f.n))
-	vault := secrets.VaultOn(f.n)
-	t.Cleanup(func() { vault.Close() })
-	f.vault = vault.Cloud(VaultService)
-
 	h, err := password.New(f.adminP, "", nil, cheap)
 	require.NoError(t, err)
 	phc, err := h.Encode()
 	require.NoError(t, err)
-	require.NoError(t, f.vault.Set(ctx, OAuthSecretName(f.forge.host), []byte(f.forge.secret)))
-	require.NoError(t, f.vault.Set(ctx, AdminSecret, []byte(phc)))
-	keys, err := NewKeys()
+	key, err := keyring.GenerateGenesis()
 	require.NoError(t, err)
-	for name, v := range keys {
-		require.NoError(t, f.vault.Set(ctx, name, v))
-	}
+	f.n.running = append(f.n.running, service.Running{Service: &genesis.File{Key: key, Secrets: map[string]map[string]string{
+		Descriptor.Name: {OAuthSecretName(f.forge.host): f.forge.secret, AdminSecret: phc},
+	}}})
+	f.ring = keyring.New()
+	t.Cleanup(func() { f.ring.Close() })
+	require.NoError(t, f.ring.Start(ctx, f.n))
 
 	f.s = New()
 	t.Cleanup(func() { f.s.Close() })
 	require.NoError(t, f.s.Start(ctx, f.n))
+	f.cloud = cloudSecrets{f.s.secrets}
 	return f
 }
+
+// cloudSecrets is auth's own secrets as a test sets them, under the key auth keeps
+// an operator's secrets under.
+type cloudSecrets struct{ s *secrets.Secrets }
+
+func (c cloudSecrets) Set(ctx context.Context, name string, v []byte) error {
+	return c.s.Set(ctx, cloudKey, name, v)
+}
+func (c cloudSecrets) Get(ctx context.Context, name string) ([]byte, error) {
+	return c.s.Get(ctx, name)
+}
+func (c cloudSecrets) Delete(ctx context.Context, name string) error { return c.s.Delete(ctx, name) }
 
 // node is a node of the fixture's: its users store, its config, its clock.
 func (f *fx) node() *node {
@@ -332,8 +343,8 @@ func (f *fx) node() *node {
 	return n
 }
 
-// peer is auth on another node of the same cloud: the same users store, the
-// fixture's secrets service found through discovery, and its own config.
+// peer is auth on another node of the same cloud: the same users store and sealed
+// secrets, the fixture's keyring found through discovery, and its own config.
 func (f *fx) peer(mutate ...func(*Config)) *Service {
 	f.t.Helper()
 	n := f.node()
@@ -349,10 +360,11 @@ func (f *fx) peer(mutate ...func(*Config)) *Service {
 	return s
 }
 
-// outage stops the secrets service for good, as when it loses its quorum.
+// outage stops the keyring for good, as when it loses its quorum: a node holding a
+// key in memory still uses it, one holding none cannot open a secret.
 func (f *fx) outage() {
 	f.t.Helper()
-	require.NoError(f.t, f.vaults.Close())
+	require.NoError(f.t, f.ring.Close())
 }
 
 func (f *fx) sessions() *sessionHandler { return &sessionHandler{f.s} }

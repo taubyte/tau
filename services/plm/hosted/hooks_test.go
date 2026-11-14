@@ -13,27 +13,27 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/taubyte/tau/pkg/linkcreds"
+	authv2 "github.com/taubyte/tau/pkg/proto/gen/tau/auth/v2"
 	pkgregister "github.com/taubyte/tau/pkg/register"
+	"github.com/taubyte/tau/services/auth/orgs"
 	"github.com/taubyte/tau/services/plm/ingress"
-	secretsService "github.com/taubyte/tau/services/secrets"
 )
 
-// secretsMap is a vault: (project, environment, name) to value.
-type secretsMap map[[3]string]string
+// linksMap is auth's links' credentials: (project, repository) to its record.
+type linksMap map[[2]string]*authv2.LinkCredentials
 
-func (m secretsMap) Secret(_ context.Context, project, environment, name string) (string, error) {
-	v, ok := m[[3]string{project, environment, name}]
+func (m linksMap) Of(_ context.Context, project, repository string) (*authv2.LinkCredentials, error) {
+	rec, ok := m[[2]string{project, repository}]
 	if !ok {
-		return "", secretsService.ErrNotSet
+		return nil, orgs.ErrNoCredentials
 	}
-	return v, nil
+	return rec, nil
 }
 
-type brokenVault struct{}
+type brokenLinks struct{}
 
-func (brokenVault) Secret(context.Context, string, string, string) (string, error) {
-	return "", errors.New("vault unreachable")
+func (brokenLinks) Of(context.Context, string, string) (*authv2.LinkCredentials, error) {
+	return nil, errors.New("auth unreachable")
 }
 
 const (
@@ -56,76 +56,48 @@ func TestAHookIsTheLinkAndItsSecret(t *testing.T) {
 	p := linkedTable(t)
 	ctx := t.Context()
 
-	vault := secretsMap{}
-	l := hooks{linked.Credentials{Projects: p, Vault: vault}}
+	links := linksMap{}
+	l := hooks{linked.Credentials{Projects: p, Links: links}}
 
 	_, err := l.Hook(ctx, linkedID)
-	require.ErrorIs(t, err, ingress.ErrNoHook, "linked with no secret set is not a hook")
+	require.ErrorIs(t, err, ingress.ErrNoHook, "linked with no secret kept is not a hook")
 	_, err = l.Hook(ctx, "QmNobody")
 	require.ErrorIs(t, err, ingress.ErrNoHook)
 
 	// EACH REPOSITORY HAS ITS OWN SECRET, and one with none is left out.
-	vault[[3]string{linkedID, linkcreds.Environment, linkcreds.HookSecret(linkedCode)}] = "code-secret"
+	links[[2]string{linkedID, linkedCode}] = &authv2.LinkCredentials{HookSecret: []byte("code-secret")}
 	hook, err := l.Hook(ctx, linkedID)
 	require.NoError(t, err)
 	require.Equal(t, ingress.Hook{Project: linkedID, Repositories: []ingress.HookRepository{{Key: linkedCode, Secret: []byte("code-secret")}}}, hook)
 
-	vault[[3]string{linkedID, linkcreds.Environment, linkcreds.HookSecret(linkedCfg)}] = "cfg-secret"
+	links[[2]string{linkedID, linkedCfg}] = &authv2.LinkCredentials{HookSecret: []byte("cfg-secret")}
 	hook, err = l.Hook(ctx, linkedID)
 	require.NoError(t, err)
 	require.Equal(t, ingress.Hook{Project: linkedID, Repositories: []ingress.HookRepository{
 		{Key: linkedCfg, Secret: []byte("cfg-secret")}, {Key: linkedCode, Secret: []byte("code-secret")},
 	}}, hook)
 
-	_, err = hooks{linked.Credentials{Projects: p, Vault: brokenVault{}}}.Hook(ctx, linkedID)
+	_, err = hooks{linked.Credentials{Projects: p, Links: brokenLinks{}}}.Hook(ctx, linkedID)
 	require.Error(t, err)
-	require.NotErrorIs(t, err, ingress.ErrNoHook, "an unreachable vault is not an answer")
+	require.NotErrorIs(t, err, ingress.ErrNoHook, "an unreachable auth is not an answer")
 
 	_, err = hooks{linked.Credentials{Projects: p}}.Hook(ctx, linkedID)
-	require.ErrorIs(t, err, secretsService.ErrNoSecrets)
-}
-
-// historyVault also serves what each secret replaced.
-type historyVault struct {
-	secretsMap
-	previous map[[3]string]string
-	replaced time.Time
-	err      error
-}
-
-func (h historyVault) Previous(_ context.Context, project, environment, name string) (string, time.Time, error) {
-	if h.err != nil {
-		return "", time.Time{}, h.err
-	}
-	v, ok := h.previous[[3]string{project, environment, name}]
-	if !ok {
-		return "", time.Time{}, secretsService.ErrNotSet
-	}
-	return v, h.replaced, nil
+	require.ErrorIs(t, err, linked.ErrNoLinks)
 }
 
 func TestAHookCarriesTheSecretItsSecretReplaced(t *testing.T) {
 	p := linkedTable(t)
-	ctx := t.Context()
-	code := [3]string{linkedID, linkcreds.Environment, linkcreds.HookSecret(linkedCode)}
-	cfg := [3]string{linkedID, linkcreds.Environment, linkcreds.HookSecret(linkedCfg)}
 	at := time.Unix(1700000000, 0)
-
-	vault := historyVault{
-		secretsMap: secretsMap{code: "new", cfg: "cfg-secret"},
-		previous:   map[[3]string]string{code: "old"},
-		replaced:   at,
+	links := linksMap{
+		{linkedID, linkedCode}: {HookSecret: []byte("new"), PreviousHookSecret: []byte("old"), ReplacedAt: at.UnixNano()},
+		{linkedID, linkedCfg}:  {HookSecret: []byte("cfg-secret")},
 	}
-	hook, err := hooks{linked.Credentials{Projects: p, Vault: vault}}.Hook(ctx, linkedID)
+	hook, err := hooks{linked.Credentials{Projects: p, Links: links}}.Hook(t.Context(), linkedID)
 	require.NoError(t, err)
 	require.Equal(t, []ingress.HookRepository{
 		{Key: linkedCfg, Secret: []byte("cfg-secret")},
 		{Key: linkedCode, Secret: []byte("new"), Previous: []byte("old"), Replaced: at},
 	}, hook.Repositories)
-
-	vault.err = errors.New("vault unreachable")
-	_, err = hooks{linked.Credentials{Projects: p, Vault: vault}}.Hook(ctx, linkedID)
-	require.ErrorContains(t, err, "vault unreachable")
 }
 
 func TestWhatIsPublishedIsReadBackFromTheRegister(t *testing.T) {

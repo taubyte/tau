@@ -9,8 +9,8 @@ import (
 
 	"github.com/taubyte/tau/core/service"
 	pkgstats "github.com/taubyte/tau/pkg/stats"
-	"github.com/taubyte/tau/services/secrets"
 	statsService "github.com/taubyte/tau/services/stats"
+	vaultService "github.com/taubyte/tau/services/vault"
 	"github.com/taubyte/tau/services/worker"
 	"github.com/taubyte/tau/services/worker/placement"
 )
@@ -52,7 +52,7 @@ func (s *Service) Start(ctx context.Context, h service.Host) error {
 	if err != nil {
 		return fmt.Errorf("proxy: a proxy reaches a workload through placement: %w", err)
 	}
-	vault := secrets.VaultOn(h)
+	vault := vaultService.NewClient(h)
 	s.owned = append(s.owned, workers, vault)
 	err = s.assemble(cfg.Config,
 		withProjects(held), withWorkers(workers), withDeployments(proxies{held}),

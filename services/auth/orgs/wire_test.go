@@ -145,7 +145,7 @@ func TestEachRefusalIsItsOwnCode(t *testing.T) {
 
 // A node musql says may not write yet refuses a write as one to retry.
 func TestAWriteThisNodeMayNotMakeYetIsToBeRetried(t *testing.T) {
-	c := serveHTTP(t, NewServer(New(openDB(t, false), &ticking{}, &memVault{}), bearer{}, nil, nil, ""))
+	c := serveHTTP(t, NewServer(New(openDB(t, false), &ticking{}, &memCreds{}), bearer{}, nil, nil, ""))
 	_, err := c.CreateOrg(t.Context(), as("u1", &authv2.CreateOrgRequest{Name: "acme"}))
 	require.Equal(t, connect.CodeUnavailable, code(err), "%v", err)
 }

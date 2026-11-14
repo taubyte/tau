@@ -13,6 +13,7 @@ import (
 	"github.com/taubyte/tau/pkg/forge/drivers"
 	pkgregister "github.com/taubyte/tau/pkg/register"
 	"github.com/taubyte/tau/pkg/tcc/taubyte/v2/schema"
+	authService "github.com/taubyte/tau/services/auth"
 	"github.com/taubyte/tau/services/auth/projects"
 	"github.com/taubyte/tau/services/cm"
 	"github.com/taubyte/tau/services/plm/artifact"
@@ -21,8 +22,8 @@ import (
 	"github.com/taubyte/tau/services/plm/run"
 	"github.com/taubyte/tau/services/plm/uploads"
 	"github.com/taubyte/tau/services/register"
-	"github.com/taubyte/tau/services/secrets"
 	"github.com/taubyte/tau/services/storage"
+	"github.com/taubyte/tau/services/vault"
 )
 
 // Config is the builder's section, and the cloud-wide keys it reads.
@@ -115,7 +116,8 @@ type Domains struct {
 }
 
 // Open is a builder's runs on an instance, configured by cfg: its clone credentials
-// in the vault, its artifacts and logs kept in the storage service, its deploys
+// from auth, a build's secrets from the vault, its artifacts and logs kept in the
+// storage service, its deploys
 // published to the register and zones proven by cm, each wherever the finder finds
 // them. The builder service serves them; a development cloud running no builder
 // calls them in place.
@@ -126,16 +128,17 @@ func Open(h service.Host, cfg Config) (*Runs, error) {
 	}
 	table := register.TableOn(h)
 	linkedTo := projects.On(h)
-	vault := secrets.VaultOn(h)
+	links := authService.LinkCredentialsOn(h)
+	projectSecrets := vault.NewClient(h)
 	assets := storage.StoreOn(h)
 	r := newRuns(nil, nil, assets, h, logs)
-	r.also = []io.Closer{table, linkedTo, vault, assets}
+	r.also = []io.Closer{table, linkedTo, links, projectSecrets, assets}
 	domains, err := provers(h, cfg)
 	if err != nil {
 		return nil, errors.Join(err, r.Close())
 	}
 	r.also = append(r.also, domains)
-	r.exec, r.confirm, err = compose(h.Region(), cfg, linked.Projects{Table: linkedTo}, table.Now, vault, domains)
+	r.exec, r.confirm, err = compose(h.Region(), cfg, linked.Credentials{Projects: linked.Projects{Table: linkedTo}, Links: links}, table.Now, projectSecrets, domains)
 	if err != nil {
 		return nil, errors.Join(err, r.Close())
 	}
@@ -144,7 +147,8 @@ func Open(h service.Host, cfg Config) (*Runs, error) {
 
 // compose is what a push is read and run with: the forge's clone, and the container
 // engine. The section's mirror sits in front of the forge, and uploaded builds in front of both.
-func compose(region string, cfg Config, projects linked.Projects, table func(context.Context) (register.Table, error), vault linked.Vault, domains deploy.Domains) (run.Executor, run.Confirmer, error) {
+func compose(region string, cfg Config, credentials linked.Credentials, table func(context.Context) (register.Table, error), secrets artifact.Secrets, domains deploy.Domains) (run.Executor, run.Confirmer, error) {
+	projects := credentials.Projects
 	forges, err := drivers.Registry(cfg.Forges)
 	if err != nil {
 		return nil, nil, err
@@ -156,7 +160,7 @@ func compose(region string, cfg Config, projects linked.Projects, table func(con
 	// SSH WHERE A DEPLOY KEY IS, HTTPS WHERE NONE IS: a deploy key is an ssh key, and a
 	// repository without one is read anonymously or not at all. Both addresses, and the
 	// ssh account, are the forge's; an ssh host is pinned.
-	clone := deploy.NewClone(linked.Credentials{Projects: projects, Vault: vault},
+	clone := deploy.NewClone(credentials,
 		deploy.WithAddress(deploy.Forged{Forges: forges}),
 		deploy.WithHostKeys(deploy.Pinned(pinned)))
 
@@ -215,7 +219,7 @@ func compose(region string, cfg Config, projects linked.Projects, table func(con
 			// A source's clone URL is keyed by the forge that serves it, the same
 			// function every push's repository key came out of.
 			artifact.WithKeys(forges),
-			artifact.WithSecrets(vault),
+			artifact.WithSecrets(secrets),
 		)
 		if err != nil {
 			return nil, nil, err

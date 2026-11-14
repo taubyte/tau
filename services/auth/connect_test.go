@@ -155,7 +155,7 @@ func TestRenew(t *testing.T) {
 
 func TestRenewWithoutTheSecret(t *testing.T) {
 	f := newFx(t)
-	require.NoError(t, f.vault.Delete(t.Context(), OAuthSecretName(f.forge.host)))
+	require.NoError(t, f.cloud.Delete(t.Context(), OAuthSecretName(f.forge.host)))
 	_, tok := f.local("dave", authv2.Role_ROLE_MEMBER, authv2.Capability_CAPABILITY_LOGIN)
 	_, err := f.sessions().Renew(t.Context(), req(&authv2.RenewRequest{Host: f.forge.host, RefreshToken: "forge-refresh"}, tok))
 	require.Equal(t, connect.CodeUnavailable, code(t, err))

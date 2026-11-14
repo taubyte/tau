@@ -10,7 +10,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"io"
 	"net/http"
 	"sync"
 	"sync/atomic"
@@ -21,6 +20,7 @@ import (
 
 	"github.com/taubyte/tau/p2p/rpc"
 	"github.com/taubyte/tau/pkg/forge"
+	"github.com/taubyte/tau/pkg/secrets"
 	"github.com/taubyte/tau/services/auth/oidc"
 	"github.com/taubyte/tau/services/auth/orgs"
 	"github.com/taubyte/tau/services/auth/projects"
@@ -42,9 +42,8 @@ type Service struct {
 	identity Identity
 
 	cfg    Config
-	keys   *keyring
+	keys   *cloudKeys
 	forges *forge.Registry
-	vault  Vault
 	http   *http.Client
 	now    func() time.Time
 	// hashing bounds concurrent Argon2 work: each is 64 MiB.
@@ -63,8 +62,9 @@ type Service struct {
 	oidcMu    sync.Mutex
 	providers map[string]*oidc.Provider
 
-	// vaultClient is the vault Start reached, closed with the service.
-	vaultClient io.Closer
+	// secrets is auth's sealed secrets: its keys, an operator's, and the links'
+	// credentials.
+	secrets *secrets.Secrets
 
 	// door is what auth serves a client over its node's HTTP (door.go).
 	door http.Handler
@@ -137,8 +137,8 @@ func (s *Service) Close() error {
 			s.closeErr = s.server.Close()
 		}
 		s.startMu.Unlock()
-		if s.vaultClient != nil {
-			s.vaultClient.Close()
+		if s.secrets != nil {
+			s.closeErr = errors.Join(s.closeErr, s.secrets.Close())
 		}
 		if s.db != nil {
 			s.closeErr = errors.Join(s.closeErr, s.db.Close())

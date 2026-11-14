@@ -11,7 +11,7 @@ import (
 	"golang.org/x/crypto/chacha20poly1305"
 
 	"github.com/taubyte/tau/pkg/proto/codec"
-	"github.com/taubyte/tau/services/secrets"
+	"github.com/taubyte/tau/pkg/secrets"
 )
 
 // seal.go is the sign-in state auth hands out instead of keeping (D101): a
@@ -19,10 +19,10 @@ import (
 // the handle DeviceStart returns, and a session in its refresh token. Signing in,
 // polling and refreshing write nothing.
 //
-// ONE KEY SEALS FOR THE WHOLE CLOUD, the vault's SealingSecret, generated with
-// the cloud's configuration and written at init like every key of the cloud's
-// (keys.go). A sealed value names its key by kid, a digest of it, so what the
-// key's previous version sealed still opens after a change.
+// ONE KEY SEALS FOR THE WHOLE CLOUD, SealingSecret, minted by the first auth node
+// that needs it like every key of the cloud's (keys.go). A sealed value names its
+// key by kid, a digest of it, so what any version sealed still opens after another
+// is minted.
 //
 // A sealed value is base64url(kid | nonce | XChaCha20-Poly1305 ciphertext), its
 // purpose and kid authenticated beside it, so a value sealed for one purpose
@@ -50,6 +50,8 @@ type sealingKey struct {
 // sealing is the cloud's sealing key, named by its kid.
 type sealing struct{}
 
+func (sealing) Mint() ([]byte, error) { return random(SealingSize) }
+
 func (sealing) Parse(key []byte) (sealingKey, string, error) {
 	aead, err := chacha20poly1305.NewX(key)
 	if err != nil {
@@ -64,7 +66,7 @@ func sealAAD(purpose string, kid []byte) []byte {
 }
 
 // seal is m sealed for purpose under the cloud's key.
-func (k *keyring) seal(ctx context.Context, purpose string, m codec.Record) (string, error) {
+func (k *cloudKeys) seal(ctx context.Context, purpose string, m codec.Record) (string, error) {
 	_, key, err := k.sealing.Current(ctx)
 	if err != nil {
 		return "", err
@@ -83,15 +85,15 @@ func (k *keyring) seal(ctx context.Context, purpose string, m codec.Record) (str
 }
 
 // open reads a value sealed for purpose into m, which must be empty. A value that
-// does not open is errSealed; a vault that cannot answer is another error.
-func (k *keyring) open(ctx context.Context, purpose, sealed string, m codec.Record) error {
+// does not open is errSealed; a key that cannot be read is another error.
+func (k *cloudKeys) open(ctx context.Context, purpose, sealed string, m codec.Record) error {
 	raw, err := base64.RawURLEncoding.DecodeString(sealed)
 	if err != nil || len(raw) < kidSize+chacha20poly1305.NonceSizeX {
 		return errSealed
 	}
 	kid, nonce, ciphertext := raw[:kidSize], raw[kidSize:kidSize+chacha20poly1305.NonceSizeX], raw[kidSize+chacha20poly1305.NonceSizeX:]
 	key, err := k.sealing.Named(ctx, string(kid))
-	if errors.Is(err, secrets.ErrUnknownVersion) {
+	if errors.Is(err, secrets.ErrNoVersion) {
 		return errSealed
 	}
 	if err != nil {

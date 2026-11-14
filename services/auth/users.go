@@ -13,8 +13,8 @@ import (
 	"connectrpc.com/connect"
 
 	authv2 "github.com/taubyte/tau/pkg/proto/gen/tau/auth/v2"
+	"github.com/taubyte/tau/pkg/secrets"
 	"github.com/taubyte/tau/services/auth/password"
-	"github.com/taubyte/tau/services/secrets"
 )
 
 // AdminID is the built-in admin's user id. It is fixed, so every node names
@@ -112,18 +112,18 @@ func (s *Service) checkPassword(ctx context.Context, u user, pw string) error {
 	var h password.Hash
 	var pepper []byte
 	if u.Builtin {
-		phc, err := s.keys.vault.Get(ctx, AdminSecret)
-		if errors.Is(err, secrets.ErrNotSet) {
-			s.logs().Warnf("admin login refused: the admin password has not been initialized in the secrets service (secret %q is not set)", AdminSecret)
-			return connect.NewError(connect.CodeNotFound, fmt.Errorf("auth: the admin has no password in the secrets service yet: %w", err))
+		phc, err := s.secrets.Get(ctx, AdminSecret)
+		if errors.Is(err, secrets.ErrNotFound) {
+			s.logs().Warnf("admin login refused: the cloud's genesis.yaml gave auth no admin password (%q)", AdminSecret)
+			return connect.NewError(connect.CodeNotFound, fmt.Errorf("auth: the admin has no password: %w", err))
 		}
 		if err != nil {
-			s.logs().Errorf("admin login refused: reading secret %q from the secrets service: %s", AdminSecret, err)
-			return connect.NewError(connect.CodeUnavailable, fmt.Errorf("auth: the admin cannot sign in until the secrets service answers: %w", err))
+			s.logs().Errorf("admin login refused: reading %q: %s", AdminSecret, err)
+			return connect.NewError(connect.CodeUnavailable, fmt.Errorf("auth: the admin cannot sign in until its password can be read: %w", err))
 		}
 		if h, err = password.Parse(string(phc)); err != nil {
-			s.logs().Errorf("admin login refused: secret %q in the secrets service is not a password hash; it is corrupted and must be reset", AdminSecret)
-			return connect.NewError(connect.CodeFailedPrecondition, fmt.Errorf("auth: the admin's password in the secrets service is not a hash: %w", err))
+			s.logs().Errorf("admin login refused: %q is not a password hash; it is corrupted and must be reset", AdminSecret)
+			return connect.NewError(connect.CodeFailedPrecondition, fmt.Errorf("auth: the admin's password is not a hash: %w", err))
 		}
 	} else {
 		var err error
@@ -132,7 +132,7 @@ func (s *Service) checkPassword(ctx context.Context, u user, pw string) error {
 		}
 		if h.Pepper != "" {
 			p, err := s.keys.PepperNamed(ctx, h.Pepper)
-			if errors.Is(err, secrets.ErrUnknownVersion) {
+			if errors.Is(err, secrets.ErrNoVersion) {
 				return connect.NewError(connect.CodeFailedPrecondition, fmt.Errorf("auth: this password was hashed under a pepper the cloud no longer holds, so it must be set again: %w", err))
 			}
 			if err != nil {

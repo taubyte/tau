@@ -13,54 +13,54 @@ import (
 	"connectrpc.com/connect"
 	"github.com/stretchr/testify/require"
 
-	"github.com/taubyte/tau/pkg/linkcreds"
 	"github.com/taubyte/tau/pkg/proto/codec"
 	authv2 "github.com/taubyte/tau/pkg/proto/gen/tau/auth/v2"
 	"github.com/taubyte/tau/pkg/proto/gen/tau/auth/v2/authv2connect"
-	"github.com/taubyte/tau/services/secrets"
 )
 
-// memVault is the project link scopes of a vault, in memory, failing every write
-// with fail when it is set.
-type memVault struct {
-	values map[string][]byte
-	fail   error
+// memCreds keeps links' credentials in memory, one record per link, failing every
+// call with fail when it is set.
+type memCreds struct {
+	records map[string]*authv2.LinkCredentials
+	fail    error
 }
 
-func vaultKey(project, environment, name string) string {
-	return project + "/" + environment + "/" + name
-}
+func credsKey(project, repository string) string { return project + " " + repository }
 
-func (v *memVault) Set(_ context.Context, project, environment, name string, value []byte) error {
-	if v.fail != nil {
-		return v.fail
+func (m *memCreds) Keep(_ context.Context, project, repository string, hookSecret []byte, deployKey string, _ int64) error {
+	if m.fail != nil {
+		return m.fail
 	}
-	if v.values == nil {
-		v.values = map[string][]byte{}
+	if m.records == nil {
+		m.records = map[string]*authv2.LinkCredentials{}
 	}
-	v.values[vaultKey(project, environment, name)] = value
+	m.records[credsKey(project, repository)] = &authv2.LinkCredentials{HookSecret: hookSecret, DeployKey: deployKey}
 	return nil
 }
 
-func (v *memVault) Delete(_ context.Context, project, environment, name string) error {
-	if v.fail != nil {
-		return v.fail
+func (m *memCreds) Drop(_ context.Context, project, repository string) error {
+	if m.fail != nil {
+		return m.fail
 	}
-	k := vaultKey(project, environment, name)
-	if _, ok := v.values[k]; !ok {
-		return secrets.ErrNotSet
-	}
-	delete(v.values, k)
+	delete(m.records, credsKey(project, repository))
 	return nil
 }
 
-func (v *memVault) keys() []string { return slices.Sorted(maps.Keys(v.values)) }
+func (m *memCreds) Read(_ context.Context, project, repository string) (*authv2.LinkCredentials, error) {
+	if m.fail != nil {
+		return nil, m.fail
+	}
+	rec, ok := m.records[credsKey(project, repository)]
+	if !ok {
+		return nil, ErrNoCredentials
+	}
+	return rec, nil
+}
+
+func (m *memCreds) keys() []string { return slices.Sorted(maps.Keys(m.records)) }
 
 func credentials(project, repository string) []string {
-	return []string{
-		vaultKey(project, linkcreds.Environment, linkcreds.DeployKey(repository)),
-		vaultKey(project, linkcreds.Environment, linkcreds.HookSecret(repository)),
-	}
+	return []string{credsKey(project, repository)}
 }
 
 // member makes user a member of acme, or of one of its spaces, with role.
@@ -74,9 +74,9 @@ func member(t *testing.T, o *Orgs, user, space string, role Role) {
 
 // acmeShop is the org acme, owned by u1, with the project shop in its default
 // space.
-func acmeShop(t *testing.T) (*Orgs, *memVault, Project) {
+func acmeShop(t *testing.T) (*Orgs, *memCreds, Project) {
 	t.Helper()
-	v := &memVault{}
+	v := &memCreds{}
 	o := New(openDB(t, true), &ticking{at: time.Unix(1_800_000_000, 0)}, v)
 	people(t, o, "u1", "u2", "u3", "u4")
 	_, err := o.CreateOrg(t.Context(), "u1", "acme")
@@ -108,10 +108,10 @@ func TestTheFirstLinkIsTheMainRepositoryAndEachKeepsItsOwnCredentials(t *testing
 	require.NoError(t, err)
 	require.False(t, code.Main)
 
-	require.Equal(t, []byte("hook"), v.values[vaultKey(p.ID, linkcreds.Environment, linkcreds.HookSecret(shopRepo))])
-	require.Equal(t, []byte("deploy"), v.values[vaultKey(p.ID, linkcreds.Environment, linkcreds.DeployKey(shopRepo))])
-	require.Equal(t, []byte("hook2"), v.values[vaultKey(p.ID, linkcreds.Environment, linkcreds.HookSecret(codeRepo))])
-	require.Equal(t, []byte("deploy"), v.values[vaultKey(p.ID, linkcreds.Environment, linkcreds.DeployKey(codeRepo))])
+	require.Equal(t, []byte("hook"), v.records[credsKey(p.ID, shopRepo)].GetHookSecret())
+	require.Equal(t, "deploy", v.records[credsKey(p.ID, shopRepo)].GetDeployKey())
+	require.Equal(t, []byte("hook2"), v.records[credsKey(p.ID, codeRepo)].GetHookSecret())
+	require.Equal(t, "deploy", v.records[credsKey(p.ID, codeRepo)].GetDeployKey())
 
 	ls, err := o.Links(ctx, "u1", p.ID)
 	require.NoError(t, err)
@@ -137,8 +137,7 @@ func TestARepositoryLinkedToTwoProjectsKeepsTwoSetsOfCredentials(t *testing.T) {
 	require.Equal(t, credentials(p.ID, shopRepo), v.keys(), "unlinking from one project left the other's credentials alone")
 }
 
-// A relink is refused until it is decided what it does, and nothing reaches the
-// vault for it.
+// A relink is refused until it is decided what it does, and nothing is kept for it.
 func TestARepositoryIsLinkedToAProjectOnce(t *testing.T) {
 	ctx := t.Context()
 	o, v, p := acmeShop(t)
@@ -147,12 +146,12 @@ func TestARepositoryIsLinkedToAProjectOnce(t *testing.T) {
 
 	_, err = o.LinkRepository(ctx, "u1", p.ID, "github.com/ACME/shop", []byte("other"), "other")
 	require.ErrorIs(t, err, ErrLinked)
-	require.Equal(t, []byte("hook"), v.values[vaultKey(p.ID, linkcreds.Environment, linkcreds.HookSecret(shopRepo))])
+	require.Equal(t, []byte("hook"), v.records[credsKey(p.ID, shopRepo)].GetHookSecret())
 }
 
 // Linking and unlinking take admin in the project's space; a member below sees the
-// links, and someone outside does not learn the project exists. Nothing reaches the
-// vault for a caller refused.
+// links, and someone outside does not learn the project exists. Nothing is kept for
+// a caller refused.
 func TestLinkingTakesAdminInTheProjectsSpace(t *testing.T) {
 	ctx := t.Context()
 	o, v, p := acmeShop(t)
@@ -176,7 +175,7 @@ func TestLinkingTakesAdminInTheProjectsSpace(t *testing.T) {
 
 	require.ErrorIs(t, o.UnlinkRepository(ctx, "u2", p.ID, shopRepo), ErrForbidden)
 	require.ErrorIs(t, o.UnlinkRepository(ctx, "u4", p.ID, shopRepo), ErrNotFound)
-	require.Len(t, v.keys(), 2)
+	require.Len(t, v.keys(), 1)
 	require.NoError(t, o.UnlinkRepository(ctx, "u3", p.ID, shopRepo))
 	require.Empty(t, v.keys())
 }
@@ -192,7 +191,7 @@ func TestTheMainRepositoryIsUnlinkedLast(t *testing.T) {
 	require.NoError(t, err)
 
 	require.ErrorIs(t, o.UnlinkRepository(ctx, "u1", p.ID, shopRepo), ErrMainLinked)
-	require.Len(t, v.keys(), 4, "a refused unlink removed no credential")
+	require.Len(t, v.keys(), 2, "a refused unlink removed no credential")
 
 	require.NoError(t, o.UnlinkRepository(ctx, "u1", p.ID, codeRepo))
 	require.Equal(t, credentials(p.ID, shopRepo), v.keys())
@@ -209,14 +208,14 @@ func TestTheMainRepositoryIsUnlinkedLast(t *testing.T) {
 	require.True(t, l.Main, "with every link gone, the next is the main one")
 }
 
-// A link left without its credentials, by an unlink the vault took and the
-// database did not, is unlinked by unlinking it again.
-func TestUnlinkingAgainFinishesAnUnlinkTheVaultTook(t *testing.T) {
+// A link left without its credentials, by an unlink the credentials' store took
+// and the database did not, is unlinked by unlinking it again.
+func TestUnlinkingAgainFinishesAnUnlinkTheCredentialsStoreTook(t *testing.T) {
 	ctx := t.Context()
 	o, v, p := acmeShop(t)
 	_, err := o.LinkRepository(ctx, "u1", p.ID, shopRepo, []byte("hook"), "deploy")
 	require.NoError(t, err)
-	clear(v.values)
+	clear(v.records)
 
 	require.NoError(t, o.UnlinkRepository(ctx, "u1", p.ID, shopRepo))
 	ls, err := o.Links(ctx, "u1", p.ID)
@@ -241,12 +240,12 @@ func TestALinkNamesARepositoryAndCarriesItsHookSecret(t *testing.T) {
 	require.Empty(t, v.keys())
 }
 
-// A vault that refuses a write leaves no link behind; one that refuses a delete
-// leaves the link, to be unlinked again.
-func TestAVaultThatFailsLeavesTheLinksAsTheyWere(t *testing.T) {
+// A credentials' store that refuses a write leaves no link behind; one that refuses
+// a delete leaves the link, to be unlinked again.
+func TestACredentialsStoreThatFailsLeavesTheLinksAsTheyWere(t *testing.T) {
 	ctx := t.Context()
 	o, v, p := acmeShop(t)
-	down := errors.New("vault down")
+	down := errors.New("store down")
 
 	v.fail = down
 	_, err := o.LinkRepository(ctx, "u1", p.ID, shopRepo, []byte("hook"), "deploy")
@@ -265,35 +264,6 @@ func TestAVaultThatFailsLeavesTheLinksAsTheyWere(t *testing.T) {
 	ls, err = o.Links(ctx, "u1", p.ID)
 	require.NoError(t, err)
 	require.Len(t, ls, 1)
-}
-
-// failingDeployKey refuses the deploy key alone, after the hook secret is in.
-type failingDeployKey struct {
-	memVault
-	err error
-}
-
-func (f *failingDeployKey) Set(ctx context.Context, project, environment, name string, value []byte) error {
-	if name == linkcreds.DeployKey(shopRepo) {
-		return f.err
-	}
-	return f.memVault.Set(ctx, project, environment, name, value)
-}
-
-func TestADeployKeyTheVaultRefusesLeavesNoLink(t *testing.T) {
-	ctx := t.Context()
-	down := errors.New("vault down")
-	v := &failingDeployKey{err: down}
-	o := New(openDB(t, true), &ticking{}, v)
-	people(t, o, "u1")
-	p, err := o.CreateProject(ctx, "u1", "u1-name", "", "shop")
-	require.NoError(t, err)
-
-	_, err = o.LinkRepository(ctx, "u1", p.ID, shopRepo, []byte("hook"), "deploy")
-	require.ErrorIs(t, err, down)
-	ls, err := o.Links(ctx, "u1", p.ID)
-	require.NoError(t, err)
-	require.Empty(t, ls)
 }
 
 func TestNoLinkIsReadOrWrittenBeforeTheTablesAreMade(t *testing.T) {
@@ -363,7 +333,7 @@ func TestLinksOverTheWire(t *testing.T) {
 // with no caller to answer to.
 func TestTheCloudsServicesReadLinksByProjectOrRepository(t *testing.T) {
 	ctx := t.Context()
-	o, _, p := acmeShop(t)
+	o, v, p := acmeShop(t)
 	other, err := o.CreateProject(ctx, "u1", "acme", "", "admin")
 	require.NoError(t, err)
 
@@ -406,6 +376,19 @@ func TestTheCloudsServicesReadLinksByProjectOrRepository(t *testing.T) {
 	require.Len(t, got.Msg.GetLinks(), 2)
 	_, err = c.Links(ctx, connect.NewRequest(&authv2.LinksRequest{Repository: "nope"}))
 	require.Equal(t, connect.CodeInvalidArgument, code(err))
+
+	creds, err := c.Credentials(ctx, connect.NewRequest(&authv2.CredentialsRequest{Project: other.ID, Repository: "GitHub.com/Acme/Shop"}))
+	require.NoError(t, err)
+	require.Equal(t, []byte("b"), creds.Msg.GetHookSecret(), "a link's credentials are read however its repository is spelled")
+	_, err = c.Credentials(ctx, connect.NewRequest(&authv2.CredentialsRequest{Project: other.ID, Repository: codeRepo}))
+	require.Equal(t, connect.CodeNotFound, code(err))
+	_, err = c.Credentials(ctx, connect.NewRequest(&authv2.CredentialsRequest{Project: p.ID, Repository: "nope"}))
+	require.Equal(t, connect.CodeInvalidArgument, code(err))
+	v.fail = errors.New("store down")
+	_, err = c.Credentials(ctx, connect.NewRequest(&authv2.CredentialsRequest{Project: p.ID, Repository: shopRepo}))
+	require.Error(t, err)
+	require.NotEqual(t, connect.CodeNotFound, code(err), "a store that cannot answer said nothing is kept")
+	v.fail = nil
 
 	require.NoError(t, o.db.Close())
 	_, err = o.LinksOf(ctx, p.ID, "")

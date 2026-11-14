@@ -37,7 +37,7 @@ func openDB(t *testing.T, writes bool) *txn.DB {
 
 func openOrgs(t *testing.T) *Orgs {
 	t.Helper()
-	return New(openDB(t, true), &ticking{at: time.Unix(1_800_000_000, 0)}, &memVault{})
+	return New(openDB(t, true), &ticking{at: time.Unix(1_800_000_000, 0)}, &memCreds{})
 }
 
 // people signs each user up: a personal org named after them.
@@ -442,7 +442,7 @@ func TestAnOrgIsDeletedByItsOwnerOnceItHoldsNoProject(t *testing.T) {
 func TestEveryCallFailsWithTheDatabase(t *testing.T) {
 	ctx := t.Context()
 	db := openDB(t, true)
-	o := New(db, &ticking{}, &memVault{})
+	o := New(db, &ticking{}, &memCreds{})
 	people(t, o, "u1")
 	_, err := o.CreateOrg(ctx, "u1", "acme")
 	require.NoError(t, err)
@@ -481,7 +481,7 @@ func TestEveryCallFailsWithTheDatabase(t *testing.T) {
 	_, err = o.Project(ctx, "u1", ProjectRef{ID: "x"})
 	require.Error(t, err)
 
-	fresh := New(txn.New(db.DB, "projects", Schema...), &ticking{}, &memVault{})
+	fresh := New(txn.New(db.DB, "projects", Schema...), &ticking{}, &memCreds{})
 	_, err = fresh.Orgs(ctx, "u1")
 	require.Error(t, err, "a database that cannot say whether it has tables answered nothing")
 	_, err = fresh.CreateOrg(ctx, "u1", "acme")

@@ -1843,6 +1843,131 @@ func (x *LinksRequest) GetRepository() string {
 	return ""
 }
 
+// CredentialsRequest names one link: a project and one of its repositories.
+type CredentialsRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Project       string                 `protobuf:"bytes,1,opt,name=project,proto3" json:"project,omitempty"`
+	Repository    string                 `protobuf:"bytes,2,opt,name=repository,proto3" json:"repository,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *CredentialsRequest) Reset() {
+	*x = CredentialsRequest{}
+	mi := &file_tau_auth_v2_orgs_proto_msgTypes[30]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CredentialsRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CredentialsRequest) ProtoMessage() {}
+
+func (x *CredentialsRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_tau_auth_v2_orgs_proto_msgTypes[30]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use CredentialsRequest.ProtoReflect.Descriptor instead.
+func (*CredentialsRequest) Descriptor() ([]byte, []int) {
+	return file_tau_auth_v2_orgs_proto_rawDescGZIP(), []int{30}
+}
+
+func (x *CredentialsRequest) GetProject() string {
+	if x != nil {
+		return x.Project
+	}
+	return ""
+}
+
+func (x *CredentialsRequest) GetRepository() string {
+	if x != nil {
+		return x.Repository
+	}
+	return ""
+}
+
+// LinkCredentials are the secret halves of a link, which the developer's client
+// made and handed auth with it: the webhook's secret and the deploy key's private
+// half, OpenSSH PEM. previous_hook_secret is the secret the current one replaced,
+// at replaced_at (unix nanoseconds), for a delivery signed just before.
+type LinkCredentials struct {
+	state              protoimpl.MessageState `protogen:"open.v1"`
+	HookSecret         []byte                 `protobuf:"bytes,1,opt,name=hook_secret,json=hookSecret,proto3" json:"hook_secret,omitempty"`
+	DeployKey          string                 `protobuf:"bytes,2,opt,name=deploy_key,json=deployKey,proto3" json:"deploy_key,omitempty"`
+	PreviousHookSecret []byte                 `protobuf:"bytes,3,opt,name=previous_hook_secret,json=previousHookSecret,proto3" json:"previous_hook_secret,omitempty"`
+	ReplacedAt         int64                  `protobuf:"varint,4,opt,name=replaced_at,json=replacedAt,proto3" json:"replaced_at,omitempty"`
+	unknownFields      protoimpl.UnknownFields
+	sizeCache          protoimpl.SizeCache
+}
+
+func (x *LinkCredentials) Reset() {
+	*x = LinkCredentials{}
+	mi := &file_tau_auth_v2_orgs_proto_msgTypes[31]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *LinkCredentials) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*LinkCredentials) ProtoMessage() {}
+
+func (x *LinkCredentials) ProtoReflect() protoreflect.Message {
+	mi := &file_tau_auth_v2_orgs_proto_msgTypes[31]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use LinkCredentials.ProtoReflect.Descriptor instead.
+func (*LinkCredentials) Descriptor() ([]byte, []int) {
+	return file_tau_auth_v2_orgs_proto_rawDescGZIP(), []int{31}
+}
+
+func (x *LinkCredentials) GetHookSecret() []byte {
+	if x != nil {
+		return x.HookSecret
+	}
+	return nil
+}
+
+func (x *LinkCredentials) GetDeployKey() string {
+	if x != nil {
+		return x.DeployKey
+	}
+	return ""
+}
+
+func (x *LinkCredentials) GetPreviousHookSecret() []byte {
+	if x != nil {
+		return x.PreviousHookSecret
+	}
+	return nil
+}
+
+func (x *LinkCredentials) GetReplacedAt() int64 {
+	if x != nil {
+		return x.ReplacedAt
+	}
+	return 0
+}
+
 var File_tau_auth_v2_orgs_proto protoreflect.FileDescriptor
 
 const file_tau_auth_v2_orgs_proto_rawDesc = "" +
@@ -1978,7 +2103,20 @@ const file_tau_auth_v2_orgs_proto_rawDesc = "" +
 	"\aproject\x18\x01 \x01(\tR\aproject\x12\x1e\n" +
 	"\n" +
 	"repository\x18\x02 \x01(\tR\n" +
-	"repository*z\n" +
+	"repository\"N\n" +
+	"\x12CredentialsRequest\x12\x18\n" +
+	"\aproject\x18\x01 \x01(\tR\aproject\x12\x1e\n" +
+	"\n" +
+	"repository\x18\x02 \x01(\tR\n" +
+	"repository\"\xa4\x01\n" +
+	"\x0fLinkCredentials\x12\x1f\n" +
+	"\vhook_secret\x18\x01 \x01(\fR\n" +
+	"hookSecret\x12\x1d\n" +
+	"\n" +
+	"deploy_key\x18\x02 \x01(\tR\tdeployKey\x120\n" +
+	"\x14previous_hook_secret\x18\x03 \x01(\fR\x12previousHookSecret\x12\x1f\n" +
+	"\vreplaced_at\x18\x04 \x01(\x03R\n" +
+	"replacedAt*z\n" +
 	"\aOrgRole\x12\x18\n" +
 	"\x14ORG_ROLE_UNSPECIFIED\x10\x00\x12\x13\n" +
 	"\x0fORG_ROLE_VIEWER\x10\x01\x12\x18\n" +
@@ -2007,9 +2145,10 @@ const file_tau_auth_v2_orgs_proto_rawDesc = "" +
 	"GetProject\x12\x1e.tau.auth.v2.OrgProjectRequest\x1a\x17.tau.auth.v2.OrgProject\x12Q\n" +
 	"\x0eLinkRepository\x12\".tau.auth.v2.LinkRepositoryRequest\x1a\x1b.tau.auth.v2.RepositoryLink\x12L\n" +
 	"\x10UnlinkRepository\x12$.tau.auth.v2.UnlinkRepositoryRequest\x1a\x12.tau.auth.v2.Empty\x12J\n" +
-	"\tListLinks\x12\x1d.tau.auth.v2.ListLinksRequest\x1a\x1e.tau.auth.v2.ListLinksResponse2Q\n" +
+	"\tListLinks\x12\x1d.tau.auth.v2.ListLinksRequest\x1a\x1e.tau.auth.v2.ListLinksResponse2\x9f\x01\n" +
 	"\vLinkService\x12B\n" +
-	"\x05Links\x12\x19.tau.auth.v2.LinksRequest\x1a\x1e.tau.auth.v2.ListLinksResponseB\xa3\x01\n" +
+	"\x05Links\x12\x19.tau.auth.v2.LinksRequest\x1a\x1e.tau.auth.v2.ListLinksResponse\x12L\n" +
+	"\vCredentials\x12\x1f.tau.auth.v2.CredentialsRequest\x1a\x1c.tau.auth.v2.LinkCredentialsB\xa3\x01\n" +
 	"\x0fcom.tau.auth.v2B\tOrgsProtoP\x01Z7github.com/taubyte/tau/pkg/proto/gen/tau/auth/v2;authv2\xa2\x02\x03TAX\xaa\x02\vTau.Auth.V2\xca\x02\vTau\\Auth\\V2\xe2\x02\x17Tau\\Auth\\V2\\GPBMetadata\xea\x02\rTau::Auth::V2b\x06proto3"
 
 var (
@@ -2025,7 +2164,7 @@ func file_tau_auth_v2_orgs_proto_rawDescGZIP() []byte {
 }
 
 var file_tau_auth_v2_orgs_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
-var file_tau_auth_v2_orgs_proto_msgTypes = make([]protoimpl.MessageInfo, 30)
+var file_tau_auth_v2_orgs_proto_msgTypes = make([]protoimpl.MessageInfo, 32)
 var file_tau_auth_v2_orgs_proto_goTypes = []any{
 	(OrgRole)(0),                    // 0: tau.auth.v2.OrgRole
 	(*Org)(nil),                     // 1: tau.auth.v2.Org
@@ -2058,7 +2197,9 @@ var file_tau_auth_v2_orgs_proto_goTypes = []any{
 	(*ListLinksRequest)(nil),        // 28: tau.auth.v2.ListLinksRequest
 	(*ListLinksResponse)(nil),       // 29: tau.auth.v2.ListLinksResponse
 	(*LinksRequest)(nil),            // 30: tau.auth.v2.LinksRequest
-	(*Empty)(nil),                   // 31: tau.auth.v2.Empty
+	(*CredentialsRequest)(nil),      // 31: tau.auth.v2.CredentialsRequest
+	(*LinkCredentials)(nil),         // 32: tau.auth.v2.LinkCredentials
+	(*Empty)(nil),                   // 33: tau.auth.v2.Empty
 }
 var file_tau_auth_v2_orgs_proto_depIdxs = []int32{
 	0,  // 0: tau.auth.v2.Org.role:type_name -> tau.auth.v2.OrgRole
@@ -2093,28 +2234,30 @@ var file_tau_auth_v2_orgs_proto_depIdxs = []int32{
 	27, // 29: tau.auth.v2.OrgService.UnlinkRepository:input_type -> tau.auth.v2.UnlinkRepositoryRequest
 	28, // 30: tau.auth.v2.OrgService.ListLinks:input_type -> tau.auth.v2.ListLinksRequest
 	30, // 31: tau.auth.v2.LinkService.Links:input_type -> tau.auth.v2.LinksRequest
-	1,  // 32: tau.auth.v2.OrgService.CreateOrg:output_type -> tau.auth.v2.Org
-	9,  // 33: tau.auth.v2.OrgService.ListOrgs:output_type -> tau.auth.v2.ListOrgsResponse
-	31, // 34: tau.auth.v2.OrgService.DeleteOrg:output_type -> tau.auth.v2.Empty
-	2,  // 35: tau.auth.v2.OrgService.CreateSpace:output_type -> tau.auth.v2.Space
-	12, // 36: tau.auth.v2.OrgService.ListSpaces:output_type -> tau.auth.v2.ListSpacesResponse
-	31, // 37: tau.auth.v2.OrgService.DeleteSpace:output_type -> tau.auth.v2.Empty
-	14, // 38: tau.auth.v2.OrgService.ListMembers:output_type -> tau.auth.v2.ListMembersResponse
-	3,  // 39: tau.auth.v2.OrgService.SetMemberRole:output_type -> tau.auth.v2.Membership
-	31, // 40: tau.auth.v2.OrgService.RemoveMember:output_type -> tau.auth.v2.Empty
-	4,  // 41: tau.auth.v2.OrgService.Invite:output_type -> tau.auth.v2.Invitation
-	19, // 42: tau.auth.v2.OrgService.ListInvitations:output_type -> tau.auth.v2.ListInvitationsResponse
-	3,  // 43: tau.auth.v2.OrgService.AcceptInvitation:output_type -> tau.auth.v2.Membership
-	31, // 44: tau.auth.v2.OrgService.DeclineInvitation:output_type -> tau.auth.v2.Empty
-	5,  // 45: tau.auth.v2.OrgService.CreateProject:output_type -> tau.auth.v2.OrgProject
-	23, // 46: tau.auth.v2.OrgService.ListProjects:output_type -> tau.auth.v2.ListOrgProjectsResponse
-	5,  // 47: tau.auth.v2.OrgService.GetProject:output_type -> tau.auth.v2.OrgProject
-	25, // 48: tau.auth.v2.OrgService.LinkRepository:output_type -> tau.auth.v2.RepositoryLink
-	31, // 49: tau.auth.v2.OrgService.UnlinkRepository:output_type -> tau.auth.v2.Empty
-	29, // 50: tau.auth.v2.OrgService.ListLinks:output_type -> tau.auth.v2.ListLinksResponse
-	29, // 51: tau.auth.v2.LinkService.Links:output_type -> tau.auth.v2.ListLinksResponse
-	32, // [32:52] is the sub-list for method output_type
-	12, // [12:32] is the sub-list for method input_type
+	31, // 32: tau.auth.v2.LinkService.Credentials:input_type -> tau.auth.v2.CredentialsRequest
+	1,  // 33: tau.auth.v2.OrgService.CreateOrg:output_type -> tau.auth.v2.Org
+	9,  // 34: tau.auth.v2.OrgService.ListOrgs:output_type -> tau.auth.v2.ListOrgsResponse
+	33, // 35: tau.auth.v2.OrgService.DeleteOrg:output_type -> tau.auth.v2.Empty
+	2,  // 36: tau.auth.v2.OrgService.CreateSpace:output_type -> tau.auth.v2.Space
+	12, // 37: tau.auth.v2.OrgService.ListSpaces:output_type -> tau.auth.v2.ListSpacesResponse
+	33, // 38: tau.auth.v2.OrgService.DeleteSpace:output_type -> tau.auth.v2.Empty
+	14, // 39: tau.auth.v2.OrgService.ListMembers:output_type -> tau.auth.v2.ListMembersResponse
+	3,  // 40: tau.auth.v2.OrgService.SetMemberRole:output_type -> tau.auth.v2.Membership
+	33, // 41: tau.auth.v2.OrgService.RemoveMember:output_type -> tau.auth.v2.Empty
+	4,  // 42: tau.auth.v2.OrgService.Invite:output_type -> tau.auth.v2.Invitation
+	19, // 43: tau.auth.v2.OrgService.ListInvitations:output_type -> tau.auth.v2.ListInvitationsResponse
+	3,  // 44: tau.auth.v2.OrgService.AcceptInvitation:output_type -> tau.auth.v2.Membership
+	33, // 45: tau.auth.v2.OrgService.DeclineInvitation:output_type -> tau.auth.v2.Empty
+	5,  // 46: tau.auth.v2.OrgService.CreateProject:output_type -> tau.auth.v2.OrgProject
+	23, // 47: tau.auth.v2.OrgService.ListProjects:output_type -> tau.auth.v2.ListOrgProjectsResponse
+	5,  // 48: tau.auth.v2.OrgService.GetProject:output_type -> tau.auth.v2.OrgProject
+	25, // 49: tau.auth.v2.OrgService.LinkRepository:output_type -> tau.auth.v2.RepositoryLink
+	33, // 50: tau.auth.v2.OrgService.UnlinkRepository:output_type -> tau.auth.v2.Empty
+	29, // 51: tau.auth.v2.OrgService.ListLinks:output_type -> tau.auth.v2.ListLinksResponse
+	29, // 52: tau.auth.v2.LinkService.Links:output_type -> tau.auth.v2.ListLinksResponse
+	32, // 53: tau.auth.v2.LinkService.Credentials:output_type -> tau.auth.v2.LinkCredentials
+	33, // [33:54] is the sub-list for method output_type
+	12, // [12:33] is the sub-list for method input_type
 	12, // [12:12] is the sub-list for extension type_name
 	12, // [12:12] is the sub-list for extension extendee
 	0,  // [0:12] is the sub-list for field type_name
@@ -2132,7 +2275,7 @@ func file_tau_auth_v2_orgs_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_tau_auth_v2_orgs_proto_rawDesc), len(file_tau_auth_v2_orgs_proto_rawDesc)),
 			NumEnums:      1,
-			NumMessages:   30,
+			NumMessages:   32,
 			NumExtensions: 0,
 			NumServices:   2,
 		},

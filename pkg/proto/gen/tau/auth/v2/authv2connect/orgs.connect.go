@@ -86,6 +86,8 @@ const (
 	OrgServiceListLinksProcedure = "/tau.auth.v2.OrgService/ListLinks"
 	// LinkServiceLinksProcedure is the fully-qualified name of the LinkService's Links RPC.
 	LinkServiceLinksProcedure = "/tau.auth.v2.LinkService/Links"
+	// LinkServiceCredentialsProcedure is the fully-qualified name of the LinkService's Credentials RPC.
+	LinkServiceCredentialsProcedure = "/tau.auth.v2.LinkService/Credentials"
 )
 
 // OrgServiceClient is a client for the tau.auth.v2.OrgService service.
@@ -639,6 +641,7 @@ func (UnimplementedOrgServiceHandler) ListLinks(context.Context, *connect.Reques
 // LinkServiceClient is a client for the tau.auth.v2.LinkService service.
 type LinkServiceClient interface {
 	Links(context.Context, *connect.Request[v2.LinksRequest]) (*connect.Response[v2.ListLinksResponse], error)
+	Credentials(context.Context, *connect.Request[v2.CredentialsRequest]) (*connect.Response[v2.LinkCredentials], error)
 }
 
 // NewLinkServiceClient constructs a client for the tau.auth.v2.LinkService service. By default, it
@@ -658,12 +661,19 @@ func NewLinkServiceClient(httpClient connect.HTTPClient, baseURL string, opts ..
 			connect.WithSchema(linkServiceMethods.ByName("Links")),
 			connect.WithClientOptions(opts...),
 		),
+		credentials: connect.NewClient[v2.CredentialsRequest, v2.LinkCredentials](
+			httpClient,
+			baseURL+LinkServiceCredentialsProcedure,
+			connect.WithSchema(linkServiceMethods.ByName("Credentials")),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
 // linkServiceClient implements LinkServiceClient.
 type linkServiceClient struct {
-	links *connect.Client[v2.LinksRequest, v2.ListLinksResponse]
+	links       *connect.Client[v2.LinksRequest, v2.ListLinksResponse]
+	credentials *connect.Client[v2.CredentialsRequest, v2.LinkCredentials]
 }
 
 // Links calls tau.auth.v2.LinkService.Links.
@@ -671,9 +681,15 @@ func (c *linkServiceClient) Links(ctx context.Context, req *connect.Request[v2.L
 	return c.links.CallUnary(ctx, req)
 }
 
+// Credentials calls tau.auth.v2.LinkService.Credentials.
+func (c *linkServiceClient) Credentials(ctx context.Context, req *connect.Request[v2.CredentialsRequest]) (*connect.Response[v2.LinkCredentials], error) {
+	return c.credentials.CallUnary(ctx, req)
+}
+
 // LinkServiceHandler is an implementation of the tau.auth.v2.LinkService service.
 type LinkServiceHandler interface {
 	Links(context.Context, *connect.Request[v2.LinksRequest]) (*connect.Response[v2.ListLinksResponse], error)
+	Credentials(context.Context, *connect.Request[v2.CredentialsRequest]) (*connect.Response[v2.LinkCredentials], error)
 }
 
 // NewLinkServiceHandler builds an HTTP handler from the service implementation. It returns the path
@@ -689,10 +705,18 @@ func NewLinkServiceHandler(svc LinkServiceHandler, opts ...connect.HandlerOption
 		connect.WithSchema(linkServiceMethods.ByName("Links")),
 		connect.WithHandlerOptions(opts...),
 	)
+	linkServiceCredentialsHandler := connect.NewUnaryHandler(
+		LinkServiceCredentialsProcedure,
+		svc.Credentials,
+		connect.WithSchema(linkServiceMethods.ByName("Credentials")),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/tau.auth.v2.LinkService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case LinkServiceLinksProcedure:
 			linkServiceLinksHandler.ServeHTTP(w, r)
+		case LinkServiceCredentialsProcedure:
+			linkServiceCredentialsHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -704,4 +728,8 @@ type UnimplementedLinkServiceHandler struct{}
 
 func (UnimplementedLinkServiceHandler) Links(context.Context, *connect.Request[v2.LinksRequest]) (*connect.Response[v2.ListLinksResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("tau.auth.v2.LinkService.Links is not implemented"))
+}
+
+func (UnimplementedLinkServiceHandler) Credentials(context.Context, *connect.Request[v2.CredentialsRequest]) (*connect.Response[v2.LinkCredentials], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("tau.auth.v2.LinkService.Credentials is not implemented"))
 }

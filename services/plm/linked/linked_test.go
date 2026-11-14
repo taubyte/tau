@@ -9,27 +9,28 @@ import (
 	"connectrpc.com/connect"
 	"github.com/stretchr/testify/require"
 
-	"github.com/taubyte/tau/pkg/linkcreds"
+	"github.com/taubyte/tau/pkg/git/repokey"
+	authv2 "github.com/taubyte/tau/pkg/proto/gen/tau/auth/v2"
 	authmock "github.com/taubyte/tau/services/auth/mock"
+	"github.com/taubyte/tau/services/auth/orgs"
 	"github.com/taubyte/tau/services/auth/projects"
-	"github.com/taubyte/tau/services/secrets"
 )
 
-// secretsMap is a vault: (project, environment, name) to value.
-type secretsMap map[[3]string]string
+// linksMap is auth's links' credentials: (project, repository) to its record.
+type linksMap map[[2]string]*authv2.LinkCredentials
 
-func (m secretsMap) Secret(_ context.Context, project, environment, name string) (string, error) {
-	v, ok := m[[3]string{project, environment, name}]
+func (m linksMap) Of(_ context.Context, project, repository string) (*authv2.LinkCredentials, error) {
+	rec, ok := m[[2]string{project, repokey.Normalise(repository)}]
 	if !ok {
-		return "", secrets.ErrNotSet
+		return nil, orgs.ErrNoCredentials
 	}
-	return v, nil
+	return rec, nil
 }
 
-type brokenVault struct{}
+type brokenLinks struct{}
 
-func (brokenVault) Secret(context.Context, string, string, string) (string, error) {
-	return "", errors.New("vault unreachable")
+func (brokenLinks) Of(context.Context, string, string) (*authv2.LinkCredentials, error) {
+	return nil, errors.New("auth unreachable")
 }
 
 const (
@@ -164,16 +165,16 @@ func TestWithNoAuthTheTableSaysSo(t *testing.T) {
 	_, err = p.Role(ctx, linkedID, "x")
 	require.ErrorIs(t, err, gone)
 
-	_, err = Credentials{Projects: p, Vault: secretsMap{}}.DeployKey(ctx, linkedCode)
+	_, err = Credentials{Projects: p, Links: linksMap{}}.DeployKey(ctx, linkedCode)
 	require.ErrorIs(t, err, gone)
 }
 
-func TestADeployKeyIsReadFromTheVaultByRepository(t *testing.T) {
+func TestADeployKeyIsReadFromAuthByRepository(t *testing.T) {
 	p := linkedTable(t)
 	ctx := t.Context()
 
-	vault := secretsMap{}
-	c := Credentials{Projects: p, Vault: vault}
+	links := linksMap{}
+	c := Credentials{Projects: p, Links: links}
 
 	key, err := c.DeployKey(ctx, linkedCode)
 	require.NoError(t, err)
@@ -183,16 +184,16 @@ func TestADeployKeyIsReadFromTheVaultByRepository(t *testing.T) {
 	require.NoError(t, err)
 	require.Empty(t, key)
 
-	vault[[3]string{linkedID, linkcreds.Environment, linkcreds.DeployKey(linkedCode)}] = "-----BEGIN OPENSSH PRIVATE KEY-----"
+	links[[2]string{linkedID, linkedCode}] = &authv2.LinkCredentials{DeployKey: "-----BEGIN OPENSSH PRIVATE KEY-----"}
 	key, err = c.DeployKey(ctx, "github.com/ACME/code")
 	require.NoError(t, err)
 	require.Equal(t, "-----BEGIN OPENSSH PRIVATE KEY-----", key)
 
-	_, err = Credentials{Projects: p, Vault: brokenVault{}}.DeployKey(ctx, linkedCode)
+	_, err = Credentials{Projects: p, Links: brokenLinks{}}.DeployKey(ctx, linkedCode)
 	require.Error(t, err)
 
-	_, _, err = Credentials{Projects: p}.Value(ctx, linkedID, "anything")
-	require.ErrorIs(t, err, secrets.ErrNoSecrets, "no vault is not an unset secret")
+	_, _, err = Credentials{Projects: p}.Of(ctx, linkedID, linkedCode)
+	require.ErrorIs(t, err, ErrNoLinks, "no auth is not a link with no credentials")
 }
 
 func TestLinkedRepositoriesIsEveryRepositoryOfEveryProject(t *testing.T) {
@@ -221,57 +222,25 @@ func TestLinkedRepositoriesIsEveryRepositoryOfEveryProject(t *testing.T) {
 	require.Nil(t, repos)
 }
 
-// historyVault also serves what each secret replaced.
-type historyVault struct {
-	secretsMap
-	previous map[[3]string]string
-	replaced time.Time
-	err      error
-}
-
-func (h historyVault) Previous(_ context.Context, project, environment, name string) (string, time.Time, error) {
-	if h.err != nil {
-		return "", time.Time{}, h.err
-	}
-	v, ok := h.previous[[3]string{project, environment, name}]
-	if !ok {
-		return "", time.Time{}, secrets.ErrNotSet
-	}
-	return v, h.replaced, nil
-}
-
-func TestACredentialCarriesWhatItReplaced(t *testing.T) {
-	p := linkedTable(t)
+func TestALinksCredentialsCarryTheHookSecretTheyReplaced(t *testing.T) {
 	ctx := t.Context()
-	name := linkcreds.HookSecret(linkedCode)
-	at := time.Unix(1700000000, 0)
-
-	vault := historyVault{
-		secretsMap: secretsMap{{linkedID, linkcreds.Environment, name}: "new"},
-		previous:   map[[3]string]string{{linkedID, linkcreds.Environment, name}: "old"},
-		replaced:   at,
-	}
-	c := Credentials{Projects: p, Vault: vault}
-	v, found, err := c.Value(ctx, linkedID, name)
+	at := time.Unix(1700000000, 0).UnixNano()
+	c := Credentials{Projects: linkedTable(t), Links: linksMap{
+		{linkedID, linkedCode}: {HookSecret: []byte("new"), PreviousHookSecret: []byte("old"), ReplacedAt: at},
+	}}
+	rec, found, err := c.Of(ctx, linkedID, linkedCode)
 	require.NoError(t, err)
 	require.True(t, found)
-	require.Equal(t, []byte("new"), v)
-	old, when, err := c.Previous(ctx, linkedID, name)
-	require.NoError(t, err)
-	require.Equal(t, []byte("old"), old)
-	require.Equal(t, at, when)
+	require.Equal(t, []byte("new"), rec.GetHookSecret())
+	require.Equal(t, []byte("old"), rec.GetPreviousHookSecret())
+	require.Equal(t, at, rec.GetReplacedAt())
 
-	old, _, err = c.Previous(ctx, linkedID, "unset")
+	_, found, err = c.Of(ctx, linkedID, "github.com/acme/unlinked")
 	require.NoError(t, err)
-	require.Nil(t, old, "nothing replaced is nothing")
+	require.False(t, found, "a link with no credentials is nothing kept, not an error")
 
-	old, _, err = Credentials{Projects: p, Vault: secretsMap{}}.Previous(ctx, linkedID, name)
-	require.NoError(t, err)
-	require.Nil(t, old, "a vault that keeps no history replaced nothing")
-
-	vault.err = errors.New("vault unreachable")
-	_, _, err = Credentials{Projects: p, Vault: vault}.Previous(ctx, linkedID, name)
-	require.ErrorContains(t, err, "vault unreachable")
+	_, _, err = Credentials{Projects: c.Projects, Links: brokenLinks{}}.Of(ctx, linkedID, linkedCode)
+	require.ErrorContains(t, err, "auth unreachable")
 }
 
 // unlisting is a project table that cannot be scanned.

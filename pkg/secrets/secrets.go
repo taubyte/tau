@@ -644,12 +644,15 @@ func (s *Secrets) rotate(ctx context.Context, ref *keyringv2.KeyRef, secs []seal
 		if err != nil {
 			return err
 		}
+		// The newest version is opened only to reseal what is still under an older
+		// one: a pass with nothing to move costs no partial decryption.
 		pending := slices.ContainsFunc(secs, func(sec sealedSecret) bool { return moving(sec, sk) })
-		if sym, err = s.keyOf(ctx, sk); err != nil {
-			return err
-		}
-		if due && !pending {
-			clear(sym)
+		switch {
+		case pending:
+			if sym, err = s.keyOf(ctx, sk); err != nil {
+				return err
+			}
+		case due:
 			if sk, sym, err = s.real(ctx, ref); err != nil {
 				return err
 			}

@@ -53,6 +53,19 @@ func (r Retry) Check() error {
 	return nil
 }
 
+// Do calls fn until it succeeds, pausing between attempts as r says, for as long as
+// r allows and ctx lasts: how a service waits on startup for something another node
+// provides. The last error is returned when fn never succeeds.
+func (r Retry) Do(ctx context.Context, fn func() error) error {
+	b := r.start()
+	for {
+		err := fn()
+		if err == nil || !b.wait(ctx) {
+			return err
+		}
+	}
+}
+
 // backoff is one call's pauses.
 type backoff struct {
 	next     time.Duration

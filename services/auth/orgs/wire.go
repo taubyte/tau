@@ -45,10 +45,13 @@ func (s *Server) Mount(mux *http.ServeMux) {
 }
 
 // MountLinks serves LinkService on mux, auth's p2p one: the cloud's own services
-// read links there.
+// read links and their credentials there.
 func (s *Server) MountLinks(mux *http.ServeMux) {
 	mux.Handle(authv2connect.NewLinkServiceHandler(linkHandler{s.orgs}, codec.Option()))
 }
+
+// Links is LinkService as a client on this node calls it, with no stream.
+func (s *Server) Links() authv2connect.LinkServiceClient { return linkHandler{s.orgs} }
 
 // sentHeader marks a write one node sent on to the leader. Sent again, it would be
 // chasing leadership round the group; it is refused instead, to be retried.
@@ -304,7 +307,10 @@ func (h handler) ListLinks(ctx context.Context, req *connect.Request[authv2.List
 
 type linkHandler struct{ o *Orgs }
 
-var _ authv2connect.LinkServiceHandler = linkHandler{}
+var (
+	_ authv2connect.LinkServiceHandler = linkHandler{}
+	_ authv2connect.LinkServiceClient  = linkHandler{}
+)
 
 func (h linkHandler) Links(ctx context.Context, req *connect.Request[authv2.LinksRequest]) (*connect.Response[authv2.ListLinksResponse], error) {
 	ls, err := h.o.LinksOf(ctx, req.Msg.GetProject(), req.Msg.GetRepository())
@@ -312,4 +318,20 @@ func (h linkHandler) Links(ctx context.Context, req *connect.Request[authv2.Link
 		return nil, wire(err)
 	}
 	return connect.NewResponse(&authv2.ListLinksResponse{Links: wireAll(ls, linkToWire)}), nil
+}
+
+// Credentials is one link's credentials, for the cloud's own services.
+func (h linkHandler) Credentials(ctx context.Context, req *connect.Request[authv2.CredentialsRequest]) (*connect.Response[authv2.LinkCredentials], error) {
+	k, err := repository(req.Msg.GetRepository())
+	if err != nil {
+		return nil, wire(err)
+	}
+	rec, err := h.o.credentials.Read(ctx, req.Msg.GetProject(), k.String())
+	if errors.Is(err, ErrNoCredentials) {
+		return nil, connect.NewError(connect.CodeNotFound, err)
+	}
+	if err != nil {
+		return nil, wire(err)
+	}
+	return connect.NewResponse(rec), nil
 }

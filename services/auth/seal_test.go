@@ -7,33 +7,32 @@ import (
 	"github.com/stretchr/testify/require"
 
 	authv2 "github.com/taubyte/tau/pkg/proto/gen/tau/auth/v2"
-	"github.com/taubyte/tau/services/secrets"
 )
 
 // sealer is the sealing key k seals with now.
-func sealer(t *testing.T, k *keyring) sealingKey {
+func sealer(t *testing.T, k *cloudKeys) sealingKey {
 	t.Helper()
 	_, key, err := k.sealing.Current(t.Context())
 	require.NoError(t, err)
 	return key
 }
 
-func sealedSession(t *testing.T, k *keyring, id string) string {
+func sealedSession(t *testing.T, k *cloudKeys, id string) string {
 	t.Helper()
 	sealed, err := k.seal(t.Context(), sealSession, &authv2.SessionRow{Id: id, User: "u1", Expires: 2})
 	require.NoError(t, err)
 	return sealed
 }
 
-func opensAs(t *testing.T, k *keyring, sealed, id string) {
+func opensAs(t *testing.T, k *cloudKeys, sealed, id string) {
 	t.Helper()
 	var got authv2.SessionRow
 	require.NoError(t, k.open(t.Context(), sealSession, sealed, &got))
 	require.Equal(t, id, got.GetId())
 }
 
-// One key seals for the whole cloud, the one init wrote: any node opens what
-// another sealed.
+// One key seals for the whole cloud, minted by the first node needing it: any node
+// opens what another sealed.
 func TestOneKeySealsForTheWholeCloud(t *testing.T) {
 	f := newFx(t)
 	ctx := t.Context()
@@ -70,36 +69,21 @@ func TestOneKeySealsForTheWholeCloud(t *testing.T) {
 	require.ErrorIs(t, f.s.keys.open(ctx, sealSession, base64.RawURLEncoding.EncodeToString(out), &garbled), errSealed, "a sealed value that is not the record")
 }
 
-// A new version of the key, written by a deploy, rotates it: nodes take it up
-// once they read the vault again, and what the old one sealed still opens as the
-// previous version.
-func TestTheSealingKeyRotates(t *testing.T) {
+// A newer version of the key, minted later by any node, takes over: a node starting
+// after it seals with it, a node meeting a value it sealed takes it up, and what the
+// older version sealed still opens everywhere.
+func TestANewerSealingKeyTakesOver(t *testing.T) {
 	f := newFx(t)
-	ctx := t.Context()
 	old := sealedSession(t, f.s.keys, "before")
 	oldKid := sealer(t, f.s.keys).kid
+	mintLater(t, f, SealingSecret, sealing{})
+	require.Equal(t, oldKid, sealer(t, f.s.keys).kid, "a node read its keys again before it was due to")
 
-	rotated := make([]byte, 32)
-	rotated[0] = 1
-	require.NoError(t, f.vault.Set(ctx, SealingSecret, rotated))
-	require.Equal(t, oldKid, sealer(t, f.s.keys).kid, "the key was read again before its reread")
-
-	f.now = f.now.Add(secrets.Reread)
-	fresh := sealedSession(t, f.s.keys, "after")
-	require.NotEqual(t, oldKid, sealer(t, f.s.keys).kid)
-	opensAs(t, f.s.keys, old, "before")
-	opensAs(t, f.s.keys, fresh, "after")
-
-	// A node that comes later reads both, and one that met the new kid before its
-	// reread takes it up.
 	p := f.peer()
+	fresh := sealedSession(t, p.keys, "after")
+	require.NotEqual(t, oldKid, sealer(t, p.keys).kid, "a node starting later sealed with the older key")
+	opensAs(t, f.s.keys, fresh, "after")
+	require.Equal(t, sealer(t, p.keys).kid, sealer(t, f.s.keys).kid, "a node that met the newer key went on sealing with the older")
+	opensAs(t, f.s.keys, old, "before")
 	opensAs(t, p.keys, old, "before")
-	opensAs(t, p.keys, fresh, "after")
-
-	// Rotated twice, the first key is gone.
-	require.NoError(t, f.vault.Set(ctx, SealingSecret, make([]byte, 32)))
-	f.now = f.now.Add(secrets.Reread)
-	sealedSession(t, f.s.keys, "twice")
-	var got authv2.SessionRow
-	require.ErrorIs(t, f.s.keys.open(ctx, sealSession, old, &got), errSealed)
 }

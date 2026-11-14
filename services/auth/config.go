@@ -10,8 +10,8 @@ import (
 	"github.com/taubyte/tau/services/auth/password"
 )
 
-// Config is auth's operator configuration. Every secret it refers to is in
-// the secrets service, never here; see AdminSecret, OAuthSecretName and
+// Config is auth's operator configuration. Every secret it refers to comes in the
+// cloud's genesis.yaml, never here; see AdminSecret, OAuthSecretName and
 // OIDCSecretName.
 type Config struct {
 	// Issuer names this cloud in every token it signs, e.g. "tau:example.com".
@@ -52,15 +52,15 @@ type Config struct {
 // first-user race and no record two nodes could write differently.
 type Admin struct {
 	// Name is what the admin signs in as. Empty is no built-in admin. The
-	// password's hash is in the vault under AdminSecret.
+	// password's hash comes in genesis.yaml as AdminSecret.
 	Name string
 	// Disabled turns the admin off, once provider sign-in works.
 	Disabled bool
 }
 
-// HashAdminPassword is what the vault holds under AdminSecret for pw. It
-// carries no pepper: it is kept in the vault beside the pepper, not in the store
-// a pepper protects.
+// HashAdminPassword is what genesis.yaml carries as AdminSecret for pw. It carries
+// no pepper: it is kept sealed beside the pepper, not in the store a pepper
+// protects.
 func HashAdminPassword(pw string) (string, error) {
 	h, err := password.New(pw, "", nil, password.Default)
 	if err != nil {

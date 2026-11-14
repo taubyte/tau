@@ -6,14 +6,15 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"time"
 
 	"connectrpc.com/connect"
 	logging "github.com/ipfs/go-log/v2"
 
 	"github.com/taubyte/tau/core/service"
 	"github.com/taubyte/tau/pkg/forge/drivers"
-	"github.com/taubyte/tau/pkg/linkcreds"
 	"github.com/taubyte/tau/pkg/tenancy"
+	authService "github.com/taubyte/tau/services/auth"
 	"github.com/taubyte/tau/services/auth/projects"
 	"github.com/taubyte/tau/services/cm"
 	"github.com/taubyte/tau/services/plm"
@@ -23,7 +24,6 @@ import (
 	"github.com/taubyte/tau/services/plm/jobs"
 	"github.com/taubyte/tau/services/plm/linked"
 	"github.com/taubyte/tau/services/register"
-	"github.com/taubyte/tau/services/secrets"
 	"github.com/taubyte/tau/services/storage"
 	"github.com/taubyte/tau/services/vault"
 )
@@ -132,9 +132,8 @@ func (f *server) wire(ctx context.Context, h service.Host, cfg config) ([]ingres
 	}
 
 	table := register.TableOn(h)
-	// A link's credentials are still where auth writes them; a developer's secrets
-	// are the vault's.
-	credentials := secrets.VaultOn(h)
+	// A link's credentials are auth's; a developer's secrets are the vault's.
+	credentials := authService.LinkCredentialsOn(h)
 	projectSecrets := vault.NewClient(h)
 	assets := storage.StoreOn(h)
 	linkedTo := projects.On(h)
@@ -163,10 +162,9 @@ func (f *server) wire(ctx context.Context, h service.Host, cfg config) ([]ingres
 		ingress.WithAssets(assets),
 		ingress.WithPublished(published{table.Now}),
 		// PLM never holds a secret: it is the process strangers reach. A project's
-		// secrets go to the vault over p2p; a link's hook secret is read where auth
-		// writes it.
+		// secrets go to the vault over p2p; a link's hook secret is read from auth.
 		ingress.WithVault(projectSecrets),
-		ingress.WithHooks(hooks{linked.Credentials{Projects: links, Vault: credentials}}),
+		ingress.WithHooks(hooks{linked.Credentials{Projects: links, Links: credentials}}),
 		ingress.WithDomains(claims{domains}),
 	}
 	// A forge with no signed webhook reports pushes on its own feed (Gerrit's
@@ -248,7 +246,7 @@ func (p published) Compiled(ctx context.Context, project, environment string) ([
 }
 
 // hooks is a project's webhook as a delivery is checked against it: its
-// repositories, from the register, each with its own secret, from the vault.
+// repositories, from the register, each with its own secret, from auth.
 type hooks struct{ linked.Credentials }
 
 // Hook is ErrNoHook for a project none of whose repositories has a secret set: one
@@ -263,16 +261,16 @@ func (l hooks) Hook(ctx context.Context, project string) (ingress.Hook, error) {
 	}
 	hook := ingress.Hook{Project: project}
 	for _, repository := range repositories {
-		secret, found, err := l.Value(ctx, project, linkcreds.HookSecret(repository))
+		rec, found, err := l.Of(ctx, project, repository)
 		if err != nil {
 			return ingress.Hook{}, err
 		}
-		if !found {
+		if !found || len(rec.GetHookSecret()) == 0 {
 			continue
 		}
-		repo := ingress.HookRepository{Key: repository, Secret: secret}
-		if repo.Previous, repo.Replaced, err = l.Previous(ctx, project, linkcreds.HookSecret(repository)); err != nil {
-			return ingress.Hook{}, err
+		repo := ingress.HookRepository{Key: repository, Secret: rec.GetHookSecret()}
+		if len(rec.GetPreviousHookSecret()) > 0 {
+			repo.Previous, repo.Replaced = rec.GetPreviousHookSecret(), time.Unix(0, rec.GetReplacedAt())
 		}
 		hook.Repositories = append(hook.Repositories, repo)
 	}

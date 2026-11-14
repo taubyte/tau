@@ -7,10 +7,11 @@ import (
 	"github.com/taubyte/tau/core/service"
 	"github.com/taubyte/tau/pkg/forge/drivers"
 	"github.com/taubyte/tau/pkg/raft"
+	"github.com/taubyte/tau/pkg/secrets"
+	"github.com/taubyte/tau/pkg/secrets/kvstore"
 	"github.com/taubyte/tau/services/auth/oidc"
 	"github.com/taubyte/tau/services/auth/orgs"
 	"github.com/taubyte/tau/services/auth/projects"
-	"github.com/taubyte/tau/services/secrets"
 )
 
 // hostConfig is what auth reads off its node: its configuration and the forges
@@ -22,8 +23,10 @@ type hostConfig struct {
 
 // Start runs auth on its node: its accounts and orgs in its own musql database
 // under the node's root, the old project table in the database the node shares
-// under its name, the cloud's keys and OAuth secrets in its vault, the forges the
-// cloud serves, and whoever the node says decides admission, when it says. A
+// under its name, its keys, an operator's secrets and the links' credentials sealed
+// in a database of their own under keys the keyring holds, the forges the cloud
+// serves, and whoever the node says decides admission, when it says. On the boot
+// its node finds a genesis.yaml, it keeps the secrets the file carries for it. A
 // Start that fails releases what it opened.
 func (s *Service) Start(ctx context.Context, h service.Host) (err error) {
 	defer func() {
@@ -62,14 +65,22 @@ func (s *Service) Start(ctx context.Context, h service.Host) (err error) {
 			return fmt.Errorf("auth: forge app for %s: %w", f.Host, err)
 		}
 	}
-	vault := secrets.VaultOn(h)
-	s.vaultClient = vault
+	sealed, err := dbs.Database(SecretsDatabase)
+	if err != nil {
+		return err
+	}
+	if s.secrets, err = secrets.New(secrets.OnHost(h), kvstore.New(sealed, kvstore.SystemClock{}), Descriptor.Name, secrets.WithGenesisFallback()); err != nil {
+		return err
+	}
 
-	s.host, s.cfg, s.vault, s.forges = h.Peer().Host(), cfg.Auth, vault.Cloud(VaultService), registry
+	s.host, s.cfg, s.forges = h.Peer().Host(), cfg.Auth, registry
 	s.now, s.http = h.Now, oidc.Client(nil)
 	s.providers, s.hashing = map[string]*oidc.Provider{}, make(chan struct{}, 2)
 	s.projects = projects.New(projects.Over(db), s.now)
-	s.keys = newKeyring(s.vault, s.cfg.Issuer, clock{s})
+	s.keys = newCloudKeys(s.secrets, s.cfg.Issuer)
+	if err := s.takeGenesis(ctx, h); err != nil {
+		return err
+	}
 	s.identity = &Users{s: s}
 	if identity, ok := service.Get[Identity](h); ok {
 		s.identity = identity
@@ -78,7 +89,7 @@ func (s *Service) Start(ctx context.Context, h service.Host) (err error) {
 		return err
 	}
 	s.tables = s.db.tables
-	s.orgs = orgs.New(s.tables, clock{s}, vault)
+	s.orgs = orgs.New(s.tables, clock{s}, links{s.secrets})
 	s.orgServer = orgs.NewServer(s.orgs, callers{s}, s.db.group, s.host, Protocol)
 	if err := s.serve(ctx); err != nil {
 		return err
