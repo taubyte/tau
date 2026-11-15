@@ -285,16 +285,16 @@ func create(u *Cloud, m *mesh.Mesh, p peer.Node, cfg Config, index int, first ge
 	nodeConfig.Auth.SignUp = auth.SignUpOpen
 	// A development cloud serves declared zones unproven, takes a developer's build,
 	// and clones from its mirror.
-	nodeConfig.Sections[instance.PLM] = ingress.Config{Uploads: uploads}
-	nodeConfig.Sections[instance.Builder] = builder.Config{
+	nodeConfig.Sections["plm"] = ingress.Config{Uploads: uploads}
+	nodeConfig.Sections["builder"] = builder.Config{
 		Uploads: uploads, Mirror: "file://" + mirror, Domains: builder.Domains{Trusted: true},
 	}
 	if cfg.Configure != nil {
 		cfg.Configure(index, &nodeConfig)
 	}
-	if section, _ := nodeConfig.Sections[instance.DNS].(dns.Config); section.Listen == "" {
+	if section, _ := nodeConfig.Sections["dns"].(dns.Config); section.Listen == "" {
 		section.Listen = "127.0.0.1:0"
-		nodeConfig.Sections[instance.DNS] = section
+		nodeConfig.Sections["dns"] = section
 	}
 
 	// THE CLOUD'S OWN DIRECTORY, so a volume in a dream is a volume: a real

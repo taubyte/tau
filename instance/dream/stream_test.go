@@ -17,7 +17,6 @@ import (
 	"github.com/nats-io/nats.go/jetstream"
 	"github.com/stretchr/testify/require"
 
-	"github.com/taubyte/tau/instance"
 	"github.com/taubyte/tau/pkg/invoke"
 )
 
@@ -77,7 +76,7 @@ func TestANatsStreamIsDeliveredByItsConsumer(t *testing.T) {
 
 // logServices is what a node serving a stream on a log runs: a fleet's, and the
 // secrets service its credential is read from.
-var logServices = append(append([]string{}, fleetServices...), instance.Keyring, instance.VaultService)
+var logServices = append(append([]string{}, fleetServices...), "keyring", "vault")
 
 // servingLog deploys a project whose streams live on a log the test started at
 // address, and sets their credential.

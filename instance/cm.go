@@ -6,10 +6,6 @@ import (
 	"github.com/taubyte/tau/services/cm"
 )
 
-// CM is the service that holds what the cloud keeps once for every
-// region.
-var CM = cm.Name
-
 // ServiceTLS is what a listener its composer opens beside the node's services
 // answers handshakes with: the cloud's certificate for `<service>.<zone>` (the
 // zone's wildcard, when it issues one), from a cm client of the node's own, or nil

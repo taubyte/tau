@@ -11,7 +11,6 @@ import (
 	"connectrpc.com/connect"
 	libp2ppeer "github.com/libp2p/go-libp2p/core/peer"
 
-	"github.com/taubyte/tau/instance"
 	"github.com/taubyte/tau/p2p/discovery"
 	"github.com/taubyte/tau/p2p/peer"
 	plmv1 "github.com/taubyte/tau/pkg/proto/gen/tau/plm/v1"
@@ -131,12 +130,12 @@ func (u *Cloud) builder() (builds, error) {
 	}
 	var plms []libp2ppeer.ID
 	for _, n := range nodes {
-		if slices.Contains(n.Services(), instance.PLM) {
+		if slices.Contains(n.Services(), "plm") {
 			plms = append(plms, n.Host().ID())
 		}
 	}
 	if len(plms) == 0 {
-		return nil, fmt.Errorf("dream: no node runs %s, so nothing builds a push", instance.PLM)
+		return nil, fmt.Errorf("dream: no node runs %s, so nothing builds a push", "plm")
 	}
 	b, err := u.queued(plms)
 	if err != nil {

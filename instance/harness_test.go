@@ -44,7 +44,7 @@ func newPubSub(t testing.TB, h host.Host) *pubsub.PubSub {
 	return ps
 }
 
-// memFactory is a kvdb.Factory over maps. Manifests' own tests prove what a
+// memFactory is a kvdb.Factory over maps. "manifests"' own tests prove what a
 // real one does; what matters here is that one is asked for and used.
 type memFactory struct {
 	mu     sync.Mutex
@@ -275,22 +275,22 @@ func mockPeer(t testing.TB, mn *peer.Mocknet) peer.Node {
 // ephemeral loopback port unless the test named one: :53 is the operator's default,
 // needs privilege, and a fleet needs a different port per node.
 func loopbackDNS(cfg Config) Config {
-	if len(cfg.Services) != 0 && !cfg.runs(DNS) {
+	if len(cfg.Services) != 0 && !cfg.runs("dns") {
 		return cfg
 	}
 	cfg.Sections = maps.Clone(cfg.Sections)
 	if cfg.Sections == nil {
 		cfg.Sections = map[string]any{}
 	}
-	section, _ := cfg.Sections[DNS].(dnsService.Config)
+	section, _ := cfg.Sections["dns"].(dnsService.Config)
 	if section.Listen == "" {
 		section.Listen = "127.0.0.1:0"
 	}
-	cfg.Sections[DNS] = section
+	cfg.Sections["dns"] = section
 	return cfg
 }
 
-// rooted is cfg with a directory of the test's own and, on a DNS node, an
+// rooted is cfg with a directory of the test's own and, on a "dns" node, an
 // ephemeral loopback port: :53 needs privilege and would answer for the
 // developer's resolver. An empty Services list means All, so ask as
 // withDefaults does.

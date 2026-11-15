@@ -33,7 +33,7 @@ func TestSignInAcrossAFleet(t *testing.T) {
 
 	u, err := nodeDream.Start(t.Context(), t.Name(), nodeDream.Config{
 		Copies:   2,
-		Services: []string{instance.Stats, instance.Keyring, instance.Auth},
+		Services: []string{"stats", "keyring", "auth"},
 		Genesis:  map[string]map[string]string{auth.Descriptor.Name: {auth.AdminSecret: hash}},
 		Configure: func(_ int, c *instance.Config) {
 			c.Forges = []drivers.Forge{{Host: f.Host(), Driver: drivers.GitHub, CA: f.CA()}}
@@ -144,7 +144,7 @@ func TestSignInAcrossAFleet(t *testing.T) {
 func TestTheAdminIsRefusedWhenGenesisYamlGaveItNoPassword(t *testing.T) {
 	u, err := nodeDream.Start(t.Context(), t.Name(), nodeDream.Config{
 		Copies:   2,
-		Services: []string{instance.Stats, instance.Keyring, instance.Auth},
+		Services: []string{"stats", "keyring", "auth"},
 		Configure: func(_ int, c *instance.Config) {
 			c.Auth.Admin = auth.Admin{Name: "root"}
 		},
@@ -185,7 +185,7 @@ func TestAuthsDoorIsReachedOverHTTP(t *testing.T) {
 	require.NoError(t, err)
 	u, err := nodeDream.Start(t.Context(), t.Name(), nodeDream.Config{
 		Copies:    2,
-		Services:  []string{instance.Stats, instance.Keyring, instance.Auth},
+		Services:  []string{"stats", "keyring", "auth"},
 		Genesis:   map[string]map[string]string{auth.Descriptor.Name: {auth.AdminSecret: hash}},
 		Configure: func(_ int, c *instance.Config) { c.Auth.Admin = auth.Admin{Name: "root"} },
 	})
@@ -193,7 +193,7 @@ func TestAuthsDoorIsReachedOverHTTP(t *testing.T) {
 	defer u.Close()
 
 	door := func(i int) string {
-		a := u.DoorAddr(u.Pids()[i], instance.Auth)
+		a := u.DoorAddr(u.Pids()[i], "auth")
 		require.NotNil(t, a, "dream serves no door for auth")
 		return "http://" + a.String()
 	}
@@ -205,5 +205,5 @@ func TestAuthsDoorIsReachedOverHTTP(t *testing.T) {
 	me, err := authv1connect.NewSessionServiceClient(http.DefaultClient, door(1), codec.Option()).Whoami(t.Context(), who)
 	require.NoError(t, err)
 	require.Equal(t, auth.AdminID, me.Msg.GetId())
-	require.Nil(t, u.DoorAddr(u.Pids()[0], instance.Stats), "a service that is not public got a door")
+	require.Nil(t, u.DoorAddr(u.Pids()[0], "stats"), "a service that is not public got a door")
 }

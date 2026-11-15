@@ -76,16 +76,16 @@ func holdingSync(t *testing.T, mn *taupeer.Mocknet, cfg Config) *Instance {
 
 func TestANodeThatRunsPrimitivesOpensTheService(t *testing.T) {
 	mn := peertest.Net(t)
-	n := holdingSync(t, mn, Config{Services: []string{Manifests, Worker, Stats, Primitives}})
+	n := holdingSync(t, mn, Config{Services: []string{"manifests", "worker", "stats", "primitives"}})
 	require.NotNil(t, n.Primitives(), "the service list named it")
 
-	other, _, _ := makeNode(t, mn, Config{Services: []string{Manifests, Stats}})
+	other, _, _ := makeNode(t, mn, Config{Services: []string{"manifests", "stats"}})
 	require.Nil(t, other.Primitives(), "the service list did not")
 }
 
 func TestClosingANodeClosesThePrimitivesService(t *testing.T) {
 	mn := peertest.Net(t)
-	n := holdingSync(t, mn, Config{Services: []string{Manifests, Worker, Stats, Primitives}})
+	n := holdingSync(t, mn, Config{Services: []string{"manifests", "worker", "stats", "primitives"}})
 
 	require.NoError(t, n.Close())
 	require.NoError(t, n.Close(), "closing twice is not a second teardown")
@@ -97,15 +97,15 @@ func TestClosingANodeClosesThePrimitivesService(t *testing.T) {
 func TestTheDefaultShapeRunsPrimitives(t *testing.T) {
 	mn := peertest.Net(t)
 	n, _, _ := makeNode(t, mn, Config{})
-	require.Contains(t, n.Services(), Primitives)
+	require.Contains(t, n.Services(), "primitives")
 	require.NotNil(t, n.Primitives())
 }
 
 func TestAWorkerReachesAPrimitivesServiceOnAnotherNode(t *testing.T) {
 	mn := peertest.Net(t)
 	nodes := fleet(t,
-		mn, Config{Services: []string{Manifests, Stats, Primitives}},
-		Config{Services: []string{Worker, Stats}},
+		mn, Config{Services: []string{"manifests", "stats", "primitives"}},
+		Config{Services: []string{"worker", "stats"}},
 	)
 	holder, compute := nodes[0], nodes[1]
 
@@ -131,8 +131,8 @@ func TestAWindowHandedToAnotherNodeReachesItsPrimitivesService(t *testing.T) {
 	// THE HOLDER IS THE ONLY PRIMITIVES NODE, so it leads its group alone: a window
 	// it took would otherwise be forwarded to a leader that does run a clock.
 	nodes := fleet(t,
-		mn, Config{Services: []string{Manifests, Worker, Stats}},
-		Config{Services: []string{Stats, Primitives}},
+		mn, Config{Services: []string{"manifests", "worker", "stats"}},
+		Config{Services: []string{"stats", "primitives"}},
 	)
 	clock, holder := nodes[0], nodes[1]
 	require.NoError(t, holder.Primitives().WaitForLeader(t.Context()))

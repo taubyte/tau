@@ -94,7 +94,7 @@ func TestEveryNodeOfALargeFleetHasAStreamToEveryOther(t *testing.T) {
 	mn := peertest.Net(t)
 	configs := make([]Config, 16)
 	for i := range configs {
-		configs[i] = Config{Services: []string{Stats}}
+		configs[i] = Config{Services: []string{"stats"}}
 	}
 	nodes := fleet(t, mn, configs...)
 
@@ -111,8 +111,8 @@ func TestEveryNodeOfALargeFleetHasAStreamToEveryOther(t *testing.T) {
 func TestAWorkerFindsARegisterOnAnotherNode(t *testing.T) {
 	mn := peertest.Net(t)
 	nodes := fleet(t,
-		mn, Config{Services: []string{Manifests, Stats}},
-		Config{Services: []string{Worker, Stats}},
+		mn, Config{Services: []string{"manifests", "stats"}},
+		Config{Services: []string{"worker", "stats"}},
 	)
 	registry, compute := nodes[0], nodes[1]
 
@@ -132,8 +132,8 @@ func TestAWorkerFindsARegisterOnAnotherNode(t *testing.T) {
 func TestAGatewayReachesAWorkerOnAnotherNode(t *testing.T) {
 	mn := peertest.Net(t)
 	nodes := fleet(t,
-		mn, Config{Services: []string{Manifests, Stats, Gateway}},
-		Config{Services: []string{Worker, Stats}},
+		mn, Config{Services: []string{"manifests", "stats", "gateway"}},
+		Config{Services: []string{"worker", "stats"}},
 	)
 	edge, compute := nodes[0], nodes[1]
 
@@ -143,13 +143,13 @@ func TestAGatewayReachesAWorkerOnAnotherNode(t *testing.T) {
 	})
 	require.NoError(t, err)
 
-	sees(t, edge, Worker)
+	sees(t, edge, "worker")
 	finds(t, compute, manifests.Protocol)
 
 	// The gateway's node has no worker of its own, so this can only have gone over
 	// the swarm. It reaches the tier and stops there, which is what this test's tier
 	// does.
-	workers, err := placement.On(edge.HostOf(Gateway))
+	workers, err := placement.On(edge.HostOf("gateway"))
 	require.NoError(t, err)
 	t.Cleanup(func() { workers.Close() })
 	res, err := workers.Invoke(t.Context(), workerTarget(), &invoke.Request{Method: "GET", Path: "/"})
@@ -161,8 +161,8 @@ func TestAGatewayReachesAWorkerOnAnotherNode(t *testing.T) {
 func TestAWarmWorkerIsAdvertised(t *testing.T) {
 	mn := peertest.Net(t)
 	nodes := fleet(t,
-		mn, Config{Services: []string{Manifests, Stats}},
-		Config{Services: []string{Worker, Stats}},
+		mn, Config{Services: []string{"manifests", "stats"}},
+		Config{Services: []string{"worker", "stats"}},
 	)
 	registry, compute := nodes[0], nodes[1]
 
@@ -197,7 +197,7 @@ func TestOneNodeRunningEverythingNeedsNoStream(t *testing.T) {
 
 func TestABuiltResourceNothingHasBuiltIsRefused(t *testing.T) {
 	mn := peertest.Net(t)
-	n, _, _ := makeNode(t, mn, Config{Services: []string{Manifests, Worker, Stats, Keyring, VaultService}})
+	n, _, _ := makeNode(t, mn, Config{Services: []string{"manifests", "worker", "stats", "keyring", "vault"}})
 	require.NoError(t, n.Start(t.Context()))
 
 	_, err := n.Manifests().Local().Publish(t.Context(), manifests.Publication{
@@ -252,8 +252,8 @@ func withKvDatabase() []byte {
 func TestADatabaseServiceIsReachableFromAnotherNode(t *testing.T) {
 	mn := peertest.Net(t)
 	nodes := fleet(t,
-		mn, Config{Services: []string{Manifests, Stats, Database}},
-		Config{Services: []string{Worker, Stats}},
+		mn, Config{Services: []string{"manifests", "stats", "database"}},
+		Config{Services: []string{"worker", "stats"}},
 	)
 	holder, caller := nodes[0], nodes[1]
 

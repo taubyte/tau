@@ -61,7 +61,7 @@ func TestADroppedRegionStopsResolving(t *testing.T) {
 	for _, region := range []string{"region-1", "region-2"} {
 		t.Run(region, func(t *testing.T) {
 			u, err := nodeDream.Start(t.Context(), t.Name(), nodeDream.Config{
-				Services:  []string{instance.Manifests},
+				Services:  []string{"manifests"},
 				Configure: func(_ int, c *instance.Config) { c.Region = region },
 			})
 			require.NoError(t, err)

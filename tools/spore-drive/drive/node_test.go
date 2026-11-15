@@ -9,7 +9,6 @@ import (
 	"github.com/spf13/afero"
 	"gotest.tools/v3/assert"
 
-	"github.com/taubyte/tau/instance"
 	"github.com/taubyte/tau/p2p/sectls"
 	"github.com/taubyte/tau/tools/spore-drive/config"
 	"github.com/taubyte/tau/tools/spore-drive/config/fixtures"
@@ -28,7 +27,7 @@ func TestAHostIsOneNode(t *testing.T) {
 	assert.Equal(t, len(nodes.instances), 1)
 	assert.Equal(t, nodes.instances[0].name, "shape1", "the main node is named after the primary shape")
 	assert.DeepEqual(t, nodes.instances[0].file.Node.Services,
-		[]string{instance.Auth, instance.Keyring, instance.VaultService, instance.Stats, instance.DNS, instance.Gateway, instance.Builder, instance.Proxy})
+		[]string{"auth", "keyring", "vault", "stats", "dns", "gateway", "builder", "proxy"})
 }
 
 func TestEveryNodeRunsDiscovery(t *testing.T) {
@@ -39,7 +38,7 @@ func TestEveryNodeRunsDiscovery(t *testing.T) {
 	nodes, err := driveFor(p).nodesFor("host1")
 	assert.NilError(t, err)
 	assert.DeepEqual(t, nodes.instances[0].file.Node.Services,
-		[]string{instance.Manifests, instance.Database, instance.Primitives, instance.Worker, instance.Gateway, instance.Stats})
+		[]string{"manifests", "database", "primitives", "worker", "gateway", "stats"})
 }
 
 func TestAnUnknownServiceIsRefused(t *testing.T) {
@@ -114,8 +113,8 @@ func TestNodesIsThePlanOfOneHost(t *testing.T) {
 	assert.NilError(t, err)
 	assert.Equal(t, len(plan.Nodes), 1, "plm and the builder share the host's node")
 	assert.Equal(t, plan.Nodes[0].Name, "shape1")
-	assert.Assert(t, slices.Contains(plan.Nodes[0].Services, instance.PLM))
-	assert.Assert(t, slices.Contains(plan.Nodes[0].Services, instance.Builder))
+	assert.Assert(t, slices.Contains(plan.Nodes[0].Services, "plm"))
+	assert.Assert(t, slices.Contains(plan.Nodes[0].Services, "builder"))
 	assert.Assert(t, slices.Contains(plan.Ignored, "shapes.shape2.plugins"))
 
 	assert.NilError(t, p.Shapes().Shape("shape2").Services().Set("gatewya"))

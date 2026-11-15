@@ -75,7 +75,7 @@ func TestTheDatabasesMoveToTheRegionsT(t *testing.T) {
 func TestTheRegionsTIsReadFromCm(t *testing.T) {
 	mn := peertest.Net(t)
 	ctx := t.Context()
-	n, _, _ := makeNode(t, mn, Config{Services: []string{Stats}})
+	n, _, _ := makeNode(t, mn, Config{Services: []string{"stats"}})
 	require.NoError(t, n.Start(ctx))
 
 	set := settings.Defaults()

@@ -17,13 +17,13 @@ import (
 
 func TestTheNodeExposesTheBusTopic(t *testing.T) {
 	mn := peertest.Net(t)
-	n, _, _ := makeNode(t, mn, Config{Services: []string{Worker, Stats}})
+	n, _, _ := makeNode(t, mn, Config{Services: []string{"worker", "stats"}})
 	require.Equal(t, stream.Topic(n.cfg.Cloud, "h"), n.BusTopic("h"))
 }
 
 func TestOneBusIsGivenToBothConsumers(t *testing.T) {
 	mn := peertest.Net(t)
-	n, _, _ := makeNode(t, mn, Config{Services: []string{Worker, Stats, Gateway}})
+	n, _, _ := makeNode(t, mn, Config{Services: []string{"worker", "stats", "gateway"}})
 	require.NotNil(t, n.bus)
 
 	host := &added{node: n}

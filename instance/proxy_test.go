@@ -73,12 +73,12 @@ func withProxy(change func(map[string]any)) []byte {
 func proxying(t *testing.T, mn *taupeer.Mocknet, compiled []byte) *Instance {
 	t.Helper()
 
-	cfg := Config{Services: []string{Manifests, Worker, Stats, Proxy}}
+	cfg := Config{Services: []string{"manifests", "worker", "stats", "proxy"}}
 	cfg.CloudFqdn = "tau.example.io"
 
 	// A fast sweep, since the deployment is held after Start and the sweep is what is
 	// tested; with the default the first pass would race the hold.
-	cfg.Sections = map[string]any{Proxy: proxy.Config{Sweep: 20 * time.Millisecond}}
+	cfg.Sections = map[string]any{"proxy": proxy.Config{Sweep: 20 * time.Millisecond}}
 
 	n, _, _ := makeNode(t, mn, cfg)
 	require.NoError(t, n.Start(t.Context()))
@@ -132,14 +132,14 @@ func TestANodeDoesNotListenForAProxyItCannotServe(t *testing.T) {
 
 func TestAProxyWithoutAWorkerDoesNotStart(t *testing.T) {
 	mn := peertest.Net(t)
-	n, _, _ := makeNode(t, mn, Config{Services: []string{Manifests, Stats, Proxy}})
+	n, _, _ := makeNode(t, mn, Config{Services: []string{"manifests", "stats", "proxy"}})
 	require.ErrorIs(t, n.Start(t.Context()), proxy.ErrNoWorker)
 }
 
 func TestANodeNamingAProxyRunsTheStatsItIsPlacedFrom(t *testing.T) {
 	mn := peertest.Net(t)
-	n, _, _ := makeNode(t, mn, Config{Services: []string{Manifests, Worker, Proxy}})
-	require.Contains(t, n.Services(), Stats)
+	n, _, _ := makeNode(t, mn, Config{Services: []string{"manifests", "worker", "proxy"}})
+	require.Contains(t, n.Services(), "stats")
 }
 
 // proxyOf is the proxy n runs.

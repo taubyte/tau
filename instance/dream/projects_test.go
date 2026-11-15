@@ -10,7 +10,6 @@ import (
 	libp2ppeer "github.com/libp2p/go-libp2p/core/peer"
 	"github.com/stretchr/testify/require"
 
-	"github.com/taubyte/tau/instance"
 	nodeDream "github.com/taubyte/tau/instance/dream"
 	"github.com/taubyte/tau/p2p/rpc"
 	authv1 "github.com/taubyte/tau/pkg/proto/gen/tau/auth/v1"
@@ -26,7 +25,7 @@ import (
 func TestTwoNodesRacingForOneProjectIdAgreeOnOneOwner(t *testing.T) {
 	u, err := nodeDream.Start(t.Context(), t.Name(), nodeDream.Config{
 		Copies:   2,
-		Services: []string{instance.Stats, instance.Auth},
+		Services: []string{"stats", "auth"},
 	})
 	require.NoError(t, err)
 	defer u.Close()

@@ -15,13 +15,12 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/taubyte/tau/instance"
 	nodeDream "github.com/taubyte/tau/instance/dream"
 )
 
 func TestAChannelServedByAContainerDeliversToItsNamedPort(t *testing.T) {
 	u, err := nodeDream.Start(t.Context(), t.Name(), nodeDream.Config{
-		Services:  []string{instance.Manifests, instance.Worker, instance.Stats, storageService.Descriptor.Name, instance.PLM, instance.Builder, instance.Auth},
+		Services:  []string{"manifests", "worker", "stats", storageService.Descriptor.Name, "plm", "builder", "auth"},
 		Container: containers.Docker,
 	})
 	require.NoError(t, err)

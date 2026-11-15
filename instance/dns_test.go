@@ -27,14 +27,14 @@ import (
 func serving(t *testing.T, mn *taupeer.Mocknet, compiled []byte, hosts ...string) *Instance {
 	t.Helper()
 
-	cfg := Config{Services: []string{Manifests, Worker, Stats, Proxy, DNS}}
+	cfg := Config{Services: []string{"manifests", "worker", "stats", "proxy", "dns"}}
 	cfg.CloudFqdn = "tau.example.io"
 
 	// Both timers (proxy sweep and stats tick) are wound down rather than waited out.
 	cfg.Sections = map[string]any{
-		Proxy: proxyService.Config{Sweep: 100 * time.Millisecond},
-		Stats: statsService.Config{Interval: 200 * time.Millisecond},
-		DNS:   dnsService.Config{NodeZone: "nodes.tau.example.io"},
+		"proxy": proxyService.Config{Sweep: 100 * time.Millisecond},
+		"stats": statsService.Config{Interval: 200 * time.Millisecond},
+		"dns":   dnsService.Config{NodeZone: "nodes.tau.example.io"},
 	}
 
 	n, _, _ := makeNode(t, mn, cfg)
@@ -142,8 +142,8 @@ func TestANameNothingServesIsServfail(t *testing.T) {
 
 func TestANodeNamingDnsRunsTheStatsItAnswersFrom(t *testing.T) {
 	mn := peertest.Net(t)
-	n, _, _ := makeNode(t, mn, Config{Services: []string{Manifests, DNS}})
-	require.Contains(t, n.Services(), Stats)
+	n, _, _ := makeNode(t, mn, Config{Services: []string{"manifests", "dns"}})
+	require.Contains(t, n.Services(), "stats")
 	require.NoError(t, n.Start(t.Context()))
 	require.Len(t, n.DNSAddrs(), 2)
 }
@@ -166,7 +166,7 @@ func TestADnsNodeSaysWhereItBound(t *testing.T) {
 
 func TestTheReportCarriesAddressesAndNotMultiaddrs(t *testing.T) {
 	mn := peertest.Net(t)
-	n, h, _ := makeNode(t, mn, Config{Services: []string{Manifests, Stats}})
+	n, h, _ := makeNode(t, mn, Config{Services: []string{"manifests", "stats"}})
 	require.NoError(t, n.Start(t.Context()))
 
 	snap := reported(t, n, func(stats.Node) bool { return true })
@@ -255,7 +255,7 @@ func TestEveryServiceANodeCanRunIsAName(t *testing.T) {
 	mn := peertest.Net(t)
 	n := &Instance{Node: mockPeer(t, mn), ships: shipped(as{name: "billing", Service: started{}})}
 	names := n.knownServices()
-	for _, want := range []string{Worker, Gateway, Proxy, DNS, PLM, "billing"} {
+	for _, want := range []string{"worker", "gateway", "proxy", "dns", "plm", "billing"} {
 		require.Contains(t, names, want)
 	}
 }

@@ -173,7 +173,7 @@ func cloud(t *testing.T, f *fake.Served, configure func(*instance.Config)) (at, 
 				configure(c)
 			}
 			if index > 0 {
-				c.Services = []string{instance.Stats, instance.PLM}
+				c.Services = []string{"stats", "plm"}
 			}
 		},
 	})
@@ -781,10 +781,10 @@ func (s said) String() string { return *s.at }
 func TestTheDomainCorpusBuildsBothWays(t *testing.T) {
 	dns := cmtest.Serve(t)
 	u := signedIn(t, func(c *instance.Config) {
-		built := c.Sections[instance.Builder].(builder.Config)
+		built := c.Sections["builder"].(builder.Config)
 		built.Domains.Trusted = false
-		c.Sections[instance.Builder] = built
-		c.Services = append(dream.Running(dream.Shipped{}), instance.CM)
+		c.Sections["builder"] = built
+		c.Services = append(dream.Running(dream.Shipped{}), "cm")
 		c.CM.Resolver = dns.Addr
 	})
 

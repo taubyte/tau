@@ -26,19 +26,33 @@ func (l *linked) Admit(_ context.Context, c authService.Caller) (authService.Adm
 
 func (l *linked) Close() error { l.closed = true; return nil }
 
+// identityFor builds auth's identity as a composer would.
+type identityFor struct {
+	id     authService.Identity
+	err    error
+	handed Host
+}
+
+func (identityFor) For() string { return "auth" }
+
+func (i *identityFor) Provide(h Host) (any, error) {
+	i.handed = h
+	if i.err != nil || i.id == nil {
+		return nil, i.err
+	}
+	return i.id, nil
+}
+
 func TestAComposedIdentityIsWhatAuthAnswersWith(t *testing.T) {
 	mn := peertest.Net(t)
 	id := &linked{}
-	var handed Host
+	builds := &identityFor{id: id}
 	p := mockPeer(t, mn)
-	n, err := New(p, rooted(t, Config{Services: []string{Auth}}), shipped(), withKVDB(&memFactory{}), WithIdentity(func(host Host) (authService.Identity, error) {
-		handed = host
-		return id, nil
-	}))
+	n, err := New(p, rooted(t, Config{Services: []string{"auth"}}), shipped(), withKVDB(&memFactory{}), WithProvider(builds))
 	require.NoError(t, err)
 	t.Cleanup(func() { n.Close() })
 	require.NoError(t, n.Start(t.Context()))
-	require.Equal(t, p.Host(), handed.Peer().Host(), "handed the instance it runs on")
+	require.Equal(t, p.Host(), builds.handed.Peer().Host(), "handed the instance it runs on")
 
 	client, err := rpc.NewClient(callerOf(t, mn, p), p.ID(), authService.Protocol)
 	require.NoError(t, err)
@@ -54,17 +68,22 @@ func TestAComposedIdentityIsWhatAuthAnswersWith(t *testing.T) {
 	require.True(t, id.closed, "an identity that can be closed is closed with the node")
 }
 
-func TestWhatWithIdentityRefuses(t *testing.T) {
+func TestWhatWithProviderRefuses(t *testing.T) {
 	mn := peertest.Net(t)
-	_, err := New(mockPeer(t, mn), rooted(t, Config{Services: []string{Stats}}), shipped(), WithIdentity(nil))
+	_, err := New(mockPeer(t, mn), rooted(t, Config{Services: []string{"stats"}}), shipped(), WithProvider(nil))
 	require.Error(t, err)
 
-	for name, build := range map[string]func(Host) (authService.Identity, error){
-		"fails":   func(Host) (authService.Identity, error) { return nil, errors.New("no accounts") },
-		"nothing": func(Host) (authService.Identity, error) { return nil, nil },
+	unbuilt := &identityFor{}
+	_, err = New(mockPeer(t, mn), rooted(t, Config{Services: []string{"stats"}}), shipped(), WithProvider(unbuilt))
+	require.NoError(t, err, "a provider for a service the node does not run is not asked")
+	require.Nil(t, unbuilt.handed)
+
+	for name, build := range map[string]*identityFor{
+		"fails":   {err: errors.New("no accounts")},
+		"nothing": {},
 	} {
 		t.Run(name, func(t *testing.T) {
-			_, err := New(mockPeer(t, mn), rooted(t, Config{Services: []string{Auth}}), shipped(), withKVDB(&memFactory{}), WithIdentity(build))
+			_, err := New(mockPeer(t, mn), rooted(t, Config{Services: []string{"auth"}}), shipped(), withKVDB(&memFactory{}), WithProvider(build))
 			require.Error(t, err)
 		})
 	}

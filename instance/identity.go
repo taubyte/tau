@@ -4,43 +4,48 @@ import (
 	"errors"
 	"fmt"
 	"io"
-
-	authService "github.com/taubyte/tau/services/auth"
 )
 
-// Who may use this cloud: auth answers from the Identity this node was composed with.
+// What a composer gives a service beside it on the node, such as the identity auth
+// admits by, without the node knowing what it is.
 
-// WithIdentity builds the identity auth answers admission from, on a node that
-// runs auth. It is handed the node the way an added service is, so it can
-// reach whatever it decides from. Without it auth admits every caller a forge
-// vouched for.
-func WithIdentity(build func(h Host) (authService.Identity, error)) Option {
+// Provider builds a value the service For names reaches beside it, from the node as
+// that service sees it, when the node runs that service. A value that can be closed
+// is closed with the node.
+type Provider interface {
+	For() string
+	Provide(h Host) (any, error)
+}
+
+// WithProvider has the node build p's value once it is made.
+func WithProvider(p Provider) Option {
 	return func(o *options) error {
-		if build == nil {
-			return errors.New("node: a nil identity")
+		if p == nil {
+			return errors.New("node: a nil provider")
 		}
-		o.identity = build
+		o.providers = append(o.providers, p)
 		return nil
 	}
 }
 
-// identityOption is the auth option the composed identity becomes, or nil.
-// openIdentity builds who decides admission, when the node was told how, and gives
-// it to the services on the node: auth reads it beside itself.
-func (n *Instance) openIdentity() error {
-	if n.opts.identity == nil || !n.cfg.runs(Auth) {
-		return nil
+// openProvided builds what each provider gives the service it is for, when the node
+// runs that service.
+func (n *Instance) openProvided() error {
+	for _, p := range n.opts.providers {
+		if !n.cfg.runs(p.For()) {
+			continue
+		}
+		v, err := p.Provide(&added{node: n, name: p.For()})
+		if err != nil {
+			return fmt.Errorf("node: for %s: %w", p.For(), err)
+		}
+		if v == nil {
+			return fmt.Errorf("node: for %s: built nothing", p.For())
+		}
+		if c, ok := v.(io.Closer); ok {
+			n.addCloser(c)
+		}
+		n.provide("", v)
 	}
-	id, err := n.opts.identity(&added{node: n, name: Auth})
-	if err != nil {
-		return fmt.Errorf("node: identity: %w", err)
-	}
-	if id == nil {
-		return errors.New("node: identity: built nothing")
-	}
-	if c, ok := id.(io.Closer); ok {
-		n.addCloser(c)
-	}
-	n.provide("", id)
 	return nil
 }

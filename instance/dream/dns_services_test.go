@@ -22,7 +22,7 @@ func TestAServiceIsResolvedByNameToTheNodeRunningIt(t *testing.T) {
 		Configure: func(index int, c *instance.Config) {
 			c.CloudFqdn = "tau.dream.test"
 			if index > 0 {
-				c.Services = []string{instance.Stats, instance.PLM}
+				c.Services = []string{"stats", "plm"}
 			}
 		},
 	})
@@ -31,7 +31,7 @@ func TestAServiceIsResolvedByNameToTheNodeRunningIt(t *testing.T) {
 
 	ask := asking(t, nodeOf(t, u, u.Pids()[0]))
 	cloud := cm.ServicesZone(u.Name())
-	name := instance.PLM + "." + cloud
+	name := "plm" + "." + cloud
 
 	var reply *dns.Msg
 	require.Eventually(t, func() bool {
@@ -44,7 +44,7 @@ func TestAServiceIsResolvedByNameToTheNodeRunningIt(t *testing.T) {
 
 	// The dns node's own service is a name too.
 	require.Eventually(t, func() bool {
-		r := ask(instance.DNS+"."+cloud, dns.TypeA)
+		r := ask("dns"+"."+cloud, dns.TypeA)
 		return r.Rcode == dns.RcodeSuccess && len(r.Answer) > 0
 	}, 30*time.Second, 500*time.Millisecond)
 

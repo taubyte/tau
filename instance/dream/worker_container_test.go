@@ -15,7 +15,6 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/taubyte/tau/instance"
 	nodeDream "github.com/taubyte/tau/instance/dream"
 	"github.com/taubyte/tau/pkg/invoke/container"
 	"github.com/taubyte/tau/pkg/specs"
@@ -23,7 +22,7 @@ import (
 
 func TestAContainerWorkerRunsToCompletionPerInvocation(t *testing.T) {
 	u, err := nodeDream.Start(t.Context(), t.Name(), nodeDream.Config{
-		Services:  []string{instance.Manifests, instance.Worker, instance.Stats, storageService.Descriptor.Name, instance.PLM, instance.Builder, instance.Auth},
+		Services:  []string{"manifests", "worker", "stats", storageService.Descriptor.Name, "plm", "builder", "auth"},
 		Container: containers.Docker,
 	})
 	require.NoError(t, err)
@@ -73,7 +72,7 @@ func TestAContainerWorkerRunsToCompletionPerInvocation(t *testing.T) {
 
 func TestAContainerWorkerReadsItsSecretThroughTheHelper(t *testing.T) {
 	u, err := nodeDream.Start(t.Context(), t.Name(), nodeDream.Config{
-		Services:  []string{instance.Manifests, instance.Worker, instance.Stats, instance.Keyring, instance.VaultService, storageService.Descriptor.Name, instance.PLM, instance.Builder, instance.Auth},
+		Services:  []string{"manifests", "worker", "stats", "keyring", "vault", storageService.Descriptor.Name, "plm", "builder", "auth"},
 		Container: containers.Docker,
 	})
 	require.NoError(t, err)

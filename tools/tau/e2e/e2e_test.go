@@ -117,7 +117,7 @@ func doors(t *testing.T, u *dream.Cloud, node, build int) at {
 		require.NotNil(t, a, "dream serves no door for %s", name)
 		return "http://" + a.String()
 	}
-	return at{auth: door(node, instance.Auth), plm: door(build, instance.PLM)}
+	return at{auth: door(node, "auth"), plm: door(build, "plm")}
 }
 
 // e2eCloud is the fleet's cloud fqdn.
@@ -145,7 +145,7 @@ func fleet(t *testing.T, f *fake.Served, opts ...instance.Option) (front at, oth
 			c.Forges = []drivers.Forge{{Host: f.Host(), Driver: drivers.GitHub, HostKeys: []string{f.HostKey()}, CA: f.CA()}}
 			c.Auth.Admin = auth.Admin{Name: "root"}
 			if index > 0 {
-				c.Services = []string{instance.Stats, instance.PLM}
+				c.Services = []string{"stats", "plm"}
 			}
 		},
 	})
@@ -156,7 +156,7 @@ func fleet(t *testing.T, f *fake.Served, opts ...instance.Option) (front at, oth
 	require.Eventually(t, func() bool {
 		for _, pid := range u.Pids()[1:] {
 			n, found := u.Node(pid)
-			if !found || len(service.Serving(n.HostOf(instance.PLM), descriptor.Protocol)) != len(u.Pids())-2 {
+			if !found || len(service.Serving(n.HostOf("plm"), descriptor.Protocol)) != len(u.Pids())-2 {
 				return false
 			}
 		}
@@ -225,7 +225,7 @@ func TestTheCLIAgainstARealFleet(t *testing.T) {
 	wire := f.LastHookWire()
 	hooks := installed(t, f.Forge, configRepo)
 	require.Len(t, hooks, 1)
-	require.Equal(t, "https://"+instance.PLM+"."+e2eCloud+"/hook/"+linked.ProjectID, hooks[0].Callback)
+	require.Equal(t, "https://"+"plm"+"."+e2eCloud+"/hook/"+linked.ProjectID, hooks[0].Callback)
 	require.True(t, f.LastDeployKeyReadOnly())
 
 	// A second repository joins the project on its own link.

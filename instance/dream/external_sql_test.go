@@ -18,7 +18,6 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/taubyte/tau/instance"
 	"github.com/taubyte/tau/pkg/containers/backends/docker"
 	"github.com/taubyte/tau/pkg/containers/core"
 )
@@ -128,7 +127,7 @@ func externalSQL(t *testing.T, name string, s server, port int) {
 	s.start(t, port)
 
 	r := deployServing(t, pointedAt(t, name, port), "orders.example.com", kitchenSinkWASM(t), nil,
-		instance.Manifests, instance.Worker, instance.Stats, instance.Gateway, instance.Database, instance.Primitives, instance.Keyring, instance.VaultService, storageService.Descriptor.Name)
+		"manifests", "worker", "stats", "gateway", "database", "primitives", "keyring", "vault", storageService.Descriptor.Name)
 
 	// The credentials are a secret set the way a developer sets one; the first exec
 	// retries until it lands.

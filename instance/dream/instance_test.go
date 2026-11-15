@@ -9,7 +9,6 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/taubyte/tau/instance"
 	nodeDream "github.com/taubyte/tau/instance/dream"
 	"github.com/taubyte/tau/pkg/invoke"
 )
@@ -23,7 +22,7 @@ import (
 func instancesAt(t *testing.T) *running {
 	t.Helper()
 	u, err := nodeDream.Start(t.Context(), t.Name(), nodeDream.Config{
-		Services: []string{instance.Manifests, instance.Worker, instance.Stats, storageService.Descriptor.Name, instance.PLM, instance.Builder, instance.Auth},
+		Services: []string{"manifests", "worker", "stats", storageService.Descriptor.Name, "plm", "builder", "auth"},
 	})
 	require.NoError(t, err)
 	t.Cleanup(u.Close)

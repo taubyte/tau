@@ -19,7 +19,6 @@ import (
 	"gopkg.in/yaml.v3"
 	"gotest.tools/v3/assert"
 
-	"github.com/taubyte/tau/instance"
 	"github.com/taubyte/tau/services/auth"
 	"github.com/taubyte/tau/services/auth/password"
 	"github.com/taubyte/tau/services/cm"
@@ -76,10 +75,10 @@ func TestSignInAndCertificatesReachEveryNodeAndTheirSecretsOnlyTheBundle(t *test
 		assert.Equal(t, acme.Email, "ops@test.com")
 		assert.Equal(t, acme.EAB.KeyID, "k")
 		var built builder.Config
-		assert.NilError(t, n.Section(instance.Builder, &built))
+		assert.NilError(t, n.Section("builder", &built))
 		assert.Assert(t, built.Domains.Trusted, "a trusted cloud's builder serves declared zones unproven")
 		var public ingress.Config
-		assert.NilError(t, n.Section(instance.PLM, &public))
+		assert.NilError(t, n.Section("plm", &public))
 		assert.DeepEqual(t, public.Origins, []string{"https://console.test.com"})
 
 		raw, err := yaml.Marshal(inst.file)
@@ -281,7 +280,7 @@ func TestACertificateNodeKnowsTheZone(t *testing.T) {
 	nodes, err := driveFor(p).nodesFor("host1")
 	assert.NilError(t, err)
 	f := nodes.instances[0].file
-	assert.DeepEqual(t, f.Node.Services, []string{instance.CM, instance.Manifests, instance.Stats})
+	assert.DeepEqual(t, f.Node.Services, []string{"cm", "manifests", "stats"})
 	assert.Equal(t, f.Node.CloudFqdn, "gtest.com")
 	assert.Equal(t, f.HTTP, "", "a node running no public service serves no http")
 }
@@ -295,8 +294,8 @@ func TestANodeRunningAuthServesHTTP(t *testing.T) {
 	nodes, err := driveFor(p).nodesFor("host1")
 	assert.NilError(t, err)
 	f := nodes.instances[0].file
-	assert.Assert(t, slices.Contains(f.Node.Services, instance.Auth))
-	assert.Assert(t, !slices.Contains(f.Node.Services, instance.Gateway))
+	assert.Assert(t, slices.Contains(f.Node.Services, "auth"))
+	assert.Assert(t, !slices.Contains(f.Node.Services, "gateway"))
 	assert.Equal(t, f.HTTP, ":80")
 	assert.Equal(t, f.HTTPS, ":443")
 }
@@ -314,8 +313,8 @@ func TestConsoleOriginsAreTheCallbacksOrigins(t *testing.T) {
 }
 
 func TestSporeDriveOwnsTheBuildSections(t *testing.T) {
-	_, err := withBuild(map[string]any{instance.Builder: map[string]any{}}, &cloudServices{trusted: true})
-	assert.ErrorContains(t, err, instance.Builder)
+	_, err := withBuild(map[string]any{"builder": map[string]any{}}, &cloudServices{trusted: true})
+	assert.ErrorContains(t, err, "builder")
 	kept, err := withBuild(map[string]any{"mail": 1}, &cloudServices{})
 	assert.NilError(t, err)
 	assert.DeepEqual(t, kept, map[string]any{"mail": 1})

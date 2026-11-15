@@ -25,7 +25,7 @@ func TestANodeGivesItsServicesGenesisYamlOnceThenRemovesIt(t *testing.T) {
 	path := filepath.Join(root, genesis.Name)
 	require.NoError(t, genesis.File{Key: key}.Write(path))
 
-	n, _, _ := makeNode(t, mn, Config{Root: root, Services: []string{Manifests, Stats, Keyring}})
+	n, _, _ := makeNode(t, mn, Config{Root: root, Services: []string{"manifests", "stats", "keyring"}})
 	require.NoError(t, n.Start(t.Context()))
 
 	_, err = os.Stat(path)
@@ -52,7 +52,7 @@ func TestABadGenesisYamlStopsTheBootAndStays(t *testing.T) {
 	path := filepath.Join(root, genesis.Name)
 	require.NoError(t, os.WriteFile(path, []byte("secrets: {}\n"), 0o600))
 
-	n, _, _ := makeNode(t, mn, Config{Root: root, Services: []string{Manifests, Stats, Keyring}})
+	n, _, _ := makeNode(t, mn, Config{Root: root, Services: []string{"manifests", "stats", "keyring"}})
 	require.ErrorIs(t, n.Start(t.Context()), genesis.ErrNoKey)
 	_, err := os.Stat(path)
 	require.NoError(t, err)
@@ -69,7 +69,7 @@ func TestAGenesisYamlAfterTheFirstBootIsRemovedUnread(t *testing.T) {
 	path := filepath.Join(root, genesis.Name)
 	require.NoError(t, genesis.File{Key: key}.Write(path))
 
-	n, _, _ := makeNode(t, mn, Config{Root: root, Services: []string{Manifests, Stats, Keyring}})
+	n, _, _ := makeNode(t, mn, Config{Root: root, Services: []string{"manifests", "stats", "keyring"}})
 	require.NoError(t, n.Start(t.Context()))
 	_, err = os.Stat(path)
 	require.ErrorIs(t, err, os.ErrNotExist, "a genesis.yaml after the first boot stayed")

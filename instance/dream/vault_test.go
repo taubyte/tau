@@ -34,7 +34,7 @@ func setSecret(t *testing.T, n *instance.Instance, project, environment, name st
 func TestAProjectsSecretIsKeptByTheVaultUnderAKeyTheKeyringHolds(t *testing.T) {
 	u, err := nodeDream.Start(t.Context(), t.Name(), nodeDream.Config{
 		Copies:   3,
-		Services: []string{cm.Name, instance.Keyring, instance.VaultService},
+		Services: []string{cm.Name, "keyring", "vault"},
 	})
 	require.NoError(t, err)
 	t.Cleanup(u.Close)

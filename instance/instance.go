@@ -158,7 +158,7 @@ func New(p peer.Node, cfg Config, services []service.Service, opts ...Option) (*
 	n.finder = &finder{n: n}
 	n.served = service.NewServed(p.ID(), n.finder, cfg.Clients.Retry)
 	n.closers = append(n.closers, n.finder)
-	if err := n.openIdentity(); err != nil {
+	if err := n.openProvided(); err != nil {
 		n.Close()
 		return nil, err
 	}

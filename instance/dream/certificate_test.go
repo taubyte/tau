@@ -64,9 +64,9 @@ func TestEveryNodeEndsOnOneIssuanceOfAServiceName(t *testing.T) {
 			c.CM = cfg
 			switch index {
 			case 0, 1:
-				c.Services = append(nodeDream.Running(nodeDream.Shipped{}), instance.CM)
+				c.Services = append(nodeDream.Running(nodeDream.Shipped{}), "cm")
 			default:
-				c.Services = []string{instance.Stats, instance.PLM}
+				c.Services = []string{"stats", "plm"}
 			}
 		},
 	})
@@ -91,7 +91,7 @@ func TestEveryNodeEndsOnOneIssuanceOfAServiceName(t *testing.T) {
 	h := front.Handler()
 	handler.Store(&h)
 
-	name := instance.PLM + "." + cloud
+	name := "plm" + "." + cloud
 	for _, n := range nodes {
 		secure, err := n.ServiceTLS()
 		require.NoError(t, err)

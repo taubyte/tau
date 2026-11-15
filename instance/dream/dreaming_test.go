@@ -23,7 +23,7 @@ import (
 func TestAFleetServesARequestEndToEnd(t *testing.T) {
 	// Three nodes, each running one thing, so none can answer its own question.
 	u, err := nodeDream.Start(t.Context(), t.Name(), nodeDream.Config{
-		Services: []string{instance.Manifests, instance.Stats},
+		Services: []string{"manifests", "stats"},
 	})
 	require.NoError(t, err)
 	defer u.Close()
@@ -64,8 +64,8 @@ func TestAGatewayNodeReachesAWorkerNode(t *testing.T) {
 
 	// Both nodes see each other before anything is routed.
 	require.Eventually(t, func() bool {
-		return len(edge.Stats().Route(instance.Worker, time.Minute)) > 0 &&
-			len(compute.Stats().Route(instance.Manifests, time.Minute)) > 0
+		return len(edge.Stats().Route("worker", time.Minute)) > 0 &&
+			len(compute.Stats().Route("manifests", time.Minute)) > 0
 	}, 30*time.Second, 200*time.Millisecond, "the fleet never saw itself")
 
 	// A REQUEST, THROUGH THE GATEWAY, ALL THE WAY TO THE HANDLER. The publish reaches

@@ -384,7 +384,7 @@ func decode(name, value string) ([]byte, error) {
 // beside whatever else the section says.
 func servedOverTLS(cfg instance.Config) (instance.Config, error) {
 	var section gateway.Config
-	if err := cfg.Section(instance.Gateway, &section); err != nil {
+	if err := cfg.Section("gateway", &section); err != nil {
 		return cfg, err
 	}
 	section.TLS = true
@@ -392,7 +392,7 @@ func servedOverTLS(cfg instance.Config) (instance.Config, error) {
 	if sections == nil {
 		sections = map[string]any{}
 	}
-	sections[instance.Gateway] = section
+	sections["gateway"] = section
 	cfg.Sections = sections
 	return cfg, nil
 }

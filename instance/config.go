@@ -13,70 +13,8 @@ import (
 	"github.com/taubyte/tau/pkg/tenancy"
 	auth "github.com/taubyte/tau/services/auth"
 	"github.com/taubyte/tau/services/cm"
-	"github.com/taubyte/tau/services/dns"
-	gateway "github.com/taubyte/tau/services/gateway"
-	"github.com/taubyte/tau/services/keyring"
-	"github.com/taubyte/tau/services/placement"
-	"github.com/taubyte/tau/services/plm/descriptor"
-	"github.com/taubyte/tau/services/primitives"
-	proxy "github.com/taubyte/tau/services/proxy"
-	"github.com/taubyte/tau/services/vault"
-	"github.com/taubyte/tau/services/worker"
 	"gopkg.in/yaml.v3"
 )
-
-// Services a node can run. They are named here so an operator's list is checked
-// at construction against a closed set rather than silently ignored — a
-// misspelled service that starts nothing is a node that looks healthy and
-// answers nothing.
-const (
-	Manifests = "manifests"
-	Stats     = "stats"
-	Auth      = "auth"
-
-	// Proxy accepts connections for a project's proxies. See services/proxy.
-	Proxy = proxy.Name
-
-	// DNS answers queries from the stats view: the last link, without which a
-	// proxy's port published through stats is unreadable. See services/dns.
-	DNS = dns.Name
-
-	// Database holds a project's databases. It is its OWN service and not the
-	// worker's job — v1 made the substrate open them, so the data plane was
-	// every node that had ever run code. See services/database.
-	Database = "database"
-)
-
-// Primitives holds a project's `sync` kind (queues and logs), and Gateway answers
-// the internet for a project's names, each borrowed from its service's descriptor so
-// a rename cannot leave config naming nothing.
-var (
-	Primitives = primitives.Descriptor.Name
-	Gateway    = gateway.Descriptor.Name
-	// Keyring makes rings and keeps the keys services store in them;
-	// VaultService keeps developers' secrets. See services/keyring and services/vault.
-	Keyring      = keyring.Descriptor.Name
-	VaultService = vault.Descriptor.Name
-	// Worker runs a project's workloads. See services/worker.
-	Worker = worker.Name
-	// Placement knows where everything in its region runs. See services/placement.
-	Placement = placement.Descriptor.Name
-)
-
-// PLM and Builder, named by the build packages themselves. Two processes: build
-// may not import builder (services/plm/boundary_test.go), and withDefaults refuses
-// one node running both.
-var (
-	// PLM is the webhook a provider posts to and the job API a developer reads.
-	// It is the only public service in this composition.
-	PLM = descriptor.PLM.Name
-	// Builder holds the queue, the job records and the clone credentials, and runs
-	// the builds.
-	Builder = descriptor.Builder.Name
-)
-
-// PLM is in no default shape: it binds a public listener, which has no default
-// port, so a node runs it when its config names it and where it listens.
 
 // Config is what an operator declared about this node, and ONLY that.
 type Config struct {
@@ -162,7 +100,7 @@ type options struct {
 	opener opener
 	groups raft.Groups
 
-	identity func(Host) (auth.Identity, error)
+	providers []Provider
 }
 
 // withDefaults fills and checks the service list against what the node was handed:

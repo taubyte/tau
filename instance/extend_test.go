@@ -73,7 +73,7 @@ func TestWhatANodeIsHandedIsChecked(t *testing.T) {
 		"no name":    {services: shipped(as{Service: started{}})},
 		"nil":        {services: shipped(nil)},
 		"twice":      {services: shipped(added, added)},
-		"shipped":    {services: shipped(as{name: Manifests, Service: started{}})},
+		"shipped":    {services: shipped(as{name: "manifests", Service: started{}})},
 		"needs":      {services: shipped(as{name: addedName, Service: started{}, needs: []string{"mail"}})},
 		"misspelled": {services: shipped(added), runs: []string{"addd"}},
 	} {
@@ -125,7 +125,7 @@ func TestAnEmptyServiceListRunsAddedServicesToo(t *testing.T) {
 func TestAnAddedServiceTheConfigDoesNotNameDoesNotStart(t *testing.T) {
 	mn := peertest.Net(t)
 	r := &recording{}
-	n, _, _ := makeNodeOf(t, mn, Config{Services: []string{Stats}}, shipped(r.service()))
+	n, _, _ := makeNodeOf(t, mn, Config{Services: []string{"stats"}}, shipped(r.service()))
 	require.NoError(t, n.Start(t.Context()))
 	require.Nil(t, r.host)
 	require.Nil(t, n.Handler(), "nothing it serves runs here")
@@ -134,7 +134,7 @@ func TestAnAddedServiceTheConfigDoesNotNameDoesNotStart(t *testing.T) {
 func TestAServiceIsGivenItsInstance(t *testing.T) {
 	mn := peertest.Net(t)
 	r := &recording{}
-	n, h, _ := makeNodeOf(t, mn, Config{Services: []string{Stats, addedName}}, shipped(r.service()))
+	n, h, _ := makeNodeOf(t, mn, Config{Services: []string{"stats", addedName}}, shipped(r.service()))
 	require.NoError(t, n.Start(t.Context()))
 	host := r.host
 	require.NotNil(t, host)
@@ -326,7 +326,7 @@ func TestStorageRunsBesideTheServicesItReaches(t *testing.T) {
 	mn := peertest.Net(t)
 	ctx := t.Context()
 	p := mockPeer(t, mn)
-	n, err := New(p, rooted(t, Config{Services: []string{Manifests, Stats, storage.Descriptor.Name}}), shipped())
+	n, err := New(p, rooted(t, Config{Services: []string{"manifests", "stats", storage.Descriptor.Name}}), shipped())
 	require.NoError(t, err)
 	t.Cleanup(func() { n.Close() })
 	require.NoError(t, n.Start(ctx))

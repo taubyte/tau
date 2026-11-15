@@ -141,10 +141,10 @@ func issuing(t *testing.T, ca *pebble, cloud, root string, cfg cm.CertificateCon
 	}
 	return admit(t, File{
 		Node: instance.Config{
-			Services:  []string{instance.Manifests, instance.Stats, instance.Gateway, instance.DNS, instance.Keyring, instance.CM},
+			Services:  []string{"manifests", "stats", "gateway", "dns", "keyring", "cm"},
 			CloudFqdn: cloud,
 			CM:        cm.Config{Certificate: cfg},
-			Sections:  map[string]any{instance.DNS: dnsService.Config{Listen: "127.0.0.1:0"}},
+			Sections:  map[string]any{"dns": dnsService.Config{Listen: "127.0.0.1:0"}},
 		},
 		Root:       root,
 		PrivateKey: base64.StdEncoding.EncodeToString(minted),

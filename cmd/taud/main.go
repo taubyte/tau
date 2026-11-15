@@ -145,7 +145,7 @@ func printExample(w io.Writer) error {
 			// Written out although it is the default: :53 needs root or
 			// CAP_NET_BIND_SERVICE, and the file should show the number that
 			// will fail on a laptop.
-			Sections: map[string]any{instance.DNS: map[string]any{"listen": dns.DefaultListen}},
+			Sections: map[string]any{"dns": map[string]any{"listen": dns.DefaultListen}},
 		},
 		Root:        boot.DefaultRoot,
 		Listen:      []string{boot.DefaultListen},

@@ -28,7 +28,7 @@ func TestAScheduleFiresOnceAcrossAFleet(t *testing.T) {
 		Services: fleetServices,
 		Copies:   2,
 		Configure: func(_ int, c *instance.Config) {
-			c.Sections[instance.Primitives] = primitivesService.Config{Sweep: time.Second}
+			c.Sections["primitives"] = primitivesService.Config{Sweep: time.Second}
 		},
 	})
 	require.NoError(t, err)

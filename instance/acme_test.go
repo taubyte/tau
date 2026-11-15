@@ -17,12 +17,12 @@ func TestACloudIssuingCertificatesNeedsItsZoneAndAWorkableConfig(t *testing.T) {
 	on := cm.Config{Certificate: cm.CertificateConfig{ACME: certificate.ACME{Enabled: true}}}
 
 	// A GATEWAY with no zone cannot say what it issues, and cm keeps nothing for it.
-	edge, _, _ := makeNode(t, mn, Config{Services: []string{Manifests, Stats, Gateway}, CM: on})
+	edge, _, _ := makeNode(t, mn, Config{Services: []string{"manifests", "stats", "gateway"}, CM: on})
 	require.ErrorIs(t, edge.Start(t.Context()), cm.ErrNoZone)
-	keeper, _, _ := makeNode(t, mn, Config{Services: []string{Stats, Keyring, CM}, CM: on})
+	keeper, _, _ := makeNode(t, mn, Config{Services: []string{"stats", "keyring", "cm"}, CM: on})
 	require.ErrorIs(t, keeper.Start(t.Context()), cm.ErrNoZone)
 
-	cfg := Config{Services: []string{Manifests, Stats, Keyring, Gateway, DNS, CM}, CM: on, CloudFqdn: "tau.example.io"}
+	cfg := Config{Services: []string{"manifests", "stats", "keyring", "gateway", "dns", "cm"}, CM: on, CloudFqdn: "tau.example.io"}
 	n, _, _ := makeNode(t, mn, cfg)
 	require.NoError(t, n.Start(t.Context()))
 	secure, err := n.ServiceTLS()
@@ -48,7 +48,7 @@ func accountKey(t *testing.T) string {
 func TestTheNodeAnswersAServicesNameWithTheCloudsCertificate(t *testing.T) {
 	mn := peertest.Net(t)
 	n, _, _ := makeNode(t, mn, Config{
-		Services:  []string{Stats, PLM},
+		Services:  []string{"stats", "plm"},
 		Cloud:     "example.com",
 		CloudFqdn: "tau.example.io",
 		CM:        cm.Config{Certificate: cm.CertificateConfig{ACME: certificate.ACME{Enabled: true}}},
@@ -64,7 +64,7 @@ func TestTheNodeAnswersAServicesNameWithTheCloudsCertificate(t *testing.T) {
 	require.ErrorContains(t, err, "serves nothing at", "a name the node serves nothing at")
 
 	// A CLOUD THAT ISSUES NOTHING has no certificate for its services' names.
-	plain, _, _ := makeNode(t, mn, Config{Services: []string{Stats, PLM}, Cloud: "example.com"})
+	plain, _, _ := makeNode(t, mn, Config{Services: []string{"stats", "plm"}, Cloud: "example.com"})
 	require.NoError(t, plain.Start(t.Context()))
 	_, err = plain.TLSConfig().GetCertificate(&tls.ClientHelloInfo{ServerName: "plm.tau.example.com"})
 	require.ErrorContains(t, err, "issues no certificate")

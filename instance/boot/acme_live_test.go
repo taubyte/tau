@@ -100,10 +100,10 @@ func TestARealCAIssuesThroughARealDelegation(t *testing.T) {
 			file := liveNode(t, ca, cfg, addr, httpPort)
 			require.NoError(t, genesis.File{Key: key}.Write(filepath.Join(file.Root, genesis.Name)))
 			if i < 2 {
-				file.Node.Services = []string{instance.Manifests, instance.Stats, instance.Gateway, instance.DNS, instance.Keyring, instance.CM}
-				file.Node.Sections = map[string]any{instance.DNS: dnsService.Config{Listen: "127.0.0.1:0"}}
+				file.Node.Services = []string{"manifests", "stats", "gateway", "dns", "keyring", "cm"}
+				file.Node.Sections = map[string]any{"dns": dnsService.Config{Listen: "127.0.0.1:0"}}
 			} else {
-				file.Node.Services = []string{instance.Manifests, instance.Stats, instance.Gateway, instance.PLM}
+				file.Node.Services = []string{"manifests", "stats", "gateway", "plm"}
 				// plm attaches to the node's HTTPS, which routes plm.tau.<cloud> to it (D111).
 				file.HTTPS = addr + ":8443"
 			}
@@ -159,7 +159,7 @@ func TestARealCAIssuesThroughARealDelegation(t *testing.T) {
 		require.Equal(t, []string{name}, gen.DNSNames)
 		require.True(t, f.reached(resolverAddr, "_acme-challenge."+name, dns.TypeTXT), "pebble's DNS-01 lookup reached tau's dns")
 
-		frontendName := instance.PLM + "." + liveCloud
+		frontendName := "plm" + "." + liveCloud
 		deadline := time.Now().Add(time.Minute)
 		for {
 			res := issued(t, f.addrs[2]+":8443", frontendName, roots)

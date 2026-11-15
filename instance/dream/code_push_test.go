@@ -26,13 +26,13 @@ import (
 func TestACodePushIsWhatTheNextRequestRuns(t *testing.T) {
 	u, err := nodeDream.Start(t.Context(), t.Name(), nodeDream.Config{
 		Services: []string{
-			instance.Manifests, instance.Worker, instance.Stats, instance.Gateway, instance.Database, instance.Primitives,
-			storageService.Descriptor.Name, instance.PLM, instance.Builder, instance.Auth,
+			"manifests", "worker", "stats", "gateway", "database", "primitives",
+			storageService.Descriptor.Name, "plm", "builder", "auth",
 		},
 		// A node may run the previous artifact for this long after a build, so the
 		// push is seen within it.
 		Configure: func(_ int, c *instance.Config) {
-			c.Sections[instance.Worker] = engine.Config{PointerTTL: 100 * time.Millisecond}
+			c.Sections["worker"] = engine.Config{PointerTTL: 100 * time.Millisecond}
 		},
 	})
 	require.NoError(t, err)

@@ -31,71 +31,71 @@ import (
 )
 
 func TestANodeRunsPLMAndTheBuilderTogetherWhenItsConfigSaysSo(t *testing.T) {
-	for _, shape := range [][]string{{PLM, Builder}, {PLM, Stats}, {Builder, Stats}} {
+	for _, shape := range [][]string{{"plm", "builder"}, {"plm", "stats"}, {"builder", "stats"}} {
 		_, err := Config{Services: shape}.withDefaults(shipped())
 		require.NoError(t, err, "%v", shape)
 	}
 }
 
 func TestTheDefaultShapeStarts(t *testing.T) {
-	require.NotContains(t, handed(shipped()).running(), PLM)
-	require.Contains(t, handed(shipped()).names(), Builder, "the builder is a service tau ships")
-	require.Contains(t, handed(shipped()).running(), Auth, "auth is a service tau ships, started from the catalog")
+	require.NotContains(t, handed(shipped()).running(), "plm")
+	require.Contains(t, handed(shipped()).names(), "builder", "the builder is a service tau ships")
+	require.Contains(t, handed(shipped()).running(), "auth", "auth is a service tau ships, started from the catalog")
 
 	cfg, err := Config{}.withDefaults(shipped())
 	require.NoError(t, err)
 	require.Equal(t, handed(shipped()).running(), cfg.Services, "and every service tau ships but plm")
-	require.NotContains(t, cfg.Services, PLM, "which listens where its config says, and has no default")
+	require.NotContains(t, cfg.Services, "plm", "which listens where its config says, and has no default")
 }
 
 // What a service needs runs beside it, as each says of itself.
 func TestAServiceNeedsWhatItCannotStartWithout(t *testing.T) {
 	ships := handed(shipped())
-	require.Equal(t, []string{CM}, ships.needs(Primitives))
-	require.Equal(t, []string{CM}, ships.needs(Database))
-	require.Equal(t, []string{CM}, ships.needs(PLM), "a build queue is a raft group")
-	require.Empty(t, ships.needs(Builder), "a builder holds no state")
-	require.Equal(t, []string{Stats}, ships.needs(DNS), "dns answers from the stats view")
-	require.Equal(t, []string{Stats}, ships.needs(Gateway), "a gateway is placed from the stats view")
-	require.Empty(t, ships.needs(CM))
+	require.Equal(t, []string{"cm"}, ships.needs("primitives"))
+	require.Equal(t, []string{"cm"}, ships.needs("database"))
+	require.Equal(t, []string{"cm"}, ships.needs("plm"), "a build queue is a raft group")
+	require.Empty(t, ships.needs("builder"), "a builder holds no state")
+	require.Equal(t, []string{"stats"}, ships.needs("dns"), "dns answers from the stats view")
+	require.Equal(t, []string{"stats"}, ships.needs("gateway"), "a gateway is placed from the stats view")
+	require.Empty(t, ships.needs("cm"))
 	require.Empty(t, ships.needs("nothing"))
 
-	cfg, err := Config{Services: []string{DNS}}.withDefaults(ships)
+	cfg, err := Config{Services: []string{"dns"}}.withDefaults(ships)
 	require.NoError(t, err)
-	require.Equal(t, []string{DNS, Stats}, cfg.Services, "a list naming dns alone runs stats beside it")
+	require.Equal(t, []string{"dns", "stats"}, cfg.Services, "a list naming dns alone runs stats beside it")
 }
 
 func TestTheServiceNamesArePLMAndBuilder(t *testing.T) {
-	require.Equal(t, "plm", PLM)
-	require.Equal(t, "builder", Builder)
+	require.Equal(t, "plm", "plm")
+	require.Equal(t, "builder", "builder")
 }
 
 func TestANodeAdvertisesTheRolesItRuns(t *testing.T) {
 	mn := peertest.Net(t)
-	n, _, _ := makeNode(t, mn, Config{Services: []string{Stats, Auth, Builder}})
+	n, _, _ := makeNode(t, mn, Config{Services: []string{"stats", "auth", "builder"}})
 	require.NoError(t, n.Start(t.Context()))
 
-	serving := reported(t, n, func(row stats.Node) bool { return slices.Contains(row.Serving, Builder) }).Serving
-	require.Contains(t, serving, Auth)
-	require.NotContains(t, serving, PLM)
+	serving := reported(t, n, func(row stats.Node) bool { return slices.Contains(row.Serving, "builder") }).Serving
+	require.Contains(t, serving, "auth")
+	require.NotContains(t, serving, "plm")
 
-	_, ok := service.Local[*authService.Service](n.HostOf(Auth), authService.Protocol)
+	_, ok := service.Local[*authService.Service](n.HostOf("auth"), authService.Protocol)
 	require.True(t, ok, "the node does not serve auth's protocol with the auth it runs")
 	_, built := jobsOf(n)
 	require.False(t, built, "a builder holds no queue")
-	require.NotContains(t, n.Publics(), PLM, "and no plm routes are served")
+	require.NotContains(t, n.Publics(), "plm", "and no plm routes are served")
 }
 
 func TestBuildHoldsTheQueueAndNotAuthsStore(t *testing.T) {
 	mn := peertest.Net(t)
-	n, _, _ := makeNode(t, mn, Config{Services: []string{Stats, PLM}})
+	n, _, _ := makeNode(t, mn, Config{Services: []string{"stats", "plm"}})
 	require.NoError(t, n.Start(t.Context()))
 
-	_, ok := service.Local[*authService.Service](n.HostOf(PLM), authService.Protocol)
+	_, ok := service.Local[*authService.Service](n.HostOf("plm"), authService.Protocol)
 	require.False(t, ok, "plm does not hold auth's store")
 	_, built := jobsOf(n)
 	require.True(t, built, "it holds the queue")
-	require.Contains(t, n.Publics(), PLM, "its routes are on the node's HTTP, where a CLI reaches them")
+	require.Contains(t, n.Publics(), "plm", "its routes are on the node's HTTP, where a CLI reaches them")
 }
 
 // A PEER IS FOUND BY WHAT IT SERVES, through p2p discovery, on a node that runs no
@@ -103,8 +103,8 @@ func TestBuildHoldsTheQueueAndNotAuthsStore(t *testing.T) {
 func TestTheFinderFindsAPeerByWhatItServes(t *testing.T) {
 	mn := peertest.Net(t)
 	nodes := fleet(t,
-		mn, Config{Services: []string{Manifests}},
-		Config{Services: []string{Keyring}},
+		mn, Config{Services: []string{"manifests"}},
+		Config{Services: []string{"keyring"}},
 	)
 	holder, seeker := nodes[0], nodes[1]
 
@@ -120,7 +120,7 @@ func TestTheFinderFindsAPeerByWhatItServes(t *testing.T) {
 
 func TestTheFinderGivesUp(t *testing.T) {
 	mn := peertest.Net(t)
-	n, _, _ := makeNode(t, mn, Config{Services: []string{Keyring}})
+	n, _, _ := makeNode(t, mn, Config{Services: []string{"keyring"}})
 	require.NoError(t, n.Start(t.Context()))
 
 	ctx, cancel := context.WithTimeout(t.Context(), 500*time.Millisecond)
@@ -132,15 +132,15 @@ func TestTheFinderGivesUp(t *testing.T) {
 
 func TestABuilderWithNoContainerDaemon(t *testing.T) {
 	mn := peertest.Net(t)
-	n, _, _ := makeNode(t, mn, Config{Services: []string{Stats, Builder}})
+	n, _, _ := makeNode(t, mn, Config{Services: []string{"stats", "builder"}})
 	require.NoError(t, n.Start(t.Context()))
-	require.Contains(t, n.Services(), Builder, "it still runs, and still deploys configuration")
+	require.Contains(t, n.Services(), "builder", "it still runs, and still deploys configuration")
 }
 
 func TestABuilderWithADaemonThatIsNotOne(t *testing.T) {
 	mn := peertest.Net(t)
 	n, _, _ := makeNode(t, mn, Config{
-		Services:  []string{Stats, Builder},
+		Services:  []string{"stats", "builder"},
 		Container: containers.Declared{Backend: "not-a-backend"},
 	})
 	require.ErrorIs(t, n.Start(t.Context()), containers.ErrUnknownBackend, "the node's one daemon is the build's")
@@ -149,8 +149,8 @@ func TestABuilderWithADaemonThatIsNotOne(t *testing.T) {
 func TestAWorkerReadsBuildsRecordsOnItsOwnNode(t *testing.T) {
 	mn := peertest.Net(t)
 	nodes := fleet(t,
-		mn, Config{Services: []string{Manifests, Stats, PLM}},
-		Config{Services: []string{Worker, Stats}},
+		mn, Config{Services: []string{"manifests", "stats", "plm"}},
+		Config{Services: []string{"worker", "stats"}},
 	)
 	compute := nodes[1]
 
@@ -165,7 +165,7 @@ func TestAWorkerReadsBuildsRecordsOnItsOwnNode(t *testing.T) {
 func TestTheRegionANodeReadsIsTheOneItsConfigNames(t *testing.T) {
 	mn := peertest.Net(t)
 	ctx := t.Context()
-	n, _, _ := makeNode(t, mn, Config{Services: []string{Manifests}, Region: "region-1"})
+	n, _, _ := makeNode(t, mn, Config{Services: []string{"manifests"}, Region: "region-1"})
 	require.NoError(t, n.Start(ctx))
 	require.Equal(t, "region-1", (&added{node: n}).Region(), "the region its services are told")
 
@@ -183,10 +183,10 @@ func TestADevelopmentCloudsBuilderIsConfigured(t *testing.T) {
 	mn := peertest.Net(t)
 	dir := filepath.Join(t.TempDir(), "uploads")
 	section := builder.Config{Uploads: dir, Mirror: "file://" + t.TempDir()}
-	cfg := Config{Services: []string{Stats, Builder}, Sections: map[string]any{Builder: section}}
+	cfg := Config{Services: []string{"stats", "builder"}, Sections: map[string]any{"builder": section}}
 	n, _, _ := makeNode(t, mn, cfg)
 	require.NoError(t, n.Start(t.Context()))
-	require.Contains(t, n.Services(), Builder)
+	require.Contains(t, n.Services(), "builder")
 	require.DirExists(t, dir, "the uploads directory is the builder's to make")
 
 	// A DIRECTORY IT CANNOT MAKE refuses the node, rather than a door that fails
@@ -194,13 +194,13 @@ func TestADevelopmentCloudsBuilderIsConfigured(t *testing.T) {
 	file := filepath.Join(t.TempDir(), "a file")
 	require.NoError(t, os.WriteFile(file, nil, 0o600))
 	section.Uploads = filepath.Join(file, "below")
-	refused, _, _ := makeNode(t, mn, Config{Services: []string{Stats, Builder}, Sections: map[string]any{Builder: section}})
+	refused, _, _ := makeNode(t, mn, Config{Services: []string{"stats", "builder"}, Sections: map[string]any{"builder": section}})
 	require.ErrorContains(t, refused.Start(t.Context()), "uploads")
 }
 
 func TestANodeReadsItsOwnBuild(t *testing.T) {
 	mn := peertest.Net(t)
-	n, _, _ := makeNode(t, mn, Config{Services: []string{Stats, PLM, Worker}})
+	n, _, _ := makeNode(t, mn, Config{Services: []string{"stats", "plm", "worker"}})
 	require.NoError(t, n.Start(t.Context()))
 	built, ok := jobsOf(n)
 	require.True(t, ok)
