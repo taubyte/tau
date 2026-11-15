@@ -17,6 +17,8 @@ type Reports interface {
 
 // Start runs stats on an instance: its reports gossiped on the peer, scoped to
 // the instance's cloud, saying what the instance runs.
+func (s *server) Descriptor() service.Descriptor { return Descriptor }
+
 func (s *server) Start(ctx context.Context, h service.Host) error {
 	var cfg Config
 	if err := h.Config(&cfg); err != nil {

@@ -113,7 +113,7 @@ func TestTheLifecycleIsNotForgiving(t *testing.T) {
 func TestTheProtocolIsDerived(t *testing.T) {
 	require.Equal(t, "/tau/worker/v1", string(Protocol))
 	require.Equal(t, Protocol, Descriptor.Protocol)
-	require.Equal(t, IngressNone, Descriptor.Ingress,
+	require.False(t, Descriptor.Public,
 		"a request from the internet arrives through a gateway, which is what decides what may be reached")
 }
 

@@ -89,8 +89,10 @@ func newNode(t *testing.T, mn *peer.Mocknet, running ...any) *node {
 type routes struct{}
 
 func (routes) RoutePeers(string, time.Duration, []string) []string { return nil }
-func (routes) Start(context.Context, service.Host) error           { return nil }
-func (routes) Close() error                                        { return nil }
+func (routes) Descriptor() service.Descriptor                      { return service.Descriptor{} }
+
+func (routes) Start(context.Context, service.Host) error { return nil }
+func (routes) Close() error                              { return nil }
 
 // workerBeside is the worker a gateway's node runs: who may attach, and where a
 // build's artifact is.
@@ -98,6 +100,8 @@ type workerBeside struct {
 	admitsBeside
 	builtBeside
 }
+
+func (workerBeside) Descriptor() service.Descriptor { return service.Descriptor{} }
 
 func (workerBeside) Start(context.Context, service.Host) error { return nil }
 func (workerBeside) Close() error                              { return nil }

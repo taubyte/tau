@@ -1,8 +1,7 @@
 package database
 
 import (
-	"github.com/libp2p/go-libp2p/core/protocol"
-
+	"github.com/taubyte/tau/core/service"
 	"github.com/taubyte/tau/p2p/rpc"
 	"github.com/taubyte/tau/pkg/proto/gen/tau/database/v1/databasev1connect"
 )
@@ -10,27 +9,11 @@ import (
 // Protocol is the libp2p protocol id this service listens on, walked off the schema.
 var Protocol = rpc.Protocol(databasev1connect.DatabaseServiceName)
 
-// Ingress states which side of the trust boundary a service is on.
-type Ingress int
-
-const (
-	// IngressNone is p2p-only, and the default so silence is safe.
-	IngressNone Ingress = iota
-	// IngressPublic binds pkg/http and faces the internet.
-	IngressPublic
-)
-
-type descriptor struct {
-	Name     string
-	Protocol protocol.ID
-	Ingress  Ingress
-}
-
 // Descriptor states that the database service answers other tau nodes only: it holds
 // every project's data. Authorization is swarm membership, as for manifests and
 // secrets.
-var Descriptor = descriptor{
+var Descriptor = service.Descriptor{
 	Name:     "database",
 	Protocol: Protocol,
-	Ingress:  IngressNone,
+	Needs:    []string{"cm"},
 }

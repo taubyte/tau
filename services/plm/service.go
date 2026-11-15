@@ -72,6 +72,8 @@ func (c closer) Close() error { c(); return nil }
 // in-process and the other plm nodes over p2p when it does not lead; auth
 // reached by discovery, the projects in auth's table, the link credentials in the
 // vault, logs and artifacts in storage, domain claims and its certificate from cm.
+func (f *server) Descriptor() service.Descriptor { return descriptor.PLM }
+
 func (f *server) Start(ctx context.Context, h service.Host) error {
 	if f.control != nil {
 		return errors.New("build: already started")

@@ -132,6 +132,8 @@ var ErrNoDatabases = errors.New("worker: its node shares no databases")
 // manifests, storage, secrets, primitives and database services reached through their
 // clients. Then it delivers what its deployments' queues and streams hold, and
 // checkpoints the volumes it mounts, until it closes.
+func (n *Service) Descriptor() service.Descriptor { return engine.Descriptor }
+
 func (n *Service) Start(ctx context.Context, h service.Host) error {
 	var cfg hostConfig
 	if err := h.Config(&cfg); err != nil {

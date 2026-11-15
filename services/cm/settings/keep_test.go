@@ -28,6 +28,8 @@ func (s *saying) set(r Region, err error) {
 	s.region, s.err = r, err
 }
 
+func (*saying) Descriptor() service.Descriptor { return service.Descriptor{} }
+
 func (*saying) Start(context.Context, service.Host) error { return nil }
 func (*saying) Close() error                              { return nil }
 

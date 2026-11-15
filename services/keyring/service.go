@@ -180,6 +180,8 @@ type server struct {
 // group its instance opens, its shares under the instance's directory, its roster
 // the nodes discovery finds serving it. On the boot its node finds a genesis.yaml,
 // it keeps the genesis key the file carries.
+func (srv *server) Descriptor() service.Descriptor { return Descriptor }
+
 func (srv *server) Start(ctx context.Context, h service.Host) error {
 	var cfg Config
 	if err := h.Config(&cfg); err != nil {

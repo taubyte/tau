@@ -56,6 +56,8 @@ const retentionPoll = time.Minute
 // its own on the peer, each ledger a raft group the instance opens, what it
 // holds read off the peer's disk, its declarations through manifests in the
 // instance's region, and its fleet what the discovery beside it sees.
+func (s *server) Descriptor() service.Descriptor { return Descriptor }
+
 func (s *server) Start(ctx context.Context, h service.Host) error {
 	var cfg Config
 	if err := h.Config(&cfg); err != nil {

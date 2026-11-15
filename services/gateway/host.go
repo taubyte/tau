@@ -26,6 +26,8 @@ type hostConfig struct {
 // what the node offers beside it: the bus a browser attaches to and who may attach,
 // and where a build's artifact is; generated names are ordered through its own cm
 // client.
+func (s *Service) Descriptor() service.Descriptor { return Descriptor }
+
 func (s *Service) Start(ctx context.Context, h service.Host) error {
 	var cfg hostConfig
 	if err := h.Config(&cfg); err != nil {

@@ -54,6 +54,10 @@ func (c *CM) Settings(context.Context) (settings.Region, error) {
 }
 
 // Start answers on cm's protocol, for readers on other nodes.
+func (c *CM) Descriptor() service.Descriptor {
+	return service.Descriptor{Name: "cm", Protocol: settings.Protocol}
+}
+
 func (c *CM) Start(ctx context.Context, h service.Host) error {
 	mux := http.NewServeMux()
 	settings.Serve(mux, c)

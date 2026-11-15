@@ -17,6 +17,8 @@ const retentionPoll = time.Minute
 
 // Start runs manifests on an instance: its rows in a replicated database on the
 // peer, which follows the retention the region's settings give.
+func (s *server) Descriptor() service.Descriptor { return Descriptor }
+
 func (s *server) Start(ctx context.Context, h service.Host) error {
 	region := settings.On(h)
 	s.region = region

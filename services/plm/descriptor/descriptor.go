@@ -8,8 +8,7 @@
 package descriptor
 
 import (
-	"github.com/libp2p/go-libp2p/core/protocol"
-
+	"github.com/taubyte/tau/core/service"
 	"github.com/taubyte/tau/p2p/rpc"
 	"github.com/taubyte/tau/pkg/proto/gen/tau/builder/v1/builderv1connect"
 	"github.com/taubyte/tau/pkg/proto/gen/tau/plm/v1/plmv1connect"
@@ -26,29 +25,13 @@ var BuilderProtocol = rpc.Protocol(builderv1connect.BuilderServiceName)
 // plm.proto. Exported so the composer knows which domain to open.
 const QueueDomain = "plm/queue"
 
-// Ingress states which side of the trust boundary a role is on.
-type Ingress int
-
-const (
-	// IngressNone is p2p only, and the default so silence is safe.
-	IngressNone Ingress = iota
-	// IngressPublic faces the internet.
-	IngressPublic
-)
-
-// Descriptor is one service's registry entry: the facts a node needs before it
-// constructs anything.
-type Descriptor struct {
-	Name     string
-	Protocol protocol.ID
-	Ingress  Ingress
-}
-
 // PLM is the public service: forges and people reach it over HTTP, and it holds
 // the queue and the job records, serving plm.proto behind Protocol to the other
 // plm nodes.
-var PLM = Descriptor{Name: "plm", Protocol: Protocol, Ingress: IngressPublic}
+// It is never part of running everything, and its queue is a raft group cm's
+// settings time.
+var PLM = service.Descriptor{Name: "plm", Protocol: Protocol, Public: true, OnlyNamed: true, Needs: []string{"cm"}}
 
 // Builder is the private service that runs builds, serving builder.proto behind
 // BuilderProtocol over p2p and facing nothing else.
-var Builder = Descriptor{Name: "builder", Protocol: BuilderProtocol, Ingress: IngressNone}
+var Builder = service.Descriptor{Name: "builder", Protocol: BuilderProtocol}

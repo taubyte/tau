@@ -51,6 +51,8 @@ const retentionPoll = time.Minute
 // records in a replicated database on the peer, its declarations read through the
 // manifests in the instance's region, its clock the instance's, its fires through the
 // workloads beside it, and each minute's window handed to the node placement advises.
+func (s *server) Descriptor() service.Descriptor { return Descriptor }
+
 func (s *server) Start(ctx context.Context, h service.Host) error {
 	var cfg Config
 	if err := h.Config(&cfg); err != nil {

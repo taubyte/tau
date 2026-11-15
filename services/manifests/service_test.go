@@ -93,5 +93,5 @@ func TestCloseIsIdempotentAndFinal(t *testing.T) {
 func TestTheProtocolIsDerived(t *testing.T) {
 	require.Equal(t, "/tau/manifests/v1", string(Protocol))
 	require.Equal(t, Protocol, Descriptor.Protocol)
-	require.Equal(t, IngressNone, Descriptor.Ingress, "publish moves what a project runs; it does not face the internet")
+	require.False(t, Descriptor.Public, "publish moves what a project runs; it does not face the internet")
 }

@@ -73,6 +73,8 @@ type server struct {
 
 // Start runs the vault on an instance: its secrets in a replicated database on the
 // peer, following the region's retention, their keys in the keyring.
+func (srv *server) Descriptor() service.Descriptor { return Descriptor }
+
 func (srv *server) Start(ctx context.Context, h service.Host) error {
 	o := options{limits: protocolcache.DefaultLimits}
 	for _, apply := range srv.opts {

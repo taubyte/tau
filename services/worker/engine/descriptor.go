@@ -1,8 +1,7 @@
 package engine
 
 import (
-	"github.com/libp2p/go-libp2p/core/protocol"
-
+	"github.com/taubyte/tau/core/service"
 	"github.com/taubyte/tau/p2p/rpc"
 	"github.com/taubyte/tau/pkg/proto/gen/tau/worker/v1/workerv1connect"
 )
@@ -11,27 +10,10 @@ import (
 // schema rather than typed here.
 var Protocol = rpc.Protocol(workerv1connect.WorkerServiceName)
 
-// Ingress states which side of the trust boundary a service is on.
-type Ingress int
-
-const (
-	// IngressNone is p2p-only, and the default so silence is safe.
-	IngressNone Ingress = iota
-	// IngressPublic binds pkg/http and faces the internet.
-	IngressPublic
-)
-
-type descriptor struct {
-	Name     string
-	Protocol protocol.ID
-	Ingress  Ingress
-}
-
 // Descriptor states that a worker answers other tau nodes only. Internet requests
 // arrive through a gateway, which matches routes and applies policy; a worker on
 // the internet would be a second door with none of that.
-var Descriptor = descriptor{
+var Descriptor = service.Descriptor{
 	Name:     "worker",
 	Protocol: Protocol,
-	Ingress:  IngressNone,
 }

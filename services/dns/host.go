@@ -16,6 +16,9 @@ import (
 // Name is what a node's config runs dns under.
 const Name = "dns"
 
+// Descriptor is what it says about itself: stats beside it keeps what it reports.
+var Descriptor = service.Descriptor{Name: Name, Needs: []string{"stats"}}
+
 // Catalog is the names of every service a node of this cloud can run, as the node
 // knows them: what `<service>.<zone>` may be asked for.
 type Catalog interface {
@@ -46,6 +49,8 @@ type hostConfig struct {
 // routes from, manifests' host index, the worker and its component tier for what
 // a project's zones say, the cloud's service names, and the DNS-01 values the node
 // holds while it proves a certificate.
+func (s *Service) Descriptor() service.Descriptor { return Descriptor }
+
 func (s *Service) Start(ctx context.Context, h service.Host) error {
 	var cfg hostConfig
 	if err := h.Config(&cfg); err != nil {

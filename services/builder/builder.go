@@ -42,6 +42,8 @@ type server struct {
 var _ run.Builder = (*server)(nil)
 
 // Start runs the builder on an instance, and serves its runs on BuilderProtocol.
+func (s *server) Descriptor() service.Descriptor { return descriptor.Builder }
+
 func (s *server) Start(ctx context.Context, h service.Host) error {
 	if s.Runs != nil {
 		return errors.New("builder: already started")

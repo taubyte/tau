@@ -33,6 +33,8 @@ func New() *Auth { return &Auth{table: projects.New(&memory{m: map[string][]byte
 func (a *Auth) Projects() projects.Projects { return a.table }
 
 // Start answers on auth's protocol, for services on other nodes.
+func (a *Auth) Descriptor() service.Descriptor { return service.Descriptor{Name: "auth"} }
+
 func (a *Auth) Start(ctx context.Context, h service.Host) error {
 	mux := http.NewServeMux()
 	projects.Serve(mux, a.table)

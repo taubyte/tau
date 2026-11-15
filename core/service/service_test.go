@@ -50,6 +50,8 @@ type answer string
 // store is a service answering what it holds.
 type store struct{ held answer }
 
+func (store) Descriptor() Descriptor { return Descriptor{} }
+
 func (store) Start(context.Context, Host) error { return nil }
 func (store) Close() error                      { return nil }
 
@@ -217,6 +219,8 @@ type recorder struct {
 	err  error
 }
 
+func (r *recorder) Descriptor() Descriptor { return Descriptor{} }
+
 func (r *recorder) Start(_ context.Context, h Host) error { r.host = h; return r.err }
 func (r *recorder) Close() error                          { return nil }
 
@@ -249,6 +253,8 @@ func TestALonePeerRunsServicesBesideEachOther(t *testing.T) {
 
 // serving is a service that serves storeProtocol on the node it starts on.
 type serving struct{ store }
+
+func (s serving) Descriptor() Descriptor { return Descriptor{} }
 
 func (s serving) Start(_ context.Context, h Host) error {
 	h.Serve(storeProtocol, s.store)

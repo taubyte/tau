@@ -27,6 +27,8 @@ type hostConfig struct {
 // serves, and whoever the node says decides admission, when it says. On the boot
 // its node finds a genesis.yaml, it keeps the secrets the file carries for it. A
 // Start that fails releases what it opened.
+func (s *Service) Descriptor() service.Descriptor { return Descriptor }
+
 func (s *Service) Start(ctx context.Context, h service.Host) (err error) {
 	defer func() {
 		if err != nil {

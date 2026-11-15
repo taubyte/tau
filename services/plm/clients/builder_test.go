@@ -148,6 +148,8 @@ func TestABuilderThatDoesNotAnswerIsAnError(t *testing.T) {
 // local is a builder running on the instance itself.
 type local struct{ run.Builder }
 
+func (local) Descriptor() service.Descriptor { return service.Descriptor{} }
+
 func (local) Start(context.Context, service.Host) error { return nil }
 func (local) Close() error                              { return nil }
 

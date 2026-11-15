@@ -82,6 +82,8 @@ type server struct {
 
 // Start runs placement on an instance: its database on the instance's raft groups,
 // its answers on its protocol, and its garbage collector.
+func (srv *server) Descriptor() service.Descriptor { return Descriptor }
+
 func (srv *server) Start(ctx context.Context, h service.Host) error {
 	o := options{limits: protocolcache.DefaultLimits, sweep: sweepEvery}
 	for _, apply := range srv.opts {

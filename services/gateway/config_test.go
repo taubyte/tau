@@ -64,7 +64,7 @@ func TestTheCacheSettingsReachTheCache(t *testing.T) {
 }
 
 func TestThisIsThePublicService(t *testing.T) {
-	require.Equal(t, IngressPublic, Descriptor.Ingress)
+	require.True(t, Descriptor.Public)
 	require.Equal(t, "gateway", Descriptor.Name)
 }
 

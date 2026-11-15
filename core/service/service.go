@@ -24,12 +24,41 @@ import (
 
 // Service is one service an instance runs. Each service's own interface embeds it.
 type Service interface {
+	// Descriptor is what it says about itself before it starts.
+	Descriptor() Descriptor
+
 	// Start brings the service up on h.
 	Start(ctx context.Context, h Host) error
 
 	// Close stops it. The instance closes its services in the reverse of the
 	// order it started them.
 	Close() error
+}
+
+// Descriptor is what a service says about itself, so whoever composes a node knows
+// it from it alone.
+type Descriptor struct {
+	// Name is the service's name, in a node's service list and in discovery.
+	Name string
+
+	// Protocol is the libp2p protocol it answers on, empty when it answers none.
+	Protocol protocol.ID
+
+	// Needs is the services a node runs beside it, so a list naming it alone still
+	// starts.
+	Needs []string
+
+	// Public is a service clients reach over HTTP: it attaches to its node's HTTP
+	// (D111). Everything else answers other tau nodes only.
+	Public bool
+
+	// OnlyNamed is a service a node runs only when its list names it, never as part
+	// of running everything.
+	OnlyNamed bool
+
+	// CloudWide is a service whose section every node of the cloud carries, and
+	// every service on it reads beside its own.
+	CloudWide bool
 }
 
 // Host is what an instance gives each service it runs.

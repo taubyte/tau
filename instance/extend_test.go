@@ -301,6 +301,8 @@ type started struct {
 	close func() error
 }
 
+func (s started) Descriptor() service.Descriptor { return service.Descriptor{} }
+
 func (s started) Start(ctx context.Context, h Host) error {
 	if s.start == nil {
 		return nil

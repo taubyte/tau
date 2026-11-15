@@ -66,6 +66,8 @@ func (b *hosted) WaitForLeader(ctx context.Context) error {
 // Start runs jobs on an instance: its queue a raft group the instance opens, its
 // job records a replicated database on the peer, its projects in auth's table and
 // its runs on builders, both wherever discovery finds them.
+func (b *hosted) Descriptor() service.Descriptor { return descriptor.PLM }
+
 func (b *hosted) Start(ctx context.Context, h service.Host) error {
 	if b.server != nil {
 		return errors.New("build: already started")

@@ -82,6 +82,6 @@ func TestASpentListenerIsNotQuietlyReplaced(t *testing.T) {
 
 func TestDescriptor(t *testing.T) {
 	assert.Equal(t, "auth", Descriptor.Name)
-	assert.Equal(t, IngressPublic, Descriptor.Ingress)
+	assert.True(t, Descriptor.Public)
 	assert.Equal(t, Protocol, Descriptor.Protocol)
 }

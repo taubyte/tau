@@ -18,6 +18,9 @@ import (
 // Name is what a node's config runs the proxy under.
 const Name = "proxy"
 
+// Descriptor is what it says about itself: stats beside it keeps what it reports.
+var Descriptor = service.Descriptor{Name: Name, Needs: []string{"stats"}}
+
 var log = logging.Logger("tau.proxy")
 
 // ErrNoWorker is a proxy on a node holding no deployment to serve.
@@ -38,6 +41,8 @@ type hostConfig struct {
 // Start serves the proxies the worker beside it holds, sweeping for them until it
 // closes: each reaches its workload through placement, and a terminated certificate is
 // a secret read through the secrets client.
+func (s *Service) Descriptor() service.Descriptor { return Descriptor }
+
 func (s *Service) Start(ctx context.Context, h service.Host) error {
 	var cfg hostConfig
 	if err := h.Config(&cfg); err != nil {

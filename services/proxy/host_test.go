@@ -65,7 +65,9 @@ type holding struct {
 	held []engine.Proxy
 }
 
-func (h holding) Proxies(context.Context) []engine.Proxy  { return h.held }
+func (h holding) Proxies(context.Context) []engine.Proxy { return h.held }
+func (holding) Descriptor() service.Descriptor           { return service.Descriptor{} }
+
 func (holding) Start(context.Context, service.Host) error { return nil }
 func (holding) Close() error                              { return nil }
 
@@ -73,8 +75,10 @@ func (holding) Close() error                              { return nil }
 type routes struct{}
 
 func (routes) RoutePeers(string, time.Duration, []string) []string { return nil }
-func (routes) Start(context.Context, service.Host) error           { return nil }
-func (routes) Close() error                                        { return nil }
+func (routes) Descriptor() service.Descriptor                      { return service.Descriptor{} }
+
+func (routes) Start(context.Context, service.Host) error { return nil }
+func (routes) Close() error                              { return nil }
 
 func TestAProxyStartsFromItsNodeAndServesWhatTheWorkerHolds(t *testing.T) {
 	mn := peertest.Net(t)

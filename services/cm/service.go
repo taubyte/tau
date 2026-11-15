@@ -56,6 +56,8 @@ type server struct {
 // its keys sealed among its own secrets, under keys the keyring holds. On the boot
 // its node finds a genesis.yaml, it keeps what the file carries for it: a domain key
 // or an ACME account key an operator brings.
+func (s *server) Descriptor() service.Descriptor { return Descriptor }
+
 func (s *server) Start(ctx context.Context, h service.Host) error {
 	cfg, err := hostConfigOn(h)
 	if err != nil {

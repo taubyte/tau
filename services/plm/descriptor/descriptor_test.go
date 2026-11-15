@@ -16,21 +16,16 @@ func TestBothServiceBlocksDeriveOneProtocolID(t *testing.T) {
 }
 
 func TestOnlyBuildFacesTheInternetAndEachServesItsOwn(t *testing.T) {
-	require.Equal(t, IngressPublic, PLM.Ingress)
+	require.True(t, PLM.Public)
 	require.Equal(t, Protocol, PLM.Protocol, "plm serves the queue and the job API to other plm nodes")
 
-	require.Equal(t, IngressNone, Builder.Ingress)
+	require.False(t, Builder.Public)
 	require.Equal(t, BuilderProtocol, Builder.Protocol, "a builder serves its own protocol, over p2p alone")
 	require.NotEqual(t, PLM.Protocol, Builder.Protocol)
 
 	require.NotEqual(t, PLM.Name, Builder.Name)
 	require.NotEmpty(t, PLM.Name)
 	require.NotEmpty(t, Builder.Name)
-}
-
-func TestSilenceIsPrivate(t *testing.T) {
-	var d Descriptor
-	require.Equal(t, IngressNone, d.Ingress)
 }
 
 func TestQueueDomainIsTheLiteralTheProtoFixes(t *testing.T) {

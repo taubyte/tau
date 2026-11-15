@@ -31,6 +31,8 @@ func (c closer) Close() error { c(); return nil }
 // Start runs this service on an instance: its bytes in the peer's blockstore, its
 // node-local rows under the peer's datastore, its shards and catalog as replicated
 // databases on the peer, its members whoever discovery finds serving storage, R and K from cm.
+func (s *server) Descriptor() service.Descriptor { return Descriptor }
+
 func (s *server) Start(ctx context.Context, h service.Host) error {
 	var cfg Config
 	if err := h.Config(&cfg); err != nil {

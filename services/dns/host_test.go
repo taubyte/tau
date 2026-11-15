@@ -85,6 +85,8 @@ func newNode(t *testing.T, mn *peer.Mocknet, running ...any) *node {
 // viewOf is a stats view its node serves under stats' protocol.
 type viewOf struct{ *fakeRouter }
 
+func (viewOf) Descriptor() service.Descriptor { return service.Descriptor{} }
+
 func (viewOf) Start(context.Context, service.Host) error { return nil }
 func (viewOf) Close() error                              { return nil }
 

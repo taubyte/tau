@@ -95,7 +95,7 @@ func TestTheSharedPackageImportsOnlyTheProtocols(t *testing.T) {
 	got, ok := imports(t, "descriptor")
 	require.True(t, ok)
 	require.ElementsMatch(t, []string{
-		"github.com/libp2p/go-libp2p/core/protocol",
+		"github.com/taubyte/tau/core/service",
 		"github.com/taubyte/tau/p2p/rpc",
 		"github.com/taubyte/tau/pkg/proto/gen/tau/plm/v1/plmv1connect",
 		"github.com/taubyte/tau/pkg/proto/gen/tau/builder/v1/builderv1connect",
