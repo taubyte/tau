@@ -23,7 +23,6 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/taubyte/tau/pkg/tcc/taubyte/v2/schema"
-	"github.com/taubyte/tau/services"
 
 	"github.com/taubyte/tau/p2p/peer/peertest"
 	"github.com/taubyte/tau/pkg/stats"
@@ -33,20 +32,37 @@ import (
 
 func TestANodeRunsPLMAndTheBuilderTogetherWhenItsConfigSaysSo(t *testing.T) {
 	for _, shape := range [][]string{{PLM, Builder}, {PLM, Stats}, {Builder, Stats}} {
-		_, err := Config{Services: shape}.withDefaults(services.Names()...)
+		_, err := Config{Services: shape}.withDefaults(shipped())
 		require.NoError(t, err, "%v", shape)
 	}
 }
 
 func TestTheDefaultShapeStarts(t *testing.T) {
-	require.NotContains(t, services.Default(), PLM)
-	require.Contains(t, services.Names(), Builder, "the builder is a service tau ships")
-	require.Contains(t, services.Default(), Auth, "auth is a service tau ships, started from the catalog")
+	require.NotContains(t, handed(shipped()).running(), PLM)
+	require.Contains(t, handed(shipped()).names(), Builder, "the builder is a service tau ships")
+	require.Contains(t, handed(shipped()).running(), Auth, "auth is a service tau ships, started from the catalog")
 
-	cfg, err := Config{}.withDefaults(services.Names()...)
+	cfg, err := Config{}.withDefaults(shipped())
 	require.NoError(t, err)
-	require.Equal(t, services.Default(), cfg.Services, "and every service tau ships but plm")
+	require.Equal(t, handed(shipped()).running(), cfg.Services, "and every service tau ships but plm")
 	require.NotContains(t, cfg.Services, PLM, "which listens where its config says, and has no default")
+}
+
+// What a service needs runs beside it, as each says of itself.
+func TestAServiceNeedsWhatItCannotStartWithout(t *testing.T) {
+	ships := handed(shipped())
+	require.Equal(t, []string{CM}, ships.needs(Primitives))
+	require.Equal(t, []string{CM}, ships.needs(Database))
+	require.Equal(t, []string{CM}, ships.needs(PLM), "a build queue is a raft group")
+	require.Empty(t, ships.needs(Builder), "a builder holds no state")
+	require.Equal(t, []string{Stats}, ships.needs(DNS), "dns answers from the stats view")
+	require.Equal(t, []string{Stats}, ships.needs(Gateway), "a gateway is placed from the stats view")
+	require.Empty(t, ships.needs(CM))
+	require.Empty(t, ships.needs("nothing"))
+
+	cfg, err := Config{Services: []string{DNS}}.withDefaults(ships)
+	require.NoError(t, err)
+	require.Equal(t, []string{DNS, Stats}, cfg.Services, "a list naming dns alone runs stats beside it")
 }
 
 func TestTheServiceNamesArePLMAndBuilder(t *testing.T) {

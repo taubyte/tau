@@ -15,7 +15,6 @@ import (
 	"github.com/taubyte/tau/p2p/peer/peertest"
 	"github.com/taubyte/tau/pkg/certificate"
 	"github.com/taubyte/tau/pkg/stats"
-	"github.com/taubyte/tau/services"
 	"github.com/taubyte/tau/services/cm"
 	"github.com/taubyte/tau/services/gateway"
 	"github.com/taubyte/tau/services/manifests"
@@ -37,7 +36,7 @@ func TestAnEmptyServiceListIsEveryService(t *testing.T) {
 	mn := peertest.Net(t)
 	n, _, _ := makeNode(t, mn, Config{})
 
-	require.ElementsMatch(t, services.Default(), n.Services(), "and every service tau ships but build")
+	require.ElementsMatch(t, handed(shipped()).running(), n.Services(), "and every service tau ships but build")
 	require.NotNil(t, n.Manifests())
 	require.NotNil(t, n.Stats())
 	require.Nil(t, n.Worker(), "the worker and the gateway run once the node starts")
@@ -49,7 +48,7 @@ func TestAnEmptyServiceListIsEveryService(t *testing.T) {
 
 func TestAMisspelledServiceIsRefused(t *testing.T) {
 	mn := peertest.Net(t)
-	_, err := New(mockPeer(t, mn), rooted(t, Config{Services: []string{"registry"}}))
+	_, err := New(mockPeer(t, mn), rooted(t, Config{Services: []string{"registry"}}), shipped())
 	require.Error(t, err)
 	require.Contains(t, err.Error(), "registry")
 	require.Contains(t, err.Error(), Manifests, "and it says what this node can run")
@@ -57,7 +56,7 @@ func TestAMisspelledServiceIsRefused(t *testing.T) {
 
 func TestEachServiceSaysWhatItCannotStartWithout(t *testing.T) {
 	mn := peertest.Net(t)
-	_, err := New(nil, rooted(t, Config{}))
+	_, err := New(nil, rooted(t, Config{}), shipped())
 	require.ErrorIs(t, err, ErrNoPeer, "an instance does not mint its own identity")
 
 	// A GATEWAY ROUTES FROM STATS, so a node naming one runs stats beside it.
@@ -170,7 +169,7 @@ func TestANodeWithNoRegisterSaysSo(t *testing.T) {
 
 func TestANodeThatFindsNoRegister(t *testing.T) {
 	mn := peertest.Net(t)
-	n, err := New(mockPeer(t, mn), rooted(t, Config{Services: []string{Worker}}))
+	n, err := New(mockPeer(t, mn), rooted(t, Config{Services: []string{Worker}}), shipped())
 	require.NoError(t, err)
 	t.Cleanup(func() { n.Close() })
 	require.NoError(t, n.Start(t.Context()))
@@ -221,7 +220,7 @@ func TestAWholeRequestPathOnOneNode(t *testing.T) {
 
 func TestADatabaseThatWillNotOpen(t *testing.T) {
 	mn := peertest.Net(t)
-	n, err := New(mockPeer(t, mn), rooted(t, Config{Services: []string{Worker}}), withKVDB(&memFactory{err: errors.New("the disk is full")}))
+	n, err := New(mockPeer(t, mn), rooted(t, Config{Services: []string{Worker}}), shipped(), withKVDB(&memFactory{err: errors.New("the disk is full")}))
 	require.NoError(t, err)
 	t.Cleanup(func() { n.Close() })
 	require.ErrorContains(t, n.Start(t.Context()), "disk is full")

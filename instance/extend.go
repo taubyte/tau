@@ -12,13 +12,10 @@ import (
 	"github.com/taubyte/tau/p2p/discovery"
 	"github.com/taubyte/tau/p2p/peer"
 	"github.com/taubyte/tau/p2p/rpc"
-	"github.com/taubyte/tau/services"
 )
 
-// Lets a composer add a service this package does not name, registered by name with
-// WithService before the config is checked, so a misspelled name is still refused.
-// An added service gets the instance's facilities through Host, all closed with the
-// instance before the built-in services.
+// A node runs the services its composer hands it, by the names they give
+// themselves: the binary composes, and nothing here names a service (D112).
 
 // Host is what an instance gives each service it runs; see core/service.
 type Host = service.Host
@@ -31,54 +28,97 @@ type Vault interface {
 	List(ctx context.Context, project, environment string) ([]string, error)
 }
 
-// withService runs s under name when the config names it, beside the services
-// tau ships: what this package's own tests start.
-func withService(name string, s service.Service) Option {
-	return func(o *options) error {
-		switch {
-		case s == nil:
-			return errors.New("node: a nil service")
-		case name == "":
-			return errors.New("node: a service needs a name")
-		case slices.Contains(services.Names(), name):
-			return fmt.Errorf("node: %q is a service already", name)
-		}
-		if _, twice := o.extra[name]; twice {
-			return fmt.Errorf("node: %q is added twice", name)
-		}
-		if o.extra == nil {
-			o.extra = map[string]service.Service{}
-		}
-		o.extra[name] = s
-		return nil
-	}
-}
-
 // named is one service this instance runs, under the name the config gave it.
 type named struct {
 	name    string
 	service service.Service
 }
 
-// serviceNamed is the service the config's name stands for: one tau ships, or one
-// this package's tests added.
-func (o options) serviceNamed(name string) (service.Service, bool) {
-	if s, ok := o.extra[name]; ok {
-		return s, true
+// handed is the services this node was handed, in the order it starts them.
+type handed []service.Service
+
+// check refuses a list a node cannot run: a service missing or unnamed, a name
+// given twice, or one needing a service the list does not hold.
+func (s handed) check() error {
+	seen := map[string]bool{}
+	for _, svc := range s {
+		if svc == nil {
+			return errors.New("node: a nil service")
+		}
+		name := svc.Descriptor().Name
+		if name == "" {
+			return errors.New("node: a service needs a name")
+		}
+		if seen[name] {
+			return fmt.Errorf("node: %q is handed twice", name)
+		}
+		seen[name] = true
 	}
-	return services.New(name)
+	for _, svc := range s {
+		for _, need := range svc.Descriptor().Needs {
+			if !seen[need] {
+				return fmt.Errorf("node: %s needs %q, which this node was not handed", svc.Descriptor().Name, need)
+			}
+		}
+	}
+	return nil
 }
 
-// serviceNames is every name serviceNamed answers, in the order they start: the
-// catalog's, then what this package's tests added.
-func (o options) serviceNames() []string {
-	out := services.Names()
-	added := make([]string, 0, len(o.extra))
-	for name := range o.extra {
-		added = append(added, name)
+// named is the service called name.
+func (s handed) named(name string) (service.Service, bool) {
+	for _, svc := range s {
+		if svc.Descriptor().Name == name {
+			return svc, true
+		}
 	}
-	slices.Sort(added)
-	return append(out, added...)
+	return nil, false
+}
+
+// names is every service's name, in order.
+func (s handed) names() []string {
+	out := make([]string, 0, len(s))
+	for _, svc := range s {
+		out = append(out, svc.Descriptor().Name)
+	}
+	return out
+}
+
+// running is the names a node runs when its list names none: every one but those
+// run only when named.
+func (s handed) running() []string {
+	var out []string
+	for _, svc := range s {
+		if !svc.Descriptor().OnlyNamed {
+			out = append(out, svc.Descriptor().Name)
+		}
+	}
+	return out
+}
+
+// needs is what the service named needs run beside it, and what those need, in order.
+func (s handed) needs(name string) []string {
+	want := map[string]bool{}
+	var walk func(string)
+	walk = func(name string) {
+		svc, ok := s.named(name)
+		if !ok {
+			return
+		}
+		for _, need := range svc.Descriptor().Needs {
+			if !want[need] {
+				want[need] = true
+				walk(need)
+			}
+		}
+	}
+	walk(name)
+	var out []string
+	for _, n := range s.names() {
+		if want[n] {
+			out = append(out, n)
+		}
+	}
+	return out
 }
 
 // startServices starts every service the config names, in its order. Each is closed

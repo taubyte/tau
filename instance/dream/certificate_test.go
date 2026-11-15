@@ -24,7 +24,6 @@ import (
 	"github.com/taubyte/tau/instance"
 	nodeDream "github.com/taubyte/tau/instance/dream"
 	"github.com/taubyte/tau/pkg/certificate"
-	"github.com/taubyte/tau/services"
 	"github.com/taubyte/tau/services/cm"
 )
 
@@ -65,7 +64,7 @@ func TestEveryNodeEndsOnOneIssuanceOfAServiceName(t *testing.T) {
 			c.CM = cfg
 			switch index {
 			case 0, 1:
-				c.Services = append(services.Default(), instance.CM)
+				c.Services = append(nodeDream.Running(nodeDream.Shipped{}), instance.CM)
 			default:
 				c.Services = []string{instance.Stats, instance.PLM}
 			}

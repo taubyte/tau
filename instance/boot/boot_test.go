@@ -12,8 +12,8 @@ import (
 	"gopkg.in/yaml.v3"
 
 	"github.com/taubyte/tau/instance"
+	"github.com/taubyte/tau/instance/dream"
 	"github.com/taubyte/tau/pkg/stats"
-	"github.com/taubyte/tau/services"
 	gatewayService "github.com/taubyte/tau/services/gateway"
 	"github.com/taubyte/tau/services/worker/engine"
 )
@@ -97,19 +97,19 @@ func TestAFileThatIsNotOne(t *testing.T) {
 }
 
 func TestKeysAreBase64(t *testing.T) {
-	_, err := Start(t.Context(), File{Open: true, PrivateKey: "not base64!"})
+	_, err := Start(t.Context(), File{Open: true, PrivateKey: "not base64!"}, dream.Shipped{}.Services())
 	require.Error(t, err)
 	require.Contains(t, err.Error(), "privatekey")
 }
 
 func TestStartRefusesAnOpenNetworkItWasNotToldAbout(t *testing.T) {
-	_, err := Start(t.Context(), File{Root: t.TempDir()})
+	_, err := Start(t.Context(), File{Root: t.TempDir()}, dream.Shipped{}.Services())
 	require.ErrorIs(t, err, ErrNoCertificate)
 }
 
 func TestTheExampleRoundTrips(t *testing.T) {
 	example := File{
-		Node:      instance.Config{Services: services.Default(), Cloud: "acme"},
+		Node:      instance.Config{Services: dream.Running(dream.Shipped{}), Cloud: "acme"},
 		Root:      DefaultRoot,
 		Listen:    []string{DefaultListen},
 		Open:      true,
@@ -135,7 +135,7 @@ func TestANodeStartsAndServes(t *testing.T) {
 		HTTP:   "127.0.0.1:0",
 	})
 
-	running, err := Start(t.Context(), f)
+	running, err := Start(t.Context(), f, dream.Shipped{}.Services())
 	require.NoError(t, err)
 	defer running.Close()
 
@@ -167,7 +167,7 @@ func TestANodeWithNoGatewayBindsNothing(t *testing.T) {
 		HTTPS:  "127.0.0.1:0",
 	})
 
-	running, err := Start(t.Context(), f)
+	running, err := Start(t.Context(), f, dream.Shipped{}.Services())
 	require.NoError(t, err)
 	defer running.Close()
 
@@ -187,7 +187,7 @@ func TestAnAddressAlreadyTaken(t *testing.T) {
 		Root:   t.TempDir(),
 		Listen: []string{"/ip4/127.0.0.1/tcp/0"},
 		HTTP:   held.Addr().String(),
-	}))
+	}), dream.Shipped{}.Services())
 	require.Error(t, err)
 	require.Contains(t, err.Error(), "listening on")
 }
@@ -208,7 +208,7 @@ func TestANodeThatCannotBeBuiltClosesWhatWasOpened(t *testing.T) {
 		Listen: []string{"/ip4/127.0.0.1/tcp/0"},
 	})
 
-	_, err := Start(t.Context(), f)
+	_, err := Start(t.Context(), f, dream.Shipped{}.Services())
 	require.Error(t, err)
 	require.Contains(t, err.Error(), "not-a-service")
 
@@ -216,7 +216,7 @@ func TestANodeThatCannotBeBuiltClosesWhatWasOpened(t *testing.T) {
 	// having been closed: a second attempt on the same root would fail on a
 	// locked datastore if the first had held it.
 	f.Node = instance.Config{Services: []string{instance.Manifests}}
-	running, err := Start(t.Context(), f)
+	running, err := Start(t.Context(), f, dream.Shipped{}.Services())
 	require.NoError(t, err)
 	require.NoError(t, running.Close())
 }
@@ -226,7 +226,7 @@ func TestANodeWithBootstrapPeersDialsThem(t *testing.T) {
 		Node:   instance.Config{Services: []string{instance.Manifests, instance.Stats}},
 		Root:   t.TempDir(),
 		Listen: []string{"/ip4/127.0.0.1/tcp/0"},
-	}))
+	}), dream.Shipped{}.Services())
 	require.NoError(t, err)
 	defer first.Close()
 
@@ -239,7 +239,7 @@ func TestANodeWithBootstrapPeersDialsThem(t *testing.T) {
 		Root:      t.TempDir(),
 		Listen:    []string{"/ip4/127.0.0.1/tcp/0"},
 		Bootstrap: []string{bootstrap},
-	}))
+	}), dream.Shipped{}.Services())
 	require.NoError(t, err)
 	defer second.Close()
 
@@ -252,7 +252,7 @@ func TestAServingNodeSaysWhereItIsBound(t *testing.T) {
 		Root:   t.TempDir(),
 		Listen: []string{"/ip4/127.0.0.1/tcp/0"},
 		HTTP:   "127.0.0.1:0",
-	}))
+	}), dream.Shipped{}.Services())
 	require.NoError(t, err)
 	defer running.Close()
 
@@ -281,14 +281,14 @@ func TestAConfiguredIdentityIsTheOneUsed(t *testing.T) {
 		PrivateKey: encoded,
 	})
 
-	first, err := Start(t.Context(), f)
+	first, err := Start(t.Context(), f, dream.Shipped{}.Services())
 	require.NoError(t, err)
 	id := first.Host().ID()
 	require.NoError(t, first.Close())
 
 	// THE SAME KEY IS THE SAME PEER, which is the whole reason to write one down.
 	f.Root = t.TempDir()
-	second, err := Start(t.Context(), f)
+	second, err := Start(t.Context(), f, dream.Shipped{}.Services())
 	require.NoError(t, err)
 	defer second.Close()
 	require.Equal(t, id, second.Host().ID())

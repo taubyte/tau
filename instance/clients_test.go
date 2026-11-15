@@ -23,6 +23,6 @@ func TestEveryClientsRetryIsOneSectionOfTheNodesConfig(t *testing.T) {
 
 func TestARetryNoClientCouldFollowIsRefused(t *testing.T) {
 	mn := peertest.Net(t)
-	_, err := New(mockPeer(t, mn), rooted(t, Config{Services: []string{Stats}, Clients: Clients{Retry: rpc.Retry{First: -time.Second}}}))
+	_, err := New(mockPeer(t, mn), rooted(t, Config{Services: []string{Stats}, Clients: Clients{Retry: rpc.Retry{First: -time.Second}}}), shipped())
 	require.ErrorContains(t, err, "clients")
 }

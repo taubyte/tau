@@ -8,11 +8,9 @@ import (
 	"github.com/taubyte/tau/p2p/rpc"
 	"github.com/taubyte/tau/pkg/containers"
 
-	"github.com/taubyte/tau/core/service"
 	"github.com/taubyte/tau/pkg/forge/drivers"
 	"github.com/taubyte/tau/pkg/raft"
 	"github.com/taubyte/tau/pkg/tenancy"
-	"github.com/taubyte/tau/services"
 	auth "github.com/taubyte/tau/services/auth"
 	"github.com/taubyte/tau/services/cm"
 	"github.com/taubyte/tau/services/dns"
@@ -76,10 +74,6 @@ var (
 	// the builds.
 	Builder = descriptor.Builder.Name
 )
-
-// Everything is every service a node can be configured to run: the ones services.New
-// makes.
-func Everything() []string { return services.Names() }
 
 // PLM is in no default shape: it binds a public listener, which has no default
 // port, so a node runs it when its config names it and where it listens.
@@ -168,31 +162,26 @@ type options struct {
 	opener opener
 	groups raft.Groups
 
-	extra    map[string]service.Service
 	identity func(Host) (auth.Identity, error)
 }
 
-// withDefaults fills and checks the service list. added are the names of the services
-// a node can run: an empty list runs those services.Default leaves in, and a list may
-// name any of them.
-func (c Config) withDefaults(added ...string) (Config, error) {
+// withDefaults fills and checks the service list against what the node was handed:
+// an empty list runs every service but those run only when named, and what a
+// service needs runs beside it.
+func (c Config) withDefaults(ships handed) (Config, error) {
 	if len(c.Services) == 0 {
-		for _, name := range added {
-			if slices.Contains(services.Default(), name) || !slices.Contains(services.Names(), name) {
-				c.Services = append(c.Services, name)
-			}
-		}
+		c.Services = ships.running()
 	}
 	// WHAT A SERVICE CANNOT START WITHOUT RUNS BESIDE IT, so a list naming the
 	// service alone still starts.
 	for _, name := range slices.Clone(c.Services) {
-		for _, need := range services.Needs(name) {
+		for _, need := range ships.needs(name) {
 			if !slices.Contains(c.Services, need) {
 				c.Services = append(c.Services, need)
 			}
 		}
 	}
-	known := added
+	known := ships.names()
 	for _, name := range c.Services {
 		if !slices.Contains(known, name) {
 			return Config{}, fmt.Errorf("node: %q is not a service this node can run; it runs %v", name, known)
@@ -206,10 +195,9 @@ func (c Config) withDefaults(added ...string) (Config, error) {
 		return Config{}, fmt.Errorf("node: %w", err)
 	}
 	c.Tenancy = served.Namespaces()
-	// The services this package still builds carry the zone in their own config.
 	for name := range c.Sections {
-		if !slices.Contains(added, name) {
-			return Config{}, fmt.Errorf("node: there is configuration for %q, which is not a service this node can run; it runs %v", name, added)
+		if !slices.Contains(known, name) {
+			return Config{}, fmt.Errorf("node: there is configuration for %q, which is not a service this node can run; it runs %v", name, known)
 		}
 	}
 	return c, nil

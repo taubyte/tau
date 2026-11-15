@@ -118,8 +118,11 @@ type Config struct {
 	// static sites and refuses container workloads by name.
 	Container string
 
-	// Options are added to every node's own, such as services added with
-	// node.WithService, which Services may then name.
+	// Shipping is the services every node is handed, Services naming which run.
+	// Nil is Shipped: every service tau ships.
+	Shipping Shipping
+
+	// Options are added to every node's own.
 	Options []instance.Option
 
 	// Configure, when set, adjusts node index's config after the cloud has
@@ -304,7 +307,11 @@ func create(u *Cloud, m *mesh.Mesh, p peer.Node, cfg Config, index int, first ge
 		return err
 	}
 
-	n, err := instance.New(p, nodeConfig, cfg.Options...)
+	shipping := cfg.Shipping
+	if shipping == nil {
+		shipping = Shipped{}
+	}
+	n, err := instance.New(p, nodeConfig, shipping.Services(), cfg.Options...)
 	if err != nil {
 		os.RemoveAll(root)
 		return err

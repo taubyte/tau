@@ -52,33 +52,38 @@ type recording struct {
 	closer *closed
 }
 
-func (r *recording) service() Option {
-	return withService(addedName, started{
+func (r *recording) service() service.Service {
+	return as{name: addedName, Service: started{
 		start: func(_ context.Context, h Host) error {
 			r.host = h
 			r.closer = &closed{done: make(chan struct{})}
 			return nil
 		},
 		close: func() error { return r.closer.Close() },
-	})
+	}}
 }
 
-func TestWhatWithServiceRefuses(t *testing.T) {
-	for name, opts := range map[string][]Option{
-		"no name":    {withService("", started{})},
-		"nil":        {withService(addedName, nil)},
-		"built-in":   {withService(Manifests, started{})},
-		"shipped":    {withService(storage.Descriptor.Name, started{})},
-		"twice":      {withService(addedName, started{}), withService(addedName, started{})},
-		"misspelled": {withService(addedName, started{})},
+// A node refuses services it cannot run, and a list naming what it was not handed.
+func TestWhatANodeIsHandedIsChecked(t *testing.T) {
+	added := as{name: addedName, Service: started{}}
+	for name, tc := range map[string]struct {
+		services []service.Service
+		runs     []string
+	}{
+		"no name":    {services: shipped(as{Service: started{}})},
+		"nil":        {services: shipped(nil)},
+		"twice":      {services: shipped(added, added)},
+		"shipped":    {services: shipped(as{name: Manifests, Service: started{}})},
+		"needs":      {services: shipped(as{name: addedName, Service: started{}, needs: []string{"mail"}})},
+		"misspelled": {services: shipped(added), runs: []string{"addd"}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			mn := peertest.Net(t)
-			services := []string{addedName}
-			if name == "misspelled" {
-				services = []string{"addd"}
+			runs := tc.runs
+			if runs == nil {
+				runs = []string{addedName}
 			}
-			_, err := New(mockPeer(t, mn), rooted(t, Config{Services: services}), opts...)
+			_, err := New(mockPeer(t, mn), rooted(t, Config{Services: runs}), tc.services)
 			require.Error(t, err)
 		})
 	}
@@ -111,7 +116,7 @@ func TestAServiceTheComposerServesFirstIsWhatTheNodeServes(t *testing.T) {
 func TestAnEmptyServiceListRunsAddedServicesToo(t *testing.T) {
 	mn := peertest.Net(t)
 	r := &recording{}
-	n, _, _ := makeNode(t, mn, Config{}, r.service())
+	n, _, _ := makeNodeOf(t, mn, Config{}, shipped(r.service()))
 	require.Contains(t, n.Services(), addedName)
 	require.NoError(t, n.Start(t.Context()))
 	require.NotNil(t, r.host)
@@ -120,7 +125,7 @@ func TestAnEmptyServiceListRunsAddedServicesToo(t *testing.T) {
 func TestAnAddedServiceTheConfigDoesNotNameDoesNotStart(t *testing.T) {
 	mn := peertest.Net(t)
 	r := &recording{}
-	n, _, _ := makeNode(t, mn, Config{Services: []string{Stats}}, r.service())
+	n, _, _ := makeNodeOf(t, mn, Config{Services: []string{Stats}}, shipped(r.service()))
 	require.NoError(t, n.Start(t.Context()))
 	require.Nil(t, r.host)
 	require.Nil(t, n.Handler(), "nothing it serves runs here")
@@ -129,7 +134,7 @@ func TestAnAddedServiceTheConfigDoesNotNameDoesNotStart(t *testing.T) {
 func TestAServiceIsGivenItsInstance(t *testing.T) {
 	mn := peertest.Net(t)
 	r := &recording{}
-	n, h, _ := makeNode(t, mn, Config{Services: []string{Stats, addedName}}, r.service())
+	n, h, _ := makeNodeOf(t, mn, Config{Services: []string{Stats, addedName}}, shipped(r.service()))
 	require.NoError(t, n.Start(t.Context()))
 	host := r.host
 	require.NotNil(t, host)
@@ -177,7 +182,7 @@ func TestAServiceListensOnItsInstancesPeer(t *testing.T) {
 	}
 
 	p := mockPeer(t, mn)
-	n, err := New(p, rooted(t, Config{Services: []string{addedName}}), withService(addedName, svc))
+	n, err := New(p, rooted(t, Config{Services: []string{addedName}}), shipped(as{name: addedName, Service: svc}))
 	require.NoError(t, err)
 	t.Cleanup(func() { n.Close() })
 	require.NoError(t, n.Start(t.Context()))
@@ -196,7 +201,7 @@ func TestAnAddedServiceThatFailsToStartFailsTheNode(t *testing.T) {
 	mn := peertest.Net(t)
 	refused := errors.New("refused")
 	svc := started{start: func(context.Context, Host) error { return refused }}
-	n, _, _ := makeNode(t, mn, Config{Services: []string{addedName}}, withService(addedName, svc))
+	n, _, _ := makeNodeOf(t, mn, Config{Services: []string{addedName}}, shipped(as{name: addedName, Service: svc}))
 	err := n.Start(t.Context())
 	require.ErrorIs(t, err, refused)
 	require.Contains(t, err.Error(), addedName)
@@ -215,7 +220,7 @@ func TestAnAddedServiceDecodesItsOwnConfig(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			mn := peertest.Net(t)
 			r := &recording{}
-			n, _, _ := makeNode(t, mn, Config{Services: []string{addedName}, Sections: map[string]any{addedName: entry}}, r.service())
+			n, _, _ := makeNodeOf(t, mn, Config{Services: []string{addedName}, Sections: map[string]any{addedName: entry}}, shipped(r.service()))
 			require.NoError(t, n.Start(t.Context()))
 			got := settings{Port: 1}
 			require.NoError(t, r.host.Config(&got))
@@ -226,7 +231,7 @@ func TestAnAddedServiceDecodesItsOwnConfig(t *testing.T) {
 	t.Run("no entry keeps the defaults", func(t *testing.T) {
 		mn := peertest.Net(t)
 		r := &recording{}
-		n, _, _ := makeNode(t, mn, Config{Services: []string{addedName}}, r.service())
+		n, _, _ := makeNodeOf(t, mn, Config{Services: []string{addedName}}, shipped(r.service()))
 		require.NoError(t, n.Start(t.Context()))
 		got := settings{Port: 1}
 		require.NoError(t, r.host.Config(&got))
@@ -236,7 +241,7 @@ func TestAnAddedServiceDecodesItsOwnConfig(t *testing.T) {
 	t.Run("an entry of the wrong shape is an error", func(t *testing.T) {
 		mn := peertest.Net(t)
 		r := &recording{}
-		n, _, _ := makeNode(t, mn, Config{Services: []string{addedName}, Sections: map[string]any{addedName: map[string]any{"port": "many"}}}, r.service())
+		n, _, _ := makeNodeOf(t, mn, Config{Services: []string{addedName}, Sections: map[string]any{addedName: map[string]any{"port": "many"}}}, shipped(r.service()))
 		require.NoError(t, n.Start(t.Context()))
 		var got settings
 		require.ErrorContains(t, r.host.Config(&got), addedName)
@@ -245,14 +250,14 @@ func TestAnAddedServiceDecodesItsOwnConfig(t *testing.T) {
 	t.Run("the cloud-wide keys it declares come from the node, once", func(t *testing.T) {
 		mn := peertest.Net(t)
 		r := &recording{}
-		n, _, _ := makeNode(t, mn, Config{
+		n, _, _ := makeNodeOf(t, mn, Config{
 			Services:  []string{addedName},
 			CloudFqdn: "tau.example.io",
 			Tenancy:   []string{"github.com/acme"},
 			Forges:    []drivers.Forge{{Host: "git.example.com", Driver: drivers.Gitea}},
 			Container: containers.Declared{Backend: containers.Docker},
 			Sections:  map[string]any{addedName: map[string]any{"port": 25}},
-		}, r.service())
+		}, shipped(r.service()))
 		require.NoError(t, n.Start(t.Context()))
 		var got cloudAware
 		require.NoError(t, r.host.Config(&got))
@@ -272,7 +277,7 @@ func TestAnAddedServiceDecodesItsOwnConfig(t *testing.T) {
 	t.Run("a cloud-wide key the node leaves empty keeps the default", func(t *testing.T) {
 		mn := peertest.Net(t)
 		r := &recording{}
-		n, _, _ := makeNode(t, mn, Config{Services: []string{addedName}}, r.service())
+		n, _, _ := makeNodeOf(t, mn, Config{Services: []string{addedName}}, shipped(r.service()))
 		require.NoError(t, n.Start(t.Context()))
 		got := cloudAware{CloudFqdn: "default.example.io"}
 		require.NoError(t, r.host.Config(&got))
@@ -291,7 +296,7 @@ type cloudAware struct {
 
 func TestConfigForAServiceNotAddedIsRefused(t *testing.T) {
 	mn := peertest.Net(t)
-	_, err := New(mockPeer(t, mn), rooted(t, Config{Sections: map[string]any{"mail": map[string]any{}}}))
+	_, err := New(mockPeer(t, mn), rooted(t, Config{Sections: map[string]any{"mail": map[string]any{}}}), shipped())
 	require.ErrorContains(t, err, `"mail"`)
 }
 
@@ -321,7 +326,7 @@ func TestStorageRunsBesideTheServicesItReaches(t *testing.T) {
 	mn := peertest.Net(t)
 	ctx := t.Context()
 	p := mockPeer(t, mn)
-	n, err := New(p, rooted(t, Config{Services: []string{Manifests, Stats, storage.Descriptor.Name}}))
+	n, err := New(p, rooted(t, Config{Services: []string{Manifests, Stats, storage.Descriptor.Name}}), shipped())
 	require.NoError(t, err)
 	t.Cleanup(func() { n.Close() })
 	require.NoError(t, n.Start(ctx))

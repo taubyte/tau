@@ -30,6 +30,7 @@ import (
 	"github.com/multiformats/go-multiaddr"
 	"gopkg.in/yaml.v3"
 
+	"github.com/taubyte/tau/core/service"
 	"github.com/taubyte/tau/instance"
 	"github.com/taubyte/tau/p2p/peer"
 	"github.com/taubyte/tau/p2p/sectls"
@@ -144,10 +145,10 @@ type Running struct {
 	secure *http.Server
 }
 
-// Start builds the machine's resources, starts the node, and serves its gateway
-// when it has one. added are options a composer adds to the node, such as
-// services added with node.WithService that f's service list may then name.
-func Start(ctx context.Context, f File, added ...instance.Option) (*Running, error) {
+// Start builds the machine's resources, starts a node running, of services, those
+// f names, and serves its gateway when it has one. added are options a composer
+// adds to the node.
+func Start(ctx context.Context, f File, services []service.Service, added ...instance.Option) (*Running, error) {
 	f, err := f.withDefaults()
 	if err != nil {
 		return nil, err
@@ -196,7 +197,7 @@ func Start(ctx context.Context, f File, added ...instance.Option) (*Running, err
 		}
 	}
 
-	n, err := instance.New(p, cfg, added...)
+	n, err := instance.New(p, cfg, services, added...)
 	if err != nil {
 		p.Close()
 		return nil, err

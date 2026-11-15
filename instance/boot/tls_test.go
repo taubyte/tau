@@ -20,6 +20,7 @@ import (
 	"gopkg.in/yaml.v3"
 
 	"github.com/taubyte/tau/instance"
+	"github.com/taubyte/tau/instance/dream"
 	"github.com/taubyte/tau/pkg/certificate"
 	"github.com/taubyte/tau/pkg/specs"
 	schema "github.com/taubyte/tau/pkg/tcc/taubyte/v2/schema"
@@ -104,7 +105,7 @@ func TestTheNodeTerminatesAGeneratedNameWithTheCloudsWildcard(t *testing.T) {
 		HTTP:   "127.0.0.1:0",
 		HTTPS:  "127.0.0.1:0",
 	})
-	running, err := Start(t.Context(), f)
+	running, err := Start(t.Context(), f, dream.Shipped{}.Services())
 	require.NoError(t, err)
 	defer running.Close()
 	require.NotEmpty(t, running.Address(), "the clear listener is still bound")
@@ -148,7 +149,7 @@ func TestAnHTTPSAddressAlreadyTakenIsAnError(t *testing.T) {
 		Root:   t.TempDir(),
 		Listen: []string{"/ip4/127.0.0.1/tcp/0"},
 		HTTPS:  "127.0.0.1:0",
-	}))
+	}), dream.Shipped{}.Services())
 	require.NoError(t, err)
 	defer first.Close()
 	require.Empty(t, first.Address(), "no clear listener was asked for")
@@ -158,7 +159,7 @@ func TestAnHTTPSAddressAlreadyTakenIsAnError(t *testing.T) {
 		Root:   t.TempDir(),
 		Listen: []string{"/ip4/127.0.0.1/tcp/0"},
 		HTTPS:  first.SecureAddress(),
-	}))
+	}), dream.Shipped{}.Services())
 	require.ErrorContains(t, err, "listening on")
 }
 

@@ -19,6 +19,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/taubyte/tau/core/kvdb"
+	"github.com/taubyte/tau/core/service"
 	"github.com/taubyte/tau/p2p/peer"
 	"github.com/taubyte/tau/p2p/rpc"
 	"github.com/taubyte/tau/pkg/raft"
@@ -332,14 +333,21 @@ func rootedIn(t testing.TB, cfg Config, root string) Config {
 	return rooted(t, cfg)
 }
 
-// makeNode is an instance over a fresh peer, its databases a factory the test can
-// see into and its raft groups in memory, not started.
+// makeNode is an instance over a fresh peer, handed every service tau ships, its
+// databases a factory the test can see into and its raft groups in memory, not
+// started.
 func makeNode(t *testing.T, mn *peer.Mocknet, cfg Config, extra ...Option) (*Instance, host.Host, *memFactory) {
+	t.Helper()
+	return makeNodeOf(t, mn, cfg, shipped(), extra...)
+}
+
+// makeNodeOf is makeNode, handed services.
+func makeNodeOf(t *testing.T, mn *peer.Mocknet, cfg Config, services []service.Service, extra ...Option) (*Instance, host.Host, *memFactory) {
 	t.Helper()
 	p := mockPeer(t, mn)
 	factory := &memFactory{}
 	opts := append([]Option{withKVDB(factory), mockRaft()}, extra...)
-	n, err := New(p, rooted(t, cfg), opts...)
+	n, err := New(p, rooted(t, cfg), services, opts...)
 	require.NoError(t, err)
 	t.Cleanup(func() { n.Close() })
 	return n, p.Host(), factory

@@ -31,7 +31,7 @@ func TestAComposedIdentityIsWhatAuthAnswersWith(t *testing.T) {
 	id := &linked{}
 	var handed Host
 	p := mockPeer(t, mn)
-	n, err := New(p, rooted(t, Config{Services: []string{Auth}}), withKVDB(&memFactory{}), WithIdentity(func(host Host) (authService.Identity, error) {
+	n, err := New(p, rooted(t, Config{Services: []string{Auth}}), shipped(), withKVDB(&memFactory{}), WithIdentity(func(host Host) (authService.Identity, error) {
 		handed = host
 		return id, nil
 	}))
@@ -56,7 +56,7 @@ func TestAComposedIdentityIsWhatAuthAnswersWith(t *testing.T) {
 
 func TestWhatWithIdentityRefuses(t *testing.T) {
 	mn := peertest.Net(t)
-	_, err := New(mockPeer(t, mn), rooted(t, Config{Services: []string{Stats}}), WithIdentity(nil))
+	_, err := New(mockPeer(t, mn), rooted(t, Config{Services: []string{Stats}}), shipped(), WithIdentity(nil))
 	require.Error(t, err)
 
 	for name, build := range map[string]func(Host) (authService.Identity, error){
@@ -64,7 +64,7 @@ func TestWhatWithIdentityRefuses(t *testing.T) {
 		"nothing": func(Host) (authService.Identity, error) { return nil, nil },
 	} {
 		t.Run(name, func(t *testing.T) {
-			_, err := New(mockPeer(t, mn), rooted(t, Config{Services: []string{Auth}}), withKVDB(&memFactory{}), WithIdentity(build))
+			_, err := New(mockPeer(t, mn), rooted(t, Config{Services: []string{Auth}}), shipped(), withKVDB(&memFactory{}), WithIdentity(build))
 			require.Error(t, err)
 		})
 	}

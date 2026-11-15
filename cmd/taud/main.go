@@ -21,7 +21,6 @@ import (
 
 	"github.com/taubyte/tau/instance"
 	"github.com/taubyte/tau/instance/boot"
-	"github.com/taubyte/tau/services"
 	"github.com/taubyte/tau/services/dns"
 )
 
@@ -93,7 +92,7 @@ func startCommand(started func(*boot.Running)) *cli.Command {
 				return err
 			}
 
-			running, err := boot.Start(ctx.Context, file, composed...)
+			running, err := boot.Start(ctx.Context, file, shipped(), composed...)
 			if err != nil {
 				return err
 			}
@@ -140,7 +139,7 @@ func configCommand() *cli.Command {
 func printExample(w io.Writer) error {
 	out, err := yaml.Marshal(boot.File{
 		Node: instance.Config{
-			Services:  services.Default(),
+			Services:  running(),
 			Cloud:     "acme",
 			Container: containers.Declared{Backend: containers.Containerd},
 			// Written out although it is the default: :53 needs root or

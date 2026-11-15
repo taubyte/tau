@@ -50,7 +50,7 @@ func TestAFleetServesARequestEndToEnd(t *testing.T) {
 func TestAGatewayNodeReachesAWorkerNode(t *testing.T) {
 	// Two nodes of one shape both run everything; the gateway on one reaches a worker
 	// wherever placement puts it.
-	u, err := nodeDream.Start(t.Context(), t.Name(), nodeDream.Config{Copies: 2, Services: instance.Everything()})
+	u, err := nodeDream.Start(t.Context(), t.Name(), nodeDream.Config{Copies: 2, Services: nodeDream.Names(nodeDream.Shipped{})})
 	require.NoError(t, err)
 	defer u.Close()
 

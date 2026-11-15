@@ -13,6 +13,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/taubyte/tau/instance"
+	"github.com/taubyte/tau/instance/dream"
 	"github.com/taubyte/tau/p2p/sectls"
 )
 
@@ -57,42 +58,42 @@ func TestANodeTheFleetWouldRefuseRefusesToStart(t *testing.T) {
 	other, err := sectls.NewCA("another", time.Hour)
 	require.NoError(t, err)
 
-	_, err = Start(t.Context(), admitBy(t, other, bare(t), time.Hour))
+	_, err = Start(t.Context(), admitBy(t, other, bare(t), time.Hour), dream.Shipped{}.Services())
 	require.ErrorIs(t, err, sectls.ErrChainInvalid, "a certificate from a CA this node does not trust")
 
-	_, err = Start(t.Context(), admitBy(t, testCA(), bare(t), -time.Hour))
+	_, err = Start(t.Context(), admitBy(t, testCA(), bare(t), -time.Hour), dream.Shipped{}.Services())
 	require.ErrorIs(t, err, sectls.ErrExpired)
 
 	stolen := admit(t, bare(t))
 	stolen.PrivateKey = ""
-	_, err = Start(t.Context(), stolen)
+	_, err = Start(t.Context(), stolen, dream.Shipped{}.Services())
 	require.ErrorIs(t, err, sectls.ErrPeerMismatch, "a certificate for another node's key")
 
 	elsewhere := admit(t, bare(t))
 	elsewhere.Node.Cloud = "elsewhere"
-	_, err = Start(t.Context(), elsewhere)
+	_, err = Start(t.Context(), elsewhere, dream.Shipped{}.Services())
 	require.ErrorIs(t, err, sectls.ErrWrongCloud)
 
 	garbled := admit(t, bare(t))
 	garbled.CA = "not a certificate"
-	_, err = Start(t.Context(), garbled)
+	_, err = Start(t.Context(), garbled, dream.Shipped{}.Services())
 	require.ErrorContains(t, err, "ca:")
 
 	open := bare(t)
 	open.Open, open.Certificate = true, "only half"
-	_, err = Start(t.Context(), open)
+	_, err = Start(t.Context(), open, dream.Shipped{}.Services())
 	require.ErrorContains(t, err, "ca:")
 
 	open.Certificate, open.PrivateKey, open.CA = "x", base64.StdEncoding.EncodeToString([]byte("not a key")), "y"
-	_, err = Start(t.Context(), open)
+	_, err = Start(t.Context(), open, dream.Shipped{}.Services())
 	require.ErrorContains(t, err, "privatekey")
 
-	_, err = Start(t.Context(), bare(t))
+	_, err = Start(t.Context(), bare(t), dream.Shipped{}.Services())
 	require.ErrorIs(t, err, ErrNoCertificate)
 }
 
 func TestAPeerFromAnotherCAIsNotAdmitted(t *testing.T) {
-	first, err := Start(t.Context(), admit(t, bare(t)))
+	first, err := Start(t.Context(), admit(t, bare(t)), dream.Shipped{}.Services())
 	require.NoError(t, err)
 	defer first.Close()
 	target := libp2ppeer.AddrInfo{ID: first.Host().ID(), Addrs: first.Host().Addrs()}
@@ -100,7 +101,7 @@ func TestAPeerFromAnotherCAIsNotAdmitted(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
 	defer cancel()
 
-	member, err := Start(t.Context(), admit(t, bare(t)))
+	member, err := Start(t.Context(), admit(t, bare(t)), dream.Shipped{}.Services())
 	require.NoError(t, err)
 	defer member.Close()
 	require.NoError(t, member.Host().Connect(ctx, target))
@@ -109,7 +110,7 @@ func TestAPeerFromAnotherCAIsNotAdmitted(t *testing.T) {
 	require.NoError(t, err)
 	strangerFile := admitBy(t, other, bare(t), time.Hour)
 	strangerFile.CA = string(other.CertificatePEM())
-	stranger, err := Start(t.Context(), strangerFile)
+	stranger, err := Start(t.Context(), strangerFile, dream.Shipped{}.Services())
 	require.NoError(t, err)
 	defer stranger.Close()
 	require.Error(t, stranger.Host().Connect(ctx, target), "the stranger dials in")
@@ -117,7 +118,7 @@ func TestAPeerFromAnotherCAIsNotAdmitted(t *testing.T) {
 
 	openFile := bare(t)
 	openFile.Open = true
-	open, err := Start(t.Context(), openFile)
+	open, err := Start(t.Context(), openFile, dream.Shipped{}.Services())
 	require.NoError(t, err, "open: true starts with no certificate")
 	defer open.Close()
 

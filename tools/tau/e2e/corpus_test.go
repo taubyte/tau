@@ -38,7 +38,6 @@ import (
 	"github.com/taubyte/tau/pkg/git/repokey"
 	"github.com/taubyte/tau/pkg/invoke"
 	"github.com/taubyte/tau/pkg/specs"
-	"github.com/taubyte/tau/services"
 	"github.com/taubyte/tau/services/auth"
 	"github.com/taubyte/tau/tools/tau/internal/api"
 	"github.com/taubyte/tau/tools/tau/internal/config"
@@ -785,7 +784,7 @@ func TestTheDomainCorpusBuildsBothWays(t *testing.T) {
 		built := c.Sections[instance.Builder].(builder.Config)
 		built.Domains.Trusted = false
 		c.Sections[instance.Builder] = built
-		c.Services = append(services.Default(), instance.CM)
+		c.Services = append(dream.Running(dream.Shipped{}), instance.CM)
 		c.CM.Resolver = dns.Addr
 	})
 

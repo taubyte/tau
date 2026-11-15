@@ -23,6 +23,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/taubyte/tau/instance"
+	"github.com/taubyte/tau/instance/dream"
 	"github.com/taubyte/tau/pkg/certificate"
 	"github.com/taubyte/tau/pkg/genesis"
 	"github.com/taubyte/tau/services/cm"
@@ -158,7 +159,7 @@ func TestAGeneratedNameIsIssuedByACMEAndServedOverTLS(t *testing.T) {
 	compiled, hosts, name := fixtureWithHosts(t, cloud)
 	ca := startPebble(t)
 	f := issuing(t, ca, cloud, t.TempDir(), cm.CertificateConfig{Challenge: cm.ChallengeHTTP})
-	running, err := Start(t.Context(), f)
+	running, err := Start(t.Context(), f, dream.Shipped{}.Services())
 	require.NoError(t, err)
 	ca.validate(t, running.Address(), dnsOf(t, running))
 
@@ -180,7 +181,7 @@ func TestAGeneratedNameIsIssuedByACMEAndServedOverTLS(t *testing.T) {
 	// key sealed among cm's secrets, answers.
 	require.NoError(t, running.Close())
 	ca.server.Close()
-	again, err := Start(t.Context(), f)
+	again, err := Start(t.Context(), f, dream.Shipped{}.Services())
 	require.NoError(t, err)
 	defer again.Close()
 	res = handshake(t, again.SecureAddress(), name, ca.roots(t))
@@ -191,7 +192,7 @@ func TestTheZoneIsProvedByDNS01AndItsWildcardAnswersEveryService(t *testing.T) {
 	const cloud = "tau.example.io"
 	compiled, hosts, name := fixtureWithHosts(t, cloud)
 	ca := startPebble(t)
-	running, err := Start(t.Context(), issuing(t, ca, cloud, t.TempDir(), cm.CertificateConfig{Wildcard: true}))
+	running, err := Start(t.Context(), issuing(t, ca, cloud, t.TempDir(), cm.CertificateConfig{Wildcard: true}), dream.Shipped{}.Services())
 	require.NoError(t, err)
 	defer running.Close()
 	// NO HTTP-01 PORT: pebble is pointed at a port nothing serves, so only

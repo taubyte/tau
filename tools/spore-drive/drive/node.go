@@ -18,7 +18,6 @@ import (
 	"github.com/taubyte/tau/instance/boot"
 	"github.com/taubyte/tau/p2p/sectls"
 	"github.com/taubyte/tau/pkg/tenancy"
-	tauServices "github.com/taubyte/tau/services"
 	"github.com/taubyte/tau/tools/spore-drive/config"
 )
 
@@ -36,14 +35,28 @@ var logger = log.Logger("tau.spore-drive")
 // accounts is absent on purpose: it has no v2 counterpart in this tree, and is
 // reported as ignored.
 var v1Services = map[string][]string{
-	"auth":      {instance.Auth, instance.Keyring, instance.VaultService},
-	"tns":       {instance.Manifests},
-	"seer":      {instance.Stats, instance.DNS},
-	"substrate": {instance.Worker, instance.Gateway},
-	"gateway":   {instance.Gateway},
-	"hoarder":   {instance.Database, instance.Primitives},
-	"patrick":   {instance.PLM},
-	"monkey":    {instance.Builder},
+	"auth":      {"auth", "keyring", "vault"},
+	"tns":       {"manifests"},
+	"seer":      {"stats", "dns"},
+	"substrate": {"worker", "gateway"},
+	"gateway":   {"gateway"},
+	"hoarder":   {"database", "primitives"},
+	"patrick":   {"plm"},
+	"monkey":    {"builder"},
+}
+
+// tauShips is every service a v2 node can run, by the name each gives itself, and
+// whether clients reach it over HTTP, so a node running one serves HTTP (D111).
+// shipped_test.go holds it to the descriptors tau ships.
+var tauShips = map[string]bool{
+	"keyring": false, "cm": false, "stats": false, "manifests": false, "placement": false,
+	"vault": false, "auth": true, "primitives": false, "database": false, "storage": false,
+	"builder": false, "worker": false, "gateway": true, "proxy": false, "dns": false, "plm": true,
+}
+
+// public reports whether any of services is one clients reach over HTTP.
+func public(services []string) bool {
+	return slices.ContainsFunc(services, func(s string) bool { return tauShips[s] })
 }
 
 // dropped are v1 service names that are read and run nothing in v2.
@@ -95,7 +108,7 @@ func v2Services(p config.Parser, hostName string) ([]string, []string, error) {
 			}
 			mapped, ok := v1Services[svc]
 			if !ok {
-				if !slices.Contains(instance.Everything(), svc) {
+				if _, ok := tauShips[svc]; !ok {
 					return nil, nil, fmt.Errorf("shape %s: %q is neither a v1 service nor a v2 one", shape, svc)
 				}
 				mapped = []string{svc}
@@ -194,8 +207,8 @@ func (d *sporedrive) nodesFor(hostName string) (*hostNodes, error) {
 
 	// EVERY NODE RUNS STATS: its usage is what dns answers with and placement
 	// places by. Finding a node's services is p2p discovery's, not this.
-	if !slices.Contains(services, instance.Stats) {
-		services = append(services, instance.Stats)
+	if !slices.Contains(services, "stats") {
+		services = append(services, "stats")
 	}
 
 	ca, err := p.Cloud().P2P().CA().Load()
@@ -265,7 +278,7 @@ func (d *sporedrive) nodesFor(hostName string) (*hostNodes, error) {
 		}
 		// A NODE RUNNING A PUBLIC SERVICE serves HTTP once, on 80 and 443, and routes
 		// each service's name to it (D111).
-		if tauServices.Public(services...) {
+		if public(services) {
 			f.HTTP = ":80"
 			f.HTTPS = ":443"
 		}
@@ -341,10 +354,10 @@ func (d *sporedrive) Nodes(hostName string) (*Nodes, error) {
 func withBuild(added map[string]any, cloud *cloudServices) (map[string]any, error) {
 	own := map[string]any{}
 	if origins := consoleOrigins(cloud.auth.Redirects); len(origins) > 0 {
-		own[instance.PLM] = map[string]any{"origins": origins}
+		own["plm"] = map[string]any{"origins": origins}
 	}
 	if cloud.trusted {
-		own[instance.Builder] = map[string]any{"domains": map[string]any{"trusted": true}}
+		own["builder"] = map[string]any{"domains": map[string]any{"trusted": true}}
 	}
 	if len(own) == 0 {
 		return added, nil

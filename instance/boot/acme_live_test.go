@@ -28,6 +28,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/taubyte/tau/instance/dream"
 	"github.com/taubyte/tau/pkg/genesis"
 	"github.com/taubyte/tau/services/keyring"
 
@@ -112,7 +113,7 @@ func TestARealCAIssuesThroughARealDelegation(t *testing.T) {
 					file.Bootstrap = append(file.Bootstrap, a.String()+"/p2p/"+h.ID().String())
 				}
 			}
-			running, err := Start(t.Context(), file)
+			running, err := Start(t.Context(), file, dream.Shipped{}.Services())
 			require.NoError(t, err)
 			t.Cleanup(func() { running.Close() })
 			f.nodes = append(f.nodes, running)

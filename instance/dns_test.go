@@ -10,7 +10,6 @@ import (
 	"github.com/miekg/dns"
 	"github.com/stretchr/testify/require"
 
-	"github.com/taubyte/tau/core/service"
 	taupeer "github.com/taubyte/tau/p2p/peer"
 	"github.com/taubyte/tau/p2p/peer/peertest"
 	"github.com/taubyte/tau/pkg/specs"
@@ -254,7 +253,7 @@ func TestANameDeepInAZoneFindsIt(t *testing.T) {
 
 func TestEveryServiceANodeCanRunIsAName(t *testing.T) {
 	mn := peertest.Net(t)
-	n := &Instance{Node: mockPeer(t, mn), opts: options{extra: map[string]service.Service{"billing": started{}}}}
+	n := &Instance{Node: mockPeer(t, mn), ships: shipped(as{name: "billing", Service: started{}})}
 	names := n.knownServices()
 	for _, want := range []string{Worker, Gateway, Proxy, DNS, PLM, "billing"} {
 		require.Contains(t, names, want)

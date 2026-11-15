@@ -37,6 +37,9 @@ type Instance struct {
 	cfg  Config
 	opts options
 
+	// ships is every service the node was handed; services those it runs.
+	ships handed
+
 	// peer is what this instance is made from; host and pubsub are its, dbs the
 	// replicated databases opened over it.
 	peer.Node
@@ -85,8 +88,9 @@ type Instance struct {
 	closeErr  error
 }
 
-// New builds the services this node runs. It binds nothing and starts nothing.
-func New(p peer.Node, cfg Config, opts ...Option) (*Instance, error) {
+// New makes a node of p that runs, of the services its composer hands it, those
+// cfg names, in the order handed. It binds nothing and starts nothing.
+func New(p peer.Node, cfg Config, services []service.Service, opts ...Option) (*Instance, error) {
 	installTracerProvider()
 
 	var o options
@@ -96,20 +100,22 @@ func New(p peer.Node, cfg Config, opts ...Option) (*Instance, error) {
 		}
 	}
 
-	cfg, err := cfg.withDefaults(o.serviceNames()...)
+	ships := handed(services)
+	if err := ships.check(); err != nil {
+		return nil, err
+	}
+	cfg, err := cfg.withDefaults(ships)
 	if err != nil {
 		return nil, err
 	}
 	if p == nil {
 		return nil, ErrNoPeer
 	}
-	n := &Instance{cfg: cfg, opts: o, Node: p, dbs: newDatabaseSet(p, o.opener)}
-	// IN THE CATALOG'S ORDER, which is the order they start in, not the file's.
-	for _, name := range o.serviceNames() {
-		if !cfg.runs(name) {
-			continue
-		}
-		if s, ok := o.serviceNamed(name); ok {
+	n := &Instance{cfg: cfg, opts: o, Node: p, ships: ships, dbs: newDatabaseSet(p, o.opener)}
+	// IN THE ORDER HANDED, which is the order they start in, not the file's.
+	for _, s := range ships {
+		name := s.Descriptor().Name
+		if cfg.runs(name) {
 			n.services = append(n.services, named{name: name, service: s})
 			if d, ok := s.(statsService.Service); ok {
 				n.stats = d
