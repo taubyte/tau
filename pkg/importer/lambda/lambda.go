@@ -340,6 +340,13 @@ func importFunction(r *importer.Result, x fn) {
 				Code:   "MEMORY_DEFAULTED",
 				Detail: "this function names no MemorySize, so it ran under AWS's default; " + defaultMemory + " was written"})
 		}
+
+		// A Lambda runs nothing until invoked, a floor of zero. Its ceiling is the
+		// account's or the reserved concurrency, neither in this file, so one is chosen.
+		doc["scale"] = map[string]any{"min": 0, "max": 1}
+		r.Add(importer.Finding{Resource: name, Key: "scale", Level: importer.Approximated,
+			Code:   "SCALE_MAX_CHOSEN",
+			Detail: "a Lambda's ceiling is its account's or reserved concurrency, neither in this file; it scales to zero here, and at most 1 instance was chosen"})
 	}
 	if !x.container {
 		// A zip's code becomes a package of a type this file cannot say: it is ported, so

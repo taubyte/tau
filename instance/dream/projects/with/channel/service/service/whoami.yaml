@@ -7,3 +7,7 @@ ports:
         number: 80
 execution:
     memory: 64MB
+# scaled to zero: the first request through the channel wakes it
+scale:
+    min: 0
+    max: 1

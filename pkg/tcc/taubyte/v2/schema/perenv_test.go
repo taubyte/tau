@@ -17,7 +17,7 @@ func TestWhatMayBeWrittenPerEnvironment(t *testing.T) {
 		"agent/model/name", "agent/model/namespace", "agent/value",
 		"service/egress", "service/execution/cpu", "service/execution/memory",
 		"service/limits/concurrency",
-		"service/limits/max_instances", "service/value",
+		"service/scale/max", "service/scale/min", "service/value",
 		"bus/instances/limit",
 		"cache/instances/limit", "cache/size", "cache/ttl",
 		"database/document/database", "database/document/host",

@@ -1,0 +1,8 @@
+id: QmPjgiv816ygGgxYKEFHhDoabVar1Cv6CAQvEa8aFubUtG
+package:
+    name: whoami_code
+ports:
+    http:
+        number: 80
+execution:
+    memory: 64MB

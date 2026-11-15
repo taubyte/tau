@@ -18658,17 +18658,33 @@
           "type": "array",
           "x-tau-section": "network"
         },
-        "limits": {
+        "scale": {
           "properties": {
-            "max_instances": {
-              "description": "The most instances the platform may run of this workload. A ceiling it scales within, not a count.",
+            "min": {
+              "description": "The fewest instances kept running. 0 scales it to zero: nothing runs until a request arrives.",
+              "minimum": 0,
+              "title": "Min Instances",
+              "type": "integer",
+              "x-tau-section": "scale"
+            },
+            "max": {
+              "description": "The most instances run across the cloud, for cost or because the service does not spread. 1 runs it on one node at a time.",
               "minimum": 1,
               "title": "Max Instances",
               "type": "integer",
-              "x-tau-section": "limits"
-            },
+              "x-tau-section": "scale"
+            }
+          },
+          "required": [
+            "min",
+            "max"
+          ],
+          "type": "object"
+        },
+        "limits": {
+          "properties": {
             "concurrency": {
-              "description": "The most simultaneous requests one instance may be given. Cloud Run and Knative call this concurrency; Fly calls it a hard limit. Above it the platform queues or starts another instance, within max-instances.",
+              "description": "The most simultaneous requests one instance may be given. Cloud Run and Knative call this concurrency; Fly calls it a hard limit. Above it the platform queues or starts another instance, within the scale maximum.",
               "minimum": 1,
               "title": "Concurrency",
               "type": "integer",
@@ -19590,7 +19606,8 @@
       "required": [
         "id",
         "package",
-        "execution"
+        "execution",
+        "scale"
       ],
       "title": "Service",
       "type": "object",
@@ -19621,6 +19638,11 @@
           "description": "The workload's code source and entrypoint.",
           "id": "code",
           "title": "Code"
+        },
+        {
+          "description": "How few and how many instances of this service run.",
+          "id": "scale",
+          "title": "Scale"
         },
         {
           "description": "Runtime resource limits.",

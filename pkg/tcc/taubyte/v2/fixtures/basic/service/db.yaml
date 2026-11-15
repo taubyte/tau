@@ -16,5 +16,6 @@ volume:
 execution:
     memory: 2GB
     cpu: 2000
-limits:
-    max_instances: 1
+scale:
+    min: 1
+    max: 1

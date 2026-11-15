@@ -522,12 +522,52 @@ func setAttributes(n *Node, obj object.Object[object.Refrence], query *yaseer.Qu
 			}
 		}
 
+		if err := notBelow(n, attr, val, query, w); err != nil {
+			filePath, line, column := aq.Location()
+			return located(filePath, line, column, err)
+		}
+
 		switch o := obj.(type) {
 		case object.Object[object.Refrence]:
 			place(o, attr, val)
 		}
 	}
 
+	return nil
+}
+
+// notBelow refuses val when attr is NotBelow a sibling written higher, the
+// sibling read as the document has it for this read, variant first.
+func notBelow(n *Node, attr *Attribute, val any, query *yaseer.Query, w walk) error {
+	field, ok := attr.Meta["notBelow"].(string)
+	if !ok {
+		return nil
+	}
+	v, ok := val.(int)
+	if !ok {
+		return nil
+	}
+	for _, sib := range n.Attributes {
+		if sib.Name != field {
+			continue
+		}
+		path := sib.Path
+		if len(path) == 0 {
+			path = []StringMatch{sib.Name}
+		}
+		if found, err := variantOf(sib, query, w); err == nil && found != nil {
+			path = found
+		}
+		sq, _, err := inferPathQuery(path, query)
+		if err != nil {
+			return nil
+		}
+		floor, err := getValue(sq, sib)
+		if f, isInt := floor.(int); err == nil && isInt && v < f {
+			return fmt.Errorf("attribute '%s' is %d, below its '%s' of %d", attr.Name, v, field, f)
+		}
+		return nil
+	}
 	return nil
 }
 

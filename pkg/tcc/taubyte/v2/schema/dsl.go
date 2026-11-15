@@ -133,6 +133,7 @@ func ShowWhen[T string | AKey](field T, in ...string) engine.Option {
 func RequiredWhen[T string | AKey](field T, in ...string) engine.Option {
 	return engine.RequiredWhen(field, in...)
 }
+func NotBelow[T string | AKey](field T) engine.Option { return engine.NotBelow(field) }
 func DefaultWhen[T string | AKey](field T, in ...string) engine.Option {
 	return engine.DefaultWhen(field, in...)
 }

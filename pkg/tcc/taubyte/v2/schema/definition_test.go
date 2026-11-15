@@ -963,8 +963,9 @@ func TestPortsAreNamed(t *testing.T) {
 	assert.Equal(t, nested(gw, "route", "handler", "kind"), "service")
 	assert.Equal(t, nested(gw, "route", "handler", "port"), "http")
 
-	// ceilings are authored; counts are not
-	assert.Equal(t, nested(app, "limits", "max_instances"), 10)
+	// a floor and a ceiling are authored; counts are not
+	assert.Equal(t, nested(app, "scale", "min"), 2)
+	assert.Equal(t, nested(app, "scale", "max"), 10)
 	assert.Equal(t, nested(app, "limits", "concurrency"), 80)
 	for _, gone := range []string{"port", "replicas", "instances"} {
 		_, present := app[gone]
@@ -1102,7 +1103,7 @@ func TestDefaultsThatWereUnreachable(t *testing.T) {
 		[]byte("id: QmTz6X9hTn18fpKxrnbE3BvmkZHy3r1mRyHzfXK3gVZLxR\nenvironments:\n    prod:\n        branches: [\"*\"]\n"), 0o644))
 	assert.NilError(t, afero.WriteFile(fs, "/package/img.yaml", []byte(standingPackages["/package/img.yaml"]), 0o644))
 	assert.NilError(t, afero.WriteFile(fs, "/service/a.yaml", []byte(
-		"id: QmSgvGwXHLPnCXKTPnbTZWpqAqLmv5qJpsKHYS8FfKCYPY\npackage:\n    name: img\nexecution:\n    memory: 1MB\nports:\n    p:\n        number: 80\n"), 0o644))
+		"id: QmSgvGwXHLPnCXKTPnbTZWpqAqLmv5qJpsKHYS8FfKCYPY\npackage:\n    name: img\nexecution:\n    memory: 1MB\nscale:\n    min: 1\n    max: 1\nports:\n    p:\n        number: 80\n"), 0o644))
 	assert.NilError(t, afero.WriteFile(fs, "/sync/q.yaml",
 		[]byte("id: QmPZ9gcCEpqKTo6aq61g2nXGUhM4iCL3ewB6LDXZCtioEB\nqueue:\n    consensus: raft\n"), 0o644))
 	// A log beside it, so the queue's defaults are shown to land on the queue only.
@@ -1433,7 +1434,7 @@ func TestChannelIsOneToOneAndStreamFansOut(t *testing.T) {
 			[]byte("id: QmTz6X9hTn18fpKxrnbE3BvmkZHy3r1mRyHzfXK3gVZLxR\nenvironments:\n    prod:\n        branches: [\"*\"]\n"), 0o644))
 		assert.NilError(t, afero.WriteFile(fs, "/package/img.yaml", []byte(standingPackages["/package/img.yaml"]), 0o644))
 		assert.NilError(t, afero.WriteFile(fs, "/service/db.yaml",
-			[]byte("id: QmSgvGwXHLPnCXKTPnbTZWpqAqLmv5qJpsKHYS8FfKCYPY\npackage:\n    name: img\nexecution:\n    memory: 1MB\nports:\n    pg:\n        number: 5432\n"), 0o644))
+			[]byte("id: QmSgvGwXHLPnCXKTPnbTZWpqAqLmv5qJpsKHYS8FfKCYPY\npackage:\n    name: img\nexecution:\n    memory: 1MB\nscale:\n    min: 1\n    max: 1\nports:\n    pg:\n        number: 5432\n"), 0o644))
 		assert.NilError(t, afero.WriteFile(fs, path, []byte(id+body), 0o644))
 		c, err := schema.New(schema.WithVirtual(fs, "/"), schema.WithBranch("main"))
 		assert.NilError(t, err)

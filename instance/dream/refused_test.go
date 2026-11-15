@@ -112,6 +112,15 @@ func TestAStreamDeclaredWronglyIsRefused(t *testing.T) {
 	})
 }
 
+// A service's scale is the author's, both bounds, and its ceiling is never under its
+// floor.
+func TestAServiceWithoutAValidScaleIsRefused(t *testing.T) {
+	refusedAtCompile(t, []refusal{
+		{"refused/service/scaledown", "QmXBJQLJRJmee22D3QT7yFfzKmAgyxEA6f1ZwVjkNRvkQd", "attribute 'scale/max' is 2, below its 'scale/min' of 3"},
+		{"refused/service/unscaled", "QmbVmjeNET9zerzoThJLGtShUQwZkgqtW6xSquEgKD5m9V", "required attribute 'scale"},
+	})
+}
+
 // refusal is a project that must not compile, and why.
 type refusal struct{ project, id, reason string }
 

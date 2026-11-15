@@ -1,0 +1,6 @@
+id: QmbVmjeNET9zerzoThJLGtShUQwZkgqtW6xSquEgKD5m9V
+name: unscaled
+description: MUST BE REFUSED - a service that does not say how few or how many instances run, which is the author's to say for a stateful service
+environments:
+    prod:
+        branches: ["*"]

@@ -153,21 +153,11 @@ func compiled(t *testing.T) []byte {
 	obj, _, err := c.Compile(context.Background())
 	require.NoError(t, err)
 
-	// The fixture's `db` declares a cloud-wide instance ceiling and its package a
-	// registry credential, which this cloud refuses by name (unserved_test asserts
-	// that); these tests are about the lookup reaching a tier.
+	// The fixture's `db` package names a registry credential, which this cloud
+	// refuses by name (unserved_test asserts that); these tests are about the
+	// lookup reaching a tier.
 	flat := obj.Flat()
 	root, _ := flat["object"].(map[string]any)
-	services, _ := root["service"].(map[string]any)
-	for _, v := range services {
-		app, _ := v.(map[string]any)
-		if app["name"] != "db" {
-			continue
-		}
-		if limits, ok := app["limits"].(map[string]any); ok {
-			delete(limits, "max_instances")
-		}
-	}
 	packages, _ := root["package"].(map[string]any)
 	for _, v := range packages {
 		pkg, _ := v.(map[string]any)

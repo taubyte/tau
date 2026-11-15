@@ -84,6 +84,13 @@ func RequiredWhen[T string | AKey](field T, in ...string) Option {
 	return Annotate("requiredWhen", ConditionSpec{Field: FieldName(field), In: in})
 }
 
+// NotBelow refuses an Int attribute written lower than the sibling Int attribute
+// field, a ceiling under its floor. Enforced at load; a sibling left out does not
+// constrain it.
+func NotBelow[T string | AKey](field T) Option {
+	return Annotate("notBelow", FieldName(field))
+}
+
 // DefaultWhen materialises a default only when the sibling discriminator holds
 // one of in. For discriminated kinds: an unconditional default on a per-type
 // attribute would be written into every other type's resources.

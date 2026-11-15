@@ -346,6 +346,7 @@ func importService(r *importer.Result, kind, source string, s service, volumes m
 				"and " + defaultMemory + " was chosen — raise it before this runs anything that needs more"})
 	}
 	doc["execution"] = execution
+	doc["scale"] = importScale(s.Deploy)
 
 	if deps := dependsOn(s.DependsOn); len(deps) > 0 {
 		// depends_on is a HINT here and writes no config: service_healthy and
@@ -513,9 +514,17 @@ func importMounts(r *importer.Result, resource string, declared yaml.Node, volum
 // noticed, large enough to start most images, and reported.
 const defaultMemory = "512MB"
 
-// importLimits carries the one part of compose's deploy stanza that has an
-// equivalent. Replicas is refused rather than dropped: how many instances run is the
-// platform's.
+// importScale is compose's replica count as both bounds: compose runs exactly that
+// many, one when it names none, and keeps them running.
+func importScale(d deploy) map[string]any {
+	n := 1
+	if d.Replicas != nil {
+		n = *d.Replicas
+	}
+	return map[string]any{"min": n, "max": max(n, 1)}
+}
+
+// importLimits carries the limits in compose's deploy stanza.
 func importLimits(r *importer.Result, resource string, d deploy) map[string]any {
 	if d.isZero() {
 		return nil
@@ -544,13 +553,6 @@ func importLimits(r *importer.Result, resource string, d deploy) map[string]any 
 		}
 	}
 
-	if d.Replicas != nil {
-		r.Add(importer.Finding{Resource: resource, Key: "deploy.replicas", Level: importer.Blocked,
-			Code:  "NO_TAU_FEATURE:replicas",
-			Needs: "nothing — its absence is a decision",
-			Detail: fmt.Sprintf("deploy.replicas: %d is not carried: how many instances run and where is the platform's decision, "+
-				"which is what re-placing a workload when a node dies depends on", *d.Replicas)})
-	}
 	if d.Resources.Reservations.Memory != "" || d.Resources.Reservations.CPUs != "" {
 		r.Add(importer.Finding{Resource: resource, Key: "deploy.resources.reservations", Level: importer.Blocked,
 			Code:   "NO_TAU_FEATURE:reservations",

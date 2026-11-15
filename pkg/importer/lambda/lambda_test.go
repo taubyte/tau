@@ -141,6 +141,11 @@ Resources:
 	require.Contains(t, f.Detail, "polls the Lambda Runtime API")
 	require.Contains(t, f.Detail, "runs unmodified")
 	require.Contains(t, f.Detail, "API Gateway payload format 2.0")
+
+	service, ok := r.Doc("service", "Img")
+	require.True(t, ok)
+	require.Equal(t, map[string]any{"min": 0, "max": 1}, service["scale"], "a Lambda runs nothing until invoked")
+	require.Equal(t, "SCALE_MAX_CHOSEN", finding(t, r, "Img", "scale").Code)
 }
 
 func TestSnapStartIsFlaggedLoudly(t *testing.T) {

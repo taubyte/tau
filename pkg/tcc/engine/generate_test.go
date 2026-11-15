@@ -73,6 +73,39 @@ func TestRequiredWhenReadsAKeysBranch(t *testing.T) {
 	}
 }
 
+func TestNotBelowRefusesACeilingUnderItsFloor(t *testing.T) {
+	schema := SchemaDefinition(Root(
+		Attributes(String("id")),
+		DefineGroup("things", DefineIter([]*Attribute{
+			String("id", Required()),
+			Int(Key("scale", "min")),
+			Int(Key("scale", "max"), NotBelow(Key("scale", "min"))),
+		})),
+	))
+
+	type testCase struct{ name, doc, wantErr string }
+	for _, tc := range []testCase{
+		{"under", "id: one\nscale:\n    min: 3\n    max: 2\n", "attribute 'scale/max' is 2, below its 'scale/min' of 3"},
+		{"equal", "id: one\nscale:\n    min: 2\n    max: 2\n", ""},
+		{"over", "id: one\nscale:\n    min: 0\n    max: 4\n", ""},
+		{"no floor written", "id: one\nscale:\n    max: 1\n", ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			fs := afero.NewMemMapFs()
+			assert.NilError(t, afero.WriteFile(fs, "/config.yaml", []byte("id: root\n"), 0o644))
+			assert.NilError(t, afero.WriteFile(fs, "/things/one.yaml", []byte(tc.doc), 0o644))
+			e, err := New(schema, yaseer.VirtualFS(fs, "/"))
+			assert.NilError(t, err)
+			_, err = e.Process()
+			if tc.wantErr == "" {
+				assert.NilError(t, err)
+				return
+			}
+			assert.ErrorContains(t, err, tc.wantErr)
+		})
+	}
+}
+
 func TestKeySwitchOnAnOptionalBlock(t *testing.T) {
 	schema := SchemaDefinition(Root(
 		Attributes(String("id")),

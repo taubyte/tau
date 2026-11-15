@@ -546,11 +546,27 @@ services:
 `)
 	require.Equal(t, map[string]any{"memory": "512MB", "cpu": 1500}, docOf(t, r, "api")["execution"])
 
-	f := finding(t, r, "api", "deploy.replicas")
-	require.Equal(t, importer.Blocked, f.Level)
-	require.Contains(t, f.Detail, "5")
+	require.Equal(t, map[string]any{"min": 5, "max": 5}, docOf(t, r, "api")["scale"], "compose runs exactly its replicas")
 
 	require.Equal(t, importer.Blocked, finding(t, r, "api", "deploy.resources.reservations").Level)
+}
+
+// A compose service names one replica when it names none, and keeps it running.
+func TestAServiceRunsOneWhenItNamesNoReplicas(t *testing.T) {
+	r := importOf(t, `
+services:
+  api:
+    image: x
+`)
+	require.Equal(t, map[string]any{"min": 1, "max": 1}, docOf(t, r, "api")["scale"])
+	r = importOf(t, `
+services:
+  api:
+    image: x
+    deploy:
+      replicas: 0
+`)
+	require.Equal(t, map[string]any{"min": 0, "max": 1}, docOf(t, r, "api")["scale"], "none running is scaled to zero, never a ceiling of none")
 }
 
 func TestSizesAreRespelled(t *testing.T) {

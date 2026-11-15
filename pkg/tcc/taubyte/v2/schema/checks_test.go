@@ -59,7 +59,7 @@ func hasNo(t *testing.T, found []schema.Finding, substr string) {
 	}
 }
 
-const appBody = "id: QmSgvGwXHLPnCXKTPnbTZWpqAqLmv5qJpsKHYS8FfKCYPY\npackage:\n    name: img\nexecution:\n    memory: 1MB\n"
+const appBody = "id: QmSgvGwXHLPnCXKTPnbTZWpqAqLmv5qJpsKHYS8FfKCYPY\npackage:\n    name: img\nexecution:\n    memory: 1MB\nscale:\n    min: 1\n    max: 1\n"
 
 func TestAuditReachability(t *testing.T) {
 	found := auditDocs(t, nil, map[string]string{"/service/lonely.yaml": appBody})
@@ -347,7 +347,7 @@ func TestAVolumeMayBeSharedByManyWriters(t *testing.T) {
 
 	found = auditDocs(t, nil, map[string]string{
 		"/volume/data.yaml": vol,
-		"/service/a.yaml":   mount("mount-rw") + "limits:\n    max_instances: 10\n",
+		"/service/a.yaml":   strings.Replace(mount("mount-rw"), "max: 1\n", "max: 10\n", 1),
 	})
 	hasNo(t, found, "instances")
 

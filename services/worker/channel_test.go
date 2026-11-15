@@ -67,7 +67,7 @@ func TestAChannelToAServiceOnWarpIsDispatchedAndNamesNoPort(t *testing.T) {
 	h := build(t, Config{}, resolvers()...)
 	h.Manifests.State = publishedDocs(t, map[string]string{
 		"/package/relay_code.yaml": "id: QmV3ceCw39hUuKnd1f6KQhFcwUau324w8YTBC5fm8b1WKd\ntype: warp\n",
-		"/service/relay.yaml":      "id: QmVMMKg3r23SLroK7LTp67W5wb77whTbG8wycPbPGejC7H\npackage:\n    name: relay_code\nexecution:\n    memory: 16MB\n",
+		"/service/relay.yaml":      "id: QmVMMKg3r23SLroK7LTp67W5wb77whTbG8wycPbPGejC7H\npackage:\n    name: relay_code\nexecution:\n    memory: 16MB\nscale:\n    min: 0\n    max: 1\n",
 		"/channel/pipe.yaml":       "id: QmSec27fYecbHmzLEMgEtqgbSpmqoj1dkDq7JJ7XJdNFMv\nprotocol: pipe\nserve:\n    service:\n        name: relay\n",
 		"/channel/ported.yaml":     "id: QmUvgtbFcQwTH74rExzuBGePwFW7utsJLksx5A2axkxnKN\nprotocol: ported\nserve:\n    service:\n        name: relay\n        port: http\n",
 		"/function/caller.yaml": "id: QmWHZqnzh9nDihfNGAgWf4tnrcNdXA4opMVGJiqeZeVnFh\npackage:\n    name: relay_code\n" +

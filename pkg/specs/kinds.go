@@ -58,6 +58,7 @@ type Service struct {
 	Package     PackageBlock
 	Ports       map[string]ServicePortsEntry
 	Readiness   ServiceReadiness
+	Scale       ServiceScale
 	Tags        []string
 	Variables   map[string]VariablesEntry
 }
@@ -80,6 +81,7 @@ func ReadService(r Resource) Service {
 		out.Ports[name] = ReadServicePortsEntry(r.Sub("ports", name))
 	}
 	out.Readiness = ReadServiceReadiness(r)
+	out.Scale = ReadServiceScale(r)
 	out.Tags = r.Strings("tags")
 	for _, name := range r.Keys("variables") {
 		if out.Variables == nil {
@@ -102,6 +104,7 @@ const (
 	ServiceKeyPackage     = "package"
 	ServiceKeyPorts       = "ports"
 	ServiceKeyReadiness   = "readiness"
+	ServiceKeyScale       = "scale"
 	ServiceKeyTags        = "tags"
 	ServiceKeyVariables   = "variables"
 )
@@ -134,8 +137,7 @@ const (
 
 // ServiceLimits is the "limits" block of Service, read from a compiled object.
 type ServiceLimits struct {
-	Concurrency  *int64
-	MaxInstances *int64
+	Concurrency *int64
 
 	// Declared says the author wrote this block: a field the compiler does not
 	// default is present. A block whose fields are all defaults reads false.
@@ -146,16 +148,13 @@ type ServiceLimits struct {
 func ReadServiceLimits(r Resource) ServiceLimits {
 	var out ServiceLimits
 	out.Concurrency = present[int64](r.Int("limits", "concurrency"))
-	out.MaxInstances = present[int64](r.Int("limits", "max_instances"))
-	out.Declared = r.Has("limits", "concurrency") ||
-		r.Has("limits", "max_instances")
+	out.Declared = r.Has("limits", "concurrency")
 	return out
 }
 
 // ServiceLimits's keys, and the values its fields may hold.
 const (
-	ServiceLimitsKeyConcurrency  = "limits/concurrency"
-	ServiceLimitsKeyMaxInstances = "limits/max_instances"
+	ServiceLimitsKeyConcurrency = "limits/concurrency"
 )
 
 // ServiceLiveness is the "liveness" block of Service, read from a compiled object.
@@ -282,6 +281,32 @@ const (
 	ServiceReadinessKeyKind              = "readiness/kind"
 	ServiceReadinessKindHttp             = "http"
 	ServiceReadinessKindFunction         = "function"
+)
+
+// ServiceScale is the "scale" block of Service, read from a compiled object.
+type ServiceScale struct {
+	Max int64
+	Min int64
+
+	// Declared says the author wrote this block: a field the compiler does not
+	// default is present. A block whose fields are all defaults reads false.
+	Declared bool
+}
+
+// ReadServiceScale decodes one from a resource.
+func ReadServiceScale(r Resource) ServiceScale {
+	var out ServiceScale
+	out.Max, _ = r.Int("scale", "max")
+	out.Min, _ = r.Int("scale", "min")
+	out.Declared = r.Has("scale", "max") ||
+		r.Has("scale", "min")
+	return out
+}
+
+// ServiceScale's keys, and the values its fields may hold.
+const (
+	ServiceScaleKeyMax = "scale/max"
+	ServiceScaleKeyMin = "scale/min"
 )
 
 // VariablesEntry is one entry of "variables" in Agent, Function, Package, Sandbox, Service, Worker, keyed by name.
@@ -3193,30 +3218,29 @@ const (
 // compiled object: "egress", "execution", "implements", "limits", "name", "package", "ports", "serve", "variables".
 // A kind that declares none of them reads as the zero value.
 type WorkloadBlock struct {
-	Egress             []string
-	ExecutionCall      string
-	ExecutionCpu       *int64
-	ExecutionMemory    int64
-	ExecutionTimeout   time.Duration
-	Implements         string
-	LimitsConcurrency  *int64
-	LimitsConcurrent   *int64
-	LimitsMaxInstances *int64
-	LimitsMemory       *int64
-	LimitsSteps        int64
-	LimitsTimeout      *time.Duration
-	Name               string
-	PackageName        string
-	PackageNamespace   string
-	Ports              map[string]ServicePortsEntry
-	ServeIndex         string
-	ServeKind          string // which of service, function was written
-	ServeMode          string
-	ServeName          string // authored at serve/{service|function}/name
-	ServeNamespace     string // authored at serve/{service|function}/namespace
-	ServeNotFound      string
-	ServePort          string // authored at serve/{service|function}/port
-	Variables          map[string]VariablesEntry
+	Egress            []string
+	ExecutionCall     string
+	ExecutionCpu      *int64
+	ExecutionMemory   int64
+	ExecutionTimeout  time.Duration
+	Implements        string
+	LimitsConcurrency *int64
+	LimitsConcurrent  *int64
+	LimitsMemory      *int64
+	LimitsSteps       int64
+	LimitsTimeout     *time.Duration
+	Name              string
+	PackageName       string
+	PackageNamespace  string
+	Ports             map[string]ServicePortsEntry
+	ServeIndex        string
+	ServeKind         string // which of service, function was written
+	ServeMode         string
+	ServeName         string // authored at serve/{service|function}/name
+	ServeNamespace    string // authored at serve/{service|function}/namespace
+	ServeNotFound     string
+	ServePort         string // authored at serve/{service|function}/port
+	Variables         map[string]VariablesEntry
 }
 
 // ReadWorkloadBlock decodes one from a resource.
@@ -3230,7 +3254,6 @@ func ReadWorkloadBlock(r Resource) WorkloadBlock {
 	out.Implements = r.String("implements")
 	out.LimitsConcurrency = present[int64](r.Int("limits", "concurrency"))
 	out.LimitsConcurrent = present[int64](r.Int("limits", "concurrent"))
-	out.LimitsMaxInstances = present[int64](r.Int("limits", "max_instances"))
 	out.LimitsMemory = present[int64](r.Int("limits", "memory"))
 	out.LimitsSteps, _ = r.Int("limits", "steps")
 	out.LimitsTimeout = present[time.Duration](r.Duration("limits", "timeout"))
@@ -3269,7 +3292,6 @@ const (
 	WorkloadBlockKeyImplements                = "implements"
 	WorkloadBlockKeyLimitsConcurrency         = "limits/concurrency"
 	WorkloadBlockKeyLimitsConcurrent          = "limits/concurrent"
-	WorkloadBlockKeyLimitsMaxInstances        = "limits/max_instances"
 	WorkloadBlockKeyLimitsMemory              = "limits/memory"
 	WorkloadBlockKeyLimitsSteps               = "limits/steps"
 	WorkloadBlockKeyLimitsTimeout             = "limits/timeout"

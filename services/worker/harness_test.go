@@ -227,9 +227,6 @@ func servable(t testing.TB, flat map[string]any) map[string]any {
 			continue
 		}
 		delete(app, specs.ServiceKeyLiveness)
-		if limits, ok := app[specs.ServiceKeyLimits].(map[string]any); ok {
-			delete(limits, "max_instances")
-		}
 		if readiness, ok := app[specs.ServiceKeyReadiness].(map[string]any); ok && readiness["kind"] == specs.ServiceReadinessKindFunction {
 			delete(app, specs.ServiceKeyReadiness)
 		}

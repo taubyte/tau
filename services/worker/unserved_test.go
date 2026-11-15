@@ -41,7 +41,6 @@ func TestTheFixturesServicesAreRefusedByName(t *testing.T) {
 
 	_, err := appliedTo(t, p, runtimeContainer, specs.KindService, "api")
 	require.ErrorIs(t, err, ErrUnserved)
-	require.ErrorContains(t, err, "limits.max_instances is 10")
 	require.ErrorContains(t, err, `liveness (GET /livez on port "http", replaced after 5 failures)`)
 
 	_, err = appliedTo(t, p, runtimeContainer, specs.KindService, "db")

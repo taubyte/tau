@@ -10,8 +10,10 @@ readiness:
         name: pool_ready
 execution:
     memory: 256MB
+scale:
+    min: 0
+    max: 4
 limits:
-    max_instances: 4
     concurrency: 1
 sync:
     orders:

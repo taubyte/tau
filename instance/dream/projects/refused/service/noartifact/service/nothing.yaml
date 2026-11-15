@@ -7,3 +7,6 @@ ports:
         number: 8080
 execution:
     memory: 64MB
+scale:
+    min: 1
+    max: 1

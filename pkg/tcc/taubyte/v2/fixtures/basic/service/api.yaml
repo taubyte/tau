@@ -18,8 +18,10 @@ liveness:
     failures: 5
 execution:
     memory: 512MB
+scale:
+    min: 2
+    max: 10
 limits:
-    max_instances: 10
     concurrency: 80
 variables:
     LOG_LEVEL:

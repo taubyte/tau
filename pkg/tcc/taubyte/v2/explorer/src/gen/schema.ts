@@ -538,14 +538,24 @@ export class ServiceConfig extends ResourceConfig {
     return this.s.binding.delete(this.s.handle, this.res, ["egress"]);
   }
 
-  async max_instances(): Promise<number | undefined> {
-    return (await this.s.binding.get(this.s.handle, this.res, ["limits", "max_instances"])) as number | undefined;
+  async min(): Promise<number | undefined> {
+    return (await this.s.binding.get(this.s.handle, this.res, ["scale", "min"])) as number | undefined;
   }
-  setMax_instances(v: number): Promise<void> {
-    return this.s.binding.set(this.s.handle, this.res, ["limits", "max_instances"], v);
+  setMin(v: number): Promise<void> {
+    return this.s.binding.set(this.s.handle, this.res, ["scale", "min"], v);
   }
-  unsetMax_instances(): Promise<void> {
-    return this.s.binding.delete(this.s.handle, this.res, ["limits", "max_instances"]);
+  unsetMin(): Promise<void> {
+    return this.s.binding.delete(this.s.handle, this.res, ["scale", "min"]);
+  }
+
+  async max(): Promise<number | undefined> {
+    return (await this.s.binding.get(this.s.handle, this.res, ["scale", "max"])) as number | undefined;
+  }
+  setMax(v: number): Promise<void> {
+    return this.s.binding.set(this.s.handle, this.res, ["scale", "max"], v);
+  }
+  unsetMax(): Promise<void> {
+    return this.s.binding.delete(this.s.handle, this.res, ["scale", "max"]);
   }
 
   async concurrency(): Promise<number | undefined> {
@@ -4509,7 +4519,8 @@ export interface Service {
   memory?: number;
   cpu?: number;
   egress?: string[];
-  max_instances?: number;
+  min?: number;
+  max?: number;
   concurrency?: number;
 }
 

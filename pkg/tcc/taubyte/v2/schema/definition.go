@@ -180,13 +180,19 @@ func serviceAttributes() []*Attribute {
 		cpuLimit(),
 		egressAttribute(),
 
-		// Ceilings, not counts: how many instances run stays the platform's.
-		Int(Key("limits", "max_instances"), MinInt(1), PerEnv(), InSection("limits"),
-			Doc("Max Instances", "The most instances the platform may run of this workload. A ceiling it scales within, not a count.")),
+		// A floor and a ceiling, both the author's: a service is stateful, so whether
+		// it may stop and how far it may spread are never the platform's guess (D26).
+		// The platform scales between them.
+		Int(Key("scale", "min"), MinInt(0), Required(), PerEnv(), InSection("scale"),
+			Doc("Min Instances", "The fewest instances kept running. 0 scales it to zero: nothing runs until a request arrives.")),
+		Int(Key("scale", "max"), MinInt(1), NotBelow(Key("scale", "min")), Required(), PerEnv(), InSection("scale"),
+			Doc("Max Instances", "The most instances run across the cloud, for cost or because the service does not spread. 1 runs it on one node at a time.")),
 		Int(Key("limits", "concurrency"), MinInt(1), PerEnv(), InSection("limits"),
-			Doc("Concurrency", "The most simultaneous requests one instance may be given. Cloud Run and Knative call this concurrency; Fly calls it a hard limit. Above it the platform queues or starts another instance, within max-instances.")),
+			Doc("Concurrency", "The most simultaneous requests one instance may be given. Cloud Run and Knative call this concurrency; Fly calls it a hard limit. Above it the platform queues or starts another instance, within the scale maximum.")),
 	)
 }
+
+var secScale = Section("scale", "Scale", "How few and how many instances of this service run.")
 
 // probeAttributes is a yes/no question the platform asks a workload:
 //
@@ -885,14 +891,15 @@ var V2Resources = []*Node{
 
 	// A long-running workload listening on its ports: a worker's sibling that stays
 	// up. No port number outside: the platform assigns one, passes it in the
-	// environment and tunnels it over p2p. No replica count: the platform places. No
-	// ops: traffic arrives only through a gateway route or a proxy.
+	// environment and tunnels it over p2p. No replica count: the author bounds it
+	// with scale and the platform places within. No ops: traffic arrives only
+	// through a gateway route or a proxy.
 	DefineGroup("service",
 		resource(
 			commonAttributes(append(packageRef(), serviceAttributes()...)...),
 			Nested(portsGroup(), variablesGroup()),
 			GroupDoc("A long-running workload that listens on its ports. Mount a volume for anything it must keep."), Icon("box"), Category("compute"), Footprint(), Engines(serviceEngines...),
-			secIdentity, secAccess, secConfig, secNetwork, secCode, secLimits,
+			secIdentity, secAccess, secConfig, secNetwork, secCode, secScale, secLimits,
 			Resource("service", "Service", "Service", "service"),
 		)),
 

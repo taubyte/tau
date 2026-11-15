@@ -223,6 +223,28 @@ app = "shop"
 	require.Equal(t, "ROUTING_BECOMES_AN_EDGE", finding(t, r, "http_service").Code)
 }
 
+// The floor is min_machines_running, one when the file names none; the ceiling is
+// the app's machine count, which the file never says, so it is chosen and reported.
+func TestTheScaleFloorIsMinMachinesRunning(t *testing.T) {
+	r := importOf(t, `
+app = "shop"
+[build]
+  image = "acme/shop:1"
+[http_service]
+  internal_port = 8080
+  min_machines_running = 2
+`)
+	require.Equal(t, map[string]any{"min": 2, "max": 2}, docOf(t, r, "shop")["scale"])
+	require.Equal(t, "SCALE_MAX_CHOSEN", finding(t, r, "scale").Code)
+
+	r = importOf(t, `
+app = "shop"
+[build]
+  image = "acme/shop:1"
+`)
+	require.Equal(t, map[string]any{"min": 1, "max": 1}, docOf(t, r, "shop")["scale"], "a Fly app keeps its machines running")
+}
+
 func TestAReleaseCommandIsNamedAsTheMigrationPathItIs(t *testing.T) {
 	r := importOf(t, `
 app = "shop"

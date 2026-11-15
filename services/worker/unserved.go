@@ -36,12 +36,6 @@ func appliedWith(spec *invoke.Spec, t Target, proj *specs.Project, r specs.Resou
 		}
 	}
 
-	// A ceiling on instances is cloud-wide, and the pool bounds them per node.
-	if most := workload.LimitsMaxInstances; most != nil {
-		refused = append(refused, fmt.Sprintf("limits.max_instances is %d, and nothing in this cloud counts a workload's instances across nodes — "+
-			"each node would run up to its own ceiling", *most))
-	}
-
 	if t.Kind == specs.KindService {
 		if spec.Runtime == runtimeContainer {
 			refused = append(refused, probes(spec, specs.ReadService(r))...)

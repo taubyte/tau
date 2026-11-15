@@ -159,6 +159,8 @@ func Import(data []byte) (importer.Result, error) {
 		r.Add(importer.Finding{Key: "build", Level: importer.Blocked, Code: "NO_SOURCE",
 			Detail: "this file names neither an image nor a Dockerfile build, so there is nothing to run; " +
 				"a Fly app whose build is only in the Machines API looks exactly like this"})
+	} else {
+		base["scale"] = flyScale(&r, f.HTTPService)
 	}
 
 	// The fan-out. One app with N processes becomes N resources, each carrying
@@ -320,6 +322,22 @@ func importVM(r *importer.Result, doc map[string]any, vms []vm) {
 	}
 }
 
+// flyScale is the app's floor from min_machines_running, one when it names none, as
+// a Fly app keeps its machines running unless told to stop them. Fly's ceiling is
+// the app's machine count, set through its API and never in this file, so one is
+// chosen and reported.
+func flyScale(r *importer.Result, h *httpService) map[string]any {
+	least := 1
+	if h != nil && h.MinRunning != nil {
+		least = *h.MinRunning
+	}
+	most := max(least, 1)
+	r.Add(importer.Finding{Key: "scale", Level: importer.Approximated,
+		Code:   "SCALE_MAX_CHOSEN",
+		Detail: fmt.Sprintf("the most instances is the app's machine count, set with fly scale count and never in this file; %d was chosen", most)})
+	return map[string]any{"min": least, "max": most}
+}
+
 func importHTTP(r *importer.Result, h *httpService) {
 	if h == nil {
 		return
@@ -341,8 +359,8 @@ func importHTTP(r *importer.Result, h *httpService) {
 		// the count; tau creates and destroys.
 		r.Add(importer.Finding{Key: "auto_stop_machines", Level: importer.Approximated,
 			Code: "SCALING_MODEL_DIFFERS",
-			Detail: "Fly starts and stops machines it already has; tau creates and destroys them, so min_machines_running " +
-				"and the auto_start/auto_stop pair have no equivalent and are dropped"})
+			Detail: "Fly starts and stops machines it already has; tau creates and destroys them. min_machines_running " +
+				"is carried as the scale floor; the auto_start/auto_stop pair has no equivalent and is dropped"})
 	}
 	if len(h.Checks) > 0 {
 		r.Add(importer.Finding{Key: "http_service.checks", Level: importer.Blocked,
