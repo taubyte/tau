@@ -119,11 +119,11 @@ message Frontier {
 }
 
 // Entry is one commit of a database replicated on a raft group, as its log carries
-// it: musql's entry, and the keys its writer said it changed, which every member
-// tells the readers caching answers read from them once the entry is applied.
+// it: musql's entry, and the keys its writer named for it, which every member tells
+// the readers caching answers read from them once the entry is applied.
 message Entry {
   bytes ops = 1;
-  repeated string changed = 2;
+  repeated string keys = 2;
 }
 
 service SQLSyncService {

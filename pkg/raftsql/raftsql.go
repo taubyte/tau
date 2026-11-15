@@ -196,7 +196,7 @@ func (q *quorum) naming(changed []string) {
 func (q *quorum) propose(_ context.Context, ops []byte) error {
 	e := &sqlsyncv1.Entry{Ops: ops}
 	if changed := q.changed.Load(); changed != nil {
-		e.Changed = *changed
+		e.Keys = *changed
 	}
 	entry, err := e.MarshalVT()
 	if err != nil {
@@ -225,7 +225,7 @@ func (q *quorum) Apply(ctx context.Context, entry []byte) error {
 		return err
 	}
 	if q.changes != nil {
-		for _, key := range e.GetChanged() {
+		for _, key := range e.GetKeys() {
 			q.changes.Changed(key)
 		}
 	}

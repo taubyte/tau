@@ -982,12 +982,12 @@ func (x *Frontier) GetSites() map[string]uint64 {
 }
 
 // Entry is one commit of a database replicated on a raft group, as its log carries
-// it: musql's entry, and the keys its writer said it changed, which every member
-// tells the readers caching answers read from them once the entry is applied.
+// it: musql's entry, and the keys its writer named for it, which every member tells
+// the readers caching answers read from them once the entry is applied.
 type Entry struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Ops           []byte                 `protobuf:"bytes,1,opt,name=ops,proto3" json:"ops,omitempty"`
-	Changed       []string               `protobuf:"bytes,2,rep,name=changed,proto3" json:"changed,omitempty"`
+	Keys          []string               `protobuf:"bytes,2,rep,name=keys,proto3" json:"keys,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1029,9 +1029,9 @@ func (x *Entry) GetOps() []byte {
 	return nil
 }
 
-func (x *Entry) GetChanged() []string {
+func (x *Entry) GetKeys() []string {
 	if x != nil {
-		return x.Changed
+		return x.Keys
 	}
 	return nil
 }
@@ -1106,10 +1106,10 @@ const file_tau_sqlsync_v1_sqlsync_proto_rawDesc = "" +
 	"\n" +
 	"SitesEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
-	"\x05value\x18\x02 \x01(\x04R\x05value:\x028\x01\"3\n" +
+	"\x05value\x18\x02 \x01(\x04R\x05value:\x028\x01\"-\n" +
 	"\x05Entry\x12\x10\n" +
-	"\x03ops\x18\x01 \x01(\fR\x03ops\x12\x18\n" +
-	"\achanged\x18\x02 \x03(\tR\achanged2\xe1\x02\n" +
+	"\x03ops\x18\x01 \x01(\fR\x03ops\x12\x12\n" +
+	"\x04keys\x18\x02 \x03(\tR\x04keys2\xe1\x02\n" +
 	"\x0eSQLSyncService\x12S\n" +
 	"\n" +
 	"ExchangeVV\x12!.tau.sqlsync.v1.ExchangeVVRequest\x1a\".tau.sqlsync.v1.ExchangeVVResponse\x12G\n" +
