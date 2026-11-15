@@ -5,6 +5,7 @@ import (
 	"fmt"
 
 	"github.com/taubyte/tau/core/service"
+	"github.com/taubyte/tau/pkg/bus"
 	"github.com/taubyte/tau/services/cm"
 	"github.com/taubyte/tau/services/manifests"
 	"github.com/taubyte/tau/services/storage"
@@ -47,8 +48,12 @@ func (s *Service) Start(ctx context.Context, h service.Host) error {
 		withHosts(views), withSource(views), withWorkers(workers),
 		withSecrets(vault), withClock(h.Now),
 	}
-	if buses, ok := service.Get[Buses](h); ok {
-		opts = append(opts, withBuses(buses))
+	// THE NODE'S ONE BUS, which a workload publishes to: a browser attaching here
+	// must be on the same mesh.
+	if h.Peer().Messaging() != nil {
+		buses := bus.On(h.Peer(), h.Cloud())
+		s.owned = append(s.owned, buses)
+		opts = append(opts, withBuses(nodeBuses{buses}))
 	}
 	// WHAT THE WORKER BESIDE IT ANSWERS: who may attach to one instance of a bus, and
 	// where a build's artifact is. A gateway on a node with no worker admits nothing
@@ -79,4 +84,15 @@ func (s *Service) Start(ctx context.Context, h service.Host) error {
 	}
 	s.reportTo(h, held)
 	return nil
+}
+
+// nodeBuses is the node's bus as a gateway attaches a browser to it.
+type nodeBuses struct{ *bus.Handle }
+
+func (b nodeBuses) Attach(ctx context.Context, handle string) (Attachment, error) {
+	a, err := b.Handle.Attach(ctx, handle)
+	if err != nil {
+		return nil, err
+	}
+	return a, nil
 }

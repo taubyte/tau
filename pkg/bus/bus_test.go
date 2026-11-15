@@ -1,4 +1,4 @@
-package stream_test
+package bus_test
 
 import (
 	"errors"
@@ -8,9 +8,9 @@ import (
 	mocknet "github.com/libp2p/go-libp2p/p2p/net/mock"
 	"github.com/stretchr/testify/require"
 
+	"github.com/taubyte/tau/p2p/peer/peertest"
+	"github.com/taubyte/tau/pkg/bus"
 	"github.com/taubyte/tau/pkg/invoke"
-	gateway "github.com/taubyte/tau/services/gateway"
-	"github.com/taubyte/tau/services/worker/stream"
 )
 
 // A real gossipsub over one mocknet peer: a *pubsub.Topic is concrete, and a double
@@ -61,11 +61,11 @@ func (j *joiner) Join(topic string, opts ...pubsub.TopicOpt) (*pubsub.Topic, err
 }
 
 // publishing is a bus backing over a fresh router.
-func publishing(t *testing.T) (*stream.Bus, *joiner) {
+func publishing(t *testing.T) (*bus.Bus, *joiner) {
 	t.Helper()
 
 	gossip := &joiner{ps: gossiping(t)}
-	s := stream.NewBus(gossip, "cloud")
+	s := bus.New(gossip, "cloud")
 	t.Cleanup(func() { s.Close() })
 	return s, gossip
 }
@@ -76,7 +76,7 @@ func on(handle string) invoke.Grant { return invoke.Grant{Kind: "bus", Handle: h
 func TestNoCloudIsAllowed(t *testing.T) {
 	gossip := &joiner{ps: gossiping(t)}
 
-	bare := stream.NewBus(gossip, "")
+	bare := bus.New(gossip, "")
 	t.Cleanup(func() { bare.Close() })
 
 	require.NoError(t, bare.Publish(t.Context(), on("shop/prod/QmOrders"), []byte("x")))
@@ -84,9 +84,9 @@ func TestNoCloudIsAllowed(t *testing.T) {
 }
 
 func TestTheTopicCarriesTheProjectAndDeployment(t *testing.T) {
-	mine := stream.Topic("cloud", "shop/prod/QmOrders")
-	theirs := stream.Topic("cloud", "other/prod/QmOrders")
-	staging := stream.Topic("cloud", "shop/staging/QmOrders")
+	mine := bus.Topic("cloud", "shop/prod/QmOrders")
+	theirs := bus.Topic("cloud", "other/prod/QmOrders")
+	staging := bus.Topic("cloud", "shop/staging/QmOrders")
 
 	require.NotEqual(t, mine, theirs, "two projects")
 	require.NotEqual(t, mine, staging, "two deployments of one project")
@@ -95,12 +95,12 @@ func TestTheTopicCarriesTheProjectAndDeployment(t *testing.T) {
 
 func TestTheTopicCarriesTheCloud(t *testing.T) {
 	require.NotEqual(t,
-		stream.Topic("one", "shop/prod/QmOrders"),
-		stream.Topic("two", "shop/prod/QmOrders"))
+		bus.Topic("one", "shop/prod/QmOrders"),
+		bus.Topic("two", "shop/prod/QmOrders"))
 }
 
 func TestTheTopicIsNotTheLabel(t *testing.T) {
-	require.NotContains(t, stream.Topic("cloud", "shop/prod/QmOrders"), "orders")
+	require.NotContains(t, bus.Topic("cloud", "shop/prod/QmOrders"), "orders")
 }
 
 func TestATopicIsJoinedOncePerHandle(t *testing.T) {
@@ -116,10 +116,10 @@ func TestATopicIsJoinedOncePerHandle(t *testing.T) {
 }
 
 func TestPublishingNeedsPubSub(t *testing.T) {
-	bare := stream.NewBus(nil, "cloud")
+	bare := bus.New(nil, "cloud")
 
 	err := bare.Publish(t.Context(), on("shop/prod/QmOrders"), []byte("x"))
-	require.ErrorIs(t, err, stream.ErrNoPubSub)
+	require.ErrorIs(t, err, bus.ErrNoPubSub)
 }
 
 func TestAJoinThatFailsCarriesTheHandle(t *testing.T) {
@@ -142,18 +142,11 @@ func TestClosingReleasesTheTopics(t *testing.T) {
 	require.Len(t, gossip.joined, 2)
 }
 
-func attaching(t *testing.T) (*stream.Bus, *stream.Buses, *joiner) {
+func attaching(t *testing.T) (*bus.Bus, *bus.Bus, *joiner) {
 	t.Helper()
 
 	backing, gossip := publishing(t)
-	buses, err := stream.NewBuses(backing)
-	require.NoError(t, err)
-	return backing, buses, gossip
-}
-
-func TestABusNeedsABackingToBeAViewOf(t *testing.T) {
-	_, err := stream.NewBuses(nil)
-	require.ErrorContains(t, err, "no backing")
+	return backing, backing, gossip
 }
 
 func TestAnAttachmentGetsWhatTheTierPublishes(t *testing.T) {
@@ -186,7 +179,7 @@ func TestASecondAttachmentGetsItToo(t *testing.T) {
 	// The FIRST one publishes, so this also pins that a sender is not excluded.
 	require.NoError(t, first.Publish(ctx, []byte("i am here")))
 
-	for i, at := range []gateway.Attachment{first, second} {
+	for i, at := range []bus.Attachment{first, second} {
 		message, err := at.Next(ctx)
 		require.NoError(t, err, "attachment %d", i)
 		require.Equal(t, "i am here", string(message), "attachment %d", i)
@@ -227,23 +220,36 @@ func TestClosingOneAttachmentLeavesTheOthers(t *testing.T) {
 }
 
 func TestAttachingNeedsPubSub(t *testing.T) {
-	bare := stream.NewBus(nil, "cloud")
+	bare := bus.New(nil, "cloud")
 
-	buses, err := stream.NewBuses(bare)
-	require.NoError(t, err)
-
-	_, err = buses.Attach(t.Context(), "shop/prod/QmChat")
-	require.ErrorIs(t, err, stream.ErrNoPubSub)
+	_, err := bare.Attach(t.Context(), "shop/prod/QmChat")
+	require.ErrorIs(t, err, bus.ErrNoPubSub)
 }
 
 func TestASubscriptionThatFailsIsReported(t *testing.T) {
 	gossip := &joiner{ps: gossiping(t), closed: true}
-	backing := stream.NewBus(gossip, "cloud")
+	backing := bus.New(gossip, "cloud")
 
-	buses, err := stream.NewBuses(backing)
-	require.NoError(t, err)
-
-	_, err = buses.Attach(t.Context(), "shop/prod/QmChat")
+	_, err := backing.Attach(t.Context(), "shop/prod/QmChat")
 	require.ErrorContains(t, err, "subscribing")
 	require.ErrorContains(t, err, "shop/prod/QmChat")
+}
+
+// Every service on a node reaches one bus, joined once; the last to let go leaves
+// its topics, and the next to ask gets a new one.
+func TestANodesServicesShareOneBus(t *testing.T) {
+	node := peertest.Net(t).Mock(t.Context())
+	t.Cleanup(node.Close)
+
+	worker, gateway := bus.On(node, "cloud"), bus.On(node, "cloud")
+	require.Same(t, worker.Bus, gateway.Bus, "two services, two buses")
+	require.NotSame(t, worker.Bus, bus.On(node, "other").Bus, "one cloud's bus carried another's")
+
+	require.NoError(t, worker.Close())
+	require.NoError(t, worker.Close(), "released twice")
+	require.NoError(t, gateway.Publish(t.Context(), invoke.Grant{Handle: "shop/prod/QmOrders"}, []byte("x")), "the other's bus went with the first")
+	require.NoError(t, gateway.Close())
+	again := bus.On(node, "cloud")
+	t.Cleanup(func() { again.Close() })
+	require.NotSame(t, gateway.Bus, again.Bus, "a bus nobody holds was handed out again")
 }

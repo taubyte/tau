@@ -32,7 +32,6 @@ import (
 	statsService "github.com/taubyte/tau/services/stats"
 	vaultService "github.com/taubyte/tau/services/vault"
 	"github.com/taubyte/tau/services/worker/engine"
-	"github.com/taubyte/tau/services/worker/stream"
 )
 
 // A worker is tested on a test host beside the real services it reaches — the
@@ -151,12 +150,6 @@ func startNode(t *testing.T, mn *peer.Mocknet, cfg Config, opts ...Option) (*nod
 	if o.groups != nil {
 		h.provide("", o.groups)
 	}
-	if p.Messaging() != nil {
-		b := stream.NewBus(p.Messaging(), h.Cloud())
-		t.Cleanup(func() { b.Close() })
-		h.provide("", nodeBus{b})
-	}
-
 	n := &node{Service: New(), host: h}
 	n.given = o.runtimes
 	if o.built {
@@ -284,11 +277,6 @@ func roundTrip(from, into any) error {
 	}
 	return yaml.Unmarshal(raw, into)
 }
-
-// nodeBus is the node's bus.
-type nodeBus struct{ b *stream.Bus }
-
-func (b nodeBus) Bus() *stream.Bus { return b.b }
 
 // databases is the node's databases over a double.
 type databases struct{ f opensDatabases }

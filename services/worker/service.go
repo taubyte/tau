@@ -21,6 +21,7 @@ import (
 
 	"github.com/taubyte/tau/core/service"
 	"github.com/taubyte/tau/p2p/rpc"
+	"github.com/taubyte/tau/pkg/bus"
 	"github.com/taubyte/tau/pkg/containers"
 	"github.com/taubyte/tau/pkg/database"
 	"github.com/taubyte/tau/pkg/invoke"
@@ -51,12 +52,6 @@ var logger = logging.Logger("tau.worker")
 // Name is what a node's config runs the worker under.
 var Name = engine.Descriptor.Name
 
-// Bus is the node's one bus: a workload's publish and a browser's attach reach the
-// same topic, and a second join of it in one process would be a second mesh.
-type Bus interface {
-	Bus() *stream.Bus
-}
-
 // Service is the worker and everything a node builds for it.
 type Service struct {
 	host      service.Host
@@ -80,7 +75,7 @@ type Service struct {
 	database  databaseService.Service
 	workers   *placement.Workers
 	placement *placements.Client
-	bus       *stream.Bus
+	bus       *bus.Handle
 	vault     *vault.Client
 
 	worker        *engine.Service
@@ -151,8 +146,11 @@ func (n *Service) Start(ctx context.Context, h service.Host) error {
 		return ErrNoDatabases
 	}
 	n.groups, _ = service.Get[raft.Groups](h)
-	if bus, ok := service.Get[Bus](h); ok {
-		n.bus = bus.Bus()
+	// THE NODE'S ONE BUS: a workload's publish and a browser's attach reach the same
+	// topic, and a second join of it would be a second mesh.
+	if h.Peer().Messaging() != nil {
+		n.bus = bus.On(h.Peer(), h.Cloud())
+		n.closers = append(n.closers, n.bus)
 	}
 	n.database, _ = service.Local[databaseService.Service](h, databaseService.Protocol)
 
@@ -308,7 +306,7 @@ func (n *Service) open() error {
 		wasm.WithInference(infer),
 	}
 	if n.bus != nil {
-		options = append(options, wasm.WithBus(n.bus))
+		options = append(options, wasm.WithBus(n.bus.Bus))
 	}
 	component, err := wasm.New(n.store, options...)
 	if err != nil {

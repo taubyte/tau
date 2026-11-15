@@ -1,12 +1,12 @@
-// Package instance is the composition root: it starts the v2 services an operator
-// enabled on one machine, in the catalog's order, and gives each what the node holds
-// that a service cannot build for itself: the databases it shares, the consensus
-// groups it opens, how it finds a peer, the bus, and what whoever composed the node
-// handed it.
+// Package instance is the node: it runs, of the services its composer hands it, the
+// ones an operator enabled on one machine, in the order handed, and gives each what
+// the node holds that a service cannot build for itself: the databases it shares,
+// the consensus groups it opens, how it finds a peer, and what the composer gave it.
+// It names no service and imports none (D112): the binary composes.
 //
-// It binds nothing (Handler returns the gateway's handler for the caller to serve)
-// and builds no host, pubsub or datastore, so dream can run several nodes in one
-// process.
+// It binds nothing (Handler returns what the node serves over HTTP for the caller
+// to serve) and builds no host, pubsub or datastore, so dream can run several nodes
+// in one process.
 package instance
 
 import (
@@ -29,7 +29,6 @@ import (
 	vaultService "github.com/taubyte/tau/services/vault"
 	"github.com/taubyte/tau/services/worker"
 	"github.com/taubyte/tau/services/worker/engine"
-	"github.com/taubyte/tau/services/worker/stream"
 )
 
 // Node is everything this machine runs.
@@ -59,11 +58,6 @@ type Instance struct {
 
 	// certs is the cm client ServiceTLS answers with, nil in a cloud that issues none.
 	certs *cm.Client
-
-	// bus is this node's one bus, shared by a workload's publish and a browser's
-	// attach: both reach the same topic, and a second join of it would be a second
-	// mesh, with the browser on the one the workload is not.
-	bus *stream.Bus
 
 	// closers are everything opened, in order; Close walks them backwards.
 	closersMu sync.Mutex
@@ -142,18 +136,6 @@ func New(p peer.Node, cfg Config, services []service.Service, opts ...Option) (*
 	n.provide("", catalog{n})
 	// Closed last: every service closes the databases it opened before them.
 	n.closers = append(n.closers, n.dbs)
-	// The bus, when the node gossips.
-	if n.Messaging() != nil {
-		n.bus = stream.NewBus(n.Messaging(), cfg.Cloud)
-		n.closers = append(n.closers, n.bus)
-		buses, err := stream.NewBuses(n.bus)
-		if err != nil {
-			n.Close()
-			return nil, err
-		}
-		n.provide("", buses)
-		n.provide("", bus{n.bus})
-	}
 	// How every service here finds a peer serving a protocol.
 	n.finder = &finder{n: n}
 	n.served = service.NewServed(p.ID(), n.finder, cfg.Clients.Retry)
@@ -171,11 +153,6 @@ type configured struct{ n *Instance }
 func (c configured) Report(snap *statsService.Snapshot) {
 	snap.Serving = append(snap.Serving, c.n.cfg.Services...)
 }
-
-// bus is the node's bus as the worker takes it.
-type bus struct{ b *stream.Bus }
-
-func (b bus) Bus() *stream.Bus { return b.b }
 
 // Start starts every configured service, in the catalog's order, advertises what they
 // serve, and follows the region's retention. Calling it twice, or after Close, is an
@@ -295,12 +272,6 @@ func (n *Instance) Vault() Vault {
 		n.addCloser(n.shared)
 	}
 	return n.shared
-}
-
-// BusTopic is what a bus's handle goes on the wire as. Whatever comes to attach a
-// browser has to listen on exactly what a publish reaches.
-func (n *Instance) BusTopic(handle string) string {
-	return stream.Topic(n.cfg.Cloud, handle)
 }
 
 // Services is what this node runs, for an operator asking.
