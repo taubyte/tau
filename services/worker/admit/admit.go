@@ -27,7 +27,7 @@ import (
 	wasmtier "github.com/taubyte/tau/pkg/invoke/wasm"
 	"github.com/taubyte/tau/pkg/specs"
 	gateway "github.com/taubyte/tau/services/gateway"
-	"github.com/taubyte/tau/services/worker"
+	"github.com/taubyte/tau/services/worker/engine"
 )
 
 // Tier runs a control: a validator asked about an instance, or a guard asked about a
@@ -46,7 +46,7 @@ type Tier interface {
 
 // Functions finds the workload a target named; one method, not the worker.
 type Functions interface {
-	Resolve(ctx context.Context, t worker.Target) (invoke.Spec, error)
+	Resolve(ctx context.Context, t engine.Target) (invoke.Spec, error)
 }
 
 // Rows is where a decision is recorded: read one row, count a prefix, write one row.
@@ -172,7 +172,7 @@ func (a *Admissions) AdmitRequest(ctx context.Context, at specs.Address, req *in
 	// THE GUARD'S OWN SPEC, resolved like any other function -- its own access
 	// block, its own limits, its own artifact. Nothing about being an
 	// authorizer changes how it is found.
-	guard, err := functions.Resolve(ctx, worker.Target{
+	guard, err := functions.Resolve(ctx, engine.Target{
 		Project:     at.Project,
 		Environment: at.Environment,
 		Scope:       at.Scope,
@@ -286,7 +286,7 @@ func (a *Admissions) ask(ctx context.Context, who wasmtier.Caller, grant invoke.
 		return fmt.Errorf("admit: the handle %q does not name a deployment", grant.Handle)
 	}
 
-	validator, err := functions.Resolve(ctx, worker.Target{
+	validator, err := functions.Resolve(ctx, engine.Target{
 		Project:     project,
 		Environment: environment,
 		Scope:       specs.ScopeOf(nil, grant.Settings[settingScope]),

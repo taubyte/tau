@@ -20,8 +20,8 @@ import (
 	schema "github.com/taubyte/tau/pkg/tcc/taubyte/v2/schema"
 	"github.com/taubyte/tau/services/manifests"
 	manifestsDream "github.com/taubyte/tau/services/manifests/dream"
-	"github.com/taubyte/tau/services/worker"
 	workerDream "github.com/taubyte/tau/services/worker/dream"
+	"github.com/taubyte/tau/services/worker/engine"
 
 	workerv1 "github.com/taubyte/tau/pkg/proto/gen/tau/worker/v1"
 	"github.com/taubyte/tau/pkg/proto/gen/tau/worker/v1/workerv1connect"
@@ -136,7 +136,7 @@ func decode(t *testing.T, id string) libp2ppeer.ID {
 
 func dialWorker(t *testing.T, from peer.Node, to string) workerv1connect.WorkerServiceClient {
 	t.Helper()
-	c, err := rpc.NewClient(from.Host(), decode(t, to), worker.Protocol)
+	c, err := rpc.NewClient(from.Host(), decode(t, to), engine.Protocol)
 	require.NoError(t, err)
 	t.Cleanup(c.Close)
 	return workerv1connect.NewWorkerServiceClient(c.HTTP(), c.URL())

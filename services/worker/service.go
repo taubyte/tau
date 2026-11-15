@@ -1,371 +1,538 @@
-// Package worker is where code runs:
+// Package worker is the worker service as a node runs it: the tiers its workloads run on,
+// built from what the node holds and the services it reaches; the backings each
+// capability a workload declares is served through; and the loops that deliver a
+// queue's items, a stream's messages and a volume's checkpoints.
 //
-//	a request names a resource     (project, environment, scope, kind, name)
-//	  -> manifests says what that environment currently runs
-//	    -> the compiled project says what that resource declares about itself
-//	      -> pkg/invoke runs it on the tier the config selected
-//
-// Every runtime value comes from step three; memory, timeout, concurrency and
-// environment are PerEnv. Pooling is pkg/invoke's. A worker cannot publish and
-// cannot invent an artifact (see Artifacts in resolve.go).
+// It serves the worker's protocol, so the services beside it on its node find it
+// through their node's discovery and ask it what they need of it: the worker, its
+// component tier, who may attach to one instance of a store, the clock's workloads
+// and where a build's artifact is. What it runs workloads with is its engine.
 package worker
 
 import (
+	"bytes"
 	"context"
 	"errors"
-	"fmt"
-	"net"
-	"sort"
+	"io"
+	"strings"
 	"sync"
-	"sync/atomic"
-	"time"
 
-	"github.com/taubyte/tau/services/placement"
+	logging "github.com/ipfs/go-log/v2"
 
-	"github.com/libp2p/go-libp2p/core/host"
-
+	"github.com/taubyte/tau/core/service"
 	"github.com/taubyte/tau/p2p/rpc"
+	"github.com/taubyte/tau/pkg/containers"
+	"github.com/taubyte/tau/pkg/database"
 	"github.com/taubyte/tau/pkg/invoke"
+	"github.com/taubyte/tau/pkg/invoke/js"
 	"github.com/taubyte/tau/pkg/invoke/wasm"
+	"github.com/taubyte/tau/pkg/raft"
 	"github.com/taubyte/tau/pkg/specs"
+	databaseService "github.com/taubyte/tau/services/database"
+	"github.com/taubyte/tau/services/dns/zone"
 	"github.com/taubyte/tau/services/manifests"
+	placements "github.com/taubyte/tau/services/placement"
+	primitivesService "github.com/taubyte/tau/services/primitives"
+	statsService "github.com/taubyte/tau/services/stats"
+	"github.com/taubyte/tau/services/storage"
+	"github.com/taubyte/tau/services/vault"
+	"github.com/taubyte/tau/services/worker/admit"
+	"github.com/taubyte/tau/services/worker/cache"
+	"github.com/taubyte/tau/services/worker/engine"
+	"github.com/taubyte/tau/services/worker/objects"
+	"github.com/taubyte/tau/services/worker/placement"
+	"github.com/taubyte/tau/services/worker/primitive"
+	"github.com/taubyte/tau/services/worker/stream"
+	"github.com/taubyte/tau/services/worker/volume"
 )
 
-// Service is a worker.
+var logger = logging.Logger("tau.worker")
+
+// Name is what a node's config runs the worker under.
+var Name = engine.Descriptor.Name
+
+// Bus is the node's one bus: a workload's publish and a browser's attach reach the
+// same topic, and a second join of it in one process would be a second mesh.
+type Bus interface {
+	Bus() *stream.Bus
+}
+
+// Service is the worker and everything a node builds for it.
 type Service struct {
-	host host.Host
-	cfg  Config
+	host      service.Host
+	cfg       engine.Config
+	root      string
+	cloud     string
+	container containers.Declared
 
-	// handling is how many requests it is running now, for placement.
-	handling atomic.Int64
+	dbs     service.Databases
+	disk    databaseService.Disk
+	groups  raft.Groups
+	engines *database.Registry
+	// given and lookup stand in, in this package's tests, for a tier the section
+	// cannot build and for plm's records, which a node always reads (artifacts.go).
+	given  []invoke.Runtime
+	lookup engine.Artifacts
 
-	manifests Manifests
-	pool      Pool
+	store     *storage.Reached
+	views     *manifests.Views
+	sends     *rpc.Reacher[primitive.Seam]
+	database  databaseService.Service
+	workers   *placement.Workers
+	placement *placements.Client
+	bus       *stream.Bus
+	vault     *vault.Client
 
-	// artifacts and secrets are optional. Absent, the resources that need them
-	// are refused by name rather than run without them.
-	artifacts Artifacts
-	secrets   Secrets
+	worker        *engine.Service
+	built         *artifacts
+	decider       decides
+	disks         *volume.Volumes
+	admit         *admit.Admissions
+	subscriptions *stream.Subscriptions
+	syncs         *primitive.Backing
+	pool          *invoke.Pool
+	running       *running
+	runtimes      []invoke.Runtime
 
-	// meter is where this service says what it accounted for. Nil is the
-	// ordinary case; see meter.go.
-	meter Meter
+	// closers are everything opened, in order; Close walks them backwards. Openers on
+	// the request path add to it, so it is guarded by closersMu.
+	closersMu sync.Mutex
+	closers   []io.Closer
 
-	// now is this service's clock, so a test that moves time moves what an
-	// invocation is billed for.
-	now func() time.Time
-
-	projects *manifests.Cache[*specs.Project]
-	// resolutions is what targets resolve to under each deployment's current object.
-	resolutions resolutions
-	// subscriptions is a *subscriptions per manifests.Deployment (subscribe.go).
-	subscriptions sync.Map
-
-	serverOptions []rpc.ServerOption
-
-	startMu sync.Mutex
-	server  *rpc.Server
-
-	// streams is the raw half (stream.go), a second listener on the same host reaching
-	// this service's pool and resolver.
-	streams   net.Listener
-	closeOnce sync.Once
-	closeErr  error
-	closed    atomic.Bool
+	loopsStop      context.CancelFunc
+	reportDone     chan struct{}
+	standDone      chan struct{}
+	dispatchDone   chan struct{}
+	subscribeDone  chan struct{}
+	checkpointDone chan struct{}
+	closeOnce      sync.Once
+	closeErr       error
 }
 
-// WithArtifacts resolves what a built resource currently runs. Optional: a
-// resource whose source is an image or a component needs nothing here.
-func WithArtifacts(a Artifacts) Option {
-	return func(o *options) error {
-		if a == nil {
-			return errors.New("worker: a nil artifact resolver")
+var (
+	_ service.Service      = (*Service)(nil)
+	_ statsService.Reports = (*Service)(nil)
+)
+
+// New is the worker, unstarted: Start builds it from its node.
+func New() *Service { return &Service{} }
+
+// hostConfig is what the worker reads off its node: its own section and the
+// machine's container tier.
+type hostConfig struct {
+	engine.Config `yaml:",inline"`
+	Container     containers.Declared `yaml:"container,omitempty"`
+}
+
+// ErrNoDatabases is a node that shares no databases with what it runs.
+var ErrNoDatabases = errors.New("worker: its node shares no databases")
+
+// Start builds the worker's tiers from its section and starts serving: the databases
+// and consensus groups the node shares, its bus, and the
+// manifests, storage, secrets, primitives and database services reached through their
+// clients. Then it delivers what its deployments' queues and streams hold, and
+// checkpoints the volumes it mounts, until it closes.
+func (n *Service) Start(ctx context.Context, h service.Host) error {
+	var cfg hostConfig
+	if err := h.Config(&cfg); err != nil {
+		return err
+	}
+	n.host, n.cfg, n.container = h, cfg.Config, cfg.Container
+	n.root, n.cloud = h.Root(), h.Cloud()
+
+	dbs, ok := service.Get[service.Databases](h)
+	if !ok {
+		return ErrNoDatabases
+	}
+	n.dbs = dbs
+	if n.disk, ok = service.Get[databaseService.Disk](h); !ok {
+		return ErrNoDatabases
+	}
+	n.groups, _ = service.Get[raft.Groups](h)
+	if bus, ok := service.Get[Bus](h); ok {
+		n.bus = bus.Bus()
+	}
+	n.database, _ = service.Local[databaseService.Service](h, databaseService.Protocol)
+
+	n.store = storage.StoreOn(h)
+	n.views = manifests.ViewsOn(h)
+	n.vault = vault.NewClient(h)
+	n.placement = placements.NewClient(h)
+	n.closers = append(n.closers, n.store, n.views, n.vault, n.placement)
+	n.openPrimitivesReach()
+
+	if err := n.open(); err != nil {
+		return err
+	}
+	if err := n.worker.Start(ctx); err != nil {
+		return err
+	}
+	h.Serve(engine.Protocol, n)
+
+	// THE LOOPS OUTLIVE THE CALL THAT STARTED THEM, so they take a context of their
+	// own that Close cancels.
+	loopCtx, stop := context.WithCancel(context.WithoutCancel(ctx))
+	n.loopsStop = stop
+	n.reportDone = make(chan struct{})
+	go n.report(loopCtx, n.reportDone)
+	n.standDone = make(chan struct{})
+	go n.stand(loopCtx, n.standDone)
+	n.dispatchDone = make(chan struct{})
+	go (&dispatcher{node: n}).loop(loopCtx, n.dispatchDone)
+	if n.subscriptions != nil {
+		n.subscribeDone = make(chan struct{})
+		go n.subscribe(loopCtx, n.subscribeDone)
+	}
+	// THE CHECKPOINTS, which is what makes a volume survive its node — and which
+	// raft has nothing to do with either: a checkpoint is a row in a replicated kvdb
+	// that ANY node may write, since a volume is mounted wherever placement put the
+	// workload and not on a leader.
+	if n.disks != nil {
+		n.checkpointDone = make(chan struct{})
+		go func() {
+			defer close(n.checkpointDone)
+			n.disks.Run(loopCtx, checkpointTick)
+		}()
+	}
+	return nil
+}
+
+// open builds the tiers, the pool and the worker over them. Anything opened is
+// recorded as it is opened, so a failure half way closes what it made.
+func (n *Service) open() error {
+	n.built = &artifacts{node: n}
+
+	// PLM'S RECORDS ARE HELD FROM THE START, so this node's replica follows every
+	// build as it lands rather than starting to catch up on the first request.
+	if n.lookup == nil {
+		if _, err := n.dbs.Database(builtRecords); err != nil {
+			return err
 		}
-		o.artifacts = a
-		return nil
 	}
-}
+	tiers := append([]invoke.Runtime(nil), n.given...)
 
-// WithSecrets resolves a secret a run-time variable refers to. Optional: a
-// resource with no secret variables needs nothing here.
-func WithSecrets(s Secrets) Option {
-	return func(o *options) error {
-		if s == nil {
-			return errors.New("worker: a nil secret resolver")
-		}
-		o.secrets = s
-		return nil
-	}
-}
-
-// WithServerOptions passes p2p/rpc.ServerOption values through to rpc.Listen.
-func WithServerOptions(opts ...rpc.ServerOption) Option {
-	return func(o *options) error {
-		o.serverOptions = append(o.serverOptions, opts...)
-		return nil
-	}
-}
-
-// New validates and allocates. It binds nothing and starts nothing.
-func New(h host.Host, cfg Config, opts ...Option) (*Service, error) {
-	if h == nil {
-		return nil, ErrNoHost
-	}
-
-	cfg, err := cfg.withDefaults()
+	// THE BACKINGS ARE BUILT WHETHER OR NOT A WASM TIER USES THEM, because the
+	// dispatcher reads the queue one from its own goroutine and a field created later
+	// would be a field written while it is being read. They open nothing until
+	// something reaches one.
+	syncs, err := n.syncBacking()
 	if err != nil {
-		return nil, err
+		return err
 	}
 
-	var o options
-	for _, apply := range opts {
-		if err := apply(&o); err != nil {
-			return nil, fmt.Errorf("worker: option: %w", err)
-		}
-	}
-	if o.manifests == nil {
-		return nil, ErrNoManifests
-	}
-	if o.pool == nil {
-		return nil, ErrNoPool
-	}
-	projects, err := manifests.NewCache(o.manifests, specs.Load, manifests.WithMax(cfg.MaxProjects))
-	if err != nil {
-		return nil, err
-	}
-
-	now := o.now
-	if now == nil {
-		now = time.Now
-	}
-
-	return &Service{
-		host:          h,
-		cfg:           cfg,
-		manifests:     o.manifests,
-		pool:          o.pool,
-		artifacts:     o.artifacts,
-		secrets:       o.secrets,
-		meter:         o.meter,
-		now:           now,
-		projects:      projects,
-		serverOptions: o.serverOptions,
-	}, nil
-}
-
-// Invoke resolves a target and runs one request against it.
-func (s *Service) Invoke(ctx context.Context, t Target, req *invoke.Request) (*invoke.Response, error) {
-	s.handling.Add(1)
-	defer s.handling.Add(-1)
-	// The clock starts at the resolve, so a cold start is billed.
-	started := s.now()
-
-	spec, err := s.Resolve(ctx, t)
-	if err != nil {
-		s.emit(ctx, accounted(t, "", 0, OpRefuse, s.now().Sub(started)))
-		return nil, err
-	}
-
-	// An mcp runs no engine and is answered here.
-	if t.Kind == mcpKind {
-		res, err := s.serveMCP(ctx, t, spec, req)
+	// THE CONTAINER TIER IS THE MACHINE'S DAEMON, built when the node's container
+	// section names one.
+	if n.container.Any() {
+		disks, err := n.disksOrNil()
 		if err != nil {
-			s.emit(ctx, accounted(t, spec.Revision, spec.Memory, OpRefuse, s.now().Sub(started)))
-			return nil, err
+			return err
 		}
-		s.emit(ctx, accounted(t, spec.Revision, spec.Memory, OpInvoke, s.now().Sub(started)))
-		return res, nil
-	}
-
-	res, err := s.pool.Do(ctx, spec, req)
-	if err != nil {
-		s.emit(ctx, accounted(t, spec.Revision, spec.Memory, OpRefuse, s.now().Sub(started)))
-		return nil, err
-	}
-
-	s.emit(ctx, accounted(t, spec.Revision, spec.Memory, OpInvoke, s.now().Sub(started)))
-	return res, nil
-}
-
-// Transform runs one request through a transformer and answers with what it decided.
-// Metered as an invocation, since it runs somebody's code on a pooled instance.
-// Refuses a function that is not a transformer at the resolve.
-func (s *Service) Transform(ctx context.Context, t Target, req *invoke.Request) (*invoke.Outcome, error) {
-	s.handling.Add(1)
-	defer s.handling.Add(-1)
-	started := s.now()
-
-	spec, err := s.Resolve(ctx, t)
-	if err != nil {
-		s.emit(ctx, accounted(t, "", 0, OpRefuse, s.now().Sub(started)))
-		return nil, err
-	}
-	if world := spec.Settings[wasm.SettingImplements]; world != wasm.WorldGatewayTransformer {
-		s.emit(ctx, accounted(t, spec.Revision, spec.Memory, OpRefuse, s.now().Sub(started)))
-		return nil, fmt.Errorf("%w: %s implements %q rather than a transformer", ErrNoTarget, t.Name, world)
-	}
-
-	out, err := s.pool.Transform(ctx, spec, req)
-	if err != nil {
-		s.emit(ctx, accounted(t, spec.Revision, spec.Memory, OpRefuse, s.now().Sub(started)))
-		return nil, err
-	}
-
-	s.emit(ctx, accounted(t, spec.Revision, spec.Memory, OpInvoke, s.now().Sub(started)))
-	return out, nil
-}
-
-// Route asks a router where one request should go, metered and world-checked as
-// Transform is.
-func (s *Service) Route(ctx context.Context, t Target, req *invoke.Request) (*invoke.Routing, error) {
-	s.handling.Add(1)
-	defer s.handling.Add(-1)
-	started := s.now()
-
-	spec, err := s.Resolve(ctx, t)
-	if err != nil {
-		s.emit(ctx, accounted(t, "", 0, OpRefuse, s.now().Sub(started)))
-		return nil, err
-	}
-	if world := spec.Settings[wasm.SettingImplements]; world != wasm.WorldGatewayRouter {
-		s.emit(ctx, accounted(t, spec.Revision, spec.Memory, OpRefuse, s.now().Sub(started)))
-		return nil, fmt.Errorf("%w: %s implements %q rather than a router", ErrNoTarget, t.Name, world)
-	}
-
-	out, err := s.pool.Route(ctx, spec, req)
-	if err != nil {
-		s.emit(ctx, accounted(t, spec.Revision, spec.Memory, OpRefuse, s.now().Sub(started)))
-		return nil, err
-	}
-
-	s.emit(ctx, accounted(t, spec.Revision, spec.Memory, OpInvoke, s.now().Sub(started)))
-	return out, nil
-}
-
-// Direct asks a proxy router where one connection should go, metered and
-// world-checked per decision.
-func (s *Service) Direct(ctx context.Context, t Target, conn *invoke.Connection, peeked []byte) (*invoke.Direction, error) {
-	s.handling.Add(1)
-	defer s.handling.Add(-1)
-	started := s.now()
-
-	spec, err := s.Resolve(ctx, t)
-	if err != nil {
-		s.emit(ctx, accounted(t, "", 0, OpRefuse, s.now().Sub(started)))
-		return nil, err
-	}
-	if world := spec.Settings[wasm.SettingImplements]; world != wasm.WorldProxyRouter {
-		s.emit(ctx, accounted(t, spec.Revision, spec.Memory, OpRefuse, s.now().Sub(started)))
-		return nil, fmt.Errorf("%w: %s implements %q rather than a proxy router", ErrNoTarget, t.Name, world)
-	}
-
-	out, err := s.pool.Direct(ctx, spec, conn, peeked)
-	if err != nil {
-		s.emit(ctx, accounted(t, spec.Revision, spec.Memory, OpRefuse, s.now().Sub(started)))
-		return nil, err
-	}
-
-	s.emit(ctx, accounted(t, spec.Revision, spec.Memory, OpInvoke, s.now().Sub(started)))
-	return out, nil
-}
-
-// Shape runs one chunk of a connection through a proxy transformer, metered per
-// chunk.
-func (s *Service) Shape(ctx context.Context, t Target, stream *invoke.Stream) (*invoke.Shaping, error) {
-	s.handling.Add(1)
-	defer s.handling.Add(-1)
-	started := s.now()
-
-	spec, err := s.Resolve(ctx, t)
-	if err != nil {
-		s.emit(ctx, accounted(t, "", 0, OpRefuse, s.now().Sub(started)))
-		return nil, err
-	}
-	if world := spec.Settings[wasm.SettingImplements]; world != wasm.WorldProxyTransformer {
-		s.emit(ctx, accounted(t, spec.Revision, spec.Memory, OpRefuse, s.now().Sub(started)))
-		return nil, fmt.Errorf("%w: %s implements %q rather than a proxy transformer", ErrNoTarget, t.Name, world)
-	}
-
-	out, err := s.pool.Shape(ctx, spec, stream)
-	if err != nil {
-		s.emit(ctx, accounted(t, spec.Revision, spec.Memory, OpRefuse, s.now().Sub(started)))
-		return nil, err
-	}
-
-	s.emit(ctx, accounted(t, spec.Revision, spec.Memory, OpInvoke, s.now().Sub(started)))
-	return out, nil
-}
-
-// Start listens and serves. Calling it twice, or after Close, is an error.
-func (s *Service) Start(ctx context.Context) error {
-	s.startMu.Lock()
-	defer s.startMu.Unlock()
-
-	if s.closed.Load() {
-		return errors.New("worker: closed")
-	}
-	if s.server != nil {
-		return errors.New("worker: already started")
-	}
-
-	server, err := rpc.Listen(ctx, s.host, Protocol, s.mount(), s.serverOptions...)
-	if err != nil {
-		return fmt.Errorf("worker: listen on %s: %w", Protocol, err)
-	}
-	s.server = server
-
-	return s.serveStreams(ctx)
-}
-
-// Close is idempotent and stops serving. It does not close the pool, which is shared
-// by the node and was handed in.
-func (s *Service) Close() error {
-	s.closeOnce.Do(func() {
-		s.closed.Store(true)
-		s.startMu.Lock()
-		if s.server != nil {
-			s.closeErr = s.server.Close()
+		tier, err := containerTier(n.container, disks, n.vault)
+		if err != nil {
+			return err
 		}
-		if s.streams != nil {
-			s.streams.Close()
+		tiers = append(tiers, tier)
+	}
+
+	publisher, err := n.streamPublisher()
+	if err != nil {
+		return err
+	}
+	if err := n.openEngines(); err != nil {
+		return err
+	}
+	if err := n.registerSQL(); err != nil {
+		return err
+	}
+	servers, err := newDatabases(n)
+	if err != nil {
+		return err
+	}
+	n.closers = append(n.closers, servers)
+
+	buckets, err := objects.New(n.store)
+	if err != nil {
+		return err
+	}
+	stores, err := cache.New(cacheStores{node: n})
+	if err != nil {
+		return err
+	}
+
+	// INFERENCE IS ALWAYS OFFERED, even on a node that resolves no secret: a model
+	// served by something needing no credential — ollama on this machine — is a
+	// legitimate resource, and refusing to start a workload that reaches one would
+	// make the credential the thing that decides whether inference exists.
+	infer, err := n.inference()
+	if err != nil {
+		return err
+	}
+
+	// WHO MAY OPEN ONE INSTANCE OF A STORE THAT HOLDS MANY. It invokes the validator
+	// the target named, which is why it is here and not in the tier: the tier runs
+	// one workload and cannot reach another.
+	admits, err := n.admissions()
+	if err != nil {
+		return err
+	}
+
+	// THE PEER THIS WORKER RUNS ON, for `taubyte:workload/identity`: the name the
+	// swarm knows it by, or a log line naming it cannot be followed to a machine.
+	self := n.host.Peer().Host().ID().String()
+
+	options := []wasm.Option{
+		wasm.WithMode(wasm.Mode(n.cfg.Engines.Wasm)),
+		wasm.WithOutput(workloadLog),
+		// THE SAME REPORT THE CONTAINER TIER MAKES: the composer hands every tier a
+		// grant for every kind so it can say what it cannot do.
+		wasm.WithWarn(func(format string, args ...any) { logger.Warnf(format, args...) }),
+		wasm.WithNode(self),
+		wasm.WithCaches(stores),
+		wasm.WithStreams(publisher),
+		wasm.WithSQL(servers),
+		// KV goes through the database service; the other models do not yet.
+		wasm.WithKV(n.kvBacking(servers)),
+		wasm.WithDocuments(servers),
+		wasm.WithVectors(servers),
+		// The `sync` kind goes through the primitives service with no local fallback,
+		// which would be two queues that cannot see each other.
+		wasm.WithQueues(syncs),
+		wasm.WithLogs(syncs),
+		wasm.WithStorage(buckets),
+		wasm.WithAdmission(admits),
+		wasm.WithChannels(&channels{node: n}),
+		wasm.WithAuthorizers(&authorizers{node: n}),
+		wasm.WithSecrets(n.vault),
+		wasm.WithInference(infer),
+	}
+	if n.bus != nil {
+		options = append(options, wasm.WithBus(n.bus))
+	}
+	component, err := wasm.New(n.store, options...)
+	if err != nil {
+		return err
+	}
+	n.closers = append(n.closers, closerFunc(func() { component.Close() }))
+
+	// KEPT, because a guard is run through it: an authorizer is a second world
+	// instantiated from the same tier. See authorizer.go.
+	n.decider = component
+
+	// A JS function reaches what is written as a host module, the vault so far, and
+	// the tier warns for each other capability a workload declares rather than
+	// refusing it.
+	script, err := js.New(n.store,
+		js.WithMode(js.Mode(n.cfg.Engines.JS)),
+		js.WithOutput(workloadLog),
+		js.WithSecrets(n.vault),
+		js.WithWarn(func(format string, args ...any) { logger.Warnf(format, args...) }))
+	if err != nil {
+		return err
+	}
+
+	tiers = appendUnnamed(tiers, component, script)
+	pool, err := invoke.NewPool(invoke.WithRuntime(tiers...))
+	if err != nil {
+		return err
+	}
+	n.pool, n.runtimes = pool, tiers
+	n.running = newRunning(pool, n.host.Now)
+	n.closers = append(n.closers, closerFunc(func() { pool.Close() }))
+
+	svc, err := engine.New(n.host.Peer().Host(), n.cfg,
+		engine.WithManifests(newProvisioning(n.views, n.placement)),
+		engine.WithPool(provisioned{Pool: pool, placement: n.placement, running: n.running}),
+		engine.WithArtifacts(n.Artifacts()),
+		engine.WithSecrets(n.vault),
+		engine.WithClock(n.host.Now))
+	if err != nil {
+		return err
+	}
+	n.worker = svc
+	n.closers = append(n.closers, svc)
+
+	// WHERE A REQUEST GOES is placement's advice, taking the worker just made as
+	// this node's own.
+	workers, err := placement.On(n.host, placement.WithLocal(svc))
+	if err != nil {
+		return err
+	}
+	n.workers = workers
+	n.closers = append(n.closers, workers)
+	return nil
+}
+
+// Report is what the worker adds to its node's report: every deployment it serves.
+func (n *Service) Report(snap *statsService.Snapshot) {
+	if n.worker != nil {
+		snap.Serving = append(snap.Serving, n.worker.Serving()...)
+	}
+}
+
+// Worker is the worker this node runs, nil before it starts.
+func (n *Service) Worker() *engine.Service { return n.worker }
+
+// At, Resolve and Proxies are what the worker holds: a deployment's compiled project,
+// what one of its resources runs, and the proxies in what it holds.
+// Placements is the deployments this node's worker holds, as placement names them.
+func (n *Service) Placements() []string {
+	if n.worker == nil {
+		return nil
+	}
+	return n.worker.Placements()
+}
+
+func (n *Service) At(ctx context.Context, at manifests.Deployment) (*specs.Project, manifests.Pointer, error) {
+	return n.worker.At(ctx, at)
+}
+
+func (n *Service) Resolve(ctx context.Context, t engine.Target) (invoke.Spec, error) {
+	return n.worker.Resolve(ctx, t)
+}
+
+func (n *Service) Proxies(ctx context.Context) []engine.Proxy { return n.worker.Proxies(ctx) }
+
+// Guests is the worker's component tier, as a project's zone asks a resolver it names,
+// or nil on a worker that runs no components.
+func (n *Service) Guests() zone.Guests {
+	if n.decider == nil {
+		return nil
+	}
+	return n.decider
+}
+
+// AdmitInstance and AdmitRequest are who may attach to one instance of a store that
+// holds many, and what a route's guard lets a request do: one decision for a workload
+// and a browser alike.
+func (n *Service) AdmitInstance(ctx context.Context, handle string, settings map[string]string, instance string) error {
+	return n.admit.AdmitInstance(ctx, handle, settings, instance)
+}
+
+func (n *Service) AdmitRequest(ctx context.Context, at specs.Address, req *invoke.Request) (*invoke.Admission, error) {
+	return n.admit.AdmitRequest(ctx, at, req)
+}
+
+// Artifact is where a built resource's artifact is, as Artifacts answers it.
+func (n *Service) Artifact(ctx context.Context, project, environment, kind, resourceID string) (string, error) {
+	return n.Artifacts().Artifact(ctx, project, environment, kind, resourceID)
+}
+
+// Schedules and Fire are the worker as the primitives clock fires through it.
+func (n *Service) Schedules(ctx context.Context) []primitivesService.Schedule {
+	return workloads{n}.Schedules(ctx)
+}
+
+func (n *Service) Fire(ctx context.Context, at primitivesService.Target, req *invoke.Request) (*invoke.Response, error) {
+	return workloads{n}.Fire(ctx, at, req)
+}
+
+// Tiers is what this worker's pool can run.
+func (n *Service) Tiers() []invoke.Runtime { return n.runtimes }
+
+// QueueDepth is what one declared queue holds: items waiting and claimed. For
+// operators and tests; it reads local state without a barrier. `ok` is false for an
+// undeclared handle, an unreachable service or an unformed group alike.
+func (n *Service) QueueDepth(handle string) (ready, claimed int, ok bool) {
+	if n.syncs == nil {
+		return 0, 0, false
+	}
+	depth, err := n.syncs.Depth(context.Background(), invoke.Grant{Handle: handle})
+	if err != nil {
+		return 0, 0, false
+	}
+	return int(depth.Ready), int(depth.Claimed), true
+}
+
+// Close stops the loops and waits for them, then closes everything opened, in the
+// reverse of the order it was opened. It is idempotent.
+func (n *Service) Close() error {
+	n.closeOnce.Do(func() {
+		if n.loopsStop != nil {
+			n.loopsStop()
+			for _, done := range []chan struct{}{n.reportDone, n.standDone, n.dispatchDone, n.subscribeDone, n.checkpointDone} {
+				if done != nil {
+					<-done
+				}
+			}
 		}
-		s.startMu.Unlock()
+		if n.sends != nil {
+			n.sends.Close()
+		}
+		n.closersMu.Lock()
+		closers := append([]io.Closer(nil), n.closers...)
+		n.closersMu.Unlock()
+		for i := len(closers) - 1; i >= 0; i-- {
+			if err := closers[i].Close(); err != nil && n.closeErr == nil {
+				n.closeErr = err
+			}
+		}
 	})
-	return s.closeErr
+	return n.closeErr
 }
 
-// Loaded is how many compiled projects are held.
-func (s *Service) Loaded() int { return s.projects.Held() }
+// addCloser records something to close with the worker. It is safe from any
+// goroutine: a cache's store and a database's are opened on the first request that
+// needs one.
+func (n *Service) addCloser(c io.Closer) {
+	n.closersMu.Lock()
+	n.closers = append(n.closers, c)
+	n.closersMu.Unlock()
+}
 
-// Placements is what this worker holds as the placement service names it: a
-// deployment per compiled project, sorted.
-func (s *Service) Placements() []string {
-	held := s.projects.Deployments()
-	out := make([]string, 0, len(held))
-	for _, at := range held {
-		out = append(out, placement.Deployment(at.Project, at.Environment))
+type closerFunc func()
+
+func (f closerFunc) Close() error { f(); return nil }
+
+// appendUnnamed adds every tier whose name nothing already answers for.
+func appendUnnamed(have []invoke.Runtime, add ...invoke.Runtime) []invoke.Runtime {
+	named := make(map[string]bool, len(have))
+	for _, rt := range have {
+		named[rt.Name()] = true
 	}
-	sort.Strings(out)
-	return out
-}
-
-// Handling is how many requests this worker is running now.
-func (s *Service) Handling() uint64 { return uint64(max(0, s.handling.Load())) }
-
-// Room is this worker's own estimate of its free capacity, between 0 and 1: the
-// share of the compiled projects it may hold that it does not hold yet.
-func (s *Service) Room() float64 {
-	return min(1, max(0, 1-float64(s.Loaded())/float64(s.cfg.MaxProjects)))
-}
-
-// Serving is what this node can answer for cheaply: the service, plus one entry per
-// environment whose compiled project it holds. A hint, not exclusivity: any worker
-// can fetch a project. Sorted, since pkg/stats binary-searches it.
-func (s *Service) Serving() []string {
-	out := []string{Descriptor.Name}
-	for _, at := range s.projects.Deployments() {
-		out = append(out, Descriptor.Name+"/"+at.String())
+	for _, rt := range add {
+		if named[rt.Name()] {
+			continue
+		}
+		named[rt.Name()] = true
+		have = append(have, rt)
 	}
-	sort.Strings(out)
-	return out
+	return have
+}
+
+// workloadLog is where one workload's own output goes. Both streams go to the same
+// place, and the level is the difference: a guest that writes to stderr is saying
+// something went wrong.
+func workloadLog(spec invoke.Spec) (stdout, stderr io.Writer) {
+	return logLine(func(line string) { logger.Infof("%s: %s", spec.Name, line) }),
+		logLine(func(line string) { logger.Warnf("%s: %s", spec.Name, line) })
+}
+
+// logLine turns a stream of bytes into whole lines, since a guest's writes follow its
+// buffer flushes.
+func logLine(emit func(string)) io.Writer {
+	return &lineWriter{emit: emit}
+}
+
+type lineWriter struct {
+	mu      sync.Mutex
+	partial []byte
+	emit    func(string)
+}
+
+func (w *lineWriter) Write(p []byte) (int, error) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+
+	w.partial = append(w.partial, p...)
+	for {
+		at := bytes.IndexByte(w.partial, '\n')
+		if at < 0 {
+			return len(p), nil
+		}
+		line := strings.TrimRight(string(w.partial[:at]), "\r")
+		w.partial = w.partial[at+1:]
+		if line != "" {
+			w.emit(line)
+		}
+	}
 }

@@ -18,7 +18,7 @@ import (
 	"github.com/taubyte/tau/services/manifests"
 	placements "github.com/taubyte/tau/services/placement"
 	"github.com/taubyte/tau/services/proxy"
-	"github.com/taubyte/tau/services/worker"
+	"github.com/taubyte/tau/services/worker/engine"
 )
 
 // advised is placement answering per service, or failing.
@@ -93,7 +93,7 @@ func (heldNothing) At(context.Context, manifests.Deployment) (*specs.Project, ma
 	return nil, manifests.Pointer{}, errors.New("not readable here")
 }
 func (heldNothing) Guests() zone.Guests { return nil }
-func (heldNothing) Resolve(context.Context, worker.Target) (invoke.Spec, error) {
+func (heldNothing) Resolve(context.Context, engine.Target) (invoke.Spec, error) {
 	return invoke.Spec{}, errors.New("nothing to resolve")
 }
 

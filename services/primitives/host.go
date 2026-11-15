@@ -15,7 +15,7 @@ import (
 	"github.com/taubyte/tau/services/cm/settings"
 	"github.com/taubyte/tau/services/manifests"
 	placements "github.com/taubyte/tau/services/placement"
-	"github.com/taubyte/tau/services/worker"
+	"github.com/taubyte/tau/services/worker/engine"
 )
 
 // Service is primitives as an instance runs it.
@@ -114,5 +114,5 @@ func dialClocks(h host.Host, id libp2ppeer.ID) (Clocks, error) { return NewClien
 type workerOn struct{ h service.Host }
 
 func (w workerOn) Workloads() (Workloads, bool) {
-	return service.Local[Workloads](w.h, worker.Protocol)
+	return service.Local[Workloads](w.h, engine.Protocol)
 }

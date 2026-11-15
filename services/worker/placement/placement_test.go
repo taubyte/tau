@@ -17,7 +17,7 @@ import (
 	"github.com/taubyte/tau/pkg/specs"
 	"github.com/taubyte/tau/pkg/stats"
 	placements "github.com/taubyte/tau/services/placement"
-	"github.com/taubyte/tau/services/worker"
+	"github.com/taubyte/tau/services/worker/engine"
 )
 
 func newHost(t testing.TB, mn mocknet.Mocknet) host.Host {
@@ -186,10 +186,10 @@ func TestOnlyAnUnreachableNodeIsRetried(t *testing.T) {
 		{"no route", errors.New("no route to peer"), true},
 		{"stream reset", errors.New("stream reset"), true},
 
-		{"the deployment is missing a tier", worker.ErrNoRuntime, false},
-		{"missing an artifact", worker.ErrNoArtifact, false},
-		{"missing a secret", worker.ErrNoSecrets, false},
-		{"a target that names nothing", worker.ErrNoTarget, false},
+		{"the deployment is missing a tier", engine.ErrNoRuntime, false},
+		{"missing an artifact", engine.ErrNoArtifact, false},
+		{"missing a secret", engine.ErrNoSecrets, false},
+		{"a target that names nothing", engine.ErrNoTarget, false},
 		{"the tier is not registered", invoke.ErrNoRuntime, false},
 		{"the caller gave up", context.Canceled, false},
 		{"the budget is spent", context.DeadlineExceeded, false},
@@ -357,7 +357,7 @@ func (f *full) Shape(context.Context, specs.Address, *invoke.Stream) (*invoke.Sh
 	return &invoke.Shaping{Pass: &invoke.Shaped{Out: []byte("shaped")}}, nil
 }
 
-func (f *full) Conn(context.Context, worker.Target, string) (net.Conn, error) {
+func (f *full) Conn(context.Context, engine.Target, string) (net.Conn, error) {
 	f.mu.Lock()
 	f.calls++
 	f.mu.Unlock()

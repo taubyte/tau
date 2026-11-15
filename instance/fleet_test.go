@@ -17,7 +17,7 @@ import (
 	databaseService "github.com/taubyte/tau/services/database"
 	"github.com/taubyte/tau/services/manifests"
 	"github.com/taubyte/tau/services/worker"
-	workerHosted "github.com/taubyte/tau/services/worker/hosted"
+	"github.com/taubyte/tau/services/worker/engine"
 	"github.com/taubyte/tau/services/worker/placement"
 )
 
@@ -176,7 +176,7 @@ func TestAWarmWorkerIsAdvertised(t *testing.T) {
 	require.NoError(t, err)
 
 	// The claim reaches the other node's view on the next report.
-	sees(t, registry, worker.Descriptor.Name+"/shop/prod")
+	sees(t, registry, engine.Descriptor.Name+"/shop/prod")
 }
 
 func TestOneNodeRunningEverythingNeedsNoStream(t *testing.T) {
@@ -215,7 +215,7 @@ func TestABuiltResourceNothingHasBuiltIsRefused(t *testing.T) {
 
 	select {
 	case err := <-done:
-		require.ErrorIs(t, err, workerHosted.ErrNotBuilt)
+		require.ErrorIs(t, err, worker.ErrNotBuilt)
 	case <-time.After(10 * time.Second):
 		t.Fatal("it waited instead of refusing")
 	}

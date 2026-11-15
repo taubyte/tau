@@ -8,7 +8,7 @@ import (
 	"github.com/taubyte/tau/core/service"
 	"github.com/taubyte/tau/p2p/peer/peertest"
 	gateway "github.com/taubyte/tau/services/gateway"
-	workerHosted "github.com/taubyte/tau/services/worker/hosted"
+	"github.com/taubyte/tau/services/worker"
 	"github.com/taubyte/tau/services/worker/stream"
 )
 
@@ -27,7 +27,7 @@ func TestOneBusIsGivenToBothConsumers(t *testing.T) {
 	require.NotNil(t, n.bus)
 
 	host := &added{node: n}
-	held, ok := service.Get[workerHosted.Bus](host)
+	held, ok := service.Get[worker.Bus](host)
 	require.True(t, ok, "the worker is given the node's bus")
 	require.Same(t, n.bus, held.Bus())
 	_, ok = service.Get[gateway.Buses](host)

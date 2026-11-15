@@ -13,7 +13,7 @@ import (
 
 	"github.com/taubyte/tau/pkg/invoke"
 	"github.com/taubyte/tau/pkg/specs"
-	"github.com/taubyte/tau/services/worker"
+	"github.com/taubyte/tau/services/worker/engine"
 )
 
 // A stream on Kafka or NATS lives in somebody else's log, which keeps it: a
@@ -21,8 +21,8 @@ import (
 // on every node, so the log hands each message to one of them. A message is
 // acknowledged once the subscriber answered 2xx, which is at least once.
 
-// engine is one external log a stream may live on.
-type engine interface {
+// external is one external log a stream may live on.
+type external interface {
 	dial(ctx context.Context, at broker) (conn, error)
 }
 
@@ -43,7 +43,7 @@ type handler interface {
 	handle(ctx context.Context, message []byte, id string) error
 }
 
-var engines = map[string]engine{
+var engines = map[string]external{
 	specs.StreamEngineKafka: kafkaEngine{},
 	specs.StreamEngineNats:  natsEngine{},
 }
@@ -221,10 +221,10 @@ func credential(ctx context.Context, secrets Secrets, grant invoke.Grant) (strin
 // calling itself name.
 func dialWith(ctx context.Context, grant invoke.Grant, secret, name string) (conn, error) {
 	s := grant.Settings
-	engine := s[specs.StreamKeyEngine]
-	e, ok := engines[engine]
+	on := s[specs.StreamKeyEngine]
+	e, ok := engines[on]
 	if !ok {
-		return nil, fmt.Errorf("%w: %q", ErrUnknownEngine, engine)
+		return nil, fmt.Errorf("%w: %q", ErrUnknownEngine, on)
 	}
 	return e.dial(ctx, broker{host: s[specs.StreamKeyHost], tls: s[specs.StreamKeyTls], sasl: s[specs.StreamKeySasl],
 		secret: secret, name: name})
@@ -259,7 +259,7 @@ func hosts(host string) []string {
 // groupOf is the consumer a subscriber reads a log as, the same on every node so the
 // log splits the messages between them. Readable for whoever looks at the log, with
 // a digest of the full address because a name repeats across namespaces.
-func groupOf(sub *worker.Subscriber) string {
+func groupOf(sub *engine.Subscriber) string {
 	t := sub.Target
 	sum := sha256.Sum256([]byte(strings.Join([]string{t.Project, t.Environment, strings.Join(t.Scope, "/"),
 		t.Kind, t.Name, sub.Stream.Handle}, "\x00")))

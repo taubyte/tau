@@ -2,389 +2,509 @@ package worker
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
-	"io"
-	"net"
+	"fmt"
+	"path"
 	"strings"
 	"sync"
-	"sync/atomic"
 	"testing"
 	"time"
 
+	"connectrpc.com/connect"
+	ds "github.com/ipfs/go-datastore"
+	"github.com/ipfs/go-log/v2"
 	"github.com/libp2p/go-libp2p/core/host"
-	mocknet "github.com/libp2p/go-libp2p/p2p/net/mock"
-	"github.com/spf13/afero"
 	"github.com/stretchr/testify/require"
+	"gopkg.in/yaml.v3"
 
+	"github.com/taubyte/tau/core/kvdb"
+	"github.com/taubyte/tau/core/service"
+	"github.com/taubyte/tau/p2p/peer"
 	"github.com/taubyte/tau/p2p/rpc"
+	"github.com/taubyte/tau/pkg/containers"
 	"github.com/taubyte/tau/pkg/invoke"
-	"github.com/taubyte/tau/pkg/proto/codec"
-	"github.com/taubyte/tau/pkg/specs"
-	schema "github.com/taubyte/tau/pkg/tcc/taubyte/v2/schema"
+	keyringv1 "github.com/taubyte/tau/pkg/proto/gen/tau/keyring/v1"
+	"github.com/taubyte/tau/pkg/raft"
+	"github.com/taubyte/tau/pkg/secrets"
+	"github.com/taubyte/tau/services/keyring"
 	"github.com/taubyte/tau/services/manifests"
-
-	"github.com/taubyte/tau/pkg/proto/gen/tau/worker/v1/workerv1connect"
+	primitivesService "github.com/taubyte/tau/services/primitives"
+	statsService "github.com/taubyte/tau/services/stats"
+	vaultService "github.com/taubyte/tau/services/vault"
+	"github.com/taubyte/tau/services/worker/engine"
+	"github.com/taubyte/tau/services/worker/stream"
 )
 
-// harness is a worker over a real manifests holding a tcc-compiled project, with a
-// fake tier recording what it was asked to start.
-type harness struct {
-	Worker    *Service
-	Manifests *countingManifests
-	Runtime   *fakeRuntime
-	Client    workerv1connect.WorkerServiceClient
+// A worker is tested on a test host beside the real services it reaches — the
+// manifests, stats, the vault and the primitives service — with fake resources: an
+// in-memory kvdb, raft groups of one and a recording tier.
 
-	CallerHost host.Host
-	ServerHost host.Host
+// The services a test's node runs, as a node's config names them.
+const (
+	Manifests  = "manifests"
+	Stats      = "stats"
+	Keyring    = "keyring"
+	Vault      = "vault"
+	Primitives = "primitives"
+	Worker     = "worker"
+)
 
-	clock *fakeClock
+// Config is what a test's node runs and how.
+type Config struct {
+	Services []string
+	// Root is the node's own directory; NoRoot is a node with none.
+	Root      string
+	NoRoot    bool
+	Worker    engine.Config
+	Container containers.Declared
+	Sections  map[string]any
 }
 
-// newHarness is a fully composed node: the fixture needs both the artifact and the
-// secret seams. Tests about the refusals use newBareHarness.
-func newHarness(t testing.TB, opts ...Option) *harness {
-	t.Helper()
-	return newHarnessWith(t, Config{}, opts...)
-}
-
-// resolvers are the two seams a fully composed node fills in.
-func resolvers() []Option {
-	return []Option{
-		WithArtifacts(artifactFunc(func(_ context.Context, project, environment, kind, id string) (string, error) {
-			return "registry/" + project + "/" + environment + "/" + kind + "@sha256:" + id, nil
-		})),
-		WithSecrets(secretFunc(func(_ context.Context, _, _, id string) (string, error) {
-			return "sk_live_" + id[:6], nil
-		})),
-	}
-}
-
-func newHarnessWith(t testing.TB, cfg Config, opts ...Option) *harness {
-	t.Helper()
-	return build(t, cfg, append(resolvers(), opts...)...)
-}
-
-// newBareHarness has neither resolver, so a resource that needs one is refused.
-func newBareHarness(t testing.TB, opts ...Option) *harness {
-	t.Helper()
-	return build(t, Config{}, opts...)
-}
-
-func build(t testing.TB, cfg Config, opts ...Option) *harness {
-	t.Helper()
-
-	store := manifests.NewMemStore()
-	reg, err := manifests.NewState(manifests.WithStore(store))
-	require.NoError(t, err)
-
-	_, err = reg.Publish(t.Context(), manifests.Publication{
-		Project: "shop", Environment: "prod", Revision: 1, Compiled: compiled(t),
-	})
-	require.NoError(t, err)
-
-	counting := &countingManifests{State: reg}
-	// Two of the tiers, named by the package types they run, so a package's type
-	// decides which runs a resource.
-	rt := &fakeRuntime{name: "oci"}
-	wasm := &fakeRuntime{name: "wasm"}
-
-	pool, err := invoke.NewPool(invoke.WithRuntime(rt, wasm))
-	require.NoError(t, err)
-	t.Cleanup(func() { pool.Close() })
-
-	clock := newFakeClock(time.Unix(1_700_000_000, 0))
-
-	mn := mocknet.New()
-	t.Cleanup(func() { mn.Close() })
-	server := newHost(t, mn)
-	caller := newHost(t, mn)
-
-	s, err := New(server, cfg, append([]Option{
-		WithManifests(counting),
-		WithPool(pool),
-		WithClock(clock.Now),
-	}, opts...)...)
-	require.NoError(t, err)
-	require.NoError(t, s.Start(t.Context()))
-	t.Cleanup(func() { s.Close() })
-
-	c, err := rpc.NewClient(caller, server.ID(), Protocol)
-	require.NoError(t, err)
-	t.Cleanup(c.Close)
-
-	// Both tiers record into the same place, so a test asserts on what was
-	// started without knowing which tier the config chose.
-	wasm.shared = rt
-
-	return &harness{
-		Worker:    s,
-		Manifests: counting,
-		Runtime:   rt,
-		Client:    workerv1connect.NewWorkerServiceClient(c.HTTP(), c.URL(), codec.Option()),
-
-		CallerHost: caller,
-		ServerHost: server,
-
-		clock: clock,
-	}
-}
-
-// newWorkerClient is the typed client this package vends, dialled over the same
-// mocknet as the raw one.
-func newWorkerClient(t testing.TB, h *harness) *Client {
-	t.Helper()
-	c, err := NewClient(h.CallerHost, h.ServerHost.ID())
-	require.NoError(t, err)
-	t.Cleanup(c.Close)
-	return c
-}
-
-func newHost(t testing.TB, mn mocknet.Mocknet) host.Host {
-	t.Helper()
-	h, err := mn.GenPeer()
-	require.NoError(t, err)
-	require.NoError(t, mn.LinkAll())
-	return h
-}
-
-// compiled is tcc compiling the vocabulary's own fixture, marshalled the way
-// the plm service publishes it.
-func compiled(t testing.TB) []byte {
-	t.Helper()
-
-	b, err := json.Marshal(servable(t, catalogue(t)))
-	require.NoError(t, err)
-	return b
-}
-
-// catalogue is the fixture compiled and nothing else: what an author wrote,
-// including what this cloud refuses.
-func catalogue(t testing.TB) map[string]any {
-	t.Helper()
-
-	c, err := schema.New(
-		schema.WithLocal("../../pkg/tcc/taubyte/v2/fixtures/basic"),
-		schema.WithBranch("main"))
-	require.NoError(t, err)
-
-	obj, _, err := c.Compile(context.Background())
-	require.NoError(t, err)
-	return obj.Flat()
-}
-
-// publishedDocs is a project of its own, compiled by tcc from the documents given and
-// published as shop/prod, for a test about something the fixture does not hold.
-func publishedDocs(t testing.TB, docs map[string]string) *manifests.State {
-	t.Helper()
-
-	fs := afero.NewMemMapFs()
-	require.NoError(t, afero.WriteFile(fs, "/project.yaml",
-		[]byte("id: QmXsFZB9QzWaXpFdmRjwdRv7qhbbHnDoHwcr6UTK3MXWFq\nname: shop\nenvironments:\n    prod:\n        branches: [\"*\"]\n"), 0o644))
-	for path, doc := range docs {
-		require.NoError(t, afero.WriteFile(fs, path, []byte(doc), 0o644))
-	}
-	c, err := schema.New(schema.WithVirtual(fs, "/"), schema.WithBranch("main"))
-	require.NoError(t, err)
-	obj, _, err := c.Compile(context.Background())
-	require.NoError(t, err)
-	compiled, err := json.Marshal(obj.Flat())
-	require.NoError(t, err)
-
-	reg, err := manifests.NewState(manifests.WithStore(manifests.NewMemStore()))
-	require.NoError(t, err)
-	_, err = reg.Publish(t.Context(), manifests.Publication{Project: "shop", Environment: "prod", Revision: 1, Compiled: compiled})
-	require.NoError(t, err)
-	return reg
-}
-
-// servable removes what this cloud refuses of the fixture's services (instance
-// ceilings, liveness checks, a readiness function, a registry credential), so tests
-// can exercise ports, grants, scopes and the cache. unserved_test asserts the
-// refusals against the untouched fixture.
-func servable(t testing.TB, flat map[string]any) map[string]any {
-	t.Helper()
-
-	root, ok := flat["object"].(map[string]any)
-	require.True(t, ok)
-	services, ok := root[specs.KindService].(map[string]any)
-	require.True(t, ok)
-
-	// a registry credential is the package's, which every workload naming it carries
-	if packages, ok := root[specs.KindPackage].(map[string]any); ok {
-		for _, v := range packages {
-			if pkg, ok := v.(map[string]any); ok {
-				if source, ok := pkg["source"].(map[string]any); ok {
-					delete(source, "image_pull_secret")
-				}
-			}
+func (c Config) runs(name string) bool {
+	for _, s := range c.Services {
+		if s == name {
+			return true
 		}
 	}
+	return false
+}
 
-	for _, v := range services {
-		app, ok := v.(map[string]any)
-		if !ok {
+// Option is what whoever composes a test's node hands it.
+type Option func(*options)
+
+type options struct {
+	runtimes []invoke.Runtime
+	built    bool
+	factory  opensDatabases
+	groups   raft.Groups
+	now      func() time.Time
+}
+
+// WithRuntimes are the tiers the node was given.
+func WithRuntimes(rts ...invoke.Runtime) Option {
+	return func(o *options) { o.runtimes = append(o.runtimes, rts...) }
+}
+
+// withoutTiers is a node handed no tier at all.
+func withoutTiers() Option { return func(o *options) { o.runtimes = nil } }
+
+// prebuilt is the artifact lookup of a cloud that has built everything.
+func prebuilt() Option {
+	return func(o *options) { o.built = true }
+}
+
+// withKVDB opens the node's databases from a double a test can see into.
+func withKVDB(f opensDatabases) Option { return func(o *options) { o.factory = f } }
+
+// withRaft is the node's consensus groups.
+func withRaft(g raft.Groups) Option { return func(o *options) { o.groups = g } }
+
+// WithClock is the node's clock.
+func WithClock(now func() time.Time) Option { return func(o *options) { o.now = now } }
+
+// node is a worker started on a test host beside the services it reaches. Its
+// Service is unstarted when the config does not run a worker.
+type node struct {
+	*Service
+	host       *testHost
+	manifests  manifests.Service
+	stats      statsService.Service
+	primitives primitivesService.Service
+	// The keyring and the vault this node runs, apart from the worker's own vault
+	// client.
+	keyrings service.Service
+	vaults   service.Service
+}
+
+func (n *node) Manifests() manifests.Service          { return n.manifests }
+func (n *node) Stats() statsService.Service           { return n.stats }
+func (n *node) Primitives() primitivesService.Service { return n.primitives }
+
+// makeNode starts the services cfg names on a fresh peer, in a node's order, and the
+// worker last; each closes with the test. Its databases are a double the test can see
+// into, and its raft groups are in memory.
+func makeNode(t *testing.T, mn *peer.Mocknet, cfg Config, opts ...Option) (*node, host.Host, *memFactory) {
+	t.Helper()
+	n, factory, err := startNode(t, mn, cfg, opts...)
+	require.NoError(t, err)
+	return n, n.host.Peer().Host(), factory
+}
+
+// startNode is makeNode, saying why a service would not start.
+func startNode(t *testing.T, mn *peer.Mocknet, cfg Config, opts ...Option) (*node, *memFactory, error) {
+	t.Helper()
+	factory := &memFactory{}
+	o := options{factory: factory, groups: mockGroups{}, runtimes: []invoke.Runtime{&tier{name: "oci"}}}
+	for _, apply := range opts {
+		apply(&o)
+	}
+	if cfg.Root == "" && !cfg.NoRoot {
+		cfg.Root = t.TempDir()
+	}
+	p := mn.Mock(t.Context())
+	t.Cleanup(p.Close)
+	h := &testHost{
+		Node: p, root: cfg.Root, now: o.now, cfg: cfg,
+		Served: service.NewServed(p.ID(), nil, rpc.Retry{First: 5 * time.Millisecond, Max: 20 * time.Millisecond, For: 100 * time.Millisecond}),
+	}
+	h.provide("", databases{o.factory})
+	if o.groups != nil {
+		h.provide("", o.groups)
+	}
+	if p.Messaging() != nil {
+		b := stream.NewBus(p.Messaging(), h.Cloud())
+		t.Cleanup(func() { b.Close() })
+		h.provide("", nodeBus{b})
+	}
+
+	n := &node{Service: New(), host: h}
+	n.given = o.runtimes
+	if o.built {
+		n.lookup = everythingBuilt{}
+	}
+	if cfg.runs(Stats) {
+		n.stats = statsService.New()
+	}
+	if cfg.runs(Manifests) {
+		n.manifests = manifests.New()
+	}
+	if cfg.runs(Keyring) {
+		n.keyrings = keyring.New()
+	}
+	if cfg.runs(Vault) {
+		n.vaults = vaultService.New()
+	}
+	if cfg.runs(Primitives) {
+		n.primitives = primitivesService.New()
+	}
+	for _, s := range []named{{Stats, n.stats}, {Manifests, n.manifests}, {Keyring, n.keyrings}, {Vault, n.vaults}, {Primitives, n.primitives}} {
+		if s.service == nil {
 			continue
 		}
-		delete(app, specs.ServiceKeyLiveness)
-		if readiness, ok := app[specs.ServiceKeyReadiness].(map[string]any); ok && readiness["kind"] == specs.ServiceReadinessKindFunction {
-			delete(app, specs.ServiceKeyReadiness)
+		t.Cleanup(func() { s.service.Close() })
+		if err := s.service.Start(t.Context(), h.as(s.name)); err != nil {
+			return n, factory, fmt.Errorf("starting %s: %w", s.name, err)
+		}
+		h.provide(s.name, s.service)
+	}
+	if n.keyrings != nil {
+		awaitRing(t, h)
+	}
+	if cfg.runs(Worker) {
+		t.Cleanup(func() { n.Service.Close() })
+		if err := n.Service.Start(t.Context(), h.as(Worker)); err != nil {
+			return n, factory, err
+		}
+		h.provide(Worker, n.Service)
+	}
+	return n, factory, nil
+}
+
+// awaitRing waits for the keyring on h to offer a ring, before a test seals anything.
+func awaitRing(t *testing.T, h *testHost) {
+	t.Helper()
+	nodes := secrets.OnHost(h.as("ring"))
+	t.Cleanup(func() { nodes.Close() })
+	require.Eventually(t, func() bool {
+		api, err := nodes.At(h.ID())
+		if err != nil {
+			return false
+		}
+		res, err := api.Rings(t.Context(), connect.NewRequest(&keyringv1.Empty{}))
+		return err == nil && len(res.Msg.GetRings()) > 0
+	}, 30*time.Second, 10*time.Millisecond, "the keyring never offered a ring")
+}
+
+// named is one service a test's node runs, under its name.
+type named struct {
+	name    string
+	service service.Service
+}
+
+// testHost is a node as the services on it see it.
+type testHost struct {
+	peer.Node
+	*service.Served
+	root string
+	now  func() time.Time
+	cfg  Config
+
+	mu      sync.Mutex
+	running []service.Running
+}
+
+func (h *testHost) provide(name string, s any) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.running = append(h.running, service.Running{Name: name, Service: s})
+}
+
+func (h *testHost) as(name string) service.Host { return hostAs{h, name} }
+
+func (h *testHost) Peer() peer.Node { return h.Node }
+func (h *testHost) Running() []service.Running {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return append([]service.Running(nil), h.running...)
+}
+func (h *testHost) Root() string   { return h.root }
+func (h *testHost) Cloud() string  { return "worker-test" }
+func (h *testHost) Region() string { return "" }
+func (h *testHost) Now() time.Time {
+	if h.now != nil {
+		return h.now()
+	}
+	return time.Now()
+}
+
+// hostAs is the host as the service named sees it: its own section, beside the
+// machine's container tier.
+type hostAs struct {
+	*testHost
+	name string
+}
+
+func (h hostAs) Config(into any) error {
+	if err := roundTrip(map[string]any{"container": h.cfg.Container}, into); err != nil {
+		return err
+	}
+	if section, ok := h.cfg.Sections[h.name]; ok {
+		return roundTrip(section, into)
+	}
+	if h.name == Worker {
+		return roundTrip(h.cfg.Worker, into)
+	}
+	return nil
+}
+
+func roundTrip(from, into any) error {
+	raw, err := yaml.Marshal(from)
+	if err != nil {
+		return err
+	}
+	return yaml.Unmarshal(raw, into)
+}
+
+// nodeBus is the node's bus.
+type nodeBus struct{ b *stream.Bus }
+
+func (b nodeBus) Bus() *stream.Bus { return b.b }
+
+// databases is the node's databases over a double.
+type databases struct{ f opensDatabases }
+
+func (d databases) Database(name string) (kvdb.Instance, error) { return d.f.New(nil, name, 0) }
+func (databases) Holding(context.Context, string) (bool, error) { return false, nil }
+func (databases) Paths(context.Context, string, int) ([]string, error) {
+	return nil, nil
+}
+
+// opensDatabases is what a test's database double does.
+type opensDatabases interface {
+	New(logger log.StandardLogger, path string, rebroadcastIntervalSec int) (kvdb.Instance, error)
+}
+
+// mockGroups opens a fresh group of one, in memory, for every namespace.
+type mockGroups struct{}
+
+func (mockGroups) Group(string, ...raft.Option) (raft.Cluster, error) {
+	return raft.NewMockCluster(), nil
+}
+
+// oneGroup answers every namespace with the same group.
+type oneGroup struct{ raft.Cluster }
+
+func (g oneGroup) Group(string, ...raft.Option) (raft.Cluster, error) { return g.Cluster, nil }
+
+// memFactory is a kvdb.Factory over maps: what matters here is that one is asked for
+// and used.
+type memFactory struct {
+	mu     sync.Mutex
+	opened []string
+	closed int
+	err    error
+
+	// byPath is one store per NAME, which is what a real factory gives: a database is
+	// named, and opening it twice is opening the same rows.
+	byPath map[string]*memKV
+}
+
+func (f *memFactory) New(_ log.StandardLogger, path string, _ int) (kvdb.Instance, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.err != nil {
+		return nil, f.err
+	}
+	f.opened = append(f.opened, path)
+	if f.byPath == nil {
+		f.byPath = map[string]*memKV{}
+	}
+	if held, ok := f.byPath[path]; ok {
+		return held, nil
+	}
+	db := &memKV{rows: map[string][]byte{}, factory: f}
+	f.byPath[path] = db
+	return db, nil
+}
+
+func (f *memFactory) counts() (opened []string, closed int) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return append([]string(nil), f.opened...), f.closed
+}
+
+type memKV struct {
+	kvdb.Instance
+	factory *memFactory
+
+	mu   sync.Mutex
+	rows map[string][]byte
+
+	// listErr is a store that answers reads but cannot scan.
+	listErr error
+}
+
+func (k *memKV) Get(_ context.Context, key string) ([]byte, error) {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	v, ok := k.rows[datastoreKey(key)]
+	if !ok {
+		return nil, ds.ErrNotFound
+	}
+	return v, nil
+}
+
+// List is a prefix scan answering whole keys, in the shape a real kvdb answers with.
+func (k *memKV) List(_ context.Context, prefix string) ([]string, error) {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	if k.listErr != nil {
+		return nil, k.listErr
+	}
+	at := datastoreKey(prefix)
+	var out []string
+	for key := range k.rows {
+		if strings.HasPrefix(key, at) {
+			out = append(out, key)
 		}
 	}
-	return flat
+	return out, nil
 }
 
-// countingManifests is manifests with a tally, so a test can say how many
-// times a whole compiled project crossed the wire.
-type countingManifests struct {
-	*manifests.State
-
-	mu       sync.Mutex
-	resolves int
-	objects  int
-	broken   bool
-}
-
-func (r *countingManifests) breakObjects(broken bool) {
-	r.mu.Lock()
-	r.broken = broken
-	r.mu.Unlock()
-}
-
-func (r *countingManifests) Resolve(ctx context.Context, project, environment string) (manifests.Pointer, error) {
-	r.mu.Lock()
-	r.resolves++
-	r.mu.Unlock()
-	return r.State.Resolve(ctx, project, environment)
-}
-
-func (r *countingManifests) Object(ctx context.Context, id manifests.ObjectID) ([]byte, error) {
-	r.mu.Lock()
-	r.objects++
-	broken := r.broken
-	r.mu.Unlock()
-	if broken {
-		return nil, errUnreachable
+// datastoreKey does what pkg/kvdb does to every key: make it absolute and path-clean
+// it, a prefix keeping its trailing separator.
+func datastoreKey(key string) string {
+	cleaned := path.Clean("/" + key)
+	if cleaned == "/" {
+		return "/"
 	}
-	return r.State.Object(ctx, id)
+	if strings.HasSuffix(key, "/") {
+		return cleaned + "/"
+	}
+	return cleaned
 }
 
-var errUnreachable = errors.New("manifests is unreachable")
-
-func (r *countingManifests) counts() (resolves, objects int) {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	return r.resolves, r.objects
+func (k *memKV) Put(_ context.Context, key string, v []byte) error {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	k.rows[datastoreKey(key)] = v
+	return nil
 }
 
-// fakeRuntime records what it was asked to start and answers with the spec, so
-// a test reads back exactly what the config produced.
-type fakeRuntime struct {
+func (k *memKV) Delete(_ context.Context, key string) error {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	at := datastoreKey(key)
+	if _, ok := k.rows[at]; !ok {
+		return ds.ErrNotFound
+	}
+	delete(k.rows, at)
+	return nil
+}
+
+// Batch applies its writes on Commit, all at once.
+func (k *memKV) Batch(context.Context) (kvdb.Batch, error) { return &memBatch{kv: k}, nil }
+
+type memBatch struct {
+	kv   *memKV
+	puts map[string][]byte
+	dels []string
+}
+
+func (b *memBatch) Put(key string, v []byte) error {
+	if b.puts == nil {
+		b.puts = map[string][]byte{}
+	}
+	b.puts[key] = v
+	return nil
+}
+
+func (b *memBatch) Delete(key string) error {
+	b.dels = append(b.dels, key)
+	return nil
+}
+
+func (b *memBatch) Commit() error {
+	b.kv.mu.Lock()
+	defer b.kv.mu.Unlock()
+	for key, v := range b.puts {
+		b.kv.rows[datastoreKey(key)] = v
+	}
+	for _, key := range b.dels {
+		delete(b.kv.rows, datastoreKey(key))
+	}
+	return nil
+}
+
+func (k *memKV) Close() {
+	k.factory.mu.Lock()
+	k.factory.closed++
+	k.factory.mu.Unlock()
+}
+
+var errTierStartsNothing = errors.New("tier: nothing is started in this test")
+
+// tier records what it was asked to start: what a worker's composition proves is that
+// the pool was built and handed over, not what a tier does with a spec.
+type tier struct {
 	name string
-
-	// shared points a second tier at the first one's record, so both tiers'
-	// starts land in one place.
-	shared *fakeRuntime
 
 	mu      sync.Mutex
 	started []invoke.Spec
 }
 
-func (r *fakeRuntime) Name() string { return r.name }
+func (t *tier) Name() string { return t.name }
 
-func (r *fakeRuntime) Start(_ context.Context, spec invoke.Spec) (invoke.Instance, error) {
-	sink := r
-	if r.shared != nil {
-		sink = r.shared
+func (t *tier) Start(context.Context, invoke.Spec) (invoke.Instance, error) {
+	return nil, errTierStartsNothing
+}
+
+// everythingBuilt answers that every resource was built, to "bafy" and its id.
+type everythingBuilt struct{}
+
+func (everythingBuilt) Artifact(_ context.Context, _, _, _, resource string) (string, error) {
+	return "bafy" + resource, nil
+}
+
+// overDouble is a worker built of nothing but databases opened from f.
+func overDouble(t *testing.T, f opensDatabases) *node {
+	t.Helper()
+	return &node{Service: &Service{dbs: databases{f}}}
+}
+
+// sees waits until a node's stats view shows name: what placement chooses from.
+func sees(t *testing.T, n *node, name string) {
+	t.Helper()
+	require.Eventually(t, func() bool {
+		return len(n.Stats().Route(name, time.Minute)) > 0
+	}, 30*time.Second, 100*time.Millisecond, "%s never appeared in the view", name)
+}
+
+// tierNames is what a worker's pool can run.
+func tierNames(n *node) []string {
+	var out []string
+	for _, rt := range n.Tiers() {
+		out = append(out, rt.Name())
 	}
-	sink.mu.Lock()
-	sink.started = append(sink.started, spec)
-	sink.mu.Unlock()
-	body, err := json.Marshal(spec)
-	if err != nil {
-		return nil, err
-	}
-	return &fakeInstance{spec: spec, body: body}, nil
-}
-
-func (r *fakeRuntime) specs() []invoke.Spec {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	return append([]invoke.Spec(nil), r.started...)
-}
-
-// fakeInstance answers with the spec it was started from, encoded once: a spec never
-// changes for an instance.
-type fakeInstance struct {
-	spec invoke.Spec
-	body []byte
-}
-
-func (i *fakeInstance) Serve(_ context.Context, req *invoke.Request) (*invoke.Response, error) {
-	return &invoke.Response{
-		Status:  200,
-		Headers: map[string][]string{"X-Path": {req.Path}},
-		Body:    i.body,
-	}, nil
-}
-
-func (i *fakeInstance) Close() error { return nil }
-
-// Dial stands in for a workload's listening socket, echoing what it is sent
-// uppercased. A real socket rather than net.Pipe, since the splice under test needs
-// half-close.
-func (i *fakeInstance) Dial(_ context.Context, port string) (net.Conn, error) {
-	if port == "nope" {
-		return nil, errors.New("no port by that name")
-	}
-
-	l, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		return nil, err
-	}
-	go func() {
-		defer l.Close()
-		c, err := l.Accept()
-		if err != nil {
-			return
-		}
-		defer c.Close()
-		if port == "greet" {
-			// Answers without waiting to be spoken to, which separates "the
-			// splice carries nothing" from "the splice never saw the EOF that
-			// makes this workload answer".
-			c.Write([]byte("HELLO"))
-			return
-		}
-		body, _ := io.ReadAll(c)
-		c.Write([]byte(strings.ToUpper(port + ":" + string(body))))
-	}()
-
-	return net.Dial("tcp", l.Addr().String())
-}
-
-// fakeClock is read on every resolve, from every core in a parallel benchmark, so a
-// read takes no lock.
-type fakeClock struct {
-	at atomic.Pointer[time.Time]
-}
-
-func (c *fakeClock) Now() time.Time {
-	return *c.at.Load()
-}
-
-func (c *fakeClock) advance(d time.Duration) {
-	for {
-		was := c.at.Load()
-		next := was.Add(d)
-		if c.at.CompareAndSwap(was, &next) {
-			return
-		}
-	}
-}
-
-func newFakeClock(at time.Time) *fakeClock {
-	c := &fakeClock{}
-	c.at.Store(&at)
-	return c
+	return out
 }

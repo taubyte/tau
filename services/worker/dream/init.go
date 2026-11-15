@@ -16,7 +16,7 @@ import (
 	"github.com/taubyte/tau/p2p/peer"
 	"github.com/taubyte/tau/pkg/invoke"
 	"github.com/taubyte/tau/services/manifests"
-	"github.com/taubyte/tau/services/worker"
+	"github.com/taubyte/tau/services/worker/engine"
 )
 
 // Start runs a worker on a new peer of m, on the tiers given, reading projects
@@ -45,9 +45,9 @@ func create(ctx context.Context, h host.Host, at libp2ppeer.ID, tiers []invoke.R
 		return nil, err
 	}
 
-	svc, err := worker.New(h, worker.Config{},
-		worker.WithManifests(&cloudManifests{host: h, at: at}),
-		worker.WithPool(pool))
+	svc, err := engine.New(h, engine.Config{},
+		engine.WithManifests(&cloudManifests{host: h, at: at}),
+		engine.WithPool(pool))
 	if err != nil {
 		pool.Close()
 		return nil, err
@@ -61,7 +61,7 @@ func create(ctx context.Context, h host.Host, at libp2ppeer.ID, tiers []invoke.R
 }
 
 type closer struct {
-	svc  *worker.Service
+	svc  *engine.Service
 	pool *invoke.Pool
 }
 

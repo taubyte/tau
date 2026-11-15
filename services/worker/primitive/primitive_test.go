@@ -12,7 +12,7 @@ import (
 	"github.com/taubyte/tau/pkg/invoke"
 	wasmtier "github.com/taubyte/tau/pkg/invoke/wasm"
 	primitives "github.com/taubyte/tau/services/primitives"
-	"github.com/taubyte/tau/services/worker"
+	"github.com/taubyte/tau/services/worker/engine"
 	"github.com/taubyte/tau/services/worker/primitive"
 )
 
@@ -280,19 +280,19 @@ func TestAReadCarriesTheCursorAndTheLimit(t *testing.T) {
 
 // holding is a Deployments double: the crons a worker resolved.
 type holding struct {
-	held  []worker.Schedule
+	held  []engine.Schedule
 	asked int
 }
 
-func (h *holding) Schedules(context.Context) []worker.Schedule {
+func (h *holding) Schedules(context.Context) []engine.Schedule {
 	h.asked++
 	return h.held
 }
 
 // aCron is one schedule with EVERY FIELD SET, so the translation below is
 // checked against the shape rather than against the fields somebody remembered.
-func aCron() worker.Schedule {
-	return worker.Schedule{
+func aCron() engine.Schedule {
+	return engine.Schedule{
 		Handle:    "shop/prod/QmNightly",
 		ID:        "QmNightly",
 		Name:      "nightly",
@@ -302,7 +302,7 @@ func aCron() worker.Schedule {
 		Timezone:  "Europe/Paris",
 		OnOverlap: "skip",
 		Jitter:    30 * time.Second,
-		Fires: []worker.Target{{
+		Fires: []engine.Target{{
 			Project:     "shop",
 			Environment: "prod",
 			Scope:       []string{"billing"},
@@ -315,7 +315,7 @@ func aCron() worker.Schedule {
 }
 
 func TestEveryFieldOfAScheduleCrosses(t *testing.T) {
-	got := primitive.Schedules(t.Context(), &holding{held: []worker.Schedule{aCron()}})
+	got := primitive.Schedules(t.Context(), &holding{held: []engine.Schedule{aCron()}})
 	require.Len(t, got, 1)
 
 	// THE ASSERTION IS OVER THE DESTINATION'S OWN FIELDS, so a field added to
@@ -341,7 +341,7 @@ func TestEveryFieldOfAScheduleCrosses(t *testing.T) {
 }
 
 func TestEveryFieldOfATargetCrosses(t *testing.T) {
-	got := primitive.Schedules(t.Context(), &holding{held: []worker.Schedule{aCron()}})
+	got := primitive.Schedules(t.Context(), &holding{held: []engine.Schedule{aCron()}})
 	require.Len(t, got[0].Fires, 1)
 
 	fired := reflect.ValueOf(got[0].Fires[0])
@@ -372,9 +372,9 @@ func TestAWorkerHoldingNoCronsAnswersEmpty(t *testing.T) {
 }
 
 func TestACronThatFiresNothingStillCrosses(t *testing.T) {
-	bare := worker.Schedule{Handle: "shop/prod/QmIdle", Name: "idle", Refused: "every edge was refused"}
+	bare := engine.Schedule{Handle: "shop/prod/QmIdle", Name: "idle", Refused: "every edge was refused"}
 
-	got := primitive.Schedules(t.Context(), &holding{held: []worker.Schedule{bare}})
+	got := primitive.Schedules(t.Context(), &holding{held: []engine.Schedule{bare}})
 	require.Len(t, got, 1)
 	require.Empty(t, got[0].Fires)
 	require.Empty(t, got[0].Starts)

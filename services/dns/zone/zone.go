@@ -12,7 +12,7 @@ import (
 	"github.com/taubyte/tau/pkg/invoke"
 	"github.com/taubyte/tau/pkg/specs"
 	"github.com/taubyte/tau/services/manifests"
-	"github.com/taubyte/tau/services/worker"
+	"github.com/taubyte/tau/services/worker/engine"
 )
 
 // Hosts maps a name somebody owns to the deployment that answers for it.
@@ -29,7 +29,7 @@ type Hosts interface {
 // reaching.
 type Projects interface {
 	At(ctx context.Context, at manifests.Deployment) (*specs.Project, manifests.Pointer, error)
-	Resolve(ctx context.Context, t worker.Target) (invoke.Spec, error)
+	Resolve(ctx context.Context, t engine.Target) (invoke.Spec, error)
 }
 
 // Guests instantiates a component and asks it one question.
@@ -132,7 +132,7 @@ func (z *Zones) Resolve(ctx context.Context, q invoke.Question) (*invoke.Resolut
 
 	// The resolver's own spec, resolved like any function. The asker is nobody: the
 	// zone's namespace arrives absolute (pkg/specs).
-	resolver, err := z.projects.Resolve(ctx, worker.Target{
+	resolver, err := z.projects.Resolve(ctx, engine.Target{
 		Project:     at.project,
 		Environment: at.environment,
 		Scope:       specs.ScopeOf(nil, at.zone.Resolver.Namespace),

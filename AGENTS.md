@@ -130,7 +130,7 @@ than the one under test**:
   the compiler materialises them from `DefaultWhen("type","queue")`, so the runtime
   always had them and the fixture under-stated the queue it claimed to test;
 - `implements` was empty, where the vocabulary defaults it to `handler` and
-  `services/worker/worker_test.go` asserts exactly that.
+  `services/worker/engine/worker_test.go` asserts exactly that.
 
 Neither was visible from the Go side. Both fell out of compiling the yaml once.
 
@@ -139,7 +139,7 @@ Neither was visible from the Go side. Both fell out of compiling the yaml once.
 A project that must **fail** to compile is the only way a missing check surfaces. Two
 validators are named in the schema's own comments as enforcing sync constraints and are
 **defined nowhere** — `checkSyncOps` (`definition.go:1317`, `:1500`, `:2321`,
-`services/worker/consume.go:171`) and `checkDeadLetterIsAQueue` (`definition.go:1499`).
+`services/worker/engine/consume.go:171`) and `checkDeadLetterIsAQueue` (`definition.go:1499`).
 Today `ops: [append]` on a queue compiles clean, and so does a `dead_letter` pointing at
 a log. Nothing noticed, because nothing ever asked the compiler to refuse.
 

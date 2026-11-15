@@ -10,7 +10,7 @@ import (
 	"github.com/taubyte/tau/services/manifests"
 	placements "github.com/taubyte/tau/services/placement"
 	statsService "github.com/taubyte/tau/services/stats"
-	"github.com/taubyte/tau/services/worker"
+	"github.com/taubyte/tau/services/worker/engine"
 )
 
 // Name is what a node's config runs dns under.
@@ -67,7 +67,7 @@ func (s *Service) Start(ctx context.Context, h service.Host) error {
 	// route and nothing an author wrote. Its component tier may be absent, and a zone
 	// naming a resolver it cannot run then answers nothing rather than answering that
 	// the name is gone.
-	beside, hasWorker := service.Local[workerBeside](h, worker.Protocol)
+	beside, hasWorker := service.Local[workerBeside](h, engine.Protocol)
 	if hasWorker {
 		z, err := zone.New(views, beside, beside.Guests())
 		if err != nil {

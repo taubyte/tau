@@ -12,7 +12,7 @@ import (
 	"github.com/taubyte/tau/pkg/specs"
 	"github.com/taubyte/tau/services/dns/zone"
 	"github.com/taubyte/tau/services/manifests"
-	"github.com/taubyte/tau/services/worker"
+	"github.com/taubyte/tau/services/worker/engine"
 )
 
 // The adapter over maps and counters, including the index answering for an apex whose
@@ -38,7 +38,7 @@ type held struct {
 	err      error
 	spec     invoke.Spec
 	specErr  error
-	targets  []worker.Target
+	targets  []engine.Target
 }
 
 func (h *held) At(_ context.Context, at manifests.Deployment) (*specs.Project, manifests.Pointer, error) {
@@ -52,7 +52,7 @@ func (h *held) At(_ context.Context, at manifests.Deployment) (*specs.Project, m
 	return p, manifests.Pointer{}, nil
 }
 
-func (h *held) Resolve(_ context.Context, t worker.Target) (invoke.Spec, error) {
+func (h *held) Resolve(_ context.Context, t engine.Target) (invoke.Spec, error) {
 	h.targets = append(h.targets, t)
 	return h.spec, h.specErr
 }
@@ -226,7 +226,7 @@ func TestTheResolverIsFoundAsAnyOtherFunction(t *testing.T) {
 	require.Equal(t, []string{"geo 60 IN A 203.0.113.9"}, got.Records)
 
 	require.Len(t, h.targets, 1)
-	require.Equal(t, worker.Target{
+	require.Equal(t, engine.Target{
 		Project: "shop", Environment: "prod",
 		Scope: []string{"billing", "dns"},
 		Kind:  "function", Name: "warren",

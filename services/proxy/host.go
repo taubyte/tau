@@ -11,7 +11,7 @@ import (
 	pkgstats "github.com/taubyte/tau/pkg/stats"
 	statsService "github.com/taubyte/tau/services/stats"
 	vaultService "github.com/taubyte/tau/services/vault"
-	"github.com/taubyte/tau/services/worker"
+	"github.com/taubyte/tau/services/worker/engine"
 	"github.com/taubyte/tau/services/worker/placement"
 )
 
@@ -26,7 +26,7 @@ var ErrNoWorker = errors.New("proxy: a proxy serves the deployments a worker hol
 // holder is the worker beside a proxy: the projects it holds and the proxies in them.
 type holder interface {
 	Projects
-	Proxies(ctx context.Context) []worker.Proxy
+	Proxies(ctx context.Context) []engine.Proxy
 }
 
 // hostConfig is what the proxy reads off its node: its own section and the cloud's zone.
@@ -44,7 +44,7 @@ func (s *Service) Start(ctx context.Context, h service.Host) error {
 		return err
 	}
 	cfg.Config.CloudFqdn = cfg.CloudFqdn
-	held, ok := service.Local[holder](h, worker.Protocol)
+	held, ok := service.Local[holder](h, engine.Protocol)
 	if !ok {
 		return ErrNoWorker
 	}

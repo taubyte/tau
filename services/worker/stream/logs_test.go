@@ -17,7 +17,7 @@ import (
 
 	"github.com/taubyte/tau/pkg/invoke"
 	"github.com/taubyte/tau/pkg/specs"
-	"github.com/taubyte/tau/services/worker"
+	"github.com/taubyte/tau/services/worker/engine"
 )
 
 // A real NATS server with JetStream in process, and franz-go's in-process Kafka
@@ -96,7 +96,7 @@ func marked(to *recorder, name string) map[string]int {
 func deliversToEverySubscriber(t *testing.T, settings map[string]string, secret string) {
 	to := &recorder{}
 	mailer, audit := subscriber("mailer", settings), subscriber("audit", settings)
-	subs := []worker.Subscriber{mailer, audit}
+	subs := []engine.Subscriber{mailer, audit}
 
 	// Two nodes holding the deployment, each running both subscribers' consumers.
 	node(t, to, secret).Reconcile(subs)
@@ -180,7 +180,7 @@ func TestAFailingSubscriberIsOfferedTheMessageAgain(t *testing.T) {
 		t.Run(tc.engine, func(t *testing.T) {
 			to := &recorder{}
 			settings := onLog(tc.engine, tc.host(t))
-			node(t, to, "tau:s3cret").Reconcile([]worker.Subscriber{subscriber("mailer", settings)})
+			node(t, to, "tau:s3cret").Reconcile([]engine.Subscriber{subscriber("mailer", settings)})
 			p, err := NewPublisher(subscribed{}, to, vault{secret: "tau:s3cret"})
 			require.NoError(t, err)
 			t.Cleanup(func() { p.Close() })
@@ -207,7 +207,7 @@ func TestAFailingSubscriberIsOfferedTheMessageAgain(t *testing.T) {
 
 func TestAKafkaMessageASubscriberNeverTakesIsPassedOver(t *testing.T) {
 	to := &recorder{failures: maxAttempts}
-	require.True(t, offer(t.Context(), subscriberHandler{invoker: to, to: &worker.Subscriber{}}, nil, "0-1"))
+	require.True(t, offer(t.Context(), subscriberHandler{invoker: to, to: &engine.Subscriber{}}, nil, "0-1"))
 	require.Len(t, to.received(), maxAttempts)
 }
 
@@ -215,7 +215,7 @@ func TestAnOfferEndsWithItsContext(t *testing.T) {
 	ctx, stop := contextFor(t, time.Second)
 	stop()
 	to := &recorder{failures: 1}
-	require.False(t, offer(ctx, subscriberHandler{invoker: to, to: &worker.Subscriber{}}, nil, "0-1"))
+	require.False(t, offer(ctx, subscriberHandler{invoker: to, to: &engine.Subscriber{}}, nil, "0-1"))
 }
 
 func TestReconcileStartsStopsAndRestarts(t *testing.T) {
@@ -224,12 +224,12 @@ func TestReconcileStartsStopsAndRestarts(t *testing.T) {
 
 	onNats := subscriber("mailer", onLog(specs.StreamEngineNats, host))
 	onSwarm := subscriber("audit", distributed())
-	s.Reconcile([]worker.Subscriber{onNats, onSwarm})
+	s.Reconcile([]engine.Subscriber{onNats, onSwarm})
 	require.Equal(t, 1, s.Running(), "the swarm's own engine has no consumer")
 
 	before := s.running[subscriptionKey(&onNats)]
 	moved := subscriber("mailer", onLog(specs.StreamEngineNats, host, specs.StreamKeyTls, specs.StreamTlsRequire))
-	s.Reconcile([]worker.Subscriber{moved})
+	s.Reconcile([]engine.Subscriber{moved})
 	require.Equal(t, 1, s.Running())
 	require.NotSame(t, before, s.running[subscriptionKey(&moved)], "a changed stream is a new consumer")
 	<-before.done
@@ -238,13 +238,13 @@ func TestReconcileStartsStopsAndRestarts(t *testing.T) {
 	require.Zero(t, s.Running())
 
 	require.NoError(t, s.Close())
-	s.Reconcile([]worker.Subscriber{onNats})
+	s.Reconcile([]engine.Subscriber{onNats})
 	require.Zero(t, s.Running(), "nothing starts once closed")
 }
 
 func TestAConsumerThatCannotDialKeepsTrying(t *testing.T) {
 	s := node(t, &recorder{}, "")
-	s.Reconcile([]worker.Subscriber{subscriber("mailer", onLog(specs.StreamEngineKafka, "127.0.0.1:1"))})
+	s.Reconcile([]engine.Subscriber{subscriber("mailer", onLog(specs.StreamEngineKafka, "127.0.0.1:1"))})
 	require.Equal(t, 1, s.Running(), "a missing secret is a failed dial, retried, not a dropped subscriber")
 }
 
@@ -334,7 +334,7 @@ func TestBackoffDoublesToACap(t *testing.T) {
 func TestAKafkaRebalanceDeliversNothingTwice(t *testing.T) {
 	to := &recorder{slow: 150 * time.Millisecond}
 	settings := onLog(specs.StreamEngineKafka, kafkaCluster(t))
-	mailer := []worker.Subscriber{subscriber("mailer", settings)}
+	mailer := []engine.Subscriber{subscriber("mailer", settings)}
 	node(t, to, "tau:s3cret").Reconcile(mailer)
 
 	p, err := NewPublisher(subscribed{}, to, vault{secret: "tau:s3cret"})
@@ -416,7 +416,7 @@ func TestARotatedCredentialIsLoggedInWithWithinARecheck(t *testing.T) {
 	require.NoError(t, err)
 	t.Cleanup(func() { subs.Close() })
 	subs.recheck = 100 * time.Millisecond
-	subs.Reconcile([]worker.Subscriber{mailer})
+	subs.Reconcile([]engine.Subscriber{mailer})
 
 	p, err := NewPublisher(subscribed{}, to, vault)
 	require.NoError(t, err)
@@ -483,7 +483,7 @@ func TestAKafkaConsumerRotatedMidStreamLosesAndRepeatsNothing(t *testing.T) {
 	require.NoError(t, err)
 	t.Cleanup(func() { subs.Close() })
 	subs.recheck = 100 * time.Millisecond
-	subs.Reconcile([]worker.Subscriber{subscriber("mailer", settings)})
+	subs.Reconcile([]engine.Subscriber{subscriber("mailer", settings)})
 
 	p, err := NewPublisher(subscribed{}, to, &rotating{secret: "tau:s3cret"})
 	require.NoError(t, err)

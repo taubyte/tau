@@ -12,13 +12,13 @@ import (
 
 	"github.com/taubyte/tau/pkg/invoke"
 	"github.com/taubyte/tau/pkg/specs"
-	"github.com/taubyte/tau/services/worker"
+	"github.com/taubyte/tau/services/worker/engine"
 )
 
 // subscribed is the worker's answer, fixed.
-type subscribed map[string][]worker.Subscriber
+type subscribed map[string][]engine.Subscriber
 
-func (s subscribed) SubscribersOf(_ context.Context, handle string) ([]worker.Subscriber, error) {
+func (s subscribed) SubscribersOf(_ context.Context, handle string) ([]engine.Subscriber, error) {
 	if subs, ok := s["error"]; ok && len(subs) == 0 {
 		return nil, errors.New("no such deployment")
 	}
@@ -105,8 +105,8 @@ func (v vault) Secret(_ context.Context, _, _, id string) (string, error) {
 
 const ordersHandle = "shop/prod/QmOrders"
 
-func subscriber(name string, settings map[string]string) worker.Subscriber {
-	return worker.Subscriber{
+func subscriber(name string, settings map[string]string) engine.Subscriber {
+	return engine.Subscriber{
 		Target: specs.Address{Project: "shop", Environment: "prod", Kind: "function", Name: name},
 		ID:     "Qm" + name,
 		Stream: invoke.Grant{Kind: "stream", Label: "orders", Handle: ordersHandle, Ops: []string{"subscribe"}, Settings: settings},
@@ -178,7 +178,7 @@ func TestAPublishTheWorkerCannotPlaceIsAnError(t *testing.T) {
 }
 
 func TestAPublishWaitsForRoomAndGivesUpWithItsCaller(t *testing.T) {
-	subs := make([]worker.Subscriber, pending+deliverers+1)
+	subs := make([]engine.Subscriber, pending+deliverers+1)
 	for i := range subs {
 		subs[i] = subscriber("mailer", distributed())
 	}

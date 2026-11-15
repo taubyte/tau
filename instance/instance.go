@@ -28,7 +28,7 @@ import (
 	statsService "github.com/taubyte/tau/services/stats"
 	vaultService "github.com/taubyte/tau/services/vault"
 	"github.com/taubyte/tau/services/worker"
-	workerHosted "github.com/taubyte/tau/services/worker/hosted"
+	"github.com/taubyte/tau/services/worker/engine"
 	"github.com/taubyte/tau/services/worker/stream"
 )
 
@@ -253,8 +253,8 @@ func (n *Instance) runningGateway() *gateway.Service {
 }
 
 // runningWorker is the worker this node runs, once started, or nil.
-func (n *Instance) runningWorker() *workerHosted.Service {
-	w, _ := service.Get[*workerHosted.Service](&added{node: n})
+func (n *Instance) runningWorker() *worker.Service {
+	w, _ := service.Get[*worker.Service](&added{node: n})
 	return w
 }
 
@@ -304,7 +304,7 @@ func (n *Instance) Services() []string { return append([]string(nil), n.cfg.Serv
 func (n *Instance) Manifests() manifests.Service { return n.register }
 
 // Worker is this node's worker once started, or nil.
-func (n *Instance) Worker() *worker.Service {
+func (n *Instance) Worker() *engine.Service {
 	if w := n.runningWorker(); w != nil {
 		return w.Worker()
 	}
@@ -313,7 +313,7 @@ func (n *Instance) Worker() *worker.Service {
 
 // Artifacts is where this node's worker looks a built resource's artifact up, once
 // started; nil before.
-func (n *Instance) Artifacts() worker.Artifacts {
+func (n *Instance) Artifacts() engine.Artifacts {
 	if w := n.runningWorker(); w != nil {
 		return w.Artifacts()
 	}
@@ -322,7 +322,7 @@ func (n *Instance) Artifacts() worker.Artifacts {
 
 // PLMArtifacts is what this node's worker reads a built resource's artifact from,
 // plm's records on this node, once started; nil before.
-func (n *Instance) PLMArtifacts() worker.Artifacts {
+func (n *Instance) PLMArtifacts() engine.Artifacts {
 	if w := n.runningWorker(); w != nil {
 		return w.PLMArtifacts()
 	}

@@ -11,7 +11,7 @@ import (
 	"github.com/taubyte/tau/pkg/invoke"
 	wasmtier "github.com/taubyte/tau/pkg/invoke/wasm"
 	primitives "github.com/taubyte/tau/services/primitives"
-	"github.com/taubyte/tau/services/worker"
+	"github.com/taubyte/tau/services/worker/engine"
 )
 
 // Seam is every surface this node reaches the primitives service through: the
@@ -115,7 +115,7 @@ func (b *Backing) Read(ctx context.Context, grant invoke.Grant, after string, li
 // would carry Invoke, Resolve, Transform, Route, Direct, Shape and Conn along
 // with it, none of which a schedule has any business reaching.
 type Deployments interface {
-	Schedules(ctx context.Context) []worker.Schedule
+	Schedules(ctx context.Context) []engine.Schedule
 }
 
 // Schedules is every cron in the deployments a worker holds, in the primitives

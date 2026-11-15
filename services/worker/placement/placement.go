@@ -22,7 +22,7 @@ import (
 	"github.com/taubyte/tau/pkg/invoke"
 	"github.com/taubyte/tau/pkg/specs"
 	placements "github.com/taubyte/tau/services/placement"
-	"github.com/taubyte/tau/services/worker"
+	"github.com/taubyte/tau/services/worker/engine"
 )
 
 // Advisor is the placement service as this package reads it: which workers can
@@ -57,7 +57,7 @@ type Transformer interface {
 // Conns is a local worker that can hand out a connection, which is what lets a
 // node reach its own workload without a stream to itself.
 type Conns interface {
-	Conn(ctx context.Context, t worker.Target, port string) (net.Conn, error)
+	Conn(ctx context.Context, t engine.Target, port string) (net.Conn, error)
 }
 
 // Routes is an Invoker that can also ask a router where a request goes.
@@ -151,13 +151,13 @@ type Workers struct {
 
 // Beside is the worker a node runs, as its discovery names it.
 type Beside interface {
-	Worker() *worker.Service
+	Worker() *engine.Service
 }
 
 // On is the workers as a service on h reaches them, chosen on placement's advice:
 // the worker on h's node directly, any other through a stream to it.
 func On(h service.Host, opts ...Option) (*Workers, error) {
-	if local, ok := service.Local[Beside](h, worker.Protocol); ok {
+	if local, ok := service.Local[Beside](h, engine.Protocol); ok {
 		opts = append([]Option{WithLocal(local.Worker())}, opts...)
 	}
 	advisor := placements.NewClient(h)
@@ -173,7 +173,7 @@ func On(h service.Host, opts ...Option) (*Workers, error) {
 // discovered is the workers discovery names to h.
 type discovered struct{ h service.Host }
 
-func (d discovered) Found() ([]libp2ppeer.ID, error) { return service.Found(d.h, worker.Protocol) }
+func (d discovered) Found() ([]libp2ppeer.ID, error) { return service.Found(d.h, engine.Protocol) }
 
 // New builds a router over a host, placement's advice, and the workers it falls
 // back to.
@@ -319,7 +319,7 @@ func (w *Workers) Conn(ctx context.Context, at specs.Address, port string) (net.
 		// A NODE THAT ANSWERED IS THE ANSWER, and `Opened` is what makes that
 		// knowable: a target that resolves nowhere resolves nowhere on every
 		// node, so only a node that could not REACH it is worth another try.
-		if !unreachable(err) && !errors.Is(err, worker.ErrUnreachableNode) {
+		if !unreachable(err) && !errors.Is(err, engine.ErrUnreachableNode) {
 			return nil, err
 		}
 		last = err
@@ -338,10 +338,10 @@ func (w *Workers) connectTo(ctx context.Context, id string, at specs.Address, po
 	}
 	if w.opts.local != nil && peerID == w.host.ID() {
 		if c, ok := w.opts.local.(Conns); ok {
-			return c.Conn(ctx, worker.Target(at), port)
+			return c.Conn(ctx, engine.Target(at), port)
 		}
 	}
-	return worker.DialWorkload(ctx, w.host, peerID, at, port)
+	return engine.DialWorkload(ctx, w.host, peerID, at, port)
 }
 
 // somewhere runs call against the warmest node that will take this address,
@@ -390,7 +390,7 @@ func (w *Workers) somewhere(ctx context.Context, at specs.Address, call func(Inv
 // whole compiled project over the wire. Where placement cannot be asked, every
 // worker discovery names, and this node's own.
 func (w *Workers) candidates(ctx context.Context, at specs.Address, dst []string) []string {
-	advice, err := w.advisor.Advise(ctx, worker.Descriptor.Name, placements.Deployment(at.Project, at.Environment))
+	advice, err := w.advisor.Advise(ctx, engine.Descriptor.Name, placements.Deployment(at.Project, at.Environment))
 	if err == nil && len(advice) > 0 {
 		for _, c := range advice {
 			dst = append(dst, c.Peer.String())
@@ -419,7 +419,7 @@ func (w *Workers) invokerFor(id string) (Invoker, error) {
 		return nil, errClosed
 	}
 	if held, ok := w.clients.Load(id); ok {
-		return held.(*worker.Client), nil
+		return held.(*engine.Client), nil
 	}
 
 	peerID, err := libp2ppeer.Decode(id)
@@ -437,10 +437,10 @@ func (w *Workers) invokerFor(id string) (Invoker, error) {
 		return nil, errClosed
 	}
 	if held, ok := w.clients.Load(id); ok {
-		return held.(*worker.Client), nil
+		return held.(*engine.Client), nil
 	}
 
-	c, err := worker.NewClient(w.host, peerID)
+	c, err := engine.NewClient(w.host, peerID)
 	if err != nil {
 		return nil, err
 	}
@@ -459,7 +459,7 @@ func (w *Workers) Close() error {
 		return nil
 	}
 	w.clients.Range(func(id, held any) bool {
-		held.(*worker.Client).Close()
+		held.(*engine.Client).Close()
 		w.clients.Delete(id)
 		return true
 	})
@@ -478,11 +478,11 @@ func (w *Workers) Close() error {
 // second is worth another node.
 func unreachable(err error) bool {
 	switch {
-	case errors.Is(err, worker.ErrNoTarget),
-		errors.Is(err, worker.ErrNoRuntime),
-		errors.Is(err, worker.ErrAmbiguous),
-		errors.Is(err, worker.ErrNoArtifact),
-		errors.Is(err, worker.ErrNoSecrets),
+	case errors.Is(err, engine.ErrNoTarget),
+		errors.Is(err, engine.ErrNoRuntime),
+		errors.Is(err, engine.ErrAmbiguous),
+		errors.Is(err, engine.ErrNoArtifact),
+		errors.Is(err, engine.ErrNoSecrets),
 		errors.Is(err, invoke.ErrNoRuntime):
 		// The deployment is missing a piece. Every node is missing it.
 		return false

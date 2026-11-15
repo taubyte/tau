@@ -14,7 +14,7 @@ import (
 	"github.com/taubyte/tau/p2p/peer/peertest"
 	"github.com/taubyte/tau/p2p/rpc"
 	statsService "github.com/taubyte/tau/services/stats"
-	"github.com/taubyte/tau/services/worker"
+	"github.com/taubyte/tau/services/worker/engine"
 )
 
 // node is what a proxy starts on: a peer, what runs beside it, and its section.
@@ -51,7 +51,7 @@ func newNode(t *testing.T, mn *peer.Mocknet, running ...any) *node {
 		case routes:
 			n.Serve(statsService.Protocol, beside)
 		case holding:
-			n.Serve(worker.Protocol, beside)
+			n.Serve(engine.Protocol, beside)
 		default:
 			n.running = append(n.running, service.Running{Service: r})
 		}
@@ -62,10 +62,10 @@ func newNode(t *testing.T, mn *peer.Mocknet, running ...any) *node {
 // holding is the worker beside a proxy: a project and the proxies in it.
 type holding struct {
 	projects
-	held []worker.Proxy
+	held []engine.Proxy
 }
 
-func (h holding) Proxies(context.Context) []worker.Proxy  { return h.held }
+func (h holding) Proxies(context.Context) []engine.Proxy  { return h.held }
 func (holding) Start(context.Context, service.Host) error { return nil }
 func (holding) Close() error                              { return nil }
 
@@ -78,7 +78,7 @@ func (routes) Close() error                                        { return nil 
 
 func TestAProxyStartsFromItsNodeAndServesWhatTheWorkerHolds(t *testing.T) {
 	mn := peertest.Net(t)
-	held := holding{projects: projects{p: compiled(t, servable())}, held: []worker.Proxy{{Project: "shop", Environment: "prod", Name: "pgwire"}}}
+	held := holding{projects: projects{p: compiled(t, servable())}, held: []engine.Proxy{{Project: "shop", Environment: "prod", Name: "pgwire"}}}
 	s := New()
 	t.Cleanup(func() { s.Close() })
 	require.NoError(t, s.Start(t.Context(), newNode(t, mn, held, routes{})))

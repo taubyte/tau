@@ -589,7 +589,7 @@ func TestAKvDatabaseAnswersFromANodeThatNeverTookTheWrite(t *testing.T) {
 	}, 60*time.Second, time.Second, "a value written on one node never reached another: %s", &lastSaid{&last})
 
 	// It answered from its own copy: Invoke runs the guest on this node's pool and
-	// never hands it on (services/worker/service.go), so holding the database means it
+	// never hands it on (services/worker/engine/service.go), so holding the database means it
 	// opened it.
 	require.Positive(t, reader.node.Database().Held(), "the reader answered without ever opening a copy")
 

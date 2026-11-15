@@ -14,14 +14,14 @@ import (
 	"github.com/taubyte/tau/pkg/invoke"
 	wasmtier "github.com/taubyte/tau/pkg/invoke/wasm"
 	"github.com/taubyte/tau/pkg/specs"
-	"github.com/taubyte/tau/services/worker"
+	"github.com/taubyte/tau/services/worker/engine"
 )
 
 var logger = log.Logger("tau.v2.stream")
 
 // Subscribers is who subscribes to a stream, as the worker resolved them.
 type Subscribers interface {
-	SubscribersOf(ctx context.Context, handle string) ([]worker.Subscriber, error)
+	SubscribersOf(ctx context.Context, handle string) ([]engine.Subscriber, error)
 }
 
 // Invoker runs a workload wherever placement puts it.
@@ -81,7 +81,7 @@ var _ wasmtier.Streams = (*Publisher)(nil)
 // delivery is one message for one subscriber. to points into a slice the worker
 // never changes once handed out.
 type delivery struct {
-	to      *worker.Subscriber
+	to      *engine.Subscriber
 	message []byte
 }
 
@@ -107,13 +107,13 @@ func NewPublisher(subscribers Subscribers, invoker Invoker, secrets Secrets) (*P
 }
 
 func (p *Publisher) Publish(ctx context.Context, grant invoke.Grant, message []byte) error {
-	switch engine := grant.Settings[specs.StreamKeyEngine]; engine {
+	switch on := grant.Settings[specs.StreamKeyEngine]; on {
 	case specs.StreamEngineDistributed:
 		return p.fanOut(ctx, grant.Handle, message)
 	case specs.StreamEngineKafka, specs.StreamEngineNats:
 		return p.logs.publish(ctx, grant, message)
 	default:
-		return fmt.Errorf("%w: %q", ErrUnknownEngine, engine)
+		return fmt.Errorf("%w: %q", ErrUnknownEngine, on)
 	}
 }
 
@@ -165,7 +165,7 @@ func (p *Publisher) deliver(ctx context.Context) {
 }
 
 // invokeSubscriber posts one message to one subscriber; anything but a 2xx is a failure.
-func invokeSubscriber(ctx context.Context, invoker Invoker, to *worker.Subscriber, message []byte, deliveryID string) error {
+func invokeSubscriber(ctx context.Context, invoker Invoker, to *engine.Subscriber, message []byte, deliveryID string) error {
 	runCtx, stop := context.WithTimeout(ctx, deliverWithin)
 	defer stop()
 

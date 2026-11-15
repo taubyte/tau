@@ -141,15 +141,15 @@ var readers = map[string][]string{
 
 	// services/worker resolves a target of every kind onto a grant, which is
 	// what carries an author's declarations to the tier that runs it.
-	"services/worker/resolve.go": everyKind,
+	"services/worker/engine/resolve.go": everyKind,
 	// unserved.go is resolve's arm for what a workload declares about itself:
 	// carried to the tier that honours it, or refused by name.
-	"services/worker/unserved.go": everyKind,
+	"services/worker/engine/unserved.go": everyKind,
 	// walk.go is what the worker holds: a service's floor, which it keeps running.
-	"services/worker/walk.go": {"service"},
+	"services/worker/engine/walk.go": {"service"},
 	// schedule.go is the cron arm of the same service.
-	"services/worker/schedule.go":  {"cron"},
-	"services/worker/subscribe.go": {"stream"},
+	"services/worker/engine/schedule.go":  {"cron"},
+	"services/worker/engine/subscribe.go": {"stream"},
 	// cache.go is the gateway's arm for what a route keeps of an answer.
 	"services/gateway/cache.go": {"gateway"},
 
@@ -197,7 +197,7 @@ var exposed = map[string][]string{
 	// struct out, and these two are what read it.
 	"zone": {"services/dns/zone/zone.go", "services/plm/deploy/deploy.go"},
 	// A workload runs its package, which the worker reads by its generated reader.
-	"package": {"services/worker/resolve.go", "services/worker/unserved.go", "services/plm/artifact/artifact.go"},
+	"package": {"services/worker/engine/resolve.go", "services/worker/engine/unserved.go", "services/plm/artifact/artifact.go"},
 }
 
 func TestEveryDeclaredAttributeIsReadBySomething(t *testing.T) {

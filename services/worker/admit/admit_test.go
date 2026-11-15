@@ -12,8 +12,8 @@ import (
 	"github.com/taubyte/tau/pkg/invoke"
 	wasmtier "github.com/taubyte/tau/pkg/invoke/wasm"
 	"github.com/taubyte/tau/pkg/specs"
-	"github.com/taubyte/tau/services/worker"
 	"github.com/taubyte/tau/services/worker/admit"
+	"github.com/taubyte/tau/services/worker/engine"
 )
 
 // The decision with all three collaborators faked: which of three answers a caller
@@ -135,20 +135,20 @@ type resolving struct {
 	err  error
 
 	mu      sync.Mutex
-	targets []worker.Target
+	targets []engine.Target
 }
 
-func (r *resolving) Resolve(_ context.Context, t worker.Target) (invoke.Spec, error) {
+func (r *resolving) Resolve(_ context.Context, t engine.Target) (invoke.Spec, error) {
 	r.mu.Lock()
 	r.targets = append(r.targets, t)
 	r.mu.Unlock()
 	return r.spec, r.err
 }
 
-func (r *resolving) asked() []worker.Target {
+func (r *resolving) asked() []engine.Target {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	return append([]worker.Target(nil), r.targets...)
+	return append([]engine.Target(nil), r.targets...)
 }
 
 // The paths the composer writes for an `instances:` block. They are spelled
@@ -285,7 +285,7 @@ func TestAdmittingInvokesTheValidator(t *testing.T) {
 	// THE VALIDATOR'S OWN SPEC, resolved like any other function — its own
 	// access block, its own limits, its own artifact.
 	require.Equal(t, []invoke.Spec{validatorSpec()}, answers.instantiated())
-	require.Equal(t, []worker.Target{{
+	require.Equal(t, []engine.Target{{
 		Project: "shop", Environment: "prod", Kind: "function", Name: "may_open",
 	}}, found.asked())
 }
@@ -607,7 +607,7 @@ func TestAGuardedRouteAsksTheFunctionItNames(t *testing.T) {
 	// THE GUARD'S OWN SPEC, resolved like any other function, and in the scope
 	// the route named — a guard found under the project root instead would be a
 	// different function with the same name.
-	require.Equal(t, []worker.Target{{
+	require.Equal(t, []engine.Target{{
 		Project: "shop", Environment: "prod", Scope: []string{"billing"},
 		Kind: "function", Name: "doorman",
 	}}, found.asked())

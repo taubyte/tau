@@ -8,7 +8,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/taubyte/tau/services/worker"
+	"github.com/taubyte/tau/services/worker/engine"
 )
 
 func TestAScheduleCarriesTheFiringBlockItsAuthorWrote(t *testing.T) {
@@ -22,7 +22,7 @@ func TestAScheduleCarriesTheFiringBlockItsAuthorWrote(t *testing.T) {
 	}, formingBudget, 250*time.Millisecond, "the node never came to serve the project")
 
 	// AND ONLY THEN are its schedules readable.
-	var held worker.Schedule
+	var held engine.Schedule
 	require.Eventually(t, func() bool {
 		for _, s := range r.node.Worker().Schedules(t.Context()) {
 			if s.Name == "nightly" {

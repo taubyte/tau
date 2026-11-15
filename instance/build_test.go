@@ -28,7 +28,7 @@ import (
 	"github.com/taubyte/tau/p2p/peer/peertest"
 	"github.com/taubyte/tau/pkg/stats"
 	"github.com/taubyte/tau/services/plm/jobs"
-	workerHosted "github.com/taubyte/tau/services/worker/hosted"
+	"github.com/taubyte/tau/services/worker"
 )
 
 func TestANodeRunsPLMAndTheBuilderTogetherWhenItsConfigSaysSo(t *testing.T) {
@@ -143,7 +143,7 @@ func TestAWorkerReadsBuildsRecordsOnItsOwnNode(t *testing.T) {
 	// NOTHING HAS BUILT THIS, read from the records this node holds, with no plm node
 	// asked.
 	_, err := compute.PLMArtifacts().Artifact(t.Context(), "shop", "prod", "function", "checkout")
-	require.ErrorIs(t, err, workerHosted.ErrNotBuilt)
+	require.ErrorIs(t, err, worker.ErrNotBuilt)
 }
 
 func TestTheRegionANodeReadsIsTheOneItsConfigNames(t *testing.T) {
@@ -191,7 +191,7 @@ func TestANodeReadsItsOwnBuild(t *testing.T) {
 	require.NoError(t, built.WaitForLeader(t.Context()))
 
 	_, err := n.PLMArtifacts().Artifact(t.Context(), "shop", "prod", "function", "QmNothing")
-	require.ErrorIs(t, err, workerHosted.ErrNotBuilt)
+	require.ErrorIs(t, err, worker.ErrNotBuilt)
 	require.NotEqual(t, connect.CodeNotFound, connect.CodeOf(err), "a site missing its artifact is broken, not unknown")
 	require.ErrorContains(t, err, "QmNothing")
 }

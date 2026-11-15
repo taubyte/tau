@@ -17,7 +17,7 @@ import (
 	"github.com/taubyte/tau/pkg/invoke"
 	"github.com/taubyte/tau/pkg/raft"
 	"github.com/taubyte/tau/services/manifests"
-	"github.com/taubyte/tau/services/worker"
+	"github.com/taubyte/tau/services/worker/engine"
 )
 
 // node is the instance primitives runs on: a peer, a directory, a section per
@@ -86,7 +86,7 @@ func TestPrimitivesRunsFromWhatItsInstanceGivesIt(t *testing.T) {
 	n.start(t, manifests.Descriptor.Name, reg)
 	_, err := reg.Local().Publish(ctx, manifests.Publication{Project: projectID, Environment: "prod", Revision: 1, Compiled: compiled()})
 	require.NoError(t, err)
-	n.Serve(worker.Protocol, workloadsOf{
+	n.Serve(engine.Protocol, workloadsOf{
 		of: func(context.Context) []Schedule { return nil },
 		serve: func(context.Context, Target, *invoke.Request) (*invoke.Response, error) {
 			return &invoke.Response{Status: 200}, nil

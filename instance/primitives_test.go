@@ -14,7 +14,7 @@ import (
 )
 
 // A node runs the primitives service when its config says, and its worker reaches one
-// on another node. What the worker sends and appends is services/worker/hosted's.
+// on another node. What the worker sends and appends is services/worker's.
 
 const (
 	primJobsID  = "QmVLDAzEjEbfBPuoyLPWnPMhKp8ceDXwGdmMKY5W3nZWfG"

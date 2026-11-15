@@ -19,7 +19,7 @@ import (
 	"github.com/taubyte/tau/pkg/specs"
 	"github.com/taubyte/tau/services/cm"
 	statsService "github.com/taubyte/tau/services/stats"
-	"github.com/taubyte/tau/services/worker"
+	"github.com/taubyte/tau/services/worker/engine"
 )
 
 // node is what a gateway starts on: a peer, what runs beside it, and its section.
@@ -77,7 +77,7 @@ func newNode(t *testing.T, mn *peer.Mocknet, running ...any) *node {
 		case routes:
 			n.Serve(statsService.Protocol, beside)
 		case workerBeside:
-			n.Serve(worker.Protocol, beside)
+			n.Serve(engine.Protocol, beside)
 		default:
 			n.running = append(n.running, service.Running{Service: r})
 		}

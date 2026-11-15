@@ -10,7 +10,7 @@ import (
 	"time"
 
 	"github.com/taubyte/tau/pkg/specs"
-	"github.com/taubyte/tau/services/worker"
+	"github.com/taubyte/tau/services/worker/engine"
 )
 
 // Subscriptions runs one consumer for each subscriber of a stream on a log, on every
@@ -45,8 +45,8 @@ func NewSubscriptions(invoker Invoker, secrets Secrets) (*Subscriptions, error) 
 
 // Reconcile starts a consumer for each subscriber on a log that has none, and stops
 // those whose subscriber is no longer listed or whose stream changed.
-func (s *Subscriptions) Reconcile(subs []worker.Subscriber) {
-	wanted := map[string]worker.Subscriber{}
+func (s *Subscriptions) Reconcile(subs []engine.Subscriber) {
+	wanted := map[string]engine.Subscriber{}
 	for _, sub := range subs {
 		if sub.Stream.Refused != "" || engines[sub.Stream.Settings[specs.StreamKeyEngine]] == nil {
 			continue
@@ -78,7 +78,7 @@ func (s *Subscriptions) Reconcile(subs []worker.Subscriber) {
 }
 
 // consume keeps one consumer going, dialling again after a failure, until stopped.
-func (s *Subscriptions) consume(ctx context.Context, sub worker.Subscriber, done chan<- struct{}) {
+func (s *Subscriptions) consume(ctx context.Context, sub engine.Subscriber, done chan<- struct{}) {
 	defer close(done)
 	to := subscriberHandler{invoker: s.invoker, to: &sub}
 	for {
@@ -103,7 +103,7 @@ var errRotated = errors.New("stream: credential rotated")
 
 // once runs one connection's consumer until it fails, or until its credential is
 // rotated: then it drains between messages and answers errRotated.
-func (s *Subscriptions) once(ctx context.Context, sub *worker.Subscriber, to handler) error {
+func (s *Subscriptions) once(ctx context.Context, sub *engine.Subscriber, to handler) error {
 	secret, err := credential(ctx, s.secrets, sub.Stream)
 	if err != nil {
 		return err
@@ -160,7 +160,7 @@ func (s *Subscriptions) Close() error {
 
 // subscriptionKey is one subscriber of one stream as it is declared now: a changed
 // host or credential is a different consumer.
-func subscriptionKey(sub *worker.Subscriber) string {
+func subscriptionKey(sub *engine.Subscriber) string {
 	t := sub.Target
 	parts := []string{t.Project, t.Environment, strings.Join(t.Scope, "/"), t.Kind, t.Name, sub.Path, sub.Stream.Label, sub.Stream.Handle}
 	for _, k := range slices.Sorted(maps.Keys(sub.Stream.Settings)) {
@@ -172,7 +172,7 @@ func subscriptionKey(sub *worker.Subscriber) string {
 // subscriberHandler invokes one subscriber with what its consumer took.
 type subscriberHandler struct {
 	invoker Invoker
-	to      *worker.Subscriber
+	to      *engine.Subscriber
 }
 
 func (h subscriberHandler) handle(ctx context.Context, message []byte, id string) error {

@@ -91,7 +91,7 @@ var (
 // tau's own engine for EVERY model, `sql` included. sql is not here because it
 // is not the swarm's store: it is a musql file per database, and the node
 // registers that engine into the registry its section's external engines are in
-// (services/worker/hosted/sql.go), which is where a workload's `sql` access is
+// (services/worker/sql.go), which is where a workload's `sql` access is
 // answered from.
 func TauBacked() []database.Type {
 	return []database.Type{database.KV, database.Document, database.Vector}

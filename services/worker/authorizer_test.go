@@ -1,156 +1,286 @@
 package worker
 
 import (
-	"encoding/json"
+	"context"
+	"errors"
+	"strings"
+	"sync"
 	"testing"
 
 	"github.com/stretchr/testify/require"
 
+	taupeer "github.com/taubyte/tau/p2p/peer"
+	"github.com/taubyte/tau/p2p/peer/peertest"
 	"github.com/taubyte/tau/pkg/invoke"
-	"github.com/taubyte/tau/pkg/specs"
+	wasmtier "github.com/taubyte/tau/pkg/invoke/wasm"
+	"github.com/taubyte/tau/services/manifests"
 )
 
-// Guard resolution against hand-built projects. The compiler already refuses a
-// guard that is not an authorizer (checks.go), so the fixture cannot carry these
-// cases; this tests the second line of defence, a compiled object not from tcc.
+// The three policy choices this file pins: an answer is kept per caller and target,
+// the key carries the caller's revision, and an undecided answer is not kept.
 
-const (
-	guardProject   = "QmTz6X9hTn18fpKxrnbE3BvmkZHy3r1mRyHzfXK3gVZLxR"
-	cacheOneID     = "QmPZ9gcCEpqKTo6aq61g2nXGUhM4iCL3ewB6LDXZCtioE1"
-	guardFuncID    = "QmPZ9gcCEpqKTo6aq61g2nXGUhM4iCL3ewB6LDXZCtioE2"
-	plainFuncID    = "QmPZ9gcCEpqKTo6aq61g2nXGUhM4iCL3ewB6LDXZCtioE3"
-	guardPackageID = "QmPZ9gcCEpqKTo6aq61g2nXGUhM4iCL3ewB6LDXZCtioE9"
-	nestedCache    = "QmPZ9gcCEpqKTo6aq61g2nXGUhM4iCL3ewB6LDXZCtioE4"
-	nestedNSID     = "QmNsp5gcCEpqKTo6aq61g2nXGUhM4iCL3ewB6LDXZCtioX"
-)
-
-// guardedProject is one cache guarded by `authorizer`, plus a second cache one
-// namespace down guarded by the SAME name with no namespace written — which is
-// what proves the walk goes outward from the target.
-func guardedProject(t *testing.T, guard map[string]any) *specs.Project {
-	t.Helper()
-
-	doc := map[string]any{
-		"object": map[string]any{
-			"id":   guardProject,
-			"name": "shop",
-			"function": map[string]any{
-				guardFuncID: map[string]any{
-					"name": "keeper", "implements": "authorizer",
-					"package":   map[string]any{"name": guardPackageID},
-					"execution": map[string]any{"call": "authorize", "memory": 8388608},
-				},
-				plainFuncID: map[string]any{
-					"name": "plain", "implements": "handler",
-					"package":   map[string]any{"name": guardPackageID},
-					"execution": map[string]any{"call": "handle", "memory": 8388608},
-				},
-			},
-			"package": map[string]any{
-				guardPackageID: map[string]any{"name": "code", "type": "wasm"},
-			},
-			"cache": map[string]any{
-				cacheOneID: map[string]any{
-					"name": "one", "size": 1000, "consensus": "crdt", "authorizer": guard,
-				},
-			},
-			"namespace": map[string]any{
-				nestedNSID: map[string]any{
-					"name": "local",
-					"cache": map[string]any{
-						nestedCache: map[string]any{
-							// No namespace written, so the guard must be found in the parent.
-							"name": "deep", "size": 1000, "consensus": "crdt",
-							"authorizer": map[string]any{"name": "keeper"},
-						},
-					},
-				},
-			},
-		},
-		"indexes": map[string]any{
-			"projects/" + guardProject + "/function/keeper/links": []any{
-				"branches/main/projects/" + guardProject + "/function/" + guardFuncID},
-			"projects/" + guardProject + "/function/plain/links": []any{
-				"branches/main/projects/" + guardProject + "/function/" + plainFuncID},
-			"projects/" + guardProject + "/cache/one/links": []any{
-				"branches/main/projects/" + guardProject + "/cache/" + cacheOneID},
-			"projects/" + guardProject + "/namespace/local/links": []any{
-				"branches/main/projects/" + guardProject + "/namespace/" + nestedNSID},
-			"projects/" + guardProject + "/namespace/" + nestedNSID + "/cache/deep/links": []any{
-				"branches/main/projects/" + guardProject + "/namespace/" + nestedNSID + "/cache/" + nestedCache},
+func guardedGrant() invoke.Grant {
+	return invoke.Grant{
+		Kind: "cache", Label: "orders", Handle: "shop/prod/QmOrders", Ops: []string{"get"},
+		Settings: map[string]string{
+			settingAuthorizer:      "keeper",
+			settingAuthorizerScope: "/shop",
 		},
 	}
-
-	raw, err := json.Marshal(doc)
-	require.NoError(t, err)
-	proj, err := specs.Load(raw)
-	require.NoError(t, err)
-	return proj
 }
 
-func guardOf(t *testing.T, proj *specs.Project, scope []string, name, id string) invoke.Grant {
+func caller(revision string) invoke.Spec {
+	return invoke.Spec{
+		Project: "shop", Environment: "prod", Kind: "function", Label: "checkout",
+		Scope: []string{"shop"}, Revision: revision,
+	}
+}
+
+// keyFor is what Ops builds, reproduced here so a test can seed the cache the
+// way a previous answer would have.
+func keyFor(spec invoke.Spec, grant invoke.Grant) string {
+	return strings.Join([]string{spec.Revision, spec.Kind, spec.Label, strings.Join(spec.Scope, "/"), grant.Handle}, "\x00")
+}
+
+func TestAKeptAnswerNeedsNoTier(t *testing.T) {
+	mn := peertest.Net(t)
+	n, _, _ := makeNode(t, mn, Config{Services: []string{Worker}})
+	n.decider = nil
+
+	a := &authorizers{node: n.Service}
+	grant := guardedGrant()
+	a.remember(keyFor(caller("r1"), grant), []string{"get", "put"})
+
+	ops, err := a.Ops(t.Context(), caller("r1"), grant, "get")
+	require.NoError(t, err)
+	require.Equal(t, []string{"get", "put"}, ops)
+}
+
+func TestANewRevisionIsANewQuestion(t *testing.T) {
+	mn := peertest.Net(t)
+	n, _, _ := makeNode(t, mn, Config{Services: []string{Worker}})
+	n.decider = nil
+
+	a := &authorizers{node: n.Service}
+	grant := guardedGrant()
+	a.remember(keyFor(caller("r1"), grant), []string{"get", "put"})
+
+	_, err := a.Ops(t.Context(), caller("r2"), grant, "get")
+	require.Error(t, err, "the old answer must not be reused for new code")
+	require.Contains(t, err.Error(), "cannot run one", "it fell through to asking")
+}
+
+func TestADifferentTargetIsADifferentQuestion(t *testing.T) {
+	mn := peertest.Net(t)
+	n, _, _ := makeNode(t, mn, Config{Services: []string{Worker}})
+
+	a := &authorizers{node: n.Service}
+	first := guardedGrant()
+	a.remember(keyFor(caller("r1"), first), []string{"get", "put", "delete"})
+
+	other := guardedGrant()
+	other.Handle = "shop/prod/QmSomethingElse"
+
+	_, err := a.Ops(t.Context(), caller("r1"), other, "get")
+	require.Error(t, err)
+}
+
+func TestANodeWithNoTierCannotAnswer(t *testing.T) {
+	mn := peertest.Net(t)
+	n, _, _ := makeNode(t, mn, Config{Services: []string{Worker}})
+
+	_, err := (&authorizers{node: n.Service}).Ops(t.Context(), caller("r1"), guardedGrant(), "get")
+	require.Error(t, err)
+	require.Contains(t, err.Error(), "keeper", "and names the guard it could not run")
+}
+
+func TestAGuardedHandleMustNameADeployment(t *testing.T) {
+	mn := peertest.Net(t)
+	n, _, _ := makeNode(t, mn, Config{Services: []string{Worker}})
+	a := &authorizers{node: n.Service}
+	a.node.decider = nil
+
+	grant := guardedGrant()
+	grant.Handle = "nonsense"
+
+	_, err := a.Ops(t.Context(), caller("r1"), grant, "get")
+	require.Error(t, err)
+}
+
+func TestTheInstanceIsReadOffTheHandle(t *testing.T) {
+	require.Equal(t, "room-42", instanceOf("shop/prod/QmChat/room-42"))
+	require.Empty(t, instanceOf("shop/prod/QmChat"), "a store that holds one has none")
+	require.Empty(t, instanceOf("nonsense"))
+}
+
+const validatorID = "QmSgvGwXHLPnCXKTPnbTZWpqAqLmv5qJpsKHYS8FfKCYPY"
+
+// withValidator is a project whose one function is the control a target names —
+// a store's instance validator, or a route's guard. It is the SAME function
+// either way, which is the property both of those resolve paths rest on.
+func withValidator() []byte {
+	return []byte(`{
+		"object": {
+			"id": "` + projectID + `",
+			"name": "shop",
+			"package": {
+				"` + codePackageID + `": {"name": "code", "type": "wasm"}
+			},
+			"function": {
+				"` + validatorID + `": {
+					"name": "may_open",
+					"execution": {"call": "handle", "memory": 33554432},
+					"package": {"name": "` + codePackageID + `"}
+				}
+			}
+		},
+		"indexes": {
+			"projects/` + projectID + `/package/code/links": [
+				"branches/main/projects/` + projectID + `/package/` + codePackageID + `"],
+			"projects/` + projectID + `/function/may_open/links": [
+				"branches/main/projects/` + projectID + `/function/` + validatorID + `"]
+		}
+	}`)
+}
+
+// guarding stands in for the component tier here the way services/worker/admit's own double
+// does for a validator: what a REAL guard does with a real question is
+// pkg/invoke/wasm's own test, and what this proves is the node's policy around it.
+type guarding struct {
+	decision wasmtier.Decision
+	err      error
+
+	mu    sync.Mutex
+	asked []wasmtier.Question
+	specs []string
+}
+
+func (g *guarding) Authorize(_ context.Context, spec invoke.Spec, q wasmtier.Question) (wasmtier.Decision, error) {
+	g.mu.Lock()
+	g.asked = append(g.asked, q)
+	g.specs = append(g.specs, spec.Name)
+	g.mu.Unlock()
+	return g.decision, g.err
+}
+
+func (g *guarding) Resolve(context.Context, invoke.Spec, invoke.Question) (*invoke.Resolution, error) {
+	return nil, errors.New("not asked here")
+}
+
+func (g *guarding) Admit(context.Context, invoke.Spec, wasmtier.Opening) (wasmtier.Verdict, error) {
+	return wasmtier.Verdict{}, errors.New("not asked here")
+}
+
+func (g *guarding) questions() []wasmtier.Question {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	return append([]wasmtier.Question(nil), g.asked...)
+}
+
+// guardingNode is a node holding the guard's project, with the tier's answer
+// faked. The guard is the same `may_open` function the admission fixture
+// publishes — a guard is resolved like any other function, which is the point.
+func guardingNode(t *testing.T, mn *taupeer.Mocknet, answers *guarding) (*node, *authorizers) {
 	t.Helper()
 
-	target, _, err := proj.Resource(scope, "cache", name)
+	n, _, _ := makeNode(t, mn, Config{Services: []string{Manifests, Worker, Stats}},
+		WithRuntimes(&answering{name: "wasm", status: 200}), prebuilt())
+	n.decider = answers
+
+	_, err := n.Manifests().Local().Publish(t.Context(), manifests.Publication{
+		Project: "shop", Environment: "prod", Revision: 1, Compiled: withValidator(),
+	})
 	require.NoError(t, err)
 
-	grant := invoke.Grant{Kind: "cache", Label: name, Ops: []string{"get"}}
-	guardedBy(proj, Target{Project: "shop", Environment: "prod"}, target, id, &grant)
-	return grant
+	return n, &authorizers{node: n.Service}
 }
 
-func TestAGuardResolvesToAnAuthorizer(t *testing.T) {
-	proj := guardedProject(t, map[string]any{"name": "keeper"})
-
-	grant := guardOf(t, proj, nil, "one", cacheOneID)
-	require.Empty(t, grant.Refused)
-	require.Equal(t, "keeper", grant.Settings["authorizer/name"])
-	require.Equal(t, "/", grant.Settings["authorizer/namespace"],
-		"the project root, stated rather than left empty for a reader to guess")
+// guardedBy is a grant whose target names a guard at the project root.
+func guardedBy(name string) invoke.Grant {
+	return invoke.Grant{
+		Kind: "cache", Label: "orders", Handle: "shop/prod/QmOrders/tenant-7",
+		Ops:      []string{"get", "put", "delete"},
+		Settings: map[string]string{settingAuthorizer: name},
+	}
 }
 
-func TestAnOmittedGuardNamespaceWalksOutFromTheTarget(t *testing.T) {
-	proj := guardedProject(t, map[string]any{"name": "keeper"})
+func TestTheGuardIsAskedAboutTheCallerAndTheTarget(t *testing.T) {
+	mn := peertest.Net(t)
+	answers := &guarding{decision: wasmtier.Decision{Granted: []string{"get"}}}
+	_, a := guardingNode(t, mn, answers)
 
-	grant := guardOf(t, proj, []string{"local"}, "deep", nestedCache)
-	require.Empty(t, grant.Refused, "the guard is in the parent and the walk goes outward")
-	require.Equal(t, "keeper", grant.Settings["authorizer/name"])
-	require.Equal(t, "/local", grant.Settings["authorizer/namespace"],
-		"where the walk STARTED, which is what the tier needs to resolve it again")
-}
-
-func TestAGuardThatImplementsTheHandlerIsRefused(t *testing.T) {
-	proj := guardedProject(t, map[string]any{"name": "plain"})
-
-	grant := guardOf(t, proj, nil, "one", cacheOneID)
-	require.Contains(t, grant.Refused, "plain")
-	require.Contains(t, grant.Refused, "rather than an authorizer")
-	require.False(t, grant.Allows("get"), "a refused grant allows nothing")
-	require.Empty(t, grant.Settings["authorizer/name"], "and carries no guard to be asked")
-}
-
-func TestAGuardThatResolvesToNothingIsRefused(t *testing.T) {
-	proj := guardedProject(t, map[string]any{"name": "ghost"})
-
-	grant := guardOf(t, proj, nil, "one", cacheOneID)
-	require.Contains(t, grant.Refused, "ghost")
-	require.False(t, grant.Allows("get"))
-}
-
-func TestAnUnguardedTargetCarriesNoGuard(t *testing.T) {
-	proj := guardedProject(t, nil)
-
-	grant := guardOf(t, proj, nil, "one", cacheOneID)
-	require.Empty(t, grant.Refused)
-	require.NotContains(t, grant.Settings, "authorizer/name")
-}
-
-func TestAGuardDoesNotOverwriteAnExistingRefusal(t *testing.T) {
-	proj := guardedProject(t, map[string]any{"name": "ghost"})
-	target, _, err := proj.Resource(nil, "cache", "one")
+	ops, err := a.Ops(t.Context(), caller("r1"), guardedBy("may_open"), "get")
 	require.NoError(t, err)
+	require.Equal(t, []string{"get"}, ops)
 
-	grant := invoke.Grant{Kind: "cache", Label: "one", Ops: []string{"get"}, Refused: "already unservable"}
-	guardedBy(proj, Target{Project: "shop", Environment: "prod"}, target, cacheOneID, &grant)
-	require.Equal(t, "already unservable", grant.Refused)
+	asked := answers.questions()
+	require.Len(t, asked, 1)
+	require.Equal(t, "checkout", asked[0].Who.Name, "who is asking")
+	require.Equal(t, "function", asked[0].Who.Kind)
+	require.Equal(t, "orders", asked[0].What.Label, "what the CALLER wrote in its access block")
+	require.Equal(t, "cache", asked[0].What.Kind)
+	require.Equal(t, "tenant-7", asked[0].What.Instance, "and which instance of it")
+	require.Equal(t, "get", asked[0].Op)
+
+	// AND THE ANSWER IS KEPT per caller and target, which is what keeps a wasm
+	// instantiation off a cache's hot path.
+	ops, err = a.Ops(t.Context(), caller("r1"), guardedBy("may_open"), "get")
+	require.NoError(t, err)
+	require.Equal(t, []string{"get"}, ops)
+	require.Len(t, answers.questions(), 1, "the second call was answered from the cache")
+}
+
+func TestAGuardThatDoesNotDecideIsNotKept(t *testing.T) {
+	mn := peertest.Net(t)
+	answers := &guarding{decision: wasmtier.Decision{Undecided: "the plan service did not answer"}}
+	_, a := guardingNode(t, mn, answers)
+
+	_, err := a.Ops(t.Context(), caller("r1"), guardedBy("may_open"), "get")
+	require.ErrorIs(t, err, wasmtier.ErrUndecided)
+	require.ErrorContains(t, err, "the plan service did not answer")
+
+	_, err = a.Ops(t.Context(), caller("r1"), guardedBy("may_open"), "get")
+	require.Error(t, err)
+	require.Len(t, answers.questions(), 2, "nothing was remembered, so it was asked again")
+}
+
+func TestAGuardThatFailsIsNotADecision(t *testing.T) {
+	mn := peertest.Net(t)
+	answers := &guarding{err: errors.New("the component trapped")}
+	_, a := guardingNode(t, mn, answers)
+
+	_, err := a.Ops(t.Context(), caller("r1"), guardedBy("may_open"), "get")
+	require.ErrorContains(t, err, "asking the authorizer")
+	require.ErrorContains(t, err, "the component trapped")
+}
+
+func TestAGuardThatIsNotInTheProjectIsReported(t *testing.T) {
+	mn := peertest.Net(t)
+	answers := &guarding{decision: wasmtier.Decision{Granted: []string{"get"}}}
+	_, a := guardingNode(t, mn, answers)
+
+	_, err := a.Ops(t.Context(), caller("r1"), guardedBy("nobody_wrote_this"), "get")
+	require.ErrorContains(t, err, "resolving the authorizer")
+	require.ErrorContains(t, err, "nobody_wrote_this")
+	require.Empty(t, answers.questions(), "nothing was asked, because there was nothing to ask")
+}
+
+func TestAnUnguardedGrantKeepsItsOwnOps(t *testing.T) {
+	mn := peertest.Net(t)
+	answers := &guarding{}
+	_, a := guardingNode(t, mn, answers)
+
+	grant := guardedBy("may_open")
+	delete(grant.Settings, settingAuthorizer)
+
+	ops, err := a.Ops(t.Context(), caller("r1"), grant, "get")
+	require.NoError(t, err)
+	require.Equal(t, []string{"get", "put", "delete"}, ops)
+	require.Empty(t, answers.questions())
+}
+
+// AuthorizeRequest is the third decision a tier makes. These doubles exist for
+// the other two, so it answers the way an absent guard would.
+func (*guarding) AuthorizeRequest(context.Context, invoke.Spec, *invoke.Request) (*invoke.Admission, error) {
+	return &invoke.Admission{Granted: []string{}}, nil
 }

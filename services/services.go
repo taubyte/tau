@@ -22,7 +22,7 @@ import (
 	statsService "github.com/taubyte/tau/services/stats"
 	"github.com/taubyte/tau/services/storage"
 	"github.com/taubyte/tau/services/vault"
-	workerHosted "github.com/taubyte/tau/services/worker/hosted"
+	"github.com/taubyte/tau/services/worker"
 )
 
 // shipped is one service tau ships: its name, its package's New, and the services it
@@ -63,7 +63,7 @@ func catalog() []shipped {
 		// The worker reads its section beside what it reaches through clients, and
 		// offers the gateway, the proxy and dns, which start after it, what they need
 		// of it.
-		{name: workerHosted.Name, new: func() service.Service { return workerHosted.New() }},
+		{name: worker.Name, new: func() service.Service { return worker.New() }},
 		// A gateway and a proxy reach their workloads on placement's advice; stats
 		// beside them keeps what they report.
 		{name: gateway.Descriptor.Name, new: func() service.Service { return gateway.New() }, needs: []string{statsService.Descriptor.Name}, public: true},

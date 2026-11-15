@@ -23,7 +23,7 @@ import (
 	"github.com/taubyte/tau/services/primitives"
 	proxy "github.com/taubyte/tau/services/proxy"
 	"github.com/taubyte/tau/services/vault"
-	workerHosted "github.com/taubyte/tau/services/worker/hosted"
+	"github.com/taubyte/tau/services/worker"
 	"gopkg.in/yaml.v3"
 )
 
@@ -59,8 +59,8 @@ var (
 	// VaultService keeps developers' secrets. See services/keyring and services/vault.
 	Keyring      = keyring.Descriptor.Name
 	VaultService = vault.Descriptor.Name
-	// Worker runs a project's workloads. See services/worker/hosted.
-	Worker = workerHosted.Name
+	// Worker runs a project's workloads. See services/worker.
+	Worker = worker.Name
 	// Placement knows where everything in its region runs. See services/placement.
 	Placement = placement.Descriptor.Name
 )
