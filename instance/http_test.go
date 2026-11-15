@@ -40,14 +40,14 @@ func served(t *testing.T, h http.Handler, host string) (int, string) {
 // The node's HTTP routes <name>.tau.<cloud> to the public service it runs under
 // that name, whatever the case, port or trailing dot, and nothing else to it.
 func TestTheNodesHTTPRoutesAServiceByItsHostName(t *testing.T) {
-	n := nodeRunning(service.Running{Name: "auth", Service: answering("auth")}, service.Running{Name: "store", Service: "not public"})
+	n := nodeRunning(service.Running{Name: service.Auth, Service: answering(service.Auth)}, service.Running{Name: "store", Service: "not public"})
 	h := n.Handler()
 	require.NotNil(t, h)
 
 	for _, host := range []string{"auth.tau.example.com", "AUTH.tau.Example.com:443", "auth.tau.example.com."} {
 		code, body := served(t, h, host)
 		require.Equal(t, http.StatusOK, code, host)
-		require.Equal(t, "auth", body, host)
+		require.Equal(t, service.Auth, body, host)
 	}
 	for _, host := range []string{"plm.tau.example.com", "store.tau.example.com", "auth.example.com", "x.auth.tau.example.com", "tau.example.com"} {
 		code, _ := served(t, h, host)
@@ -58,7 +58,7 @@ func TestTheNodesHTTPRoutesAServiceByItsHostName(t *testing.T) {
 // A handshake for <name>.tau.<cloud> is answered by the public service under that
 // name, and one for any other name by nothing on a node with no front.
 func TestAHandshakeForAServicesNameGoesToThatService(t *testing.T) {
-	n := nodeRunning(service.Running{Name: "auth", Service: answering("auth")})
+	n := nodeRunning(service.Running{Name: service.Auth, Service: answering(service.Auth)})
 	_, err := n.TLSConfig().GetCertificate(&tls.ClientHelloInfo{ServerName: "auth.tau.example.com"})
 	require.ErrorContains(t, err, "auth has no certificate")
 	_, err = n.TLSConfig().GetCertificate(&tls.ClientHelloInfo{ServerName: "elsewhere.example.com"})
@@ -72,9 +72,9 @@ func TestANodeWithNothingPublicHasNoHTTP(t *testing.T) {
 
 // A composer serving each public service on its own address finds them by name.
 func TestPublicsNamesEachPublicService(t *testing.T) {
-	n := nodeRunning(service.Running{Name: "auth", Service: answering("auth")}, service.Running{Service: answering("unnamed")}, service.Running{Name: "store", Service: "x"})
+	n := nodeRunning(service.Running{Name: service.Auth, Service: answering(service.Auth)}, service.Running{Service: answering("unnamed")}, service.Running{Name: "store", Service: "x"})
 	got := n.Publics()
 	require.Len(t, got, 1)
-	_, body := served(t, got["auth"], "anything")
-	require.Equal(t, "auth", body)
+	_, body := served(t, got[service.Auth], "anything")
+	require.Equal(t, service.Auth, body)
 }

@@ -14,6 +14,8 @@ import (
 	"sync"
 	"time"
 
+	"github.com/taubyte/tau/core/service"
+
 	"github.com/taubyte/tau/services/builder"
 
 	"github.com/taubyte/tau/services/plm/ingress"
@@ -281,19 +283,19 @@ func create(u *Cloud, m *mesh.Mesh, p peer.Node, cfg Config, index int, first ge
 		Region:    cfg.Region,
 	}
 	// A cloud is one developer's cloud, so sign-up is open.
-	nodeConfig.Sections = map[string]any{"auth": auth.Config{SignUp: auth.SignUpOpen}}
+	nodeConfig.Sections = map[string]any{service.Auth: auth.Config{SignUp: auth.SignUpOpen}}
 	// A development cloud serves declared zones unproven, takes a developer's build,
 	// and clones from its mirror.
-	nodeConfig.Sections["plm"] = ingress.Config{Uploads: uploads}
-	nodeConfig.Sections["builder"] = builder.Config{
+	nodeConfig.Sections[service.PLM] = ingress.Config{Uploads: uploads}
+	nodeConfig.Sections[service.Builder] = builder.Config{
 		Uploads: uploads, Mirror: "file://" + mirror, Domains: builder.Domains{Trusted: true},
 	}
 	if cfg.Configure != nil {
 		cfg.Configure(index, &nodeConfig)
 	}
-	if section, _ := nodeConfig.Sections["dns"].(dns.Config); section.Listen == "" {
+	if section, _ := nodeConfig.Sections[service.DNS].(dns.Config); section.Listen == "" {
 		section.Listen = "127.0.0.1:0"
-		nodeConfig.Sections["dns"] = section
+		nodeConfig.Sections[service.DNS] = section
 	}
 
 	// THE CLOUD'S OWN DIRECTORY, so a volume in a dream is a volume: a real

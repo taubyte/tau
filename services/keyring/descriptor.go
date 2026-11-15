@@ -14,6 +14,6 @@ const Namespace = "/tau/keyring/v1"
 
 // Descriptor states that the keyring answers other tau nodes only.
 var Descriptor = service.Descriptor{
-	Name:     "keyring",
+	Name:     service.Keyring,
 	Protocol: Protocol,
 }

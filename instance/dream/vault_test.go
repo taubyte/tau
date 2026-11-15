@@ -7,6 +7,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/taubyte/tau/core/service"
+
 	"connectrpc.com/connect"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -33,7 +35,7 @@ func setSecret(t *testing.T, n *nodeDream.Node, project, environment, name strin
 func TestAProjectsSecretIsKeptByTheVaultUnderAKeyTheKeyringHolds(t *testing.T) {
 	u, err := nodeDream.Start(t.Context(), t.Name(), nodeDream.Config{
 		Copies:   3,
-		Services: []string{cm.Name, "keyring", "vault"},
+		Services: []string{cm.Name, service.Keyring, service.Vault},
 	})
 	require.NoError(t, err)
 	t.Cleanup(u.Close)

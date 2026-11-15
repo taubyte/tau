@@ -10,6 +10,8 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/taubyte/tau/core/service"
+
 	storageService "github.com/taubyte/tau/services/storage"
 
 	"github.com/stretchr/testify/require"
@@ -42,7 +44,7 @@ func pickerWASM(t *testing.T) []byte {
 
 func TestAGatewayRoutedByAFunctionRunsRealComponents(t *testing.T) {
 	u, err := nodeDream.Start(t.Context(), t.Name(), nodeDream.Config{
-		Services: []string{"manifests", "worker", "stats", "gateway", storageService.Descriptor.Name, "plm", "builder", "auth"},
+		Services: []string{service.Manifests, service.Worker, service.Stats, service.Gateway, storageService.Descriptor.Name, service.PLM, service.Builder, service.Auth},
 	})
 	require.NoError(t, err)
 	defer u.Close()

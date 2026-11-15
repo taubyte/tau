@@ -8,7 +8,7 @@ import (
 )
 
 // Name is the service's name, in a node's service list and in discovery.
-const Name = "cm"
+const Name = service.CM
 
 // Protocol is the libp2p protocol the service answers on.
 var Protocol protocol.ID = settings.Protocol

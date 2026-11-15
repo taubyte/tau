@@ -17,6 +17,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/taubyte/tau/core/service"
+
 	"github.com/letsencrypt/pebble/v2/ca"
 	"github.com/letsencrypt/pebble/v2/db"
 	"github.com/letsencrypt/pebble/v2/va"
@@ -142,11 +144,11 @@ func issuing(t *testing.T, ca *pebble, cloud, root string, cfg cm.CertificateCon
 	}
 	return admit(t, File{
 		Node: instance.Config{
-			Services: []string{"manifests", "stats", "gateway", "dns", "keyring", "cm", "auth"},
+			Services: []string{service.Manifests, service.Stats, service.Gateway, service.DNS, service.Keyring, service.CM, service.Auth},
 			// THE CLOUD WHOSE SERVICES ZONE IS THE ZONE: auth answers auth.tau.<cloud>.
 			Cloud:     strings.TrimPrefix(cloud, "tau."),
 			CloudFqdn: cloud,
-			Sections:  map[string]any{"cm": cm.Config{Certificate: cfg}, "dns": dnsService.Config{Listen: "127.0.0.1:0"}},
+			Sections:  map[string]any{service.CM: cm.Config{Certificate: cfg}, service.DNS: dnsService.Config{Listen: "127.0.0.1:0"}},
 		},
 		Root:       root,
 		PrivateKey: base64.StdEncoding.EncodeToString(minted),

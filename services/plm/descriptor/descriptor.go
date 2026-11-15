@@ -30,8 +30,8 @@ const QueueDomain = "plm/queue"
 // plm nodes.
 // It is never part of running everything, and its queue is a raft group cm's
 // settings time.
-var PLM = service.Descriptor{Name: "plm", Protocol: Protocol, Public: true, OnlyNamed: true, Needs: []string{"cm"}}
+var PLM = service.Descriptor{Name: service.PLM, Protocol: Protocol, Public: true, OnlyNamed: true, Needs: []string{service.CM}}
 
 // Builder is the private service that runs builds, serving builder.proto behind
 // BuilderProtocol over p2p and facing nothing else.
-var Builder = service.Descriptor{Name: "builder", Protocol: BuilderProtocol}
+var Builder = service.Descriptor{Name: service.Builder, Protocol: BuilderProtocol}

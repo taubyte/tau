@@ -4,6 +4,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/taubyte/tau/core/service"
+
 	"github.com/stretchr/testify/require"
 
 	"github.com/taubyte/tau/p2p/peer/peertest"
@@ -25,7 +27,7 @@ func setOnceARing(t *testing.T, v *vault.Client, project, environment, name stri
 
 func TestTheDevelopersHalfWritesWhereTheRequestPathReads(t *testing.T) {
 	mn := peertest.Net(t)
-	n, _, _ := makeNode(t, mn, Config{Services: []string{"manifests", "worker", "stats", "keyring", "vault"}})
+	n, _, _ := makeNode(t, mn, Config{Services: []string{service.Manifests, service.Worker, service.Stats, service.Keyring, service.Vault}})
 	require.NoError(t, n.Start(t.Context()))
 	v := vaultOf(t, n)
 	setOnceARing(t, v, "shop", "prod", secretID, []byte("sk_live"))
@@ -54,8 +56,8 @@ func TestTheDevelopersHalfWritesWhereTheRequestPathReads(t *testing.T) {
 func TestTheWriteHalfGoesToWhicheverNodeHoldsTheVault(t *testing.T) {
 	mn := peertest.Net(t)
 	nodes, _ := fleet(t,
-		mn, Config{Services: []string{"manifests", "keyring", "vault", "stats"}},
-		Config{Services: []string{"worker", "stats"}},
+		mn, Config{Services: []string{service.Manifests, service.Keyring, service.Vault, service.Stats}},
+		Config{Services: []string{service.Worker, service.Stats}},
 	)
 	holder, frontend := nodes[0], nodes[1]
 
@@ -82,7 +84,7 @@ func TestTheWriteHalfGoesToWhicheverNodeHoldsTheVault(t *testing.T) {
 
 func TestAWriteWithNoVaultAnywhereIsRefused(t *testing.T) {
 	mn := peertest.Net(t)
-	n, _, _ := makeNode(t, mn, Config{Services: []string{"manifests"}})
+	n, _, _ := makeNode(t, mn, Config{Services: []string{service.Manifests}})
 	require.NoError(t, n.Start(t.Context()))
 
 	// This node runs no vault and finds no node running one, so the

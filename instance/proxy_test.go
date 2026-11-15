@@ -5,6 +5,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/taubyte/tau/core/service"
+
 	"github.com/stretchr/testify/require"
 
 	taupeer "github.com/taubyte/tau/p2p/peer"
@@ -73,12 +75,12 @@ func withProxy(change func(map[string]any)) []byte {
 func proxying(t *testing.T, mn *taupeer.Mocknet, compiled []byte) *composed {
 	t.Helper()
 
-	cfg := Config{Services: []string{"manifests", "worker", "stats", "proxy"}}
+	cfg := Config{Services: []string{service.Manifests, service.Worker, service.Stats, service.Proxy}}
 	cfg.CloudFqdn = "tau.example.io"
 
 	// A fast sweep, since the deployment is held after Start and the sweep is what is
 	// tested; with the default the first pass would race the hold.
-	cfg.Sections = map[string]any{"proxy": proxy.Config{Sweep: 20 * time.Millisecond}}
+	cfg.Sections = map[string]any{service.Proxy: proxy.Config{Sweep: 20 * time.Millisecond}}
 
 	n, _, _, nHas := makeNodeHas(t, mn, cfg)
 	require.NoError(t, n.Start(t.Context()))
@@ -132,14 +134,14 @@ func TestANodeDoesNotListenForAProxyItCannotServe(t *testing.T) {
 
 func TestAProxyWithoutAWorkerDoesNotStart(t *testing.T) {
 	mn := peertest.Net(t)
-	n, _, _ := makeNode(t, mn, Config{Services: []string{"manifests", "stats", "proxy"}})
+	n, _, _ := makeNode(t, mn, Config{Services: []string{service.Manifests, service.Stats, service.Proxy}})
 	require.ErrorIs(t, n.Start(t.Context()), proxy.ErrNoWorker)
 }
 
 func TestANodeNamingAProxyRunsTheStatsItIsPlacedFrom(t *testing.T) {
 	mn := peertest.Net(t)
-	n, _, _ := makeNode(t, mn, Config{Services: []string{"manifests", "worker", "proxy"}})
-	require.Contains(t, n.Services(), "stats")
+	n, _, _ := makeNode(t, mn, Config{Services: []string{service.Manifests, service.Worker, service.Proxy}})
+	require.Contains(t, n.Services(), service.Stats)
 }
 
 // proxyOf is the proxy n runs.

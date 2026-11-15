@@ -10,6 +10,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/taubyte/tau/core/service"
+
 	storageService "github.com/taubyte/tau/services/storage"
 
 	"github.com/stretchr/testify/require"
@@ -26,13 +28,13 @@ import (
 func TestACodePushIsWhatTheNextRequestRuns(t *testing.T) {
 	u, err := nodeDream.Start(t.Context(), t.Name(), nodeDream.Config{
 		Services: []string{
-			"manifests", "worker", "stats", "gateway", "database", "primitives",
-			storageService.Descriptor.Name, "plm", "builder", "auth",
+			service.Manifests, service.Worker, service.Stats, service.Gateway, service.Database, service.Primitives,
+			storageService.Descriptor.Name, service.PLM, service.Builder, service.Auth,
 		},
 		// A node may run the previous artifact for this long after a build, so the
 		// push is seen within it.
 		Configure: func(_ int, c *instance.Config) {
-			c.Sections["worker"] = engine.Config{PointerTTL: 100 * time.Millisecond}
+			c.Sections[service.Worker] = engine.Config{PointerTTL: 100 * time.Millisecond}
 		},
 	})
 	require.NoError(t, err)

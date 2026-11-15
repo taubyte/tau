@@ -8,6 +8,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/taubyte/tau/core/service"
+
 	"github.com/taubyte/tau/instance"
 	"github.com/taubyte/tau/services/builder"
 
@@ -64,7 +66,7 @@ func TestSignInAndCertificatesReachEveryNodeAndTheirSecretsOnlyTheBundle(t *test
 	assert.NilError(t, err)
 	for _, inst := range first.instances {
 		n := inst.file.Node
-		signIn, err := instance.SectionAs[auth.Config](n, "auth")
+		signIn, err := instance.SectionAs[auth.Config](n, service.Auth)
 		assert.NilError(t, err)
 		assert.Equal(t, signIn.Admin.Name, "root")
 		assert.Equal(t, signIn.SignUp, auth.SignUpOpen)
@@ -72,7 +74,7 @@ func TestSignInAndCertificatesReachEveryNodeAndTheirSecretsOnlyTheBundle(t *test
 		assert.DeepEqual(t, signIn.Forges, []auth.ForgeApp{{Host: "github.com", ClientID: "gh-id"}})
 		assert.DeepEqual(t, signIn.OIDC, []auth.OIDCProvider{{Name: "corp", Issuer: "https://id.test.com", ClientID: "corp-id", Scopes: []string{"email"}}})
 		assert.DeepEqual(t, n.Forges, []drivers.Forge{{Host: "github.com", Driver: "github"}, {Host: "git.test.com", Driver: "gitea"}})
-		certs, err := instance.SectionAs[cm.Config](n, "cm")
+		certs, err := instance.SectionAs[cm.Config](n, service.CM)
 		assert.NilError(t, err)
 		acme := certs.Certificate.ACME
 		assert.Assert(t, acme.Enabled)
@@ -80,10 +82,10 @@ func TestSignInAndCertificatesReachEveryNodeAndTheirSecretsOnlyTheBundle(t *test
 		assert.Equal(t, acme.Email, "ops@test.com")
 		assert.Equal(t, acme.EAB.KeyID, "k")
 		var built builder.Config
-		assert.NilError(t, n.Section("builder", &built))
+		assert.NilError(t, n.Section(service.Builder, &built))
 		assert.Assert(t, built.Domains.Trusted, "a trusted cloud's builder serves declared zones unproven")
 		var public ingress.Config
-		assert.NilError(t, n.Section("plm", &public))
+		assert.NilError(t, n.Section(service.PLM, &public))
 		assert.DeepEqual(t, public.Origins, []string{"https://console.test.com"})
 
 		raw, err := yaml.Marshal(inst.file)
@@ -231,7 +233,7 @@ func TestNoSignInOrCertificatesHandsOnlyTheGenesisKey(t *testing.T) {
 	assert.NilError(t, yaml.Unmarshal(raw, &handed))
 	assert.Assert(t, handed.Key != "")
 	assert.Equal(t, len(handed.Secrets), 0)
-	certs, err := instance.SectionAs[cm.Config](nodes.instances[0].file.Node, "cm")
+	certs, err := instance.SectionAs[cm.Config](nodes.instances[0].file.Node, service.CM)
 	assert.NilError(t, err)
 	assert.Assert(t, !certs.Certificate.ACME.Enabled)
 	assert.Assert(t, nodes.instances[0].file.Node.Forges == nil)
@@ -287,7 +289,7 @@ func TestACertificateNodeKnowsTheZone(t *testing.T) {
 	nodes, err := driveFor(p).nodesFor("host1")
 	assert.NilError(t, err)
 	f := nodes.instances[0].file
-	assert.DeepEqual(t, f.Node.Services, []string{"cm", "manifests", "stats"})
+	assert.DeepEqual(t, f.Node.Services, []string{service.CM, service.Manifests, service.Stats})
 	assert.Equal(t, f.Node.CloudFqdn, "gtest.com")
 	assert.Equal(t, f.HTTP, "", "a node running no public service serves no http")
 }
@@ -301,8 +303,8 @@ func TestANodeRunningAuthServesHTTP(t *testing.T) {
 	nodes, err := driveFor(p).nodesFor("host1")
 	assert.NilError(t, err)
 	f := nodes.instances[0].file
-	assert.Assert(t, slices.Contains(f.Node.Services, "auth"))
-	assert.Assert(t, !slices.Contains(f.Node.Services, "gateway"))
+	assert.Assert(t, slices.Contains(f.Node.Services, service.Auth))
+	assert.Assert(t, !slices.Contains(f.Node.Services, service.Gateway))
 	assert.Equal(t, f.HTTP, ":80")
 	assert.Equal(t, f.HTTPS, ":443")
 }
@@ -320,7 +322,7 @@ func TestConsoleOriginsAreTheCallbacksOrigins(t *testing.T) {
 }
 
 func TestSporeDriveOwnsTheBuildSections(t *testing.T) {
-	_, err := withBuild(map[string]any{"builder": map[string]any{}}, &cloudServices{trusted: true})
+	_, err := withBuild(map[string]any{service.Builder: map[string]any{}}, &cloudServices{trusted: true})
 	assert.ErrorContains(t, err, "builder")
 	kept, err := withBuild(map[string]any{"mail": 1}, &cloudServices{})
 	assert.NilError(t, err)

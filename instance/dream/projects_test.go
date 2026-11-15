@@ -6,6 +6,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/taubyte/tau/core/service"
+
 	"connectrpc.com/connect"
 	libp2ppeer "github.com/libp2p/go-libp2p/core/peer"
 	"github.com/stretchr/testify/require"
@@ -25,7 +27,7 @@ import (
 func TestTwoNodesRacingForOneProjectIdAgreeOnOneOwner(t *testing.T) {
 	u, err := nodeDream.Start(t.Context(), t.Name(), nodeDream.Config{
 		Copies:   2,
-		Services: []string{"stats", "auth"},
+		Services: []string{service.Stats, service.Auth},
 	})
 	require.NoError(t, err)
 	defer u.Close()

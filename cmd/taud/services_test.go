@@ -27,6 +27,21 @@ func TestADreamShipsWhatTaudShips(t *testing.T) {
 func TestAnUnnamedListRunsEveryServiceButPLM(t *testing.T) {
 	names := running()
 	require.Len(t, names, len(shipped())-1)
-	require.NotContains(t, names, "plm")
-	require.Equal(t, "keyring", names[0], "the keyring first: the others seal their keys under it")
+	require.NotContains(t, names, service.PLM)
+	require.Equal(t, service.Keyring, names[0], "the keyring first: the others seal their keys under it")
+}
+
+// Every service taud ships names itself with core's name for it, which is what
+// everything naming a service uses.
+func TestEveryShippedServiceIsNamedByCore(t *testing.T) {
+	core := []string{
+		service.Keyring, service.CM, service.Stats, service.Manifests, service.Placement, service.Vault,
+		service.Auth, service.Primitives, service.Database, service.Storage, service.Builder, service.Worker,
+		service.Gateway, service.Proxy, service.DNS, service.PLM,
+	}
+	var named []string
+	for _, d := range described(shipped()) {
+		named = append(named, d.Name)
+	}
+	require.ElementsMatch(t, core, named)
 }

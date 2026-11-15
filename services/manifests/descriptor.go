@@ -18,6 +18,6 @@ var Protocol = rpc.Protocol(manifestsv1connect.ManifestsServiceName)
 // the code this project runs" on the internet behind whatever authorization
 // this service does not have.
 var Descriptor = service.Descriptor{
-	Name:     "manifests",
+	Name:     service.Manifests,
 	Protocol: Protocol,
 }

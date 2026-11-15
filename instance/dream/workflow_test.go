@@ -7,6 +7,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/taubyte/tau/core/service"
+
 	storageService "github.com/taubyte/tau/services/storage"
 
 	"github.com/stretchr/testify/require"
@@ -23,7 +25,7 @@ import (
 
 func TestAWorkflowRunsEndToEnd(t *testing.T) {
 	u, err := nodeDream.Start(t.Context(), t.Name(), nodeDream.Config{
-		Services: []string{"manifests", "worker", "stats", "primitives", storageService.Descriptor.Name, "plm", "builder", "auth"},
+		Services: []string{service.Manifests, service.Worker, service.Stats, service.Primitives, storageService.Descriptor.Name, service.PLM, service.Builder, service.Auth},
 	})
 	require.NoError(t, err)
 	defer u.Close()

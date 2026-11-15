@@ -21,6 +21,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/taubyte/tau/core/service"
+
 	"github.com/stretchr/testify/assert"
 	"github.com/taubyte/tau/services/builder"
 	"github.com/taubyte/tau/services/cm"
@@ -169,12 +171,12 @@ func cloud(t *testing.T, f *fake.Served, configure func(*instance.Config)) (at, 
 		Configure: func(index int, c *instance.Config) {
 			c.CloudFqdn = e2eCloud
 			c.Forges = []drivers.Forge{{Host: f.Host(), Driver: drivers.GitHub, HostKeys: []string{f.HostKey()}, CA: f.CA()}}
-			c.SetSection("auth", admin(t, *c))
+			c.SetSection(service.Auth, admin(t, *c))
 			if configure != nil {
 				configure(c)
 			}
 			if index > 0 {
-				c.Services = []string{"stats", "plm"}
+				c.Services = []string{service.Stats, service.PLM}
 			}
 		},
 	})
@@ -782,11 +784,11 @@ func (s said) String() string { return *s.at }
 func TestTheDomainCorpusBuildsBothWays(t *testing.T) {
 	dns := cmtest.Serve(t)
 	u := signedIn(t, func(c *instance.Config) {
-		built := c.Sections["builder"].(builder.Config)
+		built := c.Sections[service.Builder].(builder.Config)
 		built.Domains.Trusted = false
-		c.Sections["builder"] = built
-		c.Services = append(dream.Running(dream.Shipped{}), "cm")
-		c.SetSection("cm", cm.Config{Resolver: dns.Addr})
+		c.Sections[service.Builder] = built
+		c.Services = append(dream.Running(dream.Shipped{}), service.CM)
+		c.SetSection(service.CM, cm.Config{Resolver: dns.Addr})
 	})
 
 	claim := func(t *testing.T, work, fqdn string) api.DomainClaim {

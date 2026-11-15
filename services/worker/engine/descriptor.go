@@ -14,6 +14,6 @@ var Protocol = rpc.Protocol(workerv1connect.WorkerServiceName)
 // arrive through a gateway, which matches routes and applies policy; a worker on
 // the internet would be a second door with none of that.
 var Descriptor = service.Descriptor{
-	Name:     "worker",
+	Name:     service.Worker,
 	Protocol: Protocol,
 }

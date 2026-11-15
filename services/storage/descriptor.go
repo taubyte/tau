@@ -12,7 +12,7 @@ var Protocol = rpc.Protocol(storagev1connect.StorageServiceName)
 // reaches it, and any peer inside may read and write any project's bytes, as for
 // manifests, secrets and database.
 var Descriptor = service.Descriptor{
-	Name:     "storage",
+	Name:     service.Storage,
 	Protocol: Protocol,
-	Needs:    []string{"cm"},
+	Needs:    []string{service.CM},
 }

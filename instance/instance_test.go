@@ -24,13 +24,13 @@ import (
 
 func TestANodeRunsWhatItWasToldTo(t *testing.T) {
 	mn := peertest.Net(t)
-	n, _, _, nHas := makeNodeHas(t, mn, Config{Services: []string{"manifests", "stats"}})
+	n, _, _, nHas := makeNodeHas(t, mn, Config{Services: []string{service.Manifests, service.Stats}})
 
-	require.Contains(t, n.Services(), "manifests")
-	require.Contains(t, n.Services(), "stats")
+	require.Contains(t, n.Services(), service.Manifests)
+	require.Contains(t, n.Services(), service.Stats)
 	require.Nil(t, nHas.worker.Worker())
 	require.Nil(t, n.Handler(), "it runs no gateway")
-	require.Equal(t, []string{"manifests", "stats"}, n.Services())
+	require.Equal(t, []string{service.Manifests, service.Stats}, n.Services())
 }
 
 func TestAnEmptyServiceListIsEveryService(t *testing.T) {
@@ -38,8 +38,8 @@ func TestAnEmptyServiceListIsEveryService(t *testing.T) {
 	n, _, _, nHas := makeNodeHas(t, mn, Config{})
 
 	require.ElementsMatch(t, handed(shipped()).running(), n.Services(), "and every service tau ships but build")
-	require.Contains(t, n.Services(), "manifests")
-	require.Contains(t, n.Services(), "stats")
+	require.Contains(t, n.Services(), service.Manifests)
+	require.Contains(t, n.Services(), service.Stats)
 	require.Nil(t, nHas.worker.Worker(), "the worker and the gateway run once the node starts")
 	require.Nil(t, n.Handler())
 	require.NoError(t, n.Start(t.Context()))
@@ -61,13 +61,13 @@ func TestEachServiceSaysWhatItCannotStartWithout(t *testing.T) {
 	require.ErrorIs(t, err, ErrNoPeer, "an instance does not mint its own identity")
 
 	// A GATEWAY ROUTES FROM STATS, so a node naming one runs stats beside it.
-	n, _, _ := makeNode(t, mn, Config{Services: []string{"gateway"}})
-	require.Contains(t, n.Services(), "stats")
+	n, _, _ := makeNode(t, mn, Config{Services: []string{service.Gateway}})
+	require.Contains(t, n.Services(), service.Stats)
 }
 
 func TestWhatWasBuiltIsClosed(t *testing.T) {
 	mn := peertest.Net(t)
-	n, _, factory := makeNode(t, mn, Config{Services: []string{"worker"}})
+	n, _, factory := makeNode(t, mn, Config{Services: []string{service.Worker}})
 	require.NoError(t, n.Start(t.Context()))
 
 	opened, closed := factory.counts()
@@ -86,7 +86,7 @@ func TestAHalfStartedNodeClosesWhatItMade(t *testing.T) {
 	// A cloud issuing certificates with no zone: the gateway fails at its start,
 	// after the worker has opened a database.
 	acme := cm.Config{Certificate: cm.CertificateConfig{ACME: certificate.ACME{Enabled: true}}}
-	n, _, factory := makeNode(t, mn, Config{Services: []string{"worker", "gateway"}, Sections: map[string]any{"cm": acme}})
+	n, _, factory := makeNode(t, mn, Config{Services: []string{service.Worker, service.Gateway}, Sections: map[string]any{service.CM: acme}})
 	require.ErrorIs(t, n.Start(t.Context()), cm.ErrNoZone)
 
 	opened, _ := factory.counts()
@@ -107,17 +107,17 @@ func TestStartIsOnce(t *testing.T) {
 
 func TestANodeReportsWhatItRuns(t *testing.T) {
 	mn := peertest.Net(t)
-	n, _, _, nHas := makeNodeHas(t, mn, Config{Services: []string{"manifests", "worker", "stats"}})
+	n, _, _, nHas := makeNodeHas(t, mn, Config{Services: []string{service.Manifests, service.Worker, service.Stats}})
 	require.NoError(t, n.Start(t.Context()))
 
 	snapshot := reported(t, nHas.stats, n, func(stats.Node) bool { return true })
 	require.True(t, snapshot.Ready)
 	require.NotEmpty(t, snapshot.Addresses, "a node nothing can dial is not routable")
 
-	for _, name := range []string{"manifests", "worker", "stats"} {
+	for _, name := range []string{service.Manifests, service.Worker, service.Stats} {
 		require.Contains(t, snapshot.Serving, name)
 	}
-	require.NotContains(t, snapshot.Serving, "gateway", "it does not run one")
+	require.NotContains(t, snapshot.Serving, service.Gateway, "it does not run one")
 
 	// SORTED, because pkg/stats matches a name with a binary search.
 	require.True(t, slices.IsSorted(snapshot.Serving), "%v", snapshot.Serving)
@@ -138,12 +138,12 @@ func TestAWorkerAdvertisesWhatItHolds(t *testing.T) {
 	_, err = nHas.worker.Worker().Resolve(t.Context(), workerTarget())
 	require.NoError(t, err)
 
-	reported(t, nHas.stats, n, func(row stats.Node) bool { return slices.Contains(row.Serving, "worker"+"/shop/prod") })
+	reported(t, nHas.stats, n, func(row stats.Node) bool { return slices.Contains(row.Serving, service.Worker+"/shop/prod") })
 }
 
 func TestALocalRegisterNeedsNoStream(t *testing.T) {
 	mn := peertest.Net(t)
-	n, _, _, nHas := makeNodeHas(t, mn, Config{Services: []string{"manifests", "worker", "stats"}})
+	n, _, _, nHas := makeNodeHas(t, mn, Config{Services: []string{service.Manifests, service.Worker, service.Stats}})
 	require.NoError(t, n.Start(t.Context()))
 
 	_, err := nHas.manifests.Local().Publish(t.Context(), manifests.Publication{
@@ -160,7 +160,7 @@ func TestALocalRegisterNeedsNoStream(t *testing.T) {
 
 func TestANodeWithNoRegisterSaysSo(t *testing.T) {
 	mn := peertest.Net(t)
-	n, _, _, nHas := makeNodeHas(t, mn, Config{Services: []string{"worker", "stats"}})
+	n, _, _, nHas := makeNodeHas(t, mn, Config{Services: []string{service.Worker, service.Stats}})
 	require.NoError(t, n.Start(t.Context()))
 
 	_, err := nHas.worker.Worker().Resolve(t.Context(), workerTarget())
@@ -171,7 +171,7 @@ func TestANodeWithNoRegisterSaysSo(t *testing.T) {
 func TestANodeThatFindsNoRegister(t *testing.T) {
 	mn := peertest.Net(t)
 	handed := ships()
-	n, err := New(mockPeer(t, mn), rooted(t, Config{Services: []string{"worker"}}), handed.all)
+	n, err := New(mockPeer(t, mn), rooted(t, Config{Services: []string{service.Worker}}), handed.all)
 	require.NoError(t, err)
 	t.Cleanup(func() { n.Close() })
 	require.NoError(t, n.Start(t.Context()))
@@ -222,7 +222,7 @@ func TestAWholeRequestPathOnOneNode(t *testing.T) {
 
 func TestADatabaseThatWillNotOpen(t *testing.T) {
 	mn := peertest.Net(t)
-	n, err := New(mockPeer(t, mn), rooted(t, Config{Services: []string{"worker"}}), shipped(), withKVDB(&memFactory{err: errors.New("the disk is full")}))
+	n, err := New(mockPeer(t, mn), rooted(t, Config{Services: []string{service.Worker}}), shipped(), withKVDB(&memFactory{err: errors.New("the disk is full")}))
 	require.NoError(t, err)
 	t.Cleanup(func() { n.Close() })
 	require.ErrorContains(t, n.Start(t.Context()), "disk is full")
@@ -230,13 +230,13 @@ func TestADatabaseThatWillNotOpen(t *testing.T) {
 
 func TestANodeServesHandshakesOnlyWithAFront(t *testing.T) {
 	mn := peertest.Net(t)
-	bare, _, _ := makeNode(t, mn, Config{Services: []string{"manifests"}})
-	require.NotContains(t, bare.Services(), "database", "a service the node does not run is not reached")
+	bare, _, _ := makeNode(t, mn, Config{Services: []string{service.Manifests}})
+	require.NotContains(t, bare.Services(), service.Database, "a service the node does not run is not reached")
 	require.Nil(t, bare.TLSConfig(), "no gateway, nothing to answer a handshake with")
 
-	full, _, _ := makeNode(t, mn, Config{Services: []string{"manifests", "stats", "keyring", "database", "gateway"}})
+	full, _, _ := makeNode(t, mn, Config{Services: []string{service.Manifests, service.Stats, service.Keyring, service.Database, service.Gateway}})
 	require.NoError(t, full.Start(t.Context()))
-	require.Contains(t, full.Services(), "database")
+	require.Contains(t, full.Services(), service.Database)
 	tlsConfig := full.TLSConfig()
 	require.NotNil(t, tlsConfig)
 	require.NotNil(t, tlsConfig.GetCertificate)
@@ -246,7 +246,7 @@ func TestANodeServesHandshakesOnlyWithAFront(t *testing.T) {
 func TestANodeWithNoRegisterReadsNoneOfItsAnswers(t *testing.T) {
 	mn := peertest.Net(t)
 	ctx := t.Context()
-	without, _, _ := makeNode(t, mn, Config{Services: []string{"stats"}})
+	without, _, _ := makeNode(t, mn, Config{Services: []string{service.Stats}})
 	require.NoError(t, without.Start(ctx))
 	s := manifests.ViewsOn(without.HostOf(""))
 	t.Cleanup(func() { s.Close() })
@@ -258,7 +258,7 @@ func TestANodeWithNoRegisterReadsNoneOfItsAnswers(t *testing.T) {
 
 func TestAGatewayServedOverTLSSaysSoInItsSection(t *testing.T) {
 	mn := peertest.Net(t)
-	n, _, _ := makeNode(t, mn, Config{Services: []string{"manifests", "stats", "gateway"}, Sections: map[string]any{"gateway": gateway.Config{TLS: true}}})
+	n, _, _ := makeNode(t, mn, Config{Services: []string{service.Manifests, service.Stats, service.Gateway}, Sections: map[string]any{service.Gateway: gateway.Config{TLS: true}}})
 	require.NoError(t, n.Start(t.Context()))
 	require.NotNil(t, n.TLSConfig())
 }

@@ -10,6 +10,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/taubyte/tau/core/service"
+
 	"connectrpc.com/connect"
 	gogit "github.com/go-git/go-git/v5"
 
@@ -30,16 +32,16 @@ const placementID = "QmPigwAetxyyVvHj453JLsLhrWNGV4mW9ZG9yvjd7kUmMk"
 // A PUSH IS BUILT THROUGH PLM, which hands it to a builder wherever one runs; either
 // way it ends deployed in manifests, cloned from a folder that is never written.
 func TestAPushIsBuiltWhereTheCloudBuilds(t *testing.T) {
-	shared := []string{"stats", "manifests", "auth", storageService.Descriptor.Name}
+	shared := []string{service.Stats, service.Manifests, service.Auth, storageService.Descriptor.Name}
 	for name, cfg := range map[string]nodeDream.Config{
 		// No exclusion: one node runs plm and the builder it hands runs to.
-		"plm and a builder on one node": {Services: append([]string{"plm", "builder"}, shared...)},
+		"plm and a builder on one node": {Services: append([]string{service.PLM, service.Builder}, shared...)},
 		// Manifests and storage on the plm node alone, so the one the builder
 		// publishes to is the one read.
 		"through the plm node": {Copies: 2, Configure: func(index int, c *instance.Config) {
-			c.Services = []string{"builder", "stats"}
+			c.Services = []string{service.Builder, service.Stats}
 			if index == 0 {
-				c.Services = append([]string{"plm"}, shared...)
+				c.Services = append([]string{service.PLM}, shared...)
 			}
 		}},
 	} {
@@ -76,7 +78,7 @@ func TestAPushIsBuiltWhereTheCloudBuilds(t *testing.T) {
 
 func TestAPushOfWhatTheMirrorDoesNotHoldFails(t *testing.T) {
 	ctx := t.Context()
-	u, err := nodeDream.Start(ctx, t.Name(), nodeDream.Config{Services: []string{"plm", "builder", "stats", "manifests", "auth", storageService.Descriptor.Name}})
+	u, err := nodeDream.Start(ctx, t.Name(), nodeDream.Config{Services: []string{service.PLM, service.Builder, service.Stats, service.Manifests, service.Auth, storageService.Descriptor.Name}})
 	require.NoError(t, err)
 	t.Cleanup(u.Close)
 
@@ -98,8 +100,8 @@ func TestAPushOfWhatTheMirrorDoesNotHoldFails(t *testing.T) {
 func TestAnUploadedBuildIsWhatTheFunctionRuns(t *testing.T) {
 	ctx := t.Context()
 	u, err := nodeDream.Start(ctx, t.Name(), nodeDream.Config{Services: []string{
-		"plm", "builder", "manifests", "auth", "worker", "stats", "gateway",
-		"database", "primitives", storageService.Descriptor.Name,
+		service.PLM, service.Builder, service.Manifests, service.Auth, service.Worker, service.Stats, service.Gateway,
+		service.Database, service.Primitives, storageService.Descriptor.Name,
 	}})
 	require.NoError(t, err)
 	t.Cleanup(u.Close)
@@ -123,7 +125,7 @@ func TestAnUploadedBuildIsWhatTheFunctionRuns(t *testing.T) {
 }
 
 func TestAnUploadNamingAPackageTheTreeDoesNotBuildIsRefused(t *testing.T) {
-	u, err := nodeDream.Start(t.Context(), t.Name(), nodeDream.Config{Services: []string{"builder", "stats"}})
+	u, err := nodeDream.Start(t.Context(), t.Name(), nodeDream.Config{Services: []string{service.Builder, service.Stats}})
 	require.NoError(t, err)
 	t.Cleanup(u.Close)
 	_, err = u.Upload("github.com/acme/wasm", "main", projectDir("with/function/wasm"), map[string]string{"nobody": "x"})
@@ -137,7 +139,7 @@ func TestAnUploadNamingAPackageTheTreeDoesNotBuildIsRefused(t *testing.T) {
 func TestACloudBuildsForAToolOverDreamService(t *testing.T) {
 	ctx := t.Context()
 	u, err := nodeDream.Start(ctx, t.Name(), nodeDream.Config{
-		Services:  []string{"plm", "builder", "stats", "manifests", "auth", storageService.Descriptor.Name},
+		Services:  []string{service.PLM, service.Builder, service.Stats, service.Manifests, service.Auth, storageService.Descriptor.Name},
 		Configure: func(_ int, c *instance.Config) { c.Region = "region-1" },
 		Listen:    "127.0.0.1:0",
 	})
@@ -174,17 +176,17 @@ func TestACloudBuildsForAToolOverDreamService(t *testing.T) {
 }
 
 func TestACloudThatCannotListenDoesNotStart(t *testing.T) {
-	_, err := nodeDream.Start(t.Context(), t.Name(), nodeDream.Config{Services: []string{"stats"}, Listen: "nowhere:at:all"})
+	_, err := nodeDream.Start(t.Context(), t.Name(), nodeDream.Config{Services: []string{service.Stats}, Listen: "nowhere:at:all"})
 	require.ErrorContains(t, err, "DreamService")
 
-	u, err := nodeDream.Start(t.Context(), t.Name()+"-quiet", nodeDream.Config{Services: []string{"stats"}})
+	u, err := nodeDream.Start(t.Context(), t.Name()+"-quiet", nodeDream.Config{Services: []string{service.Stats}})
 	require.NoError(t, err)
 	t.Cleanup(u.Close)
 	require.Nil(t, u.Addr(), "a cloud named no Listen answers nowhere")
 }
 
 func TestACommitIsTheFolderAsItIsNow(t *testing.T) {
-	u, err := nodeDream.Start(t.Context(), t.Name(), nodeDream.Config{Services: []string{"stats"}})
+	u, err := nodeDream.Start(t.Context(), t.Name(), nodeDream.Config{Services: []string{service.Stats}})
 	require.NoError(t, err)
 	t.Cleanup(u.Close)
 	require.Equal(t, strings.ToLower(t.Name()), u.Name(), "the cloud a cloud is, named as a cloud is")
@@ -222,7 +224,7 @@ func TestACommitIsTheFolderAsItIsNow(t *testing.T) {
 
 func TestACloudWithNothingThatBuildsSaysSo(t *testing.T) {
 	ctx := t.Context()
-	u, err := nodeDream.Start(ctx, t.Name(), nodeDream.Config{Services: []string{"stats"}})
+	u, err := nodeDream.Start(ctx, t.Name(), nodeDream.Config{Services: []string{service.Stats}})
 	require.NoError(t, err)
 	t.Cleanup(u.Close)
 
@@ -234,7 +236,7 @@ func TestACloudWithNothingThatBuildsSaysSo(t *testing.T) {
 }
 
 func TestACodeRepositoryNoProjectLinksIsNotUploaded(t *testing.T) {
-	u, err := nodeDream.Start(t.Context(), t.Name(), nodeDream.Config{Services: []string{"stats", "manifests", "auth"}})
+	u, err := nodeDream.Start(t.Context(), t.Name(), nodeDream.Config{Services: []string{service.Stats, service.Manifests, service.Auth}})
 	require.NoError(t, err)
 	t.Cleanup(u.Close)
 	_, err = u.Upload("github.com/acme/code", "main", t.TempDir(), nil)
@@ -242,7 +244,7 @@ func TestACodeRepositoryNoProjectLinksIsNotUploaded(t *testing.T) {
 }
 
 func TestAFolderHoldingALinkToNothingIsNotCommitted(t *testing.T) {
-	u, err := nodeDream.Start(t.Context(), t.Name(), nodeDream.Config{Services: []string{"stats"}})
+	u, err := nodeDream.Start(t.Context(), t.Name(), nodeDream.Config{Services: []string{service.Stats}})
 	require.NoError(t, err)
 	t.Cleanup(u.Close)
 
@@ -256,7 +258,7 @@ func TestAFolderHoldingALinkToNothingIsNotCommitted(t *testing.T) {
 }
 
 func TestABuildItsCallerGaveUpOnIsNotQueued(t *testing.T) {
-	u, err := nodeDream.Start(t.Context(), t.Name(), nodeDream.Config{Services: []string{"plm", "stats", "manifests"}})
+	u, err := nodeDream.Start(t.Context(), t.Name(), nodeDream.Config{Services: []string{service.PLM, service.Stats, service.Manifests}})
 	require.NoError(t, err)
 	t.Cleanup(u.Close)
 	gone, cancel := context.WithCancel(t.Context())
@@ -266,7 +268,7 @@ func TestABuildItsCallerGaveUpOnIsNotQueued(t *testing.T) {
 }
 
 func TestAMirrorRepositoryWithNoWorkingTreeTakesNoCommit(t *testing.T) {
-	u, err := nodeDream.Start(t.Context(), t.Name(), nodeDream.Config{Services: []string{"stats"}})
+	u, err := nodeDream.Start(t.Context(), t.Name(), nodeDream.Config{Services: []string{service.Stats}})
 	require.NoError(t, err)
 	t.Cleanup(u.Close)
 	_, err = gogit.PlainInit(filepath.Join(u.Mirror(), "github.com", "acme", "bare"), true)
@@ -276,7 +278,7 @@ func TestAMirrorRepositoryWithNoWorkingTreeTakesNoCommit(t *testing.T) {
 }
 
 func TestAClosedCloudBuildsNothing(t *testing.T) {
-	u, err := nodeDream.Start(t.Context(), t.Name(), nodeDream.Config{Services: []string{"stats"}})
+	u, err := nodeDream.Start(t.Context(), t.Name(), nodeDream.Config{Services: []string{service.Stats}})
 	require.NoError(t, err)
 	u.Close()
 	_, err = u.Build(t.Context(), nodeDream.Push{Repository: "github.com/acme/app", Ref: "refs/heads/main", Commit: "1111111111111111111111111111111111111111"})

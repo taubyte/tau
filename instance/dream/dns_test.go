@@ -9,6 +9,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/taubyte/tau/core/service"
+
 	"github.com/taubyte/tau/instance/dream"
 	storageService "github.com/taubyte/tau/services/storage"
 
@@ -65,7 +67,7 @@ func asking(t *testing.T, n *dream.Node) func(string, uint16) *dns.Msg {
 func dnsCloud(t *testing.T) func(string, uint16) *dns.Msg {
 	t.Helper()
 	r := deployServing(t, "with/dns", withDNSApex, warrenWASM(t), nil,
-		"manifests", "worker", "stats", "dns", storageService.Descriptor.Name)
+		service.Manifests, service.Worker, service.Stats, service.DNS, storageService.Descriptor.Name)
 	return asking(t, r.node)
 }
 

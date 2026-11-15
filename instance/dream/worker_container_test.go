@@ -9,6 +9,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/taubyte/tau/core/service"
+
 	"github.com/taubyte/tau/pkg/containers"
 
 	storageService "github.com/taubyte/tau/services/storage"
@@ -22,7 +24,7 @@ import (
 
 func TestAContainerWorkerRunsToCompletionPerInvocation(t *testing.T) {
 	u, err := nodeDream.Start(t.Context(), t.Name(), nodeDream.Config{
-		Services:  []string{"manifests", "worker", "stats", storageService.Descriptor.Name, "plm", "builder", "auth"},
+		Services:  []string{service.Manifests, service.Worker, service.Stats, storageService.Descriptor.Name, service.PLM, service.Builder, service.Auth},
 		Container: containers.Docker,
 	})
 	require.NoError(t, err)
@@ -72,7 +74,7 @@ func TestAContainerWorkerRunsToCompletionPerInvocation(t *testing.T) {
 
 func TestAContainerWorkerReadsItsSecretThroughTheHelper(t *testing.T) {
 	u, err := nodeDream.Start(t.Context(), t.Name(), nodeDream.Config{
-		Services:  []string{"manifests", "worker", "stats", "keyring", "vault", storageService.Descriptor.Name, "plm", "builder", "auth"},
+		Services:  []string{service.Manifests, service.Worker, service.Stats, service.Keyring, service.Vault, storageService.Descriptor.Name, service.PLM, service.Builder, service.Auth},
 		Container: containers.Docker,
 	})
 	require.NoError(t, err)

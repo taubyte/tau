@@ -7,6 +7,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/taubyte/tau/core/service"
+
 	"github.com/libp2p/go-libp2p/core/crypto"
 	"github.com/libp2p/go-libp2p/core/network"
 	libp2ppeer "github.com/libp2p/go-libp2p/core/peer"
@@ -48,7 +50,7 @@ func admitBy(t *testing.T, ca *sectls.CA, f File, validity time.Duration) File {
 
 func bare(t *testing.T) File {
 	return File{
-		Node:   instance.Config{Services: []string{"manifests", "stats"}, Cloud: "acme"},
+		Node:   instance.Config{Services: []string{service.Manifests, service.Stats}, Cloud: "acme"},
 		Root:   t.TempDir(),
 		Listen: []string{"/ip4/127.0.0.1/tcp/0"},
 	}

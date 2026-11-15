@@ -12,6 +12,6 @@ var Protocol = rpc.Protocol(vaultv1connect.VaultServiceName)
 // Descriptor states that the vault answers other tau nodes only: Get returns a
 // secret's value, so a public door would hand every secret out.
 var Descriptor = service.Descriptor{
-	Name:     "vault",
+	Name:     service.Vault,
 	Protocol: Protocol,
 }

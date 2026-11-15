@@ -117,7 +117,7 @@ func doors(t *testing.T, u *dream.Cloud, node, build int) at {
 		require.NotNil(t, a, "dream serves no door for %s", name)
 		return "http://" + a.String()
 	}
-	return at{auth: door(node, "auth"), plm: door(build, "plm")}
+	return at{auth: door(node, service.Auth), plm: door(build, service.PLM)}
 }
 
 // e2eCloud is the fleet's cloud fqdn.
@@ -143,9 +143,9 @@ func fleet(t *testing.T, f *fake.Served, opts ...instance.Option) (front at, oth
 		Configure: func(index int, c *instance.Config) {
 			c.CloudFqdn = e2eCloud
 			c.Forges = []drivers.Forge{{Host: f.Host(), Driver: drivers.GitHub, HostKeys: []string{f.HostKey()}, CA: f.CA()}}
-			c.SetSection("auth", admin(t, *c))
+			c.SetSection(service.Auth, admin(t, *c))
 			if index > 0 {
-				c.Services = []string{"stats", "plm"}
+				c.Services = []string{service.Stats, service.PLM}
 			}
 		},
 	})
@@ -156,7 +156,7 @@ func fleet(t *testing.T, f *fake.Served, opts ...instance.Option) (front at, oth
 	require.Eventually(t, func() bool {
 		for _, pid := range u.Pids()[1:] {
 			n, found := u.Node(pid)
-			if !found || len(service.Serving(n.HostOf("plm"), descriptor.Protocol)) != len(u.Pids())-2 {
+			if !found || len(service.Serving(n.HostOf(service.PLM), descriptor.Protocol)) != len(u.Pids())-2 {
 				return false
 			}
 		}
@@ -225,7 +225,7 @@ func TestTheCLIAgainstARealFleet(t *testing.T) {
 	wire := f.LastHookWire()
 	hooks := installed(t, f.Forge, configRepo)
 	require.Len(t, hooks, 1)
-	require.Equal(t, "https://"+"plm"+"."+e2eCloud+"/hook/"+linked.ProjectID, hooks[0].Callback)
+	require.Equal(t, "https://"+service.PLM+"."+e2eCloud+"/hook/"+linked.ProjectID, hooks[0].Callback)
 	require.True(t, f.LastDeployKeyReadOnly())
 
 	// A second repository joins the project on its own link.
@@ -437,7 +437,7 @@ func deployKeyPair(t *testing.T) (private, public string) {
 // admin is c's auth section with root its admin.
 func admin(t *testing.T, c instance.Config) auth.Config {
 	t.Helper()
-	a, err := instance.SectionAs[auth.Config](c, "auth")
+	a, err := instance.SectionAs[auth.Config](c, service.Auth)
 	require.NoError(t, err)
 	a.Admin = auth.Admin{Name: "root"}
 	return a

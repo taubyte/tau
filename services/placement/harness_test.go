@@ -65,7 +65,7 @@ type seenNodes struct {
 	nodes []stats.Node
 }
 
-func (s *seenNodes) Descriptor() service.Descriptor { return service.Descriptor{Name: "stats"} }
+func (s *seenNodes) Descriptor() service.Descriptor { return service.Descriptor{Name: service.Stats} }
 
 func (s *seenNodes) Start(context.Context, service.Host) error { return nil }
 func (s *seenNodes) Close() error                              { return nil }

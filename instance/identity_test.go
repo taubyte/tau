@@ -5,6 +5,8 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/taubyte/tau/core/service"
+
 	"github.com/taubyte/tau/pkg/forge/fake"
 
 	"connectrpc.com/connect"
@@ -33,7 +35,7 @@ type identityFor struct {
 	handed Host
 }
 
-func (identityFor) For() string { return "auth" }
+func (identityFor) For() string { return service.Auth }
 
 func (i *identityFor) Provide(h Host) (any, error) {
 	i.handed = h
@@ -48,7 +50,7 @@ func TestAComposedIdentityIsWhatAuthAnswersWith(t *testing.T) {
 	id := &linked{}
 	builds := &identityFor{id: id}
 	p := mockPeer(t, mn)
-	n, err := New(p, rooted(t, Config{Services: []string{"auth"}}), shipped(), withKVDB(&memFactory{}), WithProvider(builds))
+	n, err := New(p, rooted(t, Config{Services: []string{service.Auth}}), shipped(), withKVDB(&memFactory{}), WithProvider(builds))
 	require.NoError(t, err)
 	t.Cleanup(func() { n.Close() })
 	require.NoError(t, n.Start(t.Context()))
@@ -70,11 +72,11 @@ func TestAComposedIdentityIsWhatAuthAnswersWith(t *testing.T) {
 
 func TestWhatWithProviderRefuses(t *testing.T) {
 	mn := peertest.Net(t)
-	_, err := New(mockPeer(t, mn), rooted(t, Config{Services: []string{"stats"}}), shipped(), WithProvider(nil))
+	_, err := New(mockPeer(t, mn), rooted(t, Config{Services: []string{service.Stats}}), shipped(), WithProvider(nil))
 	require.Error(t, err)
 
 	unbuilt := &identityFor{}
-	_, err = New(mockPeer(t, mn), rooted(t, Config{Services: []string{"stats"}}), shipped(), WithProvider(unbuilt))
+	_, err = New(mockPeer(t, mn), rooted(t, Config{Services: []string{service.Stats}}), shipped(), WithProvider(unbuilt))
 	require.NoError(t, err, "a provider for a service the node does not run is not asked")
 	require.Nil(t, unbuilt.handed)
 
@@ -83,7 +85,7 @@ func TestWhatWithProviderRefuses(t *testing.T) {
 		"nothing": {},
 	} {
 		t.Run(name, func(t *testing.T) {
-			_, err := New(mockPeer(t, mn), rooted(t, Config{Services: []string{"auth"}}), shipped(), withKVDB(&memFactory{}), WithProvider(build))
+			_, err := New(mockPeer(t, mn), rooted(t, Config{Services: []string{service.Auth}}), shipped(), withKVDB(&memFactory{}), WithProvider(build))
 			require.Error(t, err)
 		})
 	}

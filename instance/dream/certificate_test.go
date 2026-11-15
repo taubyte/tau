@@ -15,6 +15,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/taubyte/tau/core/service"
+
 	"github.com/letsencrypt/pebble/v2/ca"
 	"github.com/letsencrypt/pebble/v2/db"
 	"github.com/letsencrypt/pebble/v2/va"
@@ -61,14 +63,14 @@ func TestEveryNodeEndsOnOneIssuanceOfAServiceName(t *testing.T) {
 		Copies: 3,
 		Configure: func(index int, c *instance.Config) {
 			c.CloudFqdn = cloud
-			c.SetSection("cm", cfg)
+			c.SetSection(service.CM, cfg)
 			switch index {
 			case 0, 1:
 				// PLM ON EVERY NODE, since a public service answers its own name: every
 				// node asks for the one name.
-				c.Services = append(nodeDream.Running(nodeDream.Shipped{}), "cm", "plm")
+				c.Services = append(nodeDream.Running(nodeDream.Shipped{}), service.CM, service.PLM)
 			default:
-				c.Services = []string{"stats", "plm"}
+				c.Services = []string{service.Stats, service.PLM}
 			}
 		},
 	})
@@ -93,7 +95,7 @@ func TestEveryNodeEndsOnOneIssuanceOfAServiceName(t *testing.T) {
 	h := front.Handler()
 	handler.Store(&h)
 
-	name := "plm" + "." + cloud
+	name := service.PLM + "." + cloud
 	for _, n := range nodes {
 		secure := n.TLSConfig()
 		require.NotNil(t, secure)

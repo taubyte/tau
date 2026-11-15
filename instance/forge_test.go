@@ -5,6 +5,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/taubyte/tau/core/service"
+
 	"github.com/taubyte/tau/pkg/forge/drivers"
 
 	"github.com/taubyte/tau/p2p/peer/peertest"
@@ -31,7 +33,7 @@ func TestAFrontendFollowsAForgesEventStream(t *testing.T) {
 
 	priv, pub := gittest.KeyPair(t)
 	n, _, _ := makeNode(t, mn, Config{
-		Services: []string{"stats", "plm"},
+		Services: []string{service.Stats, service.PLM},
 		Forges: []drivers.Forge{{
 			Host: "review.example.com", Driver: drivers.Gerrit,
 			Events:   &drivers.Events{Address: sshd.Addr().String(), User: "tau-bot", Key: priv},

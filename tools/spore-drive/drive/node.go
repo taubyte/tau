@@ -11,6 +11,8 @@ import (
 	"sort"
 	"time"
 
+	"github.com/taubyte/tau/core/service"
+
 	"github.com/ipfs/go-log/v2"
 	"github.com/libp2p/go-libp2p/core/crypto"
 
@@ -35,23 +37,23 @@ var logger = log.Logger("tau.spore-drive")
 // accounts is absent on purpose: it has no v2 counterpart in this tree, and is
 // reported as ignored.
 var v1Services = map[string][]string{
-	"auth":      {"auth", "keyring", "vault"},
-	"tns":       {"manifests"},
-	"seer":      {"stats", "dns"},
-	"substrate": {"worker", "gateway"},
-	"gateway":   {"gateway"},
-	"hoarder":   {"database", "primitives"},
-	"patrick":   {"plm"},
-	"monkey":    {"builder"},
+	"auth":      {service.Auth, service.Keyring, service.Vault},
+	"tns":       {service.Manifests},
+	"seer":      {service.Stats, service.DNS},
+	"substrate": {service.Worker, service.Gateway},
+	"gateway":   {service.Gateway},
+	"hoarder":   {service.Database, service.Primitives},
+	"patrick":   {service.PLM},
+	"monkey":    {service.Builder},
 }
 
-// tauShips is every service a v2 node can run, by the name each gives itself, and
-// whether clients reach it over HTTP, so a node running one serves HTTP (D111).
-// shipped_test.go holds it to the descriptors tau ships.
+// tauShips is every service a v2 node can run, and whether clients reach it over
+// HTTP, so a node running one serves HTTP (D111). shipped_test.go holds it to the
+// descriptors tau ships.
 var tauShips = map[string]bool{
-	"keyring": false, "cm": false, "stats": false, "manifests": false, "placement": false,
-	"vault": false, "auth": true, "primitives": false, "database": false, "storage": false,
-	"builder": false, "worker": false, "gateway": true, "proxy": false, "dns": false, "plm": true,
+	service.Keyring: false, service.CM: false, service.Stats: false, service.Manifests: false, service.Placement: false,
+	service.Vault: false, service.Auth: true, service.Primitives: false, service.Database: false, service.Storage: false,
+	service.Builder: false, service.Worker: false, service.Gateway: true, service.Proxy: false, service.DNS: false, service.PLM: true,
 }
 
 // public reports whether any of services is one clients reach over HTTP.
@@ -207,8 +209,8 @@ func (d *sporedrive) nodesFor(hostName string) (*hostNodes, error) {
 
 	// EVERY NODE RUNS STATS: its usage is what dns answers with and placement
 	// places by. Finding a node's services is p2p discovery's, not this.
-	if !slices.Contains(services, "stats") {
-		services = append(services, "stats")
+	if !slices.Contains(services, service.Stats) {
+		services = append(services, service.Stats)
 	}
 
 	ca, err := p.Cloud().P2P().CA().Load()
@@ -352,10 +354,10 @@ func (d *sporedrive) Nodes(hostName string) (*Nodes, error) {
 func withBuild(added map[string]any, cloud *cloudServices) (map[string]any, error) {
 	own := map[string]any{}
 	if origins := consoleOrigins(cloud.auth.Redirects); len(origins) > 0 {
-		own["plm"] = map[string]any{"origins": origins}
+		own[service.PLM] = map[string]any{"origins": origins}
 	}
 	if cloud.trusted {
-		own["builder"] = map[string]any{"domains": map[string]any{"trusted": true}}
+		own[service.Builder] = map[string]any{"domains": map[string]any{"trusted": true}}
 	}
 	if len(own) == 0 {
 		return added, nil
@@ -392,7 +394,7 @@ func consoleOrigins(redirects []string) []string {
 func cloudSections(sections map[string]any, cloud *cloudServices) map[string]any {
 	out := make(map[string]any, len(sections)+2)
 	maps.Copy(out, sections)
-	out["auth"] = cloud.auth
-	out["cm"] = cloud.cm
+	out[service.Auth] = cloud.auth
+	out[service.CM] = cloud.cm
 	return out
 }

@@ -16,6 +16,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/taubyte/tau/core/service"
+
 	"github.com/stretchr/testify/require"
 	"gopkg.in/yaml.v3"
 
@@ -96,9 +98,9 @@ func TestTheNodeTerminatesAGeneratedNameWithTheCloudsWildcard(t *testing.T) {
 
 	f := admit(t, File{
 		Node: instance.Config{
-			Services:  []string{"manifests", "stats", "gateway"},
+			Services:  []string{service.Manifests, service.Stats, service.Gateway},
 			CloudFqdn: cloud,
-			Sections:  map[string]any{"gateway": gateway.Config{Wildcard: wildcard}},
+			Sections:  map[string]any{service.Gateway: gateway.Config{Wildcard: wildcard}},
 		},
 		Root:   t.TempDir(),
 		Listen: []string{"/ip4/127.0.0.1/tcp/0"},
@@ -146,7 +148,7 @@ func TestTheHTTPSAddressIsInTheFile(t *testing.T) {
 
 func TestAnHTTPSAddressAlreadyTakenIsAnError(t *testing.T) {
 	first, err := Start(t.Context(), admit(t, File{
-		Node:   instance.Config{Services: []string{"manifests", "stats", "gateway"}},
+		Node:   instance.Config{Services: []string{service.Manifests, service.Stats, service.Gateway}},
 		Root:   t.TempDir(),
 		Listen: []string{"/ip4/127.0.0.1/tcp/0"},
 		HTTPS:  "127.0.0.1:0",
@@ -156,7 +158,7 @@ func TestAnHTTPSAddressAlreadyTakenIsAnError(t *testing.T) {
 	require.Empty(t, first.Address(), "no clear listener was asked for")
 
 	_, err = Start(t.Context(), admit(t, File{
-		Node:   instance.Config{Services: []string{"manifests", "stats", "gateway"}},
+		Node:   instance.Config{Services: []string{service.Manifests, service.Stats, service.Gateway}},
 		Root:   t.TempDir(),
 		Listen: []string{"/ip4/127.0.0.1/tcp/0"},
 		HTTPS:  first.SecureAddress(),
@@ -171,14 +173,14 @@ func TestATerminatingNodeTellsItsGatewayAndKeepsItsSection(t *testing.T) {
 	told, err := servedOverTLS(cfg)
 	require.NoError(t, err)
 	var section gateway.Config
-	require.NoError(t, told.Section("gateway", &section))
+	require.NoError(t, told.Section(service.Gateway, &section))
 	require.True(t, section.TLS)
 	require.Equal(t, int64(1024), section.MaxBody, "what the operator wrote is kept")
-	require.Equal(t, map[string]any{"maxbody": 1024}, cfg.Sections["gateway"], "and the file's own config is not changed")
+	require.Equal(t, map[string]any{"maxbody": 1024}, cfg.Sections[service.Gateway], "and the file's own config is not changed")
 
 	none, err := servedOverTLS(instance.Config{})
 	require.NoError(t, err)
 	var fresh gateway.Config
-	require.NoError(t, none.Section("gateway", &fresh))
+	require.NoError(t, none.Section(service.Gateway, &fresh))
 	require.True(t, fresh.TLS, "a node whose file names no gateway section gets one")
 }

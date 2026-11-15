@@ -11,6 +11,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/taubyte/tau/core/service"
+
 	libp2ppeer "github.com/libp2p/go-libp2p/core/peer"
 	"github.com/stretchr/testify/require"
 
@@ -63,10 +65,10 @@ func TestACustomDomainDeploysOnlyOnceProven(t *testing.T) {
 	zone := cmtest.Serve(t)
 	u, err := nodeDream.Start(t.Context(), t.Name(), nodeDream.Config{
 		Copies:   2,
-		Services: []string{"stats", "keyring", "cm"},
+		Services: []string{service.Stats, service.Keyring, service.CM},
 		Configure: func(_ int, c *instance.Config) {
 			c.CloudFqdn = "tau.dream.test"
-			c.SetSection("cm", cm.Config{Resolver: zone.Addr})
+			c.SetSection(service.CM, cm.Config{Resolver: zone.Addr})
 		},
 	})
 	require.NoError(t, err)

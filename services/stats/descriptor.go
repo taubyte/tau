@@ -10,7 +10,7 @@ import (
 
 // Descriptor is the role a node runs this as. It serves no RPC: what it knows
 // arrives over the bus.
-var Descriptor = service.Descriptor{Name: "stats", Protocol: Protocol}
+var Descriptor = service.Descriptor{Name: service.Stats, Protocol: Protocol}
 
 // Protocol is what a node's discovery answers this service under. Nothing listens on
 // it, since the view is gossiped rather than asked: a service reads the view of the

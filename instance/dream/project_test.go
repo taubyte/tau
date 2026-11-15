@@ -388,7 +388,7 @@ func deploy(t testing.TB, name, host string, wasm []byte) *running {
 func deployWith(t testing.TB, name, host string, wasm []byte, extra map[string][]byte) *running {
 	t.Helper()
 	return deployServing(t, name, host, wasm, extra,
-		"manifests", "worker", "stats", "gateway", "database", "primitives", storageService.Descriptor.Name)
+		service.Manifests, service.Worker, service.Stats, service.Gateway, service.Database, service.Primitives, storageService.Descriptor.Name)
 }
 
 // deployServing is deployWith over a chosen set of services: a zone answered by a
@@ -398,7 +398,7 @@ func deployServing(t testing.TB, name, host string, wasm []byte, extra map[strin
 
 	// SOMEBODY BUILDS IT: the project is built as a push is, by a builder, linked
 	// in auth's project table.
-	for _, need := range []string{"plm", "builder", "auth"} {
+	for _, need := range []string{service.PLM, service.Builder, service.Auth} {
 		if !slices.Contains(services, need) {
 			services = append(services, need)
 		}
@@ -816,8 +816,8 @@ type cloud struct {
 
 // fleetServices is what every node of a fleet runs.
 var fleetServices = []string{
-	"manifests", "worker", "stats", "gateway",
-	"database", "primitives", storageService.Descriptor.Name, "plm", "builder", "auth"}
+	service.Manifests, service.Worker, service.Stats, service.Gateway,
+	service.Database, service.Primitives, storageService.Descriptor.Name, service.PLM, service.Builder, service.Auth}
 
 // deployFleetOf is deployFleet over several projects in one cloud: a publish per
 // project and a settle barrier waiting for all of them.

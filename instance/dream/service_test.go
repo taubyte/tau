@@ -11,6 +11,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/taubyte/tau/core/service"
+
 	"github.com/taubyte/tau/pkg/containers"
 
 	storageService "github.com/taubyte/tau/services/storage"
@@ -23,7 +25,7 @@ import (
 
 func TestAServiceAnswersThroughTheGateway(t *testing.T) {
 	u, err := nodeDream.Start(t.Context(), t.Name(), nodeDream.Config{
-		Services:  []string{"manifests", "worker", "stats", "gateway", storageService.Descriptor.Name, "plm", "builder", "auth"},
+		Services:  []string{service.Manifests, service.Worker, service.Stats, service.Gateway, storageService.Descriptor.Name, service.PLM, service.Builder, service.Auth},
 		Container: containers.Docker,
 	})
 	require.NoError(t, err)

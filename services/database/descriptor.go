@@ -13,7 +13,7 @@ var Protocol = rpc.Protocol(databasev1connect.DatabaseServiceName)
 // every project's data. Authorization is swarm membership, as for manifests and
 // secrets.
 var Descriptor = service.Descriptor{
-	Name:     "database",
+	Name:     service.Database,
 	Protocol: Protocol,
-	Needs:    []string{"cm"},
+	Needs:    []string{service.CM},
 }

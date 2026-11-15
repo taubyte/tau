@@ -9,6 +9,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/taubyte/tau/core/service"
+
 	"github.com/stretchr/testify/require"
 
 	"github.com/taubyte/tau/instance"
@@ -23,10 +25,10 @@ import (
 func TestAGatewayElsewhereFollowsANameAsItMoves(t *testing.T) {
 	u, err := nodeDream.Start(t.Context(), t.Name(), nodeDream.Config{
 		Copies:   3,
-		Services: []string{"manifests", "stats", "gateway", "worker"},
+		Services: []string{service.Manifests, service.Stats, service.Gateway, service.Worker},
 		Configure: func(index int, c *instance.Config) {
 			if index == 2 {
-				c.Services = []string{"stats", "gateway", "worker"}
+				c.Services = []string{service.Stats, service.Gateway, service.Worker}
 			}
 		},
 	})

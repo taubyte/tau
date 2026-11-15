@@ -244,7 +244,7 @@ func (u *Cloud) manifests() (*manifests.State, error) {
 // projects is the cloud's project table, kept by auth on the first node running it.
 func (u *Cloud) projects() (projects.Projects, error) {
 	for _, n := range u.nodes() {
-		if k, ok := service.Local[projects.Keeper](n.HostOf("auth"), projects.Protocol); ok && k.Projects() != nil {
+		if k, ok := service.Local[projects.Keeper](n.HostOf(service.Auth), projects.Protocol); ok && k.Projects() != nil {
 			return k.Projects(), nil
 		}
 	}
@@ -265,7 +265,7 @@ func (u *Cloud) Link(ctx context.Context, project, config string, code ...string
 	}
 	repositories := append([]string{config}, code...)
 	for _, n := range u.nodes() {
-		k, ok := service.Local[projects.Keeper](n.HostOf("auth"), projects.Protocol)
+		k, ok := service.Local[projects.Keeper](n.HostOf(service.Auth), projects.Protocol)
 		if !ok || k.Projects() == nil {
 			continue
 		}

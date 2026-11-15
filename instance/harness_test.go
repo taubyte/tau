@@ -275,18 +275,18 @@ func mockPeer(t testing.TB, mn *peer.Mocknet) peer.Node {
 // ephemeral loopback port unless the test named one: :53 is the operator's default,
 // needs privilege, and a fleet needs a different port per node.
 func loopbackDNS(cfg Config) Config {
-	if len(cfg.Services) != 0 && !cfg.runs("dns") {
+	if len(cfg.Services) != 0 && !cfg.runs(service.DNS) {
 		return cfg
 	}
 	cfg.Sections = maps.Clone(cfg.Sections)
 	if cfg.Sections == nil {
 		cfg.Sections = map[string]any{}
 	}
-	section, _ := cfg.Sections["dns"].(dnsService.Config)
+	section, _ := cfg.Sections[service.DNS].(dnsService.Config)
 	if section.Listen == "" {
 		section.Listen = "127.0.0.1:0"
 	}
-	cfg.Sections["dns"] = section
+	cfg.Sections[service.DNS] = section
 	return cfg
 }
 

@@ -7,6 +7,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/taubyte/tau/core/service"
+
 	"github.com/miekg/dns"
 	"github.com/stretchr/testify/require"
 
@@ -27,14 +29,14 @@ import (
 func serving(t *testing.T, mn *taupeer.Mocknet, compiled []byte, hosts ...string) *composed {
 	t.Helper()
 
-	cfg := Config{Services: []string{"manifests", "worker", "stats", "proxy", "dns"}}
+	cfg := Config{Services: []string{service.Manifests, service.Worker, service.Stats, service.Proxy, service.DNS}}
 	cfg.CloudFqdn = "tau.example.io"
 
 	// Both timers (proxy sweep and stats tick) are wound down rather than waited out.
 	cfg.Sections = map[string]any{
-		"proxy": proxyService.Config{Sweep: 100 * time.Millisecond},
-		"stats": statsService.Config{Interval: 200 * time.Millisecond},
-		"dns":   dnsService.Config{NodeZone: "nodes.tau.example.io"},
+		service.Proxy: proxyService.Config{Sweep: 100 * time.Millisecond},
+		service.Stats: statsService.Config{Interval: 200 * time.Millisecond},
+		service.DNS:   dnsService.Config{NodeZone: "nodes.tau.example.io"},
 	}
 
 	n, _, _, handed := makeNodeHas(t, mn, cfg)
@@ -142,8 +144,8 @@ func TestANameNothingServesIsServfail(t *testing.T) {
 
 func TestANodeNamingDnsRunsTheStatsItAnswersFrom(t *testing.T) {
 	mn := peertest.Net(t)
-	n, _, _, nHas := makeNodeHas(t, mn, Config{Services: []string{"manifests", "dns"}})
-	require.Contains(t, n.Services(), "stats")
+	n, _, _, nHas := makeNodeHas(t, mn, Config{Services: []string{service.Manifests, service.DNS}})
+	require.Contains(t, n.Services(), service.Stats)
 	require.NoError(t, n.Start(t.Context()))
 	require.Len(t, nHas.dns.Addrs(), 2)
 }
@@ -166,7 +168,7 @@ func TestADnsNodeSaysWhereItBound(t *testing.T) {
 
 func TestTheReportCarriesAddressesAndNotMultiaddrs(t *testing.T) {
 	mn := peertest.Net(t)
-	n, h, _, nHas := makeNodeHas(t, mn, Config{Services: []string{"manifests", "stats"}})
+	n, h, _, nHas := makeNodeHas(t, mn, Config{Services: []string{service.Manifests, service.Stats}})
 	require.NoError(t, n.Start(t.Context()))
 
 	snap := reported(t, nHas.stats, n, func(stats.Node) bool { return true })
@@ -255,7 +257,7 @@ func TestEveryServiceANodeCanRunIsAName(t *testing.T) {
 	mn := peertest.Net(t)
 	n := &Instance{Node: mockPeer(t, mn), ships: shipped(as{name: "billing", Service: started{}})}
 	names := n.knownServices()
-	for _, want := range []string{"worker", "gateway", "proxy", "dns", "plm", "billing"} {
+	for _, want := range []string{service.Worker, service.Gateway, service.Proxy, service.DNS, service.PLM, "billing"} {
 		require.Contains(t, names, want)
 	}
 }

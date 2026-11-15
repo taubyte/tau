@@ -13,7 +13,7 @@ var Protocol = rpc.Protocol(primitivesv1connect.PrimitivesServiceName)
 // public ingress would let a stranger claim and acknowledge another project's jobs.
 // Authorization is swarm membership.
 var Descriptor = service.Descriptor{
-	Name:     "primitives",
+	Name:     service.Primitives,
 	Protocol: Protocol,
-	Needs:    []string{"cm"},
+	Needs:    []string{service.CM},
 }

@@ -5,6 +5,8 @@ package dream_test
 import (
 	"testing"
 
+	"github.com/taubyte/tau/core/service"
+
 	storageService "github.com/taubyte/tau/services/storage"
 
 	"github.com/stretchr/testify/require"
@@ -22,7 +24,7 @@ import (
 func instancesAt(t *testing.T) *running {
 	t.Helper()
 	u, err := nodeDream.Start(t.Context(), t.Name(), nodeDream.Config{
-		Services: []string{"manifests", "worker", "stats", storageService.Descriptor.Name, "plm", "builder", "auth"},
+		Services: []string{service.Manifests, service.Worker, service.Stats, storageService.Descriptor.Name, service.PLM, service.Builder, service.Auth},
 	})
 	require.NoError(t, err)
 	t.Cleanup(u.Close)

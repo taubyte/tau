@@ -5,6 +5,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/taubyte/tau/core/service"
+
 	"github.com/stretchr/testify/require"
 
 	"github.com/taubyte/tau/p2p/peer/peertest"
@@ -75,7 +77,7 @@ func TestTheDatabasesMoveToTheRegionsT(t *testing.T) {
 func TestTheRegionsTIsReadFromCm(t *testing.T) {
 	mn := peertest.Net(t)
 	ctx := t.Context()
-	n, _, _ := makeNode(t, mn, Config{Services: []string{"stats"}})
+	n, _, _ := makeNode(t, mn, Config{Services: []string{service.Stats}})
 	require.NoError(t, n.Start(ctx))
 
 	set := settings.Defaults()

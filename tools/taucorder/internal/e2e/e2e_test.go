@@ -16,6 +16,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/taubyte/tau/core/service"
+
 	"connectrpc.com/connect"
 	"github.com/libp2p/go-libp2p/core/crypto"
 
@@ -32,7 +34,7 @@ func TestBridgesADreamFleet(t *testing.T) {
 	defer cancel()
 
 	u, err := nodeDream.Start(ctx, "taucorder-e2e", nodeDream.Config{
-		Services: []string{"manifests", "stats", "worker"},
+		Services: []string{service.Manifests, service.Stats, service.Worker},
 		Copies:   2,
 	})
 	if err != nil {
@@ -156,7 +158,7 @@ func TestBridgesADreamFleet(t *testing.T) {
 	if err := json.Unmarshal(out.Bytes(), &svcs); err != nil {
 		t.Fatal(err, out.String())
 	}
-	for _, want := range []string{"manifests", "worker", "stats"} {
+	for _, want := range []string{service.Manifests, service.Worker, service.Stats} {
 		if !slices.ContainsFunc(svcs, func(s query.Service) bool { return s.Name == want && len(s.Nodes) == 2 }) {
 			t.Fatalf("service %s not on both nodes: %+v", want, svcs)
 		}

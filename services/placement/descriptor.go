@@ -12,9 +12,9 @@ var Protocol = rpc.Protocol(placementv1connect.PlacementServiceName)
 // Descriptor states that placement answers other tau nodes only: what runs where is
 // the cloud's own business.
 var Descriptor = service.Descriptor{
-	Name:     "placement",
+	Name:     service.Placement,
 	Protocol: Protocol,
-	Needs:    []string{"stats"},
+	Needs:    []string{service.Stats},
 }
 
 // Deployment is how a worker's placement of a project environment is named: what a

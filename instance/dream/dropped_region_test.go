@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/taubyte/tau/core/service"
+
 	"github.com/stretchr/testify/require"
 
 	"github.com/taubyte/tau/instance"
@@ -61,7 +63,7 @@ func TestADroppedRegionStopsResolving(t *testing.T) {
 	for _, region := range []string{"region-1", "region-2"} {
 		t.Run(region, func(t *testing.T) {
 			u, err := nodeDream.Start(t.Context(), t.Name(), nodeDream.Config{
-				Services:  []string{"manifests"},
+				Services:  []string{service.Manifests},
 				Configure: func(_ int, c *instance.Config) { c.Region = region },
 			})
 			require.NoError(t, err)

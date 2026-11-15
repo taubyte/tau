@@ -28,6 +28,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/taubyte/tau/core/service"
+
 	"github.com/taubyte/tau/instance/dream"
 	"github.com/taubyte/tau/pkg/genesis"
 	"github.com/taubyte/tau/services/keyring"
@@ -102,10 +104,10 @@ func TestARealCAIssuesThroughARealDelegation(t *testing.T) {
 			if i < 2 {
 				// AUTH, A PUBLIC SERVICE, answers its own name: what these nodes are
 				// asked for below, with the cloud's wildcard.
-				file.Node.Services = []string{"manifests", "stats", "gateway", "dns", "keyring", "cm", "auth"}
-				file.Node.Sections = map[string]any{"dns": dnsService.Config{Listen: "127.0.0.1:0"}}
+				file.Node.Services = []string{service.Manifests, service.Stats, service.Gateway, service.DNS, service.Keyring, service.CM, service.Auth}
+				file.Node.Sections = map[string]any{service.DNS: dnsService.Config{Listen: "127.0.0.1:0"}}
 			} else {
-				file.Node.Services = []string{"manifests", "stats", "gateway", "plm"}
+				file.Node.Services = []string{service.Manifests, service.Stats, service.Gateway, service.PLM}
 				// plm attaches to the node's HTTPS, which routes plm.tau.<cloud> to it (D111).
 				file.HTTPS = addr + ":8443"
 			}
@@ -162,7 +164,7 @@ func TestARealCAIssuesThroughARealDelegation(t *testing.T) {
 		require.Equal(t, []string{name}, gen.DNSNames)
 		require.True(t, f.reached(resolverAddr, "_acme-challenge."+name, dns.TypeTXT), "pebble's DNS-01 lookup reached tau's dns")
 
-		frontendName := "plm" + "." + liveCloud
+		frontendName := service.PLM + "." + liveCloud
 		deadline := time.Now().Add(time.Minute)
 		for {
 			res := issued(t, f.addrs[2]+":8443", frontendName, roots)
@@ -252,7 +254,7 @@ func liveNode(t *testing.T, ca *livePebble, cfg cm.CertificateConfig, addr strin
 		Node: instance.Config{
 			Cloud:     liveParent,
 			CloudFqdn: liveCloud,
-			Sections:  map[string]any{"cm": cm.Config{Certificate: cfg}},
+			Sections:  map[string]any{service.CM: cm.Config{Certificate: cfg}},
 		},
 		Root:       t.TempDir(),
 		PrivateKey: base64.StdEncoding.EncodeToString(minted),

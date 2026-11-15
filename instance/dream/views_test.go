@@ -11,6 +11,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/taubyte/tau/core/service"
+
 	storageService "github.com/taubyte/tau/services/storage"
 
 	"github.com/stretchr/testify/require"
@@ -38,8 +40,8 @@ func inRegionAt(t *testing.T, region, name, host string) (*running, *nodeDream.C
 	t.Helper()
 	u, err := nodeDream.Start(t.Context(), t.Name()+"-"+region, nodeDream.Config{
 		Services: []string{
-			"manifests", "worker", "stats", "gateway", "database", "primitives",
-			storageService.Descriptor.Name, "plm", "builder", "auth",
+			service.Manifests, service.Worker, service.Stats, service.Gateway, service.Database, service.Primitives,
+			storageService.Descriptor.Name, service.PLM, service.Builder, service.Auth,
 		},
 		Configure: func(_ int, c *instance.Config) { c.Region = region },
 	})

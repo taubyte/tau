@@ -13,6 +13,8 @@ import (
 	"os/signal"
 	"syscall"
 
+	"github.com/taubyte/tau/core/service"
+
 	"github.com/taubyte/tau/pkg/containers"
 
 	"github.com/ipfs/go-log/v2"
@@ -145,7 +147,7 @@ func printExample(w io.Writer) error {
 			// Written out although it is the default: :53 needs root or
 			// CAP_NET_BIND_SERVICE, and the file should show the number that
 			// will fail on a laptop.
-			Sections: map[string]any{"dns": map[string]any{"listen": dns.DefaultListen}},
+			Sections: map[string]any{service.DNS: map[string]any{"listen": dns.DefaultListen}},
 		},
 		Root:        boot.DefaultRoot,
 		Listen:      []string{boot.DefaultListen},

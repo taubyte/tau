@@ -11,7 +11,7 @@ import "github.com/taubyte/tau/core/service"
 // That is also why it takes no host.Host — what it needs is something that can
 // invoke, and how that reaches a worker is the composer's.
 var Descriptor = service.Descriptor{
-	Name:   "gateway",
+	Name:   service.Gateway,
 	Public: true,
-	Needs:  []string{"stats"},
+	Needs:  []string{service.Stats},
 }
