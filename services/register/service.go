@@ -42,6 +42,7 @@ import (
 	"github.com/taubyte/tau/core/kvdb"
 	"github.com/taubyte/tau/core/service"
 	"github.com/taubyte/tau/p2p/rpc"
+	"github.com/taubyte/tau/pkg/protocolcache"
 	"github.com/taubyte/tau/pkg/register"
 )
 
@@ -70,8 +71,8 @@ type server struct {
 	db     kvdb.Instance
 	region io.Closer
 
-	// watches is every reader's session on this node; see watch.go.
-	watches *watches
+	// watches is every reader's session on this node; see pkg/protocolcache.
+	watches *protocolcache.Server
 
 	// startMu guards server: Start and Close both read-then-write it, and
 	// nothing about this type promises one Service is only ever touched from
@@ -90,7 +91,7 @@ type option func(*options) error
 type options struct {
 	store         register.Store
 	serverOptions []rpc.ServerOption
-	watchLimits   *watchLimits
+	watchLimits   *protocolcache.Limits
 }
 
 // withStore is where objects and pointers live. Required.
@@ -111,7 +112,7 @@ func withStore(s register.Store) option {
 }
 
 // withWatchLimits bounds this node's reader sessions.
-func withWatchLimits(l watchLimits) option {
+func withWatchLimits(l protocolcache.Limits) option {
 	return func(o *options) error {
 		o.watchLimits = &l
 		return nil
@@ -156,11 +157,11 @@ func (s *server) assemble(h host.Host, opts ...option) error {
 		return ErrNoStore
 	}
 	if s.watches == nil {
-		limits := defaultWatchLimits
+		limits := protocolcache.DefaultLimits
 		if o.watchLimits != nil {
 			limits = *o.watchLimits
 		}
-		s.watches = newWatches(limits)
+		s.watches = protocolcache.NewServer(limits, answers{})
 	}
 	reg, err := register.New(register.WithStore(observed{Store: o.store, w: s.watches}))
 	if err != nil {
@@ -213,7 +214,7 @@ func (s *server) Close() error {
 			s.region.Close()
 		}
 		if s.watches != nil {
-			s.watches.close()
+			s.watches.Close()
 		}
 	})
 	return s.closeErr

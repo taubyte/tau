@@ -8,6 +8,7 @@ import (
 
 	"github.com/taubyte/tau/core/service"
 	pkgkvdb "github.com/taubyte/tau/pkg/kvdb"
+	"github.com/taubyte/tau/pkg/protocolcache"
 	"github.com/taubyte/tau/services/cm/settings"
 )
 
@@ -21,7 +22,7 @@ func (s *server) Start(ctx context.Context, h service.Host) error {
 	s.region = region
 	// The watches hear every change the database commits, merged from another
 	// register node as much as written here, so a reader is told either way.
-	s.watches = newWatches(defaultWatchLimits)
+	s.watches = protocolcache.NewServer(protocolcache.DefaultLimits, answers{})
 	db, err := pkgkvdb.Open(h.Peer(), Descriptor.Name,
 		pkgkvdb.WithLogger(logging.Logger("tau.register")),
 		pkgkvdb.WithObserver(s.watches),

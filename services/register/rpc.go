@@ -4,15 +4,16 @@ import (
 	"context"
 	"errors"
 	"net/http"
-	"time"
 
 	"connectrpc.com/connect"
 
 	pkgregister "github.com/taubyte/tau/pkg/register"
 
 	"github.com/taubyte/tau/pkg/proto/codec"
+	protocolcachev2 "github.com/taubyte/tau/pkg/proto/gen/tau/protocolcache/v2"
 	registerv2 "github.com/taubyte/tau/pkg/proto/gen/tau/register/v2"
 	"github.com/taubyte/tau/pkg/proto/gen/tau/register/v2/registerv2connect"
+	"github.com/taubyte/tau/pkg/protocolcache"
 )
 
 // rpc.go is the whole wire surface: three calls, each one line of work and one
@@ -62,9 +63,9 @@ func (h *handler) Resolve(ctx context.Context, req *connect.Request[registerv2.R
 		return r.Resolve(ctx, req.Msg.GetProject(), req.Msg.GetEnvironment())
 	})
 	if err != nil {
-		return nil, marked(wire(err), bound)
+		return nil, protocolcache.Marked(wire(err), bound)
 	}
-	return markedResponse(connect.NewResponse(&registerv2.Pointer{Object: string(p.Object), Revision: p.Revision}), bound), nil
+	return protocolcache.MarkedResponse(connect.NewResponse(&registerv2.Pointer{Object: string(p.Object), Revision: p.Revision}), bound), nil
 }
 
 // Object is one compiled project by its content address. A caller makes this
@@ -93,9 +94,9 @@ func (h *handler) ResolveHost(ctx context.Context, req *connect.Request[register
 		return &registerv2.HostAnswer{Project: project, Environment: environment}, err
 	})
 	if err != nil {
-		return nil, marked(wire(err), bound)
+		return nil, protocolcache.Marked(wire(err), bound)
 	}
-	return markedResponse(connect.NewResponse(answer), bound), nil
+	return protocolcache.MarkedResponse(connect.NewResponse(answer), bound), nil
 }
 
 // viewsFromWire keeps the one distinction a repeated field cannot: nil is a revision
@@ -121,77 +122,19 @@ func (h *handler) ResolveView(ctx context.Context, req *connect.Request[register
 		return r.ResolveView(ctx, req.Msg.GetProject(), req.Msg.GetEnvironment(), req.Msg.GetDestination())
 	})
 	if err != nil {
-		return nil, marked(wire(err), bound)
+		return nil, protocolcache.Marked(wire(err), bound)
 	}
-	return markedResponse(connect.NewResponse(viewPointer(p)), bound), nil
+	return protocolcache.MarkedResponse(connect.NewResponse(viewPointer(p)), bound), nil
 }
 
-// Watch is a reader's session: it opens with the session's id and limits, then names
-// the entries whose answers changed, a message at a time, and beats while quiet.
-func (h *handler) Watch(ctx context.Context, _ *connect.Request[registerv2.WatchRequest], stream *connect.ServerStream[registerv2.WatchEvent]) error {
-	w := h.s.watches
-	s := w.open()
-	defer w.end(s)
-
-	if err := stream.Send(&registerv2.WatchEvent{Event: &registerv2.WatchEvent_Ready{Ready: &registerv2.WatchReady{
-		Session: s.id, MaxEntries: uint32(w.limits.entries), BeatMs: uint32(w.limits.beat.Milliseconds()),
-	}}}); err != nil {
-		return err
-	}
-
-	beat := time.NewTicker(w.limits.beat)
-	defer beat.Stop()
-	for {
-		select {
-		case <-ctx.Done():
-			return nil
-		case <-s.gone:
-			return connect.NewError(connect.CodeUnavailable, errSessionDropped)
-		case <-beat.C:
-			if err := stream.Send(&registerv2.WatchEvent{Event: &registerv2.WatchEvent_Beat{Beat: &registerv2.WatchBeat{}}}); err != nil {
-				return err
-			}
-		case <-s.wake:
-			// A change waits a moment for the ones that came with it.
-			select {
-			case <-time.After(w.limits.flush):
-			case <-ctx.Done():
-				return nil
-			}
-			for entries := w.take(s); len(entries) > 0; entries = w.take(s) {
-				if err := stream.Send(&registerv2.WatchEvent{Event: &registerv2.WatchEvent_Changed{Changed: &registerv2.WatchChanged{Entries: entries}}}); err != nil {
-					return err
-				}
-			}
-		}
-	}
+// Watch is a reader's session over the answers it caches.
+func (h *handler) Watch(ctx context.Context, _ *connect.Request[protocolcachev2.WatchRequest], stream *connect.ServerStream[protocolcachev2.WatchEvent]) error {
+	return h.s.watches.Watch(ctx, stream)
 }
 
-var errSessionDropped = errors.New("register: this session was dropped; what it bound is released")
-
-// Forget releases entries a reader no longer keeps.
-func (h *handler) Forget(_ context.Context, req *connect.Request[registerv2.ForgetRequest]) (*connect.Response[registerv2.ForgetResponse], error) {
-	if s, ok := h.s.watches.find(req.Msg.GetSession()); ok {
-		h.s.watches.forget(s, req.Msg.GetEntries()...)
-	}
-	return connect.NewResponse(&registerv2.ForgetResponse{}), nil
-}
-
-// marked and markedResponse say whether an answer was bound, on an error's metadata
-// or a response's headers, which is all a reader reads it from.
-func marked(err error, bound bool) error {
-	var ce *connect.Error
-	if bound && errors.As(err, &ce) {
-		ce.Meta().Set(boundHeader, "1")
-	}
-	return err
-}
-
-func markedResponse[T any](r *connect.Response[T], bound bool) *connect.Response[T] {
-	if bound {
-		r.Header().Set(boundHeader, "1")
-	}
-	return r
+// Forget releases entries a reader no longer caches.
+func (h *handler) Forget(_ context.Context, req *connect.Request[protocolcachev2.ForgetRequest]) (*connect.Response[protocolcachev2.ForgetResponse], error) {
+	return connect.NewResponse(h.s.watches.Forget(req.Msg)), nil
 }
 
 // Assigned is every deployment a destination holds a view of now.

@@ -1,0 +1,246 @@
+package protocolcache
+
+import (
+	"context"
+	"sync"
+	"sync/atomic"
+	"time"
+)
+
+// cache.go is the readers' half: answers a node caches, found or absent, until the
+// service says what they were read from changed.
+//
+// AN ANSWER IS CACHED ONLY IF THE NODE THAT GAVE IT IS WATCHING IT. A read names a
+// session and an entry; the answer is cached when it comes back bound, and dropped when
+// that session names the entry, ends, or stops beating. A node that answered from a
+// replica behind the others is told of the change when it merges it, because it is
+// the node watching. With no session the answer is cached briefly, and only until a
+// session goes live.
+
+// Read is one kind of question a reader caches the answer to, asked of a node of the
+// service. A read is its own key.
+type Read[N Node, V any] interface {
+	comparable
+	From(ctx context.Context, n N, b Bind) (V, bool, error)
+}
+
+// CacheLimits bound one kind of cached answer.
+type CacheLimits struct {
+	// Max is how many answers are cached.
+	Max int
+	// Watched is how long a watched answer is cached at most: a node that never says
+	// otherwise is still asked again this often.
+	Watched time.Duration
+	// Unwatched is how long an answer no session watches is cached.
+	Unwatched time.Duration
+}
+
+// DefaultCacheLimits are one kind of answer's bounds when a reader sets none.
+var DefaultCacheLimits = CacheLimits{Max: 1 << 14, Watched: 10 * time.Minute, Unwatched: 5 * time.Second}
+
+// Cache is the answers a reader caches of one kind of read.
+type Cache[N Node, R Read[N, V], V any] struct {
+	w       *Watcher[N]
+	limits  CacheLimits
+	answers Answers
+	now     func() time.Time
+
+	cached sync.Map // R -> *answer[N, R, V]
+
+	mu    sync.Mutex
+	order []*answer[N, R, V]
+}
+
+// answer is one cached answer. Everything but stale is written before done closes
+// and read after.
+type answer[N Node, R Read[N, V], V any] struct {
+	r    R
+	in   *Cache[N, R, V]
+	done chan struct{}
+	// ready says done is closed without receiving from it: a receive takes the
+	// channel's lock even once closed, and every request reads a cached answer.
+	ready atomic.Bool
+	value V
+	err   error
+	at    time.Time
+	// ok is an answer, found or absent, rather than a failure to look.
+	ok bool
+	// s is the session watching it, nil for an answer cached unwatched; sessions is
+	// how many had gone live when it was read.
+	s        *watchSession[N]
+	sessions uint64
+	entry    uint64
+	stale    atomic.Bool
+}
+
+// NewCache is the answers cached through w, bounded by limits, caching what answers
+// says may be cached.
+func NewCache[N Node, R Read[N, V], V any](w *Watcher[N], limits CacheLimits, answers Answers) *Cache[N, R, V] {
+	return &Cache[N, R, V]{w: w, limits: limits, answers: answers, now: time.Now}
+}
+
+func (k *Cache[N, R, V]) answer(err error) bool {
+	return err == nil || (k.answers != nil && k.answers.Answer(err))
+}
+
+// Get is r's answer, cached or read.
+func (k *Cache[N, R, V]) Get(ctx context.Context, r R) (V, error) {
+	if held, ok := k.cached.Load(r); ok {
+		a := held.(*answer[N, R, V])
+		if err := a.wait(ctx); err != nil {
+			var zero V
+			return zero, err
+		}
+		if k.fresh(a, k.now()) {
+			return a.value, a.err
+		}
+		k.drop(a)
+	}
+
+	a := &answer[N, R, V]{r: r, in: k, done: make(chan struct{})}
+	if held, loaded := k.cached.LoadOrStore(r, a); loaded {
+		// Somebody else is reading it: their answer is ours.
+		other := held.(*answer[N, R, V])
+		if err := other.wait(ctx); err != nil {
+			var zero V
+			return zero, err
+		}
+		if other.ok && !other.stale.Load() {
+			return other.value, other.err
+		}
+		return k.uncached(ctx, r)
+	}
+	k.load(ctx, a)
+	return a.value, a.err
+}
+
+// Forget drops r's answer, cached or not.
+func (k *Cache[N, R, V]) Forget(r R) {
+	if held, ok := k.cached.Load(r); ok {
+		k.drop(held.(*answer[N, R, V]))
+	}
+}
+
+func (a *answer[N, R, V]) wait(ctx context.Context) error {
+	if a.ready.Load() {
+		return nil
+	}
+	select {
+	case <-a.done:
+		return nil
+	case <-ctx.Done():
+		return context.Cause(ctx)
+	}
+}
+
+func (k *Cache[N, R, V]) fresh(a *answer[N, R, V], now time.Time) bool {
+	if !a.ok || a.stale.Load() {
+		return false
+	}
+	if a.s == nil {
+		return now.Sub(a.at) < k.limits.Unwatched && a.sessions == k.w.sessions.Load()
+	}
+	return !a.s.dead.Load() && now.Sub(a.at) < k.limits.Watched
+}
+
+// load reads a's answer and caches it as far as it may be cached.
+func (k *Cache[N, R, V]) load(ctx context.Context, a *answer[N, R, V]) {
+	defer func() {
+		a.ready.Store(true)
+		close(a.done)
+	}()
+
+	a.sessions = k.w.sessions.Load()
+	s := k.w.pick()
+	var b Bind
+	if s != nil {
+		a.entry = k.w.ids.Add(1)
+		if s.hold(a.entry, a) {
+			a.s, b = s, Bind{session: s.id, entry: a.entry}
+		} else {
+			s = nil
+		}
+	}
+	n, err := k.w.nodeFor(s)
+	if err != nil {
+		a.err = err
+		k.cached.CompareAndDelete(a.r, a)
+		return
+	}
+
+	value, bound, err := a.r.From(ctx, n, b)
+	a.value, a.err, a.at = value, err, k.now()
+	if !k.answer(err) {
+		// No answer: nothing to cache, and the node bound nothing.
+		if s != nil {
+			s.release(a.entry)
+		} else {
+			k.w.failedThrough(n)
+		}
+		k.cached.CompareAndDelete(a.r, a)
+		return
+	}
+	a.ok = true
+	if s != nil && !bound {
+		s.release(a.entry)
+		a.s = nil
+	}
+	if a.stale.Load() {
+		// Told before it was read back: it is the answer of a moment already past.
+		k.cached.CompareAndDelete(a.r, a)
+		return
+	}
+	k.admit(a)
+}
+
+// uncached reads r without caching it: an answer somebody else read changed before it
+// could be handed on.
+func (k *Cache[N, R, V]) uncached(ctx context.Context, r R) (V, error) {
+	n, err := k.w.nodeFor(nil)
+	if err != nil {
+		var zero V
+		return zero, err
+	}
+	v, _, err := r.From(ctx, n, Bind{})
+	return v, err
+}
+
+// admit counts a cached answer against the bound, dropping the oldest past it.
+func (k *Cache[N, R, V]) admit(a *answer[N, R, V]) {
+	k.mu.Lock()
+	k.order = append(k.order, a)
+	var evicted []*answer[N, R, V]
+	for len(k.order) > k.limits.Max {
+		evicted = append(evicted, k.order[0])
+		k.order[0] = nil
+		k.order = k.order[1:]
+	}
+	k.mu.Unlock()
+	for _, old := range evicted {
+		k.drop(old)
+	}
+}
+
+// drop lets a go: uncached, and released on its session if it is still bound there.
+func (k *Cache[N, R, V]) drop(a *answer[N, R, V]) {
+	k.cached.CompareAndDelete(a.r, a)
+	if a.s != nil && a.s.release(a.entry) {
+		a.s.forgetLater(a.entry)
+	}
+}
+
+// changed is the node's word that a's answer changed: it is already released there.
+func (a *answer[N, R, V]) changed() {
+	a.stale.Store(true)
+	a.in.cached.CompareAndDelete(a.r, a)
+}
+
+// Len is how many answers are cached, for a test and an operator.
+func (k *Cache[N, R, V]) Len() int {
+	n := 0
+	k.cached.Range(func(_, _ any) bool {
+		n++
+		return true
+	})
+	return n
+}

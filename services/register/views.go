@@ -9,6 +9,7 @@ import (
 
 	"github.com/taubyte/tau/core/service"
 	"github.com/taubyte/tau/p2p/rpc"
+	"github.com/taubyte/tau/pkg/protocolcache"
 	pkgregister "github.com/taubyte/tau/pkg/register"
 	schema "github.com/taubyte/tau/pkg/tcc/taubyte/v2/schema"
 )
@@ -33,8 +34,8 @@ func DialReader(h host.Host, id libp2ppeer.ID) (Reader, error) { return NewClien
 // placed in the instance's region, so nothing placed elsewhere reaches it.
 //
 // A REGISTER ELSEWHERE IS READ THROUGH WHAT THIS NODE KEEPS. A name and a view are
-// kept until a register watching them says they changed (see
-// kept.go and watcher.go), so a request reads none of them over the wire, a name
+// cached until a register watching them says they changed (see
+// pkg/protocolcache), so a request reads none of them over the wire, a name
 // nobody claims included. A register beside them is read directly: it holds every
 // answer already.
 type Views struct {
@@ -42,9 +43,9 @@ type Views struct {
 	reach  *rpc.Reacher[Reader]
 	region string
 
-	w     *watcher
-	hosts *kept[hostRead, hostAnswer]
-	views *kept[viewRead, pkgregister.ViewPointer]
+	w     *protocolcache.Watcher[*Client]
+	hosts *protocolcache.Cache[*Client, hostRead, hostAnswer]
+	views *protocolcache.Cache[*Client, viewRead, pkgregister.ViewPointer]
 }
 
 var (
@@ -54,19 +55,23 @@ var (
 // ViewsOn is the register as services on h read it. A cloud with no regions is read
 // as schema.DefaultRegion, the one destination of a build with none.
 func ViewsOn(h service.Host) *Views {
-	return viewsOn(h, discovered{h}, defaultWatcherLimits, defaultKeptLimits)
+	return viewsOn(h, discovered{h}, protocolcache.DefaultWatcherLimits, viewsLimits)
 }
 
-func viewsOn(h service.Host, from registers, wl watcherLimits, kl keptLimits) *Views {
+// viewsLimits are the bounds of the answers Views caches: an answer no session
+// watches lasts the deploy budget.
+var viewsLimits = protocolcache.CacheLimits{Max: 1 << 14, Watched: 10 * time.Minute, Unwatched: pkgregister.DefaultTTL}
+
+func viewsOn(h service.Host, from protocolcache.Nodes[*Client], wl protocolcache.WatcherLimits, kl protocolcache.CacheLimits) *Views {
 	region := h.Region()
 	if region == "" {
 		region = schema.DefaultRegion
 	}
-	w := newWatcher(h.Peer().Host(), from, wl)
+	w := protocolcache.NewWatcher(from, wl)
 	return &Views{
 		h: h, reach: service.Reach(h, Protocol, DialReader), region: region, w: w,
-		hosts: newKept[hostRead, hostAnswer](w, kl, time.Now),
-		views: newKept[viewRead, pkgregister.ViewPointer](w, kl, time.Now),
+		hosts: protocolcache.NewCache[*Client, hostRead, hostAnswer](w, kl, answers{}),
+		views: protocolcache.NewCache[*Client, viewRead, pkgregister.ViewPointer](w, kl, answers{}),
 	}
 }
 
@@ -79,7 +84,7 @@ func (v *Views) Resolve(ctx context.Context, project, environment string) (pkgre
 	if s, ok := v.local(); ok {
 		return pkgregister.InRegion(s, v.region).Resolve(ctx, project, environment)
 	}
-	p, err := v.views.get(ctx, viewRead{project: project, environment: environment, destination: v.region})
+	p, err := v.views.Get(ctx, viewRead{project: project, environment: environment, destination: v.region})
 	if err != nil {
 		return pkgregister.Pointer{}, err
 	}
@@ -101,12 +106,12 @@ func (v *Views) ResolveHost(ctx context.Context, fqdn string) (string, string, e
 	if s, ok := v.local(); ok {
 		return s.ResolveHost(ctx, fqdn)
 	}
-	a, err := v.hosts.get(ctx, hostRead{fqdn: pkgregister.CanonicalHost(fqdn)})
+	a, err := v.hosts.Get(ctx, hostRead{fqdn: pkgregister.CanonicalHost(fqdn)})
 	return a.project, a.environment, err
 }
 
 // Close releases the streams to registers elsewhere, and what was kept through them.
 func (v *Views) Close() error {
-	v.w.close()
+	v.w.Close()
 	return v.reach.Close()
 }

@@ -4,8 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"net/http"
-	"strconv"
 	"strings"
 
 	"connectrpc.com/connect"
@@ -13,9 +11,11 @@ import (
 	libp2ppeer "github.com/libp2p/go-libp2p/core/peer"
 
 	"github.com/taubyte/tau/p2p/rpc"
+	"github.com/taubyte/tau/pkg/protocolcache"
 	pkgregister "github.com/taubyte/tau/pkg/register"
 
 	"github.com/taubyte/tau/pkg/proto/codec"
+	protocolcachev2 "github.com/taubyte/tau/pkg/proto/gen/tau/protocolcache/v2"
 	registerv2 "github.com/taubyte/tau/pkg/proto/gen/tau/register/v2"
 	"github.com/taubyte/tau/pkg/proto/gen/tau/register/v2/registerv2connect"
 )
@@ -33,7 +33,7 @@ import (
 // worker can be composed against a local *pkgregister.Register in a unit test
 // and against a Client in production with no second code path.
 
-// Client calls a register on another peer.
+// Client calls a register on another peer, and holds a reader's sessions there.
 type Client struct {
 	conn *rpc.Client
 	svc  registerv2connect.RegisterServiceClient
@@ -50,7 +50,10 @@ func NewClient(h host.Host, p libp2ppeer.ID) (*Client, error) {
 }
 
 // Close releases the stream. Calls after it fail.
-func (c *Client) Close() { c.conn.Close() }
+func (c *Client) Close() error {
+	c.conn.Close()
+	return nil
+}
 
 func (c *Client) Publish(ctx context.Context, p pkgregister.Publication) (pkgregister.ObjectID, error) {
 	res, err := c.svc.Publish(ctx, connect.NewRequest(&registerv2.PublishRequest{
@@ -77,62 +80,38 @@ func (c *Client) Resolve(ctx context.Context, project, environment string) (pkgr
 	}, nil
 }
 
-// bindAs is the session and entry a read binds its answer to; the zero bindAs binds
-// nothing.
-type bindAs struct {
-	session string
-	entry   uint64
+// Watch opens a reader's session on this register.
+func (c *Client) Watch(ctx context.Context) (protocolcache.Stream, error) {
+	return c.svc.Watch(ctx, connect.NewRequest(&protocolcachev2.WatchRequest{}))
 }
 
-func (b bindAs) on(h http.Header) {
-	if b.session != "" {
-		h.Set(sessionHeader, b.session)
-		h.Set(entryHeader, strconv.FormatUint(b.entry, 10))
-	}
-}
-
-// wasBound reads the register's mark that it bound an answer, on a response's
-// headers or a refusal's metadata.
-func wasBound(h http.Header, err error) bool {
-	if err != nil {
-		var ce *connect.Error
-		return errors.As(err, &ce) && ce.Meta().Get(boundHeader) == "1"
-	}
-	return h.Get(boundHeader) == "1"
+// Forget releases entries this reader no longer caches on session.
+func (c *Client) Forget(ctx context.Context, session string, entries []uint64) error {
+	_, err := c.svc.Forget(ctx, connect.NewRequest(&protocolcachev2.ForgetRequest{Session: session, Entries: entries}))
+	return err
 }
 
 // hostAnswer is whose environment answers on a name.
 type hostAnswer struct{ project, environment string }
 
-func (c *Client) resolveHostAs(ctx context.Context, fqdn string, b bindAs) (hostAnswer, bool, error) {
+func (c *Client) resolveHostAs(ctx context.Context, fqdn string, b protocolcache.Bind) (hostAnswer, bool, error) {
 	req := connect.NewRequest(&registerv2.HostRequest{Fqdn: fqdn})
-	b.on(req.Header())
+	b.On(req.Header())
 	res, err := c.svc.ResolveHost(ctx, req)
 	if err != nil {
-		return hostAnswer{}, wasBound(nil, err), unwire(err)
+		return hostAnswer{}, protocolcache.WasBound(nil, err), unwire(err)
 	}
-	return hostAnswer{project: res.Msg.GetProject(), environment: res.Msg.GetEnvironment()}, wasBound(res.Header(), nil), nil
+	return hostAnswer{project: res.Msg.GetProject(), environment: res.Msg.GetEnvironment()}, protocolcache.WasBound(res.Header(), nil), nil
 }
 
-func (c *Client) resolveViewAs(ctx context.Context, project, environment, destination string, b bindAs) (pkgregister.ViewPointer, bool, error) {
+func (c *Client) resolveViewAs(ctx context.Context, project, environment, destination string, b protocolcache.Bind) (pkgregister.ViewPointer, bool, error) {
 	req := connect.NewRequest(&registerv2.ViewRequest{Project: project, Environment: environment, Destination: destination})
-	b.on(req.Header())
+	b.On(req.Header())
 	res, err := c.svc.ResolveView(ctx, req)
 	if err != nil {
-		return pkgregister.ViewPointer{}, wasBound(nil, err), unwire(err)
+		return pkgregister.ViewPointer{}, protocolcache.WasBound(nil, err), unwire(err)
 	}
-	return viewFromWire(res.Msg), wasBound(res.Header(), nil), nil
-}
-
-// watch opens a session on this register.
-func (c *Client) watch(ctx context.Context) (*connect.ServerStreamForClient[registerv2.WatchEvent], error) {
-	return c.svc.Watch(ctx, connect.NewRequest(&registerv2.WatchRequest{}))
-}
-
-// forget releases entries this reader no longer keeps on session.
-func (c *Client) forget(ctx context.Context, session string, entries []uint64) error {
-	_, err := c.svc.Forget(ctx, connect.NewRequest(&registerv2.ForgetRequest{Session: session, Entries: entries}))
-	return err
+	return viewFromWire(res.Msg), protocolcache.WasBound(res.Header(), nil), nil
 }
 
 // ResolveHost says whose environment answers on a name.
@@ -146,7 +125,7 @@ func (c *Client) Environments(ctx context.Context, project string) ([]string, er
 }
 
 func (c *Client) ResolveHost(ctx context.Context, fqdn string) (project, environment string, err error) {
-	a, _, err := c.resolveHostAs(ctx, fqdn, bindAs{})
+	a, _, err := c.resolveHostAs(ctx, fqdn, protocolcache.Bind{})
 	return a.project, a.environment, err
 }
 
@@ -183,7 +162,7 @@ func viewFromWire(p *registerv2.ViewPointer) pkgregister.ViewPointer {
 
 // ResolveView is which object a destination holds of a deployment.
 func (c *Client) ResolveView(ctx context.Context, project, environment, destination string) (pkgregister.ViewPointer, error) {
-	p, _, err := c.resolveViewAs(ctx, project, environment, destination, bindAs{})
+	p, _, err := c.resolveViewAs(ctx, project, environment, destination, protocolcache.Bind{})
 	return p, err
 }
 

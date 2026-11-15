@@ -1,0 +1,264 @@
+package protocolcache
+
+import (
+	"context"
+	"errors"
+	"testing"
+	"time"
+
+	libp2ppeer "github.com/libp2p/go-libp2p/core/peer"
+	"github.com/stretchr/testify/require"
+
+	protocolcachev2 "github.com/taubyte/tau/pkg/proto/gen/tau/protocolcache/v2"
+)
+
+// held is r's answer as the cache holds it, if it does.
+func held(c *Cache[*node, keyRead, string], key string) (*answer[*node, keyRead, string], bool) {
+	a, ok := c.cached.Load(keyRead{key: key})
+	if !ok {
+		return nil, false
+	}
+	return a.(*answer[*node, keyRead, string]), true
+}
+
+func TestAnAbsenceIsCachedUntilItsKeyIsWritten(t *testing.T) {
+	f, w, c := cached(t, 1, watchedOnly)
+	live(t, w, 1)
+
+	_, err := c.Get(t.Context(), keyRead{key: "new"})
+	require.ErrorIs(t, err, errAbsent)
+	a, ok := held(c, "new")
+	require.True(t, ok, "the absence is cached")
+	require.NotNil(t, a.s, "and watched")
+
+	// The budget is an hour: only the node's word can make the write visible.
+	f.nodes[0].set("new", "v")
+	require.Eventually(t, func() bool {
+		v, err := c.Get(t.Context(), keyRead{key: "new"})
+		return err == nil && v == "v"
+	}, 10*time.Second, 10*time.Millisecond)
+}
+
+func TestTwoNodesKeepAReaderWhenOneGoes(t *testing.T) {
+	f, w, c := cached(t, 2, watchedOnly)
+	live(t, w, 2)
+
+	keys := []string{"a", "b", "c", "d"}
+	for _, k := range keys {
+		_, err := c.Get(t.Context(), keyRead{key: k})
+		require.ErrorIs(t, err, errAbsent)
+	}
+	on := map[libp2ppeer.ID]int{}
+	for _, k := range keys {
+		a, ok := held(c, k)
+		require.True(t, ok)
+		on[a.s.peer]++
+	}
+	require.Len(t, on, 2, "the reads are spread over both nodes")
+
+	// Written on both, as a replicated database would: each node tells what it bound.
+	for _, s := range f.nodes {
+		for _, k := range keys {
+			s.set(k, "v")
+		}
+	}
+	require.Eventually(t, func() bool {
+		for _, k := range keys {
+			if v, err := c.Get(t.Context(), keyRead{key: k}); err != nil || v != "v" {
+				return false
+			}
+		}
+		return true
+	}, 10*time.Second, 10*time.Millisecond, "every key was written, whichever node watched it")
+
+	// One node goes: its answers go with it, and the reader reads on through the other.
+	gone := f.nodes[0]
+	f.drop(gone)
+	gone.srv.Close()
+	live(t, w, 1)
+	for _, k := range keys {
+		if a, ok := held(c, k); ok {
+			require.NotEqual(t, gone.id, a.s.peer, "nothing is cached through a node that went")
+		}
+		v, err := c.Get(t.Context(), keyRead{key: k})
+		require.NoError(t, err)
+		require.Equal(t, "v", v)
+	}
+}
+
+func TestAnEvictedAnswerIsReleasedWhereItWasBound(t *testing.T) {
+	limits := watchedOnly
+	limits.Max = 1
+	f, w, c := cached(t, 1, limits)
+	live(t, w, 1)
+	for _, k := range []string{"a", "b"} {
+		_, err := c.Get(t.Context(), keyRead{key: k})
+		require.ErrorIs(t, err, errAbsent)
+	}
+	require.Equal(t, 1, c.Len(), "past its bound the oldest is let go")
+	srv := f.nodes[0].srv
+	require.Eventually(t, func() bool {
+		srv.mu.Lock()
+		defer srv.mu.Unlock()
+		total := 0
+		for _, s := range srv.sessions {
+			total += len(s.entries)
+		}
+		return total == 1
+	}, 10*time.Second, 10*time.Millisecond, "and released where it was bound")
+
+	c.Forget(keyRead{key: "b"})
+	require.Zero(t, c.Len(), "a forgotten answer is let go")
+	c.Forget(keyRead{key: "never-read"})
+}
+
+func TestWithNoSessionAnAnswerLastsItsBudget(t *testing.T) {
+	f := &fleet{nodes: []*service{newService(t, fastLimits)}}
+	limits := fastWatcher
+	limits.Sessions = 0
+	w := NewWatcher[*node](f, limits)
+	t.Cleanup(w.Close)
+	at := time.Unix(1_700_000_000, 0)
+	c := NewCache[*node, keyRead, string](w, CacheLimits{Max: 8, Watched: time.Hour, Unwatched: time.Minute}, absences{})
+	c.now = func() time.Time { return at }
+
+	_, err := c.Get(t.Context(), keyRead{key: "shop"})
+	require.ErrorIs(t, err, errAbsent)
+	a, ok := held(c, "shop")
+	require.True(t, ok)
+	require.Nil(t, a.s, "cached unwatched")
+
+	f.nodes[0].set("shop", "v")
+	_, err = c.Get(t.Context(), keyRead{key: "shop"})
+	require.ErrorIs(t, err, errAbsent, "inside the budget it is what was cached")
+
+	at = at.Add(2 * time.Minute)
+	v, err := c.Get(t.Context(), keyRead{key: "shop"})
+	require.NoError(t, err, "past it the node is asked again")
+	require.Equal(t, "v", v)
+}
+
+func TestAReadThatCouldNotLookCachesNothing(t *testing.T) {
+	f, w, c := cached(t, 1, watchedOnly)
+	live(t, w, 1)
+	f.nodes[0].mu.Lock()
+	f.nodes[0].down = true
+	f.nodes[0].mu.Unlock()
+	_, err := c.Get(t.Context(), keyRead{key: "shop"})
+	require.ErrorIs(t, err, errDown)
+	require.Zero(t, c.Len())
+
+	// Nor through the node any node is when no session is live.
+	none := NewWatcher[*node](f, WatcherLimits{Retry: time.Hour, Misses: 3, Forget: time.Hour, Open: time.Second})
+	t.Cleanup(none.Close)
+	unwatched := NewCache[*node, keyRead, string](none, watchedOnly, absences{})
+	_, err = unwatched.Get(t.Context(), keyRead{key: "shop"})
+	require.ErrorIs(t, err, errDown)
+	require.Zero(t, unwatched.Len())
+}
+
+// silent is a session's stream that says nothing until it is cancelled.
+type silent struct{ ctx context.Context }
+
+func (s silent) Receive() bool                  { <-s.ctx.Done(); return false }
+func (silent) Msg() *protocolcachev2.WatchEvent { return nil }
+func (s silent) Err() error                     { return s.ctx.Err() }
+
+// tellOnce is a cached answer that closes its channel when called.
+type tellOnce chan struct{}
+
+func (t tellOnce) changed() { close(t) }
+
+func TestASessionThatStopsBeatingIsEnded(t *testing.T) {
+	ctx, cancel := context.WithCancel(t.Context())
+	told := make(chan struct{})
+	n := &node{closed: make(chan struct{})}
+	s := &watchSession[*node]{node: n, beat: 10 * time.Millisecond, stream: silent{ctx}, cancel: cancel,
+		entries: map[uint64]subscriber{1: tellOnce(told)}}
+
+	done := make(chan struct{})
+	go func() { s.follow(2); close(done) }()
+	select {
+	case <-done:
+	case <-time.After(5 * time.Second):
+		t.Fatal("a silent session was never ended")
+	}
+	require.True(t, s.dead.Load())
+	select {
+	case <-told:
+	default:
+		t.Fatal("what it cached was not let go")
+	}
+	select {
+	case <-n.closed:
+	default:
+		t.Fatal("its node was not closed")
+	}
+	require.False(t, s.hold(2, tellOnce(make(chan struct{}))), "a dead session holds nothing new")
+}
+
+func TestAReaderWithNoNodeAnywhereIsRefused(t *testing.T) {
+	w := NewWatcher[*node](&fleet{}, fastWatcher)
+	t.Cleanup(w.Close)
+	c := NewCache[*node, keyRead, string](w, watchedOnly, absences{})
+	_, err := c.Get(t.Context(), keyRead{key: "shop"})
+	require.ErrorContains(t, err, "no node runs the service")
+
+	// Found, but not one could be reached.
+	unreachable := &fleet{}
+	s := newService(t, fastLimits)
+	unreachable.nodes = []*service{s}
+	dials := &refusing{fleet: unreachable}
+	w2 := NewWatcher[*node](dials, WatcherLimits{Retry: time.Hour, Misses: 3, Forget: time.Hour, Open: time.Second})
+	t.Cleanup(w2.Close)
+	_, err = NewCache[*node, keyRead, string](w2, watchedOnly, absences{}).Get(t.Context(), keyRead{key: "shop"})
+	require.ErrorIs(t, err, ErrUnreached)
+}
+
+// refusing finds its fleet's nodes and reaches none of them.
+type refusing struct{ *fleet }
+
+func (refusing) Dial(libp2ppeer.ID) (*node, error) { return nil, errors.New("refused") }
+
+func TestAnAnswerCachedBeforeAnySessionIsReadAgainOnceOneIsLive(t *testing.T) {
+	f, w, c := cached(t, 1, watchedOnly)
+
+	// The first read opens the watcher and does not wait for it.
+	_, err := c.Get(t.Context(), keyRead{key: "early"})
+	require.ErrorIs(t, err, errAbsent)
+	live(t, w, 1)
+
+	f.nodes[0].set("early", "v")
+	require.Eventually(t, func() bool {
+		v, err := c.Get(t.Context(), keyRead{key: "early"})
+		return err == nil && v == "v"
+	}, 5*time.Second, 10*time.Millisecond, "an answer cached unwatched for an hour is read again, and watched, once a session is live")
+}
+
+func TestReadersOfOneAnswerAtOnceShareIt(t *testing.T) {
+	f, w, c := cached(t, 1, watchedOnly)
+	live(t, w, 1)
+	f.nodes[0].set("shared", "v")
+	results := make(chan error, 8)
+	for range 8 {
+		go func() {
+			v, err := c.Get(t.Context(), keyRead{key: "shared"})
+			if err == nil && v != "v" {
+				err = errors.New("another answer")
+			}
+			results <- err
+		}()
+	}
+	for range 8 {
+		require.NoError(t, <-results)
+	}
+	require.Equal(t, 1, c.Len())
+
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	a, ok := held(c, "shared")
+	require.True(t, ok)
+	require.NoError(t, a.wait(ctx), "a ready answer waits on nothing")
+	waiting := &answer[*node, keyRead, string]{done: make(chan struct{})}
+	require.ErrorIs(t, waiting.wait(ctx), context.Canceled, "one still being read waits on its caller's context")
+}

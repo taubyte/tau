@@ -4,6 +4,8 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/require"
+
+	"github.com/taubyte/tau/pkg/protocolcache"
 )
 
 func TestAHostReadDependsOnItsOneKeyFoundOrNot(t *testing.T) {
@@ -13,7 +15,7 @@ func TestAHostReadDependsOnItsOneKeyFoundOrNot(t *testing.T) {
 	read, d := r.Recorded()
 	_, _, err := read.ResolveHost(ctx, "Shop.Example.com.")
 	require.NoError(t, err, "a trailing dot and capitals are the same name")
-	require.Equal(t, Depends{Keys: []string{"h/shop.example.com"}}, *d)
+	require.Equal(t, protocolcache.Depends{Keys: []string{"h/shop.example.com"}}, *d)
 
 	read, d = r.Recorded()
 	_, _, err = read.ResolveHost(ctx, "nobody.example.com")
@@ -38,14 +40,6 @@ func TestAViewDependsOnItsRevisionsAndTheObjectsItLookedFor(t *testing.T) {
 
 	require.False(t, d.Covers("m/blog/prod/"+revisionSegment(1)+"/x"), "another project's revisions are not")
 	require.True(t, d.Covers("m/shop/prod/"+revisionSegment(2)+"/x"), "a new revision of this one is")
-}
-
-func TestASecondReadThatTouchesNothingNewIsWithinTheFirst(t *testing.T) {
-	held := Depends{Keys: []string{"h/a", "o/1"}, Prefixes: []string{"m/shop/prod/"}}
-	require.True(t, Depends{Keys: []string{"o/1", "m/shop/prod/r/x"}}.Within(held), "a key under a held prefix is held")
-	require.True(t, Depends{Prefixes: []string{"m/shop/prod/"}}.Within(held))
-	require.False(t, Depends{Keys: []string{"o/2"}}.Within(held))
-	require.False(t, Depends{Prefixes: []string{"m/blog/prod/"}}.Within(held))
 }
 
 func TestARecordedReadWritesWhatAWriteWould(t *testing.T) {

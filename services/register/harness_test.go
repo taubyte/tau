@@ -65,7 +65,7 @@ func newClient(t testing.TB, h *harness) *Client {
 	t.Helper()
 	c, err := NewClient(h.CallerHost, h.ServerHost.ID())
 	require.NoError(t, err)
-	t.Cleanup(c.Close)
+	t.Cleanup(func() { c.Close() })
 	return c
 }
 

@@ -11,28 +11,30 @@ import (
 	"connectrpc.com/connect"
 	"github.com/stretchr/testify/require"
 
+	protocolcachev2 "github.com/taubyte/tau/pkg/proto/gen/tau/protocolcache/v2"
 	registerv2 "github.com/taubyte/tau/pkg/proto/gen/tau/register/v2"
+	"github.com/taubyte/tau/pkg/protocolcache"
 	pkgregister "github.com/taubyte/tau/pkg/register"
 )
 
 // watching is a raw session on a harness: its id, and what its stream said.
 type watching struct {
 	id     string
-	events chan *registerv2.WatchEvent
+	events chan *protocolcachev2.WatchEvent
 	ended  chan error
 }
 
-func watch(t *testing.T, h *harness) *watching {
+func watch(t testing.TB, h *harness) *watching {
 	t.Helper()
 	ctx, cancel := context.WithCancel(t.Context())
 	t.Cleanup(cancel)
-	stream, err := h.Client.Watch(ctx, connect.NewRequest(&registerv2.WatchRequest{}))
+	stream, err := h.Client.Watch(ctx, connect.NewRequest(&protocolcachev2.WatchRequest{}))
 	require.NoError(t, err)
 	require.True(t, stream.Receive(), "the stream opens with its session: %v", stream.Err())
 	ready := stream.Msg().GetReady()
 	require.NotNil(t, ready)
 	require.NotEmpty(t, ready.GetSession())
-	w := &watching{id: ready.GetSession(), events: make(chan *registerv2.WatchEvent, 64), ended: make(chan error, 1)}
+	w := &watching{id: ready.GetSession(), events: make(chan *protocolcachev2.WatchEvent, 64), ended: make(chan error, 1)}
 	go func() {
 		for stream.Receive() {
 			w.events <- stream.Msg()
@@ -71,8 +73,8 @@ func (w *watching) quiet(t *testing.T, for_ time.Duration) {
 }
 
 func bindTo[T any](req *connect.Request[T], session string, entry uint64) *connect.Request[T] {
-	req.Header().Set(sessionHeader, session)
-	req.Header().Set(entryHeader, strconv.FormatUint(entry, 10))
+	req.Header().Set(protocolcache.SessionHeader, session)
+	req.Header().Set(protocolcache.EntryHeader, strconv.FormatUint(entry, 10))
 	return req
 }
 
@@ -81,9 +83,9 @@ func boundOf(t *testing.T, header http.Header, err error) bool {
 	if err != nil {
 		var ce *connect.Error
 		require.True(t, errors.As(err, &ce))
-		return ce.Meta().Get(boundHeader) == "1"
+		return ce.Meta().Get(protocolcache.BoundHeader) == "1"
 	}
-	return header.Get(boundHeader) == "1"
+	return header.Get(protocolcache.BoundHeader) == "1"
 }
 
 func publishHost(t *testing.T, h *harness, project string, revision uint64, hosts ...string) {
@@ -143,9 +145,9 @@ func TestAForgottenEntryIsToldNothing(t *testing.T) {
 		_, err := h.Client.ResolveHost(t.Context(), bindTo(connect.NewRequest(&registerv2.HostRequest{Fqdn: "shop.example.com"}), w.id, entry))
 		require.True(t, boundOf(t, nil, err))
 	}
-	_, err := h.Client.Forget(t.Context(), connect.NewRequest(&registerv2.ForgetRequest{Session: w.id, Entries: []uint64{1}}))
+	_, err := h.Client.Forget(t.Context(), connect.NewRequest(&protocolcachev2.ForgetRequest{Session: w.id, Entries: []uint64{1}}))
 	require.NoError(t, err)
-	_, err = h.Client.Forget(t.Context(), connect.NewRequest(&registerv2.ForgetRequest{Session: "gone", Entries: []uint64{2}}))
+	_, err = h.Client.Forget(t.Context(), connect.NewRequest(&protocolcachev2.ForgetRequest{Session: "gone", Entries: []uint64{2}}))
 	require.NoError(t, err, "forgetting on a session that is gone is nothing to do")
 
 	publishHost(t, h, "shop", 1, "shop.example.com")
@@ -201,8 +203,8 @@ func TestChangesThatComeTogetherAreToldTogether(t *testing.T) {
 }
 
 func TestAFullSessionBindsNoMore(t *testing.T) {
-	limits := defaultWatchLimits
-	limits.entries = 1
+	limits := protocolcache.DefaultLimits
+	limits.Entries = 1
 	mn := newHarness(t, pkgregister.NewMemStore(), withWatchLimits(limits))
 	w := watch(t, mn)
 
@@ -219,50 +221,5 @@ func TestAReadThatCouldNotLookIsNotBound(t *testing.T) {
 	w := watch(t, h)
 	_, err := h.Client.ResolveHost(t.Context(), bindTo(connect.NewRequest(&registerv2.HostRequest{Fqdn: "shop.example.com"}), w.id, 1))
 	require.Equal(t, connect.CodeUnavailable, connect.CodeOf(err))
-	require.False(t, boundOf(t, nil, err), "an unreachable store is no answer to keep")
-	require.Zero(t, h.Service.watches.bound(mustSession(t, h, w.id)))
-}
-
-func mustSession(t *testing.T, h *harness, id string) *session {
-	t.Helper()
-	s, ok := h.Service.watches.find(id)
-	require.True(t, ok)
-	return s
-}
-
-func TestAQuietSessionBeats(t *testing.T) {
-	limits := defaultWatchLimits
-	limits.beat = 20 * time.Millisecond
-	h := newHarness(t, pkgregister.NewMemStore(), withWatchLimits(limits))
-	w := watch(t, h)
-	select {
-	case e := <-w.events:
-		require.NotNil(t, e.GetBeat())
-	case <-time.After(5 * time.Second):
-		t.Fatal("a quiet session never beat")
-	}
-}
-
-func TestAChangeThatCannotBeQueuedDropsEverySession(t *testing.T) {
-	w := newWatches(watchLimits{entries: 8, beat: time.Hour, flush: time.Millisecond, batch: 8, queue: 1})
-	t.Cleanup(w.close)
-	a, b := w.open(), w.open()
-	require.True(t, w.bind(a, 1, pkgregister.Depends{Keys: []string{"h/a"}}))
-	require.True(t, w.bind(b, 1, pkgregister.Depends{Prefixes: []string{"m/shop/prod/"}, Keys: []string{"m/shop/prod/r/x"}}))
-	require.Equal(t, pkgregister.Depends{Prefixes: []string{"m/shop/prod/"}}, b.entries[1], "a key its own prefix holds is not held twice")
-
-	w.lost.Store(true)
-	w.changed("h/other")
-	for _, s := range []*session{a, b} {
-		select {
-		case <-s.gone:
-		case <-time.After(5 * time.Second):
-			t.Fatal("a session survived a lost change")
-		}
-	}
-	require.False(t, w.bind(a, 2, pkgregister.Depends{Keys: []string{"h/a"}}), "and binds nothing after")
-	w.mu.Lock()
-	defer w.mu.Unlock()
-	require.Empty(t, w.keys)
-	require.Empty(t, w.prefixes)
+	require.False(t, boundOf(t, nil, err), "an unreachable store is no answer to cache")
 }

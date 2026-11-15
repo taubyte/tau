@@ -58,6 +58,7 @@ import (
 	connect "connectrpc.com/connect"
 	context "context"
 	errors "errors"
+	v21 "github.com/taubyte/tau/pkg/proto/gen/tau/protocolcache/v2"
 	v2 "github.com/taubyte/tau/pkg/proto/gen/tau/register/v2"
 	http "net/http"
 	strings "strings"
@@ -149,17 +150,10 @@ type RegisterServiceClient interface {
 	// Manifest is a deployment's current revision: its whole object and every
 	// destination it lists. A deployment nobody published is NotFound.
 	Manifest(context.Context, *connect.Request[v2.ResolveRequest]) (*connect.Response[v2.DeploymentManifest], error)
-	// Watch is a session a reader binds the answers it caches to. A read sent with
-	// the session and an entry of the reader's choosing is bound when its answer
-	// comes back marked so: the register then names that entry on this stream,
-	// once, when anything the answer was read from changes, here or by a merge from
-	// another node. The stream opens with the session and its limits and beats while
-	// nothing changes, so a reader can tell a quiet register from a gone one. A
-	// reader keeping answers from more than one node holds one session on each.
-	Watch(context.Context, *connect.Request[v2.WatchRequest]) (*connect.ServerStreamForClient[v2.WatchEvent], error)
-	// Forget releases entries a reader no longer keeps. An entry that changed is
-	// already released.
-	Forget(context.Context, *connect.Request[v2.ForgetRequest]) (*connect.Response[v2.ForgetResponse], error)
+	// Watch is a reader's session over the answers it caches: see protocolcache.
+	Watch(context.Context, *connect.Request[v21.WatchRequest]) (*connect.ServerStreamForClient[v21.WatchEvent], error)
+	// Forget releases entries a reader no longer caches.
+	Forget(context.Context, *connect.Request[v21.ForgetRequest]) (*connect.Response[v21.ForgetResponse], error)
 }
 
 // NewRegisterServiceClient constructs a client for the tau.register.v2.RegisterService service. By
@@ -221,13 +215,13 @@ func NewRegisterServiceClient(httpClient connect.HTTPClient, baseURL string, opt
 			connect.WithSchema(registerServiceMethods.ByName("Manifest")),
 			connect.WithClientOptions(opts...),
 		),
-		watch: connect.NewClient[v2.WatchRequest, v2.WatchEvent](
+		watch: connect.NewClient[v21.WatchRequest, v21.WatchEvent](
 			httpClient,
 			baseURL+RegisterServiceWatchProcedure,
 			connect.WithSchema(registerServiceMethods.ByName("Watch")),
 			connect.WithClientOptions(opts...),
 		),
-		forget: connect.NewClient[v2.ForgetRequest, v2.ForgetResponse](
+		forget: connect.NewClient[v21.ForgetRequest, v21.ForgetResponse](
 			httpClient,
 			baseURL+RegisterServiceForgetProcedure,
 			connect.WithSchema(registerServiceMethods.ByName("Forget")),
@@ -246,8 +240,8 @@ type registerServiceClient struct {
 	resolveView  *connect.Client[v2.ViewRequest, v2.ViewPointer]
 	assigned     *connect.Client[v2.DestinationRequest, v2.Assignments]
 	manifest     *connect.Client[v2.ResolveRequest, v2.DeploymentManifest]
-	watch        *connect.Client[v2.WatchRequest, v2.WatchEvent]
-	forget       *connect.Client[v2.ForgetRequest, v2.ForgetResponse]
+	watch        *connect.Client[v21.WatchRequest, v21.WatchEvent]
+	forget       *connect.Client[v21.ForgetRequest, v21.ForgetResponse]
 }
 
 // Publish calls tau.register.v2.RegisterService.Publish.
@@ -291,12 +285,12 @@ func (c *registerServiceClient) Manifest(ctx context.Context, req *connect.Reque
 }
 
 // Watch calls tau.register.v2.RegisterService.Watch.
-func (c *registerServiceClient) Watch(ctx context.Context, req *connect.Request[v2.WatchRequest]) (*connect.ServerStreamForClient[v2.WatchEvent], error) {
+func (c *registerServiceClient) Watch(ctx context.Context, req *connect.Request[v21.WatchRequest]) (*connect.ServerStreamForClient[v21.WatchEvent], error) {
 	return c.watch.CallServerStream(ctx, req)
 }
 
 // Forget calls tau.register.v2.RegisterService.Forget.
-func (c *registerServiceClient) Forget(ctx context.Context, req *connect.Request[v2.ForgetRequest]) (*connect.Response[v2.ForgetResponse], error) {
+func (c *registerServiceClient) Forget(ctx context.Context, req *connect.Request[v21.ForgetRequest]) (*connect.Response[v21.ForgetResponse], error) {
 	return c.forget.CallUnary(ctx, req)
 }
 
@@ -339,17 +333,10 @@ type RegisterServiceHandler interface {
 	// Manifest is a deployment's current revision: its whole object and every
 	// destination it lists. A deployment nobody published is NotFound.
 	Manifest(context.Context, *connect.Request[v2.ResolveRequest]) (*connect.Response[v2.DeploymentManifest], error)
-	// Watch is a session a reader binds the answers it caches to. A read sent with
-	// the session and an entry of the reader's choosing is bound when its answer
-	// comes back marked so: the register then names that entry on this stream,
-	// once, when anything the answer was read from changes, here or by a merge from
-	// another node. The stream opens with the session and its limits and beats while
-	// nothing changes, so a reader can tell a quiet register from a gone one. A
-	// reader keeping answers from more than one node holds one session on each.
-	Watch(context.Context, *connect.Request[v2.WatchRequest], *connect.ServerStream[v2.WatchEvent]) error
-	// Forget releases entries a reader no longer keeps. An entry that changed is
-	// already released.
-	Forget(context.Context, *connect.Request[v2.ForgetRequest]) (*connect.Response[v2.ForgetResponse], error)
+	// Watch is a reader's session over the answers it caches: see protocolcache.
+	Watch(context.Context, *connect.Request[v21.WatchRequest], *connect.ServerStream[v21.WatchEvent]) error
+	// Forget releases entries a reader no longer caches.
+	Forget(context.Context, *connect.Request[v21.ForgetRequest]) (*connect.Response[v21.ForgetResponse], error)
 }
 
 // NewRegisterServiceHandler builds an HTTP handler from the service implementation. It returns the
@@ -482,10 +469,10 @@ func (UnimplementedRegisterServiceHandler) Manifest(context.Context, *connect.Re
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("tau.register.v2.RegisterService.Manifest is not implemented"))
 }
 
-func (UnimplementedRegisterServiceHandler) Watch(context.Context, *connect.Request[v2.WatchRequest], *connect.ServerStream[v2.WatchEvent]) error {
+func (UnimplementedRegisterServiceHandler) Watch(context.Context, *connect.Request[v21.WatchRequest], *connect.ServerStream[v21.WatchEvent]) error {
 	return connect.NewError(connect.CodeUnimplemented, errors.New("tau.register.v2.RegisterService.Watch is not implemented"))
 }
 
-func (UnimplementedRegisterServiceHandler) Forget(context.Context, *connect.Request[v2.ForgetRequest]) (*connect.Response[v2.ForgetResponse], error) {
+func (UnimplementedRegisterServiceHandler) Forget(context.Context, *connect.Request[v21.ForgetRequest]) (*connect.Response[v21.ForgetResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("tau.register.v2.RegisterService.Forget is not implemented"))
 }

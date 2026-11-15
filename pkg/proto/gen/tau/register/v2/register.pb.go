@@ -58,6 +58,7 @@
 package registerv2
 
 import (
+	v2 "github.com/taubyte/tau/pkg/proto/gen/tau/protocolcache/v2"
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
 	reflect "reflect"
@@ -1049,376 +1050,11 @@ func (x *HostAnswer) GetEnvironment() string {
 	return ""
 }
 
-type WatchRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *WatchRequest) Reset() {
-	*x = WatchRequest{}
-	mi := &file_tau_register_v2_register_proto_msgTypes[17]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *WatchRequest) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*WatchRequest) ProtoMessage() {}
-
-func (x *WatchRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_tau_register_v2_register_proto_msgTypes[17]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use WatchRequest.ProtoReflect.Descriptor instead.
-func (*WatchRequest) Descriptor() ([]byte, []int) {
-	return file_tau_register_v2_register_proto_rawDescGZIP(), []int{17}
-}
-
-type WatchEvent struct {
-	state protoimpl.MessageState `protogen:"open.v1"`
-	// Types that are valid to be assigned to Event:
-	//
-	//	*WatchEvent_Ready
-	//	*WatchEvent_Changed
-	//	*WatchEvent_Beat
-	Event         isWatchEvent_Event `protobuf_oneof:"event"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *WatchEvent) Reset() {
-	*x = WatchEvent{}
-	mi := &file_tau_register_v2_register_proto_msgTypes[18]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *WatchEvent) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*WatchEvent) ProtoMessage() {}
-
-func (x *WatchEvent) ProtoReflect() protoreflect.Message {
-	mi := &file_tau_register_v2_register_proto_msgTypes[18]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use WatchEvent.ProtoReflect.Descriptor instead.
-func (*WatchEvent) Descriptor() ([]byte, []int) {
-	return file_tau_register_v2_register_proto_rawDescGZIP(), []int{18}
-}
-
-func (x *WatchEvent) GetEvent() isWatchEvent_Event {
-	if x != nil {
-		return x.Event
-	}
-	return nil
-}
-
-func (x *WatchEvent) GetReady() *WatchReady {
-	if x != nil {
-		if x, ok := x.Event.(*WatchEvent_Ready); ok {
-			return x.Ready
-		}
-	}
-	return nil
-}
-
-func (x *WatchEvent) GetChanged() *WatchChanged {
-	if x != nil {
-		if x, ok := x.Event.(*WatchEvent_Changed); ok {
-			return x.Changed
-		}
-	}
-	return nil
-}
-
-func (x *WatchEvent) GetBeat() *WatchBeat {
-	if x != nil {
-		if x, ok := x.Event.(*WatchEvent_Beat); ok {
-			return x.Beat
-		}
-	}
-	return nil
-}
-
-type isWatchEvent_Event interface {
-	isWatchEvent_Event()
-}
-
-type WatchEvent_Ready struct {
-	Ready *WatchReady `protobuf:"bytes,1,opt,name=ready,proto3,oneof"`
-}
-
-type WatchEvent_Changed struct {
-	Changed *WatchChanged `protobuf:"bytes,2,opt,name=changed,proto3,oneof"`
-}
-
-type WatchEvent_Beat struct {
-	Beat *WatchBeat `protobuf:"bytes,3,opt,name=beat,proto3,oneof"`
-}
-
-func (*WatchEvent_Ready) isWatchEvent_Event() {}
-
-func (*WatchEvent_Changed) isWatchEvent_Event() {}
-
-func (*WatchEvent_Beat) isWatchEvent_Event() {}
-
-// WatchReady opens a session: its id, how many entries it may hold bound at once,
-// and how often it beats.
-type WatchReady struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Session       string                 `protobuf:"bytes,1,opt,name=session,proto3" json:"session,omitempty"`
-	MaxEntries    uint32                 `protobuf:"varint,2,opt,name=max_entries,json=maxEntries,proto3" json:"max_entries,omitempty"`
-	BeatMs        uint32                 `protobuf:"varint,3,opt,name=beat_ms,json=beatMs,proto3" json:"beat_ms,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *WatchReady) Reset() {
-	*x = WatchReady{}
-	mi := &file_tau_register_v2_register_proto_msgTypes[19]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *WatchReady) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*WatchReady) ProtoMessage() {}
-
-func (x *WatchReady) ProtoReflect() protoreflect.Message {
-	mi := &file_tau_register_v2_register_proto_msgTypes[19]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use WatchReady.ProtoReflect.Descriptor instead.
-func (*WatchReady) Descriptor() ([]byte, []int) {
-	return file_tau_register_v2_register_proto_rawDescGZIP(), []int{19}
-}
-
-func (x *WatchReady) GetSession() string {
-	if x != nil {
-		return x.Session
-	}
-	return ""
-}
-
-func (x *WatchReady) GetMaxEntries() uint32 {
-	if x != nil {
-		return x.MaxEntries
-	}
-	return 0
-}
-
-func (x *WatchReady) GetBeatMs() uint32 {
-	if x != nil {
-		return x.BeatMs
-	}
-	return 0
-}
-
-// WatchChanged is entries whose answers may have changed. Each is released.
-type WatchChanged struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Entries       []uint64               `protobuf:"varint,1,rep,packed,name=entries,proto3" json:"entries,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *WatchChanged) Reset() {
-	*x = WatchChanged{}
-	mi := &file_tau_register_v2_register_proto_msgTypes[20]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *WatchChanged) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*WatchChanged) ProtoMessage() {}
-
-func (x *WatchChanged) ProtoReflect() protoreflect.Message {
-	mi := &file_tau_register_v2_register_proto_msgTypes[20]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use WatchChanged.ProtoReflect.Descriptor instead.
-func (*WatchChanged) Descriptor() ([]byte, []int) {
-	return file_tau_register_v2_register_proto_rawDescGZIP(), []int{20}
-}
-
-func (x *WatchChanged) GetEntries() []uint64 {
-	if x != nil {
-		return x.Entries
-	}
-	return nil
-}
-
-type WatchBeat struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *WatchBeat) Reset() {
-	*x = WatchBeat{}
-	mi := &file_tau_register_v2_register_proto_msgTypes[21]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *WatchBeat) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*WatchBeat) ProtoMessage() {}
-
-func (x *WatchBeat) ProtoReflect() protoreflect.Message {
-	mi := &file_tau_register_v2_register_proto_msgTypes[21]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use WatchBeat.ProtoReflect.Descriptor instead.
-func (*WatchBeat) Descriptor() ([]byte, []int) {
-	return file_tau_register_v2_register_proto_rawDescGZIP(), []int{21}
-}
-
-type ForgetRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Session       string                 `protobuf:"bytes,1,opt,name=session,proto3" json:"session,omitempty"`
-	Entries       []uint64               `protobuf:"varint,2,rep,packed,name=entries,proto3" json:"entries,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *ForgetRequest) Reset() {
-	*x = ForgetRequest{}
-	mi := &file_tau_register_v2_register_proto_msgTypes[22]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *ForgetRequest) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*ForgetRequest) ProtoMessage() {}
-
-func (x *ForgetRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_tau_register_v2_register_proto_msgTypes[22]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use ForgetRequest.ProtoReflect.Descriptor instead.
-func (*ForgetRequest) Descriptor() ([]byte, []int) {
-	return file_tau_register_v2_register_proto_rawDescGZIP(), []int{22}
-}
-
-func (x *ForgetRequest) GetSession() string {
-	if x != nil {
-		return x.Session
-	}
-	return ""
-}
-
-func (x *ForgetRequest) GetEntries() []uint64 {
-	if x != nil {
-		return x.Entries
-	}
-	return nil
-}
-
-type ForgetResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *ForgetResponse) Reset() {
-	*x = ForgetResponse{}
-	mi := &file_tau_register_v2_register_proto_msgTypes[23]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *ForgetResponse) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*ForgetResponse) ProtoMessage() {}
-
-func (x *ForgetResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_tau_register_v2_register_proto_msgTypes[23]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use ForgetResponse.ProtoReflect.Descriptor instead.
-func (*ForgetResponse) Descriptor() ([]byte, []int) {
-	return file_tau_register_v2_register_proto_rawDescGZIP(), []int{23}
-}
-
 var File_tau_register_v2_register_proto protoreflect.FileDescriptor
 
 const file_tau_register_v2_register_proto_rawDesc = "" +
 	"\n" +
-	"\x1etau/register/v2/register.proto\x12\x0ftau.register.v2\"=\n" +
+	"\x1etau/register/v2/register.proto\x12\x0ftau.register.v2\x1a(tau/protocolcache/v2/protocolcache.proto\"=\n" +
 	"\aPointer\x12\x16\n" +
 	"\x06object\x18\x01 \x01(\tR\x06object\x12\x1a\n" +
 	"\brevision\x18\x02 \x01(\x04R\brevision\"\xd9\x01\n" +
@@ -1480,27 +1116,7 @@ const file_tau_register_v2_register_proto_rawDesc = "" +
 	"\n" +
 	"HostAnswer\x12\x18\n" +
 	"\aproject\x18\x01 \x01(\tR\aproject\x12 \n" +
-	"\venvironment\x18\x02 \x01(\tR\venvironment\"\x0e\n" +
-	"\fWatchRequest\"\xb7\x01\n" +
-	"\n" +
-	"WatchEvent\x123\n" +
-	"\x05ready\x18\x01 \x01(\v2\x1b.tau.register.v2.WatchReadyH\x00R\x05ready\x129\n" +
-	"\achanged\x18\x02 \x01(\v2\x1d.tau.register.v2.WatchChangedH\x00R\achanged\x120\n" +
-	"\x04beat\x18\x03 \x01(\v2\x1a.tau.register.v2.WatchBeatH\x00R\x04beatB\a\n" +
-	"\x05event\"`\n" +
-	"\n" +
-	"WatchReady\x12\x18\n" +
-	"\asession\x18\x01 \x01(\tR\asession\x12\x1f\n" +
-	"\vmax_entries\x18\x02 \x01(\rR\n" +
-	"maxEntries\x12\x17\n" +
-	"\abeat_ms\x18\x03 \x01(\rR\x06beatMs\"(\n" +
-	"\fWatchChanged\x12\x18\n" +
-	"\aentries\x18\x01 \x03(\x04R\aentries\"\v\n" +
-	"\tWatchBeat\"C\n" +
-	"\rForgetRequest\x12\x18\n" +
-	"\asession\x18\x01 \x01(\tR\asession\x12\x18\n" +
-	"\aentries\x18\x02 \x03(\x04R\aentries\"\x10\n" +
-	"\x0eForgetResponse2\x88\x06\n" +
+	"\venvironment\x18\x02 \x01(\tR\venvironment2\x9c\x06\n" +
 	"\x0fRegisterService\x12L\n" +
 	"\aPublish\x12\x1f.tau.register.v2.PublishRequest\x1a .tau.register.v2.PublishResponse\x12D\n" +
 	"\aResolve\x12\x1f.tau.register.v2.ResolveRequest\x1a\x18.tau.register.v2.Pointer\x12J\n" +
@@ -1509,9 +1125,9 @@ const file_tau_register_v2_register_proto_rawDesc = "" +
 	"\vResolveHost\x12\x1c.tau.register.v2.HostRequest\x1a\x1b.tau.register.v2.HostAnswer\x12I\n" +
 	"\vResolveView\x12\x1c.tau.register.v2.ViewRequest\x1a\x1c.tau.register.v2.ViewPointer\x12M\n" +
 	"\bAssigned\x12#.tau.register.v2.DestinationRequest\x1a\x1c.tau.register.v2.Assignments\x12P\n" +
-	"\bManifest\x12\x1f.tau.register.v2.ResolveRequest\x1a#.tau.register.v2.DeploymentManifest\x12E\n" +
-	"\x05Watch\x12\x1d.tau.register.v2.WatchRequest\x1a\x1b.tau.register.v2.WatchEvent0\x01\x12I\n" +
-	"\x06Forget\x12\x1e.tau.register.v2.ForgetRequest\x1a\x1f.tau.register.v2.ForgetResponseB\xc3\x01\n" +
+	"\bManifest\x12\x1f.tau.register.v2.ResolveRequest\x1a#.tau.register.v2.DeploymentManifest\x12O\n" +
+	"\x05Watch\x12\".tau.protocolcache.v2.WatchRequest\x1a .tau.protocolcache.v2.WatchEvent0\x01\x12S\n" +
+	"\x06Forget\x12#.tau.protocolcache.v2.ForgetRequest\x1a$.tau.protocolcache.v2.ForgetResponseB\xc3\x01\n" +
 	"\x13com.tau.register.v2B\rRegisterProtoP\x01Z?github.com/taubyte/tau/pkg/proto/gen/tau/register/v2;registerv2\xa2\x02\x03TRX\xaa\x02\x0fTau.Register.V2\xca\x02\x0fTau\\Register\\V2\xe2\x02\x1bTau\\Register\\V2\\GPBMetadata\xea\x02\x11Tau::Register::V2b\x06proto3"
 
 var (
@@ -1526,7 +1142,7 @@ func file_tau_register_v2_register_proto_rawDescGZIP() []byte {
 	return file_tau_register_v2_register_proto_rawDescData
 }
 
-var file_tau_register_v2_register_proto_msgTypes = make([]protoimpl.MessageInfo, 25)
+var file_tau_register_v2_register_proto_msgTypes = make([]protoimpl.MessageInfo, 18)
 var file_tau_register_v2_register_proto_goTypes = []any{
 	(*Pointer)(nil),            // 0: tau.register.v2.Pointer
 	(*PublishRequest)(nil),     // 1: tau.register.v2.PublishRequest
@@ -1545,48 +1161,42 @@ var file_tau_register_v2_register_proto_goTypes = []any{
 	(*Deployments)(nil),        // 14: tau.register.v2.Deployments
 	(*HostRequest)(nil),        // 15: tau.register.v2.HostRequest
 	(*HostAnswer)(nil),         // 16: tau.register.v2.HostAnswer
-	(*WatchRequest)(nil),       // 17: tau.register.v2.WatchRequest
-	(*WatchEvent)(nil),         // 18: tau.register.v2.WatchEvent
-	(*WatchReady)(nil),         // 19: tau.register.v2.WatchReady
-	(*WatchChanged)(nil),       // 20: tau.register.v2.WatchChanged
-	(*WatchBeat)(nil),          // 21: tau.register.v2.WatchBeat
-	(*ForgetRequest)(nil),      // 22: tau.register.v2.ForgetRequest
-	(*ForgetResponse)(nil),     // 23: tau.register.v2.ForgetResponse
-	nil,                        // 24: tau.register.v2.DeploymentManifest.ViewsEntry
+	nil,                        // 17: tau.register.v2.DeploymentManifest.ViewsEntry
+	(*v2.WatchRequest)(nil),    // 18: tau.protocolcache.v2.WatchRequest
+	(*v2.ForgetRequest)(nil),   // 19: tau.protocolcache.v2.ForgetRequest
+	(*v2.WatchEvent)(nil),      // 20: tau.protocolcache.v2.WatchEvent
+	(*v2.ForgetResponse)(nil),  // 21: tau.protocolcache.v2.ForgetResponse
 }
 var file_tau_register_v2_register_proto_depIdxs = []int32{
 	2,  // 0: tau.register.v2.PublishRequest.views:type_name -> tau.register.v2.View
-	24, // 1: tau.register.v2.DeploymentManifest.views:type_name -> tau.register.v2.DeploymentManifest.ViewsEntry
+	17, // 1: tau.register.v2.DeploymentManifest.views:type_name -> tau.register.v2.DeploymentManifest.ViewsEntry
 	4,  // 2: tau.register.v2.Assignment.view:type_name -> tau.register.v2.ViewPointer
 	7,  // 3: tau.register.v2.Assignments.assignments:type_name -> tau.register.v2.Assignment
-	19, // 4: tau.register.v2.WatchEvent.ready:type_name -> tau.register.v2.WatchReady
-	20, // 5: tau.register.v2.WatchEvent.changed:type_name -> tau.register.v2.WatchChanged
-	21, // 6: tau.register.v2.WatchEvent.beat:type_name -> tau.register.v2.WatchBeat
-	1,  // 7: tau.register.v2.RegisterService.Publish:input_type -> tau.register.v2.PublishRequest
-	10, // 8: tau.register.v2.RegisterService.Resolve:input_type -> tau.register.v2.ResolveRequest
-	11, // 9: tau.register.v2.RegisterService.Object:input_type -> tau.register.v2.ObjectRequest
-	13, // 10: tau.register.v2.RegisterService.Environments:input_type -> tau.register.v2.ProjectRequest
-	15, // 11: tau.register.v2.RegisterService.ResolveHost:input_type -> tau.register.v2.HostRequest
-	3,  // 12: tau.register.v2.RegisterService.ResolveView:input_type -> tau.register.v2.ViewRequest
-	6,  // 13: tau.register.v2.RegisterService.Assigned:input_type -> tau.register.v2.DestinationRequest
-	10, // 14: tau.register.v2.RegisterService.Manifest:input_type -> tau.register.v2.ResolveRequest
-	17, // 15: tau.register.v2.RegisterService.Watch:input_type -> tau.register.v2.WatchRequest
-	22, // 16: tau.register.v2.RegisterService.Forget:input_type -> tau.register.v2.ForgetRequest
-	9,  // 17: tau.register.v2.RegisterService.Publish:output_type -> tau.register.v2.PublishResponse
-	0,  // 18: tau.register.v2.RegisterService.Resolve:output_type -> tau.register.v2.Pointer
-	12, // 19: tau.register.v2.RegisterService.Object:output_type -> tau.register.v2.CompiledProject
-	14, // 20: tau.register.v2.RegisterService.Environments:output_type -> tau.register.v2.Deployments
-	16, // 21: tau.register.v2.RegisterService.ResolveHost:output_type -> tau.register.v2.HostAnswer
-	4,  // 22: tau.register.v2.RegisterService.ResolveView:output_type -> tau.register.v2.ViewPointer
-	8,  // 23: tau.register.v2.RegisterService.Assigned:output_type -> tau.register.v2.Assignments
-	5,  // 24: tau.register.v2.RegisterService.Manifest:output_type -> tau.register.v2.DeploymentManifest
-	18, // 25: tau.register.v2.RegisterService.Watch:output_type -> tau.register.v2.WatchEvent
-	23, // 26: tau.register.v2.RegisterService.Forget:output_type -> tau.register.v2.ForgetResponse
-	17, // [17:27] is the sub-list for method output_type
-	7,  // [7:17] is the sub-list for method input_type
-	7,  // [7:7] is the sub-list for extension type_name
-	7,  // [7:7] is the sub-list for extension extendee
-	0,  // [0:7] is the sub-list for field type_name
+	1,  // 4: tau.register.v2.RegisterService.Publish:input_type -> tau.register.v2.PublishRequest
+	10, // 5: tau.register.v2.RegisterService.Resolve:input_type -> tau.register.v2.ResolveRequest
+	11, // 6: tau.register.v2.RegisterService.Object:input_type -> tau.register.v2.ObjectRequest
+	13, // 7: tau.register.v2.RegisterService.Environments:input_type -> tau.register.v2.ProjectRequest
+	15, // 8: tau.register.v2.RegisterService.ResolveHost:input_type -> tau.register.v2.HostRequest
+	3,  // 9: tau.register.v2.RegisterService.ResolveView:input_type -> tau.register.v2.ViewRequest
+	6,  // 10: tau.register.v2.RegisterService.Assigned:input_type -> tau.register.v2.DestinationRequest
+	10, // 11: tau.register.v2.RegisterService.Manifest:input_type -> tau.register.v2.ResolveRequest
+	18, // 12: tau.register.v2.RegisterService.Watch:input_type -> tau.protocolcache.v2.WatchRequest
+	19, // 13: tau.register.v2.RegisterService.Forget:input_type -> tau.protocolcache.v2.ForgetRequest
+	9,  // 14: tau.register.v2.RegisterService.Publish:output_type -> tau.register.v2.PublishResponse
+	0,  // 15: tau.register.v2.RegisterService.Resolve:output_type -> tau.register.v2.Pointer
+	12, // 16: tau.register.v2.RegisterService.Object:output_type -> tau.register.v2.CompiledProject
+	14, // 17: tau.register.v2.RegisterService.Environments:output_type -> tau.register.v2.Deployments
+	16, // 18: tau.register.v2.RegisterService.ResolveHost:output_type -> tau.register.v2.HostAnswer
+	4,  // 19: tau.register.v2.RegisterService.ResolveView:output_type -> tau.register.v2.ViewPointer
+	8,  // 20: tau.register.v2.RegisterService.Assigned:output_type -> tau.register.v2.Assignments
+	5,  // 21: tau.register.v2.RegisterService.Manifest:output_type -> tau.register.v2.DeploymentManifest
+	20, // 22: tau.register.v2.RegisterService.Watch:output_type -> tau.protocolcache.v2.WatchEvent
+	21, // 23: tau.register.v2.RegisterService.Forget:output_type -> tau.protocolcache.v2.ForgetResponse
+	14, // [14:24] is the sub-list for method output_type
+	4,  // [4:14] is the sub-list for method input_type
+	4,  // [4:4] is the sub-list for extension type_name
+	4,  // [4:4] is the sub-list for extension extendee
+	0,  // [0:4] is the sub-list for field type_name
 }
 
 func init() { file_tau_register_v2_register_proto_init() }
@@ -1594,18 +1204,13 @@ func file_tau_register_v2_register_proto_init() {
 	if File_tau_register_v2_register_proto != nil {
 		return
 	}
-	file_tau_register_v2_register_proto_msgTypes[18].OneofWrappers = []any{
-		(*WatchEvent_Ready)(nil),
-		(*WatchEvent_Changed)(nil),
-		(*WatchEvent_Beat)(nil),
-	}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_tau_register_v2_register_proto_rawDesc), len(file_tau_register_v2_register_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   25,
+			NumMessages:   18,
 			NumExtensions: 0,
 			NumServices:   1,
 		},
