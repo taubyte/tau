@@ -31,6 +31,7 @@ import (
 	databaseService "github.com/taubyte/tau/services/database"
 	"github.com/taubyte/tau/services/dns/zone"
 	"github.com/taubyte/tau/services/manifests"
+	placements "github.com/taubyte/tau/services/placement"
 	primitivesService "github.com/taubyte/tau/services/primitives"
 	statsService "github.com/taubyte/tau/services/stats"
 	"github.com/taubyte/tau/services/storage"
@@ -73,13 +74,14 @@ type Service struct {
 	given  []invoke.Runtime
 	lookup worker.Artifacts
 
-	store    *storage.Reached
-	views    *manifests.Views
-	sends    *rpc.Reacher[primitive.Seam]
-	database databaseService.Service
-	workers  *placement.Workers
-	bus      *stream.Bus
-	vault    *vault.Client
+	store     *storage.Reached
+	views     *manifests.Views
+	sends     *rpc.Reacher[primitive.Seam]
+	database  databaseService.Service
+	workers   *placement.Workers
+	placement *placements.Client
+	bus       *stream.Bus
+	vault     *vault.Client
 
 	worker        *worker.Service
 	built         *artifacts
@@ -97,6 +99,7 @@ type Service struct {
 	closers   []io.Closer
 
 	loopsStop      context.CancelFunc
+	reportDone     chan struct{}
 	dispatchDone   chan struct{}
 	subscribeDone  chan struct{}
 	checkpointDone chan struct{}
@@ -152,7 +155,8 @@ func (n *Service) Start(ctx context.Context, h service.Host) error {
 	n.store = storage.StoreOn(h)
 	n.views = manifests.ViewsOn(h)
 	n.vault = vault.NewClient(h)
-	n.closers = append(n.closers, n.store, n.views, n.vault)
+	n.placement = placements.NewClient(h)
+	n.closers = append(n.closers, n.store, n.views, n.vault, n.placement)
 	n.openPrimitivesReach()
 
 	if err := n.open(); err != nil {
@@ -167,6 +171,8 @@ func (n *Service) Start(ctx context.Context, h service.Host) error {
 	// own that Close cancels.
 	loopCtx, stop := context.WithCancel(context.WithoutCancel(ctx))
 	n.loopsStop = stop
+	n.reportDone = make(chan struct{})
+	go n.report(loopCtx, n.reportDone)
 	n.dispatchDone = make(chan struct{})
 	go (&dispatcher{node: n}).loop(loopCtx, n.dispatchDone)
 	if n.subscriptions != nil {
@@ -329,7 +335,7 @@ func (n *Service) open() error {
 	n.closers = append(n.closers, closerFunc(func() { pool.Close() }))
 
 	svc, err := worker.New(n.host.Peer().Host(), n.cfg,
-		worker.WithManifests(n.views),
+		worker.WithManifests(newProvisioning(n.views, n.placement)),
 		worker.WithPool(pool),
 		worker.WithArtifacts(n.Artifacts()),
 		worker.WithSecrets(n.vault),
@@ -340,16 +346,14 @@ func (n *Service) open() error {
 	n.worker = svc
 	n.closers = append(n.closers, svc)
 
-	// WHERE A REQUEST GOES is placement's, which takes the worker just made as this
-	// node's own. A node with no stats places only on itself.
-	if router, ok := service.Local[placement.Router](n.host, statsService.Protocol); ok {
-		workers, err := placement.New(n.host.Peer().Host(), router, placement.WithLocal(svc))
-		if err != nil {
-			return err
-		}
-		n.workers = workers
-		n.closers = append(n.closers, workers)
+	// WHERE A REQUEST GOES is placement's advice, taking the worker just made as
+	// this node's own.
+	workers, err := placement.On(n.host, placement.WithLocal(svc))
+	if err != nil {
+		return err
 	}
+	n.workers = workers
+	n.closers = append(n.closers, workers)
 	return nil
 }
 
@@ -432,7 +436,7 @@ func (n *Service) Close() error {
 	n.closeOnce.Do(func() {
 		if n.loopsStop != nil {
 			n.loopsStop()
-			for _, done := range []chan struct{}{n.dispatchDone, n.subscribeDone, n.checkpointDone} {
+			for _, done := range []chan struct{}{n.reportDone, n.dispatchDone, n.subscribeDone, n.checkpointDone} {
 				if done != nil {
 					<-done
 				}

@@ -139,7 +139,7 @@ var Table = map[string]map[string]Class{
 		"ExchangeVV": W, "GetOps": S, "ExchangeAcks": W, "GetSnapshot": S,
 	},
 	"tau.worker.v1.WorkerService": {
-		"Invoke": W, "Transform": W, "Route": W, "Direct": W, "Shape": W,
+		"Invoke": W, "Transform": W, "Route": W, "Direct": W, "Shape": W, "Placements": R,
 	},
 }
 

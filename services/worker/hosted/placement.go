@@ -1,0 +1,92 @@
+package hosted
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"sync"
+	"time"
+
+	"github.com/taubyte/tau/services/manifests"
+	placements "github.com/taubyte/tau/services/placement"
+	"github.com/taubyte/tau/services/worker"
+)
+
+// reportEvery is how often the worker reports itself to placement (D20), and
+// askFor how long it waits for placement's permission before going ahead without
+// it: no request waits on placement.
+const (
+	reportEvery = 10 * time.Second
+	askFor      = 2 * time.Second
+)
+
+// ErrRefused is a deployment placement refused this node a new instance of
+// (D23): the request goes to the next node it advises.
+var ErrRefused = errors.New("worker: placement refused this node the deployment")
+
+// report runs the worker's report to placement until ctx ends: its room and the
+// deployments it holds, at once and then every reportEvery.
+func (n *Service) report(ctx context.Context, done chan struct{}) {
+	defer close(done)
+	tick := time.NewTicker(reportEvery)
+	defer tick.Stop()
+	for {
+		if err := n.placement.Update(ctx, worker.Descriptor.Name, n.worker.Room(), n.worker.Placements()); err != nil && ctx.Err() == nil {
+			logger.Debugf("reporting to placement: %v", err)
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-tick.C:
+		}
+	}
+}
+
+// Provisioner is placement as a worker asks it before starting an instance.
+// *services/placement.Client is one.
+type Provisioner interface {
+	Provision(ctx context.Context, service, resource string) (bool, string, error)
+}
+
+// provisioning is the manifests the worker reads its projects through, asking
+// placement's permission before it loads a project it does not hold: the moment it
+// starts serving a deployment (D19). The project cache loads an object only when
+// it holds none, so a Resolve notes whose object it is, and the Object after it
+// asks. A placement that cannot be asked does not hold a request up.
+type provisioning struct {
+	worker.Manifests
+	placement Provisioner
+
+	mu sync.Mutex
+	of map[manifests.ObjectID]manifests.Deployment
+}
+
+func newProvisioning(source worker.Manifests, p Provisioner) *provisioning {
+	return &provisioning{Manifests: source, placement: p, of: map[manifests.ObjectID]manifests.Deployment{}}
+}
+
+func (p *provisioning) Resolve(ctx context.Context, project, environment string) (manifests.Pointer, error) {
+	ptr, err := p.Manifests.Resolve(ctx, project, environment)
+	if err == nil {
+		p.mu.Lock()
+		p.of[ptr.Object] = manifests.Deployment{Project: project, Environment: environment}
+		p.mu.Unlock()
+	}
+	return ptr, err
+}
+
+func (p *provisioning) Object(ctx context.Context, id manifests.ObjectID) ([]byte, error) {
+	p.mu.Lock()
+	d, ok := p.of[id]
+	delete(p.of, id)
+	p.mu.Unlock()
+	if ok {
+		asking, cancel := context.WithTimeout(ctx, askFor)
+		allowed, reason, err := p.placement.Provision(asking, worker.Descriptor.Name, placements.Deployment(d.Project, d.Environment))
+		cancel()
+		if err == nil && !allowed {
+			return nil, fmt.Errorf("%w: %s/%s: %s", ErrRefused, d.Project, d.Environment, reason)
+		}
+	}
+	return p.Manifests.Object(ctx, id)
+}

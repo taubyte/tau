@@ -1,19 +1,19 @@
 // Package placement chooses which node runs a request, the one place that choice is
-// made. It routes on stats' live measurements: the least loaded node with the
-// project warm, then the least loaded at all (any worker can fetch the project). A
-// failure to reach a node moves to the next candidate; a node that answered is the
-// answer, since retrying a 500 would run the workload twice.
+// made. It routes on the placement service's advice for the deployment: the workers
+// holding it first, then the others, each by room (any worker can fetch the
+// project). Where placement cannot be asked, it falls back to every worker
+// discovery names. A failure to reach a node moves to the next candidate; a node
+// that answered is the answer, since retrying a 500 would run the workload twice.
 package placement
 
 import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"net"
-	"slices"
 	"sync"
 	"sync/atomic"
-	"time"
 
 	"github.com/libp2p/go-libp2p/core/host"
 	libp2ppeer "github.com/libp2p/go-libp2p/core/peer"
@@ -21,16 +21,21 @@ import (
 	"github.com/taubyte/tau/core/service"
 	"github.com/taubyte/tau/pkg/invoke"
 	"github.com/taubyte/tau/pkg/specs"
-	statsService "github.com/taubyte/tau/services/stats"
+	placements "github.com/taubyte/tau/services/placement"
 	"github.com/taubyte/tau/services/worker"
 )
 
-// Router is the slice of stats this package needs: one read.
-//
-// *services/stats.Service satisfies it. The interface is here so that placement
-// can be tested against a table of nodes rather than a swarm.
-type Router interface {
-	RoutePeers(name string, maxAge time.Duration, dst []string) []string
+// Advisor is the placement service as this package reads it: which workers can
+// serve a deployment, those holding it first. *services/placement.Client satisfies
+// it; the interface is here so the choice can be tested against a table.
+type Advisor interface {
+	Advise(ctx context.Context, service, resource string) ([]placements.Candidate, error)
+}
+
+// Discovered is every worker discovery names, which a request falls back to when
+// placement cannot be asked.
+type Discovered interface {
+	Found() ([]libp2ppeer.ID, error)
 }
 
 // Invoker is what a chosen node is asked to do. *services/worker.Client
@@ -77,16 +82,11 @@ type Shapes interface {
 
 var (
 	ErrNoHost    = errors.New("placement: no host to dial from")
-	ErrNoRouter  = errors.New("placement: nothing to route from")
+	ErrNoAdvisor = errors.New("placement: nothing to ask where a request goes")
 	ErrNoWorkers = errors.New("placement: no worker is ready to take this")
 )
 
 const (
-	// DefaultMaxAge is how stale a node's report may be and still be routed to.
-	// It is the same order as the report interval: a node that has not spoken
-	// in this long is one whose load figure is a guess.
-	DefaultMaxAge = 30 * time.Second
-
 	// DefaultAttempts is how many nodes are tried before giving up. It is small
 	// on purpose: a request that has been refused three times is not going to
 	// be taken by the fourth, and the caller is waiting.
@@ -97,7 +97,6 @@ type Option func(*options) error
 
 type options struct {
 	local    Invoker
-	maxAge   time.Duration
 	attempts int
 }
 
@@ -117,17 +116,6 @@ func WithLocal(w Invoker) Option {
 	}
 }
 
-// WithMaxAge is how stale a node's report may be and still be routed to.
-func WithMaxAge(d time.Duration) Option {
-	return func(o *options) error {
-		if d <= 0 {
-			return fmt.Errorf("placement: max age %s: a report is always older than nothing", d)
-		}
-		o.maxAge = d
-		return nil
-	}
-}
-
 // WithAttempts is how many nodes are tried before giving up.
 func WithAttempts(n int) Option {
 	return func(o *options) error {
@@ -141,9 +129,13 @@ func WithAttempts(n int) Option {
 
 // Workers routes a request to a worker and runs it there.
 type Workers struct {
-	host   host.Host
-	router Router
-	opts   options
+	host       host.Host
+	advisor    Advisor
+	discovered Discovered
+	opts       options
+
+	// owned is what this made itself and closes with it.
+	owned io.Closer
 
 	// clients is a peer id's *worker.Client, read without a lock. A client is one
 	// libp2p stream multiplexing every call to that peer, so it is worth keeping and
@@ -152,8 +144,8 @@ type Workers struct {
 	mu      sync.Mutex
 	closed  atomic.Bool
 
-	// self is this node's id as stats reports it, so a request for this node
-	// is recognised without decoding a peer id.
+	// self is this node's id, so a request for this node is recognised without
+	// decoding a peer id.
 	self string
 }
 
@@ -162,37 +154,45 @@ type Beside interface {
 	Worker() *worker.Service
 }
 
-// On is the workers as a service on h reaches them, chosen from the view of the stats
-// beside it: the worker on h's node directly, any other through a stream to it.
-func On(h service.Host) (*Workers, error) {
-	router, ok := service.Local[Router](h, statsService.Protocol)
-	if !ok {
-		return nil, ErrNoRouter
-	}
-	var opts []Option
+// On is the workers as a service on h reaches them, chosen on placement's advice:
+// the worker on h's node directly, any other through a stream to it.
+func On(h service.Host, opts ...Option) (*Workers, error) {
 	if local, ok := service.Local[Beside](h, worker.Protocol); ok {
-		opts = append(opts, WithLocal(local.Worker()))
+		opts = append([]Option{WithLocal(local.Worker())}, opts...)
 	}
-	return New(h.Peer().Host(), router, opts...)
+	advisor := placements.NewClient(h)
+	w, err := New(h.Peer().Host(), advisor, discovered{h}, opts...)
+	if err != nil {
+		advisor.Close()
+		return nil, err
+	}
+	w.owned = advisor
+	return w, nil
 }
 
-// New builds a router over a host and a view.
-func New(h host.Host, router Router, opts ...Option) (*Workers, error) {
+// discovered is the workers discovery names to h.
+type discovered struct{ h service.Host }
+
+func (d discovered) Found() ([]libp2ppeer.ID, error) { return service.Found(d.h, worker.Protocol) }
+
+// New builds a router over a host, placement's advice, and the workers it falls
+// back to.
+func New(h host.Host, advisor Advisor, workers Discovered, opts ...Option) (*Workers, error) {
 	if h == nil {
 		return nil, ErrNoHost
 	}
-	if router == nil {
-		return nil, ErrNoRouter
+	if advisor == nil || workers == nil {
+		return nil, ErrNoAdvisor
 	}
 
-	o := options{maxAge: DefaultMaxAge, attempts: DefaultAttempts}
+	o := options{attempts: DefaultAttempts}
 	for _, apply := range opts {
 		if err := apply(&o); err != nil {
 			return nil, err
 		}
 	}
 
-	return &Workers{host: h, router: router, opts: o, self: h.ID().String()}, nil
+	return &Workers{host: h, advisor: advisor, discovered: workers, opts: o, self: h.ID().String()}, nil
 }
 
 // Invoke runs one request on whichever node should take it.
@@ -300,7 +300,7 @@ func (w *Workers) Shape(ctx context.Context, at specs.Address, s *invoke.Stream)
 // ourselves.
 func (w *Workers) Conn(ctx context.Context, at specs.Address, port string) (net.Conn, error) {
 	var held [16]string
-	candidates := w.candidates(at, held[:0])
+	candidates := w.candidates(ctx, at, held[:0])
 	if len(candidates) == 0 {
 		return nil, ErrNoWorkers
 	}
@@ -348,7 +348,7 @@ func (w *Workers) connectTo(ctx context.Context, id string, at specs.Address, po
 // trying the next one only when a node could not be REACHED.
 func (w *Workers) somewhere(ctx context.Context, at specs.Address, call func(Invoker) error) error {
 	var held [16]string
-	candidates := w.candidates(at, held[:0])
+	candidates := w.candidates(ctx, at, held[:0])
 	if len(candidates) == 0 {
 		return ErrNoWorkers
 	}
@@ -384,26 +384,27 @@ func (w *Workers) somewhere(ctx context.Context, at specs.Address, call func(Inv
 	return fmt.Errorf("placement: no worker took %s/%s: %w", at.Kind, at.Name, last)
 }
 
-// candidates appends to dst the peers that could take this, warmest first.
-//
-// The two lists are concatenated rather than merged: within each, stats has
-// already ordered by load, and a warm node at higher load is still the better
-// choice than a cold one at lower — the fetch it saves is a whole compiled
-// project over the wire.
-func (w *Workers) candidates(at specs.Address, dst []string) []string {
-	dst = w.router.RoutePeers(worker.Descriptor.Name+"/"+at.Project+"/"+at.Environment, w.opts.maxAge, dst)
-	warm := len(dst)
-	dst = w.router.RoutePeers(worker.Descriptor.Name, w.opts.maxAge, dst)
-
-	// The second list loses what the first holds, compacted in place: the slot
-	// written never passes the one read.
-	out := dst[:warm]
-	for _, peer := range dst[warm:] {
-		if !slices.Contains(dst[:warm], peer) {
-			out = append(out, peer)
+// candidates appends to dst the peers that could take this, as placement advises
+// them: those holding the deployment first, since a warm node with less room is
+// still the better choice than a cold one with more — the fetch it saves is a
+// whole compiled project over the wire. Where placement cannot be asked, every
+// worker discovery names.
+func (w *Workers) candidates(ctx context.Context, at specs.Address, dst []string) []string {
+	advice, err := w.advisor.Advise(ctx, worker.Descriptor.Name, placements.Deployment(at.Project, at.Environment))
+	if err == nil && len(advice) > 0 {
+		for _, c := range advice {
+			dst = append(dst, c.Peer.String())
 		}
+		return dst
 	}
-	return out
+	found, err := w.discovered.Found()
+	if err != nil {
+		return dst
+	}
+	for _, id := range found {
+		dst = append(dst, id.String())
+	}
+	return dst
 }
 
 // invokerFor is how this node talks to that one: directly when it is this node,
@@ -460,6 +461,9 @@ func (w *Workers) Close() error {
 		w.clients.Delete(id)
 		return true
 	})
+	if w.owned != nil {
+		return w.owned.Close()
+	}
 	return nil
 }
 

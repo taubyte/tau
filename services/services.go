@@ -64,8 +64,8 @@ func catalog() []shipped {
 		// offers the gateway, the proxy and dns, which start after it, what they need
 		// of it.
 		{name: workerHosted.Name, new: func() service.Service { return workerHosted.New() }},
-		// A gateway and a proxy reach their workloads through placement, which routes
-		// from the stats view.
+		// A gateway and a proxy reach their workloads on placement's advice; stats
+		// beside them keeps what they report.
 		{name: gateway.Descriptor.Name, new: func() service.Service { return gateway.New() }, needs: []string{statsService.Descriptor.Name}, public: true},
 		{name: proxy.Name, new: func() service.Service { return proxy.New() }, needs: []string{statsService.Descriptor.Name}},
 		// DNS answers from the stats view, so a node naming it runs stats too.

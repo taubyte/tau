@@ -28,6 +28,8 @@ syntax = "proto3";
 // that half the pipeline was never able to.
 package tau.worker.v1;
 
+import "tau/placement/v1/placement.proto";
+
 // Target names one resource in one environment of one project.
 message Target {
   string project = 1;
@@ -323,4 +325,8 @@ service WorkerService {
 
   // Shape runs one chunk of a connection through one proxy transformer.
   rpc Shape(ShapeRequest) returns (ShapeResponse);
+
+  // Placements is what this worker holds, which placement's garbage collector
+  // checks what it reported against: a deployment per compiled project.
+  rpc Placements(tau.placement.v1.PlacementsRequest) returns (tau.placement.v1.PlacementsResponse);
 }

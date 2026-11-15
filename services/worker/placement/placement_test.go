@@ -16,6 +16,7 @@ import (
 	"github.com/taubyte/tau/pkg/invoke"
 	"github.com/taubyte/tau/pkg/specs"
 	"github.com/taubyte/tau/pkg/stats"
+	placements "github.com/taubyte/tau/services/placement"
 	"github.com/taubyte/tau/services/worker"
 )
 
@@ -27,22 +28,53 @@ func newHost(t testing.TB, mn mocknet.Mocknet) host.Host {
 	return h
 }
 
-// table is a router over a fixed set of nodes, so what is tested is the choice
-// and not a swarm.
+// table is placement's advice over a fixed set of nodes, so what is tested is the
+// choice and not a swarm: the nodes under <service>/<resource> hold it, the rest of
+// those under <service> follow.
 type table struct {
 	mu     sync.Mutex
 	byName map[string][]stats.Node
 	asked  []string
+	err    error
 }
 
-func (t *table) RoutePeers(name string, _ time.Duration, dst []string) []string {
+func (t *table) Advise(_ context.Context, service, resource string) ([]placements.Candidate, error) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	t.asked = append(t.asked, name)
-	for _, n := range t.byName[name] {
-		dst = append(dst, n.Peer)
+	t.asked = append(t.asked, resource)
+	if t.err != nil {
+		return nil, t.err
 	}
-	return dst
+	var out []placements.Candidate
+	held := map[string]bool{}
+	for _, n := range t.byName[service+"/"+resource] {
+		out = append(out, placements.Candidate{Peer: idOf(n.Peer), Holds: true})
+		held[n.Peer] = true
+	}
+	for _, n := range t.byName[service] {
+		if !held[n.Peer] {
+			out = append(out, placements.Candidate{Peer: idOf(n.Peer)})
+		}
+	}
+	return out, nil
+}
+
+// idOf is a peer's id, or a string that is not one carried as if it were.
+func idOf(s string) libp2ppeer.ID {
+	if id, err := libp2ppeer.Decode(s); err == nil {
+		return id
+	}
+	return libp2ppeer.ID(s)
+}
+
+// found is the workers discovery names.
+type found []libp2ppeer.ID
+
+func (f found) Found() ([]libp2ppeer.ID, error) {
+	if f == nil {
+		return nil, errors.New("discovery names nobody")
+	}
+	return f, nil
 }
 
 func (t *table) questions() []string {
@@ -80,14 +112,14 @@ func at() specs.Address {
 	return specs.Address{Project: "shop", Environment: "prod", Kind: "function", Name: "checkout"}
 }
 
-func newWorkers(t *testing.T, router Router, opts ...Option) (*Workers, host.Host) {
+func newWorkers(t *testing.T, router Advisor, opts ...Option) (*Workers, host.Host) {
 	t.Helper()
 
 	mn := mocknet.New()
 	t.Cleanup(func() { mn.Close() })
 	h := newHost(t, mn)
 
-	w, err := New(h, router, opts...)
+	w, err := New(h, router, found(nil), opts...)
 	require.NoError(t, err)
 	t.Cleanup(func() { w.Close() })
 	return w, h
@@ -107,9 +139,8 @@ func TestAWarmNodeIsPreferred(t *testing.T) {
 	require.Equal(t, 200, res.Status)
 	require.Equal(t, 1, local.count())
 
-	// AND THE WARM QUESTION IS ASKED FIRST. A router that asked the general
-	// question first would answer it first, and the warm list would never win.
-	require.Equal(t, []string{"worker/shop/prod", "worker"}, router.questions())
+	// ONE QUESTION, about the deployment: placement answers the warm nodes first.
+	require.Equal(t, []string{"shop/prod"}, router.questions())
 }
 
 func TestANodeThatHoldsNothingStillTakesIt(t *testing.T) {
@@ -221,14 +252,16 @@ func TestWhatItRefuses(t *testing.T) {
 	t.Cleanup(func() { mn.Close() })
 	h := newHost(t, mn)
 
-	_, err := New(nil, &table{})
+	_, err := New(nil, &table{}, found(nil))
 	require.ErrorIs(t, err, ErrNoHost)
 
-	_, err = New(h, nil)
-	require.ErrorIs(t, err, ErrNoRouter)
+	_, err = New(h, nil, found(nil))
+	require.ErrorIs(t, err, ErrNoAdvisor)
+	_, err = New(h, &table{}, nil)
+	require.ErrorIs(t, err, ErrNoAdvisor)
 
-	for _, opt := range []Option{WithLocal(nil), WithMaxAge(0), WithMaxAge(-time.Second), WithAttempts(0)} {
-		_, err := New(h, &table{}, opt)
+	for _, opt := range []Option{WithLocal(nil), WithAttempts(0)} {
+		_, err := New(h, &table{}, found(nil), opt)
 		require.Error(t, err)
 	}
 }
@@ -252,7 +285,7 @@ func TestAPeersClientIsKeptAndCloseLetsGoOfIt(t *testing.T) {
 	t.Cleanup(func() { mn.Close() })
 	h, other := newHost(t, mn), newHost(t, mn)
 	require.NoError(t, mn.LinkAll())
-	w, err := New(h, &table{})
+	w, err := New(h, &table{}, found(nil))
 	require.NoError(t, err)
 
 	first, err := w.invokerFor(other.ID().String())
@@ -276,7 +309,7 @@ func TestThisNodeIsAnsweredHereUnderAnyEncodingOfItsID(t *testing.T) {
 	mn := mocknet.New()
 	t.Cleanup(func() { mn.Close() })
 	h := newHost(t, mn)
-	w, err := New(h, &table{}, WithLocal(local))
+	w, err := New(h, &table{}, found(nil), WithLocal(local))
 	require.NoError(t, err)
 	t.Cleanup(func() { w.Close() })
 
@@ -376,7 +409,7 @@ func TestEveryVerbIsPlacedTheSameWay(t *testing.T) {
 			require.Equal(t, 1, local.count())
 
 			// THE WARM QUESTION FIRST, for every verb and not just Invoke.
-			require.Equal(t, "worker/shop/prod", router.questions()[0])
+			require.Equal(t, "shop/prod", router.questions()[0])
 		})
 	}
 }
@@ -451,10 +484,26 @@ func TestAPeerThatIsNotOneIsNotTried(t *testing.T) {
 	require.ErrorContains(t, err, "is not a peer")
 }
 
-func TestAReportIsAlwaysOlderThanNothing(t *testing.T) {
+// Where placement cannot be asked, or advises nobody, a request goes to the workers
+// discovery names.
+func TestWithoutAdviceEveryDiscoveredWorkerIsTried(t *testing.T) {
 	mn := mocknet.New()
 	t.Cleanup(func() { mn.Close() })
+	h := newHost(t, mn)
+	local := &recording{}
+	for _, advice := range []*table{{err: errors.New("placement is out")}, {byName: map[string][]stats.Node{}}} {
+		w, err := New(h, advice, found{h.ID()}, WithLocal(local))
+		require.NoError(t, err)
+		t.Cleanup(func() { w.Close() })
+		res, err := w.Invoke(t.Context(), at(), &invoke.Request{})
+		require.NoError(t, err)
+		require.Equal(t, 200, res.Status)
+	}
+	require.Equal(t, 2, local.count())
 
-	_, err := New(newHost(t, mn), &table{}, WithMaxAge(0))
-	require.ErrorContains(t, err, "a report is always older than nothing")
+	w, err := New(h, &table{err: errors.New("placement is out")}, found(nil), WithLocal(local))
+	require.NoError(t, err)
+	t.Cleanup(func() { w.Close() })
+	_, err = w.Invoke(t.Context(), at(), &invoke.Request{})
+	require.ErrorIs(t, err, ErrNoWorkers, "nobody to ask and nobody discovered")
 }

@@ -66,6 +66,15 @@ func TestQueryLooksAtTheManifests(t *testing.T) {
 	cs, err = beside.Advise(ctx, "worker", unknown.handle())
 	require.NoError(t, err)
 	require.Empty(t, cs, "a project never published was advised")
+
+	// A deployment, which is what a worker holds, is advised where it is published.
+	require.NoError(t, worker.Update(ctx, "worker", 0.5, []string{c.shop.id + "/prod"}))
+	cs, err = beside.Advise(ctx, "worker", c.shop.id+"/prod")
+	require.NoError(t, err)
+	require.Equal(t, []Candidate{{Peer: at.ID(), Holds: true, Room: 0.5}}, cs)
+	cs, err = beside.Advise(ctx, "worker", unknown.id+"/prod")
+	require.NoError(t, err)
+	require.Empty(t, cs, "a deployment never published was advised")
 }
 
 // Provisioning is refused for a resource not deployed in the region and on a node

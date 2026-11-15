@@ -21,3 +21,7 @@ var Descriptor = descriptor{
 	Name:     "placement",
 	Protocol: Protocol,
 }
+
+// Deployment is how a worker's placement of a project environment is named: what a
+// worker holds is compiled projects, one per deployment.
+func Deployment(project, environment string) string { return project + "/" + environment }

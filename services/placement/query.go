@@ -37,12 +37,12 @@ func (srv *server) policy(ctx context.Context) policy {
 }
 
 // allowed is whether resource may run in this region, as the manifests say: a
-// project's resource must be in its deployment's view of this region, which holds
-// only what the author placed here. What is not a project's resource, such as a
-// gateway's host, is not the manifests' to say.
+// project's deployment must be published in this region's view, and a resource of
+// it must be in that view, which holds only what the author placed here. What is
+// not a project's, such as a gateway's host, is not the manifests' to say.
 func (srv *server) allowed(ctx context.Context, resource string) (bool, string, error) {
 	project, environment, id := specs.SplitHandle(resource)
-	if project == "" || environment == "" || id == "" {
+	if project == "" || environment == "" {
 		return true, "", nil
 	}
 	p, _, err := srv.projects.At(ctx, manifests.Deployment{Project: project, Environment: environment})
@@ -51,6 +51,9 @@ func (srv *server) allowed(ctx context.Context, resource string) (bool, string, 
 		return false, "not deployed in this region", nil
 	case err != nil:
 		return false, "", err
+	}
+	if id == "" {
+		return true, "", nil
 	}
 	if _, _, _, ok := p.Locate(id); !ok {
 		return false, "not placed in this region", nil

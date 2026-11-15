@@ -5,6 +5,8 @@ import (
 	"errors"
 	"net/http"
 
+	placementv1 "github.com/taubyte/tau/pkg/proto/gen/tau/placement/v1"
+
 	"connectrpc.com/connect"
 
 	"github.com/taubyte/tau/pkg/invoke"
@@ -314,4 +316,10 @@ func wire(err error) error {
 	default:
 		return connect.NewError(connect.CodeUnavailable, err)
 	}
+}
+
+// Placements is what this worker holds, for the placement service's garbage
+// collector to check what it reported against.
+func (h *handler) Placements(context.Context, *connect.Request[placementv1.PlacementsRequest]) (*connect.Response[placementv1.PlacementsResponse], error) {
+	return connect.NewResponse(&placementv1.PlacementsResponse{Placements: h.s.Placements()}), nil
 }

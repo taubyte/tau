@@ -9,7 +9,10 @@ import (
 	"testing"
 	"time"
 
+	libp2ppeer "github.com/libp2p/go-libp2p/core/peer"
+
 	"github.com/stretchr/testify/require"
+	placements "github.com/taubyte/tau/services/placement"
 
 	taupeer "github.com/taubyte/tau/p2p/peer"
 	"github.com/taubyte/tau/p2p/peer/peertest"
@@ -403,14 +406,17 @@ func (i *answeringInstance) Close() error { return nil }
 // no candidate to choose.
 type nowhere struct{}
 
-func (nowhere) RoutePeers(_ string, _ time.Duration, dst []string) []string { return dst }
+func (nowhere) Advise(context.Context, string, string) ([]placements.Candidate, error) {
+	return nil, nil
+}
+func (nowhere) Found() ([]libp2ppeer.ID, error) { return nil, nil }
 
 func TestADeliveryIsPlacedRatherThanRunWhereItWasClaimed(t *testing.T) {
 	mn := peertest.Net(t)
 	answers := &answering{name: "wasm", status: 200}
 	n, d := consuming(t, mn, answers, withConsumer(consumer{}))
 
-	placed, err := placement.New(n.host.Host(), nowhere{})
+	placed, err := placement.New(n.host.Host(), nowhere{}, nowhere{})
 	require.NoError(t, err)
 	n.workers = placed
 

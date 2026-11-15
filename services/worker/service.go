@@ -20,6 +20,8 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/taubyte/tau/services/placement"
+
 	"github.com/libp2p/go-libp2p/core/host"
 
 	"github.com/taubyte/tau/p2p/rpc"
@@ -320,6 +322,24 @@ func (s *Service) Close() error {
 
 // Loaded is how many compiled projects are held.
 func (s *Service) Loaded() int { return s.projects.Held() }
+
+// Placements is what this worker holds as the placement service names it: a
+// deployment per compiled project, sorted.
+func (s *Service) Placements() []string {
+	held := s.projects.Deployments()
+	out := make([]string, 0, len(held))
+	for _, at := range held {
+		out = append(out, placement.Deployment(at.Project, at.Environment))
+	}
+	sort.Strings(out)
+	return out
+}
+
+// Room is this worker's own estimate of its free capacity, between 0 and 1: the
+// share of the compiled projects it may hold that it does not hold yet.
+func (s *Service) Room() float64 {
+	return min(1, max(0, 1-float64(s.Loaded())/float64(s.cfg.MaxProjects)))
+}
 
 // Serving is what this node can answer for cheaply: the service, plus one entry per
 // environment whose compiled project it holds. A hint, not exclusivity: any worker

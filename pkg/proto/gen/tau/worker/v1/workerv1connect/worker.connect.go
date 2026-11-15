@@ -34,6 +34,7 @@ import (
 	connect "connectrpc.com/connect"
 	context "context"
 	errors "errors"
+	v11 "github.com/taubyte/tau/pkg/proto/gen/tau/placement/v1"
 	v1 "github.com/taubyte/tau/pkg/proto/gen/tau/worker/v1"
 	http "net/http"
 	strings "strings"
@@ -69,6 +70,9 @@ const (
 	WorkerServiceDirectProcedure = "/tau.worker.v1.WorkerService/Direct"
 	// WorkerServiceShapeProcedure is the fully-qualified name of the WorkerService's Shape RPC.
 	WorkerServiceShapeProcedure = "/tau.worker.v1.WorkerService/Shape"
+	// WorkerServicePlacementsProcedure is the fully-qualified name of the WorkerService's Placements
+	// RPC.
+	WorkerServicePlacementsProcedure = "/tau.worker.v1.WorkerService/Placements"
 )
 
 // WorkerServiceClient is a client for the tau.worker.v1.WorkerService service.
@@ -84,6 +88,9 @@ type WorkerServiceClient interface {
 	Direct(context.Context, *connect.Request[v1.DirectRequest]) (*connect.Response[v1.DirectResponse], error)
 	// Shape runs one chunk of a connection through one proxy transformer.
 	Shape(context.Context, *connect.Request[v1.ShapeRequest]) (*connect.Response[v1.ShapeResponse], error)
+	// Placements is what this worker holds, which placement's garbage collector
+	// checks what it reported against: a deployment per compiled project.
+	Placements(context.Context, *connect.Request[v11.PlacementsRequest]) (*connect.Response[v11.PlacementsResponse], error)
 }
 
 // NewWorkerServiceClient constructs a client for the tau.worker.v1.WorkerService service. By
@@ -127,16 +134,23 @@ func NewWorkerServiceClient(httpClient connect.HTTPClient, baseURL string, opts 
 			connect.WithSchema(workerServiceMethods.ByName("Shape")),
 			connect.WithClientOptions(opts...),
 		),
+		placements: connect.NewClient[v11.PlacementsRequest, v11.PlacementsResponse](
+			httpClient,
+			baseURL+WorkerServicePlacementsProcedure,
+			connect.WithSchema(workerServiceMethods.ByName("Placements")),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
 // workerServiceClient implements WorkerServiceClient.
 type workerServiceClient struct {
-	invoke    *connect.Client[v1.InvokeRequest, v1.InvokeResponse]
-	transform *connect.Client[v1.TransformRequest, v1.TransformResponse]
-	route     *connect.Client[v1.RouteRequest, v1.RouteResponse]
-	direct    *connect.Client[v1.DirectRequest, v1.DirectResponse]
-	shape     *connect.Client[v1.ShapeRequest, v1.ShapeResponse]
+	invoke     *connect.Client[v1.InvokeRequest, v1.InvokeResponse]
+	transform  *connect.Client[v1.TransformRequest, v1.TransformResponse]
+	route      *connect.Client[v1.RouteRequest, v1.RouteResponse]
+	direct     *connect.Client[v1.DirectRequest, v1.DirectResponse]
+	shape      *connect.Client[v1.ShapeRequest, v1.ShapeResponse]
+	placements *connect.Client[v11.PlacementsRequest, v11.PlacementsResponse]
 }
 
 // Invoke calls tau.worker.v1.WorkerService.Invoke.
@@ -164,6 +178,11 @@ func (c *workerServiceClient) Shape(ctx context.Context, req *connect.Request[v1
 	return c.shape.CallUnary(ctx, req)
 }
 
+// Placements calls tau.worker.v1.WorkerService.Placements.
+func (c *workerServiceClient) Placements(ctx context.Context, req *connect.Request[v11.PlacementsRequest]) (*connect.Response[v11.PlacementsResponse], error) {
+	return c.placements.CallUnary(ctx, req)
+}
+
 // WorkerServiceHandler is an implementation of the tau.worker.v1.WorkerService service.
 type WorkerServiceHandler interface {
 	// Invoke runs one request against one resource.
@@ -177,6 +196,9 @@ type WorkerServiceHandler interface {
 	Direct(context.Context, *connect.Request[v1.DirectRequest]) (*connect.Response[v1.DirectResponse], error)
 	// Shape runs one chunk of a connection through one proxy transformer.
 	Shape(context.Context, *connect.Request[v1.ShapeRequest]) (*connect.Response[v1.ShapeResponse], error)
+	// Placements is what this worker holds, which placement's garbage collector
+	// checks what it reported against: a deployment per compiled project.
+	Placements(context.Context, *connect.Request[v11.PlacementsRequest]) (*connect.Response[v11.PlacementsResponse], error)
 }
 
 // NewWorkerServiceHandler builds an HTTP handler from the service implementation. It returns the
@@ -216,6 +238,12 @@ func NewWorkerServiceHandler(svc WorkerServiceHandler, opts ...connect.HandlerOp
 		connect.WithSchema(workerServiceMethods.ByName("Shape")),
 		connect.WithHandlerOptions(opts...),
 	)
+	workerServicePlacementsHandler := connect.NewUnaryHandler(
+		WorkerServicePlacementsProcedure,
+		svc.Placements,
+		connect.WithSchema(workerServiceMethods.ByName("Placements")),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/tau.worker.v1.WorkerService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case WorkerServiceInvokeProcedure:
@@ -228,6 +256,8 @@ func NewWorkerServiceHandler(svc WorkerServiceHandler, opts ...connect.HandlerOp
 			workerServiceDirectHandler.ServeHTTP(w, r)
 		case WorkerServiceShapeProcedure:
 			workerServiceShapeHandler.ServeHTTP(w, r)
+		case WorkerServicePlacementsProcedure:
+			workerServicePlacementsHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -255,4 +285,8 @@ func (UnimplementedWorkerServiceHandler) Direct(context.Context, *connect.Reques
 
 func (UnimplementedWorkerServiceHandler) Shape(context.Context, *connect.Request[v1.ShapeRequest]) (*connect.Response[v1.ShapeResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("tau.worker.v1.WorkerService.Shape is not implemented"))
+}
+
+func (UnimplementedWorkerServiceHandler) Placements(context.Context, *connect.Request[v11.PlacementsRequest]) (*connect.Response[v11.PlacementsResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("tau.worker.v1.WorkerService.Placements is not implemented"))
 }

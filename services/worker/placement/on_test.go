@@ -1,7 +1,6 @@
 package placement
 
 import (
-	"context"
 	"testing"
 	"time"
 
@@ -11,7 +10,7 @@ import (
 	"github.com/taubyte/tau/p2p/peer"
 	"github.com/taubyte/tau/p2p/peer/peertest"
 	"github.com/taubyte/tau/p2p/rpc"
-	statsService "github.com/taubyte/tau/services/stats"
+	placements "github.com/taubyte/tau/services/placement"
 )
 
 // node is a service's host: a peer and what runs beside it.
@@ -29,37 +28,23 @@ func (*node) Cloud() string                { return "placement-test" }
 func (*node) Region() string               { return "" }
 func (*node) Now() time.Time               { return time.Now() }
 
-func onNode(t *testing.T, mn *peer.Mocknet, view *table) *node {
+func onNode(t *testing.T, mn *peer.Mocknet) *node {
 	t.Helper()
 	p := mn.Mock(t.Context())
 	t.Cleanup(p.Close)
-	n := &node{Node: p, Served: service.NewServed(p.ID(), nil, rpc.Retry{For: 50 * time.Millisecond})}
-	if view != nil {
-		n.Serve(statsService.Protocol, statsBeside{view})
-	}
-	return n
+	return &node{Node: p, Served: service.NewServed(p.ID(), nil, rpc.Retry{For: 50 * time.Millisecond})}
 }
 
-// statsBeside is a stats view its node serves under stats' protocol.
-type statsBeside struct{ *table }
-
-func (statsBeside) Start(context.Context, service.Host) error { return nil }
-func (statsBeside) Close() error                              { return nil }
-
-func TestWorkersAreReachedFromTheStatsViewBesideThem(t *testing.T) {
+func TestWorkersAreReachedOnPlacementsAdvice(t *testing.T) {
 	mn := peertest.Net(t)
-	view := &table{}
-	n := onNode(t, mn, view)
+	n := onNode(t, mn)
 	w, err := On(n)
 	require.NoError(t, err)
-	t.Cleanup(func() { w.Close() })
-	require.Equal(t, statsBeside{view}, w.router, "the view of the stats beside it")
+	require.IsType(t, &placements.Client{}, w.advisor, "placement's advice")
+	require.Equal(t, discovered{n}, w.discovered)
 	require.Equal(t, n.ID().String(), w.self)
 	require.Nil(t, w.opts.local, "no worker beside it, so every node is reached through a stream")
-}
-
-func TestWorkersWithNoStatsBesideThemAreNotPlaced(t *testing.T) {
-	mn := peertest.Net(t)
-	_, err := On(onNode(t, mn, nil))
-	require.ErrorIs(t, err, ErrNoRouter)
+	require.NoError(t, w.Close())
+	_, err = discovered{n}.Found()
+	require.Error(t, err, "a node that found no worker found one")
 }
