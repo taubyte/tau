@@ -13,6 +13,7 @@ import (
 	"github.com/taubyte/tau/p2p/peer"
 	"github.com/taubyte/tau/p2p/peer/peertest"
 	"github.com/taubyte/tau/p2p/rpc"
+	"github.com/taubyte/tau/services/manifests"
 	statsService "github.com/taubyte/tau/services/stats"
 	"github.com/taubyte/tau/services/worker/engine"
 )
@@ -52,6 +53,8 @@ func newNode(t *testing.T, mn *peer.Mocknet, running ...any) *node {
 			n.Serve(statsService.Protocol, beside)
 		case holding:
 			n.Serve(engine.Protocol, beside)
+		case published:
+			n.Serve(manifests.Protocol, beside)
 		default:
 			n.running = append(n.running, service.Running{Service: r})
 		}
@@ -59,11 +62,30 @@ func newNode(t *testing.T, mn *peer.Mocknet, running ...any) *node {
 	return n
 }
 
-// holding is the worker beside a proxy: a project and the proxies in it.
+// holding is a worker beside a proxy: the proxies in the projects it has loaded.
 type holding struct {
-	projects
 	held []engine.Proxy
 }
+
+// published is manifests holding one compiled project, as a proxy reads it over
+// the network.
+type published struct{ compiled []byte }
+
+func (published) ResolveView(context.Context, string, string, string) (manifests.ViewPointer, error) {
+	return manifests.ViewPointer{Object: "object", Revision: 1}, nil
+}
+
+func (p published) Object(context.Context, manifests.ObjectID) ([]byte, error) {
+	return p.compiled, nil
+}
+
+func (published) ResolveHost(context.Context, string) (string, string, error) {
+	return "", "", manifests.ErrNotPublished
+}
+
+func (published) Descriptor() service.Descriptor            { return service.Descriptor{} }
+func (published) Start(context.Context, service.Host) error { return nil }
+func (published) Close() error                              { return nil }
 
 func (h holding) Proxies(context.Context) []engine.Proxy { return h.held }
 func (holding) Descriptor() service.Descriptor           { return service.Descriptor{} }
@@ -82,10 +104,10 @@ func (routes) Close() error                              { return nil }
 
 func TestAProxyStartsFromItsNodeAndServesWhatTheWorkerHolds(t *testing.T) {
 	mn := peertest.Net(t)
-	held := holding{projects: projects{p: compiled(t, servable())}, held: []engine.Proxy{{Project: "shop", Environment: "prod", Name: "pgwire"}}}
+	held := holding{held: []engine.Proxy{{Project: "shop", Environment: "prod", Name: "pgwire"}}}
 	s := New()
 	t.Cleanup(func() { s.Close() })
-	require.NoError(t, s.Start(t.Context(), newNode(t, mn, held, routes{})))
+	require.NoError(t, s.Start(t.Context(), newNode(t, mn, held, published{compiled: compiledBytes(t, servable())}, routes{})))
 
 	require.Eventually(t, func() bool { return len(s.Serving()) == 1 }, 5*time.Second, 10*time.Millisecond, "the sweep Start runs binds what the worker holds")
 	sock := s.Serving()[0]
@@ -102,17 +124,19 @@ func TestAProxyStartsFromItsNodeAndServesWhatTheWorkerHolds(t *testing.T) {
 	require.NoError(t, s.Close(), "close is idempotent")
 }
 
-func TestAProxyRefusesWhatItCannotStartWith(t *testing.T) {
+// A proxy starts with no worker beside it, its projects read from manifests and its
+// connections forwarded on placement's advice; it refuses only a section it cannot
+// read.
+func TestAProxyStartsWithNoWorkerBesideIt(t *testing.T) {
 	mn := peertest.Net(t)
-	held := holding{projects: projects{p: compiled(t, servable())}}
 	start := func(n *node) error {
 		s := New()
 		t.Cleanup(func() { s.Close() })
 		return s.Start(t.Context(), n)
 	}
-	require.ErrorIs(t, start(newNode(t, mn, routes{})), ErrNoWorker)
+	require.NoError(t, start(newNode(t, mn, routes{})))
 
-	broken := newNode(t, mn, held, routes{})
+	broken := newNode(t, mn, routes{})
 	broken.config = func(*hostConfig) error { return errors.New("no such key") }
 	require.ErrorContains(t, start(broken), "no such key")
 }

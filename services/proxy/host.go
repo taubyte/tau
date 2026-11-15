@@ -2,13 +2,14 @@ package proxy
 
 import (
 	"context"
-	"errors"
 	"fmt"
 
 	logging "github.com/ipfs/go-log/v2"
 
 	"github.com/taubyte/tau/core/service"
+	"github.com/taubyte/tau/pkg/specs"
 	pkgstats "github.com/taubyte/tau/pkg/stats"
+	"github.com/taubyte/tau/services/manifests"
 	statsService "github.com/taubyte/tau/services/stats"
 	vaultService "github.com/taubyte/tau/services/vault"
 	"github.com/taubyte/tau/services/worker/engine"
@@ -23,12 +24,10 @@ var Descriptor = service.Descriptor{Name: Name, Needs: []string{service.Stats}}
 
 var log = logging.Logger("tau.proxy")
 
-// ErrNoWorker is a proxy on a node holding no deployment to serve.
-var ErrNoWorker = errors.New("proxy: a proxy serves the deployments a worker holds, and this node runs none")
-
-// holder is the worker beside a proxy: the projects it holds and the proxies in them.
+// holder is a worker beside a proxy: the proxies in the projects it has loaded. Which
+// proxy resources a proxy listens for still comes from it (F07) until something
+// lists a region's proxy resources over the network.
 type holder interface {
-	Projects
 	Proxies(ctx context.Context) []engine.Proxy
 }
 
@@ -38,9 +37,9 @@ type hostConfig struct {
 	CloudFqdn string `yaml:"cloudfqdn,omitempty"`
 }
 
-// Start serves the proxies the worker beside it holds, sweeping for them until it
-// closes: each reaches its workload through placement, and a terminated certificate is
-// a secret read through the secrets client.
+// Start serves its proxies the way a gateway serves its routes: their projects read
+// from manifests, each connection forwarded to the worker placement advises, a
+// terminated certificate a secret read through the secrets client.
 func (s *Service) Descriptor() service.Descriptor { return Descriptor }
 
 func (s *Service) Start(ctx context.Context, h service.Host) error {
@@ -49,19 +48,22 @@ func (s *Service) Start(ctx context.Context, h service.Host) error {
 		return err
 	}
 	cfg.Config.CloudFqdn = cfg.CloudFqdn
-	held, ok := service.Local[holder](h, engine.Protocol)
-	if !ok {
-		return ErrNoWorker
-	}
 	workers, err := placement.On(h)
 	if err != nil {
 		return fmt.Errorf("proxy: a proxy reaches a workload through placement: %w", err)
 	}
+	views := manifests.ViewsOn(h)
 	vault := vaultService.NewClient(h)
-	s.owned = append(s.owned, workers, vault)
-	err = s.assemble(cfg.Config,
-		withProjects(held), withWorkers(workers), withDeployments(proxies{held}),
-		withSecrets(vault), withWarn(log.Warnf))
+	s.owned = append(s.owned, workers, views, vault)
+	projects, err := manifests.NewCache(views, specs.Load)
+	if err != nil {
+		return err
+	}
+	opts := []option{withProjects(projects), withWorkers(workers), withSecrets(vault), withWarn(log.Warnf)}
+	if held, ok := service.Local[holder](h, engine.Protocol); ok {
+		opts = append(opts, withDeployments(proxies{held}))
+	}
+	err = s.assemble(cfg.Config, opts...)
 	if err != nil {
 		return err
 	}

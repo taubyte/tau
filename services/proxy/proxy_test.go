@@ -34,6 +34,14 @@ const (
 // compiled is a project with one proxy forwarding to one service.
 func compiled(t *testing.T, proxy map[string]any) *specs.Project {
 	t.Helper()
+	p, err := specs.Load(compiledBytes(t, proxy))
+	require.NoError(t, err)
+	return p
+}
+
+// compiledBytes is the project as manifests holds it.
+func compiledBytes(t *testing.T, proxy map[string]any) []byte {
+	t.Helper()
 
 	doc := map[string]any{
 		"object": map[string]any{
@@ -63,9 +71,7 @@ func compiled(t *testing.T, proxy map[string]any) *specs.Project {
 
 	raw, err := json.Marshal(doc)
 	require.NoError(t, err)
-	p, err := specs.Load(raw)
-	require.NoError(t, err)
-	return p
+	return raw
 }
 
 func servable() map[string]any {
