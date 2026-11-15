@@ -38,10 +38,16 @@ func shop(t *testing.T) project {
 
 func (p project) compiled(t *testing.T) []byte {
 	t.Helper()
-	doc := map[string]any{"object": map[string]any{
-		"id": p.id, "name": "shop",
-		"sync": map[string]any{p.log: map[string]any{"name": "audit", "type": "log", "log": map[string]any{"consensus": "raft"}}},
-	}}
+	doc := map[string]any{
+		"object": map[string]any{
+			"id": p.id, "name": "shop",
+			"sync": map[string]any{p.log: map[string]any{"name": "audit", "type": "log", "log": map[string]any{"consensus": "raft"}}},
+		},
+		// The index tcc emits is what makes an id addressable.
+		"indexes": map[string]any{
+			"projects/" + p.id + "/sync/audit/links": []any{"branches/main/projects/" + p.id + "/sync/" + p.log},
+		},
+	}
 	b, err := json.Marshal(doc)
 	require.NoError(t, err)
 	return b
