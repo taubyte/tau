@@ -11,7 +11,6 @@ import (
 	"errors"
 	"fmt"
 	"slices"
-	"sync"
 
 	"github.com/taubyte/tau/core/service"
 	"github.com/taubyte/tau/pkg/genesis"
@@ -133,9 +132,6 @@ type cloudKeys struct {
 	signing *secrets.Minted[*token.Signer]
 	pepper  *secrets.Minted[[]byte]
 	sealing *secrets.Minted[sealingKey]
-
-	mu   sync.Mutex
-	held map[string][]byte
 }
 
 func newCloudKeys(s *secrets.Secrets, issuer string) *cloudKeys {
@@ -144,7 +140,6 @@ func newCloudKeys(s *secrets.Secrets, issuer string) *cloudKeys {
 		signing: secrets.NewMinted[*token.Signer](s, cloudKey, SigningSecret, signing{issuer}),
 		pepper:  secrets.NewMinted[[]byte](s, cloudKey, PepperSecret, pepper{}),
 		sealing: secrets.NewMinted[sealingKey](s, cloudKey, SealingSecret, sealing{}),
-		held:    map[string][]byte{},
 	}
 }
 
@@ -173,20 +168,14 @@ func (k *cloudKeys) PepperNamed(ctx context.Context, id string) ([]byte, error) 
 	return k.pepper.Named(ctx, id)
 }
 
-// Secret is an operator's secret by name, read once; secrets.ErrNotFound when
-// genesis.yaml carried none by that name.
+// Secret is an operator's secret by name; secrets.ErrNotFound when genesis.yaml
+// carried none by that name.
 func (k *cloudKeys) Secret(ctx context.Context, name string) ([]byte, error) {
-	k.mu.Lock()
-	defer k.mu.Unlock()
-	if v, ok := k.held[name]; ok {
-		return slices.Clone(v), nil
-	}
 	v, err := k.secrets.Get(ctx, name)
 	if err != nil {
 		return nil, fmt.Errorf("auth: reading %s: %w", name, err)
 	}
-	k.held[name] = v
-	return slices.Clone(v), nil
+	return v, nil
 }
 
 // takeGenesis keeps the secrets genesis.yaml carries for auth, on the boot that finds

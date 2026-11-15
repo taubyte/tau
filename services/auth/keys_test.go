@@ -61,8 +61,8 @@ func TestAKeyOfTheWrongShapeIsRefused(t *testing.T) {
 	}
 }
 
-// An operator's secret is read once and kept.
-func TestAnOperatorSecretIsReadOnce(t *testing.T) {
+// An operator's secret is what auth's secrets keep: one deleted is gone.
+func TestAnOperatorSecretIsWhatIsKept(t *testing.T) {
 	f := newFx(t)
 	ctx := t.Context()
 	name := OAuthSecretName(f.forge.host)
@@ -70,9 +70,8 @@ func TestAnOperatorSecretIsReadOnce(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, f.forge.secret, string(v))
 	require.NoError(t, f.cloud.Delete(ctx, name))
-	v, err = f.s.keys.Secret(ctx, name)
-	require.NoError(t, err)
-	require.Equal(t, f.forge.secret, string(v), "a secret read once was read again")
+	_, err = f.s.keys.Secret(ctx, name)
+	require.ErrorIs(t, err, secrets.ErrNotFound)
 	_, err = f.s.keys.Secret(ctx, "oauth-elsewhere")
 	require.ErrorIs(t, err, secrets.ErrNotFound)
 }
