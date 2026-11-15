@@ -159,17 +159,26 @@ func TestARealCAIssuesThroughARealDelegation(t *testing.T) {
 		require.True(t, f.reached(resolverAddr, "_acme-challenge."+name, dns.TypeTXT), "pebble's DNS-01 lookup reached tau's dns")
 
 		frontendName := instance.PLM + "." + liveCloud
-		res := issued(t, f.addrs[2]+":8443", frontendName, roots)
-		wildcard := res.TLS.PeerCertificates[0]
-		require.Equal(t, []string{"*." + liveCloud}, wildcard.DNSNames)
-		require.True(t, f.reached(resolverAddr, "_acme-challenge."+liveCloud, dns.TypeTXT), "and the wildcard's")
-		for i, n := range f.nodes[:2] {
-			secure, err := n.ServiceTLS()
-			require.NoError(t, err)
-			cert, err := secure.GetCertificate(&tls.ClientHelloInfo{ServerName: frontendName})
-			require.NoError(t, err, "node %d", i)
-			require.Equal(t, wildcard.Raw, cert.Certificate[0], "node %d holds the one wildcard the cloud ordered", i)
+		deadline := time.Now().Add(time.Minute)
+		for {
+			res := issued(t, f.addrs[2]+":8443", frontendName, roots)
+			wildcard := res.TLS.PeerCertificates[0]
+			require.Equal(t, []string{"*." + liveCloud}, wildcard.DNSNames)
+			one := true
+			for i, n := range f.nodes[:2] {
+				secure, err := n.ServiceTLS()
+				require.NoError(t, err)
+				cert, err := secure.GetCertificate(&tls.ClientHelloInfo{ServerName: frontendName})
+				require.NoError(t, err, "node %d", i)
+				one = one && bytes.Equal(wildcard.Raw, cert.Certificate[0])
+			}
+			if one {
+				break
+			}
+			require.True(t, time.Now().Before(deadline), "the nodes never ended on one wildcard")
+			time.Sleep(time.Second)
 		}
+		require.True(t, f.reached(resolverAddr, "_acme-challenge."+liveCloud, dns.TypeTXT), "and the wildcard's")
 	})
 
 	t.Run("http-01", func(t *testing.T) {
@@ -185,21 +194,29 @@ func (f *fleet) reached(from, name string, qtype uint16) bool {
 }
 
 // sameLeafEverywhere handshakes with every node's gateway for name, verified
-// to pebble's root, and requires one leaf among them.
+// to pebble's root, until they all present one leaf: two cm nodes asked at once
+// may both order, and the fleet resolves on read to the newest.
 func (f *fleet) sameLeafEverywhere(t *testing.T, name string, roots *x509.CertPool) *x509.Certificate {
 	t.Helper()
-	var leaf *x509.Certificate
-	for i, n := range f.nodes {
-		res := issued(t, n.SecureAddress(), name, roots)
-		require.NotEqual(t, http.StatusNotFound, res.StatusCode, "node %d found its route for the name over TLS", i)
-		got := res.TLS.PeerCertificates[0]
-		if leaf == nil {
+	deadline := time.Now().Add(time.Minute)
+	for {
+		var leaf *x509.Certificate
+		one := true
+		for i, n := range f.nodes {
+			res := issued(t, n.SecureAddress(), name, roots)
+			require.NotEqual(t, http.StatusNotFound, res.StatusCode, "node %d found its route for the name over TLS", i)
+			got := res.TLS.PeerCertificates[0]
+			if leaf != nil && !bytes.Equal(leaf.Raw, got.Raw) {
+				one = false
+			}
 			leaf = got
-			continue
 		}
-		require.Equal(t, leaf.Raw, got.Raw, "node %d presents the one leaf the cloud ordered", i)
+		if one {
+			return leaf
+		}
+		require.True(t, time.Now().Before(deadline), "the nodes never ended on one leaf for %s", name)
+		time.Sleep(time.Second)
 	}
-	return leaf
 }
 
 // issued waits for a node to present a certificate for name that verifies to
