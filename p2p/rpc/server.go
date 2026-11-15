@@ -63,7 +63,9 @@ func WithHTTPServer(f func(*http.Server)) ServerOption {
 // Server answers ConnectRPC on one libp2p protocol.
 type Server struct {
 	listener net.Listener
-	http     *http.Server
+	// self is the node's own calls to it, when its host is a Self.
+	self net.Listener
+	http *http.Server
 
 	prefaceTimeout time.Duration
 	tune           func(*http.Server)
@@ -113,6 +115,13 @@ func Listen(ctx context.Context, h host.Host, id protocol.ID, handler http.Handl
 		return nil, fmt.Errorf("listening on %s: %w", id, err)
 	}
 	s.listener = &serverListener{Listener: l, prefaceTimeout: s.prefaceTimeout}
+	if sh, ok := h.(*selfHost); ok {
+		self, err := sh.listen(id)
+		if err != nil {
+			return nil, errors.Join(err, s.listener.Close())
+		}
+		s.self = &serverListener{Listener: self, prefaceTimeout: s.prefaceTimeout}
+	}
 	s.http = hs
 
 	go s.serve()
@@ -138,15 +147,40 @@ func refuseOwnedFields(hs *http.Server) error {
 	return nil
 }
 
-// serve runs until the server is asked to stop, or until the listener dies
-// for some other reason worth remembering.
+// serve runs until the server is asked to stop, or until a listener dies for some
+// other reason worth remembering, which stops the other with it.
 func (s *Server) serve() {
 	defer close(s.done)
-	if err := s.http.Serve(s.listener); err != nil && !errors.Is(err, http.ErrServerClosed) {
-		s.errMu.Lock()
-		s.serveErr = err
-		s.errMu.Unlock()
+	var wg sync.WaitGroup
+	for _, l := range s.listeners() {
+		wg.Go(func() {
+			if err := s.http.Serve(l); err != nil && !errors.Is(err, http.ErrServerClosed) {
+				s.errMu.Lock()
+				s.serveErr = errors.Join(s.serveErr, err)
+				s.errMu.Unlock()
+				s.http.Close()
+			}
+		})
 	}
+	wg.Wait()
+}
+
+// listeners is every route calls reach the server by: libp2p, and the node itself.
+func (s *Server) listeners() []net.Listener {
+	if s.self == nil {
+		return []net.Listener{s.listener}
+	}
+	return []net.Listener{s.listener, s.self}
+}
+
+// release closes every listener: net/http closes only the ones Serve has started
+// tracking, and Serve's goroutines may not have started yet.
+func (s *Server) release() error {
+	var errs []error
+	for _, l := range s.listeners() {
+		errs = append(errs, l.Close())
+	}
+	return errors.Join(errs...)
 }
 
 // watch ties the server's life to the context it was started with.
@@ -161,17 +195,14 @@ func (s *Server) watch(ctx context.Context) {
 // Addr is the host's peer id: that is the only address a libp2p listener has.
 func (s *Server) Addr() net.Addr { return s.listener.Addr() }
 
-// Close drops the listener and every stream on it at once. It is safe to call more
+// Close drops the listeners and every stream on them at once. It is safe to call more
 // than once, and on a server already draining.
-//
-// The listener is closed here too: net/http closes only listeners Serve has started
-// tracking, and Serve's goroutine may not have started yet.
-func (s *Server) Close() error { return errors.Join(s.http.Close(), s.listener.Close()) }
+func (s *Server) Close() error { return errors.Join(s.http.Close(), s.release()) }
 
 // Shutdown stops accepting and waits for the calls already in flight, or for
 // ctx to end. Like Close, it has released the protocol when it returns.
 func (s *Server) Shutdown(ctx context.Context) error {
-	return errors.Join(s.http.Shutdown(ctx), s.listener.Close())
+	return errors.Join(s.http.Shutdown(ctx), s.release())
 }
 
 // Done closes once the server has stopped serving, however it stopped.
@@ -209,8 +240,11 @@ func (l *serverListener) Accept() (net.Conn, error) {
 	}
 
 	sc := &serverConn{Conn: c}
-	if s, ok := c.(interface{ Conn() network.Conn }); ok {
-		sc.remote = s.Conn().RemotePeer()
+	switch c := c.(type) {
+	case interface{ Conn() network.Conn }:
+		sc.remote = c.Conn().RemotePeer()
+	case *selfConn:
+		sc.remote = c.RemotePeerID()
 	}
 
 	if l.prefaceTimeout > 0 {

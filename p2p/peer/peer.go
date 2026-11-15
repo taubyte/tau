@@ -20,6 +20,7 @@ import (
 
 	libp2ptls "github.com/libp2p/go-libp2p/p2p/security/tls"
 	"github.com/taubyte/tau/p2p/protobook"
+	"github.com/taubyte/tau/p2p/rpc"
 	"github.com/taubyte/tau/p2p/sectls"
 
 	helpers "github.com/taubyte/tau/p2p/helpers"
@@ -265,6 +266,7 @@ func new(ctx context.Context, repoPath interface{}, privateKey []byte, admission
 	if err != nil {
 		return nil, fmt.Errorf("setting up libp2p failed: %w", err)
 	}
+	p.self = rpc.Self(p.host)
 
 	p.book, err = protobook.Keep(p.ctx, p.host)
 	if err != nil {

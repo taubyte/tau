@@ -20,6 +20,7 @@ import (
 
 	helpers "github.com/taubyte/tau/p2p/helpers"
 	"github.com/taubyte/tau/p2p/protobook"
+	"github.com/taubyte/tau/p2p/rpc"
 )
 
 // Mocknet is an in-memory network of mock nodes. Only the nodes made on one can
@@ -110,6 +111,7 @@ func (m *Mocknet) Mock(ctx context.Context) Node {
 	if err != nil {
 		panic(err)
 	}
+	p.self = rpc.Self(p.host)
 
 	p.book, err = protobook.Keep(p.ctx, p.host)
 	if err != nil {

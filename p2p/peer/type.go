@@ -69,6 +69,7 @@ type node struct {
 	key                 crypto.PrivKey
 	id                  peer.ID
 	host                host.Host
+	self                host.Host
 	book                *protobook.Keeper
 	dht                 routing.Routing
 	drouter             discovery.Discovery
@@ -102,8 +103,9 @@ func (p *node) Peering() PeeringService {
 	return p.peering
 }
 
+// Host is the node's libp2p host, able to reach its own protocols (rpc.Self).
 func (p *node) Host() host.Host {
-	return p.host
+	return p.self
 }
 
 func (p *node) Messaging() *(pubsub.PubSub) {

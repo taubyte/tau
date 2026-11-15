@@ -17,6 +17,8 @@ import (
 	"github.com/libp2p/go-libp2p/core/protocol"
 	"github.com/libp2p/go-libp2p/p2p/host/eventbus"
 	msmux "github.com/multiformats/go-multistream"
+
+	"github.com/taubyte/tau/p2p/rpc"
 )
 
 // DefaultRetryInterval is how often a waiting request makes this package look
@@ -578,15 +580,17 @@ func (d *Discovery) wanting() bool {
 	return false
 }
 
-// Known is the set as it stands. Peers the host is connected to come first, so
-// the id a caller takes first is one that needs no dial.
+// Known is the set as it stands. This node comes first when it serves the protocol
+// itself (rpc.Self), then the peers the host is connected to, so the id a caller
+// takes first is one that needs no dial.
 func (d *Discovery) Known() []peer.ID {
 	d.mu.Lock()
-	ids := make([]peer.ID, 0, len(d.peers))
+	ids := make([]peer.ID, 0, len(d.peers)+1)
 	for pid := range d.peers {
 		ids = append(ids, pid)
 	}
 	d.mu.Unlock()
+	self := rpc.Serves(d.host, d.id)
 
 	connected := make(map[peer.ID]bool, len(ids))
 	for _, pid := range ids {
@@ -604,6 +608,9 @@ func (d *Discovery) Known() []peer.ID {
 			return 1
 		}
 	})
+	if self {
+		return append([]peer.ID{d.host.ID()}, ids...)
+	}
 	return ids
 }
 

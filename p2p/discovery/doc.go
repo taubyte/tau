@@ -16,6 +16,10 @@
 //
 // # Where the answers come from
 //
+// This node is the first answer when it serves the protocol itself. libp2p cannot
+// dial its own peer id, so its host is an rpc.Self, which carries a client to that
+// id in memory to its own server: a caller takes the id and dials it like any other.
+//
 // The peerstore is the first source and the one that always works: libp2p's
 // identify tells every peer which protocols we handle, so a node that starts
 // serving is visible to everyone it is connected to within a round trip, with

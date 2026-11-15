@@ -51,6 +51,9 @@ func NewClient(h host.Host, p peer.ID, id protocol.ID) (*Client, error) {
 		// transport passes in is ignored, and a proxy has nothing to say
 		// about it.
 		DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
+			if self, ok := h.(*selfHost); ok && p == h.ID() {
+				return self.dial(ctx, id)
+			}
 			conn, err := gostream.Dial(ctx, h, p, id)
 			switch {
 			case err == nil:
