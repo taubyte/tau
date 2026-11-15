@@ -15,6 +15,7 @@
 package vaultv2
 
 import (
+	v2 "github.com/taubyte/tau/pkg/proto/gen/tau/protocolcache/v2"
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
 	reflect "reflect"
@@ -328,279 +329,11 @@ func (x *Names) GetNames() []string {
 	return nil
 }
 
-type WatchRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *WatchRequest) Reset() {
-	*x = WatchRequest{}
-	mi := &file_tau_vault_v2_vault_proto_msgTypes[6]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *WatchRequest) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*WatchRequest) ProtoMessage() {}
-
-func (x *WatchRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_tau_vault_v2_vault_proto_msgTypes[6]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use WatchRequest.ProtoReflect.Descriptor instead.
-func (*WatchRequest) Descriptor() ([]byte, []int) {
-	return file_tau_vault_v2_vault_proto_rawDescGZIP(), []int{6}
-}
-
-type WatchEvent struct {
-	state protoimpl.MessageState `protogen:"open.v1"`
-	// Types that are valid to be assigned to Event:
-	//
-	//	*WatchEvent_Ready
-	//	*WatchEvent_Changed
-	//	*WatchEvent_Beat
-	Event         isWatchEvent_Event `protobuf_oneof:"event"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *WatchEvent) Reset() {
-	*x = WatchEvent{}
-	mi := &file_tau_vault_v2_vault_proto_msgTypes[7]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *WatchEvent) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*WatchEvent) ProtoMessage() {}
-
-func (x *WatchEvent) ProtoReflect() protoreflect.Message {
-	mi := &file_tau_vault_v2_vault_proto_msgTypes[7]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use WatchEvent.ProtoReflect.Descriptor instead.
-func (*WatchEvent) Descriptor() ([]byte, []int) {
-	return file_tau_vault_v2_vault_proto_rawDescGZIP(), []int{7}
-}
-
-func (x *WatchEvent) GetEvent() isWatchEvent_Event {
-	if x != nil {
-		return x.Event
-	}
-	return nil
-}
-
-func (x *WatchEvent) GetReady() *WatchReady {
-	if x != nil {
-		if x, ok := x.Event.(*WatchEvent_Ready); ok {
-			return x.Ready
-		}
-	}
-	return nil
-}
-
-func (x *WatchEvent) GetChanged() *WatchChanged {
-	if x != nil {
-		if x, ok := x.Event.(*WatchEvent_Changed); ok {
-			return x.Changed
-		}
-	}
-	return nil
-}
-
-func (x *WatchEvent) GetBeat() *WatchBeat {
-	if x != nil {
-		if x, ok := x.Event.(*WatchEvent_Beat); ok {
-			return x.Beat
-		}
-	}
-	return nil
-}
-
-type isWatchEvent_Event interface {
-	isWatchEvent_Event()
-}
-
-type WatchEvent_Ready struct {
-	Ready *WatchReady `protobuf:"bytes,1,opt,name=ready,proto3,oneof"`
-}
-
-type WatchEvent_Changed struct {
-	Changed *WatchChanged `protobuf:"bytes,2,opt,name=changed,proto3,oneof"`
-}
-
-type WatchEvent_Beat struct {
-	Beat *WatchBeat `protobuf:"bytes,3,opt,name=beat,proto3,oneof"`
-}
-
-func (*WatchEvent_Ready) isWatchEvent_Event() {}
-
-func (*WatchEvent_Changed) isWatchEvent_Event() {}
-
-func (*WatchEvent_Beat) isWatchEvent_Event() {}
-
-// WatchReady opens a session: its id, and how often it beats.
-type WatchReady struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Session       string                 `protobuf:"bytes,1,opt,name=session,proto3" json:"session,omitempty"`
-	BeatMs        uint32                 `protobuf:"varint,2,opt,name=beat_ms,json=beatMs,proto3" json:"beat_ms,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *WatchReady) Reset() {
-	*x = WatchReady{}
-	mi := &file_tau_vault_v2_vault_proto_msgTypes[8]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *WatchReady) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*WatchReady) ProtoMessage() {}
-
-func (x *WatchReady) ProtoReflect() protoreflect.Message {
-	mi := &file_tau_vault_v2_vault_proto_msgTypes[8]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use WatchReady.ProtoReflect.Descriptor instead.
-func (*WatchReady) Descriptor() ([]byte, []int) {
-	return file_tau_vault_v2_vault_proto_rawDescGZIP(), []int{8}
-}
-
-func (x *WatchReady) GetSession() string {
-	if x != nil {
-		return x.Session
-	}
-	return ""
-}
-
-func (x *WatchReady) GetBeatMs() uint32 {
-	if x != nil {
-		return x.BeatMs
-	}
-	return 0
-}
-
-// WatchChanged is secrets that were set again or deleted. Each is released.
-type WatchChanged struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Refs          []*Ref                 `protobuf:"bytes,1,rep,name=refs,proto3" json:"refs,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *WatchChanged) Reset() {
-	*x = WatchChanged{}
-	mi := &file_tau_vault_v2_vault_proto_msgTypes[9]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *WatchChanged) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*WatchChanged) ProtoMessage() {}
-
-func (x *WatchChanged) ProtoReflect() protoreflect.Message {
-	mi := &file_tau_vault_v2_vault_proto_msgTypes[9]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use WatchChanged.ProtoReflect.Descriptor instead.
-func (*WatchChanged) Descriptor() ([]byte, []int) {
-	return file_tau_vault_v2_vault_proto_rawDescGZIP(), []int{9}
-}
-
-func (x *WatchChanged) GetRefs() []*Ref {
-	if x != nil {
-		return x.Refs
-	}
-	return nil
-}
-
-type WatchBeat struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *WatchBeat) Reset() {
-	*x = WatchBeat{}
-	mi := &file_tau_vault_v2_vault_proto_msgTypes[10]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *WatchBeat) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*WatchBeat) ProtoMessage() {}
-
-func (x *WatchBeat) ProtoReflect() protoreflect.Message {
-	mi := &file_tau_vault_v2_vault_proto_msgTypes[10]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use WatchBeat.ProtoReflect.Descriptor instead.
-func (*WatchBeat) Descriptor() ([]byte, []int) {
-	return file_tau_vault_v2_vault_proto_rawDescGZIP(), []int{10}
-}
-
 var File_tau_vault_v2_vault_proto protoreflect.FileDescriptor
 
 const file_tau_vault_v2_vault_proto_rawDesc = "" +
 	"\n" +
-	"\x18tau/vault/v2/vault.proto\x12\ftau.vault.v2\"\a\n" +
+	"\x18tau/vault/v2/vault.proto\x12\ftau.vault.v2\x1a(tau/protocolcache/v2/protocolcache.proto\"\a\n" +
 	"\x05Empty\"U\n" +
 	"\x03Ref\x12\x18\n" +
 	"\aproject\x18\x01 \x01(\tR\aproject\x12 \n" +
@@ -617,27 +350,14 @@ const file_tau_vault_v2_vault_proto_rawDesc = "" +
 	"\aproject\x18\x01 \x01(\tR\aproject\x12 \n" +
 	"\venvironment\x18\x02 \x01(\tR\venvironment\"\x1d\n" +
 	"\x05Names\x12\x14\n" +
-	"\x05names\x18\x01 \x03(\tR\x05names\"\x0e\n" +
-	"\fWatchRequest\"\xae\x01\n" +
-	"\n" +
-	"WatchEvent\x120\n" +
-	"\x05ready\x18\x01 \x01(\v2\x18.tau.vault.v2.WatchReadyH\x00R\x05ready\x126\n" +
-	"\achanged\x18\x02 \x01(\v2\x1a.tau.vault.v2.WatchChangedH\x00R\achanged\x12-\n" +
-	"\x04beat\x18\x03 \x01(\v2\x17.tau.vault.v2.WatchBeatH\x00R\x04beatB\a\n" +
-	"\x05event\"?\n" +
-	"\n" +
-	"WatchReady\x12\x18\n" +
-	"\asession\x18\x01 \x01(\tR\asession\x12\x17\n" +
-	"\abeat_ms\x18\x02 \x01(\rR\x06beatMs\"5\n" +
-	"\fWatchChanged\x12%\n" +
-	"\x04refs\x18\x01 \x03(\v2\x11.tau.vault.v2.RefR\x04refs\"\v\n" +
-	"\tWatchBeat2\x99\x02\n" +
+	"\x05names\x18\x01 \x03(\tR\x05names2\xfe\x02\n" +
 	"\fVaultService\x124\n" +
 	"\x03Set\x12\x18.tau.vault.v2.SetRequest\x1a\x13.tau.vault.v2.Empty\x12.\n" +
 	"\x03Get\x12\x11.tau.vault.v2.Ref\x1a\x14.tau.vault.v2.Secret\x120\n" +
 	"\x04List\x12\x13.tau.vault.v2.Scope\x1a\x13.tau.vault.v2.Names\x120\n" +
-	"\x06Delete\x12\x11.tau.vault.v2.Ref\x1a\x13.tau.vault.v2.Empty\x12?\n" +
-	"\x05Watch\x12\x1a.tau.vault.v2.WatchRequest\x1a\x18.tau.vault.v2.WatchEvent0\x01B\xab\x01\n" +
+	"\x06Delete\x12\x11.tau.vault.v2.Ref\x1a\x13.tau.vault.v2.Empty\x12O\n" +
+	"\x05Watch\x12\".tau.protocolcache.v2.WatchRequest\x1a .tau.protocolcache.v2.WatchEvent0\x01\x12S\n" +
+	"\x06Forget\x12#.tau.protocolcache.v2.ForgetRequest\x1a$.tau.protocolcache.v2.ForgetResponseB\xab\x01\n" +
 	"\x10com.tau.vault.v2B\n" +
 	"VaultProtoP\x01Z9github.com/taubyte/tau/pkg/proto/gen/tau/vault/v2;vaultv2\xa2\x02\x03TVX\xaa\x02\fTau.Vault.V2\xca\x02\fTau\\Vault\\V2\xe2\x02\x18Tau\\Vault\\V2\\GPBMetadata\xea\x02\x0eTau::Vault::V2b\x06proto3"
 
@@ -653,41 +373,38 @@ func file_tau_vault_v2_vault_proto_rawDescGZIP() []byte {
 	return file_tau_vault_v2_vault_proto_rawDescData
 }
 
-var file_tau_vault_v2_vault_proto_msgTypes = make([]protoimpl.MessageInfo, 11)
+var file_tau_vault_v2_vault_proto_msgTypes = make([]protoimpl.MessageInfo, 6)
 var file_tau_vault_v2_vault_proto_goTypes = []any{
-	(*Empty)(nil),        // 0: tau.vault.v2.Empty
-	(*Ref)(nil),          // 1: tau.vault.v2.Ref
-	(*SetRequest)(nil),   // 2: tau.vault.v2.SetRequest
-	(*Secret)(nil),       // 3: tau.vault.v2.Secret
-	(*Scope)(nil),        // 4: tau.vault.v2.Scope
-	(*Names)(nil),        // 5: tau.vault.v2.Names
-	(*WatchRequest)(nil), // 6: tau.vault.v2.WatchRequest
-	(*WatchEvent)(nil),   // 7: tau.vault.v2.WatchEvent
-	(*WatchReady)(nil),   // 8: tau.vault.v2.WatchReady
-	(*WatchChanged)(nil), // 9: tau.vault.v2.WatchChanged
-	(*WatchBeat)(nil),    // 10: tau.vault.v2.WatchBeat
+	(*Empty)(nil),             // 0: tau.vault.v2.Empty
+	(*Ref)(nil),               // 1: tau.vault.v2.Ref
+	(*SetRequest)(nil),        // 2: tau.vault.v2.SetRequest
+	(*Secret)(nil),            // 3: tau.vault.v2.Secret
+	(*Scope)(nil),             // 4: tau.vault.v2.Scope
+	(*Names)(nil),             // 5: tau.vault.v2.Names
+	(*v2.WatchRequest)(nil),   // 6: tau.protocolcache.v2.WatchRequest
+	(*v2.ForgetRequest)(nil),  // 7: tau.protocolcache.v2.ForgetRequest
+	(*v2.WatchEvent)(nil),     // 8: tau.protocolcache.v2.WatchEvent
+	(*v2.ForgetResponse)(nil), // 9: tau.protocolcache.v2.ForgetResponse
 }
 var file_tau_vault_v2_vault_proto_depIdxs = []int32{
-	1,  // 0: tau.vault.v2.SetRequest.ref:type_name -> tau.vault.v2.Ref
-	8,  // 1: tau.vault.v2.WatchEvent.ready:type_name -> tau.vault.v2.WatchReady
-	9,  // 2: tau.vault.v2.WatchEvent.changed:type_name -> tau.vault.v2.WatchChanged
-	10, // 3: tau.vault.v2.WatchEvent.beat:type_name -> tau.vault.v2.WatchBeat
-	1,  // 4: tau.vault.v2.WatchChanged.refs:type_name -> tau.vault.v2.Ref
-	2,  // 5: tau.vault.v2.VaultService.Set:input_type -> tau.vault.v2.SetRequest
-	1,  // 6: tau.vault.v2.VaultService.Get:input_type -> tau.vault.v2.Ref
-	4,  // 7: tau.vault.v2.VaultService.List:input_type -> tau.vault.v2.Scope
-	1,  // 8: tau.vault.v2.VaultService.Delete:input_type -> tau.vault.v2.Ref
-	6,  // 9: tau.vault.v2.VaultService.Watch:input_type -> tau.vault.v2.WatchRequest
-	0,  // 10: tau.vault.v2.VaultService.Set:output_type -> tau.vault.v2.Empty
-	3,  // 11: tau.vault.v2.VaultService.Get:output_type -> tau.vault.v2.Secret
-	5,  // 12: tau.vault.v2.VaultService.List:output_type -> tau.vault.v2.Names
-	0,  // 13: tau.vault.v2.VaultService.Delete:output_type -> tau.vault.v2.Empty
-	7,  // 14: tau.vault.v2.VaultService.Watch:output_type -> tau.vault.v2.WatchEvent
-	10, // [10:15] is the sub-list for method output_type
-	5,  // [5:10] is the sub-list for method input_type
-	5,  // [5:5] is the sub-list for extension type_name
-	5,  // [5:5] is the sub-list for extension extendee
-	0,  // [0:5] is the sub-list for field type_name
+	1, // 0: tau.vault.v2.SetRequest.ref:type_name -> tau.vault.v2.Ref
+	2, // 1: tau.vault.v2.VaultService.Set:input_type -> tau.vault.v2.SetRequest
+	1, // 2: tau.vault.v2.VaultService.Get:input_type -> tau.vault.v2.Ref
+	4, // 3: tau.vault.v2.VaultService.List:input_type -> tau.vault.v2.Scope
+	1, // 4: tau.vault.v2.VaultService.Delete:input_type -> tau.vault.v2.Ref
+	6, // 5: tau.vault.v2.VaultService.Watch:input_type -> tau.protocolcache.v2.WatchRequest
+	7, // 6: tau.vault.v2.VaultService.Forget:input_type -> tau.protocolcache.v2.ForgetRequest
+	0, // 7: tau.vault.v2.VaultService.Set:output_type -> tau.vault.v2.Empty
+	3, // 8: tau.vault.v2.VaultService.Get:output_type -> tau.vault.v2.Secret
+	5, // 9: tau.vault.v2.VaultService.List:output_type -> tau.vault.v2.Names
+	0, // 10: tau.vault.v2.VaultService.Delete:output_type -> tau.vault.v2.Empty
+	8, // 11: tau.vault.v2.VaultService.Watch:output_type -> tau.protocolcache.v2.WatchEvent
+	9, // 12: tau.vault.v2.VaultService.Forget:output_type -> tau.protocolcache.v2.ForgetResponse
+	7, // [7:13] is the sub-list for method output_type
+	1, // [1:7] is the sub-list for method input_type
+	1, // [1:1] is the sub-list for extension type_name
+	1, // [1:1] is the sub-list for extension extendee
+	0, // [0:1] is the sub-list for field type_name
 }
 
 func init() { file_tau_vault_v2_vault_proto_init() }
@@ -695,18 +412,13 @@ func file_tau_vault_v2_vault_proto_init() {
 	if File_tau_vault_v2_vault_proto != nil {
 		return
 	}
-	file_tau_vault_v2_vault_proto_msgTypes[7].OneofWrappers = []any{
-		(*WatchEvent_Ready)(nil),
-		(*WatchEvent_Changed)(nil),
-		(*WatchEvent_Beat)(nil),
-	}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_tau_vault_v2_vault_proto_rawDesc), len(file_tau_vault_v2_vault_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   11,
+			NumMessages:   6,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

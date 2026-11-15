@@ -9,6 +9,8 @@ syntax = "proto3";
 // tau nodes only: control forwards developers' writes, and workers read.
 package tau.vault.v2;
 
+import "tau/protocolcache/v2/protocolcache.proto";
+
 message Empty {}
 
 // Ref names one secret.
@@ -42,37 +44,16 @@ message Names {
 // VaultService answers tau nodes only, over p2p.
 service VaultService {
   rpc Set(SetRequest) returns (Empty);
-  // Get sent with a session's header binds the secret to that session: the vault
-  // names it on the session's stream, once, when it is set again or deleted,
-  // here or by a merge from another vault node.
+  // Get sent with a session and an entry is bound to that session: the vault
+  // names the entry on the session's stream, once, when the secret is set again
+  // or deleted, here or by a merge from another vault node.
   rpc Get(Ref) returns (Secret);
   rpc List(Scope) returns (Names);
   rpc Delete(Ref) returns (Empty);
-  // Watch is a session a reader binds the secrets it caches to. The stream opens
-  // with the session and beats while nothing changes, so a reader can tell a
-  // quiet vault from a gone one.
-  rpc Watch(WatchRequest) returns (stream WatchEvent);
+
+  // Watch is a reader's session over the secrets it caches: see protocolcache.
+  rpc Watch(tau.protocolcache.v2.WatchRequest) returns (stream tau.protocolcache.v2.WatchEvent);
+
+  // Forget releases entries a reader no longer caches.
+  rpc Forget(tau.protocolcache.v2.ForgetRequest) returns (tau.protocolcache.v2.ForgetResponse);
 }
-
-message WatchRequest {}
-
-message WatchEvent {
-  oneof event {
-    WatchReady ready = 1;
-    WatchChanged changed = 2;
-    WatchBeat beat = 3;
-  }
-}
-
-// WatchReady opens a session: its id, and how often it beats.
-message WatchReady {
-  string session = 1;
-  uint32 beat_ms = 2;
-}
-
-// WatchChanged is secrets that were set again or deleted. Each is released.
-message WatchChanged {
-  repeated Ref refs = 1;
-}
-
-message WatchBeat {}

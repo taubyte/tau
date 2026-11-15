@@ -40,21 +40,6 @@ const storeRoot = "/"
 
 func newStore(db kvdb.Instance) *store { return &store{db: db, now: time.Now} }
 
-// secretOfEntry is the secret a database key is an entry of, as the database's
-// observer hears it: without the leading slash a listing carries.
-func secretOfEntry(key string) (string, bool) {
-	key = strings.TrimPrefix(key, "/")
-	i := strings.LastIndex(key, "/")
-	if i < 1 {
-		return "", false
-	}
-	name := key[:i]
-	if _, ok := parseEntry("/"+name+"/", "/"+key); !ok {
-		return "", false
-	}
-	return name, true
-}
-
 const (
 	deletedMark   = "-deleted"
 	writtenDigits = 20

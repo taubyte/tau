@@ -15,8 +15,10 @@ import (
 	"github.com/taubyte/tau/pkg/invoke"
 	invokesecret "github.com/taubyte/tau/pkg/invoke/secret"
 	"github.com/taubyte/tau/pkg/proto/codec"
+	protocolcachev2 "github.com/taubyte/tau/pkg/proto/gen/tau/protocolcache/v2"
 	vaultv2 "github.com/taubyte/tau/pkg/proto/gen/tau/vault/v2"
 	"github.com/taubyte/tau/pkg/proto/gen/tau/vault/v2/vaultv2connect"
+	"github.com/taubyte/tau/pkg/protocolcache"
 	"github.com/taubyte/tau/pkg/specs"
 )
 
@@ -29,67 +31,102 @@ var (
 
 // Client is how a project's secrets are reached: by control for the project, and by
 // the services that serve its resources, a worker, a builder, a gateway or a proxy. A
-// secret it reads is kept until the vault node it was read from says it changed, or
-// the session it was bound to ends: a worker holds a secret for as long as the
-// resource using it, and never reads it again while nothing changes it.
+// secret it reads from a vault elsewhere is cached until the vault node it was read
+// from says it changed, or the session it was bound to ends (pkg/protocolcache): a
+// worker holds a secret for as long as the resource using it, and never reads it
+// again while nothing changes it. The vault on its own node is read directly.
 type Client struct {
-	h service.Host
+	h       service.Host
+	w       *protocolcache.Watcher[*node]
+	secrets *protocolcache.Cache[*node, secretRead, []byte]
 
-	mu       sync.Mutex
-	conns    map[peer.ID]*rpc.Client
-	cache    map[string]*cached
-	watching map[peer.ID]*watching
-	// changes counts what each session was told changed, per secret, so a read
-	// whose answer a change overtook is not kept.
-	changes map[string]uint64
-
-	ctx    context.Context
-	cancel context.CancelFunc
-	wg     sync.WaitGroup
-}
-
-// cached is a secret's value, and the node whose session it is bound to.
-type cached struct {
-	value []byte
-	on    peer.ID
-}
-
-// watching is a session on one vault node.
-type watching struct {
-	id    string
-	ready chan struct{}
-	err   error
-	stop  func()
+	mu    sync.Mutex
+	conns map[peer.ID]*rpc.Client
 }
 
 // NewClient is the vault as h reaches it: the vault on its own node when it runs
 // one, called directly, else the nodes discovery finds serving it.
 func NewClient(h service.Host) *Client {
-	ctx, cancel := context.WithCancel(context.Background())
-	return &Client{h: h, conns: map[peer.ID]*rpc.Client{}, cache: map[string]*cached{}, watching: map[peer.ID]*watching{}, changes: map[string]uint64{}, ctx: ctx, cancel: cancel}
+	w := protocolcache.NewWatcher[*node](vaults{h}, protocolcache.DefaultWatcherLimits)
+	return &Client{
+		h: h, w: w,
+		secrets: protocolcache.NewCache[*node, secretRead, []byte](w, protocolcache.DefaultCacheLimits, absences{}),
+		conns:   map[peer.ID]*rpc.Client{},
+	}
 }
 
 // Close ends every session and forgets every secret.
 func (c *Client) Close() error {
-	c.cancel()
-	c.mu.Lock()
-	for _, w := range c.watching {
-		w.stop()
-	}
-	c.mu.Unlock()
-	c.wg.Wait()
+	c.w.Close()
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	for k, v := range c.cache {
-		clear(v.value)
-		delete(c.cache, k)
-	}
 	for id, conn := range c.conns {
 		conn.Close()
 		delete(c.conns, id)
 	}
 	return nil
 }
+
+// vaults is where a reader finds the vault nodes it caches secrets through.
+type vaults struct{ h service.Host }
+
+func (v vaults) Found() ([]peer.ID, error) {
+	ids, err := service.Found(v.h, Protocol)
+	if err != nil {
+		return nil, fmt.Errorf("%w: %w", ErrNoVault, err)
+	}
+	return ids, nil
+}
+
+func (v vaults) Dial(id peer.ID) (*node, error) {
+	conn, err := rpc.NewClient(v.h.Peer().Host(), id, Protocol)
+	if err != nil {
+		return nil, err
+	}
+	return &node{conn: conn, svc: vaultv2connect.NewVaultServiceClient(conn.HTTP(), conn.URL(), codec.Option())}, nil
+}
+
+// node is one vault node a reader caches secrets through.
+type node struct {
+	conn *rpc.Client
+	svc  vaultv2connect.VaultServiceClient
+}
+
+func (n *node) Watch(ctx context.Context) (protocolcache.Stream, error) {
+	return n.svc.Watch(ctx, connect.NewRequest(&protocolcachev2.WatchRequest{}))
+}
+
+func (n *node) Forget(ctx context.Context, session string, entries []uint64) error {
+	_, err := n.svc.Forget(ctx, connect.NewRequest(&protocolcachev2.ForgetRequest{Session: session, Entries: entries}))
+	return err
+}
+
+func (n *node) Close() error {
+	n.conn.Close()
+	return nil
+}
+
+// secretRead is one secret a reader caches.
+type secretRead struct{ project, environment, name string }
+
+func (r secretRead) From(ctx context.Context, n *node, b protocolcache.Bind) ([]byte, bool, error) {
+	req := connect.NewRequest(ref(r.project, r.environment, r.name))
+	b.On(req.Header())
+	res, err := n.svc.Get(ctx, req)
+	if err != nil {
+		return nil, false, err
+	}
+	bound := protocolcache.WasBound(res.Header(), nil)
+	if !res.Msg.GetFound() {
+		return nil, bound, ErrNotSet
+	}
+	return res.Msg.GetValue(), bound, nil
+}
+
+// absences is what a reader caches of a secret not set: that it is not.
+type absences struct{}
+
+func (absences) Answer(err error) bool { return errors.Is(err, ErrNotSet) }
 
 // unary is the part of the vault a client calls without a stream: the generated
 // client, or the handler of the vault beside it.
@@ -101,15 +138,10 @@ type unary interface {
 }
 
 // local is the vault on this node, when it runs one.
-func (c *Client) local(id peer.ID) (*server, bool) {
-	if id != c.h.Peer().ID() {
-		return nil, false
-	}
-	return service.Local[*server](c.h, Protocol)
-}
+func (c *Client) local() (*server, bool) { return service.Local[*server](c.h, Protocol) }
 
 func (c *Client) at(id peer.ID) (unary, error) {
-	if srv, ok := c.local(id); ok {
+	if srv, ok := c.local(); ok && id == c.h.Peer().ID() {
 		return &vaultHandler{srv}, nil
 	}
 	conn, err := c.conn(id)
@@ -135,7 +167,7 @@ func (c *Client) conn(id peer.ID) (*rpc.Client, error) {
 
 // first calls fn on the vault's nodes in turn until one answers; an answer about the
 // request is the answer.
-func (c *Client) first(fn func(id peer.ID, api unary) error) error {
+func (c *Client) first(fn func(api unary) error) error {
 	known := c.h.Find(Protocol).Known()
 	if len(known) == 0 {
 		return ErrNoVault
@@ -144,7 +176,7 @@ func (c *Client) first(fn func(id peer.ID, api unary) error) error {
 	for _, id := range known {
 		api, err := c.at(id)
 		if err == nil {
-			err = fn(id, api)
+			err = fn(api)
 		}
 		if err == nil || connect.CodeOf(err) == connect.CodeInvalidArgument {
 			return err
@@ -158,7 +190,7 @@ func ref(project, environment, name string) *vaultv2.Ref {
 	return &vaultv2.Ref{Project: project, Environment: environment, Name: name}
 }
 
-// Secret is a secret's value, kept from an earlier read while nothing changed it.
+// Secret is a secret's value, cached from an earlier read while nothing changed it.
 // A secret not set is ErrNotSet, a refusal, never an empty value.
 func (c *Client) Secret(ctx context.Context, project, environment, name string) (string, error) {
 	v, err := c.value(ctx, project, environment, name)
@@ -180,79 +212,31 @@ func (c *Client) SecretFor(ctx context.Context, grant invoke.Grant) ([]byte, err
 }
 
 func (c *Client) value(ctx context.Context, project, environment, name string) ([]byte, error) {
-	r := ref(project, environment, name)
-	key := refKey(r)
-	c.mu.Lock()
-	if v, ok := c.cache[key]; ok {
-		c.mu.Unlock()
-		return bytes.Clone(v.value), nil
+	if srv, ok := c.local(); ok {
+		res, err := (&vaultHandler{srv}).Get(ctx, connect.NewRequest(ref(project, environment, name)))
+		switch {
+		case err != nil:
+			return nil, err
+		case !res.Msg.GetFound():
+			return nil, ErrNotSet
+		}
+		return res.Msg.GetValue(), nil
 	}
-	c.mu.Unlock()
-
-	var out []byte
-	err := c.first(func(id peer.ID, api unary) error {
-		req := connect.NewRequest(r)
-		session, serr := c.session(ctx, id)
-		if serr == nil {
-			req.Header().Set(sessionHeader, session)
-		}
-		c.mu.Lock()
-		before := c.changes[key]
-		c.mu.Unlock()
-		res, err := api.Get(ctx, req)
-		if err != nil {
-			return err
-		}
-		if !res.Msg.GetFound() {
-			return ErrNotSet
-		}
-		out = res.Msg.GetValue()
-		if res.Header().Get(boundHeader) != "" {
-			c.mu.Lock()
-			// A change told while the answer was on its way overtook it: keep nothing.
-			if w, ok := c.watching[id]; ok && w.id == session && c.changes[key] == before {
-				c.cache[key] = &cached{value: bytes.Clone(out), on: id}
-			}
-			c.mu.Unlock()
-		}
-		return nil
-	})
-	return out, err
+	v, err := c.secrets.Get(ctx, secretRead{project, environment, name})
+	if err != nil {
+		return nil, err
+	}
+	return bytes.Clone(v), nil
 }
 
-// Forget drops a secret this client keeps, when the resource that read it ends.
+// Forget drops a secret this client caches, when the resource that read it ends.
 func (c *Client) Forget(project, environment, name string) {
-	c.drop(refKey(ref(project, environment, name)))
-}
-
-func (c *Client) drop(key string) {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	c.changes[key]++
-	if v, ok := c.cache[key]; ok {
-		clear(v.value)
-		delete(c.cache, key)
-	}
-}
-
-// dropAll drops every secret bound to w, node's session, which has ended.
-func (c *Client) dropAll(node peer.ID, w *watching) {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	for key, v := range c.cache {
-		if v.on == node {
-			clear(v.value)
-			delete(c.cache, key)
-		}
-	}
-	if c.watching[node] == w {
-		delete(c.watching, node)
-	}
+	c.secrets.Forget(secretRead{project, environment, name})
 }
 
 // Set sets a secret.
 func (c *Client) Set(ctx context.Context, project, environment, name string, value []byte) error {
-	return c.first(func(_ peer.ID, api unary) error {
+	return c.first(func(api unary) error {
 		_, err := api.Set(ctx, connect.NewRequest(&vaultv2.SetRequest{Ref: ref(project, environment, name), Value: value}))
 		return err
 	})
@@ -260,7 +244,7 @@ func (c *Client) Set(ctx context.Context, project, environment, name string, val
 
 // Delete deletes a secret.
 func (c *Client) Delete(ctx context.Context, project, environment, name string) error {
-	return c.first(func(_ peer.ID, api unary) error {
+	return c.first(func(api unary) error {
 		_, err := api.Delete(ctx, connect.NewRequest(ref(project, environment, name)))
 		return err
 	})
@@ -269,7 +253,7 @@ func (c *Client) Delete(ctx context.Context, project, environment, name string) 
 // List is the names of a project environment's secrets.
 func (c *Client) List(ctx context.Context, project, environment string) ([]string, error) {
 	var names []string
-	err := c.first(func(_ peer.ID, api unary) error {
+	err := c.first(func(api unary) error {
 		res, err := api.List(ctx, connect.NewRequest(&vaultv2.Scope{Project: project, Environment: environment}))
 		if err == nil {
 			names = res.Msg.GetNames()
@@ -277,87 +261,4 @@ func (c *Client) List(ctx context.Context, project, environment string) ([]strin
 		return err
 	})
 	return names, err
-}
-
-// session is this client's session on node, opened on first use.
-func (c *Client) session(ctx context.Context, node peer.ID) (string, error) {
-	c.mu.Lock()
-	w, ok := c.watching[node]
-	if !ok {
-		wctx, cancel := context.WithCancel(c.ctx)
-		w = &watching{ready: make(chan struct{}), stop: cancel}
-		c.watching[node] = w
-		c.wg.Add(1)
-		go c.watch(wctx, node, w)
-	}
-	c.mu.Unlock()
-	select {
-	case <-w.ready:
-		return w.id, w.err
-	case <-ctx.Done():
-		return "", ctx.Err()
-	}
-}
-
-// watch holds a session on node until it ends, dropping what it is told changed,
-// and everything bound to it once it ends.
-func (c *Client) watch(ctx context.Context, node peer.ID, w *watching) {
-	defer c.wg.Done()
-	defer c.dropAll(node, w)
-	defer w.stop()
-
-	if srv, ok := c.local(node); ok {
-		c.watchLocal(ctx, srv, w)
-		return
-	}
-	conn, err := c.conn(node)
-	if err != nil {
-		w.err = err
-		close(w.ready)
-		return
-	}
-	stream, err := vaultv2connect.NewVaultServiceClient(conn.HTTP(), conn.URL(), codec.Option()).Watch(ctx, connect.NewRequest(&vaultv2.WatchRequest{}))
-	if err != nil {
-		w.err = err
-		close(w.ready)
-		return
-	}
-	defer stream.Close()
-	if !stream.Receive() || stream.Msg().GetReady() == nil {
-		w.err = errors.Join(errors.New("vault: a session that did not open"), stream.Err())
-		close(w.ready)
-		return
-	}
-	w.id = stream.Msg().GetReady().GetSession()
-	close(w.ready)
-	for stream.Receive() {
-		for _, r := range stream.Msg().GetChanged().GetRefs() {
-			c.drop(refKey(r))
-		}
-	}
-}
-
-// watchLocal holds a session on the vault beside this client.
-func (c *Client) watchLocal(ctx context.Context, srv *server, w *watching) {
-	s, err := srv.watches.Open()
-	if err != nil {
-		w.err = err
-		close(w.ready)
-		return
-	}
-	defer srv.watches.Close(s)
-	w.id = s.ID
-	close(w.ready)
-	for {
-		select {
-		case <-ctx.Done():
-			return
-		case <-srv.ctx.Done():
-			return
-		case <-s.Wake():
-			for _, changed := range s.Take() {
-				c.drop(refKey(changed.ref()))
-			}
-		}
-	}
 }

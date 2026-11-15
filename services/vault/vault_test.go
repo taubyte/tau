@@ -3,7 +3,6 @@ package vault
 import (
 	"context"
 	"errors"
-	"strconv"
 	"testing"
 	"time"
 
@@ -18,6 +17,7 @@ import (
 	"github.com/taubyte/tau/pkg/proto/codec"
 	keyringv2 "github.com/taubyte/tau/pkg/proto/gen/tau/keyring/v2"
 	vaultv2 "github.com/taubyte/tau/pkg/proto/gen/tau/vault/v2"
+	"github.com/taubyte/tau/pkg/protocolcache"
 	"github.com/taubyte/tau/pkg/secrets"
 	"github.com/taubyte/tau/pkg/specs"
 	"github.com/taubyte/tau/services/keyring"
@@ -28,10 +28,13 @@ func TestASecretIsSetAndReadFromAnyVaultNode(t *testing.T) {
 	writer, reader := c.client(), c.beside(1)
 	ctx := t.Context()
 
+	// A client reads through whichever vault node its session is on, so it reads its
+	// own write once the write has reached that node.
 	require.NoError(t, writer.Set(ctx, "shop", "prod", "stripe", []byte("sk_live_123")))
-	got, err := writer.Secret(ctx, "shop", "prod", "stripe")
-	require.NoError(t, err)
-	assert.Equal(t, "sk_live_123", string(got))
+	require.Eventually(t, func() bool {
+		got, err := writer.Secret(ctx, "shop", "prod", "stripe")
+		return err == nil && string(got) == "sk_live_123"
+	}, 30*time.Second, 50*time.Millisecond, "the writer never read its own write")
 
 	// The other vault node holds it once its database has the write: its secrets
 	// replicate, their keys come from the keyring.
@@ -43,6 +46,7 @@ func TestASecretIsSetAndReadFromAnyVaultNode(t *testing.T) {
 	// What the vault keeps is sealed under the project environment's key: on this
 	// node once the write, made through whichever node answered, has reached it.
 	var keys []string
+	var err error
 	require.Eventually(t, func() bool {
 		keys, err = c.vaults[0].db.List(ctx, "/shop/prod/stripe/")
 		return err == nil && len(keys) == 1
@@ -81,13 +85,11 @@ func TestAReaderKeepsASecretUntilItChanges(t *testing.T) {
 	ctx := t.Context()
 
 	require.NoError(t, writer.Set(ctx, "shop", "prod", "token", []byte("v1")))
+	require.Eventually(t, func() bool { return reader.w.Live() == 1 }, 30*time.Second, 20*time.Millisecond, "the reader never held a session")
 	got, err := reader.Secret(ctx, "shop", "prod", "token")
 	require.NoError(t, err)
 	require.Equal(t, "v1", string(got))
-	reader.mu.Lock()
-	_, kept := reader.cache["shop/prod/token"]
-	reader.mu.Unlock()
-	require.True(t, kept, "a secret read under a session was not kept")
+	require.Equal(t, 1, reader.secrets.Len(), "a secret read under a session was not cached")
 
 	// Set again elsewhere, the vault tells the reader, which reads it afresh.
 	require.NoError(t, writer.Set(ctx, "shop", "prod", "token", []byte("v2")))
@@ -107,11 +109,9 @@ func TestAReaderKeepsASecretUntilItChanges(t *testing.T) {
 	require.NoError(t, writer.Set(ctx, "shop", "prod", "other", []byte("x")))
 	_, err = reader.Secret(ctx, "shop", "prod", "other")
 	require.NoError(t, err)
+	cached := reader.secrets.Len()
 	reader.Forget("shop", "prod", "other")
-	reader.mu.Lock()
-	_, kept = reader.cache["shop/prod/other"]
-	reader.mu.Unlock()
-	assert.False(t, kept)
+	assert.Equal(t, cached-1, reader.secrets.Len(), "a forgotten secret stayed")
 }
 
 func TestASessionThatEndsDropsWhatWasBoundToIt(t *testing.T) {
@@ -119,15 +119,14 @@ func TestASessionThatEndsDropsWhatWasBoundToIt(t *testing.T) {
 	reader := c.client()
 	ctx := t.Context()
 	require.NoError(t, c.beside(0).Set(ctx, "shop", "prod", "token", []byte("v")))
+	require.Eventually(t, func() bool { return reader.w.Live() == 1 }, 30*time.Second, 20*time.Millisecond, "the reader never held a session")
 	_, err := reader.Secret(ctx, "shop", "prod", "token")
 	require.NoError(t, err)
+	require.Equal(t, 1, reader.secrets.Len())
 
 	require.NoError(t, c.vaults[0].Close())
-	require.Eventually(t, func() bool {
-		reader.mu.Lock()
-		defer reader.mu.Unlock()
-		return len(reader.cache) == 0
-	}, 30*time.Second, 20*time.Millisecond, "a secret bound to a session that ended was kept")
+	require.Eventually(t, func() bool { return reader.secrets.Len() == 0 }, 30*time.Second, 20*time.Millisecond,
+		"a secret bound to a session that ended was kept")
 }
 
 func TestAClientBesideAVaultCallsItDirectly(t *testing.T) {
@@ -172,10 +171,11 @@ func TestTheVaultRefusesWhatItCannotUse(t *testing.T) {
 
 	// A Get naming a session that does not exist is answered and bound to nothing.
 	req := connect.NewRequest(&vaultv2.Ref{Project: "p", Environment: "e", Name: "absent"})
-	req.Header().Set(sessionHeader, "no-such-session")
+	req.Header().Set(protocolcache.SessionHeader, "no-such-session")
+	req.Header().Set(protocolcache.EntryHeader, "1")
 	got, err = h.Get(ctx, req)
 	require.NoError(t, err)
-	assert.Empty(t, got.Header().Get(boundHeader))
+	assert.False(t, protocolcache.WasBound(got.Header(), nil))
 
 	require.Error(t, New(withBeat(0)).Start(ctx, nil), "a session that never beats")
 	require.NoError(t, c.vaults[0].Close())
@@ -197,36 +197,13 @@ func TestAClientWithNoVaultToAskSaysSo(t *testing.T) {
 	require.ErrorIs(t, err, ErrNoVault)
 }
 
-func TestAnEntryKeyIsTheSecretItIsAnEntryOf(t *testing.T) {
-	_, ok := refOfEntry("p/e/n")
-	assert.False(t, ok)
-	_, ok = refOfEntry("/p/e/00000000000000000001-ab")
-	assert.False(t, ok, "a key two segments deep is no secret of the vault's")
-	r, ok := refOfEntry("/p/e/n/00000000000000000001-ab")
-	require.True(t, ok)
-	assert.Equal(t, "p/e/n", refKey(r))
-}
-
-func TestABindingFiresOnceAndASessionHoldsABoundedNumber(t *testing.T) {
-	w := newWatches()
-	s, err := w.Open()
-	require.NoError(t, err)
-	r := &vaultv2.Ref{Project: "p", Environment: "e", Name: "n"}
-	require.True(t, w.Bind(s.ID, secretOf(r)))
-	w.Put("p/e/n/00000000000000000001-ab", nil)
-	assert.Equal(t, []*vaultv2.Ref{r}, refs(s.Take()), "a change the database's observer heard was not told")
-	w.Delete("p/e/n/00000000000000000002-ab")
-	assert.Empty(t, s.Take(), "a binding fired twice")
-	w.Put("not an entry", nil)
-	assert.False(t, w.Bind("no-such-session", secretOf(r)))
-
-	for i := range maxBound {
-		require.True(t, w.Bind(s.ID, secret{"p", "e", strconv.Itoa(i)}))
-	}
-	assert.False(t, w.Bind(s.ID, secret{"p", "e", "one-too-many"}), "a session held more than it may")
-	assert.True(t, w.Bind(s.ID, secret{"p", "e", "0"}), "binding what it holds again is no more")
-	w.Close(s)
-	assert.Empty(t, w.Bound(), "a closed session left bindings")
+// A read of a secret depends on every entry of it, and on no other secret's.
+func TestASecretsReadDependsOnItsEntries(t *testing.T) {
+	d := dependsOn(&vaultv2.Ref{Project: "p", Environment: "e", Name: "n"})
+	assert.True(t, d.Covers("p/e/n/00000000000000000001-ab"), "a write the database's observer hears")
+	assert.True(t, d.Covers("/p/e/n/00000000000000000002-ab-deleted"))
+	assert.False(t, d.Covers("p/e/nn/00000000000000000001-ab"), "another secret sharing its name's start")
+	assert.False(t, d.Covers("p/e/00000000000000000001-ab"))
 }
 
 func TestEachEnvironmentsKeyRotatesAndItsSecretsKeepTheirValues(t *testing.T) {

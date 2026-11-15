@@ -5,15 +5,16 @@ import (
 	"errors"
 	"net/http"
 	"strings"
-	"time"
 
 	"connectrpc.com/connect"
 	logging "github.com/ipfs/go-log/v2"
 
 	"github.com/taubyte/tau/p2p/rpc"
 	"github.com/taubyte/tau/pkg/proto/codec"
+	protocolcachev2 "github.com/taubyte/tau/pkg/proto/gen/tau/protocolcache/v2"
 	vaultv2 "github.com/taubyte/tau/pkg/proto/gen/tau/vault/v2"
 	"github.com/taubyte/tau/pkg/proto/gen/tau/vault/v2/vaultv2connect"
+	"github.com/taubyte/tau/pkg/protocolcache"
 	"github.com/taubyte/tau/pkg/secrets"
 )
 
@@ -74,29 +75,24 @@ func (h *vaultHandler) Set(ctx context.Context, req *connect.Request[vaultv2.Set
 	return connect.NewResponse(&vaultv2.Empty{}), nil
 }
 
-// Get answers a secret's value. Sent with a session, it binds the secret to the
-// session before reading it, so a change landing between the two is still told.
+// Get answers a secret's value. Sent with a session and an entry, it binds the answer
+// to the secret's entries.
 func (h *vaultHandler) Get(ctx context.Context, req *connect.Request[vaultv2.Ref]) (*connect.Response[vaultv2.Secret], error) {
 	ref := req.Msg
 	if err := validRef(ref); err != nil {
 		return nil, wire(err)
 	}
-	bound := false
-	if id := req.Header().Get(sessionHeader); id != "" {
-		bound = h.srv.watches.Bind(id, secretOf(ref))
-	}
-	value, err := h.srv.secrets.Get(ctx, refKey(ref))
+	value, bound, err := protocolcache.Bound(h.srv.watches, req.Header(), func() ([]byte, protocolcache.Depends, error) {
+		v, err := h.srv.secrets.Get(ctx, refKey(ref))
+		return v, dependsOn(ref), err
+	})
 	audit(ctx, "get", refKey(ref), err)
-	res := connect.NewResponse(&vaultv2.Secret{Found: err == nil, Value: value})
 	switch {
 	case errors.Is(err, secrets.ErrNotFound):
 	case err != nil:
 		return nil, wire(err)
 	}
-	if bound {
-		res.Header().Set(boundHeader, "1")
-	}
-	return res, nil
+	return protocolcache.MarkedResponse(connect.NewResponse(&vaultv2.Secret{Found: err == nil, Value: value}), bound), nil
 }
 
 func (h *vaultHandler) List(ctx context.Context, req *connect.Request[vaultv2.Scope]) (*connect.Response[vaultv2.Names], error) {
@@ -132,38 +128,17 @@ func (h *vaultHandler) Delete(ctx context.Context, req *connect.Request[vaultv2.
 	return connect.NewResponse(&vaultv2.Empty{}), nil
 }
 
-// Watch opens a session and tells it, until the reader goes, which of the secrets
-// bound to it changed; it beats while nothing does.
-func (h *vaultHandler) Watch(ctx context.Context, _ *connect.Request[vaultv2.WatchRequest], stream *connect.ServerStream[vaultv2.WatchEvent]) error {
+// Watch is a reader's session over the secrets it caches.
+func (h *vaultHandler) Watch(ctx context.Context, _ *connect.Request[protocolcachev2.WatchRequest], stream *connect.ServerStream[protocolcachev2.WatchEvent]) error {
 	if err := h.srv.closing(); err != nil {
 		return wire(err)
 	}
-	s, err := h.srv.watches.Open()
-	if err != nil {
-		return wire(err)
-	}
-	defer h.srv.watches.Close(s)
-	if err := stream.Send(&vaultv2.WatchEvent{Event: &vaultv2.WatchEvent_Ready{Ready: &vaultv2.WatchReady{Session: s.ID, BeatMs: uint32(h.srv.beat / time.Millisecond)}}}); err != nil {
-		return err
-	}
-	beat := time.NewTicker(h.srv.beat)
-	defer beat.Stop()
-	for {
-		var event *vaultv2.WatchEvent
-		select {
-		case <-ctx.Done():
-			return nil
-		case <-h.srv.ctx.Done():
-			return nil
-		case <-s.Wake():
-			event = &vaultv2.WatchEvent{Event: &vaultv2.WatchEvent_Changed{Changed: &vaultv2.WatchChanged{Refs: refs(s.Take())}}}
-		case <-beat.C:
-			event = &vaultv2.WatchEvent{Event: &vaultv2.WatchEvent_Beat{Beat: &vaultv2.WatchBeat{}}}
-		}
-		if err := stream.Send(event); err != nil {
-			return err
-		}
-	}
+	return h.srv.watches.Watch(ctx, stream)
+}
+
+// Forget releases entries a reader no longer caches.
+func (h *vaultHandler) Forget(_ context.Context, req *connect.Request[protocolcachev2.ForgetRequest]) (*connect.Response[protocolcachev2.ForgetResponse], error) {
+	return connect.NewResponse(h.srv.watches.Forget(req.Msg)), nil
 }
 
 // wire carries the vault's refusals across the transport.

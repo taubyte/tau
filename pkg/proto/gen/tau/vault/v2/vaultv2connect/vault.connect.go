@@ -15,6 +15,7 @@ import (
 	connect "connectrpc.com/connect"
 	context "context"
 	errors "errors"
+	v21 "github.com/taubyte/tau/pkg/proto/gen/tau/protocolcache/v2"
 	v2 "github.com/taubyte/tau/pkg/proto/gen/tau/vault/v2"
 	http "net/http"
 	strings "strings"
@@ -50,21 +51,23 @@ const (
 	VaultServiceDeleteProcedure = "/tau.vault.v2.VaultService/Delete"
 	// VaultServiceWatchProcedure is the fully-qualified name of the VaultService's Watch RPC.
 	VaultServiceWatchProcedure = "/tau.vault.v2.VaultService/Watch"
+	// VaultServiceForgetProcedure is the fully-qualified name of the VaultService's Forget RPC.
+	VaultServiceForgetProcedure = "/tau.vault.v2.VaultService/Forget"
 )
 
 // VaultServiceClient is a client for the tau.vault.v2.VaultService service.
 type VaultServiceClient interface {
 	Set(context.Context, *connect.Request[v2.SetRequest]) (*connect.Response[v2.Empty], error)
-	// Get sent with a session's header binds the secret to that session: the vault
-	// names it on the session's stream, once, when it is set again or deleted,
-	// here or by a merge from another vault node.
+	// Get sent with a session and an entry is bound to that session: the vault
+	// names the entry on the session's stream, once, when the secret is set again
+	// or deleted, here or by a merge from another vault node.
 	Get(context.Context, *connect.Request[v2.Ref]) (*connect.Response[v2.Secret], error)
 	List(context.Context, *connect.Request[v2.Scope]) (*connect.Response[v2.Names], error)
 	Delete(context.Context, *connect.Request[v2.Ref]) (*connect.Response[v2.Empty], error)
-	// Watch is a session a reader binds the secrets it caches to. The stream opens
-	// with the session and beats while nothing changes, so a reader can tell a
-	// quiet vault from a gone one.
-	Watch(context.Context, *connect.Request[v2.WatchRequest]) (*connect.ServerStreamForClient[v2.WatchEvent], error)
+	// Watch is a reader's session over the secrets it caches: see protocolcache.
+	Watch(context.Context, *connect.Request[v21.WatchRequest]) (*connect.ServerStreamForClient[v21.WatchEvent], error)
+	// Forget releases entries a reader no longer caches.
+	Forget(context.Context, *connect.Request[v21.ForgetRequest]) (*connect.Response[v21.ForgetResponse], error)
 }
 
 // NewVaultServiceClient constructs a client for the tau.vault.v2.VaultService service. By default,
@@ -102,10 +105,16 @@ func NewVaultServiceClient(httpClient connect.HTTPClient, baseURL string, opts .
 			connect.WithSchema(vaultServiceMethods.ByName("Delete")),
 			connect.WithClientOptions(opts...),
 		),
-		watch: connect.NewClient[v2.WatchRequest, v2.WatchEvent](
+		watch: connect.NewClient[v21.WatchRequest, v21.WatchEvent](
 			httpClient,
 			baseURL+VaultServiceWatchProcedure,
 			connect.WithSchema(vaultServiceMethods.ByName("Watch")),
+			connect.WithClientOptions(opts...),
+		),
+		forget: connect.NewClient[v21.ForgetRequest, v21.ForgetResponse](
+			httpClient,
+			baseURL+VaultServiceForgetProcedure,
+			connect.WithSchema(vaultServiceMethods.ByName("Forget")),
 			connect.WithClientOptions(opts...),
 		),
 	}
@@ -117,7 +126,8 @@ type vaultServiceClient struct {
 	get    *connect.Client[v2.Ref, v2.Secret]
 	list   *connect.Client[v2.Scope, v2.Names]
 	delete *connect.Client[v2.Ref, v2.Empty]
-	watch  *connect.Client[v2.WatchRequest, v2.WatchEvent]
+	watch  *connect.Client[v21.WatchRequest, v21.WatchEvent]
+	forget *connect.Client[v21.ForgetRequest, v21.ForgetResponse]
 }
 
 // Set calls tau.vault.v2.VaultService.Set.
@@ -141,23 +151,28 @@ func (c *vaultServiceClient) Delete(ctx context.Context, req *connect.Request[v2
 }
 
 // Watch calls tau.vault.v2.VaultService.Watch.
-func (c *vaultServiceClient) Watch(ctx context.Context, req *connect.Request[v2.WatchRequest]) (*connect.ServerStreamForClient[v2.WatchEvent], error) {
+func (c *vaultServiceClient) Watch(ctx context.Context, req *connect.Request[v21.WatchRequest]) (*connect.ServerStreamForClient[v21.WatchEvent], error) {
 	return c.watch.CallServerStream(ctx, req)
+}
+
+// Forget calls tau.vault.v2.VaultService.Forget.
+func (c *vaultServiceClient) Forget(ctx context.Context, req *connect.Request[v21.ForgetRequest]) (*connect.Response[v21.ForgetResponse], error) {
+	return c.forget.CallUnary(ctx, req)
 }
 
 // VaultServiceHandler is an implementation of the tau.vault.v2.VaultService service.
 type VaultServiceHandler interface {
 	Set(context.Context, *connect.Request[v2.SetRequest]) (*connect.Response[v2.Empty], error)
-	// Get sent with a session's header binds the secret to that session: the vault
-	// names it on the session's stream, once, when it is set again or deleted,
-	// here or by a merge from another vault node.
+	// Get sent with a session and an entry is bound to that session: the vault
+	// names the entry on the session's stream, once, when the secret is set again
+	// or deleted, here or by a merge from another vault node.
 	Get(context.Context, *connect.Request[v2.Ref]) (*connect.Response[v2.Secret], error)
 	List(context.Context, *connect.Request[v2.Scope]) (*connect.Response[v2.Names], error)
 	Delete(context.Context, *connect.Request[v2.Ref]) (*connect.Response[v2.Empty], error)
-	// Watch is a session a reader binds the secrets it caches to. The stream opens
-	// with the session and beats while nothing changes, so a reader can tell a
-	// quiet vault from a gone one.
-	Watch(context.Context, *connect.Request[v2.WatchRequest], *connect.ServerStream[v2.WatchEvent]) error
+	// Watch is a reader's session over the secrets it caches: see protocolcache.
+	Watch(context.Context, *connect.Request[v21.WatchRequest], *connect.ServerStream[v21.WatchEvent]) error
+	// Forget releases entries a reader no longer caches.
+	Forget(context.Context, *connect.Request[v21.ForgetRequest]) (*connect.Response[v21.ForgetResponse], error)
 }
 
 // NewVaultServiceHandler builds an HTTP handler from the service implementation. It returns the
@@ -197,6 +212,12 @@ func NewVaultServiceHandler(svc VaultServiceHandler, opts ...connect.HandlerOpti
 		connect.WithSchema(vaultServiceMethods.ByName("Watch")),
 		connect.WithHandlerOptions(opts...),
 	)
+	vaultServiceForgetHandler := connect.NewUnaryHandler(
+		VaultServiceForgetProcedure,
+		svc.Forget,
+		connect.WithSchema(vaultServiceMethods.ByName("Forget")),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/tau.vault.v2.VaultService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case VaultServiceSetProcedure:
@@ -209,6 +230,8 @@ func NewVaultServiceHandler(svc VaultServiceHandler, opts ...connect.HandlerOpti
 			vaultServiceDeleteHandler.ServeHTTP(w, r)
 		case VaultServiceWatchProcedure:
 			vaultServiceWatchHandler.ServeHTTP(w, r)
+		case VaultServiceForgetProcedure:
+			vaultServiceForgetHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -234,6 +257,10 @@ func (UnimplementedVaultServiceHandler) Delete(context.Context, *connect.Request
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("tau.vault.v2.VaultService.Delete is not implemented"))
 }
 
-func (UnimplementedVaultServiceHandler) Watch(context.Context, *connect.Request[v2.WatchRequest], *connect.ServerStream[v2.WatchEvent]) error {
+func (UnimplementedVaultServiceHandler) Watch(context.Context, *connect.Request[v21.WatchRequest], *connect.ServerStream[v21.WatchEvent]) error {
 	return connect.NewError(connect.CodeUnimplemented, errors.New("tau.vault.v2.VaultService.Watch is not implemented"))
+}
+
+func (UnimplementedVaultServiceHandler) Forget(context.Context, *connect.Request[v21.ForgetRequest]) (*connect.Response[v21.ForgetResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("tau.vault.v2.VaultService.Forget is not implemented"))
 }

@@ -13,6 +13,7 @@ import (
 	"github.com/taubyte/tau/core/service"
 	"github.com/taubyte/tau/p2p/rpc"
 	pkgkvdb "github.com/taubyte/tau/pkg/kvdb"
+	"github.com/taubyte/tau/pkg/protocolcache"
 	"github.com/taubyte/tau/pkg/secrets"
 	"github.com/taubyte/tau/services/cm/settings"
 )
@@ -27,7 +28,7 @@ type Option func(*options) error
 
 type options struct {
 	secrets []secrets.Option
-	beat    time.Duration
+	limits  protocolcache.Limits
 }
 
 // WithSecrets configures the keyring client the vault embeds: how long a key stays
@@ -44,7 +45,7 @@ func withBeat(d time.Duration) Option {
 		if d <= 0 {
 			return errors.New("a session beats every positive time")
 		}
-		o.beat = d
+		o.limits.Beat = d
 		return nil
 	}
 }
@@ -60,8 +61,7 @@ type server struct {
 	store   *store
 	nodes   secrets.Nodes
 	secrets *secrets.Secrets
-	watches *watches
-	beat    time.Duration
+	watches *protocolcache.Server
 	server  *rpc.Server
 
 	ctx    context.Context
@@ -74,16 +74,15 @@ type server struct {
 // Start runs the vault on an instance: its secrets in a replicated database on the
 // peer, following the region's retention, their keys in the keyring.
 func (srv *server) Start(ctx context.Context, h service.Host) error {
-	o := options{beat: defaultBeat}
+	o := options{limits: protocolcache.DefaultLimits}
 	for _, apply := range srv.opts {
 		if err := apply(&o); err != nil {
 			return fmt.Errorf("vault: %w", err)
 		}
 	}
 	srv.ctx, srv.cancel = context.WithCancel(context.Background())
-	srv.beat = o.beat
 	srv.region = settings.On(h)
-	srv.watches = newWatches()
+	srv.watches = protocolcache.NewServer(o.limits, storeAnswers{})
 	db, err := pkgkvdb.Open(h.Peer(), Descriptor.Name,
 		pkgkvdb.WithLogger(logging.Logger("tau.vault.db")),
 		pkgkvdb.WithObserver(srv.watches),
@@ -134,6 +133,9 @@ func (srv *server) Close() error {
 	}
 	if srv.region != nil {
 		errs = append(errs, srv.region.Close())
+	}
+	if srv.watches != nil {
+		srv.watches.Close()
 	}
 	return errors.Join(errs...)
 }
