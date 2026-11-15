@@ -170,8 +170,11 @@ func (c Config) Section(name string, into any) error {
 			return fmt.Errorf("node: %s: config: %w", name, err)
 		}
 	}
+	// A CLOUD-WIDE SERVICE'S SECTION IS ITS OWN ONLY UNDER ITS NAME, as every other
+	// service reads it: decoded flat as well, its keys would land on the node's own,
+	// auth's forge apps over the node's forges.
 	section, ok := c.Sections[name]
-	if !ok {
+	if !ok || slices.Contains(c.shared, name) {
 		return nil
 	}
 	if err := roundTrip(section, into); err != nil {

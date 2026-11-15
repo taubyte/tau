@@ -349,3 +349,29 @@ func TestStorageRunsBesideTheServicesItReaches(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, "an artifact", string(body))
 }
+
+// signIn is auth's configuration as auth reads it: the node's forges, and its own
+// section under its name, whose own forge apps are another thing.
+type signIn struct {
+	Forges []drivers.Forge `yaml:"forges"`
+	Auth   struct {
+		Forges []string `yaml:"forges"`
+	} `yaml:"auth"`
+}
+
+// A cloud-wide section reaches every service under its name, and only there: its
+// keys never land on the node's own.
+func TestACloudWideSectionIsReadUnderItsName(t *testing.T) {
+	forges := []drivers.Forge{{Host: "git.example.com", Driver: drivers.Gitea}}
+	c, err := Config{Forges: forges, Sections: map[string]any{service.Auth: map[string]any{"forges": []string{"an app"}}}}.withDefaults(shipped())
+	require.NoError(t, err)
+
+	var got signIn
+	require.NoError(t, c.Section(service.Auth, &got))
+	require.Equal(t, forges, got.Forges, "auth's section put its forge apps over the node's forges")
+	require.Equal(t, []string{"an app"}, got.Auth.Forges)
+
+	var other signIn
+	require.NoError(t, c.Section(service.Gateway, &other))
+	require.Equal(t, []string{"an app"}, other.Auth.Forges, "another service did not read the cloud's section")
+}

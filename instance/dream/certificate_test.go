@@ -95,7 +95,8 @@ func TestEveryNodeEndsOnOneIssuanceOfAServiceName(t *testing.T) {
 	h := front.Handler()
 	handler.Store(&h)
 
-	name := service.PLM + "." + cloud
+	// plm's own name, under the cloud's services zone, which plm answers itself.
+	name := service.PLM + "." + service.Zone(u.Name())
 	for _, n := range nodes {
 		secure := n.TLSConfig()
 		require.NotNil(t, secure)
