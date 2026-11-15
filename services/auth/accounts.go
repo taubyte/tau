@@ -7,6 +7,8 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/samyfodil/musql/boost"
+
 	"connectrpc.com/connect"
 
 	authv1 "github.com/taubyte/tau/pkg/proto/gen/tau/auth/v1"
@@ -80,8 +82,8 @@ var accountsSchema = []string{
 
 // query is what a read runs on: the database, or a transaction.
 type query interface {
-	QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row
-	QueryContext(ctx context.Context, query string, args ...any) (*sql.Rows, error)
+	QueryRow(ctx context.Context, query string, args ...any) *boost.Row
+	Query(ctx context.Context, query string, args ...any) (*boost.Rows, error)
 }
 
 const userColumns = `id, username, COALESCE(email, ''), role, disabled, caps, created`
@@ -107,7 +109,7 @@ func (s *Service) userWhere(ctx context.Context, q query, where string, arg stri
 	} else if !ok {
 		return user{}, ErrNotFound
 	}
-	u, err := scanUser(q.QueryRowContext(ctx, `SELECT `+userColumns+` FROM users WHERE `+where, arg))
+	u, err := scanUser(q.QueryRow(ctx, `SELECT `+userColumns+` FROM users WHERE `+where, arg))
 	if errors.Is(err, sql.ErrNoRows) {
 		return user{}, ErrNotFound
 	}
@@ -129,7 +131,7 @@ var errNameTaken = connect.NewError(connect.CodeAlreadyExists, errors.New("auth:
 // insertUser writes an account within tx with its personal org, which claims its
 // username in the namespace orgs share (D96, D97), and pw when it has one. A name
 // or an email already held is refused.
-func (s *Service) insertUser(ctx context.Context, tx *sql.Tx, n newUser, pw *password.Hash) (string, error) {
+func (s *Service) insertUser(ctx context.Context, tx *boost.Tx, n newUser, pw *password.Hash) (string, error) {
 	n.Name, n.Email = strings.ToLower(n.Name), strings.ToLower(strings.TrimSpace(n.Email))
 	if !validName.MatchString(n.Name) {
 		return "", connect.NewError(connect.CodeInvalidArgument, fmt.Errorf("auth: a name is lowercase letters, digits, '.', '_' and '-', starting with a letter or digit"))
@@ -144,7 +146,7 @@ func (s *Service) insertUser(ctx context.Context, tx *sql.Tx, n newUser, pw *pas
 	if n.Email != "" {
 		email = n.Email
 		var held int
-		if err := tx.QueryRowContext(ctx, `SELECT count(*) FROM users WHERE email = ?`, n.Email).Scan(&held); err != nil {
+		if err := tx.QueryRow(ctx, `SELECT count(*) FROM users WHERE email = ?`, n.Email).Scan(&held); err != nil {
 			return "", err
 		}
 		if held > 0 {
@@ -158,7 +160,7 @@ func (s *Service) insertUser(ctx context.Context, tx *sql.Tx, n newUser, pw *pas
 	case err != nil:
 		return "", err
 	}
-	if _, err := tx.ExecContext(ctx, `INSERT INTO users (id, username, email, role, disabled, caps, created) VALUES (?, ?, ?, ?, 0, ?, ?)`,
+	if _, err := tx.Exec(ctx, `INSERT INTO users (id, username, email, role, disabled, caps, created) VALUES (?, ?, ?, ?, 0, ?, ?)`,
 		id, n.Name, email, n.Role, strings.Join(n.Caps, ","), s.now().UnixNano()); err != nil {
 		return "", err
 	}
@@ -180,7 +182,7 @@ func (s *Service) create(ctx context.Context, n newUser) (user, error) {
 		}
 	}
 	var id string
-	err := s.tables.Write(ctx, func(tx *sql.Tx) error {
+	err := s.tables.Write(ctx, func(tx *boost.Tx) error {
 		var err error
 		id, err = s.insertUser(ctx, tx, n, pw)
 		return err
@@ -214,8 +216,8 @@ func (s *Service) hashPassword(ctx context.Context, pw string) (*password.Hash, 
 	return &h, nil
 }
 
-func writePassword(ctx context.Context, tx *sql.Tx, id string, h *password.Hash) error {
-	_, err := tx.ExecContext(ctx, `INSERT OR REPLACE INTO passwords (user_id, pepper, time, memory_kib, threads, key_len, salt, sum) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+func writePassword(ctx context.Context, tx *boost.Tx, id string, h *password.Hash) error {
+	_, err := tx.Exec(ctx, `INSERT OR REPLACE INTO passwords (user_id, pepper, time, memory_kib, threads, key_len, salt, sum) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
 		id, h.Pepper, h.Params.Time, h.Params.Memory, h.Params.Threads, h.Params.KeyLen, h.Salt, h.Sum)
 	return err
 }
@@ -225,13 +227,13 @@ func (s *Service) setPassword(ctx context.Context, id, pw string) error {
 	if err != nil {
 		return err
 	}
-	return s.tables.Write(ctx, func(tx *sql.Tx) error { return writePassword(ctx, tx, id, h) })
+	return s.tables.Write(ctx, func(tx *boost.Tx) error { return writePassword(ctx, tx, id, h) })
 }
 
 func (s *Service) passwordOf(ctx context.Context, id string) (password.Hash, error) {
 	var h password.Hash
 	var threads uint32
-	err := s.tables.QueryRowContext(ctx, `SELECT pepper, time, memory_kib, threads, key_len, salt, sum FROM passwords WHERE user_id = ?`, id).
+	err := s.tables.QueryRow(ctx, `SELECT pepper, time, memory_kib, threads, key_len, salt, sum FROM passwords WHERE user_id = ?`, id).
 		Scan(&h.Pepper, &h.Params.Time, &h.Params.Memory, &threads, &h.Params.KeyLen, &h.Salt, &h.Sum)
 	if errors.Is(err, sql.ErrNoRows) {
 		return password.Hash{}, ErrNotFound
@@ -242,8 +244,8 @@ func (s *Service) passwordOf(ctx context.Context, id string) (password.Hash, err
 
 // setField changes one of a user's columns.
 func (s *Service) setField(ctx context.Context, id, column string, value any) error {
-	return s.tables.Write(ctx, func(tx *sql.Tx) error {
-		_, err := tx.ExecContext(ctx, `UPDATE users SET `+column+` = ? WHERE id = ?`, value, id)
+	return s.tables.Write(ctx, func(tx *boost.Tx) error {
+		_, err := tx.Exec(ctx, `UPDATE users SET `+column+` = ? WHERE id = ?`, value, id)
 		return err
 	})
 }
@@ -252,7 +254,7 @@ func (s *Service) setField(ctx context.Context, id, column string, value any) er
 // API keys, its personal org and its places in other orgs. One it alone owns, and
 // a personal org holding a project, keep it.
 func (s *Service) remove(ctx context.Context, u user) error {
-	return s.tables.Write(ctx, func(tx *sql.Tx) error {
+	return s.tables.Write(ctx, func(tx *boost.Tx) error {
 		switch err := s.orgs.RemoveUser(ctx, tx, u.ID); {
 		case errors.Is(err, orgs.ErrLastOwner):
 			return connect.NewError(connect.CodeFailedPrecondition, errors.New("auth: that user alone owns an org; give it another owner first"))
@@ -269,7 +271,7 @@ func (s *Service) remove(ctx context.Context, u user) error {
 			`DELETE FROM passkey_keys WHERE user_id = ?`,
 			`DELETE FROM git_tokens WHERE user_id = ?`,
 		} {
-			if _, err := tx.ExecContext(ctx, stmt, u.ID); err != nil {
+			if _, err := tx.Exec(ctx, stmt, u.ID); err != nil {
 				return err
 			}
 		}
@@ -285,7 +287,7 @@ func (s *Service) list(ctx context.Context) ([]user, error) {
 	if ok, err := s.made(ctx); err != nil || !ok {
 		return out, err
 	}
-	rows, err := s.tables.QueryContext(ctx, `SELECT `+userColumns+` FROM users ORDER BY created, id`)
+	rows, err := s.tables.Query(ctx, `SELECT `+userColumns+` FROM users ORDER BY created, id`)
 	if err != nil {
 		return nil, err
 	}
@@ -303,8 +305,8 @@ func (s *Service) list(ctx context.Context) ([]user, error) {
 // link records that issuer's subject stands in for userID's password; linked
 // again, the login is refreshed.
 func (s *Service) link(ctx context.Context, userID, issuer, subject, login string) error {
-	return s.tables.Write(ctx, func(tx *sql.Tx) error {
-		_, err := tx.ExecContext(ctx, `INSERT OR REPLACE INTO links (issuer, subject, user_id, login, created) VALUES (?, ?, ?, ?, ?)`,
+	return s.tables.Write(ctx, func(tx *boost.Tx) error {
+		_, err := tx.Exec(ctx, `INSERT OR REPLACE INTO links (issuer, subject, user_id, login, created) VALUES (?, ?, ?, ?, ?)`,
 			issuer, subject, userID, login, s.now().UnixNano())
 		return err
 	})
@@ -317,7 +319,7 @@ func (s *Service) linkedTo(ctx context.Context, issuer, subject, username string
 	} else if !ok {
 		return user{}, ErrNotFound
 	}
-	u, err := scanUser(s.tables.QueryRowContext(ctx, `SELECT u.id, u.username, COALESCE(u.email, ''), u.role, u.disabled, u.caps, u.created
+	u, err := scanUser(s.tables.QueryRow(ctx, `SELECT u.id, u.username, COALESCE(u.email, ''), u.role, u.disabled, u.caps, u.created
 		FROM links l JOIN users u ON u.id = l.user_id WHERE l.issuer = ? AND l.subject = ? AND u.username = ?`, issuer, subject, strings.ToLower(username)))
 	if errors.Is(err, sql.ErrNoRows) {
 		return user{}, ErrNotFound
@@ -330,7 +332,7 @@ func (s *Service) linkedUsers(ctx context.Context, issuer, subject string) ([]st
 	if ok, err := s.made(ctx); err != nil || !ok {
 		return nil, err
 	}
-	rows, err := s.tables.QueryContext(ctx, `SELECT l.user_id FROM links l JOIN users u ON u.id = l.user_id
+	rows, err := s.tables.Query(ctx, `SELECT l.user_id FROM links l JOIN users u ON u.id = l.user_id
 		WHERE l.issuer = ? AND l.subject = ? AND u.disabled = 0 ORDER BY l.created, l.user_id`, issuer, subject)
 	if err != nil {
 		return nil, err
@@ -351,7 +353,7 @@ func (s *Service) links(ctx context.Context, id string) ([]*authv1.Link, error) 
 	if ok, err := s.made(ctx); err != nil || !ok {
 		return nil, err
 	}
-	rows, err := s.tables.QueryContext(ctx, `SELECT issuer, subject, login FROM links WHERE user_id = ? ORDER BY created, issuer, subject`, id)
+	rows, err := s.tables.Query(ctx, `SELECT issuer, subject, login FROM links WHERE user_id = ? ORDER BY created, issuer, subject`, id)
 	if err != nil {
 		return nil, err
 	}
@@ -379,15 +381,15 @@ func (s *Service) revoked(ctx context.Context, kind, id string) (bool, error) {
 		return false, err
 	}
 	var n int
-	err := s.tables.QueryRowContext(ctx, `SELECT count(*) FROM revocations WHERE kind = ? AND id = ?`, kind, id).Scan(&n)
+	err := s.tables.QueryRow(ctx, `SELECT count(*) FROM revocations WHERE kind = ? AND id = ?`, kind, id).Scan(&n)
 	return n > 0, err
 }
 
 // revoke marks a credential revoked; expires says when the mark may be forgotten,
 // since the credential stops verifying then anyway.
 func (s *Service) revoke(ctx context.Context, kind, id string, expires int64) error {
-	return s.tables.Write(ctx, func(tx *sql.Tx) error {
-		_, err := tx.ExecContext(ctx, `INSERT OR IGNORE INTO revocations (kind, id, at, expires) VALUES (?, ?, ?, ?)`, kind, id, s.now().UnixNano(), expires)
+	return s.tables.Write(ctx, func(tx *boost.Tx) error {
+		_, err := tx.Exec(ctx, `INSERT OR IGNORE INTO revocations (kind, id, at, expires) VALUES (?, ?, ?, ?)`, kind, id, s.now().UnixNano(), expires)
 		return err
 	})
 }
@@ -401,7 +403,7 @@ func (s *Service) signUp(ctx context.Context, m *authv1.SignUpRequest) (user, er
 		return user{}, err
 	}
 	var id string
-	err = s.tables.Write(ctx, func(tx *sql.Tx) error {
+	err = s.tables.Write(ctx, func(tx *boost.Tx) error {
 		var err error
 		if id, err = s.insertUser(ctx, tx, newUser{Name: m.GetUsername(), Email: m.GetEmail(), Role: roleMember, Caps: []string{capLogin, capAPIKey}}, pw); err != nil {
 			return err
@@ -418,7 +420,7 @@ func (s *Service) signUp(ctx context.Context, m *authv1.SignUpRequest) (user, er
 		case err != nil:
 			return err
 		}
-		_, err = tx.ExecContext(ctx, `UPDATE users SET role = ? WHERE id = ?`, role, id)
+		_, err = tx.Exec(ctx, `UPDATE users SET role = ? WHERE id = ?`, role, id)
 		return err
 	})
 	if err != nil {

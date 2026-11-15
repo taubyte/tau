@@ -6,6 +6,8 @@ import (
 	"errors"
 	"fmt"
 
+	"github.com/samyfodil/musql/boost"
+
 	"github.com/taubyte/tau/pkg/git/repokey"
 	authv1 "github.com/taubyte/tau/pkg/proto/gen/tau/auth/v1"
 )
@@ -73,7 +75,7 @@ func repository(key string) (repokey.Key, error) {
 // ErrNotFound when the caller holds none there.
 func projectFor(ctx context.Context, q query, caller, projectID string) (Role, error) {
 	var orgID, spaceID string
-	err := q.QueryRowContext(ctx, `SELECT s.org_id, s.id FROM projects p JOIN spaces s ON s.id = p.space_id WHERE p.id = ?`, projectID).Scan(&orgID, &spaceID)
+	err := q.QueryRow(ctx, `SELECT s.org_id, s.id FROM projects p JOIN spaces s ON s.id = p.space_id WHERE p.id = ?`, projectID).Scan(&orgID, &spaceID)
 	if errors.Is(err, sql.ErrNoRows) {
 		return None, ErrNotFound
 	}
@@ -92,7 +94,7 @@ func projectFor(ctx context.Context, q query, caller, projectID string) (Role, e
 
 func linksOf(ctx context.Context, q query, projectID string) (int, error) {
 	var n int
-	err := q.QueryRowContext(ctx, `SELECT count(*) FROM repository_links WHERE project_id = ?`, projectID).Scan(&n)
+	err := q.QueryRow(ctx, `SELECT count(*) FROM repository_links WHERE project_id = ?`, projectID).Scan(&n)
 	return n, err
 }
 
@@ -107,7 +109,7 @@ func linkable(ctx context.Context, q query, caller, projectID, repository string
 		return false, err
 	}
 	var linked int
-	if err := q.QueryRowContext(ctx, `SELECT count(*) FROM repository_links WHERE project_id = ? AND repository = ?`, projectID, repository).Scan(&linked); err != nil {
+	if err := q.QueryRow(ctx, `SELECT count(*) FROM repository_links WHERE project_id = ? AND repository = ?`, projectID, repository).Scan(&linked); err != nil {
 		return false, err
 	}
 	if linked > 0 {
@@ -140,13 +142,13 @@ func (o *Orgs) LinkRepository(ctx context.Context, caller, projectID, key string
 		return Link{}, err
 	}
 	out := Link{Project: projectID, Repository: k.String(), Host: k.Host, LinkedBy: caller, Linked: o.now()}
-	err = o.write(ctx, func(tx *sql.Tx) error {
+	err = o.write(ctx, func(tx *boost.Tx) error {
 		main, err := linkable(ctx, tx, caller, projectID, out.Repository)
 		if err != nil {
 			return err
 		}
 		out.Main = main
-		_, err = tx.ExecContext(ctx, `INSERT INTO repository_links (project_id, repository, host, main, linked, linked_by, proven) VALUES (?, ?, ?, ?, ?, ?, 0)`,
+		_, err = tx.Exec(ctx, `INSERT INTO repository_links (project_id, repository, host, main, linked, linked_by, proven) VALUES (?, ?, ?, ?, ?, ?, 0)`,
 			out.Project, out.Repository, out.Host, out.Main, out.Linked, out.LinkedBy)
 		return err
 	})
@@ -164,7 +166,7 @@ func unlinkable(ctx context.Context, q query, caller, projectID, repository stri
 		return err
 	}
 	var main bool
-	err = q.QueryRowContext(ctx, `SELECT main FROM repository_links WHERE project_id = ? AND repository = ?`, projectID, repository).Scan(&main)
+	err = q.QueryRow(ctx, `SELECT main FROM repository_links WHERE project_id = ? AND repository = ?`, projectID, repository).Scan(&main)
 	if errors.Is(err, sql.ErrNoRows) {
 		return ErrNotFound
 	}
@@ -200,11 +202,11 @@ func (o *Orgs) UnlinkRepository(ctx context.Context, caller, projectID, key stri
 	if err := o.credentials.Drop(ctx, projectID, k.String()); err != nil {
 		return err
 	}
-	return o.write(ctx, func(tx *sql.Tx) error {
+	return o.write(ctx, func(tx *boost.Tx) error {
 		if err := unlinkable(ctx, tx, caller, projectID, k.String()); err != nil {
 			return err
 		}
-		_, err := tx.ExecContext(ctx, `DELETE FROM repository_links WHERE project_id = ? AND repository = ?`, projectID, k.String())
+		_, err := tx.Exec(ctx, `DELETE FROM repository_links WHERE project_id = ? AND repository = ?`, projectID, k.String())
 		return err
 	})
 }
@@ -244,7 +246,7 @@ func (o *Orgs) LinksOf(ctx context.Context, projectID, key string) ([]Link, erro
 }
 
 func (o *Orgs) scanLinks(ctx context.Context, where string, args ...any) ([]Link, error) {
-	rows, err := o.db.QueryContext(ctx, `SELECT project_id, repository, host, main, linked_by, linked, proven FROM repository_links WHERE `+where+` ORDER BY project_id, main DESC, repository`, args...)
+	rows, err := o.db.Query(ctx, `SELECT project_id, repository, host, main, linked_by, linked, proven FROM repository_links WHERE `+where+` ORDER BY project_id, main DESC, repository`, args...)
 	if err != nil {
 		return nil, err
 	}

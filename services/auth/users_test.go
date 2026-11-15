@@ -248,7 +248,7 @@ func TestAUsernameSharesTheOrgsNamespace(t *testing.T) {
 
 	// Nor does a failed account leave its org behind.
 	var n int
-	require.NoError(t, f.s.tables.QueryRowContext(ctx, `SELECT count(*) FROM orgs WHERE name = 'acme'`).Scan(&n))
+	require.NoError(t, f.s.tables.QueryRow(ctx, `SELECT count(*) FROM orgs WHERE name = 'acme'`).Scan(&n))
 	require.Equal(t, 1, n)
 }
 
@@ -266,7 +266,7 @@ func TestAPITokens(t *testing.T) {
 
 	// Only the digest is stored.
 	var sum []byte
-	require.NoError(t, f.s.tables.QueryRowContext(ctx, `SELECT sum FROM api_keys WHERE id = ?`, made.Msg.GetId()).Scan(&sum))
+	require.NoError(t, f.s.tables.QueryRow(ctx, `SELECT sum FROM api_keys WHERE id = ?`, made.Msg.GetId()).Scan(&sum))
 	require.NotContains(t, string(sum), secret)
 
 	who, err := f.identity().Verify(ctx, req(&authv1.VerifyRequest{Token: secret}, ""))

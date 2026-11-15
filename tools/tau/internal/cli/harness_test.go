@@ -3,7 +3,6 @@ package cli
 import (
 	"bytes"
 	"context"
-	"database/sql"
 	"encoding/json"
 	"errors"
 	"flag"
@@ -20,6 +19,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/samyfodil/musql/boost"
 
 	"github.com/charmbracelet/bubbles/spinner"
 	tea "github.com/charmbracelet/bubbletea"
@@ -128,7 +129,8 @@ func newFakeBuild(t *testing.T) *fakeBuild {
 	db, err := replication.Open(t.Context(), filepath.Join(t.TempDir(), "auth.db"), replication.Leader(func() bool { return true }))
 	require.NoError(t, err)
 	t.Cleanup(func() { db.Close() })
-	f.tables = txn.New(db, "projects", slices.Concat(orgs.Schema, orgs.LinkSchema)...)
+	f.tables, err = txn.New(db, "projects", slices.Concat(orgs.Schema, orgs.LinkSchema)...)
+	require.NoError(t, err)
 	f.orgs = orgs.New(f.tables, wallClock{}, linkCreds{f})
 	f.people = map[string]bool{}
 	f.auth.orgs = f
@@ -803,7 +805,7 @@ func (f *fakeBuild) linksOf(project string) []string {
 // made is whether auth holds the project, which a fake plm knows with no jobs.
 func (f *fakeBuild) made(ctx context.Context, project string) bool {
 	var n int
-	return f.tables.QueryRowContext(ctx, `SELECT count(*) FROM projects WHERE id = ?`, project).Scan(&n) == nil && n > 0
+	return f.tables.QueryRow(ctx, `SELECT count(*) FROM projects WHERE id = ?`, project).Scan(&n) == nil && n > 0
 }
 
 // personal makes u's personal org, as signing up does.
@@ -815,7 +817,7 @@ func (f *fakeBuild) personal(ctx context.Context, u *authv1.User) error {
 	if known {
 		return nil
 	}
-	return f.tables.Write(ctx, func(tx *sql.Tx) error { return f.orgs.InsertPersonal(ctx, tx, u.GetId(), u.GetName()) })
+	return f.tables.Write(ctx, func(tx *boost.Tx) error { return f.orgs.InsertPersonal(ctx, tx, u.GetId(), u.GetName()) })
 }
 
 // orgCallers is who an orgs call comes from, as the fake's sessions say, each user

@@ -9,6 +9,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/samyfodil/musql/boost"
+
 	"github.com/google/uuid"
 	"github.com/samyfodil/musql/replication"
 	"github.com/stretchr/testify/require"
@@ -25,14 +27,22 @@ func (c *ticking) Now() time.Time {
 	return c.at
 }
 
-// openDB is a musql database in Leader mode, which this node writes when writes
-// says so, holding the orgs' tables.
-func openDB(t *testing.T, writes bool) *txn.DB {
+// openRawDB is a musql database in Leader mode, which this node writes when
+// writes says so.
+func openRawDB(t *testing.T, writes bool) *sql.DB {
 	t.Helper()
 	db, err := replication.Open(t.Context(), filepath.Join(t.TempDir(), "orgs.db"), replication.Leader(func() bool { return writes }))
 	require.NoError(t, err)
 	t.Cleanup(func() { db.Close() })
-	return txn.New(db, "projects", slices.Concat(Schema, LinkSchema)...)
+	return db
+}
+
+// openDB is such a database holding the orgs' tables.
+func openDB(t *testing.T, writes bool) *txn.DB {
+	t.Helper()
+	db, err := txn.New(openRawDB(t, writes), "projects", slices.Concat(Schema, LinkSchema)...)
+	require.NoError(t, err)
+	return db
 }
 
 func openOrgs(t *testing.T) *Orgs {
@@ -428,7 +438,7 @@ func TestAnOrgIsDeletedByItsOwnerOnceItHoldsNoProject(t *testing.T) {
 	require.ErrorIs(t, o.DeleteOrg(ctx, "u1", "acme"), ErrNotEmpty)
 	require.ErrorIs(t, o.DeleteOrg(ctx, "u1", "nope"), ErrNotFound)
 
-	_, err = o.db.ExecContext(ctx, `DELETE FROM projects WHERE id = ?`, p.ID)
+	_, err = o.db.Exec(ctx, `DELETE FROM projects WHERE id = ?`, p.ID)
 	require.NoError(t, err)
 	_, err = o.Invite(ctx, "u1", "acme", "default", "u2-name", Admin)
 	require.ErrorIs(t, err, ErrMember)
@@ -441,12 +451,14 @@ func TestAnOrgIsDeletedByItsOwnerOnceItHoldsNoProject(t *testing.T) {
 // them panics or answers as though it held nothing.
 func TestEveryCallFailsWithTheDatabase(t *testing.T) {
 	ctx := t.Context()
-	db := openDB(t, true)
+	raw := openRawDB(t, true)
+	db, err := txn.New(raw, "projects", slices.Concat(Schema, LinkSchema)...)
+	require.NoError(t, err)
 	o := New(db, &ticking{}, &memCreds{})
 	people(t, o, "u1")
-	_, err := o.CreateOrg(ctx, "u1", "acme")
+	_, err = o.CreateOrg(ctx, "u1", "acme")
 	require.NoError(t, err)
-	require.NoError(t, db.Close())
+	require.NoError(t, raw.Close())
 
 	_, err = o.createPersonal(ctx, "u2", "bob")
 	require.Error(t, err)
@@ -481,7 +493,11 @@ func TestEveryCallFailsWithTheDatabase(t *testing.T) {
 	_, err = o.Project(ctx, "u1", ProjectRef{ID: "x"})
 	require.Error(t, err)
 
-	fresh := New(txn.New(db.DB, "projects", Schema...), &ticking{}, &memCreds{})
+	other := openRawDB(t, true)
+	before, err := txn.New(other, "projects", Schema...)
+	require.NoError(t, err)
+	require.NoError(t, other.Close())
+	fresh := New(before, &ticking{}, &memCreds{})
 	_, err = fresh.Orgs(ctx, "u1")
 	require.Error(t, err, "a database that cannot say whether it has tables answered nothing")
 	_, err = fresh.CreateOrg(ctx, "u1", "acme")
@@ -506,7 +522,7 @@ func TestRemovingAUserLeavesNoTraceUnlessTheyHoldSomething(t *testing.T) {
 	o := openOrgs(t)
 	people(t, o, "u1", "u2")
 	remove := func(user string) error {
-		return o.db.Write(ctx, func(tx *sql.Tx) error { return o.RemoveUser(ctx, tx, user) })
+		return o.db.Write(ctx, func(tx *boost.Tx) error { return o.RemoveUser(ctx, tx, user) })
 	}
 	_, err := o.CreateOrg(ctx, "u1", "acme")
 	require.NoError(t, err)
@@ -520,7 +536,7 @@ func TestRemovingAUserLeavesNoTraceUnlessTheyHoldSomething(t *testing.T) {
 	require.NoError(t, err)
 	require.ErrorIs(t, remove("u1"), ErrNotEmpty)
 
-	_, err = o.db.ExecContext(ctx, `DELETE FROM projects WHERE id = ?`, p.ID)
+	_, err = o.db.Exec(ctx, `DELETE FROM projects WHERE id = ?`, p.ID)
 	require.NoError(t, err)
 	require.NoError(t, remove("u1"))
 	gs, err := o.Orgs(ctx, "u1")
@@ -535,7 +551,7 @@ func TestRemovingAUserLeavesNoTraceUnlessTheyHoldSomething(t *testing.T) {
 
 // createPersonal makes user's personal org as making their account does.
 func (o *Orgs) createPersonal(ctx context.Context, user, username string) (Org, error) {
-	if err := o.write(ctx, func(tx *sql.Tx) error { return o.InsertPersonal(ctx, tx, user, username) }); err != nil {
+	if err := o.write(ctx, func(tx *boost.Tx) error { return o.InsertPersonal(ctx, tx, user, username) }); err != nil {
 		return Org{}, err
 	}
 	return o.orgFor(ctx, user, strings.ToLower(username))

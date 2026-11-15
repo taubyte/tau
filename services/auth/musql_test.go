@@ -2,7 +2,6 @@ package auth
 
 import (
 	"context"
-	"database/sql"
 	"errors"
 	"net/http"
 	"os"
@@ -10,6 +9,8 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/samyfodil/musql/boost"
 
 	"connectrpc.com/connect"
 	"github.com/libp2p/go-libp2p/core/host"
@@ -301,7 +302,7 @@ func countOrgs(ctx context.Context, t *testing.T, o *orgs.Orgs) int {
 
 // personal makes user's personal org in db, as making their account does.
 func personal(ctx context.Context, db *authDB, user, username string) error {
-	return db.tables.Write(ctx, func(tx *sql.Tx) error {
+	return db.tables.Write(ctx, func(tx *boost.Tx) error {
 		return orgs.New(db.tables, wallClock{}, nil).InsertPersonal(ctx, tx, user, username)
 	})
 }

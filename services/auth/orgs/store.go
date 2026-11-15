@@ -6,6 +6,8 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+
+	"github.com/samyfodil/musql/boost"
 )
 
 // Org is an org as one caller sees it.
@@ -60,8 +62,8 @@ type Project struct {
 
 // query is what reads run on: the database, or a transaction.
 type query interface {
-	QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row
-	QueryContext(ctx context.Context, query string, args ...any) (*sql.Rows, error)
+	QueryRow(ctx context.Context, query string, args ...any) *boost.Row
+	Query(ctx context.Context, query string, args ...any) (*boost.Rows, error)
 }
 
 type org struct {
@@ -73,7 +75,7 @@ func (g org) personal() bool { return strings.HasPrefix(g.id, PersonalPrefix) }
 
 func orgNamed(ctx context.Context, q query, n string) (org, error) {
 	g := org{name: strings.ToLower(n)}
-	err := q.QueryRowContext(ctx, `SELECT id, created FROM orgs WHERE name = ?`, g.name).Scan(&g.id, &g.created)
+	err := q.QueryRow(ctx, `SELECT id, created FROM orgs WHERE name = ?`, g.name).Scan(&g.id, &g.created)
 	if errors.Is(err, sql.ErrNoRows) {
 		return org{}, ErrNotFound
 	}
@@ -87,7 +89,7 @@ type space struct {
 
 func spaceNamed(ctx context.Context, q query, orgID, n string) (space, error) {
 	s := space{name: strings.ToLower(n)}
-	err := q.QueryRowContext(ctx, `SELECT id, created FROM spaces WHERE org_id = ? AND name = ?`, orgID, s.name).Scan(&s.id, &s.created)
+	err := q.QueryRow(ctx, `SELECT id, created FROM spaces WHERE org_id = ? AND name = ?`, orgID, s.name).Scan(&s.id, &s.created)
 	if errors.Is(err, sql.ErrNoRows) {
 		return space{}, ErrNotFound
 	}
@@ -96,7 +98,7 @@ func spaceNamed(ctx context.Context, q query, orgID, n string) (space, error) {
 
 func roleIn(ctx context.Context, q query, table, column, id, user string) (Role, error) {
 	var r string
-	err := q.QueryRowContext(ctx, `SELECT role FROM `+table+` WHERE `+column+` = ? AND user_id = ?`, id, user).Scan(&r)
+	err := q.QueryRow(ctx, `SELECT role FROM `+table+` WHERE `+column+` = ? AND user_id = ?`, id, user).Scan(&r)
 	if errors.Is(err, sql.ErrNoRows) {
 		return None, nil
 	}
@@ -130,7 +132,7 @@ func applies(ctx context.Context, q query, orgID, spaceID, user string) (Role, e
 // confirmed to someone outside it.
 func sees(ctx context.Context, q query, orgID, user string) (bool, error) {
 	var n int
-	err := q.QueryRowContext(ctx, `SELECT
+	err := q.QueryRow(ctx, `SELECT
 		(SELECT count(*) FROM org_members WHERE org_id = ? AND user_id = ?) +
 		(SELECT count(*) FROM space_members m JOIN spaces s ON s.id = m.space_id WHERE s.org_id = ? AND m.user_id = ?)`,
 		orgID, user, orgID, user).Scan(&n)
@@ -153,7 +155,7 @@ func userNamed(ctx context.Context, q query, username string) (string, error) {
 // user who has none.
 const usernameExpr = `COALESCE((SELECT name FROM orgs WHERE id = '` + PersonalPrefix + `' || user_id), '')`
 
-func (o *Orgs) insertOrg(ctx context.Context, tx *sql.Tx, id, n, by string) error {
+func (o *Orgs) insertOrg(ctx context.Context, tx *boost.Tx, id, n, by string) error {
 	switch _, err := orgNamed(ctx, tx, n); {
 	case err == nil:
 		return ErrTaken
@@ -161,19 +163,19 @@ func (o *Orgs) insertOrg(ctx context.Context, tx *sql.Tx, id, n, by string) erro
 		return err
 	}
 	now := o.now()
-	if _, err := tx.ExecContext(ctx, `INSERT INTO orgs (id, name, created, created_by) VALUES (?, ?, ?, ?)`, id, n, now, by); err != nil {
+	if _, err := tx.Exec(ctx, `INSERT INTO orgs (id, name, created, created_by) VALUES (?, ?, ?, ?)`, id, n, now, by); err != nil {
 		return err
 	}
-	if _, err := tx.ExecContext(ctx, `INSERT INTO org_members (org_id, user_id, role, added, added_by) VALUES (?, ?, ?, ?, ?)`, id, by, Owner.String(), now, by); err != nil {
+	if _, err := tx.Exec(ctx, `INSERT INTO org_members (org_id, user_id, role, added, added_by) VALUES (?, ?, ?, ?, ?)`, id, by, Owner.String(), now, by); err != nil {
 		return err
 	}
-	_, err := tx.ExecContext(ctx, `INSERT INTO spaces (id, org_id, name, created) VALUES (?, ?, ?, ?)`, newID(), id, DefaultSpace, now)
+	_, err := tx.Exec(ctx, `INSERT INTO spaces (id, org_id, name, created) VALUES (?, ?, ?, ?)`, newID(), id, DefaultSpace, now)
 	return err
 }
 
 // InsertPersonal makes user's personal org within tx, which writes the account
 // too: the username's claim and the account land together or not at all.
-func (o *Orgs) InsertPersonal(ctx context.Context, tx *sql.Tx, user, username string) error {
+func (o *Orgs) InsertPersonal(ctx context.Context, tx *boost.Tx, user, username string) error {
 	n, err := name("user", username)
 	if err != nil {
 		return err
@@ -187,10 +189,10 @@ func (o *Orgs) InsertPersonal(ctx context.Context, tx *sql.Tx, user, username st
 // RemoveUser takes user out of every org and space within tx, which deletes the
 // account, and deletes their personal org. An org they alone own, and a personal
 // org still holding a project, keep the account.
-func (o *Orgs) RemoveUser(ctx context.Context, tx *sql.Tx, user string) error {
+func (o *Orgs) RemoveUser(ctx context.Context, tx *boost.Tx, user string) error {
 	personal := PersonalID(user)
 	var alone int
-	if err := tx.QueryRowContext(ctx, `SELECT count(*) FROM org_members m WHERE m.user_id = ? AND m.role = ? AND m.org_id <> ?
+	if err := tx.QueryRow(ctx, `SELECT count(*) FROM org_members m WHERE m.user_id = ? AND m.role = ? AND m.org_id <> ?
 		AND (SELECT count(*) FROM org_members o WHERE o.org_id = m.org_id AND o.role = ?) = 1`,
 		user, Owner.String(), personal, Owner.String()).Scan(&alone); err != nil {
 		return err
@@ -212,7 +214,7 @@ func (o *Orgs) RemoveUser(ctx context.Context, tx *sql.Tx, user string) error {
 		`DELETE FROM spaces WHERE org_id = ?2`,
 		`DELETE FROM orgs WHERE id = ?2`,
 	} {
-		if _, err := tx.ExecContext(ctx, stmt, user, personal); err != nil {
+		if _, err := tx.Exec(ctx, stmt, user, personal); err != nil {
 			return err
 		}
 	}
@@ -225,7 +227,7 @@ func (o *Orgs) CreateOrg(ctx context.Context, caller, orgName string) (Org, erro
 	if err != nil {
 		return Org{}, err
 	}
-	if err := o.write(ctx, func(tx *sql.Tx) error { return o.insertOrg(ctx, tx, newID(), n, caller) }); err != nil {
+	if err := o.write(ctx, func(tx *boost.Tx) error { return o.insertOrg(ctx, tx, newID(), n, caller) }); err != nil {
 		return Org{}, err
 	}
 	return o.orgFor(ctx, caller, n)
@@ -248,7 +250,7 @@ func (o *Orgs) Orgs(ctx context.Context, caller string) ([]Org, error) {
 	if ok, err := o.ready(ctx); !ok || err != nil {
 		return nil, err
 	}
-	rows, err := o.db.QueryContext(ctx, `SELECT g.id, g.name, g.created, COALESCE(m.role, '') FROM orgs g
+	rows, err := o.db.Query(ctx, `SELECT g.id, g.name, g.created, COALESCE(m.role, '') FROM orgs g
 		LEFT JOIN org_members m ON m.org_id = g.id AND m.user_id = ?
 		WHERE m.user_id IS NOT NULL OR EXISTS (
 			SELECT 1 FROM space_members sm JOIN spaces s ON s.id = sm.space_id WHERE s.org_id = g.id AND sm.user_id = ?)
@@ -302,14 +304,14 @@ func roleOrNone(r Role) string {
 
 func projectsIn(ctx context.Context, q query, where string, arg string) (int, error) {
 	var n int
-	err := q.QueryRowContext(ctx, `SELECT count(*) FROM projects WHERE `+where, arg).Scan(&n)
+	err := q.QueryRow(ctx, `SELECT count(*) FROM projects WHERE `+where, arg).Scan(&n)
 	return n, err
 }
 
 // DeleteOrg deletes an org its owner names, once it holds no project; a personal
 // org is never deleted.
 func (o *Orgs) DeleteOrg(ctx context.Context, caller, orgName string) error {
-	return o.write(ctx, func(tx *sql.Tx) error {
+	return o.write(ctx, func(tx *boost.Tx) error {
 		g, err := visible(ctx, tx, caller, orgName)
 		if err != nil {
 			return err
@@ -338,7 +340,7 @@ func (o *Orgs) DeleteOrg(ctx context.Context, caller, orgName string) error {
 			`DELETE FROM org_members WHERE org_id = ?`,
 			`DELETE FROM orgs WHERE id = ?`,
 		} {
-			if _, err := tx.ExecContext(ctx, stmt, g.id); err != nil {
+			if _, err := tx.Exec(ctx, stmt, g.id); err != nil {
 				return err
 			}
 		}
@@ -353,7 +355,7 @@ func (o *Orgs) CreateSpace(ctx context.Context, caller, orgName, spaceName strin
 		return Space{}, err
 	}
 	var out Space
-	err = o.write(ctx, func(tx *sql.Tx) error {
+	err = o.write(ctx, func(tx *boost.Tx) error {
 		g, err := visible(ctx, tx, caller, orgName)
 		if err != nil {
 			return err
@@ -372,7 +374,7 @@ func (o *Orgs) CreateSpace(ctx context.Context, caller, orgName, spaceName strin
 			return err
 		}
 		out = Space{ID: newID(), Org: g.name, Name: n, Role: r, Created: o.now()}
-		_, err = tx.ExecContext(ctx, `INSERT INTO spaces (id, org_id, name, created) VALUES (?, ?, ?, ?)`, out.ID, g.id, n, out.Created)
+		_, err = tx.Exec(ctx, `INSERT INTO spaces (id, org_id, name, created) VALUES (?, ?, ?, ?)`, out.ID, g.id, n, out.Created)
 		return err
 	})
 	return out, err
@@ -394,7 +396,7 @@ func (o *Orgs) Spaces(ctx context.Context, caller, orgName string) ([]Space, err
 	if err != nil {
 		return nil, err
 	}
-	rows, err := o.db.QueryContext(ctx, `SELECT s.id, s.name, s.created, COALESCE(m.role, '') FROM spaces s
+	rows, err := o.db.Query(ctx, `SELECT s.id, s.name, s.created, COALESCE(m.role, '') FROM spaces s
 		LEFT JOIN space_members m ON m.space_id = s.id AND m.user_id = ?
 		WHERE s.org_id = ? ORDER BY s.name`, caller, g.id)
 	if err != nil {
@@ -419,7 +421,7 @@ func (o *Orgs) Spaces(ctx context.Context, caller, orgName string) ([]Space, err
 // DeleteSpace deletes a space holding no project, which takes an admin of its
 // org. An org's last space stays.
 func (o *Orgs) DeleteSpace(ctx context.Context, caller, orgName, spaceName string) error {
-	return o.write(ctx, func(tx *sql.Tx) error {
+	return o.write(ctx, func(tx *boost.Tx) error {
 		g, err := visible(ctx, tx, caller, orgName)
 		if err != nil {
 			return err
@@ -443,7 +445,7 @@ func (o *Orgs) DeleteSpace(ctx context.Context, caller, orgName, spaceName strin
 			return ErrNotEmpty
 		}
 		var spaces int
-		if err := tx.QueryRowContext(ctx, `SELECT count(*) FROM spaces WHERE org_id = ?`, g.id).Scan(&spaces); err != nil {
+		if err := tx.QueryRow(ctx, `SELECT count(*) FROM spaces WHERE org_id = ?`, g.id).Scan(&spaces); err != nil {
 			return err
 		}
 		if spaces == 1 {
@@ -454,7 +456,7 @@ func (o *Orgs) DeleteSpace(ctx context.Context, caller, orgName, spaceName strin
 			`DELETE FROM space_members WHERE space_id = ?`,
 			`DELETE FROM spaces WHERE id = ?`,
 		} {
-			if _, err := tx.ExecContext(ctx, stmt, s.id); err != nil {
+			if _, err := tx.Exec(ctx, stmt, s.id); err != nil {
 				return err
 			}
 		}
@@ -517,7 +519,7 @@ func (o *Orgs) Members(ctx context.Context, caller, orgName, spaceName string) (
 		return nil, ErrNotFound
 	}
 	table, column, id := sc.table()
-	rows, err := o.db.QueryContext(ctx, `SELECT user_id, `+usernameExpr+`, role, added FROM `+table+` WHERE `+column+` = ? ORDER BY added, user_id`, id)
+	rows, err := o.db.Query(ctx, `SELECT user_id, `+usernameExpr+`, role, added FROM `+table+` WHERE `+column+` = ? ORDER BY added, user_id`, id)
 	if err != nil {
 		return nil, err
 	}
@@ -557,7 +559,7 @@ func lastOwner(ctx context.Context, q query, sc scope, user string, had Role) (b
 		return false, nil
 	}
 	var owners int
-	err := q.QueryRowContext(ctx, `SELECT count(*) FROM org_members WHERE org_id = ? AND role = ?`, sc.org.id, Owner.String()).Scan(&owners)
+	err := q.QueryRow(ctx, `SELECT count(*) FROM org_members WHERE org_id = ? AND role = ?`, sc.org.id, Owner.String()).Scan(&owners)
 	return owners == 1, err
 }
 
@@ -567,7 +569,7 @@ func (o *Orgs) SetRole(ctx context.Context, caller, orgName, spaceName, username
 		return Member{}, fmt.Errorf("%w: a role is viewer, contributor, admin or owner", ErrInvalid)
 	}
 	var out Member
-	err := o.write(ctx, func(tx *sql.Tx) error {
+	err := o.write(ctx, func(tx *boost.Tx) error {
 		sc, err := scopeOf(ctx, tx, caller, orgName, spaceName)
 		if err != nil {
 			return err
@@ -596,11 +598,11 @@ func (o *Orgs) SetRole(ctx context.Context, caller, orgName, spaceName, username
 		} else if last && role != Owner {
 			return ErrLastOwner
 		}
-		if _, err := tx.ExecContext(ctx, `UPDATE `+table+` SET role = ? WHERE `+column+` = ? AND user_id = ?`, role.String(), id, user); err != nil {
+		if _, err := tx.Exec(ctx, `UPDATE `+table+` SET role = ? WHERE `+column+` = ? AND user_id = ?`, role.String(), id, user); err != nil {
 			return err
 		}
 		out = Member{Org: sc.org.name, Space: sc.space.name, User: user, Username: strings.ToLower(username), Role: role}
-		return tx.QueryRowContext(ctx, `SELECT added FROM `+table+` WHERE `+column+` = ? AND user_id = ?`, id, user).Scan(&out.Added)
+		return tx.QueryRow(ctx, `SELECT added FROM `+table+` WHERE `+column+` = ? AND user_id = ?`, id, user).Scan(&out.Added)
 	})
 	return out, err
 }
@@ -608,7 +610,7 @@ func (o *Orgs) SetRole(ctx context.Context, caller, orgName, spaceName, username
 // RemoveMember takes a member out of an org, with their roles in its spaces, or
 // out of one space.
 func (o *Orgs) RemoveMember(ctx context.Context, caller, orgName, spaceName, username string) error {
-	return o.write(ctx, func(tx *sql.Tx) error {
+	return o.write(ctx, func(tx *boost.Tx) error {
 		sc, err := scopeOf(ctx, tx, caller, orgName, spaceName)
 		if err != nil {
 			return err
@@ -637,13 +639,13 @@ func (o *Orgs) RemoveMember(ctx context.Context, caller, orgName, spaceName, use
 		} else if last {
 			return ErrLastOwner
 		}
-		if _, err := tx.ExecContext(ctx, `DELETE FROM `+table+` WHERE `+column+` = ? AND user_id = ?`, id, user); err != nil {
+		if _, err := tx.Exec(ctx, `DELETE FROM `+table+` WHERE `+column+` = ? AND user_id = ?`, id, user); err != nil {
 			return err
 		}
 		if sc.inSpace() {
 			return nil
 		}
-		_, err = tx.ExecContext(ctx, `DELETE FROM space_members WHERE user_id = ? AND space_id IN (SELECT id FROM spaces WHERE org_id = ?)`, user, sc.org.id)
+		_, err = tx.Exec(ctx, `DELETE FROM space_members WHERE user_id = ? AND space_id IN (SELECT id FROM spaces WHERE org_id = ?)`, user, sc.org.id)
 		return err
 	})
 }
@@ -656,7 +658,7 @@ func (o *Orgs) Invite(ctx context.Context, caller, orgName, spaceName, username 
 		return Invitation{}, fmt.Errorf("%w: a role is viewer, contributor, admin or owner", ErrInvalid)
 	}
 	var out Invitation
-	err := o.write(ctx, func(tx *sql.Tx) error {
+	err := o.write(ctx, func(tx *boost.Tx) error {
 		sc, err := scopeOf(ctx, tx, caller, orgName, spaceName)
 		if err != nil {
 			return err
@@ -684,10 +686,10 @@ func (o *Orgs) Invite(ctx context.Context, caller, orgName, spaceName, username 
 		}
 		now := o.now()
 		out = Invitation{ID: newID(), Org: sc.org.name, Space: sc.space.name, User: user, Username: strings.ToLower(username), Role: role, By: caller, Created: now}
-		if _, err := tx.ExecContext(ctx, `DELETE FROM invitations WHERE org_id = ? AND space_id = ? AND user_id = ?`, sc.org.id, sc.space.id, user); err != nil {
+		if _, err := tx.Exec(ctx, `DELETE FROM invitations WHERE org_id = ? AND space_id = ? AND user_id = ?`, sc.org.id, sc.space.id, user); err != nil {
 			return err
 		}
-		_, err = tx.ExecContext(ctx, `INSERT INTO invitations (id, org_id, space_id, user_id, role, created, created_by) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+		_, err = tx.Exec(ctx, `INSERT INTO invitations (id, org_id, space_id, user_id, role, created, created_by) VALUES (?, ?, ?, ?, ?, ?, ?)`,
 			out.ID, sc.org.id, sc.space.id, user, role.String(), now, caller)
 		return err
 	})
@@ -697,7 +699,7 @@ func (o *Orgs) Invite(ctx context.Context, caller, orgName, spaceName, username 
 const invitationColumns = `i.id, g.name, COALESCE(s.name, ''), i.user_id, ` + `COALESCE((SELECT name FROM orgs WHERE id = '` + PersonalPrefix + `' || i.user_id), '')` + `, i.role, i.created_by, i.created
 	FROM invitations i JOIN orgs g ON g.id = i.org_id LEFT JOIN spaces s ON s.id = i.space_id`
 
-func scanInvitations(rows *sql.Rows) ([]Invitation, error) {
+func scanInvitations(rows *boost.Rows) ([]Invitation, error) {
 	defer rows.Close()
 	var out []Invitation
 	for rows.Next() {
@@ -724,7 +726,7 @@ func (o *Orgs) Invitations(ctx context.Context, caller, orgName string) ([]Invit
 		return nil, nil
 	}
 	if orgName == "" {
-		rows, err := o.db.QueryContext(ctx, `SELECT `+invitationColumns+` WHERE i.user_id = ? ORDER BY i.created, i.id`, caller)
+		rows, err := o.db.Query(ctx, `SELECT `+invitationColumns+` WHERE i.user_id = ? ORDER BY i.created, i.id`, caller)
 		if err != nil {
 			return nil, err
 		}
@@ -737,7 +739,7 @@ func (o *Orgs) Invitations(ctx context.Context, caller, orgName string) ([]Invit
 	if err := atLeast(sc.role, Admin); err != nil {
 		return nil, err
 	}
-	rows, err := o.db.QueryContext(ctx, `SELECT `+invitationColumns+` WHERE i.org_id = ? ORDER BY i.created, i.id`, sc.org.id)
+	rows, err := o.db.Query(ctx, `SELECT `+invitationColumns+` WHERE i.org_id = ? ORDER BY i.created, i.id`, sc.org.id)
 	if err != nil {
 		return nil, err
 	}
@@ -750,7 +752,7 @@ type invitation struct {
 
 func invitationByID(ctx context.Context, q query, id string) (invitation, error) {
 	var in invitation
-	err := q.QueryRowContext(ctx, `SELECT org_id, space_id, user_id, role FROM invitations WHERE id = ?`, id).Scan(&in.org, &in.space, &in.user, &in.role)
+	err := q.QueryRow(ctx, `SELECT org_id, space_id, user_id, role FROM invitations WHERE id = ?`, id).Scan(&in.org, &in.space, &in.user, &in.role)
 	if errors.Is(err, sql.ErrNoRows) {
 		return invitation{}, ErrNotFound
 	}
@@ -760,7 +762,7 @@ func invitationByID(ctx context.Context, q query, id string) (invitation, error)
 // Accept makes the invitee a member with the role they were invited with.
 func (o *Orgs) Accept(ctx context.Context, caller, id string) (Member, error) {
 	var out Member
-	err := o.write(ctx, func(tx *sql.Tx) error {
+	err := o.write(ctx, func(tx *boost.Tx) error {
 		in, err := invitationByID(ctx, tx, id)
 		if err != nil {
 			return err
@@ -773,25 +775,25 @@ func (o *Orgs) Accept(ctx context.Context, caller, id string) (Member, error) {
 			table, column, at = "space_members", "space_id", in.space
 		}
 		now := o.now()
-		if _, err := tx.ExecContext(ctx, `DELETE FROM `+table+` WHERE `+column+` = ? AND user_id = ?`, at, caller); err != nil {
+		if _, err := tx.Exec(ctx, `DELETE FROM `+table+` WHERE `+column+` = ? AND user_id = ?`, at, caller); err != nil {
 			return err
 		}
-		if _, err := tx.ExecContext(ctx, `INSERT INTO `+table+` (`+column+`, user_id, role, added, added_by) VALUES (?, ?, ?, ?, (SELECT created_by FROM invitations WHERE id = ?))`,
+		if _, err := tx.Exec(ctx, `INSERT INTO `+table+` (`+column+`, user_id, role, added, added_by) VALUES (?, ?, ?, ?, (SELECT created_by FROM invitations WHERE id = ?))`,
 			at, caller, in.role, now, id); err != nil {
 			return err
 		}
-		if _, err := tx.ExecContext(ctx, `DELETE FROM invitations WHERE id = ?`, id); err != nil {
+		if _, err := tx.Exec(ctx, `DELETE FROM invitations WHERE id = ?`, id); err != nil {
 			return err
 		}
 		out = Member{User: caller, Role: roleOf(in.role), Added: now}
-		if err := tx.QueryRowContext(ctx, `SELECT name FROM orgs WHERE id = ?`, in.org).Scan(&out.Org); err != nil {
+		if err := tx.QueryRow(ctx, `SELECT name FROM orgs WHERE id = ?`, in.org).Scan(&out.Org); err != nil {
 			return err
 		}
-		if err := tx.QueryRowContext(ctx, `SELECT COALESCE((SELECT name FROM orgs WHERE id = ?), '')`, PersonalID(caller)).Scan(&out.Username); err != nil {
+		if err := tx.QueryRow(ctx, `SELECT COALESCE((SELECT name FROM orgs WHERE id = ?), '')`, PersonalID(caller)).Scan(&out.Username); err != nil {
 			return err
 		}
 		if in.space != "" {
-			return tx.QueryRowContext(ctx, `SELECT name FROM spaces WHERE id = ?`, in.space).Scan(&out.Space)
+			return tx.QueryRow(ctx, `SELECT name FROM spaces WHERE id = ?`, in.space).Scan(&out.Space)
 		}
 		return nil
 	})
@@ -801,7 +803,7 @@ func (o *Orgs) Accept(ctx context.Context, caller, id string) (Member, error) {
 // Decline drops an invitation: its invitee declining, or an admin of where it
 // invites to withdrawing it.
 func (o *Orgs) Decline(ctx context.Context, caller, id string) error {
-	return o.write(ctx, func(tx *sql.Tx) error {
+	return o.write(ctx, func(tx *boost.Tx) error {
 		in, err := invitationByID(ctx, tx, id)
 		if err != nil {
 			return err
@@ -820,7 +822,7 @@ func (o *Orgs) Decline(ctx context.Context, caller, id string) error {
 				return ErrNotFound
 			}
 		}
-		_, err = tx.ExecContext(ctx, `DELETE FROM invitations WHERE id = ?`, id)
+		_, err = tx.Exec(ctx, `DELETE FROM invitations WHERE id = ?`, id)
 		return err
 	})
 }
@@ -836,7 +838,7 @@ func (o *Orgs) CreateProject(ctx context.Context, caller, orgName, spaceName, pr
 		spaceName = DefaultSpace
 	}
 	var out Project
-	err = o.write(ctx, func(tx *sql.Tx) error {
+	err = o.write(ctx, func(tx *boost.Tx) error {
 		sc, err := scopeOf(ctx, tx, caller, orgName, spaceName)
 		if err != nil {
 			return err
@@ -845,14 +847,14 @@ func (o *Orgs) CreateProject(ctx context.Context, caller, orgName, spaceName, pr
 			return err
 		}
 		var taken int
-		if err := tx.QueryRowContext(ctx, `SELECT count(*) FROM projects WHERE space_id = ? AND name = ?`, sc.space.id, n).Scan(&taken); err != nil {
+		if err := tx.QueryRow(ctx, `SELECT count(*) FROM projects WHERE space_id = ? AND name = ?`, sc.space.id, n).Scan(&taken); err != nil {
 			return err
 		}
 		if taken > 0 {
 			return ErrTaken
 		}
 		out = Project{ID: newID(), Org: sc.org.name, Space: sc.space.name, Name: n, CreatedBy: caller, Created: o.now()}
-		_, err = tx.ExecContext(ctx, `INSERT INTO projects (id, space_id, name, created, created_by) VALUES (?, ?, ?, ?, ?)`, out.ID, sc.space.id, n, out.Created, caller)
+		_, err = tx.Exec(ctx, `INSERT INTO projects (id, space_id, name, created, created_by) VALUES (?, ?, ?, ?, ?)`, out.ID, sc.space.id, n, out.Created, caller)
 		return err
 	})
 	return out, err
@@ -888,7 +890,7 @@ func (o *Orgs) Projects(ctx context.Context, caller, orgName, spaceName string) 
 			where, args = where+` AND s.id = ?`, append(args, s.id)
 		}
 	}
-	rows, err := o.db.QueryContext(ctx, `SELECT `+projectColumns+` WHERE `+where+` AND (
+	rows, err := o.db.Query(ctx, `SELECT `+projectColumns+` WHERE `+where+` AND (
 		EXISTS (SELECT 1 FROM org_members m WHERE m.org_id = g.id AND m.user_id = ?) OR
 		EXISTS (SELECT 1 FROM space_members m WHERE m.space_id = s.id AND m.user_id = ?))
 		ORDER BY g.name, s.name, p.name`, append(args, caller, caller)...)
@@ -929,7 +931,7 @@ func (o *Orgs) Project(ctx context.Context, caller string, ref ProjectRef) (Proj
 	}
 	var p Project
 	var orgID, spaceID string
-	err := o.db.QueryRowContext(ctx, `SELECT `+projectColumns+` WHERE `+where, args...).Scan(&p.ID, &p.Org, &p.Space, &p.Name, &p.CreatedBy, &p.Created, &orgID, &spaceID)
+	err := o.db.QueryRow(ctx, `SELECT `+projectColumns+` WHERE `+where, args...).Scan(&p.ID, &p.Org, &p.Space, &p.Name, &p.CreatedBy, &p.Created, &orgID, &spaceID)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Project{}, ErrNotFound
 	}

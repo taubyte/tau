@@ -8,6 +8,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/samyfodil/musql/boost"
+
 	"github.com/samyfodil/musql/driver"
 	"github.com/samyfodil/musql/engine"
 	"github.com/stretchr/testify/require"
@@ -15,17 +17,24 @@ import (
 
 const things = `CREATE TABLE IF NOT EXISTS things (id TEXT PRIMARY KEY, n INTEGER NOT NULL)`
 
-func open(t *testing.T, schema ...string) *DB {
+func openRaw(t *testing.T) *sql.DB {
 	t.Helper()
 	db, err := sql.Open(driver.DriverName, filepath.Join(t.TempDir(), "t.db"))
 	require.NoError(t, err)
 	t.Cleanup(func() { db.Close() })
-	return New(db, "things", schema...)
+	return db
 }
 
-func insert(id string, n int) func(*sql.Tx) error {
-	return func(tx *sql.Tx) error {
-		_, err := tx.Exec(`INSERT INTO things (id, n) VALUES (?, ?)`, id, n)
+func open(t *testing.T, schema ...string) *DB {
+	t.Helper()
+	d, err := New(openRaw(t), "things", schema...)
+	require.NoError(t, err)
+	return d
+}
+
+func insert(id string, n int) func(*boost.Tx) error {
+	return func(tx *boost.Tx) error {
+		_, err := tx.Exec(context.Background(), `INSERT INTO things (id, n) VALUES (?, ?)`, id, n)
 		return err
 	}
 }
@@ -33,7 +42,7 @@ func insert(id string, n int) func(*sql.Tx) error {
 func count(t *testing.T, d *DB) int {
 	t.Helper()
 	var n int
-	require.NoError(t, d.QueryRow(`SELECT count(*) FROM things`).Scan(&n))
+	require.NoError(t, d.QueryRow(t.Context(), `SELECT count(*) FROM things`).Scan(&n))
 	return n
 }
 
@@ -49,12 +58,12 @@ func TestTheFirstWriteMakesTheTables(t *testing.T) {
 	require.NoError(t, err)
 	require.True(t, made)
 	require.Equal(t, 1, count(t, d))
-	_, err = d.Exec(`INSERT INTO others (id) VALUES ('x')`)
+	_, err = d.Exec(t.Context(), `INSERT INTO others (id) VALUES ('x')`)
 	require.NoError(t, err)
 
 	// A write that fails leaves nothing of itself.
 	refused := errors.New("refused")
-	err = d.Write(ctx, func(tx *sql.Tx) error {
+	err = d.Write(ctx, func(tx *boost.Tx) error {
 		if err := insert("b", 2)(tx); err != nil {
 			return err
 		}
@@ -67,8 +76,11 @@ func TestTheFirstWriteMakesTheTables(t *testing.T) {
 // Made reads the tables once more until they are there, and never again after.
 func TestAnotherWriterMakesTheTables(t *testing.T) {
 	ctx := t.Context()
-	d := open(t, things)
-	other := New(d.DB, "things", things)
+	raw := openRaw(t)
+	d, err := New(raw, "things", things)
+	require.NoError(t, err)
+	other, err := New(raw, "things", things)
+	require.NoError(t, err)
 	made, err := other.Made(ctx)
 	require.NoError(t, err)
 	require.False(t, made)
@@ -85,23 +97,23 @@ func TestAWriteAnotherCommitOvertookRunsAgain(t *testing.T) {
 	require.NoError(t, d.Write(ctx, insert("a", 1)))
 
 	runs := 0
-	require.NoError(t, d.Write(ctx, func(tx *sql.Tx) error {
+	require.NoError(t, d.Write(ctx, func(tx *boost.Tx) error {
 		runs++
 		var n int
-		if err := tx.QueryRow(`SELECT n FROM things WHERE id = 'a'`).Scan(&n); err != nil {
+		if err := tx.QueryRow(t.Context(), `SELECT n FROM things WHERE id = 'a'`).Scan(&n); err != nil {
 			return err
 		}
 		if runs == 1 {
-			if _, err := d.Exec(`UPDATE things SET n = n + 10 WHERE id = 'a'`); err != nil {
+			if _, err := d.Exec(t.Context(), `UPDATE things SET n = n + 10 WHERE id = 'a'`); err != nil {
 				return err
 			}
 		}
-		_, err := tx.Exec(`UPDATE things SET n = ? WHERE id = 'a'`, n+1)
+		_, err := tx.Exec(t.Context(), `UPDATE things SET n = ? WHERE id = 'a'`, n+1)
 		return err
 	}))
 	require.Equal(t, 2, runs)
 	var n int
-	require.NoError(t, d.QueryRow(`SELECT n FROM things WHERE id = 'a'`).Scan(&n))
+	require.NoError(t, d.QueryRow(t.Context(), `SELECT n FROM things WHERE id = 'a'`).Scan(&n))
 	require.Equal(t, 12, n, "the second run read what overtook the first")
 }
 
@@ -113,15 +125,15 @@ func TestAnOvertakenWriteStopsWithItsCaller(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 50*time.Millisecond)
 	defer cancel()
 	start := time.Now()
-	err := d.Write(ctx, func(tx *sql.Tx) error {
+	err := d.Write(ctx, func(tx *boost.Tx) error {
 		var n int
-		if err := tx.QueryRow(`SELECT n FROM things WHERE id = 'a'`).Scan(&n); err != nil {
+		if err := tx.QueryRow(t.Context(), `SELECT n FROM things WHERE id = 'a'`).Scan(&n); err != nil {
 			return err
 		}
-		if _, err := d.Exec(`UPDATE things SET n = n + 1 WHERE id = 'a'`); err != nil {
+		if _, err := d.Exec(t.Context(), `UPDATE things SET n = n + 1 WHERE id = 'a'`); err != nil {
 			return err
 		}
-		_, err := tx.Exec(`UPDATE things SET n = ? WHERE id = 'a'`, n)
+		_, err := tx.Exec(t.Context(), `UPDATE things SET n = ? WHERE id = 'a'`, n)
 		return err
 	})
 	require.Error(t, err)
@@ -133,9 +145,18 @@ func TestTablesThatCannotBeMadeAreAnError(t *testing.T) {
 	d := open(t, `CREATE TABLE things (`)
 	require.ErrorContains(t, d.Write(ctx, insert("a", 1)), "txn: making the tables")
 
-	d = open(t, things)
-	require.NoError(t, d.Close())
+	raw := openRaw(t)
+	d, err := New(raw, "things", things)
+	require.NoError(t, err)
+	require.NoError(t, raw.Close())
 	require.Error(t, d.Write(ctx, insert("a", 1)))
-	_, err := d.Made(ctx)
+	_, err = d.Made(ctx)
+	require.Error(t, err)
+}
+
+func TestAClosedDatabaseIsRefused(t *testing.T) {
+	raw := openRaw(t)
+	require.NoError(t, raw.Close())
+	_, err := New(raw, "things", things)
 	require.Error(t, err)
 }

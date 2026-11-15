@@ -8,6 +8,8 @@ import (
 	"errors"
 	"time"
 
+	"github.com/samyfodil/musql/boost"
+
 	"connectrpc.com/connect"
 
 	authv1 "github.com/taubyte/tau/pkg/proto/gen/tau/auth/v1"
@@ -33,8 +35,8 @@ func (s *Service) createInvite(ctx context.Context, by user, role string, ttl ti
 	code := inviteCodePrefix + randomToken()
 	now := s.now()
 	inv := invite{id: digest(code)[:apiKeyIDLen], role: role, note: note, by: by.ID, expires: now.Add(ttl).UnixNano()}
-	if err := s.tables.Write(ctx, func(tx *sql.Tx) error {
-		_, err := tx.ExecContext(ctx, `INSERT INTO invites (id, role, note, created_by, created, expires, redeemed_by) VALUES (?, ?, ?, ?, ?, ?, '')`,
+	if err := s.tables.Write(ctx, func(tx *boost.Tx) error {
+		_, err := tx.Exec(ctx, `INSERT INTO invites (id, role, note, created_by, created, expires, redeemed_by) VALUES (?, ?, ?, ?, ?, ?, '')`,
 			inv.id, inv.role, inv.note, inv.by, now.UnixNano(), inv.expires)
 		return err
 	}); err != nil {
@@ -61,20 +63,20 @@ func (inv invite) proto() *authv1.Invite {
 // redeem spends the invite code names within tx, which makes the account it is
 // for, and is the role it gives. A code that is unknown, expired or spent is
 // ErrNotFound.
-func (s *Service) redeem(ctx context.Context, tx *sql.Tx, code, userID string) (string, error) {
+func (s *Service) redeem(ctx context.Context, tx *boost.Tx, code, userID string) (string, error) {
 	if code == "" {
 		return "", ErrNotFound
 	}
 	id := digest(code)[:apiKeyIDLen]
 	var role string
-	err := tx.QueryRowContext(ctx, `SELECT role FROM invites WHERE id = ? AND redeemed_by = '' AND expires > ?`, id, s.now().UnixNano()).Scan(&role)
+	err := tx.QueryRow(ctx, `SELECT role FROM invites WHERE id = ? AND redeemed_by = '' AND expires > ?`, id, s.now().UnixNano()).Scan(&role)
 	if errors.Is(err, sql.ErrNoRows) {
 		return "", ErrNotFound
 	}
 	if err != nil {
 		return "", err
 	}
-	_, err = tx.ExecContext(ctx, `UPDATE invites SET redeemed_by = ? WHERE id = ?`, userID, id)
+	_, err = tx.Exec(ctx, `UPDATE invites SET redeemed_by = ? WHERE id = ?`, userID, id)
 	return role, err
 }
 
@@ -82,7 +84,7 @@ func (s *Service) listInvites(ctx context.Context) ([]*authv1.Invite, error) {
 	if ok, err := s.made(ctx); err != nil || !ok {
 		return nil, err
 	}
-	rows, err := s.tables.QueryContext(ctx, `SELECT id, role, note, created_by, expires FROM invites ORDER BY created, id`)
+	rows, err := s.tables.Query(ctx, `SELECT id, role, note, created_by, expires FROM invites ORDER BY created, id`)
 	if err != nil {
 		return nil, err
 	}
@@ -99,8 +101,8 @@ func (s *Service) listInvites(ctx context.Context) ([]*authv1.Invite, error) {
 }
 
 func (s *Service) deleteInvite(ctx context.Context, id string) error {
-	return s.tables.Write(ctx, func(tx *sql.Tx) error {
-		_, err := tx.ExecContext(ctx, `DELETE FROM invites WHERE id = ?`, id)
+	return s.tables.Write(ctx, func(tx *boost.Tx) error {
+		_, err := tx.Exec(ctx, `DELETE FROM invites WHERE id = ?`, id)
 		return err
 	})
 }

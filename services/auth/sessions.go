@@ -13,6 +13,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/samyfodil/musql/boost"
+
 	"connectrpc.com/connect"
 
 	authv1 "github.com/taubyte/tau/pkg/proto/gen/tau/auth/v1"
@@ -294,7 +296,7 @@ func (s *Service) apiKey(ctx context.Context, id string) (apiKeyRow, error) {
 	} else if !ok {
 		return apiKeyRow{}, ErrNotFound
 	}
-	k, err := scanAPIKey(s.tables.QueryRowContext(ctx, `SELECT `+apiKeyColumns+` WHERE id = ?`, id))
+	k, err := scanAPIKey(s.tables.QueryRow(ctx, `SELECT `+apiKeyColumns+` WHERE id = ?`, id))
 	if errors.Is(err, sql.ErrNoRows) {
 		return apiKeyRow{}, ErrNotFound
 	}
@@ -316,8 +318,8 @@ func (s *Service) createAPIKey(ctx context.Context, u user, name string, ttl tim
 	if ttl > 0 {
 		k.expires = now.Add(ttl).UnixNano()
 	}
-	if err := s.tables.Write(ctx, func(tx *sql.Tx) error {
-		_, err := tx.ExecContext(ctx, `INSERT INTO api_keys (id, user_id, name, sum, created, expires) VALUES (?, ?, ?, ?, ?, ?)`, k.id, k.user, k.name, k.sum, k.created, k.expires)
+	if err := s.tables.Write(ctx, func(tx *boost.Tx) error {
+		_, err := tx.Exec(ctx, `INSERT INTO api_keys (id, user_id, name, sum, created, expires) VALUES (?, ?, ?, ?, ?, ?)`, k.id, k.user, k.name, k.sum, k.created, k.expires)
 		return err
 	}); err != nil {
 		return nil, err
@@ -331,7 +333,7 @@ func (s *Service) listAPIKeys(ctx context.Context, userID string) ([]*authv1.Tok
 	if ok, err := s.made(ctx); err != nil || !ok {
 		return nil, err
 	}
-	rows, err := s.tables.QueryContext(ctx, `SELECT `+apiKeyColumns+` WHERE user_id = ?
+	rows, err := s.tables.Query(ctx, `SELECT `+apiKeyColumns+` WHERE user_id = ?
 		AND NOT EXISTS (SELECT 1 FROM revocations r WHERE r.kind = ? AND r.id = api_keys.id) ORDER BY created, id`, userID, revokedAPIKey)
 	if err != nil {
 		return nil, err

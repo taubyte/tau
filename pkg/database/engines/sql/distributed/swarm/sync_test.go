@@ -1,7 +1,6 @@
 package swarm_test
 
 import (
-	"database/sql"
 	"errors"
 	"path/filepath"
 	"slices"
@@ -11,6 +10,7 @@ import (
 	"connectrpc.com/connect"
 	pubsub "github.com/libp2p/go-libp2p-pubsub"
 	mocknet "github.com/libp2p/go-libp2p/p2p/net/mock"
+	"github.com/samyfodil/musql/boost"
 	"github.com/samyfodil/musql/replication"
 	"github.com/stretchr/testify/require"
 	"google.golang.org/protobuf/proto"
@@ -30,29 +30,31 @@ const ledgerTopic = "tau/sql/acme/prod/ledger"
 
 // copyOf is one copy of the ledger on n's mesh, running an anti-entropy round
 // every interval.
-func copyOf(t *testing.T, n node, every time.Duration) *sql.DB {
+func copyOf(t *testing.T, n node, every time.Duration) *boost.DB {
 	t.Helper()
 	db, err := replication.Open(t.Context(), filepath.Join(t.TempDir(), "ledger.db"),
 		replication.CRDT(), n.mesh.Sync(ledgerTopic), replication.WithSyncInterval(every))
 	require.NoError(t, err)
 	t.Cleanup(func() { db.Close() })
-	return db
+	fast, err := boost.Wrap(db)
+	require.NoError(t, err)
+	return fast
 }
 
-func write(t *testing.T, db *sql.DB) {
+func write(t *testing.T, db *boost.DB) {
 	t.Helper()
-	_, err := db.ExecContext(t.Context(), `CREATE TABLE entries (id INTEGER PRIMARY KEY, payee TEXT UNIQUE, amount INTEGER)`)
+	_, err := db.Exec(t.Context(), `CREATE TABLE entries (id INTEGER PRIMARY KEY, payee TEXT UNIQUE, amount INTEGER)`)
 	require.NoError(t, err)
-	_, err = db.ExecContext(t.Context(), `INSERT INTO entries(payee, amount) VALUES(?, ?)`, "alice", 42)
+	_, err = db.Exec(t.Context(), `INSERT INTO entries(payee, amount) VALUES(?, ?)`, "alice", 42)
 	require.NoError(t, err)
 }
 
-func holdsTheRow(t *testing.T, db *sql.DB, why string) {
+func holdsTheRow(t *testing.T, db *boost.DB, why string) {
 	t.Helper()
 	require.Eventually(t, func() bool {
 		var payee string
 		var amount int64
-		err := db.QueryRowContext(t.Context(), `SELECT payee, amount FROM entries`).Scan(&payee, &amount)
+		err := db.QueryRow(t.Context(), `SELECT payee, amount FROM entries`).Scan(&payee, &amount)
 		return err == nil && payee == "alice" && amount == 42
 	}, 30*time.Second, 20*time.Millisecond, why)
 }

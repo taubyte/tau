@@ -11,12 +11,13 @@ package orgs
 
 import (
 	"context"
-	"database/sql"
 	"errors"
 	"fmt"
 	"regexp"
 	"strings"
 	"time"
+
+	"github.com/samyfodil/musql/boost"
 
 	"github.com/google/uuid"
 
@@ -152,7 +153,7 @@ var Schema = []string{
 
 func (o *Orgs) ready(ctx context.Context) (bool, error) { return o.db.Made(ctx) }
 
-func (o *Orgs) write(ctx context.Context, fn func(*sql.Tx) error) error {
+func (o *Orgs) write(ctx context.Context, fn func(*boost.Tx) error) error {
 	return o.db.Write(ctx, fn)
 }
 

@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/samyfodil/musql/boost"
 	"github.com/samyfodil/musql/replication"
 
 	"github.com/taubyte/tau/pkg/database"
@@ -127,9 +128,7 @@ func (e *Engine) Types() []database.Type { return []database.Type{database.SQL} 
 
 // Open answers a connection onto one database. An unaddressable spec yields a failing
 // connection, since the registry's probe has no address and must leave no `probe`
-// database on disk. It does not touch the file: database/sql opens lazily and musql
-// creates the database on the first statement. ErrSeparator is refused here, since
-// the name becomes a path.
+// database on disk. ErrSeparator is refused here, since the name becomes a path.
 func (e *Engine) Open(ctx context.Context, spec database.Spec) (database.Conn, error) {
 	if spec.Type != database.SQL {
 		return nil, fmt.Errorf("%w: was asked for %q", ErrWrongType, spec.Type)
@@ -172,14 +171,19 @@ func (e *Engine) Open(ctx context.Context, spec database.Spec) (database.Conn, e
 	if err != nil {
 		return nil, fmt.Errorf("distributed: opening a database in %s: %w", dir, err)
 	}
-	return &conn{db: db}, nil
+	fast, err := boost.Wrap(db)
+	if err != nil {
+		return nil, errors.Join(fmt.Errorf("distributed: opening a database in %s: %w", dir, err), db.Close())
+	}
+	return &conn{db: db, fast: fast}, nil
 }
 
 // conn is one database with the `sql` surface (query, exec). Not shared with
 // engines/sql's conn, whose DSN path cannot defer the probe, and which will not hold
 // a musql Syncer.
 type conn struct {
-	db *sql.DB
+	db   *sql.DB
+	fast *boost.DB
 
 	// err is why this connection addresses nothing, when it does. Every
 	// operation answers it — see Open.
@@ -192,7 +196,7 @@ func (c *conn) Query(ctx context.Context, statement string, args ...any) (databa
 	if c.err != nil {
 		return nil, c.err
 	}
-	r, err := c.db.QueryContext(ctx, statement, args...)
+	r, err := c.fast.Query(ctx, statement, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -205,7 +209,7 @@ func (c *conn) Exec(ctx context.Context, statement string, args ...any) (databas
 		return database.Outcome{}, c.err
 	}
 
-	result, err := c.db.ExecContext(ctx, statement, args...)
+	result, err := c.fast.Exec(ctx, statement, args...)
 	if err != nil {
 		return database.Outcome{}, err
 	}
@@ -228,7 +232,9 @@ func (c *conn) Close() error {
 	return c.db.Close()
 }
 
-// rows adapts database/sql's result set to the seam's.
-type rows struct{ *sql.Rows }
+// rows adapts boost's result set to the seam's.
+type rows struct{ *boost.Rows }
 
-func (r *rows) Columns() ([]string, error) { return r.Rows.Columns() }
+func (r *rows) Next() bool { return r.Rows.Next() }
+
+func (r *rows) Columns() ([]string, error) { return r.Rows.Columns(), nil }

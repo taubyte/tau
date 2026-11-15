@@ -2,12 +2,13 @@ package auth
 
 import (
 	"context"
-	"database/sql"
 	"errors"
 	"fmt"
 	"regexp"
 	"strings"
 	"unicode"
+
+	"github.com/samyfodil/musql/boost"
 
 	"connectrpc.com/connect"
 
@@ -79,9 +80,9 @@ func (s *Service) addPasskeyKey(ctx context.Context, userID, name string, public
 		return nil, invalid("a passkey key is an X25519 public key, %d bytes", passkeyKeySize)
 	}
 	k := &authv1.PasskeyKey{Id: newID(), Name: name, PublicKey: public, AddedUnix: s.now().Unix()}
-	err = s.tables.Write(ctx, func(tx *sql.Tx) error {
+	err = s.tables.Write(ctx, func(tx *boost.Tx) error {
 		var held, named int
-		if err := tx.QueryRowContext(ctx, `SELECT count(*), count(CASE WHEN name = ? THEN 1 END) FROM passkey_keys WHERE user_id = ?`, name, userID).Scan(&held, &named); err != nil {
+		if err := tx.QueryRow(ctx, `SELECT count(*), count(CASE WHEN name = ? THEN 1 END) FROM passkey_keys WHERE user_id = ?`, name, userID).Scan(&held, &named); err != nil {
 			return err
 		}
 		switch {
@@ -90,7 +91,7 @@ func (s *Service) addPasskeyKey(ctx context.Context, userID, name string, public
 		case held >= maxPasskeyKeys:
 			return connect.NewError(connect.CodeFailedPrecondition, fmt.Errorf("auth: an account holds at most %d passkey keys", maxPasskeyKeys))
 		}
-		_, err := tx.ExecContext(ctx, `INSERT INTO passkey_keys (id, user_id, name, public_key, added) VALUES (?, ?, ?, ?, ?)`, k.Id, userID, k.Name, k.PublicKey, s.now().UnixNano())
+		_, err := tx.Exec(ctx, `INSERT INTO passkey_keys (id, user_id, name, public_key, added) VALUES (?, ?, ?, ?, ?)`, k.Id, userID, k.Name, k.PublicKey, s.now().UnixNano())
 		return err
 	})
 	if err != nil {
@@ -103,7 +104,7 @@ func (s *Service) passkeyKeys(ctx context.Context, userID string) ([]*authv1.Pas
 	if ok, err := s.made(ctx); err != nil || !ok {
 		return nil, err
 	}
-	rows, err := s.tables.QueryContext(ctx, `SELECT id, name, public_key, added FROM passkey_keys WHERE user_id = ? ORDER BY added, name`, userID)
+	rows, err := s.tables.Query(ctx, `SELECT id, name, public_key, added FROM passkey_keys WHERE user_id = ? ORDER BY added, name`, userID)
 	if err != nil {
 		return nil, err
 	}
@@ -129,15 +130,15 @@ func (s *Service) removePasskeyKey(ctx context.Context, userID, id string) error
 	} else if !ok {
 		return errNoKey
 	}
-	return s.tables.Write(ctx, func(tx *sql.Tx) error {
-		res, err := tx.ExecContext(ctx, `DELETE FROM passkey_keys WHERE id = ? AND user_id = ?`, id, userID)
+	return s.tables.Write(ctx, func(tx *boost.Tx) error {
+		res, err := tx.Exec(ctx, `DELETE FROM passkey_keys WHERE id = ? AND user_id = ?`, id, userID)
 		if err != nil {
 			return err
 		}
 		if n, err := res.RowsAffected(); err != nil || n == 0 {
 			return errors.Join(err, errNoKey)
 		}
-		_, err = tx.ExecContext(ctx, `DELETE FROM git_tokens WHERE user_id = ? AND key_id = ?`, userID, id)
+		_, err = tx.Exec(ctx, `DELETE FROM git_tokens WHERE user_id = ? AND key_id = ?`, userID, id)
 		return err
 	})
 }
@@ -163,21 +164,21 @@ func (s *Service) storeGitToken(ctx context.Context, userID, host string, sealed
 		seen[t.GetKey()] = true
 	}
 	stored := s.now()
-	err = s.tables.Write(ctx, func(tx *sql.Tx) error {
+	err = s.tables.Write(ctx, func(tx *boost.Tx) error {
 		for _, t := range sealed {
 			var n int
-			if err := tx.QueryRowContext(ctx, `SELECT count(*) FROM passkey_keys WHERE id = ? AND user_id = ?`, t.GetKey(), userID).Scan(&n); err != nil {
+			if err := tx.QueryRow(ctx, `SELECT count(*) FROM passkey_keys WHERE id = ? AND user_id = ?`, t.GetKey(), userID).Scan(&n); err != nil {
 				return err
 			}
 			if n == 0 {
 				return connect.NewError(connect.CodeFailedPrecondition, fmt.Errorf("auth: %q is not one of the account's passkey keys", t.GetKey()))
 			}
 		}
-		if _, err := tx.ExecContext(ctx, `DELETE FROM git_tokens WHERE user_id = ? AND host = ?`, userID, host); err != nil {
+		if _, err := tx.Exec(ctx, `DELETE FROM git_tokens WHERE user_id = ? AND host = ?`, userID, host); err != nil {
 			return err
 		}
 		for _, t := range sealed {
-			if _, err := tx.ExecContext(ctx, `INSERT INTO git_tokens (user_id, host, key_id, ciphertext, stored) VALUES (?, ?, ?, ?, ?)`, userID, host, t.GetKey(), t.GetCiphertext(), stored.UnixNano()); err != nil {
+			if _, err := tx.Exec(ctx, `INSERT INTO git_tokens (user_id, host, key_id, ciphertext, stored) VALUES (?, ?, ?, ?, ?)`, userID, host, t.GetKey(), t.GetCiphertext(), stored.UnixNano()); err != nil {
 				return err
 			}
 		}
@@ -201,7 +202,7 @@ func (s *Service) gitToken(ctx context.Context, userID, host string) (*authv1.Gi
 	} else if !ok {
 		return nil, errNoToken
 	}
-	rows, err := s.tables.QueryContext(ctx, `SELECT key_id, ciphertext, stored FROM git_tokens WHERE user_id = ? AND host = ? ORDER BY key_id`, userID, host)
+	rows, err := s.tables.Query(ctx, `SELECT key_id, ciphertext, stored FROM git_tokens WHERE user_id = ? AND host = ? ORDER BY key_id`, userID, host)
 	if err != nil {
 		return nil, err
 	}
@@ -228,7 +229,7 @@ func (s *Service) gitTokens(ctx context.Context, userID string) ([]*authv1.GitTo
 	if ok, err := s.made(ctx); err != nil || !ok {
 		return nil, err
 	}
-	rows, err := s.tables.QueryContext(ctx, `SELECT host, max(stored) FROM git_tokens WHERE user_id = ? GROUP BY host ORDER BY host`, userID)
+	rows, err := s.tables.Query(ctx, `SELECT host, max(stored) FROM git_tokens WHERE user_id = ? GROUP BY host ORDER BY host`, userID)
 	if err != nil {
 		return nil, err
 	}
