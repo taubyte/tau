@@ -81,6 +81,21 @@ func (m *Settings) MarshalToSizedBufferVT(dAtA []byte) (int, error) {
 		i -= len(m.unknownFields)
 		copy(dAtA[i:], m.unknownFields)
 	}
+	if m.PlacementGoneSeconds != 0 {
+		i = protohelpers.EncodeVarint(dAtA, i, uint64(m.PlacementGoneSeconds))
+		i--
+		dAtA[i] = 0x38
+	}
+	if m.PlacementStaleSeconds != 0 {
+		i = protohelpers.EncodeVarint(dAtA, i, uint64(m.PlacementStaleSeconds))
+		i--
+		dAtA[i] = 0x30
+	}
+	if m.PlacementCandidates != 0 {
+		i = protohelpers.EncodeVarint(dAtA, i, uint64(m.PlacementCandidates))
+		i--
+		dAtA[i] = 0x28
+	}
 	if m.RetentionSeconds != 0 {
 		i = protohelpers.EncodeVarint(dAtA, i, uint64(m.RetentionSeconds))
 		i--
@@ -547,6 +562,15 @@ func (m *Settings) SizeVT() (n int) {
 	if m.RetentionSeconds != 0 {
 		n += 1 + protohelpers.SizeOfVarint(uint64(m.RetentionSeconds))
 	}
+	if m.PlacementCandidates != 0 {
+		n += 1 + protohelpers.SizeOfVarint(uint64(m.PlacementCandidates))
+	}
+	if m.PlacementStaleSeconds != 0 {
+		n += 1 + protohelpers.SizeOfVarint(uint64(m.PlacementStaleSeconds))
+	}
+	if m.PlacementGoneSeconds != 0 {
+		n += 1 + protohelpers.SizeOfVarint(uint64(m.PlacementGoneSeconds))
+	}
 	n += len(m.unknownFields)
 	return n
 }
@@ -868,6 +892,63 @@ func (m *Settings) UnmarshalVT(dAtA []byte) error {
 				b := dAtA[iNdEx]
 				iNdEx++
 				m.RetentionSeconds |= int64(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+		case 5:
+			if wireType != 0 {
+				return fmt.Errorf("proto: wrong wireType = %d for field PlacementCandidates", wireType)
+			}
+			m.PlacementCandidates = 0
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return protohelpers.ErrIntOverflow
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				m.PlacementCandidates |= uint32(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+		case 6:
+			if wireType != 0 {
+				return fmt.Errorf("proto: wrong wireType = %d for field PlacementStaleSeconds", wireType)
+			}
+			m.PlacementStaleSeconds = 0
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return protohelpers.ErrIntOverflow
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				m.PlacementStaleSeconds |= int64(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+		case 7:
+			if wireType != 0 {
+				return fmt.Errorf("proto: wrong wireType = %d for field PlacementGoneSeconds", wireType)
+			}
+			m.PlacementGoneSeconds = 0
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return protohelpers.ErrIntOverflow
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				m.PlacementGoneSeconds |= int64(b&0x7F) << shift
 				if b < 0x80 {
 					break
 				}

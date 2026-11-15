@@ -18,6 +18,7 @@ import (
 	"github.com/taubyte/tau/services/dns"
 	gateway "github.com/taubyte/tau/services/gateway"
 	"github.com/taubyte/tau/services/keyring"
+	"github.com/taubyte/tau/services/placement"
 	"github.com/taubyte/tau/services/plm"
 	"github.com/taubyte/tau/services/primitives"
 	proxy "github.com/taubyte/tau/services/proxy"
@@ -60,6 +61,8 @@ var (
 	VaultService = vault.Descriptor.Name
 	// Worker runs a project's workloads. See services/worker/hosted.
 	Worker = workerHosted.Name
+	// Placement knows where everything in its region runs. See services/placement.
+	Placement = placement.Descriptor.Name
 )
 
 // PLM and Builder, named by the build packages themselves. Two processes: build

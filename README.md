@@ -21,6 +21,7 @@ Everything a node runs is decided by its config file (`instance/boot`). Its
 | service          | package              | what it does                                              |
 |------------------|----------------------|-----------------------------------------------------------|
 | `manifests`      | `services/manifests` | holds what a project published                            |
+| `placement`      | `services/placement` | where everything in the region runs                       |
 | `worker`         | `services/worker`    | runs a project's code                                     |
 | `stats`          | `services/stats`     | collects how loaded each node is, for dns and placement   |
 | `gateway`        | `services/gateway`   | HTTP ingress, onto the worker placement picks             |

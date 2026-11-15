@@ -47,14 +47,27 @@ type Region struct {
 	// Retention is T: how long a removal is remembered. Zero is the database's own
 	// default.
 	Retention time.Duration
+
+	// PlacementCandidates is how many nodes placement names for one resource.
+	PlacementCandidates int
+	// PlacementStale is how old a service's last report to placement may be before
+	// placement's garbage collector checks on it, and PlacementGone how long
+	// placement keeps what a node reported once it cannot reach the node.
+	PlacementStale time.Duration
+	PlacementGone  time.Duration
 }
 
 // Defaults is what cm answers while nothing has set the region's. Two copies
 // of a database, since one dies with its node; three of an object, the figure the
 // storage shard arithmetic is sized for, with two confirming a write, since waiting
-// for all three makes one slow node the region's write latency.
+// for all three makes one slow node the region's write latency. Placement names
+// three nodes per resource, checks on a service three of its 10-second report
+// intervals late, and forgets a node two minutes after it cannot reach it.
 func Defaults() Region {
-	return Region{Replication: 2, StorageReplicas: 3, StorageBarrier: 2}
+	return Region{
+		Replication: 2, StorageReplicas: 3, StorageBarrier: 2,
+		PlacementCandidates: 3, PlacementStale: 30 * time.Second, PlacementGone: 2 * time.Minute,
+	}
 }
 
 // Source answers the region's settings: cm, or a test's stand-in for it.
@@ -81,6 +94,10 @@ func (h settingsHandler) Current(ctx context.Context, _ *connect.Request[cmv1.Em
 		StorageReplicas:  uint32(s.StorageReplicas),
 		StorageBarrier:   uint32(s.StorageBarrier),
 		RetentionSeconds: int64(s.Retention / time.Second),
+
+		PlacementCandidates:   uint32(s.PlacementCandidates),
+		PlacementStaleSeconds: int64(s.PlacementStale / time.Second),
+		PlacementGoneSeconds:  int64(s.PlacementGone / time.Second),
 	}), nil
 }
 
@@ -108,6 +125,10 @@ func (a settingsAt) Settings(ctx context.Context) (Region, error) {
 		StorageReplicas: int(res.Msg.GetStorageReplicas()),
 		StorageBarrier:  int(res.Msg.GetStorageBarrier()),
 		Retention:       time.Duration(res.Msg.GetRetentionSeconds()) * time.Second,
+
+		PlacementCandidates: int(res.Msg.GetPlacementCandidates()),
+		PlacementStale:      time.Duration(res.Msg.GetPlacementStaleSeconds()) * time.Second,
+		PlacementGone:       time.Duration(res.Msg.GetPlacementGoneSeconds()) * time.Second,
 	}, nil
 }
 

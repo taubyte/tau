@@ -1,0 +1,260 @@
+package placement
+
+import (
+	"context"
+	"net/http"
+	"testing"
+	"time"
+
+	"connectrpc.com/connect"
+	"github.com/stretchr/testify/require"
+
+	"github.com/taubyte/tau/core/service/servicetest"
+	"github.com/taubyte/tau/p2p/peer/peertest"
+	"github.com/taubyte/tau/p2p/rpc"
+	"github.com/taubyte/tau/pkg/proto/codec"
+	placementv1 "github.com/taubyte/tau/pkg/proto/gen/tau/placement/v1"
+	"github.com/taubyte/tau/pkg/proto/gen/tau/placement/v1/placementv1connect"
+	"github.com/taubyte/tau/pkg/proto/gen/tau/worker/v1/workerv1connect"
+	"github.com/taubyte/tau/pkg/protocolcache"
+	"github.com/taubyte/tau/services/cm/settings"
+)
+
+// A service's report is the advice a reader is given, cached, and dropped once a
+// later report changes it.
+func TestAReportIsAdvisedAndAChangeIsTold(t *testing.T) {
+	ctx := t.Context()
+	c := newCloud(t, 1, settings.Defaults())
+	worker, at := c.outside("worker")
+	reader, _ := c.outside("gateway")
+
+	require.Eventually(t, func() bool { return reader.w.Live() == 1 }, 30*time.Second, 20*time.Millisecond, "the reader never held a session")
+	require.NoError(t, worker.Update(ctx, "worker", 0.8, []string{"api.example.com", "api.example.com"}))
+	cs, err := reader.Advise(ctx, "worker", "api.example.com")
+	require.NoError(t, err)
+	require.Equal(t, []Candidate{{Peer: at.ID(), Holds: true, Room: 0.8}}, cs)
+	require.Equal(t, 1, reader.advice.Len(), "the advice was not cached")
+
+	require.NoError(t, worker.Update(ctx, "worker", 0.8, nil))
+	require.Eventually(t, func() bool { return reader.advice.Len() == 0 }, 10*time.Second, 20*time.Millisecond,
+		"a report that changed the advice kept it cached")
+	cs, err = reader.Advise(ctx, "worker", "api.example.com")
+	require.NoError(t, err)
+	require.Equal(t, []Candidate{{Peer: at.ID(), Room: 0.8}}, cs, "a node that stopped holding it is any node of the service")
+}
+
+// A project's resource is advised only where the manifests place it.
+func TestQueryLooksAtTheManifests(t *testing.T) {
+	ctx := t.Context()
+	c := newCloud(t, 1, settings.Defaults())
+	worker, at := c.outside("worker")
+	require.NoError(t, worker.Update(ctx, "worker", 0.5, []string{c.shop.handle()}))
+
+	beside := NewClient(servicetest.As(c.nodes[0], "gateway"))
+	t.Cleanup(func() { beside.Close() })
+	cs, err := beside.Advise(ctx, "worker", c.shop.handle())
+	require.NoError(t, err)
+	require.Equal(t, []Candidate{{Peer: at.ID(), Holds: true, Room: 0.5}}, cs)
+
+	elsewhere := c.shop
+	elsewhere.log = idOf(t, "not deployed")
+	cs, err = beside.Advise(ctx, "worker", elsewhere.handle())
+	require.NoError(t, err)
+	require.Empty(t, cs, "a resource the region's view does not hold was advised")
+	unknown := project{id: idOf(t, "nobody's"), log: c.shop.log}
+	cs, err = beside.Advise(ctx, "worker", unknown.handle())
+	require.NoError(t, err)
+	require.Empty(t, cs, "a project never published was advised")
+}
+
+// Provisioning is refused for a resource not deployed in the region and on a node
+// with no room, and allowed otherwise.
+func TestProvisioningAsksForPermission(t *testing.T) {
+	ctx := t.Context()
+	c := newCloud(t, 1, settings.Defaults())
+	worker, _ := c.outside("worker")
+
+	ok, reason, err := worker.Provision(ctx, "worker", c.shop.handle())
+	require.NoError(t, err)
+	require.True(t, ok, "a node that never reported was refused: %s", reason)
+
+	elsewhere := c.shop
+	elsewhere.log = idOf(t, "not deployed")
+	ok, reason, err = worker.Provision(ctx, "worker", elsewhere.handle())
+	require.NoError(t, err)
+	require.False(t, ok)
+	require.Equal(t, "not placed in this region", reason)
+
+	require.NoError(t, worker.Update(ctx, "worker", 0, nil))
+	ok, reason, err = worker.Provision(ctx, "worker", c.shop.handle())
+	require.NoError(t, err)
+	require.False(t, ok)
+	require.Equal(t, "no room", reason)
+
+	_, _, err = worker.Provision(ctx, "", "r")
+	require.Equal(t, connect.CodeInvalidArgument, connect.CodeOf(err))
+}
+
+// A report reaching a node that does not lead placement's database is kept by the
+// one that does, for the node that sent it.
+func TestAReportIsKeptByTheLeader(t *testing.T) {
+	ctx := t.Context()
+	c := newCloud(t, 3, settings.Defaults())
+	_, at := c.outside("worker")
+	follower := c.follower()
+	require.NotNil(t, follower)
+
+	conn, err := rpc.NewClient(at.Host(), follower.host.ID(), Protocol)
+	require.NoError(t, err)
+	t.Cleanup(conn.Close)
+	api := placementv1connect.NewPlacementServiceClient(conn.HTTP(), conn.URL(), codec.Option())
+	_, err = api.Update(ctx, connect.NewRequest(&placementv1.UpdateRequest{Service: "worker", Room: 0.4, Placements: []string{"r"}}))
+	require.NoError(t, err)
+	require.Eventually(t, func() bool {
+		room, ok, err := c.leader().store.roomOf(ctx, at.ID().String(), "worker")
+		return err == nil && ok && room == 0.4
+	}, 10*time.Second, 20*time.Millisecond, "the leader never kept the report for the node that sent it")
+
+	moving := connect.NewRequest(&placementv1.UpdateRequest{Service: "worker", Room: 0.4})
+	moving.Header().Set(forHeader, at.ID().String())
+	_, err = api.Update(ctx, moving)
+	require.Equal(t, connect.CodeUnavailable, connect.CodeOf(err), "a report passed on twice was chased round the group")
+}
+
+// What a request must say, it says, or it is refused as such.
+func TestBadRequestsAreRefused(t *testing.T) {
+	ctx := t.Context()
+	c := newCloud(t, 1, settings.Defaults())
+	worker, _ := c.outside("worker")
+	for _, room := range []float64{-0.1, 1.1} {
+		require.Equal(t, connect.CodeInvalidArgument, connect.CodeOf(worker.Update(ctx, "worker", room, nil)))
+	}
+	require.Equal(t, connect.CodeInvalidArgument, connect.CodeOf(worker.Update(ctx, "", 0.5, nil)))
+
+	h := handler{c.places[0]}
+	for _, req := range []*placementv1.AdviseRequest{{Resources: []string{"r"}}, {Service: "worker"}, {Service: "worker", Resources: make([]string, maxResources+1)}} {
+		_, err := h.Advise(ctx, connect.NewRequest(req))
+		require.Equal(t, connect.CodeInvalidArgument, connect.CodeOf(err))
+	}
+	bad := connect.NewRequest(&placementv1.UpdateRequest{Service: "worker", Room: 0.5})
+	bad.Header().Set(forHeader, "not a peer")
+	_, err := h.Update(ctx, bad)
+	require.Equal(t, connect.CodeInvalidArgument, connect.CodeOf(err))
+	badProvision := connect.NewRequest(&placementv1.ProvisionRequest{Service: "worker", Resource: "r"})
+	badProvision.Header().Set(forHeader, "not a peer")
+	_, err = h.Provision(ctx, badProvision)
+	require.Equal(t, connect.CodeInvalidArgument, connect.CodeOf(err))
+}
+
+// A closed placement answers nothing, and a client with no placement to ask says
+// so.
+func TestNoPlacementIsAnError(t *testing.T) {
+	ctx := t.Context()
+	c := newCloud(t, 1, settings.Defaults())
+	srv := c.places[0]
+	require.NoError(t, srv.Close())
+	require.NoError(t, srv.Close(), "closing twice")
+	h := handler{srv}
+	_, err := h.Update(ctx, connect.NewRequest(&placementv1.UpdateRequest{Service: "worker"}))
+	require.Equal(t, connect.CodeUnavailable, connect.CodeOf(err))
+	_, err = h.Advise(ctx, connect.NewRequest(&placementv1.AdviseRequest{Service: "worker", Resources: []string{"r"}}))
+	require.Equal(t, connect.CodeUnavailable, connect.CodeOf(err))
+	_, err = h.Provision(ctx, connect.NewRequest(&placementv1.ProvisionRequest{Service: "worker", Resource: "r"}))
+	require.Equal(t, connect.CodeUnavailable, connect.CodeOf(err))
+
+	alone := NewClient(servicetest.As(servicetest.New(t, c.mn), "worker"))
+	t.Cleanup(func() { alone.Close() })
+	require.ErrorIs(t, alone.Update(ctx, "worker", 0.5, nil), ErrNoPlacement)
+	_, _, err = alone.Provision(ctx, "worker", "r")
+	require.ErrorIs(t, err, ErrNoPlacement)
+	ctx, cancel := context.WithTimeout(ctx, time.Second)
+	defer cancel()
+	_, err = alone.Advise(ctx, "worker", "r")
+	require.Error(t, err)
+}
+
+// placementsOf answers the garbage collector's question for a worker that holds
+// held.
+type placementsOf []string
+
+func (p placementsOf) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	connect.NewUnaryHandler("/"+workerv1connect.WorkerServiceName+"/Placements",
+		func(context.Context, *connect.Request[placementv1.PlacementsRequest]) (*connect.Response[placementv1.PlacementsResponse], error) {
+			return connect.NewResponse(&placementv1.PlacementsResponse{Placements: p}), nil
+		}, codec.Option()).ServeHTTP(w, r)
+}
+
+// The garbage collector asks a stale worker what it holds and keeps that instead of
+// what it last reported.
+func TestTheGarbageCollectorChecksPlacementsWithTheService(t *testing.T) {
+	ctx := t.Context()
+	c := newCloud(t, 1, quick())
+	worker, at := c.outside("worker")
+	srv, err := rpc.Listen(ctx, at.Host(), rpc.Protocol(workerv1connect.WorkerServiceName), placementsOf{"kept"})
+	require.NoError(t, err)
+	t.Cleanup(func() { srv.Close() })
+	require.NoError(t, worker.Update(ctx, "worker", 0.5, []string{"reported"}))
+
+	s := c.leader().store
+	require.Eventually(t, func() bool {
+		cs, err := s.advise(ctx, "worker", "kept", 3, &protocolcache.Depends{})
+		return err == nil && len(cs) == 1 && cs[0].holds
+	}, 10*time.Second, 20*time.Millisecond, "the garbage collector never kept what the worker holds")
+	cs, err := s.advise(ctx, "worker", "reported", 3, &protocolcache.Depends{})
+	require.NoError(t, err)
+	require.False(t, cs[0].holds, "what the worker no longer holds is still held")
+}
+
+// A stale service that answers but cannot say what it holds is up, and kept.
+func TestAServiceThatCannotSayWhatItHoldsIsKept(t *testing.T) {
+	ctx := t.Context()
+	c := newCloud(t, 1, quick())
+	worker, at := c.outside("worker")
+	srv, err := rpc.Listen(ctx, at.Host(), rpc.Protocol(workerv1connect.WorkerServiceName), http.NewServeMux())
+	require.NoError(t, err)
+	t.Cleanup(func() { srv.Close() })
+	require.NoError(t, worker.Update(ctx, "worker", 0.5, []string{"r"}))
+
+	s := c.leader().store
+	require.Never(t, func() bool {
+		_, ok, err := s.roomOf(ctx, at.ID().String(), "worker")
+		return err == nil && !ok
+	}, 2*time.Second, 50*time.Millisecond, "a service that answered was forgotten")
+}
+
+// A stale service that cannot be reached is forgotten once its node has been gone
+// longer than the policy keeps it; stats hearing the node lately keeps it.
+func TestAServiceGoneLongEnoughIsForgotten(t *testing.T) {
+	ctx := t.Context()
+	c := newCloud(t, 1, quick())
+	gone, goneAt := c.outside("worker")
+	alive, aliveAt := c.outside("gateway")
+	require.NoError(t, gone.Update(ctx, "worker", 0.5, []string{"r"}))
+	require.NoError(t, alive.Update(ctx, "gateway", 0.5, []string{"api.example.com"}))
+	stop := make(chan struct{})
+	t.Cleanup(func() { close(stop) })
+	go func() {
+		for {
+			select {
+			case <-stop:
+				return
+			case <-time.After(20 * time.Millisecond):
+				c.stats[0].heard(aliveAt.ID().String(), 0)
+			}
+		}
+	}()
+
+	s := c.leader().store
+	require.Eventually(t, func() bool {
+		_, ok, err := s.roomOf(ctx, goneAt.ID().String(), "worker")
+		return err == nil && !ok
+	}, 10*time.Second, 20*time.Millisecond, "a worker gone longer than the policy was kept")
+	_, ok, err := s.roomOf(ctx, aliveAt.ID().String(), "gateway")
+	require.NoError(t, err)
+	require.True(t, ok, "a gateway stats heard lately was forgotten")
+}
+
+func TestASweepIsEveryPositiveTime(t *testing.T) {
+	err := New(withSweep(0)).Start(t.Context(), servicetest.As(servicetest.New(t, peertest.Net(t)), Descriptor.Name))
+	require.ErrorContains(t, err, "positive")
+}

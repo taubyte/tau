@@ -1,0 +1,88 @@
+syntax = "proto3";
+
+// placement knows where everything in its region runs: one service per region, off
+// the request path (D14). Gateways, proxies, workers, primitives and streams report
+// their capacity and their placements to its collector, which feeds its database,
+// a musql database on raft; readers ask query, which looks at the manifests and the
+// region's policy, and cache what they read (D15).
+package tau.placement.v1;
+
+import "tau/protocolcache/v1/protocolcache.proto";
+
+// UpdateRequest is one service of the calling node reporting itself: the node is
+// the peer the call came from.
+message UpdateRequest {
+  // service is which of the node's services reports: worker, gateway, proxy,
+  // primitives or streams.
+  string service = 1;
+  // room is the service's own estimate of its free capacity, between 0 and 1.
+  double room = 2;
+  // placements is everything the service holds now; one it held before and does
+  // not name any more is no longer held.
+  repeated string placements = 3;
+}
+
+message UpdateResponse {}
+
+// AdviseRequest asks, for each resource, the nodes of service that can serve it
+// (D16).
+message AdviseRequest {
+  string service = 1;
+  repeated string resources = 2;
+}
+
+message AdviseResponse {
+  repeated Advice advice = 1;
+}
+
+// Advice is one resource's candidates, those that hold it first, then by room.
+message Advice {
+  string resource = 1;
+  repeated Candidate candidates = 2;
+}
+
+message Candidate {
+  string peer = 1;
+  // holds is whether the node holds the resource already.
+  bool holds = 2;
+  double room = 3;
+}
+
+// ProvisionRequest asks permission to start an instance of resource on the calling
+// node's service (D19).
+message ProvisionRequest {
+  string service = 1;
+  string resource = 2;
+}
+
+// ProvisionResponse is the answer: refused, the node does not start it (D23).
+message ProvisionResponse {
+  bool allowed = 1;
+  string reason = 2;
+}
+
+// PlacementsRequest is the garbage collector asking a service what it holds, to
+// check what it reported. Each reporting service declares Placements in its own
+// service, over its own protocol.
+message PlacementsRequest {}
+
+message PlacementsResponse {
+  repeated string placements = 1;
+}
+
+service PlacementService {
+  // Update is a service's report: its capacity and its placements.
+  rpc Update(UpdateRequest) returns (UpdateResponse);
+
+  // Advise answers, for each resource asked, the nodes that can serve it.
+  rpc Advise(AdviseRequest) returns (AdviseResponse);
+
+  // Provision asks permission to start a new instance.
+  rpc Provision(ProvisionRequest) returns (ProvisionResponse);
+
+  // Watch is a reader's session over the advice it caches: see protocolcache.
+  rpc Watch(tau.protocolcache.v1.WatchRequest) returns (stream tau.protocolcache.v1.WatchEvent);
+
+  // Forget releases entries a reader no longer caches.
+  rpc Forget(tau.protocolcache.v1.ForgetRequest) returns (tau.protocolcache.v1.ForgetResponse);
+}

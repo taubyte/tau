@@ -130,6 +130,11 @@ var Table = map[string]map[string]Class{
 	"tau.vault.v1.VaultService": {
 		"Set": W, "Get": S, "List": S, "Delete": W, "Watch": R, "Forget": R,
 	},
+	// A report and a provisioning ask write what placement holds; advice names
+	// nodes, cloud metadata.
+	"tau.placement.v1.PlacementService": {
+		"Update": W, "Advise": R, "Provision": W, "Watch": R, "Forget": R,
+	},
 	"tau.sqlsync.v1.SQLSyncService": {
 		"ExchangeVV": W, "GetOps": S, "ExchangeAcks": W, "GetSnapshot": S,
 	},

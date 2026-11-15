@@ -14,6 +14,7 @@ import (
 	"github.com/taubyte/tau/services/gateway"
 	"github.com/taubyte/tau/services/keyring"
 	"github.com/taubyte/tau/services/manifests"
+	"github.com/taubyte/tau/services/placement"
 	"github.com/taubyte/tau/services/plm"
 	"github.com/taubyte/tau/services/plm/hosted"
 	"github.com/taubyte/tau/services/primitives"
@@ -50,6 +51,9 @@ func catalog() []shipped {
 		{name: cm.Name, new: func() service.Service { return cm.New() }},
 		{name: statsService.Descriptor.Name, new: func() service.Service { return statsService.New() }},
 		{name: manifests.Descriptor.Name, new: func() service.Service { return manifests.New() }},
+		// Placement reads the manifests beside its database, and asks stats on its node
+		// since when a node it cannot reach has been gone.
+		{name: placement.Descriptor.Name, new: func() service.Service { return placement.New() }, needs: []string{statsService.Descriptor.Name}},
 		{name: vault.Descriptor.Name, new: func() service.Service { return vault.New() }},
 		{name: auth.Descriptor.Name, new: func() service.Service { return auth.New() }, public: true},
 		{name: primitives.Descriptor.Name, new: func() service.Service { return primitives.New() }, needs: []string{cm.Name}},

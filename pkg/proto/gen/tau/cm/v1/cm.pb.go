@@ -77,8 +77,16 @@ type Settings struct {
 	// retention_seconds is T: how long a removal is remembered. Zero is the
 	// database's own default.
 	RetentionSeconds int64 `protobuf:"varint,4,opt,name=retention_seconds,json=retentionSeconds,proto3" json:"retention_seconds,omitempty"`
-	unknownFields    protoimpl.UnknownFields
-	sizeCache        protoimpl.SizeCache
+	// placement_candidates is how many nodes placement names for one resource.
+	PlacementCandidates uint32 `protobuf:"varint,5,opt,name=placement_candidates,json=placementCandidates,proto3" json:"placement_candidates,omitempty"`
+	// placement_stale_seconds is how old a service's last report to placement may
+	// be before placement's garbage collector checks on it.
+	PlacementStaleSeconds int64 `protobuf:"varint,6,opt,name=placement_stale_seconds,json=placementStaleSeconds,proto3" json:"placement_stale_seconds,omitempty"`
+	// placement_gone_seconds is how long placement keeps what a node reported once
+	// it cannot reach the node.
+	PlacementGoneSeconds int64 `protobuf:"varint,7,opt,name=placement_gone_seconds,json=placementGoneSeconds,proto3" json:"placement_gone_seconds,omitempty"`
+	unknownFields        protoimpl.UnknownFields
+	sizeCache            protoimpl.SizeCache
 }
 
 func (x *Settings) Reset() {
@@ -135,6 +143,27 @@ func (x *Settings) GetStorageBarrier() uint32 {
 func (x *Settings) GetRetentionSeconds() int64 {
 	if x != nil {
 		return x.RetentionSeconds
+	}
+	return 0
+}
+
+func (x *Settings) GetPlacementCandidates() uint32 {
+	if x != nil {
+		return x.PlacementCandidates
+	}
+	return 0
+}
+
+func (x *Settings) GetPlacementStaleSeconds() int64 {
+	if x != nil {
+		return x.PlacementStaleSeconds
+	}
+	return 0
+}
+
+func (x *Settings) GetPlacementGoneSeconds() int64 {
+	if x != nil {
+		return x.PlacementGoneSeconds
 	}
 	return 0
 }
@@ -628,12 +657,15 @@ var File_tau_cm_v1_cm_proto protoreflect.FileDescriptor
 const file_tau_cm_v1_cm_proto_rawDesc = "" +
 	"\n" +
 	"\x12tau/cm/v1/cm.proto\x12\ttau.cm.v1\x1a(tau/protocolcache/v1/protocolcache.proto\"\a\n" +
-	"\x05Empty\"\xad\x01\n" +
+	"\x05Empty\"\xce\x02\n" +
 	"\bSettings\x12 \n" +
 	"\vreplication\x18\x01 \x01(\rR\vreplication\x12)\n" +
 	"\x10storage_replicas\x18\x02 \x01(\rR\x0fstorageReplicas\x12'\n" +
 	"\x0fstorage_barrier\x18\x03 \x01(\rR\x0estorageBarrier\x12+\n" +
-	"\x11retention_seconds\x18\x04 \x01(\x03R\x10retentionSeconds\".\n" +
+	"\x11retention_seconds\x18\x04 \x01(\x03R\x10retentionSeconds\x121\n" +
+	"\x14placement_candidates\x18\x05 \x01(\rR\x13placementCandidates\x126\n" +
+	"\x17placement_stale_seconds\x18\x06 \x01(\x03R\x15placementStaleSeconds\x124\n" +
+	"\x16placement_gone_seconds\x18\a \x01(\x03R\x14placementGoneSeconds\".\n" +
 	"\x12CertificateRequest\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04nameJ\x04\b\x02\x10\x03\"\xbe\x01\n" +
 	"\x06Issued\x12\x12\n" +

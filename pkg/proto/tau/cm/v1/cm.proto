@@ -54,6 +54,14 @@ message Settings {
   // retention_seconds is T: how long a removal is remembered. Zero is the
   // database's own default.
   int64 retention_seconds = 4;
+  // placement_candidates is how many nodes placement names for one resource.
+  uint32 placement_candidates = 5;
+  // placement_stale_seconds is how old a service's last report to placement may
+  // be before placement's garbage collector checks on it.
+  int64 placement_stale_seconds = 6;
+  // placement_gone_seconds is how long placement keeps what a node reported once
+  // it cannot reach the node.
+  int64 placement_gone_seconds = 7;
 }
 
 message CertificateRequest {

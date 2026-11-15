@@ -119,16 +119,16 @@ func (d *Database) Group() raft.Cluster { return d.group }
 // Mount answers the other members' anti-entropy on mux.
 func (d *Database) Mount(mux *http.ServeMux) { d.sync.Mount(mux) }
 
-// Write runs fn in one transaction and commits it naming changed, run again while
-// another commit lands during it. Run on any member but the writer, it fails with
-// replication.ErrNotWriter.
-func (d *Database) Write(ctx context.Context, changed []string, fn func(*boost.Tx) error) error {
+// Write runs fn in one transaction and commits it naming the keys fn says it
+// changed, run again while another commit lands during it. Run on any member but
+// the writer, it fails with replication.ErrNotWriter.
+func (d *Database) Write(ctx context.Context, fn func(*boost.Tx) ([]string, error)) error {
 	d.writing.Lock()
 	defer d.writing.Unlock()
 	deadline := time.Now().Add(engine.BusyTimeout)
 	delay := time.Millisecond
 	for {
-		err := d.once(ctx, changed, fn)
+		err := d.once(ctx, fn)
 		if !errors.Is(err, engine.ErrBusy) || time.Now().After(deadline) {
 			return err
 		}
@@ -141,12 +141,13 @@ func (d *Database) Write(ctx context.Context, changed []string, fn func(*boost.T
 	}
 }
 
-func (d *Database) once(ctx context.Context, changed []string, fn func(*boost.Tx) error) error {
+func (d *Database) once(ctx context.Context, fn func(*boost.Tx) ([]string, error)) error {
 	tx, err := d.fast.Begin(ctx, nil)
 	if err != nil {
 		return err
 	}
-	if err := fn(tx); err != nil {
+	changed, err := fn(tx)
+	if err != nil {
 		return errors.Join(err, tx.Rollback())
 	}
 	d.quorum.naming(changed)

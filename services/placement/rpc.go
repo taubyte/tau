@@ -1,0 +1,207 @@
+package placement
+
+import (
+	"context"
+	"errors"
+	"math"
+	"net/http"
+
+	"connectrpc.com/connect"
+	libp2ppeer "github.com/libp2p/go-libp2p/core/peer"
+
+	"github.com/taubyte/tau/p2p/rpc"
+	"github.com/taubyte/tau/pkg/proto/codec"
+	placementv1 "github.com/taubyte/tau/pkg/proto/gen/tau/placement/v1"
+	"github.com/taubyte/tau/pkg/proto/gen/tau/placement/v1/placementv1connect"
+	protocolcachev1 "github.com/taubyte/tau/pkg/proto/gen/tau/protocolcache/v1"
+	"github.com/taubyte/tau/pkg/protocolcache"
+)
+
+// forHeader names the node a report is from, when a placement node passes it on to
+// the node leading placement's database. Passed on again, it would be chasing
+// leadership round the group; it is refused instead, to be sent again.
+const forHeader = "Tau-Placement-For"
+
+// maxResources bounds one Advise.
+const maxResources = 256
+
+var (
+	errMoving   = errors.New("placement: the leadership of placement's database is moving")
+	errNoLeader = errors.New("placement: placement's database has no leader to write it")
+)
+
+type handler struct{ srv *server }
+
+var _ placementv1connect.PlacementServiceHandler = handler{}
+
+// from is the node a call speaks for: the one a placement node passed it on for,
+// the peer it came from, or this one for a call made in this process.
+func (srv *server) from(ctx context.Context, h http.Header) (libp2ppeer.ID, error) {
+	if v := h.Get(forHeader); v != "" {
+		return libp2ppeer.Decode(v)
+	}
+	if id, err := rpc.RemotePeer(ctx); err == nil {
+		return id, nil
+	}
+	return srv.host.ID(), nil
+}
+
+// leader is a connection to the placement node leading placement's database, when
+// that is another; nil when this node leads.
+func (srv *server) leader(h http.Header) (*rpc.Client, error) {
+	group := srv.db.Group()
+	if group.IsLeader() {
+		return nil, nil
+	}
+	if h.Get(forHeader) != "" {
+		return nil, connect.NewError(connect.CodeUnavailable, errMoving)
+	}
+	id, err := group.Leader()
+	if err != nil {
+		return nil, connect.NewError(connect.CodeUnavailable, errors.Join(errNoLeader, err))
+	}
+	conn, err := rpc.NewClient(srv.host, id, Protocol)
+	if err != nil {
+		return nil, connect.NewError(connect.CodeUnavailable, err)
+	}
+	return conn, nil
+}
+
+// Update is a service's report, kept by the collector on the node leading
+// placement's database.
+func (h handler) Update(ctx context.Context, req *connect.Request[placementv1.UpdateRequest]) (*connect.Response[placementv1.UpdateResponse], error) {
+	if err := h.srv.closing(); err != nil {
+		return nil, connect.NewError(connect.CodeUnavailable, err)
+	}
+	r := req.Msg
+	if r.GetService() == "" {
+		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("placement: a report names its service"))
+	}
+	if room := r.GetRoom(); math.IsNaN(room) || room < 0 || room > 1 {
+		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("placement: room is between 0 and 1"))
+	}
+	from, err := h.srv.from(ctx, req.Header())
+	if err != nil {
+		return nil, connect.NewError(connect.CodeInvalidArgument, err)
+	}
+	conn, err := h.srv.leader(req.Header())
+	if err != nil {
+		return nil, err
+	}
+	if conn != nil {
+		defer conn.Close()
+		out := connect.NewRequest(r)
+		out.Header().Set(forHeader, from.String())
+		return placementv1connect.NewPlacementServiceClient(conn.HTTP(), conn.URL(), codec.Option()).Update(ctx, out)
+	}
+	if err := h.srv.store.keep(ctx, report{peer: from.String(), service: r.GetService(), room: r.GetRoom(), placements: distinct(r.GetPlacements())}); err != nil {
+		return nil, connect.NewError(connect.CodeUnavailable, err)
+	}
+	return connect.NewResponse(&placementv1.UpdateResponse{}), nil
+}
+
+// Advise is query: for each resource, the nodes that can serve it. Sent with a
+// session and an entry, the answer is bound to what it was read from; one naming a
+// resource not deployed here is not, since deploying it changes nothing placement
+// holds.
+func (h handler) Advise(ctx context.Context, req *connect.Request[placementv1.AdviseRequest]) (*connect.Response[placementv1.AdviseResponse], error) {
+	if err := h.srv.closing(); err != nil {
+		return nil, connect.NewError(connect.CodeUnavailable, err)
+	}
+	service, resources := req.Msg.GetService(), req.Msg.GetResources()
+	if service == "" || len(resources) == 0 || len(resources) > maxResources {
+		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("placement: advice names a service and between 1 and 256 resources"))
+	}
+	pol := h.srv.policy(ctx)
+	allowed := make([]bool, len(resources))
+	every := true
+	for i, resource := range resources {
+		ok, _, err := h.srv.allowed(ctx, resource)
+		if err != nil {
+			return nil, connect.NewError(connect.CodeUnavailable, err)
+		}
+		allowed[i] = ok
+		every = every && ok
+	}
+	read := func() (*placementv1.AdviseResponse, protocolcache.Depends, error) {
+		var d protocolcache.Depends
+		out := &placementv1.AdviseResponse{}
+		for i, resource := range resources {
+			a := &placementv1.Advice{Resource: resource}
+			if allowed[i] {
+				cs, err := h.srv.store.advise(ctx, service, resource, pol.candidates, &d)
+				if err != nil {
+					return nil, d, err
+				}
+				for _, c := range cs {
+					a.Candidates = append(a.Candidates, &placementv1.Candidate{Peer: c.peer, Holds: c.holds, Room: c.room})
+				}
+			}
+			out.Advice = append(out.Advice, a)
+		}
+		return out, d, nil
+	}
+	header := req.Header()
+	if !every {
+		header = http.Header{}
+	}
+	res, bound, err := protocolcache.Bound(h.srv.watches, header, read)
+	if err != nil {
+		return nil, connect.NewError(connect.CodeUnavailable, err)
+	}
+	return protocolcache.MarkedResponse(connect.NewResponse(res), bound), nil
+}
+
+// Provision is whether the calling node's service may start an instance of a
+// resource (D19): refused for one not deployed here, or a node with no room.
+func (h handler) Provision(ctx context.Context, req *connect.Request[placementv1.ProvisionRequest]) (*connect.Response[placementv1.ProvisionResponse], error) {
+	if err := h.srv.closing(); err != nil {
+		return nil, connect.NewError(connect.CodeUnavailable, err)
+	}
+	service, resource := req.Msg.GetService(), req.Msg.GetResource()
+	if service == "" || resource == "" {
+		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("placement: provisioning names a service and a resource"))
+	}
+	from, err := h.srv.from(ctx, req.Header())
+	if err != nil {
+		return nil, connect.NewError(connect.CodeInvalidArgument, err)
+	}
+	ok, reason, err := h.srv.allowed(ctx, resource)
+	if err != nil {
+		return nil, connect.NewError(connect.CodeUnavailable, err)
+	}
+	if !ok {
+		return connect.NewResponse(&placementv1.ProvisionResponse{Reason: reason}), nil
+	}
+	room, reported, err := h.srv.store.roomOf(ctx, from.String(), service)
+	if err != nil {
+		return nil, connect.NewError(connect.CodeUnavailable, err)
+	}
+	if reported && room <= 0 {
+		return connect.NewResponse(&placementv1.ProvisionResponse{Reason: "no room"}), nil
+	}
+	return connect.NewResponse(&placementv1.ProvisionResponse{Allowed: true}), nil
+}
+
+// Watch is a reader's session over the advice it caches.
+func (h handler) Watch(ctx context.Context, _ *connect.Request[protocolcachev1.WatchRequest], stream *connect.ServerStream[protocolcachev1.WatchEvent]) error {
+	return h.srv.watches.Watch(ctx, stream)
+}
+
+// Forget releases entries a reader no longer caches.
+func (h handler) Forget(_ context.Context, req *connect.Request[protocolcachev1.ForgetRequest]) (*connect.Response[protocolcachev1.ForgetResponse], error) {
+	return connect.NewResponse(h.srv.watches.Forget(req.Msg)), nil
+}
+
+// distinct is placements each named once.
+func distinct(in []string) []string {
+	seen := make(map[string]bool, len(in))
+	out := make([]string, 0, len(in))
+	for _, p := range in {
+		if p != "" && !seen[p] {
+			seen[p] = true
+			out = append(out, p)
+		}
+	}
+	return out
+}

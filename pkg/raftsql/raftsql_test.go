@@ -74,13 +74,14 @@ func open(t *testing.T, h host.Host, peers finding, changes Changes) *Database {
 	return db
 }
 
-func insert(id string, n int) func(*boost.Tx) error {
-	return func(tx *boost.Tx) error {
+// insert writes a row, naming keys.
+func insert(id string, n int, keys ...string) func(*boost.Tx) ([]string, error) {
+	return func(tx *boost.Tx) ([]string, error) {
 		if _, err := tx.Exec(context.Background(), schema); err != nil {
-			return err
+			return nil, err
 		}
 		_, err := tx.Exec(context.Background(), insertTo, id, n)
-		return err
+		return keys, err
 	}
 }
 
@@ -103,7 +104,7 @@ func TestAMemberWritesOnlyOnceSettledAndHoldingItsSnapshot(t *testing.T) {
 	p := peertest.Net(t).Mock(ctx)
 	t.Cleanup(p.Close)
 	db := open(t, p.Host(), nil, nil)
-	require.NoError(t, db.Write(ctx, nil, insert("a", 1)))
+	require.NoError(t, db.Write(ctx, insert("a", 1)))
 
 	mark, err := db.quorum.Mark()
 	require.NoError(t, err)
@@ -130,17 +131,17 @@ func TestAWriteNamesWhatItChanged(t *testing.T) {
 	var h heard
 	db := open(t, p.Host(), nil, &h)
 
-	require.NoError(t, db.Write(ctx, []string{"things/a", "things"}, insert("a", 1)))
+	require.NoError(t, db.Write(ctx, insert("a", 1, "things/a", "things")))
 	keys, _ := h.told()
 	require.Equal(t, []string{"things/a", "things"}, keys)
 	require.Equal(t, 1, count(t, db))
 
 	refused := errors.New("refused")
-	err := db.Write(ctx, []string{"things/b"}, func(tx *boost.Tx) error {
-		if err := insert("b", 2)(tx); err != nil {
-			return err
+	err := db.Write(ctx, func(tx *boost.Tx) ([]string, error) {
+		if _, err := insert("b", 2)(tx); err != nil {
+			return nil, err
 		}
-		return refused
+		return []string{"things/b"}, refused
 	})
 	require.ErrorIs(t, err, refused)
 	keys, _ = h.told()
@@ -160,7 +161,7 @@ func TestAWriteNamesWhatItChanged(t *testing.T) {
 
 	ctx, cancel := context.WithCancel(ctx)
 	cancel()
-	require.Error(t, db.Write(ctx, nil, insert("d", 4)), "a write whose caller left was made")
+	require.Error(t, db.Write(ctx, insert("d", 4)), "a write whose caller left was made")
 }
 
 // apart finds no other node until the sides meet.
@@ -216,8 +217,8 @@ func TestTwoSidesThatWroteApartConverge(t *testing.T) {
 	ctx := t.Context()
 	var met atomic.Bool
 	dbs, _ := sidesOf(t, 2, &met)
-	require.NoError(t, dbs[0].Write(ctx, nil, insert("a", 1)))
-	require.NoError(t, dbs[1].Write(ctx, nil, insert("b", 2)))
+	require.NoError(t, dbs[0].Write(ctx, insert("a", 1)))
+	require.NoError(t, dbs[1].Write(ctx, insert("b", 2)))
 	met.Store(true)
 	require.Eventually(t, func() bool { return count(t, dbs[0]) == 2 && count(t, dbs[1]) == 2 },
 		30*time.Second, 50*time.Millisecond, "the sides never converged")
@@ -230,7 +231,7 @@ func TestNodesAnswerEachOthersSyncCalls(t *testing.T) {
 	var met atomic.Bool
 	met.Store(true)
 	dbs, hosts := sidesOf(t, 2, &met)
-	require.NoError(t, dbs[0].Write(ctx, nil, insert("a", 1)))
+	require.NoError(t, dbs[0].Write(ctx, insert("a", 1)))
 	a := replication.PeerID(hosts[0].ID().String())
 	b := dbs[1].sync
 
