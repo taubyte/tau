@@ -734,8 +734,9 @@ func TestTheStoreKeepsOnlyWhatItCanServe(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, ref.GetName(), got.Msg.GetKey().GetName())
 
-	// A CHAIN WHOSE KEY CM DOES NOT HOLD is never handed out: cm orders one it can
-	// serve.
+	// A CHAIN WHOSE KEY CM DOES NOT HOLD is never handed out: once its key is past
+	// arriving, cm orders one it can serve.
+	f.advance(keyArrival + time.Second)
 	served, err := f.client(t).Certificate(t.Context(), name)
 	require.NoError(t, err)
 	require.False(t, slices.Equal(block.Bytes, served.Certificate[0]), "a chain was handed out without its key")
