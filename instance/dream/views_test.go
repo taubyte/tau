@@ -38,7 +38,7 @@ func inRegionAt(t *testing.T, region, name, host string) (*running, *nodeDream.C
 	t.Helper()
 	u, err := nodeDream.Start(t.Context(), t.Name()+"-"+region, nodeDream.Config{
 		Services: []string{
-			instance.Register, instance.Worker, instance.Stats, instance.Gateway, instance.Database, instance.Primitives,
+			instance.Manifests, instance.Worker, instance.Stats, instance.Gateway, instance.Database, instance.Primitives,
 			storageService.Descriptor.Name, instance.PLM, instance.Builder, instance.Auth,
 		},
 		Configure: func(_ int, c *instance.Config) { c.Region = region },
@@ -54,9 +54,9 @@ func inRegionAt(t *testing.T, region, name, host string) (*running, *nodeDream.C
 func viewHeld(t *testing.T, r *running, region string) (map[string]bool, uint64) {
 	t.Helper()
 	n := r.node
-	v, err := n.Register().Local().ResolveView(t.Context(), r.project, "prod", region)
+	v, err := n.Manifests().Local().ResolveView(t.Context(), r.project, "prod", region)
 	require.NoError(t, err)
-	body, err := n.Register().Local().Object(t.Context(), v.Object)
+	body, err := n.Manifests().Local().Object(t.Context(), v.Object)
 	require.NoError(t, err)
 	var obj map[string]any
 	require.NoError(t, json.Unmarshal(body, &obj))
@@ -87,7 +87,7 @@ func TestEachRegionServesItsOwnView(t *testing.T) {
 	require.Equal(t, map[string]bool{"cache/sessions": true}, held)
 	require.Equal(t, http.StatusNotFound, r2.ask(t, http.MethodGet, "/").Code, "region-2 serves no gateway at that name")
 
-	as, err := r2Node.Register().Local().Assigned(t.Context(), "region-2")
+	as, err := r2Node.Manifests().Local().Assigned(t.Context(), "region-2")
 	require.NoError(t, err)
 	require.Len(t, as, 1, "region-2 learns of the deployment from its own index")
 

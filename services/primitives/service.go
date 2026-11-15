@@ -18,8 +18,8 @@ import (
 	"github.com/taubyte/tau/p2p/rpc"
 	wasmtier "github.com/taubyte/tau/pkg/invoke/wasm"
 	"github.com/taubyte/tau/pkg/raft"
-	"github.com/taubyte/tau/pkg/register"
 	"github.com/taubyte/tau/pkg/specs"
+	"github.com/taubyte/tau/services/manifests"
 )
 
 var logger = log.Logger("tau.v2.primitives")
@@ -82,7 +82,7 @@ type server struct {
 type option func(*options) error
 
 type options struct {
-	source register.Registry
+	source manifests.Source
 	groups raft.Groups
 	stores Records
 
@@ -96,10 +96,10 @@ type options struct {
 
 // withRegister is where declarations are read from. Required, and it is the
 // whole of why a caller cannot describe a queue — see declarations.go.
-func withRegister(source register.Registry) option {
+func withRegister(source manifests.Source) option {
 	return func(o *options) error {
 		if source == nil {
-			return ErrNoRegister
+			return ErrNoManifests
 		}
 		o.source = source
 		return nil
@@ -208,14 +208,14 @@ func (s *server) assemble(h host.Host, opts ...option) error {
 	}
 	switch {
 	case o.source == nil:
-		return ErrNoRegister
+		return ErrNoManifests
 	case o.groups == nil:
 		return ErrNoConsensus
 	case o.stores == nil:
 		return ErrNoRecords
 	}
 
-	projects, err := register.NewCache(o.source, specs.Load)
+	projects, err := manifests.NewCache(o.source, specs.Load)
 	if err != nil {
 		return err
 	}

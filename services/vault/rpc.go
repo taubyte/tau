@@ -11,16 +11,16 @@ import (
 
 	"github.com/taubyte/tau/p2p/rpc"
 	"github.com/taubyte/tau/pkg/proto/codec"
-	protocolcachev2 "github.com/taubyte/tau/pkg/proto/gen/tau/protocolcache/v2"
-	vaultv2 "github.com/taubyte/tau/pkg/proto/gen/tau/vault/v2"
-	"github.com/taubyte/tau/pkg/proto/gen/tau/vault/v2/vaultv2connect"
+	protocolcachev1 "github.com/taubyte/tau/pkg/proto/gen/tau/protocolcache/v1"
+	vaultv1 "github.com/taubyte/tau/pkg/proto/gen/tau/vault/v1"
+	"github.com/taubyte/tau/pkg/proto/gen/tau/vault/v1/vaultv1connect"
 	"github.com/taubyte/tau/pkg/protocolcache"
 	"github.com/taubyte/tau/pkg/secrets"
 )
 
 func (srv *server) mount() http.Handler {
 	mux := http.NewServeMux()
-	mux.Handle(vaultv2connect.NewVaultServiceHandler(&vaultHandler{srv}, codec.Option()))
+	mux.Handle(vaultv1connect.NewVaultServiceHandler(&vaultHandler{srv}, codec.Option()))
 	return mux
 }
 
@@ -28,7 +28,7 @@ func (srv *server) mount() http.Handler {
 // client's signatures, so a client on this node calls them directly.
 type vaultHandler struct{ srv *server }
 
-var _ vaultv2connect.VaultServiceHandler = (*vaultHandler)(nil)
+var _ vaultv1connect.VaultServiceHandler = (*vaultHandler)(nil)
 
 // ErrInvalidRef is a reference whose project, environment or name is empty or
 // holds '/'.
@@ -45,7 +45,7 @@ func validScope(project, environment string) error {
 	return nil
 }
 
-func validRef(ref *vaultv2.Ref) error {
+func validRef(ref *vaultv1.Ref) error {
 	if err := validScope(ref.GetProject(), ref.GetEnvironment()); err != nil {
 		return err
 	}
@@ -57,9 +57,9 @@ func validRef(ref *vaultv2.Ref) error {
 
 // keyOf is the key a project environment's secrets are sealed under: one per
 // environment.
-func keyOf(ref *vaultv2.Ref) string { return ref.GetProject() + "/" + ref.GetEnvironment() }
+func keyOf(ref *vaultv1.Ref) string { return ref.GetProject() + "/" + ref.GetEnvironment() }
 
-func (h *vaultHandler) Set(ctx context.Context, req *connect.Request[vaultv2.SetRequest]) (*connect.Response[vaultv2.Empty], error) {
+func (h *vaultHandler) Set(ctx context.Context, req *connect.Request[vaultv1.SetRequest]) (*connect.Response[vaultv1.Empty], error) {
 	if err := h.srv.closing(); err != nil {
 		return nil, wire(err)
 	}
@@ -72,12 +72,12 @@ func (h *vaultHandler) Set(ctx context.Context, req *connect.Request[vaultv2.Set
 	if err != nil {
 		return nil, wire(err)
 	}
-	return connect.NewResponse(&vaultv2.Empty{}), nil
+	return connect.NewResponse(&vaultv1.Empty{}), nil
 }
 
 // Get answers a secret's value. Sent with a session and an entry, it binds the answer
 // to the secret's entries.
-func (h *vaultHandler) Get(ctx context.Context, req *connect.Request[vaultv2.Ref]) (*connect.Response[vaultv2.Secret], error) {
+func (h *vaultHandler) Get(ctx context.Context, req *connect.Request[vaultv1.Ref]) (*connect.Response[vaultv1.Secret], error) {
 	ref := req.Msg
 	if err := validRef(ref); err != nil {
 		return nil, wire(err)
@@ -92,10 +92,10 @@ func (h *vaultHandler) Get(ctx context.Context, req *connect.Request[vaultv2.Ref
 	case err != nil:
 		return nil, wire(err)
 	}
-	return protocolcache.MarkedResponse(connect.NewResponse(&vaultv2.Secret{Found: err == nil, Value: value}), bound), nil
+	return protocolcache.MarkedResponse(connect.NewResponse(&vaultv1.Secret{Found: err == nil, Value: value}), bound), nil
 }
 
-func (h *vaultHandler) List(ctx context.Context, req *connect.Request[vaultv2.Scope]) (*connect.Response[vaultv2.Names], error) {
+func (h *vaultHandler) List(ctx context.Context, req *connect.Request[vaultv1.Scope]) (*connect.Response[vaultv1.Names], error) {
 	if err := validScope(req.Msg.GetProject(), req.Msg.GetEnvironment()); err != nil {
 		return nil, wire(err)
 	}
@@ -110,10 +110,10 @@ func (h *vaultHandler) List(ctx context.Context, req *connect.Request[vaultv2.Sc
 			names = append(names, name)
 		}
 	}
-	return connect.NewResponse(&vaultv2.Names{Names: names}), nil
+	return connect.NewResponse(&vaultv1.Names{Names: names}), nil
 }
 
-func (h *vaultHandler) Delete(ctx context.Context, req *connect.Request[vaultv2.Ref]) (*connect.Response[vaultv2.Empty], error) {
+func (h *vaultHandler) Delete(ctx context.Context, req *connect.Request[vaultv1.Ref]) (*connect.Response[vaultv1.Empty], error) {
 	if err := h.srv.closing(); err != nil {
 		return nil, wire(err)
 	}
@@ -125,11 +125,11 @@ func (h *vaultHandler) Delete(ctx context.Context, req *connect.Request[vaultv2.
 	if err != nil {
 		return nil, wire(err)
 	}
-	return connect.NewResponse(&vaultv2.Empty{}), nil
+	return connect.NewResponse(&vaultv1.Empty{}), nil
 }
 
 // Watch is a reader's session over the secrets it caches.
-func (h *vaultHandler) Watch(ctx context.Context, _ *connect.Request[protocolcachev2.WatchRequest], stream *connect.ServerStream[protocolcachev2.WatchEvent]) error {
+func (h *vaultHandler) Watch(ctx context.Context, _ *connect.Request[protocolcachev1.WatchRequest], stream *connect.ServerStream[protocolcachev1.WatchEvent]) error {
 	if err := h.srv.closing(); err != nil {
 		return wire(err)
 	}
@@ -137,7 +137,7 @@ func (h *vaultHandler) Watch(ctx context.Context, _ *connect.Request[protocolcac
 }
 
 // Forget releases entries a reader no longer caches.
-func (h *vaultHandler) Forget(_ context.Context, req *connect.Request[protocolcachev2.ForgetRequest]) (*connect.Response[protocolcachev2.ForgetResponse], error) {
+func (h *vaultHandler) Forget(_ context.Context, req *connect.Request[protocolcachev1.ForgetRequest]) (*connect.Response[protocolcachev1.ForgetResponse], error) {
 	return connect.NewResponse(h.srv.watches.Forget(req.Msg)), nil
 }
 

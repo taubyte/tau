@@ -66,7 +66,7 @@ type Cache interface {
 // the composer's.
 type Caches interface {
 	// Open takes the whole grant, whose settings carry the lifetime and ceiling, so the
-	// backing never resolves a handle via the register.
+	// backing never resolves a handle via manifests.
 	Open(ctx context.Context, grant invoke.Grant) (Cache, error)
 }
 

@@ -16,8 +16,8 @@ import (
 
 	"connectrpc.com/connect"
 
-	builderv2 "github.com/taubyte/tau/pkg/proto/gen/tau/builder/v2"
-	plmv2 "github.com/taubyte/tau/pkg/proto/gen/tau/plm/v2"
+	builderv1 "github.com/taubyte/tau/pkg/proto/gen/tau/builder/v1"
+	plmv1 "github.com/taubyte/tau/pkg/proto/gen/tau/plm/v1"
 	"github.com/taubyte/tau/services/plm/joblog"
 	"github.com/taubyte/tau/services/plm/livelog"
 	"github.com/taubyte/tau/services/plm/run"
@@ -162,7 +162,7 @@ func (r *Runs) open(w run.Work) (*runLog, error) {
 	l.lines = lineWriter{to: messages{l: l, r: r}}
 	// THE LOG OPENS WITH THE RUN'S CLAIM, so it says from its first record what it is
 	// the log of.
-	if err := r.status(l, plmv2.JobStatus_JobStatusClaimed); err != nil {
+	if err := r.status(l, plmv1.JobStatus_JobStatusClaimed); err != nil {
 		log.Close()
 		log.Unlink()
 		return nil, connect.NewError(connect.CodeUnavailable, fmt.Errorf("builder: job %s: %w", w.JobID, err))
@@ -172,7 +172,7 @@ func (r *Runs) open(w run.Work) (*runLog, error) {
 
 // Plan reads which environments the pushed commit feeds, confirmed at the forge
 // first, so a push is built only for what the repository holds.
-func (r *Runs) Plan(ctx context.Context, w run.Work) (*builderv2.Planned, error) {
+func (r *Runs) Plan(ctx context.Context, w run.Work) (*builderv1.Planned, error) {
 	ctx, l, done, err := r.take(ctx, w)
 	if err != nil {
 		return nil, err
@@ -180,7 +180,7 @@ func (r *Runs) Plan(ctx context.Context, w run.Work) (*builderv2.Planned, error)
 	defer done()
 	said := &capped{max: maxSaid}
 	environments, err := r.plan(ctx, w, io.MultiWriter(said, writer{l: l, r: r}))
-	out := &builderv2.Planned{Environments: environments, Said: said.String()}
+	out := &builderv1.Planned{Environments: environments, Said: said.String()}
 	if err != nil {
 		r.say(l, "error: %v\n", err)
 		out.Error = err.Error()
@@ -204,7 +204,7 @@ func (r *Runs) plan(ctx context.Context, w run.Work, out io.Writer) (environment
 
 // Build builds one environment, and returns once the run has ended, what it
 // stored kept either way.
-func (r *Runs) Build(ctx context.Context, w run.Work) (*builderv2.Built, error) {
+func (r *Runs) Build(ctx context.Context, w run.Work) (*builderv1.Built, error) {
 	ctx, l, done, err := r.take(ctx, w)
 	if err != nil {
 		return nil, err
@@ -214,7 +214,7 @@ func (r *Runs) Build(ctx context.Context, w run.Work) (*builderv2.Built, error) 
 	if w.Prelude != "" {
 		io.WriteString(out, w.Prelude)
 	}
-	built := &builderv2.Built{}
+	built := &builderv1.Built{}
 	if err := r.build(ctx, w, out); err != nil {
 		r.say(l, "error: %v\n", err)
 		built.Error = err.Error()
@@ -236,7 +236,7 @@ func (r *Runs) build(ctx context.Context, w run.Work, out run.Output) (err error
 }
 
 // Cancel stops the run in hand when it is that one.
-func (r *Runs) Cancel(_ context.Context, run *builderv2.Run) error {
+func (r *Runs) Cancel(_ context.Context, run *builderv1.Run) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if h := r.running; h != nil && h.job == run.GetJobId() && h.attempt == run.GetAttempt() {
@@ -248,7 +248,7 @@ func (r *Runs) Cancel(_ context.Context, run *builderv2.Run) error {
 // Seal ends a run's log with the status its job was settled with, and keeps a
 // build's in the storage service. Followers that forked the log read it to its end;
 // it is no longer here to fork.
-func (r *Runs) Seal(ctx context.Context, s *builderv2.Sealing) (*builderv2.Sealed, error) {
+func (r *Runs) Seal(ctx context.Context, s *builderv1.Sealing) (*builderv1.Sealed, error) {
 	key := runKey(s.GetRun().GetJobId(), s.GetRun().GetAttempt())
 	r.mu.Lock()
 	l, ok := r.logs[key]
@@ -289,7 +289,7 @@ func (r *Runs) Seal(ctx context.Context, s *builderv2.Sealing) (*builderv2.Seale
 	}
 	r.end(l)
 	if r.assets == nil || l.work.Environment == "" || s.GetDiscard() {
-		return &builderv2.Sealed{}, nil
+		return &builderv1.Sealed{}, nil
 	}
 	return r.keepLog(ctx, l)
 }
@@ -298,7 +298,7 @@ func (r *Runs) Seal(ctx context.Context, s *builderv2.Sealing) (*builderv2.Seale
 // a fork so its bytes stream rather than sit in memory. A store failure costs the
 // log, not the seal; an unreadable log or a store that took less than all of it is
 // an error.
-func (r *Runs) keepLog(ctx context.Context, l *runLog) (*builderv2.Sealed, error) {
+func (r *Runs) keepLog(ctx context.Context, l *runLog) (*builderv1.Sealed, error) {
 	whole, err := l.log.Fork(0)
 	if err != nil {
 		return nil, connect.NewError(connect.CodeInternal, fmt.Errorf("builder: job %s: reading back its log: %w", l.work.JobID, err))
@@ -322,19 +322,19 @@ func (r *Runs) keepLog(ctx context.Context, l *runLog) (*builderv2.Sealed, error
 	case source.err != nil:
 		return nil, connect.NewError(connect.CodeInternal, fmt.Errorf("builder: job %s: reading back its log: %w", l.work.JobID, source.err))
 	case err != nil:
-		return &builderv2.Sealed{}, nil
+		return &builderv1.Sealed{}, nil
 	case !stream.Ended():
 		return nil, connect.NewError(connect.CodeInternal, fmt.Errorf("builder: job %s: the storage service took %d bytes of its compressed log and stopped before its end", l.work.JobID, stream.Taken()))
 	case source.n != l.log.Size():
 		return nil, connect.NewError(connect.CodeInternal, fmt.Errorf("builder: job %s: the storage service took %d of the %d bytes of its log", l.work.JobID, source.n, l.log.Size()))
 	}
-	return &builderv2.Sealed{Log: v.Record.RootCID, Bytes: uint64(source.n)}, nil
+	return &builderv1.Sealed{Log: v.Record.RootCID, Bytes: uint64(source.n)}, nil
 }
 
 // Follow reads a run's log from req's offset: to its seal, or with snapshot to what
 // it holds now. The read ends with ctx, which a read waiting at the log's end does
 // not see on its own.
-func (r *Runs) Follow(ctx context.Context, req *plmv2.FollowRequest) (run.Events, error) {
+func (r *Runs) Follow(ctx context.Context, req *plmv1.FollowRequest) (run.Events, error) {
 	if req.GetAttempt() < 1 {
 		return nil, connect.NewError(connect.CodeInvalidArgument, fmt.Errorf("builder: attempt %d is not a run", req.GetAttempt()))
 	}
@@ -366,7 +366,7 @@ type events struct {
 	stop func() bool
 }
 
-func (e *events) Receive() (*plmv2.Job_Event, error) { return e.read.Next() }
+func (e *events) Receive() (*plmv1.Job_Event, error) { return e.read.Next() }
 
 func (e *events) Close() error {
 	e.stop()
@@ -413,7 +413,7 @@ func (r *Runs) say(l *runLog, format string, args ...any) {
 }
 
 // status records a status in a run's log.
-func (r *Runs) status(l *runLog, st plmv2.JobStatus) error {
+func (r *Runs) status(l *runLog, st plmv1.JobStatus) error {
 	l.written.Lock()
 	defer l.written.Unlock()
 	if l.ended {
@@ -422,11 +422,11 @@ func (r *Runs) status(l *runLog, st plmv2.JobStatus) error {
 	if err := l.lines.flush(); err != nil {
 		return err
 	}
-	return r.record(l, &plmv2.Job_Event{Kind: &plmv2.Job_Event_Status{Status: st}})
+	return r.record(l, &plmv1.Job_Event{Kind: &plmv1.Job_Event_Status{Status: st}})
 }
 
 // record appends one event at this builder's instant. Called holding l.written.
-func (r *Runs) record(l *runLog, ev *plmv2.Job_Event) error {
+func (r *Runs) record(l *runLog, ev *plmv1.Job_Event) error {
 	ev.At = r.clock.Now().UnixNano()
 	before := l.log.Size()
 	if err := joblog.Write(l.log, ev); err != nil {
@@ -446,10 +446,10 @@ func (m messages) Send(line string) error {
 	if m.l.cut {
 		return nil
 	}
-	ev := &plmv2.Job_Event{Kind: &plmv2.Job_Event_Message{Message: line}}
+	ev := &plmv1.Job_Event{Kind: &plmv1.Job_Event_Message{Message: line}}
 	if max := m.r.cfg.MaxBytes; max > 0 && m.l.size+int64(ev.SizeVT()+4) > max {
 		m.l.cut = true
-		ev = &plmv2.Job_Event{Kind: &plmv2.Job_Event_Message{Message: fmt.Sprintf("... the log was cut at %d bytes", m.l.size)}}
+		ev = &plmv1.Job_Event{Kind: &plmv1.Job_Event_Message{Message: fmt.Sprintf("... the log was cut at %d bytes", m.l.size)}}
 	}
 	return m.r.record(m.l, ev)
 }
@@ -548,7 +548,7 @@ type output struct {
 	work run.Work
 
 	mu     sync.Mutex
-	stored []*builderv2.Stored
+	stored []*builderv1.Stored
 }
 
 func (o *output) Asset(ctx context.Context, resourceID string, content io.Reader) error {
@@ -575,7 +575,7 @@ func (o *output) Asset(ctx context.Context, resourceID string, content io.Reader
 		return fmt.Errorf("builder: job %s: the storage service named no cid for %s", o.work.JobID, resourceID)
 	}
 	o.mu.Lock()
-	o.stored = append(o.stored, &builderv2.Stored{ResourceId: resourceID, Cid: v.Record.RootCID, Bytes: uint64(counted.n)})
+	o.stored = append(o.stored, &builderv1.Stored{ResourceId: resourceID, Cid: v.Record.RootCID, Bytes: uint64(counted.n)})
 	o.mu.Unlock()
 	return nil
 }

@@ -23,12 +23,12 @@ import (
 	"github.com/taubyte/tau/p2p/rpc"
 	"github.com/taubyte/tau/pkg/containers"
 	"github.com/taubyte/tau/pkg/invoke"
-	keyringv2 "github.com/taubyte/tau/pkg/proto/gen/tau/keyring/v2"
+	keyringv1 "github.com/taubyte/tau/pkg/proto/gen/tau/keyring/v1"
 	"github.com/taubyte/tau/pkg/raft"
 	"github.com/taubyte/tau/pkg/secrets"
 	"github.com/taubyte/tau/services/keyring"
+	"github.com/taubyte/tau/services/manifests"
 	primitivesService "github.com/taubyte/tau/services/primitives"
-	registerService "github.com/taubyte/tau/services/register"
 	statsService "github.com/taubyte/tau/services/stats"
 	vaultService "github.com/taubyte/tau/services/vault"
 	"github.com/taubyte/tau/services/worker"
@@ -36,12 +36,12 @@ import (
 )
 
 // A worker is tested on a test host beside the real services it reaches — the
-// register, stats, the vault and the primitives service — with fake resources: an
+// manifests, stats, the vault and the primitives service — with fake resources: an
 // in-memory kvdb, raft groups of one and a recording tier.
 
 // The services a test's node runs, as a node's config names them.
 const (
-	Register   = "register"
+	Manifests  = "manifests"
 	Stats      = "stats"
 	Keyring    = "keyring"
 	Vault      = "vault"
@@ -107,7 +107,7 @@ func WithClock(now func() time.Time) Option { return func(o *options) { o.now = 
 type node struct {
 	*Service
 	host       *testHost
-	register   registerService.Service
+	manifests  manifests.Service
 	stats      statsService.Service
 	primitives primitivesService.Service
 	// The keyring and the vault this node runs, apart from the worker's own vault
@@ -116,7 +116,7 @@ type node struct {
 	vaults   service.Service
 }
 
-func (n *node) Register() registerService.Service     { return n.register }
+func (n *node) Manifests() manifests.Service          { return n.manifests }
 func (n *node) Stats() statsService.Service           { return n.stats }
 func (n *node) Primitives() primitivesService.Service { return n.primitives }
 
@@ -165,8 +165,8 @@ func startNode(t *testing.T, mn *peer.Mocknet, cfg Config, opts ...Option) (*nod
 	if cfg.runs(Stats) {
 		n.stats = statsService.New()
 	}
-	if cfg.runs(Register) {
-		n.register = registerService.New()
+	if cfg.runs(Manifests) {
+		n.manifests = manifests.New()
 	}
 	if cfg.runs(Keyring) {
 		n.keyrings = keyring.New()
@@ -177,7 +177,7 @@ func startNode(t *testing.T, mn *peer.Mocknet, cfg Config, opts ...Option) (*nod
 	if cfg.runs(Primitives) {
 		n.primitives = primitivesService.New()
 	}
-	for _, s := range []named{{Stats, n.stats}, {Register, n.register}, {Keyring, n.keyrings}, {Vault, n.vaults}, {Primitives, n.primitives}} {
+	for _, s := range []named{{Stats, n.stats}, {Manifests, n.manifests}, {Keyring, n.keyrings}, {Vault, n.vaults}, {Primitives, n.primitives}} {
 		if s.service == nil {
 			continue
 		}
@@ -210,7 +210,7 @@ func awaitRing(t *testing.T, h *testHost) {
 		if err != nil {
 			return false
 		}
-		res, err := api.Rings(t.Context(), connect.NewRequest(&keyringv2.Empty{}))
+		res, err := api.Rings(t.Context(), connect.NewRequest(&keyringv1.Empty{}))
 		return err == nil && len(res.Msg.GetRings()) > 0
 	}, 30*time.Second, 10*time.Millisecond, "the keyring never offered a ring")
 }

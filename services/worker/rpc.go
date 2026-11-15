@@ -8,25 +8,25 @@ import (
 	"connectrpc.com/connect"
 
 	"github.com/taubyte/tau/pkg/invoke"
-	"github.com/taubyte/tau/pkg/register"
 	"github.com/taubyte/tau/pkg/specs"
+	"github.com/taubyte/tau/services/manifests"
 
 	"github.com/taubyte/tau/pkg/proto/codec"
-	workerv2 "github.com/taubyte/tau/pkg/proto/gen/tau/worker/v2"
-	"github.com/taubyte/tau/pkg/proto/gen/tau/worker/v2/workerv2connect"
+	workerv1 "github.com/taubyte/tau/pkg/proto/gen/tau/worker/v1"
+	"github.com/taubyte/tau/pkg/proto/gen/tau/worker/v1/workerv1connect"
 )
 
 func (s *Service) mount() http.Handler {
 	mux := http.NewServeMux()
-	mux.Handle(workerv2connect.NewWorkerServiceHandler(&handler{s}, codec.Option()))
+	mux.Handle(workerv1connect.NewWorkerServiceHandler(&handler{s}, codec.Option()))
 	return mux
 }
 
 type handler struct{ s *Service }
 
-var _ workerv2connect.WorkerServiceHandler = (*handler)(nil)
+var _ workerv1connect.WorkerServiceHandler = (*handler)(nil)
 
-func (h *handler) Invoke(ctx context.Context, req *connect.Request[workerv2.InvokeRequest]) (*connect.Response[workerv2.InvokeResponse], error) {
+func (h *handler) Invoke(ctx context.Context, req *connect.Request[workerv1.InvokeRequest]) (*connect.Response[workerv1.InvokeResponse], error) {
 	t := req.Msg.GetTarget()
 	if t == nil {
 		return nil, connect.NewError(connect.CodeInvalidArgument, ErrNoTarget)
@@ -50,14 +50,14 @@ func (h *handler) Invoke(ctx context.Context, req *connect.Request[workerv2.Invo
 		return nil, wire(err)
 	}
 
-	return connect.NewResponse(&workerv2.InvokeResponse{
+	return connect.NewResponse(&workerv1.InvokeResponse{
 		Status:  int32(res.Status),
 		Headers: toWire(res.Headers),
 		Body:    res.Body,
 	}), nil
 }
 
-func (h *handler) Transform(ctx context.Context, req *connect.Request[workerv2.TransformRequest]) (*connect.Response[workerv2.TransformResponse], error) {
+func (h *handler) Transform(ctx context.Context, req *connect.Request[workerv1.TransformRequest]) (*connect.Response[workerv1.TransformResponse], error) {
 	t := req.Msg.GetTarget()
 	if t == nil {
 		return nil, connect.NewError(connect.CodeInvalidArgument, ErrNoTarget)
@@ -83,8 +83,8 @@ func (h *handler) Transform(ctx context.Context, req *connect.Request[workerv2.T
 
 	switch {
 	case out.Answer != nil:
-		return connect.NewResponse(&workerv2.TransformResponse{
-			Outcome: &workerv2.TransformResponse_Answer{Answer: &workerv2.InvokeResponse{
+		return connect.NewResponse(&workerv1.TransformResponse{
+			Outcome: &workerv1.TransformResponse_Answer{Answer: &workerv1.InvokeResponse{
 				Status:  int32(out.Answer.Status),
 				Headers: toWire(out.Answer.Headers),
 				Body:    out.Answer.Body,
@@ -92,8 +92,8 @@ func (h *handler) Transform(ctx context.Context, req *connect.Request[workerv2.T
 		}), nil
 
 	case out.Forward != nil:
-		return connect.NewResponse(&workerv2.TransformResponse{
-			Outcome: &workerv2.TransformResponse_Forward{Forward: &workerv2.ForwardedRequest{
+		return connect.NewResponse(&workerv1.TransformResponse{
+			Outcome: &workerv1.TransformResponse_Forward{Forward: &workerv1.ForwardedRequest{
 				Method:  out.Forward.Method,
 				Path:    out.Forward.Path,
 				Headers: toWire(out.Forward.Headers),
@@ -106,7 +106,7 @@ func (h *handler) Transform(ctx context.Context, req *connect.Request[workerv2.T
 	return nil, connect.NewError(connect.CodeInternal, ErrNoOutcome)
 }
 
-func (h *handler) Route(ctx context.Context, req *connect.Request[workerv2.RouteRequest]) (*connect.Response[workerv2.RouteResponse], error) {
+func (h *handler) Route(ctx context.Context, req *connect.Request[workerv1.RouteRequest]) (*connect.Response[workerv1.RouteResponse], error) {
 	t := req.Msg.GetTarget()
 	if t == nil {
 		return nil, connect.NewError(connect.CodeInvalidArgument, ErrNoTarget)
@@ -132,15 +132,15 @@ func (h *handler) Route(ctx context.Context, req *connect.Request[workerv2.Route
 
 	switch {
 	case out.To != nil:
-		return connect.NewResponse(&workerv2.RouteResponse{
-			Decision: &workerv2.RouteResponse_To{To: &workerv2.Destination{
+		return connect.NewResponse(&workerv1.RouteResponse{
+			Decision: &workerv1.RouteResponse_To{To: &workerv1.Destination{
 				Kind: out.To.Kind, Namespace: out.To.Namespace, Name: out.To.Name,
 			}},
 		}), nil
 
 	case out.Answer != nil:
-		return connect.NewResponse(&workerv2.RouteResponse{
-			Decision: &workerv2.RouteResponse_Answer{Answer: &workerv2.InvokeResponse{
+		return connect.NewResponse(&workerv1.RouteResponse{
+			Decision: &workerv1.RouteResponse_Answer{Answer: &workerv1.InvokeResponse{
 				Status:  int32(out.Answer.Status),
 				Headers: toWire(out.Answer.Headers),
 				Body:    out.Answer.Body,
@@ -148,15 +148,15 @@ func (h *handler) Route(ctx context.Context, req *connect.Request[workerv2.Route
 		}), nil
 
 	case out.None != "":
-		return connect.NewResponse(&workerv2.RouteResponse{
-			Decision: &workerv2.RouteResponse_None{None: out.None},
+		return connect.NewResponse(&workerv1.RouteResponse{
+			Decision: &workerv1.RouteResponse_None{None: out.None},
 		}), nil
 	}
 
 	return nil, connect.NewError(connect.CodeInternal, ErrNoOutcome)
 }
 
-func (h *handler) Direct(ctx context.Context, req *connect.Request[workerv2.DirectRequest]) (*connect.Response[workerv2.DirectResponse], error) {
+func (h *handler) Direct(ctx context.Context, req *connect.Request[workerv1.DirectRequest]) (*connect.Response[workerv1.DirectResponse], error) {
 	t := req.Msg.GetTarget()
 	if t == nil {
 		return nil, connect.NewError(connect.CodeInvalidArgument, ErrNoTarget)
@@ -169,34 +169,34 @@ func (h *handler) Direct(ctx context.Context, req *connect.Request[workerv2.Dire
 
 	switch {
 	case out.To != nil:
-		return connect.NewResponse(&workerv2.DirectResponse{
-			Decision: &workerv2.DirectResponse_To{To: &workerv2.Endpoint{
+		return connect.NewResponse(&workerv1.DirectResponse{
+			Decision: &workerv1.DirectResponse_To{To: &workerv1.Endpoint{
 				Kind: out.To.Kind, Namespace: out.To.Namespace, Name: out.To.Name, Port: out.To.Port,
 			}},
 		}), nil
 
 	case out.More > 0:
-		return connect.NewResponse(&workerv2.DirectResponse{
-			Decision: &workerv2.DirectResponse_More{More: out.More},
+		return connect.NewResponse(&workerv1.DirectResponse{
+			Decision: &workerv1.DirectResponse_More{More: out.More},
 		}), nil
 
 	case out.Refused != "":
-		return connect.NewResponse(&workerv2.DirectResponse{
-			Decision: &workerv2.DirectResponse_Refuse{Refuse: out.Refused},
+		return connect.NewResponse(&workerv1.DirectResponse{
+			Decision: &workerv1.DirectResponse_Refuse{Refuse: out.Refused},
 		}), nil
 	}
 
 	return nil, connect.NewError(connect.CodeInternal, ErrNoOutcome)
 }
 
-func (h *handler) Shape(ctx context.Context, req *connect.Request[workerv2.ShapeRequest]) (*connect.Response[workerv2.ShapeResponse], error) {
+func (h *handler) Shape(ctx context.Context, req *connect.Request[workerv1.ShapeRequest]) (*connect.Response[workerv1.ShapeResponse], error) {
 	t := req.Msg.GetTarget()
 	if t == nil {
 		return nil, connect.NewError(connect.CodeInvalidArgument, ErrNoTarget)
 	}
 
 	way := invoke.Inbound
-	if req.Msg.GetWay() == workerv2.ShapeRequest_DIRECTION_OUTBOUND {
+	if req.Msg.GetWay() == workerv1.ShapeRequest_DIRECTION_OUTBOUND {
 		way = invoke.Outbound
 	}
 
@@ -213,15 +213,15 @@ func (h *handler) Shape(ctx context.Context, req *connect.Request[workerv2.Shape
 
 	switch {
 	case out.Pass != nil:
-		return connect.NewResponse(&workerv2.ShapeResponse{
-			Verdict: &workerv2.ShapeResponse_Pass{Pass: &workerv2.Shaped{
+		return connect.NewResponse(&workerv1.ShapeResponse{
+			Verdict: &workerv1.ShapeResponse_Pass{Pass: &workerv1.Shaped{
 				Out: out.Pass.Out, State: out.Pass.State,
 			}},
 		}), nil
 
 	case out.Refused != "":
-		return connect.NewResponse(&workerv2.ShapeResponse{
-			Verdict: &workerv2.ShapeResponse_Close{Close: out.Refused},
+		return connect.NewResponse(&workerv1.ShapeResponse{
+			Verdict: &workerv1.ShapeResponse_Close{Close: out.Refused},
 		}), nil
 	}
 
@@ -229,7 +229,7 @@ func (h *handler) Shape(ctx context.Context, req *connect.Request[workerv2.Shape
 }
 
 // targetOf and connectionOf lift the two records every proxy call carries.
-func targetOf(t *workerv2.Target) Target {
+func targetOf(t *workerv1.Target) Target {
 	return Target{
 		Project:     t.GetProject(),
 		Environment: t.GetEnvironment(),
@@ -239,7 +239,7 @@ func targetOf(t *workerv2.Target) Target {
 	}
 }
 
-func connectionOf(c *workerv2.Connection) *invoke.Connection {
+func connectionOf(c *workerv1.Connection) *invoke.Connection {
 	return &invoke.Connection{
 		Source:     c.GetSource(),
 		Host:       c.GetHost(),
@@ -249,7 +249,7 @@ func connectionOf(c *workerv2.Connection) *invoke.Connection {
 	}
 }
 
-func fromWire(in map[string]*workerv2.Headers) map[string][]string {
+func fromWire(in map[string]*workerv1.Headers) map[string][]string {
 	if len(in) == 0 {
 		return nil
 	}
@@ -260,12 +260,12 @@ func fromWire(in map[string]*workerv2.Headers) map[string][]string {
 	return out
 }
 
-func toWire(in map[string][]string) map[string]*workerv2.Headers {
+func toWire(in map[string][]string) map[string]*workerv1.Headers {
 	if len(in) == 0 {
 		return nil
 	}
-	out := make(map[string]*workerv2.Headers, len(in))
-	held := make([]workerv2.Headers, len(in))
+	out := make(map[string]*workerv1.Headers, len(in))
+	held := make([]workerv1.Headers, len(in))
 	i := 0
 	for name, values := range in {
 		held[i].Values = values
@@ -276,7 +276,7 @@ func toWire(in map[string][]string) map[string]*workerv2.Headers {
 }
 
 // wire is the one code table. A target naming nothing is the caller's mistake (no
-// other node answers differently); an unreachable register or a pool at capacity is
+// other node answers differently); an unreachable manifests or a pool at capacity is
 // this node's problem. A caller must tell them apart to neither retry a typo forever
 // nor give up on a blip.
 func wire(err error) error {
@@ -284,8 +284,8 @@ func wire(err error) error {
 	case errors.Is(err, ErrNoTarget):
 		return connect.NewError(connect.CodeInvalidArgument, err)
 
-	case errors.Is(err, register.ErrNotPublished),
-		errors.Is(err, register.ErrNoObject),
+	case errors.Is(err, manifests.ErrNotPublished),
+		errors.Is(err, manifests.ErrNoObject),
 		errors.Is(err, specs.ErrNotFound):
 		return connect.NewError(connect.CodeNotFound, err)
 
@@ -305,7 +305,7 @@ func wire(err error) error {
 		return connect.NewError(connect.CodeDeadlineExceeded, err)
 
 	// A malformed pointer or object says the store is broken, not the deployment.
-	case errors.Is(err, register.ErrMalformedPointer),
+	case errors.Is(err, manifests.ErrMalformedPointer),
 		errors.Is(err, specs.ErrBadIndex),
 		errors.Is(err, specs.ErrNoObject),
 		errors.Is(err, specs.ErrNoID):

@@ -6,7 +6,7 @@ import (
 
 	"connectrpc.com/connect"
 
-	plmv2 "github.com/taubyte/tau/pkg/proto/gen/tau/plm/v2"
+	plmv1 "github.com/taubyte/tau/pkg/proto/gen/tau/plm/v1"
 	"github.com/taubyte/tau/services/plm/clients"
 	"github.com/taubyte/tau/services/plm/jobs"
 )
@@ -44,12 +44,12 @@ func (r routed) again(ctx context.Context, err error) bool {
 // jobAPI is the job API as plm's routes ask it, here or over p2p.
 type jobAPI interface {
 	Enqueue(ctx context.Context, repositoryKey, ref, commitSHA string) (string, error)
-	Get(ctx context.Context, jobID string) (*plmv2.Job, error)
+	Get(ctx context.Context, jobID string) (*plmv1.Job, error)
 	List(ctx context.Context, projectID string, emit func(jobID string) error) error
 	Cancel(ctx context.Context, jobID string) error
 	Retry(ctx context.Context, jobID string) error
-	Follow(ctx context.Context, jobID string, attempt int32, from int64, emit func(*plmv2.Job_Event) error) (int64, error)
-	Snapshot(ctx context.Context, jobID string, attempt int32, from int64, emit func(*plmv2.Job_Event) error) (int64, error)
+	Follow(ctx context.Context, jobID string, attempt int32, from int64, emit func(*plmv1.Job_Event) error) (int64, error)
+	Snapshot(ctx context.Context, jobID string, attempt int32, from int64, emit func(*plmv1.Job_Event) error) (int64, error)
 }
 
 var (
@@ -69,7 +69,7 @@ func (r routed) Enqueue(ctx context.Context, repositoryKey, ref, commitSHA strin
 	return id, err
 }
 
-func (r routed) Get(ctx context.Context, jobID string) (*plmv2.Job, error) {
+func (r routed) Get(ctx context.Context, jobID string) (*plmv1.Job, error) {
 	job, err := r.here.Get(ctx, jobID)
 	if elsewhere(err) {
 		if job, err = r.elsewhere.Get(ctx, jobID); r.again(ctx, err) {
@@ -110,7 +110,7 @@ func (r routed) Retry(ctx context.Context, jobID string) error {
 }
 
 // Follow resumes elsewhere from where this node's left off, so nothing is said twice.
-func (r routed) Follow(ctx context.Context, jobID string, attempt int32, from int64, emit func(*plmv2.Job_Event) error) (int64, error) {
+func (r routed) Follow(ctx context.Context, jobID string, attempt int32, from int64, emit func(*plmv1.Job_Event) error) (int64, error) {
 	at, err := r.here.Follow(ctx, jobID, attempt, from, emit)
 	if elsewhere(err) {
 		if at, err = r.elsewhere.Follow(ctx, jobID, attempt, at, emit); r.again(ctx, err) {
@@ -120,7 +120,7 @@ func (r routed) Follow(ctx context.Context, jobID string, attempt int32, from in
 	return at, err
 }
 
-func (r routed) Snapshot(ctx context.Context, jobID string, attempt int32, from int64, emit func(*plmv2.Job_Event) error) (int64, error) {
+func (r routed) Snapshot(ctx context.Context, jobID string, attempt int32, from int64, emit func(*plmv1.Job_Event) error) (int64, error) {
 	at, err := r.here.Snapshot(ctx, jobID, attempt, from, emit)
 	if elsewhere(err) {
 		if at, err = r.elsewhere.Snapshot(ctx, jobID, attempt, at, emit); r.again(ctx, err) {

@@ -12,7 +12,7 @@ import (
 	"connectrpc.com/connect"
 	"google.golang.org/protobuf/encoding/protojson"
 
-	plmv2 "github.com/taubyte/tau/pkg/proto/gen/tau/plm/v2"
+	plmv1 "github.com/taubyte/tau/pkg/proto/gen/tau/plm/v1"
 	"github.com/taubyte/tau/services/auth/projects"
 	"github.com/taubyte/tau/services/plm/joblog"
 	"github.com/taubyte/tau/services/plm/livelog"
@@ -129,7 +129,7 @@ func (s *Service) readLog(ctx context.Context, jobID string, run int32, from int
 // followLog follows one run, asking again with backoff while no node writes it,
 // and after a break from where it left off; the request names the run, so no other
 // run's bytes come back.
-func (s *Service) followLog(ctx context.Context, jobID string, run int32, from int64, emit func(*plmv2.Job_Event) error) (int64, error) {
+func (s *Service) followLog(ctx context.Context, jobID string, run int32, from int64, emit func(*plmv1.Job_Event) error) (int64, error) {
 	wait := s.cfg.FollowBackoff
 	for {
 		reached, err := s.jobs.Follow(ctx, jobID, run, from, emit)
@@ -199,7 +199,7 @@ func (s *Service) storedLog(ctx context.Context, jobID string, run int32, from i
 
 // logOf is the cid a job's record files run's log under, keyed by the padded
 // attempt and read as numbers.
-func logOf(job *plmv2.Job, run int32) (string, bool) {
+func logOf(job *plmv1.Job, run int32) (string, bool) {
 	for key, cid := range job.GetLogs() {
 		if n, err := strconv.ParseInt(key, 10, 32); err == nil && int32(n) == run {
 			return cid, true
@@ -233,7 +233,7 @@ func (o *logResponse) open() {
 	o.flush()
 }
 
-func (o *logResponse) emit(ev *plmv2.Job_Event) error {
+func (o *logResponse) emit(ev *plmv1.Job_Event) error {
 	raw, err := jobJSON.Marshal(ev)
 	if err != nil {
 		return err
@@ -283,10 +283,10 @@ func snapshotOf(r *http.Request) (bool, error) {
 // not a positive number the way offsetOf refuses an offset that is not one.
 // Without it the read is about the job's current run: the one claimed or last
 // run, or a queued job's next.
-func attemptOf(r *http.Request, job *plmv2.Job) (int32, error) {
+func attemptOf(r *http.Request, job *plmv1.Job) (int32, error) {
 	raw := r.URL.Query().Get("attempt")
 	if raw == "" {
-		if job.GetStatus() == plmv2.JobStatus_JobStatusOpen || job.GetAttempt() == 0 {
+		if job.GetStatus() == plmv1.JobStatus_JobStatusOpen || job.GetAttempt() == 0 {
 			return job.GetAttempt() + 1, nil
 		}
 		return job.GetAttempt(), nil

@@ -43,7 +43,7 @@ func newPubSub(t testing.TB, h host.Host) *pubsub.PubSub {
 	return ps
 }
 
-// memFactory is a kvdb.Factory over maps. The register's own tests prove what a
+// memFactory is a kvdb.Factory over maps. Manifests' own tests prove what a
 // real one does; what matters here is that one is asked for and used.
 type memFactory struct {
 	mu     sync.Mutex

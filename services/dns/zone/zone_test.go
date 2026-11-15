@@ -9,9 +9,9 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/taubyte/tau/pkg/invoke"
-	"github.com/taubyte/tau/pkg/register"
 	"github.com/taubyte/tau/pkg/specs"
 	"github.com/taubyte/tau/services/dns/zone"
+	"github.com/taubyte/tau/services/manifests"
 	"github.com/taubyte/tau/services/worker"
 )
 
@@ -41,15 +41,15 @@ type held struct {
 	targets  []worker.Target
 }
 
-func (h *held) At(_ context.Context, at register.Deployment) (*specs.Project, register.Pointer, error) {
+func (h *held) At(_ context.Context, at manifests.Deployment) (*specs.Project, manifests.Pointer, error) {
 	if h.err != nil {
-		return nil, register.Pointer{}, h.err
+		return nil, manifests.Pointer{}, h.err
 	}
 	p, ok := h.projects[at.Project+"/"+at.Environment]
 	if !ok {
-		return nil, register.Pointer{}, errors.New("not deployed here")
+		return nil, manifests.Pointer{}, errors.New("not deployed here")
 	}
-	return p, register.Pointer{}, nil
+	return p, manifests.Pointer{}, nil
 }
 
 func (h *held) Resolve(_ context.Context, t worker.Target) (invoke.Spec, error) {

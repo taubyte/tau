@@ -8,7 +8,7 @@ import (
 	"time"
 
 	"github.com/stretchr/testify/require"
-	"github.com/taubyte/tau/pkg/register"
+	"github.com/taubyte/tau/services/manifests"
 )
 
 // Every case runs the pass without touching the resource first: quiet resources are
@@ -217,15 +217,15 @@ func TestEveryPlaceTheLifecyclePassWalksResolvesBackToItsDeclaration(t *testing.
 	}
 }
 
-// refusingRegister is a register this node cannot read.
+// refusingRegister is a manifests node this node cannot read.
 type refusingRegister struct{}
 
-func (refusingRegister) Resolve(context.Context, string, string) (register.Pointer, error) {
-	return register.Pointer{}, errors.New("the register is unreachable")
+func (refusingRegister) Resolve(context.Context, string, string) (manifests.Pointer, error) {
+	return manifests.Pointer{}, errors.New("manifests is unreachable")
 }
 
-func (refusingRegister) Object(context.Context, register.ObjectID) ([]byte, error) {
-	return nil, errors.New("the register is unreachable")
+func (refusingRegister) Object(context.Context, manifests.ObjectID) ([]byte, error) {
+	return nil, errors.New("manifests is unreachable")
 }
 
 // A REGISTER THIS NODE CANNOT READ, or one that no longer declares the resource,
@@ -242,7 +242,7 @@ func TestRetentionTruncatesNothingItCannotResolve(t *testing.T) {
 
 	nothing, err := json.Marshal(map[string]any{"object": map[string]any{"id": projectID, "name": "shop"}})
 	require.NoError(t, err)
-	for _, reg := range []register.Registry{refusingRegister{}, &published{revision: 2, object: nothing}} {
+	for _, reg := range []manifests.Source{refusingRegister{}, &published{revision: 2, object: nothing}} {
 		other := startingOn(t, h.cluster, withRegister(reg), withRecords(h.stores.open), withClock(h.clock.now))
 		h.clock.advance(2 * time.Hour)
 		other.cycle(ctx)

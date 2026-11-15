@@ -26,7 +26,7 @@ import (
 	"github.com/taubyte/tau/pkg/forge/drivers"
 	"github.com/taubyte/tau/pkg/genesis"
 	kvdbmock "github.com/taubyte/tau/pkg/kvdb/mock"
-	authv2 "github.com/taubyte/tau/pkg/proto/gen/tau/auth/v2"
+	authv1 "github.com/taubyte/tau/pkg/proto/gen/tau/auth/v1"
 	"github.com/taubyte/tau/pkg/secrets"
 	"github.com/taubyte/tau/services/auth/password"
 	"github.com/taubyte/tau/services/keyring"
@@ -392,26 +392,26 @@ func code(t *testing.T, err error) connect.Code {
 // adminToken signs the built-in admin in.
 func (f *fx) adminToken() string {
 	f.t.Helper()
-	resp, err := f.sessions().Login(f.t.Context(), req(&authv2.LoginRequest{Name: "root", Password: f.adminP}, ""))
+	resp, err := f.sessions().Login(f.t.Context(), req(&authv1.LoginRequest{Name: "root", Password: f.adminP}, ""))
 	require.NoError(f.t, err)
 	return resp.Msg.GetSession().GetAccessToken()
 }
 
 // local makes a local user and signs them in.
-func (f *fx) local(name string, role authv2.Role, caps ...authv2.Capability) (*authv2.User, string) {
+func (f *fx) local(name string, role authv1.Role, caps ...authv1.Capability) (*authv1.User, string) {
 	f.t.Helper()
 	pw := ""
 	for _, c := range caps {
-		if c == authv2.Capability_CAPABILITY_LOGIN {
+		if c == authv1.Capability_CAPABILITY_LOGIN {
 			pw = name + " password"
 		}
 	}
-	u, err := f.users().CreateUser(f.t.Context(), req(&authv2.CreateUserRequest{Name: name, Role: role, Capabilities: caps, Password: pw}, f.adminToken()))
+	u, err := f.users().CreateUser(f.t.Context(), req(&authv1.CreateUserRequest{Name: name, Role: role, Capabilities: caps, Password: pw}, f.adminToken()))
 	require.NoError(f.t, err)
 	if pw == "" {
 		return u.Msg, ""
 	}
-	resp, err := f.sessions().Login(f.t.Context(), req(&authv2.LoginRequest{Name: name, Password: pw}, ""))
+	resp, err := f.sessions().Login(f.t.Context(), req(&authv1.LoginRequest{Name: name, Password: pw}, ""))
 	require.NoError(f.t, err)
 	return u.Msg, resp.Msg.GetSession().GetAccessToken()
 }
@@ -422,21 +422,21 @@ func identity(subject, login string) forge.Identity {
 
 // account signs username up on an admin's invite, and is the account and its
 // access token.
-func (f *fx) account(username string) (*authv2.User, string) {
+func (f *fx) account(username string) (*authv1.User, string) {
 	f.t.Helper()
-	inv, err := f.users().CreateInvite(f.t.Context(), req(&authv2.CreateInviteRequest{}, f.adminToken()))
+	inv, err := f.users().CreateInvite(f.t.Context(), req(&authv1.CreateInviteRequest{}, f.adminToken()))
 	require.NoError(f.t, err)
-	in, err := f.sessions().SignUp(f.t.Context(), req(&authv2.SignUpRequest{Username: username, Password: username + " password", Invite: inv.Msg.GetCode()}, ""))
+	in, err := f.sessions().SignUp(f.t.Context(), req(&authv1.SignUpRequest{Username: username, Password: username + " password", Invite: inv.Msg.GetCode()}, ""))
 	require.NoError(f.t, err)
 	return in.Msg.GetSession().GetUser(), in.Msg.GetSession().GetAccessToken()
 }
 
 // linkedAccount is account, with the forge person token stands for connected to
 // it, so the forge may stand in for its password.
-func (f *fx) linkedAccount(username, token string) (*authv2.User, string) {
+func (f *fx) linkedAccount(username, token string) (*authv1.User, string) {
 	f.t.Helper()
 	u, access := f.account(username)
-	_, err := f.sessions().Pasted(f.t.Context(), req(&authv2.PastedRequest{Provider: f.forge.host, Token: token}, access))
+	_, err := f.sessions().Pasted(f.t.Context(), req(&authv1.PastedRequest{Provider: f.forge.host, Token: token}, access))
 	require.NoError(f.t, err)
 	return u, access
 }

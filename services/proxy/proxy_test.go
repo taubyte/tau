@@ -16,8 +16,8 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/taubyte/tau/pkg/invoke"
-	"github.com/taubyte/tau/pkg/register"
 	"github.com/taubyte/tau/pkg/specs"
+	"github.com/taubyte/tau/services/manifests"
 )
 
 // Every test carries real bytes over real sockets.
@@ -81,8 +81,8 @@ func servable() map[string]any {
 
 type projects struct{ p *specs.Project }
 
-func (s projects) At(context.Context, register.Deployment) (*specs.Project, register.Pointer, error) {
-	return s.p, register.Pointer{}, nil
+func (s projects) At(context.Context, manifests.Deployment) (*specs.Project, manifests.Pointer, error) {
+	return s.p, manifests.Pointer{}, nil
 }
 
 // workers records what it was asked for, under a lock since each connection is
@@ -468,8 +468,8 @@ func (r *redeployable) set(p *specs.Project) {
 	r.mu.Unlock()
 }
 
-func (r *redeployable) At(context.Context, register.Deployment) (*specs.Project, register.Pointer, error) {
+func (r *redeployable) At(context.Context, manifests.Deployment) (*specs.Project, manifests.Pointer, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	return r.p, register.Pointer{}, nil
+	return r.p, manifests.Pointer{}, nil
 }

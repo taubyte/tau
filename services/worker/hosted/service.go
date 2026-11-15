@@ -27,12 +27,11 @@ import (
 	"github.com/taubyte/tau/pkg/invoke/js"
 	"github.com/taubyte/tau/pkg/invoke/wasm"
 	"github.com/taubyte/tau/pkg/raft"
-	pkgregister "github.com/taubyte/tau/pkg/register"
 	"github.com/taubyte/tau/pkg/specs"
 	databaseService "github.com/taubyte/tau/services/database"
 	"github.com/taubyte/tau/services/dns/zone"
+	"github.com/taubyte/tau/services/manifests"
 	primitivesService "github.com/taubyte/tau/services/primitives"
-	"github.com/taubyte/tau/services/register"
 	statsService "github.com/taubyte/tau/services/stats"
 	"github.com/taubyte/tau/services/storage"
 	"github.com/taubyte/tau/services/vault"
@@ -75,7 +74,7 @@ type Service struct {
 	lookup worker.Artifacts
 
 	store    *storage.Reached
-	views    *register.Views
+	views    *manifests.Views
 	sends    *rpc.Reacher[primitive.Seam]
 	database databaseService.Service
 	workers  *placement.Workers
@@ -125,7 +124,7 @@ var ErrNoDatabases = errors.New("worker: its node shares no databases")
 
 // Start builds the worker's tiers from its section and starts serving: the databases
 // and consensus groups the node shares, its bus, and the
-// register, storage, secrets, primitives and database services reached through their
+// manifests, storage, secrets, primitives and database services reached through their
 // clients. Then it delivers what its deployments' queues and streams hold, and
 // checkpoints the volumes it mounts, until it closes.
 func (n *Service) Start(ctx context.Context, h service.Host) error {
@@ -151,7 +150,7 @@ func (n *Service) Start(ctx context.Context, h service.Host) error {
 	n.database, _ = service.Local[databaseService.Service](h, databaseService.Protocol)
 
 	n.store = storage.StoreOn(h)
-	n.views = register.ViewsOn(h)
+	n.views = manifests.ViewsOn(h)
 	n.vault = vault.NewClient(h)
 	n.closers = append(n.closers, n.store, n.views, n.vault)
 	n.openPrimitivesReach()
@@ -330,7 +329,7 @@ func (n *Service) open() error {
 	n.closers = append(n.closers, closerFunc(func() { pool.Close() }))
 
 	svc, err := worker.New(n.host.Peer().Host(), n.cfg,
-		worker.WithRegister(n.views),
+		worker.WithManifests(n.views),
 		worker.WithPool(pool),
 		worker.WithArtifacts(n.Artifacts()),
 		worker.WithSecrets(n.vault),
@@ -366,7 +365,7 @@ func (n *Service) Worker() *worker.Service { return n.worker }
 
 // At, Resolve and Proxies are what the worker holds: a deployment's compiled project,
 // what one of its resources runs, and the proxies in what it holds.
-func (n *Service) At(ctx context.Context, at pkgregister.Deployment) (*specs.Project, pkgregister.Pointer, error) {
+func (n *Service) At(ctx context.Context, at manifests.Deployment) (*specs.Project, manifests.Pointer, error) {
 	return n.worker.At(ctx, at)
 }
 

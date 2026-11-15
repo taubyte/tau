@@ -1,6 +1,6 @@
 // Package builder is the private service that builds, N of them: it holds no state and
 // runs what plm hands it. A builder serves its own protocol (builder.proto) on
-// /tau/builder/v2 over p2p and faces nothing else; plm finds builders by that
+// /tau/builder/v1 over p2p and faces nothing else; plm finds builders by that
 // protocol through p2p discovery and hands each one run at a time. A run's log lives here until plm
 // seals it, and plm proxies a follower to it.
 package builder
@@ -16,9 +16,9 @@ import (
 	"github.com/taubyte/tau/core/service"
 	"github.com/taubyte/tau/p2p/rpc"
 	"github.com/taubyte/tau/pkg/proto/codec"
-	builderv2 "github.com/taubyte/tau/pkg/proto/gen/tau/builder/v2"
-	"github.com/taubyte/tau/pkg/proto/gen/tau/builder/v2/builderv2connect"
-	plmv2 "github.com/taubyte/tau/pkg/proto/gen/tau/plm/v2"
+	builderv1 "github.com/taubyte/tau/pkg/proto/gen/tau/builder/v1"
+	"github.com/taubyte/tau/pkg/proto/gen/tau/builder/v1/builderv1connect"
+	plmv1 "github.com/taubyte/tau/pkg/proto/gen/tau/plm/v1"
 	"github.com/taubyte/tau/services/plm"
 	"github.com/taubyte/tau/services/plm/run"
 	"github.com/taubyte/tau/services/storage"
@@ -82,15 +82,15 @@ const maxRequest = 1 << 20
 // Handler is runs served as builder.proto.
 func Handler(runs run.Builder) http.Handler {
 	mux := http.NewServeMux()
-	mux.Handle(builderv2connect.NewBuilderServiceHandler(handler{runs}, connect.WithReadMaxBytes(maxRequest), codec.Option()))
+	mux.Handle(builderv1connect.NewBuilderServiceHandler(handler{runs}, connect.WithReadMaxBytes(maxRequest), codec.Option()))
 	return mux
 }
 
 type handler struct{ runs run.Builder }
 
-var _ builderv2connect.BuilderServiceHandler = handler{}
+var _ builderv1connect.BuilderServiceHandler = handler{}
 
-func (h handler) Plan(ctx context.Context, req *connect.Request[builderv2.Work]) (*connect.Response[builderv2.Planned], error) {
+func (h handler) Plan(ctx context.Context, req *connect.Request[builderv1.Work]) (*connect.Response[builderv1.Planned], error) {
 	out, err := h.runs.Plan(ctx, run.WorkOf(req.Msg))
 	if err != nil {
 		return nil, err
@@ -98,7 +98,7 @@ func (h handler) Plan(ctx context.Context, req *connect.Request[builderv2.Work])
 	return connect.NewResponse(out), nil
 }
 
-func (h handler) Build(ctx context.Context, req *connect.Request[builderv2.Work]) (*connect.Response[builderv2.Built], error) {
+func (h handler) Build(ctx context.Context, req *connect.Request[builderv1.Work]) (*connect.Response[builderv1.Built], error) {
 	out, err := h.runs.Build(ctx, run.WorkOf(req.Msg))
 	if err != nil {
 		return nil, err
@@ -106,14 +106,14 @@ func (h handler) Build(ctx context.Context, req *connect.Request[builderv2.Work]
 	return connect.NewResponse(out), nil
 }
 
-func (h handler) Cancel(ctx context.Context, req *connect.Request[builderv2.Run]) (*connect.Response[plmv2.Empty], error) {
+func (h handler) Cancel(ctx context.Context, req *connect.Request[builderv1.Run]) (*connect.Response[plmv1.Empty], error) {
 	if err := h.runs.Cancel(ctx, req.Msg); err != nil {
 		return nil, err
 	}
-	return connect.NewResponse(&plmv2.Empty{}), nil
+	return connect.NewResponse(&plmv1.Empty{}), nil
 }
 
-func (h handler) Seal(ctx context.Context, req *connect.Request[builderv2.Sealing]) (*connect.Response[builderv2.Sealed], error) {
+func (h handler) Seal(ctx context.Context, req *connect.Request[builderv1.Sealing]) (*connect.Response[builderv1.Sealed], error) {
 	out, err := h.runs.Seal(ctx, req.Msg)
 	if err != nil {
 		return nil, err
@@ -121,7 +121,7 @@ func (h handler) Seal(ctx context.Context, req *connect.Request[builderv2.Sealin
 	return connect.NewResponse(out), nil
 }
 
-func (h handler) Follow(ctx context.Context, req *connect.Request[plmv2.FollowRequest], stream *connect.ServerStream[plmv2.Job_Event]) error {
+func (h handler) Follow(ctx context.Context, req *connect.Request[plmv1.FollowRequest], stream *connect.ServerStream[plmv1.Job_Event]) error {
 	events, err := h.runs.Follow(ctx, req.Msg)
 	if err != nil {
 		return err

@@ -12,12 +12,12 @@ import (
 	"github.com/libp2p/go-libp2p/core/protocol"
 	"google.golang.org/protobuf/encoding/protodelim"
 
-	raftv2 "github.com/taubyte/tau/pkg/proto/gen/tau/raft/v2"
+	raftv1 "github.com/taubyte/tau/pkg/proto/gen/tau/raft/v1"
 )
 
 // EngineProtocol is the stream a node's raft engine sends every group's messages on:
 // one stream to each peer, whichever groups the two share.
-const EngineProtocol protocol.ID = "/tau/raft/v2/engine"
+const EngineProtocol protocol.ID = "/tau/raft/v1/engine"
 
 const (
 	// linkBacklog is how many frames wait for a slow peer before newer ones are
@@ -36,9 +36,9 @@ const (
 // receiver is what the wire hands frames to, and tells about a peer it could not
 // reach or a snapshot it did or did not deliver.
 type receiver interface {
-	received(from peer.ID, frame *raftv2.Frame)
-	unreachable(to peer.ID, frame *raftv2.Frame)
-	sent(to peer.ID, frame *raftv2.Frame)
+	received(from peer.ID, frame *raftv1.Frame)
+	unreachable(to peer.ID, frame *raftv1.Frame)
+	sent(to peer.ID, frame *raftv1.Frame)
 }
 
 // engineWire is the engine's streams: one outgoing link per peer, each with its own
@@ -65,11 +65,11 @@ func newEngineWire(ctx context.Context, h host.Host, to receiver) *engineWire {
 // send queues frame for p. A full backlog drops it and says p is unreachable. It
 // holds the lock through the hand-off, which never blocks, so close cannot close a
 // link under it.
-func (w *engineWire) send(p peer.ID, frame *raftv2.Frame) {
+func (w *engineWire) send(p peer.ID, frame *raftv1.Frame) {
 	w.mu.Lock()
 	l, ok := w.links[p]
 	if !ok {
-		l = &peerLink{wire: w, to: p, out: make(chan *raftv2.Frame, linkBacklog)}
+		l = &peerLink{wire: w, to: p, out: make(chan *raftv1.Frame, linkBacklog)}
 		w.links[p] = l
 		w.wg.Add(1)
 		go l.run()
@@ -123,7 +123,7 @@ func (w *engineWire) read(s network.Stream) {
 	r := bufio.NewReader(s)
 	opts := protodelim.UnmarshalOptions{MaxSize: maxFrame}
 	for {
-		frame := &raftv2.Frame{}
+		frame := &raftv1.Frame{}
 		if err := opts.UnmarshalFrom(r, frame); err != nil {
 			s.Reset()
 			return
@@ -137,7 +137,7 @@ func (w *engineWire) read(s network.Stream) {
 type peerLink struct {
 	wire   *engineWire
 	to     peer.ID
-	out    chan *raftv2.Frame
+	out    chan *raftv1.Frame
 	stream network.Stream
 	writer *bufio.Writer
 }
@@ -155,7 +155,7 @@ func (l *peerLink) run() {
 	}
 }
 
-func (l *peerLink) write(frame *raftv2.Frame) error {
+func (l *peerLink) write(frame *raftv1.Frame) error {
 	if l.stream == nil {
 		ctx, cancel := context.WithTimeout(l.wire.ctx, dialTimeout)
 		s, err := l.wire.host.NewStream(network.WithAllowLimitedConn(ctx, string(EngineProtocol)), l.to, EngineProtocol)

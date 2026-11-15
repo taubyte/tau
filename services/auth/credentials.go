@@ -14,8 +14,8 @@ import (
 	"github.com/taubyte/tau/p2p/rpc"
 	"github.com/taubyte/tau/pkg/linkcreds"
 	"github.com/taubyte/tau/pkg/proto/codec"
-	authv2 "github.com/taubyte/tau/pkg/proto/gen/tau/auth/v2"
-	"github.com/taubyte/tau/pkg/proto/gen/tau/auth/v2/authv2connect"
+	authv1 "github.com/taubyte/tau/pkg/proto/gen/tau/auth/v1"
+	"github.com/taubyte/tau/pkg/proto/gen/tau/auth/v1/authv1connect"
 	"github.com/taubyte/tau/pkg/secrets"
 	"github.com/taubyte/tau/services/auth/orgs"
 	statsService "github.com/taubyte/tau/services/stats"
@@ -33,7 +33,7 @@ var ErrNoCredentials = orgs.ErrNoCredentials
 type links struct{ s *secrets.Secrets }
 
 func (l links) Keep(ctx context.Context, project, repository string, hookSecret []byte, deployKey string, at int64) error {
-	rec := &authv2.LinkCredentials{HookSecret: hookSecret, DeployKey: deployKey}
+	rec := &authv1.LinkCredentials{HookSecret: hookSecret, DeployKey: deployKey}
 	switch old, err := l.Read(ctx, project, repository); {
 	case errors.Is(err, ErrNoCredentials):
 	case err != nil:
@@ -55,7 +55,7 @@ func (l links) Drop(ctx context.Context, project, repository string) error {
 	return l.s.Delete(ctx, linkcreds.Name(project, repository))
 }
 
-func (l links) Read(ctx context.Context, project, repository string) (*authv2.LinkCredentials, error) {
+func (l links) Read(ctx context.Context, project, repository string) (*authv1.LinkCredentials, error) {
 	raw, err := l.s.Get(ctx, linkcreds.Name(project, repository))
 	if errors.Is(err, secrets.ErrNotFound) {
 		return nil, fmt.Errorf("%w: %s in %s", ErrNoCredentials, repository, project)
@@ -64,7 +64,7 @@ func (l links) Read(ctx context.Context, project, repository string) (*authv2.Li
 		return nil, err
 	}
 	defer clear(raw)
-	rec := new(authv2.LinkCredentials)
+	rec := new(authv1.LinkCredentials)
 	if err := codec.DecodeNonEmpty(raw, rec); err != nil {
 		return nil, err
 	}
@@ -87,7 +87,7 @@ type LinkCredentials struct {
 
 // linkClient is auth's LinkService, and what closes the stream to it.
 type linkClient struct {
-	authv2connect.LinkServiceClient
+	authv1connect.LinkServiceClient
 	conn *rpc.Client
 }
 
@@ -108,14 +108,14 @@ func dialLinks(h host.Host, id libp2ppeer.ID) (linkClient, error) {
 	if err != nil {
 		return linkClient{}, err
 	}
-	return linkClient{LinkServiceClient: authv2connect.NewLinkServiceClient(conn.HTTP(), conn.URL(), codec.Option()), conn: conn}, nil
+	return linkClient{LinkServiceClient: authv1connect.NewLinkServiceClient(conn.HTTP(), conn.URL(), codec.Option()), conn: conn}, nil
 }
 
 // Of is one link's credentials; ErrNoCredentials when auth keeps none.
-func (c *LinkCredentials) Of(ctx context.Context, project, repository string) (*authv2.LinkCredentials, error) {
-	var out *authv2.LinkCredentials
+func (c *LinkCredentials) Of(ctx context.Context, project, repository string) (*authv1.LinkCredentials, error) {
+	var out *authv1.LinkCredentials
 	err := c.reach.Do(ctx, func(api linkClient) error {
-		res, err := api.Credentials(ctx, connect.NewRequest(&authv2.CredentialsRequest{Project: project, Repository: repository}))
+		res, err := api.Credentials(ctx, connect.NewRequest(&authv1.CredentialsRequest{Project: project, Repository: repository}))
 		if err == nil {
 			out = res.Msg
 		}

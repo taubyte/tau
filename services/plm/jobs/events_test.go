@@ -11,62 +11,62 @@ import (
 	"github.com/taubyte/tau/p2p/peer/peertest"
 	pkgkvdb "github.com/taubyte/tau/pkg/kvdb"
 	kvdbmock "github.com/taubyte/tau/pkg/kvdb/mock"
-	plmv2 "github.com/taubyte/tau/pkg/proto/gen/tau/plm/v2"
+	plmv1 "github.com/taubyte/tau/pkg/proto/gen/tau/plm/v1"
 )
 
 // at numbers events in the order they are listed.
-func eventsAt(kinds ...func(*plmv2.JobEvent)) []*plmv2.JobEvent {
-	out := make([]*plmv2.JobEvent, 0, len(kinds))
+func eventsAt(kinds ...func(*plmv1.JobEvent)) []*plmv1.JobEvent {
+	out := make([]*plmv1.JobEvent, 0, len(kinds))
 	for i, kind := range kinds {
-		ev := &plmv2.JobEvent{At: int64(i+1) * int64(time.Second), Writer: "w"}
+		ev := &plmv1.JobEvent{At: int64(i+1) * int64(time.Second), Writer: "w"}
 		kind(ev)
 		out = append(out, ev)
 	}
 	return out
 }
 
-func created(env string) func(*plmv2.JobEvent) {
-	return func(ev *plmv2.JobEvent) {
-		ev.Kind = &plmv2.JobEvent_Created{Created: &plmv2.JobCreated{
+func created(env string) func(*plmv1.JobEvent) {
+	return func(ev *plmv1.JobEvent) {
+		ev.Kind = &plmv1.JobEvent_Created{Created: &plmv1.JobCreated{
 			RepositoryKey: "github.com/acme/pay", Ref: "refs/heads/main", CommitSha: "c0ffee",
 			ProjectId: "shop", Environment: env, CreatedAt: 1,
 		}}
 	}
 }
 
-func claimed(attempt uint32) func(*plmv2.JobEvent) {
-	return func(ev *plmv2.JobEvent) {
-		ev.Kind = &plmv2.JobEvent_Claimed{Claimed: &plmv2.JobClaimed{Attempt: attempt, Holder: "builder", ClaimedUntil: 99}}
+func claimed(attempt uint32) func(*plmv1.JobEvent) {
+	return func(ev *plmv1.JobEvent) {
+		ev.Kind = &plmv1.JobEvent_Claimed{Claimed: &plmv1.JobClaimed{Attempt: attempt, Holder: "builder", ClaimedUntil: 99}}
 	}
 }
 
-func settled(attempt uint32, status plmv2.JobStatus, reason string) func(*plmv2.JobEvent) {
-	return func(ev *plmv2.JobEvent) {
-		ev.Kind = &plmv2.JobEvent_Settled{Settled: &plmv2.JobSettled{
+func settled(attempt uint32, status plmv1.JobStatus, reason string) func(*plmv1.JobEvent) {
+	return func(ev *plmv1.JobEvent) {
+		ev.Kind = &plmv1.JobEvent_Settled{Settled: &plmv1.JobSettled{
 			Attempt: attempt, Status: status, Reason: reason, Log: "bafylog",
 			Assets: map[string]string{"prod/res": "bafyart"},
 		}}
 	}
 }
 
-func cancelled(ev *plmv2.JobEvent) {
-	ev.Kind = &plmv2.JobEvent_Cancelled{Cancelled: &plmv2.JobCancelled{Reason: "cancelled"}}
+func cancelled(ev *plmv1.JobEvent) {
+	ev.Kind = &plmv1.JobEvent_Cancelled{Cancelled: &plmv1.JobCancelled{Reason: "cancelled"}}
 }
 
-func retried(ev *plmv2.JobEvent) {
-	ev.Kind = &plmv2.JobEvent_Retried{Retried: &plmv2.JobRetried{}}
+func retried(ev *plmv1.JobEvent) {
+	ev.Kind = &plmv1.JobEvent_Retried{Retried: &plmv1.JobRetried{}}
 }
 
-func logged(attempt uint32) func(*plmv2.JobEvent) {
-	return func(ev *plmv2.JobEvent) {
-		ev.Kind = &plmv2.JobEvent_Logged{Logged: &plmv2.JobLogged{Attempt: attempt, Log: "bafylate"}}
+func logged(attempt uint32) func(*plmv1.JobEvent) {
+	return func(ev *plmv1.JobEvent) {
+		ev.Kind = &plmv1.JobEvent_Logged{Logged: &plmv1.JobLogged{Attempt: attempt, Log: "bafylate"}}
 	}
 }
 
 func TestAJobIsTheFoldOfItsEvents(t *testing.T) {
-	rec, found := fold("j", eventsAt(created("prod"), claimed(1), settled(1, plmv2.JobStatus_JobStatusSuccess, "")))
+	rec, found := fold("j", eventsAt(created("prod"), claimed(1), settled(1, plmv1.JobStatus_JobStatusSuccess, "")))
 	require.True(t, found)
-	require.Equal(t, plmv2.JobStatus_JobStatusSuccess, rec.status())
+	require.Equal(t, plmv1.JobStatus_JobStatusSuccess, rec.status())
 	require.Equal(t, uint32(1), rec.Attempt)
 	require.Equal(t, "prod", rec.Environment)
 	require.Equal(t, "github.com/acme/pay", rec.RepositoryKey)
@@ -82,12 +82,12 @@ func TestAJobIsTheFoldOfItsEvents(t *testing.T) {
 // THE FIRST TERMINAL EVENT OF AN ATTEMPT WINS, on every node that folds the same
 // events: a cancel before a settle ends the job and the settle is nothing.
 func TestTheFirstEndingOfAnAttemptWins(t *testing.T) {
-	rec, _ := fold("j", eventsAt(created("prod"), claimed(1), cancelled, settled(1, plmv2.JobStatus_JobStatusSuccess, "")))
-	require.Equal(t, plmv2.JobStatus_JobStatusCancelled, rec.status())
+	rec, _ := fold("j", eventsAt(created("prod"), claimed(1), cancelled, settled(1, plmv1.JobStatus_JobStatusSuccess, "")))
+	require.Equal(t, plmv1.JobStatus_JobStatusCancelled, rec.status())
 	require.Empty(t, rec.Assets, "a settle after the cancel built nothing that counts")
 
-	rec, _ = fold("j", eventsAt(created("prod"), claimed(1), settled(1, plmv2.JobStatus_JobStatusFailed, "boom"), cancelled))
-	require.Equal(t, plmv2.JobStatus_JobStatusFailed, rec.status(), "a cancel of an ended job is nothing")
+	rec, _ = fold("j", eventsAt(created("prod"), claimed(1), settled(1, plmv1.JobStatus_JobStatusFailed, "boom"), cancelled))
+	require.Equal(t, plmv1.JobStatus_JobStatusFailed, rec.status(), "a cancel of an ended job is nothing")
 	require.Equal(t, "boom", rec.Reason)
 }
 
@@ -95,15 +95,15 @@ func TestTheFirstEndingOfAnAttemptWins(t *testing.T) {
 // late settle is ignored once the next attempt is claimed.
 func TestARetryReopensAndAStaleAttemptCannotEndIt(t *testing.T) {
 	rec, _ := fold("j", eventsAt(
-		created("prod"), claimed(1), settled(1, plmv2.JobStatus_JobStatusFailed, "boom"),
-		retried, claimed(2), settled(1, plmv2.JobStatus_JobStatusSuccess, ""),
+		created("prod"), claimed(1), settled(1, plmv1.JobStatus_JobStatusFailed, "boom"),
+		retried, claimed(2), settled(1, plmv1.JobStatus_JobStatusSuccess, ""),
 	))
-	require.Equal(t, plmv2.JobStatus_JobStatusClaimed, rec.status())
+	require.Equal(t, plmv1.JobStatus_JobStatusClaimed, rec.status())
 	require.Equal(t, uint32(2), rec.Attempt)
 	require.Empty(t, rec.Reason, "a reopened job carries no old reason")
 
 	rec, _ = fold("j", eventsAt(created("prod"), claimed(1), retried))
-	require.Equal(t, plmv2.JobStatus_JobStatusClaimed, rec.status(), "a running job is not reopened")
+	require.Equal(t, plmv1.JobStatus_JobStatusClaimed, rec.status(), "a running job is not reopened")
 
 	// A CLAIM OF A HIGHER ATTEMPT TAKES A CLAIMED JOB, one of a lower does not.
 	rec, _ = fold("j", eventsAt(created("prod"), claimed(2), claimed(1)))
@@ -121,16 +121,16 @@ func TestWhatIsNotAJobYetIsNotFolded(t *testing.T) {
 
 	// A SETTLE WITH NO CREATED is a job whose record never reached its builder: it
 	// exists as that ending alone, so a caller can find it and retry it.
-	rec, found = fold("j", eventsAt(settled(1, plmv2.JobStatus_JobStatusFailed, "no record")))
+	rec, found = fold("j", eventsAt(settled(1, plmv1.JobStatus_JobStatusFailed, "no record")))
 	require.True(t, found)
-	require.Equal(t, plmv2.JobStatus_JobStatusFailed, rec.status())
+	require.Equal(t, plmv1.JobStatus_JobStatusFailed, rec.status())
 	require.Equal(t, "no record", rec.Reason)
 
 	// AND A CREATED THAT ARRIVES AFTER IT gives the job its push without reopening
 	// it, so a retry has something to build.
-	rec, found = fold("j", eventsAt(settled(1, plmv2.JobStatus_JobStatusFailed, "no record"), created("prod")))
+	rec, found = fold("j", eventsAt(settled(1, plmv1.JobStatus_JobStatusFailed, "no record"), created("prod")))
 	require.True(t, found)
-	require.Equal(t, plmv2.JobStatus_JobStatusFailed, rec.status())
+	require.Equal(t, plmv1.JobStatus_JobStatusFailed, rec.status())
 	require.Equal(t, "prod", rec.Environment)
 	require.Equal(t, "github.com/acme/pay", rec.RepositoryKey)
 
@@ -139,7 +139,7 @@ func TestWhatIsNotAJobYetIsNotFolded(t *testing.T) {
 	require.Equal(t, map[string]string{stamp(1): "bafylate"}, rec.Logs)
 
 	// And an event of a kind this build does not know changes nothing.
-	unknown := &plmv2.JobEvent{At: 9}
+	unknown := &plmv1.JobEvent{At: 9}
 	rec, _ = fold("j", append(eventsAt(created("prod")), unknown))
 	require.Equal(t, int64(1), rec.UpdatedAt)
 }
@@ -162,7 +162,7 @@ type besideRow struct {
 
 // appendEvent writes one event of id and the rows beside it as one delta, the way a
 // section's entry does.
-func appendEvent(ctx context.Context, j *journal, id string, ev *plmv2.JobEvent, rows ...besideRow) (int64, error) {
+func appendEvent(ctx context.Context, j *journal, id string, ev *plmv1.JobEvent, rows ...besideRow) (int64, error) {
 	ev.At, ev.Writer = j.at(), j.writer
 	raw, err := ev.MarshalVT()
 	if err != nil {
@@ -183,16 +183,16 @@ func appendEvent(ctx context.Context, j *journal, id string, ev *plmv2.JobEvent,
 	return ev.At, b.Commit()
 }
 
-func createdIn(project, environment string) *plmv2.JobEvent {
-	return &plmv2.JobEvent{Kind: &plmv2.JobEvent_Created{Created: &plmv2.JobCreated{ProjectId: project, Environment: environment}}}
+func createdIn(project, environment string) *plmv1.JobEvent {
+	return &plmv1.JobEvent{Kind: &plmv1.JobEvent_Created{Created: &plmv1.JobCreated{ProjectId: project, Environment: environment}}}
 }
 
-func claimedAt(attempt uint32) *plmv2.JobEvent {
-	return &plmv2.JobEvent{Kind: &plmv2.JobEvent_Claimed{Claimed: &plmv2.JobClaimed{Attempt: attempt}}}
+func claimedAt(attempt uint32) *plmv1.JobEvent {
+	return &plmv1.JobEvent{Kind: &plmv1.JobEvent_Claimed{Claimed: &plmv1.JobClaimed{Attempt: attempt}}}
 }
 
-func succeededAt(attempt uint32) *plmv2.JobEvent {
-	return &plmv2.JobEvent{Kind: &plmv2.JobEvent_Settled{Settled: &plmv2.JobSettled{Attempt: attempt, Status: plmv2.JobStatus_JobStatusSuccess}}}
+func succeededAt(attempt uint32) *plmv1.JobEvent {
+	return &plmv1.JobEvent{Kind: &plmv1.JobEvent_Settled{Settled: &plmv1.JobSettled{Attempt: attempt, Status: plmv1.JobStatus_JobStatusSuccess}}}
 }
 
 // success is one job's successful build: what it built and from which commit.
@@ -231,7 +231,7 @@ func TestAJournalAppendsAndFoldsBack(t *testing.T) {
 			rec, found, err := j.read(ctx, "job")
 			require.NoError(t, err)
 			require.True(t, found)
-			require.Equal(t, plmv2.JobStatus_JobStatusClaimed, rec.status())
+			require.Equal(t, plmv1.JobStatus_JobStatusClaimed, rec.status())
 			require.Equal(t, map[string]bool{eventName(first, "builder"): true, eventName(second, "builder"): true}, rec.seen,
 				"the fold says which events it read, and that both applied")
 
@@ -279,7 +279,7 @@ func TestAJournalAppendsAndFoldsBack(t *testing.T) {
 			require.NoError(t, err)
 			_, err = appendEvent(ctx, j, "lost", claimedAt(1))
 			require.NoError(t, err)
-			_, err = appendEvent(ctx, j, "lost", &plmv2.JobEvent{Kind: &plmv2.JobEvent_Cancelled{Cancelled: &plmv2.JobCancelled{}}})
+			_, err = appendEvent(ctx, j, "lost", &plmv1.JobEvent{Kind: &plmv1.JobEvent_Cancelled{Cancelled: &plmv1.JobCancelled{}}})
 			require.NoError(t, err)
 			succeed("lost", "bafylost", "sha-lost")
 

@@ -13,7 +13,7 @@ import (
 
 	"github.com/taubyte/tau/pkg/genesis"
 	"github.com/taubyte/tau/pkg/proto/codec"
-	keyringv2 "github.com/taubyte/tau/pkg/proto/gen/tau/keyring/v2"
+	keyringv1 "github.com/taubyte/tau/pkg/proto/gen/tau/keyring/v1"
 	"github.com/taubyte/tau/services/keyring"
 )
 
@@ -24,11 +24,11 @@ func newGenesisKey(t *testing.T) string {
 	return key
 }
 
-func sealedAs(t *testing.T, store Store, name string) *keyringv2.Sealed {
+func sealedAs(t *testing.T, store Store, name string) *keyringv1.Sealed {
 	t.Helper()
 	raw, err := store.Get(t.Context(), name)
 	require.NoError(t, err)
-	sealed := new(keyringv2.Sealed)
+	sealed := new(keyringv1.Sealed)
 	require.NoError(t, codec.DecodeNonEmpty(raw, sealed))
 	return sealed
 }
@@ -173,6 +173,6 @@ func TestAGenesisSealedSecretNeedsANodeHoldingThatGenesisRing(t *testing.T) {
 }
 
 // openGenesisKey opens the key a genesis-sealed secret carries, nothing hot.
-func (s *Secrets) openGenesisKey(ctx context.Context, sealed *keyringv2.Sealed) ([]byte, error) {
-	return s.kr.openGenesis(ctx, &keyringv2.StoredKey{Ref: sealed.GetKey(), Ring: sealed.GetRing(), R: sealed.GetGenesisR(), Encrypted: sealed.GetGenesisKey()})
+func (s *Secrets) openGenesisKey(ctx context.Context, sealed *keyringv1.Sealed) ([]byte, error) {
+	return s.kr.openGenesis(ctx, &keyringv1.StoredKey{Ref: sealed.GetKey(), Ring: sealed.GetRing(), R: sealed.GetGenesisR(), Encrypted: sealed.GetGenesisKey()})
 }

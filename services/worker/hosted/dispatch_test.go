@@ -14,7 +14,7 @@ import (
 	taupeer "github.com/taubyte/tau/p2p/peer"
 	"github.com/taubyte/tau/p2p/peer/peertest"
 	"github.com/taubyte/tau/pkg/invoke"
-	pkgregister "github.com/taubyte/tau/pkg/register"
+	"github.com/taubyte/tau/services/manifests"
 	"github.com/taubyte/tau/services/worker/placement"
 )
 
@@ -111,10 +111,10 @@ func depth(t *testing.T, n *node) (ready, claimed int) {
 func consuming(t *testing.T, mn *taupeer.Mocknet, answers *answering, compiled []byte) (*node, *dispatcher) {
 	t.Helper()
 
-	n, _, _ := makeNode(t, mn, Config{Services: []string{Register, Worker, Stats, Primitives}},
+	n, _, _ := makeNode(t, mn, Config{Services: []string{Manifests, Worker, Stats, Primitives}},
 		WithRuntimes(answers), prebuilt())
 
-	_, err := n.Register().Local().Publish(t.Context(), pkgregister.Publication{
+	_, err := n.Manifests().Local().Publish(t.Context(), manifests.Publication{
 		Project: "shop", Environment: "prod", Revision: 1, Compiled: compiled,
 	})
 	require.NoError(t, err)
@@ -250,10 +250,10 @@ func TestAnInvocationThatErrorsIsNotAnAcknowledgement(t *testing.T) {
 func TestANodeDrainsOnlyWhatItHolds(t *testing.T) {
 	mn := peertest.Net(t)
 	answers := &answering{name: "wasm", status: 200}
-	n, _, _ := makeNode(t, mn, Config{Services: []string{Register, Worker, Stats}},
+	n, _, _ := makeNode(t, mn, Config{Services: []string{Manifests, Worker, Stats}},
 		WithRuntimes(answers), prebuilt())
 
-	_, err := n.Register().Local().Publish(t.Context(), pkgregister.Publication{
+	_, err := n.Manifests().Local().Publish(t.Context(), manifests.Publication{
 		Project: "shop", Environment: "prod", Revision: 1, Compiled: withConsumer(consumer{Attempts: 5}),
 	})
 	require.NoError(t, err)
@@ -310,7 +310,7 @@ func TestNoDeclaredConcurrencyIsOneAtATime(t *testing.T) {
 func TestTheClaimLoopStopsWhenTheNodeCloses(t *testing.T) {
 	mn := peertest.Net(t)
 	answers := &answering{name: "wasm", status: 200}
-	n, _, _ := makeNode(t, mn, Config{Services: []string{Register, Worker, Stats}},
+	n, _, _ := makeNode(t, mn, Config{Services: []string{Manifests, Worker, Stats}},
 		WithRuntimes(answers), prebuilt())
 
 	require.NotNil(t, n.dispatchDone, "a node with a worker and raft runs one")

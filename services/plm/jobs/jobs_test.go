@@ -11,7 +11,7 @@ import (
 	"connectrpc.com/connect"
 	"github.com/stretchr/testify/require"
 
-	plmv2 "github.com/taubyte/tau/pkg/proto/gen/tau/plm/v2"
+	plmv1 "github.com/taubyte/tau/pkg/proto/gen/tau/plm/v1"
 	"github.com/taubyte/tau/services/plm/run"
 )
 
@@ -45,7 +45,7 @@ func TestEveryJobRPCIsLeaderOnly(t *testing.T) {
 	require.Equal(t, connect.CodeUnavailable, connect.CodeOf(h.cancel(id)))
 	require.Equal(t, connect.CodeUnavailable, connect.CodeOf(h.retry(id)))
 	require.Equal(t, connect.CodeUnavailable,
-		connect.CodeOf(h.list("p", func(*plmv2.JobRef) error { return nil })))
+		connect.CodeOf(h.list("p", func(*plmv1.JobRef) error { return nil })))
 }
 
 func TestGetCarriesTheCidsOfEveryAttemptAndResource(t *testing.T) {
@@ -62,7 +62,7 @@ func TestGetCarriesTheCidsOfEveryAttemptAndResource(t *testing.T) {
 	require.NoError(t, err)
 
 	require.Equal(t, id, job.GetId())
-	require.Equal(t, plmv2.JobStatus_JobStatusOpen, job.GetStatus())
+	require.Equal(t, plmv1.JobStatus_JobStatusOpen, job.GetStatus())
 	require.Equal(t, testRepo, job.GetRepositoryKey())
 	require.Equal(t, testRef, job.GetRef())
 	require.Equal(t, testCommit, job.GetCommitSha())
@@ -111,7 +111,7 @@ func TestListStreamsAProjectsJobIDs(t *testing.T) {
 	}
 
 	var got []string
-	require.NoError(t, h.list(project, func(ref *plmv2.JobRef) error {
+	require.NoError(t, h.list(project, func(ref *plmv1.JobRef) error {
 		got = append(got, ref.GetId())
 		return nil
 	}))
@@ -122,7 +122,7 @@ func TestListStreamsAProjectsJobIDs(t *testing.T) {
 	}
 
 	// Another project's listing is empty rather than everybody's.
-	require.NoError(t, h.list("someone-else", func(*plmv2.JobRef) error {
+	require.NoError(t, h.list("someone-else", func(*plmv1.JobRef) error {
 		t.Fatal("a project must only list its own jobs")
 		return nil
 	}))
@@ -133,10 +133,10 @@ func TestListRefusesAnEmptyProjectAndPropagatesASendFailure(t *testing.T) {
 	h.planned(t, testRef, testCommit)
 
 	require.Equal(t, connect.CodeInvalidArgument,
-		connect.CodeOf(h.list("", func(*plmv2.JobRef) error { return nil })))
+		connect.CodeOf(h.list("", func(*plmv1.JobRef) error { return nil })))
 
 	sendErr := errors.New("client went away")
-	require.ErrorIs(t, h.list("project-of-"+testRepo, func(*plmv2.JobRef) error { return sendErr }), sendErr)
+	require.ErrorIs(t, h.list("project-of-"+testRepo, func(*plmv1.JobRef) error { return sendErr }), sendErr)
 }
 
 func TestListReportsAProjectRowItCannotDecode(t *testing.T) {
@@ -144,7 +144,7 @@ func TestListReportsAProjectRowItCannotDecode(t *testing.T) {
 	h.records.put(t, projectRows("p")+"!!!", nil)
 
 	require.Equal(t, connect.CodeInternal,
-		connect.CodeOf(h.list("p", func(*plmv2.JobRef) error { return nil })))
+		connect.CodeOf(h.list("p", func(*plmv1.JobRef) error { return nil })))
 }
 
 func TestCancelEndsTheJobAndTakesTheItemOutOfTheQueue(t *testing.T) {
@@ -152,7 +152,7 @@ func TestCancelEndsTheJobAndTakesTheItemOutOfTheQueue(t *testing.T) {
 	id := h.planned(t, testRef, testCommit)
 
 	require.NoError(t, h.cancel(id))
-	require.Equal(t, plmv2.JobStatus_JobStatusCancelled, h.status(t, id))
+	require.Equal(t, plmv1.JobStatus_JobStatusCancelled, h.status(t, id))
 	require.Empty(t, h.open(t, testRepo), "a finished job is not open")
 	require.Len(t, h.terminal(t, id), 1)
 
@@ -180,9 +180,9 @@ func TestACancelledJobLeavesNoWorkBehindItInTheQueue(t *testing.T) {
 		require.Equal(t, 1, ready, "only the job somebody still wants built is queued")
 
 		require.True(t, h.mustStep(t))
-		require.Equal(t, plmv2.JobStatus_JobStatusSuccess, h.status(t, live),
+		require.Equal(t, plmv1.JobStatus_JobStatusSuccess, h.status(t, live),
 			"a cancelled job must not spend the cycle the live one needed")
-		require.Equal(t, plmv2.JobStatus_JobStatusCancelled, h.status(t, cancelled))
+		require.Equal(t, plmv1.JobStatus_JobStatusCancelled, h.status(t, cancelled))
 		require.Len(t, h.builder.seen(), 1)
 	})
 
@@ -210,8 +210,8 @@ func TestCancellingACancelledJobIsTheOutcomeTheCallerAskedFor(t *testing.T) {
 }
 
 func TestCancellingAFinishedJobIsAFailedPrecondition(t *testing.T) {
-	for _, status := range []plmv2.JobStatus{
-		plmv2.JobStatus_JobStatusSuccess, plmv2.JobStatus_JobStatusFailed,
+	for _, status := range []plmv1.JobStatus{
+		plmv1.JobStatus_JobStatusSuccess, plmv1.JobStatus_JobStatusFailed,
 	} {
 		t.Run(status.String(), func(t *testing.T) {
 			h := newHarness(t)
@@ -232,7 +232,7 @@ func TestCancellingAJobWhoseItemIsAlreadyGoneIsNotAnError(t *testing.T) {
 	require.NoError(t, h.work.Ack(d))
 
 	require.NoError(t, h.cancel(id))
-	require.Equal(t, plmv2.JobStatus_JobStatusCancelled, h.status(t, id))
+	require.Equal(t, plmv1.JobStatus_JobStatusCancelled, h.status(t, id))
 }
 
 func TestCancelReportsAWithdrawalThatFailedAndTheNextCancelFinishesIt(t *testing.T) {
@@ -243,7 +243,7 @@ func TestCancelReportsAWithdrawalThatFailedAndTheNextCancelFinishesIt(t *testing
 	h.store.failBatches(errors.New("log is full"))
 	require.Equal(t, connect.CodeUnavailable, connect.CodeOf(h.cancel(id)))
 
-	require.Equal(t, plmv2.JobStatus_JobStatusCancelled, h.status(t, id),
+	require.Equal(t, plmv1.JobStatus_JobStatusCancelled, h.status(t, id),
 		"the event is what cancels the job, and it landed")
 	ready, _ := depthOf(t, h.work)
 	require.Equal(t, 1, ready, "the item the entry did not remove is still there")
@@ -271,7 +271,7 @@ func TestRetryOnANonTerminalJobIsRefusedRatherThanSilentlyIgnored(t *testing.T) 
 	require.Equal(t, connect.CodeFailedPrecondition, connect.CodeOf(h.retry(id)))
 
 	rec := h.mustRecord(t, id)
-	rec.Status = int32(plmv2.JobStatus_JobStatusClaimed)
+	rec.Status = int32(plmv1.JobStatus_JobStatusClaimed)
 	rec.Attempt = 1
 	h.plantRecord(t, rec)
 
@@ -287,7 +287,7 @@ func TestRetryReopensAndReQueuesWithoutLosingHistory(t *testing.T) {
 	rec.Logs = map[string]string{stamp(1): "cid-log-1"}
 	h.plantRecord(t, rec)
 
-	require.NoError(t, h.finishNow(t, id, plmv2.JobStatus_JobStatusFailed, "it broke"))
+	require.NoError(t, h.finishNow(t, id, plmv1.JobStatus_JobStatusFailed, "it broke"))
 
 	d, err := h.work.Claim()
 	require.NoError(t, err)
@@ -296,7 +296,7 @@ func TestRetryReopensAndReQueuesWithoutLosingHistory(t *testing.T) {
 	require.NoError(t, h.retry(id))
 
 	reopened := h.mustRecord(t, id)
-	require.Equal(t, plmv2.JobStatus_JobStatusOpen, reopened.status())
+	require.Equal(t, plmv1.JobStatus_JobStatusOpen, reopened.status())
 	require.Equal(t, uint32(2), reopened.Attempt,
 		"the counter keeps going up, it does not reset: the failure ended a second attempt")
 	require.Empty(t, reopened.Reason)
@@ -314,7 +314,7 @@ func TestRetryReopensAndReQueuesWithoutLosingHistory(t *testing.T) {
 func TestRetryReportsAStoreThatRefusedTheWrite(t *testing.T) {
 	h := newHarness(t)
 	id := h.planned(t, testRef, testCommit)
-	require.NoError(t, h.finishNow(t, id, plmv2.JobStatus_JobStatusFailed, "x"))
+	require.NoError(t, h.finishNow(t, id, plmv1.JobStatus_JobStatusFailed, "x"))
 
 	h.records.failBatches(errors.New("the store is full"))
 	require.Equal(t, connect.CodeUnavailable, connect.CodeOf(h.retry(id)))
@@ -334,7 +334,7 @@ func TestACorruptEventIsInternalOnEveryRead(t *testing.T) {
 func TestRetryReportsAPushThatFailsAfterTheJobWasReopened(t *testing.T) {
 	h := newHarness(t)
 	id := h.planned(t, testRef, testCommit)
-	require.NoError(t, h.finishNow(t, id, plmv2.JobStatus_JobStatusFailed, "x"))
+	require.NoError(t, h.finishNow(t, id, plmv1.JobStatus_JobStatusFailed, "x"))
 
 	d, err := h.work.Claim()
 	require.NoError(t, err)
@@ -349,7 +349,7 @@ func TestRetryRemovesTheRetentionRowItActuallyWrote(t *testing.T) {
 	id := h.planned(t, testRef, testCommit)
 
 	h.clock.advance(5 * time.Minute)
-	require.NoError(t, h.finishNow(t, id, plmv2.JobStatus_JobStatusFailed, "x"))
+	require.NoError(t, h.finishNow(t, id, plmv1.JobStatus_JobStatusFailed, "x"))
 
 	rec := h.mustRecord(t, id)
 	require.NotEqual(t, rec.CreatedAt, rec.UpdatedAt, "a build that took no time proves nothing here")
@@ -432,7 +432,7 @@ func TestAFailedBuildDoesNotMoveWhatADeploymentRuns(t *testing.T) {
 	require.True(t, h.mustStep(t))
 
 	record := h.mustRecord(t, id)
-	require.Equal(t, plmv2.JobStatus_JobStatusFailed, record.status())
+	require.Equal(t, plmv1.JobStatus_JobStatusFailed, record.status())
 	require.NotEmpty(t, record.Assets, "what the failed run produced is still on the record")
 
 	_, err := h.built(t, record.ProjectID, "prod", "website/home")

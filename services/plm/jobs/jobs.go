@@ -11,14 +11,14 @@ import (
 
 	"github.com/libp2p/go-libp2p/core/peer"
 
-	plmv2 "github.com/taubyte/tau/pkg/proto/gen/tau/plm/v2"
+	plmv1 "github.com/taubyte/tau/pkg/proto/gen/tau/plm/v1"
 )
 
 // jobHandler is the connect adapter for JobService: each method authorizes, leads
 // and delegates to a plain method below.
 type jobHandler struct{ s *server }
 
-func (h *jobHandler) Get(ctx context.Context, req *connect.Request[plmv2.JobRef]) (*connect.Response[plmv2.Job], error) {
+func (h *jobHandler) Get(ctx context.Context, req *connect.Request[plmv1.JobRef]) (*connect.Response[plmv1.Job], error) {
 	if err := h.s.allow(ctx, ActRead, req.Msg.GetId()); err != nil {
 		return nil, err
 	}
@@ -29,37 +29,37 @@ func (h *jobHandler) Get(ctx context.Context, req *connect.Request[plmv2.JobRef]
 	return connect.NewResponse(job), nil
 }
 
-func (h *jobHandler) List(ctx context.Context, req *connect.Request[plmv2.ProjectRef], stream *connect.ServerStream[plmv2.JobRef]) error {
+func (h *jobHandler) List(ctx context.Context, req *connect.Request[plmv1.ProjectRef], stream *connect.ServerStream[plmv1.JobRef]) error {
 	if err := h.s.allow(ctx, ActRead, req.Msg.GetId()); err != nil {
 		return err
 	}
 	return h.s.list(req.Msg.GetId(), stream.Send)
 }
 
-func (h *jobHandler) Cancel(ctx context.Context, req *connect.Request[plmv2.JobRef]) (*connect.Response[plmv2.Empty], error) {
+func (h *jobHandler) Cancel(ctx context.Context, req *connect.Request[plmv1.JobRef]) (*connect.Response[plmv1.Empty], error) {
 	if err := h.s.allow(ctx, ActCancel, req.Msg.GetId()); err != nil {
 		return nil, err
 	}
 	if err := h.s.cancel(req.Msg.GetId()); err != nil {
 		return nil, err
 	}
-	return connect.NewResponse(&plmv2.Empty{}), nil
+	return connect.NewResponse(&plmv1.Empty{}), nil
 }
 
-func (h *jobHandler) Retry(ctx context.Context, req *connect.Request[plmv2.JobRef]) (*connect.Response[plmv2.Empty], error) {
+func (h *jobHandler) Retry(ctx context.Context, req *connect.Request[plmv1.JobRef]) (*connect.Response[plmv1.Empty], error) {
 	if err := h.s.allow(ctx, ActRetry, req.Msg.GetId()); err != nil {
 		return nil, err
 	}
 	if err := h.s.retry(req.Msg.GetId()); err != nil {
 		return nil, err
 	}
-	return connect.NewResponse(&plmv2.Empty{}), nil
+	return connect.NewResponse(&plmv1.Empty{}), nil
 }
 
 // job assembles one Job in one read; the record carries its logs' and assets'
 // cids. The one record read deciding no write, so it takes no section. The maps
 // are copied out so the caller's message shares no map with the decoded record.
-func (s *server) job(id string) (*plmv2.Job, error) {
+func (s *server) job(id string) (*plmv1.Job, error) {
 	if err := requireJobID(id); err != nil {
 		return nil, err
 	}
@@ -78,8 +78,8 @@ func (s *server) job(id string) (*plmv2.Job, error) {
 }
 
 // jobOf is a job as the wire carries it.
-func jobOf(rec jobRecord) *plmv2.Job {
-	return &plmv2.Job{
+func jobOf(rec jobRecord) *plmv1.Job {
+	return &plmv1.Job{
 		Id:            rec.ID,
 		Status:        rec.status(),
 		RepositoryKey: rec.RepositoryKey,
@@ -98,7 +98,7 @@ func jobOf(rec jobRecord) *plmv2.Job {
 // list streams the ids of a project's jobs, unbounded and unpaginated, handing
 // each to emit as it is found. emit is a closure because connect.ServerStream has
 // no exported constructor.
-func (s *server) list(projectID string, emit func(*plmv2.JobRef) error) error {
+func (s *server) list(projectID string, emit func(*plmv1.JobRef) error) error {
 	if projectID == "" {
 		return errInvalidArgument("project id is required")
 	}
@@ -118,7 +118,7 @@ func (s *server) list(projectID string, emit func(*plmv2.JobRef) error) error {
 		if err != nil {
 			return errInternal("%v", err)
 		}
-		if err := emit(&plmv2.JobRef{Id: id}); err != nil {
+		if err := emit(&plmv1.JobRef{Id: id}); err != nil {
 			return err
 		}
 	}
@@ -141,7 +141,7 @@ func (s *server) cancel(id string) error {
 			return errNotFound("no job %s", id)
 		}
 		rec := j.rec()
-		if rec.status() == plmv2.JobStatus_JobStatusCancelled {
+		if rec.status() == plmv1.JobStatus_JobStatusCancelled {
 			// Cancelling a cancelled job succeeds, and finishes off a withdrawal whose entry
 			// did not land.
 			return j.withdraw()
@@ -153,7 +153,7 @@ func (s *server) cancel(id string) error {
 		// Record first, withdrawal second (the queue does its own Batch). A crash between
 		// leaves a cancelled job with an item, which the next claim drops; the other
 		// order would leave an open job reconcile pushes back.
-		if err := j.finish(plmv2.JobStatus_JobStatusCancelled, "cancelled"); err != nil {
+		if err := j.finish(plmv1.JobStatus_JobStatusCancelled, "cancelled"); err != nil {
 			return err
 		}
 		if err := j.withdraw(); err != nil {
@@ -196,12 +196,12 @@ func (s *server) retry(id string) error {
 	})
 }
 
-func (h *jobHandler) Artifact(ctx context.Context, req *connect.Request[plmv2.ArtifactRequest]) (*connect.Response[plmv2.Built], error) {
+func (h *jobHandler) Artifact(ctx context.Context, req *connect.Request[plmv1.ArtifactRequest]) (*connect.Response[plmv1.Built], error) {
 	cid, err := h.s.artifact(ctx, req.Msg.GetProject(), req.Msg.GetEnvironment(), req.Msg.GetResource())
 	if err != nil {
 		return nil, err
 	}
-	return connect.NewResponse(&plmv2.Built{Cid: cid}), nil
+	return connect.NewResponse(&plmv1.Built{Cid: cid}), nil
 }
 
 // artifact reads what one resource of one deployment runs, authorized on the
@@ -234,7 +234,7 @@ func (s *server) Built(project, environment, resource string) (string, error) {
 	return Live(ctx, s.records, project, environment, resource)
 }
 
-func (h *jobHandler) Follow(ctx context.Context, req *connect.Request[plmv2.FollowRequest], stream *connect.ServerStream[plmv2.Job_Event]) error {
+func (h *jobHandler) Follow(ctx context.Context, req *connect.Request[plmv1.FollowRequest], stream *connect.ServerStream[plmv1.Job_Event]) error {
 	if err := h.s.allow(ctx, ActRead, req.Msg.GetJobId()); err != nil {
 		return err
 	}
@@ -247,7 +247,7 @@ func (h *jobHandler) Follow(ctx context.Context, req *connect.Request[plmv2.Foll
 // each run went to, and the follow is proxied there. A run to come says the job is
 // queued and waits, read again each RecordReadInterval, for the record to name its
 // builder or for the job to end without it. A snapshot does not wait.
-func (s *server) follow(ctx context.Context, req *plmv2.FollowRequest, send func(*plmv2.Job_Event) error) error {
+func (s *server) follow(ctx context.Context, req *plmv1.FollowRequest, send func(*plmv1.Job_Event) error) error {
 	jobID, offset := req.GetJobId(), req.GetOffset()
 	if err := requireJobID(jobID); err != nil {
 		return err
@@ -282,13 +282,13 @@ func (s *server) follow(ctx context.Context, req *plmv2.FollowRequest, send func
 			}
 			// THE BUILDER HOLDS NO SUCH LOG: it let go of an ended run, or has not opened
 			// this one yet. Only the second is waited for.
-			if rec.status() != plmv2.JobStatus_JobStatusClaimed {
+			if rec.status() != plmv1.JobStatus_JobStatusClaimed {
 				return ended(jobID, attempt, rec)
 			}
 		}
 		if !queued {
 			queued = true
-			ev := &plmv2.Job_Event{At: s.now().UnixNano(), Kind: &plmv2.Job_Event_Status{Status: plmv2.JobStatus_JobStatusOpen}, Offset: offset}
+			ev := &plmv1.Job_Event{At: s.now().UnixNano(), Kind: &plmv1.Job_Event_Status{Status: plmv1.JobStatus_JobStatusOpen}, Offset: offset}
 			if err := send(ev); err != nil {
 				return err
 			}
@@ -312,7 +312,7 @@ func ended(jobID string, attempt uint32, rec jobRecord) error {
 }
 
 // proxy is a follow read from the builder holding the run, event by event.
-func (s *server) proxy(ctx context.Context, builder string, req *plmv2.FollowRequest, send func(*plmv2.Job_Event) error) error {
+func (s *server) proxy(ctx context.Context, builder string, req *plmv1.FollowRequest, send func(*plmv1.Job_Event) error) error {
 	id, err := peer.Decode(builder)
 	if err != nil {
 		return errInternal("build: job %s names builder %q: %v", req.GetJobId(), builder, err)

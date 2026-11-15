@@ -13,7 +13,7 @@ import (
 	"connectrpc.com/connect"
 	"github.com/stretchr/testify/require"
 
-	plmv2 "github.com/taubyte/tau/pkg/proto/gen/tau/plm/v2"
+	plmv1 "github.com/taubyte/tau/pkg/proto/gen/tau/plm/v1"
 	"github.com/taubyte/tau/services/auth/projects"
 )
 
@@ -135,11 +135,11 @@ func TestAMutationIsAuthorizedBeforeItHappens(t *testing.T) {
 
 func TestAnUnknownJobAndADeniedOneAreTheSameAnswer(t *testing.T) {
 	h := newHarness(t, Config{})
-	h.jobs.get = func(id string) (*plmv2.Job, error) {
+	h.jobs.get = func(id string) (*plmv1.Job, error) {
 		if id == "unknown" {
 			return nil, connect.NewError(connect.CodeNotFound, errors.New("no job"))
 		}
-		return &plmv2.Job{Id: id, RepositoryKey: "github.com/someone/else"}, nil
+		return &plmv1.Job{Id: id, RepositoryKey: "github.com/someone/else"}, nil
 	}
 
 	unknown := h.do(t, authed(http.MethodGet, "/job/unknown", testToken))
@@ -152,7 +152,7 @@ func TestAnUnknownJobAndADeniedOneAreTheSameAnswer(t *testing.T) {
 
 func TestAnIdTheBackendCouldNotHaveMintedIsABadRequest(t *testing.T) {
 	h := newHarness(t, Config{})
-	h.jobs.get = func(id string) (*plmv2.Job, error) {
+	h.jobs.get = func(id string) (*plmv1.Job, error) {
 		return nil, connect.NewError(connect.CodeInvalidArgument, fmt.Errorf("%q is not a job id", id))
 	}
 
@@ -165,7 +165,7 @@ func TestAnOversizedIdNeverReachesTheBackend(t *testing.T) {
 		t.Run(path, func(t *testing.T) {
 			h := newHarness(t, Config{})
 			reached := false
-			h.jobs.get = func(string) (*plmv2.Job, error) { reached = true; return nil, nil }
+			h.jobs.get = func(string) (*plmv1.Job, error) { reached = true; return nil, nil }
 			h.jobs.list = func(string, func(string) error) error { reached = true; return nil }
 			h.projects.role = func(string, string) (projects.Role, error) { reached = true; return projects.RoleOwner, nil }
 
@@ -185,7 +185,7 @@ func TestNoJobRouteSpendsTheCloudOnceForEveryRequest(t *testing.T) {
 	const flood = 1000
 
 	countGets := func(h *harness, n *int) {
-		h.jobs.get = func(string) (*plmv2.Job, error) {
+		h.jobs.get = func(string) (*plmv1.Job, error) {
 			*n++
 			return nil, connect.NewError(connect.CodeNotFound, errors.New("no job"))
 		}

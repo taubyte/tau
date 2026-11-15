@@ -10,19 +10,19 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/taubyte/tau/p2p/discovery"
-	authv2 "github.com/taubyte/tau/pkg/proto/gen/tau/auth/v2"
-	"github.com/taubyte/tau/pkg/proto/gen/tau/auth/v2/authv2connect"
+	authv1 "github.com/taubyte/tau/pkg/proto/gen/tau/auth/v1"
+	"github.com/taubyte/tau/pkg/proto/gen/tau/auth/v1/authv1connect"
 )
 
 type fakeIdentity struct {
-	authv2connect.UnimplementedIdentityServiceHandler
+	authv1connect.UnimplementedIdentityServiceHandler
 }
 
-func (fakeIdentity) Verify(_ context.Context, req *connect.Request[authv2.VerifyRequest]) (*connect.Response[authv2.Principal], error) {
+func (fakeIdentity) Verify(_ context.Context, req *connect.Request[authv1.VerifyRequest]) (*connect.Response[authv1.Principal], error) {
 	if req.Msg.GetToken() != "tok" {
 		return nil, connect.NewError(connect.CodeUnauthenticated, errors.New("revoked"))
 	}
-	return connect.NewResponse(&authv2.Principal{User: &authv2.User{Id: "user-1"}}), nil
+	return connect.NewResponse(&authv1.Principal{User: &authv1.User{Id: "user-1"}}), nil
 }
 
 func TestIdentitiesCarriesAuthsAnswer(t *testing.T) {
@@ -30,7 +30,7 @@ func TestIdentitiesCarriesAuthsAnswer(t *testing.T) {
 	caller := newHost(t, mn)
 	server := newHost(t, mn)
 	mux := http.NewServeMux()
-	mux.Handle(authv2connect.NewIdentityServiceHandler(fakeIdentity{}))
+	mux.Handle(authv1connect.NewIdentityServiceHandler(fakeIdentity{}))
 	serve(t, server, AuthProtocol, mux)
 
 	p, err := NewPool(caller, discovery.Static(server.ID()), AuthProtocol, 2)

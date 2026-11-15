@@ -16,8 +16,8 @@ import (
 	"github.com/taubyte/tau/p2p/rpc"
 	"github.com/taubyte/tau/pkg/invoke"
 	wasmtier "github.com/taubyte/tau/pkg/invoke/wasm"
-	primitivesv2 "github.com/taubyte/tau/pkg/proto/gen/tau/primitives/v2"
-	"github.com/taubyte/tau/pkg/proto/gen/tau/primitives/v2/primitivesv2connect"
+	primitivesv1 "github.com/taubyte/tau/pkg/proto/gen/tau/primitives/v1"
+	"github.com/taubyte/tau/pkg/proto/gen/tau/primitives/v1/primitivesv1connect"
 )
 
 // Every refusal travels a real stream, since an in-process encode-decode would find
@@ -26,7 +26,7 @@ import (
 // refusingService answers every QueueSend with whatever refusal the case is
 // about, encoded the way a handler encodes one.
 type refusingService struct {
-	primitivesv2connect.UnimplementedPrimitivesServiceHandler
+	primitivesv1connect.UnimplementedPrimitivesServiceHandler
 
 	mu  sync.Mutex
 	err error
@@ -38,7 +38,7 @@ func (r *refusingService) refuse(err error) {
 	r.err = err
 }
 
-func (r *refusingService) QueueSend(context.Context, *connect.Request[primitivesv2.QueueSendRequest]) (*connect.Response[primitivesv2.Empty], error) {
+func (r *refusingService) QueueSend(context.Context, *connect.Request[primitivesv1.QueueSendRequest]) (*connect.Response[primitivesv1.Empty], error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	return nil, wire(r.err)
@@ -63,7 +63,7 @@ func refusing(t *testing.T) (*Client, *refusingService) {
 
 	svc := &refusingService{}
 	mux := http.NewServeMux()
-	mux.Handle(primitivesv2connect.NewPrimitivesServiceHandler(svc))
+	mux.Handle(primitivesv1connect.NewPrimitivesServiceHandler(svc))
 
 	listener, err := rpc.Listen(t.Context(), server, Protocol, mux)
 	require.NoError(t, err)

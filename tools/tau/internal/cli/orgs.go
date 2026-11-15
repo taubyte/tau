@@ -7,7 +7,7 @@ import (
 	"connectrpc.com/connect"
 	"github.com/spf13/cobra"
 
-	authv2 "github.com/taubyte/tau/pkg/proto/gen/tau/auth/v2"
+	authv1 "github.com/taubyte/tau/pkg/proto/gen/tau/auth/v1"
 )
 
 // orgs.go is where people work together (D53, D81, D85): orgs and their spaces,
@@ -17,17 +17,17 @@ import (
 
 var orgRoles = []string{"", "viewer", "contributor", "admin", "owner"}
 
-func orgRoleName(r authv2.OrgRole) string {
+func orgRoleName(r authv1.OrgRole) string {
 	if int(r) < len(orgRoles) {
 		return orgRoles[r]
 	}
 	return ""
 }
 
-func parseOrgRole(s string) (authv2.OrgRole, error) {
+func parseOrgRole(s string) (authv1.OrgRole, error) {
 	for i, n := range orgRoles {
 		if i > 0 && n == s {
-			return authv2.OrgRole(i), nil
+			return authv1.OrgRole(i), nil
 		}
 	}
 	return 0, fmt.Errorf("a role is viewer, contributor, admin or owner, not %q", s)
@@ -64,11 +64,11 @@ type invitationJSON struct {
 	By       string `json:"invited_by"`
 }
 
-func memberOut(m *authv2.Membership) memberJSON {
+func memberOut(m *authv1.Membership) memberJSON {
 	return memberJSON{Org: m.GetOrg(), Space: m.GetSpace(), User: m.GetUser(), Username: m.GetUsername(), Role: orgRoleName(m.GetRole())}
 }
 
-func invitationOut(in *authv2.Invitation) invitationJSON {
+func invitationOut(in *authv1.Invitation) invitationJSON {
 	return invitationJSON{ID: in.GetId(), Org: in.GetOrg(), Space: in.GetSpace(), Username: in.GetUsername(), Role: orgRoleName(in.GetRole()), By: in.GetInvitedBy()}
 }
 
@@ -90,7 +90,7 @@ func orgCommand(env Env) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			resp, err := cl.Orgs().ListOrgs(cmd.Context(), connect.NewRequest(&authv2.ListOrgsRequest{}))
+			resp, err := cl.Orgs().ListOrgs(cmd.Context(), connect.NewRequest(&authv1.ListOrgsRequest{}))
 			if err != nil {
 				return err
 			}
@@ -118,7 +118,7 @@ func orgCommand(env Env) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			resp, err := cl.Orgs().CreateOrg(cmd.Context(), connect.NewRequest(&authv2.CreateOrgRequest{Name: args[0]}))
+			resp, err := cl.Orgs().CreateOrg(cmd.Context(), connect.NewRequest(&authv1.CreateOrgRequest{Name: args[0]}))
 			if err != nil {
 				return err
 			}
@@ -135,7 +135,7 @@ func orgCommand(env Env) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			if _, err := cl.Orgs().DeleteOrg(cmd.Context(), connect.NewRequest(&authv2.OrgRequest{Org: args[0]})); err != nil {
+			if _, err := cl.Orgs().DeleteOrg(cmd.Context(), connect.NewRequest(&authv1.OrgRequest{Org: args[0]})); err != nil {
 				return err
 			}
 			return emit(cmd, env, map[string]string{"deleted": args[0]}, theme(env).Done("deleted the org "+args[0]))
@@ -156,7 +156,7 @@ func spaceCommand(env Env) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			resp, err := cl.Orgs().ListSpaces(cmd.Context(), connect.NewRequest(&authv2.OrgRequest{Org: args[0]}))
+			resp, err := cl.Orgs().ListSpaces(cmd.Context(), connect.NewRequest(&authv1.OrgRequest{Org: args[0]}))
 			if err != nil {
 				return err
 			}
@@ -180,7 +180,7 @@ func spaceCommand(env Env) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			resp, err := cl.Orgs().CreateSpace(cmd.Context(), connect.NewRequest(&authv2.CreateSpaceRequest{Org: args[0], Name: args[1]}))
+			resp, err := cl.Orgs().CreateSpace(cmd.Context(), connect.NewRequest(&authv1.CreateSpaceRequest{Org: args[0], Name: args[1]}))
 			if err != nil {
 				return err
 			}
@@ -197,7 +197,7 @@ func spaceCommand(env Env) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			if _, err := cl.Orgs().DeleteSpace(cmd.Context(), connect.NewRequest(&authv2.SpaceRequest{Org: args[0], Space: args[1]})); err != nil {
+			if _, err := cl.Orgs().DeleteSpace(cmd.Context(), connect.NewRequest(&authv1.SpaceRequest{Org: args[0], Space: args[1]})); err != nil {
 				return err
 			}
 			return emit(cmd, env, map[string]string{"deleted": where(args[0], args[1])}, theme(env).Done("deleted the space "+where(args[0], args[1])))
@@ -225,7 +225,7 @@ func memberCommand(env Env) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			resp, err := cl.Orgs().ListMembers(cmd.Context(), connect.NewRequest(&authv2.MembersRequest{Org: flagString(cmd, "org"), Space: flagString(cmd, "space")}))
+			resp, err := cl.Orgs().ListMembers(cmd.Context(), connect.NewRequest(&authv1.MembersRequest{Org: flagString(cmd, "org"), Space: flagString(cmd, "space")}))
 			if err != nil {
 				return err
 			}
@@ -254,7 +254,7 @@ func memberCommand(env Env) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			resp, err := cl.Orgs().SetMemberRole(cmd.Context(), connect.NewRequest(&authv2.SetMemberRoleRequest{Org: flagString(cmd, "org"), Space: flagString(cmd, "space"), Username: args[0], Role: role}))
+			resp, err := cl.Orgs().SetMemberRole(cmd.Context(), connect.NewRequest(&authv1.SetMemberRoleRequest{Org: flagString(cmd, "org"), Space: flagString(cmd, "space"), Username: args[0], Role: role}))
 			if err != nil {
 				return err
 			}
@@ -273,7 +273,7 @@ func memberCommand(env Env) *cobra.Command {
 				return err
 			}
 			org, space := flagString(cmd, "org"), flagString(cmd, "space")
-			if _, err := cl.Orgs().RemoveMember(cmd.Context(), connect.NewRequest(&authv2.RemoveMemberRequest{Org: org, Space: space, Username: args[0]})); err != nil {
+			if _, err := cl.Orgs().RemoveMember(cmd.Context(), connect.NewRequest(&authv1.RemoveMemberRequest{Org: org, Space: space, Username: args[0]})); err != nil {
 				return err
 			}
 			return emit(cmd, env, map[string]string{"removed": args[0]}, theme(env).Done(fmt.Sprintf("removed %s from %s", args[0], where(org, space))))
@@ -299,7 +299,7 @@ func inviteCommand(env Env) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			resp, err := cl.Orgs().Invite(cmd.Context(), connect.NewRequest(&authv2.InviteRequest{Org: flagString(cmd, "org"), Space: flagString(cmd, "space"), Username: args[0], Role: role}))
+			resp, err := cl.Orgs().Invite(cmd.Context(), connect.NewRequest(&authv1.InviteRequest{Org: flagString(cmd, "org"), Space: flagString(cmd, "space"), Username: args[0], Role: role}))
 			if err != nil {
 				return err
 			}
@@ -322,7 +322,7 @@ func invitationsCommand(env Env) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			resp, err := cl.Orgs().ListInvitations(cmd.Context(), connect.NewRequest(&authv2.ListInvitationsRequest{Org: flagString(cmd, "org")}))
+			resp, err := cl.Orgs().ListInvitations(cmd.Context(), connect.NewRequest(&authv1.ListInvitationsRequest{Org: flagString(cmd, "org")}))
 			if err != nil {
 				return err
 			}
@@ -354,7 +354,7 @@ func acceptCommand(env Env) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			resp, err := cl.Orgs().AcceptInvitation(cmd.Context(), connect.NewRequest(&authv2.InvitationRequest{Id: args[0]}))
+			resp, err := cl.Orgs().AcceptInvitation(cmd.Context(), connect.NewRequest(&authv1.InvitationRequest{Id: args[0]}))
 			if err != nil {
 				return err
 			}
@@ -374,7 +374,7 @@ func declineCommand(env Env) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			if _, err := cl.Orgs().DeclineInvitation(cmd.Context(), connect.NewRequest(&authv2.InvitationRequest{Id: args[0]})); err != nil {
+			if _, err := cl.Orgs().DeclineInvitation(cmd.Context(), connect.NewRequest(&authv1.InvitationRequest{Id: args[0]})); err != nil {
 				return err
 			}
 			return emit(cmd, env, map[string]string{"declined": args[0]}, theme(env).Done("declined "+args[0]))

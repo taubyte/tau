@@ -18,24 +18,24 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/taubyte/tau/pkg/invoke"
-	"github.com/taubyte/tau/pkg/register"
 	"github.com/taubyte/tau/pkg/specs"
 	schema "github.com/taubyte/tau/pkg/tcc/taubyte/v2/schema"
+	"github.com/taubyte/tau/services/manifests"
 )
 
-// harness is a gateway over a real register holding a project compiled by tcc, with
+// harness is a gateway over a real manifests holding a project compiled by tcc, with
 // a worker that records what it was asked to run. A hand-built fixture would keep
 // passing on the day the compiler produced something else.
 type harness struct {
 	Gateway *Service
-	Reg     *register.Register
+	Reg     *manifests.State
 	Workers *recordingWorkers
 	Files   *builtFiles
 	clock   *fakeClock
 }
 
 // hosts is the fixture's own names, which is what a publisher would hand the
-// register. The generated ones carry the project's portion only: the cloud's
+// manifests. The generated ones carry the project's portion only: the cloud's
 // fqdn is not in the config, and appending it is the node's job.
 func hostsOf(t testing.TB, p *specs.Project, cloud string) []string {
 	t.Helper()
@@ -59,13 +59,13 @@ func newHarness(t testing.TB, cfg Config, opts ...option) *harness {
 func newHarnessOf(t testing.TB, bytes []byte, cfg Config, opts ...option) *harness {
 	t.Helper()
 
-	reg, err := register.New(register.WithStore(register.NewMemStore()))
+	reg, err := manifests.NewState(manifests.WithStore(manifests.NewMemStore()))
 	require.NoError(t, err)
 
 	p, err := specs.Load(bytes)
 	require.NoError(t, err)
 
-	_, err = reg.Publish(t.Context(), register.Publication{
+	_, err = reg.Publish(t.Context(), manifests.Publication{
 		Project: "shop", Environment: "prod", Revision: 1,
 		Compiled: bytes, Hosts: hostsOf(t, p, cfg.CloudFqdn),
 	})
@@ -336,23 +336,23 @@ func (c *countingHosts) count() int {
 	return c.n
 }
 
-// brokenHosts is a register that cannot be reached.
+// brokenHosts is a manifests node that cannot be reached.
 type brokenHosts struct{}
 
 func (brokenHosts) ResolveHost(context.Context, string) (string, string, error) {
 	return "", "", errUnreachable
 }
 
-var errUnreachable = errors.New("the register is unreachable")
+var errUnreachable = errors.New("manifests is unreachable")
 
 // emptySource claims to know a pointer and holds no object for it — what a
 // half-replicated publish looks like on a node that has one and not the other.
 type emptySource struct{}
 
-func (emptySource) Resolve(context.Context, string, string) (register.Pointer, error) {
-	return register.Pointer{Object: "an-object-nobody-has", Revision: 1}, nil
+func (emptySource) Resolve(context.Context, string, string) (manifests.Pointer, error) {
+	return manifests.Pointer{Object: "an-object-nobody-has", Revision: 1}, nil
 }
 
-func (emptySource) Object(context.Context, register.ObjectID) ([]byte, error) {
-	return nil, register.ErrNoObject
+func (emptySource) Object(context.Context, manifests.ObjectID) ([]byte, error) {
+	return nil, manifests.ErrNoObject
 }

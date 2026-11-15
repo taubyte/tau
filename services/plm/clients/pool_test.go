@@ -12,8 +12,8 @@ import (
 
 	"github.com/taubyte/tau/p2p/discovery"
 	"github.com/taubyte/tau/p2p/rpc"
-	authv2 "github.com/taubyte/tau/pkg/proto/gen/tau/auth/v2"
-	"github.com/taubyte/tau/pkg/proto/gen/tau/auth/v2/authv2connect"
+	authv1 "github.com/taubyte/tau/pkg/proto/gen/tau/auth/v1"
+	"github.com/taubyte/tau/pkg/proto/gen/tau/auth/v1/authv1connect"
 )
 
 func TestNewPoolRefusesWhatItCannotDialWith(t *testing.T) {
@@ -51,8 +51,8 @@ func TestAPeerThatDoesNotServeTheProtocolIsUnavailable(t *testing.T) {
 
 	var seen error
 	err = p.Do(t.Context(), func(c *rpc.Client) error {
-		identities := authv2connect.NewIdentityServiceClient(c.HTTP(), c.URL())
-		_, seen = identities.Admit(t.Context(), connect.NewRequest(&authv2.Caller{Forge: "github.com", Subject: "1"}))
+		identities := authv1connect.NewIdentityServiceClient(c.HTTP(), c.URL())
+		_, seen = identities.Admit(t.Context(), connect.NewRequest(&authv1.Caller{Forge: "github.com", Subject: "1"}))
 		return seen
 	})
 

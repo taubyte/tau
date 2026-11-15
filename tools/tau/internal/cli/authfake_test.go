@@ -13,16 +13,16 @@ import (
 
 	"connectrpc.com/connect"
 
-	authv2 "github.com/taubyte/tau/pkg/proto/gen/tau/auth/v2"
-	"github.com/taubyte/tau/pkg/proto/gen/tau/auth/v2/authv2connect"
+	authv1 "github.com/taubyte/tau/pkg/proto/gen/tau/auth/v1"
+	"github.com/taubyte/tau/pkg/proto/gen/tau/auth/v1/authv1connect"
 )
 
 // fakeAuth is auth's sign-in and user calls as the plm service carries them,
 // answering from memory. A session is an access token naming a user. It
 // holds no forge credential: a forge sign-in hands it back.
 type fakeAuth struct {
-	authv2connect.UnimplementedSessionServiceHandler
-	authv2connect.UnimplementedUserServiceHandler
+	authv1connect.UnimplementedSessionServiceHandler
+	authv1connect.UnimplementedUserServiceHandler
 
 	mu        sync.Mutex
 	n         int
@@ -32,7 +32,7 @@ type fakeAuth struct {
 	device    string                  // the account the device sign-in is to
 	polls     int
 	loggedOut []string
-	users     []*authv2.User
+	users     []*authv1.User
 	// expiresIn is the lifetime of the access tokens it issues, in seconds
 	// from now; zero is fifteen minutes.
 	expiresIn int64
@@ -48,16 +48,16 @@ type fakeAuth struct {
 type fakePending struct{ challenge, username string }
 
 type fakeSession struct {
-	user *authv2.User
+	user *authv1.User
 	// sid is what the real token carries in the clear.
 	sid string
 }
 
 func newFakeAuth(now func() int64) *fakeAuth {
 	a := &fakeAuth{sessions: map[string]*fakeSession{}, refresh: map[string]string{}, pending: map[string]fakePending{}, now: now}
-	a.users = []*authv2.User{
-		{Id: "u-admin", Name: "root", Role: authv2.Role_ROLE_ADMIN, Builtin: true},
-		{Id: "u-dev", Name: "dev", Role: authv2.Role_ROLE_MEMBER},
+	a.users = []*authv1.User{
+		{Id: "u-admin", Name: "root", Role: authv1.Role_ROLE_ADMIN, Builtin: true},
+		{Id: "u-dev", Name: "dev", Role: authv1.Role_ROLE_MEMBER},
 	}
 	// goodToken is an API token: a session nothing renews.
 	a.sessions[goodToken] = &fakeSession{user: a.users[1]}
@@ -84,7 +84,7 @@ func (a *fakeAuth) caller(h interface{ Get(string) string }) (*fakeSession, stri
 }
 
 // issue is a new session for u; locked.
-func (a *fakeAuth) issue(u *authv2.User) *authv2.Session {
+func (a *fakeAuth) issue(u *authv1.User) *authv1.Session {
 	return a.issueIn(u, fmt.Sprintf("sid-%d", a.n+1))
 }
 
@@ -95,7 +95,7 @@ func fakeAccess(sid string, iat int64, n int) string {
 	return "e30." + base64.RawURLEncoding.EncodeToString(payload) + ".fake"
 }
 
-func (a *fakeAuth) issueIn(u *authv2.User, sid string) *authv2.Session {
+func (a *fakeAuth) issueIn(u *authv1.User, sid string) *authv1.Session {
 	a.n++
 	access, refresh := fakeAccess(sid, a.now(), a.n), fmt.Sprintf("taur_%d", a.n)
 	a.sessions[access] = &fakeSession{user: u, sid: sid}
@@ -104,23 +104,23 @@ func (a *fakeAuth) issueIn(u *authv2.User, sid string) *authv2.Session {
 	if ttl == 0 {
 		ttl = 900
 	}
-	return &authv2.Session{AccessToken: access, AccessExpiresUnix: a.now() + ttl, RefreshToken: refresh, RefreshExpiresUnix: a.now() + 86400, User: u}
+	return &authv1.Session{AccessToken: access, AccessExpiresUnix: a.now() + ttl, RefreshToken: refresh, RefreshExpiresUnix: a.now() + 86400, User: u}
 }
 
-func signed(s *authv2.Session) *connect.Response[authv2.SignedIn] {
-	return connect.NewResponse(&authv2.SignedIn{Session: s})
+func signed(s *authv1.Session) *connect.Response[authv1.SignedIn] {
+	return connect.NewResponse(&authv1.SignedIn{Session: s})
 }
 
-func (a *fakeAuth) Providers(context.Context, *connect.Request[authv2.ProvidersRequest]) (*connect.Response[authv2.ProvidersResponse], error) {
-	return connect.NewResponse(&authv2.ProvidersResponse{Password: true, Providers: []*authv2.Provider{
-		{Id: "github.com", Kind: authv2.ProviderKind_PROVIDER_KIND_FORGE, Browser: true, Device: true, Pasted: true},
-		{Id: "plain.example", Kind: authv2.ProviderKind_PROVIDER_KIND_FORGE, Pasted: true},
-		{Id: "devices.example", Kind: authv2.ProviderKind_PROVIDER_KIND_FORGE, Device: true},
-		{Id: "corp", Kind: authv2.ProviderKind_PROVIDER_KIND_OIDC, Browser: true},
+func (a *fakeAuth) Providers(context.Context, *connect.Request[authv1.ProvidersRequest]) (*connect.Response[authv1.ProvidersResponse], error) {
+	return connect.NewResponse(&authv1.ProvidersResponse{Password: true, Providers: []*authv1.Provider{
+		{Id: "github.com", Kind: authv1.ProviderKind_PROVIDER_KIND_FORGE, Browser: true, Device: true, Pasted: true},
+		{Id: "plain.example", Kind: authv1.ProviderKind_PROVIDER_KIND_FORGE, Pasted: true},
+		{Id: "devices.example", Kind: authv1.ProviderKind_PROVIDER_KIND_FORGE, Device: true},
+		{Id: "corp", Kind: authv1.ProviderKind_PROVIDER_KIND_OIDC, Browser: true},
 	}}), nil
 }
 
-func (a *fakeAuth) Login(_ context.Context, req *connect.Request[authv2.LoginRequest]) (*connect.Response[authv2.SignedIn], error) {
+func (a *fakeAuth) Login(_ context.Context, req *connect.Request[authv1.LoginRequest]) (*connect.Response[authv1.SignedIn], error) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	if req.Msg.GetName() != "root" || req.Msg.GetPassword() != "hunter2" {
@@ -129,7 +129,7 @@ func (a *fakeAuth) Login(_ context.Context, req *connect.Request[authv2.LoginReq
 	return signed(a.issue(a.users[0])), nil
 }
 
-func (a *fakeAuth) Refresh(_ context.Context, req *connect.Request[authv2.RefreshRequest]) (*connect.Response[authv2.SignedIn], error) {
+func (a *fakeAuth) Refresh(_ context.Context, req *connect.Request[authv1.RefreshRequest]) (*connect.Response[authv1.SignedIn], error) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	access, ok := a.refresh[req.Msg.GetRefreshToken()]
@@ -141,17 +141,17 @@ func (a *fakeAuth) Refresh(_ context.Context, req *connect.Request[authv2.Refres
 	return signed(a.issueIn(s.user, s.sid)), nil
 }
 
-func (a *fakeAuth) Logout(_ context.Context, req *connect.Request[authv2.LogoutRequest]) (*connect.Response[authv2.LogoutResponse], error) {
+func (a *fakeAuth) Logout(_ context.Context, req *connect.Request[authv1.LogoutRequest]) (*connect.Response[authv1.LogoutResponse], error) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	a.loggedOut = append(a.loggedOut, req.Msg.GetRefreshToken())
 	if _, raw, err := a.caller(req.Header()); err == nil {
 		delete(a.sessions, raw)
 	}
-	return connect.NewResponse(&authv2.LogoutResponse{}), nil
+	return connect.NewResponse(&authv1.LogoutResponse{}), nil
 }
 
-func (a *fakeAuth) Authorize(_ context.Context, req *connect.Request[authv2.AuthorizeRequest]) (*connect.Response[authv2.AuthorizeResponse], error) {
+func (a *fakeAuth) Authorize(_ context.Context, req *connect.Request[authv1.AuthorizeRequest]) (*connect.Response[authv1.AuthorizeResponse], error) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	a.n++
@@ -159,12 +159,12 @@ func (a *fakeAuth) Authorize(_ context.Context, req *connect.Request[authv2.Auth
 	a.pending[state] = fakePending{req.Msg.GetBindingChallenge(), req.Msg.GetUsername()}
 	// The provider would send the browser back here once the user approved.
 	u := req.Msg.GetRedirectUri() + "?" + url.Values{"code": {"code-" + req.Msg.GetProvider()}, "state": {state}}.Encode()
-	return connect.NewResponse(&authv2.AuthorizeResponse{Url: u, State: state}), nil
+	return connect.NewResponse(&authv1.AuthorizeResponse{Url: u, State: state}), nil
 }
 
 // account is the account a sign-in names, which its identity is linked to;
 // locked.
-func (a *fakeAuth) account(username string) (*authv2.User, error) {
+func (a *fakeAuth) account(username string) (*authv1.User, error) {
 	switch username {
 	case "":
 		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("a sign-in names its account"))
@@ -177,10 +177,10 @@ func (a *fakeAuth) account(username string) (*authv2.User, error) {
 // connectOrSignIn is a forge sign-in: the forge credential alone when the
 // request carries a session, a new session beside it, as username, when it
 // does not; locked.
-func (a *fakeAuth) connectOrSignIn(h interface{ Get(string) string }, host, token, username string) (*authv2.SignedIn, error) {
-	in := &authv2.SignedIn{
-		Forge:      &authv2.ForgeToken{Host: host, AccessToken: token, RefreshToken: "forge-refresh", ExpiresUnix: a.forgeExpires, Login: "fake-user"},
-		Connection: &authv2.Connection{Host: host, Login: "fake-user", SignIn: authv2.SignInLink_SIGN_IN_LINK_THIS_USER},
+func (a *fakeAuth) connectOrSignIn(h interface{ Get(string) string }, host, token, username string) (*authv1.SignedIn, error) {
+	in := &authv1.SignedIn{
+		Forge:      &authv1.ForgeToken{Host: host, AccessToken: token, RefreshToken: "forge-refresh", ExpiresUnix: a.forgeExpires, Login: "fake-user"},
+		Connection: &authv1.Connection{Host: host, Login: "fake-user", SignIn: authv1.SignInLink_SIGN_IN_LINK_THIS_USER},
 	}
 	if h.Get("Authorization") != "" {
 		if _, _, err := a.caller(h); err != nil {
@@ -196,7 +196,7 @@ func (a *fakeAuth) connectOrSignIn(h interface{ Get(string) string }, host, toke
 	return in, nil
 }
 
-func (a *fakeAuth) Exchange(_ context.Context, req *connect.Request[authv2.ExchangeRequest]) (*connect.Response[authv2.SignedIn], error) {
+func (a *fakeAuth) Exchange(_ context.Context, req *connect.Request[authv1.ExchangeRequest]) (*connect.Response[authv1.SignedIn], error) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	want, ok := a.pending[req.Msg.GetState()]
@@ -220,27 +220,27 @@ func (a *fakeAuth) Exchange(_ context.Context, req *connect.Request[authv2.Excha
 	return connect.NewResponse(in), nil
 }
 
-func (a *fakeAuth) DeviceStart(_ context.Context, req *connect.Request[authv2.DeviceStartRequest]) (*connect.Response[authv2.DeviceStartResponse], error) {
+func (a *fakeAuth) DeviceStart(_ context.Context, req *connect.Request[authv1.DeviceStartRequest]) (*connect.Response[authv1.DeviceStartResponse], error) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	a.device = req.Msg.GetUsername()
-	return connect.NewResponse(&authv2.DeviceStartResponse{DeviceCode: "dc", UserCode: "ABCD-EFGH", VerificationUri: "https://forge.example/device", IntervalSeconds: 0}), nil
+	return connect.NewResponse(&authv1.DeviceStartResponse{DeviceCode: "dc", UserCode: "ABCD-EFGH", VerificationUri: "https://forge.example/device", IntervalSeconds: 0}), nil
 }
 
-func (a *fakeAuth) DevicePoll(_ context.Context, req *connect.Request[authv2.DevicePollRequest]) (*connect.Response[authv2.DevicePollResponse], error) {
+func (a *fakeAuth) DevicePoll(_ context.Context, req *connect.Request[authv1.DevicePollRequest]) (*connect.Response[authv1.DevicePollResponse], error) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	if a.polls++; a.polls == 1 {
-		return connect.NewResponse(&authv2.DevicePollResponse{Pending: true}), nil
+		return connect.NewResponse(&authv1.DevicePollResponse{Pending: true}), nil
 	}
 	in, err := a.connectOrSignIn(req.Header(), req.Msg.GetProvider(), forgeToken, a.device)
 	if err != nil {
 		return nil, err
 	}
-	return connect.NewResponse(&authv2.DevicePollResponse{SignedIn: in}), nil
+	return connect.NewResponse(&authv1.DevicePollResponse{SignedIn: in}), nil
 }
 
-func (a *fakeAuth) Pasted(_ context.Context, req *connect.Request[authv2.PastedRequest]) (*connect.Response[authv2.SignedIn], error) {
+func (a *fakeAuth) Pasted(_ context.Context, req *connect.Request[authv1.PastedRequest]) (*connect.Response[authv1.SignedIn], error) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	if req.Msg.GetToken() != forgeToken {
@@ -254,7 +254,7 @@ func (a *fakeAuth) Pasted(_ context.Context, req *connect.Request[authv2.PastedR
 }
 
 // SignUp makes an account, bringing the invite CreateInvite hands out.
-func (a *fakeAuth) SignUp(ctx context.Context, req *connect.Request[authv2.SignUpRequest]) (*connect.Response[authv2.SignedIn], error) {
+func (a *fakeAuth) SignUp(ctx context.Context, req *connect.Request[authv1.SignUpRequest]) (*connect.Response[authv1.SignedIn], error) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	if req.Msg.GetInvite() != "taui_code" {
@@ -265,7 +265,7 @@ func (a *fakeAuth) SignUp(ctx context.Context, req *connect.Request[authv2.SignU
 			return nil, connect.NewError(connect.CodeAlreadyExists, errors.New("that name is taken"))
 		}
 	}
-	u := &authv2.User{Id: "u-" + req.Msg.GetUsername(), Name: req.Msg.GetUsername(), Email: req.Msg.GetEmail(), Role: authv2.Role_ROLE_MEMBER}
+	u := &authv1.User{Id: "u-" + req.Msg.GetUsername(), Name: req.Msg.GetUsername(), Email: req.Msg.GetEmail(), Role: authv1.Role_ROLE_MEMBER}
 	a.users = append(a.users, u)
 	if a.orgs != nil {
 		if err := a.orgs.personal(ctx, u); err != nil {
@@ -275,7 +275,7 @@ func (a *fakeAuth) SignUp(ctx context.Context, req *connect.Request[authv2.SignU
 	return signed(a.issue(u)), nil
 }
 
-func (a *fakeAuth) Whoami(_ context.Context, req *connect.Request[authv2.WhoamiRequest]) (*connect.Response[authv2.User], error) {
+func (a *fakeAuth) Whoami(_ context.Context, req *connect.Request[authv1.WhoamiRequest]) (*connect.Response[authv1.User], error) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	s, _, err := a.caller(req.Header())
@@ -287,7 +287,7 @@ func (a *fakeAuth) Whoami(_ context.Context, req *connect.Request[authv2.WhoamiR
 
 // Renew is a forge refresh through the cloud's OAuth app, for a signed-in
 // caller.
-func (a *fakeAuth) Renew(_ context.Context, req *connect.Request[authv2.RenewRequest]) (*connect.Response[authv2.ForgeToken], error) {
+func (a *fakeAuth) Renew(_ context.Context, req *connect.Request[authv1.RenewRequest]) (*connect.Response[authv1.ForgeToken], error) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	a.renewed++
@@ -297,7 +297,7 @@ func (a *fakeAuth) Renew(_ context.Context, req *connect.Request[authv2.RenewReq
 	if req.Msg.GetRefreshToken() != "forge-refresh" {
 		return nil, connect.NewError(connect.CodePermissionDenied, errors.New("the forge refused the refresh"))
 	}
-	return connect.NewResponse(&authv2.ForgeToken{Host: req.Msg.GetHost(), AccessToken: forgeToken, ExpiresUnix: a.now() + 3600}), nil
+	return connect.NewResponse(&authv1.ForgeToken{Host: req.Msg.GetHost(), AccessToken: forgeToken, ExpiresUnix: a.now() + 3600}), nil
 }
 
 func (a *fakeAuth) admin(h interface{ Get(string) string }) error {
@@ -307,13 +307,13 @@ func (a *fakeAuth) admin(h interface{ Get(string) string }) error {
 	if err != nil {
 		return err
 	}
-	if s.user.GetRole() != authv2.Role_ROLE_ADMIN {
+	if s.user.GetRole() != authv1.Role_ROLE_ADMIN {
 		return connect.NewError(connect.CodePermissionDenied, errors.New("admins only"))
 	}
 	return nil
 }
 
-func (a *fakeAuth) find(id string) (*authv2.User, error) {
+func (a *fakeAuth) find(id string) (*authv1.User, error) {
 	for _, u := range a.users {
 		if u.GetId() == id {
 			return u, nil
@@ -322,33 +322,33 @@ func (a *fakeAuth) find(id string) (*authv2.User, error) {
 	return nil, connect.NewError(connect.CodeNotFound, errors.New("no such user"))
 }
 
-func (a *fakeAuth) ListUsers(_ context.Context, req *connect.Request[authv2.ListUsersRequest]) (*connect.Response[authv2.ListUsersResponse], error) {
+func (a *fakeAuth) ListUsers(_ context.Context, req *connect.Request[authv1.ListUsersRequest]) (*connect.Response[authv1.ListUsersResponse], error) {
 	if err := a.admin(req.Header()); err != nil {
 		return nil, err
 	}
-	return connect.NewResponse(&authv2.ListUsersResponse{Users: a.users}), nil
+	return connect.NewResponse(&authv1.ListUsersResponse{Users: a.users}), nil
 }
 
-func (a *fakeAuth) CreateUser(_ context.Context, req *connect.Request[authv2.CreateUserRequest]) (*connect.Response[authv2.User], error) {
+func (a *fakeAuth) CreateUser(_ context.Context, req *connect.Request[authv1.CreateUserRequest]) (*connect.Response[authv1.User], error) {
 	if err := a.admin(req.Header()); err != nil {
 		return nil, err
 	}
-	u := &authv2.User{Id: "u-" + req.Msg.GetName(), Name: req.Msg.GetName(), Email: req.Msg.GetEmail(), Role: req.Msg.GetRole(), Capabilities: req.Msg.GetCapabilities()}
+	u := &authv1.User{Id: "u-" + req.Msg.GetName(), Name: req.Msg.GetName(), Email: req.Msg.GetEmail(), Role: req.Msg.GetRole(), Capabilities: req.Msg.GetCapabilities()}
 	a.users = append(a.users, u)
 	return connect.NewResponse(u), nil
 }
 
-func (a *fakeAuth) DeleteUser(_ context.Context, req *connect.Request[authv2.UserRequest]) (*connect.Response[authv2.Empty], error) {
+func (a *fakeAuth) DeleteUser(_ context.Context, req *connect.Request[authv1.UserRequest]) (*connect.Response[authv1.Empty], error) {
 	if err := a.admin(req.Header()); err != nil {
 		return nil, err
 	}
 	if _, err := a.find(req.Msg.GetId()); err != nil {
 		return nil, err
 	}
-	return connect.NewResponse(&authv2.Empty{}), nil
+	return connect.NewResponse(&authv1.Empty{}), nil
 }
 
-func (a *fakeAuth) SetRole(_ context.Context, req *connect.Request[authv2.SetRoleRequest]) (*connect.Response[authv2.User], error) {
+func (a *fakeAuth) SetRole(_ context.Context, req *connect.Request[authv1.SetRoleRequest]) (*connect.Response[authv1.User], error) {
 	if err := a.admin(req.Header()); err != nil {
 		return nil, err
 	}
@@ -360,7 +360,7 @@ func (a *fakeAuth) SetRole(_ context.Context, req *connect.Request[authv2.SetRol
 	return connect.NewResponse(u), nil
 }
 
-func (a *fakeAuth) SetDisabled(_ context.Context, req *connect.Request[authv2.SetDisabledRequest]) (*connect.Response[authv2.User], error) {
+func (a *fakeAuth) SetDisabled(_ context.Context, req *connect.Request[authv1.SetDisabledRequest]) (*connect.Response[authv1.User], error) {
 	if err := a.admin(req.Header()); err != nil {
 		return nil, err
 	}
@@ -372,7 +372,7 @@ func (a *fakeAuth) SetDisabled(_ context.Context, req *connect.Request[authv2.Se
 	return connect.NewResponse(u), nil
 }
 
-func (a *fakeAuth) SetPassword(_ context.Context, req *connect.Request[authv2.SetPasswordRequest]) (*connect.Response[authv2.Empty], error) {
+func (a *fakeAuth) SetPassword(_ context.Context, req *connect.Request[authv1.SetPasswordRequest]) (*connect.Response[authv1.Empty], error) {
 	a.mu.Lock()
 	_, _, err := a.caller(req.Header())
 	a.mu.Unlock()
@@ -382,54 +382,54 @@ func (a *fakeAuth) SetPassword(_ context.Context, req *connect.Request[authv2.Se
 	if len(req.Msg.GetPassword()) < 4 {
 		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("too short"))
 	}
-	return connect.NewResponse(&authv2.Empty{}), nil
+	return connect.NewResponse(&authv1.Empty{}), nil
 }
 
-func (a *fakeAuth) CreateInvite(_ context.Context, req *connect.Request[authv2.CreateInviteRequest]) (*connect.Response[authv2.Invite], error) {
+func (a *fakeAuth) CreateInvite(_ context.Context, req *connect.Request[authv1.CreateInviteRequest]) (*connect.Response[authv1.Invite], error) {
 	if err := a.admin(req.Header()); err != nil {
 		return nil, err
 	}
-	return connect.NewResponse(&authv2.Invite{Id: "inv-1", Role: req.Msg.GetRole(), Note: req.Msg.GetNote(), Code: "taui_code", ExpiresUnix: 1700604800}), nil
+	return connect.NewResponse(&authv1.Invite{Id: "inv-1", Role: req.Msg.GetRole(), Note: req.Msg.GetNote(), Code: "taui_code", ExpiresUnix: 1700604800}), nil
 }
 
-func (a *fakeAuth) ListInvites(_ context.Context, req *connect.Request[authv2.Empty]) (*connect.Response[authv2.ListInvitesResponse], error) {
+func (a *fakeAuth) ListInvites(_ context.Context, req *connect.Request[authv1.Empty]) (*connect.Response[authv1.ListInvitesResponse], error) {
 	if err := a.admin(req.Header()); err != nil {
 		return nil, err
 	}
-	return connect.NewResponse(&authv2.ListInvitesResponse{Invites: []*authv2.Invite{{Id: "inv-1", Role: authv2.Role_ROLE_MEMBER, Note: "for ada", ExpiresUnix: 1700604800}}}), nil
+	return connect.NewResponse(&authv1.ListInvitesResponse{Invites: []*authv1.Invite{{Id: "inv-1", Role: authv1.Role_ROLE_MEMBER, Note: "for ada", ExpiresUnix: 1700604800}}}), nil
 }
 
-func (a *fakeAuth) DeleteInvite(_ context.Context, req *connect.Request[authv2.UserRequest]) (*connect.Response[authv2.Empty], error) {
+func (a *fakeAuth) DeleteInvite(_ context.Context, req *connect.Request[authv1.UserRequest]) (*connect.Response[authv1.Empty], error) {
 	if err := a.admin(req.Header()); err != nil {
 		return nil, err
 	}
-	return connect.NewResponse(&authv2.Empty{}), nil
+	return connect.NewResponse(&authv1.Empty{}), nil
 }
 
-func (a *fakeAuth) CreateToken(_ context.Context, req *connect.Request[authv2.CreateTokenRequest]) (*connect.Response[authv2.Token], error) {
+func (a *fakeAuth) CreateToken(_ context.Context, req *connect.Request[authv1.CreateTokenRequest]) (*connect.Response[authv1.Token], error) {
 	a.mu.Lock()
 	s, _, err := a.caller(req.Header())
 	a.mu.Unlock()
 	if err != nil {
 		return nil, err
 	}
-	return connect.NewResponse(&authv2.Token{Id: "tok-1", Name: req.Msg.GetName(), User: s.user.GetId(), Secret: "tau_secret", CreatedUnix: 1700000000, ExpiresUnix: req.Msg.GetTtlSeconds()}), nil
+	return connect.NewResponse(&authv1.Token{Id: "tok-1", Name: req.Msg.GetName(), User: s.user.GetId(), Secret: "tau_secret", CreatedUnix: 1700000000, ExpiresUnix: req.Msg.GetTtlSeconds()}), nil
 }
 
-func (a *fakeAuth) ListTokens(_ context.Context, req *connect.Request[authv2.ListTokensRequest]) (*connect.Response[authv2.ListTokensResponse], error) {
+func (a *fakeAuth) ListTokens(_ context.Context, req *connect.Request[authv1.ListTokensRequest]) (*connect.Response[authv1.ListTokensResponse], error) {
 	a.mu.Lock()
 	s, _, err := a.caller(req.Header())
 	a.mu.Unlock()
 	if err != nil {
 		return nil, err
 	}
-	return connect.NewResponse(&authv2.ListTokensResponse{Tokens: []*authv2.Token{
+	return connect.NewResponse(&authv1.ListTokensResponse{Tokens: []*authv1.Token{
 		{Id: "tok-1", Name: "ci", User: s.user.GetId(), CreatedUnix: 1700000000},
 		{Id: "tok-2", Name: "deploy", User: s.user.GetId(), CreatedUnix: 1700000000, ExpiresUnix: 1700086400},
 	}}), nil
 }
 
-func (a *fakeAuth) RevokeToken(_ context.Context, req *connect.Request[authv2.RevokeTokenRequest]) (*connect.Response[authv2.Empty], error) {
+func (a *fakeAuth) RevokeToken(_ context.Context, req *connect.Request[authv1.RevokeTokenRequest]) (*connect.Response[authv1.Empty], error) {
 	a.mu.Lock()
 	_, _, err := a.caller(req.Header())
 	a.mu.Unlock()
@@ -439,5 +439,5 @@ func (a *fakeAuth) RevokeToken(_ context.Context, req *connect.Request[authv2.Re
 	if req.Msg.GetId() != "tok-1" {
 		return nil, connect.NewError(connect.CodeNotFound, errors.New("no such token"))
 	}
-	return connect.NewResponse(&authv2.Empty{}), nil
+	return connect.NewResponse(&authv1.Empty{}), nil
 }

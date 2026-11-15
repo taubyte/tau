@@ -13,7 +13,7 @@ import (
 	"connectrpc.com/connect"
 	"github.com/ipfs/go-cid"
 
-	storagev2 "github.com/taubyte/tau/pkg/proto/gen/tau/storage/v2"
+	storagev1 "github.com/taubyte/tau/pkg/proto/gen/tau/storage/v1"
 )
 
 // Possession is proven, never claimed. A probe hands a holder a fresh nonce; the
@@ -96,7 +96,7 @@ func (s *server) prove(ctx context.Context, holder string, root cid.Cid) (bool, 
 	}
 	ctx, cancel := context.WithTimeout(ctx, probeWait)
 	defer cancel()
-	res, err := svc.Probe(ctx, connect.NewRequest(&storagev2.ProbeRequest{RootCid: root.String(), Nonce: nonce}))
+	res, err := svc.Probe(ctx, connect.NewRequest(&storagev1.ProbeRequest{RootCid: root.String(), Nonce: nonce}))
 	switch {
 	case connect.CodeOf(err) == connect.CodeNotFound:
 		return false, nil

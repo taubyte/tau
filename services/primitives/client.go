@@ -13,8 +13,8 @@ import (
 	"github.com/taubyte/tau/pkg/invoke"
 	wasmtier "github.com/taubyte/tau/pkg/invoke/wasm"
 	"github.com/taubyte/tau/pkg/proto/codec"
-	primitivesv2 "github.com/taubyte/tau/pkg/proto/gen/tau/primitives/v2"
-	"github.com/taubyte/tau/pkg/proto/gen/tau/primitives/v2/primitivesv2connect"
+	primitivesv1 "github.com/taubyte/tau/pkg/proto/gen/tau/primitives/v1"
+	"github.com/taubyte/tau/pkg/proto/gen/tau/primitives/v1/primitivesv1connect"
 )
 
 // Client and Tier answer the compute tier's Queues and Logs seams by asking this
@@ -140,7 +140,7 @@ func (t *Tier) Read(ctx context.Context, grant invoke.Grant, after string, limit
 // Client reaches a primitives service.
 type Client struct {
 	conn *rpc.Client
-	svc  primitivesv2connect.PrimitivesServiceClient
+	svc  primitivesv1connect.PrimitivesServiceClient
 }
 
 // NewClient dials one. Which node holds the namespace is the caller's routing
@@ -152,7 +152,7 @@ func NewClient(h host.Host, at libp2ppeer.ID) (*Client, error) {
 	}
 	return &Client{
 		conn: conn,
-		svc:  primitivesv2connect.NewPrimitivesServiceClient(conn.HTTP(), conn.URL(), codec.Option()),
+		svc:  primitivesv1connect.NewPrimitivesServiceClient(conn.HTTP(), conn.URL(), codec.Option()),
 	}, nil
 }
 
@@ -167,7 +167,7 @@ var (
 
 // CronTask hands one window to the node this client reaches.
 func (c *Client) CronTask(ctx context.Context, since, upto time.Time) error {
-	_, err := c.svc.CronTask(ctx, hopped(ctx, &primitivesv2.CronTaskRequest{
+	_, err := c.svc.CronTask(ctx, hopped(ctx, &primitivesv1.CronTaskRequest{
 		Since: since.Unix(), Upto: upto.Unix(),
 	}))
 	return taskError(err)
@@ -187,7 +187,7 @@ func (c *Client) Send(ctx context.Context, grant invoke.Grant, id string, data [
 	if err != nil {
 		return err
 	}
-	_, err = c.svc.QueueSend(ctx, hopped(ctx, &primitivesv2.QueueSendRequest{
+	_, err = c.svc.QueueSend(ctx, hopped(ctx, &primitivesv1.QueueSendRequest{
 		Ref: ref, Id: id, Data: data,
 	}))
 	return remoteError(err)
@@ -198,7 +198,7 @@ func (c *Client) Claim(ctx context.Context, grant invoke.Grant, max int) ([]Deli
 	if err != nil {
 		return nil, err
 	}
-	out, err := c.svc.QueueClaim(ctx, hopped(ctx, &primitivesv2.QueueClaimRequest{
+	out, err := c.svc.QueueClaim(ctx, hopped(ctx, &primitivesv1.QueueClaimRequest{
 		Ref: ref, Max: uint32(max),
 	}))
 	if err != nil {
@@ -217,7 +217,7 @@ func (c *Client) Settle(ctx context.Context, grant invoke.Grant, delivery Delive
 	if err != nil {
 		return err
 	}
-	_, err = c.svc.QueueSettle(ctx, hopped(ctx, &primitivesv2.QueueSettleRequest{
+	_, err = c.svc.QueueSettle(ctx, hopped(ctx, &primitivesv1.QueueSettleRequest{
 		Ref: ref, Delivery: deliveryTo(delivery), Done: done,
 	}))
 	return remoteError(err)
@@ -242,7 +242,7 @@ func (c *Client) Append(ctx context.Context, grant invoke.Grant, data []byte) (s
 	if err != nil {
 		return "", err
 	}
-	out, err := c.svc.LogAppend(ctx, hopped(ctx, &primitivesv2.LogAppendRequest{
+	out, err := c.svc.LogAppend(ctx, hopped(ctx, &primitivesv1.LogAppendRequest{
 		Ref: ref, Data: data,
 	}))
 	if err != nil {
@@ -256,7 +256,7 @@ func (c *Client) Read(ctx context.Context, grant invoke.Grant, after string, lim
 	if err != nil {
 		return nil, err
 	}
-	out, err := c.svc.LogRead(ctx, connect.NewRequest(&primitivesv2.LogReadRequest{
+	out, err := c.svc.LogRead(ctx, connect.NewRequest(&primitivesv1.LogReadRequest{
 		Ref: ref, After: after, Limit: limit,
 	}))
 	if err != nil {
@@ -274,7 +274,7 @@ func (c *Client) Read(ctx context.Context, grant invoke.Grant, after string, lim
 
 // refOf is the grant's handle as a Ref, refused here rather than sent as three
 // empty strings for the service to reject.
-func refOf(grant invoke.Grant) (*primitivesv2.Ref, error) {
+func refOf(grant invoke.Grant) (*primitivesv1.Ref, error) {
 	at, err := addressFrom(grant.Handle)
 	if err != nil {
 		return nil, err

@@ -11,7 +11,7 @@ import (
 	"github.com/ipfs/go-cid"
 
 	"github.com/taubyte/tau/pkg/placement"
-	storagev2 "github.com/taubyte/tau/pkg/proto/gen/tau/storage/v2"
+	storagev1 "github.com/taubyte/tau/pkg/proto/gen/tau/storage/v1"
 )
 
 // Collection. Each pass, for references this node holds, it asks the holders of the
@@ -183,7 +183,7 @@ func (s *server) standingOn(ctx context.Context, holder string, r Reference) (st
 	if err != nil {
 		return standing{}, err
 	}
-	res, err := svc.Superseded(ctx, connect.NewRequest(&storagev2.SupersededRequest{
+	res, err := svc.Superseded(ctx, connect.NewRequest(&storagev1.SupersededRequest{
 		At: wireAddress(r.Address), Name: []byte(r.Name), Stamp: r.Stamp, RootCid: r.Root.String(),
 	}))
 	if err != nil {

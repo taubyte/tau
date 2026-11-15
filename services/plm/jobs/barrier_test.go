@@ -6,7 +6,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	plmv2 "github.com/taubyte/tau/pkg/proto/gen/tau/plm/v2"
+	plmv1 "github.com/taubyte/tau/pkg/proto/gen/tau/plm/v1"
 )
 
 // The barrier budget, asserted: a Barrier is a replicated raft log entry, the
@@ -45,7 +45,7 @@ func TestWhatTheSectionsBarriersCost(t *testing.T) {
 		t.Logf("barriers=%d", n)
 		require.Equal(t, int64(8), n,
 			"the three above, plus begin's lead(), settle's three lead()s and settle's ack")
-		require.Equal(t, plmv2.JobStatus_JobStatusSuccess, h.status(t, id))
+		require.Equal(t, plmv1.JobStatus_JobStatusSuccess, h.status(t, id))
 	})
 
 	// The dead-letter drain's own section costs one more, on a path that only
@@ -62,7 +62,7 @@ func TestWhatTheSectionsBarriersCost(t *testing.T) {
 		})
 		t.Logf("barriers=%d", n)
 		require.Equal(t, int64(3), n, "the claim, the section's lead(), and the ack")
-		require.Equal(t, plmv2.JobStatus_JobStatusFailed, h.status(t, id))
+		require.Equal(t, plmv1.JobStatus_JobStatusFailed, h.status(t, id))
 	})
 
 	// Why mend's barrier is on the delete branch: a pass over live jobs is one barrier
@@ -93,7 +93,7 @@ func TestWhatTheSectionsBarriersCost(t *testing.T) {
 			d, err := h.work.Claim()
 			require.NoError(t, err)
 			require.NoError(t, h.work.Ack(d))
-			require.Equal(t, plmv2.JobStatus_JobStatusOpen, h.status(t, id))
+			require.Equal(t, plmv1.JobStatus_JobStatusOpen, h.status(t, id))
 		}
 		h.clock.advance(h.cfg.Queue.VisibilityTimeout + h.cfg.BuildTimeout + time.Minute)
 
@@ -146,9 +146,9 @@ func TestAHeldFollowTakesNoBarrierWhileItWaits(t *testing.T) {
 			var out collector
 			following := make(chan error, 1)
 			go func() {
-				following <- h.follow(t.Context(), &plmv2.FollowRequest{JobId: id, Attempt: 1}, out.send)
+				following <- h.follow(t.Context(), &plmv1.FollowRequest{JobId: id, Attempt: 1}, out.send)
 			}()
-			out.waitStatus(plmv2.JobStatus_JobStatusOpen)
+			out.waitStatus(plmv1.JobStatus_JobStatusOpen)
 			time.Sleep(wait)
 			require.NoError(t, h.cancel(id))
 			<-following

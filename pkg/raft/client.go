@@ -15,8 +15,8 @@ import (
 	"github.com/libp2p/go-libp2p/core/protocol"
 	taupeer "github.com/taubyte/tau/p2p/peer"
 	"github.com/taubyte/tau/p2p/rpc"
-	raftv2 "github.com/taubyte/tau/pkg/proto/gen/tau/raft/v2"
-	"github.com/taubyte/tau/pkg/proto/gen/tau/raft/v2/raftv2connect"
+	raftv1 "github.com/taubyte/tau/pkg/proto/gen/tau/raft/v1"
+	"github.com/taubyte/tau/pkg/proto/gen/tau/raft/v1/raftv1connect"
 )
 
 var clientLogger = logging.Logger("raft-client")
@@ -63,7 +63,7 @@ type client struct {
 
 type peerConn struct {
 	conn *rpc.Client
-	svc  raftv2connect.RaftServiceClient
+	svc  raftv1connect.RaftServiceClient
 }
 
 func newInternalClient(node taupeer.Node, namespace string, encryptionCipher cipher.AEAD, retry rpc.Retry) (internalClient, error) {
@@ -90,7 +90,7 @@ func NewClient(node taupeer.Node, namespace string, encryptionCipher cipher.AEAD
 	return cli.(*client), nil
 }
 
-func (c *client) to(pid peer.ID) (raftv2connect.RaftServiceClient, error) {
+func (c *client) to(pid peer.ID) (raftv1connect.RaftServiceClient, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if c.peers == nil {
@@ -103,7 +103,7 @@ func (c *client) to(pid peer.ID) (raftv2connect.RaftServiceClient, error) {
 	if err != nil {
 		return nil, err
 	}
-	pc := &peerConn{conn: conn, svc: raftv2connect.NewRaftServiceClient(conn.HTTP(), conn.URL(), c.codec)}
+	pc := &peerConn{conn: conn, svc: raftv1connect.NewRaftServiceClient(conn.HTTP(), conn.URL(), c.codec)}
 	c.peers[pid] = pc
 	return pc.svc, nil
 }
@@ -113,7 +113,7 @@ func (c *client) to(pid peer.ID) (raftv2connect.RaftServiceClient, error) {
 // unreachable peer. A peer not answering on the protocol yet, as a member being
 // rebuilt is not, is asked again within the call's time.
 func first[T any](ctx context.Context, c *client, peers []peer.ID, timeout time.Duration,
-	call func(context.Context, raftv2connect.RaftServiceClient) (*connect.Response[T], error)) (*connect.Response[T], error) {
+	call func(context.Context, raftv1connect.RaftServiceClient) (*connect.Response[T], error)) (*connect.Response[T], error) {
 	if len(peers) == 0 {
 		return nil, errors.New("no peers to send to")
 	}
@@ -172,8 +172,8 @@ func (c *client) Set(key string, value []byte, timeout time.Duration, peers ...p
 	if value == nil {
 		value = []byte{}
 	}
-	req := &raftv2.SetRequest{Key: key, Value: value, TimeoutMs: timeout.Milliseconds()}
-	_, err := first(c.ctx, c, peers, sendToPeerTimeout+timeout, func(ctx context.Context, s raftv2connect.RaftServiceClient) (*connect.Response[raftv2.SetResponse], error) {
+	req := &raftv1.SetRequest{Key: key, Value: value, TimeoutMs: timeout.Milliseconds()}
+	_, err := first(c.ctx, c, peers, sendToPeerTimeout+timeout, func(ctx context.Context, s raftv1connect.RaftServiceClient) (*connect.Response[raftv1.SetResponse], error) {
 		return s.Set(ctx, connect.NewRequest(req))
 	})
 	if err != nil {
@@ -183,7 +183,7 @@ func (c *client) Set(key string, value []byte, timeout time.Duration, peers ...p
 }
 
 func (c *client) Get(key string, barrierNs int64, peers ...peer.ID) ([]byte, bool, error) {
-	req := &raftv2.GetRequest{Key: key}
+	req := &raftv1.GetRequest{Key: key}
 	if barrierNs != 0 {
 		if barrierNs <= 0 {
 			return nil, false, ErrInvalidBarrier
@@ -195,7 +195,7 @@ func (c *client) Get(key string, barrierNs int64, peers ...peer.ID) ([]byte, boo
 		req.BarrierNs = &barrierNs
 	}
 
-	res, err := first(c.ctx, c, peers, sendToPeerTimeout+time.Duration(barrierNs), func(ctx context.Context, s raftv2connect.RaftServiceClient) (*connect.Response[raftv2.GetResponse], error) {
+	res, err := first(c.ctx, c, peers, sendToPeerTimeout+time.Duration(barrierNs), func(ctx context.Context, s raftv1connect.RaftServiceClient) (*connect.Response[raftv1.GetResponse], error) {
 		return s.Get(ctx, connect.NewRequest(req))
 	})
 	if err != nil {
@@ -212,8 +212,8 @@ func (c *client) Get(key string, barrierNs int64, peers ...peer.ID) ([]byte, boo
 }
 
 func (c *client) Delete(key string, timeout time.Duration, peers ...peer.ID) error {
-	req := &raftv2.DeleteRequest{Key: key, TimeoutMs: timeout.Milliseconds()}
-	_, err := first(c.ctx, c, peers, sendToPeerTimeout+timeout, func(ctx context.Context, s raftv2connect.RaftServiceClient) (*connect.Response[raftv2.DeleteResponse], error) {
+	req := &raftv1.DeleteRequest{Key: key, TimeoutMs: timeout.Milliseconds()}
+	_, err := first(c.ctx, c, peers, sendToPeerTimeout+timeout, func(ctx context.Context, s raftv1connect.RaftServiceClient) (*connect.Response[raftv1.DeleteResponse], error) {
 		return s.Delete(ctx, connect.NewRequest(req))
 	})
 	if err != nil {
@@ -226,8 +226,8 @@ func (c *client) JoinVoter(ctx context.Context, peerID peer.ID, timeout time.Dur
 	clientLogger.Infof("sending joinVoter for %s to %d targets (timeout=%v)",
 		peerID.ShortString(), len(peers), timeout)
 
-	req := &raftv2.JoinVoterRequest{Peer: peerID.String(), TimeoutMs: timeout.Milliseconds(), Formation: formation, LastIndex: last}
-	_, err := first(ctx, c, peers, sendToPeerTimeout+timeout, func(ctx context.Context, s raftv2connect.RaftServiceClient) (*connect.Response[raftv2.JoinVoterResponse], error) {
+	req := &raftv1.JoinVoterRequest{Peer: peerID.String(), TimeoutMs: timeout.Milliseconds(), Formation: formation, LastIndex: last}
+	_, err := first(ctx, c, peers, sendToPeerTimeout+timeout, func(ctx context.Context, s raftv1connect.RaftServiceClient) (*connect.Response[raftv1.JoinVoterResponse], error) {
 		return s.JoinVoter(ctx, connect.NewRequest(req))
 	})
 	if err != nil {
@@ -244,8 +244,8 @@ func (c *client) JoinVoter(ctx context.Context, peerID peer.ID, timeout time.Dur
 }
 
 func (c *client) Keys(prefix string, peers ...peer.ID) ([]string, error) {
-	req := &raftv2.KeysRequest{Prefix: prefix}
-	res, err := first(c.ctx, c, peers, sendToPeerTimeout, func(ctx context.Context, s raftv2connect.RaftServiceClient) (*connect.Response[raftv2.KeysResponse], error) {
+	req := &raftv1.KeysRequest{Prefix: prefix}
+	res, err := first(c.ctx, c, peers, sendToPeerTimeout, func(ctx context.Context, s raftv1connect.RaftServiceClient) (*connect.Response[raftv1.KeysResponse], error) {
 		return s.Keys(ctx, connect.NewRequest(req))
 	})
 	if err != nil {
@@ -259,11 +259,11 @@ func (c *client) Keys(prefix string, peers ...peer.ID) ([]string, error) {
 }
 
 func (c *client) ExchangePeers(ourStart time.Time, ourPeers map[string]int64, target peer.ID) (time.Time, map[string]int64, error) {
-	req := &raftv2.ExchangePeersRequest{StartMs: ourStart.UnixMilli(), SeenAt: ourPeers}
+	req := &raftv1.ExchangePeersRequest{StartMs: ourStart.UnixMilli(), SeenAt: ourPeers}
 	if req.SeenAt == nil {
 		req.SeenAt = map[string]int64{}
 	}
-	res, err := first(c.ctx, c, []peer.ID{target}, sendToPeerTimeout, func(ctx context.Context, s raftv2connect.RaftServiceClient) (*connect.Response[raftv2.ExchangePeersResponse], error) {
+	res, err := first(c.ctx, c, []peer.ID{target}, sendToPeerTimeout, func(ctx context.Context, s raftv1connect.RaftServiceClient) (*connect.Response[raftv1.ExchangePeersResponse], error) {
 		return s.ExchangePeers(ctx, connect.NewRequest(req))
 	})
 	if err != nil {
@@ -279,8 +279,8 @@ func (c *client) ExchangePeers(ourStart time.Time, ourPeers map[string]int64, ta
 func (c *client) ClusterInfo(target peer.ID) (*ClusterInfoResponse, error) {
 	clientLogger.Infof("querying clusterInfo from %s", target.ShortString())
 
-	res, err := first(c.ctx, c, []peer.ID{target}, sendToPeerTimeout, func(ctx context.Context, s raftv2connect.RaftServiceClient) (*connect.Response[raftv2.ClusterInfoResponse], error) {
-		return s.ClusterInfo(ctx, connect.NewRequest(&raftv2.ClusterInfoRequest{}))
+	res, err := first(c.ctx, c, []peer.ID{target}, sendToPeerTimeout, func(ctx context.Context, s raftv1connect.RaftServiceClient) (*connect.Response[raftv1.ClusterInfoResponse], error) {
+		return s.ClusterInfo(ctx, connect.NewRequest(&raftv1.ClusterInfoRequest{}))
 	})
 	if err != nil {
 		clientLogger.Infof("clusterInfo from %s failed: %v", target.ShortString(), err)
@@ -316,8 +316,8 @@ type offer struct {
 }
 
 func (c *client) Offer(target peer.ID) (offer, error) {
-	res, err := first(c.ctx, c, []peer.ID{target}, sendToPeerTimeout, func(ctx context.Context, s raftv2connect.RaftServiceClient) (*connect.Response[raftv2.OfferResponse], error) {
-		return s.Offer(ctx, connect.NewRequest(&raftv2.OfferRequest{}))
+	res, err := first(c.ctx, c, []peer.ID{target}, sendToPeerTimeout, func(ctx context.Context, s raftv1connect.RaftServiceClient) (*connect.Response[raftv1.OfferResponse], error) {
+		return s.Offer(ctx, connect.NewRequest(&raftv1.OfferRequest{}))
 	})
 	if err != nil {
 		return offer{}, fmt.Errorf("offer failed: %w", err)
@@ -355,20 +355,20 @@ func (e export) receipt() receipt {
 }
 
 func (c *client) ExportFSM(target peer.ID, freeze time.Duration) (export, error) {
-	return c.export(target, &raftv2.ExportFSMRequest{FreezeMs: freeze.Milliseconds()}, freeze)
+	return c.export(target, &raftv1.ExportFSMRequest{FreezeMs: freeze.Milliseconds()}, freeze)
 }
 
 // ExportOrphan is the state of target as an orphan, refused by one that knows a
 // leader: a group takes an orphan's state outside the order two leaders merge by,
 // which only a member that leads nothing may be taken in.
 func (c *client) ExportOrphan(target peer.ID) (export, error) {
-	return c.export(target, &raftv2.ExportFSMRequest{Orphan: true}, 0)
+	return c.export(target, &raftv1.ExportFSMRequest{Orphan: true}, 0)
 }
 
-func (c *client) export(target peer.ID, req *raftv2.ExportFSMRequest, freeze time.Duration) (export, error) {
+func (c *client) export(target peer.ID, req *raftv1.ExportFSMRequest, freeze time.Duration) (export, error) {
 	clientLogger.Infof("requesting exportFSM from %s", target.ShortString())
 
-	res, err := first(c.ctx, c, []peer.ID{target}, sendToPeerTimeout+freeze, func(ctx context.Context, s raftv2connect.RaftServiceClient) (*connect.Response[raftv2.ExportFSMResponse], error) {
+	res, err := first(c.ctx, c, []peer.ID{target}, sendToPeerTimeout+freeze, func(ctx context.Context, s raftv1connect.RaftServiceClient) (*connect.Response[raftv1.ExportFSMResponse], error) {
 		return s.ExportFSM(ctx, connect.NewRequest(req))
 	})
 	if err != nil {
@@ -389,8 +389,8 @@ func (c *client) export(target peer.ID, req *raftv2.ExportFSMRequest, freeze tim
 
 func (c *client) HealAck(target peer.ID, r receipt) error {
 	clientLogger.Infof("sending healAck to %s", target.ShortString())
-	req := &raftv2.HealAckRequest{Formation: r.formation, Cut: r.cut, Archive: r.archive}
-	_, err := first(c.ctx, c, []peer.ID{target}, sendToPeerTimeout, func(ctx context.Context, s raftv2connect.RaftServiceClient) (*connect.Response[raftv2.HealAckResponse], error) {
+	req := &raftv1.HealAckRequest{Formation: r.formation, Cut: r.cut, Archive: r.archive}
+	_, err := first(c.ctx, c, []peer.ID{target}, sendToPeerTimeout, func(ctx context.Context, s raftv1connect.RaftServiceClient) (*connect.Response[raftv1.HealAckResponse], error) {
 		return s.HealAck(ctx, connect.NewRequest(req))
 	})
 	if err != nil {

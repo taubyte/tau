@@ -21,9 +21,9 @@ import (
 	"github.com/taubyte/tau/core/service"
 	"github.com/taubyte/tau/p2p/rpc"
 	"github.com/taubyte/tau/pkg/proto/codec"
-	authv2 "github.com/taubyte/tau/pkg/proto/gen/tau/auth/v2"
-	sqlsyncv2 "github.com/taubyte/tau/pkg/proto/gen/tau/sqlsync/v2"
-	"github.com/taubyte/tau/pkg/proto/gen/tau/sqlsync/v2/sqlsyncv2connect"
+	authv1 "github.com/taubyte/tau/pkg/proto/gen/tau/auth/v1"
+	sqlsyncv1 "github.com/taubyte/tau/pkg/proto/gen/tau/sqlsync/v1"
+	"github.com/taubyte/tau/pkg/proto/gen/tau/sqlsync/v1/sqlsyncv1connect"
 	"github.com/taubyte/tau/pkg/raft"
 	"github.com/taubyte/tau/services/auth/orgs"
 	"github.com/taubyte/tau/services/auth/txn"
@@ -64,7 +64,7 @@ func openDB(ctx context.Context, root string, groups raft.Groups, h host.Host, p
 		return nil, fmt.Errorf("auth: making its database's directory: %w", err)
 	}
 	q := newQuorum()
-	ms := &musqlSync{host: h, peers: peers, clients: map[peer.ID]sqlsyncv2connect.SQLSyncServiceClient{}}
+	ms := &musqlSync{host: h, peers: peers, clients: map[peer.ID]sqlsyncv1connect.SQLSyncServiceClient{}}
 	db, err := replication.Open(ctx, filepath.Join(dir, "auth.db"), replication.Leader(q.writes, q.musql), replication.WithTransport(ms.attach))
 	if err != nil {
 		return nil, fmt.Errorf("auth: opening its database: %w", err)
@@ -120,11 +120,11 @@ func (q *quorum) Apply(ctx context.Context, entry []byte) error {
 }
 
 func (q *quorum) Mark() ([]byte, error) {
-	return (&authv2.FrontierRow{Sites: q.musql.Frontier()}).MarshalVT()
+	return (&authv1.FrontierRow{Sites: q.musql.Frontier()}).MarshalVT()
 }
 
 func (q *quorum) Restored(mark []byte) error {
-	var row authv2.FrontierRow
+	var row authv1.FrontierRow
 	if err := codec.Decode(mark, &row); err != nil {
 		return err
 	}
@@ -143,7 +143,7 @@ type musqlSync struct {
 	store atomic.Pointer[replication.Store]
 
 	mu      sync.Mutex
-	clients map[peer.ID]sqlsyncv2connect.SQLSyncServiceClient
+	clients map[peer.ID]sqlsyncv1connect.SQLSyncServiceClient
 }
 
 var _ replication.Transport = (*musqlSync)(nil)
@@ -155,7 +155,7 @@ func (m *musqlSync) attach(_ context.Context, s *replication.Syncer) (replicatio
 
 // Mount answers the other auth nodes' anti-entropy on mux.
 func (m *musqlSync) Mount(mux *http.ServeMux) {
-	mux.Handle(sqlsyncv2connect.NewSQLSyncServiceHandler(syncHandler{m}, codec.Option()))
+	mux.Handle(sqlsyncv1connect.NewSQLSyncServiceHandler(syncHandler{m}, codec.Option()))
 }
 
 func (m *musqlSync) Peers() []replication.PeerID {
@@ -168,7 +168,7 @@ func (m *musqlSync) Peers() []replication.PeerID {
 	return out
 }
 
-func (m *musqlSync) client(p replication.PeerID) (sqlsyncv2connect.SQLSyncServiceClient, error) {
+func (m *musqlSync) client(p replication.PeerID) (sqlsyncv1connect.SQLSyncServiceClient, error) {
 	id, err := peer.Decode(string(p))
 	if err != nil {
 		return nil, fmt.Errorf("auth: %q is not a peer: %w", p, err)
@@ -182,7 +182,7 @@ func (m *musqlSync) client(p replication.PeerID) (sqlsyncv2connect.SQLSyncServic
 	if err != nil {
 		return nil, err
 	}
-	c := sqlsyncv2connect.NewSQLSyncServiceClient(conn.HTTP(), conn.URL(), codec.Option())
+	c := sqlsyncv1connect.NewSQLSyncServiceClient(conn.HTTP(), conn.URL(), codec.Option())
 	m.clients[id] = c
 	return c, nil
 }
@@ -192,7 +192,7 @@ func (m *musqlSync) ExchangeVV(ctx context.Context, p replication.PeerID, vv rep
 	if err != nil {
 		return nil, err
 	}
-	res, err := c.ExchangeVV(ctx, connect.NewRequest(&sqlsyncv2.ExchangeVVRequest{Database: Database, Vv: vvToPB(vv)}))
+	res, err := c.ExchangeVV(ctx, connect.NewRequest(&sqlsyncv1.ExchangeVVRequest{Database: Database, Vv: vvToPB(vv)}))
 	if err != nil {
 		return nil, err
 	}
@@ -204,7 +204,7 @@ func (m *musqlSync) GetOps(ctx context.Context, p replication.PeerID, site strin
 	if err != nil {
 		return nil, err
 	}
-	res, err := c.GetOps(ctx, connect.NewRequest(&sqlsyncv2.GetOpsRequest{Database: Database, Site: site, FromSeq: fromSeq, Limit: uint32(limit)}))
+	res, err := c.GetOps(ctx, connect.NewRequest(&sqlsyncv1.GetOpsRequest{Database: Database, Site: site, FromSeq: fromSeq, Limit: uint32(limit)}))
 	if err != nil {
 		return nil, err
 	}
@@ -219,7 +219,7 @@ func (m *musqlSync) ExchangeAcks(ctx context.Context, p replication.PeerID, acks
 	if err != nil {
 		return nil, err
 	}
-	res, err := c.ExchangeAcks(ctx, connect.NewRequest(&sqlsyncv2.ExchangeAcksRequest{Database: Database, Acks: acksToPB(acks)}))
+	res, err := c.ExchangeAcks(ctx, connect.NewRequest(&sqlsyncv1.ExchangeAcksRequest{Database: Database, Acks: acksToPB(acks)}))
 	if err != nil {
 		return nil, err
 	}
@@ -231,7 +231,7 @@ func (m *musqlSync) GetSnapshot(ctx context.Context, p replication.PeerID, part 
 	if err != nil {
 		return replication.SnapshotPage{}, err
 	}
-	res, err := c.GetSnapshot(ctx, connect.NewRequest(&sqlsyncv2.GetSnapshotRequest{Database: Database, Part: uint32(part), Cursor: cursor}))
+	res, err := c.GetSnapshot(ctx, connect.NewRequest(&sqlsyncv1.GetSnapshotRequest{Database: Database, Part: uint32(part), Cursor: cursor}))
 	if err != nil {
 		return replication.SnapshotPage{}, err
 	}
@@ -253,7 +253,7 @@ var errNoOrgsDB = connect.NewError(connect.CodeNotFound, errors.New("auth: no su
 // syncHandler answers another auth node's anti-entropy.
 type syncHandler struct{ m *musqlSync }
 
-var _ sqlsyncv2connect.SQLSyncServiceHandler = syncHandler{}
+var _ sqlsyncv1connect.SQLSyncServiceHandler = syncHandler{}
 
 func (h syncHandler) storeFor(database string) (*replication.Store, error) {
 	s := h.m.store.Load()
@@ -263,39 +263,39 @@ func (h syncHandler) storeFor(database string) (*replication.Store, error) {
 	return s, nil
 }
 
-func (h syncHandler) ExchangeVV(_ context.Context, req *connect.Request[sqlsyncv2.ExchangeVVRequest]) (*connect.Response[sqlsyncv2.ExchangeVVResponse], error) {
+func (h syncHandler) ExchangeVV(_ context.Context, req *connect.Request[sqlsyncv1.ExchangeVVRequest]) (*connect.Response[sqlsyncv1.ExchangeVVResponse], error) {
 	s, err := h.storeFor(req.Msg.GetDatabase())
 	if err != nil {
 		return nil, err
 	}
-	return connect.NewResponse(&sqlsyncv2.ExchangeVVResponse{Vv: vvToPB(s.LocalVV())}), nil
+	return connect.NewResponse(&sqlsyncv1.ExchangeVVResponse{Vv: vvToPB(s.LocalVV())}), nil
 }
 
-func (h syncHandler) GetOps(ctx context.Context, req *connect.Request[sqlsyncv2.GetOpsRequest]) (*connect.Response[sqlsyncv2.GetOpsResponse], error) {
+func (h syncHandler) GetOps(ctx context.Context, req *connect.Request[sqlsyncv1.GetOpsRequest]) (*connect.Response[sqlsyncv1.GetOpsResponse], error) {
 	s, err := h.storeFor(req.Msg.GetDatabase())
 	if err != nil {
 		return nil, err
 	}
 	ops, err := s.OpsSince(ctx, req.Msg.GetSite(), req.Msg.GetFromSeq(), int(req.Msg.GetLimit()))
 	if errors.Is(err, replication.ErrPruned) {
-		return connect.NewResponse(&sqlsyncv2.GetOpsResponse{Pruned: true}), nil
+		return connect.NewResponse(&sqlsyncv1.GetOpsResponse{Pruned: true}), nil
 	}
 	if err != nil {
 		return nil, connect.NewError(connect.CodeInternal, err)
 	}
-	return connect.NewResponse(&sqlsyncv2.GetOpsResponse{Ops: opsToPB(ops)}), nil
+	return connect.NewResponse(&sqlsyncv1.GetOpsResponse{Ops: opsToPB(ops)}), nil
 }
 
-func (h syncHandler) ExchangeAcks(_ context.Context, req *connect.Request[sqlsyncv2.ExchangeAcksRequest]) (*connect.Response[sqlsyncv2.ExchangeAcksResponse], error) {
+func (h syncHandler) ExchangeAcks(_ context.Context, req *connect.Request[sqlsyncv1.ExchangeAcksRequest]) (*connect.Response[sqlsyncv1.ExchangeAcksResponse], error) {
 	s, err := h.storeFor(req.Msg.GetDatabase())
 	if err != nil {
 		return nil, err
 	}
 	s.MergeAcks(acksFromPB(req.Msg.GetAcks()))
-	return connect.NewResponse(&sqlsyncv2.ExchangeAcksResponse{Acks: acksToPB(s.Acks())}), nil
+	return connect.NewResponse(&sqlsyncv1.ExchangeAcksResponse{Acks: acksToPB(s.Acks())}), nil
 }
 
-func (h syncHandler) GetSnapshot(ctx context.Context, req *connect.Request[sqlsyncv2.GetSnapshotRequest]) (*connect.Response[sqlsyncv2.GetSnapshotResponse], error) {
+func (h syncHandler) GetSnapshot(ctx context.Context, req *connect.Request[sqlsyncv1.GetSnapshotRequest]) (*connect.Response[sqlsyncv1.GetSnapshotResponse], error) {
 	s, err := h.storeFor(req.Msg.GetDatabase())
 	if err != nil {
 		return nil, err
@@ -307,15 +307,15 @@ func (h syncHandler) GetSnapshot(ctx context.Context, req *connect.Request[sqlsy
 	return connect.NewResponse(pageToPB(page)), nil
 }
 
-func vvToPB(vv replication.VersionVector) []*sqlsyncv2.VVEntry {
-	out := make([]*sqlsyncv2.VVEntry, 0, len(vv))
+func vvToPB(vv replication.VersionVector) []*sqlsyncv1.VVEntry {
+	out := make([]*sqlsyncv1.VVEntry, 0, len(vv))
 	for site, seq := range vv {
-		out = append(out, &sqlsyncv2.VVEntry{Site: site, Seq: seq})
+		out = append(out, &sqlsyncv1.VVEntry{Site: site, Seq: seq})
 	}
 	return out
 }
 
-func vvFromPB(in []*sqlsyncv2.VVEntry) replication.VersionVector {
+func vvFromPB(in []*sqlsyncv1.VVEntry) replication.VersionVector {
 	out := make(replication.VersionVector, len(in))
 	for _, e := range in {
 		out[e.GetSite()] = e.GetSeq()
@@ -323,19 +323,19 @@ func vvFromPB(in []*sqlsyncv2.VVEntry) replication.VersionVector {
 	return out
 }
 
-func opsToPB(ops []replication.Op) []*sqlsyncv2.Op {
-	out := make([]*sqlsyncv2.Op, 0, len(ops))
+func opsToPB(ops []replication.Op) []*sqlsyncv1.Op {
+	out := make([]*sqlsyncv1.Op, 0, len(ops))
 	for _, op := range ops {
-		cells := make([]*sqlsyncv2.Cell, 0, len(op.Cells))
+		cells := make([]*sqlsyncv1.Cell, 0, len(op.Cells))
 		for _, c := range op.Cells {
-			cells = append(cells, &sqlsyncv2.Cell{Col: c.Col, Type: uint32(c.Type), Val: c.Val})
+			cells = append(cells, &sqlsyncv1.Cell{Col: c.Col, Type: uint32(c.Type), Val: c.Val})
 		}
-		out = append(out, &sqlsyncv2.Op{Site: op.Site, Seq: op.Seq, Hlc: uint64(op.HLC), Tbl: op.Tbl, Pk: op.PK, Kind: uint32(op.Kind), Cells: cells})
+		out = append(out, &sqlsyncv1.Op{Site: op.Site, Seq: op.Seq, Hlc: uint64(op.HLC), Tbl: op.Tbl, Pk: op.PK, Kind: uint32(op.Kind), Cells: cells})
 	}
 	return out
 }
 
-func opsFromPB(ops []*sqlsyncv2.Op) []replication.Op {
+func opsFromPB(ops []*sqlsyncv1.Op) []replication.Op {
 	out := make([]replication.Op, 0, len(ops))
 	for _, op := range ops {
 		cells := make([]replication.Cell, 0, len(op.GetCells()))
@@ -350,15 +350,15 @@ func opsFromPB(ops []*sqlsyncv2.Op) []replication.Op {
 	return out
 }
 
-func acksToPB(acks replication.Acks) []*sqlsyncv2.AckEntry {
-	out := make([]*sqlsyncv2.AckEntry, 0, len(acks))
+func acksToPB(acks replication.Acks) []*sqlsyncv1.AckEntry {
+	out := make([]*sqlsyncv1.AckEntry, 0, len(acks))
 	for site, a := range acks {
-		out = append(out, &sqlsyncv2.AckEntry{Site: site, Hlc: uint64(a.HLC), Vv: vvToPB(a.VV)})
+		out = append(out, &sqlsyncv1.AckEntry{Site: site, Hlc: uint64(a.HLC), Vv: vvToPB(a.VV)})
 	}
 	return out
 }
 
-func acksFromPB(in []*sqlsyncv2.AckEntry) replication.Acks {
+func acksFromPB(in []*sqlsyncv1.AckEntry) replication.Acks {
 	out := make(replication.Acks, len(in))
 	for _, e := range in {
 		out[e.GetSite()] = replication.Ack{HLC: replication.HLC(e.GetHlc()), VV: vvFromPB(e.GetVv())}
@@ -366,18 +366,18 @@ func acksFromPB(in []*sqlsyncv2.AckEntry) replication.Acks {
 	return out
 }
 
-func pageToPB(p replication.SnapshotPage) *sqlsyncv2.GetSnapshotResponse {
-	out := &sqlsyncv2.GetSnapshotResponse{Ops: opsToPB(p.Ops), Floors: vvToPB(p.Floors), Next: p.Next}
+func pageToPB(p replication.SnapshotPage) *sqlsyncv1.GetSnapshotResponse {
+	out := &sqlsyncv1.GetSnapshotResponse{Ops: opsToPB(p.Ops), Floors: vvToPB(p.Floors), Next: p.Next}
 	for site, lo := range p.Ranges {
-		out.Ranges = append(out.Ranges, &sqlsyncv2.RangeEntry{Site: site, Lo: lo})
+		out.Ranges = append(out.Ranges, &sqlsyncv1.RangeEntry{Site: site, Lo: lo})
 	}
 	for _, c := range p.Cells {
-		out.Cells = append(out.Cells, &sqlsyncv2.ClockCell{Tbl: c.Tbl, Pk: c.PK, Col: c.Col, Hlc: uint64(c.HLC), Site: c.Site, Val: c.Val})
+		out.Cells = append(out.Cells, &sqlsyncv1.ClockCell{Tbl: c.Tbl, Pk: c.PK, Col: c.Col, Hlc: uint64(c.HLC), Site: c.Site, Val: c.Val})
 	}
 	return out
 }
 
-func pageFromPB(p *sqlsyncv2.GetSnapshotResponse) replication.SnapshotPage {
+func pageFromPB(p *sqlsyncv1.GetSnapshotResponse) replication.SnapshotPage {
 	out := replication.SnapshotPage{Ops: opsFromPB(p.GetOps()), Floors: vvFromPB(p.GetFloors()), Next: p.GetNext()}
 	if len(p.GetRanges()) > 0 {
 		out.Ranges = make(map[string]uint64, len(p.GetRanges()))

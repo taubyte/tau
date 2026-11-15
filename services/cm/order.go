@@ -13,7 +13,7 @@ import (
 	"strings"
 
 	"github.com/taubyte/tau/pkg/certificate/acme"
-	cmv2 "github.com/taubyte/tau/pkg/proto/gen/tau/cm/v2"
+	cmv1 "github.com/taubyte/tau/pkg/proto/gen/tau/cm/v1"
 	"github.com/taubyte/tau/pkg/protocolcache"
 	"github.com/taubyte/tau/pkg/secrets"
 )
@@ -55,7 +55,7 @@ func (s *Store) thumbprint(ctx context.Context) (string, error) {
 
 // served is the name a request's certificate is ordered and kept under, and the
 // project and zone it is proven for when it is outside the cloud's zone.
-func (s *Store) served(req *cmv2.ObtainRequest) (string, custom, error) {
+func (s *Store) served(req *cmv1.ObtainRequest) (string, custom, error) {
 	name := normal(req.GetName())
 	if s.cfg.inZone(name) {
 		return s.cfg.served(name), custom{}, nil
@@ -254,8 +254,8 @@ func (k keeper) Keep(ctx context.Context, name string, blob []byte) error {
 		return errors.New("cm: an issuance holds no chain or no key")
 	}
 	defer clear(key)
-	ref := &cmv2.SecretRef{Name: leafPrefix + issuanceID()}
-	rec := &cmv2.Issued{Name: name, Chain: chain, Key: ref}
+	ref := &cmv1.SecretRef{Name: leafPrefix + issuanceID()}
+	rec := &cmv1.Issued{Name: name, Chain: chain, Key: ref}
 	s.mu.Lock()
 	if owner, ok := s.custom[name]; ok {
 		rec.Project, rec.Zone = owner.project, owner.zone

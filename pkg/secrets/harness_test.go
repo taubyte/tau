@@ -17,8 +17,8 @@ import (
 	"github.com/taubyte/tau/core/service/servicetest"
 	"github.com/taubyte/tau/p2p/peer/peertest"
 	"github.com/taubyte/tau/pkg/genesis"
-	keyringv2 "github.com/taubyte/tau/pkg/proto/gen/tau/keyring/v2"
-	"github.com/taubyte/tau/pkg/proto/gen/tau/keyring/v2/keyringv2connect"
+	keyringv1 "github.com/taubyte/tau/pkg/proto/gen/tau/keyring/v1"
+	"github.com/taubyte/tau/pkg/proto/gen/tau/keyring/v1/keyringv1connect"
 	"github.com/taubyte/tau/services/keyring"
 )
 
@@ -115,9 +115,9 @@ func newCloudFrom(t *testing.T, n int, key string, opts ...keyring.Option) *clou
 }
 
 // awaitRing waits until the client is offered a ring over n live members.
-func (c *cloud) awaitRing(n int) *keyringv2.Ring {
+func (c *cloud) awaitRing(n int) *keyringv1.Ring {
 	c.t.Helper()
-	var ring *keyringv2.Ring
+	var ring *keyringv1.Ring
 	require.Eventually(c.t, func() bool {
 		rings, err := newKeyringClient(c.nodes).offered(c.t.Context())
 		if err != nil || len(rings) == 0 || rings[0].GetLive() != uint32(n) || len(rings[0].GetMembers()) != n {
@@ -161,7 +161,7 @@ func (c *fakeClock) advance(d time.Duration) {
 type none struct{}
 
 func (none) Known() []peer.ID { return nil }
-func (none) At(peer.ID) (keyringv2connect.KeyringServiceClient, error) {
+func (none) At(peer.ID) (keyringv1connect.KeyringServiceClient, error) {
 	return nil, connect.NewError(connect.CodeUnavailable, ErrNoKeyring)
 }
 func (none) Close() error { return nil }

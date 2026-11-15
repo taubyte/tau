@@ -14,9 +14,9 @@ import (
 	"github.com/taubyte/tau/core/service"
 	"github.com/taubyte/tau/p2p/peer/peertest"
 	"github.com/taubyte/tau/pkg/proto/codec"
-	builderv2 "github.com/taubyte/tau/pkg/proto/gen/tau/builder/v2"
-	"github.com/taubyte/tau/pkg/proto/gen/tau/builder/v2/builderv2connect"
-	plmv2 "github.com/taubyte/tau/pkg/proto/gen/tau/plm/v2"
+	builderv1 "github.com/taubyte/tau/pkg/proto/gen/tau/builder/v1"
+	"github.com/taubyte/tau/pkg/proto/gen/tau/builder/v1/builderv1connect"
+	plmv1 "github.com/taubyte/tau/pkg/proto/gen/tau/plm/v1"
 	"github.com/taubyte/tau/services/plm"
 	"github.com/taubyte/tau/services/plm/run"
 )
@@ -24,32 +24,32 @@ import (
 // aBuilder answers the builder's protocol with what it was told: events for a
 // follow, then the end it was given.
 type aBuilder struct {
-	events []*plmv2.Job_Event
+	events []*plmv1.Job_Event
 	end    error
 	asked  []string
 }
 
-func (b *aBuilder) Plan(_ context.Context, req *connect.Request[builderv2.Work]) (*connect.Response[builderv2.Planned], error) {
+func (b *aBuilder) Plan(_ context.Context, req *connect.Request[builderv1.Work]) (*connect.Response[builderv1.Planned], error) {
 	b.asked = append(b.asked, "plan "+req.Msg.GetJobId())
-	return connect.NewResponse(&builderv2.Planned{Environments: []string{"prod"}, Said: req.Msg.GetPrelude()}), nil
+	return connect.NewResponse(&builderv1.Planned{Environments: []string{"prod"}, Said: req.Msg.GetPrelude()}), nil
 }
 
-func (b *aBuilder) Build(_ context.Context, req *connect.Request[builderv2.Work]) (*connect.Response[builderv2.Built], error) {
+func (b *aBuilder) Build(_ context.Context, req *connect.Request[builderv1.Work]) (*connect.Response[builderv1.Built], error) {
 	b.asked = append(b.asked, "build "+req.Msg.GetEnvironment())
-	return connect.NewResponse(&builderv2.Built{Stored: []*builderv2.Stored{{ResourceId: "QmR", Cid: "bafy"}}}), nil
+	return connect.NewResponse(&builderv1.Built{Stored: []*builderv1.Stored{{ResourceId: "QmR", Cid: "bafy"}}}), nil
 }
 
-func (b *aBuilder) Cancel(_ context.Context, req *connect.Request[builderv2.Run]) (*connect.Response[plmv2.Empty], error) {
+func (b *aBuilder) Cancel(_ context.Context, req *connect.Request[builderv1.Run]) (*connect.Response[plmv1.Empty], error) {
 	b.asked = append(b.asked, "cancel "+req.Msg.GetJobId())
-	return connect.NewResponse(&plmv2.Empty{}), nil
+	return connect.NewResponse(&plmv1.Empty{}), nil
 }
 
-func (b *aBuilder) Seal(_ context.Context, req *connect.Request[builderv2.Sealing]) (*connect.Response[builderv2.Sealed], error) {
+func (b *aBuilder) Seal(_ context.Context, req *connect.Request[builderv1.Sealing]) (*connect.Response[builderv1.Sealed], error) {
 	b.asked = append(b.asked, "seal "+req.Msg.GetStatus().String())
-	return connect.NewResponse(&builderv2.Sealed{Log: "bafylog"}), nil
+	return connect.NewResponse(&builderv1.Sealed{Log: "bafylog"}), nil
 }
 
-func (b *aBuilder) Follow(_ context.Context, _ *connect.Request[plmv2.FollowRequest], stream *connect.ServerStream[plmv2.Job_Event]) error {
+func (b *aBuilder) Follow(_ context.Context, _ *connect.Request[plmv1.FollowRequest], stream *connect.ServerStream[plmv1.Job_Event]) error {
 	for _, ev := range b.events {
 		if err := stream.Send(ev); err != nil {
 			return err
@@ -63,7 +63,7 @@ func servedBuilder(t *testing.T, b *aBuilder) (*Builder, libp2ppeer.ID) {
 	mn := newMocknet(t)
 	at := newHost(t, mn)
 	mux := http.NewServeMux()
-	mux.Handle(builderv2connect.NewBuilderServiceHandler(b, codec.Option()))
+	mux.Handle(builderv1connect.NewBuilderServiceHandler(b, codec.Option()))
 	serve(t, at, plm.BuilderProtocol, mux)
 	c, err := BuilderAt(newHost(t, mn), at.ID())
 	require.NoError(t, err)
@@ -72,7 +72,7 @@ func servedBuilder(t *testing.T, b *aBuilder) (*Builder, libp2ppeer.ID) {
 }
 
 func TestABuilderIsReachedOverItsProtocol(t *testing.T) {
-	b := &aBuilder{events: []*plmv2.Job_Event{{Kind: &plmv2.Job_Event_Message{Message: "cloning"}}}}
+	b := &aBuilder{events: []*plmv1.Job_Event{{Kind: &plmv1.Job_Event_Message{Message: "cloning"}}}}
 	c, _ := servedBuilder(t, b)
 	ctx := t.Context()
 
@@ -83,13 +83,13 @@ func TestABuilderIsReachedOverItsProtocol(t *testing.T) {
 	built, err := c.Build(ctx, run.Work{JobID: "j", Environment: "prod"})
 	require.NoError(t, err)
 	require.Equal(t, "bafy", built.GetStored()[0].GetCid())
-	require.NoError(t, c.Cancel(ctx, &builderv2.Run{JobId: "j", Attempt: 1}))
-	sealed, err := c.Seal(ctx, &builderv2.Sealing{Run: &builderv2.Run{JobId: "j", Attempt: 1}, Status: plmv2.JobStatus_JobStatusSuccess})
+	require.NoError(t, c.Cancel(ctx, &builderv1.Run{JobId: "j", Attempt: 1}))
+	sealed, err := c.Seal(ctx, &builderv1.Sealing{Run: &builderv1.Run{JobId: "j", Attempt: 1}, Status: plmv1.JobStatus_JobStatusSuccess})
 	require.NoError(t, err)
 	require.Equal(t, "bafylog", sealed.GetLog())
 	require.Equal(t, []string{"plan j", "build prod", "cancel j", "seal JobStatusSuccess"}, b.asked)
 
-	events, err := c.Follow(ctx, &plmv2.FollowRequest{JobId: "j", Attempt: 1})
+	events, err := c.Follow(ctx, &plmv1.FollowRequest{JobId: "j", Attempt: 1})
 	require.NoError(t, err)
 	ev, err := events.Receive()
 	require.NoError(t, err)
@@ -104,19 +104,19 @@ func TestABuilderIsReachedOverItsProtocol(t *testing.T) {
 func TestAFollowSaysHowItEnded(t *testing.T) {
 	refused := connect.NewError(connect.CodeNotFound, errors.New("no such log"))
 	c, _ := servedBuilder(t, &aBuilder{end: refused})
-	_, err := c.Follow(t.Context(), &plmv2.FollowRequest{JobId: "j", Attempt: 1})
+	_, err := c.Follow(t.Context(), &plmv1.FollowRequest{JobId: "j", Attempt: 1})
 	require.Equal(t, connect.CodeNotFound, connect.CodeOf(err), "a refusal before any event is the follow's own error")
 
 	c, _ = servedBuilder(t, &aBuilder{})
-	empty, err := c.Follow(t.Context(), &plmv2.FollowRequest{JobId: "j", Attempt: 1})
+	empty, err := c.Follow(t.Context(), &plmv1.FollowRequest{JobId: "j", Attempt: 1})
 	require.NoError(t, err)
 	_, err = empty.Receive()
 	require.ErrorIs(t, err, io.EOF, "a log with nothing past the offset ends at once")
 	empty.Close()
 
 	broke := connect.NewError(connect.CodeUnavailable, errors.New("the log went"))
-	c, _ = servedBuilder(t, &aBuilder{events: []*plmv2.Job_Event{{}}, end: broke})
-	cut, err := c.Follow(t.Context(), &plmv2.FollowRequest{JobId: "j", Attempt: 1})
+	c, _ = servedBuilder(t, &aBuilder{events: []*plmv1.Job_Event{{}}, end: broke})
+	cut, err := c.Follow(t.Context(), &plmv1.FollowRequest{JobId: "j", Attempt: 1})
 	require.NoError(t, err)
 	_, err = cut.Receive()
 	require.NoError(t, err)
@@ -135,10 +135,10 @@ func TestABuilderThatDoesNotAnswerIsAnError(t *testing.T) {
 	require.Error(t, err)
 	_, err = c.Build(ctx, run.Work{})
 	require.Error(t, err)
-	require.Error(t, c.Cancel(ctx, &builderv2.Run{}))
-	_, err = c.Seal(ctx, &builderv2.Sealing{})
+	require.Error(t, c.Cancel(ctx, &builderv1.Run{}))
+	_, err = c.Seal(ctx, &builderv1.Sealing{})
 	require.Error(t, err)
-	_, err = c.Follow(ctx, &plmv2.FollowRequest{})
+	_, err = c.Follow(ctx, &plmv1.FollowRequest{})
 	require.Error(t, err)
 
 	_, err = BuilderAt(newHost(t, mn), "")

@@ -11,12 +11,12 @@ import (
 	"github.com/libp2p/go-libp2p/core/peer"
 	"github.com/libp2p/go-libp2p/core/protocol"
 
-	authv2 "github.com/taubyte/tau/pkg/proto/gen/tau/auth/v2"
-	"github.com/taubyte/tau/pkg/proto/gen/tau/auth/v2/authv2connect"
-	plmv2 "github.com/taubyte/tau/pkg/proto/gen/tau/plm/v2"
-	"github.com/taubyte/tau/pkg/proto/gen/tau/plm/v2/plmv2connect"
-	registerv2 "github.com/taubyte/tau/pkg/proto/gen/tau/register/v2"
-	"github.com/taubyte/tau/pkg/proto/gen/tau/register/v2/registerv2connect"
+	authv1 "github.com/taubyte/tau/pkg/proto/gen/tau/auth/v1"
+	"github.com/taubyte/tau/pkg/proto/gen/tau/auth/v1/authv1connect"
+	manifestsv1 "github.com/taubyte/tau/pkg/proto/gen/tau/manifests/v1"
+	"github.com/taubyte/tau/pkg/proto/gen/tau/manifests/v1/manifestsv1connect"
+	plmv1 "github.com/taubyte/tau/pkg/proto/gen/tau/plm/v1"
+	"github.com/taubyte/tau/pkg/proto/gen/tau/plm/v1/plmv1connect"
 	"github.com/taubyte/tau/tools/taucorder/internal/fixture"
 	"github.com/taubyte/tau/tools/taucorder/internal/policy"
 	"github.com/taubyte/tau/tools/taucorder/internal/route"
@@ -39,7 +39,7 @@ func start(t *testing.T, opts server.Options) env {
 	fixture.Connect(t, client, node)
 	cloud := fixture.NewCloud()
 	fixture.Serve(t, node, cloud.Auth)
-	fixture.Serve(t, node, cloud.Register)
+	fixture.Serve(t, node, cloud.Manifests)
 	fixture.Serve(t, node, cloud.Build)
 	tr := route.New(client, all{node.ID()})
 	t.Cleanup(tr.Close)
@@ -61,8 +61,8 @@ func TestReadIsForwardedInEveryProtocol(t *testing.T) {
 		"grpc-web":    connect.WithGRPCWeb(),
 		"connect-bin": connect.WithSendGzip(),
 	} {
-		r := registerv2connect.NewRegisterServiceClient(http.DefaultClient, e.url, opt)
-		got, err := r.Environments(context.Background(), connect.NewRequest(&registerv2.ProjectRequest{Project: "p1"}))
+		r := manifestsv1connect.NewManifestsServiceClient(http.DefaultClient, e.url, opt)
+		got, err := r.Environments(context.Background(), connect.NewRequest(&manifestsv1.ProjectRequest{Project: "p1"}))
 		if err != nil {
 			t.Fatal(name, err)
 		}
@@ -71,8 +71,8 @@ func TestReadIsForwardedInEveryProtocol(t *testing.T) {
 		}
 	}
 	// A server stream, over grpc-web on HTTP/1.1.
-	j := plmv2connect.NewJobServiceClient(http.DefaultClient, e.url, connect.WithGRPCWeb())
-	s, err := j.Follow(context.Background(), connect.NewRequest(&plmv2.FollowRequest{JobId: "j1"}))
+	j := plmv1connect.NewJobServiceClient(http.DefaultClient, e.url, connect.WithGRPCWeb())
+	s, err := j.Follow(context.Background(), connect.NewRequest(&plmv1.FollowRequest{JobId: "j1"}))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -87,8 +87,8 @@ func TestReadIsForwardedInEveryProtocol(t *testing.T) {
 
 func TestUpstreamErrorKeepsItsCode(t *testing.T) {
 	e := start(t, server.Options{})
-	r := registerv2connect.NewRegisterServiceClient(http.DefaultClient, e.url)
-	_, err := r.Environments(context.Background(), connect.NewRequest(&registerv2.ProjectRequest{Project: "nope"}))
+	r := manifestsv1connect.NewManifestsServiceClient(http.DefaultClient, e.url)
+	_, err := r.Environments(context.Background(), connect.NewRequest(&manifestsv1.ProjectRequest{Project: "nope"}))
 	if connect.CodeOf(err) != connect.CodeNotFound {
 		t.Fatal(err)
 	}
@@ -96,35 +96,35 @@ func TestUpstreamErrorKeepsItsCode(t *testing.T) {
 
 func TestWritesNeedTheFlag(t *testing.T) {
 	e := start(t, server.Options{})
-	r := registerv2connect.NewRegisterServiceClient(http.DefaultClient, e.url)
-	_, err := r.Publish(context.Background(), connect.NewRequest(&registerv2.PublishRequest{Project: "p1"}))
+	r := manifestsv1connect.NewManifestsServiceClient(http.DefaultClient, e.url)
+	_, err := r.Publish(context.Background(), connect.NewRequest(&manifestsv1.PublishRequest{Project: "p1"}))
 	if connect.CodeOf(err) != connect.CodePermissionDenied {
 		t.Fatal(err)
 	}
-	if e.cloud.Count("RegisterService/Publish") != 0 {
+	if e.cloud.Count("ManifestsService/Publish") != 0 {
 		t.Fatal("a refused write reached the node")
 	}
 
 	e = start(t, server.Options{Allow: policy.Allow{Writes: true}})
-	r = registerv2connect.NewRegisterServiceClient(http.DefaultClient, e.url)
-	if _, err := r.Publish(context.Background(), connect.NewRequest(&registerv2.PublishRequest{Project: "p1"})); err != nil {
+	r = manifestsv1connect.NewManifestsServiceClient(http.DefaultClient, e.url)
+	if _, err := r.Publish(context.Background(), connect.NewRequest(&manifestsv1.PublishRequest{Project: "p1"})); err != nil {
 		t.Fatal(err)
 	}
-	if e.cloud.Count("RegisterService/Publish") != 1 {
+	if e.cloud.Count("ManifestsService/Publish") != 1 {
 		t.Fatal("write not forwarded")
 	}
 }
 
 func TestSensitiveNeedsItsOwnFlag(t *testing.T) {
 	e := start(t, server.Options{Allow: policy.Allow{Writes: true}})
-	r := authv2connect.NewIdentityServiceClient(http.DefaultClient, e.url)
-	_, err := r.Admit(context.Background(), connect.NewRequest(&authv2.Caller{}))
+	r := authv1connect.NewIdentityServiceClient(http.DefaultClient, e.url)
+	_, err := r.Admit(context.Background(), connect.NewRequest(&authv1.Caller{}))
 	if connect.CodeOf(err) != connect.CodePermissionDenied {
 		t.Fatal(err)
 	}
 	e = start(t, server.Options{Allow: policy.Allow{Sensitive: true}})
-	r = authv2connect.NewIdentityServiceClient(http.DefaultClient, e.url)
-	_, err = r.Admit(context.Background(), connect.NewRequest(&authv2.Caller{}))
+	r = authv1connect.NewIdentityServiceClient(http.DefaultClient, e.url)
+	_, err = r.Admit(context.Background(), connect.NewRequest(&authv1.Caller{}))
 	// Allowed through; nobody serves auth in this fixture.
 	if connect.CodeOf(err) != connect.CodeUnavailable && connect.CodeOf(err) != connect.CodeUnimplemented {
 		t.Fatal(err)
@@ -133,7 +133,7 @@ func TestSensitiveNeedsItsOwnFlag(t *testing.T) {
 
 func TestUnknownMethod(t *testing.T) {
 	e := start(t, server.Options{})
-	resp := post(t, e.url+"/tau.register.v2.RegisterService/Nope", "", "")
+	resp := post(t, e.url+"/tau.manifests.v1.ManifestsService/Nope", "", "")
 	if resp.StatusCode != http.StatusNotFound {
 		t.Fatal(resp.Status)
 	}
@@ -141,7 +141,7 @@ func TestUnknownMethod(t *testing.T) {
 	if resp.StatusCode != http.StatusNotFound {
 		t.Fatal(resp.Status)
 	}
-	resp = post(t, e.url+"/tau.register.v2.RegisterService/Nope", "", "application/json")
+	resp = post(t, e.url+"/tau.manifests.v1.ManifestsService/Nope", "", "application/json")
 	if resp.StatusCode != http.StatusNotImplemented {
 		t.Fatal(resp.Status)
 	}
@@ -164,7 +164,7 @@ func post(t *testing.T, url, origin, ctype string) *http.Response {
 	return resp
 }
 
-const envPath = "/tau.register.v2.RegisterService/Environments"
+const envPath = "/tau.manifests.v1.ManifestsService/Environments"
 
 func TestOrigins(t *testing.T) {
 	e := start(t, server.Options{Origins: []string{"http://localhost:5173"}})
@@ -239,8 +239,8 @@ func TestUnavailableAndCanceled(t *testing.T) {
 	}
 	s := httptest.NewServer(h)
 	defer s.Close()
-	r := registerv2connect.NewRegisterServiceClient(http.DefaultClient, s.URL)
-	_, err = r.Resolve(context.Background(), connect.NewRequest(&registerv2.ResolveRequest{}))
+	r := manifestsv1connect.NewManifestsServiceClient(http.DefaultClient, s.URL)
+	_, err = r.Resolve(context.Background(), connect.NewRequest(&manifestsv1.ResolveRequest{}))
 	if connect.CodeOf(err) != connect.CodeUnavailable {
 		t.Fatal(err)
 	}

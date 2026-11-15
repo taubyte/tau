@@ -5,7 +5,7 @@ import (
 	"time"
 
 	"github.com/stretchr/testify/require"
-	"github.com/taubyte/tau/pkg/register"
+	"github.com/taubyte/tau/services/manifests"
 )
 
 func TestNewRefusesWhatItCannotWorkWithout(t *testing.T) {
@@ -70,8 +70,8 @@ func TestThisIsThePublicService(t *testing.T) {
 
 func TestAWorkersInterfaceIsAllItNeeds(t *testing.T) {
 	var _ Workers = (*recordingWorkers)(nil)
-	var _ register.Registry = (*fakeSource)(nil)
+	var _ manifests.Source = (*fakeSource)(nil)
 	var _ Hosts = brokenHosts{}
 }
 
-type fakeSource struct{ register.Registry }
+type fakeSource struct{ manifests.Source }

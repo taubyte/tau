@@ -5,12 +5,12 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/taubyte/tau/pkg/register"
 	"github.com/taubyte/tau/pkg/specs"
+	"github.com/taubyte/tau/services/manifests"
 )
 
 // The one traversal for what this node can fire, drain, and accept connections for.
-// The register does not enumerate, so it covers only deployments already served. A
+// Manifests does not enumerate, so it covers only deployments already served. A
 // scope is not only a namespace: a workflow holds the queues and drivers it lowered
 // to.
 
@@ -86,6 +86,6 @@ func (p Proxy) where() string {
 
 // At is the compiled project for one deployment, from this node's cache, exposed so
 // the proxy does not keep a second cache that could disagree about the revision.
-func (s *Service) At(ctx context.Context, at register.Deployment) (*specs.Project, register.Pointer, error) {
+func (s *Service) At(ctx context.Context, at manifests.Deployment) (*specs.Project, manifests.Pointer, error) {
 	return s.projects.At(ctx, at)
 }

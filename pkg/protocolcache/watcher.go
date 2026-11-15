@@ -12,7 +12,7 @@ import (
 	"connectrpc.com/connect"
 	libp2ppeer "github.com/libp2p/go-libp2p/core/peer"
 
-	protocolcachev2 "github.com/taubyte/tau/pkg/proto/gen/tau/protocolcache/v2"
+	protocolcachev1 "github.com/taubyte/tau/pkg/proto/gen/tau/protocolcache/v1"
 )
 
 // watcher.go keeps a reader's sessions: one on each of several nodes of a service, so
@@ -25,7 +25,7 @@ import (
 // Stream is a session's events as a reader receives them.
 type Stream interface {
 	Receive() bool
-	Msg() *protocolcachev2.WatchEvent
+	Msg() *protocolcachev1.WatchEvent
 	Err() error
 }
 

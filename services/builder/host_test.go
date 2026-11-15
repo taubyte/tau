@@ -18,14 +18,13 @@ import (
 	"github.com/taubyte/tau/pkg/containers"
 	"github.com/taubyte/tau/pkg/forge/drivers"
 	"github.com/taubyte/tau/pkg/git/gittest"
-	authv2 "github.com/taubyte/tau/pkg/proto/gen/tau/auth/v2"
-	pkgregister "github.com/taubyte/tau/pkg/register"
+	authv1 "github.com/taubyte/tau/pkg/proto/gen/tau/auth/v1"
 	authmock "github.com/taubyte/tau/services/auth/mock"
 	"github.com/taubyte/tau/services/auth/orgs"
 	"github.com/taubyte/tau/services/auth/projects"
+	"github.com/taubyte/tau/services/manifests"
 	"github.com/taubyte/tau/services/plm/linked"
 	"github.com/taubyte/tau/services/plm/run"
-	"github.com/taubyte/tau/services/register"
 	"github.com/taubyte/tau/services/vault"
 )
 
@@ -96,9 +95,9 @@ func TestAnUntrustedCloudProvesZonesThroughCM(t *testing.T) {
 }
 
 // linksMap is auth's links' credentials: (project, repository) to its record.
-type linksMap map[[2]string]*authv2.LinkCredentials
+type linksMap map[[2]string]*authv1.LinkCredentials
 
-func (m linksMap) Of(_ context.Context, project, repository string) (*authv2.LinkCredentials, error) {
+func (m linksMap) Of(_ context.Context, project, repository string) (*authv1.LinkCredentials, error) {
 	rec, ok := m[[2]string{project, repository}]
 	if !ok {
 		return nil, orgs.ErrNoCredentials
@@ -123,9 +122,9 @@ func TestABuilderConfirmsAPrivateRepositoryWithTheDeployKeyALinkStored(t *testin
 	host.Serve("/acme/private.git", st)
 	repository := host.Addr + "/acme/private"
 
-	reg, err := pkgregister.New(pkgregister.WithStore(pkgregister.NewMemStore()))
+	reg, err := manifests.NewState(manifests.WithStore(manifests.NewMemStore()))
 	require.NoError(t, err)
-	table := func(context.Context) (register.Table, error) { return reg, nil }
+	table := func(context.Context) (manifests.Table, error) { return reg, nil }
 	linkedTo := linked.Projects{Table: authmock.New().Projects()}
 	_, err = linkedTo.Table.LinkProject(t.Context(), projects.Link{Project: "QmPrivate", Config: repository, Claimant: "github.com/1"})
 	require.NoError(t, err)
@@ -144,11 +143,11 @@ func TestABuilderConfirmsAPrivateRepositoryWithTheDeployKeyALinkStored(t *testin
 
 	// Another key stored under the name: refused by the host.
 	stranger, _ := gittest.KeyPair(t)
-	kept[[2]string{"QmPrivate", repository}] = &authv2.LinkCredentials{DeployKey: stranger}
+	kept[[2]string{"QmPrivate", repository}] = &authv1.LinkCredentials{DeployKey: stranger}
 	require.Error(t, confirm.Confirm(t.Context(), repository, "refs/heads/main", commit), "a key the host does not admit reads nothing")
 
 	// The link's key: the ref is read at the forge, at the pushed commit.
-	kept[[2]string{"QmPrivate", repository}] = &authv2.LinkCredentials{DeployKey: deployKey}
+	kept[[2]string{"QmPrivate", repository}] = &authv1.LinkCredentials{DeployKey: deployKey}
 	require.NoError(t, confirm.Confirm(t.Context(), repository, "refs/heads/main", commit))
 	require.ErrorIs(t, confirm.Confirm(t.Context(), repository, "refs/heads/main", strings.Repeat("0", 40)), run.ErrNotAtCommit)
 }
@@ -168,14 +167,14 @@ func TestADevelopmentCloudsBuilderReadsItsMirrorAndUploads(t *testing.T) {
 }
 
 func TestACodeBuildReadsTheRegistersTable(t *testing.T) {
-	reg, err := pkgregister.New(pkgregister.WithStore(pkgregister.NewMemStore()))
+	reg, err := manifests.NewState(manifests.WithStore(manifests.NewMemStore()))
 	require.NoError(t, err)
-	r := tableReader{table: func(context.Context) (register.Table, error) { return reg, nil }}
+	r := tableReader{table: func(context.Context) (manifests.Table, error) { return reg, nil }}
 
 	envs, err := r.Environments(t.Context(), "shop")
 	require.NoError(t, err)
 	require.Empty(t, envs)
-	_, err = reg.Publish(t.Context(), pkgregister.Publication{Project: "shop", Environment: "prod", Revision: 1,
+	_, err = reg.Publish(t.Context(), manifests.Publication{Project: "shop", Environment: "prod", Revision: 1,
 		Compiled: []byte(`{"object":{"id":"QmXnnyufdzAWL5CqZ2RnSNgPbvCc1ALT73s6epPrRnZ1Zd","name":"shop"}}`)})
 	require.NoError(t, err)
 	pointer, err := r.Resolve(t.Context(), "shop", "prod")
@@ -184,8 +183,8 @@ func TestACodeBuildReadsTheRegistersTable(t *testing.T) {
 	require.NoError(t, err)
 	require.Contains(t, string(compiled), "shop")
 
-	gone := errors.New("no register is reachable")
-	none := tableReader{table: func(context.Context) (register.Table, error) { return nil, gone }}
+	gone := errors.New("no manifests node is reachable")
+	none := tableReader{table: func(context.Context) (manifests.Table, error) { return nil, gone }}
 	_, err = none.Environments(t.Context(), "shop")
 	require.ErrorIs(t, err, gone)
 	_, err = none.Resolve(t.Context(), "shop", "prod")

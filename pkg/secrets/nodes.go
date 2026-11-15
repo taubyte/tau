@@ -8,24 +8,24 @@ import (
 	"github.com/taubyte/tau/core/service"
 	"github.com/taubyte/tau/p2p/rpc"
 	"github.com/taubyte/tau/pkg/proto/codec"
-	"github.com/taubyte/tau/pkg/proto/gen/tau/keyring/v2/keyringv2connect"
+	"github.com/taubyte/tau/pkg/proto/gen/tau/keyring/v1/keyringv1connect"
 )
 
 // KeyringProtocol is the protocol the keyring serves, walked off its schema.
-var KeyringProtocol = rpc.Protocol(keyringv2connect.KeyringServiceName)
+var KeyringProtocol = rpc.Protocol(keyringv1connect.KeyringServiceName)
 
 // Nodes is how a client reaches the keyring: the nodes discovery finds serving it,
 // and the keyring on one of them.
 type Nodes interface {
 	Known() []peer.ID
-	At(id peer.ID) (keyringv2connect.KeyringServiceClient, error)
+	At(id peer.ID) (keyringv1connect.KeyringServiceClient, error)
 	Close() error
 }
 
 // Local is a keyring running beside its client, which the client calls with no
 // stream.
 type Local interface {
-	Client() keyringv2connect.KeyringServiceClient
+	Client() keyringv1connect.KeyringServiceClient
 }
 
 // OnHost reaches the keyring from h: the nodes libp2p discovery finds serving it,
@@ -43,7 +43,7 @@ type onHost struct {
 
 func (n *onHost) Known() []peer.ID { return n.h.Find(KeyringProtocol).Known() }
 
-func (n *onHost) At(id peer.ID) (keyringv2connect.KeyringServiceClient, error) {
+func (n *onHost) At(id peer.ID) (keyringv1connect.KeyringServiceClient, error) {
 	if id == n.h.Peer().ID() {
 		if local, ok := service.Local[Local](n.h, KeyringProtocol); ok {
 			return local.Client(), nil
@@ -59,7 +59,7 @@ func (n *onHost) At(id peer.ID) (keyringv2connect.KeyringServiceClient, error) {
 		}
 		n.open[id] = c
 	}
-	return keyringv2connect.NewKeyringServiceClient(c.HTTP(), c.URL(), codec.Option()), nil
+	return keyringv1connect.NewKeyringServiceClient(c.HTTP(), c.URL(), codec.Option()), nil
 }
 
 func (n *onHost) Close() error {

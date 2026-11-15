@@ -15,8 +15,8 @@ import (
 	"github.com/taubyte/tau/p2p/peer/peertest"
 	"github.com/taubyte/tau/p2p/rpc"
 	"github.com/taubyte/tau/pkg/proto/codec"
-	cachev2 "github.com/taubyte/tau/pkg/proto/gen/tau/cache/v2"
-	"github.com/taubyte/tau/pkg/proto/gen/tau/cache/v2/cachev2connect"
+	cachev1 "github.com/taubyte/tau/pkg/proto/gen/tau/cache/v1"
+	"github.com/taubyte/tau/pkg/proto/gen/tau/cache/v1/cachev1connect"
 )
 
 const testProtocol = protocol.ID("/tau/cachetest/v2")
@@ -56,7 +56,7 @@ func newCluster(t *testing.T, n int) *cluster {
 	for _, p := range c.nodes {
 		cs := NewCopies()
 		mux := http.NewServeMux()
-		mux.Handle(cachev2connect.NewCacheSyncServiceHandler(cs, codec.Option()))
+		mux.Handle(cachev1connect.NewCacheSyncServiceHandler(cs, codec.Option()))
 		srv, err := rpc.Listen(ctx, p.Host(), testProtocol, mux)
 		require.NoError(t, err)
 		t.Cleanup(func() { srv.Close() })
@@ -116,7 +116,7 @@ func TestACopyIsAskedOfTheNodesHoldingIt(t *testing.T) {
 	conn, err := rpc.NewClient(c.nodes[1].Host(), c.nodes[0].ID(), testProtocol)
 	require.NoError(t, err)
 	t.Cleanup(conn.Close)
-	stream, err := cachev2connect.NewCacheSyncServiceClient(conn.HTTP(), conn.URL(), codec.Option()).Copy(ctx, connect.NewRequest(&cachev2.CopyRequest{Cache: "nobody holds this"}))
+	stream, err := cachev1connect.NewCacheSyncServiceClient(conn.HTTP(), conn.URL(), codec.Option()).Copy(ctx, connect.NewRequest(&cachev1.CopyRequest{Cache: "nobody holds this"}))
 	require.NoError(t, err)
 	require.False(t, stream.Receive())
 	require.Equal(t, connect.CodeNotFound, connect.CodeOf(stream.Err()))

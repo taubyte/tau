@@ -23,7 +23,7 @@ func TestTheInferenceBackingReadsTheWorkerLate(t *testing.T) {
 	// an interface is not nil.
 	require.Nil(t, n.inferenceWorkers(), "nothing places a connection yet")
 
-	with, _, _ := makeNode(t, mn, Config{Services: []string{Register, Worker, Stats}})
+	with, _, _ := makeNode(t, mn, Config{Services: []string{Manifests, Worker, Stats}})
 	require.NotNil(t, with.inferenceWorkers(), "a worker with placement can reach a port")
 	require.NotNil(t, with.vault, "and reads secrets through its vault")
 }

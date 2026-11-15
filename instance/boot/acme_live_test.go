@@ -42,9 +42,9 @@ import (
 	"github.com/taubyte/tau/pkg/certificate"
 	"github.com/taubyte/tau/pkg/containers/backends/docker"
 	"github.com/taubyte/tau/pkg/containers/core"
-	"github.com/taubyte/tau/pkg/register"
 	"github.com/taubyte/tau/services/cm"
 	dnsService "github.com/taubyte/tau/services/dns"
+	"github.com/taubyte/tau/services/manifests"
 )
 
 // Issuance with nothing in process but tau: pebble in its own container, resolving
@@ -99,10 +99,10 @@ func TestARealCAIssuesThroughARealDelegation(t *testing.T) {
 			file := liveNode(t, ca, cfg, addr, httpPort)
 			require.NoError(t, genesis.File{Key: key}.Write(filepath.Join(file.Root, genesis.Name)))
 			if i < 2 {
-				file.Node.Services = []string{instance.Register, instance.Stats, instance.Gateway, instance.DNS, instance.Keyring, instance.CM}
+				file.Node.Services = []string{instance.Manifests, instance.Stats, instance.Gateway, instance.DNS, instance.Keyring, instance.CM}
 				file.Node.Sections = map[string]any{instance.DNS: dnsService.Config{Listen: "127.0.0.1:0"}}
 			} else {
-				file.Node.Services = []string{instance.Register, instance.Stats, instance.Gateway, instance.PLM}
+				file.Node.Services = []string{instance.Manifests, instance.Stats, instance.Gateway, instance.PLM}
 				// plm attaches to the node's HTTPS, which routes plm.tau.<cloud> to it (D111).
 				file.HTTPS = addr + ":8443"
 			}
@@ -119,17 +119,17 @@ func TestARealCAIssuesThroughARealDelegation(t *testing.T) {
 			if i < 2 {
 				proxies[i].to(t, running)
 			}
-			// ONE PUBLISH, which the fleet's register replicates: a second revision 1
+			// ONE PUBLISH, which the fleet's manifests replicates: a second revision 1
 			// offered on another node is refused once the first has reached it.
 			if i == 0 {
-				_, err = running.Register().Local().Publish(t.Context(), register.Publication{
+				_, err = running.Manifests().Local().Publish(t.Context(), manifests.Publication{
 					Project: "shop", Environment: "prod", Revision: 1, Compiled: compiled, Hosts: hosts,
 				})
 				require.NoError(t, err)
 				continue
 			}
 			eventually(t, fmt.Sprintf("node %d holds shop/prod", i), time.Minute, func() bool {
-				_, err := running.Register().Local().Resolve(t.Context(), "shop", "prod")
+				_, err := running.Manifests().Local().Resolve(t.Context(), "shop", "prod")
 				return err == nil
 			})
 		}

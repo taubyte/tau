@@ -19,9 +19,9 @@ import (
 	pkgcertificate "github.com/taubyte/tau/pkg/certificate"
 	"github.com/taubyte/tau/pkg/certificate/acme"
 	"github.com/taubyte/tau/pkg/proto/codec"
-	cmv2 "github.com/taubyte/tau/pkg/proto/gen/tau/cm/v2"
-	"github.com/taubyte/tau/pkg/proto/gen/tau/cm/v2/cmv2connect"
-	protocolcachev2 "github.com/taubyte/tau/pkg/proto/gen/tau/protocolcache/v2"
+	cmv1 "github.com/taubyte/tau/pkg/proto/gen/tau/cm/v1"
+	"github.com/taubyte/tau/pkg/proto/gen/tau/cm/v1/cmv1connect"
+	protocolcachev1 "github.com/taubyte/tau/pkg/proto/gen/tau/protocolcache/v1"
 	"github.com/taubyte/tau/pkg/protocolcache"
 )
 
@@ -142,21 +142,21 @@ func (m members) Dial(p peer.ID) (*cmNode, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &cmNode{conn: conn, svc: cmv2connect.NewCertificateServiceClient(conn.HTTP(), conn.URL(), codec.Option())}, nil
+	return &cmNode{conn: conn, svc: cmv1connect.NewCertificateServiceClient(conn.HTTP(), conn.URL(), codec.Option())}, nil
 }
 
 // cmNode is one cm node a client caches certificates through.
 type cmNode struct {
 	conn *rpc.Client
-	svc  cmv2connect.CertificateServiceClient
+	svc  cmv1connect.CertificateServiceClient
 }
 
 func (n *cmNode) Watch(ctx context.Context) (protocolcache.Stream, error) {
-	return n.svc.Watch(ctx, connect.NewRequest(&protocolcachev2.WatchRequest{}))
+	return n.svc.Watch(ctx, connect.NewRequest(&protocolcachev1.WatchRequest{}))
 }
 
 func (n *cmNode) Forget(ctx context.Context, session string, entries []uint64) error {
-	_, err := n.svc.Forget(ctx, connect.NewRequest(&protocolcachev2.ForgetRequest{Session: session, Entries: entries}))
+	_, err := n.svc.Forget(ctx, connect.NewRequest(&protocolcachev1.ForgetRequest{Session: session, Entries: entries}))
 	return err
 }
 
@@ -170,7 +170,7 @@ func (n *cmNode) Close() error {
 type certRead struct{ name, project, zone string }
 
 func (r certRead) From(ctx context.Context, n *cmNode, b protocolcache.Bind) (*tls.Certificate, bool, error) {
-	req := connect.NewRequest(&cmv2.ObtainRequest{Name: r.name, Project: r.project, Zone: r.zone})
+	req := connect.NewRequest(&cmv1.ObtainRequest{Name: r.name, Project: r.project, Zone: r.zone})
 	b.On(req.Header())
 	res, err := n.svc.Obtain(ctx, req)
 	if err != nil {
@@ -184,7 +184,7 @@ func (r certRead) From(ctx context.Context, n *cmNode, b protocolcache.Bind) (*t
 }
 
 // keyPair is an Obtained certificate as a listener serves it.
-func keyPair(o *cmv2.Obtained) (*tls.Certificate, error) {
+func keyPair(o *cmv1.Obtained) (*tls.Certificate, error) {
 	key := o.GetKey()
 	cert, err := pkgcertificate.KeyPair(append(append([]byte(nil), o.GetChain()...), key...))
 	clear(key)
@@ -216,8 +216,8 @@ func (c *Client) targets() []peer.ID {
 // unary is the part of cm's certificates a client calls without a stream: the
 // generated client, or the handler of the store beside it.
 type unary interface {
-	Obtain(context.Context, *connect.Request[cmv2.ObtainRequest]) (*connect.Response[cmv2.Obtained], error)
-	Thumbprint(context.Context, *connect.Request[cmv2.Empty]) (*connect.Response[cmv2.AccountThumbprint], error)
+	Obtain(context.Context, *connect.Request[cmv1.ObtainRequest]) (*connect.Response[cmv1.Obtained], error)
+	Thumbprint(context.Context, *connect.Request[cmv1.Empty]) (*connect.Response[cmv1.AccountThumbprint], error)
 }
 
 func (c *Client) at(p peer.ID) (unary, error) {
@@ -230,7 +230,7 @@ func (c *Client) at(p peer.ID) (unary, error) {
 	if err != nil {
 		return nil, err
 	}
-	return cmv2connect.NewCertificateServiceClient(conn.HTTP(), conn.URL(), codec.Option()), nil
+	return cmv1connect.NewCertificateServiceClient(conn.HTTP(), conn.URL(), codec.Option()), nil
 }
 
 func (c *Client) conn(p peer.ID) (*rpc.Client, error) {
@@ -326,7 +326,7 @@ func (c *Client) certificate(ctx context.Context, r certRead) (tls.Certificate, 
 // fromLocal is r's certificate from the store beside this client, parsed again only
 // when it hands out another issuance.
 func (c *Client) fromLocal(ctx context.Context, s *Store, r certRead) (tls.Certificate, error) {
-	res, err := handler{s}.Obtain(ctx, connect.NewRequest(&cmv2.ObtainRequest{Name: r.name, Project: r.project, Zone: r.zone}))
+	res, err := handler{s}.Obtain(ctx, connect.NewRequest(&cmv1.ObtainRequest{Name: r.name, Project: r.project, Zone: r.zone}))
 	if err != nil {
 		return tls.Certificate{}, unwire(err)
 	}
@@ -356,7 +356,7 @@ func (c *Client) Challenge(token string) (string, bool) {
 		ctx, cancel := context.WithTimeout(c.ctx, c.timeout)
 		defer cancel()
 		err := c.first(func(api unary) error {
-			res, err := api.Thumbprint(ctx, connect.NewRequest(&cmv2.Empty{}))
+			res, err := api.Thumbprint(ctx, connect.NewRequest(&cmv1.Empty{}))
 			if err == nil {
 				thumbprint = res.Msg.GetValue()
 			}

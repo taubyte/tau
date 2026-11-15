@@ -14,8 +14,8 @@ import (
 	taupeer "github.com/taubyte/tau/p2p/peer"
 	"github.com/taubyte/tau/p2p/peer/peertest"
 	"github.com/taubyte/tau/p2p/rpc"
-	raftv2 "github.com/taubyte/tau/pkg/proto/gen/tau/raft/v2"
-	"github.com/taubyte/tau/pkg/proto/gen/tau/raft/v2/raftv2connect"
+	raftv1 "github.com/taubyte/tau/pkg/proto/gen/tau/raft/v1"
+	"github.com/taubyte/tau/pkg/proto/gen/tau/raft/v1/raftv1connect"
 )
 
 func connected(t *testing.T, n taupeer.Node, clusters ...Cluster) {
@@ -183,7 +183,7 @@ func TestClient_AStateThatWillNotDecodeIsAnError(t *testing.T) {
 	require.NoError(t, caller.Host().Connect(t.Context(), peer.AddrInfo{ID: server.ID(), Addrs: server.Host().Addrs()}))
 
 	mux := http.NewServeMux()
-	mux.HandleFunc(raftv2connect.RaftServiceExportFSMProcedure, garbledExport)
+	mux.HandleFunc(raftv1connect.RaftServiceExportFSMProcedure, garbledExport)
 	srv, err := rpc.Listen(t.Context(), server.Host(), protocol.ID(Protocol(namespace)), mux)
 	require.NoError(t, err)
 	defer srv.Close()
@@ -271,9 +271,9 @@ func TestStream_JoinVoterNamingNoPeerIsRefused(t *testing.T) {
 	mn := peertest.Net(t)
 	cl, ss := leaderService(t, mn)
 
-	_, err := ss.JoinVoter(context.Background(), connect.NewRequest(&raftv2.JoinVoterRequest{Peer: "not-a-peer-id"}))
+	_, err := ss.JoinVoter(context.Background(), connect.NewRequest(&raftv1.JoinVoterRequest{Peer: "not-a-peer-id"}))
 	require.Error(t, err)
-	_, err = ss.JoinVoter(context.Background(), connect.NewRequest(&raftv2.JoinVoterRequest{}))
+	_, err = ss.JoinVoter(context.Background(), connect.NewRequest(&raftv1.JoinVoterRequest{}))
 	require.ErrorContains(t, err, "missing peer id")
 
 	members, err := cl.Members()
@@ -622,7 +622,7 @@ func TestStream_AForwardFromTheLeaderItselfIsRefused(t *testing.T) {
 	mn := peertest.Net(t)
 	cl, _ := callerOf(t, mn, "forward-from-the-leader", sameStore)
 	s := &raftStreamService{cluster: cl.(*cluster)}
-	_, err := forwardToLeader(t.Context(), s, "set", func(context.Context, raftv2connect.RaftServiceClient) (*connect.Response[raftv2.SetResponse], error) {
+	_, err := forwardToLeader(t.Context(), s, "set", func(context.Context, raftv1connect.RaftServiceClient) (*connect.Response[raftv1.SetResponse], error) {
 		t.Error("a leader forwarded to itself")
 		return nil, nil
 	})
@@ -637,8 +637,8 @@ func TestStream_AClosedMembersGetFailsRatherThanAnswersNotFound(t *testing.T) {
 	cl, _ := callerOf(t, mn, "get-from-a-closed-member", sameStore)
 	require.NoError(t, cl.Set("k", []byte("v"), time.Second))
 	s := &raftStreamService{cluster: cl.(*cluster)}
-	get := func() (*connect.Response[raftv2.GetResponse], error) {
-		return s.Get(t.Context(), connect.NewRequest(&raftv2.GetRequest{Key: "k"}))
+	get := func() (*connect.Response[raftv1.GetResponse], error) {
+		return s.Get(t.Context(), connect.NewRequest(&raftv1.GetRequest{Key: "k"}))
 	}
 
 	res, err := get()
@@ -682,7 +682,7 @@ func TestStream_AForwardInFlightWhenTheLeaderChangesIsLeadershipLost(t *testing.
 	sent := make(chan struct{})
 	answered := make(chan error, 1)
 	go func() {
-		_, err := forwardToLeader(t.Context(), s, "set", func(ctx context.Context, _ raftv2connect.RaftServiceClient) (*connect.Response[raftv2.SetResponse], error) {
+		_, err := forwardToLeader(t.Context(), s, "set", func(ctx context.Context, _ raftv1connect.RaftServiceClient) (*connect.Response[raftv1.SetResponse], error) {
 			close(sent)
 			<-ctx.Done()
 			return nil, ctx.Err()
@@ -733,13 +733,13 @@ func TestStream_AForwardSeesALeaderChangeItsObserversAreNotToldOfYet(t *testing.
 	// deadline never falls on a call in flight.
 	sent := false
 	var refused error
-	_, err := forwardToLeader(ctx, s, "set", func(ctx context.Context, c raftv2connect.RaftServiceClient) (*connect.Response[raftv2.SetResponse], error) {
+	_, err := forwardToLeader(ctx, s, "set", func(ctx context.Context, c raftv1connect.RaftServiceClient) (*connect.Response[raftv1.SetResponse], error) {
 		if !sent {
 			sent = true
 			g.mu.Lock()
 			g.lead = 0
 			g.mu.Unlock()
-			_, refused = c.Set(ctx, connect.NewRequest(&raftv2.SetRequest{Key: "k", Value: []byte("v")}))
+			_, refused = c.Set(ctx, connect.NewRequest(&raftv1.SetRequest{Key: "k", Value: []byte("v")}))
 		}
 		return nil, refused
 	})

@@ -8,7 +8,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	plmv2 "github.com/taubyte/tau/pkg/proto/gen/tau/plm/v2"
+	plmv1 "github.com/taubyte/tau/pkg/proto/gen/tau/plm/v1"
 )
 
 // The properties net/http's ServeMux gives and pkg/http does not.
@@ -29,7 +29,7 @@ func TestAPathValueCannotBeOverriddenFromAnywhereElse(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			h := newHarness(t, Config{})
 			var asked []string
-			h.jobs.get = func(id string) (*plmv2.Job, error) { asked = append(asked, id); return nil, errDenied }
+			h.jobs.get = func(id string) (*plmv1.Job, error) { asked = append(asked, id); return nil, errDenied }
 
 			r := authed(http.MethodGet, "/job/"+testJobID, testToken)
 			tc.mangle(r)

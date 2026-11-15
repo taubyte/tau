@@ -13,7 +13,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"google.golang.org/protobuf/proto"
 
-	keyringv2 "github.com/taubyte/tau/pkg/proto/gen/tau/keyring/v2"
+	keyringv1 "github.com/taubyte/tau/pkg/proto/gen/tau/keyring/v1"
 	"github.com/taubyte/tau/pkg/secrets/tdh"
 )
 
@@ -97,11 +97,11 @@ func (l leaderless) Healthy() bool          { return false }
 func TestAWriteWithNoLeaderIsRefusedToBeRetried(t *testing.T) {
 	h := &keyringHandler{idle(t, leaderless{broken{}})}
 
-	_, err := h.Store(t.Context(), connect.NewRequest(&keyringv2.StoreRequest{Ref: ref("k"), Ring: "r", R: []byte("r"), Encrypted: []byte("e")}))
+	_, err := h.Store(t.Context(), connect.NewRequest(&keyringv1.StoreRequest{Ref: ref("k"), Ring: "r", R: []byte("r"), Encrypted: []byte("e")}))
 	assert.Equal(t, connect.CodeUnavailable, connect.CodeOf(err))
-	_, err = h.Delete(t.Context(), connect.NewRequest(&keyringv2.KeyRequest{Ref: ref("k")}))
+	_, err = h.Delete(t.Context(), connect.NewRequest(&keyringv1.KeyRequest{Ref: ref("k")}))
 	assert.Equal(t, connect.CodeUnavailable, connect.CodeOf(err))
-	health, err := h.Health(t.Context(), connect.NewRequest(&keyringv2.Empty{}))
+	health, err := h.Health(t.Context(), connect.NewRequest(&keyringv1.Empty{}))
 	require.NoError(t, err)
 	assert.False(t, health.Msg.GetHealthy(), "a keyring with no leader says so")
 }
@@ -121,9 +121,9 @@ func TestNoRingIntervalLeavesNewRingsToTheRoster(t *testing.T) {
 }
 
 func TestARingRecordThatDoesNotDecodeIsRefused(t *testing.T) {
-	_, err := publicOf(&keyringv2.StoredRing{Id: "x", Public: []byte{1, 2, 3}})
+	_, err := publicOf(&keyringv1.StoredRing{Id: "x", Public: []byte{1, 2, 3}})
 	assert.Error(t, err)
-	_, err = verificationOf(&keyringv2.StoredRing{Id: "x", Verification: [][]byte{{1, 2, 3}}})
+	_, err = verificationOf(&keyringv1.StoredRing{Id: "x", Verification: [][]byte{{1, 2, 3}}})
 	assert.Error(t, err)
 
 	c := newCluster(t, 1)
@@ -132,7 +132,7 @@ func TestARingRecordThatDoesNotDecodeIsRefused(t *testing.T) {
 	require.NoError(t, leader.storage.Write(Write{Key: ringPrefix + "garbled", Value: []byte{0xff, 0xff}}))
 	_, err = rings(leader.storage)
 	assert.Error(t, err)
-	_, err = (&keyringHandler{leader}).Rings(t.Context(), connect.NewRequest(&keyringv2.Empty{}))
+	_, err = (&keyringHandler{leader}).Rings(t.Context(), connect.NewRequest(&keyringv1.Empty{}))
 	assert.Equal(t, connect.CodeUnavailable, connect.CodeOf(err))
 }
 
@@ -145,7 +145,7 @@ func TestARebuiltShareIsCheckedAgainstTheRingBeforeItIsKept(t *testing.T) {
 	// A record whose public half is not the one the members' contributions sum to.
 	// The follower's slot holds a placeholder its own repair leaves alone, so a share
 	// kept from the forged record would replace it.
-	forged := proto.Clone(ring).(*keyringv2.StoredRing)
+	forged := proto.Clone(ring).(*keyringv1.StoredRing)
 	forged.Public[len(forged.Public)-1] ^= 1
 	held, err := follower.local.Get(ctx, ring.GetId())
 	require.NoError(t, err)
@@ -158,12 +158,12 @@ func TestARebuiltShareIsCheckedAgainstTheRingBeforeItIsKept(t *testing.T) {
 	require.NoError(t, follower.local.Put(ctx, ring.GetId(), held))
 
 	// A record with no verification vector cannot check a rebuilt share at all.
-	bare := proto.Clone(ring).(*keyringv2.StoredRing)
+	bare := proto.Clone(ring).(*keyringv1.StoredRing)
 	bare.Verification = nil
 	require.ErrorContains(t, follower.recoverShare(ctx, bare), "no verification vector")
 
 	// One this node is not a member of is not its to rebuild.
-	stranger := proto.Clone(ring).(*keyringv2.StoredRing)
+	stranger := proto.Clone(ring).(*keyringv1.StoredRing)
 	stranger.Members = []string{leader.self()}
 	require.ErrorContains(t, follower.recoverShare(ctx, stranger), "not a member")
 }

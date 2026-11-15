@@ -8,8 +8,8 @@ import (
 	"connectrpc.com/connect"
 
 	"github.com/taubyte/tau/pkg/proto/codec"
-	primitivesv2 "github.com/taubyte/tau/pkg/proto/gen/tau/primitives/v2"
-	"github.com/taubyte/tau/pkg/proto/gen/tau/primitives/v2/primitivesv2connect"
+	primitivesv1 "github.com/taubyte/tau/pkg/proto/gen/tau/primitives/v1"
+	"github.com/taubyte/tau/pkg/proto/gen/tau/primitives/v1/primitivesv1connect"
 )
 
 // The wire surface. Every handler is an adapter: decode the address off the Ref,
@@ -20,15 +20,15 @@ import (
 // mount is the one handler rpc.Listen serves.
 func (s *server) mount() http.Handler {
 	mux := http.NewServeMux()
-	mux.Handle(primitivesv2connect.NewPrimitivesServiceHandler(&handler{s}, codec.Option()))
+	mux.Handle(primitivesv1connect.NewPrimitivesServiceHandler(&handler{s}, codec.Option()))
 	return mux
 }
 
 type handler struct{ s *server }
 
-var _ primitivesv2connect.PrimitivesServiceHandler = (*handler)(nil)
+var _ primitivesv1connect.PrimitivesServiceHandler = (*handler)(nil)
 
-func (h *handler) QueueSend(ctx context.Context, req *connect.Request[primitivesv2.QueueSendRequest]) (*connect.Response[primitivesv2.Empty], error) {
+func (h *handler) QueueSend(ctx context.Context, req *connect.Request[primitivesv1.QueueSendRequest]) (*connect.Response[primitivesv1.Empty], error) {
 	ctx = hopsIn(ctx, req.Header())
 	at := addressOf(req.Msg.GetRef())
 	err := h.s.send(ctx, at, req.Msg.GetId(), req.Msg.GetData())
@@ -38,13 +38,13 @@ func (h *handler) QueueSend(ctx context.Context, req *connect.Request[primitives
 	if err != nil {
 		return nil, wire(err)
 	}
-	return connect.NewResponse(&primitivesv2.Empty{}), nil
+	return connect.NewResponse(&primitivesv1.Empty{}), nil
 }
 
 // QueueClaim hands items out exclusively. An empty answer is not a refusal: the
 // queue may still hold items that are delayed, backing off, or claimed by
 // somebody else.
-func (h *handler) QueueClaim(ctx context.Context, req *connect.Request[primitivesv2.QueueClaimRequest]) (*connect.Response[primitivesv2.Deliveries], error) {
+func (h *handler) QueueClaim(ctx context.Context, req *connect.Request[primitivesv1.QueueClaimRequest]) (*connect.Response[primitivesv1.Deliveries], error) {
 	ctx = hopsIn(ctx, req.Header())
 	at := addressOf(req.Msg.GetRef())
 	claimed, err := h.s.claim(ctx, at, int(req.Msg.GetMax()))
@@ -56,14 +56,14 @@ func (h *handler) QueueClaim(ctx context.Context, req *connect.Request[primitive
 		return nil, wire(err)
 	}
 
-	out := make([]*primitivesv2.Delivery, 0, len(claimed))
+	out := make([]*primitivesv1.Delivery, 0, len(claimed))
 	for _, one := range claimed {
 		out = append(out, deliveryTo(one))
 	}
-	return connect.NewResponse(&primitivesv2.Deliveries{Deliveries: out}), nil
+	return connect.NewResponse(&primitivesv1.Deliveries{Deliveries: out}), nil
 }
 
-func (h *handler) QueueSettle(ctx context.Context, req *connect.Request[primitivesv2.QueueSettleRequest]) (*connect.Response[primitivesv2.Empty], error) {
+func (h *handler) QueueSettle(ctx context.Context, req *connect.Request[primitivesv1.QueueSettleRequest]) (*connect.Response[primitivesv1.Empty], error) {
 	ctx = hopsIn(ctx, req.Header())
 	at := addressOf(req.Msg.GetRef())
 	err := h.s.settle(ctx, at, deliveryFrom(req.Msg.GetDelivery()), req.Msg.GetDone())
@@ -75,20 +75,20 @@ func (h *handler) QueueSettle(ctx context.Context, req *connect.Request[primitiv
 	if err != nil {
 		return nil, wire(err)
 	}
-	return connect.NewResponse(&primitivesv2.Empty{}), nil
+	return connect.NewResponse(&primitivesv1.Empty{}), nil
 }
 
-func (h *handler) QueueDepth(ctx context.Context, req *connect.Request[primitivesv2.Ref]) (*connect.Response[primitivesv2.QueueDepthValue], error) {
+func (h *handler) QueueDepth(ctx context.Context, req *connect.Request[primitivesv1.Ref]) (*connect.Response[primitivesv1.QueueDepthValue], error) {
 	depth, err := h.s.depth(ctx, addressOf(req.Msg))
 	if err != nil {
 		return nil, wire(err)
 	}
-	return connect.NewResponse(&primitivesv2.QueueDepthValue{
+	return connect.NewResponse(&primitivesv1.QueueDepthValue{
 		Ready: depth.Ready, Claimed: depth.Claimed, Dead: depth.Dead,
 	}), nil
 }
 
-func (h *handler) LogAppend(ctx context.Context, req *connect.Request[primitivesv2.LogAppendRequest]) (*connect.Response[primitivesv2.LogCursor], error) {
+func (h *handler) LogAppend(ctx context.Context, req *connect.Request[primitivesv1.LogAppendRequest]) (*connect.Response[primitivesv1.LogCursor], error) {
 	ctx = hopsIn(ctx, req.Header())
 	at := addressOf(req.Msg.GetRef())
 	cursor, err := h.s.appendRecord(ctx, at, req.Msg.GetData())
@@ -99,27 +99,27 @@ func (h *handler) LogAppend(ctx context.Context, req *connect.Request[primitives
 	if err != nil {
 		return nil, wire(err)
 	}
-	return connect.NewResponse(&primitivesv2.LogCursor{Cursor: cursor}), nil
+	return connect.NewResponse(&primitivesv1.LogCursor{Cursor: cursor}), nil
 }
 
-func (h *handler) LogRead(ctx context.Context, req *connect.Request[primitivesv2.LogReadRequest]) (*connect.Response[primitivesv2.LogRecords], error) {
+func (h *handler) LogRead(ctx context.Context, req *connect.Request[primitivesv1.LogReadRequest]) (*connect.Response[primitivesv1.LogRecords], error) {
 	read, err := h.s.readRecords(ctx, addressOf(req.Msg.GetRef()), req.Msg.GetAfter(), req.Msg.GetLimit())
 	if err != nil {
 		return nil, wire(err)
 	}
 
-	out := make([]*primitivesv2.LogRecord, 0, len(read))
+	out := make([]*primitivesv1.LogRecord, 0, len(read))
 	for _, record := range read {
-		out = append(out, &primitivesv2.LogRecord{
+		out = append(out, &primitivesv1.LogRecord{
 			Cursor: record.Cursor, At: record.At, Data: record.Data,
 		})
 	}
-	return connect.NewResponse(&primitivesv2.LogRecords{Records: out}), nil
+	return connect.NewResponse(&primitivesv1.LogRecords{Records: out}), nil
 }
 
 // CronTask takes one window of the clock. The answer is the whole of the
 // re-tasking protocol: a refusal is a window the leader has not spent.
-func (h *handler) CronTask(ctx context.Context, req *connect.Request[primitivesv2.CronTaskRequest]) (*connect.Response[primitivesv2.Empty], error) {
+func (h *handler) CronTask(ctx context.Context, req *connect.Request[primitivesv1.CronTaskRequest]) (*connect.Response[primitivesv1.Empty], error) {
 	// HOW FAR IT HAS COME IS READ HERE AND NOWHERE ELSE, so the one place that
 	// decides whether this window may be sent on reads one number that can
 	// never go down. See [hopsIn].
@@ -129,7 +129,7 @@ func (h *handler) CronTask(ctx context.Context, req *connect.Request[primitivesv
 	if err := h.s.crons.accept(ctx, since, upto); err != nil {
 		return nil, wire(err)
 	}
-	return connect.NewResponse(&primitivesv2.Empty{}), nil
+	return connect.NewResponse(&primitivesv1.Empty{}), nil
 }
 
 // windowOf is the tasked stretch of the clock, in UTC.
@@ -137,12 +137,12 @@ func (h *handler) CronTask(ctx context.Context, req *connect.Request[primitivesv
 // UTC BECAUSE THE WINDOW IS COMPARED AGAINST MINUTES THE LEADER TRUNCATED IN
 // IT, and time.Unix answers in the receiving node's own zone — which would put
 // a schedule's slot walk in whatever TZ the operator's shell had.
-func windowOf(msg *primitivesv2.CronTaskRequest) (since, upto time.Time) {
+func windowOf(msg *primitivesv1.CronTaskRequest) (since, upto time.Time) {
 	return time.Unix(msg.GetSince(), 0).UTC(), time.Unix(msg.GetUpto(), 0).UTC()
 }
 
-func deliveryTo(d Delivery) *primitivesv2.Delivery {
-	return &primitivesv2.Delivery{
+func deliveryTo(d Delivery) *primitivesv1.Delivery {
+	return &primitivesv1.Delivery{
 		Id: d.ID, Data: d.Data, Attempt: d.Attempt,
 		Deadline: unixNanos(d.Deadline), Token: d.Token,
 	}
@@ -159,7 +159,7 @@ func unixNanos(at time.Time) int64 {
 	return at.UnixNano()
 }
 
-func deliveryFrom(d *primitivesv2.Delivery) Delivery {
+func deliveryFrom(d *primitivesv1.Delivery) Delivery {
 	return Delivery{
 		ID: d.GetId(), Data: d.GetData(), Attempt: d.GetAttempt(),
 		Deadline: nanos(d.GetDeadline()), Token: d.GetToken(),

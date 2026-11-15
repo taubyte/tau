@@ -12,8 +12,8 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/taubyte/tau/pkg/invoke"
-	"github.com/taubyte/tau/pkg/register"
 	"github.com/taubyte/tau/pkg/specs"
+	"github.com/taubyte/tau/services/manifests"
 )
 
 type benchWorkers struct{ reply *invoke.Response }
@@ -37,11 +37,11 @@ func (benchWorkers) Conn(context.Context, specs.Address, string) (net.Conn, erro
 func benchGateway(b *testing.B) http.Handler {
 	b.Helper()
 	bytes := compiled(b)
-	reg, err := register.New(register.WithStore(register.NewMemStore()))
+	reg, err := manifests.NewState(manifests.WithStore(manifests.NewMemStore()))
 	require.NoError(b, err)
 	p, err := specs.Load(bytes)
 	require.NoError(b, err)
-	_, err = reg.Publish(b.Context(), register.Publication{
+	_, err = reg.Publish(b.Context(), manifests.Publication{
 		Project: "shop", Environment: "prod", Revision: 1,
 		Compiled: bytes, Hosts: hostsOf(b, p, ""),
 	})

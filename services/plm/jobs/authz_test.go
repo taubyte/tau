@@ -10,8 +10,8 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/taubyte/tau/p2p/rpc"
-	plmv2 "github.com/taubyte/tau/pkg/proto/gen/tau/plm/v2"
-	"github.com/taubyte/tau/pkg/proto/gen/tau/plm/v2/plmv2connect"
+	plmv1 "github.com/taubyte/tau/pkg/proto/gen/tau/plm/v1"
+	"github.com/taubyte/tau/pkg/proto/gen/tau/plm/v1/plmv1connect"
 )
 
 func TestAllowAnyPeerIsTheDefaultAndAllowsAnyone(t *testing.T) {
@@ -46,28 +46,28 @@ func TestTheseHandlersCannotBeServedOnAnHTTPIngress(t *testing.T) {
 	srv := httptest.NewServer(h.mount())
 	t.Cleanup(srv.Close)
 
-	queueClient := plmv2connect.NewQueueServiceClient(srv.Client(), srv.URL)
-	jobClient := plmv2connect.NewJobServiceClient(srv.Client(), srv.URL)
+	queueClient := plmv1connect.NewQueueServiceClient(srv.Client(), srv.URL)
+	jobClient := plmv1connect.NewJobServiceClient(srv.Client(), srv.URL)
 
-	_, err := queueClient.Enqueue(t.Context(), connect.NewRequest(&plmv2.PushEvent{
+	_, err := queueClient.Enqueue(t.Context(), connect.NewRequest(&plmv1.PushEvent{
 		RepositoryKey: testRepo, Ref: testRef, CommitSha: testCommit,
 	}))
 	require.Equal(t, connect.CodeUnauthenticated, connect.CodeOf(err))
 
-	_, err = jobClient.Get(t.Context(), connect.NewRequest(&plmv2.JobRef{Id: id}))
+	_, err = jobClient.Get(t.Context(), connect.NewRequest(&plmv1.JobRef{Id: id}))
 	require.Equal(t, connect.CodeUnauthenticated, connect.CodeOf(err))
 
-	_, err = jobClient.Cancel(t.Context(), connect.NewRequest(&plmv2.JobRef{Id: id}))
+	_, err = jobClient.Cancel(t.Context(), connect.NewRequest(&plmv1.JobRef{Id: id}))
 	require.Equal(t, connect.CodeUnauthenticated, connect.CodeOf(err))
 
-	_, err = jobClient.Retry(t.Context(), connect.NewRequest(&plmv2.JobRef{Id: id}))
+	_, err = jobClient.Retry(t.Context(), connect.NewRequest(&plmv1.JobRef{Id: id}))
 	require.Equal(t, connect.CodeUnauthenticated, connect.CodeOf(err))
 
-	stream, err := jobClient.List(t.Context(), connect.NewRequest(&plmv2.ProjectRef{Id: "p"}))
+	stream, err := jobClient.List(t.Context(), connect.NewRequest(&plmv1.ProjectRef{Id: "p"}))
 	require.NoError(t, err)
 	require.False(t, stream.Receive())
 	require.Equal(t, connect.CodeUnauthenticated, connect.CodeOf(stream.Err()))
 
-	require.Equal(t, plmv2.JobStatus_JobStatusOpen, h.status(t, id),
+	require.Equal(t, plmv1.JobStatus_JobStatusOpen, h.status(t, id),
 		"nothing reached over an ingress may have changed anything")
 }

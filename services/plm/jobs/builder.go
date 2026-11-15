@@ -9,8 +9,8 @@ import (
 
 	"github.com/libp2p/go-libp2p/core/peer"
 
-	builderv2 "github.com/taubyte/tau/pkg/proto/gen/tau/builder/v2"
-	plmv2 "github.com/taubyte/tau/pkg/proto/gen/tau/plm/v2"
+	builderv1 "github.com/taubyte/tau/pkg/proto/gen/tau/builder/v1"
+	plmv1 "github.com/taubyte/tau/pkg/proto/gen/tau/plm/v1"
 	"github.com/taubyte/tau/pkg/queue"
 	"github.com/taubyte/tau/services/plm/run"
 )
@@ -78,7 +78,7 @@ func (s *server) run(ctx context.Context, d queue.Delivery, id peer.ID, r run.Bu
 		Prelude:       rec.Prelude,
 		Within:        deadline.Sub(s.now()),
 	}
-	which := &builderv2.Run{JobId: rec.ID, Attempt: rec.Attempt}
+	which := &builderv1.Run{JobId: rec.ID, Attempt: rec.Attempt}
 	defer context.AfterFunc(runCtx, func() { r.Cancel(context.WithoutCancel(ctx), which) })()
 
 	// The build minute starts after the claim, before the run.
@@ -106,7 +106,7 @@ func (s *server) run(ctx context.Context, d queue.Delivery, id peer.ID, r run.Bu
 
 // produced is what a run stored, as the record files it, each artifact accounted
 // where it was stored: a cid says nothing about size.
-func (s *server) produced(ctx context.Context, rec jobRecord, stored []*builderv2.Stored) (produced, error) {
+func (s *server) produced(ctx context.Context, rec jobRecord, stored []*builderv1.Stored) (produced, error) {
 	p := produced{attempt: rec.Attempt, assets: make(map[assetRef]string, len(stored))}
 	for _, kept := range stored {
 		if kept.GetResourceId() == "" || kept.GetCid() == "" {
@@ -163,7 +163,7 @@ func (s *server) begin(d queue.Delivery, deadline time.Time, stop context.Cancel
 			if err := j.ack(s.work, d); err != nil {
 				return err
 			}
-			return j.writes().settled(plmv2.JobStatus_JobStatusFailed, orphanReason(s.cfg.RecordReads), produced{}).
+			return j.writes().settled(plmv1.JobStatus_JobStatusFailed, orphanReason(s.cfg.RecordReads), produced{}).
 				retained().commit("failing")
 		}
 		// Cancelled is one of the three terminal states, so this is the cancel
@@ -220,7 +220,7 @@ func (s *server) forget(id string) {
 // What the plan said opens each environment job's log; the plan's own is sealed
 // with how it ended, and kept by nobody.
 func (s *server) plan(ctx context.Context, d queue.Delivery, rec jobRecord, work run.Work, started time.Time, r run.Builder) error {
-	which := &builderv2.Run{JobId: rec.ID, Attempt: rec.Attempt}
+	which := &builderv1.Run{JobId: rec.ID, Attempt: rec.Attempt}
 	planned, err := r.Plan(ctx, work)
 	if err := s.abandoned(ctx, r, which, err, planned.GetError() != ""); err != nil {
 		return fmt.Errorf("job %s abandoned: %w", rec.ID, err)
@@ -242,7 +242,7 @@ func (s *server) plan(ctx context.Context, d queue.Delivery, rec jobRecord, work
 	// failed it.
 	var (
 		children []string
-		left     plmv2.JobStatus
+		left     plmv1.JobStatus
 		lines    []string
 	)
 	if runErr == nil {
@@ -270,17 +270,17 @@ func (s *server) plan(ctx context.Context, d queue.Delivery, rec jobRecord, work
 		if j.rec().terminal() {
 			return nil
 		}
-		if j.rec().status() != plmv2.JobStatus_JobStatusClaimed {
+		if j.rec().status() != plmv1.JobStatus_JobStatusClaimed {
 			return j.requeue()
 		}
 		if runErr != nil {
-			left = plmv2.JobStatus_JobStatusFailed
+			left = plmv1.JobStatus_JobStatusFailed
 			return j.fail(strings.TrimSpace(strings.TrimSpace(said)+"\nerror: "+runErr.Error()), produced{})
 		}
-		left = plmv2.JobStatus_JobStatusSuccess
+		left = plmv1.JobStatus_JobStatusSuccess
 		return j.planned(children)
 	})
-	if _, sealErr := s.seal(ctx, r, &builderv2.Sealing{Run: which, Status: left, Said: lines}); err == nil {
+	if _, sealErr := s.seal(ctx, r, &builderv1.Sealing{Run: which, Status: left, Said: lines}); err == nil {
 		err = sealErr
 	}
 	return err
@@ -297,7 +297,7 @@ func (s *server) taken(d queue.Delivery) (wanted bool, err error) {
 		if !j.found() {
 			return nil
 		}
-		if !j.rec().terminal() && j.rec().status() != plmv2.JobStatus_JobStatusClaimed {
+		if !j.rec().terminal() && j.rec().status() != plmv1.JobStatus_JobStatusClaimed {
 			return j.requeue()
 		}
 		wanted = true
@@ -312,7 +312,7 @@ func (s *server) taken(d queue.Delivery) (wanted bool, err error) {
 // abandoned rather than the job failed: left unacked, the claim expires and the
 // queue redelivers. A run that succeeded is settled even on the way out. Nothing will
 // name what an abandoned run wrote, so its log is discarded.
-func (s *server) abandoned(ctx context.Context, r run.Builder, which *builderv2.Run, err error, failed bool) error {
+func (s *server) abandoned(ctx context.Context, r run.Builder, which *builderv1.Run, err error, failed bool) error {
 	shutdown := errors.Is(context.Cause(ctx), errShuttingDown)
 	switch {
 	case shutdown && (err != nil || failed):
@@ -327,20 +327,20 @@ func (s *server) abandoned(ctx context.Context, r run.Builder, which *builderv2.
 }
 
 // discard ends a run's log at its builder without keeping it.
-func (s *server) discard(ctx context.Context, r run.Builder, which *builderv2.Run) {
-	s.seal(ctx, r, &builderv2.Sealing{Run: which, Discard: true})
+func (s *server) discard(ctx context.Context, r run.Builder, which *builderv1.Run) {
+	s.seal(ctx, r, &builderv1.Sealing{Run: which, Discard: true})
 }
 
 // seal ends a run's log at its builder, its last event the status its job was left
 // in. It is bounded by PublishTimeout off a context the run's cancellation cannot
 // reach. A store that would not take the log costs the log, never the job; a log
 // the builder could not hand over whole is an error, and named by nothing.
-func (s *server) seal(ctx context.Context, r run.Builder, sealing *builderv2.Sealing) (*builderv2.Sealed, error) {
+func (s *server) seal(ctx context.Context, r run.Builder, sealing *builderv1.Sealing) (*builderv1.Sealed, error) {
 	ctx, stop := context.WithTimeout(context.WithoutCancel(ctx), s.cfg.PublishTimeout)
 	defer stop()
 	sealed, err := r.Seal(ctx, sealing)
 	if err != nil {
-		return &builderv2.Sealed{}, err
+		return &builderv1.Sealed{}, err
 	}
 	return sealed, nil
 }
@@ -360,7 +360,7 @@ func (s *server) seal(ctx context.Context, r run.Builder, sealing *builderv2.Sea
 // node; the third section files the log's cid. A log that could not be kept is lost
 // and says so; the job's status does not hang on it.
 func (s *server) settle(ctx context.Context, d queue.Delivery, r run.Builder, rec jobRecord, p produced, runErr error) error {
-	which := &builderv2.Run{JobId: rec.ID, Attempt: rec.Attempt}
+	which := &builderv1.Run{JobId: rec.ID, Attempt: rec.Attempt}
 	wanted, err := s.taken(d)
 	if err != nil || !wanted {
 		s.discard(ctx, r, which)
@@ -369,7 +369,7 @@ func (s *server) settle(ctx context.Context, d queue.Delivery, r run.Builder, re
 
 	var (
 		settled bool
-		left    plmv2.JobStatus
+		left    plmv1.JobStatus
 	)
 	err = s.withJob(d.ID, func(j *held) error {
 		if !j.found() {
@@ -381,7 +381,7 @@ func (s *server) settle(ctx context.Context, d queue.Delivery, r run.Builder, re
 			left = j.rec().status()
 			return j.logged(p)
 		}
-		if j.rec().status() != plmv2.JobStatus_JobStatusClaimed {
+		if j.rec().status() != plmv1.JobStatus_JobStatusClaimed {
 			// The reopened job keeps this run's output, filed under the run's attempt; its
 			// status is untouched. Record first, push second.
 			left = j.rec().status()
@@ -395,13 +395,13 @@ func (s *server) settle(ctx context.Context, d queue.Delivery, r run.Builder, re
 			// AN ERROR FROM A RUN IS TERMINAL. The queue's retry exists for a builder
 			// that DIED — which is a claim that expired, not an error returned — and
 			// retrying a compile error five times is waste.
-			left = plmv2.JobStatus_JobStatusFailed
+			left = plmv1.JobStatus_JobStatusFailed
 			return j.fail(runErr.Error(), p)
 		}
 
 		// The ref anchor moves in the same entry as the success: this commit is what the
 		// next build of this ref diffs from.
-		left = plmv2.JobStatus_JobStatusSuccess
+		left = plmv1.JobStatus_JobStatusSuccess
 		return j.succeed(p)
 	})
 	if err != nil || !settled {
@@ -411,7 +411,7 @@ func (s *server) settle(ctx context.Context, d queue.Delivery, r run.Builder, re
 
 	// OUTSIDE EVERY SECTION, holding nothing. Past the record, so the log ends with
 	// what it left the job as.
-	sealed, err := s.seal(ctx, r, &builderv2.Sealing{Run: which, Status: left})
+	sealed, err := s.seal(ctx, r, &builderv1.Sealing{Run: which, Status: left})
 	if err != nil {
 		return errInternal("build: job %s: sealing its log: %v", rec.ID, err)
 	}
@@ -474,7 +474,7 @@ func (s *server) drainDeadLetter() (bool, error) {
 
 	return true, s.withJob(d.ID, func(j *held) error {
 		if j.found() && !j.rec().terminal() {
-			if err := j.finish(plmv2.JobStatus_JobStatusFailed, "attempts exhausted"); err != nil {
+			if err := j.finish(plmv1.JobStatus_JobStatusFailed, "attempts exhausted"); err != nil {
 				return err
 			}
 		}

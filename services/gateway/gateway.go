@@ -1,8 +1,8 @@
 // Package gateway is the way in: the only v2 service facing the internet, turning a
 // request into a target.
 //
-//	a Host header      -> whose environment this is        [the register]
-//	that environment   -> what it currently runs           [register.Cache]
+//	a Host header      -> whose environment this is        [manifests]
+//	that environment   -> what it currently runs           [manifests.Cache]
 //	the name and path  -> which gateway resource serves it [the compiled config]
 //	the route's handler-> a worker, over p2p
 //
@@ -33,8 +33,8 @@ import (
 
 	"github.com/taubyte/tau/pkg/invoke"
 	"github.com/taubyte/tau/pkg/ratelimit"
-	"github.com/taubyte/tau/pkg/register"
 	"github.com/taubyte/tau/pkg/specs"
+	"github.com/taubyte/tau/services/manifests"
 	"github.com/taubyte/tau/utils/regex"
 )
 
@@ -46,7 +46,7 @@ type Service struct {
 	buses   Buses
 	admits  Admits
 
-	projects *register.Cache[*specs.Project]
+	projects *manifests.Cache[*specs.Project]
 	limits   *ratelimit.Buckets
 	// patterns is every route pattern this gateway has compiled.
 	patterns regex.Cache
@@ -136,12 +136,12 @@ func (s *Service) assemble(cfg Config, opts ...option) error {
 		o.now = time.Now
 	}
 
-	var cacheOptions []register.CacheOption
+	var cacheOptions []manifests.CacheOption
 	if cfg.MaxProjects != 0 {
-		cacheOptions = append(cacheOptions, register.WithMax(cfg.MaxProjects))
+		cacheOptions = append(cacheOptions, manifests.WithMax(cfg.MaxProjects))
 	}
 
-	projects, err := register.NewCache(o.source, specs.Load, cacheOptions...)
+	projects, err := manifests.NewCache(o.source, specs.Load, cacheOptions...)
 	if err != nil {
 		return err
 	}
@@ -199,7 +199,7 @@ func (s *Service) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		billed.project, billed.environment = projectName, environment
 	}
 	if err != nil {
-		if errors.Is(err, register.ErrNoHost) {
+		if errors.Is(err, manifests.ErrNoHost) {
 			refuse(w, http.StatusNotFound, "no site answers on "+name)
 			return
 		}
@@ -207,7 +207,7 @@ func (s *Service) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	proj, release, err := s.projects.At(ctx, register.Deployment{Project: projectName, Environment: environment})
+	proj, release, err := s.projects.At(ctx, manifests.Deployment{Project: projectName, Environment: environment})
 	if err != nil {
 		refuse(w, statusFor(err), "this environment cannot be read")
 		return
@@ -215,7 +215,7 @@ func (s *Service) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 
 	candidates := s.candidatesAt(proj, name, projectName)
 	if len(candidates) == 0 {
-		// The register says this project owns the name and the compiled
+		// Manifests says this project owns the name and the compiled
 		// project has nothing at it — a deploy that removed the gateway but
 		// whose claim has not been released, or a name in a zone this node
 		// cannot complete.
@@ -641,7 +641,7 @@ func hostOf(r *http.Request) string {
 // typo.
 func statusFor(err error) int {
 	switch {
-	case errors.Is(err, register.ErrNotPublished), errors.Is(err, specs.ErrNotFound):
+	case errors.Is(err, manifests.ErrNotPublished), errors.Is(err, specs.ErrNotFound):
 		return http.StatusNotFound
 	case errors.Is(err, context.DeadlineExceeded):
 		return http.StatusGatewayTimeout
@@ -669,6 +669,6 @@ func refuse(w http.ResponseWriter, status int, why string) {
 }
 
 // Held is how many compiled projects are cached. It exists for a test and for an
-// operator asking what a node is holding. Names are kept by the register reader the
+// operator asking what a node is holding. Names are kept by the manifests reader the
 // gateway resolves them through, not here.
 func (s *Service) Held() int { return s.projects.Held() }

@@ -10,8 +10,8 @@ import (
 	"strings"
 
 	"github.com/taubyte/tau/pkg/invoke"
-	"github.com/taubyte/tau/pkg/register"
 	"github.com/taubyte/tau/pkg/specs"
+	"github.com/taubyte/tau/services/manifests"
 	"github.com/taubyte/tau/services/worker"
 )
 
@@ -28,7 +28,7 @@ type Hosts interface {
 // Shape and Conn along with it, none of which a DNS answer has any business
 // reaching.
 type Projects interface {
-	At(ctx context.Context, at register.Deployment) (*specs.Project, register.Pointer, error)
+	At(ctx context.Context, at manifests.Deployment) (*specs.Project, manifests.Pointer, error)
 	Resolve(ctx context.Context, t worker.Target) (invoke.Spec, error)
 }
 
@@ -80,7 +80,7 @@ func (z *Zones) covering(ctx context.Context, name string) (*covered, error) {
 			continue
 		}
 
-		proj, _, err := z.projects.At(ctx, register.Deployment{Project: projectName, Environment: environment})
+		proj, _, err := z.projects.At(ctx, manifests.Deployment{Project: projectName, Environment: environment})
 		if err != nil {
 			// The index says this project owns the apex and its compiled form
 			// is not readable here. The next label up is not the answer — this

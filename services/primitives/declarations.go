@@ -7,8 +7,8 @@ import (
 	"time"
 
 	"github.com/taubyte/tau/pkg/queue"
-	"github.com/taubyte/tau/pkg/register"
 	"github.com/taubyte/tau/pkg/specs"
+	"github.com/taubyte/tau/services/manifests"
 )
 
 // A call carries a deployment and a resource id; everything about the primitive is
@@ -78,7 +78,7 @@ func (d declared) serves(want string) error {
 }
 
 type declarations struct {
-	projects *register.Cache[*specs.Project]
+	projects *manifests.Cache[*specs.Project]
 }
 
 func (d *declarations) of(ctx context.Context, ref address) (declared, error) {
@@ -86,7 +86,7 @@ func (d *declarations) of(ctx context.Context, ref address) (declared, error) {
 		return declared{}, err
 	}
 
-	project, pointer, err := d.projects.At(ctx, register.Deployment{
+	project, pointer, err := d.projects.At(ctx, manifests.Deployment{
 		Project: ref.project, Environment: ref.environment,
 	})
 	if err != nil {

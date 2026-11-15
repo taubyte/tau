@@ -1,0 +1,48 @@
+syntax = "proto3";
+
+// engine is what a node's raft engine sends and keeps for the groups it runs: the
+// frames one node streams another, carrying the raft messages of any of their
+// groups, and the proposal an entry wraps so the node that proposed it hears its
+// result.
+package tau.raft.v1;
+
+// Frame is one write on the stream between two nodes: every message the sender has
+// for the receiver after one cycle, whichever groups they belong to.
+message Frame {
+  repeated Envelope envelopes = 1;
+}
+
+// Envelope is one raft message and the group it belongs to. message is etcd raft's
+// own raftpb.Message, as its generated code marshals it. snapshot says it carries a
+// snapshot, whose delivery the sender reports back to raft. formation is the
+// formation of the group the sender is bound to: a receiver bound to another, or
+// to none yet, never lets raft see the message, since two formations can hold
+// different entries at the same term and index.
+message Envelope {
+  string group = 1;
+  bytes message = 2;
+  bool snapshot = 3;
+  bytes formation = 4;
+}
+
+// Proposal is the data of one log entry: the command, and a number the proposing
+// node knows it by, so the node that proposed it hears its result when it applies.
+// The number is drawn at random, so two nodes' proposals never share one. Zero is an
+// entry nobody waits for.
+message Proposal {
+  uint64 id = 1;
+  bytes command = 2;
+}
+
+// SnapshotData is what a group's raft snapshot holds: its members by peer id, which
+// raft's configuration names only by number, so a node that installs the snapshot,
+// or reopens it after a restart, can reach every member; then the machine.
+message SnapshotData {
+  repeated bytes members = 1;
+  bytes machine = 2;
+  // membership_only says the log this snapshot replaced held no write, only
+  // membership and the empty entries leaders open their terms with. Unset is
+  // a snapshot that may hold data, which is what one taken before the field
+  // existed says.
+  bool membership_only = 3;
+}

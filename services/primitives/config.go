@@ -6,7 +6,7 @@ import "time"
 // (`logs/`) and every schedule's fires (`cron/fire/`), not one per resource: a group
 // per queue costs an election and a log each. pkg/queue's layout and Spec.Prefix keep
 // deployments apart. Placement therefore cannot move one queue alone.
-const namespace = "/tau/primitives/v2"
+const namespace = "/tau/primitives/v1"
 
 // recordStore is the one replicated store all logs' records live in, keys prefixed by
 // Spec.Prefix; a store per log would cost a topic and a DAG per log for placement

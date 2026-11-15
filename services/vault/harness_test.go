@@ -10,7 +10,7 @@ import (
 	"github.com/taubyte/tau/core/service/servicetest"
 	taupeer "github.com/taubyte/tau/p2p/peer"
 	"github.com/taubyte/tau/p2p/peer/peertest"
-	keyringv2 "github.com/taubyte/tau/pkg/proto/gen/tau/keyring/v2"
+	keyringv1 "github.com/taubyte/tau/pkg/proto/gen/tau/keyring/v1"
 	"github.com/taubyte/tau/pkg/secrets"
 	cmmock "github.com/taubyte/tau/services/cm/mock"
 	"github.com/taubyte/tau/services/cm/settings"
@@ -56,7 +56,7 @@ func newCloudWith(t *testing.T, n int, rings []keyring.Option, opts ...Option) *
 			if err != nil {
 				continue
 			}
-			res, err := api.Rings(t.Context(), connect.NewRequest(&keyringv2.Empty{}))
+			res, err := api.Rings(t.Context(), connect.NewRequest(&keyringv1.Empty{}))
 			if err == nil && len(res.Msg.GetRings()) > 0 && len(res.Msg.GetRings()[0].GetMembers()) == n {
 				return true
 			}

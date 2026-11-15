@@ -1,5 +1,5 @@
 // Package dream runs the worker on a peer of an in-process mesh. It proves the
-// lookup over real streams and a real register. It cannot prove the tier without a
+// lookup over real streams and a real manifests. It cannot prove the tier without a
 // container backend: the pool is built from the runtimes Start is given, and a
 // cloud supplying none stops at the tier (proven in pkg/invoke/container).
 package dream
@@ -15,13 +15,12 @@ import (
 	"github.com/taubyte/tau/p2p/mesh"
 	"github.com/taubyte/tau/p2p/peer"
 	"github.com/taubyte/tau/pkg/invoke"
-	"github.com/taubyte/tau/pkg/register"
-	registerService "github.com/taubyte/tau/services/register"
+	"github.com/taubyte/tau/services/manifests"
 	"github.com/taubyte/tau/services/worker"
 )
 
 // Start runs a worker on a new peer of m, on the tiers given, reading projects
-// from the register on the peer named, and answers the peer. The worker is closed
+// from manifests on the peer named, and answers the peer. The worker is closed
 // with the mesh, before its peer.
 func Start(m *mesh.Mesh, registerAt libp2ppeer.ID, tiers ...invoke.Runtime) (peer.Node, error) {
 	return m.Add(func(node peer.Node) error {
@@ -47,7 +46,7 @@ func create(ctx context.Context, h host.Host, at libp2ppeer.ID, tiers []invoke.R
 	}
 
 	svc, err := worker.New(h, worker.Config{},
-		worker.WithRegister(&cloudRegister{host: h, at: at}),
+		worker.WithManifests(&cloudManifests{host: h, at: at}),
 		worker.WithPool(pool))
 	if err != nil {
 		pool.Close()
@@ -74,25 +73,25 @@ func (c closer) Close() error {
 	return err
 }
 
-// cloudRegister reads from the register on one named peer, dialling on first use
-// so a worker can be up before its register answers.
-type cloudRegister struct {
+// cloudManifests reads from manifests on one named peer, dialling on first use
+// so a worker can be up before its manifests answers.
+type cloudManifests struct {
 	host host.Host
 	at   libp2ppeer.ID
 
 	mu     sync.Mutex
-	client *registerService.Client
+	client *manifests.Client
 }
 
-func (r *cloudRegister) Resolve(ctx context.Context, project, environment string) (register.Pointer, error) {
+func (r *cloudManifests) Resolve(ctx context.Context, project, environment string) (manifests.Pointer, error) {
 	c, err := r.dial()
 	if err != nil {
-		return register.Pointer{}, err
+		return manifests.Pointer{}, err
 	}
 	return c.Resolve(ctx, project, environment)
 }
 
-func (r *cloudRegister) Object(ctx context.Context, id register.ObjectID) ([]byte, error) {
+func (r *cloudManifests) Object(ctx context.Context, id manifests.ObjectID) ([]byte, error) {
 	c, err := r.dial()
 	if err != nil {
 		return nil, err
@@ -100,14 +99,14 @@ func (r *cloudRegister) Object(ctx context.Context, id register.ObjectID) ([]byt
 	return c.Object(ctx, id)
 }
 
-func (r *cloudRegister) dial() (*registerService.Client, error) {
+func (r *cloudManifests) dial() (*manifests.Client, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if r.client != nil {
 		return r.client, nil
 	}
 
-	c, err := registerService.NewClient(r.host, r.at)
+	c, err := manifests.NewClient(r.host, r.at)
 	if err != nil {
 		return nil, err
 	}

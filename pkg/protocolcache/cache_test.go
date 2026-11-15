@@ -9,7 +9,7 @@ import (
 	libp2ppeer "github.com/libp2p/go-libp2p/core/peer"
 	"github.com/stretchr/testify/require"
 
-	protocolcachev2 "github.com/taubyte/tau/pkg/proto/gen/tau/protocolcache/v2"
+	protocolcachev1 "github.com/taubyte/tau/pkg/proto/gen/tau/protocolcache/v1"
 )
 
 // held is r's answer as the cache holds it, if it does.
@@ -161,7 +161,7 @@ func TestAReadThatCouldNotLookCachesNothing(t *testing.T) {
 type silent struct{ ctx context.Context }
 
 func (s silent) Receive() bool                  { <-s.ctx.Done(); return false }
-func (silent) Msg() *protocolcachev2.WatchEvent { return nil }
+func (silent) Msg() *protocolcachev1.WatchEvent { return nil }
 func (s silent) Err() error                     { return s.ctx.Err() }
 
 // tellOnce is a cached answer that closes its channel when called.

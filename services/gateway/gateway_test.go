@@ -16,8 +16,8 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/taubyte/tau/pkg/invoke"
-	"github.com/taubyte/tau/pkg/register"
 	"github.com/taubyte/tau/pkg/specs"
+	"github.com/taubyte/tau/services/manifests"
 )
 
 func TestTheWholeChain(t *testing.T) {
@@ -267,7 +267,7 @@ func TestWhatTheWorkerSaysBecomesWhatTheClientIsTold(t *testing.T) {
 	}
 	for _, c := range []testCase{
 		{specs.ErrNotFound, http.StatusNotFound},
-		{register.ErrNotPublished, http.StatusNotFound},
+		{manifests.ErrNotPublished, http.StatusNotFound},
 		{invoke.ErrAtCapacity, http.StatusServiceUnavailable},
 		{errors.New("a tier that is not registered"), http.StatusBadGateway},
 	} {
@@ -299,8 +299,8 @@ func TestTheWorkersAnswerIsPassedThrough(t *testing.T) {
 	require.Equal(t, http.StatusOK, w.Code)
 }
 
-// The gateway asks its host source every request: keeping names is the register
-// reader's (services/register's Views), which drops an answer when its register says
+// The gateway asks its host source every request: keeping names is manifests
+// reader's (services/manifests' Views), which drops an answer when its manifests says
 // it moved, where a table here would serve the old owner for as long as its clock ran.
 func TestTheGatewayKeepsNoHostTableOfItsOwn(t *testing.T) {
 	h := newHarness(t, Config{})
@@ -348,7 +348,7 @@ func TestStatusFor(t *testing.T) {
 	}
 	for _, c := range []testCase{
 		{specs.ErrNotFound, http.StatusNotFound},
-		{register.ErrNotPublished, http.StatusNotFound},
+		{manifests.ErrNotPublished, http.StatusNotFound},
 		{invoke.ErrAtCapacity, http.StatusServiceUnavailable},
 		{context.DeadlineExceeded, http.StatusGatewayTimeout},
 		{connect.NewError(connect.CodeNotFound, errors.New("gone")), http.StatusNotFound},
@@ -364,7 +364,7 @@ func TestStatusFor(t *testing.T) {
 func TestAnEnvironmentThatCannotBeRead(t *testing.T) {
 	h := newHarness(t, Config{})
 
-	// The register claims the name and holds no object for it, as on a node with a
+	// Manifests claims the name and holds no object for it, as on a node with a
 	// half-replicated publish.
 	s, err := build(Config{},
 		withHosts(h.Reg), withSource(emptySource{}), withWorkers(h.Workers), withClock(h.clock.Now))
@@ -380,7 +380,7 @@ func TestANameOwnedWithNothingAtIt(t *testing.T) {
 	h := newHarness(t, Config{})
 
 	// Republish the same project claiming a name it does not serve.
-	_, err := h.Reg.Publish(t.Context(), register.Publication{
+	_, err := h.Reg.Publish(t.Context(), manifests.Publication{
 		Project: "shop", Environment: "prod", Revision: 2,
 		Compiled: compiled(t), Hosts: []string{"stale.example.com"},
 	})

@@ -9,8 +9,8 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/taubyte/tau/pkg/invoke"
-	"github.com/taubyte/tau/pkg/register"
 	"github.com/taubyte/tau/pkg/specs"
+	"github.com/taubyte/tau/services/manifests"
 )
 
 // caching is the basic fixture with its mcp route answering any method and keeping
@@ -155,7 +155,7 @@ func TestADeployIsNeverAnsweredFromTheOneBefore(t *testing.T) {
 	require.NoError(t, err)
 	p, err := specs.Load(next)
 	require.NoError(t, err)
-	_, err = h.Reg.Publish(t.Context(), register.Publication{Project: "shop", Environment: "prod", Revision: 2, Compiled: next, Hosts: hostsOf(t, p, "")})
+	_, err = h.Reg.Publish(t.Context(), manifests.Publication{Project: "shop", Environment: "prod", Revision: 2, Compiled: next, Hosts: hostsOf(t, p, "")})
 	require.NoError(t, err)
 
 	require.Equal(t, "miss", h.do(t, http.MethodGet, "http://mcp.example.com/tools", "").Header().Get(cacheHeader))

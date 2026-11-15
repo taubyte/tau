@@ -8,7 +8,7 @@ import (
 	"sync"
 	"time"
 
-	cachev2 "github.com/taubyte/tau/pkg/proto/gen/tau/cache/v2"
+	cachev1 "github.com/taubyte/tau/pkg/proto/gen/tau/cache/v1"
 )
 
 // Replicated is a Store every node that opens it keeps in memory and never on
@@ -51,12 +51,12 @@ type record struct {
 	deleted bool
 }
 
-func recordOf(w *cachev2.Write) record {
+func recordOf(w *cachev1.Write) record {
 	return record{value: slices.Clone(w.GetValue()), stamp: w.GetStamp(), origin: w.GetOrigin(), deleted: w.GetDeleted()}
 }
 
-func (r record) write(cache, key string) *cachev2.Write {
-	return &cachev2.Write{Cache: cache, Key: key, Value: slices.Clone(r.value), Stamp: r.stamp, Origin: r.origin, Deleted: r.deleted}
+func (r record) write(cache, key string) *cachev1.Write {
+	return &cachev1.Write{Cache: cache, Key: key, Value: slices.Clone(r.value), Stamp: r.stamp, Origin: r.origin, Deleted: r.deleted}
 }
 
 // newer reports whether r orders after held.
@@ -71,9 +71,9 @@ func (r record) newer(held record) bool {
 // holds the cache provides them (Pubsub).
 type Links interface {
 	// Publish sends w to the other copies.
-	Publish(ctx context.Context, w *cachev2.Write) error
+	Publish(ctx context.Context, w *cachev1.Write) error
 	// Pull is what the other copies of cache hold. None is no other copy yet.
-	Pull(ctx context.Context, cache string) ([]*cachev2.Write, error)
+	Pull(ctx context.Context, cache string) ([]*cachev1.Write, error)
 }
 
 // Clock is what a replicated cache stamps its writes with.
@@ -174,7 +174,7 @@ func (c *Replicated) forget() {
 
 // Apply keeps w when it is newer than what the copy holds of its key; a write to
 // another cache is not this one's.
-func (c *Replicated) Apply(w *cachev2.Write) {
+func (c *Replicated) Apply(w *cachev1.Write) {
 	if w.GetCache() != c.name || w.GetKey() == "" {
 		return
 	}
@@ -188,10 +188,10 @@ func (c *Replicated) Apply(w *cachev2.Write) {
 }
 
 // Writes is every write the copy holds, deletes included, for another copy.
-func (c *Replicated) Writes() []*cachev2.Write {
+func (c *Replicated) Writes() []*cachev1.Write {
 	c.mu.RLock()
 	defer c.mu.RUnlock()
-	out := make([]*cachev2.Write, 0, len(c.entries))
+	out := make([]*cachev1.Write, 0, len(c.entries))
 	for k, r := range c.entries {
 		out = append(out, r.write(c.name, k))
 	}

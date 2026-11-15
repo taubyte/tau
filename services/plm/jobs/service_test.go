@@ -10,7 +10,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/taubyte/tau/p2p/rpc"
-	plmv2 "github.com/taubyte/tau/pkg/proto/gen/tau/plm/v2"
+	plmv1 "github.com/taubyte/tau/pkg/proto/gen/tau/plm/v1"
 	"github.com/taubyte/tau/pkg/queue"
 	"github.com/taubyte/tau/pkg/raft"
 	"github.com/taubyte/tau/services/plm"
@@ -171,7 +171,7 @@ func TestCloseAbandonsTheRunInFlightRatherThanFailingTheJob(t *testing.T) {
 	require.NoError(t, h.Close())
 
 	rec := h.mustRecord(t, id)
-	require.Equal(t, plmv2.JobStatus_JobStatusClaimed, rec.status(),
+	require.Equal(t, plmv1.JobStatus_JobStatusClaimed, rec.status(),
 		"a shutdown must not write a terminal status for a build nothing finished")
 	require.Empty(t, rec.Reason)
 
@@ -200,7 +200,7 @@ func TestARunThatFinishedDuringAShutdownIsStillSettled(t *testing.T) {
 	require.NoError(t, err)
 	require.True(t, worked)
 
-	require.Equal(t, plmv2.JobStatus_JobStatusSuccess, h.status(t, id))
+	require.Equal(t, plmv1.JobStatus_JobStatusSuccess, h.status(t, id))
 	require.Equal(t, testCommit, h.lastCommit(testRepo, testRef, testEnvironment))
 
 	ready, claimed := depthOf(t, h.work)

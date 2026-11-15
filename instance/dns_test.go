@@ -13,10 +13,10 @@ import (
 	"github.com/taubyte/tau/core/service"
 	taupeer "github.com/taubyte/tau/p2p/peer"
 	"github.com/taubyte/tau/p2p/peer/peertest"
-	pkgregister "github.com/taubyte/tau/pkg/register"
 	"github.com/taubyte/tau/pkg/specs"
 	"github.com/taubyte/tau/pkg/stats"
 	dnsService "github.com/taubyte/tau/services/dns"
+	"github.com/taubyte/tau/services/manifests"
 	proxyService "github.com/taubyte/tau/services/proxy"
 	statsService "github.com/taubyte/tau/services/stats"
 )
@@ -28,7 +28,7 @@ import (
 func serving(t *testing.T, mn *taupeer.Mocknet, compiled []byte, hosts ...string) *Instance {
 	t.Helper()
 
-	cfg := Config{Services: []string{Register, Worker, Stats, Proxy, DNS}}
+	cfg := Config{Services: []string{Manifests, Worker, Stats, Proxy, DNS}}
 	cfg.CloudFqdn = "tau.example.io"
 
 	// Both timers (proxy sweep and stats tick) are wound down rather than waited out.
@@ -53,7 +53,7 @@ func serving(t *testing.T, mn *taupeer.Mocknet, compiled []byte, hosts ...string
 			hosts = append(hosts, h.Fqdn+"."+cfg.CloudFqdn)
 		}
 	}
-	_, err = n.Register().Local().Publish(t.Context(), pkgregister.Publication{
+	_, err = n.Manifests().Local().Publish(t.Context(), manifests.Publication{
 		Project: "shop", Environment: "prod", Revision: 1, Compiled: compiled, Hosts: hosts,
 	})
 	require.NoError(t, err)
@@ -143,7 +143,7 @@ func TestANameNothingServesIsServfail(t *testing.T) {
 
 func TestANodeNamingDnsRunsTheStatsItAnswersFrom(t *testing.T) {
 	mn := peertest.Net(t)
-	n, _, _ := makeNode(t, mn, Config{Services: []string{Register, DNS}})
+	n, _, _ := makeNode(t, mn, Config{Services: []string{Manifests, DNS}})
 	require.Contains(t, n.Services(), Stats)
 	require.NoError(t, n.Start(t.Context()))
 	require.Len(t, n.DNSAddrs(), 2)
@@ -167,7 +167,7 @@ func TestADnsNodeSaysWhereItBound(t *testing.T) {
 
 func TestTheReportCarriesAddressesAndNotMultiaddrs(t *testing.T) {
 	mn := peertest.Net(t)
-	n, h, _ := makeNode(t, mn, Config{Services: []string{Register, Stats}})
+	n, h, _ := makeNode(t, mn, Config{Services: []string{Manifests, Stats}})
 	require.NoError(t, n.Start(t.Context()))
 
 	snap := reported(t, n, func(stats.Node) bool { return true })

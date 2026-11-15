@@ -11,7 +11,7 @@ import (
 	pb "go.etcd.io/raft/v3/raftpb"
 	"google.golang.org/protobuf/proto"
 
-	raftv2 "github.com/taubyte/tau/pkg/proto/gen/tau/raft/v2"
+	raftv1 "github.com/taubyte/tau/pkg/proto/gen/tau/raft/v1"
 )
 
 const leaseGroup = "a"
@@ -325,7 +325,7 @@ func TestAMemberIgnoresAnOrderToForgetItsLeaderFromTheWire(t *testing.T) {
 		Term: proto.Uint64(status(f).GetTerm()),
 	})
 	require.NoError(t, err)
-	f.e.received(l.id, &raftv2.Frame{Envelopes: []*raftv2.Envelope{{
+	f.e.received(l.id, &raftv1.Frame{Envelopes: []*raftv1.Envelope{{
 		Group: leaseGroup, Message: raw, Formation: f.groups[leaseGroup].g.Formation(),
 	}}})
 	f.e.drain()

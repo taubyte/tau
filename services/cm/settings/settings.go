@@ -1,6 +1,6 @@
 // Package settings is the region's settings as cm answers them and a service reads
 // them. It is cm's, in a package of its own so the services cm itself reads, such as
-// the register, can read them too.
+// manifests, can read them too.
 package settings
 
 import (
@@ -17,8 +17,8 @@ import (
 	"github.com/taubyte/tau/core/service"
 	"github.com/taubyte/tau/p2p/rpc"
 	"github.com/taubyte/tau/pkg/proto/codec"
-	cmv2 "github.com/taubyte/tau/pkg/proto/gen/tau/cm/v2"
-	"github.com/taubyte/tau/pkg/proto/gen/tau/cm/v2/cmv2connect"
+	cmv1 "github.com/taubyte/tau/pkg/proto/gen/tau/cm/v1"
+	"github.com/taubyte/tau/pkg/proto/gen/tau/cm/v1/cmv1connect"
 )
 
 // The region's settings are the numbers every node computes with alike: two nodes
@@ -32,7 +32,7 @@ import (
 const Recheck = 30 * time.Second
 
 // Protocol is cm's, which answers the settings beside its certificates.
-var Protocol protocol.ID = rpc.Protocol(cmv2connect.CertificateServiceName)
+var Protocol protocol.ID = rpc.Protocol(cmv1connect.CertificateServiceName)
 
 // Region is the region's settings.
 type Region struct {
@@ -64,19 +64,19 @@ type Source interface {
 
 // Serve mounts the settings service over src.
 func Serve(mux *http.ServeMux, src Source) {
-	mux.Handle(cmv2connect.NewSettingsServiceHandler(settingsHandler{src}, codec.Option()))
+	mux.Handle(cmv1connect.NewSettingsServiceHandler(settingsHandler{src}, codec.Option()))
 }
 
 type settingsHandler struct{ src Source }
 
-var _ cmv2connect.SettingsServiceHandler = settingsHandler{}
+var _ cmv1connect.SettingsServiceHandler = settingsHandler{}
 
-func (h settingsHandler) Current(ctx context.Context, _ *connect.Request[cmv2.Empty]) (*connect.Response[cmv2.Settings], error) {
+func (h settingsHandler) Current(ctx context.Context, _ *connect.Request[cmv1.Empty]) (*connect.Response[cmv1.Settings], error) {
 	s, err := h.src.Settings(ctx)
 	if err != nil {
 		return nil, connect.NewError(connect.CodeUnavailable, err)
 	}
-	return connect.NewResponse(&cmv2.Settings{
+	return connect.NewResponse(&cmv1.Settings{
 		Replication:      uint32(s.Replication),
 		StorageReplicas:  uint32(s.StorageReplicas),
 		StorageBarrier:   uint32(s.StorageBarrier),
@@ -87,7 +87,7 @@ func (h settingsHandler) Current(ctx context.Context, _ *connect.Request[cmv2.Em
 // settingsAt is cm on another node.
 type settingsAt struct {
 	conn *rpc.Client
-	svc  cmv2connect.SettingsServiceClient
+	svc  cmv1connect.SettingsServiceClient
 }
 
 func dial(h host.Host, id libp2ppeer.ID) (Source, error) {
@@ -95,11 +95,11 @@ func dial(h host.Host, id libp2ppeer.ID) (Source, error) {
 	if err != nil {
 		return nil, err
 	}
-	return settingsAt{conn: conn, svc: cmv2connect.NewSettingsServiceClient(conn.HTTP(), conn.URL(), codec.Option())}, nil
+	return settingsAt{conn: conn, svc: cmv1connect.NewSettingsServiceClient(conn.HTTP(), conn.URL(), codec.Option())}, nil
 }
 
 func (a settingsAt) Settings(ctx context.Context) (Region, error) {
-	res, err := a.svc.Current(ctx, connect.NewRequest(&cmv2.Empty{}))
+	res, err := a.svc.Current(ctx, connect.NewRequest(&cmv1.Empty{}))
 	if err != nil {
 		return Region{}, err
 	}

@@ -16,7 +16,7 @@ import (
 	"github.com/taubyte/tau/core/service"
 	"github.com/taubyte/tau/p2p/rpc"
 	"github.com/taubyte/tau/pkg/proto/codec"
-	"github.com/taubyte/tau/pkg/proto/gen/tau/keyring/v2/keyringv2connect"
+	"github.com/taubyte/tau/pkg/proto/gen/tau/keyring/v1/keyringv1connect"
 	"github.com/taubyte/tau/pkg/raft"
 )
 
@@ -404,20 +404,20 @@ func (srv *server) roster() []string {
 
 func (srv *server) self() string { return srv.host.ID().String() }
 
-func (srv *server) keyringAt(to peer.ID) (keyringv2connect.KeyringServiceClient, error) {
+func (srv *server) keyringAt(to peer.ID) (keyringv1connect.KeyringServiceClient, error) {
 	c, err := srv.conns.get(to)
 	if err != nil {
 		return nil, err
 	}
-	return keyringv2connect.NewKeyringServiceClient(c.HTTP(), c.URL(), codec.Option()), nil
+	return keyringv1connect.NewKeyringServiceClient(c.HTTP(), c.URL(), codec.Option()), nil
 }
 
-func (srv *server) dealerAt(to peer.ID) (keyringv2connect.DealerServiceClient, error) {
+func (srv *server) dealerAt(to peer.ID) (keyringv1connect.DealerServiceClient, error) {
 	c, err := srv.conns.get(to)
 	if err != nil {
 		return nil, err
 	}
-	return keyringv2connect.NewDealerServiceClient(c.HTTP(), c.URL(), codec.Option()), nil
+	return keyringv1connect.NewDealerServiceClient(c.HTTP(), c.URL(), codec.Option()), nil
 }
 
 // peers holds one p2p/rpc client per member, opened on first use.

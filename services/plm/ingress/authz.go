@@ -9,7 +9,7 @@ import (
 	"connectrpc.com/connect"
 
 	"github.com/taubyte/tau/pkg/git/repokey"
-	plmv2 "github.com/taubyte/tau/pkg/proto/gen/tau/plm/v2"
+	plmv1 "github.com/taubyte/tau/pkg/proto/gen/tau/plm/v1"
 	"github.com/taubyte/tau/services/auth/projects"
 )
 
@@ -82,7 +82,7 @@ func (s *Service) mayTouchProject(ctx context.Context, token, projectID string, 
 
 // mayTouchJob authorizes a job-scoped route on the project the job's
 // repository belongs to, and hands back the job it had to read to do it.
-func (s *Service) mayTouchJob(ctx context.Context, token, jobID string, want projects.Role) (*plmv2.Job, error) {
+func (s *Service) mayTouchJob(ctx context.Context, token, jobID string, want projects.Role) (*plmv1.Job, error) {
 	user, err := s.caller(ctx, token)
 	if err != nil {
 		return nil, err

@@ -1,7 +1,7 @@
 // Package worker is where code runs:
 //
 //	a request names a resource     (project, environment, scope, kind, name)
-//	  -> the register says what that environment currently runs
+//	  -> manifests says what that environment currently runs
 //	    -> the compiled project says what that resource declares about itself
 //	      -> pkg/invoke runs it on the tier the config selected
 //
@@ -25,16 +25,16 @@ import (
 	"github.com/taubyte/tau/p2p/rpc"
 	"github.com/taubyte/tau/pkg/invoke"
 	"github.com/taubyte/tau/pkg/invoke/wasm"
-	"github.com/taubyte/tau/pkg/register"
 	"github.com/taubyte/tau/pkg/specs"
+	"github.com/taubyte/tau/services/manifests"
 )
 
 // Service is a worker.
 type Service struct {
-	host     host.Host
-	cfg      Config
-	register Register
-	pool     Pool
+	host      host.Host
+	cfg       Config
+	manifests Manifests
+	pool      Pool
 
 	// artifacts and secrets are optional. Absent, the resources that need them
 	// are refused by name rather than run without them.
@@ -49,10 +49,10 @@ type Service struct {
 	// invocation is billed for.
 	now func() time.Time
 
-	projects *register.Cache[*specs.Project]
+	projects *manifests.Cache[*specs.Project]
 	// resolutions is what targets resolve to under each deployment's current object.
 	resolutions resolutions
-	// subscriptions is a *subscriptions per register.Deployment (subscribe.go).
+	// subscriptions is a *subscriptions per manifests.Deployment (subscribe.go).
 	subscriptions sync.Map
 
 	serverOptions []rpc.ServerOption
@@ -117,13 +117,13 @@ func New(h host.Host, cfg Config, opts ...Option) (*Service, error) {
 			return nil, fmt.Errorf("worker: option: %w", err)
 		}
 	}
-	if o.register == nil {
-		return nil, ErrNoRegister
+	if o.manifests == nil {
+		return nil, ErrNoManifests
 	}
 	if o.pool == nil {
 		return nil, ErrNoPool
 	}
-	projects, err := register.NewCache(o.register, specs.Load, register.WithMax(cfg.MaxProjects))
+	projects, err := manifests.NewCache(o.manifests, specs.Load, manifests.WithMax(cfg.MaxProjects))
 	if err != nil {
 		return nil, err
 	}
@@ -136,7 +136,7 @@ func New(h host.Host, cfg Config, opts ...Option) (*Service, error) {
 	return &Service{
 		host:          h,
 		cfg:           cfg,
-		register:      o.register,
+		manifests:     o.manifests,
 		pool:          o.pool,
 		artifacts:     o.artifacts,
 		secrets:       o.secrets,

@@ -39,7 +39,7 @@ func TestEveryNodeRunsDiscovery(t *testing.T) {
 	nodes, err := driveFor(p).nodesFor("host1")
 	assert.NilError(t, err)
 	assert.DeepEqual(t, nodes.instances[0].file.Node.Services,
-		[]string{instance.Register, instance.Database, instance.Primitives, instance.Worker, instance.Gateway, instance.Stats})
+		[]string{instance.Manifests, instance.Database, instance.Primitives, instance.Worker, instance.Gateway, instance.Stats})
 }
 
 func TestAnUnknownServiceIsRefused(t *testing.T) {

@@ -89,7 +89,7 @@ func (s *server) retain(ctx context.Context, cluster raft.Cluster) {
 	}
 }
 
-// unresolved says why a place the pass walked was not retained. A register this node
+// unresolved says why a place the pass walked was not retained. Manifests this node
 // cannot read stops retention silently, so it is logged; the next tick retries. A
 // resource no longer declared is reclaim's and not logged.
 func unresolved(spec Spec, err error) {

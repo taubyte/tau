@@ -12,7 +12,7 @@ import (
 	pkgkvdb "github.com/taubyte/tau/pkg/kvdb"
 	"github.com/taubyte/tau/pkg/raft"
 	"github.com/taubyte/tau/services/cm/settings"
-	"github.com/taubyte/tau/services/register"
+	"github.com/taubyte/tau/services/manifests"
 	"github.com/taubyte/tau/services/worker"
 )
 
@@ -47,7 +47,7 @@ const retentionPoll = time.Minute
 
 // Start runs primitives on an instance: its group opened by the instance, its
 // records in a replicated database on the peer, its declarations read through the
-// register in the instance's region, its clock the instance's, its fires through the
+// manifests in the instance's region, its clock the instance's, its fires through the
 // workloads beside it, and each minute's window handed to the node discovery names.
 func (s *server) Start(ctx context.Context, h service.Host) error {
 	var cfg Config
@@ -58,7 +58,7 @@ func (s *server) Start(ctx context.Context, h service.Host) error {
 	if !ok {
 		return ErrNoConsensus
 	}
-	views := register.ViewsOn(h)
+	views := manifests.ViewsOn(h)
 	region := settings.On(h)
 	dead := DefaultDeadLetterRetention
 	if cfg.DeadLetter.Age != 0 {

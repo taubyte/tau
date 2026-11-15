@@ -8,20 +8,20 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	plmv2 "github.com/taubyte/tau/pkg/proto/gen/tau/plm/v2"
+	plmv1 "github.com/taubyte/tau/pkg/proto/gen/tau/plm/v1"
 )
 
-func status(st plmv2.JobStatus) *plmv2.Job_Event {
-	return &plmv2.Job_Event{At: 7, Kind: &plmv2.Job_Event_Status{Status: st}}
+func status(st plmv1.JobStatus) *plmv1.Job_Event {
+	return &plmv1.Job_Event{At: 7, Kind: &plmv1.Job_Event_Status{Status: st}}
 }
 
-func message(text string) *plmv2.Job_Event {
-	return &plmv2.Job_Event{At: 8, Kind: &plmv2.Job_Event_Message{Message: text}}
+func message(text string) *plmv1.Job_Event {
+	return &plmv1.Job_Event{At: 8, Kind: &plmv1.Job_Event_Message{Message: text}}
 }
 
 func TestALogIsItsEventsInOrderEachWithTheOffsetAfterIt(t *testing.T) {
 	var log bytes.Buffer
-	written := []*plmv2.Job_Event{status(plmv2.JobStatus_JobStatusClaimed), message("cloning"), message(""), status(plmv2.JobStatus_JobStatusSuccess)}
+	written := []*plmv1.Job_Event{status(plmv1.JobStatus_JobStatusClaimed), message("cloning"), message(""), status(plmv1.JobStatus_JobStatusSuccess)}
 	var ends []int64
 	for _, ev := range written {
 		require.NoError(t, Write(&log, ev))
@@ -70,9 +70,9 @@ func TestAnEventTheLogWillNotTakeIsAnError(t *testing.T) {
 }
 
 func TestTerminalIsTheThreeEnds(t *testing.T) {
-	for st, want := range map[plmv2.JobStatus]bool{
-		plmv2.JobStatus_JobStatusOpen: false, plmv2.JobStatus_JobStatusClaimed: false,
-		plmv2.JobStatus_JobStatusSuccess: true, plmv2.JobStatus_JobStatusFailed: true, plmv2.JobStatus_JobStatusCancelled: true,
+	for st, want := range map[plmv1.JobStatus]bool{
+		plmv1.JobStatus_JobStatusOpen: false, plmv1.JobStatus_JobStatusClaimed: false,
+		plmv1.JobStatus_JobStatusSuccess: true, plmv1.JobStatus_JobStatusFailed: true, plmv1.JobStatus_JobStatusCancelled: true,
 	} {
 		require.Equal(t, want, Terminal(st), st.String())
 	}

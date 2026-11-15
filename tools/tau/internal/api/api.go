@@ -1,6 +1,6 @@
 // Package api is plm's public HTTP API, as the CLI calls it
 // (services/plm/ingress/ingress.go is the other side). Jobs are decoded into
-// the generated tau.plm.v2 types with protojson — plm encodes them
+// the generated tau.plm.v1 types with protojson — plm encodes them
 // that way — so nothing here restates the schema.
 package api
 
@@ -19,11 +19,11 @@ import (
 
 	"google.golang.org/protobuf/encoding/protojson"
 
-	plmv2 "github.com/taubyte/tau/pkg/proto/gen/tau/plm/v2"
+	plmv1 "github.com/taubyte/tau/pkg/proto/gen/tau/plm/v1"
 )
 
 // Job is the plm service's job record.
-type Job = plmv2.Job
+type Job = plmv1.Job
 
 // Error is a refusal from the plm service: its status, the message it chose to
 // give, and the headers it came with. A 404 is also what a denial looks like —
@@ -374,9 +374,9 @@ func (c *Client) Published(ctx context.Context, projectID, environment string) (
 
 // The job statuses a caller waits through.
 const (
-	JobQueued    = plmv2.JobStatus_JobStatusOpen
-	JobRunning   = plmv2.JobStatus_JobStatusClaimed
-	JobSuccess   = plmv2.JobStatus_JobStatusSuccess
-	JobFailed    = plmv2.JobStatus_JobStatusFailed
-	JobCancelled = plmv2.JobStatus_JobStatusCancelled
+	JobQueued    = plmv1.JobStatus_JobStatusOpen
+	JobRunning   = plmv1.JobStatus_JobStatusClaimed
+	JobSuccess   = plmv1.JobStatus_JobStatusSuccess
+	JobFailed    = plmv1.JobStatus_JobStatusFailed
+	JobCancelled = plmv1.JobStatus_JobStatusCancelled
 )

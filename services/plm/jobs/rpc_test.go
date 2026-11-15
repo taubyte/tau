@@ -13,8 +13,8 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/taubyte/tau/p2p/rpc"
-	plmv2 "github.com/taubyte/tau/pkg/proto/gen/tau/plm/v2"
-	"github.com/taubyte/tau/pkg/proto/gen/tau/plm/v2/plmv2connect"
+	plmv1 "github.com/taubyte/tau/pkg/proto/gen/tau/plm/v1"
+	"github.com/taubyte/tau/pkg/proto/gen/tau/plm/v1/plmv1connect"
 	"github.com/taubyte/tau/services/plm"
 	"github.com/taubyte/tau/services/plm/run"
 )
@@ -46,8 +46,8 @@ type wireHarness struct {
 	*harness
 	authorizer *recordingAuthorizer
 	caller     host.Host
-	Queue      plmv2connect.QueueServiceClient
-	Jobs       plmv2connect.JobServiceClient
+	Queue      plmv1connect.QueueServiceClient
+	Jobs       plmv1connect.JobServiceClient
 }
 
 func newWireHarness(t *testing.T, opts ...option) *wireHarness {
@@ -83,26 +83,26 @@ func newWireHarness(t *testing.T, opts ...option) *wireHarness {
 		},
 		authorizer: authorizer,
 		caller:     callerHost,
-		Queue:      plmv2connect.NewQueueServiceClient(c.HTTP(), c.URL()),
-		Jobs:       plmv2connect.NewJobServiceClient(c.HTTP(), c.URL()),
+		Queue:      plmv1connect.NewQueueServiceClient(c.HTTP(), c.URL()),
+		Jobs:       plmv1connect.NewJobServiceClient(c.HTTP(), c.URL()),
 	}
 }
 
 func TestEveryRPCOverTheWireAuthorizesOnTheCallingPeer(t *testing.T) {
 	h := newWireHarness(t)
 
-	ref, err := h.Queue.Enqueue(t.Context(), connect.NewRequest(&plmv2.PushEvent{
+	ref, err := h.Queue.Enqueue(t.Context(), connect.NewRequest(&plmv1.PushEvent{
 		RepositoryKey: testRepo, Ref: testRef, CommitSha: testCommit,
 	}))
 	require.NoError(t, err)
 	id := ref.Msg.GetId()
 	require.NoError(t, requireJobID(id))
 
-	job, err := h.Jobs.Get(t.Context(), connect.NewRequest(&plmv2.JobRef{Id: id}))
+	job, err := h.Jobs.Get(t.Context(), connect.NewRequest(&plmv1.JobRef{Id: id}))
 	require.NoError(t, err)
 	require.Equal(t, testRepo, job.Msg.GetRepositoryKey())
 
-	stream, err := h.Jobs.List(t.Context(), connect.NewRequest(&plmv2.ProjectRef{Id: "project-of-" + testRepo}))
+	stream, err := h.Jobs.List(t.Context(), connect.NewRequest(&plmv1.ProjectRef{Id: "project-of-" + testRepo}))
 	require.NoError(t, err)
 	var listed []string
 	for stream.Receive() {
@@ -112,13 +112,13 @@ func TestEveryRPCOverTheWireAuthorizesOnTheCallingPeer(t *testing.T) {
 	require.NoError(t, stream.Close())
 	require.Equal(t, []string{id}, listed)
 
-	_, err = h.Jobs.Cancel(t.Context(), connect.NewRequest(&plmv2.JobRef{Id: id}))
+	_, err = h.Jobs.Cancel(t.Context(), connect.NewRequest(&plmv1.JobRef{Id: id}))
 	require.NoError(t, err)
-	require.Equal(t, plmv2.JobStatus_JobStatusCancelled, h.status(t, id))
+	require.Equal(t, plmv1.JobStatus_JobStatusCancelled, h.status(t, id))
 
-	_, err = h.Jobs.Retry(t.Context(), connect.NewRequest(&plmv2.JobRef{Id: id}))
+	_, err = h.Jobs.Retry(t.Context(), connect.NewRequest(&plmv1.JobRef{Id: id}))
 	require.NoError(t, err)
-	require.Equal(t, plmv2.JobStatus_JobStatusOpen, h.status(t, id))
+	require.Equal(t, plmv1.JobStatus_JobStatusOpen, h.status(t, id))
 
 	require.Equal(t, []Action{ActEnqueue, ActRead, ActRead, ActCancel, ActRetry}, h.authorizer.acts)
 	require.Equal(t, []string{testRepo, id, "project-of-" + testRepo, id, id}, h.authorizer.subs)
@@ -136,21 +136,21 @@ func TestADeniedCallerIsRefusedOnEveryRPC(t *testing.T) {
 	}
 	for _, tc := range []testCase{
 		{ActEnqueue, func(h *wireHarness, _ string) error {
-			_, err := h.Queue.Enqueue(context.Background(), connect.NewRequest(&plmv2.PushEvent{
+			_, err := h.Queue.Enqueue(context.Background(), connect.NewRequest(&plmv1.PushEvent{
 				RepositoryKey: testRepo, Ref: testRef, CommitSha: testCommit,
 			}))
 			return err
 		}},
 		{ActRead, func(h *wireHarness, id string) error {
-			_, err := h.Jobs.Get(context.Background(), connect.NewRequest(&plmv2.JobRef{Id: id}))
+			_, err := h.Jobs.Get(context.Background(), connect.NewRequest(&plmv1.JobRef{Id: id}))
 			return err
 		}},
 		{ActCancel, func(h *wireHarness, id string) error {
-			_, err := h.Jobs.Cancel(context.Background(), connect.NewRequest(&plmv2.JobRef{Id: id}))
+			_, err := h.Jobs.Cancel(context.Background(), connect.NewRequest(&plmv1.JobRef{Id: id}))
 			return err
 		}},
 		{ActRetry, func(h *wireHarness, id string) error {
-			_, err := h.Jobs.Retry(context.Background(), connect.NewRequest(&plmv2.JobRef{Id: id}))
+			_, err := h.Jobs.Retry(context.Background(), connect.NewRequest(&plmv1.JobRef{Id: id}))
 			return err
 		}},
 	} {
@@ -168,7 +168,7 @@ func TestADeniedCallerIsRefusedOnEveryRPC(t *testing.T) {
 		h.planned(t, testRef, testCommit)
 		h.authorizer.deny, h.authorizer.denyOn = ActRead, true
 
-		stream, err := h.Jobs.List(t.Context(), connect.NewRequest(&plmv2.ProjectRef{Id: "p"}))
+		stream, err := h.Jobs.List(t.Context(), connect.NewRequest(&plmv1.ProjectRef{Id: "p"}))
 		require.NoError(t, err)
 		require.False(t, stream.Receive())
 		require.Equal(t, connect.CodePermissionDenied, connect.CodeOf(stream.Err()))
@@ -179,7 +179,7 @@ func TestAFollowerAnswersUnavailableOverTheWire(t *testing.T) {
 	h := newWireHarness(t)
 	h.store.stepDown()
 
-	_, err := h.Queue.Enqueue(t.Context(), connect.NewRequest(&plmv2.PushEvent{
+	_, err := h.Queue.Enqueue(t.Context(), connect.NewRequest(&plmv1.PushEvent{
 		RepositoryKey: testRepo, Ref: testRef, CommitSha: testCommit,
 	}))
 	require.Equal(t, connect.CodeUnavailable, connect.CodeOf(err))
@@ -187,15 +187,15 @@ func TestAFollowerAnswersUnavailableOverTheWire(t *testing.T) {
 
 func TestAnUnknownJobIsNotFoundOverEveryJobRPC(t *testing.T) {
 	h := newWireHarness(t)
-	ref := connect.NewRequest(&plmv2.JobRef{Id: unknownJobID})
+	ref := connect.NewRequest(&plmv1.JobRef{Id: unknownJobID})
 
 	_, err := h.Jobs.Get(t.Context(), ref)
 	require.Equal(t, connect.CodeNotFound, connect.CodeOf(err))
 
-	_, err = h.Jobs.Cancel(t.Context(), connect.NewRequest(&plmv2.JobRef{Id: unknownJobID}))
+	_, err = h.Jobs.Cancel(t.Context(), connect.NewRequest(&plmv1.JobRef{Id: unknownJobID}))
 	require.Equal(t, connect.CodeNotFound, connect.CodeOf(err))
 
-	_, err = h.Jobs.Retry(t.Context(), connect.NewRequest(&plmv2.JobRef{Id: unknownJobID}))
+	_, err = h.Jobs.Retry(t.Context(), connect.NewRequest(&plmv1.JobRef{Id: unknownJobID}))
 	require.Equal(t, connect.CodeNotFound, connect.CodeOf(err))
 }
 
@@ -203,7 +203,7 @@ func TestAnUnknownJobIsNotFoundOverEveryJobRPC(t *testing.T) {
 func (h *wireHarness) built(t *testing.T, project, environment, resource string) (string, error) {
 	t.Helper()
 
-	res, err := h.Jobs.Artifact(t.Context(), connect.NewRequest(&plmv2.ArtifactRequest{
+	res, err := h.Jobs.Artifact(t.Context(), connect.NewRequest(&plmv1.ArtifactRequest{
 		Project: project, Environment: environment, Resource: resource,
 	}))
 	if err != nil {
@@ -247,31 +247,31 @@ func TestASnapshotEndsOverTheWireWhileAFollowStaysOpen(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
 	defer cancel()
 
-	snapshot, err := h.Jobs.Follow(ctx, connect.NewRequest(&plmv2.FollowRequest{JobId: id, Attempt: 1, Snapshot: true}))
+	snapshot, err := h.Jobs.Follow(ctx, connect.NewRequest(&plmv1.FollowRequest{JobId: id, Attempt: 1, Snapshot: true}))
 	require.NoError(t, err)
-	var soFar []*plmv2.Job_Event
+	var soFar []*plmv1.Job_Event
 	for snapshot.Receive() {
 		soFar = append(soFar, snapshot.Msg())
 	}
 	require.NoError(t, snapshot.Err(), "a snapshot that waited for the build would have run into the deadline")
 	require.Equal(t, "cloning\n", messagesOf(soFar))
 
-	follow, err := h.Jobs.Follow(ctx, connect.NewRequest(&plmv2.FollowRequest{JobId: id, Attempt: 1}))
+	follow, err := h.Jobs.Follow(ctx, connect.NewRequest(&plmv1.FollowRequest{JobId: id, Attempt: 1}))
 	require.NoError(t, err)
 	defer follow.Close()
-	next := func() *plmv2.Job_Event {
+	next := func() *plmv1.Job_Event {
 		t.Helper()
 		require.True(t, follow.Receive(), "%v", follow.Err())
 		return follow.Msg()
 	}
-	require.Equal(t, plmv2.JobStatus_JobStatusClaimed, next().GetStatus())
+	require.Equal(t, plmv1.JobStatus_JobStatusClaimed, next().GetStatus())
 	require.Equal(t, "cloning", next().GetMessage())
 
 	lines <- "compiling\n"
 	require.Equal(t, "compiling", next().GetMessage())
 
 	finish()
-	require.Equal(t, plmv2.JobStatus_JobStatusSuccess, next().GetStatus(), "the last event is how the run left the job")
+	require.Equal(t, plmv1.JobStatus_JobStatusSuccess, next().GetStatus(), "the last event is how the run left the job")
 	require.False(t, follow.Receive())
 	require.NoError(t, follow.Err(), "the build ending is the end of the follow, not a failure of it")
 }

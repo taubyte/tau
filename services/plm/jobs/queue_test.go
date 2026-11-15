@@ -12,13 +12,13 @@ import (
 	"connectrpc.com/connect"
 	"github.com/stretchr/testify/require"
 
-	plmv2 "github.com/taubyte/tau/pkg/proto/gen/tau/plm/v2"
+	plmv1 "github.com/taubyte/tau/pkg/proto/gen/tau/plm/v1"
 	"github.com/taubyte/tau/services/plm/run"
 )
 
 func enqueue(t *testing.T, h *harness, key, ref, commit string) (string, error) {
 	t.Helper()
-	return h.enqueue(t.Context(), &plmv2.PushEvent{RepositoryKey: key, Ref: ref, CommitSha: commit})
+	return h.enqueue(t.Context(), &plmv1.PushEvent{RepositoryKey: key, Ref: ref, CommitSha: commit})
 }
 
 func TestEnqueueWritesTheCreatedEventAndBothRowsInOneDelta(t *testing.T) {
@@ -35,7 +35,7 @@ func TestEnqueueWritesTheCreatedEventAndBothRowsInOneDelta(t *testing.T) {
 	require.Equal(t, 0, duringBatch, "no row may land before the one entry that writes them all")
 
 	rec := h.mustRecord(t, id)
-	require.Equal(t, plmv2.JobStatus_JobStatusOpen, rec.status())
+	require.Equal(t, plmv1.JobStatus_JobStatusOpen, rec.status())
 	require.Equal(t, testRepo, rec.RepositoryKey)
 	require.Equal(t, testRef, rec.Ref)
 	require.Equal(t, testCommit, rec.CommitSHA)
@@ -66,11 +66,11 @@ func TestARedeliveredPushIsTheSameJob(t *testing.T) {
 }
 
 func TestARedeliveryOfAClaimedOrFinishedJobChangesNothing(t *testing.T) {
-	for _, status := range []plmv2.JobStatus{
-		plmv2.JobStatus_JobStatusClaimed,
-		plmv2.JobStatus_JobStatusSuccess,
-		plmv2.JobStatus_JobStatusFailed,
-		plmv2.JobStatus_JobStatusCancelled,
+	for _, status := range []plmv1.JobStatus{
+		plmv1.JobStatus_JobStatusClaimed,
+		plmv1.JobStatus_JobStatusSuccess,
+		plmv1.JobStatus_JobStatusFailed,
+		plmv1.JobStatus_JobStatusCancelled,
 	} {
 		t.Run(status.String(), func(t *testing.T) {
 			h := newHarness(t)
@@ -241,7 +241,7 @@ func TestAdmissionBoundsTheQueueAndTheRepository(t *testing.T) {
 		h := newHarnessCfg(t, func(c *Config) { c.MaxOpenPerRepo = 1 })
 
 		id := h.push(t, testRef, testCommit)
-		require.NoError(t, h.finishNow(t, id, plmv2.JobStatus_JobStatusSuccess, ""))
+		require.NoError(t, h.finishNow(t, id, plmv1.JobStatus_JobStatusSuccess, ""))
 
 		_, err := enqueue(t, h, testRepo, "refs/heads/other", testCommit)
 		require.NoError(t, err)
@@ -316,7 +316,7 @@ func TestTheRepairPushCanFailOnItsOwn(t *testing.T) {
 
 	_, err = enqueue(t, h, testRepo, testRef, testCommit)
 	require.Equal(t, connect.CodeUnavailable, connect.CodeOf(err))
-	require.Equal(t, plmv2.JobStatus_JobStatusOpen, h.status(t, id))
+	require.Equal(t, plmv1.JobStatus_JobStatusOpen, h.status(t, id))
 }
 
 // gatedRepositories blocks the first Project call, the only place Enqueue waits on
@@ -355,7 +355,7 @@ func TestARedeliveryThatOverlapsTheFirstDeliveryDoesNotBuildTwice(t *testing.T) 
 	}
 	overlapped := make(chan answer, 1)
 	go func() {
-		id, err := h.enqueue(context.Background(), &plmv2.PushEvent{
+		id, err := h.enqueue(context.Background(), &plmv1.PushEvent{
 			RepositoryKey: testRepo, Ref: testRef, CommitSha: testCommit,
 		})
 		overlapped <- answer{id, err}
@@ -367,7 +367,7 @@ func TestARedeliveryThatOverlapsTheFirstDeliveryDoesNotBuildTwice(t *testing.T) 
 	id, err := enqueue(t, h, testRepo, testRef, testCommit)
 	require.NoError(t, err)
 	require.True(t, h.mustStep(t), "the second delivery's job must run")
-	require.Equal(t, plmv2.JobStatus_JobStatusSuccess, h.status(t, id))
+	require.Equal(t, plmv1.JobStatus_JobStatusSuccess, h.status(t, id))
 	require.True(t, h.mustStep(t), "and the environment job it planned")
 
 	close(gate.release)
@@ -376,7 +376,7 @@ func TestARedeliveryThatOverlapsTheFirstDeliveryDoesNotBuildTwice(t *testing.T) 
 	require.Equal(t, id, got.id, "both deliveries name one job")
 
 	rec := h.mustRecord(t, id)
-	require.Equal(t, plmv2.JobStatus_JobStatusSuccess, rec.status(),
+	require.Equal(t, plmv1.JobStatus_JobStatusSuccess, rec.status(),
 		"a finished job must not be reopened by a delivery that read the table before it finished")
 	require.Equal(t, uint32(1), rec.Attempt, "the attempt counter must not be rewound")
 
@@ -400,7 +400,7 @@ func TestACreateDecidesOnWhatLandedWhileItWasAway(t *testing.T) {
 
 	done := make(chan error, 1)
 	go func() {
-		_, err := h.enqueue(context.Background(), &plmv2.PushEvent{
+		_, err := h.enqueue(context.Background(), &plmv1.PushEvent{
 			RepositoryKey: testRepo, Ref: testRef, CommitSha: testCommit,
 		})
 		done <- err
@@ -409,7 +409,7 @@ func TestACreateDecidesOnWhatLandedWhileItWasAway(t *testing.T) {
 
 	h.plantRecord(t, jobRecord{
 		ID:            id,
-		Status:        int32(plmv2.JobStatus_JobStatusSuccess),
+		Status:        int32(plmv1.JobStatus_JobStatusSuccess),
 		RepositoryKey: testRepo,
 		Ref:           testRef,
 		CommitSHA:     testCommit,
@@ -421,7 +421,7 @@ func TestACreateDecidesOnWhatLandedWhileItWasAway(t *testing.T) {
 	close(gate.release)
 	require.NoError(t, <-done)
 
-	require.Equal(t, plmv2.JobStatus_JobStatusSuccess, h.status(t, id),
+	require.Equal(t, plmv1.JobStatus_JobStatusSuccess, h.status(t, id),
 		"a job another node finished must not be reopened by the delivery that was away")
 	ready, claimed := depthOf(t, h.work)
 	require.Zero(t, ready+claimed, "and it must not be queued here either")
@@ -434,18 +434,18 @@ func TestACreateThatRacedAnotherNodesIsOneJob(t *testing.T) {
 	h := newHarness(t)
 	id := h.push(t, testRef, testCommit)
 
-	h.elsewhere(t, id, &plmv2.JobEvent{Kind: &plmv2.JobEvent_Created{Created: &plmv2.JobCreated{
+	h.elsewhere(t, id, &plmv1.JobEvent{Kind: &plmv1.JobEvent_Created{Created: &plmv1.JobCreated{
 		RepositoryKey: testRepo, Ref: testRef, CommitSha: testCommit, ProjectId: "project-of-" + testRepo,
 	}}})
-	h.elsewhere(t, id, &plmv2.JobEvent{Kind: &plmv2.JobEvent_Claimed{Claimed: &plmv2.JobClaimed{Attempt: 1}}})
-	h.elsewhere(t, id, &plmv2.JobEvent{Kind: &plmv2.JobEvent_Settled{Settled: &plmv2.JobSettled{
-		Attempt: 1, Status: plmv2.JobStatus_JobStatusSuccess,
+	h.elsewhere(t, id, &plmv1.JobEvent{Kind: &plmv1.JobEvent_Claimed{Claimed: &plmv1.JobClaimed{Attempt: 1}}})
+	h.elsewhere(t, id, &plmv1.JobEvent{Kind: &plmv1.JobEvent_Settled{Settled: &plmv1.JobSettled{
+		Attempt: 1, Status: plmv1.JobStatus_JobStatusSuccess,
 	}}})
-	require.Equal(t, plmv2.JobStatus_JobStatusSuccess, h.status(t, id))
+	require.Equal(t, plmv1.JobStatus_JobStatusSuccess, h.status(t, id))
 
 	require.True(t, h.mustStep(t), "the item this node queued is claimed")
 	require.Empty(t, h.builder.planned, "and dropped, since the job had ended")
-	require.Equal(t, plmv2.JobStatus_JobStatusSuccess, h.status(t, id))
+	require.Equal(t, plmv1.JobStatus_JobStatusSuccess, h.status(t, id))
 }
 
 func TestASecondDeliveryCannotDecideWhileTheFirstIsWriting(t *testing.T) {
@@ -473,7 +473,7 @@ func TestASecondDeliveryCannotDecideWhileTheFirstIsWriting(t *testing.T) {
 		defer close(done)
 		<-writing
 		close(trying)
-		second, secondErr = h.enqueue(context.Background(), &plmv2.PushEvent{
+		second, secondErr = h.enqueue(context.Background(), &plmv1.PushEvent{
 			RepositoryKey: testRepo, Ref: testRef, CommitSha: testCommit,
 		})
 	}()
@@ -501,7 +501,7 @@ func TestWhatADeliveryFindsWhenItComesBackFromAuth(t *testing.T) {
 
 		done := make(chan error, 1)
 		go func() {
-			_, err := h.enqueue(context.Background(), &plmv2.PushEvent{
+			_, err := h.enqueue(context.Background(), &plmv1.PushEvent{
 				RepositoryKey: testRepo, Ref: testRef, CommitSha: testCommit,
 			})
 			done <- err
@@ -527,7 +527,7 @@ func TestWhatADeliveryFindsWhenItComesBackFromAuth(t *testing.T) {
 
 		done := make(chan error, 1)
 		go func() {
-			_, err := h.enqueue(context.Background(), &plmv2.PushEvent{
+			_, err := h.enqueue(context.Background(), &plmv1.PushEvent{
 				RepositoryKey: testRepo, Ref: testRef, CommitSha: testCommit,
 			})
 			done <- err

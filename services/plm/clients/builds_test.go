@@ -11,7 +11,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/taubyte/tau/p2p/discovery"
-	plmv2 "github.com/taubyte/tau/pkg/proto/gen/tau/plm/v2"
+	plmv1 "github.com/taubyte/tau/pkg/proto/gen/tau/plm/v1"
 	"github.com/taubyte/tau/services/plm"
 	"github.com/taubyte/tau/services/plm/ingress"
 )
@@ -49,13 +49,13 @@ func TestBuildsRefusesAPoolForTheWrongProtocol(t *testing.T) {
 	t.Cleanup(p.Close)
 
 	c, err = Builds(p)
-	require.ErrorContains(t, err, "/tau/plm/v2")
+	require.ErrorContains(t, err, "/tau/plm/v1")
 	require.Nil(t, c)
 }
 
 func TestEnqueueCarriesThreeFieldsAndReturnsTheJobId(t *testing.T) {
-	var got *plmv2.PushEvent
-	c := newBuilds(t, &fakeBuild{enqueue: func(p *plmv2.PushEvent) (string, error) {
+	var got *plmv1.PushEvent
+	c := newBuilds(t, &fakeBuild{enqueue: func(p *plmv1.PushEvent) (string, error) {
 		got = p
 		return "job-1", nil
 	}})
@@ -70,7 +70,7 @@ func TestEnqueueCarriesThreeFieldsAndReturnsTheJobId(t *testing.T) {
 }
 
 func TestAnEnqueueWithNoIdIsAFault(t *testing.T) {
-	c := newBuilds(t, &fakeBuild{enqueue: func(*plmv2.PushEvent) (string, error) { return "", nil }})
+	c := newBuilds(t, &fakeBuild{enqueue: func(*plmv1.PushEvent) (string, error) { return "", nil }})
 
 	_, err := c.Enqueue(t.Context(), "github.com/acme/pay", "refs/heads/main", "abc")
 	require.Equal(t, connect.CodeInternal, connect.CodeOf(err))
@@ -81,16 +81,16 @@ func TestAFollowerIsWalkedPastForEveryRPC(t *testing.T) {
 		return connect.NewError(connect.CodeUnavailable, errors.New("not the leader of build/queue"))
 	}
 	follower := &fakeBuild{
-		enqueue: func(*plmv2.PushEvent) (string, error) { return "", notLeader() },
-		get:     func(string) (*plmv2.Job, error) { return nil, notLeader() },
-		list:    func(string, func(*plmv2.JobRef) error) error { return notLeader() },
+		enqueue: func(*plmv1.PushEvent) (string, error) { return "", notLeader() },
+		get:     func(string) (*plmv1.Job, error) { return nil, notLeader() },
+		list:    func(string, func(*plmv1.JobRef) error) error { return notLeader() },
 		cancel:  func(string) error { return notLeader() },
 		retry:   func(string) error { return notLeader() },
 	}
 	leader := &fakeBuild{
-		enqueue: func(*plmv2.PushEvent) (string, error) { return "job-1", nil },
-		get:     func(id string) (*plmv2.Job, error) { return &plmv2.Job{Id: id}, nil },
-		list:    func(_ string, send func(*plmv2.JobRef) error) error { return send(&plmv2.JobRef{Id: "job-1"}) },
+		enqueue: func(*plmv1.PushEvent) (string, error) { return "job-1", nil },
+		get:     func(id string) (*plmv1.Job, error) { return &plmv1.Job{Id: id}, nil },
+		list:    func(_ string, send func(*plmv1.JobRef) error) error { return send(&plmv1.JobRef{Id: "job-1"}) },
 		cancel:  func(string) error { return nil },
 		retry:   func(string) error { return nil },
 	}
@@ -133,15 +133,15 @@ func TestAConsideredRefusalIsNotRetried(t *testing.T) {
 }
 
 func TestAListThatBrokeAfterItStartedIsNotRetriedAgainstAnotherPeer(t *testing.T) {
-	breaks := &fakeBuild{list: func(_ string, send func(*plmv2.JobRef) error) error {
-		if err := send(&plmv2.JobRef{Id: "a"}); err != nil {
+	breaks := &fakeBuild{list: func(_ string, send func(*plmv1.JobRef) error) error {
+		if err := send(&plmv1.JobRef{Id: "a"}); err != nil {
 			return err
 		}
 		return connect.NewError(connect.CodeUnavailable, errors.New("leadership lost mid-stream"))
 	}}
-	whole := &fakeBuild{list: func(_ string, send func(*plmv2.JobRef) error) error {
+	whole := &fakeBuild{list: func(_ string, send func(*plmv1.JobRef) error) error {
 		for _, id := range []string{"a", "b", "c"} {
-			if err := send(&plmv2.JobRef{Id: id}); err != nil {
+			if err := send(&plmv1.JobRef{Id: id}); err != nil {
 				return err
 			}
 		}
@@ -162,11 +162,11 @@ func TestAListThatBrokeAfterItStartedIsNotRetriedAgainstAnotherPeer(t *testing.T
 }
 
 func TestAListThatBrokeBeforeItStartedIsRetried(t *testing.T) {
-	breaks := &fakeBuild{list: func(string, func(*plmv2.JobRef) error) error {
+	breaks := &fakeBuild{list: func(string, func(*plmv1.JobRef) error) error {
 		return connect.NewError(connect.CodeUnavailable, errors.New("not the leader"))
 	}}
-	whole := &fakeBuild{list: func(_ string, send func(*plmv2.JobRef) error) error {
-		return send(&plmv2.JobRef{Id: "a"})
+	whole := &fakeBuild{list: func(_ string, send func(*plmv1.JobRef) error) error {
+		return send(&plmv1.JobRef{Id: "a"})
 	}}
 
 	c := newBuilds(t, breaks, whole)
@@ -180,9 +180,9 @@ func TestAListThatBrokeBeforeItStartedIsRetried(t *testing.T) {
 }
 
 func TestTheCallersOwnFailureStopsTheWalk(t *testing.T) {
-	emit := func(_ string, send func(*plmv2.JobRef) error) error {
+	emit := func(_ string, send func(*plmv1.JobRef) error) error {
 		for _, id := range []string{"a", "b"} {
-			if err := send(&plmv2.JobRef{Id: id}); err != nil {
+			if err := send(&plmv1.JobRef{Id: id}); err != nil {
 				return err
 			}
 		}
@@ -216,7 +216,7 @@ func TestEveryPeerUnavailableIsErrNoBackend(t *testing.T) {
 	}
 	follower := func() *fakeBuild {
 		return &fakeBuild{
-			get:    func(string) (*plmv2.Job, error) { return nil, notLeader() },
+			get:    func(string) (*plmv1.Job, error) { return nil, notLeader() },
 			cancel: func(string) error { return notLeader() },
 		}
 	}
@@ -234,8 +234,8 @@ func TestEveryPeerUnavailableIsErrNoBackend(t *testing.T) {
 
 // lines is a Follow the fake plm node serves from a fixed string, a message event
 // per line, each carrying the offset after it.
-func lines(text string) func(string, int64, func(*plmv2.Job_Event) error) error {
-	return func(_ string, offset int64, send func(*plmv2.Job_Event) error) error {
+func lines(text string) func(string, int64, func(*plmv1.Job_Event) error) error {
+	return func(_ string, offset int64, send func(*plmv1.Job_Event) error) error {
 		if offset > int64(len(text)) {
 			return connect.NewError(connect.CodeInvalidArgument, errors.New("offset past the end"))
 		}
@@ -250,13 +250,13 @@ func lines(text string) func(string, int64, func(*plmv2.Job_Event) error) error 
 	}
 }
 
-func message(text string, offset int64) *plmv2.Job_Event {
-	return &plmv2.Job_Event{Kind: &plmv2.Job_Event_Message{Message: text}, Offset: offset}
+func message(text string, offset int64) *plmv1.Job_Event {
+	return &plmv1.Job_Event{Kind: &plmv1.Job_Event_Message{Message: text}, Offset: offset}
 }
 
 // said is an emit that keeps what it was told, a line per message.
-func said(got *string) func(*plmv2.Job_Event) error {
-	return func(ev *plmv2.Job_Event) error {
+func said(got *string) func(*plmv1.Job_Event) error {
+	return func(ev *plmv1.Job_Event) error {
 		*got += ev.GetMessage() + "\n"
 		return nil
 	}
@@ -287,7 +287,7 @@ func TestFollowWalksToTheWriterAndResumes(t *testing.T) {
 
 	// The first peer serves a little and then goes Unavailable — the shape of a
 	// plm node whose claim lapsed mid-build.
-	broke := &fakeBuild{follow: func(_ string, offset int64, send func(*plmv2.Job_Event) error) error {
+	broke := &fakeBuild{follow: func(_ string, offset int64, send func(*plmv1.Job_Event) error) error {
 		if offset == 0 {
 			if err := send(message("cloning", 8)); err != nil {
 				return err
@@ -320,26 +320,26 @@ func TestFollowWalksToTheWriterAndResumes(t *testing.T) {
 
 func TestFollowOfAnEndedJobStopsAtTheLeader(t *testing.T) {
 	var asked atomic.Int32
-	after := &fakeBuild{follow: func(id string, offset int64, send func(*plmv2.Job_Event) error) error {
+	after := &fakeBuild{follow: func(id string, offset int64, send func(*plmv1.Job_Event) error) error {
 		asked.Add(1)
 		return lines("output\n")(id, offset, send)
 	}}
-	ended := func(string, int64, func(*plmv2.Job_Event) error) error {
+	ended := func(string, int64, func(*plmv1.Job_Event) error) error {
 		return connect.NewError(connect.CodeFailedPrecondition, errors.New("job finished as JobStatusSuccess"))
 	}
 	c := newBuilds(t, &fakeBuild{follow: ended, snapshot: ended}, after)
 
-	_, err := c.Follow(t.Context(), "job", 1, 0, func(*plmv2.Job_Event) error { return nil })
+	_, err := c.Follow(t.Context(), "job", 1, 0, func(*plmv1.Job_Event) error { return nil })
 	require.Equal(t, connect.CodeFailedPrecondition, connect.CodeOf(err))
-	_, err = c.Snapshot(t.Context(), "job", 1, 0, func(*plmv2.Job_Event) error { return nil })
+	_, err = c.Snapshot(t.Context(), "job", 1, 0, func(*plmv1.Job_Event) error { return nil })
 	require.Equal(t, connect.CodeFailedPrecondition, connect.CodeOf(err))
 	require.Zero(t, asked.Load(), "nothing past the leader was asked")
 
-	notHere := func(string, int64, func(*plmv2.Job_Event) error) error {
+	notHere := func(string, int64, func(*plmv1.Job_Event) error) error {
 		return connect.NewError(connect.CodeUnavailable, errors.New("not writing this log"))
 	}
 	c = newBuilds(t, &fakeBuild{follow: notHere}, &fakeBuild{follow: notHere})
-	_, err = c.Follow(t.Context(), "job", 1, 0, func(*plmv2.Job_Event) error { return nil })
+	_, err = c.Follow(t.Context(), "job", 1, 0, func(*plmv1.Job_Event) error { return nil })
 	require.Equal(t, connect.CodeUnavailable, connect.CodeOf(err))
 	require.ErrorIs(t, err, ErrNoBackend)
 }
@@ -347,7 +347,7 @@ func TestFollowOfAnEndedJobStopsAtTheLeader(t *testing.T) {
 func TestFollowStopsOnTheCallersFailure(t *testing.T) {
 	c := newBuilds(t, &fakeBuild{follow: lines("output\n")})
 
-	_, err := c.Follow(t.Context(), "job", 1, 0, func(*plmv2.Job_Event) error {
+	_, err := c.Follow(t.Context(), "job", 1, 0, func(*plmv1.Job_Event) error {
 		return errors.New("client went away")
 	})
 	require.ErrorContains(t, err, "client went away")
@@ -397,7 +397,7 @@ func TestArtifactWalksPastAFollower(t *testing.T) {
 
 func TestSnapshotAsksForWhatTheLogHoldsNow(t *testing.T) {
 	c := newBuilds(t, &fakeBuild{
-		follow: func(string, int64, func(*plmv2.Job_Event) error) error {
+		follow: func(string, int64, func(*plmv1.Job_Event) error) error {
 			return connect.NewError(connect.CodeFailedPrecondition, errors.New("asked to follow"))
 		},
 		snapshot: lines("cloning\n"),
@@ -414,7 +414,7 @@ func TestSnapshotWalksToTheWriterAndResumes(t *testing.T) {
 	mn := newMocknet(t)
 	caller := newHost(t, mn)
 
-	broke := &fakeBuild{snapshot: func(_ string, offset int64, send func(*plmv2.Job_Event) error) error {
+	broke := &fakeBuild{snapshot: func(_ string, offset int64, send func(*plmv1.Job_Event) error) error {
 		if offset == 0 {
 			if err := send(message("cloning", 8)); err != nil {
 				return err

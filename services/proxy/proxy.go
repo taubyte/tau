@@ -28,9 +28,9 @@ import (
 	"github.com/taubyte/tau/pkg/certificate"
 	"github.com/taubyte/tau/pkg/invoke"
 	"github.com/taubyte/tau/pkg/ratelimit"
-	"github.com/taubyte/tau/pkg/register"
 	"github.com/taubyte/tau/pkg/specs"
 	"github.com/taubyte/tau/pkg/splice"
+	"github.com/taubyte/tau/services/manifests"
 )
 
 // Workers opens a connection to a workload, wherever it runs. The proxy does not
@@ -46,7 +46,7 @@ type Workers interface {
 
 // Projects reads a deployment's compiled project.
 type Projects interface {
-	At(ctx context.Context, at register.Deployment) (*specs.Project, register.Pointer, error)
+	At(ctx context.Context, at manifests.Deployment) (*specs.Project, manifests.Pointer, error)
 }
 
 // Bind is one socket and the proxy resource it serves. At L4 there is no Host header
@@ -325,7 +325,7 @@ func (s *Service) Serve(ctx context.Context, b Bind) (Socket, error) {
 
 // resource reads this proxy out of its deployment.
 func (s *Service) resource(ctx context.Context, b Bind) (*specs.Project, specs.Resource, string, error) {
-	proj, _, err := s.opts.projects.At(ctx, register.Deployment{Project: b.Project, Environment: b.Environment})
+	proj, _, err := s.opts.projects.At(ctx, manifests.Deployment{Project: b.Project, Environment: b.Environment})
 	if err != nil {
 		return nil, nil, "", err
 	}

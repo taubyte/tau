@@ -8,7 +8,7 @@ import (
 
 	"connectrpc.com/connect"
 
-	authv2 "github.com/taubyte/tau/pkg/proto/gen/tau/auth/v2"
+	authv1 "github.com/taubyte/tau/pkg/proto/gen/tau/auth/v1"
 	"github.com/taubyte/tau/services/auth/orgs"
 	"github.com/taubyte/tau/services/auth/projects"
 )
@@ -99,7 +99,7 @@ func (p Projects) LinkedRepositories(ctx context.Context) ([]string, error) {
 // Links is where a link's credentials are read: auth keeps them, and serves them to
 // the cloud's own services (auth.LinkCredentialsOn).
 type Links interface {
-	Of(ctx context.Context, project, repository string) (*authv2.LinkCredentials, error)
+	Of(ctx context.Context, project, repository string) (*authv1.LinkCredentials, error)
 }
 
 // ErrNoLinks is a cloud with nothing to read a link's credentials from.
@@ -112,7 +112,7 @@ type Credentials struct {
 }
 
 // Of is one link's credentials, or false when none are kept for it.
-func (c Credentials) Of(ctx context.Context, project, repository string) (*authv2.LinkCredentials, bool, error) {
+func (c Credentials) Of(ctx context.Context, project, repository string) (*authv1.LinkCredentials, bool, error) {
 	if c.Links == nil {
 		return nil, false, ErrNoLinks
 	}

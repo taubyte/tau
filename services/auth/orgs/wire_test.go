@@ -18,8 +18,8 @@ import (
 	"github.com/taubyte/tau/p2p/peer/peertest"
 	"github.com/taubyte/tau/p2p/rpc"
 	"github.com/taubyte/tau/pkg/proto/codec"
-	authv2 "github.com/taubyte/tau/pkg/proto/gen/tau/auth/v2"
-	"github.com/taubyte/tau/pkg/proto/gen/tau/auth/v2/authv2connect"
+	authv1 "github.com/taubyte/tau/pkg/proto/gen/tau/auth/v1"
+	"github.com/taubyte/tau/pkg/proto/gen/tau/auth/v1/authv1connect"
 	"github.com/taubyte/tau/pkg/raft"
 )
 
@@ -38,13 +38,13 @@ func (bearer) Caller(_ context.Context, h http.Header) (string, error) {
 
 const testProtocol protocol.ID = "/tau-orgs-test/v1"
 
-func serveHTTP(t *testing.T, s *Server) authv2connect.OrgServiceClient {
+func serveHTTP(t *testing.T, s *Server) authv1connect.OrgServiceClient {
 	t.Helper()
 	mux := http.NewServeMux()
 	s.Mount(mux)
 	srv := httptest.NewServer(mux)
 	t.Cleanup(srv.Close)
-	return authv2connect.NewOrgServiceClient(srv.Client(), srv.URL, codec.Option())
+	return authv1connect.NewOrgServiceClient(srv.Client(), srv.URL, codec.Option())
 }
 
 func as[T any](user string, msg *T) *connect.Request[T] {
@@ -64,63 +64,63 @@ func TestOrgServiceAnswersEachCallOverTheWire(t *testing.T) {
 	people(t, o, "u1", "u2")
 	c := serveHTTP(t, NewServer(o, bearer{}, nil, nil, ""))
 
-	_, err := c.ListOrgs(ctx, as("", &authv2.ListOrgsRequest{}))
+	_, err := c.ListOrgs(ctx, as("", &authv1.ListOrgsRequest{}))
 	require.Equal(t, connect.CodeUnauthenticated, code(err))
 
-	g, err := c.CreateOrg(ctx, as("u1", &authv2.CreateOrgRequest{Name: "acme"}))
+	g, err := c.CreateOrg(ctx, as("u1", &authv1.CreateOrgRequest{Name: "acme"}))
 	require.NoError(t, err)
-	require.Equal(t, authv2.OrgRole_ORG_ROLE_OWNER, g.Msg.GetRole())
-	_, err = c.CreateOrg(ctx, as("u2", &authv2.CreateOrgRequest{Name: "acme"}))
+	require.Equal(t, authv1.OrgRole_ORG_ROLE_OWNER, g.Msg.GetRole())
+	_, err = c.CreateOrg(ctx, as("u2", &authv1.CreateOrgRequest{Name: "acme"}))
 	require.Equal(t, connect.CodeAlreadyExists, code(err))
-	gs, err := c.ListOrgs(ctx, as("u1", &authv2.ListOrgsRequest{}))
+	gs, err := c.ListOrgs(ctx, as("u1", &authv1.ListOrgsRequest{}))
 	require.NoError(t, err)
 	require.Len(t, gs.Msg.GetOrgs(), 2)
 
-	sp, err := c.CreateSpace(ctx, as("u1", &authv2.CreateSpaceRequest{Org: "acme", Name: "web"}))
+	sp, err := c.CreateSpace(ctx, as("u1", &authv1.CreateSpaceRequest{Org: "acme", Name: "web"}))
 	require.NoError(t, err)
 	require.Equal(t, "web", sp.Msg.GetName())
-	sps, err := c.ListSpaces(ctx, as("u1", &authv2.OrgRequest{Org: "acme"}))
+	sps, err := c.ListSpaces(ctx, as("u1", &authv1.OrgRequest{Org: "acme"}))
 	require.NoError(t, err)
 	require.Len(t, sps.Msg.GetSpaces(), 2)
 
-	in, err := c.Invite(ctx, as("u1", &authv2.InviteRequest{Org: "acme", Username: "u2-name", Role: authv2.OrgRole_ORG_ROLE_CONTRIBUTOR}))
+	in, err := c.Invite(ctx, as("u1", &authv1.InviteRequest{Org: "acme", Username: "u2-name", Role: authv1.OrgRole_ORG_ROLE_CONTRIBUTOR}))
 	require.NoError(t, err)
-	ins, err := c.ListInvitations(ctx, as("u2", &authv2.ListInvitationsRequest{}))
+	ins, err := c.ListInvitations(ctx, as("u2", &authv1.ListInvitationsRequest{}))
 	require.NoError(t, err)
 	require.Equal(t, in.Msg.GetId(), ins.Msg.GetInvitations()[0].GetId())
-	m, err := c.AcceptInvitation(ctx, as("u2", &authv2.InvitationRequest{Id: in.Msg.GetId()}))
+	m, err := c.AcceptInvitation(ctx, as("u2", &authv1.InvitationRequest{Id: in.Msg.GetId()}))
 	require.NoError(t, err)
 	require.Equal(t, "u2-name", m.Msg.GetUsername())
-	in2, err := c.Invite(ctx, as("u1", &authv2.InviteRequest{Org: "acme", Space: "web", Username: "u2-name", Role: authv2.OrgRole_ORG_ROLE_ADMIN}))
+	in2, err := c.Invite(ctx, as("u1", &authv1.InviteRequest{Org: "acme", Space: "web", Username: "u2-name", Role: authv1.OrgRole_ORG_ROLE_ADMIN}))
 	require.NoError(t, err)
-	_, err = c.DeclineInvitation(ctx, as("u2", &authv2.InvitationRequest{Id: in2.Msg.GetId()}))
+	_, err = c.DeclineInvitation(ctx, as("u2", &authv1.InvitationRequest{Id: in2.Msg.GetId()}))
 	require.NoError(t, err)
 
-	ms, err := c.ListMembers(ctx, as("u2", &authv2.MembersRequest{Org: "acme"}))
+	ms, err := c.ListMembers(ctx, as("u2", &authv1.MembersRequest{Org: "acme"}))
 	require.NoError(t, err)
 	require.Len(t, ms.Msg.GetMembers(), 2)
-	m, err = c.SetMemberRole(ctx, as("u1", &authv2.SetMemberRoleRequest{Org: "acme", Username: "u2-name", Role: authv2.OrgRole_ORG_ROLE_VIEWER}))
+	m, err = c.SetMemberRole(ctx, as("u1", &authv1.SetMemberRoleRequest{Org: "acme", Username: "u2-name", Role: authv1.OrgRole_ORG_ROLE_VIEWER}))
 	require.NoError(t, err)
-	require.Equal(t, authv2.OrgRole_ORG_ROLE_VIEWER, m.Msg.GetRole())
+	require.Equal(t, authv1.OrgRole_ORG_ROLE_VIEWER, m.Msg.GetRole())
 
-	p, err := c.CreateProject(ctx, as("u1", &authv2.CreateProjectRequest{Org: "acme", Space: "web", Name: "shop"}))
+	p, err := c.CreateProject(ctx, as("u1", &authv1.CreateProjectRequest{Org: "acme", Space: "web", Name: "shop"}))
 	require.NoError(t, err)
-	_, err = c.CreateProject(ctx, as("u2", &authv2.CreateProjectRequest{Org: "acme", Name: "mine"}))
+	_, err = c.CreateProject(ctx, as("u2", &authv1.CreateProjectRequest{Org: "acme", Name: "mine"}))
 	require.Equal(t, connect.CodePermissionDenied, code(err))
-	ps, err := c.ListProjects(ctx, as("u2", &authv2.ListOrgProjectsRequest{Org: "acme"}))
+	ps, err := c.ListProjects(ctx, as("u2", &authv1.ListOrgProjectsRequest{Org: "acme"}))
 	require.NoError(t, err)
 	require.Len(t, ps.Msg.GetProjects(), 1)
-	got, err := c.GetProject(ctx, as("u2", &authv2.OrgProjectRequest{Org: "acme", Space: "web", Name: "shop"}))
+	got, err := c.GetProject(ctx, as("u2", &authv1.OrgProjectRequest{Org: "acme", Space: "web", Name: "shop"}))
 	require.NoError(t, err)
 	require.Equal(t, p.Msg.GetId(), got.Msg.GetId())
-	_, err = c.GetProject(ctx, as("u2", &authv2.OrgProjectRequest{Id: "nope"}))
+	_, err = c.GetProject(ctx, as("u2", &authv1.OrgProjectRequest{Id: "nope"}))
 	require.Equal(t, connect.CodeNotFound, code(err))
 
-	_, err = c.DeleteSpace(ctx, as("u1", &authv2.SpaceRequest{Org: "acme", Space: "web"}))
+	_, err = c.DeleteSpace(ctx, as("u1", &authv1.SpaceRequest{Org: "acme", Space: "web"}))
 	require.Equal(t, connect.CodeFailedPrecondition, code(err))
-	_, err = c.RemoveMember(ctx, as("u1", &authv2.RemoveMemberRequest{Org: "acme", Username: "u2-name"}))
+	_, err = c.RemoveMember(ctx, as("u1", &authv1.RemoveMemberRequest{Org: "acme", Username: "u2-name"}))
 	require.NoError(t, err)
-	_, err = c.DeleteOrg(ctx, as("u1", &authv2.OrgRequest{Org: "acme"}))
+	_, err = c.DeleteOrg(ctx, as("u1", &authv1.OrgRequest{Org: "acme"}))
 	require.Equal(t, connect.CodeFailedPrecondition, code(err))
 }
 
@@ -146,7 +146,7 @@ func TestEachRefusalIsItsOwnCode(t *testing.T) {
 // A node musql says may not write yet refuses a write as one to retry.
 func TestAWriteThisNodeMayNotMakeYetIsToBeRetried(t *testing.T) {
 	c := serveHTTP(t, NewServer(New(openDB(t, false), &ticking{}, &memCreds{}), bearer{}, nil, nil, ""))
-	_, err := c.CreateOrg(t.Context(), as("u1", &authv2.CreateOrgRequest{Name: "acme"}))
+	_, err := c.CreateOrg(t.Context(), as("u1", &authv1.CreateOrgRequest{Name: "acme"}))
 	require.Equal(t, connect.CodeUnavailable, code(err), "%v", err)
 }
 
@@ -182,7 +182,7 @@ func TestAWriteOffTheLeaderIsMadeOnTheLeader(t *testing.T) {
 	following := openOrgs(t)
 	c := serveHTTP(t, NewServer(following, bearer{}, follower{MockCluster: raft.NewMockCluster(), leader: a.ID()}, b.Host(), testProtocol))
 
-	g, err := c.CreateOrg(ctx, as("u1", &authv2.CreateOrgRequest{Name: "acme"}))
+	g, err := c.CreateOrg(ctx, as("u1", &authv1.CreateOrgRequest{Name: "acme"}))
 	require.NoError(t, err)
 	require.Equal(t, "acme", g.Msg.GetName())
 	gs, err := leading.Orgs(ctx, "u1")
@@ -192,19 +192,19 @@ func TestAWriteOffTheLeaderIsMadeOnTheLeader(t *testing.T) {
 	require.NoError(t, err)
 	require.Empty(t, gs, "the write landed where it was refused")
 
-	_, err = c.CreateOrg(ctx, as("", &authv2.CreateOrgRequest{Name: "anon"}))
+	_, err = c.CreateOrg(ctx, as("", &authv1.CreateOrgRequest{Name: "anon"}))
 	require.Equal(t, connect.CodeUnauthenticated, code(err), "the leader made a write with no caller")
 
-	sent := as("u1", &authv2.CreateOrgRequest{Name: "again"})
+	sent := as("u1", &authv1.CreateOrgRequest{Name: "again"})
 	sent.Header().Set(sentHeader, "1")
 	_, err = c.CreateOrg(ctx, sent)
 	require.Equal(t, connect.CodeUnavailable, code(err), "a write already sent on was sent again")
 
 	lost := serveHTTP(t, NewServer(following, bearer{}, follower{MockCluster: raft.NewMockCluster(), err: raft.ErrNoLeader}, b.Host(), testProtocol))
-	_, err = lost.CreateOrg(ctx, as("u1", &authv2.CreateOrgRequest{Name: "other"}))
+	_, err = lost.CreateOrg(ctx, as("u1", &authv1.CreateOrgRequest{Name: "other"}))
 	require.Equal(t, connect.CodeUnavailable, code(err))
 
 	nowhere := serveHTTP(t, NewServer(following, bearer{}, follower{MockCluster: raft.NewMockCluster(), leader: a.ID()}, nil, testProtocol))
-	_, err = nowhere.CreateOrg(ctx, as("u1", &authv2.CreateOrgRequest{Name: "other"}))
+	_, err = nowhere.CreateOrg(ctx, as("u1", &authv1.CreateOrgRequest{Name: "other"}))
 	require.Equal(t, connect.CodeUnavailable, code(err), "a node with no host to dial from sent a write on")
 }

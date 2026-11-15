@@ -18,7 +18,7 @@ import (
 	"github.com/taubyte/tau/p2p/rpc"
 	"github.com/taubyte/tau/pkg/placement"
 	"github.com/taubyte/tau/pkg/proto/codec"
-	"github.com/taubyte/tau/pkg/proto/gen/tau/storage/v2/storagev2connect"
+	"github.com/taubyte/tau/pkg/proto/gen/tau/storage/v1/storagev1connect"
 	"github.com/taubyte/tau/services/cm/settings"
 )
 
@@ -133,7 +133,7 @@ type server struct {
 
 type storagePeer struct {
 	conn *rpc.Client
-	svc  storagev2connect.StorageServiceClient
+	svc  storagev1connect.StorageServiceClient
 }
 
 // option injects what this service is built from.
@@ -533,7 +533,7 @@ func (s *server) indexOf(ctx context.Context, a Address) (i index, release func(
 }
 
 // peer is a client of another storage node.
-func (s *server) peer(id string) (storagev2connect.StorageServiceClient, error) {
+func (s *server) peer(id string) (storagev1connect.StorageServiceClient, error) {
 	pid, err := libp2ppeer.Decode(id)
 	if err != nil {
 		return nil, fmt.Errorf("storage: %q is not a peer: %w", id, err)
@@ -550,7 +550,7 @@ func (s *server) peer(id string) (storagev2connect.StorageServiceClient, error) 
 	if err != nil {
 		return nil, err
 	}
-	p := &storagePeer{conn: conn, svc: storagev2connect.NewStorageServiceClient(conn.HTTP(), conn.URL(), codec.Option())}
+	p := &storagePeer{conn: conn, svc: storagev1connect.NewStorageServiceClient(conn.HTTP(), conn.URL(), codec.Option())}
 	s.peers[pid] = p
 	return p.svc, nil
 }

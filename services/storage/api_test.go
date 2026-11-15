@@ -17,7 +17,7 @@ import (
 	"github.com/taubyte/tau/p2p/peer/peertest"
 	pkgkvdb "github.com/taubyte/tau/pkg/kvdb"
 	kvdbmock "github.com/taubyte/tau/pkg/kvdb/mock"
-	storagev2 "github.com/taubyte/tau/pkg/proto/gen/tau/storage/v2"
+	storagev1 "github.com/taubyte/tau/pkg/proto/gen/tau/storage/v1"
 )
 
 func names(vs []Version) []string {
@@ -146,16 +146,16 @@ func TestAPutIsKeptOnlyWhenItsEndSaysItIsWhole(t *testing.T) {
 	require.NoError(t, err)
 	t.Cleanup(func() { cl.Close() })
 
-	head := func(name string) *storagev2.PutRequest {
-		return &storagev2.PutRequest{Part: &storagev2.PutRequest_Head{Head: &storagev2.PutHead{At: wireAddress(at), Name: []byte(name)}}}
+	head := func(name string) *storagev1.PutRequest {
+		return &storagev1.PutRequest{Part: &storagev1.PutRequest_Head{Head: &storagev1.PutHead{At: wireAddress(at), Name: []byte(name)}}}
 	}
-	chunk := &storagev2.PutRequest{Part: &storagev2.PutRequest_Chunk{Chunk: []byte("some")}}
-	end := func(size uint64) *storagev2.PutRequest {
-		return &storagev2.PutRequest{Part: &storagev2.PutRequest_End{End: &storagev2.PutEnd{Size: size}}}
+	chunk := &storagev1.PutRequest{Part: &storagev1.PutRequest_Chunk{Chunk: []byte("some")}}
+	end := func(size uint64) *storagev1.PutRequest {
+		return &storagev1.PutRequest{Part: &storagev1.PutRequest_End{End: &storagev1.PutEnd{Size: size}}}
 	}
-	put := func(name string, parts ...*storagev2.PutRequest) error {
+	put := func(name string, parts ...*storagev1.PutRequest) error {
 		stream := cl.svc.Put(ctx)
-		for _, p := range append([]*storagev2.PutRequest{head(name)}, parts...) {
+		for _, p := range append([]*storagev1.PutRequest{head(name)}, parts...) {
 			// A send the server stopped taking is its answer, which the close returns.
 			if stream.Send(p) != nil {
 				break
@@ -166,7 +166,7 @@ func TestAPutIsKeptOnlyWhenItsEndSaysItIsWhole(t *testing.T) {
 	}
 
 	// A STREAM THAT DOES NOT END WITH ITS END is refused, and nothing of it is kept.
-	for name, parts := range map[string][]*storagev2.PutRequest{
+	for name, parts := range map[string][]*storagev1.PutRequest{
 		"closed after a chunk":  {chunk},
 		"closed after its head": nil,
 		"ended short":           {chunk, end(5)},

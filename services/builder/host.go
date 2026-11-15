@@ -11,17 +11,16 @@ import (
 	"github.com/taubyte/tau/core/service"
 	"github.com/taubyte/tau/pkg/containers"
 	"github.com/taubyte/tau/pkg/forge/drivers"
-	pkgregister "github.com/taubyte/tau/pkg/register"
 	"github.com/taubyte/tau/pkg/tcc/taubyte/v2/schema"
 	authService "github.com/taubyte/tau/services/auth"
 	"github.com/taubyte/tau/services/auth/projects"
 	"github.com/taubyte/tau/services/cm"
+	"github.com/taubyte/tau/services/manifests"
 	"github.com/taubyte/tau/services/plm/artifact"
 	"github.com/taubyte/tau/services/plm/deploy"
 	"github.com/taubyte/tau/services/plm/linked"
 	"github.com/taubyte/tau/services/plm/run"
 	"github.com/taubyte/tau/services/plm/uploads"
-	"github.com/taubyte/tau/services/register"
 	"github.com/taubyte/tau/services/storage"
 	"github.com/taubyte/tau/services/vault"
 )
@@ -118,7 +117,7 @@ type Domains struct {
 // Open is a builder's runs on an instance, configured by cfg: its clone credentials
 // from auth, a build's secrets from the vault, its artifacts and logs kept in the
 // storage service, its deploys
-// published to the register and zones proven by cm, each wherever the finder finds
+// published to manifests and zones proven by cm, each wherever the finder finds
 // them. The builder service serves them; a development cloud running no builder
 // calls them in place.
 func Open(h service.Host, cfg Config) (*Runs, error) {
@@ -126,7 +125,7 @@ func Open(h service.Host, cfg Config) (*Runs, error) {
 	if err != nil {
 		return nil, err
 	}
-	table := register.TableOn(h)
+	table := manifests.TableOn(h)
 	linkedTo := projects.On(h)
 	links := authService.LinkCredentialsOn(h)
 	projectSecrets := vault.NewClient(h)
@@ -147,7 +146,7 @@ func Open(h service.Host, cfg Config) (*Runs, error) {
 
 // compose is what a push is read and run with: the forge's clone, and the container
 // engine. The section's mirror sits in front of the forge, and uploaded builds in front of both.
-func compose(region string, cfg Config, credentials linked.Credentials, table func(context.Context) (register.Table, error), secrets artifact.Secrets, domains deploy.Domains) (run.Executor, run.Confirmer, error) {
+func compose(region string, cfg Config, credentials linked.Credentials, table func(context.Context) (manifests.Table, error), secrets artifact.Secrets, domains deploy.Domains) (run.Executor, run.Confirmer, error) {
 	projects := credentials.Projects
 	forges, err := drivers.Registry(cfg.Forges)
 	if err != nil {
@@ -205,14 +204,14 @@ func compose(region string, cfg Config, credentials linked.Credentials, table fu
 		deploy.WithProjects(projects),
 		deploy.WithCheckout(checkout),
 		// THE ONLY WRITE PATH TO THE REGISTER: a deploy is what a push became.
-		deploy.WithRegister(func(ctx context.Context) (deploy.Register, error) { return table(ctx) }),
+		deploy.WithManifests(func(ctx context.Context) (deploy.Manifests, error) { return table(ctx) }),
 		deploy.WithCloudFqdn(cfg.CloudFqdn),
 		deploy.WithRegions(regions),
 		deploy.WithDomains(domains),
 	}
 	if engine != nil {
 		builder, err := artifact.New(
-			artifact.WithRegister(tableReader{table}),
+			artifact.WithManifests(tableReader{table}),
 			artifact.WithProjects(projects),
 			artifact.WithCheckout(checkout),
 			artifact.WithEngine(engine),
@@ -254,10 +253,10 @@ func provers(h service.Host, cfg Config) (prover, error) {
 	return cm.NewDomains(h.Peer().Host(), cm.On(h))
 }
 
-// tableReader is the register's table as a code build reads the configuration it
+// tableReader is manifests' table as a code build reads the configuration it
 // builds against, reached per call.
 type tableReader struct {
-	table func(context.Context) (register.Table, error)
+	table func(context.Context) (manifests.Table, error)
 }
 
 func (r tableReader) Environments(ctx context.Context, project string) ([]string, error) {
@@ -268,15 +267,15 @@ func (r tableReader) Environments(ctx context.Context, project string) ([]string
 	return t.Environments(ctx, project)
 }
 
-func (r tableReader) Resolve(ctx context.Context, project, environment string) (pkgregister.Pointer, error) {
+func (r tableReader) Resolve(ctx context.Context, project, environment string) (manifests.Pointer, error) {
 	t, err := r.table(ctx)
 	if err != nil {
-		return pkgregister.Pointer{}, err
+		return manifests.Pointer{}, err
 	}
 	return t.Resolve(ctx, project, environment)
 }
 
-func (r tableReader) Object(ctx context.Context, id pkgregister.ObjectID) ([]byte, error) {
+func (r tableReader) Object(ctx context.Context, id manifests.ObjectID) ([]byte, error) {
 	t, err := r.table(ctx)
 	if err != nil {
 		return nil, err

@@ -10,7 +10,7 @@ import (
 	"github.com/taubyte/tau/p2p/peer/peertest"
 	"github.com/taubyte/tau/pkg/invoke"
 	wasmtier "github.com/taubyte/tau/pkg/invoke/wasm"
-	pkgregister "github.com/taubyte/tau/pkg/register"
+	"github.com/taubyte/tau/services/manifests"
 )
 
 // channelGrant is what the composer writes onto a `dial`: the resolved server,
@@ -59,7 +59,7 @@ func TestAHandleThatNamesNoDeploymentIsRefused(t *testing.T) {
 
 func TestANodeThatCanReachNoWorkerAnswersNothing(t *testing.T) {
 	mn := peertest.Net(t)
-	n, _, _ := makeNode(t, mn, Config{Services: []string{Register}})
+	n, _, _ := makeNode(t, mn, Config{Services: []string{Manifests}})
 	require.Nil(t, n.worker, "this node runs none")
 	require.Nil(t, n.workers, "and runs no stats to place through")
 
@@ -71,9 +71,9 @@ func TestANodeThatCanReachNoWorkerAnswersNothing(t *testing.T) {
 // the only workload it can reach — serving the fixture's checkout function.
 func dialingNode(t *testing.T, mn *taupeer.Mocknet, answers *answering) *channels {
 	t.Helper()
-	n, _, _ := makeNode(t, mn, Config{Services: []string{Register, Worker}}, WithRuntimes(answers), prebuilt())
+	n, _, _ := makeNode(t, mn, Config{Services: []string{Manifests, Worker}}, WithRuntimes(answers), prebuilt())
 	require.Nil(t, n.workers, "no stats, so nothing to place through")
-	_, err := n.Register().Local().Publish(t.Context(), pkgregister.Publication{
+	_, err := n.Manifests().Local().Publish(t.Context(), manifests.Publication{
 		Project: "shop", Environment: "prod", Revision: 1, Compiled: compiled(),
 	})
 	require.NoError(t, err)
@@ -104,7 +104,7 @@ func TestAConnectedKindIsDialled(t *testing.T) {
 	grant.Settings["serve/kind"] = "service"
 	grant.Settings["serve/name"] = "absent"
 
-	n, _, _ := makeNode(t, mn, Config{Services: []string{Register}})
+	n, _, _ := makeNode(t, mn, Config{Services: []string{Manifests}})
 	_, err := (&channels{node: n.Service}).Dial(t.Context(), grant, []byte("x"))
 	require.ErrorIs(t, err, wasmtier.ErrNoAnswer)
 	require.Contains(t, err.Error(), "service/absent")

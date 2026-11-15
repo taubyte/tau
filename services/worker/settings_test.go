@@ -8,9 +8,9 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/taubyte/tau/pkg/invoke/wasm"
-	"github.com/taubyte/tau/pkg/register"
 	"github.com/taubyte/tau/pkg/specs"
 	schema "github.com/taubyte/tau/pkg/tcc/taubyte/v2/schema"
+	"github.com/taubyte/tau/services/manifests"
 )
 
 // Ties the Settings key space to the vocabulary: tiers read these keys back by
@@ -46,7 +46,7 @@ func TestEveryEmittedSettingIsAnAttribute(t *testing.T) {
 	h := newHarness(t)
 	holding(t, h, "function", "checkout")
 
-	proj, _, err := h.Worker.At(t.Context(), register.Deployment{Project: "shop", Environment: "prod"})
+	proj, _, err := h.Worker.At(t.Context(), manifests.Deployment{Project: "shop", Environment: "prod"})
 	require.NoError(t, err)
 
 	bad := map[string][]string{}

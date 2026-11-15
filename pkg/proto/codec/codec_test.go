@@ -13,13 +13,13 @@ import (
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/structpb"
 
-	plmv2 "github.com/taubyte/tau/pkg/proto/gen/tau/plm/v2"
-	raftv2 "github.com/taubyte/tau/pkg/proto/gen/tau/raft/v2"
+	plmv1 "github.com/taubyte/tau/pkg/proto/gen/tau/plm/v1"
+	raftv1 "github.com/taubyte/tau/pkg/proto/gen/tau/raft/v1"
 )
 
-func sample() *raftv2.ExportFSMResponse {
-	return &raftv2.ExportFSMResponse{
-		Entries: map[string]*raftv2.Entry{
+func sample() *raftv1.ExportFSMResponse {
+	return &raftv1.ExportFSMResponse{
+		Entries: map[string]*raftv1.Entry{
 			"a": {Value: []byte("1"), Timestamp: 7, WallClock: 99},
 			"b": {Deleted: true, Timestamp: 8},
 		},
@@ -32,20 +32,20 @@ func sample() *raftv2.ExportFSMResponse {
 func TestTheCodecSpeaksTheSameWireAsProtobufGo(t *testing.T) {
 	ours, err := Codec.Marshal(sample())
 	require.NoError(t, err)
-	var viaGo raftv2.ExportFSMResponse
+	var viaGo raftv1.ExportFSMResponse
 	require.NoError(t, proto.Unmarshal(ours, &viaGo))
 	require.True(t, proto.Equal(sample(), &viaGo))
 
 	theirs, err := proto.Marshal(sample())
 	require.NoError(t, err)
-	var viaUs raftv2.ExportFSMResponse
+	var viaUs raftv1.ExportFSMResponse
 	require.NoError(t, Codec.Unmarshal(theirs, &viaUs))
 	require.True(t, proto.Equal(sample(), &viaUs))
 }
 
 // UnmarshalVT merges; the codec replaces, as proto.Unmarshal does.
 func TestUnmarshalReplacesWhatWasThere(t *testing.T) {
-	raw, err := Codec.Marshal(&raftv2.ExportFSMResponse{Clock: 1})
+	raw, err := Codec.Marshal(&raftv1.ExportFSMResponse{Clock: 1})
 	require.NoError(t, err)
 
 	m := sample()
@@ -59,7 +59,7 @@ func TestMarshalAppendKeepsWhatIsAlreadyInTheBuffer(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, "prefix", string(out[:6]))
 
-	var m raftv2.ExportFSMResponse
+	var m raftv1.ExportFSMResponse
 	require.NoError(t, Codec.Unmarshal(out[6:], &m))
 	require.True(t, proto.Equal(sample(), &m))
 }
@@ -105,7 +105,7 @@ func BenchmarkUnmarshal(b *testing.B) {
 	b.Run("codec", func(b *testing.B) {
 		b.ReportAllocs()
 		for b.Loop() {
-			var m raftv2.ExportFSMResponse
+			var m raftv1.ExportFSMResponse
 			if err := Codec.Unmarshal(raw, &m); err != nil {
 				b.Fatal(err)
 			}
@@ -114,7 +114,7 @@ func BenchmarkUnmarshal(b *testing.B) {
 	b.Run("protobuf-go", func(b *testing.B) {
 		b.ReportAllocs()
 		for b.Loop() {
-			var m raftv2.ExportFSMResponse
+			var m raftv1.ExportFSMResponse
 			if err := proto.Unmarshal(raw, &m); err != nil {
 				b.Fatal(err)
 			}
@@ -125,46 +125,46 @@ func BenchmarkUnmarshal(b *testing.B) {
 // A string is whatever bytes it holds: vtproto does not check UTF-8, and nothing
 // tau talks to needs it to.
 func TestAStringCarriesItsBytesAsTheyAre(t *testing.T) {
-	raw, err := Codec.Marshal(&raftv2.KeysRequest{Prefix: "\xff/k"})
+	raw, err := Codec.Marshal(&raftv1.KeysRequest{Prefix: "\xff/k"})
 	require.NoError(t, err)
-	var back raftv2.KeysRequest
+	var back raftv1.KeysRequest
 	require.NoError(t, Codec.Unmarshal(raw, &back))
 	require.Equal(t, "\xff/k", back.Prefix)
 }
 
 func TestDecodeReadsARecordBack(t *testing.T) {
-	raw, err := (&raftv2.Entry{Value: []byte("v"), Timestamp: 3}).MarshalVT()
+	raw, err := (&raftv1.Entry{Value: []byte("v"), Timestamp: 3}).MarshalVT()
 	require.NoError(t, err)
-	var back raftv2.Entry
+	var back raftv1.Entry
 	require.NoError(t, Decode(raw, &back))
 	require.Equal(t, uint64(3), back.Timestamp)
 
-	var zero raftv2.Entry
+	var zero raftv1.Entry
 	require.NoError(t, Decode(nil, &zero), "empty bytes are the zero record")
-	require.ErrorIs(t, DecodeNonEmpty(nil, &raftv2.Entry{}), ErrNotTheRecord)
-	require.NoError(t, DecodeNonEmpty(raw, &raftv2.Entry{}))
+	require.ErrorIs(t, DecodeNonEmpty(nil, &raftv1.Entry{}), ErrNotTheRecord)
+	require.NoError(t, DecodeNonEmpty(raw, &raftv1.Entry{}))
 }
 
 // Another record's bytes parse as protobuf; the field this one does not declare
 // is what gives them away.
 func TestDecodeRefusesAFieldTheRecordDoesNotDeclare(t *testing.T) {
-	raw, err := (&raftv2.ExportFSMResponse{Clock: 9}).MarshalVT()
+	raw, err := (&raftv1.ExportFSMResponse{Clock: 9}).MarshalVT()
 	require.NoError(t, err)
-	var keys raftv2.KeysRequest
+	var keys raftv1.KeysRequest
 	require.ErrorIs(t, Decode(raw, &keys), ErrNotTheRecord)
 
-	require.Error(t, Decode([]byte{0xff}, &raftv2.Entry{}), "bytes that are not protobuf")
+	require.Error(t, Decode([]byte{0xff}, &raftv1.Entry{}), "bytes that are not protobuf")
 }
 
 // sized answers a job whose id is as long as the request asks.
 type sized struct{}
 
-func (sized) Get(_ context.Context, req *connect.Request[plmv2.JobRef]) (*connect.Response[plmv2.Job], error) {
+func (sized) Get(_ context.Context, req *connect.Request[plmv1.JobRef]) (*connect.Response[plmv1.Job], error) {
 	n, err := strconv.Atoi(req.Msg.GetId())
 	if err != nil {
 		return nil, err
 	}
-	return connect.NewResponse(&plmv2.Job{Id: strings.Repeat("a", n)}), nil
+	return connect.NewResponse(&plmv1.Job{Id: strings.Repeat("a", n)}), nil
 }
 
 func TestAMessageIsCompressedOnlyWhenItIsLarge(t *testing.T) {
@@ -172,10 +172,10 @@ func TestAMessageIsCompressedOnlyWhenItIsLarge(t *testing.T) {
 	mux.Handle("/get", connect.NewUnaryHandler("/get", sized{}.Get, Option()))
 	server := httptest.NewServer(mux)
 	t.Cleanup(server.Close)
-	client := connect.NewClient[plmv2.JobRef, plmv2.Job](server.Client(), server.URL+"/get", Option())
+	client := connect.NewClient[plmv1.JobRef, plmv1.Job](server.Client(), server.URL+"/get", Option())
 
 	for size, compressed := range map[int]bool{100: false, CompressMinBytes * 2: true} {
-		res, err := client.CallUnary(t.Context(), connect.NewRequest(&plmv2.JobRef{Id: strconv.Itoa(size)}))
+		res, err := client.CallUnary(t.Context(), connect.NewRequest(&plmv1.JobRef{Id: strconv.Itoa(size)}))
 		require.NoError(t, err)
 		require.Len(t, res.Msg.GetId(), size)
 		require.Equal(t, compressed, res.Header().Get("Content-Encoding") == "gzip", "%d bytes", size)
@@ -192,7 +192,7 @@ func TestTheCodecIsBinaryProtoAndRefusesWhatIsNotAMessage(t *testing.T) {
 	require.ErrorContains(t, err, "is not a proto message")
 	require.ErrorContains(t, Codec.Unmarshal(nil, "not a message"), "is not a proto message")
 
-	require.Error(t, Codec.Unmarshal([]byte{0xff}, &raftv2.ExportFSMResponse{}), "bytes that are no message, read by vtproto")
+	require.Error(t, Codec.Unmarshal([]byte{0xff}, &raftv1.ExportFSMResponse{}), "bytes that are no message, read by vtproto")
 	require.Error(t, Codec.Unmarshal([]byte{0xff}, &structpb.Struct{}), "and by protobuf-go")
 
 	stable, err := Codec.MarshalStable(sample())
@@ -200,7 +200,7 @@ func TestTheCodecIsBinaryProtoAndRefusesWhatIsNotAMessage(t *testing.T) {
 	again, err := Codec.MarshalStable(sample())
 	require.NoError(t, err)
 	require.Equal(t, stable, again, "a map is written in one order")
-	var back raftv2.ExportFSMResponse
+	var back raftv1.ExportFSMResponse
 	require.NoError(t, Codec.Unmarshal(stable, &back))
 	require.True(t, proto.Equal(sample(), &back))
 }

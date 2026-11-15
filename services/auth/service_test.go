@@ -11,8 +11,8 @@ import (
 
 	"github.com/taubyte/tau/p2p/peer/peertest"
 	"github.com/taubyte/tau/p2p/rpc"
-	authv2 "github.com/taubyte/tau/pkg/proto/gen/tau/auth/v2"
-	"github.com/taubyte/tau/pkg/proto/gen/tau/auth/v2/authv2connect"
+	authv1 "github.com/taubyte/tau/pkg/proto/gen/tau/auth/v1"
+	"github.com/taubyte/tau/pkg/proto/gen/tau/auth/v1/authv1connect"
 )
 
 // started is auth started on a node of its own, which runs running beside it.
@@ -46,8 +46,8 @@ func TestAuthAnswersOverItsNodesProtocol(t *testing.T) {
 	require.NoError(t, s.Start(t.Context(), n))
 
 	client := reach(t, mn, newNode(t, mn), n)
-	_, err := authv2connect.NewIdentityServiceClient(client.HTTP(), client.URL()).
-		Admit(t.Context(), connect.NewRequest(&authv2.Caller{Forge: "github.com"}))
+	_, err := authv1connect.NewIdentityServiceClient(client.HTTP(), client.URL()).
+		Admit(t.Context(), connect.NewRequest(&authv1.Caller{Forge: "github.com"}))
 	assert.Equal(t, connect.CodeInvalidArgument, connect.CodeOf(err), "the answer came from the handler, not from a transport failure")
 }
 

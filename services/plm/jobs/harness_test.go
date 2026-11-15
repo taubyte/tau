@@ -23,7 +23,7 @@ import (
 
 	"github.com/taubyte/tau/core/kvdb"
 	kvdbmock "github.com/taubyte/tau/pkg/kvdb/mock"
-	plmv2 "github.com/taubyte/tau/pkg/proto/gen/tau/plm/v2"
+	plmv1 "github.com/taubyte/tau/pkg/proto/gen/tau/plm/v1"
 	"github.com/taubyte/tau/pkg/queue"
 	"github.com/taubyte/tau/pkg/raft"
 	"github.com/taubyte/tau/services/builder"
@@ -607,11 +607,11 @@ type fakeAssets struct {
 	encodings map[string]string
 	// logs is the events of each log kept. A log's content, and so its cid, is the
 	// text of its messages, so a test names an expected log by what the run said.
-	logs map[string][]*plmv2.Job_Event
+	logs map[string][]*plmv1.Job_Event
 }
 
 func newAssets() *fakeAssets {
-	return &fakeAssets{stored: map[string][]byte{}, encodings: map[string]string{}, logs: map[string][]*plmv2.Job_Event{}}
+	return &fakeAssets{stored: map[string][]byte{}, encodings: map[string]string{}, logs: map[string][]*plmv1.Job_Event{}}
 }
 
 func (f *fakeAssets) Put(ctx context.Context, at storage.Address, name string, o storage.Object, content io.Reader) (storage.Version, error) {
@@ -650,7 +650,7 @@ func (f *fakeAssets) put(ctx context.Context, content io.Reader, o storage.Objec
 	}
 	// A LOG IS KEPT COMPRESSED, and is its events; what a test reads back is what
 	// was said.
-	var logged []*plmv2.Job_Event
+	var logged []*plmv1.Job_Event
 	if o.Metadata["encoding"] == livelog.Encoding {
 		plain, err := io.ReadAll(livelog.Decompressed(io.NopCloser(bytes.NewReader(raw))))
 		if err != nil {
@@ -704,7 +704,7 @@ func (f *fakeAssets) content(t testing.TB, cid string) string {
 }
 
 // events is what a kept log recorded.
-func (f *fakeAssets) events(t testing.TB, cid string) []*plmv2.Job_Event {
+func (f *fakeAssets) events(t testing.TB, cid string) []*plmv1.Job_Event {
 	t.Helper()
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -915,7 +915,7 @@ func newHarnessRigged(t testing.TB, over Store, store *fakeStore, adjust func(*C
 
 func (h *harness) push(t testing.TB, ref, commit string) string {
 	t.Helper()
-	id, err := h.enqueue(t.Context(), &plmv2.PushEvent{
+	id, err := h.enqueue(t.Context(), &plmv1.PushEvent{
 		RepositoryKey: testRepo,
 		Ref:           ref,
 		CommitSha:     commit,
@@ -1011,7 +1011,7 @@ func (h *harness) mustRecord(t testing.TB, id string) jobRecord {
 
 // finishNow writes a terminal record the way a transition does: one section, one
 // read, one write.
-func (h *harness) finishNow(t testing.TB, id string, status plmv2.JobStatus, reason string) error {
+func (h *harness) finishNow(t testing.TB, id string, status plmv1.JobStatus, reason string) error {
 	t.Helper()
 	return h.withJob(id, func(j *held) error {
 		require.True(t, j.found(), "job %s must exist", id)
@@ -1019,7 +1019,7 @@ func (h *harness) finishNow(t testing.TB, id string, status plmv2.JobStatus, rea
 	})
 }
 
-func (h *harness) status(t testing.TB, id string) plmv2.JobStatus {
+func (h *harness) status(t testing.TB, id string) plmv1.JobStatus {
 	t.Helper()
 	return h.mustRecord(t, id).status()
 }
@@ -1077,33 +1077,33 @@ func (h *harness) plantRecord(t testing.TB, rec jobRecord) {
 	t.Helper()
 	h.records.erase(t, rec.ID)
 
-	evs := []*plmv2.JobEvent{{Kind: &plmv2.JobEvent_Created{Created: &plmv2.JobCreated{
+	evs := []*plmv1.JobEvent{{Kind: &plmv1.JobEvent_Created{Created: &plmv1.JobCreated{
 		RepositoryKey: rec.RepositoryKey, Ref: rec.Ref, CommitSha: rec.CommitSHA,
 		ProjectId: rec.ProjectID, Environment: rec.Environment, Prelude: rec.Prelude,
 		CreatedAt: rec.CreatedAt,
 	}}}}
-	claim := func(attempt uint32) *plmv2.JobEvent {
-		return &plmv2.JobEvent{Kind: &plmv2.JobEvent_Claimed{Claimed: &plmv2.JobClaimed{
+	claim := func(attempt uint32) *plmv1.JobEvent {
+		return &plmv1.JobEvent{Kind: &plmv1.JobEvent_Claimed{Claimed: &plmv1.JobClaimed{
 			Attempt: attempt, Holder: rec.Holder, ClaimedUntil: rec.ClaimedUntil, Builder: rec.Builder,
 		}}}
 	}
-	settle := func(status plmv2.JobStatus, reason string) *plmv2.JobEvent {
-		return &plmv2.JobEvent{Kind: &plmv2.JobEvent_Settled{Settled: &plmv2.JobSettled{
+	settle := func(status plmv1.JobStatus, reason string) *plmv1.JobEvent {
+		return &plmv1.JobEvent{Kind: &plmv1.JobEvent_Settled{Settled: &plmv1.JobSettled{
 			Attempt: rec.Attempt, Status: status, Reason: reason,
 			Assets: rec.Assets, Children: rec.Children,
 		}}}
 	}
 	switch status := rec.status(); {
-	case status == plmv2.JobStatus_JobStatusClaimed:
+	case status == plmv1.JobStatus_JobStatusClaimed:
 		require.NotZero(t, rec.Attempt, "a claimed job is at an attempt")
 		require.Empty(t, rec.Assets, "a claimed job has built nothing yet")
 		evs = append(evs, claim(rec.Attempt))
-	case status == plmv2.JobStatus_JobStatusCancelled:
+	case status == plmv1.JobStatus_JobStatusCancelled:
 		require.Empty(t, rec.Assets, "a cancelled job built nothing that counts")
 		if rec.Attempt > 0 {
 			evs = append(evs, claim(rec.Attempt))
 		}
-		evs = append(evs, &plmv2.JobEvent{Kind: &plmv2.JobEvent_Cancelled{Cancelled: &plmv2.JobCancelled{Reason: rec.Reason}}})
+		evs = append(evs, &plmv1.JobEvent{Kind: &plmv1.JobEvent_Cancelled{Cancelled: &plmv1.JobCancelled{Reason: rec.Reason}}})
 	case rec.terminal():
 		require.NotZero(t, rec.Attempt, "a settled job ended an attempt")
 		evs = append(evs, claim(rec.Attempt), settle(status, rec.Reason))
@@ -1111,13 +1111,13 @@ func (h *harness) plantRecord(t testing.TB, rec jobRecord) {
 		// AN OPEN JOB THAT HAS RUN BEFORE is one whose last attempt ended and was
 		// retried.
 		require.NotZero(t, rec.Attempt, "what an open job built, an attempt built")
-		evs = append(evs, claim(rec.Attempt), settle(plmv2.JobStatus_JobStatusFailed, ""),
-			&plmv2.JobEvent{Kind: &plmv2.JobEvent_Retried{Retried: &plmv2.JobRetried{}}})
+		evs = append(evs, claim(rec.Attempt), settle(plmv1.JobStatus_JobStatusFailed, ""),
+			&plmv1.JobEvent{Kind: &plmv1.JobEvent_Retried{Retried: &plmv1.JobRetried{}}})
 	}
 	for attempt, cid := range rec.Logs {
 		n, err := strconv.ParseUint(attempt, 10, 32)
 		require.NoError(t, err)
-		evs = append(evs, &plmv2.JobEvent{Kind: &plmv2.JobEvent_Logged{Logged: &plmv2.JobLogged{Attempt: uint32(n), Log: cid}}})
+		evs = append(evs, &plmv1.JobEvent{Kind: &plmv1.JobEvent_Logged{Logged: &plmv1.JobLogged{Attempt: uint32(n), Log: cid}}})
 	}
 	for _, ev := range evs {
 		ev.At, ev.Writer = h.journal.at(), "plant"

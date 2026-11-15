@@ -11,7 +11,7 @@ import (
 	"github.com/ipfs/go-datastore/query"
 
 	"github.com/taubyte/tau/pkg/proto/codec"
-	storagev2 "github.com/taubyte/tau/pkg/proto/gen/tau/storage/v2"
+	storagev1 "github.com/taubyte/tau/pkg/proto/gen/tau/storage/v1"
 )
 
 // There is no stored pointer. "The current version of object X" is a derived
@@ -40,7 +40,7 @@ import (
 // TestTheKeyOrderAndTheResolutionOrderAreOneOrder holds this.
 
 // VersionRecord is the value of a version row: everything head needs, so resolution
-// never fetches a block. Stored as storagev2.VersionRecord; it never crosses a wire.
+// never fetches a block. Stored as storagev1.VersionRecord; it never crosses a wire.
 type VersionRecord struct {
 	// RootCID is the UnixFS root of the object's bytes. It is an ADDRESS, not
 	// a credential — a caller is authorized on the bucket, never on knowing
@@ -98,7 +98,7 @@ func (r VersionRecord) encode() ([]byte, error) {
 // decodeVersionRecord refuses an empty row: every record written carries a root or a
 // tombstone.
 func decodeVersionRecord(raw []byte) (VersionRecord, error) {
-	var m storagev2.VersionRecord
+	var m storagev1.VersionRecord
 	if err := codec.DecodeNonEmpty(raw, &m); err != nil {
 		return VersionRecord{}, fmt.Errorf("%w: %w", ErrNotThisServicesRow, err)
 	}

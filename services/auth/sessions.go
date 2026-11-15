@@ -15,7 +15,7 @@ import (
 
 	"connectrpc.com/connect"
 
-	authv2 "github.com/taubyte/tau/pkg/proto/gen/tau/auth/v2"
+	authv1 "github.com/taubyte/tau/pkg/proto/gen/tau/auth/v1"
 	"github.com/taubyte/tau/services/auth/token"
 )
 
@@ -54,10 +54,10 @@ func randomToken() string {
 }
 
 // issue starts a session for u. The refresh token is taur_<the session sealed>.
-func (s *Service) issue(ctx context.Context, u user) (*authv2.Session, error) {
+func (s *Service) issue(ctx context.Context, u user) (*authv1.Session, error) {
 	now := s.now()
 	expires := now.Add(s.cfg.RefreshTTL)
-	row := &authv2.SessionRow{Id: randomToken(), User: u.ID, Created: now.UnixNano(), Expires: expires.UnixNano()}
+	row := &authv1.SessionRow{Id: randomToken(), User: u.ID, Created: now.UnixNano(), Expires: expires.UnixNano()}
 	sealed, err := s.keys.seal(ctx, sealSession, row)
 	if err != nil {
 		return nil, connect.NewError(connect.CodeUnavailable, err)
@@ -72,7 +72,7 @@ func (s *Service) issue(ctx context.Context, u user) (*authv2.Session, error) {
 
 // access mints an access token for u's session sid; it never outlives the
 // session.
-func (s *Service) access(ctx context.Context, u user, sid string, until time.Time) (*authv2.Session, error) {
+func (s *Service) access(ctx context.Context, u user, sid string, until time.Time) (*authv1.Session, error) {
 	signer, err := s.keys.Signer(ctx)
 	if err != nil {
 		return nil, connect.NewError(connect.CodeUnavailable, err)
@@ -90,7 +90,7 @@ func (s *Service) access(ctx context.Context, u user, sid string, until time.Tim
 	if err != nil {
 		return nil, err
 	}
-	return &authv2.Session{AccessToken: raw, AccessExpiresUnix: exp.Unix(), User: p}, nil
+	return &authv1.Session{AccessToken: raw, AccessExpiresUnix: exp.Unix(), User: p}, nil
 }
 
 type principal struct {
@@ -201,8 +201,8 @@ func (s *Service) verifyAPIKey(ctx context.Context, raw string) (principal, erro
 
 // opened is the session a refresh token seals; errUnauthenticated when it is not
 // one.
-func (s *Service) opened(ctx context.Context, raw string) (*authv2.SessionRow, error) {
-	row := new(authv2.SessionRow)
+func (s *Service) opened(ctx context.Context, raw string) (*authv1.SessionRow, error) {
+	row := new(authv1.SessionRow)
 	sealed, ok := strings.CutPrefix(raw, refreshPrefix)
 	if !ok {
 		return row, errUnauthenticated
@@ -217,7 +217,7 @@ func (s *Service) opened(ctx context.Context, raw string) (*authv2.SessionRow, e
 }
 
 // session is the live session raw seals: not expired, not revoked.
-func (s *Service) session(ctx context.Context, raw string) (*authv2.SessionRow, error) {
+func (s *Service) session(ctx context.Context, raw string) (*authv1.SessionRow, error) {
 	row, err := s.opened(ctx, raw)
 	if err != nil {
 		return row, err
@@ -235,7 +235,7 @@ func (s *Service) session(ctx context.Context, raw string) (*authv2.SessionRow, 
 	return row, nil
 }
 
-func (s *Service) refresh(ctx context.Context, raw string) (*authv2.Session, error) {
+func (s *Service) refresh(ctx context.Context, raw string) (*authv1.Session, error) {
 	row, err := s.session(ctx, raw)
 	if err != nil {
 		return nil, err
@@ -272,8 +272,8 @@ type apiKeyRow struct {
 	created, expires int64
 }
 
-func (r apiKeyRow) proto() *authv2.Token {
-	t := &authv2.Token{Id: r.id, Name: r.name, User: r.user, CreatedUnix: r.created / 1e9}
+func (r apiKeyRow) proto() *authv1.Token {
+	t := &authv1.Token{Id: r.id, Name: r.name, User: r.user, CreatedUnix: r.created / 1e9}
 	if r.expires != 0 {
 		t.ExpiresUnix = r.expires / 1e9
 	}
@@ -301,7 +301,7 @@ func (s *Service) apiKey(ctx context.Context, id string) (apiKeyRow, error) {
 	return k, err
 }
 
-func (s *Service) createAPIKey(ctx context.Context, u user, name string, ttl time.Duration) (*authv2.Token, error) {
+func (s *Service) createAPIKey(ctx context.Context, u user, name string, ttl time.Duration) (*authv1.Token, error) {
 	if !u.can(capAPIKey) {
 		return nil, connect.NewError(connect.CodePermissionDenied, fmt.Errorf("auth: %s may not hold API tokens", u.Name))
 	}
@@ -327,7 +327,7 @@ func (s *Service) createAPIKey(ctx context.Context, u user, name string, ttl tim
 	return t, nil
 }
 
-func (s *Service) listAPIKeys(ctx context.Context, userID string) ([]*authv2.Token, error) {
+func (s *Service) listAPIKeys(ctx context.Context, userID string) ([]*authv1.Token, error) {
 	if ok, err := s.made(ctx); err != nil || !ok {
 		return nil, err
 	}
@@ -337,7 +337,7 @@ func (s *Service) listAPIKeys(ctx context.Context, userID string) ([]*authv2.Tok
 		return nil, err
 	}
 	defer rows.Close()
-	var out []*authv2.Token
+	var out []*authv1.Token
 	for rows.Next() {
 		k, err := scanAPIKey(rows)
 		if err != nil {

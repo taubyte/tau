@@ -21,8 +21,8 @@ import (
 	"github.com/taubyte/tau/pkg/forge/fake"
 	"github.com/taubyte/tau/pkg/git/repokey"
 	"github.com/taubyte/tau/pkg/proto/codec"
-	authv2 "github.com/taubyte/tau/pkg/proto/gen/tau/auth/v2"
-	"github.com/taubyte/tau/pkg/proto/gen/tau/auth/v2/authv2connect"
+	authv1 "github.com/taubyte/tau/pkg/proto/gen/tau/auth/v1"
+	"github.com/taubyte/tau/pkg/proto/gen/tau/auth/v1/authv1connect"
 	"github.com/taubyte/tau/tools/tau/internal/config"
 )
 
@@ -70,8 +70,8 @@ func TestTheConsolePathAgainstARealFleet(t *testing.T) {
 	require.Equal(t, e2eCloud, named.Fqdn)
 
 	// At auth, as the user: the project, in their own org, whose id auth issues.
-	orgs := authv2connect.NewOrgServiceClient(http.DefaultClient, cloud.auth, codec.Option())
-	made, err := orgs.CreateProject(t.Context(), bearing(bearer, &authv2.CreateProjectRequest{Org: "dev", Name: "console-site"}))
+	orgs := authv1connect.NewOrgServiceClient(http.DefaultClient, cloud.auth, codec.Option())
+	made, err := orgs.CreateProject(t.Context(), bearing(bearer, &authv1.CreateProjectRequest{Org: "dev", Name: "console-site"}))
 	require.NoError(t, err)
 	project := made.Msg.GetId()
 
@@ -96,7 +96,7 @@ func TestTheConsolePathAgainstARealFleet(t *testing.T) {
 	secret, err := forge.NewSecret()
 	require.NoError(t, err)
 	private, public := deployKeyPair(t)
-	linked, err := orgs.LinkRepository(t.Context(), bearing(bearer, &authv2.LinkRepositoryRequest{Project: project, Repository: repo.String(), HookSecret: secret.Expose(), DeployKey: private}))
+	linked, err := orgs.LinkRepository(t.Context(), bearing(bearer, &authv1.LinkRepositoryRequest{Project: project, Repository: repo.String(), HookSecret: secret.Expose(), DeployKey: private}))
 	require.NoError(t, err)
 	require.True(t, linked.Msg.GetMain())
 	callback, err := url.Parse("https://plm." + named.Fqdn + "/hook/" + project)
@@ -106,7 +106,7 @@ func TestTheConsolePathAgainstARealFleet(t *testing.T) {
 	_, err = s.InstallDeployKey(t.Context(), repo, "tau console", public)
 	require.NoError(t, err)
 
-	listed, err := orgs.ListProjects(t.Context(), bearing(bearer, &authv2.ListOrgProjectsRequest{}))
+	listed, err := orgs.ListProjects(t.Context(), bearing(bearer, &authv1.ListOrgProjectsRequest{}))
 	require.NoError(t, err)
 	require.Len(t, listed.Msg.GetProjects(), 1)
 	require.Equal(t, project, listed.Msg.GetProjects()[0].GetId())

@@ -14,7 +14,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"google.golang.org/protobuf/proto"
 
-	plmv2 "github.com/taubyte/tau/pkg/proto/gen/tau/plm/v2"
+	plmv1 "github.com/taubyte/tau/pkg/proto/gen/tau/plm/v1"
 	"github.com/taubyte/tau/pkg/queue"
 	"github.com/taubyte/tau/services/plm"
 	"github.com/taubyte/tau/services/plm/joblog"
@@ -25,7 +25,7 @@ func TestOneStepClaimsRunsAcksAndFinishes(t *testing.T) {
 	h := newHarness(t)
 	id := h.planned(t, testRef, testCommit)
 
-	var during plmv2.JobStatus
+	var during plmv1.JobStatus
 	h.builder.run = func(_ context.Context, w run.Work, out run.Output) error {
 		during = h.status(t, w.JobID)
 		fmt.Fprintf(out, "building %s\n", w.CommitSHA)
@@ -34,11 +34,11 @@ func TestOneStepClaimsRunsAcksAndFinishes(t *testing.T) {
 
 	require.True(t, h.mustStep(t))
 
-	require.Equal(t, plmv2.JobStatus_JobStatusClaimed, during,
+	require.Equal(t, plmv1.JobStatus_JobStatusClaimed, during,
 		"the record must say Claimed while the run is going")
 
 	rec := h.mustRecord(t, id)
-	require.Equal(t, plmv2.JobStatus_JobStatusSuccess, rec.status())
+	require.Equal(t, plmv1.JobStatus_JobStatusSuccess, rec.status())
 	require.Equal(t, uint32(1), rec.Attempt)
 	require.Zero(t, rec.ClaimedUntil)
 	require.Empty(t, rec.Holder)
@@ -104,7 +104,7 @@ func TestARunThatFailsIsTerminalRatherThanRetried(t *testing.T) {
 	require.True(t, h.mustStep(t))
 
 	rec := h.mustRecord(t, id)
-	require.Equal(t, plmv2.JobStatus_JobStatusFailed, rec.status())
+	require.Equal(t, plmv1.JobStatus_JobStatusFailed, rec.status())
 	require.Contains(t, rec.Reason, "compile error")
 
 	ready, claimed := depthOf(t, h.work)
@@ -122,7 +122,7 @@ func TestABuilderThatPanicsIsAFailedBuild(t *testing.T) {
 	h.builder.run = func(context.Context, run.Work, run.Output) error { panic("nil map write") }
 
 	require.True(t, h.mustStep(t))
-	require.Equal(t, plmv2.JobStatus_JobStatusFailed, h.status(t, id))
+	require.Equal(t, plmv1.JobStatus_JobStatusFailed, h.status(t, id))
 	require.Contains(t, h.mustRecord(t, id).Reason, "panicked")
 }
 
@@ -141,7 +141,7 @@ func TestCancelWhileRunningStopsTheRunAndKeepsTheCancelledStatus(t *testing.T) {
 	require.True(t, h.mustStep(t))
 
 	require.Equal(t, context.Canceled, ctxErr)
-	require.Equal(t, plmv2.JobStatus_JobStatusCancelled, h.status(t, id),
+	require.Equal(t, plmv1.JobStatus_JobStatusCancelled, h.status(t, id),
 		"a cancelled job must not be overwritten with the outcome of the run that was cancelled")
 	require.Empty(t, h.lastCommit(testRepo, testRef, testEnvironment))
 }
@@ -207,7 +207,7 @@ func TestARunWhoseClaimExpiredMidRunPublishesNothing(t *testing.T) {
 	require.ErrorIs(t, err, queue.ErrStaleDelivery)
 
 	rec := h.mustRecord(t, id)
-	require.Equal(t, plmv2.JobStatus_JobStatusClaimed, rec.status(),
+	require.Equal(t, plmv1.JobStatus_JobStatusClaimed, rec.status(),
 		"the loser must not write a terminal status")
 	require.Empty(t, h.lastCommit(testRepo, testRef, testEnvironment), "and must not move the anchor")
 	require.Zero(t, h.assets.count(),
@@ -228,7 +228,7 @@ func TestLeadershipLostMidRunPublishesNothing(t *testing.T) {
 	err := h.runNext(t)
 	require.Equal(t, connect.CodeUnavailable, connect.CodeOf(err))
 	require.ErrorContains(t, err, "not the leader of "+plm.QueueDomain)
-	require.Equal(t, plmv2.JobStatus_JobStatusClaimed, h.status(t, id))
+	require.Equal(t, plmv1.JobStatus_JobStatusClaimed, h.status(t, id))
 	require.Empty(t, h.lastCommit(testRepo, testRef, testEnvironment))
 
 	_, claimed := depthOf(t, h.work)
@@ -248,7 +248,7 @@ func TestAWorkerThatDiedCostsAnAttemptAndTheJobComesBack(t *testing.T) {
 	h.clock.advance(h.cfg.Queue.VisibilityTimeout + time.Second)
 
 	require.True(t, h.mustStep(t))
-	require.Equal(t, plmv2.JobStatus_JobStatusSuccess, h.status(t, id))
+	require.Equal(t, plmv1.JobStatus_JobStatusSuccess, h.status(t, id))
 	require.Equal(t, uint32(1), h.mustRecord(t, id).Attempt,
 		"the record counts the runs it actually saw")
 
@@ -272,7 +272,7 @@ func TestAnExhaustedJobIsDeadLetteredAndTheDrainMarksItFailed(t *testing.T) {
 
 	// The sweep in this cycle buries it; there is nothing left to claim.
 	require.False(t, h.mustStep(t))
-	require.Equal(t, plmv2.JobStatus_JobStatusOpen, h.status(t, id),
+	require.Equal(t, plmv1.JobStatus_JobStatusOpen, h.status(t, id),
 		"a buried job's record is still Open until something drains the dead letter")
 
 	dead := h.deadLetter(t)
@@ -283,7 +283,7 @@ func TestAnExhaustedJobIsDeadLetteredAndTheDrainMarksItFailed(t *testing.T) {
 	require.True(t, h.mustStep(t))
 
 	rec := h.mustRecord(t, id)
-	require.Equal(t, plmv2.JobStatus_JobStatusFailed, rec.status())
+	require.Equal(t, plmv1.JobStatus_JobStatusFailed, rec.status())
 	require.Equal(t, "attempts exhausted", rec.Reason)
 	require.Empty(t, h.open(t, testRepo))
 
@@ -296,12 +296,12 @@ func TestAnExhaustedJobIsDeadLetteredAndTheDrainMarksItFailed(t *testing.T) {
 func TestDrainingADeadLetterEntryForAFinishedJobJustAcksIt(t *testing.T) {
 	h := newHarness(t)
 	id := h.planned(t, testRef, testCommit)
-	require.NoError(t, h.finishNow(t, id, plmv2.JobStatus_JobStatusCancelled, "cancelled"))
+	require.NoError(t, h.finishNow(t, id, plmv1.JobStatus_JobStatusCancelled, "cancelled"))
 
 	require.NoError(t, h.dead.Push(id, nil))
 	require.True(t, h.mustStep(t))
 
-	require.Equal(t, plmv2.JobStatus_JobStatusCancelled, h.status(t, id))
+	require.Equal(t, plmv1.JobStatus_JobStatusCancelled, h.status(t, id))
 	ready, _ := depthOf(t, h.dead)
 	require.Equal(t, 0, ready)
 }
@@ -321,7 +321,7 @@ func TestAnItemWithNoRecordIsAckedAndDropped(t *testing.T) {
 func TestARedeliveredJobThatIsAlreadyFinishedIsDropped(t *testing.T) {
 	h := newHarness(t)
 	id := h.planned(t, testRef, testCommit)
-	require.NoError(t, h.finishNow(t, id, plmv2.JobStatus_JobStatusSuccess, ""))
+	require.NoError(t, h.finishNow(t, id, plmv1.JobStatus_JobStatusSuccess, ""))
 
 	require.True(t, h.mustStep(t))
 	require.Empty(t, h.builder.seen())
@@ -347,7 +347,7 @@ func TestOnlyTheLeaderOfTheDomainClaims(t *testing.T) {
 	_, err = h.step(t.Context())
 	require.ErrorIs(t, err, queue.ErrNotLeader)
 
-	require.Equal(t, plmv2.JobStatus_JobStatusOpen, h.status(t, id))
+	require.Equal(t, plmv1.JobStatus_JobStatusOpen, h.status(t, id))
 	ready, claimed := depthOf(t, h.work)
 	require.Equal(t, 1, ready)
 	require.Equal(t, 0, claimed)
@@ -360,7 +360,7 @@ func TestANodeWithNoBuilderKeepsTheQueueSweptAndClaimsNothing(t *testing.T) {
 	require.NoError(t, err)
 	t.Cleanup(func() { s.Close() })
 
-	id, err := s.enqueue(t.Context(), &plmv2.PushEvent{
+	id, err := s.enqueue(t.Context(), &plmv1.PushEvent{
 		RepositoryKey: testRepo, Ref: testRef, CommitSha: testCommit,
 	})
 	require.NoError(t, err)
@@ -376,7 +376,7 @@ func TestANodeWithNoBuilderKeepsTheQueueSweptAndClaimsNothing(t *testing.T) {
 	rec, found, err := s.readRecord(id)
 	require.NoError(t, err)
 	require.True(t, found)
-	require.Equal(t, plmv2.JobStatus_JobStatusOpen, rec.status())
+	require.Equal(t, plmv1.JobStatus_JobStatusOpen, rec.status())
 }
 
 func TestStepReportsAStoreThatRefusesTheClaimWrite(t *testing.T) {
@@ -418,7 +418,7 @@ func TestTheStartedLoopEventuallyRunsAQueuedJob(t *testing.T) {
 	}
 
 	require.Eventually(t, func() bool {
-		return h.status(t, id) == plmv2.JobStatus_JobStatusSuccess
+		return h.status(t, id) == plmv1.JobStatus_JobStatusSuccess
 	}, 5*time.Second, time.Millisecond)
 }
 
@@ -485,7 +485,7 @@ func TestSettleReportsARecordItCannotRead(t *testing.T) {
 func TestTheDeadLetterDrainReportsAnAckItCannotMake(t *testing.T) {
 	h := newHarness(t)
 	id := h.planned(t, testRef, testCommit)
-	require.NoError(t, h.finishNow(t, id, plmv2.JobStatus_JobStatusCancelled, "cancelled"))
+	require.NoError(t, h.finishNow(t, id, plmv1.JobStatus_JobStatusCancelled, "cancelled"))
 	require.NoError(t, h.dead.Push(id, nil))
 
 	// The claim's own entry commits, and the ack's does not.
@@ -522,7 +522,7 @@ func TestASectionThatCannotBarrierDecidesNothing(t *testing.T) {
 		err := h.runNext(t)
 		require.ErrorContains(t, err, "barrier on "+plm.QueueDomain)
 		require.Empty(t, h.builder.seen(), "a job whose section could not barrier must not run")
-		require.Equal(t, plmv2.JobStatus_JobStatusOpen, h.status(t, id),
+		require.Equal(t, plmv1.JobStatus_JobStatusOpen, h.status(t, id),
 			"and its record must not have moved")
 	})
 
@@ -540,7 +540,7 @@ func TestASectionThatCannotBarrierDecidesNothing(t *testing.T) {
 		require.ErrorContains(t, err, "barrier on "+plm.QueueDomain)
 
 		h.store.failBarrier(nil)
-		require.Equal(t, plmv2.JobStatus_JobStatusClaimed, h.status(t, id),
+		require.Equal(t, plmv1.JobStatus_JobStatusClaimed, h.status(t, id),
 			"a section that could not barrier must not decide the outcome of the run")
 		require.Empty(t, h.lastCommit(testRepo, testRef, testEnvironment))
 		_, claimed := depthOf(t, h.work)
@@ -558,7 +558,7 @@ func TestASectionThatCannotBarrierDecidesNothing(t *testing.T) {
 		require.ErrorContains(t, err, "barrier on "+plm.QueueDomain)
 
 		h.store.failBarrier(nil)
-		require.Equal(t, plmv2.JobStatus_JobStatusOpen, h.status(t, id))
+		require.Equal(t, plmv1.JobStatus_JobStatusOpen, h.status(t, id))
 		ready, claimed := depthOf(t, h.dead)
 		require.Equal(t, 0, ready)
 		require.Equal(t, 1, claimed, "the entry stays claimed and comes back")
@@ -669,7 +669,7 @@ func TestNoMeterIsTheOrdinaryCase(t *testing.T) {
 		return out.Asset(ctx, "website/home", strings.NewReader("the artifact"))
 	}
 	require.True(t, h.mustStep(t))
-	require.Equal(t, plmv2.JobStatus_JobStatusSuccess, h.status(t, id))
+	require.Equal(t, plmv1.JobStatus_JobStatusSuccess, h.status(t, id))
 }
 
 func TestWithMeterRefusesNil(t *testing.T) {
@@ -690,7 +690,7 @@ func TestAClaimedJobWhoseEventsNeverArriveIsFailedAfterItsReads(t *testing.T) {
 	require.True(t, h.mustStep(t))
 
 	rec := h.mustRecord(t, unknownJobID)
-	require.Equal(t, plmv2.JobStatus_JobStatusFailed, rec.status())
+	require.Equal(t, plmv1.JobStatus_JobStatusFailed, rec.status())
 	require.Equal(t, orphanReason(3), rec.Reason)
 	require.Contains(t, rec.Reason, "retry it")
 	require.Len(t, h.terminal(t, unknownJobID), 1, "a failure the retention pass can find")
@@ -702,7 +702,7 @@ func TestAClaimedJobWhoseEventsNeverArriveIsFailedAfterItsReads(t *testing.T) {
 	// AND IT IS RETRIED like any failed job: a retry reopens it, for when its
 	// events do arrive.
 	require.NoError(t, h.retry(unknownJobID))
-	require.Equal(t, plmv2.JobStatus_JobStatusOpen, h.status(t, unknownJobID))
+	require.Equal(t, plmv1.JobStatus_JobStatusOpen, h.status(t, unknownJobID))
 }
 
 // AND ONE WHOSE EVENTS ARRIVE BETWEEN READS is built: the wait is for the lag, not
@@ -719,7 +719,7 @@ func TestAClaimedJobWhoseEventsArriveLateIsBuilt(t *testing.T) {
 	h.records.onList(eventPrefix(id), func() { h.plantRecord(t, rec) })
 	require.True(t, h.mustStep(t))
 
-	require.Equal(t, plmv2.JobStatus_JobStatusSuccess, h.status(t, id))
+	require.Equal(t, plmv1.JobStatus_JobStatusSuccess, h.status(t, id))
 	require.Len(t, h.builder.seen(), 1)
 }
 
@@ -742,11 +742,11 @@ func TestAClaimedJobsWaitEndsWithTheRun(t *testing.T) {
 }
 
 // logBytes is how long a log of these events is.
-func logBytes(t testing.TB, evs []*plmv2.Job_Event) uint64 {
+func logBytes(t testing.TB, evs []*plmv1.Job_Event) uint64 {
 	t.Helper()
 	var log bytes.Buffer
 	for _, ev := range evs {
-		written := proto.Clone(ev).(*plmv2.Job_Event)
+		written := proto.Clone(ev).(*plmv1.Job_Event)
 		written.Offset = 0
 		require.NoError(t, joblog.Write(&log, written))
 	}

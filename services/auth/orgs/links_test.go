@@ -14,14 +14,14 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/taubyte/tau/pkg/proto/codec"
-	authv2 "github.com/taubyte/tau/pkg/proto/gen/tau/auth/v2"
-	"github.com/taubyte/tau/pkg/proto/gen/tau/auth/v2/authv2connect"
+	authv1 "github.com/taubyte/tau/pkg/proto/gen/tau/auth/v1"
+	"github.com/taubyte/tau/pkg/proto/gen/tau/auth/v1/authv1connect"
 )
 
 // memCreds keeps links' credentials in memory, one record per link, failing every
 // call with fail when it is set.
 type memCreds struct {
-	records map[string]*authv2.LinkCredentials
+	records map[string]*authv1.LinkCredentials
 	fail    error
 }
 
@@ -32,9 +32,9 @@ func (m *memCreds) Keep(_ context.Context, project, repository string, hookSecre
 		return m.fail
 	}
 	if m.records == nil {
-		m.records = map[string]*authv2.LinkCredentials{}
+		m.records = map[string]*authv1.LinkCredentials{}
 	}
-	m.records[credsKey(project, repository)] = &authv2.LinkCredentials{HookSecret: hookSecret, DeployKey: deployKey}
+	m.records[credsKey(project, repository)] = &authv1.LinkCredentials{HookSecret: hookSecret, DeployKey: deployKey}
 	return nil
 }
 
@@ -46,7 +46,7 @@ func (m *memCreds) Drop(_ context.Context, project, repository string) error {
 	return nil
 }
 
-func (m *memCreds) Read(_ context.Context, project, repository string) (*authv2.LinkCredentials, error) {
+func (m *memCreds) Read(_ context.Context, project, repository string) (*authv1.LinkCredentials, error) {
 	if m.fail != nil {
 		return nil, m.fail
 	}
@@ -299,32 +299,32 @@ func TestLinksOverTheWire(t *testing.T) {
 	member(t, o, "u2", "", Viewer)
 	c := serveHTTP(t, NewServer(o, bearer{}, nil, nil, ""))
 
-	l, err := c.LinkRepository(ctx, as("u1", &authv2.LinkRepositoryRequest{Project: p.ID, Repository: shopRepo, HookSecret: []byte("hook"), DeployKey: "deploy"}))
+	l, err := c.LinkRepository(ctx, as("u1", &authv1.LinkRepositoryRequest{Project: p.ID, Repository: shopRepo, HookSecret: []byte("hook"), DeployKey: "deploy"}))
 	require.NoError(t, err)
 	require.True(t, l.Msg.GetMain())
 	require.Equal(t, "github.com", l.Msg.GetHost())
 	require.Zero(t, l.Msg.GetProvenUnix())
-	_, err = c.LinkRepository(ctx, as("u1", &authv2.LinkRepositoryRequest{Project: p.ID, Repository: codeRepo, HookSecret: []byte("hook"), DeployKey: "deploy"}))
+	_, err = c.LinkRepository(ctx, as("u1", &authv1.LinkRepositoryRequest{Project: p.ID, Repository: codeRepo, HookSecret: []byte("hook"), DeployKey: "deploy"}))
 	require.NoError(t, err)
 
-	_, err = c.LinkRepository(ctx, as("u1", &authv2.LinkRepositoryRequest{Project: p.ID, Repository: shopRepo, HookSecret: []byte("hook"), DeployKey: "deploy"}))
+	_, err = c.LinkRepository(ctx, as("u1", &authv1.LinkRepositoryRequest{Project: p.ID, Repository: shopRepo, HookSecret: []byte("hook"), DeployKey: "deploy"}))
 	require.Equal(t, connect.CodeAlreadyExists, code(err))
-	_, err = c.LinkRepository(ctx, as("u2", &authv2.LinkRepositoryRequest{Project: p.ID, Repository: "github.com/acme/x", HookSecret: []byte("hook"), DeployKey: "deploy"}))
+	_, err = c.LinkRepository(ctx, as("u2", &authv1.LinkRepositoryRequest{Project: p.ID, Repository: "github.com/acme/x", HookSecret: []byte("hook"), DeployKey: "deploy"}))
 	require.Equal(t, connect.CodePermissionDenied, code(err))
-	_, err = c.LinkRepository(ctx, as("u1", &authv2.LinkRepositoryRequest{Project: p.ID, Repository: "nope"}))
+	_, err = c.LinkRepository(ctx, as("u1", &authv1.LinkRepositoryRequest{Project: p.ID, Repository: "nope"}))
 	require.Equal(t, connect.CodeInvalidArgument, code(err))
 
-	ls, err := c.ListLinks(ctx, as("u2", &authv2.ListLinksRequest{Project: p.ID}))
+	ls, err := c.ListLinks(ctx, as("u2", &authv1.ListLinksRequest{Project: p.ID}))
 	require.NoError(t, err)
 	require.Len(t, ls.Msg.GetLinks(), 2)
-	_, err = c.ListLinks(ctx, as("u3", &authv2.ListLinksRequest{Project: p.ID}))
+	_, err = c.ListLinks(ctx, as("u3", &authv1.ListLinksRequest{Project: p.ID}))
 	require.Equal(t, connect.CodeNotFound, code(err))
 
-	_, err = c.UnlinkRepository(ctx, as("u1", &authv2.UnlinkRepositoryRequest{Project: p.ID, Repository: shopRepo}))
+	_, err = c.UnlinkRepository(ctx, as("u1", &authv1.UnlinkRepositoryRequest{Project: p.ID, Repository: shopRepo}))
 	require.Equal(t, connect.CodeFailedPrecondition, code(err))
-	_, err = c.UnlinkRepository(ctx, as("u1", &authv2.UnlinkRepositoryRequest{Project: p.ID, Repository: codeRepo}))
+	_, err = c.UnlinkRepository(ctx, as("u1", &authv1.UnlinkRepositoryRequest{Project: p.ID, Repository: codeRepo}))
 	require.NoError(t, err)
-	_, err = c.UnlinkRepository(ctx, as("u1", &authv2.UnlinkRepositoryRequest{Project: p.ID, Repository: shopRepo}))
+	_, err = c.UnlinkRepository(ctx, as("u1", &authv1.UnlinkRepositoryRequest{Project: p.ID, Repository: shopRepo}))
 	require.NoError(t, err)
 	require.Empty(t, v.keys())
 }
@@ -370,22 +370,22 @@ func TestTheCloudsServicesReadLinksByProjectOrRepository(t *testing.T) {
 	NewServer(o, bearer{}, nil, nil, "").MountLinks(mux)
 	srv := httptest.NewServer(mux)
 	t.Cleanup(srv.Close)
-	c := authv2connect.NewLinkServiceClient(srv.Client(), srv.URL, codec.Option())
-	got, err := c.Links(ctx, connect.NewRequest(&authv2.LinksRequest{Repository: shopRepo}))
+	c := authv1connect.NewLinkServiceClient(srv.Client(), srv.URL, codec.Option())
+	got, err := c.Links(ctx, connect.NewRequest(&authv1.LinksRequest{Repository: shopRepo}))
 	require.NoError(t, err)
 	require.Len(t, got.Msg.GetLinks(), 2)
-	_, err = c.Links(ctx, connect.NewRequest(&authv2.LinksRequest{Repository: "nope"}))
+	_, err = c.Links(ctx, connect.NewRequest(&authv1.LinksRequest{Repository: "nope"}))
 	require.Equal(t, connect.CodeInvalidArgument, code(err))
 
-	creds, err := c.Credentials(ctx, connect.NewRequest(&authv2.CredentialsRequest{Project: other.ID, Repository: "GitHub.com/Acme/Shop"}))
+	creds, err := c.Credentials(ctx, connect.NewRequest(&authv1.CredentialsRequest{Project: other.ID, Repository: "GitHub.com/Acme/Shop"}))
 	require.NoError(t, err)
 	require.Equal(t, []byte("b"), creds.Msg.GetHookSecret(), "a link's credentials are read however its repository is spelled")
-	_, err = c.Credentials(ctx, connect.NewRequest(&authv2.CredentialsRequest{Project: other.ID, Repository: codeRepo}))
+	_, err = c.Credentials(ctx, connect.NewRequest(&authv1.CredentialsRequest{Project: other.ID, Repository: codeRepo}))
 	require.Equal(t, connect.CodeNotFound, code(err))
-	_, err = c.Credentials(ctx, connect.NewRequest(&authv2.CredentialsRequest{Project: p.ID, Repository: "nope"}))
+	_, err = c.Credentials(ctx, connect.NewRequest(&authv1.CredentialsRequest{Project: p.ID, Repository: "nope"}))
 	require.Equal(t, connect.CodeInvalidArgument, code(err))
 	v.fail = errors.New("store down")
-	_, err = c.Credentials(ctx, connect.NewRequest(&authv2.CredentialsRequest{Project: p.ID, Repository: shopRepo}))
+	_, err = c.Credentials(ctx, connect.NewRequest(&authv1.CredentialsRequest{Project: p.ID, Repository: shopRepo}))
 	require.Error(t, err)
 	require.NotEqual(t, connect.CodeNotFound, code(err), "a store that cannot answer said nothing is kept")
 	v.fail = nil

@@ -596,7 +596,7 @@ func (u *underTest) bothWays(t *testing.T, c corpusCase) {
 		require.NoError(t, json.Unmarshal([]byte(ci.stdout), &ran), ci.stderr)
 		require.Equal(t, "failed", ran.Status)
 		require.Contains(t, logOf(t, ran.Job), c.refused)
-		envs, err := serving.Register().Local().Environments(t.Context(), id)
+		envs, err := serving.Manifests().Local().Environments(t.Context(), id)
 		require.NoError(t, err)
 		require.Empty(t, envs, "nothing was published for a refused project")
 		return
@@ -641,9 +641,9 @@ func (u *underTest) bothWays(t *testing.T, c corpusCase) {
 	require.Len(t, cloned, recipes, "one artifact per recipe")
 
 	// The deployment resolves every resource it built to what was built.
-	compiled, err := serving.Register().Local().Resolve(t.Context(), id, "prod")
+	compiled, err := serving.Manifests().Local().Resolve(t.Context(), id, "prod")
 	require.NoError(t, err)
-	object, err := serving.Register().Local().Object(t.Context(), compiled.Object)
+	object, err := serving.Manifests().Local().Object(t.Context(), compiled.Object)
 	require.NoError(t, err)
 	p, err := specs.Load(object)
 	require.NoError(t, err)

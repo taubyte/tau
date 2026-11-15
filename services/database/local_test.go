@@ -153,7 +153,7 @@ func TestTheServiceRefusesOptionsItCannotHonour(t *testing.T) {
 	// And one that cannot read declarations would be a service any caller
 	// could point somewhere else.
 	_, err = build(host, withEngines(registry))
-	require.ErrorIs(t, err, ErrNoRegister)
+	require.ErrorIs(t, err, ErrNoManifests)
 }
 
 func TestTheServiceTakesWhatItIsGiven(t *testing.T) {

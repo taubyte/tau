@@ -12,7 +12,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	kvdbmock "github.com/taubyte/tau/pkg/kvdb/mock"
-	cmv2 "github.com/taubyte/tau/pkg/proto/gen/tau/cm/v2"
+	cmv1 "github.com/taubyte/tau/pkg/proto/gen/tau/cm/v1"
 )
 
 const (
@@ -52,7 +52,7 @@ func (f *fleet) domains(t *testing.T) *Domains {
 	return d
 }
 
-func (f *fleet) publish(t *testing.T, c *cmv2.DomainClaim) {
+func (f *fleet) publish(t *testing.T, c *cmv1.DomainClaim) {
 	t.Helper()
 	require.Equal(t, "txt", c.GetType())
 	f.txt.set(c.GetEntry(), c.GetToken())
@@ -262,7 +262,7 @@ func TestACustomDomainIsCertifiedOnlyOnceProven(t *testing.T) {
 	// THE STORE KEEPS a chain for a name outside the cloud's zone only under its
 	// zone, which it proved before it ordered.
 	s := f.nodes[0]
-	rec := &cmv2.Issued{Name: name, Chain: []byte("x"), Key: &cmv2.SecretRef{Name: "k"}}
+	rec := &cmv1.Issued{Name: name, Chain: []byte("x"), Key: &cmv1.SecretRef{Name: "k"}}
 	require.ErrorIs(t, keepErr(t, s, rec), ErrNotZone)
 
 	// ANOTHER PROJECT'S ORDER under a zone proven to be this one's is refused.

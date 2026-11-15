@@ -9,7 +9,7 @@ import (
 	"strings"
 	"time"
 
-	authv2 "github.com/taubyte/tau/pkg/proto/gen/tau/auth/v2"
+	authv1 "github.com/taubyte/tau/pkg/proto/gen/tau/auth/v1"
 )
 
 // A project's roles are granted one key per grant and revoked one key per
@@ -95,7 +95,7 @@ func (t *Table) GrantRole(ctx context.Context, project, grantee string, role Rol
 	}
 
 	g := Grant{ID: rand.Text(), Project: project, Grantee: grantee, Role: role, By: by, At: t.now().UTC()}
-	row := &authv2.GrantRow{Role: string(role), At: g.At.UnixNano(), By: by}
+	row := &authv1.GrantRow{Role: string(role), At: g.At.UnixNano(), By: by}
 	for _, key := range []string{grantKey(project, grantee, g.ID), grantedKey(grantee, project, g.ID)} {
 		if err := t.put(ctx, key, row); err != nil {
 			return Grant{}, err
@@ -120,7 +120,7 @@ func (t *Table) Revoke(ctx context.Context, project, id, by string) error {
 	if !slices.ContainsFunc(grants, func(g Grant) bool { return g.ID == id }) {
 		return fmt.Errorf("%w: %s on %s", ErrNoGrant, id, project)
 	}
-	return t.put(ctx, revokeKey(project, id), &authv2.GrantRevokedRow{At: t.now().UnixNano(), By: by})
+	return t.put(ctx, revokeKey(project, id), &authv1.GrantRevokedRow{At: t.now().UnixNano(), By: by})
 }
 
 // Grants is every live grant on a project, oldest first, the id breaking ties.
@@ -170,7 +170,7 @@ func (t *Table) grants(ctx context.Context, project, prefix string, live bool) (
 }
 
 func (t *Table) grant(ctx context.Context, project, grantee, id string, live bool) (Grant, bool, error) {
-	row := new(authv2.GrantRow)
+	row := new(authv1.GrantRow)
 	found, err := t.read(ctx, grantKey(project, grantee, id), row)
 	if err != nil || !found {
 		return Grant{}, false, err

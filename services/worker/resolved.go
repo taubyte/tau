@@ -7,7 +7,7 @@ import (
 	"sync"
 
 	"github.com/taubyte/tau/pkg/invoke"
-	"github.com/taubyte/tau/pkg/register"
+	"github.com/taubyte/tau/services/manifests"
 )
 
 // resolved.go keeps what a target resolves to under one compiled project. Everything
@@ -37,7 +37,7 @@ type resolvedSpec struct {
 // deployed is what one deployment's targets resolve to under its current object. It
 // is never written once held: a new target replaces it with a copy.
 type deployed struct {
-	object  register.ObjectID
+	object  manifests.ObjectID
 	targets map[resolvedKey]resolvedSpec
 }
 
@@ -48,7 +48,7 @@ type resolutions struct {
 	mu   sync.Mutex
 }
 
-func (r *resolutions) get(d register.Deployment, object register.ObjectID, k resolvedKey) (resolvedSpec, bool) {
+func (r *resolutions) get(d manifests.Deployment, object manifests.ObjectID, k resolvedKey) (resolvedSpec, bool) {
 	held, ok := r.held.Load(d)
 	if !ok || held.(*deployed).object != object {
 		return resolvedSpec{}, false
@@ -57,7 +57,7 @@ func (r *resolutions) get(d register.Deployment, object register.ObjectID, k res
 	return got, ok
 }
 
-func (r *resolutions) put(d register.Deployment, object register.ObjectID, k resolvedKey, s resolvedSpec) {
+func (r *resolutions) put(d manifests.Deployment, object manifests.ObjectID, k resolvedKey, s resolvedSpec) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	next := &deployed{object: object, targets: map[resolvedKey]resolvedSpec{}}

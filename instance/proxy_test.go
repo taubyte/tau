@@ -9,9 +9,9 @@ import (
 
 	taupeer "github.com/taubyte/tau/p2p/peer"
 	"github.com/taubyte/tau/p2p/peer/peertest"
-	pkgregister "github.com/taubyte/tau/pkg/register"
 	"github.com/taubyte/tau/pkg/specs"
 	"github.com/taubyte/tau/pkg/stats"
+	"github.com/taubyte/tau/services/manifests"
 	"github.com/taubyte/tau/services/proxy"
 )
 
@@ -73,7 +73,7 @@ func withProxy(change func(map[string]any)) []byte {
 func proxying(t *testing.T, mn *taupeer.Mocknet, compiled []byte) *Instance {
 	t.Helper()
 
-	cfg := Config{Services: []string{Register, Worker, Stats, Proxy}}
+	cfg := Config{Services: []string{Manifests, Worker, Stats, Proxy}}
 	cfg.CloudFqdn = "tau.example.io"
 
 	// A fast sweep, since the deployment is held after Start and the sweep is what is
@@ -83,13 +83,13 @@ func proxying(t *testing.T, mn *taupeer.Mocknet, compiled []byte) *Instance {
 	n, _, _ := makeNode(t, mn, cfg)
 	require.NoError(t, n.Start(t.Context()))
 
-	_, err := n.Register().Local().Publish(t.Context(), pkgregister.Publication{
+	_, err := n.Manifests().Local().Publish(t.Context(), manifests.Publication{
 		Project: "shop", Environment: "prod", Revision: 1, Compiled: compiled,
 	})
 	require.NoError(t, err)
 
 	// THE DEPLOYMENT HAS TO BE HELD BEFORE ITS PROXIES ARE VISIBLE. The
-	// register does not enumerate, so what a node can serve is what it is
+	// manifests does not enumerate, so what a node can serve is what it is
 	// already serving — this is the touch that makes it so.
 	_, err = n.Worker().Resolve(t.Context(),
 		specs.Address{Project: "shop", Environment: "prod", Kind: "service", Name: "db"})
@@ -132,13 +132,13 @@ func TestANodeDoesNotListenForAProxyItCannotServe(t *testing.T) {
 
 func TestAProxyWithoutAWorkerDoesNotStart(t *testing.T) {
 	mn := peertest.Net(t)
-	n, _, _ := makeNode(t, mn, Config{Services: []string{Register, Stats, Proxy}})
+	n, _, _ := makeNode(t, mn, Config{Services: []string{Manifests, Stats, Proxy}})
 	require.ErrorIs(t, n.Start(t.Context()), proxy.ErrNoWorker)
 }
 
 func TestANodeNamingAProxyRunsTheStatsItIsPlacedFrom(t *testing.T) {
 	mn := peertest.Net(t)
-	n, _, _ := makeNode(t, mn, Config{Services: []string{Register, Worker, Proxy}})
+	n, _, _ := makeNode(t, mn, Config{Services: []string{Manifests, Worker, Proxy}})
 	require.Contains(t, n.Services(), Stats)
 }
 

@@ -35,7 +35,7 @@ func (n *Service) Artifacts() worker.Artifacts {
 }
 
 // artifacts is what a built resource currently runs. It drops the kind, since a
-// resource id is unique. The answer is cached for the register pointer's TTL, how
+// resource id is unique. The answer is cached for the manifests pointer's TTL, how
 // long a node may run the previous artifact after a build.
 // artifacts' seen is a built resource's builtAt, read on every request without a
 // lock.

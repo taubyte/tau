@@ -37,7 +37,7 @@ var logger = log.Logger("tau.spore-drive")
 // reported as ignored.
 var v1Services = map[string][]string{
 	"auth":      {instance.Auth, instance.Keyring, instance.VaultService},
-	"tns":       {instance.Register},
+	"tns":       {instance.Manifests},
 	"seer":      {instance.Stats, instance.DNS},
 	"substrate": {instance.Worker, instance.Gateway},
 	"gateway":   {instance.Gateway},

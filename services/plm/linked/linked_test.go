@@ -10,16 +10,16 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/taubyte/tau/pkg/git/repokey"
-	authv2 "github.com/taubyte/tau/pkg/proto/gen/tau/auth/v2"
+	authv1 "github.com/taubyte/tau/pkg/proto/gen/tau/auth/v1"
 	authmock "github.com/taubyte/tau/services/auth/mock"
 	"github.com/taubyte/tau/services/auth/orgs"
 	"github.com/taubyte/tau/services/auth/projects"
 )
 
 // linksMap is auth's links' credentials: (project, repository) to its record.
-type linksMap map[[2]string]*authv2.LinkCredentials
+type linksMap map[[2]string]*authv1.LinkCredentials
 
-func (m linksMap) Of(_ context.Context, project, repository string) (*authv2.LinkCredentials, error) {
+func (m linksMap) Of(_ context.Context, project, repository string) (*authv1.LinkCredentials, error) {
 	rec, ok := m[[2]string{project, repokey.Normalise(repository)}]
 	if !ok {
 		return nil, orgs.ErrNoCredentials
@@ -29,7 +29,7 @@ func (m linksMap) Of(_ context.Context, project, repository string) (*authv2.Lin
 
 type brokenLinks struct{}
 
-func (brokenLinks) Of(context.Context, string, string) (*authv2.LinkCredentials, error) {
+func (brokenLinks) Of(context.Context, string, string) (*authv1.LinkCredentials, error) {
 	return nil, errors.New("auth unreachable")
 }
 
@@ -184,7 +184,7 @@ func TestADeployKeyIsReadFromAuthByRepository(t *testing.T) {
 	require.NoError(t, err)
 	require.Empty(t, key)
 
-	links[[2]string{linkedID, linkedCode}] = &authv2.LinkCredentials{DeployKey: "-----BEGIN OPENSSH PRIVATE KEY-----"}
+	links[[2]string{linkedID, linkedCode}] = &authv1.LinkCredentials{DeployKey: "-----BEGIN OPENSSH PRIVATE KEY-----"}
 	key, err = c.DeployKey(ctx, "github.com/ACME/code")
 	require.NoError(t, err)
 	require.Equal(t, "-----BEGIN OPENSSH PRIVATE KEY-----", key)

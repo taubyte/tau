@@ -12,8 +12,8 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/taubyte/tau/pkg/register"
 	schema "github.com/taubyte/tau/pkg/tcc/taubyte/v2/schema"
+	"github.com/taubyte/tau/services/manifests"
 	"github.com/taubyte/tau/services/plm/deploy"
 	"github.com/taubyte/tau/services/plm/run"
 )
@@ -98,9 +98,9 @@ func copyInto(t *testing.T, src, dst string) {
 	}))
 }
 
-func registry(t *testing.T) *register.Register {
+func registry(t *testing.T) *manifests.State {
 	t.Helper()
-	r, err := register.New(register.WithStore(register.NewMemStore()))
+	r, err := manifests.NewState(manifests.WithStore(manifests.NewMemStore()))
 	require.NoError(t, err)
 	return r
 }
@@ -146,13 +146,13 @@ func work() run.Work {
 	}
 }
 
-func builder(t *testing.T, c *checkout, r deploy.Register, opts ...deploy.Option) *deploy.Deploy {
+func builder(t *testing.T, c *checkout, r deploy.Manifests, opts ...deploy.Option) *deploy.Deploy {
 	t.Helper()
 
 	base := []deploy.Option{
 		deploy.WithProjects(projects{config: "github.com/acme/shop-config"}),
 		deploy.WithCheckout(c),
-		deploy.WithLocalRegister(r),
+		deploy.WithLocalManifests(r),
 		// The fixture is written for a cloud with region-1 and region-2; these deploys are region-1.
 		deploy.WithRegions(schema.WithRegion("region-1")),
 		deploy.WithDomains(provenAll()),
@@ -197,7 +197,7 @@ func TestTheBranchDecidesTheDeployments(t *testing.T) {
 	}
 
 	_, err := r.Resolve(t.Context(), envsID, "staging")
-	require.ErrorIs(t, err, register.ErrNotPublished, "release/* is staging's, and main is not")
+	require.ErrorIs(t, err, manifests.ErrNotPublished, "release/* is staging's, and main is not")
 
 	// A release branch feeds the other set.
 	w := envsWork()
@@ -255,7 +255,7 @@ func TestAGeneratedNameNeedsTheCloudsZone(t *testing.T) {
 	require.Contains(t, with.String(), "acme.example")
 	require.NotContains(t, with.String(), "<cloud fqdn>")
 
-	// And the completed name is what the register claims, so a gateway
+	// And the completed name is what manifests claims, so a gateway
 	// resolving a Host header finds it.
 	project, environment, err := told.ResolveHost(t.Context(), "storefront.tdw4ygm23gwgn.acme.example")
 	require.NoError(t, err)
@@ -313,7 +313,7 @@ func TestWhatItCannotBeBuiltWithout(t *testing.T) {
 	require.ErrorIs(t, err, deploy.ErrNoCheckout)
 
 	_, err = deploy.New(deploy.WithProjects(projects{}), deploy.WithCheckout(&checkout{}))
-	require.ErrorIs(t, err, deploy.ErrNoRegister)
+	require.ErrorIs(t, err, deploy.ErrNoManifests)
 
 	_, err = deploy.New(deploy.WithProjects(nil))
 	require.ErrorContains(t, err, "projects")
@@ -321,11 +321,11 @@ func TestWhatItCannotBeBuiltWithout(t *testing.T) {
 	_, err = deploy.New(deploy.WithCheckout(nil))
 	require.ErrorContains(t, err, "checkout")
 
-	_, err = deploy.New(deploy.WithRegister(nil))
-	require.ErrorContains(t, err, "register")
+	_, err = deploy.New(deploy.WithManifests(nil))
+	require.ErrorContains(t, err, "manifests")
 
-	_, err = deploy.New(deploy.WithLocalRegister(nil))
-	require.ErrorContains(t, err, "register")
+	_, err = deploy.New(deploy.WithLocalManifests(nil))
+	require.ErrorContains(t, err, "manifests")
 }
 
 func TestConfigThatDoesNotCompile(t *testing.T) {
@@ -353,7 +353,7 @@ func TestAuthFailingIsNotARefusal(t *testing.T) {
 		deploy.WithDomains(provenAll()),
 		deploy.WithProjects(projects{config: "github.com/acme/shop-config", err: errors.New("auth is down")}),
 		deploy.WithCheckout(&checkout{dir: dir}),
-		deploy.WithLocalRegister(registry(t)),
+		deploy.WithLocalManifests(registry(t)),
 	)
 	require.NoError(t, err)
 
@@ -370,15 +370,15 @@ func TestNoRegisterFailsAfterTheCompile(t *testing.T) {
 		deploy.WithDomains(provenAll()),
 		deploy.WithProjects(projects{config: "github.com/acme/shop-config"}),
 		deploy.WithCheckout(c),
-		deploy.WithRegister(func(context.Context) (deploy.Register, error) {
-			return nil, errors.New("no register is reachable")
+		deploy.WithManifests(func(context.Context) (deploy.Manifests, error) {
+			return nil, errors.New("no manifests node is reachable")
 		}),
 	)
 	require.NoError(t, err)
 
 	var log out
 	err = pushed(t.Context(), d, work(), &log)
-	require.ErrorContains(t, err, "no register is reachable")
+	require.ErrorContains(t, err, "no manifests node is reachable")
 	require.Contains(t, log.String(), "compiled ", "the compile ran and said so before the fleet was needed")
 }
 
@@ -390,19 +390,19 @@ func TestAPublishThatFails(t *testing.T) {
 		deploy.WithDomains(provenAll()),
 		deploy.WithProjects(projects{config: "github.com/acme/shop-config"}),
 		deploy.WithCheckout(&checkout{dir: dir}),
-		deploy.WithLocalRegister(refusing{}),
+		deploy.WithLocalManifests(refusing{}),
 	)
 	require.NoError(t, err)
 
 	require.ErrorContains(t, pushed(t.Context(), d, work(), &out{}), "refused")
 
-	// And a register that cannot even be read.
+	// And a manifests node that cannot even be read.
 	d, err = deploy.New(
 		deploy.WithRegions(schema.WithRegion("region-1")),
 		deploy.WithDomains(provenAll()),
 		deploy.WithProjects(projects{config: "github.com/acme/shop-config"}),
 		deploy.WithCheckout(&checkout{dir: dir}),
-		deploy.WithLocalRegister(unreadable{}),
+		deploy.WithLocalManifests(unreadable{}),
 	)
 	require.NoError(t, err)
 	require.ErrorContains(t, pushed(t.Context(), d, work(), &out{}), "unreadable")
@@ -410,25 +410,25 @@ func TestAPublishThatFails(t *testing.T) {
 
 type refusing struct{}
 
-func (refusing) Resolve(context.Context, string, string) (register.Pointer, error) {
-	return register.Pointer{}, register.ErrNotPublished
+func (refusing) Resolve(context.Context, string, string) (manifests.Pointer, error) {
+	return manifests.Pointer{}, manifests.ErrNotPublished
 }
-func (refusing) Manifest(context.Context, string, string) (register.Manifest, register.ObjectID, error) {
-	return register.Manifest{}, "", register.ErrNotPublished
+func (refusing) Manifest(context.Context, string, string) (manifests.Manifest, manifests.ObjectID, error) {
+	return manifests.Manifest{}, "", manifests.ErrNotPublished
 }
-func (refusing) Publish(context.Context, register.Publication) (register.ObjectID, error) {
+func (refusing) Publish(context.Context, manifests.Publication) (manifests.ObjectID, error) {
 	return "", errors.New("refused")
 }
 
 type unreadable struct{}
 
-func (unreadable) Resolve(context.Context, string, string) (register.Pointer, error) {
-	return register.Pointer{}, errors.New("unreadable")
+func (unreadable) Resolve(context.Context, string, string) (manifests.Pointer, error) {
+	return manifests.Pointer{}, errors.New("unreadable")
 }
-func (unreadable) Manifest(context.Context, string, string) (register.Manifest, register.ObjectID, error) {
-	return register.Manifest{}, "", errors.New("unreadable")
+func (unreadable) Manifest(context.Context, string, string) (manifests.Manifest, manifests.ObjectID, error) {
+	return manifests.Manifest{}, "", errors.New("unreadable")
 }
-func (unreadable) Publish(context.Context, register.Publication) (register.ObjectID, error) {
+func (unreadable) Publish(context.Context, manifests.Publication) (manifests.ObjectID, error) {
 	return "", nil
 }
 
@@ -441,7 +441,7 @@ func TestACodePushIsDelegated(t *testing.T) {
 		deploy.WithDomains(provenAll()),
 		deploy.WithProjects(projects{config: "github.com/acme/shop-config"}),
 		deploy.WithCheckout(&checkout{dir: dir}),
-		deploy.WithLocalRegister(registry(t)),
+		deploy.WithLocalManifests(registry(t)),
 		deploy.WithBuilder(b),
 	)
 	require.NoError(t, err)
@@ -472,7 +472,7 @@ func TestACodePushThatFails(t *testing.T) {
 		deploy.WithDomains(provenAll()),
 		deploy.WithProjects(projects{config: "github.com/acme/shop-config"}),
 		deploy.WithCheckout(&checkout{dir: fixture(t, basicFixture)}),
-		deploy.WithLocalRegister(registry(t)),
+		deploy.WithLocalManifests(registry(t)),
 		deploy.WithBuilder(&builderStub{err: errors.New("the toolchain is not installed")}),
 	)
 	require.NoError(t, err)
@@ -521,9 +521,9 @@ func TestAConfigNamingAnIdItDidNotClaimPublishesNothing(t *testing.T) {
 	require.Contains(t, err.Error(), shopID)
 
 	_, err = r.Resolve(t.Context(), shopID, "prod")
-	require.ErrorIs(t, err, register.ErrNotPublished)
+	require.ErrorIs(t, err, manifests.ErrNotPublished)
 	_, err = r.Resolve(t.Context(), w.ProjectID, "prod")
-	require.ErrorIs(t, err, register.ErrNotPublished)
+	require.ErrorIs(t, err, manifests.ErrNotPublished)
 }
 
 func TestAnUnprovenZoneIsRefusedBeforeAnythingPublishes(t *testing.T) {
@@ -534,13 +534,13 @@ func TestAnUnprovenZoneIsRefusedBeforeAnythingPublishes(t *testing.T) {
 	require.ErrorContains(t, err, "example.com: no TXT record")
 	require.ErrorContains(t, err, "tau domain claim example.com")
 	_, err = r.Resolve(t.Context(), shopID, "prod")
-	require.ErrorIs(t, err, register.ErrNotPublished)
+	require.ErrorIs(t, err, manifests.ErrNotPublished)
 
 	d, err := deploy.New(
 		deploy.WithRegions(schema.WithRegion("region-1")),
 		deploy.WithProjects(projects{config: "github.com/acme/shop-config"}),
 		deploy.WithCheckout(&checkout{dir: fixture(t, basicFixture)}),
-		deploy.WithLocalRegister(r),
+		deploy.WithLocalManifests(r),
 	)
 	require.NoError(t, err)
 	err = pushed(t.Context(), d, work(), &out{})

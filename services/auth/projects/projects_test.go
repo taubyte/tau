@@ -10,7 +10,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	authv2 "github.com/taubyte/tau/pkg/proto/gen/tau/auth/v2"
+	authv1 "github.com/taubyte/tau/pkg/proto/gen/tau/auth/v1"
 )
 
 const (
@@ -295,7 +295,7 @@ func TestAnUnreadableRowOwnsNothing(t *testing.T) {
 	} {
 		require.NoError(t, store.Put(ctx, key, []byte("not a row")))
 	}
-	require.NoError(t, store.Put(ctx, codeKey(pid, cfg, "github.com/x/orphan"), row(t, &authv2.ProjectClaimRow{At: 1})))
+	require.NoError(t, store.Put(ctx, codeKey(pid, cfg, "github.com/x/orphan"), row(t, &authv1.ProjectClaimRow{At: 1})))
 
 	rec, err := r.Project(ctx, pid)
 	require.NoError(t, err)

@@ -10,9 +10,9 @@ import (
 
 	"github.com/taubyte/tau/p2p/rpc"
 	"github.com/taubyte/tau/pkg/proto/codec"
-	cmv2 "github.com/taubyte/tau/pkg/proto/gen/tau/cm/v2"
-	"github.com/taubyte/tau/pkg/proto/gen/tau/cm/v2/cmv2connect"
-	protocolcachev2 "github.com/taubyte/tau/pkg/proto/gen/tau/protocolcache/v2"
+	cmv1 "github.com/taubyte/tau/pkg/proto/gen/tau/cm/v1"
+	"github.com/taubyte/tau/pkg/proto/gen/tau/cm/v1/cmv1connect"
+	protocolcachev1 "github.com/taubyte/tau/pkg/proto/gen/tau/protocolcache/v1"
 	"github.com/taubyte/tau/pkg/protocolcache"
 )
 
@@ -29,8 +29,8 @@ func (s *Store) mount() http.Handler {
 
 // handle mounts the certificate and domain services on mux.
 func (s *Store) handle(mux *http.ServeMux) {
-	mux.Handle(cmv2connect.NewCertificateServiceHandler(handler{s}, codec.Option()))
-	mux.Handle(cmv2connect.NewDomainServiceHandler(handler{s}, codec.Option()))
+	mux.Handle(cmv1connect.NewCertificateServiceHandler(handler{s}, codec.Option()))
+	mux.Handle(cmv1connect.NewDomainServiceHandler(handler{s}, codec.Option()))
 }
 
 // handler is the generated surface. Its unary methods have the generated client's
@@ -38,12 +38,12 @@ func (s *Store) handle(mux *http.ServeMux) {
 type handler struct{ s *Store }
 
 var (
-	_ cmv2connect.CertificateServiceHandler = handler{}
-	_ cmv2connect.DomainServiceHandler      = handler{}
-	_ cmv2connect.DomainServiceClient       = handler{}
+	_ cmv1connect.CertificateServiceHandler = handler{}
+	_ cmv1connect.DomainServiceHandler      = handler{}
+	_ cmv1connect.DomainServiceClient       = handler{}
 )
 
-func (h handler) Certificate(ctx context.Context, req *connect.Request[cmv2.CertificateRequest]) (*connect.Response[cmv2.Issued], error) {
+func (h handler) Certificate(ctx context.Context, req *connect.Request[cmv1.CertificateRequest]) (*connect.Response[cmv1.Issued], error) {
 	k, err := h.s.newest(ctx, normal(req.Msg.GetName()))
 	if err != nil {
 		return nil, wire(err)
@@ -54,7 +54,7 @@ func (h handler) Certificate(ctx context.Context, req *connect.Request[cmv2.Cert
 // Obtain hands the caller name's newest issuance with its key, ordering one when it
 // must. Sent with a session and an entry, the answer is bound to the name's
 // issuances: a reader caching it is told of a newer one once its key is kept.
-func (h handler) Obtain(ctx context.Context, req *connect.Request[cmv2.ObtainRequest]) (*connect.Response[cmv2.Obtained], error) {
+func (h handler) Obtain(ctx context.Context, req *connect.Request[cmv1.ObtainRequest]) (*connect.Response[cmv1.Obtained], error) {
 	name, owner, err := h.s.served(req.Msg)
 	if err != nil {
 		return nil, wire(err)
@@ -70,25 +70,25 @@ func (h handler) Obtain(ctx context.Context, req *connect.Request[cmv2.ObtainReq
 	if err != nil {
 		return nil, wire(err)
 	}
-	res := connect.NewResponse(&cmv2.Obtained{Chain: k.record.GetChain(), Key: key, NotAfter: k.leaf.NotAfter.Unix(), Issuance: k.record.GetKey().GetName()})
+	res := connect.NewResponse(&cmv1.Obtained{Chain: k.record.GetChain(), Key: key, NotAfter: k.leaf.NotAfter.Unix(), Issuance: k.record.GetKey().GetName()})
 	return protocolcache.MarkedResponse(res, bound), nil
 }
 
-func (h handler) Thumbprint(ctx context.Context, _ *connect.Request[cmv2.Empty]) (*connect.Response[cmv2.AccountThumbprint], error) {
+func (h handler) Thumbprint(ctx context.Context, _ *connect.Request[cmv1.Empty]) (*connect.Response[cmv1.AccountThumbprint], error) {
 	t, err := h.s.thumbprint(ctx)
 	if err != nil {
 		return nil, wire(err)
 	}
-	return connect.NewResponse(&cmv2.AccountThumbprint{Value: t}), nil
+	return connect.NewResponse(&cmv1.AccountThumbprint{Value: t}), nil
 }
 
 // Watch is a reader's session over the certificates it caches.
-func (h handler) Watch(ctx context.Context, _ *connect.Request[protocolcachev2.WatchRequest], stream *connect.ServerStream[protocolcachev2.WatchEvent]) error {
+func (h handler) Watch(ctx context.Context, _ *connect.Request[protocolcachev1.WatchRequest], stream *connect.ServerStream[protocolcachev1.WatchEvent]) error {
 	return h.s.watches.Watch(ctx, stream)
 }
 
 // Forget releases entries a reader no longer caches.
-func (h handler) Forget(_ context.Context, req *connect.Request[protocolcachev2.ForgetRequest]) (*connect.Response[protocolcachev2.ForgetResponse], error) {
+func (h handler) Forget(_ context.Context, req *connect.Request[protocolcachev1.ForgetRequest]) (*connect.Response[protocolcachev1.ForgetResponse], error) {
 	return connect.NewResponse(h.s.watches.Forget(req.Msg)), nil
 }
 

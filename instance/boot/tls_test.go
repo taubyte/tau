@@ -21,10 +21,10 @@ import (
 
 	"github.com/taubyte/tau/instance"
 	"github.com/taubyte/tau/pkg/certificate"
-	"github.com/taubyte/tau/pkg/register"
 	"github.com/taubyte/tau/pkg/specs"
 	schema "github.com/taubyte/tau/pkg/tcc/taubyte/v2/schema"
 	"github.com/taubyte/tau/services/gateway"
+	"github.com/taubyte/tau/services/manifests"
 )
 
 // A real handshake against the node's listener: the wildcard answers a generated
@@ -95,7 +95,7 @@ func TestTheNodeTerminatesAGeneratedNameWithTheCloudsWildcard(t *testing.T) {
 
 	f := admit(t, File{
 		Node: instance.Config{
-			Services:  []string{instance.Register, instance.Stats, instance.Gateway},
+			Services:  []string{instance.Manifests, instance.Stats, instance.Gateway},
 			CloudFqdn: cloud,
 			Sections:  map[string]any{instance.Gateway: gateway.Config{Wildcard: wildcard}},
 		},
@@ -110,7 +110,7 @@ func TestTheNodeTerminatesAGeneratedNameWithTheCloudsWildcard(t *testing.T) {
 	require.NotEmpty(t, running.Address(), "the clear listener is still bound")
 	require.NotEmpty(t, running.SecureAddress())
 
-	_, err = running.Register().Local().Publish(t.Context(), register.Publication{
+	_, err = running.Manifests().Local().Publish(t.Context(), manifests.Publication{
 		Project: "shop", Environment: "prod", Revision: 1, Compiled: compiled, Hosts: hosts,
 	})
 	require.NoError(t, err)
@@ -144,7 +144,7 @@ func TestTheHTTPSAddressIsInTheFile(t *testing.T) {
 
 func TestAnHTTPSAddressAlreadyTakenIsAnError(t *testing.T) {
 	first, err := Start(t.Context(), admit(t, File{
-		Node:   instance.Config{Services: []string{instance.Register, instance.Stats, instance.Gateway}},
+		Node:   instance.Config{Services: []string{instance.Manifests, instance.Stats, instance.Gateway}},
 		Root:   t.TempDir(),
 		Listen: []string{"/ip4/127.0.0.1/tcp/0"},
 		HTTPS:  "127.0.0.1:0",
@@ -154,7 +154,7 @@ func TestAnHTTPSAddressAlreadyTakenIsAnError(t *testing.T) {
 	require.Empty(t, first.Address(), "no clear listener was asked for")
 
 	_, err = Start(t.Context(), admit(t, File{
-		Node:   instance.Config{Services: []string{instance.Register, instance.Stats, instance.Gateway}},
+		Node:   instance.Config{Services: []string{instance.Manifests, instance.Stats, instance.Gateway}},
 		Root:   t.TempDir(),
 		Listen: []string{"/ip4/127.0.0.1/tcp/0"},
 		HTTPS:  first.SecureAddress(),

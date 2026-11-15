@@ -13,7 +13,7 @@ import (
 	"github.com/libp2p/go-libp2p/core/protocol"
 	"google.golang.org/protobuf/encoding/protodelim"
 
-	workerv2 "github.com/taubyte/tau/pkg/proto/gen/tau/worker/v2"
+	workerv1 "github.com/taubyte/tau/pkg/proto/gen/tau/worker/v1"
 	"github.com/taubyte/tau/pkg/specs"
 	"github.com/taubyte/tau/pkg/splice"
 )
@@ -75,7 +75,7 @@ func (s *Service) serveStreams(ctx context.Context) error {
 func (s *Service) carry(ctx context.Context, from net.Conn) {
 	defer from.Close()
 
-	var open workerv2.Open
+	var open workerv1.Open
 	if err := protodelim.UnmarshalFrom(newByteReader(from), &open); err != nil {
 		// Nothing is answered to a caller not speaking this protocol.
 		return
@@ -100,7 +100,7 @@ func (s *Service) carry(ctx context.Context, from net.Conn) {
 	}
 	defer to.Close()
 
-	if err := answer(from, &workerv2.Opened{Ok: true}); err != nil {
+	if err := answer(from, &workerv1.Opened{Ok: true}); err != nil {
 		return
 	}
 	splice.Both(from, to)
@@ -108,10 +108,10 @@ func (s *Service) carry(ctx context.Context, from net.Conn) {
 
 // refuse answers with why, and says whether another node is worth trying.
 func refuse(to net.Conn, why string, retry bool) {
-	answer(to, &workerv2.Opened{Error: why, Unreachable: retry})
+	answer(to, &workerv1.Opened{Error: why, Unreachable: retry})
 }
 
-func answer(to net.Conn, msg *workerv2.Opened) error {
+func answer(to net.Conn, msg *workerv1.Opened) error {
 	_, err := protodelim.MarshalTo(to, msg)
 	return err
 }
@@ -151,8 +151,8 @@ func DialWorkload(ctx context.Context, h host.Host, at libp2ppeer.ID, t specs.Ad
 		return nil, fmt.Errorf("worker: dialling %s: %w", at, err)
 	}
 
-	if _, err := protodelim.MarshalTo(conn, &workerv2.Open{
-		Target: &workerv2.Target{
+	if _, err := protodelim.MarshalTo(conn, &workerv1.Open{
+		Target: &workerv1.Target{
 			Project: t.Project, Environment: t.Environment,
 			Scope: t.Scope, Kind: t.Kind, Name: t.Name,
 		},
@@ -162,7 +162,7 @@ func DialWorkload(ctx context.Context, h host.Host, at libp2ppeer.ID, t specs.Ad
 		return nil, fmt.Errorf("worker: opening %s/%s: %w", t.Kind, t.Name, err)
 	}
 
-	var opened workerv2.Opened
+	var opened workerv1.Opened
 	if err := protodelim.UnmarshalFrom(newByteReader(conn), &opened); err != nil {
 		conn.Close()
 		return nil, fmt.Errorf("worker: opening %s/%s: %w", t.Kind, t.Name, err)

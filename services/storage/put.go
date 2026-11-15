@@ -12,7 +12,7 @@ import (
 	"github.com/ipfs/go-cid"
 	libp2ppeer "github.com/libp2p/go-libp2p/core/peer"
 
-	storagev2 "github.com/taubyte/tau/pkg/proto/gen/tau/storage/v2"
+	storagev1 "github.com/taubyte/tau/pkg/proto/gen/tau/storage/v1"
 )
 
 // A write is acknowledged once K of the nodes placement names hold it, and only then
@@ -242,7 +242,7 @@ func (s *server) askHold(ctx context.Context, holder string, root cid.Cid, a Add
 	if err != nil {
 		return err
 	}
-	_, err = svc.Hold(ctx, connect.NewRequest(&storagev2.HoldRequest{
+	_, err = svc.Hold(ctx, connect.NewRequest(&storagev1.HoldRequest{
 		RootCid: root.String(), From: s.self, At: wireAddress(a), Name: []byte(name), Stamp: stamp,
 	}))
 	return err
@@ -253,7 +253,7 @@ func (s *server) askAppend(ctx context.Context, holder string, a Address, name s
 	if err != nil {
 		return err
 	}
-	_, err = svc.Append(ctx, connect.NewRequest(&storagev2.AppendRequest{
+	_, err = svc.Append(ctx, connect.NewRequest(&storagev1.AppendRequest{
 		At: wireAddress(a), Name: []byte(name), Stamp: stamp, Record: wireRecord(rec),
 	}))
 	return err

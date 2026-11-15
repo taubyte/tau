@@ -97,8 +97,8 @@ func TestTheSharedPackageImportsOnlyTheProtocols(t *testing.T) {
 	require.ElementsMatch(t, []string{
 		"github.com/libp2p/go-libp2p/core/protocol",
 		"github.com/taubyte/tau/p2p/rpc",
-		"github.com/taubyte/tau/pkg/proto/gen/tau/plm/v2/plmv2connect",
-		"github.com/taubyte/tau/pkg/proto/gen/tau/builder/v2/builderv2connect",
+		"github.com/taubyte/tau/pkg/proto/gen/tau/plm/v1/plmv1connect",
+		"github.com/taubyte/tau/pkg/proto/gen/tau/builder/v1/builderv1connect",
 	}, got)
 }
 

@@ -10,7 +10,7 @@ import (
 	pb "go.etcd.io/raft/v3/raftpb"
 	"google.golang.org/protobuf/proto"
 
-	raftv2 "github.com/taubyte/tau/pkg/proto/gen/tau/raft/v2"
+	raftv1 "github.com/taubyte/tau/pkg/proto/gen/tau/raft/v1"
 )
 
 func etcdEntries(term uint64, from, to uint64) []*pb.Entry {
@@ -105,9 +105,9 @@ func TestASnapshotHoldsDataUnlessItSaysItHoldsOnlyMembership(t *testing.T) {
 		saved(t, l, &pb.Snapshot{Data: data, Metadata: &pb.SnapshotMetadata{Index: proto.Uint64(4), Term: proto.Uint64(1), ConfState: cs}}, nil, entries)
 		return l
 	}
-	only, err := proto.Marshal(&raftv2.SnapshotData{MembershipOnly: true})
+	only, err := proto.Marshal(&raftv1.SnapshotData{MembershipOnly: true})
 	require.NoError(t, err)
-	unsaid, err := proto.Marshal(&raftv2.SnapshotData{Machine: []byte("state")})
+	unsaid, err := proto.Marshal(&raftv1.SnapshotData{Machine: []byte("state")})
 	require.NoError(t, err)
 
 	require.True(t, given(only).holdsNoData(), "a snapshot of membership alone holds data")

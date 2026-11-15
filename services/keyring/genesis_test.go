@@ -13,7 +13,7 @@ import (
 	"github.com/taubyte/tau/p2p/peer/peertest"
 	"github.com/taubyte/tau/p2p/rpc"
 	"github.com/taubyte/tau/pkg/genesis"
-	keyringv2 "github.com/taubyte/tau/pkg/proto/gen/tau/keyring/v2"
+	keyringv1 "github.com/taubyte/tau/pkg/proto/gen/tau/keyring/v1"
 	"github.com/taubyte/tau/pkg/secrets/tdh"
 )
 
@@ -53,7 +53,7 @@ func TestOneNodesGenesisPartialOpensAKeyEncryptedToTheGenesisRing(t *testing.T) 
 	srv := idle(t, broken{})
 	ctx := t.Context()
 	k := ref("signing")
-	_, err := srv.genesisPartial(&keyringv2.GenesisRequest{Ref: k, Ring: "genesis-0", R: []byte{1}})
+	_, err := srv.genesisPartial(&keyringv1.GenesisRequest{Ref: k, Ring: "genesis-0", R: []byte{1}})
 	require.ErrorIs(t, err, ErrNotFound, "a node holding no genesis ring answered for one")
 
 	require.NoError(t, srv.keepGenesis(ctx, newGenesis(t)))
@@ -66,19 +66,19 @@ func TestOneNodesGenesisPartialOpensAKeyEncryptedToTheGenesisRing(t *testing.T) 
 	w, err := tdh.Wrap(public, key, aad(k, ring.GetId()))
 	require.NoError(t, err)
 
-	res, err := srv.Client().GenesisPartial(ctx, connect.NewRequest(&keyringv2.GenesisRequest{Ref: k, Ring: ring.GetId(), R: w.R}))
+	res, err := srv.Client().GenesisPartial(ctx, connect.NewRequest(&keyringv1.GenesisRequest{Ref: k, Ring: ring.GetId(), R: w.R}))
 	require.NoError(t, err)
 	got, err := tdh.Unwrap(w, public, []*tdh.Partial{{ID: res.Msg.GetId(), D: res.Msg.GetD()}}, 1, aad(k, ring.GetId()))
 	require.NoError(t, err)
 	assert.Equal(t, key, got)
 
-	_, err = srv.Client().GenesisPartial(ctx, connect.NewRequest(&keyringv2.GenesisRequest{Ref: k, Ring: "genesis-other", R: w.R}))
+	_, err = srv.Client().GenesisPartial(ctx, connect.NewRequest(&keyringv1.GenesisRequest{Ref: k, Ring: "genesis-other", R: w.R}))
 	assert.Equal(t, connect.CodeNotFound, connect.CodeOf(err))
-	_, err = srv.genesisPartial(&keyringv2.GenesisRequest{Ref: &keyringv2.KeyRef{}, Ring: ring.GetId(), R: w.R})
+	_, err = srv.genesisPartial(&keyringv1.GenesisRequest{Ref: &keyringv1.KeyRef{}, Ring: ring.GetId(), R: w.R})
 	require.ErrorIs(t, err, ErrInvalidRef)
-	_, err = srv.genesisPartial(&keyringv2.GenesisRequest{Ref: k, Ring: ring.GetId()})
+	_, err = srv.genesisPartial(&keyringv1.GenesisRequest{Ref: k, Ring: ring.GetId()})
 	require.ErrorIs(t, err, ErrInvalidRef)
-	_, err = srv.genesisPartial(&keyringv2.GenesisRequest{Ref: k, Ring: ring.GetId(), R: []byte("not a point")})
+	_, err = srv.genesisPartial(&keyringv1.GenesisRequest{Ref: k, Ring: ring.GetId(), R: []byte("not a point")})
 	require.Error(t, err)
 }
 

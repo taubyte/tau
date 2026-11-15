@@ -11,9 +11,9 @@ import (
 
 	"github.com/taubyte/tau/pkg/invoke"
 	"github.com/taubyte/tau/pkg/invoke/wasm"
-	"github.com/taubyte/tau/pkg/register"
 	"github.com/taubyte/tau/pkg/specs"
 	schema "github.com/taubyte/tau/pkg/tcc/taubyte/v2/schema"
+	"github.com/taubyte/tau/services/manifests"
 )
 
 //	(project, environment)            -> what it runs   [projects.Cache]
@@ -59,7 +59,7 @@ type Secrets interface {
 // resource: `execution/memory` and `execution/timeout` are PerEnv.
 // specOf is everything in t's spec but its artifact, a function of the compiled
 // project alone (resolved.go), and the package the artifact is asked about.
-func specOf(t Target, home []string, p register.Pointer, proj *specs.Project, r specs.Resource, resourceID string) (resolvedSpec, error) {
+func specOf(t Target, home []string, p manifests.Pointer, proj *specs.Project, r specs.Resource, resourceID string) (resolvedSpec, error) {
 	// A kind this service answers itself has no runtime or artifact; asking for them
 	// would refuse it before Invoke's own branch.
 	workload := specs.ReadWorkloadBlock(r)
@@ -295,7 +295,7 @@ const (
 )
 
 // servedBy fills in where a `dial` on a channel lands, resolving the serving name
-// here so no backing needs the register on the request path. The scope is the chain
+// here so no backing needs manifests on the request path. The scope is the chain
 // specs.ScopeOf produces. A name resolving to nothing refuses only this grant (Ref()
 // catches it at compile for tcc output).
 func servedBy(proj *specs.Project, t Target, channel specs.Resource, id string, grant *invoke.Grant) {
@@ -990,7 +990,7 @@ func (s *Service) Resolve(ctx context.Context, t Target) (invoke.Spec, error) {
 		return invoke.Spec{}, ErrNoTarget
 	}
 
-	deployment := register.Deployment{Project: t.Project, Environment: t.Environment}
+	deployment := manifests.Deployment{Project: t.Project, Environment: t.Environment}
 	proj, pointer, err := s.projects.At(ctx, deployment)
 	if err != nil {
 		return invoke.Spec{}, err

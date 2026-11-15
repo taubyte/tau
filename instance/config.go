@@ -31,9 +31,9 @@ import (
 // misspelled service that starts nothing is a node that looks healthy and
 // answers nothing.
 const (
-	Register = "register"
-	Stats    = "stats"
-	Auth     = "auth"
+	Manifests = "manifests"
+	Stats     = "stats"
+	Auth      = "auth"
 
 	// Proxy accepts connections for a project's proxies. See services/proxy.
 	Proxy = proxy.Name

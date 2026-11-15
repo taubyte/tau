@@ -5,7 +5,7 @@ import (
 
 	"connectrpc.com/connect"
 
-	workerv2 "github.com/taubyte/tau/pkg/proto/gen/tau/worker/v2"
+	workerv1 "github.com/taubyte/tau/pkg/proto/gen/tau/worker/v1"
 )
 
 func BenchmarkResolve(b *testing.B) {
@@ -30,7 +30,7 @@ func BenchmarkResolve(b *testing.B) {
 
 func BenchmarkInvokeOverRPC(b *testing.B) {
 	h := newHarness(b)
-	req := &workerv2.InvokeRequest{Target: target("service", "api"), Method: "GET", Path: "/orders"}
+	req := &workerv1.InvokeRequest{Target: target("service", "api"), Method: "GET", Path: "/orders"}
 	if _, err := h.Client.Invoke(b.Context(), connect.NewRequest(req)); err != nil {
 		b.Fatal(err)
 	}

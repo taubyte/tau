@@ -23,8 +23,8 @@ import (
 	"github.com/taubyte/tau/services/cm"
 	databaseService "github.com/taubyte/tau/services/database"
 	gateway "github.com/taubyte/tau/services/gateway"
+	"github.com/taubyte/tau/services/manifests"
 	primitivesService "github.com/taubyte/tau/services/primitives"
-	registerService "github.com/taubyte/tau/services/register"
 	statsService "github.com/taubyte/tau/services/stats"
 	vaultService "github.com/taubyte/tau/services/vault"
 	"github.com/taubyte/tau/services/worker"
@@ -50,7 +50,7 @@ type Instance struct {
 	running   []service.Running
 
 	stats      statsService.Service
-	register   registerService.Service
+	register   manifests.Service
 	database   databaseService.Service
 	primitives primitivesService.Service
 
@@ -114,7 +114,7 @@ func New(p peer.Node, cfg Config, opts ...Option) (*Instance, error) {
 			if d, ok := s.(statsService.Service); ok {
 				n.stats = d
 			}
-			if r, ok := s.(registerService.Service); ok {
+			if r, ok := s.(manifests.Service); ok {
 				n.register = r
 			}
 			if p, ok := s.(primitivesService.Service); ok {
@@ -300,8 +300,8 @@ func (n *Instance) BusTopic(handle string) string {
 // Services is what this node runs, for an operator asking.
 func (n *Instance) Services() []string { return append([]string(nil), n.cfg.Services...) }
 
-// Register is this node's register, or nil.
-func (n *Instance) Register() registerService.Service { return n.register }
+// Manifests is this node's manifests, or nil.
+func (n *Instance) Manifests() manifests.Service { return n.register }
 
 // Worker is this node's worker once started, or nil.
 func (n *Instance) Worker() *worker.Service {

@@ -9,11 +9,11 @@ import (
 	"connectrpc.com/connect"
 
 	"github.com/taubyte/tau/pkg/proto/codec"
-	dreamv2 "github.com/taubyte/tau/pkg/proto/gen/tau/dream/v2"
-	"github.com/taubyte/tau/pkg/proto/gen/tau/dream/v2/dreamv2connect"
+	dreamv1 "github.com/taubyte/tau/pkg/proto/gen/tau/dream/v1"
+	"github.com/taubyte/tau/pkg/proto/gen/tau/dream/v1/dreamv1connect"
 )
 
-// rpc.go is DreamService (pkg/proto/tau/dream/v2): the cloud's Go methods, for a
+// rpc.go is DreamService (pkg/proto/tau/dream/v1): the cloud's Go methods, for a
 // tool outside its process.
 
 // served is the DreamService a cloud answers on, closed with it.
@@ -29,7 +29,7 @@ func (u *Cloud) serve(addr string) error {
 		return err
 	}
 	mux := http.NewServeMux()
-	mux.Handle(dreamv2connect.NewDreamServiceHandler(handler{u}, codec.Option()))
+	mux.Handle(dreamv1connect.NewDreamServiceHandler(handler{u}, codec.Option()))
 	s := &served{listener: l, server: &http.Server{Handler: mux}}
 	go s.server.Serve(l)
 	u.rpc = s
@@ -49,41 +49,41 @@ func (u *Cloud) Addr() net.Addr {
 
 type handler struct{ u *Cloud }
 
-var _ dreamv2connect.DreamServiceHandler = handler{}
+var _ dreamv1connect.DreamServiceHandler = handler{}
 
-func (h handler) Commit(_ context.Context, req *connect.Request[dreamv2.CommitRequest]) (*connect.Response[dreamv2.Push], error) {
+func (h handler) Commit(_ context.Context, req *connect.Request[dreamv1.CommitRequest]) (*connect.Response[dreamv1.Push], error) {
 	m := req.Msg
 	commit, err := h.u.Commit(m.GetRepository(), m.GetBranch(), m.GetDir())
 	if err != nil {
 		return nil, refused(err)
 	}
-	return connect.NewResponse(&dreamv2.Push{Repository: m.GetRepository(), Ref: "refs/heads/" + m.GetBranch(), Commit: commit}), nil
+	return connect.NewResponse(&dreamv1.Push{Repository: m.GetRepository(), Ref: "refs/heads/" + m.GetBranch(), Commit: commit}), nil
 }
 
-func (h handler) Upload(_ context.Context, req *connect.Request[dreamv2.UploadRequest]) (*connect.Response[dreamv2.Push], error) {
+func (h handler) Upload(_ context.Context, req *connect.Request[dreamv1.UploadRequest]) (*connect.Response[dreamv1.Push], error) {
 	m := req.Msg
 	p, err := h.u.Upload(m.GetRepository(), m.GetBranch(), m.GetDir(), m.GetBuilt())
 	if err != nil {
 		return nil, refused(err)
 	}
-	return connect.NewResponse(&dreamv2.Push{Repository: p.Repository, Ref: p.Ref, Commit: p.Commit}), nil
+	return connect.NewResponse(&dreamv1.Push{Repository: p.Repository, Ref: p.Ref, Commit: p.Commit}), nil
 }
 
-func (h handler) Link(ctx context.Context, req *connect.Request[dreamv2.LinkRequest]) (*connect.Response[dreamv2.Linked], error) {
+func (h handler) Link(ctx context.Context, req *connect.Request[dreamv1.LinkRequest]) (*connect.Response[dreamv1.Linked], error) {
 	m := req.Msg
 	if err := h.u.Link(ctx, m.GetProject(), m.GetConfig(), m.GetCode()...); err != nil {
 		return nil, refused(err)
 	}
-	return connect.NewResponse(&dreamv2.Linked{}), nil
+	return connect.NewResponse(&dreamv1.Linked{}), nil
 }
 
-func (h handler) Build(ctx context.Context, req *connect.Request[dreamv2.Push]) (*connect.Response[dreamv2.Outcome], error) {
+func (h handler) Build(ctx context.Context, req *connect.Request[dreamv1.Push]) (*connect.Response[dreamv1.Outcome], error) {
 	m := req.Msg
 	out, err := h.u.Build(ctx, Push{Repository: m.GetRepository(), Ref: m.GetRef(), Commit: m.GetCommit()})
 	if err != nil {
 		return nil, refused(err)
 	}
-	return connect.NewResponse(&dreamv2.Outcome{Plan: out.Plan, Environments: out.Environments}), nil
+	return connect.NewResponse(&dreamv1.Outcome{Plan: out.Plan, Environments: out.Environments}), nil
 }
 
 // refused keeps a code the cloud's services said, and is a request the cloud

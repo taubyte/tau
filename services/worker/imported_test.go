@@ -19,11 +19,11 @@ import (
 	"github.com/taubyte/tau/pkg/importer/lambda"
 	"github.com/taubyte/tau/pkg/importer/vercel"
 	"github.com/taubyte/tau/pkg/invoke"
-	"github.com/taubyte/tau/pkg/register"
 	schema "github.com/taubyte/tau/pkg/tcc/taubyte/v2/schema"
+	"github.com/taubyte/tau/services/manifests"
 )
 
-// A foreign descriptor through an importer, tcc and the register, out as something
+// A foreign descriptor through an importer, tcc and manifests, out as something
 // this cloud can start: the resolved spec carries a runtime, an artifact and the
 // numbers a tier needs. It lives here because a package must not import a service.
 
@@ -92,7 +92,7 @@ var filled = map[string]any{
 // imported runs one importer's output to a published project, filling in exactly
 // what the import said it could not. If it still does not compile, the to-do list
 // was incomplete.
-func imported(t *testing.T, results ...importer.Result) *register.Register {
+func imported(t *testing.T, results ...importer.Result) *manifests.State {
 	t.Helper()
 
 	fs := afero.NewMemMapFs()
@@ -127,11 +127,11 @@ func imported(t *testing.T, results ...importer.Result) *register.Register {
 	raw, err := json.Marshal(obj.Flat())
 	require.NoError(t, err)
 
-	store := register.NewMemStore()
-	reg, err := register.New(register.WithStore(store))
+	store := manifests.NewMemStore()
+	reg, err := manifests.NewState(manifests.WithStore(store))
 	require.NoError(t, err)
 
-	_, err = reg.Publish(t.Context(), register.Publication{
+	_, err = reg.Publish(t.Context(), manifests.Publication{
 		Project: "shop", Environment: "prod", Revision: 1, Compiled: raw,
 	})
 	require.NoError(t, err)
@@ -140,13 +140,13 @@ func imported(t *testing.T, results ...importer.Result) *register.Register {
 
 // runnable resolves every workload an imported project declares and says what
 // this cloud would do with it.
-func runnable(t *testing.T, reg *register.Register) map[string]invoke.Spec {
+func runnable(t *testing.T, reg *manifests.State) map[string]invoke.Spec {
 	t.Helper()
 
 	h := build(t, Config{}, resolvers()...)
-	h.Register.Register = reg
+	h.Manifests.State = reg
 
-	proj, _, err := h.Worker.projects.At(t.Context(), register.Deployment{Project: "shop", Environment: "prod"})
+	proj, _, err := h.Worker.projects.At(t.Context(), manifests.Deployment{Project: "shop", Environment: "prod"})
 	require.NoError(t, err)
 
 	out := map[string]invoke.Spec{}

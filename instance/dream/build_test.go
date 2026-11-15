@@ -18,9 +18,9 @@ import (
 	"github.com/taubyte/tau/instance"
 	nodeDream "github.com/taubyte/tau/instance/dream"
 	"github.com/taubyte/tau/pkg/proto/codec"
-	dreamv2 "github.com/taubyte/tau/pkg/proto/gen/tau/dream/v2"
-	"github.com/taubyte/tau/pkg/proto/gen/tau/dream/v2/dreamv2connect"
-	plmv2 "github.com/taubyte/tau/pkg/proto/gen/tau/plm/v2"
+	dreamv1 "github.com/taubyte/tau/pkg/proto/gen/tau/dream/v1"
+	"github.com/taubyte/tau/pkg/proto/gen/tau/dream/v1/dreamv1connect"
+	plmv1 "github.com/taubyte/tau/pkg/proto/gen/tau/plm/v1"
 	storageService "github.com/taubyte/tau/services/storage"
 )
 
@@ -28,13 +28,13 @@ import (
 const placementID = "QmPigwAetxyyVvHj453JLsLhrWNGV4mW9ZG9yvjd7kUmMk"
 
 // A PUSH IS BUILT THROUGH PLM, which hands it to a builder wherever one runs; either
-// way it ends deployed in the register, cloned from a folder that is never written.
+// way it ends deployed in manifests, cloned from a folder that is never written.
 func TestAPushIsBuiltWhereTheCloudBuilds(t *testing.T) {
-	shared := []string{instance.Stats, instance.Register, instance.Auth, storageService.Descriptor.Name}
+	shared := []string{instance.Stats, instance.Manifests, instance.Auth, storageService.Descriptor.Name}
 	for name, cfg := range map[string]nodeDream.Config{
 		// No exclusion: one node runs plm and the builder it hands runs to.
 		"plm and a builder on one node": {Services: append([]string{instance.PLM, instance.Builder}, shared...)},
-		// The register and storage on the plm node alone, so the one the builder
+		// Manifests and storage on the plm node alone, so the one the builder
 		// publishes to is the one read.
 		"through the plm node": {Copies: 2, Configure: func(index int, c *instance.Config) {
 			c.Services = []string{instance.Builder, instance.Stats}
@@ -63,12 +63,12 @@ func TestAPushIsBuiltWhereTheCloudBuilds(t *testing.T) {
 
 			out, err := u.Build(ctx, nodeDream.Push{Repository: repository, Ref: "refs/heads/main", Commit: commit})
 			require.NoError(t, err)
-			require.Equal(t, plmv2.JobStatus_JobStatusSuccess, out.Plan.GetStatus(), "%s", out.Plan.GetReason())
+			require.Equal(t, plmv1.JobStatus_JobStatusSuccess, out.Plan.GetStatus(), "%s", out.Plan.GetReason())
 			require.Len(t, out.Environments, 1)
-			require.Equal(t, plmv2.JobStatus_JobStatusSuccess, out.Environments[0].GetStatus(), "%s", out.Environments[0].GetReason())
+			require.Equal(t, plmv1.JobStatus_JobStatusSuccess, out.Environments[0].GetStatus(), "%s", out.Environments[0].GetReason())
 			require.Equal(t, "prod", out.Environments[0].GetEnvironment())
 
-			_, err = nodeOf(t, u, u.Pids()[0]).Register().Local().Resolve(ctx, placementID, "prod")
+			_, err = nodeOf(t, u, u.Pids()[0]).Manifests().Local().Resolve(ctx, placementID, "prod")
 			require.NoError(t, err, "what it built is what the register serves")
 		})
 	}
@@ -76,7 +76,7 @@ func TestAPushIsBuiltWhereTheCloudBuilds(t *testing.T) {
 
 func TestAPushOfWhatTheMirrorDoesNotHoldFails(t *testing.T) {
 	ctx := t.Context()
-	u, err := nodeDream.Start(ctx, t.Name(), nodeDream.Config{Services: []string{instance.PLM, instance.Builder, instance.Stats, instance.Register, instance.Auth, storageService.Descriptor.Name}})
+	u, err := nodeDream.Start(ctx, t.Name(), nodeDream.Config{Services: []string{instance.PLM, instance.Builder, instance.Stats, instance.Manifests, instance.Auth, storageService.Descriptor.Name}})
 	require.NoError(t, err)
 	t.Cleanup(u.Close)
 
@@ -87,7 +87,7 @@ func TestAPushOfWhatTheMirrorDoesNotHoldFails(t *testing.T) {
 
 	out, err := u.Build(ctx, nodeDream.Push{Repository: repository, Ref: "refs/heads/main", Commit: "1111111111111111111111111111111111111111"})
 	require.NoError(t, err)
-	require.Equal(t, plmv2.JobStatus_JobStatusFailed, out.Plan.GetStatus())
+	require.Equal(t, plmv1.JobStatus_JobStatusFailed, out.Plan.GetStatus())
 	require.Contains(t, out.Plan.GetReason(), "does not hold")
 	require.Empty(t, out.Environments)
 }
@@ -98,7 +98,7 @@ func TestAPushOfWhatTheMirrorDoesNotHoldFails(t *testing.T) {
 func TestAnUploadedBuildIsWhatTheFunctionRuns(t *testing.T) {
 	ctx := t.Context()
 	u, err := nodeDream.Start(ctx, t.Name(), nodeDream.Config{Services: []string{
-		instance.PLM, instance.Builder, instance.Register, instance.Auth, instance.Worker, instance.Stats, instance.Gateway,
+		instance.PLM, instance.Builder, instance.Manifests, instance.Auth, instance.Worker, instance.Stats, instance.Gateway,
 		instance.Database, instance.Primitives, storageService.Descriptor.Name,
 	}})
 	require.NoError(t, err)
@@ -112,9 +112,9 @@ func TestAnUploadedBuildIsWhatTheFunctionRuns(t *testing.T) {
 	require.NoError(t, u.Link(ctx, "QmTz6X9hTn18fpKxrnbE3BvmkZHy3r1mRyHzfXK3gVZLxR", repository))
 	out, err := u.Build(ctx, push)
 	require.NoError(t, err)
-	require.Equal(t, plmv2.JobStatus_JobStatusSuccess, out.Plan.GetStatus(), "%s", out.Plan.GetReason())
+	require.Equal(t, plmv1.JobStatus_JobStatusSuccess, out.Plan.GetStatus(), "%s", out.Plan.GetReason())
 	require.Len(t, out.Environments, 1)
-	require.Equal(t, plmv2.JobStatus_JobStatusSuccess, out.Environments[0].GetStatus(), "%s", out.Environments[0].GetReason())
+	require.Equal(t, plmv1.JobStatus_JobStatusSuccess, out.Environments[0].GetStatus(), "%s", out.Environments[0].GetReason())
 
 	r := &running{node: nodeOf(t, u, u.Pids()[0]), host: "hello.example.com"}
 	got := r.ask(t, http.MethodGet, "/")
@@ -137,39 +137,39 @@ func TestAnUploadNamingAPackageTheTreeDoesNotBuildIsRefused(t *testing.T) {
 func TestACloudBuildsForAToolOverDreamService(t *testing.T) {
 	ctx := t.Context()
 	u, err := nodeDream.Start(ctx, t.Name(), nodeDream.Config{
-		Services:  []string{instance.PLM, instance.Builder, instance.Stats, instance.Register, instance.Auth, storageService.Descriptor.Name},
+		Services:  []string{instance.PLM, instance.Builder, instance.Stats, instance.Manifests, instance.Auth, storageService.Descriptor.Name},
 		Configure: func(_ int, c *instance.Config) { c.Region = "region-1" },
 		Listen:    "127.0.0.1:0",
 	})
 	require.NoError(t, err)
 	t.Cleanup(u.Close)
 	require.NotNil(t, u.Addr())
-	dream := dreamv2connect.NewDreamServiceClient(http.DefaultClient, "http://"+u.Addr().String(), codec.Option())
+	dream := dreamv1connect.NewDreamServiceClient(http.DefaultClient, "http://"+u.Addr().String(), codec.Option())
 
 	const repository = "github.com/acme/placement"
 	dir, err := filepath.Abs(projectDir("with/placement"))
 	require.NoError(t, err)
-	_, err = dream.Build(ctx, connect.NewRequest(&dreamv2.Push{Repository: repository, Ref: "refs/heads/main", Commit: "1111111111111111111111111111111111111111"}))
+	_, err = dream.Build(ctx, connect.NewRequest(&dreamv1.Push{Repository: repository, Ref: "refs/heads/main", Commit: "1111111111111111111111111111111111111111"}))
 	require.Equal(t, connect.CodeFailedPrecondition, connect.CodeOf(err), "a repository no project links is the build's own refusal: %v", err)
 	require.ErrorContains(t, err, "not registered with this cloud")
 
-	pushed, err := dream.Commit(ctx, connect.NewRequest(&dreamv2.CommitRequest{Repository: repository, Branch: "main", Dir: dir}))
+	pushed, err := dream.Commit(ctx, connect.NewRequest(&dreamv1.CommitRequest{Repository: repository, Branch: "main", Dir: dir}))
 	require.NoError(t, err)
-	_, err = dream.Link(ctx, connect.NewRequest(&dreamv2.LinkRequest{Project: placementID, Config: repository}))
+	_, err = dream.Link(ctx, connect.NewRequest(&dreamv1.LinkRequest{Project: placementID, Config: repository}))
 	require.NoError(t, err)
 	out, err := dream.Build(ctx, connect.NewRequest(pushed.Msg))
 	require.NoError(t, err)
-	require.Equal(t, plmv2.JobStatus_JobStatusSuccess, out.Msg.GetPlan().GetStatus(), "%s", out.Msg.GetPlan().GetReason())
+	require.Equal(t, plmv1.JobStatus_JobStatusSuccess, out.Msg.GetPlan().GetStatus(), "%s", out.Msg.GetPlan().GetReason())
 	require.Len(t, out.Msg.GetEnvironments(), 1)
 
-	_, err = dream.Upload(ctx, connect.NewRequest(&dreamv2.UploadRequest{Repository: repository, Branch: "main", Dir: dir, Built: map[string]string{"nobody": "x"}}))
+	_, err = dream.Upload(ctx, connect.NewRequest(&dreamv1.UploadRequest{Repository: repository, Branch: "main", Dir: dir, Built: map[string]string{"nobody": "x"}}))
 	require.Equal(t, connect.CodeFailedPrecondition, connect.CodeOf(err))
-	uploaded, err := dream.Upload(ctx, connect.NewRequest(&dreamv2.UploadRequest{Repository: repository, Branch: "main", Dir: dir}))
+	uploaded, err := dream.Upload(ctx, connect.NewRequest(&dreamv1.UploadRequest{Repository: repository, Branch: "main", Dir: dir}))
 	require.NoError(t, err)
 	require.Equal(t, "refs/heads/main", uploaded.Msg.GetRef())
-	_, err = dream.Commit(ctx, connect.NewRequest(&dreamv2.CommitRequest{Repository: "not a key", Branch: "main", Dir: dir}))
+	_, err = dream.Commit(ctx, connect.NewRequest(&dreamv1.CommitRequest{Repository: "not a key", Branch: "main", Dir: dir}))
 	require.Error(t, err)
-	_, err = dream.Link(ctx, connect.NewRequest(&dreamv2.LinkRequest{Project: placementID}))
+	_, err = dream.Link(ctx, connect.NewRequest(&dreamv1.LinkRequest{Project: placementID}))
 	require.Error(t, err, "a link names the repository it is")
 }
 
@@ -234,7 +234,7 @@ func TestACloudWithNothingThatBuildsSaysSo(t *testing.T) {
 }
 
 func TestACodeRepositoryNoProjectLinksIsNotUploaded(t *testing.T) {
-	u, err := nodeDream.Start(t.Context(), t.Name(), nodeDream.Config{Services: []string{instance.Stats, instance.Register, instance.Auth}})
+	u, err := nodeDream.Start(t.Context(), t.Name(), nodeDream.Config{Services: []string{instance.Stats, instance.Manifests, instance.Auth}})
 	require.NoError(t, err)
 	t.Cleanup(u.Close)
 	_, err = u.Upload("github.com/acme/code", "main", t.TempDir(), nil)
@@ -256,7 +256,7 @@ func TestAFolderHoldingALinkToNothingIsNotCommitted(t *testing.T) {
 }
 
 func TestABuildItsCallerGaveUpOnIsNotQueued(t *testing.T) {
-	u, err := nodeDream.Start(t.Context(), t.Name(), nodeDream.Config{Services: []string{instance.PLM, instance.Stats, instance.Register}})
+	u, err := nodeDream.Start(t.Context(), t.Name(), nodeDream.Config{Services: []string{instance.PLM, instance.Stats, instance.Manifests}})
 	require.NoError(t, err)
 	t.Cleanup(u.Close)
 	gone, cancel := context.WithCancel(t.Context())

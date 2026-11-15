@@ -9,25 +9,25 @@ import (
 	"connectrpc.com/connect"
 	"github.com/spf13/cobra"
 
-	authv2 "github.com/taubyte/tau/pkg/proto/gen/tau/auth/v2"
+	authv1 "github.com/taubyte/tau/pkg/proto/gen/tau/auth/v1"
 )
 
-func roleName(r authv2.Role) string {
+func roleName(r authv1.Role) string {
 	switch r {
-	case authv2.Role_ROLE_ADMIN:
+	case authv1.Role_ROLE_ADMIN:
 		return "admin"
-	case authv2.Role_ROLE_MEMBER:
+	case authv1.Role_ROLE_MEMBER:
 		return "member"
 	}
 	return ""
 }
 
-func parseRole(s string) (authv2.Role, error) {
+func parseRole(s string) (authv1.Role, error) {
 	switch s {
 	case "admin":
-		return authv2.Role_ROLE_ADMIN, nil
+		return authv1.Role_ROLE_ADMIN, nil
 	case "member", "":
-		return authv2.Role_ROLE_MEMBER, nil
+		return authv1.Role_ROLE_MEMBER, nil
 	}
 	return 0, fmt.Errorf("a role is admin or member, not %q", s)
 }
@@ -42,7 +42,7 @@ type userJSON struct {
 	Links    []string `json:"links,omitempty"`
 }
 
-func userOut(u *authv2.User) userJSON {
+func userOut(u *authv1.User) userJSON {
 	j := userJSON{ID: u.GetId(), Name: u.GetName(), Email: u.GetEmail(), Role: roleName(u.GetRole()), Disabled: u.GetDisabled(), Builtin: u.GetBuiltin()}
 	for _, l := range u.GetLinks() {
 		j.Links = append(j.Links, l.GetIssuer()+"/"+l.GetLogin())
@@ -50,7 +50,7 @@ func userOut(u *authv2.User) userJSON {
 	return j
 }
 
-func userLine(env Env, u *authv2.User) string {
+func userLine(env Env, u *authv1.User) string {
 	t := theme(env)
 	state := ""
 	if u.GetDisabled() {
@@ -72,7 +72,7 @@ func usersCommand(env Env) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			resp, err := cl.Users().ListUsers(cmd.Context(), connect.NewRequest(&authv2.ListUsersRequest{}))
+			resp, err := cl.Users().ListUsers(cmd.Context(), connect.NewRequest(&authv1.ListUsersRequest{}))
 			if err != nil {
 				return err
 			}
@@ -99,15 +99,15 @@ func usersCommand(env Env) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			req := &authv2.CreateUserRequest{Name: args[0], Email: flagString(cmd, "email"), Role: role}
+			req := &authv1.CreateUserRequest{Name: args[0], Email: flagString(cmd, "email"), Role: role}
 			if flagBool(cmd, "login") {
-				req.Capabilities = append(req.Capabilities, authv2.Capability_CAPABILITY_LOGIN)
+				req.Capabilities = append(req.Capabilities, authv1.Capability_CAPABILITY_LOGIN)
 				if req.Password, err = newPassword(cmd, env); err != nil {
 					return err
 				}
 			}
 			if flagBool(cmd, "apikey") {
-				req.Capabilities = append(req.Capabilities, authv2.Capability_CAPABILITY_APIKEY)
+				req.Capabilities = append(req.Capabilities, authv1.Capability_CAPABILITY_APIKEY)
 			}
 			if len(req.Capabilities) == 0 {
 				return errors.New("a local user needs --login, --apikey, or both")
@@ -125,7 +125,7 @@ func usersCommand(env Env) *cobra.Command {
 	create.Flags().Bool("apikey", false, "may hold API tokens")
 	create.Flags().Bool("password-stdin", false, "read the password from stdin")
 
-	idCmd := func(use, short, done string, call func(cmd *cobra.Command, id string) (*authv2.User, error)) *cobra.Command {
+	idCmd := func(use, short, done string, call func(cmd *cobra.Command, id string) (*authv1.User, error)) *cobra.Command {
 		return &cobra.Command{
 			Use:   use,
 			Short: short,
@@ -142,13 +142,13 @@ func usersCommand(env Env) *cobra.Command {
 			},
 		}
 	}
-	setDisabled := func(disabled bool) func(*cobra.Command, string) (*authv2.User, error) {
-		return func(cmd *cobra.Command, id string) (*authv2.User, error) {
+	setDisabled := func(disabled bool) func(*cobra.Command, string) (*authv1.User, error) {
+		return func(cmd *cobra.Command, id string) (*authv1.User, error) {
 			_, _, _, cl, err := current(cmd, env)
 			if err != nil {
 				return nil, err
 			}
-			u, err := cl.Users().SetDisabled(cmd.Context(), connect.NewRequest(&authv2.SetDisabledRequest{Id: id, Disabled: disabled}))
+			u, err := cl.Users().SetDisabled(cmd.Context(), connect.NewRequest(&authv1.SetDisabledRequest{Id: id, Disabled: disabled}))
 			if err != nil {
 				return nil, err
 			}
@@ -157,7 +157,7 @@ func usersCommand(env Env) *cobra.Command {
 	}
 	disable := idCmd("disable <id>", "stop a user signing in; their tokens stop working at once", "disabled", setDisabled(true))
 	enable := idCmd("enable <id>", "let a disabled user sign in again", "enabled", setDisabled(false))
-	remove := idCmd("delete <id>", "delete a user", "deleted", func(cmd *cobra.Command, id string) (*authv2.User, error) {
+	remove := idCmd("delete <id>", "delete a user", "deleted", func(cmd *cobra.Command, id string) (*authv1.User, error) {
 		if err := confirm(cmd, env, "Delete user "+id+"?"); err != nil {
 			return nil, err
 		}
@@ -165,7 +165,7 @@ func usersCommand(env Env) *cobra.Command {
 		if err != nil {
 			return nil, err
 		}
-		_, err = cl.Users().DeleteUser(cmd.Context(), connect.NewRequest(&authv2.UserRequest{Id: id}))
+		_, err = cl.Users().DeleteUser(cmd.Context(), connect.NewRequest(&authv1.UserRequest{Id: id}))
 		return nil, err
 	})
 	role := &cobra.Command{
@@ -181,7 +181,7 @@ func usersCommand(env Env) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			u, err := cl.Users().SetRole(cmd.Context(), connect.NewRequest(&authv2.SetRoleRequest{Id: args[0], Role: r}))
+			u, err := cl.Users().SetRole(cmd.Context(), connect.NewRequest(&authv1.SetRoleRequest{Id: args[0], Role: r}))
 			if err != nil {
 				return err
 			}
@@ -202,7 +202,7 @@ func usersCommand(env Env) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			if _, err := cl.Users().SetPassword(cmd.Context(), connect.NewRequest(&authv2.SetPasswordRequest{Id: arg(args, 0), Password: pw})); err != nil {
+			if _, err := cl.Users().SetPassword(cmd.Context(), connect.NewRequest(&authv1.SetPasswordRequest{Id: arg(args, 0), Password: pw})); err != nil {
 				return err
 			}
 			return emit(cmd, env, map[string]string{"id": arg(args, 0)}, theme(env).Done("password set"))
@@ -223,7 +223,7 @@ func usersCommand(env Env) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			inv, err := cl.Users().CreateInvite(cmd.Context(), connect.NewRequest(&authv2.CreateInviteRequest{
+			inv, err := cl.Users().CreateInvite(cmd.Context(), connect.NewRequest(&authv1.CreateInviteRequest{
 				Role: r, TtlSeconds: int64(flagDuration(cmd, "ttl") / time.Second), Note: flagString(cmd, "note"),
 			}))
 			if err != nil {
@@ -246,7 +246,7 @@ func usersCommand(env Env) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			resp, err := cl.Users().ListInvites(cmd.Context(), connect.NewRequest(&authv2.Empty{}))
+			resp, err := cl.Users().ListInvites(cmd.Context(), connect.NewRequest(&authv1.Empty{}))
 			if err != nil {
 				return err
 			}
@@ -259,12 +259,12 @@ func usersCommand(env Env) *cobra.Command {
 			return emit(cmd, env, out, b.String())
 		},
 	}
-	uninvite := idCmd("uninvite <id>", "withdraw an invite", "withdrew", func(cmd *cobra.Command, id string) (*authv2.User, error) {
+	uninvite := idCmd("uninvite <id>", "withdraw an invite", "withdrew", func(cmd *cobra.Command, id string) (*authv1.User, error) {
 		_, _, _, cl, err := current(cmd, env)
 		if err != nil {
 			return nil, err
 		}
-		_, err = cl.Users().DeleteInvite(cmd.Context(), connect.NewRequest(&authv2.UserRequest{Id: id}))
+		_, err = cl.Users().DeleteInvite(cmd.Context(), connect.NewRequest(&authv1.UserRequest{Id: id}))
 		return nil, err
 	})
 
@@ -273,7 +273,7 @@ func usersCommand(env Env) *cobra.Command {
 	return cmd
 }
 
-func inviteOut(i *authv2.Invite) map[string]any {
+func inviteOut(i *authv1.Invite) map[string]any {
 	out := map[string]any{"id": i.GetId(), "role": roleName(i.GetRole()), "expires_unix": i.GetExpiresUnix(), "note": i.GetNote()}
 	if i.GetCode() != "" {
 		out["code"] = i.GetCode()
@@ -303,7 +303,7 @@ func newPassword(cmd *cobra.Command, env Env) (string, error) {
 	return pw, nil
 }
 
-func tokenOut(t *authv2.Token) map[string]any {
+func tokenOut(t *authv1.Token) map[string]any {
 	out := map[string]any{"id": t.GetId(), "name": t.GetName(), "user": t.GetUser(), "created_unix": t.GetCreatedUnix(), "expires_unix": t.GetExpiresUnix()}
 	if t.GetSecret() != "" {
 		out["secret"] = t.GetSecret()
@@ -322,7 +322,7 @@ func tokensCommand(env Env) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			resp, err := cl.Users().ListTokens(cmd.Context(), connect.NewRequest(&authv2.ListTokensRequest{User: flagString(cmd, "user")}))
+			resp, err := cl.Users().ListTokens(cmd.Context(), connect.NewRequest(&authv1.ListTokensRequest{User: flagString(cmd, "user")}))
 			if err != nil {
 				return err
 			}
@@ -350,7 +350,7 @@ func tokensCommand(env Env) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			resp, err := cl.Users().CreateToken(cmd.Context(), connect.NewRequest(&authv2.CreateTokenRequest{
+			resp, err := cl.Users().CreateToken(cmd.Context(), connect.NewRequest(&authv1.CreateTokenRequest{
 				Name: args[0], TtlSeconds: int64(flagDuration(cmd, "ttl") / time.Second), User: flagString(cmd, "user"),
 			}))
 			if err != nil {
@@ -372,7 +372,7 @@ func tokensCommand(env Env) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			if _, err := cl.Users().RevokeToken(cmd.Context(), connect.NewRequest(&authv2.RevokeTokenRequest{Id: args[0]})); err != nil {
+			if _, err := cl.Users().RevokeToken(cmd.Context(), connect.NewRequest(&authv1.RevokeTokenRequest{Id: args[0]})); err != nil {
 				return err
 			}
 			return emit(cmd, env, map[string]string{"id": args[0]}, theme(env).Done("revoked "+args[0]))

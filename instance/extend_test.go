@@ -21,11 +21,11 @@ import (
 	"github.com/taubyte/tau/p2p/rpc"
 	echov1 "github.com/taubyte/tau/p2p/rpc/testdata/gen/echo/v1"
 	"github.com/taubyte/tau/p2p/rpc/testdata/gen/echo/v1/echov1connect"
-	pkgregister "github.com/taubyte/tau/pkg/register"
 	"github.com/taubyte/tau/pkg/stats"
 	"github.com/taubyte/tau/services/cm"
 	cmmock "github.com/taubyte/tau/services/cm/mock"
 	"github.com/taubyte/tau/services/cm/settings"
+	"github.com/taubyte/tau/services/manifests"
 	statsService "github.com/taubyte/tau/services/stats"
 	"github.com/taubyte/tau/services/storage"
 )
@@ -67,7 +67,7 @@ func TestWhatWithServiceRefuses(t *testing.T) {
 	for name, opts := range map[string][]Option{
 		"no name":    {withService("", started{})},
 		"nil":        {withService(addedName, nil)},
-		"built-in":   {withService(Register, started{})},
+		"built-in":   {withService(Manifests, started{})},
 		"shipped":    {withService(storage.Descriptor.Name, started{})},
 		"twice":      {withService(addedName, started{}), withService(addedName, started{})},
 		"misspelled": {withService(addedName, started{})},
@@ -139,7 +139,7 @@ func TestAServiceIsGivenItsInstance(t *testing.T) {
 	require.NotEmpty(t, host.Root())
 
 	// WHAT RUNS BESIDE IT, a service reaches by the type it wants.
-	reg, ok := service.Get[*pkgregister.Register](host)
+	reg, ok := service.Get[*manifests.State](host)
 	require.False(t, ok, "no register runs here")
 	require.Nil(t, reg)
 	_, ok = service.Get[statsService.Service](host)
@@ -319,7 +319,7 @@ func TestStorageRunsBesideTheServicesItReaches(t *testing.T) {
 	mn := peertest.Net(t)
 	ctx := t.Context()
 	p := mockPeer(t, mn)
-	n, err := New(p, rooted(t, Config{Services: []string{Register, Stats, storage.Descriptor.Name}}))
+	n, err := New(p, rooted(t, Config{Services: []string{Manifests, Stats, storage.Descriptor.Name}}))
 	require.NoError(t, err)
 	t.Cleanup(func() { n.Close() })
 	require.NoError(t, n.Start(ctx))

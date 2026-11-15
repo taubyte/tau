@@ -7,7 +7,7 @@ import (
 
 	"github.com/miekg/dns"
 
-	pkgregister "github.com/taubyte/tau/pkg/register"
+	"github.com/taubyte/tau/services/manifests"
 )
 
 // The cloud's own names: `<label>.<project label>.<cloud>`, the hosts a project
@@ -16,7 +16,7 @@ import (
 // itself, as a proxy does each host it serves.
 //
 // Only a published name resolves; answering every name would make the zone a
-// wildcard a CA would validate. The register's host index decides, as it does for
+// wildcard a CA would validate. Manifests' host index decides, as it does for
 // the gateway, and a name it does not hold is NXDOMAIN.
 //
 // `<project label>.<cloud>` alone is never NXDOMAIN: a resolver minimising query
@@ -24,11 +24,11 @@ import (
 // below (RFC 8020). An unpublished name one label under the cloud is NOERROR with no
 // records.
 
-// Hosts is the register's host index: which project answers on a name.
-// pkgregister.ErrNoHost is the answer "nobody"; any other error is a register
+// Hosts is manifests' host index: which project answers on a name.
+// manifests.ErrNoHost is the answer "nobody"; any other error is a manifests node
 // that could not be asked.
 //
-// The node's register source satisfies it, the same read the gateway makes.
+// The node's manifests source satisfies it, the same read the gateway makes.
 type Hosts interface {
 	ResolveHost(ctx context.Context, fqdn string) (project, environment string, err error)
 }
@@ -76,14 +76,14 @@ func (s *Service) answerGenerated(ctx context.Context, reply *dns.Msg, name stri
 
 	_, _, err := g.Hosts.ResolveHost(ctx, name)
 	switch {
-	case errors.Is(err, pkgregister.ErrNoHost):
+	case errors.Is(err, manifests.ErrNoHost):
 		if !strings.Contains(below, ".") {
 			return true // the project label: see the file doc
 		}
 		reply.Rcode = dns.RcodeNameError
 		return true
 	case err != nil:
-		// The register could not be asked, which says nothing about the name.
+		// Manifests could not be asked, which says nothing about the name.
 		reply.Rcode = dns.RcodeServerFailure
 		return true
 	}

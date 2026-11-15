@@ -20,7 +20,7 @@ import (
 	"github.com/taubyte/tau/pkg/placement"
 	"github.com/taubyte/tau/pkg/raft"
 	"github.com/taubyte/tau/services/cm/settings"
-	"github.com/taubyte/tau/services/register"
+	"github.com/taubyte/tau/services/manifests"
 	statsService "github.com/taubyte/tau/services/stats"
 )
 
@@ -54,7 +54,7 @@ const retentionPoll = time.Minute
 
 // Start runs the database service on an instance: each database a replicated store of
 // its own on the peer, each ledger a raft group the instance opens, what it
-// holds read off the peer's disk, its declarations through the register in the
+// holds read off the peer's disk, its declarations through manifests in the
 // instance's region, and its fleet what the discovery beside it sees.
 func (s *server) Start(ctx context.Context, h service.Host) error {
 	var cfg Config
@@ -77,7 +77,7 @@ func (s *server) Start(ctx context.Context, h service.Host) error {
 		return fmt.Errorf("database: the region's settings: %w", err)
 	}
 	s.region = region
-	views := register.ViewsOn(h)
+	views := manifests.ViewsOn(h)
 	replicas := &replicas{Node: h.Peer(), region: region, open: map[string]kvdb.Instance{}}
 	copies, err := NewCopies(replicas, ledgers, replicas)
 	if err != nil {

@@ -1,0 +1,133 @@
+syntax = "proto3";
+
+// The cm service's surface between tau nodes, over p2p/rpc: what the
+// cloud holds once for every region. Certificates are the first of it.
+//
+// A cm node orders the cloud's certificates (D46): it makes each private key,
+// places the order, keeps the chain as one record per issuance and the key sealed
+// among cm's own secrets, and hands a node that serves a name its certificate,
+// chain and key. A node holding one is told when its name gets a newer one.
+package tau.cm.v1;
+
+import "tau/protocolcache/v1/protocolcache.proto";
+
+service CertificateService {
+  // Certificate is the newest unexpired certificate kept for a name, its chain
+  // only.
+  rpc Certificate(CertificateRequest) returns (Issued);
+
+  // Obtain is a name's certificate with its private key: the newest kept, or one
+  // this cm node orders when none is. One due is handed out while a renewal is
+  // ordered behind it. Sent with a session and an entry, the answer is bound to
+  // the name's issuances: see protocolcache.
+  rpc Obtain(ObtainRequest) returns (Obtained);
+
+  // Thumbprint is the cloud's ACME account key's: what a node answers an HTTP-01
+  // challenge with, for an order a cm node placed.
+  rpc Thumbprint(Empty) returns (AccountThumbprint);
+
+  // Watch is a reader's session over the certificates it caches: see
+  // protocolcache.
+  rpc Watch(tau.protocolcache.v1.WatchRequest) returns (stream tau.protocolcache.v1.WatchEvent);
+
+  // Forget releases entries a reader no longer caches.
+  rpc Forget(tau.protocolcache.v1.ForgetRequest) returns (tau.protocolcache.v1.ForgetResponse);
+}
+
+message Empty {}
+
+// SettingsService is the numbers every node of the region computes with alike:
+// how many nodes hold each database and each stored object, how many confirm a
+// write, and how long a removal is remembered. Each reader caps what it is
+// given by the nodes discovery finds.
+service SettingsService {
+  rpc Current(Empty) returns (Settings);
+}
+
+message Settings {
+  // replication is how many nodes hold each database.
+  uint32 replication = 1;
+  // storage_replicas is R and storage_barrier K: how many nodes hold each
+  // stored object and index shard, and how many confirm a write.
+  uint32 storage_replicas = 2;
+  uint32 storage_barrier = 3;
+  // retention_seconds is T: how long a removal is remembered. Zero is the
+  // database's own default.
+  int64 retention_seconds = 4;
+}
+
+message CertificateRequest {
+  // name is a DNS name, or `*.` and one, lowercase and without a trailing dot.
+  string name = 1;
+  reserved 2;
+}
+
+// Issued is one certificate as kept.
+message Issued {
+  string name = 1;
+  // chain is the leaf first, PEM.
+  bytes chain = 2;
+  // key names the secret holding the leaf's private key, PEM.
+  SecretRef key = 3;
+  // not_after is the leaf's expiry, unix seconds.
+  int64 not_after = 4;
+  // project and zone are set for a name outside the cloud's zone: the
+  // project whose proof of zone is checked before it is kept.
+  string project = 5;
+  string zone = 6;
+}
+
+// SecretRef names the secret, among cm's own, an issuance's private key is kept
+// as.
+message SecretRef {
+  string name = 1;
+}
+
+// ObtainRequest names a certificate wanted: a name in the cloud's zone, or one in
+// a project's custom zone, which is proven to be the project's before it is
+// ordered.
+message ObtainRequest {
+  string name = 1;
+  string project = 2;
+  string zone = 3;
+}
+
+// Obtained is a certificate as a node serves it: the chain, leaf first, and the
+// private key, both PEM; not_after in unix seconds; issuance names it among the
+// name's issuances.
+message Obtained {
+  bytes chain = 1;
+  bytes key = 2;
+  int64 not_after = 3;
+  string issuance = 4;
+}
+
+message AccountThumbprint {
+  string value = 1;
+}
+
+// DomainService proves a custom domain is the project's, the way v1 did: the
+// cloud signs a claim over (fqdn, project) and the owner publishes it as a TXT
+// record at `<first 8 of the project id>.<fqdn>`.
+service DomainService {
+  // Claim is the signed claim to publish for one fqdn and project.
+  rpc Claim(ClaimRequest) returns (DomainClaim);
+
+  // Prove is Empty when the fqdn is the project's: under a zone already
+  // proven for it, or by the TXT record, which is then recorded.
+  rpc Prove(ClaimRequest) returns (Empty);
+}
+
+message ClaimRequest {
+  string fqdn = 1;
+  string project = 2;
+}
+
+message DomainClaim {
+  // entry is the name the TXT record is set at.
+  string entry = 1;
+  // type is the record type, always "txt".
+  string type = 2;
+  // token is the record's value.
+  string token = 3;
+}

@@ -26,7 +26,7 @@ import (
 func TestACodePushIsWhatTheNextRequestRuns(t *testing.T) {
 	u, err := nodeDream.Start(t.Context(), t.Name(), nodeDream.Config{
 		Services: []string{
-			instance.Register, instance.Worker, instance.Stats, instance.Gateway, instance.Database, instance.Primitives,
+			instance.Manifests, instance.Worker, instance.Stats, instance.Gateway, instance.Database, instance.Primitives,
 			storageService.Descriptor.Name, instance.PLM, instance.Builder, instance.Auth,
 		},
 		// A node may run the previous artifact for this long after a build, so the

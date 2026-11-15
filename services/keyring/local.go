@@ -20,7 +20,7 @@ import (
 
 	"github.com/taubyte/tau/p2p/helpers"
 	"github.com/taubyte/tau/pkg/proto/codec"
-	keyringv2 "github.com/taubyte/tau/pkg/proto/gen/tau/keyring/v2"
+	keyringv1 "github.com/taubyte/tau/pkg/proto/gen/tau/keyring/v1"
 	"github.com/taubyte/tau/pkg/secrets/tdh"
 )
 
@@ -71,7 +71,7 @@ func (s *shares) Put(ctx context.Context, ring string, share secretsharing.Share
 	if err != nil {
 		return fmt.Errorf("marshaling share value: %w", err)
 	}
-	m := keyringv2.StoredShare{Id: id, Value: value, StoredAt: s.clock.Now().UnixNano()}
+	m := keyringv1.StoredShare{Id: id, Value: value, StoredAt: s.clock.Now().UnixNano()}
 	data, err := m.MarshalVT()
 	if err != nil {
 		return fmt.Errorf("marshaling share: %w", err)
@@ -87,7 +87,7 @@ func (s *shares) Put(ctx context.Context, ring string, share secretsharing.Share
 	return s.ds.Sync(ctx, key)
 }
 
-func (s *shares) stored(ctx context.Context, ring string) (*keyringv2.StoredShare, error) {
+func (s *shares) stored(ctx context.Context, ring string) (*keyringv1.StoredShare, error) {
 	sealed, err := s.ds.Get(ctx, datastore.NewKey(sharePrefix+ring))
 	if err != nil {
 		return nil, fmt.Errorf("share of %s: %w", ring, err)
@@ -96,7 +96,7 @@ func (s *shares) stored(ctx context.Context, ring string) (*keyringv2.StoredShar
 	if err != nil {
 		return nil, fmt.Errorf("share of %s: %w", ring, err)
 	}
-	stored := new(keyringv2.StoredShare)
+	stored := new(keyringv1.StoredShare)
 	if err := codec.DecodeNonEmpty(data, stored); err != nil {
 		return nil, fmt.Errorf("share of %s: %w", ring, err)
 	}

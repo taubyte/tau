@@ -13,8 +13,8 @@ import (
 	"github.com/taubyte/tau/instance"
 	nodeDream "github.com/taubyte/tau/instance/dream"
 	"github.com/taubyte/tau/p2p/rpc"
-	authv2 "github.com/taubyte/tau/pkg/proto/gen/tau/auth/v2"
-	"github.com/taubyte/tau/pkg/proto/gen/tau/auth/v2/authv2connect"
+	authv1 "github.com/taubyte/tau/pkg/proto/gen/tau/auth/v1"
+	"github.com/taubyte/tau/pkg/proto/gen/tau/auth/v1/authv1connect"
 	"github.com/taubyte/tau/services/auth/projects"
 )
 
@@ -34,22 +34,22 @@ func TestTwoNodesRacingForOneProjectIdAgreeOnOneOwner(t *testing.T) {
 	require.Len(t, pids, 2)
 
 	// Each node calls the other's, so every call genuinely crosses a stream.
-	dial := func(i int) authv2connect.ProjectServiceClient {
+	dial := func(i int) authv1connect.ProjectServiceClient {
 		target, err := libp2ppeer.Decode(pids[i])
 		require.NoError(t, err)
 		c, err := rpc.NewClient(u.Peers()[1-i].Host(), target, projects.Protocol)
 		require.NoError(t, err)
 		t.Cleanup(c.Close)
-		return authv2connect.NewProjectServiceClient(c.HTTP(), c.URL())
+		return authv1connect.NewProjectServiceClient(c.HTTP(), c.URL())
 	}
 	toA, toB := dial(0), dial(1)
 
 	const id = "QmRacedProjectId"
 	configs := []string{"github.com/a/config", "github.com/b/config"}
 	errs := make(chan error, 2)
-	for i, c := range []authv2connect.ProjectServiceClient{toA, toB} {
+	for i, c := range []authv1connect.ProjectServiceClient{toA, toB} {
 		go func() {
-			_, err := c.Link(t.Context(), connect.NewRequest(&authv2.LinkRequest{
+			_, err := c.Link(t.Context(), connect.NewRequest(&authv1.LinkRequest{
 				Project: id, ConfigRepository: configs[i], Claimant: "github.com/" + configs[i],
 			}))
 			errs <- err
@@ -66,8 +66,8 @@ func TestTwoNodesRacingForOneProjectIdAgreeOnOneOwner(t *testing.T) {
 	var owner string
 	require.Eventually(t, func() bool {
 		var seen []string
-		for _, c := range []authv2connect.ProjectServiceClient{toA, toB} {
-			res, err := c.Project(t.Context(), connect.NewRequest(&authv2.ProjectRequest{Project: id}))
+		for _, c := range []authv1connect.ProjectServiceClient{toA, toB} {
+			res, err := c.Project(t.Context(), connect.NewRequest(&authv1.ProjectRequest{Project: id}))
 			if err != nil {
 				return false
 			}
@@ -75,10 +75,10 @@ func TestTwoNodesRacingForOneProjectIdAgreeOnOneOwner(t *testing.T) {
 		}
 		owner = seen[0]
 		// Both claims must have replicated before agreement means anything.
-		for _, c := range []authv2connect.ProjectServiceClient{toA, toB} {
+		for _, c := range []authv1connect.ProjectServiceClient{toA, toB} {
 			for _, cfg := range configs {
 				if accepted == 2 {
-					res, err := c.Repository(t.Context(), connect.NewRequest(&authv2.RepositoryRequest{Repository: cfg}))
+					res, err := c.Repository(t.Context(), connect.NewRequest(&authv1.RepositoryRequest{Repository: cfg}))
 					if (cfg == seen[0]) != (err == nil) || (err == nil && res.Msg.GetProject() != id) {
 						return false
 					}
@@ -92,8 +92,8 @@ func TestTwoNodesRacingForOneProjectIdAgreeOnOneOwner(t *testing.T) {
 	if owner == loser {
 		loser = configs[1]
 	}
-	for _, c := range []authv2connect.ProjectServiceClient{toA, toB} {
-		_, err := c.Link(t.Context(), connect.NewRequest(&authv2.LinkRequest{
+	for _, c := range []authv1connect.ProjectServiceClient{toA, toB} {
+		_, err := c.Link(t.Context(), connect.NewRequest(&authv1.LinkRequest{
 			Project: id, ConfigRepository: loser, Claimant: "github.com/late",
 		}))
 		require.Equal(t, connect.CodeAlreadyExists, connect.CodeOf(err))

@@ -12,7 +12,7 @@ import (
 
 	"connectrpc.com/connect"
 
-	authv2 "github.com/taubyte/tau/pkg/proto/gen/tau/auth/v2"
+	authv1 "github.com/taubyte/tau/pkg/proto/gen/tau/auth/v1"
 	"github.com/taubyte/tau/pkg/secrets"
 	"github.com/taubyte/tau/services/auth/password"
 )
@@ -149,18 +149,18 @@ func (s *Service) checkPassword(ctx context.Context, u user, pw string) error {
 	return h.Verify(pw, pepper)
 }
 
-func (s *Service) toProto(ctx context.Context, u user) (*authv2.User, error) {
-	p := &authv2.User{Id: u.ID, Name: u.Name, Email: u.Email, Disabled: u.Disabled, Builtin: u.Builtin, CreatedUnix: u.Created / 1e9}
-	p.Role = authv2.Role_ROLE_MEMBER
+func (s *Service) toProto(ctx context.Context, u user) (*authv1.User, error) {
+	p := &authv1.User{Id: u.ID, Name: u.Name, Email: u.Email, Disabled: u.Disabled, Builtin: u.Builtin, CreatedUnix: u.Created / 1e9}
+	p.Role = authv1.Role_ROLE_MEMBER
 	if u.Role == roleAdmin {
-		p.Role = authv2.Role_ROLE_ADMIN
+		p.Role = authv1.Role_ROLE_ADMIN
 	}
 	for _, c := range u.Caps {
 		switch c {
 		case capLogin:
-			p.Capabilities = append(p.Capabilities, authv2.Capability_CAPABILITY_LOGIN)
+			p.Capabilities = append(p.Capabilities, authv1.Capability_CAPABILITY_LOGIN)
 		case capAPIKey:
-			p.Capabilities = append(p.Capabilities, authv2.Capability_CAPABILITY_APIKEY)
+			p.Capabilities = append(p.Capabilities, authv1.Capability_CAPABILITY_APIKEY)
 		}
 	}
 	if !u.Builtin {

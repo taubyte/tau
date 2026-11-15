@@ -7,7 +7,7 @@ import (
 	"slices"
 	"strings"
 
-	plmv2 "github.com/taubyte/tau/pkg/proto/gen/tau/plm/v2"
+	plmv1 "github.com/taubyte/tau/pkg/proto/gen/tau/plm/v1"
 )
 
 // store.go is how an id becomes a key segment and what a job is once folded; the
@@ -155,16 +155,16 @@ func merged(into, from map[string]string) map[string]string {
 	return out
 }
 
-func (r jobRecord) status() plmv2.JobStatus { return plmv2.JobStatus(r.Status) }
+func (r jobRecord) status() plmv1.JobStatus { return plmv1.JobStatus(r.Status) }
 
 // terminal reports whether this job is finished for good. A terminal job is
 // never claimed, never re-queued by reconcile, and its open rows go.
 func (r jobRecord) terminal() bool { return finished(r.status()) }
 
 // finished is terminal for a status, which is how a Job carries it.
-func finished(status plmv2.JobStatus) bool {
+func finished(status plmv1.JobStatus) bool {
 	switch status {
-	case plmv2.JobStatus_JobStatusSuccess, plmv2.JobStatus_JobStatusFailed, plmv2.JobStatus_JobStatusCancelled:
+	case plmv1.JobStatus_JobStatusSuccess, plmv1.JobStatus_JobStatusFailed, plmv1.JobStatus_JobStatusCancelled:
 		return true
 	default:
 		return false

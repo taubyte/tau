@@ -22,10 +22,10 @@ import (
 	"github.com/taubyte/tau/p2p/peer/peertest"
 	"github.com/taubyte/tau/p2p/rpc"
 	"github.com/taubyte/tau/pkg/proto/codec"
-	authv2 "github.com/taubyte/tau/pkg/proto/gen/tau/auth/v2"
-	"github.com/taubyte/tau/pkg/proto/gen/tau/auth/v2/authv2connect"
-	sqlsyncv2 "github.com/taubyte/tau/pkg/proto/gen/tau/sqlsync/v2"
-	"github.com/taubyte/tau/pkg/proto/gen/tau/sqlsync/v2/sqlsyncv2connect"
+	authv1 "github.com/taubyte/tau/pkg/proto/gen/tau/auth/v1"
+	"github.com/taubyte/tau/pkg/proto/gen/tau/auth/v1/authv1connect"
+	sqlsyncv1 "github.com/taubyte/tau/pkg/proto/gen/tau/sqlsync/v1"
+	"github.com/taubyte/tau/pkg/proto/gen/tau/sqlsync/v1/sqlsyncv1connect"
 	"github.com/taubyte/tau/pkg/raft"
 	"github.com/taubyte/tau/services/auth/orgs"
 )
@@ -56,20 +56,20 @@ func TestAuthServesItsOrgsAndTheirSyncOnItsProtocol(t *testing.T) {
 	require.NoError(t, err)
 	t.Cleanup(conn.Close)
 
-	orgsClient := authv2connect.NewOrgServiceClient(conn.HTTP(), conn.URL(), codec.Option())
-	_, err = orgsClient.ListOrgs(t.Context(), connect.NewRequest(&authv2.ListOrgsRequest{}))
+	orgsClient := authv1connect.NewOrgServiceClient(conn.HTTP(), conn.URL(), codec.Option())
+	_, err = orgsClient.ListOrgs(t.Context(), connect.NewRequest(&authv1.ListOrgsRequest{}))
 	require.Equal(t, connect.CodeUnauthenticated, connect.CodeOf(err), "%v", err)
 
-	sync := sqlsyncv2connect.NewSQLSyncServiceClient(conn.HTTP(), conn.URL(), codec.Option())
-	_, err = sync.ExchangeVV(t.Context(), connect.NewRequest(&sqlsyncv2.ExchangeVVRequest{Database: Database}))
+	sync := sqlsyncv1connect.NewSQLSyncServiceClient(conn.HTTP(), conn.URL(), codec.Option())
+	_, err = sync.ExchangeVV(t.Context(), connect.NewRequest(&sqlsyncv1.ExchangeVVRequest{Database: Database}))
 	require.NoError(t, err)
-	_, err = sync.ExchangeVV(t.Context(), connect.NewRequest(&sqlsyncv2.ExchangeVVRequest{Database: "elsewhere"}))
+	_, err = sync.ExchangeVV(t.Context(), connect.NewRequest(&sqlsyncv1.ExchangeVVRequest{Database: "elsewhere"}))
 	require.Equal(t, connect.CodeNotFound, connect.CodeOf(err))
 }
 
 func TestAnOrgsCallerIsTheUserItsTokenNames(t *testing.T) {
 	f := newFx(t)
-	alice, token := f.local("alice", authv2.Role_ROLE_MEMBER, authv2.Capability_CAPABILITY_LOGIN)
+	alice, token := f.local("alice", authv1.Role_ROLE_MEMBER, authv1.Capability_CAPABILITY_LOGIN)
 	h := http.Header{}
 	h.Set("Authorization", "Bearer "+token)
 	user, err := callers{f.s}.Caller(t.Context(), h)
@@ -255,14 +255,14 @@ func TestAuthNodesAnswerEachOthersSyncCalls(t *testing.T) {
 	conn, err := rpc.NewClient(hosts[1], hosts[0].ID(), Protocol)
 	require.NoError(t, err)
 	t.Cleanup(conn.Close)
-	elsewhere := sqlsyncv2connect.NewSQLSyncServiceClient(conn.HTTP(), conn.URL(), codec.Option())
-	_, err = elsewhere.GetOps(ctx, connect.NewRequest(&sqlsyncv2.GetOpsRequest{Database: "elsewhere"}))
+	elsewhere := sqlsyncv1connect.NewSQLSyncServiceClient(conn.HTTP(), conn.URL(), codec.Option())
+	_, err = elsewhere.GetOps(ctx, connect.NewRequest(&sqlsyncv1.GetOpsRequest{Database: "elsewhere"}))
 	require.Equal(t, connect.CodeNotFound, connect.CodeOf(err))
-	_, err = elsewhere.ExchangeAcks(ctx, connect.NewRequest(&sqlsyncv2.ExchangeAcksRequest{Database: "elsewhere"}))
+	_, err = elsewhere.ExchangeAcks(ctx, connect.NewRequest(&sqlsyncv1.ExchangeAcksRequest{Database: "elsewhere"}))
 	require.Equal(t, connect.CodeNotFound, connect.CodeOf(err))
-	_, err = elsewhere.GetSnapshot(ctx, connect.NewRequest(&sqlsyncv2.GetSnapshotRequest{Database: "elsewhere"}))
+	_, err = elsewhere.GetSnapshot(ctx, connect.NewRequest(&sqlsyncv1.GetSnapshotRequest{Database: "elsewhere"}))
 	require.Equal(t, connect.CodeNotFound, connect.CodeOf(err))
-	_, err = elsewhere.GetSnapshot(ctx, connect.NewRequest(&sqlsyncv2.GetSnapshotRequest{Database: Database, Part: 99}))
+	_, err = elsewhere.GetSnapshot(ctx, connect.NewRequest(&sqlsyncv1.GetSnapshotRequest{Database: Database, Part: 99}))
 	require.Equal(t, connect.CodeInternal, connect.CodeOf(err), "a snapshot part the store does not have was answered")
 }
 

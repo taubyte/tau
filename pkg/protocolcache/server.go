@@ -13,7 +13,7 @@ import (
 
 	"connectrpc.com/connect"
 
-	protocolcachev2 "github.com/taubyte/tau/pkg/proto/gen/tau/protocolcache/v2"
+	protocolcachev1 "github.com/taubyte/tau/pkg/proto/gen/tau/protocolcache/v1"
 )
 
 // server.go is a service's half of its readers' caches: a session per reader, and an
@@ -391,7 +391,7 @@ func MarkedResponse[T any](r *connect.Response[T], bound bool) *connect.Response
 
 // Events is a session's stream as a service sends it: its own Watch's stream.
 type Events interface {
-	Send(*protocolcachev2.WatchEvent) error
+	Send(*protocolcachev1.WatchEvent) error
 }
 
 // Watch opens a session and tells it on stream, until the reader goes, which of its
@@ -400,7 +400,7 @@ func (s *Server) Watch(ctx context.Context, stream Events) error {
 	ss := s.open()
 	defer s.end(ss)
 
-	if err := stream.Send(&protocolcachev2.WatchEvent{Event: &protocolcachev2.WatchEvent_Ready{Ready: &protocolcachev2.WatchReady{
+	if err := stream.Send(&protocolcachev1.WatchEvent{Event: &protocolcachev1.WatchEvent_Ready{Ready: &protocolcachev1.WatchReady{
 		Session: ss.id, MaxEntries: uint32(s.limits.Entries), BeatMs: uint32(s.limits.Beat.Milliseconds()),
 	}}}); err != nil {
 		return err
@@ -415,7 +415,7 @@ func (s *Server) Watch(ctx context.Context, stream Events) error {
 		case <-ss.gone:
 			return connect.NewError(connect.CodeUnavailable, ErrSessionDropped)
 		case <-beat.C:
-			if err := stream.Send(&protocolcachev2.WatchEvent{Event: &protocolcachev2.WatchEvent_Beat{Beat: &protocolcachev2.WatchBeat{}}}); err != nil {
+			if err := stream.Send(&protocolcachev1.WatchEvent{Event: &protocolcachev1.WatchEvent_Beat{Beat: &protocolcachev1.WatchBeat{}}}); err != nil {
 				return err
 			}
 		case <-ss.wake:
@@ -426,7 +426,7 @@ func (s *Server) Watch(ctx context.Context, stream Events) error {
 				return nil
 			}
 			for entries := s.take(ss); len(entries) > 0; entries = s.take(ss) {
-				if err := stream.Send(&protocolcachev2.WatchEvent{Event: &protocolcachev2.WatchEvent_Changed{Changed: &protocolcachev2.WatchChanged{Entries: entries}}}); err != nil {
+				if err := stream.Send(&protocolcachev1.WatchEvent{Event: &protocolcachev1.WatchEvent_Changed{Changed: &protocolcachev1.WatchChanged{Entries: entries}}}); err != nil {
 					return err
 				}
 			}
@@ -436,9 +436,9 @@ func (s *Server) Watch(ctx context.Context, stream Events) error {
 
 // Forget releases entries a reader no longer caches: what a service's own Forget
 // does.
-func (s *Server) Forget(req *protocolcachev2.ForgetRequest) *protocolcachev2.ForgetResponse {
+func (s *Server) Forget(req *protocolcachev1.ForgetRequest) *protocolcachev1.ForgetResponse {
 	if ss, ok := s.find(req.GetSession()); ok {
 		s.forget(ss, req.GetEntries()...)
 	}
-	return &protocolcachev2.ForgetResponse{}
+	return &protocolcachev1.ForgetResponse{}
 }

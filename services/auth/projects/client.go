@@ -7,11 +7,11 @@ import (
 
 	"github.com/taubyte/tau/core/service"
 	"github.com/taubyte/tau/p2p/rpc"
-	"github.com/taubyte/tau/pkg/proto/gen/tau/auth/v2/authv2connect"
+	"github.com/taubyte/tau/pkg/proto/gen/tau/auth/v1/authv1connect"
 )
 
 // Protocol is auth's, which serves the table beside its users.
-var Protocol protocol.ID = rpc.Protocol(authv2connect.ProjectServiceName)
+var Protocol protocol.ID = rpc.Protocol(authv1connect.ProjectServiceName)
 
 // Projects is the project table as its readers and writers hold it: a Table on
 // the node that keeps it, a client anywhere else.

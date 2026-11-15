@@ -8,8 +8,8 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/taubyte/tau/pkg/database"
-	"github.com/taubyte/tau/pkg/register"
 	"github.com/taubyte/tau/pkg/specs"
+	"github.com/taubyte/tau/services/manifests"
 )
 
 // declaring builds a declarations over one compiled project, so a test can ask
@@ -29,7 +29,7 @@ func declaring(t *testing.T, root map[string]any) *declarations {
 	raw, err := json.Marshal(doc)
 	require.NoError(t, err)
 
-	projects, err := register.NewCache(&published{revision: 1, object: raw}, specs.Load)
+	projects, err := manifests.NewCache(&published{revision: 1, object: raw}, specs.Load)
 	require.NoError(t, err)
 	return &declarations{projects: projects}
 }

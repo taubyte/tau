@@ -18,7 +18,7 @@ import (
 	"golang.org/x/oauth2"
 
 	"github.com/taubyte/tau/pkg/forge"
-	authv2 "github.com/taubyte/tau/pkg/proto/gen/tau/auth/v2"
+	authv1 "github.com/taubyte/tau/pkg/proto/gen/tau/auth/v1"
 	"github.com/taubyte/tau/services/auth/oidc"
 )
 
@@ -69,12 +69,12 @@ type provider struct {
 	client *http.Client
 }
 
-func (s *Service) providerList() []*authv2.Provider {
-	var out []*authv2.Provider
+func (s *Service) providerList() []*authv1.Provider {
+	var out []*authv1.Provider
 	apps := map[string]bool{}
 	for _, f := range s.cfg.Forges {
 		apps[f.Host] = true
-		p := &authv2.Provider{Id: f.Host, Name: f.Host, Kind: authv2.ProviderKind_PROVIDER_KIND_FORGE, Pasted: true}
+		p := &authv1.Provider{Id: f.Host, Name: f.Host, Kind: authv1.ProviderKind_PROVIDER_KIND_FORGE, Pasted: true}
 		if o, err := s.forges.OAuth(f.Host); err == nil {
 			p.Browser, p.Device = true, o.DeviceURL != ""
 		}
@@ -83,12 +83,12 @@ func (s *Service) providerList() []*authv2.Provider {
 	if s.forges != nil {
 		for _, h := range s.forges.Hosts() {
 			if !apps[h] {
-				out = append(out, &authv2.Provider{Id: h, Name: h, Kind: authv2.ProviderKind_PROVIDER_KIND_FORGE, Pasted: true})
+				out = append(out, &authv1.Provider{Id: h, Name: h, Kind: authv1.ProviderKind_PROVIDER_KIND_FORGE, Pasted: true})
 			}
 		}
 	}
 	for _, o := range s.cfg.OIDC {
-		out = append(out, &authv2.Provider{Id: o.Name, Name: o.Name, Kind: authv2.ProviderKind_PROVIDER_KIND_OIDC, Browser: true})
+		out = append(out, &authv1.Provider{Id: o.Name, Name: o.Name, Kind: authv1.ProviderKind_PROVIDER_KIND_OIDC, Browser: true})
 	}
 	return out
 }
@@ -184,7 +184,7 @@ func challenge(verifier string) string {
 	return base64.RawURLEncoding.EncodeToString(sum[:])
 }
 
-func (s *Service) authorize(ctx context.Context, req *authv2.AuthorizeRequest) (*authv2.AuthorizeResponse, error) {
+func (s *Service) authorize(ctx context.Context, req *authv1.AuthorizeRequest) (*authv1.AuthorizeResponse, error) {
 	if !s.allowedRedirect(req.GetRedirectUri()) {
 		return nil, invalid("redirect %q is not one this cloud returns to", req.GetRedirectUri())
 	}
@@ -196,7 +196,7 @@ func (s *Service) authorize(ctx context.Context, req *authv2.AuthorizeRequest) (
 		return nil, err
 	}
 	now := s.now()
-	row := &authv2.PendingRow{
+	row := &authv1.PendingRow{
 		Provider: p.id, Redirect: req.GetRedirectUri(), Verifier: oauth2.GenerateVerifier(), Binding: req.GetBindingChallenge(),
 		Username: req.GetUsername(), ClientId: p.oauth.ClientID, Created: now.UnixNano(), Expires: now.Add(pendingTTL).UnixNano(),
 	}
@@ -212,17 +212,17 @@ func (s *Service) authorize(ctx context.Context, req *authv2.AuthorizeRequest) (
 	if err != nil {
 		return nil, connect.NewError(connect.CodeUnavailable, err)
 	}
-	return &authv2.AuthorizeResponse{Url: p.oauth.AuthCodeURL(state, opts...), State: state, ExpiresUnix: now.Add(pendingTTL).Unix()}, nil
+	return &authv1.AuthorizeResponse{Url: p.oauth.AuthCodeURL(state, opts...), State: state, ExpiresUnix: now.Add(pendingTTL).Unix()}, nil
 }
 
 type signedInAs struct {
 	issuer, subject, login, email string
 }
 
-func (s *Service) exchange(ctx context.Context, as *principal, req *authv2.ExchangeRequest) (*authv2.SignedIn, error) {
+func (s *Service) exchange(ctx context.Context, as *principal, req *authv1.ExchangeRequest) (*authv1.SignedIn, error) {
 	// A SEALED STATE IS NOT SPENT here: the forge's code is single-use, and only
 	// the client holding the binding verifier gets past the check below (D101).
-	var row authv2.PendingRow
+	var row authv1.PendingRow
 	switch err := s.keys.open(ctx, sealPending, req.GetState(), &row); {
 	case errors.Is(err, errSealed):
 		return nil, invalid("no sign-in is waiting on that state")
@@ -271,7 +271,7 @@ func (s *Service) exchange(ctx context.Context, as *principal, req *authv2.Excha
 			if err := s.link(ctx, as.user.ID, who.issuer, who.subject, who.login); err != nil {
 				return nil, err
 			}
-			return &authv2.SignedIn{}, nil
+			return &authv1.SignedIn{}, nil
 		}
 		u, err := s.signIn(ctx, who, row.Username)
 		if err != nil {
@@ -281,7 +281,7 @@ func (s *Service) exchange(ctx context.Context, as *principal, req *authv2.Excha
 		if err != nil {
 			return nil, err
 		}
-		return &authv2.SignedIn{Session: sess}, nil
+		return &authv1.SignedIn{Session: sess}, nil
 	}
 	return s.signInForge(ctx, as, p.forge, tok, row.Username)
 }
@@ -303,12 +303,12 @@ func oauthContext(ctx context.Context, p *provider) context.Context {
 // signInForge asks host who tok is, then signs in the account named username it
 // is linked to; or, when as is a signed-in caller, links it to them. Either way
 // the credential goes back to the client.
-func (s *Service) signInForge(ctx context.Context, as *principal, host string, tok *oauth2.Token, username string) (*authv2.SignedIn, error) {
+func (s *Service) signInForge(ctx context.Context, as *principal, host string, tok *oauth2.Token, username string) (*authv1.SignedIn, error) {
 	who, err := s.whoOnForge(ctx, host, tok.AccessToken)
 	if err != nil {
 		return nil, err
 	}
-	ft := &authv2.ForgeToken{Host: host, AccessToken: tok.AccessToken, RefreshToken: tok.RefreshToken, TokenType: tok.Type(), Subject: who.subject, Login: who.login, ExpiresUnix: s.expiry(tok), Scopes: scopes(tok)}
+	ft := &authv1.ForgeToken{Host: host, AccessToken: tok.AccessToken, RefreshToken: tok.RefreshToken, TokenType: tok.Type(), Subject: who.subject, Login: who.login, ExpiresUnix: s.expiry(tok), Scopes: scopes(tok)}
 	if as != nil {
 		return s.connectForge(ctx, *as, who, ft)
 	}
@@ -378,7 +378,7 @@ func (s *Service) signIn(ctx context.Context, who signedInAs, username string) (
 	return u, nil
 }
 
-func (s *Service) deviceStart(ctx context.Context, req *authv2.DeviceStartRequest) (*authv2.DeviceStartResponse, error) {
+func (s *Service) deviceStart(ctx context.Context, req *authv1.DeviceStartRequest) (*authv1.DeviceStartResponse, error) {
 	p, err := s.resolve(ctx, req.GetProvider(), "")
 	if err != nil {
 		return nil, err
@@ -400,18 +400,18 @@ func (s *Service) deviceStart(ctx context.Context, req *authv2.DeviceStartReques
 		ttl = time.Until(da.Expiry)
 	}
 	expires := s.now().Add(ttl)
-	handle, err := s.keys.seal(ctx, sealDevice, &authv2.DeviceRow{Provider: p.id, Interval: da.Interval, Expires: expires.UnixNano(), Username: req.GetUsername(), DeviceCode: da.DeviceCode})
+	handle, err := s.keys.seal(ctx, sealDevice, &authv1.DeviceRow{Provider: p.id, Interval: da.Interval, Expires: expires.UnixNano(), Username: req.GetUsername(), DeviceCode: da.DeviceCode})
 	if err != nil {
 		return nil, connect.NewError(connect.CodeUnavailable, err)
 	}
-	return &authv2.DeviceStartResponse{
+	return &authv1.DeviceStartResponse{
 		DeviceCode: handle, UserCode: da.UserCode, VerificationUri: da.VerificationURI,
 		VerificationUriComplete: da.VerificationURIComplete, IntervalSeconds: da.Interval, ExpiresUnix: expires.Unix(),
 	}, nil
 }
 
-func (s *Service) devicePoll(ctx context.Context, as *principal, req *authv2.DevicePollRequest) (*authv2.DevicePollResponse, error) {
-	var row authv2.DeviceRow
+func (s *Service) devicePoll(ctx context.Context, as *principal, req *authv1.DevicePollRequest) (*authv1.DevicePollResponse, error) {
+	var row authv1.DeviceRow
 	switch err := s.keys.open(ctx, sealDevice, req.GetDeviceCode(), &row); {
 	case errors.Is(err, errSealed):
 		return nil, invalid("no device sign-in is waiting on that code")
@@ -439,7 +439,7 @@ func (s *Service) devicePoll(ctx context.Context, as *principal, req *authv2.Dev
 	})
 	if err != nil {
 		if errors.Is(err, context.DeadlineExceeded) && ctx.Err() == nil {
-			return &authv2.DevicePollResponse{Pending: true, IntervalSeconds: row.Interval}, nil
+			return &authv1.DevicePollResponse{Pending: true, IntervalSeconds: row.Interval}, nil
 		}
 		return nil, connect.NewError(connect.CodePermissionDenied, fmt.Errorf("auth: %s refused the device sign-in: %w", p.id, err))
 	}
@@ -447,5 +447,5 @@ func (s *Service) devicePoll(ctx context.Context, as *principal, req *authv2.Dev
 	if err != nil {
 		return nil, err
 	}
-	return &authv2.DevicePollResponse{SignedIn: signed}, nil
+	return &authv1.DevicePollResponse{SignedIn: signed}, nil
 }

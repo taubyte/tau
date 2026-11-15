@@ -45,7 +45,7 @@ var ErrNotCanonical = errors.New("storekey: that key is not the key it would be 
 
 // Canonical answers whether a whole key is already what the store will make of it:
 // no "..", no "." and no doubled separators. It is for a key built from a fixed
-// prefix plus outside text (pkg/register's "h/"+fqdn), where ds.NewKey would collapse
+// prefix plus outside text (manifests' "h/"+fqdn), where ds.NewKey would collapse
 // ".." into another project's row:
 //
 //	"h/" + "../p/victim/prod"  ->  /p/victim/prod

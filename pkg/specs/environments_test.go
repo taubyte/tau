@@ -13,7 +13,7 @@ import (
 )
 
 // loadFixture compiles a fixture AS ONE DEPLOYMENT sees it, which is what the
-// register holds — so what these tests read back is what a consumer reads back.
+// manifests holds — so what these tests read back is what a consumer reads back.
 func loadFixture(t testing.TB, dir, environment, branch string) *specs.Project {
 	t.Helper()
 

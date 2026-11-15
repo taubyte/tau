@@ -12,19 +12,19 @@ import (
 	"golang.org/x/oauth2"
 
 	"github.com/taubyte/tau/pkg/proto/codec"
-	authv2 "github.com/taubyte/tau/pkg/proto/gen/tau/auth/v2"
-	"github.com/taubyte/tau/pkg/proto/gen/tau/auth/v2/authv2connect"
+	authv1 "github.com/taubyte/tau/pkg/proto/gen/tau/auth/v1"
+	"github.com/taubyte/tau/pkg/proto/gen/tau/auth/v1/authv1connect"
 	"github.com/taubyte/tau/services/auth/password"
 	"github.com/taubyte/tau/services/auth/projects"
 )
 
 func (s *Service) mount() http.Handler {
 	mux := http.NewServeMux()
-	mux.Handle(authv2connect.NewIdentityServiceHandler(&identityHandler{s}, codec.Option()))
-	mux.Handle(authv2connect.NewSessionServiceHandler(&sessionHandler{s}, codec.Option()))
-	mux.Handle(authv2connect.NewUserServiceHandler(&userHandler{s}, codec.Option()))
-	mux.Handle(authv2connect.NewGitTokenServiceHandler(gitTokenHandler{s}, codec.Option()))
-	mux.Handle(authv2connect.NewForgeTokenServiceHandler(forgeTokenHandler{s}, codec.Option()))
+	mux.Handle(authv1connect.NewIdentityServiceHandler(&identityHandler{s}, codec.Option()))
+	mux.Handle(authv1connect.NewSessionServiceHandler(&sessionHandler{s}, codec.Option()))
+	mux.Handle(authv1connect.NewUserServiceHandler(&userHandler{s}, codec.Option()))
+	mux.Handle(authv1connect.NewGitTokenServiceHandler(gitTokenHandler{s}, codec.Option()))
+	mux.Handle(authv1connect.NewForgeTokenServiceHandler(forgeTokenHandler{s}, codec.Option()))
 	if s.projects != nil {
 		projects.Serve(mux, s.projects)
 	}
@@ -61,14 +61,14 @@ func (s *Service) signedIn(ctx context.Context, h http.Header) (*principal, erro
 
 type sessionHandler struct{ s *Service }
 
-func (h *sessionHandler) Providers(ctx context.Context, _ *connect.Request[authv2.ProvidersRequest]) (*connect.Response[authv2.ProvidersResponse], error) {
-	return connect.NewResponse(&authv2.ProvidersResponse{Providers: h.s.providerList(), Password: true}), nil
+func (h *sessionHandler) Providers(ctx context.Context, _ *connect.Request[authv1.ProvidersRequest]) (*connect.Response[authv1.ProvidersResponse], error) {
+	return connect.NewResponse(&authv1.ProvidersResponse{Providers: h.s.providerList(), Password: true}), nil
 }
 
 // errLogin is every password refusal: which half was wrong is not said.
 var errLogin = connect.NewError(connect.CodeUnauthenticated, errors.New("auth: the name or the password is wrong"))
 
-func (h *sessionHandler) Login(ctx context.Context, req *connect.Request[authv2.LoginRequest]) (*connect.Response[authv2.SignedIn], error) {
+func (h *sessionHandler) Login(ctx context.Context, req *connect.Request[authv1.LoginRequest]) (*connect.Response[authv1.SignedIn], error) {
 	u, err := h.s.byName(ctx, req.Msg.GetName())
 	switch {
 	case errors.Is(err, ErrNotFound):
@@ -89,12 +89,12 @@ func (h *sessionHandler) Login(ctx context.Context, req *connect.Request[authv2.
 	if err != nil {
 		return nil, err
 	}
-	return connect.NewResponse(&authv2.SignedIn{Session: sess}), nil
+	return connect.NewResponse(&authv1.SignedIn{Session: sess}), nil
 }
 
 // SignUp makes an account and signs it in (D83, D84).
-func (h *sessionHandler) SignUp(ctx context.Context, req *connect.Request[authv2.SignUpRequest]) (*connect.Response[authv2.SignedIn], error) {
-	if res, sent, err := onLeader(ctx, h.s, req, authv2connect.NewSessionServiceClient, authv2connect.SessionServiceClient.SignUp); sent {
+func (h *sessionHandler) SignUp(ctx context.Context, req *connect.Request[authv1.SignUpRequest]) (*connect.Response[authv1.SignedIn], error) {
+	if res, sent, err := onLeader(ctx, h.s, req, authv1connect.NewSessionServiceClient, authv1connect.SessionServiceClient.SignUp); sent {
 		return res, err
 	}
 	u, err := h.s.signUp(ctx, req.Msg)
@@ -105,19 +105,19 @@ func (h *sessionHandler) SignUp(ctx context.Context, req *connect.Request[authv2
 	if err != nil {
 		return nil, err
 	}
-	return connect.NewResponse(&authv2.SignedIn{Session: sess}), nil
+	return connect.NewResponse(&authv1.SignedIn{Session: sess}), nil
 }
 
-func (h *sessionHandler) Refresh(ctx context.Context, req *connect.Request[authv2.RefreshRequest]) (*connect.Response[authv2.SignedIn], error) {
+func (h *sessionHandler) Refresh(ctx context.Context, req *connect.Request[authv1.RefreshRequest]) (*connect.Response[authv1.SignedIn], error) {
 	sess, err := h.s.refresh(ctx, req.Msg.GetRefreshToken())
 	if err != nil {
 		return nil, err
 	}
-	return connect.NewResponse(&authv2.SignedIn{Session: sess}), nil
+	return connect.NewResponse(&authv1.SignedIn{Session: sess}), nil
 }
 
-func (h *sessionHandler) Logout(ctx context.Context, req *connect.Request[authv2.LogoutRequest]) (*connect.Response[authv2.LogoutResponse], error) {
-	if res, sent, err := onLeader(ctx, h.s, req, authv2connect.NewSessionServiceClient, authv2connect.SessionServiceClient.Logout); sent {
+func (h *sessionHandler) Logout(ctx context.Context, req *connect.Request[authv1.LogoutRequest]) (*connect.Response[authv1.LogoutResponse], error) {
+	if res, sent, err := onLeader(ctx, h.s, req, authv1connect.NewSessionServiceClient, authv1connect.SessionServiceClient.Logout); sent {
 		return res, err
 	}
 	// The access token the call carries is revoked too, when it has one.
@@ -134,10 +134,10 @@ func (h *sessionHandler) Logout(ctx context.Context, req *connect.Request[authv2
 	if err := h.s.logout(ctx, req.Msg.GetRefreshToken()); err != nil {
 		return nil, err
 	}
-	return connect.NewResponse(&authv2.LogoutResponse{}), nil
+	return connect.NewResponse(&authv1.LogoutResponse{}), nil
 }
 
-func (h *sessionHandler) Authorize(ctx context.Context, req *connect.Request[authv2.AuthorizeRequest]) (*connect.Response[authv2.AuthorizeResponse], error) {
+func (h *sessionHandler) Authorize(ctx context.Context, req *connect.Request[authv1.AuthorizeRequest]) (*connect.Response[authv1.AuthorizeResponse], error) {
 	resp, err := h.s.authorize(ctx, req.Msg)
 	if err != nil {
 		return nil, err
@@ -149,9 +149,9 @@ func (h *sessionHandler) Authorize(ctx context.Context, req *connect.Request[aut
 // links the forge account to them: a write.
 func connecting(h http.Header) bool { return h.Get("Authorization") != "" }
 
-func (h *sessionHandler) Exchange(ctx context.Context, req *connect.Request[authv2.ExchangeRequest]) (*connect.Response[authv2.SignedIn], error) {
+func (h *sessionHandler) Exchange(ctx context.Context, req *connect.Request[authv1.ExchangeRequest]) (*connect.Response[authv1.SignedIn], error) {
 	if connecting(req.Header()) {
-		if res, sent, err := onLeader(ctx, h.s, req, authv2connect.NewSessionServiceClient, authv2connect.SessionServiceClient.Exchange); sent {
+		if res, sent, err := onLeader(ctx, h.s, req, authv1connect.NewSessionServiceClient, authv1connect.SessionServiceClient.Exchange); sent {
 			return res, err
 		}
 	}
@@ -166,7 +166,7 @@ func (h *sessionHandler) Exchange(ctx context.Context, req *connect.Request[auth
 	return connect.NewResponse(resp), nil
 }
 
-func (h *sessionHandler) DeviceStart(ctx context.Context, req *connect.Request[authv2.DeviceStartRequest]) (*connect.Response[authv2.DeviceStartResponse], error) {
+func (h *sessionHandler) DeviceStart(ctx context.Context, req *connect.Request[authv1.DeviceStartRequest]) (*connect.Response[authv1.DeviceStartResponse], error) {
 	resp, err := h.s.deviceStart(ctx, req.Msg)
 	if err != nil {
 		return nil, err
@@ -174,9 +174,9 @@ func (h *sessionHandler) DeviceStart(ctx context.Context, req *connect.Request[a
 	return connect.NewResponse(resp), nil
 }
 
-func (h *sessionHandler) DevicePoll(ctx context.Context, req *connect.Request[authv2.DevicePollRequest]) (*connect.Response[authv2.DevicePollResponse], error) {
+func (h *sessionHandler) DevicePoll(ctx context.Context, req *connect.Request[authv1.DevicePollRequest]) (*connect.Response[authv1.DevicePollResponse], error) {
 	if connecting(req.Header()) {
-		if res, sent, err := onLeader(ctx, h.s, req, authv2connect.NewSessionServiceClient, authv2connect.SessionServiceClient.DevicePoll); sent {
+		if res, sent, err := onLeader(ctx, h.s, req, authv1connect.NewSessionServiceClient, authv1connect.SessionServiceClient.DevicePoll); sent {
 			return res, err
 		}
 	}
@@ -191,12 +191,12 @@ func (h *sessionHandler) DevicePoll(ctx context.Context, req *connect.Request[au
 	return connect.NewResponse(resp), nil
 }
 
-func (h *sessionHandler) Pasted(ctx context.Context, req *connect.Request[authv2.PastedRequest]) (*connect.Response[authv2.SignedIn], error) {
+func (h *sessionHandler) Pasted(ctx context.Context, req *connect.Request[authv1.PastedRequest]) (*connect.Response[authv1.SignedIn], error) {
 	if req.Msg.GetToken() == "" {
 		return nil, invalid("no token")
 	}
 	if connecting(req.Header()) {
-		if res, sent, err := onLeader(ctx, h.s, req, authv2connect.NewSessionServiceClient, authv2connect.SessionServiceClient.Pasted); sent {
+		if res, sent, err := onLeader(ctx, h.s, req, authv1connect.NewSessionServiceClient, authv1connect.SessionServiceClient.Pasted); sent {
 			return res, err
 		}
 	}
@@ -211,7 +211,7 @@ func (h *sessionHandler) Pasted(ctx context.Context, req *connect.Request[authv2
 	return connect.NewResponse(signed), nil
 }
 
-func (h *sessionHandler) Renew(ctx context.Context, req *connect.Request[authv2.RenewRequest]) (*connect.Response[authv2.ForgeToken], error) {
+func (h *sessionHandler) Renew(ctx context.Context, req *connect.Request[authv1.RenewRequest]) (*connect.Response[authv1.ForgeToken], error) {
 	if _, err := h.s.caller(ctx, req.Header()); err != nil {
 		return nil, err
 	}
@@ -222,7 +222,7 @@ func (h *sessionHandler) Renew(ctx context.Context, req *connect.Request[authv2.
 	return connect.NewResponse(ft), nil
 }
 
-func (h *sessionHandler) Whoami(ctx context.Context, req *connect.Request[authv2.WhoamiRequest]) (*connect.Response[authv2.User], error) {
+func (h *sessionHandler) Whoami(ctx context.Context, req *connect.Request[authv1.WhoamiRequest]) (*connect.Response[authv1.User], error) {
 	p, err := h.s.caller(ctx, req.Header())
 	if err != nil {
 		return nil, err
@@ -261,7 +261,7 @@ func (h *userHandler) target(ctx context.Context, id string) (user, error) {
 
 var errBuiltin = connect.NewError(connect.CodeFailedPrecondition, errors.New("auth: the built-in admin is configured, not managed"))
 
-func (h *userHandler) reply(ctx context.Context, id string) (*connect.Response[authv2.User], error) {
+func (h *userHandler) reply(ctx context.Context, id string) (*connect.Response[authv1.User], error) {
 	u, err := h.target(ctx, id)
 	if err != nil {
 		return nil, err
@@ -273,7 +273,7 @@ func (h *userHandler) reply(ctx context.Context, id string) (*connect.Response[a
 	return connect.NewResponse(p), nil
 }
 
-func (h *userHandler) ListUsers(ctx context.Context, req *connect.Request[authv2.ListUsersRequest]) (*connect.Response[authv2.ListUsersResponse], error) {
+func (h *userHandler) ListUsers(ctx context.Context, req *connect.Request[authv1.ListUsersRequest]) (*connect.Response[authv1.ListUsersResponse], error) {
 	if _, err := h.as(ctx, req.Header(), true); err != nil {
 		return nil, err
 	}
@@ -281,7 +281,7 @@ func (h *userHandler) ListUsers(ctx context.Context, req *connect.Request[authv2
 	if err != nil {
 		return nil, err
 	}
-	out := &authv2.ListUsersResponse{}
+	out := &authv1.ListUsersResponse{}
 	for _, u := range us {
 		p, err := h.s.toProto(ctx, u)
 		if err != nil {
@@ -292,15 +292,15 @@ func (h *userHandler) ListUsers(ctx context.Context, req *connect.Request[authv2
 	return connect.NewResponse(out), nil
 }
 
-func role(r authv2.Role) string {
-	if r == authv2.Role_ROLE_ADMIN {
+func role(r authv1.Role) string {
+	if r == authv1.Role_ROLE_ADMIN {
 		return roleAdmin
 	}
 	return roleMember
 }
 
-func (h *userHandler) CreateUser(ctx context.Context, req *connect.Request[authv2.CreateUserRequest]) (*connect.Response[authv2.User], error) {
-	if res, sent, err := onLeader(ctx, h.s, req, authv2connect.NewUserServiceClient, authv2connect.UserServiceClient.CreateUser); sent {
+func (h *userHandler) CreateUser(ctx context.Context, req *connect.Request[authv1.CreateUserRequest]) (*connect.Response[authv1.User], error) {
+	if res, sent, err := onLeader(ctx, h.s, req, authv1connect.NewUserServiceClient, authv1connect.UserServiceClient.CreateUser); sent {
 		return res, err
 	}
 	if _, err := h.as(ctx, req.Header(), true); err != nil {
@@ -310,9 +310,9 @@ func (h *userHandler) CreateUser(ctx context.Context, req *connect.Request[authv
 	var caps []string
 	for _, c := range m.GetCapabilities() {
 		switch c {
-		case authv2.Capability_CAPABILITY_LOGIN:
+		case authv1.Capability_CAPABILITY_LOGIN:
 			caps = append(caps, capLogin)
-		case authv2.Capability_CAPABILITY_APIKEY:
+		case authv1.Capability_CAPABILITY_APIKEY:
 			caps = append(caps, capAPIKey)
 		default:
 			return nil, invalid("unknown capability %v", c)
@@ -336,8 +336,8 @@ func (h *userHandler) CreateUser(ctx context.Context, req *connect.Request[authv
 	return h.reply(ctx, u.ID)
 }
 
-func (h *userHandler) DeleteUser(ctx context.Context, req *connect.Request[authv2.UserRequest]) (*connect.Response[authv2.Empty], error) {
-	if res, sent, err := onLeader(ctx, h.s, req, authv2connect.NewUserServiceClient, authv2connect.UserServiceClient.DeleteUser); sent {
+func (h *userHandler) DeleteUser(ctx context.Context, req *connect.Request[authv1.UserRequest]) (*connect.Response[authv1.Empty], error) {
+	if res, sent, err := onLeader(ctx, h.s, req, authv1connect.NewUserServiceClient, authv1connect.UserServiceClient.DeleteUser); sent {
 		return res, err
 	}
 	if _, err := h.as(ctx, req.Header(), true); err != nil {
@@ -353,11 +353,11 @@ func (h *userHandler) DeleteUser(ctx context.Context, req *connect.Request[authv
 	if err := h.s.remove(ctx, u); err != nil {
 		return nil, err
 	}
-	return connect.NewResponse(&authv2.Empty{}), nil
+	return connect.NewResponse(&authv1.Empty{}), nil
 }
 
-func (h *userHandler) SetRole(ctx context.Context, req *connect.Request[authv2.SetRoleRequest]) (*connect.Response[authv2.User], error) {
-	if res, sent, err := onLeader(ctx, h.s, req, authv2connect.NewUserServiceClient, authv2connect.UserServiceClient.SetRole); sent {
+func (h *userHandler) SetRole(ctx context.Context, req *connect.Request[authv1.SetRoleRequest]) (*connect.Response[authv1.User], error) {
+	if res, sent, err := onLeader(ctx, h.s, req, authv1connect.NewUserServiceClient, authv1connect.UserServiceClient.SetRole); sent {
 		return res, err
 	}
 	if _, err := h.as(ctx, req.Header(), true); err != nil {
@@ -376,8 +376,8 @@ func (h *userHandler) SetRole(ctx context.Context, req *connect.Request[authv2.S
 	return h.reply(ctx, u.ID)
 }
 
-func (h *userHandler) SetDisabled(ctx context.Context, req *connect.Request[authv2.SetDisabledRequest]) (*connect.Response[authv2.User], error) {
-	if res, sent, err := onLeader(ctx, h.s, req, authv2connect.NewUserServiceClient, authv2connect.UserServiceClient.SetDisabled); sent {
+func (h *userHandler) SetDisabled(ctx context.Context, req *connect.Request[authv1.SetDisabledRequest]) (*connect.Response[authv1.User], error) {
+	if res, sent, err := onLeader(ctx, h.s, req, authv1connect.NewUserServiceClient, authv1connect.UserServiceClient.SetDisabled); sent {
 		return res, err
 	}
 	if _, err := h.as(ctx, req.Header(), true); err != nil {
@@ -396,8 +396,8 @@ func (h *userHandler) SetDisabled(ctx context.Context, req *connect.Request[auth
 	return h.reply(ctx, u.ID)
 }
 
-func (h *userHandler) SetPassword(ctx context.Context, req *connect.Request[authv2.SetPasswordRequest]) (*connect.Response[authv2.Empty], error) {
-	if res, sent, err := onLeader(ctx, h.s, req, authv2connect.NewUserServiceClient, authv2connect.UserServiceClient.SetPassword); sent {
+func (h *userHandler) SetPassword(ctx context.Context, req *connect.Request[authv1.SetPasswordRequest]) (*connect.Response[authv1.Empty], error) {
+	if res, sent, err := onLeader(ctx, h.s, req, authv1connect.NewUserServiceClient, authv1connect.UserServiceClient.SetPassword); sent {
 		return res, err
 	}
 	id := req.Msg.GetId()
@@ -421,11 +421,11 @@ func (h *userHandler) SetPassword(ctx context.Context, req *connect.Request[auth
 	if err := h.s.setPassword(ctx, u.ID, req.Msg.GetPassword()); err != nil {
 		return nil, err
 	}
-	return connect.NewResponse(&authv2.Empty{}), nil
+	return connect.NewResponse(&authv1.Empty{}), nil
 }
 
-func (h *userHandler) CreateInvite(ctx context.Context, req *connect.Request[authv2.CreateInviteRequest]) (*connect.Response[authv2.Invite], error) {
-	if res, sent, err := onLeader(ctx, h.s, req, authv2connect.NewUserServiceClient, authv2connect.UserServiceClient.CreateInvite); sent {
+func (h *userHandler) CreateInvite(ctx context.Context, req *connect.Request[authv1.CreateInviteRequest]) (*connect.Response[authv1.Invite], error) {
+	if res, sent, err := onLeader(ctx, h.s, req, authv1connect.NewUserServiceClient, authv1connect.UserServiceClient.CreateInvite); sent {
 		return res, err
 	}
 	me, err := h.as(ctx, req.Header(), true)
@@ -439,7 +439,7 @@ func (h *userHandler) CreateInvite(ctx context.Context, req *connect.Request[aut
 	return connect.NewResponse(inv), nil
 }
 
-func (h *userHandler) ListInvites(ctx context.Context, req *connect.Request[authv2.Empty]) (*connect.Response[authv2.ListInvitesResponse], error) {
+func (h *userHandler) ListInvites(ctx context.Context, req *connect.Request[authv1.Empty]) (*connect.Response[authv1.ListInvitesResponse], error) {
 	if _, err := h.as(ctx, req.Header(), true); err != nil {
 		return nil, err
 	}
@@ -447,11 +447,11 @@ func (h *userHandler) ListInvites(ctx context.Context, req *connect.Request[auth
 	if err != nil {
 		return nil, err
 	}
-	return connect.NewResponse(&authv2.ListInvitesResponse{Invites: invs}), nil
+	return connect.NewResponse(&authv1.ListInvitesResponse{Invites: invs}), nil
 }
 
-func (h *userHandler) DeleteInvite(ctx context.Context, req *connect.Request[authv2.UserRequest]) (*connect.Response[authv2.Empty], error) {
-	if res, sent, err := onLeader(ctx, h.s, req, authv2connect.NewUserServiceClient, authv2connect.UserServiceClient.DeleteInvite); sent {
+func (h *userHandler) DeleteInvite(ctx context.Context, req *connect.Request[authv1.UserRequest]) (*connect.Response[authv1.Empty], error) {
+	if res, sent, err := onLeader(ctx, h.s, req, authv1connect.NewUserServiceClient, authv1connect.UserServiceClient.DeleteInvite); sent {
 		return res, err
 	}
 	if _, err := h.as(ctx, req.Header(), true); err != nil {
@@ -460,11 +460,11 @@ func (h *userHandler) DeleteInvite(ctx context.Context, req *connect.Request[aut
 	if err := h.s.deleteInvite(ctx, req.Msg.GetId()); err != nil {
 		return nil, err
 	}
-	return connect.NewResponse(&authv2.Empty{}), nil
+	return connect.NewResponse(&authv1.Empty{}), nil
 }
 
-func (h *userHandler) CreateToken(ctx context.Context, req *connect.Request[authv2.CreateTokenRequest]) (*connect.Response[authv2.Token], error) {
-	if res, sent, err := onLeader(ctx, h.s, req, authv2connect.NewUserServiceClient, authv2connect.UserServiceClient.CreateToken); sent {
+func (h *userHandler) CreateToken(ctx context.Context, req *connect.Request[authv1.CreateTokenRequest]) (*connect.Response[authv1.Token], error) {
+	if res, sent, err := onLeader(ctx, h.s, req, authv1connect.NewUserServiceClient, authv1connect.UserServiceClient.CreateToken); sent {
 		return res, err
 	}
 	forUser := req.Msg.GetUser()
@@ -485,7 +485,7 @@ func (h *userHandler) CreateToken(ctx context.Context, req *connect.Request[auth
 	return connect.NewResponse(t), nil
 }
 
-func (h *userHandler) ListTokens(ctx context.Context, req *connect.Request[authv2.ListTokensRequest]) (*connect.Response[authv2.ListTokensResponse], error) {
+func (h *userHandler) ListTokens(ctx context.Context, req *connect.Request[authv1.ListTokensRequest]) (*connect.Response[authv1.ListTokensResponse], error) {
 	of := req.Msg.GetUser()
 	me, err := h.as(ctx, req.Header(), false)
 	if err != nil {
@@ -500,11 +500,11 @@ func (h *userHandler) ListTokens(ctx context.Context, req *connect.Request[authv
 	if err != nil {
 		return nil, err
 	}
-	return connect.NewResponse(&authv2.ListTokensResponse{Tokens: ts}), nil
+	return connect.NewResponse(&authv1.ListTokensResponse{Tokens: ts}), nil
 }
 
-func (h *userHandler) RevokeToken(ctx context.Context, req *connect.Request[authv2.RevokeTokenRequest]) (*connect.Response[authv2.Empty], error) {
-	if res, sent, err := onLeader(ctx, h.s, req, authv2connect.NewUserServiceClient, authv2connect.UserServiceClient.RevokeToken); sent {
+func (h *userHandler) RevokeToken(ctx context.Context, req *connect.Request[authv1.RevokeTokenRequest]) (*connect.Response[authv1.Empty], error) {
+	if res, sent, err := onLeader(ctx, h.s, req, authv1connect.NewUserServiceClient, authv1connect.UserServiceClient.RevokeToken); sent {
 		return res, err
 	}
 	me, err := h.as(ctx, req.Header(), false)
@@ -514,5 +514,5 @@ func (h *userHandler) RevokeToken(ctx context.Context, req *connect.Request[auth
 	if err := h.s.revokeAPIKey(ctx, me, req.Msg.GetId()); err != nil {
 		return nil, err
 	}
-	return connect.NewResponse(&authv2.Empty{}), nil
+	return connect.NewResponse(&authv1.Empty{}), nil
 }

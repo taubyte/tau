@@ -20,7 +20,7 @@ import (
 	pb "go.etcd.io/raft/v3/raftpb"
 	"google.golang.org/protobuf/proto"
 
-	raftv2 "github.com/taubyte/tau/pkg/proto/gen/tau/raft/v2"
+	raftv1 "github.com/taubyte/tau/pkg/proto/gen/tau/raft/v1"
 )
 
 // The simulation runs a cloud of engines on one goroutine: the clock, the network
@@ -58,7 +58,7 @@ func applyQueued(g *group) {
 type simFrame struct {
 	from, to peer.ID
 	round    int
-	frame    *raftv2.Frame
+	frame    *raftv1.Frame
 }
 
 type simNet struct {
@@ -75,8 +75,8 @@ type simWire struct {
 	from peer.ID
 }
 
-func (w simWire) send(to peer.ID, f *raftv2.Frame) {
-	w.net.inflight = append(w.net.inflight, simFrame{from: w.from, to: to, round: w.net.round, frame: proto.Clone(f).(*raftv2.Frame)})
+func (w simWire) send(to peer.ID, f *raftv1.Frame) {
+	w.net.inflight = append(w.net.inflight, simFrame{from: w.from, to: to, round: w.net.round, frame: proto.Clone(f).(*raftv1.Frame)})
 }
 
 func (simWire) close() {}
@@ -87,7 +87,7 @@ func (simWire) close() {}
 func (n *simNet) settle(from int) {
 	tail := n.inflight[from:]
 	for _, f := range tail {
-		slices.SortStableFunc(f.frame.Envelopes, func(a, b *raftv2.Envelope) int {
+		slices.SortStableFunc(f.frame.Envelopes, func(a, b *raftv1.Envelope) int {
 			switch {
 			case a.GetGroup() < b.GetGroup():
 				return -1
@@ -313,7 +313,7 @@ func (s *sim) deliver() {
 // reported tells the sender what became of a frame carrying a snapshot, as the
 // wire does: raft holds a follower it sent one to until it hears.
 func (s *sim) reported(f simFrame, delivered bool) {
-	if !slices.ContainsFunc(f.frame.GetEnvelopes(), (*raftv2.Envelope).GetSnapshot) {
+	if !slices.ContainsFunc(f.frame.GetEnvelopes(), (*raftv1.Envelope).GetSnapshot) {
 		return
 	}
 	if from := s.node(f.from); from != nil && from.up {
@@ -417,7 +417,7 @@ func (s *sim) proposeOn(n *simNode, name string) bool {
 	cmd, err := encodeSetCommand(key, []byte(key))
 	require.NoError(s.t, err)
 	id := randomID()
-	data, err := proto.Marshal(&raftv2.Proposal{Id: id, Command: cmd})
+	data, err := proto.Marshal(&raftv1.Proposal{Id: id, Command: cmd})
 	require.NoError(s.t, err)
 	ch := make(chan FSMResponse, 1)
 	require.NoError(s.t, g.await(id, ch))

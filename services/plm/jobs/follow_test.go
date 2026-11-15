@@ -15,8 +15,8 @@ import (
 	"github.com/stretchr/testify/require"
 	"google.golang.org/protobuf/proto"
 
-	builderv2 "github.com/taubyte/tau/pkg/proto/gen/tau/builder/v2"
-	plmv2 "github.com/taubyte/tau/pkg/proto/gen/tau/plm/v2"
+	builderv1 "github.com/taubyte/tau/pkg/proto/gen/tau/builder/v1"
+	plmv1 "github.com/taubyte/tau/pkg/proto/gen/tau/plm/v1"
 	"github.com/taubyte/tau/services/plm/run"
 )
 
@@ -24,18 +24,18 @@ import (
 // takes rings, so a test waits for what it expects rather than for a while.
 type collector struct {
 	mu      sync.Mutex
-	events  []*plmv2.Job_Event
+	events  []*plmv1.Job_Event
 	fail    error
 	changed chan struct{}
 }
 
-func (c *collector) send(ev *plmv2.Job_Event) error {
+func (c *collector) send(ev *plmv1.Job_Event) error {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if c.fail != nil {
 		return c.fail
 	}
-	c.events = append(c.events, proto.Clone(ev).(*plmv2.Job_Event))
+	c.events = append(c.events, proto.Clone(ev).(*plmv1.Job_Event))
 	if c.changed != nil {
 		close(c.changed)
 		c.changed = nil
@@ -68,7 +68,7 @@ func (c *collector) waitText(want string) {
 	c.waitFor(func(c *collector) bool { return c.textLocked() == want })
 }
 
-func (c *collector) waitStatus(want plmv2.JobStatus) {
+func (c *collector) waitStatus(want plmv1.JobStatus) {
 	c.waitFor(func(c *collector) bool { return slices.Contains(c.statusesLocked(), want) })
 }
 
@@ -81,13 +81,13 @@ func (c *collector) text() string {
 
 func (c *collector) textLocked() string { return messagesOf(c.events) }
 
-func (c *collector) statuses() []plmv2.JobStatus {
+func (c *collector) statuses() []plmv1.JobStatus {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	return c.statusesLocked()
 }
 
-func (c *collector) statusesLocked() []plmv2.JobStatus { return statusesOf(c.events) }
+func (c *collector) statusesLocked() []plmv1.JobStatus { return statusesOf(c.events) }
 
 func (c *collector) last() int64 {
 	c.mu.Lock()
@@ -105,20 +105,20 @@ func (c *collector) after(n int) int64 {
 	return c.events[n].GetOffset()
 }
 
-func messagesOf(evs []*plmv2.Job_Event) string {
+func messagesOf(evs []*plmv1.Job_Event) string {
 	var out strings.Builder
 	for _, ev := range evs {
-		if m, ok := ev.GetKind().(*plmv2.Job_Event_Message); ok {
+		if m, ok := ev.GetKind().(*plmv1.Job_Event_Message); ok {
 			out.WriteString(m.Message + "\n")
 		}
 	}
 	return out.String()
 }
 
-func statusesOf(evs []*plmv2.Job_Event) []plmv2.JobStatus {
-	var out []plmv2.JobStatus
+func statusesOf(evs []*plmv1.Job_Event) []plmv1.JobStatus {
+	var out []plmv1.JobStatus
 	for _, ev := range evs {
-		if st, ok := ev.GetKind().(*plmv2.Job_Event_Status); ok {
+		if st, ok := ev.GetKind().(*plmv1.Job_Event_Status); ok {
 			out = append(out, st.Status)
 		}
 	}
@@ -164,7 +164,7 @@ func hold(t *testing.T, h *harness, first string) *heldBuild {
 func snapshotOf(t *testing.T, h *harness, id string, from int64) *collector {
 	t.Helper()
 	var out collector
-	require.NoError(t, h.follow(t.Context(), &plmv2.FollowRequest{JobId: id, Attempt: 1, Offset: from, Snapshot: true}, out.send))
+	require.NoError(t, h.follow(t.Context(), &plmv1.FollowRequest{JobId: id, Attempt: 1, Offset: from, Snapshot: true}, out.send))
 	return &out
 }
 
@@ -172,7 +172,7 @@ func snapshotOf(t *testing.T, h *harness, id string, from int64) *collector {
 func ask(t *testing.T, h *harness, jobID string, attempt int32, from int64, snapshot bool) (string, error) {
 	t.Helper()
 	var out collector
-	err := h.follow(t.Context(), &plmv2.FollowRequest{JobId: jobID, Attempt: attempt, Offset: from, Snapshot: snapshot}, out.send)
+	err := h.follow(t.Context(), &plmv1.FollowRequest{JobId: jobID, Attempt: attempt, Offset: from, Snapshot: snapshot}, out.send)
 	return out.text(), err
 }
 
@@ -185,7 +185,7 @@ func TestAFollowIsProxiedToTheBuilderWritingTheLog(t *testing.T) {
 	var out collector
 	done := make(chan error, 1)
 	go func() {
-		done <- h.follow(t.Context(), &plmv2.FollowRequest{JobId: id, Attempt: 1}, out.send)
+		done <- h.follow(t.Context(), &plmv1.FollowRequest{JobId: id, Attempt: 1}, out.send)
 	}()
 	out.waitText("cloning\n")
 	b.say("compiling\n")
@@ -194,7 +194,7 @@ func TestAFollowIsProxiedToTheBuilderWritingTheLog(t *testing.T) {
 	b.finish()
 	require.NoError(t, <-b.ended)
 	require.NoError(t, <-done, "the run sealed is a complete answer")
-	require.Equal(t, []plmv2.JobStatus{plmv2.JobStatus_JobStatusClaimed, plmv2.JobStatus_JobStatusSuccess}, out.statuses())
+	require.Equal(t, []plmv1.JobStatus{plmv1.JobStatus_JobStatusClaimed, plmv1.JobStatus_JobStatusSuccess}, out.statuses())
 
 	var whole collector
 	stored := h.assets.events(t, h.mustRecord(t, id).Logs[stamp(1)])
@@ -220,7 +220,7 @@ func TestFollowRefusesABadRequestByName(t *testing.T) {
 	h := newHarness(t)
 	id := h.planned(t, testRef, testCommit)
 
-	for name, req := range map[string]*plmv2.FollowRequest{
+	for name, req := range map[string]*plmv1.FollowRequest{
 		"no job":              {Attempt: 1},
 		"not a job id":        {JobId: "not-a-job-id", Attempt: 1},
 		"a negative offset":   {JobId: id, Attempt: 1, Offset: -1},
@@ -231,13 +231,13 @@ func TestFollowRefusesABadRequestByName(t *testing.T) {
 		require.Equal(t, connect.CodeInvalidArgument, connect.CodeOf(err), name)
 	}
 
-	err := h.follow(t.Context(), &plmv2.FollowRequest{JobId: strings.Repeat("ab", 32), Attempt: 1}, (&collector{}).send)
+	err := h.follow(t.Context(), &plmv1.FollowRequest{JobId: strings.Repeat("ab", 32), Attempt: 1}, (&collector{}).send)
 	require.Equal(t, connect.CodeNotFound, connect.CodeOf(err), "no such job")
 
 	// An offset past the end of a log being written is the caller's arithmetic.
 	b := hold(t, h, "cloning\n")
 	defer b.finish()
-	err = h.follow(t.Context(), &plmv2.FollowRequest{JobId: id, Attempt: 1, Offset: 4096}, (&collector{}).send)
+	err = h.follow(t.Context(), &plmv1.FollowRequest{JobId: id, Attempt: 1, Offset: 4096}, (&collector{}).send)
 	require.Equal(t, connect.CodeInvalidArgument, connect.CodeOf(err))
 }
 
@@ -250,7 +250,7 @@ func TestFollowEndsWhenTheViewerGoesAway(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	var out collector
 	done := make(chan error, 1)
-	go func() { done <- h.follow(ctx, &plmv2.FollowRequest{JobId: id, Attempt: 1}, out.send) }()
+	go func() { done <- h.follow(ctx, &plmv1.FollowRequest{JobId: id, Attempt: 1}, out.send) }()
 	out.waitText("started\n")
 
 	cancel()
@@ -265,7 +265,7 @@ func TestFollowStopsWhenItCannotSend(t *testing.T) {
 	defer b.finish()
 
 	broken := &collector{fail: errors.New("client went away")}
-	require.ErrorContains(t, h.follow(t.Context(), &plmv2.FollowRequest{JobId: id, Attempt: 1}, broken.send), "client went away")
+	require.ErrorContains(t, h.follow(t.Context(), &plmv1.FollowRequest{JobId: id, Attempt: 1}, broken.send), "client went away")
 }
 
 func TestAFollowOfARunToComeSaysTheJobIsQueuedAndWaits(t *testing.T) {
@@ -273,23 +273,23 @@ func TestAFollowOfARunToComeSaysTheJobIsQueuedAndWaits(t *testing.T) {
 	id := h.planned(t, testRef, testCommit)
 
 	var snap collector
-	require.NoError(t, h.follow(t.Context(), &plmv2.FollowRequest{JobId: id, Attempt: 1, Snapshot: true}, snap.send))
-	require.Equal(t, []plmv2.JobStatus{plmv2.JobStatus_JobStatusOpen}, snap.statuses(), "a snapshot of a run to come is the job queued")
+	require.NoError(t, h.follow(t.Context(), &plmv1.FollowRequest{JobId: id, Attempt: 1, Snapshot: true}, snap.send))
+	require.Equal(t, []plmv1.JobStatus{plmv1.JobStatus_JobStatusOpen}, snap.statuses(), "a snapshot of a run to come is the job queued")
 
 	var out collector
 	following := make(chan error, 1)
 	go func() {
-		following <- h.follow(t.Context(), &plmv2.FollowRequest{JobId: id, Attempt: 1}, out.send)
+		following <- h.follow(t.Context(), &plmv1.FollowRequest{JobId: id, Attempt: 1}, out.send)
 	}()
-	out.waitStatus(plmv2.JobStatus_JobStatusOpen)
+	out.waitStatus(plmv1.JobStatus_JobStatusOpen)
 
 	b := hold(t, h, "cloning\n")
 	out.waitText("cloning\n")
 	b.finish()
 	require.NoError(t, <-b.ended)
 	require.NoError(t, <-following)
-	require.Equal(t, []plmv2.JobStatus{
-		plmv2.JobStatus_JobStatusOpen, plmv2.JobStatus_JobStatusClaimed, plmv2.JobStatus_JobStatusSuccess,
+	require.Equal(t, []plmv1.JobStatus{
+		plmv1.JobStatus_JobStatusOpen, plmv1.JobStatus_JobStatusClaimed, plmv1.JobStatus_JobStatusSuccess,
 	}, out.statuses())
 }
 
@@ -300,19 +300,19 @@ func TestAWaitingFollowEndsWithAJobCancelledBeforeItRan(t *testing.T) {
 	var out collector
 	following := make(chan error, 1)
 	go func() {
-		following <- h.follow(t.Context(), &plmv2.FollowRequest{JobId: id, Attempt: 1}, out.send)
+		following <- h.follow(t.Context(), &plmv1.FollowRequest{JobId: id, Attempt: 1}, out.send)
 	}()
-	out.waitStatus(plmv2.JobStatus_JobStatusOpen)
+	out.waitStatus(plmv1.JobStatus_JobStatusOpen)
 
 	require.NoError(t, h.cancel(id))
 	err := <-following
 	require.Equal(t, connect.CodeFailedPrecondition, connect.CodeOf(err))
-	require.ErrorContains(t, err, plmv2.JobStatus_JobStatusCancelled.String())
+	require.ErrorContains(t, err, plmv1.JobStatus_JobStatusCancelled.String())
 
 	ctx, stop := context.WithCancel(t.Context())
 	stop()
 	other := h.planned(t, testRef, strings.Repeat("2", 40))
-	require.NoError(t, h.follow(ctx, &plmv2.FollowRequest{JobId: other, Attempt: 1}, (&collector{}).send),
+	require.NoError(t, h.follow(ctx, &plmv1.FollowRequest{JobId: other, Attempt: 1}, (&collector{}).send),
 		"a follow whose viewer left while it waited ends quietly")
 }
 
@@ -335,10 +335,10 @@ func TestAFollowOfABuilderThatCannotBeReachedIsUnavailable(t *testing.T) {
 	stranger := newHost(t, newMocknet(t)).ID()
 	for name, builders := range map[string]Builders{"one it cannot reach": oneBuilder{id: h.builderID, runs: h.onBuilder}, "none": nil} {
 		h.builders = builders
-		err := h.proxy(t.Context(), stranger.String(), &plmv2.FollowRequest{JobId: id, Attempt: 1}, (&collector{}).send)
+		err := h.proxy(t.Context(), stranger.String(), &plmv1.FollowRequest{JobId: id, Attempt: 1}, (&collector{}).send)
 		require.Equal(t, connect.CodeUnavailable, connect.CodeOf(err), name)
 	}
-	err := h.proxy(t.Context(), "not a peer id", &plmv2.FollowRequest{JobId: id, Attempt: 1}, (&collector{}).send)
+	err := h.proxy(t.Context(), "not a peer id", &plmv1.FollowRequest{JobId: id, Attempt: 1}, (&collector{}).send)
 	require.Equal(t, connect.CodeInternal, connect.CodeOf(err))
 }
 
@@ -350,7 +350,7 @@ type stalls struct {
 	end    error
 }
 
-func (s stalls) Follow(context.Context, *plmv2.FollowRequest) (run.Events, error) {
+func (s stalls) Follow(context.Context, *plmv1.FollowRequest) (run.Events, error) {
 	if s.refuse != nil {
 		return nil, s.refuse
 	}
@@ -363,10 +363,10 @@ type endsWith struct {
 	err  error
 }
 
-func (e *endsWith) Receive() (*plmv2.Job_Event, error) {
+func (e *endsWith) Receive() (*plmv1.Job_Event, error) {
 	if !e.sent {
 		e.sent = true
-		return &plmv2.Job_Event{Kind: &plmv2.Job_Event_Message{Message: "a line"}}, nil
+		return &plmv1.Job_Event{Kind: &plmv1.Job_Event_Message{Message: "a line"}}, nil
 	}
 	return nil, e.err
 }
@@ -386,7 +386,7 @@ func TestABuilderThatFailsAFollowIsSaidSo(t *testing.T) {
 	} {
 		h.builders = oneBuilder{id: id, runs: tc.builder}
 		var out collector
-		err := h.proxy(t.Context(), id.String(), &plmv2.FollowRequest{JobId: jobIDOf(t, testCommit), Attempt: 1}, out.send)
+		err := h.proxy(t.Context(), id.String(), &plmv1.FollowRequest{JobId: jobIDOf(t, testCommit), Attempt: 1}, out.send)
 		require.Equal(t, tc.code, connect.CodeOf(err), name)
 	}
 }
@@ -401,7 +401,7 @@ func TestAnEndedRunIsTheRecordsToSay(t *testing.T) {
 	for _, snapshot := range []bool{false, true} {
 		_, err := ask(t, h, id, 1, 0, snapshot)
 		require.Equal(t, connect.CodeFailedPrecondition, connect.CodeOf(err), "ended, snapshot=%v", snapshot)
-		require.ErrorContains(t, err, plmv2.JobStatus_JobStatusSuccess.String())
+		require.ErrorContains(t, err, plmv1.JobStatus_JobStatusSuccess.String())
 	}
 	_, err := ask(t, h, id, 2, 0, false)
 	require.Equal(t, connect.CodeFailedPrecondition, connect.CodeOf(err), "a finished job has no next run to wait for")
@@ -430,7 +430,7 @@ func TestAResumeIsNeverAnotherRunsLog(t *testing.T) {
 
 	for _, snapshot := range []bool{false, true} {
 		var out collector
-		err := h.follow(t.Context(), &plmv2.FollowRequest{JobId: id, Attempt: 1, Offset: read, Snapshot: snapshot}, out.send)
+		err := h.follow(t.Context(), &plmv1.FollowRequest{JobId: id, Attempt: 1, Offset: read, Snapshot: snapshot}, out.send)
 		require.Empty(t, out.text(), "snapshot=%v: the second run's events are not the rest of the first run's log", snapshot)
 		require.Equal(t, connect.CodeFailedPrecondition, connect.CodeOf(err), "snapshot=%v", snapshot)
 	}
@@ -444,20 +444,20 @@ func TestARunWhoseBuilderHasNotOpenedItsLogIsWaitedFor(t *testing.T) {
 	h := newHarnessCfg(t, func(c *Config) { c.RecordReadInterval = time.Millisecond })
 	id := h.planned(t, testRef, testCommit)
 	rec := h.mustRecord(t, id)
-	rec.Status, rec.Attempt, rec.Holder, rec.Builder = int32(plmv2.JobStatus_JobStatusClaimed), 1, h.host.ID().String(), h.builderID.String()
+	rec.Status, rec.Attempt, rec.Holder, rec.Builder = int32(plmv1.JobStatus_JobStatusClaimed), 1, h.host.ID().String(), h.builderID.String()
 	h.plantRecord(t, rec)
 
 	var out collector
 	following := make(chan error, 1)
 	go func() {
-		following <- h.follow(t.Context(), &plmv2.FollowRequest{JobId: id, Attempt: 1}, out.send)
+		following <- h.follow(t.Context(), &plmv1.FollowRequest{JobId: id, Attempt: 1}, out.send)
 	}()
-	out.waitStatus(plmv2.JobStatus_JobStatusOpen)
+	out.waitStatus(plmv1.JobStatus_JobStatusOpen)
 
 	_, err := h.onBuilder.Build(t.Context(), run.Work{JobID: id, Attempt: 1, Environment: testEnvironment, ProjectID: "shop"})
 	require.NoError(t, err)
-	out.waitStatus(plmv2.JobStatus_JobStatusClaimed)
-	_, err = h.onBuilder.Seal(t.Context(), &builderv2.Sealing{Run: &builderv2.Run{JobId: id, Attempt: 1}, Status: plmv2.JobStatus_JobStatusSuccess})
+	out.waitStatus(plmv1.JobStatus_JobStatusClaimed)
+	_, err = h.onBuilder.Seal(t.Context(), &builderv1.Sealing{Run: &builderv1.Run{JobId: id, Attempt: 1}, Status: plmv1.JobStatus_JobStatusSuccess})
 	require.NoError(t, err)
 	require.NoError(t, <-following)
 }
@@ -490,13 +490,13 @@ func TestALogIsWholeWhileItIsHandedToTheStore(t *testing.T) {
 		done <- err
 	}()
 	<-reached
-	require.Equal(t, plmv2.JobStatus_JobStatusSuccess, h.status(t, id), "the record settles before its log is stored")
+	require.Equal(t, plmv1.JobStatus_JobStatusSuccess, h.status(t, id), "the record settles before its log is stored")
 
 	for _, snapshot := range []bool{true, false} {
 		var out collector
-		require.NoError(t, h.follow(t.Context(), &plmv2.FollowRequest{JobId: id, Attempt: 1, Snapshot: snapshot}, out.send), "snapshot=%v", snapshot)
+		require.NoError(t, h.follow(t.Context(), &plmv1.FollowRequest{JobId: id, Attempt: 1, Snapshot: snapshot}, out.send), "snapshot=%v", snapshot)
 		require.Equal(t, "cloning\ncompiling\n", out.text(), "snapshot=%v", snapshot)
-		require.Equal(t, []plmv2.JobStatus{plmv2.JobStatus_JobStatusClaimed, plmv2.JobStatus_JobStatusSuccess}, out.statuses())
+		require.Equal(t, []plmv1.JobStatus{plmv1.JobStatus_JobStatusClaimed, plmv1.JobStatus_JobStatusSuccess}, out.statuses())
 	}
 
 	release()
@@ -536,7 +536,7 @@ func TestACancelledRunsLogIsFollowedUntilItIsStored(t *testing.T) {
 	<-reached
 
 	rec := h.mustRecord(t, id)
-	require.Equal(t, plmv2.JobStatus_JobStatusCancelled, rec.status())
+	require.Equal(t, plmv1.JobStatus_JobStatusCancelled, rec.status())
 	require.Equal(t, []string{stamp(1)}, slices.Sorted(maps.Keys(rec.Logs)), "the record does not name this run's log yet")
 
 	var during []string
@@ -551,7 +551,7 @@ func TestACancelledRunsLogIsFollowedUntilItIsStored(t *testing.T) {
 	require.NoError(t, <-done)
 	stored := h.assets.events(t, h.mustRecord(t, id).Logs[stamp(2)])
 	require.Equal(t, []string{messagesOf(stored), messagesOf(stored)}, during, "what was followed is what was stored")
-	require.Equal(t, plmv2.JobStatus_JobStatusCancelled, statusesOf(stored)[len(statusesOf(stored))-1],
+	require.Equal(t, plmv1.JobStatus_JobStatusCancelled, statusesOf(stored)[len(statusesOf(stored))-1],
 		"and the log ends with the job's cancel")
 	h.letGo(t)
 	_, err := ask(t, h, id, 2, 0, false)

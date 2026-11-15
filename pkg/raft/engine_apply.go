@@ -6,7 +6,7 @@ import (
 	pb "go.etcd.io/raft/v3/raftpb"
 	"google.golang.org/protobuf/proto"
 
-	raftv2 "github.com/taubyte/tau/pkg/proto/gen/tau/raft/v2"
+	raftv1 "github.com/taubyte/tau/pkg/proto/gen/tau/raft/v1"
 )
 
 // A group applies what committed on a goroutine of its own, in order, as etcd's own
@@ -130,7 +130,7 @@ func (g *group) applyItem(item applyItem) {
 		a.snapIndex = a.applied
 	}
 	for _, ent := range item.entries {
-		p := &raftv2.Proposal{}
+		p := &raftv1.Proposal{}
 		if err := proto.Unmarshal(ent.GetData(), p); err != nil {
 			continue
 		}

@@ -16,10 +16,9 @@ import (
 	"github.com/taubyte/tau/p2p/rpc"
 	"github.com/taubyte/tau/pkg/placement"
 	"github.com/taubyte/tau/pkg/raft"
-	pkgregister "github.com/taubyte/tau/pkg/register"
 	cmmock "github.com/taubyte/tau/services/cm/mock"
 	"github.com/taubyte/tau/services/cm/settings"
-	"github.com/taubyte/tau/services/register"
+	"github.com/taubyte/tau/services/manifests"
 	statsService "github.com/taubyte/tau/services/stats"
 )
 
@@ -88,9 +87,9 @@ func TestTheDatabaseServiceRunsFromWhatItsInstanceGivesIt(t *testing.T) {
 	ctx := t.Context()
 	m := newMachine(t, mn)
 	m.beside("", groupsOn{node: m.Node, root: m.root})
-	reg := register.New()
-	m.start(t, register.Descriptor.Name, reg)
-	_, err := reg.Local().Publish(ctx, pkgregister.Publication{Project: projectID, Environment: "prod", Revision: 1, Compiled: compiled()})
+	reg := manifests.New()
+	m.start(t, manifests.Descriptor.Name, reg)
+	_, err := reg.Local().Publish(ctx, manifests.Publication{Project: projectID, Environment: "prod", Revision: 1, Compiled: compiled()})
 	require.NoError(t, err)
 
 	d := New()

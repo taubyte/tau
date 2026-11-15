@@ -17,7 +17,7 @@ import (
 	"google.golang.org/protobuf/proto"
 
 	taupeer "github.com/taubyte/tau/p2p/peer"
-	raftv2 "github.com/taubyte/tau/pkg/proto/gen/tau/raft/v2"
+	raftv1 "github.com/taubyte/tau/pkg/proto/gen/tau/raft/v1"
 )
 
 // The engine is one node's raft: every group the services on a node open runs in
@@ -153,7 +153,7 @@ type ask interface {
 // transport carries frames to peers; what peers send comes back through the
 // engine's received.
 type transport interface {
-	send(to peer.ID, frame *raftv2.Frame)
+	send(to peer.ID, frame *raftv1.Frame)
 	close()
 }
 
@@ -363,7 +363,7 @@ func (e *engine) cycle() {
 
 	written := e.persist(out)
 
-	frames := map[peer.ID]*raftv2.Frame{}
+	frames := map[peer.ID]*raftv1.Frame{}
 	for _, r := range written {
 		if r.g.log.formation == nil {
 			continue
@@ -391,10 +391,10 @@ func (e *engine) cycle() {
 			}
 			f, ok := frames[to]
 			if !ok {
-				f = &raftv2.Frame{}
+				f = &raftv1.Frame{}
 				frames[to] = f
 			}
-			f.Envelopes = append(f.Envelopes, &raftv2.Envelope{
+			f.Envelopes = append(f.Envelopes, &raftv1.Envelope{
 				Group:     r.g.namespace,
 				Message:   raw,
 				Snapshot:  m.GetType() == pb.MessageType_MsgSnap,
@@ -474,7 +474,7 @@ func (e *engine) write(out []readied) error {
 }
 
 // received is the wire handing over what a peer sent.
-func (e *engine) received(from peer.ID, frame *raftv2.Frame) {
+func (e *engine) received(from peer.ID, frame *raftv1.Frame) {
 	e.book.learn(from)
 	for _, env := range frame.GetEnvelopes() {
 		select {
@@ -487,12 +487,12 @@ func (e *engine) received(from peer.ID, frame *raftv2.Frame) {
 
 // unreachable is the wire failing to hand a frame to its peer: raft hears so for
 // each group in it, and a snapshot in it failed.
-func (e *engine) unreachable(to peer.ID, frame *raftv2.Frame) {
+func (e *engine) unreachable(to peer.ID, frame *raftv1.Frame) {
 	e.report(to, frame, false)
 }
 
 // sent is a frame handed to its peer: a snapshot in it was delivered.
-func (e *engine) sent(to peer.ID, frame *raftv2.Frame) {
+func (e *engine) sent(to peer.ID, frame *raftv1.Frame) {
 	for _, env := range frame.GetEnvelopes() {
 		if env.GetSnapshot() {
 			e.report(to, frame, true)
@@ -501,14 +501,14 @@ func (e *engine) sent(to peer.ID, frame *raftv2.Frame) {
 	}
 }
 
-func (e *engine) report(to peer.ID, frame *raftv2.Frame, delivered bool) {
+func (e *engine) report(to peer.ID, frame *raftv1.Frame, delivered bool) {
 	select {
 	case e.asks <- reportOf(to, frame, delivered):
 	case <-e.done:
 	}
 }
 
-func reportOf(to peer.ID, frame *raftv2.Frame, delivered bool) wireReport {
+func reportOf(to peer.ID, frame *raftv1.Frame, delivered bool) wireReport {
 	r := wireReport{to: raftID(to), delivered: delivered}
 	for _, env := range frame.GetEnvelopes() {
 		r.groups = append(r.groups, env.GetGroup())

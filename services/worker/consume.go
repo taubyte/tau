@@ -9,7 +9,7 @@ import (
 	schema "github.com/taubyte/tau/pkg/tcc/taubyte/v2/schema"
 )
 
-// The register deliberately does not enumerate, so a node drains the queues of
+// Manifests deliberately does not enumerate, so a node drains the queues of
 // deployments it already serves (held because a request or publish reached it). The
 // first item pushed in a deployment no node holds waits, which is why the producer is
 // itself a workload. Every serving node runs the loop; a claim is exclusive and

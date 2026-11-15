@@ -9,7 +9,7 @@ import (
 
 	"connectrpc.com/connect"
 	"github.com/stretchr/testify/require"
-	raftv2 "github.com/taubyte/tau/pkg/proto/gen/tau/raft/v2"
+	raftv1 "github.com/taubyte/tau/pkg/proto/gen/tau/raft/v1"
 	"gotest.tools/v3/assert"
 )
 
@@ -29,7 +29,7 @@ func TestStreamService_HandleGet_WithBarrier_Integration(t *testing.T) {
 
 	c := getClusterInternal(cl)
 	barrier := time.Second.Nanoseconds()
-	resp, err := c.current().streamService.Get(context.Background(), connect.NewRequest(&raftv2.GetRequest{Key: "barrier-key", BarrierNs: &barrier}))
+	resp, err := c.current().streamService.Get(context.Background(), connect.NewRequest(&raftv1.GetRequest{Key: "barrier-key", BarrierNs: &barrier}))
 	require.NoError(t, err, "Get with barrier should succeed")
 	require.True(t, resp.Msg.GetFound(), "expected found to be true")
 	assert.Equal(t, "barrier-value", string(resp.Msg.GetValue()))
@@ -50,12 +50,12 @@ func TestStreamService_HandleGet_WithBarrier_Invalid_Integration(t *testing.T) {
 	c := getClusterInternal(cl)
 
 	negative := int64(-1)
-	_, err = c.current().streamService.Get(context.Background(), connect.NewRequest(&raftv2.GetRequest{Key: "test-key", BarrierNs: &negative}))
+	_, err = c.current().streamService.Get(context.Background(), connect.NewRequest(&raftv1.GetRequest{Key: "test-key", BarrierNs: &negative}))
 	require.Error(t, err, "handleGet with negative barrier should fail")
 	require.ErrorIs(t, err, ErrInvalidBarrier, "should return ErrInvalidBarrier")
 
 	over := (MaxGetHandlerBarrierTimeout + time.Second).Nanoseconds()
-	_, err = c.current().streamService.Get(context.Background(), connect.NewRequest(&raftv2.GetRequest{Key: "test-key", BarrierNs: &over}))
+	_, err = c.current().streamService.Get(context.Background(), connect.NewRequest(&raftv1.GetRequest{Key: "test-key", BarrierNs: &over}))
 	require.Error(t, err, "handleGet with barrier > max should fail")
 	require.ErrorIs(t, err, ErrInvalidBarrier, "should return ErrInvalidBarrier")
 }

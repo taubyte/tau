@@ -40,8 +40,8 @@ import (
 	pkgcertificate "github.com/taubyte/tau/pkg/certificate"
 	"github.com/taubyte/tau/pkg/certificate/acme"
 	kvdbmock "github.com/taubyte/tau/pkg/kvdb/mock"
-	cmv2 "github.com/taubyte/tau/pkg/proto/gen/tau/cm/v2"
-	keyringv2 "github.com/taubyte/tau/pkg/proto/gen/tau/keyring/v2"
+	cmv1 "github.com/taubyte/tau/pkg/proto/gen/tau/cm/v1"
+	keyringv1 "github.com/taubyte/tau/pkg/proto/gen/tau/keyring/v1"
 	"github.com/taubyte/tau/pkg/protocolcache"
 	"github.com/taubyte/tau/pkg/secrets"
 	"github.com/taubyte/tau/services/keyring"
@@ -146,8 +146,8 @@ func keyringOn(t *testing.T, mn *taupeer.Mocknet) *servicetest.Instance {
 		if err != nil {
 			return false
 		}
-		res, err := api.Rings(t.Context(), connect.NewRequest(&keyringv2.Empty{}))
-		return err == nil && slices.ContainsFunc(res.Msg.GetRings(), func(r *keyringv2.Ring) bool { return !r.GetGenesis() })
+		res, err := api.Rings(t.Context(), connect.NewRequest(&keyringv1.Empty{}))
+		return err == nil && slices.ContainsFunc(res.Msg.GetRings(), func(r *keyringv1.Ring) bool { return !r.GetGenesis() })
 	}, 30*time.Second, 20*time.Millisecond, "the keyring never made a ring")
 	return ring
 }
@@ -468,8 +468,8 @@ func TestAnIssuanceIsHandedOutOnlyOnceItsKeyIsKept(t *testing.T) {
 	first, _, _, err := s.obtain(t.Context(), name, custom{})
 	require.NoError(t, err)
 
-	pending := proto.Clone(first.record).(*cmv2.Issued)
-	pending.Key = &cmv2.SecretRef{Name: leafPrefix + "pending"}
+	pending := proto.Clone(first.record).(*cmv1.Issued)
+	pending.Key = &cmv1.SecretRef{Name: leafPrefix + "pending"}
 	_, err = s.keep(t.Context(), pending)
 	require.NoError(t, err)
 	got, _, d, err := s.obtain(t.Context(), name, custom{})
@@ -663,7 +663,7 @@ func (d secretsDown) Put(ctx context.Context, key string, v []byte) error {
 }
 
 // keepErr is what keep answers rec with.
-func keepErr(t *testing.T, s *Store, rec *cmv2.Issued) error {
+func keepErr(t *testing.T, s *Store, rec *cmv1.Issued) error {
 	t.Helper()
 	_, err := s.keep(t.Context(), rec)
 	return err
@@ -689,19 +689,19 @@ func TestTheStoreKeepsOnlyWhatItCanServe(t *testing.T) {
 	require.NoError(t, f.db.Put(t.Context(), certKey(name, far, "a"), []byte("not a record")))
 	_, err := s.newest(t.Context(), name)
 	require.ErrorIs(t, err, ErrNotKept)
-	_, err = h.Certificate(t.Context(), connect.NewRequest(&cmv2.CertificateRequest{Name: name}))
+	_, err = h.Certificate(t.Context(), connect.NewRequest(&cmv1.CertificateRequest{Name: name}))
 	require.Equal(t, connect.CodeNotFound, connect.CodeOf(err))
 
 	blob := pemOf(t)
 	block, _ := pem.Decode(blob)
 	chain := pem.EncodeToMemory(block)
-	ref := &cmv2.SecretRef{Name: leafPrefix + "x"}
-	require.ErrorIs(t, keepErr(t, s, &cmv2.Issued{Name: "a.example.com", Chain: chain, Key: ref}), ErrNotZone)
-	require.Error(t, keepErr(t, s, &cmv2.Issued{Name: name, Chain: []byte("x"), Key: ref}))
-	require.ErrorContains(t, keepErr(t, s, &cmv2.Issued{Name: "b." + zone, Chain: chain, Key: ref}), "does not name it")
-	require.ErrorContains(t, keepErr(t, s, &cmv2.Issued{Name: name, Chain: chain, Key: &cmv2.SecretRef{}}), "names no secret")
-	require.NoError(t, keepErr(t, s, &cmv2.Issued{Name: name, Chain: chain, Key: ref}))
-	got, err := h.Certificate(t.Context(), connect.NewRequest(&cmv2.CertificateRequest{Name: name}))
+	ref := &cmv1.SecretRef{Name: leafPrefix + "x"}
+	require.ErrorIs(t, keepErr(t, s, &cmv1.Issued{Name: "a.example.com", Chain: chain, Key: ref}), ErrNotZone)
+	require.Error(t, keepErr(t, s, &cmv1.Issued{Name: name, Chain: []byte("x"), Key: ref}))
+	require.ErrorContains(t, keepErr(t, s, &cmv1.Issued{Name: "b." + zone, Chain: chain, Key: ref}), "does not name it")
+	require.ErrorContains(t, keepErr(t, s, &cmv1.Issued{Name: name, Chain: chain, Key: &cmv1.SecretRef{}}), "names no secret")
+	require.NoError(t, keepErr(t, s, &cmv1.Issued{Name: name, Chain: chain, Key: ref}))
+	got, err := h.Certificate(t.Context(), connect.NewRequest(&cmv1.CertificateRequest{Name: name}))
 	require.NoError(t, err)
 	require.Equal(t, ref.GetName(), got.Msg.GetKey().GetName())
 
@@ -714,9 +714,9 @@ func TestTheStoreKeepsOnlyWhatItCanServe(t *testing.T) {
 
 	// AN EXPIRED ISSUANCE GOES, with its key, once a newer one is kept.
 	require.NoError(t, f.nodes[0].secrets.Set(t.Context(), leafKey, leafPrefix+"old", []byte("key")))
-	require.NoError(t, f.db.Put(t.Context(), certKey(name, far, "z"), mustMarshal(t, &cmv2.Issued{Name: name, Chain: chain, Key: &cmv2.SecretRef{Name: leafPrefix + "old"}})))
+	require.NoError(t, f.db.Put(t.Context(), certKey(name, far, "z"), mustMarshal(t, &cmv1.Issued{Name: name, Chain: chain, Key: &cmv1.SecretRef{Name: leafPrefix + "old"}})))
 	f.advance(2 * time.Hour)
-	require.NoError(t, keepErr(t, s, &cmv2.Issued{Name: name, Chain: chain, Key: ref}))
+	require.NoError(t, keepErr(t, s, &cmv1.Issued{Name: name, Chain: chain, Key: ref}))
 	_, err = f.nodes[0].secrets.Get(t.Context(), leafPrefix+"old")
 	require.ErrorIs(t, err, secrets.ErrNotFound, "an expired issuance's key was kept")
 }

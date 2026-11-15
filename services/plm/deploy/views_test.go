@@ -10,8 +10,8 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/taubyte/tau/pkg/register"
 	schema "github.com/taubyte/tau/pkg/tcc/taubyte/v2/schema"
+	"github.com/taubyte/tau/services/manifests"
 	"github.com/taubyte/tau/services/plm/deploy"
 )
 
@@ -38,7 +38,7 @@ func configDir(t *testing.T, docs map[string]string) string {
 }
 
 // heldIn is the ids of every cache the view a region reads holds.
-func heldIn(t *testing.T, r *register.Register, region string) []string {
+func heldIn(t *testing.T, r *manifests.State, region string) []string {
 	t.Helper()
 	v, err := r.ResolveView(t.Context(), shopID, "prod", region)
 	require.NoError(t, err)
@@ -68,7 +68,7 @@ func TestADeployPublishesOneViewPerRegion(t *testing.T) {
 	require.Equal(t, []string{cacheA}, heldIn(t, r, "region-1"))
 	require.Equal(t, []string{cacheB}, heldIn(t, r, "region-2"))
 	_, err := r.ResolveView(t.Context(), shopID, "prod", "region-3")
-	require.ErrorIs(t, err, register.ErrNoView)
+	require.ErrorIs(t, err, manifests.ErrNoView)
 
 	as, err := r.Assigned(t.Context(), "region-2")
 	require.NoError(t, err)
@@ -113,7 +113,7 @@ func TestADeployReachingAcrossRegionsIsRefused(t *testing.T) {
 	require.ErrorIs(t, err, deploy.ErrBroken)
 	require.ErrorContains(t, err, `function/f in us: reaches cache/a, which does not run in "region-2" where this does`)
 	_, err = r.Resolve(t.Context(), shopID, "prod")
-	require.ErrorIs(t, err, register.ErrNotPublished)
+	require.ErrorIs(t, err, manifests.ErrNotPublished)
 }
 
 func TestADroppedRegionStopsResolving(t *testing.T) {
@@ -131,7 +131,7 @@ func TestADroppedRegionStopsResolving(t *testing.T) {
 	require.Contains(t, log.String(), "published as revision 2")
 	require.Equal(t, []string{cacheA}, heldIn(t, r, "region-1"))
 	_, err := r.ResolveView(t.Context(), shopID, "prod", "region-2")
-	require.ErrorIs(t, err, register.ErrNoView)
+	require.ErrorIs(t, err, manifests.ErrNoView)
 	as, err := r.Assigned(t.Context(), "region-2")
 	require.NoError(t, err)
 	require.Empty(t, as)
@@ -146,10 +146,10 @@ func TestADroppedRegionStopsResolving(t *testing.T) {
 	require.Contains(t, m.Views, schema.DefaultRegion)
 }
 
-type manifestless struct{ *register.Register }
+type manifestless struct{ *manifests.State }
 
-func (manifestless) Manifest(context.Context, string, string) (register.Manifest, register.ObjectID, error) {
-	return register.Manifest{}, "", errors.New("manifest unreadable")
+func (manifestless) Manifest(context.Context, string, string) (manifests.Manifest, manifests.ObjectID, error) {
+	return manifests.Manifest{}, "", errors.New("manifest unreadable")
 }
 
 func TestAnUnreadableManifestFailsTheDeploy(t *testing.T) {

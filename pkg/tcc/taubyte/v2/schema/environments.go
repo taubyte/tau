@@ -85,7 +85,7 @@ func EnvironmentNames(envs []Environment) []string {
 }
 
 // EnvironmentsIn reads the table out of a compiled object, with or without its
-// `object` wrapper, so a consumer holding what the register published can resolve
+// `object` wrapper, so a consumer holding what manifests published can resolve
 // a branch without git.
 func EnvironmentsIn(object map[string]any) []Environment {
 	root := object
@@ -127,7 +127,7 @@ func environmentsFrom(table map[string]any, of string) []Environment {
 }
 
 // stringsIn reads a string list in either shape a compiled object arrives in:
-// []string from an in-process compile, []any after the register's JSON.
+// []string from an in-process compile, []any after manifests' JSON.
 func stringsIn(v any) []string {
 	switch list := v.(type) {
 	case []string:

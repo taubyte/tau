@@ -4,7 +4,7 @@ import (
 	"math"
 	"time"
 
-	keyringv2 "github.com/taubyte/tau/pkg/proto/gen/tau/keyring/v2"
+	keyringv1 "github.com/taubyte/tau/pkg/proto/gen/tau/keyring/v1"
 )
 
 // A client chooses the ring it stores a key in by score. More of a ring's members
@@ -24,7 +24,7 @@ const (
 
 // score is how much a ring is worth choosing, from 0 to 1, as the node offering it
 // sees it.
-func score(r *keyringv2.Ring) float64 {
+func score(r *keyringv1.Ring) float64 {
 	threshold, live := r.GetThreshold(), r.GetLive()
 	members := 0.0
 	switch {
@@ -41,8 +41,8 @@ func score(r *keyringv2.Ring) float64 {
 // best is the ring most worth choosing; on a tie the first, which is the newest.
 // Never the genesis ring: a key goes there only when no ring of the keyring can
 // keep it.
-func best(rings []*keyringv2.Ring) *keyringv2.Ring {
-	var out *keyringv2.Ring
+func best(rings []*keyringv1.Ring) *keyringv1.Ring {
+	var out *keyringv1.Ring
 	for _, r := range rings {
 		if r.GetGenesis() {
 			continue

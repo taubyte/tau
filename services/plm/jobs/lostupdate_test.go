@@ -11,7 +11,7 @@ import (
 	"connectrpc.com/connect"
 	"github.com/stretchr/testify/require"
 
-	plmv2 "github.com/taubyte/tau/pkg/proto/gen/tau/plm/v2"
+	plmv1 "github.com/taubyte/tau/pkg/proto/gen/tau/plm/v1"
 	"github.com/taubyte/tau/services/plm/run"
 )
 
@@ -184,11 +184,11 @@ func requireCancelKept(t *testing.T, h *harness, id string, err error) {
 			"the only honest refusal is a job that had already finished")
 		rec := h.mustRecord(t, id)
 		require.True(t, rec.terminal(), "and then it really must have finished")
-		require.NotEqual(t, plmv2.JobStatus_JobStatusCancelled, rec.status(),
+		require.NotEqual(t, plmv1.JobStatus_JobStatusCancelled, rec.status(),
 			"a refusal means something else finished it")
 		return
 	}
-	require.Equal(t, plmv2.JobStatus_JobStatusCancelled, h.status(t, id),
+	require.Equal(t, plmv1.JobStatus_JobStatusCancelled, h.status(t, id),
 		"a cancel that answered nil must not be overwritten")
 	require.Empty(t, h.lastCommit(testRepo, testRef, testEnvironment),
 		"and a cancelled plm must not advance the ref anchor")
@@ -240,7 +240,7 @@ func TestACancelIsNotLostToTheSettleThatOverlapsIt(t *testing.T) {
 	d, err := h.work.Claim()
 	require.NoError(t, err)
 	claim := h.mustRecord(t, id)
-	claim.Status = int32(plmv2.JobStatus_JobStatusClaimed)
+	claim.Status = int32(plmv1.JobStatus_JobStatusClaimed)
 	claim.Attempt = 1
 	h.plantRecord(t, claim)
 
@@ -297,7 +297,7 @@ func TestAReopenIsNotLostToTheReconcileThatOverlapsIt(t *testing.T) {
 	// answered: its event and its open row, one delta.
 	var plantErr error
 	planted := gate.onRead(t, eventPrefix(ahead), 1, func() {
-		h.elsewhere(t, ahead, &plmv2.JobEvent{Kind: &plmv2.JobEvent_Retried{Retried: &plmv2.JobRetried{}}},
+		h.elsewhere(t, ahead, &plmv1.JobEvent{Kind: &plmv1.JobEvent_Retried{Retried: &plmv1.JobRetried{}}},
 			func(at int64, writer string) string { return openRow(testRepo, ahead, at, writer) })
 		plantErr = h.work.Push(ahead, nil)
 	})
@@ -317,8 +317,8 @@ func TestAReopenIsNotLostToTheReconcileThatOverlapsIt(t *testing.T) {
 	t.Logf("raced=%s ahead=%s open=%v ready=%d",
 		h.status(t, raced), h.status(t, ahead), h.open(t, testRepo), ready)
 
-	require.Equal(t, plmv2.JobStatus_JobStatusOpen, h.status(t, raced))
-	require.Equal(t, plmv2.JobStatus_JobStatusOpen, h.status(t, ahead))
+	require.Equal(t, plmv1.JobStatus_JobStatusOpen, h.status(t, raced))
+	require.Equal(t, plmv1.JobStatus_JobStatusOpen, h.status(t, ahead))
 	require.ElementsMatch(t, []string{raced, ahead}, h.open(t, testRepo),
 		"a reopened job must have an open row, or nothing will ever look at it again")
 	require.Equal(t, 2, ready, "and each must have an item")
@@ -334,7 +334,7 @@ func finishedAndStillListed(t *testing.T, h *harness, commit string) string {
 	d, err := h.work.Claim()
 	require.NoError(t, err)
 	require.NoError(t, h.work.Ack(d))
-	require.NoError(t, h.finishNow(t, id, plmv2.JobStatus_JobStatusFailed, "boom"))
+	require.NoError(t, h.finishNow(t, id, plmv1.JobStatus_JobStatusFailed, "boom"))
 	h.plant(t, testRepo, id)
 	return id
 }
@@ -348,7 +348,7 @@ func TestAWithdrawnItemIsNotPutBackByTheDeliveryThatOverlapsIt(t *testing.T) {
 	var cancelErr error
 	cancelled := gated(t, h, eventPrefix(id)).on(t, func() { cancelErr = h.cancel(id) })
 
-	_, err := h.enqueue(context.Background(), &plmv2.PushEvent{
+	_, err := h.enqueue(context.Background(), &plmv1.PushEvent{
 		RepositoryKey: testRepo, Ref: testRef, CommitSha: testCommit,
 	})
 	require.NoError(t, err)
@@ -358,7 +358,7 @@ func TestAWithdrawnItemIsNotPutBackByTheDeliveryThatOverlapsIt(t *testing.T) {
 	ready, claimed := depthOf(t, h.work)
 	t.Logf("status=%s ready=%d claimed=%d", h.status(t, id), ready, claimed)
 
-	require.Equal(t, plmv2.JobStatus_JobStatusCancelled, h.status(t, id))
+	require.Equal(t, plmv1.JobStatus_JobStatusCancelled, h.status(t, id))
 	require.Zero(t, ready+claimed, "a cancelled job must not be left with work in the queue")
 }
 
@@ -371,7 +371,7 @@ func TestANewJobIsNotLeftWithAnItemByTheCancelThatOverlapsItsCreation(t *testing
 	var cancelErr error
 	cancelled := gated(t, h, eventPrefix(id)).onWritten(t, func() { cancelErr = h.cancel(id) })
 
-	pushed, err := h.enqueue(context.Background(), &plmv2.PushEvent{
+	pushed, err := h.enqueue(context.Background(), &plmv1.PushEvent{
 		RepositoryKey: testRepo, Ref: testRef, CommitSha: testCommit,
 	})
 	require.NoError(t, err)
@@ -382,6 +382,6 @@ func TestANewJobIsNotLeftWithAnItemByTheCancelThatOverlapsItsCreation(t *testing
 	ready, claimed := depthOf(t, h.work)
 	t.Logf("status=%s ready=%d claimed=%d", h.status(t, id), ready, claimed)
 
-	require.Equal(t, plmv2.JobStatus_JobStatusCancelled, h.status(t, id))
+	require.Equal(t, plmv1.JobStatus_JobStatusCancelled, h.status(t, id))
 	require.Zero(t, ready+claimed, "a cancelled job must not be left with work in the queue")
 }

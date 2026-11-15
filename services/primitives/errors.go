@@ -11,10 +11,10 @@ var (
 	// ErrNoHost is a service with nothing to answer on.
 	ErrNoHost = errors.New("primitives: no host to answer on")
 
-	// ErrNoRegister is a service that cannot read declarations. A service that
+	// ErrNoManifests is a service that cannot read declarations. A service that
 	// trusted its callers to describe the queue would be a service any caller
 	// could point at somebody else's — see the package doc.
-	ErrNoRegister = errors.New("primitives: nothing to read declarations from")
+	ErrNoManifests = errors.New("primitives: nothing to read declarations from")
 
 	// ErrNoConsensus is a service composed with no way to open a raft group.
 	// Both of this kind's types are decisions about who writes next, so a node

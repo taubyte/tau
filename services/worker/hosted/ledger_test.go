@@ -34,7 +34,7 @@ func TestTheRootPicksBetweenACrdtStoreAndAGroup(t *testing.T) {
 	mn := peertest.Net(t)
 	cluster := &closing{MockCluster: raft.NewMockCluster()}
 
-	n, _, _ := makeNode(t, mn, Config{Services: []string{Register, Worker, Stats}},
+	n, _, _ := makeNode(t, mn, Config{Services: []string{Manifests, Worker, Stats}},
 		withRaft(oneGroup{cluster}))
 	d, err := newDatabases(n.Service)
 	require.NoError(t, err)

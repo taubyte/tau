@@ -17,8 +17,8 @@ import (
 
 	"github.com/taubyte/tau/p2p/rpc"
 	"github.com/taubyte/tau/pkg/database/engines/sql/distributed/swarm"
-	sqlsyncv2 "github.com/taubyte/tau/pkg/proto/gen/tau/sqlsync/v2"
-	"github.com/taubyte/tau/pkg/proto/gen/tau/sqlsync/v2/sqlsyncv2connect"
+	sqlsyncv1 "github.com/taubyte/tau/pkg/proto/gen/tau/sqlsync/v1"
+	"github.com/taubyte/tau/pkg/proto/gen/tau/sqlsync/v1/sqlsyncv1connect"
 )
 
 // ANTI-ENTROPY IS WHAT A COPY THAT MISSED THE PUSH HAS. A write is pushed over
@@ -58,12 +58,12 @@ func holdsTheRow(t *testing.T, db *sql.DB, why string) {
 }
 
 // service is the anti-entropy service another node answers, dialled from n.
-func service(t *testing.T, n, of node) sqlsyncv2connect.SQLSyncServiceClient {
+func service(t *testing.T, n, of node) sqlsyncv1connect.SQLSyncServiceClient {
 	t.Helper()
 	c, err := rpc.NewClient(n.host, of.host.ID(), swarm.Protocol)
 	require.NoError(t, err)
 	t.Cleanup(c.Close)
-	return sqlsyncv2connect.NewSQLSyncServiceClient(c.HTTP(), c.URL())
+	return sqlsyncv1connect.NewSQLSyncServiceClient(c.HTTP(), c.URL())
 }
 
 func TestALateCopyCatchesUpThroughAntiEntropy(t *testing.T) {
@@ -80,11 +80,11 @@ func TestALateCopyOfAPrunedLogTakesASnapshot(t *testing.T) {
 
 	asked := service(t, right, left)
 	require.Eventually(t, func() bool {
-		vv, err := asked.ExchangeVV(t.Context(), connect.NewRequest(&sqlsyncv2.ExchangeVVRequest{Database: ledgerTopic}))
+		vv, err := asked.ExchangeVV(t.Context(), connect.NewRequest(&sqlsyncv1.ExchangeVVRequest{Database: ledgerTopic}))
 		if err != nil || len(vv.Msg.GetVv()) == 0 {
 			return false
 		}
-		ops, err := asked.GetOps(t.Context(), connect.NewRequest(&sqlsyncv2.GetOpsRequest{
+		ops, err := asked.GetOps(t.Context(), connect.NewRequest(&sqlsyncv1.GetOpsRequest{
 			Database: ledgerTopic, Site: vv.Msg.GetVv()[0].GetSite(), Limit: 10,
 		}))
 		return err == nil && ops.Msg.GetPruned()
@@ -100,19 +100,19 @@ func TestEveryCallForADatabaseANodeDoesNotHoldIsNotFound(t *testing.T) {
 
 	for call, ask := range map[string]func() error{
 		"ExchangeVV": func() error {
-			_, err := asked.ExchangeVV(ctx, connect.NewRequest(&sqlsyncv2.ExchangeVVRequest{Database: ledgerTopic}))
+			_, err := asked.ExchangeVV(ctx, connect.NewRequest(&sqlsyncv1.ExchangeVVRequest{Database: ledgerTopic}))
 			return err
 		},
 		"GetOps": func() error {
-			_, err := asked.GetOps(ctx, connect.NewRequest(&sqlsyncv2.GetOpsRequest{Database: ledgerTopic}))
+			_, err := asked.GetOps(ctx, connect.NewRequest(&sqlsyncv1.GetOpsRequest{Database: ledgerTopic}))
 			return err
 		},
 		"ExchangeAcks": func() error {
-			_, err := asked.ExchangeAcks(ctx, connect.NewRequest(&sqlsyncv2.ExchangeAcksRequest{Database: ledgerTopic}))
+			_, err := asked.ExchangeAcks(ctx, connect.NewRequest(&sqlsyncv1.ExchangeAcksRequest{Database: ledgerTopic}))
 			return err
 		},
 		"GetSnapshot": func() error {
-			_, err := asked.GetSnapshot(ctx, connect.NewRequest(&sqlsyncv2.GetSnapshotRequest{Database: ledgerTopic}))
+			_, err := asked.GetSnapshot(ctx, connect.NewRequest(&sqlsyncv1.GetSnapshotRequest{Database: ledgerTopic}))
 			return err
 		},
 	} {
@@ -126,7 +126,7 @@ func TestASnapshotPartTheStoreDoesNotHaveIsRefused(t *testing.T) {
 	left, right := pair(t)
 	copyOf(t, left, time.Hour)
 
-	_, err := service(t, right, left).GetSnapshot(t.Context(), connect.NewRequest(&sqlsyncv2.GetSnapshotRequest{Database: ledgerTopic, Part: 99}))
+	_, err := service(t, right, left).GetSnapshot(t.Context(), connect.NewRequest(&sqlsyncv1.GetSnapshotRequest{Database: ledgerTopic, Part: 99}))
 	require.Equal(t, connect.CodeInternal, connect.CodeOf(err))
 }
 
@@ -144,7 +144,7 @@ func TestAMalformedPushIsDroppedAndTheNextStillLands(t *testing.T) {
 			slices.Contains(left.gossip.ListPeers(ledgerTopic), right.host.ID())
 	}, 30*time.Second, 10*time.Millisecond, "the stranger, or the writer, never learned who holds the ledger")
 
-	empty, err := proto.Marshal(&sqlsyncv2.Push{})
+	empty, err := proto.Marshal(&sqlsyncv1.Push{})
 	require.NoError(t, err)
 	require.NoError(t, topic.Publish(t.Context(), []byte("not a push")))
 	require.NoError(t, topic.Publish(t.Context(), empty))
@@ -215,8 +215,8 @@ func TestACopyThatCannotGossipIsNotOpened(t *testing.T) {
 			c, err := rpc.NewClient(asker, h.ID(), swarm.Protocol)
 			require.NoError(t, err)
 			t.Cleanup(c.Close)
-			_, err = sqlsyncv2connect.NewSQLSyncServiceClient(c.HTTP(), c.URL()).
-				ExchangeVV(t.Context(), connect.NewRequest(&sqlsyncv2.ExchangeVVRequest{Database: ledgerTopic}))
+			_, err = sqlsyncv1connect.NewSQLSyncServiceClient(c.HTTP(), c.URL()).
+				ExchangeVV(t.Context(), connect.NewRequest(&sqlsyncv1.ExchangeVVRequest{Database: ledgerTopic}))
 			require.Equal(t, connect.CodeNotFound, connect.CodeOf(err))
 		})
 	}

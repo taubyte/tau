@@ -9,7 +9,7 @@ import (
 	"strings"
 
 	"github.com/taubyte/tau/pkg/proto/codec"
-	keyringv2 "github.com/taubyte/tau/pkg/proto/gen/tau/keyring/v2"
+	keyringv1 "github.com/taubyte/tau/pkg/proto/gen/tau/keyring/v1"
 )
 
 // reconcile is one pass of the keyring's upkeep. Every node repairs the shares it
@@ -58,7 +58,7 @@ func (srv *server) ringIfDue(ctx context.Context) error {
 	}
 	next := last + 1
 	id := roundID(next, members)
-	started, err := (&keyringv2.StoredRound{Id: id, Epoch: next, Members: members, StartedAt: srv.clock.Now().UnixNano()}).MarshalVT()
+	started, err := (&keyringv1.StoredRound{Id: id, Epoch: next, Members: members, StartedAt: srv.clock.Now().UnixNano()}).MarshalVT()
 	if err != nil {
 		return err
 	}
@@ -90,7 +90,7 @@ func (srv *server) abandon() error {
 			failures = append(failures, err)
 			continue
 		}
-		r := new(keyringv2.StoredRound)
+		r := new(keyringv1.StoredRound)
 		if err := codec.DecodeNonEmpty(raw, r); err != nil {
 			failures = append(failures, fmt.Errorf("%s: %w", p, err))
 			continue
@@ -115,7 +115,7 @@ func (srv *server) retireRound(id string, epoch uint64) error {
 // aged is whether ring is older than ringEvery, by when this node stored its share.
 // A leader holding no share of the newest ring is not in it, so its roster
 // differs and that is what makes the round.
-func (srv *server) aged(ctx context.Context, r *keyringv2.StoredRing) bool {
+func (srv *server) aged(ctx context.Context, r *keyringv1.StoredRing) bool {
 	if srv.ringEvery <= 0 {
 		return false
 	}

@@ -10,8 +10,8 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/taubyte/tau/pkg/proto/codec"
-	authv2 "github.com/taubyte/tau/pkg/proto/gen/tau/auth/v2"
-	"github.com/taubyte/tau/pkg/proto/gen/tau/auth/v2/authv2connect"
+	authv1 "github.com/taubyte/tau/pkg/proto/gen/tau/auth/v1"
+	"github.com/taubyte/tau/pkg/proto/gen/tau/auth/v1/authv1connect"
 )
 
 // door serves auth's public handler as a node's HTTP would.
@@ -29,22 +29,22 @@ func TestTheDoorServesSigningInUsersAndOrgs(t *testing.T) {
 	ctx := t.Context()
 	base := door(t, f.s)
 
-	sessions := authv2connect.NewSessionServiceClient(http.DefaultClient, base, codec.Option())
-	in, err := sessions.Login(ctx, connect.NewRequest(&authv2.LoginRequest{Name: "root", Password: f.adminP}))
+	sessions := authv1connect.NewSessionServiceClient(http.DefaultClient, base, codec.Option())
+	in, err := sessions.Login(ctx, connect.NewRequest(&authv1.LoginRequest{Name: "root", Password: f.adminP}))
 	require.NoError(t, err)
 	tok := in.Msg.GetSession().GetAccessToken()
 
-	users := authv2connect.NewUserServiceClient(http.DefaultClient, base, codec.Option())
-	list, err := users.ListUsers(ctx, req(&authv2.ListUsersRequest{}, tok))
+	users := authv1connect.NewUserServiceClient(http.DefaultClient, base, codec.Option())
+	list, err := users.ListUsers(ctx, req(&authv1.ListUsersRequest{}, tok))
 	require.NoError(t, err)
 	require.NotEmpty(t, list.Msg.GetUsers())
 
-	orgs := authv2connect.NewOrgServiceClient(http.DefaultClient, base, codec.Option())
-	_, err = orgs.ListOrgs(ctx, req(&authv2.ListOrgsRequest{}, tok))
+	orgs := authv1connect.NewOrgServiceClient(http.DefaultClient, base, codec.Option())
+	_, err = orgs.ListOrgs(ctx, req(&authv1.ListOrgsRequest{}, tok))
 	require.NoError(t, err)
 
-	tokens := authv2connect.NewGitTokenServiceClient(http.DefaultClient, base, codec.Option())
-	_, err = tokens.ListGitTokens(ctx, req(&authv2.ListGitTokensRequest{}, tok))
+	tokens := authv1connect.NewGitTokenServiceClient(http.DefaultClient, base, codec.Option())
+	_, err = tokens.ListGitTokens(ctx, req(&authv1.ListGitTokensRequest{}, tok))
 	require.NoError(t, err)
 }
 
@@ -52,7 +52,7 @@ func TestTheDoorServesSigningInUsersAndOrgs(t *testing.T) {
 // reading links and forge's storing of tokens stay on p2p.
 func TestTheDoorServesNothingInternal(t *testing.T) {
 	f := newFx(t)
-	for _, procedure := range []string{authv2connect.IdentityServiceVerifyProcedure, authv2connect.LinkServiceLinksProcedure, authv2connect.ForgeTokenServiceStoreGitTokenProcedure} {
+	for _, procedure := range []string{authv1connect.IdentityServiceVerifyProcedure, authv1connect.LinkServiceLinksProcedure, authv1connect.ForgeTokenServiceStoreGitTokenProcedure} {
 		r, err := http.Post(door(t, f.s)+procedure, "application/proto", strings.NewReader(""))
 		require.NoError(t, err)
 		r.Body.Close()
@@ -66,7 +66,7 @@ func TestTheDoorAdmitsOnlyTheConsolesOrigin(t *testing.T) {
 	f := newFx(t)
 	base := door(t, f.s)
 	preflight := func(origin string) *http.Response {
-		r, err := http.NewRequest(http.MethodOptions, base+authv2connect.SessionServiceLoginProcedure, nil)
+		r, err := http.NewRequest(http.MethodOptions, base+authv1connect.SessionServiceLoginProcedure, nil)
 		require.NoError(t, err)
 		r.Header.Set("Origin", origin)
 		r.Header.Set("Access-Control-Request-Method", http.MethodPost)

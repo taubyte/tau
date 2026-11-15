@@ -2,7 +2,7 @@
 // already-published configuration says this repository makes, and hands each
 // artifact to the job's output.
 //
-// It reads the config as deployed, from the register, not git's HEAD: the branch
+// It reads the config as deployed, from manifests, not git's HEAD: the branch
 // resolves to deployments through the published environment table, and each
 // deployment's compiled object gives the recipes. A never-deployed project is
 // refused. Only a package builds, and what it builds is per environment, so each
@@ -23,9 +23,9 @@ import (
 	"strings"
 
 	"github.com/taubyte/tau/pkg/git/repokey"
-	"github.com/taubyte/tau/pkg/register"
 	"github.com/taubyte/tau/pkg/specs"
 	"github.com/taubyte/tau/pkg/vault"
+	"github.com/taubyte/tau/services/manifests"
 	"github.com/taubyte/tau/services/plm/run"
 )
 
@@ -45,10 +45,10 @@ var (
 	// from. It is reported and the job succeeds.
 	ErrNothingToBuild = errors.New("artifact: nothing in these deployments is built from that repository")
 
-	ErrNotABranch = errors.New("artifact: only a branch is a deployment")
-	ErrNoRegister = errors.New("artifact: nothing to read the configuration from")
-	ErrNoCheckout = errors.New("artifact: no way to read a repository")
-	ErrNoProjects = errors.New("artifact: no way to tell which repository backs a project's code")
+	ErrNotABranch  = errors.New("artifact: only a branch is a deployment")
+	ErrNoManifests = errors.New("artifact: nothing to read the configuration from")
+	ErrNoCheckout  = errors.New("artifact: no way to read a repository")
+	ErrNoProjects  = errors.New("artifact: no way to tell which repository backs a project's code")
 	// ErrNoEngine is nothing to run a build in; the build is reported unbuilt rather
 	// than failed.
 	ErrNoEngine = errors.New("artifact: nothing to run a build in")
@@ -67,11 +67,11 @@ var (
 	ErrNoSecrets = errors.New("artifact: no vault to read a build's secrets from")
 )
 
-// Register is the read a build makes of what is deployed.
-type Register interface {
+// Manifests is the read a build makes of what is deployed.
+type Manifests interface {
 	Environments(ctx context.Context, project string) ([]string, error)
-	Resolve(ctx context.Context, project, environment string) (register.Pointer, error)
-	Object(ctx context.Context, id register.ObjectID) ([]byte, error)
+	Resolve(ctx context.Context, project, environment string) (manifests.Pointer, error)
+	Object(ctx context.Context, id manifests.ObjectID) ([]byte, error)
 }
 
 // Projects says which repository a bare path is in: the project's main
@@ -166,12 +166,12 @@ type Keys interface {
 
 // Builder is a code repository's half of a push.
 type Builder struct {
-	register Register
-	projects Projects
-	checkout Checkout
-	engine   Engine
-	secrets  Secrets
-	keys     Keys
+	manifests Manifests
+	projects  Projects
+	checkout  Checkout
+	engine    Engine
+	secrets   Secrets
+	keys      Keys
 }
 
 // New builds one.
@@ -184,8 +184,8 @@ func New(opts ...Option) (*Builder, error) {
 	}
 
 	switch {
-	case o.register == nil:
-		return nil, ErrNoRegister
+	case o.manifests == nil:
+		return nil, ErrNoManifests
 	case o.projects == nil:
 		return nil, ErrNoProjects
 	case o.checkout == nil:
@@ -195,7 +195,7 @@ func New(opts ...Option) (*Builder, error) {
 	}
 
 	return &Builder{
-		register: o.register, projects: o.projects,
+		manifests: o.manifests, projects: o.projects,
 		checkout: o.checkout, engine: o.engine, secrets: o.secrets,
 		keys: o.keys,
 	}, nil
@@ -293,7 +293,7 @@ func (b *Builder) Build(ctx context.Context, w run.Work, out run.Output) error {
 // deployments is which of a project's environments this branch feeds, read from
 // any one published object since the environment table is the same in all.
 func (b *Builder) deployments(ctx context.Context, projectID, branch string) ([]string, error) {
-	published, err := b.register.Environments(ctx, projectID)
+	published, err := b.manifests.Environments(ctx, projectID)
 	if err != nil {
 		return nil, fmt.Errorf("artifact: %w", err)
 	}
@@ -504,12 +504,12 @@ func Recipe(i Item, checkout string) (Spec, error) {
 
 // projectAt reads one deployment's compiled project.
 func (b *Builder) projectAt(ctx context.Context, projectID, environment string) (*specs.Project, error) {
-	pointer, err := b.register.Resolve(ctx, projectID, environment)
+	pointer, err := b.manifests.Resolve(ctx, projectID, environment)
 	if err != nil {
 		return nil, fmt.Errorf("artifact: reading what %s/%s runs: %w", projectID, environment, err)
 	}
 
-	compiled, err := b.register.Object(ctx, pointer.Object)
+	compiled, err := b.manifests.Object(ctx, pointer.Object)
 	if err != nil {
 		return nil, fmt.Errorf("artifact: reading %s: %w", pointer.Object, err)
 	}

@@ -7,7 +7,7 @@ import (
 	"connectrpc.com/connect"
 	"github.com/spf13/cobra"
 
-	authv2 "github.com/taubyte/tau/pkg/proto/gen/tau/auth/v2"
+	authv1 "github.com/taubyte/tau/pkg/proto/gen/tau/auth/v1"
 	"github.com/taubyte/tau/tools/tau/internal/config"
 )
 
@@ -21,7 +21,7 @@ type projectJSON struct {
 	Name  string `json:"name"`
 }
 
-func projectOut(p *authv2.OrgProject) projectJSON {
+func projectOut(p *authv1.OrgProject) projectJSON {
 	return projectJSON{ID: p.GetId(), Org: p.GetOrg(), Space: p.GetSpace(), Name: p.GetName()}
 }
 
@@ -38,7 +38,7 @@ func projectsCommand(env Env) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			resp, err := cl.Orgs().ListProjects(cmd.Context(), connect.NewRequest(&authv2.ListOrgProjectsRequest{Org: flagString(cmd, "org"), Space: flagString(cmd, "space")}))
+			resp, err := cl.Orgs().ListProjects(cmd.Context(), connect.NewRequest(&authv1.ListOrgProjectsRequest{Org: flagString(cmd, "org"), Space: flagString(cmd, "space")}))
 			if err != nil {
 				return err
 			}
@@ -77,13 +77,13 @@ func projectCommand(env Env) *cobra.Command {
 			}
 			org := flagString(cmd, "org")
 			if org == "" {
-				who, err := cl.Sessions().Whoami(cmd.Context(), connect.NewRequest(&authv2.WhoamiRequest{}))
+				who, err := cl.Sessions().Whoami(cmd.Context(), connect.NewRequest(&authv1.WhoamiRequest{}))
 				if err != nil {
 					return err
 				}
 				org = who.Msg.GetName()
 			}
-			resp, err := cl.Orgs().CreateProject(cmd.Context(), connect.NewRequest(&authv2.CreateProjectRequest{Org: org, Space: flagString(cmd, "space"), Name: args[0]}))
+			resp, err := cl.Orgs().CreateProject(cmd.Context(), connect.NewRequest(&authv1.CreateProjectRequest{Org: org, Space: flagString(cmd, "space"), Name: args[0]}))
 			if err != nil {
 				return err
 			}

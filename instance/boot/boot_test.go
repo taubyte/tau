@@ -28,7 +28,7 @@ func write(t *testing.T, content string) string {
 func TestTheFileIsTheConfig(t *testing.T) {
 	f, err := Read(write(t, `
 node:
-  services: [register, worker]
+  services: [manifests, worker]
   cloud: acme
   cloudfqdn: tau.example.io
   container:
@@ -46,7 +46,7 @@ http: ":8080"
 `))
 	require.NoError(t, err)
 
-	require.Equal(t, []string{instance.Register, instance.Worker}, f.Node.Services)
+	require.Equal(t, []string{instance.Manifests, instance.Worker}, f.Node.Services)
 	require.Equal(t, "acme", f.Node.Cloud)
 	require.Equal(t, "io.containerd.runsc.v1", f.Node.Container.Runtime,
 		"the isolation handler reaches the node that builds the tier")
@@ -129,7 +129,7 @@ func TestTheExampleRoundTrips(t *testing.T) {
 
 func TestANodeStartsAndServes(t *testing.T) {
 	f := admit(t, File{
-		Node:   instance.Config{Services: []string{instance.Register, instance.Stats, instance.Gateway}},
+		Node:   instance.Config{Services: []string{instance.Manifests, instance.Stats, instance.Gateway}},
 		Root:   t.TempDir(),
 		Listen: []string{"/ip4/127.0.0.1/tcp/0"},
 		HTTP:   "127.0.0.1:0",
@@ -139,7 +139,7 @@ func TestANodeStartsAndServes(t *testing.T) {
 	require.NoError(t, err)
 	defer running.Close()
 
-	require.NotNil(t, running.Register())
+	require.NotNil(t, running.Manifests())
 	require.NotNil(t, running.Stats())
 	require.NotNil(t, running.Handler())
 
@@ -152,7 +152,7 @@ func TestANodeStartsAndServes(t *testing.T) {
 	}, 10*time.Second, 20*time.Millisecond)
 	require.True(t, self.Ready)
 	require.NotEmpty(t, self.Addresses)
-	require.Contains(t, self.Serving, instance.Register)
+	require.Contains(t, self.Serving, instance.Manifests)
 
 	require.NoError(t, running.Close())
 	require.NoError(t, running.Close(), "close is idempotent enough to be deferred")
@@ -160,7 +160,7 @@ func TestANodeStartsAndServes(t *testing.T) {
 
 func TestANodeWithNoGatewayBindsNothing(t *testing.T) {
 	f := admit(t, File{
-		Node:   instance.Config{Services: []string{instance.Register}},
+		Node:   instance.Config{Services: []string{instance.Manifests}},
 		Root:   t.TempDir(),
 		Listen: []string{"/ip4/127.0.0.1/tcp/0"},
 		HTTP:   "127.0.0.1:0",
@@ -215,7 +215,7 @@ func TestANodeThatCannotBeBuiltClosesWhatWasOpened(t *testing.T) {
 	// AND THE PORT IS FREE AGAIN, which is the observable half of the peer
 	// having been closed: a second attempt on the same root would fail on a
 	// locked datastore if the first had held it.
-	f.Node = instance.Config{Services: []string{instance.Register}}
+	f.Node = instance.Config{Services: []string{instance.Manifests}}
 	running, err := Start(t.Context(), f)
 	require.NoError(t, err)
 	require.NoError(t, running.Close())
@@ -223,7 +223,7 @@ func TestANodeThatCannotBeBuiltClosesWhatWasOpened(t *testing.T) {
 
 func TestANodeWithBootstrapPeersDialsThem(t *testing.T) {
 	first, err := Start(t.Context(), admit(t, File{
-		Node:   instance.Config{Services: []string{instance.Register, instance.Stats}},
+		Node:   instance.Config{Services: []string{instance.Manifests, instance.Stats}},
 		Root:   t.TempDir(),
 		Listen: []string{"/ip4/127.0.0.1/tcp/0"},
 	}))
@@ -235,7 +235,7 @@ func TestANodeWithBootstrapPeersDialsThem(t *testing.T) {
 	bootstrap := addrs[0].String() + "/p2p/" + first.Host().ID().String()
 
 	second, err := Start(t.Context(), admit(t, File{
-		Node:      instance.Config{Services: []string{instance.Register, instance.Stats}},
+		Node:      instance.Config{Services: []string{instance.Manifests, instance.Stats}},
 		Root:      t.TempDir(),
 		Listen:    []string{"/ip4/127.0.0.1/tcp/0"},
 		Bootstrap: []string{bootstrap},
@@ -248,7 +248,7 @@ func TestANodeWithBootstrapPeersDialsThem(t *testing.T) {
 
 func TestAServingNodeSaysWhereItIsBound(t *testing.T) {
 	running, err := Start(t.Context(), admit(t, File{
-		Node:   instance.Config{Services: []string{instance.Register, instance.Stats, instance.Gateway}},
+		Node:   instance.Config{Services: []string{instance.Manifests, instance.Stats, instance.Gateway}},
 		Root:   t.TempDir(),
 		Listen: []string{"/ip4/127.0.0.1/tcp/0"},
 		HTTP:   "127.0.0.1:0",
@@ -275,7 +275,7 @@ func TestAConfiguredIdentityIsTheOneUsed(t *testing.T) {
 	require.Equal(t, minted, again, "a configured key is read back, not replaced")
 
 	f := admit(t, File{
-		Node:       instance.Config{Services: []string{instance.Register}},
+		Node:       instance.Config{Services: []string{instance.Manifests}},
 		Root:       t.TempDir(),
 		Listen:     []string{"/ip4/127.0.0.1/tcp/0"},
 		PrivateKey: encoded,

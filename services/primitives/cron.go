@@ -17,7 +17,7 @@ import (
 	"google.golang.org/protobuf/proto"
 
 	"github.com/taubyte/tau/pkg/invoke"
-	primitivesv2 "github.com/taubyte/tau/pkg/proto/gen/tau/primitives/v2"
+	primitivesv1 "github.com/taubyte/tau/pkg/proto/gen/tau/primitives/v1"
 	"github.com/taubyte/tau/pkg/queue"
 	"github.com/taubyte/tau/pkg/raft"
 )
@@ -527,7 +527,7 @@ func overlapOf(schedule Schedule) string {
 func owed(schedule Schedule, slot time.Time) []queue.Item {
 	items := make([]queue.Item, 0, len(schedule.Fires)+len(schedule.Starts))
 
-	add := func(id string, fire *primitivesv2.CronFire, what string) {
+	add := func(id string, fire *primitivesv1.CronFire, what string) {
 		fire.Cron, fire.Slot, fire.Jitter = schedule.Name, slot.Unix(), int64(schedule.Jitter)
 		body, err := proto.Marshal(fire)
 		if err != nil {
@@ -538,8 +538,8 @@ func owed(schedule Schedule, slot time.Time) []queue.Item {
 	}
 
 	for _, target := range schedule.Fires {
-		add(fireID(schedule, slot, target.key()), &primitivesv2.CronFire{
-			Owes: &primitivesv2.CronFire_Target{Target: &primitivesv2.CronTarget{
+		add(fireID(schedule, slot, target.key()), &primitivesv1.CronFire{
+			Owes: &primitivesv1.CronFire_Target{Target: &primitivesv1.CronTarget{
 				Project:     target.Project,
 				Environment: target.Environment,
 				Scope:       target.Scope,
@@ -552,8 +552,8 @@ func owed(schedule Schedule, slot time.Time) []queue.Item {
 	for _, start := range schedule.Starts {
 		// The handle travels and the grant is rebuilt; a start needs only the queue it lands
 		// in (see invoke.StartGrant).
-		add(startID(schedule, slot, start.Handle), &primitivesv2.CronFire{
-			Owes: &primitivesv2.CronFire_Start{Start: &primitivesv2.CronStart{
+		add(startID(schedule, slot, start.Handle), &primitivesv1.CronFire{
+			Owes: &primitivesv1.CronFire_Start{Start: &primitivesv1.CronStart{
 				Handle: start.Handle,
 				Label:  start.Label,
 			}},
@@ -566,7 +566,7 @@ func owed(schedule Schedule, slot time.Time) []queue.Item {
 // run is one fire: wait out the jitter, invoke, settle. 2xx acknowledges; anything
 // else is nacked so the retry interval spaces the next attempt.
 func (c *crons) run(ctx context.Context, held *queue.Queue, schedule Schedule, item queue.Delivery) {
-	fire := &primitivesv2.CronFire{}
+	fire := &primitivesv1.CronFire{}
 	if err := proto.Unmarshal(item.Data, fire); err != nil || fire.GetOwes() == nil {
 		// An unreadable body is discarded, not retried into the dead letter.
 		logger.Warnf("cron: %s fired an item nothing can read: %s", schedule.Name, item.ID)
@@ -608,7 +608,7 @@ func (c *crons) run(ctx context.Context, held *queue.Queue, schedule Schedule, i
 // invoke is a fire that names a workload, and answers whether it was done. The
 // identity is read off the live schedule, not the item, so a rename reports the
 // current name.
-func (c *crons) invoke(ctx context.Context, schedule Schedule, fire *primitivesv2.CronFire) bool {
+func (c *crons) invoke(ctx context.Context, schedule Schedule, fire *primitivesv1.CronFire) bool {
 	at := Target{
 		Project:     fire.GetTarget().GetProject(),
 		Environment: fire.GetTarget().GetEnvironment(),
@@ -651,7 +651,7 @@ func (c *crons) invoke(ctx context.Context, schedule Schedule, fire *primitivesv
 // own budget on it — which is why this is a send and not an invocation: a
 // workflow runs on no tier. The id is the cron and the SLOT, so a fire this
 // queue delivered twice is still one run.
-func (c *crons) begin(ctx context.Context, fire *primitivesv2.CronFire, start *primitivesv2.CronStart) bool {
+func (c *crons) begin(ctx context.Context, fire *primitivesv1.CronFire, start *primitivesv1.CronStart) bool {
 	// Tier.Send reads the declaration from the handle; the rest of the grant only words a
 	// refusal.
 	grant := invoke.Grant{

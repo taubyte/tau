@@ -9,8 +9,8 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	pkgregister "github.com/taubyte/tau/pkg/register"
 	schema "github.com/taubyte/tau/pkg/tcc/taubyte/v2/schema"
+	"github.com/taubyte/tau/services/manifests"
 	buildDeploy "github.com/taubyte/tau/services/plm/deploy"
 	"github.com/taubyte/tau/services/plm/run"
 )
@@ -24,12 +24,12 @@ func TestAServiceWithNothingToRunIsBroken(t *testing.T) {
 		"the project that runs has nothing broken, so the refusal above is about the image")
 
 	const id = "QmZc65DUedgswsy18Ljq3GKmbX86Y7RWPJbosfPCdAVLWy"
-	r, err := pkgregister.New(pkgregister.WithStore(pkgregister.NewMemStore()))
+	r, err := manifests.NewState(manifests.WithStore(manifests.NewMemStore()))
 	require.NoError(t, err)
 	d, err := buildDeploy.New(
 		buildDeploy.WithProjects(configures{}),
 		buildDeploy.WithCheckout(corpus{filepath.Join("projects", "refused/service/noartifact")}),
-		buildDeploy.WithLocalRegister(r),
+		buildDeploy.WithLocalManifests(r),
 		buildDeploy.WithCloudFqdn("tau.dream.test"),
 	)
 	require.NoError(t, err)
@@ -50,12 +50,12 @@ func TestAWebsiteOfSomethingThatRunsIsRefusedWhereItWasWritten(t *testing.T) {
 	require.Empty(t, brokenIn(t, "with/website"), "the websites that serve have nothing broken")
 
 	const id = "QmXfNESr4a7hHHAHtb2xrV7QVEYkcnv67kUe6ozCfPTyUX"
-	r, err := pkgregister.New(pkgregister.WithStore(pkgregister.NewMemStore()))
+	r, err := manifests.NewState(manifests.WithStore(manifests.NewMemStore()))
 	require.NoError(t, err)
 	d, err := buildDeploy.New(
 		buildDeploy.WithProjects(configures{}),
 		buildDeploy.WithCheckout(corpus{filepath.Join("projects", "refused/website/notfiles")}),
-		buildDeploy.WithLocalRegister(r),
+		buildDeploy.WithLocalManifests(r),
 		buildDeploy.WithCloudFqdn("tau.dream.test"),
 	)
 	require.NoError(t, err)
@@ -78,12 +78,12 @@ func TestAProjectWithNoEnvironmentsIsRefused(t *testing.T) {
 	_, _, err = c.Compile(context.Background())
 	require.ErrorContains(t, err, "required group 'environments'")
 
-	r, err := pkgregister.New(pkgregister.WithStore(pkgregister.NewMemStore()))
+	r, err := manifests.NewState(manifests.WithStore(manifests.NewMemStore()))
 	require.NoError(t, err)
 	d, err := buildDeploy.New(
 		buildDeploy.WithProjects(configures{}),
 		buildDeploy.WithCheckout(corpus{dir}),
-		buildDeploy.WithLocalRegister(r),
+		buildDeploy.WithLocalManifests(r),
 		buildDeploy.WithCloudFqdn("tau.dream.test"),
 	)
 	require.NoError(t, err)
@@ -126,12 +126,12 @@ func refusedAtCompile(t *testing.T, refusals []refusal) {
 			_, _, err = c.Compile(context.Background())
 			require.ErrorContains(t, err, tc.reason)
 
-			r, err := pkgregister.New(pkgregister.WithStore(pkgregister.NewMemStore()))
+			r, err := manifests.NewState(manifests.WithStore(manifests.NewMemStore()))
 			require.NoError(t, err)
 			d, err := buildDeploy.New(
 				buildDeploy.WithProjects(configures{}),
 				buildDeploy.WithCheckout(corpus{dir}),
-				buildDeploy.WithLocalRegister(r),
+				buildDeploy.WithLocalManifests(r),
 				buildDeploy.WithCloudFqdn("tau.dream.test"),
 			)
 			require.NoError(t, err)

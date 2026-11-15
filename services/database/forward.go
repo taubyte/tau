@@ -12,7 +12,7 @@ import (
 
 	"github.com/taubyte/tau/pkg/database"
 	"github.com/taubyte/tau/pkg/placement"
-	databasev2 "github.com/taubyte/tau/pkg/proto/gen/tau/database/v2"
+	databasev1 "github.com/taubyte/tau/pkg/proto/gen/tau/database/v1"
 )
 
 // Who answers for a raft database. Raft means one holder at a time: the leader
@@ -339,17 +339,17 @@ func (s *server) warm(ctx context.Context, at address, peers []string) {
 
 // voting is what this node answers about a raft database, and the one place it may
 // become a voter: on its own placement answer, never the asker's.
-func (s *server) voting(ctx context.Context, at address, d declared) *databasev2.Holding {
+func (s *server) voting(ctx context.Context, at address, d declared) *databasev1.Holding {
 	_, mine := s.desired(ctx, at, d)
 	if !mine && !s.opened(at.key()) {
-		return &databasev2.Holding{}
+		return &databasev1.Holding{}
 	}
 	if _, err := s.here(ctx, at, d); err != nil {
-		return &databasev2.Holding{}
+		return &databasev1.Holding{}
 	}
 	s.opening(at)
 
 	// Leaving a raft group is a membership change, not a local drop, so the sweep never
 	// asks this to delete.
-	return &databasev2.Holding{Held: true, Keeps: true}
+	return &databasev1.Holding{Held: true, Keeps: true}
 }

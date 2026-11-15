@@ -12,7 +12,7 @@ import (
 
 	schema "github.com/taubyte/tau/pkg/tcc/taubyte/v2/schema"
 )
-// Package project reads a compiled project — the bytes the register holds — and
+// Package project reads a compiled project — the bytes manifests holds — and
 // answers the one question the runtime asks of it: what is the resource called
 // this, and what does it say about itself.
 //
@@ -20,7 +20,7 @@ import (
 //
 //	a user writes the v2 schema
 //	  -> tcc COMPILES it
-//	    -> the compiled object is published to the register
+//	    -> the compiled object is published to manifests
 //	      -> THIS reads it, per resource, on the request path
 //
 // A worker, a gateway, a proxy and `tau graph` all need that read, and a second
@@ -95,10 +95,10 @@ const namespaceSeg = "{{.NamespaceSeg}}"
 
 // Project is a compiled project, ready to be read.
 //
-// IT IS IMMUTABLE AND SAFE TO SHARE. The register names objects by their
+// IT IS IMMUTABLE AND SAFE TO SHARE. Manifests names objects by their
 // content, so one loaded here is good forever and a caller is meant to hold it
 // across requests rather than re-load it per call — which is the whole reason
-// the register hands out a small pointer and a big object separately.
+// manifests hands out a small pointer and a big object separately.
 type Project struct {
 	id   string
 	name string
@@ -136,7 +136,7 @@ type Project struct {
 	filled map[string]bool
 }
 
-// Load parses the bytes the register holds.
+// Load parses the bytes manifests holds.
 func Load(compiled []byte) (*Project, error) {
 	var doc map[string]any
 	if err := json.Unmarshal(compiled, &doc); err != nil {
@@ -854,7 +854,7 @@ func segments(path string) []string {
 
 
 // environments.go answers "which deployments does this branch feed" from what
-// the register published, with no trip back to git.
+// manifests published, with no trip back to git.
 //
 // THAT IS WHAT MAKES A CODE PUSH BUILDABLE. A push to a code repository knows a
 // project and a branch and nothing else; everything it needs to decide what to

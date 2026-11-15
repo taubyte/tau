@@ -30,7 +30,7 @@ import (
 	"google.golang.org/protobuf/proto"
 
 	"github.com/taubyte/tau/core/service"
-	statsv2 "github.com/taubyte/tau/pkg/proto/gen/tau/stats/v2"
+	statsv1 "github.com/taubyte/tau/pkg/proto/gen/tau/stats/v1"
 	"github.com/taubyte/tau/pkg/stats"
 )
 
@@ -214,7 +214,7 @@ func (s *server) listen(ctx context.Context, reports <-chan []byte) {
 // that watch the fleet without being part of it — a bridge that subscribes to
 // the topic and never publishes — so they fold reports exactly as a node does.
 func Decode(b []byte) (stats.Report, error) {
-	var r statsv2.Report
+	var r statsv1.Report
 	if err := proto.Unmarshal(b, &r); err != nil {
 		return stats.Report{}, err
 	}
@@ -268,7 +268,7 @@ func (s *server) report(ctx context.Context) {
 		return
 	}
 
-	b, err := proto.Marshal(&statsv2.Report{
+	b, err := proto.Marshal(&statsv1.Report{
 		Peer:        s.peer,
 		Incarnation: s.incarnation,
 		Load:        snap.Load,
@@ -388,7 +388,7 @@ func wireTransient(in map[string]int) map[string]uint32 {
 // uint32 because proto3 has no uint16, so a sender that put 70000 there would
 // otherwise become port 4464 on every reader — a routable-looking answer to a
 // listener nobody has.
-func socketsOf(in []*statsv2.Socket) []stats.Socket {
+func socketsOf(in []*statsv1.Socket) []stats.Socket {
 	out := make([]stats.Socket, 0, len(in))
 	for _, s := range in {
 		if s.GetPort() == 0 || s.GetPort() > math.MaxUint16 {
@@ -404,10 +404,10 @@ func socketsOf(in []*statsv2.Socket) []stats.Socket {
 	return out
 }
 
-func wireSockets(in []stats.Socket) []*statsv2.Socket {
-	out := make([]*statsv2.Socket, 0, len(in))
+func wireSockets(in []stats.Socket) []*statsv1.Socket {
+	out := make([]*statsv1.Socket, 0, len(in))
 	for _, s := range in {
-		out = append(out, &statsv2.Socket{
+		out = append(out, &statsv1.Socket{
 			Host:      s.Host,
 			Protocol:  s.Protocol,
 			Transport: s.Transport,

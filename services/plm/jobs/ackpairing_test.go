@@ -7,7 +7,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	plmv2 "github.com/taubyte/tau/pkg/proto/gen/tau/plm/v2"
+	plmv1 "github.com/taubyte/tau/pkg/proto/gen/tau/plm/v1"
 	"github.com/taubyte/tau/services/plm/run"
 )
 
@@ -55,7 +55,7 @@ func TestARetryBetweenACancelAndTheSettleOfTheRunItCancelledSurvives(t *testing.
 	t.Logf("status=%s reason=%q attempt=%d ready=%d claimed=%d openRows=%d",
 		rec.status(), rec.Reason, rec.Attempt, ready, claimed, open)
 
-	require.Equal(t, plmv2.JobStatus_JobStatusOpen, rec.status(),
+	require.Equal(t, plmv1.JobStatus_JobStatusOpen, rec.status(),
 		"the retry was accepted, so the job the caller sees must be open")
 	require.NotEqual(t, context.Canceled.Error(), rec.Reason,
 		"and must not carry the outcome of the build it cancelled")
@@ -68,7 +68,7 @@ func TestARetryBetweenACancelAndTheSettleOfTheRunItCancelledSurvives(t *testing.
 	// claims the retried job and builds it.
 	h.builder.run = nil
 	require.True(t, h.mustStep(t))
-	require.Equal(t, plmv2.JobStatus_JobStatusSuccess, h.status(t, id))
+	require.Equal(t, plmv1.JobStatus_JobStatusSuccess, h.status(t, id))
 	require.Len(t, h.builder.seen(), 2, "the retry is a second build, not the first one re-reported")
 	require.Equal(t, testCommit, h.lastCommit(testRepo, testRef, testEnvironment))
 }
@@ -105,7 +105,7 @@ func TestTheDropDecisionAndItsAckAreOneSection(t *testing.T) {
 
 	require.False(t, loose.Load(),
 		"the ack carries out what the drop decision read, and must be made inside the section that read it")
-	require.Equal(t, plmv2.JobStatus_JobStatusOpen, rec.status())
+	require.Equal(t, plmv1.JobStatus_JobStatusOpen, rec.status())
 	require.Equal(t, 1, ready+claimed,
 		"a reopened job must have an item, not wait out VisibilityTimeout+BuildTimeout")
 	require.Equal(t, 1, open)

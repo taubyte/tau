@@ -8,7 +8,7 @@ import (
 	"net/http"
 	"time"
 
-	plmv2 "github.com/taubyte/tau/pkg/proto/gen/tau/plm/v2"
+	plmv1 "github.com/taubyte/tau/pkg/proto/gen/tau/plm/v1"
 	"github.com/taubyte/tau/services/auth/projects"
 )
 
@@ -257,8 +257,7 @@ type HookRepository struct {
 // denies, unlike a failure to ask (503).
 var ErrNoHook = errors.New("build: no hook for this project")
 
-// Hooks verifies a webhook addressed to a project, from the register and the
-// vault.
+// Hooks is a project's webhook, from the links auth keeps and their credentials.
 type Hooks interface {
 	// Hook returns project's hook, or ErrNoHook.
 	Hook(ctx context.Context, project string) (Hook, error)
@@ -351,7 +350,7 @@ type Linked interface {
 // and nothing else, an interface so routes test against a fake.
 type Jobs interface {
 	Enqueue(ctx context.Context, repositoryKey, ref, commitSHA string) (jobID string, err error)
-	Get(ctx context.Context, jobID string) (*plmv2.Job, error)
+	Get(ctx context.Context, jobID string) (*plmv1.Job, error)
 	// List hands each id to emit as it arrives, so neither ingress nor jobs
 	// has to hold a project's whole job history to answer.
 	List(ctx context.Context, projectID string, emit func(jobID string) error) error
@@ -360,10 +359,10 @@ type Jobs interface {
 	// Follow streams one run's output from `from` and returns the offset reached; only
 	// the writer answers. Unavailable from all is a log not yet written;
 	// FailedPrecondition is an ended run.
-	Follow(ctx context.Context, jobID string, attempt int32, from int64, emit func(*plmv2.Job_Event) error) (int64, error)
+	Follow(ctx context.Context, jobID string, attempt int32, from int64, emit func(*plmv1.Job_Event) error) (int64, error)
 	// Snapshot is Follow up to what the log holds when it is asked: it ends
 	// there while the build goes on.
-	Snapshot(ctx context.Context, jobID string, attempt int32, from int64, emit func(*plmv2.Job_Event) error) (int64, error)
+	Snapshot(ctx context.Context, jobID string, attempt int32, from int64, emit func(*plmv1.Job_Event) error) (int64, error)
 }
 
 // ErrBadCredential is a token auth refused outright.

@@ -7,19 +7,19 @@ import (
 	"google.golang.org/protobuf/reflect/protoreflect"
 	"google.golang.org/protobuf/reflect/protoregistry"
 
-	_ "github.com/taubyte/tau/pkg/proto/gen/tau/auth/v2"
-	_ "github.com/taubyte/tau/pkg/proto/gen/tau/builder/v2"
-	_ "github.com/taubyte/tau/pkg/proto/gen/tau/cm/v2"
-	_ "github.com/taubyte/tau/pkg/proto/gen/tau/database/v2"
-	_ "github.com/taubyte/tau/pkg/proto/gen/tau/keyring/v2"
-	_ "github.com/taubyte/tau/pkg/proto/gen/tau/plm/v2"
-	_ "github.com/taubyte/tau/pkg/proto/gen/tau/primitives/v2"
-	_ "github.com/taubyte/tau/pkg/proto/gen/tau/raft/v2"
-	_ "github.com/taubyte/tau/pkg/proto/gen/tau/register/v2"
-	_ "github.com/taubyte/tau/pkg/proto/gen/tau/sqlsync/v2"
-	_ "github.com/taubyte/tau/pkg/proto/gen/tau/stats/v2"
-	_ "github.com/taubyte/tau/pkg/proto/gen/tau/vault/v2"
-	_ "github.com/taubyte/tau/pkg/proto/gen/tau/worker/v2"
+	_ "github.com/taubyte/tau/pkg/proto/gen/tau/auth/v1"
+	_ "github.com/taubyte/tau/pkg/proto/gen/tau/builder/v1"
+	_ "github.com/taubyte/tau/pkg/proto/gen/tau/cm/v1"
+	_ "github.com/taubyte/tau/pkg/proto/gen/tau/database/v1"
+	_ "github.com/taubyte/tau/pkg/proto/gen/tau/keyring/v1"
+	_ "github.com/taubyte/tau/pkg/proto/gen/tau/manifests/v1"
+	_ "github.com/taubyte/tau/pkg/proto/gen/tau/plm/v1"
+	_ "github.com/taubyte/tau/pkg/proto/gen/tau/primitives/v1"
+	_ "github.com/taubyte/tau/pkg/proto/gen/tau/raft/v1"
+	_ "github.com/taubyte/tau/pkg/proto/gen/tau/sqlsync/v1"
+	_ "github.com/taubyte/tau/pkg/proto/gen/tau/stats/v1"
+	_ "github.com/taubyte/tau/pkg/proto/gen/tau/vault/v1"
+	_ "github.com/taubyte/tau/pkg/proto/gen/tau/worker/v1"
 )
 
 func TestTableMatchesDescriptors(t *testing.T) {
@@ -52,8 +52,8 @@ func TestTableMatchesDescriptors(t *testing.T) {
 }
 
 func TestParse(t *testing.T) {
-	s, m, err := Parse("/tau.register.v2.RegisterService/Resolve")
-	if err != nil || s != "tau.register.v2.RegisterService" || m != "Resolve" {
+	s, m, err := Parse("/tau.manifests.v1.ManifestsService/Resolve")
+	if err != nil || s != "tau.manifests.v1.ManifestsService" || m != "Resolve" {
 		t.Fatal(s, m, err)
 	}
 	for _, bad := range []string{"", "/", "/x", "/x/", "//m", "/a/b/c"} {

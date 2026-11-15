@@ -11,8 +11,8 @@ import (
 
 	"connectrpc.com/connect"
 
-	authv2 "github.com/taubyte/tau/pkg/proto/gen/tau/auth/v2"
-	"github.com/taubyte/tau/pkg/proto/gen/tau/auth/v2/authv2connect"
+	authv1 "github.com/taubyte/tau/pkg/proto/gen/tau/auth/v1"
+	"github.com/taubyte/tau/pkg/proto/gen/tau/auth/v1/authv1connect"
 )
 
 // gittokens.go is a user's git host tokens (D48 to D50): auth keeps each one
@@ -70,7 +70,7 @@ func keyName(name string) (string, error) {
 	return name, nil
 }
 
-func (s *Service) addPasskeyKey(ctx context.Context, userID, name string, public []byte) (*authv2.PasskeyKey, error) {
+func (s *Service) addPasskeyKey(ctx context.Context, userID, name string, public []byte) (*authv1.PasskeyKey, error) {
 	name, err := keyName(name)
 	if err != nil {
 		return nil, err
@@ -78,7 +78,7 @@ func (s *Service) addPasskeyKey(ctx context.Context, userID, name string, public
 	if len(public) != passkeyKeySize {
 		return nil, invalid("a passkey key is an X25519 public key, %d bytes", passkeyKeySize)
 	}
-	k := &authv2.PasskeyKey{Id: newID(), Name: name, PublicKey: public, AddedUnix: s.now().Unix()}
+	k := &authv1.PasskeyKey{Id: newID(), Name: name, PublicKey: public, AddedUnix: s.now().Unix()}
 	err = s.tables.Write(ctx, func(tx *sql.Tx) error {
 		var held, named int
 		if err := tx.QueryRowContext(ctx, `SELECT count(*), count(CASE WHEN name = ? THEN 1 END) FROM passkey_keys WHERE user_id = ?`, name, userID).Scan(&held, &named); err != nil {
@@ -99,7 +99,7 @@ func (s *Service) addPasskeyKey(ctx context.Context, userID, name string, public
 	return k, nil
 }
 
-func (s *Service) passkeyKeys(ctx context.Context, userID string) ([]*authv2.PasskeyKey, error) {
+func (s *Service) passkeyKeys(ctx context.Context, userID string) ([]*authv1.PasskeyKey, error) {
 	if ok, err := s.made(ctx); err != nil || !ok {
 		return nil, err
 	}
@@ -108,9 +108,9 @@ func (s *Service) passkeyKeys(ctx context.Context, userID string) ([]*authv2.Pas
 		return nil, err
 	}
 	defer rows.Close()
-	var out []*authv2.PasskeyKey
+	var out []*authv1.PasskeyKey
 	for rows.Next() {
-		k := &authv2.PasskeyKey{}
+		k := &authv1.PasskeyKey{}
 		var added int64
 		if err := rows.Scan(&k.Id, &k.Name, &k.PublicKey, &added); err != nil {
 			return nil, err
@@ -144,7 +144,7 @@ func (s *Service) removePasskeyKey(ctx context.Context, userID, id string) error
 
 // storeGitToken replaces userID's token for host with sealed, which holds one
 // ciphertext per passkey key of theirs it is encrypted to.
-func (s *Service) storeGitToken(ctx context.Context, userID, host string, sealed []*authv2.SealedToken) (*authv2.GitToken, error) {
+func (s *Service) storeGitToken(ctx context.Context, userID, host string, sealed []*authv1.SealedToken) (*authv1.GitToken, error) {
 	host, err := hostOf(host)
 	if err != nil {
 		return nil, err
@@ -186,12 +186,12 @@ func (s *Service) storeGitToken(ctx context.Context, userID, host string, sealed
 	if err != nil {
 		return nil, err
 	}
-	return &authv2.GitToken{Host: host, Sealed: sealed, StoredUnix: stored.Unix()}, nil
+	return &authv1.GitToken{Host: host, Sealed: sealed, StoredUnix: stored.Unix()}, nil
 }
 
 var errNoToken = connect.NewError(connect.CodeNotFound, errors.New("auth: no token is held for that host"))
 
-func (s *Service) gitToken(ctx context.Context, userID, host string) (*authv2.GitToken, error) {
+func (s *Service) gitToken(ctx context.Context, userID, host string) (*authv1.GitToken, error) {
 	host, err := hostOf(host)
 	if err != nil {
 		return nil, err
@@ -206,9 +206,9 @@ func (s *Service) gitToken(ctx context.Context, userID, host string) (*authv2.Gi
 		return nil, err
 	}
 	defer rows.Close()
-	out := &authv2.GitToken{Host: host}
+	out := &authv1.GitToken{Host: host}
 	for rows.Next() {
-		t := &authv2.SealedToken{}
+		t := &authv1.SealedToken{}
 		var stored int64
 		if err := rows.Scan(&t.Key, &t.Ciphertext, &stored); err != nil {
 			return nil, err
@@ -224,7 +224,7 @@ func (s *Service) gitToken(ctx context.Context, userID, host string) (*authv2.Gi
 	return out, nil
 }
 
-func (s *Service) gitTokens(ctx context.Context, userID string) ([]*authv2.GitToken, error) {
+func (s *Service) gitTokens(ctx context.Context, userID string) ([]*authv1.GitToken, error) {
 	if ok, err := s.made(ctx); err != nil || !ok {
 		return nil, err
 	}
@@ -233,9 +233,9 @@ func (s *Service) gitTokens(ctx context.Context, userID string) ([]*authv2.GitTo
 		return nil, err
 	}
 	defer rows.Close()
-	var out []*authv2.GitToken
+	var out []*authv1.GitToken
 	for rows.Next() {
-		t := &authv2.GitToken{}
+		t := &authv1.GitToken{}
 		var stored int64
 		if err := rows.Scan(&t.Host, &stored); err != nil {
 			return nil, err
@@ -258,15 +258,15 @@ func (s *Service) account(ctx context.Context, id string) (user, error) {
 // gitTokenHandler is the user's GitTokenService.
 type gitTokenHandler struct{ s *Service }
 
-var _ authv2connect.GitTokenServiceHandler = gitTokenHandler{}
+var _ authv1connect.GitTokenServiceHandler = gitTokenHandler{}
 
 func (h gitTokenHandler) me(ctx context.Context, req connect.AnyRequest) (string, error) {
 	p, err := h.s.caller(ctx, req.Header())
 	return p.user.ID, err
 }
 
-func (h gitTokenHandler) AddPasskeyKey(ctx context.Context, req *connect.Request[authv2.AddPasskeyKeyRequest]) (*connect.Response[authv2.PasskeyKey], error) {
-	if res, sent, err := onLeader(ctx, h.s, req, authv2connect.NewGitTokenServiceClient, authv2connect.GitTokenServiceClient.AddPasskeyKey); sent {
+func (h gitTokenHandler) AddPasskeyKey(ctx context.Context, req *connect.Request[authv1.AddPasskeyKeyRequest]) (*connect.Response[authv1.PasskeyKey], error) {
+	if res, sent, err := onLeader(ctx, h.s, req, authv1connect.NewGitTokenServiceClient, authv1connect.GitTokenServiceClient.AddPasskeyKey); sent {
 		return res, err
 	}
 	me, err := h.me(ctx, req)
@@ -280,7 +280,7 @@ func (h gitTokenHandler) AddPasskeyKey(ctx context.Context, req *connect.Request
 	return connect.NewResponse(k), nil
 }
 
-func (h gitTokenHandler) ListPasskeyKeys(ctx context.Context, req *connect.Request[authv2.ListPasskeyKeysRequest]) (*connect.Response[authv2.ListPasskeyKeysResponse], error) {
+func (h gitTokenHandler) ListPasskeyKeys(ctx context.Context, req *connect.Request[authv1.ListPasskeyKeysRequest]) (*connect.Response[authv1.ListPasskeyKeysResponse], error) {
 	me, err := h.me(ctx, req)
 	if err != nil {
 		return nil, err
@@ -289,11 +289,11 @@ func (h gitTokenHandler) ListPasskeyKeys(ctx context.Context, req *connect.Reque
 	if err != nil {
 		return nil, err
 	}
-	return connect.NewResponse(&authv2.ListPasskeyKeysResponse{Keys: ks}), nil
+	return connect.NewResponse(&authv1.ListPasskeyKeysResponse{Keys: ks}), nil
 }
 
-func (h gitTokenHandler) RemovePasskeyKey(ctx context.Context, req *connect.Request[authv2.PasskeyKeyRequest]) (*connect.Response[authv2.Empty], error) {
-	if res, sent, err := onLeader(ctx, h.s, req, authv2connect.NewGitTokenServiceClient, authv2connect.GitTokenServiceClient.RemovePasskeyKey); sent {
+func (h gitTokenHandler) RemovePasskeyKey(ctx context.Context, req *connect.Request[authv1.PasskeyKeyRequest]) (*connect.Response[authv1.Empty], error) {
+	if res, sent, err := onLeader(ctx, h.s, req, authv1connect.NewGitTokenServiceClient, authv1connect.GitTokenServiceClient.RemovePasskeyKey); sent {
 		return res, err
 	}
 	me, err := h.me(ctx, req)
@@ -303,11 +303,11 @@ func (h gitTokenHandler) RemovePasskeyKey(ctx context.Context, req *connect.Requ
 	if err := h.s.removePasskeyKey(ctx, me, req.Msg.GetId()); err != nil {
 		return nil, err
 	}
-	return connect.NewResponse(&authv2.Empty{}), nil
+	return connect.NewResponse(&authv1.Empty{}), nil
 }
 
-func (h gitTokenHandler) StoreGitToken(ctx context.Context, req *connect.Request[authv2.StoreGitTokenRequest]) (*connect.Response[authv2.GitToken], error) {
-	if res, sent, err := onLeader(ctx, h.s, req, authv2connect.NewGitTokenServiceClient, authv2connect.GitTokenServiceClient.StoreGitToken); sent {
+func (h gitTokenHandler) StoreGitToken(ctx context.Context, req *connect.Request[authv1.StoreGitTokenRequest]) (*connect.Response[authv1.GitToken], error) {
+	if res, sent, err := onLeader(ctx, h.s, req, authv1connect.NewGitTokenServiceClient, authv1connect.GitTokenServiceClient.StoreGitToken); sent {
 		return res, err
 	}
 	me, err := h.me(ctx, req)
@@ -321,7 +321,7 @@ func (h gitTokenHandler) StoreGitToken(ctx context.Context, req *connect.Request
 	return connect.NewResponse(t), nil
 }
 
-func (h gitTokenHandler) GetGitToken(ctx context.Context, req *connect.Request[authv2.GitTokenRequest]) (*connect.Response[authv2.GitToken], error) {
+func (h gitTokenHandler) GetGitToken(ctx context.Context, req *connect.Request[authv1.GitTokenRequest]) (*connect.Response[authv1.GitToken], error) {
 	me, err := h.me(ctx, req)
 	if err != nil {
 		return nil, err
@@ -333,7 +333,7 @@ func (h gitTokenHandler) GetGitToken(ctx context.Context, req *connect.Request[a
 	return connect.NewResponse(t), nil
 }
 
-func (h gitTokenHandler) ListGitTokens(ctx context.Context, req *connect.Request[authv2.ListGitTokensRequest]) (*connect.Response[authv2.ListGitTokensResponse], error) {
+func (h gitTokenHandler) ListGitTokens(ctx context.Context, req *connect.Request[authv1.ListGitTokensRequest]) (*connect.Response[authv1.ListGitTokensResponse], error) {
 	me, err := h.me(ctx, req)
 	if err != nil {
 		return nil, err
@@ -342,15 +342,15 @@ func (h gitTokenHandler) ListGitTokens(ctx context.Context, req *connect.Request
 	if err != nil {
 		return nil, err
 	}
-	return connect.NewResponse(&authv2.ListGitTokensResponse{Tokens: ts}), nil
+	return connect.NewResponse(&authv1.ListGitTokensResponse{Tokens: ts}), nil
 }
 
 // forgeTokenHandler is forge's ForgeTokenService, served over p2p only.
 type forgeTokenHandler struct{ s *Service }
 
-var _ authv2connect.ForgeTokenServiceHandler = forgeTokenHandler{}
+var _ authv1connect.ForgeTokenServiceHandler = forgeTokenHandler{}
 
-func (h forgeTokenHandler) PasskeyKeys(ctx context.Context, req *connect.Request[authv2.AccountKeysRequest]) (*connect.Response[authv2.ListPasskeyKeysResponse], error) {
+func (h forgeTokenHandler) PasskeyKeys(ctx context.Context, req *connect.Request[authv1.AccountKeysRequest]) (*connect.Response[authv1.ListPasskeyKeysResponse], error) {
 	u, err := h.s.account(ctx, req.Msg.GetUser())
 	if err != nil {
 		return nil, err
@@ -359,11 +359,11 @@ func (h forgeTokenHandler) PasskeyKeys(ctx context.Context, req *connect.Request
 	if err != nil {
 		return nil, err
 	}
-	return connect.NewResponse(&authv2.ListPasskeyKeysResponse{Keys: ks}), nil
+	return connect.NewResponse(&authv1.ListPasskeyKeysResponse{Keys: ks}), nil
 }
 
-func (h forgeTokenHandler) StoreGitToken(ctx context.Context, req *connect.Request[authv2.StoreAccountTokenRequest]) (*connect.Response[authv2.GitToken], error) {
-	if res, sent, err := onLeader(ctx, h.s, req, authv2connect.NewForgeTokenServiceClient, authv2connect.ForgeTokenServiceClient.StoreGitToken); sent {
+func (h forgeTokenHandler) StoreGitToken(ctx context.Context, req *connect.Request[authv1.StoreAccountTokenRequest]) (*connect.Response[authv1.GitToken], error) {
+	if res, sent, err := onLeader(ctx, h.s, req, authv1connect.NewForgeTokenServiceClient, authv1connect.ForgeTokenServiceClient.StoreGitToken); sent {
 		return res, err
 	}
 	u, err := h.s.account(ctx, req.Msg.GetUser())

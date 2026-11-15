@@ -25,8 +25,8 @@ import (
 	taupeer "github.com/taubyte/tau/p2p/peer"
 	"github.com/taubyte/tau/p2p/peer/peertest"
 	"github.com/taubyte/tau/p2p/rpc"
-	raftv2 "github.com/taubyte/tau/pkg/proto/gen/tau/raft/v2"
-	"github.com/taubyte/tau/pkg/proto/gen/tau/raft/v2/raftv2connect"
+	raftv1 "github.com/taubyte/tau/pkg/proto/gen/tau/raft/v1"
+	"github.com/taubyte/tau/pkg/proto/gen/tau/raft/v1/raftv1connect"
 )
 
 // covering is a receipt for everything m's formation holds, which a test hands a
@@ -403,12 +403,12 @@ func TestHealing_AYieldRebuildsTheMemberItsReadersRead(t *testing.T) {
 // holdingPeer serves the group's protocol and holds every exchange of peers it
 // is asked for until the asker gives up, closing entered on the first.
 type holdingPeer struct {
-	raftv2connect.UnimplementedRaftServiceHandler
+	raftv1connect.UnimplementedRaftServiceHandler
 	entered chan struct{}
 	once    sync.Once
 }
 
-func (p *holdingPeer) ExchangePeers(ctx context.Context, _ *connect.Request[raftv2.ExchangePeersRequest]) (*connect.Response[raftv2.ExchangePeersResponse], error) {
+func (p *holdingPeer) ExchangePeers(ctx context.Context, _ *connect.Request[raftv1.ExchangePeersRequest]) (*connect.Response[raftv1.ExchangePeersResponse], error) {
 	p.once.Do(func() { close(p.entered) })
 	<-ctx.Done()
 	return nil, ctx.Err()
@@ -421,7 +421,7 @@ func TestHealing_AnExchangeAYieldCutsShortKeepsToItsMembersClient(t *testing.T) 
 	node := newMockNode(t, mn)
 	for range 2 {
 		other := newMockNode(t, mn)
-		route, handler := raftv2connect.NewRaftServiceHandler(held)
+		route, handler := raftv1connect.NewRaftServiceHandler(held)
 		mux := http.NewServeMux()
 		mux.Handle(route, handler)
 		srv, err := rpc.Listen(t.Context(), other.Host(), protocol.ID(Protocol(namespace)), mux)
@@ -794,7 +794,7 @@ func TestHealing_AMergeNeedsTheLeadAndTheOtherSide(t *testing.T) {
 // of its own, or refuses to when refuse is set, and counts the healAcks it is
 // sent, each of which would have it wipe that write.
 type exportingPeer struct {
-	raftv2connect.UnimplementedRaftServiceHandler
+	raftv1connect.UnimplementedRaftServiceHandler
 	state    map[string]CRDTEntry
 	refuse   error
 	healAcks atomic.Int32
@@ -803,26 +803,26 @@ type exportingPeer struct {
 	members []string
 }
 
-func (p *exportingPeer) ClusterInfo(context.Context, *connect.Request[raftv2.ClusterInfoRequest]) (*connect.Response[raftv2.ClusterInfoResponse], error) {
-	return connect.NewResponse(&raftv2.ClusterInfoResponse{MemberCount: int64(len(p.members)), Members: p.members}), nil
+func (p *exportingPeer) ClusterInfo(context.Context, *connect.Request[raftv1.ClusterInfoRequest]) (*connect.Response[raftv1.ClusterInfoResponse], error) {
+	return connect.NewResponse(&raftv1.ClusterInfoResponse{MemberCount: int64(len(p.members)), Members: p.members}), nil
 }
 
-func (p *exportingPeer) ExportFSM(context.Context, *connect.Request[raftv2.ExportFSMRequest]) (*connect.Response[raftv2.ExportFSMResponse], error) {
+func (p *exportingPeer) ExportFSM(context.Context, *connect.Request[raftv1.ExportFSMRequest]) (*connect.Response[raftv1.ExportFSMResponse], error) {
 	if p.refuse != nil {
 		return nil, p.refuse
 	}
-	return connect.NewResponse(&raftv2.ExportFSMResponse{Entries: entriesProto(p.state), Clock: 1}), nil
+	return connect.NewResponse(&raftv1.ExportFSMResponse{Entries: entriesProto(p.state), Clock: 1}), nil
 }
 
-func (p *exportingPeer) HealAck(context.Context, *connect.Request[raftv2.HealAckRequest]) (*connect.Response[raftv2.HealAckResponse], error) {
+func (p *exportingPeer) HealAck(context.Context, *connect.Request[raftv1.HealAckRequest]) (*connect.Response[raftv1.HealAckResponse], error) {
 	p.healAcks.Add(1)
-	return connect.NewResponse(&raftv2.HealAckResponse{}), nil
+	return connect.NewResponse(&raftv1.HealAckResponse{}), nil
 }
 
 // facing is a group of one running on store, connected to and tracking a node
 // that answers the group's protocol with other, the way the other side of a
 // split does.
-func facing(t *testing.T, mn *taupeer.Mocknet, namespace string, store ds.Batching, other raftv2connect.RaftServiceHandler, extra ...Option) (*cluster, peer.ID) {
+func facing(t *testing.T, mn *taupeer.Mocknet, namespace string, store ds.Batching, other raftv1connect.RaftServiceHandler, extra ...Option) (*cluster, peer.ID) {
 	t.Helper()
 	winnerNode := newMockNode(t, mn)
 	w, err := New(storeNode{Node: winnerNode, store: store}, namespace,
@@ -832,7 +832,7 @@ func facing(t *testing.T, mn *taupeer.Mocknet, namespace string, store ds.Batchi
 	waitLeader(t, w, 5*time.Second)
 
 	otherNode := newMockNode(t, mn)
-	route, handler := raftv2connect.NewRaftServiceHandler(other)
+	route, handler := raftv1connect.NewRaftServiceHandler(other)
 	mux := http.NewServeMux()
 	mux.Handle(route, handler)
 	srv, err := rpc.Listen(t.Context(), otherNode.Host(), protocol.ID(Protocol(namespace)), mux)
@@ -953,23 +953,23 @@ func TestHealing_AnOrphansWritesAreMergedBeforeItYields(t *testing.T) {
 // does: in no configuration and knowing no leader. It counts the exports it is
 // asked for and the healAcks it is sent.
 type joiningPeer struct {
-	raftv2connect.UnimplementedRaftServiceHandler
+	raftv1connect.UnimplementedRaftServiceHandler
 	exports  atomic.Int32
 	healAcks atomic.Int32
 }
 
-func (p *joiningPeer) ClusterInfo(context.Context, *connect.Request[raftv2.ClusterInfoRequest]) (*connect.Response[raftv2.ClusterInfoResponse], error) {
-	return connect.NewResponse(&raftv2.ClusterInfoResponse{}), nil
+func (p *joiningPeer) ClusterInfo(context.Context, *connect.Request[raftv1.ClusterInfoRequest]) (*connect.Response[raftv1.ClusterInfoResponse], error) {
+	return connect.NewResponse(&raftv1.ClusterInfoResponse{}), nil
 }
 
-func (p *joiningPeer) ExportFSM(context.Context, *connect.Request[raftv2.ExportFSMRequest]) (*connect.Response[raftv2.ExportFSMResponse], error) {
+func (p *joiningPeer) ExportFSM(context.Context, *connect.Request[raftv1.ExportFSMRequest]) (*connect.Response[raftv1.ExportFSMResponse], error) {
 	p.exports.Add(1)
-	return connect.NewResponse(&raftv2.ExportFSMResponse{}), nil
+	return connect.NewResponse(&raftv1.ExportFSMResponse{}), nil
 }
 
-func (p *joiningPeer) HealAck(context.Context, *connect.Request[raftv2.HealAckRequest]) (*connect.Response[raftv2.HealAckResponse], error) {
+func (p *joiningPeer) HealAck(context.Context, *connect.Request[raftv1.HealAckRequest]) (*connect.Response[raftv1.HealAckResponse], error) {
 	p.healAcks.Add(1)
-	return connect.NewResponse(&raftv2.HealAckResponse{}), nil
+	return connect.NewResponse(&raftv1.HealAckResponse{}), nil
 }
 
 func TestHealing_AJoinerIsNotTakenForAnOrphan(t *testing.T) {
@@ -1211,12 +1211,12 @@ func TestHealing_AMemberWhoseRebuildFailsIsRebuiltOnceItCanBe(t *testing.T) {
 // winningPeer answers the group's protocol as the leader of a formation that wins
 // every comparison, and never merges anyone.
 type winningPeer struct {
-	raftv2connect.UnimplementedRaftServiceHandler
+	raftv1connect.UnimplementedRaftServiceHandler
 	id peer.ID
 }
 
-func (p *winningPeer) ClusterInfo(context.Context, *connect.Request[raftv2.ClusterInfoRequest]) (*connect.Response[raftv2.ClusterInfoResponse], error) {
-	return connect.NewResponse(&raftv2.ClusterInfoResponse{
+func (p *winningPeer) ClusterInfo(context.Context, *connect.Request[raftv1.ClusterInfoRequest]) (*connect.Response[raftv1.ClusterInfoResponse], error) {
+	return connect.NewResponse(&raftv1.ClusterInfoResponse{
 		Leader:      p.id.String(),
 		MemberCount: 1,
 		NodeId:      p.id.String(),
@@ -1245,7 +1245,7 @@ func TestHealing_ALoserHoldingStateWaitsToBeTaken(t *testing.T) {
 	}
 
 	node := newMockNode(t, mn)
-	route, handler := raftv2connect.NewRaftServiceHandler(&winningPeer{id: node.ID()})
+	route, handler := raftv1connect.NewRaftServiceHandler(&winningPeer{id: node.ID()})
 	mux := http.NewServeMux()
 	mux.Handle(route, handler)
 	srv, err := rpc.Listen(t.Context(), node.Host(), protocol.ID(Protocol(namespace)), mux)

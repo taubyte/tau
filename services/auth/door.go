@@ -7,7 +7,7 @@ import (
 
 	"github.com/taubyte/tau/core/service"
 	"github.com/taubyte/tau/pkg/proto/codec"
-	"github.com/taubyte/tau/pkg/proto/gen/tau/auth/v2/authv2connect"
+	"github.com/taubyte/tau/pkg/proto/gen/tau/auth/v1/authv1connect"
 )
 
 // door.go is auth's door (D47): a client signs up, signs in, manages the cloud's
@@ -31,9 +31,9 @@ func (s *Service) Public() http.Handler { return s.door }
 // public builds the door.
 func (s *Service) public() http.Handler {
 	mux := http.NewServeMux()
-	mux.Handle(authv2connect.NewSessionServiceHandler(&sessionHandler{s}, codec.Option()))
-	mux.Handle(authv2connect.NewUserServiceHandler(&userHandler{s}, codec.Option()))
-	mux.Handle(authv2connect.NewGitTokenServiceHandler(gitTokenHandler{s}, codec.Option()))
+	mux.Handle(authv1connect.NewSessionServiceHandler(&sessionHandler{s}, codec.Option()))
+	mux.Handle(authv1connect.NewUserServiceHandler(&userHandler{s}, codec.Option()))
+	mux.Handle(authv1connect.NewGitTokenServiceHandler(gitTokenHandler{s}, codec.Option()))
 	if s.orgServer != nil {
 		s.orgServer.Mount(mux)
 	}

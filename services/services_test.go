@@ -13,9 +13,9 @@ import (
 	"github.com/taubyte/tau/services/dns"
 	"github.com/taubyte/tau/services/gateway"
 	"github.com/taubyte/tau/services/keyring"
+	"github.com/taubyte/tau/services/manifests"
 	"github.com/taubyte/tau/services/primitives"
 	"github.com/taubyte/tau/services/proxy"
-	"github.com/taubyte/tau/services/register"
 	statsService "github.com/taubyte/tau/services/stats"
 	"github.com/taubyte/tau/services/storage"
 	"github.com/taubyte/tau/services/vault"
@@ -23,7 +23,7 @@ import (
 )
 
 func TestANameIsTheServiceItRuns(t *testing.T) {
-	shipped := []string{keyring.Descriptor.Name, cm.Name, statsService.Descriptor.Name, register.Descriptor.Name, vault.Descriptor.Name, auth.Descriptor.Name,
+	shipped := []string{keyring.Descriptor.Name, cm.Name, statsService.Descriptor.Name, manifests.Descriptor.Name, vault.Descriptor.Name, auth.Descriptor.Name,
 		primitives.Descriptor.Name, database.Descriptor.Name, storage.Descriptor.Name, plm.Builder.Name, workerHosted.Name, gateway.Descriptor.Name, proxy.Name, dns.Name}
 	require.Equal(t, append(append([]string(nil), shipped...), plm.PLM.Name), Names(), "in start order")
 	require.Equal(t, shipped, Default(), "every one but plm, which listens where its config says and has no default")

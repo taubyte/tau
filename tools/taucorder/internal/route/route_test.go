@@ -13,10 +13,10 @@ import (
 	"github.com/libp2p/go-libp2p/core/peer"
 	"github.com/libp2p/go-libp2p/core/protocol"
 
-	plmv2 "github.com/taubyte/tau/pkg/proto/gen/tau/plm/v2"
-	"github.com/taubyte/tau/pkg/proto/gen/tau/plm/v2/plmv2connect"
-	registerv2 "github.com/taubyte/tau/pkg/proto/gen/tau/register/v2"
-	"github.com/taubyte/tau/pkg/proto/gen/tau/register/v2/registerv2connect"
+	manifestsv1 "github.com/taubyte/tau/pkg/proto/gen/tau/manifests/v1"
+	"github.com/taubyte/tau/pkg/proto/gen/tau/manifests/v1/manifestsv1connect"
+	plmv1 "github.com/taubyte/tau/pkg/proto/gen/tau/plm/v1"
+	"github.com/taubyte/tau/pkg/proto/gen/tau/plm/v1/plmv1connect"
 	"github.com/taubyte/tau/tools/taucorder/internal/fixture"
 	"github.com/taubyte/tau/tools/taucorder/internal/route"
 )
@@ -44,14 +44,14 @@ func TestForwardsUnaryAndStreams(t *testing.T) {
 	client, node := fixture.Host(t), fixture.Host(t)
 	fixture.Connect(t, client, node)
 	cloud := fixture.NewCloud()
-	reg := fixture.Serve(t, node, cloud.Register)
+	reg := fixture.Serve(t, node, cloud.Manifests)
 	bld := fixture.Serve(t, node, cloud.Build)
 
 	tr := route.New(client, &picker{peers: map[protocol.ID][]peer.ID{reg: {node.ID()}, bld: {node.ID()}}})
 	defer tr.Close()
 
-	r := registerv2connect.NewRegisterServiceClient(tr.Client(), route.BaseURL)
-	got, err := r.Environments(context.Background(), connect.NewRequest(&registerv2.ProjectRequest{Project: "p1"}))
+	r := manifestsv1connect.NewManifestsServiceClient(tr.Client(), route.BaseURL)
+	got, err := r.Environments(context.Background(), connect.NewRequest(&manifestsv1.ProjectRequest{Project: "p1"}))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -59,12 +59,12 @@ func TestForwardsUnaryAndStreams(t *testing.T) {
 		t.Fatal(got.Msg)
 	}
 	// Twice: the second call reuses the held stream.
-	if _, err := r.Environments(context.Background(), connect.NewRequest(&registerv2.ProjectRequest{Project: "p1"})); err != nil {
+	if _, err := r.Environments(context.Background(), connect.NewRequest(&manifestsv1.ProjectRequest{Project: "p1"})); err != nil {
 		t.Fatal(err)
 	}
 
-	j := plmv2connect.NewJobServiceClient(tr.Client(), route.BaseURL, connect.WithGRPC())
-	s, err := j.Follow(context.Background(), connect.NewRequest(&plmv2.FollowRequest{JobId: "j1"}))
+	j := plmv1connect.NewJobServiceClient(tr.Client(), route.BaseURL, connect.WithGRPC())
+	s, err := j.Follow(context.Background(), connect.NewRequest(&plmv1.FollowRequest{JobId: "j1"}))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -87,7 +87,7 @@ func proto(t *testing.T, path string) protocol.ID {
 
 func TestNoPeer(t *testing.T) {
 	tr := route.New(fixture.Host(t), &picker{})
-	req, _ := http.NewRequest(http.MethodPost, route.BaseURL+"/tau.register.v2.RegisterService/Resolve", strings.NewReader("x"))
+	req, _ := http.NewRequest(http.MethodPost, route.BaseURL+"/tau.manifests.v1.ManifestsService/Resolve", strings.NewReader("x"))
 	if _, err := tr.RoundTrip(req); !errors.Is(err, route.ErrNoPeer) {
 		t.Fatal(err)
 	}
@@ -96,7 +96,7 @@ func TestNoPeer(t *testing.T) {
 func TestPickError(t *testing.T) {
 	boom := errors.New("boom")
 	tr := route.New(fixture.Host(t), &picker{err: boom})
-	req, _ := http.NewRequest(http.MethodPost, route.BaseURL+"/tau.register.v2.RegisterService/Resolve", nil)
+	req, _ := http.NewRequest(http.MethodPost, route.BaseURL+"/tau.manifests.v1.ManifestsService/Resolve", nil)
 	if _, err := tr.RoundTrip(req); !errors.Is(err, boom) {
 		t.Fatal(err)
 	}
@@ -111,9 +111,9 @@ func TestBadPath(t *testing.T) {
 }
 
 func TestInvalidPeer(t *testing.T) {
-	id := proto(t, "/tau.register.v2.RegisterService/Resolve")
+	id := proto(t, "/tau.manifests.v1.ManifestsService/Resolve")
 	tr := route.New(fixture.Host(t), &picker{peers: map[protocol.ID][]peer.ID{id: {peer.ID("")}}})
-	req, _ := http.NewRequest(http.MethodPost, route.BaseURL+"/tau.register.v2.RegisterService/Resolve", nil)
+	req, _ := http.NewRequest(http.MethodPost, route.BaseURL+"/tau.manifests.v1.ManifestsService/Resolve", nil)
 	if _, err := tr.RoundTrip(req); err == nil {
 		t.Fatal("dialled an empty peer id")
 	}
@@ -122,14 +122,14 @@ func TestInvalidPeer(t *testing.T) {
 func TestUnreachablePeerIsReported(t *testing.T) {
 	client := fixture.Host(t)
 	gone := fixture.Host(t) // never connected, no addresses known to client
-	id := proto(t, "/tau.register.v2.RegisterService/Resolve")
+	id := proto(t, "/tau.manifests.v1.ManifestsService/Resolve")
 	p := &picker{peers: map[protocol.ID][]peer.ID{id: {gone.ID()}}}
 	tr := route.New(client, p)
 	defer tr.Close()
-	r := registerv2connect.NewRegisterServiceClient(tr.Client(), route.BaseURL)
+	r := manifestsv1connect.NewManifestsServiceClient(tr.Client(), route.BaseURL)
 	ctx, cancel := context.WithTimeout(context.Background(), 2e9)
 	defer cancel()
-	if _, err := r.Resolve(ctx, connect.NewRequest(&registerv2.ResolveRequest{})); err == nil {
+	if _, err := r.Resolve(ctx, connect.NewRequest(&manifestsv1.ResolveRequest{})); err == nil {
 		t.Fatal("reached a peer with no address")
 	}
 	p.mu.Lock()

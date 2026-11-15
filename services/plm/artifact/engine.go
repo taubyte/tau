@@ -20,7 +20,7 @@ import (
 // engine.go runs a build in a container. The checkout is bind-mounted and the
 // product read back off the host. Egress on a node is always restricted to the
 // public internet (pkg/containers, fail-closed): a build reaching the node's
-// register could deploy itself; only `tau build` uses OpenEgress. stdout and
+// manifests could deploy itself; only `tau build` uses OpenEgress. stdout and
 // stderr stream to the job log in order.
 
 // mount is where the checkout appears inside the build, fixed so no output can

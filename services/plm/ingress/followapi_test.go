@@ -21,13 +21,13 @@ import (
 	"github.com/stretchr/testify/require"
 	"google.golang.org/protobuf/encoding/protojson"
 
-	plmv2 "github.com/taubyte/tau/pkg/proto/gen/tau/plm/v2"
+	plmv1 "github.com/taubyte/tau/pkg/proto/gen/tau/plm/v1"
 	"github.com/taubyte/tau/services/auth/projects"
 	"github.com/taubyte/tau/services/plm/joblog"
 )
 
 // read is Jobs.Follow or Jobs.Snapshot.
-type read = func(id string, run int32, from int64, emit func(*plmv2.Job_Event) error) (int64, error)
+type read = func(id string, run int32, from int64, emit func(*plmv1.Job_Event) error) (int64, error)
 
 // logSaying is the log a run that said text writes: a message per line.
 func logSaying(text string) []byte {
@@ -36,7 +36,7 @@ func logSaying(text string) []byte {
 		if line == "" {
 			continue
 		}
-		joblog.Write(&log, &plmv2.Job_Event{Kind: &plmv2.Job_Event_Message{Message: strings.TrimSuffix(line, "\n")}})
+		joblog.Write(&log, &plmv1.Job_Event{Kind: &plmv1.Job_Event_Message{Message: strings.TrimSuffix(line, "\n")}})
 	}
 	return log.Bytes()
 }
@@ -47,7 +47,7 @@ func after(text string, n int) int64 {
 }
 
 // emitFrom sends the events of text's log from `from`, and answers where it ended.
-func emitFrom(text string, from int64, emit func(*plmv2.Job_Event) error) (int64, error) {
+func emitFrom(text string, from int64, emit func(*plmv1.Job_Event) error) (int64, error) {
 	log := logSaying(text)
 	if from > int64(len(log)) {
 		return from, connect.NewError(connect.CodeInvalidArgument, errors.New("offset past the end"))
@@ -70,7 +70,7 @@ func emitFrom(text string, from int64, emit func(*plmv2.Job_Event) error) (int64
 // serves is a read that hands text's log over from the offset it was asked for,
 // whichever run it was asked about.
 func serves(text string) read {
-	return func(_ string, _ int32, from int64, emit func(*plmv2.Job_Event) error) (int64, error) {
+	return func(_ string, _ int32, from int64, emit func(*plmv1.Job_Event) error) (int64, error) {
 		return emitFrom(text, from, emit)
 	}
 }
@@ -81,9 +81,9 @@ func said(t *testing.T, body io.Reader) string {
 	var out strings.Builder
 	lines := bufio.NewScanner(body)
 	for lines.Scan() {
-		var ev plmv2.Job_Event
+		var ev plmv1.Job_Event
 		require.NoError(t, protojson.Unmarshal(lines.Bytes(), &ev))
-		if m, ok := ev.GetKind().(*plmv2.Job_Event_Message); ok {
+		if m, ok := ev.GetKind().(*plmv1.Job_Event_Message); ok {
 			out.WriteString(m.Message + "\n")
 		}
 	}
@@ -97,9 +97,9 @@ func nextSaid(t *testing.T, events *bufio.Reader) string {
 	for {
 		line, err := events.ReadBytes('\n')
 		require.NoError(t, err)
-		var ev plmv2.Job_Event
+		var ev plmv1.Job_Event
 		require.NoError(t, protojson.Unmarshal(line, &ev))
-		if m, ok := ev.GetKind().(*plmv2.Job_Event_Message); ok {
+		if m, ok := ev.GetKind().(*plmv1.Job_Event_Message); ok {
 			return m.Message + "\n"
 		}
 	}
@@ -119,7 +119,7 @@ type recorded struct {
 }
 
 func (r *recorded) of(next read) read {
-	return func(id string, run int32, from int64, emit func(*plmv2.Job_Event) error) (int64, error) {
+	return func(id string, run int32, from int64, emit func(*plmv1.Job_Event) error) (int64, error) {
 		r.mu.Lock()
 		r.asks = append(r.asks, asked{run, from})
 		r.mu.Unlock()
@@ -135,9 +135,9 @@ func (r *recorded) all() []asked {
 
 // jobAt is a record of the test job: its status, how many runs it has had, and
 // the logs it files under them.
-func jobAt(status plmv2.JobStatus, attempt int32, logs map[string]string) func(string) (*plmv2.Job, error) {
-	return func(id string) (*plmv2.Job, error) {
-		return &plmv2.Job{Id: id, Status: status, RepositoryKey: testRepoKey, Attempt: attempt, Logs: logs}, nil
+func jobAt(status plmv1.JobStatus, attempt int32, logs map[string]string) func(string) (*plmv1.Job, error) {
+	return func(id string) (*plmv1.Job, error) {
+		return &plmv1.Job{Id: id, Status: status, RepositoryKey: testRepoKey, Attempt: attempt, Logs: logs}, nil
 	}
 }
 
@@ -196,7 +196,7 @@ func TestFollowRefusesAnAttemptThatIsNotOne(t *testing.T) {
 		require.Equal(t, http.StatusBadRequest, w.Code, attempt)
 	}
 
-	h.jobs.snapshot = func(_ string, run int32, from int64, _ func(*plmv2.Job_Event) error) (int64, error) {
+	h.jobs.snapshot = func(_ string, run int32, from int64, _ func(*plmv1.Job_Event) error) (int64, error) {
 		return from, connect.NewError(connect.CodeInvalidArgument, fmt.Errorf("attempt %d is not the job's next", run))
 	}
 	w := h.do(t, authed(http.MethodGet, "/job/"+testJobID+"/logs?attempt=9", testToken))
@@ -225,17 +225,17 @@ func TestFollowIsAuthorizedLikeTheRest(t *testing.T) {
 func TestTheResponseIsOneRunAndSaysWhich(t *testing.T) {
 	type testCase struct {
 		name    string
-		status  plmv2.JobStatus
+		status  plmv1.JobStatus
 		attempt int32
 		query   string
 		run     int32
 	}
 	for _, tc := range []testCase{
-		{"claimed", plmv2.JobStatus_JobStatusClaimed, 2, "", 2},
-		{"queued again", plmv2.JobStatus_JobStatusOpen, 2, "", 3},
-		{"queued", plmv2.JobStatus_JobStatusOpen, 0, "", 1},
-		{"ended", plmv2.JobStatus_JobStatusSuccess, 3, "", 3},
-		{"an earlier run", plmv2.JobStatus_JobStatusSuccess, 3, "?attempt=1", 1},
+		{"claimed", plmv1.JobStatus_JobStatusClaimed, 2, "", 2},
+		{"queued again", plmv1.JobStatus_JobStatusOpen, 2, "", 3},
+		{"queued", plmv1.JobStatus_JobStatusOpen, 0, "", 1},
+		{"ended", plmv1.JobStatus_JobStatusSuccess, 3, "", 3},
+		{"an earlier run", plmv1.JobStatus_JobStatusSuccess, 3, "?attempt=1", 1},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			h := newHarness(t, Config{})
@@ -255,8 +255,8 @@ func TestTheResponseIsOneRunAndSaysWhich(t *testing.T) {
 func TestAResumeIsNeverAnotherRunsLog(t *testing.T) {
 	first, second := "first run, line one\nfirst run, line two\n", "second run, line one\nsecond run, line two\n"
 	h := newHarness(t, quick, WithAssets(fakeAssets{"bafy1": lzwOf(t, first)}))
-	h.jobs.get = jobAt(plmv2.JobStatus_JobStatusClaimed, 2, map[string]string{key(1): "bafy1"})
-	byRun := func(id string, run int32, from int64, emit func(*plmv2.Job_Event) error) (int64, error) {
+	h.jobs.get = jobAt(plmv1.JobStatus_JobStatusClaimed, 2, map[string]string{key(1): "bafy1"})
+	byRun := func(id string, run int32, from int64, emit func(*plmv1.Job_Event) error) (int64, error) {
 		if run == 2 {
 			return serves(second)(id, run, from, emit)
 		}
@@ -274,7 +274,7 @@ func TestAResumeIsNeverAnotherRunsLog(t *testing.T) {
 
 	// The first run's node went away before its log was stored: gone, and
 	// still not the second run's bytes.
-	h.jobs.get = jobAt(plmv2.JobStatus_JobStatusClaimed, 2, nil)
+	h.jobs.get = jobAt(plmv1.JobStatus_JobStatusClaimed, 2, nil)
 	w := h.do(t, authed(http.MethodGet, "/job/"+testJobID+"/logs?attempt=1&offset="+read, testToken))
 	require.Equal(t, http.StatusGone, w.Code)
 	require.Equal(t, "1", w.Header().Get("X-Job-Attempt"))
@@ -283,7 +283,7 @@ func TestAResumeIsNeverAnotherRunsLog(t *testing.T) {
 
 func TestAnEndedRunIsNeverAnotherRunsStoredLog(t *testing.T) {
 	h := newHarness(t, quick, WithAssets(fakeAssets{"bafy1": lzwOf(t, "the first run\n"), "bafy2": lzwOf(t, "the second run\n")}))
-	h.jobs.get = jobAt(plmv2.JobStatus_JobStatusCancelled, 2, map[string]string{key(1): "bafy1"})
+	h.jobs.get = jobAt(plmv1.JobStatus_JobStatusCancelled, 2, map[string]string{key(1): "bafy1"})
 	h.jobs.follow, h.jobs.snapshot = endedAt, endedAt
 
 	for _, path := range []string{"/logs", "/logs?snapshot=true"} {
@@ -293,7 +293,7 @@ func TestAnEndedRunIsNeverAnotherRunsStoredLog(t *testing.T) {
 		require.NotContains(t, w.Body.String(), "the first run", path)
 	}
 
-	h.jobs.get = jobAt(plmv2.JobStatus_JobStatusCancelled, 2, map[string]string{key(1): "bafy1", key(2): "bafy2"})
+	h.jobs.get = jobAt(plmv1.JobStatus_JobStatusCancelled, 2, map[string]string{key(1): "bafy1", key(2): "bafy2"})
 	w := h.do(t, authed(http.MethodGet, "/job/"+testJobID+"/logs", testToken))
 	require.Equal(t, http.StatusOK, w.Code)
 	require.Equal(t, "the second run\n", said(t, w.Body))
@@ -303,7 +303,7 @@ func TestAnEndedRunIsNeverAnotherRunsStoredLog(t *testing.T) {
 
 func TestARunTheJobNeverReachedIsEmpty(t *testing.T) {
 	h := newHarness(t, quick, WithAssets(fakeAssets{}))
-	h.jobs.get = jobAt(plmv2.JobStatus_JobStatusCancelled, 0, nil)
+	h.jobs.get = jobAt(plmv1.JobStatus_JobStatusCancelled, 0, nil)
 	h.jobs.follow, h.jobs.snapshot = endedAt, endedAt
 
 	for _, path := range []string{"/logs", "/logs?snapshot=true"} {
@@ -319,7 +319,7 @@ func TestAFollowThatBreaksResumesItsRun(t *testing.T) {
 	h := newHarness(t, quick)
 	var follows recorded
 	broke := false
-	h.jobs.follow = follows.of(func(id string, run int32, from int64, emit func(*plmv2.Job_Event) error) (int64, error) {
+	h.jobs.follow = follows.of(func(id string, run int32, from int64, emit func(*plmv1.Job_Event) error) (int64, error) {
 		if !broke {
 			broke = true
 			if _, err := emitFrom("cloning\n", 0, emit); err != nil {
@@ -341,8 +341,8 @@ func TestAFollowWhoseRunWasLostIsCut(t *testing.T) {
 	h := newHarness(t, quick, WithAssets(fakeAssets{}))
 	srv := httptest.NewServer(h.Handler())
 	t.Cleanup(srv.Close)
-	h.jobs.get = jobAt(plmv2.JobStatus_JobStatusClaimed, 1, nil)
-	lost := func(_ string, _ int32, from int64, emit func(*plmv2.Job_Event) error) (int64, error) {
+	h.jobs.get = jobAt(plmv1.JobStatus_JobStatusClaimed, 1, nil)
+	lost := func(_ string, _ int32, from int64, emit func(*plmv1.Job_Event) error) (int64, error) {
 		if from > 0 {
 			return from, connect.NewError(connect.CodeFailedPrecondition, errors.New("attempt 1 has ended"))
 		}
@@ -350,7 +350,7 @@ func TestAFollowWhoseRunWasLostIsCut(t *testing.T) {
 			return from, err
 		}
 		// The node went away, the claim lapsed and the job ran again.
-		h.jobs.get = jobAt(plmv2.JobStatus_JobStatusClaimed, 2, nil)
+		h.jobs.get = jobAt(plmv1.JobStatus_JobStatusClaimed, 2, nil)
 		return after("cloning\n", 1), connect.NewError(connect.CodeUnavailable, errors.New("the node writing this log went away"))
 	}
 	h.jobs.follow, h.jobs.snapshot = lost, lost
@@ -377,7 +377,7 @@ func TestAFollowWhoseRunWasLostIsCut(t *testing.T) {
 var quick = Config{FollowBackoff: time.Millisecond, FollowBackoffMax: 4 * time.Millisecond}
 
 // notWritten is every plm node's answer for a log no node is writing yet.
-func notWritten(_ string, _ int32, from int64, _ func(*plmv2.Job_Event) error) (int64, error) {
+func notWritten(_ string, _ int32, from int64, _ func(*plmv1.Job_Event) error) (int64, error) {
 	return from, connect.NewError(connect.CodeUnavailable, errors.New("no build of that job is running"))
 }
 
@@ -395,7 +395,7 @@ func TestAFollowsPaceHasDefaults(t *testing.T) {
 func TestAFollowWaitsForAJobToStart(t *testing.T) {
 	h := newHarness(t, quick)
 	var asked []int64
-	h.jobs.follow = func(id string, run int32, from int64, emit func(*plmv2.Job_Event) error) (int64, error) {
+	h.jobs.follow = func(id string, run int32, from int64, emit func(*plmv1.Job_Event) error) (int64, error) {
 		asked = append(asked, from)
 		if len(asked) < 3 {
 			return notWritten(id, run, from, emit)
@@ -416,7 +416,7 @@ type queuedJob struct {
 	started atomic.Pointer[building]
 }
 
-func (q *queuedJob) follow(id string, run int32, from int64, emit func(*plmv2.Job_Event) error) (int64, error) {
+func (q *queuedJob) follow(id string, run int32, from int64, emit func(*plmv1.Job_Event) error) (int64, error) {
 	q.asks.Add(1)
 	if b := q.started.Load(); b != nil {
 		return b.follow(id, run, from, emit)
@@ -424,7 +424,7 @@ func (q *queuedJob) follow(id string, run int32, from int64, emit func(*plmv2.Jo
 	return notWritten(id, run, from, emit)
 }
 
-func (q *queuedJob) snapshot(id string, run int32, from int64, emit func(*plmv2.Job_Event) error) (int64, error) {
+func (q *queuedJob) snapshot(id string, run int32, from int64, emit func(*plmv1.Job_Event) error) (int64, error) {
 	if b := q.started.Load(); b != nil {
 		return b.snapshot(id, run, from, emit)
 	}
@@ -457,7 +457,7 @@ func TestAQueuedJobIsFollowedFromBeforeItStarts(t *testing.T) {
 func TestAWaitingFollowEndsWithItsViewer(t *testing.T) {
 	h := newHarness(t, Config{FollowBackoff: time.Hour})
 	ctx, cancel := context.WithCancel(t.Context())
-	h.jobs.follow = func(id string, run int32, from int64, emit func(*plmv2.Job_Event) error) (int64, error) {
+	h.jobs.follow = func(id string, run int32, from int64, emit func(*plmv1.Job_Event) error) (int64, error) {
 		cancel()
 		return notWritten(id, run, from, emit)
 	}
@@ -475,15 +475,15 @@ func TestAWaitingFollowEndsWithItsViewer(t *testing.T) {
 }
 
 // endedAt is a job whose run ended before the read reached its log.
-func endedAt(_ string, _ int32, from int64, _ func(*plmv2.Job_Event) error) (int64, error) {
+func endedAt(_ string, _ int32, from int64, _ func(*plmv1.Job_Event) error) (int64, error) {
 	return from, connect.NewError(connect.CodeFailedPrecondition, errors.New("job finished as JobStatusFailed"))
 }
 
 // retried is a job whose tenth run ended, each run's log stored under its
 // zero-padded number.
-func retried(id string) (*plmv2.Job, error) {
-	return &plmv2.Job{
-		Id: id, Status: plmv2.JobStatus_JobStatusFailed, RepositoryKey: testRepoKey, Attempt: 10,
+func retried(id string) (*plmv1.Job, error) {
+	return &plmv1.Job{
+		Id: id, Status: plmv1.JobStatus_JobStatusFailed, RepositoryKey: testRepoKey, Attempt: 10,
 		Logs: map[string]string{key(9): "bafy9", key(10): "bafy10"},
 	}, nil
 }
@@ -493,7 +493,7 @@ func TestAnEndedJobsLogIsTheStoredOne(t *testing.T) {
 	h.jobs.get = retried
 	asks := 0
 	h.jobs.snapshot = notWritten
-	h.jobs.follow = func(id string, run int32, from int64, emit func(*plmv2.Job_Event) error) (int64, error) {
+	h.jobs.follow = func(id string, run int32, from int64, emit func(*plmv1.Job_Event) error) (int64, error) {
 		if asks++; asks == 1 {
 			return notWritten(id, run, from, emit)
 		}
@@ -515,7 +515,7 @@ func TestAnEndedJobsLogIsTheStoredOne(t *testing.T) {
 	require.Empty(t, h.logs.joined())
 
 	// A run that stored no log has none to send, and it is not an empty one.
-	h.jobs.get = func(id string) (*plmv2.Job, error) {
+	h.jobs.get = func(id string) (*plmv1.Job, error) {
 		job, err := retried(id)
 		job.Logs = nil
 		return job, err
@@ -542,7 +542,7 @@ func TestAnEndedJobsLogThatCannotBeRead(t *testing.T) {
 
 	h := newHarness(t, quick, WithAssets(fakeAssets{"bafy10": lzwOf(t, "x")}))
 	authorized := false
-	h.jobs.get = func(id string) (*plmv2.Job, error) {
+	h.jobs.get = func(id string) (*plmv1.Job, error) {
 		if !authorized {
 			authorized = true
 			return retried(id)
@@ -557,7 +557,7 @@ func TestAnEndedJobsLogThatCannotBeRead(t *testing.T) {
 func TestASnapshotOfAQueuedJobIsEmpty(t *testing.T) {
 	h := newHarness(t, quick)
 	asks := 0
-	h.jobs.snapshot = func(id string, run int32, from int64, emit func(*plmv2.Job_Event) error) (int64, error) {
+	h.jobs.snapshot = func(id string, run int32, from int64, emit func(*plmv1.Job_Event) error) (int64, error) {
 		asks++
 		return notWritten(id, run, from, emit)
 	}
@@ -604,7 +604,7 @@ func (b *building) end() {
 	}
 }
 
-func (b *building) follow(_ string, _ int32, from int64, emit func(*plmv2.Job_Event) error) (int64, error) {
+func (b *building) follow(_ string, _ int32, from int64, emit func(*plmv1.Job_Event) error) (int64, error) {
 	for {
 		b.mu.Lock()
 		text, grew, ended := b.text, b.grew, b.ended
@@ -624,7 +624,7 @@ func (b *building) follow(_ string, _ int32, from int64, emit func(*plmv2.Job_Ev
 	}
 }
 
-func (b *building) snapshot(id string, run int32, from int64, emit func(*plmv2.Job_Event) error) (int64, error) {
+func (b *building) snapshot(id string, run int32, from int64, emit func(*plmv1.Job_Event) error) (int64, error) {
 	b.mu.Lock()
 	text := b.text
 	b.mu.Unlock()
@@ -683,11 +683,11 @@ func TestAnEndedBuildsLogIsWholeToBothReads(t *testing.T) {
 func TestASnapshotIsAskedForWithABoolean(t *testing.T) {
 	h := newHarness(t, Config{})
 	var reads []string
-	h.jobs.follow = func(id string, run int32, from int64, emit func(*plmv2.Job_Event) error) (int64, error) {
+	h.jobs.follow = func(id string, run int32, from int64, emit func(*plmv1.Job_Event) error) (int64, error) {
 		reads = append(reads, "follow")
 		return serves("log\n")(id, run, from, emit)
 	}
-	h.jobs.snapshot = func(id string, run int32, from int64, emit func(*plmv2.Job_Event) error) (int64, error) {
+	h.jobs.snapshot = func(id string, run int32, from int64, emit func(*plmv1.Job_Event) error) (int64, error) {
 		reads = append(reads, "snapshot")
 		return serves("log\n")(id, run, from, emit)
 	}

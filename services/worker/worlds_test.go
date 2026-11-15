@@ -9,10 +9,10 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/taubyte/tau/pkg/invoke"
-	"github.com/taubyte/tau/pkg/register"
 	"github.com/taubyte/tau/pkg/specs"
+	"github.com/taubyte/tau/services/manifests"
 
-	workerv2 "github.com/taubyte/tau/pkg/proto/gen/tau/worker/v2"
+	workerv1 "github.com/taubyte/tau/pkg/proto/gen/tau/worker/v1"
 )
 
 // The four worlds a gateway and a proxy reach a worker through: transformer, router,
@@ -87,7 +87,7 @@ func worldsHarness(t *testing.T) (*harness, *Client) {
 		return "id: " + id + "\npackage:\n    name: code\nimplements: " + world + "\nexecution:\n    call: " + call + "\n    timeout: 5s\n    memory: 16MB\n"
 	}
 	h := build(t, Config{}, resolvers()...)
-	h.Register.Register = publishedDocs(t, map[string]string{
+	h.Manifests.State = publishedDocs(t, map[string]string{
 		"/package/code.yaml":    "id: QmQ21mKigzmJBeoPNZkjkM4cxMyMjDx7PF9JqDrmWZoP3L\ntype: wasm\n",
 		"/function/redact.yaml": fn("QmQ21mKigzmJBeoPNZkjkM4cxMyMjDx7PF9JqDrmWZoP3K", "gateway-transformer", "transform"),
 		"/function/edge.yaml":   fn("QmZEDwPfbUF9WAui2sFGQJZyYucnV3zfuUHW8FahdJQB2B", "gateway-router", "route"),
@@ -231,13 +231,13 @@ func TestAWorldCallWithNoTargetIsRefused(t *testing.T) {
 	h, _ := worldsHarness(t)
 	handler := &handler{s: h.Worker}
 
-	_, err := handler.Transform(t.Context(), connect.NewRequest(&workerv2.TransformRequest{}))
+	_, err := handler.Transform(t.Context(), connect.NewRequest(&workerv1.TransformRequest{}))
 	require.ErrorIs(t, err, ErrNoTarget)
-	_, err = handler.Route(t.Context(), connect.NewRequest(&workerv2.RouteRequest{}))
+	_, err = handler.Route(t.Context(), connect.NewRequest(&workerv1.RouteRequest{}))
 	require.ErrorIs(t, err, ErrNoTarget)
-	_, err = handler.Direct(t.Context(), connect.NewRequest(&workerv2.DirectRequest{}))
+	_, err = handler.Direct(t.Context(), connect.NewRequest(&workerv1.DirectRequest{}))
 	require.ErrorIs(t, err, ErrNoTarget)
-	_, err = handler.Shape(t.Context(), connect.NewRequest(&workerv2.ShapeRequest{}))
+	_, err = handler.Shape(t.Context(), connect.NewRequest(&workerv1.ShapeRequest{}))
 	require.ErrorIs(t, err, ErrNoTarget)
 }
 
@@ -249,7 +249,7 @@ func TestANodeAdvertisesWhatItHolds(t *testing.T) {
 	_, err := h.Worker.Resolve(t.Context(), specs.Address{Project: "shop", Environment: "prod", Kind: specs.KindFunction, Name: "checkout"})
 	require.NoError(t, err)
 
-	at := register.Deployment{Project: "shop", Environment: "prod"}
+	at := manifests.Deployment{Project: "shop", Environment: "prod"}
 	require.Equal(t, []string{Descriptor.Name, Descriptor.Name + "/" + at.String()}, h.Worker.Serving())
 
 	proxies := h.Worker.Proxies(t.Context())

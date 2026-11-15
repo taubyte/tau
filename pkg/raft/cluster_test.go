@@ -19,8 +19,8 @@ import (
 	"github.com/stretchr/testify/require"
 	taupeer "github.com/taubyte/tau/p2p/peer"
 	"github.com/taubyte/tau/p2p/peer/peertest"
-	raftv2 "github.com/taubyte/tau/pkg/proto/gen/tau/raft/v2"
-	"github.com/taubyte/tau/pkg/proto/gen/tau/raft/v2/raftv2connect"
+	raftv1 "github.com/taubyte/tau/pkg/proto/gen/tau/raft/v1"
+	"github.com/taubyte/tau/pkg/proto/gen/tau/raft/v1/raftv1connect"
 	etcdraft "go.etcd.io/raft/v3"
 )
 
@@ -1721,13 +1721,13 @@ func TestCluster_ALeaderOfTwoHasNoMemberToHandItsLeadTo(t *testing.T) {
 // letInPeer answers every join the way a leader letting the member in does,
 // and counts the joins it is asked.
 type letInPeer struct {
-	raftv2connect.UnimplementedRaftServiceHandler
+	raftv1connect.UnimplementedRaftServiceHandler
 	joins atomic.Int32
 }
 
-func (p *letInPeer) JoinVoter(context.Context, *connect.Request[raftv2.JoinVoterRequest]) (*connect.Response[raftv2.JoinVoterResponse], error) {
+func (p *letInPeer) JoinVoter(context.Context, *connect.Request[raftv1.JoinVoterRequest]) (*connect.Response[raftv1.JoinVoterResponse], error) {
 	p.joins.Add(1)
-	return connect.NewResponse(&raftv2.JoinVoterResponse{}), nil
+	return connect.NewResponse(&raftv1.JoinVoterResponse{}), nil
 }
 
 func TestCluster_AMemberLetInAsksNoMore(t *testing.T) {

@@ -16,10 +16,10 @@ import (
 
 	"github.com/taubyte/tau/instance"
 	nodeDream "github.com/taubyte/tau/instance/dream"
-	cmv2 "github.com/taubyte/tau/pkg/proto/gen/tau/cm/v2"
-	pkgregister "github.com/taubyte/tau/pkg/register"
+	cmv1 "github.com/taubyte/tau/pkg/proto/gen/tau/cm/v1"
 	"github.com/taubyte/tau/services/cm"
 	"github.com/taubyte/tau/services/cm/cmtest"
+	"github.com/taubyte/tau/services/manifests"
 	buildDeploy "github.com/taubyte/tau/services/plm/deploy"
 	"github.com/taubyte/tau/services/plm/run"
 )
@@ -82,13 +82,13 @@ func TestACustomDomainDeploysOnlyOnceProven(t *testing.T) {
 	require.NoError(t, err)
 	t.Cleanup(func() { domains.Close() })
 
-	deployed := func(project, id string) (*pkgregister.Register, error) {
-		r, err := pkgregister.New(pkgregister.WithStore(pkgregister.NewMemStore()))
+	deployed := func(project, id string) (*manifests.State, error) {
+		r, err := manifests.NewState(manifests.WithStore(manifests.NewMemStore()))
 		require.NoError(t, err)
 		d, err := buildDeploy.New(
 			buildDeploy.WithProjects(configures{}),
 			buildDeploy.WithCheckout(corpus{filepath.Join("projects", project)}),
-			buildDeploy.WithLocalRegister(r),
+			buildDeploy.WithLocalManifests(r),
 			buildDeploy.WithCloudFqdn("tau.dream.test"),
 			buildDeploy.WithDomains(domains),
 		)
@@ -100,7 +100,7 @@ func TestACustomDomainDeploysOnlyOnceProven(t *testing.T) {
 	require.ErrorIs(t, err, buildDeploy.ErrUnproven, "no record is set yet")
 
 	// THE VAULT NEEDS ITS MEMBERS before the first signing key can be kept.
-	var claim *cmv2.DomainClaim
+	var claim *cmv1.DomainClaim
 	require.Eventually(t, func() bool {
 		claim, err = domains.Claim(t.Context(), customDomainID, "shop.test")
 		return err == nil
@@ -108,7 +108,7 @@ func TestACustomDomainDeploysOnlyOnceProven(t *testing.T) {
 	require.Equal(t, customDomainID[:8]+".shop.test", claim.GetEntry())
 	zone.Set(claim.GetEntry(), claim.GetToken())
 
-	var r *pkgregister.Register
+	var r *manifests.State
 	require.Eventually(t, func() bool {
 		r, err = deployed("with/domain/apex", customDomainID)
 		return err == nil

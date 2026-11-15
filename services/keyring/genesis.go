@@ -16,7 +16,7 @@ import (
 
 	"github.com/taubyte/tau/core/service"
 	"github.com/taubyte/tau/pkg/genesis"
-	keyringv2 "github.com/taubyte/tau/pkg/proto/gen/tau/keyring/v2"
+	keyringv1 "github.com/taubyte/tau/pkg/proto/gen/tau/keyring/v1"
 	"github.com/taubyte/tau/pkg/secrets/tdh"
 )
 
@@ -57,7 +57,7 @@ func parseGenesis(encoded string) (secretsharing.Share, error) {
 type heldGenesis struct {
 	share  secretsharing.Share
 	public group.Element
-	ring   *keyringv2.Ring
+	ring   *keyringv1.Ring
 }
 
 func holding(share secretsharing.Share) (*heldGenesis, error) {
@@ -67,7 +67,7 @@ func holding(share secretsharing.Share) (*heldGenesis, error) {
 		return nil, err
 	}
 	sum := sha256.Sum256(compressed)
-	ring := &keyringv2.Ring{Id: "genesis-" + hex.EncodeToString(sum[:8]), Public: compressed, Threshold: 1, Genesis: true}
+	ring := &keyringv1.Ring{Id: "genesis-" + hex.EncodeToString(sum[:8]), Public: compressed, Threshold: 1, Genesis: true}
 	return &heldGenesis{share: share, public: public, ring: ring}, nil
 }
 
@@ -114,7 +114,7 @@ func (srv *server) loadGenesis(ctx context.Context) error {
 }
 
 // genesisRing is the genesis ring as offered, aged from when this node took it.
-func (srv *server) genesisRing(ctx context.Context) (*keyringv2.Ring, bool) {
+func (srv *server) genesisRing(ctx context.Context) (*keyringv1.Ring, bool) {
 	if srv.genesis == nil {
 		return nil, false
 	}
@@ -122,14 +122,14 @@ func (srv *server) genesisRing(ctx context.Context) (*keyringv2.Ring, bool) {
 	if err != nil {
 		return nil, false
 	}
-	r := proto.Clone(srv.genesis.ring).(*keyringv2.Ring)
+	r := proto.Clone(srv.genesis.ring).(*keyringv1.Ring)
 	r.Age = srv.clock.Now().Sub(stored).Nanoseconds()
 	return r, true
 }
 
 // genesisPartial is this node's partial decryption of a key a client encrypted to
 // the genesis ring: the whole of it, since one share is the ring.
-func (srv *server) genesisPartial(req *keyringv2.GenesisRequest) (*tdh.Partial, error) {
+func (srv *server) genesisPartial(req *keyringv1.GenesisRequest) (*tdh.Partial, error) {
 	if err := validRef(req.GetRef()); err != nil {
 		return nil, err
 	}

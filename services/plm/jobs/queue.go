@@ -6,7 +6,7 @@ import (
 
 	"connectrpc.com/connect"
 
-	plmv2 "github.com/taubyte/tau/pkg/proto/gen/tau/plm/v2"
+	plmv1 "github.com/taubyte/tau/pkg/proto/gen/tau/plm/v1"
 	"github.com/taubyte/tau/services/plm/run"
 )
 
@@ -15,7 +15,7 @@ import (
 // caller identity, so the logic lives in plain methods.
 type queueHandler struct{ s *server }
 
-func (h *queueHandler) Enqueue(ctx context.Context, req *connect.Request[plmv2.PushEvent]) (*connect.Response[plmv2.JobRef], error) {
+func (h *queueHandler) Enqueue(ctx context.Context, req *connect.Request[plmv1.PushEvent]) (*connect.Response[plmv1.JobRef], error) {
 	if err := h.s.allow(ctx, ActEnqueue, req.Msg.GetRepositoryKey()); err != nil {
 		return nil, err
 	}
@@ -23,7 +23,7 @@ func (h *queueHandler) Enqueue(ctx context.Context, req *connect.Request[plmv2.P
 	if err != nil {
 		return nil, err
 	}
-	return connect.NewResponse(&plmv2.JobRef{Id: id}), nil
+	return connect.NewResponse(&plmv1.JobRef{Id: id}), nil
 }
 
 // enqueue durably records a push and returns its job id. Idempotent: the job id is
@@ -31,7 +31,7 @@ func (h *queueHandler) Enqueue(ctx context.Context, req *connect.Request[plmv2.P
 // mechanism. A redelivered webhook can arrive while the first is in flight, so the
 // decision and its write are one section (create). Every argument is
 // stranger-authored.
-func (s *server) enqueue(ctx context.Context, p *plmv2.PushEvent) (string, error) {
+func (s *server) enqueue(ctx context.Context, p *plmv1.PushEvent) (string, error) {
 	key, ok := parseRepositoryKey(p.GetRepositoryKey())
 	if !ok {
 		return "", errInvalidArgument("repository key %q is not canonical", p.GetRepositoryKey())
@@ -111,7 +111,7 @@ func (s *server) create(id, repositoryKey, ref, commitSHA, projectID string) err
 		now := s.now()
 		rec := jobRecord{
 			ID:            id,
-			Status:        int32(plmv2.JobStatus_JobStatusOpen),
+			Status:        int32(plmv1.JobStatus_JobStatusOpen),
 			RepositoryKey: repositoryKey,
 			Ref:           ref,
 			CommitSHA:     commitSHA,
@@ -152,7 +152,7 @@ func (s *server) createEnvironment(plan jobRecord, environment, prelude string) 
 		now := s.now()
 		rec := jobRecord{
 			ID:            id,
-			Status:        int32(plmv2.JobStatus_JobStatusOpen),
+			Status:        int32(plmv1.JobStatus_JobStatusOpen),
 			RepositoryKey: plan.RepositoryKey,
 			Ref:           plan.Ref,
 			CommitSHA:     plan.CommitSHA,

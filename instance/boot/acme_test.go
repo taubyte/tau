@@ -25,10 +25,10 @@ import (
 	"github.com/taubyte/tau/instance"
 	"github.com/taubyte/tau/pkg/certificate"
 	"github.com/taubyte/tau/pkg/genesis"
-	"github.com/taubyte/tau/pkg/register"
 	"github.com/taubyte/tau/services/cm"
 	dnsService "github.com/taubyte/tau/services/dns"
 	"github.com/taubyte/tau/services/keyring"
+	"github.com/taubyte/tau/services/manifests"
 )
 
 // Real issuance from pebble, Let's Encrypt's test CA, in process: it resolves through
@@ -140,7 +140,7 @@ func issuing(t *testing.T, ca *pebble, cloud, root string, cfg cm.CertificateCon
 	}
 	return admit(t, File{
 		Node: instance.Config{
-			Services:  []string{instance.Register, instance.Stats, instance.Gateway, instance.DNS, instance.Keyring, instance.CM},
+			Services:  []string{instance.Manifests, instance.Stats, instance.Gateway, instance.DNS, instance.Keyring, instance.CM},
 			CloudFqdn: cloud,
 			CM:        cm.Config{Certificate: cfg},
 			Sections:  map[string]any{instance.DNS: dnsService.Config{Listen: "127.0.0.1:0"}},
@@ -162,7 +162,7 @@ func TestAGeneratedNameIsIssuedByACMEAndServedOverTLS(t *testing.T) {
 	require.NoError(t, err)
 	ca.validate(t, running.Address(), dnsOf(t, running))
 
-	_, err = running.Register().Local().Publish(t.Context(), register.Publication{
+	_, err = running.Manifests().Local().Publish(t.Context(), manifests.Publication{
 		Project: "shop", Environment: "prod", Revision: 1, Compiled: compiled, Hosts: hosts,
 	})
 	require.NoError(t, err)
@@ -198,7 +198,7 @@ func TestTheZoneIsProvedByDNS01AndItsWildcardAnswersEveryService(t *testing.T) {
 	// DNS-01 can prove anything here.
 	ca.validate(t, "127.0.0.1:1", dnsOf(t, running))
 
-	_, err = running.Register().Local().Publish(t.Context(), register.Publication{
+	_, err = running.Manifests().Local().Publish(t.Context(), manifests.Publication{
 		Project: "shop", Environment: "prod", Revision: 1, Compiled: compiled, Hosts: hosts,
 	})
 	require.NoError(t, err)

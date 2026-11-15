@@ -11,10 +11,10 @@ var (
 	// ErrNoHost is a service with nothing to answer on.
 	ErrNoHost = errors.New("database: no host to answer on")
 
-	// ErrNoRegister is a service that cannot read declarations. A database
+	// ErrNoManifests is a service that cannot read declarations. A database
 	// service that trusted its callers to describe the database would be a
 	// service any caller could point somewhere else — see the proto's file doc.
-	ErrNoRegister = errors.New("database: nothing to read declarations from")
+	ErrNoManifests = errors.New("database: nothing to read declarations from")
 
 	// ErrNoEngines is a service with no way to open anything.
 	ErrNoEngines = errors.New("database: no engines registered")

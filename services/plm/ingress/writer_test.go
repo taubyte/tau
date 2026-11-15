@@ -9,7 +9,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	plmv2 "github.com/taubyte/tau/pkg/proto/gen/tau/plm/v2"
+	plmv1 "github.com/taubyte/tau/pkg/proto/gen/tau/plm/v1"
 )
 
 // A caller hanging up mid-listing is ordinary, so write failures are a path.
@@ -56,8 +56,8 @@ func TestAListStopsWhenTheCallerGoesAway(t *testing.T) {
 
 func TestAJobThatCannotBeEncodedIsNotHalfWritten(t *testing.T) {
 	h := newHarness(t, Config{})
-	h.jobs.get = func(id string) (*plmv2.Job, error) {
-		return &plmv2.Job{Id: id, RepositoryKey: testRepoKey, Ref: "refs/heads/\xff"}, nil
+	h.jobs.get = func(id string) (*plmv1.Job, error) {
+		return &plmv1.Job{Id: id, RepositoryKey: testRepoKey, Ref: "refs/heads/\xff"}, nil
 	}
 
 	w := h.do(t, authed(http.MethodGet, "/job/"+testJobID, testToken))

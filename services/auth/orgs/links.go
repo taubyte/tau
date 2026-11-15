@@ -7,7 +7,7 @@ import (
 	"fmt"
 
 	"github.com/taubyte/tau/pkg/git/repokey"
-	authv2 "github.com/taubyte/tau/pkg/proto/gen/tau/auth/v2"
+	authv1 "github.com/taubyte/tau/pkg/proto/gen/tau/auth/v1"
 )
 
 // A repository is linked to a project one at a time, the project's main repository
@@ -42,7 +42,7 @@ type Link struct {
 type Credentials interface {
 	Keep(ctx context.Context, project, repository string, hookSecret []byte, deployKey string, at int64) error
 	Drop(ctx context.Context, project, repository string) error
-	Read(ctx context.Context, project, repository string) (*authv2.LinkCredentials, error)
+	Read(ctx context.Context, project, repository string) (*authv1.LinkCredentials, error)
 }
 
 // LinkSchema makes the links' table.

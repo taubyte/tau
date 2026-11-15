@@ -8,13 +8,13 @@ import (
 	"connectrpc.com/connect"
 
 	"github.com/taubyte/tau/pkg/forge"
-	authv2 "github.com/taubyte/tau/pkg/proto/gen/tau/auth/v2"
+	authv1 "github.com/taubyte/tau/pkg/proto/gen/tau/auth/v1"
 	"github.com/taubyte/tau/tools/tau/internal/api"
 	"github.com/taubyte/tau/tools/tau/internal/config"
 )
 
 // setForge records f in profile name, unsaved. A nil f changes nothing.
-func setForge(cfg *config.Config, name string, f *authv2.ForgeToken) {
+func setForge(cfg *config.Config, name string, f *authv1.ForgeToken) {
 	if f == nil || f.GetHost() == "" || f.GetAccessToken() == "" {
 		return
 	}
@@ -47,7 +47,7 @@ func (f forgeCreds) credential(ctx context.Context, host string) (forge.Credenti
 	if tok.Refresh == "" {
 		return forge.Credential{}, fmt.Errorf("your %s credential expired and cannot be renewed: sign in again with `tau forge connect %s`", host, host)
 	}
-	renewed, err := f.cl.Sessions().Renew(ctx, connect.NewRequest(&authv2.RenewRequest{Host: host, RefreshToken: tok.Refresh}))
+	renewed, err := f.cl.Sessions().Renew(ctx, connect.NewRequest(&authv1.RenewRequest{Host: host, RefreshToken: tok.Refresh}))
 	if err != nil {
 		return forge.Credential{}, fmt.Errorf("renewing your %s credential: %w (or sign in again with `tau forge connect %s`)", host, err, host)
 	}

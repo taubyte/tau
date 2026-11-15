@@ -9,8 +9,8 @@ import (
 	"time"
 
 	"github.com/taubyte/tau/pkg/invoke"
-	"github.com/taubyte/tau/pkg/register"
 	"github.com/taubyte/tau/pkg/specs"
+	"github.com/taubyte/tau/services/manifests"
 )
 
 // A route that says `cache:` has its GET and HEAD answers kept here, so a name served
@@ -28,7 +28,7 @@ const DefaultCacheBudget = 64 << 20
 const cacheHeader = "X-Taubyte-Cache"
 
 type answerKey struct {
-	release register.ObjectID
+	release manifests.ObjectID
 	host    string
 	method  string
 	path    string
@@ -112,7 +112,7 @@ func (a *answers) drop(e *list.Element) {
 
 // cacheKey is the key a request's answer is kept under, and whether the route keeps
 // answers to it at all.
-func cacheKey(m match, release register.ObjectID, host string, r *http.Request, req *invoke.Request) (answerKey, bool) {
+func cacheKey(m match, release manifests.ObjectID, host string, r *http.Request, req *invoke.Request) (answerKey, bool) {
 	route := m.gateway.Route
 	if route.CacheTtl == nil || *route.CacheTtl <= 0 {
 		return answerKey{}, false

@@ -16,8 +16,8 @@ import (
 	"connectrpc.com/connect"
 	"github.com/stretchr/testify/require"
 
-	builderv2 "github.com/taubyte/tau/pkg/proto/gen/tau/builder/v2"
-	plmv2 "github.com/taubyte/tau/pkg/proto/gen/tau/plm/v2"
+	builderv1 "github.com/taubyte/tau/pkg/proto/gen/tau/builder/v1"
+	plmv1 "github.com/taubyte/tau/pkg/proto/gen/tau/plm/v1"
 	"github.com/taubyte/tau/services/plm/joblog"
 	"github.com/taubyte/tau/services/plm/livelog"
 	"github.com/taubyte/tau/services/plm/run"
@@ -129,7 +129,7 @@ func (k *keeper) Put(_ context.Context, _ storage.Address, _ string, o storage.O
 }
 
 // log is the messages of the log kept at cid, decompressed.
-func (k *keeper) log(t *testing.T, cid string) ([]string, []plmv2.JobStatus) {
+func (k *keeper) log(t *testing.T, cid string) ([]string, []plmv1.JobStatus) {
 	t.Helper()
 	k.mu.Lock()
 	raw, ok := k.kept[cid]
@@ -142,11 +142,11 @@ func (k *keeper) log(t *testing.T, cid string) ([]string, []plmv2.JobStatus) {
 	return eventsOf(t, joblog.Read(bytes.NewReader(plain), 0))
 }
 
-func eventsOf(t *testing.T, events *joblog.Events) ([]string, []plmv2.JobStatus) {
+func eventsOf(t *testing.T, events *joblog.Events) ([]string, []plmv1.JobStatus) {
 	t.Helper()
 	var (
 		lines    []string
-		statuses []plmv2.JobStatus
+		statuses []plmv1.JobStatus
 	)
 	for {
 		ev, err := events.Next()
@@ -155,9 +155,9 @@ func eventsOf(t *testing.T, events *joblog.Events) ([]string, []plmv2.JobStatus)
 		}
 		require.NoError(t, err)
 		switch k := ev.GetKind().(type) {
-		case *plmv2.Job_Event_Message:
+		case *plmv1.Job_Event_Message:
 			lines = append(lines, k.Message)
-		case *plmv2.Job_Event_Status:
+		case *plmv1.Job_Event_Status:
 			statuses = append(statuses, k.Status)
 		}
 	}
@@ -184,8 +184,8 @@ func work(job, environment string) run.Work {
 		CommitSHA: strings.Repeat("c", 40), ProjectID: "QmProject", Attempt: 1, Environment: environment}
 }
 
-func sealing(job string, status plmv2.JobStatus) *builderv2.Sealing {
-	return &builderv2.Sealing{Run: &builderv2.Run{JobId: job, Attempt: 1}, Status: status}
+func sealing(job string, status plmv1.JobStatus) *builderv1.Sealing {
+	return &builderv1.Sealing{Run: &builderv1.Run{JobId: job, Attempt: 1}, Status: status}
 }
 
 func TestRunsNeedSomethingToRunWithAndAClock(t *testing.T) {
@@ -205,7 +205,7 @@ func TestAPlanSaysWhatItFeedsAndWhatItSaid(t *testing.T) {
 	require.Equal(t, "main feeds prod\n", planned.GetSaid())
 	require.Empty(t, planned.GetError())
 
-	sealed, err := r.Seal(t.Context(), sealing("plan", plmv2.JobStatus_JobStatusSuccess))
+	sealed, err := r.Seal(t.Context(), sealing("plan", plmv1.JobStatus_JobStatusSuccess))
 	require.NoError(t, err)
 	require.Empty(t, sealed.GetLog(), "a plan keeps no log")
 }
@@ -245,16 +245,16 @@ func TestABuildKeepsWhatItBuiltAndItsLog(t *testing.T) {
 	require.Equal(t, "QmResource", built.GetStored()[0].GetResourceId())
 	require.Equal(t, uint64(len("the artifact")), built.GetStored()[0].GetBytes())
 
-	sealed, err := r.Seal(t.Context(), sealing("build", plmv2.JobStatus_JobStatusSuccess))
+	sealed, err := r.Seal(t.Context(), sealing("build", plmv1.JobStatus_JobStatusSuccess))
 	require.NoError(t, err)
 	require.NotEmpty(t, sealed.GetLog())
 	require.NotZero(t, sealed.GetBytes())
 	lines, statuses := store.log(t, sealed.GetLog())
 	require.Equal(t, []string{"main feeds prod"}, lines, "what the plan said opens the build's log")
-	require.Equal(t, []plmv2.JobStatus{plmv2.JobStatus_JobStatusClaimed, plmv2.JobStatus_JobStatusSuccess}, statuses,
+	require.Equal(t, []plmv1.JobStatus{plmv1.JobStatus_JobStatusClaimed, plmv1.JobStatus_JobStatusSuccess}, statuses,
 		"the log opens with the claim and ends with how the job was settled")
 
-	_, err = r.Seal(t.Context(), sealing("build", plmv2.JobStatus_JobStatusSuccess))
+	_, err = r.Seal(t.Context(), sealing("build", plmv1.JobStatus_JobStatusSuccess))
 	require.Equal(t, connect.CodeFailedPrecondition, connect.CodeOf(err), "a log is sealed once")
 }
 
@@ -263,20 +263,20 @@ func TestASealedLogIsFollowedWholeUntilItIsLetGo(t *testing.T) {
 	r := newTestRuns(t, says{lines: "main feeds prod\n", environments: []string{"prod"}}, nil, Logs{Dir: dir, KeepSealed: 50 * time.Millisecond})
 	_, err := r.Plan(t.Context(), work("plan", ""))
 	require.NoError(t, err)
-	s := sealing("plan", plmv2.JobStatus_JobStatusSuccess)
+	s := sealing("plan", plmv1.JobStatus_JobStatusSuccess)
 	s.Said = []string{"queued job j for prod"}
 	_, err = r.Seal(t.Context(), s)
 	require.NoError(t, err)
 
-	late, err := r.Follow(t.Context(), &plmv2.FollowRequest{JobId: "plan", Attempt: 1})
+	late, err := r.Follow(t.Context(), &plmv1.FollowRequest{JobId: "plan", Attempt: 1})
 	require.NoError(t, err, "a follower that comes as the run ends reads it")
 	lines, statuses := eventsOf(t, late.(*events).read)
 	late.Close()
 	require.Equal(t, []string{"main feeds prod", "queued job j for prod"}, lines, "plm's own lines close the log")
-	require.Equal(t, []plmv2.JobStatus{plmv2.JobStatus_JobStatusClaimed, plmv2.JobStatus_JobStatusSuccess}, statuses)
+	require.Equal(t, []plmv1.JobStatus{plmv1.JobStatus_JobStatusClaimed, plmv1.JobStatus_JobStatusSuccess}, statuses)
 
 	require.Eventually(t, func() bool {
-		_, err := r.Follow(t.Context(), &plmv2.FollowRequest{JobId: "plan", Attempt: 1})
+		_, err := r.Follow(t.Context(), &plmv1.FollowRequest{JobId: "plan", Attempt: 1})
 		return connect.CodeOf(err) == connect.CodeNotFound
 	}, 5*time.Second, 5*time.Millisecond, "and is let go after KeepSealed")
 	files, err := filepath.Glob(filepath.Join(dir, "*.log"))
@@ -290,7 +290,7 @@ func TestAFailedBuildKeepsWhatItPrintedThenWhy(t *testing.T) {
 	built, err := r.Build(t.Context(), work("build", "prod"))
 	require.NoError(t, err)
 	require.Equal(t, "compile error", built.GetError())
-	sealed, err := r.Seal(t.Context(), sealing("build", plmv2.JobStatus_JobStatusFailed))
+	sealed, err := r.Seal(t.Context(), sealing("build", plmv1.JobStatus_JobStatusFailed))
 	require.NoError(t, err)
 	lines, _ := store.log(t, sealed.GetLog())
 	require.Equal(t, []string{"undefined: Frobnicate", "error: compile error"}, lines)
@@ -309,7 +309,7 @@ func TestAPanickingBuildIsAFailedOne(t *testing.T) {
 func TestABuilderRunsOneRunAtATimeAndACancelStopsIt(t *testing.T) {
 	build := newWaits()
 	r := newTestRuns(t, build, nil, Logs{})
-	done := make(chan *builderv2.Built, 1)
+	done := make(chan *builderv1.Built, 1)
 	go func() {
 		built, err := r.Build(context.Background(), work("build", "prod"))
 		require.NoError(t, err)
@@ -320,11 +320,11 @@ func TestABuilderRunsOneRunAtATimeAndACancelStopsIt(t *testing.T) {
 	_, err := r.Plan(t.Context(), work("plan", ""))
 	require.Equal(t, connect.CodeUnavailable, connect.CodeOf(err))
 	require.ErrorIs(t, err, ErrBusy)
-	_, err = r.Seal(t.Context(), sealing("build", plmv2.JobStatus_JobStatusSuccess))
+	_, err = r.Seal(t.Context(), sealing("build", plmv1.JobStatus_JobStatusSuccess))
 	require.Equal(t, connect.CodeFailedPrecondition, connect.CodeOf(err), "a run still going is not sealed")
 
-	require.NoError(t, r.Cancel(t.Context(), &builderv2.Run{JobId: "another", Attempt: 1}), "another run is nothing to stop")
-	require.NoError(t, r.Cancel(t.Context(), &builderv2.Run{JobId: "build", Attempt: 1}))
+	require.NoError(t, r.Cancel(t.Context(), &builderv1.Run{JobId: "another", Attempt: 1}), "another run is nothing to stop")
+	require.NoError(t, r.Cancel(t.Context(), &builderv1.Run{JobId: "build", Attempt: 1}))
 	require.Equal(t, context.Canceled.Error(), (<-done).GetError())
 }
 
@@ -332,7 +332,7 @@ func TestTheEndOfTheCallThatAskedEndsTheRun(t *testing.T) {
 	build := newWaits()
 	r := newTestRuns(t, build, nil, Logs{})
 	ctx, cancel := context.WithCancel(t.Context())
-	done := make(chan *builderv2.Built, 1)
+	done := make(chan *builderv1.Built, 1)
 	go func() {
 		built, err := r.Build(ctx, work("build", "prod"))
 		require.NoError(t, err)
@@ -348,7 +348,7 @@ func TestADiscardedLogIsNotKept(t *testing.T) {
 	r := newTestRuns(t, says{lines: "half a build\n"}, store, Logs{})
 	_, err := r.Build(t.Context(), work("build", "prod"))
 	require.NoError(t, err)
-	s := sealing("build", plmv2.JobStatus_JobStatusOpen)
+	s := sealing("build", plmv1.JobStatus_JobStatusOpen)
 	s.Discard = true
 	sealed, err := r.Seal(t.Context(), s)
 	require.NoError(t, err)
@@ -363,13 +363,13 @@ func TestALogPastItsCapIsCutAndTheBuildCarriesOn(t *testing.T) {
 	built, err := r.Build(t.Context(), work("build", "prod"))
 	require.NoError(t, err)
 	require.Empty(t, built.GetError(), "a full log must not look like a broken pipe to the build")
-	sealed, err := r.Seal(t.Context(), sealing("build", plmv2.JobStatus_JobStatusSuccess))
+	sealed, err := r.Seal(t.Context(), sealing("build", plmv1.JobStatus_JobStatusSuccess))
 	require.NoError(t, err)
 	lines, statuses := store.log(t, sealed.GetLog())
 	require.Equal(t, "first line", lines[0])
 	require.True(t, strings.HasPrefix(lines[1], "... the log was cut at "), lines[1])
 	require.Len(t, lines, 2, "past the cap the output goes, and the log says so once")
-	require.Equal(t, plmv2.JobStatus_JobStatusSuccess, statuses[len(statuses)-1], "but the run's end still goes in")
+	require.Equal(t, plmv1.JobStatus_JobStatusSuccess, statuses[len(statuses)-1], "but the run's end still goes in")
 }
 
 func TestALineLongerThanAMessageIsSentInPieces(t *testing.T) {
@@ -377,7 +377,7 @@ func TestALineLongerThanAMessageIsSentInPieces(t *testing.T) {
 	r := newTestRuns(t, says{lines: strings.Repeat("y", maxMessage+5)}, store, Logs{})
 	_, err := r.Build(t.Context(), work("build", "prod"))
 	require.NoError(t, err)
-	sealed, err := r.Seal(t.Context(), sealing("build", plmv2.JobStatus_JobStatusSuccess))
+	sealed, err := r.Seal(t.Context(), sealing("build", plmv1.JobStatus_JobStatusSuccess))
 	require.NoError(t, err)
 	lines, _ := store.log(t, sealed.GetLog())
 	require.Equal(t, []string{strings.Repeat("y", maxMessage), "yyyyy"}, lines, "a line the run had not ended is still something it said")
@@ -410,7 +410,7 @@ func TestAStoreThatRefusesTheLogCostsTheLogAndNotTheSeal(t *testing.T) {
 	r := newTestRuns(t, says{lines: "built\n"}, &keeper{err: errors.New("storage is down")}, Logs{})
 	_, err := r.Build(t.Context(), work("build", "prod"))
 	require.NoError(t, err)
-	sealed, err := r.Seal(t.Context(), sealing("build", plmv2.JobStatus_JobStatusSuccess))
+	sealed, err := r.Seal(t.Context(), sealing("build", plmv1.JobStatus_JobStatusSuccess))
 	require.NoError(t, err)
 	require.Empty(t, sealed.GetLog())
 }
@@ -438,7 +438,7 @@ func TestAStoreThatStoppedReadingDoesNotGetToNameTheLog(t *testing.T) {
 	r := newTestRuns(t, says{lines: "cloning\ncompiling\nlinking\n"}, shortStore{}, Logs{})
 	_, err := r.Build(t.Context(), work("build", "prod"))
 	require.NoError(t, err)
-	_, err = r.Seal(t.Context(), sealing("build", plmv2.JobStatus_JobStatusSuccess))
+	_, err = r.Seal(t.Context(), sealing("build", plmv1.JobStatus_JobStatusSuccess))
 	require.ErrorContains(t, err, "stopped before its end")
 }
 
@@ -465,7 +465,7 @@ func TestALogThatLostBytesIsNotStoredShort(t *testing.T) {
 			built, err := r.Build(t.Context(), work("build", "prod"))
 			require.NoError(t, err)
 			require.Empty(t, built.GetError())
-			_, err = r.Seal(t.Context(), sealing("build", plmv2.JobStatus_JobStatusSuccess))
+			_, err = r.Seal(t.Context(), sealing("build", plmv1.JobStatus_JobStatusSuccess))
 			require.Error(t, err, "a log this builder cannot read back whole is named by nothing")
 		})
 	}
@@ -479,7 +479,7 @@ func TestALogThatCannotBeReadBackIsAnError(t *testing.T) {
 	l := r.logs[runKey("build", 1)]
 	r.mu.Unlock()
 	require.NoError(t, l.log.Unlink())
-	_, err = r.Seal(t.Context(), sealing("build", plmv2.JobStatus_JobStatusSuccess))
+	_, err = r.Seal(t.Context(), sealing("build", plmv1.JobStatus_JobStatusSuccess))
 	require.Equal(t, connect.CodeInternal, connect.CodeOf(err))
 }
 
@@ -493,7 +493,7 @@ func TestALogWhoseNameWentIsKeptAnyway(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, files, 1)
 	require.NoError(t, os.Remove(files[0]), "somebody else's removal of the name, which is what a tmp sweep is")
-	sealed, err := r.Seal(t.Context(), sealing("build", plmv2.JobStatus_JobStatusSuccess))
+	sealed, err := r.Seal(t.Context(), sealing("build", plmv1.JobStatus_JobStatusSuccess))
 	require.NoError(t, err)
 	lines, _ := store.log(t, sealed.GetLog())
 	require.Equal(t, []string{"one line"}, lines)
@@ -563,25 +563,25 @@ func TestARunningBuildsLogIsFollowedWhileItIsBeingWritten(t *testing.T) {
 	}()
 	<-build.started
 
-	following, err := r.Follow(t.Context(), &plmv2.FollowRequest{JobId: "build", Attempt: 1})
+	following, err := r.Follow(t.Context(), &plmv1.FollowRequest{JobId: "build", Attempt: 1})
 	require.NoError(t, err)
 	defer following.Close()
 	first, err := following.Receive()
 	require.NoError(t, err)
-	require.Equal(t, plmv2.JobStatus_JobStatusClaimed, first.GetStatus())
+	require.Equal(t, plmv1.JobStatus_JobStatusClaimed, first.GetStatus())
 	build.lines <- "cloning\n"
 	next, err := following.Receive()
 	require.NoError(t, err)
 	require.Equal(t, "cloning", next.GetMessage())
 
-	snapshot, err := r.Follow(t.Context(), &plmv2.FollowRequest{JobId: "build", Attempt: 1, Snapshot: true})
+	snapshot, err := r.Follow(t.Context(), &plmv1.FollowRequest{JobId: "build", Attempt: 1, Snapshot: true})
 	require.NoError(t, err)
 	lines, statuses := eventsOf(t, snapshot.(*events).read)
 	require.Equal(t, []string{"cloning"}, lines, "a snapshot is what the log holds now")
-	require.Equal(t, []plmv2.JobStatus{plmv2.JobStatus_JobStatusClaimed}, statuses)
+	require.Equal(t, []plmv1.JobStatus{plmv1.JobStatus_JobStatusClaimed}, statuses)
 	snapshot.Close()
 
-	resumed, err := r.Follow(t.Context(), &plmv2.FollowRequest{JobId: "build", Attempt: 1, Offset: next.GetOffset(), Snapshot: true})
+	resumed, err := r.Follow(t.Context(), &plmv1.FollowRequest{JobId: "build", Attempt: 1, Offset: next.GetOffset(), Snapshot: true})
 	require.NoError(t, err)
 	_, err = resumed.Receive()
 	require.ErrorIs(t, err, io.EOF, "a follower resuming at the end has nothing more yet")
@@ -589,11 +589,11 @@ func TestARunningBuildsLogIsFollowedWhileItIsBeingWritten(t *testing.T) {
 
 	close(build.lines)
 	require.NoError(t, <-done)
-	_, err = r.Seal(t.Context(), sealing("build", plmv2.JobStatus_JobStatusSuccess))
+	_, err = r.Seal(t.Context(), sealing("build", plmv1.JobStatus_JobStatusSuccess))
 	require.NoError(t, err)
 	last, err := following.Receive()
 	require.NoError(t, err)
-	require.Equal(t, plmv2.JobStatus_JobStatusSuccess, last.GetStatus(), "the seal is the follower's last event")
+	require.Equal(t, plmv1.JobStatus_JobStatusSuccess, last.GetStatus(), "the seal is the follower's last event")
 	_, err = following.Receive()
 	require.ErrorIs(t, err, io.EOF)
 }
@@ -616,21 +616,21 @@ func (s *speaks) Run(_ context.Context, _ run.Work, out run.Output) error {
 
 func TestFollowRefusesWhatItCannotAnswer(t *testing.T) {
 	r := newTestRuns(t, says{}, nil, Logs{})
-	_, err := r.Follow(t.Context(), &plmv2.FollowRequest{JobId: "build", Attempt: 0})
+	_, err := r.Follow(t.Context(), &plmv1.FollowRequest{JobId: "build", Attempt: 0})
 	require.Equal(t, connect.CodeInvalidArgument, connect.CodeOf(err))
-	_, err = r.Follow(t.Context(), &plmv2.FollowRequest{JobId: "build", Attempt: 1})
+	_, err = r.Follow(t.Context(), &plmv1.FollowRequest{JobId: "build", Attempt: 1})
 	require.Equal(t, connect.CodeNotFound, connect.CodeOf(err))
 
 	_, err = r.Build(t.Context(), work("build", "prod"))
 	require.NoError(t, err)
-	_, err = r.Follow(t.Context(), &plmv2.FollowRequest{JobId: "build", Attempt: 1, Offset: 1 << 20})
+	_, err = r.Follow(t.Context(), &plmv1.FollowRequest{JobId: "build", Attempt: 1, Offset: 1 << 20})
 	require.Equal(t, connect.CodeInvalidArgument, connect.CodeOf(err), "an offset past the end is the caller's arithmetic")
 
 	r.mu.Lock()
 	l := r.logs[runKey("build", 1)]
 	r.mu.Unlock()
 	require.NoError(t, l.log.Unlink())
-	_, err = r.Follow(t.Context(), &plmv2.FollowRequest{JobId: "build", Attempt: 1})
+	_, err = r.Follow(t.Context(), &plmv1.FollowRequest{JobId: "build", Attempt: 1})
 	require.Equal(t, connect.CodeUnavailable, connect.CodeOf(err), "a log it cannot open is said so")
 }
 
@@ -640,10 +640,10 @@ func TestALogNobodySealsIsLetGo(t *testing.T) {
 	_, err := r.Build(t.Context(), work("build", "prod"))
 	require.NoError(t, err)
 	require.Eventually(t, func() bool {
-		_, err := r.Follow(t.Context(), &plmv2.FollowRequest{JobId: "build", Attempt: 1})
+		_, err := r.Follow(t.Context(), &plmv1.FollowRequest{JobId: "build", Attempt: 1})
 		return connect.CodeOf(err) == connect.CodeNotFound
 	}, 5*time.Second, 10*time.Millisecond)
-	_, err = r.Seal(t.Context(), sealing("build", plmv2.JobStatus_JobStatusSuccess))
+	_, err = r.Seal(t.Context(), sealing("build", plmv1.JobStatus_JobStatusSuccess))
 	require.Equal(t, connect.CodeNotFound, connect.CodeOf(err), "a log let go is not sealed")
 	files, err := filepath.Glob(filepath.Join(dir, "*.log"))
 	require.NoError(t, err)
@@ -675,7 +675,7 @@ func TestClosingRunsDropsEveryLogAndStopsTheRunInHand(t *testing.T) {
 	build := newWaits()
 	r, err := NewRuns(build, nil, nil, now{}, Logs{Dir: dir})
 	require.NoError(t, err)
-	done := make(chan *builderv2.Built, 1)
+	done := make(chan *builderv1.Built, 1)
 	go func() {
 		built, err := r.Build(context.Background(), work("build", "prod"))
 		require.NoError(t, err)
@@ -701,5 +701,5 @@ func TestAWriteToAnEndedLogIsReportedToTheBuild(t *testing.T) {
 	n, err := writer{l: l, r: r}.Write([]byte("late"))
 	require.ErrorIs(t, err, livelog.ErrClosed)
 	require.Zero(t, n)
-	require.ErrorIs(t, r.status(l, plmv2.JobStatus_JobStatusSuccess), livelog.ErrClosed)
+	require.ErrorIs(t, r.status(l, plmv1.JobStatus_JobStatusSuccess), livelog.ErrClosed)
 }

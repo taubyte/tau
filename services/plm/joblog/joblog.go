@@ -12,12 +12,12 @@ import (
 
 	"google.golang.org/protobuf/encoding/protodelim"
 
-	plmv2 "github.com/taubyte/tau/pkg/proto/gen/tau/plm/v2"
+	plmv1 "github.com/taubyte/tau/pkg/proto/gen/tau/plm/v1"
 )
 
 // Write appends one event to a log, in one write, so a reader of a log being
 // written never meets half a record it has to guess the rest of.
-func Write(w io.Writer, ev *plmv2.Job_Event) error {
+func Write(w io.Writer, ev *plmv1.Job_Event) error {
 	var record bytes.Buffer
 	if _, err := protodelim.MarshalTo(&record, ev); err != nil {
 		return err
@@ -38,8 +38,8 @@ func Read(r io.Reader, offset int64) *Events {
 
 // Next is the next event, carrying the offset after it: io.EOF at the end of the
 // log, io.ErrUnexpectedEOF in a record the log was cut in.
-func (e *Events) Next() (*plmv2.Job_Event, error) {
-	ev := &plmv2.Job_Event{}
+func (e *Events) Next() (*plmv1.Job_Event, error) {
+	ev := &plmv1.Job_Event{}
 	start := e.r.n
 	if err := protodelim.UnmarshalFrom(e.r, ev); err != nil {
 		if err == io.EOF && e.r.n != start {
@@ -75,9 +75,9 @@ func (c *counted) ReadByte() (byte, error) {
 }
 
 // Terminal is whether a status ends a job, and so ends its last run's log.
-func Terminal(status plmv2.JobStatus) bool {
+func Terminal(status plmv1.JobStatus) bool {
 	switch status {
-	case plmv2.JobStatus_JobStatusSuccess, plmv2.JobStatus_JobStatusFailed, plmv2.JobStatus_JobStatusCancelled:
+	case plmv1.JobStatus_JobStatusSuccess, plmv1.JobStatus_JobStatusFailed, plmv1.JobStatus_JobStatusCancelled:
 		return true
 	}
 	return false

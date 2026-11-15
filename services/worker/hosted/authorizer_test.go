@@ -13,7 +13,7 @@ import (
 	"github.com/taubyte/tau/p2p/peer/peertest"
 	"github.com/taubyte/tau/pkg/invoke"
 	wasmtier "github.com/taubyte/tau/pkg/invoke/wasm"
-	pkgregister "github.com/taubyte/tau/pkg/register"
+	"github.com/taubyte/tau/services/manifests"
 )
 
 // The three policy choices this file pins: an answer is kept per caller and target,
@@ -183,11 +183,11 @@ func (g *guarding) questions() []wasmtier.Question {
 func guardingNode(t *testing.T, mn *taupeer.Mocknet, answers *guarding) (*node, *authorizers) {
 	t.Helper()
 
-	n, _, _ := makeNode(t, mn, Config{Services: []string{Register, Worker, Stats}},
+	n, _, _ := makeNode(t, mn, Config{Services: []string{Manifests, Worker, Stats}},
 		WithRuntimes(&answering{name: "wasm", status: 200}), prebuilt())
 	n.decider = answers
 
-	_, err := n.Register().Local().Publish(t.Context(), pkgregister.Publication{
+	_, err := n.Manifests().Local().Publish(t.Context(), manifests.Publication{
 		Project: "shop", Environment: "prod", Revision: 1, Compiled: withValidator(),
 	})
 	require.NoError(t, err)

@@ -1,7 +1,7 @@
 // Package route carries one ConnectRPC call to a node that serves it.
 //
 // Transport is an http.RoundTripper. The path of the request names the
-// service ("/tau.register.v2.RegisterService/Resolve"); the service's proto
+// service ("/tau.manifests.v1.ManifestsService/Resolve"); the service's proto
 // package names the libp2p protocol (rpc.Protocol); a Picker names the peers
 // that speak it, best first; and p2p/rpc carries the request there over a
 // libp2p stream. The request and response bytes are never looked at, so every
@@ -151,7 +151,7 @@ func (t *Transport) Close() {
 
 // Client is an *http.Client over this transport, for generated clients:
 //
-//	registerv2connect.NewRegisterServiceClient(t.Client(), route.BaseURL)
+//	manifestsv1connect.NewManifestsServiceClient(t.Client(), route.BaseURL)
 func (t *Transport) Client() *http.Client { return &http.Client{Transport: t} }
 
 // BaseURL is the base URL a generated client over Client takes. Its host is

@@ -16,7 +16,7 @@ import (
 	"connectrpc.com/connect"
 	"github.com/stretchr/testify/require"
 
-	plmv2 "github.com/taubyte/tau/pkg/proto/gen/tau/plm/v2"
+	plmv1 "github.com/taubyte/tau/pkg/proto/gen/tau/plm/v1"
 	"github.com/taubyte/tau/services/auth/projects"
 )
 
@@ -142,16 +142,16 @@ type fakeJobs struct {
 	ctx  context.Context
 
 	enqueue func(key, ref, sha string) (string, error)
-	get     func(id string) (*plmv2.Job, error)
+	get     func(id string) (*plmv1.Job, error)
 	list    func(projectID string, emit func(string) error) error
 	cancel  func(id string) error
 	retry   func(id string) error
-	follow  func(id string, run int32, from int64, emit func(*plmv2.Job_Event) error) (int64, error)
+	follow  func(id string, run int32, from int64, emit func(*plmv1.Job_Event) error) (int64, error)
 	// snapshot answers Snapshot, so a test can tell the two reads apart.
-	snapshot func(id string, run int32, from int64, emit func(*plmv2.Job_Event) error) (int64, error)
+	snapshot func(id string, run int32, from int64, emit func(*plmv1.Job_Event) error) (int64, error)
 }
 
-func (f *fakeJobs) Follow(ctx context.Context, id string, run int32, from int64, emit func(*plmv2.Job_Event) error) (int64, error) {
+func (f *fakeJobs) Follow(ctx context.Context, id string, run int32, from int64, emit func(*plmv1.Job_Event) error) (int64, error) {
 	f.mu.Lock()
 	f.ctx = ctx
 	f.mu.Unlock()
@@ -161,7 +161,7 @@ func (f *fakeJobs) Follow(ctx context.Context, id string, run int32, from int64,
 	return from, connect.NewError(connect.CodeUnavailable, errors.New("no build of that job is running"))
 }
 
-func (f *fakeJobs) Snapshot(ctx context.Context, id string, run int32, from int64, emit func(*plmv2.Job_Event) error) (int64, error) {
+func (f *fakeJobs) Snapshot(ctx context.Context, id string, run int32, from int64, emit func(*plmv1.Job_Event) error) (int64, error) {
 	f.mu.Lock()
 	f.ctx = ctx
 	f.mu.Unlock()
@@ -182,7 +182,7 @@ func (f *fakeJobs) Enqueue(ctx context.Context, key, ref, sha string) (string, e
 	return testJobID, nil
 }
 
-func (f *fakeJobs) Get(ctx context.Context, id string) (*plmv2.Job, error) {
+func (f *fakeJobs) Get(ctx context.Context, id string) (*plmv1.Job, error) {
 	f.mu.Lock()
 	f.ctx = ctx
 	f.mu.Unlock()
@@ -192,9 +192,9 @@ func (f *fakeJobs) Get(ctx context.Context, id string) (*plmv2.Job, error) {
 	if id != testJobID {
 		return nil, connect.NewError(connect.CodeNotFound, fmt.Errorf("no job %s", id))
 	}
-	return &plmv2.Job{
+	return &plmv1.Job{
 		Id:            id,
-		Status:        plmv2.JobStatus_JobStatusSuccess,
+		Status:        plmv1.JobStatus_JobStatusSuccess,
 		RepositoryKey: testRepoKey,
 		Ref:           "refs/heads/main",
 		CommitSha:     testSHA,

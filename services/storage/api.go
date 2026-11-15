@@ -11,7 +11,7 @@ import (
 	"connectrpc.com/connect"
 	"github.com/ipfs/go-cid"
 
-	storagev2 "github.com/taubyte/tau/pkg/proto/gen/tau/storage/v2"
+	storagev1 "github.com/taubyte/tau/pkg/proto/gen/tau/storage/v1"
 )
 
 // Store is the store as a caller asks it: *Service answers in this process, *Client
@@ -100,7 +100,7 @@ func (s *server) size(ctx context.Context, a Address, here bool) (uint64, error)
 	sizes, err := fromCopies(ctx, s, a, func(i index) (uint64, error) {
 		return i.Size(ctx, a)
 	}, func(svc storagev2Client) (uint64, error) {
-		res, err := svc.Size(ctx, connect.NewRequest(&storagev2.SizeRequest{At: wireAddress(a), Here: true}))
+		res, err := svc.Size(ctx, connect.NewRequest(&storagev1.SizeRequest{At: wireAddress(a), Here: true}))
 		if err != nil {
 			return 0, err
 		}
@@ -146,7 +146,7 @@ func (s *server) list(ctx context.Context, a Address, prefix, after string, limi
 		pages, err := fromCopies(ctx, s, a, func(i index) ([]Version, error) {
 			return i.NewestRows(ctx, a, prefix, after, limit)
 		}, func(svc storagev2Client) ([]Version, error) {
-			res, err := svc.List(ctx, connect.NewRequest(&storagev2.ListRequest{
+			res, err := svc.List(ctx, connect.NewRequest(&storagev1.ListRequest{
 				At: wireAddress(a), Prefix: []byte(prefix), After: []byte(after), Limit: uint32(limit), Here: true, Newest: true,
 			}))
 			if err != nil {
@@ -228,7 +228,7 @@ func (s *server) open(ctx context.Context, root cid.Cid, here bool) (io.ReadClos
 // that does not have it is told apart from one that does.
 func readFrom(ctx context.Context, svc storagev2Client, root string, here bool) (io.ReadCloser, error) {
 	ctx, cancel := context.WithCancel(ctx)
-	stream, err := svc.Read(ctx, connect.NewRequest(&storagev2.ReadRequest{RootCid: root, Here: here}))
+	stream, err := svc.Read(ctx, connect.NewRequest(&storagev1.ReadRequest{RootCid: root, Here: here}))
 	if err != nil {
 		cancel()
 		return nil, unwire(err)
@@ -249,7 +249,7 @@ func readFrom(ctx context.Context, svc storagev2Client, root string, here bool) 
 
 // streamed is a Read's chunks as one reader.
 type streamed struct {
-	stream *connect.ServerStreamForClient[storagev2.ReadResponse]
+	stream *connect.ServerStreamForClient[storagev1.ReadResponse]
 	cancel context.CancelFunc
 	buf    []byte
 	done   bool

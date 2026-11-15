@@ -13,7 +13,7 @@ import (
 	pb "go.etcd.io/raft/v3/raftpb"
 	"google.golang.org/protobuf/proto"
 
-	raftv2 "github.com/taubyte/tau/pkg/proto/gen/tau/raft/v2"
+	raftv1 "github.com/taubyte/tau/pkg/proto/gen/tau/raft/v1"
 )
 
 // engineLog is one group's raft log as the engine keeps it: in memory, where raft
@@ -199,7 +199,7 @@ func (l *engineLog) pristine() bool {
 func (l *engineLog) holdsNoData() bool {
 	snap, _ := l.Snapshot()
 	if !etcdraft.IsEmptySnap(snap) {
-		data := &raftv2.SnapshotData{}
+		data := &raftv1.SnapshotData{}
 		if proto.Unmarshal(snap.GetData(), data) != nil || !data.GetMembershipOnly() {
 			return false
 		}

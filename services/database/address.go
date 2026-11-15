@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"strings"
 
-	databasev2 "github.com/taubyte/tau/pkg/proto/gen/tau/database/v2"
+	databasev1 "github.com/taubyte/tau/pkg/proto/gen/tau/database/v1"
 )
 
 // An address is parsed once, at the door, so every RPC applies the same check.
@@ -17,7 +17,7 @@ type address struct {
 	instance    string
 }
 
-func addressOf(ref *databasev2.Ref) address {
+func addressOf(ref *databasev1.Ref) address {
 	return address{
 		project:     ref.GetProject(),
 		environment: ref.GetEnvironment(),

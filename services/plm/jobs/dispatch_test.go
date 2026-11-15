@@ -15,8 +15,8 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/taubyte/tau/p2p/rpc"
-	plmv2 "github.com/taubyte/tau/pkg/proto/gen/tau/plm/v2"
-	"github.com/taubyte/tau/pkg/proto/gen/tau/plm/v2/plmv2connect"
+	plmv1 "github.com/taubyte/tau/pkg/proto/gen/tau/plm/v1"
+	"github.com/taubyte/tau/pkg/proto/gen/tau/plm/v1/plmv1connect"
 	"github.com/taubyte/tau/services/builder"
 	"github.com/taubyte/tau/services/plm"
 	"github.com/taubyte/tau/services/plm/clients"
@@ -30,7 +30,7 @@ import (
 type dispatchHarness struct {
 	*harness
 	mn       mocknet.Mocknet
-	Jobs     plmv2connect.JobServiceClient
+	Jobs     plmv1connect.JobServiceClient
 	builders *dialled
 }
 
@@ -100,7 +100,7 @@ func newDispatchHarness(t *testing.T) *dispatchHarness {
 	return &dispatchHarness{
 		harness:  &harness{server: s, store: store, records: records, repos: repos, clock: clock, host: self},
 		mn:       mn,
-		Jobs:     plmv2connect.NewJobServiceClient(c.HTTP(), c.URL()),
+		Jobs:     plmv1connect.NewJobServiceClient(c.HTTP(), c.URL()),
 		builders: builders,
 	}
 }
@@ -237,29 +237,29 @@ func (r handed) say(t turn) { r.turn <- t }
 // following is a follow of a job's first run, attached: it has read the run's first
 // event, so whatever the builder says after reaches it.
 type following struct {
-	stream *connect.ServerStreamForClient[plmv2.Job_Event]
+	stream *connect.ServerStreamForClient[plmv1.Job_Event]
 }
 
 func (h *dispatchHarness) follow(t *testing.T, id string) *following {
 	t.Helper()
-	stream, err := h.Jobs.Follow(t.Context(), connect.NewRequest(&plmv2.FollowRequest{JobId: id, Attempt: 1}))
+	stream, err := h.Jobs.Follow(t.Context(), connect.NewRequest(&plmv1.FollowRequest{JobId: id, Attempt: 1}))
 	require.NoError(t, err)
 	require.True(t, stream.Receive(), "the run's first event: %v", stream.Err())
 	return &following{stream: stream}
 }
 
 // end is the status the run ended in and the lines it wrote, read to the stream's end.
-func (f *following) end(t *testing.T) (plmv2.JobStatus, []string) {
+func (f *following) end(t *testing.T) (plmv1.JobStatus, []string) {
 	t.Helper()
 	var (
-		last  plmv2.JobStatus
+		last  plmv1.JobStatus
 		lines []string
 	)
 	for f.stream.Receive() {
 		switch k := f.stream.Msg().GetKind().(type) {
-		case *plmv2.Job_Event_Status:
+		case *plmv1.Job_Event_Status:
 			last = k.Status
-		case *plmv2.Job_Event_Message:
+		case *plmv1.Job_Event_Message:
 			lines = append(lines, k.Message)
 		}
 	}
@@ -289,7 +289,7 @@ func TestAJobIsHandedToABuilderAndWhatItProducedComesBack(t *testing.T) {
 	building.say(turn{done: true})
 
 	status, lines := followed.end(t)
-	require.Equal(t, plmv2.JobStatus_JobStatusSuccess, status, "the follow, proxied to the builder, ends with how the job was settled")
+	require.Equal(t, plmv1.JobStatus_JobStatusSuccess, status, "the follow, proxied to the builder, ends with how the job was settled")
 	require.Contains(t, lines, "compiling")
 	require.Contains(t, lines, "main feeds prod")
 	h.idle(t)
@@ -312,7 +312,7 @@ func TestABuildersFailureIsTheJobs(t *testing.T) {
 	followed := h.follow(t, building.work.JobID)
 	building.say(turn{err: errors.New("the linker gave up"), done: true})
 	status, lines := followed.end(t)
-	require.Equal(t, plmv2.JobStatus_JobStatusFailed, status)
+	require.Equal(t, plmv1.JobStatus_JobStatusFailed, status)
 	require.Contains(t, lines, "error: the linker gave up", "the builder's words are the log's last line")
 }
 
@@ -325,7 +325,7 @@ func TestABuilderThatGoesAwayLeavesItsJobToTheNext(t *testing.T) {
 	building := h.next(t, first)
 	h.leave(first)
 	h.idle(t)
-	require.Equal(t, plmv2.JobStatus_JobStatusClaimed, h.status(t, building.work.JobID),
+	require.Equal(t, plmv1.JobStatus_JobStatusClaimed, h.status(t, building.work.JobID),
 		"a builder gone is not a failed build: the job waits out its claim")
 	close(building.turn)
 
@@ -337,7 +337,7 @@ func TestABuilderThatGoesAwayLeavesItsJobToTheNext(t *testing.T) {
 	require.Equal(t, uint32(2), again.work.Attempt, "the next run of the same job")
 	again.say(turn{done: true})
 	h.idle(t)
-	require.Equal(t, plmv2.JobStatus_JobStatusSuccess, h.status(t, building.work.JobID))
+	require.Equal(t, plmv1.JobStatus_JobStatusSuccess, h.status(t, building.work.JobID))
 }
 
 func TestACancelIsSaidToTheBuilder(t *testing.T) {
@@ -348,13 +348,13 @@ func TestACancelIsSaidToTheBuilder(t *testing.T) {
 
 	building := h.next(t, r)
 	followed := h.follow(t, building.work.JobID)
-	_, err := h.Jobs.Cancel(t.Context(), connect.NewRequest(&plmv2.JobRef{Id: building.work.JobID}))
+	_, err := h.Jobs.Cancel(t.Context(), connect.NewRequest(&plmv1.JobRef{Id: building.work.JobID}))
 	require.NoError(t, err)
 	<-building.ctx.Done()
 	building.say(turn{write: "stopping\n", err: building.ctx.Err(), done: true})
 
 	status, lines := followed.end(t)
-	require.Equal(t, plmv2.JobStatus_JobStatusCancelled, status, "the builder stopped the run, and the log ends as the job was left")
+	require.Equal(t, plmv1.JobStatus_JobStatusCancelled, status, "the builder stopped the run, and the log ends as the job was left")
 	require.Contains(t, lines, "stopping")
 }
 
@@ -380,7 +380,7 @@ func TestABuilderThatCannotBeReachedCostsTheRunNotTheJob(t *testing.T) {
 	plan := h.push(t, testRef, testCommit)
 	require.Eventually(t, func() bool { return h.mustRecord(t, plan).Builder != "" }, 10*time.Second, time.Millisecond, "the job was handed out")
 	h.idle(t)
-	require.Equal(t, plmv2.JobStatus_JobStatusClaimed, h.status(t, plan), "abandoned: the claim lapses and the queue hands it on")
+	require.Equal(t, plmv1.JobStatus_JobStatusClaimed, h.status(t, plan), "abandoned: the claim lapses and the queue hands it on")
 }
 
 func TestABuilderIsOneThatIsFree(t *testing.T) {

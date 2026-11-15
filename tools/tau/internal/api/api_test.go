@@ -17,9 +17,9 @@ import (
 	"github.com/stretchr/testify/require"
 	"google.golang.org/protobuf/encoding/protojson"
 
-	authv2 "github.com/taubyte/tau/pkg/proto/gen/tau/auth/v2"
-	"github.com/taubyte/tau/pkg/proto/gen/tau/auth/v2/authv2connect"
-	plmv2 "github.com/taubyte/tau/pkg/proto/gen/tau/plm/v2"
+	authv1 "github.com/taubyte/tau/pkg/proto/gen/tau/auth/v1"
+	"github.com/taubyte/tau/pkg/proto/gen/tau/auth/v1/authv1connect"
+	plmv1 "github.com/taubyte/tau/pkg/proto/gen/tau/plm/v1"
 )
 
 func server(t *testing.T, h http.HandlerFunc) *Client {
@@ -148,7 +148,7 @@ func eventsOf(text string, from int) []string {
 		if i := strings.IndexByte(text[at:], '\n'); i >= 0 {
 			end = at + i + 1
 		}
-		raw, _ := protojson.Marshal(&Event{Kind: &plmv2.Job_Event_Message{Message: strings.TrimSuffix(text[at:end], "\n")}, Offset: int64(end)})
+		raw, _ := protojson.Marshal(&Event{Kind: &plmv1.Job_Event_Message{Message: strings.TrimSuffix(text[at:end], "\n")}, Offset: int64(end)})
 		out = append(out, string(raw)+"\n")
 		at = end
 	}
@@ -395,7 +395,7 @@ func TestTheStreamSaysHowTheRunEnded(t *testing.T) {
 	c := server(t, func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("X-Job-Attempt", "1")
 		io.WriteString(w, strings.Join(eventsOf("built\n", 0), ""))
-		raw, _ := protojson.Marshal(&Event{Kind: &plmv2.Job_Event_Status{Status: plmv2.JobStatus_JobStatusSuccess}, Offset: 6})
+		raw, _ := protojson.Marshal(&Event{Kind: &plmv1.Job_Event_Status{Status: plmv1.JobStatus_JobStatusSuccess}, Offset: 6})
 		w.Write(append(raw, '\n'))
 	})
 	s := c.Stream(t.Context(), "j", 0, 0)
@@ -407,7 +407,7 @@ func TestTheStreamSaysHowTheRunEnded(t *testing.T) {
 	require.Equal(t, "built\n", out.String(), "a status is not a line of output")
 	status, ended := s.Ended()
 	require.True(t, ended)
-	require.Equal(t, plmv2.JobStatus_JobStatusSuccess, status)
+	require.Equal(t, plmv1.JobStatus_JobStatusSuccess, status)
 }
 
 func TestBuildsByHandAndByUpload(t *testing.T) {
@@ -554,12 +554,12 @@ func TestEachCallGoesToItsServicesDoor(t *testing.T) {
 
 	c, err := New(Doors{Auth: authSrv.URL, PLM: plmSrv.URL}, Static("t"), nil)
 	require.NoError(t, err)
-	_, err = c.Sessions().Whoami(t.Context(), connect.NewRequest(&authv2.WhoamiRequest{}))
+	_, err = c.Sessions().Whoami(t.Context(), connect.NewRequest(&authv1.WhoamiRequest{}))
 	require.Error(t, err)
 	_, err = c.Job(t.Context(), "j1")
 	require.Error(t, err)
 
-	require.Equal(t, []string{authv2connect.SessionServiceWhoamiProcedure}, authPaths)
+	require.Equal(t, []string{authv1connect.SessionServiceWhoamiProcedure}, authPaths)
 	require.Equal(t, []string{"/job/j1"}, plmPaths)
 	require.Equal(t, plmSrv.URL, c.Base())
 }

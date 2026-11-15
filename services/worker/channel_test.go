@@ -65,7 +65,7 @@ func TestANamedContainerPortTravelsOnTheGrant(t *testing.T) {
 // refused rather than dialled.
 func TestAChannelToAServiceOnWarpIsDispatchedAndNamesNoPort(t *testing.T) {
 	h := build(t, Config{}, resolvers()...)
-	h.Register.Register = publishedDocs(t, map[string]string{
+	h.Manifests.State = publishedDocs(t, map[string]string{
 		"/package/relay_code.yaml": "id: QmV3ceCw39hUuKnd1f6KQhFcwUau324w8YTBC5fm8b1WKd\ntype: warp\n",
 		"/service/relay.yaml":      "id: QmVMMKg3r23SLroK7LTp67W5wb77whTbG8wycPbPGejC7H\npackage:\n    name: relay_code\nexecution:\n    memory: 16MB\n",
 		"/channel/pipe.yaml":       "id: QmSec27fYecbHmzLEMgEtqgbSpmqoj1dkDq7JJ7XJdNFMv\nprotocol: pipe\nserve:\n    service:\n        name: relay\n",

@@ -13,7 +13,7 @@ import (
 
 	"github.com/taubyte/tau/instance"
 	nodeDream "github.com/taubyte/tau/instance/dream"
-	keyringv2 "github.com/taubyte/tau/pkg/proto/gen/tau/keyring/v2"
+	keyringv1 "github.com/taubyte/tau/pkg/proto/gen/tau/keyring/v1"
 	"github.com/taubyte/tau/pkg/secrets"
 	"github.com/taubyte/tau/services/cm"
 	"github.com/taubyte/tau/services/vault"
@@ -58,7 +58,7 @@ func TestAProjectsSecretIsKeptByTheVaultUnderAKeyTheKeyringHolds(t *testing.T) {
 		t.Cleanup(func() { nodes.Close() })
 		api, err := nodes.At(n.ID())
 		require.NoError(t, err)
-		res, err := api.Rings(ctx, connect.NewRequest(&keyringv2.Empty{}))
+		res, err := api.Rings(ctx, connect.NewRequest(&keyringv1.Empty{}))
 		require.NoError(t, err)
 		rings := res.Msg.GetRings()
 		require.NotEmpty(t, rings)

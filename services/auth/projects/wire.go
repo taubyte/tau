@@ -14,20 +14,20 @@ import (
 
 	"github.com/taubyte/tau/p2p/rpc"
 	"github.com/taubyte/tau/pkg/proto/codec"
-	authv2 "github.com/taubyte/tau/pkg/proto/gen/tau/auth/v2"
-	"github.com/taubyte/tau/pkg/proto/gen/tau/auth/v2/authv2connect"
+	authv1 "github.com/taubyte/tau/pkg/proto/gen/tau/auth/v1"
+	"github.com/taubyte/tau/pkg/proto/gen/tau/auth/v1/authv1connect"
 )
 
 // Serve mounts ProjectService over p.
 func Serve(mux *http.ServeMux, p Projects) {
-	mux.Handle(authv2connect.NewProjectServiceHandler(handler{p}, codec.Option()))
+	mux.Handle(authv1connect.NewProjectServiceHandler(handler{p}, codec.Option()))
 }
 
 type handler struct{ p Projects }
 
-var _ authv2connect.ProjectServiceHandler = handler{}
+var _ authv1connect.ProjectServiceHandler = handler{}
 
-func (h handler) Link(ctx context.Context, req *connect.Request[authv2.LinkRequest]) (*connect.Response[authv2.ProjectRecord], error) {
+func (h handler) Link(ctx context.Context, req *connect.Request[authv1.LinkRequest]) (*connect.Response[authv1.ProjectRecord], error) {
 	rec, err := h.p.LinkProject(ctx, Link{
 		Project:  req.Msg.GetProject(),
 		Config:   req.Msg.GetConfigRepository(),
@@ -41,7 +41,7 @@ func (h handler) Link(ctx context.Context, req *connect.Request[authv2.LinkReque
 	return connect.NewResponse(recordToWire(rec)), nil
 }
 
-func (h handler) Project(ctx context.Context, req *connect.Request[authv2.ProjectRequest]) (*connect.Response[authv2.ProjectRecord], error) {
+func (h handler) Project(ctx context.Context, req *connect.Request[authv1.ProjectRequest]) (*connect.Response[authv1.ProjectRecord], error) {
 	rec, err := h.p.Project(ctx, req.Msg.GetProject())
 	if err != nil {
 		return nil, wire(err)
@@ -49,17 +49,17 @@ func (h handler) Project(ctx context.Context, req *connect.Request[authv2.Projec
 	return connect.NewResponse(recordToWire(rec)), nil
 }
 
-func (h handler) Repository(ctx context.Context, req *connect.Request[authv2.RepositoryRequest]) (*connect.Response[authv2.RepositoryRecord], error) {
+func (h handler) Repository(ctx context.Context, req *connect.Request[authv1.RepositoryRequest]) (*connect.Response[authv1.RepositoryRecord], error) {
 	rec, err := h.p.Repository(ctx, req.Msg.GetRepository())
 	if err != nil {
 		return nil, wire(err)
 	}
-	return connect.NewResponse(&authv2.RepositoryRecord{
+	return connect.NewResponse(&authv1.RepositoryRecord{
 		Project: rec.Project, Repository: rec.Repository, Configures: rec.Configures,
 	}), nil
 }
 
-func (h handler) ProjectsOf(ctx context.Context, req *connect.Request[authv2.ClaimantRequest]) (*connect.Response[authv2.ProjectRecords], error) {
+func (h handler) ProjectsOf(ctx context.Context, req *connect.Request[authv1.ClaimantRequest]) (*connect.Response[authv1.ProjectRecords], error) {
 	recs, err := h.p.ProjectsOf(ctx, req.Msg.GetClaimant())
 	if err != nil {
 		return nil, wire(err)
@@ -67,7 +67,7 @@ func (h handler) ProjectsOf(ctx context.Context, req *connect.Request[authv2.Cla
 	return connect.NewResponse(recordsToWire(recs)), nil
 }
 
-func (h handler) ListProjects(ctx context.Context, _ *connect.Request[authv2.ListProjectsRequest]) (*connect.Response[authv2.ProjectRecords], error) {
+func (h handler) ListProjects(ctx context.Context, _ *connect.Request[authv1.ListProjectsRequest]) (*connect.Response[authv1.ProjectRecords], error) {
 	recs, err := h.p.ListProjects(ctx)
 	if err != nil {
 		return nil, wire(err)
@@ -75,7 +75,7 @@ func (h handler) ListProjects(ctx context.Context, _ *connect.Request[authv2.Lis
 	return connect.NewResponse(recordsToWire(recs)), nil
 }
 
-func (h handler) Grant(ctx context.Context, req *connect.Request[authv2.GrantRequest]) (*connect.Response[authv2.GrantRecord], error) {
+func (h handler) Grant(ctx context.Context, req *connect.Request[authv1.GrantRequest]) (*connect.Response[authv1.GrantRecord], error) {
 	g, err := h.p.GrantRole(ctx, req.Msg.GetProject(), req.Msg.GetGrantee(), Role(req.Msg.GetRole()), req.Msg.GetBy())
 	if err != nil {
 		return nil, wire(err)
@@ -83,35 +83,35 @@ func (h handler) Grant(ctx context.Context, req *connect.Request[authv2.GrantReq
 	return connect.NewResponse(grantToWire(g)), nil
 }
 
-func (h handler) Revoke(ctx context.Context, req *connect.Request[authv2.RevokeRequest]) (*connect.Response[authv2.RevokeResponse], error) {
+func (h handler) Revoke(ctx context.Context, req *connect.Request[authv1.RevokeRequest]) (*connect.Response[authv1.RevokeResponse], error) {
 	if err := h.p.Revoke(ctx, req.Msg.GetProject(), req.Msg.GetGrantId(), req.Msg.GetBy()); err != nil {
 		return nil, wire(err)
 	}
-	return connect.NewResponse(&authv2.RevokeResponse{}), nil
+	return connect.NewResponse(&authv1.RevokeResponse{}), nil
 }
 
-func (h handler) Grants(ctx context.Context, req *connect.Request[authv2.ProjectRequest]) (*connect.Response[authv2.GrantRecords], error) {
+func (h handler) Grants(ctx context.Context, req *connect.Request[authv1.ProjectRequest]) (*connect.Response[authv1.GrantRecords], error) {
 	grants, err := h.p.Grants(ctx, req.Msg.GetProject())
 	if err != nil {
 		return nil, wire(err)
 	}
-	out := &authv2.GrantRecords{}
+	out := &authv1.GrantRecords{}
 	for _, g := range grants {
 		out.Grants = append(out.Grants, grantToWire(g))
 	}
 	return connect.NewResponse(out), nil
 }
 
-func (h handler) Role(ctx context.Context, req *connect.Request[authv2.RoleRequest]) (*connect.Response[authv2.RoleAnswer], error) {
+func (h handler) Role(ctx context.Context, req *connect.Request[authv1.RoleRequest]) (*connect.Response[authv1.RoleAnswer], error) {
 	role, err := h.p.RoleOf(ctx, req.Msg.GetProject(), req.Msg.GetUser())
 	if err != nil {
 		return nil, wire(err)
 	}
-	return connect.NewResponse(&authv2.RoleAnswer{Role: string(role)}), nil
+	return connect.NewResponse(&authv1.RoleAnswer{Role: string(role)}), nil
 }
 
-func recordToWire(rec ProjectRecord) *authv2.ProjectRecord {
-	return &authv2.ProjectRecord{
+func recordToWire(rec ProjectRecord) *authv1.ProjectRecord {
+	return &authv1.ProjectRecord{
 		Id:               rec.ID,
 		ConfigRepository: rec.Config,
 		CodeRepositories: rec.Code,
@@ -120,15 +120,15 @@ func recordToWire(rec ProjectRecord) *authv2.ProjectRecord {
 	}
 }
 
-func recordsToWire(recs []ProjectRecord) *authv2.ProjectRecords {
-	out := &authv2.ProjectRecords{}
+func recordsToWire(recs []ProjectRecord) *authv1.ProjectRecords {
+	out := &authv1.ProjectRecords{}
 	for _, rec := range recs {
 		out.Projects = append(out.Projects, recordToWire(rec))
 	}
 	return out
 }
 
-func recordFromWire(rec *authv2.ProjectRecord) ProjectRecord {
+func recordFromWire(rec *authv1.ProjectRecord) ProjectRecord {
 	return ProjectRecord{
 		ID:        rec.GetId(),
 		Config:    rec.GetConfigRepository(),
@@ -138,7 +138,7 @@ func recordFromWire(rec *authv2.ProjectRecord) ProjectRecord {
 	}
 }
 
-func recordsFromWire(recs *authv2.ProjectRecords) []ProjectRecord {
+func recordsFromWire(recs *authv1.ProjectRecords) []ProjectRecord {
 	var out []ProjectRecord
 	for _, rec := range recs.GetProjects() {
 		out = append(out, recordFromWire(rec))
@@ -146,11 +146,11 @@ func recordsFromWire(recs *authv2.ProjectRecords) []ProjectRecord {
 	return out
 }
 
-func grantToWire(g Grant) *authv2.GrantRecord {
-	return &authv2.GrantRecord{Id: g.ID, Project: g.Project, Grantee: g.Grantee, Role: string(g.Role), By: g.By, At: g.At.UnixNano()}
+func grantToWire(g Grant) *authv1.GrantRecord {
+	return &authv1.GrantRecord{Id: g.ID, Project: g.Project, Grantee: g.Grantee, Role: string(g.Role), By: g.By, At: g.At.UnixNano()}
 }
 
-func grantFromWire(g *authv2.GrantRecord) Grant {
+func grantFromWire(g *authv1.GrantRecord) Grant {
 	return Grant{
 		ID: g.GetId(), Project: g.GetProject(), Grantee: g.GetGrantee(), Role: Role(g.GetRole()),
 		By: g.GetBy(), At: time.Unix(0, g.GetAt()).UTC(),
@@ -160,7 +160,7 @@ func grantFromWire(g *authv2.GrantRecord) Grant {
 // at is the table on another node.
 type at struct {
 	conn *rpc.Client
-	svc  authv2connect.ProjectServiceClient
+	svc  authv1connect.ProjectServiceClient
 }
 
 // Dial is a client of the table on id.
@@ -169,7 +169,7 @@ func Dial(h host.Host, id libp2ppeer.ID) (Projects, error) {
 	if err != nil {
 		return nil, fmt.Errorf("auth: dialling %s: %w", id, err)
 	}
-	return at{conn: conn, svc: authv2connect.NewProjectServiceClient(conn.HTTP(), conn.URL(), codec.Option())}, nil
+	return at{conn: conn, svc: authv1connect.NewProjectServiceClient(conn.HTTP(), conn.URL(), codec.Option())}, nil
 }
 
 func (a at) Close() error {
@@ -178,7 +178,7 @@ func (a at) Close() error {
 }
 
 func (a at) LinkProject(ctx context.Context, l Link) (ProjectRecord, error) {
-	res, err := a.svc.Link(ctx, connect.NewRequest(&authv2.LinkRequest{
+	res, err := a.svc.Link(ctx, connect.NewRequest(&authv1.LinkRequest{
 		Project: l.Project, ConfigRepository: l.Config, CodeRepositories: l.Code, Claimant: l.Claimant, Replace: l.Replace,
 	}))
 	if err != nil {
@@ -188,7 +188,7 @@ func (a at) LinkProject(ctx context.Context, l Link) (ProjectRecord, error) {
 }
 
 func (a at) Project(ctx context.Context, id string) (ProjectRecord, error) {
-	res, err := a.svc.Project(ctx, connect.NewRequest(&authv2.ProjectRequest{Project: id}))
+	res, err := a.svc.Project(ctx, connect.NewRequest(&authv1.ProjectRequest{Project: id}))
 	if err != nil {
 		return ProjectRecord{}, unwire(err)
 	}
@@ -196,7 +196,7 @@ func (a at) Project(ctx context.Context, id string) (ProjectRecord, error) {
 }
 
 func (a at) Repository(ctx context.Context, repository string) (RepositoryRecord, error) {
-	res, err := a.svc.Repository(ctx, connect.NewRequest(&authv2.RepositoryRequest{Repository: repository}))
+	res, err := a.svc.Repository(ctx, connect.NewRequest(&authv1.RepositoryRequest{Repository: repository}))
 	if err != nil {
 		return RepositoryRecord{}, unwire(err)
 	}
@@ -206,7 +206,7 @@ func (a at) Repository(ctx context.Context, repository string) (RepositoryRecord
 }
 
 func (a at) ProjectsOf(ctx context.Context, claimant string) ([]ProjectRecord, error) {
-	res, err := a.svc.ProjectsOf(ctx, connect.NewRequest(&authv2.ClaimantRequest{Claimant: claimant}))
+	res, err := a.svc.ProjectsOf(ctx, connect.NewRequest(&authv1.ClaimantRequest{Claimant: claimant}))
 	if err != nil {
 		return nil, unwire(err)
 	}
@@ -214,7 +214,7 @@ func (a at) ProjectsOf(ctx context.Context, claimant string) ([]ProjectRecord, e
 }
 
 func (a at) ListProjects(ctx context.Context) ([]ProjectRecord, error) {
-	res, err := a.svc.ListProjects(ctx, connect.NewRequest(&authv2.ListProjectsRequest{}))
+	res, err := a.svc.ListProjects(ctx, connect.NewRequest(&authv1.ListProjectsRequest{}))
 	if err != nil {
 		return nil, unwire(err)
 	}
@@ -222,7 +222,7 @@ func (a at) ListProjects(ctx context.Context) ([]ProjectRecord, error) {
 }
 
 func (a at) GrantRole(ctx context.Context, project, grantee string, role Role, by string) (Grant, error) {
-	res, err := a.svc.Grant(ctx, connect.NewRequest(&authv2.GrantRequest{Project: project, Grantee: grantee, Role: string(role), By: by}))
+	res, err := a.svc.Grant(ctx, connect.NewRequest(&authv1.GrantRequest{Project: project, Grantee: grantee, Role: string(role), By: by}))
 	if err != nil {
 		return Grant{}, unwire(err)
 	}
@@ -230,12 +230,12 @@ func (a at) GrantRole(ctx context.Context, project, grantee string, role Role, b
 }
 
 func (a at) Revoke(ctx context.Context, project, id, by string) error {
-	_, err := a.svc.Revoke(ctx, connect.NewRequest(&authv2.RevokeRequest{Project: project, GrantId: id, By: by}))
+	_, err := a.svc.Revoke(ctx, connect.NewRequest(&authv1.RevokeRequest{Project: project, GrantId: id, By: by}))
 	return unwire(err)
 }
 
 func (a at) Grants(ctx context.Context, project string) ([]Grant, error) {
-	res, err := a.svc.Grants(ctx, connect.NewRequest(&authv2.ProjectRequest{Project: project}))
+	res, err := a.svc.Grants(ctx, connect.NewRequest(&authv1.ProjectRequest{Project: project}))
 	if err != nil {
 		return nil, unwire(err)
 	}
@@ -247,7 +247,7 @@ func (a at) Grants(ctx context.Context, project string) ([]Grant, error) {
 }
 
 func (a at) RoleOf(ctx context.Context, project, user string) (Role, error) {
-	res, err := a.svc.Role(ctx, connect.NewRequest(&authv2.RoleRequest{Project: project, User: user}))
+	res, err := a.svc.Role(ctx, connect.NewRequest(&authv1.RoleRequest{Project: project, User: user}))
 	if err != nil {
 		return RoleNone, unwire(err)
 	}

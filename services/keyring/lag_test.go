@@ -14,7 +14,7 @@ import (
 
 	"github.com/taubyte/tau/core/service"
 	"github.com/taubyte/tau/p2p/rpc"
-	keyringv2 "github.com/taubyte/tau/pkg/proto/gen/tau/keyring/v2"
+	keyringv1 "github.com/taubyte/tau/pkg/proto/gen/tau/keyring/v1"
 	"github.com/taubyte/tau/pkg/secrets/tdh"
 )
 
@@ -63,19 +63,19 @@ func TestAMemberThatLagsReadsAKeyJustStoredFromTheLeader(t *testing.T) {
 	stored := storeKey(t, leader, k, ring, bytes.Repeat([]byte{1}, 32))
 	lag := c.lagging(behind{leader: leader.host.ID()})
 
-	got, err := lag.Client().Key(ctx, connect.NewRequest(&keyringv2.KeyRequest{Ref: k, Version: 1}))
+	got, err := lag.Client().Key(ctx, connect.NewRequest(&keyringv1.KeyRequest{Ref: k, Version: 1}))
 	require.NoError(t, err, "a member that had not applied a key yet said it was not there")
 	assert.Equal(t, stored.GetNewest().GetR(), got.Msg.GetR())
 
 	// A read another node already sent goes no further.
-	sent := connect.NewRequest(&keyringv2.KeyRequest{Ref: k, Version: 1})
+	sent := connect.NewRequest(&keyringv1.KeyRequest{Ref: k, Version: 1})
 	sent.Header().Set(sentHeader, "1")
 	_, err = lag.Client().Key(ctx, sent)
 	assert.Equal(t, connect.CodeNotFound, connect.CodeOf(err))
 
 	// What the leader does not hold either is not there, and the leader reads
 	// behind a barrier before saying so.
-	_, err = lag.Client().Key(ctx, connect.NewRequest(&keyringv2.KeyRequest{Ref: ref("absent")}))
+	_, err = lag.Client().Key(ctx, connect.NewRequest(&keyringv1.KeyRequest{Ref: ref("absent")}))
 	assert.Equal(t, connect.CodeNotFound, connect.CodeOf(err))
 	_, err = leader.read(ctx, ref("absent"), 0, false)
 	require.ErrorIs(t, err, ErrNotFound)

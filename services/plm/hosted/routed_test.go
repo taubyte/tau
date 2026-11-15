@@ -8,7 +8,7 @@ import (
 	"connectrpc.com/connect"
 	"github.com/stretchr/testify/require"
 
-	plmv2 "github.com/taubyte/tau/pkg/proto/gen/tau/plm/v2"
+	plmv1 "github.com/taubyte/tau/pkg/proto/gen/tau/plm/v1"
 )
 
 // answering is a job API that answers every call with err, having emitted what it
@@ -24,9 +24,9 @@ func (a *answering) Enqueue(context.Context, string, string, string) (string, er
 	return "job", a.err
 }
 
-func (a *answering) Get(context.Context, string) (*plmv2.Job, error) {
+func (a *answering) Get(context.Context, string) (*plmv1.Job, error) {
 	a.asked++
-	return &plmv2.Job{Id: "job"}, a.err
+	return &plmv1.Job{Id: "job"}, a.err
 }
 
 func (a *answering) List(_ context.Context, _ string, emit func(string) error) error {
@@ -40,13 +40,13 @@ func (a *answering) List(_ context.Context, _ string, emit func(string) error) e
 func (a *answering) Cancel(context.Context, string) error { a.asked++; return a.err }
 func (a *answering) Retry(context.Context, string) error  { a.asked++; return a.err }
 
-func (a *answering) Follow(_ context.Context, _ string, _ int32, from int64, _ func(*plmv2.Job_Event) error) (int64, error) {
+func (a *answering) Follow(_ context.Context, _ string, _ int32, from int64, _ func(*plmv1.Job_Event) error) (int64, error) {
 	a.asked++
 	a.at = from
 	return from + 10, a.err
 }
 
-func (a *answering) Snapshot(ctx context.Context, job string, attempt int32, from int64, emit func(*plmv2.Job_Event) error) (int64, error) {
+func (a *answering) Snapshot(ctx context.Context, job string, attempt int32, from int64, emit func(*plmv1.Job_Event) error) (int64, error) {
 	return a.Follow(ctx, job, attempt, from, emit)
 }
 

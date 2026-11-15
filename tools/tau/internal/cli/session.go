@@ -20,7 +20,7 @@ import (
 	"connectrpc.com/connect"
 	"github.com/spf13/cobra"
 
-	authv2 "github.com/taubyte/tau/pkg/proto/gen/tau/auth/v2"
+	authv1 "github.com/taubyte/tau/pkg/proto/gen/tau/auth/v1"
 	"github.com/taubyte/tau/tools/tau/internal/api"
 	"github.com/taubyte/tau/tools/tau/internal/config"
 )
@@ -89,7 +89,7 @@ func profileSaver(env Env, cfg *config.Config, name, start string) func(token st
 // keep stores sess as profile name's token, and the forge credential the
 // sign-in obtained. A new sign-in may be another user, so the forge
 // credentials of the last one go.
-func keep(cfg *config.Config, name string, sess *authv2.Session, f *authv2.ForgeToken, use bool) error {
+func keep(cfg *config.Config, name string, sess *authv1.Session, f *authv1.ForgeToken, use bool) error {
 	p := cfg.Profiles[name]
 	p.Token, p.Expires, p.Refresh = sess.GetAccessToken(), sess.GetAccessExpiresUnix(), sess.GetRefreshToken()
 	p.Forges = nil
@@ -132,18 +132,18 @@ type signIn struct {
 	cmd      *cobra.Command
 	env      Env
 	sessions interface {
-		Authorize(context.Context, *connect.Request[authv2.AuthorizeRequest]) (*connect.Response[authv2.AuthorizeResponse], error)
-		Exchange(context.Context, *connect.Request[authv2.ExchangeRequest]) (*connect.Response[authv2.SignedIn], error)
-		DeviceStart(context.Context, *connect.Request[authv2.DeviceStartRequest]) (*connect.Response[authv2.DeviceStartResponse], error)
-		DevicePoll(context.Context, *connect.Request[authv2.DevicePollRequest]) (*connect.Response[authv2.DevicePollResponse], error)
-		Pasted(context.Context, *connect.Request[authv2.PastedRequest]) (*connect.Response[authv2.SignedIn], error)
+		Authorize(context.Context, *connect.Request[authv1.AuthorizeRequest]) (*connect.Response[authv1.AuthorizeResponse], error)
+		Exchange(context.Context, *connect.Request[authv1.ExchangeRequest]) (*connect.Response[authv1.SignedIn], error)
+		DeviceStart(context.Context, *connect.Request[authv1.DeviceStartRequest]) (*connect.Response[authv1.DeviceStartResponse], error)
+		DevicePoll(context.Context, *connect.Request[authv1.DevicePollRequest]) (*connect.Response[authv1.DevicePollResponse], error)
+		Pasted(context.Context, *connect.Request[authv1.PastedRequest]) (*connect.Response[authv1.SignedIn], error)
 	}
 	// username is the account a sign-in is to; a connection names none.
 	username string
 }
 
 // browser signs in through provider with a loopback redirect (RFC 8252).
-func (s signIn) browser(provider string) (*authv2.SignedIn, error) {
+func (s signIn) browser(provider string) (*authv1.SignedIn, error) {
 	ctx, cancel := context.WithTimeout(s.cmd.Context(), flagDuration(s.cmd, "timeout"))
 	defer cancel()
 	l, err := net.Listen("tcp", "127.0.0.1:0")
@@ -159,7 +159,7 @@ func (s signIn) browser(provider string) (*authv2.SignedIn, error) {
 	}
 	verifier := base64.RawURLEncoding.EncodeToString(b)
 	sum := sha256.Sum256([]byte(verifier))
-	az, err := s.sessions.Authorize(ctx, connect.NewRequest(&authv2.AuthorizeRequest{
+	az, err := s.sessions.Authorize(ctx, connect.NewRequest(&authv1.AuthorizeRequest{
 		Provider: provider, RedirectUri: redirect, BindingChallenge: base64.RawURLEncoding.EncodeToString(sum[:]), Username: s.username,
 	}))
 	if err != nil {
@@ -202,7 +202,7 @@ func (s signIn) browser(provider string) (*authv2.SignedIn, error) {
 	case cb.state != az.Msg.GetState():
 		return nil, errors.New("the sign-in came back for another request; try again")
 	}
-	in, err := s.sessions.Exchange(ctx, connect.NewRequest(&authv2.ExchangeRequest{State: cb.state, Code: cb.code, BindingVerifier: verifier}))
+	in, err := s.sessions.Exchange(ctx, connect.NewRequest(&authv1.ExchangeRequest{State: cb.state, Code: cb.code, BindingVerifier: verifier}))
 	if err != nil {
 		return nil, err
 	}
@@ -210,10 +210,10 @@ func (s signIn) browser(provider string) (*authv2.SignedIn, error) {
 }
 
 // device signs in with the device flow (RFC 8628).
-func (s signIn) device(provider string) (*authv2.SignedIn, error) {
+func (s signIn) device(provider string) (*authv1.SignedIn, error) {
 	ctx, cancel := context.WithTimeout(s.cmd.Context(), flagDuration(s.cmd, "timeout"))
 	defer cancel()
-	start, err := s.sessions.DeviceStart(ctx, connect.NewRequest(&authv2.DeviceStartRequest{Provider: provider, Username: s.username}))
+	start, err := s.sessions.DeviceStart(ctx, connect.NewRequest(&authv1.DeviceStartRequest{Provider: provider, Username: s.username}))
 	if err != nil {
 		return nil, err
 	}
@@ -223,7 +223,7 @@ func (s signIn) device(provider string) (*authv2.SignedIn, error) {
 		s.env.Browse(d.GetVerificationUriComplete())
 	}
 	for {
-		poll, err := s.sessions.DevicePoll(ctx, connect.NewRequest(&authv2.DevicePollRequest{Provider: provider, DeviceCode: d.GetDeviceCode()}))
+		poll, err := s.sessions.DevicePoll(ctx, connect.NewRequest(&authv1.DevicePollRequest{Provider: provider, DeviceCode: d.GetDeviceCode()}))
 		if err != nil {
 			return nil, err
 		}
@@ -239,8 +239,8 @@ func (s signIn) device(provider string) (*authv2.SignedIn, error) {
 }
 
 // pasted signs in with a forge token the developer already holds.
-func (s signIn) pasted(provider, token string) (*authv2.SignedIn, error) {
-	in, err := s.sessions.Pasted(s.cmd.Context(), connect.NewRequest(&authv2.PastedRequest{Provider: provider, Token: token, Username: s.username}))
+func (s signIn) pasted(provider, token string) (*authv1.SignedIn, error) {
+	in, err := s.sessions.Pasted(s.cmd.Context(), connect.NewRequest(&authv1.PastedRequest{Provider: provider, Token: token, Username: s.username}))
 	if err != nil {
 		return nil, err
 	}
@@ -261,7 +261,7 @@ func forgeTokenFlag(cmd *cobra.Command, env Env, host string) (string, bool, err
 }
 
 // through runs the flow cmd's flags name for provider.
-func (s signIn) through(provider string, p *authv2.Provider) (*authv2.SignedIn, error) {
+func (s signIn) through(provider string, p *authv1.Provider) (*authv1.SignedIn, error) {
 	tok, pasted, err := forgeTokenFlag(s.cmd, s.env, provider)
 	switch {
 	case err != nil:
@@ -284,7 +284,7 @@ func (s signIn) through(provider string, p *authv2.Provider) (*authv2.SignedIn, 
 	return s.browser(provider)
 }
 
-func providerNamed(ps []*authv2.Provider, id string) *authv2.Provider {
+func providerNamed(ps []*authv1.Provider, id string) *authv1.Provider {
 	for _, p := range ps {
 		if p.GetId() == id {
 			return p
@@ -300,7 +300,7 @@ func addFlowFlags(cmd *cobra.Command) {
 	cmd.Flags().Duration("timeout", 5*time.Minute, "how long to wait for a browser or device sign-in")
 }
 
-func signedInText(env Env, cloud string, in *authv2.SignedIn) string {
+func signedInText(env Env, cloud string, in *authv1.SignedIn) string {
 	t := theme(env)
 	var b strings.Builder
 	b.WriteString(t.Done(fmt.Sprintf("signed in to %s as %s", cloud, in.GetSession().GetUser().GetName())))
@@ -316,10 +316,10 @@ type sessionJSON struct {
 	ID         string             `json:"id,omitempty"`
 	User       string             `json:"user"`
 	Role       string             `json:"role,omitempty"`
-	Connection *authv2.Connection `json:"connection,omitempty"`
+	Connection *authv1.Connection `json:"connection,omitempty"`
 }
 
-func sessionOut(name, cloud string, in *authv2.SignedIn) sessionJSON {
+func sessionOut(name, cloud string, in *authv1.SignedIn) sessionJSON {
 	u := in.GetSession().GetUser()
 	return sessionJSON{Profile: name, Cloud: cloud, ID: u.GetId(), User: u.GetName(), Role: roleName(u.GetRole()), Connection: in.GetConnection()}
 }
@@ -372,24 +372,24 @@ func loginCommand(env Env) *cobra.Command {
 			if tok, ok, err := apiTokenFlag(cmd, env); err != nil {
 				return err
 			} else if ok {
-				who, err := anon.Anonymous().Whoami(cmd.Context(), bearerReq(&authv2.WhoamiRequest{}, tok))
+				who, err := anon.Anonymous().Whoami(cmd.Context(), bearerReq(&authv1.WhoamiRequest{}, tok))
 				if err != nil {
 					return err
 				}
-				if err := keep(cfg, name, &authv2.Session{AccessToken: tok}, nil, flagBool(cmd, "use")); err != nil {
+				if err := keep(cfg, name, &authv1.Session{AccessToken: tok}, nil, flagBool(cmd, "use")); err != nil {
 					return err
 				}
-				in := &authv2.SignedIn{Session: &authv2.Session{User: who.Msg}}
+				in := &authv1.SignedIn{Session: &authv1.Session{User: who.Msg}}
 				return emit(cmd, env, sessionOut(name, p.Cloud, in), signedInText(env, p.Cloud, in))
 			}
 
 			s := signIn{cmd: cmd, env: env, sessions: anon.Anonymous()}
-			var in *authv2.SignedIn
+			var in *authv1.SignedIn
 			provider := flagString(cmd, "sso")
 			user := flagString(cmd, "name")
 			switch {
 			case provider != "":
-				ps, err := anon.Anonymous().Providers(cmd.Context(), connect.NewRequest(&authv2.ProvidersRequest{}))
+				ps, err := anon.Anonymous().Providers(cmd.Context(), connect.NewRequest(&authv1.ProvidersRequest{}))
 				if err != nil {
 					return err
 				}
@@ -404,7 +404,7 @@ func loginCommand(env Env) *cobra.Command {
 					return err
 				}
 			case prompting(cmd, env):
-				ps, err := anon.Anonymous().Providers(cmd.Context(), connect.NewRequest(&authv2.ProvidersRequest{}))
+				ps, err := anon.Anonymous().Providers(cmd.Context(), connect.NewRequest(&authv1.ProvidersRequest{}))
 				if err != nil {
 					return err
 				}
@@ -472,7 +472,7 @@ func signupCommand(env Env) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			in, err := anon.Anonymous().SignUp(cmd.Context(), connect.NewRequest(&authv2.SignUpRequest{
+			in, err := anon.Anonymous().SignUp(cmd.Context(), connect.NewRequest(&authv1.SignUpRequest{
 				Username: user, Password: pw, Email: flagString(cmd, "email"), Invite: flagString(cmd, "invite"),
 			}))
 			if err != nil {
@@ -509,7 +509,7 @@ func bearerReq[T any](msg *T, token string) *connect.Request[T] {
 	return r
 }
 
-func passwordLogin(cmd *cobra.Command, env Env, anon *api.Client, user string) (*authv2.SignedIn, error) {
+func passwordLogin(cmd *cobra.Command, env Env, anon *api.Client, user string) (*authv1.SignedIn, error) {
 	var err error
 	if user == "" {
 		if user, err = need(cmd, env, "name", "User", nil); err != nil {
@@ -520,7 +520,7 @@ func passwordLogin(cmd *cobra.Command, env Env, anon *api.Client, user string) (
 	if err != nil {
 		return nil, err
 	}
-	in, err := anon.Anonymous().Login(cmd.Context(), connect.NewRequest(&authv2.LoginRequest{Name: user, Password: pw}))
+	in, err := anon.Anonymous().Login(cmd.Context(), connect.NewRequest(&authv1.LoginRequest{Name: user, Password: pw}))
 	if err != nil {
 		return nil, err
 	}
@@ -577,7 +577,7 @@ func logoutCommand(env Env) *cobra.Command {
 			// cannot be reached must not keep a developer signed in here.
 			if p.Token != "" {
 				if cl, err := api.New(doors(p), api.Static(p.Token), env.HTTP); err == nil {
-					if _, err := cl.Sessions().Logout(cmd.Context(), connect.NewRequest(&authv2.LogoutRequest{RefreshToken: p.Refresh})); err != nil {
+					if _, err := cl.Sessions().Logout(cmd.Context(), connect.NewRequest(&authv1.LogoutRequest{RefreshToken: p.Refresh})); err != nil {
 						fmt.Fprintf(env.Stderr, "warning: the cloud did not take the sign-out: %v\n", err)
 					}
 				}
@@ -602,18 +602,18 @@ func whoamiCommand(env Env) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			who, err := cl.Sessions().Whoami(cmd.Context(), connect.NewRequest(&authv2.WhoamiRequest{}))
+			who, err := cl.Sessions().Whoami(cmd.Context(), connect.NewRequest(&authv1.WhoamiRequest{}))
 			if err != nil {
 				return err
 			}
 			t := theme(env)
 			text := fmt.Sprintf("%s %s on %s\n", t.Title.Render(who.Msg.GetName()), t.Muted.Render("("+roleName(who.Msg.GetRole())+")"), p.Cloud)
-			return emit(cmd, env, sessionOut(name, p.Cloud, &authv2.SignedIn{Session: &authv2.Session{User: who.Msg}}), text)
+			return emit(cmd, env, sessionOut(name, p.Cloud, &authv1.SignedIn{Session: &authv1.Session{User: who.Msg}}), text)
 		},
 	}
 }
 
-func connectionText(env Env, c *authv2.Connection) string {
+func connectionText(env Env, c *authv1.Connection) string {
 	t := theme(env)
 	exp := "no expiry"
 	if c.GetExpiresUnix() != 0 {
@@ -641,12 +641,12 @@ func forgeCommand(env Env) *cobra.Command {
 				return err
 			}
 			host := args[0]
-			ps, err := cl.Sessions().Providers(cmd.Context(), connect.NewRequest(&authv2.ProvidersRequest{}))
+			ps, err := cl.Sessions().Providers(cmd.Context(), connect.NewRequest(&authv1.ProvidersRequest{}))
 			if err != nil {
 				return err
 			}
 			pr := providerNamed(ps.Msg.GetProviders(), host)
-			if pr == nil || pr.GetKind() != authv2.ProviderKind_PROVIDER_KIND_FORGE {
+			if pr == nil || pr.GetKind() != authv1.ProviderKind_PROVIDER_KIND_FORGE {
 				return fmt.Errorf("this cloud serves no forge %q", host)
 			}
 			s := signIn{cmd: cmd, env: env, sessions: cl.Sessions()}

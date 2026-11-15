@@ -7,11 +7,11 @@ import (
 
 	"github.com/taubyte/tau/p2p/rpc"
 	"github.com/taubyte/tau/pkg/proto/codec"
-	authv2 "github.com/taubyte/tau/pkg/proto/gen/tau/auth/v2"
-	"github.com/taubyte/tau/pkg/proto/gen/tau/auth/v2/authv2connect"
+	authv1 "github.com/taubyte/tau/pkg/proto/gen/tau/auth/v1"
+	"github.com/taubyte/tau/pkg/proto/gen/tau/auth/v1/authv1connect"
 )
 
-// IdentityClient asks auth who a caller is, against tau.auth.v2's
+// IdentityClient asks auth who a caller is, against tau.auth.v1's
 // IdentityService.
 type IdentityClient struct {
 	pool *Pool
@@ -30,7 +30,7 @@ func Identities(p *Pool) (*IdentityClient, error) {
 func (c *IdentityClient) Caller(ctx context.Context, token string) (string, error) {
 	var user string
 	err := c.pool.Do(ctx, func(client *rpc.Client) error {
-		resp, err := authv2connect.NewIdentityServiceClient(client.HTTP(), client.URL(), codec.Option()).Verify(ctx, connect.NewRequest(&authv2.VerifyRequest{Token: token}))
+		resp, err := authv1connect.NewIdentityServiceClient(client.HTTP(), client.URL(), codec.Option()).Verify(ctx, connect.NewRequest(&authv1.VerifyRequest{Token: token}))
 		if err != nil {
 			return err
 		}

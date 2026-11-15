@@ -12,18 +12,18 @@ import (
 	"connectrpc.com/connect"
 	"github.com/stretchr/testify/require"
 
-	authv2 "github.com/taubyte/tau/pkg/proto/gen/tau/auth/v2"
-	"github.com/taubyte/tau/pkg/proto/gen/tau/auth/v2/authv2connect"
+	authv1 "github.com/taubyte/tau/pkg/proto/gen/tau/auth/v1"
+	"github.com/taubyte/tau/pkg/proto/gen/tau/auth/v1/authv1connect"
 )
 
 type fakeSessions struct {
-	authv2connect.UnimplementedSessionServiceHandler
-	refreshed []*authv2.RefreshRequest
+	authv1connect.UnimplementedSessionServiceHandler
+	refreshed []*authv1.RefreshRequest
 	refuse    bool
 	broken    bool
 }
 
-func (f *fakeSessions) Refresh(_ context.Context, req *connect.Request[authv2.RefreshRequest]) (*connect.Response[authv2.SignedIn], error) {
+func (f *fakeSessions) Refresh(_ context.Context, req *connect.Request[authv1.RefreshRequest]) (*connect.Response[authv1.SignedIn], error) {
 	f.refreshed = append(f.refreshed, req.Msg)
 	switch {
 	case f.refuse:
@@ -31,7 +31,7 @@ func (f *fakeSessions) Refresh(_ context.Context, req *connect.Request[authv2.Re
 	case f.broken:
 		return nil, connect.NewError(connect.CodeUnavailable, errors.New("down"))
 	}
-	return connect.NewResponse(&authv2.SignedIn{Session: &authv2.Session{AccessToken: "fresh", AccessExpiresUnix: 2000, RefreshToken: "taur_2"}}), nil
+	return connect.NewResponse(&authv1.SignedIn{Session: &authv1.Session{AccessToken: "fresh", AccessExpiresUnix: 2000, RefreshToken: "taur_2"}}), nil
 }
 
 // jwt is a token shaped like a tau access token, signed by nothing.
@@ -43,7 +43,7 @@ func jwt(sid string, iat int64) string {
 func TestRefreshingRenewsBeforeUse(t *testing.T) {
 	f := &fakeSessions{}
 	mux := http.NewServeMux()
-	mux.Handle(authv2connect.NewSessionServiceHandler(f))
+	mux.Handle(authv1connect.NewSessionServiceHandler(f))
 	mux.HandleFunc("GET /job/{jid}", func(w http.ResponseWriter, r *http.Request) {
 		w.Write([]byte(`{"id":"j"}`))
 	})

@@ -15,8 +15,8 @@ import (
 	"github.com/taubyte/tau/p2p/peer"
 	"github.com/taubyte/tau/p2p/rpc"
 	"github.com/taubyte/tau/pkg/proto/codec"
-	cachev2 "github.com/taubyte/tau/pkg/proto/gen/tau/cache/v2"
-	"github.com/taubyte/tau/pkg/proto/gen/tau/cache/v2/cachev2connect"
+	cachev1 "github.com/taubyte/tau/pkg/proto/gen/tau/cache/v1"
+	"github.com/taubyte/tau/pkg/proto/gen/tau/cache/v1/cachev1connect"
 )
 
 // Copies are the replicated caches one service holds on a node. It answers the
@@ -27,7 +27,7 @@ type Copies struct {
 	caches map[string]*Replicated
 }
 
-var _ cachev2connect.CacheSyncServiceHandler = (*Copies)(nil)
+var _ cachev1connect.CacheSyncServiceHandler = (*Copies)(nil)
 
 func NewCopies() *Copies { return &Copies{caches: map[string]*Replicated{}} }
 
@@ -54,7 +54,7 @@ func (cs *Copies) held(name string) (*Replicated, bool) {
 
 // Receive applies a write another node published to its cache, when this node
 // holds it.
-func (cs *Copies) Receive(w *cachev2.Write) {
+func (cs *Copies) Receive(w *cachev1.Write) {
 	if c, ok := cs.held(w.GetCache()); ok {
 		c.Apply(w)
 	}
@@ -62,7 +62,7 @@ func (cs *Copies) Receive(w *cachev2.Write) {
 
 var errNotHeld = errors.New("cache: this node holds no copy of that cache")
 
-func (cs *Copies) Copy(_ context.Context, req *connect.Request[cachev2.CopyRequest], stream *connect.ServerStream[cachev2.Write]) error {
+func (cs *Copies) Copy(_ context.Context, req *connect.Request[cachev1.CopyRequest], stream *connect.ServerStream[cachev1.Write]) error {
 	c, ok := cs.held(req.Msg.GetCache())
 	if !ok {
 		return connect.NewError(connect.CodeNotFound, errNotHeld)
@@ -98,7 +98,7 @@ func Linked(ctx context.Context, node peer.Node, p protocol.ID, find service.Fin
 		if msg.ReceivedFrom == node.ID() {
 			return
 		}
-		w := new(cachev2.Write)
+		w := new(cachev1.Write)
 		if codec.Decode(msg.GetData(), w) == nil {
 			copies.Receive(w)
 		}
@@ -109,7 +109,7 @@ func Linked(ctx context.Context, node peer.Node, p protocol.ID, find service.Fin
 	return l, nil
 }
 
-func (l *Pubsub) Publish(ctx context.Context, w *cachev2.Write) error {
+func (l *Pubsub) Publish(ctx context.Context, w *cachev1.Write) error {
 	b, err := w.MarshalVT()
 	if err != nil {
 		return err
@@ -120,9 +120,9 @@ func (l *Pubsub) Publish(ctx context.Context, w *cachev2.Write) error {
 // Pull is what every other node serving the protocol holds of cache. A node that
 // does not answer, or holds no copy, is left to the next resync; it is an error
 // only when nodes were found and none answered.
-func (l *Pubsub) Pull(ctx context.Context, cache string) ([]*cachev2.Write, error) {
+func (l *Pubsub) Pull(ctx context.Context, cache string) ([]*cachev1.Write, error) {
 	var (
-		out      []*cachev2.Write
+		out      []*cachev1.Write
 		failed   []error
 		answered bool
 	)
@@ -147,18 +147,18 @@ func (l *Pubsub) Pull(ctx context.Context, cache string) ([]*cachev2.Write, erro
 	return out, nil
 }
 
-func (l *Pubsub) pull(ctx context.Context, id libp2ppeer.ID, cache string) ([]*cachev2.Write, error) {
+func (l *Pubsub) pull(ctx context.Context, id libp2ppeer.ID, cache string) ([]*cachev1.Write, error) {
 	conn, err := rpc.NewClient(l.node.Host(), id, l.protocol)
 	if err != nil {
 		return nil, err
 	}
 	defer conn.Close()
-	stream, err := cachev2connect.NewCacheSyncServiceClient(conn.HTTP(), conn.URL(), codec.Option()).Copy(ctx, connect.NewRequest(&cachev2.CopyRequest{Cache: cache}))
+	stream, err := cachev1connect.NewCacheSyncServiceClient(conn.HTTP(), conn.URL(), codec.Option()).Copy(ctx, connect.NewRequest(&cachev1.CopyRequest{Cache: cache}))
 	if err != nil {
 		return nil, err
 	}
 	defer stream.Close()
-	var out []*cachev2.Write
+	var out []*cachev1.Write
 	for stream.Receive() {
 		out = append(out, stream.Msg())
 	}

@@ -10,7 +10,7 @@ import (
 	"time"
 
 	"github.com/taubyte/tau/pkg/git/repokey"
-	authv2 "github.com/taubyte/tau/pkg/proto/gen/tau/auth/v2"
+	authv1 "github.com/taubyte/tau/pkg/proto/gen/tau/auth/v1"
 )
 
 // The project table: which project id belongs to which repositories, written when a
@@ -105,7 +105,7 @@ func spelling(key string) string { return strings.Trim(strings.TrimSpace(key), "
 
 // spelt is a row's repository as linked, or the normalised form for a row
 // written without one.
-func spelt(row *authv2.ProjectClaimRow, normalised string) string {
+func spelt(row *authv1.ProjectClaimRow, normalised string) string {
 	if row.Repo != "" {
 		return row.Repo
 	}
@@ -193,23 +193,23 @@ func (t *Table) LinkProject(ctx context.Context, l Link) (ProjectRecord, error) 
 	// The claim first, so the repository rows are valid the moment they land.
 	write := t.putOnce
 	if l.Replace {
-		write = func(ctx context.Context, key string, row *authv2.ProjectClaimRow) error { return t.put(ctx, key, row) }
+		write = func(ctx context.Context, key string, row *authv1.ProjectClaimRow) error { return t.put(ctx, key, row) }
 	}
-	if err := write(ctx, claimKey(l.Project, config), &authv2.ProjectClaimRow{At: at, Claimant: claimant, Repo: configSpelt}); err != nil {
+	if err := write(ctx, claimKey(l.Project, config), &authv1.ProjectClaimRow{At: at, Claimant: claimant, Repo: configSpelt}); err != nil {
 		return ProjectRecord{}, err
 	}
-	if err := write(ctx, repoKey(config, l.Project), &authv2.ProjectClaimRow{At: at, Config: config, Repo: configSpelt}); err != nil {
+	if err := write(ctx, repoKey(config, l.Project), &authv1.ProjectClaimRow{At: at, Config: config, Repo: configSpelt}); err != nil {
 		return ProjectRecord{}, err
 	}
 	for _, c := range code {
-		if err := write(ctx, codeKey(l.Project, config, c), &authv2.ProjectClaimRow{At: at, Repo: codeSpelt[c]}); err != nil {
+		if err := write(ctx, codeKey(l.Project, config, c), &authv1.ProjectClaimRow{At: at, Repo: codeSpelt[c]}); err != nil {
 			return ProjectRecord{}, err
 		}
-		if err := write(ctx, repoKey(c, l.Project), &authv2.ProjectClaimRow{At: at, Config: config, Repo: codeSpelt[c]}); err != nil {
+		if err := write(ctx, repoKey(c, l.Project), &authv1.ProjectClaimRow{At: at, Config: config, Repo: codeSpelt[c]}); err != nil {
 			return ProjectRecord{}, err
 		}
 	}
-	if err := write(ctx, mineKey(claimant, l.Project), &authv2.ProjectClaimRow{At: at, Config: config}); err != nil {
+	if err := write(ctx, mineKey(claimant, l.Project), &authv1.ProjectClaimRow{At: at, Config: config}); err != nil {
 		return ProjectRecord{}, err
 	}
 
@@ -290,7 +290,7 @@ func (t *Table) tombstone(ctx context.Context, key string) error {
 
 // putOnce writes a row that is absent and leaves one that is present: every
 // row here is a fact about a moment, and rewriting it would move the moment.
-func (t *Table) putOnce(ctx context.Context, key string, row *authv2.ProjectClaimRow) error {
+func (t *Table) putOnce(ctx context.Context, key string, row *authv1.ProjectClaimRow) error {
 	v, found, err := t.store.Get(ctx, key)
 	if err != nil {
 		return fmt.Errorf("auth: reading %s: %w", key, err)
@@ -388,8 +388,8 @@ func (t *Table) owner(ctx context.Context, id string) (ProjectRecord, bool, erro
 }
 
 // row reads one record; see read for what reads as absent.
-func (t *Table) row(ctx context.Context, key string) (*authv2.ProjectClaimRow, bool, error) {
-	row := new(authv2.ProjectClaimRow)
+func (t *Table) row(ctx context.Context, key string) (*authv1.ProjectClaimRow, bool, error) {
+	row := new(authv1.ProjectClaimRow)
 	found, err := t.read(ctx, key, row)
 	return row, found, err
 }
@@ -423,7 +423,7 @@ func (t *Table) repository(ctx context.Context, repository string) (RepositoryRe
 
 	type candidate struct {
 		project string
-		row     *authv2.ProjectClaimRow
+		row     *authv1.ProjectClaimRow
 	}
 	var candidates []candidate
 	for _, key := range keys {

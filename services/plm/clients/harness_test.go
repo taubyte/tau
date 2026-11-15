@@ -10,7 +10,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/taubyte/tau/p2p/rpc"
-	"github.com/taubyte/tau/pkg/proto/gen/tau/auth/v2/authv2connect"
+	"github.com/taubyte/tau/pkg/proto/gen/tau/auth/v1/authv1connect"
 )
 
 // The fixture is mocknet only; discovery.Static supplies the peers.
@@ -36,7 +36,7 @@ func serveAuth(t testing.TB, mn mocknet.Mocknet) host.Host {
 	t.Helper()
 	h := newHost(t, mn)
 	mux := http.NewServeMux()
-	mux.Handle(authv2connect.NewIdentityServiceHandler(fakeIdentity{}))
+	mux.Handle(authv1connect.NewIdentityServiceHandler(fakeIdentity{}))
 	serve(t, h, AuthProtocol, mux)
 	return h
 }

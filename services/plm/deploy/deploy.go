@@ -1,5 +1,5 @@
 // Package deploy is what a push to a project's configuration repository does, and
-// the only writer of the register: a deploy is a commit that arrived through
+// the only writer of manifests: a deploy is a commit that arrived through
 // plm's ingress, was authorized, and became a watched job.
 //
 // The pushed branch picks the deployments through the project's environment
@@ -21,9 +21,9 @@ import (
 
 	"github.com/spf13/afero"
 
-	"github.com/taubyte/tau/pkg/register"
 	"github.com/taubyte/tau/pkg/specs"
 	schema "github.com/taubyte/tau/pkg/tcc/taubyte/v2/schema"
+	"github.com/taubyte/tau/services/manifests"
 	"github.com/taubyte/tau/services/plm/run"
 )
 
@@ -42,9 +42,9 @@ var (
 	// ErrNoDeployment is a branch no deployment claims.
 	ErrNoDeployment = errors.New("deploy: no deployment is fed by that branch")
 
-	ErrNoRegister = errors.New("deploy: nowhere to publish to")
-	ErrNoCheckout = errors.New("deploy: no way to read a repository")
-	ErrNoProjects = errors.New("deploy: no way to tell a configuration repository from a code one")
+	ErrNoManifests = errors.New("deploy: nowhere to publish to")
+	ErrNoCheckout  = errors.New("deploy: no way to read a repository")
+	ErrNoProjects  = errors.New("deploy: no way to tell a configuration repository from a code one")
 	// ErrNotClaimed is a configuration whose project.yaml names an id this repository
 	// has not claimed in auth's project table; a copied config would
 	// otherwise move another project's pointers.
@@ -88,11 +88,11 @@ type Builder interface {
 	Build(ctx context.Context, w run.Work, out run.Output) error
 }
 
-// Register is the slice of the register a deploy writes.
-type Register interface {
-	Resolve(ctx context.Context, project, environment string) (register.Pointer, error)
-	Manifest(ctx context.Context, project, environment string) (register.Manifest, register.ObjectID, error)
-	Publish(ctx context.Context, p register.Publication) (register.ObjectID, error)
+// Manifests is the slice of manifests a deploy writes.
+type Manifests interface {
+	Resolve(ctx context.Context, project, environment string) (manifests.Pointer, error)
+	Manifest(ctx context.Context, project, environment string) (manifests.Manifest, manifests.ObjectID, error)
+	Publish(ctx context.Context, p manifests.Publication) (manifests.ObjectID, error)
 }
 
 // Deploy is a run.Builder.
@@ -100,8 +100,8 @@ type Deploy struct {
 	projects Projects
 	checkout Checkout
 
-	// register is looked up per run: a register can go away between builds.
-	register func(context.Context) (Register, error)
+	// manifests is looked up per run: a manifests node can go away between builds.
+	manifests func(context.Context) (Manifests, error)
 
 	// builder runs a push to a code repository, when this node was given one.
 	builder Builder
@@ -132,8 +132,8 @@ func New(opts ...Option) (*Deploy, error) {
 		return nil, ErrNoProjects
 	case o.checkout == nil:
 		return nil, ErrNoCheckout
-	case o.register == nil:
-		return nil, ErrNoRegister
+	case o.manifests == nil:
+		return nil, ErrNoManifests
 	}
 
 	regions := o.regions
@@ -144,7 +144,7 @@ func New(opts ...Option) (*Deploy, error) {
 	return &Deploy{
 		projects:  o.projects,
 		checkout:  o.checkout,
-		register:  o.register,
+		manifests: o.manifests,
 		builder:   o.builder,
 		cloudFqdn: o.cloudFqdn,
 		regions:   regions,
@@ -239,7 +239,7 @@ func (d *Deploy) Run(ctx context.Context, w run.Work, out run.Output) error {
 		}
 	}
 
-	r, err := d.register(ctx)
+	r, err := d.manifests(ctx)
 	if err != nil {
 		return err
 	}
@@ -289,8 +289,8 @@ func (d *Deploy) prove(ctx context.Context, projectID, fqdn string, proven map[s
 
 // put publishes one deployment. A compiled project is content-addressed, so an
 // unchanged one moves no pointer.
-func (d *Deploy) put(ctx context.Context, r Register, projectID, environment string,
-	compiled []byte, views []register.View, hosts []string) (register.ObjectID, uint64, bool, error) {
+func (d *Deploy) put(ctx context.Context, r Manifests, projectID, environment string,
+	compiled []byte, views []manifests.View, hosts []string) (manifests.ObjectID, uint64, bool, error) {
 
 	var revision uint64
 	current, err := r.Resolve(ctx, projectID, environment)
@@ -300,17 +300,17 @@ func (d *Deploy) put(ctx context.Context, r Register, projectID, environment str
 		if err != nil {
 			return "", 0, false, err
 		}
-		if current.Object == register.IDOf(compiled) && same {
+		if current.Object == manifests.IDOf(compiled) && same {
 			return current.Object, current.Revision, true, nil
 		}
 		revision = current.Revision + 1
-	case errors.Is(err, register.ErrNotPublished):
+	case errors.Is(err, manifests.ErrNotPublished):
 		revision = 1
 	default:
 		return "", 0, false, fmt.Errorf("deploy: reading what %s/%s runs: %w", projectID, environment, err)
 	}
 
-	id, err := r.Publish(ctx, register.Publication{
+	id, err := r.Publish(ctx, manifests.Publication{
 		Project:     projectID,
 		Environment: environment,
 		Revision:    revision,
@@ -404,7 +404,7 @@ func compileFor(fs afero.Fs, dir, branch, environment string) ([]byte, *specs.Pr
 // cut asks this cloud's Regions where a deployment runs and cuts it into one view
 // per served region. What cannot be cut is refused before anything publishes;
 // everything short of that goes to the build log.
-func (d *Deploy) cut(flat map[string]any, environment string, out run.Output) ([]register.View, error) {
+func (d *Deploy) cut(flat map[string]any, environment string, out run.Output) ([]manifests.View, error) {
 	views, findings, err := schema.Views(flat, schema.WithRegions(d.regions), schema.AuditIn(environment))
 	var refused []string
 	for _, f := range findings {
@@ -426,14 +426,14 @@ func (d *Deploy) cut(flat map[string]any, environment string, out run.Output) ([
 		regions = append(regions, region)
 	}
 	sort.Strings(regions)
-	cut := make([]register.View, 0, len(regions))
+	cut := make([]manifests.View, 0, len(regions))
 	for _, region := range regions {
 		v := views[region]
 		b, err := json.Marshal(v.Object)
 		if err != nil {
 			return nil, fmt.Errorf("deploy: %w", err)
 		}
-		cut = append(cut, register.View{Destination: region, Compiled: b})
+		cut = append(cut, manifests.View{Destination: region, Compiled: b})
 		if v.Empty() {
 			say(out, "%s in %s: nothing placed", environment, region)
 		} else {
@@ -445,10 +445,10 @@ func (d *Deploy) cut(flat map[string]any, environment string, out run.Output) ([
 
 // sameViews is whether the current manifest lists exactly these views, so an
 // unchanged push moves no pointer while a changed set of destinations does.
-func sameViews(ctx context.Context, r Register, projectID, environment string, views []register.View) (bool, error) {
+func sameViews(ctx context.Context, r Manifests, projectID, environment string, views []manifests.View) (bool, error) {
 	m, _, err := r.Manifest(ctx, projectID, environment)
 	switch {
-	case errors.Is(err, register.ErrNotPublished):
+	case errors.Is(err, manifests.ErrNotPublished):
 		return false, nil
 	case err != nil:
 		return false, fmt.Errorf("deploy: reading what %s/%s lists: %w", projectID, environment, err)
@@ -457,7 +457,7 @@ func sameViews(ctx context.Context, r Register, projectID, environment string, v
 		return false, nil
 	}
 	for _, v := range views {
-		if id, ok := m.Views[v.Destination]; !ok || id != register.IDOf(v.Compiled) {
+		if id, ok := m.Views[v.Destination]; !ok || id != manifests.IDOf(v.Compiled) {
 			return false, nil
 		}
 	}

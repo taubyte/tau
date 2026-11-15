@@ -12,7 +12,7 @@ import (
 	"github.com/libp2p/go-libp2p/core/peer"
 
 	"github.com/taubyte/tau/pkg/proto/codec"
-	keyringv2 "github.com/taubyte/tau/pkg/proto/gen/tau/keyring/v2"
+	keyringv1 "github.com/taubyte/tau/pkg/proto/gen/tau/keyring/v1"
 	"github.com/taubyte/tau/pkg/raft"
 	"github.com/taubyte/tau/pkg/secrets/tdh"
 )
@@ -97,7 +97,7 @@ var (
 )
 
 // validRef reports whether ref names one key and nothing else.
-func validRef(ref *keyringv2.KeyRef) error {
+func validRef(ref *keyringv1.KeyRef) error {
 	if !validSegment(ref.GetOwner()) || len(ref.GetName()) == 0 {
 		return ErrInvalidRef
 	}
@@ -113,22 +113,22 @@ func validSegment(s string) bool {
 	return s != "" && s != "." && s != ".." && !strings.Contains(s, "/")
 }
 
-func keyDir(ref *keyringv2.KeyRef) string {
+func keyDir(ref *keyringv1.KeyRef) string {
 	return keyPrefix + ref.GetOwner() + "/" + strings.Join(ref.GetName(), "/") + "/"
 }
 
-func versionPath(ref *keyringv2.KeyRef, version uint64) string {
+func versionPath(ref *keyringv1.KeyRef, version uint64) string {
 	return keyDir(ref) + fmt.Sprintf("%0*d", versionDigits, version)
 }
 
 // versions is every stored version of ref, oldest first.
-func versions(s Storage, ref *keyringv2.KeyRef) ([]*keyringv2.StoredKey, error) {
+func versions(s Storage, ref *keyringv1.KeyRef) ([]*keyringv1.StoredKey, error) {
 	dir := keyDir(ref)
 	paths, err := s.Keys(dir)
 	if err != nil {
 		return nil, err
 	}
-	out := make([]*keyringv2.StoredKey, 0, len(paths))
+	out := make([]*keyringv1.StoredKey, 0, len(paths))
 	for _, p := range paths {
 		rest := strings.TrimPrefix(p, dir)
 		if len(rest) != versionDigits || strings.Contains(rest, "/") {
@@ -143,7 +143,7 @@ func versions(s Storage, ref *keyringv2.KeyRef) ([]*keyringv2.StoredKey, error) 
 		}
 		out = append(out, k)
 	}
-	slices.SortFunc(out, func(a, b *keyringv2.StoredKey) int {
+	slices.SortFunc(out, func(a, b *keyringv1.StoredKey) int {
 		return cmpUint(a.GetVersion(), b.GetVersion())
 	})
 	return out, nil
@@ -159,7 +159,7 @@ func cmpUint(a, b uint64) int {
 	return 0
 }
 
-func storedKey(s Storage, path string) (*keyringv2.StoredKey, error) {
+func storedKey(s Storage, path string) (*keyringv1.StoredKey, error) {
 	raw, held, err := s.Get(path)
 	if err != nil {
 		return nil, err
@@ -167,7 +167,7 @@ func storedKey(s Storage, path string) (*keyringv2.StoredKey, error) {
 	if !held {
 		return nil, fmt.Errorf("%s: %w", path, ErrNotFound)
 	}
-	k := new(keyringv2.StoredKey)
+	k := new(keyringv1.StoredKey)
 	if err := codec.DecodeNonEmpty(raw, k); err != nil {
 		return nil, fmt.Errorf("%s: %w", path, err)
 	}
@@ -175,7 +175,7 @@ func storedKey(s Storage, path string) (*keyringv2.StoredKey, error) {
 }
 
 // version is one version of ref, the newest when version is 0.
-func version(s Storage, ref *keyringv2.KeyRef, v uint64) (*keyringv2.StoredKey, error) {
+func version(s Storage, ref *keyringv1.KeyRef, v uint64) (*keyringv1.StoredKey, error) {
 	if v != 0 {
 		return storedKey(s, versionPath(ref, v))
 	}
@@ -190,12 +190,12 @@ func version(s Storage, ref *keyringv2.KeyRef, v uint64) (*keyringv2.StoredKey, 
 }
 
 // rings is every ring the storage holds that is not retired, newest first.
-func rings(s Storage) ([]*keyringv2.StoredRing, error) {
+func rings(s Storage) ([]*keyringv1.StoredRing, error) {
 	paths, err := s.Keys(ringPrefix)
 	if err != nil {
 		return nil, err
 	}
-	out := make([]*keyringv2.StoredRing, 0, len(paths))
+	out := make([]*keyringv1.StoredRing, 0, len(paths))
 	for _, p := range paths {
 		r, err := ringAt(s, p)
 		if err != nil {
@@ -203,7 +203,7 @@ func rings(s Storage) ([]*keyringv2.StoredRing, error) {
 		}
 		out = append(out, r)
 	}
-	slices.SortFunc(out, func(a, b *keyringv2.StoredRing) int {
+	slices.SortFunc(out, func(a, b *keyringv1.StoredRing) int {
 		if c := cmpUint(b.GetEpoch(), a.GetEpoch()); c != 0 {
 			return c
 		}
@@ -212,11 +212,11 @@ func rings(s Storage) ([]*keyringv2.StoredRing, error) {
 	return out, nil
 }
 
-func ring(s Storage, id string) (*keyringv2.StoredRing, error) {
+func ring(s Storage, id string) (*keyringv1.StoredRing, error) {
 	return ringAt(s, ringPrefix+id)
 }
 
-func ringAt(s Storage, path string) (*keyringv2.StoredRing, error) {
+func ringAt(s Storage, path string) (*keyringv1.StoredRing, error) {
 	raw, held, err := s.Get(path)
 	if err != nil {
 		return nil, err
@@ -224,7 +224,7 @@ func ringAt(s Storage, path string) (*keyringv2.StoredRing, error) {
 	if !held {
 		return nil, fmt.Errorf("ring %s: %w", strings.TrimPrefix(path, ringPrefix), ErrNotFound)
 	}
-	r := new(keyringv2.StoredRing)
+	r := new(keyringv1.StoredRing)
 	if err := codec.DecodeNonEmpty(raw, r); err != nil {
 		return nil, fmt.Errorf("ring %s: %w", path, err)
 	}
@@ -246,7 +246,7 @@ func epoch(s Storage) (uint64, error) {
 	return strconv.ParseUint(string(raw), 10, 64)
 }
 
-func publicOf(r *keyringv2.StoredRing) (group.Element, error) {
+func publicOf(r *keyringv1.StoredRing) (group.Element, error) {
 	pub := tdh.Group.NewElement()
 	if err := pub.UnmarshalBinary(r.GetPublic()); err != nil {
 		return nil, fmt.Errorf("ring %s's public half: %w", r.GetId(), err)
@@ -254,7 +254,7 @@ func publicOf(r *keyringv2.StoredRing) (group.Element, error) {
 	return pub, nil
 }
 
-func verificationOf(r *keyringv2.StoredRing) ([]group.Element, error) {
+func verificationOf(r *keyringv1.StoredRing) ([]group.Element, error) {
 	out := make([]group.Element, len(r.GetVerification()))
 	for i, b := range r.GetVerification() {
 		e := tdh.Group.NewElement()

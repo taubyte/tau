@@ -10,8 +10,8 @@ import (
 
 	"github.com/taubyte/tau/pkg/certificate"
 	"github.com/taubyte/tau/pkg/invoke"
-	"github.com/taubyte/tau/pkg/register"
 	"github.com/taubyte/tau/pkg/specs"
+	"github.com/taubyte/tau/services/manifests"
 )
 
 // Every interface here is declared by the consumer and as narrow as the use.
@@ -19,7 +19,7 @@ import (
 // Hosts answers whose environment a name belongs to. It is one read, and it is
 // the first thing that happens to a request.
 //
-// Both *register.Register and a register client satisfy it, so a node running
+// Both *manifests.State and a manifests client satisfy it, so a node running
 // both wires them together with no network.
 type Hosts interface {
 	ResolveHost(ctx context.Context, fqdn string) (project, environment string, err error)
@@ -129,8 +129,8 @@ type Config struct {
 	MaxProjects int
 
 	// MaxHosts bounds the rate limiter's table of keys. Default 4096. Who owns a
-	// name is kept by the register reader the gateway resolves it through, until
-	// the register says it moved.
+	// name is kept by the manifests reader the gateway resolves it through, until
+	// manifests says it moved.
 	MaxHosts int
 
 	// Timeout bounds one request end to end. Default 30s.
@@ -183,7 +183,7 @@ type option func(*options) error
 type options struct {
 	hosts   Hosts
 	workers Workers
-	source  register.Registry
+	source  manifests.Source
 	buses   Buses
 	admits  Admits
 	now     func() time.Time
@@ -249,7 +249,7 @@ func withWorkers(w Workers) option {
 }
 
 // withSource is where compiled projects are read from. Required.
-func withSource(s register.Registry) option {
+func withSource(s manifests.Source) option {
 	return func(o *options) error {
 		if s == nil {
 			return ErrNoSource

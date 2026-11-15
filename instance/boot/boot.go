@@ -118,7 +118,7 @@ func (f File) withDefaults() (File, error) {
 	}
 
 	// THE REFUSAL IS HERE AND NOT AT THE HOST. libp2p will happily build a
-	// host with no key, and by the time anything notices, the register is
+	// host with no key, and by the time anything notices, manifests is
 	// answering strangers.
 	if (f.CA == "" || f.Certificate == "") && !f.Open {
 		return File{}, ErrNoCertificate

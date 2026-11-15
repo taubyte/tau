@@ -4,12 +4,12 @@ import (
 	"github.com/libp2p/go-libp2p/core/protocol"
 
 	"github.com/taubyte/tau/p2p/rpc"
-	"github.com/taubyte/tau/pkg/proto/gen/tau/auth/v2/authv2connect"
+	"github.com/taubyte/tau/pkg/proto/gen/tau/auth/v1/authv1connect"
 )
 
 // Protocol is the libp2p protocol id this service listens on, walked off the schema.
 // It names the package's listener, not the one service mounted behind it.
-var Protocol = rpc.Protocol(authv2connect.IdentityServiceName)
+var Protocol = rpc.Protocol(authv1connect.IdentityServiceName)
 
 // Ingress states which side of the trust boundary a service is on.
 type Ingress int

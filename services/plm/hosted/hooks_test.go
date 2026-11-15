@@ -8,21 +8,20 @@ import (
 
 	authmock "github.com/taubyte/tau/services/auth/mock"
 	"github.com/taubyte/tau/services/auth/projects"
+	"github.com/taubyte/tau/services/manifests"
 	"github.com/taubyte/tau/services/plm/linked"
-	"github.com/taubyte/tau/services/register"
 
 	"github.com/stretchr/testify/require"
 
-	authv2 "github.com/taubyte/tau/pkg/proto/gen/tau/auth/v2"
-	pkgregister "github.com/taubyte/tau/pkg/register"
+	authv1 "github.com/taubyte/tau/pkg/proto/gen/tau/auth/v1"
 	"github.com/taubyte/tau/services/auth/orgs"
 	"github.com/taubyte/tau/services/plm/ingress"
 )
 
 // linksMap is auth's links' credentials: (project, repository) to its record.
-type linksMap map[[2]string]*authv2.LinkCredentials
+type linksMap map[[2]string]*authv1.LinkCredentials
 
-func (m linksMap) Of(_ context.Context, project, repository string) (*authv2.LinkCredentials, error) {
+func (m linksMap) Of(_ context.Context, project, repository string) (*authv1.LinkCredentials, error) {
 	rec, ok := m[[2]string{project, repository}]
 	if !ok {
 		return nil, orgs.ErrNoCredentials
@@ -32,7 +31,7 @@ func (m linksMap) Of(_ context.Context, project, repository string) (*authv2.Lin
 
 type brokenLinks struct{}
 
-func (brokenLinks) Of(context.Context, string, string) (*authv2.LinkCredentials, error) {
+func (brokenLinks) Of(context.Context, string, string) (*authv1.LinkCredentials, error) {
 	return nil, errors.New("auth unreachable")
 }
 
@@ -65,12 +64,12 @@ func TestAHookIsTheLinkAndItsSecret(t *testing.T) {
 	require.ErrorIs(t, err, ingress.ErrNoHook)
 
 	// EACH REPOSITORY HAS ITS OWN SECRET, and one with none is left out.
-	links[[2]string{linkedID, linkedCode}] = &authv2.LinkCredentials{HookSecret: []byte("code-secret")}
+	links[[2]string{linkedID, linkedCode}] = &authv1.LinkCredentials{HookSecret: []byte("code-secret")}
 	hook, err := l.Hook(ctx, linkedID)
 	require.NoError(t, err)
 	require.Equal(t, ingress.Hook{Project: linkedID, Repositories: []ingress.HookRepository{{Key: linkedCode, Secret: []byte("code-secret")}}}, hook)
 
-	links[[2]string{linkedID, linkedCfg}] = &authv2.LinkCredentials{HookSecret: []byte("cfg-secret")}
+	links[[2]string{linkedID, linkedCfg}] = &authv1.LinkCredentials{HookSecret: []byte("cfg-secret")}
 	hook, err = l.Hook(ctx, linkedID)
 	require.NoError(t, err)
 	require.Equal(t, ingress.Hook{Project: linkedID, Repositories: []ingress.HookRepository{
@@ -101,9 +100,9 @@ func TestAHookCarriesTheSecretItsSecretReplaced(t *testing.T) {
 }
 
 func TestWhatIsPublishedIsReadBackFromTheRegister(t *testing.T) {
-	r, err := pkgregister.New(pkgregister.WithStore(pkgregister.NewMemStore()))
+	r, err := manifests.NewState(manifests.WithStore(manifests.NewMemStore()))
 	require.NoError(t, err)
-	p := published{table: func(context.Context) (register.Table, error) { return r, nil }}
+	p := published{table: func(context.Context) (manifests.Table, error) { return r, nil }}
 
 	// A project nobody published has no deployments, and asking is not an error.
 	got, err := p.Environments(t.Context(), "shop")
@@ -111,7 +110,7 @@ func TestWhatIsPublishedIsReadBackFromTheRegister(t *testing.T) {
 	require.Empty(t, got)
 
 	compiled := []byte(`{"object":{"id":"QmXnnyufdzAWL5CqZ2RnSNgPbvCc1ALT73s6epPrRnZ1Zd","name":"shop"}}`)
-	_, err = r.Publish(t.Context(), pkgregister.Publication{Project: "shop", Environment: "prod", Revision: 1, Compiled: compiled})
+	_, err = r.Publish(t.Context(), manifests.Publication{Project: "shop", Environment: "prod", Revision: 1, Compiled: compiled})
 	require.NoError(t, err)
 
 	got, err = p.Environments(t.Context(), "shop")
@@ -123,9 +122,9 @@ func TestWhatIsPublishedIsReadBackFromTheRegister(t *testing.T) {
 	_, err = p.Compiled(t.Context(), "shop", "preview")
 	require.Error(t, err)
 
-	// With no register to ask, it fails rather than answering nothing.
+	// With no manifests to ask, it fails rather than answering nothing.
 	gone := errors.New("no register is reachable")
-	none := published{table: func(context.Context) (register.Table, error) { return nil, gone }}
+	none := published{table: func(context.Context) (manifests.Table, error) { return nil, gone }}
 	_, err = none.Environments(t.Context(), "shop")
 	require.ErrorIs(t, err, gone)
 	_, err = none.Compiled(t.Context(), "shop", "prod")

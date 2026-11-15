@@ -12,7 +12,7 @@ import (
 	"github.com/taubyte/tau/core/service"
 	"github.com/taubyte/tau/p2p/peer/peertest"
 	"github.com/taubyte/tau/pkg/genesis"
-	keyringv2 "github.com/taubyte/tau/pkg/proto/gen/tau/keyring/v2"
+	keyringv1 "github.com/taubyte/tau/pkg/proto/gen/tau/keyring/v1"
 	"github.com/taubyte/tau/pkg/secrets"
 	"github.com/taubyte/tau/services/keyring"
 )
@@ -25,7 +25,7 @@ func TestANodeGivesItsServicesGenesisYamlOnceThenRemovesIt(t *testing.T) {
 	path := filepath.Join(root, genesis.Name)
 	require.NoError(t, genesis.File{Key: key}.Write(path))
 
-	n, _, _ := makeNode(t, mn, Config{Root: root, Services: []string{Register, Stats, Keyring}})
+	n, _, _ := makeNode(t, mn, Config{Root: root, Services: []string{Manifests, Stats, Keyring}})
 	require.NoError(t, n.Start(t.Context()))
 
 	_, err = os.Stat(path)
@@ -39,7 +39,7 @@ func TestANodeGivesItsServicesGenesisYamlOnceThenRemovesIt(t *testing.T) {
 	t.Cleanup(func() { nodes.Close() })
 	api, err := nodes.At(n.ID())
 	require.NoError(t, err)
-	res, err := api.Rings(t.Context(), connect.NewRequest(&keyringv2.Empty{}))
+	res, err := api.Rings(t.Context(), connect.NewRequest(&keyringv1.Empty{}))
 	require.NoError(t, err)
 	rings := res.Msg.GetRings()
 	require.NotEmpty(t, rings)
@@ -52,7 +52,7 @@ func TestABadGenesisYamlStopsTheBootAndStays(t *testing.T) {
 	path := filepath.Join(root, genesis.Name)
 	require.NoError(t, os.WriteFile(path, []byte("secrets: {}\n"), 0o600))
 
-	n, _, _ := makeNode(t, mn, Config{Root: root, Services: []string{Register, Stats, Keyring}})
+	n, _, _ := makeNode(t, mn, Config{Root: root, Services: []string{Manifests, Stats, Keyring}})
 	require.ErrorIs(t, n.Start(t.Context()), genesis.ErrNoKey)
 	_, err := os.Stat(path)
 	require.NoError(t, err)
@@ -69,7 +69,7 @@ func TestAGenesisYamlAfterTheFirstBootIsRemovedUnread(t *testing.T) {
 	path := filepath.Join(root, genesis.Name)
 	require.NoError(t, genesis.File{Key: key}.Write(path))
 
-	n, _, _ := makeNode(t, mn, Config{Root: root, Services: []string{Register, Stats, Keyring}})
+	n, _, _ := makeNode(t, mn, Config{Root: root, Services: []string{Manifests, Stats, Keyring}})
 	require.NoError(t, n.Start(t.Context()))
 	_, err = os.Stat(path)
 	require.ErrorIs(t, err, os.ErrNotExist, "a genesis.yaml after the first boot stayed")
@@ -78,7 +78,7 @@ func TestAGenesisYamlAfterTheFirstBootIsRemovedUnread(t *testing.T) {
 	t.Cleanup(func() { nodes.Close() })
 	api, err := nodes.At(n.ID())
 	require.NoError(t, err)
-	res, err := api.Rings(t.Context(), connect.NewRequest(&keyringv2.Empty{}))
+	res, err := api.Rings(t.Context(), connect.NewRequest(&keyringv1.Empty{}))
 	require.NoError(t, err)
 	for _, r := range res.Msg.GetRings() {
 		assert.False(t, r.GetGenesis(), "the keyring kept a genesis key from a genesis.yaml after the first boot")

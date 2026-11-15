@@ -28,7 +28,7 @@ import (
 	nodeDream "github.com/taubyte/tau/instance/dream"
 	"github.com/taubyte/tau/pkg/git/repokey"
 	"github.com/taubyte/tau/pkg/invoke"
-	plmv2 "github.com/taubyte/tau/pkg/proto/gen/tau/plm/v2"
+	plmv1 "github.com/taubyte/tau/pkg/proto/gen/tau/plm/v1"
 	"github.com/taubyte/tau/pkg/raft"
 	"github.com/taubyte/tau/pkg/specs"
 	schema "github.com/taubyte/tau/pkg/tcc/taubyte/v2/schema"
@@ -169,7 +169,7 @@ func (l *lastSaid) String() string { return *l.at }
 type running struct {
 	node *instance.Instance
 	host string
-	// project is its project.yaml's id, which is the register's.
+	// project is its project.yaml's id, which is manifests'.
 	project string
 
 	// object is the compiled project this cloud was published, kept so a
@@ -237,7 +237,7 @@ func (r *running) idOf(t *testing.T, group, label string) string {
 }
 
 // deployed names one project for a cloud: the corpus directory, whose
-// project.yaml's id is the register's project, and the host, which two projects
+// project.yaml's id is manifests' project, and the host, which two projects
 // cannot share.
 type deployed struct {
 	name string
@@ -346,10 +346,10 @@ func built1(t testing.TB, u *nodeDream.Cloud, name string, push nodeDream.Push) 
 	t.Helper()
 	out, err := u.Build(t.Context(), push)
 	require.NoError(t, err)
-	require.Equal(t, plmv2.JobStatus_JobStatusSuccess, out.Plan.GetStatus(), "%s's plan: %s", name, out.Plan.GetReason())
+	require.Equal(t, plmv1.JobStatus_JobStatusSuccess, out.Plan.GetStatus(), "%s's plan: %s", name, out.Plan.GetReason())
 	require.NotEmpty(t, out.Environments)
 	for _, job := range out.Environments {
-		require.Equal(t, plmv2.JobStatus_JobStatusSuccess, job.GetStatus(), "%s for %s: %s", name, job.GetEnvironment(), job.GetReason())
+		require.Equal(t, plmv1.JobStatus_JobStatusSuccess, job.GetStatus(), "%s for %s: %s", name, job.GetEnvironment(), job.GetReason())
 	}
 	return out
 }
@@ -389,7 +389,7 @@ func deploy(t testing.TB, name, host string, wasm []byte) *running {
 func deployWith(t testing.TB, name, host string, wasm []byte, extra map[string][]byte) *running {
 	t.Helper()
 	return deployServing(t, name, host, wasm, extra,
-		instance.Register, instance.Worker, instance.Stats, instance.Gateway, instance.Database, instance.Primitives, storageService.Descriptor.Name)
+		instance.Manifests, instance.Worker, instance.Stats, instance.Gateway, instance.Database, instance.Primitives, storageService.Descriptor.Name)
 }
 
 // deployServing is deployWith over a chosen set of services: a zone answered by a
@@ -817,7 +817,7 @@ type cloud struct {
 
 // fleetServices is what every node of a fleet runs.
 var fleetServices = []string{
-	instance.Register, instance.Worker, instance.Stats, instance.Gateway,
+	instance.Manifests, instance.Worker, instance.Stats, instance.Gateway,
 	instance.Database, instance.Primitives, storageService.Descriptor.Name, instance.PLM, instance.Builder, instance.Auth}
 
 // deployFleetOf is deployFleet over several projects in one cloud: a publish per
@@ -869,7 +869,7 @@ func deployFleetServing(t *testing.T, copies int, services []string, wasm []byte
 	require.Eventually(t, func() bool {
 		for _, n := range nodes {
 			for _, at := range projects {
-				if _, err := n.Register().Local().Resolve(t.Context(), projectIDOf(t, at.name), "prod"); err != nil {
+				if _, err := n.Manifests().Local().Resolve(t.Context(), projectIDOf(t, at.name), "prod"); err != nil {
 					waiting = "the project " + at.name
 					return false
 				}

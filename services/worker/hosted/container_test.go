@@ -28,14 +28,14 @@ func TestAnUnknownBackendIsRefusedAtStart(t *testing.T) {
 
 func TestAnInjectedTierIsEnough(t *testing.T) {
 	mn := peertest.Net(t)
-	n, _, _ := makeNode(t, mn, Config{Services: []string{Register, Worker}})
+	n, _, _ := makeNode(t, mn, Config{Services: []string{Manifests, Worker}})
 	require.NotNil(t, n.Worker())
 }
 
 func TestNoWorkerMeansNoBackend(t *testing.T) {
 	mn := peertest.Net(t)
 	_, _, err := startNode(t, mn, Config{
-		Services:  []string{Register, Stats},
+		Services:  []string{Manifests, Stats},
 		Container: containers.Declared{Backend: "podman"},
 	})
 	require.NoError(t, err, "a node with no worker never asked for a tier")

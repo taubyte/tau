@@ -13,10 +13,9 @@ import (
 	"github.com/taubyte/tau/p2p/peer"
 	"github.com/taubyte/tau/p2p/peer/peertest"
 	"github.com/taubyte/tau/pkg/invoke"
-	pkgregister "github.com/taubyte/tau/pkg/register"
 	"github.com/taubyte/tau/pkg/specs"
 	databaseService "github.com/taubyte/tau/services/database"
-	registerService "github.com/taubyte/tau/services/register"
+	"github.com/taubyte/tau/services/manifests"
 	"github.com/taubyte/tau/services/worker"
 	workerHosted "github.com/taubyte/tau/services/worker/hosted"
 	"github.com/taubyte/tau/services/worker/placement"
@@ -112,17 +111,17 @@ func TestEveryNodeOfALargeFleetHasAStreamToEveryOther(t *testing.T) {
 func TestAWorkerFindsARegisterOnAnotherNode(t *testing.T) {
 	mn := peertest.Net(t)
 	nodes := fleet(t,
-		mn, Config{Services: []string{Register, Stats}},
+		mn, Config{Services: []string{Manifests, Stats}},
 		Config{Services: []string{Worker, Stats}},
 	)
 	registry, compute := nodes[0], nodes[1]
 
-	_, err := registry.Register().Local().Publish(t.Context(), pkgregister.Publication{
+	_, err := registry.Manifests().Local().Publish(t.Context(), manifests.Publication{
 		Project: "shop", Environment: "prod", Revision: 1, Compiled: compiled(),
 	})
 	require.NoError(t, err)
 
-	finds(t, compute, registerService.Protocol)
+	finds(t, compute, manifests.Protocol)
 
 	spec, err := compute.Worker().Resolve(t.Context(), workerTarget())
 	require.NoError(t, err)
@@ -133,19 +132,19 @@ func TestAWorkerFindsARegisterOnAnotherNode(t *testing.T) {
 func TestAGatewayReachesAWorkerOnAnotherNode(t *testing.T) {
 	mn := peertest.Net(t)
 	nodes := fleet(t,
-		mn, Config{Services: []string{Register, Stats, Gateway}},
+		mn, Config{Services: []string{Manifests, Stats, Gateway}},
 		Config{Services: []string{Worker, Stats}},
 	)
 	edge, compute := nodes[0], nodes[1]
 
-	_, err := edge.Register().Local().Publish(t.Context(), pkgregister.Publication{
+	_, err := edge.Manifests().Local().Publish(t.Context(), manifests.Publication{
 		Project: "shop", Environment: "prod", Revision: 1,
 		Compiled: compiled(), Hosts: []string{"shop.example.com"},
 	})
 	require.NoError(t, err)
 
 	sees(t, edge, Worker)
-	finds(t, compute, registerService.Protocol)
+	finds(t, compute, manifests.Protocol)
 
 	// The gateway's node has no worker of its own, so this can only have gone over
 	// the swarm. It reaches the tier and stops there, which is what this test's tier
@@ -162,16 +161,16 @@ func TestAGatewayReachesAWorkerOnAnotherNode(t *testing.T) {
 func TestAWarmWorkerIsAdvertised(t *testing.T) {
 	mn := peertest.Net(t)
 	nodes := fleet(t,
-		mn, Config{Services: []string{Register, Stats}},
+		mn, Config{Services: []string{Manifests, Stats}},
 		Config{Services: []string{Worker, Stats}},
 	)
 	registry, compute := nodes[0], nodes[1]
 
-	_, err := registry.Register().Local().Publish(t.Context(), pkgregister.Publication{
+	_, err := registry.Manifests().Local().Publish(t.Context(), manifests.Publication{
 		Project: "shop", Environment: "prod", Revision: 1, Compiled: compiled(),
 	})
 	require.NoError(t, err)
-	finds(t, compute, registerService.Protocol)
+	finds(t, compute, manifests.Protocol)
 
 	_, err = compute.Worker().Resolve(t.Context(), workerTarget())
 	require.NoError(t, err)
@@ -185,12 +184,12 @@ func TestOneNodeRunningEverythingNeedsNoStream(t *testing.T) {
 	nodes := fleet(t, mn, Config{})
 	only := nodes[0]
 
-	_, err := only.Register().Local().Publish(t.Context(), pkgregister.Publication{
+	_, err := only.Manifests().Local().Publish(t.Context(), manifests.Publication{
 		Project: "shop", Environment: "prod", Revision: 1, Compiled: compiled(),
 	})
 	require.NoError(t, err)
 
-	// A HOST CANNOT DIAL ITSELF, so a resolve that answers was answered by the register
+	// A HOST CANNOT DIAL ITSELF, so a resolve that answers was answered by manifests
 	// beside the worker, with no stream.
 	_, err = only.Worker().Resolve(t.Context(), workerTarget())
 	require.NoError(t, err)
@@ -198,10 +197,10 @@ func TestOneNodeRunningEverythingNeedsNoStream(t *testing.T) {
 
 func TestABuiltResourceNothingHasBuiltIsRefused(t *testing.T) {
 	mn := peertest.Net(t)
-	n, _, _ := makeNode(t, mn, Config{Services: []string{Register, Worker, Stats, Keyring, VaultService}})
+	n, _, _ := makeNode(t, mn, Config{Services: []string{Manifests, Worker, Stats, Keyring, VaultService}})
 	require.NoError(t, n.Start(t.Context()))
 
-	_, err := n.Register().Local().Publish(t.Context(), pkgregister.Publication{
+	_, err := n.Manifests().Local().Publish(t.Context(), manifests.Publication{
 		Project: "shop", Environment: "prod", Revision: 1, Compiled: builtByThePlatform(),
 	})
 	require.NoError(t, err)
@@ -253,12 +252,12 @@ func withKvDatabase() []byte {
 func TestADatabaseServiceIsReachableFromAnotherNode(t *testing.T) {
 	mn := peertest.Net(t)
 	nodes := fleet(t,
-		mn, Config{Services: []string{Register, Stats, Database}},
+		mn, Config{Services: []string{Manifests, Stats, Database}},
 		Config{Services: []string{Worker, Stats}},
 	)
 	holder, caller := nodes[0], nodes[1]
 
-	_, err := holder.Register().Local().Publish(t.Context(), pkgregister.Publication{
+	_, err := holder.Manifests().Local().Publish(t.Context(), manifests.Publication{
 		Project: "shop", Environment: "prod", Revision: 1, Compiled: withKvDatabase(),
 	})
 	require.NoError(t, err)

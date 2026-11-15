@@ -17,15 +17,14 @@ import (
 	"github.com/taubyte/tau/p2p/peer"
 	"github.com/taubyte/tau/p2p/rpc"
 	"github.com/taubyte/tau/pkg/invoke"
-	"github.com/taubyte/tau/pkg/register"
 	schema "github.com/taubyte/tau/pkg/tcc/taubyte/v2/schema"
-	registerService "github.com/taubyte/tau/services/register"
-	registerDream "github.com/taubyte/tau/services/register/dream"
+	"github.com/taubyte/tau/services/manifests"
+	manifestsDream "github.com/taubyte/tau/services/manifests/dream"
 	"github.com/taubyte/tau/services/worker"
 	workerDream "github.com/taubyte/tau/services/worker/dream"
 
-	workerv2 "github.com/taubyte/tau/pkg/proto/gen/tau/worker/v2"
-	"github.com/taubyte/tau/pkg/proto/gen/tau/worker/v2/workerv2connect"
+	workerv1 "github.com/taubyte/tau/pkg/proto/gen/tau/worker/v1"
+	"github.com/taubyte/tau/pkg/proto/gen/tau/worker/v1/workerv1connect"
 )
 
 func TestAWorkerResolvesAgainstARegisterAcrossTheSwarm(t *testing.T) {
@@ -35,7 +34,7 @@ func TestAWorkerResolvesAgainstARegisterAcrossTheSwarm(t *testing.T) {
 	require.NoError(t, err)
 	defer m.Close()
 
-	registerNode, err := registerDream.Start(m)
+	registerNode, err := manifestsDream.Start(m)
 	require.NoError(t, err)
 	workerNode, err := workerDream.Start(m, registerNode.ID(), recorder)
 	require.NoError(t, err)
@@ -45,12 +44,12 @@ func TestAWorkerResolvesAgainstARegisterAcrossTheSwarm(t *testing.T) {
 
 	nodes := nodesByID(m)
 
-	// Publish, over the wire, into the register the worker will have to find.
-	publisher, err := registerService.NewClient(nodes[workers[0]].Host(), decode(t, registers[0]))
+	// Publish, over the wire, into manifests the worker will have to find.
+	publisher, err := manifests.NewClient(nodes[workers[0]].Host(), decode(t, registers[0]))
 	require.NoError(t, err)
 	defer publisher.Close()
 
-	_, err = publisher.Publish(t.Context(), register.Publication{
+	_, err = publisher.Publish(t.Context(), manifests.Publication{
 		Project: "shop", Environment: "prod", Revision: 1, Compiled: compiled(t),
 	})
 	require.NoError(t, err)
@@ -59,14 +58,14 @@ func TestAWorkerResolvesAgainstARegisterAcrossTheSwarm(t *testing.T) {
 	client := dialWorker(t, nodes[registers[0]], workers[0])
 
 	require.Eventually(t, func() bool {
-		_, err := client.Invoke(t.Context(), connect.NewRequest(&workerv2.InvokeRequest{
-			Target: &workerv2.Target{
+		_, err := client.Invoke(t.Context(), connect.NewRequest(&workerv1.InvokeRequest{
+			Target: &workerv1.Target{
 				Project: "shop", Environment: "prod", Kind: "service", Name: "db",
 			},
 			Method: "GET", Path: "/",
 		}))
-		// The register's store is a CRDT, so the publish reaches the worker's
-		// register when it reaches it. Anything other than "not published yet"
+		// Manifests' store is a CRDT, so the publish reaches the worker's
+		// manifests when it reaches it. Anything other than "not published yet"
 		// means the lookup ran.
 		return err == nil || connect.CodeOf(err) != connect.CodeNotFound
 	}, 30*time.Second, 250*time.Millisecond, "the worker never saw the published project")
@@ -87,7 +86,7 @@ func TestACloudWithNoTierSaysSo(t *testing.T) {
 	require.NoError(t, err)
 	defer m.Close()
 
-	registerNode, err := registerDream.Start(m)
+	registerNode, err := manifestsDream.Start(m)
 	require.NoError(t, err)
 	workerNode, err := workerDream.Start(m, registerNode.ID())
 	require.NoError(t, err)
@@ -96,11 +95,11 @@ func TestACloudWithNoTierSaysSo(t *testing.T) {
 	workers := []string{workerNode.ID().String()}
 	nodes := nodesByID(m)
 
-	publisher, err := registerService.NewClient(nodes[workers[0]].Host(), decode(t, registers[0]))
+	publisher, err := manifests.NewClient(nodes[workers[0]].Host(), decode(t, registers[0]))
 	require.NoError(t, err)
 	defer publisher.Close()
 
-	_, err = publisher.Publish(t.Context(), register.Publication{
+	_, err = publisher.Publish(t.Context(), manifests.Publication{
 		Project: "shop", Environment: "prod", Revision: 1, Compiled: compiled(t),
 	})
 	require.NoError(t, err)
@@ -109,8 +108,8 @@ func TestACloudWithNoTierSaysSo(t *testing.T) {
 
 	var last error
 	require.Eventually(t, func() bool {
-		_, last = client.Invoke(t.Context(), connect.NewRequest(&workerv2.InvokeRequest{
-			Target: &workerv2.Target{
+		_, last = client.Invoke(t.Context(), connect.NewRequest(&workerv1.InvokeRequest{
+			Target: &workerv1.Target{
 				Project: "shop", Environment: "prod", Kind: "service", Name: "db",
 			},
 		}))
@@ -135,12 +134,12 @@ func decode(t *testing.T, id string) libp2ppeer.ID {
 	return p
 }
 
-func dialWorker(t *testing.T, from peer.Node, to string) workerv2connect.WorkerServiceClient {
+func dialWorker(t *testing.T, from peer.Node, to string) workerv1connect.WorkerServiceClient {
 	t.Helper()
 	c, err := rpc.NewClient(from.Host(), decode(t, to), worker.Protocol)
 	require.NoError(t, err)
 	t.Cleanup(c.Close)
-	return workerv2connect.NewWorkerServiceClient(c.HTTP(), c.URL())
+	return workerv1connect.NewWorkerServiceClient(c.HTTP(), c.URL())
 }
 
 func compiled(t *testing.T) []byte {

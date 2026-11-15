@@ -9,8 +9,8 @@ import (
 
 	"github.com/taubyte/tau/p2p/rpc"
 	"github.com/taubyte/tau/pkg/proto/codec"
-	plmv2 "github.com/taubyte/tau/pkg/proto/gen/tau/plm/v2"
-	"github.com/taubyte/tau/pkg/proto/gen/tau/plm/v2/plmv2connect"
+	plmv1 "github.com/taubyte/tau/pkg/proto/gen/tau/plm/v1"
+	"github.com/taubyte/tau/pkg/proto/gen/tau/plm/v1/plmv1connect"
 	"github.com/taubyte/tau/services/plm"
 )
 
@@ -34,8 +34,8 @@ func Builds(p *Pool) (*BuildClient, error) {
 func (c *BuildClient) Enqueue(ctx context.Context, repositoryKey, ref, commitSHA string) (string, error) {
 	var id string
 	err := c.pool.Do(ctx, func(client *rpc.Client) error {
-		queue := plmv2connect.NewQueueServiceClient(client.HTTP(), client.URL(), codec.Option())
-		resp, err := queue.Enqueue(ctx, connect.NewRequest(&plmv2.PushEvent{
+		queue := plmv1connect.NewQueueServiceClient(client.HTTP(), client.URL(), codec.Option())
+		resp, err := queue.Enqueue(ctx, connect.NewRequest(&plmv1.PushEvent{
 			RepositoryKey: repositoryKey,
 			Ref:           ref,
 			CommitSha:     commitSHA,
@@ -56,11 +56,11 @@ func (c *BuildClient) Enqueue(ctx context.Context, repositoryKey, ref, commitSHA
 }
 
 // Get reads one job record.
-func (c *BuildClient) Get(ctx context.Context, jobID string) (*plmv2.Job, error) {
-	var job *plmv2.Job
+func (c *BuildClient) Get(ctx context.Context, jobID string) (*plmv1.Job, error) {
+	var job *plmv1.Job
 	err := c.pool.Do(ctx, func(client *rpc.Client) error {
-		jobs := plmv2connect.NewJobServiceClient(client.HTTP(), client.URL(), codec.Option())
-		resp, err := jobs.Get(ctx, connect.NewRequest(&plmv2.JobRef{Id: jobID}))
+		jobs := plmv1connect.NewJobServiceClient(client.HTTP(), client.URL(), codec.Option())
+		resp, err := jobs.Get(ctx, connect.NewRequest(&plmv1.JobRef{Id: jobID}))
 		if err != nil {
 			return err
 		}
@@ -83,8 +83,8 @@ func (c *BuildClient) List(ctx context.Context, projectID string, emit func(jobI
 
 	var sent int
 	return c.pool.Do(ctx, func(client *rpc.Client) error {
-		jobs := plmv2connect.NewJobServiceClient(client.HTTP(), client.URL(), codec.Option())
-		stream, err := jobs.List(ctx, connect.NewRequest(&plmv2.ProjectRef{Id: projectID}))
+		jobs := plmv1connect.NewJobServiceClient(client.HTTP(), client.URL(), codec.Option())
+		stream, err := jobs.List(ctx, connect.NewRequest(&plmv1.ProjectRef{Id: projectID}))
 		if err != nil {
 			return c.resumable(sent, err)
 		}
@@ -115,8 +115,8 @@ func (c *BuildClient) resumable(sent int, err error) error {
 // Cancel stops a job and writes its terminal record.
 func (c *BuildClient) Cancel(ctx context.Context, jobID string) error {
 	return c.pool.Do(ctx, func(client *rpc.Client) error {
-		jobs := plmv2connect.NewJobServiceClient(client.HTTP(), client.URL(), codec.Option())
-		_, err := jobs.Cancel(ctx, connect.NewRequest(&plmv2.JobRef{Id: jobID}))
+		jobs := plmv1connect.NewJobServiceClient(client.HTTP(), client.URL(), codec.Option())
+		_, err := jobs.Cancel(ctx, connect.NewRequest(&plmv1.JobRef{Id: jobID}))
 		return err
 	})
 }
@@ -126,8 +126,8 @@ func (c *BuildClient) Cancel(ctx context.Context, jobID string) error {
 // it (plm.proto's Retry returns Empty for the same reason).
 func (c *BuildClient) Retry(ctx context.Context, jobID string) error {
 	return c.pool.Do(ctx, func(client *rpc.Client) error {
-		jobs := plmv2connect.NewJobServiceClient(client.HTTP(), client.URL(), codec.Option())
-		_, err := jobs.Retry(ctx, connect.NewRequest(&plmv2.JobRef{Id: jobID}))
+		jobs := plmv1connect.NewJobServiceClient(client.HTTP(), client.URL(), codec.Option())
+		_, err := jobs.Retry(ctx, connect.NewRequest(&plmv1.JobRef{Id: jobID}))
 		return err
 	})
 }
@@ -137,26 +137,26 @@ func (c *BuildClient) Retry(ctx context.Context, jobID string) error {
 // resumes rather than repeats; only the writer answers, others say Unavailable. A
 // walk ending Unavailable is a log still to come; an ended run stops at the leader
 // with FailedPrecondition. A failing emit is the caller's and stops the walk.
-func (c *BuildClient) Follow(ctx context.Context, jobID string, attempt int32, from int64, emit func(*plmv2.Job_Event) error) (int64, error) {
+func (c *BuildClient) Follow(ctx context.Context, jobID string, attempt int32, from int64, emit func(*plmv1.Job_Event) error) (int64, error) {
 	return c.read(ctx, jobID, attempt, from, false, emit)
 }
 
 // Snapshot is Follow up to what the log holds when it is asked rather than to
 // the end of the build, which goes on. It walks to the writer and resumes the
 // way Follow does.
-func (c *BuildClient) Snapshot(ctx context.Context, jobID string, attempt int32, from int64, emit func(*plmv2.Job_Event) error) (int64, error) {
+func (c *BuildClient) Snapshot(ctx context.Context, jobID string, attempt int32, from int64, emit func(*plmv1.Job_Event) error) (int64, error) {
 	return c.read(ctx, jobID, attempt, from, true, emit)
 }
 
-func (c *BuildClient) read(ctx context.Context, jobID string, attempt int32, from int64, snapshot bool, emit func(*plmv2.Job_Event) error) (int64, error) {
+func (c *BuildClient) read(ctx context.Context, jobID string, attempt int32, from int64, snapshot bool, emit func(*plmv1.Job_Event) error) (int64, error) {
 	if emit == nil {
 		return from, connect.NewError(connect.CodeInternal, errors.New("build: follow needs somewhere to put the output"))
 	}
 
 	offset := from
 	err := c.pool.Do(ctx, func(client *rpc.Client) error {
-		jobs := plmv2connect.NewJobServiceClient(client.HTTP(), client.URL(), codec.Option())
-		stream, err := jobs.Follow(ctx, connect.NewRequest(&plmv2.FollowRequest{
+		jobs := plmv1connect.NewJobServiceClient(client.HTTP(), client.URL(), codec.Option())
+		stream, err := jobs.Follow(ctx, connect.NewRequest(&plmv1.FollowRequest{
 			JobId:    jobID,
 			Attempt:  attempt,
 			Offset:   offset,
@@ -185,8 +185,8 @@ func (c *BuildClient) read(ctx context.Context, jobID string, attempt int32, fro
 func (c *BuildClient) Artifact(ctx context.Context, project, environment, resource string) (string, error) {
 	var cid string
 	err := c.pool.Do(ctx, func(client *rpc.Client) error {
-		jobs := plmv2connect.NewJobServiceClient(client.HTTP(), client.URL(), codec.Option())
-		resp, err := jobs.Artifact(ctx, connect.NewRequest(&plmv2.ArtifactRequest{
+		jobs := plmv1connect.NewJobServiceClient(client.HTTP(), client.URL(), codec.Option())
+		resp, err := jobs.Artifact(ctx, connect.NewRequest(&plmv1.ArtifactRequest{
 			Project:     project,
 			Environment: environment,
 			Resource:    resource,

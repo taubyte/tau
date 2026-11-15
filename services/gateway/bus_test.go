@@ -20,7 +20,7 @@ import (
 // The browser half of messaging: a page attaches, receives what is published, and
 // publishes back, with nothing deployed beside it.
 
-// busNamed is the fqdn a bus in the fixture answers on, as the register was
+// busNamed is the fqdn a bus in the fixture answers on, as manifests was
 // told it. The fixture holds two: `presence` with no instances block, which is
 // the shape this service can serve, and `chat` with a validator, which it
 // refuses.

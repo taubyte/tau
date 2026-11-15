@@ -7,7 +7,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	authv2 "github.com/taubyte/tau/pkg/proto/gen/tau/auth/v2"
+	authv1 "github.com/taubyte/tau/pkg/proto/gen/tau/auth/v1"
 	"github.com/taubyte/tau/pkg/secrets"
 )
 
@@ -51,7 +51,7 @@ func TestAKeyOfTheWrongShapeIsRefused(t *testing.T) {
 		SigningSecret: func(f *fx) error { _, err := f.s.keys.Signer(f.t.Context()); return err },
 		PepperSecret:  func(f *fx) error { _, _, err := f.s.keys.Pepper(f.t.Context()); return err },
 		SealingSecret: func(f *fx) error {
-			_, err := f.s.keys.seal(f.t.Context(), sealSession, &authv2.SessionRow{Id: "s"})
+			_, err := f.s.keys.seal(f.t.Context(), sealSession, &authv1.SessionRow{Id: "s"})
 			return err
 		},
 	} {
@@ -88,19 +88,19 @@ func TestANewerSigningKeyTakesOver(t *testing.T) {
 	mintLater(t, f, SigningSecret, signing{})
 
 	p := f.peer()
-	resp, err := (&sessionHandler{p}).Login(ctx, req(&authv2.LoginRequest{Name: "root", Password: f.adminP}, ""))
+	resp, err := (&sessionHandler{p}).Login(ctx, req(&authv1.LoginRequest{Name: "root", Password: f.adminP}, ""))
 	require.NoError(t, err)
 	after := resp.Msg.GetSession().GetAccessToken()
 	theirs, err := p.keys.Signer(ctx)
 	require.NoError(t, err)
 	require.NotEqual(t, mine.KeyID(), theirs.KeyID(), "a node starting later signed with the older key")
 
-	_, err = f.sessions().Whoami(ctx, req(&authv2.WhoamiRequest{}, after))
+	_, err = f.sessions().Whoami(ctx, req(&authv1.WhoamiRequest{}, after))
 	require.NoError(t, err)
 	now, err := f.s.keys.Signer(ctx)
 	require.NoError(t, err)
 	require.Equal(t, theirs.KeyID(), now.KeyID(), "a node that met the newer key went on signing with the older")
-	_, err = (&sessionHandler{p}).Whoami(ctx, req(&authv2.WhoamiRequest{}, before))
+	_, err = (&sessionHandler{p}).Whoami(ctx, req(&authv1.WhoamiRequest{}, before))
 	require.NoError(t, err)
 }
 
@@ -109,7 +109,7 @@ func TestANewerSigningKeyTakesOver(t *testing.T) {
 func TestANewerPepperLeavesOlderHashesSigningIn(t *testing.T) {
 	f := newFx(t)
 	ctx := t.Context()
-	f.local("dev", authv2.Role_ROLE_MEMBER, authv2.Capability_CAPABILITY_LOGIN)
+	f.local("dev", authv1.Role_ROLE_MEMBER, authv1.Capability_CAPABILITY_LOGIN)
 	mintLater(t, f, PepperSecret, pepper{})
 	p := f.peer()
 	// A node joining holds the account once its copy of auth's database caught up.
@@ -121,7 +121,7 @@ func TestANewerPepperLeavesOlderHashesSigningIn(t *testing.T) {
 		_, err = p.passwordOf(ctx, u.ID)
 		return err == nil
 	}, 30*time.Second, 20*time.Millisecond, "the node joining never held the account")
-	_, err := (&sessionHandler{p}).Login(ctx, req(&authv2.LoginRequest{Name: "dev", Password: "dev password"}, ""))
+	_, err := (&sessionHandler{p}).Login(ctx, req(&authv1.LoginRequest{Name: "dev", Password: "dev password"}, ""))
 	require.NoError(t, err)
 	id, _, err := p.keys.Pepper(ctx)
 	require.NoError(t, err)

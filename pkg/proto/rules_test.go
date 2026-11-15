@@ -185,7 +185,7 @@ func TestTheRulesBufCannotCheck(t *testing.T) {
 	// This is a proxy: the descriptor does not say which role serves a service. A
 	// working copy or a container runtime is exercised in-process by the role that
 	// holds the credentials, never requested over RPC, so an RPC named for one is
-	// wrong either way. "publish" is not on the list, since the register needs a
+	// wrong either way. "publish" is not on the list, since manifests needs a
 	// Publish RPC.
 	t.Run("NoBuildCapabilityIsAnRPC", func(t *testing.T) {
 		var found []string
@@ -201,7 +201,7 @@ func TestTheRulesBufCannotCheck(t *testing.T) {
 
 	// §6. v2's schema imports only v2's schema
 	//
-	// Cross-service types belong in tau/common/v2/common.proto. buf.yaml's
+	// Cross-service types belong in tau/common/v1/common.proto. buf.yaml's
 	// workspace includes tools/spore-drive/proto and ee/proto, so an import across
 	// that boundary would build clean; the check is against what this module
 	// declares on disk.

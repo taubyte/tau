@@ -9,8 +9,8 @@ import (
 	"strings"
 
 	"github.com/taubyte/tau/pkg/certificate"
-	"github.com/taubyte/tau/pkg/register"
 	"github.com/taubyte/tau/pkg/specs"
+	"github.com/taubyte/tau/services/manifests"
 )
 
 // Handler is served by a composer; Certificate is its tls.Config GetCertificate,
@@ -69,7 +69,7 @@ func (s *Service) Certificate(hello *tls.ClientHelloInfo) (*tls.Certificate, err
 	if err != nil {
 		return nil, fmt.Errorf("%w: %s: %w", ErrNoCertificate, name, err)
 	}
-	proj, _, err := s.projects.At(ctx, register.Deployment{Project: projectName, Environment: environment})
+	proj, _, err := s.projects.At(ctx, manifests.Deployment{Project: projectName, Environment: environment})
 	if err != nil {
 		return nil, fmt.Errorf("%w: %s: %w", ErrNoCertificate, name, err)
 	}

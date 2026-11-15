@@ -13,8 +13,8 @@ import (
 
 	"github.com/taubyte/tau/p2p/peer/peertest"
 	"github.com/taubyte/tau/p2p/rpc"
-	builderv2 "github.com/taubyte/tau/pkg/proto/gen/tau/builder/v2"
-	plmv2 "github.com/taubyte/tau/pkg/proto/gen/tau/plm/v2"
+	builderv1 "github.com/taubyte/tau/pkg/proto/gen/tau/builder/v1"
+	plmv1 "github.com/taubyte/tau/pkg/proto/gen/tau/plm/v1"
 	"github.com/taubyte/tau/services/plm"
 	"github.com/taubyte/tau/services/plm/clients"
 	"github.com/taubyte/tau/services/plm/run"
@@ -47,7 +47,7 @@ func TestABuilderServesItsRunsOverItsProtocol(t *testing.T) {
 	planned, err := c.Plan(t.Context(), work("plan", ""))
 	require.NoError(t, err)
 	require.Empty(t, planned.GetError())
-	_, err = c.Seal(t.Context(), sealing("plan", plmv2.JobStatus_JobStatusSuccess))
+	_, err = c.Seal(t.Context(), sealing("plan", plmv1.JobStatus_JobStatusSuccess))
 	require.NoError(t, err)
 
 	w := work("build", "prod")
@@ -56,22 +56,22 @@ func TestABuilderServesItsRunsOverItsProtocol(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, built.GetStored(), 1)
 
-	following, err := c.Follow(t.Context(), &plmv2.FollowRequest{JobId: "build", Attempt: 1})
+	following, err := c.Follow(t.Context(), &plmv1.FollowRequest{JobId: "build", Attempt: 1})
 	require.NoError(t, err)
 	first, err := following.Receive()
 	require.NoError(t, err)
-	require.Equal(t, plmv2.JobStatus_JobStatusClaimed, first.GetStatus(), "the first event was read ahead, and is the first handed over")
+	require.Equal(t, plmv1.JobStatus_JobStatusClaimed, first.GetStatus(), "the first event was read ahead, and is the first handed over")
 	said, err := following.Receive()
 	require.NoError(t, err)
 	require.Equal(t, "main feeds prod", said.GetMessage())
 
-	require.NoError(t, c.Cancel(t.Context(), &builderv2.Run{JobId: "build", Attempt: 1}))
-	sealed, err := c.Seal(t.Context(), sealing("build", plmv2.JobStatus_JobStatusSuccess))
+	require.NoError(t, c.Cancel(t.Context(), &builderv1.Run{JobId: "build", Attempt: 1}))
+	sealed, err := c.Seal(t.Context(), sealing("build", plmv1.JobStatus_JobStatusSuccess))
 	require.NoError(t, err)
 	require.NotEmpty(t, sealed.GetLog())
 	last, err := following.Receive()
 	require.NoError(t, err)
-	require.Equal(t, plmv2.JobStatus_JobStatusSuccess, last.GetStatus())
+	require.Equal(t, plmv1.JobStatus_JobStatusSuccess, last.GetStatus())
 	_, err = following.Receive()
 	require.ErrorIs(t, err, io.EOF)
 	_, err = following.Receive()
@@ -83,9 +83,9 @@ func TestWhatABuilderRefusesComesBackWithItsCode(t *testing.T) {
 	build := newWaits()
 	c := served(t, newTestRuns(t, build, nil, Logs{}))
 
-	_, err := c.Follow(t.Context(), &plmv2.FollowRequest{JobId: "nothing", Attempt: 1})
+	_, err := c.Follow(t.Context(), &plmv1.FollowRequest{JobId: "nothing", Attempt: 1})
 	require.Equal(t, connect.CodeNotFound, connect.CodeOf(err), "a run this builder holds no log of")
-	_, err = c.Seal(t.Context(), sealing("nothing", plmv2.JobStatus_JobStatusSuccess))
+	_, err = c.Seal(t.Context(), sealing("nothing", plmv1.JobStatus_JobStatusSuccess))
 	require.Equal(t, connect.CodeNotFound, connect.CodeOf(err))
 
 	done := make(chan error, 1)
@@ -102,7 +102,7 @@ func TestWhatABuilderRefusesComesBackWithItsCode(t *testing.T) {
 	require.NoError(t, <-done)
 
 	// A follow of an empty snapshot ends before its first event.
-	snapshot, err := c.Follow(t.Context(), &plmv2.FollowRequest{JobId: "build", Attempt: 1, Snapshot: true, Offset: logSize(t, c, "build")})
+	snapshot, err := c.Follow(t.Context(), &plmv1.FollowRequest{JobId: "build", Attempt: 1, Snapshot: true, Offset: logSize(t, c, "build")})
 	require.NoError(t, err)
 	_, err = snapshot.Receive()
 	require.ErrorIs(t, err, io.EOF)
@@ -112,7 +112,7 @@ func TestWhatABuilderRefusesComesBackWithItsCode(t *testing.T) {
 // logSize is how far the run's log goes, read off its last event.
 func logSize(t *testing.T, c *clients.Builder, job string) int64 {
 	t.Helper()
-	snapshot, err := c.Follow(t.Context(), &plmv2.FollowRequest{JobId: job, Attempt: 1, Snapshot: true})
+	snapshot, err := c.Follow(t.Context(), &plmv1.FollowRequest{JobId: job, Attempt: 1, Snapshot: true})
 	require.NoError(t, err)
 	defer snapshot.Close()
 	var at int64
@@ -137,7 +137,7 @@ func TestAFollowerThatLeavesLetsGoOfTheLog(t *testing.T) {
 	<-build.started
 
 	ctx, cancel := context.WithCancel(t.Context())
-	following, err := c.Follow(ctx, &plmv2.FollowRequest{JobId: "build", Attempt: 1})
+	following, err := c.Follow(ctx, &plmv1.FollowRequest{JobId: "build", Attempt: 1})
 	require.NoError(t, err)
 	cancel()
 	for {

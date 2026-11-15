@@ -6,7 +6,7 @@ import (
 
 	"connectrpc.com/connect"
 
-	authv2 "github.com/taubyte/tau/pkg/proto/gen/tau/auth/v2"
+	authv1 "github.com/taubyte/tau/pkg/proto/gen/tau/auth/v1"
 )
 
 // An Identity, outside this package, decides who may use the cloud; auth has no
@@ -66,7 +66,7 @@ func (u *Users) Admit(ctx context.Context, c Caller) (Admission, error) {
 
 type identityHandler struct{ s *Service }
 
-func (h *identityHandler) Admit(ctx context.Context, req *connect.Request[authv2.Caller]) (*connect.Response[authv2.Admission], error) {
+func (h *identityHandler) Admit(ctx context.Context, req *connect.Request[authv1.Caller]) (*connect.Response[authv1.Admission], error) {
 	c := Caller{Forge: req.Msg.GetForge(), Subject: req.Msg.GetSubject(), Login: req.Msg.GetLogin()}
 	if c.Forge == "" || c.Subject == "" {
 		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("auth: a caller needs a forge and a subject"))
@@ -78,7 +78,7 @@ func (h *identityHandler) Admit(ctx context.Context, req *connect.Request[authv2
 		var ce *connect.Error
 		switch {
 		case errors.As(err, &ce) && ce.Code() == connect.CodeUnauthenticated:
-			return connect.NewResponse(&authv2.Admission{Reason: "the tau token is not valid: sign in again"}), nil
+			return connect.NewResponse(&authv1.Admission{Reason: "the tau token is not valid: sign in again"}), nil
 		case err != nil:
 			return nil, err
 		}
@@ -88,10 +88,10 @@ func (h *identityHandler) Admit(ctx context.Context, req *connect.Request[authv2
 	if err != nil {
 		return nil, connect.NewError(connect.CodeUnavailable, err)
 	}
-	return connect.NewResponse(&authv2.Admission{Admitted: a.Admitted, Reason: a.Reason, Accounts: a.Accounts}), nil
+	return connect.NewResponse(&authv1.Admission{Admitted: a.Admitted, Reason: a.Reason, Accounts: a.Accounts}), nil
 }
 
-func (h *identityHandler) Verify(ctx context.Context, req *connect.Request[authv2.VerifyRequest]) (*connect.Response[authv2.Principal], error) {
+func (h *identityHandler) Verify(ctx context.Context, req *connect.Request[authv1.VerifyRequest]) (*connect.Response[authv1.Principal], error) {
 	p, err := h.s.verify(ctx, req.Msg.GetToken())
 	if err != nil {
 		return nil, err
@@ -100,5 +100,5 @@ func (h *identityHandler) Verify(ctx context.Context, req *connect.Request[authv
 	if err != nil {
 		return nil, err
 	}
-	return connect.NewResponse(&authv2.Principal{User: u, TokenId: p.tokenID}), nil
+	return connect.NewResponse(&authv1.Principal{User: u, TokenId: p.tokenID}), nil
 }

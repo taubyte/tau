@@ -20,8 +20,8 @@ import (
 	taupeer "github.com/taubyte/tau/p2p/peer"
 	"github.com/taubyte/tau/p2p/peer/peertest"
 	"github.com/taubyte/tau/p2p/rpc"
-	raftv2 "github.com/taubyte/tau/pkg/proto/gen/tau/raft/v2"
-	"github.com/taubyte/tau/pkg/proto/gen/tau/raft/v2/raftv2connect"
+	raftv1 "github.com/taubyte/tau/pkg/proto/gen/tau/raft/v1"
+	"github.com/taubyte/tau/pkg/proto/gen/tau/raft/v1/raftv1connect"
 )
 
 func strangerID(t *testing.T) peer.ID {
@@ -142,7 +142,7 @@ func TestCluster_AMemberLeftAloneInAPairAcknowledgesNoWrite(t *testing.T) {
 		"remove server": func() error { return alone.RemoveServer(idOf(alone), 5*time.Second) },
 		"join voter": func() error {
 			_, err := alone.(*cluster).current().streamService.JoinVoter(context.Background(),
-				connect.NewRequest(&raftv2.JoinVoterRequest{Peer: joiner.String(), TimeoutMs: 5000, Formation: formationOf(alone)}))
+				connect.NewRequest(&raftv1.JoinVoterRequest{Peer: joiner.String(), TimeoutMs: 5000, Formation: formationOf(alone)}))
 			return err
 		},
 	}
@@ -285,7 +285,7 @@ func TestNew_AFailedNewLeavesNothingRunning(t *testing.T) {
 		mn := peertest.Net(t)
 		const namespace = "new-stream-protocol-taken"
 		node := newMockNode(t, mn)
-		route, handler := raftv2connect.NewRaftServiceHandler(raftv2connect.UnimplementedRaftServiceHandler{})
+		route, handler := raftv1connect.NewRaftServiceHandler(raftv1connect.UnimplementedRaftServiceHandler{})
 		mux := http.NewServeMux()
 		mux.Handle(route, handler)
 		other, err := rpc.Listen(t.Context(), node.Host(), protocol.ID(Protocol(namespace)), mux)

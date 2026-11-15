@@ -12,8 +12,8 @@ import (
 
 	"github.com/taubyte/tau/instance"
 	nodeDream "github.com/taubyte/tau/instance/dream"
-	pkgregister "github.com/taubyte/tau/pkg/register"
 	schema "github.com/taubyte/tau/pkg/tcc/taubyte/v2/schema"
+	"github.com/taubyte/tau/services/manifests"
 	buildDeploy "github.com/taubyte/tau/services/plm/deploy"
 	"github.com/taubyte/tau/services/plm/run"
 )
@@ -38,13 +38,13 @@ type deployLog struct{ strings.Builder }
 
 func (*deployLog) Asset(context.Context, string, io.Reader) error { return nil }
 
-// deployAs runs the config push a cloud serving regions makes, into one cloud's register.
+// deployAs runs the config push a cloud serving regions makes, into one cloud's manifests.
 func deployAs(t *testing.T, n *instance.Instance, regions schema.Regions) string {
 	t.Helper()
 	d, err := buildDeploy.New(
 		buildDeploy.WithProjects(configRepo{}),
 		buildDeploy.WithCheckout(corpusCheckout{dir: projectDir("with/views")}),
-		buildDeploy.WithLocalRegister(n.Register().Local()),
+		buildDeploy.WithLocalManifests(n.Manifests().Local()),
 		buildDeploy.WithRegions(regions),
 		buildDeploy.WithDomains(anyZone{}),
 	)
@@ -61,13 +61,13 @@ func TestADroppedRegionStopsResolving(t *testing.T) {
 	for _, region := range []string{"region-1", "region-2"} {
 		t.Run(region, func(t *testing.T) {
 			u, err := nodeDream.Start(t.Context(), t.Name(), nodeDream.Config{
-				Services:  []string{instance.Register},
+				Services:  []string{instance.Manifests},
 				Configure: func(_ int, c *instance.Config) { c.Region = region },
 			})
 			require.NoError(t, err)
 			t.Cleanup(u.Close)
 			n := nodeOf(t, u, u.Pids()[0])
-			reg := n.Register().Local()
+			reg := n.Manifests().Local()
 
 			deployAs(t, n, schema.Preview("region-1", "region-2"))
 			v, err := reg.ResolveView(t.Context(), viewsID, "prod", region)
@@ -79,7 +79,7 @@ func TestADroppedRegionStopsResolving(t *testing.T) {
 			require.NoError(t, err)
 			v, err = reg.ResolveView(t.Context(), viewsID, "prod", region)
 			if region == "region-2" {
-				require.ErrorIs(t, err, pkgregister.ErrNoView)
+				require.ErrorIs(t, err, manifests.ErrNoView)
 				require.Empty(t, as)
 				return
 			}

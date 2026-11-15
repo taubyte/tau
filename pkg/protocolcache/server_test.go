@@ -10,25 +10,25 @@ import (
 	"connectrpc.com/connect"
 	"github.com/stretchr/testify/require"
 
-	protocolcachev2 "github.com/taubyte/tau/pkg/proto/gen/tau/protocolcache/v2"
+	protocolcachev1 "github.com/taubyte/tau/pkg/proto/gen/tau/protocolcache/v1"
 )
 
 // watching is a raw session on a service node: its id, and what its stream said.
 type watching struct {
 	id     string
-	events chan *protocolcachev2.WatchEvent
+	events chan *protocolcachev1.WatchEvent
 }
 
 func watch(t *testing.T, s *service) *watching {
 	t.Helper()
 	ctx, cancel := context.WithCancel(t.Context())
 	t.Cleanup(cancel)
-	stream, err := dialNode(s).watch.CallServerStream(ctx, connect.NewRequest(&protocolcachev2.WatchRequest{}))
+	stream, err := dialNode(s).watch.CallServerStream(ctx, connect.NewRequest(&protocolcachev1.WatchRequest{}))
 	require.NoError(t, err)
 	require.True(t, stream.Receive(), "the stream opens with its session: %v", stream.Err())
 	ready := stream.Msg().GetReady()
 	require.NotEmpty(t, ready.GetSession())
-	w := &watching{id: ready.GetSession(), events: make(chan *protocolcachev2.WatchEvent, 64)}
+	w := &watching{id: ready.GetSession(), events: make(chan *protocolcachev1.WatchEvent, 64)}
 	go func() {
 		for stream.Receive() {
 			w.events <- stream.Msg()
@@ -262,6 +262,6 @@ func TestABoundAbsenceIsMarkedOnTheRefusal(t *testing.T) {
 	require.True(t, WasBound(nil, err))
 	require.False(t, WasBound(nil, Marked(connect.NewError(connect.CodeNotFound, errAbsent), false)))
 	require.False(t, WasBound(nil, Marked(errAbsent, true)), "an error that carries no metadata carries no mark")
-	res := MarkedResponse(connect.NewResponse(&protocolcachev2.ForgetResponse{}), true)
+	res := MarkedResponse(connect.NewResponse(&protocolcachev1.ForgetResponse{}), true)
 	require.True(t, WasBound(res.Header(), nil))
 }

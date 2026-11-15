@@ -12,7 +12,7 @@ import (
 
 	"github.com/taubyte/tau/core/service/servicetest"
 	"github.com/taubyte/tau/pkg/proto/codec"
-	keyringv2 "github.com/taubyte/tau/pkg/proto/gen/tau/keyring/v2"
+	keyringv1 "github.com/taubyte/tau/pkg/proto/gen/tau/keyring/v1"
 	"github.com/taubyte/tau/services/keyring"
 )
 
@@ -31,7 +31,7 @@ func TestASecretOpensWithTheKeyItWasSealedUnder(t *testing.T) {
 	raw, err := store.Get(ctx, "shop/prod/stripe")
 	require.NoError(t, err)
 	assert.NotContains(t, string(raw), "sk_live_123")
-	sealed := new(keyringv2.Sealed)
+	sealed := new(keyringv1.Sealed)
 	require.NoError(t, codec.DecodeNonEmpty(raw, sealed))
 	assert.Equal(t, "vault", sealed.GetKey().GetOwner())
 	assert.Equal(t, []string{"p", "shop", "prod"}, sealed.GetKey().GetName())
@@ -88,7 +88,7 @@ func TestTwoWritersMintingAKeyAtOnceShareOne(t *testing.T) {
 	for _, name := range []string{"from-a", "from-b"} {
 		raw, err := store.Get(ctx, name)
 		require.NoError(t, err)
-		sealed := new(keyringv2.Sealed)
+		sealed := new(keyringv1.Sealed)
 		require.NoError(t, codec.DecodeNonEmpty(raw, sealed))
 		assert.EqualValues(t, 1, sealed.GetVersion(), "two writers made two keys")
 	}
@@ -103,11 +103,11 @@ func TestRotationMovesSecretsToANewerRingAndDropsTheOldKey(t *testing.T) {
 	require.NoError(t, s.Set(ctx, "cm/certs", "leaf-1", []byte("private key")))
 	raw, err := store.Get(ctx, "leaf-1")
 	require.NoError(t, err)
-	before := new(keyringv2.Sealed)
+	before := new(keyringv1.Sealed)
 	require.NoError(t, codec.DecodeNonEmpty(raw, before))
 
 	// Once a newer ring is on offer, a pass moves the secret to it.
-	var after *keyringv2.Sealed
+	var after *keyringv1.Sealed
 	require.Eventually(t, func() bool {
 		if err := s.Rotate(ctx); err != nil {
 			return false
@@ -116,7 +116,7 @@ func TestRotationMovesSecretsToANewerRingAndDropsTheOldKey(t *testing.T) {
 		if err != nil {
 			return false
 		}
-		after = new(keyringv2.Sealed)
+		after = new(keyringv1.Sealed)
 		return codec.DecodeNonEmpty(raw, after) == nil && after.GetVersion() > before.GetVersion() && after.GetRing() != before.GetRing()
 	}, 60*time.Second, 200*time.Millisecond, "the secret was never moved to a newer ring")
 
@@ -125,7 +125,7 @@ func TestRotationMovesSecretsToANewerRingAndDropsTheOldKey(t *testing.T) {
 	assert.Equal(t, "private key", string(got))
 
 	// The old version goes from the keyring once nothing is sealed under it.
-	ref := &keyringv2.KeyRef{Owner: "vault", Name: []string{"cm", "certs"}}
+	ref := &keyringv1.KeyRef{Owner: "vault", Name: []string{"cm", "certs"}}
 	require.Eventually(t, func() bool {
 		if err := s.Rotate(ctx); err != nil {
 			return false
@@ -133,7 +133,7 @@ func TestRotationMovesSecretsToANewerRingAndDropsTheOldKey(t *testing.T) {
 		_, err := s.kr.key(ctx, ref, before.GetVersion())
 		return errors.Is(err, errNoKey)
 	}, 30*time.Second, 200*time.Millisecond, "the old key was never deleted")
-	_, held := s.hotKey(&keyringv2.StoredKey{Ref: ref, Version: before.GetVersion()})
+	_, held := s.hotKey(&keyringv1.StoredKey{Ref: ref, Version: before.GetVersion()})
 	assert.False(t, held, "the old key stayed in memory")
 }
 
@@ -153,7 +153,7 @@ func TestARotationNeverOverwritesAValueSetMeanwhile(t *testing.T) {
 	raw, err := store.Get(ctx, "n")
 	require.NoError(t, err)
 	require.Eventually(t, func() bool {
-		sk, err := s.kr.key(ctx, &keyringv2.KeyRef{Owner: "vault", Name: []string{"k"}}, 0)
+		sk, err := s.kr.key(ctx, &keyringv1.KeyRef{Owner: "vault", Name: []string{"k"}}, 0)
 		if err != nil {
 			return false
 		}
@@ -165,7 +165,7 @@ func TestARotationNeverOverwritesAValueSetMeanwhile(t *testing.T) {
 	assert.Equal(t, raw, kept, "a refused Replace was written anyway")
 
 	// And the version that secret is still sealed under is kept in the keyring.
-	_, err = s.kr.key(ctx, &keyringv2.KeyRef{Owner: "vault", Name: []string{"k"}}, 1)
+	_, err = s.kr.key(ctx, &keyringv1.KeyRef{Owner: "vault", Name: []string{"k"}}, 1)
 	require.NoError(t, err, "a key a secret is sealed under was deleted")
 }
 
@@ -174,17 +174,17 @@ func TestAHotKeyIsForgottenOnlyWhileTheKeyringIsHealthy(t *testing.T) {
 	clock := newFakeClock()
 	s := c.secrets(newMemory(), WithHotFor(time.Minute), WithHoldFor(time.Minute), withClock(clock))
 	ctx := t.Context()
-	ref := &keyringv2.KeyRef{Owner: "vault", Name: []string{"k"}}
+	ref := &keyringv1.KeyRef{Owner: "vault", Name: []string{"k"}}
 
 	require.NoError(t, s.Set(ctx, "k", "a", []byte("1")))
 	clock.advance(30 * time.Second)
 	s.forgetIdle(ctx)
-	_, held := s.hotKey(&keyringv2.StoredKey{Ref: ref, Version: 1})
+	_, held := s.hotKey(&keyringv1.StoredKey{Ref: ref, Version: 1})
 	require.True(t, held, "a key in use was forgotten")
 
 	clock.advance(time.Minute)
 	s.forgetIdle(ctx)
-	_, held = s.hotKey(&keyringv2.StoredKey{Ref: ref, Version: 1})
+	_, held = s.hotKey(&keyringv1.StoredKey{Ref: ref, Version: 1})
 	require.False(t, held, "an idle key stayed while the keyring was healthy")
 
 	// Hot again, then the keyring goes: the key is held, and its secrets still open.
@@ -202,7 +202,7 @@ func TestAHotKeyIsForgottenOnlyWhileTheKeyringIsHealthy(t *testing.T) {
 	// Held, it waits out the hold before asking again.
 	clock.advance(30 * time.Second)
 	s.forgetIdle(ctx)
-	_, held = s.hotKey(&keyringv2.StoredKey{Ref: ref, Version: 1})
+	_, held = s.hotKey(&keyringv1.StoredKey{Ref: ref, Version: 1})
 	assert.True(t, held)
 }
 
@@ -234,7 +234,7 @@ func TestWhatSecretsRefuses(t *testing.T) {
 	require.NoError(t, store.Put(ctx, "garbled", []byte{0xff, 0xff}))
 	_, err = s.Get(ctx, "garbled")
 	require.Error(t, err)
-	foreign, err := (&keyringv2.Sealed{Key: &keyringv2.KeyRef{Owner: "other", Name: []string{"k"}}, Version: 1}).MarshalVT()
+	foreign, err := (&keyringv1.Sealed{Key: &keyringv1.KeyRef{Owner: "other", Name: []string{"k"}}, Version: 1}).MarshalVT()
 	require.NoError(t, err)
 	require.NoError(t, store.Put(ctx, "foreign", foreign))
 	_, err = s.Get(ctx, "foreign")
@@ -243,8 +243,8 @@ func TestWhatSecretsRefuses(t *testing.T) {
 }
 
 func TestTheBestRingIsTheOneMostWorthChoosing(t *testing.T) {
-	ring := func(id string, threshold, live uint32, age time.Duration) *keyringv2.Ring {
-		return &keyringv2.Ring{Id: id, Threshold: threshold, Live: live, Age: age.Nanoseconds()}
+	ring := func(id string, threshold, live uint32, age time.Duration) *keyringv1.Ring {
+		return &keyringv1.Ring{Id: id, Threshold: threshold, Live: live, Age: age.Nanoseconds()}
 	}
 	assert.InDelta(t, 1.0, score(ring("a", 1, 2, 0)), 1e-9)
 	assert.InDelta(t, 0.6*0.25+0.4, score(ring("a", 1, 1, 0)), 1e-9, "a lone member is the weakest usable")
@@ -253,8 +253,8 @@ func TestTheBestRingIsTheOneMostWorthChoosing(t *testing.T) {
 	assert.InDelta(t, 1.0, score(ring("a", 1, 2, -time.Hour)), 1e-9)
 	assert.Greater(t, score(ring("a", 1, 2, time.Hour)), score(ring("a", 1, 2, 2*time.Hour)))
 
-	assert.Equal(t, "newer", best([]*keyringv2.Ring{ring("older", 1, 2, time.Hour), ring("newer", 1, 2, 0), ring("lone", 1, 1, 0)}).GetId())
-	assert.Equal(t, "first", best([]*keyringv2.Ring{ring("first", 1, 2, 0), ring("tie", 1, 2, 0)}).GetId())
+	assert.Equal(t, "newer", best([]*keyringv1.Ring{ring("older", 1, 2, time.Hour), ring("newer", 1, 2, 0), ring("lone", 1, 1, 0)}).GetId())
+	assert.Equal(t, "first", best([]*keyringv1.Ring{ring("first", 1, 2, 0), ring("tie", 1, 2, 0)}).GetId())
 	assert.Nil(t, best(nil))
 }
 
@@ -282,7 +282,7 @@ func TestRotationRunsOnItsOwn(t *testing.T) {
 		if err != nil {
 			return false
 		}
-		sealed := new(keyringv2.Sealed)
+		sealed := new(keyringv1.Sealed)
 		return codec.DecodeNonEmpty(raw, sealed) == nil && sealed.GetVersion() > 1
 	}, 30*time.Second, 100*time.Millisecond, "nothing rotated the key on its own")
 	got, err := s.Get(t.Context(), "n")

@@ -13,7 +13,7 @@ import (
 	"github.com/libp2p/go-libp2p/core/peer"
 	"google.golang.org/protobuf/proto"
 
-	statsv2 "github.com/taubyte/tau/pkg/proto/gen/tau/stats/v2"
+	statsv1 "github.com/taubyte/tau/pkg/proto/gen/tau/stats/v1"
 	"github.com/taubyte/tau/pkg/stats"
 	statsService "github.com/taubyte/tau/services/stats"
 	"github.com/taubyte/tau/tools/taucorder/internal/fixture"
@@ -44,9 +44,9 @@ func TestWatchAndPick(t *testing.T) {
 	me := fixture.Host(t)
 	a, b, c := fixture.Host(t), fixture.Host(t), fixture.Host(t)
 	cloud := fixture.NewCloud()
-	var id = fixture.Serve(t, a, cloud.Register)
-	fixture.Serve(t, b, cloud.Register)
-	fixture.Serve(t, c, cloud.Register)
+	var id = fixture.Serve(t, a, cloud.Manifests)
+	fixture.Serve(t, b, cloud.Manifests)
+	fixture.Serve(t, c, cloud.Manifests)
 
 	psMe, psA := gossip(t, me), gossip(t, a)
 	br, err := New(ctx, me, psMe, nil, "test")
@@ -65,7 +65,7 @@ func TestWatchAndPick(t *testing.T) {
 	}
 	// a is busy, b is idle, c is never described; and one garbage message.
 	report := func(p peer.ID, load float64) []byte {
-		raw, _ := proto.Marshal(&statsv2.Report{Peer: p.String(), Incarnation: 1, Load: load, Ready: true, Serving: []string{"register"}})
+		raw, _ := proto.Marshal(&statsv1.Report{Peer: p.String(), Incarnation: 1, Load: load, Ready: true, Serving: []string{"register"}})
 		return raw
 	}
 	eventually(t, "reports heard", func() bool {

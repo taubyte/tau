@@ -18,7 +18,7 @@ import (
 	libp2pCrypto "github.com/libp2p/go-libp2p/core/crypto"
 	"github.com/libp2p/go-libp2p/core/peer"
 
-	keyringv2 "github.com/taubyte/tau/pkg/proto/gen/tau/keyring/v2"
+	keyringv1 "github.com/taubyte/tau/pkg/proto/gen/tau/keyring/v1"
 	"github.com/taubyte/tau/pkg/secrets/tdh"
 )
 
@@ -67,7 +67,7 @@ func thresholdFor(members []string) uint {
 
 // generateRing runs a round the leader has recorded as started, waits for it, and
 // records the ring in the same write that clears the round. Only the leader calls it.
-func (srv *server) generateRing(ctx context.Context, epoch uint64, members []string) (*keyringv2.StoredRing, error) {
+func (srv *server) generateRing(ctx context.Context, epoch uint64, members []string) (*keyringv1.StoredRing, error) {
 	r, err := srv.joinRound(ctx, roundID(epoch, members), epoch, members)
 	if err != nil {
 		return nil, err
@@ -91,7 +91,7 @@ func (srv *server) generateRing(ctx context.Context, epoch uint64, members []str
 }
 
 // ringRecord is a finished round as the storage keeps it.
-func ringRecord(r *round) (*keyringv2.StoredRing, error) {
+func ringRecord(r *round) (*keyringv1.StoredRing, error) {
 	public, err := r.key.Public.MarshalBinaryCompress()
 	if err != nil {
 		return nil, fmt.Errorf("marshaling ring %s's public half: %w", r.id, err)
@@ -102,7 +102,7 @@ func ringRecord(r *round) (*keyringv2.StoredRing, error) {
 			return nil, fmt.Errorf("marshaling ring %s's verification coefficient %d: %w", r.id, i, err)
 		}
 	}
-	return &keyringv2.StoredRing{
+	return &keyringv1.StoredRing{
 		Id:           r.id,
 		Epoch:        r.epoch,
 		Public:       public,
@@ -236,8 +236,8 @@ func (srv *server) contribute(r *round, member string) error {
 }
 
 // contribution serializes one dealer's commitment and the share it owes one member.
-func contribution(from string, commitment secretsharing.SecretCommitment, share secretsharing.Share) (*keyringv2.Contribution, error) {
-	out := &keyringv2.Contribution{From: from, Commitment: make([][]byte, len(commitment))}
+func contribution(from string, commitment secretsharing.SecretCommitment, share secretsharing.Share) (*keyringv1.Contribution, error) {
+	out := &keyringv1.Contribution{From: from, Commitment: make([][]byte, len(commitment))}
 	var err error
 	for i, c := range commitment {
 		if out.Commitment[i], err = c.MarshalBinaryCompress(); err != nil {
@@ -254,7 +254,7 @@ func contribution(from string, commitment secretsharing.SecretCommitment, share 
 }
 
 // contributed deserializes what contribution serialized.
-func contributed(p *keyringv2.Contribution) (secretsharing.SecretCommitment, secretsharing.Share, error) {
+func contributed(p *keyringv1.Contribution) (secretsharing.SecretCommitment, secretsharing.Share, error) {
 	var share secretsharing.Share
 	commitment := make(secretsharing.SecretCommitment, len(p.GetCommitment()))
 	for i, b := range p.GetCommitment() {
@@ -277,7 +277,7 @@ func contributed(p *keyringv2.Contribution) (secretsharing.SecretCommitment, sec
 
 // receive accepts one member's contribution, joining the round when this node had
 // not heard of it, and finishes once every contribution is in.
-func (srv *server) receive(ctx context.Context, p *keyringv2.Contribution) error {
+func (srv *server) receive(ctx context.Context, p *keyringv1.Contribution) error {
 	commitment, share, err := contributed(p)
 	if err != nil {
 		return err
@@ -323,7 +323,7 @@ func (srv *server) completeLocked(ctx context.Context, r *round) error {
 // `to` is the CALLER's identity from the authenticated connection, never from the
 // request: handing one member's share to anybody who names it would let a caller
 // collect a threshold of them and rebuild the ring's private key.
-func (srv *server) replay(id, to string) (*keyringv2.Contribution, error) {
+func (srv *server) replay(id, to string) (*keyringv1.Contribution, error) {
 	r, err := ring(srv.storage, id)
 	if err != nil {
 		return nil, err
@@ -357,7 +357,7 @@ func (srv *server) replay(id, to string) (*keyringv2.Contribution, error) {
 // its public half: a member can keep its constant term, change a higher
 // coefficient and still reproduce the public half, while putting this node's share
 // off the polynomial everyone else is on.
-func (srv *server) recoverShare(ctx context.Context, r *keyringv2.StoredRing) error {
+func (srv *server) recoverShare(ctx context.Context, r *keyringv1.StoredRing) error {
 	self := srv.self()
 	if !slices.Contains(r.GetMembers(), self) {
 		return fmt.Errorf("this node is not a member of ring %s", r.GetId())
@@ -417,7 +417,7 @@ func (srv *server) askReplay(member, id string) (secretsharing.SecretCommitment,
 	}
 	ctx, cancel := context.WithTimeout(srv.ctx, callTimeout)
 	defer cancel()
-	resp, err := api.Replay(ctx, connect.NewRequest(&keyringv2.ReplayRequest{Ring: id}))
+	resp, err := api.Replay(ctx, connect.NewRequest(&keyringv1.ReplayRequest{Ring: id}))
 	if err != nil {
 		return nil, secretsharing.Share{}, err
 	}

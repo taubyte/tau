@@ -81,7 +81,7 @@ func TestAJobIDIsDeterministicAndExactlyOneKeySegment(t *testing.T) {
 }
 
 func TestTheDomainSeparatorIsInTheDigest(t *testing.T) {
-	require.Contains(t, jobIDDomain, "tau.plm.v2")
+	require.Contains(t, jobIDDomain, "tau.plm.v1")
 	require.True(t, strings.HasSuffix(jobIDDomain, "\x00"))
 
 	// Without the domain, framing alone would give a different digest; the

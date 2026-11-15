@@ -12,21 +12,21 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/taubyte/tau/pkg/invoke"
-	"github.com/taubyte/tau/pkg/register"
 	"github.com/taubyte/tau/pkg/specs"
+	"github.com/taubyte/tau/services/manifests"
 
-	workerv2 "github.com/taubyte/tau/pkg/proto/gen/tau/worker/v2"
+	workerv1 "github.com/taubyte/tau/pkg/proto/gen/tau/worker/v1"
 )
 
-func target(kind, name string, scope ...string) *workerv2.Target {
-	return &workerv2.Target{
+func target(kind, name string, scope ...string) *workerv1.Target {
+	return &workerv1.Target{
 		Project: "shop", Environment: "prod", Scope: scope, Kind: kind, Name: name,
 	}
 }
 
-func invokeOver(t *testing.T, h *harness, tgt *workerv2.Target) *workerv2.InvokeResponse {
+func invokeOver(t *testing.T, h *harness, tgt *workerv1.Target) *workerv1.InvokeResponse {
 	t.Helper()
-	res, err := h.Client.Invoke(t.Context(), connect.NewRequest(&workerv2.InvokeRequest{
+	res, err := h.Client.Invoke(t.Context(), connect.NewRequest(&workerv1.InvokeRequest{
 		Target: tgt, Method: "GET", Path: "/orders",
 	}))
 	require.NoError(t, err)
@@ -91,7 +91,7 @@ func TestANameResolvesInTheScopeThatAsked(t *testing.T) {
 func TestABuiltResourceIsRefusedRatherThanGuessedAt(t *testing.T) {
 	h := newBareHarness(t)
 
-	_, err := h.Client.Invoke(t.Context(), connect.NewRequest(&workerv2.InvokeRequest{
+	_, err := h.Client.Invoke(t.Context(), connect.NewRequest(&workerv1.InvokeRequest{
 		Target: target("service", "worker_pool"),
 	}))
 	require.Error(t, err)
@@ -123,13 +123,13 @@ func TestTheCompiledProjectIsFetchedOnce(t *testing.T) {
 		invokeOver(t, h, target("service", "api"))
 	}
 
-	resolves, objects := h.Register.counts()
+	resolves, objects := h.Manifests.counts()
 	require.Equal(t, 1, objects, "the object crossed the wire once")
 	require.Equal(t, 5, resolves, "and the pointer is the registry's to keep, asked every time")
 }
 
 // A deploy takes effect on the next request: the pointer is asked of the registry
-// every time, and the registry is what keeps it until the register says it moved.
+// every time, and the registry is what keeps it until manifests says it moved.
 func TestADeployTakesEffectOnTheNextRequest(t *testing.T) {
 	h := newHarness(t)
 
@@ -138,7 +138,7 @@ func TestADeployTakesEffectOnTheNextRequest(t *testing.T) {
 
 	// A second deploy: the same project with one number changed.
 	next := withAPIMemory(t, compiled(t), 1_024_000_000)
-	_, err := h.Register.Register.Publish(t.Context(), register.Publication{
+	_, err := h.Manifests.State.Publish(t.Context(), manifests.Publication{
 		Project: "shop", Environment: "prod", Revision: 2, Compiled: next,
 	})
 	require.NoError(t, err)
@@ -166,7 +166,7 @@ func TestOnlyOneFetchPerObjectUnderLoad(t *testing.T) {
 		require.NoError(t, <-done)
 	}
 
-	_, objects := h.Register.counts()
+	_, objects := h.Manifests.counts()
 	require.Equal(t, 1, objects)
 }
 
@@ -175,7 +175,7 @@ func TestTheProjectCacheIsBounded(t *testing.T) {
 
 	for revision := range uint64(5) {
 		next := withAPIMemory(t, compiled(t), 100_000_000+int64(revision))
-		_, err := h.Register.Register.Publish(t.Context(), register.Publication{
+		_, err := h.Manifests.State.Publish(t.Context(), manifests.Publication{
 			Project: "shop", Environment: "prod", Revision: revision + 2, Compiled: next,
 		})
 		require.NoError(t, err)
@@ -189,7 +189,7 @@ func TestTheProjectCacheIsBounded(t *testing.T) {
 
 func TestAFailedLoadIsNotRemembered(t *testing.T) {
 	h := newHarness(t)
-	h.Register.breakObjects(true)
+	h.Manifests.breakObjects(true)
 
 	_, err := h.Worker.Resolve(t.Context(), Target{
 		Project: "shop", Environment: "prod", Kind: "service", Name: "api",
@@ -197,7 +197,7 @@ func TestAFailedLoadIsNotRemembered(t *testing.T) {
 	require.Error(t, err)
 	require.Zero(t, h.Worker.Loaded())
 
-	h.Register.breakObjects(false)
+	h.Manifests.breakObjects(false)
 
 	_, err = h.Worker.Resolve(t.Context(), Target{
 		Project: "shop", Environment: "prod", Kind: "service", Name: "api",
@@ -210,17 +210,17 @@ func TestWhatIsMissingSaysWhichKindOfMissing(t *testing.T) {
 
 	type testCase struct {
 		name string
-		req  *workerv2.InvokeRequest
+		req  *workerv1.InvokeRequest
 		want connect.Code
 	}
 	for _, c := range []testCase{
-		{"no target at all", &workerv2.InvokeRequest{}, connect.CodeInvalidArgument},
-		{"an empty target", &workerv2.InvokeRequest{Target: &workerv2.Target{}}, connect.CodeInvalidArgument},
-		{"no such resource", &workerv2.InvokeRequest{Target: target("service", "nope")}, connect.CodeNotFound},
-		{"no such environment", &workerv2.InvokeRequest{Target: &workerv2.Target{
+		{"no target at all", &workerv1.InvokeRequest{}, connect.CodeInvalidArgument},
+		{"an empty target", &workerv1.InvokeRequest{Target: &workerv1.Target{}}, connect.CodeInvalidArgument},
+		{"no such resource", &workerv1.InvokeRequest{Target: target("service", "nope")}, connect.CodeNotFound},
+		{"no such environment", &workerv1.InvokeRequest{Target: &workerv1.Target{
 			Project: "shop", Environment: "staging", Kind: "service", Name: "api",
 		}}, connect.CodeNotFound},
-		{"a kind nothing runs", &workerv2.InvokeRequest{Target: target("cache", "orders")}, connect.CodeFailedPrecondition},
+		{"a kind nothing runs", &workerv1.InvokeRequest{Target: target("cache", "orders")}, connect.CodeFailedPrecondition},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			_, err := h.Client.Invoke(t.Context(), connect.NewRequest(c.req))
@@ -237,8 +237,8 @@ func TestTheCodeTable(t *testing.T) {
 	}
 	for _, c := range []testCase{
 		{ErrNoTarget, connect.CodeInvalidArgument},
-		{register.ErrNotPublished, connect.CodeNotFound},
-		{register.ErrNoObject, connect.CodeNotFound},
+		{manifests.ErrNotPublished, connect.CodeNotFound},
+		{manifests.ErrNoObject, connect.CodeNotFound},
 		{specs.ErrNotFound, connect.CodeNotFound},
 		{ErrNoRuntime, connect.CodeFailedPrecondition},
 		{ErrAmbiguous, connect.CodeFailedPrecondition},
@@ -247,7 +247,7 @@ func TestTheCodeTable(t *testing.T) {
 		{invoke.ErrNoRuntime, connect.CodeFailedPrecondition},
 		{invoke.ErrAtCapacity, connect.CodeResourceExhausted},
 		{context.DeadlineExceeded, connect.CodeDeadlineExceeded},
-		{register.ErrMalformedPointer, connect.CodeDataLoss},
+		{manifests.ErrMalformedPointer, connect.CodeDataLoss},
 		{specs.ErrBadIndex, connect.CodeDataLoss},
 		{specs.ErrNoObject, connect.CodeDataLoss},
 		{specs.ErrNoID, connect.CodeDataLoss},
@@ -313,7 +313,7 @@ func TestTheClientIsTheSameWorker(t *testing.T) {
 
 func TestAFunctionOnATierThisNodeLacksIsRefusedByName(t *testing.T) {
 	h := build(t, Config{}, resolvers()...)
-	h.Register.Register = publishedDocs(t, map[string]string{
+	h.Manifests.State = publishedDocs(t, map[string]string{
 		"/package/module.yaml": "id: QmQhhiXXgeW3Z5Q5JjH9VF5cQkn4ZCPU4nAKUgc2z2GwMe\ntype: warp\n",
 		"/function/greet.yaml": "id: QmQhhiXXgeW3Z5Q5JjH9VF5cQkn4ZCPU4nAKUgc2z2GwMd\npackage:\n    name: module\nexecution:\n    timeout: 5s\n    memory: 16MB\n",
 	})
@@ -348,7 +348,7 @@ func TestEverySentinelSurvivesTheWireToTheClient(t *testing.T) {
 	_, err = c.Invoke(t.Context(), specs.Address{
 		Project: "shop", Environment: "staging", Kind: "service", Name: "api",
 	}, nil)
-	require.ErrorIs(t, err, register.ErrNotPublished)
+	require.ErrorIs(t, err, manifests.ErrNotPublished)
 
 	_, err = c.Invoke(t.Context(), at("cache", "orders"), nil)
 	require.ErrorIs(t, err, ErrNoRuntime)

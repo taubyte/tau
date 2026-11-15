@@ -14,7 +14,7 @@ import (
 	"github.com/taubyte/tau/p2p/peer"
 	"github.com/taubyte/tau/p2p/peer/peertest"
 	"github.com/taubyte/tau/p2p/rpc"
-	plmv2 "github.com/taubyte/tau/pkg/proto/gen/tau/plm/v2"
+	plmv1 "github.com/taubyte/tau/pkg/proto/gen/tau/plm/v1"
 	"github.com/taubyte/tau/services/plm"
 )
 
@@ -86,7 +86,7 @@ func TestABuildNodeThatKnowsNoOtherIsToldSoAtOnce(t *testing.T) {
 	require.NoError(t, err)
 	// A LOG READ CARRIES NO DEADLINE, so this is the call that waited for a build
 	// node a one-node cloud never has.
-	_, err = elsewhere.Snapshot(t.Context(), "job-1", 1, 0, func(*plmv2.Job_Event) error { return nil })
+	_, err = elsewhere.Snapshot(t.Context(), "job-1", 1, 0, func(*plmv1.Job_Event) error { return nil })
 	require.ErrorIs(t, err, ErrNoBackend)
 	require.Equal(t, connect.CodeUnavailable, connect.CodeOf(err))
 }

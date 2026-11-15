@@ -45,7 +45,7 @@ func framed(fields ...string) string {
 // a digest computed for some other purpose over the same bytes is a different
 // value. The NUL is part of it: it cannot occur in any of the three fields, so
 // the prefix cannot be absorbed into the first one.
-const jobIDDomain = "tau.plm.v2/job\x00"
+const jobIDDomain = "tau.plm.v1/job\x00"
 
 // refPattern is the last check before a stranger's ref becomes part of a hash and
 // a key segment; eligibility policy is ingress's.

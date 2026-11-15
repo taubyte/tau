@@ -12,7 +12,7 @@ import (
 	ds "github.com/ipfs/go-datastore"
 
 	"github.com/taubyte/tau/core/kvdb"
-	plmv2 "github.com/taubyte/tau/pkg/proto/gen/tau/plm/v2"
+	plmv1 "github.com/taubyte/tau/pkg/proto/gen/tau/plm/v1"
 )
 
 // events.go is where a job lives: one key per transition, in kvdb, never rewritten.
@@ -234,13 +234,13 @@ func (j *journal) read(ctx context.Context, id string) (jobRecord, bool, error) 
 }
 
 // events is a job's events in key order.
-func (j *journal) events(ctx context.Context, id string) ([]*plmv2.JobEvent, error) {
+func (j *journal) events(ctx context.Context, id string) ([]*plmv1.JobEvent, error) {
 	keys, err := j.db.List(ctx, eventPrefix(id))
 	if err != nil {
 		return nil, errUnavailable("listing the events of job %s: %v", id, err)
 	}
 	slices.Sort(keys)
-	out := make([]*plmv2.JobEvent, 0, len(keys))
+	out := make([]*plmv1.JobEvent, 0, len(keys))
 	for _, key := range keys {
 		raw, err := j.db.Get(ctx, key)
 		if errors.Is(err, ds.ErrNotFound) {
@@ -250,7 +250,7 @@ func (j *journal) events(ctx context.Context, id string) ([]*plmv2.JobEvent, err
 		if err != nil {
 			return nil, errUnavailable("reading an event of job %s: %v", id, err)
 		}
-		var ev plmv2.JobEvent
+		var ev plmv1.JobEvent
 		if err := ev.UnmarshalVT(raw); err != nil {
 			return nil, errInternal("event %s of job %s does not decode: %v", key, id, err)
 		}
@@ -266,7 +266,7 @@ func (j *journal) live(ctx context.Context, projectID, environment, resourceID s
 	if err != nil || !ok {
 		return "", "", false, err
 	}
-	var l plmv2.JobLive
+	var l plmv1.JobLive
 	if err := l.UnmarshalVT(raw); err != nil {
 		return "", "", false, errInternal("what %s/%s's %s runs does not decode: %v", projectID, environment, resourceID, err)
 	}
@@ -328,13 +328,13 @@ func (j *journal) newest(ctx context.Context, prefix string) (value []byte, id s
 //
 // A settle with no created before it is a job whose record never reached its
 // builder (claim.go): it exists as that settle alone.
-func fold(id string, evs []*plmv2.JobEvent) (jobRecord, bool) {
+func fold(id string, evs []*plmv1.JobEvent) (jobRecord, bool) {
 	rec := jobRecord{ID: id, seen: make(map[string]bool, len(evs))}
 	found, pushed := false, false
 	for _, ev := range evs {
 		applied, moved := true, true
 		switch k := ev.Kind.(type) {
-		case *plmv2.JobEvent_Created:
+		case *plmv1.JobEvent_Created:
 			if pushed {
 				applied = false
 				break
@@ -343,25 +343,25 @@ func fold(id string, evs []*plmv2.JobEvent) (jobRecord, bool) {
 			pushed = true
 			if !found {
 				found = true
-				rec.Status = int32(plmv2.JobStatus_JobStatusOpen)
+				rec.Status = int32(plmv1.JobStatus_JobStatusOpen)
 			}
 			rec.RepositoryKey, rec.Ref, rec.CommitSHA = c.RepositoryKey, c.Ref, c.CommitSha
 			rec.ProjectID, rec.Environment, rec.Prelude = c.ProjectId, c.Environment, c.Prelude
 			rec.CreatedAt = c.CreatedAt
-		case *plmv2.JobEvent_Claimed:
+		case *plmv1.JobEvent_Claimed:
 			c := k.Claimed
-			open := found && rec.status() == plmv2.JobStatus_JobStatusOpen
-			reclaim := rec.status() == plmv2.JobStatus_JobStatusClaimed && rec.Attempt < c.Attempt
+			open := found && rec.status() == plmv1.JobStatus_JobStatusOpen
+			reclaim := rec.status() == plmv1.JobStatus_JobStatusClaimed && rec.Attempt < c.Attempt
 			if !open && !reclaim {
 				applied = false
 				break
 			}
-			rec.Status = int32(plmv2.JobStatus_JobStatusClaimed)
+			rec.Status = int32(plmv1.JobStatus_JobStatusClaimed)
 			rec.Attempt, rec.Holder, rec.ClaimedUntil, rec.Builder = c.Attempt, c.Holder, c.ClaimedUntil, c.Builder
-		case *plmv2.JobEvent_Settled:
+		case *plmv1.JobEvent_Settled:
 			st := k.Settled
 			orphan := !found
-			if !orphan && (rec.status() != plmv2.JobStatus_JobStatusClaimed || rec.Attempt != st.Attempt) {
+			if !orphan && (rec.status() != plmv1.JobStatus_JobStatusClaimed || rec.Attempt != st.Attempt) {
 				applied = false
 				break
 			}
@@ -378,7 +378,7 @@ func fold(id string, evs []*plmv2.JobEvent) (jobRecord, bool) {
 			if len(st.Children) > 0 {
 				rec.Children = slices.Clone(st.Children)
 			}
-		case *plmv2.JobEvent_Logged:
+		case *plmv1.JobEvent_Logged:
 			if !found {
 				applied = false
 				break
@@ -386,20 +386,20 @@ func fold(id string, evs []*plmv2.JobEvent) (jobRecord, bool) {
 			rec.Logs = withEntry(rec.Logs, stamp(int64(k.Logged.Attempt)), k.Logged.Log)
 			// A log is not a transition, so the instant the job last moved stays.
 			moved = false
-		case *plmv2.JobEvent_Cancelled:
+		case *plmv1.JobEvent_Cancelled:
 			if !found || rec.terminal() {
 				applied = false
 				break
 			}
-			rec.Status = int32(plmv2.JobStatus_JobStatusCancelled)
+			rec.Status = int32(plmv1.JobStatus_JobStatusCancelled)
 			rec.Reason = k.Cancelled.Reason
 			rec.Holder, rec.ClaimedUntil = "", 0
-		case *plmv2.JobEvent_Retried:
+		case *plmv1.JobEvent_Retried:
 			if !found || !rec.terminal() {
 				applied = false
 				break
 			}
-			rec.Status = int32(plmv2.JobStatus_JobStatusOpen)
+			rec.Status = int32(plmv1.JobStatus_JobStatusOpen)
 			rec.Reason = ""
 		default:
 			applied = false
@@ -422,7 +422,7 @@ func withEntry(m map[string]string, key, value string) map[string]string {
 
 // liveValue is what a live row holds.
 func liveValue(cid string) ([]byte, error) {
-	raw, err := (&plmv2.JobLive{Cid: cid}).MarshalVT()
+	raw, err := (&plmv1.JobLive{Cid: cid}).MarshalVT()
 	if err != nil {
 		return nil, fmt.Errorf("encoding a live row: %w", err)
 	}

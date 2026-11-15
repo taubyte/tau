@@ -6,7 +6,7 @@ import (
 
 	"github.com/taubyte/tau/core/service"
 	"github.com/taubyte/tau/services/cm"
-	"github.com/taubyte/tau/services/register"
+	"github.com/taubyte/tau/services/manifests"
 	"github.com/taubyte/tau/services/storage"
 	vaultService "github.com/taubyte/tau/services/vault"
 	"github.com/taubyte/tau/services/worker"
@@ -21,7 +21,7 @@ type hostConfig struct {
 }
 
 // Start builds the gateway from its node: names resolved and projects read through
-// the register's client, requests placed on workers from the stats view, provided
+// manifests' client, requests placed on workers from the stats view, provided
 // certificates and package files read through the secrets and storage clients, and
 // what the node offers beside it: the bus a browser attaches to and who may attach,
 // and where a build's artifact is; generated names are ordered through its own cm
@@ -36,7 +36,7 @@ func (s *Service) Start(ctx context.Context, h service.Host) error {
 	if err != nil {
 		return fmt.Errorf("gateway: a gateway places requests from stats: %w", err)
 	}
-	views := register.ViewsOn(h)
+	views := manifests.ViewsOn(h)
 	vault := vaultService.NewClient(h)
 	assets := storage.StoreOn(h)
 	s.owned = append(s.owned, workers, views, vault, assets)

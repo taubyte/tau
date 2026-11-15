@@ -13,7 +13,7 @@
 # here forces them to move together the way one shared package would.
 # Cross-service types (a repository key, a peer id, an environment — v2's
 # own: see pkg/tcc/taubyte/v2's boundary test) belong in
-# tau/common/v2/common.proto, package tau.common.v2,
+# tau/common/v1/common.proto, package tau.common.v1,
 # imported by each service the way drive.proto imports config.proto.
 #
 # The "tau." segment is service-conventions.md §2d's anti-collision rule, and

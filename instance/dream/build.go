@@ -17,10 +17,10 @@ import (
 	"github.com/taubyte/tau/core/service"
 	"github.com/taubyte/tau/instance"
 	"github.com/taubyte/tau/pkg/git/repokey"
-	plmv2 "github.com/taubyte/tau/pkg/proto/gen/tau/plm/v2"
-	pkgregister "github.com/taubyte/tau/pkg/register"
+	plmv1 "github.com/taubyte/tau/pkg/proto/gen/tau/plm/v1"
 	"github.com/taubyte/tau/pkg/specs"
 	"github.com/taubyte/tau/services/auth/projects"
+	"github.com/taubyte/tau/services/manifests"
 	"github.com/taubyte/tau/services/plm/artifact"
 	"github.com/taubyte/tau/services/plm/uploads"
 )
@@ -36,8 +36,8 @@ type Push struct {
 // Outcome is a push once it has ended: its plan, then the job of each environment
 // the plan queued, in the plan's order.
 type Outcome struct {
-	Plan         *plmv2.Job
-	Environments []*plmv2.Job
+	Plan         *plmv1.Job
+	Environments []*plmv1.Job
 }
 
 // Mirror is the directory this cloud's builders clone every repository from,
@@ -177,13 +177,13 @@ func (u *Cloud) Upload(repository, branch, dir string, built map[string]string) 
 
 // recipes is the recipe of each package a push of the tree at dir builds: a
 // project's configuration, from its own compile, or a code repository's, against
-// what the register publishes for the project it is linked to, as a cloud plans
+// what manifests publishes for the project it is linked to, as a cloud plans
 // either.
 func (u *Cloud) recipes(repository, branch, dir string) (map[string]map[string]string, error) {
 	if _, err := os.Stat(filepath.Join(dir, "project.yaml")); err == nil {
 		return uploads.Recipes(dir, branch)
 	}
-	reg, err := u.register()
+	reg, err := u.manifests()
 	if err != nil {
 		return nil, err
 	}
@@ -232,14 +232,14 @@ func (u *Cloud) nodes() []*instance.Instance {
 	return out
 }
 
-// register is the cloud's register, on the first node running one.
-func (u *Cloud) register() (*pkgregister.Register, error) {
+// manifests is the cloud's manifests, on the first node running one.
+func (u *Cloud) manifests() (*manifests.State, error) {
 	for _, n := range u.nodes() {
-		if n.Register() != nil && n.Register().Local() != nil {
-			return n.Register().Local(), nil
+		if n.Manifests() != nil && n.Manifests().Local() != nil {
+			return n.Manifests().Local(), nil
 		}
 	}
-	return nil, errors.New("dream: no node runs the register")
+	return nil, errors.New("dream: no node runs manifests")
 }
 
 // projects is the cloud's project table, kept by auth on the first node running it.

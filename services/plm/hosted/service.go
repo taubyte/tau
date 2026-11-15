@@ -17,13 +17,13 @@ import (
 	authService "github.com/taubyte/tau/services/auth"
 	"github.com/taubyte/tau/services/auth/projects"
 	"github.com/taubyte/tau/services/cm"
+	"github.com/taubyte/tau/services/manifests"
 	"github.com/taubyte/tau/services/plm"
 	"github.com/taubyte/tau/services/plm/clients"
 	"github.com/taubyte/tau/services/plm/ingress"
 	"github.com/taubyte/tau/services/plm/ingress/forgeauth"
 	"github.com/taubyte/tau/services/plm/jobs"
 	"github.com/taubyte/tau/services/plm/linked"
-	"github.com/taubyte/tau/services/register"
 	"github.com/taubyte/tau/services/storage"
 	"github.com/taubyte/tau/services/vault"
 )
@@ -131,7 +131,7 @@ func (f *server) wire(ctx context.Context, h service.Host, cfg config) ([]ingres
 		return nil, err
 	}
 
-	table := register.TableOn(h)
+	table := manifests.TableOn(h)
 	// A link's credentials are auth's; a developer's secrets are the vault's.
 	credentials := authService.LinkCredentialsOn(h)
 	projectSecrets := vault.NewClient(h)
@@ -219,9 +219,9 @@ func (f *server) Public() http.Handler {
 }
 
 // published is what a deployment runs, read back for a developer's build against
-// it, resolved per call since which register answers is a routing question.
+// it, resolved per call since which manifests answers is a routing question.
 type published struct {
-	table func(context.Context) (register.Table, error)
+	table func(context.Context) (manifests.Table, error)
 }
 
 func (p published) Environments(ctx context.Context, project string) ([]string, error) {
@@ -246,7 +246,7 @@ func (p published) Compiled(ctx context.Context, project, environment string) ([
 }
 
 // hooks is a project's webhook as a delivery is checked against it: its
-// repositories, from the register, each with its own secret, from auth.
+// repositories, from manifests, each with its own secret, from auth.
 type hooks struct{ linked.Credentials }
 
 // Hook is ErrNoHook for a project none of whose repositories has a secret set: one

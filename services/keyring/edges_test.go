@@ -14,7 +14,7 @@ import (
 	"github.com/taubyte/tau/core/service"
 	"github.com/taubyte/tau/p2p/peer/peertest"
 	"github.com/taubyte/tau/p2p/rpc"
-	keyringv2 "github.com/taubyte/tau/pkg/proto/gen/tau/keyring/v2"
+	keyringv1 "github.com/taubyte/tau/pkg/proto/gen/tau/keyring/v1"
 )
 
 var errBroken = errors.New("storage is broken")
@@ -144,7 +144,7 @@ func TestAStorageThatFailsIsAnErrorEverywhere(t *testing.T) {
 
 	srv := idle(t, broken{})
 	ctx := t.Context()
-	_, err = srv.store(&keyringv2.StoreRequest{Ref: r, Ring: "x", R: []byte("r"), Encrypted: []byte("e")})
+	_, err = srv.store(&keyringv1.StoreRequest{Ref: r, Ring: "x", R: []byte("r"), Encrypted: []byte("e")})
 	assert.Error(t, err)
 	assert.Error(t, srv.remove(r, 0))
 	assert.Error(t, srv.remove(r, 2))

@@ -9,7 +9,7 @@ import (
 	taupeer "github.com/taubyte/tau/p2p/peer"
 	"github.com/taubyte/tau/p2p/peer/peertest"
 	"github.com/taubyte/tau/pkg/invoke"
-	pkgregister "github.com/taubyte/tau/pkg/register"
+	"github.com/taubyte/tau/services/manifests"
 	primitivesService "github.com/taubyte/tau/services/primitives"
 	"github.com/taubyte/tau/services/worker"
 )
@@ -62,7 +62,7 @@ func holdingSync(t *testing.T, mn *taupeer.Mocknet, cfg Config) *node {
 
 	n, _, _ := makeNode(t, mn, cfg)
 
-	_, err := n.Register().Local().Publish(t.Context(), pkgregister.Publication{
+	_, err := n.Manifests().Local().Publish(t.Context(), manifests.Publication{
 		Project: "shop", Environment: "prod", Revision: 1, Compiled: withPrimitives(),
 	})
 	require.NoError(t, err)
@@ -76,7 +76,7 @@ func holdingSync(t *testing.T, mn *taupeer.Mocknet, cfg Config) *node {
 
 func TestASendThroughTheNodeLandsInThePrimitivesNamespace(t *testing.T) {
 	mn := peertest.Net(t)
-	n := holdingSync(t, mn, Config{Services: []string{Register, Worker, Stats, Primitives}})
+	n := holdingSync(t, mn, Config{Services: []string{Manifests, Worker, Stats, Primitives}})
 	jobs := handleOf(primJobsID)
 
 	require.NoError(t, n.syncs.Send(t.Context(), jobs, "order-1", []byte("ship it")))
@@ -88,7 +88,7 @@ func TestASendThroughTheNodeLandsInThePrimitivesNamespace(t *testing.T) {
 
 func TestQueueDepthAnswersFromTheService(t *testing.T) {
 	mn := peertest.Net(t)
-	n := holdingSync(t, mn, Config{Services: []string{Register, Worker, Stats, Primitives}})
+	n := holdingSync(t, mn, Config{Services: []string{Manifests, Worker, Stats, Primitives}})
 	jobs := handleOf(primJobsID)
 
 	require.NoError(t, n.syncs.Send(t.Context(), jobs, "order-1", []byte("ship it")))
@@ -101,7 +101,7 @@ func TestQueueDepthAnswersFromTheService(t *testing.T) {
 
 func TestASendToAQueueNobodyDeclaredIsRefused(t *testing.T) {
 	mn := peertest.Net(t)
-	n := holdingSync(t, mn, Config{Services: []string{Register, Worker, Stats, Primitives}})
+	n := holdingSync(t, mn, Config{Services: []string{Manifests, Worker, Stats, Primitives}})
 
 	err := n.syncs.Send(t.Context(), handleOf("QmNothingDeclaresThis"), "1", []byte("x"))
 	require.ErrorIs(t, err, primitivesService.ErrNotDeclared)
@@ -109,7 +109,7 @@ func TestASendToAQueueNobodyDeclaredIsRefused(t *testing.T) {
 
 func TestALogAppendedThroughTheNodeIsReadBackFromTheService(t *testing.T) {
 	mn := peertest.Net(t)
-	n := holdingSync(t, mn, Config{Services: []string{Register, Worker, Stats, Primitives}})
+	n := holdingSync(t, mn, Config{Services: []string{Manifests, Worker, Stats, Primitives}})
 	audit := handleOf(primAuditID)
 
 	cursor, err := n.syncs.Append(t.Context(), audit, []byte("first"))
@@ -128,12 +128,12 @@ func TestALogAppendedThroughTheNodeIsReadBackFromTheService(t *testing.T) {
 
 func TestTheClockFiresThroughTheWorkerBesideIt(t *testing.T) {
 	mn := peertest.Net(t)
-	n := holdingSync(t, mn, Config{Services: []string{Register, Worker, Primitives}})
+	n := holdingSync(t, mn, Config{Services: []string{Manifests, Worker, Primitives}})
 	w, ok := service.Local[primitivesService.Workloads](n.host.as(Primitives), worker.Protocol)
 	require.True(t, ok, "a worker offers itself to the clock beside it")
 	require.Empty(t, w.Schedules(t.Context()), "nothing deployed, nothing scheduled")
 
-	without, _, _ := makeNode(t, mn, Config{Services: []string{Register, Primitives}})
+	without, _, _ := makeNode(t, mn, Config{Services: []string{Manifests, Primitives}})
 	_, ok = service.Local[primitivesService.Workloads](without.host.as(Primitives), worker.Protocol)
 	require.False(t, ok, "a node with no worker runs no clock")
 	require.Empty(t, workloads{without.Service}.Schedules(t.Context()))
@@ -146,7 +146,7 @@ func TestAFireRunsOnTheWorkerItCanReach(t *testing.T) {
 	at := primitivesService.Target{Project: "shop", Environment: "prod", Kind: "function", Name: "checkout"}
 	req := &invoke.Request{Method: "POST", Path: "/"}
 
-	none, _, _ := makeNode(t, mn, Config{Services: []string{Register}})
+	none, _, _ := makeNode(t, mn, Config{Services: []string{Manifests}})
 	_, err := none.fire(t.Context(), at, req)
 	require.ErrorIs(t, err, ErrNoPrimitives)
 

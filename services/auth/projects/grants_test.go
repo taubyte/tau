@@ -7,10 +7,10 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	authv2 "github.com/taubyte/tau/pkg/proto/gen/tau/auth/v2"
+	authv1 "github.com/taubyte/tau/pkg/proto/gen/tau/auth/v1"
 )
 
-var viewer = &authv2.GrantRow{Role: "viewer"}
+var viewer = &authv1.GrantRow{Role: "viewer"}
 
 // on fails one operation on keys holding a substring.
 type on struct {
@@ -146,10 +146,10 @@ func TestGrantRefusals(t *testing.T) {
 func TestUnreadableGrantRowsGrantNothing(t *testing.T) {
 	store := newMemStore()
 	r := ownedBy(t, store)
-	owner := row(t, &authv2.GrantRow{Role: "owner"})
+	owner := row(t, &authv1.GrantRow{Role: "owner"})
 	for key, value := range map[string][]byte{
 		grantKey(pid, "bob", "BAD"):                []byte("{"),
-		grantKey(pid, "bob", "ROLE"):               row(t, &authv2.GrantRow{Role: "admin"}),
+		grantKey(pid, "bob", "ROLE"):               row(t, &authv1.GrantRow{Role: "admin"}),
 		grantPrefix + pid + sep + "!!" + sep + "X": owner,
 		grantPrefix + pid + sep + segment("bob"):   owner,
 		grantedPrefix + segment("bob") + sep + pid: owner,

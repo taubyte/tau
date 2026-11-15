@@ -60,7 +60,7 @@ func TestWhichRefusalsAreOrdinary(t *testing.T) {
 
 func TestADispatcherWithNoWorkerDeliversNothing(t *testing.T) {
 	mn := peertest.Net(t)
-	n, _, _ := makeNode(t, mn, Config{Services: []string{Register}})
+	n, _, _ := makeNode(t, mn, Config{Services: []string{Manifests}})
 	require.Zero(t, (&dispatcher{node: n.Service}).step(t.Context()))
 }
 

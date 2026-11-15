@@ -69,7 +69,7 @@ func TestTheCacheDatabaseIsClosedWithTheNode(t *testing.T) {
 
 func TestOneVaultServesTheWorkerAndTheTier(t *testing.T) {
 	mn := peertest.Net(t)
-	n, _, _ := makeNode(t, mn, Config{Services: []string{Register, Worker, Stats, Keyring, Vault}})
+	n, _, _ := makeNode(t, mn, Config{Services: []string{Manifests, Worker, Stats, Keyring, Vault}})
 	ctx := t.Context()
 
 	require.NoError(t, n.vault.Set(ctx, "shop", "prod", "QmStripe", []byte("sk_live")))
@@ -96,7 +96,7 @@ func TestOneVaultServesTheWorkerAndTheTier(t *testing.T) {
 
 func TestAnUnsetSecretIsTheTiersArm(t *testing.T) {
 	mn := peertest.Net(t)
-	n, _, _ := makeNode(t, mn, Config{Services: []string{Register, Worker, Stats, Keyring, Vault}})
+	n, _, _ := makeNode(t, mn, Config{Services: []string{Manifests, Worker, Stats, Keyring, Vault}})
 
 	_, err := n.vault.SecretFor(t.Context(), invoke.Grant{
 		Kind: "secret", Label: "stripe", Handle: "shop/prod/QmNeverSet", Ops: []string{"get"},
@@ -106,7 +106,7 @@ func TestAnUnsetSecretIsTheTiersArm(t *testing.T) {
 
 func TestAMalformedSecretHandleIsRefused(t *testing.T) {
 	mn := peertest.Net(t)
-	n, _, _ := makeNode(t, mn, Config{Services: []string{Register, Worker, Stats, Keyring, Vault}})
+	n, _, _ := makeNode(t, mn, Config{Services: []string{Manifests, Worker, Stats, Keyring, Vault}})
 
 	for _, handle := range []string{"", "shop", "shop/prod", "shop//QmStripe"} {
 		_, err := n.vault.SecretFor(t.Context(), invoke.Grant{

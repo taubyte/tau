@@ -24,7 +24,7 @@ func setOnceARing(t *testing.T, v Vault, project, environment, name string, valu
 
 func TestTheDevelopersHalfWritesWhereTheRequestPathReads(t *testing.T) {
 	mn := peertest.Net(t)
-	n, _, _ := makeNode(t, mn, Config{Services: []string{Register, Worker, Stats, Keyring, VaultService}})
+	n, _, _ := makeNode(t, mn, Config{Services: []string{Manifests, Worker, Stats, Keyring, VaultService}})
 	require.NoError(t, n.Start(t.Context()))
 	v := n.Vault()
 	setOnceARing(t, v, "shop", "prod", secretID, []byte("sk_live"))
@@ -53,7 +53,7 @@ func TestTheDevelopersHalfWritesWhereTheRequestPathReads(t *testing.T) {
 func TestTheWriteHalfGoesToWhicheverNodeHoldsTheVault(t *testing.T) {
 	mn := peertest.Net(t)
 	nodes := fleet(t,
-		mn, Config{Services: []string{Register, Keyring, VaultService, Stats}},
+		mn, Config{Services: []string{Manifests, Keyring, VaultService, Stats}},
 		Config{Services: []string{Worker, Stats}},
 	)
 	holder, frontend := nodes[0], nodes[1]
@@ -81,7 +81,7 @@ func TestTheWriteHalfGoesToWhicheverNodeHoldsTheVault(t *testing.T) {
 
 func TestAWriteWithNoVaultAnywhereIsRefused(t *testing.T) {
 	mn := peertest.Net(t)
-	n, _, _ := makeNode(t, mn, Config{Services: []string{Register}})
+	n, _, _ := makeNode(t, mn, Config{Services: []string{Manifests}})
 	require.NoError(t, n.Start(t.Context()))
 
 	// This node runs no vault and finds no node running one, so the

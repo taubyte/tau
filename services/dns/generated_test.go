@@ -8,8 +8,8 @@ import (
 	"github.com/miekg/dns"
 	"github.com/stretchr/testify/require"
 
-	pkgregister "github.com/taubyte/tau/pkg/register"
 	"github.com/taubyte/tau/pkg/stats"
+	"github.com/taubyte/tau/services/manifests"
 )
 
 // fakeHosts is a host index: published names, or an error for every name.
@@ -25,7 +25,7 @@ func (h fakeHosts) ResolveHost(_ context.Context, fqdn string) (string, string, 
 	if h.published[fqdn] {
 		return "shop", "prod", nil
 	}
-	return "", "", pkgregister.ErrNoHost
+	return "", "", manifests.ErrNoHost
 }
 
 func generatedService(t *testing.T, r Router, h Hosts) *Service {

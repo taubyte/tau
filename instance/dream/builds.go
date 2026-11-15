@@ -14,9 +14,9 @@ import (
 	"github.com/taubyte/tau/instance"
 	"github.com/taubyte/tau/p2p/discovery"
 	"github.com/taubyte/tau/p2p/peer"
-	plmv2 "github.com/taubyte/tau/pkg/proto/gen/tau/plm/v2"
-	pkgregister "github.com/taubyte/tau/pkg/register"
+	plmv1 "github.com/taubyte/tau/pkg/proto/gen/tau/plm/v1"
 	schema "github.com/taubyte/tau/pkg/tcc/taubyte/v2/schema"
+	"github.com/taubyte/tau/services/manifests"
 	"github.com/taubyte/tau/services/plm"
 	"github.com/taubyte/tau/services/plm/clients"
 	"github.com/taubyte/tau/services/plm/joblog"
@@ -36,8 +36,8 @@ type builds interface {
 
 // Build is p built as this cloud builds it, returned once the push and every job it
 // made have ended, and what a deploy among them published is what every node's
-// register serves: plm hands a run to any builder, and the next push's run may read
-// the register on a node the publication has not reached yet.
+// manifests serves: plm hands a run to any builder, and the next push's run may read
+// manifests on a node the publication has not reached yet.
 func (u *Cloud) Build(ctx context.Context, p Push) (Outcome, error) {
 	b, err := u.builder()
 	if err != nil {
@@ -50,12 +50,12 @@ func (u *Cloud) Build(ctx context.Context, p Push) (Outcome, error) {
 	return out, u.deployed(ctx, p, out)
 }
 
-// deployed waits until every node running the register serves one pointer for each
+// deployed waits until every node running manifests serves one pointer for each
 // environment a push of a configuration repository built.
 func (u *Cloud) deployed(ctx context.Context, p Push, out Outcome) error {
 	var built []string
 	for _, job := range out.Environments {
-		if job.GetStatus() == plmv2.JobStatus_JobStatusSuccess {
+		if job.GetStatus() == plmv1.JobStatus_JobStatusSuccess {
 			built = append(built, job.GetEnvironment())
 		}
 	}
@@ -80,16 +80,16 @@ func (u *Cloud) deployed(ctx context.Context, p Push, out Outcome) error {
 	return nil
 }
 
-// agree is whether every node running the register serves one pointer for a
+// agree is whether every node running manifests serves one pointer for a
 // project's environment, and, when the revision publishes one for its region, the
 // view its region reads: an object of its own, which can arrive after the pointer.
 func (u *Cloud) agree(ctx context.Context, project, environment string) bool {
-	var first *pkgregister.Pointer
+	var first *manifests.Pointer
 	for _, n := range u.nodes() {
-		if n.Register() == nil || n.Register().Local() == nil {
+		if n.Manifests() == nil || n.Manifests().Local() == nil {
 			continue
 		}
-		at, err := n.Register().Local().Resolve(ctx, project, environment)
+		at, err := n.Manifests().Local().Resolve(ctx, project, environment)
 		switch {
 		case err != nil:
 			return false
@@ -98,7 +98,7 @@ func (u *Cloud) agree(ctx context.Context, project, environment string) bool {
 		case at != *first:
 			return false
 		}
-		manifest, _, err := n.Register().Local().Manifest(ctx, project, environment)
+		manifest, _, err := n.Manifests().Local().Manifest(ctx, project, environment)
 		if err != nil || manifest.Revision != at.Revision {
 			return false
 		}
@@ -109,7 +109,7 @@ func (u *Cloud) agree(ctx context.Context, project, environment string) bool {
 		if _, listed := manifest.Views[region]; !listed && !manifest.Whole {
 			continue
 		}
-		viewed, err := n.Register().Local().ResolveView(ctx, project, environment, region)
+		viewed, err := n.Manifests().Local().ResolveView(ctx, project, environment, region)
 		if err != nil || viewed.Revision != manifest.Revision {
 			return false
 		}
@@ -217,7 +217,7 @@ func (q *queued) enqueue(ctx context.Context, p Push) (string, error) {
 }
 
 // await is a job once it has ended, read from build until it has.
-func (q *queued) await(ctx context.Context, id string) (*plmv2.Job, error) {
+func (q *queued) await(ctx context.Context, id string) (*plmv1.Job, error) {
 	for {
 		job, err := q.jobs.Get(ctx, id)
 		switch {

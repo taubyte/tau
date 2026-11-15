@@ -22,7 +22,7 @@ import (
 // wire. The node runs no gateway, as a zone-only project's ingress is a resolver.
 
 // withDNSApex is the zone the corpus project declares. It must be the published
-// host too — the register's index is what maps a name to a deployment, and the
+// host too — manifests' index is what maps a name to a deployment, and the
 // label walk starts there.
 const withDNSApex = "example.com"
 
@@ -66,7 +66,7 @@ func asking(t *testing.T, n *instance.Instance) func(string, uint16) *dns.Msg {
 func dnsCloud(t *testing.T) func(string, uint16) *dns.Msg {
 	t.Helper()
 	r := deployServing(t, "with/dns", withDNSApex, warrenWASM(t), nil,
-		instance.Register, instance.Worker, instance.Stats, instance.DNS, storageService.Descriptor.Name)
+		instance.Manifests, instance.Worker, instance.Stats, instance.DNS, storageService.Descriptor.Name)
 	return asking(t, r.node)
 }
 

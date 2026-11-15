@@ -12,9 +12,9 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	pkgregister "github.com/taubyte/tau/pkg/register"
 	"github.com/taubyte/tau/pkg/specs"
 	schema "github.com/taubyte/tau/pkg/tcc/taubyte/v2/schema"
+	"github.com/taubyte/tau/services/manifests"
 	buildDeploy "github.com/taubyte/tau/services/plm/deploy"
 	"github.com/taubyte/tau/services/plm/run"
 )
@@ -205,12 +205,12 @@ func TestARegionConstraintIsRefused(t *testing.T) {
 
 func TestADeployReachingAStandbyPublishesNothing(t *testing.T) {
 	const id = "Qmf6Xf1BXXxm3chNWtkJvXWETQPfXKrsjSbQwvQ2kXQKHs"
-	r, err := pkgregister.New(pkgregister.WithStore(pkgregister.NewMemStore()))
+	r, err := manifests.NewState(manifests.WithStore(manifests.NewMemStore()))
 	require.NoError(t, err)
 	d, err := buildDeploy.New(
 		buildDeploy.WithProjects(configures{}),
 		buildDeploy.WithCheckout(corpus{filepath.Join("projects", "refused/regions/standby")}),
-		buildDeploy.WithLocalRegister(r),
+		buildDeploy.WithLocalManifests(r),
 		buildDeploy.WithCloudFqdn("tau.dream.test"),
 		buildDeploy.WithRegions(schema.WithRegion("region-2")),
 	)

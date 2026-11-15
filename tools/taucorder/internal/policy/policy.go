@@ -52,31 +52,31 @@ const (
 
 // Table maps a full service name to its methods' classes.
 var Table = map[string]map[string]Class{
-	"tau.register.v2.RegisterService": {
+	"tau.manifests.v1.ManifestsService": {
 		"Publish": W, "Resolve": R, "Object": R, "Environments": R,
 		"ResolveHost": R, "ResolveView": R, "Assigned": R, "Manifest": R,
 		// A reader's session over what it caches, and its releases: a session names
 		// entry numbers, never what they hold.
 		"Watch": R, "Forget": R,
 	},
-	"tau.plm.v2.QueueService": {"Enqueue": W},
-	"tau.plm.v2.JobService": {
+	"tau.plm.v1.QueueService": {"Enqueue": W},
+	"tau.plm.v1.JobService": {
 		"Get": R, "List": R, "Cancel": W, "Retry": W, "Artifact": R, "Follow": R,
 	},
 	// A builder's runs: what plm hands it, which no outside client drives.
-	"tau.builder.v2.BuilderService": {"Plan": W, "Build": W, "Cancel": W, "Seal": W, "Follow": R},
+	"tau.builder.v1.BuilderService": {"Plan": W, "Build": W, "Cancel": W, "Seal": W, "Follow": R},
 	// Verifying says who a token is.
-	"tau.auth.v2.IdentityService": {"Admit": S, "Verify": S},
+	"tau.auth.v1.IdentityService": {"Admit": S, "Verify": S},
 	// Every call that ends in a session or a forge token mints a credential,
 	// so it is a write.
-	"tau.auth.v2.SessionService": {
+	"tau.auth.v1.SessionService": {
 		"Providers": R, "Login": W, "Refresh": W, "Logout": W, "Authorize": W,
 		"Exchange": W, "DeviceStart": W, "DevicePoll": W, "Pasted": W,
 		"Whoami": S, "Renew": W, "SignUp": W,
 	},
 	// Who holds which role is tenant data; a link carries a hook secret and a
 	// deploy key.
-	"tau.auth.v2.OrgService": {
+	"tau.auth.v1.OrgService": {
 		"CreateOrg": W, "ListOrgs": R, "DeleteOrg": W,
 		"CreateSpace": W, "ListSpaces": R, "DeleteSpace": W,
 		"ListMembers": S, "SetMemberRole": W, "RemoveMember": W,
@@ -85,55 +85,55 @@ var Table = map[string]map[string]Class{
 		"LinkRepository": W, "UnlinkRepository": W, "ListLinks": R,
 	},
 	// A link's credentials are its webhook secret and deploy key.
-	"tau.auth.v2.LinkService": {"Links": R, "Credentials": S},
+	"tau.auth.v1.LinkService": {"Links": R, "Credentials": S},
 	// The tokens are ciphertexts only a passkey opens, but whose they are is
 	// tenant data.
-	"tau.auth.v2.GitTokenService": {
+	"tau.auth.v1.GitTokenService": {
 		"AddPasskeyKey": W, "ListPasskeyKeys": S, "RemovePasskeyKey": W,
 		"StoreGitToken": W, "GetGitToken": S, "ListGitTokens": S,
 	},
-	"tau.auth.v2.ForgeTokenService": {"PasskeyKeys": S, "StoreGitToken": W},
-	"tau.auth.v2.ProjectService": {
+	"tau.auth.v1.ForgeTokenService": {"PasskeyKeys": S, "StoreGitToken": W},
+	"tau.auth.v1.ProjectService": {
 		"Link": W, "Project": R, "Repository": R, "ProjectsOf": R, "ListProjects": R,
 		"Grant": W, "Revoke": W, "Grants": R, "Role": R,
 	},
-	"tau.auth.v2.UserService": {
+	"tau.auth.v1.UserService": {
 		"ListUsers": S, "CreateUser": W, "DeleteUser": W, "SetRole": W,
 		"SetDisabled": W, "SetPassword": W, "CreateInvite": W, "ListInvites": S,
 		"DeleteInvite": W, "CreateToken": W, "ListTokens": S, "RevokeToken": W,
 	},
-	"tau.raft.v2.RaftService": {
+	"tau.raft.v1.RaftService": {
 		"Set": W, "Get": R, "Delete": W, "Keys": R, "ExchangePeers": W,
 		"Offer": R, "JoinVoter": W, "ClusterInfo": R, "ExportFSM": S, "HealAck": W,
 	},
-	"tau.database.v2.DatabaseService": {
+	"tau.database.v1.DatabaseService": {
 		"KVGet": S, "KVPut": W, "KVDelete": W, "KVList": S, "KVDigest": R, "Hold": W,
 	},
-	"tau.primitives.v2.PrimitivesService": {
+	"tau.primitives.v1.PrimitivesService": {
 		"QueueSend": W, "QueueClaim": W, "QueueSettle": W, "QueueDepth": R,
 		"LogAppend": W, "LogRead": S, "CronTask": W,
 	},
 	// A ring's public half and the keyring's health are metadata; a stored key is
 	// key material, encrypted or not, and so is a partial decryption of one.
-	"tau.keyring.v2.KeyringService": {
+	"tau.keyring.v1.KeyringService": {
 		"Rings": R, "Store": W, "Key": S, "Partial": S, "GenesisPartial": S, "Delete": W, "Health": R,
 	},
-	"tau.keyring.v2.DealerService": {"Contribute": W, "Replay": S},
+	"tau.keyring.v1.DealerService": {"Contribute": W, "Replay": S},
 	// cm hands a certificate's private key out through Obtain, which may also order
 	// one; a chain, the account thumbprint and a session's entries are public.
-	"tau.cm.v2.CertificateService": {"Certificate": R, "Obtain": S, "Thumbprint": R, "Watch": R, "Forget": R},
-	"tau.cm.v2.SettingsService":    {"Current": R},
+	"tau.cm.v1.CertificateService": {"Certificate": R, "Obtain": S, "Thumbprint": R, "Watch": R, "Forget": R},
+	"tau.cm.v1.SettingsService":    {"Current": R},
 	// A claim may mint the cloud's domain key; a proof records its outcome.
-	"tau.cm.v2.DomainService": {"Claim": W, "Prove": W},
+	"tau.cm.v1.DomainService": {"Claim": W, "Prove": W},
 	// A secret's name is tenant data too, so List is as sensitive as Get; a session
 	// names entry numbers, never secrets.
-	"tau.vault.v2.VaultService": {
+	"tau.vault.v1.VaultService": {
 		"Set": W, "Get": S, "List": S, "Delete": W, "Watch": R, "Forget": R,
 	},
-	"tau.sqlsync.v2.SQLSyncService": {
+	"tau.sqlsync.v1.SQLSyncService": {
 		"ExchangeVV": W, "GetOps": S, "ExchangeAcks": W, "GetSnapshot": S,
 	},
-	"tau.worker.v2.WorkerService": {
+	"tau.worker.v1.WorkerService": {
 		"Invoke": W, "Transform": W, "Route": W, "Direct": W, "Shape": W,
 	},
 }

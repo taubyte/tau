@@ -20,20 +20,20 @@ import (
 	"github.com/taubyte/tau/p2p/rpc"
 	"github.com/taubyte/tau/pkg/invoke"
 	"github.com/taubyte/tau/pkg/proto/codec"
-	"github.com/taubyte/tau/pkg/register"
 	"github.com/taubyte/tau/pkg/specs"
 	schema "github.com/taubyte/tau/pkg/tcc/taubyte/v2/schema"
+	"github.com/taubyte/tau/services/manifests"
 
-	"github.com/taubyte/tau/pkg/proto/gen/tau/worker/v2/workerv2connect"
+	"github.com/taubyte/tau/pkg/proto/gen/tau/worker/v1/workerv1connect"
 )
 
-// harness is a worker over a real register holding a tcc-compiled project, with a
+// harness is a worker over a real manifests holding a tcc-compiled project, with a
 // fake tier recording what it was asked to start.
 type harness struct {
-	Worker   *Service
-	Register *countingRegister
-	Runtime  *fakeRuntime
-	Client   workerv2connect.WorkerServiceClient
+	Worker    *Service
+	Manifests *countingManifests
+	Runtime   *fakeRuntime
+	Client    workerv1connect.WorkerServiceClient
 
 	CallerHost host.Host
 	ServerHost host.Host
@@ -74,16 +74,16 @@ func newBareHarness(t testing.TB, opts ...Option) *harness {
 func build(t testing.TB, cfg Config, opts ...Option) *harness {
 	t.Helper()
 
-	store := register.NewMemStore()
-	reg, err := register.New(register.WithStore(store))
+	store := manifests.NewMemStore()
+	reg, err := manifests.NewState(manifests.WithStore(store))
 	require.NoError(t, err)
 
-	_, err = reg.Publish(t.Context(), register.Publication{
+	_, err = reg.Publish(t.Context(), manifests.Publication{
 		Project: "shop", Environment: "prod", Revision: 1, Compiled: compiled(t),
 	})
 	require.NoError(t, err)
 
-	counting := &countingRegister{Register: reg}
+	counting := &countingManifests{State: reg}
 	// Two of the tiers, named by the package types they run, so a package's type
 	// decides which runs a resource.
 	rt := &fakeRuntime{name: "oci"}
@@ -101,7 +101,7 @@ func build(t testing.TB, cfg Config, opts ...Option) *harness {
 	caller := newHost(t, mn)
 
 	s, err := New(server, cfg, append([]Option{
-		WithRegister(counting),
+		WithManifests(counting),
 		WithPool(pool),
 		WithClock(clock.Now),
 	}, opts...)...)
@@ -118,10 +118,10 @@ func build(t testing.TB, cfg Config, opts ...Option) *harness {
 	wasm.shared = rt
 
 	return &harness{
-		Worker:   s,
-		Register: counting,
-		Runtime:  rt,
-		Client:   workerv2connect.NewWorkerServiceClient(c.HTTP(), c.URL(), codec.Option()),
+		Worker:    s,
+		Manifests: counting,
+		Runtime:   rt,
+		Client:    workerv1connect.NewWorkerServiceClient(c.HTTP(), c.URL(), codec.Option()),
 
 		CallerHost: caller,
 		ServerHost: server,
@@ -175,7 +175,7 @@ func catalogue(t testing.TB) map[string]any {
 
 // publishedDocs is a project of its own, compiled by tcc from the documents given and
 // published as shop/prod, for a test about something the fixture does not hold.
-func publishedDocs(t testing.TB, docs map[string]string) *register.Register {
+func publishedDocs(t testing.TB, docs map[string]string) *manifests.State {
 	t.Helper()
 
 	fs := afero.NewMemMapFs()
@@ -191,9 +191,9 @@ func publishedDocs(t testing.TB, docs map[string]string) *register.Register {
 	compiled, err := json.Marshal(obj.Flat())
 	require.NoError(t, err)
 
-	reg, err := register.New(register.WithStore(register.NewMemStore()))
+	reg, err := manifests.NewState(manifests.WithStore(manifests.NewMemStore()))
 	require.NoError(t, err)
-	_, err = reg.Publish(t.Context(), register.Publication{Project: "shop", Environment: "prod", Revision: 1, Compiled: compiled})
+	_, err = reg.Publish(t.Context(), manifests.Publication{Project: "shop", Environment: "prod", Revision: 1, Compiled: compiled})
 	require.NoError(t, err)
 	return reg
 }
@@ -237,10 +237,10 @@ func servable(t testing.TB, flat map[string]any) map[string]any {
 	return flat
 }
 
-// countingRegister is the register with a tally, so a test can say how many
+// countingManifests is manifests with a tally, so a test can say how many
 // times a whole compiled project crossed the wire.
-type countingRegister struct {
-	*register.Register
+type countingManifests struct {
+	*manifests.State
 
 	mu       sync.Mutex
 	resolves int
@@ -248,20 +248,20 @@ type countingRegister struct {
 	broken   bool
 }
 
-func (r *countingRegister) breakObjects(broken bool) {
+func (r *countingManifests) breakObjects(broken bool) {
 	r.mu.Lock()
 	r.broken = broken
 	r.mu.Unlock()
 }
 
-func (r *countingRegister) Resolve(ctx context.Context, project, environment string) (register.Pointer, error) {
+func (r *countingManifests) Resolve(ctx context.Context, project, environment string) (manifests.Pointer, error) {
 	r.mu.Lock()
 	r.resolves++
 	r.mu.Unlock()
-	return r.Register.Resolve(ctx, project, environment)
+	return r.State.Resolve(ctx, project, environment)
 }
 
-func (r *countingRegister) Object(ctx context.Context, id register.ObjectID) ([]byte, error) {
+func (r *countingManifests) Object(ctx context.Context, id manifests.ObjectID) ([]byte, error) {
 	r.mu.Lock()
 	r.objects++
 	broken := r.broken
@@ -269,12 +269,12 @@ func (r *countingRegister) Object(ctx context.Context, id register.ObjectID) ([]
 	if broken {
 		return nil, errUnreachable
 	}
-	return r.Register.Object(ctx, id)
+	return r.State.Object(ctx, id)
 }
 
-var errUnreachable = errors.New("the register is unreachable")
+var errUnreachable = errors.New("manifests is unreachable")
 
-func (r *countingRegister) counts() (resolves, objects int) {
+func (r *countingManifests) counts() (resolves, objects int) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	return r.resolves, r.objects

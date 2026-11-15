@@ -11,16 +11,16 @@ import (
 	"github.com/libp2p/go-libp2p/core/protocol"
 
 	"github.com/taubyte/tau/p2p/rpc"
-	"github.com/taubyte/tau/pkg/proto/gen/tau/builder/v2/builderv2connect"
-	"github.com/taubyte/tau/pkg/proto/gen/tau/plm/v2/plmv2connect"
+	"github.com/taubyte/tau/pkg/proto/gen/tau/builder/v1/builderv1connect"
+	"github.com/taubyte/tau/pkg/proto/gen/tau/plm/v1/plmv1connect"
 )
 
-// Protocol is "/tau/plm/v2", derived from the schema. Every service block of
+// Protocol is "/tau/plm/v1", derived from the schema. Every service block of
 // plm.proto mounts behind it.
-var Protocol = rpc.Protocol(plmv2connect.QueueServiceName)
+var Protocol = rpc.Protocol(plmv1connect.QueueServiceName)
 
-// BuilderProtocol is "/tau/builder/v2", what a builder serves.
-var BuilderProtocol = rpc.Protocol(builderv2connect.BuilderServiceName)
+// BuilderProtocol is "/tau/builder/v1", what a builder serves.
+var BuilderProtocol = rpc.Protocol(builderv1connect.BuilderServiceName)
 
 // QueueDomain names the consistency domain plm's queue lives in, fixed by
 // plm.proto. Exported so the composer knows which domain to open.

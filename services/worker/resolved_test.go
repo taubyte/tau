@@ -6,8 +6,8 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/taubyte/tau/pkg/register"
 	"github.com/taubyte/tau/pkg/specs"
+	"github.com/taubyte/tau/services/manifests"
 )
 
 // latestBuild is what a package currently runs: cid, until a build moves it.
@@ -44,7 +44,7 @@ func TestATargetIsWorkedOutOncePerPointerAndItsArtifactAskedEveryTime(t *testing
 
 func TestAPointerThatMovedIsResolvedAgain(t *testing.T) {
 	var r resolutions
-	d := register.Deployment{Project: "shop", Environment: "prod"}
+	d := manifests.Deployment{Project: "shop", Environment: "prod"}
 	k := resolvedKey{kind: "function", name: "checkout"}
 
 	_, ok := r.get(d, "obj-1", k)

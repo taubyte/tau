@@ -10,7 +10,7 @@ import (
 	"connectrpc.com/connect"
 	"github.com/stretchr/testify/require"
 
-	plmv2 "github.com/taubyte/tau/pkg/proto/gen/tau/plm/v2"
+	plmv1 "github.com/taubyte/tau/pkg/proto/gen/tau/plm/v1"
 	"github.com/taubyte/tau/services/plm/run"
 )
 
@@ -36,7 +36,7 @@ func TestReconcileReQueuesARecordWhosePushWasLost(t *testing.T) {
 
 	ready, _ = depthOf(t, h.work)
 	require.Equal(t, 1, ready)
-	require.Equal(t, plmv2.JobStatus_JobStatusOpen, h.status(t, id))
+	require.Equal(t, plmv1.JobStatus_JobStatusOpen, h.status(t, id))
 }
 
 func TestReconcileCannotDisturbAClaimedJob(t *testing.T) {
@@ -55,13 +55,13 @@ func TestReconcileCannotDisturbAClaimedJob(t *testing.T) {
 
 	// And the delivery is still the live one.
 	require.NoError(t, h.work.Ack(d))
-	require.Equal(t, plmv2.JobStatus_JobStatusOpen, h.status(t, id))
+	require.Equal(t, plmv1.JobStatus_JobStatusOpen, h.status(t, id))
 }
 
 func TestReconcileDropsStaleOpenRows(t *testing.T) {
 	h := newHarness(t)
 	finished := h.planned(t, testRef, testCommit)
-	require.NoError(t, h.finishNow(t, finished, plmv2.JobStatus_JobStatusSuccess, ""))
+	require.NoError(t, h.finishNow(t, finished, plmv1.JobStatus_JobStatusSuccess, ""))
 	// finish already removed the row; put it back to stand for an ending whose read
 	// had not seen the opening.
 	h.plant(t, testRepo, finished)
@@ -142,7 +142,7 @@ func TestTheStartedLoopReconciles(t *testing.T) {
 
 // elsewhere appends one event of a job as another node's writer, with the rows
 // that went in its delta, straight into the store: a delta replicated here.
-func (h *harness) elsewhere(t testing.TB, id string, ev *plmv2.JobEvent, rows ...func(at int64, writer string) string) {
+func (h *harness) elsewhere(t testing.TB, id string, ev *plmv1.JobEvent, rows ...func(at int64, writer string) string) {
 	t.Helper()
 	ev.At, ev.Writer = h.journal.at(), "elsewhere"
 	raw, err := ev.MarshalVT()
@@ -163,20 +163,20 @@ func TestMendDoesNotDropTheRowOfAReopeningItHadNotRead(t *testing.T) {
 	d, err := h.work.Claim()
 	require.NoError(t, err)
 	require.NoError(t, h.work.Ack(d))
-	require.NoError(t, h.finishNow(t, id, plmv2.JobStatus_JobStatusFailed, "boom"))
+	require.NoError(t, h.finishNow(t, id, plmv1.JobStatus_JobStatusFailed, "boom"))
 	h.plant(t, testRepo, id)
 	stale := h.records.keys(t, openRowsOf(testRepo, id))
 	require.Len(t, stale, 1)
 
 	h.records.onList(eventPrefix(id), func() {
-		h.elsewhere(t, id, &plmv2.JobEvent{Kind: &plmv2.JobEvent_Retried{Retried: &plmv2.JobRetried{}}},
+		h.elsewhere(t, id, &plmv1.JobEvent{Kind: &plmv1.JobEvent_Retried{Retried: &plmv1.JobRetried{}}},
 			func(at int64, writer string) string { return openRow(testRepo, id, at, writer) })
 	})
 	require.NoError(t, h.reconcile())
 
 	rows := h.records.keys(t, openRowsOf(testRepo, id))
 	t.Logf("status=%s rows=%v", h.status(t, id), rows)
-	require.Equal(t, plmv2.JobStatus_JobStatusOpen, h.status(t, id), "the retry reopened the job")
+	require.Equal(t, plmv1.JobStatus_JobStatusOpen, h.status(t, id), "the retry reopened the job")
 	require.Len(t, rows, 1, "the reopening's row survives")
 	require.NotContains(t, rows, stale[0], "and the row of the opening the read saw end is gone")
 }
@@ -204,7 +204,7 @@ func TestAJobIsErasedOnceItIsPastRetention(t *testing.T) {
 	h := newHarness(t)
 	id := h.planned(t, testRef, testCommit)
 	require.True(t, h.mustStep(t))
-	require.Equal(t, plmv2.JobStatus_JobStatusSuccess, h.status(t, id))
+	require.Equal(t, plmv1.JobStatus_JobStatusSuccess, h.status(t, id))
 	plan := h.rows(t)
 	require.NotEmpty(t, plan)
 
@@ -236,7 +236,7 @@ func TestAJobWhoseBuildStillRunsIsKept(t *testing.T) {
 			return out.Asset(ctx, "website/home", strings.NewReader(content))
 		}
 		require.True(t, h.mustStep(t))
-		require.Equal(t, plmv2.JobStatus_JobStatusSuccess, h.status(t, id))
+		require.Equal(t, plmv1.JobStatus_JobStatusSuccess, h.status(t, id))
 		return id
 	}
 	project := "project-of-" + testRepo
@@ -244,7 +244,7 @@ func TestAJobWhoseBuildStillRunsIsKept(t *testing.T) {
 	running := build(testRef, "the first build")
 	h.pastRetention()
 	require.NoError(t, h.reconcile())
-	require.Equal(t, plmv2.JobStatus_JobStatusSuccess, h.status(t, running), "it is what runs")
+	require.Equal(t, plmv1.JobStatus_JobStatusSuccess, h.status(t, running), "it is what runs")
 	cid, err := h.Built(project, testEnvironment, "website/home")
 	require.NoError(t, err)
 	require.Equal(t, assetCID([]byte("the first build")), cid)
@@ -254,7 +254,7 @@ func TestAJobWhoseBuildStillRunsIsKept(t *testing.T) {
 	_, found, err := h.readRecord(running)
 	require.NoError(t, err)
 	require.False(t, found, "superseded, it expires")
-	require.Equal(t, plmv2.JobStatus_JobStatusSuccess, h.status(t, newer), "and the young one stays")
+	require.Equal(t, plmv1.JobStatus_JobStatusSuccess, h.status(t, newer), "and the young one stays")
 	cid, err = h.Built(project, testEnvironment, "website/home")
 	require.NoError(t, err)
 	require.Equal(t, assetCID([]byte("the second build")), cid)
@@ -264,10 +264,10 @@ func TestARetentionRowItsJobOutlivedIsDropped(t *testing.T) {
 	h := newHarness(t)
 	both := h.plannedEach(t, testRef, otherRef)
 	gone, reopened := both[0], both[1]
-	require.NoError(t, h.finishNow(t, gone, plmv2.JobStatus_JobStatusFailed, "boom"))
+	require.NoError(t, h.finishNow(t, gone, plmv1.JobStatus_JobStatusFailed, "boom"))
 	h.records.erase(t, gone)
 
-	require.NoError(t, h.finishNow(t, reopened, plmv2.JobStatus_JobStatusFailed, "boom"))
+	require.NoError(t, h.finishNow(t, reopened, plmv1.JobStatus_JobStatusFailed, "boom"))
 	stale := h.terminal(t, reopened)
 	require.Len(t, stale, 1)
 	for range both {
@@ -283,7 +283,7 @@ func TestARetentionRowItsJobOutlivedIsDropped(t *testing.T) {
 
 	require.Empty(t, h.terminal(t, gone), "a row whose job is gone goes")
 	require.Empty(t, h.terminal(t, reopened), "and so does one whose job is open again")
-	require.Equal(t, plmv2.JobStatus_JobStatusOpen, h.status(t, reopened), "which is not erased")
+	require.Equal(t, plmv1.JobStatus_JobStatusOpen, h.status(t, reopened), "which is not erased")
 }
 
 func TestExpiryReportsWhatItCannotRead(t *testing.T) {
@@ -296,7 +296,7 @@ func TestExpiryReportsWhatItCannotRead(t *testing.T) {
 	t.Run("an event that does not decode", func(t *testing.T) {
 		h := newHarness(t)
 		id := h.planned(t, testRef, testCommit)
-		require.NoError(t, h.finishNow(t, id, plmv2.JobStatus_JobStatusFailed, "boom"))
+		require.NoError(t, h.finishNow(t, id, plmv1.JobStatus_JobStatusFailed, "boom"))
 		h.records.garble(t, id)
 		h.pastRetention()
 		require.Equal(t, connect.CodeInternal, connect.CodeOf(h.reconcile()))
@@ -305,7 +305,7 @@ func TestExpiryReportsWhatItCannotRead(t *testing.T) {
 	t.Run("a store that refuses the erase", func(t *testing.T) {
 		h := newHarness(t)
 		id := h.planned(t, testRef, testCommit)
-		require.NoError(t, h.finishNow(t, id, plmv2.JobStatus_JobStatusFailed, "boom"))
+		require.NoError(t, h.finishNow(t, id, plmv1.JobStatus_JobStatusFailed, "boom"))
 		h.pastRetention()
 		h.records.failBatches(errors.New("the store is full"))
 		require.ErrorContains(t, h.reconcile(), "erasing job ", "the plan or its environment job, whichever is first")

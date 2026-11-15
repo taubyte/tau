@@ -7,7 +7,7 @@ import (
 	"github.com/taubyte/tau/services/cm"
 	"github.com/taubyte/tau/services/dns/zone"
 	"github.com/taubyte/tau/services/gateway"
-	"github.com/taubyte/tau/services/register"
+	"github.com/taubyte/tau/services/manifests"
 	statsService "github.com/taubyte/tau/services/stats"
 	"github.com/taubyte/tau/services/worker"
 )
@@ -40,7 +40,7 @@ type hostConfig struct {
 }
 
 // Start answers on the address its section names, from its node: the stats view it
-// routes from, the register's host index, the worker and its component tier for what
+// routes from, manifests' host index, the worker and its component tier for what
 // a project's zones say, the cloud's service names, and the DNS-01 values the node
 // holds while it proves a certificate.
 func (s *Service) Start(ctx context.Context, h service.Host) error {
@@ -54,7 +54,7 @@ func (s *Service) Start(ctx context.Context, h service.Host) error {
 	}
 	opts := []option{withRouter(router)}
 
-	views := register.ViewsOn(h)
+	views := manifests.ViewsOn(h)
 	s.owned = append(s.owned, views)
 
 	// AUTHORED RECORDS NEED A WORKER, because the records are in the compiled project

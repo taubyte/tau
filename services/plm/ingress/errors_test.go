@@ -40,7 +40,7 @@ func TestTranslateIsTheWholeCodeTable(t *testing.T) {
 
 func TestAWrappedConnectCodeIsStillFound(t *testing.T) {
 	noBackend := errors.New("build: no peer answered")
-	wrapped := fmt.Errorf("%w on %s: %w", noBackend, "/tau/plm/v2",
+	wrapped := fmt.Errorf("%w on %s: %w", noBackend, "/tau/plm/v1",
 		connect.NewError(connect.CodeUnavailable, errors.New("not the leader")))
 
 	status, _ := translate(wrapped)

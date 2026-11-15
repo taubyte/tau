@@ -12,7 +12,7 @@
 //
 // No authorization: any peer that can reach this service can read and write any
 // project's data. Swarm membership, enforced by the cloud's CA, is the boundary, as
-// for the register and secrets.
+// for manifests and secrets.
 package database
 
 import (
@@ -32,8 +32,8 @@ import (
 	"github.com/taubyte/tau/pkg/invoke"
 	wasmtier "github.com/taubyte/tau/pkg/invoke/wasm"
 	"github.com/taubyte/tau/pkg/placement"
-	"github.com/taubyte/tau/pkg/register"
 	"github.com/taubyte/tau/pkg/specs"
+	"github.com/taubyte/tau/services/manifests"
 )
 
 // Service is the engines this node holds, the declarations it reads them from,
@@ -105,7 +105,7 @@ type option func(*options) error
 
 type options struct {
 	registry *database.Registry
-	source   register.Registry
+	source   manifests.Source
 	now      func() time.Time
 	max      int
 	idle     time.Duration
@@ -175,10 +175,10 @@ func withEngines(r *database.Registry) option {
 
 // withRegister is where declarations are read from. Required, and it is the
 // whole of why a caller cannot describe a database — see declarations.go.
-func withRegister(source register.Registry) option {
+func withRegister(source manifests.Source) option {
 	return func(o *options) error {
 		if source == nil {
-			return ErrNoRegister
+			return ErrNoManifests
 		}
 		o.source = source
 		return nil
@@ -253,10 +253,10 @@ func (s *server) assemble(h host.Host, opts ...option) error {
 		return ErrNoEngines
 	}
 	if o.source == nil {
-		return ErrNoRegister
+		return ErrNoManifests
 	}
 
-	projects, err := register.NewCache(o.source, specs.Load)
+	projects, err := manifests.NewCache(o.source, specs.Load)
 	if err != nil {
 		return err
 	}

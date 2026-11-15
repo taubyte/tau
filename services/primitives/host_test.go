@@ -16,8 +16,7 @@ import (
 	"github.com/taubyte/tau/p2p/rpc"
 	"github.com/taubyte/tau/pkg/invoke"
 	"github.com/taubyte/tau/pkg/raft"
-	pkgregister "github.com/taubyte/tau/pkg/register"
-	"github.com/taubyte/tau/services/register"
+	"github.com/taubyte/tau/services/manifests"
 	"github.com/taubyte/tau/services/worker"
 )
 
@@ -83,9 +82,9 @@ func TestPrimitivesRunsFromWhatItsInstanceGivesIt(t *testing.T) {
 	ctx := t.Context()
 	n := newNode(t, mn)
 	n.beside("", groupsOn{node: n.Node, root: n.root})
-	reg := register.New()
-	n.start(t, register.Descriptor.Name, reg)
-	_, err := reg.Local().Publish(ctx, pkgregister.Publication{Project: projectID, Environment: "prod", Revision: 1, Compiled: compiled()})
+	reg := manifests.New()
+	n.start(t, manifests.Descriptor.Name, reg)
+	_, err := reg.Local().Publish(ctx, manifests.Publication{Project: projectID, Environment: "prod", Revision: 1, Compiled: compiled()})
 	require.NoError(t, err)
 	n.Serve(worker.Protocol, workloadsOf{
 		of: func(context.Context) []Schedule { return nil },
@@ -100,7 +99,7 @@ func TestPrimitivesRunsFromWhatItsInstanceGivesIt(t *testing.T) {
 	require.NoError(t, p.WaitForLeader(ctx))
 
 	// ITS GROUP IS THE CONSENSUS SERVICE'S, timed as that service was told, and its
-	// queue is the one the register beside it declares.
+	// queue is the one manifests beside it declares.
 	require.NoError(t, p.Local().Send(ctx, grantFor(jobsID), "a", []byte("job")))
 	depth, err := p.Local().Depth(ctx, grantFor(jobsID))
 	require.NoError(t, err)

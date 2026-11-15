@@ -10,7 +10,7 @@ import (
 
 	"connectrpc.com/connect"
 
-	authv2 "github.com/taubyte/tau/pkg/proto/gen/tau/auth/v2"
+	authv1 "github.com/taubyte/tau/pkg/proto/gen/tau/auth/v1"
 )
 
 // invites.go is how someone gets an account on an invite-only cloud.
@@ -23,7 +23,7 @@ import (
 
 const inviteCodePrefix = "taui_"
 
-func (s *Service) createInvite(ctx context.Context, by user, role string, ttl time.Duration, note string) (*authv2.Invite, error) {
+func (s *Service) createInvite(ctx context.Context, by user, role string, ttl time.Duration, note string) (*authv1.Invite, error) {
 	if ttl <= 0 {
 		ttl = s.cfg.InviteTTL
 	}
@@ -50,10 +50,10 @@ type invite struct {
 	expires            int64
 }
 
-func (inv invite) proto() *authv2.Invite {
-	p := &authv2.Invite{Id: inv.id, Role: authv2.Role_ROLE_MEMBER, ExpiresUnix: inv.expires / 1e9, Note: inv.note, CreatedBy: inv.by}
+func (inv invite) proto() *authv1.Invite {
+	p := &authv1.Invite{Id: inv.id, Role: authv1.Role_ROLE_MEMBER, ExpiresUnix: inv.expires / 1e9, Note: inv.note, CreatedBy: inv.by}
 	if inv.role == roleAdmin {
-		p.Role = authv2.Role_ROLE_ADMIN
+		p.Role = authv1.Role_ROLE_ADMIN
 	}
 	return p
 }
@@ -78,7 +78,7 @@ func (s *Service) redeem(ctx context.Context, tx *sql.Tx, code, userID string) (
 	return role, err
 }
 
-func (s *Service) listInvites(ctx context.Context) ([]*authv2.Invite, error) {
+func (s *Service) listInvites(ctx context.Context) ([]*authv1.Invite, error) {
 	if ok, err := s.made(ctx); err != nil || !ok {
 		return nil, err
 	}
@@ -87,7 +87,7 @@ func (s *Service) listInvites(ctx context.Context) ([]*authv2.Invite, error) {
 		return nil, err
 	}
 	defer rows.Close()
-	var out []*authv2.Invite
+	var out []*authv1.Invite
 	for rows.Next() {
 		var inv invite
 		if err := rows.Scan(&inv.id, &inv.role, &inv.note, &inv.by, &inv.expires); err != nil {

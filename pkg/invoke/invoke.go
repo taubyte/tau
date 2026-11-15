@@ -126,7 +126,7 @@ type Grant struct {
 	Ops []string
 
 	// Settings are what the target declared (a cache's `keys/ttl`), read by the
-	// composer so the backing never needs the register on the request path. Keys are
+	// composer so the backing never needs manifests on the request path. Keys are
 	// the vocabulary's paths joined with "/".
 	Settings map[string]string
 

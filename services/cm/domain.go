@@ -46,8 +46,8 @@ import (
 
 	"github.com/taubyte/tau/p2p/rpc"
 	"github.com/taubyte/tau/pkg/proto/codec"
-	cmv2 "github.com/taubyte/tau/pkg/proto/gen/tau/cm/v2"
-	"github.com/taubyte/tau/pkg/proto/gen/tau/cm/v2/cmv2connect"
+	cmv1 "github.com/taubyte/tau/pkg/proto/gen/tau/cm/v1"
+	"github.com/taubyte/tau/pkg/proto/gen/tau/cm/v1/cmv1connect"
 )
 
 const domainProvenPrefix = "/domain/proven/"
@@ -126,7 +126,7 @@ func (s *Store) signingKey(ctx context.Context) ([]byte, []byte, error) {
 }
 
 // claim signs (fqdn, project) with the cloud's key.
-func (s *Store) claim(ctx context.Context, fqdn, project string) (*cmv2.DomainClaim, error) {
+func (s *Store) claim(ctx context.Context, fqdn, project string) (*cmv1.DomainClaim, error) {
 	fqdn = normal(fqdn)
 	id, err := cid.Decode(project)
 	if fqdn == "" || err != nil {
@@ -144,7 +144,7 @@ func (s *Store) claim(ctx context.Context, fqdn, project string) (*cmv2.DomainCl
 	if err != nil {
 		return nil, err
 	}
-	return &cmv2.DomainClaim{Entry: dv.TXTEntry(&id, fqdn), Type: "txt", Token: string(token)}, nil
+	return &cmv1.DomainClaim{Entry: dv.TXTEntry(&id, fqdn), Type: "txt", Token: string(token)}, nil
 }
 
 // keys is the public half of every version of the cloud's domain key.
@@ -305,7 +305,7 @@ func (s *Store) prove(ctx context.Context, project, fqdn string) error {
 	return s.record(ctx, zone, project, outcomeProven)
 }
 
-func (h handler) Claim(ctx context.Context, req *connect.Request[cmv2.ClaimRequest]) (*connect.Response[cmv2.DomainClaim], error) {
+func (h handler) Claim(ctx context.Context, req *connect.Request[cmv1.ClaimRequest]) (*connect.Response[cmv1.DomainClaim], error) {
 	c, err := h.s.claim(ctx, req.Msg.GetFqdn(), req.Msg.GetProject())
 	if err != nil {
 		return nil, wire(err)
@@ -313,11 +313,11 @@ func (h handler) Claim(ctx context.Context, req *connect.Request[cmv2.ClaimReque
 	return connect.NewResponse(c), nil
 }
 
-func (h handler) Prove(ctx context.Context, req *connect.Request[cmv2.ClaimRequest]) (*connect.Response[cmv2.Empty], error) {
+func (h handler) Prove(ctx context.Context, req *connect.Request[cmv1.ClaimRequest]) (*connect.Response[cmv1.Empty], error) {
 	if err := h.s.prove(ctx, req.Msg.GetProject(), req.Msg.GetFqdn()); err != nil {
 		return nil, wire(err)
 	}
-	return connect.NewResponse(&cmv2.Empty{}), nil
+	return connect.NewResponse(&cmv1.Empty{}), nil
 }
 
 // Domains issues claims and proves them, against whichever cm nodes answer.
@@ -361,7 +361,7 @@ func (d *Domains) targets() []peer.ID {
 	return all
 }
 
-func (d *Domains) at(p peer.ID) (cmv2connect.DomainServiceClient, error) {
+func (d *Domains) at(p peer.ID) (cmv1connect.DomainServiceClient, error) {
 	if p == d.host.ID() {
 		if s := d.locate.Store(); s != nil {
 			return handler{s}, nil
@@ -377,11 +377,11 @@ func (d *Domains) at(p peer.ID) (cmv2connect.DomainServiceClient, error) {
 		}
 		d.conns[p] = conn
 	}
-	return cmv2connect.NewDomainServiceClient(conn.HTTP(), conn.URL(), codec.Option()), nil
+	return cmv1connect.NewDomainServiceClient(conn.HTTP(), conn.URL(), codec.Option()), nil
 }
 
 // Claim is the TXT record that proves fqdn is project's.
-func (d *Domains) Claim(ctx context.Context, project, fqdn string) (*cmv2.DomainClaim, error) {
+func (d *Domains) Claim(ctx context.Context, project, fqdn string) (*cmv1.DomainClaim, error) {
 	targets := d.targets()
 	if len(targets) == 0 {
 		return nil, ErrNoMembers
@@ -390,8 +390,8 @@ func (d *Domains) Claim(ctx context.Context, project, fqdn string) (*cmv2.Domain
 	for _, p := range targets {
 		svc, err := d.at(p)
 		if err == nil {
-			var res *connect.Response[cmv2.DomainClaim]
-			if res, err = svc.Claim(ctx, connect.NewRequest(&cmv2.ClaimRequest{Fqdn: fqdn, Project: project})); err == nil {
+			var res *connect.Response[cmv1.DomainClaim]
+			if res, err = svc.Claim(ctx, connect.NewRequest(&cmv1.ClaimRequest{Fqdn: fqdn, Project: project})); err == nil {
 				return res.Msg, nil
 			}
 			if connect.CodeOf(err) == connect.CodeInvalidArgument {
@@ -414,7 +414,7 @@ func (d *Domains) Prove(ctx context.Context, project, fqdn string) error {
 	for _, p := range targets {
 		svc, err := d.at(p)
 		if err == nil {
-			if _, err = svc.Prove(ctx, connect.NewRequest(&cmv2.ClaimRequest{Fqdn: fqdn, Project: project})); err == nil {
+			if _, err = svc.Prove(ctx, connect.NewRequest(&cmv1.ClaimRequest{Fqdn: fqdn, Project: project})); err == nil {
 				return nil
 			}
 			var refused *connect.Error

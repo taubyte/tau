@@ -6,7 +6,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	authv2 "github.com/taubyte/tau/pkg/proto/gen/tau/auth/v2"
+	authv1 "github.com/taubyte/tau/pkg/proto/gen/tau/auth/v1"
 )
 
 // sealer is the sealing key k seals with now.
@@ -19,14 +19,14 @@ func sealer(t *testing.T, k *cloudKeys) sealingKey {
 
 func sealedSession(t *testing.T, k *cloudKeys, id string) string {
 	t.Helper()
-	sealed, err := k.seal(t.Context(), sealSession, &authv2.SessionRow{Id: id, User: "u1", Expires: 2})
+	sealed, err := k.seal(t.Context(), sealSession, &authv1.SessionRow{Id: id, User: "u1", Expires: 2})
 	require.NoError(t, err)
 	return sealed
 }
 
 func opensAs(t *testing.T, k *cloudKeys, sealed, id string) {
 	t.Helper()
-	var got authv2.SessionRow
+	var got authv1.SessionRow
 	require.NoError(t, k.open(t.Context(), sealSession, sealed, &got))
 	require.Equal(t, id, got.GetId())
 }
@@ -57,12 +57,12 @@ func TestOneKeySealsForTheWholeCloud(t *testing.T) {
 		"not base64":  "!!",
 		"too short":   base64.RawURLEncoding.EncodeToString(raw[:kidSize]),
 	} {
-		var got authv2.SessionRow
+		var got authv1.SessionRow
 		require.ErrorIs(t, f.s.keys.open(ctx, sealSession, bad, &got), errSealed, name)
 	}
-	var pending authv2.PendingRow
+	var pending authv1.PendingRow
 	require.ErrorIs(t, f.s.keys.open(ctx, sealPending, sealed, &pending), errSealed, "a session opened as a sign-in")
-	var garbled authv2.SessionRow
+	var garbled authv1.SessionRow
 	key := sealer(t, f.s.keys)
 	nonce := make([]byte, 24)
 	out := append(append(append([]byte{}, key.kid...), nonce...), key.aead.Seal(nil, nonce, []byte{0xff}, sealAAD(sealSession, key.kid))...)

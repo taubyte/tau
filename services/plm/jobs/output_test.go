@@ -14,8 +14,8 @@ import (
 	"connectrpc.com/connect"
 	"github.com/stretchr/testify/require"
 
-	builderv2 "github.com/taubyte/tau/pkg/proto/gen/tau/builder/v2"
-	plmv2 "github.com/taubyte/tau/pkg/proto/gen/tau/plm/v2"
+	builderv1 "github.com/taubyte/tau/pkg/proto/gen/tau/builder/v1"
+	plmv1 "github.com/taubyte/tau/pkg/proto/gen/tau/plm/v1"
 	"github.com/taubyte/tau/services/plm/run"
 )
 
@@ -33,7 +33,7 @@ func TestAFailedBuildKeepsWhatItPrintedBeforeItFailed(t *testing.T) {
 	require.True(t, h.mustStep(t))
 
 	rec := h.mustRecord(t, id)
-	require.Equal(t, plmv2.JobStatus_JobStatusFailed, rec.status())
+	require.Equal(t, plmv1.JobStatus_JobStatusFailed, rec.status())
 	require.Contains(t, rec.Reason, "compile error")
 	require.Equal(t, "undefined: Frobnicate\nerror: compile error\n", h.assets.content(t, rec.Logs[stamp(1)]),
 		"what it printed, then why it failed: the record carries no reason anybody can read")
@@ -51,7 +51,7 @@ func TestAPanickingBuildKeepsWhatItPrinted(t *testing.T) {
 	require.True(t, h.mustStep(t))
 
 	rec := h.mustRecord(t, id)
-	require.Equal(t, plmv2.JobStatus_JobStatusFailed, rec.status())
+	require.Equal(t, plmv1.JobStatus_JobStatusFailed, rec.status())
 	require.Contains(t, rec.Reason, "panicked")
 	require.Equal(t, "step 3 of 4\nerror: builder panicked: nil map write\n", h.assets.content(t, rec.Logs[stamp(1)]))
 }
@@ -69,7 +69,7 @@ func TestACancelledBuildStillGetsItsLog(t *testing.T) {
 	require.True(t, h.mustStep(t))
 
 	rec := h.mustRecord(t, id)
-	require.Equal(t, plmv2.JobStatus_JobStatusCancelled, rec.status(),
+	require.Equal(t, plmv1.JobStatus_JobStatusCancelled, rec.status(),
 		"the run's outcome must not overwrite the cancel")
 	require.Equal(t, "cancelled", rec.Reason)
 	require.Equal(t, "installing dependencies\nerror: context canceled\n", h.assets.content(t, rec.Logs[stamp(1)]),
@@ -95,7 +95,7 @@ func TestAnAbandonedRunKeepsNothing(t *testing.T) {
 	require.Zero(t, h.assets.count(), "nothing this run made is stored")
 	require.Empty(t, h.mustRecord(t, id).Logs)
 	h.letGo(t)
-	require.Equal(t, plmv2.JobStatus_JobStatusClaimed, h.status(t, id), "abandoned: its claim lapses and the queue hands it on")
+	require.Equal(t, plmv1.JobStatus_JobStatusClaimed, h.status(t, id), "abandoned: its claim lapses and the queue hands it on")
 }
 
 func TestABuilderThatTurnsTheRunDownCostsTheRun(t *testing.T) {
@@ -111,7 +111,7 @@ func TestABuilderThatTurnsTheRunDownCostsTheRun(t *testing.T) {
 	err := h.runNext(t)
 	require.ErrorIs(t, err, errBuilderLost)
 	require.ErrorContains(t, err, "log directory")
-	require.Equal(t, plmv2.JobStatus_JobStatusClaimed, h.status(t, id), "the job is handed on, not failed")
+	require.Equal(t, plmv1.JobStatus_JobStatusClaimed, h.status(t, id), "the job is handed on, not failed")
 }
 
 func TestABuilderWithNowhereToKeepAnythingBuildsAndKeepsNothing(t *testing.T) {
@@ -130,7 +130,7 @@ func TestABuilderWithNowhereToKeepAnythingBuildsAndKeepsNothing(t *testing.T) {
 		"a build is told there is nowhere to put an artifact rather than told it worked")
 
 	rec := h.mustRecord(t, id)
-	require.Equal(t, plmv2.JobStatus_JobStatusSuccess, rec.status())
+	require.Equal(t, plmv1.JobStatus_JobStatusSuccess, rec.status())
 	require.Empty(t, rec.Logs)
 	require.Empty(t, rec.Assets)
 	h.letGo(t)
@@ -149,7 +149,7 @@ func TestAnAssetStoreThatRefusesTheLogLeavesTheJobWithoutOne(t *testing.T) {
 	require.True(t, h.mustStep(t))
 
 	rec := h.mustRecord(t, id)
-	require.Equal(t, plmv2.JobStatus_JobStatusSuccess, rec.status())
+	require.Equal(t, plmv1.JobStatus_JobStatusSuccess, rec.status())
 	require.Empty(t, rec.Logs, "the log had nowhere to go")
 	require.Equal(t, map[string]string{"prod/website/home": assetCID([]byte("the artifact"))}, rec.Assets,
 		"and what DID reach the store is still named by the record")
@@ -164,14 +164,14 @@ func TestASealThatOutlastsItsDeadlineCostsTheLogAndNotTheJob(t *testing.T) {
 
 	require.ErrorContains(t, h.runNext(t), "sealing its log")
 	rec := h.mustRecord(t, id)
-	require.Equal(t, plmv2.JobStatus_JobStatusSuccess, rec.status())
+	require.Equal(t, plmv1.JobStatus_JobStatusSuccess, rec.status())
 	require.Empty(t, rec.Logs)
 }
 
 // slowSeal is a builder whose seal answers only once the caller gives up.
 type slowSeal struct{ run.Builder }
 
-func (slowSeal) Seal(ctx context.Context, _ *builderv2.Sealing) (*builderv2.Sealed, error) {
+func (slowSeal) Seal(ctx context.Context, _ *builderv1.Sealing) (*builderv1.Sealed, error) {
 	<-ctx.Done()
 	return nil, ctx.Err()
 }
@@ -193,7 +193,7 @@ func TestALogTheBuilderCannotHandOverWholeIsNamedByNothing(t *testing.T) {
 	require.ErrorContains(t, h.runNext(t), "sealing its log")
 
 	rec := h.mustRecord(t, id)
-	require.Equal(t, plmv2.JobStatus_JobStatusSuccess, rec.status(),
+	require.Equal(t, plmv1.JobStatus_JobStatusSuccess, rec.status(),
 		"the job settled before its log was kept, and does not hang on it")
 	require.Empty(t, rec.Logs, "and nothing names a short log")
 }
@@ -209,7 +209,7 @@ func TestAnAssetStoreThatRefusesAnArtifactFailsTheBuild(t *testing.T) {
 	require.True(t, h.mustStep(t))
 
 	rec := h.mustRecord(t, id)
-	require.Equal(t, plmv2.JobStatus_JobStatusFailed, rec.status())
+	require.Equal(t, plmv1.JobStatus_JobStatusFailed, rec.status())
 	require.Contains(t, rec.Reason, "storage is down")
 	require.Empty(t, rec.Assets)
 }
@@ -217,7 +217,7 @@ func TestAnAssetStoreThatRefusesAnArtifactFailsTheBuild(t *testing.T) {
 func TestAStoredArtifactWithoutItsNamesFailsTheBuild(t *testing.T) {
 	h := newHarness(t)
 	rec := jobRecord{ID: jobIDOf(t, testCommit), Environment: testEnvironment, Attempt: 1}
-	_, err := h.produced(t.Context(), rec, []*builderv2.Stored{{ResourceId: "website/home"}})
+	_, err := h.produced(t.Context(), rec, []*builderv1.Stored{{ResourceId: "website/home"}})
 	require.ErrorContains(t, err, "names its resource and its cid")
 }
 
@@ -287,7 +287,7 @@ func TestACancelledJobWithNoOutputCostsNoEntry(t *testing.T) {
 
 	d, err := h.work.Claim()
 	require.NoError(t, err)
-	require.NoError(t, h.finishNow(t, id, plmv2.JobStatus_JobStatusCancelled, "cancelled"))
+	require.NoError(t, h.finishNow(t, id, plmv1.JobStatus_JobStatusCancelled, "cancelled"))
 	ran := ranOnTheBuilder(t, h, id, 1, "nowhere to put this\n")
 
 	before := h.records.appliedEntries()
@@ -304,7 +304,7 @@ func TestALogIsFiledUnderTheRunsAttemptAndNotTheRecordsAtSettleTime(t *testing.T
 	require.NoError(t, err)
 
 	rec := h.mustRecord(t, id)
-	rec.Status = int32(plmv2.JobStatus_JobStatusClaimed)
+	rec.Status = int32(plmv1.JobStatus_JobStatusClaimed)
 	rec.Attempt = 7
 	h.plantRecord(t, rec)
 
@@ -321,7 +321,7 @@ func TestRecordingALogOnACancelledJobMovesNothingElse(t *testing.T) {
 
 	d, err := h.work.Claim()
 	require.NoError(t, err)
-	require.NoError(t, h.finishNow(t, id, plmv2.JobStatus_JobStatusCancelled, "cancelled"))
+	require.NoError(t, h.finishNow(t, id, plmv1.JobStatus_JobStatusCancelled, "cancelled"))
 	ran := ranOnTheBuilder(t, h, id, 1, "cancelled midway\n")
 
 	before := h.mustRecord(t, id)
@@ -362,7 +362,7 @@ func TestASlowAssetStoreDoesNotStallEveryOtherJobOnTheNode(t *testing.T) {
 
 	enqueued := make(chan error, 1)
 	go func() {
-		_, err := h.enqueue(context.Background(), &plmv2.PushEvent{
+		_, err := h.enqueue(context.Background(), &plmv1.PushEvent{
 			RepositoryKey: elsewhere, Ref: testRef, CommitSha: testCommit,
 		})
 		enqueued <- err
@@ -378,7 +378,7 @@ func TestASlowAssetStoreDoesNotStallEveryOtherJobOnTheNode(t *testing.T) {
 
 	close(release)
 	require.NoError(t, <-settled)
-	require.Equal(t, plmv2.JobStatus_JobStatusSuccess, h.status(t, id))
+	require.Equal(t, plmv1.JobStatus_JobStatusSuccess, h.status(t, id))
 }
 
 func TestALogCanReachTheStoreAndNoCidReachAnyJob(t *testing.T) {
@@ -404,7 +404,7 @@ func TestALogCanReachTheStoreAndNoCidReachAnyJob(t *testing.T) {
 	// THE JOB SETTLED FIRST, so it is done; the log it ends with is named by nothing,
 	// with nothing in this service able to unreference it.
 	rec := h.mustRecord(t, id)
-	require.Equal(t, plmv2.JobStatus_JobStatusSuccess, rec.status())
+	require.Equal(t, plmv1.JobStatus_JobStatusSuccess, rec.status())
 	require.Empty(t, rec.Logs, "and no job names it")
 
 	ready, claimed := depthOf(t, h.work)
@@ -432,13 +432,13 @@ func TestAJobReopenedWhileItsLogWasStoredKeepsThatLog(t *testing.T) {
 
 	// THE JOB SETTLED BEFORE ITS LOG WENT, so a cancel is too late and a retry is
 	// not: it takes jobLock, which the seal is not holding.
-	require.Equal(t, plmv2.JobStatus_JobStatusSuccess, h.status(t, id))
+	require.Equal(t, plmv1.JobStatus_JobStatusSuccess, h.status(t, id))
 	require.NoError(t, h.retry(id))
 	close(release)
 	require.NoError(t, <-stepped)
 
 	rec := h.mustRecord(t, id)
-	require.Equal(t, plmv2.JobStatus_JobStatusOpen, rec.status(),
+	require.Equal(t, plmv1.JobStatus_JobStatusOpen, rec.status(),
 		"the run that ended does not get to write over the attempt that replaced it")
 	require.Equal(t,
 		map[string]string{stamp(1): assetCID([]byte("what the cancelled attempt printed\n"))},

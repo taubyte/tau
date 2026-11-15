@@ -173,7 +173,7 @@ func TestAResolvedLineWithNoApexIsNotPlaced(t *testing.T) {
 	})
 
 	t.Run("the zone source failed", func(t *testing.T) {
-		z := &declared{apex: "example.com", err: errors.New("register unreachable")}
+		z := &declared{apex: "example.com", err: errors.New("manifests unreachable")}
 		s, err := build(Config{NodeZone: "nodes.example.com"},
 			withRouter(&fakeRouter{nodes: map[string][]stats.Node{}}),
 			withZones(z), withResolvers(&asked{answers: answer}))

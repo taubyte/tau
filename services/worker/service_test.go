@@ -14,7 +14,7 @@ import (
 	"github.com/taubyte/tau/pkg/invoke"
 	"github.com/taubyte/tau/pkg/specs"
 
-	workerv2 "github.com/taubyte/tau/pkg/proto/gen/tau/worker/v2"
+	workerv1 "github.com/taubyte/tau/pkg/proto/gen/tau/worker/v1"
 )
 
 func newBits(t *testing.T) (*fakeRuntime, Pool) {
@@ -32,7 +32,7 @@ func TestNewOpensNothing(t *testing.T) {
 	_, pool := newBits(t)
 
 	s, err := New(newHost(t, mn), Config{},
-		WithRegister(&countingRegister{}), WithPool(pool))
+		WithManifests(&countingManifests{}), WithPool(pool))
 	require.NoError(t, err)
 	require.Nil(t, s.server)
 	require.NoError(t, s.Close())
@@ -44,21 +44,21 @@ func TestNewRefusesWhatItCannotWorkWithout(t *testing.T) {
 	h := newHost(t, mn)
 	_, pool := newBits(t)
 
-	_, err := New(nil, Config{}, WithRegister(&countingRegister{}), WithPool(pool))
+	_, err := New(nil, Config{}, WithManifests(&countingManifests{}), WithPool(pool))
 	require.ErrorIs(t, err, ErrNoHost, "a service that can invent its own identity starts two ways")
 
 	_, err = New(h, Config{}, WithPool(pool))
-	require.ErrorIs(t, err, ErrNoRegister)
+	require.ErrorIs(t, err, ErrNoManifests)
 
-	_, err = New(h, Config{}, WithRegister(&countingRegister{}))
+	_, err = New(h, Config{}, WithManifests(&countingManifests{}))
 	require.ErrorIs(t, err, ErrNoPool)
 
 	// A nil handed to an option is caught by the option, so the message names
 	// the setting rather than surfacing later as a missing dependency.
 	for _, opt := range []Option{
-		WithRegister(nil), WithPool(nil), WithClock(nil), WithArtifacts(nil), WithSecrets(nil),
+		WithManifests(nil), WithPool(nil), WithClock(nil), WithArtifacts(nil), WithSecrets(nil),
 	} {
-		_, err := New(h, Config{}, WithRegister(&countingRegister{}), WithPool(pool), opt)
+		_, err := New(h, Config{}, WithManifests(&countingManifests{}), WithPool(pool), opt)
 		require.Error(t, err)
 	}
 }
@@ -73,12 +73,12 @@ func TestTheConfigRefusesNumbersThatMeanNothing(t *testing.T) {
 		{PointerTTL: -time.Second},
 		{MaxProjects: -1},
 	} {
-		_, err := New(h, cfg, WithRegister(&countingRegister{}), WithPool(pool))
+		_, err := New(h, cfg, WithManifests(&countingManifests{}), WithPool(pool))
 		require.Error(t, err, "%+v", cfg)
 	}
 
 	// And the defaults are applied rather than left zero.
-	s, err := New(h, Config{}, WithRegister(&countingRegister{}), WithPool(pool))
+	s, err := New(h, Config{}, WithManifests(&countingManifests{}), WithPool(pool))
 	require.NoError(t, err)
 	require.Equal(t, DefaultPointerTTL, s.cfg.PointerTTL)
 	require.Equal(t, DefaultMaxProjects, s.cfg.MaxProjects)
@@ -91,7 +91,7 @@ func TestServerOptionsReachListen(t *testing.T) {
 	_, pool := newBits(t)
 
 	s, err := New(newHost(t, mn), Config{},
-		WithRegister(&countingRegister{}), WithPool(pool),
+		WithManifests(&countingManifests{}), WithPool(pool),
 		WithServerOptions(rpc.WithHTTPServer(func(hs *http.Server) { hs.Handler = http.NotFoundHandler() })))
 	require.NoError(t, err)
 
@@ -111,7 +111,7 @@ func TestTheLifecycleIsNotForgiving(t *testing.T) {
 }
 
 func TestTheProtocolIsDerived(t *testing.T) {
-	require.Equal(t, "/tau/worker/v2", string(Protocol))
+	require.Equal(t, "/tau/worker/v1", string(Protocol))
 	require.Equal(t, Protocol, Descriptor.Protocol)
 	require.Equal(t, IngressNone, Descriptor.Ingress,
 		"a request from the internet arrives through a gateway, which is what decides what may be reached")
@@ -135,11 +135,11 @@ func TestTheTierIsThePackages(t *testing.T) {
 func TestHeadersSurviveTheRoundTrip(t *testing.T) {
 	h := newHarness(t)
 
-	res, err := h.Client.Invoke(t.Context(), connect.NewRequest(&workerv2.InvokeRequest{
+	res, err := h.Client.Invoke(t.Context(), connect.NewRequest(&workerv1.InvokeRequest{
 		Target: target("service", "api"),
 		Method: "POST",
 		Path:   "/checkout",
-		Headers: map[string]*workerv2.Headers{
+		Headers: map[string]*workerv1.Headers{
 			"Accept": {Values: []string{"application/json", "text/plain"}},
 		},
 		Body: []byte("an order"),
@@ -151,7 +151,7 @@ func TestHeadersSurviveTheRoundTrip(t *testing.T) {
 	require.Nil(t, toWire(nil))
 	require.Equal(t,
 		map[string][]string{"Accept": {"application/json", "text/plain"}},
-		fromWire(map[string]*workerv2.Headers{"Accept": {Values: []string{"application/json", "text/plain"}}}))
+		fromWire(map[string]*workerv1.Headers{"Accept": {Values: []string{"application/json", "text/plain"}}}))
 }
 
 func TestOnlyEnvironmentVariablesAreHandedOverAsEnvironment(t *testing.T) {

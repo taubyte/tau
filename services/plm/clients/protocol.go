@@ -7,11 +7,11 @@ import (
 	"github.com/libp2p/go-libp2p/core/protocol"
 
 	"github.com/taubyte/tau/p2p/rpc"
-	"github.com/taubyte/tau/pkg/proto/gen/tau/auth/v2/authv2connect"
+	"github.com/taubyte/tau/pkg/proto/gen/tau/auth/v1/authv1connect"
 )
 
-// AuthProtocol is "/tau/auth/v2", derived from auth's schema.
-var AuthProtocol = rpc.Protocol(authv2connect.IdentityServiceName)
+// AuthProtocol is "/tau/auth/v1", derived from auth's schema.
+var AuthProtocol = rpc.Protocol(authv1connect.IdentityServiceName)
 
 // requireProtocol refuses a pool built for another service. Nothing else would
 // notice: the call would reach a real peer, find no such method, and come back

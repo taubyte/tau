@@ -1,6 +1,6 @@
 // Package dream runs a fleet of whole v2 nodes inside one process, v2's end-to-end
 // harness. Per-service dream registrations prove a service; this proves the
-// composition (a worker finding a register it does not run, a gateway routing to a
+// composition (a worker finding manifests it does not run, a gateway routing to a
 // worker elsewhere). A cloud is N nodes, each on its own libp2p peer meshed on
 // loopback (p2p/mesh), running the services its Config names.
 package dream

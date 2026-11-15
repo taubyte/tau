@@ -1,0 +1,34 @@
+syntax = "proto3";
+
+// store is what the keyring keeps for itself. None of it is an RPC.
+package tau.keyring.v1;
+
+// StoredRing is a ring as the keyring's storage keeps it: its public half and
+// its round's summed Feldman commitment, one element per coefficient.
+message StoredRing {
+  string id = 1;
+  uint64 epoch = 2;
+  bytes public = 3;
+  repeated bytes verification = 4;
+  uint32 threshold = 5;
+  repeated string members = 6;
+}
+
+// StoredShare is this node's share of one ring, kept on this node only.
+// stored_at is unix nanoseconds on this node's own clock.
+message StoredShare {
+  bytes id = 1;
+  bytes value = 2;
+  int64 stored_at = 3;
+}
+
+// StoredRound is a round the leader started and has not recorded as a ring yet:
+// what lets a later leader tell a round that never finished, and retire it so its
+// members drop whatever shares they made. started_at is unix nanoseconds on the
+// leader's clock.
+message StoredRound {
+  string id = 1;
+  uint64 epoch = 2;
+  repeated string members = 3;
+  int64 started_at = 4;
+}

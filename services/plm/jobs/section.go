@@ -7,7 +7,7 @@ import (
 	"strings"
 	"time"
 
-	plmv2 "github.com/taubyte/tau/pkg/proto/gen/tau/plm/v2"
+	plmv1 "github.com/taubyte/tau/pkg/proto/gen/tau/plm/v1"
 	"github.com/taubyte/tau/pkg/queue"
 	"github.com/taubyte/tau/services/plm/jobs/row"
 	"github.com/taubyte/tau/services/plm/jobs/section"
@@ -175,7 +175,7 @@ func (h *held) writes() *entry {
 // event writes one of this job's events, under this writer. The entry's first
 // event is at the entry's instant; a second one in the same entry takes the next,
 // so each is a key of its own.
-func (e *entry) event(ev *plmv2.JobEvent, rec jobRecord) stated {
+func (e *entry) event(ev *plmv1.JobEvent, rec jobRecord) stated {
 	at := e.at
 	if e.written > 0 {
 		at = e.h.s.journal.at()
@@ -194,7 +194,7 @@ func (e *entry) event(ev *plmv2.JobEvent, rec jobRecord) stated {
 
 // created is a new job: the push it builds.
 func (e *entry) created(rec jobRecord) stated {
-	return e.event(&plmv2.JobEvent{Kind: &plmv2.JobEvent_Created{Created: &plmv2.JobCreated{
+	return e.event(&plmv1.JobEvent{Kind: &plmv1.JobEvent_Created{Created: &plmv1.JobCreated{
 		RepositoryKey: rec.RepositoryKey, Ref: rec.Ref, CommitSha: rec.CommitSHA,
 		ProjectId: rec.ProjectID, Environment: rec.Environment, Prelude: rec.Prelude,
 		CreatedAt: rec.CreatedAt,
@@ -204,9 +204,9 @@ func (e *entry) created(rec jobRecord) stated {
 // claimed is this node taking the job's next attempt, to run on builder.
 func (e *entry) claimed(attempt uint32, deadline time.Time, builder string) stated {
 	rec := e.h.rec()
-	rec.Status = int32(plmv2.JobStatus_JobStatusClaimed)
+	rec.Status = int32(plmv1.JobStatus_JobStatusClaimed)
 	rec.Attempt, rec.Holder, rec.ClaimedUntil, rec.Builder = attempt, e.h.s.host.ID().String(), deadline.UnixNano(), builder
-	return e.event(&plmv2.JobEvent{Kind: &plmv2.JobEvent_Claimed{Claimed: &plmv2.JobClaimed{
+	return e.event(&plmv1.JobEvent{Kind: &plmv1.JobEvent_Claimed{Claimed: &plmv1.JobClaimed{
 		Attempt: attempt, Holder: rec.Holder, ClaimedUntil: rec.ClaimedUntil, Builder: builder,
 	}}}, rec)
 }
@@ -215,9 +215,9 @@ func (e *entry) claimed(attempt uint32, deadline time.Time, builder string) stat
 // Claimed has no attempt to end, so its next one is claimed in the same entry
 // first: the queue spending its attempts, or a record that never reached a
 // builder, still ends as a settle of an attempt.
-func (e *entry) settled(status plmv2.JobStatus, reason string, p produced) stated {
+func (e *entry) settled(status plmv1.JobStatus, reason string, p produced) stated {
 	attempt := e.h.rec().Attempt
-	if e.h.rec().status() != plmv2.JobStatus_JobStatusClaimed {
+	if e.h.rec().status() != plmv1.JobStatus_JobStatusClaimed {
 		attempt++
 		e.claimed(attempt, time.Unix(0, e.at), "")
 	}
@@ -235,7 +235,7 @@ func (e *entry) settled(status plmv2.JobStatus, reason string, p produced) state
 	if p.attempt != attempt {
 		log = ""
 	}
-	ended := e.event(&plmv2.JobEvent{Kind: &plmv2.JobEvent_Settled{Settled: &plmv2.JobSettled{
+	ended := e.event(&plmv1.JobEvent{Kind: &plmv1.JobEvent_Settled{Settled: &plmv1.JobSettled{
 		Attempt: attempt, Status: status, Reason: reason, Log: log,
 		Assets: assets, Children: p.children,
 	}}}, rec)
@@ -248,21 +248,21 @@ func (e *entry) settled(status plmv2.JobStatus, reason string, p produced) state
 // cancelled is a caller ending the job.
 func (e *entry) cancelled(reason string) stated {
 	rec := e.h.rec()
-	rec.Status, rec.Reason = int32(plmv2.JobStatus_JobStatusCancelled), reason
+	rec.Status, rec.Reason = int32(plmv1.JobStatus_JobStatusCancelled), reason
 	rec.UpdatedAt = time.Unix(0, e.at).Unix()
-	return e.event(&plmv2.JobEvent{Kind: &plmv2.JobEvent_Cancelled{Cancelled: &plmv2.JobCancelled{Reason: reason}}}, rec)
+	return e.event(&plmv1.JobEvent{Kind: &plmv1.JobEvent_Cancelled{Cancelled: &plmv1.JobCancelled{Reason: reason}}}, rec)
 }
 
 // retried is a caller reopening the job.
 func (e *entry) retried() stated {
 	rec := e.h.rec()
-	rec.Status, rec.Reason = int32(plmv2.JobStatus_JobStatusOpen), ""
-	return e.event(&plmv2.JobEvent{Kind: &plmv2.JobEvent_Retried{Retried: &plmv2.JobRetried{}}}, rec)
+	rec.Status, rec.Reason = int32(plmv1.JobStatus_JobStatusOpen), ""
+	return e.event(&plmv1.JobEvent{Kind: &plmv1.JobEvent_Retried{Retried: &plmv1.JobRetried{}}}, rec)
 }
 
 // loggedEvent is an attempt's output, recorded after the attempt ended otherwise.
 func (e *entry) loggedEvent(p produced) stated {
-	return e.event(&plmv2.JobEvent{Kind: &plmv2.JobEvent_Logged{Logged: &plmv2.JobLogged{
+	return e.event(&plmv1.JobEvent{Kind: &plmv1.JobEvent_Logged{Logged: &plmv1.JobLogged{
 		Attempt: p.attempt, Log: p.logCID,
 	}}}, e.h.rec().with(p))
 }
@@ -516,9 +516,9 @@ func (h *held) stopRun() error {
 
 // ends is the shared terminal entry: the event, off the outstanding list, on the
 // retention one.
-func (h *held) ends(status plmv2.JobStatus, reason string, p produced) stated {
+func (h *held) ends(status plmv1.JobStatus, reason string, p produced) stated {
 	var s stated
-	if status == plmv2.JobStatus_JobStatusCancelled {
+	if status == plmv1.JobStatus_JobStatusCancelled {
 		s = h.writes().cancelled(reason)
 	} else {
 		s = h.writes().settled(status, reason, p)
@@ -526,20 +526,20 @@ func (h *held) ends(status plmv2.JobStatus, reason string, p produced) stated {
 	return s.dropOpen().retained()
 }
 
-func (h *held) finish(status plmv2.JobStatus, reason string) error {
+func (h *held) finish(status plmv1.JobStatus, reason string) error {
 	return h.ends(status, reason, produced{}).commit("finishing")
 }
 
 func (h *held) fail(reason string, p produced) error {
-	return h.ends(plmv2.JobStatus_JobStatusFailed, reason, p).commit("finishing")
+	return h.ends(plmv1.JobStatus_JobStatusFailed, reason, p).commit("finishing")
 }
 
 func (h *held) succeed(p produced) error {
-	return h.ends(plmv2.JobStatus_JobStatusSuccess, "", p).artifacts(p).anchor().commit("finishing")
+	return h.ends(plmv1.JobStatus_JobStatusSuccess, "", p).artifacts(p).anchor().commit("finishing")
 }
 
 func (h *held) planned(children []string) error {
-	return h.ends(plmv2.JobStatus_JobStatusSuccess, "", produced{children: children}).commit("finishing")
+	return h.ends(plmv1.JobStatus_JobStatusSuccess, "", produced{children: children}).commit("finishing")
 }
 
 // logged files a run's output on a job that ended some other way.
@@ -553,7 +553,7 @@ func (h *held) logged(p produced) error {
 // requeue puts back the item of a job that is still waiting to run.
 func (h *held) requeue() error {
 	rec := h.rec()
-	if rec.terminal() || rec.status() == plmv2.JobStatus_JobStatusClaimed {
+	if rec.terminal() || rec.status() == plmv1.JobStatus_JobStatusClaimed {
 		return nil
 	}
 	if err := h.push(); err != nil {

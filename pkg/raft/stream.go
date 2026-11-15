@@ -18,15 +18,15 @@ import (
 	discoveryUtil "github.com/libp2p/go-libp2p/p2p/discovery/util"
 	"github.com/taubyte/tau/p2p/rpc"
 	"github.com/taubyte/tau/pkg/proto/codec"
-	raftv2 "github.com/taubyte/tau/pkg/proto/gen/tau/raft/v2"
-	"github.com/taubyte/tau/pkg/proto/gen/tau/raft/v2/raftv2connect"
+	raftv1 "github.com/taubyte/tau/pkg/proto/gen/tau/raft/v1"
+	"github.com/taubyte/tau/pkg/proto/gen/tau/raft/v1/raftv1connect"
 )
 
 var streamLogger = logging.Logger("raft-stream")
 
 // ProtocolRaftPrefix is the protocol id every group's calls and transport
 // are found under; a group appends its namespace to it.
-var ProtocolRaftPrefix = string(rpc.Protocol(raftv2connect.RaftServiceName))
+var ProtocolRaftPrefix = string(rpc.Protocol(raftv1connect.RaftServiceName))
 
 // defaultApplyTimeout is how long the leader may take to apply a write whose
 // request names no timeout.
@@ -40,7 +40,7 @@ type raftStreamService struct {
 	cancel  context.CancelFunc
 }
 
-var _ raftv2connect.RaftServiceHandler = (*raftStreamService)(nil)
+var _ raftv1connect.RaftServiceHandler = (*raftStreamService)(nil)
 
 func Protocol(namespace string) string {
 	return path.Join(ProtocolRaftPrefix, namespace)
@@ -59,7 +59,7 @@ func newStreamService(c *cluster) (*raftStreamService, error) {
 	protocol := protocol.ID(Protocol(c.namespace))
 	ss := &raftStreamService{cluster: c}
 
-	route, handler := raftv2connect.NewRaftServiceHandler(ss, codecOption(c.encryptionCipher))
+	route, handler := raftv1connect.NewRaftServiceHandler(ss, codecOption(c.encryptionCipher))
 	mux := http.NewServeMux()
 	mux.Handle(route, handler)
 
@@ -105,7 +105,7 @@ func applyTimeout(ms int64) time.Duration {
 	return time.Duration(ms) * time.Millisecond
 }
 
-func (s *raftStreamService) Set(ctx context.Context, req *connect.Request[raftv2.SetRequest]) (*connect.Response[raftv2.SetResponse], error) {
+func (s *raftStreamService) Set(ctx context.Context, req *connect.Request[raftv1.SetRequest]) (*connect.Response[raftv1.SetResponse], error) {
 	m := req.Msg
 	if m.GetKey() == "" {
 		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("missing or invalid key"))
@@ -115,17 +115,17 @@ func (s *raftStreamService) Set(ctx context.Context, req *connect.Request[raftv2
 	}
 
 	if !s.cluster.IsLeader() {
-		return forwardToLeader(ctx, s, "set", func(ctx context.Context, c raftv2connect.RaftServiceClient) (*connect.Response[raftv2.SetResponse], error) {
+		return forwardToLeader(ctx, s, "set", func(ctx context.Context, c raftv1connect.RaftServiceClient) (*connect.Response[raftv1.SetResponse], error) {
 			return c.Set(ctx, connect.NewRequest(m))
 		})
 	}
 	if err := s.cluster.Set(m.GetKey(), m.GetValue(), applyTimeout(m.GetTimeoutMs())); err != nil {
 		return nil, err
 	}
-	return connect.NewResponse(&raftv2.SetResponse{}), nil
+	return connect.NewResponse(&raftv1.SetResponse{}), nil
 }
 
-func (s *raftStreamService) Get(ctx context.Context, req *connect.Request[raftv2.GetRequest]) (*connect.Response[raftv2.GetResponse], error) {
+func (s *raftStreamService) Get(ctx context.Context, req *connect.Request[raftv1.GetRequest]) (*connect.Response[raftv1.GetResponse], error) {
 	m := req.Msg
 	if m.GetKey() == "" {
 		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("missing or invalid key"))
@@ -151,32 +151,32 @@ func (s *raftStreamService) Get(ctx context.Context, req *connect.Request[raftv2
 	if err != nil {
 		return nil, err
 	}
-	return connect.NewResponse(&raftv2.GetResponse{Value: val, Found: found}), nil
+	return connect.NewResponse(&raftv1.GetResponse{Value: val, Found: found}), nil
 }
 
-func (s *raftStreamService) Delete(ctx context.Context, req *connect.Request[raftv2.DeleteRequest]) (*connect.Response[raftv2.DeleteResponse], error) {
+func (s *raftStreamService) Delete(ctx context.Context, req *connect.Request[raftv1.DeleteRequest]) (*connect.Response[raftv1.DeleteResponse], error) {
 	m := req.Msg
 	if m.GetKey() == "" {
 		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("missing or invalid key"))
 	}
 
 	if !s.cluster.IsLeader() {
-		return forwardToLeader(ctx, s, "delete", func(ctx context.Context, c raftv2connect.RaftServiceClient) (*connect.Response[raftv2.DeleteResponse], error) {
+		return forwardToLeader(ctx, s, "delete", func(ctx context.Context, c raftv1connect.RaftServiceClient) (*connect.Response[raftv1.DeleteResponse], error) {
 			return c.Delete(ctx, connect.NewRequest(m))
 		})
 	}
 	if err := s.cluster.Delete(m.GetKey(), applyTimeout(m.GetTimeoutMs())); err != nil {
 		return nil, err
 	}
-	return connect.NewResponse(&raftv2.DeleteResponse{}), nil
+	return connect.NewResponse(&raftv1.DeleteResponse{}), nil
 }
 
-func (s *raftStreamService) Keys(ctx context.Context, req *connect.Request[raftv2.KeysRequest]) (*connect.Response[raftv2.KeysResponse], error) {
+func (s *raftStreamService) Keys(ctx context.Context, req *connect.Request[raftv1.KeysRequest]) (*connect.Response[raftv1.KeysResponse], error) {
 	keys, err := s.cluster.Keys(req.Msg.GetPrefix())
 	if err != nil {
 		return nil, err
 	}
-	return connect.NewResponse(&raftv2.KeysResponse{Keys: keys}), nil
+	return connect.NewResponse(&raftv1.KeysResponse{Keys: keys}), nil
 }
 
 // forwardToLeader asks the leader this member names, and the next one it names if
@@ -185,7 +185,7 @@ func (s *raftStreamService) Keys(ctx context.Context, req *connect.Request[raftv
 // reached however long it is retried. With no leader named it answers ErrNoLeader,
 // and with this member leading now, ErrNotLeader.
 func forwardToLeader[T any](ctx context.Context, s *raftStreamService, what string,
-	call func(context.Context, raftv2connect.RaftServiceClient) (*connect.Response[T], error)) (*connect.Response[T], error) {
+	call func(context.Context, raftv1connect.RaftServiceClient) (*connect.Response[T], error)) (*connect.Response[T], error) {
 	for {
 		res, err := forwardOnce(ctx, s, what, call)
 		if !errors.Is(err, errLeaderMoved) {
@@ -199,7 +199,7 @@ func forwardToLeader[T any](ctx context.Context, s *raftStreamService, what stri
 // answers errLeaderMoved when that ends a call that never reached it. One that
 // may have reached it is ErrLeadershipLost: the leader may have applied it.
 func forwardOnce[T any](ctx context.Context, s *raftStreamService, what string,
-	call func(context.Context, raftv2connect.RaftServiceClient) (*connect.Response[T], error)) (*connect.Response[T], error) {
+	call func(context.Context, raftv1connect.RaftServiceClient) (*connect.Response[T], error)) (*connect.Response[T], error) {
 	m := s.cluster.current()
 	cli, ok := m.raftClient.(*client)
 	if !ok {
@@ -249,7 +249,7 @@ func (*leadWatch) foreignVote(peer.ID) {}
 
 var errLeaderMoved = errors.New("the member's leader changed")
 
-func (s *raftStreamService) ExchangePeers(ctx context.Context, req *connect.Request[raftv2.ExchangePeersRequest]) (*connect.Response[raftv2.ExchangePeersResponse], error) {
+func (s *raftStreamService) ExchangePeers(ctx context.Context, req *connect.Request[raftv1.ExchangePeersRequest]) (*connect.Response[raftv1.ExchangePeersResponse], error) {
 	tracker := s.cluster.current().tracker
 	m := req.Msg
 
@@ -272,13 +272,13 @@ func (s *raftStreamService) ExchangePeers(ctx context.Context, req *connect.Requ
 	}
 
 	ourStart, ourPeers := tracker.getPeersMap()
-	return connect.NewResponse(&raftv2.ExchangePeersResponse{
+	return connect.NewResponse(&raftv1.ExchangePeersResponse{
 		StartMs: ourStart.UnixMilli(),
 		SeenAt:  ourPeers,
 	}), nil
 }
 
-func (s *raftStreamService) JoinVoter(ctx context.Context, req *connect.Request[raftv2.JoinVoterRequest]) (*connect.Response[raftv2.JoinVoterResponse], error) {
+func (s *raftStreamService) JoinVoter(ctx context.Context, req *connect.Request[raftv1.JoinVoterRequest]) (*connect.Response[raftv1.JoinVoterResponse], error) {
 	m := req.Msg
 	timeout := applyTimeout(m.GetTimeoutMs())
 
@@ -315,8 +315,8 @@ func (s *raftStreamService) JoinVoter(ctx context.Context, req *connect.Request[
 		if !s.cluster.IsLeader() {
 			streamLogger.Infof("[%s] joinVoter: forwarding request for %s to leader",
 				s.cluster.ID().ShortString(), peerID.ShortString())
-			forward := &raftv2.JoinVoterRequest{Peer: peerID.String(), TimeoutMs: left.Milliseconds(), Formation: m.GetFormation(), LastIndex: m.GetLastIndex()}
-			res, err := forwardToLeader(ctx, s, "joinVoter", func(ctx context.Context, c raftv2connect.RaftServiceClient) (*connect.Response[raftv2.JoinVoterResponse], error) {
+			forward := &raftv1.JoinVoterRequest{Peer: peerID.String(), TimeoutMs: left.Milliseconds(), Formation: m.GetFormation(), LastIndex: m.GetLastIndex()}
+			res, err := forwardToLeader(ctx, s, "joinVoter", func(ctx context.Context, c raftv1connect.RaftServiceClient) (*connect.Response[raftv1.JoinVoterResponse], error) {
 				return c.JoinVoter(ctx, connect.NewRequest(forward))
 			})
 			// A FORWARD THAT REACHED NO LEADER waits for the next within the join's
@@ -328,7 +328,7 @@ func (s *raftStreamService) JoinVoter(ctx context.Context, req *connect.Request[
 		}
 		err := s.cluster.admit(peerID, m.GetLastIndex(), left)
 		if err == nil {
-			return connect.NewResponse(&raftv2.JoinVoterResponse{}), nil
+			return connect.NewResponse(&raftv1.JoinVoterResponse{}), nil
 		}
 		streamLogger.Warnf("[%s] joinVoter: admitting %s failed: %v",
 			s.cluster.ID().ShortString(), peerID.ShortString(), err)
@@ -367,7 +367,7 @@ func peerFromRequestOrCaller(ctx context.Context, named string) (peer.ID, error)
 	return "", fmt.Errorf("missing peer id")
 }
 
-func (s *raftStreamService) ClusterInfo(ctx context.Context, req *connect.Request[raftv2.ClusterInfoRequest]) (*connect.Response[raftv2.ClusterInfoResponse], error) {
+func (s *raftStreamService) ClusterInfo(ctx context.Context, req *connect.Request[raftv1.ClusterInfoRequest]) (*connect.Response[raftv1.ClusterInfoResponse], error) {
 	m := s.cluster.current()
 	leaderID := ""
 	if leader, err := leaderKnownTo(m.raft); err == nil {
@@ -388,7 +388,7 @@ func (s *raftStreamService) ClusterInfo(ctx context.Context, req *connect.Reques
 	streamLogger.Infof("[%s] clusterInfo requested (from=%s): leader=%s term=%d lastIndex=%d members=%d",
 		s.cluster.ID().ShortString(), remotePeer(ctx).ShortString(), leaderID, term, lastIdx, memberCount)
 
-	return connect.NewResponse(&raftv2.ClusterInfoResponse{
+	return connect.NewResponse(&raftv1.ClusterInfoResponse{
 		Leader:      leaderID,
 		Term:        term,
 		LastIndex:   lastIdx,
@@ -401,9 +401,9 @@ func (s *raftStreamService) ClusterInfo(ctx context.Context, req *connect.Reques
 
 // Offer says which formation this member is bound to, the voters it holds and the
 // leader it knows, so a member bound to none can bind to one that names it.
-func (s *raftStreamService) Offer(ctx context.Context, req *connect.Request[raftv2.OfferRequest]) (*connect.Response[raftv2.OfferResponse], error) {
+func (s *raftStreamService) Offer(ctx context.Context, req *connect.Request[raftv1.OfferRequest]) (*connect.Response[raftv1.OfferResponse], error) {
 	m := s.cluster.current()
-	res := &raftv2.OfferResponse{Formation: m.raft.Formation(), Term: m.raft.Term(), LastTerm: m.raft.LastTerm()}
+	res := &raftv1.OfferResponse{Formation: m.raft.Formation(), Term: m.raft.Term(), LastTerm: m.raft.LastTerm()}
 	for _, mb := range m.raft.Members() {
 		res.Members = append(res.Members, mb.ID.String())
 	}
@@ -416,15 +416,15 @@ func (s *raftStreamService) Offer(ctx context.Context, req *connect.Request[raft
 // ExportFSM serves the group's state: a follower that knows its leader
 // forwards to it, and a member that knows no leader, an orphan, serves its
 // own, which is the state the healer absorbing it has to merge.
-func (s *raftStreamService) ExportFSM(ctx context.Context, req *connect.Request[raftv2.ExportFSMRequest]) (*connect.Response[raftv2.ExportFSMResponse], error) {
+func (s *raftStreamService) ExportFSM(ctx context.Context, req *connect.Request[raftv1.ExportFSMRequest]) (*connect.Response[raftv1.ExportFSMResponse], error) {
 	from := remotePeer(ctx).ShortString()
 
 	if !req.Msg.GetOrphan() && !s.cluster.IsLeader() {
 		if _, err := s.cluster.Leader(); err == nil {
 			streamLogger.Infof("[%s] exportFSM requested (from=%s) — forwarding to leader",
 				s.cluster.ID().ShortString(), from)
-			forward := &raftv2.ExportFSMRequest{FreezeMs: req.Msg.GetFreezeMs()}
-			return forwardToLeader(ctx, s, "exportFSM", func(ctx context.Context, c raftv2connect.RaftServiceClient) (*connect.Response[raftv2.ExportFSMResponse], error) {
+			forward := &raftv1.ExportFSMRequest{FreezeMs: req.Msg.GetFreezeMs()}
+			return forwardToLeader(ctx, s, "exportFSM", func(ctx context.Context, c raftv1connect.RaftServiceClient) (*connect.Response[raftv1.ExportFSMResponse], error) {
 				return c.ExportFSM(ctx, connect.NewRequest(forward))
 			})
 		}
@@ -465,7 +465,7 @@ func (s *raftStreamService) ExportFSM(ctx context.Context, req *connect.Request[
 
 	streamLogger.Infof("[%s] exportFSM: %d keys, clock=%d, cut=%d", s.cluster.ID().ShortString(), len(state), clock, cut)
 
-	return connect.NewResponse(&raftv2.ExportFSMResponse{
+	return connect.NewResponse(&raftv1.ExportFSMResponse{
 		Entries:   entriesProto(state),
 		Clock:     clock,
 		Cut:       cut,
@@ -482,7 +482,7 @@ const exportDrainWait = 5 * time.Second
 // up to the cut, and the archive it names. A member of another formation, that
 // committed past the cut, or that carries another archive, holds something the
 // receipt does not cover, and refuses to yield on it.
-func (s *raftStreamService) HealAck(ctx context.Context, req *connect.Request[raftv2.HealAckRequest]) (*connect.Response[raftv2.HealAckResponse], error) {
+func (s *raftStreamService) HealAck(ctx context.Context, req *connect.Request[raftv1.HealAckRequest]) (*connect.Response[raftv1.HealAckResponse], error) {
 	fromPeer := remotePeer(ctx)
 	m := s.cluster.current()
 	if !bytes.Equal(req.Msg.GetFormation(), m.raft.Formation()) {
@@ -505,5 +505,5 @@ func (s *raftStreamService) HealAck(ctx context.Context, req *connect.Request[ra
 		h.signalHealAck(fromPeer, receipt{formation: req.Msg.GetFormation(), cut: req.Msg.GetCut(), archive: req.Msg.GetArchive()})
 	}
 
-	return connect.NewResponse(&raftv2.HealAckResponse{}), nil
+	return connect.NewResponse(&raftv1.HealAckResponse{}), nil
 }

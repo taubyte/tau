@@ -12,9 +12,9 @@ import (
 	"github.com/taubyte/tau/core/service"
 	"github.com/taubyte/tau/p2p/rpc"
 	"github.com/taubyte/tau/pkg/proto/codec"
-	builderv2 "github.com/taubyte/tau/pkg/proto/gen/tau/builder/v2"
-	"github.com/taubyte/tau/pkg/proto/gen/tau/builder/v2/builderv2connect"
-	plmv2 "github.com/taubyte/tau/pkg/proto/gen/tau/plm/v2"
+	builderv1 "github.com/taubyte/tau/pkg/proto/gen/tau/builder/v1"
+	"github.com/taubyte/tau/pkg/proto/gen/tau/builder/v1/builderv1connect"
+	plmv1 "github.com/taubyte/tau/pkg/proto/gen/tau/plm/v1"
 	"github.com/taubyte/tau/services/plm"
 	"github.com/taubyte/tau/services/plm/run"
 )
@@ -22,7 +22,7 @@ import (
 // Builder is one builder, reached over its protocol: what plm hands a run to.
 type Builder struct {
 	conn *rpc.Client
-	rpc  builderv2connect.BuilderServiceClient
+	rpc  builderv1connect.BuilderServiceClient
 }
 
 // BuilderAt is the builder id is, dialled from h.
@@ -31,10 +31,10 @@ func BuilderAt(h host.Host, id peer.ID) (*Builder, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &Builder{conn: c, rpc: builderv2connect.NewBuilderServiceClient(c.HTTP(), c.URL(), codec.Option())}, nil
+	return &Builder{conn: c, rpc: builderv1connect.NewBuilderServiceClient(c.HTTP(), c.URL(), codec.Option())}, nil
 }
 
-func (r *Builder) Plan(ctx context.Context, w run.Work) (*builderv2.Planned, error) {
+func (r *Builder) Plan(ctx context.Context, w run.Work) (*builderv1.Planned, error) {
 	res, err := r.rpc.Plan(ctx, connect.NewRequest(w.Proto()))
 	if err != nil {
 		return nil, err
@@ -42,7 +42,7 @@ func (r *Builder) Plan(ctx context.Context, w run.Work) (*builderv2.Planned, err
 	return res.Msg, nil
 }
 
-func (r *Builder) Build(ctx context.Context, w run.Work) (*builderv2.Built, error) {
+func (r *Builder) Build(ctx context.Context, w run.Work) (*builderv1.Built, error) {
 	res, err := r.rpc.Build(ctx, connect.NewRequest(w.Proto()))
 	if err != nil {
 		return nil, err
@@ -50,12 +50,12 @@ func (r *Builder) Build(ctx context.Context, w run.Work) (*builderv2.Built, erro
 	return res.Msg, nil
 }
 
-func (r *Builder) Cancel(ctx context.Context, which *builderv2.Run) error {
+func (r *Builder) Cancel(ctx context.Context, which *builderv1.Run) error {
 	_, err := r.rpc.Cancel(ctx, connect.NewRequest(which))
 	return err
 }
 
-func (r *Builder) Seal(ctx context.Context, s *builderv2.Sealing) (*builderv2.Sealed, error) {
+func (r *Builder) Seal(ctx context.Context, s *builderv1.Sealing) (*builderv1.Sealed, error) {
 	res, err := r.rpc.Seal(ctx, connect.NewRequest(s))
 	if err != nil {
 		return nil, err
@@ -65,7 +65,7 @@ func (r *Builder) Seal(ctx context.Context, s *builderv2.Sealing) (*builderv2.Se
 
 // Follow is the run's log as the builder streams it. The stream is opened before it
 // returns, so a builder that holds no such log is its error here.
-func (r *Builder) Follow(ctx context.Context, req *plmv2.FollowRequest) (run.Events, error) {
+func (r *Builder) Follow(ctx context.Context, req *plmv1.FollowRequest) (run.Events, error) {
 	ctx, cancel := context.WithCancel(ctx)
 	stream, err := r.rpc.Follow(ctx, connect.NewRequest(req))
 	if err != nil {
@@ -93,13 +93,13 @@ func (r *Builder) Close() error {
 
 // followed is a builder's Follow stream, its first event read ahead.
 type followed struct {
-	stream *connect.ServerStreamForClient[plmv2.Job_Event]
+	stream *connect.ServerStreamForClient[plmv1.Job_Event]
 	cancel context.CancelFunc
-	first  *plmv2.Job_Event
+	first  *plmv1.Job_Event
 	done   bool
 }
 
-func (f *followed) Receive() (*plmv2.Job_Event, error) {
+func (f *followed) Receive() (*plmv1.Job_Event, error) {
 	if ev := f.first; ev != nil {
 		f.first = nil
 		return ev, nil

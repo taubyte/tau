@@ -12,8 +12,8 @@ import (
 	authService "github.com/taubyte/tau/services/auth"
 
 	"github.com/taubyte/tau/services/builder"
+	"github.com/taubyte/tau/services/manifests"
 	"github.com/taubyte/tau/services/plm"
-	registerService "github.com/taubyte/tau/services/register"
 
 	"github.com/taubyte/tau/pkg/containers"
 
@@ -26,7 +26,6 @@ import (
 	"github.com/taubyte/tau/services"
 
 	"github.com/taubyte/tau/p2p/peer/peertest"
-	pkgregister "github.com/taubyte/tau/pkg/register"
 	"github.com/taubyte/tau/pkg/stats"
 	"github.com/taubyte/tau/services/plm/jobs"
 	workerHosted "github.com/taubyte/tau/services/worker/hosted"
@@ -88,7 +87,7 @@ func TestBuildHoldsTheQueueAndNotAuthsStore(t *testing.T) {
 func TestTheFinderFindsAPeerByWhatItServes(t *testing.T) {
 	mn := peertest.Net(t)
 	nodes := fleet(t,
-		mn, Config{Services: []string{Register}},
+		mn, Config{Services: []string{Manifests}},
 		Config{Services: []string{Keyring}},
 	)
 	holder, seeker := nodes[0], nodes[1]
@@ -96,11 +95,11 @@ func TestTheFinderFindsAPeerByWhatItServes(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
 	defer cancel()
 
-	from := seeker.finder.Find(registerService.Protocol)
+	from := seeker.finder.Find(manifests.Protocol)
 	peers, err := from.Peers(ctx, 4)
 	require.NoError(t, err)
 	require.Equal(t, []libp2ppeer.ID{holder.Host().ID()}, peers)
-	require.Same(t, from, seeker.finder.Find(registerService.Protocol), "one discovery per protocol")
+	require.Same(t, from, seeker.finder.Find(manifests.Protocol), "one discovery per protocol")
 }
 
 func TestTheFinderGivesUp(t *testing.T) {
@@ -111,7 +110,7 @@ func TestTheFinderGivesUp(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 500*time.Millisecond)
 	defer cancel()
 
-	_, err := n.finder.Find(registerService.Protocol).Any(ctx)
+	_, err := n.finder.Find(manifests.Protocol).Any(ctx)
 	require.Error(t, err)
 }
 
@@ -134,7 +133,7 @@ func TestABuilderWithADaemonThatIsNotOne(t *testing.T) {
 func TestAWorkerReadsBuildsRecordsOnItsOwnNode(t *testing.T) {
 	mn := peertest.Net(t)
 	nodes := fleet(t,
-		mn, Config{Services: []string{Register, Stats, PLM}},
+		mn, Config{Services: []string{Manifests, Stats, PLM}},
 		Config{Services: []string{Worker, Stats}},
 	)
 	compute := nodes[1]
@@ -150,18 +149,18 @@ func TestAWorkerReadsBuildsRecordsOnItsOwnNode(t *testing.T) {
 func TestTheRegionANodeReadsIsTheOneItsConfigNames(t *testing.T) {
 	mn := peertest.Net(t)
 	ctx := t.Context()
-	n, _, _ := makeNode(t, mn, Config{Services: []string{Register}, Region: "region-1"})
+	n, _, _ := makeNode(t, mn, Config{Services: []string{Manifests}, Region: "region-1"})
 	require.NoError(t, n.Start(ctx))
 	require.Equal(t, "region-1", (&added{node: n}).Region(), "the region its services are told")
 
-	_, err := n.register.Local().Publish(ctx, pkgregister.Publication{Project: "shop", Environment: "prod", Revision: 1, Compiled: []byte("whole"),
-		Views: []pkgregister.View{{Destination: "region-1", Compiled: []byte("region-1")}, {Destination: schema.DefaultRegion, Compiled: []byte("default")}}})
+	_, err := n.register.Local().Publish(ctx, manifests.Publication{Project: "shop", Environment: "prod", Revision: 1, Compiled: []byte("whole"),
+		Views: []manifests.View{{Destination: "region-1", Compiled: []byte("region-1")}, {Destination: schema.DefaultRegion, Compiled: []byte("default")}}})
 	require.NoError(t, err)
-	views := registerService.ViewsOn(n.HostOf(""))
+	views := manifests.ViewsOn(n.HostOf(""))
 	t.Cleanup(func() { views.Close() })
 	p, err := views.Resolve(ctx, "shop", "prod")
 	require.NoError(t, err)
-	require.Equal(t, pkgregister.IDOf([]byte("region-1")), p.Object, "and the view it reads")
+	require.Equal(t, manifests.IDOf([]byte("region-1")), p.Object, "and the view it reads")
 }
 
 func TestADevelopmentCloudsBuilderIsConfigured(t *testing.T) {

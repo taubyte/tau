@@ -9,15 +9,15 @@ import (
 
 	"github.com/taubyte/tau/p2p/rpc"
 	"github.com/taubyte/tau/pkg/invoke"
-	"github.com/taubyte/tau/pkg/register"
+	"github.com/taubyte/tau/services/manifests"
 )
 
-// Register is the slice of the register this service needs: two reads and no
+// Manifests is the slice of manifests this service needs: two reads and no
 // publish, since a worker that could move a pointer could deploy. Both
-// *register.Register and *services/register.Client satisfy it.
-type Register interface {
-	Resolve(ctx context.Context, project, environment string) (register.Pointer, error)
-	Object(ctx context.Context, id register.ObjectID) ([]byte, error)
+// *manifests.State and *services/manifests.Client satisfy it.
+type Manifests interface {
+	Resolve(ctx context.Context, project, environment string) (manifests.Pointer, error)
+	Object(ctx context.Context, id manifests.ObjectID) ([]byte, error)
 }
 
 // Pool is the slice of pkg/invoke this service calls. Transform is here because a
@@ -43,7 +43,7 @@ type Pool interface {
 type Config struct {
 	// PointerTTL is how long a resource's built artifact, read from the build
 	// records, is trusted before they are read again. Default 5s. A deployment's
-	// pointer is not bounded by it: the register reader keeps that until the register
+	// pointer is not bounded by it: the manifests reader keeps that until manifests
 	// says it moved.
 	PointerTTL time.Duration
 
@@ -105,16 +105,16 @@ const (
 )
 
 var (
-	ErrNoHost     = errors.New("worker: no host to answer on")
-	ErrNoRegister = errors.New("worker: a worker with no register does not know what to run")
-	ErrNoPool     = errors.New("worker: a worker with no pool has nothing to run it in")
+	ErrNoHost      = errors.New("worker: no host to answer on")
+	ErrNoManifests = errors.New("worker: a worker with no manifests does not know what to run")
+	ErrNoPool      = errors.New("worker: a worker with no pool has nothing to run it in")
 )
 
 // Option injects what this service is built from.
 type Option func(*options) error
 
 type options struct {
-	register  Register
+	manifests Manifests
 	pool      Pool
 	artifacts Artifacts
 	secrets   Secrets
@@ -124,13 +124,13 @@ type options struct {
 	serverOptions []rpc.ServerOption
 }
 
-// WithRegister is where what-to-run comes from. Required.
-func WithRegister(r Register) Option {
+// WithManifests is where what-to-run comes from. Required.
+func WithManifests(r Manifests) Option {
 	return func(o *options) error {
 		if r == nil {
-			return ErrNoRegister
+			return ErrNoManifests
 		}
-		o.register = r
+		o.manifests = r
 		return nil
 	}
 }

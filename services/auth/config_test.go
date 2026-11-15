@@ -8,7 +8,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/taubyte/tau/p2p/peer/peertest"
-	authv2 "github.com/taubyte/tau/pkg/proto/gen/tau/auth/v2"
+	authv1 "github.com/taubyte/tau/pkg/proto/gen/tau/auth/v1"
 	"github.com/taubyte/tau/services/auth/password"
 )
 
@@ -65,7 +65,7 @@ func TestStartRefusesAConfigItCannotServe(t *testing.T) {
 func TestUsersIdentityAdmits(t *testing.T) {
 	f := newFx(t)
 	ctx := t.Context()
-	admit := func(c *authv2.Caller) *authv2.Admission {
+	admit := func(c *authv1.Caller) *authv1.Admission {
 		t.Helper()
 		resp, err := f.identity().Admit(ctx, req(c, ""))
 		require.NoError(t, err)
@@ -73,34 +73,34 @@ func TestUsersIdentityAdmits(t *testing.T) {
 	}
 
 	// A stranger on an invite-only cloud.
-	a := admit(&authv2.Caller{Forge: f.forge.host, Subject: "42", Login: "alice"})
+	a := admit(&authv1.Caller{Forge: f.forge.host, Subject: "42", Login: "alice"})
 	require.False(t, a.GetAdmitted())
 	require.Contains(t, a.GetReason(), "sign in")
 
 	// A caller carrying a valid tau token is a user, whatever forge account.
-	a = admit(&authv2.Caller{Forge: f.forge.host, Subject: "42", Token: f.adminToken()})
+	a = admit(&authv1.Caller{Forge: f.forge.host, Subject: "42", Token: f.adminToken()})
 	require.True(t, a.GetAdmitted())
 
 	// A bad token is a refusal with a reason, not an error.
-	a = admit(&authv2.Caller{Forge: f.forge.host, Subject: "42", Token: "garbage"})
+	a = admit(&authv1.Caller{Forge: f.forge.host, Subject: "42", Token: "garbage"})
 	require.False(t, a.GetAdmitted())
 	require.Contains(t, a.GetReason(), "sign in again")
 
 	// A forge identity linked to a user is admitted without a tau token.
 	f.forge.give("tok", identity("42", "alice"))
 	f.linkedAccount("alice", "tok")
-	require.True(t, admit(&authv2.Caller{Forge: f.forge.host, Subject: "42"}).GetAdmitted())
+	require.True(t, admit(&authv1.Caller{Forge: f.forge.host, Subject: "42"}).GetAdmitted())
 
 	// Open sign-up admits anyone the forge vouched for.
 	f.s.cfg.SignUp = SignUpOpen
-	require.True(t, admit(&authv2.Caller{Forge: f.forge.host, Subject: "99"}).GetAdmitted())
+	require.True(t, admit(&authv1.Caller{Forge: f.forge.host, Subject: "99"}).GetAdmitted())
 
 	// A database that cannot answer is an error, never a refusal.
 	f.s.cfg.SignUp = SignUpInvite
 	require.NoError(t, f.s.db.db.Close())
-	_, err := f.identity().Admit(ctx, req(&authv2.Caller{Forge: f.forge.host, Subject: "77"}, ""))
+	_, err := f.identity().Admit(ctx, req(&authv1.Caller{Forge: f.forge.host, Subject: "77"}, ""))
 	require.Error(t, err)
-	_, err = f.identity().Admit(ctx, req(&authv2.Caller{Forge: f.forge.host, Subject: "77", Token: "tau_000000000000000000000000_x"}, ""))
+	_, err = f.identity().Admit(ctx, req(&authv1.Caller{Forge: f.forge.host, Subject: "77", Token: "tau_000000000000000000000000_x"}, ""))
 	require.Error(t, err)
 
 	got, err := AdmitAll{}.Admit(ctx, Caller{})
@@ -115,15 +115,15 @@ func TestStoreOutagesAreErrors(t *testing.T) {
 	f := newFx(t, func(c *Config) { c.SignUp = SignUpOpen })
 	ctx := t.Context()
 	admin := f.adminToken()
-	u, tok := f.local("dev", authv2.Role_ROLE_MEMBER, authv2.Capability_CAPABILITY_LOGIN, authv2.Capability_CAPABILITY_APIKEY)
-	api, err := f.users().CreateToken(ctx, req(&authv2.CreateTokenRequest{Name: "x"}, tok))
+	u, tok := f.local("dev", authv1.Role_ROLE_MEMBER, authv1.Capability_CAPABILITY_LOGIN, authv1.Capability_CAPABILITY_APIKEY)
+	api, err := f.users().CreateToken(ctx, req(&authv1.CreateTokenRequest{Name: "x"}, tok))
 	require.NoError(t, err)
-	inv, err := f.users().CreateInvite(ctx, req(&authv2.CreateInviteRequest{}, admin))
+	inv, err := f.users().CreateInvite(ctx, req(&authv1.CreateInviteRequest{}, admin))
 	require.NoError(t, err)
 	f.forge.give("tok", identity("5", "eve"))
 	f.linkedAccount("eve", "tok")
 	other := f.peer()
-	elsewhere, err := (&sessionHandler{other}).Login(ctx, req(&authv2.LoginRequest{Name: "root", Password: f.adminP}, ""))
+	elsewhere, err := (&sessionHandler{other}).Login(ctx, req(&authv1.LoginRequest{Name: "root", Password: f.adminP}, ""))
 	require.NoError(t, err)
 	late := f.peer()
 
@@ -132,8 +132,8 @@ func TestStoreOutagesAreErrors(t *testing.T) {
 	behind := replication.VersionVector{"a site it has not heard from": 1}
 	f.s.db.quorum.need.Store(&behind)
 	for name, call := range map[string]func() error{
-		"whoami":     func() error { _, err := f.sessions().Whoami(ctx, req(&authv2.WhoamiRequest{}, tok)); return err },
-		"list users": func() error { _, err := f.users().ListUsers(ctx, req(&authv2.ListUsersRequest{}, admin)); return err },
+		"whoami":     func() error { _, err := f.sessions().Whoami(ctx, req(&authv1.WhoamiRequest{}, tok)); return err },
+		"list users": func() error { _, err := f.users().ListUsers(ctx, req(&authv1.ListUsersRequest{}, admin)); return err },
 	} {
 		require.NoError(t, call(), name)
 	}
@@ -143,43 +143,43 @@ func TestStoreOutagesAreErrors(t *testing.T) {
 			return err
 		},
 		"set role": func() error {
-			_, err := f.users().SetRole(ctx, req(&authv2.SetRoleRequest{Id: u.GetId(), Role: authv2.Role_ROLE_ADMIN}, admin))
+			_, err := f.users().SetRole(ctx, req(&authv1.SetRoleRequest{Id: u.GetId(), Role: authv1.Role_ROLE_ADMIN}, admin))
 			return err
 		},
 		"set disabled": func() error {
-			_, err := f.users().SetDisabled(ctx, req(&authv2.SetDisabledRequest{Id: u.GetId(), Disabled: true}, admin))
+			_, err := f.users().SetDisabled(ctx, req(&authv1.SetDisabledRequest{Id: u.GetId(), Disabled: true}, admin))
 			return err
 		},
 		"delete user": func() error {
-			_, err := f.users().DeleteUser(ctx, req(&authv2.UserRequest{Id: u.GetId()}, admin))
+			_, err := f.users().DeleteUser(ctx, req(&authv1.UserRequest{Id: u.GetId()}, admin))
 			return err
 		},
 		"set password": func() error {
-			_, err := f.users().SetPassword(ctx, req(&authv2.SetPasswordRequest{Password: "another password"}, tok))
+			_, err := f.users().SetPassword(ctx, req(&authv1.SetPasswordRequest{Password: "another password"}, tok))
 			return err
 		},
 		"create invite": func() error {
-			_, err := f.users().CreateInvite(ctx, req(&authv2.CreateInviteRequest{}, admin))
+			_, err := f.users().CreateInvite(ctx, req(&authv1.CreateInviteRequest{}, admin))
 			return err
 		},
 		"delete invite": func() error {
-			_, err := f.users().DeleteInvite(ctx, req(&authv2.UserRequest{Id: inv.Msg.GetId()}, admin))
+			_, err := f.users().DeleteInvite(ctx, req(&authv1.UserRequest{Id: inv.Msg.GetId()}, admin))
 			return err
 		},
 		"create token": func() error {
-			_, err := f.users().CreateToken(ctx, req(&authv2.CreateTokenRequest{}, tok))
+			_, err := f.users().CreateToken(ctx, req(&authv1.CreateTokenRequest{}, tok))
 			return err
 		},
 		"revoke token": func() error {
-			_, err := f.users().RevokeToken(ctx, req(&authv2.RevokeTokenRequest{Id: api.Msg.GetId()}, tok))
+			_, err := f.users().RevokeToken(ctx, req(&authv1.RevokeTokenRequest{Id: api.Msg.GetId()}, tok))
 			return err
 		},
 		"sign up": func() error {
-			_, err := f.sessions().SignUp(ctx, req(&authv2.SignUpRequest{Username: "late", Password: "late password"}, ""))
+			_, err := f.sessions().SignUp(ctx, req(&authv1.SignUpRequest{Username: "late", Password: "late password"}, ""))
 			return err
 		},
 		"logout": func() error {
-			_, err := f.sessions().Logout(ctx, req(&authv2.LogoutRequest{}, tok))
+			_, err := f.sessions().Logout(ctx, req(&authv1.LogoutRequest{}, tok))
 			return err
 		},
 		"link": func() error { return f.s.link(ctx, u.GetId(), "i", "s", "l") },
@@ -195,38 +195,38 @@ func TestStoreOutagesAreErrors(t *testing.T) {
 	f.outage()
 	for name, call := range map[string]func() error{
 		"open a session": func() error {
-			_, err := (&sessionHandler{late}).Refresh(ctx, req(&authv2.RefreshRequest{RefreshToken: elsewhere.Msg.GetSession().GetRefreshToken()}, ""))
+			_, err := (&sessionHandler{late}).Refresh(ctx, req(&authv1.RefreshRequest{RefreshToken: elsewhere.Msg.GetSession().GetRefreshToken()}, ""))
 			return err
 		},
 		"seal a sign-in": func() error {
-			_, err := (&sessionHandler{late}).Authorize(ctx, req(&authv2.AuthorizeRequest{Provider: f.forge.host, RedirectUri: loopback, BindingChallenge: c, Username: "eve"}, ""))
+			_, err := (&sessionHandler{late}).Authorize(ctx, req(&authv1.AuthorizeRequest{Provider: f.forge.host, RedirectUri: loopback, BindingChallenge: c, Username: "eve"}, ""))
 			return err
 		},
 	} {
 		require.Equal(t, connect.CodeUnavailable, code(t, call()), name)
 	}
-	_, err = f.sessions().Refresh(ctx, req(&authv2.RefreshRequest{RefreshToken: elsewhere.Msg.GetSession().GetRefreshToken()}, ""))
+	_, err = f.sessions().Refresh(ctx, req(&authv1.RefreshRequest{RefreshToken: elsewhere.Msg.GetSession().GetRefreshToken()}, ""))
 	require.NoError(t, err, "a node that read the key opens another's session")
-	_, err = f.sessions().Authorize(ctx, req(&authv2.AuthorizeRequest{Provider: f.forge.host, RedirectUri: loopback, BindingChallenge: c, Username: "eve"}, ""))
+	_, err = f.sessions().Authorize(ctx, req(&authv1.AuthorizeRequest{Provider: f.forge.host, RedirectUri: loopback, BindingChallenge: c, Username: "eve"}, ""))
 	require.NoError(t, err, "a node that read the key seals")
 
 	// Accounts are kept in auth's database.
 	require.NoError(t, f.s.db.db.Close())
 	for name, call := range map[string]func() error{
 		"login": func() error {
-			_, err := f.sessions().Login(ctx, req(&authv2.LoginRequest{Name: "dev", Password: "dev password"}, ""))
+			_, err := f.sessions().Login(ctx, req(&authv1.LoginRequest{Name: "dev", Password: "dev password"}, ""))
 			return err
 		},
-		"whoami": func() error { _, err := f.sessions().Whoami(ctx, req(&authv2.WhoamiRequest{}, tok)); return err },
+		"whoami": func() error { _, err := f.sessions().Whoami(ctx, req(&authv1.WhoamiRequest{}, tok)); return err },
 		"api key": func() error {
-			_, err := f.identity().Verify(ctx, req(&authv2.VerifyRequest{Token: api.Msg.GetSecret()}, ""))
+			_, err := f.identity().Verify(ctx, req(&authv1.VerifyRequest{Token: api.Msg.GetSecret()}, ""))
 			return err
 		},
 		"pasted": func() error {
-			_, err := f.sessions().Pasted(ctx, req(&authv2.PastedRequest{Provider: f.forge.host, Token: "tok", Username: "eve"}, ""))
+			_, err := f.sessions().Pasted(ctx, req(&authv1.PastedRequest{Provider: f.forge.host, Token: "tok", Username: "eve"}, ""))
 			return err
 		},
-		"list users":   func() error { _, err := f.users().ListUsers(ctx, req(&authv2.ListUsersRequest{}, admin)); return err },
+		"list users":   func() error { _, err := f.users().ListUsers(ctx, req(&authv1.ListUsersRequest{}, admin)); return err },
 		"list invites": func() error { _, err := f.s.listInvites(ctx); return err },
 		"list keys":    func() error { _, err := f.s.listAPIKeys(ctx, u.GetId()); return err },
 		"revoke key":   func() error { return f.s.revokeAPIKey(ctx, user{ID: u.GetId()}, api.Msg.GetId()) },

@@ -30,7 +30,7 @@ func TopicOf(cloud string) string {
 	if cloud == "" {
 		cloud = "default"
 	}
-	return "/tau/stats/v2/" + cloud
+	return "/tau/stats/v1/" + cloud
 }
 
 // PubSub is the slice of a libp2p pubsub this bus needs, declared here so the

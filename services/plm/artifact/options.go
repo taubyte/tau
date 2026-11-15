@@ -6,12 +6,12 @@ import "errors"
 type Option func(*options) error
 
 type options struct {
-	register Register
-	projects Projects
-	checkout Checkout
-	engine   Engine
-	secrets  Secrets
-	keys     Keys
+	manifests Manifests
+	projects  Projects
+	checkout  Checkout
+	engine    Engine
+	secrets   Secrets
+	keys      Keys
 }
 
 // WithKeys is how a source's clone URL becomes the key a push is compared
@@ -28,13 +28,13 @@ func WithKeys(k Keys) Option {
 	}
 }
 
-// WithRegister is where a build reads the configuration it builds against.
-func WithRegister(r Register) Option {
+// WithManifests is where a build reads the configuration it builds against.
+func WithManifests(r Manifests) Option {
 	return func(o *options) error {
 		if r == nil {
-			return errors.New("register must not be nil")
+			return errors.New("manifests must not be nil")
 		}
-		o.register = r
+		o.manifests = r
 		return nil
 	}
 }

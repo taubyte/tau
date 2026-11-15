@@ -19,9 +19,9 @@ import (
 	"google.golang.org/protobuf/proto"
 
 	"github.com/taubyte/tau/p2p/sectls"
-	registerv2 "github.com/taubyte/tau/pkg/proto/gen/tau/register/v2"
-	"github.com/taubyte/tau/pkg/proto/gen/tau/register/v2/registerv2connect"
-	statsv2 "github.com/taubyte/tau/pkg/proto/gen/tau/stats/v2"
+	manifestsv1 "github.com/taubyte/tau/pkg/proto/gen/tau/manifests/v1"
+	"github.com/taubyte/tau/pkg/proto/gen/tau/manifests/v1/manifestsv1connect"
+	statsv1 "github.com/taubyte/tau/pkg/proto/gen/tau/stats/v1"
 	statsService "github.com/taubyte/tau/services/stats"
 	"github.com/taubyte/tau/tools/taucorder/internal/bridge"
 	"github.com/taubyte/tau/tools/taucorder/internal/fixture"
@@ -48,7 +48,7 @@ func gossip(t *testing.T, h host.Host) *pubsub.PubSub {
 	return ps
 }
 
-// newWorld is one node serving register, auth and build, gossiping its
+// newWorld is one node serving manifests, auth and build, gossiping its
 // report, and a Join that seats a bridge beside it.
 func newWorld(t *testing.T) *world {
 	t.Helper()
@@ -62,12 +62,12 @@ func newWorld(t *testing.T) *world {
 	node := fixture.Host(t)
 	cloud := fixture.NewCloud()
 	fixture.Serve(t, node, cloud.Auth)
-	fixture.Serve(t, node, cloud.Register)
+	fixture.Serve(t, node, cloud.Manifests)
 	fixture.Serve(t, node, cloud.Build)
 	w.boot = node.Addrs()[0].String() + "/p2p/" + node.ID().String()
 	psNode := gossip(t, node)
 	bus, _ := statsService.NewBus(psNode, "c1")
-	raw, _ := proto.Marshal(&statsv2.Report{Peer: node.ID().String(), Incarnation: 1, Ready: true, Serving: []string{"register", "auth"}})
+	raw, _ := proto.Marshal(&statsv1.Report{Peer: node.ID().String(), Incarnation: 1, Ready: true, Serving: []string{"register", "auth"}})
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
 	go func() {
@@ -230,12 +230,12 @@ func TestServe(t *testing.T) {
 	case err := <-done:
 		t.Fatal(err)
 	}
-	r := registerv2connect.NewRegisterServiceClient(http.DefaultClient, "http://"+addr)
-	got, err := r.Environments(context.Background(), connect.NewRequest(&registerv2.ProjectRequest{Project: "p1"}))
+	r := manifestsv1connect.NewManifestsServiceClient(http.DefaultClient, "http://"+addr)
+	got, err := r.Environments(context.Background(), connect.NewRequest(&manifestsv1.ProjectRequest{Project: "p1"}))
 	if err != nil || len(got.Msg.GetEnvironments()) != 2 {
 		t.Fatal(got, err)
 	}
-	_, err = r.Publish(context.Background(), connect.NewRequest(&registerv2.PublishRequest{}))
+	_, err = r.Publish(context.Background(), connect.NewRequest(&manifestsv1.PublishRequest{}))
 	if connect.CodeOf(err) != connect.CodePermissionDenied {
 		t.Fatal(err)
 	}

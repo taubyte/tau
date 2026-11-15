@@ -14,7 +14,7 @@ import (
 // clients to a node that refuses them.
 
 // Deployments is what this node holds, in the terms Serve takes. services/worker
-// answers it, since the register does not enumerate; a proxy in a deployment nothing
+// answers it, since manifests does not enumerate; a proxy in a deployment nothing
 // has touched does not listen anywhere.
 type Deployments interface {
 	Proxies(ctx context.Context) []Bind

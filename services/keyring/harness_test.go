@@ -15,7 +15,7 @@ import (
 	taupeer "github.com/taubyte/tau/p2p/peer"
 	"github.com/taubyte/tau/p2p/peer/peertest"
 	"github.com/taubyte/tau/p2p/rpc"
-	keyringv2 "github.com/taubyte/tau/pkg/proto/gen/tau/keyring/v2"
+	keyringv1 "github.com/taubyte/tau/pkg/proto/gen/tau/keyring/v1"
 	"github.com/taubyte/tau/pkg/raft"
 	"github.com/taubyte/tau/pkg/secrets/tdh"
 )
@@ -203,9 +203,9 @@ func (c *cluster) follower() *server {
 
 // awaitRing waits for a ring over every live node that every live node holds a
 // share of, and returns it.
-func (c *cluster) awaitRing() *keyringv2.StoredRing {
+func (c *cluster) awaitRing() *keyringv1.StoredRing {
 	c.t.Helper()
-	var newest *keyringv2.StoredRing
+	var newest *keyringv1.StoredRing
 	require.Eventually(c.t, func() bool {
 		live := c.live()
 		for _, s := range live {
@@ -246,35 +246,35 @@ func idle(t *testing.T, storage Storage) *server {
 	return srv
 }
 
-func ref(name ...string) *keyringv2.KeyRef {
-	return &keyringv2.KeyRef{Owner: "test", Name: name}
+func ref(name ...string) *keyringv1.KeyRef {
+	return &keyringv1.KeyRef{Owner: "test", Name: name}
 }
 
 // aad binds a test's key to where it is stored, as pkg/secrets does.
-func aad(r *keyringv2.KeyRef, ring string) []byte {
+func aad(r *keyringv1.KeyRef, ring string) []byte {
 	return []byte(keyDir(r) + ring)
 }
 
 // storeKey encrypts key to ring and stores it through s.
-func storeKey(t *testing.T, s *server, r *keyringv2.KeyRef, ring *keyringv2.StoredRing, key []byte) *keyringv2.Stored {
+func storeKey(t *testing.T, s *server, r *keyringv1.KeyRef, ring *keyringv1.StoredRing, key []byte) *keyringv1.Stored {
 	t.Helper()
 	public, err := publicOf(ring)
 	require.NoError(t, err)
 	w, err := tdh.Wrap(public, key, aad(r, ring.GetId()))
 	require.NoError(t, err)
-	res, err := (&keyringHandler{s}).Store(t.Context(), connect.NewRequest(&keyringv2.StoreRequest{Ref: r, Ring: ring.GetId(), R: w.R, Encrypted: w.WrappedDEK}))
+	res, err := (&keyringHandler{s}).Store(t.Context(), connect.NewRequest(&keyringv1.StoreRequest{Ref: r, Ring: ring.GetId(), R: w.R, Encrypted: w.WrappedDEK}))
 	require.NoError(t, err)
 	return res.Msg
 }
 
 // openKey combines a threshold of partials from ring's members into the key.
-func openKey(ctx context.Context, c *cluster, k *keyringv2.StoredKey, ring *keyringv2.StoredRing) ([]byte, error) {
+func openKey(ctx context.Context, c *cluster, k *keyringv1.StoredKey, ring *keyringv1.StoredRing) ([]byte, error) {
 	var partials []*tdh.Partial
 	for _, s := range c.live() {
 		if uint32(len(partials)) == ring.GetThreshold() {
 			break
 		}
-		p, err := (&keyringHandler{s}).Partial(ctx, connect.NewRequest(&keyringv2.KeyRequest{Ref: k.GetRef(), Version: k.GetVersion()}))
+		p, err := (&keyringHandler{s}).Partial(ctx, connect.NewRequest(&keyringv1.KeyRequest{Ref: k.GetRef(), Version: k.GetVersion()}))
 		if err != nil {
 			continue
 		}

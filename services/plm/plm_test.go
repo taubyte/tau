@@ -6,13 +6,13 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/taubyte/tau/p2p/rpc"
-	"github.com/taubyte/tau/pkg/proto/gen/tau/plm/v2/plmv2connect"
+	"github.com/taubyte/tau/pkg/proto/gen/tau/plm/v1/plmv1connect"
 )
 
 func TestBothServiceBlocksDeriveOneProtocolID(t *testing.T) {
-	require.Equal(t, Protocol, rpc.Protocol(plmv2connect.QueueServiceName))
-	require.Equal(t, Protocol, rpc.Protocol(plmv2connect.JobServiceName))
-	require.EqualValues(t, "/tau/plm/v2", Protocol)
+	require.Equal(t, Protocol, rpc.Protocol(plmv1connect.QueueServiceName))
+	require.Equal(t, Protocol, rpc.Protocol(plmv1connect.JobServiceName))
+	require.EqualValues(t, "/tau/plm/v1", Protocol)
 }
 
 func TestOnlyBuildFacesTheInternetAndEachServesItsOwn(t *testing.T) {

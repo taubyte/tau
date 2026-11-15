@@ -15,9 +15,9 @@ import (
 	"github.com/taubyte/tau/pkg/invoke"
 	invokesecret "github.com/taubyte/tau/pkg/invoke/secret"
 	"github.com/taubyte/tau/pkg/proto/codec"
-	protocolcachev2 "github.com/taubyte/tau/pkg/proto/gen/tau/protocolcache/v2"
-	vaultv2 "github.com/taubyte/tau/pkg/proto/gen/tau/vault/v2"
-	"github.com/taubyte/tau/pkg/proto/gen/tau/vault/v2/vaultv2connect"
+	protocolcachev1 "github.com/taubyte/tau/pkg/proto/gen/tau/protocolcache/v1"
+	vaultv1 "github.com/taubyte/tau/pkg/proto/gen/tau/vault/v1"
+	"github.com/taubyte/tau/pkg/proto/gen/tau/vault/v1/vaultv1connect"
 	"github.com/taubyte/tau/pkg/protocolcache"
 	"github.com/taubyte/tau/pkg/specs"
 )
@@ -83,21 +83,21 @@ func (v vaults) Dial(id peer.ID) (*node, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &node{conn: conn, svc: vaultv2connect.NewVaultServiceClient(conn.HTTP(), conn.URL(), codec.Option())}, nil
+	return &node{conn: conn, svc: vaultv1connect.NewVaultServiceClient(conn.HTTP(), conn.URL(), codec.Option())}, nil
 }
 
 // node is one vault node a reader caches secrets through.
 type node struct {
 	conn *rpc.Client
-	svc  vaultv2connect.VaultServiceClient
+	svc  vaultv1connect.VaultServiceClient
 }
 
 func (n *node) Watch(ctx context.Context) (protocolcache.Stream, error) {
-	return n.svc.Watch(ctx, connect.NewRequest(&protocolcachev2.WatchRequest{}))
+	return n.svc.Watch(ctx, connect.NewRequest(&protocolcachev1.WatchRequest{}))
 }
 
 func (n *node) Forget(ctx context.Context, session string, entries []uint64) error {
-	_, err := n.svc.Forget(ctx, connect.NewRequest(&protocolcachev2.ForgetRequest{Session: session, Entries: entries}))
+	_, err := n.svc.Forget(ctx, connect.NewRequest(&protocolcachev1.ForgetRequest{Session: session, Entries: entries}))
 	return err
 }
 
@@ -131,10 +131,10 @@ func (absences) Answer(err error) bool { return errors.Is(err, ErrNotSet) }
 // unary is the part of the vault a client calls without a stream: the generated
 // client, or the handler of the vault beside it.
 type unary interface {
-	Set(context.Context, *connect.Request[vaultv2.SetRequest]) (*connect.Response[vaultv2.Empty], error)
-	Get(context.Context, *connect.Request[vaultv2.Ref]) (*connect.Response[vaultv2.Secret], error)
-	List(context.Context, *connect.Request[vaultv2.Scope]) (*connect.Response[vaultv2.Names], error)
-	Delete(context.Context, *connect.Request[vaultv2.Ref]) (*connect.Response[vaultv2.Empty], error)
+	Set(context.Context, *connect.Request[vaultv1.SetRequest]) (*connect.Response[vaultv1.Empty], error)
+	Get(context.Context, *connect.Request[vaultv1.Ref]) (*connect.Response[vaultv1.Secret], error)
+	List(context.Context, *connect.Request[vaultv1.Scope]) (*connect.Response[vaultv1.Names], error)
+	Delete(context.Context, *connect.Request[vaultv1.Ref]) (*connect.Response[vaultv1.Empty], error)
 }
 
 // local is the vault on this node, when it runs one.
@@ -148,7 +148,7 @@ func (c *Client) at(id peer.ID) (unary, error) {
 	if err != nil {
 		return nil, err
 	}
-	return vaultv2connect.NewVaultServiceClient(conn.HTTP(), conn.URL(), codec.Option()), nil
+	return vaultv1connect.NewVaultServiceClient(conn.HTTP(), conn.URL(), codec.Option()), nil
 }
 
 func (c *Client) conn(id peer.ID) (*rpc.Client, error) {
@@ -186,8 +186,8 @@ func (c *Client) first(fn func(api unary) error) error {
 	return fmt.Errorf("%w: %w", ErrNoVault, errors.Join(failures...))
 }
 
-func ref(project, environment, name string) *vaultv2.Ref {
-	return &vaultv2.Ref{Project: project, Environment: environment, Name: name}
+func ref(project, environment, name string) *vaultv1.Ref {
+	return &vaultv1.Ref{Project: project, Environment: environment, Name: name}
 }
 
 // Secret is a secret's value, cached from an earlier read while nothing changed it.
@@ -237,7 +237,7 @@ func (c *Client) Forget(project, environment, name string) {
 // Set sets a secret.
 func (c *Client) Set(ctx context.Context, project, environment, name string, value []byte) error {
 	return c.first(func(api unary) error {
-		_, err := api.Set(ctx, connect.NewRequest(&vaultv2.SetRequest{Ref: ref(project, environment, name), Value: value}))
+		_, err := api.Set(ctx, connect.NewRequest(&vaultv1.SetRequest{Ref: ref(project, environment, name), Value: value}))
 		return err
 	})
 }
@@ -254,7 +254,7 @@ func (c *Client) Delete(ctx context.Context, project, environment, name string) 
 func (c *Client) List(ctx context.Context, project, environment string) ([]string, error) {
 	var names []string
 	err := c.first(func(api unary) error {
-		res, err := api.List(ctx, connect.NewRequest(&vaultv2.Scope{Project: project, Environment: environment}))
+		res, err := api.List(ctx, connect.NewRequest(&vaultv1.Scope{Project: project, Environment: environment}))
 		if err == nil {
 			names = res.Msg.GetNames()
 		}

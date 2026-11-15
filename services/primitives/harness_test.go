@@ -19,7 +19,7 @@ import (
 	"github.com/taubyte/tau/pkg/invoke"
 	kvdbmock "github.com/taubyte/tau/pkg/kvdb/mock"
 	"github.com/taubyte/tau/pkg/raft"
-	"github.com/taubyte/tau/pkg/register"
+	"github.com/taubyte/tau/services/manifests"
 )
 
 // A primitives service over a mock consensus and an in-memory record store: these
@@ -126,19 +126,19 @@ func compiled() []byte {
 	return raw
 }
 
-// published is a register holding one deployment, so the service reads real
+// published is a manifests node holding one deployment, so the service reads real
 // declarations rather than being told what they are.
 type published struct {
 	revision uint64
 	object   []byte
 }
 
-func (p *published) Resolve(context.Context, string, string) (register.Pointer, error) {
-	return register.Pointer{Object: register.IDOf(p.object), Revision: p.revision}, nil
+func (p *published) Resolve(context.Context, string, string) (manifests.Pointer, error) {
+	return manifests.Pointer{Object: manifests.IDOf(p.object), Revision: p.revision}, nil
 }
 
-func (p *published) Object(_ context.Context, id register.ObjectID) ([]byte, error) {
-	if id == register.IDOf(p.object) {
+func (p *published) Object(_ context.Context, id manifests.ObjectID) ([]byte, error) {
+	if id == manifests.IDOf(p.object) {
 		return p.object, nil
 	}
 	return nil, fmt.Errorf("no such object")

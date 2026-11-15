@@ -61,7 +61,7 @@ type Schedule struct {
 // cronKind is the vocabulary's name for a schedule.
 const cronKind = specs.KindCron
 
-// Schedules is every cron in the deployments this node already holds; the register
+// Schedules is every cron in the deployments this node already holds; manifests
 // does not enumerate. A cron in an untouched deployment does not fire. The composer
 // hands this to services/primitives.
 func (s *Service) Schedules(ctx context.Context) []Schedule {

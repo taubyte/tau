@@ -16,9 +16,9 @@ import (
 	"github.com/spf13/afero"
 	"github.com/stretchr/testify/require"
 
-	pkgregister "github.com/taubyte/tau/pkg/register"
 	schema "github.com/taubyte/tau/pkg/tcc/taubyte/v2/schema"
 	"github.com/taubyte/tau/pkg/vault"
+	"github.com/taubyte/tau/services/manifests"
 	"github.com/taubyte/tau/services/plm/artifact"
 	"github.com/taubyte/tau/services/plm/run"
 )
@@ -204,10 +204,10 @@ func perEnvironment(t *testing.T) string {
 
 // deployed compiles a configuration for each environment and publishes it,
 // which is exactly what a configuration repository's deploy leaves behind.
-func deployed(t *testing.T, dir string, environments ...string) *pkgregister.Register {
+func deployed(t *testing.T, dir string, environments ...string) *manifests.State {
 	t.Helper()
 
-	r, err := pkgregister.New(pkgregister.WithStore(pkgregister.NewMemStore()))
+	r, err := manifests.NewState(manifests.WithStore(manifests.NewMemStore()))
 	require.NoError(t, err)
 
 	if len(environments) == 0 {
@@ -233,7 +233,7 @@ func deployed(t *testing.T, dir string, environments ...string) *pkgregister.Reg
 		compiled, err := json.Marshal(obj.Flat())
 		require.NoError(t, err)
 
-		_, err = r.Publish(t.Context(), pkgregister.Publication{
+		_, err = r.Publish(t.Context(), manifests.Publication{
 			Project: projectID, Environment: environment, Revision: 1, Compiled: compiled,
 		})
 		require.NoError(t, err)
@@ -271,10 +271,10 @@ func work(repository string) run.Work {
 	}
 }
 
-func builder(t *testing.T, r artifact.Register, c *checkout, e *engine, main string, opts ...artifact.Option) *artifact.Builder {
+func builder(t *testing.T, r artifact.Manifests, c *checkout, e *engine, main string, opts ...artifact.Option) *artifact.Builder {
 	t.Helper()
 	b, err := artifact.New(append([]artifact.Option{
-		artifact.WithRegister(r),
+		artifact.WithManifests(r),
 		artifact.WithProjects(projects{main: main}),
 		artifact.WithCheckout(c),
 		artifact.WithEngine(e),
@@ -430,7 +430,7 @@ func keysOf(m map[string]string) []string {
 }
 
 func TestAProjectThatWasNeverDeployed(t *testing.T) {
-	r, err := pkgregister.New(pkgregister.WithStore(pkgregister.NewMemStore()))
+	r, err := manifests.NewState(manifests.WithStore(manifests.NewMemStore()))
 	require.NoError(t, err)
 
 	err = planned(t.Context(), builder(t, r, &checkout{dir: t.TempDir()}, &engine{}, mainRepo), work(mainRepo), newOut())
@@ -485,21 +485,21 @@ func TestNoMainRepositoryKnown(t *testing.T) {
 
 func TestWhatItCannotBeBuiltWithout(t *testing.T) {
 	_, err := artifact.New()
-	require.ErrorIs(t, err, artifact.ErrNoRegister)
+	require.ErrorIs(t, err, artifact.ErrNoManifests)
 
 	r := deployed(t, oneEnvironment(t))
-	_, err = artifact.New(artifact.WithRegister(r))
+	_, err = artifact.New(artifact.WithManifests(r))
 	require.ErrorIs(t, err, artifact.ErrNoProjects)
 
-	_, err = artifact.New(artifact.WithRegister(r), artifact.WithProjects(projects{}))
+	_, err = artifact.New(artifact.WithManifests(r), artifact.WithProjects(projects{}))
 	require.ErrorIs(t, err, artifact.ErrNoCheckout)
 
-	_, err = artifact.New(artifact.WithRegister(r), artifact.WithProjects(projects{}),
+	_, err = artifact.New(artifact.WithManifests(r), artifact.WithProjects(projects{}),
 		artifact.WithCheckout(&checkout{}))
 	require.ErrorIs(t, err, artifact.ErrNoEngine)
 
 	for _, option := range []artifact.Option{
-		artifact.WithRegister(nil), artifact.WithProjects(nil),
+		artifact.WithManifests(nil), artifact.WithProjects(nil),
 		artifact.WithCheckout(nil), artifact.WithEngine(nil),
 	} {
 		_, err := artifact.New(option)
@@ -545,7 +545,7 @@ func TestAPathThatClimbsOutIsRefusedAtCompileTime(t *testing.T) {
 
 func TestWhenItCannotAskAuth(t *testing.T) {
 	b, err := artifact.New(
-		artifact.WithRegister(deployed(t, oneEnvironment(t))),
+		artifact.WithManifests(deployed(t, oneEnvironment(t))),
 		artifact.WithProjects(projects{err: errors.New("auth is down")}),
 		artifact.WithCheckout(&checkout{dir: t.TempDir()}),
 		artifact.WithEngine(&engine{}),
@@ -557,7 +557,7 @@ func TestWhenItCannotAskAuth(t *testing.T) {
 
 func TestWhenItCannotReadTheRegister(t *testing.T) {
 	b, err := artifact.New(
-		artifact.WithRegister(unreachable{}),
+		artifact.WithManifests(unreachable{}),
 		artifact.WithProjects(projects{main: mainRepo}),
 		artifact.WithCheckout(&checkout{dir: t.TempDir()}),
 		artifact.WithEngine(&engine{}),
@@ -565,21 +565,21 @@ func TestWhenItCannotReadTheRegister(t *testing.T) {
 	require.NoError(t, err)
 
 	err = b.Build(t.Context(), work(mainRepo), newOut())
-	require.ErrorContains(t, err, "the register is unreachable")
+	require.ErrorContains(t, err, "manifests is unreachable")
 	require.NotErrorIs(t, err, artifact.ErrNeverDeployed,
-		"a register that cannot be read is not a project that was never deployed")
+		"manifests that cannot be read is not a project that was never deployed")
 }
 
 type unreachable struct{}
 
 func (unreachable) Environments(context.Context, string) ([]string, error) {
-	return nil, errors.New("the register is unreachable")
+	return nil, errors.New("manifests is unreachable")
 }
-func (unreachable) Resolve(context.Context, string, string) (pkgregister.Pointer, error) {
-	return pkgregister.Pointer{}, errors.New("the register is unreachable")
+func (unreachable) Resolve(context.Context, string, string) (manifests.Pointer, error) {
+	return manifests.Pointer{}, errors.New("manifests is unreachable")
 }
-func (unreachable) Object(context.Context, pkgregister.ObjectID) ([]byte, error) {
-	return nil, errors.New("the register is unreachable")
+func (unreachable) Object(context.Context, manifests.ObjectID) ([]byte, error) {
+	return nil, errors.New("manifests is unreachable")
 }
 
 func TestABranchWhoseDeploymentIsNotLive(t *testing.T) {
@@ -731,7 +731,7 @@ func TestAnInputIsRefusedByName(t *testing.T) {
 
 func TestASecretsResolverMustNotBeNil(t *testing.T) {
 	_, err := artifact.New(
-		artifact.WithRegister(deployed(t, basicFixture)),
+		artifact.WithManifests(deployed(t, basicFixture)),
 		artifact.WithProjects(projects{main: mainRepo}),
 		artifact.WithCheckout(&checkout{dir: t.TempDir()}),
 		artifact.WithEngine(&engine{}),

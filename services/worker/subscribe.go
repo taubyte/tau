@@ -4,9 +4,9 @@ import (
 	"context"
 
 	"github.com/taubyte/tau/pkg/invoke"
-	"github.com/taubyte/tau/pkg/register"
 	"github.com/taubyte/tau/pkg/specs"
 	schema "github.com/taubyte/tau/pkg/tcc/taubyte/v2/schema"
+	"github.com/taubyte/tau/services/manifests"
 )
 
 // Subscriber is one workload that declared it subscribes to one stream.
@@ -51,7 +51,7 @@ func (s *Service) Subscribers(ctx context.Context) []Subscriber {
 // change it.
 func (s *Service) SubscribersOf(ctx context.Context, handle string) ([]Subscriber, error) {
 	project, environment, _ := specs.SplitHandle(handle)
-	held, err := s.subscribed(ctx, register.Deployment{Project: project, Environment: environment})
+	held, err := s.subscribed(ctx, manifests.Deployment{Project: project, Environment: environment})
 	if err != nil {
 		return nil, err
 	}
@@ -60,7 +60,7 @@ func (s *Service) SubscribersOf(ctx context.Context, handle string) ([]Subscribe
 
 // subscribed is a deployment's subscribers under its current object, worked out
 // once per object: a publish asks on every message.
-func (s *Service) subscribed(ctx context.Context, at register.Deployment) (*subscriptions, error) {
+func (s *Service) subscribed(ctx context.Context, at manifests.Deployment) (*subscriptions, error) {
 	proj, pointer, err := s.projects.At(ctx, at)
 	if err != nil {
 		return nil, err
@@ -82,12 +82,12 @@ func (s *Service) subscribed(ctx context.Context, at register.Deployment) (*subs
 // subscriptions is one deployment's subscribers by the handle of the stream they
 // subscribe to, under one object.
 type subscriptions struct {
-	object   register.ObjectID
+	object   manifests.ObjectID
 	byHandle map[string][]Subscriber
 }
 
 // subscribersIn is every subscriber declared in one scope.
-func (s *Service) subscribersIn(ctx context.Context, proj *specs.Project, at register.Deployment, scope []string) []Subscriber {
+func (s *Service) subscribersIn(ctx context.Context, proj *specs.Project, at manifests.Deployment, scope []string) []Subscriber {
 	kinds, err := proj.Kinds(scope)
 	if err != nil {
 		return nil
@@ -110,7 +110,7 @@ func (s *Service) subscribersIn(ctx context.Context, proj *specs.Project, at reg
 }
 
 // subscribersOf is one resource's subscribe entries, resolved.
-func (s *Service) subscribersOf(ctx context.Context, proj *specs.Project, at register.Deployment, scope []string, kind, name string) []Subscriber {
+func (s *Service) subscribersOf(ctx context.Context, proj *specs.Project, at manifests.Deployment, scope []string, kind, name string) []Subscriber {
 	resource, id, err := proj.Resource(scope, kind, name)
 	if err != nil {
 		return nil

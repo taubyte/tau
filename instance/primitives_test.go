@@ -9,7 +9,7 @@ import (
 	taupeer "github.com/taubyte/tau/p2p/peer"
 	"github.com/taubyte/tau/p2p/peer/peertest"
 	"github.com/taubyte/tau/pkg/invoke"
-	pkgregister "github.com/taubyte/tau/pkg/register"
+	"github.com/taubyte/tau/services/manifests"
 	primitivesService "github.com/taubyte/tau/services/primitives"
 )
 
@@ -62,7 +62,7 @@ func holdingSync(t *testing.T, mn *taupeer.Mocknet, cfg Config) *Instance {
 	n, _, _ := makeNode(t, mn, cfg)
 	require.NoError(t, n.Start(t.Context()))
 
-	_, err := n.Register().Local().Publish(t.Context(), pkgregister.Publication{
+	_, err := n.Manifests().Local().Publish(t.Context(), manifests.Publication{
 		Project: "shop", Environment: "prod", Revision: 1, Compiled: withPrimitives(),
 	})
 	require.NoError(t, err)
@@ -76,16 +76,16 @@ func holdingSync(t *testing.T, mn *taupeer.Mocknet, cfg Config) *Instance {
 
 func TestANodeThatRunsPrimitivesOpensTheService(t *testing.T) {
 	mn := peertest.Net(t)
-	n := holdingSync(t, mn, Config{Services: []string{Register, Worker, Stats, Primitives}})
+	n := holdingSync(t, mn, Config{Services: []string{Manifests, Worker, Stats, Primitives}})
 	require.NotNil(t, n.Primitives(), "the service list named it")
 
-	other, _, _ := makeNode(t, mn, Config{Services: []string{Register, Stats}})
+	other, _, _ := makeNode(t, mn, Config{Services: []string{Manifests, Stats}})
 	require.Nil(t, other.Primitives(), "the service list did not")
 }
 
 func TestClosingANodeClosesThePrimitivesService(t *testing.T) {
 	mn := peertest.Net(t)
-	n := holdingSync(t, mn, Config{Services: []string{Register, Worker, Stats, Primitives}})
+	n := holdingSync(t, mn, Config{Services: []string{Manifests, Worker, Stats, Primitives}})
 
 	require.NoError(t, n.Close())
 	require.NoError(t, n.Close(), "closing twice is not a second teardown")
@@ -104,12 +104,12 @@ func TestTheDefaultShapeRunsPrimitives(t *testing.T) {
 func TestAWorkerReachesAPrimitivesServiceOnAnotherNode(t *testing.T) {
 	mn := peertest.Net(t)
 	nodes := fleet(t,
-		mn, Config{Services: []string{Register, Stats, Primitives}},
+		mn, Config{Services: []string{Manifests, Stats, Primitives}},
 		Config{Services: []string{Worker, Stats}},
 	)
 	holder, compute := nodes[0], nodes[1]
 
-	_, err := holder.Register().Local().Publish(t.Context(), pkgregister.Publication{
+	_, err := holder.Manifests().Local().Publish(t.Context(), manifests.Publication{
 		Project: "shop", Environment: "prod", Revision: 1, Compiled: withPrimitives(),
 	})
 	require.NoError(t, err)
@@ -131,7 +131,7 @@ func TestAWindowHandedToAnotherNodeReachesItsPrimitivesService(t *testing.T) {
 	// THE HOLDER IS THE ONLY PRIMITIVES NODE, so it leads its group alone: a window
 	// it took would otherwise be forwarded to a leader that does run a clock.
 	nodes := fleet(t,
-		mn, Config{Services: []string{Register, Worker, Stats}},
+		mn, Config{Services: []string{Manifests, Worker, Stats}},
 		Config{Services: []string{Stats, Primitives}},
 	)
 	clock, holder := nodes[0], nodes[1]

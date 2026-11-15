@@ -9,7 +9,7 @@ import (
 
 	"github.com/taubyte/tau/pkg/kvdb"
 	"github.com/taubyte/tau/pkg/placement"
-	storagev2 "github.com/taubyte/tau/pkg/proto/gen/tau/storage/v2"
+	storagev1 "github.com/taubyte/tau/pkg/proto/gen/tau/storage/v1"
 )
 
 // A SHARD PLACEMENT MOVES OFF A NODE STAYS OPEN THERE UNTIL IT IS HANDED OFF: until
@@ -64,7 +64,7 @@ func (s *server) covers(ctx context.Context, holder string, shard uint16, spans 
 	}
 	ctx, cancel := context.WithTimeout(ctx, coversWait)
 	defer cancel()
-	res, err := svc.Covers(ctx, connect.NewRequest(&storagev2.CoversRequest{Shard: uint32(shard), Spans: wireSpans(spans)}))
+	res, err := svc.Covers(ctx, connect.NewRequest(&storagev1.CoversRequest{Shard: uint32(shard), Spans: wireSpans(spans)}))
 	return err == nil && res.Msg.GetCovered()
 }
 
@@ -102,15 +102,15 @@ func (s *server) adoptShard(ctx context.Context, shard uint16) (Datastore, bool,
 	return store, err == nil, err
 }
 
-func wireSpans(spans []kvdb.Span) []*storagev2.Span {
-	out := make([]*storagev2.Span, 0, len(spans))
+func wireSpans(spans []kvdb.Span) []*storagev1.Span {
+	out := make([]*storagev1.Span, 0, len(spans))
 	for _, sp := range spans {
-		out = append(out, &storagev2.Span{Replica: sp.Replica, Lo: sp.Lo, Hi: sp.Hi})
+		out = append(out, &storagev1.Span{Replica: sp.Replica, Lo: sp.Lo, Hi: sp.Hi})
 	}
 	return out
 }
 
-func spansOf(wire []*storagev2.Span) []kvdb.Span {
+func spansOf(wire []*storagev1.Span) []kvdb.Span {
 	out := make([]kvdb.Span, 0, len(wire))
 	for _, sp := range wire {
 		out = append(out, kvdb.Span{Replica: sp.GetReplica(), Lo: sp.GetLo(), Hi: sp.GetHi()})

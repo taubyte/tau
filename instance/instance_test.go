@@ -14,24 +14,23 @@ import (
 	"github.com/taubyte/tau/core/service"
 	"github.com/taubyte/tau/p2p/peer/peertest"
 	"github.com/taubyte/tau/pkg/certificate"
-	pkgregister "github.com/taubyte/tau/pkg/register"
 	"github.com/taubyte/tau/pkg/stats"
 	"github.com/taubyte/tau/services"
 	"github.com/taubyte/tau/services/cm"
 	"github.com/taubyte/tau/services/gateway"
+	"github.com/taubyte/tau/services/manifests"
 	"github.com/taubyte/tau/services/plm/jobs"
-	registerService "github.com/taubyte/tau/services/register"
 )
 
 func TestANodeRunsWhatItWasToldTo(t *testing.T) {
 	mn := peertest.Net(t)
-	n, _, _ := makeNode(t, mn, Config{Services: []string{Register, Stats}})
+	n, _, _ := makeNode(t, mn, Config{Services: []string{Manifests, Stats}})
 
-	require.NotNil(t, n.Register())
+	require.NotNil(t, n.Manifests())
 	require.NotNil(t, n.Stats())
 	require.Nil(t, n.Worker())
 	require.Nil(t, n.Handler(), "it runs no gateway")
-	require.Equal(t, []string{Register, Stats}, n.Services())
+	require.Equal(t, []string{Manifests, Stats}, n.Services())
 }
 
 func TestAnEmptyServiceListIsEveryService(t *testing.T) {
@@ -39,7 +38,7 @@ func TestAnEmptyServiceListIsEveryService(t *testing.T) {
 	n, _, _ := makeNode(t, mn, Config{})
 
 	require.ElementsMatch(t, services.Default(), n.Services(), "and every service tau ships but build")
-	require.NotNil(t, n.Register())
+	require.NotNil(t, n.Manifests())
 	require.NotNil(t, n.Stats())
 	require.Nil(t, n.Worker(), "the worker and the gateway run once the node starts")
 	require.Nil(t, n.Handler())
@@ -53,7 +52,7 @@ func TestAMisspelledServiceIsRefused(t *testing.T) {
 	_, err := New(mockPeer(t, mn), rooted(t, Config{Services: []string{"registry"}}))
 	require.Error(t, err)
 	require.Contains(t, err.Error(), "registry")
-	require.Contains(t, err.Error(), Register, "and it says what this node can run")
+	require.Contains(t, err.Error(), Manifests, "and it says what this node can run")
 }
 
 func TestEachServiceSaysWhatItCannotStartWithout(t *testing.T) {
@@ -108,14 +107,14 @@ func TestStartIsOnce(t *testing.T) {
 
 func TestANodeReportsWhatItRuns(t *testing.T) {
 	mn := peertest.Net(t)
-	n, _, _ := makeNode(t, mn, Config{Services: []string{Register, Worker, Stats}})
+	n, _, _ := makeNode(t, mn, Config{Services: []string{Manifests, Worker, Stats}})
 	require.NoError(t, n.Start(t.Context()))
 
 	snapshot := reported(t, n, func(stats.Node) bool { return true })
 	require.True(t, snapshot.Ready)
 	require.NotEmpty(t, snapshot.Addresses, "a node nothing can dial is not routable")
 
-	for _, name := range []string{Register, Worker, Stats} {
+	for _, name := range []string{Manifests, Worker, Stats} {
 		require.Contains(t, snapshot.Serving, name)
 	}
 	require.NotContains(t, snapshot.Serving, Gateway, "it does not run one")
@@ -129,9 +128,9 @@ func TestAWorkerAdvertisesWhatItHolds(t *testing.T) {
 	n, _, _ := makeNode(t, mn, Config{})
 	require.NoError(t, n.Start(t.Context()))
 
-	// Publish and resolve through this node's own register, which loads the
+	// Publish and resolve through this node's own manifests, which loads the
 	// project into the worker's cache.
-	_, err := n.Register().Local().Publish(t.Context(), pkgregister.Publication{
+	_, err := n.Manifests().Local().Publish(t.Context(), manifests.Publication{
 		Project: "shop", Environment: "prod", Revision: 1, Compiled: compiled(),
 	})
 	require.NoError(t, err)
@@ -144,17 +143,17 @@ func TestAWorkerAdvertisesWhatItHolds(t *testing.T) {
 
 func TestALocalRegisterNeedsNoStream(t *testing.T) {
 	mn := peertest.Net(t)
-	n, _, _ := makeNode(t, mn, Config{Services: []string{Register, Worker, Stats}})
+	n, _, _ := makeNode(t, mn, Config{Services: []string{Manifests, Worker, Stats}})
 	require.NoError(t, n.Start(t.Context()))
 
-	_, err := n.Register().Local().Publish(t.Context(), pkgregister.Publication{
+	_, err := n.Manifests().Local().Publish(t.Context(), manifests.Publication{
 		Project: "shop", Environment: "prod", Revision: 1, Compiled: compiled(),
 	})
 	require.NoError(t, err)
 
 	spec, err := n.Worker().Resolve(t.Context(), workerTarget())
 	require.NoError(t, err)
-	// A HOST CANNOT DIAL ITSELF, so a resolve that answers was read from the register
+	// A HOST CANNOT DIAL ITSELF, so a resolve that answers was read from manifests
 	// beside the worker, with no stream.
 	require.Equal(t, "oci", spec.Runtime)
 }
@@ -166,7 +165,7 @@ func TestANodeWithNoRegisterSaysSo(t *testing.T) {
 
 	_, err := n.Worker().Resolve(t.Context(), workerTarget())
 	require.ErrorIs(t, err, service.ErrNoneRuns)
-	require.ErrorContains(t, err, Register)
+	require.ErrorContains(t, err, Manifests)
 }
 
 func TestANodeThatFindsNoRegister(t *testing.T) {
@@ -178,7 +177,7 @@ func TestANodeThatFindsNoRegister(t *testing.T) {
 
 	_, err = n.Worker().Resolve(t.Context(), workerTarget())
 	require.ErrorIs(t, err, service.ErrNoneRuns)
-	require.Contains(t, err.Error(), string(registerService.Protocol))
+	require.Contains(t, err.Error(), string(manifests.Protocol))
 }
 
 func TestTheGatewayIsServedByTheCaller(t *testing.T) {
@@ -202,7 +201,7 @@ func TestAWholeRequestPathOnOneNode(t *testing.T) {
 	n, _, _ := makeNode(t, mn, Config{})
 	require.NoError(t, n.Start(t.Context()))
 
-	_, err := n.Register().Local().Publish(t.Context(), pkgregister.Publication{
+	_, err := n.Manifests().Local().Publish(t.Context(), manifests.Publication{
 		Project: "shop", Environment: "prod", Revision: 1,
 		Compiled: compiled(), Hosts: []string{"shop.example.com"},
 	})
@@ -214,7 +213,7 @@ func TestAWholeRequestPathOnOneNode(t *testing.T) {
 	n.Handler().ServeHTTP(w, r)
 
 	// THE TIER IS WHERE IT STOPS, and that is the honest boundary: this test's
-	// tier starts nothing, so a 502 here means the host table, the register,
+	// tier starts nothing, so a 502 here means the host table, manifests,
 	// the compiled project, the route and the placement all answered.
 	require.Equal(t, http.StatusBadGateway, w.Code)
 	require.NotContains(t, w.Body.String(), "shop", "and it says nothing about the deployment")
@@ -230,14 +229,14 @@ func TestADatabaseThatWillNotOpen(t *testing.T) {
 
 func TestTheAccessorsAreTheServicesItRuns(t *testing.T) {
 	mn := peertest.Net(t)
-	bare, _, _ := makeNode(t, mn, Config{Services: []string{Register}})
+	bare, _, _ := makeNode(t, mn, Config{Services: []string{Manifests}})
 	require.Nil(t, bare.Database())
 	require.Nil(t, bare.TLSConfig(), "no gateway, nothing to answer a handshake with")
 	_, _, ok := bare.QueueDepth("shop/prod/QmAnything")
 	require.False(t, ok, "a node with no sync backing knows no queue")
 	require.Same(t, bare.Messaging(), bare.PubSub())
 
-	full, _, _ := makeNode(t, mn, Config{Services: []string{Register, Stats, Keyring, Database, Gateway}})
+	full, _, _ := makeNode(t, mn, Config{Services: []string{Manifests, Stats, Keyring, Database, Gateway}})
 	require.NoError(t, full.Start(t.Context()))
 	require.Same(t, full.database, full.Database())
 	tlsConfig := full.TLSConfig()
@@ -251,9 +250,9 @@ func TestANodeWithNoRegisterReadsNoneOfItsAnswers(t *testing.T) {
 	ctx := t.Context()
 	without, _, _ := makeNode(t, mn, Config{Services: []string{Stats}})
 	require.NoError(t, without.Start(ctx))
-	s := registerService.ViewsOn(without.HostOf(""))
+	s := manifests.ViewsOn(without.HostOf(""))
 	t.Cleanup(func() { s.Close() })
-	_, err := s.Object(ctx, pkgregister.ObjectID("x"))
+	_, err := s.Object(ctx, manifests.ObjectID("x"))
 	require.ErrorIs(t, err, service.ErrNoneRuns)
 	_, _, err = s.ResolveHost(ctx, "shop.example.com")
 	require.ErrorIs(t, err, service.ErrNoneRuns)
@@ -261,7 +260,7 @@ func TestANodeWithNoRegisterReadsNoneOfItsAnswers(t *testing.T) {
 
 func TestAGatewayServedOverTLSSaysSoInItsSection(t *testing.T) {
 	mn := peertest.Net(t)
-	n, _, _ := makeNode(t, mn, Config{Services: []string{Register, Stats, Gateway}, Sections: map[string]any{Gateway: gateway.Config{TLS: true}}})
+	n, _, _ := makeNode(t, mn, Config{Services: []string{Manifests, Stats, Gateway}, Sections: map[string]any{Gateway: gateway.Config{TLS: true}}})
 	require.NoError(t, n.Start(t.Context()))
 	require.NotNil(t, n.TLSConfig())
 }

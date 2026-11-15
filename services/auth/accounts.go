@@ -9,7 +9,7 @@ import (
 
 	"connectrpc.com/connect"
 
-	authv2 "github.com/taubyte/tau/pkg/proto/gen/tau/auth/v2"
+	authv1 "github.com/taubyte/tau/pkg/proto/gen/tau/auth/v1"
 	"github.com/taubyte/tau/services/auth/orgs"
 	"github.com/taubyte/tau/services/auth/password"
 )
@@ -347,7 +347,7 @@ func (s *Service) linkedUsers(ctx context.Context, issuer, subject string) ([]st
 	return out, rows.Err()
 }
 
-func (s *Service) links(ctx context.Context, id string) ([]*authv2.Link, error) {
+func (s *Service) links(ctx context.Context, id string) ([]*authv1.Link, error) {
 	if ok, err := s.made(ctx); err != nil || !ok {
 		return nil, err
 	}
@@ -356,9 +356,9 @@ func (s *Service) links(ctx context.Context, id string) ([]*authv2.Link, error) 
 		return nil, err
 	}
 	defer rows.Close()
-	var out []*authv2.Link
+	var out []*authv1.Link
 	for rows.Next() {
-		l := new(authv2.Link)
+		l := new(authv1.Link)
 		if err := rows.Scan(&l.Issuer, &l.Subject, &l.Login); err != nil {
 			return nil, err
 		}
@@ -395,7 +395,7 @@ func (s *Service) revoke(ctx context.Context, kind, id string, expires int64) er
 // signUp makes an account (D83, D84): its username, which names its personal org;
 // its password; its email when given (D104); and, unless sign-up is open, the
 // invite that lets it in, spent in the same transaction.
-func (s *Service) signUp(ctx context.Context, m *authv2.SignUpRequest) (user, error) {
+func (s *Service) signUp(ctx context.Context, m *authv1.SignUpRequest) (user, error) {
 	pw, err := s.hashPassword(ctx, m.GetPassword())
 	if err != nil {
 		return user{}, err

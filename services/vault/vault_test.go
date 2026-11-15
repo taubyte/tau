@@ -15,8 +15,8 @@ import (
 	"github.com/taubyte/tau/pkg/invoke"
 	invokesecret "github.com/taubyte/tau/pkg/invoke/secret"
 	"github.com/taubyte/tau/pkg/proto/codec"
-	keyringv2 "github.com/taubyte/tau/pkg/proto/gen/tau/keyring/v2"
-	vaultv2 "github.com/taubyte/tau/pkg/proto/gen/tau/vault/v2"
+	keyringv1 "github.com/taubyte/tau/pkg/proto/gen/tau/keyring/v1"
+	vaultv1 "github.com/taubyte/tau/pkg/proto/gen/tau/vault/v1"
 	"github.com/taubyte/tau/pkg/protocolcache"
 	"github.com/taubyte/tau/pkg/secrets"
 	"github.com/taubyte/tau/pkg/specs"
@@ -54,7 +54,7 @@ func TestASecretIsSetAndReadFromAnyVaultNode(t *testing.T) {
 	raw, err := c.vaults[0].db.Get(ctx, keys[0])
 	require.NoError(t, err)
 	assert.NotContains(t, string(raw), "sk_live_123")
-	sealed := new(keyringv2.Sealed)
+	sealed := new(keyringv1.Sealed)
 	require.NoError(t, codec.DecodeNonEmpty(raw, sealed))
 	assert.Equal(t, []string{"shop", "prod"}, sealed.GetKey().GetName())
 	assert.Equal(t, "vault", sealed.GetKey().GetOwner())
@@ -154,23 +154,23 @@ func TestTheVaultRefusesWhatItCannotUse(t *testing.T) {
 	h := &vaultHandler{c.vaults[0]}
 	ctx := t.Context()
 
-	for _, bad := range []*vaultv2.Ref{{}, {Project: "p", Environment: "e"}, {Project: "p/x", Environment: "e", Name: "n"}, {Project: "p", Environment: "..", Name: "n"}} {
-		_, err := h.Set(ctx, connect.NewRequest(&vaultv2.SetRequest{Ref: bad}))
+	for _, bad := range []*vaultv1.Ref{{}, {Project: "p", Environment: "e"}, {Project: "p/x", Environment: "e", Name: "n"}, {Project: "p", Environment: "..", Name: "n"}} {
+		_, err := h.Set(ctx, connect.NewRequest(&vaultv1.SetRequest{Ref: bad}))
 		assert.Equal(t, connect.CodeInvalidArgument, connect.CodeOf(err), "%v", bad)
 		_, err = h.Get(ctx, connect.NewRequest(bad))
 		assert.Equal(t, connect.CodeInvalidArgument, connect.CodeOf(err))
 		_, err = h.Delete(ctx, connect.NewRequest(bad))
 		assert.Equal(t, connect.CodeInvalidArgument, connect.CodeOf(err))
 	}
-	_, err := h.List(ctx, connect.NewRequest(&vaultv2.Scope{Project: "p"}))
+	_, err := h.List(ctx, connect.NewRequest(&vaultv1.Scope{Project: "p"}))
 	assert.Equal(t, connect.CodeInvalidArgument, connect.CodeOf(err))
 
-	got, err := h.Get(ctx, connect.NewRequest(&vaultv2.Ref{Project: "p", Environment: "e", Name: "absent"}))
+	got, err := h.Get(ctx, connect.NewRequest(&vaultv1.Ref{Project: "p", Environment: "e", Name: "absent"}))
 	require.NoError(t, err)
 	assert.False(t, got.Msg.GetFound())
 
 	// A Get naming a session that does not exist is answered and bound to nothing.
-	req := connect.NewRequest(&vaultv2.Ref{Project: "p", Environment: "e", Name: "absent"})
+	req := connect.NewRequest(&vaultv1.Ref{Project: "p", Environment: "e", Name: "absent"})
 	req.Header().Set(protocolcache.SessionHeader, "no-such-session")
 	req.Header().Set(protocolcache.EntryHeader, "1")
 	got, err = h.Get(ctx, req)
@@ -180,9 +180,9 @@ func TestTheVaultRefusesWhatItCannotUse(t *testing.T) {
 	require.Error(t, New(withBeat(0)).Start(ctx, nil), "a session that never beats")
 	require.NoError(t, c.vaults[0].Close())
 	require.NoError(t, c.vaults[0].Close(), "closing twice is nothing")
-	_, err = h.Set(ctx, connect.NewRequest(&vaultv2.SetRequest{Ref: &vaultv2.Ref{Project: "p", Environment: "e", Name: "n"}}))
+	_, err = h.Set(ctx, connect.NewRequest(&vaultv1.SetRequest{Ref: &vaultv1.Ref{Project: "p", Environment: "e", Name: "n"}}))
 	assert.Equal(t, connect.CodeUnavailable, connect.CodeOf(err))
-	_, err = h.Delete(ctx, connect.NewRequest(&vaultv2.Ref{Project: "p", Environment: "e", Name: "n"}))
+	_, err = h.Delete(ctx, connect.NewRequest(&vaultv1.Ref{Project: "p", Environment: "e", Name: "n"}))
 	assert.Equal(t, connect.CodeUnavailable, connect.CodeOf(err))
 }
 
@@ -199,7 +199,7 @@ func TestAClientWithNoVaultToAskSaysSo(t *testing.T) {
 
 // A read of a secret depends on every entry of it, and on no other secret's.
 func TestASecretsReadDependsOnItsEntries(t *testing.T) {
-	d := dependsOn(&vaultv2.Ref{Project: "p", Environment: "e", Name: "n"})
+	d := dependsOn(&vaultv1.Ref{Project: "p", Environment: "e", Name: "n"})
 	assert.True(t, d.Covers("p/e/n/00000000000000000001-ab"), "a write the database's observer hears")
 	assert.True(t, d.Covers("/p/e/n/00000000000000000002-ab-deleted"))
 	assert.False(t, d.Covers("p/e/nn/00000000000000000001-ab"), "another secret sharing its name's start")
@@ -223,7 +223,7 @@ func TestEachEnvironmentsKeyRotatesAndItsSecretsKeepTheirValues(t *testing.T) {
 		if err != nil {
 			return 0
 		}
-		sealed := new(keyringv2.Sealed)
+		sealed := new(keyringv1.Sealed)
 		if codec.DecodeNonEmpty(raw, sealed) != nil {
 			return 0
 		}
@@ -238,7 +238,7 @@ func TestEachEnvironmentsKeyRotatesAndItsSecretsKeepTheirValues(t *testing.T) {
 func TestAVaultNodeThatCannotOpenAKeyRefusesRatherThanSayingNotSet(t *testing.T) {
 	c := newCloud(t, 2)
 	ctx := t.Context()
-	_, err := (&vaultHandler{c.vaults[0]}).Set(ctx, connect.NewRequest(&vaultv2.SetRequest{Ref: &vaultv2.Ref{Project: "shop", Environment: "prod", Name: "token"}, Value: []byte("v")}))
+	_, err := (&vaultHandler{c.vaults[0]}).Set(ctx, connect.NewRequest(&vaultv1.SetRequest{Ref: &vaultv1.Ref{Project: "shop", Environment: "prod", Name: "token"}, Value: []byte("v")}))
 	require.NoError(t, err)
 	require.Eventually(t, func() bool {
 		keys, err := c.vaults[1].db.List(ctx, "/shop/prod/token/")
@@ -250,7 +250,7 @@ func TestAVaultNodeThatCannotOpenAKeyRefusesRatherThanSayingNotSet(t *testing.T)
 	}
 	cold, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
-	_, err = (&vaultHandler{c.vaults[1]}).Get(cold, connect.NewRequest(&vaultv2.Ref{Project: "shop", Environment: "prod", Name: "token"}))
+	_, err = (&vaultHandler{c.vaults[1]}).Get(cold, connect.NewRequest(&vaultv1.Ref{Project: "shop", Environment: "prod", Name: "token"}))
 	assert.Equal(t, connect.CodeUnavailable, connect.CodeOf(err), "a secret whose key could not be opened was answered")
 }
 

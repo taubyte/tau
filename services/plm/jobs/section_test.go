@@ -11,7 +11,7 @@ import (
 	"connectrpc.com/connect"
 	"github.com/stretchr/testify/require"
 
-	plmv2 "github.com/taubyte/tau/pkg/proto/gen/tau/plm/v2"
+	plmv1 "github.com/taubyte/tau/pkg/proto/gen/tau/plm/v1"
 	"github.com/taubyte/tau/services/plm/jobs/row"
 	"github.com/taubyte/tau/services/plm/jobs/section"
 	"github.com/taubyte/tau/services/plm/run"
@@ -49,9 +49,9 @@ func TestAWriteMadeByTheBodyThatReadItIsAllowed(t *testing.T) {
 	id := h.planned(t, testRef, testCommit)
 
 	require.NoError(t, h.withJob(id, func(j *held) error {
-		return j.finish(plmv2.JobStatus_JobStatusCancelled, "cancelled")
+		return j.finish(plmv1.JobStatus_JobStatusCancelled, "cancelled")
 	}))
-	require.Equal(t, plmv2.JobStatus_JobStatusCancelled, h.status(t, id))
+	require.Equal(t, plmv1.JobStatus_JobStatusCancelled, h.status(t, id))
 }
 
 func TestAHandleAssembledOutsideAHoldingIsDead(t *testing.T) {
@@ -64,9 +64,9 @@ func TestAHandleAssembledOutsideAHoldingIsDead(t *testing.T) {
 	requireRefused(t, h, id, forged.withdraw())
 	requireRefused(t, h, id, forged.register(func() {}))
 	requireRefused(t, h, id, forged.stopRun())
-	requireRefused(t, h, id, forged.finish(plmv2.JobStatus_JobStatusCancelled, "cancelled"))
+	requireRefused(t, h, id, forged.finish(plmv1.JobStatus_JobStatusCancelled, "cancelled"))
 
-	require.Equal(t, plmv2.JobStatus_JobStatusOpen, h.status(t, id))
+	require.Equal(t, plmv1.JobStatus_JobStatusOpen, h.status(t, id))
 }
 
 func TestAGoroutineThatHoldsNothingHasNothingToWriteWith(t *testing.T) {
@@ -87,7 +87,7 @@ func TestAGoroutineThatHoldsNothingHasNothingToWriteWith(t *testing.T) {
 		time.Sleep(10 * time.Millisecond)
 		// And the only handle this goroutine can put the record behind cannot be pointed
 		// at the job it read: there is no id field.
-		done <- (&held{s: h.server}).finish(plmv2.JobStatus_JobStatusCancelled, "cancelled")
+		done <- (&held{s: h.server}).finish(plmv1.JobStatus_JobStatusCancelled, "cancelled")
 	}()
 
 	require.NoError(t, h.withJob(id, func(*held) error {
@@ -97,7 +97,7 @@ func TestAGoroutineThatHoldsNothingHasNothingToWriteWith(t *testing.T) {
 	}))
 
 	requireRefused(t, h, id, <-done)
-	require.Equal(t, plmv2.JobStatus_JobStatusOpen, h.status(t, id),
+	require.Equal(t, plmv1.JobStatus_JobStatusOpen, h.status(t, id),
 		"and the record the sectionless read decided on must not have moved")
 }
 
@@ -115,13 +115,13 @@ func TestAHandleSpentInsideALaterSectionIsRefused(t *testing.T) {
 	var heldAtTheWrite bool
 	require.NoError(t, h.withJob(id, func(*held) error {
 		heldAtTheWrite = jobLock.Held()
-		err = stale.finish(plmv2.JobStatus_JobStatusCancelled, "cancelled")
+		err = stale.finish(plmv1.JobStatus_JobStatusCancelled, "cancelled")
 		return nil
 	}))
 
 	require.True(t, heldAtTheWrite, "the lock is held at the write, which is exactly what the old needle asked")
 	requireRefused(t, h, id, err)
-	require.Equal(t, plmv2.JobStatus_JobStatusOpen, h.status(t, id),
+	require.Equal(t, plmv1.JobStatus_JobStatusOpen, h.status(t, id),
 		"and the record the stale read decided on must not have moved")
 }
 
@@ -132,7 +132,7 @@ func TestAWriteFromACallDeferredAfterTheSectionHasNoSectionAtAll(t *testing.T) {
 	var err error
 	func() {
 		var j *held
-		defer func() { err = j.finish(plmv2.JobStatus_JobStatusCancelled, "cancelled") }()
+		defer func() { err = j.finish(plmv1.JobStatus_JobStatusCancelled, "cancelled") }()
 
 		require.NoError(t, h.withJob(id, func(in *held) error {
 			j = in
@@ -141,7 +141,7 @@ func TestAWriteFromACallDeferredAfterTheSectionHasNoSectionAtAll(t *testing.T) {
 	}()
 
 	requireRefused(t, h, id, err)
-	require.Equal(t, plmv2.JobStatus_JobStatusOpen, h.status(t, id))
+	require.Equal(t, plmv1.JobStatus_JobStatusOpen, h.status(t, id))
 }
 
 func TestAClosureBuiltInASectionAndInvokedOutsideItIsRefused(t *testing.T) {
@@ -150,12 +150,12 @@ func TestAClosureBuiltInASectionAndInvokedOutsideItIsRefused(t *testing.T) {
 
 	var pending func() error
 	require.NoError(t, h.withJob(id, func(j *held) error {
-		pending = func() error { return j.finish(plmv2.JobStatus_JobStatusCancelled, "cancelled") }
+		pending = func() error { return j.finish(plmv1.JobStatus_JobStatusCancelled, "cancelled") }
 		return nil
 	}))
 
 	requireRefused(t, h, id, pending())
-	require.Equal(t, plmv2.JobStatus_JobStatusOpen, h.status(t, id))
+	require.Equal(t, plmv1.JobStatus_JobStatusOpen, h.status(t, id))
 }
 
 func TestAWriteInAnotherFunctionTakesTheHandleOrIsRefused(t *testing.T) {
@@ -165,14 +165,14 @@ func TestAWriteInAnotherFunctionTakesTheHandleOrIsRefused(t *testing.T) {
 	// The helper. It reads nothing and decides nothing; it is handed a handle
 	// and writes what that handle's read decided.
 	elsewhere := func(j *held) error {
-		return j.finish(plmv2.JobStatus_JobStatusCancelled, "cancelled")
+		return j.finish(plmv1.JobStatus_JobStatusCancelled, "cancelled")
 	}
 
 	requireRefused(t, h, id, elsewhere(escapee(t, h, id)))
-	require.Equal(t, plmv2.JobStatus_JobStatusOpen, h.status(t, id))
+	require.Equal(t, plmv1.JobStatus_JobStatusOpen, h.status(t, id))
 
 	require.NoError(t, h.withJob(id, elsewhere), "and the same call from inside is allowed")
-	require.Equal(t, plmv2.JobStatus_JobStatusCancelled, h.status(t, id))
+	require.Equal(t, plmv1.JobStatus_JobStatusCancelled, h.status(t, id))
 }
 
 func TestTheQueueWritesAreRefusedInsideADifferentLiveSection(t *testing.T) {
@@ -265,13 +265,13 @@ func TestTheHandleDiesBeforeTheExclusionIsReleased(t *testing.T) {
 	go func() {
 		wrote <- h.withJob(id, func(*held) error {
 			close(entered)
-			return stale.finish(plmv2.JobStatus_JobStatusCancelled, "cancelled")
+			return stale.finish(plmv1.JobStatus_JobStatusCancelled, "cancelled")
 		})
 	}()
 	<-entered
 
 	requireRefused(t, h, id, <-wrote)
-	require.Equal(t, plmv2.JobStatus_JobStatusOpen, h.status(t, id))
+	require.Equal(t, plmv1.JobStatus_JobStatusOpen, h.status(t, id))
 }
 
 func TestTheHoldingIsNotThisPackagesToAssign(t *testing.T) {
@@ -305,12 +305,12 @@ func TestEveryTransitionWritesInTheSectionItReadIn(t *testing.T) {
 
 	// begin and settle.
 	require.True(t, h.mustStep(t))
-	require.Equal(t, plmv2.JobStatus_JobStatusSuccess, h.status(t, id))
+	require.Equal(t, plmv1.JobStatus_JobStatusSuccess, h.status(t, id))
 
 	// retry, then cancel the reopened job.
 	require.NoError(t, h.retry(id))
 	require.NoError(t, h.cancel(id))
-	require.Equal(t, plmv2.JobStatus_JobStatusCancelled, h.status(t, id))
+	require.Equal(t, plmv1.JobStatus_JobStatusCancelled, h.status(t, id))
 
 	// the dead-letter drain.
 	second := h.planned(t, testRef, shaOf(1))
@@ -318,7 +318,7 @@ func TestEveryTransitionWritesInTheSectionItReadIn(t *testing.T) {
 	drained, err := h.drainDeadLetter()
 	require.NoError(t, err)
 	require.True(t, drained)
-	require.Equal(t, plmv2.JobStatus_JobStatusFailed, h.status(t, second))
+	require.Equal(t, plmv1.JobStatus_JobStatusFailed, h.status(t, second))
 
 	// mend, both branches: an orphaned row to delete and a live one to leave.
 	h.plant(t, testRepo, id)
@@ -355,7 +355,7 @@ func TestACancelStopsTheRunTheClaimRegistered(t *testing.T) {
 	require.NoError(t, h.cancel(id))
 	require.ErrorIs(t, <-stopped, context.Canceled)
 	require.NoError(t, <-ran)
-	require.Equal(t, plmv2.JobStatus_JobStatusCancelled, h.status(t, id))
+	require.Equal(t, plmv1.JobStatus_JobStatusCancelled, h.status(t, id))
 }
 
 // rowsOf is every row of one job, so "the neighbour did not move" is measured.
@@ -437,17 +437,17 @@ func TestAHandleCannotBePointedAtAnotherJob(t *testing.T) {
 	a, b := both[0], both[1]
 
 	ghost := escapee(t, h, b)
-	requireRefused(t, h, b, ghost.finish(plmv2.JobStatus_JobStatusCancelled, "cancelled"))
+	requireRefused(t, h, b, ghost.finish(plmv1.JobStatus_JobStatusCancelled, "cancelled"))
 
 	require.NoError(t, h.withJob(a, func(j *held) error {
 		ghost.in = j.in
 		require.Equal(t, a, ghost.id(), "the subject came with the holding")
-		return ghost.finish(plmv2.JobStatus_JobStatusCancelled, "cancelled")
+		return ghost.finish(plmv1.JobStatus_JobStatusCancelled, "cancelled")
 	}))
 
-	require.Equal(t, plmv2.JobStatus_JobStatusCancelled, h.status(t, a),
+	require.Equal(t, plmv1.JobStatus_JobStatusCancelled, h.status(t, a),
 		"the write it made is the LIVE section's own, which its own handle could already make")
-	require.Equal(t, plmv2.JobStatus_JobStatusOpen, h.status(t, b),
+	require.Equal(t, plmv1.JobStatus_JobStatusOpen, h.status(t, b),
 		"and the job the ghost was entered for is untouched")
 }
 
@@ -542,7 +542,7 @@ func BenchmarkTheEntry(b *testing.B) {
 
 	b.Run("the rows written by hand", func(b *testing.B) {
 		for b.Loop() {
-			ev := &plmv2.JobEvent{At: 1, Writer: "w", Kind: &plmv2.JobEvent_Created{Created: &plmv2.JobCreated{
+			ev := &plmv1.JobEvent{At: 1, Writer: "w", Kind: &plmv1.JobEvent_Created{Created: &plmv1.JobCreated{
 				RepositoryKey: rec.RepositoryKey, Ref: rec.Ref, CommitSha: rec.CommitSHA, ProjectId: rec.ProjectID,
 			}}}
 			value, err := ev.MarshalVT()

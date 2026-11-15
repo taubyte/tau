@@ -1,5 +1,5 @@
 // Package e2e runs taucorder against a real v2 fleet: instance/dream nodes
-// running register, discovery and worker, joined from outside the cloud
+// running manifests, discovery and worker, joined from outside the cloud
 // with nothing but a certificate from its CA and a bootstrap address.
 package e2e
 
@@ -21,9 +21,9 @@ import (
 
 	"github.com/taubyte/tau/instance"
 	nodeDream "github.com/taubyte/tau/instance/dream"
-	registerv2 "github.com/taubyte/tau/pkg/proto/gen/tau/register/v2"
-	"github.com/taubyte/tau/pkg/proto/gen/tau/register/v2/registerv2connect"
-	pkgregister "github.com/taubyte/tau/pkg/register"
+	manifestsv1 "github.com/taubyte/tau/pkg/proto/gen/tau/manifests/v1"
+	"github.com/taubyte/tau/pkg/proto/gen/tau/manifests/v1/manifestsv1connect"
+	"github.com/taubyte/tau/services/manifests"
 	"github.com/taubyte/tau/tools/taucorder/internal/cli"
 	"github.com/taubyte/tau/tools/taucorder/internal/query"
 )
@@ -33,7 +33,7 @@ func TestBridgesADreamFleet(t *testing.T) {
 	defer cancel()
 
 	u, err := nodeDream.Start(ctx, "taucorder-e2e", nodeDream.Config{
-		Services: []string{instance.Register, instance.Stats, instance.Worker},
+		Services: []string{instance.Manifests, instance.Stats, instance.Worker},
 		Copies:   2,
 	})
 	if err != nil {
@@ -43,10 +43,10 @@ func TestBridgesADreamFleet(t *testing.T) {
 
 	pids := u.Pids()
 	n, ok := u.Node(pids[0])
-	if !ok || n.Register() == nil {
+	if !ok || n.Manifests() == nil {
 		t.Fatal("first node runs no register")
 	}
-	if _, err := n.Register().Local().Publish(ctx, pkgregister.Publication{
+	if _, err := n.Manifests().Local().Publish(ctx, manifests.Publication{
 		Project: "shop", Environment: "prod", Revision: 1, Compiled: []byte("{}"),
 	}); err != nil {
 		t.Fatal(err)
@@ -100,12 +100,12 @@ func TestBridgesADreamFleet(t *testing.T) {
 	}
 
 	// A generated client against the local listener reaches the fleet's
-	// register.
-	r := registerv2connect.NewRegisterServiceClient(http.DefaultClient, "http://"+addr)
+	// manifests.
+	r := manifestsv1connect.NewManifestsServiceClient(http.DefaultClient, "http://"+addr)
 	var envs []string
 	deadline := time.Now().Add(90 * time.Second)
 	for {
-		got, err := r.Environments(ctx, connect.NewRequest(&registerv2.ProjectRequest{Project: "shop"}))
+		got, err := r.Environments(ctx, connect.NewRequest(&manifestsv1.ProjectRequest{Project: "shop"}))
 		if err == nil {
 			envs = got.Msg.GetEnvironments()
 			break
@@ -119,7 +119,7 @@ func TestBridgesADreamFleet(t *testing.T) {
 		t.Fatal(envs)
 	}
 	// Read-only by default: a write never leaves the listener.
-	_, err = r.Publish(ctx, connect.NewRequest(&registerv2.PublishRequest{Project: "shop"}))
+	_, err = r.Publish(ctx, connect.NewRequest(&manifestsv1.PublishRequest{Project: "shop"}))
 	if connect.CodeOf(err) != connect.CodePermissionDenied {
 		t.Fatal("write was not refused:", err)
 	}
@@ -157,7 +157,7 @@ func TestBridgesADreamFleet(t *testing.T) {
 	if err := json.Unmarshal(out.Bytes(), &svcs); err != nil {
 		t.Fatal(err, out.String())
 	}
-	for _, want := range []string{instance.Register, instance.Worker, instance.Stats} {
+	for _, want := range []string{instance.Manifests, instance.Worker, instance.Stats} {
 		if !slices.ContainsFunc(svcs, func(s query.Service) bool { return s.Name == want && len(s.Nodes) == 2 }) {
 			t.Fatalf("service %s not on both nodes: %+v", want, svcs)
 		}

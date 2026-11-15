@@ -19,7 +19,7 @@ import (
 
 	taupeer "github.com/taubyte/tau/p2p/peer"
 	"github.com/taubyte/tau/p2p/peer/peertest"
-	raftv2 "github.com/taubyte/tau/pkg/proto/gen/tau/raft/v2"
+	raftv1 "github.com/taubyte/tau/pkg/proto/gen/tau/raft/v1"
 )
 
 // quickTimeouts is raft timed for nodes one process apart: a tick every 5ms.
@@ -553,7 +553,7 @@ func TestAGroupWhoseSnapshotDoesNotReadIsNotOpened(t *testing.T) {
 
 // heartbeat is a frame holding one heartbeat at term to g's member, from a member
 // of formation.
-func heartbeat(t *testing.T, g *group, from peer.ID, term uint64, formation []byte) *raftv2.Frame {
+func heartbeat(t *testing.T, g *group, from peer.ID, term uint64, formation []byte) *raftv1.Frame {
 	t.Helper()
 	raw, err := proto.Marshal(&pb.Message{
 		Type: pb.MessageType_MsgHeartbeat.Enum(),
@@ -562,7 +562,7 @@ func heartbeat(t *testing.T, g *group, from peer.ID, term uint64, formation []by
 		Term: proto.Uint64(term),
 	})
 	require.NoError(t, err)
-	return &raftv2.Frame{Envelopes: []*raftv2.Envelope{{Group: g.namespace, Message: raw, Formation: formation}}}
+	return &raftv1.Frame{Envelopes: []*raftv1.Envelope{{Group: g.namespace, Message: raw, Formation: formation}}}
 }
 
 // RAFT NEVER SEES A MESSAGE OF ANOTHER FORMATION, nor any before its group is bound
@@ -623,7 +623,7 @@ type losingReads struct {
 	lost atomic.Bool
 }
 
-func (w *losingReads) send(to peer.ID, frame *raftv2.Frame) {
+func (w *losingReads) send(to peer.ID, frame *raftv1.Frame) {
 	for _, env := range frame.GetEnvelopes() {
 		msg := &pb.Message{}
 		if proto.Unmarshal(env.GetMessage(), msg) == nil && msg.GetType() == pb.MessageType_MsgReadIndex && w.lost.CompareAndSwap(false, true) {

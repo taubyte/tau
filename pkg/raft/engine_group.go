@@ -21,7 +21,7 @@ import (
 	"go.etcd.io/raft/v3/tracker"
 	"google.golang.org/protobuf/proto"
 
-	raftv2 "github.com/taubyte/tau/pkg/proto/gen/tau/raft/v2"
+	raftv1 "github.com/taubyte/tau/pkg/proto/gen/tau/raft/v1"
 )
 
 // groupObserver hears what the healer watches for: the leader changing, and a vote
@@ -435,7 +435,7 @@ func (g *group) membersOf(conf *pb.ConfState) [][]byte {
 // configuration names them only by number, and a member nobody can name is one no
 // vote or entry reaches.
 func (g *group) openSnapshot(snap *pb.Snapshot) ([]byte, error) {
-	data := &raftv2.SnapshotData{}
+	data := &raftv1.SnapshotData{}
 	if err := proto.Unmarshal(snap.GetData(), data); err != nil {
 		return nil, err
 	}
@@ -458,7 +458,7 @@ func (g *group) snapshotAt(conf *pb.ConfState) error {
 	if err != nil {
 		return fmt.Errorf("reading its machine for a snapshot: %w", err)
 	}
-	data, err := proto.Marshal(&raftv2.SnapshotData{
+	data, err := proto.Marshal(&raftv1.SnapshotData{
 		Members: g.membersOf(conf), Machine: machine,
 		// A SNAPSHOT OF A LOG HOLDING NO WRITE says so, or compacting the log of a
 		// group that only ever elected leaders would make it look like one holding
@@ -574,7 +574,7 @@ func (g *group) Propose(cmd []byte, timeout time.Duration) (FSMResponse, error) 
 // what it is waiting on before it takes others'.
 func (g *group) submit(cmd []byte, timeout time.Duration) (FSMResponse, error) {
 	id := randomID()
-	data, err := proto.Marshal(&raftv2.Proposal{Id: id, Command: cmd})
+	data, err := proto.Marshal(&raftv1.Proposal{Id: id, Command: cmd})
 	if err != nil {
 		return FSMResponse{}, err
 	}

@@ -9,7 +9,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	kvdbmock "github.com/taubyte/tau/pkg/kvdb/mock"
-	plmv2 "github.com/taubyte/tau/pkg/proto/gen/tau/plm/v2"
+	plmv1 "github.com/taubyte/tau/pkg/proto/gen/tau/plm/v1"
 )
 
 func TestEveryPrefixEndsInASlashAndACrossJobReadIsImpossible(t *testing.T) {
@@ -210,12 +210,12 @@ func TestStampClampsBelowZeroAndIsFixedWidth(t *testing.T) {
 }
 
 func TestTerminalIsExactlyTheThreeEndStates(t *testing.T) {
-	for status, want := range map[plmv2.JobStatus]bool{
-		plmv2.JobStatus_JobStatusOpen:      false,
-		plmv2.JobStatus_JobStatusClaimed:   false,
-		plmv2.JobStatus_JobStatusSuccess:   true,
-		plmv2.JobStatus_JobStatusFailed:    true,
-		plmv2.JobStatus_JobStatusCancelled: true,
+	for status, want := range map[plmv1.JobStatus]bool{
+		plmv1.JobStatus_JobStatusOpen:      false,
+		plmv1.JobStatus_JobStatusClaimed:   false,
+		plmv1.JobStatus_JobStatusSuccess:   true,
+		plmv1.JobStatus_JobStatusFailed:    true,
+		plmv1.JobStatus_JobStatusCancelled: true,
 	} {
 		rec := jobRecord{Status: int32(status)}
 		require.Equal(t, want, rec.terminal(), "status %v", status)

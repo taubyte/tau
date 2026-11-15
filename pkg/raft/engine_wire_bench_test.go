@@ -12,17 +12,17 @@ import (
 
 	taupeer "github.com/taubyte/tau/p2p/peer"
 	"github.com/taubyte/tau/p2p/peer/peertest"
-	raftv2 "github.com/taubyte/tau/pkg/proto/gen/tau/raft/v2"
+	raftv1 "github.com/taubyte/tau/pkg/proto/gen/tau/raft/v1"
 )
 
 // benchEnd hands every frame it receives to got, or, with back set, sends it back
 // to its sender.
 type benchEnd struct {
-	got  chan *raftv2.Frame
+	got  chan *raftv1.Frame
 	back transport
 }
 
-func (e *benchEnd) received(from peer.ID, frame *raftv2.Frame) {
+func (e *benchEnd) received(from peer.ID, frame *raftv1.Frame) {
 	if e.back != nil {
 		e.back.send(from, frame)
 		return
@@ -30,12 +30,12 @@ func (e *benchEnd) received(from peer.ID, frame *raftv2.Frame) {
 	e.got <- frame
 }
 
-func (*benchEnd) unreachable(peer.ID, *raftv2.Frame) {}
-func (*benchEnd) sent(peer.ID, *raftv2.Frame)        {}
+func (*benchEnd) unreachable(peer.ID, *raftv1.Frame) {}
+func (*benchEnd) sent(peer.ID, *raftv1.Frame)        {}
 
 // benchFrame is a frame of n envelopes, each a raft message carrying size bytes of
 // entry, or a heartbeat when size is zero.
-func benchFrame(tb testing.TB, n, size int) *raftv2.Frame {
+func benchFrame(tb testing.TB, n, size int) *raftv1.Frame {
 	msg := &pb.Message{
 		Type: pb.MessageType_MsgHeartbeat.Enum(),
 		To:   proto.Uint64(2), From: proto.Uint64(1), Term: proto.Uint64(7), Commit: proto.Uint64(1234),
@@ -46,15 +46,15 @@ func benchFrame(tb testing.TB, n, size int) *raftv2.Frame {
 	}
 	raw, err := proto.Marshal(msg)
 	require.NoError(tb, err)
-	f := &raftv2.Frame{}
+	f := &raftv1.Frame{}
 	for i := range n {
-		f.Envelopes = append(f.Envelopes, &raftv2.Envelope{Group: fmt.Sprintf("group-%d", i), Message: raw, Formation: make([]byte, formationSize)})
+		f.Envelopes = append(f.Envelopes, &raftv1.Envelope{Group: fmt.Sprintf("group-%d", i), Message: raw, Formation: make([]byte, formationSize)})
 	}
 	return f
 }
 
 // benchPair is two linked nodes, a's wire sending to b's.
-func benchPair(b *testing.B, mn *taupeer.Mocknet, echo bool) (from transport, to peer.ID, got chan *raftv2.Frame) {
+func benchPair(b *testing.B, mn *taupeer.Mocknet, echo bool) (from transport, to peer.ID, got chan *raftv1.Frame) {
 	ctx, cancel := context.WithCancel(context.Background())
 	b.Cleanup(cancel)
 	nodes := []taupeer.Node{mn.Mock(ctx), mn.Mock(ctx)}
@@ -63,8 +63,8 @@ func benchPair(b *testing.B, mn *taupeer.Mocknet, echo bool) (from transport, to
 	}
 	connectAllOf(b, mn, nodes...)
 
-	a := &benchEnd{got: make(chan *raftv2.Frame, linkBacklog)}
-	far := &benchEnd{got: make(chan *raftv2.Frame, linkBacklog)}
+	a := &benchEnd{got: make(chan *raftv1.Frame, linkBacklog)}
+	far := &benchEnd{got: make(chan *raftv1.Frame, linkBacklog)}
 	wa := newEngineWire(ctx, nodes[0].Host(), a)
 	wb := newEngineWire(ctx, nodes[1].Host(), far)
 	b.Cleanup(wa.close)

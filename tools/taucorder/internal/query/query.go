@@ -15,12 +15,12 @@ import (
 	"connectrpc.com/connect"
 
 	"github.com/taubyte/tau/pkg/proto/codec"
-	authv2 "github.com/taubyte/tau/pkg/proto/gen/tau/auth/v2"
-	"github.com/taubyte/tau/pkg/proto/gen/tau/auth/v2/authv2connect"
-	plmv2 "github.com/taubyte/tau/pkg/proto/gen/tau/plm/v2"
-	"github.com/taubyte/tau/pkg/proto/gen/tau/plm/v2/plmv2connect"
-	registerv2 "github.com/taubyte/tau/pkg/proto/gen/tau/register/v2"
-	"github.com/taubyte/tau/pkg/proto/gen/tau/register/v2/registerv2connect"
+	authv1 "github.com/taubyte/tau/pkg/proto/gen/tau/auth/v1"
+	"github.com/taubyte/tau/pkg/proto/gen/tau/auth/v1/authv1connect"
+	manifestsv1 "github.com/taubyte/tau/pkg/proto/gen/tau/manifests/v1"
+	"github.com/taubyte/tau/pkg/proto/gen/tau/manifests/v1/manifestsv1connect"
+	plmv1 "github.com/taubyte/tau/pkg/proto/gen/tau/plm/v1"
+	"github.com/taubyte/tau/pkg/proto/gen/tau/plm/v1/plmv1connect"
 	"github.com/taubyte/tau/pkg/stats"
 )
 
@@ -30,18 +30,18 @@ type Fleet interface {
 
 type Client struct {
 	fleet    Fleet
-	projects authv2connect.ProjectServiceClient
-	register registerv2connect.RegisterServiceClient
-	jobs     plmv2connect.JobServiceClient
+	projects authv1connect.ProjectServiceClient
+	register manifestsv1connect.ManifestsServiceClient
+	jobs     plmv1connect.JobServiceClient
 }
 
 // New reads fleet state from f and calls services through hc at base.
 func New(f Fleet, hc connect.HTTPClient, base string) *Client {
 	return &Client{
 		fleet:    f,
-		projects: authv2connect.NewProjectServiceClient(hc, base, codec.Option()),
-		register: registerv2connect.NewRegisterServiceClient(hc, base, codec.Option()),
-		jobs:     plmv2connect.NewJobServiceClient(hc, base, codec.Option()),
+		projects: authv1connect.NewProjectServiceClient(hc, base, codec.Option()),
+		register: manifestsv1connect.NewManifestsServiceClient(hc, base, codec.Option()),
+		jobs:     plmv1connect.NewJobServiceClient(hc, base, codec.Option()),
 	}
 }
 
@@ -129,14 +129,14 @@ type Project struct {
 
 // Projects lists every linked project, with its deployments.
 func (c *Client) Projects(ctx context.Context) ([]Project, error) {
-	list, err := c.projects.ListProjects(ctx, connect.NewRequest(&authv2.ListProjectsRequest{}))
+	list, err := c.projects.ListProjects(ctx, connect.NewRequest(&authv1.ListProjectsRequest{}))
 	if err != nil {
 		return nil, err
 	}
 	out := make([]Project, 0, len(list.Msg.GetProjects()))
 	for _, rec := range list.Msg.GetProjects() {
 		p := Project{ID: rec.GetId(), Config: rec.GetConfigRepository()}
-		envs, err := c.register.Environments(ctx, connect.NewRequest(&registerv2.ProjectRequest{Project: p.ID}))
+		envs, err := c.register.Environments(ctx, connect.NewRequest(&manifestsv1.ProjectRequest{Project: p.ID}))
 		switch {
 		case err == nil:
 			p.Environments = envs.Msg.GetEnvironments()
@@ -189,7 +189,7 @@ func (c *Client) Jobs(ctx context.Context, project string) ([]Job, error) {
 }
 
 func (c *Client) jobsOf(ctx context.Context, project string) ([]Job, error) {
-	s, err := c.jobs.List(ctx, connect.NewRequest(&plmv2.ProjectRef{Id: project}))
+	s, err := c.jobs.List(ctx, connect.NewRequest(&plmv1.ProjectRef{Id: project}))
 	if err != nil {
 		return nil, err
 	}
@@ -218,7 +218,7 @@ func (c *Client) Job(ctx context.Context, id string) (Job, error) {
 	if id == "" {
 		return Job{}, errors.New("no job id")
 	}
-	got, err := c.jobs.Get(ctx, connect.NewRequest(&plmv2.JobRef{Id: id}))
+	got, err := c.jobs.Get(ctx, connect.NewRequest(&plmv1.JobRef{Id: id}))
 	if err != nil {
 		return Job{}, err
 	}
@@ -230,24 +230,24 @@ func (c *Client) Job(ctx context.Context, id string) (Job, error) {
 	}, nil
 }
 
-func status(s plmv2.JobStatus) string {
+func status(s plmv1.JobStatus) string {
 	switch s {
-	case plmv2.JobStatus_JobStatusOpen:
+	case plmv1.JobStatus_JobStatusOpen:
 		return "open"
-	case plmv2.JobStatus_JobStatusClaimed:
+	case plmv1.JobStatus_JobStatusClaimed:
 		return "running"
-	case plmv2.JobStatus_JobStatusSuccess:
+	case plmv1.JobStatus_JobStatusSuccess:
 		return "success"
-	case plmv2.JobStatus_JobStatusFailed:
+	case plmv1.JobStatus_JobStatusFailed:
 		return "failed"
-	case plmv2.JobStatus_JobStatusCancelled:
+	case plmv1.JobStatus_JobStatusCancelled:
 		return "cancelled"
 	}
 	return s.String()
 }
 
 func (c *Client) projectIDs(ctx context.Context) ([]string, error) {
-	list, err := c.projects.ListProjects(ctx, connect.NewRequest(&authv2.ListProjectsRequest{}))
+	list, err := c.projects.ListProjects(ctx, connect.NewRequest(&authv1.ListProjectsRequest{}))
 	if err != nil {
 		return nil, err
 	}

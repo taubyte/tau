@@ -13,7 +13,7 @@ type Option func(*options) error
 type options struct {
 	projects  Projects
 	checkout  Checkout
-	register  func(context.Context) (Register, error)
+	manifests func(context.Context) (Manifests, error)
 	builder   Builder
 	cloudFqdn string
 	regions   schema.Regions
@@ -55,24 +55,24 @@ func WithCheckout(c Checkout) Option {
 	}
 }
 
-// WithRegister is where a deploy publishes, a function since a register can go
+// WithManifests is where a deploy publishes, a function since manifests can go
 // away between builds.
-func WithRegister(find func(context.Context) (Register, error)) Option {
+func WithManifests(find func(context.Context) (Manifests, error)) Option {
 	return func(o *options) error {
 		if find == nil {
-			return errors.New("register lookup must not be nil")
+			return errors.New("manifests lookup must not be nil")
 		}
-		o.register = find
+		o.manifests = find
 		return nil
 	}
 }
 
-// WithLocalRegister is WithRegister for a node that runs one itself.
-func WithLocalRegister(r Register) Option {
+// WithLocalManifests is WithManifests for a node that runs one itself.
+func WithLocalManifests(r Manifests) Option {
 	if r == nil {
-		return func(*options) error { return errors.New("register must not be nil") }
+		return func(*options) error { return errors.New("manifests must not be nil") }
 	}
-	return WithRegister(func(context.Context) (Register, error) { return r, nil })
+	return WithManifests(func(context.Context) (Manifests, error) { return r, nil })
 }
 
 // WithCloudFqdn is the zone this cloud serves. Without it a generated name is

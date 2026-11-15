@@ -66,7 +66,7 @@ func TestADatabaseStoreIsOpenedAndReleasedByName(t *testing.T) {
 
 func TestADatabaseCredentialNeedsAVault(t *testing.T) {
 	mn := peertest.Net(t)
-	n, _, _ := makeNode(t, mn, Config{Services: []string{Register, Worker, Stats}})
+	n, _, _ := makeNode(t, mn, Config{Services: []string{Manifests, Worker, Stats}})
 	_, err := vaultSecrets{node: n.Service}.Secret(t.Context(), "shop", "prod", "dbpass")
 	require.ErrorIs(t, err, vaultService.ErrNoVault)
 }

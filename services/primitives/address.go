@@ -5,7 +5,7 @@ import (
 	"strings"
 
 	"github.com/taubyte/tau/pkg/invoke"
-	primitivesv2 "github.com/taubyte/tau/pkg/proto/gen/tau/primitives/v2"
+	primitivesv1 "github.com/taubyte/tau/pkg/proto/gen/tau/primitives/v1"
 )
 
 // An address is parsed once, at the door, so every RPC applies the same check.
@@ -18,7 +18,7 @@ type address struct {
 	instance    string
 }
 
-func addressOf(ref *primitivesv2.Ref) address {
+func addressOf(ref *primitivesv1.Ref) address {
 	return address{
 		project:     ref.GetProject(),
 		environment: ref.GetEnvironment(),
@@ -68,8 +68,8 @@ func (a address) grant() invoke.Grant {
 	return invoke.Grant{Handle: a.project + "/" + a.environment + "/" + a.id}
 }
 
-func (a address) ref() *primitivesv2.Ref {
-	return &primitivesv2.Ref{
+func (a address) ref() *primitivesv1.Ref {
+	return &primitivesv1.Ref{
 		Project: a.project, Environment: a.environment, Id: a.id, Instance: a.instance,
 	}
 }

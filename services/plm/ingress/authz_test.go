@@ -8,7 +8,7 @@ import (
 	"connectrpc.com/connect"
 	"github.com/stretchr/testify/require"
 
-	plmv2 "github.com/taubyte/tau/pkg/proto/gen/tau/plm/v2"
+	plmv1 "github.com/taubyte/tau/pkg/proto/gen/tau/plm/v1"
 	"github.com/taubyte/tau/services/auth/projects"
 )
 
@@ -60,7 +60,7 @@ func TestACallerWhoProvedNothingLearnsNothing(t *testing.T) {
 		t.Run(r.name, func(t *testing.T) {
 			h := newHarness(t, Config{}, WithLinker(linkedTestProject(t)), WithVault(&fakeVault{}))
 			reached := false
-			h.jobs.get = func(string) (*plmv2.Job, error) { reached = true; return nil, nil }
+			h.jobs.get = func(string) (*plmv1.Job, error) { reached = true; return nil, nil }
 			h.projects.role = func(string, string) (projects.Role, error) { reached = true; return projects.RoleOwner, nil }
 
 			require.Equal(t, http.StatusUnauthorized, h.do(t, authed(r.method, r.path, "")).Code)
@@ -118,8 +118,8 @@ func TestTheRoleIsAskedForTheCallerOnTheJobsProject(t *testing.T) {
 
 func TestAJobWhoseRepositoryNoProjectOwnsIsDenied(t *testing.T) {
 	h := newHarness(t, Config{})
-	h.jobs.get = func(id string) (*plmv2.Job, error) {
-		return &plmv2.Job{Id: id, RepositoryKey: "github.com/acme/orphan"}, nil
+	h.jobs.get = func(id string) (*plmv1.Job, error) {
+		return &plmv1.Job{Id: id, RepositoryKey: "github.com/acme/orphan"}, nil
 	}
 	require.Equal(t, http.StatusNotFound, h.do(t, authed(http.MethodGet, "/job/"+testJobID, testToken)).Code)
 }
@@ -141,7 +141,7 @@ func TestAnUnknownProjectIsTheSameAnswerAsADeniedOne(t *testing.T) {
 
 func TestABackendPermissionDenialDoesNotConfirmExistence(t *testing.T) {
 	h := newHarness(t, Config{})
-	h.jobs.get = func(string) (*plmv2.Job, error) {
+	h.jobs.get = func(string) (*plmv1.Job, error) {
 		return nil, connect.NewError(connect.CodePermissionDenied, errors.New("peer may not read"))
 	}
 

@@ -16,7 +16,7 @@ import (
 	libp2ppeer "github.com/libp2p/go-libp2p/core/peer"
 	"github.com/libp2p/go-libp2p/core/test"
 	"github.com/stretchr/testify/require"
-	protocolcachev2 "github.com/taubyte/tau/pkg/proto/gen/tau/protocolcache/v2"
+	protocolcachev1 "github.com/taubyte/tau/pkg/proto/gen/tau/protocolcache/v1"
 )
 
 // A small service to cache answers from: keys and values on each node, read over
@@ -55,11 +55,11 @@ func newService(t *testing.T, limits Limits) *service {
 	t.Cleanup(s.srv.Close)
 	mux := http.NewServeMux()
 	mux.Handle(watchProcedure, connect.NewServerStreamHandler(watchProcedure,
-		func(ctx context.Context, _ *connect.Request[protocolcachev2.WatchRequest], stream *connect.ServerStream[protocolcachev2.WatchEvent]) error {
+		func(ctx context.Context, _ *connect.Request[protocolcachev1.WatchRequest], stream *connect.ServerStream[protocolcachev1.WatchEvent]) error {
 			return s.srv.Watch(ctx, stream)
 		}))
 	mux.Handle(forgetProcedure, connect.NewUnaryHandler(forgetProcedure,
-		func(_ context.Context, req *connect.Request[protocolcachev2.ForgetRequest]) (*connect.Response[protocolcachev2.ForgetResponse], error) {
+		func(_ context.Context, req *connect.Request[protocolcachev1.ForgetRequest]) (*connect.Response[protocolcachev1.ForgetResponse], error) {
 			return connect.NewResponse(s.srv.Forget(req.Msg)), nil
 		}))
 	mux.HandleFunc("/read", s.read)
@@ -112,8 +112,8 @@ func (s *service) read(w http.ResponseWriter, r *http.Request) {
 
 // node is a reader's client of one service node.
 type node struct {
-	watch  *connect.Client[protocolcachev2.WatchRequest, protocolcachev2.WatchEvent]
-	forget *connect.Client[protocolcachev2.ForgetRequest, protocolcachev2.ForgetResponse]
+	watch  *connect.Client[protocolcachev1.WatchRequest, protocolcachev1.WatchEvent]
+	forget *connect.Client[protocolcachev1.ForgetRequest, protocolcachev1.ForgetResponse]
 	url    string
 	closed chan struct{}
 	once   sync.Once
@@ -121,18 +121,18 @@ type node struct {
 
 func dialNode(s *service) *node {
 	return &node{
-		watch:  connect.NewClient[protocolcachev2.WatchRequest, protocolcachev2.WatchEvent](s.http.Client(), s.http.URL+watchProcedure),
-		forget: connect.NewClient[protocolcachev2.ForgetRequest, protocolcachev2.ForgetResponse](s.http.Client(), s.http.URL+forgetProcedure),
+		watch:  connect.NewClient[protocolcachev1.WatchRequest, protocolcachev1.WatchEvent](s.http.Client(), s.http.URL+watchProcedure),
+		forget: connect.NewClient[protocolcachev1.ForgetRequest, protocolcachev1.ForgetResponse](s.http.Client(), s.http.URL+forgetProcedure),
 		url:    s.http.URL, closed: make(chan struct{}),
 	}
 }
 
 func (n *node) Watch(ctx context.Context) (Stream, error) {
-	return n.watch.CallServerStream(ctx, connect.NewRequest(&protocolcachev2.WatchRequest{}))
+	return n.watch.CallServerStream(ctx, connect.NewRequest(&protocolcachev1.WatchRequest{}))
 }
 
 func (n *node) Forget(ctx context.Context, session string, entries []uint64) error {
-	_, err := n.forget.CallUnary(ctx, connect.NewRequest(&protocolcachev2.ForgetRequest{Session: session, Entries: entries}))
+	_, err := n.forget.CallUnary(ctx, connect.NewRequest(&protocolcachev1.ForgetRequest{Session: session, Entries: entries}))
 	return err
 }
 

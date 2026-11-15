@@ -13,17 +13,17 @@ import (
 
 	"github.com/taubyte/tau/instance"
 	nodeDream "github.com/taubyte/tau/instance/dream"
-	pkgregister "github.com/taubyte/tau/pkg/register"
+	"github.com/taubyte/tau/services/manifests"
 )
 
 // TestAGatewayElsewhereFollowsANameAsItMoves is a gateway on a node with no
-// register, reading two register nodes through what it keeps: a name nobody claims
+// manifests, reading two manifests nodes through what it keeps: a name nobody claims
 // is kept as absent, and it follows the name as it is claimed and released, within a
 // moment rather than a TTL, with requests arriving all along.
 func TestAGatewayElsewhereFollowsANameAsItMoves(t *testing.T) {
 	u, err := nodeDream.Start(t.Context(), t.Name(), nodeDream.Config{
 		Copies:   3,
-		Services: []string{instance.Register, instance.Stats, instance.Gateway, instance.Worker},
+		Services: []string{instance.Manifests, instance.Stats, instance.Gateway, instance.Worker},
 		Configure: func(index int, c *instance.Config) {
 			if index == 2 {
 				c.Services = []string{instance.Stats, instance.Gateway, instance.Worker}
@@ -37,7 +37,7 @@ func TestAGatewayElsewhereFollowsANameAsItMoves(t *testing.T) {
 	var edge *instance.Instance
 	for _, id := range u.Pids() {
 		n := nodeOf(t, u, id)
-		if n.Register() == nil {
+		if n.Manifests() == nil {
 			edge = n
 		} else {
 			registers = append(registers, n)
@@ -54,7 +54,7 @@ func TestAGatewayElsewhereFollowsANameAsItMoves(t *testing.T) {
 	}
 	unclaimed := func() bool { return strings.Contains(ask(), "no site answers on "+name) }
 
-	// The edge finds the registers through its finder once both serve the register.
+	// The edge finds the manifests nodes through its finder once both serve manifests.
 	require.Eventually(t, unclaimed, time.Minute, 50*time.Millisecond, "the edge never answered for an unclaimed name: %s", ask())
 	for range 50 {
 		require.True(t, unclaimed(), "an unclaimed name is kept as absent")
@@ -70,21 +70,21 @@ func TestAGatewayElsewhereFollowsANameAsItMoves(t *testing.T) {
 		return took
 	}
 
-	// Claimed on one register node, released through the other: either way the edge's
+	// Claimed on one manifests node, released through the other: either way the edge's
 	// kept answer goes, whichever node it was kept through.
 	follows(func() {
-		_, err := registers[0].Register().Local().Publish(t.Context(), pkgregister.Publication{
+		_, err := registers[0].Manifests().Local().Publish(t.Context(), manifests.Publication{
 			Project: "first", Environment: "prod", Revision: 1, Compiled: []byte("first"), Hosts: []string{name},
 		})
 		require.NoError(t, err)
 	}, func() bool { return !unclaimed() }, "claimed")
 
 	require.Eventually(t, func() bool {
-		project, _, err := registers[1].Register().Local().ResolveHost(t.Context(), name)
+		project, _, err := registers[1].Manifests().Local().ResolveHost(t.Context(), name)
 		return err == nil && project == "first"
 	}, 30*time.Second, 10*time.Millisecond, "the claim never reached the other register node")
 	follows(func() {
-		_, err := registers[1].Register().Local().Publish(t.Context(), pkgregister.Publication{
+		_, err := registers[1].Manifests().Local().Publish(t.Context(), manifests.Publication{
 			Project: "first", Environment: "prod", Revision: 2, Compiled: []byte("first, without the name"),
 		})
 		require.NoError(t, err)

@@ -9,7 +9,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	cachev2 "github.com/taubyte/tau/pkg/proto/gen/tau/cache/v2"
+	cachev1 "github.com/taubyte/tau/pkg/proto/gen/tau/cache/v1"
 )
 
 // stopped is a clock that moves only when told.
@@ -58,18 +58,18 @@ type end struct {
 	self string
 }
 
-func (e end) Publish(_ context.Context, m *cachev2.Write) error {
+func (e end) Publish(_ context.Context, m *cachev1.Write) error {
 	for _, r := range e.w.others(e.self) {
 		r.Apply(m)
 	}
 	return nil
 }
 
-func (e end) Pull(_ context.Context, cache string) ([]*cachev2.Write, error) {
+func (e end) Pull(_ context.Context, cache string) ([]*cachev1.Write, error) {
 	if e.w.fail != nil {
 		return nil, e.w.fail
 	}
-	var out []*cachev2.Write
+	var out []*cachev1.Write
 	for _, r := range e.w.others(e.self) {
 		out = append(out, r.Writes()...)
 	}
@@ -118,9 +118,9 @@ func TestReplicasHoldTheNewerWrite(t *testing.T) {
 	require.Equal(t, "from b, later", held(t, b, "k"))
 
 	// One stamp: the higher origin wins.
-	a.Apply(&cachev2.Write{Cache: "keys", Key: "tie", Value: []byte("a"), Stamp: 7, Origin: "a"})
-	a.Apply(&cachev2.Write{Cache: "keys", Key: "tie", Value: []byte("z"), Stamp: 7, Origin: "z"})
-	a.Apply(&cachev2.Write{Cache: "keys", Key: "tie", Value: []byte("b"), Stamp: 7, Origin: "b"})
+	a.Apply(&cachev1.Write{Cache: "keys", Key: "tie", Value: []byte("a"), Stamp: 7, Origin: "a"})
+	a.Apply(&cachev1.Write{Cache: "keys", Key: "tie", Value: []byte("z"), Stamp: 7, Origin: "z"})
+	a.Apply(&cachev1.Write{Cache: "keys", Key: "tie", Value: []byte("b"), Stamp: 7, Origin: "b"})
 	require.Equal(t, "z", held(t, a, "tie"))
 
 	// A node's own writes in one instant still order.
@@ -130,8 +130,8 @@ func TestReplicasHoldTheNewerWrite(t *testing.T) {
 	require.Equal(t, "2", held(t, b, "same"))
 
 	// A write to another cache is not this one's, nor one with no key.
-	a.Apply(&cachev2.Write{Cache: "other", Key: "x", Value: []byte("x"), Stamp: 1})
-	a.Apply(&cachev2.Write{Cache: "keys", Value: []byte("x"), Stamp: 1})
+	a.Apply(&cachev1.Write{Cache: "other", Key: "x", Value: []byte("x"), Stamp: 1})
+	a.Apply(&cachev1.Write{Cache: "keys", Value: []byte("x"), Stamp: 1})
 	keys, err := a.List(ctx, "")
 	require.NoError(t, err)
 	require.Equal(t, []string{"k", "same", "tie"}, keys)

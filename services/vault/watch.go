@@ -3,7 +3,7 @@ package vault
 import (
 	"errors"
 
-	vaultv2 "github.com/taubyte/tau/pkg/proto/gen/tau/vault/v2"
+	vaultv1 "github.com/taubyte/tau/pkg/proto/gen/tau/vault/v1"
 	"github.com/taubyte/tau/pkg/protocolcache"
 	"github.com/taubyte/tau/pkg/secrets"
 )
@@ -20,13 +20,13 @@ type storeAnswers struct{}
 func (storeAnswers) Answer(err error) bool { return errors.Is(err, secrets.ErrNotFound) }
 
 // dependsOn is what a read of ref depends on: every entry of the secret.
-func dependsOn(ref *vaultv2.Ref) protocolcache.Depends {
+func dependsOn(ref *vaultv1.Ref) protocolcache.Depends {
 	var d protocolcache.Depends
 	d.Listed(storeRoot + refKey(ref) + "/")
 	return d
 }
 
 // refKey is the name a secret is kept under: <project>/<environment>/<name>.
-func refKey(ref *vaultv2.Ref) string {
+func refKey(ref *vaultv1.Ref) string {
 	return ref.GetProject() + "/" + ref.GetEnvironment() + "/" + ref.GetName()
 }

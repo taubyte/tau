@@ -18,7 +18,7 @@ import (
 	"github.com/taubyte/tau/pkg/forge"
 	"github.com/taubyte/tau/pkg/forge/public"
 	"github.com/taubyte/tau/pkg/git/repokey"
-	authv2 "github.com/taubyte/tau/pkg/proto/gen/tau/auth/v2"
+	authv1 "github.com/taubyte/tau/pkg/proto/gen/tau/auth/v1"
 	"github.com/taubyte/tau/tools/tau/internal/api"
 	"github.com/taubyte/tau/tools/tau/internal/config"
 )
@@ -118,7 +118,7 @@ func linkCommand(env Env) *cobra.Command {
 					}
 				}
 				// AUTH FIRST: a caller it refuses has nothing installed at the forge.
-				linked, err := cl.Orgs().LinkRepository(cmd.Context(), connect.NewRequest(&authv2.LinkRepositoryRequest{
+				linked, err := cl.Orgs().LinkRepository(cmd.Context(), connect.NewRequest(&authv1.LinkRepositoryRequest{
 					Project: bound.ProjectID, Repository: st.key.String(), HookSecret: c.hook.Expose(), DeployKey: c.private,
 				}))
 				if err != nil {
@@ -212,7 +212,7 @@ func unlinkCommand(env Env) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			if _, err := cl.Orgs().UnlinkRepository(cmd.Context(), connect.NewRequest(&authv2.UnlinkRepositoryRequest{Project: bound.ProjectID, Repository: k.String()})); err != nil {
+			if _, err := cl.Orgs().UnlinkRepository(cmd.Context(), connect.NewRequest(&authv1.UnlinkRepositoryRequest{Project: bound.ProjectID, Repository: k.String()})); err != nil {
 				return fmt.Errorf("unlinking %s: %w", k, err)
 			}
 			t := theme(env)
@@ -256,7 +256,7 @@ func boundProject(cmd *cobra.Command, cl *api.Client) (*config.Link, error) {
 	case err != nil:
 		return nil, err
 	}
-	p, err := cl.Orgs().GetProject(cmd.Context(), connect.NewRequest(&authv2.OrgProjectRequest{Id: l.ProjectID}))
+	p, err := cl.Orgs().GetProject(cmd.Context(), connect.NewRequest(&authv1.OrgProjectRequest{Id: l.ProjectID}))
 	if err != nil {
 		return nil, fmt.Errorf("project %s: %w", l.ProjectID, err)
 	}
@@ -266,7 +266,7 @@ func boundProject(cmd *cobra.Command, cl *api.Client) (*config.Link, error) {
 
 // linkedTo is a project's repositories, the main one first.
 func linkedTo(ctx context.Context, cl *api.Client, project string) ([]string, error) {
-	resp, err := cl.Orgs().ListLinks(ctx, connect.NewRequest(&authv2.ListLinksRequest{Project: project}))
+	resp, err := cl.Orgs().ListLinks(ctx, connect.NewRequest(&authv1.ListLinksRequest{Project: project}))
 	if err != nil {
 		return nil, err
 	}

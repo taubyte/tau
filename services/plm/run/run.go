@@ -8,8 +8,8 @@ import (
 	"io"
 	"time"
 
-	builderv2 "github.com/taubyte/tau/pkg/proto/gen/tau/builder/v2"
-	plmv2 "github.com/taubyte/tau/pkg/proto/gen/tau/plm/v2"
+	builderv1 "github.com/taubyte/tau/pkg/proto/gen/tau/builder/v1"
+	plmv1 "github.com/taubyte/tau/pkg/proto/gen/tau/plm/v1"
 )
 
 // Confirmer asks a repository whether it holds ref at commit. A nil error is
@@ -82,32 +82,32 @@ type Executor interface {
 	Run(ctx context.Context, w Work, out Output) error
 }
 
-// Service is a builder as plm hands it runs (pkg/proto/tau/builder/v2): over its
+// Service is a builder as plm hands it runs (pkg/proto/tau/builder/v1): over its
 // protocol, or in the caller where a development cloud runs no builder. It runs one
 // at a time, and keeps each run's log until plm seals it.
 type Builder interface {
 	// Plan reads which environments the pushed commit feeds.
-	Plan(ctx context.Context, w Work) (*builderv2.Planned, error)
+	Plan(ctx context.Context, w Work) (*builderv1.Planned, error)
 	// Build builds w's environment, and returns once the run has ended.
-	Build(ctx context.Context, w Work) (*builderv2.Built, error)
+	Build(ctx context.Context, w Work) (*builderv1.Built, error)
 	// Cancel stops the run, whose Plan or Build then returns as it ended.
-	Cancel(ctx context.Context, r *builderv2.Run) error
+	Cancel(ctx context.Context, r *builderv1.Run) error
 	// Seal ends the run's log with the status build settled its job with, and keeps
 	// a build's log in the storage service.
-	Seal(ctx context.Context, s *builderv2.Sealing) (*builderv2.Sealed, error)
+	Seal(ctx context.Context, s *builderv1.Sealing) (*builderv1.Sealed, error)
 	// Follow reads the run's log from req's offset.
-	Follow(ctx context.Context, req *plmv2.FollowRequest) (Events, error)
+	Follow(ctx context.Context, req *plmv1.FollowRequest) (Events, error)
 }
 
 // Events is a run's log as it is read: Receive blocks until the next event, and is
 // io.EOF once the log has ended.
 type Events interface {
-	Receive() (*plmv2.Job_Event, error)
+	Receive() (*plmv1.Job_Event, error)
 	Close() error
 }
 
 // WorkOf is a run's work as builder.proto carries it.
-func WorkOf(w *builderv2.Work) Work {
+func WorkOf(w *builderv1.Work) Work {
 	return Work{
 		JobID:         w.GetJobId(),
 		RepositoryKey: w.GetRepositoryKey(),
@@ -123,8 +123,8 @@ func WorkOf(w *builderv2.Work) Work {
 }
 
 // Proto is w as builder.proto carries it.
-func (w Work) Proto() *builderv2.Work {
-	return &builderv2.Work{
+func (w Work) Proto() *builderv1.Work {
+	return &builderv1.Work{
 		JobId:         w.JobID,
 		RepositoryKey: w.RepositoryKey,
 		Ref:           w.Ref,

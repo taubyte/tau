@@ -11,8 +11,8 @@ import (
 
 	"github.com/taubyte/tau/p2p/rpc"
 	"github.com/taubyte/tau/pkg/proto/codec"
-	storagev2 "github.com/taubyte/tau/pkg/proto/gen/tau/storage/v2"
-	"github.com/taubyte/tau/pkg/proto/gen/tau/storage/v2/storagev2connect"
+	storagev1 "github.com/taubyte/tau/pkg/proto/gen/tau/storage/v1"
+	"github.com/taubyte/tau/pkg/proto/gen/tau/storage/v1/storagev1connect"
 )
 
 // chunkSize is how much of a put each message carries.
@@ -22,7 +22,7 @@ const chunkSize = 256 << 10
 // caller's routing question.
 type Client struct {
 	conn *rpc.Client
-	svc  storagev2connect.StorageServiceClient
+	svc  storagev1connect.StorageServiceClient
 }
 
 // NewClient dials one.
@@ -31,7 +31,7 @@ func NewClient(h host.Host, at libp2ppeer.ID) (*Client, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &Client{conn: conn, svc: storagev2connect.NewStorageServiceClient(conn.HTTP(), conn.URL(), codec.Option())}, nil
+	return &Client{conn: conn, svc: storagev1connect.NewStorageServiceClient(conn.HTTP(), conn.URL(), codec.Option())}, nil
 }
 
 func (c *Client) Close() error { c.conn.Close(); return nil }
@@ -40,7 +40,7 @@ func (c *Client) Close() error { c.conn.Close(); return nil }
 // barrier of nodes hold it.
 func (c *Client) Put(ctx context.Context, at Address, name string, o Object, content io.Reader) (Version, error) {
 	stream := c.svc.Put(ctx)
-	head := &storagev2.PutRequest{Part: &storagev2.PutRequest_Head{Head: &storagev2.PutHead{
+	head := &storagev1.PutRequest{Part: &storagev1.PutRequest_Head{Head: &storagev1.PutHead{
 		At: wireAddress(at), Name: []byte(name), ContentType: o.ContentType, Metadata: o.Metadata,
 		Versioned: o.Versioned, ExpireMs: uint64(o.Expire.Milliseconds()),
 	}}}
@@ -52,7 +52,7 @@ func (c *Client) Put(ctx context.Context, at Address, name string, o Object, con
 	for {
 		n, err := content.Read(buf)
 		if n > 0 {
-			if serr := stream.Send(&storagev2.PutRequest{Part: &storagev2.PutRequest_Chunk{Chunk: buf[:n]}}); serr != nil {
+			if serr := stream.Send(&storagev1.PutRequest{Part: &storagev1.PutRequest_Chunk{Chunk: buf[:n]}}); serr != nil {
 				return Version{}, c.closed(stream, serr)
 			}
 			size += uint64(n)
@@ -67,7 +67,7 @@ func (c *Client) Put(ctx context.Context, at Address, name string, o Object, con
 			return Version{}, err
 		}
 	}
-	if err := stream.Send(&storagev2.PutRequest{Part: &storagev2.PutRequest_End{End: &storagev2.PutEnd{Size: size}}}); err != nil {
+	if err := stream.Send(&storagev1.PutRequest{Part: &storagev1.PutRequest_End{End: &storagev1.PutEnd{Size: size}}}); err != nil {
 		return Version{}, c.closed(stream, err)
 	}
 	res, err := stream.CloseAndReceive()
@@ -79,7 +79,7 @@ func (c *Client) Put(ctx context.Context, at Address, name string, o Object, con
 
 // closed is the server's answer to a stream that stopped taking sends, which is why
 // it stopped.
-func (c *Client) closed(stream *connect.ClientStreamForClient[storagev2.PutRequest, storagev2.PutResponse], sent error) error {
+func (c *Client) closed(stream *connect.ClientStreamForClient[storagev1.PutRequest, storagev1.PutResponse], sent error) error {
 	if _, err := stream.CloseAndReceive(); err != nil {
 		return unwire(err)
 	}
@@ -88,7 +88,7 @@ func (c *Client) closed(stream *connect.ClientStreamForClient[storagev2.PutReque
 
 // Current is the newest version of name.
 func (c *Client) Current(ctx context.Context, at Address, name string) (Version, error) {
-	res, err := c.svc.Current(ctx, connect.NewRequest(&storagev2.CurrentRequest{At: wireAddress(at), Name: []byte(name)}))
+	res, err := c.svc.Current(ctx, connect.NewRequest(&storagev1.CurrentRequest{At: wireAddress(at), Name: []byte(name)}))
 	if err != nil {
 		return Version{}, unwire(err)
 	}
@@ -97,7 +97,7 @@ func (c *Client) Current(ctx context.Context, at Address, name string) (Version,
 
 // Versions is name's versions, newest first; a limit of zero is all of them.
 func (c *Client) Versions(ctx context.Context, at Address, name string, limit int) ([]Version, error) {
-	res, err := c.svc.Versions(ctx, connect.NewRequest(&storagev2.VersionsRequest{At: wireAddress(at), Name: []byte(name), Limit: uint32(limit)}))
+	res, err := c.svc.Versions(ctx, connect.NewRequest(&storagev1.VersionsRequest{At: wireAddress(at), Name: []byte(name), Limit: uint32(limit)}))
 	if err != nil {
 		return nil, unwire(err)
 	}
@@ -114,7 +114,7 @@ func (c *Client) Versions(ctx context.Context, at Address, name string, limit in
 
 // Delete writes a tombstone over name.
 func (c *Client) Delete(ctx context.Context, at Address, name string) (Version, error) {
-	res, err := c.svc.Delete(ctx, connect.NewRequest(&storagev2.DeleteRequest{At: wireAddress(at), Name: []byte(name)}))
+	res, err := c.svc.Delete(ctx, connect.NewRequest(&storagev1.DeleteRequest{At: wireAddress(at), Name: []byte(name)}))
 	if err != nil {
 		return Version{}, unwire(err)
 	}
@@ -123,7 +123,7 @@ func (c *Client) Delete(ctx context.Context, at Address, name string) (Version, 
 
 // Size is the bytes the instance holds, every version its bucket keeps counted.
 func (c *Client) Size(ctx context.Context, at Address) (uint64, error) {
-	res, err := c.svc.Size(ctx, connect.NewRequest(&storagev2.SizeRequest{At: wireAddress(at)}))
+	res, err := c.svc.Size(ctx, connect.NewRequest(&storagev1.SizeRequest{At: wireAddress(at)}))
 	if err != nil {
 		return 0, unwire(err)
 	}
@@ -133,7 +133,7 @@ func (c *Client) Size(ctx context.Context, at Address) (uint64, error) {
 // List is the current version of every live name beginning with prefix that sorts
 // after after, in name order.
 func (c *Client) List(ctx context.Context, at Address, prefix, after string, limit int) ([]Version, error) {
-	res, err := c.svc.List(ctx, connect.NewRequest(&storagev2.ListRequest{
+	res, err := c.svc.List(ctx, connect.NewRequest(&storagev1.ListRequest{
 		At: wireAddress(at), Prefix: []byte(prefix), After: []byte(after), Limit: uint32(limit),
 	}))
 	if err != nil {

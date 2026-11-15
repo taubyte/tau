@@ -14,7 +14,7 @@ import (
 
 // The builders a plm node hands runs to. The node leading the queue claims a job
 // for each builder discovery names that holds none of its runs, and hands it over
-// the builder's own protocol (pkg/proto/tau/builder/v2): Plan or Build, then Seal once
+// the builder's own protocol (pkg/proto/tau/builder/v1): Plan or Build, then Seal once
 // the job is settled. A builder that cannot be reached or turns the run down costs
 // the run, not the build: it is abandoned, its claim lapses, and the queue hands it
 // to another builder.
