@@ -106,12 +106,6 @@ func (workerBeside) Descriptor() service.Descriptor { return service.Descriptor{
 func (workerBeside) Start(context.Context, service.Host) error { return nil }
 func (workerBeside) Close() error                              { return nil }
 
-type busesBeside struct{}
-
-func (busesBeside) Attach(context.Context, string) (Attachment, error) {
-	return nil, errors.New("none")
-}
-
 type admitsBeside struct{}
 
 func (admitsBeside) AdmitInstance(context.Context, string, map[string]string, string) error {
@@ -133,7 +127,7 @@ var issuing = cm.Config{Certificate: cm.CertificateConfig{ACME: certificate.ACME
 
 func TestAGatewayStartsFromItsNodeAndTakesWhatIsBesideIt(t *testing.T) {
 	mn := peertest.Net(t)
-	n := newNode(t, mn, routes{}, busesBeside{}, workerBeside{})
+	n := newNode(t, mn, routes{}, workerBeside{})
 	n.cm = issuing
 	n.config = func(cfg *hostConfig) error {
 		cfg.CloudFqdn = "tau.example.io"
@@ -150,7 +144,7 @@ func TestAGatewayStartsFromItsNodeAndTakesWhatIsBesideIt(t *testing.T) {
 	require.NotNil(t, s.hosts)
 	require.NotNil(t, s.workers)
 	require.NotNil(t, s.secrets)
-	require.Equal(t, busesBeside{}, s.buses)
+	require.IsType(t, nodeBuses{}, s.buses, "the node's own bus, which a workload publishes to")
 	require.Equal(t, workerBeside{}, s.admits, "who may attach is the worker's beside it")
 	require.Equal(t, workerBeside{}, s.artifacts, "and so is where a build's artifact is")
 	require.NotNil(t, s.assets, "a package's files are read through storage")
@@ -167,7 +161,7 @@ func TestAGatewayAloneTakesOnlyWhatItMust(t *testing.T) {
 	s := New()
 	t.Cleanup(func() { s.Close() })
 	require.NoError(t, s.Start(t.Context(), newNode(t, mn, routes{})))
-	require.Nil(t, s.buses)
+	require.IsType(t, nodeBuses{}, s.buses, "the bus is its node's own, beside nothing")
 	require.Nil(t, s.admits)
 	require.Nil(t, s.artifacts)
 	require.Nil(t, s.issuer, "a cloud that issues nothing")

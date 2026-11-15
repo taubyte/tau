@@ -126,7 +126,12 @@ func TestADeployWritesTheNodeFileItPlanned(t *testing.T) {
 		assert.Equal(t, f.Node.Cloud, "test.com")
 		assert.Equal(t, f.Node.CloudFqdn, "g.test.com")
 		assert.DeepEqual(t, f.Node.Tenancy, []string{"github.com/acme"})
-		assert.DeepEqual(t, f.Node.Sections, map[string]any{"example": map[string]any{"greeting": "hello", "replicas": 2}})
+		assert.DeepEqual(t, f.Node.Sections["example"], map[string]any{"greeting": "hello", "replicas": 2})
+		for _, wide := range []string{"auth", "cm"} {
+			_, carried := f.Node.Sections[wide]
+			assert.Assert(t, carried, "every node carries the cloud's %s section", wide)
+		}
+		assert.Equal(t, len(f.Node.Sections), 3)
 		assert.Assert(t, f.CA != "" && f.Certificate != "" && f.PrivateKey != "")
 		assert.DeepEqual(t, f.Listen, []string{"/ip4/0.0.0.0/tcp/4242"})
 		assert.Equal(t, len(f.Bootstrap), 1, "a host bootstraps from the others")

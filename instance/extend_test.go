@@ -150,7 +150,7 @@ func TestAServiceIsGivenItsInstance(t *testing.T) {
 	require.Nil(t, reg)
 	_, ok = service.Get[statsService.Service](host)
 	require.True(t, ok, "stats runs here")
-	_, ok = service.Get[started](host)
+	_, ok = service.Get[as](host)
 	require.True(t, ok, "and so does the service itself, once started")
 
 	// It is reported as running, and its node answers who serves a protocol: itself

@@ -12,6 +12,7 @@ import (
 	"net/http/httptest"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -141,7 +142,9 @@ func issuing(t *testing.T, ca *pebble, cloud, root string, cfg cm.CertificateCon
 	}
 	return admit(t, File{
 		Node: instance.Config{
-			Services:  []string{"manifests", "stats", "gateway", "dns", "keyring", "cm", "auth"},
+			Services: []string{"manifests", "stats", "gateway", "dns", "keyring", "cm", "auth"},
+			// THE CLOUD WHOSE SERVICES ZONE IS THE ZONE: auth answers auth.tau.<cloud>.
+			Cloud:     strings.TrimPrefix(cloud, "tau."),
 			CloudFqdn: cloud,
 			Sections:  map[string]any{"cm": cm.Config{Certificate: cfg}, "dns": dnsService.Config{Listen: "127.0.0.1:0"}},
 		},

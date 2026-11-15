@@ -10,6 +10,8 @@ import (
 	"gotest.tools/v3/assert"
 
 	"github.com/taubyte/tau/p2p/sectls"
+	"github.com/taubyte/tau/services/auth"
+	"github.com/taubyte/tau/services/cm"
 	"github.com/taubyte/tau/tools/spore-drive/config"
 	"github.com/taubyte/tau/tools/spore-drive/config/fixtures"
 )
@@ -101,7 +103,8 @@ func TestAddedServicesConfigurationReachesEveryNode(t *testing.T) {
 	nodes, err := driveFor(p).nodesFor("host1")
 	assert.NilError(t, err)
 	assert.Assert(t, len(nodes.instances) == 1)
-	want := map[string]any{"svc": map[string]any{"host": "example.com", "admins": []any{"a", "b"}}}
+	// Beside the cloud's own sections, which every node carries.
+	want := map[string]any{"svc": map[string]any{"host": "example.com", "admins": []any{"a", "b"}}, "auth": auth.Config{}, "cm": cm.Config{}}
 	for _, inst := range nodes.instances {
 		assert.DeepEqual(t, inst.file.Node.Sections, want)
 	}

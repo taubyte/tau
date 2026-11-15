@@ -1,6 +1,8 @@
 package instance
 
 import (
+	"crypto/tls"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -15,6 +17,11 @@ type answering string
 
 func (a answering) Public() http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.Write([]byte(a)) })
+}
+
+// Certificate says which service answered the handshake.
+func (a answering) Certificate(*tls.ClientHelloInfo) (*tls.Certificate, error) {
+	return nil, errors.New(string(a) + " has no certificate")
 }
 
 func nodeRunning(running ...service.Running) *Instance {
@@ -46,6 +53,16 @@ func TestTheNodesHTTPRoutesAServiceByItsHostName(t *testing.T) {
 		code, _ := served(t, h, host)
 		require.Equal(t, http.StatusNotFound, code, host)
 	}
+}
+
+// A handshake for <name>.tau.<cloud> is answered by the public service under that
+// name, and one for any other name by nothing on a node with no front.
+func TestAHandshakeForAServicesNameGoesToThatService(t *testing.T) {
+	n := nodeRunning(service.Running{Name: "auth", Service: answering("auth")})
+	_, err := n.TLSConfig().GetCertificate(&tls.ClientHelloInfo{ServerName: "auth.tau.example.com"})
+	require.ErrorContains(t, err, "auth has no certificate")
+	_, err = n.TLSConfig().GetCertificate(&tls.ClientHelloInfo{ServerName: "elsewhere.example.com"})
+	require.ErrorContains(t, err, "serves nothing at")
 }
 
 // A node running no public service and no gateway serves nothing.
