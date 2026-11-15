@@ -145,11 +145,16 @@ var readers = map[string][]string{
 	// unserved.go is resolve's arm for what a workload declares about itself:
 	// carried to the tier that honours it, or refused by name.
 	"services/worker/unserved.go": everyKind,
+	// walk.go is what the worker holds: a service's floor, which it keeps running.
+	"services/worker/walk.go": {"service"},
 	// schedule.go is the cron arm of the same service.
 	"services/worker/schedule.go":  {"cron"},
 	"services/worker/subscribe.go": {"stream"},
 	// cache.go is the gateway's arm for what a route keeps of an answer.
 	"services/gateway/cache.go": {"gateway"},
+
+	// Placement keeps a service's instances between its floor and its ceiling.
+	"services/placement/query.go": {"service"},
 
 	// The build service makes a package's artifact, the only kind that builds.
 	"services/plm/artifact/artifact.go": {"package"},

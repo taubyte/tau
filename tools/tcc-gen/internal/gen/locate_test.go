@@ -104,7 +104,7 @@ func TestAUnionCarriesAGroupWhole(t *testing.T) {
 	out := string(RenderReaders("specs", v2.GenerationRoot(), []string{"service", "function"}))
 
 	require.Contains(t, out, "type WorkloadBlock struct {")
-	require.Contains(t, out, "\tVariables          map[string]VariablesEntry\n")
+	require.Contains(t, out, "\tVariables         map[string]VariablesEntry\n")
 	require.Contains(t, out, `out.Variables[name] = ReadVariablesEntry(r.Sub("variables", name))`)
 	require.Contains(t, out, `out.ExecutionCall = r.String("execution", "call")`,
 		"a field only one of the kinds declares is still the union's")

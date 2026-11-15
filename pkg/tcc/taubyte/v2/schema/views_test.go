@@ -381,7 +381,7 @@ func TestAReplicationTravelsThroughItsNamespacesMesh(t *testing.T) {
 func TestAnUnplacedResourceReachingTwoRegionsIsRefused(t *testing.T) {
 	docs := map[string]string{
 		"/project.yaml":                     regionsProject + everyBranch,
-		"/namespace/eu/service/db.yaml":     "id: " + cidFor("service/db") + "\npackage:\n    name: db_code\n    namespace: /\nports:\n    pg:\n        number: 5432\nexecution:\n    memory: 64MB\n",
+		"/namespace/eu/service/db.yaml":     "id: " + cidFor("service/db") + "\npackage:\n    name: db_code\n    namespace: /\nports:\n    pg:\n        number: 5432\nexecution:\n    memory: 64MB\nscale:\n    min: 1\n    max: 1\n",
 		"/package/db_code.yaml":             "id: " + cidFor("package/db_code") + "\ntype: oci\nsource: services/db\nbuild:\n    dockerfile:\n        target: runtime\n",
 		"/namespace/us/function/audit.yaml": viewFunction("audit", "implements: proxy-transformer\n"),
 		"/package/audit_code.yaml":          viewPackage("audit"),
@@ -402,7 +402,7 @@ func TestAnUnplacedResourceReachingTwoRegionsIsRefused(t *testing.T) {
 func TestWhatFollowsSomethingElsewhereIsNotHeldHere(t *testing.T) {
 	docs := map[string]string{
 		"/project.yaml":                 regionsProject + everyBranch,
-		"/namespace/eu/service/db.yaml": "id: " + cidFor("service/db") + "\npackage:\n    name: db_code\n    namespace: /\nports:\n    pg:\n        number: 5432\nexecution:\n    memory: 64MB\n",
+		"/namespace/eu/service/db.yaml": "id: " + cidFor("service/db") + "\npackage:\n    name: db_code\n    namespace: /\nports:\n    pg:\n        number: 5432\nexecution:\n    memory: 64MB\nscale:\n    min: 1\n    max: 1\n",
 		"/package/db_code.yaml":         "id: " + cidFor("package/db_code") + "\ntype: oci\nsource: services/db\nbuild:\n    dockerfile:\n        target: runtime\n",
 		"/proxy/db.yaml": "id: " + cidFor("proxy/db") + "\nhost:\n    generated:\n        name: db\nservice: postgres\n" +
 			"forward:\n    service:\n        namespace: /eu\n        name: db\n        port: pg\n",
