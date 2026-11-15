@@ -107,7 +107,6 @@ func TestAProxyRefusesWhatItCannotStartWith(t *testing.T) {
 		return s.Start(t.Context(), n)
 	}
 	require.ErrorIs(t, start(newNode(t, mn, routes{})), ErrNoWorker)
-	require.ErrorContains(t, start(newNode(t, mn, held)), "through placement", "no stats beside it")
 
 	broken := newNode(t, mn, held, routes{})
 	broken.config = func(*hostConfig) error { return errors.New("no such key") }

@@ -34,7 +34,7 @@ func (s *Service) Start(ctx context.Context, h service.Host) error {
 	cfg.Config.CloudFqdn = cfg.CloudFqdn
 	workers, err := placement.On(h)
 	if err != nil {
-		return fmt.Errorf("gateway: a gateway places requests from stats: %w", err)
+		return fmt.Errorf("gateway: a gateway places requests on placement's advice: %w", err)
 	}
 	views := manifests.ViewsOn(h)
 	vault := vaultService.NewClient(h)

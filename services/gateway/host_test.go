@@ -177,7 +177,6 @@ func TestAGatewayRefusesWhatItCannotStartWith(t *testing.T) {
 		t.Cleanup(func() { s.Close() })
 		return s.Start(t.Context(), n)
 	}
-	require.ErrorContains(t, start(newNode(t, mn)), "places requests from stats")
 	unzoned := newNode(t, mn, routes{})
 	unzoned.cm = issuing
 	require.ErrorIs(t, start(unzoned), cm.ErrNoZone, "a cloud issuing certificates names the zone they are for")

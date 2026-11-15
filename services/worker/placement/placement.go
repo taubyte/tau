@@ -388,7 +388,7 @@ func (w *Workers) somewhere(ctx context.Context, at specs.Address, call func(Inv
 // them: those holding the deployment first, since a warm node with less room is
 // still the better choice than a cold one with more — the fetch it saves is a
 // whole compiled project over the wire. Where placement cannot be asked, every
-// worker discovery names.
+// worker discovery names, and this node's own.
 func (w *Workers) candidates(ctx context.Context, at specs.Address, dst []string) []string {
 	advice, err := w.advisor.Advise(ctx, worker.Descriptor.Name, placements.Deployment(at.Project, at.Environment))
 	if err == nil && len(advice) > 0 {
@@ -397,12 +397,14 @@ func (w *Workers) candidates(ctx context.Context, at specs.Address, dst []string
 		}
 		return dst
 	}
-	found, err := w.discovered.Found()
-	if err != nil {
-		return dst
-	}
+	// Discovery leaves this node out, so its own worker, when it runs one, joins
+	// the others, after them: a node does not favour itself.
+	found, _ := w.discovered.Found()
 	for _, id := range found {
 		dst = append(dst, id.String())
+	}
+	if w.opts.local != nil {
+		dst = append(dst, w.self)
 	}
 	return dst
 }

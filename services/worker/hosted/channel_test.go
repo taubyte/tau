@@ -61,18 +61,18 @@ func TestANodeThatCanReachNoWorkerAnswersNothing(t *testing.T) {
 	mn := peertest.Net(t)
 	n, _, _ := makeNode(t, mn, Config{Services: []string{Manifests}})
 	require.Nil(t, n.worker, "this node runs none")
-	require.Nil(t, n.workers, "and runs no stats to place through")
+	require.Nil(t, n.workers, "and so places nothing")
 
 	_, err := (&channels{node: n.Service}).Dial(t.Context(), channelGrant(), []byte("x"))
 	require.ErrorIs(t, err, wasmtier.ErrNoAnswer)
 }
 
-// dialingNode is a worker with no stats — so a dial goes to its own worker,
-// the only workload it can reach — serving the fixture's checkout function.
+// dialingNode is a worker with no placement to ask and no other worker — so a
+// dial goes to its own worker, the only workload it can reach — serving the
+// fixture's checkout function.
 func dialingNode(t *testing.T, mn *taupeer.Mocknet, answers *answering) *channels {
 	t.Helper()
 	n, _, _ := makeNode(t, mn, Config{Services: []string{Manifests, Worker}}, WithRuntimes(answers), prebuilt())
-	require.Nil(t, n.workers, "no stats, so nothing to place through")
 	_, err := n.Manifests().Local().Publish(t.Context(), manifests.Publication{
 		Project: "shop", Environment: "prod", Revision: 1, Compiled: compiled(),
 	})

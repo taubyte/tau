@@ -505,5 +505,12 @@ func TestWithoutAdviceEveryDiscoveredWorkerIsTried(t *testing.T) {
 	require.NoError(t, err)
 	t.Cleanup(func() { w.Close() })
 	_, err = w.Invoke(t.Context(), at(), &invoke.Request{})
-	require.ErrorIs(t, err, ErrNoWorkers, "nobody to ask and nobody discovered")
+	require.NoError(t, err, "nobody discovered, and this node's own worker was not tried")
+	require.Equal(t, 3, local.count())
+
+	w, err = New(h, &table{err: errors.New("placement is out")}, found(nil))
+	require.NoError(t, err)
+	t.Cleanup(func() { w.Close() })
+	_, err = w.Invoke(t.Context(), at(), &invoke.Request{})
+	require.ErrorIs(t, err, ErrNoWorkers, "nobody to ask, nobody discovered, and no worker here")
 }
