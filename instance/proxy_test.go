@@ -132,10 +132,12 @@ func TestANodeDoesNotListenForAProxyItCannotServe(t *testing.T) {
 	require.Empty(t, snap.Sockets)
 }
 
-func TestAProxyWithoutAWorkerDoesNotStart(t *testing.T) {
+// A proxy needs no worker on its node: it reads its projects from manifests and
+// forwards on placement's advice, as a gateway does.
+func TestAProxyStartsWithoutAWorkerBesideIt(t *testing.T) {
 	mn := peertest.Net(t)
 	n, _, _ := makeNode(t, mn, Config{Services: []string{service.Manifests, service.Stats, service.Proxy}})
-	require.ErrorIs(t, n.Start(t.Context()), proxy.ErrNoWorker)
+	require.NoError(t, n.Start(t.Context()))
 }
 
 func TestANodeNamingAProxyRunsTheStatsItIsPlacedFrom(t *testing.T) {
