@@ -15,6 +15,7 @@ import (
 	"github.com/taubyte/tau/pkg/proto/codec"
 	placementv1 "github.com/taubyte/tau/pkg/proto/gen/tau/placement/v1"
 	"github.com/taubyte/tau/pkg/proto/gen/tau/placement/v1/placementv1connect"
+	protocolcachev1 "github.com/taubyte/tau/pkg/proto/gen/tau/protocolcache/v1"
 	"github.com/taubyte/tau/pkg/proto/gen/tau/worker/v1/workerv1connect"
 	"github.com/taubyte/tau/pkg/protocolcache"
 	"github.com/taubyte/tau/services/cm/settings"
@@ -257,4 +258,63 @@ func TestAServiceGoneLongEnoughIsForgotten(t *testing.T) {
 func TestASweepIsEveryPositiveTime(t *testing.T) {
 	err := New(withSweep(0)).Start(t.Context(), servicetest.As(servicetest.New(t, peertest.Net(t)), Descriptor.Name))
 	require.ErrorContains(t, err, "positive")
+}
+
+// A reader that drops an answer releases it on the node it was bound on.
+func TestADroppedAnswerIsReleased(t *testing.T) {
+	ctx := t.Context()
+	c := newCloud(t, 1, settings.Defaults())
+	reader, _ := c.outside("gateway")
+	require.Eventually(t, func() bool { return reader.w.Live() == 1 }, 30*time.Second, 20*time.Millisecond, "the reader never held a session")
+	_, err := reader.Advise(ctx, "worker", "api.example.com")
+	require.NoError(t, err)
+	require.Equal(t, 1, reader.advice.Len())
+	reader.advice.Forget(adviceRead{service: "worker", resource: "api.example.com"})
+	require.Equal(t, 0, reader.advice.Len())
+	require.Eventually(t, func() bool { return !c.places[0].watches.Watching(placementKey("worker", "api.example.com")) },
+		10*time.Second, 20*time.Millisecond, "the answer a reader dropped is still bound")
+	res, err := handler{c.places[0]}.Forget(ctx, connect.NewRequest(&protocolcachev1.ForgetRequest{Session: "gone", Entries: []uint64{1}}))
+	require.NoError(t, err)
+	require.NotNil(t, res.Msg)
+}
+
+// An answer is about the one resource asked, naming peers; anything else is an
+// error, not advice.
+func TestAnAnswerMustBeAboutTheResourceAsked(t *testing.T) {
+	_, err := candidates(&placementv1.AdviseResponse{})
+	require.Error(t, err)
+	_, err = candidates(&placementv1.AdviseResponse{Advice: []*placementv1.Advice{{}, {}}})
+	require.Error(t, err)
+	_, err = candidates(&placementv1.AdviseResponse{Advice: []*placementv1.Advice{{Candidates: []*placementv1.Candidate{{Peer: "not a peer"}}}}})
+	require.Error(t, err)
+}
+
+// A sweep over a database that cannot be read stops, and a stale service that
+// cannot be checked is left for the next one.
+func TestASweepThatCannotReadStops(t *testing.T) {
+	ctx := t.Context()
+	c := newCloud(t, 1, quick())
+	srv := c.places[0]
+	worker, at := c.outside("worker")
+	require.NoError(t, worker.Update(ctx, "worker", 0.5, nil))
+	require.NoError(t, srv.check(ctx, heard{peer: "not a peer", service: "worker", at: time.Now()}, time.Now(), srv.policy(ctx)),
+		"a node whose id cannot be read is not gone until the policy says")
+	require.NoError(t, srv.db.Close())
+	srv.sweep(ctx)
+	require.Error(t, srv.check(ctx, heard{peer: at.ID().String(), service: "worker", at: time.Unix(0, 0)}, time.Now(), srv.policy(ctx)))
+}
+
+// Placement beside a reader answers it directly; closed, it says so.
+func TestPlacementBesideAReaderIsAskedDirectly(t *testing.T) {
+	ctx := t.Context()
+	c := newCloud(t, 1, settings.Defaults())
+	beside := NewClient(servicetest.As(c.nodes[0], "worker"))
+	t.Cleanup(func() { beside.Close() })
+	require.NoError(t, beside.Update(ctx, "worker", 0.5, []string{"r"}))
+	cs, err := beside.Advise(ctx, "worker", "r")
+	require.NoError(t, err)
+	require.Equal(t, []Candidate{{Peer: c.nodes[0].ID(), Holds: true, Room: 0.5}}, cs, "a report made beside placement is the node's own")
+	require.NoError(t, c.places[0].Close())
+	_, err = beside.Advise(ctx, "worker", "r")
+	require.Error(t, err)
 }
