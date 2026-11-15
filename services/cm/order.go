@@ -248,8 +248,7 @@ func (s *Store) rechecking(ctx context.Context) {
 	}
 }
 
-// issuanceOf is the newest issuance kept of name, as a change is told with it;
-// empty when it cannot be read.
+// issuanceOf is the newest issuance kept of name; empty when it cannot be read.
 func (s *Store) issuanceOf(ctx context.Context, name string) string {
 	k, err := s.newest(ctx, name)
 	if err != nil {

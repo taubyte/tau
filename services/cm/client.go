@@ -34,13 +34,11 @@ import (
 // ErrNoMembers is a cloud where no node reports this service.
 var ErrNoMembers = errors.New("cm: no cm node is reachable")
 
-// cached is a certificate held, the issuance it is, who it was asked for and the cm
-// node that handed it out; until is when it is asked for again, zero while a
-// session holds it.
+// cached is a certificate held, the issuance it is and the cm node that handed it
+// out; until is when it is asked for again, zero while a session holds it.
 type cached struct {
 	cert     *tls.Certificate
 	issuance string
-	owner    custom
 	on       peer.ID
 	until    time.Time
 }
@@ -58,11 +56,9 @@ type Client struct {
 	cache    map[string]*cached
 	conns    map[peer.ID]*rpc.Client
 	watching map[peer.ID]*watching
-	// changes counts what each session was told changed, per name, and told is
-	// the issuance the last change named, so an answer a change overtook is not
-	// kept, and one holding the issuance the change named is.
+	// changes counts what each session was told changed, per name, so an answer a
+	// change overtook is not kept.
 	changes    map[string]uint64
-	told       map[string]string
 	refresh    map[string]bool
 	thumbprint string
 	flight     singleflight.Group
@@ -115,7 +111,6 @@ func NewClient(h host.Host, at Locator, whole Config, opts ...ClientOption) (*Cl
 		conns:    map[peer.ID]*rpc.Client{},
 		watching: map[peer.ID]*watching{},
 		changes:  map[string]uint64{},
-		told:     map[string]string{},
 		refresh:  map[string]bool{},
 		ctx:      ctx, cancel: cancel,
 	}
@@ -347,50 +342,30 @@ func (c *Client) obtain(ctx context.Context, name string, owner custom) (*tls.Ce
 				return err
 			}
 		}
-		held := &cached{cert: &cert, issuance: res.Msg.GetIssuance(), owner: owner, on: p}
+		held := &cached{cert: &cert, issuance: res.Msg.GetIssuance(), on: p}
 		c.mu.Lock()
 		w, watched := c.watching[p]
 		bound := res.Header().Get(boundHeader) != "" && watched && w.id == session
-		// A change told while the answer was on its way overtook it, unless it named
-		// the issuance answered: keep nothing. One that named it was told through the
-		// binding, which a change ends, so the name is bound again.
-		overtaken := c.changes[name] != before
-		rebind := overtaken && c.told[name] != "" && c.told[name] == held.issuance
-		if !bound || rebind {
+		if !bound {
 			held.until = c.now().Add(Recheck)
 		}
-		if !overtaken || rebind {
+		// A change told while the answer was on its way overtook it: keep nothing.
+		if c.changes[name] == before {
 			c.cache[name] = held
 		}
 		c.mu.Unlock()
-		if rebind {
-			c.refreshInBackground(name, owner)
-		}
 		out = &cert
 		return nil
 	})
 	return out, err
 }
 
-// drop forgets name: a cm node said it has a newer issuance, issuance when it could
-// read which. A certificate held of that issuance already is kept, and the name
-// bound again, since the change ended its binding.
-func (c *Client) drop(name, issuance string) {
+// drop forgets name: a cm node said it has a newer issuance.
+func (c *Client) drop(name string) {
 	c.mu.Lock()
+	defer c.mu.Unlock()
 	c.changes[name]++
-	c.told[name] = issuance
-	held, ok := c.cache[name]
-	if !ok || issuance == "" || held.issuance != issuance {
-		delete(c.cache, name)
-		c.mu.Unlock()
-		return
-	}
-	// A held entry is read outside the lock, so it is replaced, never written.
-	again := *held
-	again.until = c.now().Add(Recheck)
-	c.cache[name] = &again
-	c.mu.Unlock()
-	c.refreshInBackground(name, held.owner)
+	delete(c.cache, name)
 }
 
 // dropAll forgets every name bound to w, node's session, which has ended.
@@ -400,7 +375,6 @@ func (c *Client) dropAll(node peer.ID, w *watching) {
 	for name, held := range c.cache {
 		if held.on == node && held.until.IsZero() {
 			c.changes[name]++
-			c.told[name] = ""
 			delete(c.cache, name)
 		}
 	}
@@ -463,8 +437,8 @@ func (c *Client) watch(ctx context.Context, node peer.ID, w *watching) {
 	w.id = stream.Msg().GetReady()
 	close(w.ready)
 	for stream.Receive() {
-		if change := stream.Msg().GetChanged(); change.GetName() != "" {
-			c.drop(change.GetName(), change.GetIssuance())
+		if name := stream.Msg().GetChanged(); name != "" {
+			c.drop(name)
 		}
 	}
 }
@@ -486,7 +460,7 @@ func (c *Client) watchLocal(ctx context.Context, s *Store, w *watching) {
 			return
 		case <-session.Wake():
 			for _, name := range session.Take() {
-				c.drop(name, s.issuanceOf(ctx, name))
+				c.drop(name)
 			}
 		}
 	}

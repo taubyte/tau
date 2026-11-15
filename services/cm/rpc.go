@@ -61,25 +61,26 @@ func (h handler) Certificate(ctx context.Context, req *connect.Request[cmv2.Cert
 	return connect.NewResponse(k.record), nil
 }
 
-// Obtain binds the name to the caller's session before reading it, so a newer
-// issuance kept between the two is still told.
+// Obtain hands the caller name's newest issuance, ordering one when it must, and
+// only then binds the name to the caller's session, so the order that made it tells
+// the session nothing. One kept between the two is told at once.
 func (h handler) Obtain(ctx context.Context, req *connect.Request[cmv2.ObtainRequest]) (*connect.Response[cmv2.Obtained], error) {
 	name, owner, err := h.s.served(req.Msg)
 	if err != nil {
 		return nil, wire(err)
-	}
-	bound := false
-	if id := req.Header().Get(sessionHeader); id != "" {
-		bound = h.s.watches.Bind(id, name)
 	}
 	k, key, err := h.s.obtain(ctx, name, owner)
 	audit(ctx, name, err)
 	if err != nil {
 		return nil, wire(err)
 	}
-	res := connect.NewResponse(&cmv2.Obtained{Chain: k.record.GetChain(), Key: key, NotAfter: k.leaf.NotAfter.Unix(), Issuance: k.record.GetKey().GetName()})
-	if bound {
+	handed := k.record.GetKey().GetName()
+	res := connect.NewResponse(&cmv2.Obtained{Chain: k.record.GetChain(), Key: key, NotAfter: k.leaf.NotAfter.Unix(), Issuance: handed})
+	if id := req.Header().Get(sessionHeader); id != "" && h.s.watches.Bind(id, name) {
 		res.Header().Set(boundHeader, "1")
+		if h.s.issuanceOf(ctx, name) != handed {
+			h.s.watches.Fire(name)
+		}
 	}
 	return res, nil
 }
@@ -111,8 +112,7 @@ func (h handler) Watch(ctx context.Context, _ *connect.Request[cmv2.Empty], stre
 			return nil
 		case <-s.Wake():
 			for _, name := range s.Take() {
-				change := &cmv2.CertificateChange{Name: name, Issuance: h.s.issuanceOf(ctx, name)}
-				if err := stream.Send(&cmv2.CertificateEvent{Event: &cmv2.CertificateEvent_Changed{Changed: change}}); err != nil {
+				if err := stream.Send(&cmv2.CertificateEvent{Event: &cmv2.CertificateEvent_Changed{Changed: name}}); err != nil {
 					return err
 				}
 			}

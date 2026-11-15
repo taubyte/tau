@@ -445,11 +445,10 @@ func TestARecheckTellsTheSessionsOfANameWithANewerIssuance(t *testing.T) {
 	require.Equal(t, []string{name}, session.Take(), "a newer issuance than the one handed out was not told")
 }
 
-// A change is told with the newest issuance: a certificate held of it stays, bound
-// again since the change ended its binding; one of another goes, and so does one a
-// change of an unread issuance names. The first answer is kept, though ordering it
-// told the session it was bound to.
-func TestAChangeDropsOnlyWhatItMakesStale(t *testing.T) {
+// The certificate a node is handed is kept, its name bound to the node's session
+// once handed, so the order that made it tells the session nothing; a change told
+// after drops it.
+func TestAHandedCertificateIsKeptUntilAChange(t *testing.T) {
 	f := newFleet(t, 1, false)
 	const name = "told." + zone
 	c := f.client(t)
@@ -462,22 +461,12 @@ func TestAChangeDropsOnlyWhatItMakesStale(t *testing.T) {
 	require.NoError(t, err)
 	first := held()
 	require.NotNil(t, first, "the answer to the order was not kept")
-	// The change that ended its binding, told for the issuance held: the name is
-	// bound again, and what is held stays.
-	require.Eventually(t, func() bool { return slices.Contains(f.nodes[0].watches.Bound(), name) },
-		10*time.Second, 20*time.Millisecond, "the name was never bound again after its order was told")
-	f.nodes[0].watches.Fire(name)
-	require.Eventually(t, func() bool { return slices.Contains(f.nodes[0].watches.Bound(), name) },
-		10*time.Second, 20*time.Millisecond, "the name was never bound again after a change naming what is held")
-	require.Equal(t, first.issuance, held().issuance, "a change naming the issuance held dropped it")
-	c.drop(name, "newer")
-	require.Nil(t, held(), "a change naming a newer issuance kept the older")
+	require.True(t, first.until.IsZero(), "the answer to the order was not bound")
+	require.Contains(t, f.nodes[0].watches.Bound(), name)
 
-	_, err = c.Certificate(t.Context(), name)
-	require.NoError(t, err)
-	require.NotNil(t, held())
-	c.drop(name, "")
-	require.Nil(t, held(), "a change of an unread issuance kept what it may make stale")
+	f.nodes[0].watches.Fire(name)
+	require.Eventually(t, func() bool { return held() == nil }, 10*time.Second, 20*time.Millisecond,
+		"a change kept the certificate it makes stale")
 }
 
 func TestADueCertificateIsRenewedAndAnOutageKeepsTheOldOne(t *testing.T) {
