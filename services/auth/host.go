@@ -11,6 +11,7 @@ import (
 	"github.com/taubyte/tau/services/auth/oidc"
 	"github.com/taubyte/tau/services/auth/orgs"
 	"github.com/taubyte/tau/services/auth/projects"
+	"github.com/taubyte/tau/services/cm"
 )
 
 // hostConfig is what auth reads off its node: its configuration and the forges
@@ -90,6 +91,9 @@ func (s *Service) Start(ctx context.Context, h service.Host) (err error) {
 	s.orgServer = orgs.NewServer(s.orgs, callers{s}, s.db.group, s.host, Protocol)
 	if err := s.serve(ctx); err != nil {
 		return err
+	}
+	if s.named, err = cm.NamedOn(h); err != nil {
+		return fmt.Errorf("auth: %w", err)
 	}
 	s.door = s.public()
 	h.Serve(Protocol, s)

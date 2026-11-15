@@ -5,6 +5,7 @@ package service
 
 import (
 	"context"
+	"crypto/tls"
 	"errors"
 	"fmt"
 	"net/http"
@@ -123,6 +124,23 @@ type Running struct {
 // handler by host name (D108, D111). It binds no port of its own.
 type Public interface {
 	Public() http.Handler
+
+	// Certificate answers a handshake for its name, <name>.tau.<cloud>: the cloud's
+	// certificate, or an error in a cloud that issues none.
+	Certificate(*tls.ClientHelloInfo) (*tls.Certificate, error)
+}
+
+// Front answers a node's HTTP for every name no public service on it holds, and
+// the handshakes for them: a gateway.
+type Front interface {
+	Handler() http.Handler
+	Certificate(*tls.ClientHelloInfo) (*tls.Certificate, error)
+}
+
+// Configured is the services a node runs as it was configured, before any starts:
+// what its report names from the first.
+type Configured interface {
+	Services() []string
 }
 
 // Databases is the instance's replicated databases, one per name, shared by all

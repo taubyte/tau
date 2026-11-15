@@ -70,7 +70,7 @@ func withProxy(change func(map[string]any)) []byte {
 }
 
 // proxying is a node that runs a proxy, holding a deployment that declares one.
-func proxying(t *testing.T, mn *taupeer.Mocknet, compiled []byte) *Instance {
+func proxying(t *testing.T, mn *taupeer.Mocknet, compiled []byte) *composed {
 	t.Helper()
 
 	cfg := Config{Services: []string{"manifests", "worker", "stats", "proxy"}}
@@ -80,10 +80,10 @@ func proxying(t *testing.T, mn *taupeer.Mocknet, compiled []byte) *Instance {
 	// tested; with the default the first pass would race the hold.
 	cfg.Sections = map[string]any{"proxy": proxy.Config{Sweep: 20 * time.Millisecond}}
 
-	n, _, _ := makeNode(t, mn, cfg)
+	n, _, _, nHas := makeNodeHas(t, mn, cfg)
 	require.NoError(t, n.Start(t.Context()))
 
-	_, err := n.Manifests().Local().Publish(t.Context(), manifests.Publication{
+	_, err := nHas.manifests.Local().Publish(t.Context(), manifests.Publication{
 		Project: "shop", Environment: "prod", Revision: 1, Compiled: compiled,
 	})
 	require.NoError(t, err)
@@ -91,26 +91,26 @@ func proxying(t *testing.T, mn *taupeer.Mocknet, compiled []byte) *Instance {
 	// THE DEPLOYMENT HAS TO BE HELD BEFORE ITS PROXIES ARE VISIBLE. The
 	// manifests does not enumerate, so what a node can serve is what it is
 	// already serving — this is the touch that makes it so.
-	_, err = n.Worker().Resolve(t.Context(),
+	_, err = nHas.worker.Worker().Resolve(t.Context(),
 		specs.Address{Project: "shop", Environment: "prod", Kind: "service", Name: "db"})
 	require.NoError(t, err)
 
-	return n
+	return &composed{Instance: n, has: nHas}
 }
 
 func TestANodeListensForItsHeldProxiesAndReportsThem(t *testing.T) {
 	mn := peertest.Net(t)
 	n := proxying(t, mn, withProxy(nil))
 
-	require.Eventually(t, func() bool { return len(proxyOf(t, n).Serving()) == 1 }, 5*time.Second, 20*time.Millisecond,
+	require.Eventually(t, func() bool { return len(n.has.proxy.Serving()) == 1 }, 5*time.Second, 20*time.Millisecond,
 		"the sweep did not pick up the held deployment's proxy")
 
-	sock := proxyOf(t, n).Serving()[0]
+	sock := n.has.proxy.Serving()[0]
 	require.Equal(t, "postgres", sock.Protocol)
 	require.Equal(t, "tcp", sock.Transport)
 	require.NotZero(t, sock.Port, "the kernel allocated one")
 
-	snap := reported(t, n, func(row stats.Node) bool { return len(row.Sockets) > 0 })
+	snap := reported(t, n.has.stats, n.Instance, func(row stats.Node) bool { return len(row.Sockets) > 0 })
 	require.Len(t, snap.Sockets, 1, "the port is in the report")
 	require.Equal(t, sock.Host, snap.Sockets[0].Host)
 	require.Equal(t, sock.Port, snap.Sockets[0].Port)
@@ -124,9 +124,9 @@ func TestANodeDoesNotListenForAProxyItCannotServe(t *testing.T) {
 		r["tls"] = map[string]any{"mode": "terminate"}
 	}))
 
-	require.Never(t, func() bool { return len(proxyOf(t, n).Serving()) > 0 }, time.Second, 50*time.Millisecond)
+	require.Never(t, func() bool { return len(n.has.proxy.Serving()) > 0 }, time.Second, 50*time.Millisecond)
 
-	snap := reported(t, n, func(stats.Node) bool { return true })
+	snap := reported(t, n.has.stats, n.Instance, func(stats.Node) bool { return true })
 	require.Empty(t, snap.Sockets)
 }
 
@@ -143,13 +143,3 @@ func TestANodeNamingAProxyRunsTheStatsItIsPlacedFrom(t *testing.T) {
 }
 
 // proxyOf is the proxy n runs.
-func proxyOf(t *testing.T, n *Instance) *proxy.Service {
-	t.Helper()
-	for _, r := range n.runningNow() {
-		if p, ok := r.Service.(*proxy.Service); ok {
-			return p
-		}
-	}
-	t.Fatal("the node runs no proxy")
-	return nil
-}

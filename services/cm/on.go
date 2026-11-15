@@ -2,6 +2,9 @@ package cm
 
 import (
 	"context"
+	"crypto/tls"
+	"errors"
+	"fmt"
 	"io"
 
 	logging "github.com/ipfs/go-log/v2"
@@ -33,8 +36,40 @@ func ClientOn(h service.Host) (*Client, error) {
 	}
 	cfg := at.CM
 	cfg.Certificate.Zone = at.CloudFqdn
-	cfg.Certificate.Services = ServicesZone(h.Cloud())
+	cfg.Certificate.Services = service.Zone(h.Cloud())
 	return NewClient(h.Peer().Host(), On(h), cfg, WithLogger(clientLog.Warnf))
+}
+
+// ErrIssuesNone is a handshake for a public service's name in a cloud that issues no
+// certificate.
+var ErrIssuesNone = errors.New("cm: this cloud issues no certificate")
+
+// Named is the certificate a public service answers a handshake for its own name
+// with, <name>.tau.<cloud>: the cloud's, from a cm client of its own, or none in a
+// cloud that issues none.
+type Named struct{ certs *Client }
+
+// NamedOn is the certificates for the public service on h.
+func NamedOn(h service.Host) (*Named, error) {
+	certs, err := ClientOn(h)
+	if err != nil {
+		return nil, err
+	}
+	return &Named{certs: certs}, nil
+}
+
+func (n *Named) Certificate(hello *tls.ClientHelloInfo) (*tls.Certificate, error) {
+	if n == nil || n.certs == nil {
+		return nil, fmt.Errorf("%w for %s", ErrIssuesNone, hello.ServerName)
+	}
+	return n.certs.GetCertificate(hello)
+}
+
+func (n *Named) Close() error {
+	if n == nil || n.certs == nil {
+		return nil
+	}
+	return n.certs.Close()
 }
 
 // ChallengesOn is h's node's copy of the cloud's DNS-01 values: what its dns server

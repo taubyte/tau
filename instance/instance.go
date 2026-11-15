@@ -20,15 +20,6 @@ import (
 
 	"github.com/taubyte/tau/core/service"
 	"github.com/taubyte/tau/p2p/peer"
-	"github.com/taubyte/tau/services/cm"
-	databaseService "github.com/taubyte/tau/services/database"
-	gateway "github.com/taubyte/tau/services/gateway"
-	"github.com/taubyte/tau/services/manifests"
-	primitivesService "github.com/taubyte/tau/services/primitives"
-	statsService "github.com/taubyte/tau/services/stats"
-	vaultService "github.com/taubyte/tau/services/vault"
-	"github.com/taubyte/tau/services/worker"
-	"github.com/taubyte/tau/services/worker/engine"
 )
 
 // Node is everything this machine runs.
@@ -51,14 +42,6 @@ type Instance struct {
 	runningMu sync.Mutex
 	running   []service.Running
 
-	stats      statsService.Service
-	register   manifests.Service
-	database   databaseService.Service
-	primitives primitivesService.Service
-
-	// certs is the cm client ServiceTLS answers with, nil in a cloud that issues none.
-	certs *cm.Client
-
 	// closers are everything opened, in order; Close walks them backwards.
 	closersMu sync.Mutex
 	closers   []io.Closer
@@ -67,10 +50,6 @@ type Instance struct {
 	// is the node's whole answer, itself first for what it runs.
 	finder *finder
 	served *service.Served
-
-	// shared is the vault Vault hands out, made on first use.
-	sharedMu sync.Mutex
-	shared   *vaultService.Client
 
 	// loopsStop ends the node's own loop, and retentionDone is closed once it has.
 	loopsStop     context.CancelFunc
@@ -111,18 +90,6 @@ func New(p peer.Node, cfg Config, services []service.Service, opts ...Option) (*
 		name := s.Descriptor().Name
 		if cfg.runs(name) {
 			n.services = append(n.services, named{name: name, service: s})
-			if d, ok := s.(statsService.Service); ok {
-				n.stats = d
-			}
-			if r, ok := s.(manifests.Service); ok {
-				n.register = r
-			}
-			if p, ok := s.(primitivesService.Service); ok {
-				n.primitives = p
-			}
-			if d, ok := s.(databaseService.Service); ok {
-				n.database = d
-			}
 		}
 	}
 	// The databases every service on this node shares, and the consensus groups
@@ -150,9 +117,7 @@ func New(p peer.Node, cfg Config, services []service.Service, opts ...Option) (*
 // configured is the services this node runs, as its report names them.
 type configured struct{ n *Instance }
 
-func (c configured) Report(snap *statsService.Snapshot) {
-	snap.Serving = append(snap.Serving, c.n.cfg.Services...)
-}
+func (c configured) Services() []string { return append([]string(nil), c.n.cfg.Services...) }
 
 // Start starts every configured service, in the catalog's order, advertises what they
 // serve, and follows the region's retention. Calling it twice, or after Close, is an
@@ -195,16 +160,15 @@ func (n *Instance) addCloser(c io.Closer) {
 // runs at <name>.tau.<cloud>, routed by host name, and everything else to its
 // gateway. Nil when it runs neither.
 func (n *Instance) Handler() http.Handler {
-	if n.runningGateway() == nil && !n.servesPublic() {
+	if n.front() == nil && !n.servesPublic() {
 		return nil
 	}
 	return byHost{n}
 }
 
-// TLSConfig is what a composer serving Handler over TLS answers handshakes with:
-// a public service's name, <name>.tau.<cloud>, with the cloud's certificate from
-// the node's cm client (ServiceTLS), and every other name with the one its gateway
-// declares. Nil when the node serves nothing over HTTP.
+// TLSConfig is what a composer serving Handler over TLS answers handshakes with: a
+// public service's name, <name>.tau.<cloud>, with that service's certificate, and
+// every other name with the front's. Nil when the node serves nothing over HTTP.
 func (n *Instance) TLSConfig() *tls.Config {
 	if n.Handler() == nil {
 		return nil
@@ -213,32 +177,25 @@ func (n *Instance) TLSConfig() *tls.Config {
 }
 
 func (n *Instance) certificate(hello *tls.ClientHelloInfo) (*tls.Certificate, error) {
-	if _, ok := n.public(n.serviceNamed(hello.ServerName)); ok {
-		secure, err := n.ServiceTLS()
-		if err != nil {
-			return nil, err
-		}
-		if secure == nil {
-			return nil, fmt.Errorf("instance: this cloud issues no certificate for %s", hello.ServerName)
-		}
-		return secure.GetCertificate(hello)
+	if p, ok := n.public(n.serviceNamed(hello.ServerName)); ok {
+		return p.Certificate(hello)
 	}
-	if g := n.runningGateway(); g != nil {
-		return g.Certificate(hello)
+	if f := n.front(); f != nil {
+		return f.Certificate(hello)
 	}
 	return nil, fmt.Errorf("instance: this node serves nothing at %s", hello.ServerName)
 }
 
-// runningGateway is the gateway this node runs, once started, or nil.
-func (n *Instance) runningGateway() *gateway.Service {
-	g, _ := service.Get[*gateway.Service](&added{node: n})
-	return g
-}
-
-// runningWorker is the worker this node runs, once started, or nil.
-func (n *Instance) runningWorker() *worker.Service {
-	w, _ := service.Get[*worker.Service](&added{node: n})
-	return w
+// front is what answers this node's HTTP for every other name once started, or nil:
+// a public service answers its own name, never the others.
+func (n *Instance) front() service.Front {
+	for _, r := range n.runningNow() {
+		f, ok := r.Service.(service.Front)
+		if _, public := r.Service.(service.Public); ok && !public {
+			return f
+		}
+	}
+	return nil
 }
 
 // Close stops everything, in the reverse of the order it was opened. It is
@@ -261,76 +218,8 @@ func (n *Instance) Close() error {
 	return n.closeErr
 }
 
-// Vault is the vault's project secrets as this node reads and writes them: the vault
-// on this node when it runs one, otherwise whichever nodes discovery finds serving
-// it. It is made once and closed with the node.
-func (n *Instance) Vault() Vault {
-	n.sharedMu.Lock()
-	defer n.sharedMu.Unlock()
-	if n.shared == nil {
-		n.shared = vaultService.NewClient(&added{node: n})
-		n.addCloser(n.shared)
-	}
-	return n.shared
-}
-
 // Services is what this node runs, for an operator asking.
 func (n *Instance) Services() []string { return append([]string(nil), n.cfg.Services...) }
-
-// Manifests is this node's manifests, or nil.
-func (n *Instance) Manifests() manifests.Service { return n.register }
-
-// Worker is this node's worker once started, or nil.
-func (n *Instance) Worker() *engine.Service {
-	if w := n.runningWorker(); w != nil {
-		return w.Worker()
-	}
-	return nil
-}
-
-// Artifacts is where this node's worker looks a built resource's artifact up, once
-// started; nil before.
-func (n *Instance) Artifacts() engine.Artifacts {
-	if w := n.runningWorker(); w != nil {
-		return w.Artifacts()
-	}
-	return nil
-}
-
-// PLMArtifacts is what this node's worker reads a built resource's artifact from,
-// plm's records on this node, once started; nil before.
-func (n *Instance) PLMArtifacts() engine.Artifacts {
-	if w := n.runningWorker(); w != nil {
-		return w.PLMArtifacts()
-	}
-	return nil
-}
-
-// Database is this node's database service, or nil if it runs none.
-func (n *Instance) Database() databaseService.Service { return n.database }
-
-// Primitives is this node's primitives service, or nil if it runs none.
-func (n *Instance) Primitives() primitivesService.Service { return n.primitives }
-
-// Stats is this node's view of the fleet, or nil.
-func (n *Instance) Stats() statsService.Service { return n.stats }
-
-// PubSub is the gossip this node was given, for a composer that has to attach
-// something to it — a stream subscriber, a test listening for what a workload
-// published.
-func (n *Instance) PubSub() statsService.PubSub { return n.Messaging() }
-
-// QueueDepth is what one declared queue holds: items waiting and claimed. For
-// operators and tests; it reads local state without a barrier. `ok` is false for an
-// undeclared handle, an unreachable service, an unformed group or a node running no
-// worker alike. A dead letter is read by the handle of the queue named in
-// `dead_letter`.
-func (n *Instance) QueueDepth(handle string) (ready, claimed int, ok bool) {
-	if w := n.runningWorker(); w != nil {
-		return w.QueueDepth(handle)
-	}
-	return 0, 0, false
-}
 
 // closerFunc adapts a plain stop function to io.Closer.
 type closerFunc func()

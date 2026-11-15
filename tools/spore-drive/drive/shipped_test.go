@@ -12,7 +12,7 @@ import (
 // of themselves.
 func TestTheServicesSporeDriveNamesAreTheOnesTauShips(t *testing.T) {
 	ships := map[string]bool{}
-	for _, s := range (dream.Shipped{}).Services() {
+	for _, s := range (dream.Shipped{}).Hand().All {
 		ships[s.Descriptor().Name] = s.Descriptor().Public
 	}
 	require.Equal(t, ships, tauShips)

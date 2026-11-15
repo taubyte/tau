@@ -9,9 +9,9 @@ import (
 	"github.com/miekg/dns"
 	"github.com/stretchr/testify/require"
 
+	"github.com/taubyte/tau/core/service"
 	"github.com/taubyte/tau/instance"
 	nodeDream "github.com/taubyte/tau/instance/dream"
-	"github.com/taubyte/tau/services/cm"
 )
 
 // The cloud's services are named under tau.<cloud> (D108), the cloud being the one
@@ -30,7 +30,7 @@ func TestAServiceIsResolvedByNameToTheNodeRunningIt(t *testing.T) {
 	t.Cleanup(u.Close)
 
 	ask := asking(t, nodeOf(t, u, u.Pids()[0]))
-	cloud := cm.ServicesZone(u.Name())
+	cloud := service.Zone(u.Name())
 	name := "plm" + "." + cloud
 
 	var reply *dns.Msg

@@ -100,7 +100,9 @@ func TestARealCAIssuesThroughARealDelegation(t *testing.T) {
 			file := liveNode(t, ca, cfg, addr, httpPort)
 			require.NoError(t, genesis.File{Key: key}.Write(filepath.Join(file.Root, genesis.Name)))
 			if i < 2 {
-				file.Node.Services = []string{"manifests", "stats", "gateway", "dns", "keyring", "cm"}
+				// AUTH, A PUBLIC SERVICE, answers its own name: what these nodes are
+				// asked for below, with the cloud's wildcard.
+				file.Node.Services = []string{"manifests", "stats", "gateway", "dns", "keyring", "cm", "auth"}
 				file.Node.Sections = map[string]any{"dns": dnsService.Config{Listen: "127.0.0.1:0"}}
 			} else {
 				file.Node.Services = []string{"manifests", "stats", "gateway", "plm"}
@@ -113,24 +115,25 @@ func TestARealCAIssuesThroughARealDelegation(t *testing.T) {
 					file.Bootstrap = append(file.Bootstrap, a.String()+"/p2p/"+h.ID().String())
 				}
 			}
-			running, err := Start(t.Context(), file, dream.Shipped{}.Services())
+			handed := dream.Shipped{}.Hand()
+			running, err := Start(t.Context(), file, handed.All)
 			require.NoError(t, err)
 			t.Cleanup(func() { running.Close() })
 			f.nodes = append(f.nodes, running)
 			if i < 2 {
-				proxies[i].to(t, running)
+				proxies[i].to(t, handed.DNS)
 			}
 			// ONE PUBLISH, which the fleet's manifests replicates: a second revision 1
 			// offered on another node is refused once the first has reached it.
 			if i == 0 {
-				_, err = running.Manifests().Local().Publish(t.Context(), manifests.Publication{
+				_, err = handed.Manifests.Local().Publish(t.Context(), manifests.Publication{
 					Project: "shop", Environment: "prod", Revision: 1, Compiled: compiled, Hosts: hosts,
 				})
 				require.NoError(t, err)
 				continue
 			}
 			eventually(t, fmt.Sprintf("node %d holds shop/prod", i), time.Minute, func() bool {
-				_, err := running.Manifests().Local().Resolve(t.Context(), "shop", "prod")
+				_, err := handed.Manifests.Local().Resolve(t.Context(), "shop", "prod")
 				return err == nil
 			})
 		}
@@ -167,9 +170,7 @@ func TestARealCAIssuesThroughARealDelegation(t *testing.T) {
 			require.Equal(t, []string{"*." + liveCloud}, wildcard.DNSNames)
 			one := true
 			for i, n := range f.nodes[:2] {
-				secure, err := n.ServiceTLS()
-				require.NoError(t, err)
-				cert, err := secure.GetCertificate(&tls.ClientHelloInfo{ServerName: frontendName})
+				cert, err := n.TLSConfig().GetCertificate(&tls.ClientHelloInfo{ServerName: "auth." + liveCloud})
 				require.NoError(t, err, "node %d", i)
 				one = one && bytes.Equal(wildcard.Raw, cert.Certificate[0])
 			}
@@ -284,10 +285,10 @@ func listenForwarder(t *testing.T, addr string) *forwarder {
 }
 
 // to points the forwarder at a node's dns, over tcp.
-func (f *forwarder) to(t *testing.T, running *Running) {
+func (f *forwarder) to(t *testing.T, server *dnsService.Service) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	f.upstream = dnsOf(t, running)
+	f.upstream = dnsOf(t, server)
 }
 
 func (f *forwarder) ServeDNS(w dns.ResponseWriter, req *dns.Msg) {

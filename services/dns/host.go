@@ -87,7 +87,7 @@ func (s *Service) Start(ctx context.Context, h service.Host) error {
 		opts = append(opts, withGenerated(Generated{Zone: cfg.CloudFqdn, Hosts: views, Service: gateway.Descriptor.Name}))
 	}
 	if catalog, ok := service.Get[Catalog](h); ok && h.Cloud() != "" {
-		opts = append(opts, withServices(Services{Zone: cm.ServicesZone(h.Cloud()), Names: catalog.ServiceNames()}))
+		opts = append(opts, withServices(Services{Zone: service.Zone(h.Cloud()), Names: catalog.ServiceNames()}))
 	}
 
 	challenges, err := cm.ChallengesOn(ctx, h)
@@ -96,7 +96,7 @@ func (s *Service) Start(ctx context.Context, h service.Host) error {
 	}
 	if challenges != nil {
 		s.owned = append(s.owned, challenges)
-		opts = append(opts, withChallenges(challenges, cfg.CloudFqdn, cm.ServicesZone(h.Cloud())))
+		opts = append(opts, withChallenges(challenges, cfg.CloudFqdn, service.Zone(h.Cloud())))
 	}
 
 	if err := s.assemble(cfg.Config, opts...); err != nil {
@@ -109,6 +109,6 @@ func (s *Service) Start(ctx context.Context, h service.Host) error {
 	if hasWorker {
 		worker = beside
 	}
-	s.reportTo(h, advice, []string{cfg.CloudFqdn, cm.ServicesZone(h.Cloud())}, worker)
+	s.reportTo(h, advice, []string{cfg.CloudFqdn, service.Zone(h.Cloud())}, worker)
 	return nil
 }

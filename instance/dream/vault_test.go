@@ -11,7 +11,6 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/taubyte/tau/instance"
 	nodeDream "github.com/taubyte/tau/instance/dream"
 	keyringv1 "github.com/taubyte/tau/pkg/proto/gen/tau/keyring/v1"
 	"github.com/taubyte/tau/pkg/secrets"
@@ -21,7 +20,7 @@ import (
 
 // setSecret sets a project's secret through n's vault, once the vault can seal one:
 // the keyring makes its first ring a moment after a cloud starts.
-func setSecret(t *testing.T, n *instance.Instance, project, environment, name string, value []byte) {
+func setSecret(t *testing.T, n *nodeDream.Node, project, environment, name string, value []byte) {
 	t.Helper()
 	require.Eventually(t, func() bool {
 		return n.Vault().Set(t.Context(), project, environment, name, value) == nil

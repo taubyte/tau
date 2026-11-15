@@ -9,12 +9,11 @@ import (
 	"testing"
 	"time"
 
+	"github.com/taubyte/tau/instance/dream"
 	storageService "github.com/taubyte/tau/services/storage"
 
 	"github.com/miekg/dns"
 	"github.com/stretchr/testify/require"
-
-	"github.com/taubyte/tau/instance"
 )
 
 // The function arm of a zone end to end over UDP: a resolver named in a zone, found
@@ -37,7 +36,7 @@ func warrenWASM(t *testing.T) []byte {
 
 // asking asks this node's own server over UDP, which is the only interface a
 // real resolver has.
-func asking(t *testing.T, n *instance.Instance) func(string, uint16) *dns.Msg {
+func asking(t *testing.T, n *dream.Node) func(string, uint16) *dns.Msg {
 	t.Helper()
 
 	var at string

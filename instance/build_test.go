@@ -72,10 +72,10 @@ func TestTheServiceNamesArePLMAndBuilder(t *testing.T) {
 
 func TestANodeAdvertisesTheRolesItRuns(t *testing.T) {
 	mn := peertest.Net(t)
-	n, _, _ := makeNode(t, mn, Config{Services: []string{"stats", "auth", "builder"}})
+	n, _, _, nHas := makeNodeHas(t, mn, Config{Services: []string{"stats", "auth", "builder"}})
 	require.NoError(t, n.Start(t.Context()))
 
-	serving := reported(t, n, func(row stats.Node) bool { return slices.Contains(row.Serving, "builder") }).Serving
+	serving := reported(t, nHas.stats, n, func(row stats.Node) bool { return slices.Contains(row.Serving, "builder") }).Serving
 	require.Contains(t, serving, "auth")
 	require.NotContains(t, serving, "plm")
 
@@ -102,7 +102,7 @@ func TestBuildHoldsTheQueueAndNotAuthsStore(t *testing.T) {
 // stats service at all.
 func TestTheFinderFindsAPeerByWhatItServes(t *testing.T) {
 	mn := peertest.Net(t)
-	nodes := fleet(t,
+	nodes, _ := fleet(t,
 		mn, Config{Services: []string{"manifests"}},
 		Config{Services: []string{"keyring"}},
 	)
@@ -148,7 +148,7 @@ func TestABuilderWithADaemonThatIsNotOne(t *testing.T) {
 
 func TestAWorkerReadsBuildsRecordsOnItsOwnNode(t *testing.T) {
 	mn := peertest.Net(t)
-	nodes := fleet(t,
+	nodes, held := fleet(t,
 		mn, Config{Services: []string{"manifests", "stats", "plm"}},
 		Config{Services: []string{"worker", "stats"}},
 	)
@@ -158,18 +158,18 @@ func TestAWorkerReadsBuildsRecordsOnItsOwnNode(t *testing.T) {
 
 	// NOTHING HAS BUILT THIS, read from the records this node holds, with no plm node
 	// asked.
-	_, err := compute.PLMArtifacts().Artifact(t.Context(), "shop", "prod", "function", "checkout")
+	_, err := held[1].worker.PLMArtifacts().Artifact(t.Context(), "shop", "prod", "function", "checkout")
 	require.ErrorIs(t, err, worker.ErrNotBuilt)
 }
 
 func TestTheRegionANodeReadsIsTheOneItsConfigNames(t *testing.T) {
 	mn := peertest.Net(t)
 	ctx := t.Context()
-	n, _, _ := makeNode(t, mn, Config{Services: []string{"manifests"}, Region: "region-1"})
+	n, _, _, nHas := makeNodeHas(t, mn, Config{Services: []string{"manifests"}, Region: "region-1"})
 	require.NoError(t, n.Start(ctx))
 	require.Equal(t, "region-1", (&added{node: n}).Region(), "the region its services are told")
 
-	_, err := n.register.Local().Publish(ctx, manifests.Publication{Project: "shop", Environment: "prod", Revision: 1, Compiled: []byte("whole"),
+	_, err := nHas.manifests.Local().Publish(ctx, manifests.Publication{Project: "shop", Environment: "prod", Revision: 1, Compiled: []byte("whole"),
 		Views: []manifests.View{{Destination: "region-1", Compiled: []byte("region-1")}, {Destination: schema.DefaultRegion, Compiled: []byte("default")}}})
 	require.NoError(t, err)
 	views := manifests.ViewsOn(n.HostOf(""))
@@ -200,13 +200,13 @@ func TestADevelopmentCloudsBuilderIsConfigured(t *testing.T) {
 
 func TestANodeReadsItsOwnBuild(t *testing.T) {
 	mn := peertest.Net(t)
-	n, _, _ := makeNode(t, mn, Config{Services: []string{"stats", "plm", "worker"}})
+	n, _, _, nHas := makeNodeHas(t, mn, Config{Services: []string{"stats", "plm", "worker"}})
 	require.NoError(t, n.Start(t.Context()))
 	built, ok := jobsOf(n)
 	require.True(t, ok)
 	require.NoError(t, built.WaitForLeader(t.Context()))
 
-	_, err := n.PLMArtifacts().Artifact(t.Context(), "shop", "prod", "function", "QmNothing")
+	_, err := nHas.worker.PLMArtifacts().Artifact(t.Context(), "shop", "prod", "function", "QmNothing")
 	require.ErrorIs(t, err, worker.ErrNotBuilt)
 	require.NotEqual(t, connect.CodeNotFound, connect.CodeOf(err), "a site missing its artifact is broken, not unknown")
 	require.ErrorContains(t, err, "QmNothing")

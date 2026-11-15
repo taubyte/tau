@@ -4,15 +4,14 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/require"
+	"github.com/taubyte/tau/core/service"
 )
 
 // The cloud's own services are named under tau.<cloud> (D108): cm certifies each
 // name there on its own, beside the generated zone it certifies already.
 func TestTheServicesZoneIsCertifiedNameByName(t *testing.T) {
-	require.Equal(t, "tau.example.com", ServicesZone("Example.com."))
-	require.Empty(t, ServicesZone(""))
 
-	c := CertificateConfig{Zone: "g.example.io", Services: ServicesZone("Example.com"), Wildcard: true}
+	c := CertificateConfig{Zone: "g.example.io", Services: service.Zone("Example.com"), Wildcard: true}
 	for name, in := range map[string]bool{
 		"auth.tau.example.com": true,
 		"plm.tau.example.com":  true,

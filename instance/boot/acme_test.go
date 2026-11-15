@@ -98,9 +98,9 @@ func (p *pebble) roots(t *testing.T) *x509.CertPool {
 // dnsOf is the node's own dns listener over tcp, which is how pebble asks:
 // the node answers its generated names itself, as it does for a cloud whose
 // zone is delegated to its dns nodes.
-func dnsOf(t *testing.T, running *Running) string {
+func dnsOf(t *testing.T, server *dnsService.Service) string {
 	t.Helper()
-	for _, a := range running.DNSAddrs() {
+	for _, a := range server.Addrs() {
 		if tcp, ok := a.(*net.TCPAddr); ok {
 			return tcp.String()
 		}
@@ -141,7 +141,7 @@ func issuing(t *testing.T, ca *pebble, cloud, root string, cfg cm.CertificateCon
 	}
 	return admit(t, File{
 		Node: instance.Config{
-			Services:  []string{"manifests", "stats", "gateway", "dns", "keyring", "cm"},
+			Services:  []string{"manifests", "stats", "gateway", "dns", "keyring", "cm", "auth"},
 			CloudFqdn: cloud,
 			Sections:  map[string]any{"cm": cm.Config{Certificate: cfg}, "dns": dnsService.Config{Listen: "127.0.0.1:0"}},
 		},
@@ -158,11 +158,12 @@ func TestAGeneratedNameIsIssuedByACMEAndServedOverTLS(t *testing.T) {
 	compiled, hosts, name := fixtureWithHosts(t, cloud)
 	ca := startPebble(t)
 	f := issuing(t, ca, cloud, t.TempDir(), cm.CertificateConfig{Challenge: cm.ChallengeHTTP})
-	running, err := Start(t.Context(), f, dream.Shipped{}.Services())
+	handed := dream.Shipped{}.Hand()
+	running, err := Start(t.Context(), f, handed.All)
 	require.NoError(t, err)
-	ca.validate(t, running.Address(), dnsOf(t, running))
+	ca.validate(t, running.Address(), dnsOf(t, handed.DNS))
 
-	_, err = running.Manifests().Local().Publish(t.Context(), manifests.Publication{
+	_, err = handed.Manifests.Local().Publish(t.Context(), manifests.Publication{
 		Project: "shop", Environment: "prod", Revision: 1, Compiled: compiled, Hosts: hosts,
 	})
 	require.NoError(t, err)
@@ -180,7 +181,7 @@ func TestAGeneratedNameIsIssuedByACMEAndServedOverTLS(t *testing.T) {
 	// key sealed among cm's secrets, answers.
 	require.NoError(t, running.Close())
 	ca.server.Close()
-	again, err := Start(t.Context(), f, dream.Shipped{}.Services())
+	again, err := Start(t.Context(), f, dream.Shipped{}.Hand().All)
 	require.NoError(t, err)
 	defer again.Close()
 	res = handshake(t, again.SecureAddress(), name, ca.roots(t))
@@ -191,14 +192,15 @@ func TestTheZoneIsProvedByDNS01AndItsWildcardAnswersEveryService(t *testing.T) {
 	const cloud = "tau.example.io"
 	compiled, hosts, name := fixtureWithHosts(t, cloud)
 	ca := startPebble(t)
-	running, err := Start(t.Context(), issuing(t, ca, cloud, t.TempDir(), cm.CertificateConfig{Wildcard: true}), dream.Shipped{}.Services())
+	handed := dream.Shipped{}.Hand()
+	running, err := Start(t.Context(), issuing(t, ca, cloud, t.TempDir(), cm.CertificateConfig{Wildcard: true}), handed.All)
 	require.NoError(t, err)
 	defer running.Close()
 	// NO HTTP-01 PORT: pebble is pointed at a port nothing serves, so only
 	// DNS-01 can prove anything here.
-	ca.validate(t, "127.0.0.1:1", dnsOf(t, running))
+	ca.validate(t, "127.0.0.1:1", dnsOf(t, handed.DNS))
 
-	_, err = running.Manifests().Local().Publish(t.Context(), manifests.Publication{
+	_, err = handed.Manifests.Local().Publish(t.Context(), manifests.Publication{
 		Project: "shop", Environment: "prod", Revision: 1, Compiled: compiled, Hosts: hosts,
 	})
 	require.NoError(t, err)
@@ -207,10 +209,8 @@ func TestTheZoneIsProvedByDNS01AndItsWildcardAnswersEveryService(t *testing.T) {
 	res := handshake(t, running.SecureAddress(), name, ca.roots(t))
 	require.Equal(t, []string{name}, res.TLS.PeerCertificates[0].DNSNames)
 
-	// A SERVICE'S NAME is answered by the wildcard, on a listener taking the
-	// node's ServiceTLS — which is what the plm service's does.
-	secure, err := running.ServiceTLS()
-	require.NoError(t, err)
+	// A PUBLIC SERVICE'S NAME is answered by the wildcard, which it holds itself.
+	secure := running.TLSConfig()
 	require.NotNil(t, secure)
 	l, err := tls.Listen("tcp", "127.0.0.1:0", secure)
 	require.NoError(t, err)
@@ -218,7 +218,7 @@ func TestTheZoneIsProvedByDNS01AndItsWildcardAnswersEveryService(t *testing.T) {
 	server := &http.Server{Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {}), ReadHeaderTimeout: time.Minute}
 	go server.Serve(l)
 	defer server.Close()
-	for _, service := range []string{"build." + cloud, "dns." + cloud} {
+	for _, service := range []string{"auth." + cloud} {
 		res := handshake(t, l.Addr().String(), service, ca.roots(t))
 		require.Equal(t, []string{"*." + cloud}, res.TLS.PeerCertificates[0].DNSNames, service)
 	}

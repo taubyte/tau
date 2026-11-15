@@ -153,7 +153,7 @@ func copyFile(from, to string) error {
 // service with a container daemon to plm and run in, and one running the
 // public plm service. It answers where the CLI reaches it and the node that
 // serves.
-func cloud(t *testing.T, f *fake.Served, configure func(*instance.Config)) (at, *instance.Instance) {
+func cloud(t *testing.T, f *fake.Served, configure func(*instance.Config)) (at, *dream.Node) {
 	t.Helper()
 	var err error
 	forges, err = f.Registry(forge.Policy{AllowInsecureCallback: true})
@@ -496,7 +496,7 @@ type builtResource struct {
 // underTest is a cloud a developer is signed in to, at a forge it serves.
 type underTest struct {
 	f       *fake.Served
-	serving *instance.Instance
+	serving *dream.Node
 }
 
 // signedIn starts a forge and a cloud and signs in to it.
@@ -711,7 +711,7 @@ func logOf(t *testing.T, job string) string {
 }
 
 // answered asks the serving node what the internet would, until it answers.
-func answered(t *testing.T, n *instance.Instance, project string, p probe) {
+func answered(t *testing.T, n *dream.Node, project string, p probe) {
 	t.Helper()
 	budget := p.budget
 	if budget == 0 {
@@ -729,7 +729,7 @@ func answered(t *testing.T, n *instance.Instance, project string, p probe) {
 	}, budget, time.Second, "%+v never answered: %s", p, said{&last})
 }
 
-func ask(t *testing.T, n *instance.Instance, project string, p probe) (int, string, error) {
+func ask(t *testing.T, n *dream.Node, project string, p probe) (int, string, error) {
 	switch {
 	case p.host != "":
 		req := httptest.NewRequest(p.method, "http://"+p.host+p.path, strings.NewReader(p.body))
@@ -754,7 +754,7 @@ func ask(t *testing.T, n *instance.Instance, project string, p probe) (int, stri
 
 // lookup asks the node's own DNS server for name's A record over UDP, the one
 // interface a resolver has, and answers 200 and the address when it has one.
-func lookup(t *testing.T, n *instance.Instance, name string) (int, string, error) {
+func lookup(t *testing.T, n *dream.Node, name string) (int, string, error) {
 	var at string
 	for _, a := range n.DNSAddrs() {
 		if _, ok := a.(*net.UDPAddr); ok {

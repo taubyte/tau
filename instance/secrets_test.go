@@ -7,6 +7,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/taubyte/tau/p2p/peer/peertest"
+	"github.com/taubyte/tau/services/vault"
 	vaultService "github.com/taubyte/tau/services/vault"
 )
 
@@ -15,7 +16,7 @@ import (
 
 // setOnceARing sets a secret once the keyring has made its first ring: a vault seals
 // nothing before there is one to keep its key in.
-func setOnceARing(t *testing.T, v Vault, project, environment, name string, value []byte) {
+func setOnceARing(t *testing.T, v *vault.Client, project, environment, name string, value []byte) {
 	t.Helper()
 	require.Eventually(t, func() bool {
 		return v.Set(t.Context(), project, environment, name, value) == nil
@@ -26,7 +27,7 @@ func TestTheDevelopersHalfWritesWhereTheRequestPathReads(t *testing.T) {
 	mn := peertest.Net(t)
 	n, _, _ := makeNode(t, mn, Config{Services: []string{"manifests", "worker", "stats", "keyring", "vault"}})
 	require.NoError(t, n.Start(t.Context()))
-	v := n.Vault()
+	v := vaultOf(t, n)
 	setOnceARing(t, v, "shop", "prod", secretID, []byte("sk_live"))
 
 	names, err := v.List(t.Context(), "shop", "prod")
@@ -52,7 +53,7 @@ func TestTheDevelopersHalfWritesWhereTheRequestPathReads(t *testing.T) {
 
 func TestTheWriteHalfGoesToWhicheverNodeHoldsTheVault(t *testing.T) {
 	mn := peertest.Net(t)
-	nodes := fleet(t,
+	nodes, _ := fleet(t,
 		mn, Config{Services: []string{"manifests", "keyring", "vault", "stats"}},
 		Config{Services: []string{"worker", "stats"}},
 	)
@@ -60,21 +61,21 @@ func TestTheWriteHalfGoesToWhicheverNodeHoldsTheVault(t *testing.T) {
 
 	finds(t, frontend, vaultService.Protocol)
 
-	setOnceARing(t, frontend.Vault(), "shop", "prod", secretID, []byte("sk_live"))
+	setOnceARing(t, vaultOf(t, frontend), "shop", "prod", secretID, []byte("sk_live"))
 
 	// READ IT BACK ON THE NODE THAT HOLDS IT, not through the same stream that
 	// wrote it — that is what makes this a write to the vault rather than to a
 	// cache in front of one.
-	value, err := holder.Vault().Secret(t.Context(), "shop", "prod", secretID)
+	value, err := vaultOf(t, holder).Secret(t.Context(), "shop", "prod", secretID)
 	require.NoError(t, err)
 	require.Equal(t, "sk_live", value)
 
-	names, err := frontend.Vault().List(t.Context(), "shop", "prod")
+	names, err := vaultOf(t, frontend).List(t.Context(), "shop", "prod")
 	require.NoError(t, err)
 	require.Equal(t, []string{secretID}, names)
 
-	require.NoError(t, frontend.Vault().Delete(t.Context(), "shop", "prod", secretID))
-	names, err = holder.Vault().List(t.Context(), "shop", "prod")
+	require.NoError(t, vaultOf(t, frontend).Delete(t.Context(), "shop", "prod", secretID))
+	names, err = vaultOf(t, holder).List(t.Context(), "shop", "prod")
 	require.NoError(t, err)
 	require.Empty(t, names)
 }
@@ -87,7 +88,7 @@ func TestAWriteWithNoVaultAnywhereIsRefused(t *testing.T) {
 	// This node runs no vault and finds no node running one, so the
 	// vault has nothing to open — which is the shape a `Services` list that
 	// forgot the vault produces.
-	v := n.Vault()
+	v := vaultOf(t, n)
 
 	require.ErrorIs(t, v.Set(t.Context(), "shop", "prod", secretID, []byte("x")), vaultService.ErrNoVault)
 	require.ErrorIs(t, v.Delete(t.Context(), "shop", "prod", secretID), vaultService.ErrNoVault)

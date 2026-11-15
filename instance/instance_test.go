@@ -19,30 +19,31 @@ import (
 	"github.com/taubyte/tau/services/gateway"
 	"github.com/taubyte/tau/services/manifests"
 	"github.com/taubyte/tau/services/plm/jobs"
+	statsService "github.com/taubyte/tau/services/stats"
 )
 
 func TestANodeRunsWhatItWasToldTo(t *testing.T) {
 	mn := peertest.Net(t)
-	n, _, _ := makeNode(t, mn, Config{Services: []string{"manifests", "stats"}})
+	n, _, _, nHas := makeNodeHas(t, mn, Config{Services: []string{"manifests", "stats"}})
 
-	require.NotNil(t, n.Manifests())
-	require.NotNil(t, n.Stats())
-	require.Nil(t, n.Worker())
+	require.Contains(t, n.Services(), "manifests")
+	require.Contains(t, n.Services(), "stats")
+	require.Nil(t, nHas.worker.Worker())
 	require.Nil(t, n.Handler(), "it runs no gateway")
 	require.Equal(t, []string{"manifests", "stats"}, n.Services())
 }
 
 func TestAnEmptyServiceListIsEveryService(t *testing.T) {
 	mn := peertest.Net(t)
-	n, _, _ := makeNode(t, mn, Config{})
+	n, _, _, nHas := makeNodeHas(t, mn, Config{})
 
 	require.ElementsMatch(t, handed(shipped()).running(), n.Services(), "and every service tau ships but build")
-	require.NotNil(t, n.Manifests())
-	require.NotNil(t, n.Stats())
-	require.Nil(t, n.Worker(), "the worker and the gateway run once the node starts")
+	require.Contains(t, n.Services(), "manifests")
+	require.Contains(t, n.Services(), "stats")
+	require.Nil(t, nHas.worker.Worker(), "the worker and the gateway run once the node starts")
 	require.Nil(t, n.Handler())
 	require.NoError(t, n.Start(t.Context()))
-	require.NotNil(t, n.Worker())
+	require.NotNil(t, nHas.worker.Worker())
 	require.NotNil(t, n.Handler())
 }
 
@@ -106,10 +107,10 @@ func TestStartIsOnce(t *testing.T) {
 
 func TestANodeReportsWhatItRuns(t *testing.T) {
 	mn := peertest.Net(t)
-	n, _, _ := makeNode(t, mn, Config{Services: []string{"manifests", "worker", "stats"}})
+	n, _, _, nHas := makeNodeHas(t, mn, Config{Services: []string{"manifests", "worker", "stats"}})
 	require.NoError(t, n.Start(t.Context()))
 
-	snapshot := reported(t, n, func(stats.Node) bool { return true })
+	snapshot := reported(t, nHas.stats, n, func(stats.Node) bool { return true })
 	require.True(t, snapshot.Ready)
 	require.NotEmpty(t, snapshot.Addresses, "a node nothing can dial is not routable")
 
@@ -124,33 +125,33 @@ func TestANodeReportsWhatItRuns(t *testing.T) {
 
 func TestAWorkerAdvertisesWhatItHolds(t *testing.T) {
 	mn := peertest.Net(t)
-	n, _, _ := makeNode(t, mn, Config{})
+	n, _, _, nHas := makeNodeHas(t, mn, Config{})
 	require.NoError(t, n.Start(t.Context()))
 
 	// Publish and resolve through this node's own manifests, which loads the
 	// project into the worker's cache.
-	_, err := n.Manifests().Local().Publish(t.Context(), manifests.Publication{
+	_, err := nHas.manifests.Local().Publish(t.Context(), manifests.Publication{
 		Project: "shop", Environment: "prod", Revision: 1, Compiled: compiled(),
 	})
 	require.NoError(t, err)
 
-	_, err = n.Worker().Resolve(t.Context(), workerTarget())
+	_, err = nHas.worker.Worker().Resolve(t.Context(), workerTarget())
 	require.NoError(t, err)
 
-	reported(t, n, func(row stats.Node) bool { return slices.Contains(row.Serving, "worker"+"/shop/prod") })
+	reported(t, nHas.stats, n, func(row stats.Node) bool { return slices.Contains(row.Serving, "worker"+"/shop/prod") })
 }
 
 func TestALocalRegisterNeedsNoStream(t *testing.T) {
 	mn := peertest.Net(t)
-	n, _, _ := makeNode(t, mn, Config{Services: []string{"manifests", "worker", "stats"}})
+	n, _, _, nHas := makeNodeHas(t, mn, Config{Services: []string{"manifests", "worker", "stats"}})
 	require.NoError(t, n.Start(t.Context()))
 
-	_, err := n.Manifests().Local().Publish(t.Context(), manifests.Publication{
+	_, err := nHas.manifests.Local().Publish(t.Context(), manifests.Publication{
 		Project: "shop", Environment: "prod", Revision: 1, Compiled: compiled(),
 	})
 	require.NoError(t, err)
 
-	spec, err := n.Worker().Resolve(t.Context(), workerTarget())
+	spec, err := nHas.worker.Worker().Resolve(t.Context(), workerTarget())
 	require.NoError(t, err)
 	// A HOST CANNOT DIAL ITSELF, so a resolve that answers was read from manifests
 	// beside the worker, with no stream.
@@ -159,22 +160,23 @@ func TestALocalRegisterNeedsNoStream(t *testing.T) {
 
 func TestANodeWithNoRegisterSaysSo(t *testing.T) {
 	mn := peertest.Net(t)
-	n, _, _ := makeNode(t, mn, Config{Services: []string{"worker", "stats"}})
+	n, _, _, nHas := makeNodeHas(t, mn, Config{Services: []string{"worker", "stats"}})
 	require.NoError(t, n.Start(t.Context()))
 
-	_, err := n.Worker().Resolve(t.Context(), workerTarget())
+	_, err := nHas.worker.Worker().Resolve(t.Context(), workerTarget())
 	require.ErrorIs(t, err, service.ErrNoneRuns)
 	require.ErrorContains(t, err, "manifests")
 }
 
 func TestANodeThatFindsNoRegister(t *testing.T) {
 	mn := peertest.Net(t)
-	n, err := New(mockPeer(t, mn), rooted(t, Config{Services: []string{"worker"}}), shipped())
+	handed := ships()
+	n, err := New(mockPeer(t, mn), rooted(t, Config{Services: []string{"worker"}}), handed.all)
 	require.NoError(t, err)
 	t.Cleanup(func() { n.Close() })
 	require.NoError(t, n.Start(t.Context()))
 
-	_, err = n.Worker().Resolve(t.Context(), workerTarget())
+	_, err = handed.worker.Worker().Resolve(t.Context(), workerTarget())
 	require.ErrorIs(t, err, service.ErrNoneRuns)
 	require.Contains(t, err.Error(), string(manifests.Protocol))
 }
@@ -197,10 +199,10 @@ func TestTheGatewayIsServedByTheCaller(t *testing.T) {
 
 func TestAWholeRequestPathOnOneNode(t *testing.T) {
 	mn := peertest.Net(t)
-	n, _, _ := makeNode(t, mn, Config{})
+	n, _, _, nHas := makeNodeHas(t, mn, Config{})
 	require.NoError(t, n.Start(t.Context()))
 
-	_, err := n.Manifests().Local().Publish(t.Context(), manifests.Publication{
+	_, err := nHas.manifests.Local().Publish(t.Context(), manifests.Publication{
 		Project: "shop", Environment: "prod", Revision: 1,
 		Compiled: compiled(), Hosts: []string{"shop.example.com"},
 	})
@@ -226,18 +228,15 @@ func TestADatabaseThatWillNotOpen(t *testing.T) {
 	require.ErrorContains(t, n.Start(t.Context()), "disk is full")
 }
 
-func TestTheAccessorsAreTheServicesItRuns(t *testing.T) {
+func TestANodeServesHandshakesOnlyWithAFront(t *testing.T) {
 	mn := peertest.Net(t)
 	bare, _, _ := makeNode(t, mn, Config{Services: []string{"manifests"}})
-	require.Nil(t, bare.Database())
+	require.NotContains(t, bare.Services(), "database", "a service the node does not run is not reached")
 	require.Nil(t, bare.TLSConfig(), "no gateway, nothing to answer a handshake with")
-	_, _, ok := bare.QueueDepth("shop/prod/QmAnything")
-	require.False(t, ok, "a node with no sync backing knows no queue")
-	require.Same(t, bare.Messaging(), bare.PubSub())
 
 	full, _, _ := makeNode(t, mn, Config{Services: []string{"manifests", "stats", "keyring", "database", "gateway"}})
 	require.NoError(t, full.Start(t.Context()))
-	require.Same(t, full.database, full.Database())
+	require.Contains(t, full.Services(), "database")
 	tlsConfig := full.TLSConfig()
 	require.NotNil(t, tlsConfig)
 	require.NotNil(t, tlsConfig.GetCertificate)
@@ -266,12 +265,12 @@ func TestAGatewayServedOverTLSSaysSoInItsSection(t *testing.T) {
 
 // reported is this node's own row in its stats view once it satisfies ok:
 // what the rest of the fleet routes on, as it arrived.
-func reported(t *testing.T, n *Instance, ok func(stats.Node) bool) stats.Node {
+func reported(t *testing.T, view statsService.Service, n *Instance, ok func(stats.Node) bool) stats.Node {
 	t.Helper()
 	var row stats.Node
 	require.Eventually(t, func() bool {
 		var held bool
-		row, held = n.Stats().Get(n.Host().ID().String())
+		row, held = view.Get(n.Host().ID().String())
 		return held && ok(row)
 	}, 20*time.Second, 20*time.Millisecond)
 	return row

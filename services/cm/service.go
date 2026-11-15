@@ -134,7 +134,7 @@ func (s *server) keep(ctx context.Context, h service.Host, cfg hostConfig, mux *
 	}
 	whole := cfg.CM
 	whole.Certificate.Zone = cfg.CloudFqdn
-	whole.Certificate.Services = ServicesZone(h.Cloud())
+	whole.Certificate.Services = service.Zone(h.Cloud())
 	resolver, err := whole.resolver()
 	if err != nil {
 		return err

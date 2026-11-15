@@ -25,9 +25,7 @@ func TestACloudIssuingCertificatesNeedsItsZoneAndAWorkableConfig(t *testing.T) {
 	cfg := Config{Services: []string{"manifests", "stats", "keyring", "gateway", "dns", "cm"}, Sections: map[string]any{"cm": on}, CloudFqdn: "tau.example.io"}
 	n, _, _ := makeNode(t, mn, cfg)
 	require.NoError(t, n.Start(t.Context()))
-	secure, err := n.ServiceTLS()
-	require.NoError(t, err)
-	require.NotNil(t, secure, "a listener beside its services takes the cloud's certificates")
+	require.NotNil(t, n.TLSConfig(), "the node serves its gateway's names with the cloud's certificates")
 	require.NotNil(t, cm.On(&added{node: n}).Store(), "a cm node hosts the store")
 
 	on.Certificate.ACME.EAB.KeyID = "half"

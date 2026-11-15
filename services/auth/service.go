@@ -25,6 +25,7 @@ import (
 	"github.com/taubyte/tau/services/auth/orgs"
 	"github.com/taubyte/tau/services/auth/projects"
 	"github.com/taubyte/tau/services/auth/txn"
+	"github.com/taubyte/tau/services/cm"
 )
 
 var serviceLog = logging.Logger("tau.auth.service")
@@ -38,6 +39,9 @@ func (s *Service) logs() *logging.ZapEventLogger {
 
 type Service struct {
 	host host.Host
+
+	// named is the certificate its door answers its name with.
+	named *cm.Named
 
 	identity Identity
 
@@ -143,6 +147,7 @@ func (s *Service) Close() error {
 		if s.db != nil {
 			s.closeErr = errors.Join(s.closeErr, s.db.Close())
 		}
+		s.closeErr = errors.Join(s.closeErr, s.named.Close())
 	})
 	return s.closeErr
 }

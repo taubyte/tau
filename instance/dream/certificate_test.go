@@ -64,7 +64,9 @@ func TestEveryNodeEndsOnOneIssuanceOfAServiceName(t *testing.T) {
 			c.SetSection("cm", cfg)
 			switch index {
 			case 0, 1:
-				c.Services = append(nodeDream.Running(nodeDream.Shipped{}), "cm")
+				// PLM ON EVERY NODE, since a public service answers its own name: every
+				// node asks for the one name.
+				c.Services = append(nodeDream.Running(nodeDream.Shipped{}), "cm", "plm")
 			default:
 				c.Services = []string{"stats", "plm"}
 			}
@@ -73,7 +75,7 @@ func TestEveryNodeEndsOnOneIssuanceOfAServiceName(t *testing.T) {
 	require.NoError(t, err)
 	t.Cleanup(u.Close)
 
-	nodes := make([]*instance.Instance, 0, 3)
+	nodes := make([]*nodeDream.Node, 0, 3)
 	for _, pid := range u.Pids() {
 		nodes = append(nodes, nodeOf(t, u, pid))
 	}
@@ -93,11 +95,11 @@ func TestEveryNodeEndsOnOneIssuanceOfAServiceName(t *testing.T) {
 
 	name := "plm" + "." + cloud
 	for _, n := range nodes {
-		secure, err := n.ServiceTLS()
-		require.NoError(t, err)
+		secure := n.TLSConfig()
 		require.NotNil(t, secure)
 		var cert *tls.Certificate
 		require.Eventually(t, func() bool {
+			var err error
 			cert, err = secure.GetCertificate(&tls.ClientHelloInfo{ServerName: name})
 			if err != nil {
 				t.Logf("not yet: %v", err)
@@ -109,11 +111,7 @@ func TestEveryNodeEndsOnOneIssuanceOfAServiceName(t *testing.T) {
 	require.Eventually(t, func() bool {
 		var first []byte
 		for _, n := range nodes {
-			secure, err := n.ServiceTLS()
-			if err != nil {
-				return false
-			}
-			cert, err := secure.GetCertificate(&tls.ClientHelloInfo{ServerName: name})
+			cert, err := n.TLSConfig().GetCertificate(&tls.ClientHelloInfo{ServerName: name})
 			if err != nil {
 				return false
 			}

@@ -52,6 +52,11 @@ func (r instanceReport) Snapshot(context.Context) (Snapshot, error) {
 		if part, ok := running.Service.(Reports); ok {
 			part.Report(&snap)
 		}
+		// THE SERVICES THE NODE WAS CONFIGURED WITH, from the first report: a node
+		// is routed to for them as soon as it says anything.
+		if configured, ok := running.Service.(service.Configured); ok {
+			snap.Serving = append(snap.Serving, configured.Services()...)
+		}
 	}
 	slices.Sort(snap.Serving)
 	snap.Serving = slices.Compact(snap.Serving)

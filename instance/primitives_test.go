@@ -56,13 +56,13 @@ func handleOf(id string) invoke.Grant {
 
 // holdingSync is a node that runs the service, with the project published and the
 // group formed — the two things every send below rests on.
-func holdingSync(t *testing.T, mn *taupeer.Mocknet, cfg Config) *Instance {
+func holdingSync(t *testing.T, mn *taupeer.Mocknet, cfg Config) *composed {
 	t.Helper()
 
-	n, _, _ := makeNode(t, mn, cfg)
+	n, _, _, nHas := makeNodeHas(t, mn, cfg)
 	require.NoError(t, n.Start(t.Context()))
 
-	_, err := n.Manifests().Local().Publish(t.Context(), manifests.Publication{
+	_, err := nHas.manifests.Local().Publish(t.Context(), manifests.Publication{
 		Project: "shop", Environment: "prod", Revision: 1, Compiled: withPrimitives(),
 	})
 	require.NoError(t, err)
@@ -70,17 +70,17 @@ func holdingSync(t *testing.T, mn *taupeer.Mocknet, cfg Config) *Instance {
 	// THE GROUP FORMS OFF THE REQUEST PATH, so a test that called straight into
 	// it would be testing ErrForming. The mock is instant; waiting for it is
 	// what makes the assertions below deterministic rather than fast.
-	require.NoError(t, n.Primitives().WaitForLeader(t.Context()))
-	return n
+	require.NoError(t, nHas.primitives.WaitForLeader(t.Context()))
+	return &composed{Instance: n, has: nHas}
 }
 
 func TestANodeThatRunsPrimitivesOpensTheService(t *testing.T) {
 	mn := peertest.Net(t)
 	n := holdingSync(t, mn, Config{Services: []string{"manifests", "worker", "stats", "primitives"}})
-	require.NotNil(t, n.Primitives(), "the service list named it")
+	require.Contains(t, n.Services(), "primitives", "the service list named it")
 
 	other, _, _ := makeNode(t, mn, Config{Services: []string{"manifests", "stats"}})
-	require.Nil(t, other.Primitives(), "the service list did not")
+	require.NotContains(t, other.Services(), "primitives", "the service list did not")
 }
 
 func TestClosingANodeClosesThePrimitivesService(t *testing.T) {
@@ -90,7 +90,7 @@ func TestClosingANodeClosesThePrimitivesService(t *testing.T) {
 	require.NoError(t, n.Close())
 	require.NoError(t, n.Close(), "closing twice is not a second teardown")
 
-	err := n.Primitives().Local().Send(t.Context(), handleOf(primJobsID), "1", []byte("x"))
+	err := n.has.primitives.Local().Send(t.Context(), handleOf(primJobsID), "1", []byte("x"))
 	require.ErrorIs(t, err, primitivesService.ErrClosed)
 }
 
@@ -98,30 +98,30 @@ func TestTheDefaultShapeRunsPrimitives(t *testing.T) {
 	mn := peertest.Net(t)
 	n, _, _ := makeNode(t, mn, Config{})
 	require.Contains(t, n.Services(), "primitives")
-	require.NotNil(t, n.Primitives())
+	require.Contains(t, n.Services(), "primitives")
 }
 
 func TestAWorkerReachesAPrimitivesServiceOnAnotherNode(t *testing.T) {
 	mn := peertest.Net(t)
-	nodes := fleet(t,
+	nodes, held := fleet(t,
 		mn, Config{Services: []string{"manifests", "stats", "primitives"}},
 		Config{Services: []string{"worker", "stats"}},
 	)
-	holder, compute := nodes[0], nodes[1]
+	_, compute := nodes[0], nodes[1]
 
-	_, err := holder.Manifests().Local().Publish(t.Context(), manifests.Publication{
+	_, err := held[0].manifests.Local().Publish(t.Context(), manifests.Publication{
 		Project: "shop", Environment: "prod", Revision: 1, Compiled: withPrimitives(),
 	})
 	require.NoError(t, err)
-	require.NoError(t, holder.Primitives().WaitForLeader(t.Context()))
+	require.NoError(t, held[0].primitives.WaitForLeader(t.Context()))
 
 	finds(t, compute, primitivesService.Protocol)
 
 	jobs := handleOf(primJobsID)
-	require.NoError(t, holder.Primitives().Local().Send(t.Context(), jobs, "order-1", []byte("ship it")))
+	require.NoError(t, held[0].primitives.Local().Send(t.Context(), jobs, "order-1", []byte("ship it")))
 
 	require.Eventually(t, func() bool {
-		ready, _, ok := compute.QueueDepth(jobs.Handle)
+		ready, _, ok := held[1].worker.QueueDepth(jobs.Handle)
 		return ok && ready == 1
 	}, 10*time.Second, 50*time.Millisecond, "the worker never read the queue on the other node")
 }
@@ -130,12 +130,12 @@ func TestAWindowHandedToAnotherNodeReachesItsPrimitivesService(t *testing.T) {
 	mn := peertest.Net(t)
 	// THE HOLDER IS THE ONLY PRIMITIVES NODE, so it leads its group alone: a window
 	// it took would otherwise be forwarded to a leader that does run a clock.
-	nodes := fleet(t,
+	nodes, held := fleet(t,
 		mn, Config{Services: []string{"manifests", "worker", "stats"}},
 		Config{Services: []string{"stats", "primitives"}},
 	)
 	clock, holder := nodes[0], nodes[1]
-	require.NoError(t, holder.Primitives().WaitForLeader(t.Context()))
+	require.NoError(t, held[1].primitives.WaitForLeader(t.Context()))
 
 	// DIALLED DIRECTLY rather than through the clock's reach, because the
 	// reach's whole job is to decide WHO gets the window and this test is about

@@ -6,7 +6,6 @@ import (
 	"strings"
 
 	"github.com/taubyte/tau/core/service"
-	"github.com/taubyte/tau/services/cm"
 )
 
 // byHost is the node's HTTP: a request for <name>.tau.<cloud> goes to the public
@@ -15,12 +14,12 @@ import (
 type byHost struct{ node *Instance }
 
 func (b byHost) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	if h, ok := b.node.public(b.node.serviceNamed(r.Host)); ok {
-		h.ServeHTTP(w, r)
+	if p, ok := b.node.public(b.node.serviceNamed(r.Host)); ok {
+		p.Public().ServeHTTP(w, r)
 		return
 	}
-	if g := b.node.runningGateway(); g != nil {
-		g.Handler().ServeHTTP(w, r)
+	if f := b.node.front(); f != nil {
+		f.Handler().ServeHTTP(w, r)
 		return
 	}
 	http.NotFound(w, r)
@@ -31,7 +30,7 @@ func (n *Instance) serviceNamed(host string) string {
 	if h, _, err := net.SplitHostPort(host); err == nil {
 		host = h
 	}
-	zone := cm.ServicesZone(n.cfg.Cloud)
+	zone := service.Zone(n.cfg.Cloud)
 	host = strings.ToLower(strings.TrimSuffix(host, "."))
 	name, ok := strings.CutSuffix(host, "."+zone)
 	if zone == "" || !ok || name == "" || strings.Contains(name, ".") {
@@ -40,17 +39,16 @@ func (n *Instance) serviceNamed(host string) string {
 	return name
 }
 
-// public is the handler of the public service this node runs under name.
-func (n *Instance) public(name string) (http.Handler, bool) {
+// public is the public service this node runs under name, once it serves.
+func (n *Instance) public(name string) (service.Public, bool) {
 	if name == "" {
 		return nil, false
 	}
 	n.runningMu.Lock()
 	defer n.runningMu.Unlock()
 	for _, r := range n.running {
-		if p, ok := r.Service.(service.Public); ok && r.Name == name {
-			h := p.Public()
-			return h, h != nil
+		if p, ok := r.Service.(service.Public); ok && r.Name == name && p.Public() != nil {
+			return p, true
 		}
 	}
 	return nil, false

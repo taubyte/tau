@@ -24,7 +24,7 @@ import (
 
 // serving is a node that runs the whole chain and answers on an ephemeral port,
 // because :53 needs a privilege a test does not have.
-func serving(t *testing.T, mn *taupeer.Mocknet, compiled []byte, hosts ...string) *Instance {
+func serving(t *testing.T, mn *taupeer.Mocknet, compiled []byte, hosts ...string) *composed {
 	t.Helper()
 
 	cfg := Config{Services: []string{"manifests", "worker", "stats", "proxy", "dns"}}
@@ -37,7 +37,7 @@ func serving(t *testing.T, mn *taupeer.Mocknet, compiled []byte, hosts ...string
 		"dns":   dnsService.Config{NodeZone: "nodes.tau.example.io"},
 	}
 
-	n, _, _ := makeNode(t, mn, cfg)
+	n, _, _, handed := makeNodeHas(t, mn, cfg)
 	require.NoError(t, n.Start(t.Context()))
 
 	// THE HOSTS ARE WHAT TURNS A QUERY INTO A PROJECT. A deploy publishes
@@ -52,25 +52,25 @@ func serving(t *testing.T, mn *taupeer.Mocknet, compiled []byte, hosts ...string
 			hosts = append(hosts, h.Fqdn+"."+cfg.CloudFqdn)
 		}
 	}
-	_, err = n.Manifests().Local().Publish(t.Context(), manifests.Publication{
+	_, err = handed.manifests.Local().Publish(t.Context(), manifests.Publication{
 		Project: "shop", Environment: "prod", Revision: 1, Compiled: compiled, Hosts: hosts,
 	})
 	require.NoError(t, err)
 
 	// A deployment is only visible to what this node SERVES once the worker
 	// holds it, so it is touched here the way a first request would.
-	_, err = n.Worker().Resolve(t.Context(),
+	_, err = handed.worker.Worker().Resolve(t.Context(),
 		specs.Address{Project: "shop", Environment: "prod", Kind: "service", Name: "db"})
 	require.NoError(t, err)
 
-	return n
+	return &composed{Instance: n, has: handed}
 }
 
 // resolver asks this node's own server, over UDP.
-func resolver(t *testing.T, n *Instance) func(string, uint16) *dns.Msg {
+func resolver(t *testing.T, n *composed) func(string, uint16) *dns.Msg {
 	t.Helper()
 
-	addrs := n.DNSAddrs()
+	addrs := n.has.dns.Addrs()
 	require.NotEmpty(t, addrs, "the server bound nothing")
 
 	var at string
@@ -97,8 +97,8 @@ func TestAResolverLearnsTheProxysPortOverDns(t *testing.T) {
 	mn := peertest.Net(t)
 	n := serving(t, mn, withProxy(nil))
 
-	require.Eventually(t, func() bool { return len(proxyOf(t, n).Serving()) == 1 }, 5*time.Second, 20*time.Millisecond)
-	sock := proxyOf(t, n).Serving()[0]
+	require.Eventually(t, func() bool { return len(n.has.proxy.Serving()) == 1 }, 5*time.Second, 20*time.Millisecond)
+	sock := n.has.proxy.Serving()[0]
 
 	ask := resolver(t, n)
 
@@ -122,8 +122,8 @@ func TestTheProxysNameResolvesToTheNodeServingIt(t *testing.T) {
 	mn := peertest.Net(t)
 	n := serving(t, mn, withProxy(nil))
 
-	require.Eventually(t, func() bool { return len(proxyOf(t, n).Serving()) == 1 }, 5*time.Second, 20*time.Millisecond)
-	host := proxyOf(t, n).Serving()[0].Host
+	require.Eventually(t, func() bool { return len(n.has.proxy.Serving()) == 1 }, 5*time.Second, 20*time.Millisecond)
+	host := n.has.proxy.Serving()[0].Host
 
 	ask := resolver(t, n)
 	require.Eventually(t, func() bool {
@@ -142,17 +142,17 @@ func TestANameNothingServesIsServfail(t *testing.T) {
 
 func TestANodeNamingDnsRunsTheStatsItAnswersFrom(t *testing.T) {
 	mn := peertest.Net(t)
-	n, _, _ := makeNode(t, mn, Config{Services: []string{"manifests", "dns"}})
+	n, _, _, nHas := makeNodeHas(t, mn, Config{Services: []string{"manifests", "dns"}})
 	require.Contains(t, n.Services(), "stats")
 	require.NoError(t, n.Start(t.Context()))
-	require.Len(t, n.DNSAddrs(), 2)
+	require.Len(t, nHas.dns.Addrs(), 2)
 }
 
 func TestADnsNodeSaysWhereItBound(t *testing.T) {
 	mn := peertest.Net(t)
 	n := serving(t, mn, withProxy(nil))
 
-	addrs := n.DNSAddrs()
+	addrs := n.has.dns.Addrs()
 	require.Len(t, addrs, 2, "udp and tcp, always: a truncated answer is retried over tcp")
 
 	for _, a := range addrs {
@@ -166,10 +166,10 @@ func TestADnsNodeSaysWhereItBound(t *testing.T) {
 
 func TestTheReportCarriesAddressesAndNotMultiaddrs(t *testing.T) {
 	mn := peertest.Net(t)
-	n, h, _ := makeNode(t, mn, Config{Services: []string{"manifests", "stats"}})
+	n, h, _, nHas := makeNodeHas(t, mn, Config{Services: []string{"manifests", "stats"}})
 	require.NoError(t, n.Start(t.Context()))
 
-	snap := reported(t, n, func(stats.Node) bool { return true })
+	snap := reported(t, nHas.stats, n, func(stats.Node) bool { return true })
 	require.NotEmpty(t, snap.Addresses, "a node that reports nowhere is routed to nowhere")
 
 	for _, a := range snap.Addresses {

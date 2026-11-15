@@ -36,7 +36,7 @@ import (
 )
 
 // Node is the cloud's node running on a peer, for a test that has its id.
-func (u *Cloud) Node(peerID string) (*instance.Instance, bool) {
+func (u *Cloud) Node(peerID string) (*Node, bool) {
 	u.runningMu.Lock()
 	defer u.runningMu.Unlock()
 	n, ok := u.running[peerID]
@@ -45,11 +45,11 @@ func (u *Cloud) Node(peerID string) (*instance.Instance, bool) {
 
 // ran records n as the node on peerID, and d what dream serves of it, until closing
 // it forgets both and closes d.
-func (u *Cloud) ran(peerID string, n *instance.Instance, d *doors) io.Closer {
+func (u *Cloud) ran(peerID string, n *Node, d *doors) io.Closer {
 	u.runningMu.Lock()
 	defer u.runningMu.Unlock()
 	if u.running == nil {
-		u.running, u.doors = map[string]*instance.Instance{}, map[string]*doors{}
+		u.running, u.doors = map[string]*Node{}, map[string]*doors{}
 	}
 	u.running[peerID], u.doors[peerID] = n, d
 	return forgotten{u: u, id: peerID}
@@ -172,7 +172,7 @@ type Cloud struct {
 	// running is the node on each peer, by peer id, and doors what dream serves of
 	// its public services.
 	runningMu sync.Mutex
-	running   map[string]*instance.Instance
+	running   map[string]*Node
 	doors     map[string]*doors
 }
 
@@ -310,11 +310,13 @@ func create(u *Cloud, m *mesh.Mesh, p peer.Node, cfg Config, index int, first ge
 	if shipping == nil {
 		shipping = Shipped{}
 	}
-	n, err := instance.New(p, nodeConfig, shipping.Services(), cfg.Options...)
+	handed := shipping.Hand()
+	made, err := instance.New(p, nodeConfig, handed.All, cfg.Options...)
 	if err != nil {
 		os.RemoveAll(root)
 		return err
 	}
+	n := &Node{Instance: made, handed: handed}
 	// THE REGION'S SETTINGS, WHEN GIVEN, ARE CM'S MOCKED VERSION: the node serves cm's
 	// protocol with it before any cm it runs, so every service here reads it.
 	if cfg.Settings != nil {
@@ -325,7 +327,7 @@ func create(u *Cloud, m *mesh.Mesh, p peer.Node, cfg Config, index int, first ge
 		os.RemoveAll(root)
 		return err
 	}
-	d, err := serveDoors(n)
+	d, err := serveDoors(n.Instance)
 	if err != nil {
 		n.Close()
 		os.RemoveAll(root)
@@ -338,7 +340,7 @@ func create(u *Cloud, m *mesh.Mesh, p peer.Node, cfg Config, index int, first ge
 
 type closer struct {
 	forget io.Closer
-	node   *instance.Instance
+	node   *Node
 	root   string
 }
 

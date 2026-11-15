@@ -341,6 +341,14 @@ func makeNode(t *testing.T, mn *peer.Mocknet, cfg Config, extra ...Option) (*Ins
 	return makeNodeOf(t, mn, cfg, shipped(), extra...)
 }
 
+// makeNodeHas is makeNode, and what it was handed.
+func makeNodeHas(t *testing.T, mn *peer.Mocknet, cfg Config, extra ...Option) (*Instance, host.Host, *memFactory, *has) {
+	t.Helper()
+	handed := ships()
+	n, h, factory := makeNodeOf(t, mn, cfg, handed.all, extra...)
+	return n, h, factory, handed
+}
+
 // makeNodeOf is makeNode, handed services.
 func makeNodeOf(t *testing.T, mn *peer.Mocknet, cfg Config, services []service.Service, extra ...Option) (*Instance, host.Host, *memFactory) {
 	t.Helper()

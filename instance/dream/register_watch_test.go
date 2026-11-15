@@ -33,8 +33,8 @@ func TestAGatewayElsewhereFollowsANameAsItMoves(t *testing.T) {
 	require.NoError(t, err)
 	t.Cleanup(u.Close)
 
-	var registers []*instance.Instance
-	var edge *instance.Instance
+	var registers []*nodeDream.Node
+	var edge *nodeDream.Node
 	for _, id := range u.Pids() {
 		n := nodeOf(t, u, id)
 		if n.Manifests() == nil {

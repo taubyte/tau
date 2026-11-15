@@ -134,7 +134,8 @@ func TestAnAddedServiceTheConfigDoesNotNameDoesNotStart(t *testing.T) {
 func TestAServiceIsGivenItsInstance(t *testing.T) {
 	mn := peertest.Net(t)
 	r := &recording{}
-	n, h, _ := makeNodeOf(t, mn, Config{Services: []string{"stats", addedName}}, shipped(r.service()))
+	handed := ships(r.service())
+	n, h, _ := makeNodeOf(t, mn, Config{Services: []string{"stats", addedName}}, handed.all)
 	require.NoError(t, n.Start(t.Context()))
 	host := r.host
 	require.NotNil(t, host)
@@ -154,7 +155,7 @@ func TestAServiceIsGivenItsInstance(t *testing.T) {
 
 	// It is reported as running, and its node answers who serves a protocol: itself
 	// once a service here serves it.
-	require.Contains(t, reported(t, n, func(row stats.Node) bool { return slices.Contains(row.Serving, addedName) }).Serving, addedName)
+	require.Contains(t, reported(t, handed.stats, n, func(row stats.Node) bool { return slices.Contains(row.Serving, addedName) }).Serving, addedName)
 	require.Empty(t, host.Find("/tau/added/v2").Known())
 	host.Serve("/tau/added/v2", started{})
 	require.Equal(t, []libp2ppeer.ID{h.ID()}, host.Find("/tau/added/v2").Known())

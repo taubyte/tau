@@ -1,6 +1,7 @@
 package auth
 
 import (
+	"crypto/tls"
 	"net/http"
 	"net/url"
 	"slices"
@@ -27,6 +28,11 @@ const doorHeaders = "Authorization, Content-Type, Connect-Protocol-Version, Conn
 
 // Public is what auth serves a client over HTTP, built at Start.
 func (s *Service) Public() http.Handler { return s.door }
+
+// Certificate is what a handshake for auth.tau.<cloud> is answered with.
+func (s *Service) Certificate(hello *tls.ClientHelloInfo) (*tls.Certificate, error) {
+	return s.named.Certificate(hello)
+}
 
 // public builds the door.
 func (s *Service) public() http.Handler {

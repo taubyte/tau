@@ -20,14 +20,6 @@ import (
 // Host is what an instance gives each service it runs; see core/service.
 type Host = service.Host
 
-// Vault is the vault's project secrets, from whichever node runs it.
-type Vault interface {
-	Secret(ctx context.Context, project, environment, secretID string) (string, error)
-	Set(ctx context.Context, project, environment, name string, value []byte) error
-	Delete(ctx context.Context, project, environment, name string) error
-	List(ctx context.Context, project, environment string) ([]string, error)
-}
-
 // named is one service this instance runs, under the name the config gave it.
 type named struct {
 	name    string

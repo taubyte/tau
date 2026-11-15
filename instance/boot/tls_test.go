@@ -105,13 +105,14 @@ func TestTheNodeTerminatesAGeneratedNameWithTheCloudsWildcard(t *testing.T) {
 		HTTP:   "127.0.0.1:0",
 		HTTPS:  "127.0.0.1:0",
 	})
-	running, err := Start(t.Context(), f, dream.Shipped{}.Services())
+	handed := dream.Shipped{}.Hand()
+	running, err := Start(t.Context(), f, handed.All)
 	require.NoError(t, err)
 	defer running.Close()
 	require.NotEmpty(t, running.Address(), "the clear listener is still bound")
 	require.NotEmpty(t, running.SecureAddress())
 
-	_, err = running.Manifests().Local().Publish(t.Context(), manifests.Publication{
+	_, err = handed.Manifests.Local().Publish(t.Context(), manifests.Publication{
 		Project: "shop", Environment: "prod", Revision: 1, Compiled: compiled, Hosts: hosts,
 	})
 	require.NoError(t, err)
@@ -149,7 +150,7 @@ func TestAnHTTPSAddressAlreadyTakenIsAnError(t *testing.T) {
 		Root:   t.TempDir(),
 		Listen: []string{"/ip4/127.0.0.1/tcp/0"},
 		HTTPS:  "127.0.0.1:0",
-	}), dream.Shipped{}.Services())
+	}), dream.Shipped{}.Hand().All)
 	require.NoError(t, err)
 	defer first.Close()
 	require.Empty(t, first.Address(), "no clear listener was asked for")
@@ -159,7 +160,7 @@ func TestAnHTTPSAddressAlreadyTakenIsAnError(t *testing.T) {
 		Root:   t.TempDir(),
 		Listen: []string{"/ip4/127.0.0.1/tcp/0"},
 		HTTPS:  first.SecureAddress(),
-	}), dream.Shipped{}.Services())
+	}), dream.Shipped{}.Hand().All)
 	require.ErrorContains(t, err, "listening on")
 }
 

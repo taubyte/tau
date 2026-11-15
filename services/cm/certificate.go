@@ -158,15 +158,6 @@ func (c CertificateConfig) normalised() (CertificateConfig, error) {
 	return c, nil
 }
 
-// ServicesZone is tau.<cloud>, the zone the cloud's own services are named under
-// (D108); empty for a node that names no cloud.
-func ServicesZone(cloud string) string {
-	if cloud = normal(cloud); cloud == "" {
-		return ""
-	}
-	return "tau." + cloud
-}
-
 // normal spells a name the way every key and order does.
 func normal(name string) string {
 	return strings.ToLower(strings.TrimSuffix(strings.TrimSpace(name), "."))

@@ -10,7 +10,6 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/taubyte/tau/instance"
 	nodeDream "github.com/taubyte/tau/instance/dream"
 	"github.com/taubyte/tau/services/manifests"
 )
@@ -83,7 +82,7 @@ func TestAGatewayNodeReachesAWorkerNode(t *testing.T) {
 	require.Equal(t, "/", w.Header().Get("x-path"), "the handler built, answering")
 }
 
-func nodeOf(t testing.TB, u *nodeDream.Cloud, peerID string) *instance.Instance {
+func nodeOf(t testing.TB, u *nodeDream.Cloud, peerID string) *nodeDream.Node {
 	t.Helper()
 	n, ok := u.Node(peerID)
 	require.True(t, ok, "no node on %s", peerID)

@@ -20,40 +20,58 @@ import (
 	"github.com/taubyte/tau/services/worker"
 )
 
-// Shipping is the services each node of a dream is handed, new for every node.
+// Handed is what dream hands one node: every service, in the order the node starts
+// them, and the ones a test reaches, held as they were built.
+type Handed struct {
+	All []service.Service
+
+	Manifests  manifests.Service
+	Stats      stats.Service
+	Database   database.Service
+	Primitives primitives.Service
+	Worker     *worker.Service
+	DNS        *dns.Service
+}
+
+// Shipping is what each node of a dream is handed, new for every node.
 type Shipping interface {
-	Services() []service.Service
+	Hand() *Handed
 }
 
 // Shipped is every service tau ships, in the order a node starts them, as taud
 // composes a node: what a dream runs unless told otherwise.
 type Shipped struct{}
 
-func (Shipped) Services() []service.Service {
-	return []service.Service{
+func (Shipped) Hand() *Handed {
+	h := &Handed{
+		Manifests: manifests.New(), Stats: stats.New(), Database: database.New(),
+		Primitives: primitives.New(), Worker: worker.New(), DNS: dns.New(),
+	}
+	h.All = []service.Service{
 		keyring.New(),
 		cm.New(),
-		stats.New(),
-		manifests.New(),
+		h.Stats,
+		h.Manifests,
 		placement.New(),
 		vault.New(),
 		auth.New(),
-		primitives.New(),
-		database.New(),
+		h.Primitives,
+		h.Database,
 		storage.New(),
 		builder.New(),
-		worker.New(),
+		h.Worker,
 		gateway.New(),
 		proxy.New(),
-		dns.New(),
+		h.DNS,
 		plm.New(),
 	}
+	return h
 }
 
 // Running is the names a node of shipping runs when its list names none.
 func Running(shipping Shipping) []string {
 	var out []string
-	for _, s := range shipping.Services() {
+	for _, s := range shipping.Hand().All {
 		if !s.Descriptor().OnlyNamed {
 			out = append(out, s.Descriptor().Name)
 		}
@@ -64,7 +82,7 @@ func Running(shipping Shipping) []string {
 // Names is every service shipping hands a node, the ones run only when named too.
 func Names(shipping Shipping) []string {
 	var out []string
-	for _, s := range shipping.Services() {
+	for _, s := range shipping.Hand().All {
 		out = append(out, s.Descriptor().Name)
 	}
 	return out

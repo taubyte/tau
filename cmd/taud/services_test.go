@@ -19,7 +19,7 @@ func described(services []service.Service) []service.Descriptor {
 
 // A dream runs the node taud runs: the same services, in the same order.
 func TestADreamShipsWhatTaudShips(t *testing.T) {
-	require.Equal(t, described(shipped()), described((dream.Shipped{}).Services()))
+	require.Equal(t, described(shipped()), described((dream.Shipped{}).Hand().All))
 }
 
 // Every service but plm runs when a file names none; plm listens where its config

@@ -2,6 +2,7 @@ package plm
 
 import (
 	"context"
+	"crypto/tls"
 	"errors"
 	"fmt"
 	"io"
@@ -58,6 +59,9 @@ type server struct {
 	*ingress.Service
 	control jobs.Service
 	also    []io.Closer
+
+	// named is the certificate its routes answer plm.tau.<cloud> with.
+	named *cm.Named
 }
 
 var _ Service = (*server)(nil)
@@ -90,6 +94,10 @@ func (f *server) Start(ctx context.Context, h service.Host) error {
 	if err != nil {
 		return err
 	}
+	if f.named, err = cm.NamedOn(h); err != nil {
+		return fmt.Errorf("plm: %w", err)
+	}
+	f.also = append(f.also, f.named)
 	svc, err := ingress.New(cfg.Config, options...)
 	if err != nil {
 		return err
@@ -210,6 +218,11 @@ func (f *server) WaitForLeader(ctx context.Context) error {
 }
 
 func (f *server) Local() jobs.Local { return f.control.Local() }
+
+// Certificate is what a handshake for plm.tau.<cloud> is answered with.
+func (f *server) Certificate(hello *tls.ClientHelloInfo) (*tls.Certificate, error) {
+	return f.named.Certificate(hello)
+}
 
 // Public is plm's routes, which the node's HTTP serves at plm.tau.<cloud>; nil
 // before Start.

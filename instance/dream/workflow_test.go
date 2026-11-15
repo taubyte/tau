@@ -11,7 +11,6 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/taubyte/tau/instance"
 	nodeDream "github.com/taubyte/tau/instance/dream"
 	"github.com/taubyte/tau/pkg/invoke"
 	"github.com/taubyte/tau/pkg/specs"
@@ -112,7 +111,7 @@ func TestAWorkflowRunsEndToEnd(t *testing.T) {
 // handleOf is the handle a workflow's produced queue opens under, resolved through
 // the read path (queues live at `workflow/<id>/queue/<name>`). It fails the test
 // rather than assembling a handle, which would name nothing and read as empty.
-func handleOf(t *testing.T, n *instance.Instance, project, step string) string {
+func handleOf(t *testing.T, n *nodeDream.Node, project, step string) string {
 	t.Helper()
 
 	spec, err := n.Worker().Resolve(t.Context(), specs.Address{
@@ -133,7 +132,7 @@ func handleOf(t *testing.T, n *instance.Instance, project, step string) string {
 // deadLetterOf is where a run stops when a step gives up. It has NO consumer by
 // design, so it is named by the step that routes into it rather than resolved
 // as a driver of its own.
-func deadLetterOf(t *testing.T, n *instance.Instance, project string) string {
+func deadLetterOf(t *testing.T, n *nodeDream.Node, project string) string {
 	t.Helper()
 
 	spec, err := n.Worker().Resolve(t.Context(), specs.Address{

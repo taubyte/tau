@@ -97,13 +97,13 @@ func TestAFileThatIsNotOne(t *testing.T) {
 }
 
 func TestKeysAreBase64(t *testing.T) {
-	_, err := Start(t.Context(), File{Open: true, PrivateKey: "not base64!"}, dream.Shipped{}.Services())
+	_, err := Start(t.Context(), File{Open: true, PrivateKey: "not base64!"}, dream.Shipped{}.Hand().All)
 	require.Error(t, err)
 	require.Contains(t, err.Error(), "privatekey")
 }
 
 func TestStartRefusesAnOpenNetworkItWasNotToldAbout(t *testing.T) {
-	_, err := Start(t.Context(), File{Root: t.TempDir()}, dream.Shipped{}.Services())
+	_, err := Start(t.Context(), File{Root: t.TempDir()}, dream.Shipped{}.Hand().All)
 	require.ErrorIs(t, err, ErrNoCertificate)
 }
 
@@ -135,19 +135,20 @@ func TestANodeStartsAndServes(t *testing.T) {
 		HTTP:   "127.0.0.1:0",
 	})
 
-	running, err := Start(t.Context(), f, dream.Shipped{}.Services())
+	handed := dream.Shipped{}.Hand()
+	running, err := Start(t.Context(), f, handed.All)
 	require.NoError(t, err)
 	defer running.Close()
 
-	require.NotNil(t, running.Manifests())
-	require.NotNil(t, running.Stats())
+	require.NotNil(t, handed.Manifests)
+	require.NotNil(t, handed.Stats)
 	require.NotNil(t, running.Handler())
 
 	// It reports itself, which is what the rest of the fleet routes on.
 	var self stats.Node
 	require.Eventually(t, func() bool {
 		var ok bool
-		self, ok = running.Stats().Get(running.Host().ID().String())
+		self, ok = handed.Stats.Get(running.Host().ID().String())
 		return ok
 	}, 10*time.Second, 20*time.Millisecond)
 	require.True(t, self.Ready)
@@ -167,7 +168,7 @@ func TestANodeWithNoGatewayBindsNothing(t *testing.T) {
 		HTTPS:  "127.0.0.1:0",
 	})
 
-	running, err := Start(t.Context(), f, dream.Shipped{}.Services())
+	running, err := Start(t.Context(), f, dream.Shipped{}.Hand().All)
 	require.NoError(t, err)
 	defer running.Close()
 
@@ -187,7 +188,7 @@ func TestAnAddressAlreadyTaken(t *testing.T) {
 		Root:   t.TempDir(),
 		Listen: []string{"/ip4/127.0.0.1/tcp/0"},
 		HTTP:   held.Addr().String(),
-	}), dream.Shipped{}.Services())
+	}), dream.Shipped{}.Hand().All)
 	require.Error(t, err)
 	require.Contains(t, err.Error(), "listening on")
 }
@@ -208,7 +209,7 @@ func TestANodeThatCannotBeBuiltClosesWhatWasOpened(t *testing.T) {
 		Listen: []string{"/ip4/127.0.0.1/tcp/0"},
 	})
 
-	_, err := Start(t.Context(), f, dream.Shipped{}.Services())
+	_, err := Start(t.Context(), f, dream.Shipped{}.Hand().All)
 	require.Error(t, err)
 	require.Contains(t, err.Error(), "not-a-service")
 
@@ -216,7 +217,7 @@ func TestANodeThatCannotBeBuiltClosesWhatWasOpened(t *testing.T) {
 	// having been closed: a second attempt on the same root would fail on a
 	// locked datastore if the first had held it.
 	f.Node = instance.Config{Services: []string{"manifests"}}
-	running, err := Start(t.Context(), f, dream.Shipped{}.Services())
+	running, err := Start(t.Context(), f, dream.Shipped{}.Hand().All)
 	require.NoError(t, err)
 	require.NoError(t, running.Close())
 }
@@ -226,7 +227,7 @@ func TestANodeWithBootstrapPeersDialsThem(t *testing.T) {
 		Node:   instance.Config{Services: []string{"manifests", "stats"}},
 		Root:   t.TempDir(),
 		Listen: []string{"/ip4/127.0.0.1/tcp/0"},
-	}), dream.Shipped{}.Services())
+	}), dream.Shipped{}.Hand().All)
 	require.NoError(t, err)
 	defer first.Close()
 
@@ -239,7 +240,7 @@ func TestANodeWithBootstrapPeersDialsThem(t *testing.T) {
 		Root:      t.TempDir(),
 		Listen:    []string{"/ip4/127.0.0.1/tcp/0"},
 		Bootstrap: []string{bootstrap},
-	}), dream.Shipped{}.Services())
+	}), dream.Shipped{}.Hand().All)
 	require.NoError(t, err)
 	defer second.Close()
 
@@ -252,7 +253,7 @@ func TestAServingNodeSaysWhereItIsBound(t *testing.T) {
 		Root:   t.TempDir(),
 		Listen: []string{"/ip4/127.0.0.1/tcp/0"},
 		HTTP:   "127.0.0.1:0",
-	}), dream.Shipped{}.Services())
+	}), dream.Shipped{}.Hand().All)
 	require.NoError(t, err)
 	defer running.Close()
 
@@ -281,14 +282,14 @@ func TestAConfiguredIdentityIsTheOneUsed(t *testing.T) {
 		PrivateKey: encoded,
 	})
 
-	first, err := Start(t.Context(), f, dream.Shipped{}.Services())
+	first, err := Start(t.Context(), f, dream.Shipped{}.Hand().All)
 	require.NoError(t, err)
 	id := first.Host().ID()
 	require.NoError(t, first.Close())
 
 	// THE SAME KEY IS THE SAME PEER, which is the whole reason to write one down.
 	f.Root = t.TempDir()
-	second, err := Start(t.Context(), f, dream.Shipped{}.Services())
+	second, err := Start(t.Context(), f, dream.Shipped{}.Hand().All)
 	require.NoError(t, err)
 	defer second.Close()
 	require.Equal(t, id, second.Host().ID())

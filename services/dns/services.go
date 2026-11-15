@@ -21,7 +21,7 @@ import (
 // Services is the zone the cloud's services are named under and the services that
 // may be.
 type Services struct {
-	// Zone is tau.<cloud> (cm.ServicesZone).
+	// Zone is tau.<cloud> (service.Zone).
 	Zone string
 
 	// Names are the services this cloud knows how to run. A name outside them

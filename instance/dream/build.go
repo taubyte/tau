@@ -15,7 +15,6 @@ import (
 	"github.com/go-git/go-git/v5/plumbing/object"
 
 	"github.com/taubyte/tau/core/service"
-	"github.com/taubyte/tau/instance"
 	"github.com/taubyte/tau/pkg/git/repokey"
 	plmv1 "github.com/taubyte/tau/pkg/proto/gen/tau/plm/v1"
 	"github.com/taubyte/tau/pkg/specs"
@@ -220,10 +219,10 @@ func (u *Cloud) recipes(repository, branch, dir string) (map[string]map[string]s
 }
 
 // nodes is the cloud's nodes, in the order they started.
-func (u *Cloud) nodes() []*instance.Instance {
+func (u *Cloud) nodes() []*Node {
 	u.runningMu.Lock()
 	defer u.runningMu.Unlock()
-	out := make([]*instance.Instance, 0, len(u.pids))
+	out := make([]*Node, 0, len(u.pids))
 	for _, pid := range u.pids {
 		if n, ok := u.running[pid]; ok {
 			out = append(out, n)

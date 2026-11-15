@@ -24,7 +24,6 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/taubyte/tau/instance"
 	nodeDream "github.com/taubyte/tau/instance/dream"
 	"github.com/taubyte/tau/pkg/git/repokey"
 	"github.com/taubyte/tau/pkg/invoke"
@@ -167,7 +166,7 @@ func (l *lastSaid) String() string { return *l.at }
 
 // running is a cloud holding one project, and a way to ask it something.
 type running struct {
-	node *instance.Instance
+	node *nodeDream.Node
 	host string
 	// project is its project.yaml's id, which is manifests'.
 	project string
@@ -846,7 +845,7 @@ func deployFleetServing(t *testing.T, copies int, services []string, wasm []byte
 	pids := u.Pids()
 	require.Len(t, pids, copies)
 
-	nodes := make([]*instance.Instance, 0, copies)
+	nodes := make([]*nodeDream.Node, 0, copies)
 	for _, id := range pids {
 		nodes = append(nodes, nodeOf(t, u, id))
 	}
