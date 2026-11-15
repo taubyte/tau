@@ -59,6 +59,13 @@ func TestABrowserAttachesAndAGuestReachesIt(t *testing.T) {
 		}
 	}()
 
+	// THE PUBLISHING NODE READS THE PROJECT TOO, and under load it can reach that
+	// node after the edge, which is all deployFleet waited for.
+	require.Eventually(t, func() bool {
+		res := publishing.askCarrying(t, http.MethodPost, "/broadcast/live/", "")
+		return !strings.Contains(res.Body.String(), "no site answers")
+	}, 60*time.Second, 500*time.Millisecond, "the project never reached the publishing node")
+
 	// A gossipsub mesh needs both ends joined, so the publish is retried; 60s is a
 	// report bound, not a raft budget. The publish goes through the gateway too: one
 	// name carries `/broadcast` to the function and attaches everything else to the
