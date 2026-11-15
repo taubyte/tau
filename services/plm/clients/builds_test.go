@@ -12,7 +12,7 @@ import (
 
 	"github.com/taubyte/tau/p2p/discovery"
 	plmv1 "github.com/taubyte/tau/pkg/proto/gen/tau/plm/v1"
-	"github.com/taubyte/tau/services/plm"
+	"github.com/taubyte/tau/services/plm/descriptor"
 	"github.com/taubyte/tau/services/plm/ingress"
 )
 
@@ -28,7 +28,7 @@ func newBuilds(t *testing.T, nodes ...*fakeBuild) *BuildClient {
 		peers = append(peers, serveBuild(t, mn, b).ID())
 	}
 
-	p, err := NewPool(caller, discovery.Static(peers...), plm.Protocol, 8)
+	p, err := NewPool(caller, discovery.Static(peers...), descriptor.Protocol, 8)
 	require.NoError(t, err)
 	t.Cleanup(p.Close)
 
@@ -300,7 +300,7 @@ func TestFollowWalksToTheWriterAndResumes(t *testing.T) {
 	writer := &fakeBuild{follow: lines("cloning\ncompiling\n")}
 	whole := serveBuild(t, mn, writer)
 
-	p, err := NewPool(caller, discovery.Static(partial.ID(), whole.ID()), plm.Protocol, 4)
+	p, err := NewPool(caller, discovery.Static(partial.ID(), whole.ID()), descriptor.Protocol, 4)
 	require.NoError(t, err)
 	t.Cleanup(p.Close)
 
@@ -426,7 +426,7 @@ func TestSnapshotWalksToTheWriterAndResumes(t *testing.T) {
 	writer := &fakeBuild{snapshot: lines("cloning\ncompiling\n")}
 	whole := serveBuild(t, mn, writer)
 
-	p, err := NewPool(caller, discovery.Static(partial.ID(), whole.ID()), plm.Protocol, 4)
+	p, err := NewPool(caller, discovery.Static(partial.ID(), whole.ID()), descriptor.Protocol, 4)
 	require.NoError(t, err)
 	t.Cleanup(p.Close)
 

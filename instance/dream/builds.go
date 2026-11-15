@@ -17,8 +17,8 @@ import (
 	plmv1 "github.com/taubyte/tau/pkg/proto/gen/tau/plm/v1"
 	schema "github.com/taubyte/tau/pkg/tcc/taubyte/v2/schema"
 	"github.com/taubyte/tau/services/manifests"
-	"github.com/taubyte/tau/services/plm"
 	"github.com/taubyte/tau/services/plm/clients"
+	"github.com/taubyte/tau/services/plm/descriptor"
 	"github.com/taubyte/tau/services/plm/joblog"
 )
 
@@ -170,7 +170,7 @@ func (u *Cloud) queued(plms []libp2ppeer.ID) (builds, error) {
 	if err != nil {
 		return nil, err
 	}
-	pool, err := clients.NewPool(g.Host(), discovery.Static(plms...), plm.Protocol, len(plms))
+	pool, err := clients.NewPool(g.Host(), discovery.Static(plms...), descriptor.Protocol, len(plms))
 	if err != nil {
 		return nil, err
 	}

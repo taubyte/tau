@@ -9,7 +9,7 @@ import (
 
 	"github.com/taubyte/tau/pkg/queue"
 	"github.com/taubyte/tau/pkg/raft"
-	"github.com/taubyte/tau/services/plm"
+	"github.com/taubyte/tau/services/plm/descriptor"
 )
 
 // Defaults, each a Config field set through New rather than a mutable package
@@ -177,7 +177,7 @@ func (c Config) withDefaults() (Config, error) {
 			c.PublishTimeout, c.ClaimMargin)
 	}
 
-	c.Queue.Name = plm.QueueDomain
+	c.Queue.Name = descriptor.QueueDomain
 
 	// A lease that does not outlast a build is a second claimer: the queue's repair()
 	// would hand the item back mid-run. pkg/queue has no Extend, so the lease must be

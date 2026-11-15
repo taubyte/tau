@@ -25,7 +25,7 @@ import (
 	"time"
 
 	"github.com/taubyte/tau/core/service"
-	"github.com/taubyte/tau/services/plm"
+	"github.com/taubyte/tau/services/plm/descriptor"
 
 	"github.com/taubyte/tau/pkg/forge/drivers"
 
@@ -156,7 +156,7 @@ func fleet(t *testing.T, f *fake.Served, opts ...instance.Option) (front at, oth
 	require.Eventually(t, func() bool {
 		for _, pid := range u.Pids()[1:] {
 			n, found := u.Node(pid)
-			if !found || len(service.Serving(n.HostOf(instance.PLM), plm.Protocol)) != len(u.Pids())-2 {
+			if !found || len(service.Serving(n.HostOf(instance.PLM), descriptor.Protocol)) != len(u.Pids())-2 {
 				return false
 			}
 		}

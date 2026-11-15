@@ -15,7 +15,7 @@ import (
 	"github.com/taubyte/tau/p2p/peer/peertest"
 	"github.com/taubyte/tau/p2p/rpc"
 	plmv1 "github.com/taubyte/tau/pkg/proto/gen/tau/plm/v1"
-	"github.com/taubyte/tau/services/plm"
+	"github.com/taubyte/tau/services/plm/descriptor"
 )
 
 // instance is a host whose discovery names the peers it was told.
@@ -52,22 +52,22 @@ func TestTheFinderNamesWhoServesAProtocolAndOthersLeavesThisNodeOut(t *testing.T
 	h := newInstance(t, mn)
 	p := h.Node
 
-	require.Empty(t, Discovered(h, plm.Protocol).Known(), "nothing to find with is nobody found")
-	_, err := Discovered(h, plm.Protocol).Any(t.Context())
+	require.Empty(t, Discovered(h, descriptor.Protocol).Known(), "nothing to find with is nobody found")
+	_, err := Discovered(h, descriptor.Protocol).Any(t.Context())
 	require.ErrorIs(t, err, discovery.ErrNoPeers)
 
 	h.finding = named{"far", "farther"}
-	require.Equal(t, []libp2ppeer.ID{"far", "farther"}, Discovered(h, plm.Protocol).Known())
+	require.Equal(t, []libp2ppeer.ID{"far", "farther"}, Discovered(h, descriptor.Protocol).Known())
 	h.finding = named{p.ID(), "far", "farther"}
-	require.Equal(t, []libp2ppeer.ID{"far", "farther"}, Others(h, plm.Protocol).Known(), "this node does not dial itself")
+	require.Equal(t, []libp2ppeer.ID{"far", "farther"}, Others(h, descriptor.Protocol).Known(), "this node does not dial itself")
 
-	first, err := Others(h, plm.Protocol).Any(t.Context())
+	first, err := Others(h, descriptor.Protocol).Any(t.Context())
 	require.NoError(t, err)
 	require.Equal(t, libp2ppeer.ID("far"), first)
-	two, err := Others(h, plm.Protocol).Peers(t.Context(), 2)
+	two, err := Others(h, descriptor.Protocol).Peers(t.Context(), 2)
 	require.NoError(t, err)
 	require.Len(t, two, 2)
-	Others(h, plm.Protocol).Failed("far")
+	Others(h, descriptor.Protocol).Failed("far")
 }
 
 func TestABuildNodeThatKnowsNoOtherIsToldSoAtOnce(t *testing.T) {
@@ -76,10 +76,10 @@ func TestABuildNodeThatKnowsNoOtherIsToldSoAtOnce(t *testing.T) {
 	p := h.Node
 	h.finding = named{p.ID()}
 
-	_, err := Others(h, plm.Protocol).Peers(t.Context(), 4)
+	_, err := Others(h, descriptor.Protocol).Peers(t.Context(), 4)
 	require.ErrorIs(t, err, discovery.ErrNoPeers, "the only plm node it knows is itself")
 
-	pool, err := NewPool(p.Host(), Others(h, plm.Protocol), plm.Protocol, 4)
+	pool, err := NewPool(p.Host(), Others(h, descriptor.Protocol), descriptor.Protocol, 4)
 	require.NoError(t, err)
 	t.Cleanup(pool.Close)
 	elsewhere, err := Builds(pool)

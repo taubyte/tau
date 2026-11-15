@@ -92,7 +92,7 @@ func requireNoImport(t *testing.T, paths []string, banned, why string) {
 }
 
 func TestTheSharedPackageImportsOnlyTheProtocols(t *testing.T) {
-	got, ok := imports(t, ".")
+	got, ok := imports(t, "descriptor")
 	require.True(t, ok)
 	require.ElementsMatch(t, []string{
 		"github.com/libp2p/go-libp2p/core/protocol",

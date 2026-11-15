@@ -16,7 +16,7 @@ import (
 	"github.com/taubyte/tau/services/manifests"
 	"github.com/taubyte/tau/services/placement"
 	"github.com/taubyte/tau/services/plm"
-	"github.com/taubyte/tau/services/plm/hosted"
+	"github.com/taubyte/tau/services/plm/descriptor"
 	"github.com/taubyte/tau/services/primitives"
 	"github.com/taubyte/tau/services/proxy"
 	statsService "github.com/taubyte/tau/services/stats"
@@ -59,7 +59,7 @@ func catalog() []shipped {
 		{name: primitives.Descriptor.Name, new: func() service.Service { return primitives.New() }, needs: []string{cm.Name}},
 		{name: database.Descriptor.Name, new: func() service.Service { return database.New() }, needs: []string{cm.Name}},
 		{name: storage.Descriptor.Name, new: func() service.Service { return storage.New() }, needs: []string{cm.Name}},
-		{name: plm.Builder.Name, new: func() service.Service { return builder.New() }},
+		{name: descriptor.Builder.Name, new: func() service.Service { return builder.New() }},
 		// The worker reads its section beside what it reaches through clients, and
 		// offers the gateway, the proxy and dns, which start after it, what they need
 		// of it.
@@ -71,7 +71,7 @@ func catalog() []shipped {
 		// DNS answers from the stats view, so a node naming it runs stats too.
 		{name: dns.Name, new: func() service.Service { return dns.New() }, needs: []string{statsService.Descriptor.Name}},
 		// PLM is never part of the default; its queue is a raft group.
-		{name: plm.PLM.Name, new: func() service.Service { return hosted.New() }, needs: []string{cm.Name}, onlyNamed: true, public: true},
+		{name: descriptor.PLM.Name, new: func() service.Service { return plm.New() }, needs: []string{cm.Name}, onlyNamed: true, public: true},
 	}
 }
 

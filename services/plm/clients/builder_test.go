@@ -17,7 +17,7 @@ import (
 	builderv1 "github.com/taubyte/tau/pkg/proto/gen/tau/builder/v1"
 	"github.com/taubyte/tau/pkg/proto/gen/tau/builder/v1/builderv1connect"
 	plmv1 "github.com/taubyte/tau/pkg/proto/gen/tau/plm/v1"
-	"github.com/taubyte/tau/services/plm"
+	"github.com/taubyte/tau/services/plm/descriptor"
 	"github.com/taubyte/tau/services/plm/run"
 )
 
@@ -64,7 +64,7 @@ func servedBuilder(t *testing.T, b *aBuilder) (*Builder, libp2ppeer.ID) {
 	at := newHost(t, mn)
 	mux := http.NewServeMux()
 	mux.Handle(builderv1connect.NewBuilderServiceHandler(b, codec.Option()))
-	serve(t, at, plm.BuilderProtocol, mux)
+	serve(t, at, descriptor.BuilderProtocol, mux)
 	c, err := BuilderAt(newHost(t, mn), at.ID())
 	require.NoError(t, err)
 	t.Cleanup(func() { c.Close() })
@@ -162,7 +162,7 @@ func TestTheBuildersAreWhomTheFinderFindsAndThisNodesOwnIsInProcess(t *testing.T
 
 	here := local{}
 	h.finding = named{far}
-	h.Serve(plm.BuilderProtocol, here)
+	h.Serve(descriptor.BuilderProtocol, here)
 	require.Equal(t, []libp2ppeer.ID{p.ID(), far}, builders.Peers())
 
 	got, err := builders.At(p.ID())

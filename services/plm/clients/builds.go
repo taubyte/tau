@@ -11,7 +11,7 @@ import (
 	"github.com/taubyte/tau/pkg/proto/codec"
 	plmv1 "github.com/taubyte/tau/pkg/proto/gen/tau/plm/v1"
 	"github.com/taubyte/tau/pkg/proto/gen/tau/plm/v1/plmv1connect"
-	"github.com/taubyte/tau/services/plm"
+	"github.com/taubyte/tau/services/plm/descriptor"
 )
 
 // BuildClient is ingress's view of another plm node's jobs: plm.proto's five RPCs
@@ -23,7 +23,7 @@ type BuildClient struct {
 
 // Builds adapts a pool dialling plm nodes.
 func Builds(p *Pool) (*BuildClient, error) {
-	if err := requireProtocol(p, plm.Protocol, "builds"); err != nil {
+	if err := requireProtocol(p, descriptor.Protocol, "builds"); err != nil {
 		return nil, err
 	}
 	return &BuildClient{pool: p}, nil

@@ -12,7 +12,7 @@ import (
 
 	plmv1 "github.com/taubyte/tau/pkg/proto/gen/tau/plm/v1"
 	"github.com/taubyte/tau/pkg/proto/gen/tau/plm/v1/plmv1connect"
-	"github.com/taubyte/tau/services/plm"
+	"github.com/taubyte/tau/services/plm/descriptor"
 )
 
 // The plm nodes ingress's client is tested against: mocknet,
@@ -124,6 +124,6 @@ func serveBuild(t testing.TB, mn mocknet.Mocknet, node *fakeBuild) host.Host {
 	mux := http.NewServeMux()
 	mux.Handle(plmv1connect.NewQueueServiceHandler(node))
 	mux.Handle(plmv1connect.NewJobServiceHandler(node))
-	serve(t, h, plm.Protocol, mux)
+	serve(t, h, descriptor.Protocol, mux)
 	return h
 }

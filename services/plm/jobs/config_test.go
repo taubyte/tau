@@ -7,7 +7,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/taubyte/tau/pkg/queue"
-	"github.com/taubyte/tau/services/plm"
+	"github.com/taubyte/tau/services/plm/descriptor"
 )
 
 func TestTheZeroConfigIsValidAndItsDefaultsAreThese(t *testing.T) {
@@ -22,14 +22,14 @@ func TestTheZeroConfigIsValidAndItsDefaultsAreThese(t *testing.T) {
 	require.Equal(t, DefaultMaxQueueDepth, c.MaxQueueDepth)
 	require.Equal(t, DefaultMaxOpenPerRepo, c.MaxOpenPerRepo)
 	require.Equal(t, DefaultMaxMessageBytes, c.MaxMessageBytes)
-	require.Equal(t, plm.QueueDomain, c.Queue.Name)
+	require.Equal(t, descriptor.QueueDomain, c.Queue.Name)
 	require.Equal(t, DefaultBuildTimeout+DefaultClaimMargin, c.Queue.VisibilityTimeout)
 }
 
 func TestTheQueueNameIsForcedToTheConsistencyDomain(t *testing.T) {
 	c, err := Config{Queue: queue.Config{Name: "something-else"}}.withDefaults()
 	require.NoError(t, err)
-	require.Equal(t, plm.QueueDomain, c.Queue.Name)
+	require.Equal(t, descriptor.QueueDomain, c.Queue.Name)
 }
 
 func TestALeaseThatDoesNotOutlastABuildIsRefused(t *testing.T) {

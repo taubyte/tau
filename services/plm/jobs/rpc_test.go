@@ -15,7 +15,7 @@ import (
 	"github.com/taubyte/tau/p2p/rpc"
 	plmv1 "github.com/taubyte/tau/pkg/proto/gen/tau/plm/v1"
 	"github.com/taubyte/tau/pkg/proto/gen/tau/plm/v1/plmv1connect"
-	"github.com/taubyte/tau/services/plm"
+	"github.com/taubyte/tau/services/plm/descriptor"
 	"github.com/taubyte/tau/services/plm/run"
 )
 
@@ -72,7 +72,7 @@ func newWireHarness(t *testing.T, opts ...option) *wireHarness {
 	require.NoError(t, s.listen(t.Context()))
 	t.Cleanup(func() { s.Close() })
 
-	c, err := rpc.NewClient(callerHost, server.ID(), plm.Protocol)
+	c, err := rpc.NewClient(callerHost, server.ID(), descriptor.Protocol)
 	require.NoError(t, err)
 	t.Cleanup(c.Close)
 

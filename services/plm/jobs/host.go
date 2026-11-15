@@ -15,8 +15,8 @@ import (
 	"github.com/taubyte/tau/pkg/raft"
 	"github.com/taubyte/tau/services/auth/projects"
 	"github.com/taubyte/tau/services/cm/settings"
-	"github.com/taubyte/tau/services/plm"
 	"github.com/taubyte/tau/services/plm/clients"
+	"github.com/taubyte/tau/services/plm/descriptor"
 	"github.com/taubyte/tau/services/plm/linked"
 )
 
@@ -78,7 +78,7 @@ func (b *hosted) Start(ctx context.Context, h service.Host) error {
 	if !ok {
 		return ErrNoConsensus
 	}
-	cluster, err := groups.Group(plm.PLM.Name)
+	cluster, err := groups.Group(descriptor.PLM.Name)
 	if err != nil {
 		return err
 	}
@@ -93,7 +93,7 @@ func (b *hosted) Start(ctx context.Context, h service.Host) error {
 	if err := s.serve(ctx); err != nil {
 		return err
 	}
-	h.Serve(plm.Protocol, b)
+	h.Serve(descriptor.Protocol, b)
 	return nil
 }
 
@@ -124,7 +124,7 @@ func onInstance(h service.Host, cfg Config, store Store, more ...option) (*serve
 
 // Records is the replicated database plm keeps its jobs in, on every node that
 // builds or reads what was built.
-var Records = plm.PLM.Name + "/jobs"
+var Records = descriptor.PLM.Name + "/jobs"
 
 // recordsOn is h's replica of the job records: the instance's own when it shares
 // its databases, so a node holds one whoever reads them, else one opened here and

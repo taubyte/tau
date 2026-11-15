@@ -15,7 +15,7 @@ import (
 	builderv1 "github.com/taubyte/tau/pkg/proto/gen/tau/builder/v1"
 	"github.com/taubyte/tau/pkg/proto/gen/tau/builder/v1/builderv1connect"
 	plmv1 "github.com/taubyte/tau/pkg/proto/gen/tau/plm/v1"
-	"github.com/taubyte/tau/services/plm"
+	"github.com/taubyte/tau/services/plm/descriptor"
 	"github.com/taubyte/tau/services/plm/run"
 )
 
@@ -27,7 +27,7 @@ type Builder struct {
 
 // BuilderAt is the builder id is, dialled from h.
 func BuilderAt(h host.Host, id peer.ID) (*Builder, error) {
-	c, err := rpc.NewClient(h, id, plm.BuilderProtocol)
+	c, err := rpc.NewClient(h, id, descriptor.BuilderProtocol)
 	if err != nil {
 		return nil, err
 	}
@@ -136,17 +136,17 @@ func BuildersOn(h service.Host) *Builders {
 // the finder found.
 func (r *Builders) Peers() []peer.ID {
 	var out []peer.ID
-	if _, ok := service.Local[run.Builder](r.h, plm.BuilderProtocol); ok {
+	if _, ok := service.Local[run.Builder](r.h, descriptor.BuilderProtocol); ok {
 		out = append(out, r.h.Peer().ID())
 	}
-	return append(out, service.Serving(r.h, plm.BuilderProtocol)...)
+	return append(out, service.Serving(r.h, descriptor.BuilderProtocol)...)
 }
 
 // At is the builder id: the one running on this instance when id is this node's,
 // which a node cannot dial, else id dialled.
 func (r *Builders) At(id peer.ID) (run.Builder, error) {
 	if id == r.h.Peer().ID() {
-		if here, ok := service.Local[run.Builder](r.h, plm.BuilderProtocol); ok {
+		if here, ok := service.Local[run.Builder](r.h, descriptor.BuilderProtocol); ok {
 			return here, nil
 		}
 	}

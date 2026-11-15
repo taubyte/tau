@@ -15,8 +15,8 @@ import (
 	"github.com/taubyte/tau/p2p/rpc"
 	builderv1 "github.com/taubyte/tau/pkg/proto/gen/tau/builder/v1"
 	plmv1 "github.com/taubyte/tau/pkg/proto/gen/tau/plm/v1"
-	"github.com/taubyte/tau/services/plm"
 	"github.com/taubyte/tau/services/plm/clients"
+	"github.com/taubyte/tau/services/plm/descriptor"
 	"github.com/taubyte/tau/services/plm/run"
 )
 
@@ -31,7 +31,7 @@ func served(t *testing.T, runs *Runs) *clients.Builder {
 	from, err := mn.GenPeer()
 	require.NoError(t, err)
 	require.NoError(t, mn.LinkAll())
-	listen, err := rpc.Listen(t.Context(), at, plm.BuilderProtocol, Handler(runs))
+	listen, err := rpc.Listen(t.Context(), at, descriptor.BuilderProtocol, Handler(runs))
 	require.NoError(t, err)
 	t.Cleanup(func() { listen.Close() })
 	c, err := clients.BuilderAt(from, at.ID())

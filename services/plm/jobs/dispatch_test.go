@@ -18,8 +18,8 @@ import (
 	plmv1 "github.com/taubyte/tau/pkg/proto/gen/tau/plm/v1"
 	"github.com/taubyte/tau/pkg/proto/gen/tau/plm/v1/plmv1connect"
 	"github.com/taubyte/tau/services/builder"
-	"github.com/taubyte/tau/services/plm"
 	"github.com/taubyte/tau/services/plm/clients"
+	"github.com/taubyte/tau/services/plm/descriptor"
 	"github.com/taubyte/tau/services/plm/run"
 )
 
@@ -94,7 +94,7 @@ func newDispatchHarness(t *testing.T) *dispatchHarness {
 	t.Cleanup(func() { s.Close() })
 
 	caller := newHost(t, mn)
-	c, err := rpc.NewClient(caller, self.ID(), plm.Protocol)
+	c, err := rpc.NewClient(caller, self.ID(), descriptor.Protocol)
 	require.NoError(t, err)
 	t.Cleanup(c.Close)
 	return &dispatchHarness{
@@ -187,7 +187,7 @@ func (h *dispatchHarness) connect(t *testing.T) *aBuilder {
 	r := &aBuilder{host: at, assets: newAssets(), handed: make(chan handed)}
 	runs, err := builder.NewRuns(driven{r}, nil, r.assets, stamped{h.clock}, builder.Logs{Dir: t.TempDir()})
 	require.NoError(t, err)
-	listen, err := rpc.Listen(t.Context(), at, plm.BuilderProtocol, builder.Handler(runs))
+	listen, err := rpc.Listen(t.Context(), at, descriptor.BuilderProtocol, builder.Handler(runs))
 	require.NoError(t, err)
 	r.runs, r.listen = runs, listen
 	t.Cleanup(func() {

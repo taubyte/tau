@@ -13,7 +13,7 @@ import (
 	plmv1 "github.com/taubyte/tau/pkg/proto/gen/tau/plm/v1"
 	"github.com/taubyte/tau/pkg/queue"
 	"github.com/taubyte/tau/pkg/raft"
-	"github.com/taubyte/tau/services/plm"
+	"github.com/taubyte/tau/services/plm/descriptor"
 	"github.com/taubyte/tau/services/plm/run"
 )
 
@@ -80,7 +80,7 @@ func TestNewServerBindsNothing(t *testing.T) {
 
 	// The protocol is free until Start takes it, which is what a second
 	// listener on the same host proves.
-	srv, err := rpc.Listen(t.Context(), h.host, plm.Protocol, http.NotFoundHandler())
+	srv, err := rpc.Listen(t.Context(), h.host, descriptor.Protocol, http.NotFoundHandler())
 	require.NoError(t, err)
 	require.NoError(t, srv.Close())
 }
@@ -134,7 +134,7 @@ func TestCloseLeavesTheStoreAlone(t *testing.T) {
 
 func TestTheQueueAndItsDeadLetterAreNamedFromTheDomain(t *testing.T) {
 	h := newHarness(t)
-	require.Equal(t, plm.QueueDomain, h.cfg.Queue.Name)
+	require.Equal(t, descriptor.QueueDomain, h.cfg.Queue.Name)
 	require.Equal(t, "plm/queue/dead", h.cfg.Queue.DeadLetter)
 	require.NotNil(t, h.dead)
 }

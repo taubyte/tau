@@ -1,4 +1,4 @@
-package plm
+package descriptor
 
 import (
 	"testing"

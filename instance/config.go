@@ -19,7 +19,7 @@ import (
 	gateway "github.com/taubyte/tau/services/gateway"
 	"github.com/taubyte/tau/services/keyring"
 	"github.com/taubyte/tau/services/placement"
-	"github.com/taubyte/tau/services/plm"
+	"github.com/taubyte/tau/services/plm/descriptor"
 	"github.com/taubyte/tau/services/primitives"
 	proxy "github.com/taubyte/tau/services/proxy"
 	"github.com/taubyte/tau/services/vault"
@@ -71,10 +71,10 @@ var (
 var (
 	// PLM is the webhook a provider posts to and the job API a developer reads.
 	// It is the only public service in this composition.
-	PLM = plm.PLM.Name
+	PLM = descriptor.PLM.Name
 	// Builder holds the queue, the job records and the clone credentials, and runs
 	// the builds.
-	Builder = plm.Builder.Name
+	Builder = descriptor.Builder.Name
 )
 
 // Everything is every service a node can be configured to run: the ones services.New

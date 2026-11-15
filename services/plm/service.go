@@ -1,4 +1,4 @@
-package hosted
+package plm
 
 import (
 	"context"
@@ -18,8 +18,8 @@ import (
 	"github.com/taubyte/tau/services/auth/projects"
 	"github.com/taubyte/tau/services/cm"
 	"github.com/taubyte/tau/services/manifests"
-	"github.com/taubyte/tau/services/plm"
 	"github.com/taubyte/tau/services/plm/clients"
+	"github.com/taubyte/tau/services/plm/descriptor"
 	"github.com/taubyte/tau/services/plm/ingress"
 	"github.com/taubyte/tau/services/plm/ingress/forgeauth"
 	"github.com/taubyte/tau/services/plm/jobs"
@@ -103,7 +103,7 @@ func (f *server) wire(ctx context.Context, h service.Host, cfg config) ([]ingres
 		return nil, err
 	}
 	f.also = append(f.also, closer(auth.Close))
-	others, err := clients.NewPool(self, clients.Others(h, plm.Protocol), plm.Protocol, maxConnections)
+	others, err := clients.NewPool(self, clients.Others(h, descriptor.Protocol), descriptor.Protocol, maxConnections)
 	if err != nil {
 		return nil, err
 	}

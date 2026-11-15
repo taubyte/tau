@@ -13,7 +13,7 @@ import (
 	"github.com/taubyte/tau/core/kvdb"
 	"github.com/taubyte/tau/p2p/rpc"
 	"github.com/taubyte/tau/pkg/queue"
-	"github.com/taubyte/tau/services/plm"
+	"github.com/taubyte/tau/services/plm/descriptor"
 	"github.com/taubyte/tau/services/plm/run"
 )
 
@@ -311,9 +311,9 @@ func (s *server) listen(ctx context.Context) error {
 		return errors.New("build: already started")
 	}
 
-	listener, err := rpc.Listen(ctx, s.host, plm.Protocol, s.mount(), s.serverOptions...)
+	listener, err := rpc.Listen(ctx, s.host, descriptor.Protocol, s.mount(), s.serverOptions...)
 	if err != nil {
-		return fmt.Errorf("build: listen on %s: %w", plm.Protocol, err)
+		return fmt.Errorf("build: listen on %s: %w", descriptor.Protocol, err)
 	}
 	s.server = listener
 	return nil

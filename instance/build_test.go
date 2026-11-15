@@ -13,7 +13,7 @@ import (
 
 	"github.com/taubyte/tau/services/builder"
 	"github.com/taubyte/tau/services/manifests"
-	"github.com/taubyte/tau/services/plm"
+	"github.com/taubyte/tau/services/plm/descriptor"
 
 	"github.com/taubyte/tau/pkg/containers"
 
@@ -138,7 +138,7 @@ func TestAWorkerReadsBuildsRecordsOnItsOwnNode(t *testing.T) {
 	)
 	compute := nodes[1]
 
-	finds(t, compute, plm.Protocol)
+	finds(t, compute, descriptor.Protocol)
 
 	// NOTHING HAS BUILT THIS, read from the records this node holds, with no plm node
 	// asked.

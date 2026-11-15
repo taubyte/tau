@@ -16,7 +16,7 @@ import (
 
 	plmv1 "github.com/taubyte/tau/pkg/proto/gen/tau/plm/v1"
 	"github.com/taubyte/tau/pkg/queue"
-	"github.com/taubyte/tau/services/plm"
+	"github.com/taubyte/tau/services/plm/descriptor"
 	"github.com/taubyte/tau/services/plm/joblog"
 	"github.com/taubyte/tau/services/plm/run"
 )
@@ -227,7 +227,7 @@ func TestLeadershipLostMidRunPublishesNothing(t *testing.T) {
 
 	err := h.runNext(t)
 	require.Equal(t, connect.CodeUnavailable, connect.CodeOf(err))
-	require.ErrorContains(t, err, "not the leader of "+plm.QueueDomain)
+	require.ErrorContains(t, err, "not the leader of "+descriptor.QueueDomain)
 	require.Equal(t, plmv1.JobStatus_JobStatusClaimed, h.status(t, id))
 	require.Empty(t, h.lastCommit(testRepo, testRef, testEnvironment))
 
@@ -520,7 +520,7 @@ func TestASectionThatCannotBarrierDecidesNothing(t *testing.T) {
 		h.store.onBatch(func() { h.store.failBarrier(errors.New("timed out")) })
 
 		err := h.runNext(t)
-		require.ErrorContains(t, err, "barrier on "+plm.QueueDomain)
+		require.ErrorContains(t, err, "barrier on "+descriptor.QueueDomain)
 		require.Empty(t, h.builder.seen(), "a job whose section could not barrier must not run")
 		require.Equal(t, plmv1.JobStatus_JobStatusOpen, h.status(t, id),
 			"and its record must not have moved")
@@ -537,7 +537,7 @@ func TestASectionThatCannotBarrierDecidesNothing(t *testing.T) {
 		}
 
 		err := h.runNext(t)
-		require.ErrorContains(t, err, "barrier on "+plm.QueueDomain)
+		require.ErrorContains(t, err, "barrier on "+descriptor.QueueDomain)
 
 		h.store.failBarrier(nil)
 		require.Equal(t, plmv1.JobStatus_JobStatusClaimed, h.status(t, id),
@@ -555,7 +555,7 @@ func TestASectionThatCannotBarrierDecidesNothing(t *testing.T) {
 		h.store.onBatch(func() { h.store.failBarrier(errors.New("timed out")) })
 
 		_, err := h.step(t.Context())
-		require.ErrorContains(t, err, "barrier on "+plm.QueueDomain)
+		require.ErrorContains(t, err, "barrier on "+descriptor.QueueDomain)
 
 		h.store.failBarrier(nil)
 		require.Equal(t, plmv1.JobStatus_JobStatusOpen, h.status(t, id))

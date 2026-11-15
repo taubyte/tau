@@ -19,7 +19,7 @@ import (
 	builderv1 "github.com/taubyte/tau/pkg/proto/gen/tau/builder/v1"
 	"github.com/taubyte/tau/pkg/proto/gen/tau/builder/v1/builderv1connect"
 	plmv1 "github.com/taubyte/tau/pkg/proto/gen/tau/plm/v1"
-	"github.com/taubyte/tau/services/plm"
+	"github.com/taubyte/tau/services/plm/descriptor"
 	"github.com/taubyte/tau/services/plm/run"
 	"github.com/taubyte/tau/services/storage"
 )
@@ -54,12 +54,12 @@ func (s *server) Start(ctx context.Context, h service.Host) error {
 	if err != nil {
 		return err
 	}
-	listen, err := rpc.Listen(ctx, h.Peer().Host(), plm.BuilderProtocol, Handler(runs))
+	listen, err := rpc.Listen(ctx, h.Peer().Host(), descriptor.BuilderProtocol, Handler(runs))
 	if err != nil {
 		return errors.Join(err, runs.Close())
 	}
 	s.Runs, s.listen = runs, listen
-	h.Serve(plm.BuilderProtocol, s)
+	h.Serve(descriptor.BuilderProtocol, s)
 	return nil
 }
 
