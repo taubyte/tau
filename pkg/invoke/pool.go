@@ -135,6 +135,9 @@ type group struct {
 	// spec up again, so no instance is added where Reap and Close cannot reach it.
 	gone bool
 
+	// standing keeps one instance through Reap however long it idles.
+	standing bool
+
 	// sem bounds total in-flight requests for this group at
 	// MaxInstances * Concurrency. Holding a token guarantees a slot is
 	// available or can be created, by pigeonhole, so the code under the mutex
@@ -554,10 +557,12 @@ func (p *Pool) Reap() int {
 	p.groups.Range(func(_, held any) bool {
 		g := held.(*group)
 		g.mu.Lock()
+		left := len(g.slots)
 		kept := g.slots[:0]
 		for _, s := range g.slots {
-			if s.inUse == 0 && now.Sub(s.lastUsed) >= p.opts.idleTimeout {
+			if s.inUse == 0 && now.Sub(s.lastUsed) >= p.opts.idleTimeout && !(g.standing && left == 1) {
 				dead = append(dead, s.inst)
+				left--
 				continue
 			}
 			kept = append(kept, s)
@@ -589,6 +594,32 @@ func (p *Pool) StartReaper(ctx context.Context, every time.Duration) {
 			}
 		}
 	}()
+}
+
+// Stand keeps one instance of spec running, started now when none is, and kept
+// through Reap until Sit. One that fails is retired as any is, and the next Stand
+// starts another.
+func (p *Pool) Stand(ctx context.Context, spec Spec) error {
+	if err := p.on(ctx, spec, func(context.Context, Instance) error { return nil }); err != nil {
+		return err
+	}
+	g := p.groupFor(spec)
+	g.mu.Lock()
+	g.standing = true
+	g.mu.Unlock()
+	return nil
+}
+
+// Sit lets spec's instances be reaped once idle again.
+func (p *Pool) Sit(spec Spec) {
+	held, ok := p.groups.Load(spec.key())
+	if !ok {
+		return
+	}
+	g := held.(*group)
+	g.mu.Lock()
+	g.standing = false
+	g.mu.Unlock()
 }
 
 // Warm reports how many instances of a spec are currently held.

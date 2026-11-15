@@ -330,6 +330,34 @@ func TestAnIdleSpecCostsNothing(t *testing.T) {
 	require.Equal(t, 2, started)
 }
 
+// A standing spec keeps one instance however long it idles; once it sits, it is
+// reaped like any.
+func TestAStandingSpecKeepsOneInstance(t *testing.T) {
+	e := newFakeRuntime("fake")
+	p, clock := newPool(t, e, func() []Option { return []Option{WithIdleTimeout(time.Minute)} })
+	ctx := context.Background()
+	s := spec("db", "r1")
+
+	require.NoError(t, p.Stand(ctx, s))
+	require.Equal(t, 1, p.Warm(s), "standing started one before any request")
+	require.NoError(t, p.Stand(ctx, s))
+	require.Equal(t, 1, p.Warm(s), "standing again started a second")
+
+	clock.advance(time.Hour)
+	require.Zero(t, p.Reap(), "a standing instance was reaped")
+	require.Equal(t, 1, p.Warm(s))
+
+	p.Sit(s)
+	p.Sit(spec("never", "r1"))
+	require.Equal(t, 1, p.Reap())
+	require.Zero(t, p.Warm(s), "a spec that sat kept its instance")
+}
+
+func TestStandingFailsWhereAStartFails(t *testing.T) {
+	p, _ := newPool(t, newFakeRuntime("fake"), nil)
+	require.Error(t, p.Stand(context.Background(), Spec{Runtime: "nowhere", Name: "x", Revision: "r"}))
+}
+
 func TestABusyInstanceIsNeverReaped(t *testing.T) {
 	e := newFakeRuntime("fake")
 	block := make(chan struct{})
