@@ -9,10 +9,12 @@ import (
 
 	"github.com/taubyte/tau/core/kvdb"
 	"github.com/taubyte/tau/core/service"
+	"github.com/taubyte/tau/p2p/rpc"
 	pkgkvdb "github.com/taubyte/tau/pkg/kvdb"
 	"github.com/taubyte/tau/pkg/raft"
 	"github.com/taubyte/tau/services/cm/settings"
 	"github.com/taubyte/tau/services/manifests"
+	placements "github.com/taubyte/tau/services/placement"
 	"github.com/taubyte/tau/services/worker"
 )
 
@@ -48,7 +50,7 @@ const retentionPoll = time.Minute
 // Start runs primitives on an instance: its group opened by the instance, its
 // records in a replicated database on the peer, its declarations read through the
 // manifests in the instance's region, its clock the instance's, its fires through the
-// workloads beside it, and each minute's window handed to the node discovery names.
+// workloads beside it, and each minute's window handed to the node placement advises.
 func (s *server) Start(ctx context.Context, h service.Host) error {
 	var cfg Config
 	if err := h.Config(&cfg); err != nil {
@@ -84,7 +86,12 @@ func (s *server) Start(ctx context.Context, h service.Host) error {
 		region.Close()
 		return err
 	}
-	tasking := service.Routed(h, Protocol, Clocks(s.Local()), dialClocks)
+	advice := placements.NewClient(h)
+	self := h.Peer().Host()
+	tasking := rpc.ReachRouted(self, string(Protocol), h.Retry(),
+		func(ctx context.Context) (libp2ppeer.ID, error) { return clockFor(ctx, h, advice) },
+		func() (Clocks, bool) { return s.Local(), true },
+		func(p libp2ppeer.ID) (Clocks, error) { return dialClocks(self, p) })
 	s.task = func(ctx context.Context, since, upto time.Time) error {
 		to, err := tasking.Now(ctx)
 		if err != nil {
@@ -92,7 +99,8 @@ func (s *server) Start(ctx context.Context, h service.Host) error {
 		}
 		return to.CronTask(ctx, since, upto)
 	}
-	s.owned = append(s.owned, views, region, tasking)
+	s.owned = append(s.owned, views, region, tasking, advice)
+	s.reportTo(advice)
 	if err := s.serve(ctx); err != nil {
 		return err
 	}

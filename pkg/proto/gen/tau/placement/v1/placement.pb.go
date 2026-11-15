@@ -35,11 +35,18 @@ type UpdateRequest struct {
 	// service is which of the node's services reports: worker, gateway, proxy,
 	// primitives or streams.
 	Service string `protobuf:"bytes,1,opt,name=service,proto3" json:"service,omitempty"`
-	// room is the service's own estimate of its free capacity, between 0 and 1.
+	// room is the service's own estimate of its free capacity, between 0 and 1: a
+	// proxy's free ports, a worker's room for more projects.
 	Room float64 `protobuf:"fixed64,2,opt,name=room,proto3" json:"room,omitempty"`
 	// placements is everything the service holds now; one it held before and does
 	// not name any more is no longer held.
-	Placements    []string `protobuf:"bytes,3,rep,name=placements,proto3" json:"placements,omitempty"`
+	Placements []*Placement `protobuf:"bytes,3,rep,name=placements,proto3" json:"placements,omitempty"`
+	// handling is how much the service is handling now: requests, connections or
+	// calls in flight.
+	Handling uint64 `protobuf:"varint,4,opt,name=handling,proto3" json:"handling,omitempty"`
+	// addresses is where clients reach the node, for a service they reach
+	// directly, a gateway or a proxy: what dns answers with.
+	Addresses     []string `protobuf:"bytes,5,rep,name=addresses,proto3" json:"addresses,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -88,11 +95,96 @@ func (x *UpdateRequest) GetRoom() float64 {
 	return 0
 }
 
-func (x *UpdateRequest) GetPlacements() []string {
+func (x *UpdateRequest) GetPlacements() []*Placement {
 	if x != nil {
 		return x.Placements
 	}
 	return nil
+}
+
+func (x *UpdateRequest) GetHandling() uint64 {
+	if x != nil {
+		return x.Handling
+	}
+	return 0
+}
+
+func (x *UpdateRequest) GetAddresses() []string {
+	if x != nil {
+		return x.Addresses
+	}
+	return nil
+}
+
+// Placement is one thing a service holds: a worker's deployment, a gateway's
+// domain it holds a certificate for, a proxy's socket. port, protocol and
+// transport are a proxy socket's: where a client connects for the resource.
+type Placement struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Resource      string                 `protobuf:"bytes,1,opt,name=resource,proto3" json:"resource,omitempty"`
+	Port          uint32                 `protobuf:"varint,2,opt,name=port,proto3" json:"port,omitempty"`
+	Protocol      string                 `protobuf:"bytes,3,opt,name=protocol,proto3" json:"protocol,omitempty"`
+	Transport     string                 `protobuf:"bytes,4,opt,name=transport,proto3" json:"transport,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *Placement) Reset() {
+	*x = Placement{}
+	mi := &file_tau_placement_v1_placement_proto_msgTypes[1]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *Placement) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*Placement) ProtoMessage() {}
+
+func (x *Placement) ProtoReflect() protoreflect.Message {
+	mi := &file_tau_placement_v1_placement_proto_msgTypes[1]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use Placement.ProtoReflect.Descriptor instead.
+func (*Placement) Descriptor() ([]byte, []int) {
+	return file_tau_placement_v1_placement_proto_rawDescGZIP(), []int{1}
+}
+
+func (x *Placement) GetResource() string {
+	if x != nil {
+		return x.Resource
+	}
+	return ""
+}
+
+func (x *Placement) GetPort() uint32 {
+	if x != nil {
+		return x.Port
+	}
+	return 0
+}
+
+func (x *Placement) GetProtocol() string {
+	if x != nil {
+		return x.Protocol
+	}
+	return ""
+}
+
+func (x *Placement) GetTransport() string {
+	if x != nil {
+		return x.Transport
+	}
+	return ""
 }
 
 type UpdateResponse struct {
@@ -103,7 +195,7 @@ type UpdateResponse struct {
 
 func (x *UpdateResponse) Reset() {
 	*x = UpdateResponse{}
-	mi := &file_tau_placement_v1_placement_proto_msgTypes[1]
+	mi := &file_tau_placement_v1_placement_proto_msgTypes[2]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -115,7 +207,7 @@ func (x *UpdateResponse) String() string {
 func (*UpdateResponse) ProtoMessage() {}
 
 func (x *UpdateResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_tau_placement_v1_placement_proto_msgTypes[1]
+	mi := &file_tau_placement_v1_placement_proto_msgTypes[2]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -128,7 +220,7 @@ func (x *UpdateResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateResponse.ProtoReflect.Descriptor instead.
 func (*UpdateResponse) Descriptor() ([]byte, []int) {
-	return file_tau_placement_v1_placement_proto_rawDescGZIP(), []int{1}
+	return file_tau_placement_v1_placement_proto_rawDescGZIP(), []int{2}
 }
 
 // AdviseRequest asks, for each resource, the nodes of service that can serve it
@@ -143,7 +235,7 @@ type AdviseRequest struct {
 
 func (x *AdviseRequest) Reset() {
 	*x = AdviseRequest{}
-	mi := &file_tau_placement_v1_placement_proto_msgTypes[2]
+	mi := &file_tau_placement_v1_placement_proto_msgTypes[3]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -155,7 +247,7 @@ func (x *AdviseRequest) String() string {
 func (*AdviseRequest) ProtoMessage() {}
 
 func (x *AdviseRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_tau_placement_v1_placement_proto_msgTypes[2]
+	mi := &file_tau_placement_v1_placement_proto_msgTypes[3]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -168,7 +260,7 @@ func (x *AdviseRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AdviseRequest.ProtoReflect.Descriptor instead.
 func (*AdviseRequest) Descriptor() ([]byte, []int) {
-	return file_tau_placement_v1_placement_proto_rawDescGZIP(), []int{2}
+	return file_tau_placement_v1_placement_proto_rawDescGZIP(), []int{3}
 }
 
 func (x *AdviseRequest) GetService() string {
@@ -194,7 +286,7 @@ type AdviseResponse struct {
 
 func (x *AdviseResponse) Reset() {
 	*x = AdviseResponse{}
-	mi := &file_tau_placement_v1_placement_proto_msgTypes[3]
+	mi := &file_tau_placement_v1_placement_proto_msgTypes[4]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -206,7 +298,7 @@ func (x *AdviseResponse) String() string {
 func (*AdviseResponse) ProtoMessage() {}
 
 func (x *AdviseResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_tau_placement_v1_placement_proto_msgTypes[3]
+	mi := &file_tau_placement_v1_placement_proto_msgTypes[4]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -219,7 +311,7 @@ func (x *AdviseResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AdviseResponse.ProtoReflect.Descriptor instead.
 func (*AdviseResponse) Descriptor() ([]byte, []int) {
-	return file_tau_placement_v1_placement_proto_rawDescGZIP(), []int{3}
+	return file_tau_placement_v1_placement_proto_rawDescGZIP(), []int{4}
 }
 
 func (x *AdviseResponse) GetAdvice() []*Advice {
@@ -229,7 +321,8 @@ func (x *AdviseResponse) GetAdvice() []*Advice {
 	return nil
 }
 
-// Advice is one resource's candidates, those that hold it first, then by room.
+// Advice is one resource's candidates: those that hold it first, then by room,
+// then by what they are handling.
 type Advice struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Resource      string                 `protobuf:"bytes,1,opt,name=resource,proto3" json:"resource,omitempty"`
@@ -240,7 +333,7 @@ type Advice struct {
 
 func (x *Advice) Reset() {
 	*x = Advice{}
-	mi := &file_tau_placement_v1_placement_proto_msgTypes[4]
+	mi := &file_tau_placement_v1_placement_proto_msgTypes[5]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -252,7 +345,7 @@ func (x *Advice) String() string {
 func (*Advice) ProtoMessage() {}
 
 func (x *Advice) ProtoReflect() protoreflect.Message {
-	mi := &file_tau_placement_v1_placement_proto_msgTypes[4]
+	mi := &file_tau_placement_v1_placement_proto_msgTypes[5]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -265,7 +358,7 @@ func (x *Advice) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Advice.ProtoReflect.Descriptor instead.
 func (*Advice) Descriptor() ([]byte, []int) {
-	return file_tau_placement_v1_placement_proto_rawDescGZIP(), []int{4}
+	return file_tau_placement_v1_placement_proto_rawDescGZIP(), []int{5}
 }
 
 func (x *Advice) GetResource() string {
@@ -286,15 +379,23 @@ type Candidate struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	Peer  string                 `protobuf:"bytes,1,opt,name=peer,proto3" json:"peer,omitempty"`
 	// holds is whether the node holds the resource already.
-	Holds         bool    `protobuf:"varint,2,opt,name=holds,proto3" json:"holds,omitempty"`
-	Room          float64 `protobuf:"fixed64,3,opt,name=room,proto3" json:"room,omitempty"`
+	Holds    bool    `protobuf:"varint,2,opt,name=holds,proto3" json:"holds,omitempty"`
+	Room     float64 `protobuf:"fixed64,3,opt,name=room,proto3" json:"room,omitempty"`
+	Handling uint64  `protobuf:"varint,4,opt,name=handling,proto3" json:"handling,omitempty"`
+	// addresses is where clients reach the node.
+	Addresses []string `protobuf:"bytes,5,rep,name=addresses,proto3" json:"addresses,omitempty"`
+	// port, protocol and transport are the socket a node holding the resource holds
+	// it on; a node holding it on several is a candidate per socket.
+	Port          uint32 `protobuf:"varint,6,opt,name=port,proto3" json:"port,omitempty"`
+	Protocol      string `protobuf:"bytes,7,opt,name=protocol,proto3" json:"protocol,omitempty"`
+	Transport     string `protobuf:"bytes,8,opt,name=transport,proto3" json:"transport,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *Candidate) Reset() {
 	*x = Candidate{}
-	mi := &file_tau_placement_v1_placement_proto_msgTypes[5]
+	mi := &file_tau_placement_v1_placement_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -306,7 +407,7 @@ func (x *Candidate) String() string {
 func (*Candidate) ProtoMessage() {}
 
 func (x *Candidate) ProtoReflect() protoreflect.Message {
-	mi := &file_tau_placement_v1_placement_proto_msgTypes[5]
+	mi := &file_tau_placement_v1_placement_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -319,7 +420,7 @@ func (x *Candidate) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Candidate.ProtoReflect.Descriptor instead.
 func (*Candidate) Descriptor() ([]byte, []int) {
-	return file_tau_placement_v1_placement_proto_rawDescGZIP(), []int{5}
+	return file_tau_placement_v1_placement_proto_rawDescGZIP(), []int{6}
 }
 
 func (x *Candidate) GetPeer() string {
@@ -343,6 +444,41 @@ func (x *Candidate) GetRoom() float64 {
 	return 0
 }
 
+func (x *Candidate) GetHandling() uint64 {
+	if x != nil {
+		return x.Handling
+	}
+	return 0
+}
+
+func (x *Candidate) GetAddresses() []string {
+	if x != nil {
+		return x.Addresses
+	}
+	return nil
+}
+
+func (x *Candidate) GetPort() uint32 {
+	if x != nil {
+		return x.Port
+	}
+	return 0
+}
+
+func (x *Candidate) GetProtocol() string {
+	if x != nil {
+		return x.Protocol
+	}
+	return ""
+}
+
+func (x *Candidate) GetTransport() string {
+	if x != nil {
+		return x.Transport
+	}
+	return ""
+}
+
 // ProvisionRequest asks permission to start an instance of resource on the calling
 // node's service (D19).
 type ProvisionRequest struct {
@@ -355,7 +491,7 @@ type ProvisionRequest struct {
 
 func (x *ProvisionRequest) Reset() {
 	*x = ProvisionRequest{}
-	mi := &file_tau_placement_v1_placement_proto_msgTypes[6]
+	mi := &file_tau_placement_v1_placement_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -367,7 +503,7 @@ func (x *ProvisionRequest) String() string {
 func (*ProvisionRequest) ProtoMessage() {}
 
 func (x *ProvisionRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_tau_placement_v1_placement_proto_msgTypes[6]
+	mi := &file_tau_placement_v1_placement_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -380,7 +516,7 @@ func (x *ProvisionRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ProvisionRequest.ProtoReflect.Descriptor instead.
 func (*ProvisionRequest) Descriptor() ([]byte, []int) {
-	return file_tau_placement_v1_placement_proto_rawDescGZIP(), []int{6}
+	return file_tau_placement_v1_placement_proto_rawDescGZIP(), []int{7}
 }
 
 func (x *ProvisionRequest) GetService() string {
@@ -408,7 +544,7 @@ type ProvisionResponse struct {
 
 func (x *ProvisionResponse) Reset() {
 	*x = ProvisionResponse{}
-	mi := &file_tau_placement_v1_placement_proto_msgTypes[7]
+	mi := &file_tau_placement_v1_placement_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -420,7 +556,7 @@ func (x *ProvisionResponse) String() string {
 func (*ProvisionResponse) ProtoMessage() {}
 
 func (x *ProvisionResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_tau_placement_v1_placement_proto_msgTypes[7]
+	mi := &file_tau_placement_v1_placement_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -433,7 +569,7 @@ func (x *ProvisionResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ProvisionResponse.ProtoReflect.Descriptor instead.
 func (*ProvisionResponse) Descriptor() ([]byte, []int) {
-	return file_tau_placement_v1_placement_proto_rawDescGZIP(), []int{7}
+	return file_tau_placement_v1_placement_proto_rawDescGZIP(), []int{8}
 }
 
 func (x *ProvisionResponse) GetAllowed() bool {
@@ -461,7 +597,7 @@ type PlacementsRequest struct {
 
 func (x *PlacementsRequest) Reset() {
 	*x = PlacementsRequest{}
-	mi := &file_tau_placement_v1_placement_proto_msgTypes[8]
+	mi := &file_tau_placement_v1_placement_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -473,7 +609,7 @@ func (x *PlacementsRequest) String() string {
 func (*PlacementsRequest) ProtoMessage() {}
 
 func (x *PlacementsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_tau_placement_v1_placement_proto_msgTypes[8]
+	mi := &file_tau_placement_v1_placement_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -486,19 +622,19 @@ func (x *PlacementsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PlacementsRequest.ProtoReflect.Descriptor instead.
 func (*PlacementsRequest) Descriptor() ([]byte, []int) {
-	return file_tau_placement_v1_placement_proto_rawDescGZIP(), []int{8}
+	return file_tau_placement_v1_placement_proto_rawDescGZIP(), []int{9}
 }
 
 type PlacementsResponse struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
-	Placements    []string               `protobuf:"bytes,1,rep,name=placements,proto3" json:"placements,omitempty"`
+	Placements    []*Placement           `protobuf:"bytes,1,rep,name=placements,proto3" json:"placements,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *PlacementsResponse) Reset() {
 	*x = PlacementsResponse{}
-	mi := &file_tau_placement_v1_placement_proto_msgTypes[9]
+	mi := &file_tau_placement_v1_placement_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -510,7 +646,7 @@ func (x *PlacementsResponse) String() string {
 func (*PlacementsResponse) ProtoMessage() {}
 
 func (x *PlacementsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_tau_placement_v1_placement_proto_msgTypes[9]
+	mi := &file_tau_placement_v1_placement_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -523,10 +659,10 @@ func (x *PlacementsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PlacementsResponse.ProtoReflect.Descriptor instead.
 func (*PlacementsResponse) Descriptor() ([]byte, []int) {
-	return file_tau_placement_v1_placement_proto_rawDescGZIP(), []int{9}
+	return file_tau_placement_v1_placement_proto_rawDescGZIP(), []int{10}
 }
 
-func (x *PlacementsResponse) GetPlacements() []string {
+func (x *PlacementsResponse) GetPlacements() []*Placement {
 	if x != nil {
 		return x.Placements
 	}
@@ -537,13 +673,20 @@ var File_tau_placement_v1_placement_proto protoreflect.FileDescriptor
 
 const file_tau_placement_v1_placement_proto_rawDesc = "" +
 	"\n" +
-	" tau/placement/v1/placement.proto\x12\x10tau.placement.v1\x1a(tau/protocolcache/v1/protocolcache.proto\"]\n" +
+	" tau/placement/v1/placement.proto\x12\x10tau.placement.v1\x1a(tau/protocolcache/v1/protocolcache.proto\"\xb4\x01\n" +
 	"\rUpdateRequest\x12\x18\n" +
 	"\aservice\x18\x01 \x01(\tR\aservice\x12\x12\n" +
-	"\x04room\x18\x02 \x01(\x01R\x04room\x12\x1e\n" +
+	"\x04room\x18\x02 \x01(\x01R\x04room\x12;\n" +
 	"\n" +
-	"placements\x18\x03 \x03(\tR\n" +
-	"placements\"\x10\n" +
+	"placements\x18\x03 \x03(\v2\x1b.tau.placement.v1.PlacementR\n" +
+	"placements\x12\x1a\n" +
+	"\bhandling\x18\x04 \x01(\x04R\bhandling\x12\x1c\n" +
+	"\taddresses\x18\x05 \x03(\tR\taddresses\"u\n" +
+	"\tPlacement\x12\x1a\n" +
+	"\bresource\x18\x01 \x01(\tR\bresource\x12\x12\n" +
+	"\x04port\x18\x02 \x01(\rR\x04port\x12\x1a\n" +
+	"\bprotocol\x18\x03 \x01(\tR\bprotocol\x12\x1c\n" +
+	"\ttransport\x18\x04 \x01(\tR\ttransport\"\x10\n" +
 	"\x0eUpdateResponse\"G\n" +
 	"\rAdviseRequest\x12\x18\n" +
 	"\aservice\x18\x01 \x01(\tR\aservice\x12\x1c\n" +
@@ -554,21 +697,26 @@ const file_tau_placement_v1_placement_proto_rawDesc = "" +
 	"\bresource\x18\x01 \x01(\tR\bresource\x12;\n" +
 	"\n" +
 	"candidates\x18\x02 \x03(\v2\x1b.tau.placement.v1.CandidateR\n" +
-	"candidates\"I\n" +
+	"candidates\"\xd1\x01\n" +
 	"\tCandidate\x12\x12\n" +
 	"\x04peer\x18\x01 \x01(\tR\x04peer\x12\x14\n" +
 	"\x05holds\x18\x02 \x01(\bR\x05holds\x12\x12\n" +
-	"\x04room\x18\x03 \x01(\x01R\x04room\"H\n" +
+	"\x04room\x18\x03 \x01(\x01R\x04room\x12\x1a\n" +
+	"\bhandling\x18\x04 \x01(\x04R\bhandling\x12\x1c\n" +
+	"\taddresses\x18\x05 \x03(\tR\taddresses\x12\x12\n" +
+	"\x04port\x18\x06 \x01(\rR\x04port\x12\x1a\n" +
+	"\bprotocol\x18\a \x01(\tR\bprotocol\x12\x1c\n" +
+	"\ttransport\x18\b \x01(\tR\ttransport\"H\n" +
 	"\x10ProvisionRequest\x12\x18\n" +
 	"\aservice\x18\x01 \x01(\tR\aservice\x12\x1a\n" +
 	"\bresource\x18\x02 \x01(\tR\bresource\"E\n" +
 	"\x11ProvisionResponse\x12\x18\n" +
 	"\aallowed\x18\x01 \x01(\bR\aallowed\x12\x16\n" +
 	"\x06reason\x18\x02 \x01(\tR\x06reason\"\x13\n" +
-	"\x11PlacementsRequest\"4\n" +
-	"\x12PlacementsResponse\x12\x1e\n" +
+	"\x11PlacementsRequest\"Q\n" +
+	"\x12PlacementsResponse\x12;\n" +
 	"\n" +
-	"placements\x18\x01 \x03(\tR\n" +
+	"placements\x18\x01 \x03(\v2\x1b.tau.placement.v1.PlacementR\n" +
 	"placements2\xa8\x03\n" +
 	"\x10PlacementService\x12K\n" +
 	"\x06Update\x12\x1f.tau.placement.v1.UpdateRequest\x1a .tau.placement.v1.UpdateResponse\x12K\n" +
@@ -590,41 +738,44 @@ func file_tau_placement_v1_placement_proto_rawDescGZIP() []byte {
 	return file_tau_placement_v1_placement_proto_rawDescData
 }
 
-var file_tau_placement_v1_placement_proto_msgTypes = make([]protoimpl.MessageInfo, 10)
+var file_tau_placement_v1_placement_proto_msgTypes = make([]protoimpl.MessageInfo, 11)
 var file_tau_placement_v1_placement_proto_goTypes = []any{
 	(*UpdateRequest)(nil),      // 0: tau.placement.v1.UpdateRequest
-	(*UpdateResponse)(nil),     // 1: tau.placement.v1.UpdateResponse
-	(*AdviseRequest)(nil),      // 2: tau.placement.v1.AdviseRequest
-	(*AdviseResponse)(nil),     // 3: tau.placement.v1.AdviseResponse
-	(*Advice)(nil),             // 4: tau.placement.v1.Advice
-	(*Candidate)(nil),          // 5: tau.placement.v1.Candidate
-	(*ProvisionRequest)(nil),   // 6: tau.placement.v1.ProvisionRequest
-	(*ProvisionResponse)(nil),  // 7: tau.placement.v1.ProvisionResponse
-	(*PlacementsRequest)(nil),  // 8: tau.placement.v1.PlacementsRequest
-	(*PlacementsResponse)(nil), // 9: tau.placement.v1.PlacementsResponse
-	(*v1.WatchRequest)(nil),    // 10: tau.protocolcache.v1.WatchRequest
-	(*v1.ForgetRequest)(nil),   // 11: tau.protocolcache.v1.ForgetRequest
-	(*v1.WatchEvent)(nil),      // 12: tau.protocolcache.v1.WatchEvent
-	(*v1.ForgetResponse)(nil),  // 13: tau.protocolcache.v1.ForgetResponse
+	(*Placement)(nil),          // 1: tau.placement.v1.Placement
+	(*UpdateResponse)(nil),     // 2: tau.placement.v1.UpdateResponse
+	(*AdviseRequest)(nil),      // 3: tau.placement.v1.AdviseRequest
+	(*AdviseResponse)(nil),     // 4: tau.placement.v1.AdviseResponse
+	(*Advice)(nil),             // 5: tau.placement.v1.Advice
+	(*Candidate)(nil),          // 6: tau.placement.v1.Candidate
+	(*ProvisionRequest)(nil),   // 7: tau.placement.v1.ProvisionRequest
+	(*ProvisionResponse)(nil),  // 8: tau.placement.v1.ProvisionResponse
+	(*PlacementsRequest)(nil),  // 9: tau.placement.v1.PlacementsRequest
+	(*PlacementsResponse)(nil), // 10: tau.placement.v1.PlacementsResponse
+	(*v1.WatchRequest)(nil),    // 11: tau.protocolcache.v1.WatchRequest
+	(*v1.ForgetRequest)(nil),   // 12: tau.protocolcache.v1.ForgetRequest
+	(*v1.WatchEvent)(nil),      // 13: tau.protocolcache.v1.WatchEvent
+	(*v1.ForgetResponse)(nil),  // 14: tau.protocolcache.v1.ForgetResponse
 }
 var file_tau_placement_v1_placement_proto_depIdxs = []int32{
-	4,  // 0: tau.placement.v1.AdviseResponse.advice:type_name -> tau.placement.v1.Advice
-	5,  // 1: tau.placement.v1.Advice.candidates:type_name -> tau.placement.v1.Candidate
-	0,  // 2: tau.placement.v1.PlacementService.Update:input_type -> tau.placement.v1.UpdateRequest
-	2,  // 3: tau.placement.v1.PlacementService.Advise:input_type -> tau.placement.v1.AdviseRequest
-	6,  // 4: tau.placement.v1.PlacementService.Provision:input_type -> tau.placement.v1.ProvisionRequest
-	10, // 5: tau.placement.v1.PlacementService.Watch:input_type -> tau.protocolcache.v1.WatchRequest
-	11, // 6: tau.placement.v1.PlacementService.Forget:input_type -> tau.protocolcache.v1.ForgetRequest
-	1,  // 7: tau.placement.v1.PlacementService.Update:output_type -> tau.placement.v1.UpdateResponse
-	3,  // 8: tau.placement.v1.PlacementService.Advise:output_type -> tau.placement.v1.AdviseResponse
-	7,  // 9: tau.placement.v1.PlacementService.Provision:output_type -> tau.placement.v1.ProvisionResponse
-	12, // 10: tau.placement.v1.PlacementService.Watch:output_type -> tau.protocolcache.v1.WatchEvent
-	13, // 11: tau.placement.v1.PlacementService.Forget:output_type -> tau.protocolcache.v1.ForgetResponse
-	7,  // [7:12] is the sub-list for method output_type
-	2,  // [2:7] is the sub-list for method input_type
-	2,  // [2:2] is the sub-list for extension type_name
-	2,  // [2:2] is the sub-list for extension extendee
-	0,  // [0:2] is the sub-list for field type_name
+	1,  // 0: tau.placement.v1.UpdateRequest.placements:type_name -> tau.placement.v1.Placement
+	5,  // 1: tau.placement.v1.AdviseResponse.advice:type_name -> tau.placement.v1.Advice
+	6,  // 2: tau.placement.v1.Advice.candidates:type_name -> tau.placement.v1.Candidate
+	1,  // 3: tau.placement.v1.PlacementsResponse.placements:type_name -> tau.placement.v1.Placement
+	0,  // 4: tau.placement.v1.PlacementService.Update:input_type -> tau.placement.v1.UpdateRequest
+	3,  // 5: tau.placement.v1.PlacementService.Advise:input_type -> tau.placement.v1.AdviseRequest
+	7,  // 6: tau.placement.v1.PlacementService.Provision:input_type -> tau.placement.v1.ProvisionRequest
+	11, // 7: tau.placement.v1.PlacementService.Watch:input_type -> tau.protocolcache.v1.WatchRequest
+	12, // 8: tau.placement.v1.PlacementService.Forget:input_type -> tau.protocolcache.v1.ForgetRequest
+	2,  // 9: tau.placement.v1.PlacementService.Update:output_type -> tau.placement.v1.UpdateResponse
+	4,  // 10: tau.placement.v1.PlacementService.Advise:output_type -> tau.placement.v1.AdviseResponse
+	8,  // 11: tau.placement.v1.PlacementService.Provision:output_type -> tau.placement.v1.ProvisionResponse
+	13, // 12: tau.placement.v1.PlacementService.Watch:output_type -> tau.protocolcache.v1.WatchEvent
+	14, // 13: tau.placement.v1.PlacementService.Forget:output_type -> tau.protocolcache.v1.ForgetResponse
+	9,  // [9:14] is the sub-list for method output_type
+	4,  // [4:9] is the sub-list for method input_type
+	4,  // [4:4] is the sub-list for extension type_name
+	4,  // [4:4] is the sub-list for extension extendee
+	0,  // [0:4] is the sub-list for field type_name
 }
 
 func init() { file_tau_placement_v1_placement_proto_init() }
@@ -638,7 +789,7 @@ func file_tau_placement_v1_placement_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_tau_placement_v1_placement_proto_rawDesc), len(file_tau_placement_v1_placement_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   10,
+			NumMessages:   11,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

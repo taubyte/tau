@@ -6,6 +6,7 @@ import (
 	"errors"
 	"math"
 	"slices"
+	"strings"
 	"sync/atomic"
 	"time"
 
@@ -16,11 +17,11 @@ import (
 )
 
 // The database's tables. A service's report is a row in reports, what it holds a
-// row per resource in placements, and when it last reported a row in seen, which no
-// reader caches, so a report that changes nothing else names no key.
+// row per placement in placements, and when it last reported a row in seen. No
+// reader caches seen, nor a report's handling, which moves at every report.
 var schema = []string{
-	`CREATE TABLE IF NOT EXISTS reports (peer TEXT NOT NULL, service TEXT NOT NULL, room REAL NOT NULL, PRIMARY KEY (peer, service))`,
-	`CREATE TABLE IF NOT EXISTS placements (service TEXT NOT NULL, resource TEXT NOT NULL, peer TEXT NOT NULL, PRIMARY KEY (service, resource, peer))`,
+	`CREATE TABLE IF NOT EXISTS reports (peer TEXT NOT NULL, service TEXT NOT NULL, room REAL NOT NULL, handling INTEGER NOT NULL, addresses TEXT NOT NULL, PRIMARY KEY (peer, service))`,
+	`CREATE TABLE IF NOT EXISTS placements (service TEXT NOT NULL, resource TEXT NOT NULL, peer TEXT NOT NULL, protocol TEXT NOT NULL, transport TEXT NOT NULL, port INTEGER NOT NULL, PRIMARY KEY (service, resource, peer, protocol, transport))`,
 	`CREATE TABLE IF NOT EXISTS seen (peer TEXT NOT NULL, service TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (peer, service))`,
 }
 
@@ -29,11 +30,23 @@ var schema = []string{
 // at every report.
 const roomStep = 0.05
 
-// The keys a commit names, which readers' answers are bound to: a service's room,
-// and who holds one resource.
+// The keys a commit names, which readers' answers are bound to: a service's room
+// and addresses, and who holds one resource.
 func reportKey(service, peer string) string        { return "reports/" + service + "/" + peer }
 func reportsOf(service string) string              { return "reports/" + service + "/" }
 func placementKey(service, resource string) string { return "placements/" + service + "/" + resource }
+
+// placed is one thing a service holds; a proxy's socket carries where a client
+// connects. Its identity is the resource, the protocol and the transport: one proxy
+// can hold a postgres socket and an https one on one name.
+type placed struct {
+	resource, protocol, transport string
+	port                          int
+}
+
+func (p placed) same(o placed) bool {
+	return p.resource == o.resource && p.protocol == o.protocol && p.transport == o.transport
+}
 
 // store is placement's database as the collector, query and the garbage collector
 // use it.
@@ -85,49 +98,69 @@ func (s *store) commit(ctx context.Context, fn func(tx *boost.Tx) ([]string, err
 	return s.db.Write(ctx, fn)
 }
 
-// report is one service's report: its room and everything it holds.
+// report is one service's report.
 type report struct {
 	peer, service string
 	room          float64
-	placements    []string
+	handling      uint64
+	addresses     []string
+	placements    []placed
 }
 
 // keep writes a report, naming what it changed.
 func (s *store) keep(ctx context.Context, r report) error {
+	addresses := strings.Join(r.addresses, "\n")
 	return s.commit(ctx, func(tx *boost.Tx) ([]string, error) {
 		var changed []string
 		var room float64
-		err := tx.QueryRow(ctx, `SELECT room FROM reports WHERE peer = ? AND service = ?`, r.peer, r.service).Scan(&room)
+		var had string
+		err := tx.QueryRow(ctx, `SELECT room, addresses FROM reports WHERE peer = ? AND service = ?`, r.peer, r.service).Scan(&room, &had)
 		switch {
-		case errors.Is(err, sql.ErrNoRows) || err == nil && math.Abs(room-r.room) >= roomStep:
-			if _, err := tx.Exec(ctx, `INSERT INTO reports (peer, service, room) VALUES (?, ?, ?) ON CONFLICT (peer, service) DO UPDATE SET room = excluded.room`, r.peer, r.service, r.room); err != nil {
+		case errors.Is(err, sql.ErrNoRows) || err == nil && (math.Abs(room-r.room) >= roomStep || had != addresses):
+			if _, err := tx.Exec(ctx, `INSERT INTO reports (peer, service, room, handling, addresses) VALUES (?, ?, ?, ?, ?)
+				ON CONFLICT (peer, service) DO UPDATE SET room = excluded.room, handling = excluded.handling, addresses = excluded.addresses`,
+				r.peer, r.service, r.room, int64(r.handling), addresses); err != nil {
 				return nil, err
 			}
 			changed = append(changed, reportKey(r.service, r.peer))
 		case err != nil:
 			return nil, err
+		default:
+			if _, err := tx.Exec(ctx, `UPDATE reports SET handling = ? WHERE peer = ? AND service = ?`, int64(r.handling), r.peer, r.service); err != nil {
+				return nil, err
+			}
 		}
 		held, err := heldBy(ctx, tx, r.peer, r.service)
 		if err != nil {
 			return nil, err
 		}
-		for _, resource := range r.placements {
-			if slices.Contains(held, resource) {
+		for _, p := range r.placements {
+			i := slices.IndexFunc(held, p.same)
+			switch {
+			case i < 0:
+				if _, err := tx.Exec(ctx, `INSERT INTO placements (service, resource, peer, protocol, transport, port) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING`,
+					r.service, p.resource, r.peer, p.protocol, p.transport, p.port); err != nil {
+					return nil, err
+				}
+			case held[i].port != p.port:
+				if _, err := tx.Exec(ctx, `UPDATE placements SET port = ? WHERE service = ? AND resource = ? AND peer = ? AND protocol = ? AND transport = ?`,
+					p.port, r.service, p.resource, r.peer, p.protocol, p.transport); err != nil {
+					return nil, err
+				}
+			default:
 				continue
 			}
-			if _, err := tx.Exec(ctx, `INSERT INTO placements (service, resource, peer) VALUES (?, ?, ?) ON CONFLICT DO NOTHING`, r.service, resource, r.peer); err != nil {
-				return nil, err
-			}
-			changed = append(changed, placementKey(r.service, resource))
+			changed = append(changed, placementKey(r.service, p.resource))
 		}
-		for _, resource := range held {
-			if slices.Contains(r.placements, resource) {
+		for _, h := range held {
+			if slices.ContainsFunc(r.placements, h.same) {
 				continue
 			}
-			if _, err := tx.Exec(ctx, `DELETE FROM placements WHERE service = ? AND resource = ? AND peer = ?`, r.service, resource, r.peer); err != nil {
+			if _, err := tx.Exec(ctx, `DELETE FROM placements WHERE service = ? AND resource = ? AND peer = ? AND protocol = ? AND transport = ?`,
+				r.service, h.resource, r.peer, h.protocol, h.transport); err != nil {
 				return nil, err
 			}
-			changed = append(changed, placementKey(r.service, resource))
+			changed = append(changed, placementKey(r.service, h.resource))
 		}
 		if _, err := tx.Exec(ctx, `INSERT INTO seen (peer, service, at) VALUES (?, ?, ?) ON CONFLICT (peer, service) DO UPDATE SET at = excluded.at`, r.peer, r.service, s.now().UnixNano()); err != nil {
 			return nil, err
@@ -136,16 +169,16 @@ func (s *store) keep(ctx context.Context, r report) error {
 	})
 }
 
-func heldBy(ctx context.Context, tx *boost.Tx, peer, service string) ([]string, error) {
-	rows, err := tx.Query(ctx, `SELECT resource FROM placements WHERE peer = ? AND service = ? ORDER BY resource`, peer, service)
+func heldBy(ctx context.Context, tx *boost.Tx, peer, service string) ([]placed, error) {
+	rows, err := tx.Query(ctx, `SELECT resource, protocol, transport, port FROM placements WHERE peer = ? AND service = ? ORDER BY resource, protocol, transport`, peer, service)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var out []string
-	var resource string
-	for rows.Next(&resource) {
-		out = append(out, resource)
+	var out []placed
+	var p placed
+	for rows.Next(&p.resource, &p.protocol, &p.transport, &p.port) {
+		out = append(out, p)
 	}
 	return out, rows.Err()
 }
@@ -166,8 +199,8 @@ func (s *store) forget(ctx context.Context, peer, service string) error {
 			return nil, err
 		}
 		changed := []string{reportKey(service, peer)}
-		for _, resource := range held {
-			changed = append(changed, placementKey(service, resource))
+		for _, p := range held {
+			changed = append(changed, placementKey(service, p.resource))
 		}
 		for _, stmt := range []string{
 			`DELETE FROM placements WHERE peer = ? AND service = ?`,
@@ -182,15 +215,20 @@ func (s *store) forget(ctx context.Context, peer, service string) error {
 	})
 }
 
-// candidate is a node that can serve a resource.
+// candidate is a node that can serve a resource; one holding it on a socket says
+// where.
 type candidate struct {
-	peer  string
-	holds bool
-	room  float64
+	peer      string
+	holds     bool
+	room      float64
+	handling  uint64
+	addresses []string
+	placed
 }
 
 // advise is resource's candidates among service's nodes: those holding it first,
-// then the others, each by room, at most n; d is what the answer was read from.
+// then the others, each by room, then by what they are handling, at most n; d is
+// what the answer was read from.
 func (s *store) advise(ctx context.Context, service, resource string, n int, d *protocolcache.Depends) ([]candidate, error) {
 	d.Read(placementKey(service, resource))
 	d.Listed(reportsOf(service))
@@ -199,47 +237,73 @@ func (s *store) advise(ctx context.Context, service, resource string, n int, d *
 	}
 	db := s.db.Reads()
 	var out []candidate
-	rows, err := db.Query(ctx, `SELECT p.peer, r.room FROM placements p JOIN reports r ON r.peer = p.peer AND r.service = p.service
-		WHERE p.service = ? AND p.resource = ? ORDER BY r.room DESC, p.peer`, service, resource)
+	rows, err := db.Query(ctx, `SELECT p.peer, p.protocol, p.transport, p.port, r.room, r.handling, r.addresses
+		FROM placements p JOIN reports r ON r.peer = p.peer AND r.service = p.service
+		WHERE p.service = ? AND p.resource = ? ORDER BY r.room DESC, r.handling, p.peer, p.protocol, p.transport`, service, resource)
 	if err != nil {
 		return nil, err
 	}
-	c := candidate{holds: true}
-	for len(out) < n && rows.Next(&c.peer, &c.room) {
+	var c candidate
+	var handling int64
+	var addresses string
+	for len(out) < n && rows.Next(&c.peer, &c.protocol, &c.transport, &c.port, &c.room, &handling, &addresses) {
+		c.holds, c.resource, c.handling, c.addresses = true, resource, uint64(handling), split(addresses)
 		out = append(out, c)
 	}
 	rows.Close()
 	if err := rows.Err(); err != nil || len(out) >= n {
 		return out, err
 	}
-	rows, err = db.Query(ctx, `SELECT peer, room FROM reports WHERE service = ? ORDER BY room DESC, peer`, service)
+	rows, err = db.Query(ctx, `SELECT peer, room, handling, addresses FROM reports WHERE service = ? ORDER BY room DESC, handling, peer`, service)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	c = candidate{}
-	for len(out) < n && rows.Next(&c.peer, &c.room) {
-		if !slices.ContainsFunc(out, func(o candidate) bool { return o.peer == c.peer }) {
-			out = append(out, c)
+	for len(out) < n {
+		c = candidate{}
+		if !rows.Next(&c.peer, &c.room, &handling, &addresses) {
+			break
 		}
+		if slices.ContainsFunc(out, func(o candidate) bool { return o.peer == c.peer }) {
+			continue
+		}
+		c.handling, c.addresses = uint64(handling), split(addresses)
+		out = append(out, c)
 	}
 	return out, rows.Err()
 }
 
-// roomOf is a service's last reported room; ok is false when it never reported.
-func (s *store) roomOf(ctx context.Context, peer, service string) (float64, bool, error) {
-	if ok, err := s.ready(ctx); err != nil || !ok {
-		return 0, false, err
+func split(addresses string) []string {
+	if addresses == "" {
+		return nil
 	}
-	var room float64
-	err := s.db.Reads().QueryRow(ctx, `SELECT room FROM reports WHERE peer = ? AND service = ?`, peer, service).Scan(&room)
+	return strings.Split(addresses, "\n")
+}
+
+// sight is what a service last reported of itself.
+type sight struct {
+	room      float64
+	handling  uint64
+	addresses []string
+}
+
+// sightOf is a service's last report; ok is false when it never reported.
+func (s *store) sightOf(ctx context.Context, peer, service string) (sight, bool, error) {
+	if ok, err := s.ready(ctx); err != nil || !ok {
+		return sight{}, false, err
+	}
+	var out sight
+	var handling int64
+	var addresses string
+	err := s.db.Reads().QueryRow(ctx, `SELECT room, handling, addresses FROM reports WHERE peer = ? AND service = ?`, peer, service).Scan(&out.room, &handling, &addresses)
 	switch {
 	case errors.Is(err, sql.ErrNoRows):
-		return 0, false, nil
+		return sight{}, false, nil
 	case err != nil:
-		return 0, false, err
+		return sight{}, false, err
 	}
-	return room, true, nil
+	out.handling, out.addresses = uint64(handling), split(addresses)
+	return out, true, nil
 }
 
 // heard is a service and when it last reported.

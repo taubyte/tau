@@ -23,6 +23,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/taubyte/tau/pkg/certificate"
@@ -209,6 +210,9 @@ type Service struct {
 	served map[string]*bound
 	closed bool
 
+	// handling is how many connections it is carrying now, for placement.
+	handling atomic.Int64
+
 	// refusals is the last reason each proxy could not be served, so a sweep does not
 	// repeat it every ten seconds.
 	refusals map[string]string
@@ -374,6 +378,8 @@ func (s *Service) accept(ctx context.Context, l net.Listener, sock Socket, lim l
 			}
 
 			go func() {
+				s.handling.Add(1)
+				defer s.handling.Add(-1)
 				defer done()
 				s.carry(ctx, conn, b)
 			}()

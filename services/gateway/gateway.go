@@ -26,6 +26,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"connectrpc.com/connect"
@@ -86,6 +87,9 @@ type Service struct {
 	// owned is what Start opened for it, closed with it.
 	owned     []io.Closer
 	closeOnce sync.Once
+
+	// handling is how many requests it is answering now, for placement.
+	handling atomic.Int64
 }
 
 // candKey is a name within one compiled project.
@@ -162,6 +166,9 @@ func (s *Service) assemble(cfg Config, opts ...option) error {
 func (s *Service) Handler() http.Handler { return s }
 
 func (s *Service) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	s.handling.Add(1)
+	defer s.handling.Add(-1)
+
 	// A CA PROVING A NAME is answered before any name is looked up: the
 	// answer is the account's, and the name may not be published yet on the
 	// node the CA reached.

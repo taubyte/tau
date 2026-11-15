@@ -123,6 +123,7 @@ type option func(*options) error
 
 type options struct {
 	router    Router
+	advice    Advisor
 	zones     Zones
 	resolvers Resolvers
 	generated *Generated

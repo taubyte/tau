@@ -21,7 +21,7 @@ import (
 func (s *server) mount() http.Handler {
 	mux := http.NewServeMux()
 	mux.Handle(primitivesv1connect.NewPrimitivesServiceHandler(&handler{s}, codec.Option()))
-	return mux
+	return counting{h: mux, n: &s.handling}
 }
 
 type handler struct{ s *server }

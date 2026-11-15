@@ -157,7 +157,7 @@ func (s *Service) AnswerContext(ctx context.Context, req *dns.Msg) *dns.Msg {
 	}
 
 	if q.Qtype == dns.TypeSRV {
-		return s.answerSRV(reply, name, q.Name)
+		return s.answerSRV(ctx, reply, name, q.Name)
 	}
 
 	// A DNS-01 CHALLENGE, before anything an author wrote: the cloud's zone
@@ -241,7 +241,7 @@ func (s *Service) AnswerContext(ctx context.Context, req *dns.Msg) *dns.Msg {
 		return reply
 	}
 
-	nodes := s.opts.router.Route(name, s.cfg.MaxAge)
+	nodes := s.served(ctx, name)
 	if len(nodes) == 0 {
 		// A NAME A ZONE DECLARES BUT NOT AT THIS TYPE EXISTS. Asked for an A
 		// where only an MX was written, the answer is NOERROR with no records —
@@ -288,7 +288,7 @@ func (s *Service) AnswerContext(ctx context.Context, req *dns.Msg) *dns.Msg {
 // can serve one name at several ports — a postgres proxy and an https gateway
 // on `db.example.com` are two listeners — and only the service and transport
 // tell them apart, because a raw stream carries nothing else that could.
-func (s *Service) answerSRV(reply *dns.Msg, name, qname string) *dns.Msg {
+func (s *Service) answerSRV(ctx context.Context, reply *dns.Msg, name, qname string) *dns.Msg {
 	if s.cfg.NodeZone == "" {
 		// No zone means no name can be minted that resolves, and a target
 		// pointing into a zone nobody delegated is an answer to nowhere.
@@ -302,7 +302,7 @@ func (s *Service) answerSRV(reply *dns.Msg, name, qname string) *dns.Msg {
 		return reply
 	}
 
-	nodes := s.opts.router.Route(svc, s.cfg.MaxAge)
+	nodes := s.served(ctx, svc)
 	if len(nodes) == 0 {
 		reply.Rcode = dns.RcodeServerFailure
 		return reply

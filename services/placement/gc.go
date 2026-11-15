@@ -77,11 +77,14 @@ func (srv *server) check(ctx context.Context, h heard, now time.Time, pol policy
 		held, err := srv.ask(ctx, h.peer, service)
 		switch {
 		case err == nil:
-			room, _, err := srv.store.roomOf(ctx, h.peer, h.service)
+			last, _, err := srv.store.sightOf(ctx, h.peer, h.service)
 			if err != nil {
 				return err
 			}
-			return srv.store.keep(ctx, report{peer: h.peer, service: h.service, room: room, placements: distinct(held)})
+			return srv.store.keep(ctx, report{
+				peer: h.peer, service: h.service, room: last.room, handling: last.handling,
+				addresses: last.addresses, placements: distinct(held),
+			})
 		case connect.CodeOf(err) == connect.CodeUnimplemented:
 			// It answered, so it is up; it cannot say what it holds.
 			return srv.store.seen(ctx, h.peer, h.service)
@@ -109,7 +112,7 @@ func (srv *server) goneFor(h heard, now time.Time) time.Duration {
 }
 
 // ask is what a node's service holds, asked over the service's own protocol.
-func (srv *server) ask(ctx context.Context, peer, service string) ([]string, error) {
+func (srv *server) ask(ctx context.Context, peer, service string) ([]*placementv1.Placement, error) {
 	id, err := libp2ppeer.Decode(peer)
 	if err != nil {
 		return nil, err

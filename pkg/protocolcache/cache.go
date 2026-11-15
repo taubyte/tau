@@ -235,6 +235,20 @@ func (a *answer[N, R, V]) changed() {
 	a.in.cached.CompareAndDelete(a.r, a)
 }
 
+// Held is every read with a value cached: an answer read, not one still being read,
+// one that failed or one gone stale.
+func (k *Cache[N, R, V]) Held() []R {
+	var out []R
+	k.cached.Range(func(_, held any) bool {
+		a := held.(*answer[N, R, V])
+		if a.ready.Load() && a.ok && a.err == nil && !a.stale.Load() {
+			out = append(out, a.r)
+		}
+		return true
+	})
+	return out
+}
+
 // Len is how many answers are cached, for a test and an operator.
 func (k *Cache[N, R, V]) Len() int {
 	n := 0

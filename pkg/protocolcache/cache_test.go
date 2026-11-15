@@ -262,3 +262,21 @@ func TestReadersOfOneAnswerAtOnceShareIt(t *testing.T) {
 	waiting := &answer[*node, keyRead, string]{done: make(chan struct{})}
 	require.ErrorIs(t, waiting.wait(ctx), context.Canceled, "one still being read waits on its caller's context")
 }
+
+// What a cache holds is the reads it has a value for: not an absence, and not one
+// gone stale.
+func TestHeldIsTheReadsWithAValue(t *testing.T) {
+	f, w, c := cached(t, 1, watchedOnly)
+	live(t, w, 1)
+	f.nodes[0].set("there", "v")
+	_, err := c.Get(t.Context(), keyRead{key: "there"})
+	require.NoError(t, err)
+	_, err = c.Get(t.Context(), keyRead{key: "absent"})
+	require.ErrorIs(t, err, errAbsent)
+	require.Equal(t, []keyRead{{key: "there"}}, c.Held())
+
+	a, ok := held(c, "there")
+	require.True(t, ok)
+	a.stale.Store(true)
+	require.Empty(t, c.Held(), "a stale answer is held")
+}

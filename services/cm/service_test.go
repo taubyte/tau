@@ -518,6 +518,7 @@ func TestAHandedCertificateIsCachedUntilAChange(t *testing.T) {
 	_, err := c.Certificate(t.Context(), name)
 	require.NoError(t, err)
 	require.Equal(t, 1, c.certs.Len(), "the answer to the order was not cached")
+	require.Equal(t, []string{name}, c.Held(), "a gateway holding it does not say so")
 
 	f.nodes[0].Put("cert/"+name+"/x", nil)
 	require.Eventually(t, func() bool { return c.certs.Len() == 0 }, 10*time.Second, 20*time.Millisecond,

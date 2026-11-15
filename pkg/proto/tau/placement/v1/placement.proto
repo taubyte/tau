@@ -15,11 +15,28 @@ message UpdateRequest {
   // service is which of the node's services reports: worker, gateway, proxy,
   // primitives or streams.
   string service = 1;
-  // room is the service's own estimate of its free capacity, between 0 and 1.
+  // room is the service's own estimate of its free capacity, between 0 and 1: a
+  // proxy's free ports, a worker's room for more projects.
   double room = 2;
   // placements is everything the service holds now; one it held before and does
   // not name any more is no longer held.
-  repeated string placements = 3;
+  repeated Placement placements = 3;
+  // handling is how much the service is handling now: requests, connections or
+  // calls in flight.
+  uint64 handling = 4;
+  // addresses is where clients reach the node, for a service they reach
+  // directly, a gateway or a proxy: what dns answers with.
+  repeated string addresses = 5;
+}
+
+// Placement is one thing a service holds: a worker's deployment, a gateway's
+// domain it holds a certificate for, a proxy's socket. port, protocol and
+// transport are a proxy socket's: where a client connects for the resource.
+message Placement {
+  string resource = 1;
+  uint32 port = 2;
+  string protocol = 3;
+  string transport = 4;
 }
 
 message UpdateResponse {}
@@ -35,7 +52,8 @@ message AdviseResponse {
   repeated Advice advice = 1;
 }
 
-// Advice is one resource's candidates, those that hold it first, then by room.
+// Advice is one resource's candidates: those that hold it first, then by room,
+// then by what they are handling.
 message Advice {
   string resource = 1;
   repeated Candidate candidates = 2;
@@ -46,6 +64,14 @@ message Candidate {
   // holds is whether the node holds the resource already.
   bool holds = 2;
   double room = 3;
+  uint64 handling = 4;
+  // addresses is where clients reach the node.
+  repeated string addresses = 5;
+  // port, protocol and transport are the socket a node holding the resource holds
+  // it on; a node holding it on several is a candidate per socket.
+  uint32 port = 6;
+  string protocol = 7;
+  string transport = 8;
 }
 
 // ProvisionRequest asks permission to start an instance of resource on the calling
@@ -67,7 +93,7 @@ message ProvisionResponse {
 message PlacementsRequest {}
 
 message PlacementsResponse {
-  repeated string placements = 1;
+  repeated Placement placements = 1;
 }
 
 service PlacementService {

@@ -8,6 +8,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
+	"github.com/taubyte/tau/p2p/peer/peertest"
 	"github.com/taubyte/tau/services/manifests"
 )
 
@@ -66,4 +67,14 @@ func TestAProjectIsLoadedOnPlacementsPermission(t *testing.T) {
 	require.NoError(t, err)
 	_, err = src.Object(ctx, "object")
 	require.NoError(t, err, "a placement that could not be asked held the load up")
+}
+
+// The worker tells placement its room and the deployments it holds, none until a
+// request loads one.
+func TestTheWorkerReportsWhatItHolds(t *testing.T) {
+	n, _, _ := makeNode(t, peertest.Net(t), Config{Services: []string{Manifests, Worker}}, prebuilt())
+	got := reporting{n.worker}.Report()
+	require.Equal(t, 1.0, got.Room)
+	require.Zero(t, got.Handling)
+	require.Empty(t, got.Placements)
 }

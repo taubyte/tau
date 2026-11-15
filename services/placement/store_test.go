@@ -83,7 +83,7 @@ func TestAStoreNobodyReportedToHoldsNothing(t *testing.T) {
 	require.Empty(t, cs)
 	require.True(t, d.Covers(placementKey("worker", "r")), "an empty answer is bound to who holds the resource")
 	require.True(t, d.Covers(reportKey("worker", "anyone")), "and to every node's room")
-	_, ok, err := s.roomOf(t.Context(), "a", "worker")
+	_, ok, err := s.sightOf(t.Context(), "a", "worker")
 	require.NoError(t, err)
 	require.False(t, ok)
 	stale, err := s.staleSince(t.Context(), clock.now())
@@ -96,18 +96,18 @@ func TestAStoreNobodyReportedToHoldsNothing(t *testing.T) {
 func TestAReportNamesOnlyWhatItChanged(t *testing.T) {
 	ctx := t.Context()
 	s, keys, _ := newStore(t)
-	require.NoError(t, s.keep(ctx, report{peer: "a", service: "worker", room: 0.5, placements: []string{"r1", "r2"}}))
+	require.NoError(t, s.keep(ctx, report{peer: "a", service: "worker", room: 0.5, placements: []placed{{resource: "r1"}, {resource: "r2"}}}))
 	require.Equal(t, []string{placementKey("worker", "r1"), placementKey("worker", "r2"), reportKey("worker", "a")}, keys.take())
 
-	require.NoError(t, s.keep(ctx, report{peer: "a", service: "worker", room: 0.52, placements: []string{"r1", "r2"}}))
+	require.NoError(t, s.keep(ctx, report{peer: "a", service: "worker", room: 0.52, placements: []placed{{resource: "r1"}, {resource: "r2"}}}))
 	require.Empty(t, keys.take(), "a room that moved less than a step, and the same placements, told readers")
 
-	require.NoError(t, s.keep(ctx, report{peer: "a", service: "worker", room: 0.9, placements: []string{"r2", "r3"}}))
+	require.NoError(t, s.keep(ctx, report{peer: "a", service: "worker", room: 0.9, placements: []placed{{resource: "r2"}, {resource: "r3"}}}))
 	require.Equal(t, []string{placementKey("worker", "r1"), placementKey("worker", "r3"), reportKey("worker", "a")}, keys.take())
-	room, ok, err := s.roomOf(ctx, "a", "worker")
+	seen, ok, err := s.sightOf(ctx, "a", "worker")
 	require.NoError(t, err)
 	require.True(t, ok)
-	require.InDelta(t, 0.9, room, 1e-9)
+	require.InDelta(t, 0.9, seen.room, 1e-9)
 
 	cs, _ := advised(t, s, "worker", "r1", 3)
 	require.Equal(t, []candidate{{peer: "a", room: 0.9}}, cs, "a placement no longer reported is still held")
@@ -119,18 +119,18 @@ func TestAdviceNamesHoldersFirstThenRoom(t *testing.T) {
 	ctx := t.Context()
 	s, _, _ := newStore(t)
 	for _, r := range []report{
-		{peer: "a", service: "worker", room: 0.2, placements: []string{"r"}},
-		{peer: "b", service: "worker", room: 0.7, placements: []string{"r"}},
+		{peer: "a", service: "worker", room: 0.2, placements: []placed{{resource: "r"}}},
+		{peer: "b", service: "worker", room: 0.7, placements: []placed{{resource: "r"}}},
 		{peer: "c", service: "worker", room: 0.9},
 		{peer: "d", service: "worker", room: 0.4},
-		{peer: "e", service: "gateway", room: 1, placements: []string{"r"}},
+		{peer: "e", service: "gateway", room: 1, placements: []placed{{resource: "r"}}},
 	} {
 		require.NoError(t, s.keep(ctx, r))
 	}
 	cs, _ := advised(t, s, "worker", "r", 3)
-	require.Equal(t, []candidate{{peer: "b", holds: true, room: 0.7}, {peer: "a", holds: true, room: 0.2}, {peer: "c", room: 0.9}}, cs)
+	require.Equal(t, []candidate{{peer: "b", holds: true, room: 0.7, placed: placed{resource: "r"}}, {peer: "a", holds: true, room: 0.2, placed: placed{resource: "r"}}, {peer: "c", room: 0.9}}, cs)
 	cs, _ = advised(t, s, "worker", "r", 1)
-	require.Equal(t, []candidate{{peer: "b", holds: true, room: 0.7}}, cs, "n was not a cap")
+	require.Equal(t, []candidate{{peer: "b", holds: true, room: 0.7, placed: placed{resource: "r"}}}, cs, "n was not a cap")
 	cs, _ = advised(t, s, "worker", "elsewhere", 5)
 	require.Equal(t, []string{"c", "b", "d", "a"}, peersOf(cs), "a resource nobody holds is any node of the service")
 }
@@ -148,7 +148,7 @@ func peersOf(cs []candidate) []string {
 func TestAServiceThatStopsReportingGoesStaleAndIsForgotten(t *testing.T) {
 	ctx := t.Context()
 	s, keys, clock := newStore(t)
-	require.NoError(t, s.keep(ctx, report{peer: "a", service: "worker", room: 0.5, placements: []string{"r"}}))
+	require.NoError(t, s.keep(ctx, report{peer: "a", service: "worker", room: 0.5, placements: []placed{{resource: "r"}}}))
 	require.NoError(t, s.keep(ctx, report{peer: "b", service: "worker", room: 0.5}))
 	keys.take()
 	clock.advance(time.Minute)
@@ -179,7 +179,7 @@ func TestAClosedStoreIsAnError(t *testing.T) {
 	var d protocolcache.Depends
 	_, err := s.advise(ctx, "worker", "r", 3, &d)
 	require.Error(t, err)
-	_, _, err = s.roomOf(ctx, "a", "worker")
+	_, _, err = s.sightOf(ctx, "a", "worker")
 	require.Error(t, err)
 	_, err = s.staleSince(ctx, clock.now())
 	require.Error(t, err)
@@ -191,4 +191,48 @@ func TestAClosedStoreIsAnError(t *testing.T) {
 	_, err = fresh.ready(ctx)
 	require.Error(t, err)
 	require.Error(t, fresh.keep(ctx, report{peer: "a", service: "worker"}))
+}
+
+// What a service is handling moves at every report and tells no reader; where
+// clients reach it does.
+func TestHandlingIsKeptQuietlyAndAddressesAreTold(t *testing.T) {
+	ctx := t.Context()
+	s, keys, _ := newStore(t)
+	require.NoError(t, s.keep(ctx, report{peer: "a", service: "gateway", room: 1, handling: 3, addresses: []string{"203.0.113.9"}}))
+	keys.take()
+	require.NoError(t, s.keep(ctx, report{peer: "a", service: "gateway", room: 1, handling: 40, addresses: []string{"203.0.113.9"}}))
+	require.Empty(t, keys.take(), "what a gateway is handling told readers")
+	seen, ok, err := s.sightOf(ctx, "a", "gateway")
+	require.NoError(t, err)
+	require.True(t, ok)
+	require.Equal(t, sight{room: 1, handling: 40, addresses: []string{"203.0.113.9"}}, seen)
+
+	require.NoError(t, s.keep(ctx, report{peer: "a", service: "gateway", room: 1, handling: 40, addresses: []string{"198.51.100.4", "2001:db8::1"}}))
+	require.Equal(t, []string{reportKey("gateway", "a")}, keys.take(), "a node that moved was not told")
+	cs, _ := advised(t, s, "gateway", "shop.example.com", 3)
+	require.Equal(t, []candidate{{peer: "a", room: 1, handling: 40, addresses: []string{"198.51.100.4", "2001:db8::1"}}}, cs)
+}
+
+// A proxy holds a socket per protocol on one name, each a candidate saying where a
+// client connects; a socket that moves port is told.
+func TestAProxysSocketsAreWhereClientsConnect(t *testing.T) {
+	ctx := t.Context()
+	s, keys, _ := newStore(t)
+	sockets := []placed{
+		{resource: "db.shop.example.com", protocol: "postgres", transport: "tcp", port: 40001},
+		{resource: "db.shop.example.com", protocol: "https", transport: "tcp", port: 40002},
+	}
+	require.NoError(t, s.keep(ctx, report{peer: "p", service: "proxy", room: 0.9, addresses: []string{"203.0.113.7"}, placements: sockets}))
+	keys.take()
+	cs, _ := advised(t, s, "proxy", "db.shop.example.com", 3)
+	require.Equal(t, []candidate{
+		{peer: "p", holds: true, room: 0.9, addresses: []string{"203.0.113.7"}, placed: placed{resource: "db.shop.example.com", protocol: "https", transport: "tcp", port: 40002}},
+		{peer: "p", holds: true, room: 0.9, addresses: []string{"203.0.113.7"}, placed: placed{resource: "db.shop.example.com", protocol: "postgres", transport: "tcp", port: 40001}},
+	}, cs)
+
+	sockets[0].port = 40003
+	require.NoError(t, s.keep(ctx, report{peer: "p", service: "proxy", room: 0.9, addresses: []string{"203.0.113.7"}, placements: sockets}))
+	require.Equal(t, []string{placementKey("proxy", "db.shop.example.com")}, keys.take(), "a socket that moved was not told")
+	cs, _ = advised(t, s, "proxy", "db.shop.example.com", 3)
+	require.Equal(t, 40003, cs[1].port)
 }

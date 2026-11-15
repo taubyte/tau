@@ -8,6 +8,7 @@ import (
 	"github.com/taubyte/tau/services/dns/zone"
 	"github.com/taubyte/tau/services/gateway"
 	"github.com/taubyte/tau/services/manifests"
+	placements "github.com/taubyte/tau/services/placement"
 	statsService "github.com/taubyte/tau/services/stats"
 	"github.com/taubyte/tau/services/worker"
 )
@@ -52,10 +53,11 @@ func (s *Service) Start(ctx context.Context, h service.Host) error {
 	if !ok {
 		return ErrNoRouter
 	}
-	opts := []option{withRouter(router)}
+	advice := placements.NewClient(h)
+	opts := []option{withRouter(router), withAdvice(advice)}
 
 	views := manifests.ViewsOn(h)
-	s.owned = append(s.owned, views)
+	s.owned = append(s.owned, advice, views)
 
 	// AUTHORED RECORDS NEED A WORKER, because the records are in the compiled project
 	// and the worker is what holds one. A dns node without one answers what it can

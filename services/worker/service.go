@@ -33,8 +33,12 @@ import (
 
 // Service is a worker.
 type Service struct {
-	host      host.Host
-	cfg       Config
+	host host.Host
+	cfg  Config
+
+	// handling is how many requests it is running now, for placement.
+	handling atomic.Int64
+
 	manifests Manifests
 	pool      Pool
 
@@ -151,6 +155,8 @@ func New(h host.Host, cfg Config, opts ...Option) (*Service, error) {
 
 // Invoke resolves a target and runs one request against it.
 func (s *Service) Invoke(ctx context.Context, t Target, req *invoke.Request) (*invoke.Response, error) {
+	s.handling.Add(1)
+	defer s.handling.Add(-1)
 	// The clock starts at the resolve, so a cold start is billed.
 	started := s.now()
 
@@ -185,6 +191,8 @@ func (s *Service) Invoke(ctx context.Context, t Target, req *invoke.Request) (*i
 // Metered as an invocation, since it runs somebody's code on a pooled instance.
 // Refuses a function that is not a transformer at the resolve.
 func (s *Service) Transform(ctx context.Context, t Target, req *invoke.Request) (*invoke.Outcome, error) {
+	s.handling.Add(1)
+	defer s.handling.Add(-1)
 	started := s.now()
 
 	spec, err := s.Resolve(ctx, t)
@@ -210,6 +218,8 @@ func (s *Service) Transform(ctx context.Context, t Target, req *invoke.Request) 
 // Route asks a router where one request should go, metered and world-checked as
 // Transform is.
 func (s *Service) Route(ctx context.Context, t Target, req *invoke.Request) (*invoke.Routing, error) {
+	s.handling.Add(1)
+	defer s.handling.Add(-1)
 	started := s.now()
 
 	spec, err := s.Resolve(ctx, t)
@@ -235,6 +245,8 @@ func (s *Service) Route(ctx context.Context, t Target, req *invoke.Request) (*in
 // Direct asks a proxy router where one connection should go, metered and
 // world-checked per decision.
 func (s *Service) Direct(ctx context.Context, t Target, conn *invoke.Connection, peeked []byte) (*invoke.Direction, error) {
+	s.handling.Add(1)
+	defer s.handling.Add(-1)
 	started := s.now()
 
 	spec, err := s.Resolve(ctx, t)
@@ -260,6 +272,8 @@ func (s *Service) Direct(ctx context.Context, t Target, conn *invoke.Connection,
 // Shape runs one chunk of a connection through a proxy transformer, metered per
 // chunk.
 func (s *Service) Shape(ctx context.Context, t Target, stream *invoke.Stream) (*invoke.Shaping, error) {
+	s.handling.Add(1)
+	defer s.handling.Add(-1)
 	started := s.now()
 
 	spec, err := s.Resolve(ctx, t)
@@ -334,6 +348,9 @@ func (s *Service) Placements() []string {
 	sort.Strings(out)
 	return out
 }
+
+// Handling is how many requests this worker is running now.
+func (s *Service) Handling() uint64 { return uint64(max(0, s.handling.Load())) }
 
 // Room is this worker's own estimate of its free capacity, between 0 and 1: the
 // share of the compiled projects it may hold that it does not hold yet.

@@ -30,6 +30,9 @@ type server struct {
 	host    host.Host
 	declare *declarations
 
+	// handling is how many calls it is answering now, for placement.
+	handling atomic.Int64
+
 	// groups is how this service's consensus group is opened: the instance's.
 	groups raft.Groups
 	stores Records

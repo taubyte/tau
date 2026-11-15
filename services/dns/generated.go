@@ -88,11 +88,11 @@ func (s *Service) answerGenerated(ctx context.Context, reply *dns.Msg, name stri
 		return true
 	}
 
-	// A NAME A NODE REPORTS SERVING BY NAME is answered by those nodes: a proxy
-	// reports each host it serves, and a gateway serves them all and reports none.
-	nodes := s.opts.router.Route(name, s.cfg.MaxAge)
+	// A NAME A PROXY HOLDS A SOCKET FOR is answered by those proxies; else by the
+	// gateways, which all serve it, those holding its certificate first.
+	nodes := s.served(ctx, name)
 	if len(nodes) == 0 {
-		nodes = s.opts.router.Route(g.Service, s.cfg.MaxAge)
+		nodes = s.gateways(ctx, name, g.Service)
 	}
 	if len(nodes) == 0 {
 		// Published, and nothing serving it is reporting: unserved, not absent.

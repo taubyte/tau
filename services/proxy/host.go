@@ -66,6 +66,7 @@ func (s *Service) Start(ctx context.Context, h service.Host) error {
 		defer close(s.done)
 		s.Run(sweep)
 	}()
+	s.reportTo(h)
 	return nil
 }
 

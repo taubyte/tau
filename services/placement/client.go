@@ -5,8 +5,10 @@ import (
 	"errors"
 	"fmt"
 	"sync"
+	"time"
 
 	"connectrpc.com/connect"
+	logging "github.com/ipfs/go-log/v2"
 	"github.com/libp2p/go-libp2p/core/peer"
 
 	"github.com/taubyte/tau/core/service"
@@ -21,12 +23,47 @@ import (
 // ErrNoPlacement is a client that finds no placement node to ask.
 var ErrNoPlacement = errors.New("placement: no placement node is reachable")
 
+var reportLog = logging.Logger("tau.placement.report")
+
 // Candidate is a node that can serve a resource.
 type Candidate struct {
 	Peer peer.ID
 	// Holds is whether the node holds the resource already.
-	Holds bool
-	Room  float64
+	Holds    bool
+	Room     float64
+	Handling uint64
+	// Addresses is where clients reach the node.
+	Addresses []string
+	// Port, Protocol and Transport are the socket a node holding the resource holds
+	// it on.
+	Port                int
+	Protocol, Transport string
+}
+
+// Placement is one thing a service holds: a worker's deployment, a gateway's domain
+// it holds a certificate for, a proxy's socket, which says where a client connects.
+type Placement struct {
+	Resource            string
+	Port                int
+	Protocol, Transport string
+}
+
+// Report is what a service tells placement of itself.
+type Report struct {
+	// Room is its own estimate of its free capacity, between 0 and 1.
+	Room float64
+	// Handling is how much it is handling now: requests, connections or calls in
+	// flight.
+	Handling uint64
+	// Placements is everything it holds now.
+	Placements []Placement
+	// Addresses is where clients reach its node, for a service they reach directly.
+	Addresses []string
+}
+
+// Reports is a service that reports to placement: what it says at each report.
+type Reports interface {
+	Report() Report
 }
 
 // Client is placement as the services it places reach it: a service reports
@@ -129,7 +166,10 @@ func candidates(res *placementv1.AdviseResponse) ([]Candidate, error) {
 		if err != nil {
 			return nil, err
 		}
-		out = append(out, Candidate{Peer: id, Holds: c.GetHolds(), Room: c.GetRoom()})
+		out = append(out, Candidate{
+			Peer: id, Holds: c.GetHolds(), Room: c.GetRoom(), Handling: c.GetHandling(), Addresses: c.GetAddresses(),
+			Port: int(c.GetPort()), Protocol: c.GetProtocol(), Transport: c.GetTransport(),
+		})
 	}
 	return out, nil
 }
@@ -149,14 +189,33 @@ func (c *Client) Advise(ctx context.Context, service, resource string) ([]Candid
 	return c.advice.Get(ctx, adviceRead{service: service, resource: resource})
 }
 
-// Update reports this node's service: its room, between 0 and 1, and everything it
-// holds.
-func (c *Client) Update(ctx context.Context, service string, room float64, held []string) error {
-	req := &placementv1.UpdateRequest{Service: service, Room: room, Placements: held}
+// Update reports this node's service.
+func (c *Client) Update(ctx context.Context, service string, r Report) error {
+	req := &placementv1.UpdateRequest{Service: service, Room: r.Room, Handling: r.Handling, Addresses: r.Addresses}
+	for _, p := range r.Placements {
+		req.Placements = append(req.Placements, &placementv1.Placement{Resource: p.Resource, Port: uint32(p.Port), Protocol: p.Protocol, Transport: p.Transport})
+	}
 	return c.first(func(api unary) error {
 		_, err := api.Update(ctx, connect.NewRequest(req))
 		return err
 	})
+}
+
+// Reporting reports what r says for service at once and then every every, until
+// ctx ends (D20). A report placement could not take is the next one's to make.
+func (c *Client) Reporting(ctx context.Context, service string, every time.Duration, r Reports) {
+	tick := time.NewTicker(every)
+	defer tick.Stop()
+	for {
+		if err := c.Update(ctx, service, r.Report()); err != nil && ctx.Err() == nil {
+			reportLog.Debugf("%s reporting: %v", service, err)
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-tick.C:
+		}
+	}
 }
 
 // Provision is whether this node's service may start an instance of resource, and

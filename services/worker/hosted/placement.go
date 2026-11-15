@@ -24,22 +24,22 @@ const (
 // (D23): the request goes to the next node it advises.
 var ErrRefused = errors.New("worker: placement refused this node the deployment")
 
-// report runs the worker's report to placement until ctx ends: its room and the
-// deployments it holds, at once and then every reportEvery.
+// report runs the worker's report to placement until ctx ends.
 func (n *Service) report(ctx context.Context, done chan struct{}) {
 	defer close(done)
-	tick := time.NewTicker(reportEvery)
-	defer tick.Stop()
-	for {
-		if err := n.placement.Update(ctx, worker.Descriptor.Name, n.worker.Room(), n.worker.Placements()); err != nil && ctx.Err() == nil {
-			logger.Debugf("reporting to placement: %v", err)
-		}
-		select {
-		case <-ctx.Done():
-			return
-		case <-tick.C:
-		}
+	n.placement.Reporting(ctx, worker.Descriptor.Name, reportEvery, reporting{n.worker})
+}
+
+// reporting is what the worker tells placement: its room, the requests it is
+// running and the deployments it holds.
+type reporting struct{ w *worker.Service }
+
+func (r reporting) Report() placements.Report {
+	out := placements.Report{Room: r.w.Room(), Handling: r.w.Handling()}
+	for _, d := range r.w.Placements() {
+		out.Placements = append(out.Placements, placements.Placement{Resource: d})
 	}
+	return out
 }
 
 // Provisioner is placement as a worker asks it before starting an instance.

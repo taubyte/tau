@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"slices"
+	"sort"
 	"sync"
 	"time"
 
@@ -102,6 +103,26 @@ func NewClient(h host.Host, at Locator, whole Config, opts ...ClientOption) (*Cl
 }
 
 // Close ends every session and stream.
+// Held is every name this client holds a certificate for, sorted: what a gateway
+// tells placement, which dns answers a name with first.
+func (c *Client) Held() []string {
+	seen := map[string]bool{}
+	for _, r := range c.certs.Held() {
+		seen[r.name] = true
+	}
+	c.mu.Lock()
+	for name := range c.local {
+		seen[name] = true
+	}
+	c.mu.Unlock()
+	out := make([]string, 0, len(seen))
+	for name := range seen {
+		out = append(out, name)
+	}
+	sort.Strings(out)
+	return out
+}
+
 func (c *Client) Close() error {
 	c.cancel()
 	c.w.Close()

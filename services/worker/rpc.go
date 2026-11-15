@@ -321,5 +321,9 @@ func wire(err error) error {
 // Placements is what this worker holds, for the placement service's garbage
 // collector to check what it reported against.
 func (h *handler) Placements(context.Context, *connect.Request[placementv1.PlacementsRequest]) (*connect.Response[placementv1.PlacementsResponse], error) {
-	return connect.NewResponse(&placementv1.PlacementsResponse{Placements: h.s.Placements()}), nil
+	res := &placementv1.PlacementsResponse{}
+	for _, d := range h.s.Placements() {
+		res.Placements = append(res.Placements, &placementv1.Placement{Resource: d})
+	}
+	return connect.NewResponse(res), nil
 }

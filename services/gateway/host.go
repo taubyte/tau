@@ -68,5 +68,13 @@ func (s *Service) Start(ctx context.Context, h service.Host) error {
 	if cfg.TLS {
 		opts = append(opts, withTLS())
 	}
-	return s.assemble(cfg.Config, opts...)
+	if err := s.assemble(cfg.Config, opts...); err != nil {
+		return err
+	}
+	var held Held
+	if certs != nil {
+		held = certs
+	}
+	s.reportTo(h, held)
+	return nil
 }

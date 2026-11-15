@@ -5,6 +5,7 @@ import (
 	"errors"
 	"math"
 	"net/http"
+	"slices"
 
 	"connectrpc.com/connect"
 	libp2ppeer "github.com/libp2p/go-libp2p/core/peer"
@@ -94,7 +95,10 @@ func (h handler) Update(ctx context.Context, req *connect.Request[placementv1.Up
 		out.Header().Set(forHeader, from.String())
 		return placementv1connect.NewPlacementServiceClient(conn.HTTP(), conn.URL(), codec.Option()).Update(ctx, out)
 	}
-	if err := h.srv.store.keep(ctx, report{peer: from.String(), service: r.GetService(), room: r.GetRoom(), placements: distinct(r.GetPlacements())}); err != nil {
+	if err := h.srv.store.keep(ctx, report{
+		peer: from.String(), service: r.GetService(), room: r.GetRoom(), handling: r.GetHandling(),
+		addresses: r.GetAddresses(), placements: distinct(r.GetPlacements()),
+	}); err != nil {
 		return nil, connect.NewError(connect.CodeUnavailable, err)
 	}
 	return connect.NewResponse(&placementv1.UpdateResponse{}), nil
@@ -134,7 +138,10 @@ func (h handler) Advise(ctx context.Context, req *connect.Request[placementv1.Ad
 					return nil, d, err
 				}
 				for _, c := range cs {
-					a.Candidates = append(a.Candidates, &placementv1.Candidate{Peer: c.peer, Holds: c.holds, Room: c.room})
+					a.Candidates = append(a.Candidates, &placementv1.Candidate{
+						Peer: c.peer, Holds: c.holds, Room: c.room, Handling: c.handling, Addresses: c.addresses,
+						Port: uint32(c.port), Protocol: c.protocol, Transport: c.transport,
+					})
 				}
 			}
 			out.Advice = append(out.Advice, a)
@@ -173,11 +180,11 @@ func (h handler) Provision(ctx context.Context, req *connect.Request[placementv1
 	if !ok {
 		return connect.NewResponse(&placementv1.ProvisionResponse{Reason: reason}), nil
 	}
-	room, reported, err := h.srv.store.roomOf(ctx, from.String(), service)
+	seen, reported, err := h.srv.store.sightOf(ctx, from.String(), service)
 	if err != nil {
 		return nil, connect.NewError(connect.CodeUnavailable, err)
 	}
-	if reported && room <= 0 {
+	if reported && seen.room <= 0 {
 		return connect.NewResponse(&placementv1.ProvisionResponse{Reason: "no room"}), nil
 	}
 	return connect.NewResponse(&placementv1.ProvisionResponse{Allowed: true}), nil
@@ -193,14 +200,14 @@ func (h handler) Forget(_ context.Context, req *connect.Request[protocolcachev1.
 	return connect.NewResponse(h.srv.watches.Forget(req.Msg)), nil
 }
 
-// distinct is placements each named once.
-func distinct(in []string) []string {
-	seen := make(map[string]bool, len(in))
-	out := make([]string, 0, len(in))
+// distinct is placements each named once, a later one of the same identity
+// dropped, one naming no resource with it.
+func distinct(in []*placementv1.Placement) []placed {
+	out := make([]placed, 0, len(in))
 	for _, p := range in {
-		if p != "" && !seen[p] {
-			seen[p] = true
-			out = append(out, p)
+		q := placed{resource: p.GetResource(), protocol: p.GetProtocol(), transport: p.GetTransport(), port: int(p.GetPort())}
+		if q.resource != "" && !slices.ContainsFunc(out, q.same) {
+			out = append(out, q)
 		}
 	}
 	return out
