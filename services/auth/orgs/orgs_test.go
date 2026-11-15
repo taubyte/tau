@@ -2,7 +2,6 @@ package orgs
 
 import (
 	"context"
-	"database/sql"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -28,21 +27,24 @@ func (c *ticking) Now() time.Time {
 }
 
 // openRawDB is a musql database in Leader mode, which this node writes when
-// writes says so.
-func openRawDB(t *testing.T, writes bool) *sql.DB {
+// writes says so, read and written through boost.
+func openRawDB(t *testing.T, writes bool) *boost.DB {
 	t.Helper()
 	db, err := replication.Open(t.Context(), filepath.Join(t.TempDir(), "orgs.db"), replication.Leader(func() bool { return writes }))
 	require.NoError(t, err)
-	t.Cleanup(func() { db.Close() })
-	return db
+	fast, err := replication.Boost(db)
+	require.NoError(t, err)
+	t.Cleanup(func() {
+		fast.Close()
+		db.Close()
+	})
+	return fast
 }
 
 // openDB is such a database holding the orgs' tables.
 func openDB(t *testing.T, writes bool) *txn.DB {
 	t.Helper()
-	db, err := txn.New(openRawDB(t, writes), "projects", slices.Concat(Schema, LinkSchema)...)
-	require.NoError(t, err)
-	return db
+	return txn.New(openRawDB(t, writes), "projects", slices.Concat(Schema, LinkSchema)...)
 }
 
 func openOrgs(t *testing.T) *Orgs {
@@ -452,11 +454,10 @@ func TestAnOrgIsDeletedByItsOwnerOnceItHoldsNoProject(t *testing.T) {
 func TestEveryCallFailsWithTheDatabase(t *testing.T) {
 	ctx := t.Context()
 	raw := openRawDB(t, true)
-	db, err := txn.New(raw, "projects", slices.Concat(Schema, LinkSchema)...)
-	require.NoError(t, err)
+	db := txn.New(raw, "projects", slices.Concat(Schema, LinkSchema)...)
 	o := New(db, &ticking{}, &memCreds{})
 	people(t, o, "u1")
-	_, err = o.CreateOrg(ctx, "u1", "acme")
+	_, err := o.CreateOrg(ctx, "u1", "acme")
 	require.NoError(t, err)
 	require.NoError(t, raw.Close())
 
@@ -494,8 +495,7 @@ func TestEveryCallFailsWithTheDatabase(t *testing.T) {
 	require.Error(t, err)
 
 	other := openRawDB(t, true)
-	before, err := txn.New(other, "projects", Schema...)
-	require.NoError(t, err)
+	before := txn.New(other, "projects", Schema...)
 	require.NoError(t, other.Close())
 	fresh := New(before, &ticking{}, &memCreds{})
 	_, err = fresh.Orgs(ctx, "u1")

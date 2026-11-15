@@ -129,8 +129,10 @@ func newFakeBuild(t *testing.T) *fakeBuild {
 	db, err := replication.Open(t.Context(), filepath.Join(t.TempDir(), "auth.db"), replication.Leader(func() bool { return true }))
 	require.NoError(t, err)
 	t.Cleanup(func() { db.Close() })
-	f.tables, err = txn.New(db, "projects", slices.Concat(orgs.Schema, orgs.LinkSchema)...)
+	fast, err := replication.Boost(db)
 	require.NoError(t, err)
+	t.Cleanup(func() { fast.Close() })
+	f.tables = txn.New(fast, "projects", slices.Concat(orgs.Schema, orgs.LinkSchema)...)
 	f.orgs = orgs.New(f.tables, wallClock{}, linkCreds{f})
 	f.people = map[string]bool{}
 	f.auth.orgs = f

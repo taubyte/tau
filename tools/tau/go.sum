@@ -631,6 +631,8 @@ github.com/rogpeppe/go-internal v1.14.1/go.mod h1:MaRKkUm5W0goXpeCfT7UZI6fk/L7L7
 github.com/russross/blackfriday/v2 v2.1.0/go.mod h1:+Rmxgy9KzJVeS9/2gXHxylqXiyQDYRxCVz55jmeOWTM=
 github.com/samyfodil/musql v0.5.0 h1:ruP5zqHS1G+rJo9vAnx81tBITC9C76sC50hFp/r0tBk=
 github.com/samyfodil/musql v0.5.0/go.mod h1:2qx2oHroM/bJXKsDVcUu/CViAk/0eXSjqYsMSdXO6O4=
+github.com/samyfodil/musql v0.6.0 h1:W5BVnsQeCEmOwb5Bpqb1j9KQAL+71xLuJ618lGUCXnw=
+github.com/samyfodil/musql v0.6.0/go.mod h1:2qx2oHroM/bJXKsDVcUu/CViAk/0eXSjqYsMSdXO6O4=
 github.com/samyfodil/wazy v0.7.0 h1:5Eaxv0OKcs+fZkRC3nwLjgCEvipCez+CfvvaxthwAPg=
 github.com/samyfodil/wazy v0.7.0/go.mod h1:jpXcoooWi9CQPnN1fzwt/A0w3AMRn/s6PQDunF55SIM=
 github.com/sergi/go-diff v1.2.0/go.mod h1:STckp+ISIX8hZLjrqAeVduY0gWCT9IjLuqbuNXdaHfM=

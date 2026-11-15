@@ -132,8 +132,9 @@ func TestAWriteNamesWhatItChanged(t *testing.T) {
 	db := open(t, p.Host(), nil, &h)
 
 	require.NoError(t, db.Write(ctx, insert("a", 1, "things/a", "things")))
-	keys, _ := h.told()
+	keys, resets := h.told()
 	require.Equal(t, []string{"things/a", "things"}, keys)
+	require.Zero(t, resets, "a commit through the log, whose entry names its keys, reset every reader")
 	require.Equal(t, 1, count(t, db))
 
 	refused := errors.New("refused")
@@ -313,4 +314,19 @@ func TestADatabaseThatCannotOpenIsRefused(t *testing.T) {
 	require.NoError(t, os.WriteFile(file, nil, 0o600))
 	_, err = Open(ctx, Config{Root: file, Name: name, Protocol: proto, Groups: raft.MockGroups{}, Host: h})
 	require.ErrorContains(t, err, "directory")
+}
+
+// A change musql reports that reached the tables other than through the log
+// resets every reader; one arriving while an entry applies is the entry's.
+func TestAChangeFromElsewhereResetsReaders(t *testing.T) {
+	var h heard
+	q := newQuorum(&h)
+	elsewhere{q}.Changed("things", nil)
+	_, resets := h.told()
+	require.Equal(t, 1, resets)
+	q.applying.Add(1)
+	elsewhere{q}.Changed("things", [][]byte{{1}})
+	q.applying.Add(-1)
+	_, resets = h.told()
+	require.Equal(t, 1, resets, "a change the log was applying reset every reader")
 }

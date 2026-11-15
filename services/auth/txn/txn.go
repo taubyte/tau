@@ -7,7 +7,6 @@ package txn
 
 import (
 	"context"
-	"database/sql"
 	"errors"
 	"fmt"
 	"sync/atomic"
@@ -30,12 +29,8 @@ type DB struct {
 
 // New is db, its tables made by schema's statements, marker the name of one of
 // them: present, it says they all are.
-func New(db *sql.DB, marker string, schema ...string) (*DB, error) {
-	b, err := boost.Wrap(db)
-	if err != nil {
-		return nil, err
-	}
-	return &DB{DB: b, schema: schema, marker: marker}, nil
+func New(db *boost.DB, marker string, schema ...string) *DB {
+	return &DB{DB: db, schema: schema, marker: marker}
 }
 
 // Made reports whether the tables exist yet. Before the first write made them,

@@ -2,7 +2,6 @@ package txn
 
 import (
 	"context"
-	"database/sql"
 	"errors"
 	"path/filepath"
 	"testing"
@@ -10,16 +9,15 @@ import (
 
 	"github.com/samyfodil/musql/boost"
 
-	"github.com/samyfodil/musql/driver"
 	"github.com/samyfodil/musql/engine"
 	"github.com/stretchr/testify/require"
 )
 
 const things = `CREATE TABLE IF NOT EXISTS things (id TEXT PRIMARY KEY, n INTEGER NOT NULL)`
 
-func openRaw(t *testing.T) *sql.DB {
+func openRaw(t *testing.T) *boost.DB {
 	t.Helper()
-	db, err := sql.Open(driver.DriverName, filepath.Join(t.TempDir(), "t.db"))
+	db, err := boost.Open(filepath.Join(t.TempDir(), "t.db"))
 	require.NoError(t, err)
 	t.Cleanup(func() { db.Close() })
 	return db
@@ -27,9 +25,7 @@ func openRaw(t *testing.T) *sql.DB {
 
 func open(t *testing.T, schema ...string) *DB {
 	t.Helper()
-	d, err := New(openRaw(t), "things", schema...)
-	require.NoError(t, err)
-	return d
+	return New(openRaw(t), "things", schema...)
 }
 
 func insert(id string, n int) func(*boost.Tx) error {
@@ -77,10 +73,8 @@ func TestTheFirstWriteMakesTheTables(t *testing.T) {
 func TestAnotherWriterMakesTheTables(t *testing.T) {
 	ctx := t.Context()
 	raw := openRaw(t)
-	d, err := New(raw, "things", things)
-	require.NoError(t, err)
-	other, err := New(raw, "things", things)
-	require.NoError(t, err)
+	d := New(raw, "things", things)
+	other := New(raw, "things", things)
 	made, err := other.Made(ctx)
 	require.NoError(t, err)
 	require.False(t, made)
@@ -145,18 +139,9 @@ func TestTablesThatCannotBeMadeAreAnError(t *testing.T) {
 	d := open(t, `CREATE TABLE things (`)
 	require.ErrorContains(t, d.Write(ctx, insert("a", 1)), "txn: making the tables")
 
-	raw := openRaw(t)
-	d, err := New(raw, "things", things)
-	require.NoError(t, err)
-	require.NoError(t, raw.Close())
+	d = New(openRaw(t), "things", things)
+	require.NoError(t, d.Close())
 	require.Error(t, d.Write(ctx, insert("a", 1)))
-	_, err = d.Made(ctx)
-	require.Error(t, err)
-}
-
-func TestAClosedDatabaseIsRefused(t *testing.T) {
-	raw := openRaw(t)
-	require.NoError(t, raw.Close())
-	_, err := New(raw, "things", things)
+	_, err := d.Made(ctx)
 	require.Error(t, err)
 }

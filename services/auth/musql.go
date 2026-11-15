@@ -37,9 +37,6 @@ func openDB(ctx context.Context, root string, groups raft.Groups, h host.Host, p
 	if err != nil {
 		return nil, fmt.Errorf("auth: %w", err)
 	}
-	tables, err := txn.New(db.SQL(), "users", slices.Concat(accountsSchema, gitTokenSchema, orgs.Schema, orgs.LinkSchema)...)
-	if err != nil {
-		return nil, errors.Join(fmt.Errorf("auth: reading its database: %w", err), db.Close())
-	}
+	tables := txn.New(db.Reads(), "users", slices.Concat(accountsSchema, gitTokenSchema, orgs.Schema, orgs.LinkSchema)...)
 	return &authDB{Database: db, tables: tables, group: db.Group()}, nil
 }

@@ -2,7 +2,6 @@ package orgs
 
 import (
 	"context"
-	"database/sql"
 	"errors"
 	"maps"
 	"net/http"
@@ -12,6 +11,7 @@ import (
 	"time"
 
 	"connectrpc.com/connect"
+	"github.com/samyfodil/musql/boost"
 	"github.com/stretchr/testify/require"
 
 	"github.com/taubyte/tau/pkg/proto/codec"
@@ -82,14 +82,13 @@ func acmeShop(t *testing.T) (*Orgs, *memCreds, Project) {
 }
 
 // acmeShopOn is acmeShop over raw, which a test closes to fail the store.
-func acmeShopOn(t *testing.T, raw *sql.DB) (*Orgs, *memCreds, Project) {
+func acmeShopOn(t *testing.T, raw *boost.DB) (*Orgs, *memCreds, Project) {
 	t.Helper()
-	db, err := txn.New(raw, "projects", slices.Concat(Schema, LinkSchema)...)
-	require.NoError(t, err)
+	db := txn.New(raw, "projects", slices.Concat(Schema, LinkSchema)...)
 	v := &memCreds{}
 	o := New(db, &ticking{at: time.Unix(1_800_000_000, 0)}, v)
 	people(t, o, "u1", "u2", "u3", "u4")
-	_, err = o.CreateOrg(t.Context(), "u1", "acme")
+	_, err := o.CreateOrg(t.Context(), "u1", "acme")
 	require.NoError(t, err)
 	p, err := o.CreateProject(t.Context(), "u1", "acme", "", "shop")
 	require.NoError(t, err)

@@ -35,9 +35,12 @@ func copyOf(t *testing.T, n node, every time.Duration) *boost.DB {
 	db, err := replication.Open(t.Context(), filepath.Join(t.TempDir(), "ledger.db"),
 		replication.CRDT(), n.mesh.Sync(ledgerTopic), replication.WithSyncInterval(every))
 	require.NoError(t, err)
-	t.Cleanup(func() { db.Close() })
-	fast, err := boost.Wrap(db)
+	fast, err := replication.Boost(db)
 	require.NoError(t, err)
+	t.Cleanup(func() {
+		fast.Close()
+		db.Close()
+	})
 	return fast
 }
 

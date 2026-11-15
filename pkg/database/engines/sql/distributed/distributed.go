@@ -171,7 +171,7 @@ func (e *Engine) Open(ctx context.Context, spec database.Spec) (database.Conn, e
 	if err != nil {
 		return nil, fmt.Errorf("distributed: opening a database in %s: %w", dir, err)
 	}
-	fast, err := boost.Wrap(db)
+	fast, err := replication.Boost(db)
 	if err != nil {
 		return nil, errors.Join(fmt.Errorf("distributed: opening a database in %s: %w", dir, err), db.Close())
 	}
@@ -224,12 +224,13 @@ func (c *conn) Exec(ctx context.Context, statement string, args ...any) (databas
 	return out, nil
 }
 
-// Close releases the pool. A connection that addresses nothing has none.
+// Close releases the pool, boost's connections before the replication behind
+// them. A connection that addresses nothing has none.
 func (c *conn) Close() error {
 	if c.db == nil {
 		return nil
 	}
-	return c.db.Close()
+	return errors.Join(c.fast.Close(), c.db.Close())
 }
 
 // rows adapts boost's result set to the seam's.

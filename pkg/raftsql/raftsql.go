@@ -6,8 +6,9 @@
 //
 // A commit made through Write names the keys it changed, and every member tells
 // Changes about them once it has applied the commit, so readers caching answers
-// read from those rows are told. musql has no change feed of its own, so rows
-// anti-entropy brings in are told as a Reset on restore and not otherwise.
+// read from those rows are told. A change that reaches the tables any other way,
+// anti-entropy, a snapshot or an image, is told as a Reset: musql's change feed
+// names its rows by encoded key, which says nothing of the keys readers hold.
 package raftsql
 
 import (
@@ -89,18 +90,22 @@ func Open(ctx context.Context, c Config) (*Database, error) {
 	}
 	q := newQuorum(c.Changes)
 	ms := &musqlSync{name: c.Name, protocol: c.Protocol, host: c.Host, peers: c.Peers, clients: map[peer.ID]sqlsyncv1connect.SQLSyncServiceClient{}}
-	db, err := replication.Open(ctx, filepath.Join(dir, c.Name+".db"), replication.Leader(q.writes, q.musql), replication.WithTransport(ms.attach))
+	opts := []replication.Option{replication.Leader(q.writes, q.musql), replication.WithTransport(ms.attach)}
+	if c.Changes != nil {
+		opts = append(opts, replication.WithChanges(elsewhere{q}))
+	}
+	db, err := replication.Open(ctx, filepath.Join(dir, c.Name+".db"), opts...)
 	if err != nil {
 		return nil, fmt.Errorf("raftsql: opening %s: %w", c.Name, err)
 	}
-	fast, err := boost.Wrap(db)
+	fast, err := replication.Boost(db)
 	if err != nil {
 		return nil, errors.Join(fmt.Errorf("raftsql: opening %s: %w", c.Name, err), db.Close())
 	}
 	// The group opens after the database: its log replays into it.
 	group, err := c.Groups.Group(c.Name, raft.WithEntries(q))
 	if err != nil {
-		return nil, errors.Join(fmt.Errorf("raftsql: opening %s's group: %w", c.Name, err), db.Close())
+		return nil, errors.Join(fmt.Errorf("raftsql: opening %s's group: %w", c.Name, err), fast.Close(), db.Close())
 	}
 	q.cluster = group
 	return &Database{db: db, fast: fast, group: group, quorum: q, sync: ms}, nil
@@ -155,9 +160,10 @@ func (d *Database) once(ctx context.Context, fn func(*boost.Tx) ([]string, error
 	return tx.Commit()
 }
 
-// Close closes the group and the database.
+// Close closes the group and the database, boost's connections before the
+// replication behind them.
 func (d *Database) Close() error {
-	return errors.Join(d.group.Close(), d.db.Close())
+	return errors.Join(d.group.Close(), d.fast.Close(), d.db.Close())
 }
 
 // quorum is the database's side of its group: the group's Entries, handing every
@@ -170,6 +176,10 @@ type quorum struct {
 
 	// changed is what the commit being made names; Write sets it around Commit.
 	changed atomic.Pointer[[]string]
+
+	// applying is how many log entries are being applied now, whose keys the
+	// entries themselves name.
+	applying atomic.Int64
 
 	// need is what the snapshot this member was restored from had applied, which
 	// the database must hold before this member writes; nil when it was restored
@@ -221,7 +231,10 @@ func (q *quorum) Apply(ctx context.Context, entry []byte) error {
 	if err := codec.Decode(entry, &e); err != nil {
 		return err
 	}
-	if err := q.musql.Apply(ctx, e.GetOps()); err != nil {
+	q.applying.Add(1)
+	err := q.musql.Apply(ctx, e.GetOps())
+	q.applying.Add(-1)
+	if err != nil {
 		return err
 	}
 	if q.changes != nil {
@@ -247,4 +260,16 @@ func (q *quorum) Restored(mark []byte) error {
 		q.changes.Reset()
 	}
 	return nil
+}
+
+// elsewhere is musql's change feed, telling Changes of what reached the tables
+// other than through the log: anti-entropy, a snapshot, an image. What the log
+// applies, its entry names; a change arriving while an entry applies is taken
+// for the entry's.
+type elsewhere struct{ q *quorum }
+
+func (e elsewhere) Changed(string, [][]byte) {
+	if e.q.applying.Load() == 0 {
+		e.q.changes.Reset()
+	}
 }
