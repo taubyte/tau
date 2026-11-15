@@ -2,6 +2,7 @@ package orgs
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"maps"
 	"net/http"
@@ -16,6 +17,7 @@ import (
 	"github.com/taubyte/tau/pkg/proto/codec"
 	authv1 "github.com/taubyte/tau/pkg/proto/gen/tau/auth/v1"
 	"github.com/taubyte/tau/pkg/proto/gen/tau/auth/v1/authv1connect"
+	"github.com/taubyte/tau/services/auth/txn"
 )
 
 // memCreds keeps links' credentials in memory, one record per link, failing every
@@ -76,10 +78,18 @@ func member(t *testing.T, o *Orgs, user, space string, role Role) {
 // space.
 func acmeShop(t *testing.T) (*Orgs, *memCreds, Project) {
 	t.Helper()
+	return acmeShopOn(t, openRawDB(t, true))
+}
+
+// acmeShopOn is acmeShop over raw, which a test closes to fail the store.
+func acmeShopOn(t *testing.T, raw *sql.DB) (*Orgs, *memCreds, Project) {
+	t.Helper()
+	db, err := txn.New(raw, "projects", slices.Concat(Schema, LinkSchema)...)
+	require.NoError(t, err)
 	v := &memCreds{}
-	o := New(openDB(t, true), &ticking{at: time.Unix(1_800_000_000, 0)}, v)
+	o := New(db, &ticking{at: time.Unix(1_800_000_000, 0)}, v)
 	people(t, o, "u1", "u2", "u3", "u4")
-	_, err := o.CreateOrg(t.Context(), "u1", "acme")
+	_, err = o.CreateOrg(t.Context(), "u1", "acme")
 	require.NoError(t, err)
 	p, err := o.CreateProject(t.Context(), "u1", "acme", "", "shop")
 	require.NoError(t, err)
@@ -278,10 +288,11 @@ func TestNoLinkIsReadOrWrittenBeforeTheTablesAreMade(t *testing.T) {
 
 func TestEveryLinkCallFailsWithTheDatabase(t *testing.T) {
 	ctx := t.Context()
-	o, _, p := acmeShop(t)
+	raw := openRawDB(t, true)
+	o, _, p := acmeShopOn(t, raw)
 	_, err := o.LinkRepository(ctx, "u1", p.ID, shopRepo, []byte("hook"), "deploy")
 	require.NoError(t, err)
-	require.NoError(t, o.db.Close())
+	require.NoError(t, raw.Close())
 
 	_, err = o.LinkRepository(ctx, "u1", p.ID, codeRepo, []byte("hook"), "deploy")
 	require.Error(t, err)
@@ -333,7 +344,8 @@ func TestLinksOverTheWire(t *testing.T) {
 // with no caller to answer to.
 func TestTheCloudsServicesReadLinksByProjectOrRepository(t *testing.T) {
 	ctx := t.Context()
-	o, v, p := acmeShop(t)
+	raw := openRawDB(t, true)
+	o, v, p := acmeShopOn(t, raw)
 	other, err := o.CreateProject(ctx, "u1", "acme", "", "admin")
 	require.NoError(t, err)
 
@@ -390,7 +402,7 @@ func TestTheCloudsServicesReadLinksByProjectOrRepository(t *testing.T) {
 	require.NotEqual(t, connect.CodeNotFound, code(err), "a store that cannot answer said nothing is kept")
 	v.fail = nil
 
-	require.NoError(t, o.db.Close())
+	require.NoError(t, raw.Close())
 	_, err = o.LinksOf(ctx, p.ID, "")
 	require.Error(t, err)
 }

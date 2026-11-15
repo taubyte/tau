@@ -232,13 +232,13 @@ func (s *Service) setPassword(ctx context.Context, id, pw string) error {
 
 func (s *Service) passwordOf(ctx context.Context, id string) (password.Hash, error) {
 	var h password.Hash
-	var threads uint32
+	var passes, memory, threads, keyLen int64
 	err := s.tables.QueryRow(ctx, `SELECT pepper, time, memory_kib, threads, key_len, salt, sum FROM passwords WHERE user_id = ?`, id).
-		Scan(&h.Pepper, &h.Params.Time, &h.Params.Memory, &threads, &h.Params.KeyLen, &h.Salt, &h.Sum)
+		Scan(&h.Pepper, &passes, &memory, &threads, &keyLen, &h.Salt, &h.Sum)
 	if errors.Is(err, sql.ErrNoRows) {
 		return password.Hash{}, ErrNotFound
 	}
-	h.Params.Threads = uint8(threads)
+	h.Params.Time, h.Params.Memory, h.Params.Threads, h.Params.KeyLen = uint32(passes), uint32(memory), uint8(threads), uint32(keyLen)
 	return h, err
 }
 
