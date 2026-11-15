@@ -16,7 +16,4 @@ p2p:
             - host2
             - host1
 keys:
-    auth:
-        signing-key: keys/auth/signing-key
-        pepper: keys/auth/pepper
-        sealing-key: keys/auth/sealing-key
+    genesis: keys/genesis.key

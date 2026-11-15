@@ -61,7 +61,12 @@ func TestTheAdminWaitsForItsPassword(t *testing.T) {
 	require.Zero(t, logs.Len())
 
 	// With the keyring out, a node holding the key the password is sealed under still
-	// signs the admin in; one holding none cannot open it.
+	// signs the admin in; one holding none cannot open it. The cloud's secrets are
+	// off the genesis ring first, so the node joining has none to move, which would
+	// leave it holding a key.
+	require.Eventually(t, func() bool {
+		return f.s.secrets.Rotate(ctx) == nil && f.s.secrets.Transient() == 0
+	}, 30*time.Second, 20*time.Millisecond, "the cloud's secrets never left the genesis ring")
 	p := f.peer()
 	peerLogs := observeLogs(p)
 	f.outage()

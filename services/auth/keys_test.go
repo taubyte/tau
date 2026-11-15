@@ -112,6 +112,15 @@ func TestANewerPepperLeavesOlderHashesSigningIn(t *testing.T) {
 	f.local("dev", authv2.Role_ROLE_MEMBER, authv2.Capability_CAPABILITY_LOGIN)
 	mintLater(t, f, PepperSecret, pepper{})
 	p := f.peer()
+	// A node joining holds the account once its copy of auth's database caught up.
+	require.Eventually(t, func() bool {
+		u, err := p.byName(ctx, "dev")
+		if err != nil {
+			return false
+		}
+		_, err = p.passwordOf(ctx, u.ID)
+		return err == nil
+	}, 30*time.Second, 20*time.Millisecond, "the node joining never held the account")
 	_, err := (&sessionHandler{p}).Login(ctx, req(&authv2.LoginRequest{Name: "dev", Password: "dev password"}, ""))
 	require.NoError(t, err)
 	id, _, err := p.keys.Pepper(ctx)

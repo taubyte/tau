@@ -1,10 +1,12 @@
 package keyring
 
 import (
+	"crypto/rand"
 	"testing"
 	"time"
 
 	"connectrpc.com/connect"
+	"github.com/cloudflare/circl/secretsharing"
 	"github.com/libp2p/go-libp2p/core/network"
 	"github.com/libp2p/go-libp2p/core/peer"
 	"github.com/stretchr/testify/assert"
@@ -12,6 +14,7 @@ import (
 	"google.golang.org/protobuf/proto"
 
 	keyringv2 "github.com/taubyte/tau/pkg/proto/gen/tau/keyring/v2"
+	"github.com/taubyte/tau/pkg/secrets/tdh"
 )
 
 // mute is a node that says it serves the keyring and answers nothing: up, found by
@@ -140,13 +143,19 @@ func TestARebuiltShareIsCheckedAgainstTheRingBeforeItIsKept(t *testing.T) {
 	ctx := t.Context()
 
 	// A record whose public half is not the one the members' contributions sum to.
+	// The follower's slot holds a placeholder its own repair leaves alone, so a share
+	// kept from the forged record would replace it.
 	forged := proto.Clone(ring).(*keyringv2.StoredRing)
 	forged.Public[len(forged.Public)-1] ^= 1
-	require.NoError(t, follower.local.Delete(ctx, ring.GetId()))
-	err := follower.recoverShare(ctx, forged)
-	require.Error(t, err)
-	_, err = follower.local.Get(ctx, ring.GetId())
-	require.Error(t, err, "a share that does not belong to the ring was kept")
+	held, err := follower.local.Get(ctx, ring.GetId())
+	require.NoError(t, err)
+	placeholder := secretsharing.Share{ID: held.ID, Value: tdh.Group.RandomNonZeroScalar(rand.Reader)}
+	require.NoError(t, follower.local.Put(ctx, ring.GetId(), placeholder))
+	require.Error(t, follower.recoverShare(ctx, forged))
+	kept, err := follower.local.Get(ctx, ring.GetId())
+	require.NoError(t, err)
+	require.True(t, kept.Value.IsEqual(placeholder.Value), "a share that does not belong to the ring was kept")
+	require.NoError(t, follower.local.Put(ctx, ring.GetId(), held))
 
 	// A record with no verification vector cannot check a rebuilt share at all.
 	bare := proto.Clone(ring).(*keyringv2.StoredRing)

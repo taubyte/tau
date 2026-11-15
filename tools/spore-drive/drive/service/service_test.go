@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -157,7 +158,10 @@ func TestValidateGeneratesWhatADocumentLeavesOut(t *testing.T) {
     shapes:
         all: {}
 `
-	bare := with(without(doc, "keys/ca.crt", "keys/ca.key", "keys/genesis.key"), "hosts.yaml", hosts)
+	cloud := strings.Replace(string(doc.Files["cloud.yaml"]), "    validation:\n        key:\n            private: keys/dv_private.key\n            public: keys/dv_public.key\n", "", 1)
+	assert.Assert(t, cloud != string(doc.Files["cloud.yaml"]), "the config names its domain key")
+	bare := without(doc, "keys/ca.crt", "keys/ca.key", "keys/genesis.key", "keys/dv_private.key", "keys/dv_public.key")
+	bare = with(with(bare, "hosts.yaml", hosts), "cloud.yaml", cloud)
 
 	_, err := c.Plan(context.Background(), connect.NewRequest(&pb.PlanRequest{Document: bare}))
 	assert.Equal(t, code(err), connect.CodeFailedPrecondition)
