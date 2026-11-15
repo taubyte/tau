@@ -48,8 +48,9 @@ func TestANameIsAnsweredOnPlacementsAdvice(t *testing.T) {
 		{Peer: holder, Holds: true, Room: 0.9, Addresses: []string{"203.0.113.7"}, Port: 40002, Protocol: "https", Transport: "tcp"},
 		{Peer: other, Room: 1, Addresses: []string{"203.0.113.8"}},
 	}}}
-	s, err := build(Config{NodeZone: "nodes.example.com"}, withRouter(serving("unused")), withAdvice(advice))
+	s, err := build(Config{NodeZone: "nodes.example.com"}, withRouter(serving("unused")))
 	require.NoError(t, err)
+	s.advice = advice
 
 	reply := s.Answer(query("db.shop.example.com", dns.TypeA))
 	require.Equal(t, dns.RcodeSuccess, reply.Rcode)
@@ -60,8 +61,6 @@ func TestANameIsAnsweredOnPlacementsAdvice(t *testing.T) {
 	require.Len(t, reply.Answer, 1)
 	require.Equal(t, uint16(40001), reply.Answer[0].(*dns.SRV).Port)
 
-	_, err = build(Config{}, withRouter(serving("x")), withAdvice(nil))
-	require.Error(t, err)
 }
 
 // A generated name nobody holds a socket for is answered by the gateways, those
@@ -76,13 +75,13 @@ func TestAGeneratedNameIsAnsweredByItsGatewaysFirst(t *testing.T) {
 	require.Empty(t, nodes[0].Sockets, "a certificate is not a socket")
 
 	fallback := serving("gateway", stats.Node{Peer: "stats", Ready: true, Addresses: []string{"203.0.113.9"}})
-	s, err := build(Config{}, withRouter(fallback), withAdvice(advised{err: errors.New("placement is out")}))
+	s, err := build(Config{}, withRouter(fallback))
 	require.NoError(t, err)
+	s.advice = advised{err: errors.New("placement is out")}
 	require.Equal(t, "stats", s.gateways(t.Context(), "shop.example.com", "gateway")[0].Peer)
 	require.Empty(t, s.served(t.Context(), "shop.example.com"), "the stats view holds no socket for it")
 
-	s, err = build(Config{}, withRouter(fallback), withAdvice(advised{by: map[string][]placements.Candidate{"gateway": {{Peer: warm, Holds: true}}}}))
-	require.NoError(t, err)
+	s.advice = advised{by: map[string][]placements.Candidate{"gateway": {{Peer: warm, Holds: true}}}}
 	require.Equal(t, warm.String(), s.gateways(t.Context(), "shop.example.com", "gateway")[0].Peer)
 }
 

@@ -56,7 +56,8 @@ func (s *Service) Start(ctx context.Context, h service.Host) error {
 		return ErrNoRouter
 	}
 	advice := placements.NewClient(h)
-	opts := []option{withRouter(router), withAdvice(advice)}
+	s.advice = advice
+	opts := []option{withRouter(router)}
 
 	views := manifests.ViewsOn(h)
 	s.owned = append(s.owned, advice, views)

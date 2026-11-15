@@ -2,7 +2,6 @@ package dns
 
 import (
 	"context"
-	"errors"
 	"sort"
 	"strings"
 	"time"
@@ -21,23 +20,12 @@ type Advisor interface {
 	Advise(ctx context.Context, service, resource string) ([]placements.Candidate, error)
 }
 
-// withAdvice is placement, which dns answers a name from before the stats view.
-func withAdvice(a Advisor) option {
-	return func(o *options) error {
-		if a == nil {
-			return errors.New("dns: a nil advisor")
-		}
-		o.advice = a
-		return nil
-	}
-}
-
 // served is the nodes accepting connections for name: the proxies holding a socket
 // for it, on placement's advice, or as the stats view reports them when placement
 // cannot be asked.
 func (s *Service) served(ctx context.Context, name string) []stats.Node {
-	if s.opts.advice != nil {
-		if cs, err := s.opts.advice.Advise(ctx, proxy.Name, name); err == nil {
+	if s.advice != nil {
+		if cs, err := s.advice.Advise(ctx, proxy.Name, name); err == nil {
 			return nodesOf(cs, name, true)
 		}
 	}
@@ -47,8 +35,8 @@ func (s *Service) served(ctx context.Context, name string) []stats.Node {
 // gateways is the gateways answering name: those holding its certificate first, on
 // placement's advice, or every node the stats view reports running service.
 func (s *Service) gateways(ctx context.Context, name, service string) []stats.Node {
-	if s.opts.advice != nil {
-		if cs, err := s.opts.advice.Advise(ctx, service, name); err == nil && len(cs) > 0 {
+	if s.advice != nil {
+		if cs, err := s.advice.Advise(ctx, service, name); err == nil && len(cs) > 0 {
 			return nodesOf(cs, name, false)
 		}
 	}

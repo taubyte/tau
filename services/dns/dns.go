@@ -82,6 +82,10 @@ type Service struct {
 	// handling is how many queries it is answering now, for placement.
 	handling atomic.Int64
 
+	// advice is placement, reached over the network, which dns answers a name from
+	// before the stats view (D34).
+	advice Advisor
+
 	// owned is what Start opened for it, closed with it.
 	owned []io.Closer
 
