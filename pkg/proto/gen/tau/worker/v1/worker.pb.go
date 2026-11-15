@@ -34,7 +34,6 @@
 package workerv1
 
 import (
-	v1 "github.com/taubyte/tau/pkg/proto/gen/tau/placement/v1"
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
 	reflect "reflect"
@@ -1577,7 +1576,7 @@ var File_tau_worker_v1_worker_proto protoreflect.FileDescriptor
 
 const file_tau_worker_v1_worker_proto_rawDesc = "" +
 	"\n" +
-	"\x1atau/worker/v1/worker.proto\x12\rtau.worker.v1\x1a tau/placement/v1/placement.proto\"\x82\x01\n" +
+	"\x1atau/worker/v1/worker.proto\x12\rtau.worker.v1\"\x82\x01\n" +
 	"\x06Target\x12\x18\n" +
 	"\aproject\x18\x01 \x01(\tR\aproject\x12 \n" +
 	"\venvironment\x18\x02 \x01(\tR\venvironment\x12\x14\n" +
@@ -1692,15 +1691,13 @@ const file_tau_worker_v1_worker_proto_rawDesc = "" +
 	"\x06Opened\x12\x0e\n" +
 	"\x02ok\x18\x01 \x01(\bR\x02ok\x12\x14\n" +
 	"\x05error\x18\x02 \x01(\tR\x05error\x12 \n" +
-	"\vunreachable\x18\x03 \x01(\bR\vunreachable2\xce\x03\n" +
+	"\vunreachable\x18\x03 \x01(\bR\vunreachable2\xf5\x02\n" +
 	"\rWorkerService\x12E\n" +
 	"\x06Invoke\x12\x1c.tau.worker.v1.InvokeRequest\x1a\x1d.tau.worker.v1.InvokeResponse\x12N\n" +
 	"\tTransform\x12\x1f.tau.worker.v1.TransformRequest\x1a .tau.worker.v1.TransformResponse\x12B\n" +
 	"\x05Route\x12\x1b.tau.worker.v1.RouteRequest\x1a\x1c.tau.worker.v1.RouteResponse\x12E\n" +
 	"\x06Direct\x12\x1c.tau.worker.v1.DirectRequest\x1a\x1d.tau.worker.v1.DirectResponse\x12B\n" +
-	"\x05Shape\x12\x1b.tau.worker.v1.ShapeRequest\x1a\x1c.tau.worker.v1.ShapeResponse\x12W\n" +
-	"\n" +
-	"Placements\x12#.tau.placement.v1.PlacementsRequest\x1a$.tau.placement.v1.PlacementsResponseB\xb3\x01\n" +
+	"\x05Shape\x12\x1b.tau.worker.v1.ShapeRequest\x1a\x1c.tau.worker.v1.ShapeResponseB\xb3\x01\n" +
 	"\x11com.tau.worker.v1B\vWorkerProtoP\x01Z;github.com/taubyte/tau/pkg/proto/gen/tau/worker/v1;workerv1\xa2\x02\x03TWX\xaa\x02\rTau.Worker.V1\xca\x02\rTau\\Worker\\V1\xe2\x02\x19Tau\\Worker\\V1\\GPBMetadata\xea\x02\x0fTau::Worker::V1b\x06proto3"
 
 var (
@@ -1718,33 +1715,31 @@ func file_tau_worker_v1_worker_proto_rawDescGZIP() []byte {
 var file_tau_worker_v1_worker_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
 var file_tau_worker_v1_worker_proto_msgTypes = make([]protoimpl.MessageInfo, 24)
 var file_tau_worker_v1_worker_proto_goTypes = []any{
-	(ShapeRequest_Direction)(0),   // 0: tau.worker.v1.ShapeRequest.Direction
-	(*Target)(nil),                // 1: tau.worker.v1.Target
-	(*Headers)(nil),               // 2: tau.worker.v1.Headers
-	(*InvokeRequest)(nil),         // 3: tau.worker.v1.InvokeRequest
-	(*InvokeResponse)(nil),        // 4: tau.worker.v1.InvokeResponse
-	(*TransformRequest)(nil),      // 5: tau.worker.v1.TransformRequest
-	(*ForwardedRequest)(nil),      // 6: tau.worker.v1.ForwardedRequest
-	(*TransformResponse)(nil),     // 7: tau.worker.v1.TransformResponse
-	(*RouteRequest)(nil),          // 8: tau.worker.v1.RouteRequest
-	(*Destination)(nil),           // 9: tau.worker.v1.Destination
-	(*RouteResponse)(nil),         // 10: tau.worker.v1.RouteResponse
-	(*Connection)(nil),            // 11: tau.worker.v1.Connection
-	(*DirectRequest)(nil),         // 12: tau.worker.v1.DirectRequest
-	(*Endpoint)(nil),              // 13: tau.worker.v1.Endpoint
-	(*DirectResponse)(nil),        // 14: tau.worker.v1.DirectResponse
-	(*ShapeRequest)(nil),          // 15: tau.worker.v1.ShapeRequest
-	(*Shaped)(nil),                // 16: tau.worker.v1.Shaped
-	(*ShapeResponse)(nil),         // 17: tau.worker.v1.ShapeResponse
-	(*Open)(nil),                  // 18: tau.worker.v1.Open
-	(*Opened)(nil),                // 19: tau.worker.v1.Opened
-	nil,                           // 20: tau.worker.v1.InvokeRequest.HeadersEntry
-	nil,                           // 21: tau.worker.v1.InvokeResponse.HeadersEntry
-	nil,                           // 22: tau.worker.v1.TransformRequest.HeadersEntry
-	nil,                           // 23: tau.worker.v1.ForwardedRequest.HeadersEntry
-	nil,                           // 24: tau.worker.v1.RouteRequest.HeadersEntry
-	(*v1.PlacementsRequest)(nil),  // 25: tau.placement.v1.PlacementsRequest
-	(*v1.PlacementsResponse)(nil), // 26: tau.placement.v1.PlacementsResponse
+	(ShapeRequest_Direction)(0), // 0: tau.worker.v1.ShapeRequest.Direction
+	(*Target)(nil),              // 1: tau.worker.v1.Target
+	(*Headers)(nil),             // 2: tau.worker.v1.Headers
+	(*InvokeRequest)(nil),       // 3: tau.worker.v1.InvokeRequest
+	(*InvokeResponse)(nil),      // 4: tau.worker.v1.InvokeResponse
+	(*TransformRequest)(nil),    // 5: tau.worker.v1.TransformRequest
+	(*ForwardedRequest)(nil),    // 6: tau.worker.v1.ForwardedRequest
+	(*TransformResponse)(nil),   // 7: tau.worker.v1.TransformResponse
+	(*RouteRequest)(nil),        // 8: tau.worker.v1.RouteRequest
+	(*Destination)(nil),         // 9: tau.worker.v1.Destination
+	(*RouteResponse)(nil),       // 10: tau.worker.v1.RouteResponse
+	(*Connection)(nil),          // 11: tau.worker.v1.Connection
+	(*DirectRequest)(nil),       // 12: tau.worker.v1.DirectRequest
+	(*Endpoint)(nil),            // 13: tau.worker.v1.Endpoint
+	(*DirectResponse)(nil),      // 14: tau.worker.v1.DirectResponse
+	(*ShapeRequest)(nil),        // 15: tau.worker.v1.ShapeRequest
+	(*Shaped)(nil),              // 16: tau.worker.v1.Shaped
+	(*ShapeResponse)(nil),       // 17: tau.worker.v1.ShapeResponse
+	(*Open)(nil),                // 18: tau.worker.v1.Open
+	(*Opened)(nil),              // 19: tau.worker.v1.Opened
+	nil,                         // 20: tau.worker.v1.InvokeRequest.HeadersEntry
+	nil,                         // 21: tau.worker.v1.InvokeResponse.HeadersEntry
+	nil,                         // 22: tau.worker.v1.TransformRequest.HeadersEntry
+	nil,                         // 23: tau.worker.v1.ForwardedRequest.HeadersEntry
+	nil,                         // 24: tau.worker.v1.RouteRequest.HeadersEntry
 }
 var file_tau_worker_v1_worker_proto_depIdxs = []int32{
 	1,  // 0: tau.worker.v1.InvokeRequest.target:type_name -> tau.worker.v1.Target
@@ -1777,15 +1772,13 @@ var file_tau_worker_v1_worker_proto_depIdxs = []int32{
 	8,  // 27: tau.worker.v1.WorkerService.Route:input_type -> tau.worker.v1.RouteRequest
 	12, // 28: tau.worker.v1.WorkerService.Direct:input_type -> tau.worker.v1.DirectRequest
 	15, // 29: tau.worker.v1.WorkerService.Shape:input_type -> tau.worker.v1.ShapeRequest
-	25, // 30: tau.worker.v1.WorkerService.Placements:input_type -> tau.placement.v1.PlacementsRequest
-	4,  // 31: tau.worker.v1.WorkerService.Invoke:output_type -> tau.worker.v1.InvokeResponse
-	7,  // 32: tau.worker.v1.WorkerService.Transform:output_type -> tau.worker.v1.TransformResponse
-	10, // 33: tau.worker.v1.WorkerService.Route:output_type -> tau.worker.v1.RouteResponse
-	14, // 34: tau.worker.v1.WorkerService.Direct:output_type -> tau.worker.v1.DirectResponse
-	17, // 35: tau.worker.v1.WorkerService.Shape:output_type -> tau.worker.v1.ShapeResponse
-	26, // 36: tau.worker.v1.WorkerService.Placements:output_type -> tau.placement.v1.PlacementsResponse
-	31, // [31:37] is the sub-list for method output_type
-	25, // [25:31] is the sub-list for method input_type
+	4,  // 30: tau.worker.v1.WorkerService.Invoke:output_type -> tau.worker.v1.InvokeResponse
+	7,  // 31: tau.worker.v1.WorkerService.Transform:output_type -> tau.worker.v1.TransformResponse
+	10, // 32: tau.worker.v1.WorkerService.Route:output_type -> tau.worker.v1.RouteResponse
+	14, // 33: tau.worker.v1.WorkerService.Direct:output_type -> tau.worker.v1.DirectResponse
+	17, // 34: tau.worker.v1.WorkerService.Shape:output_type -> tau.worker.v1.ShapeResponse
+	30, // [30:35] is the sub-list for method output_type
+	25, // [25:30] is the sub-list for method input_type
 	25, // [25:25] is the sub-list for extension type_name
 	25, // [25:25] is the sub-list for extension extendee
 	0,  // [0:25] is the sub-list for field type_name

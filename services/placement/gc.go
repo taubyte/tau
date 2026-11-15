@@ -11,8 +11,7 @@ import (
 	"github.com/taubyte/tau/p2p/rpc"
 	"github.com/taubyte/tau/pkg/proto/codec"
 	placementv1 "github.com/taubyte/tau/pkg/proto/gen/tau/placement/v1"
-	"github.com/taubyte/tau/pkg/proto/gen/tau/primitives/v1/primitivesv1connect"
-	"github.com/taubyte/tau/pkg/proto/gen/tau/worker/v1/workerv1connect"
+	"github.com/taubyte/tau/pkg/proto/gen/tau/placement/v1/placementv1connect"
 	"github.com/taubyte/tau/pkg/stats"
 )
 
@@ -24,14 +23,6 @@ const askTimeout = 5 * time.Second
 // Stats is the stats service beside placement: since when it last heard each node.
 type Stats interface {
 	All() []stats.Node
-}
-
-// asked is the reporting services the garbage collector can ask what they hold, by
-// the connect service each declares Placements in. Asking the rest, it can only ask
-// stats about the node.
-var asked = map[string]string{
-	"worker":     workerv1connect.WorkerServiceName,
-	"primitives": primitivesv1connect.PrimitivesServiceName,
 }
 
 // collect runs the garbage collector on whichever node leads placement's database:
@@ -69,26 +60,24 @@ func (srv *server) sweep(ctx context.Context) {
 	}
 }
 
-// check is one stale service: asked what it holds when it can be, which is then
-// what placement holds for it; otherwise forgotten once its node has been gone
-// longer than the policy keeps it.
+// check is one stale service, asked on its node what it holds: its answer is then
+// what placement holds for it, and a node that runs it no more has it forgotten.
+// A node that cannot be asked has it forgotten once it has been gone longer than
+// the policy keeps it, as stats tells.
 func (srv *server) check(ctx context.Context, h heard, now time.Time, pol policy) error {
-	if service, ok := asked[h.service]; ok {
-		held, err := srv.ask(ctx, h.peer, service)
-		switch {
-		case err == nil:
-			last, _, err := srv.store.sightOf(ctx, h.peer, h.service)
-			if err != nil {
-				return err
-			}
-			return srv.store.keep(ctx, report{
-				peer: h.peer, service: h.service, room: last.room, handling: last.handling,
-				addresses: last.addresses, placements: distinct(held),
-			})
-		case connect.CodeOf(err) == connect.CodeUnimplemented:
-			// It answered, so it is up; it cannot say what it holds.
-			return srv.store.seen(ctx, h.peer, h.service)
+	held, err := srv.ask(ctx, h.peer, h.service)
+	switch {
+	case err == nil:
+		last, _, err := srv.store.sightOf(ctx, h.peer, h.service)
+		if err != nil {
+			return err
 		}
+		return srv.store.keep(ctx, report{
+			peer: h.peer, service: h.service, room: last.room, handling: last.handling,
+			addresses: last.addresses, placements: distinct(held),
+		})
+	case connect.CodeOf(err) == connect.CodeNotFound:
+		return srv.store.forget(ctx, h.peer, h.service)
 	}
 	if srv.goneFor(h, now) >= pol.gone {
 		return srv.store.forget(ctx, h.peer, h.service)
@@ -111,21 +100,20 @@ func (srv *server) goneFor(h heard, now time.Time) time.Duration {
 	return gone
 }
 
-// ask is what a node's service holds, asked over the service's own protocol.
+// ask is what a node's service holds, asked on the node's HeldProtocol.
 func (srv *server) ask(ctx context.Context, peer, service string) ([]*placementv1.Placement, error) {
 	id, err := libp2ppeer.Decode(peer)
 	if err != nil {
 		return nil, err
 	}
-	conn, err := rpc.NewClient(srv.host, id, rpc.Protocol(service))
+	conn, err := rpc.NewClient(srv.host, id, HeldProtocol)
 	if err != nil {
 		return nil, err
 	}
 	defer conn.Close()
 	ctx, cancel := context.WithTimeout(ctx, askTimeout)
 	defer cancel()
-	c := connect.NewClient[placementv1.PlacementsRequest, placementv1.PlacementsResponse](conn.HTTP(), conn.URL()+"/"+service+"/Placements", codec.Option())
-	res, err := c.CallUnary(ctx, connect.NewRequest(&placementv1.PlacementsRequest{}))
+	res, err := placementv1connect.NewHeldServiceClient(conn.HTTP(), conn.URL(), codec.Option()).Placements(ctx, connect.NewRequest(&placementv1.PlacementsRequest{Service: service}))
 	if err != nil {
 		return nil, err
 	}

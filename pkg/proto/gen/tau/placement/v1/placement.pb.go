@@ -586,11 +586,11 @@ func (x *ProvisionResponse) GetReason() string {
 	return ""
 }
 
-// PlacementsRequest is the garbage collector asking a service what it holds, to
-// check what it reported. Each reporting service declares Placements in its own
-// service, over its own protocol.
+// PlacementsRequest is the garbage collector asking a node's service what it
+// holds, to check what it reported.
 type PlacementsRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
+	Service       string                 `protobuf:"bytes,1,opt,name=service,proto3" json:"service,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -623,6 +623,13 @@ func (x *PlacementsRequest) ProtoReflect() protoreflect.Message {
 // Deprecated: Use PlacementsRequest.ProtoReflect.Descriptor instead.
 func (*PlacementsRequest) Descriptor() ([]byte, []int) {
 	return file_tau_placement_v1_placement_proto_rawDescGZIP(), []int{9}
+}
+
+func (x *PlacementsRequest) GetService() string {
+	if x != nil {
+		return x.Service
+	}
+	return ""
 }
 
 type PlacementsResponse struct {
@@ -712,8 +719,9 @@ const file_tau_placement_v1_placement_proto_rawDesc = "" +
 	"\bresource\x18\x02 \x01(\tR\bresource\"E\n" +
 	"\x11ProvisionResponse\x12\x18\n" +
 	"\aallowed\x18\x01 \x01(\bR\aallowed\x12\x16\n" +
-	"\x06reason\x18\x02 \x01(\tR\x06reason\"\x13\n" +
-	"\x11PlacementsRequest\"Q\n" +
+	"\x06reason\x18\x02 \x01(\tR\x06reason\"-\n" +
+	"\x11PlacementsRequest\x12\x18\n" +
+	"\aservice\x18\x01 \x01(\tR\aservice\"Q\n" +
 	"\x12PlacementsResponse\x12;\n" +
 	"\n" +
 	"placements\x18\x01 \x03(\v2\x1b.tau.placement.v1.PlacementR\n" +
@@ -723,7 +731,10 @@ const file_tau_placement_v1_placement_proto_rawDesc = "" +
 	"\x06Advise\x12\x1f.tau.placement.v1.AdviseRequest\x1a .tau.placement.v1.AdviseResponse\x12T\n" +
 	"\tProvision\x12\".tau.placement.v1.ProvisionRequest\x1a#.tau.placement.v1.ProvisionResponse\x12O\n" +
 	"\x05Watch\x12\".tau.protocolcache.v1.WatchRequest\x1a .tau.protocolcache.v1.WatchEvent0\x01\x12S\n" +
-	"\x06Forget\x12#.tau.protocolcache.v1.ForgetRequest\x1a$.tau.protocolcache.v1.ForgetResponseB\xcb\x01\n" +
+	"\x06Forget\x12#.tau.protocolcache.v1.ForgetRequest\x1a$.tau.protocolcache.v1.ForgetResponse2f\n" +
+	"\vHeldService\x12W\n" +
+	"\n" +
+	"Placements\x12#.tau.placement.v1.PlacementsRequest\x1a$.tau.placement.v1.PlacementsResponseB\xcb\x01\n" +
 	"\x14com.tau.placement.v1B\x0ePlacementProtoP\x01ZAgithub.com/taubyte/tau/pkg/proto/gen/tau/placement/v1;placementv1\xa2\x02\x03TPX\xaa\x02\x10Tau.Placement.V1\xca\x02\x10Tau\\Placement\\V1\xe2\x02\x1cTau\\Placement\\V1\\GPBMetadata\xea\x02\x12Tau::Placement::V1b\x06proto3"
 
 var (
@@ -766,13 +777,15 @@ var file_tau_placement_v1_placement_proto_depIdxs = []int32{
 	7,  // 6: tau.placement.v1.PlacementService.Provision:input_type -> tau.placement.v1.ProvisionRequest
 	11, // 7: tau.placement.v1.PlacementService.Watch:input_type -> tau.protocolcache.v1.WatchRequest
 	12, // 8: tau.placement.v1.PlacementService.Forget:input_type -> tau.protocolcache.v1.ForgetRequest
-	2,  // 9: tau.placement.v1.PlacementService.Update:output_type -> tau.placement.v1.UpdateResponse
-	4,  // 10: tau.placement.v1.PlacementService.Advise:output_type -> tau.placement.v1.AdviseResponse
-	8,  // 11: tau.placement.v1.PlacementService.Provision:output_type -> tau.placement.v1.ProvisionResponse
-	13, // 12: tau.placement.v1.PlacementService.Watch:output_type -> tau.protocolcache.v1.WatchEvent
-	14, // 13: tau.placement.v1.PlacementService.Forget:output_type -> tau.protocolcache.v1.ForgetResponse
-	9,  // [9:14] is the sub-list for method output_type
-	4,  // [4:9] is the sub-list for method input_type
+	9,  // 9: tau.placement.v1.HeldService.Placements:input_type -> tau.placement.v1.PlacementsRequest
+	2,  // 10: tau.placement.v1.PlacementService.Update:output_type -> tau.placement.v1.UpdateResponse
+	4,  // 11: tau.placement.v1.PlacementService.Advise:output_type -> tau.placement.v1.AdviseResponse
+	8,  // 12: tau.placement.v1.PlacementService.Provision:output_type -> tau.placement.v1.ProvisionResponse
+	13, // 13: tau.placement.v1.PlacementService.Watch:output_type -> tau.protocolcache.v1.WatchEvent
+	14, // 14: tau.placement.v1.PlacementService.Forget:output_type -> tau.protocolcache.v1.ForgetResponse
+	10, // 15: tau.placement.v1.HeldService.Placements:output_type -> tau.placement.v1.PlacementsResponse
+	10, // [10:16] is the sub-list for method output_type
+	4,  // [4:10] is the sub-list for method input_type
 	4,  // [4:4] is the sub-list for extension type_name
 	4,  // [4:4] is the sub-list for extension extendee
 	0,  // [0:4] is the sub-list for field type_name
@@ -791,7 +804,7 @@ func file_tau_placement_v1_placement_proto_init() {
 			NumEnums:      0,
 			NumMessages:   11,
 			NumExtensions: 0,
-			NumServices:   1,
+			NumServices:   2,
 		},
 		GoTypes:           file_tau_placement_v1_placement_proto_goTypes,
 		DependencyIndexes: file_tau_placement_v1_placement_proto_depIdxs,

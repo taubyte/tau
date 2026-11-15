@@ -12,7 +12,6 @@ import (
 	"github.com/taubyte/tau/pkg/specs"
 	"github.com/taubyte/tau/services/manifests"
 
-	placementv1 "github.com/taubyte/tau/pkg/proto/gen/tau/placement/v1"
 	workerv1 "github.com/taubyte/tau/pkg/proto/gen/tau/worker/v1"
 )
 
@@ -257,9 +256,6 @@ func TestANodeAdvertisesWhatItHolds(t *testing.T) {
 	require.Equal(t, []string{Descriptor.Name, Descriptor.Name + "/" + at.String()}, h.Worker.Serving())
 	require.Equal(t, []string{"shop/prod"}, h.Worker.Placements(), "placement names a deployment project/environment")
 	require.Less(t, h.Worker.Room(), 1.0, "a project held is room taken")
-	res, err := (&handler{h.Worker}).Placements(t.Context(), connect.NewRequest(&placementv1.PlacementsRequest{}))
-	require.NoError(t, err)
-	require.Equal(t, "shop/prod", res.Msg.GetPlacements()[0].GetResource(), "the garbage collector is not told what it holds")
 
 	proxies := h.Worker.Proxies(t.Context())
 	require.NotEmpty(t, proxies, "the fixture declares a proxy")

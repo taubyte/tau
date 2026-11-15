@@ -135,11 +135,13 @@ var Table = map[string]map[string]Class{
 	"tau.placement.v1.PlacementService": {
 		"Update": W, "Advise": R, "Provision": W, "Watch": R, "Forget": R,
 	},
+	// What a node's services hold, which they report anyway.
+	"tau.placement.v1.HeldService": {"Placements": R},
 	"tau.sqlsync.v1.SQLSyncService": {
 		"ExchangeVV": W, "GetOps": S, "ExchangeAcks": W, "GetSnapshot": S,
 	},
 	"tau.worker.v1.WorkerService": {
-		"Invoke": W, "Transform": W, "Route": W, "Direct": W, "Shape": W, "Placements": R,
+		"Invoke": W, "Transform": W, "Route": W, "Direct": W, "Shape": W,
 	},
 }
 

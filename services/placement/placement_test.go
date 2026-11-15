@@ -2,7 +2,6 @@ package placement
 
 import (
 	"context"
-	"net/http"
 	"testing"
 	"time"
 
@@ -16,7 +15,6 @@ import (
 	placementv1 "github.com/taubyte/tau/pkg/proto/gen/tau/placement/v1"
 	"github.com/taubyte/tau/pkg/proto/gen/tau/placement/v1/placementv1connect"
 	protocolcachev1 "github.com/taubyte/tau/pkg/proto/gen/tau/protocolcache/v1"
-	"github.com/taubyte/tau/pkg/proto/gen/tau/worker/v1/workerv1connect"
 	"github.com/taubyte/tau/pkg/protocolcache"
 	"github.com/taubyte/tau/services/cm/settings"
 )
@@ -183,30 +181,15 @@ func TestNoPlacementIsAnError(t *testing.T) {
 	require.Error(t, err)
 }
 
-// placementsOf answers the garbage collector's question for a worker that holds
-// held.
-type placementsOf []string
-
-func (p placementsOf) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	connect.NewUnaryHandler("/"+workerv1connect.WorkerServiceName+"/Placements",
-		func(context.Context, *connect.Request[placementv1.PlacementsRequest]) (*connect.Response[placementv1.PlacementsResponse], error) {
-			res := &placementv1.PlacementsResponse{}
-			for _, held := range p {
-				res.Placements = append(res.Placements, &placementv1.Placement{Resource: held})
-			}
-			return connect.NewResponse(res), nil
-		}, codec.Option()).ServeHTTP(w, r)
-}
-
-// The garbage collector asks a stale worker what it holds and keeps that instead of
-// what it last reported.
+// The garbage collector asks a stale service on its node what it holds and keeps
+// that instead of what it last reported.
 func TestTheGarbageCollectorChecksPlacementsWithTheService(t *testing.T) {
 	ctx := t.Context()
 	c := newCloud(t, 1, quick())
 	worker, at := c.outside("worker")
-	srv, err := rpc.Listen(ctx, at.Host(), rpc.Protocol(workerv1connect.WorkerServiceName), placementsOf{"kept"})
+	held, err := hold(ctx, at, "worker", constant{Placements: []Placement{{Resource: "kept"}}})
 	require.NoError(t, err)
-	t.Cleanup(func() { srv.Close() })
+	t.Cleanup(func() { held.Close() })
 	require.NoError(t, worker.Update(ctx, "worker", Report{Room: 0.5, Placements: []Placement{{Resource: "reported"}}}))
 
 	s := c.leader().store
@@ -219,21 +202,23 @@ func TestTheGarbageCollectorChecksPlacementsWithTheService(t *testing.T) {
 	require.False(t, cs[0].holds, "what the worker no longer holds is still held")
 }
 
-// A stale service that answers but cannot say what it holds is up, and kept.
-func TestAServiceThatCannotSayWhatItHoldsIsKept(t *testing.T) {
+// A node that answers but runs the service no more has it forgotten at once.
+func TestAServiceItsNodeNoLongerRunsIsForgotten(t *testing.T) {
 	ctx := t.Context()
 	c := newCloud(t, 1, quick())
 	worker, at := c.outside("worker")
-	srv, err := rpc.Listen(ctx, at.Host(), rpc.Protocol(workerv1connect.WorkerServiceName), http.NewServeMux())
+	held, err := hold(ctx, at, "gateway", constant{})
 	require.NoError(t, err)
-	t.Cleanup(func() { srv.Close() })
+	t.Cleanup(func() { held.Close() })
 	require.NoError(t, worker.Update(ctx, "worker", Report{Room: 0.5, Placements: []Placement{{Resource: "r"}}}))
 
 	s := c.leader().store
-	require.Never(t, func() bool {
+	require.Eventually(t, func() bool {
 		_, ok, err := s.sightOf(ctx, at.ID().String(), "worker")
 		return err == nil && !ok
-	}, 2*time.Second, 50*time.Millisecond, "a service that answered was forgotten")
+	}, 10*time.Second, 20*time.Millisecond, "a service its node no longer runs was kept")
+	require.NoError(t, held.Close())
+	require.NoError(t, held.Close(), "releasing twice")
 }
 
 // A stale service that cannot be reached is forgotten once its node has been gone

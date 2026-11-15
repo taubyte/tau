@@ -202,8 +202,14 @@ func (c *Client) Update(ctx context.Context, service string, r Report) error {
 }
 
 // Reporting reports what r says for service at once and then every every, until
-// ctx ends (D20). A report placement could not take is the next one's to make.
+// ctx ends (D20), and answers placement's garbage collector with it meanwhile. A
+// report placement could not take is the next one's to make.
 func (c *Client) Reporting(ctx context.Context, service string, every time.Duration, r Reports) {
+	if held, err := hold(ctx, c.h.Peer(), service, r); err != nil {
+		reportLog.Warnf("%s answering placement's checks: %v", service, err)
+	} else {
+		defer held.Close()
+	}
 	tick := time.NewTicker(every)
 	defer tick.Stop()
 	for {
