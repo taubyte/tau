@@ -164,7 +164,7 @@ func catalogue(t testing.TB) map[string]any {
 	t.Helper()
 
 	c, err := schema.New(
-		schema.WithLocal("../../pkg/tcc/taubyte/v2/fixtures/basic"),
+		schema.WithLocal("../../../pkg/tcc/taubyte/v2/fixtures/basic"),
 		schema.WithBranch("main"))
 	require.NoError(t, err)
 

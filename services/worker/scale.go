@@ -163,7 +163,7 @@ func (p provisioned) Conn(ctx context.Context, spec invoke.Spec, port string) (n
 }
 
 // scaled is the services this worker holds, and how to run one.
-// *services/worker.Service is one.
+// *services/worker/engine.Service is one.
 type scaled interface {
 	Services(ctx context.Context) []engine.Scaled
 	Resolve(ctx context.Context, t engine.Target) (invoke.Spec, error)
@@ -178,16 +178,20 @@ type stander interface {
 // standing keeps an instance of each service with a floor that placement has this
 // node carry, and lets go of those it no longer does.
 type standing struct {
-	services scaled
-	pool     stander
-	carrier  Carrier
-	self     libp2ppeer.ID
-	running  *running
+	services    scaled
+	pool        stander
+	carrier     Carrier
+	provisioner Provisioner
+	self        libp2ppeer.ID
+	running     *running
 
 	stood map[string]invoke.Spec
 }
 
-// step is one pass. A service placement cannot be asked about keeps what it had.
+// step is one pass. A service placement cannot be asked about keeps what it had,
+// and one it does not stand yet stands only once placement grants it: a reader
+// that has not seen the other holders may say carry to two nodes, and the grant
+// is counted where they are written.
 func (s *standing) step(ctx context.Context) {
 	if s.stood == nil {
 		s.stood = map[string]invoke.Spec{}
@@ -209,6 +213,15 @@ func (s *standing) step(ctx context.Context) {
 		if err != nil {
 			logger.Warnf("standing %s: %v", svc.Handle, err)
 			continue
+		}
+		if _, held := s.stood[svc.Handle]; !held {
+			asking, cancel := context.WithTimeout(ctx, askFor)
+			allowed, _, err := s.provisioner.Provision(asking, engine.Descriptor.Name, svc.Handle)
+			cancel()
+			if err != nil || !allowed {
+				continue
+			}
+			s.running.grant(spec)
 		}
 		if err := s.pool.Stand(ctx, spec); err != nil {
 			logger.Warnf("standing %s: %v", svc.Handle, err)
@@ -232,7 +245,7 @@ func (s *standing) step(ctx context.Context) {
 // stand runs standing until ctx ends.
 func (n *Service) stand(ctx context.Context, done chan struct{}) {
 	defer close(done)
-	s := &standing{services: n.worker, pool: n.pool, carrier: n.placement, self: n.host.Peer().ID(), running: n.running}
+	s := &standing{services: n.worker, pool: n.pool, carrier: n.placement, provisioner: n.placement, self: n.host.Peer().ID(), running: n.running}
 	tick := time.NewTicker(standEvery)
 	defer tick.Stop()
 	for {

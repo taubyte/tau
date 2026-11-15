@@ -172,7 +172,7 @@ func TestAWorkerStandsWhatPlacementHasItCarry(t *testing.T) {
 	lazy := engine.Scaled{Target: engine.Target{Project: "shop", Environment: "prod", Kind: specs.KindService, Name: "lazy"}, Handle: "shop/prod/lazy", Min: 0}
 	pool := &standingPool{up: map[string]bool{}}
 	placement := &carriers{carry: map[string]bool{"shop/prod/db": true, "shop/prod/lazy": true}}
-	s := &standing{services: held{services: []engine.Scaled{db, cache, lazy}}, pool: pool, carrier: placement, running: newRunning(warm{}, time.Now)}
+	s := &standing{services: held{services: []engine.Scaled{db, cache, lazy}}, pool: pool, carrier: placement, provisioner: &asked{allowed: true}, running: newRunning(warm{}, time.Now)}
 
 	s.step(ctx)
 	require.Equal(t, map[string]bool{"shop/prod/service/db": true}, pool.up, "only a carried service with a floor stands")
@@ -200,10 +200,35 @@ func TestAWorkerStandsWhatPlacementHasItCarry(t *testing.T) {
 // A new revision of a standing service stands in place of the old one.
 func TestANewRevisionStandsInPlaceOfTheOld(t *testing.T) {
 	pool := &standingPool{up: map[string]bool{}}
-	s := &standing{pool: pool, running: newRunning(warm{}, time.Now), stood: map[string]invoke.Spec{"shop/prod/db": serviceSpec("old", "r0")},
+	s := &standing{pool: pool, provisioner: &asked{allowed: true}, running: newRunning(warm{}, time.Now), stood: map[string]invoke.Spec{"shop/prod/db": serviceSpec("old", "r0")},
 		services: held{services: []engine.Scaled{{Target: engine.Target{Name: "db"}, Handle: "shop/prod/db", Min: 1}}},
 		carrier:  &carriers{carry: map[string]bool{"shop/prod/db": true}}}
 	pool.up["shop/prod/service/old"] = true
 	s.step(t.Context())
 	require.Equal(t, map[string]bool{"shop/prod/service/db": true}, pool.up)
+}
+
+// A service placement says to carry stands only once it grants it: another node
+// may already hold the service at its ceiling.
+func TestAServiceStandsOnlyOnPlacementsGrant(t *testing.T) {
+	ctx := t.Context()
+	db := engine.Scaled{Target: engine.Target{Name: "db"}, Handle: "shop/prod/db", Min: 1}
+	pool := &standingPool{up: map[string]bool{}}
+	grant := &asked{}
+	s := &standing{services: held{services: []engine.Scaled{db}}, pool: pool, provisioner: grant,
+		carrier: &carriers{carry: map[string]bool{"shop/prod/db": true}}, running: newRunning(warm{}, time.Now)}
+
+	s.step(ctx)
+	require.Empty(t, pool.up, "a service stood without placement's grant")
+	require.Equal(t, []string{"worker shop/prod/db"}, grant.of)
+
+	grant.err = errors.New("placement is out")
+	s.step(ctx)
+	require.Empty(t, pool.up, "a service stood while placement could not be asked")
+
+	grant.err, grant.allowed = nil, true
+	s.step(ctx)
+	require.True(t, pool.up["shop/prod/service/db"])
+	s.step(ctx)
+	require.Len(t, grant.of, 3, "a service already standing was asked about again")
 }

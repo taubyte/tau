@@ -404,7 +404,11 @@ func TestAServiceIsCarriedWithinItsScale(t *testing.T) {
 	}
 	require.Eventually(t, func() bool { return carrying(first, firstAt.ID()) }, 10*time.Second, 20*time.Millisecond,
 		"a service with a floor of one was carried by nobody")
-	require.False(t, carrying(second, secondAt.ID()), "a service at most one was carried twice")
+	// A READER SEEING NO NODE YET CARRIES, as when placement cannot be asked; once it
+	// sees both, one does.
+	require.Eventually(t, func() bool { return !carrying(second, secondAt.ID()) }, 10*time.Second, 20*time.Millisecond,
+		"a service at most one was carried twice")
+	require.True(t, carrying(first, firstAt.ID()))
 
 	ok, _, err := first.Provision(ctx, "worker", handle)
 	require.NoError(t, err)

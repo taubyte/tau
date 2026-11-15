@@ -65,13 +65,14 @@ func (s *Service) Start(ctx context.Context, h service.Host) error {
 	if err != nil {
 		return err
 	}
+	// Placement first: the sweep asks it which listeners to carry.
+	s.reportTo(h)
 	sweep, stop := context.WithCancel(context.WithoutCancel(ctx))
 	s.stop, s.done = stop, make(chan struct{})
 	go func() {
 		defer close(s.done)
 		s.Run(sweep)
 	}()
-	s.reportTo(h)
 	return nil
 }
 
