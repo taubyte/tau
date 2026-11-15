@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"path"
 	"slices"
 	"strconv"
 	"strings"
@@ -27,6 +28,12 @@ import (
 // worker's callers use for it: a gateway names one too, and two spellings of
 // the same five fields is where a caller starts converting between them.
 type Target = specs.Address
+
+// HandleOf is the handle placement knows a resolved spec's resource by. A spec's
+// Name ends in the resource's id, as Resolve composes it.
+func HandleOf(spec invoke.Spec) string {
+	return specs.Handle(spec.Project, spec.Environment, path.Base(spec.Name))
+}
 
 var (
 	ErrNoTarget = errors.New("worker: a target with no project, environment, kind or name names nothing")

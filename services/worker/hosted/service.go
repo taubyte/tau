@@ -91,6 +91,7 @@ type Service struct {
 	subscriptions *stream.Subscriptions
 	syncs         *primitive.Backing
 	pool          *invoke.Pool
+	running       *running
 	runtimes      []invoke.Runtime
 
 	// closers are everything opened, in order; Close walks them backwards. Openers on
@@ -100,6 +101,7 @@ type Service struct {
 
 	loopsStop      context.CancelFunc
 	reportDone     chan struct{}
+	standDone      chan struct{}
 	dispatchDone   chan struct{}
 	subscribeDone  chan struct{}
 	checkpointDone chan struct{}
@@ -173,6 +175,8 @@ func (n *Service) Start(ctx context.Context, h service.Host) error {
 	n.loopsStop = stop
 	n.reportDone = make(chan struct{})
 	go n.report(loopCtx, n.reportDone)
+	n.standDone = make(chan struct{})
+	go n.stand(loopCtx, n.standDone)
 	n.dispatchDone = make(chan struct{})
 	go (&dispatcher{node: n}).loop(loopCtx, n.dispatchDone)
 	if n.subscriptions != nil {
@@ -332,11 +336,12 @@ func (n *Service) open() error {
 		return err
 	}
 	n.pool, n.runtimes = pool, tiers
+	n.running = newRunning(pool, n.host.Now)
 	n.closers = append(n.closers, closerFunc(func() { pool.Close() }))
 
 	svc, err := worker.New(n.host.Peer().Host(), n.cfg,
 		worker.WithManifests(newProvisioning(n.views, n.placement)),
-		worker.WithPool(pool),
+		worker.WithPool(provisioned{Pool: pool, placement: n.placement, running: n.running}),
 		worker.WithArtifacts(n.Artifacts()),
 		worker.WithSecrets(n.vault),
 		worker.WithClock(n.host.Now))
@@ -444,7 +449,7 @@ func (n *Service) Close() error {
 	n.closeOnce.Do(func() {
 		if n.loopsStop != nil {
 			n.loopsStop()
-			for _, done := range []chan struct{}{n.reportDone, n.dispatchDone, n.subscribeDone, n.checkpointDone} {
+			for _, done := range []chan struct{}{n.reportDone, n.standDone, n.dispatchDone, n.subscribeDone, n.checkpointDone} {
 				if done != nil {
 					<-done
 				}

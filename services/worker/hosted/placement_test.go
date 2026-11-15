@@ -73,7 +73,7 @@ func TestAProjectIsLoadedOnPlacementsPermission(t *testing.T) {
 // request loads one.
 func TestTheWorkerReportsWhatItHolds(t *testing.T) {
 	n, _, _ := makeNode(t, peertest.Net(t), Config{Services: []string{Manifests, Worker}}, prebuilt())
-	got := reporting{n.worker}.Report()
+	got := reporting{n.worker, n.running}.Report()
 	require.Equal(t, 1.0, got.Room)
 	require.Zero(t, got.Handling)
 	require.Empty(t, got.Placements)

@@ -20,23 +20,26 @@ const (
 	askFor      = 2 * time.Second
 )
 
-// ErrRefused is a deployment placement refused this node a new instance of
-// (D23): the request goes to the next node it advises.
-var ErrRefused = errors.New("worker: placement refused this node the deployment")
+// ErrRefused is a deployment or a service placement refused this node a new
+// instance of (D23, D27): the request goes to the next node it advises.
+var ErrRefused = errors.New("worker: placement refused this node a new instance")
 
 // report runs the worker's report to placement until ctx ends.
 func (n *Service) report(ctx context.Context, done chan struct{}) {
 	defer close(done)
-	n.placement.Reporting(ctx, worker.Descriptor.Name, reportEvery, reporting{n.worker})
+	n.placement.Reporting(ctx, worker.Descriptor.Name, reportEvery, reporting{n.worker, n.running})
 }
 
 // reporting is what the worker tells placement: its room, the requests it is
-// running and the deployments it holds.
-type reporting struct{ w *worker.Service }
+// running, the deployments it holds and the services it runs instances of.
+type reporting struct {
+	w        *worker.Service
+	services *running
+}
 
 func (r reporting) Report() placements.Report {
 	out := placements.Report{Room: r.w.Room(), Handling: r.w.Handling()}
-	for _, d := range r.w.Placements() {
+	for _, d := range append(r.w.Placements(), r.services.held()...) {
 		out.Placements = append(out.Placements, placements.Placement{Resource: d})
 	}
 	return out
