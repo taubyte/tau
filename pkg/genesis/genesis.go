@@ -15,8 +15,17 @@ import (
 // Name is the file a node looks for in its root.
 const Name = "genesis.yaml"
 
-// ErrNoKey is a genesis.yaml without a genesis key.
-var ErrNoKey = errors.New("genesis: no genesis key")
+// Booted is the file a node's first boot leaves in its root once its services
+// have started: a genesis.yaml found beside it is not the first boot's.
+const Booted = "booted"
+
+var (
+	// ErrNoKey is a genesis.yaml without a genesis key.
+	ErrNoKey = errors.New("genesis: no genesis key")
+	// ErrBooted is a genesis.yaml in the root of a node that has booted before,
+	// removed unread.
+	ErrBooted = errors.New("genesis: this node has booted before")
+)
 
 // File is genesis.yaml.
 type File struct {
@@ -29,13 +38,29 @@ type File struct {
 	path string
 }
 
-// Take is the genesis.yaml in a node's root, read on the boot that finds it; nil
-// when there is none. Remove it once the node's services have kept what it carries.
+// Take is the genesis.yaml in a node's root, read on its first boot; nil when there
+// is none. Remove it once the node's services have kept what it carries, then Boot.
+// One found after the first boot is removed unread, and Take says so with
+// ErrBooted.
 func Take(root string) (*File, error) {
 	if root == "" {
 		return nil, nil
 	}
 	path := filepath.Join(root, Name)
+	booted, err := exists(filepath.Join(root, Booted))
+	if err != nil {
+		return nil, err
+	}
+	if booted {
+		found, err := exists(path)
+		if err != nil || !found {
+			return nil, err
+		}
+		if err := os.Remove(path); err != nil {
+			return nil, fmt.Errorf("genesis: removing %s: %w", path, err)
+		}
+		return nil, fmt.Errorf("%w: %s was removed unread", ErrBooted, path)
+	}
 	f, err := Read(path)
 	switch {
 	case errors.Is(err, os.ErrNotExist):
@@ -45,6 +70,29 @@ func Take(root string) (*File, error) {
 	}
 	f.path = path
 	return f, nil
+}
+
+// Boot records that the node whose root this is has booted, so a genesis.yaml put
+// there later is never taken.
+func Boot(root string) error {
+	if root == "" {
+		return nil
+	}
+	if err := os.MkdirAll(root, 0o700); err != nil {
+		return err
+	}
+	return os.WriteFile(filepath.Join(root, Booted), nil, 0o600)
+}
+
+func exists(path string) (bool, error) {
+	_, err := os.Stat(path)
+	switch {
+	case err == nil:
+		return true, nil
+	case errors.Is(err, os.ErrNotExist):
+		return false, nil
+	}
+	return false, err
 }
 
 // Remove deletes the genesis.yaml f was taken from.

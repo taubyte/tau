@@ -57,3 +57,34 @@ func TestAGenesisYamlWithoutAKeyIsRefused(t *testing.T) {
 		require.Error(t, f.Remove(), "a genesis.yaml that could not be removed was reported gone")
 	}
 }
+
+// Once a node has booted, a genesis.yaml put in its root is removed unread.
+func TestAGenesisYamlAfterTheFirstBootIsRemovedUnread(t *testing.T) {
+	require.NoError(t, Boot(""))
+	root := filepath.Join(t.TempDir(), "node")
+	require.NoError(t, Boot(root), "a root not made yet")
+	none, err := Take(root)
+	require.NoError(t, err)
+	assert.Nil(t, none, "a booted node with no genesis.yaml gave one")
+
+	path := filepath.Join(root, Name)
+	require.NoError(t, File{Key: "k"}.Write(path))
+	late, err := Take(root)
+	require.ErrorIs(t, err, ErrBooted)
+	assert.Nil(t, late)
+	_, err = os.Stat(path)
+	require.ErrorIs(t, err, os.ErrNotExist, "a genesis.yaml after the first boot stayed")
+
+	if os.Geteuid() != 0 {
+		require.NoError(t, File{Key: "k"}.Write(path))
+		require.NoError(t, os.Chmod(root, 0o500))
+		t.Cleanup(func() { os.Chmod(root, 0o700) })
+		_, err = Take(root)
+		require.Error(t, err, "a genesis.yaml that could not be removed was reported gone")
+		require.NotErrorIs(t, err, ErrBooted)
+
+		require.NoError(t, os.Chmod(root, 0o000))
+		_, err = Take(root)
+		require.Error(t, err, "a root that cannot be read was taken as a first boot")
+	}
+}

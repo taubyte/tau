@@ -32,6 +32,8 @@ func TestANodeGivesItsServicesGenesisYamlOnceThenRemovesIt(t *testing.T) {
 	require.ErrorIs(t, err, os.ErrNotExist, "genesis.yaml outlived the boot that took it")
 	_, held := service.Get[*genesis.File](n.HostOf("test"))
 	assert.False(t, held, "the node still holds genesis.yaml after its services kept it")
+	_, err = os.Stat(filepath.Join(root, genesis.Booted))
+	require.NoError(t, err, "the first boot left no record of itself")
 
 	nodes := secrets.OnHost(n.HostOf("test"))
 	t.Cleanup(func() { nodes.Close() })
@@ -54,4 +56,31 @@ func TestABadGenesisYamlStopsTheBootAndStays(t *testing.T) {
 	require.ErrorIs(t, n.Start(t.Context()), genesis.ErrNoKey)
 	_, err := os.Stat(path)
 	require.NoError(t, err)
+}
+
+// A genesis.yaml put in the root of a node that has booted is removed unread: the
+// node boots, and its keyring keeps no genesis key from it.
+func TestAGenesisYamlAfterTheFirstBootIsRemovedUnread(t *testing.T) {
+	mn := peertest.Net(t)
+	root := t.TempDir()
+	require.NoError(t, genesis.Boot(root))
+	key, err := keyring.GenerateGenesis()
+	require.NoError(t, err)
+	path := filepath.Join(root, genesis.Name)
+	require.NoError(t, genesis.File{Key: key}.Write(path))
+
+	n, _, _ := makeNode(t, mn, Config{Root: root, Services: []string{Register, Stats, Keyring}})
+	require.NoError(t, n.Start(t.Context()))
+	_, err = os.Stat(path)
+	require.ErrorIs(t, err, os.ErrNotExist, "a genesis.yaml after the first boot stayed")
+
+	nodes := secrets.OnHost(n.HostOf("test"))
+	t.Cleanup(func() { nodes.Close() })
+	api, err := nodes.At(n.ID())
+	require.NoError(t, err)
+	res, err := api.Rings(t.Context(), connect.NewRequest(&keyringv2.Empty{}))
+	require.NoError(t, err)
+	for _, r := range res.Msg.GetRings() {
+		assert.False(t, r.GetGenesis(), "the keyring kept a genesis key from a genesis.yaml after the first boot")
+	}
 }
