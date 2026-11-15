@@ -17,6 +17,7 @@ import (
 	"github.com/taubyte/tau/pkg/proto/gen/tau/placement/v1/placementv1connect"
 	protocolcachev1 "github.com/taubyte/tau/pkg/proto/gen/tau/protocolcache/v1"
 	"github.com/taubyte/tau/pkg/protocolcache"
+	"github.com/taubyte/tau/pkg/specs"
 	"github.com/taubyte/tau/services/cm/settings"
 )
 
@@ -379,4 +380,37 @@ func TestAListenerGrowsOntoAnotherProxyWithLoad(t *testing.T) {
 	require.Eventually(t, func() bool { return carrying(second, secondAt.ID()) }, 10*time.Second, 20*time.Millisecond,
 		"the listener never grew onto a second proxy")
 	require.True(t, carrying(first, firstAt.ID()))
+}
+
+// A service is held between its scale's bounds: its floor is carried before any
+// request, and a node past its ceiling is refused provisioning.
+func TestAServiceIsCarriedWithinItsScale(t *testing.T) {
+	ctx := t.Context()
+	c := newCloud(t, 1, quick())
+	const project, whoami = "QmcGVFLMY7K9RgEqKBFCZ2roUqCYHGynBeejyfnEi8di9j", "QmeeaR9J7NUBFMKqt1g8Kc9LaojTAiWw6xwyNvjviMYW48"
+	c.publish(project, corpus(t, "with/service"))
+	handle := specs.Handle(project, "prod", whoami)
+
+	first, firstAt := c.outside("worker")
+	second, secondAt := c.outside("worker")
+	require.NoError(t, first.Update(ctx, "worker", Report{Room: 0.9}))
+	require.NoError(t, second.Update(ctx, "worker", Report{Room: 0.5}))
+
+	carrying := func(cl *Client, self libp2ppeer.ID) bool {
+		ok, err := cl.Carrying(ctx, "worker", handle, self)
+		require.NoError(t, err)
+		return ok
+	}
+	require.Eventually(t, func() bool { return carrying(first, firstAt.ID()) }, 10*time.Second, 20*time.Millisecond,
+		"a service with a floor of one was carried by nobody")
+	require.False(t, carrying(second, secondAt.ID()), "a service at most one was carried twice")
+
+	require.NoError(t, first.Update(ctx, "worker", Report{Room: 0.9, Placements: []Placement{{Resource: handle}}}))
+	require.Eventually(t, func() bool {
+		ok, reason, err := second.Provision(ctx, "worker", handle)
+		return err == nil && !ok && reason == "already at its most instances, 1"
+	}, 10*time.Second, 20*time.Millisecond, "a second instance was provisioned past the ceiling")
+	ok, _, err := first.Provision(ctx, "worker", handle)
+	require.NoError(t, err)
+	require.True(t, ok, "the node that holds it was refused")
 }

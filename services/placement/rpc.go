@@ -3,6 +3,7 @@ package placement
 import (
 	"context"
 	"errors"
+	"fmt"
 	"math"
 	"net/http"
 	"slices"
@@ -118,13 +119,14 @@ func (h handler) Advise(ctx context.Context, req *connect.Request[placementv1.Ad
 	}
 	pol := h.srv.policy(ctx)
 	allowed := make([]bool, len(resources))
+	within := make([]bounds, len(resources))
 	every := true
 	for i, resource := range resources {
-		ok, _, err := h.srv.allowed(ctx, resource)
+		ok, _, b, err := h.srv.allowed(ctx, resource)
 		if err != nil {
 			return nil, connect.NewError(connect.CodeUnavailable, err)
 		}
-		allowed[i] = ok
+		allowed[i], within[i] = ok, b
 		every = every && ok
 	}
 	read := func() (*placementv1.AdviseResponse, protocolcache.Depends, error) {
@@ -133,11 +135,11 @@ func (h handler) Advise(ctx context.Context, req *connect.Request[placementv1.Ad
 		for i, resource := range resources {
 			a := &placementv1.Advice{Resource: resource}
 			if allowed[i] {
-				cs, err := h.srv.store.advise(ctx, service, resource, pol.candidates, &d)
+				cs, err := h.srv.store.advise(ctx, service, resource, max(pol.candidates, within[i].least), &d)
 				if err != nil {
 					return nil, d, err
 				}
-				a.Carriers = uint32(pol.carriers(cs))
+				a.Carriers = uint32(pol.carriers(cs, within[i]))
 				for _, c := range cs {
 					a.Candidates = append(a.Candidates, &placementv1.Candidate{
 						Peer: c.peer, Holds: c.holds, Room: c.room, Handling: c.handling, Addresses: c.addresses,
@@ -174,12 +176,21 @@ func (h handler) Provision(ctx context.Context, req *connect.Request[placementv1
 	if err != nil {
 		return nil, connect.NewError(connect.CodeInvalidArgument, err)
 	}
-	ok, reason, err := h.srv.allowed(ctx, resource)
+	ok, reason, b, err := h.srv.allowed(ctx, resource)
 	if err != nil {
 		return nil, connect.NewError(connect.CodeUnavailable, err)
 	}
 	if !ok {
 		return connect.NewResponse(&placementv1.ProvisionResponse{Reason: reason}), nil
+	}
+	if b.most > 0 {
+		others, err := h.srv.store.holders(ctx, service, resource, from.String())
+		if err != nil {
+			return nil, connect.NewError(connect.CodeUnavailable, err)
+		}
+		if others >= b.most {
+			return connect.NewResponse(&placementv1.ProvisionResponse{Reason: fmt.Sprintf("already at its most instances, %d", b.most)}), nil
+		}
 	}
 	seen, reported, err := h.srv.store.sightOf(ctx, from.String(), service)
 	if err != nil {

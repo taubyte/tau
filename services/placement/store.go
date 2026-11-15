@@ -228,6 +228,14 @@ type candidate struct {
 	placed
 }
 
+// holders is how many nodes of service other than except hold resource.
+func (s *store) holders(ctx context.Context, service, resource, except string) (int, error) {
+	var n int
+	err := s.db.Reads().QueryRow(ctx, `SELECT count(DISTINCT peer) FROM placements WHERE service = ? AND resource = ? AND peer != ?`,
+		service, resource, except).Scan(&n)
+	return n, err
+}
+
 // advise is resource's candidates among service's nodes: every one holding it
 // first, then the others, each by room, then by what they are handling, up to n
 // and always one that does not hold it when there is one, to grow onto; d is what

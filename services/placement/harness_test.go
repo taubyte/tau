@@ -3,6 +3,7 @@ package placement
 import (
 	"context"
 	"encoding/json"
+	"path/filepath"
 	"sync"
 	"testing"
 	"time"
@@ -16,6 +17,7 @@ import (
 	"github.com/taubyte/tau/p2p/peer/peertest"
 	"github.com/taubyte/tau/pkg/specs"
 	"github.com/taubyte/tau/pkg/stats"
+	tcc "github.com/taubyte/tau/pkg/tcc/taubyte/v2/schema"
 	cmmock "github.com/taubyte/tau/services/cm/mock"
 	"github.com/taubyte/tau/services/cm/settings"
 	"github.com/taubyte/tau/services/manifests"
@@ -95,6 +97,7 @@ type cloud struct {
 	places []*server
 	stats  []*seenNodes
 	shop   project
+	reg    manifests.Service
 }
 
 func newCloud(t *testing.T, n int, region settings.Region, opts ...Option) *cloud {
@@ -104,10 +107,9 @@ func newCloud(t *testing.T, n int, region settings.Region, opts ...Option) *clou
 		in := servicetest.New(t, c.mn, c.nodes...)
 		in.Serve(settings.Protocol, cmmock.New(region))
 		if i == 0 {
-			reg := manifests.New()
-			in.Start(t, manifests.Descriptor.Name, reg)
-			_, err := reg.Local().Publish(t.Context(), manifests.Publication{Project: c.shop.id, Environment: "prod", Revision: 1, Compiled: c.shop.compiled(t)})
-			require.NoError(t, err)
+			c.reg = manifests.New()
+			in.Start(t, manifests.Descriptor.Name, c.reg)
+			c.publish(c.shop.id, c.shop.compiled(t))
 		}
 		seen := &seenNodes{}
 		in.Start(t, "stats", seen)
@@ -119,6 +121,26 @@ func newCloud(t *testing.T, n int, region settings.Region, opts ...Option) *clou
 	}
 	require.Eventually(t, func() bool { return c.leader() != nil }, 60*time.Second, 20*time.Millisecond, "placement's group never elected a leader")
 	return c
+}
+
+// publish publishes a compiled project in the region.
+func (c *cloud) publish(id string, compiled []byte) {
+	c.t.Helper()
+	_, err := c.reg.Local().Publish(c.t.Context(), manifests.Publication{Project: id, Environment: "prod", Revision: 1, Compiled: compiled})
+	require.NoError(c.t, err)
+}
+
+// corpus is a project of instance/dream/projects compiled as a push would, the
+// way manifests is handed it.
+func corpus(t *testing.T, dir string) []byte {
+	t.Helper()
+	c, err := tcc.New(tcc.WithLocal(filepath.Join("..", "..", "instance", "dream", "projects", dir)), tcc.WithBranch("main"))
+	require.NoError(t, err)
+	obj, _, err := c.Compile(t.Context())
+	require.NoError(t, err)
+	b, err := json.Marshal(obj.Flat())
+	require.NoError(t, err)
+	return b
 }
 
 // leader is the placement node leading the group, or nil.

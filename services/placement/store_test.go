@@ -245,17 +245,23 @@ func TestAProxysSocketsAreWhereClientsConnect(t *testing.T) {
 func TestCarriersFollowTheLoad(t *testing.T) {
 	pol := policy{load: 100}
 	free := []candidate{{peer: "a"}, {peer: "b"}}
-	require.Equal(t, 1, pol.carriers(free), "a resource nobody holds goes to one node")
-	require.Equal(t, 0, pol.carriers(nil))
+	require.Equal(t, 1, pol.carriers(free, unbounded), "a resource nobody holds goes to one node")
+	require.Equal(t, 0, pol.carriers(nil, unbounded))
 	busy := []candidate{{peer: "a", holds: true, handling: 100}, {peer: "b"}}
-	require.Equal(t, 2, pol.carriers(busy), "every holder past the load, and nobody added")
+	require.Equal(t, 2, pol.carriers(busy, unbounded), "every holder past the load, and nobody added")
 	steady := []candidate{{peer: "a", holds: true, handling: 50}, {peer: "b"}}
-	require.Equal(t, 1, pol.carriers(steady))
+	require.Equal(t, 1, pol.carriers(steady, unbounded))
 	idle := []candidate{{peer: "a", holds: true, handling: 1}, {peer: "b", holds: true, handling: 2}}
-	require.Equal(t, 1, pol.carriers(idle), "two idle holders kept both")
+	require.Equal(t, 1, pol.carriers(idle, unbounded), "two idle holders kept both")
 	alone := []candidate{{peer: "a", holds: true, handling: 500}}
-	require.Equal(t, 1, pol.carriers(alone), "more holders than nodes")
+	require.Equal(t, 1, pol.carriers(alone, unbounded), "more holders than nodes")
 	require.Equal(t, 2, policy{}.band(0), "a policy with no load counts everything as busy")
+
+	// A service's scale bounds it: its floor however idle, its ceiling however busy.
+	three := []candidate{{peer: "a"}, {peer: "b"}, {peer: "c"}}
+	require.Equal(t, 2, pol.carriers(three, bounds{least: 2, most: 4}), "a floor of two nobody holds yet")
+	require.Equal(t, 1, pol.carriers(busy, bounds{least: 1, most: 1}), "a busy service at its ceiling grew")
+	require.Equal(t, 2, pol.carriers(idle, bounds{least: 2, most: 2}), "an idle service shrank under its floor")
 }
 
 // A report whose handling moves into another band tells readers, so how many nodes
