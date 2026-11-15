@@ -1,11 +1,13 @@
 package secrets
 
 import (
+	"context"
 	"crypto/rand"
 	"encoding/hex"
 	"errors"
 	"fmt"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -107,4 +109,52 @@ func TestWhatParseIsHandedIsClearedAfter(t *testing.T) {
 	_, v, err := m.Current(t.Context())
 	require.NoError(t, err)
 	assert.Equal(t, make([]byte, len(v)), v, "the bytes a kind kept without copying were left as they were")
+}
+
+// A version another node minted a moment ago is waited for while it replicates: a
+// read naming it is answered once it lands, not refused.
+func TestAVersionNotYetHereIsWaitedFor(t *testing.T) {
+	c := newCloud(t, 1)
+	store := newMemory()
+	ctx := t.Context()
+	clock := newFakeClock()
+	mine := NewMinted[string](c.secrets(store, withClock(clock)), "cloud", "signing", token{})
+	theirs := NewMinted[string](c.secrets(store, withClock(clock)), "cloud", "signing", token{})
+	raw, err := token{}.Mint()
+	require.NoError(t, err)
+	_, id, err := token{}.Parse(raw)
+	require.NoError(t, err)
+	landed := make(chan error, 1)
+	go func() {
+		time.Sleep(200 * time.Millisecond)
+		landed <- theirs.secrets.Set(ctx, "cloud", fmt.Sprintf("signing/%020d-arriving", clock.Now().UnixNano()), raw)
+	}()
+	got, err := mine.Named(ctx, id)
+	require.NoError(t, err, "a version on its way was refused")
+	require.Equal(t, hex.EncodeToString(raw), got)
+	require.NoError(t, <-landed)
+}
+
+// Waiting is bounded: a read finding no place among those waiting is refused at
+// once, and one whose caller goes away stops.
+func TestWaitingForAVersionIsBounded(t *testing.T) {
+	c := newCloud(t, 1)
+	m := NewMinted[string](c.secrets(newMemory()), "cloud", "signing", token{})
+	for range waitingMax {
+		m.waiting <- struct{}{}
+	}
+	start := time.Now()
+	_, err := m.Named(t.Context(), "nobody")
+	require.ErrorIs(t, err, ErrNoVersion)
+	require.Less(t, time.Since(start), arrival/2, "a read past the cap waited")
+	for range waitingMax {
+		<-m.waiting
+	}
+
+	ctx, cancel := context.WithTimeout(t.Context(), 100*time.Millisecond)
+	defer cancel()
+	start = time.Now()
+	_, err = m.Named(ctx, "nobody")
+	require.ErrorIs(t, err, ErrNoVersion)
+	require.Less(t, time.Since(start), arrival/2, "a read outlived its caller")
 }

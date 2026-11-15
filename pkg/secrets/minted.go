@@ -25,6 +25,16 @@ type Kind[T any] interface {
 // so nodes that minted at once converge on the newest.
 const recheck = time.Minute
 
+// arrival is how long Named waits for a version it has not read: another node may
+// have minted it a moment ago, and it reaches this node's store as it replicates.
+// At most waitingMax reads wait at once, since an id can come from outside the
+// cloud (a token's kid); past that a read is refused at once.
+const (
+	arrival     = 3 * time.Second
+	arrivalPoll = 50 * time.Millisecond
+	waitingMax  = 8
+)
+
 // Minted is a key a service makes for itself and keeps among its secrets, sealed
 // under key. Every version is a secret of its own, named <name>/<minted-at>-<id>:
 // two nodes minting at once keep both, and every node takes the same one as the
@@ -34,6 +44,8 @@ type Minted[T any] struct {
 	secrets   *Secrets
 	key, name string
 	kind      Kind[T]
+
+	waiting chan struct{}
 
 	mu   sync.Mutex
 	byID map[string]T
@@ -50,7 +62,7 @@ var ErrNoVersion = errors.New("secrets: no such version of the key")
 
 // NewMinted is the key name of kind, kept by s under key.
 func NewMinted[T any](s *Secrets, key, name string, kind Kind[T]) *Minted[T] {
-	return &Minted[T]{secrets: s, key: key, name: name, kind: kind, byID: map[string]T{}, seen: map[string]string{}}
+	return &Minted[T]{secrets: s, key: key, name: name, kind: kind, waiting: make(chan struct{}, waitingMax), byID: map[string]T{}, seen: map[string]string{}}
 }
 
 // Current is the newest version and its id, minted when there is none.
@@ -73,8 +85,34 @@ func (m *Minted[T]) Current(ctx context.Context) (string, T, error) {
 }
 
 // Named is the version id names, read again when it is not one already read: a
-// version another node minted since.
+// version another node minted since, waited for while it arrives.
 func (m *Minted[T]) Named(ctx context.Context, id string) (T, error) {
+	v, err := m.named(ctx, id)
+	if !errors.Is(err, ErrNoVersion) {
+		return v, err
+	}
+	select {
+	case m.waiting <- struct{}{}:
+	default:
+		return v, err
+	}
+	defer func() { <-m.waiting }()
+	tick := time.NewTicker(arrivalPoll)
+	defer tick.Stop()
+	for range arrival / arrivalPoll {
+		select {
+		case <-ctx.Done():
+			return v, err
+		case <-tick.C:
+		}
+		if v, err = m.named(ctx, id); !errors.Is(err, ErrNoVersion) {
+			return v, err
+		}
+	}
+	return v, err
+}
+
+func (m *Minted[T]) named(ctx context.Context, id string) (T, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if v, ok := m.byID[id]; ok {
