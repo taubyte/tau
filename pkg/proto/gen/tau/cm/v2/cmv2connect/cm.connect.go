@@ -16,6 +16,7 @@ import (
 	context "context"
 	errors "errors"
 	v2 "github.com/taubyte/tau/pkg/proto/gen/tau/cm/v2"
+	v21 "github.com/taubyte/tau/pkg/proto/gen/tau/protocolcache/v2"
 	http "net/http"
 	strings "strings"
 )
@@ -56,6 +57,9 @@ const (
 	// CertificateServiceWatchProcedure is the fully-qualified name of the CertificateService's Watch
 	// RPC.
 	CertificateServiceWatchProcedure = "/tau.cm.v2.CertificateService/Watch"
+	// CertificateServiceForgetProcedure is the fully-qualified name of the CertificateService's Forget
+	// RPC.
+	CertificateServiceForgetProcedure = "/tau.cm.v2.CertificateService/Forget"
 	// SettingsServiceCurrentProcedure is the fully-qualified name of the SettingsService's Current RPC.
 	SettingsServiceCurrentProcedure = "/tau.cm.v2.SettingsService/Current"
 	// DomainServiceClaimProcedure is the fully-qualified name of the DomainService's Claim RPC.
@@ -70,16 +74,18 @@ type CertificateServiceClient interface {
 	// only.
 	Certificate(context.Context, *connect.Request[v2.CertificateRequest]) (*connect.Response[v2.Issued], error)
 	// Obtain is a name's certificate with its private key: the newest kept, or one
-	// this cm node orders when none is or the newest is due. Sent with a watch
-	// session (the Tau-CM-Session header), the name is bound to it.
+	// this cm node orders when none is. One due is handed out while a renewal is
+	// ordered behind it. Sent with a session and an entry, the answer is bound to
+	// the name's issuances: see protocolcache.
 	Obtain(context.Context, *connect.Request[v2.ObtainRequest]) (*connect.Response[v2.Obtained], error)
 	// Thumbprint is the cloud's ACME account key's: what a node answers an HTTP-01
 	// challenge with, for an order a cm node placed.
 	Thumbprint(context.Context, *connect.Request[v2.Empty]) (*connect.Response[v2.AccountThumbprint], error)
-	// Watch opens a session: its first event names it, then a name bound to it is
-	// reported changed once, when a newer issuance of it is kept, and a beat keeps
-	// the stream open.
-	Watch(context.Context, *connect.Request[v2.Empty]) (*connect.ServerStreamForClient[v2.CertificateEvent], error)
+	// Watch is a reader's session over the certificates it caches: see
+	// protocolcache.
+	Watch(context.Context, *connect.Request[v21.WatchRequest]) (*connect.ServerStreamForClient[v21.WatchEvent], error)
+	// Forget releases entries a reader no longer caches.
+	Forget(context.Context, *connect.Request[v21.ForgetRequest]) (*connect.Response[v21.ForgetResponse], error)
 }
 
 // NewCertificateServiceClient constructs a client for the tau.cm.v2.CertificateService service. By
@@ -111,10 +117,16 @@ func NewCertificateServiceClient(httpClient connect.HTTPClient, baseURL string, 
 			connect.WithSchema(certificateServiceMethods.ByName("Thumbprint")),
 			connect.WithClientOptions(opts...),
 		),
-		watch: connect.NewClient[v2.Empty, v2.CertificateEvent](
+		watch: connect.NewClient[v21.WatchRequest, v21.WatchEvent](
 			httpClient,
 			baseURL+CertificateServiceWatchProcedure,
 			connect.WithSchema(certificateServiceMethods.ByName("Watch")),
+			connect.WithClientOptions(opts...),
+		),
+		forget: connect.NewClient[v21.ForgetRequest, v21.ForgetResponse](
+			httpClient,
+			baseURL+CertificateServiceForgetProcedure,
+			connect.WithSchema(certificateServiceMethods.ByName("Forget")),
 			connect.WithClientOptions(opts...),
 		),
 	}
@@ -125,7 +137,8 @@ type certificateServiceClient struct {
 	certificate *connect.Client[v2.CertificateRequest, v2.Issued]
 	obtain      *connect.Client[v2.ObtainRequest, v2.Obtained]
 	thumbprint  *connect.Client[v2.Empty, v2.AccountThumbprint]
-	watch       *connect.Client[v2.Empty, v2.CertificateEvent]
+	watch       *connect.Client[v21.WatchRequest, v21.WatchEvent]
+	forget      *connect.Client[v21.ForgetRequest, v21.ForgetResponse]
 }
 
 // Certificate calls tau.cm.v2.CertificateService.Certificate.
@@ -144,8 +157,13 @@ func (c *certificateServiceClient) Thumbprint(ctx context.Context, req *connect.
 }
 
 // Watch calls tau.cm.v2.CertificateService.Watch.
-func (c *certificateServiceClient) Watch(ctx context.Context, req *connect.Request[v2.Empty]) (*connect.ServerStreamForClient[v2.CertificateEvent], error) {
+func (c *certificateServiceClient) Watch(ctx context.Context, req *connect.Request[v21.WatchRequest]) (*connect.ServerStreamForClient[v21.WatchEvent], error) {
 	return c.watch.CallServerStream(ctx, req)
+}
+
+// Forget calls tau.cm.v2.CertificateService.Forget.
+func (c *certificateServiceClient) Forget(ctx context.Context, req *connect.Request[v21.ForgetRequest]) (*connect.Response[v21.ForgetResponse], error) {
+	return c.forget.CallUnary(ctx, req)
 }
 
 // CertificateServiceHandler is an implementation of the tau.cm.v2.CertificateService service.
@@ -154,16 +172,18 @@ type CertificateServiceHandler interface {
 	// only.
 	Certificate(context.Context, *connect.Request[v2.CertificateRequest]) (*connect.Response[v2.Issued], error)
 	// Obtain is a name's certificate with its private key: the newest kept, or one
-	// this cm node orders when none is or the newest is due. Sent with a watch
-	// session (the Tau-CM-Session header), the name is bound to it.
+	// this cm node orders when none is. One due is handed out while a renewal is
+	// ordered behind it. Sent with a session and an entry, the answer is bound to
+	// the name's issuances: see protocolcache.
 	Obtain(context.Context, *connect.Request[v2.ObtainRequest]) (*connect.Response[v2.Obtained], error)
 	// Thumbprint is the cloud's ACME account key's: what a node answers an HTTP-01
 	// challenge with, for an order a cm node placed.
 	Thumbprint(context.Context, *connect.Request[v2.Empty]) (*connect.Response[v2.AccountThumbprint], error)
-	// Watch opens a session: its first event names it, then a name bound to it is
-	// reported changed once, when a newer issuance of it is kept, and a beat keeps
-	// the stream open.
-	Watch(context.Context, *connect.Request[v2.Empty], *connect.ServerStream[v2.CertificateEvent]) error
+	// Watch is a reader's session over the certificates it caches: see
+	// protocolcache.
+	Watch(context.Context, *connect.Request[v21.WatchRequest], *connect.ServerStream[v21.WatchEvent]) error
+	// Forget releases entries a reader no longer caches.
+	Forget(context.Context, *connect.Request[v21.ForgetRequest]) (*connect.Response[v21.ForgetResponse], error)
 }
 
 // NewCertificateServiceHandler builds an HTTP handler from the service implementation. It returns
@@ -197,6 +217,12 @@ func NewCertificateServiceHandler(svc CertificateServiceHandler, opts ...connect
 		connect.WithSchema(certificateServiceMethods.ByName("Watch")),
 		connect.WithHandlerOptions(opts...),
 	)
+	certificateServiceForgetHandler := connect.NewUnaryHandler(
+		CertificateServiceForgetProcedure,
+		svc.Forget,
+		connect.WithSchema(certificateServiceMethods.ByName("Forget")),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/tau.cm.v2.CertificateService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case CertificateServiceCertificateProcedure:
@@ -207,6 +233,8 @@ func NewCertificateServiceHandler(svc CertificateServiceHandler, opts ...connect
 			certificateServiceThumbprintHandler.ServeHTTP(w, r)
 		case CertificateServiceWatchProcedure:
 			certificateServiceWatchHandler.ServeHTTP(w, r)
+		case CertificateServiceForgetProcedure:
+			certificateServiceForgetHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -228,8 +256,12 @@ func (UnimplementedCertificateServiceHandler) Thumbprint(context.Context, *conne
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("tau.cm.v2.CertificateService.Thumbprint is not implemented"))
 }
 
-func (UnimplementedCertificateServiceHandler) Watch(context.Context, *connect.Request[v2.Empty], *connect.ServerStream[v2.CertificateEvent]) error {
+func (UnimplementedCertificateServiceHandler) Watch(context.Context, *connect.Request[v21.WatchRequest], *connect.ServerStream[v21.WatchEvent]) error {
 	return connect.NewError(connect.CodeUnimplemented, errors.New("tau.cm.v2.CertificateService.Watch is not implemented"))
+}
+
+func (UnimplementedCertificateServiceHandler) Forget(context.Context, *connect.Request[v21.ForgetRequest]) (*connect.Response[v21.ForgetResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("tau.cm.v2.CertificateService.Forget is not implemented"))
 }
 
 // SettingsServiceClient is a client for the tau.cm.v2.SettingsService service.

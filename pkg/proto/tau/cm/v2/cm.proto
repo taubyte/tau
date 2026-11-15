@@ -9,24 +9,29 @@ syntax = "proto3";
 // chain and key. A node holding one is told when its name gets a newer one.
 package tau.cm.v2;
 
+import "tau/protocolcache/v2/protocolcache.proto";
+
 service CertificateService {
   // Certificate is the newest unexpired certificate kept for a name, its chain
   // only.
   rpc Certificate(CertificateRequest) returns (Issued);
 
   // Obtain is a name's certificate with its private key: the newest kept, or one
-  // this cm node orders when none is or the newest is due. Sent with a watch
-  // session (the Tau-CM-Session header), the name is bound to it.
+  // this cm node orders when none is. One due is handed out while a renewal is
+  // ordered behind it. Sent with a session and an entry, the answer is bound to
+  // the name's issuances: see protocolcache.
   rpc Obtain(ObtainRequest) returns (Obtained);
 
   // Thumbprint is the cloud's ACME account key's: what a node answers an HTTP-01
   // challenge with, for an order a cm node placed.
   rpc Thumbprint(Empty) returns (AccountThumbprint);
 
-  // Watch opens a session: its first event names it, then a name bound to it is
-  // reported changed once, when a newer issuance of it is kept, and a beat keeps
-  // the stream open.
-  rpc Watch(Empty) returns (stream CertificateEvent);
+  // Watch is a reader's session over the certificates it caches: see
+  // protocolcache.
+  rpc Watch(tau.protocolcache.v2.WatchRequest) returns (stream tau.protocolcache.v2.WatchEvent);
+
+  // Forget releases entries a reader no longer caches.
+  rpc Forget(tau.protocolcache.v2.ForgetRequest) returns (tau.protocolcache.v2.ForgetResponse);
 }
 
 message Empty {}
@@ -99,16 +104,6 @@ message Obtained {
 
 message AccountThumbprint {
   string value = 1;
-}
-
-message CertificateEvent {
-  oneof event {
-    // ready is the session's id.
-    string ready = 1;
-    // changed is a name bound to the session that has a newer issuance.
-    string changed = 2;
-    bool beat = 3;
-  }
 }
 
 // DomainService proves a custom domain is the project's, the way v1 did: the

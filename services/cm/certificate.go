@@ -49,8 +49,8 @@ import (
 	"github.com/taubyte/tau/p2p/rpc"
 	pkgcertificate "github.com/taubyte/tau/pkg/certificate"
 	"github.com/taubyte/tau/pkg/certificate/acme"
+	"github.com/taubyte/tau/pkg/protocolcache"
 	"github.com/taubyte/tau/pkg/secrets"
-	"github.com/taubyte/tau/pkg/watch"
 )
 
 const (
@@ -218,14 +218,20 @@ type Store struct {
 	flight  singleflight.Group
 
 	// custom is the project and zone of each name being ordered outside the
-	// cloud's zone; handed is the issuance of each name last handed to a node.
-	mu      sync.Mutex
-	custom  map[string]custom
-	handed  map[string]string
-	watches *watch.Watches[string]
+	// cloud's zone; renewing is each name a renewal is being ordered for behind a
+	// certificate still handed out.
+	mu       sync.Mutex
+	custom   map[string]custom
+	renewing map[string]bool
 
-	stop context.CancelFunc
-	done chan struct{}
+	// watches is the readers' sessions over the certificates they cache, told of
+	// every write cm's database commits (pkg/protocolcache).
+	watches *protocolcache.Server
+
+	// ctx is the store's life: an order is the cloud's, and ends with the store.
+	ctx    context.Context
+	cancel context.CancelFunc
+	wg     sync.WaitGroup
 }
 
 // custom is the project and zone a name outside the cloud's zone is ordered for.
@@ -233,8 +239,9 @@ type custom struct{ project, zone string }
 
 // Open is cm's store on its instance h, over its database db: its keys sealed there
 // too, under keys the keyring h's discovery finds holds, and its DNS-01 values
-// presented in challenges (nil where nothing is proved by DNS-01). It starts
-// telling the nodes that hold a certificate when a newer one is kept.
+// presented in challenges (nil where nothing is proved by DNS-01). The nodes caching
+// a certificate are told of a newer one through the database's observer, which the
+// opener hands the store's writes to (Put, Delete).
 func Open(h service.Host, db kvdb.Instance, whole Config, challenges *Challenges, opts ...Option) (*Store, error) {
 	switch {
 	case h == nil:
@@ -262,14 +269,13 @@ func Open(h service.Host, db kvdb.Instance, whole Config, challenges *Challenges
 		secrets: sealed, challenges: challenges,
 		domain:  secrets.NewMinted[domainKey](sealed, cloudKey, DomainSecret, domainKind{}),
 		account: secrets.NewMinted[crypto.Signer](sealed, cloudKey, AccountSecret, accountKind{}),
-		custom:  map[string]custom{}, handed: map[string]string{}, watches: watch.New[string](maxBound),
+		custom:  map[string]custom{}, renewing: map[string]bool{},
+		watches: protocolcache.NewServer(protocolcache.DefaultLimits, nil),
 	}
 	for _, opt := range opts {
 		opt(s)
 	}
-	ctx, stop := context.WithCancel(context.Background())
-	s.stop, s.done = stop, make(chan struct{})
-	go s.rechecking(ctx)
+	s.ctx, s.cancel = context.WithCancel(context.Background())
 	return s, nil
 }
 
@@ -283,14 +289,20 @@ func (s *Store) Start(ctx context.Context) error {
 	return nil
 }
 
-// Close stops the listener, the rechecks and the secrets.
+// Put and Delete are cm's database's observer: every write it commits, here or
+// merged from another cm node, told to the sessions bound to it.
+func (s *Store) Put(key string, value []byte) { s.watches.Put(key, value) }
+func (s *Store) Delete(key string)            { s.watches.Delete(key) }
+
+// Close stops the listener, the orders, the sessions and the secrets.
 func (s *Store) Close() error {
-	if s.stop == nil {
+	if s.cancel == nil {
 		return nil
 	}
-	s.stop()
-	<-s.done
-	s.stop = nil
+	s.cancel()
+	s.wg.Wait()
+	s.cancel = nil
+	s.watches.Close()
 	errs := []error{s.secrets.Close()}
 	if s.server != nil {
 		errs = append(errs, s.server.Close())

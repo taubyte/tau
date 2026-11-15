@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"net/http"
-	"time"
 
 	"connectrpc.com/connect"
 	logging "github.com/ipfs/go-log/v2"
@@ -13,23 +12,14 @@ import (
 	"github.com/taubyte/tau/pkg/proto/codec"
 	cmv2 "github.com/taubyte/tau/pkg/proto/gen/tau/cm/v2"
 	"github.com/taubyte/tau/pkg/proto/gen/tau/cm/v2/cmv2connect"
+	protocolcachev2 "github.com/taubyte/tau/pkg/proto/gen/tau/protocolcache/v2"
+	"github.com/taubyte/tau/pkg/protocolcache"
 )
 
 var (
 	auditLog = logging.Logger("tau.cm.audit")
 	storeLog = logging.Logger("tau.cm.store")
 )
-
-// The headers an Obtain binds with: the watch session it is sent with, and the
-// answer's mark that it was bound. An Obtain without them is answered and kept by
-// nobody.
-const (
-	sessionHeader = "Tau-CM-Session"
-	boundHeader   = "Tau-CM-Bound"
-)
-
-// watchBeat is how often a quiet session says it is there.
-const watchBeat = 10 * time.Second
 
 func (s *Store) mount() http.Handler {
 	mux := http.NewServeMux()
@@ -61,28 +51,27 @@ func (h handler) Certificate(ctx context.Context, req *connect.Request[cmv2.Cert
 	return connect.NewResponse(k.record), nil
 }
 
-// Obtain hands the caller name's newest issuance, ordering one when it must, and
-// only then binds the name to the caller's session, so the order that made it tells
-// the session nothing. One kept between the two is told at once.
+// Obtain hands the caller name's newest issuance with its key, ordering one when it
+// must. Sent with a session and an entry, the answer is bound to the name's
+// issuances: a reader caching it is told of a newer one once its key is kept.
 func (h handler) Obtain(ctx context.Context, req *connect.Request[cmv2.ObtainRequest]) (*connect.Response[cmv2.Obtained], error) {
 	name, owner, err := h.s.served(req.Msg)
 	if err != nil {
 		return nil, wire(err)
 	}
-	k, key, err := h.s.obtain(ctx, name, owner)
+	var key []byte
+	k, bound, err := protocolcache.Bound(h.s.watches, req.Header(), func() (*kept, protocolcache.Depends, error) {
+		clear(key)
+		k, read, d, err := h.s.obtain(ctx, name, owner)
+		key = read
+		return k, d, err
+	})
 	audit(ctx, name, err)
 	if err != nil {
 		return nil, wire(err)
 	}
-	handed := k.record.GetKey().GetName()
-	res := connect.NewResponse(&cmv2.Obtained{Chain: k.record.GetChain(), Key: key, NotAfter: k.leaf.NotAfter.Unix(), Issuance: handed})
-	if id := req.Header().Get(sessionHeader); id != "" && h.s.watches.Bind(id, name) {
-		res.Header().Set(boundHeader, "1")
-		if h.s.issuanceOf(ctx, name) != handed {
-			h.s.watches.Fire(name)
-		}
-	}
-	return res, nil
+	res := connect.NewResponse(&cmv2.Obtained{Chain: k.record.GetChain(), Key: key, NotAfter: k.leaf.NotAfter.Unix(), Issuance: k.record.GetKey().GetName()})
+	return protocolcache.MarkedResponse(res, bound), nil
 }
 
 func (h handler) Thumbprint(ctx context.Context, _ *connect.Request[cmv2.Empty]) (*connect.Response[cmv2.AccountThumbprint], error) {
@@ -93,35 +82,14 @@ func (h handler) Thumbprint(ctx context.Context, _ *connect.Request[cmv2.Empty])
 	return connect.NewResponse(&cmv2.AccountThumbprint{Value: t}), nil
 }
 
-// Watch opens a session and tells it, until the caller goes, which of the names
-// bound to it have a newer issuance.
-func (h handler) Watch(ctx context.Context, _ *connect.Request[cmv2.Empty], stream *connect.ServerStream[cmv2.CertificateEvent]) error {
-	s, err := h.s.watches.Open()
-	if err != nil {
-		return wire(err)
-	}
-	defer h.s.watches.Close(s)
-	if err := stream.Send(&cmv2.CertificateEvent{Event: &cmv2.CertificateEvent_Ready{Ready: s.ID}}); err != nil {
-		return err
-	}
-	beat := time.NewTicker(watchBeat)
-	defer beat.Stop()
-	for {
-		select {
-		case <-ctx.Done():
-			return nil
-		case <-s.Wake():
-			for _, name := range s.Take() {
-				if err := stream.Send(&cmv2.CertificateEvent{Event: &cmv2.CertificateEvent_Changed{Changed: name}}); err != nil {
-					return err
-				}
-			}
-		case <-beat.C:
-			if err := stream.Send(&cmv2.CertificateEvent{Event: &cmv2.CertificateEvent_Beat{Beat: true}}); err != nil {
-				return err
-			}
-		}
-	}
+// Watch is a reader's session over the certificates it caches.
+func (h handler) Watch(ctx context.Context, _ *connect.Request[protocolcachev2.WatchRequest], stream *connect.ServerStream[protocolcachev2.WatchEvent]) error {
+	return h.s.watches.Watch(ctx, stream)
+}
+
+// Forget releases entries a reader no longer caches.
+func (h handler) Forget(_ context.Context, req *connect.Request[protocolcachev2.ForgetRequest]) (*connect.Response[protocolcachev2.ForgetResponse], error) {
+	return connect.NewResponse(h.s.watches.Forget(req.Msg)), nil
 }
 
 // audit writes one line per certificate key handed out, naming the caller the

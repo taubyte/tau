@@ -55,7 +55,8 @@ var Table = map[string]map[string]Class{
 	"tau.register.v2.RegisterService": {
 		"Publish": W, "Resolve": R, "Object": R, "Environments": R,
 		"ResolveHost": R, "ResolveView": R, "Assigned": R, "Manifest": R,
-		// A reader's session over what it caches, and its releases.
+		// A reader's session over what it caches, and its releases: a session names
+		// entry numbers, never what they hold.
 		"Watch": R, "Forget": R,
 	},
 	"tau.plm.v2.QueueService": {"Enqueue": W},
@@ -119,14 +120,15 @@ var Table = map[string]map[string]Class{
 	},
 	"tau.keyring.v2.DealerService": {"Contribute": W, "Replay": S},
 	// cm hands a certificate's private key out through Obtain, which may also order
-	// one; a chain, the account thumbprint and a session's changes are public.
-	"tau.cm.v2.CertificateService": {"Certificate": R, "Obtain": S, "Thumbprint": R, "Watch": R},
+	// one; a chain, the account thumbprint and a session's entries are public.
+	"tau.cm.v2.CertificateService": {"Certificate": R, "Obtain": S, "Thumbprint": R, "Watch": R, "Forget": R},
 	"tau.cm.v2.SettingsService":    {"Current": R},
 	// A claim may mint the cloud's domain key; a proof records its outcome.
 	"tau.cm.v2.DomainService": {"Claim": W, "Prove": W},
-	// A secret's name is tenant data too, so List and Watch are as sensitive as Get.
+	// A secret's name is tenant data too, so List is as sensitive as Get; a session
+	// names entry numbers, never secrets.
 	"tau.vault.v2.VaultService": {
-		"Set": W, "Get": S, "List": S, "Delete": W, "Watch": S,
+		"Set": W, "Get": S, "List": S, "Delete": W, "Watch": R, "Forget": R,
 	},
 	"tau.sqlsync.v2.SQLSyncService": {
 		"ExchangeVV": W, "GetOps": S, "ExchangeAcks": W, "GetSnapshot": S,

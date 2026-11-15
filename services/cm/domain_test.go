@@ -241,16 +241,18 @@ func TestACustomDomainIsCertifiedOnlyOnceProven(t *testing.T) {
 	// A RENEWAL CHECKS AGAIN: the record gone, nothing is ordered and the
 	// certificate held keeps answering until it expires.
 	f.txt.set(claim.GetEntry(), "removed")
-	c.mu.Lock()
-	cached := c.cache[name]
-	c.mu.Unlock()
-	f.advance(cached.cert.Leaf.NotAfter.Sub(cached.cert.Leaf.NotBefore) * 3 / 4)
-	_, err = c.obtain(t.Context(), name, custom{project: projectID, zone: customZone})
-	require.NoError(t, err, "the held certificate answers")
-	require.Equal(t, 1, f.kept(t, name), "nothing was ordered")
-	_, held, err := f.nodes[0].provenOwner(t.Context(), customZone)
+	owner := custom{project: projectID, zone: customZone}
+	held, _, _, err := f.nodes[0].obtain(t.Context(), name, owner)
 	require.NoError(t, err)
-	require.False(t, held, "the loss is recorded")
+	f.advance(held.leaf.NotAfter.Sub(held.leaf.NotBefore) * 3 / 4)
+	due, _, _, err := f.nodes[0].obtain(t.Context(), name, owner)
+	require.NoError(t, err, "the held certificate answers")
+	require.Equal(t, held.leaf.Raw, due.leaf.Raw)
+	renewed(t, f.nodes[0])
+	require.Equal(t, 1, f.kept(t, name), "nothing was ordered")
+	_, proven, err := f.nodes[0].provenOwner(t.Context(), customZone)
+	require.NoError(t, err)
+	require.False(t, proven, "the loss is recorded")
 
 	// A name in the cloud's own zone is the zone's, whatever is passed.
 	inZone, err := c.ForProject(t.Context(), projectID, customZone, "a."+zone)

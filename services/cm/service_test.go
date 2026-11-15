@@ -42,6 +42,7 @@ import (
 	kvdbmock "github.com/taubyte/tau/pkg/kvdb/mock"
 	cmv2 "github.com/taubyte/tau/pkg/proto/gen/tau/cm/v2"
 	keyringv2 "github.com/taubyte/tau/pkg/proto/gen/tau/keyring/v2"
+	"github.com/taubyte/tau/pkg/protocolcache"
 	"github.com/taubyte/tau/pkg/secrets"
 	"github.com/taubyte/tau/services/keyring"
 	"google.golang.org/protobuf/proto"
@@ -244,7 +245,7 @@ func (f *fleet) add(t *testing.T) *Store {
 	cms := slices.Clone(f.cms)
 	f.nodesMu.Unlock()
 	in := servicetest.New(t, f.mn, append([]*servicetest.Instance{f.ring}, cms...)...)
-	s, err := Open(servicetest.As(in, Name), f.db, f.cfg, f.challenges(t), WithClock(f.clock), WithResolver(f.txt), WithStoreLogger(t.Logf))
+	s, err := Open(servicetest.As(in, Name), heardDB{f.db, f}, f.cfg, f.challenges(t), WithClock(f.clock), WithResolver(f.txt), WithStoreLogger(t.Logf))
 	require.NoError(t, err)
 	require.NoError(t, s.Start(t.Context()))
 	t.Cleanup(func() { s.Close() })
@@ -259,7 +260,7 @@ func (f *fleet) add(t *testing.T) *Store {
 // client is a node that is not a cm node: it reaches the fleet's.
 func (f *fleet) client(t *testing.T, opts ...ClientOption) *Client {
 	t.Helper()
-	c, err := NewClient(f.host(t), fleetAt{f}, f.cfg, append([]ClientOption{WithClientClock(f.clock), WithLogger(t.Logf)}, opts...)...)
+	c, err := NewClient(f.host(t), fleetAt{f}, f.cfg, append([]ClientOption{WithLogger(t.Logf)}, opts...)...)
 	require.NoError(t, err)
 	t.Cleanup(func() { c.Close() })
 	return c
@@ -287,6 +288,50 @@ func (f *fleet) verify(t *testing.T, cert tls.Certificate, name string) {
 	inter.AppendCertsFromPEM(f.ca.GetIntermediateCert(0).PEM())
 	_, err := cert.Leaf.Verify(x509.VerifyOptions{DNSName: name, Roots: roots, Intermediates: inter})
 	require.NoError(t, err)
+}
+
+// heardDB is the fleet's database as replication would make it: every write any cm
+// node commits is heard by every node's store, as each node's own database's
+// observer would hear it.
+type heardDB struct {
+	kvdb.Instance
+	f *fleet
+}
+
+func (d heardDB) Put(ctx context.Context, key string, value []byte) error {
+	err := d.Instance.Put(ctx, key, value)
+	if err == nil {
+		for _, s := range d.f.stores() {
+			s.Put(strings.TrimPrefix(key, "/"), value)
+		}
+	}
+	return err
+}
+
+func (d heardDB) Delete(ctx context.Context, key string) error {
+	err := d.Instance.Delete(ctx, key)
+	if err == nil {
+		for _, s := range d.f.stores() {
+			s.Delete(strings.TrimPrefix(key, "/"))
+		}
+	}
+	return err
+}
+
+func (f *fleet) stores() []*Store {
+	f.nodesMu.Lock()
+	defer f.nodesMu.Unlock()
+	return slices.Clone(f.nodes)
+}
+
+// renewed waits for every renewal s ordered behind a certificate to end.
+func renewed(t *testing.T, s *Store) {
+	t.Helper()
+	require.Eventually(t, func() bool {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		return len(s.renewing) == 0
+	}, 30*time.Second, 20*time.Millisecond, "a renewal never ended")
 }
 
 func (f *fleet) kept(t *testing.T, name string) int {
@@ -394,86 +439,90 @@ func TestANodeHoldingACertificateIsToldOfANewerOne(t *testing.T) {
 	f := newFleet(t, 2, false)
 	const name = "dup." + zone
 	a := f.client(t)
-	first, err := a.Certificate(t.Context(), name)
+	require.Eventually(t, func() bool { return a.w.Live() == 2 }, 30*time.Second, 20*time.Millisecond, "the client never held a session on each cm node")
+	_, err := a.Certificate(t.Context(), name)
 	require.NoError(t, err)
 
 	// THE OTHER CM NODE ORDERS ITS OWN, as one that had not seen the first would.
-	ordered, err := f.nodes[1].ordered(t.Context(), name, custom{})
+	ordered, err := f.nodes[1].ordered(name, custom{})
 	require.NoError(t, err)
 	require.Equal(t, 2, f.kept(t, name))
-	newest, err := f.nodes[0].newest(t.Context(), name)
+	newest, _, err := f.nodes[0].newestWithKey(t.Context(), name, &protocolcache.Depends{})
 	require.NoError(t, err)
 	require.Equal(t, ordered.leaf.Raw, newest.leaf.Raw)
 
-	// a SERVES WHAT IT HOLDS until the cm node that handed it out finds the newer
-	// one, and tells it.
-	again, err := a.Certificate(t.Context(), name)
-	require.NoError(t, err)
-	require.Equal(t, first.Certificate[0], again.Certificate[0])
-	for _, n := range f.nodes {
-		n.recheck(t.Context())
-	}
+	// A NODE CACHING ONE is told once the newer issuance's key is kept, and reads it.
 	require.Eventually(t, func() bool {
 		got, err := a.Certificate(t.Context(), name)
 		return err == nil && slices.Equal(got.Certificate[0], newest.leaf.Raw)
 	}, 10*time.Second, 20*time.Millisecond, "a node holding a certificate was never told of a newer one")
 }
 
-// A cm node reads again the names it handed out, and tells the sessions bound to
-// one whose newest issuance is not the one it handed: another cm node kept a newer.
-// A name with nothing newer, or one it cannot read, tells nobody.
-func TestARecheckTellsTheSessionsOfANameWithANewerIssuance(t *testing.T) {
+// An issuance is handed out only once its key is kept (D46): a newer chain whose key
+// is not kept yet is passed over, and the arrival of its key is what a reader is
+// told of.
+func TestAnIssuanceIsHandedOutOnlyOnceItsKeyIsKept(t *testing.T) {
 	f := newFleet(t, 1, false)
-	const name = "recheck." + zone
 	s := f.nodes[0]
-	session, err := s.watches.Open()
+	const name = "two-step." + zone
+	first, _, _, err := s.obtain(t.Context(), name, custom{})
 	require.NoError(t, err)
-	t.Cleanup(func() { s.watches.Close(session) })
-	_, _, err = s.obtain(t.Context(), name, custom{})
+
+	pending := proto.Clone(first.record).(*cmv2.Issued)
+	pending.Key = &cmv2.SecretRef{Name: leafPrefix + "pending"}
+	_, err = s.keep(t.Context(), pending)
 	require.NoError(t, err)
-	require.True(t, s.watches.Bind(session.ID, name))
-	require.True(t, s.watches.Bind(session.ID, "never-kept."+zone))
-
-	s.recheck(t.Context())
-	require.Empty(t, session.Take(), "a name with nothing newer was told")
-
-	// As when this node handed out an issuance before another cm node kept a newer.
-	s.mu.Lock()
-	s.handed[name] = leafPrefix + "older"
-	s.mu.Unlock()
-	s.recheck(t.Context())
-	require.Equal(t, []string{name}, session.Take(), "a newer issuance than the one handed out was not told")
+	got, _, d, err := s.obtain(t.Context(), name, custom{})
+	require.NoError(t, err)
+	require.Equal(t, first.record.GetKey().GetName(), got.record.GetKey().GetName(), "an issuance whose key is not kept was handed out")
+	require.True(t, d.Covers("cert/"+name+"/x"), "a read depends on the name's issuances")
+	require.True(t, d.Covers("secrets/leaf/pending/00000000000000000001-ab"), "and on the key of the one it passed over")
 }
 
-// The certificate a node is handed is kept, its name bound to the node's session
-// once handed, so the order that made it tells the session nothing; a change told
-// after drops it.
-func TestAHandedCertificateIsKeptUntilAChange(t *testing.T) {
+// The certificate a node is handed is cached, bound to the name's issuances, so the
+// order that made it tells the session nothing; a write under them drops it.
+func TestAHandedCertificateIsCachedUntilAChange(t *testing.T) {
 	f := newFleet(t, 1, false)
 	const name = "told." + zone
 	c := f.client(t)
-	held := func() *cached {
-		c.mu.Lock()
-		defer c.mu.Unlock()
-		return c.cache[name]
-	}
+	require.Eventually(t, func() bool { return c.w.Live() == 1 }, 30*time.Second, 20*time.Millisecond, "the client never held a session")
 	_, err := c.Certificate(t.Context(), name)
 	require.NoError(t, err)
-	first := held()
-	require.NotNil(t, first, "the answer to the order was not kept")
-	require.True(t, first.until.IsZero(), "the answer to the order was not bound")
-	require.Contains(t, f.nodes[0].watches.Bound(), name)
+	require.Equal(t, 1, c.certs.Len(), "the answer to the order was not cached")
 
-	f.nodes[0].watches.Fire(name)
-	require.Eventually(t, func() bool { return held() == nil }, 10*time.Second, 20*time.Millisecond,
+	f.nodes[0].Put("cert/"+name+"/x", nil)
+	require.Eventually(t, func() bool { return c.certs.Len() == 0 }, 10*time.Second, 20*time.Millisecond,
 		"a change kept the certificate it makes stale")
+}
+
+// A reader's sessions are cm's own: released on its own protocol, fed by its own
+// database's observer, which reaches the store once there is one.
+func TestCmsSessionsAreItsOwn(t *testing.T) {
+	f := newFleet(t, 1, false)
+	c := f.client(t)
+	n, err := members{c}.Dial(f.nodes[0].host.ID())
+	require.NoError(t, err)
+	t.Cleanup(func() { n.Close() })
+	require.NoError(t, n.Forget(t.Context(), "gone", []uint64{1}), "releasing on a session that is gone is nothing")
+	_, err = members{&Client{host: c.host, locate: at{}}}.Found()
+	require.ErrorIs(t, err, ErrNoMembers)
+
+	var h heard
+	h.Put("cert/x/1", nil)
+	h.Delete("cert/x/1")
+	h.store.Store(f.nodes[0])
+	h.Put("cert/x/1", nil)
+	h.Delete("cert/x/1")
+
+	_, err = keeper{f.nodes[0]}.Load(t.Context(), "x")
+	require.ErrorIs(t, err, acme.ErrMiss, "the store decides what to order itself")
 }
 
 func TestADueCertificateIsRenewedAndAnOutageKeepsTheOldOne(t *testing.T) {
 	f := newFleet(t, 1, false)
 	s := f.nodes[0]
 	// A CLIENT ON THE CM NODE ITSELF calls it without a stream.
-	c, err := NewClient(s.host, at{local: s}, f.cfg, WithClientClock(f.clock))
+	c, err := NewClient(s.host, at{local: s}, f.cfg)
 	require.NoError(t, err)
 	t.Cleanup(func() { c.Close() })
 	const name = "r." + zone
@@ -494,11 +543,13 @@ func TestADueCertificateIsRenewedAndAnOutageKeepsTheOldOne(t *testing.T) {
 	// THE CA GONE, a due certificate is still handed out. pebble dates what it
 	// issues by the real clock, so the renewed one is due by the advanced clock.
 	f.pebble.Close()
-	renewed, err := s.newest(t.Context(), name)
+	renewed(t, s)
+	held, err := s.newest(t.Context(), name)
 	require.NoError(t, err)
-	got, err := c.obtain(t.Context(), name, custom{})
+	got, err := c.Certificate(t.Context(), name)
 	require.NoError(t, err)
-	require.Equal(t, renewed.leaf.Raw, got.Certificate[0])
+	require.Equal(t, held.leaf.Raw, got.Certificate[0])
+	renewed(t, s)
 
 	// AND A NAME NOTHING IS KEPT FOR is an error, not a wrong certificate.
 	_, err = c.Certificate(t.Context(), "never."+zone)
@@ -539,7 +590,7 @@ func TestWhatIsRefused(t *testing.T) {
 	// A CLOUD THAT ISSUES NOTHING orders nothing and has no account to answer from.
 	quiet, err := open(cfg(CertificateConfig{Zone: zone}))
 	require.NoError(t, err)
-	_, _, err = quiet.obtain(t.Context(), "a."+zone, custom{})
+	_, _, _, err = quiet.obtain(t.Context(), "a."+zone, custom{})
 	require.ErrorIs(t, err, ErrDisabled)
 	_, err = quiet.thumbprint(t.Context())
 	require.ErrorIs(t, err, ErrDisabled)
@@ -654,10 +705,12 @@ func TestTheStoreKeepsOnlyWhatItCanServe(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, ref.GetName(), got.Msg.GetKey().GetName())
 
-	// A KEY CM DOES NOT HOLD fails the read by name rather than handing out a chain
-	// alone.
-	_, err = f.client(t).Certificate(t.Context(), name)
-	require.ErrorContains(t, err, "opening the key")
+	// A CHAIN WHOSE KEY CM DOES NOT HOLD is never handed out: cm orders one it can
+	// serve.
+	served, err := f.client(t).Certificate(t.Context(), name)
+	require.NoError(t, err)
+	require.False(t, slices.Equal(block.Bytes, served.Certificate[0]), "a chain was handed out without its key")
+	f.verify(t, served, name)
 
 	// AN EXPIRED ISSUANCE GOES, with its key, once a newer one is kept.
 	require.NoError(t, f.nodes[0].secrets.Set(t.Context(), leafKey, leafPrefix+"old", []byte("key")))

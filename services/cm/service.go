@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"sync/atomic"
+	"time"
 
 	libp2ppeer "github.com/libp2p/go-libp2p/core/peer"
 
@@ -80,12 +82,44 @@ func (s *server) Start(ctx context.Context, h service.Host) error {
 	return nil
 }
 
-// keep opens the certificate store beside the settings.
+// retentionPoll is how often cm's database rereads the region's retention.
+const retentionPoll = time.Minute
+
+// heard is cm's database's observer, opened before the store whose sessions it
+// tells: no session is bound before there is a store.
+type heard struct{ store atomic.Pointer[Store] }
+
+func (h *heard) Put(key string, value []byte) {
+	if s := h.store.Load(); s != nil {
+		s.Put(key, value)
+	}
+}
+
+func (h *heard) Delete(key string) {
+	if s := h.store.Load(); s != nil {
+		s.Delete(key)
+	}
+}
+
+// retention is T as cm's own settings give it, for its database.
+func (s *server) retention(ctx context.Context) (time.Duration, error) {
+	r, err := s.Settings(ctx)
+	return r.Retention, err
+}
+
+// keep opens the certificate store beside the settings, over a database of cm's own
+// whose every commit, here or merged from another cm node, its readers' sessions
+// hear.
 func (s *server) keep(ctx context.Context, h service.Host, cfg hostConfig, mux *http.ServeMux) error {
-	db, err := s.database(h, Name)
+	observer := &heard{}
+	db, err := pkgkvdb.Open(h.Peer(), Name,
+		pkgkvdb.WithLogger(storeLog),
+		pkgkvdb.WithObserver(observer),
+		pkgkvdb.WithRetentionFrom(s.retention, retentionPoll))
 	if err != nil {
 		return err
 	}
+	s.also = append(s.also, closer(func() error { db.Close(); return nil }))
 	if _, err := s.database(h, ChallengeDatabase); err != nil {
 		return err
 	}
@@ -108,6 +142,7 @@ func (s *server) keep(ctx context.Context, h service.Host, cfg hostConfig, mux *
 		return err
 	}
 	s.store = store
+	observer.store.Store(store)
 	if err := takeGenesis(ctx, h, store.secrets); err != nil {
 		return err
 	}

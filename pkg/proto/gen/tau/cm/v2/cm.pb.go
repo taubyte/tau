@@ -15,6 +15,7 @@
 package cmv2
 
 import (
+	v2 "github.com/taubyte/tau/pkg/proto/gen/tau/protocolcache/v2"
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
 	reflect "reflect"
@@ -497,106 +498,6 @@ func (x *AccountThumbprint) GetValue() string {
 	return ""
 }
 
-type CertificateEvent struct {
-	state protoimpl.MessageState `protogen:"open.v1"`
-	// Types that are valid to be assigned to Event:
-	//
-	//	*CertificateEvent_Ready
-	//	*CertificateEvent_Changed
-	//	*CertificateEvent_Beat
-	Event         isCertificateEvent_Event `protobuf_oneof:"event"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *CertificateEvent) Reset() {
-	*x = CertificateEvent{}
-	mi := &file_tau_cm_v2_cm_proto_msgTypes[8]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *CertificateEvent) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*CertificateEvent) ProtoMessage() {}
-
-func (x *CertificateEvent) ProtoReflect() protoreflect.Message {
-	mi := &file_tau_cm_v2_cm_proto_msgTypes[8]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use CertificateEvent.ProtoReflect.Descriptor instead.
-func (*CertificateEvent) Descriptor() ([]byte, []int) {
-	return file_tau_cm_v2_cm_proto_rawDescGZIP(), []int{8}
-}
-
-func (x *CertificateEvent) GetEvent() isCertificateEvent_Event {
-	if x != nil {
-		return x.Event
-	}
-	return nil
-}
-
-func (x *CertificateEvent) GetReady() string {
-	if x != nil {
-		if x, ok := x.Event.(*CertificateEvent_Ready); ok {
-			return x.Ready
-		}
-	}
-	return ""
-}
-
-func (x *CertificateEvent) GetChanged() string {
-	if x != nil {
-		if x, ok := x.Event.(*CertificateEvent_Changed); ok {
-			return x.Changed
-		}
-	}
-	return ""
-}
-
-func (x *CertificateEvent) GetBeat() bool {
-	if x != nil {
-		if x, ok := x.Event.(*CertificateEvent_Beat); ok {
-			return x.Beat
-		}
-	}
-	return false
-}
-
-type isCertificateEvent_Event interface {
-	isCertificateEvent_Event()
-}
-
-type CertificateEvent_Ready struct {
-	// ready is the session's id.
-	Ready string `protobuf:"bytes,1,opt,name=ready,proto3,oneof"`
-}
-
-type CertificateEvent_Changed struct {
-	// changed is a name bound to the session that has a newer issuance.
-	Changed string `protobuf:"bytes,2,opt,name=changed,proto3,oneof"`
-}
-
-type CertificateEvent_Beat struct {
-	Beat bool `protobuf:"varint,3,opt,name=beat,proto3,oneof"`
-}
-
-func (*CertificateEvent_Ready) isCertificateEvent_Event() {}
-
-func (*CertificateEvent_Changed) isCertificateEvent_Event() {}
-
-func (*CertificateEvent_Beat) isCertificateEvent_Event() {}
-
 type ClaimRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Fqdn          string                 `protobuf:"bytes,1,opt,name=fqdn,proto3" json:"fqdn,omitempty"`
@@ -607,7 +508,7 @@ type ClaimRequest struct {
 
 func (x *ClaimRequest) Reset() {
 	*x = ClaimRequest{}
-	mi := &file_tau_cm_v2_cm_proto_msgTypes[9]
+	mi := &file_tau_cm_v2_cm_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -619,7 +520,7 @@ func (x *ClaimRequest) String() string {
 func (*ClaimRequest) ProtoMessage() {}
 
 func (x *ClaimRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_tau_cm_v2_cm_proto_msgTypes[9]
+	mi := &file_tau_cm_v2_cm_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -632,7 +533,7 @@ func (x *ClaimRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ClaimRequest.ProtoReflect.Descriptor instead.
 func (*ClaimRequest) Descriptor() ([]byte, []int) {
-	return file_tau_cm_v2_cm_proto_rawDescGZIP(), []int{9}
+	return file_tau_cm_v2_cm_proto_rawDescGZIP(), []int{8}
 }
 
 func (x *ClaimRequest) GetFqdn() string {
@@ -663,7 +564,7 @@ type DomainClaim struct {
 
 func (x *DomainClaim) Reset() {
 	*x = DomainClaim{}
-	mi := &file_tau_cm_v2_cm_proto_msgTypes[10]
+	mi := &file_tau_cm_v2_cm_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -675,7 +576,7 @@ func (x *DomainClaim) String() string {
 func (*DomainClaim) ProtoMessage() {}
 
 func (x *DomainClaim) ProtoReflect() protoreflect.Message {
-	mi := &file_tau_cm_v2_cm_proto_msgTypes[10]
+	mi := &file_tau_cm_v2_cm_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -688,7 +589,7 @@ func (x *DomainClaim) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DomainClaim.ProtoReflect.Descriptor instead.
 func (*DomainClaim) Descriptor() ([]byte, []int) {
-	return file_tau_cm_v2_cm_proto_rawDescGZIP(), []int{10}
+	return file_tau_cm_v2_cm_proto_rawDescGZIP(), []int{9}
 }
 
 func (x *DomainClaim) GetEntry() string {
@@ -716,7 +617,7 @@ var File_tau_cm_v2_cm_proto protoreflect.FileDescriptor
 
 const file_tau_cm_v2_cm_proto_rawDesc = "" +
 	"\n" +
-	"\x12tau/cm/v2/cm.proto\x12\ttau.cm.v2\"\a\n" +
+	"\x12tau/cm/v2/cm.proto\x12\ttau.cm.v2\x1a(tau/protocolcache/v2/protocolcache.proto\"\a\n" +
 	"\x05Empty\"\xad\x01\n" +
 	"\bSettings\x12 \n" +
 	"\vreplication\x18\x01 \x01(\rR\vreplication\x12)\n" +
@@ -744,25 +645,21 @@ const file_tau_cm_v2_cm_proto_rawDesc = "" +
 	"\tnot_after\x18\x03 \x01(\x03R\bnotAfter\x12\x1a\n" +
 	"\bissuance\x18\x04 \x01(\tR\bissuance\")\n" +
 	"\x11AccountThumbprint\x12\x14\n" +
-	"\x05value\x18\x01 \x01(\tR\x05value\"e\n" +
-	"\x10CertificateEvent\x12\x16\n" +
-	"\x05ready\x18\x01 \x01(\tH\x00R\x05ready\x12\x1a\n" +
-	"\achanged\x18\x02 \x01(\tH\x00R\achanged\x12\x14\n" +
-	"\x04beat\x18\x03 \x01(\bH\x00R\x04beatB\a\n" +
-	"\x05event\"<\n" +
+	"\x05value\x18\x01 \x01(\tR\x05value\"<\n" +
 	"\fClaimRequest\x12\x12\n" +
 	"\x04fqdn\x18\x01 \x01(\tR\x04fqdn\x12\x18\n" +
 	"\aproject\x18\x02 \x01(\tR\aproject\"M\n" +
 	"\vDomainClaim\x12\x14\n" +
 	"\x05entry\x18\x01 \x01(\tR\x05entry\x12\x12\n" +
 	"\x04type\x18\x02 \x01(\tR\x04type\x12\x14\n" +
-	"\x05token\x18\x03 \x01(\tR\x05token2\x86\x02\n" +
+	"\x05token\x18\x03 \x01(\tR\x05token2\xf2\x02\n" +
 	"\x12CertificateService\x12?\n" +
 	"\vCertificate\x12\x1d.tau.cm.v2.CertificateRequest\x1a\x11.tau.cm.v2.Issued\x127\n" +
 	"\x06Obtain\x12\x18.tau.cm.v2.ObtainRequest\x1a\x13.tau.cm.v2.Obtained\x12<\n" +
 	"\n" +
-	"Thumbprint\x12\x10.tau.cm.v2.Empty\x1a\x1c.tau.cm.v2.AccountThumbprint\x128\n" +
-	"\x05Watch\x12\x10.tau.cm.v2.Empty\x1a\x1b.tau.cm.v2.CertificateEvent0\x012C\n" +
+	"Thumbprint\x12\x10.tau.cm.v2.Empty\x1a\x1c.tau.cm.v2.AccountThumbprint\x12O\n" +
+	"\x05Watch\x12\".tau.protocolcache.v2.WatchRequest\x1a .tau.protocolcache.v2.WatchEvent0\x01\x12S\n" +
+	"\x06Forget\x12#.tau.protocolcache.v2.ForgetRequest\x1a$.tau.protocolcache.v2.ForgetResponse2C\n" +
 	"\x0fSettingsService\x120\n" +
 	"\aCurrent\x12\x10.tau.cm.v2.Empty\x1a\x13.tau.cm.v2.Settings2}\n" +
 	"\rDomainService\x128\n" +
@@ -782,7 +679,7 @@ func file_tau_cm_v2_cm_proto_rawDescGZIP() []byte {
 	return file_tau_cm_v2_cm_proto_rawDescData
 }
 
-var file_tau_cm_v2_cm_proto_msgTypes = make([]protoimpl.MessageInfo, 11)
+var file_tau_cm_v2_cm_proto_msgTypes = make([]protoimpl.MessageInfo, 10)
 var file_tau_cm_v2_cm_proto_goTypes = []any{
 	(*Empty)(nil),              // 0: tau.cm.v2.Empty
 	(*Settings)(nil),           // 1: tau.cm.v2.Settings
@@ -792,28 +689,33 @@ var file_tau_cm_v2_cm_proto_goTypes = []any{
 	(*ObtainRequest)(nil),      // 5: tau.cm.v2.ObtainRequest
 	(*Obtained)(nil),           // 6: tau.cm.v2.Obtained
 	(*AccountThumbprint)(nil),  // 7: tau.cm.v2.AccountThumbprint
-	(*CertificateEvent)(nil),   // 8: tau.cm.v2.CertificateEvent
-	(*ClaimRequest)(nil),       // 9: tau.cm.v2.ClaimRequest
-	(*DomainClaim)(nil),        // 10: tau.cm.v2.DomainClaim
+	(*ClaimRequest)(nil),       // 8: tau.cm.v2.ClaimRequest
+	(*DomainClaim)(nil),        // 9: tau.cm.v2.DomainClaim
+	(*v2.WatchRequest)(nil),    // 10: tau.protocolcache.v2.WatchRequest
+	(*v2.ForgetRequest)(nil),   // 11: tau.protocolcache.v2.ForgetRequest
+	(*v2.WatchEvent)(nil),      // 12: tau.protocolcache.v2.WatchEvent
+	(*v2.ForgetResponse)(nil),  // 13: tau.protocolcache.v2.ForgetResponse
 }
 var file_tau_cm_v2_cm_proto_depIdxs = []int32{
 	4,  // 0: tau.cm.v2.Issued.key:type_name -> tau.cm.v2.SecretRef
 	2,  // 1: tau.cm.v2.CertificateService.Certificate:input_type -> tau.cm.v2.CertificateRequest
 	5,  // 2: tau.cm.v2.CertificateService.Obtain:input_type -> tau.cm.v2.ObtainRequest
 	0,  // 3: tau.cm.v2.CertificateService.Thumbprint:input_type -> tau.cm.v2.Empty
-	0,  // 4: tau.cm.v2.CertificateService.Watch:input_type -> tau.cm.v2.Empty
-	0,  // 5: tau.cm.v2.SettingsService.Current:input_type -> tau.cm.v2.Empty
-	9,  // 6: tau.cm.v2.DomainService.Claim:input_type -> tau.cm.v2.ClaimRequest
-	9,  // 7: tau.cm.v2.DomainService.Prove:input_type -> tau.cm.v2.ClaimRequest
-	3,  // 8: tau.cm.v2.CertificateService.Certificate:output_type -> tau.cm.v2.Issued
-	6,  // 9: tau.cm.v2.CertificateService.Obtain:output_type -> tau.cm.v2.Obtained
-	7,  // 10: tau.cm.v2.CertificateService.Thumbprint:output_type -> tau.cm.v2.AccountThumbprint
-	8,  // 11: tau.cm.v2.CertificateService.Watch:output_type -> tau.cm.v2.CertificateEvent
-	1,  // 12: tau.cm.v2.SettingsService.Current:output_type -> tau.cm.v2.Settings
-	10, // 13: tau.cm.v2.DomainService.Claim:output_type -> tau.cm.v2.DomainClaim
-	0,  // 14: tau.cm.v2.DomainService.Prove:output_type -> tau.cm.v2.Empty
-	8,  // [8:15] is the sub-list for method output_type
-	1,  // [1:8] is the sub-list for method input_type
+	10, // 4: tau.cm.v2.CertificateService.Watch:input_type -> tau.protocolcache.v2.WatchRequest
+	11, // 5: tau.cm.v2.CertificateService.Forget:input_type -> tau.protocolcache.v2.ForgetRequest
+	0,  // 6: tau.cm.v2.SettingsService.Current:input_type -> tau.cm.v2.Empty
+	8,  // 7: tau.cm.v2.DomainService.Claim:input_type -> tau.cm.v2.ClaimRequest
+	8,  // 8: tau.cm.v2.DomainService.Prove:input_type -> tau.cm.v2.ClaimRequest
+	3,  // 9: tau.cm.v2.CertificateService.Certificate:output_type -> tau.cm.v2.Issued
+	6,  // 10: tau.cm.v2.CertificateService.Obtain:output_type -> tau.cm.v2.Obtained
+	7,  // 11: tau.cm.v2.CertificateService.Thumbprint:output_type -> tau.cm.v2.AccountThumbprint
+	12, // 12: tau.cm.v2.CertificateService.Watch:output_type -> tau.protocolcache.v2.WatchEvent
+	13, // 13: tau.cm.v2.CertificateService.Forget:output_type -> tau.protocolcache.v2.ForgetResponse
+	1,  // 14: tau.cm.v2.SettingsService.Current:output_type -> tau.cm.v2.Settings
+	9,  // 15: tau.cm.v2.DomainService.Claim:output_type -> tau.cm.v2.DomainClaim
+	0,  // 16: tau.cm.v2.DomainService.Prove:output_type -> tau.cm.v2.Empty
+	9,  // [9:17] is the sub-list for method output_type
+	1,  // [1:9] is the sub-list for method input_type
 	1,  // [1:1] is the sub-list for extension type_name
 	1,  // [1:1] is the sub-list for extension extendee
 	0,  // [0:1] is the sub-list for field type_name
@@ -824,18 +726,13 @@ func file_tau_cm_v2_cm_proto_init() {
 	if File_tau_cm_v2_cm_proto != nil {
 		return
 	}
-	file_tau_cm_v2_cm_proto_msgTypes[8].OneofWrappers = []any{
-		(*CertificateEvent_Ready)(nil),
-		(*CertificateEvent_Changed)(nil),
-		(*CertificateEvent_Beat)(nil),
-	}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_tau_cm_v2_cm_proto_rawDesc), len(file_tau_cm_v2_cm_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   11,
+			NumMessages:   10,
 			NumExtensions: 0,
 			NumServices:   3,
 		},
