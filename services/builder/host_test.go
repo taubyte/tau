@@ -56,7 +56,7 @@ func lone(t *testing.T, mn *peer.Mocknet, section map[string]any) *node {
 	t.Helper()
 	p := mn.Mock(t.Context())
 	t.Cleanup(p.Close)
-	return &node{Node: p, Served: service.NewServed(p.ID(), nil, rpc.Retry{For: 50 * time.Millisecond}), section: section}
+	return &node{Node: p, Served: service.NewServed(p.Host(), nil, rpc.Retry{For: 50 * time.Millisecond}), section: section}
 }
 
 func TestABuilderRefusesWhatItCannotBuildWith(t *testing.T) {

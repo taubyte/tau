@@ -132,24 +132,11 @@ func BuildersOn(h service.Host) *Builders {
 	return &Builders{h: h, dialled: map[peer.ID]*Builder{}}
 }
 
-// Peers is every builder known now: this node's own when it runs one, and the others
-// the finder found.
-func (r *Builders) Peers() []peer.ID {
-	var out []peer.ID
-	if _, ok := service.Local[run.Builder](r.h, descriptor.BuilderProtocol); ok {
-		out = append(out, r.h.Peer().ID())
-	}
-	return append(out, service.Serving(r.h, descriptor.BuilderProtocol)...)
-}
+// Peers is every builder known now, this node's own first when it runs one.
+func (r *Builders) Peers() []peer.ID { return r.h.Find(descriptor.BuilderProtocol).Known() }
 
-// At is the builder id: the one running on this instance when id is this node's,
-// which a node cannot dial, else id dialled.
+// At is the builder on id, dialled once.
 func (r *Builders) At(id peer.ID) (run.Builder, error) {
-	if id == r.h.Peer().ID() {
-		if here, ok := service.Local[run.Builder](r.h, descriptor.BuilderProtocol); ok {
-			return here, nil
-		}
-	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if c, ok := r.dialled[id]; ok {

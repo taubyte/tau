@@ -209,7 +209,7 @@ func TestWhatAClaimRefuses(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, held, 1)
 
-	local, err := NewDomains(h, at{local: f.nodes[0]})
+	local, err := NewDomains(f.nodes[0].host, at{members: []peer.ID{f.nodes[0].host.ID()}})
 	require.NoError(t, err)
 	_, err = local.Claim(t.Context(), projectID, customZone)
 	require.NoError(t, err, "a cm node answers its own")

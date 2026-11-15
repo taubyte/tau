@@ -14,7 +14,6 @@ var Protocol = rpc.Protocol(placementv1connect.PlacementServiceName)
 var Descriptor = service.Descriptor{
 	Name:     service.Placement,
 	Protocol: Protocol,
-	Needs:    []string{service.Stats},
 }
 
 // Deployment is how a worker's placement of a project environment is named: what a

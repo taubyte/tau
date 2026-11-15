@@ -140,10 +140,4 @@ func TestAProxyStartsWithoutAWorkerBesideIt(t *testing.T) {
 	require.NoError(t, n.Start(t.Context()))
 }
 
-func TestANodeNamingAProxyRunsTheStatsItIsPlacedFrom(t *testing.T) {
-	mn := peertest.Net(t)
-	n, _, _ := makeNode(t, mn, Config{Services: []string{service.Manifests, service.Worker, service.Proxy}})
-	require.Contains(t, n.Services(), service.Stats)
-}
-
 // proxyOf is the proxy n runs.

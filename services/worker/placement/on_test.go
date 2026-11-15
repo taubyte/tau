@@ -32,7 +32,7 @@ func onNode(t *testing.T, mn *peer.Mocknet) *node {
 	t.Helper()
 	p := mn.Mock(t.Context())
 	t.Cleanup(p.Close)
-	return &node{Node: p, Served: service.NewServed(p.ID(), nil, rpc.Retry{For: 50 * time.Millisecond})}
+	return &node{Node: p, Served: service.NewServed(p.Host(), nil, rpc.Retry{For: 50 * time.Millisecond})}
 }
 
 func TestWorkersAreReachedOnPlacementsAdvice(t *testing.T) {

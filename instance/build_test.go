@@ -48,23 +48,6 @@ func TestTheDefaultShapeStarts(t *testing.T) {
 	require.NotContains(t, cfg.Services, service.PLM, "which listens where its config says, and has no default")
 }
 
-// What a service needs runs beside it, as each says of itself.
-func TestAServiceNeedsWhatItCannotStartWithout(t *testing.T) {
-	ships := handed(shipped())
-	require.Equal(t, []string{service.CM}, ships.needs(service.Primitives))
-	require.Equal(t, []string{service.CM}, ships.needs(service.Database))
-	require.Equal(t, []string{service.CM}, ships.needs(service.PLM), "a build queue is a raft group")
-	require.Empty(t, ships.needs(service.Builder), "a builder holds no state")
-	require.Equal(t, []string{service.Stats}, ships.needs(service.DNS), "dns answers from the stats view")
-	require.Equal(t, []string{service.Stats}, ships.needs(service.Gateway), "a gateway is placed from the stats view")
-	require.Empty(t, ships.needs(service.CM))
-	require.Empty(t, ships.needs("nothing"))
-
-	cfg, err := Config{Services: []string{service.DNS}}.withDefaults(ships)
-	require.NoError(t, err)
-	require.Equal(t, []string{service.DNS, service.Stats}, cfg.Services, "a list naming dns alone runs stats beside it")
-}
-
 func TestANodeAdvertisesTheRolesItRuns(t *testing.T) {
 	mn := peertest.Net(t)
 	n, _, _, nHas := makeNodeHas(t, mn, Config{Services: []string{service.Stats, service.Auth, service.Builder}})

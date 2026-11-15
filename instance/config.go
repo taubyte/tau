@@ -98,20 +98,10 @@ type options struct {
 }
 
 // withDefaults fills and checks the service list against what the node was handed:
-// an empty list runs every service but those run only when named, and what a
-// service needs runs beside it.
+// an empty list runs every service but those run only when named.
 func (c Config) withDefaults(ships handed) (Config, error) {
 	if len(c.Services) == 0 {
 		c.Services = ships.running()
-	}
-	// WHAT A SERVICE CANNOT START WITHOUT RUNS BESIDE IT, so a list naming the
-	// service alone still starts.
-	for _, name := range slices.Clone(c.Services) {
-		for _, need := range ships.needs(name) {
-			if !slices.Contains(c.Services, need) {
-				c.Services = append(c.Services, need)
-			}
-		}
 	}
 	known := ships.names()
 	for _, name := range c.Services {

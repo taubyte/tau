@@ -60,12 +60,11 @@ func shipped(extra ...service.Service) []service.Service { return ships(extra...
 // as is a service a test writes, under the name it is run by.
 type as struct {
 	service.Service
-	name  string
-	needs []string
+	name string
 }
 
 func (a as) Descriptor() service.Descriptor {
-	return service.Descriptor{Name: a.name, Needs: a.needs}
+	return service.Descriptor{Name: a.name}
 }
 
 func vaultOf(t testing.TB, n *Instance) *vault.Client {

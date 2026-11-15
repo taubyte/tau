@@ -49,8 +49,8 @@ type Advisor interface {
 
 // clockFor is the node a minute of the clock goes to: the one placement advises
 // that is not this one, since a node handing work out should not keep it while
-// others can take it; the node discovery names first when placement cannot be
-// asked.
+// others can take it; when placement cannot be asked, another node discovery names,
+// and this one when it names none.
 func clockFor(ctx context.Context, h service.Host, advice Advisor) (libp2ppeer.ID, error) {
 	self := h.Peer().ID()
 	if cs, err := advice.Advise(ctx, Descriptor.Name, clockWindow); err == nil && len(cs) > 0 {
@@ -61,11 +61,10 @@ func clockFor(ctx context.Context, h service.Host, advice Advisor) (libp2ppeer.I
 		}
 		return self, nil
 	}
-	found, err := service.Found(h, Protocol)
-	if err != nil {
-		return "", err
+	if others := service.Serving(h, Protocol); len(others) > 0 {
+		return others[0], nil
 	}
-	return found[0], nil
+	return self, nil
 }
 
 // reportTo runs primitives' report to placement until primitives closes.

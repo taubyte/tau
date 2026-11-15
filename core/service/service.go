@@ -45,10 +45,6 @@ type Descriptor struct {
 	// Protocol is the libp2p protocol it answers on, empty when it answers none.
 	Protocol protocol.ID
 
-	// Needs is the services a node runs beside it, so a list naming it alone still
-	// starts.
-	Needs []string
-
 	// Public is a service clients reach over HTTP: it attaches to its node's HTTP
 	// (D111). Everything else answers other tau nodes only.
 	Public bool
@@ -98,8 +94,9 @@ type Discovery interface {
 	// Find is the nodes serving id, this one first when it serves id.
 	Find(id protocol.ID) discovery.Resolver
 
-	// Local is the service this node serves id with, when it does: what a client of
-	// id on this node uses, with no hop.
+	// Local is the service this node serves id with, when it does. A client reaches a
+	// service through Find, this node included; a service read through Local is one
+	// assumed to be on this node (scripts/locality_test.go).
 	Local(id protocol.ID) (Service, bool)
 
 	// Serve says this node serves id with s. The first to say so is what the node
@@ -157,21 +154,21 @@ type Finder interface {
 	Find(id protocol.ID) discovery.Resolver
 }
 
-// Served is a node's Discovery: what it serves, and a Finder for the rest. Its zero
-// value finds nothing beyond this node, which is a node with no p2p discovery, and a
-// nil one finds nothing at all.
+// Served is a node's Discovery: what it serves, and a Finder for the rest. With no
+// Finder it finds nothing beyond this node, which is a node with no p2p discovery,
+// and a nil one finds nothing at all.
 type Served struct {
-	self  libp2ppeer.ID
+	host  host.Host
 	p2p   Finder
 	retry rpc.Retry
 	mu    sync.Mutex
 	local map[protocol.ID]Service
 }
 
-// NewServed is the discovery of the node self, finding others with p2p, its clients
+// NewServed is the discovery of the node on h, finding others with p2p, its clients
 // waiting by retry.
-func NewServed(self libp2ppeer.ID, p2p Finder, retry rpc.Retry) *Served {
-	return &Served{self: self, p2p: p2p, retry: retry}
+func NewServed(h host.Host, p2p Finder, retry rpc.Retry) *Served {
+	return &Served{host: h, p2p: p2p, retry: retry}
 }
 
 // Retry is how clients on this node wait; a nil Served's is the defaults.
@@ -214,14 +211,14 @@ func (s *Served) Find(id protocol.ID) discovery.Resolver {
 	if s.p2p != nil {
 		found = s.p2p.Find(id)
 	}
-	if _, ok := s.Local(id); ok && s.self != "" {
-		return selfFirst{self: s.self, Resolver: found}
+	if s.host != nil && rpc.Serves(s.host, id) {
+		return selfFirst{self: s.host.ID(), Resolver: found}
 	}
 	return found
 }
 
-// selfFirst is a node's answer for a protocol it serves itself: itself, then the
-// others.
+// selfFirst is a node's answer for a protocol it serves itself, which its host
+// reaches in memory (rpc.Self): itself, then the others.
 type selfFirst struct {
 	discovery.Resolver
 	self libp2ppeer.ID
@@ -269,24 +266,20 @@ func Get[T any](h Host) (T, bool) {
 	return zero, false
 }
 
-// Reach is the service serving id as h reaches it: what this node serves id with
-// when it does, otherwise a client dial opens to a node discovery names. See p2p/rpc's
-// Reach for why the local case is no client at all.
+// Reach is the service serving id as h reaches it: a client dial opens to the node
+// discovery names first, which is this one when it serves id, reached in memory
+// (rpc.Self).
 func Reach[T any](h Host, id protocol.ID, dial func(host.Host, libp2ppeer.ID) (T, error)) *rpc.Reacher[T] {
-	return reach(h, id, func() (T, bool) { return Local[T](h, id) }, dial)
-}
-
-// ReachAs is Reach for a service that serves as an S and is reached as the T as
-// makes of it, such as a service whose store is what its clients mirror.
-func ReachAs[S, T any](h Host, id protocol.ID, as func(S) T, dial func(host.Host, libp2ppeer.ID) (T, error)) *rpc.Reacher[T] {
-	return reach(h, id, func() (T, bool) {
-		s, ok := Local[S](h, id)
-		if !ok {
-			var zero T
-			return zero, false
-		}
-		return as(s), true
-	}, dial)
+	self := h.Peer().Host()
+	return rpc.Reach(h.Retry(),
+		func(context.Context) (libp2ppeer.ID, error) {
+			found, err := Found(h, id)
+			if err != nil {
+				return "", err
+			}
+			return found[0], nil
+		},
+		func(p libp2ppeer.ID) (T, error) { return dial(self, p) })
 }
 
 // Local is the service h's node serves id with, as a T, when it serves id with one.
@@ -309,44 +302,14 @@ func Serving(h Host, id protocol.ID) []libp2ppeer.ID {
 	return without(found, h.Peer().Host().ID())
 }
 
-// Found is Serving, or why it is empty.
+// Found is every node discovery finds serving id, this one first when it does, or
+// why there are none.
 func Found(h Host, id protocol.ID) ([]libp2ppeer.ID, error) {
-	out := Serving(h, id)
+	out := h.Find(id).Known()
 	if len(out) == 0 {
 		return nil, fmt.Errorf("%w: %s", ErrNoneRuns, id)
 	}
 	return out, nil
-}
-
-func reach[T any](h Host, id protocol.ID, local func() (T, bool), dial func(host.Host, libp2ppeer.ID) (T, error)) *rpc.Reacher[T] {
-	self := h.Peer().Host()
-	return rpc.Reach(self, string(id), h.Retry(),
-		func(context.Context) (libp2ppeer.ID, error) {
-			found, err := Found(h, id)
-			if err != nil {
-				return "", err
-			}
-			return found[0], nil
-		},
-		local,
-		func(p libp2ppeer.ID) (T, error) { return dial(self, p) })
-}
-
-// Routed is the service serving id at a node the finder beside h names, and here when
-// it names none: for work that should leave the node handing it out. See p2p/rpc's
-// ReachRouted for why that is not Reach.
-func Routed[T any](h Host, id protocol.ID, here T, dial func(host.Host, libp2ppeer.ID) (T, error)) *rpc.Reacher[T] {
-	self := h.Peer().Host()
-	return rpc.ReachRouted(self, string(id), h.Retry(),
-		func(context.Context) (libp2ppeer.ID, error) {
-			found, err := Found(h, id)
-			if err != nil {
-				return "", err
-			}
-			return found[0], nil
-		},
-		func() (T, bool) { return here, true },
-		func(p libp2ppeer.ID) (T, error) { return dial(self, p) })
 }
 
 // Lone runs services on one peer outside an instance: what a test or a dream harness
@@ -363,7 +326,7 @@ type Lone struct {
 
 // On is a Lone over p, in cloud.
 func On(p peer.Node, cloud string) *Lone {
-	return &Lone{node: p, cloud: cloud, Served: NewServed(p.ID(), nil, rpc.Retry{})}
+	return &Lone{node: p, cloud: cloud, Served: NewServed(p.Host(), nil, rpc.Retry{})}
 }
 
 // Start starts s under name, with no configuration and no directory of its own.

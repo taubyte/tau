@@ -22,15 +22,9 @@ type Nodes interface {
 	Close() error
 }
 
-// Local is a keyring running beside its client, which the client calls with no
-// stream.
-type Local interface {
-	Client() keyringv1connect.KeyringServiceClient
-}
-
 // OnHost reaches the keyring from h: the nodes libp2p discovery finds serving it,
-// this node's own keyring called directly when it runs one, and one p2p/rpc client
-// per other node, opened on first use.
+// this one first when it runs a keyring, and one p2p/rpc client per node, opened on
+// first use.
 func OnHost(h service.Host) Nodes {
 	return &onHost{h: h, open: map[peer.ID]*rpc.Client{}}
 }
@@ -44,11 +38,6 @@ type onHost struct {
 func (n *onHost) Known() []peer.ID { return n.h.Find(KeyringProtocol).Known() }
 
 func (n *onHost) At(id peer.ID) (keyringv1connect.KeyringServiceClient, error) {
-	if id == n.h.Peer().ID() {
-		if local, ok := service.Local[Local](n.h, KeyringProtocol); ok {
-			return local.Client(), nil
-		}
-	}
 	n.mu.Lock()
 	defer n.mu.Unlock()
 	c, ok := n.open[id]

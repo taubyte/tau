@@ -28,15 +28,13 @@ var (
 // DialReader is a client of manifests at id, as a reader.
 func DialReader(h host.Host, id libp2ppeer.ID) (Reader, error) { return NewClient(h, id) }
 
-// Views is manifests as the services of an instance read it: manifests beside
-// them, else the manifests nodes discovery names, and every deployment as the view
-// placed in the instance's region, so nothing placed elsewhere reaches it.
+// Views is manifests as the services of an instance read it: the manifests nodes
+// discovery names, this one first when it runs manifests, and every deployment as
+// the view placed in the instance's region, so nothing placed elsewhere reaches it.
 //
-// A REGISTER ELSEWHERE IS READ THROUGH WHAT THIS NODE KEEPS. A name and a view are
-// cached until a manifests node watching them says they changed (see
-// pkg/protocolcache), so a request reads none of them over the wire, a name
-// nobody claims included. A manifests node beside them is read directly: it holds every
-// answer already.
+// MANIFESTS IS READ THROUGH WHAT THIS NODE KEEPS. A name and a view are cached until
+// a manifests node watching them says they changed (see pkg/protocolcache), so a
+// request reads none of them over the wire, a name nobody claims included.
 type Views struct {
 	h      service.Host
 	reach  *rpc.Reacher[Reader]
@@ -74,15 +72,8 @@ func viewsOn(h service.Host, from protocolcache.Nodes[*Client], wl protocolcache
 	}
 }
 
-// local is manifests on this instance, when one runs here: whatever reads as one,
-// as Reach finds it.
-func (v *Views) local() (Reader, bool) { return service.Local[Reader](v.h, Protocol) }
-
 // Resolve is the view of project's environment placed in this instance's region.
 func (v *Views) Resolve(ctx context.Context, project, environment string) (Pointer, error) {
-	if s, ok := v.local(); ok {
-		return InRegion(s, v.region).Resolve(ctx, project, environment)
-	}
 	p, err := v.views.Get(ctx, viewRead{project: project, environment: environment, destination: v.region})
 	if err != nil {
 		return Pointer{}, err
@@ -102,9 +93,6 @@ func (v *Views) Object(ctx context.Context, id ObjectID) (out []byte, err error)
 
 // ResolveHost is the deployment a domain names.
 func (v *Views) ResolveHost(ctx context.Context, fqdn string) (string, string, error) {
-	if s, ok := v.local(); ok {
-		return s.ResolveHost(ctx, fqdn)
-	}
 	a, err := v.hosts.Get(ctx, hostRead{fqdn: CanonicalHost(fqdn)})
 	return a.project, a.environment, err
 }

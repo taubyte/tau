@@ -15,5 +15,4 @@ var Protocol = rpc.Protocol(primitivesv1connect.PrimitivesServiceName)
 var Descriptor = service.Descriptor{
 	Name:     service.Primitives,
 	Protocol: Protocol,
-	Needs:    []string{service.CM},
 }

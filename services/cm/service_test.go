@@ -87,21 +87,15 @@ func (f *fleet) advance(d time.Duration) {
 	f.nowMu.Unlock()
 }
 
-// at is cm found where a test says: these members, and this store beside the
-// caller.
-type at struct {
-	members []peer.ID
-	local   *Store
-}
+// at is cm found where a test says: these members.
+type at struct{ members []peer.ID }
 
 func (a at) Members() []peer.ID { return a.members }
-func (a at) Store() *Store      { return a.local }
 
-// fleetAt is the fleet's cm nodes, as they are when asked, and none beside the caller.
+// fleetAt is the fleet's cm nodes, as they are when asked.
 type fleetAt struct{ f *fleet }
 
 func (a fleetAt) Members() []peer.ID { return a.f.members() }
-func (fleetAt) Store() *Store        { return nil }
 
 func (f *fleet) members() []peer.ID {
 	f.nodesMu.Lock()
@@ -551,8 +545,8 @@ func TestCmsSessionsAreItsOwn(t *testing.T) {
 func TestADueCertificateIsRenewedAndAnOutageKeepsTheOldOne(t *testing.T) {
 	f := newFleet(t, 1, false)
 	s := f.nodes[0]
-	// A CLIENT ON THE CM NODE ITSELF calls it without a stream.
-	c, err := NewClient(s.host, at{local: s}, f.cfg)
+	// A CLIENT ON THE CM NODE ITSELF calls it over the route the node keeps to itself.
+	c, err := NewClient(s.host, at{members: []peer.ID{s.host.ID()}}, f.cfg)
 	require.NoError(t, err)
 	t.Cleanup(func() { c.Close() })
 	const name = "r." + zone

@@ -55,7 +55,7 @@ func TestTheMockListensOnCmsProtocolUntilClosed(t *testing.T) {
 	t.Cleanup(p.Close)
 	cm := mock.New(settings.Defaults())
 	require.NoError(t, cm.Close(), "closing one never started")
-	n := node{Node: p, Served: service.NewServed(p.ID(), nil, rpc.Retry{For: 50 * time.Millisecond})}
+	n := node{Node: p, Served: service.NewServed(p.Host(), nil, rpc.Retry{For: 50 * time.Millisecond})}
 	require.NoError(t, cm.Start(t.Context(), n))
 	require.Contains(t, p.Host().Mux().Protocols(), settings.Protocol)
 	served, ok := n.Local(settings.Protocol)

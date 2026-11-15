@@ -15,15 +15,14 @@ import (
 )
 
 // A SERVICE NEVER ASSUMES ANOTHER IS ON ITS NODE. Services reach each other over the
-// network; on one node a client may short-circuit to the service beside it, but
-// only as a shortcut with the network behind it, never as the only way. What a
-// node itself holds (its databases, its raft groups, its genesis file, what its
-// composer handed it) is the node's, not a service's.
+// network, through the clients discovery hands them; a service on the same node is
+// one discovery names like any other, and its client reaches it in memory
+// (rpc.Self). What a node itself holds (its databases, its raft groups, its genesis
+// file, what its composer handed it) is the node's, not a service's.
 //
 // This reads every service.Local and service.Get outside core/service and fails on
 // one not listed below, and on a listed one no longer there. Each says what it is:
 //
-//	short-circuit   a client reaching the service beside it, the network otherwise
 //	node            something the node itself holds
 //	same-node       a service that does not work without another on its node: debt,
 //	                each to be removed
@@ -34,8 +33,8 @@ func TestNoServiceAssumesAnotherOnItsNode(t *testing.T) {
 	}
 	for key, at := range found {
 		if why, ok := lookups[key]; !ok {
-			t.Errorf("%s: %s is a same-node lookup nobody has said why: a service reaches another over the network, "+
-				"a short-circuit keeps the network behind it; list it with its reason", at, key)
+			t.Errorf("%s: %s is a same-node lookup nobody has said why: a service reaches another through "+
+				"its client, which reaches this node in memory; list it with its reason", at, key)
 		} else if why == "" {
 			t.Errorf("%s is listed with no reason", key)
 		}
@@ -49,15 +48,6 @@ func TestNoServiceAssumesAnotherOnItsNode(t *testing.T) {
 
 // lookups is every same-node lookup there is, and why.
 var lookups = map[string]string{
-	// Short-circuits: the service beside, the network otherwise.
-	"pkg/secrets/nodes.go: Local[Local]":                    "short-circuit: the keyring on this node, any other dialled",
-	"services/manifests/views.go: Local[Reader]":            "short-circuit: manifests on this node, any other through the views' reach",
-	"services/placement/client.go: Local[*server]":          "short-circuit: placement on this node, any other through the cached client",
-	"services/vault/client.go: Local[*server]":              "short-circuit: the vault on this node, any other dialled",
-	"services/plm/clients/builder.go: Local[run.Builder]":   "short-circuit: the builder on this node, which a node cannot dial, any other dialled",
-	"services/cm/service.go: Local[Service]":                "short-circuit: a cm client asks the cm on this node first, then every member",
-	"services/worker/placement/placement.go: Local[Beside]": "short-circuit: the worker on this node is one candidate beside those placement advises",
-
 	// The node's own.
 	"services/auth/host.go: Get[raft.Groups]":               "node: its raft groups",
 	"services/database/host.go: Get[raft.Groups]":           "node: its raft groups",

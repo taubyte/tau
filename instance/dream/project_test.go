@@ -816,7 +816,7 @@ type cloud struct {
 
 // fleetServices is what every node of a fleet runs.
 var fleetServices = []string{
-	service.Manifests, service.Worker, service.Stats, service.Gateway,
+	service.Manifests, service.Worker, service.Stats, service.Gateway, service.CM,
 	service.Database, service.Primitives, storageService.Descriptor.Name, service.PLM, service.Builder, service.Auth}
 
 // deployFleetOf is deployFleet over several projects in one cloud: a publish per

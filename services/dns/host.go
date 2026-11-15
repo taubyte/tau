@@ -17,7 +17,7 @@ import (
 const Name = service.DNS
 
 // Descriptor is what it says about itself: stats beside it keeps what it reports.
-var Descriptor = service.Descriptor{Name: Name, Needs: []string{service.Stats}}
+var Descriptor = service.Descriptor{Name: Name}
 
 // Catalog is the names of every service a node of this cloud can run, as the node
 // knows them: what `<service>.<zone>` may be asked for.

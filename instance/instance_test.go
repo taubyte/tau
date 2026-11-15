@@ -234,7 +234,7 @@ func TestANodeServesHandshakesOnlyWithAFront(t *testing.T) {
 	require.NotContains(t, bare.Services(), service.Database, "a service the node does not run is not reached")
 	require.Nil(t, bare.TLSConfig(), "no gateway, nothing to answer a handshake with")
 
-	full, _, _ := makeNode(t, mn, Config{Services: []string{service.Manifests, service.Stats, service.Keyring, service.Database, service.Gateway}})
+	full, _, _ := makeNode(t, mn, Config{Services: []string{service.Manifests, service.Stats, service.CM, service.Keyring, service.Database, service.Gateway}})
 	require.NoError(t, full.Start(t.Context()))
 	require.Contains(t, full.Services(), service.Database)
 	tlsConfig := full.TLSConfig()

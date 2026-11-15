@@ -28,8 +28,8 @@ var (
 // DialTable is a client of manifests at id, as its table.
 func DialTable(h host.Host, id libp2ppeer.ID) (Table, error) { return NewClient(h, id) }
 
-// TableOn is manifests' table as services on h reach it: the store of manifests
-// beside them, else a client of one discovery names.
+// TableOn is manifests' table as services on h reach it: a client of the manifests
+// node discovery names, this one when it runs manifests.
 func TableOn(h service.Host) *rpc.Reacher[Table] {
-	return service.ReachAs(h, Protocol, func(s Service) Table { return s.Local() }, DialTable)
+	return service.Reach(h, Protocol, DialTable)
 }

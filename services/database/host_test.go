@@ -64,7 +64,7 @@ func newMachine(t *testing.T, mn *peer.Mocknet) *machine {
 	t.Helper()
 	p := mn.Mock(t.Context())
 	t.Cleanup(p.Close)
-	m := &machine{Node: p, Served: service.NewServed(p.ID(), nil, rpc.Retry{For: 50 * time.Millisecond}), root: t.TempDir(), sections: map[string]func(any) error{}}
+	m := &machine{Node: p, Served: service.NewServed(p.Host(), nil, rpc.Retry{For: 50 * time.Millisecond}), root: t.TempDir(), sections: map[string]func(any) error{}}
 	m.Serve(settings.Protocol, cmmock.New(settings.Defaults()))
 	return m
 }

@@ -20,7 +20,7 @@ import (
 const Name = service.Proxy
 
 // Descriptor is what it says about itself: stats beside it keeps what it reports.
-var Descriptor = service.Descriptor{Name: Name, Needs: []string{service.Stats}}
+var Descriptor = service.Descriptor{Name: Name}
 
 var log = logging.Logger("tau.proxy")
 

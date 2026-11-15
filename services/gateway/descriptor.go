@@ -13,5 +13,4 @@ import "github.com/taubyte/tau/core/service"
 var Descriptor = service.Descriptor{
 	Name:   service.Gateway,
 	Public: true,
-	Needs:  []string{service.Stats},
 }

@@ -48,7 +48,7 @@ func newStorageNode(t *testing.T, mn *peer.Mocknet) *storageNode {
 	// THE REGION'S SETTINGS ARE CM'S, which a storage node waits for before it
 	// starts.
 	i := &storageNode{Node: p, t: t, cm: cmmock.New(settings.Defaults())}
-	i.Served = service.NewServed(p.ID(), &i.finding, rpc.Retry{For: 50 * time.Millisecond})
+	i.Served = service.NewServed(p.Host(), &i.finding, rpc.Retry{For: 50 * time.Millisecond})
 	i.Serve(settings.Protocol, i.cm)
 	return i
 }
@@ -315,7 +315,7 @@ func TestTheStoreIsReachedAsTheServiceBesideIt(t *testing.T) {
 func TestStorageDoesNotStartWithoutTheRegionsSettings(t *testing.T) {
 	mn := peertest.Net(t)
 	i := newStorageNode(t, mn)
-	i.Served = service.NewServed(i.ID(), &i.finding, rpc.Retry{For: 50 * time.Millisecond})
+	i.Served = service.NewServed(i.Host(), &i.finding, rpc.Retry{For: 50 * time.Millisecond})
 
 	ctx, cancel := context.WithTimeout(t.Context(), 750*time.Millisecond)
 	defer cancel()

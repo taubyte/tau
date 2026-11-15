@@ -198,27 +198,19 @@ func (s *server) Store() *Store { return s.store }
 // Settings is the region's: the defaults, until a cloud can set them.
 func (s *server) Settings(context.Context) (settings.Region, error) { return settings.Defaults(), nil }
 
-// Locator is where a caller finds cm: the nodes running it, and the store beside
-// the caller, nil where none is.
+// Locator is where a caller finds cm: the nodes running it, the caller's own first
+// when it runs cm.
 type Locator interface {
 	Members() []libp2ppeer.ID
-	Store() *Store
 }
 
 // On is cm as the instance h finds it, asked at call time: the nodes its finder
-// names, and the store the cm beside it keeps.
+// names.
 func On(h service.Host) Locator { return located{h} }
 
 type located struct{ h service.Host }
 
-func (l located) Members() []libp2ppeer.ID { return service.Serving(l.h, Protocol) }
-
-func (l located) Store() *Store {
-	if local, ok := service.Local[Service](l.h, Protocol); ok {
-		return local.Store()
-	}
-	return nil
-}
+func (l located) Members() []libp2ppeer.ID { return l.h.Find(Protocol).Known() }
 
 // Close stops the listener and the store, then what Start opened.
 func (s *server) Close() error {

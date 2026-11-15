@@ -12,6 +12,7 @@ import (
 	"fmt"
 	"io"
 	"net"
+	"slices"
 	"sync"
 	"sync/atomic"
 
@@ -149,17 +150,9 @@ type Workers struct {
 	self string
 }
 
-// Beside is the worker a node runs, as its discovery names it.
-type Beside interface {
-	Worker() *engine.Service
-}
-
-// On is the workers as a service on h reaches them, chosen on placement's advice:
-// the worker on h's node directly, any other through a stream to it.
+// On is the workers as a service on h reaches them, chosen on placement's advice,
+// each through a stream to it, the one on h's node included.
 func On(h service.Host, opts ...Option) (*Workers, error) {
-	if local, ok := service.Local[Beside](h, engine.Protocol); ok {
-		opts = append([]Option{WithLocal(local.Worker())}, opts...)
-	}
 	advisor := placements.NewClient(h)
 	w, err := New(h.Peer().Host(), advisor, discovered{h}, opts...)
 	if err != nil {
@@ -397,13 +390,15 @@ func (w *Workers) candidates(ctx context.Context, at specs.Address, dst []string
 		}
 		return dst
 	}
-	// Discovery leaves this node out, so its own worker, when it runs one, joins
-	// the others, after them: a node does not favour itself.
+	// This node's own worker, when it runs one, joins the others after them: a node
+	// does not favour itself.
 	found, _ := w.discovered.Found()
 	for _, id := range found {
-		dst = append(dst, id.String())
+		if id.String() != w.self {
+			dst = append(dst, id.String())
+		}
 	}
-	if w.opts.local != nil {
+	if w.opts.local != nil || slices.Contains(found, w.host.ID()) {
 		dst = append(dst, w.self)
 	}
 	return dst

@@ -38,16 +38,15 @@ type Keeper interface {
 	Projects() Projects
 }
 
-// Client is the table as a service reaches it: the one auth keeps beside it when
-// auth runs on its node, else one on a node discovery names, waited for while none
-// answers yet.
+// Client is the table as a service reaches it: auth on the node discovery names, this
+// one when it runs auth, waited for while none answers yet.
 type Client struct {
 	reach *rpc.Reacher[Projects]
 }
 
 // On is the table as services on h reach it.
 func On(h service.Host) *Client {
-	return &Client{reach: service.ReachAs(h, Protocol, Keeper.Projects, Dial)}
+	return &Client{reach: service.Reach(h, Protocol, Dial)}
 }
 
 // Close releases the stream to auth on another node.

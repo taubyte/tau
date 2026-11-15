@@ -46,13 +46,6 @@ func (s handed) check() error {
 		}
 		seen[name] = true
 	}
-	for _, svc := range s {
-		for _, need := range svc.Descriptor().Needs {
-			if !seen[need] {
-				return fmt.Errorf("node: %s needs %q, which this node was not handed", svc.Descriptor().Name, need)
-			}
-		}
-	}
 	return nil
 }
 
@@ -93,32 +86,6 @@ func (s handed) cloudWide() []string {
 	for _, svc := range s {
 		if svc.Descriptor().CloudWide {
 			out = append(out, svc.Descriptor().Name)
-		}
-	}
-	return out
-}
-
-// needs is what the service named needs run beside it, and what those need, in order.
-func (s handed) needs(name string) []string {
-	want := map[string]bool{}
-	var walk func(string)
-	walk = func(name string) {
-		svc, ok := s.named(name)
-		if !ok {
-			return
-		}
-		for _, need := range svc.Descriptor().Needs {
-			if !want[need] {
-				want[need] = true
-				walk(need)
-			}
-		}
-	}
-	walk(name)
-	var out []string
-	for _, n := range s.names() {
-		if want[n] {
-			out = append(out, n)
 		}
 	}
 	return out

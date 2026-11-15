@@ -28,13 +28,8 @@ import (
 var ErrNoPrimitives = errors.New("worker: no primitives service is reachable")
 
 // openPrimitivesReach wires the send reach into the primitives service.
-//
-// A LOCAL SERVICE IS THE ABSENCE OF A HOP AND NOT A SHORTCUT: a node holding the
-// namespace that dialled itself to reach it would add a stream and a serialization
-// to every send.
 func (n *Service) openPrimitivesReach() {
-	n.sends = service.ReachAs(n.host, primitivesService.Protocol,
-		func(s primitivesService.Service) primitive.Seam { return s.Local() },
+	n.sends = service.Reach(n.host, primitivesService.Protocol,
 		func(h host.Host, id libp2ppeer.ID) (primitive.Seam, error) {
 			c, err := primitivesService.NewClient(h, id)
 			if err != nil {

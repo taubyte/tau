@@ -181,9 +181,6 @@ func adviceOf(res *placementv1.AdviseResponse) (Advice, error) {
 	return out, nil
 }
 
-// local is placement on this node, when it runs one.
-func (c *Client) local() (*server, bool) { return service.Local[*server](c.h, Protocol) }
-
 // Advise is the nodes of service that can serve resource, those holding it first.
 func (c *Client) Advise(ctx context.Context, service, resource string) ([]Candidate, error) {
 	a, err := c.advised(ctx, service, resource)
@@ -232,13 +229,6 @@ func (c *Client) Carrying(ctx context.Context, service, resource string, self pe
 }
 
 func (c *Client) advised(ctx context.Context, service, resource string) (Advice, error) {
-	if srv, ok := c.local(); ok {
-		res, err := handler{srv}.Advise(ctx, connect.NewRequest(&placementv1.AdviseRequest{Service: service, Resources: []string{resource}}))
-		if err != nil {
-			return Advice{}, err
-		}
-		return adviceOf(res.Msg)
-	}
 	return c.advice.Get(ctx, adviceRead{service: service, resource: resource})
 }
 
@@ -292,8 +282,7 @@ func (c *Client) Provision(ctx context.Context, service, resource string) (bool,
 	return res.Msg.GetAllowed(), res.Msg.GetReason(), nil
 }
 
-// unary is the part of placement a client calls without a stream: the generated
-// client, or the handler of the placement beside it.
+// unary is the part of placement a client calls without a stream.
 type unary interface {
 	Update(context.Context, *connect.Request[placementv1.UpdateRequest]) (*connect.Response[placementv1.UpdateResponse], error)
 	Provision(context.Context, *connect.Request[placementv1.ProvisionRequest]) (*connect.Response[placementv1.ProvisionResponse], error)
@@ -302,9 +291,6 @@ type unary interface {
 // first calls fn on placement's nodes, this one first, until one answers; an answer
 // about the request itself ends it.
 func (c *Client) first(fn func(api unary) error) error {
-	if srv, ok := c.local(); ok {
-		return fn(handler{srv})
-	}
 	known, err := service.Found(c.h, Protocol)
 	if err != nil {
 		return fmt.Errorf("%w: %w", ErrNoPlacement, err)

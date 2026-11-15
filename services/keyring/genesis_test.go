@@ -66,13 +66,13 @@ func TestOneNodesGenesisPartialOpensAKeyEncryptedToTheGenesisRing(t *testing.T) 
 	w, err := tdh.Wrap(public, key, aad(k, ring.GetId()))
 	require.NoError(t, err)
 
-	res, err := srv.Client().GenesisPartial(ctx, connect.NewRequest(&keyringv1.GenesisRequest{Ref: k, Ring: ring.GetId(), R: w.R}))
+	res, err := (&keyringHandler{srv}).GenesisPartial(ctx, connect.NewRequest(&keyringv1.GenesisRequest{Ref: k, Ring: ring.GetId(), R: w.R}))
 	require.NoError(t, err)
 	got, err := tdh.Unwrap(w, public, []*tdh.Partial{{ID: res.Msg.GetId(), D: res.Msg.GetD()}}, 1, aad(k, ring.GetId()))
 	require.NoError(t, err)
 	assert.Equal(t, key, got)
 
-	_, err = srv.Client().GenesisPartial(ctx, connect.NewRequest(&keyringv1.GenesisRequest{Ref: k, Ring: "genesis-other", R: w.R}))
+	_, err = (&keyringHandler{srv}).GenesisPartial(ctx, connect.NewRequest(&keyringv1.GenesisRequest{Ref: k, Ring: "genesis-other", R: w.R}))
 	assert.Equal(t, connect.CodeNotFound, connect.CodeOf(err))
 	_, err = srv.genesisPartial(&keyringv1.GenesisRequest{Ref: &keyringv1.KeyRef{}, Ring: ring.GetId(), R: w.R})
 	require.ErrorIs(t, err, ErrInvalidRef)
@@ -86,7 +86,7 @@ func TestStartKeepsTheGenesisKeyItsNodeFoundForEveryLaterBoot(t *testing.T) {
 	p := peertest.Net(t).Mock(t.Context())
 	t.Cleanup(p.Close)
 	ctx := t.Context()
-	m := &machine{Node: p, root: t.TempDir(), Served: service.NewServed(p.ID(), nil, rpc.Retry{})}
+	m := &machine{Node: p, root: t.TempDir(), Served: service.NewServed(p.Host(), nil, rpc.Retry{})}
 	m.running = []service.Running{{Service: groupsOn{p}}, {Service: &genesis.File{Key: "garbage"}}}
 	require.ErrorIs(t, New().Start(ctx, m), ErrNotGenesis)
 

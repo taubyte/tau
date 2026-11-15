@@ -46,7 +46,7 @@ func newNode(t *testing.T, mn *peer.Mocknet, running ...any) *node {
 	t.Helper()
 	p := mn.Mock(t.Context())
 	t.Cleanup(p.Close)
-	n := &node{Node: p, Served: service.NewServed(p.ID(), nil, rpc.Retry{For: 50 * time.Millisecond})}
+	n := &node{Node: p, Served: service.NewServed(p.Host(), nil, rpc.Retry{For: 50 * time.Millisecond})}
 	for _, r := range running {
 		switch beside := r.(type) {
 		case routes:

@@ -30,7 +30,7 @@ func newNode(t *testing.T, mn *peer.Mocknet, auth ...*authmock.Auth) *node {
 	p := mn.Mock(t.Context())
 	t.Cleanup(p.Close)
 	n := &node{Node: p}
-	n.Served = service.NewServed(p.ID(), &n.finding, rpc.Retry{For: 50 * time.Millisecond})
+	n.Served = service.NewServed(p.Host(), &n.finding, rpc.Retry{For: 50 * time.Millisecond})
 	for _, a := range auth {
 		n.Serve(projects.Protocol, a)
 	}

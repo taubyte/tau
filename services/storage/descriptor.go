@@ -14,5 +14,4 @@ var Protocol = rpc.Protocol(storagev1connect.StorageServiceName)
 var Descriptor = service.Descriptor{
 	Name:     service.Storage,
 	Protocol: Protocol,
-	Needs:    []string{service.CM},
 }

@@ -50,7 +50,7 @@ func newInstance(t *testing.T, mn *peer.Mocknet, root string) instance {
 	t.Helper()
 	p := mn.Mock(t.Context())
 	t.Cleanup(p.Close)
-	return instance{Node: p, Served: service.NewServed(p.ID(), nil, rpc.Retry{For: 50 * time.Millisecond}), root: root}
+	return instance{Node: p, Served: service.NewServed(p.Host(), nil, rpc.Retry{For: 50 * time.Millisecond}), root: root}
 }
 
 func TestACloudWithNoZoneKeepsNoStore(t *testing.T) {
@@ -59,7 +59,6 @@ func TestACloudWithNoZoneKeepsNoStore(t *testing.T) {
 	t.Cleanup(func() { s.Close() })
 	require.NoError(t, s.Start(t.Context(), newInstance(t, mn, t.TempDir())))
 	require.Nil(t, s.Store(), "nothing to keep certificates for")
-	require.Nil(t, On(instance{}).Store(), "and none beside an instance running no cm")
 	require.Nil(t, On(instance{}).Members(), "nor any node, with no directory to ask")
 
 	i := newInstance(t, mn, t.TempDir())
@@ -105,8 +104,7 @@ func TestCMKeepsTheStoreWhereTheCloudNamesAZone(t *testing.T) {
 	t.Cleanup(func() { s.Close() })
 	require.NoError(t, s.Start(t.Context(), alone), "its databases its own, opened on the peer")
 	require.NotNil(t, s.Store())
-	alone.running = []service.Running{{Name: Name, Service: s}}
-	require.Same(t, s.Store(), On(alone).Store(), "the store beside the instance")
+	require.Equal(t, []libp2ppeer.ID{alone.ID()}, On(alone).Members(), "the node itself, which runs cm")
 
 	shared := hosting{instance: zoned(t, mn, Config{}), running: []service.Running{{Service: databases{}}}}
 	beside := New()
@@ -141,7 +139,7 @@ func TestCMKeepsTheDomainKeyGenesisYamlBringsIt(t *testing.T) {
 	i := zoned(t, mn, Config{})
 	require.NoError(t, mn.LinkAll())
 	require.NoError(t, i.Host().Connect(t.Context(), kr.Host().Peerstore().PeerInfo(kr.ID())))
-	i.Served = service.NewServed(i.ID(), finding{kr.ID()}, rpc.Retry{For: 30 * time.Second})
+	i.Served = service.NewServed(i.Host(), finding{kr.ID()}, rpc.Retry{For: 30 * time.Second})
 	file := &genesis.File{Key: "unused", Secrets: map[string]map[string]string{Name: {DomainSecret: string(domain), "other": "x"}}}
 	h := hosting{instance: i, running: []service.Running{{Service: file}}}
 	s := New()

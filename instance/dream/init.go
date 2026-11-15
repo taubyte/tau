@@ -145,8 +145,8 @@ type Config struct {
 	// Region is the region this dream cloud is. Empty is one unnamed region.
 	Region string
 
-	// Settings, when set, are the region's: every node serves cm's protocol with
-	// cm's mocked version answering them, ahead of any cm it runs.
+	// Settings, when set, are the region's, answered by cm's mocked version wherever
+	// the cloud runs cm.
 	Settings *settings.Region
 }
 
@@ -313,17 +313,18 @@ func create(u *Cloud, m *mesh.Mesh, p peer.Node, cfg Config, index int, first ge
 		shipping = Shipped{}
 	}
 	handed := shipping.Hand()
-	made, err := instance.New(p, nodeConfig, handed.All, cfg.Options...)
+	all := handed.All
+	// THE REGION'S SETTINGS, WHEN GIVEN, ARE ANSWERED BY CM'S MOCKED VERSION, handed in
+	// cm's place: wherever this cloud runs cm, the mock runs, found through discovery.
+	if cfg.Settings != nil {
+		all = mockingCM(all, cmmock.New(*cfg.Settings))
+	}
+	made, err := instance.New(p, nodeConfig, all, cfg.Options...)
 	if err != nil {
 		os.RemoveAll(root)
 		return err
 	}
 	n := &Node{Instance: made, handed: handed}
-	// THE REGION'S SETTINGS, WHEN GIVEN, ARE CM'S MOCKED VERSION: the node serves cm's
-	// protocol with it before any cm it runs, so every service here reads it.
-	if cfg.Settings != nil {
-		n.Serve(settings.Protocol, cmmock.New(*cfg.Settings))
-	}
 	if err := n.Start(ctx); err != nil {
 		n.Close()
 		os.RemoveAll(root)
@@ -353,4 +354,16 @@ func (c closer) Close() error {
 		os.RemoveAll(c.root)
 	}
 	return err
+}
+
+// mockingCM is all with mock in cm's place.
+func mockingCM(all []service.Service, mock service.Service) []service.Service {
+	out := make([]service.Service, 0, len(all))
+	for _, s := range all {
+		if s.Descriptor().Name == service.CM {
+			s = mock
+		}
+		out = append(out, s)
+	}
+	return out
 }

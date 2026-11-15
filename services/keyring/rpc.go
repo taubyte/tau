@@ -26,9 +26,6 @@ func (srv *server) mount() http.Handler {
 	return mux
 }
 
-// Client is this keyring as a client on its own node calls it, with no stream.
-func (srv *server) Client() keyringv1connect.KeyringServiceClient { return &keyringHandler{srv} }
-
 // keyringHandler is the keyring's surface. Its methods have the generated client's
 // signatures, so a client on this node calls it directly.
 type keyringHandler struct{ srv *server }

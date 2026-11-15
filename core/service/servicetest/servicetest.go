@@ -57,7 +57,7 @@ func New(t testing.TB, mn *taupeer.Mocknet, others ...*Instance) *Instance {
 	f := &finder{node: p, by: map[protocol.ID]*discovery.Discovery{}}
 	t.Cleanup(f.close)
 	in := &Instance{Node: p, root: t.TempDir(), config: map[string]func(any) error{}}
-	in.Served = service.NewServed(p.ID(), f, rpc.Retry{For: 50 * time.Millisecond})
+	in.Served = service.NewServed(p.Host(), f, rpc.Retry{For: 50 * time.Millisecond})
 	in.running = []service.Running{{Service: groups{p}}}
 	return in
 }

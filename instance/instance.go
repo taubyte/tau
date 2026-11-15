@@ -105,7 +105,7 @@ func New(p peer.Node, cfg Config, services []service.Service, opts ...Option) (*
 	n.closers = append(n.closers, n.dbs)
 	// How every service here finds a peer serving a protocol.
 	n.finder = &finder{n: n}
-	n.served = service.NewServed(p.ID(), n.finder, cfg.Clients.Retry)
+	n.served = service.NewServed(p.Host(), n.finder, cfg.Clients.Retry)
 	n.closers = append(n.closers, n.finder)
 	if err := n.openProvided(); err != nil {
 		n.Close()

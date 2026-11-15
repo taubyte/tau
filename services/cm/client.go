@@ -7,7 +7,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"slices"
 	"sort"
 	"sync"
 	"time"
@@ -48,11 +47,8 @@ type Client struct {
 	w     *protocolcache.Watcher[*cmNode]
 	certs *protocolcache.Cache[*cmNode, certRead, *tls.Certificate]
 
-	mu    sync.Mutex
-	conns map[peer.ID]*rpc.Client
-	// local is each name's certificate as the store beside this client last handed
-	// it, parsed once per issuance.
-	local      map[string]*parsed
+	mu         sync.Mutex
+	conns      map[peer.ID]*rpc.Client
 	thumbprint string
 
 	ctx    context.Context
@@ -60,12 +56,6 @@ type Client struct {
 
 	// also is what ClientOn opened for the client, closed with it.
 	also []io.Closer
-}
-
-// parsed is a certificate parsed, and the issuance it is.
-type parsed struct {
-	cert     *tls.Certificate
-	issuance string
 }
 
 // ClientOption configures a Client.
@@ -91,7 +81,6 @@ func NewClient(h host.Host, at Locator, whole Config, opts ...ClientOption) (*Cl
 		timeout: 30 * time.Second,
 		logf:    func(string, ...any) {},
 		conns:   map[peer.ID]*rpc.Client{},
-		local:   map[string]*parsed{},
 		ctx:     ctx, cancel: cancel,
 	}
 	for _, opt := range opts {
@@ -110,11 +99,6 @@ func (c *Client) Held() []string {
 	for _, r := range c.certs.Held() {
 		seen[r.name] = true
 	}
-	c.mu.Lock()
-	for name := range c.local {
-		seen[name] = true
-	}
-	c.mu.Unlock()
 	out := make([]string, 0, len(seen))
 	for name := range seen {
 		out = append(out, name)
@@ -132,7 +116,6 @@ func (c *Client) Close() error {
 		conn.Close()
 		delete(c.conns, id)
 	}
-	clear(c.local)
 	var errs []error
 	for _, also := range c.also {
 		errs = append(errs, also.Close())
@@ -142,16 +125,11 @@ func (c *Client) Close() error {
 }
 
 // members is where a client finds the cm nodes it caches certificates through: those
-// its locator names, other than its own.
+// its locator names.
 type members struct{ c *Client }
 
 func (m members) Found() ([]peer.ID, error) {
-	var out []peer.ID
-	for _, p := range m.c.locate.Members() {
-		if p != m.c.host.ID() {
-			out = append(out, p)
-		}
-	}
+	out := m.c.locate.Members()
 	if len(out) == 0 {
 		return nil, ErrNoMembers
 	}
@@ -220,33 +198,13 @@ func keyPair(o *cmv1.Obtained) (*tls.Certificate, error) {
 	return &cert, nil
 }
 
-// targets is every cm node, this one first when it runs one.
-func (c *Client) targets() []peer.ID {
-	var all []peer.ID
-	if c.locate.Store() != nil {
-		all = append(all, c.host.ID())
-	}
-	for _, p := range c.locate.Members() {
-		if !slices.Contains(all, p) && p != c.host.ID() {
-			all = append(all, p)
-		}
-	}
-	return all
-}
-
-// unary is the part of cm's certificates a client calls without a stream: the
-// generated client, or the handler of the store beside it.
+// unary is the part of cm's certificates a client calls without a stream.
 type unary interface {
 	Obtain(context.Context, *connect.Request[cmv1.ObtainRequest]) (*connect.Response[cmv1.Obtained], error)
 	Thumbprint(context.Context, *connect.Request[cmv1.Empty]) (*connect.Response[cmv1.AccountThumbprint], error)
 }
 
 func (c *Client) at(p peer.ID) (unary, error) {
-	if p == c.host.ID() {
-		if s := c.locate.Store(); s != nil {
-			return handler{s}, nil
-		}
-	}
 	conn, err := c.conn(p)
 	if err != nil {
 		return nil, err
@@ -271,7 +229,7 @@ func (c *Client) conn(p peer.ID) (*rpc.Client, error) {
 // first calls fn on cm's nodes in turn until one answers; an answer about the request
 // is the answer.
 func (c *Client) first(fn func(api unary) error) error {
-	targets := c.targets()
+	targets := c.locate.Members()
 	if len(targets) == 0 {
 		return ErrNoMembers
 	}
@@ -334,37 +292,10 @@ func (c *Client) ForProject(ctx context.Context, project, zone, name string) (tl
 }
 
 func (c *Client) certificate(ctx context.Context, r certRead) (tls.Certificate, error) {
-	if s := c.locate.Store(); s != nil {
-		return c.fromLocal(ctx, s, r)
-	}
 	cert, err := c.certs.Get(ctx, r)
 	if err != nil {
 		return tls.Certificate{}, err
 	}
-	return *cert, nil
-}
-
-// fromLocal is r's certificate from the store beside this client, parsed again only
-// when it hands out another issuance.
-func (c *Client) fromLocal(ctx context.Context, s *Store, r certRead) (tls.Certificate, error) {
-	res, err := handler{s}.Obtain(ctx, connect.NewRequest(&cmv1.ObtainRequest{Name: r.name, Project: r.project, Zone: r.zone}))
-	if err != nil {
-		return tls.Certificate{}, unwire(err)
-	}
-	c.mu.Lock()
-	held, ok := c.local[r.name]
-	c.mu.Unlock()
-	if ok && held.issuance == res.Msg.GetIssuance() {
-		clear(res.Msg.GetKey())
-		return *held.cert, nil
-	}
-	cert, err := keyPair(res.Msg)
-	if err != nil {
-		return tls.Certificate{}, err
-	}
-	c.mu.Lock()
-	c.local[r.name] = &parsed{cert: cert, issuance: res.Msg.GetIssuance()}
-	c.mu.Unlock()
 	return *cert, nil
 }
 

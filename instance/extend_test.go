@@ -74,7 +74,6 @@ func TestWhatANodeIsHandedIsChecked(t *testing.T) {
 		"nil":        {services: shipped(nil)},
 		"twice":      {services: shipped(added, added)},
 		"shipped":    {services: shipped(as{name: service.Manifests, Service: started{}})},
-		"needs":      {services: shipped(as{name: addedName, Service: started{}, needs: []string{"mail"}})},
 		"misspelled": {services: shipped(added), runs: []string{"addd"}},
 	} {
 		t.Run(name, func(t *testing.T) {

@@ -255,7 +255,7 @@ func withKvDatabase() []byte {
 func TestADatabaseServiceIsReachableFromAnotherNode(t *testing.T) {
 	mn := peertest.Net(t)
 	nodes, held := fleet(t,
-		mn, Config{Services: []string{service.Manifests, service.Stats, service.Database}},
+		mn, Config{Services: []string{service.Manifests, service.Stats, service.CM, service.Database}},
 		Config{Services: []string{service.Worker, service.Stats}},
 	)
 	holder, caller := nodes[0], nodes[1]

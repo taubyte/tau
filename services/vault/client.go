@@ -128,8 +128,7 @@ type absences struct{}
 
 func (absences) Answer(err error) bool { return errors.Is(err, ErrNotSet) }
 
-// unary is the part of the vault a client calls without a stream: the generated
-// client, or the handler of the vault beside it.
+// unary is the part of the vault a client calls without a stream.
 type unary interface {
 	Set(context.Context, *connect.Request[vaultv1.SetRequest]) (*connect.Response[vaultv1.Empty], error)
 	Get(context.Context, *connect.Request[vaultv1.Ref]) (*connect.Response[vaultv1.Secret], error)
@@ -137,13 +136,7 @@ type unary interface {
 	Delete(context.Context, *connect.Request[vaultv1.Ref]) (*connect.Response[vaultv1.Empty], error)
 }
 
-// local is the vault on this node, when it runs one.
-func (c *Client) local() (*server, bool) { return service.Local[*server](c.h, Protocol) }
-
 func (c *Client) at(id peer.ID) (unary, error) {
-	if srv, ok := c.local(); ok && id == c.h.Peer().ID() {
-		return &vaultHandler{srv}, nil
-	}
 	conn, err := c.conn(id)
 	if err != nil {
 		return nil, err
@@ -212,16 +205,6 @@ func (c *Client) SecretFor(ctx context.Context, grant invoke.Grant) ([]byte, err
 }
 
 func (c *Client) value(ctx context.Context, project, environment, name string) ([]byte, error) {
-	if srv, ok := c.local(); ok {
-		res, err := (&vaultHandler{srv}).Get(ctx, connect.NewRequest(ref(project, environment, name)))
-		switch {
-		case err != nil:
-			return nil, err
-		case !res.Msg.GetFound():
-			return nil, ErrNotSet
-		}
-		return res.Msg.GetValue(), nil
-	}
 	v, err := c.secrets.Get(ctx, secretRead{project, environment, name})
 	if err != nil {
 		return nil, err

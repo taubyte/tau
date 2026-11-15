@@ -7,12 +7,12 @@ import (
 	"io"
 	"net"
 
-	gostream "github.com/libp2p/go-libp2p-gostream"
 	"github.com/libp2p/go-libp2p/core/host"
 	libp2ppeer "github.com/libp2p/go-libp2p/core/peer"
 	"github.com/libp2p/go-libp2p/core/protocol"
 	"google.golang.org/protobuf/encoding/protodelim"
 
+	"github.com/taubyte/tau/p2p/rpc"
 	workerv1 "github.com/taubyte/tau/pkg/proto/gen/tau/worker/v1"
 	"github.com/taubyte/tau/pkg/specs"
 	"github.com/taubyte/tau/pkg/splice"
@@ -51,7 +51,7 @@ func (b *byteReader) ReadByte() (byte, error) {
 
 // serveStreams accepts raw connections for this node's workloads.
 func (s *Service) serveStreams(ctx context.Context) error {
-	listener, err := gostream.Listen(s.host, StreamProtocol)
+	listener, err := rpc.ListenConns(s.host, StreamProtocol)
 	if err != nil {
 		return fmt.Errorf("worker: listen on %s: %w", StreamProtocol, err)
 	}
@@ -146,7 +146,7 @@ func (s *Service) Conn(ctx context.Context, t Target, port string) (net.Conn, er
 // DialWorkload opens a connection to a workload on the peer given. This protocol is
 // not connect, so there is no client to hang it on.
 func DialWorkload(ctx context.Context, h host.Host, at libp2ppeer.ID, t specs.Address, port string) (net.Conn, error) {
-	conn, err := gostream.Dial(ctx, h, at, StreamProtocol)
+	conn, err := rpc.DialConn(ctx, h, at, StreamProtocol)
 	if err != nil {
 		return nil, fmt.Errorf("worker: dialling %s: %w", at, err)
 	}

@@ -15,5 +15,4 @@ var Protocol = rpc.Protocol(databasev1connect.DatabaseServiceName)
 var Descriptor = service.Descriptor{
 	Name:     service.Database,
 	Protocol: Protocol,
-	Needs:    []string{service.CM},
 }

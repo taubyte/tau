@@ -98,9 +98,9 @@ func (c linkClient) Close() {
 }
 
 // LinkCredentialsOn is links' credentials as services on h reach them: from the auth
-// beside them, else from an auth node discovery names.
+// node discovery names, this one when it runs auth.
 func LinkCredentialsOn(h service.Host) *LinkCredentials {
-	return &LinkCredentials{reach: service.ReachAs(h, Protocol, func(s *Service) linkClient { return linkClient{LinkServiceClient: s.orgServer.Links()} }, dialLinks)}
+	return &LinkCredentials{reach: service.Reach(h, Protocol, dialLinks)}
 }
 
 func dialLinks(h host.Host, id libp2ppeer.ID) (linkClient, error) {

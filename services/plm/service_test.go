@@ -53,7 +53,7 @@ func lone(t *testing.T, mn *peer.Mocknet, section map[string]any) *node {
 	t.Helper()
 	p := mn.Mock(t.Context())
 	t.Cleanup(p.Close)
-	n := &node{Node: p, Served: service.NewServed(p.ID(), nil, rpc.Retry{For: 50 * time.Millisecond}), root: t.TempDir(), section: section}
+	n := &node{Node: p, Served: service.NewServed(p.Host(), nil, rpc.Retry{For: 50 * time.Millisecond}), root: t.TempDir(), section: section}
 	n.running = []service.Running{{Service: groupsOn{node: p, root: n.root}}}
 	return n
 }

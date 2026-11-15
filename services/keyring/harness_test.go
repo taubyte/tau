@@ -144,7 +144,7 @@ func (c *cluster) grow() *server {
 	finder := &p2pFinder{node: p, by: map[protocol.ID]*discovery.Discovery{}}
 	c.t.Cleanup(finder.Close)
 	m := &machine{Node: p, root: c.t.TempDir()}
-	m.Served = service.NewServed(p.ID(), finder, rpc.Retry{For: 50 * time.Millisecond})
+	m.Served = service.NewServed(p.Host(), finder, rpc.Retry{For: 50 * time.Millisecond})
 	m.running = []service.Running{{Service: groupsOn{p}}}
 	opts := append([]Option{WithReconcileEvery(30 * time.Millisecond), withSettle(20 * time.Millisecond)}, c.opts...)
 	s := New(opts...)
@@ -233,7 +233,7 @@ func idle(t *testing.T, storage Storage) *server {
 	t.Helper()
 	p := peertest.Net(t).Mock(t.Context())
 	t.Cleanup(p.Close)
-	m := &machine{Node: p, root: t.TempDir(), Served: service.NewServed(p.ID(), nil, rpc.Retry{})}
+	m := &machine{Node: p, root: t.TempDir(), Served: service.NewServed(p.Host(), nil, rpc.Retry{})}
 	atRest, err := newAtRest(p.Host(), "")
 	require.NoError(t, err)
 	local, err := openShares(m.root, atRest, systemClock{})

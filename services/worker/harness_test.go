@@ -144,7 +144,7 @@ func startNode(t *testing.T, mn *peer.Mocknet, cfg Config, opts ...Option) (*nod
 	t.Cleanup(p.Close)
 	h := &testHost{
 		Node: p, root: cfg.Root, now: o.now, cfg: cfg,
-		Served: service.NewServed(p.ID(), nil, rpc.Retry{First: 5 * time.Millisecond, Max: 20 * time.Millisecond, For: 100 * time.Millisecond}),
+		Served: service.NewServed(p.Host(), nil, rpc.Retry{First: 5 * time.Millisecond, Max: 20 * time.Millisecond, For: 100 * time.Millisecond}),
 	}
 	h.provide("", databases{o.factory})
 	if o.groups != nil {

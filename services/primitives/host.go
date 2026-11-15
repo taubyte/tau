@@ -90,9 +90,8 @@ func (s *server) Start(ctx context.Context, h service.Host) error {
 	}
 	advice := placements.NewClient(h)
 	self := h.Peer().Host()
-	tasking := rpc.ReachRouted(self, string(Protocol), h.Retry(),
+	tasking := rpc.Reach(h.Retry(),
 		func(ctx context.Context) (libp2ppeer.ID, error) { return clockFor(ctx, h, advice) },
-		func() (Clocks, bool) { return s.Local(), true },
 		func(p libp2ppeer.ID) (Clocks, error) { return dialClocks(self, p) })
 	s.task = func(ctx context.Context, since, upto time.Time) error {
 		to, err := tasking.Now(ctx)
