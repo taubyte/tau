@@ -7,8 +7,6 @@ import (
 	"strings"
 	"time"
 
-	libp2ppeer "github.com/libp2p/go-libp2p/core/peer"
-
 	"github.com/taubyte/tau/core/service"
 	"github.com/taubyte/tau/p2p/peer"
 	placements "github.com/taubyte/tau/services/placement"
@@ -65,37 +63,9 @@ func (r reporting) Report() placements.Report {
 // Handling is how many connections this proxy is carrying now.
 func (s *Service) Handling() uint64 { return uint64(max(0, s.handling.Load())) }
 
-// Carrier is placement as a proxy asks it whether to carry a listener (D9).
-// *services/placement.Client is one.
-type Carrier interface {
-	Carrying(ctx context.Context, service, resource string, self libp2ppeer.ID) (bool, error)
-}
-
-// carries is whether this proxy should listen for b: whether placement has it
-// among the proxies that should carry b's name, which start at one and grow with
-// load. With no placement to ask, or a name it cannot tell, it listens, as every
-// proxy did before placement decided.
-func (s *Service) carries(ctx context.Context, b Bind) bool {
-	if s.carrier == nil {
-		return true
-	}
-	proj, r, id, err := s.resource(ctx, b)
-	if err != nil {
-		return true
-	}
-	host := s.socketOf(proj, r, id, b.Name).Host
-	if host == "" {
-		return true
-	}
-	ok, err := s.carrier.Carrying(ctx, Name, host, s.self)
-	return err != nil || ok
-}
-
-// reportTo runs the proxy's report to placement until the proxy closes, and asks it
-// which listeners to carry.
+// reportTo runs the proxy's report to placement until the proxy closes.
 func (s *Service) reportTo(h service.Host) {
 	client := placements.NewClient(h)
-	s.carrier, s.self = client, h.Peer().ID()
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})
 	go func() {

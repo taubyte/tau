@@ -26,8 +26,6 @@ import (
 	"sync/atomic"
 	"time"
 
-	libp2ppeer "github.com/libp2p/go-libp2p/core/peer"
-
 	"github.com/taubyte/tau/pkg/certificate"
 	"github.com/taubyte/tau/pkg/invoke"
 	"github.com/taubyte/tau/pkg/ratelimit"
@@ -214,10 +212,6 @@ type Service struct {
 
 	// handling is how many connections it is carrying now, for placement.
 	handling atomic.Int64
-
-	// carrier is placement, asked which listeners this proxy, self, carries.
-	carrier Carrier
-	self    libp2ppeer.ID
 
 	// refusals is the last reason each proxy could not be served, so a sweep does not
 	// repeat it every ten seconds.

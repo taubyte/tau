@@ -190,9 +190,27 @@ func (c *Client) Advise(ctx context.Context, service, resource string) ([]Candid
 	return a.Candidates, err
 }
 
-// Carrying is whether the node self should hold resource now: one of the first of
-// its candidates, as many as should hold it, or any node while placement knows none
-// of service's.
+// Carried is the candidates to use for resource now: the first of them, as many as
+// placement says, every socket of each.
+func (c *Client) Carried(ctx context.Context, service, resource string) ([]Candidate, error) {
+	a, err := c.advised(ctx, service, resource)
+	if err != nil {
+		return nil, err
+	}
+	var out []Candidate
+	use := map[peer.ID]bool{}
+	for _, cand := range a.Candidates {
+		if !use[cand.Peer] && len(use) >= a.Carriers {
+			continue
+		}
+		use[cand.Peer] = true
+		out = append(out, cand)
+	}
+	return out, nil
+}
+
+// Carrying is whether the node self should hold resource now: one of those Carried,
+// or any node while placement knows none of service's.
 func (c *Client) Carrying(ctx context.Context, service, resource string, self peer.ID) (bool, error) {
 	a, err := c.advised(ctx, service, resource)
 	if err != nil {
@@ -201,18 +219,14 @@ func (c *Client) Carrying(ctx context.Context, service, resource string, self pe
 	if len(a.Candidates) == 0 {
 		return true, nil
 	}
-	seen := map[peer.ID]bool{}
-	for _, cand := range a.Candidates {
-		if seen[cand.Peer] {
-			continue
-		}
-		if len(seen) >= a.Carriers {
-			break
-		}
+	carried, err := c.Carried(ctx, service, resource)
+	if err != nil {
+		return false, err
+	}
+	for _, cand := range carried {
 		if cand.Peer == self {
 			return true, nil
 		}
-		seen[cand.Peer] = true
 	}
 	return false, nil
 }

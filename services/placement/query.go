@@ -31,34 +31,24 @@ func (p policy) band(handling uint64) int {
 	return 1
 }
 
-// carriers is how many of a resource's candidates should hold it, within b: one
-// when none does, one more when every node holding it is past the load, one fewer
-// when every one is under a quarter of it.
+// carriers is how many of a resource's candidates to use now, within b: the first
+// holding it, and each next while every one in use is past the load; once every
+// holder is, one more not holding it yet, to grow onto. Holders come ranked by room,
+// then load, so the ones in use are the least busy. With nobody holding it, the
+// first candidate.
 func (p policy) carriers(cs []candidate, b bounds) int {
-	holders := map[string]uint64{}
-	for _, c := range cs {
-		if c.holds {
-			holders[c.peer] = c.handling
-		}
-	}
-	nodes := map[string]bool{}
+	var holders []uint64
+	held, nodes := map[string]bool{}, map[string]bool{}
 	for _, c := range cs {
 		nodes[c.peer] = true
+		if c.holds && !held[c.peer] {
+			held[c.peer] = true
+			holders = append(holders, c.handling)
+		}
 	}
-	n := len(holders)
-	if n == 0 {
-		return within(1, b, len(nodes))
-	}
-	busy, idle := true, true
-	for _, h := range holders {
-		busy = busy && p.band(h) == 2
-		idle = idle && p.band(h) == 0
-	}
-	switch {
-	case busy:
+	n := 1
+	for n <= len(holders) && p.band(holders[n-1]) == 2 {
 		n++
-	case idle && n > 1:
-		n--
 	}
 	return within(n, b, len(nodes))
 }

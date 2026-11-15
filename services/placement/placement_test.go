@@ -2,6 +2,7 @@ package placement
 
 import (
 	"context"
+	"slices"
 	"testing"
 	"time"
 
@@ -356,30 +357,41 @@ func TestReportingReportsUntilItStops(t *testing.T) {
 	alone.Reporting(ended, "proxy", time.Hour, constant{})
 }
 
-// A proxy carries a listener when it is among those that should hold it: the one
-// holding it, and another once that one is busy.
-func TestAListenerGrowsOntoAnotherProxyWithLoad(t *testing.T) {
+// Of the proxies listening for a name, clients are sent to the least busy, and to
+// more of them only once every one in use is past the region's load: what dns
+// answers with (D9).
+func TestClientsGoToTheNextProxyOnceOneIsBusy(t *testing.T) {
 	ctx := t.Context()
 	region := settings.Defaults()
 	region.PlacementLoad = 10
 	c := newCloud(t, 1, region)
 	first, firstAt := c.outside("proxy")
 	second, secondAt := c.outside("proxy")
-	require.NoError(t, first.Update(ctx, "proxy", Report{Room: 0.9, Handling: 1, Placements: []Placement{{Resource: "db.example.com", Port: 40001, Protocol: "postgres", Transport: "tcp"}}}))
-	require.NoError(t, second.Update(ctx, "proxy", Report{Room: 0.9}))
-
-	carrying := func(cl *Client, self libp2ppeer.ID) bool {
-		ok, err := cl.Carrying(ctx, "proxy", "db.example.com", self)
-		require.NoError(t, err)
-		return ok
+	socket := func(port int) []Placement {
+		return []Placement{{Resource: "db.example.com", Port: port, Protocol: "postgres", Transport: "tcp"}}
 	}
-	require.True(t, carrying(first, firstAt.ID()))
-	require.False(t, carrying(second, secondAt.ID()), "a second proxy took a listener the first handles easily")
+	require.NoError(t, first.Update(ctx, "proxy", Report{Room: 0.9, Handling: 1, Placements: socket(40001)}))
+	require.NoError(t, second.Update(ctx, "proxy", Report{Room: 0.9, Handling: 2, Placements: socket(40002)}))
 
-	require.NoError(t, first.Update(ctx, "proxy", Report{Room: 0.9, Handling: 50, Placements: []Placement{{Resource: "db.example.com", Port: 40001, Protocol: "postgres", Transport: "tcp"}}}))
-	require.Eventually(t, func() bool { return carrying(second, secondAt.ID()) }, 10*time.Second, 20*time.Millisecond,
-		"the listener never grew onto a second proxy")
-	require.True(t, carrying(first, firstAt.ID()))
+	used := func() []libp2ppeer.ID {
+		cs, err := second.Carried(ctx, "proxy", "db.example.com")
+		require.NoError(t, err)
+		var out []libp2ppeer.ID
+		for _, cand := range cs {
+			out = append(out, cand.Peer)
+		}
+		return out
+	}
+	require.Eventually(t, func() bool { return slices.Equal(used(), []libp2ppeer.ID{firstAt.ID()}) }, 10*time.Second, 20*time.Millisecond,
+		"clients were not sent to the least busy proxy alone")
+
+	require.NoError(t, first.Update(ctx, "proxy", Report{Room: 0.9, Handling: 50, Placements: socket(40001)}))
+	require.Eventually(t, func() bool { return slices.Equal(used(), []libp2ppeer.ID{secondAt.ID()}) }, 10*time.Second, 20*time.Millisecond,
+		"clients kept going to the busy proxy")
+
+	require.NoError(t, second.Update(ctx, "proxy", Report{Room: 0.9, Handling: 60, Placements: socket(40002)}))
+	require.Eventually(t, func() bool { return len(used()) == 2 }, 10*time.Second, 20*time.Millisecond,
+		"both busy, clients were not sent to both")
 }
 
 // A service is held between its scale's bounds: its floor is carried before any

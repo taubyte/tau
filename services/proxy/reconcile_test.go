@@ -2,14 +2,12 @@ package proxy
 
 import (
 	"context"
-	"errors"
 	"net"
 	"strconv"
 	"sync"
 	"testing"
 	"time"
 
-	libp2ppeer "github.com/libp2p/go-libp2p/core/peer"
 	"github.com/stretchr/testify/require"
 )
 
@@ -168,55 +166,4 @@ func TestServingOneProxyTwiceIsRefused(t *testing.T) {
 
 	require.Equal(t, []Socket{first}, s.Serving())
 	require.True(t, listening(t, first.Port), "and the one that was there is untouched")
-}
-
-// carrying is placement telling this proxy whether it carries a name.
-type carrying struct {
-	mu    sync.Mutex
-	yes   bool
-	err   error
-	asked []string
-}
-
-func (c *carrying) Carrying(_ context.Context, service, resource string, _ libp2ppeer.ID) (bool, error) {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	c.asked = append(c.asked, service+" "+resource)
-	return c.yes, c.err
-}
-
-func (c *carrying) set(yes bool, err error) {
-	c.mu.Lock()
-	c.yes, c.err = yes, err
-	c.mu.Unlock()
-}
-
-// A proxy listens only for what placement has it carry, stops when placement moves
-// it elsewhere, and listens when placement cannot answer.
-func TestAProxyListensForWhatPlacementHasItCarry(t *testing.T) {
-	s, _, _ := sweeping(t, servable(), pgwire())
-	c := &carrying{}
-	s.carrier = c
-
-	require.Equal(t, 0, s.Sweep(t.Context()), "a proxy placement did not choose listens")
-	require.Empty(t, s.Serving())
-	require.NotEmpty(t, c.asked)
-	require.Regexp(t, `^proxy \S+\.tau\.example\.io$`, c.asked[0], "placement was not asked about the name clients use")
-
-	c.set(true, nil)
-	require.Equal(t, 1, s.Sweep(t.Context()))
-	c.set(false, nil)
-	s.Sweep(t.Context())
-	require.Empty(t, s.Serving(), "a listener placement moved elsewhere stayed open")
-
-	c.set(false, errors.New("placement is out"))
-	require.Equal(t, 1, s.Sweep(t.Context()), "a proxy that cannot ask placement stopped listening")
-}
-
-// What placement cannot be asked about is listened for: a deployment the node
-// cannot read.
-func TestAProxyPlacementCannotTellAboutListens(t *testing.T) {
-	s, _, _ := sweeping(t, servable())
-	s.carrier = &carrying{}
-	require.True(t, s.carries(t.Context(), Bind{Project: "gone", Environment: "prod", Name: "x"}))
 }

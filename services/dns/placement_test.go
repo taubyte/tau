@@ -31,6 +31,18 @@ func (a advised) Advise(_ context.Context, service, _ string) ([]placements.Cand
 	return a.by[service], a.err
 }
 
+// Carried is the first node's candidates: placement using one proxy for a name.
+func (a advised) Carried(_ context.Context, service, _ string) ([]placements.Candidate, error) {
+	var out []placements.Candidate
+	for _, c := range a.by[service] {
+		if len(out) > 0 && c.Peer != out[0].Peer {
+			break
+		}
+		out = append(out, c)
+	}
+	return out, a.err
+}
+
 func peerID(t *testing.T) libp2ppeer.ID {
 	t.Helper()
 	p := peertest.Net(t).Mock(t.Context())

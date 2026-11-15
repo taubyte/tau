@@ -18,14 +18,16 @@ import (
 // *services/placement.Client is one.
 type Advisor interface {
 	Advise(ctx context.Context, service, resource string) ([]placements.Candidate, error)
+	Carried(ctx context.Context, service, resource string) ([]placements.Candidate, error)
 }
 
-// served is the nodes accepting connections for name: the proxies holding a socket
-// for it, on placement's advice, or as the stats view reports them when placement
-// cannot be asked.
+// served is the nodes a client is sent to for name: of the proxies holding a socket
+// for it, those placement says to use now (D9, D34), or every one the stats view
+// reports when placement cannot be asked. Any proxy holding it serves a connection
+// that reaches it.
 func (s *Service) served(ctx context.Context, name string) []stats.Node {
 	if s.advice != nil {
-		if cs, err := s.advice.Advise(ctx, proxy.Name, name); err == nil {
+		if cs, err := s.advice.Carried(ctx, proxy.Name, name); err == nil {
 			return nodesOf(cs, name, true)
 		}
 	}
