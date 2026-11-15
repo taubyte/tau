@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/taubyte/tau/instance"
 	"github.com/taubyte/tau/services/builder"
 
 	"github.com/taubyte/tau/services/plm/ingress"
@@ -63,13 +64,17 @@ func TestSignInAndCertificatesReachEveryNodeAndTheirSecretsOnlyTheBundle(t *test
 	assert.NilError(t, err)
 	for _, inst := range first.instances {
 		n := inst.file.Node
-		assert.Equal(t, n.Auth.Admin.Name, "root")
-		assert.Equal(t, n.Auth.SignUp, auth.SignUpOpen)
-		assert.DeepEqual(t, n.Auth.Redirects, []string{"https://console.test.com/callback"})
-		assert.DeepEqual(t, n.Auth.Forges, []auth.ForgeApp{{Host: "github.com", ClientID: "gh-id"}})
-		assert.DeepEqual(t, n.Auth.OIDC, []auth.OIDCProvider{{Name: "corp", Issuer: "https://id.test.com", ClientID: "corp-id", Scopes: []string{"email"}}})
+		signIn, err := instance.SectionAs[auth.Config](n, "auth")
+		assert.NilError(t, err)
+		assert.Equal(t, signIn.Admin.Name, "root")
+		assert.Equal(t, signIn.SignUp, auth.SignUpOpen)
+		assert.DeepEqual(t, signIn.Redirects, []string{"https://console.test.com/callback"})
+		assert.DeepEqual(t, signIn.Forges, []auth.ForgeApp{{Host: "github.com", ClientID: "gh-id"}})
+		assert.DeepEqual(t, signIn.OIDC, []auth.OIDCProvider{{Name: "corp", Issuer: "https://id.test.com", ClientID: "corp-id", Scopes: []string{"email"}}})
 		assert.DeepEqual(t, n.Forges, []drivers.Forge{{Host: "github.com", Driver: "github"}, {Host: "git.test.com", Driver: "gitea"}})
-		acme := n.CM.Certificate.ACME
+		certs, err := instance.SectionAs[cm.Config](n, "cm")
+		assert.NilError(t, err)
+		acme := certs.Certificate.ACME
 		assert.Assert(t, acme.Enabled)
 		assert.Equal(t, acme.Directory, "https://ca.test.com/dir")
 		assert.Equal(t, acme.Email, "ops@test.com")
@@ -226,7 +231,9 @@ func TestNoSignInOrCertificatesHandsOnlyTheGenesisKey(t *testing.T) {
 	assert.NilError(t, yaml.Unmarshal(raw, &handed))
 	assert.Assert(t, handed.Key != "")
 	assert.Equal(t, len(handed.Secrets), 0)
-	assert.Assert(t, !nodes.instances[0].file.Node.CM.Certificate.ACME.Enabled)
+	certs, err := instance.SectionAs[cm.Config](nodes.instances[0].file.Node, "cm")
+	assert.NilError(t, err)
+	assert.Assert(t, !certs.Certificate.ACME.Enabled)
 	assert.Assert(t, nodes.instances[0].file.Node.Forges == nil)
 }
 

@@ -280,9 +280,8 @@ func create(u *Cloud, m *mesh.Mesh, p peer.Node, cfg Config, index int, first ge
 		Container: containers.Declared{Backend: cfg.Container},
 		Region:    cfg.Region,
 	}
-	nodeConfig.Sections = map[string]any{}
 	// A cloud is one developer's cloud, so sign-up is open.
-	nodeConfig.Auth.SignUp = auth.SignUpOpen
+	nodeConfig.Sections = map[string]any{"auth": auth.Config{SignUp: auth.SignUpOpen}}
 	// A development cloud serves declared zones unproven, takes a developer's build,
 	// and clones from its mirror.
 	nodeConfig.Sections["plm"] = ingress.Config{Uploads: uploads}

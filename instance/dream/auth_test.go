@@ -37,8 +37,10 @@ func TestSignInAcrossAFleet(t *testing.T) {
 		Genesis:  map[string]map[string]string{auth.Descriptor.Name: {auth.AdminSecret: hash}},
 		Configure: func(_ int, c *instance.Config) {
 			c.Forges = []drivers.Forge{{Host: f.Host(), Driver: drivers.GitHub, CA: f.CA()}}
-			c.Auth.Admin = auth.Admin{Name: "root"}
-			c.Auth.SignUp = auth.SignUpInvite
+			a, err := instance.SectionAs[auth.Config](*c, "auth")
+			require.NoError(t, err)
+			a.Admin, a.SignUp = auth.Admin{Name: "root"}, auth.SignUpInvite
+			c.SetSection("auth", a)
 		},
 	})
 	require.NoError(t, err)
@@ -146,7 +148,10 @@ func TestTheAdminIsRefusedWhenGenesisYamlGaveItNoPassword(t *testing.T) {
 		Copies:   2,
 		Services: []string{"stats", "keyring", "auth"},
 		Configure: func(_ int, c *instance.Config) {
-			c.Auth.Admin = auth.Admin{Name: "root"}
+			a, err := instance.SectionAs[auth.Config](*c, "auth")
+			require.NoError(t, err)
+			a.Admin = auth.Admin{Name: "root"}
+			c.SetSection("auth", a)
 		},
 	})
 	require.NoError(t, err)
@@ -184,10 +189,15 @@ func TestAuthsDoorIsReachedOverHTTP(t *testing.T) {
 	hash, err := auth.HashAdminPassword("correct horse battery")
 	require.NoError(t, err)
 	u, err := nodeDream.Start(t.Context(), t.Name(), nodeDream.Config{
-		Copies:    2,
-		Services:  []string{"stats", "keyring", "auth"},
-		Genesis:   map[string]map[string]string{auth.Descriptor.Name: {auth.AdminSecret: hash}},
-		Configure: func(_ int, c *instance.Config) { c.Auth.Admin = auth.Admin{Name: "root"} },
+		Copies:   2,
+		Services: []string{"stats", "keyring", "auth"},
+		Genesis:  map[string]map[string]string{auth.Descriptor.Name: {auth.AdminSecret: hash}},
+		Configure: func(_ int, c *instance.Config) {
+			a, err := instance.SectionAs[auth.Config](*c, "auth")
+			require.NoError(t, err)
+			a.Admin = auth.Admin{Name: "root"}
+			c.SetSection("auth", a)
+		},
 	})
 	require.NoError(t, err)
 	defer u.Close()

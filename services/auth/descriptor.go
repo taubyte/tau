@@ -16,4 +16,6 @@ var Descriptor = service.Descriptor{
 	Name:     "auth",
 	Protocol: Protocol,
 	Public:   true,
+	// Its section is the cloud's: who may sign in is the same on every node.
+	CloudWide: true,
 }

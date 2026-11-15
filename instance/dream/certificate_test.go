@@ -61,7 +61,7 @@ func TestEveryNodeEndsOnOneIssuanceOfAServiceName(t *testing.T) {
 		Copies: 3,
 		Configure: func(index int, c *instance.Config) {
 			c.CloudFqdn = cloud
-			c.CM = cfg
+			c.SetSection("cm", cfg)
 			switch index {
 			case 0, 1:
 				c.Services = append(nodeDream.Running(nodeDream.Shipped{}), "cm")

@@ -85,7 +85,7 @@ func TestAHalfStartedNodeClosesWhatItMade(t *testing.T) {
 	// A cloud issuing certificates with no zone: the gateway fails at its start,
 	// after the worker has opened a database.
 	acme := cm.Config{Certificate: cm.CertificateConfig{ACME: certificate.ACME{Enabled: true}}}
-	n, _, factory := makeNode(t, mn, Config{Services: []string{"worker", "gateway"}, CM: acme})
+	n, _, factory := makeNode(t, mn, Config{Services: []string{"worker", "gateway"}, Sections: map[string]any{"cm": acme}})
 	require.ErrorIs(t, n.Start(t.Context()), cm.ErrNoZone)
 
 	opened, _ := factory.counts()

@@ -66,7 +66,7 @@ func TestACustomDomainDeploysOnlyOnceProven(t *testing.T) {
 		Services: []string{"stats", "keyring", "cm"},
 		Configure: func(_ int, c *instance.Config) {
 			c.CloudFqdn = "tau.dream.test"
-			c.CM.Resolver = zone.Addr
+			c.SetSection("cm", cm.Config{Resolver: zone.Addr})
 		},
 	})
 	require.NoError(t, err)

@@ -258,7 +258,7 @@ func (d *sporedrive) nodesFor(hostName string) (*hostNodes, error) {
 				// ADDED SERVICES' CONFIGURATION IS COPIED, NEVER READ. Each
 				// service decodes its own entry; a node built without one
 				// refuses the entry by name.
-				Sections: sections,
+				Sections: cloudSections(sections, cloudServices),
 				// The tenancy is cloud-wide: every node carries it, and the
 				// ones that register, link or build a repository apply it.
 				Tenancy: served.Namespaces(),
@@ -266,8 +266,6 @@ func (d *sporedrive) nodesFor(hostName string) (*hostNodes, error) {
 				// gateway serves and a cm certifies them.
 				CloudFqdn: p.Cloud().Domain().Generated(),
 				Forges:    cloudServices.forges,
-				Auth:      cloudServices.auth,
-				CM:        cloudServices.cm,
 			},
 			Listen:      []string{fmt.Sprintf("/ip4/0.0.0.0/tcp/%d", port)},
 			Announce:    announce,
@@ -386,5 +384,15 @@ func consoleOrigins(redirects []string) []string {
 			}
 		}
 	}
+	return out
+}
+
+// cloudSections is a node's sections with the cloud's own beside them: auth's and
+// cm's, which every node carries since every service on it reads them.
+func cloudSections(sections map[string]any, cloud *cloudServices) map[string]any {
+	out := make(map[string]any, len(sections)+2)
+	maps.Copy(out, sections)
+	out["auth"] = cloud.auth
+	out["cm"] = cloud.cm
 	return out
 }

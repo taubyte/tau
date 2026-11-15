@@ -143,8 +143,7 @@ func issuing(t *testing.T, ca *pebble, cloud, root string, cfg cm.CertificateCon
 		Node: instance.Config{
 			Services:  []string{"manifests", "stats", "gateway", "dns", "keyring", "cm"},
 			CloudFqdn: cloud,
-			CM:        cm.Config{Certificate: cfg},
-			Sections:  map[string]any{"dns": dnsService.Config{Listen: "127.0.0.1:0"}},
+			Sections:  map[string]any{"cm": cm.Config{Certificate: cfg}, "dns": dnsService.Config{Listen: "127.0.0.1:0"}},
 		},
 		Root:       root,
 		PrivateKey: base64.StdEncoding.EncodeToString(minted),

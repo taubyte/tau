@@ -95,6 +95,17 @@ func (s handed) running() []string {
 	return out
 }
 
+// cloudWide is the names of the services whose section every service reads.
+func (s handed) cloudWide() []string {
+	var out []string
+	for _, svc := range s {
+		if svc.Descriptor().CloudWide {
+			out = append(out, svc.Descriptor().Name)
+		}
+	}
+	return out
+}
+
 // needs is what the service named needs run beside it, and what those need, in order.
 func (s handed) needs(name string) []string {
 	want := map[string]bool{}

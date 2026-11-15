@@ -23,6 +23,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/taubyte/tau/services/builder"
+	"github.com/taubyte/tau/services/cm"
 	"github.com/taubyte/tau/services/cm/cmtest"
 
 	"github.com/taubyte/tau/pkg/containers"
@@ -168,7 +169,7 @@ func cloud(t *testing.T, f *fake.Served, configure func(*instance.Config)) (at, 
 		Configure: func(index int, c *instance.Config) {
 			c.CloudFqdn = e2eCloud
 			c.Forges = []drivers.Forge{{Host: f.Host(), Driver: drivers.GitHub, HostKeys: []string{f.HostKey()}, CA: f.CA()}}
-			c.Auth.Admin = auth.Admin{Name: "root"}
+			c.SetSection("auth", admin(t, *c))
 			if configure != nil {
 				configure(c)
 			}
@@ -785,7 +786,7 @@ func TestTheDomainCorpusBuildsBothWays(t *testing.T) {
 		built.Domains.Trusted = false
 		c.Sections["builder"] = built
 		c.Services = append(dream.Running(dream.Shipped{}), "cm")
-		c.CM.Resolver = dns.Addr
+		c.SetSection("cm", cm.Config{Resolver: dns.Addr})
 	})
 
 	claim := func(t *testing.T, work, fqdn string) api.DomainClaim {

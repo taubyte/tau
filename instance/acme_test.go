@@ -17,12 +17,12 @@ func TestACloudIssuingCertificatesNeedsItsZoneAndAWorkableConfig(t *testing.T) {
 	on := cm.Config{Certificate: cm.CertificateConfig{ACME: certificate.ACME{Enabled: true}}}
 
 	// A GATEWAY with no zone cannot say what it issues, and cm keeps nothing for it.
-	edge, _, _ := makeNode(t, mn, Config{Services: []string{"manifests", "stats", "gateway"}, CM: on})
+	edge, _, _ := makeNode(t, mn, Config{Services: []string{"manifests", "stats", "gateway"}, Sections: map[string]any{"cm": on}})
 	require.ErrorIs(t, edge.Start(t.Context()), cm.ErrNoZone)
-	keeper, _, _ := makeNode(t, mn, Config{Services: []string{"stats", "keyring", "cm"}, CM: on})
+	keeper, _, _ := makeNode(t, mn, Config{Services: []string{"stats", "keyring", "cm"}, Sections: map[string]any{"cm": on}})
 	require.ErrorIs(t, keeper.Start(t.Context()), cm.ErrNoZone)
 
-	cfg := Config{Services: []string{"manifests", "stats", "keyring", "gateway", "dns", "cm"}, CM: on, CloudFqdn: "tau.example.io"}
+	cfg := Config{Services: []string{"manifests", "stats", "keyring", "gateway", "dns", "cm"}, Sections: map[string]any{"cm": on}, CloudFqdn: "tau.example.io"}
 	n, _, _ := makeNode(t, mn, cfg)
 	require.NoError(t, n.Start(t.Context()))
 	secure, err := n.ServiceTLS()
@@ -30,7 +30,8 @@ func TestACloudIssuingCertificatesNeedsItsZoneAndAWorkableConfig(t *testing.T) {
 	require.NotNil(t, secure, "a listener beside its services takes the cloud's certificates")
 	require.NotNil(t, cm.On(&added{node: n}).Store(), "a cm node hosts the store")
 
-	cfg.CM.Certificate.ACME.EAB.KeyID = "half"
+	on.Certificate.ACME.EAB.KeyID = "half"
+	cfg.SetSection("cm", on)
 	half, _, _ := makeNode(t, mn, cfg)
 	require.ErrorContains(t, half.Start(t.Context()), "external account binding")
 }
@@ -51,7 +52,7 @@ func TestTheNodeAnswersAServicesNameWithTheCloudsCertificate(t *testing.T) {
 		Services:  []string{"stats", "plm"},
 		Cloud:     "example.com",
 		CloudFqdn: "tau.example.io",
-		CM:        cm.Config{Certificate: cm.CertificateConfig{ACME: certificate.ACME{Enabled: true}}},
+		Sections:  map[string]any{"cm": cm.Config{Certificate: cm.CertificateConfig{ACME: certificate.ACME{Enabled: true}}}},
 	})
 	require.NoError(t, n.Start(t.Context()))
 	secure := n.TLSConfig()

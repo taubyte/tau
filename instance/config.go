@@ -11,8 +11,6 @@ import (
 	"github.com/taubyte/tau/pkg/forge/drivers"
 	"github.com/taubyte/tau/pkg/raft"
 	"github.com/taubyte/tau/pkg/tenancy"
-	auth "github.com/taubyte/tau/services/auth"
-	"github.com/taubyte/tau/services/cm"
 	"gopkg.in/yaml.v3"
 )
 
@@ -59,15 +57,6 @@ type Config struct {
 	// for.
 	Container containers.Declared
 
-	// CM is what the cloud keeps once for every region: today its
-	// certificates — the ACME CA, the challenge type and whether the zone's
-	// wildcard is issued. Every node of a cloud that issues carries it,
-	// because every node orders and serves its own certificates. See services/cm.
-	CM cm.Config
-	// Auth names the built-in admin, who may sign up, the console callbacks
-	// the forges people sign in through and the OIDC providers.
-	Auth auth.Config
-
 	// Raft is how this node's consensus groups time out: every group a service here
 	// opens. Zero is raft's defaults.
 	Raft raft.Timing `yaml:"raft,omitempty"`
@@ -77,9 +66,14 @@ type Config struct {
 
 	// Sections is each service's own configuration, under its name, at the top
 	// level of the file beside the instance's own keys. Nothing here reads it: the
-	// service decodes its own with Host.Config. A section naming no service is
-	// refused, for the reason a misspelled service name is.
+	// service decodes its own with Host.Config, and every service the sections of
+	// those whose descriptor says CloudWide. A section naming no service is refused,
+	// for the reason a misspelled service name is.
 	Sections map[string]any `yaml:",inline"`
+
+	// shared is the sections every service reads beside its own, named by
+	// withDefaults from what the node was handed.
+	shared []string
 }
 
 // Clients is one set of settings for every client on the node.
@@ -138,6 +132,7 @@ func (c Config) withDefaults(ships handed) (Config, error) {
 			return Config{}, fmt.Errorf("node: there is configuration for %q, which is not a service this node can run; it runs %v", name, known)
 		}
 	}
+	c.shared = ships.cloudWide()
 	return c, nil
 }
 
@@ -150,21 +145,30 @@ type cloudWide struct {
 	Tenancy   []string            `yaml:"tenancy,omitempty"`
 	Forges    []drivers.Forge     `yaml:"forges,omitempty"`
 	Container containers.Declared `yaml:"container,omitempty"`
-	CM        cm.Config           `yaml:"cm,omitempty"`
-	Auth      auth.Config         `yaml:"auth,omitempty"`
 }
 
-// Section decodes, into into, the cloud-wide keys a service declares and then the
-// named service's own section, by yaml. What neither names is left as into held it,
+// Section decodes, into into, the cloud-wide keys a service declares, the sections
+// of every service whose descriptor says CloudWide under their names, and then the
+// named service's own section, by yaml. What none names is left as into held it,
 // so that is the default.
 //
 // A ROUND TRIP AND NOT A CAST. From a file a section is whatever yaml decoded it
 // to; from Go it may be the service's own struct. Either way the service gets what
 // its yaml tags say, exactly as an operator wrote it.
 func (c Config) Section(name string, into any) error {
-	shared := cloudWide{CloudFqdn: c.CloudFqdn, Tenancy: c.Tenancy, Forges: c.Forges, Container: c.Container, CM: c.CM, Auth: c.Auth}
-	if err := roundTrip(shared, into); err != nil {
+	if err := roundTrip(cloudWide{CloudFqdn: c.CloudFqdn, Tenancy: c.Tenancy, Forges: c.Forges, Container: c.Container}, into); err != nil {
 		return fmt.Errorf("node: %s: config: %w", name, err)
+	}
+	shared := map[string]any{}
+	for _, wide := range c.shared {
+		if section, ok := c.Sections[wide]; ok {
+			shared[wide] = section
+		}
+	}
+	if len(shared) > 0 {
+		if err := roundTrip(shared, into); err != nil {
+			return fmt.Errorf("node: %s: config: %w", name, err)
+		}
 	}
 	section, ok := c.Sections[name]
 	if !ok {
@@ -174,6 +178,28 @@ func (c Config) Section(name string, into any) error {
 		return fmt.Errorf("node: %s: config: %w", name, err)
 	}
 	return nil
+}
+
+// SectionAs is c's section for name as a T, the zero T when it has none: what a
+// composer reads, edits, and sets back with SetSection.
+func SectionAs[T any](c Config, name string) (T, error) {
+	var out T
+	section, ok := c.Sections[name]
+	if !ok {
+		return out, nil
+	}
+	if err := roundTrip(section, &out); err != nil {
+		return out, fmt.Errorf("node: %s: config: %w", name, err)
+	}
+	return out, nil
+}
+
+// SetSection sets name's section to v.
+func (c *Config) SetSection(name string, v any) {
+	if c.Sections == nil {
+		c.Sections = map[string]any{}
+	}
+	c.Sections[name] = v
 }
 
 func roundTrip(from, into any) error {

@@ -143,7 +143,7 @@ func fleet(t *testing.T, f *fake.Served, opts ...instance.Option) (front at, oth
 		Configure: func(index int, c *instance.Config) {
 			c.CloudFqdn = e2eCloud
 			c.Forges = []drivers.Forge{{Host: f.Host(), Driver: drivers.GitHub, HostKeys: []string{f.HostKey()}, CA: f.CA()}}
-			c.Auth.Admin = auth.Admin{Name: "root"}
+			c.SetSection("auth", admin(t, *c))
 			if index > 0 {
 				c.Services = []string{"stats", "plm"}
 			}
@@ -432,4 +432,13 @@ func deployKeyPair(t *testing.T) (private, public string) {
 	sshPub, err := ssh.NewPublicKey(pub)
 	require.NoError(t, err)
 	return string(pem.EncodeToMemory(block)), strings.TrimSpace(string(ssh.MarshalAuthorizedKey(sshPub)))
+}
+
+// admin is c's auth section with root its admin.
+func admin(t *testing.T, c instance.Config) auth.Config {
+	t.Helper()
+	a, err := instance.SectionAs[auth.Config](c, "auth")
+	require.NoError(t, err)
+	a.Admin = auth.Admin{Name: "root"}
+	return a
 }

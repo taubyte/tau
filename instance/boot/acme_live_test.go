@@ -251,7 +251,7 @@ func liveNode(t *testing.T, ca *livePebble, cfg cm.CertificateConfig, addr strin
 		Node: instance.Config{
 			Cloud:     liveParent,
 			CloudFqdn: liveCloud,
-			CM:        cm.Config{Certificate: cfg},
+			Sections:  map[string]any{"cm": cm.Config{Certificate: cfg}},
 		},
 		Root:       t.TempDir(),
 		PrivateKey: base64.StdEncoding.EncodeToString(minted),
