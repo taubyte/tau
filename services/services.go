@@ -18,7 +18,6 @@ import (
 	"github.com/taubyte/tau/services/primitives"
 	"github.com/taubyte/tau/services/proxy"
 	"github.com/taubyte/tau/services/register"
-	"github.com/taubyte/tau/services/secrets"
 	statsService "github.com/taubyte/tau/services/stats"
 	"github.com/taubyte/tau/services/storage"
 	"github.com/taubyte/tau/services/vault"
@@ -45,11 +44,12 @@ type shipped struct {
 // service reaches beside it when it starts comes before it.
 func catalog() []shipped {
 	return []shipped{
+		// The keyring first: the cloud's own services seal their keys under it, and
+		// keep what a node's genesis.yaml gives them as they start.
+		{name: keyring.Descriptor.Name, new: func() service.Service { return keyring.New() }},
 		{name: cm.Name, new: func() service.Service { return cm.New() }},
 		{name: statsService.Descriptor.Name, new: func() service.Service { return statsService.New() }},
 		{name: register.Descriptor.Name, new: func() service.Service { return register.New() }},
-		{name: secrets.Descriptor.Name, new: func() service.Service { return secrets.New() }},
-		{name: keyring.Descriptor.Name, new: func() service.Service { return keyring.New() }},
 		{name: vault.Descriptor.Name, new: func() service.Service { return vault.New() }},
 		{name: auth.Descriptor.Name, new: func() service.Service { return auth.New() }, public: true},
 		{name: primitives.Descriptor.Name, new: func() service.Service { return primitives.New() }, needs: []string{cm.Name}},

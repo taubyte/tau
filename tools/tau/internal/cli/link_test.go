@@ -14,7 +14,6 @@ import (
 	"github.com/taubyte/tau/pkg/forge"
 	"github.com/taubyte/tau/pkg/forge/fake"
 	"github.com/taubyte/tau/pkg/git/repokey"
-	"github.com/taubyte/tau/pkg/linkcreds"
 	"github.com/taubyte/tau/tools/tau/internal/config"
 	"github.com/taubyte/tau/tools/tau/internal/project"
 )
@@ -95,18 +94,17 @@ func TestLinkInstallsEverythingFromTheClient(t *testing.T) {
 	require.Contains(t, out, "installed a webhook and a read-only deploy key on "+code.String())
 	require.Contains(t, out, "pending until the cloud proves the link")
 
-	names := x.f.secrets[id+"/"+linkcreds.Environment]
-	require.Len(t, names, 4)
+	require.Len(t, x.f.linksOf(id), 2)
 	for _, k := range []repokey.Key{cfg, code} {
-		require.Len(t, names[linkcreds.HookSecret(k.String())], forge.SecretSize)
-		require.Contains(t, string(names[linkcreds.DeployKey(k.String())]), "OPENSSH PRIVATE KEY")
+		require.Len(t, x.f.link(id, k).GetHookSecret(), forge.SecretSize)
+		require.Contains(t, x.f.link(id, k).GetDeployKey(), "OPENSSH PRIVATE KEY")
 		hooks, keys := hooksOn(t, x, f, k)
 		require.Len(t, hooks, 1)
 		require.Equal(t, hookOf(id), hooks[0].Callback, "aimed at the cloud's own name for its plm service")
 		require.Len(t, keys, 1)
 		require.Equal(t, titleOf(id), keys[0].Title, "named for the cloud and the project")
 	}
-	require.NotEqual(t, names[linkcreds.HookSecret(cfg.String())], names[linkcreds.HookSecret(code.String())], "one secret per repository")
+	require.NotEqual(t, x.f.link(id, cfg).GetHookSecret(), x.f.link(id, code).GetHookSecret(), "one secret per repository")
 	require.True(t, f.LastDeployKeyReadOnly())
 
 	for _, c := range x.f.calls {
@@ -165,7 +163,7 @@ func TestARelinkIsRefusedBeforeTheForge(t *testing.T) {
 	cfg := f.Keys().Admin
 	x.ok("link", "--dir", x.dir, cfg.String())
 	hooks, keys := hooksOn(t, x, f, cfg)
-	secret := x.f.secrets[id+"/"+linkcreds.Environment][linkcreds.HookSecret(cfg.String())]
+	secret := x.f.link(id, cfg).GetHookSecret()
 
 	r := x.run("link", "--dir", x.dir, cfg.String())
 	require.NotZero(t, r.code)
@@ -173,7 +171,7 @@ func TestARelinkIsRefusedBeforeTheForge(t *testing.T) {
 	again, againKeys := hooksOn(t, x, f, cfg)
 	require.Equal(t, hooks, again)
 	require.Equal(t, keys, againKeys)
-	require.Equal(t, secret, x.f.secrets[id+"/"+linkcreds.Environment][linkcreds.HookSecret(cfg.String())])
+	require.Equal(t, secret, x.f.link(id, cfg).GetHookSecret())
 }
 
 func TestLinkManualPrintsWhatToInstall(t *testing.T) {
@@ -194,7 +192,7 @@ func TestLinkManualPrintsWhatToInstall(t *testing.T) {
 	require.Len(t, out.Install, 1)
 	require.Equal(t, hookOf(id), out.Install[0].Webhook)
 	require.True(t, strings.HasPrefix(out.Install[0].DeployKey, "ssh-ed25519 "))
-	wire, err := forge.SchemeHubSHA256.Wire(forge.SecretFrom(x.f.secrets[id+"/"+linkcreds.Environment][linkcreds.HookSecret(cfg.String())]))
+	wire, err := forge.SchemeHubSHA256.Wire(forge.SecretFrom(x.f.link(id, cfg).GetHookSecret()))
 	require.NoError(t, err)
 	require.Equal(t, wire, out.Install[0].Secret)
 	require.Empty(t, f.LastHookWire(), "--manual sends nothing to the forge")
@@ -314,15 +312,13 @@ func TestUnlinkRemovesTheLinkAndWhatItInstalled(t *testing.T) {
 	hooks, keys := hooksOn(t, x, f, code)
 	require.Empty(t, hooks)
 	require.Empty(t, keys)
-	names := x.f.secrets[id+"/"+linkcreds.Environment]
-	require.NotContains(t, names, linkcreds.HookSecret(code.String()))
-	require.NotContains(t, names, linkcreds.DeployKey(code.String()))
+	require.Nil(t, x.f.link(id, code), "an unlinked repository's credentials are kept")
 	l, err := config.ReadLink(x.dir)
 	require.NoError(t, err)
 	require.Equal(t, []string{cfg.String()}, l.Repositories)
 
 	x.ok("unlink", "--dir", x.dir, cfg.String())
-	require.Empty(t, x.f.secrets[id+"/"+linkcreds.Environment])
+	require.Empty(t, x.f.linksOf(id))
 	l, err = config.ReadLink(x.dir)
 	require.NoError(t, err)
 	require.Empty(t, l.Repositories)
@@ -356,7 +352,7 @@ func TestLinkStopsWhereItFails(t *testing.T) {
 	x, f, _ := linkTester(t)
 	x.f.failSecrets = true
 	r := x.run("link", "--dir", x.dir, f.Keys().Admin.String())
-	require.Contains(t, r.stderr, "the vault is down")
+	require.Contains(t, r.stderr, "auth's credentials are not kept")
 	require.Empty(t, f.LastHookWire())
 }
 

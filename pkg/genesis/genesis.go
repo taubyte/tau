@@ -71,12 +71,17 @@ func Read(path string) (*File, error) {
 	return f, nil
 }
 
+// Encode is f as genesis.yaml holds it.
+func (f File) Encode() ([]byte, error) {
+	if f.Key == "" {
+		return nil, ErrNoKey
+	}
+	return yaml.Marshal(f)
+}
+
 // Write puts f at path, readable by its owner only.
 func (f File) Write(path string) error {
-	if f.Key == "" {
-		return ErrNoKey
-	}
-	data, err := yaml.Marshal(f)
+	data, err := f.Encode()
 	if err != nil {
 		return err
 	}

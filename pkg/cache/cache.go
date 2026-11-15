@@ -23,8 +23,8 @@ import (
 	"github.com/taubyte/tau/pkg/storekey"
 )
 
-// Store is where entries live: the same four-method door services/secrets keeps
-// over a kvdb.
+// Store is where entries live: a four-method door over a kvdb, as pkg/database's
+// engines keep.
 type Store interface {
 	Get(ctx context.Context, key string) ([]byte, bool, error)
 	Put(ctx context.Context, key string, value []byte) error

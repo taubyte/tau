@@ -14,10 +14,10 @@ import (
 	"sync"
 	"time"
 
+	"github.com/taubyte/tau/pkg/genesis"
 	host "github.com/taubyte/tau/pkg/mycelium/host"
 	"github.com/taubyte/tau/tools/spore-drive/course"
 	preader "github.com/taubyte/tau/tools/spore-drive/drive/progress"
-	"google.golang.org/protobuf/proto"
 	"gopkg.in/ini.v1"
 	"gopkg.in/yaml.v3"
 )
@@ -61,9 +61,9 @@ func (d *sporedrive) Displace(ctx context.Context, course course.Course) <-chan 
 
 	hyphae := course.Hyphae()
 
-	// THE CLOUD'S SECRETS ARE SEALED ONCE PER DEPLOY, not once per host: every
-	// host is handed the same bundle, so each writes the same version.
-	seal := sync.OnceValues(d.sealSecrets)
+	// THE CLOUD'S GENESIS.YAML IS MADE ONCE PER DEPLOY, not once per host: every
+	// node is handed the same file.
+	first := sync.OnceValues(d.genesisFile)
 
 	pCh := make(chan Progress, hyphae.Size()*1024)
 
@@ -79,7 +79,7 @@ func (d *sporedrive) Displace(ctx context.Context, course course.Course) <-chan 
 		defer close(pCh)
 
 		for _, hypha := range hyphae {
-			errCh := hypha.Subnet.Run(dCtx, uint16(hypha.Concurrency), d.displaceHandler(hypha, pCh, seal))
+			errCh := hypha.Subnet.Run(dCtx, uint16(hypha.Concurrency), d.displaceHandler(hypha, pCh, first))
 			err := <-errCh
 			if err != nil {
 				dCtxC()
@@ -231,18 +231,21 @@ func (d *sporedrive) uploadConfig(h remoteHost, inst unit) error {
 	return e.Close()
 }
 
-// sealSecrets is the bundle every host running the secrets service is
-// initialized with, marshaled for its stdin: the cloud's keys at least.
-func (d *sporedrive) sealSecrets() ([]byte, error) {
+// genesisFile is the genesis.yaml every node is handed: the genesis key, and what the
+// cloud's own services need before they make their own keys.
+func (d *sporedrive) genesisFile() ([]byte, error) {
 	services, err := servicesOf(d.parser)
 	if err != nil {
 		return nil, err
 	}
-	bundle, err := services.bundle(d.now())
-	if err != nil {
-		return nil, err
-	}
-	return proto.Marshal(bundle)
+	return services.genesis.Encode()
+}
+
+// booted is whether a node has booted: its root is there. One that never ran has
+// none, nor one whose v1 data was just moved aside.
+func (d *sporedrive) booted(ctx context.Context, h remoteHost, inst unit) bool {
+	_, err := h.Sudo(ctx, "test", "-d", d.storageOf(inst.name))
+	return err == nil
 }
 
 func (d *sporedrive) path(parts ...string) string {
@@ -276,12 +279,17 @@ func (d *sporedrive) moveAsideV1(ctx context.Context, h remoteHost, instance str
 	return nil
 }
 
-// initSecrets streams the bundle to the node's `tau init`, on stdin, while it
-// is stopped.
-func (d *sporedrive) initSecrets(ctx context.Context, h remoteHost, inst unit, bundle []byte) error {
-	out, err := h.SudoInput(ctx, bundle, d.binary(), "init", "--config", d.configOf(inst.name), "--root", d.storageOf(inst.name), "-")
+// handGenesis puts genesis.yaml in the root of a node that has not booted yet,
+// readable by root alone, for its first boot to take. It goes on stdin, so it never
+// passes through another file or the process list. A node that has booted keeps
+// what its first boot took, and is handed nothing.
+func (d *sporedrive) handGenesis(ctx context.Context, h remoteHost, inst unit, file []byte) error {
+	if d.booted(ctx, h, inst) {
+		return nil
+	}
+	out, err := h.SudoInput(ctx, file, "install", "-D", "-m", "0600", "/dev/stdin", path.Join(d.storageOf(inst.name), genesis.Name))
 	if err != nil {
-		return fmt.Errorf("initializing tau@%s's secrets: %w: %s", inst.name, err, out)
+		return fmt.Errorf("handing tau@%s its genesis.yaml: %w: %s", inst.name, err, out)
 	}
 	return nil
 }
@@ -378,7 +386,7 @@ func defaultPortsToOpen() map[int]struct{} {
 	}
 }
 
-func (d *sporedrive) displaceHandler(hypha *course.Hypha, progressCh chan<- Progress, seal func() ([]byte, error)) func(context.Context, host.Host) error {
+func (d *sporedrive) displaceHandler(hypha *course.Hypha, progressCh chan<- Progress, first func() ([]byte, error)) func(context.Context, host.Host) error {
 	return func(ctx context.Context, h host.Host) error {
 		updatingTau := (d.tauBinary != nil)
 
@@ -568,15 +576,13 @@ func (d *sporedrive) displaceHandler(hypha *course.Hypha, progressCh chan<- Prog
 		}
 		pushProgress("setup tau", 40)
 
-		bundle, err := seal()
+		file, err := first()
 		if err != nil {
-			return pushError("setup tau", fmt.Errorf("failed to seal the cloud's secrets: %w", err))
+			return pushError("setup tau", fmt.Errorf("failed to make the cloud's genesis.yaml: %w", err))
 		}
 		for _, inst := range nodes.instances {
-			if inst.keepsSecrets() && bundle != nil {
-				if err := d.initSecrets(ctx, r, inst, bundle); err != nil {
-					return pushError("setup tau", err)
-				}
+			if err := d.handGenesis(ctx, r, inst, file); err != nil {
+				return pushError("setup tau", err)
 			}
 		}
 		pushProgress("setup tau", 50)

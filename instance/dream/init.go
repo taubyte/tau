@@ -9,10 +9,8 @@ import (
 	"context"
 	"fmt"
 	"io"
-	"maps"
 	"os"
 	"path/filepath"
-	"slices"
 	"sync"
 	"time"
 
@@ -24,19 +22,15 @@ import (
 
 	auth "github.com/taubyte/tau/services/auth"
 
-	secretsv2 "github.com/taubyte/tau/pkg/proto/gen/tau/secrets/v2"
-	"github.com/taubyte/tau/services/cm"
 	cmmock "github.com/taubyte/tau/services/cm/mock"
 	"github.com/taubyte/tau/services/cm/settings"
 	"github.com/taubyte/tau/services/dns"
 	"github.com/taubyte/tau/services/keyring"
-	"github.com/taubyte/tau/services/secrets"
 
 	"github.com/taubyte/tau/instance"
 	"github.com/taubyte/tau/p2p/mesh"
 	"github.com/taubyte/tau/p2p/peer"
 	"github.com/taubyte/tau/p2p/sectls"
-	"github.com/taubyte/tau/pkg/certificate/acme"
 	"github.com/taubyte/tau/pkg/genesis"
 	"github.com/taubyte/tau/pkg/raft"
 )
@@ -134,11 +128,10 @@ type Config struct {
 	// refuses to run both).
 	Configure func(index int, c *instance.Config)
 
-	// Secrets are cloud secrets every node that keeps secrets is initialized
-	// with, after the cloud's own keys and ACME account, as `taud init -` writes
-	// a sealed bundle (see secrets.Sealed); one of the same name replaces the
-	// cloud's.
-	Secrets []*secretsv2.InitSecret
+	// Genesis is what each of the cloud's own services finds in the genesis.yaml
+	// every node's first boot takes, by service and then by name: an admin's
+	// password hash for auth, a domain key an operator brings for cm.
+	Genesis map[string]map[string]string
 
 	// Listen is where the cloud answers DreamService (rpc.go), "127.0.0.1:0"
 	// for a port of the kernel's choosing. Empty answers it nowhere.
@@ -189,34 +182,16 @@ func Start(ctx context.Context, name string, cfg Config) (*Cloud, error) {
 		return nil, err
 	}
 
-	// THE CLOUD'S OWN KEYS (D107) and one ACME account per cloud, minted and
-	// sealed once and written by every secrets-keeping node before it starts, as
-	// `taud init` does.
-	keys, err := cloudKeys(time.Now())
-	if err != nil {
-		m.Close()
-		return nil, err
-	}
-	_, minted, err := acme.MintKey()
-	if err != nil {
-		m.Close()
-		return nil, err
-	}
-	sealed, err := secrets.Sealed(secrets.Ref{Scope: secrets.Cloud(cm.VaultService), Name: cm.AccountSecret}, minted, time.Now())
-	if err != nil {
-		m.Close()
-		return nil, err
-	}
-	account := []*secretsv2.InitSecret{sealed}
-
-	// THE CLOUD'S GENESIS KEY, one per cloud, as spore-drive makes one: every node
-	// finds it in a genesis.yaml on its first boot, its keyring keeps it, and the
-	// file goes.
+	// THE CLOUD'S GENESIS.YAML, one per cloud, as spore-drive makes one: every node
+	// finds it on its first boot, its keyring keeps the genesis key, its services
+	// what the file carries for them, and the file goes. The cloud's own services
+	// mint their keys themselves.
 	genesisKey, err := keyring.GenerateGenesis()
 	if err != nil {
 		m.Close()
 		return nil, err
 	}
+	first := genesis.File{Key: genesisKey, Secrets: cfg.Genesis}
 
 	// ONE UPLOADS DIRECTORY PER CLOUD, named in every node's build configuration,
 	// since build, which takes a developer's build, and the builder that builds it
@@ -237,7 +212,7 @@ func Start(ctx context.Context, name string, cfg Config) (*Cloud, error) {
 	u := &Cloud{mesh: m, mirror: mirror, uploads: held}
 	copies := max(cfg.Copies, 1)
 	for index := range copies {
-		p, err := m.Add(func(p peer.Node) error { return create(u, m, p, cfg, index, keys, account, genesisKey, held, mirror) })
+		p, err := m.Add(func(p peer.Node) error { return create(u, m, p, cfg, index, first, held, mirror) })
 		if err != nil {
 			u.Close()
 			return nil, fmt.Errorf("dream: node %d: %w", index, err)
@@ -282,7 +257,7 @@ func (u *Cloud) Close() {
 	u.mesh.Close()
 }
 
-func create(u *Cloud, m *mesh.Mesh, p peer.Node, cfg Config, index int, keys, account []*secretsv2.InitSecret, genesisKey, uploads, mirror string) error {
+func create(u *Cloud, m *mesh.Mesh, p peer.Node, cfg Config, index int, first genesis.File, uploads, mirror string) error {
 	ctx := m.Context()
 	h := p.Host()
 
@@ -324,27 +299,9 @@ func create(u *Cloud, m *mesh.Mesh, p peer.Node, cfg Config, index int, keys, ac
 	// timed for nodes one process apart.
 	nodeConfig.Root = root
 	nodeConfig.Raft = raft.Timing{Timeouts: dreamTimeouts, BootstrapTimeout: dreamBootstrapTimeout}
-	if err := (genesis.File{Key: genesisKey}).Write(filepath.Join(root, genesis.Name)); err != nil {
+	if err := first.Write(filepath.Join(root, genesis.Name)); err != nil {
 		os.RemoveAll(root)
 		return err
-	}
-
-	bundle := &secretsv2.InitBundle{Secrets: slices.Clone(keys)}
-	if nodeConfig.CM.Certificate.ACME.Enabled {
-		bundle.Secrets = append(bundle.Secrets, account...)
-	}
-	bundle.Secrets = append(bundle.Secrets, cfg.Secrets...)
-	runsSecrets := len(nodeConfig.Services) == 0 || slices.Contains(nodeConfig.Services, secrets.Descriptor.Name)
-	if len(bundle.Secrets) > 0 && runsSecrets {
-		var section secrets.Config
-		err := nodeConfig.Section(secrets.Descriptor.Name, &section)
-		if err == nil {
-			err = secrets.Init(ctx, p, root, section, bundle)
-		}
-		if err != nil {
-			os.RemoveAll(root)
-			return err
-		}
 	}
 
 	n, err := instance.New(p, nodeConfig, cfg.Options...)
@@ -386,30 +343,4 @@ func (c closer) Close() error {
 		os.RemoveAll(c.root)
 	}
 	return err
-}
-
-// cloudKeys are the cloud's own keys, auth's and cm's domain key, sealed for
-// init.
-func cloudKeys(at time.Time) ([]*secretsv2.InitSecret, error) {
-	keys, err := auth.NewKeys()
-	if err != nil {
-		return nil, err
-	}
-	var out []*secretsv2.InitSecret
-	for _, name := range slices.Sorted(maps.Keys(keys)) {
-		sealed, err := secrets.Sealed(secrets.Ref{Scope: secrets.Cloud(auth.VaultService), Name: name}, keys[name], at)
-		if err != nil {
-			return nil, err
-		}
-		out = append(out, sealed)
-	}
-	domain, err := cm.NewDomainKey()
-	if err != nil {
-		return nil, err
-	}
-	sealed, err := secrets.Sealed(secrets.Ref{Scope: secrets.Cloud(cm.VaultService), Name: cm.DomainSecret}, domain, at)
-	if err != nil {
-		return nil, err
-	}
-	return append(out, sealed), nil
 }

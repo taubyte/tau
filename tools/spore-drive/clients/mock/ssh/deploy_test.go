@@ -20,12 +20,9 @@ import (
 	"gopkg.in/yaml.v3"
 	"gotest.tools/v3/assert"
 
-	"google.golang.org/protobuf/proto"
-
 	"github.com/taubyte/tau/instance/boot"
-	secretsv2 "github.com/taubyte/tau/pkg/proto/gen/tau/secrets/v2"
+	"github.com/taubyte/tau/pkg/genesis"
 	authService "github.com/taubyte/tau/services/auth"
-	"github.com/taubyte/tau/services/secrets"
 	sshSrv "github.com/taubyte/tau/tools/spore-drive/clients/mock/ssh"
 	driveSrv "github.com/taubyte/tau/tools/spore-drive/drive/service"
 	drivepb "github.com/taubyte/tau/tools/spore-drive/proto/gen/drive/v2"
@@ -125,7 +122,7 @@ func TestADeployWritesTheNodeFileItPlanned(t *testing.T) {
 
 		var f boot.File
 		assert.NilError(t, yaml.Unmarshal(raw, &f))
-		assert.DeepEqual(t, f.Node.Services, []string{"auth", "secrets", "stats", "dns", "gateway"})
+		assert.DeepEqual(t, f.Node.Services, []string{"auth", "keyring", "vault", "stats", "dns", "gateway"})
 		assert.Equal(t, f.Node.Cloud, "test.com")
 		assert.Equal(t, f.Node.CloudFqdn, "g.test.com")
 		assert.DeepEqual(t, f.Node.Tenancy, []string{"github.com/acme"})
@@ -135,43 +132,36 @@ func TestADeployWritesTheNodeFileItPlanned(t *testing.T) {
 		assert.Equal(t, len(f.Bootstrap), 1, "a host bootstraps from the others")
 		keys = append(keys, f.PrivateKey)
 
-		// THE SECRET REACHED THE NODE'S INIT ON STDIN, and no file holds it.
+		// THE SECRET REACHED THE NODE'S GENESIS.YAML ON STDIN, and no other file holds it.
 		for name, data := range disk {
 			assert.Assert(t, !bytes.Contains(data, []byte("gh-s3cret")), "%s on %s holds the secret", name, host)
 		}
 		cmds, err := m.Commands(ctx, connect.NewRequest(&pb.Host{Name: host}))
 		assert.NilError(t, err)
-		var inits []string
+		var handed []string
 		for cmds.Receive() {
 			c := cmds.Msg()
-			if strings.Contains(c.GetCommand(), `"init"`) {
-				inits = append(inits, c.GetCommand())
+			if strings.Contains(c.GetCommand(), `"install"`) {
+				handed = append(handed, c.GetCommand())
 				stdins = append(stdins, c.GetStdin())
 				continue
 			}
 			assert.Equal(t, len(c.GetStdin()), 0, "%q was handed stdin", c.GetCommand())
 		}
 		assert.NilError(t, cmds.Err())
-		assert.DeepEqual(t, inits, []string{`sudo "/tb/bin/tau" "init" "--config" "/tb/config/all.yaml" "--root" "/tb/storage/all" "-"`})
-		assert.Assert(t, !strings.Contains(strings.Join(inits, ""), "gh-s3cret"))
+		assert.DeepEqual(t, handed, []string{`sudo "install" "-D" "-m" "0600" "/dev/stdin" "/tb/storage/all/genesis.yaml"`})
+		assert.Assert(t, !strings.Contains(strings.Join(handed, ""), "gh-s3cret"))
 	}
 	assert.Assert(t, keys[0] != keys[1], "each host has its own identity")
 
-	// One sealed bundle, byte for byte the same on every host, holding the
-	// secret sealed rather than in the clear.
+	// One genesis.yaml, byte for byte the same on every host, carrying the genesis
+	// key and the forge's secret for auth.
 	assert.Equal(t, len(stdins), 2)
 	assert.DeepEqual(t, stdins[0], stdins[1])
-	assert.Assert(t, !bytes.Contains(stdins[0], []byte("gh-s3cret")))
-	var bundle secretsv2.InitBundle
-	assert.NilError(t, proto.Unmarshal(stdins[0], &bundle))
-	opened := map[string]string{}
-	for _, sealed := range bundle.GetSecrets() {
-		ref, value, err := secrets.Unsealed(sealed)
-		assert.NilError(t, err)
-		opened[ref.String()] = string(value)
-	}
-	ref := secrets.Ref{Scope: secrets.Cloud(authService.VaultService), Name: authService.OAuthSecretName("github.com")}
-	assert.Equal(t, opened[ref.String()], "gh-s3cret")
+	var handedFile genesis.File
+	assert.NilError(t, yaml.Unmarshal(stdins[0], &handedFile))
+	assert.Assert(t, handedFile.Key != "")
+	assert.Equal(t, handedFile.Secrets[authService.Descriptor.Name][authService.OAuthSecretName("github.com")], "gh-s3cret")
 
 	stream, err := m.Filesystem(ctx, connect.NewRequest(&pb.Host{Name: "nobody"}))
 	assert.NilError(t, err)

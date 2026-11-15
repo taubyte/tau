@@ -7,7 +7,6 @@
 package main
 
 import (
-	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -18,12 +17,10 @@ import (
 
 	"github.com/ipfs/go-log/v2"
 	"github.com/urfave/cli/v2"
-	"google.golang.org/protobuf/proto"
 	"gopkg.in/yaml.v3"
 
 	"github.com/taubyte/tau/instance"
 	"github.com/taubyte/tau/instance/boot"
-	secretsv2 "github.com/taubyte/tau/pkg/proto/gen/tau/secrets/v2"
 	"github.com/taubyte/tau/services"
 	"github.com/taubyte/tau/services/dns"
 )
@@ -63,7 +60,7 @@ func newApp(started func(*boot.Running)) *cli.App {
 	return &cli.App{
 		Name:     "taud",
 		Usage:    "run a tau node",
-		Commands: []*cli.Command{startCommand(started), initCommand(), configCommand(), versionCommand()},
+		Commands: []*cli.Command{startCommand(started), configCommand(), versionCommand()},
 	}
 }
 
@@ -124,43 +121,6 @@ func startCommand(started func(*boot.Running)) *cli.Command {
 
 			logger.Info("stopping")
 			return nil
-		},
-	}
-}
-
-// initCommand writes a sealed bundle of secrets into a stopped node's vault.
-// The bundle is read from a file or, as `-`, from stdin, so the secrets need
-// never be written to the node's disk in the clear.
-func initCommand() *cli.Command {
-	return &cli.Command{
-		Name:      "init",
-		Usage:     "write sealed secrets into this node's vault before it starts",
-		ArgsUsage: "<bundle, or - for stdin>",
-		Flags:     nodeFlags(),
-		Action: func(ctx *cli.Context) error {
-			if ctx.NArg() != 1 {
-				return errors.New("init takes one bundle: a file, or - for stdin")
-			}
-			file, err := readFile(ctx)
-			if err != nil {
-				return err
-			}
-
-			var data []byte
-			if name := ctx.Args().First(); name == "-" {
-				data, err = io.ReadAll(ctx.App.Reader)
-			} else {
-				data, err = os.ReadFile(name)
-			}
-			if err != nil {
-				return fmt.Errorf("reading the bundle: %w", err)
-			}
-
-			var bundle secretsv2.InitBundle
-			if err := proto.Unmarshal(data, &bundle); err != nil {
-				return fmt.Errorf("reading the bundle: %w", err)
-			}
-			return boot.Init(ctx.Context, file, &bundle)
 		},
 	}
 }

@@ -1,7 +1,6 @@
 package drive
 
 import (
-	"bytes"
 	"errors"
 	"os"
 	"slices"
@@ -14,18 +13,16 @@ import (
 	"github.com/taubyte/tau/services/plm/ingress"
 
 	"github.com/taubyte/tau/pkg/forge/drivers"
+	"github.com/taubyte/tau/pkg/genesis"
 
 	"github.com/spf13/afero"
-	"google.golang.org/protobuf/proto"
 	"gopkg.in/yaml.v3"
 	"gotest.tools/v3/assert"
 
 	"github.com/taubyte/tau/instance"
-	secretsv2 "github.com/taubyte/tau/pkg/proto/gen/tau/secrets/v2"
 	"github.com/taubyte/tau/services/auth"
 	"github.com/taubyte/tau/services/auth/password"
 	"github.com/taubyte/tau/services/cm"
-	"github.com/taubyte/tau/services/secrets"
 	"github.com/taubyte/tau/tools/spore-drive/config"
 	"github.com/taubyte/tau/tools/spore-drive/config/fixtures"
 )
@@ -94,73 +91,77 @@ func TestSignInAndCertificatesReachEveryNodeAndTheirSecretsOnlyTheBundle(t *test
 	}
 
 	d := driveFor(p)
-	sealed, err := d.sealSecrets()
+	raw, err := d.genesisFile()
 	assert.NilError(t, err)
-	var bundle secretsv2.InitBundle
-	assert.NilError(t, proto.Unmarshal(sealed, &bundle))
-	var refs []string
-	opened := map[string]string{}
-	for _, s := range bundle.GetSecrets() {
-		_, plain, err := secrets.Unsealed(s)
-		assert.NilError(t, err)
-		opened[s.GetRef().GetName()] = string(plain)
-		refs = append(refs, s.GetRef().GetScope().GetCloud().GetService()+"/"+s.GetRef().GetName())
-		assert.Assert(t, s.GetCid() != "" && len(s.GetDek()) > 0)
-	}
-	hash, err := password.Parse(opened[auth.AdminSecret])
+	var handed genesis.File
+	assert.NilError(t, yaml.Unmarshal(raw, &handed))
+	key, err := p.Cloud().Keys().Read(keyOf(t, p, config.GenesisKey))
+	assert.NilError(t, err)
+	assert.Equal(t, handed.Key, string(key), "the genesis key is handed as its file holds it")
+	hash, err := password.Parse(handed.Secrets[auth.Descriptor.Name][auth.AdminSecret])
 	assert.NilError(t, err)
 	assert.NilError(t, hash.Verify("correct-horse", nil))
-	assert.Equal(t, hash.Pepper, "", "the admin's hash is kept in the vault, so no pepper is in it")
-	for _, key := range p.Cloud().Keys().List() {
-		want, err := p.Cloud().Keys().Read(key)
-		assert.NilError(t, err)
-		assert.Equal(t, opened[key.Name], string(want), "the cloud's %s is sealed as its file holds it", key.Name)
-	}
-	assert.DeepEqual(t, refs, []string{
-		auth.VaultService + "/" + auth.SigningSecret,
-		auth.VaultService + "/" + auth.PepperSecret,
-		auth.VaultService + "/" + auth.SealingSecret,
-		cm.VaultService + "/" + cm.DomainSecret,
-		auth.VaultService + "/" + auth.AdminSecret,
-		auth.VaultService + "/" + auth.OAuthSecretName("github.com"),
-		auth.VaultService + "/" + auth.OIDCSecretName("corp"),
-		cm.VaultService + "/" + cm.AccountSecret,
+	assert.Equal(t, hash.Pepper, "", "the admin's hash is kept sealed beside the pepper, so no pepper is in it")
+	assert.DeepEqual(t, handed.Secrets[auth.Descriptor.Name], map[string]string{
+		auth.AdminSecret:                   handed.Secrets[auth.Descriptor.Name][auth.AdminSecret],
+		auth.OAuthSecretName("github.com"): "gh-secret",
+		auth.OIDCSecretName("corp"):        "corp-secret",
 	})
-	for _, secret := range []string{"correct-horse", "$argon2id$", "gh-secret", "corp-secret", "ACCOUNT KEY"} {
-		assert.Assert(t, !strings.Contains(string(sealed), secret), "%s is sealed in the clear", secret)
-	}
+	assert.DeepEqual(t, handed.Secrets[cm.Name], map[string]string{cm.AccountSecret: "ACCOUNT KEY"})
 
-	second, err := d.sealSecrets()
+	again, err := d.genesisFile()
 	assert.NilError(t, err)
-	assert.Assert(t, !bytes.Equal(sealed, second), "every deploy seals afresh")
-
-	assert.Assert(t, first.instances[0].keepsSecrets())
+	var next genesis.File
+	assert.NilError(t, yaml.Unmarshal(again, &next))
+	assert.Equal(t, next.Key, handed.Key, "every deploy hands the same genesis key")
 	assert.Equal(t, len(first.instances), 1, "one node per host")
+}
+
+func keyOf(t *testing.T, p config.Parser, name string) config.Key {
+	t.Helper()
+	for _, k := range p.Cloud().Keys().List() {
+		if k.Name == name {
+			return k
+		}
+	}
+	t.Fatalf("no key %s", name)
+	return config.Key{}
 }
 
 // fixedNow is the clock the deploy tests run on.
 var fixedNow = time.Date(2026, 10, 22, 9, 30, 0, 0, time.UTC)
 
-func TestTheSecretsReachInitOnStdinAndNowhereElse(t *testing.T) {
+func TestGenesisYamlReachesANewNodesRootOnStdinAndNowhereElse(t *testing.T) {
 	_, p := fixtures.VirtConfig()
 	d := driveFor(p)
 	fs := afero.NewMemMapFs()
 	var got []string
 	var stdin []byte
-	h := &fsHost{fs: fs, input: func(in []byte, name string, args ...string) error {
+	booted := false
+	h := &fsHost{fs: fs, sudo: func(name string, args ...string) error {
+		if name == "test" && booted {
+			return nil
+		}
+		return errors.New("exit 1")
+	}, input: func(in []byte, name string, args ...string) error {
 		got, stdin = append([]string{name}, args...), in
 		return nil
 	}}
 	inst := unit{name: "shape1"}
-	assert.NilError(t, d.initSecrets(t.Context(), h, inst, []byte("sealed")))
-	assert.DeepEqual(t, got, []string{"/tb/bin/tau", "init", "--config", "/tb/config/shape1.yaml", "--root", "/tb/storage/shape1", "-"})
-	assert.Equal(t, string(stdin), "sealed")
+	assert.NilError(t, d.handGenesis(t.Context(), h, inst, []byte("genesis")))
+	assert.DeepEqual(t, got, []string{"install", "-D", "-m", "0600", "/dev/stdin", "/tb/storage/shape1/genesis.yaml"})
+	assert.Equal(t, string(stdin), "genesis")
 	files, err := afero.ReadDir(fs, "/")
 	assert.NilError(t, err)
-	assert.Equal(t, len(files), 0, "nothing was written on the host")
+	assert.Equal(t, len(files), 0, "nothing else was written on the host")
 
-	failing := &fsHost{fs: fs, input: func([]byte, string, ...string) error { return errors.New("no init") }}
-	assert.ErrorContains(t, d.initSecrets(t.Context(), failing, inst, nil), "initializing tau@shape1")
+	// A node that has booted keeps what its first boot took, and is handed nothing.
+	got, booted = nil, true
+	assert.NilError(t, d.handGenesis(t.Context(), h, inst, []byte("genesis")))
+	assert.Assert(t, got == nil, "a node that has booted was handed genesis.yaml again")
+
+	failing := &fsHost{fs: fs, sudo: func(string, ...string) error { return errors.New("exit 1") }, input: func([]byte, string, ...string) error { return errors.New("no install") }}
+	assert.ErrorContains(t, d.handGenesis(t.Context(), failing, inst, nil), "handing tau@shape1 its genesis.yaml")
 }
 
 func TestAV1NodesDataIsMovedAside(t *testing.T) {
@@ -214,19 +215,49 @@ func TestAV1NodesDataIsMovedAside(t *testing.T) {
 	}
 }
 
-// A cloud with no sign-in or certificates configured still seals its own keys,
+// A cloud with no sign-in or certificates configured hands its nodes the genesis key
 // and nothing else.
-func TestNoSignInOrCertificatesSealsOnlyTheCloudsKeys(t *testing.T) {
+func TestNoSignInOrCertificatesHandsOnlyTheGenesisKey(t *testing.T) {
 	_, p := fixtures.VirtConfig()
 	nodes, err := driveFor(p).nodesFor("host1")
 	assert.NilError(t, err)
-	sealed, err := driveFor(p).sealSecrets()
+	raw, err := driveFor(p).genesisFile()
 	assert.NilError(t, err)
-	var bundle secretsv2.InitBundle
-	assert.NilError(t, proto.Unmarshal(sealed, &bundle))
-	assert.Equal(t, len(bundle.GetSecrets()), len(p.Cloud().Keys().List()))
+	var handed genesis.File
+	assert.NilError(t, yaml.Unmarshal(raw, &handed))
+	assert.Assert(t, handed.Key != "")
+	assert.Equal(t, len(handed.Secrets), 0)
 	assert.Assert(t, !nodes.instances[0].file.Node.CM.Certificate.ACME.Enabled)
 	assert.Assert(t, nodes.instances[0].file.Node.Forges == nil)
+}
+
+// A domain key the config names, as a v1 cloud's does, is handed to cm, so a claim
+// that cloud signed still proves.
+func TestADomainKeyTheConfigNamesIsHandedToCm(t *testing.T) {
+	fs, p := fixtures.VirtConfig()
+	dv, err := cm.NewDomainKey()
+	assert.NilError(t, err)
+	assert.NilError(t, afero.WriteFile(fs, "/keys/dv.pem", dv, 0o600))
+	assert.NilError(t, p.Sync())
+	cloud, err := afero.ReadFile(fs, "/cloud.yaml")
+	assert.NilError(t, err)
+	var doc map[string]any
+	assert.NilError(t, yaml.Unmarshal(cloud, &doc))
+	doc["domain"].(map[string]any)["validation"] = map[string]any{"key": map[string]any{"private": "keys/dv.pem"}}
+	cloud, err = yaml.Marshal(doc)
+	assert.NilError(t, err)
+	assert.NilError(t, afero.WriteFile(fs, "/cloud.yaml", cloud, 0o600))
+	p, err = config.New(fs, "/")
+	assert.NilError(t, err)
+	raw, err := driveFor(p).genesisFile()
+	assert.NilError(t, err)
+	var handed genesis.File
+	assert.NilError(t, yaml.Unmarshal(raw, &handed))
+	assert.Equal(t, handed.Secrets[cm.Name][cm.DomainSecret], string(dv))
+
+	assert.NilError(t, afero.WriteFile(fs, "/keys/dv.pem", []byte("not pem"), 0o600))
+	_, err = driveFor(p).genesisFile()
+	assert.ErrorContains(t, err, "is not PEM")
 }
 
 func TestWhatSignInAndCertificatesRefuse(t *testing.T) {
@@ -270,16 +301,11 @@ func TestANodeRunningAuthServesHTTP(t *testing.T) {
 	assert.Equal(t, f.HTTPS, ":443")
 }
 
-func TestSealingRefusesWhatCannotBeASecret(t *testing.T) {
-	for name, extra := range map[string]string{
-		"auth that is not a map": "auth: [1]\n",
-		"a name with a slash":    "auth:\n    forges:\n        - {host: a/b, clientid: id, clientsecret: s}\n",
-	} {
-		fs, p := fixtures.VirtConfig()
-		p = withCloud(t, fs, p, extra)
-		_, err := driveFor(p).sealSecrets()
-		assert.Assert(t, err != nil, name)
-	}
+func TestGenesisYamlRefusesAConfigItCannotRead(t *testing.T) {
+	fs, p := fixtures.VirtConfig()
+	p = withCloud(t, fs, p, "auth: [1]\n")
+	_, err := driveFor(p).genesisFile()
+	assert.Assert(t, err != nil)
 }
 
 func TestConsoleOriginsAreTheCallbacksOrigins(t *testing.T) {
@@ -295,11 +321,11 @@ func TestSporeDriveOwnsTheBuildSections(t *testing.T) {
 	assert.DeepEqual(t, kept, map[string]any{"mail": 1})
 }
 
-// A deploy whose config lacks one of the cloud's keys seals nothing: Plan has
-// refused it already, and the bundle says which key.
-func TestAMissingCloudKeySealsNothing(t *testing.T) {
+// A deploy whose config lacks the genesis key hands nothing: Plan has refused it
+// already, and the error says which key.
+func TestAMissingGenesisKeyHandsNothing(t *testing.T) {
 	fs, p := fixtures.VirtConfig()
-	assert.NilError(t, fs.Remove("/keys/auth/"+auth.PepperSecret))
-	_, err := driveFor(p).sealSecrets()
-	assert.ErrorContains(t, err, "cloud.keys.auth."+auth.PepperSecret)
+	assert.NilError(t, fs.Remove("/keys/genesis.key"))
+	_, err := driveFor(p).genesisFile()
+	assert.ErrorContains(t, err, "cloud.keys.keyring."+config.GenesisKey)
 }

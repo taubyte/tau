@@ -21,9 +21,7 @@ import (
 	"github.com/taubyte/tau/pkg/proto/codec"
 	authv2 "github.com/taubyte/tau/pkg/proto/gen/tau/auth/v2"
 	"github.com/taubyte/tau/pkg/proto/gen/tau/auth/v2/authv2connect"
-	secretsv2 "github.com/taubyte/tau/pkg/proto/gen/tau/secrets/v2"
 	"github.com/taubyte/tau/services/auth"
-	"github.com/taubyte/tau/services/secrets"
 )
 
 func TestSignInAcrossAFleet(t *testing.T) {
@@ -32,13 +30,11 @@ func TestSignInAcrossAFleet(t *testing.T) {
 	t.Cleanup(func() { f.Close() })
 	hash, err := auth.HashAdminPassword("correct horse battery")
 	require.NoError(t, err)
-	adminSecret, err := secrets.Sealed(secrets.Ref{Scope: secrets.Cloud(auth.VaultService), Name: auth.AdminSecret}, []byte(hash), time.Now())
-	require.NoError(t, err)
 
 	u, err := nodeDream.Start(t.Context(), t.Name(), nodeDream.Config{
 		Copies:   2,
-		Services: []string{instance.Stats, instance.Secrets, instance.Auth},
-		Secrets:  []*secretsv2.InitSecret{adminSecret},
+		Services: []string{instance.Stats, instance.Keyring, instance.Auth},
+		Genesis:  map[string]map[string]string{auth.Descriptor.Name: {auth.AdminSecret: hash}},
 		Configure: func(_ int, c *instance.Config) {
 			c.Forges = []drivers.Forge{{Host: f.Host(), Driver: drivers.GitHub, CA: f.CA()}}
 			c.Auth.Admin = auth.Admin{Name: "root"}
@@ -143,10 +139,12 @@ func TestSignInAcrossAFleet(t *testing.T) {
 	require.NotContains(t, person.GetSession().GetRefreshToken(), f.TokenString())
 }
 
-func TestTheAdminSignsInOnceItsPasswordIsWritten(t *testing.T) {
+// The admin's password comes in genesis.yaml; a cloud whose first boot was given none
+// refuses the admin as having none.
+func TestTheAdminIsRefusedWhenGenesisYamlGaveItNoPassword(t *testing.T) {
 	u, err := nodeDream.Start(t.Context(), t.Name(), nodeDream.Config{
 		Copies:   2,
-		Services: []string{instance.Stats, instance.Secrets, instance.Auth},
+		Services: []string{instance.Stats, instance.Keyring, instance.Auth},
 		Configure: func(_ int, c *instance.Config) {
 			c.Auth.Admin = auth.Admin{Name: "root"}
 		},
@@ -175,18 +173,9 @@ func TestTheAdminSignsInOnceItsPasswordIsWritten(t *testing.T) {
 	assert.Eventually(t, func() bool {
 		last = login()
 		return connect.CodeOf(last) == connect.CodeNotFound
-	}, 60*time.Second, time.Second, "the admin is refused as not set once the vault answers")
+	}, 60*time.Second, time.Second, "the admin is refused as having no password")
 	require.Equal(t, connect.CodeNotFound, connect.CodeOf(last), "%v", last)
-	require.ErrorContains(t, last, "the admin has no password in the secrets service yet")
-
-	vault, err := secrets.NewClient(u.Peers()[1].Host(), secrets.Peers(targets))
-	require.NoError(t, err)
-	defer vault.Close()
-	hash, err := auth.HashAdminPassword("correct horse battery")
-	require.NoError(t, err)
-	require.NoError(t, vault.Set(ctx, secrets.Ref{Scope: secrets.Cloud(auth.VaultService), Name: auth.AdminSecret}, []byte(hash)))
-
-	require.NoError(t, login())
+	require.ErrorContains(t, last, "the admin has no password")
 }
 
 // A client reaches auth's door over HTTP alone, at the loopback address dream serves
@@ -194,12 +183,10 @@ func TestTheAdminSignsInOnceItsPasswordIsWritten(t *testing.T) {
 func TestAuthsDoorIsReachedOverHTTP(t *testing.T) {
 	hash, err := auth.HashAdminPassword("correct horse battery")
 	require.NoError(t, err)
-	adminSecret, err := secrets.Sealed(secrets.Ref{Scope: secrets.Cloud(auth.VaultService), Name: auth.AdminSecret}, []byte(hash), time.Now())
-	require.NoError(t, err)
 	u, err := nodeDream.Start(t.Context(), t.Name(), nodeDream.Config{
 		Copies:    2,
-		Services:  []string{instance.Stats, instance.Secrets, instance.Auth},
-		Secrets:   []*secretsv2.InitSecret{adminSecret},
+		Services:  []string{instance.Stats, instance.Keyring, instance.Auth},
+		Genesis:   map[string]map[string]string{auth.Descriptor.Name: {auth.AdminSecret: hash}},
 		Configure: func(_ int, c *instance.Config) { c.Auth.Admin = auth.Admin{Name: "root"} },
 	})
 	require.NoError(t, err)

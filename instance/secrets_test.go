@@ -7,8 +7,6 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/taubyte/tau/p2p/peer/peertest"
-	secretsv2 "github.com/taubyte/tau/pkg/proto/gen/tau/secrets/v2"
-	secretsService "github.com/taubyte/tau/services/secrets"
 	vaultService "github.com/taubyte/tau/services/vault"
 )
 
@@ -99,41 +97,4 @@ func TestAWriteWithNoVaultAnywhereIsRefused(t *testing.T) {
 
 	_, err = v.Secret(t.Context(), "shop", "prod", secretID)
 	require.ErrorIs(t, err, vaultService.ErrNoVault)
-}
-
-func TestInitWritesTheCloudsSecretsTheNodeThenServes(t *testing.T) {
-	mn := peertest.Net(t)
-	ctx := t.Context()
-	p := mockPeer(t, mn)
-	root := t.TempDir()
-
-	ref := secretsService.Ref{Scope: secretsService.Cloud("auth"), Name: "pepper"}
-	sealed, err := secretsService.Sealed(ref, []byte("salt"), time.Now())
-	require.NoError(t, err)
-	bundle := &secretsv2.InitBundle{Secrets: []*secretsv2.InitSecret{sealed}}
-
-	require.ErrorIs(t, secretsService.Init(ctx, p, "", secretsService.Config{}, bundle), secretsService.ErrNoRoot)
-	require.NoError(t, secretsService.Init(ctx, p, root, secretsService.Config{}, bundle))
-	cfg := Config{Services: []string{Register, Stats, Secrets}}
-
-	// THE SAME PEER, so the node opens the database init wrote into.
-	n, err := New(p, rootedIn(t, cfg, root), withRaft(mockGroups{}))
-	require.NoError(t, err)
-	t.Cleanup(func() { n.Close() })
-	require.NoError(t, n.Start(ctx))
-
-	old := secretsService.VaultOn(n.HostOf("init-test"))
-	t.Cleanup(func() { old.Close() })
-	cloud := old.Cloud("auth")
-	got, err := cloud.Get(ctx, "pepper")
-	require.NoError(t, err)
-	require.Equal(t, "salt", string(got))
-
-	require.NoError(t, cloud.Set(ctx, "signing", []byte("key")))
-	names, err := cloud.List(ctx)
-	require.NoError(t, err)
-	require.Equal(t, []string{"pepper", "signing"}, names)
-
-	_, err = old.Secret(ctx, "cloud", "auth", "pepper")
-	require.ErrorIs(t, err, secretsService.ErrNotSet, "a project named cloud reaches no cloud secret")
 }

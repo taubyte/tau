@@ -22,7 +22,6 @@ import (
 	"net"
 	"net/http"
 	"os"
-	"slices"
 	"time"
 
 	"github.com/ipfs/go-log/v2"
@@ -34,9 +33,7 @@ import (
 	"github.com/taubyte/tau/instance"
 	"github.com/taubyte/tau/p2p/peer"
 	"github.com/taubyte/tau/p2p/sectls"
-	secretsv2 "github.com/taubyte/tau/pkg/proto/gen/tau/secrets/v2"
 	"github.com/taubyte/tau/services/gateway"
-	"github.com/taubyte/tau/services/secrets"
 )
 
 // File is what an operator writes.
@@ -407,50 +404,3 @@ func sectionOf(cfg instance.Config, name string) map[string]any {
 	}
 	return map[string]any{name: section}
 }
-
-// ErrNoIdentity is an init with no privatekey: a minted identity would write
-// its key share for a peer that never starts.
-var ErrNoIdentity = errors.New("boot: init needs the node's privatekey, the identity it will start with")
-
-// Init writes a sealed bundle of secrets into this node's vault, on a node that
-// is not running. It holds the node's identity and its data directory for as
-// long as it runs, binds only loopback, and dials nobody.
-func Init(ctx context.Context, f File, bundle *secretsv2.InitBundle) error {
-	f, err := f.withDefaults()
-	if err != nil {
-		return err
-	}
-	if f.PrivateKey == "" {
-		return ErrNoIdentity
-	}
-
-	privateKey, err := identity(f.PrivateKey)
-	if err != nil {
-		return err
-	}
-	admission, err := f.admission(privateKey)
-	if err != nil {
-		return err
-	}
-
-	p, err := peer.New(ctx, f.Root, privateKey, admission, []string{initListen}, nil, !f.Open, false)
-	if err != nil {
-		return fmt.Errorf("boot: libp2p: %w", err)
-	}
-	defer p.Close()
-
-	if len(f.Node.Services) > 0 && !slices.Contains(f.Node.Services, secrets.Descriptor.Name) {
-		return ErrNoSecretsHere
-	}
-	var section secrets.Config
-	if err := f.Node.Section(secrets.Descriptor.Name, &section); err != nil {
-		return err
-	}
-	return secrets.Init(ctx, p, f.Root, section, bundle)
-}
-
-// ErrNoSecretsHere is an init of a node whose file runs no secrets service.
-var ErrNoSecretsHere = errors.New("boot: this node runs no secrets service to initialize")
-
-// initListen keeps init off the ports the node itself binds.
-const initListen = "/ip4/127.0.0.1/tcp/0"

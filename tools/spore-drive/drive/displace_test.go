@@ -7,6 +7,7 @@ import (
 	"io"
 	"io/fs"
 	"os"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -14,14 +15,13 @@ import (
 	"time"
 
 	"github.com/libp2p/go-libp2p/core/crypto"
-	"google.golang.org/protobuf/proto"
 
 	"github.com/spf13/afero"
 	"github.com/stretchr/testify/mock"
 	"github.com/taubyte/tau/instance/boot"
 	"github.com/taubyte/tau/p2p/sectls"
+	"github.com/taubyte/tau/pkg/genesis"
 	host "github.com/taubyte/tau/pkg/mycelium/host"
-	secretsv2 "github.com/taubyte/tau/pkg/proto/gen/tau/secrets/v2"
 	"github.com/taubyte/tau/services/auth"
 	"github.com/taubyte/tau/services/cm"
 	"gopkg.in/yaml.v3"
@@ -57,7 +57,7 @@ func TestDisplaceWithoutUpdatingTau(t *testing.T) {
 	testDisplace(t, sd, DefaultRoot, nil, 0)
 }
 
-func TestDisplaceStreamsTheSecretsToInit(t *testing.T) {
+func TestDisplaceHandsEveryNodeTheCloudsGenesisYaml(t *testing.T) {
 	fs, p := fixtures.VirtConfig()
 	assert.NilError(t, afero.WriteFile(fs, "/keys/acme.key", []byte("ACCOUNT KEY"), 0o600))
 	p = withCloud(t, fs, p, signIn)
@@ -148,9 +148,11 @@ func testDisplace(t *testing.T, sd Spore, root string, secrets []string, openDel
 		rh.On("Sudo", ctx, "test", "-d", root+"/storage/shape1").Once().Return(nil, nil)
 		rh.On("Sudo", ctx, "grep", "-qs", "^node:", root+"/config/shape1.yaml").Once().Return(nil, errors.New("exit 1"))
 		rh.On("Sudo", ctx, "mv", root+"/storage/shape1", root+"/storage/shape1.v1-20261022T093000").Once().Return(nil, nil)
+		// Moved aside, the v2 node has not booted: its first boot takes genesis.yaml.
+		rh.On("Sudo", ctx, "test", "-d", root+"/storage/shape1").Once().Return(nil, errors.New("exit 1"))
 
-		// EVERY SECRETS NODE IS INITIALIZED, with the cloud's keys at least.
-		rh.On("SudoInput", ctx, mock.Anything, root+"/bin/tau", "init", "--config", root+"/config/shape1.yaml", "--root", root+"/storage/shape1", "-").
+		// EVERY NODE IS HANDED THE CLOUD'S GENESIS.YAML, into its root, on stdin.
+		rh.On("SudoInput", ctx, mock.Anything, "install", "-D", "-m", "0600", "/dev/stdin", root+"/storage/shape1/genesis.yaml").
 			Once().Run(func(args mock.Arguments) {
 			stdinsLock.Lock()
 			stdins = append(stdins, args.Get(1).([]byte))
@@ -206,17 +208,22 @@ func testDisplace(t *testing.T, sd Spore, root string, secrets []string, openDel
 		assert.Equal(t, len(steps), 58)
 	}
 
-	assert.Equal(t, len(stdins), 2, "every secrets node is initialized")
+	assert.Equal(t, len(stdins), 2, "every node is handed genesis.yaml")
 	assert.DeepEqual(t, stdins[0], stdins[1])
-	var bundle secretsv2.InitBundle
-	assert.NilError(t, proto.Unmarshal(stdins[0], &bundle))
+	var handed genesis.File
+	assert.NilError(t, yaml.Unmarshal(stdins[0], &handed))
+	assert.Assert(t, handed.Key != "", "genesis.yaml carries no genesis key")
 	var names []string
-	for _, s := range bundle.GetSecrets() {
-		names = append(names, s.GetRef().GetName())
+	for service, held := range handed.Secrets {
+		for name := range held {
+			names = append(names, service+"/"+name)
+		}
 	}
-	want := []string{auth.SigningSecret, auth.PepperSecret, auth.SealingSecret, cm.DomainSecret}
+	slices.Sort(names)
+	var want []string
 	if secrets != nil {
-		want = append(want, auth.AdminSecret, auth.OAuthSecretName("github.com"), auth.OIDCSecretName("corp"), cm.AccountSecret)
+		want = []string{auth.Descriptor.Name + "/" + auth.AdminSecret, auth.Descriptor.Name + "/" + auth.OAuthSecretName("github.com"), auth.Descriptor.Name + "/" + auth.OIDCSecretName("corp"), cm.Name + "/" + cm.AccountSecret}
+		slices.Sort(want)
 	}
 	assert.DeepEqual(t, names, want)
 
@@ -235,7 +242,7 @@ func testDisplace(t *testing.T, sd Spore, root string, secrets []string, openDel
 
 		// the host's shapes are one node, keyed by its first shape
 		assert.Equal(t, main.PrivateKey, sdrive.parser.Hosts().Host(h.Name()).Shapes().Instance("shape1").Key())
-		assert.DeepEqual(t, main.Node.Services, []string{"auth", "secrets", "stats", "dns", "gateway", "plm", "builder"})
+		assert.DeepEqual(t, main.Node.Services, []string{"auth", "keyring", "vault", "stats", "dns", "gateway", "plm", "builder"})
 		assert.Equal(t, main.Node.Cloud, "test.com")
 		assert.Equal(t, main.Node.CloudFqdn, "gtest.com")
 		assert.Equal(t, main.HTTP, ":80")

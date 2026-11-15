@@ -64,7 +64,7 @@ var (
 
 	// ErrNoSecrets is a package granted secrets in a cloud with nothing to read them
 	// from: refused, rather than built into a step that cannot read what it was given.
-	ErrNoSecrets = errors.New("artifact: no secrets service to read a build's secrets from")
+	ErrNoSecrets = errors.New("artifact: no vault to read a build's secrets from")
 )
 
 // Register is the read a build makes of what is deployed.
@@ -122,8 +122,8 @@ type Spec struct {
 	// reads one with /.taubyte/secret <label>; none is ever in its environment.
 	Secrets []string
 
-	// Vault answers them. It is the caller's, not the recipe's: a cloud's plm reads
-	// the secrets service, a developer's their own machine.
+	// Vault answers them. It is the caller's, not the recipe's: a cloud's builder
+	// reads the vault, a developer's their own machine.
 	Vault vault.Reader
 }
 
@@ -396,7 +396,7 @@ func Plan(deployments []Deployment, backs func(specs.Buildable) (bool, error)) (
 }
 
 // granted is a build's vault in a cloud: what its package is granted, read from the
-// secrets service when a step asks, so a rotation is seen by the next read.
+// vault when a step asks, so a change is seen by the next read.
 type granted struct {
 	secrets              Secrets
 	project, environment string

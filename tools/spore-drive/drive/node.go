@@ -36,7 +36,7 @@ var logger = log.Logger("tau.spore-drive")
 // accounts is absent on purpose: it has no v2 counterpart in this tree, and is
 // reported as ignored.
 var v1Services = map[string][]string{
-	"auth":      {instance.Auth, instance.Secrets},
+	"auth":      {instance.Auth, instance.Keyring, instance.VaultService},
 	"tns":       {instance.Register},
 	"seer":      {instance.Stats, instance.DNS},
 	"substrate": {instance.Worker, instance.Gateway},
@@ -58,10 +58,6 @@ type unit struct {
 	port int
 	file boot.File
 }
-
-// keepsSecrets is whether this node runs the secrets service, and so is
-// initialized with the cloud's secrets before it starts.
-func (i unit) keepsSecrets() bool { return slices.Contains(i.file.Node.Services, instance.Secrets) }
 
 // safeName is what an instance or path may be spelled with: it names a unit, a
 // file and a directory on the host, and reaches a remote shell unquoted.

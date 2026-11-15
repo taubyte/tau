@@ -5,7 +5,7 @@
 // that trust, and this table is the only thing narrowing it. It is an explicit
 // list rather than a naming rule ("Get* is a read") because the names lie in
 // both directions: RepositoryService.Get returns a deploy key, and
-// SecretsService.Key is a read nobody outside the swarm needs.
+// KeyringService.Partial is a read nobody outside the swarm needs.
 //
 // A method missing from the table is refused. policy_test.go holds the table
 // equal to the generated descriptors, so a new RPC fails the build of this
@@ -112,10 +112,6 @@ var Table = map[string]map[string]Class{
 		"QueueSend": W, "QueueClaim": W, "QueueSettle": W, "QueueDepth": R,
 		"LogAppend": W, "LogRead": S, "CronTask": W,
 	},
-	"tau.secrets.v2.SecretsService": {
-		"Key": S, "Put": W, "Get": S, "Previous": S, "Partial": S, "Delete": W, "List": S,
-	},
-	"tau.secrets.v2.DealerService": {"Contribute": W, "Replay": S},
 	// A ring's public half and the keyring's health are metadata; a stored key is
 	// key material, encrypted or not, and so is a partial decryption of one.
 	"tau.keyring.v2.KeyringService": {

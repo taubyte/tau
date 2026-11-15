@@ -198,7 +198,7 @@ func TestOneNodeRunningEverythingNeedsNoStream(t *testing.T) {
 
 func TestABuiltResourceNothingHasBuiltIsRefused(t *testing.T) {
 	mn := peertest.Net(t)
-	n, _, _ := makeNode(t, mn, Config{Services: []string{Register, Worker, Stats, Secrets}})
+	n, _, _ := makeNode(t, mn, Config{Services: []string{Register, Worker, Stats, Keyring, VaultService}})
 	require.NoError(t, n.Start(t.Context()))
 
 	_, err := n.Register().Local().Publish(t.Context(), pkgregister.Publication{

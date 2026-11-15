@@ -3,7 +3,7 @@ package database
 import "context"
 
 // Store is the four-method door a resident engine keeps its entries behind, as
-// services/secrets and pkg/cache do over a kvdb.
+// pkg/secrets/crdt and pkg/cache do over a kvdb.
 type Store interface {
 	Get(ctx context.Context, key string) ([]byte, bool, error)
 	Put(ctx context.Context, key string, value []byte) error

@@ -10,8 +10,8 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"path/filepath"
 	"strconv"
-	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -24,12 +24,11 @@ import (
 
 	"github.com/taubyte/tau/instance"
 	"github.com/taubyte/tau/pkg/certificate"
-	"github.com/taubyte/tau/pkg/certificate/acme"
-	secretsv2 "github.com/taubyte/tau/pkg/proto/gen/tau/secrets/v2"
+	"github.com/taubyte/tau/pkg/genesis"
 	"github.com/taubyte/tau/pkg/register"
 	"github.com/taubyte/tau/services/cm"
 	dnsService "github.com/taubyte/tau/services/dns"
-	secretsService "github.com/taubyte/tau/services/secrets"
+	"github.com/taubyte/tau/services/keyring"
 )
 
 // Real issuance from pebble, Let's Encrypt's test CA, in process: it resolves through
@@ -123,23 +122,25 @@ func handshake(t *testing.T, address, name string, roots *x509.CertPool) *http.R
 	return res
 }
 
-// issuing is a single node that runs everything issuance needs: the gateway,
-// the dns server, the secrets service the keys go to and the certificate
-// service. Its identity is fixed, as an operator's is: the secrets it kept
-// are opened by the shares of the peer it is.
+// issuing is a single node that runs everything issuance needs: the gateway, the
+// dns server, the keyring cm seals its keys under and cm, which orders. Its root
+// holds the genesis.yaml a cloud's first boot finds.
 func issuing(t *testing.T, ca *pebble, cloud, root string, cfg cm.CertificateConfig) File {
 	t.Helper()
 	minted, err := identity("")
 	require.NoError(t, err)
+	key, err := keyring.GenerateGenesis()
+	require.NoError(t, err)
+	require.NoError(t, genesis.File{Key: key}.Write(filepath.Join(root, genesis.Name)))
 	cfg.ACME = certificate.ACME{
 		Enabled:   true,
 		Directory: ca.server.URL + "/dir",
 		Email:     "ops@example.io",
 		RootCA:    ca.directoryCA(),
 	}
-	return initialized(t, accountBundle(t), admit(t, File{
+	return admit(t, File{
 		Node: instance.Config{
-			Services:  []string{instance.Register, instance.Stats, instance.Gateway, instance.DNS, instance.Secrets, instance.CM},
+			Services:  []string{instance.Register, instance.Stats, instance.Gateway, instance.DNS, instance.Keyring, instance.CM},
 			CloudFqdn: cloud,
 			CM:        cm.Config{Certificate: cfg},
 			Sections:  map[string]any{instance.DNS: dnsService.Config{Listen: "127.0.0.1:0"}},
@@ -149,36 +150,7 @@ func issuing(t *testing.T, ca *pebble, cloud, root string, cfg cm.CertificateCon
 		Listen:     []string{"/ip4/127.0.0.1/tcp/0"},
 		HTTP:       "127.0.0.1:0",
 		HTTPS:      "127.0.0.1:0",
-	}))
-}
-
-// accountBundle seals the cloud's ACME account key once, for every node that
-// runs the secrets service to be initialized with.
-func accountBundle(t *testing.T) *secretsv2.InitBundle {
-	t.Helper()
-	return bundleOf(t, secretsService.Ref{Scope: secretsService.Cloud(cm.VaultService), Name: cm.AccountSecret}, cloudAccount(t))
-}
-
-// initialized writes bundle into f's vault before f starts, as `taud init`
-// does.
-func initialized(t *testing.T, bundle *secretsv2.InitBundle, f File) File {
-	t.Helper()
-	require.NoError(t, Init(t.Context(), f, bundle))
-	return f
-}
-
-// cloudAccount is the one ACME account key every node of the test cloud is
-// configured with.
-var mintAccount = sync.OnceValues(func() ([]byte, error) {
-	_, blob, err := acme.MintKey()
-	return blob, err
-})
-
-func cloudAccount(t *testing.T) string {
-	t.Helper()
-	blob, err := mintAccount()
-	require.NoError(t, err)
-	return string(blob)
+	})
 }
 
 func TestAGeneratedNameIsIssuedByACMEAndServedOverTLS(t *testing.T) {
@@ -204,8 +176,8 @@ func TestAGeneratedNameIsIssuedByACMEAndServedOverTLS(t *testing.T) {
 	_, err = tls.Dial("tcp", running.SecureAddress(), &tls.Config{RootCAs: ca.roots(t), ServerName: "shop.example.com"})
 	require.Error(t, err)
 
-	// A RESTART ISSUES NOTHING: the CA is gone and the certificate the
-	// service kept, with its key in the secrets service, answers.
+	// A RESTART ISSUES NOTHING: the CA is gone and the certificate cm kept, its
+	// key sealed among cm's secrets, answers.
 	require.NoError(t, running.Close())
 	ca.server.Close()
 	again, err := Start(t.Context(), f)

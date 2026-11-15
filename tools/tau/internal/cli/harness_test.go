@@ -29,6 +29,7 @@ import (
 
 	"github.com/taubyte/tau/pkg/forge"
 	"github.com/taubyte/tau/pkg/forge/fake"
+	"github.com/taubyte/tau/pkg/git/repokey"
 	authv2 "github.com/taubyte/tau/pkg/proto/gen/tau/auth/v2"
 	"github.com/taubyte/tau/pkg/proto/gen/tau/auth/v2/authv2connect"
 	plmv2 "github.com/taubyte/tau/pkg/proto/gen/tau/plm/v2"
@@ -51,11 +52,14 @@ var forgeToken = fake.New(fake.GitHubLike).TokenString()
 // fakeBuild is a fake plm service: the routes ingress.go mounts, answering
 // from memory, refusing any token but goodToken the way the real one does.
 type fakeBuild struct {
-	mu       sync.Mutex
-	jobs     map[string]*plmv2.Job
-	byProj   map[string][]string
-	logs     map[string]string
-	secrets  map[string]map[string][]byte
+	mu      sync.Mutex
+	jobs    map[string]*plmv2.Job
+	byProj  map[string][]string
+	logs    map[string]string
+	secrets map[string]map[string][]byte
+	// links is each link's credentials, as auth keeps them, by project and
+	// repository.
+	links    map[string]*authv2.LinkCredentials
 	fqdn     string
 	calls    []string
 	dropOnce bool
@@ -117,6 +121,7 @@ func newFakeBuild(t *testing.T) *fakeBuild {
 		gone:    map[string]bool{},
 		refused: map[string]bool{},
 		secrets: map[string]map[string][]byte{},
+		links:   map[string]*authv2.LinkCredentials{},
 		fqdn:    "cloud.example",
 	}
 	f.auth = newFakeAuth(func() int64 { return time.Now().Unix() })
@@ -124,7 +129,7 @@ func newFakeBuild(t *testing.T) *fakeBuild {
 	require.NoError(t, err)
 	t.Cleanup(func() { db.Close() })
 	f.tables = txn.New(db, "projects", slices.Concat(orgs.Schema, orgs.LinkSchema)...)
-	f.orgs = orgs.New(f.tables, wallClock{}, linkVault{f})
+	f.orgs = orgs.New(f.tables, wallClock{}, linkCreds{f})
 	f.people = map[string]bool{}
 	f.auth.orgs = f
 	mux := http.NewServeMux()
@@ -742,29 +747,57 @@ type wallClock struct{}
 
 func (wallClock) Now() time.Time { return time.Now() }
 
-// linkVault is the project link scopes a link's credentials go into, kept with
-// every other secret the fake holds.
-type linkVault struct{ f *fakeBuild }
+// linkCreds is where auth keeps a link's credentials: one record per link.
+type linkCreds struct{ f *fakeBuild }
 
-func (v linkVault) Set(_ context.Context, project, environment, name string, value []byte) error {
-	v.f.mu.Lock()
-	defer v.f.mu.Unlock()
-	if v.f.failSecrets {
-		return errors.New("the vault is down")
+func linkKey(project, repository string) string { return project + " " + repository }
+
+func (c linkCreds) Keep(_ context.Context, project, repository string, hookSecret []byte, deployKey string, _ int64) error {
+	c.f.mu.Lock()
+	defer c.f.mu.Unlock()
+	if c.f.failSecrets {
+		return errors.New("auth's credentials are not kept")
 	}
-	k := project + "/" + environment
-	if v.f.secrets[k] == nil {
-		v.f.secrets[k] = map[string][]byte{}
-	}
-	v.f.secrets[k][name] = value
+	c.f.links[linkKey(project, repository)] = &authv2.LinkCredentials{HookSecret: hookSecret, DeployKey: deployKey}
 	return nil
 }
 
-func (v linkVault) Delete(_ context.Context, project, environment, name string) error {
-	v.f.mu.Lock()
-	defer v.f.mu.Unlock()
-	delete(v.f.secrets[project+"/"+environment], name)
+func (c linkCreds) Drop(_ context.Context, project, repository string) error {
+	c.f.mu.Lock()
+	defer c.f.mu.Unlock()
+	delete(c.f.links, linkKey(project, repository))
 	return nil
+}
+
+func (c linkCreds) Read(_ context.Context, project, repository string) (*authv2.LinkCredentials, error) {
+	c.f.mu.Lock()
+	defer c.f.mu.Unlock()
+	rec, ok := c.f.links[linkKey(project, repository)]
+	if !ok {
+		return nil, orgs.ErrNoCredentials
+	}
+	return rec, nil
+}
+
+// link is one link's credentials as auth keeps them; nil when none are.
+func (f *fakeBuild) link(project string, repository repokey.Key) *authv2.LinkCredentials {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.links[linkKey(project, repository.String())]
+}
+
+// linksOf is every repository of project auth keeps credentials for.
+func (f *fakeBuild) linksOf(project string) []string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	var out []string
+	for k := range f.links {
+		if p, repository, _ := strings.Cut(k, " "); p == project {
+			out = append(out, repository)
+		}
+	}
+	slices.Sort(out)
+	return out
 }
 
 // made is whether auth holds the project, which a fake plm knows with no jobs.

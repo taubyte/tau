@@ -33,7 +33,7 @@ import (
 )
 
 // The users half's fixture: auth started on a node the way an operator runs it,
-// beside the cloud's secrets service, with two forges configured as an operator
+// beside a keyring, with two forges configured as an operator
 // configures them, each served over TLS and trusted through its CA.
 
 // cheap is the Argon2 cost tests hash with.

@@ -231,16 +231,14 @@ func TestADatabaseThatWillNotOpen(t *testing.T) {
 func TestTheAccessorsAreTheServicesItRuns(t *testing.T) {
 	mn := peertest.Net(t)
 	bare, _, _ := makeNode(t, mn, Config{Services: []string{Register}})
-	require.Nil(t, bare.Secrets())
 	require.Nil(t, bare.Database())
 	require.Nil(t, bare.TLSConfig(), "no gateway, nothing to answer a handshake with")
 	_, _, ok := bare.QueueDepth("shop/prod/QmAnything")
 	require.False(t, ok, "a node with no sync backing knows no queue")
 	require.Same(t, bare.Messaging(), bare.PubSub())
 
-	full, _, _ := makeNode(t, mn, Config{Services: []string{Register, Stats, Secrets, Database, Gateway}})
+	full, _, _ := makeNode(t, mn, Config{Services: []string{Register, Stats, Keyring, Database, Gateway}})
 	require.NoError(t, full.Start(t.Context()))
-	require.Same(t, full.secrets, full.Secrets())
 	require.Same(t, full.database, full.Database())
 	tlsConfig := full.TLSConfig()
 	require.NotNil(t, tlsConfig)

@@ -37,10 +37,7 @@ import (
 	"github.com/taubyte/tau/pkg/forge"
 	"github.com/taubyte/tau/pkg/forge/fake"
 	"github.com/taubyte/tau/pkg/git/repokey"
-	"github.com/taubyte/tau/pkg/linkcreds"
-	secretsv2 "github.com/taubyte/tau/pkg/proto/gen/tau/secrets/v2"
 	"github.com/taubyte/tau/services/auth"
-	"github.com/taubyte/tau/services/secrets"
 	"github.com/taubyte/tau/tools/tau/internal/cli"
 	"github.com/taubyte/tau/tools/tau/internal/config"
 )
@@ -138,13 +135,11 @@ func fleet(t *testing.T, f *fake.Served, opts ...instance.Option) (front at, oth
 	t.Cleanup(func() { forges = nil })
 	hash, err := auth.HashAdminPassword(adminPassword)
 	require.NoError(t, err)
-	adminSecret, err := secrets.Sealed(secrets.Ref{Scope: secrets.Cloud(auth.VaultService), Name: auth.AdminSecret}, []byte(hash), time.Now())
-	require.NoError(t, err)
 
 	u, err := dream.Start(t.Context(), t.Name(), dream.Config{
 		Copies:  3,
 		Options: opts,
-		Secrets: []*secretsv2.InitSecret{adminSecret},
+		Genesis: map[string]map[string]string{auth.Descriptor.Name: {auth.AdminSecret: hash}},
 		Configure: func(index int, c *instance.Config) {
 			c.CloudFqdn = e2eCloud
 			c.Forges = []drivers.Forge{{Host: f.Host(), Driver: drivers.GitHub, HostKeys: []string{f.HostKey()}, CA: f.CA()}}
@@ -242,8 +237,11 @@ func TestTheCLIAgainstARealFleet(t *testing.T) {
 	require.Len(t, installed(t, f.Forge, configRepo), 1)
 	require.Len(t, installed(t, f.Forge, codeRepo), 1)
 
-	// The link's credentials went to auth, and nothing reaches them through plm (D54).
-	require.Contains(t, tau("secrets", "list", "--profile", "owner", "--dir", dir, "--env", linkcreds.Environment).stderr, "not found")
+	// The link's credentials went to auth, and none is a developer's secret (D54).
+	listed := tau("secrets", "list", "--profile", "owner", "--dir", dir, "--env", "prod")
+	for _, name := range []string{"hook", "deploy"} {
+		require.NotContains(t, listed.stdout+listed.stderr, name, "a link's credential is among the project's secrets")
+	}
 
 	// THE PUSH IS VERIFIED BY THE REPOSITORY'S OWN SECRET, and confirmed at the
 	// forge over the deploy key by the builder that plans it: a commit the branch

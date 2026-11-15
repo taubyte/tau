@@ -87,7 +87,7 @@ func missing(p config.Parser) []string {
 	}
 	keys := p.Cloud().Keys()
 	for _, key := range keys.List() {
-		if !opens(func() (io.ReadCloser, error) { return keys.Open(key) }) {
+		if !key.Optional && !opens(func() (io.ReadCloser, error) { return keys.Open(key) }) {
 			out = append(out, "the cloud's key "+key.Service+"/"+key.Name)
 		}
 	}

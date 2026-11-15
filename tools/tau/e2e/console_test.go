@@ -20,7 +20,6 @@ import (
 	"github.com/taubyte/tau/pkg/forge"
 	"github.com/taubyte/tau/pkg/forge/fake"
 	"github.com/taubyte/tau/pkg/git/repokey"
-	"github.com/taubyte/tau/pkg/linkcreds"
 	"github.com/taubyte/tau/pkg/proto/codec"
 	authv2 "github.com/taubyte/tau/pkg/proto/gen/tau/auth/v2"
 	"github.com/taubyte/tau/pkg/proto/gen/tau/auth/v2/authv2connect"
@@ -112,9 +111,11 @@ func TestTheConsolePathAgainstARealFleet(t *testing.T) {
 	require.Len(t, listed.Msg.GetProjects(), 1)
 	require.Equal(t, project, listed.Msg.GetProjects()[0].GetId())
 
-	// The link's credentials are auth's to write, never through plm (D54).
-	code, out = call(http.MethodPut, "/secrets/"+project+"/"+linkcreds.Environment+"/"+linkcreds.HookSecret(repo.String()), bytes.NewReader([]byte("x")))
-	require.Equal(t, http.StatusNotFound, code, string(out))
+	// The link's credentials are auth's (D54): a developer's secret written through
+	// plm is the project's own, and the push below is still checked against the
+	// link's secret.
+	code, out = call(http.MethodPut, "/secrets/"+project+"/prod/hook", bytes.NewReader([]byte("x")))
+	require.Less(t, code, 300, string(out))
 
 	wire, err := hook.Scheme.Wire(secret)
 	require.NoError(t, err)

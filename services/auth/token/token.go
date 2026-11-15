@@ -2,7 +2,7 @@
 // Ed25519 (RFC 8037 EdDSA), and nothing else.
 //
 // ANY NODE VERIFIES WHAT ANY NODE SIGNED. Every auth node signs with the
-// cloud's key, held in the secrets service, and names it in the header's kid;
+// cloud's key, minted by auth and kept sealed, and names it in the header's kid;
 // the kid is derived from the public key, so a replaced key and its successor
 // never share one. A verifier asks its Keys for the key of every token's kid.
 //

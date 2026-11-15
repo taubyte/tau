@@ -28,8 +28,8 @@ const (
 	// ceiling; see ratelimit.go for what that ceiling costs.
 	DefaultSecretCacheMax = 1024
 	// DefaultHookSecretGrace is how long a replaced hook secret still verifies, for
-	// in-flight deliveries and forges not yet updated; the secrets service keeps a
-	// replaced version an hour.
+	// in-flight deliveries and forges not yet updated; auth keeps the secret a link's
+	// new one replaced, with when.
 	DefaultHookSecretGrace = time.Hour
 
 	// DefaultStreamBackoff and DefaultStreamBackoffMax bound how soon a forge
@@ -311,7 +311,7 @@ type Callers interface {
 	Caller(ctx context.Context, token string) (string, error)
 }
 
-// Vault is the secrets service as this role sees it: set and list, never get, so a
+// Vault is the vault as this role sees it: set and list, never get, so a
 // stolen token can overwrite secrets but never read them. Optional; without it
 // every route answers the same 404 a denial gets.
 type Vault interface {

@@ -5,46 +5,51 @@ import (
 	"encoding/pem"
 	"fmt"
 	"io"
+	"io/fs"
 	"path"
 	"strings"
 
 	"github.com/spf13/afero"
 
-	authService "github.com/taubyte/tau/services/auth"
 	"github.com/taubyte/tau/services/cm"
+	"github.com/taubyte/tau/services/keyring"
 )
 
-// KeysParser is the cloud's own keys (D107): auth's token-signing key, password
-// pepper and sealing key under cloud.keys, and cm's domain key where v1 kept it,
-// domain.validation.key; files inside the config like the CA's, which every
-// deploy seals into the init bundle. Generate mints the ones missing and never
-// replaces a file; a user who has their own puts it at the path instead. A key
-// is changed by replacing its file and deploying.
+// KeysParser is the keys a cloud's genesis.yaml carries, files inside the config
+// like the CA's: the genesis key the keyring keeps, which Generate makes once and
+// never replaces, and cm's domain key where v1 kept it, domain.validation.key, when
+// the config names one, so claims a v1 cloud signed still prove; cm mints one
+// otherwise. The cloud's own services mint every other key they hold.
 type KeysParser interface {
 	List() []Key
-	// Path is the file k is kept in, inside the config: what the cloud's
-	// config says, or the key's default, which it is then set to.
+	// Path is the file k is kept in, inside the config: what the cloud's config
+	// says, or the key's default, which it is then set to. An optional key the
+	// config names no file for has none.
 	Path(k Key) (string, error)
 	Open(k Key) (io.ReadCloser, error)
-	// Read is k's value as the vault holds it.
+	// Read is k's value as genesis.yaml carries it.
 	Read(k Key) ([]byte, error)
-	// Generate mints every key whose file does not open.
+	// Generate makes every key that is not optional whose file does not open.
 	Generate() error
 }
 
-// Key is one of the cloud's keys: the service whose cloud scope of the vault
-// keeps it, its name there, and how its file holds it: a PEM key as the vault
-// holds it, any other in base64.
+// Key is one key genesis.yaml carries: the service it is for, its name there, and
+// how its file holds it: a PEM key, or text. An optional key is carried only when
+// the config names its file.
 type Key struct {
-	Service string
-	Name    string
-	PEM     bool
+	Service  string
+	Name     string
+	PEM      bool
+	Optional bool
 
 	// at is where the cloud's config names its file, file the file when it
 	// names none.
 	at   []string
 	file string
 }
+
+// GenesisKey is the name the genesis key is listed under.
+const GenesisKey = "genesis"
 
 type keys leaf
 
@@ -53,14 +58,9 @@ func (c *cloud) Keys() KeysParser {
 }
 
 func (k *keys) List() []Key {
-	auth := func(name string, isPEM bool) Key {
-		return Key{Service: authService.VaultService, Name: name, PEM: isPEM, at: []string{"keys", authService.VaultService, name}, file: path.Join("keys", authService.VaultService, name)}
-	}
 	return []Key{
-		auth(authService.SigningSecret, true),
-		auth(authService.PepperSecret, false),
-		auth(authService.SealingSecret, false),
-		{Service: cm.VaultService, Name: cm.DomainSecret, PEM: true, at: []string{"domain", "validation", "key", "private"}, file: "keys/dv_private.key"},
+		{Service: keyring.Descriptor.Name, Name: GenesisKey, at: []string{"keys", GenesisKey}, file: "keys/genesis.key"},
+		{Service: cm.Name, Name: cm.DomainSecret, PEM: true, Optional: true, at: []string{"domain", "validation", "key", "private"}, file: "keys/dv_private.key"},
 	}
 }
 
@@ -71,8 +71,11 @@ func (k *keys) Path(key Key) (string, error) {
 	}
 	var p string
 	q.Value(&p)
-	if p != "" {
+	switch {
+	case p != "":
 		return p, nil
+	case key.Optional:
+		return "", fmt.Errorf("the config names no file for %s: %w", key.Name, fs.ErrNotExist)
 	}
 	return key.file, q.Set(key.file).Commit()
 }
@@ -100,36 +103,32 @@ func (k *keys) Read(key Key) ([]byte, error) {
 		}
 		return raw, nil
 	}
-	v, err := base64.StdEncoding.DecodeString(strings.TrimSpace(string(raw)))
-	if err != nil {
+	text := strings.TrimSpace(string(raw))
+	if _, err := base64.StdEncoding.DecodeString(text); err != nil || text == "" {
 		return nil, fmt.Errorf("%s is not base64: %w", p, err)
 	}
-	return v, nil
+	return []byte(text), nil
 }
 
 func (k *keys) Generate() error {
-	fresh, err := authService.NewKeys()
-	if err != nil {
-		return err
-	}
-	if fresh[cm.DomainSecret], err = cm.NewDomainKey(); err != nil {
-		return err
-	}
 	for _, key := range k.List() {
+		if key.Optional {
+			continue
+		}
 		if r, err := k.Open(key); err == nil {
 			r.Close()
 			continue
 		}
-		file := fresh[key.Name]
-		if !key.PEM {
-			file = []byte(base64.StdEncoding.EncodeToString(file) + "\n")
+		fresh, err := keyring.GenerateGenesis()
+		if err != nil {
+			return err
 		}
 		p, err := k.Path(key)
 		if err != nil {
 			return err
 		}
 		k.root.fs.MkdirAll(path.Dir(p), 0700)
-		if err := afero.WriteFile(k.root.fs, p, file, 0600); err != nil {
+		if err := afero.WriteFile(k.root.fs, p, []byte(fresh+"\n"), 0600); err != nil {
 			return err
 		}
 	}

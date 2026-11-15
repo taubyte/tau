@@ -193,9 +193,9 @@ func (hi *hostInst) handleSSHConnection(nConn net.Conn, config *ssh.ServerConfig
 						channel.Close()
 						return
 					}
-					output := hi.handleCommand(string(req.Payload[4:]), stdin)
+					output, status := hi.handleCommand(string(req.Payload[4:]), stdin)
 					channel.Write(output)
-					channel.SendRequest("exit-status", false, []byte{0, 0, 0, 0})
+					channel.SendRequest("exit-status", false, []byte{0, 0, 0, status})
 					channel.Close()
 				} else if req.Type == "subsystem" && string(req.Payload[4:]) == "sftp" {
 					req.Reply(true, nil)
@@ -217,28 +217,36 @@ func (hi *hostInst) handleSSHConnection(nConn net.Conn, config *ssh.ServerConfig
 	}
 }
 
-func (hi *hostInst) handleCommand(c string, stdin []byte) []byte {
+// handleCommand runs c as far as the mock carries commands out, and answers its
+// output and exit status.
+func (hi *hostInst) handleCommand(c string, stdin []byte) ([]byte, byte) {
 	hi.lock.Lock()
 	defer hi.lock.Unlock()
 	hi.commands = append(hi.commands, command{line: c, stdin: stdin})
 	// The deploy keeps a resolver only if `dig +short ... google.com` answers with an
 	// IP; answering it lets the deploy pass the reachability check.
 	if strings.HasPrefix(c, "dig ") && strings.Contains(c, "google.com") {
-		return []byte("142.250.190.78\n")
+		return []byte("142.250.190.78\n"), 0
 	}
 	// A deploy uploads to /tmp and installs with `cp`, so the copy is carried out on the
-	// host's disk; other commands are only recorded.
+	// host's disk, and asks whether a directory is there with `test -d`, answered from
+	// it; other commands are only recorded.
 	if args, ok := words(c); ok {
 		if len(args) > 0 && args[0] == "sudo" {
 			args = args[1:]
 		}
-		if len(args) > 0 && args[0] == "cp" {
+		switch {
+		case len(args) > 0 && args[0] == "cp":
 			if err := hi.copy(args[1:]); err != nil {
-				return []byte(err.Error() + "\n")
+				return []byte(err.Error() + "\n"), 0
+			}
+		case len(args) == 3 && args[0] == "test" && args[1] == "-d":
+			if ok, err := afero.DirExists(hi.fs, args[2]); err != nil || !ok {
+				return nil, 1
 			}
 		}
 	}
-	return []byte("\n")
+	return []byte("\n"), 0
 }
 
 // words splits a command line the way the deploy quotes it: each argument a

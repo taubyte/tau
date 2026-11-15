@@ -37,11 +37,9 @@ import (
 	"github.com/taubyte/tau/pkg/forge/fake"
 	"github.com/taubyte/tau/pkg/git/repokey"
 	"github.com/taubyte/tau/pkg/invoke"
-	secretsv2 "github.com/taubyte/tau/pkg/proto/gen/tau/secrets/v2"
 	"github.com/taubyte/tau/pkg/specs"
 	"github.com/taubyte/tau/services"
 	"github.com/taubyte/tau/services/auth"
-	"github.com/taubyte/tau/services/secrets"
 	"github.com/taubyte/tau/tools/tau/internal/api"
 	"github.com/taubyte/tau/tools/tau/internal/config"
 )
@@ -163,13 +161,11 @@ func cloud(t *testing.T, f *fake.Served, configure func(*instance.Config)) (at, 
 	t.Cleanup(func() { forges = nil })
 	hash, err := auth.HashAdminPassword(adminPassword)
 	require.NoError(t, err)
-	adminSecret, err := secrets.Sealed(secrets.Ref{Scope: secrets.Cloud(auth.VaultService), Name: auth.AdminSecret}, []byte(hash), time.Now())
-	require.NoError(t, err)
 
 	u, err := dream.Start(t.Context(), strings.ReplaceAll(t.Name(), "/", "-"), dream.Config{
 		Copies:    2,
 		Container: containers.Docker,
-		Secrets:   []*secretsv2.InitSecret{adminSecret},
+		Genesis:   map[string]map[string]string{auth.Descriptor.Name: {auth.AdminSecret: hash}},
 		Configure: func(index int, c *instance.Config) {
 			c.CloudFqdn = e2eCloud
 			c.Forges = []drivers.Forge{{Host: f.Host(), Driver: drivers.GitHub, HostKeys: []string{f.HostKey()}, CA: f.CA()}}

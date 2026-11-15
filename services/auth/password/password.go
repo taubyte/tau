@@ -2,14 +2,15 @@
 // those of local users who may sign in with one.
 //
 // THE HASH IS ARGON2ID OVER HMAC-SHA256(PEPPER, PASSWORD), with the cost
-// parameters stored beside each hash so they can be raised later. The pepper
-// lives in the secrets service and the hash in auth's store, so a copied store
+// parameters stored beside each hash so they can be raised later. The pepper is
+// sealed among auth's secrets and the hash is in auth's store, so a copied store
 // alone yields nothing a dictionary can be run against. Each hash names the
-// pepper it was made with, so one made before the cloud's pepper changed still
-// names the pepper it needs.
+// pepper it was made with, so one made before a newer pepper still names the
+// pepper it needs.
 //
 // The built-in admin's is the one hash without a pepper: the operator's tooling
-// writes it into the vault itself, not into the store a pepper protects. It is
+// puts it in the cloud's genesis.yaml, and auth keeps it sealed beside the pepper,
+// not in the store a pepper protects. It is
 // spelled in the PHC string format Argon2's reference implementation prints.
 package password
 

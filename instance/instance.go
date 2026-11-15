@@ -25,7 +25,6 @@ import (
 	gateway "github.com/taubyte/tau/services/gateway"
 	primitivesService "github.com/taubyte/tau/services/primitives"
 	registerService "github.com/taubyte/tau/services/register"
-	secretsService "github.com/taubyte/tau/services/secrets"
 	statsService "github.com/taubyte/tau/services/stats"
 	vaultService "github.com/taubyte/tau/services/vault"
 	"github.com/taubyte/tau/services/worker"
@@ -52,7 +51,6 @@ type Instance struct {
 
 	stats      statsService.Service
 	register   registerService.Service
-	secrets    secretsService.Service
 	database   databaseService.Service
 	primitives primitivesService.Service
 
@@ -118,9 +116,6 @@ func New(p peer.Node, cfg Config, opts ...Option) (*Instance, error) {
 			}
 			if r, ok := s.(registerService.Service); ok {
 				n.register = r
-			}
-			if v, ok := s.(secretsService.Service); ok {
-				n.secrets = v
 			}
 			if p, ok := s.(primitivesService.Service); ok {
 				n.primitives = p
@@ -333,9 +328,6 @@ func (n *Instance) PLMArtifacts() worker.Artifacts {
 	}
 	return nil
 }
-
-// Secrets is this node's vault, or nil if it runs none.
-func (n *Instance) Secrets() secretsService.Service { return n.secrets }
 
 // Database is this node's database service, or nil if it runs none.
 func (n *Instance) Database() databaseService.Service { return n.database }

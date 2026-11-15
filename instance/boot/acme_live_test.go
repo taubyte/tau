@@ -28,6 +28,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/taubyte/tau/pkg/genesis"
+	"github.com/taubyte/tau/services/keyring"
+
 	"github.com/containerd/errdefs"
 	"github.com/miekg/dns"
 	"github.com/moby/moby/api/pkg/stdcopy"
@@ -59,9 +62,8 @@ const (
 	liveCloud  = "tau." + liveParent
 )
 
-// fleet is three nodes: two run cm and dns and are the zone's NS, and a
-// third runs only a gateway and the plm service, and orders what it serves
-// itself.
+// fleet is three nodes: two run cm and dns and are the zone's NS, and a third
+// runs only a gateway and the plm service, and is handed what it serves by cm.
 type fleet struct {
 	addrs   [3]string
 	nodes   []*Running
@@ -89,13 +91,16 @@ func TestARealCAIssuesThroughARealDelegation(t *testing.T) {
 		resolverAddr := startBind(t, bridge, resolverConf(parentNS), nil)
 		ca := startLivePebble(t, httpPort, resolverAddr)
 		f := &fleet{addrs: addrs, proxies: proxies}
-		bundle := accountBundle(t)
+		// ONE GENESIS KEY FOR THE CLOUD, in the genesis.yaml every node's first boot
+		// finds, as spore-drive puts it there.
+		key, err := keyring.GenerateGenesis()
+		require.NoError(t, err)
 		for i, addr := range addrs {
 			file := liveNode(t, ca, cfg, addr, httpPort)
+			require.NoError(t, genesis.File{Key: key}.Write(filepath.Join(file.Root, genesis.Name)))
 			if i < 2 {
-				file.Node.Services = []string{instance.Register, instance.Stats, instance.Gateway, instance.DNS, instance.Secrets, instance.CM}
+				file.Node.Services = []string{instance.Register, instance.Stats, instance.Gateway, instance.DNS, instance.Keyring, instance.CM}
 				file.Node.Sections = map[string]any{instance.DNS: dnsService.Config{Listen: "127.0.0.1:0"}}
-				file = initialized(t, bundle, file)
 			} else {
 				file.Node.Services = []string{instance.Register, instance.Stats, instance.Gateway, instance.PLM}
 				// plm attaches to the node's HTTPS, which routes plm.tau.<cloud> to it (D111).

@@ -34,7 +34,6 @@ const (
 	Register = "register"
 	Stats    = "stats"
 	Auth     = "auth"
-	Secrets  = "secrets"
 
 	// Proxy accepts connections for a project's proxies. See services/proxy.
 	Proxy = proxy.Name
@@ -89,8 +88,9 @@ type Config struct {
 	Services []string
 
 	// Root is where this instance keeps what has to be a real directory: its raft
-	// snapshots, a secrets share, volumes, the SQL engine's files. Empty, what
-	// needs one is refused by name.
+	// snapshots, its keyring shares, volumes, the SQL engine's files, and the
+	// genesis.yaml it takes on its first boot. Empty, what needs one is refused by
+	// name.
 	Root string
 
 	// Cloud scopes what this node gossips with. Two clouds sharing a machine,

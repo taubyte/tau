@@ -157,23 +157,22 @@ func TestValidateGeneratesWhatADocumentLeavesOut(t *testing.T) {
     shapes:
         all: {}
 `
-	bare := with(without(doc, "keys/ca.crt", "keys/ca.key", "keys/auth/pepper"), "hosts.yaml", hosts)
+	bare := with(without(doc, "keys/ca.crt", "keys/ca.key", "keys/genesis.key"), "hosts.yaml", hosts)
 
 	_, err := c.Plan(context.Background(), connect.NewRequest(&pb.PlanRequest{Document: bare}))
 	assert.Equal(t, code(err), connect.CodeFailedPrecondition)
 	assert.ErrorContains(t, err, "the cloud's CA")
-	assert.ErrorContains(t, err, "the cloud's key auth/pepper")
+	assert.ErrorContains(t, err, "the cloud's key keyring/genesis")
 	assert.ErrorContains(t, err, "the key of host node1.example.com for shape all")
 
 	res, err := c.Validate(context.Background(), connect.NewRequest(&pb.ValidateRequest{Document: bare}))
 	assert.NilError(t, err)
 	assert.DeepEqual(t, res.Msg.Errors, []string(nil))
-	for _, name := range []string{"keys/ca.crt", "keys/ca.key", "keys/auth/pepper"} {
+	for _, name := range []string{"keys/ca.crt", "keys/ca.key", "keys/genesis.key"} {
 		assert.Assert(t, len(res.Msg.Document.Files[name]) > 0, name)
 	}
-	for _, name := range []string{"keys/auth/signing-key", "keys/auth/sealing-key", "keys/dv_private.key"} {
-		assert.Equal(t, string(res.Msg.Document.Files[name]), string(doc.Files[name]), "%s was generated over", name)
-	}
+	_, named := res.Msg.Document.Files["keys/dv_private.key"]
+	assert.Assert(t, !named, "a domain key nobody brought was generated")
 	assert.Assert(t, string(res.Msg.Document.Files["hosts.yaml"]) != hosts, "no node key was written")
 
 	_, err = c.Plan(context.Background(), connect.NewRequest(&pb.PlanRequest{Document: res.Msg.Document}))

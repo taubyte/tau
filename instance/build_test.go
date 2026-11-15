@@ -89,7 +89,7 @@ func TestTheFinderFindsAPeerByWhatItServes(t *testing.T) {
 	mn := peertest.Net(t)
 	nodes := fleet(t,
 		mn, Config{Services: []string{Register}},
-		Config{Services: []string{Secrets}},
+		Config{Services: []string{Keyring}},
 	)
 	holder, seeker := nodes[0], nodes[1]
 
@@ -105,7 +105,7 @@ func TestTheFinderFindsAPeerByWhatItServes(t *testing.T) {
 
 func TestTheFinderGivesUp(t *testing.T) {
 	mn := peertest.Net(t)
-	n, _, _ := makeNode(t, mn, Config{Services: []string{Secrets}})
+	n, _, _ := makeNode(t, mn, Config{Services: []string{Keyring}})
 	require.NoError(t, n.Start(t.Context()))
 
 	ctx, cancel := context.WithTimeout(t.Context(), 500*time.Millisecond)
