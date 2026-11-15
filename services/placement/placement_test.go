@@ -331,3 +331,40 @@ func TestPlacementBesideAReaderIsAskedDirectly(t *testing.T) {
 	_, err = beside.Advise(ctx, "worker", "r")
 	require.Error(t, err)
 }
+
+// constant reports the same thing each time it is asked.
+type constant Report
+
+func (c constant) Report() Report { return Report(c) }
+
+// A service reporting reports at once and then on its interval, until it stops.
+func TestReportingReportsUntilItStops(t *testing.T) {
+	ctx := t.Context()
+	c := newCloud(t, 1, settings.Defaults())
+	worker, at := c.outside("proxy")
+	reporting, stop := context.WithCancel(ctx)
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		worker.Reporting(reporting, "proxy", 20*time.Millisecond, constant{
+			Room: 0.5, Handling: 7, Addresses: []string{"203.0.113.7"},
+			Placements: []Placement{{Resource: "db.shop.example.com", Port: 40001, Protocol: "postgres", Transport: "tcp"}},
+		})
+	}()
+	s := c.leader().store
+	require.Eventually(t, func() bool {
+		seen, ok, err := s.sightOf(ctx, at.ID().String(), "proxy")
+		return err == nil && ok && seen.handling == 7
+	}, 10*time.Second, 20*time.Millisecond, "the report never arrived")
+	cs, err := worker.Advise(ctx, "proxy", "db.shop.example.com")
+	require.NoError(t, err)
+	require.Equal(t, []Candidate{{Peer: at.ID(), Holds: true, Room: 0.5, Handling: 7, Addresses: []string{"203.0.113.7"}, Port: 40001, Protocol: "postgres", Transport: "tcp"}}, cs)
+	stop()
+	<-done
+
+	alone := NewClient(servicetest.As(servicetest.New(t, c.mn), "proxy"))
+	t.Cleanup(func() { alone.Close() })
+	ended, end := context.WithCancel(ctx)
+	end()
+	alone.Reporting(ended, "proxy", time.Hour, constant{})
+}
