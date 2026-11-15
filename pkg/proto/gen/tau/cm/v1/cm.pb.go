@@ -85,8 +85,12 @@ type Settings struct {
 	// placement_gone_seconds is how long placement keeps what a node reported once
 	// it cannot reach the node.
 	PlacementGoneSeconds int64 `protobuf:"varint,7,opt,name=placement_gone_seconds,json=placementGoneSeconds,proto3" json:"placement_gone_seconds,omitempty"`
-	unknownFields        protoimpl.UnknownFields
-	sizeCache            protoimpl.SizeCache
+	// placement_load is how much one node of a service may be handling before
+	// placement has another take the same resource as well: a proxy's
+	// connections.
+	PlacementLoad uint32 `protobuf:"varint,8,opt,name=placement_load,json=placementLoad,proto3" json:"placement_load,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *Settings) Reset() {
@@ -164,6 +168,13 @@ func (x *Settings) GetPlacementStaleSeconds() int64 {
 func (x *Settings) GetPlacementGoneSeconds() int64 {
 	if x != nil {
 		return x.PlacementGoneSeconds
+	}
+	return 0
+}
+
+func (x *Settings) GetPlacementLoad() uint32 {
+	if x != nil {
+		return x.PlacementLoad
 	}
 	return 0
 }
@@ -657,7 +668,7 @@ var File_tau_cm_v1_cm_proto protoreflect.FileDescriptor
 const file_tau_cm_v1_cm_proto_rawDesc = "" +
 	"\n" +
 	"\x12tau/cm/v1/cm.proto\x12\ttau.cm.v1\x1a(tau/protocolcache/v1/protocolcache.proto\"\a\n" +
-	"\x05Empty\"\xce\x02\n" +
+	"\x05Empty\"\xf5\x02\n" +
 	"\bSettings\x12 \n" +
 	"\vreplication\x18\x01 \x01(\rR\vreplication\x12)\n" +
 	"\x10storage_replicas\x18\x02 \x01(\rR\x0fstorageReplicas\x12'\n" +
@@ -665,7 +676,8 @@ const file_tau_cm_v1_cm_proto_rawDesc = "" +
 	"\x11retention_seconds\x18\x04 \x01(\x03R\x10retentionSeconds\x121\n" +
 	"\x14placement_candidates\x18\x05 \x01(\rR\x13placementCandidates\x126\n" +
 	"\x17placement_stale_seconds\x18\x06 \x01(\x03R\x15placementStaleSeconds\x124\n" +
-	"\x16placement_gone_seconds\x18\a \x01(\x03R\x14placementGoneSeconds\".\n" +
+	"\x16placement_gone_seconds\x18\a \x01(\x03R\x14placementGoneSeconds\x12%\n" +
+	"\x0eplacement_load\x18\b \x01(\rR\rplacementLoad\".\n" +
 	"\x12CertificateRequest\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04nameJ\x04\b\x02\x10\x03\"\xbe\x01\n" +
 	"\x06Issued\x12\x12\n" +

@@ -55,6 +55,9 @@ type Region struct {
 	// placement keeps what a node reported once it cannot reach the node.
 	PlacementStale time.Duration
 	PlacementGone  time.Duration
+	// PlacementLoad is how much one node of a service may be handling before another
+	// takes the same resource as well: a proxy's connections.
+	PlacementLoad int
 }
 
 // Defaults is what cm answers while nothing has set the region's. Two copies
@@ -62,11 +65,13 @@ type Region struct {
 // storage shard arithmetic is sized for, with two confirming a write, since waiting
 // for all three makes one slow node the region's write latency. Placement names
 // three nodes per resource, checks on a service three of its 10-second report
-// intervals late, and forgets a node two minutes after it cannot reach it.
+// intervals late, forgets a node two minutes after it cannot reach it, and has a
+// second node take a resource as well once one is handling a thousand things.
 func Defaults() Region {
 	return Region{
 		Replication: 2, StorageReplicas: 3, StorageBarrier: 2,
 		PlacementCandidates: 3, PlacementStale: 30 * time.Second, PlacementGone: 2 * time.Minute,
+		PlacementLoad: 1000,
 	}
 }
 
@@ -98,6 +103,7 @@ func (h settingsHandler) Current(ctx context.Context, _ *connect.Request[cmv1.Em
 		PlacementCandidates:   uint32(s.PlacementCandidates),
 		PlacementStaleSeconds: int64(s.PlacementStale / time.Second),
 		PlacementGoneSeconds:  int64(s.PlacementGone / time.Second),
+		PlacementLoad:         uint32(s.PlacementLoad),
 	}), nil
 }
 
@@ -129,6 +135,7 @@ func (a settingsAt) Settings(ctx context.Context) (Region, error) {
 		PlacementCandidates: int(res.Msg.GetPlacementCandidates()),
 		PlacementStale:      time.Duration(res.Msg.GetPlacementStaleSeconds()) * time.Second,
 		PlacementGone:       time.Duration(res.Msg.GetPlacementGoneSeconds()) * time.Second,
+		PlacementLoad:       int(res.Msg.GetPlacementLoad()),
 	}, nil
 }
 

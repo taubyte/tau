@@ -40,6 +40,12 @@ type Candidate struct {
 	Protocol, Transport string
 }
 
+// Advice is a resource's candidates, and how many of them should hold it now.
+type Advice struct {
+	Candidates []Candidate
+	Carriers   int
+}
+
 // Placement is one thing a service holds: a worker's deployment, a gateway's domain
 // it holds a certificate for, a proxy's socket, which says where a client connects.
 type Placement struct {
@@ -75,7 +81,7 @@ type Reports interface {
 type Client struct {
 	h      service.Host
 	w      *protocolcache.Watcher[*node]
-	advice *protocolcache.Cache[*node, adviceRead, []Candidate]
+	advice *protocolcache.Cache[*node, adviceRead, Advice]
 
 	mu    sync.Mutex
 	conns map[peer.ID]*rpc.Client
@@ -86,7 +92,7 @@ func NewClient(h service.Host) *Client {
 	w := protocolcache.NewWatcher[*node](placements{h}, protocolcache.DefaultWatcherLimits)
 	return &Client{
 		h: h, w: w,
-		advice: protocolcache.NewCache[*node, adviceRead, []Candidate](w, protocolcache.DefaultCacheLimits, nil),
+		advice: protocolcache.NewCache[*node, adviceRead, Advice](w, protocolcache.DefaultCacheLimits, nil),
 		conns:  map[peer.ID]*rpc.Client{},
 	}
 }
@@ -145,28 +151,29 @@ func (n *node) Close() error {
 // adviceRead is one resource's advice a reader caches.
 type adviceRead struct{ service, resource string }
 
-func (r adviceRead) From(ctx context.Context, n *node, b protocolcache.Bind) ([]Candidate, bool, error) {
+func (r adviceRead) From(ctx context.Context, n *node, b protocolcache.Bind) (Advice, bool, error) {
 	req := connect.NewRequest(&placementv1.AdviseRequest{Service: r.service, Resources: []string{r.resource}})
 	b.On(req.Header())
 	res, err := n.svc.Advise(ctx, req)
 	if err != nil {
-		return nil, false, err
+		return Advice{}, false, err
 	}
-	cs, err := candidates(res.Msg)
-	return cs, protocolcache.WasBound(res.Header(), nil), err
+	a, err := adviceOf(res.Msg)
+	return a, protocolcache.WasBound(res.Header(), nil), err
 }
 
-func candidates(res *placementv1.AdviseResponse) ([]Candidate, error) {
+func adviceOf(res *placementv1.AdviseResponse) (Advice, error) {
 	if len(res.GetAdvice()) != 1 {
-		return nil, errors.New("placement: an answer about one resource names another number")
+		return Advice{}, errors.New("placement: an answer about one resource names another number")
 	}
-	var out []Candidate
-	for _, c := range res.GetAdvice()[0].GetCandidates() {
+	got := res.GetAdvice()[0]
+	out := Advice{Carriers: int(got.GetCarriers())}
+	for _, c := range got.GetCandidates() {
 		id, err := peer.Decode(c.GetPeer())
 		if err != nil {
-			return nil, err
+			return Advice{}, err
 		}
-		out = append(out, Candidate{
+		out.Candidates = append(out.Candidates, Candidate{
 			Peer: id, Holds: c.GetHolds(), Room: c.GetRoom(), Handling: c.GetHandling(), Addresses: c.GetAddresses(),
 			Port: int(c.GetPort()), Protocol: c.GetProtocol(), Transport: c.GetTransport(),
 		})
@@ -179,12 +186,44 @@ func (c *Client) local() (*server, bool) { return service.Local[*server](c.h, Pr
 
 // Advise is the nodes of service that can serve resource, those holding it first.
 func (c *Client) Advise(ctx context.Context, service, resource string) ([]Candidate, error) {
+	a, err := c.advised(ctx, service, resource)
+	return a.Candidates, err
+}
+
+// Carrying is whether the node self should hold resource now: one of the first of
+// its candidates, as many as should hold it, or any node while placement knows none
+// of service's.
+func (c *Client) Carrying(ctx context.Context, service, resource string, self peer.ID) (bool, error) {
+	a, err := c.advised(ctx, service, resource)
+	if err != nil {
+		return false, err
+	}
+	if len(a.Candidates) == 0 {
+		return true, nil
+	}
+	seen := map[peer.ID]bool{}
+	for _, cand := range a.Candidates {
+		if seen[cand.Peer] {
+			continue
+		}
+		if len(seen) >= a.Carriers {
+			break
+		}
+		if cand.Peer == self {
+			return true, nil
+		}
+		seen[cand.Peer] = true
+	}
+	return false, nil
+}
+
+func (c *Client) advised(ctx context.Context, service, resource string) (Advice, error) {
 	if srv, ok := c.local(); ok {
 		res, err := handler{srv}.Advise(ctx, connect.NewRequest(&placementv1.AdviseRequest{Service: service, Resources: []string{resource}}))
 		if err != nil {
-			return nil, err
+			return Advice{}, err
 		}
-		return candidates(res.Msg)
+		return adviceOf(res.Msg)
 	}
 	return c.advice.Get(ctx, adviceRead{service: service, resource: resource})
 }

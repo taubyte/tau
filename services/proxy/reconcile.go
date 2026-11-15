@@ -46,9 +46,14 @@ func (s *Service) Sweep(ctx context.Context) int {
 
 	held := s.opts.deployments.Proxies(ctx)
 
+	// WHAT IT HOLDS AND PLACEMENT HAS IT CARRY (D9): a listener starts on one proxy
+	// and grows onto others with load, so a proxy holding a deployment does not
+	// listen for all of it.
 	wanted := make(map[string]Bind, len(held))
 	for _, b := range held {
-		wanted[b.Key()] = b
+		if s.carries(ctx, b) {
+			wanted[b.Key()] = b
+		}
 	}
 	s.stopUnheld(wanted)
 

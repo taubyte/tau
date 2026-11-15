@@ -98,7 +98,7 @@ func (h handler) Update(ctx context.Context, req *connect.Request[placementv1.Up
 	if err := h.srv.store.keep(ctx, report{
 		peer: from.String(), service: r.GetService(), room: r.GetRoom(), handling: r.GetHandling(),
 		addresses: r.GetAddresses(), placements: distinct(r.GetPlacements()),
-	}); err != nil {
+	}, h.srv.policy(ctx)); err != nil {
 		return nil, connect.NewError(connect.CodeUnavailable, err)
 	}
 	return connect.NewResponse(&placementv1.UpdateResponse{}), nil
@@ -137,6 +137,7 @@ func (h handler) Advise(ctx context.Context, req *connect.Request[placementv1.Ad
 				if err != nil {
 					return nil, d, err
 				}
+				a.Carriers = uint32(pol.carriers(cs))
 				for _, c := range cs {
 					a.Candidates = append(a.Candidates, &placementv1.Candidate{
 						Peer: c.peer, Holds: c.holds, Room: c.room, Handling: c.handling, Addresses: c.addresses,

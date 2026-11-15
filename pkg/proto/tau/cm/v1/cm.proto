@@ -62,6 +62,10 @@ message Settings {
   // placement_gone_seconds is how long placement keeps what a node reported once
   // it cannot reach the node.
   int64 placement_gone_seconds = 7;
+  // placement_load is how much one node of a service may be handling before
+  // placement has another take the same resource as well: a proxy's
+  // connections.
+  uint32 placement_load = 8;
 }
 
 message CertificateRequest {

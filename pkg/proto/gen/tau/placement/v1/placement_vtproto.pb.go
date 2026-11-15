@@ -308,6 +308,11 @@ func (m *Advice) MarshalToSizedBufferVT(dAtA []byte) (int, error) {
 		i -= len(m.unknownFields)
 		copy(dAtA[i:], m.unknownFields)
 	}
+	if m.Carriers != 0 {
+		i = protohelpers.EncodeVarint(dAtA, i, uint64(m.Carriers))
+		i--
+		dAtA[i] = 0x18
+	}
 	if len(m.Candidates) > 0 {
 		for iNdEx := len(m.Candidates) - 1; iNdEx >= 0; iNdEx-- {
 			size, err := m.Candidates[iNdEx].MarshalToSizedBufferVT(dAtA[:i])
@@ -719,6 +724,9 @@ func (m *Advice) SizeVT() (n int) {
 			l = e.SizeVT()
 			n += 1 + l + protohelpers.SizeOfVarint(uint64(l))
 		}
+	}
+	if m.Carriers != 0 {
+		n += 1 + protohelpers.SizeOfVarint(uint64(m.Carriers))
 	}
 	n += len(m.unknownFields)
 	return n
@@ -1520,6 +1528,25 @@ func (m *Advice) UnmarshalVT(dAtA []byte) error {
 				return err
 			}
 			iNdEx = postIndex
+		case 3:
+			if wireType != 0 {
+				return fmt.Errorf("proto: wrong wireType = %d for field Carriers", wireType)
+			}
+			m.Carriers = 0
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return protohelpers.ErrIntOverflow
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				m.Carriers |= uint32(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
 		default:
 			iNdEx = preIndex
 			skippy, err := protohelpers.Skip(dAtA[iNdEx:])

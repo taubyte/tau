@@ -324,9 +324,13 @@ func (x *AdviseResponse) GetAdvice() []*Advice {
 // Advice is one resource's candidates: those that hold it first, then by room,
 // then by what they are handling.
 type Advice struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Resource      string                 `protobuf:"bytes,1,opt,name=resource,proto3" json:"resource,omitempty"`
-	Candidates    []*Candidate           `protobuf:"bytes,2,rep,name=candidates,proto3" json:"candidates,omitempty"`
+	state      protoimpl.MessageState `protogen:"open.v1"`
+	Resource   string                 `protobuf:"bytes,1,opt,name=resource,proto3" json:"resource,omitempty"`
+	Candidates []*Candidate           `protobuf:"bytes,2,rep,name=candidates,proto3" json:"candidates,omitempty"`
+	// carriers is how many of the candidates should hold the resource now: one
+	// when none does, one more when every node holding it is past the policy's
+	// load, one fewer when every one is under a quarter of it.
+	Carriers      uint32 `protobuf:"varint,3,opt,name=carriers,proto3" json:"carriers,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -373,6 +377,13 @@ func (x *Advice) GetCandidates() []*Candidate {
 		return x.Candidates
 	}
 	return nil
+}
+
+func (x *Advice) GetCarriers() uint32 {
+	if x != nil {
+		return x.Carriers
+	}
+	return 0
 }
 
 type Candidate struct {
@@ -699,12 +710,13 @@ const file_tau_placement_v1_placement_proto_rawDesc = "" +
 	"\aservice\x18\x01 \x01(\tR\aservice\x12\x1c\n" +
 	"\tresources\x18\x02 \x03(\tR\tresources\"B\n" +
 	"\x0eAdviseResponse\x120\n" +
-	"\x06advice\x18\x01 \x03(\v2\x18.tau.placement.v1.AdviceR\x06advice\"a\n" +
+	"\x06advice\x18\x01 \x03(\v2\x18.tau.placement.v1.AdviceR\x06advice\"}\n" +
 	"\x06Advice\x12\x1a\n" +
 	"\bresource\x18\x01 \x01(\tR\bresource\x12;\n" +
 	"\n" +
 	"candidates\x18\x02 \x03(\v2\x1b.tau.placement.v1.CandidateR\n" +
-	"candidates\"\xd1\x01\n" +
+	"candidates\x12\x1a\n" +
+	"\bcarriers\x18\x03 \x01(\rR\bcarriers\"\xd1\x01\n" +
 	"\tCandidate\x12\x12\n" +
 	"\x04peer\x18\x01 \x01(\tR\x04peer\x12\x14\n" +
 	"\x05holds\x18\x02 \x01(\bR\x05holds\x12\x12\n" +

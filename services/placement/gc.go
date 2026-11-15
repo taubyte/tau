@@ -75,7 +75,7 @@ func (srv *server) check(ctx context.Context, h heard, now time.Time, pol policy
 		return srv.store.keep(ctx, report{
 			peer: h.peer, service: h.service, room: last.room, handling: last.handling,
 			addresses: last.addresses, placements: distinct(held),
-		})
+		}, pol)
 	case connect.CodeOf(err) == connect.CodeNotFound:
 		return srv.store.forget(ctx, h.peer, h.service)
 	}

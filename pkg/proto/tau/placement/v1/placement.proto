@@ -57,6 +57,10 @@ message AdviseResponse {
 message Advice {
   string resource = 1;
   repeated Candidate candidates = 2;
+  // carriers is how many of the candidates should hold the resource now: one
+  // when none does, one more when every node holding it is past the policy's
+  // load, one fewer when every one is under a quarter of it.
+  uint32 carriers = 3;
 }
 
 message Candidate {

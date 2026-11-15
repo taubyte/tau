@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"connectrpc.com/connect"
+	libp2ppeer "github.com/libp2p/go-libp2p/core/peer"
 	"github.com/stretchr/testify/require"
 
 	"github.com/taubyte/tau/core/service/servicetest"
@@ -279,11 +280,11 @@ func TestADroppedAnswerIsReleased(t *testing.T) {
 // An answer is about the one resource asked, naming peers; anything else is an
 // error, not advice.
 func TestAnAnswerMustBeAboutTheResourceAsked(t *testing.T) {
-	_, err := candidates(&placementv1.AdviseResponse{})
+	_, err := adviceOf(&placementv1.AdviseResponse{})
 	require.Error(t, err)
-	_, err = candidates(&placementv1.AdviseResponse{Advice: []*placementv1.Advice{{}, {}}})
+	_, err = adviceOf(&placementv1.AdviseResponse{Advice: []*placementv1.Advice{{}, {}}})
 	require.Error(t, err)
-	_, err = candidates(&placementv1.AdviseResponse{Advice: []*placementv1.Advice{{Candidates: []*placementv1.Candidate{{Peer: "not a peer"}}}}})
+	_, err = adviceOf(&placementv1.AdviseResponse{Advice: []*placementv1.Advice{{Candidates: []*placementv1.Candidate{{Peer: "not a peer"}}}}})
 	require.Error(t, err)
 }
 
@@ -352,4 +353,30 @@ func TestReportingReportsUntilItStops(t *testing.T) {
 	ended, end := context.WithCancel(ctx)
 	end()
 	alone.Reporting(ended, "proxy", time.Hour, constant{})
+}
+
+// A proxy carries a listener when it is among those that should hold it: the one
+// holding it, and another once that one is busy.
+func TestAListenerGrowsOntoAnotherProxyWithLoad(t *testing.T) {
+	ctx := t.Context()
+	region := settings.Defaults()
+	region.PlacementLoad = 10
+	c := newCloud(t, 1, region)
+	first, firstAt := c.outside("proxy")
+	second, secondAt := c.outside("proxy")
+	require.NoError(t, first.Update(ctx, "proxy", Report{Room: 0.9, Handling: 1, Placements: []Placement{{Resource: "db.example.com", Port: 40001, Protocol: "postgres", Transport: "tcp"}}}))
+	require.NoError(t, second.Update(ctx, "proxy", Report{Room: 0.9}))
+
+	carrying := func(cl *Client, self libp2ppeer.ID) bool {
+		ok, err := cl.Carrying(ctx, "proxy", "db.example.com", self)
+		require.NoError(t, err)
+		return ok
+	}
+	require.True(t, carrying(first, firstAt.ID()))
+	require.False(t, carrying(second, secondAt.ID()), "a second proxy took a listener the first handles easily")
+
+	require.NoError(t, first.Update(ctx, "proxy", Report{Room: 0.9, Handling: 50, Placements: []Placement{{Resource: "db.example.com", Port: 40001, Protocol: "postgres", Transport: "tcp"}}}))
+	require.Eventually(t, func() bool { return carrying(second, secondAt.ID()) }, 10*time.Second, 20*time.Millisecond,
+		"the listener never grew onto a second proxy")
+	require.True(t, carrying(first, firstAt.ID()))
 }

@@ -107,16 +107,18 @@ type report struct {
 	placements    []placed
 }
 
-// keep writes a report, naming what it changed.
-func (s *store) keep(ctx context.Context, r report) error {
+// keep writes a report, naming what it changed: its room by a step or more, its
+// addresses, or its handling into another of the policy's bands.
+func (s *store) keep(ctx context.Context, r report, pol policy) error {
 	addresses := strings.Join(r.addresses, "\n")
 	return s.commit(ctx, func(tx *boost.Tx) ([]string, error) {
 		var changed []string
 		var room float64
+		var handling int64
 		var had string
-		err := tx.QueryRow(ctx, `SELECT room, addresses FROM reports WHERE peer = ? AND service = ?`, r.peer, r.service).Scan(&room, &had)
+		err := tx.QueryRow(ctx, `SELECT room, handling, addresses FROM reports WHERE peer = ? AND service = ?`, r.peer, r.service).Scan(&room, &handling, &had)
 		switch {
-		case errors.Is(err, sql.ErrNoRows) || err == nil && (math.Abs(room-r.room) >= roomStep || had != addresses):
+		case errors.Is(err, sql.ErrNoRows) || err == nil && (math.Abs(room-r.room) >= roomStep || had != addresses || pol.band(uint64(handling)) != pol.band(r.handling)):
 			if _, err := tx.Exec(ctx, `INSERT INTO reports (peer, service, room, handling, addresses) VALUES (?, ?, ?, ?, ?)
 				ON CONFLICT (peer, service) DO UPDATE SET room = excluded.room, handling = excluded.handling, addresses = excluded.addresses`,
 				r.peer, r.service, r.room, int64(r.handling), addresses); err != nil {
@@ -226,9 +228,10 @@ type candidate struct {
 	placed
 }
 
-// advise is resource's candidates among service's nodes: those holding it first,
-// then the others, each by room, then by what they are handling, at most n; d is
-// what the answer was read from.
+// advise is resource's candidates among service's nodes: every one holding it
+// first, then the others, each by room, then by what they are handling, up to n
+// and always one that does not hold it when there is one, to grow onto; d is what
+// the answer was read from.
 func (s *store) advise(ctx context.Context, service, resource string, n int, d *protocolcache.Depends) ([]candidate, error) {
 	d.Read(placementKey(service, resource))
 	d.Listed(reportsOf(service))
@@ -246,14 +249,17 @@ func (s *store) advise(ctx context.Context, service, resource string, n int, d *
 	var c candidate
 	var handling int64
 	var addresses string
-	for len(out) < n && rows.Next(&c.peer, &c.protocol, &c.transport, &c.port, &c.room, &handling, &addresses) {
+	held := map[string]bool{}
+	for rows.Next(&c.peer, &c.protocol, &c.transport, &c.port, &c.room, &handling, &addresses) {
 		c.holds, c.resource, c.handling, c.addresses = true, resource, uint64(handling), split(addresses)
 		out = append(out, c)
+		held[c.peer] = true
 	}
 	rows.Close()
-	if err := rows.Err(); err != nil || len(out) >= n {
+	if err := rows.Err(); err != nil {
 		return out, err
 	}
+	n = max(n, len(held)+1)
 	rows, err = db.Query(ctx, `SELECT peer, room, handling, addresses FROM reports WHERE service = ? ORDER BY room DESC, handling, peer`, service)
 	if err != nil {
 		return nil, err

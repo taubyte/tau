@@ -14,6 +14,9 @@ import (
 	"github.com/taubyte/tau/pkg/raftsql"
 )
 
+// quiet is a policy whose load no test reaches.
+var quiet = policy{candidates: 3, load: 1 << 30}
+
 // told is the keys commits named.
 type told struct {
 	mu   sync.Mutex
@@ -96,13 +99,13 @@ func TestAStoreNobodyReportedToHoldsNothing(t *testing.T) {
 func TestAReportNamesOnlyWhatItChanged(t *testing.T) {
 	ctx := t.Context()
 	s, keys, _ := newStore(t)
-	require.NoError(t, s.keep(ctx, report{peer: "a", service: "worker", room: 0.5, placements: []placed{{resource: "r1"}, {resource: "r2"}}}))
+	require.NoError(t, s.keep(ctx, report{peer: "a", service: "worker", room: 0.5, placements: []placed{{resource: "r1"}, {resource: "r2"}}}, quiet))
 	require.Equal(t, []string{placementKey("worker", "r1"), placementKey("worker", "r2"), reportKey("worker", "a")}, keys.take())
 
-	require.NoError(t, s.keep(ctx, report{peer: "a", service: "worker", room: 0.52, placements: []placed{{resource: "r1"}, {resource: "r2"}}}))
+	require.NoError(t, s.keep(ctx, report{peer: "a", service: "worker", room: 0.52, placements: []placed{{resource: "r1"}, {resource: "r2"}}}, quiet))
 	require.Empty(t, keys.take(), "a room that moved less than a step, and the same placements, told readers")
 
-	require.NoError(t, s.keep(ctx, report{peer: "a", service: "worker", room: 0.9, placements: []placed{{resource: "r2"}, {resource: "r3"}}}))
+	require.NoError(t, s.keep(ctx, report{peer: "a", service: "worker", room: 0.9, placements: []placed{{resource: "r2"}, {resource: "r3"}}}, quiet))
 	require.Equal(t, []string{placementKey("worker", "r1"), placementKey("worker", "r3"), reportKey("worker", "a")}, keys.take())
 	seen, ok, err := s.sightOf(ctx, "a", "worker")
 	require.NoError(t, err)
@@ -125,12 +128,12 @@ func TestAdviceNamesHoldersFirstThenRoom(t *testing.T) {
 		{peer: "d", service: "worker", room: 0.4},
 		{peer: "e", service: "gateway", room: 1, placements: []placed{{resource: "r"}}},
 	} {
-		require.NoError(t, s.keep(ctx, r))
+		require.NoError(t, s.keep(ctx, r, quiet))
 	}
 	cs, _ := advised(t, s, "worker", "r", 3)
 	require.Equal(t, []candidate{{peer: "b", holds: true, room: 0.7, placed: placed{resource: "r"}}, {peer: "a", holds: true, room: 0.2, placed: placed{resource: "r"}}, {peer: "c", room: 0.9}}, cs)
 	cs, _ = advised(t, s, "worker", "r", 1)
-	require.Equal(t, []candidate{{peer: "b", holds: true, room: 0.7, placed: placed{resource: "r"}}}, cs, "n was not a cap")
+	require.Equal(t, []string{"b", "a", "c"}, peersOf(cs), "every holder, and one to grow onto, whatever n")
 	cs, _ = advised(t, s, "worker", "elsewhere", 5)
 	require.Equal(t, []string{"c", "b", "d", "a"}, peersOf(cs), "a resource nobody holds is any node of the service")
 }
@@ -148,8 +151,8 @@ func peersOf(cs []candidate) []string {
 func TestAServiceThatStopsReportingGoesStaleAndIsForgotten(t *testing.T) {
 	ctx := t.Context()
 	s, keys, clock := newStore(t)
-	require.NoError(t, s.keep(ctx, report{peer: "a", service: "worker", room: 0.5, placements: []placed{{resource: "r"}}}))
-	require.NoError(t, s.keep(ctx, report{peer: "b", service: "worker", room: 0.5}))
+	require.NoError(t, s.keep(ctx, report{peer: "a", service: "worker", room: 0.5, placements: []placed{{resource: "r"}}}, quiet))
+	require.NoError(t, s.keep(ctx, report{peer: "b", service: "worker", room: 0.5}, quiet))
 	keys.take()
 	clock.advance(time.Minute)
 	require.NoError(t, s.seen(ctx, "b", "worker"))
@@ -174,7 +177,7 @@ func TestAServiceThatStopsReportingGoesStaleAndIsForgotten(t *testing.T) {
 func TestAClosedStoreIsAnError(t *testing.T) {
 	ctx := t.Context()
 	s, _, clock := newStore(t)
-	require.NoError(t, s.keep(ctx, report{peer: "a", service: "worker", room: 0.5}))
+	require.NoError(t, s.keep(ctx, report{peer: "a", service: "worker", room: 0.5}, quiet))
 	require.NoError(t, s.db.Close())
 	var d protocolcache.Depends
 	_, err := s.advise(ctx, "worker", "r", 3, &d)
@@ -183,14 +186,14 @@ func TestAClosedStoreIsAnError(t *testing.T) {
 	require.Error(t, err)
 	_, err = s.staleSince(ctx, clock.now())
 	require.Error(t, err)
-	require.Error(t, s.keep(ctx, report{peer: "a", service: "worker"}))
+	require.Error(t, s.keep(ctx, report{peer: "a", service: "worker"}, quiet))
 	require.Error(t, s.forget(ctx, "a", "worker"))
 
 	fresh, _, _ := newStore(t)
 	require.NoError(t, fresh.db.Close())
 	_, err = fresh.ready(ctx)
 	require.Error(t, err)
-	require.Error(t, fresh.keep(ctx, report{peer: "a", service: "worker"}))
+	require.Error(t, fresh.keep(ctx, report{peer: "a", service: "worker"}, quiet))
 }
 
 // What a service is handling moves at every report and tells no reader; where
@@ -198,16 +201,16 @@ func TestAClosedStoreIsAnError(t *testing.T) {
 func TestHandlingIsKeptQuietlyAndAddressesAreTold(t *testing.T) {
 	ctx := t.Context()
 	s, keys, _ := newStore(t)
-	require.NoError(t, s.keep(ctx, report{peer: "a", service: "gateway", room: 1, handling: 3, addresses: []string{"203.0.113.9"}}))
+	require.NoError(t, s.keep(ctx, report{peer: "a", service: "gateway", room: 1, handling: 3, addresses: []string{"203.0.113.9"}}, quiet))
 	keys.take()
-	require.NoError(t, s.keep(ctx, report{peer: "a", service: "gateway", room: 1, handling: 40, addresses: []string{"203.0.113.9"}}))
+	require.NoError(t, s.keep(ctx, report{peer: "a", service: "gateway", room: 1, handling: 40, addresses: []string{"203.0.113.9"}}, quiet))
 	require.Empty(t, keys.take(), "what a gateway is handling told readers")
 	seen, ok, err := s.sightOf(ctx, "a", "gateway")
 	require.NoError(t, err)
 	require.True(t, ok)
 	require.Equal(t, sight{room: 1, handling: 40, addresses: []string{"203.0.113.9"}}, seen)
 
-	require.NoError(t, s.keep(ctx, report{peer: "a", service: "gateway", room: 1, handling: 40, addresses: []string{"198.51.100.4", "2001:db8::1"}}))
+	require.NoError(t, s.keep(ctx, report{peer: "a", service: "gateway", room: 1, handling: 40, addresses: []string{"198.51.100.4", "2001:db8::1"}}, quiet))
 	require.Equal(t, []string{reportKey("gateway", "a")}, keys.take(), "a node that moved was not told")
 	cs, _ := advised(t, s, "gateway", "shop.example.com", 3)
 	require.Equal(t, []candidate{{peer: "a", room: 1, handling: 40, addresses: []string{"198.51.100.4", "2001:db8::1"}}}, cs)
@@ -222,7 +225,7 @@ func TestAProxysSocketsAreWhereClientsConnect(t *testing.T) {
 		{resource: "db.shop.example.com", protocol: "postgres", transport: "tcp", port: 40001},
 		{resource: "db.shop.example.com", protocol: "https", transport: "tcp", port: 40002},
 	}
-	require.NoError(t, s.keep(ctx, report{peer: "p", service: "proxy", room: 0.9, addresses: []string{"203.0.113.7"}, placements: sockets}))
+	require.NoError(t, s.keep(ctx, report{peer: "p", service: "proxy", room: 0.9, addresses: []string{"203.0.113.7"}, placements: sockets}, quiet))
 	keys.take()
 	cs, _ := advised(t, s, "proxy", "db.shop.example.com", 3)
 	require.Equal(t, []candidate{
@@ -231,8 +234,40 @@ func TestAProxysSocketsAreWhereClientsConnect(t *testing.T) {
 	}, cs)
 
 	sockets[0].port = 40003
-	require.NoError(t, s.keep(ctx, report{peer: "p", service: "proxy", room: 0.9, addresses: []string{"203.0.113.7"}, placements: sockets}))
+	require.NoError(t, s.keep(ctx, report{peer: "p", service: "proxy", room: 0.9, addresses: []string{"203.0.113.7"}, placements: sockets}, quiet))
 	require.Equal(t, []string{placementKey("proxy", "db.shop.example.com")}, keys.take(), "a socket that moved was not told")
 	cs, _ = advised(t, s, "proxy", "db.shop.example.com", 3)
 	require.Equal(t, 40003, cs[1].port)
+}
+
+// How many nodes should hold a resource follows the load on those holding it: one
+// when none does, one more when every one is busy, one fewer when every one is idle.
+func TestCarriersFollowTheLoad(t *testing.T) {
+	pol := policy{load: 100}
+	free := []candidate{{peer: "a"}, {peer: "b"}}
+	require.Equal(t, 1, pol.carriers(free), "a resource nobody holds goes to one node")
+	require.Equal(t, 0, pol.carriers(nil))
+	busy := []candidate{{peer: "a", holds: true, handling: 100}, {peer: "b"}}
+	require.Equal(t, 2, pol.carriers(busy), "every holder past the load, and nobody added")
+	steady := []candidate{{peer: "a", holds: true, handling: 50}, {peer: "b"}}
+	require.Equal(t, 1, pol.carriers(steady))
+	idle := []candidate{{peer: "a", holds: true, handling: 1}, {peer: "b", holds: true, handling: 2}}
+	require.Equal(t, 1, pol.carriers(idle), "two idle holders kept both")
+	alone := []candidate{{peer: "a", holds: true, handling: 500}}
+	require.Equal(t, 1, pol.carriers(alone), "more holders than nodes")
+	require.Equal(t, 2, policy{}.band(0), "a policy with no load counts everything as busy")
+}
+
+// A report whose handling moves into another band tells readers, so how many nodes
+// hold a resource is read again.
+func TestALoadThatChangesBandIsTold(t *testing.T) {
+	ctx := t.Context()
+	s, keys, _ := newStore(t)
+	pol := policy{load: 100}
+	require.NoError(t, s.keep(ctx, report{peer: "a", service: "proxy", room: 1, handling: 10}, pol))
+	keys.take()
+	require.NoError(t, s.keep(ctx, report{peer: "a", service: "proxy", room: 1, handling: 20}, pol))
+	require.Empty(t, keys.take(), "a load that stayed idle told readers")
+	require.NoError(t, s.keep(ctx, report{peer: "a", service: "proxy", room: 1, handling: 150}, pol))
+	require.Equal(t, []string{reportKey("proxy", "a")}, keys.take(), "a proxy that got busy was not told")
 }
