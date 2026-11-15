@@ -9,10 +9,16 @@ import (
 	"github.com/miekg/dns"
 	"github.com/stretchr/testify/require"
 
+	"github.com/taubyte/tau/core/service/servicetest"
 	"github.com/taubyte/tau/p2p/peer/peertest"
+	"github.com/taubyte/tau/pkg/invoke"
+	"github.com/taubyte/tau/pkg/specs"
 	"github.com/taubyte/tau/pkg/stats"
+	"github.com/taubyte/tau/services/dns/zone"
+	"github.com/taubyte/tau/services/manifests"
 	placements "github.com/taubyte/tau/services/placement"
 	"github.com/taubyte/tau/services/proxy"
+	"github.com/taubyte/tau/services/worker"
 )
 
 // advised is placement answering per service, or failing.
@@ -78,4 +84,30 @@ func TestAGeneratedNameIsAnsweredByItsGatewaysFirst(t *testing.T) {
 	s, err = build(Config{}, withRouter(fallback), withAdvice(advised{by: map[string][]placements.Candidate{"gateway": {{Peer: warm, Holds: true}}}}))
 	require.NoError(t, err)
 	require.Equal(t, warm.String(), s.gateways(t.Context(), "shop.example.com", "gateway")[0].Peer)
+}
+
+// heldNothing is a worker beside dns holding deployments it cannot read.
+type heldNothing struct{ held []string }
+
+func (h heldNothing) Placements() []string { return h.held }
+func (heldNothing) At(context.Context, manifests.Deployment) (*specs.Project, manifests.Pointer, error) {
+	return nil, manifests.Pointer{}, errors.New("not readable here")
+}
+func (heldNothing) Guests() zone.Guests { return nil }
+func (heldNothing) Resolve(context.Context, worker.Target) (invoke.Spec, error) {
+	return invoke.Spec{}, errors.New("nothing to resolve")
+}
+
+// dns tells placement the zones it holds, the cloud's own always, and the queries
+// it is answering; a deployment whose project it cannot read holds no zone.
+func TestDnsReportsTheZonesItHolds(t *testing.T) {
+	s, err := build(Config{}, withRouter(serving("x")))
+	require.NoError(t, err)
+	s.handling.Add(4)
+	n := servicetest.As(servicetest.New(t, peertest.Net(t)), Name)
+	got := reporting{s: s, h: n, cloud: []string{"tau.example.com", "", "example.com"}, beside: heldNothing{held: []string{"shop/prod", "not-a-deployment"}}}.Report()
+	require.Equal(t, 1.0, got.Room)
+	require.Equal(t, uint64(4), got.Handling)
+	require.Equal(t, []placements.Placement{{Resource: "example.com"}, {Resource: "tau.example.com"}}, got.Placements)
+	require.Len(t, reporting{s: s, h: n}.Report().Placements, 0)
 }

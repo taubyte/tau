@@ -27,6 +27,8 @@ type Catalog interface {
 type workerBeside interface {
 	zone.Projects
 	Guests() zone.Guests
+	// Placements is the deployments the worker holds, whose zones dns holds.
+	Placements() []string
 }
 
 var (
@@ -64,7 +66,8 @@ func (s *Service) Start(ctx context.Context, h service.Host) error {
 	// route and nothing an author wrote. Its component tier may be absent, and a zone
 	// naming a resolver it cannot run then answers nothing rather than answering that
 	// the name is gone.
-	if beside, ok := service.Local[workerBeside](h, worker.Protocol); ok {
+	beside, hasWorker := service.Local[workerBeside](h, worker.Protocol)
+	if hasWorker {
 		z, err := zone.New(views, beside, beside.Guests())
 		if err != nil {
 			return err
@@ -93,5 +96,13 @@ func (s *Service) Start(ctx context.Context, h service.Host) error {
 	if err := s.assemble(cfg.Config, opts...); err != nil {
 		return err
 	}
-	return s.Listen(s.cfg.Listen)
+	if err := s.Listen(s.cfg.Listen); err != nil {
+		return err
+	}
+	var worker workerBeside
+	if hasWorker {
+		worker = beside
+	}
+	s.reportTo(h, advice, []string{cfg.CloudFqdn, cm.ServicesZone(h.Cloud())}, worker)
+	return nil
 }

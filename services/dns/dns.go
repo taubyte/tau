@@ -65,6 +65,7 @@ import (
 	"net/netip"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/miekg/dns"
@@ -77,6 +78,9 @@ import (
 type Service struct {
 	cfg  Config
 	opts options
+
+	// handling is how many queries it is answering now, for placement.
+	handling atomic.Int64
 
 	// owned is what Start opened for it, closed with it.
 	owned []io.Closer
@@ -481,6 +485,8 @@ func (s *Service) ttlSeconds() uint32 { return uint32(s.cfg.TTL / time.Second) }
 
 // ServeDNS makes the service a dns.Handler.
 func (s *Service) ServeDNS(w dns.ResponseWriter, req *dns.Msg) {
+	s.handling.Add(1)
+	defer s.handling.Add(-1)
 	ctx, cancel := context.WithTimeout(context.Background(), lookupBudget)
 	defer cancel()
 

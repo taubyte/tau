@@ -369,6 +369,14 @@ func (n *Service) Worker() *worker.Service { return n.worker }
 
 // At, Resolve and Proxies are what the worker holds: a deployment's compiled project,
 // what one of its resources runs, and the proxies in what it holds.
+// Placements is the deployments this node's worker holds, as placement names them.
+func (n *Service) Placements() []string {
+	if n.worker == nil {
+		return nil
+	}
+	return n.worker.Placements()
+}
+
 func (n *Service) At(ctx context.Context, at manifests.Deployment) (*specs.Project, manifests.Pointer, error) {
 	return n.worker.At(ctx, at)
 }

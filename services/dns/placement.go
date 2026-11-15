@@ -3,8 +3,14 @@ package dns
 import (
 	"context"
 	"errors"
+	"sort"
+	"strings"
+	"time"
 
+	"github.com/taubyte/tau/core/service"
+	"github.com/taubyte/tau/p2p/peer"
 	"github.com/taubyte/tau/pkg/stats"
+	"github.com/taubyte/tau/services/manifests"
 	placements "github.com/taubyte/tau/services/placement"
 	"github.com/taubyte/tau/services/proxy"
 )
@@ -70,4 +76,85 @@ func nodesOf(cs []placements.Candidate, name string, holding bool) []stats.Node 
 		}
 	}
 	return out
+}
+
+// reportEvery is how often dns reports itself to placement, and zonesWithin how long
+// one report may spend reading the zones of the projects its worker holds.
+const (
+	reportEvery = 10 * time.Second
+	zonesWithin = 2 * time.Second
+)
+
+// reporting is what dns tells placement: the zones it holds, the queries it is
+// answering, and where clients reach it. It refuses nothing for want of room. The
+// zones are the cloud's own, which every dns node serves, and those the projects
+// its worker holds declare (D42).
+type reporting struct {
+	s      *Service
+	h      service.Host
+	cloud  []string
+	beside workerBeside
+}
+
+func (r reporting) Report() placements.Report {
+	out := placements.Report{Room: 1, Handling: uint64(max(0, r.s.handling.Load())), Addresses: peer.ClientAddresses(r.h.Peer().Host())}
+	for _, z := range r.zones() {
+		out.Placements = append(out.Placements, placements.Placement{Resource: z})
+	}
+	return out
+}
+
+func (r reporting) zones() []string {
+	held := map[string]bool{}
+	for _, z := range r.cloud {
+		if z != "" {
+			held[z] = true
+		}
+	}
+	if r.beside != nil {
+		ctx, cancel := context.WithTimeout(context.Background(), zonesWithin)
+		defer cancel()
+		for _, d := range r.beside.Placements() {
+			project, environment, ok := strings.Cut(d, "/")
+			if !ok {
+				continue
+			}
+			proj, _, err := r.beside.At(ctx, manifests.Deployment{Project: project, Environment: environment})
+			if err != nil {
+				continue
+			}
+			for _, z := range proj.Zones() {
+				held[z.Fqdn] = true
+			}
+		}
+	}
+	out := make([]string, 0, len(held))
+	for z := range held {
+		out = append(out, z)
+	}
+	sort.Strings(out)
+	return out
+}
+
+// reportTo runs dns's report to placement until dns closes.
+func (s *Service) reportTo(h service.Host, advice *placements.Client, cloud []string, beside workerBeside) {
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		advice.Reporting(ctx, Name, reportEvery, reporting{s: s, h: h, cloud: cloud, beside: beside})
+	}()
+	s.owned = append(s.owned, stopping{cancel: cancel, done: done})
+}
+
+// stopping is a loop Close stops, waiting for it to end.
+type stopping struct {
+	cancel context.CancelFunc
+	done   chan struct{}
+}
+
+func (s stopping) Close() error {
+	s.cancel()
+	<-s.done
+	return nil
 }
