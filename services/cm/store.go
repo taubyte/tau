@@ -71,35 +71,35 @@ func (s *Store) newest(ctx context.Context, name string) (*kept, error) {
 	return nil, fmt.Errorf("%w: %s", ErrNotKept, name)
 }
 
-// keep stores one issuance under a key of its own, tells the nodes holding its name,
-// and drops the name's expired issuances and their keys. A name outside the cloud's
-// zone is ordered only once proven, so it is checked to be under its zone here.
-func (s *Store) keep(ctx context.Context, rec *cmv2.Issued) error {
+// keep stores one issuance's chain under a key of its own, which it answers with, and
+// drops the name's expired issuances and their keys. A name outside the cloud's zone
+// is ordered only once proven, so it is checked to be under its zone here.
+func (s *Store) keep(ctx context.Context, rec *cmv2.Issued) (string, error) {
 	name := normal(rec.GetName())
 	if !s.cfg.inZone(name) && !under(normal(rec.GetZone()), name) {
-		return fmt.Errorf("%w: %s is not in %s", ErrNotZone, name, s.cfg.Zone)
+		return "", fmt.Errorf("%w: %s is not in %s", ErrNotZone, name, s.cfg.Zone)
 	}
 	k, err := parseRecord(rec)
 	if err != nil {
-		return err
+		return "", err
 	}
 	if err := k.leaf.VerifyHostname(strings.Replace(name, "*", "x", 1)); err != nil {
-		return fmt.Errorf("cm: the chain kept for %s does not name it: %w", name, err)
+		return "", fmt.Errorf("cm: the chain kept for %s does not name it: %w", name, err)
 	}
 	ref := rec.GetKey()
 	if ref.GetName() == "" {
-		return errors.New("cm: an issuance names no secret holding its key")
+		return "", errors.New("cm: an issuance names no secret holding its key")
 	}
 	blob, err := proto.Marshal(&cmv2.Issued{Name: name, Chain: rec.GetChain(), Key: ref, NotAfter: k.leaf.NotAfter.Unix(), Project: rec.GetProject(), Zone: rec.GetZone()})
 	if err != nil {
-		return err
+		return "", err
 	}
-	if err := s.db.Put(ctx, certKey(name, k.leaf.NotAfter, ref.GetName()), blob); err != nil {
-		return err
+	key := certKey(name, k.leaf.NotAfter, ref.GetName())
+	if err := s.db.Put(ctx, key, blob); err != nil {
+		return "", err
 	}
-	s.watches.Fire(name)
 	s.prune(ctx, name)
-	return nil
+	return key, nil
 }
 
 // prune drops name's expired issuances and their keys. What fails stays, for the

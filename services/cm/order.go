@@ -178,8 +178,10 @@ func (s *Store) acmeIssuer(ctx context.Context) (*acme.Issuer, error) {
 	return issuer, nil
 }
 
-// keeper is the issuer's Store: the key sealed among cm's secrets first and the
-// chain after, so no chain is kept whose key is not.
+// keeper is the issuer's Store (D46): the chain is kept first, and only then a copy
+// of the key among cm's secrets, the key held in memory until it is. A key that
+// cannot be kept takes its chain back out, so no issuance stays without its key; the
+// nodes holding the name are told once both are kept.
 type keeper struct{ s *Store }
 
 // Load is never asked: the store decides what to order itself.
@@ -206,16 +208,21 @@ func (k keeper) Keep(ctx context.Context, name string, blob []byte) error {
 	}
 	defer clear(key)
 	ref := &cmv2.SecretRef{Name: leafPrefix + issuanceID()}
-	if err := s.secrets.Set(ctx, leafKey, ref.Name, key); err != nil {
-		return fmt.Errorf("cm: keeping the key of %s: %w", name, err)
-	}
 	rec := &cmv2.Issued{Name: name, Chain: chain, Key: ref}
 	s.mu.Lock()
 	if owner, ok := s.custom[name]; ok {
 		rec.Project, rec.Zone = owner.project, owner.zone
 	}
 	s.mu.Unlock()
-	return s.keep(ctx, rec)
+	kept, err := s.keep(ctx, rec)
+	if err != nil {
+		return err
+	}
+	if err := s.secrets.Set(ctx, leafKey, ref.Name, key); err != nil {
+		return errors.Join(fmt.Errorf("cm: keeping the key of %s: %w", name, err), s.db.Delete(ctx, kept))
+	}
+	s.watches.Fire(name)
+	return nil
 }
 
 func issuanceID() string {

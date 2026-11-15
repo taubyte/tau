@@ -5,8 +5,8 @@
 // A certificate's chain is public and lives in this service's own database,
 // one key per issuance (/cert/<name>/<not after, 20 digits>/<issuance id>), so
 // two issuances never overwrite each other and the newest is the last key in
-// byte order. Its private key and the ACME account key are secrets, sealed among
-// cm's own (SecretsDatabase) under keys the keyring holds.
+// byte order. Its private key and the ACME account key are secrets, sealed in cm's
+// database too (sealed.go), with keys the keyring holds.
 //
 // # Who orders
 //
@@ -45,6 +45,7 @@ import (
 	"golang.org/x/sync/singleflight"
 
 	"github.com/taubyte/tau/core/kvdb"
+	"github.com/taubyte/tau/core/service"
 	"github.com/taubyte/tau/p2p/rpc"
 	pkgcertificate "github.com/taubyte/tau/pkg/certificate"
 	"github.com/taubyte/tau/pkg/certificate/acme"
@@ -53,8 +54,6 @@ import (
 )
 
 const (
-	// SecretsDatabase is the replicated database cm keeps its sealed secrets in.
-	SecretsDatabase = "cm-secrets"
 
 	// AccountSecret is the name the cloud's ACME account key's versions are kept
 	// under, PEM.
@@ -79,7 +78,6 @@ const ChallengeTTL = 10 * time.Minute
 var (
 	ErrNoHost       = errors.New("cm: a service needs a host")
 	ErrNoDB         = errors.New("cm: a service needs a database")
-	ErrNoSecrets    = errors.New("cm: its keys are sealed among its secrets, and it was given none")
 	ErrNoChallenges = errors.New("cm: DNS-01 needs a store to hold its values in")
 	ErrNoZone       = errors.New("cm: issuance needs the cloud's zone")
 	ErrNotZone      = errors.New("cm: only names in the cloud's zone are issued")
@@ -233,17 +231,16 @@ type Store struct {
 // custom is the project and zone a name outside the cloud's zone is ordered for.
 type custom struct{ project, zone string }
 
-// Open is the certificate store over db, its keys sealed by sealed, its DNS-01
-// values presented in challenges (nil where nothing is proved by DNS-01). It starts
+// Open is cm's store on its instance h, over its database db: its keys sealed there
+// too, under keys the keyring h's discovery finds holds, and its DNS-01 values
+// presented in challenges (nil where nothing is proved by DNS-01). It starts
 // telling the nodes that hold a certificate when a newer one is kept.
-func Open(h host.Host, db kvdb.Instance, whole Config, sealed *secrets.Secrets, challenges *Challenges, opts ...Option) (*Store, error) {
+func Open(h service.Host, db kvdb.Instance, whole Config, challenges *Challenges, opts ...Option) (*Store, error) {
 	switch {
 	case h == nil:
 		return nil, ErrNoHost
 	case db == nil:
 		return nil, ErrNoDB
-	case sealed == nil:
-		return nil, ErrNoSecrets
 	}
 	// A CLOUD THAT ISSUES NO CERTIFICATE STILL PROVES ITS DOMAINS, so the
 	// certificate half is checked only when it is on.
@@ -256,8 +253,12 @@ func Open(h host.Host, db kvdb.Instance, whole Config, sealed *secrets.Secrets, 
 	} else if cfg.Zone = normal(cfg.Zone); cfg.Zone == "" {
 		return nil, ErrNoZone
 	}
+	sealed, err := secrets.New(secrets.OnHost(h), newSealed(db), Name, secrets.WithGenesisFallback())
+	if err != nil {
+		return nil, err
+	}
 	s := &Store{
-		cfg: cfg, host: h, db: db, now: time.Now, logf: func(string, ...any) {}, resolver: net.DefaultResolver,
+		cfg: cfg, host: h.Peer().Host(), db: db, now: time.Now, logf: func(string, ...any) {}, resolver: net.DefaultResolver,
 		secrets: sealed, challenges: challenges,
 		domain:  secrets.NewMinted[domainKey](sealed, cloudKey, DomainSecret, domainKind{}),
 		account: secrets.NewMinted[crypto.Signer](sealed, cloudKey, AccountSecret, accountKind{}),
@@ -282,15 +283,17 @@ func (s *Store) Start(ctx context.Context) error {
 	return nil
 }
 
-// Close stops the listener and the rechecks.
+// Close stops the listener, the rechecks and the secrets.
 func (s *Store) Close() error {
-	if s.stop != nil {
-		s.stop()
-		<-s.done
-		s.stop = nil
+	if s.stop == nil {
+		return nil
 	}
+	s.stop()
+	<-s.done
+	s.stop = nil
+	errs := []error{s.secrets.Close()}
 	if s.server != nil {
-		return s.server.Close()
+		errs = append(errs, s.server.Close())
 	}
-	return nil
+	return errors.Join(errs...)
 }

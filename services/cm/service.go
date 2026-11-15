@@ -15,7 +15,6 @@ import (
 	"github.com/taubyte/tau/pkg/genesis"
 	pkgkvdb "github.com/taubyte/tau/pkg/kvdb"
 	"github.com/taubyte/tau/pkg/secrets"
-	"github.com/taubyte/tau/pkg/secrets/kvstore"
 	"github.com/taubyte/tau/services/cm/settings"
 	statsService "github.com/taubyte/tau/services/stats"
 )
@@ -46,7 +45,6 @@ func New() Service { return &server{} }
 
 type server struct {
 	store    *Store
-	secrets  *secrets.Secrets
 	listener *rpc.Server
 	also     []io.Closer
 }
@@ -91,19 +89,6 @@ func (s *server) keep(ctx context.Context, h service.Host, cfg hostConfig, mux *
 	if _, err := s.database(h, ChallengeDatabase); err != nil {
 		return err
 	}
-	kept, err := s.database(h, SecretsDatabase)
-	if err != nil {
-		return err
-	}
-	sealed, err := secrets.New(secrets.OnHost(h), kvstore.New(kept, kvstore.SystemClock{}), Name, secrets.WithGenesisFallback())
-	if err != nil {
-		return err
-	}
-	s.secrets = sealed
-	s.also = append(s.also, closer(sealed.Close))
-	if err := takeGenesis(ctx, h, sealed); err != nil {
-		return err
-	}
 	challenges, err := ChallengesOn(ctx, h)
 	if err != nil {
 		return err
@@ -118,12 +103,15 @@ func (s *server) keep(ctx context.Context, h service.Host, cfg hostConfig, mux *
 	if err != nil {
 		return err
 	}
-	store, err := Open(h.Peer().Host(), db, whole, sealed, challenges, WithClock(h.Now), WithResolver(resolver), WithStoreLogger(storeLog.Warnf))
+	store, err := Open(h, db, whole, challenges, WithClock(h.Now), WithResolver(resolver), WithStoreLogger(storeLog.Warnf))
 	if err != nil {
 		return err
 	}
-	store.handle(mux)
 	s.store = store
+	if err := takeGenesis(ctx, h, store.secrets); err != nil {
+		return err
+	}
+	store.handle(mux)
 	return nil
 }
 
@@ -149,8 +137,8 @@ func takeGenesis(ctx context.Context, h service.Host, sealed *secrets.Secrets) e
 
 // Report says how many of cm's secrets are sealed under the genesis ring.
 func (s *server) Report(snap *statsService.Snapshot) {
-	if s.secrets != nil {
-		snap.Transient(Name, s.secrets.Transient())
+	if s.store != nil {
+		snap.Transient(Name, s.store.secrets.Transient())
 	}
 }
 

@@ -1,4 +1,4 @@
-package kvstore
+package vault
 
 import (
 	"context"
@@ -17,14 +17,14 @@ import (
 )
 
 // store tests run over a real replicated database on one node.
-func newStore(t *testing.T, clock Clock) *Store {
+func testStore(t *testing.T, clock *tick) *store {
 	t.Helper()
 	p := peertest.Net(t).Mock(t.Context())
 	t.Cleanup(p.Close)
-	db, err := pkgkvdb.Open(p, "kvstore-test", pkgkvdb.WithLogger(logging.Logger("kvstore-test")))
+	db, err := pkgkvdb.Open(p, "vault-store-test", pkgkvdb.WithLogger(logging.Logger("vault-store-test")))
 	require.NoError(t, err)
 	t.Cleanup(db.Close)
-	return New(db, clock)
+	return &store{db: db, now: clock.Now}
 }
 
 type tick struct{ at time.Time }
@@ -32,7 +32,7 @@ type tick struct{ at time.Time }
 func (c *tick) Now() time.Time { c.at = c.at.Add(time.Millisecond); return c.at }
 
 func TestTheStoreKeepsTheNewestWriteAndReplaceNeverOverwritesANewerOne(t *testing.T) {
-	s := newStore(t, &tick{at: time.Unix(1_700_000_000, 0)})
+	s := testStore(t, &tick{at: time.Unix(1_700_000_000, 0)})
 	ctx := t.Context()
 
 	_, err := s.Get(ctx, "p/e/n")
@@ -93,14 +93,14 @@ func TestAnEntryKeyIsReadOnlyWhenItIsOne(t *testing.T) {
 	assert.True(t, e.after(entry{writtenAt: 1}))
 	assert.True(t, e.after(entry{writtenAt: 2, id: "aa"}))
 
-	_, ok = NameOf("p/e/n")
+	_, ok = secretOfEntry("p/e/n")
 	assert.False(t, ok)
-	_, ok = NameOf("/p/e/n/x")
+	_, ok = secretOfEntry("/p/e/n/x")
 	assert.False(t, ok)
-	_, ok = NameOf("00000000000000000001-ab")
+	_, ok = secretOfEntry("00000000000000000001-ab")
 	assert.False(t, ok, "an entry of no secret")
 	for _, key := range []string{"/p/e/n/00000000000000000001-ab", "p/e/n/00000000000000000001-ab"} {
-		name, ok := NameOf(key)
+		name, ok := secretOfEntry(key)
 		require.True(t, ok, key)
 		assert.Equal(t, "p/e/n", name, "an observer hears keys without the slash a listing carries")
 	}
@@ -126,13 +126,13 @@ func (listing) List(_ context.Context, prefix string) ([]string, error) {
 func TestAStoreWhoseDatabaseFailsSaysSo(t *testing.T) {
 	ctx := t.Context()
 	for _, db := range []kvdb.Instance{failing{}, listing{}} {
-		s := New(db, SystemClock{})
+		s := newStore(db)
 		_, err := s.Get(ctx, "p/e/n")
 		assert.ErrorIs(t, err, errFailing)
 		assert.ErrorIs(t, s.Put(ctx, "p/e/n", []byte("v")), errFailing)
 		assert.ErrorIs(t, s.Delete(ctx, "p/e/n"), errFailing)
 		assert.ErrorIs(t, s.Replace(ctx, "p/e/n", nil, []byte("v")), errFailing)
 	}
-	_, err := New(failing{}, SystemClock{}).List(ctx, "p/")
+	_, err := newStore(failing{}).List(ctx, "p/")
 	assert.ErrorIs(t, err, errFailing)
 }

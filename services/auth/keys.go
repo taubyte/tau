@@ -19,8 +19,8 @@ import (
 	"github.com/taubyte/tau/services/auth/token"
 )
 
-// keys.go is auth's key material and an operator's secrets, kept sealed in auth's
-// own store (SecretsDatabase) under keys the keyring holds: the cloud's
+// keys.go is auth's key material and an operator's secrets, kept sealed in the
+// database auth already holds (sealed), with keys the keyring holds: the cloud's
 // token-signing key, its password pepper and its sealing key (seal.go), which the
 // first auth node needing one mints; and the admin's password hash and the OAuth and
 // OIDC client secrets, which genesis.yaml carries for auth on the boot that finds it.
@@ -29,9 +29,6 @@ import (
 // (secrets.Minted): two nodes minting at once keep both, every node then signs,
 // hashes and seals with the same newest, and what any version made is still read by
 // the id it carries -- a token's kid, a hash's pepper, a sealed value's kid.
-
-// SecretsDatabase is the replicated database auth keeps its sealed secrets in.
-const SecretsDatabase = "auth-secrets"
 
 // The keys auth seals under: one for its own keys and an operator's secrets, one
 // for the links' credentials.

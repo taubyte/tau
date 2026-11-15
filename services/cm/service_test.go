@@ -27,21 +27,22 @@ import (
 	"github.com/letsencrypt/pebble/v2/wfe"
 	"github.com/libp2p/go-libp2p/core/host"
 	"github.com/libp2p/go-libp2p/core/peer"
-	mocknet "github.com/libp2p/go-libp2p/p2p/net/mock"
 	mdns "github.com/miekg/dns"
 	"github.com/stretchr/testify/require"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/taubyte/tau/core/kvdb"
+	"github.com/taubyte/tau/core/service"
 	"github.com/taubyte/tau/core/service/servicetest"
+	taupeer "github.com/taubyte/tau/p2p/peer"
 	"github.com/taubyte/tau/p2p/peer/peertest"
 	pkgcache "github.com/taubyte/tau/pkg/cache"
 	pkgcertificate "github.com/taubyte/tau/pkg/certificate"
 	"github.com/taubyte/tau/pkg/certificate/acme"
 	kvdbmock "github.com/taubyte/tau/pkg/kvdb/mock"
 	cmv2 "github.com/taubyte/tau/pkg/proto/gen/tau/cm/v2"
+	keyringv2 "github.com/taubyte/tau/pkg/proto/gen/tau/keyring/v2"
 	"github.com/taubyte/tau/pkg/secrets"
-	"github.com/taubyte/tau/pkg/secrets/kvstore"
 	"github.com/taubyte/tau/services/keyring"
 	"google.golang.org/protobuf/proto"
 )
@@ -54,23 +55,23 @@ const zone = "tau.example.io"
 // answers HTTP-01 for a custom domain's name.
 
 type fleet struct {
-	mn mocknet.Mocknet
-	// db is the certificate store and sealedDB cm's sealed secrets, each the one every
-	// cm node's replica converges to; keyring is the keyring cm seals under.
-	db       kvdb.Instance
-	sealedDB kvdb.Instance
-	keyring  secrets.Nodes
-	sealed   []*secrets.Secrets
-	cfg      Config
-	chStore  *pkgcache.MemStore
-	nodes    []*Store
-	ca       *ca.CAImpl
-	pebble   *httptest.Server
-	txt      *records
-	http01   atomic.Pointer[func(string) (string, bool)]
-	now      time.Time
-	nowMu    sync.Mutex
-	nodesMu  sync.Mutex
+	mn *taupeer.Mocknet
+	// ring runs the keyring cm nodes find by discovery; hosts are every other node
+	// of the test, which a cm node started later is connected to.
+	ring    *servicetest.Instance
+	cms     []*servicetest.Instance
+	hosts   []host.Host
+	db      kvdb.Instance
+	cfg     Config
+	chStore *pkgcache.MemStore
+	nodes   []*Store
+	ca      *ca.CAImpl
+	pebble  *httptest.Server
+	txt     *records
+	http01  atomic.Pointer[func(string) (string, bool)]
+	now     time.Time
+	nowMu   sync.Mutex
+	nodesMu sync.Mutex
 }
 
 func (f *fleet) clock() time.Time {
@@ -111,10 +112,16 @@ func (f *fleet) members() []peer.ID {
 	return out
 }
 
-func newHost(t *testing.T, mn mocknet.Mocknet) host.Host {
+// host is a node of the test that runs no cm, connected to every cm node.
+func (f *fleet) host(t *testing.T) host.Host {
 	t.Helper()
-	h, err := mn.GenPeer()
-	require.NoError(t, err)
+	f.nodesMu.Lock()
+	cms := slices.Clone(f.cms)
+	f.nodesMu.Unlock()
+	h := servicetest.New(t, f.mn, cms...).Host()
+	f.nodesMu.Lock()
+	f.hosts = append(f.hosts, h)
+	f.nodesMu.Unlock()
 	return h
 }
 
@@ -125,47 +132,42 @@ func (f *fleet) challenges(t *testing.T) *Challenges {
 	return c
 }
 
-// newKeyring is a keyring of one node, as a cm node reaches it, once it has made
-// the ring cm's keys are stored in.
-func newKeyring(t *testing.T) secrets.Nodes {
+// keyringOn runs a keyring of one node on mn, and waits until it has made the ring
+// cm's keys are stored in.
+func keyringOn(t *testing.T, mn *taupeer.Mocknet) *servicetest.Instance {
 	t.Helper()
-	in := servicetest.New(t, peertest.Net(t))
-	in.Start(t, keyring.Descriptor.Name, keyring.New())
-	nodes := secrets.OnHost(servicetest.As(in, Name))
+	ring := servicetest.New(t, mn)
+	ring.Start(t, keyring.Descriptor.Name, keyring.New())
+	nodes := secrets.OnHost(servicetest.As(ring, "test"))
 	t.Cleanup(func() { nodes.Close() })
-	db, err := kvdbmock.New().New(nil, "probe", 0)
-	require.NoError(t, err)
-	probe, err := secrets.New(nodes, kvstore.New(db, kvstore.SystemClock{}), "probe")
-	require.NoError(t, err)
-	defer probe.Close()
-	require.Eventually(t, func() bool { return probe.Set(t.Context(), "probe", "probe", []byte("x")) == nil },
-		30*time.Second, 20*time.Millisecond, "the keyring never made a ring")
-	return nodes
+	require.Eventually(t, func() bool {
+		api, err := nodes.At(ring.ID())
+		if err != nil {
+			return false
+		}
+		res, err := api.Rings(t.Context(), connect.NewRequest(&keyringv2.Empty{}))
+		return err == nil && slices.ContainsFunc(res.Msg.GetRings(), func(r *keyringv2.Ring) bool { return !r.GetGenesis() })
+	}, 30*time.Second, 20*time.Millisecond, "the keyring never made a ring")
+	return ring
 }
 
-// sealer is a cm node's sealed secrets, over the store every one replicates to.
-func (f *fleet) sealer(t *testing.T) *secrets.Secrets {
+// cmOn is a cm node's instance on mn, finding the keyring by discovery.
+func cmOn(t *testing.T, mn *taupeer.Mocknet, ring *servicetest.Instance, others ...*servicetest.Instance) service.Host {
 	t.Helper()
-	s, err := secrets.New(f.keyring, kvstore.New(f.sealedDB, kvstore.SystemClock{}), Name)
-	require.NoError(t, err)
-	t.Cleanup(func() { s.Close() })
-	return s
+	return servicetest.As(servicetest.New(t, mn, append([]*servicetest.Instance{ring}, others...)...), Name)
 }
 
-// newFleet starts pebble and n cm nodes over one certificate store and one store of
-// sealed secrets, which is what replication converges them to, and a keyring.
+// newFleet starts pebble and n cm nodes over one database, which is what replication
+// converges them to, and a keyring.
 func newFleet(t *testing.T, n int, wildcard bool) *fleet {
 	t.Helper()
 	t.Setenv("PEBBLE_VA_NOSLEEP", "1")
 	t.Setenv("PEBBLE_WFE_NONCEREJECT", "0")
 	t.Setenv("PEBBLE_AUTHZREUSE", "0")
-	mn := mocknet.New()
-	t.Cleanup(func() { mn.Close() })
-	database, err := kvdbmock.New().New(nil, "certificate", 0)
+	mn := peertest.Net(t)
+	database, err := kvdbmock.New().New(nil, Name, 0)
 	require.NoError(t, err)
-	kept, err := kvdbmock.New().New(nil, SecretsDatabase, 0)
-	require.NoError(t, err)
-	f := &fleet{mn: mn, db: database, sealedDB: kept, keyring: newKeyring(t), now: time.Now(), chStore: pkgcache.NewMemStore(), txt: &records{m: map[string][]string{}}}
+	f := &fleet{mn: mn, ring: keyringOn(t, mn), db: database, now: time.Now(), chStore: pkgcache.NewMemStore(), txt: &records{m: map[string][]string{}}}
 
 	logger := log.New(io.Discard, "", 0)
 	store := db.NewMemoryStore()
@@ -234,34 +236,47 @@ func newFleet(t *testing.T, n int, wildcard bool) *fleet {
 	return f
 }
 
+// add starts one more cm node over the fleet's database, its secrets sealed under
+// the fleet's keyring, which it finds by discovery.
 func (f *fleet) add(t *testing.T) *Store {
 	t.Helper()
-	sealed := f.sealer(t)
-	s, err := Open(newHost(t, f.mn), f.db, f.cfg, sealed, f.challenges(t), WithClock(f.clock), WithResolver(f.txt), WithStoreLogger(t.Logf))
+	f.nodesMu.Lock()
+	cms := slices.Clone(f.cms)
+	f.nodesMu.Unlock()
+	in := servicetest.New(t, f.mn, append([]*servicetest.Instance{f.ring}, cms...)...)
+	s, err := Open(servicetest.As(in, Name), f.db, f.cfg, f.challenges(t), WithClock(f.clock), WithResolver(f.txt), WithStoreLogger(t.Logf))
 	require.NoError(t, err)
 	require.NoError(t, s.Start(t.Context()))
 	t.Cleanup(func() { s.Close() })
 	f.nodesMu.Lock()
+	f.cms = append(f.cms, in)
 	f.nodes = append(f.nodes, s)
-	f.sealed = append(f.sealed, sealed)
 	f.nodesMu.Unlock()
+	f.connect(t)
 	return s
 }
 
 // client is a node that is not a cm node: it reaches the fleet's.
 func (f *fleet) client(t *testing.T, opts ...ClientOption) *Client {
 	t.Helper()
-	c, err := NewClient(newHost(t, f.mn), fleetAt{f}, f.cfg, append([]ClientOption{WithClientClock(f.clock), WithLogger(t.Logf)}, opts...)...)
+	c, err := NewClient(f.host(t), fleetAt{f}, f.cfg, append([]ClientOption{WithClientClock(f.clock), WithLogger(t.Logf)}, opts...)...)
 	require.NoError(t, err)
 	t.Cleanup(func() { c.Close() })
-	f.connect(t)
 	return c
 }
 
+// connect connects every node of the test to every cm node, so one started after a
+// client is reached by it too.
 func (f *fleet) connect(t *testing.T) {
 	t.Helper()
 	require.NoError(t, f.mn.LinkAll())
-	require.NoError(t, f.mn.ConnectAllButSelf())
+	f.nodesMu.Lock()
+	defer f.nodesMu.Unlock()
+	for _, cm := range f.cms {
+		for _, h := range f.hosts {
+			require.NoError(t, h.Connect(t.Context(), cm.Host().Peerstore().PeerInfo(cm.ID())))
+		}
+	}
 }
 
 func (f *fleet) verify(t *testing.T, cert tls.Certificate, name string) {
@@ -298,13 +313,13 @@ func TestCmOrdersWhatANodeAsksForAndHandsEveryNodeTheSame(t *testing.T) {
 	}
 
 	// THE KEYS ARE CM'S, sealed: one per issuance, none in the clear.
-	leaves, err := f.sealed[0].List(t.Context(), leafPrefix)
+	leaves, err := f.nodes[0].secrets.List(t.Context(), leafPrefix)
 	require.NoError(t, err)
 	require.Len(t, leaves, 2)
-	all, err := f.sealedDB.List(t.Context(), "/")
+	all, err := f.db.List(t.Context(), sealedRoot)
 	require.NoError(t, err)
 	for _, k := range all {
-		v, err := f.sealedDB.Get(t.Context(), k)
+		v, err := f.db.Get(t.Context(), k)
 		require.NoError(t, err)
 		require.NotContains(t, string(v), "PRIVATE KEY", "a key was kept in the clear")
 	}
@@ -319,7 +334,7 @@ func TestCmOrdersWhatANodeAsksForAndHandsEveryNodeTheSame(t *testing.T) {
 	require.True(t, strings.HasPrefix(a, "tok."))
 	_, ok = c.Challenge("not/a/token")
 	require.False(t, ok)
-	accounts, err := f.sealed[1].List(t.Context(), AccountSecret+"/")
+	accounts, err := f.nodes[1].secrets.List(t.Context(), AccountSecret+"/")
 	require.NoError(t, err)
 	require.Len(t, accounts, 1)
 
@@ -441,27 +456,20 @@ func TestADueCertificateIsRenewedAndAnOutageKeepsTheOldOne(t *testing.T) {
 }
 
 func TestWhatIsRefused(t *testing.T) {
-	mn := mocknet.New()
-	t.Cleanup(func() { mn.Close() })
-	h := newHost(t, mn)
+	mn := peertest.Net(t)
+	h := cmOn(t, mn, keyringOn(t, mn))
 	database, err := kvdbmock.New().New(nil, "c", 0)
 	require.NoError(t, err)
 	cfg := func(c CertificateConfig) Config { return Config{Certificate: c} }
 	acmeOn := pkgcertificate.ACME{Enabled: true}
 	on := cfg(CertificateConfig{ACME: acmeOn, Zone: zone})
-	f := &fleet{keyring: newKeyring(t)}
-	f.sealedDB, err = kvdbmock.New().New(nil, SecretsDatabase, 0)
-	require.NoError(t, err)
-	sealed := f.sealer(t)
 
-	_, err = Open(nil, database, on, sealed, nil)
+	_, err = Open(nil, database, on, nil)
 	require.ErrorIs(t, err, ErrNoHost)
-	_, err = Open(h, nil, on, sealed, nil)
+	_, err = Open(h, nil, on, nil)
 	require.ErrorIs(t, err, ErrNoDB)
-	_, err = Open(h, database, on, nil, nil)
-	require.ErrorIs(t, err, ErrNoSecrets)
 	open := func(c Config) (*Store, error) {
-		s, err := Open(h, database, c, sealed, nil)
+		s, err := Open(h, database, c, nil)
 		if err == nil {
 			t.Cleanup(func() { s.Close() })
 		}
@@ -501,22 +509,29 @@ func TestWhatIsRefused(t *testing.T) {
 
 	// WHAT AN ISSUER HANDS OVER is kept only whole, and only where it can be sealed.
 	require.ErrorContains(t, keeper{http01}.Keep(t.Context(), "a."+zone, []byte("no pem")), "no chain")
-	broken, err := secrets.New(f.keyring, failingStore{}, Name)
-	require.NoError(t, err)
-	t.Cleanup(func() { broken.Close() })
-	unsealable, err := Open(h, database, on, broken, nil)
+	unsealable, err := Open(h, failingDB{}, on, nil)
 	require.NoError(t, err)
 	t.Cleanup(func() { unsealable.Close() })
-	require.ErrorContains(t, keeper{unsealable}.Keep(t.Context(), "a."+zone, pemOf(t)), "keeping the key")
+	require.ErrorContains(t, keeper{unsealable}.Keep(t.Context(), "a."+zone, pemOf(t)), "down")
+
+	// A KEY THAT CANNOT BE KEPT takes its chain back out: no issuance stays without it.
+	certs, err := kvdbmock.New().New(nil, "certs", 0)
+	require.NoError(t, err)
+	keyless, err := Open(h, secretsDown{certs}, on, nil)
+	require.NoError(t, err)
+	t.Cleanup(func() { keyless.Close() })
+	require.ErrorContains(t, keeper{keyless}.Keep(t.Context(), "a."+zone, pemOf(t)), "keeping the key")
+	_, err = keyless.newest(t.Context(), "a."+zone)
+	require.ErrorIs(t, err, ErrNotKept, "a chain was kept without its key")
 	require.NoError(t, keeper{http01}.Keep(t.Context(), "a."+zone, pemOf(t)))
 
 	// CLIENTS.
 	none := at{}
 	_, err = NewClient(nil, none, on)
 	require.ErrorIs(t, err, ErrNoHost)
-	_, err = NewClient(h, none, cfg(CertificateConfig{ACME: acmeOn}))
+	_, err = NewClient(h.Peer().Host(), none, cfg(CertificateConfig{ACME: acmeOn}))
 	require.ErrorIs(t, err, ErrNoZone)
-	c, err := NewClient(h, none, on)
+	c, err := NewClient(h.Peer().Host(), none, on)
 	require.NoError(t, err)
 	t.Cleanup(func() { c.Close() })
 	c.timeout = 20 * time.Millisecond
@@ -526,16 +541,32 @@ func TestWhatIsRefused(t *testing.T) {
 	require.ErrorIs(t, err, ErrNoMembers)
 }
 
-// failingStore is a store of sealed secrets that fails every call.
-type failingStore struct{}
+// failingDB is cm's database failing every read and write.
+type failingDB struct{ kvdb.Instance }
 
-func (failingStore) Get(context.Context, string) ([]byte, error)           { return nil, errDown }
-func (failingStore) Put(context.Context, string, []byte) error             { return errDown }
-func (failingStore) Replace(context.Context, string, []byte, []byte) error { return errDown }
-func (failingStore) Delete(context.Context, string) error                  { return errDown }
-func (failingStore) List(context.Context, string) ([]string, error)        { return nil, errDown }
+func (failingDB) Get(context.Context, string) ([]byte, error)    { return nil, errDown }
+func (failingDB) Put(context.Context, string, []byte) error      { return errDown }
+func (failingDB) Delete(context.Context, string) error           { return errDown }
+func (failingDB) List(context.Context, string) ([]string, error) { return nil, errDown }
 
 var errDown = errors.New("down")
+
+// secretsDown is a database refusing every write of a secret, and nothing else.
+type secretsDown struct{ kvdb.Instance }
+
+func (d secretsDown) Put(ctx context.Context, key string, v []byte) error {
+	if strings.HasPrefix(key, sealedRoot) {
+		return errDown
+	}
+	return d.Instance.Put(ctx, key, v)
+}
+
+// keepErr is what keep answers rec with.
+func keepErr(t *testing.T, s *Store, rec *cmv2.Issued) error {
+	t.Helper()
+	_, err := s.keep(t.Context(), rec)
+	return err
+}
 
 // pemOf is a self-signed chain and its key, as an issuer hands a store.
 func pemOf(t *testing.T) []byte {
@@ -564,11 +595,11 @@ func TestTheStoreKeepsOnlyWhatItCanServe(t *testing.T) {
 	block, _ := pem.Decode(blob)
 	chain := pem.EncodeToMemory(block)
 	ref := &cmv2.SecretRef{Name: leafPrefix + "x"}
-	require.ErrorIs(t, s.keep(t.Context(), &cmv2.Issued{Name: "a.example.com", Chain: chain, Key: ref}), ErrNotZone)
-	require.Error(t, s.keep(t.Context(), &cmv2.Issued{Name: name, Chain: []byte("x"), Key: ref}))
-	require.ErrorContains(t, s.keep(t.Context(), &cmv2.Issued{Name: "b." + zone, Chain: chain, Key: ref}), "does not name it")
-	require.ErrorContains(t, s.keep(t.Context(), &cmv2.Issued{Name: name, Chain: chain, Key: &cmv2.SecretRef{}}), "names no secret")
-	require.NoError(t, s.keep(t.Context(), &cmv2.Issued{Name: name, Chain: chain, Key: ref}))
+	require.ErrorIs(t, keepErr(t, s, &cmv2.Issued{Name: "a.example.com", Chain: chain, Key: ref}), ErrNotZone)
+	require.Error(t, keepErr(t, s, &cmv2.Issued{Name: name, Chain: []byte("x"), Key: ref}))
+	require.ErrorContains(t, keepErr(t, s, &cmv2.Issued{Name: "b." + zone, Chain: chain, Key: ref}), "does not name it")
+	require.ErrorContains(t, keepErr(t, s, &cmv2.Issued{Name: name, Chain: chain, Key: &cmv2.SecretRef{}}), "names no secret")
+	require.NoError(t, keepErr(t, s, &cmv2.Issued{Name: name, Chain: chain, Key: ref}))
 	got, err := h.Certificate(t.Context(), connect.NewRequest(&cmv2.CertificateRequest{Name: name}))
 	require.NoError(t, err)
 	require.Equal(t, ref.GetName(), got.Msg.GetKey().GetName())
@@ -579,11 +610,11 @@ func TestTheStoreKeepsOnlyWhatItCanServe(t *testing.T) {
 	require.ErrorContains(t, err, "opening the key")
 
 	// AN EXPIRED ISSUANCE GOES, with its key, once a newer one is kept.
-	require.NoError(t, f.sealed[0].Set(t.Context(), leafKey, leafPrefix+"old", []byte("key")))
+	require.NoError(t, f.nodes[0].secrets.Set(t.Context(), leafKey, leafPrefix+"old", []byte("key")))
 	require.NoError(t, f.db.Put(t.Context(), certKey(name, far, "z"), mustMarshal(t, &cmv2.Issued{Name: name, Chain: chain, Key: &cmv2.SecretRef{Name: leafPrefix + "old"}})))
 	f.advance(2 * time.Hour)
-	require.NoError(t, s.keep(t.Context(), &cmv2.Issued{Name: name, Chain: chain, Key: ref}))
-	_, err = f.sealed[0].Get(t.Context(), leafPrefix+"old")
+	require.NoError(t, keepErr(t, s, &cmv2.Issued{Name: name, Chain: chain, Key: ref}))
+	_, err = f.nodes[0].secrets.Get(t.Context(), leafPrefix+"old")
 	require.ErrorIs(t, err, secrets.ErrNotFound, "an expired issuance's key was kept")
 }
 

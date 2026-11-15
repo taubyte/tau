@@ -156,7 +156,7 @@ func TestCMKeepsTheDomainKeyGenesisYamlBringsIt(t *testing.T) {
 	require.Equal(t, broughtID, id)
 	var snap statsService.Snapshot
 	s.(*server).Report(&snap)
-	require.Equal(t, s.(*server).secrets.Transient(), snap.TransientSecrets[Name])
+	require.Equal(t, s.(*server).store.secrets.Transient(), snap.TransientSecrets[Name])
 }
 
 func TestCMDoesNotStartWithoutKeepingWhatGenesisYamlGaveIt(t *testing.T) {

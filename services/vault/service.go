@@ -14,7 +14,6 @@ import (
 	"github.com/taubyte/tau/p2p/rpc"
 	pkgkvdb "github.com/taubyte/tau/pkg/kvdb"
 	"github.com/taubyte/tau/pkg/secrets"
-	"github.com/taubyte/tau/pkg/secrets/kvstore"
 	"github.com/taubyte/tau/services/cm/settings"
 )
 
@@ -58,7 +57,7 @@ type server struct {
 
 	region  *settings.Client
 	db      kvdb.Instance
-	store   *kvstore.Store
+	store   *store
 	nodes   secrets.Nodes
 	secrets *secrets.Secrets
 	watches *watches
@@ -94,7 +93,7 @@ func (srv *server) Start(ctx context.Context, h service.Host) error {
 		return fmt.Errorf("vault: opening its database: %w", err)
 	}
 	srv.db = db
-	srv.store = kvstore.New(db, kvstore.SystemClock{})
+	srv.store = newStore(db)
 	srv.nodes = secrets.OnHost(h)
 	if srv.secrets, err = secrets.New(srv.nodes, srv.store, Descriptor.Name, o.secrets...); err != nil {
 		srv.Close()

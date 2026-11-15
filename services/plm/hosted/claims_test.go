@@ -10,30 +10,21 @@ import (
 	"github.com/taubyte/tau/core/service/servicetest"
 	"github.com/taubyte/tau/p2p/peer/peertest"
 	kvdbmock "github.com/taubyte/tau/pkg/kvdb/mock"
-	"github.com/taubyte/tau/pkg/secrets"
-	"github.com/taubyte/tau/pkg/secrets/kvstore"
 	"github.com/taubyte/tau/services/cm"
 	"github.com/taubyte/tau/services/keyring"
 	"github.com/taubyte/tau/services/plm/ingress"
 )
 
 func TestTheClaimRouteSeamSaysWhatIsMalformed(t *testing.T) {
+	// A cm node, finding the keyring it seals under by discovery.
 	mn := peertest.Net(t)
-	p := mn.Mock(t.Context())
-	t.Cleanup(p.Close)
-	h := p.Host()
-	db, err := kvdbmock.New().New(nil, "cm", 0)
-	require.NoError(t, err)
-	kept, err := kvdbmock.New().New(nil, cm.SecretsDatabase, 0)
-	require.NoError(t, err)
 	kr := servicetest.New(t, mn)
 	kr.Start(t, keyring.Descriptor.Name, keyring.New())
-	nodes := secrets.OnHost(servicetest.As(kr, cm.Name))
-	t.Cleanup(func() { nodes.Close() })
-	sealed, err := secrets.New(nodes, kvstore.New(kept, kvstore.SystemClock{}), cm.Name)
+	in := servicetest.New(t, mn, kr)
+	h := in.Host()
+	db, err := kvdbmock.New().New(nil, cm.Name, 0)
 	require.NoError(t, err)
-	t.Cleanup(func() { sealed.Close() })
-	svc, err := cm.Open(h, db, cm.Config{Certificate: cm.CertificateConfig{Zone: "tau.example"}}, sealed, nil)
+	svc, err := cm.Open(servicetest.As(in, cm.Name), db, cm.Config{Certificate: cm.CertificateConfig{Zone: "tau.example"}}, nil)
 	require.NoError(t, err)
 	t.Cleanup(func() { svc.Close() })
 

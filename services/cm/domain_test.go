@@ -13,7 +13,6 @@ import (
 
 	kvdbmock "github.com/taubyte/tau/pkg/kvdb/mock"
 	cmv2 "github.com/taubyte/tau/pkg/proto/gen/tau/cm/v2"
-	"github.com/taubyte/tau/pkg/secrets"
 )
 
 const (
@@ -46,7 +45,7 @@ func (r *records) LookupTXT(_ context.Context, name string) ([]string, error) {
 
 func (f *fleet) domains(t *testing.T) *Domains {
 	t.Helper()
-	d, err := NewDomains(newHost(t, f.mn), fleetAt{f})
+	d, err := NewDomains(f.host(t), fleetAt{f})
 	require.NoError(t, err)
 	t.Cleanup(func() { d.Close() })
 	f.connect(t)
@@ -164,7 +163,7 @@ func TestWhatAClaimRefuses(t *testing.T) {
 
 	_, err = NewDomains(nil, at{})
 	require.ErrorIs(t, err, ErrNoHost)
-	h := newHost(t, f.mn)
+	h := f.host(t)
 	none, err := NewDomains(h, at{})
 	require.NoError(t, err)
 	_, err = none.Claim(t.Context(), projectID, customZone)
@@ -177,13 +176,8 @@ func TestWhatAClaimRefuses(t *testing.T) {
 	require.Error(t, err)
 	require.ErrorIs(t, gone.Prove(t.Context(), projectID, customZone), ErrUnproven)
 
-	// A STORE WHOSE SECRETS CANNOT BE READ signs nothing and checks against nothing.
-	db, err := kvdbmock.New().New(nil, "d", 0)
-	require.NoError(t, err)
-	failing, err := secrets.New(f.keyring, failingStore{}, Name)
-	require.NoError(t, err)
-	t.Cleanup(func() { failing.Close() })
-	broken, err := Open(h, db, f.cfg, failing, nil)
+	// A DATABASE THAT FAILS signs nothing and checks against nothing.
+	broken, err := Open(cmOn(t, f.mn, f.ring), failingDB{}, f.cfg, nil)
 	require.NoError(t, err)
 	t.Cleanup(func() { broken.Close() })
 	_, err = broken.claim(t.Context(), customZone, projectID)
@@ -195,18 +189,15 @@ func TestWhatAClaimRefuses(t *testing.T) {
 	// no key kept yet has nothing to check a claim against until one is minted.
 	fresh, err := kvdbmock.New().New(nil, "fresh", 0)
 	require.NoError(t, err)
-	f.sealedDB = fresh
-	garbledSecrets := f.sealer(t)
-	require.NoError(t, garbledSecrets.Set(t.Context(), cloudKey, DomainSecret+"/00000000000000000001-bad", []byte("not a key")))
-	garbled, err := Open(h, db, f.cfg, garbledSecrets, nil)
+	garbled, err := Open(cmOn(t, f.mn, f.ring), fresh, f.cfg, nil)
 	require.NoError(t, err)
 	t.Cleanup(func() { garbled.Close() })
+	require.NoError(t, garbled.secrets.Set(t.Context(), cloudKey, DomainSecret+"/00000000000000000001-bad", []byte("not a key")))
 	_, err = garbled.claim(t.Context(), customZone, projectID)
 	require.ErrorContains(t, err, "not PEM")
 	other, err := kvdbmock.New().New(nil, "other", 0)
 	require.NoError(t, err)
-	f.sealedDB = other
-	keyless, err := Open(h, db, f.cfg, f.sealer(t), nil)
+	keyless, err := Open(cmOn(t, f.mn, f.ring), other, f.cfg, nil)
 	require.NoError(t, err)
 	t.Cleanup(func() { keyless.Close() })
 	held, err := keyless.keys(t.Context())
@@ -270,7 +261,7 @@ func TestACustomDomainIsCertifiedOnlyOnceProven(t *testing.T) {
 	// zone, which it proved before it ordered.
 	s := f.nodes[0]
 	rec := &cmv2.Issued{Name: name, Chain: []byte("x"), Key: &cmv2.SecretRef{Name: "k"}}
-	require.ErrorIs(t, s.keep(t.Context(), rec), ErrNotZone)
+	require.ErrorIs(t, keepErr(t, s, rec), ErrNotZone)
 
 	// ANOTHER PROJECT'S ORDER under a zone proven to be this one's is refused.
 	_, err = c.ForProject(t.Context(), otherID, customZone, "api."+customZone)
@@ -315,7 +306,7 @@ func TestANewerDomainKeyTakesOver(t *testing.T) {
 	key, err := NewDomainKey()
 	require.NoError(t, err)
 	later := fmt.Sprintf("%s/%020d-later", DomainSecret, time.Now().Add(time.Hour).UnixNano())
-	require.NoError(t, f.sealed[0].Set(t.Context(), cloudKey, later, key))
+	require.NoError(t, f.nodes[0].secrets.Set(t.Context(), cloudKey, later, key))
 
 	n := f.add(t)
 	f.connect(t)

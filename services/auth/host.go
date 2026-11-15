@@ -8,7 +8,6 @@ import (
 	"github.com/taubyte/tau/pkg/forge/drivers"
 	"github.com/taubyte/tau/pkg/raft"
 	"github.com/taubyte/tau/pkg/secrets"
-	"github.com/taubyte/tau/pkg/secrets/kvstore"
 	"github.com/taubyte/tau/services/auth/oidc"
 	"github.com/taubyte/tau/services/auth/orgs"
 	"github.com/taubyte/tau/services/auth/projects"
@@ -23,8 +22,8 @@ type hostConfig struct {
 
 // Start runs auth on its node: its accounts and orgs in its own musql database
 // under the node's root, the old project table in the database the node shares
-// under its name, its keys, an operator's secrets and the links' credentials sealed
-// in a database of their own under keys the keyring holds, the forges the cloud
+// under its name, beside the table its keys, an operator's secrets and the links'
+// credentials, sealed under keys the keyring holds, the forges the cloud
 // serves, and whoever the node says decides admission, when it says. On the boot
 // its node finds a genesis.yaml, it keeps the secrets the file carries for it. A
 // Start that fails releases what it opened.
@@ -65,11 +64,7 @@ func (s *Service) Start(ctx context.Context, h service.Host) (err error) {
 			return fmt.Errorf("auth: forge app for %s: %w", f.Host, err)
 		}
 	}
-	sealed, err := dbs.Database(SecretsDatabase)
-	if err != nil {
-		return err
-	}
-	if s.secrets, err = secrets.New(secrets.OnHost(h), kvstore.New(sealed, kvstore.SystemClock{}), Descriptor.Name, secrets.WithGenesisFallback()); err != nil {
+	if s.secrets, err = secrets.New(secrets.OnHost(h), newSealed(db), Descriptor.Name, secrets.WithGenesisFallback()); err != nil {
 		return err
 	}
 

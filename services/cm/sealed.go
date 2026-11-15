@@ -1,5 +1,4 @@
-// Package kvstore is pkg/secrets' Store over a replicated kvdb database.
-package kvstore
+package cm
 
 import (
 	"bytes"
@@ -17,52 +16,28 @@ import (
 	"github.com/taubyte/tau/pkg/secrets"
 )
 
-// Store is a service's sealed secrets in its replicated database.
+// sealed is cm's sealed secrets, kept in the database cm already holds under
+// sealedRoot, apart from everything else it keeps there: pkg/secrets' Store.
 //
 // THE DATABASE KEEPS THE LAST WRITE PER KEY AND HAS NO TRANSACTIONS, so every
 // write of a secret is an entry of its own, never written over another's:
 //
-//	/<name>/<written-at>-<id>[-deleted]
-//
-// The leading slash is the database's: it lists its keys as datastore keys.
+//	/secrets/<name>/<written-at>-<id>[-deleted]
 //
 // A read takes the newest entry. Replace rewrites only the entry it read, so a
 // value set meanwhile, an entry of its own, still wins; a delete is an entry too,
 // losing to a newer set and winning over an older one. Older entries are pruned.
-type Store struct {
-	db    kvdb.Instance
-	clock Clock
+type sealed struct {
+	db  kvdb.Instance
+	now func() time.Time
 }
 
-// Clock is where a Store reads the time.
-type Clock interface {
-	Now() time.Time
-}
+var _ secrets.Store = (*sealed)(nil)
 
-// SystemClock is the machine's clock.
-type SystemClock struct{}
+// sealedRoot is where in the database its secrets are kept.
+const sealedRoot = "/secrets/"
 
-func (SystemClock) Now() time.Time { return time.Now() }
-
-var _ secrets.Store = (*Store)(nil)
-
-// New is the secrets kept in db, each write stamped by clock.
-func New(db kvdb.Instance, clock Clock) *Store { return &Store{db: db, clock: clock} }
-
-// NameOf is the secret a database key is an entry of, for an observer of db, which
-// hears keys without the leading slash a listing carries; either is read.
-func NameOf(key string) (string, bool) {
-	key = strings.TrimPrefix(key, "/")
-	i := strings.LastIndex(key, "/")
-	if i < 1 {
-		return "", false
-	}
-	name := key[:i]
-	if _, ok := parseEntry("/"+name+"/", "/"+key); !ok {
-		return "", false
-	}
-	return name, true
-}
+func newSealed(db kvdb.Instance) *sealed { return &sealed{db: db, now: time.Now} }
 
 const (
 	deletedMark   = "-deleted"
@@ -105,13 +80,13 @@ func parseEntry(prefix, key string) (entry, bool) {
 }
 
 // newEntry is a write of name made now, with an id of its own.
-func (s *Store) newEntry(name string, deleted bool) (entry, error) {
+func (s *sealed) newEntry(name string, deleted bool) (entry, error) {
 	raw := make([]byte, 8)
 	if _, err := rand.Read(raw); err != nil {
 		return entry{}, err
 	}
-	e := entry{writtenAt: s.clock.Now().UnixNano(), id: hex.EncodeToString(raw), deleted: deleted}
-	e.key = "/" + name + "/" + fmt.Sprintf("%0*d", writtenDigits, e.writtenAt) + "-" + e.id
+	e := entry{writtenAt: s.now().UnixNano(), id: hex.EncodeToString(raw), deleted: deleted}
+	e.key = sealedRoot + name + "/" + fmt.Sprintf("%0*d", writtenDigits, e.writtenAt) + "-" + e.id
 	if deleted {
 		e.key += deletedMark
 	}
@@ -119,8 +94,8 @@ func (s *Store) newEntry(name string, deleted bool) (entry, error) {
 }
 
 // entries is every entry of one secret, newest last.
-func (s *Store) entries(ctx context.Context, name string) ([]entry, error) {
-	prefix := "/" + name + "/"
+func (s *sealed) entries(ctx context.Context, name string) ([]entry, error) {
+	prefix := sealedRoot + name + "/"
 	keys, err := s.db.List(ctx, prefix)
 	if err != nil {
 		return nil, err
@@ -145,7 +120,7 @@ func (s *Store) entries(ctx context.Context, name string) ([]entry, error) {
 
 // newest is a secret's newest entry and its value; ErrNotFound when it has none,
 // or its newest is a delete.
-func (s *Store) newest(ctx context.Context, name string) (entry, []byte, error) {
+func (s *sealed) newest(ctx context.Context, name string) (entry, []byte, error) {
 	all, err := s.entries(ctx, name)
 	if err != nil {
 		return entry{}, nil, err
@@ -161,21 +136,21 @@ func (s *Store) newest(ctx context.Context, name string) (entry, []byte, error) 
 	return e, v, nil
 }
 
-func (s *Store) Get(ctx context.Context, name string) ([]byte, error) {
+func (s *sealed) Get(ctx context.Context, name string) ([]byte, error) {
 	_, v, err := s.newest(ctx, name)
 	return v, err
 }
 
-func (s *Store) Put(ctx context.Context, name string, sealed []byte) error {
+func (s *sealed) Put(ctx context.Context, name string, sealed []byte) error {
 	return s.write(ctx, name, sealed, false)
 }
 
-func (s *Store) Delete(ctx context.Context, name string) error {
+func (s *sealed) Delete(ctx context.Context, name string) error {
 	return s.write(ctx, name, nil, true)
 }
 
 // write adds an entry, then prunes those older than it.
-func (s *Store) write(ctx context.Context, name string, v []byte, deleted bool) error {
+func (s *sealed) write(ctx context.Context, name string, v []byte, deleted bool) error {
 	e, err := s.newEntry(name, deleted)
 	if err != nil {
 		return err
@@ -187,7 +162,7 @@ func (s *Store) write(ctx context.Context, name string, v []byte, deleted bool) 
 }
 
 // prune deletes a secret's entries older than e.
-func (s *Store) prune(ctx context.Context, name string, e entry) error {
+func (s *sealed) prune(ctx context.Context, name string, e entry) error {
 	all, err := s.entries(ctx, name)
 	if err != nil {
 		return err
@@ -201,7 +176,7 @@ func (s *Store) prune(ctx context.Context, name string, e entry) error {
 	return errors.Join(failures...)
 }
 
-func (s *Store) Replace(ctx context.Context, name string, old, sealed []byte) error {
+func (s *sealed) Replace(ctx context.Context, name string, old, sealed []byte) error {
 	e, v, err := s.newest(ctx, name)
 	if errors.Is(err, secrets.ErrNotFound) {
 		return secrets.ErrChanged
@@ -216,19 +191,19 @@ func (s *Store) Replace(ctx context.Context, name string, old, sealed []byte) er
 }
 
 // List is the names below prefix with a value: their newest entry not a delete.
-func (s *Store) List(ctx context.Context, prefix string) ([]string, error) {
-	keys, err := s.db.List(ctx, "/"+prefix)
+func (s *sealed) List(ctx context.Context, prefix string) ([]string, error) {
+	keys, err := s.db.List(ctx, sealedRoot+prefix)
 	if err != nil {
 		return nil, err
 	}
 	newest := map[string]entry{}
 	for _, k := range keys {
 		i := strings.LastIndex(k, "/")
-		if i < 1 {
+		if i < len(sealedRoot) {
 			continue
 		}
-		name := k[1:i]
-		e, ok := parseEntry("/"+name+"/", k)
+		name := k[len(sealedRoot):i]
+		e, ok := parseEntry(sealedRoot+name+"/", k)
 		if !ok {
 			continue
 		}

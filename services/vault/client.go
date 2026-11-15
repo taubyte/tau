@@ -27,10 +27,11 @@ var (
 	ErrNotSet = errors.New("vault: not set")
 )
 
-// Client is the vault as the cloud's services reach it. A secret it reads is kept
-// until the vault node it was read from says it changed, or the session it was
-// bound to ends: a worker holds a secret for as long as the resource using it, and
-// never reads it again while nothing changes it.
+// Client is how a project's secrets are reached: by control for the project, and by
+// the services that serve its resources, a worker, a builder, a gateway or a proxy. A
+// secret it reads is kept until the vault node it was read from says it changed, or
+// the session it was bound to ends: a worker holds a secret for as long as the
+// resource using it, and never reads it again while nothing changes it.
 type Client struct {
 	h service.Host
 

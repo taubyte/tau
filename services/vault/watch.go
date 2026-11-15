@@ -5,7 +5,6 @@ import (
 	"time"
 
 	vaultv2 "github.com/taubyte/tau/pkg/proto/gen/tau/vault/v2"
-	"github.com/taubyte/tau/pkg/secrets/kvstore"
 	"github.com/taubyte/tau/pkg/watch"
 )
 
@@ -67,7 +66,7 @@ func refKey(ref *vaultv2.Ref) string {
 
 // refOfEntry is the secret a database key is an entry of.
 func refOfEntry(key string) (*vaultv2.Ref, bool) {
-	name, ok := kvstore.NameOf(key)
+	name, ok := secretOfEntry(key)
 	if !ok {
 		return nil, false
 	}
