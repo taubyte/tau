@@ -440,3 +440,11 @@ func (f *fx) linkedAccount(username, token string) (*authv1.User, string) {
 	require.NoError(f.t, err)
 	return u, access
 }
+
+// dbOutage closes what auth reads and writes its database through, so every call
+// that reaches the database fails.
+func (f *fx) dbOutage() {
+	f.t.Helper()
+	require.NoError(f.t, f.s.db.Reads().Close())
+	require.NoError(f.t, f.s.db.SQL().Close())
+}

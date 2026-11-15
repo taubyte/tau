@@ -99,7 +99,7 @@ func TestUsersIdentityAdmits(t *testing.T) {
 
 	// A database that cannot answer is an error, never a refusal.
 	f.s.cfg.SignUp = SignUpInvite
-	require.NoError(t, f.s.db.SQL().Close())
+	f.dbOutage()
 	_, err := f.identity().Admit(ctx, req(&authv1.Caller{Forge: f.forge.host, Subject: "77"}, ""))
 	require.Error(t, err)
 	_, err = f.identity().Admit(ctx, req(&authv1.Caller{Forge: f.forge.host, Subject: "77", Token: "tau_000000000000000000000000_x"}, ""))
@@ -215,7 +215,7 @@ func TestStoreOutagesAreErrors(t *testing.T) {
 	require.NoError(t, err, "a node that read the key seals")
 
 	// Accounts are kept in auth's database.
-	require.NoError(t, f.s.db.SQL().Close())
+	f.dbOutage()
 	for name, call := range map[string]func() error{
 		"login": func() error {
 			_, err := f.sessions().Login(ctx, req(&authv1.LoginRequest{Name: "dev", Password: "dev password"}, ""))
