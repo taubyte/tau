@@ -157,7 +157,7 @@ func TestAWriteNamesWhatItChanged(t *testing.T) {
 	mark, err := group.Mark()
 	require.NoError(t, err)
 	require.NoError(t, group.Restore(mark))
-	_, resets := h.told()
+	_, resets = h.told()
 	require.Equal(t, 1, resets, "a restore from a snapshot told nothing")
 
 	ctx, cancel := context.WithCancel(ctx)
