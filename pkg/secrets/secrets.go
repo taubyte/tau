@@ -52,7 +52,8 @@ type options struct {
 	genesis                       bool
 }
 
-// WithHotFor is how long a key stays in memory after its last use.
+// WithHotFor is how long a key, and a secret opened with it, stays in memory after
+// its last use.
 func WithHotFor(d time.Duration) Option {
 	return func(o *options) error {
 		if d <= 0 {
@@ -132,6 +133,8 @@ type Secrets struct {
 
 	mu  sync.Mutex
 	hot map[string]*hotKey
+	// values is each secret opened, beside the sealed record it was opened from.
+	values map[string]*heldValue
 	// transient is each key's genesis key in use while the keyring cannot keep one.
 	transient map[string]*keyringv2.StoredKey
 
@@ -171,7 +174,7 @@ func New(nodes Nodes, store Store, owner string, opts ...Option) (*Secrets, erro
 	s := &Secrets{
 		owner: owner, store: store, kr: newKeyringClient(nodes), clock: o.clock, genesis: o.genesis,
 		hotFor: o.hotFor, holdFor: o.holdFor, every: o.every, grace: o.grace,
-		hot: map[string]*hotKey{}, transient: map[string]*keyringv2.StoredKey{}, nudge: make(chan struct{}, 1), ctx: ctx, cancel: cancel,
+		hot: map[string]*hotKey{}, values: map[string]*heldValue{}, transient: map[string]*keyringv2.StoredKey{}, nudge: make(chan struct{}, 1), ctx: ctx, cancel: cancel,
 	}
 	s.wg.Add(2)
 	go s.forgetting()
@@ -189,7 +192,49 @@ func (s *Secrets) Close() error {
 		clear(h.key)
 		delete(s.hot, name)
 	}
+	for name, v := range s.values {
+		clear(v.value)
+		delete(s.values, name)
+	}
 	return nil
+}
+
+// heldValue is a secret held in memory: its value, the sealed record it was opened
+// from, and when it was last read.
+type heldValue struct {
+	sealed, value []byte
+	used          time.Time
+}
+
+// heldAs is name's value when the record the store keeps now is the one it was
+// opened from: a change made anywhere since is never answered from memory.
+func (s *Secrets) heldAs(name string, sealed []byte) ([]byte, bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	v, ok := s.values[name]
+	if !ok || !bytes.Equal(v.sealed, sealed) {
+		return nil, false
+	}
+	v.used = s.clock.Now()
+	return bytes.Clone(v.value), true
+}
+
+func (s *Secrets) hold(name string, sealed, value []byte) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if old, ok := s.values[name]; ok {
+		clear(old.value)
+	}
+	s.values[name] = &heldValue{sealed: bytes.Clone(sealed), value: bytes.Clone(value), used: s.clock.Now()}
+}
+
+func (s *Secrets) release(name string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if v, ok := s.values[name]; ok {
+		clear(v.value)
+		delete(s.values, name)
+	}
 }
 
 func (s *Secrets) ref(key string) (*keyringv2.KeyRef, error) {
@@ -242,13 +287,16 @@ func (s *Secrets) Set(ctx context.Context, key, name string, value []byte) error
 	if err := s.store.Put(ctx, name, sealed); err != nil {
 		return err
 	}
+	s.hold(name, sealed, value)
 	if genesisKey(sk.GetVersion()) {
 		s.rotateSoon()
 	}
 	return nil
 }
 
-// Get opens a secret with the key and version it was sealed under.
+// Get is a secret's value: from memory while the store keeps the record it was
+// opened from, else opened with the key and version it was sealed under. Every
+// value handed out is the caller's own copy.
 func (s *Secrets) Get(ctx context.Context, name string) ([]byte, error) {
 	if name == "" {
 		return nil, ErrInvalid
@@ -257,7 +305,15 @@ func (s *Secrets) Get(ctx context.Context, name string) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	return s.open(ctx, name, raw)
+	if v, ok := s.heldAs(name, raw); ok {
+		return v, nil
+	}
+	v, err := s.open(ctx, name, raw)
+	if err != nil {
+		return nil, err
+	}
+	s.hold(name, raw, v)
+	return v, nil
 }
 
 // Delete removes a secret.
@@ -265,6 +321,7 @@ func (s *Secrets) Delete(ctx context.Context, name string) error {
 	if name == "" {
 		return ErrInvalid
 	}
+	s.release(name)
 	return s.store.Delete(ctx, name)
 }
 
@@ -494,6 +551,14 @@ func (s *Secrets) forgetting() {
 func (s *Secrets) forgetIdle(ctx context.Context) {
 	now := s.clock.Now()
 	s.mu.Lock()
+	// A value is opened again from the store with its key when next read; one idle
+	// past its time goes.
+	for name, v := range s.values {
+		if now.Sub(v.used) >= s.hotFor {
+			clear(v.value)
+			delete(s.values, name)
+		}
+	}
 	var due []string
 	for name, h := range s.hot {
 		if now.Sub(h.used) >= s.hotFor && !now.Before(h.held) {
@@ -737,6 +802,7 @@ func (s *Secrets) reseal(ctx context.Context, sec sealedSecret, sk *keyringv2.St
 	case err != nil:
 		return false, err
 	}
+	s.hold(sec.name, again, value)
 	return true, nil
 }
 

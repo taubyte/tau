@@ -343,3 +343,48 @@ func TestASealOpensOnlyWithItsKeyNonceAndBinding(t *testing.T) {
 	_, err = unseal([]byte("short"), nonce, ciphertext, nil)
 	assert.Error(t, err)
 }
+
+// A secret read is held in memory while the store keeps the record it was opened
+// from: read again with no key and no keyring, never answered stale once another
+// writer changed the record, gone once deleted or idle past its time.
+func TestASecretIsHeldInMemoryUntilItsRecordChanges(t *testing.T) {
+	c := newCloud(t, 1)
+	clock := newFakeClock()
+	store := newMemory()
+	s := c.secrets(store, WithHotFor(time.Minute), WithHoldFor(time.Minute), withClock(clock))
+	ctx := t.Context()
+	require.NoError(t, s.Set(ctx, "k", "a", []byte("1")))
+	require.NoError(t, s.Set(ctx, "k", "b", []byte("1")))
+	require.NoError(t, c.secrets(store).Set(ctx, "k", "b", []byte("2")))
+
+	s.mu.Lock()
+	for name, h := range s.hot {
+		clear(h.key)
+		delete(s.hot, name)
+	}
+	s.mu.Unlock()
+	for _, r := range c.rings {
+		require.NoError(t, r.Close())
+	}
+
+	got, err := s.Get(ctx, "a")
+	require.NoError(t, err, "a secret held in memory needed its key")
+	assert.Equal(t, "1", string(got))
+	got[0] = 'x'
+	again, err := s.Get(ctx, "a")
+	require.NoError(t, err)
+	assert.Equal(t, "1", string(again), "a value handed out was the one held")
+	_, err = s.Get(ctx, "b")
+	require.Error(t, err, "a record another writer changed was answered from memory")
+
+	require.NoError(t, s.Delete(ctx, "a"))
+	_, err = s.Get(ctx, "a")
+	require.ErrorIs(t, err, ErrNotFound)
+
+	clock.advance(2 * time.Minute)
+	s.forgetIdle(ctx)
+	s.mu.Lock()
+	held := len(s.values)
+	s.mu.Unlock()
+	assert.Zero(t, held, "a value idle past its time stayed in memory")
+}
