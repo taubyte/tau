@@ -183,21 +183,35 @@ func (h handler) Provision(ctx context.Context, req *connect.Request[placementv1
 	if !ok {
 		return connect.NewResponse(&placementv1.ProvisionResponse{Reason: reason}), nil
 	}
-	if b.most > 0 {
-		others, err := h.srv.store.holders(ctx, service, resource, from.String())
-		if err != nil {
-			return nil, connect.NewError(connect.CodeUnavailable, err)
-		}
-		if others >= b.most {
-			return connect.NewResponse(&placementv1.ProvisionResponse{Reason: fmt.Sprintf("already at its most instances, %d", b.most)}), nil
-		}
-	}
+
 	seen, reported, err := h.srv.store.sightOf(ctx, from.String(), service)
 	if err != nil {
 		return nil, connect.NewError(connect.CodeUnavailable, err)
 	}
 	if reported && seen.room <= 0 {
 		return connect.NewResponse(&placementv1.ProvisionResponse{Reason: "no room"}), nil
+	}
+	if b.most == 0 {
+		return connect.NewResponse(&placementv1.ProvisionResponse{Allowed: true}), nil
+	}
+	// A CEILING IS COUNTED WHERE IT IS WRITTEN: on the leader, the grant recorded in
+	// the commit that counted the others.
+	conn, err := h.srv.leader(req.Header())
+	if err != nil {
+		return nil, err
+	}
+	if conn != nil {
+		defer conn.Close()
+		out := connect.NewRequest(req.Msg)
+		out.Header().Set(forHeader, from.String())
+		return placementv1connect.NewPlacementServiceClient(conn.HTTP(), conn.URL(), codec.Option()).Provision(ctx, out)
+	}
+	granted, err := h.srv.store.grant(ctx, from.String(), service, resource, b.most)
+	if err != nil {
+		return nil, connect.NewError(connect.CodeUnavailable, err)
+	}
+	if !granted {
+		return connect.NewResponse(&placementv1.ProvisionResponse{Reason: fmt.Sprintf("already at its most instances, %d", b.most)}), nil
 	}
 	return connect.NewResponse(&placementv1.ProvisionResponse{Allowed: true}), nil
 }

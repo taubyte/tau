@@ -383,10 +383,11 @@ func TestAListenerGrowsOntoAnotherProxyWithLoad(t *testing.T) {
 }
 
 // A service is held between its scale's bounds: its floor is carried before any
-// request, and a node past its ceiling is refused provisioning.
+// request, and its ceiling is counted on the leader, where a grant is written in the
+// commit that counted the others, so two nodes asking at once cannot both pass it.
 func TestAServiceIsCarriedWithinItsScale(t *testing.T) {
 	ctx := t.Context()
-	c := newCloud(t, 1, quick())
+	c := newCloud(t, 3, quick())
 	const project, whoami = "QmcGVFLMY7K9RgEqKBFCZ2roUqCYHGynBeejyfnEi8di9j", "QmeeaR9J7NUBFMKqt1g8Kc9LaojTAiWw6xwyNvjviMYW48"
 	c.publish(project, corpus(t, "with/service"))
 	handle := specs.Handle(project, "prod", whoami)
@@ -405,12 +406,21 @@ func TestAServiceIsCarriedWithinItsScale(t *testing.T) {
 		"a service with a floor of one was carried by nobody")
 	require.False(t, carrying(second, secondAt.ID()), "a service at most one was carried twice")
 
-	require.NoError(t, first.Update(ctx, "worker", Report{Room: 0.9, Placements: []Placement{{Resource: handle}}}))
-	require.Eventually(t, func() bool {
-		ok, reason, err := second.Provision(ctx, "worker", handle)
-		return err == nil && !ok && reason == "already at its most instances, 1"
-	}, 10*time.Second, 20*time.Millisecond, "a second instance was provisioned past the ceiling")
 	ok, _, err := first.Provision(ctx, "worker", handle)
 	require.NoError(t, err)
-	require.True(t, ok, "the node that holds it was refused")
+	require.True(t, ok)
+
+	// Asked through a follower, before any report says the first holds it.
+	conn, err := rpc.NewClient(secondAt.Host(), c.follower().host.ID(), Protocol)
+	require.NoError(t, err)
+	t.Cleanup(conn.Close)
+	res, err := placementv1connect.NewPlacementServiceClient(conn.HTTP(), conn.URL(), codec.Option()).
+		Provision(ctx, connect.NewRequest(&placementv1.ProvisionRequest{Service: "worker", Resource: handle}))
+	require.NoError(t, err)
+	require.False(t, res.Msg.GetAllowed(), "a second instance was granted past the ceiling")
+	require.Equal(t, "already at its most instances, 1", res.Msg.GetReason())
+
+	ok, _, err = first.Provision(ctx, "worker", handle)
+	require.NoError(t, err)
+	require.True(t, ok, "the node granted it was refused it again")
 }

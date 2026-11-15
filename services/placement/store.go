@@ -228,12 +228,29 @@ type candidate struct {
 	placed
 }
 
-// holders is how many nodes of service other than except hold resource.
-func (s *store) holders(ctx context.Context, service, resource, except string) (int, error) {
-	var n int
-	err := s.db.Reads().QueryRow(ctx, `SELECT count(DISTINCT peer) FROM placements WHERE service = ? AND resource = ? AND peer != ?`,
-		service, resource, except).Scan(&n)
-	return n, err
+// grant records peer as holding service's resource when fewer than most other
+// nodes do, counted and written in one commit, so two nodes asking at once cannot
+// both pass the ceiling. The node's next report keeps or drops it.
+func (s *store) grant(ctx context.Context, peer, service, resource string, most int) (bool, error) {
+	var granted bool
+	err := s.commit(ctx, func(tx *boost.Tx) ([]string, error) {
+		granted = false
+		var others int
+		if err := tx.QueryRow(ctx, `SELECT count(DISTINCT peer) FROM placements WHERE service = ? AND resource = ? AND peer != ?`,
+			service, resource, peer).Scan(&others); err != nil {
+			return nil, err
+		}
+		if others >= most {
+			return nil, nil
+		}
+		granted = true
+		if _, err := tx.Exec(ctx, `INSERT INTO placements (service, resource, peer, protocol, transport, port) VALUES (?, ?, ?, '', '', 0) ON CONFLICT DO NOTHING`,
+			service, resource, peer); err != nil {
+			return nil, err
+		}
+		return []string{placementKey(service, resource)}, nil
+	})
+	return granted, err
 }
 
 // advise is resource's candidates among service's nodes: every one holding it
