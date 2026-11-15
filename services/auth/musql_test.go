@@ -16,7 +16,6 @@ import (
 	"github.com/libp2p/go-libp2p/core/host"
 	libp2ppeer "github.com/libp2p/go-libp2p/core/peer"
 	"github.com/libp2p/go-libp2p/core/protocol"
-	"github.com/samyfodil/musql/replication"
 	"github.com/stretchr/testify/require"
 
 	"github.com/taubyte/tau/p2p/discovery"
@@ -83,39 +82,6 @@ func TestAnOrgsCallerIsTheUserItsTokenNames(t *testing.T) {
 	require.Equal(t, f.now, clock{f.s}.Now(), "the orgs read another clock than the service's")
 }
 
-// unsettled is a leader that has not yet applied all committed before it led.
-type unsettled struct{ *raft.MockCluster }
-
-func (unsettled) Settled() bool { return false }
-
-// A member writes only as a settled leader whose database holds what the snapshot
-// it was restored from held.
-func TestAMemberWritesOnlyOnceSettledAndHoldingItsSnapshot(t *testing.T) {
-	ctx := t.Context()
-	p := peertest.Net(t).Mock(ctx)
-	t.Cleanup(p.Close)
-	db, err := openDB(ctx, t.TempDir(), raft.MockGroups{}, p.Host(), finding{})
-	require.NoError(t, err)
-	t.Cleanup(func() { db.Close() })
-	err = personal(ctx, db, "u1", "alice")
-	require.NoError(t, err)
-
-	mark, err := db.quorum.Mark()
-	require.NoError(t, err)
-	behind := newQuorum()
-	behind.cluster = raft.NewMockCluster()
-	require.True(t, behind.writes(), "a settled member restored from no snapshot does not write")
-	require.NoError(t, behind.Restored(mark))
-	require.False(t, behind.writes(), "a member holding less than its snapshot writes")
-	require.NoError(t, db.quorum.Restored(mark))
-	require.True(t, db.quorum.writes(), "a member holding its snapshot does not write")
-	require.Error(t, behind.Restored([]byte{0xff}))
-
-	behind.cluster = unsettled{raft.NewMockCluster()}
-	behind.need.Store(nil)
-	require.False(t, behind.writes(), "a leader that has not settled writes")
-}
-
 // apart finds no other auth node until the sides meet.
 type apart struct {
 	met *atomic.Bool
@@ -154,7 +120,7 @@ func sidesOf(t *testing.T, n int, met *atomic.Bool) ([]*authDB, []host.Host) {
 		require.NoError(t, err)
 		t.Cleanup(func() { db.Close() })
 		mux := http.NewServeMux()
-		db.sync.Mount(mux)
+		db.Mount(mux)
 		srv, err := rpc.Listen(ctx, h, Protocol, mux)
 		require.NoError(t, err)
 		t.Cleanup(func() { srv.Close() })
@@ -198,73 +164,6 @@ func TestTwoSidesThatWroteApartConverge(t *testing.T) {
 			countOrgs(ctx, t, sides[0]) == 3 && countOrgs(ctx, t, sides[1]) == 3
 	}, 30*time.Second, 50*time.Millisecond, "the sides never converged: a=%s|%s b=%s|%s",
 		names(sides[0], "u1"), names(sides[0], "u2"), names(sides[1], "u1"), names(sides[1], "u2"))
-}
-
-// Each anti-entropy call an auth node makes is answered by the other from its
-// orgs database, and refused for any other database or peer.
-func TestAuthNodesAnswerEachOthersSyncCalls(t *testing.T) {
-	ctx := t.Context()
-	var met atomic.Bool
-	met.Store(true)
-	dbs, hosts := sidesOf(t, 2, &met)
-	err := personal(ctx, dbs[0], "u1", "alice")
-	require.NoError(t, err)
-	a := replication.PeerID(hosts[0].ID().String())
-	b := dbs[1].sync
-
-	vv, err := b.ExchangeVV(ctx, a, nil)
-	require.NoError(t, err)
-	require.NotEmpty(t, vv)
-	var site string
-	for s := range vv {
-		site = s
-	}
-	ops, err := b.GetOps(ctx, a, site, vv[site], 10)
-	require.NoError(t, err)
-	require.Empty(t, ops, "ops were answered beyond the frontier")
-	_, err = b.ExchangeAcks(ctx, a, replication.Acks{})
-	require.NoError(t, err)
-	_, err = b.GetSnapshot(ctx, a, replication.SnapshotOps, nil)
-	require.NoError(t, err)
-	page, err := b.GetSnapshot(ctx, a, replication.SnapshotMeta, nil)
-	require.NoError(t, err)
-	require.NotEmpty(t, page.Ranges)
-	page, err = b.GetSnapshot(ctx, a, replication.SnapshotClock, nil)
-	require.NoError(t, err)
-	require.NotEmpty(t, page.Cells)
-	// Once every member holds them, a node prunes its ops and says so.
-	require.Eventually(t, func() bool {
-		_, err := b.GetOps(ctx, a, site, 0, 10)
-		return errors.Is(err, replication.ErrPruned)
-	}, 30*time.Second, 50*time.Millisecond, "the ops every member holds were never pruned")
-	require.NoError(t, b.PushOp(ctx, a, replication.Op{}), "a push, which the group's log carries instead")
-	ch, err := b.SubscribePush(ctx)
-	require.NoError(t, err)
-	_, open := <-ch
-	require.False(t, open, "pushes were offered")
-
-	bad := replication.PeerID("not a peer")
-	_, err = b.ExchangeVV(ctx, bad, nil)
-	require.Error(t, err)
-	_, err = b.GetOps(ctx, bad, site, 0, 1)
-	require.Error(t, err)
-	_, err = b.ExchangeAcks(ctx, bad, nil)
-	require.Error(t, err)
-	_, err = b.GetSnapshot(ctx, bad, replication.SnapshotOps, nil)
-	require.Error(t, err)
-
-	conn, err := rpc.NewClient(hosts[1], hosts[0].ID(), Protocol)
-	require.NoError(t, err)
-	t.Cleanup(conn.Close)
-	elsewhere := sqlsyncv1connect.NewSQLSyncServiceClient(conn.HTTP(), conn.URL(), codec.Option())
-	_, err = elsewhere.GetOps(ctx, connect.NewRequest(&sqlsyncv1.GetOpsRequest{Database: "elsewhere"}))
-	require.Equal(t, connect.CodeNotFound, connect.CodeOf(err))
-	_, err = elsewhere.ExchangeAcks(ctx, connect.NewRequest(&sqlsyncv1.ExchangeAcksRequest{Database: "elsewhere"}))
-	require.Equal(t, connect.CodeNotFound, connect.CodeOf(err))
-	_, err = elsewhere.GetSnapshot(ctx, connect.NewRequest(&sqlsyncv1.GetSnapshotRequest{Database: "elsewhere"}))
-	require.Equal(t, connect.CodeNotFound, connect.CodeOf(err))
-	_, err = elsewhere.GetSnapshot(ctx, connect.NewRequest(&sqlsyncv1.GetSnapshotRequest{Database: Database, Part: 99}))
-	require.Equal(t, connect.CodeInternal, connect.CodeOf(err), "a snapshot part the store does not have was answered")
 }
 
 // refusing is raft groups that open none.

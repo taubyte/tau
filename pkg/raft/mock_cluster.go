@@ -41,6 +41,21 @@ func (MockGroups) Group(_ string, opts ...Option) (Cluster, error) {
 	return m, nil
 }
 
+// Mark is what a snapshot of the group would carry from its Entries.
+func (m *MockCluster) Mark() ([]byte, error) {
+	m.applying.Lock()
+	defer m.applying.Unlock()
+	return m.entries.Mark()
+}
+
+// Restore tells its Entries the member was restored from a snapshot carrying mark,
+// as a member of a real group is.
+func (m *MockCluster) Restore(mark []byte) error {
+	m.applying.Lock()
+	defer m.applying.Unlock()
+	return m.entries.Restored(mark)
+}
+
 func (m *MockCluster) Set(key string, value []byte, _ time.Duration) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()

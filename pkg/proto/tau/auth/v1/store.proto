@@ -65,10 +65,3 @@ message GrantRevokedRow {
   int64 at = 1;
   string by = 2;
 }
-
-// FrontierRow is how far auth's database had got, each site's highest
-// contiguous sequence number. Every raft snapshot of its group carries one, so a
-// member restored from the snapshot writes only once its database holds as much.
-message FrontierRow {
-  map<string, uint64> sites = 1;
-}

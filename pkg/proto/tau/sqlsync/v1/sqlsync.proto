@@ -110,6 +110,22 @@ message Push {
   Op op = 1;
 }
 
+// Frontier is how far a database replicated on a raft group had got, each site's
+// highest contiguous sequence number. Every raft snapshot of the group carries one,
+// so a member restored from the snapshot writes only once its database holds as
+// much.
+message Frontier {
+  map<string, uint64> sites = 1;
+}
+
+// Entry is one commit of a database replicated on a raft group, as its log carries
+// it: musql's entry, and the keys its writer said it changed, which every member
+// tells the readers caching answers read from them once the entry is applied.
+message Entry {
+  bytes ops = 1;
+  repeated string changed = 2;
+}
+
 service SQLSyncService {
   rpc ExchangeVV(ExchangeVVRequest) returns (ExchangeVVResponse);
   rpc GetOps(GetOpsRequest) returns (GetOpsResponse);

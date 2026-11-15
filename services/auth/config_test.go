@@ -3,12 +3,14 @@ package auth
 import (
 	"testing"
 
+	sqlsyncv1 "github.com/taubyte/tau/pkg/proto/gen/tau/sqlsync/v1"
+
 	"connectrpc.com/connect"
-	"github.com/samyfodil/musql/replication"
 	"github.com/stretchr/testify/require"
 
 	"github.com/taubyte/tau/p2p/peer/peertest"
 	authv1 "github.com/taubyte/tau/pkg/proto/gen/tau/auth/v1"
+	"github.com/taubyte/tau/pkg/raft"
 	"github.com/taubyte/tau/services/auth/password"
 )
 
@@ -97,7 +99,7 @@ func TestUsersIdentityAdmits(t *testing.T) {
 
 	// A database that cannot answer is an error, never a refusal.
 	f.s.cfg.SignUp = SignUpInvite
-	require.NoError(t, f.s.db.db.Close())
+	require.NoError(t, f.s.db.SQL().Close())
 	_, err := f.identity().Admit(ctx, req(&authv1.Caller{Forge: f.forge.host, Subject: "77"}, ""))
 	require.Error(t, err)
 	_, err = f.identity().Admit(ctx, req(&authv1.Caller{Forge: f.forge.host, Subject: "77", Token: "tau_000000000000000000000000_x"}, ""))
@@ -129,8 +131,10 @@ func TestStoreOutagesAreErrors(t *testing.T) {
 
 	// A node that may not write auth's database yet answers its reads, and refuses
 	// its writes: here, one restored from a snapshot its database does not hold.
-	behind := replication.VersionVector{"a site it has not heard from": 1}
-	f.s.db.quorum.need.Store(&behind)
+	group := f.s.db.Group().(*raft.MockCluster)
+	behind, err := (&sqlsyncv1.Frontier{Sites: map[string]uint64{"a site it has not heard from": 1}}).MarshalVT()
+	require.NoError(t, err)
+	require.NoError(t, group.Restore(behind))
 	for name, call := range map[string]func() error{
 		"whoami":     func() error { _, err := f.sessions().Whoami(ctx, req(&authv1.WhoamiRequest{}, tok)); return err },
 		"list users": func() error { _, err := f.users().ListUsers(ctx, req(&authv1.ListUsersRequest{}, admin)); return err },
@@ -186,7 +190,7 @@ func TestStoreOutagesAreErrors(t *testing.T) {
 	} {
 		require.Error(t, call(), name)
 	}
-	f.s.db.quorum.need.Store(nil)
+	require.NoError(t, group.Restore(nil), "restored from a snapshot it holds")
 
 	// Sign-in state is sealed under the cloud's key in the vault (D101): a node that
 	// has not read it yet neither seals nor opens while the vault is out, and one
@@ -211,7 +215,7 @@ func TestStoreOutagesAreErrors(t *testing.T) {
 	require.NoError(t, err, "a node that read the key seals")
 
 	// Accounts are kept in auth's database.
-	require.NoError(t, f.s.db.db.Close())
+	require.NoError(t, f.s.db.SQL().Close())
 	for name, call := range map[string]func() error{
 		"login": func() error {
 			_, err := f.sessions().Login(ctx, req(&authv1.LoginRequest{Name: "dev", Password: "dev password"}, ""))

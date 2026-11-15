@@ -125,6 +125,16 @@ func (s *Server) Changed(key string) {
 	}
 }
 
+// Reset releases every entry: what they were read from changed in a way no key
+// names, as a database restored from a snapshot does.
+func (s *Server) Reset() {
+	s.lost.Store(true)
+	select {
+	case s.changes <- "":
+	default:
+	}
+}
+
 // Close ends every session.
 func (s *Server) Close() { s.stop.Do(func() { close(s.done) }) }
 

@@ -933,6 +933,109 @@ func (x *Push) GetOp() *Op {
 	return nil
 }
 
+// Frontier is how far a database replicated on a raft group had got, each site's
+// highest contiguous sequence number. Every raft snapshot of the group carries one,
+// so a member restored from the snapshot writes only once its database holds as
+// much.
+type Frontier struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Sites         map[string]uint64      `protobuf:"bytes,1,rep,name=sites,proto3" json:"sites,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"varint,2,opt,name=value"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *Frontier) Reset() {
+	*x = Frontier{}
+	mi := &file_tau_sqlsync_v1_sqlsync_proto_msgTypes[15]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *Frontier) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*Frontier) ProtoMessage() {}
+
+func (x *Frontier) ProtoReflect() protoreflect.Message {
+	mi := &file_tau_sqlsync_v1_sqlsync_proto_msgTypes[15]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use Frontier.ProtoReflect.Descriptor instead.
+func (*Frontier) Descriptor() ([]byte, []int) {
+	return file_tau_sqlsync_v1_sqlsync_proto_rawDescGZIP(), []int{15}
+}
+
+func (x *Frontier) GetSites() map[string]uint64 {
+	if x != nil {
+		return x.Sites
+	}
+	return nil
+}
+
+// Entry is one commit of a database replicated on a raft group, as its log carries
+// it: musql's entry, and the keys its writer said it changed, which every member
+// tells the readers caching answers read from them once the entry is applied.
+type Entry struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Ops           []byte                 `protobuf:"bytes,1,opt,name=ops,proto3" json:"ops,omitempty"`
+	Changed       []string               `protobuf:"bytes,2,rep,name=changed,proto3" json:"changed,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *Entry) Reset() {
+	*x = Entry{}
+	mi := &file_tau_sqlsync_v1_sqlsync_proto_msgTypes[16]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *Entry) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*Entry) ProtoMessage() {}
+
+func (x *Entry) ProtoReflect() protoreflect.Message {
+	mi := &file_tau_sqlsync_v1_sqlsync_proto_msgTypes[16]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use Entry.ProtoReflect.Descriptor instead.
+func (*Entry) Descriptor() ([]byte, []int) {
+	return file_tau_sqlsync_v1_sqlsync_proto_rawDescGZIP(), []int{16}
+}
+
+func (x *Entry) GetOps() []byte {
+	if x != nil {
+		return x.Ops
+	}
+	return nil
+}
+
+func (x *Entry) GetChanged() []string {
+	if x != nil {
+		return x.Changed
+	}
+	return nil
+}
+
 var File_tau_sqlsync_v1_sqlsync_proto protoreflect.FileDescriptor
 
 const file_tau_sqlsync_v1_sqlsync_proto_rawDesc = "" +
@@ -997,7 +1100,16 @@ const file_tau_sqlsync_v1_sqlsync_proto_rawDesc = "" +
 	"\x05cells\x18\x04 \x03(\v2\x19.tau.sqlsync.v1.ClockCellR\x05cells\x12\x12\n" +
 	"\x04next\x18\x05 \x01(\fR\x04next\"*\n" +
 	"\x04Push\x12\"\n" +
-	"\x02op\x18\x01 \x01(\v2\x12.tau.sqlsync.v1.OpR\x02op2\xe1\x02\n" +
+	"\x02op\x18\x01 \x01(\v2\x12.tau.sqlsync.v1.OpR\x02op\"\x7f\n" +
+	"\bFrontier\x129\n" +
+	"\x05sites\x18\x01 \x03(\v2#.tau.sqlsync.v1.Frontier.SitesEntryR\x05sites\x1a8\n" +
+	"\n" +
+	"SitesEntry\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
+	"\x05value\x18\x02 \x01(\x04R\x05value:\x028\x01\"3\n" +
+	"\x05Entry\x12\x10\n" +
+	"\x03ops\x18\x01 \x01(\fR\x03ops\x12\x18\n" +
+	"\achanged\x18\x02 \x03(\tR\achanged2\xe1\x02\n" +
 	"\x0eSQLSyncService\x12S\n" +
 	"\n" +
 	"ExchangeVV\x12!.tau.sqlsync.v1.ExchangeVVRequest\x1a\".tau.sqlsync.v1.ExchangeVVResponse\x12G\n" +
@@ -1018,7 +1130,7 @@ func file_tau_sqlsync_v1_sqlsync_proto_rawDescGZIP() []byte {
 	return file_tau_sqlsync_v1_sqlsync_proto_rawDescData
 }
 
-var file_tau_sqlsync_v1_sqlsync_proto_msgTypes = make([]protoimpl.MessageInfo, 15)
+var file_tau_sqlsync_v1_sqlsync_proto_msgTypes = make([]protoimpl.MessageInfo, 18)
 var file_tau_sqlsync_v1_sqlsync_proto_goTypes = []any{
 	(*Cell)(nil),                 // 0: tau.sqlsync.v1.Cell
 	(*Op)(nil),                   // 1: tau.sqlsync.v1.Op
@@ -1035,6 +1147,9 @@ var file_tau_sqlsync_v1_sqlsync_proto_goTypes = []any{
 	(*GetSnapshotRequest)(nil),   // 12: tau.sqlsync.v1.GetSnapshotRequest
 	(*GetSnapshotResponse)(nil),  // 13: tau.sqlsync.v1.GetSnapshotResponse
 	(*Push)(nil),                 // 14: tau.sqlsync.v1.Push
+	(*Frontier)(nil),             // 15: tau.sqlsync.v1.Frontier
+	(*Entry)(nil),                // 16: tau.sqlsync.v1.Entry
+	nil,                          // 17: tau.sqlsync.v1.Frontier.SitesEntry
 }
 var file_tau_sqlsync_v1_sqlsync_proto_depIdxs = []int32{
 	0,  // 0: tau.sqlsync.v1.Op.cells:type_name -> tau.sqlsync.v1.Cell
@@ -1049,19 +1164,20 @@ var file_tau_sqlsync_v1_sqlsync_proto_depIdxs = []int32{
 	5,  // 9: tau.sqlsync.v1.GetSnapshotResponse.ranges:type_name -> tau.sqlsync.v1.RangeEntry
 	4,  // 10: tau.sqlsync.v1.GetSnapshotResponse.cells:type_name -> tau.sqlsync.v1.ClockCell
 	1,  // 11: tau.sqlsync.v1.Push.op:type_name -> tau.sqlsync.v1.Op
-	6,  // 12: tau.sqlsync.v1.SQLSyncService.ExchangeVV:input_type -> tau.sqlsync.v1.ExchangeVVRequest
-	8,  // 13: tau.sqlsync.v1.SQLSyncService.GetOps:input_type -> tau.sqlsync.v1.GetOpsRequest
-	10, // 14: tau.sqlsync.v1.SQLSyncService.ExchangeAcks:input_type -> tau.sqlsync.v1.ExchangeAcksRequest
-	12, // 15: tau.sqlsync.v1.SQLSyncService.GetSnapshot:input_type -> tau.sqlsync.v1.GetSnapshotRequest
-	7,  // 16: tau.sqlsync.v1.SQLSyncService.ExchangeVV:output_type -> tau.sqlsync.v1.ExchangeVVResponse
-	9,  // 17: tau.sqlsync.v1.SQLSyncService.GetOps:output_type -> tau.sqlsync.v1.GetOpsResponse
-	11, // 18: tau.sqlsync.v1.SQLSyncService.ExchangeAcks:output_type -> tau.sqlsync.v1.ExchangeAcksResponse
-	13, // 19: tau.sqlsync.v1.SQLSyncService.GetSnapshot:output_type -> tau.sqlsync.v1.GetSnapshotResponse
-	16, // [16:20] is the sub-list for method output_type
-	12, // [12:16] is the sub-list for method input_type
-	12, // [12:12] is the sub-list for extension type_name
-	12, // [12:12] is the sub-list for extension extendee
-	0,  // [0:12] is the sub-list for field type_name
+	17, // 12: tau.sqlsync.v1.Frontier.sites:type_name -> tau.sqlsync.v1.Frontier.SitesEntry
+	6,  // 13: tau.sqlsync.v1.SQLSyncService.ExchangeVV:input_type -> tau.sqlsync.v1.ExchangeVVRequest
+	8,  // 14: tau.sqlsync.v1.SQLSyncService.GetOps:input_type -> tau.sqlsync.v1.GetOpsRequest
+	10, // 15: tau.sqlsync.v1.SQLSyncService.ExchangeAcks:input_type -> tau.sqlsync.v1.ExchangeAcksRequest
+	12, // 16: tau.sqlsync.v1.SQLSyncService.GetSnapshot:input_type -> tau.sqlsync.v1.GetSnapshotRequest
+	7,  // 17: tau.sqlsync.v1.SQLSyncService.ExchangeVV:output_type -> tau.sqlsync.v1.ExchangeVVResponse
+	9,  // 18: tau.sqlsync.v1.SQLSyncService.GetOps:output_type -> tau.sqlsync.v1.GetOpsResponse
+	11, // 19: tau.sqlsync.v1.SQLSyncService.ExchangeAcks:output_type -> tau.sqlsync.v1.ExchangeAcksResponse
+	13, // 20: tau.sqlsync.v1.SQLSyncService.GetSnapshot:output_type -> tau.sqlsync.v1.GetSnapshotResponse
+	17, // [17:21] is the sub-list for method output_type
+	13, // [13:17] is the sub-list for method input_type
+	13, // [13:13] is the sub-list for extension type_name
+	13, // [13:13] is the sub-list for extension extendee
+	0,  // [0:13] is the sub-list for field type_name
 }
 
 func init() { file_tau_sqlsync_v1_sqlsync_proto_init() }
@@ -1075,7 +1191,7 @@ func file_tau_sqlsync_v1_sqlsync_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_tau_sqlsync_v1_sqlsync_proto_rawDesc), len(file_tau_sqlsync_v1_sqlsync_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   15,
+			NumMessages:   18,
 			NumExtensions: 0,
 			NumServices:   1,
 		},
