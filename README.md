@@ -26,7 +26,7 @@ Everything a node runs is decided by its config file (`instance/boot`). Its
 | `stats`          | `services/stats`     | keeps what each node reports, for dns and placement       |
 | `gateway`        | `services/gateway`   | HTTP ingress, onto the worker placement picks             |
 | `proxy`          | `services/proxy`     | raw TCP ingress to a workload's socket                    |
-| `dns`            | `services/dns`       | answers queries, least loaded first, from stats           |
+| `dns`            | `services/dns`       | answers names from placement, the rest from stats         |
 | `auth`           | `services/auth`      | projects, repositories, hooks, domains, certificates      |
 | `keyring`        | `services/keyring`   | rings made by DKG, and the keys services store in them    |
 | `vault`          | `services/vault`     | a project's secrets                                       |
