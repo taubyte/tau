@@ -112,21 +112,21 @@ func (m *Minted[T]) Named(ctx context.Context, id string) (T, error) {
 	return v, err
 }
 
+// named is the version id names, read again when it is not one already read. A
+// version that is not there, or not yet open, is ErrNoVersion, what failed to open
+// beside it: one that has arrived may not open until its ring does.
 func (m *Minted[T]) named(ctx context.Context, id string) (T, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if v, ok := m.byID[id]; ok {
 		return v, nil
 	}
+	loaded := m.load(ctx)
+	if v, ok := m.byID[id]; ok {
+		return v, nil
+	}
 	var zero T
-	if err := m.load(ctx); err != nil {
-		return zero, err
-	}
-	v, ok := m.byID[id]
-	if !ok {
-		return zero, fmt.Errorf("%w: %s %s", ErrNoVersion, m.name, id)
-	}
-	return v, nil
+	return zero, errors.Join(fmt.Errorf("%w: %s %s", ErrNoVersion, m.name, id), loaded)
 }
 
 // All is every version kept, oldest first.
