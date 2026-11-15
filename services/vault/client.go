@@ -48,10 +48,12 @@ type Client struct {
 	wg     sync.WaitGroup
 }
 
-// cached is a secret's value, and the node whose session it is bound to.
+// cached is a secret's value, the project environment it is of, and the node whose
+// session it is bound to.
 type cached struct {
-	value []byte
-	on    peer.ID
+	value                []byte
+	project, environment string
+	on                   peer.ID
 }
 
 // watching is a session on one vault node.
@@ -211,7 +213,7 @@ func (c *Client) value(ctx context.Context, project, environment, name string) (
 			c.mu.Lock()
 			// A change told while the answer was on its way overtook it: keep nothing.
 			if w, ok := c.watching[id]; ok && w.id == session && c.changes[key] == before {
-				c.cache[key] = &cached{value: bytes.Clone(out), on: id}
+				c.cache[key] = &cached{value: bytes.Clone(out), project: project, environment: environment, on: id}
 			}
 			c.mu.Unlock()
 		}
@@ -220,9 +222,18 @@ func (c *Client) value(ctx context.Context, project, environment, name string) (
 	return out, err
 }
 
-// Forget drops a secret this client keeps, when the resource that read it ends.
-func (c *Client) Forget(project, environment, name string) {
-	c.drop(refKey(ref(project, environment, name)))
+// ForgetDeployment drops every secret this client keeps of a project environment,
+// when the resources that read them end.
+func (c *Client) ForgetDeployment(project, environment string) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	for key, v := range c.cache {
+		if v.project == project && v.environment == environment {
+			c.changes[key]++
+			clear(v.value)
+			delete(c.cache, key)
+		}
+	}
 }
 
 func (c *Client) drop(key string) {

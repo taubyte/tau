@@ -13,10 +13,13 @@ import (
 
 	"github.com/taubyte/tau/core/service/servicetest"
 	"github.com/taubyte/tau/p2p/peer/peertest"
+	"github.com/taubyte/tau/pkg/invoke"
+	invokesecret "github.com/taubyte/tau/pkg/invoke/secret"
 	"github.com/taubyte/tau/pkg/proto/codec"
 	keyringv2 "github.com/taubyte/tau/pkg/proto/gen/tau/keyring/v2"
 	vaultv2 "github.com/taubyte/tau/pkg/proto/gen/tau/vault/v2"
 	"github.com/taubyte/tau/pkg/secrets"
+	"github.com/taubyte/tau/pkg/specs"
 	"github.com/taubyte/tau/services/keyring"
 )
 
@@ -100,15 +103,20 @@ func TestAReaderKeepsASecretUntilItChanges(t *testing.T) {
 		return err != nil
 	}, 30*time.Second, 50*time.Millisecond, "the reader kept a deleted secret")
 
-	// A resource that ends forgets what it read.
-	require.NoError(t, writer.Set(ctx, "shop", "prod", "other", []byte("x")))
-	_, err = reader.Secret(ctx, "shop", "prod", "other")
-	require.NoError(t, err)
-	reader.Forget("shop", "prod", "other")
+	// The resources of a project environment that end forget what they read, and
+	// nothing another environment read.
+	for _, env := range []string{"prod", "staging"} {
+		require.NoError(t, writer.Set(ctx, "shop", env, "other", []byte("x")))
+		_, err = reader.Secret(ctx, "shop", env, "other")
+		require.NoError(t, err)
+	}
+	reader.ForgetDeployment("shop", "prod")
 	reader.mu.Lock()
 	_, kept = reader.cache["shop/prod/other"]
+	_, staging := reader.cache["shop/staging/other"]
 	reader.mu.Unlock()
-	assert.False(t, kept)
+	assert.False(t, kept, "a secret of the environment whose resources ended was kept")
+	assert.True(t, staging, "a secret of another environment was forgotten")
 }
 
 func TestASessionThatEndsDropsWhatWasBoundToIt(t *testing.T) {
@@ -272,4 +280,21 @@ func TestAVaultNodeThatCannotOpenAKeyRefusesRatherThanSayingNotSet(t *testing.T)
 	defer cancel()
 	_, err = (&vaultHandler{c.vaults[1]}).Get(cold, connect.NewRequest(&vaultv2.Ref{Project: "shop", Environment: "prod", Name: "token"}))
 	assert.Equal(t, connect.CodeUnavailable, connect.CodeOf(err), "a secret whose key could not be opened was answered")
+}
+
+// A guest's grant names its secret by handle: one set is its value, one not set is
+// the guest's own "nothing is set", and a handle naming no secret is refused.
+func TestAGuestReadsTheSecretItsGrantNames(t *testing.T) {
+	c := newCloud(t, 1)
+	reader := c.client()
+	ctx := t.Context()
+	require.NoError(t, c.beside(0).Set(ctx, "shop", "prod", "token", []byte("v")))
+
+	got, err := reader.SecretFor(ctx, invoke.Grant{Handle: specs.Handle("shop", "prod", "token")})
+	require.NoError(t, err)
+	assert.Equal(t, "v", string(got))
+	_, err = reader.SecretFor(ctx, invoke.Grant{Handle: specs.Handle("shop", "prod", "absent")})
+	require.ErrorIs(t, err, invokesecret.ErrNotSet)
+	_, err = reader.SecretFor(ctx, invoke.Grant{Handle: "not a handle"})
+	require.ErrorContains(t, err, "does not address a secret")
 }

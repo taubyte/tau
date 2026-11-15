@@ -49,10 +49,11 @@ type Artifacts interface {
 	Artifact(ctx context.Context, project, environment, kind, resourceID string) (string, error)
 }
 
-// Secrets resolves a secret a workload reads through its vault. A missing secret is a
-// refusal, not an empty string.
+// Secrets is the vault a deployment's resources read their secrets through. What it
+// keeps of a deployment is forgotten once the deployment moves to another compiled
+// object, which ends the resources that read it.
 type Secrets interface {
-	Secret(ctx context.Context, project, environment, secretID string) (string, error)
+	ForgetDeployment(project, environment string)
 }
 
 // spec reads a resource and says what to run. Every value comes off the compiled
@@ -1009,7 +1010,9 @@ func (s *Service) Resolve(ctx context.Context, t Target) (invoke.Spec, error) {
 	if err != nil {
 		return invoke.Spec{}, err
 	}
-	s.resolutions.put(deployment, pointer.Object, key, held)
+	if s.resolutions.put(deployment, pointer.Object, key, held) && s.secrets != nil {
+		s.secrets.ForgetDeployment(t.Project, t.Environment)
+	}
 	return s.resolved(ctx, t, held)
 }
 

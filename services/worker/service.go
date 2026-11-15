@@ -80,12 +80,13 @@ func WithArtifacts(a Artifacts) Option {
 	}
 }
 
-// WithSecrets resolves a secret a run-time variable refers to. Optional: a
-// resource with no secret variables needs nothing here.
+// WithSecrets is the vault a deployment's resources read their secrets through,
+// told to forget a deployment's once it moves to another compiled object.
+// Optional.
 func WithSecrets(s Secrets) Option {
 	return func(o *options) error {
 		if s == nil {
-			return errors.New("worker: a nil secret resolver")
+			return errors.New("worker: a nil vault")
 		}
 		o.secrets = s
 		return nil

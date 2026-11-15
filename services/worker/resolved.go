@@ -57,15 +57,22 @@ func (r *resolutions) get(d register.Deployment, object register.ObjectID, k res
 	return got, ok
 }
 
-func (r *resolutions) put(d register.Deployment, object register.ObjectID, k resolvedKey, s resolvedSpec) {
+// put holds s for k under object. moved is whether the deployment held another
+// object before, whose resources have ended.
+func (r *resolutions) put(d register.Deployment, object register.ObjectID, k resolvedKey, s resolvedSpec) (moved bool) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	next := &deployed{object: object, targets: map[resolvedKey]resolvedSpec{}}
-	if held, ok := r.held.Load(d); ok && held.(*deployed).object == object {
-		next.targets = maps.Clone(held.(*deployed).targets)
+	if held, ok := r.held.Load(d); ok {
+		if held.(*deployed).object == object {
+			next.targets = maps.Clone(held.(*deployed).targets)
+		} else {
+			moved = true
+		}
 	}
 	next.targets[k] = s
 	r.held.Store(d, next)
+	return moved
 }
 
 // resolved is t's spec as held, its artifact asked now.

@@ -54,9 +54,7 @@ func resolvers() []Option {
 		WithArtifacts(artifactFunc(func(_ context.Context, project, environment, kind, id string) (string, error) {
 			return "registry/" + project + "/" + environment + "/" + kind + "@sha256:" + id, nil
 		})),
-		WithSecrets(secretFunc(func(_ context.Context, _, _, id string) (string, error) {
-			return "sk_live_" + id[:6], nil
-		})),
+		WithSecrets(&forgetting{}),
 	}
 }
 

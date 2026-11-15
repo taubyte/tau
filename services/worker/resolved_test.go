@@ -17,14 +17,9 @@ func (b *latestBuild) Artifact(_ context.Context, _, _, _, id string) (string, e
 	return b.cid + "@" + id, nil
 }
 
-// anySecret answers every secret.
-type anySecret struct{}
-
-func (anySecret) Secret(context.Context, string, string, string) (string, error) { return "sk", nil }
-
 func TestATargetIsWorkedOutOncePerPointerAndItsArtifactAskedEveryTime(t *testing.T) {
 	built := &latestBuild{cid: "bafy-first"}
-	h := newBareHarness(t, WithArtifacts(built), WithSecrets(anySecret{}))
+	h := newBareHarness(t, WithArtifacts(built), WithSecrets(&forgetting{}))
 	target := Target{Project: "shop", Environment: "prod", Kind: specs.KindFunction, Name: "checkout"}
 
 	first, err := h.Worker.Resolve(t.Context(), target)
@@ -49,14 +44,14 @@ func TestAPointerThatMovedIsResolvedAgain(t *testing.T) {
 
 	_, ok := r.get(d, "obj-1", k)
 	require.False(t, ok)
-	r.put(d, "obj-1", k, resolvedSpec{pkg: ranPackage{ID: "QmOne"}})
+	require.False(t, r.put(d, "obj-1", k, resolvedSpec{pkg: ranPackage{ID: "QmOne"}}), "a first object replaced nothing")
 	got, ok := r.get(d, "obj-1", k)
 	require.True(t, ok)
 	require.Equal(t, "QmOne", got.pkg.ID)
 
 	_, ok = r.get(d, "obj-2", k)
 	require.False(t, ok, "what was worked out under another object is not this one's")
-	r.put(d, "obj-2", k, resolvedSpec{pkg: ranPackage{ID: "QmTwo"}})
+	require.True(t, r.put(d, "obj-2", k, resolvedSpec{pkg: ranPackage{ID: "QmTwo"}}), "another object did not say it moved")
 	_, ok = r.get(d, "obj-1", k)
 	require.False(t, ok, "and the deployment's old object is let go whole")
 	require.Equal(t, resolvedKey{scope: "a/b", kind: "cache", name: "c"}, keyOf(Target{Scope: []string{"a", "b"}, Kind: "cache", Name: "c"}))
