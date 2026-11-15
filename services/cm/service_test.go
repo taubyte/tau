@@ -419,6 +419,67 @@ func TestANodeHoldingACertificateIsToldOfANewerOne(t *testing.T) {
 	}, 10*time.Second, 20*time.Millisecond, "a node holding a certificate was never told of a newer one")
 }
 
+// A cm node reads again the names it handed out, and tells the sessions bound to
+// one whose newest issuance is not the one it handed: another cm node kept a newer.
+// A name with nothing newer, or one it cannot read, tells nobody.
+func TestARecheckTellsTheSessionsOfANameWithANewerIssuance(t *testing.T) {
+	f := newFleet(t, 1, false)
+	const name = "recheck." + zone
+	s := f.nodes[0]
+	session, err := s.watches.Open()
+	require.NoError(t, err)
+	t.Cleanup(func() { s.watches.Close(session) })
+	_, _, err = s.obtain(t.Context(), name, custom{})
+	require.NoError(t, err)
+	require.True(t, s.watches.Bind(session.ID, name))
+	require.True(t, s.watches.Bind(session.ID, "never-kept."+zone))
+
+	s.recheck(t.Context())
+	require.Empty(t, session.Take(), "a name with nothing newer was told")
+
+	// As when this node handed out an issuance before another cm node kept a newer.
+	s.mu.Lock()
+	s.handed[name] = leafPrefix + "older"
+	s.mu.Unlock()
+	s.recheck(t.Context())
+	require.Equal(t, []string{name}, session.Take(), "a newer issuance than the one handed out was not told")
+}
+
+// A change is told with the newest issuance: a certificate held of it stays, bound
+// again since the change ended its binding; one of another goes, and so does one a
+// change of an unread issuance names. The first answer is kept, though ordering it
+// told the session it was bound to.
+func TestAChangeDropsOnlyWhatItMakesStale(t *testing.T) {
+	f := newFleet(t, 1, false)
+	const name = "told." + zone
+	c := f.client(t)
+	held := func() *cached {
+		c.mu.Lock()
+		defer c.mu.Unlock()
+		return c.cache[name]
+	}
+	_, err := c.Certificate(t.Context(), name)
+	require.NoError(t, err)
+	first := held()
+	require.NotNil(t, first, "the answer to the order was not kept")
+	// The change that ended its binding, told for the issuance held: the name is
+	// bound again, and what is held stays.
+	require.Eventually(t, func() bool { return slices.Contains(f.nodes[0].watches.Bound(), name) },
+		10*time.Second, 20*time.Millisecond, "the name was never bound again after its order was told")
+	f.nodes[0].watches.Fire(name)
+	require.Eventually(t, func() bool { return slices.Contains(f.nodes[0].watches.Bound(), name) },
+		10*time.Second, 20*time.Millisecond, "the name was never bound again after a change naming what is held")
+	require.Equal(t, first.issuance, held().issuance, "a change naming the issuance held dropped it")
+	c.drop(name, "newer")
+	require.Nil(t, held(), "a change naming a newer issuance kept the older")
+
+	_, err = c.Certificate(t.Context(), name)
+	require.NoError(t, err)
+	require.NotNil(t, held())
+	c.drop(name, "")
+	require.Nil(t, held(), "a change of an unread issuance kept what it may make stale")
+}
+
 func TestADueCertificateIsRenewedAndAnOutageKeepsTheOldOne(t *testing.T) {
 	f := newFleet(t, 1, false)
 	s := f.nodes[0]

@@ -99,7 +99,7 @@ func (domainKind) Parse(raw []byte) (domainKey, string, error) {
 		return domainKey{}, "", err
 	}
 	sum := sha256.Sum256(der)
-	return domainKey{private: raw, public: pem.EncodeToMemory(&pem.Block{Type: "PUBLIC KEY", Bytes: der})}, hex.EncodeToString(sum[:8]), nil
+	return domainKey{private: slices.Clone(raw), public: pem.EncodeToMemory(&pem.Block{Type: "PUBLIC KEY", Bytes: der})}, hex.EncodeToString(sum[:8]), nil
 }
 
 // NewDomainKey is a fresh domain key, as it is kept: what cm mints when the cloud

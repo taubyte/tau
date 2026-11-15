@@ -106,9 +106,17 @@ message CertificateEvent {
     // ready is the session's id.
     string ready = 1;
     // changed is a name bound to the session that has a newer issuance.
-    string changed = 2;
+    CertificateChange changed = 2;
     bool beat = 3;
   }
+}
+
+// CertificateChange is a name with a newer issuance, and the newest kept when it is
+// told: an answer already holding that issuance is not overtaken. Empty when it
+// could not be read.
+message CertificateChange {
+  string name = 1;
+  string issuance = 2;
 }
 
 // DomainService proves a custom domain is the project's, the way v1 did: the

@@ -14,7 +14,8 @@ import (
 
 // Kind is a key a service makes for itself: how a new one is made, and how a kept
 // one is read back into what the service uses, with the id its users name it by
-// (a token's kid, a hash's pepper id).
+// (a token's kid, a hash's pepper id). raw is cleared once Parse returns, so a T
+// holding bytes holds its own copy.
 type Kind[T any] interface {
 	Mint() ([]byte, error)
 	Parse(raw []byte) (T, string, error)

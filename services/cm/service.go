@@ -33,8 +33,8 @@ type Service interface {
 // running cm holds it, so the answers replicate through a node that is always up.
 const ChallengeDatabase = "cm-challenges"
 
-// hostConfig is what cm reads off its instance: the cloud's zone and the cloud-wide
-// `cm:` keys.
+// hostConfig is what cm, and a service using it, reads off its instance: the
+// cloud's zone and the cloud-wide `cm:` keys.
 type hostConfig struct {
 	CloudFqdn string `yaml:"cloudfqdn,omitempty"`
 	CM        Config `yaml:"cm,omitempty"`
@@ -55,8 +55,8 @@ type server struct {
 // its node finds a genesis.yaml, it keeps what the file carries for it: a domain key
 // or an ACME account key an operator brings.
 func (s *server) Start(ctx context.Context, h service.Host) error {
-	var cfg hostConfig
-	if err := h.Config(&cfg); err != nil {
+	cfg, err := hostConfigOn(h)
+	if err != nil {
 		return err
 	}
 	if cfg.CloudFqdn == "" && cfg.CM.Certificate.ACME.Enabled {

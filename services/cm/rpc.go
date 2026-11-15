@@ -111,7 +111,8 @@ func (h handler) Watch(ctx context.Context, _ *connect.Request[cmv2.Empty], stre
 			return nil
 		case <-s.Wake():
 			for _, name := range s.Take() {
-				if err := stream.Send(&cmv2.CertificateEvent{Event: &cmv2.CertificateEvent_Changed{Changed: name}}); err != nil {
+				change := &cmv2.CertificateChange{Name: name, Issuance: h.s.issuanceOf(ctx, name)}
+				if err := stream.Send(&cmv2.CertificateEvent{Event: &cmv2.CertificateEvent_Changed{Changed: change}}); err != nil {
 					return err
 				}
 			}

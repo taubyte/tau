@@ -14,14 +14,8 @@ import (
 
 var clientLog = logging.Logger("tau.cm.client")
 
-// issuing is what a service reads off its node about the cloud's certificates.
-type issuing struct {
-	CloudFqdn string `yaml:"cloudfqdn,omitempty"`
-	CM        Config `yaml:"cm,omitempty"`
-}
-
-func issuingOn(h service.Host) (issuing, error) {
-	var at issuing
+func hostConfigOn(h service.Host) (hostConfig, error) {
+	var at hostConfig
 	err := h.Config(&at)
 	return at, err
 }
@@ -30,7 +24,7 @@ func issuingOn(h service.Host) (issuing, error) {
 // client of the cm nodes h's discovery finds, its own first. Nil in a cloud that
 // issues none.
 func ClientOn(h service.Host) (*Client, error) {
-	at, err := issuingOn(h)
+	at, err := hostConfigOn(h)
 	if err != nil || !at.CM.Certificate.ACME.Enabled {
 		return nil, err
 	}
@@ -48,7 +42,7 @@ func ClientOn(h service.Host) (*Client, error) {
 // cloud that issues none. The store is the node's when it shares its databases, and
 // otherwise one opened here and closed with the challenges.
 func ChallengesOn(ctx context.Context, h service.Host) (*Challenges, error) {
-	at, err := issuingOn(h)
+	at, err := hostConfigOn(h)
 	if err != nil || !at.CM.Certificate.ACME.Enabled {
 		return nil, err
 	}
