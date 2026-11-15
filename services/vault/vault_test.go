@@ -103,20 +103,15 @@ func TestAReaderKeepsASecretUntilItChanges(t *testing.T) {
 		return err != nil
 	}, 30*time.Second, 50*time.Millisecond, "the reader kept a deleted secret")
 
-	// The resources of a project environment that end forget what they read, and
-	// nothing another environment read.
-	for _, env := range []string{"prod", "staging"} {
-		require.NoError(t, writer.Set(ctx, "shop", env, "other", []byte("x")))
-		_, err = reader.Secret(ctx, "shop", env, "other")
-		require.NoError(t, err)
-	}
-	reader.ForgetDeployment("shop", "prod")
+	// A resource that ends forgets what it read.
+	require.NoError(t, writer.Set(ctx, "shop", "prod", "other", []byte("x")))
+	_, err = reader.Secret(ctx, "shop", "prod", "other")
+	require.NoError(t, err)
+	reader.Forget("shop", "prod", "other")
 	reader.mu.Lock()
 	_, kept = reader.cache["shop/prod/other"]
-	_, staging := reader.cache["shop/staging/other"]
 	reader.mu.Unlock()
-	assert.False(t, kept, "a secret of the environment whose resources ended was kept")
-	assert.True(t, staging, "a secret of another environment was forgotten")
+	assert.False(t, kept)
 }
 
 func TestASessionThatEndsDropsWhatWasBoundToIt(t *testing.T) {

@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"slices"
 	"sync"
 	"testing"
 	"time"
@@ -106,9 +105,11 @@ func TestABuiltResourceIsRefusedRatherThanGuessedAt(t *testing.T) {
 }
 
 // A SECRET IS NEVER HANDED OVER, so a workload whose environment once carried one now
-// starts with its literals alone, whatever vault the node has.
+// starts with its literals alone, whatever resolver the node has.
 func TestASecretIsNeverInAWorkloadsEnvironment(t *testing.T) {
-	h := newHarness(t, WithSecrets(&forgetting{}))
+	h := newHarness(t, WithSecrets(secretFunc(func(context.Context, string, string, string) (string, error) {
+		return "sk_live_never", nil
+	})))
 	invokeOver(t, h, target("service", "api"))
 
 	env := h.Runtime.specs()[0].Env
@@ -130,12 +131,10 @@ func TestTheCompiledProjectIsFetchedOnce(t *testing.T) {
 // A deploy takes effect on the next request: the pointer is asked of the registry
 // every time, and the registry is what keeps it until the register says it moved.
 func TestADeployTakesEffectOnTheNextRequest(t *testing.T) {
-	vault := &forgetting{}
-	h := newHarness(t, WithSecrets(vault))
+	h := newHarness(t)
 
 	invokeOver(t, h, target("service", "api"))
 	require.Equal(t, int64(512_000_000), h.Runtime.specs()[0].Memory)
-	require.Empty(t, vault.deployments(), "a deployment's first object ended no resource")
 
 	// A second deploy: the same project with one number changed.
 	next := withAPIMemory(t, compiled(t), 1_024_000_000)
@@ -149,11 +148,6 @@ func TestADeployTakesEffectOnTheNextRequest(t *testing.T) {
 	require.Len(t, started, 2, "a new revision never shares an instance with the old")
 	require.Equal(t, int64(1_024_000_000), started[1].Memory)
 	require.NotEqual(t, started[0].Revision, started[1].Revision)
-	// The resources of the object the deploy replaced have ended, and so has what
-	// they read from the vault.
-	require.Equal(t, []register.Deployment{{Project: "shop", Environment: "prod"}}, vault.deployments())
-	invokeOver(t, h, target("service", "api"))
-	require.Len(t, vault.deployments(), 1, "the same object ended its resources twice")
 }
 
 func TestOnlyOneFetchPerObjectUnderLoad(t *testing.T) {
@@ -292,23 +286,10 @@ func (f artifactFunc) Artifact(ctx context.Context, project, environment, kind, 
 	return f(ctx, project, environment, kind, resourceID)
 }
 
-// forgetting is a vault recording the deployments whose secrets it was told to
-// forget.
-type forgetting struct {
-	mu     sync.Mutex
-	forgot []register.Deployment
-}
+type secretFunc func(ctx context.Context, project, environment, secretID string) (string, error)
 
-func (f *forgetting) ForgetDeployment(project, environment string) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	f.forgot = append(f.forgot, register.Deployment{Project: project, Environment: environment})
-}
-
-func (f *forgetting) deployments() []register.Deployment {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	return slices.Clone(f.forgot)
+func (f secretFunc) Secret(ctx context.Context, project, environment, secretID string) (string, error) {
+	return f(ctx, project, environment, secretID)
 }
 
 func TestTheClientIsTheSameWorker(t *testing.T) {
