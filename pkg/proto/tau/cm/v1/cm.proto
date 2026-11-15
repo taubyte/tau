@@ -75,6 +75,9 @@ message Issued {
   // project whose proof of zone is checked before it is kept.
   string project = 5;
   string zone = 6;
+  // kept_at is when the chain was kept, unix seconds: an issuance whose key
+  // has not arrived holds off another order of its name for a while after it.
+  int64 kept_at = 7;
 }
 
 // SecretRef names the secret, among cm's own, an issuance's private key is kept

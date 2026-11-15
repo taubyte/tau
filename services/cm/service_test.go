@@ -479,6 +479,35 @@ func TestAnIssuanceIsHandedOutOnlyOnceItsKeyIsKept(t *testing.T) {
 	require.True(t, d.Covers("secrets/leaf/pending/00000000000000000001-ab"), "and on the key of the one it passed over")
 }
 
+// A chain kept while its key is on its way from the node that ordered it holds off
+// another order of the name for keyArrival; past it, that node is taken to have died.
+func TestAnIssuanceWhoseKeyIsOnItsWayIsNotOrderedAgain(t *testing.T) {
+	f := newFleet(t, 1, false)
+	s := f.nodes[0]
+	const name = "arriving." + zone
+	first, _, _, err := s.obtain(t.Context(), name, custom{})
+	require.NoError(t, err)
+	keys, err := s.db.List(t.Context(), certPrefix+name+"/")
+	require.NoError(t, err)
+	for _, k := range keys {
+		require.NoError(t, s.db.Delete(t.Context(), k))
+	}
+
+	pending := proto.Clone(first.record).(*cmv1.Issued)
+	pending.Key = &cmv1.SecretRef{Name: leafPrefix + "arriving"}
+	_, err = s.keep(t.Context(), pending)
+	require.NoError(t, err)
+	_, _, d, err := s.obtain(t.Context(), name, custom{})
+	require.ErrorIs(t, err, ErrKeyPending, "a chain whose key is on its way was ordered again")
+	require.True(t, d.Covers("secrets/leaf/arriving/00000000000000000001-ab"), "the read is told when the key arrives")
+	require.Equal(t, connect.CodeUnavailable, connect.CodeOf(wire(err)), "a caller asks another cm node: the one that ordered it holds the key")
+
+	f.advance(keyArrival + time.Second)
+	got, _, _, err := s.obtain(t.Context(), name, custom{})
+	require.NoError(t, err, "a key that never came is an order abandoned")
+	require.NotEqual(t, pending.GetKey().GetName(), got.record.GetKey().GetName())
+}
+
 // The certificate a node is handed is cached, bound to the name's issuances, so the
 // order that made it tells the session nothing; a write under them drops it.
 func TestAHandedCertificateIsCachedUntilAChange(t *testing.T) {

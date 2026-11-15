@@ -196,8 +196,11 @@ type Issued struct {
 	NotAfter int64 `protobuf:"varint,4,opt,name=not_after,json=notAfter,proto3" json:"not_after,omitempty"`
 	// project and zone are set for a name outside the cloud's zone: the
 	// project whose proof of zone is checked before it is kept.
-	Project       string `protobuf:"bytes,5,opt,name=project,proto3" json:"project,omitempty"`
-	Zone          string `protobuf:"bytes,6,opt,name=zone,proto3" json:"zone,omitempty"`
+	Project string `protobuf:"bytes,5,opt,name=project,proto3" json:"project,omitempty"`
+	Zone    string `protobuf:"bytes,6,opt,name=zone,proto3" json:"zone,omitempty"`
+	// kept_at is when the chain was kept, unix seconds: an issuance whose key
+	// has not arrived holds off another order of its name for a while after it.
+	KeptAt        int64 `protobuf:"varint,7,opt,name=kept_at,json=keptAt,proto3" json:"kept_at,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -272,6 +275,13 @@ func (x *Issued) GetZone() string {
 		return x.Zone
 	}
 	return ""
+}
+
+func (x *Issued) GetKeptAt() int64 {
+	if x != nil {
+		return x.KeptAt
+	}
+	return 0
 }
 
 // SecretRef names the secret, among cm's own, an issuance's private key is kept
@@ -625,14 +635,15 @@ const file_tau_cm_v1_cm_proto_rawDesc = "" +
 	"\x0fstorage_barrier\x18\x03 \x01(\rR\x0estorageBarrier\x12+\n" +
 	"\x11retention_seconds\x18\x04 \x01(\x03R\x10retentionSeconds\".\n" +
 	"\x12CertificateRequest\x12\x12\n" +
-	"\x04name\x18\x01 \x01(\tR\x04nameJ\x04\b\x02\x10\x03\"\xa5\x01\n" +
+	"\x04name\x18\x01 \x01(\tR\x04nameJ\x04\b\x02\x10\x03\"\xbe\x01\n" +
 	"\x06Issued\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x14\n" +
 	"\x05chain\x18\x02 \x01(\fR\x05chain\x12&\n" +
 	"\x03key\x18\x03 \x01(\v2\x14.tau.cm.v1.SecretRefR\x03key\x12\x1b\n" +
 	"\tnot_after\x18\x04 \x01(\x03R\bnotAfter\x12\x18\n" +
 	"\aproject\x18\x05 \x01(\tR\aproject\x12\x12\n" +
-	"\x04zone\x18\x06 \x01(\tR\x04zone\"\x1f\n" +
+	"\x04zone\x18\x06 \x01(\tR\x04zone\x12\x17\n" +
+	"\akept_at\x18\a \x01(\x03R\x06keptAt\"\x1f\n" +
 	"\tSecretRef\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\"Q\n" +
 	"\rObtainRequest\x12\x12\n" +

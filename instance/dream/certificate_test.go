@@ -3,6 +3,7 @@
 package dream_test
 
 import (
+	"bytes"
 	"crypto/tls"
 	"encoding/pem"
 	"io"
@@ -27,7 +28,10 @@ import (
 	"github.com/taubyte/tau/services/cm"
 )
 
-func TestAServiceNameIsIssuedOnceForTheFleet(t *testing.T) {
+// TWO CM NODES ASKED AT ONCE MAY BOTH ORDER: cm runs no consensus, so the fleet
+// resolves on read, every node ending on the newest issuance, a node handed an older
+// one told of it.
+func TestEveryNodeEndsOnOneIssuanceOfAServiceName(t *testing.T) {
 	const cloud = "tau.dream.test"
 	t.Setenv("PEBBLE_VA_NOSLEEP", "1")
 	t.Setenv("PEBBLE_WFE_NONCEREJECT", "0")
@@ -89,7 +93,6 @@ func TestAServiceNameIsIssuedOnceForTheFleet(t *testing.T) {
 	handler.Store(&h)
 
 	name := instance.PLM + "." + cloud
-	var leaves [][]byte
 	for _, n := range nodes {
 		secure, err := n.ServiceTLS()
 		require.NoError(t, err)
@@ -103,9 +106,23 @@ func TestAServiceNameIsIssuedOnceForTheFleet(t *testing.T) {
 			return err == nil
 		}, 3*time.Minute, time.Second, "every node is answered, from the frontend that runs no cm to the cm nodes")
 		require.Equal(t, []string{name}, cert.Leaf.DNSNames)
-		leaves = append(leaves, cert.Certificate[0])
 	}
-	for _, leaf := range leaves[1:] {
-		require.Equal(t, leaves[0], leaf, "one issuance for the cloud")
-	}
+	require.Eventually(t, func() bool {
+		var first []byte
+		for _, n := range nodes {
+			secure, err := n.ServiceTLS()
+			if err != nil {
+				return false
+			}
+			cert, err := secure.GetCertificate(&tls.ClientHelloInfo{ServerName: name})
+			if err != nil {
+				return false
+			}
+			if first != nil && !bytes.Equal(first, cert.Certificate[0]) {
+				return false
+			}
+			first = cert.Certificate[0]
+		}
+		return true
+	}, time.Minute, time.Second, "every node ends on one issuance")
 }

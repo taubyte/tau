@@ -90,7 +90,7 @@ func (s *Store) keep(ctx context.Context, rec *cmv1.Issued) (string, error) {
 	if ref.GetName() == "" {
 		return "", errors.New("cm: an issuance names no secret holding its key")
 	}
-	blob, err := proto.Marshal(&cmv1.Issued{Name: name, Chain: rec.GetChain(), Key: ref, NotAfter: k.leaf.NotAfter.Unix(), Project: rec.GetProject(), Zone: rec.GetZone()})
+	blob, err := proto.Marshal(&cmv1.Issued{Name: name, Chain: rec.GetChain(), Key: ref, NotAfter: k.leaf.NotAfter.Unix(), Project: rec.GetProject(), Zone: rec.GetZone(), KeptAt: s.now().Unix()})
 	if err != nil {
 		return "", err
 	}

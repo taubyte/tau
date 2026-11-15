@@ -82,6 +82,7 @@ var (
 	ErrNoZone       = errors.New("cm: issuance needs the cloud's zone")
 	ErrNotZone      = errors.New("cm: only names in the cloud's zone are issued")
 	ErrNotKept      = errors.New("cm: nothing is kept for that name")
+	ErrKeyPending   = errors.New("cm: the key of that name's issuance has not arrived yet")
 	ErrDisabled     = acme.ErrDisabled
 )
 

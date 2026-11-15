@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/taubyte/tau/pkg/certificate/acme"
 	cmv1 "github.com/taubyte/tau/pkg/proto/gen/tau/cm/v1"
@@ -68,7 +69,7 @@ func (s *Store) served(req *cmv1.ObtainRequest) (string, custom, error) {
 }
 
 // obtain is name's certificate and its key: the newest kept whose key is kept too,
-// or one this node orders when there is none. One due is handed out while a renewal
+// or one this node orders when there is none and none is on its way. One due is handed out while a renewal
 // is ordered behind it, and still answers while it lasts if the renewal fails. d is
 // what the answer was read from: the name's issuances, and the key of each newer
 // one whose key is not kept yet, so its arrival is told.
@@ -94,8 +95,14 @@ func (s *Store) obtain(ctx context.Context, name string, owner custom) (*kept, [
 	return k, key, d, err
 }
 
+// keyArrival is how long an issuance whose key has not arrived holds off another
+// order of its name. The key follows the chain from the node that ordered it; past
+// this, that node is taken to have died between the two.
+const keyArrival = time.Minute
+
 // newestWithKey is name's newest unexpired issuance whose key is kept, and that key.
-// A newer one whose key is not kept yet is being kept: its key is noted in d.
+// A newer one whose key is not kept yet is being kept: its key is noted in d. With
+// none kept, one whose key is on its way is ErrKeyPending, not a reason to order.
 func (s *Store) newestWithKey(ctx context.Context, name string, d *protocolcache.Depends) (*kept, []byte, error) {
 	d.Listed(certPrefix + name + "/")
 	keys, err := s.db.List(ctx, certPrefix+name+"/")
@@ -103,6 +110,7 @@ func (s *Store) newestWithKey(ctx context.Context, name string, d *protocolcache
 		return nil, nil, fmt.Errorf("cm: listing %s: %w", name, err)
 	}
 	slices.Sort(keys)
+	var pending bool
 	for i := len(keys) - 1; i >= 0; i-- {
 		blob, err := s.db.Get(ctx, keys[i])
 		if err != nil {
@@ -116,12 +124,16 @@ func (s *Store) newestWithKey(ctx context.Context, name string, d *protocolcache
 		key, err := s.secrets.Get(ctx, secret)
 		if errors.Is(err, secrets.ErrNotFound) {
 			d.Listed(sealedRoot + secret + "/")
+			pending = pending || s.now().Before(time.Unix(k.record.GetKeptAt(), 0).Add(keyArrival))
 			continue
 		}
 		if err != nil {
 			return nil, nil, fmt.Errorf("cm: opening the key of %s: %w", name, err)
 		}
 		return k, key, nil
+	}
+	if pending {
+		return nil, nil, fmt.Errorf("%w: %s", ErrKeyPending, name)
 	}
 	return nil, nil, fmt.Errorf("%w: %s", ErrNotKept, name)
 }

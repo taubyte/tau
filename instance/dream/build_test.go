@@ -230,7 +230,7 @@ func TestACloudWithNothingThatBuildsSaysSo(t *testing.T) {
 	require.ErrorContains(t, err, "no node runs plm", "a push is built through plm")
 	require.ErrorContains(t, u.Link(ctx, "QmProject", "github.com/acme/app"), "no node runs auth")
 	_, err = u.Upload("github.com/acme/code", "main", t.TempDir(), nil)
-	require.ErrorContains(t, err, "no node runs the register", "a code repository's recipes are what its project publishes")
+	require.ErrorContains(t, err, "no node runs manifests", "a code repository's recipes are what its project publishes")
 }
 
 func TestACodeRepositoryNoProjectLinksIsNotUploaded(t *testing.T) {

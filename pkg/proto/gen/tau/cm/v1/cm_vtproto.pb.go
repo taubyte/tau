@@ -174,6 +174,11 @@ func (m *Issued) MarshalToSizedBufferVT(dAtA []byte) (int, error) {
 		i -= len(m.unknownFields)
 		copy(dAtA[i:], m.unknownFields)
 	}
+	if m.KeptAt != 0 {
+		i = protohelpers.EncodeVarint(dAtA, i, uint64(m.KeptAt))
+		i--
+		dAtA[i] = 0x38
+	}
 	if len(m.Zone) > 0 {
 		i -= len(m.Zone)
 		copy(dAtA[i:], m.Zone)
@@ -588,6 +593,9 @@ func (m *Issued) SizeVT() (n int) {
 	l = len(m.Zone)
 	if l > 0 {
 		n += 1 + l + protohelpers.SizeOfVarint(uint64(l))
+	}
+	if m.KeptAt != 0 {
+		n += 1 + protohelpers.SizeOfVarint(uint64(m.KeptAt))
 	}
 	n += len(m.unknownFields)
 	return n
@@ -1183,6 +1191,25 @@ func (m *Issued) UnmarshalVT(dAtA []byte) error {
 			}
 			m.Zone = string(dAtA[iNdEx:postIndex])
 			iNdEx = postIndex
+		case 7:
+			if wireType != 0 {
+				return fmt.Errorf("proto: wrong wireType = %d for field KeptAt", wireType)
+			}
+			m.KeptAt = 0
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return protohelpers.ErrIntOverflow
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				m.KeptAt |= int64(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
 		default:
 			iNdEx = preIndex
 			skippy, err := protohelpers.Skip(dAtA[iNdEx:])
