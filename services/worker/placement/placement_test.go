@@ -468,7 +468,7 @@ func TestAConnectionToOurOwnWorkloadIsNotAStreamToOurselves(t *testing.T) {
 }
 
 func TestAConnectionHasNowhereToGoWhenNoNodeIsReady(t *testing.T) {
-	w, _ := newWorkers(t, &table{byName: map[string][]stats.Node{}}, WithLocal(&full{}))
+	w, _ := newWorkers(t, &table{byName: map[string][]stats.Node{}})
 
 	_, err := w.Conn(t.Context(), at(), "http")
 	require.ErrorIs(t, err, ErrNoWorkers)
