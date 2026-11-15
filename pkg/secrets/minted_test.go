@@ -92,6 +92,7 @@ func TestAMintedVersionThatDoesNotParseIsReportedAndPassedOver(t *testing.T) {
 	require.ErrorContains(t, err, "signing/00000000000000000001-bad")
 	_, err = m.Named(ctx, "nobody")
 	require.ErrorContains(t, err, "not a token")
+	require.NotErrorIs(t, err, ErrNoVersion, "a version that failed to read was said to be none")
 
 	// Nothing can be minted when the keyring cannot keep a key.
 	broken, err := New(none{}, newMemory(), "vault")

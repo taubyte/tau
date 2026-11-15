@@ -85,11 +85,12 @@ func (m *Minted[T]) Current(ctx context.Context) (string, T, error) {
 }
 
 // Named is the version id names, read again when it is not one already read: a
-// version another node minted since, waited for while it arrives.
+// version another node minted since, waited for while it arrives, and while one
+// that has arrived does not open yet, since it opens once its ring does.
 func (m *Minted[T]) Named(ctx context.Context, id string) (T, error) {
 	v, err := m.named(ctx, id)
-	if !errors.Is(err, ErrNoVersion) {
-		return v, err
+	if err == nil {
+		return v, nil
 	}
 	select {
 	case m.waiting <- struct{}{}:
@@ -105,16 +106,16 @@ func (m *Minted[T]) Named(ctx context.Context, id string) (T, error) {
 			return v, err
 		case <-tick.C:
 		}
-		if v, err = m.named(ctx, id); !errors.Is(err, ErrNoVersion) {
-			return v, err
+		if v, err = m.named(ctx, id); err == nil {
+			return v, nil
 		}
 	}
 	return v, err
 }
 
-// named is the version id names, read again when it is not one already read. A
-// version that is not there, or not yet open, is ErrNoVersion, what failed to open
-// beside it: one that has arrived may not open until its ring does.
+// named is the version id names, read again when it is not one already read: an
+// error when it is not there, which is ErrNoVersion once every version kept was
+// read, or why reading them failed.
 func (m *Minted[T]) named(ctx context.Context, id string) (T, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -126,7 +127,10 @@ func (m *Minted[T]) named(ctx context.Context, id string) (T, error) {
 		return v, nil
 	}
 	var zero T
-	return zero, errors.Join(fmt.Errorf("%w: %s %s", ErrNoVersion, m.name, id), loaded)
+	if loaded != nil {
+		return zero, loaded
+	}
+	return zero, fmt.Errorf("%w: %s %s", ErrNoVersion, m.name, id)
 }
 
 // All is every version kept, oldest first.
