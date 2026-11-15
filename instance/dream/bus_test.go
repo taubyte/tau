@@ -61,8 +61,10 @@ func TestABrowserAttachesAndAGuestReachesIt(t *testing.T) {
 
 	// THE PUBLISHING NODE READS THE PROJECT TOO, and under load it can reach that
 	// node after the edge, which is all deployFleet waited for.
+	// A plain GET attaches nothing and publishes nothing: it only shows whether the
+	// node knows the name yet.
 	require.Eventually(t, func() bool {
-		res := publishing.askCarrying(t, http.MethodPost, "/broadcast/live/", "")
+		res := publishing.askCarrying(t, http.MethodGet, "/", "")
 		return !strings.Contains(res.Body.String(), "no site answers")
 	}, 60*time.Second, 500*time.Millisecond, "the project never reached the publishing node")
 
