@@ -51,11 +51,22 @@ func TestAServiceIsReportedWhileItRunsOrWasGranted(t *testing.T) {
 	require.Equal(t, []string{"shop/prod/api", "shop/prod/db"}, r.held())
 }
 
+// unstartable is a tier that starts nothing, so a call that reaches it says so.
+type unstartable struct{}
+
+var errUnstartable = errors.New("this tier starts nothing")
+
+func (unstartable) Name() string { return "fake" }
+
+func (unstartable) Start(context.Context, invoke.Spec) (invoke.Instance, error) {
+	return nil, errUnstartable
+}
+
 // A service's first instance on a node is placement's to grant; anything else, or a
 // service already running here, is not asked about.
 func TestAServicesFirstInstanceAsksPlacement(t *testing.T) {
 	ctx := t.Context()
-	pool, err := invoke.NewPool()
+	pool, err := invoke.NewPool(invoke.WithRuntime(unstartable{}))
 	require.NoError(t, err)
 	t.Cleanup(func() { pool.Close() })
 	placement := &asked{}
@@ -78,12 +89,12 @@ func TestAServicesFirstInstanceAsksPlacement(t *testing.T) {
 
 	placement.allowed = true
 	_, err = p.Do(ctx, db, &invoke.Request{})
-	require.ErrorIs(t, err, invoke.ErrNoRuntime, "a granted service did not reach the pool")
+	require.ErrorIs(t, err, errUnstartable, "a granted service did not reach the pool")
 	require.Equal(t, []string{"shop/prod/db"}, r.held(), "a grant was not reported")
 
 	placement.err = errors.New("placement is out")
 	_, err = p.Do(ctx, serviceSpec("api", "r1"), &invoke.Request{})
-	require.ErrorIs(t, err, invoke.ErrNoRuntime, "a placement that could not be asked held the request up")
+	require.ErrorIs(t, err, errUnstartable, "a placement that could not be asked held the request up")
 
 	fn := invoke.Spec{Runtime: "fake", Name: "shop/prod/function/f", Kind: specs.KindFunction, Revision: "r1"}
 	calls := len(placement.of)
@@ -95,7 +106,7 @@ func TestAServicesFirstInstanceAsksPlacement(t *testing.T) {
 		"route":     func() error { _, err := p.Route(ctx, fn, &invoke.Request{}); return err },
 		"conn":      func() error { _, err := p.Conn(ctx, fn, "http"); return err },
 	} {
-		require.ErrorIs(t, call(), invoke.ErrNoRuntime, name)
+		require.ErrorIs(t, call(), errUnstartable, name)
 	}
 	require.Equal(t, calls, len(placement.of), "a function was asked about")
 	require.Equal(t, "worker shop/prod/db", placement.of[0], "placement was not asked about the service's handle")
