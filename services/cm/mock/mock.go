@@ -1,6 +1,7 @@
 // Package mock is cm for tests: the region's settings, which a test sets and changes,
-// answered the way cm answers them. It runs on a test host or a dream node, so a
-// service reads it through the same client it reads cm through.
+// and the certificates it issues, answered the way cm answers them. It runs on a test
+// host or a dream node, so a service reads it through the same client it reads cm
+// through.
 package mock
 
 import (
@@ -10,14 +11,18 @@ import (
 
 	"github.com/taubyte/tau/core/service"
 	"github.com/taubyte/tau/p2p/rpc"
+	"github.com/taubyte/tau/pkg/proto/codec"
+	"github.com/taubyte/tau/pkg/proto/gen/tau/cm/v1/cmv1connect"
+	"github.com/taubyte/tau/pkg/protocolcache"
 	"github.com/taubyte/tau/services/cm/settings"
 )
 
-// CM answers the region's settings.
+// CM answers the region's settings and the certificates it issues.
 type CM struct {
 	mu      sync.Mutex
 	region  settings.Region
 	failing error
+	certs   certs
 }
 
 var (
@@ -26,7 +31,12 @@ var (
 )
 
 // New is cm answering region.
-func New(region settings.Region) *CM { return &CM{region: region} }
+func New(region settings.Region) *CM {
+	return &CM{region: region, certs: certs{
+		watches: protocolcache.NewServer(protocolcache.DefaultLimits, nil),
+		issued:  map[string]Issued{}, refused: map[string]string{},
+	}}
+}
 
 // Set changes the region's settings, as a cloud changing them at runtime would.
 func (c *CM) Set(region settings.Region) {
@@ -39,8 +49,9 @@ func (c *CM) Set(region settings.Region) {
 // again.
 func (c *CM) Fail(err error) {
 	c.mu.Lock()
-	defer c.mu.Unlock()
 	c.failing = err
+	c.mu.Unlock()
+	c.certs.watches.Reset()
 }
 
 func (c *CM) Settings(context.Context) (settings.Region, error) {
@@ -71,6 +82,7 @@ func (n *Node) Descriptor() service.Descriptor { return Descriptor }
 func (n *Node) Start(ctx context.Context) error {
 	mux := http.NewServeMux()
 	settings.Serve(mux, n.CM)
+	mux.Handle(cmv1connect.NewCertificateServiceHandler(certificates{c: n.CM}, codec.Option()))
 	listener, err := rpc.Listen(ctx, n.h.Peer().Host(), settings.Protocol, mux)
 	if err != nil {
 		return err
@@ -81,6 +93,7 @@ func (n *Node) Start(ctx context.Context) error {
 }
 
 func (n *Node) Close() error {
+	n.certs.watches.Close()
 	if n.listener != nil {
 		return n.listener.Close()
 	}

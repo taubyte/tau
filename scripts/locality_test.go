@@ -71,8 +71,7 @@ var lookups = map[string]string{
 
 	// Same-node debt: each a service that does not work without another beside it.
 	"services/dns/host.go: Local[workerBeside]":                   "same-node: dns reads the records authors declared from a worker on its node until a zone's records are in the registry (F08); a zone's resolver runs on a worker over p2p",
-	"services/gateway/host.go: Local[Admits]":                     "same-node: a gateway admits browsers to a bus instance only with a worker on its node",
-	"services/gateway/host.go: Local[Artifacts]":                  "same-node: a gateway serves a package's files only with a worker on its node",
+	"services/gateway/host.go: Local[Artifacts]":                  "same-node: a gateway serves a package's files only with a worker on its node, until the worker serves them (F03, Q38)",
 	"services/proxy/host.go: Local[holder]":                       "same-node: a proxy learns which proxy resources to listen for only from a worker on its node (F07)",
 	"services/primitives/host.go: Local[Workloads]":               "same-node: a primitives node fires cron only with a worker on its node",
 	"services/worker/database.go: Local[databaseService.Service]": "same-node: a worker reaches a project's kv through the database service on its node, waits for it while it starts, and opens the kv itself when the node runs none",

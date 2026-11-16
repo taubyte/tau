@@ -1,184 +1,69 @@
 package gateway
 
 import (
-	"context"
 	"errors"
 	"io"
 	"testing"
-	"time"
 
 	"github.com/stretchr/testify/require"
-	"gopkg.in/yaml.v3"
 
-	"github.com/taubyte/tau/core/service"
-	"github.com/taubyte/tau/p2p/peer"
+	"github.com/taubyte/tau/core/service/servicetest"
 	"github.com/taubyte/tau/p2p/peer/peertest"
-	"github.com/taubyte/tau/p2p/rpc"
-	"github.com/taubyte/tau/pkg/certificate"
-	"github.com/taubyte/tau/pkg/invoke"
-	"github.com/taubyte/tau/pkg/specs"
 	"github.com/taubyte/tau/services/cm"
-	"github.com/taubyte/tau/services/worker/engine"
+	"github.com/taubyte/tau/services/worker/placement"
 )
 
-// node is what a gateway starts on: a peer, what runs beside it, and its section.
-type node struct {
-	peer.Node
-	*service.Served
-	running []service.Running
-	config  func(*hostConfig) error
-	// cm is the cloud-wide `cm:` block every section on a node carries.
-	cm cm.Config
-}
-
-func (n *node) Peer() peer.Node            { return n.Node }
-func (n *node) Running() []service.Running { return n.running }
-func (*node) Root() string                 { return "" }
-func (*node) Cloud() string                { return "gateway-test" }
-func (*node) Region() string               { return "" }
-func (*node) Now() time.Time               { return time.Unix(1_700_000_000, 0) }
-
-// Config is the gateway's section as the test sets it, decoded into whatever reads it
-// by yaml as a node decodes it: the gateway, and cm's helpers.
-func (n *node) Config(into any) error {
-	if err := roundTrip(cloudWide{CM: n.cm}, into); err != nil {
-		return err
-	}
-	var cfg hostConfig
-	if n.config != nil {
-		if err := n.config(&cfg); err != nil {
-			return err
-		}
-	}
-	return roundTrip(cfg, into)
-}
-
-// cloudWide is what a node decodes into every section before the section's own.
-type cloudWide struct {
-	CM cm.Config `yaml:"cm,omitempty"`
-}
-
-func roundTrip(from, into any) error {
-	raw, err := yaml.Marshal(from)
-	if err != nil {
-		return err
-	}
-	return yaml.Unmarshal(raw, into)
-}
-
-func newNode(t *testing.T, mn *peer.Mocknet, running ...any) *node {
-	t.Helper()
-	p := mn.Mock(t.Context())
-	t.Cleanup(p.Close)
-	n := &node{Node: p, Served: service.NewServed(p.Host(), nil, rpc.Retry{For: 50 * time.Millisecond})}
-	for _, r := range running {
-		switch beside := r.(type) {
-		case workerBeside:
-			n.Serve(engine.Protocol, beside)
-		default:
-			n.running = append(n.running, service.Running{Service: r})
-		}
-	}
-	return n
-}
-
-// workerBeside is the worker a gateway's node runs: who may attach, and where a
-// build's artifact is.
-type workerBeside struct {
-	admitsBeside
-	builtBeside
-}
-
-func (workerBeside) Descriptor() service.Descriptor { return service.Descriptor{} }
-
-func (workerBeside) Start(context.Context) error { return nil }
-func (workerBeside) Close() error                { return nil }
-
-type admitsBeside struct{}
-
-func (admitsBeside) AdmitInstance(context.Context, string, map[string]string, string) error {
-	return nil
-}
-
-func (admitsBeside) AdmitRequest(context.Context, specs.Address, *invoke.Request) (*invoke.Admission, error) {
-	return nil, nil
-}
-
-type builtBeside struct{}
-
-func (builtBeside) Artifact(context.Context, string, string, string, string) (string, error) {
-	return "bafy", nil
-}
-
-// issuing is a cloud that issues certificates.
-var issuing = cm.Config{Certificate: cm.CertificateConfig{ACME: certificate.ACME{Enabled: true}}}
-
 func TestAGatewayStartsFromItsNodeAndTakesWhatIsBesideIt(t *testing.T) {
-	mn := peertest.Net(t)
-	n := newNode(t, mn, workerBeside{})
-	n.cm = issuing
-	n.config = func(cfg *hostConfig) error {
-		cfg.CloudFqdn = "tau.example.io"
-		cfg.MaxBody = 1 << 10
-		cfg.TLS = true
-		return nil
-	}
-	s, err := New(n)
-	require.NoError(t, err)
-	t.Cleanup(func() { s.Close() })
-	require.NoError(t, s.Start(t.Context()))
+	h := newHarnessWith(t, compiled(t), Config{CloudFqdn: "tau.example.io", MaxBody: 1 << 10, TLS: true}, setup{issuing: true})
+	s := h.Gateway
 
 	require.Equal(t, "tau.example.io", s.cfg.CloudFqdn, "the node's zone")
 	require.Equal(t, int64(1<<10), s.cfg.MaxBody, "and its own section")
 	require.NotNil(t, s.hosts)
-	require.NotNil(t, s.workers)
+	require.IsType(t, &placement.Workers{}, s.workers, "requests are placed on placement's advice")
+	require.Same(t, s.workers, s.admits, "and so is who may attach or pass a guard")
 	require.NotNil(t, s.secrets)
 	require.IsType(t, nodeBuses{}, s.buses, "the node's own bus, which a workload publishes to")
-	require.Equal(t, workerBeside{}, s.admits, "who may attach is the worker's beside it")
-	require.Equal(t, workerBeside{}, s.artifacts, "and so is where a build's artifact is")
+	require.Same(t, h.Files, s.artifacts, "where a build's artifact is, the worker's beside it")
 	require.NotNil(t, s.assets, "a package's files are read through storage")
 	require.IsType(t, &cm.Client{}, s.issuer, "a generated name is ordered through its own cm client")
-	require.True(t, s.terminates, "served over TLS, as its section says")
-	require.Equal(t, time.Unix(1_700_000_000, 0), s.now(), "the node's clock")
+	require.True(t, s.cfg.TLS, "served over TLS, as its section says")
 
 	require.NoError(t, s.Close())
 	require.NoError(t, s.Close(), "close is idempotent")
 }
 
 func TestAGatewayAloneTakesOnlyWhatItMust(t *testing.T) {
-	mn := peertest.Net(t)
-	s, err := New(newNode(t, mn))
+	in := servicetest.New(t, peertest.Net(t))
+	s, err := New(in.For(t, Descriptor.Name))
 	require.NoError(t, err)
-	t.Cleanup(func() { s.Close() })
-	require.NoError(t, s.Start(t.Context()))
+	in.Start(t, Descriptor.Name, s)
 	require.IsType(t, nodeBuses{}, s.buses, "the bus is its node's own, beside nothing")
-	require.Nil(t, s.admits)
+	require.NotNil(t, s.admits, "admission is a worker's over p2p, wherever one runs")
 	require.Nil(t, s.artifacts)
 	require.Nil(t, s.issuer, "a cloud that issues nothing")
-	require.False(t, s.terminates)
+	require.False(t, s.cfg.TLS)
 }
 
 func TestAGatewayRefusesWhatItCannotStartWith(t *testing.T) {
-	mn := peertest.Net(t)
-	start := func(n *node) error {
-		s, err := New(n)
+	start := func(section func(any) error) error {
+		in := servicetest.New(t, peertest.Net(t))
+		in.Configure(Descriptor.Name, section)
+		s, err := New(in.For(t, Descriptor.Name))
 		if err != nil {
 			return err
 		}
 		t.Cleanup(func() { s.Close() })
 		return s.Start(t.Context())
 	}
-	unzoned := newNode(t, mn)
-	unzoned.cm = issuing
-	require.ErrorIs(t, start(unzoned), cm.ErrNoZone, "a cloud issuing certificates names the zone they are for")
-
-	broken := newNode(t, mn)
-	broken.config = func(*hostConfig) error { return errors.New("no such key") }
-	require.ErrorContains(t, start(broken), "no such key")
+	require.ErrorIs(t, start(section(Config{}, true)), cm.ErrNoZone, "a cloud issuing certificates names the zone they are for")
+	require.ErrorContains(t, start(func(any) error { return errors.New("no such key") }), "no such key")
+	require.Error(t, start(section(Config{MaxHosts: -1}, false)), "a section that does not validate")
+	require.Error(t, start(section(Config{MaxProjects: -1}, false)), "a cache bound of less than nothing")
 }
 
 func TestAGatewayNeverStartedClosesCleanly(t *testing.T) {
-	s, err := New(newNode(t, peertest.Net(t)))
+	s, err := New(servicetest.As(servicetest.New(t, peertest.Net(t)), Descriptor.Name))
 	require.NoError(t, err)
 	require.NoError(t, s.Close())
 }

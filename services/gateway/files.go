@@ -38,18 +38,6 @@ var ErrNoFiles = errors.New("gateway: this route serves a package's files and th
 // DefaultFilesBudget bounds the unpacked artifacts a gateway holds at once.
 const DefaultFilesBudget = 1 << 30
 
-// withFiles is where a package handler's artifact is found and read. Optional:
-// without it such a route is refused by name.
-func withFiles(a Artifacts, assets Assets) option {
-	return func(o *options) error {
-		if a == nil || assets == nil {
-			return errors.New("gateway: files need both an artifact lookup and an asset store")
-		}
-		o.artifacts, o.assets = a, assets
-		return nil
-	}
-}
-
 // unpacked holds artifacts unpacked on disk, by content id, within a byte budget.
 // Content ids never change content, so an entry is never stale, only evicted.
 type unpacked struct {

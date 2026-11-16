@@ -273,6 +273,65 @@ func TestADnsResolverAnswersOverTheWire(t *testing.T) {
 	require.ErrorIs(t, err, specs.ErrNotFound)
 }
 
+// guarded is a worker answering admission beside its engine, as the worker service
+// does: an instance is admitted unless it is "intruder", a request granted read
+// unless its path is /private.
+type guarded struct {
+	*Service
+	instances []string
+}
+
+func (g *guarded) AdmitInstance(_ context.Context, handle string, settings map[string]string, instance string) error {
+	g.instances = append(g.instances, handle+"/"+instance+"/"+settings["validator"])
+	if instance == "intruder" {
+		return errors.New("not admitted")
+	}
+	return nil
+}
+
+func (g *guarded) AdmitRequest(_ context.Context, at Target, req *invoke.Request) (*invoke.Admission, error) {
+	switch req.Path {
+	case "/private":
+		return &invoke.Admission{Denied: "not for " + at.Name}, nil
+	case "/neither":
+		return nil, nil
+	}
+	return &invoke.Admission{Granted: []string{"read:" + req.Headers["X-Who"][0]}}, nil
+}
+
+func TestAdmissionIsAnsweredOverTheWire(t *testing.T) {
+	h, plain := worldsHarness(t)
+	g := &guarded{Service: h.Worker}
+	server := newHost(t, h.mn)
+	serving, err := Serve(t.Context(), server, g)
+	require.NoError(t, err)
+	t.Cleanup(func() { serving.Close() })
+	c, err := NewClient(h.CallerHost, server.ID())
+	require.NoError(t, err)
+	t.Cleanup(c.Close)
+
+	require.NoError(t, c.AdmitInstance(t.Context(), "shop/prod/chat", map[string]string{"validator": "door"}, "room-42"))
+	require.Error(t, c.AdmitInstance(t.Context(), "shop/prod/chat", nil, "intruder"))
+	require.Equal(t, []string{"shop/prod/chat/room-42/door", "shop/prod/chat/intruder/"}, g.instances, "the handle, settings and instance crossed the wire")
+
+	out, err := c.AdmitRequest(t.Context(), fn("door"), &invoke.Request{Path: "/orders", Headers: map[string][]string{"X-Who": {"ada"}}})
+	require.NoError(t, err)
+	require.Equal(t, &invoke.Admission{Granted: []string{"read:ada"}}, out)
+	out, err = c.AdmitRequest(t.Context(), fn("door"), &invoke.Request{Path: "/private"})
+	require.NoError(t, err)
+	require.Equal(t, &invoke.Admission{Denied: "not for door"}, out, "a denial is an answer, not an error")
+	_, err = c.AdmitRequest(t.Context(), fn("door"), &invoke.Request{Path: "/neither"})
+	require.ErrorIs(t, err, ErrNoOutcome)
+
+	// An engine on its own answers no admission.
+	require.ErrorIs(t, plain.AdmitInstance(t.Context(), "shop/prod/chat", nil, "room-42"), ErrNoAdmission)
+	_, err = plain.AdmitRequest(t.Context(), fn("door"), nil)
+	require.ErrorIs(t, err, ErrNoAdmission)
+
+	_, err = (&handler{s: g}).AdmitRequest(t.Context(), connect.NewRequest(&workerv1.AdmitRequestRequest{}))
+	require.ErrorIs(t, err, ErrNoTarget)
+}
+
 func TestAWorldCallWithNoTargetIsRefused(t *testing.T) {
 	h, _ := worldsHarness(t)
 	handler := &handler{s: h.Worker}

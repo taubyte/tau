@@ -24,11 +24,11 @@ type hostConfig struct {
 func (s *Service) Descriptor() service.Descriptor { return Descriptor }
 
 // Start builds the gateway's parts from its node and serves: names resolved and
-// projects read through manifests' client, requests placed on workers on
-// placement's advice, provided certificates and package files read through the
-// secrets and storage clients, and what the node offers beside it: the bus a
-// browser attaches to and who may attach, and where a build's artifact is;
-// generated names are ordered through its own cm client.
+// projects read through manifests' client, requests placed, transformed, routed and
+// admitted on workers on placement's advice, provided certificates and package files
+// read through the vault and storage clients, the bus a browser attaches to, and
+// where a build's artifact is, which the worker beside it says; generated names are
+// ordered through its own cm client.
 func (s *Service) Start(ctx context.Context) error {
 	h, cfg := s.h, s.section
 	workers, err := placement.On(h)
@@ -39,26 +39,20 @@ func (s *Service) Start(ctx context.Context) error {
 	vault := vaultService.NewClient(h)
 	assets := storage.StoreOn(h)
 	s.owned = append(s.owned, workers, views, vault, assets)
+	p := parts{hosts: views, source: views, workers: workers, admits: workers, secrets: vault, assets: assets}
 
-	opts := []option{
-		withHosts(views), withSource(views), withWorkers(workers),
-		withSecrets(vault), withClock(h.Now),
-	}
 	// THE NODE'S ONE BUS, which a workload publishes to: a browser attaching here
 	// must be on the same mesh.
 	if h.Peer().Messaging() != nil {
 		buses := bus.On(h.Peer(), h.Cloud())
 		s.owned = append(s.owned, buses)
-		opts = append(opts, withBuses(nodeBuses{buses}))
+		p.buses = nodeBuses{buses}
 	}
-	// WHAT THE WORKER BESIDE IT ANSWERS: who may attach to one instance of a bus, and
-	// where a build's artifact is. A gateway on a node with no worker admits nothing
-	// and serves no package's files.
-	if admits, ok := service.Local[Admits](h, engine.Protocol); ok {
-		opts = append(opts, withAdmission(admits))
-	}
+	// WHERE A BUILD'S ARTIFACT IS, which the worker beside it answers until the
+	// worker serves a package's files (F03). A gateway on a node with no worker
+	// serves no package's files.
 	if artifacts, ok := service.Local[Artifacts](h, engine.Protocol); ok {
-		opts = append(opts, withFiles(artifacts, assets))
+		p.artifacts = artifacts
 	}
 	certs, err := cm.ClientOn(h)
 	if err != nil {
@@ -66,12 +60,9 @@ func (s *Service) Start(ctx context.Context) error {
 	}
 	if certs != nil {
 		s.owned = append(s.owned, certs)
-		opts = append(opts, withIssuer(certs))
+		p.issuer = certs
 	}
-	if cfg.TLS {
-		opts = append(opts, withTLS())
-	}
-	if err := s.assemble(cfg.Config, opts...); err != nil {
+	if err := s.assemble(cfg.Config, p); err != nil {
 		return err
 	}
 	var held Held

@@ -71,6 +71,12 @@ const (
 	WorkerServiceShapeProcedure = "/tau.worker.v1.WorkerService/Shape"
 	// WorkerServiceLookupProcedure is the fully-qualified name of the WorkerService's Lookup RPC.
 	WorkerServiceLookupProcedure = "/tau.worker.v1.WorkerService/Lookup"
+	// WorkerServiceAdmitInstanceProcedure is the fully-qualified name of the WorkerService's
+	// AdmitInstance RPC.
+	WorkerServiceAdmitInstanceProcedure = "/tau.worker.v1.WorkerService/AdmitInstance"
+	// WorkerServiceAdmitRequestProcedure is the fully-qualified name of the WorkerService's
+	// AdmitRequest RPC.
+	WorkerServiceAdmitRequestProcedure = "/tau.worker.v1.WorkerService/AdmitRequest"
 )
 
 // WorkerServiceClient is a client for the tau.worker.v1.WorkerService service.
@@ -88,6 +94,11 @@ type WorkerServiceClient interface {
 	Shape(context.Context, *connect.Request[v1.ShapeRequest]) (*connect.Response[v1.ShapeResponse], error)
 	// Lookup asks one zone's DNS resolver about one name.
 	Lookup(context.Context, *connect.Request[v1.LookupRequest]) (*connect.Response[v1.LookupResponse], error)
+	// AdmitInstance asks a store's validator whether a caller may attach to one of
+	// its instances.
+	AdmitInstance(context.Context, *connect.Request[v1.AdmitInstanceRequest]) (*connect.Response[v1.AdmitInstanceResponse], error)
+	// AdmitRequest asks a route's guard whether one request may pass.
+	AdmitRequest(context.Context, *connect.Request[v1.AdmitRequestRequest]) (*connect.Response[v1.AdmitRequestResponse], error)
 }
 
 // NewWorkerServiceClient constructs a client for the tau.worker.v1.WorkerService service. By
@@ -137,17 +148,31 @@ func NewWorkerServiceClient(httpClient connect.HTTPClient, baseURL string, opts 
 			connect.WithSchema(workerServiceMethods.ByName("Lookup")),
 			connect.WithClientOptions(opts...),
 		),
+		admitInstance: connect.NewClient[v1.AdmitInstanceRequest, v1.AdmitInstanceResponse](
+			httpClient,
+			baseURL+WorkerServiceAdmitInstanceProcedure,
+			connect.WithSchema(workerServiceMethods.ByName("AdmitInstance")),
+			connect.WithClientOptions(opts...),
+		),
+		admitRequest: connect.NewClient[v1.AdmitRequestRequest, v1.AdmitRequestResponse](
+			httpClient,
+			baseURL+WorkerServiceAdmitRequestProcedure,
+			connect.WithSchema(workerServiceMethods.ByName("AdmitRequest")),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
 // workerServiceClient implements WorkerServiceClient.
 type workerServiceClient struct {
-	invoke    *connect.Client[v1.InvokeRequest, v1.InvokeResponse]
-	transform *connect.Client[v1.TransformRequest, v1.TransformResponse]
-	route     *connect.Client[v1.RouteRequest, v1.RouteResponse]
-	direct    *connect.Client[v1.DirectRequest, v1.DirectResponse]
-	shape     *connect.Client[v1.ShapeRequest, v1.ShapeResponse]
-	lookup    *connect.Client[v1.LookupRequest, v1.LookupResponse]
+	invoke        *connect.Client[v1.InvokeRequest, v1.InvokeResponse]
+	transform     *connect.Client[v1.TransformRequest, v1.TransformResponse]
+	route         *connect.Client[v1.RouteRequest, v1.RouteResponse]
+	direct        *connect.Client[v1.DirectRequest, v1.DirectResponse]
+	shape         *connect.Client[v1.ShapeRequest, v1.ShapeResponse]
+	lookup        *connect.Client[v1.LookupRequest, v1.LookupResponse]
+	admitInstance *connect.Client[v1.AdmitInstanceRequest, v1.AdmitInstanceResponse]
+	admitRequest  *connect.Client[v1.AdmitRequestRequest, v1.AdmitRequestResponse]
 }
 
 // Invoke calls tau.worker.v1.WorkerService.Invoke.
@@ -180,6 +205,16 @@ func (c *workerServiceClient) Lookup(ctx context.Context, req *connect.Request[v
 	return c.lookup.CallUnary(ctx, req)
 }
 
+// AdmitInstance calls tau.worker.v1.WorkerService.AdmitInstance.
+func (c *workerServiceClient) AdmitInstance(ctx context.Context, req *connect.Request[v1.AdmitInstanceRequest]) (*connect.Response[v1.AdmitInstanceResponse], error) {
+	return c.admitInstance.CallUnary(ctx, req)
+}
+
+// AdmitRequest calls tau.worker.v1.WorkerService.AdmitRequest.
+func (c *workerServiceClient) AdmitRequest(ctx context.Context, req *connect.Request[v1.AdmitRequestRequest]) (*connect.Response[v1.AdmitRequestResponse], error) {
+	return c.admitRequest.CallUnary(ctx, req)
+}
+
 // WorkerServiceHandler is an implementation of the tau.worker.v1.WorkerService service.
 type WorkerServiceHandler interface {
 	// Invoke runs one request against one resource.
@@ -195,6 +230,11 @@ type WorkerServiceHandler interface {
 	Shape(context.Context, *connect.Request[v1.ShapeRequest]) (*connect.Response[v1.ShapeResponse], error)
 	// Lookup asks one zone's DNS resolver about one name.
 	Lookup(context.Context, *connect.Request[v1.LookupRequest]) (*connect.Response[v1.LookupResponse], error)
+	// AdmitInstance asks a store's validator whether a caller may attach to one of
+	// its instances.
+	AdmitInstance(context.Context, *connect.Request[v1.AdmitInstanceRequest]) (*connect.Response[v1.AdmitInstanceResponse], error)
+	// AdmitRequest asks a route's guard whether one request may pass.
+	AdmitRequest(context.Context, *connect.Request[v1.AdmitRequestRequest]) (*connect.Response[v1.AdmitRequestResponse], error)
 }
 
 // NewWorkerServiceHandler builds an HTTP handler from the service implementation. It returns the
@@ -240,6 +280,18 @@ func NewWorkerServiceHandler(svc WorkerServiceHandler, opts ...connect.HandlerOp
 		connect.WithSchema(workerServiceMethods.ByName("Lookup")),
 		connect.WithHandlerOptions(opts...),
 	)
+	workerServiceAdmitInstanceHandler := connect.NewUnaryHandler(
+		WorkerServiceAdmitInstanceProcedure,
+		svc.AdmitInstance,
+		connect.WithSchema(workerServiceMethods.ByName("AdmitInstance")),
+		connect.WithHandlerOptions(opts...),
+	)
+	workerServiceAdmitRequestHandler := connect.NewUnaryHandler(
+		WorkerServiceAdmitRequestProcedure,
+		svc.AdmitRequest,
+		connect.WithSchema(workerServiceMethods.ByName("AdmitRequest")),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/tau.worker.v1.WorkerService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case WorkerServiceInvokeProcedure:
@@ -254,6 +306,10 @@ func NewWorkerServiceHandler(svc WorkerServiceHandler, opts ...connect.HandlerOp
 			workerServiceShapeHandler.ServeHTTP(w, r)
 		case WorkerServiceLookupProcedure:
 			workerServiceLookupHandler.ServeHTTP(w, r)
+		case WorkerServiceAdmitInstanceProcedure:
+			workerServiceAdmitInstanceHandler.ServeHTTP(w, r)
+		case WorkerServiceAdmitRequestProcedure:
+			workerServiceAdmitRequestHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -285,4 +341,12 @@ func (UnimplementedWorkerServiceHandler) Shape(context.Context, *connect.Request
 
 func (UnimplementedWorkerServiceHandler) Lookup(context.Context, *connect.Request[v1.LookupRequest]) (*connect.Response[v1.LookupResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("tau.worker.v1.WorkerService.Lookup is not implemented"))
+}
+
+func (UnimplementedWorkerServiceHandler) AdmitInstance(context.Context, *connect.Request[v1.AdmitInstanceRequest]) (*connect.Response[v1.AdmitInstanceResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("tau.worker.v1.WorkerService.AdmitInstance is not implemented"))
+}
+
+func (UnimplementedWorkerServiceHandler) AdmitRequest(context.Context, *connect.Request[v1.AdmitRequestRequest]) (*connect.Response[v1.AdmitRequestResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("tau.worker.v1.WorkerService.AdmitRequest is not implemented"))
 }

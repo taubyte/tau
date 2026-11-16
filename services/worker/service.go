@@ -162,9 +162,12 @@ func (n *Service) Start(ctx context.Context) error {
 	if err := n.open(); err != nil {
 		return err
 	}
-	if err := n.worker.Start(ctx); err != nil {
+	// THE WORKER'S PROTOCOL is its engine's workloads and this node's admissions.
+	serving, err := engine.Serve(ctx, n.host.Peer().Host(), answers{Service: n.worker, admit: n.admit})
+	if err != nil {
 		return err
 	}
+	n.closers = append(n.closers, serving)
 	h.Serve(engine.Protocol, n)
 
 	// THE LOOPS OUTLIVE THE CALL THAT STARTED THEM, so they take a context of their
@@ -358,6 +361,23 @@ func (n *Service) open() error {
 	n.workers = workers
 	n.closers = append(n.closers, workers)
 	return nil
+}
+
+// answers is the worker's protocol as this node answers it: its engine's workloads,
+// and who may attach to an instance of a store or pass a route's guard.
+type answers struct {
+	*engine.Service
+	admit *admit.Admissions
+}
+
+var _ engine.Admits = answers{}
+
+func (a answers) AdmitInstance(ctx context.Context, handle string, settings map[string]string, instance string) error {
+	return a.admit.AdmitInstance(ctx, handle, settings, instance)
+}
+
+func (a answers) AdmitRequest(ctx context.Context, at engine.Target, req *invoke.Request) (*invoke.Admission, error) {
+	return a.admit.AdmitRequest(ctx, at, req)
 }
 
 // Worker is the worker this node runs, nil before it starts.

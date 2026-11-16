@@ -35,6 +35,17 @@ type Answers interface {
 
 var _ Answers = (*Service)(nil)
 
+// Admits is what a worker answering admission adds to its protocol: who may attach to
+// one instance of a store, and what a route's guard lets a request do. The worker
+// service answers it beside its engine; an engine on its own does not.
+type Admits interface {
+	AdmitInstance(ctx context.Context, handle string, settings map[string]string, instance string) error
+	AdmitRequest(ctx context.Context, at Target, req *invoke.Request) (*invoke.Admission, error)
+}
+
+// ErrNoAdmission is a worker that answers no admission.
+var ErrNoAdmission = errors.New("worker: this worker answers no admission")
+
 // Serving is a worker answering its protocol on a host: its calls and its workloads'
 // streams, until Close.
 type Serving struct {
@@ -281,6 +292,38 @@ func (h *handler) Lookup(ctx context.Context, req *connect.Request[workerv1.Look
 		return nil, connect.NewError(connect.CodeInternal, ErrNoOutcome)
 	}
 	return connect.NewResponse(&workerv1.LookupResponse{Exists: out.Exists, Records: out.Records}), nil
+}
+
+func (h *handler) AdmitInstance(ctx context.Context, req *connect.Request[workerv1.AdmitInstanceRequest]) (*connect.Response[workerv1.AdmitInstanceResponse], error) {
+	a, ok := h.s.(Admits)
+	if !ok {
+		return nil, connect.NewError(connect.CodeUnimplemented, ErrNoAdmission)
+	}
+	if err := a.AdmitInstance(ctx, req.Msg.GetHandle(), req.Msg.GetSettings(), req.Msg.GetInstance()); err != nil {
+		return nil, wire(err)
+	}
+	return connect.NewResponse(&workerv1.AdmitInstanceResponse{}), nil
+}
+
+func (h *handler) AdmitRequest(ctx context.Context, req *connect.Request[workerv1.AdmitRequestRequest]) (*connect.Response[workerv1.AdmitRequestResponse], error) {
+	a, ok := h.s.(Admits)
+	if !ok {
+		return nil, connect.NewError(connect.CodeUnimplemented, ErrNoAdmission)
+	}
+	t := req.Msg.GetTarget()
+	if t == nil {
+		return nil, connect.NewError(connect.CodeInvalidArgument, ErrNoTarget)
+	}
+	out, err := a.AdmitRequest(ctx, targetOf(t), &invoke.Request{
+		Method: req.Msg.GetMethod(), Path: req.Msg.GetPath(), Headers: fromWire(req.Msg.GetHeaders()), Body: req.Msg.GetBody(),
+	})
+	if err != nil {
+		return nil, wire(err)
+	}
+	if out == nil {
+		return nil, connect.NewError(connect.CodeInternal, ErrNoOutcome)
+	}
+	return connect.NewResponse(&workerv1.AdmitRequestResponse{Granted: out.Granted, Denied: out.Denied}), nil
 }
 
 // targetOf and connectionOf lift the two records every proxy call carries.

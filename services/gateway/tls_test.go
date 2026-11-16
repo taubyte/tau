@@ -1,7 +1,6 @@
 package gateway
 
 import (
-	"context"
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rand"
@@ -10,7 +9,6 @@ import (
 	"crypto/x509/pkix"
 	"encoding/json"
 	"encoding/pem"
-	"errors"
 	"io"
 	"math/big"
 	"net/http"
@@ -22,6 +20,7 @@ import (
 
 	"github.com/taubyte/tau/pkg/certificate"
 	"github.com/taubyte/tau/pkg/specs"
+	vaultService "github.com/taubyte/tau/services/vault"
 )
 
 // Ends in a real handshake: a test on configuration alone would pass for a
@@ -97,13 +96,6 @@ func providing(t *testing.T) []byte {
 	return b
 }
 
-type vault struct {
-	value string
-	err   error
-}
-
-func (v vault) Secret(context.Context, string, string, string) (string, error) { return v.value, v.err }
-
 func hello(name string) *tls.ClientHelloInfo { return &tls.ClientHelloInfo{ServerName: name} }
 
 func leafOf(t *testing.T, c *tls.Certificate) string {
@@ -152,20 +144,19 @@ func TestAHandshakeForNothingIsRefused(t *testing.T) {
 func TestAProvidedCertificateIsTheSecret(t *testing.T) {
 	cert, key, _ := issued(t, "shop.example.com")
 
-	h := newHarnessOf(t, providing(t), Config{}, withSecrets(vault{value: key + cert}))
+	h := newHarnessOf(t, providing(t), Config{})
+	_, err := h.Gateway.Certificate(hello("shop.example.com"))
+	require.ErrorIs(t, err, vaultService.ErrNotSet, "a secret the vault does not hold")
+	require.ErrorContains(t, err, "reading the secret in /shop")
+
+	h = newHarnessOf(t, providing(t), Config{})
+	h.Vault.Hold("shop", "prod", "Qmshopcert", key+cert)
 	got, err := h.Gateway.Certificate(hello("shop.example.com"))
 	require.NoError(t, err)
 	require.Equal(t, cert, leafOf(t, got))
 
 	h = newHarnessOf(t, providing(t), Config{})
-	_, err = h.Gateway.Certificate(hello("shop.example.com"))
-	require.ErrorContains(t, err, "resolves no secret")
-
-	h = newHarnessOf(t, providing(t), Config{}, withSecrets(vault{err: errors.New("vault sealed")}))
-	_, err = h.Gateway.Certificate(hello("shop.example.com"))
-	require.ErrorContains(t, err, "reading the secret in /shop: vault sealed")
-
-	h = newHarnessOf(t, providing(t), Config{}, withSecrets(vault{value: cert}))
+	h.Vault.Hold("shop", "prod", "Qmshopcert", cert)
 	_, err = h.Gateway.Certificate(hello("shop.example.com"))
 	require.ErrorIs(t, err, certificate.ErrNoKey)
 }
@@ -186,7 +177,7 @@ func TestAProvidedCertificateIsRefusedInTheClearWhereNothingTerminates(t *testin
 	require.Contains(t, w.Body.String(), "provides its own certificate")
 	require.Empty(t, h.Workers.seen(), "nothing was invoked for it")
 
-	h = newHarnessOf(t, providing(t), Config{}, withTLS())
+	h = newHarnessOf(t, providing(t), Config{TLS: true})
 	w = h.do(t, http.MethodPost, "http://shop.example.com/checkout", "")
 	require.Equal(t, http.StatusOK, w.Code)
 }
@@ -194,7 +185,8 @@ func TestAProvidedCertificateIsRefusedInTheClearWhereNothingTerminates(t *testin
 func TestARealHandshakeReachesTheRoute(t *testing.T) {
 	name := generatedName(t)
 	cert, key, pool := issued(t, name)
-	h := newHarness(t, Config{CloudFqdn: "tau.example.io", Wildcard: certificate.Pair{Certificate: cert, Key: key}}, withTLS())
+	h := newHarness(t, Config{CloudFqdn: "tau.example.io", Wildcard: certificate.Pair{Certificate: cert, Key: key}, TLS: true})
+	h.storing(t, tarball(t, shopSite))
 
 	srv := httptest.NewUnstartedServer(h.Gateway.Handler())
 	srv.TLS = &tls.Config{GetCertificate: h.Gateway.Certificate, MinVersion: tls.VersionTLS12}

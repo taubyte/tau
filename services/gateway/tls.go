@@ -106,9 +106,6 @@ func (s *Service) certificateOf(ctx context.Context, proj *specs.Project, declar
 		if declared.SecretName == "" {
 			return tls.Certificate{}, fmt.Errorf("%w: it provides a certificate and names no secret", ErrNoCertificate)
 		}
-		if s.secrets == nil {
-			return tls.Certificate{}, fmt.Errorf("%w: it provides a certificate and this node resolves no secret", ErrNoCertificate)
-		}
 		value, err := s.secrets.Secret(ctx, projectName, environment, declared.SecretName)
 		if err != nil {
 			return tls.Certificate{}, fmt.Errorf("%w: reading the secret%s: %w", ErrNoCertificate, scopeOf(declared.SecretNamespace), err)
@@ -168,7 +165,7 @@ func scopeOf(namespace string) string {
 // a gateway providing its own certificate, reached on a node that terminates
 // nothing.
 func (s *Service) cleartext(m match, r *http.Request) string {
-	if r.TLS != nil || s.terminates {
+	if r.TLS != nil || s.cfg.TLS {
 		return ""
 	}
 	if m.gateway.Certificate.Source != specs.CertificateSourceProvided {

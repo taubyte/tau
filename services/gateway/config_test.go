@@ -5,62 +5,34 @@ import (
 	"time"
 
 	"github.com/stretchr/testify/require"
+
 	"github.com/taubyte/tau/services/manifests"
+	"github.com/taubyte/tau/services/worker/engine"
+	"github.com/taubyte/tau/services/worker/placement"
 )
 
-func TestNewRefusesWhatItCannotWorkWithout(t *testing.T) {
-	h := newHarness(t, Config{})
-
-	_, err := build(Config{}, withSource(h.Reg), withWorkers(h.Workers))
-	require.ErrorIs(t, err, ErrNoHosts)
-
-	_, err = build(Config{}, withHosts(h.Reg), withSource(h.Reg))
-	require.ErrorIs(t, err, ErrNoWorkers)
-
-	_, err = build(Config{}, withHosts(h.Reg), withWorkers(h.Workers))
-	require.ErrorIs(t, err, ErrNoSource)
-
-	// A nil handed to an option is caught by the option, so the message names
-	// the setting rather than surfacing later as a missing dependency.
-	for _, opt := range []option{withHosts(nil), withWorkers(nil), withSource(nil), withClock(nil)} {
-		_, err := build(Config{}, withHosts(h.Reg), withSource(h.Reg), withWorkers(h.Workers), opt)
-		require.Error(t, err)
-	}
-}
-
 func TestTheConfigRefusesNumbersThatMeanNothing(t *testing.T) {
-	h := newHarness(t, Config{})
-
 	for _, cfg := range []Config{
 		{MaxHosts: -1},
 		{Timeout: -time.Second},
 		{MaxBody: -1},
-		{MaxProjects: -1},
+		{FilesBudget: -1},
 	} {
-		_, err := build(cfg, withHosts(h.Reg), withSource(h.Reg), withWorkers(h.Workers))
+		_, err := cfg.withDefaults()
 		require.Error(t, err, "%+v", cfg)
 	}
 }
 
 func TestTheDefaultsAreApplied(t *testing.T) {
 	h := newHarness(t, Config{})
-
-	s, err := build(Config{}, withHosts(h.Reg), withSource(h.Reg), withWorkers(h.Workers))
-	require.NoError(t, err)
-
-	require.Equal(t, DefaultMaxHosts, s.cfg.MaxHosts)
-	require.Equal(t, DefaultTimeout, s.cfg.Timeout)
-	require.Equal(t, int64(DefaultMaxBody), s.cfg.MaxBody)
+	require.Equal(t, DefaultMaxHosts, h.Gateway.cfg.MaxHosts)
+	require.Equal(t, DefaultTimeout, h.Gateway.cfg.Timeout)
+	require.Equal(t, int64(DefaultMaxBody), h.Gateway.cfg.MaxBody)
 }
 
 func TestTheCacheSettingsReachTheCache(t *testing.T) {
-	h := newHarness(t, Config{})
-
-	s, err := build(Config{MaxProjects: 3},
-		withHosts(h.Reg), withSource(h.Reg), withWorkers(h.Workers), withClock(h.clock.Now))
-	require.NoError(t, err)
-
-	require.Zero(t, s.Held())
+	h := newHarness(t, Config{MaxProjects: 3})
+	require.Zero(t, h.Gateway.Held())
 }
 
 func TestThisIsThePublicService(t *testing.T) {
@@ -68,10 +40,12 @@ func TestThisIsThePublicService(t *testing.T) {
 	require.Equal(t, "gateway", Descriptor.Name)
 }
 
-func TestAWorkersInterfaceIsAllItNeeds(t *testing.T) {
-	var _ Workers = (*recordingWorkers)(nil)
-	var _ manifests.Source = (*fakeSource)(nil)
-	var _ Hosts = brokenHosts{}
+// What a gateway reaches is what the services it reaches answer.
+func TestWhatTheGatewayReachesIsWhatAnswersIt(t *testing.T) {
+	var _ Workers = (*placement.Workers)(nil)
+	var _ Admits = (*placement.Workers)(nil)
+	var _ Hosts = (*manifests.Views)(nil)
+	var _ manifests.Source = (*manifests.Views)(nil)
+	var _ engine.Answers = (*recordingWorkers)(nil)
+	var _ engine.Admits = (*recordingWorkers)(nil)
 }
-
-type fakeSource struct{ manifests.Source }

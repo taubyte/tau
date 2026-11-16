@@ -3,7 +3,6 @@ package gateway
 import (
 	"context"
 	"crypto/tls"
-	"errors"
 	"fmt"
 	"net"
 	"time"
@@ -171,29 +170,17 @@ const (
 	DefaultMaxBody  = 32 << 20
 )
 
-var (
-	ErrNoHosts   = errors.New("gateway: a gateway with no host table cannot tell whose a request is")
-	ErrNoWorkers = errors.New("gateway: a gateway with nothing to invoke serves nothing")
-	ErrNoSource  = errors.New("gateway: a gateway with no register cannot read a project")
-)
-
-// option injects what this service is built from.
-type option func(*options) error
-
-type options struct {
-	hosts   Hosts
-	workers Workers
-	source  manifests.Source
-	buses   Buses
-	admits  Admits
-	now     func() time.Time
-	meter   Meter
-	logger  Logger
-
-	secrets    Secrets
-	issuer     Issuer
-	terminates bool
-
+// parts is what a gateway reaches, each built from its host by Start: whose a name is
+// and the projects behind it, the workers a request runs on and that admit it, the
+// node's bus, the vault and cm for certificates, and where a package's files are.
+type parts struct {
+	hosts     Hosts
+	source    manifests.Source
+	workers   Workers
+	admits    Admits
+	buses     Buses
+	secrets   Secrets
+	issuer    Issuer
 	artifacts Artifacts
 	assets    Assets
 }
@@ -214,138 +201,10 @@ type ProjectIssuer interface {
 	ForProject(ctx context.Context, project, zone, name string) (tls.Certificate, error)
 }
 
-// withIssuer issues certificates for generated names. Optional: without it a
-// generated name is answered by the wildcard or not at all.
-func withIssuer(i Issuer) option {
-	return func(o *options) error {
-		if i == nil {
-			return errors.New("gateway: a nil issuer")
-		}
-		o.issuer = i
-		return nil
-	}
-}
-
-// withHosts is where "whose name is this" is answered. Required.
-func withHosts(h Hosts) option {
-	return func(o *options) error {
-		if h == nil {
-			return ErrNoHosts
-		}
-		o.hosts = h
-		return nil
-	}
-}
-
-// withWorkers is what runs a request. Required.
-func withWorkers(w Workers) option {
-	return func(o *options) error {
-		if w == nil {
-			return ErrNoWorkers
-		}
-		o.workers = w
-		return nil
-	}
-}
-
-// withSource is where compiled projects are read from. Required.
-func withSource(s manifests.Source) option {
-	return func(o *options) error {
-		if s == nil {
-			return ErrNoSource
-		}
-		o.source = s
-		return nil
-	}
-}
-
-// withMeter is where this service says what it accounted for — the bytes that
-// crossed the edge, in both directions, served and refused. Nil emits nothing.
-func withMeter(m Meter) option {
-	return func(o *options) error {
-		if m == nil {
-			return errors.New("gateway: a nil meter")
-		}
-		o.meter = m
-		return nil
-	}
-}
-
-// withBuses is what attaches a browser to a bus. Optional: a gateway without
-// one refuses a bus's name and serves every other kind, because attaching
-// needs the swarm's gossip and a node may run a gateway without it.
-func withBuses(b Buses) option {
-	return func(o *options) error {
-		if b == nil {
-			return errors.New("gateway: a nil bus backing")
-		}
-		o.buses = b
-		return nil
-	}
-}
-
-// withAdmission is what decides whether a caller may attach to one instance of
-// a bus. A gateway without one refuses every bus that declares `instances:`,
-// which is a security control silently absent otherwise.
-func withAdmission(a Admits) option {
-	return func(o *options) error {
-		if a == nil {
-			return errors.New("gateway: a nil admission")
-		}
-		o.admits = a
-		return nil
-	}
-}
-
 // Logger is where this service says why a route could not be served: a stranger
 // is told only 502 or 504, and the operator the reason.
 type Logger interface {
 	Warnf(format string, args ...any)
-}
-
-// withLogger replaces the service's own log, tau.gateway.
-func withLogger(l Logger) option {
-	return func(o *options) error {
-		if l == nil {
-			return errors.New("gateway: a nil logger")
-		}
-		o.logger = l
-		return nil
-	}
-}
-
-// withSecrets is what reads a provided certificate. Optional: a gateway
-// without one refuses the handshake for a name that provides its own, and
-// serves every generated one.
-func withSecrets(sec Secrets) option {
-	return func(o *options) error {
-		if sec == nil {
-			return errors.New("gateway: a nil secret resolver")
-		}
-		o.secrets = sec
-		return nil
-	}
-}
-
-// withTLS says the composer serves this handler over TLS too, answering each
-// handshake with Certificate. Without it a name that provides its own
-// certificate is refused over plain HTTP — see tls.go.
-func withTLS() option {
-	return func(o *options) error {
-		o.terminates = true
-		return nil
-	}
-}
-
-// withClock injects the local clock. Tests use it; production does not.
-func withClock(now func() time.Time) option {
-	return func(o *options) error {
-		if now == nil {
-			return errors.New("gateway: a nil clock")
-		}
-		o.now = now
-		return nil
-	}
 }
 
 func (c Config) withDefaults() (Config, error) {

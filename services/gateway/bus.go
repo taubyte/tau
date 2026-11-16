@@ -166,10 +166,6 @@ func (s *Service) attach(w http.ResponseWriter, r *http.Request, billed *crossin
 		refuse(w, http.StatusNotFound, "this bus holds many instances; attach to one of them")
 		return
 	case settings != nil:
-		if s.admits == nil {
-			refuse(w, http.StatusNotImplemented, "attaching to an instance of a bus is not available here")
-			return
-		}
 		if err := s.admits.AdmitInstance(r.Context(), handle, settings, instance); err != nil {
 			// WHAT A VALIDATOR SAID, WITHOUT SAYING WHOSE. A refusal that named
 			// the function would describe somebody's deployment to anyone who

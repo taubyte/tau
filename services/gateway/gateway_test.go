@@ -15,6 +15,8 @@ import (
 	"connectrpc.com/connect"
 	"github.com/stretchr/testify/require"
 
+	"github.com/taubyte/tau/core/service/servicetest"
+	"github.com/taubyte/tau/p2p/peer/peertest"
 	"github.com/taubyte/tau/pkg/invoke"
 	"github.com/taubyte/tau/pkg/specs"
 	"github.com/taubyte/tau/services/manifests"
@@ -71,6 +73,7 @@ func TestTheMethodIsPartOfTheRoute(t *testing.T) {
 
 func TestAGeneratedNameLosesTheCloudsSegment(t *testing.T) {
 	h := newHarness(t, Config{CloudFqdn: "tau.example.io"})
+	h.storing(t, tarball(t, shopSite))
 
 	p, err := specs.Load(compiled(t))
 	require.NoError(t, err)
@@ -299,34 +302,32 @@ func TestTheWorkersAnswerIsPassedThrough(t *testing.T) {
 	require.Equal(t, http.StatusOK, w.Code)
 }
 
-// The gateway asks its host source every request: keeping names is manifests
-// reader's (services/manifests' Views), which drops an answer when its manifests says
-// it moved, where a table here would serve the old owner for as long as its clock ran.
+// The gateway keeps no host table of its own: keeping names is manifests' reader's
+// (services/manifests' Views), which drops an answer when its manifests says it moved,
+// where a table here would serve the old owner for as long as its clock ran.
 func TestTheGatewayKeepsNoHostTableOfItsOwn(t *testing.T) {
 	h := newHarness(t, Config{})
-	counting := &countingHosts{inner: h.Reg}
-	s, err := build(Config{}, withHosts(counting), withSource(h.Reg), withWorkers(h.Workers), withClock(h.clock.Now))
-	require.NoError(t, err)
-
 	for range 3 {
-		w := recorder()
-		s.Handler().ServeHTTP(w, httptestRequest(http.MethodPost, "/", "ask.example.com"))
-		require.Equal(t, http.StatusOK, w.Code)
+		require.Equal(t, http.StatusOK, h.do(t, http.MethodPost, "http://ask.example.com/", "").Code)
 	}
-	require.Equal(t, 3, counting.count())
-	require.Equal(t, 1, s.Held())
+	require.Equal(t, 1, h.Gateway.Held())
+
+	// The project gives the name up: the gateway follows as soon as manifests does.
+	h.Reg.Publish(t, manifests.Publication{Project: "shop", Environment: "prod", Revision: 2, Compiled: compiled(t)})
+	require.Eventually(t, func() bool {
+		return h.do(t, http.MethodPost, "http://ask.example.com/", "").Code == http.StatusNotFound
+	}, 10*time.Second, 10*time.Millisecond)
 }
 
+// With no manifests to ask, a name is not missing: the host table is unreachable.
 func TestAnUnreachableHostTableIsNotAMissingName(t *testing.T) {
-	h := newHarness(t, Config{})
-
-	s, err := build(Config{},
-		withHosts(brokenHosts{}), withSource(h.Reg), withWorkers(h.Workers), withClock(h.clock.Now))
+	in := servicetest.New(t, peertest.Net(t))
+	s, err := New(in.For(t, Descriptor.Name))
 	require.NoError(t, err)
+	in.Start(t, Descriptor.Name, s)
 
-	r := httptestRequest(http.MethodPost, "/", "ask.example.com")
 	w := recorder()
-	s.Handler().ServeHTTP(w, r)
+	s.Handler().ServeHTTP(w, httptestRequest(http.MethodPost, "/", "ask.example.com"))
 	require.Equal(t, http.StatusBadGateway, w.Code)
 }
 
@@ -364,29 +365,22 @@ func TestStatusFor(t *testing.T) {
 func TestAnEnvironmentThatCannotBeRead(t *testing.T) {
 	h := newHarness(t, Config{})
 
-	// Manifests claims the name and holds no object for it, as on a node with a
-	// half-replicated publish.
-	s, err := build(Config{},
-		withHosts(h.Reg), withSource(emptySource{}), withWorkers(h.Workers), withClock(h.clock.Now))
-	require.NoError(t, err)
+	// Manifests holds an object for the name that no reader can load.
+	h.publish(t, []byte("not a compiled project"), "", "ask.example.com")
 
-	r := httptestRequest(http.MethodPost, "/", "ask.example.com")
-	w := recorder()
-	s.Handler().ServeHTTP(w, r)
-	require.Equal(t, http.StatusBadGateway, w.Code)
+	require.Eventually(t, func() bool {
+		return h.do(t, http.MethodPost, "http://ask.example.com/", "").Code == http.StatusBadGateway
+	}, 10*time.Second, 10*time.Millisecond)
 }
 
 func TestANameOwnedWithNothingAtIt(t *testing.T) {
 	h := newHarness(t, Config{})
 
 	// Republish the same project claiming a name it does not serve.
-	_, err := h.Reg.Publish(t.Context(), manifests.Publication{
+	h.Reg.Publish(t, manifests.Publication{
 		Project: "shop", Environment: "prod", Revision: 2,
 		Compiled: compiled(t), Hosts: []string{"stale.example.com"},
 	})
-	require.NoError(t, err)
-
-	h.clock.advance(time.Minute)
 
 	w := h.do(t, http.MethodGet, "http://stale.example.com/", "")
 	require.Equal(t, http.StatusNotFound, w.Code)
@@ -442,7 +436,7 @@ func (m *meter) only(t *testing.T) Accounted {
 
 func TestAServedRequestIsAccounted(t *testing.T) {
 	m := &meter{}
-	h := newHarness(t, Config{}, withMeter(m))
+	h := newHarnessWith(t, compiled(t), Config{}, setup{meter: m})
 
 	res := h.do(t, http.MethodPost, "http://ask.example.com/", "a body")
 	require.Equal(t, http.StatusOK, res.Code)
@@ -459,7 +453,7 @@ func TestAServedRequestIsAccounted(t *testing.T) {
 
 func TestAnUnknownNameIsAccountedAgainstNoProject(t *testing.T) {
 	m := &meter{}
-	h := newHarness(t, Config{}, withMeter(m))
+	h := newHarnessWith(t, compiled(t), Config{}, setup{meter: m})
 
 	res := h.do(t, http.MethodGet, "http://nobody.example.com/", "")
 	require.Equal(t, http.StatusNotFound, res.Code)
@@ -473,7 +467,7 @@ func TestAnUnknownNameIsAccountedAgainstNoProject(t *testing.T) {
 
 func TestARefusedRouteIsAccounted(t *testing.T) {
 	m := &meter{}
-	h := newHarness(t, Config{}, withMeter(m))
+	h := newHarnessWith(t, compiled(t), Config{}, setup{meter: m})
 
 	// The name has a POST-only route, so a GET is a 405 refusal a worker never hears
 	// about.
@@ -493,7 +487,7 @@ func TestEveryExitIsAccounted(t *testing.T) {
 		"served":       "http://ask.example.com/",
 	} {
 		m := &meter{}
-		h := newHarness(t, Config{}, withMeter(m))
+		h := newHarnessWith(t, compiled(t), Config{}, setup{meter: m})
 		h.do(t, http.MethodGet, url, "")
 
 		ev := m.only(t)
@@ -507,13 +501,9 @@ func TestNoMeterIsTheOrdinaryCase(t *testing.T) {
 	require.Equal(t, http.StatusOK, h.do(t, http.MethodPost, "http://ask.example.com/", "").Code)
 }
 
-func TestWithMeterRefusesNil(t *testing.T) {
-	require.Error(t, withMeter(nil)(&options{}))
-}
-
 func TestAWorkloadThatCannotServeIsLoggedWithItsReason(t *testing.T) {
 	log := &said{}
-	h := newHarness(t, Config{}, withLogger(log))
+	h := newHarnessWith(t, compiled(t), Config{}, setup{logger: log})
 	h.Workers.fail(errors.New("the container answered nothing on 127.0.0.1:42759"))
 
 	w := h.do(t, http.MethodPost, "http://ask.example.com/", "")
@@ -523,9 +513,6 @@ func TestAWorkloadThatCannotServeIsLoggedWithItsReason(t *testing.T) {
 	require.Len(t, log.lines, 1)
 	require.Contains(t, log.lines[0], "the container answered nothing on 127.0.0.1:42759")
 	require.Contains(t, log.lines[0], "shop/prod")
-
-	_, err := build(Config{}, withLogger(nil))
-	require.Error(t, err)
 }
 
 // said keeps what a gateway logged.

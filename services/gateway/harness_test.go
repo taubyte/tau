@@ -10,28 +10,64 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
 	"time"
 
+	"github.com/libp2p/go-libp2p/core/protocol"
 	"github.com/stretchr/testify/require"
+	"gopkg.in/yaml.v3"
 
+	"github.com/taubyte/tau/core/service"
+	"github.com/taubyte/tau/core/service/servicetest"
+	taupeer "github.com/taubyte/tau/p2p/peer"
+	"github.com/taubyte/tau/p2p/peer/peertest"
+	"github.com/taubyte/tau/pkg/certificate"
 	"github.com/taubyte/tau/pkg/invoke"
 	"github.com/taubyte/tau/pkg/specs"
 	schema "github.com/taubyte/tau/pkg/tcc/taubyte/v2/schema"
+	"github.com/taubyte/tau/services/cm"
+	cmmock "github.com/taubyte/tau/services/cm/mock"
+	"github.com/taubyte/tau/services/cm/settings"
 	"github.com/taubyte/tau/services/manifests"
+	"github.com/taubyte/tau/services/manifests/manifeststest"
+	"github.com/taubyte/tau/services/storage"
+	vaultService "github.com/taubyte/tau/services/vault"
+	"github.com/taubyte/tau/services/vault/vaulttest"
+	"github.com/taubyte/tau/services/worker/engine"
+	"github.com/taubyte/tau/services/worker/workertest"
 )
 
-// harness is a gateway over a real manifests holding a project compiled by tcc, with
-// a worker that records what it was asked to run. A hand-built fixture would keep
-// passing on the day the compiler produced something else.
+// harness is a gateway on a network: a real manifests holding a project compiled by
+// tcc, a worker that records what it was asked to run, a vault and cm, each on an
+// instance of its own and found by discovery, and the worker beside the gateway
+// saying where a build's artifact is. A hand-built fixture would keep passing on
+// the day the compiler produced something else.
 type harness struct {
 	Gateway *Service
-	Reg     *manifests.State
+	Reg     *manifeststest.Register
 	Workers *recordingWorkers
 	Files   *builtFiles
+	Vault   *vaulttest.Vault
+	CM      *cmmock.CM
 	clock   *fakeClock
+
+	mn       *taupeer.Mocknet
+	nodes    []*servicetest.Instance
+	in       *servicetest.Instance
+	revision uint64
+}
+
+// setup is what a test changes about a gateway before it starts: what it accounts
+// to, where it logs, whether its cloud issues certificates, and whether a worker is
+// beside it.
+type setup struct {
+	meter   Meter
+	logger  Logger
+	issuing bool
+	alone   bool
 }
 
 // hosts is the fixture's own names, which is what a publisher would hand the
@@ -50,38 +86,125 @@ func hostsOf(t testing.TB, p *specs.Project, cloud string) []string {
 	return out
 }
 
-func newHarness(t testing.TB, cfg Config, opts ...option) *harness {
+func newHarness(t testing.TB, cfg Config) *harness {
 	t.Helper()
-	return newHarnessOf(t, compiled(t), cfg, opts...)
+	return newHarnessWith(t, compiled(t), cfg, setup{})
 }
 
 // newHarnessOf is a harness over a compiled project of the test's own.
-func newHarnessOf(t testing.TB, bytes []byte, cfg Config, opts ...option) *harness {
+func newHarnessOf(t testing.TB, bytes []byte, cfg Config) *harness {
 	t.Helper()
+	return newHarnessWith(t, bytes, cfg, setup{})
+}
 
-	reg, err := manifests.NewState(manifests.WithStore(manifests.NewMemStore()))
+// newHarnessWith is newHarnessOf with the gateway set up as set says.
+func newHarnessWith(t testing.TB, bytes []byte, cfg Config, set setup) *harness {
+	t.Helper()
+	h := &harness{
+		mn: peertest.Net(t), Workers: &recordingWorkers{}, Files: &builtFiles{},
+		CM: cmmock.New(settings.Defaults()), clock: &fakeClock{at: time.Unix(1_700_000_000, 0)},
+	}
+	h.Reg = manifeststest.Serve(t, h.instance(t))
+	workertest.Serve(t, h.instance(t), h.Workers)
+	h.Vault = vaulttest.Serve(t, h.instance(t))
+	certs := h.instance(t)
+	certs.Start(t, service.CM, h.CM.On(certs.For(t, service.CM)))
+	h.publish(t, bytes, cfg.CloudFqdn)
+
+	h.in = h.instance(t)
+	h.in.Configure(Descriptor.Name, section(cfg, set.issuing))
+	if !set.alone {
+		h.in.Serve(engine.Protocol, h.Files)
+	}
+	for _, id := range []protocol.ID{manifests.Protocol, engine.Protocol, vaultService.Protocol, cm.Protocol} {
+		require.Eventually(t, func() bool { return len(h.in.Find(id).Known()) > 0 }, 10*time.Second, 10*time.Millisecond, "discovery never found %s", id)
+	}
+	s, err := New(h.in.For(t, Descriptor.Name))
 	require.NoError(t, err)
+	s.now = h.clock.Now
+	if set.meter != nil {
+		s.meter = set.meter
+	}
+	if set.logger != nil {
+		s.logger = set.logger
+	}
+	h.in.Start(t, Descriptor.Name, s)
+	h.Gateway = s
+	return h
+}
 
-	p, err := specs.Load(bytes)
-	require.NoError(t, err)
+// instance is a new instance on the harness's network.
+func (h *harness) instance(t testing.TB) *servicetest.Instance {
+	t.Helper()
+	in := servicetest.New(t, h.mn, h.nodes...)
+	h.nodes = append(h.nodes, in)
+	return in
+}
 
-	_, err = reg.Publish(t.Context(), manifests.Publication{
-		Project: "shop", Environment: "prod", Revision: 1,
-		Compiled: bytes, Hosts: hostsOf(t, p, cfg.CloudFqdn),
+// publish publishes compiled as the next revision of shop/prod, claiming its names
+// under cloud.
+func (h *harness) publish(t testing.TB, compiled []byte, cloud string, extra ...string) {
+	t.Helper()
+	var hosts []string
+	if p, err := specs.Load(compiled); err == nil {
+		hosts = hostsOf(t, p, cloud)
+	}
+	h.revision++
+	h.Reg.Publish(t, manifests.Publication{
+		Project: "shop", Environment: "prod", Revision: h.revision, Compiled: compiled, Hosts: append(hosts, extra...),
 	})
+}
+
+// storing is a storage node on the harness's network holding content as a build
+// keeps an artifact, and the artifact's cid, which the worker beside the gateway now
+// answers.
+func (h *harness) storing(t testing.TB, content []byte) string {
+	t.Helper()
+	in := h.instance(t)
+	in.Start(t, service.CM, cmmock.New(settings.Defaults()).On(in.For(t, service.CM)))
+	st, err := storage.New(in.For(t, storage.Descriptor.Name))
 	require.NoError(t, err)
+	in.Start(t, storage.Descriptor.Name, st)
 
-	workers := &recordingWorkers{}
-	files := &builtFiles{artifacts: map[string][]byte{shopArtifact: tarball(t, shopSite)}}
-	clock := &fakeClock{at: time.Unix(1_700_000_000, 0)}
-
-	s, err := build(cfg, append([]option{
-		withHosts(reg), withSource(reg), withWorkers(workers), withClock(clock.Now), withFiles(files, files),
-	}, opts...)...)
+	builder := h.instance(t)
+	assets := storage.StoreOn(servicetest.As(builder, "builder"))
+	t.Cleanup(func() { assets.Close() })
+	at, err := storage.NewAddress("shop", "prod", storage.AssetsBucket, "shop_site")
 	require.NoError(t, err)
-	t.Cleanup(func() { s.Close() })
+	var cid string
+	require.Eventually(t, func() bool {
+		v, err := assets.Put(t.Context(), at, "build", storage.Object{}, bytes.NewReader(content))
+		cid = v.Record.RootCID
+		return err == nil && cid != ""
+	}, 30*time.Second, 50*time.Millisecond, "storage never took the artifact")
+	h.Files.build(cid)
+	return cid
+}
 
-	return &harness{Gateway: s, Reg: reg, Workers: workers, Files: files, clock: clock}
+// section is the gateway's section as a node decodes it: the cloud-wide cm block,
+// issuing when told to, and the gateway's own.
+func section(cfg Config, issuing bool) func(any) error {
+	return func(into any) error {
+		if c, ok := into.(*hostConfig); ok {
+			*c = hostConfig{Config: cfg, CloudFqdn: cfg.CloudFqdn}
+			return nil
+		}
+		wide := cloudWide{CloudFqdn: cfg.CloudFqdn}
+		if issuing {
+			wide.CM.Certificate.ACME = certificate.ACME{Enabled: true}
+		}
+		raw, err := yaml.Marshal(wide)
+		if err != nil {
+			return err
+		}
+		return yaml.Unmarshal(raw, into)
+	}
+}
+
+// cloudWide is what a node decodes into every section before the section's own.
+type cloudWide struct {
+	CloudFqdn string    `yaml:"cloudfqdn,omitempty"`
+	CM        cm.Config `yaml:"cm,omitempty"`
 }
 
 // do makes one request against the gateway.
@@ -116,8 +239,8 @@ func compiled(t testing.TB) []byte {
 	return b
 }
 
-// recordingWorkers answers with what it was asked, so a test reads back exactly
-// what the route produced.
+// recordingWorkers is the worker on the network: it answers with what it was asked,
+// so a test reads back exactly what the route produced, and admits what a test says.
 type recordingWorkers struct {
 	mu    sync.Mutex
 	calls []call
@@ -138,7 +261,21 @@ type recordingWorkers struct {
 	routing  map[string]*invoke.Routing
 	routeErr map[string]error
 	routed   []call
+
+	// admitted is every instance a validator was asked about, with the store's
+	// settings; refuse is what it answers.
+	admitted []string
+	declared []map[string]string
+	refuse   error
+
+	// guard is what a route's guard answers, by function name; guardErr is a guard
+	// that could not be run. A name with no entry grants subscribe and publish.
+	guard    map[string]*invoke.Admission
+	guardErr error
+	guarded  []call
 }
+
+var errNotHere = errors.New("this worker runs no such workload")
 
 func (w *recordingWorkers) asksRouted() []call {
 	w.mu.Lock()
@@ -147,7 +284,7 @@ func (w *recordingWorkers) asksRouted() []call {
 }
 
 // Transform stands in for the worker that runs the transformer.
-func (w *recordingWorkers) Transform(_ context.Context, at specs.Address, req *invoke.Request) (*invoke.Outcome, error) {
+func (w *recordingWorkers) Transform(_ context.Context, at engine.Target, req *invoke.Request) (*invoke.Outcome, error) {
 	w.mu.Lock()
 	w.transformed = append(w.transformed, call{at: at, req: cloneRequest(req)})
 	out, err := w.shaped[at.Name], w.shapeErr[at.Name]
@@ -165,7 +302,7 @@ func (w *recordingWorkers) Transform(_ context.Context, at specs.Address, req *i
 // Route stands in for the worker that runs the router. With no entry it sends
 // the request to `function/handled`, which is enough for a test that is about
 // something else to get past a router-routed name.
-func (w *recordingWorkers) Route(_ context.Context, at specs.Address, req *invoke.Request) (*invoke.Routing, error) {
+func (w *recordingWorkers) Route(_ context.Context, at engine.Target, req *invoke.Request) (*invoke.Routing, error) {
 	w.mu.Lock()
 	w.routed = append(w.routed, call{at: at, req: cloneRequest(req)})
 	out, err := w.routing[at.Name], w.routeErr[at.Name]
@@ -180,10 +317,61 @@ func (w *recordingWorkers) Route(_ context.Context, at specs.Address, req *invok
 	return &invoke.Routing{To: &invoke.Destination{Kind: "function", Name: "handled"}}, nil
 }
 
+func (*recordingWorkers) Direct(context.Context, engine.Target, *invoke.Connection, []byte) (*invoke.Direction, error) {
+	return nil, errNotHere
+}
+
+func (*recordingWorkers) Shape(context.Context, engine.Target, *invoke.Stream) (*invoke.Shaping, error) {
+	return nil, errNotHere
+}
+
+func (*recordingWorkers) Lookup(context.Context, engine.Target, invoke.Question) (*invoke.Resolution, error) {
+	return nil, errNotHere
+}
+
+func (w *recordingWorkers) AdmitInstance(_ context.Context, _ string, settings map[string]string, instance string) error {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	w.admitted = append(w.admitted, instance)
+	w.declared = append(w.declared, settings)
+	return w.refuse
+}
+
+func (w *recordingWorkers) AdmitRequest(_ context.Context, at engine.Target, req *invoke.Request) (*invoke.Admission, error) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	w.guarded = append(w.guarded, call{at: at, req: cloneRequest(req)})
+	if w.guardErr != nil {
+		return nil, w.guardErr
+	}
+	if a, ok := w.guard[at.Name]; ok {
+		return a, nil
+	}
+	return &invoke.Admission{Granted: []string{"subscribe", "publish"}}, nil
+}
+
 func (w *recordingWorkers) asked() []call {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	return append([]call(nil), w.transformed...)
+}
+
+func (w *recordingWorkers) seenInstances() []string {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return slices.Clone(w.admitted)
+}
+
+func (w *recordingWorkers) settings() []map[string]string {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return slices.Clone(w.declared)
+}
+
+func (w *recordingWorkers) guards() []call {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return slices.Clone(w.guarded)
 }
 
 // cloneRequest snapshots what a transformer was handed: the chain mutates the
@@ -208,7 +396,7 @@ type call struct {
 	port string
 }
 
-func (w *recordingWorkers) Invoke(_ context.Context, at specs.Address, req *invoke.Request) (*invoke.Response, error) {
+func (w *recordingWorkers) Invoke(_ context.Context, at engine.Target, req *invoke.Request) (*invoke.Response, error) {
 	return w.served(call{at: at, req: req})
 }
 
@@ -235,7 +423,7 @@ func (w *recordingWorkers) served(c call) (*invoke.Response, error) {
 // Conn stands in for a connection to a workload's named port: what is spoken
 // over it is HTTP, answered the way Invoke answers, and recorded with the
 // port it came in on.
-func (w *recordingWorkers) Conn(_ context.Context, at specs.Address, port string) (net.Conn, error) {
+func (w *recordingWorkers) Conn(_ context.Context, at engine.Target, port string) (net.Conn, error) {
 	w.mu.Lock()
 	err := w.err
 	w.mu.Unlock()
@@ -314,46 +502,3 @@ func httptestRequest(method, path, host string) *http.Request {
 }
 
 func recorder() *httptest.ResponseRecorder { return httptest.NewRecorder() }
-
-// countingHosts is the host table with a tally.
-type countingHosts struct {
-	inner interface {
-		ResolveHost(ctx context.Context, fqdn string) (string, string, error)
-	}
-	mu sync.Mutex
-	n  int
-}
-
-func (c *countingHosts) ResolveHost(ctx context.Context, fqdn string) (string, string, error) {
-	c.mu.Lock()
-	c.n++
-	c.mu.Unlock()
-	return c.inner.ResolveHost(ctx, fqdn)
-}
-
-func (c *countingHosts) count() int {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	return c.n
-}
-
-// brokenHosts is a manifests node that cannot be reached.
-type brokenHosts struct{}
-
-func (brokenHosts) ResolveHost(context.Context, string) (string, string, error) {
-	return "", "", errUnreachable
-}
-
-var errUnreachable = errors.New("manifests is unreachable")
-
-// emptySource claims to know a pointer and holds no object for it — what a
-// half-replicated publish looks like on a node that has one and not the other.
-type emptySource struct{}
-
-func (emptySource) Resolve(context.Context, string, string) (manifests.Pointer, error) {
-	return manifests.Pointer{Object: "an-object-nobody-has", Revision: 1}, nil
-}
-
-func (emptySource) Object(context.Context, manifests.ObjectID) ([]byte, error) {
-	return nil, manifests.ErrNoObject
-}

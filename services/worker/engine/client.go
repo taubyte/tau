@@ -227,6 +227,27 @@ func (c *Client) Lookup(ctx context.Context, t specs.Address, q invoke.Question)
 	return &invoke.Resolution{Exists: res.Msg.GetExists(), Records: res.Msg.GetRecords()}, nil
 }
 
+// AdmitInstance asks that node's worker whether a caller may attach to one instance of
+// the store at handle.
+func (c *Client) AdmitInstance(ctx context.Context, handle string, settings map[string]string, instance string) error {
+	_, err := c.svc.AdmitInstance(ctx, connect.NewRequest(&workerv1.AdmitInstanceRequest{Handle: handle, Settings: settings, Instance: instance}))
+	return unwire(err)
+}
+
+// AdmitRequest asks that node's worker what the guard at at lets req do.
+func (c *Client) AdmitRequest(ctx context.Context, at specs.Address, req *invoke.Request) (*invoke.Admission, error) {
+	if req == nil {
+		req = &invoke.Request{}
+	}
+	res, err := c.svc.AdmitRequest(ctx, connect.NewRequest(&workerv1.AdmitRequestRequest{
+		Target: targetWire(at), Method: req.Method, Path: req.Path, Headers: toWire(req.Headers), Body: req.Body,
+	}))
+	if err != nil {
+		return nil, unwire(err)
+	}
+	return &invoke.Admission{Granted: res.Msg.GetGranted(), Denied: res.Msg.GetDenied()}, nil
+}
+
 func targetWire(t specs.Address) *workerv1.Target {
 	return &workerv1.Target{
 		Project: t.Project, Environment: t.Environment,
@@ -258,6 +279,7 @@ func unwire(err error) error {
 	candidates := map[connect.Code][]error{
 		connect.CodeInvalidArgument:    {ErrNoTarget},
 		connect.CodeInternal:           {ErrNoOutcome},
+		connect.CodeUnimplemented:      {ErrNoAdmission},
 		connect.CodeNotFound:           {manifests.ErrNotPublished, manifests.ErrNoObject, specs.ErrNotFound},
 		connect.CodeFailedPrecondition: {ErrNoRuntime, ErrAmbiguous, ErrNoArtifact, ErrNoSecrets, invoke.ErrNoRuntime},
 		connect.CodeResourceExhausted:  {invoke.ErrAtCapacity},

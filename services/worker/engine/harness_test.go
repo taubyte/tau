@@ -38,6 +38,7 @@ type harness struct {
 	CallerHost host.Host
 	ServerHost host.Host
 
+	mn    mocknet.Mocknet
 	clock *fakeClock
 }
 
@@ -126,6 +127,7 @@ func build(t testing.TB, cfg Config, opts ...Option) *harness {
 		CallerHost: caller,
 		ServerHost: server,
 
+		mn:    mn,
 		clock: clock,
 	}
 }

@@ -362,6 +362,20 @@ func (f *full) Shape(context.Context, specs.Address, *invoke.Stream) (*invoke.Sh
 	return &invoke.Shaping{Pass: &invoke.Shaped{Out: []byte("shaped")}}, nil
 }
 
+func (f *full) AdmitInstance(context.Context, string, map[string]string, string) error {
+	f.mu.Lock()
+	f.calls++
+	f.mu.Unlock()
+	return nil
+}
+
+func (f *full) AdmitRequest(context.Context, specs.Address, *invoke.Request) (*invoke.Admission, error) {
+	f.mu.Lock()
+	f.calls++
+	f.mu.Unlock()
+	return &invoke.Admission{Granted: []string{"read"}}, nil
+}
+
 func (f *full) Lookup(context.Context, specs.Address, invoke.Question) (*invoke.Resolution, error) {
 	f.mu.Lock()
 	f.calls++
@@ -407,6 +421,16 @@ func TestEveryVerbIsPlacedTheSameWay(t *testing.T) {
 			out, err := w.Shape(t.Context(), at(), &invoke.Stream{Way: invoke.Inbound})
 			if err == nil && string(out.Pass.Out) != "shaped" {
 				return errors.New("not the proxy transformer's answer")
+			}
+			return err
+		}},
+		{"admit instance", func(w *Workers) error {
+			return w.AdmitInstance(t.Context(), specs.Handle("shop", "prod", "chat"), nil, "room-42")
+		}},
+		{"admit request", func(w *Workers) error {
+			out, err := w.AdmitRequest(t.Context(), at(), &invoke.Request{})
+			if err == nil && len(out.Granted) != 1 {
+				return errors.New("not the guard's answer")
 			}
 			return err
 		}},
@@ -456,6 +480,13 @@ func TestAWorkerThatServesNoSuchWorldSaysSo(t *testing.T) {
 			_, err := w.Shape(t.Context(), at(), &invoke.Stream{})
 			return err
 		}, "runs no proxy transformer"},
+		{"instance admission", func(w *Workers) error {
+			return w.AdmitInstance(t.Context(), specs.Handle("shop", "prod", "chat"), nil, "room-42")
+		}, "answers no admission"},
+		{"request admission", func(w *Workers) error {
+			_, err := w.AdmitRequest(t.Context(), at(), &invoke.Request{})
+			return err
+		}, "answers no admission"},
 		{"dns resolver", func(w *Workers) error {
 			_, err := w.Lookup(t.Context(), at(), invoke.Question{})
 			return err

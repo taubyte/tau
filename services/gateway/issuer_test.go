@@ -1,50 +1,46 @@
 package gateway
 
 import (
-	"context"
-	"crypto/tls"
 	"errors"
 	"net/http"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/require"
 
 	"github.com/taubyte/tau/pkg/certificate"
+	cmmock "github.com/taubyte/tau/services/cm/mock"
 )
 
-type fakeIssuer struct {
-	cert  tls.Certificate
-	err   error
-	asked []string
+// issuing is a gateway in a cloud whose cm issues certificates.
+func issuing(t *testing.T, cfg Config) *harness {
+	t.Helper()
+	return newHarnessWith(t, compiled(t), cfg, setup{issuing: true})
 }
-
-func (f *fakeIssuer) Certificate(_ context.Context, name string) (tls.Certificate, error) {
-	f.asked = append(f.asked, name)
-	return f.cert, f.err
-}
-
-func (f *fakeIssuer) Challenge(token string) (string, bool) { return token + ".thumb", token != "bad" }
 
 func TestAGeneratedNameTheWildcardDoesNotHoldIsIssued(t *testing.T) {
 	name := generatedName(t)
 	cert, key, _ := issued(t, name)
-	pair, err := tls.X509KeyPair([]byte(cert), []byte(key))
-	require.NoError(t, err)
-	issuer := &fakeIssuer{cert: pair}
-	h := newHarness(t, Config{CloudFqdn: "tau.example.io"}, withIssuer(issuer))
+	h := issuing(t, Config{CloudFqdn: "tau.example.io"})
+	h.CM.Issue(name, cmmock.Issued{Chain: []byte(cert), Key: []byte(key)})
 
 	got, err := h.Gateway.Certificate(hello(name))
 	require.NoError(t, err)
 	require.Equal(t, cert, leafOf(t, got))
-	require.Equal(t, []string{name}, issuer.asked)
+	require.Equal(t, []string{name}, h.CM.Asked())
 
-	// A name outside the zone is never sent to the CA.
+	// A name outside the cloud's zone is never asked for under it: cm is asked for it
+	// under its project's own zone, which issued nothing here.
 	_, err = h.Gateway.Certificate(hello("shop.example.com"))
 	require.ErrorIs(t, err, ErrNoCertificate)
-	require.Equal(t, []string{name}, issuer.asked)
+	require.Equal(t, []string{name, "shop.example.com"}, h.CM.Asked())
 
 	// An issuance that fails is the handshake's failure.
-	issuer.err = errors.New("ca down")
+	h.CM.Refuse(name, "ca down")
+	require.Eventually(t, func() bool {
+		_, err := h.Gateway.Certificate(hello(name))
+		return err != nil
+	}, 10*time.Second, 10*time.Millisecond)
 	_, err = h.Gateway.Certificate(hello(name))
 	require.ErrorContains(t, err, "ca down")
 }
@@ -52,62 +48,54 @@ func TestAGeneratedNameTheWildcardDoesNotHoldIsIssued(t *testing.T) {
 func TestTheWildcardWinsOverTheIssuerWhereItCovers(t *testing.T) {
 	name := generatedName(t)
 	cert, key, _ := issued(t, name)
-	issuer := &fakeIssuer{}
-	h := newHarness(t, Config{CloudFqdn: "tau.example.io", Wildcard: certificate.Pair{Certificate: cert, Key: key}}, withIssuer(issuer))
+	h := issuing(t, Config{CloudFqdn: "tau.example.io", Wildcard: certificate.Pair{Certificate: cert, Key: key}})
 	got, err := h.Gateway.Certificate(hello(name))
 	require.NoError(t, err)
 	require.Equal(t, cert, leafOf(t, got))
-	require.Empty(t, issuer.asked)
+	require.Empty(t, h.CM.Asked())
 }
 
 func TestTheCAsChallengeIsAnsweredBeforeAnyName(t *testing.T) {
-	h := newHarness(t, Config{CloudFqdn: "tau.example.io"}, withIssuer(&fakeIssuer{}))
+	h := issuing(t, Config{CloudFqdn: "tau.example.io"})
+	h.CM.Fail(errors.New("cm is out"))
 	w := h.do(t, http.MethodGet, "http://nobody.example.com/.well-known/acme-challenge/tok", "")
+	require.Equal(t, http.StatusServiceUnavailable, w.Code, "a cm that cannot be asked has no answer yet")
+
+	h.CM.Fail(nil)
+	h.CM.Thumbprint("thumb")
+	w = h.do(t, http.MethodGet, "http://nobody.example.com/.well-known/acme-challenge/tok", "")
 	require.Equal(t, http.StatusOK, w.Code)
 	require.Equal(t, "tok.thumb", w.Body.String())
-
-	w = h.do(t, http.MethodGet, "http://nobody.example.com/.well-known/acme-challenge/bad", "")
-	require.Equal(t, http.StatusServiceUnavailable, w.Code)
 
 	// Without an issuer the path is an ordinary one.
 	plain := newHarness(t, Config{CloudFqdn: "tau.example.io"})
 	w = plain.do(t, http.MethodGet, "http://nobody.example.com/.well-known/acme-challenge/tok", "")
 	require.NotEqual(t, "tok.thumb", w.Body.String())
-
-	require.Error(t, withIssuer(nil)(&options{}))
-}
-
-type projectIssuer struct {
-	fakeIssuer
-	custom []string
-}
-
-func (p *projectIssuer) ForProject(_ context.Context, project, zone, name string) (tls.Certificate, error) {
-	p.custom = append(p.custom, project+" "+zone+" "+name)
-	return p.cert, p.err
 }
 
 func TestACustomNameIsIssuedForItsProjectAndZone(t *testing.T) {
 	cert, key, _ := issued(t, "shop.example.com")
-	pair, err := tls.X509KeyPair([]byte(cert), []byte(key))
-	require.NoError(t, err)
-	issuer := &projectIssuer{fakeIssuer: fakeIssuer{cert: pair}}
-	h := newHarness(t, Config{CloudFqdn: "tau.example.io"}, withIssuer(issuer))
+	h := issuing(t, Config{CloudFqdn: "tau.example.io"})
+	h.CM.Issue("shop.example.com", cmmock.Issued{Chain: []byte(cert), Key: []byte(key), Project: "shop", Zone: "example.com"})
 
 	got, err := h.Gateway.Certificate(hello("shop.example.com"))
 	require.NoError(t, err)
 	require.Equal(t, cert, leafOf(t, got))
-	require.Equal(t, []string{"shop example.com shop.example.com"}, issuer.custom)
-	require.Empty(t, issuer.asked)
+	require.Equal(t, []string{"shop.example.com"}, h.CM.Asked(), "asked for its project and zone, which cm issues to it")
 
-	issuer.err = errors.New("not proven")
+	h.CM.Refuse("shop.example.com", "not proven")
+	require.Eventually(t, func() bool {
+		_, err := h.Gateway.Certificate(hello("shop.example.com"))
+		return err != nil
+	}, 10*time.Second, 10*time.Millisecond)
 	_, err = h.Gateway.Certificate(hello("shop.example.com"))
 	require.ErrorIs(t, err, ErrNoCertificate)
 	require.ErrorContains(t, err, "not proven")
 
 	// A generated name still goes the zone's way.
-	issuer.err = nil
-	_, err = h.Gateway.Certificate(hello(generatedName(t)))
+	name := generatedName(t)
+	cert, key, _ = issued(t, name)
+	h.CM.Issue(name, cmmock.Issued{Chain: []byte(cert), Key: []byte(key)})
+	_, err = h.Gateway.Certificate(hello(name))
 	require.NoError(t, err)
-	require.Len(t, issuer.asked, 1)
 }

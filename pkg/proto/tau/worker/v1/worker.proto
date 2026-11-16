@@ -286,6 +286,37 @@ message LookupRequest {
   string type = 3;
 }
 
+// AdmitInstanceRequest asks a store's validator whether a caller may attach to one
+// instance of it, as a gateway asks before it attaches a browser to one instance of
+// a bus.
+message AdmitInstanceRequest {
+  // The store's handle: its project, environment and id.
+  string handle = 1;
+  // The store's compiled `instances:` block.
+  map<string, string> settings = 2;
+  string instance = 3;
+}
+
+// AdmitInstanceResponse is the instance admitted; a refusal is an error.
+message AdmitInstanceResponse {}
+
+// AdmitRequestRequest asks a route's GUARD whether one request may pass, and with
+// what ops: the function the route or the gateway declared, and the request.
+message AdmitRequestRequest {
+  Target target = 1;
+  string method = 2;
+  string path = 3;
+  map<string, Headers> headers = 4;
+  bytes body = 5;
+}
+
+// AdmitRequestResponse is what the guard decided: the ops granted, or why the
+// request was denied. Neither is a refusal.
+message AdmitRequestResponse {
+  repeated string granted = 1;
+  string denied = 2;
+}
+
 // LookupResponse is what the resolver answered. exists false is NXDOMAIN; true with
 // no records is the name holding nothing of that type.
 message LookupResponse {
@@ -345,4 +376,11 @@ service WorkerService {
 
   // Lookup asks one zone's DNS resolver about one name.
   rpc Lookup(LookupRequest) returns (LookupResponse);
+
+  // AdmitInstance asks a store's validator whether a caller may attach to one of
+  // its instances.
+  rpc AdmitInstance(AdmitInstanceRequest) returns (AdmitInstanceResponse);
+
+  // AdmitRequest asks a route's guard whether one request may pass.
+  rpc AdmitRequest(AdmitRequestRequest) returns (AdmitRequestResponse);
 }

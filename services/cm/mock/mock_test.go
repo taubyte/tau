@@ -1,9 +1,18 @@
 package mock_test
 
 import (
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/rand"
+	"crypto/x509"
+	"crypto/x509/pkix"
+	"encoding/pem"
 	"errors"
+	"math/big"
 	"testing"
 	"time"
+
+	"connectrpc.com/connect"
 
 	"github.com/stretchr/testify/require"
 
@@ -12,6 +21,10 @@ import (
 	"github.com/taubyte/tau/p2p/peer"
 	"github.com/taubyte/tau/p2p/peer/peertest"
 	"github.com/taubyte/tau/p2p/rpc"
+	"github.com/taubyte/tau/pkg/certificate"
+	"github.com/taubyte/tau/pkg/proto/codec"
+	cmv1 "github.com/taubyte/tau/pkg/proto/gen/tau/cm/v1"
+	"github.com/taubyte/tau/pkg/proto/gen/tau/cm/v1/cmv1connect"
 	"github.com/taubyte/tau/services/cm"
 	"github.com/taubyte/tau/services/cm/mock"
 	"github.com/taubyte/tau/services/cm/settings"
@@ -97,4 +110,96 @@ func TestTheMockAnswersAsCmDoes(t *testing.T) {
 	mocked.Start(t, service.CM, mock.New(settings.Defaults()).On(mocked.For(t, service.CM)))
 
 	require.Equal(t, read(t, mn, real), read(t, apart, mocked))
+}
+
+// selfSigned is a certificate for name, as cm keeps one: chain and key in PEM.
+func selfSigned(t *testing.T, name string) mock.Issued {
+	t.Helper()
+	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	require.NoError(t, err)
+	tmpl := x509.Certificate{SerialNumber: big.NewInt(1), Subject: pkix.Name{CommonName: name}, DNSNames: []string{name},
+		NotBefore: time.Now().Add(-time.Hour), NotAfter: time.Now().Add(time.Hour)}
+	der, err := x509.CreateCertificate(rand.Reader, &tmpl, &tmpl, &key.PublicKey, key)
+	require.NoError(t, err)
+	k, err := x509.MarshalPKCS8PrivateKey(key)
+	require.NoError(t, err)
+	return mock.Issued{
+		Chain: pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der}),
+		Key:   pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: k}),
+	}
+}
+
+// What the mock issues: a name in the cloud's zone, one in a project's own, a name it
+// refuses, and nothing while it fails.
+func TestTheMockIssuesWhatItWasToldAndRefusesWhatItWasNot(t *testing.T) {
+	m := mock.New(settings.Defaults())
+	mn := peertest.Net(t)
+	node := servicetest.New(t, mn)
+	node.Start(t, service.CM, m.On(node.For(t, service.CM)))
+	reader := servicetest.New(t, mn, node)
+	require.Eventually(t, func() bool { return len(reader.Find(cm.Protocol).Known()) > 0 }, 10*time.Second, 10*time.Millisecond)
+	c, err := cm.NewClient(reader.Host(), cm.On(servicetest.As(reader, "reader")), cm.Config{Certificate: cm.CertificateConfig{Zone: "tau.example.io", ACME: certificate.ACME{Enabled: true}}})
+	require.NoError(t, err)
+	t.Cleanup(func() { c.Close() })
+
+	first := selfSigned(t, "a.tau.example.io")
+	m.Issue("A.tau.example.io.", first)
+	got, err := c.Certificate(t.Context(), "a.tau.example.io")
+	require.NoError(t, err)
+	require.Equal(t, "a.tau.example.io", got.Leaf.Subject.CommonName)
+
+	second := selfSigned(t, "a.tau.example.io")
+	m.Issue("a.tau.example.io", second)
+	require.Eventually(t, func() bool {
+		got, err := c.Certificate(t.Context(), "a.tau.example.io")
+		return err == nil && string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: got.Leaf.Raw})) == string(second.Chain)
+	}, 10*time.Second, 10*time.Millisecond, "a reader holding the first is told of the second")
+
+	custom := selfSigned(t, "shop.example.com")
+	custom.Project, custom.Zone = "shop", "example.com"
+	m.Issue("shop.example.com", custom)
+	_, err = c.ForProject(t.Context(), "shop", "example.com", "shop.example.com")
+	require.NoError(t, err)
+	_, err = c.ForProject(t.Context(), "other", "example.com", "shop.example.com")
+	require.Error(t, err, "another project's name is not issued to this one")
+
+	require.Contains(t, m.Asked(), "a.tau.example.io")
+
+	m.Refuse("b.tau.example.io", "the CA is down")
+	_, err = c.Certificate(t.Context(), "b.tau.example.io")
+	require.ErrorContains(t, err, "the CA is down")
+	_, err = c.Certificate(t.Context(), "never.tau.example.io")
+	require.Error(t, err)
+
+	m.Thumbprint("thumb")
+	answer, ok := c.Challenge("tok")
+	require.True(t, ok)
+	require.Equal(t, "tok.thumb", answer)
+
+	conn, err := rpc.NewClient(reader.Host(), node.ID(), cm.Protocol)
+	require.NoError(t, err)
+	t.Cleanup(conn.Close)
+	api := cmv1connect.NewCertificateServiceClient(conn.HTTP(), conn.URL(), codec.Option())
+	held, err := api.Certificate(t.Context(), connect.NewRequest(&cmv1.CertificateRequest{Name: "shop.example.com"}))
+	require.NoError(t, err)
+	require.Equal(t, "shop", held.Msg.GetProject())
+	require.Positive(t, held.Msg.GetNotAfter())
+	_, err = api.Certificate(t.Context(), connect.NewRequest(&cmv1.CertificateRequest{Name: "never.example.com"}))
+	require.Error(t, err)
+
+	m.Issue("bad.tau.example.io", mock.Issued{Chain: []byte("not pem")})
+	held, err = api.Certificate(t.Context(), connect.NewRequest(&cmv1.CertificateRequest{Name: "bad.tau.example.io"}))
+	require.NoError(t, err)
+	require.Zero(t, held.Msg.GetNotAfter(), "a chain that does not parse expires never")
+	bad := selfSigned(t, "worse.tau.example.io")
+	m.Issue("worse.tau.example.io", mock.Issued{Chain: pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: []byte("junk")}), Key: bad.Key})
+	held, err = api.Certificate(t.Context(), connect.NewRequest(&cmv1.CertificateRequest{Name: "worse.tau.example.io"}))
+	require.NoError(t, err)
+	require.Zero(t, held.Msg.GetNotAfter())
+
+	m.Fail(errors.New("gone"))
+	_, err = c.Certificate(t.Context(), "c.tau.example.io")
+	require.ErrorContains(t, err, "gone")
+	_, err = api.Thumbprint(t.Context(), connect.NewRequest(&cmv1.Empty{}))
+	require.ErrorContains(t, err, "gone")
 }

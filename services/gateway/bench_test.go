@@ -1,59 +1,21 @@
 package gateway
 
 import (
-	"context"
-	"net"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
-	"time"
-
-	"github.com/stretchr/testify/require"
 
 	"github.com/taubyte/tau/pkg/invoke"
-	"github.com/taubyte/tau/pkg/specs"
-	"github.com/taubyte/tau/services/manifests"
 )
 
-type benchWorkers struct{ reply *invoke.Response }
-
-func (w benchWorkers) Invoke(context.Context, specs.Address, *invoke.Request) (*invoke.Response, error) {
-	return w.reply, nil
-}
-
-func (benchWorkers) Transform(_ context.Context, _ specs.Address, req *invoke.Request) (*invoke.Outcome, error) {
-	return &invoke.Outcome{Forward: req}, nil
-}
-
-func (benchWorkers) Route(context.Context, specs.Address, *invoke.Request) (*invoke.Routing, error) {
-	return &invoke.Routing{To: &invoke.Destination{Kind: "function", Name: "handled"}}, nil
-}
-
-func (benchWorkers) Conn(context.Context, specs.Address, string) (net.Conn, error) {
-	return nil, net.ErrClosed
-}
-
+// benchGateway is a gateway on a network, so what is measured is a request's whole
+// path: the worker it runs on is reached over p2p.
 func benchGateway(b *testing.B) http.Handler {
 	b.Helper()
-	bytes := compiled(b)
-	reg, err := manifests.NewState(manifests.WithStore(manifests.NewMemStore()))
-	require.NoError(b, err)
-	p, err := specs.Load(bytes)
-	require.NoError(b, err)
-	_, err = reg.Publish(b.Context(), manifests.Publication{
-		Project: "shop", Environment: "prod", Revision: 1,
-		Compiled: bytes, Hosts: hostsOf(b, p, ""),
-	})
-	require.NoError(b, err)
-
-	reply := &invoke.Response{Status: http.StatusOK, Body: []byte("ok")}
-	at := time.Unix(1_700_000_000, 0)
-	s, err := build(Config{},
-		withHosts(reg), withSource(reg), withWorkers(benchWorkers{reply: reply}),
-		withClock(func() time.Time { return at }))
-	require.NoError(b, err)
-	return s.Handler()
+	h := newHarness(b, Config{})
+	h.Workers.answer(&invoke.Response{Status: http.StatusOK, Body: []byte("ok")})
+	return h.Gateway.Handler()
 }
 
 func BenchmarkServeHTTP(b *testing.B) {

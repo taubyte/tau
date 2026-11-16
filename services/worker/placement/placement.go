@@ -77,6 +77,13 @@ type Shapes interface {
 	Shape(ctx context.Context, at specs.Address, s *invoke.Stream) (*invoke.Shaping, error)
 }
 
+// Admits is an Invoker that also answers admission: who may attach to one instance of
+// a store, and what a route's guard lets a request do.
+type Admits interface {
+	AdmitInstance(ctx context.Context, handle string, settings map[string]string, instance string) error
+	AdmitRequest(ctx context.Context, at specs.Address, req *invoke.Request) (*invoke.Admission, error)
+}
+
 // Looks is an Invoker that can also ask a zone's dns resolver about a name.
 type Looks interface {
 	Lookup(ctx context.Context, at specs.Address, q invoke.Question) (*invoke.Resolution, error)
@@ -275,6 +282,36 @@ func (w *Workers) Shape(ctx context.Context, at specs.Address, s *invoke.Stream)
 		}
 		var err error
 		out, err = sh.Shape(ctx, at, s)
+		return err
+	})
+	return out, err
+}
+
+// AdmitInstance asks the validator of the store at handle, on whichever node should
+// take its deployment, whether a caller may attach to one of its instances.
+func (w *Workers) AdmitInstance(ctx context.Context, handle string, settings map[string]string, instance string) error {
+	project, environment, _ := specs.SplitHandle(handle)
+	at := specs.Address{Project: project, Environment: environment}
+	return w.somewhere(ctx, at, func(inv Invoker) error {
+		a, ok := inv.(Admits)
+		if !ok {
+			return fmt.Errorf("%w: that worker answers no admission", ErrNoWorkers)
+		}
+		return a.AdmitInstance(ctx, handle, settings, instance)
+	})
+}
+
+// AdmitRequest asks the guard at at, on whichever node should take it, what req may
+// do.
+func (w *Workers) AdmitRequest(ctx context.Context, at specs.Address, req *invoke.Request) (*invoke.Admission, error) {
+	var out *invoke.Admission
+	err := w.somewhere(ctx, at, func(inv Invoker) error {
+		a, ok := inv.(Admits)
+		if !ok {
+			return fmt.Errorf("%w: that worker answers no admission", ErrNoWorkers)
+		}
+		var err error
+		out, err = a.AdmitRequest(ctx, at, req)
 		return err
 	})
 	return out, err

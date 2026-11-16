@@ -5,6 +5,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
+	"github.com/taubyte/tau/core/service/servicetest"
 	"github.com/taubyte/tau/p2p/peer/peertest"
 	placements "github.com/taubyte/tau/services/placement"
 )
@@ -17,7 +18,7 @@ func (h heldNames) Held() []string { return h }
 // A gateway tells placement the domains it holds a certificate for, what it is
 // handling and where clients reach it; with no certificates it places nothing.
 func TestAGatewayReportsWhatItHoldsAndHandles(t *testing.T) {
-	n := newNode(t, peertest.Net(t))
+	n := servicetest.As(servicetest.New(t, peertest.Net(t)), Descriptor.Name)
 	s := &Service{}
 	s.handling.Add(2)
 	got := reporting{s: s, h: n, certs: heldNames{"a.example.com", "b.example.com"}}.Report()

@@ -1504,6 +1504,240 @@ func (x *LookupRequest) GetType() string {
 	return ""
 }
 
+// AdmitInstanceRequest asks a store's validator whether a caller may attach to one
+// instance of it, as a gateway asks before it attaches a browser to one instance of
+// a bus.
+type AdmitInstanceRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The store's handle: its project, environment and id.
+	Handle string `protobuf:"bytes,1,opt,name=handle,proto3" json:"handle,omitempty"`
+	// The store's compiled `instances:` block.
+	Settings      map[string]string `protobuf:"bytes,2,rep,name=settings,proto3" json:"settings,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Instance      string            `protobuf:"bytes,3,opt,name=instance,proto3" json:"instance,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *AdmitInstanceRequest) Reset() {
+	*x = AdmitInstanceRequest{}
+	mi := &file_tau_worker_v1_worker_proto_msgTypes[18]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AdmitInstanceRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AdmitInstanceRequest) ProtoMessage() {}
+
+func (x *AdmitInstanceRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_tau_worker_v1_worker_proto_msgTypes[18]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AdmitInstanceRequest.ProtoReflect.Descriptor instead.
+func (*AdmitInstanceRequest) Descriptor() ([]byte, []int) {
+	return file_tau_worker_v1_worker_proto_rawDescGZIP(), []int{18}
+}
+
+func (x *AdmitInstanceRequest) GetHandle() string {
+	if x != nil {
+		return x.Handle
+	}
+	return ""
+}
+
+func (x *AdmitInstanceRequest) GetSettings() map[string]string {
+	if x != nil {
+		return x.Settings
+	}
+	return nil
+}
+
+func (x *AdmitInstanceRequest) GetInstance() string {
+	if x != nil {
+		return x.Instance
+	}
+	return ""
+}
+
+// AdmitInstanceResponse is the instance admitted; a refusal is an error.
+type AdmitInstanceResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *AdmitInstanceResponse) Reset() {
+	*x = AdmitInstanceResponse{}
+	mi := &file_tau_worker_v1_worker_proto_msgTypes[19]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AdmitInstanceResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AdmitInstanceResponse) ProtoMessage() {}
+
+func (x *AdmitInstanceResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_tau_worker_v1_worker_proto_msgTypes[19]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AdmitInstanceResponse.ProtoReflect.Descriptor instead.
+func (*AdmitInstanceResponse) Descriptor() ([]byte, []int) {
+	return file_tau_worker_v1_worker_proto_rawDescGZIP(), []int{19}
+}
+
+// AdmitRequestRequest asks a route's GUARD whether one request may pass, and with
+// what ops: the function the route or the gateway declared, and the request.
+type AdmitRequestRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Target        *Target                `protobuf:"bytes,1,opt,name=target,proto3" json:"target,omitempty"`
+	Method        string                 `protobuf:"bytes,2,opt,name=method,proto3" json:"method,omitempty"`
+	Path          string                 `protobuf:"bytes,3,opt,name=path,proto3" json:"path,omitempty"`
+	Headers       map[string]*Headers    `protobuf:"bytes,4,rep,name=headers,proto3" json:"headers,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Body          []byte                 `protobuf:"bytes,5,opt,name=body,proto3" json:"body,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *AdmitRequestRequest) Reset() {
+	*x = AdmitRequestRequest{}
+	mi := &file_tau_worker_v1_worker_proto_msgTypes[20]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AdmitRequestRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AdmitRequestRequest) ProtoMessage() {}
+
+func (x *AdmitRequestRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_tau_worker_v1_worker_proto_msgTypes[20]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AdmitRequestRequest.ProtoReflect.Descriptor instead.
+func (*AdmitRequestRequest) Descriptor() ([]byte, []int) {
+	return file_tau_worker_v1_worker_proto_rawDescGZIP(), []int{20}
+}
+
+func (x *AdmitRequestRequest) GetTarget() *Target {
+	if x != nil {
+		return x.Target
+	}
+	return nil
+}
+
+func (x *AdmitRequestRequest) GetMethod() string {
+	if x != nil {
+		return x.Method
+	}
+	return ""
+}
+
+func (x *AdmitRequestRequest) GetPath() string {
+	if x != nil {
+		return x.Path
+	}
+	return ""
+}
+
+func (x *AdmitRequestRequest) GetHeaders() map[string]*Headers {
+	if x != nil {
+		return x.Headers
+	}
+	return nil
+}
+
+func (x *AdmitRequestRequest) GetBody() []byte {
+	if x != nil {
+		return x.Body
+	}
+	return nil
+}
+
+// AdmitRequestResponse is what the guard decided: the ops granted, or why the
+// request was denied. Neither is a refusal.
+type AdmitRequestResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Granted       []string               `protobuf:"bytes,1,rep,name=granted,proto3" json:"granted,omitempty"`
+	Denied        string                 `protobuf:"bytes,2,opt,name=denied,proto3" json:"denied,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *AdmitRequestResponse) Reset() {
+	*x = AdmitRequestResponse{}
+	mi := &file_tau_worker_v1_worker_proto_msgTypes[21]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AdmitRequestResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AdmitRequestResponse) ProtoMessage() {}
+
+func (x *AdmitRequestResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_tau_worker_v1_worker_proto_msgTypes[21]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AdmitRequestResponse.ProtoReflect.Descriptor instead.
+func (*AdmitRequestResponse) Descriptor() ([]byte, []int) {
+	return file_tau_worker_v1_worker_proto_rawDescGZIP(), []int{21}
+}
+
+func (x *AdmitRequestResponse) GetGranted() []string {
+	if x != nil {
+		return x.Granted
+	}
+	return nil
+}
+
+func (x *AdmitRequestResponse) GetDenied() string {
+	if x != nil {
+		return x.Denied
+	}
+	return ""
+}
+
 // LookupResponse is what the resolver answered. exists false is NXDOMAIN; true with
 // no records is the name holding nothing of that type.
 type LookupResponse struct {
@@ -1517,7 +1751,7 @@ type LookupResponse struct {
 
 func (x *LookupResponse) Reset() {
 	*x = LookupResponse{}
-	mi := &file_tau_worker_v1_worker_proto_msgTypes[18]
+	mi := &file_tau_worker_v1_worker_proto_msgTypes[22]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1529,7 +1763,7 @@ func (x *LookupResponse) String() string {
 func (*LookupResponse) ProtoMessage() {}
 
 func (x *LookupResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_tau_worker_v1_worker_proto_msgTypes[18]
+	mi := &file_tau_worker_v1_worker_proto_msgTypes[22]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1542,7 +1776,7 @@ func (x *LookupResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LookupResponse.ProtoReflect.Descriptor instead.
 func (*LookupResponse) Descriptor() ([]byte, []int) {
-	return file_tau_worker_v1_worker_proto_rawDescGZIP(), []int{18}
+	return file_tau_worker_v1_worker_proto_rawDescGZIP(), []int{22}
 }
 
 func (x *LookupResponse) GetExists() bool {
@@ -1581,7 +1815,7 @@ type Open struct {
 
 func (x *Open) Reset() {
 	*x = Open{}
-	mi := &file_tau_worker_v1_worker_proto_msgTypes[19]
+	mi := &file_tau_worker_v1_worker_proto_msgTypes[23]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1593,7 +1827,7 @@ func (x *Open) String() string {
 func (*Open) ProtoMessage() {}
 
 func (x *Open) ProtoReflect() protoreflect.Message {
-	mi := &file_tau_worker_v1_worker_proto_msgTypes[19]
+	mi := &file_tau_worker_v1_worker_proto_msgTypes[23]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1606,7 +1840,7 @@ func (x *Open) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Open.ProtoReflect.Descriptor instead.
 func (*Open) Descriptor() ([]byte, []int) {
-	return file_tau_worker_v1_worker_proto_rawDescGZIP(), []int{19}
+	return file_tau_worker_v1_worker_proto_rawDescGZIP(), []int{23}
 }
 
 func (x *Open) GetTarget() *Target {
@@ -1642,7 +1876,7 @@ type Opened struct {
 
 func (x *Opened) Reset() {
 	*x = Opened{}
-	mi := &file_tau_worker_v1_worker_proto_msgTypes[20]
+	mi := &file_tau_worker_v1_worker_proto_msgTypes[24]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1654,7 +1888,7 @@ func (x *Opened) String() string {
 func (*Opened) ProtoMessage() {}
 
 func (x *Opened) ProtoReflect() protoreflect.Message {
-	mi := &file_tau_worker_v1_worker_proto_msgTypes[20]
+	mi := &file_tau_worker_v1_worker_proto_msgTypes[24]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1667,7 +1901,7 @@ func (x *Opened) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Opened.ProtoReflect.Descriptor instead.
 func (*Opened) Descriptor() ([]byte, []int) {
-	return file_tau_worker_v1_worker_proto_rawDescGZIP(), []int{20}
+	return file_tau_worker_v1_worker_proto_rawDescGZIP(), []int{24}
 }
 
 func (x *Opened) GetOk() bool {
@@ -1807,7 +2041,27 @@ const file_tau_worker_v1_worker_proto_rawDesc = "" +
 	"\rLookupRequest\x12-\n" +
 	"\x06target\x18\x01 \x01(\v2\x15.tau.worker.v1.TargetR\x06target\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12\x12\n" +
-	"\x04type\x18\x03 \x01(\tR\x04type\"B\n" +
+	"\x04type\x18\x03 \x01(\tR\x04type\"\xd6\x01\n" +
+	"\x14AdmitInstanceRequest\x12\x16\n" +
+	"\x06handle\x18\x01 \x01(\tR\x06handle\x12M\n" +
+	"\bsettings\x18\x02 \x03(\v21.tau.worker.v1.AdmitInstanceRequest.SettingsEntryR\bsettings\x12\x1a\n" +
+	"\binstance\x18\x03 \x01(\tR\binstance\x1a;\n" +
+	"\rSettingsEntry\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
+	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"\x17\n" +
+	"\x15AdmitInstanceResponse\"\xa3\x02\n" +
+	"\x13AdmitRequestRequest\x12-\n" +
+	"\x06target\x18\x01 \x01(\v2\x15.tau.worker.v1.TargetR\x06target\x12\x16\n" +
+	"\x06method\x18\x02 \x01(\tR\x06method\x12\x12\n" +
+	"\x04path\x18\x03 \x01(\tR\x04path\x12I\n" +
+	"\aheaders\x18\x04 \x03(\v2/.tau.worker.v1.AdmitRequestRequest.HeadersEntryR\aheaders\x12\x12\n" +
+	"\x04body\x18\x05 \x01(\fR\x04body\x1aR\n" +
+	"\fHeadersEntry\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\tR\x03key\x12,\n" +
+	"\x05value\x18\x02 \x01(\v2\x16.tau.worker.v1.HeadersR\x05value:\x028\x01\"H\n" +
+	"\x14AdmitRequestResponse\x12\x18\n" +
+	"\agranted\x18\x01 \x03(\tR\agranted\x12\x16\n" +
+	"\x06denied\x18\x02 \x01(\tR\x06denied\"B\n" +
 	"\x0eLookupResponse\x12\x16\n" +
 	"\x06exists\x18\x01 \x01(\bR\x06exists\x12\x18\n" +
 	"\arecords\x18\x02 \x03(\tR\arecords\"I\n" +
@@ -1817,14 +2071,16 @@ const file_tau_worker_v1_worker_proto_rawDesc = "" +
 	"\x06Opened\x12\x0e\n" +
 	"\x02ok\x18\x01 \x01(\bR\x02ok\x12\x14\n" +
 	"\x05error\x18\x02 \x01(\tR\x05error\x12 \n" +
-	"\vunreachable\x18\x03 \x01(\bR\vunreachable2\xbc\x03\n" +
+	"\vunreachable\x18\x03 \x01(\bR\vunreachable2\xf1\x04\n" +
 	"\rWorkerService\x12E\n" +
 	"\x06Invoke\x12\x1c.tau.worker.v1.InvokeRequest\x1a\x1d.tau.worker.v1.InvokeResponse\x12N\n" +
 	"\tTransform\x12\x1f.tau.worker.v1.TransformRequest\x1a .tau.worker.v1.TransformResponse\x12B\n" +
 	"\x05Route\x12\x1b.tau.worker.v1.RouteRequest\x1a\x1c.tau.worker.v1.RouteResponse\x12E\n" +
 	"\x06Direct\x12\x1c.tau.worker.v1.DirectRequest\x1a\x1d.tau.worker.v1.DirectResponse\x12B\n" +
 	"\x05Shape\x12\x1b.tau.worker.v1.ShapeRequest\x1a\x1c.tau.worker.v1.ShapeResponse\x12E\n" +
-	"\x06Lookup\x12\x1c.tau.worker.v1.LookupRequest\x1a\x1d.tau.worker.v1.LookupResponseB\xb3\x01\n" +
+	"\x06Lookup\x12\x1c.tau.worker.v1.LookupRequest\x1a\x1d.tau.worker.v1.LookupResponse\x12Z\n" +
+	"\rAdmitInstance\x12#.tau.worker.v1.AdmitInstanceRequest\x1a$.tau.worker.v1.AdmitInstanceResponse\x12W\n" +
+	"\fAdmitRequest\x12\".tau.worker.v1.AdmitRequestRequest\x1a#.tau.worker.v1.AdmitRequestResponseB\xb3\x01\n" +
 	"\x11com.tau.worker.v1B\vWorkerProtoP\x01Z;github.com/taubyte/tau/pkg/proto/gen/tau/worker/v1;workerv1\xa2\x02\x03TWX\xaa\x02\rTau.Worker.V1\xca\x02\rTau\\Worker\\V1\xe2\x02\x19Tau\\Worker\\V1\\GPBMetadata\xea\x02\x0fTau::Worker::V1b\x06proto3"
 
 var (
@@ -1840,47 +2096,53 @@ func file_tau_worker_v1_worker_proto_rawDescGZIP() []byte {
 }
 
 var file_tau_worker_v1_worker_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
-var file_tau_worker_v1_worker_proto_msgTypes = make([]protoimpl.MessageInfo, 26)
+var file_tau_worker_v1_worker_proto_msgTypes = make([]protoimpl.MessageInfo, 32)
 var file_tau_worker_v1_worker_proto_goTypes = []any{
-	(ShapeRequest_Direction)(0), // 0: tau.worker.v1.ShapeRequest.Direction
-	(*Target)(nil),              // 1: tau.worker.v1.Target
-	(*Headers)(nil),             // 2: tau.worker.v1.Headers
-	(*InvokeRequest)(nil),       // 3: tau.worker.v1.InvokeRequest
-	(*InvokeResponse)(nil),      // 4: tau.worker.v1.InvokeResponse
-	(*TransformRequest)(nil),    // 5: tau.worker.v1.TransformRequest
-	(*ForwardedRequest)(nil),    // 6: tau.worker.v1.ForwardedRequest
-	(*TransformResponse)(nil),   // 7: tau.worker.v1.TransformResponse
-	(*RouteRequest)(nil),        // 8: tau.worker.v1.RouteRequest
-	(*Destination)(nil),         // 9: tau.worker.v1.Destination
-	(*RouteResponse)(nil),       // 10: tau.worker.v1.RouteResponse
-	(*Connection)(nil),          // 11: tau.worker.v1.Connection
-	(*DirectRequest)(nil),       // 12: tau.worker.v1.DirectRequest
-	(*Endpoint)(nil),            // 13: tau.worker.v1.Endpoint
-	(*DirectResponse)(nil),      // 14: tau.worker.v1.DirectResponse
-	(*ShapeRequest)(nil),        // 15: tau.worker.v1.ShapeRequest
-	(*Shaped)(nil),              // 16: tau.worker.v1.Shaped
-	(*ShapeResponse)(nil),       // 17: tau.worker.v1.ShapeResponse
-	(*LookupRequest)(nil),       // 18: tau.worker.v1.LookupRequest
-	(*LookupResponse)(nil),      // 19: tau.worker.v1.LookupResponse
-	(*Open)(nil),                // 20: tau.worker.v1.Open
-	(*Opened)(nil),              // 21: tau.worker.v1.Opened
-	nil,                         // 22: tau.worker.v1.InvokeRequest.HeadersEntry
-	nil,                         // 23: tau.worker.v1.InvokeResponse.HeadersEntry
-	nil,                         // 24: tau.worker.v1.TransformRequest.HeadersEntry
-	nil,                         // 25: tau.worker.v1.ForwardedRequest.HeadersEntry
-	nil,                         // 26: tau.worker.v1.RouteRequest.HeadersEntry
+	(ShapeRequest_Direction)(0),   // 0: tau.worker.v1.ShapeRequest.Direction
+	(*Target)(nil),                // 1: tau.worker.v1.Target
+	(*Headers)(nil),               // 2: tau.worker.v1.Headers
+	(*InvokeRequest)(nil),         // 3: tau.worker.v1.InvokeRequest
+	(*InvokeResponse)(nil),        // 4: tau.worker.v1.InvokeResponse
+	(*TransformRequest)(nil),      // 5: tau.worker.v1.TransformRequest
+	(*ForwardedRequest)(nil),      // 6: tau.worker.v1.ForwardedRequest
+	(*TransformResponse)(nil),     // 7: tau.worker.v1.TransformResponse
+	(*RouteRequest)(nil),          // 8: tau.worker.v1.RouteRequest
+	(*Destination)(nil),           // 9: tau.worker.v1.Destination
+	(*RouteResponse)(nil),         // 10: tau.worker.v1.RouteResponse
+	(*Connection)(nil),            // 11: tau.worker.v1.Connection
+	(*DirectRequest)(nil),         // 12: tau.worker.v1.DirectRequest
+	(*Endpoint)(nil),              // 13: tau.worker.v1.Endpoint
+	(*DirectResponse)(nil),        // 14: tau.worker.v1.DirectResponse
+	(*ShapeRequest)(nil),          // 15: tau.worker.v1.ShapeRequest
+	(*Shaped)(nil),                // 16: tau.worker.v1.Shaped
+	(*ShapeResponse)(nil),         // 17: tau.worker.v1.ShapeResponse
+	(*LookupRequest)(nil),         // 18: tau.worker.v1.LookupRequest
+	(*AdmitInstanceRequest)(nil),  // 19: tau.worker.v1.AdmitInstanceRequest
+	(*AdmitInstanceResponse)(nil), // 20: tau.worker.v1.AdmitInstanceResponse
+	(*AdmitRequestRequest)(nil),   // 21: tau.worker.v1.AdmitRequestRequest
+	(*AdmitRequestResponse)(nil),  // 22: tau.worker.v1.AdmitRequestResponse
+	(*LookupResponse)(nil),        // 23: tau.worker.v1.LookupResponse
+	(*Open)(nil),                  // 24: tau.worker.v1.Open
+	(*Opened)(nil),                // 25: tau.worker.v1.Opened
+	nil,                           // 26: tau.worker.v1.InvokeRequest.HeadersEntry
+	nil,                           // 27: tau.worker.v1.InvokeResponse.HeadersEntry
+	nil,                           // 28: tau.worker.v1.TransformRequest.HeadersEntry
+	nil,                           // 29: tau.worker.v1.ForwardedRequest.HeadersEntry
+	nil,                           // 30: tau.worker.v1.RouteRequest.HeadersEntry
+	nil,                           // 31: tau.worker.v1.AdmitInstanceRequest.SettingsEntry
+	nil,                           // 32: tau.worker.v1.AdmitRequestRequest.HeadersEntry
 }
 var file_tau_worker_v1_worker_proto_depIdxs = []int32{
 	1,  // 0: tau.worker.v1.InvokeRequest.target:type_name -> tau.worker.v1.Target
-	22, // 1: tau.worker.v1.InvokeRequest.headers:type_name -> tau.worker.v1.InvokeRequest.HeadersEntry
-	23, // 2: tau.worker.v1.InvokeResponse.headers:type_name -> tau.worker.v1.InvokeResponse.HeadersEntry
+	26, // 1: tau.worker.v1.InvokeRequest.headers:type_name -> tau.worker.v1.InvokeRequest.HeadersEntry
+	27, // 2: tau.worker.v1.InvokeResponse.headers:type_name -> tau.worker.v1.InvokeResponse.HeadersEntry
 	1,  // 3: tau.worker.v1.TransformRequest.target:type_name -> tau.worker.v1.Target
-	24, // 4: tau.worker.v1.TransformRequest.headers:type_name -> tau.worker.v1.TransformRequest.HeadersEntry
-	25, // 5: tau.worker.v1.ForwardedRequest.headers:type_name -> tau.worker.v1.ForwardedRequest.HeadersEntry
+	28, // 4: tau.worker.v1.TransformRequest.headers:type_name -> tau.worker.v1.TransformRequest.HeadersEntry
+	29, // 5: tau.worker.v1.ForwardedRequest.headers:type_name -> tau.worker.v1.ForwardedRequest.HeadersEntry
 	6,  // 6: tau.worker.v1.TransformResponse.forward:type_name -> tau.worker.v1.ForwardedRequest
 	4,  // 7: tau.worker.v1.TransformResponse.answer:type_name -> tau.worker.v1.InvokeResponse
 	1,  // 8: tau.worker.v1.RouteRequest.target:type_name -> tau.worker.v1.Target
-	26, // 9: tau.worker.v1.RouteRequest.headers:type_name -> tau.worker.v1.RouteRequest.HeadersEntry
+	30, // 9: tau.worker.v1.RouteRequest.headers:type_name -> tau.worker.v1.RouteRequest.HeadersEntry
 	9,  // 10: tau.worker.v1.RouteResponse.to:type_name -> tau.worker.v1.Destination
 	4,  // 11: tau.worker.v1.RouteResponse.answer:type_name -> tau.worker.v1.InvokeResponse
 	1,  // 12: tau.worker.v1.DirectRequest.target:type_name -> tau.worker.v1.Target
@@ -1891,29 +2153,37 @@ var file_tau_worker_v1_worker_proto_depIdxs = []int32{
 	0,  // 17: tau.worker.v1.ShapeRequest.way:type_name -> tau.worker.v1.ShapeRequest.Direction
 	16, // 18: tau.worker.v1.ShapeResponse.pass:type_name -> tau.worker.v1.Shaped
 	1,  // 19: tau.worker.v1.LookupRequest.target:type_name -> tau.worker.v1.Target
-	1,  // 20: tau.worker.v1.Open.target:type_name -> tau.worker.v1.Target
-	2,  // 21: tau.worker.v1.InvokeRequest.HeadersEntry.value:type_name -> tau.worker.v1.Headers
-	2,  // 22: tau.worker.v1.InvokeResponse.HeadersEntry.value:type_name -> tau.worker.v1.Headers
-	2,  // 23: tau.worker.v1.TransformRequest.HeadersEntry.value:type_name -> tau.worker.v1.Headers
-	2,  // 24: tau.worker.v1.ForwardedRequest.HeadersEntry.value:type_name -> tau.worker.v1.Headers
-	2,  // 25: tau.worker.v1.RouteRequest.HeadersEntry.value:type_name -> tau.worker.v1.Headers
-	3,  // 26: tau.worker.v1.WorkerService.Invoke:input_type -> tau.worker.v1.InvokeRequest
-	5,  // 27: tau.worker.v1.WorkerService.Transform:input_type -> tau.worker.v1.TransformRequest
-	8,  // 28: tau.worker.v1.WorkerService.Route:input_type -> tau.worker.v1.RouteRequest
-	12, // 29: tau.worker.v1.WorkerService.Direct:input_type -> tau.worker.v1.DirectRequest
-	15, // 30: tau.worker.v1.WorkerService.Shape:input_type -> tau.worker.v1.ShapeRequest
-	18, // 31: tau.worker.v1.WorkerService.Lookup:input_type -> tau.worker.v1.LookupRequest
-	4,  // 32: tau.worker.v1.WorkerService.Invoke:output_type -> tau.worker.v1.InvokeResponse
-	7,  // 33: tau.worker.v1.WorkerService.Transform:output_type -> tau.worker.v1.TransformResponse
-	10, // 34: tau.worker.v1.WorkerService.Route:output_type -> tau.worker.v1.RouteResponse
-	14, // 35: tau.worker.v1.WorkerService.Direct:output_type -> tau.worker.v1.DirectResponse
-	17, // 36: tau.worker.v1.WorkerService.Shape:output_type -> tau.worker.v1.ShapeResponse
-	19, // 37: tau.worker.v1.WorkerService.Lookup:output_type -> tau.worker.v1.LookupResponse
-	32, // [32:38] is the sub-list for method output_type
-	26, // [26:32] is the sub-list for method input_type
-	26, // [26:26] is the sub-list for extension type_name
-	26, // [26:26] is the sub-list for extension extendee
-	0,  // [0:26] is the sub-list for field type_name
+	31, // 20: tau.worker.v1.AdmitInstanceRequest.settings:type_name -> tau.worker.v1.AdmitInstanceRequest.SettingsEntry
+	1,  // 21: tau.worker.v1.AdmitRequestRequest.target:type_name -> tau.worker.v1.Target
+	32, // 22: tau.worker.v1.AdmitRequestRequest.headers:type_name -> tau.worker.v1.AdmitRequestRequest.HeadersEntry
+	1,  // 23: tau.worker.v1.Open.target:type_name -> tau.worker.v1.Target
+	2,  // 24: tau.worker.v1.InvokeRequest.HeadersEntry.value:type_name -> tau.worker.v1.Headers
+	2,  // 25: tau.worker.v1.InvokeResponse.HeadersEntry.value:type_name -> tau.worker.v1.Headers
+	2,  // 26: tau.worker.v1.TransformRequest.HeadersEntry.value:type_name -> tau.worker.v1.Headers
+	2,  // 27: tau.worker.v1.ForwardedRequest.HeadersEntry.value:type_name -> tau.worker.v1.Headers
+	2,  // 28: tau.worker.v1.RouteRequest.HeadersEntry.value:type_name -> tau.worker.v1.Headers
+	2,  // 29: tau.worker.v1.AdmitRequestRequest.HeadersEntry.value:type_name -> tau.worker.v1.Headers
+	3,  // 30: tau.worker.v1.WorkerService.Invoke:input_type -> tau.worker.v1.InvokeRequest
+	5,  // 31: tau.worker.v1.WorkerService.Transform:input_type -> tau.worker.v1.TransformRequest
+	8,  // 32: tau.worker.v1.WorkerService.Route:input_type -> tau.worker.v1.RouteRequest
+	12, // 33: tau.worker.v1.WorkerService.Direct:input_type -> tau.worker.v1.DirectRequest
+	15, // 34: tau.worker.v1.WorkerService.Shape:input_type -> tau.worker.v1.ShapeRequest
+	18, // 35: tau.worker.v1.WorkerService.Lookup:input_type -> tau.worker.v1.LookupRequest
+	19, // 36: tau.worker.v1.WorkerService.AdmitInstance:input_type -> tau.worker.v1.AdmitInstanceRequest
+	21, // 37: tau.worker.v1.WorkerService.AdmitRequest:input_type -> tau.worker.v1.AdmitRequestRequest
+	4,  // 38: tau.worker.v1.WorkerService.Invoke:output_type -> tau.worker.v1.InvokeResponse
+	7,  // 39: tau.worker.v1.WorkerService.Transform:output_type -> tau.worker.v1.TransformResponse
+	10, // 40: tau.worker.v1.WorkerService.Route:output_type -> tau.worker.v1.RouteResponse
+	14, // 41: tau.worker.v1.WorkerService.Direct:output_type -> tau.worker.v1.DirectResponse
+	17, // 42: tau.worker.v1.WorkerService.Shape:output_type -> tau.worker.v1.ShapeResponse
+	23, // 43: tau.worker.v1.WorkerService.Lookup:output_type -> tau.worker.v1.LookupResponse
+	20, // 44: tau.worker.v1.WorkerService.AdmitInstance:output_type -> tau.worker.v1.AdmitInstanceResponse
+	22, // 45: tau.worker.v1.WorkerService.AdmitRequest:output_type -> tau.worker.v1.AdmitRequestResponse
+	38, // [38:46] is the sub-list for method output_type
+	30, // [30:38] is the sub-list for method input_type
+	30, // [30:30] is the sub-list for extension type_name
+	30, // [30:30] is the sub-list for extension extendee
+	0,  // [0:30] is the sub-list for field type_name
 }
 
 func init() { file_tau_worker_v1_worker_proto_init() }
@@ -1945,7 +2215,7 @@ func file_tau_worker_v1_worker_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_tau_worker_v1_worker_proto_rawDesc), len(file_tau_worker_v1_worker_proto_rawDesc)),
 			NumEnums:      1,
-			NumMessages:   26,
+			NumMessages:   32,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

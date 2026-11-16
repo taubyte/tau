@@ -60,15 +60,13 @@ type Service struct {
 	// ordinary case; see meter.go.
 	meter Meter
 
-	// logger is where a failure the caller is not told about is said. See
-	// withLogger.
+	// logger is where a failure the caller is not told about is said: the
+	// service's own log, tau.gateway.
 	logger Logger
 
-	// secrets reads a provided certificate, and terminates says the composer
-	// serves this handler over TLS too. See tls.go.
-	secrets    Secrets
-	issuer     Issuer
-	terminates bool
+	// secrets reads a provided certificate, and issuer orders one. See tls.go.
+	secrets Secrets
+	issuer  Issuer
 
 	// artifacts and assets are where a package handler's files come from, and files
 	// what is unpacked of them. See files.go.
@@ -111,43 +109,16 @@ func New(h service.Host) (*Service, error) {
 		return nil, err
 	}
 	cfg.Config.CloudFqdn = cfg.CloudFqdn
-	return &Service{h: h, section: cfg}, nil
+	return &Service{h: h, section: cfg, now: h.Now, logger: logging.Logger("tau.gateway")}, nil
 }
 
-// build is a gateway over what it is given. It binds nothing: Handler is what a
-// composer serves, and where it serves it is the composer's.
-func build(cfg Config, opts ...option) (*Service, error) {
-	s := &Service{}
-	if err := s.assemble(cfg, opts...); err != nil {
-		return nil, err
-	}
-	return s, nil
-}
-
-// assemble validates and allocates.
-func (s *Service) assemble(cfg Config, opts ...option) error {
+// assemble validates its section and takes what the gateway reaches. It binds
+// nothing: Handler is what a composer serves, and where it serves it is the
+// composer's.
+func (s *Service) assemble(cfg Config, p parts) error {
 	cfg, err := cfg.withDefaults()
 	if err != nil {
 		return err
-	}
-
-	o := options{logger: logging.Logger("tau.gateway")}
-	for _, apply := range opts {
-		if err := apply(&o); err != nil {
-			return fmt.Errorf("gateway: option: %w", err)
-		}
-	}
-	if o.hosts == nil {
-		return ErrNoHosts
-	}
-	if o.workers == nil {
-		return ErrNoWorkers
-	}
-	if o.source == nil {
-		return ErrNoSource
-	}
-	if o.now == nil {
-		o.now = time.Now
 	}
 
 	var cacheOptions []manifests.CacheOption
@@ -155,18 +126,17 @@ func (s *Service) assemble(cfg Config, opts ...option) error {
 		cacheOptions = append(cacheOptions, manifests.WithMax(cfg.MaxProjects))
 	}
 
-	projects, err := manifests.NewCache(o.source, specs.Load, cacheOptions...)
+	projects, err := manifests.NewCache(p.source, specs.Load, cacheOptions...)
 	if err != nil {
 		return err
 	}
 
 	s.cfg = cfg
-	s.hosts, s.workers, s.buses, s.admits = o.hosts, o.workers, o.buses, o.admits
+	s.hosts, s.workers, s.buses, s.admits = p.hosts, p.workers, p.buses, p.admits
 	s.projects = projects
-	s.limits = ratelimit.NewBuckets(o.now, cfg.MaxHosts)
-	s.now, s.meter, s.logger = o.now, o.meter, o.logger
-	s.secrets, s.issuer, s.terminates = o.secrets, o.issuer, o.terminates
-	s.artifacts, s.assets = o.artifacts, o.assets
+	s.limits = ratelimit.NewBuckets(s.now, cfg.MaxHosts)
+	s.secrets, s.issuer = p.secrets, p.issuer
+	s.artifacts, s.assets = p.artifacts, p.assets
 	s.files = newUnpacked(cfg.FilesBudget)
 	s.answers = newAnswers(cfg.CacheBudget)
 	return nil
@@ -430,12 +400,6 @@ func (s *Service) admitted(ctx context.Context, m match, projectName, environmen
 	name, scope := m.guard()
 	if name == "" {
 		return 0, ""
-	}
-	if s.admits == nil {
-		// A composition fault rather than a deployment one: the project says
-		// this name is guarded and this node cannot run the guard. Serving it
-		// would be serving exactly what the author said to decide about.
-		return http.StatusNotImplemented, "this route is guarded and that is not available here"
 	}
 	if scope == nil {
 		scope = m.host.Scope
