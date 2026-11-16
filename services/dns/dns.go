@@ -70,12 +70,15 @@ import (
 
 	"github.com/miekg/dns"
 	"github.com/mr-tron/base58"
+	"github.com/taubyte/tau/core/service"
 )
 
 // Service answers DNS queries from a discovery view.
 type Service struct {
-	cfg  Config
-	opts options
+	h       service.Host
+	section hostConfig
+	cfg     Config
+	opts    options
 
 	// handling is how many queries it is answering now, for placement.
 	handling atomic.Int64
@@ -88,12 +91,18 @@ type Service struct {
 	closed  bool
 }
 
-// New is dns, unstarted: Start builds it from its node.
-func New() *Service { return &Service{} }
+// New makes dns on its node from its section.
+func New(h service.Host) (*Service, error) {
+	var cfg hostConfig
+	if err := h.Config(&cfg); err != nil {
+		return nil, err
+	}
+	return &Service{h: h, section: cfg}, nil
+}
 
 // build is dns over what it is given, not listening.
 func build(cfg Config, opts ...option) (*Service, error) {
-	s := New()
+	s := &Service{}
 	if err := s.assemble(cfg, opts...); err != nil {
 		return nil, err
 	}

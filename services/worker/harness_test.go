@@ -147,29 +147,34 @@ func startNode(t *testing.T, mn *peer.Mocknet, cfg Config, opts ...Option) (*nod
 	if o.groups != nil {
 		h.provide("", o.groups)
 	}
-	n := &node{Service: New(), host: h}
-	n.given = o.runtimes
-	if o.built {
-		n.lookup = everythingBuilt{}
-	}
+	n := &node{host: h}
+	var err error
 	if cfg.runs(Manifests) {
-		n.manifests = manifests.New()
+		if n.manifests, err = manifests.New(h.as(Manifests)); err != nil {
+			return n, factory, err
+		}
 	}
 	if cfg.runs(Keyring) {
-		n.keyrings = keyring.New()
+		if n.keyrings, err = keyring.New(h.as(Keyring)); err != nil {
+			return n, factory, err
+		}
 	}
 	if cfg.runs(Vault) {
-		n.vaults = vaultService.New()
+		if n.vaults, err = vaultService.New(h.as(Vault)); err != nil {
+			return n, factory, err
+		}
 	}
 	if cfg.runs(Primitives) {
-		n.primitives = primitivesService.New()
+		if n.primitives, err = primitivesService.New(h.as(Primitives)); err != nil {
+			return n, factory, err
+		}
 	}
 	for _, s := range []named{{Manifests, n.manifests}, {Keyring, n.keyrings}, {Vault, n.vaults}, {Primitives, n.primitives}} {
 		if s.service == nil {
 			continue
 		}
 		t.Cleanup(func() { s.service.Close() })
-		if err := s.service.Start(t.Context(), h.as(s.name)); err != nil {
+		if err := s.service.Start(t.Context()); err != nil {
 			return n, factory, fmt.Errorf("starting %s: %w", s.name, err)
 		}
 		h.provide(s.name, s.service)
@@ -177,9 +182,16 @@ func startNode(t *testing.T, mn *peer.Mocknet, cfg Config, opts ...Option) (*nod
 	if n.keyrings != nil {
 		awaitRing(t, h)
 	}
+	if n.Service, err = New(h.as(Worker)); err != nil {
+		return n, factory, err
+	}
+	n.given = o.runtimes
+	if o.built {
+		n.lookup = everythingBuilt{}
+	}
 	if cfg.runs(Worker) {
 		t.Cleanup(func() { n.Service.Close() })
-		if err := n.Service.Start(t.Context(), h.as(Worker)); err != nil {
+		if err := n.Service.Start(t.Context()); err != nil {
 			return n, factory, err
 		}
 		h.provide(Worker, n.Service)

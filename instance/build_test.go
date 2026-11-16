@@ -181,7 +181,7 @@ func TestANodeReadsItsOwnBuild(t *testing.T) {
 	require.True(t, ok)
 	require.NoError(t, built.WaitForLeader(t.Context()))
 
-	_, err := nHas.worker.PLMArtifacts().Artifact(t.Context(), "shop", "prod", "function", "QmNothing")
+	_, err := nHas.worker.PLMArtifacts().Artifact(t.Context(), "0190f3a4-7c1e-7d2a-9b3c-000000000001", "prod", "function", "QmNothing")
 	require.ErrorIs(t, err, worker.ErrNotBuilt)
 	require.NotEqual(t, connect.CodeNotFound, connect.CodeOf(err), "a site missing its artifact is broken, not unknown")
 	require.ErrorContains(t, err, "QmNothing")

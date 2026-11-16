@@ -13,6 +13,7 @@ import (
 	"github.com/taubyte/tau/core/service"
 	pkgkvdb "github.com/taubyte/tau/pkg/kvdb"
 	"github.com/taubyte/tau/pkg/raft"
+	"github.com/taubyte/tau/pkg/tenancy"
 	authService "github.com/taubyte/tau/services/auth"
 	"github.com/taubyte/tau/services/cm/settings"
 	"github.com/taubyte/tau/services/plm/clients"
@@ -36,8 +37,20 @@ type Service interface {
 	Local() Local
 }
 
-// New is plm's jobs, unstarted. Start builds it from its instance.
-func New() Service { return &hosted{} }
+// New makes plm's jobs on its node, refusing a section it cannot run with.
+func New(h service.Host) (Service, error) {
+	var cfg Config
+	if err := h.Config(&cfg); err != nil {
+		return nil, err
+	}
+	if _, err := cfg.withDefaults(); err != nil {
+		return nil, err
+	}
+	if _, err := tenancy.Parse(cfg.Tenancy); err != nil {
+		return nil, err
+	}
+	return &hosted{h: h, cfg: cfg}, nil
+}
 
 // ErrNotStarted is jobs asked for what only started jobs have.
 var ErrNotStarted = errors.New("build: not started")
@@ -52,8 +65,17 @@ const retentionPoll = time.Minute
 // Start opened for it, closed with it.
 type hosted struct {
 	*server
+	h     service.Host
+	cfg   Config
 	queue raft.Cluster
 	also  []io.Closer
+}
+
+func (b *hosted) Built(project, environment, resource string) (string, error) {
+	if b.server == nil {
+		return "", ErrNotStarted
+	}
+	return b.server.Built(project, environment, resource)
 }
 
 func (b *hosted) WaitForLeader(ctx context.Context) error {
@@ -63,19 +85,16 @@ func (b *hosted) WaitForLeader(ctx context.Context) error {
 	return b.queue.WaitForLeader(ctx)
 }
 
-// Start runs jobs on an instance: its queue a raft group the instance opens, its
-// job records a replicated database on the peer, its projects in auth's table and
-// its runs on builders, both wherever discovery finds them.
+// Start runs jobs on their instance: their queue a raft group the instance opens,
+// their job records a replicated database on the peer, their projects in auth's
+// table and their runs on builders, both wherever discovery finds them.
 func (b *hosted) Descriptor() service.Descriptor { return descriptor.PLM }
 
-func (b *hosted) Start(ctx context.Context, h service.Host) error {
+func (b *hosted) Start(ctx context.Context) error {
 	if b.server != nil {
 		return errors.New("build: already started")
 	}
-	var cfg Config
-	if err := h.Config(&cfg); err != nil {
-		return err
-	}
+	h, cfg := b.h, b.cfg
 	groups, ok := service.Get[raft.Groups](h)
 	if !ok {
 		return ErrNoConsensus

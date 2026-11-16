@@ -27,8 +27,10 @@ type Instance struct {
 	cfg  Config
 	opts options
 
-	// ships is every service the node was handed; services those it runs.
-	ships handed
+	// ships is what every service the node is shipped says of itself; shipped makes
+	// those it runs, as it starts them.
+	ships   handed
+	shipped service.Shipped
 
 	// peer is what this instance is made from; host and pubsub are its, dbs the
 	// replicated databases opened over it.
@@ -36,9 +38,8 @@ type Instance struct {
 
 	dbs *databases
 
-	// services is what this instance runs; running is every service running here,
-	// and what the node gives them, for the others to Get.
-	services  []named
+	// running is every service running here, and what the node gives them, for the
+	// others to Get.
 	runningMu sync.Mutex
 	running   []service.Running
 
@@ -62,8 +63,8 @@ type Instance struct {
 }
 
 // New makes a node of p that runs, of the services its composer ships, those cfg
-// names, in the order shipped: it makes those and no other. It binds nothing and
-// starts nothing.
+// names, in the order shipped. It makes no service, binds nothing and starts
+// nothing: Start makes each it runs on its host, and starts it.
 func New(p peer.Node, cfg Config, shipped service.Shipped, opts ...Option) (*Instance, error) {
 	installTracerProvider()
 
@@ -88,18 +89,9 @@ func New(p peer.Node, cfg Config, shipped service.Shipped, opts ...Option) (*Ins
 	if p == nil {
 		return nil, ErrNoPeer
 	}
-	n := &Instance{cfg: cfg, opts: o, Node: p, ships: ships, dbs: newDatabaseSet(p, o.opener)}
+	n := &Instance{cfg: cfg, opts: o, Node: p, ships: ships, shipped: shipped, dbs: newDatabaseSet(p, o.opener)}
 	// IN THE ORDER HANDED, which is the order they start in, not the file's.
-	for _, d := range ships {
-		if !cfg.runs(d.Name) {
-			continue
-		}
-		s := shipped.New(d.Name)
-		if s == nil || s.Descriptor().Name != d.Name {
-			return nil, fmt.Errorf("node: %q is described but not made", d.Name)
-		}
-		n.services = append(n.services, named{name: d.Name, service: s})
-	}
+
 	// The databases every service on this node shares, and the consensus groups
 	// each opens for itself.
 	n.provide("", n.dbs)

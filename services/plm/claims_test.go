@@ -19,7 +19,9 @@ func TestTheClaimRouteSeamSaysWhatIsMalformed(t *testing.T) {
 	// A cm node, finding the keyring it seals under by discovery, and a caller on it.
 	mn := peertest.Net(t)
 	kr := servicetest.New(t, mn)
-	kr.Start(t, keyring.Descriptor.Name, keyring.New())
+	k, err := keyring.New(kr.For(t, keyring.Descriptor.Name))
+	require.NoError(t, err)
+	kr.Start(t, keyring.Descriptor.Name, k)
 	in := servicetest.New(t, mn, kr)
 	h := in.Host()
 	db, err := kvdbmock.New().New(nil, cm.Name, 0)

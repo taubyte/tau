@@ -34,8 +34,9 @@ func newNode(t *testing.T, mn *peer.Mocknet, cm ...*cmmock.CM) *node {
 	n := &node{Node: p}
 	n.Served = service.NewServed(p.Host(), &n.finding, rpc.Retry{For: 50 * time.Millisecond})
 	for _, c := range cm {
-		require.NoError(t, c.Start(t.Context(), n))
-		t.Cleanup(func() { c.Close() })
+		on := c.On(n)
+		require.NoError(t, on.Start(t.Context()))
+		t.Cleanup(func() { on.Close() })
 	}
 	return n
 }

@@ -1,6 +1,8 @@
 package main
 
 import (
+	"fmt"
+
 	"github.com/taubyte/tau/core/service"
 	"github.com/taubyte/tau/services/auth"
 	"github.com/taubyte/tau/services/builder"
@@ -56,42 +58,50 @@ func (shipped) Descriptors() []service.Descriptor {
 	}
 }
 
-func (shipped) New(name string) service.Service {
+func (shipped) New(name string, h service.Host) (service.Service, error) {
 	switch name {
 	case service.Keyring:
-		return keyring.New()
+		return keyring.New(h)
 	case service.CM:
-		return cm.New()
+		return made(cm.New(h))
 	case service.Manifests:
-		return manifests.New()
+		return made(manifests.New(h))
 	case service.Placement:
-		return placement.New()
+		return placement.New(h)
 	case service.Vault:
-		return vault.New()
+		return vault.New(h)
 	case service.Auth:
-		return auth.New()
+		return made(auth.New(h))
 	case service.Primitives:
-		return primitives.New()
+		return made(primitives.New(h))
 	case service.Database:
-		return database.New()
+		return made(database.New(h))
 	case service.Storage:
-		return storage.New()
+		return made(storage.New(h))
 	case service.Builder:
-		return builder.New()
+		return builder.New(h)
 	case service.Worker:
-		return worker.New()
+		return made(worker.New(h))
 	case service.Gateway:
-		return gateway.New()
+		return made(gateway.New(h))
 	case service.Proxy:
-		return proxy.New()
+		return made(proxy.New(h))
 	case service.DNS:
-		return dns.New()
+		return made(dns.New(h))
 	case service.PLM:
-		return plm.New()
+		return plm.New(h)
 	case service.Forge:
-		return forge.New()
+		return forge.New(h)
 	}
-	return nil
+	return nil, fmt.Errorf("%w: %q", service.ErrNotShipped, name)
+}
+
+// made is a service a package's New made, or its error with no service beside it.
+func made[S service.Service](s S, err error) (service.Service, error) {
+	if err != nil {
+		return nil, err
+	}
+	return s, nil
 }
 
 // running is the names a node of this binary runs when its file names none.

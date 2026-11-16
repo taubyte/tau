@@ -21,12 +21,6 @@ import (
 // Host is what an instance gives each service it runs; see core/service.
 type Host = service.Host
 
-// named is one service this instance runs, under the name the config gave it.
-type named struct {
-	name    string
-	service service.Service
-}
-
 // handed is what the services this node can run say of themselves, in the order it
 // starts them.
 type handed []service.Descriptor
@@ -91,15 +85,26 @@ func (s handed) cloudWide() []string {
 	return out
 }
 
-// startServices starts every service the config names, in its order. Each is closed
-// with the instance, a failed start included.
+// startServices makes every service the config names on its host and starts it, in
+// the order shipped, so what one reaches beside it when it is made has started.
+// Each is closed with the instance, a failed start included.
 func (n *Instance) startServices(ctx context.Context) error {
-	for _, s := range n.services {
-		n.addCloser(s.service)
-		if err := s.service.Start(ctx, &added{node: n, name: s.name}); err != nil {
-			return fmt.Errorf("node: %s: %w", s.name, err)
+	for _, d := range n.ships {
+		if !n.cfg.runs(d.Name) {
+			continue
 		}
-		n.provide(s.name, s.service)
+		s, err := n.shipped.New(d.Name, &added{node: n, name: d.Name})
+		if err != nil {
+			return fmt.Errorf("node: %s: %w", d.Name, err)
+		}
+		if s == nil || s.Descriptor().Name != d.Name {
+			return fmt.Errorf("node: %q is described but not made", d.Name)
+		}
+		n.addCloser(s)
+		if err := s.Start(ctx); err != nil {
+			return fmt.Errorf("node: %s: %w", d.Name, err)
+		}
+		n.provide(d.Name, s)
 	}
 	return nil
 }

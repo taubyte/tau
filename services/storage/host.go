@@ -2,7 +2,6 @@ package storage
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"io"
 
@@ -28,20 +27,14 @@ type closer func()
 
 func (c closer) Close() error { c(); return nil }
 
-// Start runs this service on an instance: its bytes in the peer's blockstore, its
-// node-local rows under the peer's datastore, its shards and catalog as replicated
-// databases on the peer, its members whoever discovery finds serving storage, R and K from cm.
 func (s *server) Descriptor() service.Descriptor { return Descriptor }
 
-func (s *server) Start(ctx context.Context, h service.Host) error {
-	var cfg Config
-	if err := h.Config(&cfg); err != nil {
-		return err
-	}
-	p := h.Peer()
-	if p == nil {
-		return errors.New("storage: no peer")
-	}
+// Start runs this service on its node: its bytes in the peer's blockstore, its
+// node-local rows under the peer's datastore, its shards and catalog as replicated
+// databases on the peer, its members whoever discovery finds serving storage, R and
+// K from cm.
+func (s *server) Start(ctx context.Context) error {
+	h, cfg, p := s.h, s.section, s.h.Peer()
 
 	logger := logging.Logger("tau.storage")
 

@@ -35,7 +35,7 @@ func TestEveryBackingOpensItsDatabaseByName(t *testing.T) {
 }
 
 func TestTheVolumeBackingIsOnePerNode(t *testing.T) {
-	none, err := (New()).disksOrNil()
+	none, err := (&Service{}).disksOrNil()
 	require.NoError(t, err)
 	require.Nil(t, none)
 

@@ -62,21 +62,22 @@ func TestStartRefusesWhatItCannotStartWith(t *testing.T) {
 	t.Cleanup(p.Close)
 	m := &machine{Node: p, Served: service.NewServed(p.Host(), nil, rpc.Retry{})}
 
-	require.ErrorIs(t, New().Start(t.Context(), m), ErrNoRoot)
+	require.ErrorIs(t, refusal(t, m), ErrNoRoot)
 	m.root = t.TempDir()
-	require.ErrorIs(t, New().Start(t.Context(), m), ErrNoConsensus)
+	require.ErrorIs(t, refusal(t, m), ErrNoConsensus)
 	m.config = func(any) error { return errBroken }
-	require.ErrorIs(t, New().Start(t.Context(), m), errBroken)
+	require.ErrorIs(t, refusal(t, m), errBroken)
 	m.config = nil
 	m.running = []service.Running{{Service: groupsOn{p}}}
-	require.Error(t, New(WithMaxVersions(1)).Start(t.Context(), m))
+	require.Error(t, refusal(t, m, WithMaxVersions(1)))
 
 	m.config = func(into any) error {
 		*into.(*Config) = Config{Key: "configured"}
 		return nil
 	}
-	s := New()
-	require.NoError(t, s.Start(t.Context(), m))
+	s, err := New(m)
+	require.NoError(t, err)
+	require.NoError(t, s.Start(t.Context()))
 	t.Cleanup(func() { s.Close() })
 	require.Error(t, s.(*server).serve(t.Context()), "a keyring starts once")
 	require.NoError(t, s.Close())
@@ -212,4 +213,15 @@ func TestAwaitGivesUpWithItsCaller(t *testing.T) {
 	// Work asked for after Close never starts: Wait would hold for it otherwise.
 	srv.background(func() { t.Error("ran after close") })
 	srv.wg.Wait()
+}
+
+// refusal is why the keyring does not run on h: what New or Start refuses, or nil.
+func refusal(t *testing.T, h service.Host, opts ...Option) error {
+	t.Helper()
+	s, err := New(h, opts...)
+	if err != nil {
+		return err
+	}
+	t.Cleanup(func() { s.Close() })
+	return s.Start(t.Context())
 }

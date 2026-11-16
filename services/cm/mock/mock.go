@@ -15,14 +15,13 @@ import (
 
 // CM answers the region's settings.
 type CM struct {
-	mu       sync.Mutex
-	region   settings.Region
-	failing  error
-	listener *rpc.Server
+	mu      sync.Mutex
+	region  settings.Region
+	failing error
 }
 
 var (
-	_ service.Service = (*CM)(nil)
+	_ service.Service = (*Node)(nil)
 	_ settings.Source = (*CM)(nil)
 )
 
@@ -53,26 +52,37 @@ func (c *CM) Settings(context.Context) (settings.Region, error) {
 	return c.region, nil
 }
 
-// Start answers on cm's protocol, for readers on other nodes.
-func (c *CM) Descriptor() service.Descriptor {
-	return service.Descriptor{Name: service.CM, Protocol: settings.Protocol}
+// Node is the settings c answers as a service of one node: once started, they
+// answer on cm's protocol, for readers on other nodes.
+type Node struct {
+	*CM
+	h        service.Host
+	listener *rpc.Server
 }
 
-func (c *CM) Start(ctx context.Context, h service.Host) error {
+// On is c made on the node h is, in cm's place.
+func (c *CM) On(h service.Host) *Node { return &Node{CM: c, h: h} }
+
+// Descriptor is the mock's, in cm's place: its settings and nothing else.
+var Descriptor = service.Descriptor{Name: service.CM, Protocol: settings.Protocol}
+
+func (n *Node) Descriptor() service.Descriptor { return Descriptor }
+
+func (n *Node) Start(ctx context.Context) error {
 	mux := http.NewServeMux()
-	settings.Serve(mux, c)
-	listener, err := rpc.Listen(ctx, h.Peer().Host(), settings.Protocol, mux)
+	settings.Serve(mux, n.CM)
+	listener, err := rpc.Listen(ctx, n.h.Peer().Host(), settings.Protocol, mux)
 	if err != nil {
 		return err
 	}
-	c.listener = listener
-	h.Serve(settings.Protocol, c)
+	n.listener = listener
+	n.h.Serve(settings.Protocol, n)
 	return nil
 }
 
-func (c *CM) Close() error {
-	if c.listener != nil {
-		return c.listener.Close()
+func (n *Node) Close() error {
+	if n.listener != nil {
+		return n.listener.Close()
 	}
 	return nil
 }

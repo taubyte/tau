@@ -179,7 +179,8 @@ func TestTheVaultRefusesWhatItCannotUse(t *testing.T) {
 	require.NoError(t, err)
 	assert.False(t, protocolcache.WasBound(got.Header(), nil))
 
-	require.Error(t, New(withBeat(0)).Start(ctx, nil), "a session that never beats")
+	_, err = New(servicetest.As(c.nodes[0], Descriptor.Name), withBeat(0))
+	require.Error(t, err, "a session that never beats")
 	require.NoError(t, c.vaults[0].Close())
 	require.NoError(t, c.vaults[0].Close(), "closing twice is nothing")
 	_, err = h.Set(ctx, connect.NewRequest(&vaultv1.SetRequest{Ref: &vaultv1.Ref{Project: "p", Environment: "e", Name: "n"}}))

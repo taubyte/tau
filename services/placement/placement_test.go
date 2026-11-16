@@ -259,7 +259,7 @@ func TestAServiceGoneLongEnoughIsForgotten(t *testing.T) {
 }
 
 func TestASweepIsEveryPositiveTime(t *testing.T) {
-	err := New(withSweep(0)).Start(t.Context(), servicetest.As(servicetest.New(t, peertest.Net(t)), Descriptor.Name))
+	_, err := New(servicetest.As(servicetest.New(t, peertest.Net(t)), Descriptor.Name), withSweep(0))
 	require.ErrorContains(t, err, "positive")
 }
 

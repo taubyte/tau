@@ -797,7 +797,7 @@ type workloadsOf struct {
 func (w workloadsOf) Workloads() (Workloads, bool) { return w, true }
 func (workloadsOf) Descriptor() service.Descriptor { return service.Descriptor{} }
 
-func (workloadsOf) Start(context.Context, service.Host) error  { return nil }
+func (workloadsOf) Start(context.Context) error                { return nil }
 func (workloadsOf) Close() error                               { return nil }
 func (w workloadsOf) Schedules(ctx context.Context) []Schedule { return w.of(ctx) }
 func (w workloadsOf) Fire(ctx context.Context, at Target, req *invoke.Request) (*invoke.Response, error) {

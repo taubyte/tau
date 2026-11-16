@@ -79,13 +79,16 @@ func newCloud(t *testing.T, n int, region settings.Region, opts ...Option) *clou
 	c := &cloud{t: t, mn: peertest.Net(t), shop: shop(t)}
 	for i := range n {
 		in := servicetest.New(t, c.mn, c.nodes...)
-		in.Start(t, service.CM, cmmock.New(region))
+		in.Start(t, service.CM, cmmock.New(region).On(in.For(t, service.CM)))
 		if i == 0 {
-			c.reg = manifests.New()
+			reg, err := manifests.New(in.For(t, manifests.Descriptor.Name))
+			require.NoError(t, err)
+			c.reg = reg
 			in.Start(t, manifests.Descriptor.Name, c.reg)
 			c.publish(c.shop.id, c.shop.compiled(t))
 		}
-		p := New(append([]Option{withSweep(50 * time.Millisecond)}, opts...)...)
+		p, err := New(in.For(t, Descriptor.Name), append([]Option{withSweep(50 * time.Millisecond)}, opts...)...)
+		require.NoError(t, err)
 		in.Start(t, Descriptor.Name, p)
 		c.nodes = append(c.nodes, in)
 		c.places = append(c.places, p.(*server))

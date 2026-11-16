@@ -134,11 +134,30 @@ func withClock(c Clock) Option {
 	}
 }
 
-// New is the keyring, unstarted; Start builds it from its instance.
-func New(opts ...Option) service.Service { return &server{opts: opts} }
+// New makes the keyring on its node, refusing a node with no directory for its
+// shares or a key it cannot keep them under.
+func New(h service.Host, opts ...Option) (service.Service, error) {
+	var cfg Config
+	if err := h.Config(&cfg); err != nil {
+		return nil, err
+	}
+	if h.Root() == "" {
+		return nil, ErrNoRoot
+	}
+	o, err := resolve(opts)
+	if err != nil {
+		return nil, err
+	}
+	atRest, err := newAtRest(h.Peer().Host(), cfg.Key)
+	if err != nil {
+		return nil, err
+	}
+	return &server{instance: h, o: o, atRest: atRest}, nil
+}
 
 type server struct {
-	opts []Option
+	o      options
+	atRest *atRest
 
 	host     host.Host
 	instance service.Host
@@ -176,35 +195,20 @@ type server struct {
 	owned []io.Closer
 }
 
-// Start runs the keyring on an instance: its rings and stored keys in the raft
-// group its instance opens, its shares under the instance's directory, its roster
-// the nodes discovery finds serving it. On the boot its node finds a genesis.yaml,
-// it keeps the genesis key the file carries.
 func (srv *server) Descriptor() service.Descriptor { return Descriptor }
 
-func (srv *server) Start(ctx context.Context, h service.Host) error {
-	var cfg Config
-	if err := h.Config(&cfg); err != nil {
-		return err
-	}
-	if h.Root() == "" {
-		return ErrNoRoot
-	}
+// Start runs the keyring on its node: its rings and stored keys in the raft group
+// its node opens, its shares under the node's directory, its roster the nodes
+// discovery finds serving it. On the boot its node finds a genesis.yaml, it keeps
+// the genesis key the file carries.
+func (srv *server) Start(ctx context.Context) error {
+	h, o := srv.instance, srv.o
 	groups, ok := service.Get[raft.Groups](h)
 	if !ok {
 		return ErrNoConsensus
 	}
-	o, err := resolve(srv.opts)
-	if err != nil {
-		return err
-	}
-	self := h.Peer().Host()
-	atRest, err := newAtRest(self, cfg.Key)
-	if err != nil {
-		return err
-	}
-	logger.Info(atRest.posture())
-	local, err := openShares(filepath.Join(h.Root(), Descriptor.Name), atRest, o.clock)
+	logger.Info(srv.atRest.posture())
+	local, err := openShares(filepath.Join(h.Root(), Descriptor.Name), srv.atRest, o.clock)
 	if err != nil {
 		return err
 	}

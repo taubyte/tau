@@ -51,19 +51,23 @@ func hostWithConsensus(t *testing.T, mn *peer.Mocknet, section map[string]any) *
 	return h
 }
 
+// unbuiltProject is a project nothing was ever built for.
+const unbuiltProject = "0190f3a4-7c1e-7d2a-9b3c-000000000001"
+
 func TestTheBackendStartsFromItsInstance(t *testing.T) {
 	mn := peertest.Net(t)
 	h := hostWithConsensus(t, mn, nil)
-	b := New()
+	b, err := New(h)
+	require.NoError(t, err)
 	require.ErrorIs(t, b.WaitForLeader(t.Context()), ErrNotStarted)
-	require.NoError(t, b.Start(t.Context(), h))
+	require.NoError(t, b.Start(t.Context()))
 	t.Cleanup(func() { b.Close() })
 
 	require.NoError(t, b.WaitForLeader(t.Context()))
-	_, err := b.Built("shop", "prod", "QmNothing")
+	_, err = b.Built(unbuiltProject, "prod", "QmNothing")
 	require.Equal(t, connect.CodeNotFound, connect.CodeOf(err), "leading its queue, nothing built is NotFound")
 
-	require.ErrorContains(t, b.Start(t.Context(), h), "already started")
+	require.ErrorContains(t, b.Start(t.Context()), "already started")
 	require.NoError(t, b.Close())
 }
 
@@ -71,16 +75,20 @@ func TestTheBackendNeedsConsensusBesideIt(t *testing.T) {
 	mn := peertest.Net(t)
 	p := mn.Mock(t.Context())
 	t.Cleanup(p.Close)
-	b := New()
-	require.ErrorIs(t, b.Start(t.Context(), &testHost{Node: p, root: t.TempDir()}), ErrNoConsensus)
+	b, err := New(&testHost{Node: p, root: t.TempDir()})
+	require.NoError(t, err)
+	require.ErrorIs(t, b.Start(t.Context()), ErrNoConsensus)
 	require.NoError(t, b.Close(), "jobs that never started close")
 }
 
 func TestTheBackendRefusesASectionOfTheWrongShape(t *testing.T) {
 	mn := peertest.Net(t)
-	b := New()
-	require.Error(t, b.Start(t.Context(), hostWithConsensus(t, mn, map[string]any{"maxQueueDepth": "many"})))
-	require.NoError(t, b.Close())
+	_, err := New(hostWithConsensus(t, mn, map[string]any{"maxQueueDepth": "many"}))
+	require.Error(t, err)
+	_, err = New(hostWithConsensus(t, mn, map[string]any{"maxQueueDepth": -1}))
+	require.ErrorContains(t, err, "maxQueueDepth")
+	_, err = New(hostWithConsensus(t, mn, map[string]any{"tenancy": []any{"not a namespace"}}))
+	require.Error(t, err)
 }
 
 // groupsOn opens real groups on a test's peer, timed so a lone peer elects itself in

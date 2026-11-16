@@ -52,10 +52,11 @@ func mockNode(t testing.TB, mn *peer.Mocknet) *node {
 // whole for the cloud with none.
 func startRegister(t *testing.T, n *node) Service {
 	t.Helper()
-	s := New()
+	s, err := New(n)
+	require.NoError(t, err)
 	t.Cleanup(func() { s.Close() })
-	require.NoError(t, s.Start(t.Context(), n))
-	_, err := s.Local().Publish(t.Context(), Publication{
+	require.NoError(t, s.Start(t.Context()))
+	_, err = s.Local().Publish(t.Context(), Publication{
 		Project: "shop", Environment: "prod", Revision: 1, Compiled: []byte("whole"), Hosts: []string{"shop.example.com"},
 		Views: []View{
 			{Destination: "region-1", Compiled: []byte("region-1")},

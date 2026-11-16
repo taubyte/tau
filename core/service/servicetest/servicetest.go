@@ -43,6 +43,7 @@ type Instance struct {
 	mu      sync.Mutex
 	config  map[string]func(into any) error
 	running []service.Running
+	taken   *genesis.File
 }
 
 // New is an instance on mn, connected to every instance in others.
@@ -72,20 +73,32 @@ func (in *Instance) Configure(name string, section func(into any) error) {
 // Root is the instance's directory.
 func (in *Instance) Root() string { return in.root }
 
-// Start starts s on this instance as the service called name, and closes it when
-// the test ends. A genesis.yaml in the instance's directory is taken first, as a
-// node takes it: read, removed, and given to this service and every later one.
-func (in *Instance) Start(t testing.TB, name string, s service.Service) {
+// For is this instance as the service called name is made on it. A genesis.yaml in
+// the instance's directory is taken first, as a node takes it: read, removed once
+// the service starts, and given to this service and every later one.
+func (in *Instance) For(t testing.TB, name string) service.Host {
 	t.Helper()
 	taken, err := genesis.Take(in.root)
 	require.NoError(t, err)
 	if taken != nil {
 		in.mu.Lock()
 		in.running = append(in.running, service.Running{Service: taken})
+		in.taken = taken
 		in.mu.Unlock()
 	}
+	return As(in, name)
+}
+
+// Start starts s, made on what For answered for name, as the service called
+// name, and closes it when the test ends.
+func (in *Instance) Start(t testing.TB, name string, s service.Service) {
+	t.Helper()
 	t.Cleanup(func() { s.Close() })
-	require.NoError(t, s.Start(t.Context(), As(in, name)))
+	require.NoError(t, s.Start(t.Context()))
+	in.mu.Lock()
+	taken := in.taken
+	in.taken = nil
+	in.mu.Unlock()
 	if taken != nil {
 		require.NoError(t, taken.Remove())
 	}

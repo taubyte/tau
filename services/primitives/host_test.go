@@ -70,10 +70,11 @@ func (n *node) beside(name string, s any) {
 	n.running = append(n.running, service.Running{Name: name, Service: s})
 }
 
+// start starts s, made on n as name, beside what runs on n.
 func (n *node) start(t *testing.T, name string, s service.Service) {
 	t.Helper()
 	t.Cleanup(func() { s.Close() })
-	require.NoError(t, s.Start(t.Context(), on{node: n, name: name}))
+	require.NoError(t, s.Start(t.Context()))
 	n.beside(name, s)
 }
 
@@ -82,9 +83,10 @@ func TestPrimitivesRunsFromWhatItsInstanceGivesIt(t *testing.T) {
 	ctx := t.Context()
 	n := newNode(t, mn)
 	n.beside("", groupsOn{node: n.Node, root: n.root})
-	reg := manifests.New()
+	reg, err := manifests.New(on{node: n, name: manifests.Descriptor.Name})
+	require.NoError(t, err)
 	n.start(t, manifests.Descriptor.Name, reg)
-	_, err := reg.Local().Publish(ctx, manifests.Publication{Project: projectID, Environment: "prod", Revision: 1, Compiled: compiled()})
+	_, err = reg.Local().Publish(ctx, manifests.Publication{Project: projectID, Environment: "prod", Revision: 1, Compiled: compiled()})
 	require.NoError(t, err)
 	n.Serve(engine.Protocol, workloadsOf{
 		of: func(context.Context) []Schedule { return nil },
@@ -93,9 +95,12 @@ func TestPrimitivesRunsFromWhatItsInstanceGivesIt(t *testing.T) {
 		},
 	})
 
-	p := New()
+	p, err := New(on{node: n, name: Descriptor.Name})
+	require.NoError(t, err)
+	unstarted, err := New(on{node: n, name: Descriptor.Name})
+	require.NoError(t, err)
+	require.ErrorIs(t, unstarted.WaitForLeader(ctx), ErrForming, "a service never started has no group")
 	n.start(t, Descriptor.Name, p)
-	require.ErrorIs(t, New().WaitForLeader(ctx), ErrForming, "a service never started has no group")
 	require.NoError(t, p.WaitForLeader(ctx))
 
 	// ITS GROUP IS THE CONSENSUS SERVICE'S, timed as that service was told, and its
@@ -123,10 +128,10 @@ func TestPrimitivesRunsFromWhatItsInstanceGivesIt(t *testing.T) {
 func TestPrimitivesRefusesWhatItCannotStartWith(t *testing.T) {
 	mn := peertest.Net(t)
 	n := newNode(t, mn)
-	require.ErrorIs(t, New().Start(t.Context(), on{node: n, name: Descriptor.Name}), ErrNoConsensus)
+	require.ErrorIs(t, unrunnable(t, on{node: n, name: Descriptor.Name}), ErrNoConsensus)
 
 	n.sections[Descriptor.Name] = func(any) error { return errors.New("no such key") }
-	require.ErrorContains(t, New().Start(t.Context(), on{node: n, name: Descriptor.Name}), "no such key")
+	require.ErrorContains(t, unrunnable(t, on{node: n, name: Descriptor.Name}), "no such key")
 
 	// A DEAD LETTER BOUND THE OPERATOR SET is the one kept.
 	n.beside("", groupsOn{node: n.Node, root: n.root})
@@ -134,7 +139,8 @@ func TestPrimitivesRefusesWhatItCannotStartWith(t *testing.T) {
 		*into.(*Config) = Config{Sweep: time.Hour, DeadLetter: DeadLetterConfig{Age: time.Hour, Size: 10}}
 		return nil
 	}
-	p := New()
+	p, err := New(on{node: n, name: Descriptor.Name})
+	require.NoError(t, err)
 	n.start(t, Descriptor.Name, p)
 	s := p.(*server)
 	require.Equal(t, retention{age: time.Hour, size: 10}, s.dead)
@@ -173,4 +179,15 @@ var quickRaft = raft.Timing{
 		SnapshotThreshold:  1000,
 	},
 	BootstrapTimeout: 200 * time.Millisecond,
+}
+
+// unrunnable is why primitives does not run on h: what New or Start refuses, or nil.
+func unrunnable(t *testing.T, h service.Host) error {
+	t.Helper()
+	s, err := New(h)
+	if err != nil {
+		return err
+	}
+	t.Cleanup(func() { s.Close() })
+	return s.Start(t.Context())
 }

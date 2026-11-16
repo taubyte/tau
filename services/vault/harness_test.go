@@ -39,11 +39,13 @@ func newCloudWith(t *testing.T, n int, rings []keyring.Option, opts ...Option) *
 	c := &cloud{t: t, mn: peertest.Net(t)}
 	for range n {
 		in := servicetest.New(t, c.mn, c.nodes...)
-		in.Start(t, service.CM, cmmock.New(settings.Defaults()))
-		k := keyring.New(rings...)
+		in.Start(t, service.CM, cmmock.New(settings.Defaults()).On(in.For(t, service.CM)))
+		k, err := keyring.New(in.For(t, keyring.Descriptor.Name), rings...)
+		require.NoError(t, err)
 		in.Start(t, keyring.Descriptor.Name, k)
 		c.keyrings = append(c.keyrings, k)
-		v := New(opts...)
+		v, err := New(in.For(t, Descriptor.Name), opts...)
+		require.NoError(t, err)
 		in.Start(t, Descriptor.Name, v)
 		c.nodes = append(c.nodes, in)
 		c.vaults = append(c.vaults, v.(*server))

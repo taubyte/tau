@@ -25,17 +25,22 @@ type node struct {
 	finding finding
 }
 
-func newNode(t *testing.T, mn *peer.Mocknet, auth ...*authmock.Auth) *node {
+func newNode(t *testing.T, mn *peer.Mocknet) *node {
 	t.Helper()
 	p := mn.Mock(t.Context())
 	t.Cleanup(p.Close)
 	n := &node{Node: p}
 	n.Served = service.NewServed(p.Host(), &n.finding, rpc.Retry{For: 50 * time.Millisecond})
-	for _, a := range auth {
-		require.NoError(t, a.Start(t.Context(), n))
-		t.Cleanup(func() { a.Close() })
-	}
 	return n
+}
+
+// authOn is auth's mocked table, made and started on n.
+func authOn(t *testing.T, n *node) *authmock.Auth {
+	t.Helper()
+	a := authmock.New(n)
+	require.NoError(t, a.Start(t.Context()))
+	t.Cleanup(func() { a.Close() })
+	return a
 }
 
 func (n *node) Peer() peer.Node          { return n.Node }
@@ -62,8 +67,9 @@ const (
 // auth on the client's own node is reached over the route the node keeps to itself.
 func TestAuthOnTheSameNodeIsReached(t *testing.T) {
 	mn := peertest.Net(t)
-	auth := authmock.New()
-	c := projects.On(newNode(t, mn, auth))
+	n := newNode(t, mn)
+	auth := authOn(t, n)
+	c := projects.On(n)
 	t.Cleanup(func() { c.Close() })
 
 	rec, err := c.LinkProject(t.Context(), projects.Link{Project: shop, Config: config, Claimant: alice})
@@ -77,8 +83,8 @@ func TestAuthOnTheSameNodeIsReached(t *testing.T) {
 func remote(t *testing.T, mn *peer.Mocknet) *projects.Client {
 	t.Helper()
 	ctx := t.Context()
-	auth := authmock.New()
-	far := newNode(t, mn, auth)
+	far := newNode(t, mn)
+	authOn(t, far)
 
 	near := newNode(t, mn)
 	near.finding = finding{far.ID()}

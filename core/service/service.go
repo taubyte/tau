@@ -24,15 +24,18 @@ import (
 )
 
 // Service is one service an instance runs. Each service's own interface embeds it.
+// Its package's New(h Host) makes it on the host of the node it runs on: it reads
+// its section, refuses a config it cannot run with, and builds what starts nothing.
 type Service interface {
-	// Descriptor is what it says about itself before it starts.
+	// Descriptor is what it says about itself.
 	Descriptor() Descriptor
 
-	// Start brings the service up on h.
-	Start(ctx context.Context, h Host) error
+	// Start opens what takes part in the cloud, its stores, groups, listeners and
+	// loops, and serves.
+	Start(ctx context.Context) error
 
-	// Close stops it. The instance closes its services in the reverse of the
-	// order it started them.
+	// Close stops it, started or not. The instance closes its services in the
+	// reverse of the order it made them.
 	Close() error
 }
 
@@ -323,9 +326,13 @@ func On(p peer.Node, cloud string) *Lone {
 	return &Lone{node: p, cloud: cloud, Served: NewServed(p.Host(), nil, rpc.Retry{})}
 }
 
-// Start starts s under name, with no configuration and no directory of its own.
+// Host is the peer as a service made on it sees it: no configuration and no
+// directory of its own.
+func (l *Lone) Host() Host { return loneHost{l} }
+
+// Start starts s, made on l's Host, under name.
 func (l *Lone) Start(ctx context.Context, name string, s Service) error {
-	if err := s.Start(ctx, loneHost{l}); err != nil {
+	if err := s.Start(ctx); err != nil {
 		return err
 	}
 	l.mu.Lock()

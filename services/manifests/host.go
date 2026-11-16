@@ -15,11 +15,12 @@ import (
 // retentionPoll is how often manifests' database rereads the region's retention.
 const retentionPoll = time.Minute
 
-// Start runs manifests on an instance: its rows in a replicated database on the
-// peer, which follows the retention the region's settings give.
 func (s *server) Descriptor() service.Descriptor { return Descriptor }
 
-func (s *server) Start(ctx context.Context, h service.Host) error {
+// Start runs manifests on its node: its rows in a replicated database on the peer,
+// which follows the retention the region's settings give.
+func (s *server) Start(ctx context.Context) error {
+	h := s.h
 	region := settings.On(h)
 	s.region = region
 	// The watches hear every change the database commits, merged from another

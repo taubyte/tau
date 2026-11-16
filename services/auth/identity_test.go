@@ -32,9 +32,10 @@ func identityClient(t *testing.T, running ...any) authv1connect.IdentityServiceC
 	t.Helper()
 	mn := peertest.Net(t)
 	n := newNode(t, mn, append([]any{shared{}}, running...)...)
-	s := New()
+	s, err := New(n)
+	require.NoError(t, err)
 	t.Cleanup(func() { s.Close() })
-	require.NoError(t, s.Start(t.Context(), n))
+	require.NoError(t, s.Start(t.Context()))
 	client := reach(t, mn, newNode(t, mn), n)
 	return authv1connect.NewIdentityServiceClient(client.HTTP(), client.URL())
 }

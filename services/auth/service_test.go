@@ -19,9 +19,10 @@ import (
 func started(t *testing.T, running ...any) (*Service, *node) {
 	t.Helper()
 	n := newNode(t, peertest.Net(t), append([]any{shared{}}, running...)...)
-	s := New()
+	s, err := New(n)
+	require.NoError(t, err)
 	t.Cleanup(func() { s.Close() })
-	require.NoError(t, s.Start(t.Context(), n))
+	require.NoError(t, s.Start(t.Context()))
 	return s, n
 }
 
@@ -41,12 +42,13 @@ func reach(t *testing.T, mn interface {
 func TestAuthAnswersOverItsNodesProtocol(t *testing.T) {
 	mn := peertest.Net(t)
 	n := newNode(t, mn, shared{})
-	s := New()
+	s, err := New(n)
+	require.NoError(t, err)
 	t.Cleanup(func() { s.Close() })
-	require.NoError(t, s.Start(t.Context(), n))
+	require.NoError(t, s.Start(t.Context()))
 
 	client := reach(t, mn, newNode(t, mn), n)
-	_, err := authv1connect.NewIdentityServiceClient(client.HTTP(), client.URL()).
+	_, err = authv1connect.NewIdentityServiceClient(client.HTTP(), client.URL()).
 		Admit(t.Context(), connect.NewRequest(&authv1.Caller{Forge: "github.com"}))
 	assert.Equal(t, connect.CodeInvalidArgument, connect.CodeOf(err), "the answer came from the handler, not from a transport failure")
 }
@@ -54,7 +56,7 @@ func TestAuthAnswersOverItsNodesProtocol(t *testing.T) {
 func TestAuthServesOnceAndClosesOnce(t *testing.T) {
 	s, n := started(t)
 	assert.Error(t, s.serve(t.Context()), "a second listener")
-	assert.Error(t, New().Start(t.Context(), n), "a second auth on one node took its protocol")
+	assert.Error(t, refusal(t, n), "a second auth on one node took its protocol")
 
 	require.NoError(t, s.Close())
 	assert.NoError(t, s.Close())
@@ -62,7 +64,8 @@ func TestAuthServesOnceAndClosesOnce(t *testing.T) {
 }
 
 func TestAClosedAuthThatNeverStartedStaysClosed(t *testing.T) {
-	s := New()
+	s, err := New(newNode(t, peertest.Net(t), shared{}))
+	require.NoError(t, err)
 	assert.NoError(t, s.Close())
 	assert.NoError(t, s.Close())
 	assert.Error(t, s.serve(t.Context()))
@@ -70,10 +73,11 @@ func TestAClosedAuthThatNeverStartedStaysClosed(t *testing.T) {
 
 func TestASpentListenerIsNotQuietlyReplaced(t *testing.T) {
 	n := newNode(t, peertest.Net(t), shared{})
-	s := New()
+	s, err := New(n)
+	require.NoError(t, err)
 	t.Cleanup(func() { s.Close() })
 	ctx, cancel := context.WithCancel(t.Context())
-	require.NoError(t, s.Start(ctx, n))
+	require.NoError(t, s.Start(ctx))
 	cancel()
 	<-s.server.Done()
 

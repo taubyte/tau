@@ -26,6 +26,7 @@ import (
 
 	"github.com/libp2p/go-libp2p/core/host"
 
+	"github.com/taubyte/tau/core/service"
 	"github.com/taubyte/tau/p2p/rpc"
 	"github.com/taubyte/tau/pkg/database"
 	kvengine "github.com/taubyte/tau/pkg/database/engines/kv"
@@ -39,6 +40,8 @@ import (
 // Service is the engines this node holds, the declarations it reads them from,
 // and the host it answers on.
 type server struct {
+	h       service.Host
+	section Config
 	host    host.Host
 	engines *engines
 	declare *declarations
@@ -225,8 +228,14 @@ func withServerOptions(opts ...rpc.ServerOption) option {
 	}
 }
 
-// New is the database service, unstarted; Start builds it from its instance.
-func New() Service { return &server{} }
+// New makes the database service on its node.
+func New(h service.Host) (Service, error) {
+	var cfg Config
+	if err := h.Config(&cfg); err != nil {
+		return nil, err
+	}
+	return &server{h: h, section: cfg}, nil
+}
 
 // build is a service from options alone, as the tests compose one.
 func build(h host.Host, opts ...option) (*server, error) {
@@ -330,7 +339,9 @@ func (s *server) Close() error {
 		if server != nil {
 			s.closeErr = server.Close()
 		}
-		s.closeErr = errors.Join(s.closeErr, s.engines.closeAll())
+		if s.engines != nil {
+			s.closeErr = errors.Join(s.closeErr, s.engines.closeAll())
+		}
 		for _, c := range s.owned {
 			s.closeErr = errors.Join(s.closeErr, c.Close())
 		}

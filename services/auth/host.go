@@ -23,31 +23,47 @@ type hostConfig struct {
 	Forges []drivers.Forge `yaml:"forges,omitempty"`
 }
 
-// Start runs auth on its node: its accounts and orgs in its own musql database
-// under the node's root, the old project table in the database the node shares
-// under its name, beside the table its keys, an operator's secrets and the links'
-// credentials, sealed under keys the keyring holds, the forges the cloud
-// serves, and whoever the node says decides admission, when it says. On the boot
-// its node finds a genesis.yaml, it keeps the secrets the file carries for it. A
-// Start that fails releases what it opened.
-func (s *Service) Descriptor() service.Descriptor { return Descriptor }
-
-func (s *Service) Start(ctx context.Context, h service.Host) (err error) {
-	defer func() {
-		if err != nil {
-			s.Close()
-		}
-	}()
+// New makes auth on its node from its section, refusing an app for a forge the
+// cloud does not serve.
+func New(h service.Host) (*Service, error) {
 	var cfg hostConfig
 	if err := h.Config(&cfg); err != nil {
-		return err
+		return nil, err
 	}
 	if cfg.Auth.Issuer == "" {
 		cfg.Auth.Issuer = "tau:" + h.Cloud()
 	}
 	if err := cfg.Auth.defaults(); err != nil {
-		return err
+		return nil, err
 	}
+	registry, err := drivers.Registry(cfg.Forges)
+	if err != nil {
+		return nil, err
+	}
+	for _, f := range cfg.Auth.Forges {
+		if _, err := registry.Driver(f.Host); err != nil {
+			return nil, fmt.Errorf("auth: forge app for %s: %w", f.Host, err)
+		}
+	}
+	return &Service{h: h, cfg: cfg.Auth, forges: registry}, nil
+}
+
+// Start runs auth on its node: its accounts and orgs in its own musql database
+// under the node's root, the old project table in the database the node shares
+// under its name, beside the table its keys, an operator's secrets and the links'
+// credentials, sealed under keys the keyring holds, and whoever the node says
+// decides admission, when it says. On the boot its node finds a genesis.yaml, it
+// keeps the secrets the file carries for it. A Start that fails releases what it
+// opened.
+func (s *Service) Descriptor() service.Descriptor { return Descriptor }
+
+func (s *Service) Start(ctx context.Context) (err error) {
+	defer func() {
+		if err != nil {
+			s.Close()
+		}
+	}()
+	h := s.h
 	dbs, ok := service.Get[service.Databases](h)
 	if !ok {
 		return fmt.Errorf("auth: its node shares no databases")
@@ -61,20 +77,11 @@ func (s *Service) Start(ctx context.Context, h service.Host) (err error) {
 	if !ok {
 		return fmt.Errorf("auth: its node opens no raft groups")
 	}
-	registry, err := drivers.Registry(cfg.Forges)
-	if err != nil {
-		return err
-	}
-	for _, f := range cfg.Auth.Forges {
-		if _, err := registry.Driver(f.Host); err != nil {
-			return fmt.Errorf("auth: forge app for %s: %w", f.Host, err)
-		}
-	}
 	if s.secrets, err = secrets.New(secrets.OnHost(h), newSealed(db), Descriptor.Name, secrets.WithGenesisFallback()); err != nil {
 		return err
 	}
 
-	s.host, s.cfg, s.forges = h.Peer().Host(), cfg.Auth, registry
+	s.host = h.Peer().Host()
 	s.now, s.http = h.Now, oidc.Client(nil)
 	s.providers, s.hashing = map[string]*oidc.Provider{}, make(chan struct{}, 2)
 	s.projects = projects.New(projects.Over(db), s.now)

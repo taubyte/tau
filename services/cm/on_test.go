@@ -82,5 +82,5 @@ func TestTheResolverAProofIsLookedUpThroughIsConfig(t *testing.T) {
 	require.ErrorContains(t, err, "not a host:port")
 
 	refused := hosting{instance: zoned(t, mn, Config{Resolver: "no port"})}
-	require.ErrorContains(t, New().Start(t.Context(), refused), "not a host:port")
+	require.ErrorContains(t, refusal(t, refused), "not a host:port")
 }

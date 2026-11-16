@@ -47,17 +47,14 @@ type DeadLetterConfig struct {
 // retentionPoll is how often the record store rereads the cloud's retention.
 const retentionPoll = time.Minute
 
-// Start runs primitives on an instance: its group opened by the instance, its
-// records in a replicated database on the peer, its declarations read through the
-// manifests in the instance's region, its clock the instance's, its fires through the
-// workloads beside it, and each minute's window handed to the node placement advises.
 func (s *server) Descriptor() service.Descriptor { return Descriptor }
 
-func (s *server) Start(ctx context.Context, h service.Host) error {
-	var cfg Config
-	if err := h.Config(&cfg); err != nil {
-		return err
-	}
+// Start runs primitives on its node: its group opened by the node, its records in a
+// replicated database on the peer, its declarations read through the manifests in
+// the node's region, its clock the node's, its fires through the workloads beside
+// it, and each minute's window handed to the node placement advises.
+func (s *server) Start(ctx context.Context) error {
+	h, cfg := s.h, s.section
 	groups, ok := service.Get[raft.Groups](h)
 	if !ok {
 		return ErrNoConsensus

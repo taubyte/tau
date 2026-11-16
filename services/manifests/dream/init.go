@@ -14,8 +14,12 @@ import (
 // closed with the mesh, before its peer.
 func Start(m *mesh.Mesh) (peer.Node, error) {
 	return m.Add(func(node peer.Node) error {
-		svc := manifests.New()
+		lone := service.On(node, m.Name())
+		svc, err := manifests.New(lone.Host())
+		if err != nil {
+			return err
+		}
 		m.OnClose(svc)
-		return service.On(node, m.Name()).Start(m.Context(), manifests.Descriptor.Name, svc)
+		return lone.Start(m.Context(), manifests.Descriptor.Name, svc)
 	})
 }

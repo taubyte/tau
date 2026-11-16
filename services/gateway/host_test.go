@@ -91,8 +91,8 @@ type workerBeside struct {
 
 func (workerBeside) Descriptor() service.Descriptor { return service.Descriptor{} }
 
-func (workerBeside) Start(context.Context, service.Host) error { return nil }
-func (workerBeside) Close() error                              { return nil }
+func (workerBeside) Start(context.Context) error { return nil }
+func (workerBeside) Close() error                { return nil }
 
 type admitsBeside struct{}
 
@@ -123,9 +123,10 @@ func TestAGatewayStartsFromItsNodeAndTakesWhatIsBesideIt(t *testing.T) {
 		cfg.TLS = true
 		return nil
 	}
-	s := New()
+	s, err := New(n)
+	require.NoError(t, err)
 	t.Cleanup(func() { s.Close() })
-	require.NoError(t, s.Start(t.Context(), n))
+	require.NoError(t, s.Start(t.Context()))
 
 	require.Equal(t, "tau.example.io", s.cfg.CloudFqdn, "the node's zone")
 	require.Equal(t, int64(1<<10), s.cfg.MaxBody, "and its own section")
@@ -146,9 +147,10 @@ func TestAGatewayStartsFromItsNodeAndTakesWhatIsBesideIt(t *testing.T) {
 
 func TestAGatewayAloneTakesOnlyWhatItMust(t *testing.T) {
 	mn := peertest.Net(t)
-	s := New()
+	s, err := New(newNode(t, mn))
+	require.NoError(t, err)
 	t.Cleanup(func() { s.Close() })
-	require.NoError(t, s.Start(t.Context(), newNode(t, mn)))
+	require.NoError(t, s.Start(t.Context()))
 	require.IsType(t, nodeBuses{}, s.buses, "the bus is its node's own, beside nothing")
 	require.Nil(t, s.admits)
 	require.Nil(t, s.artifacts)
@@ -159,9 +161,12 @@ func TestAGatewayAloneTakesOnlyWhatItMust(t *testing.T) {
 func TestAGatewayRefusesWhatItCannotStartWith(t *testing.T) {
 	mn := peertest.Net(t)
 	start := func(n *node) error {
-		s := New()
+		s, err := New(n)
+		if err != nil {
+			return err
+		}
 		t.Cleanup(func() { s.Close() })
-		return s.Start(t.Context(), n)
+		return s.Start(t.Context())
 	}
 	unzoned := newNode(t, mn)
 	unzoned.cm = issuing
@@ -173,7 +178,9 @@ func TestAGatewayRefusesWhatItCannotStartWith(t *testing.T) {
 }
 
 func TestAGatewayNeverStartedClosesCleanly(t *testing.T) {
-	require.NoError(t, New().Close())
+	s, err := New(newNode(t, peertest.Net(t)))
+	require.NoError(t, err)
+	require.NoError(t, s.Close())
 }
 
-var _ io.Closer = New()
+var _ io.Closer = (*Service)(nil)

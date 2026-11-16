@@ -46,17 +46,14 @@ type hostConfig struct {
 	CloudFqdn string `yaml:"cloudfqdn,omitempty"`
 }
 
+func (s *Service) Descriptor() service.Descriptor { return Descriptor }
+
 // Start answers on the address its section names, from its node: placement's advice
 // for gateways and proxies, manifests' host index, the worker and its component tier
 // for what a project's zones say, the cloud's service names from p2p discovery, and
 // the DNS-01 values the node holds while it proves a certificate.
-func (s *Service) Descriptor() service.Descriptor { return Descriptor }
-
-func (s *Service) Start(ctx context.Context, h service.Host) error {
-	var cfg hostConfig
-	if err := h.Config(&cfg); err != nil {
-		return err
-	}
+func (s *Service) Start(ctx context.Context) error {
+	h, cfg := s.h, s.section
 	advice := placements.NewClient(h)
 	opts := []option{withPeers(discovered{h}), withAdvice(advice)}
 

@@ -106,11 +106,12 @@ func TestTheCloudsServicesReadLinksAndProveThem(t *testing.T) {
 // under starts, and reads none of them until they are kept.
 func TestAuthReadsNoGenesisSecretBeforeItIsKept(t *testing.T) {
 	n := newNode(t, peertest.Net(t), shared{}, &genesis.File{Key: "unused", Secrets: map[string]map[string]string{Descriptor.Name: {AdminSecret: "hash"}}})
-	s := New()
+	s, err := New(n)
+	require.NoError(t, err)
 	t.Cleanup(func() { s.Close() })
-	require.NoError(t, s.Start(t.Context(), n))
+	require.NoError(t, s.Start(t.Context()))
 	ctx, cancel := context.WithTimeout(t.Context(), 300*time.Millisecond)
 	defer cancel()
-	_, err := s.keys.Secret(ctx, AdminSecret)
+	_, err = s.keys.Secret(ctx, AdminSecret)
 	require.ErrorIs(t, err, context.DeadlineExceeded, "a secret genesis.yaml carries was read before it was kept")
 }

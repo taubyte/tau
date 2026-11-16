@@ -326,17 +326,21 @@ func unstarted(t *testing.T, mutate ...func(*Config)) *fx {
 // startRing starts the fixture's keyring.
 func (f *fx) startRing() {
 	f.t.Helper()
-	f.ring = keyring.New()
+	ring, err := keyring.New(f.n)
+	require.NoError(f.t, err)
+	f.ring = ring
 	f.t.Cleanup(func() { f.ring.Close() })
-	require.NoError(f.t, f.ring.Start(f.t.Context(), f.n))
+	require.NoError(f.t, f.ring.Start(f.t.Context()))
 }
 
 // startAuth starts auth on the fixture's node.
 func (f *fx) startAuth() {
 	f.t.Helper()
-	f.s = New()
+	s, err := New(f.n)
+	require.NoError(f.t, err)
+	f.s = s
 	f.t.Cleanup(func() { f.s.Close() })
-	require.NoError(f.t, f.s.Start(f.t.Context(), f.n))
+	require.NoError(f.t, f.s.Start(f.t.Context()))
 	f.cloud = cloudSecrets{f.s.secrets}
 }
 
@@ -371,9 +375,10 @@ func (f *fx) peer(mutate ...func(*Config)) *Service {
 	require.NoError(f.t, f.mn.LinkAll())
 	require.NoError(f.t, n.Host().Connect(f.t.Context(), libp2ppeer.AddrInfo{ID: f.n.ID(), Addrs: f.n.Host().Addrs()}))
 	*n.finds = append(*n.finds, f.n.ID())
-	s := New()
+	s, err := New(n)
+	require.NoError(f.t, err)
 	f.t.Cleanup(func() { s.Close() })
-	require.NoError(f.t, s.Start(f.t.Context(), n))
+	require.NoError(f.t, s.Start(f.t.Context()))
 	return s
 }
 

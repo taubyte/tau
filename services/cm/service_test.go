@@ -132,7 +132,9 @@ func (f *fleet) challenges(t *testing.T) *Challenges {
 func keyringOn(t *testing.T, mn *taupeer.Mocknet) *servicetest.Instance {
 	t.Helper()
 	ring := servicetest.New(t, mn)
-	ring.Start(t, keyring.Descriptor.Name, keyring.New())
+	k, err := keyring.New(ring.For(t, keyring.Descriptor.Name))
+	require.NoError(t, err)
+	ring.Start(t, keyring.Descriptor.Name, k)
 	nodes := secrets.OnHost(servicetest.As(ring, "test"))
 	t.Cleanup(func() { nodes.Close() })
 	require.Eventually(t, func() bool {

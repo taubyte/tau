@@ -50,7 +50,7 @@ type recording struct {
 	closer *closed
 }
 
-func (r *recording) service() service.Service {
+func (r *recording) service() as {
 	return as{name: addedName, Service: started{
 		start: func(_ context.Context, h Host) error {
 			r.host = h
@@ -65,7 +65,7 @@ func (r *recording) service() service.Service {
 func TestWhatANodeIsHandedIsChecked(t *testing.T) {
 	added := as{name: addedName, Service: started{}}
 	for name, tc := range map[string]struct {
-		services service.Made
+		services service.Shipped
 		runs     []string
 	}{
 		"no name":    {services: shipped(as{Service: started{}})},
@@ -89,31 +89,49 @@ func TestWhatANodeIsHandedIsChecked(t *testing.T) {
 // asking is a catalog that keeps the names it was asked to make, and makes none of
 // those in refuse.
 type asking struct {
-	service.Made
+	*has
 	refuse []string
 	asked  []string
 }
 
-func (a *asking) New(name string) service.Service {
+func (a *asking) New(name string, h service.Host) (service.Service, error) {
 	a.asked = append(a.asked, name)
 	if slices.Contains(a.refuse, name) {
-		return nil
+		return nil, nil
 	}
-	return a.Made.New(name)
+	return a.has.New(name, h)
 }
 
-// A NODE MAKES ONLY THE SERVICES ITS CONFIG NAMES, in the order shipped, whatever
-// it is shipped.
+// refuses is a service whose New refuses the host it is given.
+type refuses struct{}
+
+var errRefused = errors.New("refused")
+
+func (refuses) Descriptor() service.Descriptor    { return service.Descriptor{Name: addedName} }
+func (refuses) New(Host) (service.Service, error) { return nil, errRefused }
+
+// A NODE MAKES ONLY THE SERVICES ITS CONFIG NAMES, as it starts them, in the order
+// shipped, whatever it is shipped.
 func TestANodeMakesOnlyTheServicesItRuns(t *testing.T) {
 	mn := peertest.Net(t)
-	catalog := &asking{Made: shipped()}
-	n, err := New(mockPeer(t, mn), rooted(t, Config{Services: []string{service.Auth, service.Manifests}}), catalog)
+	catalog := &asking{has: shipped()}
+	n, err := New(mockPeer(t, mn), rooted(t, Config{Services: []string{service.Manifests, service.CM}}), catalog, withKVDB(&memFactory{}), mockRaft())
 	require.NoError(t, err)
 	t.Cleanup(func() { n.Close() })
-	require.Equal(t, []string{service.Manifests, service.Auth}, catalog.asked)
+	require.Empty(t, catalog.asked, "nothing is made before the node starts")
+	require.NoError(t, n.Start(t.Context()))
+	require.Equal(t, []string{service.CM, service.Manifests}, catalog.asked)
 
-	_, err = New(mockPeer(t, mn), rooted(t, Config{Services: []string{service.Manifests}}), &asking{Made: shipped(), refuse: []string{service.Manifests}})
-	require.ErrorContains(t, err, "described but not made")
+	refusing, err := New(mockPeer(t, mn), rooted(t, Config{Services: []string{service.Manifests}}), &asking{has: shipped(), refuse: []string{service.Manifests}}, withKVDB(&memFactory{}), mockRaft())
+	require.NoError(t, err)
+	t.Cleanup(func() { refusing.Close() })
+	require.ErrorContains(t, refusing.Start(t.Context()), "described but not made")
+
+	failing, err := New(mockPeer(t, mn), rooted(t, Config{Services: []string{addedName}}), shipped(refuses{}), withKVDB(&memFactory{}), mockRaft())
+	require.NoError(t, err)
+	t.Cleanup(func() { failing.Close() })
+	require.ErrorIs(t, failing.Start(t.Context()), errRefused, "a service its New refuses fails the node")
+
 	_, err = New(mockPeer(t, mn), rooted(t, Config{}), nil)
 	require.ErrorContains(t, err, "nothing shipped")
 }
@@ -124,7 +142,7 @@ func TestAServiceTheComposerServesFirstIsWhatTheNodeServes(t *testing.T) {
 	mocked := settings.Defaults()
 	mocked.Replication = 7
 	n, _, _ := makeNode(t, mn, Config{Services: []string{cm.Name}})
-	n.Serve(settings.Protocol, cmmock.New(mocked))
+	n.Serve(settings.Protocol, cmmock.New(mocked).On(n.HostOf(cm.Name)))
 	require.NoError(t, n.Start(ctx))
 
 	got, ok := service.Local[settings.Source](n.HostOf(cm.Name), settings.Protocol)
@@ -164,7 +182,7 @@ func TestAServiceIsGivenItsInstance(t *testing.T) {
 	mn := peertest.Net(t)
 	r := &recording{}
 	handed := ships(r.service())
-	n, h, _ := makeNodeOf(t, mn, Config{Services: []string{addedName}}, handed.all)
+	n, h, _ := makeNodeOf(t, mn, Config{Services: []string{addedName}}, handed)
 	require.NoError(t, n.Start(t.Context()))
 	host := r.host
 	require.NotNil(t, host)
@@ -328,19 +346,19 @@ func TestConfigForAServiceNotAddedIsRefused(t *testing.T) {
 	require.ErrorContains(t, err, `"mail"`)
 }
 
-// started is a service a test writes as functions.
+// started is a service a test writes as functions, started with the host it was
+// made on.
 type started struct {
 	start func(context.Context, Host) error
 	close func() error
+	h     Host
 }
 
-func (s started) Descriptor() service.Descriptor { return service.Descriptor{} }
-
-func (s started) Start(ctx context.Context, h Host) error {
+func (s started) Start(ctx context.Context) error {
 	if s.start == nil {
 		return nil
 	}
-	return s.start(ctx, h)
+	return s.start(ctx, s.h)
 }
 
 func (s started) Close() error {

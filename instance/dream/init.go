@@ -360,22 +360,22 @@ func (c closer) Close() error {
 // describes itself.
 type mockingCM struct {
 	service.Shipped
-	mock service.Service
+	mock *cmmock.CM
 }
 
 func (m mockingCM) Descriptors() []service.Descriptor {
 	out := m.Shipped.Descriptors()
 	for i, d := range out {
 		if d.Name == service.CM {
-			out[i] = m.mock.Descriptor()
+			out[i] = cmmock.Descriptor
 		}
 	}
 	return out
 }
 
-func (m mockingCM) New(name string) service.Service {
+func (m mockingCM) New(name string, h service.Host) (service.Service, error) {
 	if name == service.CM {
-		return m.mock
+		return m.mock.On(h), nil
 	}
-	return m.Shipped.New(name)
+	return m.Shipped.New(name, h)
 }

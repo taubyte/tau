@@ -1,12 +1,15 @@
 package main
 
 import (
+	"errors"
 	"testing"
 
 	"github.com/stretchr/testify/require"
 
 	"github.com/taubyte/tau/core/service"
+	"github.com/taubyte/tau/core/service/servicetest"
 	"github.com/taubyte/tau/instance/dream"
+	"github.com/taubyte/tau/p2p/peer/peertest"
 )
 
 // A dream runs the node taud runs: the same services, in the same order.
@@ -14,15 +17,23 @@ func TestADreamShipsWhatTaudShips(t *testing.T) {
 	require.Equal(t, shipped{}.Descriptors(), (dream.Shipped{}).Hand().Descriptors())
 }
 
-// Each service taud describes is the one it makes by that name, and nothing else is
-// made.
+// Each service taud describes is the one it makes by that name on a node's host, and
+// nothing else is made.
 func TestWhatTaudDescribesIsWhatItMakes(t *testing.T) {
+	in := servicetest.New(t, peertest.Net(t))
 	for _, d := range (shipped{}).Descriptors() {
-		made := shipped{}.New(d.Name)
-		require.NotNil(t, made, d.Name)
+		made, err := shipped{}.New(d.Name, in.For(t, d.Name))
+		require.NoError(t, err, d.Name)
+		t.Cleanup(func() { made.Close() })
 		require.Equal(t, d, made.Descriptor())
 	}
-	require.Nil(t, shipped{}.New("registry"))
+	_, err := shipped{}.New("registry", in.For(t, "registry"))
+	require.ErrorIs(t, err, service.ErrNotShipped)
+
+	refused := errors.New("no section here")
+	in.Configure(service.Auth, func(any) error { return refused })
+	_, err = shipped{}.New(service.Auth, in.For(t, service.Auth))
+	require.ErrorIs(t, err, refused, "a refusal is the service's, with no service beside it")
 }
 
 // Every service but plm and forge runs when a file names none: each listens where

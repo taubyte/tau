@@ -37,12 +37,10 @@ var Descriptor = service.Descriptor{Name: service.Forge, Protocol: Protocol, Pub
 // call.
 const maxConnections = 4
 
-// New is forge, unstarted. Start builds it from its instance.
-func New() service.Service { return &server{} }
-
-// server is forge as an instance runs it: its door, and what Start opened for it,
-// closed with it.
+// server is forge as an instance runs it: its door, and what New and Start opened
+// for it, closed with it.
 type server struct {
+	h      service.Host
 	door   *door
 	listen *rpc.Server
 	named  *cm.Named
@@ -57,46 +55,39 @@ func (c closer) Close() error { c(); return nil }
 
 func (s *server) Descriptor() service.Descriptor { return Descriptor }
 
-// Start builds forge from its instance: the git hosts from the cloud's forges, the
-// links from auth and plm's queue, both wherever discovery finds them, and its
-// certificate from cm. Nothing waits on them: a delivery that needs one that is
-// out of reach answers 503, and the git host redelivers.
-func (s *server) Start(ctx context.Context, h service.Host) error {
-	if s.door != nil {
-		return errors.New("forge: already started")
-	}
+// New makes forge on its node: the git hosts from the cloud's forges, the links from
+// auth and plm's queue, both wherever discovery finds them. Nothing waits on them:
+// a delivery that needs one out of reach answers 503, and the git host redelivers.
+func New(h service.Host) (service.Service, error) {
 	var cfg Config
 	if err := h.Config(&cfg); err != nil {
-		return err
+		return nil, err
 	}
 	cfg, err := cfg.withDefaults()
 	if err != nil {
-		return err
+		return nil, err
 	}
 	forges, err := drivers.Registry(cfg.Forges)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	pinned, err := drivers.HostKeys(cfg.Forges)
 	if err != nil {
-		return err
+		return nil, err
 	}
 
+	s := &server{h: h}
 	pool, err := clients.NewPool(h.Peer().Host(), clients.Discovered(h, descriptor.Protocol), descriptor.Protocol, maxConnections)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	s.also = append(s.also, closer(pool.Close))
 	queue, err := clients.Builds(pool)
 	if err != nil {
-		return errors.Join(err, s.Close())
+		return nil, errors.Join(err, s.Close())
 	}
 	links := authService.LinksOn(h)
 	s.also = append(s.also, links)
-	if s.named, err = cm.NamedOn(h); err != nil {
-		return errors.Join(err, s.Close())
-	}
-	s.also = append(s.also, s.named)
 
 	hosts := registry{forges}
 	p := parts{
@@ -113,15 +104,27 @@ func (s *server) Start(ctx context.Context, h service.Host) error {
 	if len(forges.EventHosts()) > 0 {
 		p.streams = hosts
 	}
+	s.door = newDoor(cfg, p)
+	return s, nil
+}
 
+// Start takes its certificate from cm, listens, and follows the git hosts' feeds.
+func (s *server) Start(ctx context.Context) error {
+	if s.listen != nil {
+		return errors.New("forge: already started")
+	}
+	var err error
+	if s.named, err = cm.NamedOn(s.h); err != nil {
+		return err
+	}
+	s.also = append(s.also, s.named)
 	mux := http.NewServeMux()
 	mux.Handle(forgev1connect.NewForgeServiceHandler(forgev1connect.UnimplementedForgeServiceHandler{}, codec.Option()))
-	if s.listen, err = rpc.Listen(ctx, h.Peer().Host(), Protocol, mux); err != nil {
-		return errors.Join(err, s.Close())
+	if s.listen, err = rpc.Listen(ctx, s.h.Peer().Host(), Protocol, mux); err != nil {
+		return err
 	}
-	s.door = newDoor(cfg, p)
 	s.door.follow(context.WithoutCancel(ctx))
-	h.Serve(Protocol, s)
+	s.h.Serve(Protocol, s)
 	return nil
 }
 
@@ -141,14 +144,8 @@ func (s *server) Close() error {
 	return errors.Join(errs...)
 }
 
-// Public is forge's routes, which the node's HTTP serves at forge.tau.<cloud>; nil
-// before Start.
-func (s *server) Public() http.Handler {
-	if s.door == nil {
-		return nil
-	}
-	return s.door.router
-}
+// Public is forge's routes, which the node's HTTP serves at forge.tau.<cloud>.
+func (s *server) Public() http.Handler { return s.door.router }
 
 // Certificate is what a handshake for forge.tau.<cloud> is answered with.
 func (s *server) Certificate(hello *tls.ClientHelloInfo) (*tls.Certificate, error) {

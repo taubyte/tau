@@ -64,12 +64,26 @@ type Service interface {
 	Store
 }
 
-// New is the storage service, unstarted. Start builds it from its instance.
-func New() Service { return &server{} }
+// New makes the storage service on its node.
+func New(h service.Host) (Service, error) {
+	var cfg Config
+	if err := h.Config(&cfg); err != nil {
+		return nil, err
+	}
+	if h.Peer() == nil {
+		return nil, errors.New("storage: no peer")
+	}
+	if _, err := cfg.withDefaults(); err != nil {
+		return nil, err
+	}
+	return &server{h: h, section: cfg}, nil
+}
 
 // server is this node's part of the store: the index shards placement gives it, the
 // blocks it holds, and the RPC that writes and reads both.
 type server struct {
+	h       service.Host
+	section Config
 	host    host.Host
 	self    string
 	cfg     Config

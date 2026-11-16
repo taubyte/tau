@@ -26,6 +26,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/taubyte/tau/core/service"
 	"github.com/taubyte/tau/pkg/certificate"
 	"github.com/taubyte/tau/pkg/invoke"
 	"github.com/taubyte/tau/pkg/ratelimit"
@@ -203,8 +204,10 @@ func withWarn(f func(string, ...any)) option {
 
 // Service accepts connections for proxy resources.
 type Service struct {
-	cfg  Config
-	opts options
+	h       service.Host
+	section hostConfig
+	cfg     Config
+	opts    options
 
 	mu     sync.Mutex
 	served map[string]*bound
@@ -261,12 +264,19 @@ func (s *Service) Serving() []Socket {
 	return out
 }
 
-// New is the proxy, unstarted: Start builds it from its node.
-func New() *Service { return &Service{} }
+// New makes the proxy on its node from its section.
+func New(h service.Host) (*Service, error) {
+	var cfg hostConfig
+	if err := h.Config(&cfg); err != nil {
+		return nil, err
+	}
+	cfg.Config.CloudFqdn = cfg.CloudFqdn
+	return &Service{h: h, section: cfg}, nil
+}
 
 // build is a proxy over what it is given, serving nothing until asked.
 func build(cfg Config, opts ...option) (*Service, error) {
-	s := New()
+	s := &Service{}
 	if err := s.assemble(cfg, opts...); err != nil {
 		return nil, err
 	}

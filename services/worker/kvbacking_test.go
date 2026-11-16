@@ -29,17 +29,19 @@ type quietDatabase struct{}
 func (quietDatabase) Descriptor() service.Descriptor {
 	return service.Descriptor{Name: databaseService.Descriptor.Name}
 }
-func (quietDatabase) Start(context.Context, service.Host) error { return nil }
-func (quietDatabase) Close() error                              { return nil }
+func (quietDatabase) Start(context.Context) error { return nil }
+func (quietDatabase) Close() error                { return nil }
 
-// listeningDatabase is a database service serving its kv seam on this node.
+// listeningDatabase is a database service serving its kv seam on the node it was
+// made on.
 type listeningDatabase struct {
 	quietDatabase
+	h   service.Host
 	kvs *openedKVs
 }
 
-func (l listeningDatabase) Start(_ context.Context, h service.Host) error {
-	h.Serve(databaseService.Protocol, l)
+func (l listeningDatabase) Start(context.Context) error {
+	l.h.Serve(databaseService.Protocol, l)
 	return nil
 }
 func (l listeningDatabase) Local() wasmtier.KVs { return l.kvs }
@@ -69,7 +71,7 @@ func TestAKvOpensOnTheDatabaseServiceOnceItListens(t *testing.T) {
 	// Once one listens, a kv opens on it.
 	served := &openedKVs{}
 	listening := servicetest.New(t, peertest.Net(t))
-	listening.Start(t, databaseService.Descriptor.Name, listeningDatabase{kvs: served})
+	listening.Start(t, databaseService.Descriptor.Name, listeningDatabase{h: listening.For(t, databaseService.Descriptor.Name), kvs: served})
 	own = &openedKVs{}
 	_, err = (&Service{host: servicetest.As(listening, Name)}).kvBacking(own).OpenKV(ctx, grant)
 	require.NoError(t, err)

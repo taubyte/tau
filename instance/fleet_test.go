@@ -72,7 +72,7 @@ func fleet(t *testing.T, mn *peer.Mocknet, configs ...Config) ([]*Instance, []*h
 		cfg = loopbackDNS(cfg)
 
 		held[i] = ships()
-		n, err := New(peers[i], rootedIn(t, cfg, t.TempDir()), held[i].all, withKVDB(&memFactory{}), withRaft(raft.MockGroups{}))
+		n, err := New(peers[i], rootedIn(t, cfg, t.TempDir()), held[i], withKVDB(&memFactory{}), withRaft(raft.MockGroups{}))
 		require.NoError(t, err)
 		t.Cleanup(func() { n.Close() })
 

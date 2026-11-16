@@ -36,7 +36,7 @@ type storageNode struct {
 	started *server
 	finding finding
 	config  func(into any) error
-	cm      *cmmock.CM
+	cm      *cmmock.Node
 }
 
 // newStorageNode is a node running cm's mocked version: THE REGION'S SETTINGS ARE
@@ -44,8 +44,8 @@ type storageNode struct {
 func newStorageNode(t *testing.T, mn *peer.Mocknet) *storageNode {
 	t.Helper()
 	i := bareNode(t, mn)
-	i.cm = cmmock.New(settings.Defaults())
-	require.NoError(t, i.cm.Start(t.Context(), i))
+	i.cm = cmmock.New(settings.Defaults()).On(i)
+	require.NoError(t, i.cm.Start(t.Context()))
 	t.Cleanup(func() { i.cm.Close() })
 	return i
 }
@@ -91,9 +91,11 @@ func (f *finding) Find(protocol.ID) discovery.Resolver { return discovery.Static
 // serves.
 func (i *storageNode) start(t *testing.T) *server {
 	t.Helper()
-	s := New().(*server)
+	made, err := New(i)
+	require.NoError(t, err)
+	s := made.(*server)
 	t.Cleanup(func() { s.Close() })
-	require.NoError(t, s.Start(t.Context(), i))
+	require.NoError(t, s.Start(t.Context()))
 	require.Eventually(t, func() bool { return rpc.Serves(i.Host(), Protocol) }, 10*time.Second, 10*time.Millisecond,
 		"storage never served")
 	i.started = s
@@ -134,7 +136,7 @@ func TestStorageRefusesWhatItCannotStartWith(t *testing.T) {
 	mn := peertest.Net(t)
 	i := newStorageNode(t, mn)
 	i.config = func(any) error { return errors.New("no such key") }
-	err := New().Start(t.Context(), i)
+	err := refusal(t, i)
 	require.ErrorContains(t, err, "no such key")
 
 	i = newStorageNode(t, mn)
@@ -142,7 +144,7 @@ func TestStorageRefusesWhatItCannotStartWith(t *testing.T) {
 		into.(*Config).GraceGC = -time.Hour
 		return nil
 	}
-	err = New().Start(t.Context(), i)
+	err = refusal(t, i)
 	require.ErrorContains(t, err, "must be positive")
 }
 
@@ -330,14 +332,15 @@ func TestTheStoreOnTheSameNodeIsReached(t *testing.T) {
 func TestStorageServesOnceTheRegionsSettingsAreHeard(t *testing.T) {
 	mn := peertest.Net(t)
 	i := bareNode(t, mn)
-	s := New()
+	s, err := New(i)
+	require.NoError(t, err)
 	t.Cleanup(func() { s.Close() })
-	require.NoError(t, s.Start(t.Context(), i))
+	require.NoError(t, s.Start(t.Context()))
 	require.Never(t, func() bool { return rpc.Serves(i.Host(), Protocol) }, 500*time.Millisecond, 20*time.Millisecond,
 		"storage served before it heard the region's settings")
 
-	i.cm = cmmock.New(settings.Defaults())
-	require.NoError(t, i.cm.Start(t.Context(), i))
+	i.cm = cmmock.New(settings.Defaults()).On(i)
+	require.NoError(t, i.cm.Start(t.Context()))
 	t.Cleanup(func() { i.cm.Close() })
 	require.Eventually(t, func() bool { return rpc.Serves(i.Host(), Protocol) }, 10*time.Second, 20*time.Millisecond,
 		"storage never served once cm answered")
@@ -363,4 +366,15 @@ func TestTheStoreElsewhereIsReachedOverItsProtocol(t *testing.T) {
 	dialled, held := r.reach.At()
 	require.True(t, held)
 	require.Equal(t, at.ID(), dialled)
+}
+
+// refusal is why storage does not run on h: what New or Start refuses, or nil.
+func refusal(t *testing.T, h service.Host) error {
+	t.Helper()
+	s, err := New(h)
+	if err != nil {
+		return err
+	}
+	t.Cleanup(func() { s.Close() })
+	return s.Start(t.Context())
 }

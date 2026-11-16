@@ -54,12 +54,13 @@ type Service interface {
 	Local() *State
 }
 
-// New is manifests service, unstarted; Start builds it from its instance.
-func New() Service { return &server{} }
+// New makes manifests on its node; it reads no section.
+func New(h service.Host) (Service, error) { return &server{h: h}, nil }
 
 // server is manifests' state: the host it answers on and manifests it
 // answers from.
 type server struct {
+	h    service.Host
 	host host.Host
 	reg  *State
 

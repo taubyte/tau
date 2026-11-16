@@ -50,11 +50,20 @@ func withBeat(d time.Duration) Option {
 	}
 }
 
-// New is the vault, unstarted; Start builds it from its instance.
-func New(opts ...Option) service.Service { return &server{opts: opts} }
+// New makes the vault on its node.
+func New(h service.Host, opts ...Option) (service.Service, error) {
+	o := options{limits: protocolcache.DefaultLimits}
+	for _, apply := range opts {
+		if err := apply(&o); err != nil {
+			return nil, fmt.Errorf("vault: %w", err)
+		}
+	}
+	return &server{h: h, o: o}, nil
+}
 
 type server struct {
-	opts []Option
+	h service.Host
+	o options
 
 	region  *settings.Client
 	db      kvdb.Instance
@@ -71,17 +80,12 @@ type server struct {
 	closed    bool
 }
 
-// Start runs the vault on an instance: its secrets in a replicated database on the
-// peer, following the region's retention, their keys in the keyring.
 func (srv *server) Descriptor() service.Descriptor { return Descriptor }
 
-func (srv *server) Start(ctx context.Context, h service.Host) error {
-	o := options{limits: protocolcache.DefaultLimits}
-	for _, apply := range srv.opts {
-		if err := apply(&o); err != nil {
-			return fmt.Errorf("vault: %w", err)
-		}
-	}
+// Start runs the vault on its node: its secrets in a replicated database on the
+// peer, following the region's retention, their keys in the keyring.
+func (srv *server) Start(ctx context.Context) error {
+	h, o := srv.h, srv.o
 	srv.ctx, srv.cancel = context.WithCancel(context.Background())
 	srv.region = settings.On(h)
 	srv.watches = protocolcache.NewServer(o.limits, storeAnswers{})

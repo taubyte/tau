@@ -29,7 +29,7 @@ func TestANodeRunsWhatItWasToldTo(t *testing.T) {
 	n, _, _, nHas := makeNodeHas(t, mn, Config{Services: []string{service.Manifests}})
 
 	require.Contains(t, n.Services(), service.Manifests)
-	require.Nil(t, nHas.worker.Worker())
+	require.Nil(t, nHas.worker, "a worker it does not run is never made")
 	require.Nil(t, n.Handler(), "it runs no gateway")
 	require.Equal(t, []string{service.Manifests}, n.Services())
 }
@@ -40,7 +40,7 @@ func TestAnEmptyServiceListIsEveryService(t *testing.T) {
 
 	require.ElementsMatch(t, handed(shipped().Descriptors()).running(), n.Services(), "and every service tau ships but build")
 	require.Contains(t, n.Services(), service.Manifests)
-	require.Nil(t, nHas.worker.Worker(), "the worker and the gateway run once the node starts")
+	require.Nil(t, nHas.worker, "the worker and the gateway are made as the node starts")
 	require.Nil(t, n.Handler())
 	require.NoError(t, n.Start(t.Context()))
 	require.NotNil(t, nHas.worker.Worker())
@@ -172,7 +172,7 @@ func TestANodeWithNoRegisterSaysSo(t *testing.T) {
 func TestANodeThatFindsNoRegister(t *testing.T) {
 	mn := peertest.Net(t)
 	handed := ships()
-	n, err := New(mockPeer(t, mn), rooted(t, Config{Services: []string{service.Worker}}), handed.all)
+	n, err := New(mockPeer(t, mn), rooted(t, Config{Services: []string{service.Worker}}), handed)
 	require.NoError(t, err)
 	t.Cleanup(func() { n.Close() })
 	require.NoError(t, n.Start(t.Context()))

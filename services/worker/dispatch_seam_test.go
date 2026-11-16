@@ -67,7 +67,7 @@ func TestADispatcherWithNoWorkerDeliversNothing(t *testing.T) {
 func TestARefusedClaimEndsTheDrain(t *testing.T) {
 	for _, err := range []error{errors.New("disk full"), ErrNoPrimitives} {
 		seam := &refusingSeam{err: err}
-		d := &dispatcher{node: New()}
+		d := &dispatcher{node: &Service{}}
 		require.Zero(t, d.drain(t.Context(), engine.Consumer{Queue: invoke.Grant{Label: "jobs"}}, seam))
 		require.Equal(t, 1, seam.claims, err.Error())
 	}
@@ -75,7 +75,7 @@ func TestARefusedClaimEndsTheDrain(t *testing.T) {
 
 func TestARefusedSettlementIsNotRetried(t *testing.T) {
 	seam := &refusingSeam{err: errors.New("not the leader")}
-	d := &dispatcher{node: New()}
+	d := &dispatcher{node: &Service{}}
 	consumer := engine.Consumer{Queue: invoke.Grant{Label: "jobs", Settings: map[string]string{settingRetryEvery: "1s"}}}
 	item := primitivesService.Delivery{ID: "1"}
 
@@ -95,6 +95,6 @@ func TestAHandleThatNamesNoQueueHasNoDepth(t *testing.T) {
 }
 
 func TestAStepWithNoBackingCannotSendOn(t *testing.T) {
-	err := (&dispatcher{node: New()}).sendOn(t.Context(), invoke.Grant{Label: "next"}, "1", nil)
+	err := (&dispatcher{node: &Service{}}).sendOn(t.Context(), invoke.Grant{Label: "next"}, "1", nil)
 	require.ErrorIs(t, err, ErrNoPrimitives)
 }

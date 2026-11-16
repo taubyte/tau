@@ -1,6 +1,8 @@
 package dream
 
 import (
+	"fmt"
+
 	"github.com/taubyte/tau/core/service"
 	"github.com/taubyte/tau/services/auth"
 	"github.com/taubyte/tau/services/builder"
@@ -67,47 +69,60 @@ func (*Handed) Descriptors() []service.Descriptor {
 	}
 }
 
-func (h *Handed) New(name string) service.Service {
+func (h *Handed) New(name string, on service.Host) (service.Service, error) {
 	switch name {
 	case service.Keyring:
-		return keyring.New()
+		return keyring.New(on)
 	case service.CM:
-		return cm.New()
+		return made(cm.New(on))
 	case service.Manifests:
-		h.Manifests = manifests.New()
-		return h.Manifests
+		m, err := manifests.New(on)
+		h.Manifests = m
+		return made(m, err)
 	case service.Placement:
-		return placement.New()
+		return placement.New(on)
 	case service.Vault:
-		return vault.New()
+		return vault.New(on)
 	case service.Auth:
-		return auth.New()
+		return made(auth.New(on))
 	case service.Primitives:
-		h.Primitives = primitives.New()
-		return h.Primitives
+		p, err := primitives.New(on)
+		h.Primitives = p
+		return made(p, err)
 	case service.Database:
-		h.Database = database.New()
-		return h.Database
+		d, err := database.New(on)
+		h.Database = d
+		return made(d, err)
 	case service.Storage:
-		return storage.New()
+		return made(storage.New(on))
 	case service.Builder:
-		return builder.New()
+		return builder.New(on)
 	case service.Worker:
-		h.Worker = worker.New()
-		return h.Worker
+		w, err := worker.New(on)
+		h.Worker = w
+		return made(w, err)
 	case service.Gateway:
-		return gateway.New()
+		return made(gateway.New(on))
 	case service.Proxy:
-		return proxy.New()
+		return made(proxy.New(on))
 	case service.DNS:
-		h.DNS = dns.New()
-		return h.DNS
+		d, err := dns.New(on)
+		h.DNS = d
+		return made(d, err)
 	case service.PLM:
-		return plm.New()
+		return plm.New(on)
 	case service.Forge:
-		return forge.New()
+		return forge.New(on)
 	}
-	return nil
+	return nil, fmt.Errorf("%w: %q", service.ErrNotShipped, name)
+}
+
+// made is a service a package's New made, or its error with no service beside it.
+func made[S service.Service](s S, err error) (service.Service, error) {
+	if err != nil {
+		return nil, err
+	}
+	return s, nil
 }
 
 // Running is the names a node of shipping runs when its list names none.

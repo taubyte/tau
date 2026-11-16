@@ -102,7 +102,8 @@ func newCloudFrom(t *testing.T, n int, key string, opts ...keyring.Option) *clou
 		if key != "" {
 			require.NoError(t, genesis.File{Key: key}.Write(filepath.Join(in.Root(), genesis.Name)))
 		}
-		s := keyring.New(opts...)
+		s, err := keyring.New(in.For(t, keyring.Descriptor.Name), opts...)
+		require.NoError(t, err)
 		in.Start(t, keyring.Descriptor.Name, s)
 		c.keyed = append(c.keyed, in)
 		c.rings = append(c.rings, s)

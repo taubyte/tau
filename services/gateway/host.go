@@ -21,20 +21,16 @@ type hostConfig struct {
 	CloudFqdn string `yaml:"cloudfqdn,omitempty"`
 }
 
-// Start builds the gateway from its node: names resolved and projects read through
-// manifests' client, requests placed on workers on placement's advice, provided
-// certificates and package files read through the secrets and storage clients, and
-// what the node offers beside it: the bus a browser attaches to and who may attach,
-// and where a build's artifact is; generated names are ordered through its own cm
-// client.
 func (s *Service) Descriptor() service.Descriptor { return Descriptor }
 
-func (s *Service) Start(ctx context.Context, h service.Host) error {
-	var cfg hostConfig
-	if err := h.Config(&cfg); err != nil {
-		return err
-	}
-	cfg.Config.CloudFqdn = cfg.CloudFqdn
+// Start builds the gateway's parts from its node and serves: names resolved and
+// projects read through manifests' client, requests placed on workers on
+// placement's advice, provided certificates and package files read through the
+// secrets and storage clients, and what the node offers beside it: the bus a
+// browser attaches to and who may attach, and where a build's artifact is;
+// generated names are ordered through its own cm client.
+func (s *Service) Start(ctx context.Context) error {
+	h, cfg := s.h, s.section
 	workers, err := placement.On(h)
 	if err != nil {
 		return fmt.Errorf("gateway: a gateway places requests on placement's advice: %w", err)

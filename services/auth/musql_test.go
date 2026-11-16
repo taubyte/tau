@@ -44,9 +44,10 @@ func (wallClock) Now() time.Time { return time.Now() }
 func TestAuthServesItsOrgsAndTheirSyncOnItsProtocol(t *testing.T) {
 	mn := peertest.Net(t)
 	n := newNode(t, mn, shared{})
-	s := New()
+	s, err := New(n)
+	require.NoError(t, err)
 	t.Cleanup(func() { s.Close() })
-	require.NoError(t, s.Start(t.Context(), n))
+	require.NoError(t, s.Start(t.Context()))
 
 	other := mn.Mock(t.Context())
 	t.Cleanup(other.Close)

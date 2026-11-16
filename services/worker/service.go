@@ -107,8 +107,14 @@ type Service struct {
 
 var _ service.Service = (*Service)(nil)
 
-// New is the worker, unstarted: Start builds it from its node.
-func New() *Service { return &Service{} }
+// New makes the worker on its node from its section.
+func New(h service.Host) (*Service, error) {
+	var cfg hostConfig
+	if err := h.Config(&cfg); err != nil {
+		return nil, err
+	}
+	return &Service{host: h, cfg: cfg.Config, container: cfg.Container, root: h.Root(), cloud: h.Cloud()}, nil
+}
 
 // hostConfig is what the worker reads off its node: its own section and the
 // machine's container tier.
@@ -120,21 +126,15 @@ type hostConfig struct {
 // ErrNoDatabases is a node that shares no databases with what it runs.
 var ErrNoDatabases = errors.New("worker: its node shares no databases")
 
-// Start builds the worker's tiers from its section and starts serving: the databases
-// and consensus groups the node shares, its bus, and the
-// manifests, storage, secrets, primitives and database services reached through their
-// clients. Then it delivers what its deployments' queues and streams hold, and
-// checkpoints the volumes it mounts, until it closes.
 func (n *Service) Descriptor() service.Descriptor { return engine.Descriptor }
 
-func (n *Service) Start(ctx context.Context, h service.Host) error {
-	var cfg hostConfig
-	if err := h.Config(&cfg); err != nil {
-		return err
-	}
-	n.host, n.cfg, n.container = h, cfg.Config, cfg.Container
-	n.root, n.cloud = h.Root(), h.Cloud()
-
+// Start builds the worker's tiers from its section and starts serving: the databases
+// and consensus groups the node shares, its bus, and the manifests, storage,
+// secrets, primitives and database services reached through their clients. Then it
+// delivers what its deployments' queues and streams hold, and checkpoints the
+// volumes it mounts, until it closes.
+func (n *Service) Start(ctx context.Context) error {
+	h := n.host
 	dbs, ok := service.Get[service.Databases](h)
 	if !ok {
 		return ErrNoDatabases

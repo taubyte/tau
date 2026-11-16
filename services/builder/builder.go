@@ -29,39 +29,42 @@ type Assets interface {
 	Put(ctx context.Context, at storage.Address, name string, o storage.Object, content io.Reader) (storage.Version, error)
 }
 
-// New is the builder service, unstarted. Start builds it from its instance.
-func New() service.Service { return &server{} }
+// New makes the builder on its node, refusing a section it cannot build with.
+func New(h service.Host) (service.Service, error) {
+	var cfg Config
+	if err := h.Config(&cfg); err != nil {
+		return nil, err
+	}
+	runs, err := Open(h, cfg)
+	if err != nil {
+		return nil, err
+	}
+	return &server{h: h, Runs: runs}, nil
+}
 
 // server is the builder service: its runs, served on BuilderProtocol, and reached as
 // a run.Builder by a plm beside it on the same instance, which does not dial itself.
 type server struct {
 	*Runs
+	h      service.Host
 	listen *rpc.Server
 }
 
 var _ run.Builder = (*server)(nil)
 
-// Start runs the builder on an instance, and serves its runs on BuilderProtocol.
 func (s *server) Descriptor() service.Descriptor { return descriptor.Builder }
 
-func (s *server) Start(ctx context.Context, h service.Host) error {
-	if s.Runs != nil {
+// Start serves the builder's runs on BuilderProtocol.
+func (s *server) Start(ctx context.Context) error {
+	if s.listen != nil {
 		return errors.New("builder: already started")
 	}
-	var cfg Config
-	if err := h.Config(&cfg); err != nil {
-		return err
-	}
-	runs, err := Open(h, cfg)
+	listen, err := rpc.Listen(ctx, s.h.Peer().Host(), descriptor.BuilderProtocol, Handler(s.Runs))
 	if err != nil {
 		return err
 	}
-	listen, err := rpc.Listen(ctx, h.Peer().Host(), descriptor.BuilderProtocol, Handler(runs))
-	if err != nil {
-		return errors.Join(err, runs.Close())
-	}
-	s.Runs, s.listen = runs, listen
-	h.Serve(descriptor.BuilderProtocol, s)
+	s.listen = listen
+	s.h.Serve(descriptor.BuilderProtocol, s)
 	return nil
 }
 

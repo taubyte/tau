@@ -51,17 +51,14 @@ var logger = logging.Logger("tau.database")
 // retentionPoll is how often a database rereads the region's retention.
 const retentionPoll = time.Minute
 
-// Start runs the database service on an instance: each database a replicated store of
-// its own on the peer, each ledger a raft group the instance opens, what it
-// holds read off the peer's disk, its declarations through manifests in the
-// instance's region, and its fleet what the discovery beside it sees.
 func (s *server) Descriptor() service.Descriptor { return Descriptor }
 
-func (s *server) Start(ctx context.Context, h service.Host) error {
-	var cfg Config
-	if err := h.Config(&cfg); err != nil {
-		return err
-	}
+// Start runs the database service on its node: each database a replicated store of
+// its own on the peer, each ledger a raft group the node opens, what it holds read
+// off the peer's disk, its declarations through manifests in the node's region, and
+// its fleet what the discovery beside it sees.
+func (s *server) Start(ctx context.Context) error {
+	h, cfg := s.h, s.section
 	groups, ok := service.Get[raft.Groups](h)
 	if !ok {
 		return ErrNoConsensus

@@ -15,6 +15,7 @@ import (
 	"github.com/libp2p/go-libp2p/core/host"
 
 	"github.com/taubyte/tau/core/kvdb"
+	"github.com/taubyte/tau/core/service"
 	"github.com/taubyte/tau/p2p/rpc"
 	wasmtier "github.com/taubyte/tau/pkg/invoke/wasm"
 	"github.com/taubyte/tau/pkg/raft"
@@ -27,6 +28,8 @@ var logger = log.Logger("tau.v2.primitives")
 // Service is the consensus this node holds, the declarations it reads
 // primitives out of, and the host it answers on.
 type server struct {
+	h       service.Host
+	section Config
 	host    host.Host
 	declare *declarations
 
@@ -184,8 +187,14 @@ func withClock(now func() time.Time) option {
 	}
 }
 
-// New is the primitives service, unstarted; Start builds it from its instance.
-func New() Service { return &server{} }
+// New makes the primitives service on its node.
+func New(h service.Host) (Service, error) {
+	var cfg Config
+	if err := h.Config(&cfg); err != nil {
+		return nil, err
+	}
+	return &server{h: h, section: cfg}, nil
+}
 
 // build is a service from options alone, as the tests compose one.
 func build(h host.Host, opts ...option) (*server, error) {
@@ -576,7 +585,9 @@ func (s *server) Close() error {
 		s.cluster = nil
 		s.formMu.Unlock()
 
-		s.closeErr = errors.Join(s.closeErr, s.records.Close())
+		if s.records != nil {
+			s.closeErr = errors.Join(s.closeErr, s.records.Close())
+		}
 		if cluster != nil {
 			s.closeErr = errors.Join(s.closeErr, cluster.Close())
 		}

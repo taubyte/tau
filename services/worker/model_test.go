@@ -11,7 +11,7 @@ import (
 
 func TestTheInferenceBackingReadsTheWorkerLate(t *testing.T) {
 	mn := peertest.Net(t)
-	n := New()
+	n := &Service{}
 
 	// Built BEFORE anything wired a vault or a router.
 	backing, err := n.inference()

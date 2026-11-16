@@ -32,6 +32,7 @@ import (
 	"connectrpc.com/connect"
 	logging "github.com/ipfs/go-log/v2"
 
+	"github.com/taubyte/tau/core/service"
 	"github.com/taubyte/tau/pkg/invoke"
 	"github.com/taubyte/tau/pkg/ratelimit"
 	"github.com/taubyte/tau/pkg/specs"
@@ -41,6 +42,8 @@ import (
 
 // Service is a gateway.
 type Service struct {
+	h       service.Host
+	section hostConfig
 	cfg     Config
 	hosts   Hosts
 	workers Workers
@@ -101,13 +104,20 @@ type candKey struct {
 // maxCandidateProjects bounds cands; past it the table starts over.
 const maxCandidateProjects = 256
 
-// New is the gateway, unstarted: Start builds it from its node.
-func New() *Service { return &Service{} }
+// New makes the gateway on its node from its section.
+func New(h service.Host) (*Service, error) {
+	var cfg hostConfig
+	if err := h.Config(&cfg); err != nil {
+		return nil, err
+	}
+	cfg.Config.CloudFqdn = cfg.CloudFqdn
+	return &Service{h: h, section: cfg}, nil
+}
 
 // build is a gateway over what it is given. It binds nothing: Handler is what a
 // composer serves, and where it serves it is the composer's.
 func build(cfg Config, opts ...option) (*Service, error) {
-	s := New()
+	s := &Service{}
 	if err := s.assemble(cfg, opts...); err != nil {
 		return nil, err
 	}

@@ -47,9 +47,10 @@ func connected(t testing.TB, mn *taupeer.Mocknet, n int) (registers []*node, ser
 		}
 	}
 	for _, at := range registers {
-		s := New()
+		s, err := New(at)
+		require.NoError(t, err)
 		t.Cleanup(func() { s.Close() })
-		require.NoError(t, s.Start(t.Context(), at))
+		require.NoError(t, s.Start(t.Context()))
 		services = append(services, s)
 	}
 	return registers, services, reader

@@ -40,10 +40,28 @@ type hostConfig struct {
 	CM        Config `yaml:"cm,omitempty"`
 }
 
-// New is cm, unstarted. Start builds it from its instance.
-func New() Service { return &server{} }
+// New makes cm on its node, refusing a cloud that issues certificates and names no
+// zone to issue them for, or a resolver that is not one.
+func New(h service.Host) (Service, error) {
+	cfg, err := hostConfigOn(h)
+	if err != nil {
+		return nil, err
+	}
+	if cfg.CloudFqdn == "" && cfg.CM.Certificate.ACME.Enabled {
+		// A cloud that issues certificates issues them for its zone.
+		return nil, fmt.Errorf("%w, and this node names none (cloudfqdn)", ErrNoZone)
+	}
+	resolver, err := cfg.CM.resolver()
+	if err != nil {
+		return nil, err
+	}
+	return &server{h: h, cfg: cfg, resolver: resolver}, nil
+}
 
 type server struct {
+	h        service.Host
+	cfg      hostConfig
+	resolver Resolver
 	store    *Store
 	listener *rpc.Server
 	also     []io.Closer
@@ -56,29 +74,23 @@ type server struct {
 // or an ACME account key an operator brings.
 func (s *server) Descriptor() service.Descriptor { return Descriptor }
 
-func (s *server) Start(ctx context.Context, h service.Host) error {
-	cfg, err := hostConfigOn(h)
-	if err != nil {
-		return err
+func (s *server) Start(ctx context.Context) error {
+	if s.listener != nil {
+		return errors.New("cm: already started")
 	}
-	if cfg.CloudFqdn == "" && cfg.CM.Certificate.ACME.Enabled {
-		// A cloud that issues certificates issues them for its zone.
-		return fmt.Errorf("%w, and this node names none (cloudfqdn)", ErrNoZone)
-	}
-
 	mux := http.NewServeMux()
 	settings.Serve(mux, s)
-	if cfg.CloudFqdn != "" {
-		if err := s.keep(ctx, h, cfg, mux); err != nil {
+	if s.cfg.CloudFqdn != "" {
+		if err := s.keep(ctx, s.h, s.cfg, mux); err != nil {
 			return err
 		}
 	}
-	listener, err := rpc.Listen(ctx, h.Peer().Host(), Protocol, mux)
+	listener, err := rpc.Listen(ctx, s.h.Peer().Host(), Protocol, mux)
 	if err != nil {
 		return err
 	}
 	s.listener = listener
-	h.Serve(Protocol, s)
+	s.h.Serve(Protocol, s)
 	return nil
 }
 
@@ -128,11 +140,7 @@ func (s *server) keep(ctx context.Context, h service.Host, cfg hostConfig, mux *
 	whole := cfg.CM
 	whole.Certificate.Zone = cfg.CloudFqdn
 	whole.Certificate.Services = service.Zone(h.Cloud())
-	resolver, err := whole.resolver()
-	if err != nil {
-		return err
-	}
-	store, err := Open(h, db, whole, challenges, WithClock(h.Now), WithResolver(resolver), WithStoreLogger(storeLog.Warnf))
+	store, err := Open(h, db, whole, challenges, WithClock(h.Now), WithResolver(s.resolver), WithStoreLogger(storeLog.Warnf))
 	if err != nil {
 		return err
 	}

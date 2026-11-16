@@ -56,18 +56,22 @@ func lone(t *testing.T, mn *peer.Mocknet, section map[string]any) *node {
 	return n
 }
 
+// unbuiltProject is a project nothing was ever built for.
+const unbuiltProject = "0190f3a4-7c1e-7d2a-9b3c-000000000001"
+
 func TestBuildStartsFromItsInstance(t *testing.T) {
 	mn := peertest.Net(t)
-	s := New()
+	s, err := New(lone(t, mn, map[string]any{"cloudfqdn": "tau.example.io"}))
+	require.NoError(t, err)
 	require.Nil(t, s.(Service).Public(), "no routes before it starts")
-	_, err := s.(Service).Built("shop", "prod", "QmNothing")
+	_, err = s.(Service).Built(unbuiltProject, "prod", "QmNothing")
 	require.ErrorIs(t, err, jobs.ErrNotStarted)
 	require.ErrorIs(t, s.(Service).WaitForLeader(t.Context()), jobs.ErrNotStarted)
-	require.NoError(t, s.Start(t.Context(), lone(t, mn, map[string]any{"cloudfqdn": "tau.example.io"})))
+	require.NoError(t, s.Start(t.Context()))
 	t.Cleanup(func() { s.Close() })
 
 	require.NoError(t, s.(Service).WaitForLeader(t.Context()), "it leads its own queue")
-	_, err = s.(Service).Built("shop", "prod", "QmNothing")
+	_, err = s.(Service).Built(unbuiltProject, "prod", "QmNothing")
 	require.Equal(t, connect.CodeNotFound, connect.CodeOf(err), "and nothing is built")
 	_, err = s.(Service).Local().Enqueue(t.Context(), "github.com/acme/app", "refs/heads/main", strings.Repeat("c", 40))
 	require.Equal(t, connect.CodeUnavailable, connect.CodeOf(err), "asked in-process, with no register to say whose the repository is")
@@ -79,7 +83,7 @@ func TestBuildStartsFromItsInstance(t *testing.T) {
 	res.Body.Close()
 	require.Equal(t, http.StatusUnauthorized, res.StatusCode, "its routes, which its node's HTTP serves, ask who is calling")
 
-	require.ErrorContains(t, s.Start(t.Context(), lone(t, mn, nil)), "already started")
+	require.ErrorContains(t, s.Start(t.Context()), "already started")
 	require.NoError(t, s.Close())
 }
 
@@ -92,8 +96,11 @@ func TestBuildRefusesWhatItCannotServeWith(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			mn := peertest.Net(t)
-			s := New()
-			require.Error(t, s.Start(t.Context(), lone(t, mn, section)))
+			s, err := New(lone(t, mn, section))
+			if err != nil {
+				return
+			}
+			require.Error(t, s.Start(t.Context()), "refused by neither New nor Start")
 			require.NoError(t, s.Close(), "what it opened before refusing closes")
 		})
 	}

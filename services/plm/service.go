@@ -51,6 +51,8 @@ type config struct {
 // with them.
 type server struct {
 	*ingress.Service
+	h       service.Host
+	cfg     config
 	control jobs.Service
 	also    []io.Closer
 
@@ -72,16 +74,12 @@ func (c closer) Close() error { c(); return nil }
 // artifacts in storage, domain claims and its certificate from cm.
 func (f *server) Descriptor() service.Descriptor { return descriptor.PLM }
 
-func (f *server) Start(ctx context.Context, h service.Host) error {
-	if f.control != nil {
+func (f *server) Start(ctx context.Context) error {
+	if f.Service != nil {
 		return errors.New("build: already started")
 	}
-	var cfg config
-	if err := h.Config(&cfg); err != nil {
-		return err
-	}
-	f.control = jobs.New()
-	if err := f.control.Start(ctx, h); err != nil {
+	h, cfg := f.h, f.cfg
+	if err := f.control.Start(ctx); err != nil {
 		return err
 	}
 	options, err := f.wire(ctx, h, cfg)
@@ -160,10 +158,7 @@ func (f *server) wire(ctx context.Context, h service.Host, cfg config) ([]ingres
 
 // Close stops the control, then what Start opened for them.
 func (f *server) Close() error {
-	var errs []error
-	if f.control != nil {
-		errs = append(errs, f.control.Close())
-	}
+	errs := []error{f.control.Close()}
 	for i := len(f.also) - 1; i >= 0; i-- {
 		errs = append(errs, f.also[i].Close())
 	}
@@ -174,18 +169,10 @@ func (f *server) Close() error {
 // Built, WaitForLeader and Local are the control's: the plm service is what a
 // worker asks what a deployment runs.
 func (f *server) Built(project, environment, resource string) (string, error) {
-	if f.control == nil {
-		return "", jobs.ErrNotStarted
-	}
 	return f.control.Built(project, environment, resource)
 }
 
-func (f *server) WaitForLeader(ctx context.Context) error {
-	if f.control == nil {
-		return jobs.ErrNotStarted
-	}
-	return f.control.WaitForLeader(ctx)
-}
+func (f *server) WaitForLeader(ctx context.Context) error { return f.control.WaitForLeader(ctx) }
 
 func (f *server) Local() jobs.Local { return f.control.Local() }
 

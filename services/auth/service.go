@@ -18,6 +18,7 @@ import (
 	logging "github.com/ipfs/go-log/v2"
 	"github.com/libp2p/go-libp2p/core/host"
 
+	"github.com/taubyte/tau/core/service"
 	"github.com/taubyte/tau/p2p/rpc"
 	"github.com/taubyte/tau/pkg/forge"
 	"github.com/taubyte/tau/pkg/secrets"
@@ -39,6 +40,7 @@ func (s *Service) logs() *logging.ZapEventLogger {
 }
 
 type Service struct {
+	h    service.Host
 	host host.Host
 
 	// named is the certificate its door answers its name with.
@@ -90,9 +92,6 @@ type Service struct {
 	pollFor time.Duration
 	log     *logging.ZapEventLogger
 }
-
-// New is auth, unstarted: Start builds it from its node.
-func New() *Service { return &Service{} }
 
 // clock is the service's clock as the orgs read it.
 type clock struct{ s *Service }

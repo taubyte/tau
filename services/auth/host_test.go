@@ -86,9 +86,10 @@ func newNode(t *testing.T, mn *peer.Mocknet, running ...any) *node {
 func TestAuthStartsFromItsNodeAndServesItsProtocolThere(t *testing.T) {
 	mn := peertest.Net(t)
 	n := newNode(t, mn, shared{})
-	s := New()
+	s, err := New(n)
+	require.NoError(t, err)
 	t.Cleanup(func() { s.Close() })
-	require.NoError(t, s.Start(t.Context(), n))
+	require.NoError(t, s.Start(t.Context()))
 
 	served, ok := n.Local(Protocol)
 	require.True(t, ok, "auth did not say its node serves its protocol")
@@ -102,9 +103,10 @@ func TestTheProjectTableIsAuthsOwnBesideIt(t *testing.T) {
 	mn := peertest.Net(t)
 	require.Equal(t, Protocol, projects.Protocol, "the table is served on auth's listener")
 	n := newNode(t, mn, shared{})
-	s := New()
+	s, err := New(n)
+	require.NoError(t, err)
 	t.Cleanup(func() { s.Close() })
-	require.NoError(t, s.Start(t.Context(), n))
+	require.NoError(t, s.Start(t.Context()))
 
 	table := projects.On(n)
 	t.Cleanup(func() { table.Close() })
@@ -116,38 +118,52 @@ func TestTheProjectTableIsAuthsOwnBesideIt(t *testing.T) {
 }
 
 func TestAuthKeepsNoTableUntilItStarts(t *testing.T) {
-	require.Nil(t, New().Projects())
+	s, err := New(newNode(t, peertest.Net(t), shared{}))
+	require.NoError(t, err)
+	require.Nil(t, s.Projects())
 }
 
 func TestAuthTakesTheIdentityItsNodeGivesIt(t *testing.T) {
 	mn := peertest.Net(t)
 	n := newNode(t, mn, shared{}, AdmitAll{})
-	s := New()
+	s, err := New(n)
+	require.NoError(t, err)
 	t.Cleanup(func() { s.Close() })
-	require.NoError(t, s.Start(t.Context(), n))
+	require.NoError(t, s.Start(t.Context()))
 	require.Equal(t, AdmitAll{}, s.identity)
 }
 
 func TestAuthRefusesWhatItCannotStartWith(t *testing.T) {
 	mn := peertest.Net(t)
-	require.ErrorContains(t, New().Start(t.Context(), newNode(t, mn)), "no databases")
-	require.ErrorContains(t, New().Start(t.Context(), newNode(t, mn, shared{err: errors.New("disk gone")})), "disk gone")
+	require.ErrorContains(t, refusal(t, newNode(t, mn)), "no databases")
+	require.ErrorContains(t, refusal(t, newNode(t, mn, shared{err: errors.New("disk gone")})), "disk gone")
 
 	groupless := newNode(t, mn, shared{})
 	groupless.running = slices.DeleteFunc(groupless.running, func(r service.Running) bool { _, ok := r.Service.(raft.MockGroups); return ok })
-	require.ErrorContains(t, New().Start(t.Context(), groupless), "no raft groups")
+	require.ErrorContains(t, refusal(t, groupless), "no raft groups")
 	rootless := newNode(t, mn, shared{})
 	rootless.root = ""
-	require.ErrorContains(t, New().Start(t.Context(), rootless), "no root")
+	require.ErrorContains(t, refusal(t, rootless), "no root")
 
 	broken := newNode(t, mn, shared{})
 	broken.config = func(any) error { return errors.New("no such key") }
-	require.ErrorContains(t, New().Start(t.Context(), broken), "no such key")
+	require.ErrorContains(t, refusal(t, broken), "no such key")
 
 	undriven := newNode(t, mn, shared{})
 	undriven.config = func(into any) error {
 		into.(*hostConfig).Auth = Config{Forges: []ForgeApp{{Host: "code.example.com", ClientID: "c"}}}
 		return nil
 	}
-	require.Error(t, New().Start(t.Context(), undriven), "a forge app for a forge the cloud does not serve")
+	require.Error(t, refusal(t, undriven), "a forge app for a forge the cloud does not serve")
+}
+
+// refusal is why auth does not run on h: what New or Start refuses, or nil.
+func refusal(t *testing.T, h service.Host) error {
+	t.Helper()
+	s, err := New(h)
+	if err != nil {
+		return err
+	}
+	t.Cleanup(func() { s.Close() })
+	return s.Start(t.Context())
 }

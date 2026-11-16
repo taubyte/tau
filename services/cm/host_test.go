@@ -55,9 +55,10 @@ func newInstance(t *testing.T, mn *peer.Mocknet, root string) instance {
 
 func TestACloudWithNoZoneKeepsNoStore(t *testing.T) {
 	mn := peertest.Net(t)
-	s := New()
+	s, err := New(newInstance(t, mn, t.TempDir()))
+	require.NoError(t, err)
 	t.Cleanup(func() { s.Close() })
-	require.NoError(t, s.Start(t.Context(), newInstance(t, mn, t.TempDir())))
+	require.NoError(t, s.Start(t.Context()))
 	require.Nil(t, s.Store(), "nothing to keep certificates for")
 	require.Nil(t, On(instance{}).Members(), "nor any node, with no directory to ask")
 
@@ -66,7 +67,7 @@ func TestACloudWithNoZoneKeepsNoStore(t *testing.T) {
 		*into.(*hostConfig) = hostConfig{CM: Config{Certificate: CertificateConfig{ACME: pkgcertificate.ACME{Enabled: true}}}}
 		return nil
 	}
-	require.ErrorIs(t, New().Start(t.Context(), i), ErrNoZone, "a cloud issuing certificates issues them for its zone")
+	require.ErrorIs(t, refusal(t, i), ErrNoZone, "a cloud issuing certificates issues them for its zone")
 }
 
 // hosting is an instance with services beside cm.
@@ -100,24 +101,26 @@ func zoned(t *testing.T, mn *peer.Mocknet, cfg Config) instance {
 func TestCMKeepsTheStoreWhereTheCloudNamesAZone(t *testing.T) {
 	mn := peertest.Net(t)
 	alone := hosting{instance: zoned(t, mn, Config{})}
-	s := New()
+	s, err := New(alone)
+	require.NoError(t, err)
 	t.Cleanup(func() { s.Close() })
-	require.NoError(t, s.Start(t.Context(), alone), "its databases its own, opened on the peer")
+	require.NoError(t, s.Start(t.Context()), "its databases its own, opened on the peer")
 	require.NotNil(t, s.Store())
 	require.Equal(t, []libp2ppeer.ID{alone.ID()}, On(alone).Members(), "the node itself, which runs cm")
 
 	shared := hosting{instance: zoned(t, mn, Config{}), running: []service.Running{{Service: databases{}}}}
-	beside := New()
+	beside, err := New(shared)
+	require.NoError(t, err)
 	t.Cleanup(func() { beside.Close() })
-	require.NoError(t, beside.Start(t.Context(), shared), "the instance's databases")
+	require.NoError(t, beside.Start(t.Context()), "the instance's databases")
 	require.NotNil(t, beside.Store())
 
 	broken := hosting{instance: zoned(t, mn, Config{}), running: []service.Running{{Service: databases{err: errors.New("disk gone")}}}}
-	require.ErrorContains(t, New().Start(t.Context(), broken), "disk gone")
+	require.ErrorContains(t, refusal(t, broken), "disk gone")
 
 	acme := pkgcertificate.ACME{Enabled: true}
 	refused := hosting{instance: zoned(t, mn, Config{Certificate: CertificateConfig{ACME: acme, Challenge: "tls-alpn-01"}})}
-	require.Error(t, New().Start(t.Context(), refused), "a challenge it does not answer")
+	require.Error(t, refusal(t, refused), "a challenge it does not answer")
 }
 
 // finding finds the peers it is given serving any protocol.
@@ -130,7 +133,9 @@ func (f finding) Find(protocol.ID) discovery.Resolver { return discovery.Static(
 func TestCMKeepsTheDomainKeyGenesisYamlBringsIt(t *testing.T) {
 	mn := peertest.Net(t)
 	kr := servicetest.New(t, mn)
-	kr.Start(t, keyring.Descriptor.Name, keyring.New())
+	k, err := keyring.New(kr.For(t, keyring.Descriptor.Name))
+	require.NoError(t, err)
+	kr.Start(t, keyring.Descriptor.Name, k)
 	domain, err := NewDomainKey()
 	require.NoError(t, err)
 	brought, broughtID, err := domainKind{}.Parse(domain)
@@ -142,9 +147,10 @@ func TestCMKeepsTheDomainKeyGenesisYamlBringsIt(t *testing.T) {
 	i.Served = service.NewServed(i.Host(), finding{kr.ID()}, rpc.Retry{For: 30 * time.Second})
 	file := &genesis.File{Key: "unused", Secrets: map[string]map[string]string{Name: {DomainSecret: string(domain), "other": "x"}}}
 	h := hosting{instance: i, running: []service.Running{{Service: file}}}
-	s := New()
+	s, err := New(h)
+	require.NoError(t, err)
 	t.Cleanup(func() { s.Close() })
-	require.NoError(t, s.Start(t.Context(), h))
+	require.NoError(t, s.Start(t.Context()))
 
 	_, public, err := s.Store().signingKey(t.Context())
 	require.NoError(t, err)
@@ -160,11 +166,23 @@ func TestCMMintsNoKeyBeforeWhatGenesisYamlGaveItIsKept(t *testing.T) {
 	mn := peertest.Net(t)
 	file := &genesis.File{Key: "unused", Secrets: map[string]map[string]string{Name: {DomainSecret: "key"}}}
 	h := hosting{instance: zoned(t, mn, Config{}), running: []service.Running{{Service: file}}}
-	s := New()
+	s, err := New(h)
+	require.NoError(t, err)
 	t.Cleanup(func() { s.Close() })
-	require.NoError(t, s.Start(t.Context(), h))
+	require.NoError(t, s.Start(t.Context()))
 	ctx, cancel := context.WithTimeout(t.Context(), 300*time.Millisecond)
 	defer cancel()
-	_, _, err := s.Store().signingKey(ctx)
+	_, _, err = s.Store().signingKey(ctx)
 	require.ErrorIs(t, err, context.DeadlineExceeded, "a domain key was read or minted before genesis.yaml's was kept")
+}
+
+// refusal is why cm does not run on h: what New or Start refuses, or nil.
+func refusal(t *testing.T, h service.Host) error {
+	t.Helper()
+	s, err := New(h)
+	if err != nil {
+		return err
+	}
+	t.Cleanup(func() { s.Close() })
+	return s.Start(t.Context())
 }

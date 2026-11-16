@@ -57,11 +57,20 @@ func withSweep(d time.Duration) Option {
 	}
 }
 
-// New is placement, unstarted; Start builds it from its instance.
-func New(opts ...Option) service.Service { return &server{opts: opts} }
+// New makes placement on its node.
+func New(h service.Host, opts ...Option) (service.Service, error) {
+	o := options{limits: protocolcache.DefaultLimits, sweep: sweepEvery}
+	for _, apply := range opts {
+		if err := apply(&o); err != nil {
+			return nil, fmt.Errorf("placement: %w", err)
+		}
+	}
+	return &server{h: h, o: o}, nil
+}
 
 type server struct {
-	opts []Option
+	h service.Host
+	o options
 
 	host     host.Host
 	region   *settings.Client
@@ -80,17 +89,12 @@ type server struct {
 	closed    bool
 }
 
-// Start runs placement on an instance: its database on the instance's raft groups,
-// its answers on its protocol, and its garbage collector.
 func (srv *server) Descriptor() service.Descriptor { return Descriptor }
 
-func (srv *server) Start(ctx context.Context, h service.Host) error {
-	o := options{limits: protocolcache.DefaultLimits, sweep: sweepEvery}
-	for _, apply := range srv.opts {
-		if err := apply(&o); err != nil {
-			return fmt.Errorf("placement: %w", err)
-		}
-	}
+// Start runs placement on its node: its database on the node's raft groups, its
+// answers on its protocol, and its garbage collector.
+func (srv *server) Start(ctx context.Context) error {
+	h, o := srv.h, srv.o
 	groups, ok := service.Get[raft.Groups](h)
 	if !ok {
 		return errors.New("placement: its node opens no raft groups")

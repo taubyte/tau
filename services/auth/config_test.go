@@ -60,7 +60,7 @@ func TestStartRefusesAConfigItCannotServe(t *testing.T) {
 	} {
 		n := newNode(t, peertest.Net(t), shared{})
 		n.auth = cfg
-		require.Error(t, New().Start(t.Context(), n), name)
+		require.Error(t, refusal(t, n), name)
 	}
 }
 

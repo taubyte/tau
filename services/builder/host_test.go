@@ -69,9 +69,8 @@ func TestABuilderRefusesWhatItCannotBuildWith(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			mn := peertest.Net(t)
-			r := New()
-			require.Error(t, r.Start(t.Context(), lone(t, mn, section)))
-			require.NoError(t, r.Close())
+			_, err := New(lone(t, mn, section))
+			require.Error(t, err, "the builder makes its parts as it is made, and refuses there")
 		})
 	}
 	_, err := containers.Open(containers.Declared{Backend: "podman"})
@@ -84,7 +83,7 @@ func TestAnUntrustedCloudProvesZonesThroughCM(t *testing.T) {
 	d, err := provers(h, Config{})
 	require.NoError(t, err)
 	t.Cleanup(func() { d.Close() })
-	require.Error(t, d.Prove(t.Context(), "QmProject", "example.com"), "no cm anywhere proves nothing")
+	require.Error(t, d.Prove(t.Context(), "0190f3a4-7c1e-7d2a-9b3c-4d5e6f708192", "example.com"), "no cm anywhere proves nothing")
 
 	trust, err := provers(h, Config{Domains: Domains{Trusted: true}})
 	require.NoError(t, err)
@@ -144,8 +143,9 @@ func TestADevelopmentCloudsBuilderReadsItsMirrorAndUploads(t *testing.T) {
 		"mirror":  "file://" + t.TempDir(),
 		"domains": map[string]any{"trusted": true},
 	})
-	r := New()
-	require.NoError(t, r.Start(t.Context(), h))
+	r, err := New(h)
+	require.NoError(t, err)
+	require.NoError(t, r.Start(t.Context()))
 	t.Cleanup(func() { r.Close() })
 	require.DirExists(t, uploads, "the uploads directory is the build's to make")
 }

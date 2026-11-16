@@ -97,6 +97,12 @@ type Config struct {
 	Uploads string `yaml:"uploads"`
 }
 
+// Valid is why routes could not run with c, or nil.
+func (c Config) Valid() error {
+	_, err := c.withDefaults()
+	return err
+}
+
 func (c Config) withDefaults() (Config, error) {
 	type namedDuration struct {
 		name  string

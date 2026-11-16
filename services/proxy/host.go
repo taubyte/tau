@@ -35,17 +35,13 @@ type hostConfig struct {
 	CloudFqdn string `yaml:"cloudfqdn,omitempty"`
 }
 
+func (s *Service) Descriptor() service.Descriptor { return Descriptor }
+
 // Start serves its proxies the way a gateway serves its routes: their projects read
 // from manifests, each connection forwarded to the worker placement advises, a
 // terminated certificate a secret read through the secrets client.
-func (s *Service) Descriptor() service.Descriptor { return Descriptor }
-
-func (s *Service) Start(ctx context.Context, h service.Host) error {
-	var cfg hostConfig
-	if err := h.Config(&cfg); err != nil {
-		return err
-	}
-	cfg.Config.CloudFqdn = cfg.CloudFqdn
+func (s *Service) Start(ctx context.Context) error {
+	h, cfg := s.h, s.section
 	workers, err := placement.On(h)
 	if err != nil {
 		return fmt.Errorf("proxy: a proxy reaches a workload through placement: %w", err)

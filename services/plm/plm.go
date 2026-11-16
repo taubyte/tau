@@ -3,7 +3,24 @@
 // may not import the forges and the p2p it is reached through (boundary_test.go).
 package plm
 
-import "github.com/taubyte/tau/core/service"
+import (
+	"github.com/taubyte/tau/core/service"
+	"github.com/taubyte/tau/services/plm/jobs"
+)
 
-// New is the plm service, unstarted.
-func New() service.Service { return &server{} }
+// New makes the plm service on its node, refusing a section it cannot run with:
+// its queue's and its routes'.
+func New(h service.Host) (service.Service, error) {
+	var cfg config
+	if err := h.Config(&cfg); err != nil {
+		return nil, err
+	}
+	if err := cfg.Config.Valid(); err != nil {
+		return nil, err
+	}
+	control, err := jobs.New(h)
+	if err != nil {
+		return nil, err
+	}
+	return &server{h: h, cfg: cfg, control: control}, nil
+}

@@ -88,11 +88,12 @@ func TestStartKeepsTheGenesisKeyItsNodeFoundForEveryLaterBoot(t *testing.T) {
 	ctx := t.Context()
 	m := &machine{Node: p, root: t.TempDir(), Served: service.NewServed(p.Host(), nil, rpc.Retry{})}
 	m.running = []service.Running{{Service: groupsOn{p}}, {Service: &genesis.File{Key: "garbage"}}}
-	require.ErrorIs(t, New().Start(ctx, m), ErrNotGenesis)
+	require.ErrorIs(t, refusal(t, m), ErrNotGenesis)
 
 	m.running[1] = service.Running{Service: &genesis.File{Key: newGenesis(t)}}
-	s := New()
-	require.NoError(t, s.Start(ctx, m))
+	s, err := New(m)
+	require.NoError(t, err)
+	require.NoError(t, s.Start(ctx))
 	ring, held := s.(*server).genesisRing(ctx)
 	require.True(t, held)
 	offered, err := s.(*server).offered(ctx)
@@ -103,8 +104,9 @@ func TestStartKeepsTheGenesisKeyItsNodeFoundForEveryLaterBoot(t *testing.T) {
 
 	// The next boot finds no genesis.yaml: the share it kept is what it offers.
 	m.running = m.running[:1]
-	again := New()
-	require.NoError(t, again.Start(ctx, m))
+	again, err := New(m)
+	require.NoError(t, err)
+	require.NoError(t, again.Start(ctx))
 	t.Cleanup(func() { again.Close() })
 	kept, held := again.(*server).genesisRing(ctx)
 	require.True(t, held)

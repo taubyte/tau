@@ -151,20 +151,21 @@ func TestAFollowerThatLeavesLetsGoOfTheLog(t *testing.T) {
 
 func TestABuilderRefusesWhatItCannotBeStartedWith(t *testing.T) {
 	mn := peertest.Net(t)
-	r := New()
-	require.Error(t, r.Start(t.Context(), lone(t, mn, map[string]any{"logs": map[string]any{"maxBytes": -1}})))
-	require.NoError(t, r.Close())
+	_, err := New(lone(t, mn, map[string]any{"logs": map[string]any{"maxBytes": -1}}))
+	require.Error(t, err)
 }
 
 func TestABuilderStartsServingAndClosesOnce(t *testing.T) {
 	mn := peertest.Net(t)
-	r := New()
 	h := lone(t, mn, map[string]any{"domains": map[string]any{"trusted": true}, "logs": map[string]any{"dir": t.TempDir()}})
-	require.NoError(t, r.Start(t.Context(), h))
-	require.ErrorContains(t, r.Start(t.Context(), h), "already started")
+	r, err := New(h)
+	require.NoError(t, err)
+	require.NoError(t, r.Start(t.Context()))
+	require.ErrorContains(t, r.Start(t.Context()), "already started")
 
-	taken := New()
-	require.Error(t, taken.Start(t.Context(), h), "the protocol is the first builder's on this peer until it lets go")
+	taken, err := New(h)
+	require.NoError(t, err)
+	require.Error(t, taken.Start(t.Context()), "the protocol is the first builder's on this peer until it lets go")
 	require.NoError(t, taken.Close())
 	require.NoError(t, r.Close())
 }

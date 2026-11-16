@@ -73,25 +73,27 @@ type published struct{ compiled []byte }
 
 func (p published) on(t *testing.T, n *node) {
 	t.Helper()
-	m := manifests.New()
+	m, err := manifests.New(n)
+	require.NoError(t, err)
 	t.Cleanup(func() { m.Close() })
-	require.NoError(t, m.Start(t.Context(), n))
-	_, err := m.Local().Publish(t.Context(), manifests.Publication{Project: "shop", Environment: "prod", Revision: 1, Compiled: p.compiled})
+	require.NoError(t, m.Start(t.Context()))
+	_, err = m.Local().Publish(t.Context(), manifests.Publication{Project: "shop", Environment: "prod", Revision: 1, Compiled: p.compiled})
 	require.NoError(t, err)
 }
 
 func (h holding) Proxies(context.Context) []engine.Proxy { return h.held }
 func (holding) Descriptor() service.Descriptor           { return service.Descriptor{} }
 
-func (holding) Start(context.Context, service.Host) error { return nil }
-func (holding) Close() error                              { return nil }
+func (holding) Start(context.Context) error { return nil }
+func (holding) Close() error                { return nil }
 
 func TestAProxyStartsFromItsNodeAndServesWhatTheWorkerHolds(t *testing.T) {
 	mn := peertest.Net(t)
 	held := holding{held: []engine.Proxy{{Project: "shop", Environment: "prod", Name: "pgwire"}}}
-	s := New()
+	s, err := New(newNode(t, mn, held, published{compiled: compiledBytes(t, servable())}))
+	require.NoError(t, err)
 	t.Cleanup(func() { s.Close() })
-	require.NoError(t, s.Start(t.Context(), newNode(t, mn, held, published{compiled: compiledBytes(t, servable())})))
+	require.NoError(t, s.Start(t.Context()))
 
 	require.Eventually(t, func() bool { return len(s.Serving()) == 1 }, 5*time.Second, 10*time.Millisecond, "the sweep Start runs binds what the worker holds")
 	sock := s.Serving()[0]
@@ -108,9 +110,12 @@ func TestAProxyStartsFromItsNodeAndServesWhatTheWorkerHolds(t *testing.T) {
 func TestAProxyStartsWithNoWorkerBesideIt(t *testing.T) {
 	mn := peertest.Net(t)
 	start := func(n *node) error {
-		s := New()
+		s, err := New(n)
+		if err != nil {
+			return err
+		}
 		t.Cleanup(func() { s.Close() })
-		return s.Start(t.Context(), n)
+		return s.Start(t.Context())
 	}
 	require.NoError(t, start(newNode(t, mn)))
 

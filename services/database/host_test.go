@@ -64,8 +64,8 @@ func newMachine(t *testing.T, mn *peer.Mocknet) *machine {
 	p := mn.Mock(t.Context())
 	t.Cleanup(p.Close)
 	m := &machine{Node: p, Served: service.NewServed(p.Host(), nil, rpc.Retry{For: 50 * time.Millisecond}), root: t.TempDir(), sections: map[string]func(any) error{}}
-	cm := cmmock.New(settings.Defaults())
-	require.NoError(t, cm.Start(t.Context(), as{machine: m, name: service.CM}))
+	cm := cmmock.New(settings.Defaults()).On(as{machine: m, name: service.CM})
+	require.NoError(t, cm.Start(t.Context()))
 	t.Cleanup(func() { cm.Close() })
 	return m
 }
@@ -76,10 +76,11 @@ func (m *machine) beside(name string, s any) {
 	m.running = append(m.running, service.Running{Name: name, Service: s})
 }
 
+// start starts s, made on m as name, beside what runs on m.
 func (m *machine) start(t *testing.T, name string, s service.Service) {
 	t.Helper()
 	t.Cleanup(func() { s.Close() })
-	require.NoError(t, s.Start(t.Context(), as{machine: m, name: name}))
+	require.NoError(t, s.Start(t.Context()))
 	m.beside(name, s)
 }
 
@@ -88,12 +89,14 @@ func TestTheDatabaseServiceRunsFromWhatItsInstanceGivesIt(t *testing.T) {
 	ctx := t.Context()
 	m := newMachine(t, mn)
 	m.beside("", groupsOn{node: m.Node, root: m.root})
-	reg := manifests.New()
+	reg, err := manifests.New(as{machine: m, name: manifests.Descriptor.Name})
+	require.NoError(t, err)
 	m.start(t, manifests.Descriptor.Name, reg)
-	_, err := reg.Local().Publish(ctx, manifests.Publication{Project: projectID, Environment: "prod", Revision: 1, Compiled: compiled()})
+	_, err = reg.Local().Publish(ctx, manifests.Publication{Project: projectID, Environment: "prod", Revision: 1, Compiled: compiled()})
 	require.NoError(t, err)
 
-	d := New()
+	d, err := New(as{machine: m, name: Descriptor.Name})
+	require.NoError(t, err)
 	m.start(t, Descriptor.Name, d)
 
 	// A KV DATABASE IS A REPLICATED STORE OF ITS OWN on the peer, and one it holds.
@@ -120,17 +123,18 @@ func TestTheDatabaseServiceRunsFromWhatItsInstanceGivesIt(t *testing.T) {
 func TestTheDatabaseServiceRefusesWhatItCannotStartWith(t *testing.T) {
 	mn := peertest.Net(t)
 	m := newMachine(t, mn)
-	require.ErrorIs(t, New().Start(t.Context(), as{machine: m, name: Descriptor.Name}), ErrNoConsensus)
+	require.ErrorIs(t, unrunnable(t, as{machine: m, name: Descriptor.Name}), ErrNoConsensus)
 
 	m.sections[Descriptor.Name] = func(any) error { return errors.New("no such key") }
-	require.ErrorContains(t, New().Start(t.Context(), as{machine: m, name: Descriptor.Name}), "no such key")
+	require.ErrorContains(t, unrunnable(t, as{machine: m, name: Descriptor.Name}), "no such key")
 
 	m.beside("", groupsOn{node: m.Node, root: m.root})
 	m.sections[Descriptor.Name] = func(into any) error {
 		*into.(*Config) = Config{Sweep: time.Hour, MaxResident: 3, Idle: time.Minute}
 		return nil
 	}
-	d := New()
+	d, err := New(as{machine: m, name: Descriptor.Name})
+	require.NoError(t, err)
 	m.start(t, Descriptor.Name, d)
 	s := d.(*server)
 	require.Equal(t, time.Hour, s.sweep)
@@ -192,4 +196,16 @@ var quickRaft = raft.Timing{
 		SnapshotThreshold:  1000,
 	},
 	BootstrapTimeout: 200 * time.Millisecond,
+}
+
+// unrunnable is why the database service does not run on h: what New or Start
+// refuses, or nil.
+func unrunnable(t *testing.T, h service.Host) error {
+	t.Helper()
+	s, err := New(h)
+	if err != nil {
+		return err
+	}
+	t.Cleanup(func() { s.Close() })
+	return s.Start(t.Context())
 }

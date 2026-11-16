@@ -109,9 +109,10 @@ func TestDnsStartsFromItsNodeAndAnswersThere(t *testing.T) {
 		cfg.CloudFqdn = "tau.example.io"
 		return nil
 	}
-	s := New()
+	s, err := New(n)
+	require.NoError(t, err)
 	t.Cleanup(func() { s.Close() })
-	require.NoError(t, s.Start(t.Context(), n))
+	require.NoError(t, s.Start(t.Context()))
 
 	// A DNS-01 VALUE PRESENTED IN THE NODE'S COPY OF THE CHALLENGE STORE, as a cm
 	// client on the node presents one, is what dns answers.
@@ -158,9 +159,10 @@ func TestACloudIssuingNothingAnswersNoChallenge(t *testing.T) {
 		cfg.CloudFqdn = "tau.example.io"
 		return nil
 	}
-	s := New()
+	s, err := New(n)
+	require.NoError(t, err)
 	t.Cleanup(func() { s.Close() })
-	require.NoError(t, s.Start(t.Context(), n))
+	require.NoError(t, s.Start(t.Context()))
 	require.Nil(t, s.opts.challenges)
 	require.NotNil(t, s.opts.services)
 	require.NotNil(t, s.opts.generated)
@@ -170,9 +172,10 @@ func TestACloudIssuingNothingAnswersNoChallenge(t *testing.T) {
 // the cloud's services under tau.<cloud>, which the zone has no part in (D108).
 func TestANodeWithNoZoneAnswersNoGeneratedName(t *testing.T) {
 	mn := peertest.Net(t)
-	s := New()
+	s, err := New(newNode(t, mn, builders, names{"build": "/tau/build/v1"}))
+	require.NoError(t, err)
 	t.Cleanup(func() { s.Close() })
-	require.NoError(t, s.Start(t.Context(), newNode(t, mn, builders, names{"build": "/tau/build/v1"})))
+	require.NoError(t, s.Start(t.Context()))
 	require.Nil(t, s.opts.generated)
 	require.Equal(t, &Services{Zone: "tau.dns-test", Protocols: map[string]protocol.ID{"build": "/tau/build/v1"}}, s.opts.services)
 	require.Nil(t, s.opts.zones, "no worker beside it, so no authored records")
@@ -182,9 +185,12 @@ func TestDnsRefusesWhatItCannotStartWith(t *testing.T) {
 	mn := peertest.Net(t)
 	// Each is closed as its instance closes a service whose start failed.
 	start := func(n *instance) error {
-		s := New()
+		s, err := New(n)
+		if err != nil {
+			return err
+		}
 		t.Cleanup(func() { s.Close() })
-		return s.Start(t.Context(), n)
+		return s.Start(t.Context())
 	}
 	require.NoError(t, start(newNode(t, mn)), "dns starts with nothing beside it")
 

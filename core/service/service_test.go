@@ -53,8 +53,8 @@ type store struct{ held answer }
 
 func (store) Descriptor() Descriptor { return Descriptor{} }
 
-func (store) Start(context.Context, Host) error { return nil }
-func (store) Close() error                      { return nil }
+func (store) Start(context.Context) error { return nil }
+func (store) Close() error                { return nil }
 
 const storeProtocol = "/tau/store/v2"
 
@@ -167,7 +167,7 @@ func TestNobodyFoundIsNobodyToAsk(t *testing.T) {
 	require.Empty(t, Serving(h, storeProtocol))
 }
 
-// recorder is a service that keeps the host it started with.
+// recorder is a service that keeps the host it was made on.
 type recorder struct {
 	host Host
 	err  error
@@ -175,8 +175,8 @@ type recorder struct {
 
 func (r *recorder) Descriptor() Descriptor { return Descriptor{} }
 
-func (r *recorder) Start(_ context.Context, h Host) error { r.host = h; return r.err }
-func (r *recorder) Close() error                          { return nil }
+func (r *recorder) Start(context.Context) error { return r.err }
+func (r *recorder) Close() error                { return nil }
 
 func TestALonePeerRunsServicesBesideEachOther(t *testing.T) {
 	mn := peertest.Net(t)
@@ -184,7 +184,7 @@ func TestALonePeerRunsServicesBesideEachOther(t *testing.T) {
 	t.Cleanup(p.Close)
 	l := On(p, "cloud")
 
-	first, second := &recorder{}, &recorder{}
+	first, second := &recorder{host: l.Host()}, &recorder{host: l.Host()}
 	require.NoError(t, l.Start(t.Context(), "first", first))
 	require.NoError(t, l.Start(t.Context(), "second", second))
 
@@ -200,21 +200,22 @@ func TestALonePeerRunsServicesBesideEachOther(t *testing.T) {
 	require.Same(t, first, got, "what started before it")
 	require.Len(t, h.Running(), 2)
 
-	refused := &recorder{err: errors.New("no")}
+	refused := &recorder{host: l.Host(), err: errors.New("no")}
 	require.Error(t, l.Start(t.Context(), "refused", refused))
 	require.Len(t, h.Running(), 2, "a service that failed to start is not running")
 }
 
-// serving is a service that listens on storeProtocol on the node it starts on.
+// serving is a service that listens on storeProtocol on the node it was made on.
 type serving struct {
 	store
+	h Host
 	t *testing.T
 }
 
 func (s serving) Descriptor() Descriptor { return Descriptor{} }
 
-func (s serving) Start(_ context.Context, h Host) error {
-	listen(s.t, h.Peer().Host())
+func (s serving) Start(context.Context) error {
+	listen(s.t, s.h.Peer().Host())
 	return nil
 }
 
@@ -223,9 +224,9 @@ func TestAServiceOnALonePeerIsReachedByTheNextOnThatPeer(t *testing.T) {
 	p := mn.Mock(t.Context())
 	t.Cleanup(p.Close)
 	l := On(p, "cloud")
-	require.NoError(t, l.Start(t.Context(), "store", serving{store: store{held: "lone"}, t: t}))
+	require.NoError(t, l.Start(t.Context(), "store", serving{store: store{held: "lone"}, h: l.Host(), t: t}))
 
-	next := &recorder{}
+	next := &recorder{host: l.Host()}
 	require.NoError(t, l.Start(t.Context(), "next", next))
 	var at libp2ppeer.ID
 	_, err := Reach(next.host, storeProtocol, func(_ host.Host, id libp2ppeer.ID) (store, error) { at = id; return store{}, nil }).Now(t.Context())

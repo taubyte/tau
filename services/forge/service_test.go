@@ -57,14 +57,15 @@ func lone(t *testing.T, mn *peer.Mocknet, section map[string]any) *node {
 
 func TestForgeStartsFromItsInstance(t *testing.T) {
 	mn := peertest.Net(t)
-	s := New()
-	require.Equal(t, Descriptor, s.Descriptor())
-	require.Nil(t, s.(service.Public).Public(), "no routes before it starts")
-
 	n := lone(t, mn, nil)
-	require.NoError(t, s.Start(t.Context(), n))
+	s, err := New(n)
+	require.NoError(t, err)
 	t.Cleanup(func() { s.Close() })
-	require.ErrorContains(t, s.Start(t.Context(), n), "already started")
+	require.Equal(t, Descriptor, s.Descriptor())
+	require.NotNil(t, s.(service.Public).Public(), "its routes are made with it")
+
+	require.NoError(t, s.Start(t.Context()))
+	require.ErrorContains(t, s.Start(t.Context()), "already started")
 
 	// IT IS FOUND BY ITS PROTOCOL, which dns names forge.tau.<cloud> after.
 	require.Contains(t, n.Host().Mux().Protocols(), Protocol)
@@ -98,12 +99,17 @@ func TestForgeRefusesWhatItCannotServeWith(t *testing.T) {
 		"a host key that is none":      {"forges": []any{map[string]any{"host": "github.com", "driver": "github", "hostkeys": []any{"not a key"}}}},
 	} {
 		t.Run(name, func(t *testing.T) {
-			mn := peertest.Net(t)
-			s := New()
-			require.Error(t, s.Start(t.Context(), lone(t, mn, section)))
-			require.NoError(t, s.Close(), "what it opened before refusing closes")
+			_, err := New(lone(t, peertest.Net(t), section))
+			require.Error(t, err)
 		})
 	}
+
+	// A cloud that issues certificates with no zone to issue them for is refused at
+	// the start, by cm's client.
+	s, err := New(lone(t, peertest.Net(t), map[string]any{"cm": map[string]any{"certificate": map[string]any{"acme": map[string]any{"enabled": true}}}}))
+	require.NoError(t, err)
+	require.Error(t, s.Start(t.Context()))
+	require.NoError(t, s.Close(), "what it opened before refusing closes")
 }
 
 func TestForgeFollowsAGitHostsEventStream(t *testing.T) {
@@ -122,14 +128,15 @@ func TestForgeFollowsAGitHostsEventStream(t *testing.T) {
 
 	mn := peertest.Net(t)
 	priv, pub := gittest.KeyPair(t)
-	s := New()
-	require.NoError(t, s.Start(t.Context(), lone(t, mn, map[string]any{
+	s, err := New(lone(t, mn, map[string]any{
 		"forges": []any{map[string]any{
 			"host": "review.example.com", "driver": "gerrit",
 			"hostkeys": []any{strings.TrimSpace(string(gossh.MarshalAuthorizedKey(pub)))},
 			"events":   map[string]any{"address": sshd.Addr().String(), "user": "tau", "key": priv},
 		}},
-	})))
+	}))
+	require.NoError(t, err)
+	require.NoError(t, s.Start(t.Context()))
 	select {
 	case <-dialled:
 	case <-time.After(10 * time.Second):
