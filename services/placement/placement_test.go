@@ -318,7 +318,9 @@ func TestPlacementBesideAReaderIsAskedDirectly(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, []Candidate{{Peer: c.nodes[0].ID(), Holds: true, Room: 0.5}}, cs, "a report made beside placement is the node's own")
 	require.NoError(t, c.places[0].Close())
-	_, err = beside.Advise(ctx, "worker", "r")
+	// Asked of a resource it never cached: "r"'s answer is the reader's until its
+	// session is seen to end, or for a moment when none watched it.
+	_, err = beside.Advise(ctx, "worker", "s")
 	require.Error(t, err)
 }
 
