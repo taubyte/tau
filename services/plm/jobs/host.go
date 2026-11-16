@@ -13,7 +13,7 @@ import (
 	"github.com/taubyte/tau/core/service"
 	pkgkvdb "github.com/taubyte/tau/pkg/kvdb"
 	"github.com/taubyte/tau/pkg/raft"
-	"github.com/taubyte/tau/services/auth/projects"
+	authService "github.com/taubyte/tau/services/auth"
 	"github.com/taubyte/tau/services/cm/settings"
 	"github.com/taubyte/tau/services/plm/clients"
 	"github.com/taubyte/tau/services/plm/descriptor"
@@ -107,7 +107,7 @@ func onInstance(h service.Host, cfg Config, store Store, more ...option) (*serve
 		return nil, also, fmt.Errorf("build: opening the job records: %w", err)
 	}
 
-	linkedTo := projects.On(h)
+	linkedTo := authService.LinksOn(h)
 	builders := clients.BuildersOn(h)
 	also = append(also, linkedTo, builders)
 
@@ -115,9 +115,9 @@ func onInstance(h service.Host, cfg Config, store Store, more ...option) (*serve
 		withHost(h.Peer().Host()),
 		withStore(store),
 		withRecords(records),
-		// WHO A PUSH BELONGS TO is auth's project table; a repository no
-		// project links is refused before anything is queued.
-		withRepositories(linked.Projects{Table: linkedTo}),
+		// WHO A PUSH BELONGS TO is auth's links; a repository no project links is
+		// refused before anything is queued.
+		withRepositories(linked.Projects{Links: linkedTo}),
 		withBuilders(builders),
 		withClock(h.Now),
 	}, more...)...)

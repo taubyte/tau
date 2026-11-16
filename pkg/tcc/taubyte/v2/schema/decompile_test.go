@@ -127,7 +127,7 @@ func TestDecompileAllTheWayWritesWhatWasLowered(t *testing.T) {
 
 	// And it does not compile: the authored schema says a workflow is one flat
 	// document, so a directory there is refused by the shape itself.
-	c, err := schema.New(schema.WithVirtual(out, "/"), schema.WithBranch("main"))
+	c, err := schema.New(schema.WithProject(testProject), schema.WithVirtual(out, "/"), schema.WithBranch("main"))
 	assert.NilError(t, err)
 	_, _, err = c.Compile(context.Background())
 	assert.ErrorContains(t, err, "required attribute 'id'",
@@ -156,7 +156,7 @@ func documentOf(r interp.Derived, kinds map[string]string) string {
 
 func compileFor(t *testing.T, opt schema.Option) schema.Object {
 	t.Helper()
-	c, err := schema.New(opt, schema.WithBranch("main"))
+	c, err := schema.New(schema.WithProject(testProject), opt, schema.WithBranch("main"))
 	assert.NilError(t, err)
 	obj, _, err := c.Compile(context.Background())
 	assert.NilError(t, err)
@@ -173,7 +173,7 @@ func decompileTo(t *testing.T, obj schema.Object) afero.Fs {
 }
 
 func TestGeneratedDocumentsCompile(t *testing.T) {
-	c, err := schema.New(schema.WithLocal("../fixtures/basic"), schema.WithBranch("main"))
+	c, err := schema.New(schema.WithProject(testProject), schema.WithLocal("../fixtures/basic"), schema.WithBranch("main"))
 	assert.NilError(t, err)
 	obj, _, err := c.Compile(context.Background())
 	assert.NilError(t, err)

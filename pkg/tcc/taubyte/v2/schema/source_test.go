@@ -19,7 +19,7 @@ func sourceOf(t *testing.T, doc string) (any, error) {
 	assert.NilError(t, copyTree(fs, "../fixtures/basic", "/"))
 	assert.NilError(t, afero.WriteFile(fs, "/package/probe.yaml", []byte(
 		"id: QmNf1SA5DVFbNTVYYPvKqTLLYzGqPZAmtLqYmYnFCEcvLh\ntype: wasm\n"+doc), 0o644))
-	c, err := schema.New(schema.WithVirtual(fs, "/"), schema.WithBranch("main"))
+	c, err := schema.New(schema.WithProject(testProject), schema.WithVirtual(fs, "/"), schema.WithBranch("main"))
 	assert.NilError(t, err)
 	obj, _, err := c.Compile(context.Background())
 	if err != nil {
@@ -105,7 +105,7 @@ func TestAScalarWhereABlockBelongsIsStillAnError(t *testing.T) {
 			fs := afero.NewMemMapFs()
 			assert.NilError(t, copyTree(fs, "../fixtures/basic", "/"))
 			assert.NilError(t, afero.WriteFile(fs, tc.path, []byte(tc.doc), 0o644))
-			c, err := schema.New(schema.WithVirtual(fs, "/"), schema.WithBranch("main"))
+			c, err := schema.New(schema.WithProject(testProject), schema.WithVirtual(fs, "/"), schema.WithBranch("main"))
 			assert.NilError(t, err)
 			_, _, err = c.Compile(context.Background())
 			assert.ErrorContains(t, err, tc.contains)

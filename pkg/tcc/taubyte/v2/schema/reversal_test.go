@@ -71,7 +71,7 @@ func TestWorkflowCarriesBackWhatItCarriesAway(t *testing.T) {
 }
 
 func TestWorkflowValuesReadBackFromWhatItBecame(t *testing.T) {
-	c, err := schema.New(schema.WithLocal("../fixtures/basic"), schema.WithBranch("main"))
+	c, err := schema.New(schema.WithProject(testProject), schema.WithLocal("../fixtures/basic"), schema.WithBranch("main"))
 	assert.NilError(t, err)
 	obj, _, err := c.Compile(context.Background())
 	assert.NilError(t, err)
@@ -127,7 +127,7 @@ func TestWorkflowValuesReadBackFromWhatItBecame(t *testing.T) {
 }
 
 func TestAgentValuesReadBackInAuthoredForm(t *testing.T) {
-	c, err := schema.New(schema.WithLocal("../fixtures/basic"), schema.WithBranch("main"))
+	c, err := schema.New(schema.WithProject(testProject), schema.WithLocal("../fixtures/basic"), schema.WithBranch("main"))
 	assert.NilError(t, err)
 	obj, _, err := c.Compile(context.Background())
 	assert.NilError(t, err)

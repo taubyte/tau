@@ -17,5 +17,7 @@ var jsonSchemaOptions = jsonschema.JSONSchemaOptions{
 // compiler uses, so the schema can never drift from what actually compiles. It is
 // the single source used by the wasm client's schema() export and any Go caller.
 func JSONSchema() ([]byte, error) {
-	return jsonschema.GenerateJSONSchema(GenerationRoot(), jsonSchemaOptions)
+	opts := jsonSchemaOptions
+	opts.Root = CompileRoot().Attributes
+	return jsonschema.GenerateJSONSchema(GenerationRoot(), opts)
 }

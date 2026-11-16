@@ -17,7 +17,7 @@ import (
 func loadFixture(t testing.TB, dir, environment, branch string) *specs.Project {
 	t.Helper()
 
-	options := []schema.Option{schema.WithLocal(dir), schema.WithBranch(branch)}
+	options := []schema.Option{schema.WithLocal(dir), schema.WithBranch(branch), schema.WithProject("shop")}
 	declared, err := schema.EnvironmentsOf(afero.NewOsFs(), dir)
 	require.NoError(t, err)
 	if environment != "" {

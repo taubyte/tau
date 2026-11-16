@@ -70,10 +70,10 @@ func (l links) Read(ctx context.Context, project, repository string) (*authv1.Li
 	return rec, nil
 }
 
-// LinkCredentials is links' credentials as the cloud's own services read them from
-// auth: plm checks a push against its webhook's secret, a builder clones with its
-// deploy key.
-type LinkCredentials struct {
+// Links is the links auth keeps, as the cloud's own services read them: plm finds a
+// push's project and a project's repositories, checks a push against its webhook's
+// secret and a caller's role on a project, and a builder clones with its deploy key.
+type Links struct {
 	reach *rpc.Reacher[linkClient]
 }
 
@@ -89,10 +89,10 @@ func (c linkClient) Close() {
 	}
 }
 
-// LinkCredentialsOn is links' credentials as services on h reach them: from the auth
-// node discovery names, this one when it runs auth.
-func LinkCredentialsOn(h service.Host) *LinkCredentials {
-	return &LinkCredentials{reach: service.Reach(h, Protocol, dialLinks)}
+// LinksOn is the links as services on h reach them: from the auth node discovery
+// names, this one when it runs auth.
+func LinksOn(h service.Host) *Links {
+	return &Links{reach: service.Reach(h, Protocol, dialLinks)}
 }
 
 func dialLinks(h host.Host, id libp2ppeer.ID) (linkClient, error) {
@@ -104,7 +104,7 @@ func dialLinks(h host.Host, id libp2ppeer.ID) (linkClient, error) {
 }
 
 // Of is one link's credentials; ErrNoCredentials when auth keeps none.
-func (c *LinkCredentials) Of(ctx context.Context, project, repository string) (*authv1.LinkCredentials, error) {
+func (c *Links) Of(ctx context.Context, project, repository string) (*authv1.LinkCredentials, error) {
 	var out *authv1.LinkCredentials
 	err := c.reach.Do(ctx, func(api linkClient) error {
 		res, err := api.Credentials(ctx, connect.NewRequest(&authv1.CredentialsRequest{Project: project, Repository: repository}))
@@ -119,5 +119,32 @@ func (c *LinkCredentials) Of(ctx context.Context, project, repository string) (*
 	return out, err
 }
 
+// Linked is the links of a project, of a repository, or every one when neither is
+// named: a project's main repository first.
+func (c *Links) Linked(ctx context.Context, project, repository string) ([]*authv1.RepositoryLink, error) {
+	var out []*authv1.RepositoryLink
+	err := c.reach.Do(ctx, func(api linkClient) error {
+		res, err := api.Links(ctx, connect.NewRequest(&authv1.LinksRequest{Project: project, Repository: repository}))
+		if err == nil {
+			out = res.Msg.GetLinks()
+		}
+		return err
+	})
+	return out, err
+}
+
+// Role is user's role on a project; a connect NotFound when they hold none.
+func (c *Links) Role(ctx context.Context, project, user string) (orgs.Role, error) {
+	var out orgs.Role
+	err := c.reach.Do(ctx, func(api linkClient) error {
+		res, err := api.Role(ctx, connect.NewRequest(&authv1.LinkRoleRequest{Project: project, User: user}))
+		if err == nil {
+			out = orgs.Role(res.Msg.GetRole())
+		}
+		return err
+	})
+	return out, err
+}
+
 // Close releases the stream to the auth node dialled.
-func (c *LinkCredentials) Close() error { return c.reach.Close() }
+func (c *Links) Close() error { return c.reach.Close() }

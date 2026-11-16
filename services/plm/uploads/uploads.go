@@ -24,6 +24,7 @@ import (
 
 	"github.com/taubyte/tau/pkg/git/repokey"
 	"github.com/taubyte/tau/pkg/specs"
+	"github.com/taubyte/tau/pkg/tcc/taubyte/v2/schema"
 	"github.com/taubyte/tau/services/plm/artifact"
 	"github.com/taubyte/tau/services/plm/deploy"
 	"github.com/taubyte/tau/services/plm/run"
@@ -40,9 +41,9 @@ var (
 // branch builds, by environment and then package name, worked out as a cloud's
 // build works it out: the digest an upload names that package's product by. A
 // package whose source is another repository is built by a push of that one
-// (CodeRecipes).
+// (CodeRecipes). A recipe names no project, so the tree compiles as one not issued.
 func Recipes(dir, branch string) (map[string]map[string]string, error) {
-	projects, err := deploy.Compiled(dir, branch)
+	projects, err := deploy.Compiled(schema.UnissuedProject, dir, branch)
 	if err != nil {
 		return nil, err
 	}

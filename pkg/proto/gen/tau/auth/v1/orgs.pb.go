@@ -1968,6 +1968,102 @@ func (x *LinkCredentials) GetReplacedAt() int64 {
 	return 0
 }
 
+type LinkRoleRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Project       string                 `protobuf:"bytes,1,opt,name=project,proto3" json:"project,omitempty"`
+	User          string                 `protobuf:"bytes,2,opt,name=user,proto3" json:"user,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *LinkRoleRequest) Reset() {
+	*x = LinkRoleRequest{}
+	mi := &file_tau_auth_v1_orgs_proto_msgTypes[32]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *LinkRoleRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*LinkRoleRequest) ProtoMessage() {}
+
+func (x *LinkRoleRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_tau_auth_v1_orgs_proto_msgTypes[32]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use LinkRoleRequest.ProtoReflect.Descriptor instead.
+func (*LinkRoleRequest) Descriptor() ([]byte, []int) {
+	return file_tau_auth_v1_orgs_proto_rawDescGZIP(), []int{32}
+}
+
+func (x *LinkRoleRequest) GetProject() string {
+	if x != nil {
+		return x.Project
+	}
+	return ""
+}
+
+func (x *LinkRoleRequest) GetUser() string {
+	if x != nil {
+		return x.User
+	}
+	return ""
+}
+
+type LinkRoleAnswer struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Role          OrgRole                `protobuf:"varint,1,opt,name=role,proto3,enum=tau.auth.v1.OrgRole" json:"role,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *LinkRoleAnswer) Reset() {
+	*x = LinkRoleAnswer{}
+	mi := &file_tau_auth_v1_orgs_proto_msgTypes[33]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *LinkRoleAnswer) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*LinkRoleAnswer) ProtoMessage() {}
+
+func (x *LinkRoleAnswer) ProtoReflect() protoreflect.Message {
+	mi := &file_tau_auth_v1_orgs_proto_msgTypes[33]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use LinkRoleAnswer.ProtoReflect.Descriptor instead.
+func (*LinkRoleAnswer) Descriptor() ([]byte, []int) {
+	return file_tau_auth_v1_orgs_proto_rawDescGZIP(), []int{33}
+}
+
+func (x *LinkRoleAnswer) GetRole() OrgRole {
+	if x != nil {
+		return x.Role
+	}
+	return OrgRole_ORG_ROLE_UNSPECIFIED
+}
+
 var File_tau_auth_v1_orgs_proto protoreflect.FileDescriptor
 
 const file_tau_auth_v1_orgs_proto_rawDesc = "" +
@@ -2116,7 +2212,12 @@ const file_tau_auth_v1_orgs_proto_rawDesc = "" +
 	"deploy_key\x18\x02 \x01(\tR\tdeployKey\x120\n" +
 	"\x14previous_hook_secret\x18\x03 \x01(\fR\x12previousHookSecret\x12\x1f\n" +
 	"\vreplaced_at\x18\x04 \x01(\x03R\n" +
-	"replacedAt*z\n" +
+	"replacedAt\"?\n" +
+	"\x0fLinkRoleRequest\x12\x18\n" +
+	"\aproject\x18\x01 \x01(\tR\aproject\x12\x12\n" +
+	"\x04user\x18\x02 \x01(\tR\x04user\":\n" +
+	"\x0eLinkRoleAnswer\x12(\n" +
+	"\x04role\x18\x01 \x01(\x0e2\x14.tau.auth.v1.OrgRoleR\x04role*z\n" +
 	"\aOrgRole\x12\x18\n" +
 	"\x14ORG_ROLE_UNSPECIFIED\x10\x00\x12\x13\n" +
 	"\x0fORG_ROLE_VIEWER\x10\x01\x12\x18\n" +
@@ -2145,10 +2246,11 @@ const file_tau_auth_v1_orgs_proto_rawDesc = "" +
 	"GetProject\x12\x1e.tau.auth.v1.OrgProjectRequest\x1a\x17.tau.auth.v1.OrgProject\x12Q\n" +
 	"\x0eLinkRepository\x12\".tau.auth.v1.LinkRepositoryRequest\x1a\x1b.tau.auth.v1.RepositoryLink\x12L\n" +
 	"\x10UnlinkRepository\x12$.tau.auth.v1.UnlinkRepositoryRequest\x1a\x12.tau.auth.v1.Empty\x12J\n" +
-	"\tListLinks\x12\x1d.tau.auth.v1.ListLinksRequest\x1a\x1e.tau.auth.v1.ListLinksResponse2\x9f\x01\n" +
+	"\tListLinks\x12\x1d.tau.auth.v1.ListLinksRequest\x1a\x1e.tau.auth.v1.ListLinksResponse2\xe2\x01\n" +
 	"\vLinkService\x12B\n" +
 	"\x05Links\x12\x19.tau.auth.v1.LinksRequest\x1a\x1e.tau.auth.v1.ListLinksResponse\x12L\n" +
-	"\vCredentials\x12\x1f.tau.auth.v1.CredentialsRequest\x1a\x1c.tau.auth.v1.LinkCredentialsB\xa3\x01\n" +
+	"\vCredentials\x12\x1f.tau.auth.v1.CredentialsRequest\x1a\x1c.tau.auth.v1.LinkCredentials\x12A\n" +
+	"\x04Role\x12\x1c.tau.auth.v1.LinkRoleRequest\x1a\x1b.tau.auth.v1.LinkRoleAnswerB\xa3\x01\n" +
 	"\x0fcom.tau.auth.v1B\tOrgsProtoP\x01Z7github.com/taubyte/tau/pkg/proto/gen/tau/auth/v1;authv1\xa2\x02\x03TAX\xaa\x02\vTau.Auth.V1\xca\x02\vTau\\Auth\\V1\xe2\x02\x17Tau\\Auth\\V1\\GPBMetadata\xea\x02\rTau::Auth::V1b\x06proto3"
 
 var (
@@ -2164,7 +2266,7 @@ func file_tau_auth_v1_orgs_proto_rawDescGZIP() []byte {
 }
 
 var file_tau_auth_v1_orgs_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
-var file_tau_auth_v1_orgs_proto_msgTypes = make([]protoimpl.MessageInfo, 32)
+var file_tau_auth_v1_orgs_proto_msgTypes = make([]protoimpl.MessageInfo, 34)
 var file_tau_auth_v1_orgs_proto_goTypes = []any{
 	(OrgRole)(0),                    // 0: tau.auth.v1.OrgRole
 	(*Org)(nil),                     // 1: tau.auth.v1.Org
@@ -2199,7 +2301,9 @@ var file_tau_auth_v1_orgs_proto_goTypes = []any{
 	(*LinksRequest)(nil),            // 30: tau.auth.v1.LinksRequest
 	(*CredentialsRequest)(nil),      // 31: tau.auth.v1.CredentialsRequest
 	(*LinkCredentials)(nil),         // 32: tau.auth.v1.LinkCredentials
-	(*Empty)(nil),                   // 33: tau.auth.v1.Empty
+	(*LinkRoleRequest)(nil),         // 33: tau.auth.v1.LinkRoleRequest
+	(*LinkRoleAnswer)(nil),          // 34: tau.auth.v1.LinkRoleAnswer
+	(*Empty)(nil),                   // 35: tau.auth.v1.Empty
 }
 var file_tau_auth_v1_orgs_proto_depIdxs = []int32{
 	0,  // 0: tau.auth.v1.Org.role:type_name -> tau.auth.v1.OrgRole
@@ -2214,53 +2318,56 @@ var file_tau_auth_v1_orgs_proto_depIdxs = []int32{
 	4,  // 9: tau.auth.v1.ListInvitationsResponse.invitations:type_name -> tau.auth.v1.Invitation
 	5,  // 10: tau.auth.v1.ListOrgProjectsResponse.projects:type_name -> tau.auth.v1.OrgProject
 	25, // 11: tau.auth.v1.ListLinksResponse.links:type_name -> tau.auth.v1.RepositoryLink
-	6,  // 12: tau.auth.v1.OrgService.CreateOrg:input_type -> tau.auth.v1.CreateOrgRequest
-	8,  // 13: tau.auth.v1.OrgService.ListOrgs:input_type -> tau.auth.v1.ListOrgsRequest
-	7,  // 14: tau.auth.v1.OrgService.DeleteOrg:input_type -> tau.auth.v1.OrgRequest
-	10, // 15: tau.auth.v1.OrgService.CreateSpace:input_type -> tau.auth.v1.CreateSpaceRequest
-	7,  // 16: tau.auth.v1.OrgService.ListSpaces:input_type -> tau.auth.v1.OrgRequest
-	11, // 17: tau.auth.v1.OrgService.DeleteSpace:input_type -> tau.auth.v1.SpaceRequest
-	13, // 18: tau.auth.v1.OrgService.ListMembers:input_type -> tau.auth.v1.MembersRequest
-	15, // 19: tau.auth.v1.OrgService.SetMemberRole:input_type -> tau.auth.v1.SetMemberRoleRequest
-	16, // 20: tau.auth.v1.OrgService.RemoveMember:input_type -> tau.auth.v1.RemoveMemberRequest
-	17, // 21: tau.auth.v1.OrgService.Invite:input_type -> tau.auth.v1.InviteRequest
-	18, // 22: tau.auth.v1.OrgService.ListInvitations:input_type -> tau.auth.v1.ListInvitationsRequest
-	20, // 23: tau.auth.v1.OrgService.AcceptInvitation:input_type -> tau.auth.v1.InvitationRequest
-	20, // 24: tau.auth.v1.OrgService.DeclineInvitation:input_type -> tau.auth.v1.InvitationRequest
-	21, // 25: tau.auth.v1.OrgService.CreateProject:input_type -> tau.auth.v1.CreateProjectRequest
-	22, // 26: tau.auth.v1.OrgService.ListProjects:input_type -> tau.auth.v1.ListOrgProjectsRequest
-	24, // 27: tau.auth.v1.OrgService.GetProject:input_type -> tau.auth.v1.OrgProjectRequest
-	26, // 28: tau.auth.v1.OrgService.LinkRepository:input_type -> tau.auth.v1.LinkRepositoryRequest
-	27, // 29: tau.auth.v1.OrgService.UnlinkRepository:input_type -> tau.auth.v1.UnlinkRepositoryRequest
-	28, // 30: tau.auth.v1.OrgService.ListLinks:input_type -> tau.auth.v1.ListLinksRequest
-	30, // 31: tau.auth.v1.LinkService.Links:input_type -> tau.auth.v1.LinksRequest
-	31, // 32: tau.auth.v1.LinkService.Credentials:input_type -> tau.auth.v1.CredentialsRequest
-	1,  // 33: tau.auth.v1.OrgService.CreateOrg:output_type -> tau.auth.v1.Org
-	9,  // 34: tau.auth.v1.OrgService.ListOrgs:output_type -> tau.auth.v1.ListOrgsResponse
-	33, // 35: tau.auth.v1.OrgService.DeleteOrg:output_type -> tau.auth.v1.Empty
-	2,  // 36: tau.auth.v1.OrgService.CreateSpace:output_type -> tau.auth.v1.Space
-	12, // 37: tau.auth.v1.OrgService.ListSpaces:output_type -> tau.auth.v1.ListSpacesResponse
-	33, // 38: tau.auth.v1.OrgService.DeleteSpace:output_type -> tau.auth.v1.Empty
-	14, // 39: tau.auth.v1.OrgService.ListMembers:output_type -> tau.auth.v1.ListMembersResponse
-	3,  // 40: tau.auth.v1.OrgService.SetMemberRole:output_type -> tau.auth.v1.Membership
-	33, // 41: tau.auth.v1.OrgService.RemoveMember:output_type -> tau.auth.v1.Empty
-	4,  // 42: tau.auth.v1.OrgService.Invite:output_type -> tau.auth.v1.Invitation
-	19, // 43: tau.auth.v1.OrgService.ListInvitations:output_type -> tau.auth.v1.ListInvitationsResponse
-	3,  // 44: tau.auth.v1.OrgService.AcceptInvitation:output_type -> tau.auth.v1.Membership
-	33, // 45: tau.auth.v1.OrgService.DeclineInvitation:output_type -> tau.auth.v1.Empty
-	5,  // 46: tau.auth.v1.OrgService.CreateProject:output_type -> tau.auth.v1.OrgProject
-	23, // 47: tau.auth.v1.OrgService.ListProjects:output_type -> tau.auth.v1.ListOrgProjectsResponse
-	5,  // 48: tau.auth.v1.OrgService.GetProject:output_type -> tau.auth.v1.OrgProject
-	25, // 49: tau.auth.v1.OrgService.LinkRepository:output_type -> tau.auth.v1.RepositoryLink
-	33, // 50: tau.auth.v1.OrgService.UnlinkRepository:output_type -> tau.auth.v1.Empty
-	29, // 51: tau.auth.v1.OrgService.ListLinks:output_type -> tau.auth.v1.ListLinksResponse
-	29, // 52: tau.auth.v1.LinkService.Links:output_type -> tau.auth.v1.ListLinksResponse
-	32, // 53: tau.auth.v1.LinkService.Credentials:output_type -> tau.auth.v1.LinkCredentials
-	33, // [33:54] is the sub-list for method output_type
-	12, // [12:33] is the sub-list for method input_type
-	12, // [12:12] is the sub-list for extension type_name
-	12, // [12:12] is the sub-list for extension extendee
-	0,  // [0:12] is the sub-list for field type_name
+	0,  // 12: tau.auth.v1.LinkRoleAnswer.role:type_name -> tau.auth.v1.OrgRole
+	6,  // 13: tau.auth.v1.OrgService.CreateOrg:input_type -> tau.auth.v1.CreateOrgRequest
+	8,  // 14: tau.auth.v1.OrgService.ListOrgs:input_type -> tau.auth.v1.ListOrgsRequest
+	7,  // 15: tau.auth.v1.OrgService.DeleteOrg:input_type -> tau.auth.v1.OrgRequest
+	10, // 16: tau.auth.v1.OrgService.CreateSpace:input_type -> tau.auth.v1.CreateSpaceRequest
+	7,  // 17: tau.auth.v1.OrgService.ListSpaces:input_type -> tau.auth.v1.OrgRequest
+	11, // 18: tau.auth.v1.OrgService.DeleteSpace:input_type -> tau.auth.v1.SpaceRequest
+	13, // 19: tau.auth.v1.OrgService.ListMembers:input_type -> tau.auth.v1.MembersRequest
+	15, // 20: tau.auth.v1.OrgService.SetMemberRole:input_type -> tau.auth.v1.SetMemberRoleRequest
+	16, // 21: tau.auth.v1.OrgService.RemoveMember:input_type -> tau.auth.v1.RemoveMemberRequest
+	17, // 22: tau.auth.v1.OrgService.Invite:input_type -> tau.auth.v1.InviteRequest
+	18, // 23: tau.auth.v1.OrgService.ListInvitations:input_type -> tau.auth.v1.ListInvitationsRequest
+	20, // 24: tau.auth.v1.OrgService.AcceptInvitation:input_type -> tau.auth.v1.InvitationRequest
+	20, // 25: tau.auth.v1.OrgService.DeclineInvitation:input_type -> tau.auth.v1.InvitationRequest
+	21, // 26: tau.auth.v1.OrgService.CreateProject:input_type -> tau.auth.v1.CreateProjectRequest
+	22, // 27: tau.auth.v1.OrgService.ListProjects:input_type -> tau.auth.v1.ListOrgProjectsRequest
+	24, // 28: tau.auth.v1.OrgService.GetProject:input_type -> tau.auth.v1.OrgProjectRequest
+	26, // 29: tau.auth.v1.OrgService.LinkRepository:input_type -> tau.auth.v1.LinkRepositoryRequest
+	27, // 30: tau.auth.v1.OrgService.UnlinkRepository:input_type -> tau.auth.v1.UnlinkRepositoryRequest
+	28, // 31: tau.auth.v1.OrgService.ListLinks:input_type -> tau.auth.v1.ListLinksRequest
+	30, // 32: tau.auth.v1.LinkService.Links:input_type -> tau.auth.v1.LinksRequest
+	31, // 33: tau.auth.v1.LinkService.Credentials:input_type -> tau.auth.v1.CredentialsRequest
+	33, // 34: tau.auth.v1.LinkService.Role:input_type -> tau.auth.v1.LinkRoleRequest
+	1,  // 35: tau.auth.v1.OrgService.CreateOrg:output_type -> tau.auth.v1.Org
+	9,  // 36: tau.auth.v1.OrgService.ListOrgs:output_type -> tau.auth.v1.ListOrgsResponse
+	35, // 37: tau.auth.v1.OrgService.DeleteOrg:output_type -> tau.auth.v1.Empty
+	2,  // 38: tau.auth.v1.OrgService.CreateSpace:output_type -> tau.auth.v1.Space
+	12, // 39: tau.auth.v1.OrgService.ListSpaces:output_type -> tau.auth.v1.ListSpacesResponse
+	35, // 40: tau.auth.v1.OrgService.DeleteSpace:output_type -> tau.auth.v1.Empty
+	14, // 41: tau.auth.v1.OrgService.ListMembers:output_type -> tau.auth.v1.ListMembersResponse
+	3,  // 42: tau.auth.v1.OrgService.SetMemberRole:output_type -> tau.auth.v1.Membership
+	35, // 43: tau.auth.v1.OrgService.RemoveMember:output_type -> tau.auth.v1.Empty
+	4,  // 44: tau.auth.v1.OrgService.Invite:output_type -> tau.auth.v1.Invitation
+	19, // 45: tau.auth.v1.OrgService.ListInvitations:output_type -> tau.auth.v1.ListInvitationsResponse
+	3,  // 46: tau.auth.v1.OrgService.AcceptInvitation:output_type -> tau.auth.v1.Membership
+	35, // 47: tau.auth.v1.OrgService.DeclineInvitation:output_type -> tau.auth.v1.Empty
+	5,  // 48: tau.auth.v1.OrgService.CreateProject:output_type -> tau.auth.v1.OrgProject
+	23, // 49: tau.auth.v1.OrgService.ListProjects:output_type -> tau.auth.v1.ListOrgProjectsResponse
+	5,  // 50: tau.auth.v1.OrgService.GetProject:output_type -> tau.auth.v1.OrgProject
+	25, // 51: tau.auth.v1.OrgService.LinkRepository:output_type -> tau.auth.v1.RepositoryLink
+	35, // 52: tau.auth.v1.OrgService.UnlinkRepository:output_type -> tau.auth.v1.Empty
+	29, // 53: tau.auth.v1.OrgService.ListLinks:output_type -> tau.auth.v1.ListLinksResponse
+	29, // 54: tau.auth.v1.LinkService.Links:output_type -> tau.auth.v1.ListLinksResponse
+	32, // 55: tau.auth.v1.LinkService.Credentials:output_type -> tau.auth.v1.LinkCredentials
+	34, // 56: tau.auth.v1.LinkService.Role:output_type -> tau.auth.v1.LinkRoleAnswer
+	35, // [35:57] is the sub-list for method output_type
+	13, // [13:35] is the sub-list for method input_type
+	13, // [13:13] is the sub-list for extension type_name
+	13, // [13:13] is the sub-list for extension extendee
+	0,  // [0:13] is the sub-list for field type_name
 }
 
 func init() { file_tau_auth_v1_orgs_proto_init() }
@@ -2275,7 +2382,7 @@ func file_tau_auth_v1_orgs_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_tau_auth_v1_orgs_proto_rawDesc), len(file_tau_auth_v1_orgs_proto_rawDesc)),
 			NumEnums:      1,
-			NumMessages:   32,
+			NumMessages:   34,
 			NumExtensions: 0,
 			NumServices:   2,
 		},

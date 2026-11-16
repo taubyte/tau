@@ -22,7 +22,7 @@ func compileInEnv(t *testing.T, env, doc string) (map[string]any, error) {
 	if env != "" {
 		opts = append(opts, schema.WithEnvironment(env))
 	}
-	c, err := schema.New(opts...)
+	c, err := schema.New(append([]schema.Option{schema.WithProject(testProject)}, opts...)...)
 	assert.NilError(t, err)
 	obj, _, err := c.Compile(context.Background())
 	if err != nil {

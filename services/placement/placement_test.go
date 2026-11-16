@@ -438,7 +438,7 @@ func TestAServiceIsCarriedWithinItsScale(t *testing.T) {
 	ctx := t.Context()
 	c := newCloud(t, 3, settings.Defaults())
 	const project, whoami = "QmcGVFLMY7K9RgEqKBFCZ2roUqCYHGynBeejyfnEi8di9j", "QmeeaR9J7NUBFMKqt1g8Kc9LaojTAiWw6xwyNvjviMYW48"
-	c.publish(project, corpus(t, "with/service"))
+	c.publish(project, corpus(t, project, "with/service"))
 	handle := specs.Handle(project, "prod", whoami)
 
 	// THE WORKERS KEEP REPORTING, as running ones do, and the first reports what it was

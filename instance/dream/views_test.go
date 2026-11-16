@@ -99,14 +99,14 @@ func TestEachRegionServesItsOwnView(t *testing.T) {
 	require.NoError(t, os.CopyFS(later, os.DirFS(projectDir("with/views"))))
 	require.NoError(t, os.Remove(filepath.Join(later, "cache", "sessions.yaml")))
 	_, _, built := projectAs(t, later, artifacts{"": handlerWASM(t)}, schema.WithRegion("region-2"))
-	build(t, u2, r2.project, later, built)
+	build(t, u2, "with/views", later, built)
 	held, revision := viewHeld(t, r2, "region-2")
 	require.EqualValues(t, 2, revision)
 	require.Empty(t, held)
 }
 
 func TestAProjectReachingAcrossRegionsIsRefused(t *testing.T) {
-	c, err := schema.New(schema.WithLocal(projectDir("refused/views/across")), schema.WithBranch("main"))
+	c, err := schema.New(schema.WithLocal(projectDir("refused/views/across")), schema.WithBranch("main"), schema.WithProject(schema.UnissuedProject))
 	require.NoError(t, err)
 	obj, _, err := c.Compile(context.Background())
 	require.NoError(t, err, "it compiles; the refusal is the cut's")

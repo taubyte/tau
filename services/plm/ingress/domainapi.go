@@ -3,8 +3,6 @@ package ingress
 import (
 	"context"
 	"net/http"
-
-	"github.com/taubyte/tau/services/auth/projects"
 )
 
 // domainapi.go issues the TXT record a project's owner sets so the cloud believes
@@ -35,7 +33,7 @@ func (s *Service) handleClaimDomain(w http.ResponseWriter, r *http.Request, toke
 		respond(w, errDenied)
 		return
 	}
-	if _, err := s.mayTouchProject(r.Context(), token, projectID, projects.RoleOwner); err != nil {
+	if _, err := s.mayTouchProject(r.Context(), token, projectID, toClaimDomain); err != nil {
 		respond(w, err)
 		return
 	}

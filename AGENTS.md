@@ -164,9 +164,11 @@ project is part of finishing them.
 - [ ] Is there a project combining this kind with the kinds it references?
 - [ ] Is there a project that must be REFUSED, covering each constraint the schema
       claims to enforce?
-- [ ] Are the ids real CIDv0 — `base58btc(0x12 0x20 || sha256(<bare resource name>))`,
-      no trailing newline? A fabricated one fails at runtime with
-      `multihash length inconsistent`, not at compile.
+- [ ] Are the resource ids real CIDv0 — `base58btc(0x12 0x20 || sha256(<bare resource
+      name>))`, no trailing newline? A fabricated one fails at runtime with
+      `multihash length inconsistent`, not at compile. `project.yaml` carries no id:
+      the cloud issues a project's when it is created or imported, and the compile
+      is given it.
 - [ ] If the compiled object differs from what you expected, is the COMPILER wrong, or
       were you? It is usually you.
 

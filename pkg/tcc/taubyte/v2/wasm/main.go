@@ -132,14 +132,17 @@ func compileFn(_ js.Value, args []js.Value) any {
 		return errResult(err.Error())
 	}
 
-	branch := schema.DefaultBranch
+	branch, project := schema.DefaultBranch, schema.UnissuedProject
 	if len(args) > 1 && args[1].Truthy() {
 		if v := args[1].Get("branch"); v.Truthy() {
 			branch = v.String()
 		}
+		if v := args[1].Get("project"); v.Truthy() {
+			project = v.String()
+		}
 	}
 
-	c, err := schema.New(schema.WithVirtual(fs, "/"), schema.WithBranch(branch))
+	c, err := schema.New(schema.WithVirtual(fs, "/"), schema.WithBranch(branch), schema.WithProject(project))
 	if err != nil {
 		return errResult(err.Error())
 	}
@@ -448,14 +451,17 @@ func generatedFn(_ js.Value, args []js.Value) any {
 		}
 	}
 
-	branch := schema.DefaultBranch
+	branch, project := schema.DefaultBranch, schema.UnissuedProject
 	if len(args) > 1 && args[1].Truthy() {
 		if v := args[1].Get("branch"); v.Truthy() {
 			branch = v.String()
 		}
+		if v := args[1].Get("project"); v.Truthy() {
+			project = v.String()
+		}
 	}
 
-	c, err := schema.New(schema.WithVirtual(fs, "/"), schema.WithBranch(branch))
+	c, err := schema.New(schema.WithVirtual(fs, "/"), schema.WithBranch(branch), schema.WithProject(project))
 	if err != nil {
 		return errResult(err.Error())
 	}

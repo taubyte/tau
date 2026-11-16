@@ -101,11 +101,11 @@ func (c *cloud) publish(id string, compiled []byte) {
 	require.NoError(c.t, err)
 }
 
-// corpus is a project of instance/dream/projects compiled as a push would, the
-// way manifests is handed it.
-func corpus(t *testing.T, dir string) []byte {
+// corpus is a project of instance/dream/projects compiled as a push of project would,
+// the way manifests is handed it.
+func corpus(t *testing.T, project, dir string) []byte {
 	t.Helper()
-	c, err := tcc.New(tcc.WithLocal(filepath.Join("..", "..", "instance", "dream", "projects", dir)), tcc.WithBranch("main"))
+	c, err := tcc.New(tcc.WithLocal(filepath.Join("..", "..", "instance", "dream", "projects", dir)), tcc.WithBranch("main"), tcc.WithProject(project))
 	require.NoError(t, err)
 	obj, _, err := c.Compile(t.Context())
 	require.NoError(t, err)

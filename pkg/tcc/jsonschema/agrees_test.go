@@ -18,7 +18,7 @@ func TestSchemaAndCompilerAgree(t *testing.T) {
 		assert.NilError(t, os.WriteFile(out, b, 0o644))
 	}
 
-	c, err := v2.New(v2.WithLocal("../taubyte/v2/fixtures/basic"), v2.WithBranch("main"))
+	c, err := v2.New(v2.WithProject("QmTz6X9hTn18fpKxrnbE3BvmkZHy3r1mRyHzfXK3gVZLxR"), v2.WithLocal("../taubyte/v2/fixtures/basic"), v2.WithBranch("main"))
 	assert.NilError(t, err)
 	_, _, err = c.Compile(context.Background())
 	assert.NilError(t, err, "the fixture must compile for this to mean anything")

@@ -165,7 +165,8 @@ func catalogue(t testing.TB) map[string]any {
 
 	c, err := schema.New(
 		schema.WithLocal("../../../pkg/tcc/taubyte/v2/fixtures/basic"),
-		schema.WithBranch("main"))
+		schema.WithBranch("main"),
+		schema.WithProject("shop"))
 	require.NoError(t, err)
 
 	obj, _, err := c.Compile(context.Background())
@@ -180,11 +181,11 @@ func publishedDocs(t testing.TB, docs map[string]string) *manifests.State {
 
 	fs := afero.NewMemMapFs()
 	require.NoError(t, afero.WriteFile(fs, "/project.yaml",
-		[]byte("id: QmXsFZB9QzWaXpFdmRjwdRv7qhbbHnDoHwcr6UTK3MXWFq\nname: shop\nenvironments:\n    prod:\n        branches: [\"*\"]\n"), 0o644))
+		[]byte("name: shop\nenvironments:\n    prod:\n        branches: [\"*\"]\n"), 0o644))
 	for path, doc := range docs {
 		require.NoError(t, afero.WriteFile(fs, path, []byte(doc), 0o644))
 	}
-	c, err := schema.New(schema.WithVirtual(fs, "/"), schema.WithBranch("main"))
+	c, err := schema.New(schema.WithVirtual(fs, "/"), schema.WithBranch("main"), schema.WithProject("shop"))
 	require.NoError(t, err)
 	obj, _, err := c.Compile(context.Background())
 	require.NoError(t, err)

@@ -45,8 +45,8 @@ const (
 	DreamServiceCommitProcedure = "/tau.dream.v1.DreamService/Commit"
 	// DreamServiceUploadProcedure is the fully-qualified name of the DreamService's Upload RPC.
 	DreamServiceUploadProcedure = "/tau.dream.v1.DreamService/Upload"
-	// DreamServiceLinkProcedure is the fully-qualified name of the DreamService's Link RPC.
-	DreamServiceLinkProcedure = "/tau.dream.v1.DreamService/Link"
+	// DreamServiceImportProcedure is the fully-qualified name of the DreamService's Import RPC.
+	DreamServiceImportProcedure = "/tau.dream.v1.DreamService/Import"
 	// DreamServiceBuildProcedure is the fully-qualified name of the DreamService's Build RPC.
 	DreamServiceBuildProcedure = "/tau.dream.v1.DreamService/Build"
 )
@@ -59,8 +59,9 @@ type DreamServiceClient interface {
 	// Upload keeps a folder, with what its packages build to, as a commit in the
 	// cloud's uploads: what `tau build` hands a development cloud.
 	Upload(context.Context, *connect.Request[v1.UploadRequest]) (*connect.Response[v1.Push], error)
-	// Link names a project's repositories in the cloud's project table, as a link does.
-	Link(context.Context, *connect.Request[v1.LinkRequest]) (*connect.Response[v1.Linked], error)
+	// Import brings in a project from its repositories, as a developer does on their
+	// own machine: auth issues its id, and its repositories are linked and proven.
+	Import(context.Context, *connect.Request[v1.ImportRequest]) (*connect.Response[v1.Imported], error)
 	// Build builds a push, and answers once it and the jobs it queued have ended.
 	Build(context.Context, *connect.Request[v1.Push]) (*connect.Response[v1.Outcome], error)
 }
@@ -88,10 +89,10 @@ func NewDreamServiceClient(httpClient connect.HTTPClient, baseURL string, opts .
 			connect.WithSchema(dreamServiceMethods.ByName("Upload")),
 			connect.WithClientOptions(opts...),
 		),
-		link: connect.NewClient[v1.LinkRequest, v1.Linked](
+		_import: connect.NewClient[v1.ImportRequest, v1.Imported](
 			httpClient,
-			baseURL+DreamServiceLinkProcedure,
-			connect.WithSchema(dreamServiceMethods.ByName("Link")),
+			baseURL+DreamServiceImportProcedure,
+			connect.WithSchema(dreamServiceMethods.ByName("Import")),
 			connect.WithClientOptions(opts...),
 		),
 		build: connect.NewClient[v1.Push, v1.Outcome](
@@ -105,10 +106,10 @@ func NewDreamServiceClient(httpClient connect.HTTPClient, baseURL string, opts .
 
 // dreamServiceClient implements DreamServiceClient.
 type dreamServiceClient struct {
-	commit *connect.Client[v1.CommitRequest, v1.Push]
-	upload *connect.Client[v1.UploadRequest, v1.Push]
-	link   *connect.Client[v1.LinkRequest, v1.Linked]
-	build  *connect.Client[v1.Push, v1.Outcome]
+	commit  *connect.Client[v1.CommitRequest, v1.Push]
+	upload  *connect.Client[v1.UploadRequest, v1.Push]
+	_import *connect.Client[v1.ImportRequest, v1.Imported]
+	build   *connect.Client[v1.Push, v1.Outcome]
 }
 
 // Commit calls tau.dream.v1.DreamService.Commit.
@@ -121,9 +122,9 @@ func (c *dreamServiceClient) Upload(ctx context.Context, req *connect.Request[v1
 	return c.upload.CallUnary(ctx, req)
 }
 
-// Link calls tau.dream.v1.DreamService.Link.
-func (c *dreamServiceClient) Link(ctx context.Context, req *connect.Request[v1.LinkRequest]) (*connect.Response[v1.Linked], error) {
-	return c.link.CallUnary(ctx, req)
+// Import calls tau.dream.v1.DreamService.Import.
+func (c *dreamServiceClient) Import(ctx context.Context, req *connect.Request[v1.ImportRequest]) (*connect.Response[v1.Imported], error) {
+	return c._import.CallUnary(ctx, req)
 }
 
 // Build calls tau.dream.v1.DreamService.Build.
@@ -139,8 +140,9 @@ type DreamServiceHandler interface {
 	// Upload keeps a folder, with what its packages build to, as a commit in the
 	// cloud's uploads: what `tau build` hands a development cloud.
 	Upload(context.Context, *connect.Request[v1.UploadRequest]) (*connect.Response[v1.Push], error)
-	// Link names a project's repositories in the cloud's project table, as a link does.
-	Link(context.Context, *connect.Request[v1.LinkRequest]) (*connect.Response[v1.Linked], error)
+	// Import brings in a project from its repositories, as a developer does on their
+	// own machine: auth issues its id, and its repositories are linked and proven.
+	Import(context.Context, *connect.Request[v1.ImportRequest]) (*connect.Response[v1.Imported], error)
 	// Build builds a push, and answers once it and the jobs it queued have ended.
 	Build(context.Context, *connect.Request[v1.Push]) (*connect.Response[v1.Outcome], error)
 }
@@ -164,10 +166,10 @@ func NewDreamServiceHandler(svc DreamServiceHandler, opts ...connect.HandlerOpti
 		connect.WithSchema(dreamServiceMethods.ByName("Upload")),
 		connect.WithHandlerOptions(opts...),
 	)
-	dreamServiceLinkHandler := connect.NewUnaryHandler(
-		DreamServiceLinkProcedure,
-		svc.Link,
-		connect.WithSchema(dreamServiceMethods.ByName("Link")),
+	dreamServiceImportHandler := connect.NewUnaryHandler(
+		DreamServiceImportProcedure,
+		svc.Import,
+		connect.WithSchema(dreamServiceMethods.ByName("Import")),
 		connect.WithHandlerOptions(opts...),
 	)
 	dreamServiceBuildHandler := connect.NewUnaryHandler(
@@ -182,8 +184,8 @@ func NewDreamServiceHandler(svc DreamServiceHandler, opts ...connect.HandlerOpti
 			dreamServiceCommitHandler.ServeHTTP(w, r)
 		case DreamServiceUploadProcedure:
 			dreamServiceUploadHandler.ServeHTTP(w, r)
-		case DreamServiceLinkProcedure:
-			dreamServiceLinkHandler.ServeHTTP(w, r)
+		case DreamServiceImportProcedure:
+			dreamServiceImportHandler.ServeHTTP(w, r)
 		case DreamServiceBuildProcedure:
 			dreamServiceBuildHandler.ServeHTTP(w, r)
 		default:
@@ -203,8 +205,8 @@ func (UnimplementedDreamServiceHandler) Upload(context.Context, *connect.Request
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("tau.dream.v1.DreamService.Upload is not implemented"))
 }
 
-func (UnimplementedDreamServiceHandler) Link(context.Context, *connect.Request[v1.LinkRequest]) (*connect.Response[v1.Linked], error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("tau.dream.v1.DreamService.Link is not implemented"))
+func (UnimplementedDreamServiceHandler) Import(context.Context, *connect.Request[v1.ImportRequest]) (*connect.Response[v1.Imported], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("tau.dream.v1.DreamService.Import is not implemented"))
 }
 
 func (UnimplementedDreamServiceHandler) Build(context.Context, *connect.Request[v1.Push]) (*connect.Response[v1.Outcome], error) {

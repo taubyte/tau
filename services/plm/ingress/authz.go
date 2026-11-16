@@ -10,14 +10,22 @@ import (
 
 	"github.com/taubyte/tau/pkg/git/repokey"
 	plmv1 "github.com/taubyte/tau/pkg/proto/gen/tau/plm/v1"
-	"github.com/taubyte/tau/services/auth/projects"
+	"github.com/taubyte/tau/services/auth/orgs"
 )
 
 // authz.go decides whether a caller may do a thing, on the project: the tau user
-// auth verifies the token as, and their role in auth's project table. A
+// auth verifies the token as, and the role their org or space gives them on it. A
 // denial is a 404, so no route is an id oracle.
 
 const bearerPrefix = "Bearer "
+
+// The role each kind of route needs.
+const (
+	toSee         = orgs.Viewer
+	toBuild       = orgs.Contributor
+	toKeepSecrets = orgs.Contributor
+	toClaimDomain = orgs.Admin
+)
 
 // maxIDLength bounds a caller-chosen path segment before it leaves this
 // process. Jobs refuses anything that is not a 43-character job id, but
@@ -65,7 +73,7 @@ func (s *Service) caller(ctx context.Context, token string) (string, error) {
 
 // mayTouchProject authorizes a project-scoped route for a caller holding at
 // least want, and hands back who they are.
-func (s *Service) mayTouchProject(ctx context.Context, token, projectID string, want projects.Role) (string, error) {
+func (s *Service) mayTouchProject(ctx context.Context, token, projectID string, want orgs.Role) (string, error) {
 	user, err := s.caller(ctx, token)
 	if err != nil {
 		return "", err
@@ -74,7 +82,7 @@ func (s *Service) mayTouchProject(ctx context.Context, token, projectID string, 
 	if err != nil {
 		return "", err
 	}
-	if !role.Includes(want) {
+	if role < want {
 		return "", errDenied
 	}
 	return user, nil
@@ -82,7 +90,7 @@ func (s *Service) mayTouchProject(ctx context.Context, token, projectID string, 
 
 // mayTouchJob authorizes a job-scoped route on the project the job's
 // repository belongs to, and hands back the job it had to read to do it.
-func (s *Service) mayTouchJob(ctx context.Context, token, jobID string, want projects.Role) (*plmv1.Job, error) {
+func (s *Service) mayTouchJob(ctx context.Context, token, jobID string, want orgs.Role) (*plmv1.Job, error) {
 	user, err := s.caller(ctx, token)
 	if err != nil {
 		return nil, err
@@ -99,7 +107,7 @@ func (s *Service) mayTouchJob(ctx context.Context, token, jobID string, want pro
 	if err != nil {
 		return nil, err
 	}
-	if !role.Includes(want) {
+	if role < want {
 		return nil, errDenied
 	}
 	return job, nil

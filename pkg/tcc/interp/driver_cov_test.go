@@ -124,7 +124,7 @@ func runDriver(t *testing.T, root *engine.Node, m map[string]any) (map[string]an
 	t.Helper()
 	o := objOf(t, m)
 	ct := transform.NewContext[object.Refrence](context.Background())
-	out, err := newCompileDriver(root).Process(ct, o)
+	out, err := newCompileDriver(root, nil).Process(ct, o)
 	if err != nil {
 		return nil, err
 	}
@@ -162,7 +162,7 @@ func TestDriverSkipsAList(t *testing.T) {
 
 func TestDriverRefusesToIndexOutsideAScope(t *testing.T) {
 	_, root := driverSchema()
-	d := newCompileDriver(root).(*CompileDriver)
+	d := newCompileDriver(root, nil).(*CompileDriver)
 	ct := transform.NewContext[object.Refrence](context.Background())
 	for _, g := range []map[string]any{
 		{"site": map[string]any{"w": map[string]any{"id": "QmW"}}},

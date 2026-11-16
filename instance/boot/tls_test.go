@@ -66,7 +66,7 @@ func wildcardFor(t *testing.T, name string) (certificate.Pair, *x509.CertPool) {
 // under the cloud's zone, and the last of its generated gateway names.
 func fixtureWithHosts(t *testing.T, cloud string) ([]byte, []string, string) {
 	t.Helper()
-	c, err := schema.New(schema.WithLocal("../../pkg/tcc/taubyte/v2/fixtures/basic"), schema.WithBranch("main"))
+	c, err := schema.New(schema.WithLocal("../../pkg/tcc/taubyte/v2/fixtures/basic"), schema.WithBranch("main"), schema.WithProject("shop"))
 	require.NoError(t, err)
 	obj, _, err := c.Compile(context.Background())
 	require.NoError(t, err)

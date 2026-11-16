@@ -118,7 +118,7 @@ func imported(t *testing.T, results ...importer.Result) *manifests.State {
 
 	// Anything the compiler refuses here is an importer defect: unreadable config or an
 	// unreported hole.
-	c, err := schema.New(schema.WithVirtual(fs, "/project"), schema.WithBranch("main"))
+	c, err := schema.New(schema.WithVirtual(fs, "/project"), schema.WithBranch("main"), schema.WithProject("shop"))
 	require.NoError(t, err)
 
 	obj, _, err := c.Compile(context.Background())

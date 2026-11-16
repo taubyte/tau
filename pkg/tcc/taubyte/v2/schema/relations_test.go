@@ -11,7 +11,7 @@ import (
 
 func compiledExample(t *testing.T) map[string]any {
 	t.Helper()
-	c, err := schema.New(schema.WithLocal("../fixtures/basic"), schema.WithBranch("main"))
+	c, err := schema.New(schema.WithProject(testProject), schema.WithLocal("../fixtures/basic"), schema.WithBranch("main"))
 	assert.NilError(t, err)
 	obj, _, err := c.Compile(context.Background())
 	assert.NilError(t, err)

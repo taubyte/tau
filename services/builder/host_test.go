@@ -20,8 +20,6 @@ import (
 	"github.com/taubyte/tau/pkg/git/gittest"
 	authv1 "github.com/taubyte/tau/pkg/proto/gen/tau/auth/v1"
 	authmock "github.com/taubyte/tau/services/auth/mock"
-	"github.com/taubyte/tau/services/auth/orgs"
-	"github.com/taubyte/tau/services/auth/projects"
 	"github.com/taubyte/tau/services/manifests"
 	"github.com/taubyte/tau/services/plm/linked"
 	"github.com/taubyte/tau/services/plm/run"
@@ -94,17 +92,6 @@ func TestAnUntrustedCloudProvesZonesThroughCM(t *testing.T) {
 	require.NoError(t, trust.Close())
 }
 
-// linksMap is auth's links' credentials: (project, repository) to its record.
-type linksMap map[[2]string]*authv1.LinkCredentials
-
-func (m linksMap) Of(_ context.Context, project, repository string) (*authv1.LinkCredentials, error) {
-	rec, ok := m[[2]string{project, repository}]
-	if !ok {
-		return nil, orgs.ErrNoCredentials
-	}
-	return rec, nil
-}
-
 // noSecrets is a vault holding no project's secret.
 type noSecrets struct{}
 
@@ -118,23 +105,20 @@ func TestABuilderConfirmsAPrivateRepositoryWithTheDeployKeyALinkStored(t *testin
 
 	deployKey, public := gittest.KeyPair(t)
 	host := gittest.NewServer(t, func(k gossh.PublicKey) bool { return string(k.Marshal()) == string(public.Marshal()) })
-	st, commit := gittest.Repository(t, map[string]string{"project.yaml": "id: QmPrivate\n"})
+	st, commit := gittest.Repository(t, map[string]string{"project.yaml": "name: private\n"})
 	host.Serve("/acme/private.git", st)
 	repository := host.Addr + "/acme/private"
 
 	reg, err := manifests.NewState(manifests.WithStore(manifests.NewMemStore()))
 	require.NoError(t, err)
 	table := func(context.Context) (manifests.Table, error) { return reg, nil }
-	linkedTo := linked.Projects{Table: authmock.New().Projects()}
-	_, err = linkedTo.Table.LinkProject(t.Context(), projects.Link{Project: "QmPrivate", Config: repository, Claimant: "github.com/1"})
-	require.NoError(t, err)
-
-	kept := linksMap{}
+	kept := authmock.NewLinks()
+	kept.Link("private", repository)
 	cfg := Config{Forges: []drivers.Forge{{
 		Host: host.Addr, Driver: drivers.GitHub,
 		HostKeys: []string{strings.TrimSpace(string(gossh.MarshalAuthorizedKey(host.HostKey)))},
 	}}}
-	_, confirm, err := compose("", cfg, linked.Credentials{Projects: linkedTo, Links: kept}, table, noSecrets{}, trusted{})
+	_, confirm, err := compose("", cfg, linked.Credentials{Projects: linked.Projects{Links: kept}}, table, noSecrets{}, trusted{})
 	require.NoError(t, err)
 
 	// Nothing stored: read with no key, and refused.
@@ -143,11 +127,11 @@ func TestABuilderConfirmsAPrivateRepositoryWithTheDeployKeyALinkStored(t *testin
 
 	// Another key stored under the name: refused by the host.
 	stranger, _ := gittest.KeyPair(t)
-	kept[[2]string{"QmPrivate", repository}] = &authv1.LinkCredentials{DeployKey: stranger}
+	kept.Keep("private", repository, &authv1.LinkCredentials{DeployKey: stranger})
 	require.Error(t, confirm.Confirm(t.Context(), repository, "refs/heads/main", commit), "a key the host does not admit reads nothing")
 
 	// The link's key: the ref is read at the forge, at the pushed commit.
-	kept[[2]string{"QmPrivate", repository}] = &authv1.LinkCredentials{DeployKey: deployKey}
+	kept.Keep("private", repository, &authv1.LinkCredentials{DeployKey: deployKey})
 	require.NoError(t, confirm.Confirm(t.Context(), repository, "refs/heads/main", commit))
 	require.ErrorIs(t, confirm.Confirm(t.Context(), repository, "refs/heads/main", strings.Repeat("0", 40)), run.ErrNotAtCommit)
 }

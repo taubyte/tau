@@ -1,6 +1,7 @@
 package interp
 
 import (
+	"errors"
 	"fmt"
 
 	"github.com/taubyte/tau/pkg/tcc/engine"
@@ -13,12 +14,16 @@ import (
 // DSL groups, reading the behavior off attribute/node annotations.
 type CompileDriver struct {
 	root *engine.Node
+	env  Env
 }
+
+// ErrNotGiven is a compile not given an attribute the schema says it is given.
+var ErrNotGiven = errors.New("tcc: not given to the compile")
 
 // newCompileDriver builds a CompileDriver from the schema root node, whose
 // attributes are the project scope's and whose children are the groups.
-func newCompileDriver(root *engine.Node) transform.Transformer[object.Refrence] {
-	return &CompileDriver{root: root}
+func newCompileDriver(root *engine.Node, env Env) transform.Transformer[object.Refrence] {
+	return &CompileDriver{root: root, env: env}
 }
 
 func (d *CompileDriver) Process(ct transform.Context[object.Refrence], o object.Object[object.Refrence]) (object.Object[object.Refrence], error) {
@@ -231,6 +236,16 @@ func holderOf(sel object.Selector[object.Refrence], a *engine.Attribute) (object
 // WireDrop (delete the compiled key).
 func (d *CompileDriver) applyRootOps(ct transform.Context[object.Refrence], o object.Object[object.Refrence], attrs []*engine.Attribute) error {
 	for _, a := range attrs {
+		if key := engine.GivenAs(a); key != "" {
+			if len(attrValues(o, a)) > 0 {
+				return fmt.Errorf("%s is given to the compile, not written in the project: remove it", a.Name)
+			}
+			v := d.env[key]
+			if v == "" {
+				return fmt.Errorf("%w: %s", ErrNotGiven, a.Name)
+			}
+			o.Set(a.Name, v)
+		}
 		if ve, ok := a.Meta["emitValidation"].(engine.ValidationEmit); ok {
 			// The same read emitAttrValidations does, by the path the key is, one value or
 			// a list of them; absent emits nothing.

@@ -9,8 +9,7 @@ import (
 	"slices"
 
 	"connectrpc.com/connect"
-
-	"github.com/taubyte/tau/services/auth/projects"
+	"github.com/taubyte/tau/services/plm/linked"
 )
 
 // buildapi.go is a build asked for by hand: `tau ci run`, and in a cloud only,
@@ -42,7 +41,7 @@ type Published interface {
 	// Environments are the deployments published for project.
 	Environments(ctx context.Context, project string) ([]string, error)
 	// Compiled is the compiled object published for project's environment;
-	// one never published is projects.ErrNotLinked or a NotFound.
+	// one never published is linked.ErrNotLinked or a NotFound.
 	Compiled(ctx context.Context, project, environment string) ([]byte, error)
 }
 
@@ -57,7 +56,7 @@ func (s *Service) handleManualBuild(w http.ResponseWriter, r *http.Request, toke
 	ctx, cancel := context.WithTimeout(r.Context(), s.cfg.CallTimeout)
 	defer cancel()
 
-	if _, err := s.mayTouchProject(ctx, token, projectID, projects.RoleBuilder); err != nil {
+	if _, err := s.mayTouchProject(ctx, token, projectID, toBuild); err != nil {
 		respond(w, err)
 		return
 	}
@@ -70,7 +69,7 @@ func (s *Service) handleManualBuild(w http.ResponseWriter, r *http.Request, toke
 	// project queuing builds of another's.
 	owner, err := s.projects.Project(ctx, req.Repository)
 	switch {
-	case err != nil && !errors.Is(err, projects.ErrNotLinked) && connect.CodeOf(err) != connect.CodeNotFound:
+	case err != nil && !errors.Is(err, linked.ErrNotLinked) && connect.CodeOf(err) != connect.CodeNotFound:
 		respond(w, err)
 		return
 	case err != nil || owner != projectID:
@@ -128,7 +127,7 @@ func (s *Service) handleUpload(w http.ResponseWriter, r *http.Request, token, pr
 	ctx, cancel := context.WithTimeout(r.Context(), s.cfg.CallTimeout)
 	defer cancel()
 
-	if _, err := s.mayTouchProject(ctx, token, projectID, projects.RoleBuilder); err != nil {
+	if _, err := s.mayTouchProject(ctx, token, projectID, toBuild); err != nil {
 		respond(w, err)
 		return
 	}
@@ -172,7 +171,7 @@ func (s *Service) handleDeployments(w http.ResponseWriter, r *http.Request, toke
 	ctx, cancel := context.WithTimeout(r.Context(), s.cfg.CallTimeout)
 	defer cancel()
 
-	if _, err := s.mayTouchProject(ctx, token, projectID, projects.RoleViewer); err != nil {
+	if _, err := s.mayTouchProject(ctx, token, projectID, toSee); err != nil {
 		respond(w, err)
 		return
 	}
@@ -200,7 +199,7 @@ func (s *Service) handlePublished(w http.ResponseWriter, r *http.Request, token,
 	ctx, cancel := context.WithTimeout(r.Context(), s.cfg.CallTimeout)
 	defer cancel()
 
-	if _, err := s.mayTouchProject(ctx, token, projectID, projects.RoleViewer); err != nil {
+	if _, err := s.mayTouchProject(ctx, token, projectID, toSee); err != nil {
 		respond(w, err)
 		return
 	}

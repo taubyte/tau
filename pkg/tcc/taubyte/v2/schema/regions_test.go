@@ -35,7 +35,7 @@ func compileDocs(t *testing.T, env string, docs map[string]string) map[string]an
 	if env != "" {
 		opts = append(opts, schema.WithEnvironments("production", "preview"), schema.WithEnvironment(env))
 	}
-	c, err := schema.New(opts...)
+	c, err := schema.New(append([]schema.Option{schema.WithProject(testProject)}, opts...)...)
 	require.NoError(t, err)
 	obj, _, err := c.Compile(context.Background())
 	require.NoError(t, err)
@@ -48,7 +48,7 @@ func auditWith(t *testing.T, r schema.Regions, docs map[string]string) []schema.
 }
 
 const (
-	regionsProject = "id: QmTz6X9hTn18fpKxrnbE3BvmkZHy3r1mRyHzfXK3gVZLxR\nname: p\n"
+	regionsProject = "name: p\n"
 	everyBranch    = "environments:\n    prod:\n        branches: [\"*\"]\n"
 	regionsShop    = "id: QmQPeNsJPyVWPFDVHb77w8G42Fvo15z4bmmjRoBHfW1YZv\n"
 	regionsShopEU  = "id: QmTXGKe63GYuKA54yerPQmGyEtFjhUF5p1g2hahTpm6pkA\n"

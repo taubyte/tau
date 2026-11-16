@@ -155,6 +155,70 @@ func (o *Orgs) LinkRepository(ctx context.Context, caller, projectID, key string
 	return out, err
 }
 
+// Import makes a project for caller in a space of orgName, or takes the one of that
+// name there, and links it each repository not linked to it yet, the first its main
+// repository once none is. Nothing is kept for an imported link: no webhook reaches
+// the cloud, and its repositories are cloned without a deploy key.
+func (o *Orgs) Import(ctx context.Context, caller, orgName, spaceName, projectName string, repositories ...string) (Project, error) {
+	if len(repositories) == 0 {
+		return Project{}, fmt.Errorf("%w: a project is imported from its main repository", ErrInvalid)
+	}
+	keys := make([]repokey.Key, 0, len(repositories))
+	for _, r := range repositories {
+		k, err := repository(r)
+		if err != nil {
+			return Project{}, err
+		}
+		keys = append(keys, k)
+	}
+	p, err := o.CreateProject(ctx, caller, orgName, spaceName, projectName)
+	if errors.Is(err, ErrTaken) {
+		p, err = o.Project(ctx, caller, ProjectRef{Org: orgName, Space: spaceName, Name: projectName})
+	}
+	if err != nil {
+		return Project{}, err
+	}
+	err = o.write(ctx, func(tx *boost.Tx) error {
+		for _, k := range keys {
+			main, err := linkable(ctx, tx, caller, p.ID, k.String())
+			if errors.Is(err, ErrLinked) {
+				continue
+			}
+			if err != nil {
+				return err
+			}
+			if _, err := tx.Exec(ctx, `INSERT INTO repository_links (project_id, repository, host, main, linked, linked_by, proven) VALUES (?, ?, ?, ?, ?, ?, 0)`,
+				p.ID, k.String(), k.Host, main, o.now(), caller); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	return p, err
+}
+
+// Prove marks a link proven, as forge does once it has seen the repository is the
+// linker's to link. A link proven already keeps the time it was; one there is not
+// is ErrNotFound.
+func (o *Orgs) Prove(ctx context.Context, projectID, key string) error {
+	k, err := repository(key)
+	if err != nil {
+		return err
+	}
+	return o.write(ctx, func(tx *boost.Tx) error {
+		var proven int64
+		err := tx.QueryRow(ctx, `SELECT proven FROM repository_links WHERE project_id = ? AND repository = ?`, projectID, k.String()).Scan(&proven)
+		switch {
+		case errors.Is(err, sql.ErrNoRows):
+			return ErrNotFound
+		case err != nil || proven != 0:
+			return err
+		}
+		_, err = tx.Exec(ctx, `UPDATE repository_links SET proven = ? WHERE project_id = ? AND repository = ?`, o.now(), projectID, k.String())
+		return err
+	})
+}
+
 // unlinkable says whether caller may unlink repository from the project: the main
 // repository goes last.
 func unlinkable(ctx context.Context, q query, caller, projectID, repository string) error {
@@ -223,6 +287,17 @@ func (o *Orgs) Links(ctx context.Context, caller, projectID string) ([]Link, err
 		return nil, err
 	}
 	return o.scanLinks(ctx, `project_id = ?`, projectID)
+}
+
+// RoleOn is user's role on a project, for the cloud's own services: ErrNotFound when
+// they hold none, or there is no such project.
+func (o *Orgs) RoleOn(ctx context.Context, projectID, user string) (Role, error) {
+	if ok, err := o.ready(ctx); err != nil {
+		return None, err
+	} else if !ok {
+		return None, ErrNotFound
+	}
+	return projectFor(ctx, o.db, user, projectID)
 }
 
 // LinksOf is the links of a project, of a repository, or every one when neither is

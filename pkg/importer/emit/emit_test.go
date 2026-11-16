@@ -87,8 +87,12 @@ func TestIdsAreMintedAndDistinct(t *testing.T) {
 	_, err := emit.To(fs, "/project", "shop", imported(t))
 	require.NoError(t, err)
 
+	root, err := afero.ReadFile(fs, "/project/project.yaml")
+	require.NoError(t, err)
+	require.Empty(t, idIn(t, string(root)), "the cloud issues the project its id")
+
 	ids := map[string]bool{}
-	for _, path := range []string{"/project/project.yaml", "/project/service/api.yaml", "/project/service/db.yaml"} {
+	for _, path := range []string{"/project/service/api.yaml", "/project/service/db.yaml"} {
 		b, err := afero.ReadFile(fs, path)
 		require.NoError(t, err)
 
@@ -97,7 +101,7 @@ func TestIdsAreMintedAndDistinct(t *testing.T) {
 		require.False(t, ids[id], "%s reused an id", path)
 		ids[id] = true
 	}
-	require.Len(t, ids, 3)
+	require.Len(t, ids, 2)
 }
 
 func TestTheFindingsCarryThrough(t *testing.T) {

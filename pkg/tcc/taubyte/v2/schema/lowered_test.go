@@ -16,7 +16,7 @@ import (
 )
 
 func TestCompileHoldsWhatRuns(t *testing.T) {
-	c, err := schema.New(schema.WithLocal("../fixtures/basic"), schema.WithBranch("main"))
+	c, err := schema.New(schema.WithProject(testProject), schema.WithLocal("../fixtures/basic"), schema.WithBranch("main"))
 	assert.NilError(t, err)
 
 	authored, _, err := c.Authored(context.Background())
@@ -62,7 +62,7 @@ func TestCompileHoldsWhatRuns(t *testing.T) {
 }
 
 func TestCompileLeavesTheProjectAlone(t *testing.T) {
-	c, err := schema.New(schema.WithLocal("../fixtures/basic"), schema.WithBranch("main"))
+	c, err := schema.New(schema.WithProject(testProject), schema.WithLocal("../fixtures/basic"), schema.WithBranch("main"))
 	assert.NilError(t, err)
 	_, _, err = c.Compile(context.Background())
 	assert.NilError(t, err)
@@ -74,7 +74,7 @@ func TestCompileLeavesTheProjectAlone(t *testing.T) {
 }
 
 func TestObjectRecordsWhatItLowered(t *testing.T) {
-	c, err := schema.New(schema.WithLocal("../fixtures/basic"), schema.WithBranch("main"))
+	c, err := schema.New(schema.WithProject(testProject), schema.WithLocal("../fixtures/basic"), schema.WithBranch("main"))
 	assert.NilError(t, err)
 	obj, _, err := c.Compile(context.Background())
 	assert.NilError(t, err)
@@ -204,7 +204,7 @@ func TestLoweringInsideANamespace(t *testing.T) {
 			"          function: notify\n"+
 			"      attempts: 2\n"), 0o644))
 
-	c, err := schema.New(schema.WithVirtual(fs, "/"), schema.WithBranch("main"))
+	c, err := schema.New(schema.WithProject(testProject), schema.WithVirtual(fs, "/"), schema.WithBranch("main"))
 	assert.NilError(t, err)
 	obj, _, err := c.Compile(context.Background())
 	assert.NilError(t, err)
@@ -240,7 +240,7 @@ func TestTwoLoweringsWriteIntoOneProducedResource(t *testing.T) {
 			"          function: reserve_stock\n"+
 			"      attempts: 1\n"), 0o644))
 
-	c, err := schema.New(schema.WithVirtual(fs, "/"), schema.WithBranch("main"))
+	c, err := schema.New(schema.WithProject(testProject), schema.WithVirtual(fs, "/"), schema.WithBranch("main"))
 	assert.NilError(t, err)
 	obj, _, err := c.Compile(context.Background())
 	assert.NilError(t, err)
@@ -279,7 +279,7 @@ func TestAnAuthoredValueIsNotReplaced(t *testing.T) {
 			"          function: charge_card\n"+
 			"      attempts: 1\n"), 0o644))
 
-	c, err := schema.New(schema.WithVirtual(fs, "/"), schema.WithBranch("main"))
+	c, err := schema.New(schema.WithProject(testProject), schema.WithVirtual(fs, "/"), schema.WithBranch("main"))
 	assert.NilError(t, err)
 	obj, _, err := c.Compile(context.Background())
 	assert.NilError(t, err)
@@ -295,7 +295,7 @@ func TestAnAuthoredValueIsNotReplaced(t *testing.T) {
 }
 
 func TestLoweringIsDeterministic(t *testing.T) {
-	c, err := schema.New(schema.WithLocal("../fixtures/basic"), schema.WithBranch("main"))
+	c, err := schema.New(schema.WithProject(testProject), schema.WithLocal("../fixtures/basic"), schema.WithBranch("main"))
 	assert.NilError(t, err)
 	first, _, err := c.Compile(context.Background())
 	assert.NilError(t, err)
@@ -376,7 +376,7 @@ func TestAnAuthoredOpIsNotRecordedAsGranted(t *testing.T) {
 			"    hand_only:\n"+
 			"        ops: [receive]\n"), 0o644))
 
-	c, err := schema.New(schema.WithVirtual(fs, "/"), schema.WithBranch("main"))
+	c, err := schema.New(schema.WithProject(testProject), schema.WithVirtual(fs, "/"), schema.WithBranch("main"))
 	assert.NilError(t, err)
 	obj, _, err := c.Compile(context.Background())
 	assert.NilError(t, err)
@@ -389,7 +389,7 @@ func TestAnAuthoredOpIsNotRecordedAsGranted(t *testing.T) {
 }
 
 func TestAnEntryLandsOnAProducedResource(t *testing.T) {
-	c, err := schema.New(schema.WithLocal("../fixtures/basic"), schema.WithBranch("main"))
+	c, err := schema.New(schema.WithProject(testProject), schema.WithLocal("../fixtures/basic"), schema.WithBranch("main"))
 	assert.NilError(t, err)
 	obj, _, err := c.Compile(context.Background())
 	assert.NilError(t, err)
@@ -410,9 +410,9 @@ func TestSessionKnowsTheRootDocument(t *testing.T) {
 
 	assert.DeepEqual(t, s.Root(), []string{"project"})
 
-	id, err := s.Get(s.Root(), []string{"id"})
+	name, err := s.Get(s.Root(), []string{"name"})
 	assert.NilError(t, err, "the project's own document is not readable")
-	assert.Assert(t, id != "")
+	assert.Equal(t, name, "v2basic")
 }
 
 func TestSessionAddressesNestedScopes(t *testing.T) {
@@ -450,7 +450,7 @@ func TestAProducedNameCannotTakeAnAuthoredOne(t *testing.T) {
 			"description: a queue a person wrote, with the name a workflow also produces\n"+
 			"queue:\n    consensus: raft\n"), 0o644))
 
-	c, err := schema.New(schema.WithVirtual(free, "/"), schema.WithBranch("main"))
+	c, err := schema.New(schema.WithProject(testProject), schema.WithVirtual(free, "/"), schema.WithBranch("main"))
 	assert.NilError(t, err)
 	obj, _, err := c.Compile(context.Background())
 	assert.NilError(t, err, "an authored queue was refused for a name it no longer shares")
@@ -471,7 +471,7 @@ func TestAProducedNameCannotTakeAnAuthoredOne(t *testing.T) {
 	assert.NilError(t, afero.WriteFile(taken, "/namespace/checkout/meta.yaml", []byte(
 		"id: QmXnnyufdzAWL5CqZ2RnSNgPbvCc1ALT73s6epPrRnZ4Ab\n"), 0o644))
 
-	c, err = schema.New(schema.WithVirtual(taken, "/"), schema.WithBranch("main"))
+	c, err = schema.New(schema.WithProject(testProject), schema.WithVirtual(taken, "/"), schema.WithBranch("main"))
 	assert.NilError(t, err)
 	_, _, err = c.Compile(context.Background())
 	assert.ErrorContains(t, err, "namespace/checkout is written here AND is the scope workflow/checkout becomes")
@@ -484,14 +484,14 @@ func TestAProducedNameCannotTakeAnAuthoredOne(t *testing.T) {
 		"id: QmXnnyufdzAWL5CqZ2RnSNgPbvCc1ALT73s6epPrRnZ4Ac\n"+
 			"description: a queue written by hand inside what a workflow becomes\n"), 0o644))
 
-	c, err = schema.New(schema.WithVirtual(written, "/"), schema.WithBranch("main"))
+	c, err = schema.New(schema.WithProject(testProject), schema.WithVirtual(written, "/"), schema.WithBranch("main"))
 	assert.NilError(t, err)
 	_, _, err = c.Compile(context.Background())
 	assert.ErrorContains(t, err, "required attribute 'id'")
 }
 
 func TestAProducedReferenceResolvesInTheProducedScope(t *testing.T) {
-	c, err := schema.New(schema.WithLocal("../fixtures/basic"), schema.WithBranch("main"))
+	c, err := schema.New(schema.WithProject(testProject), schema.WithLocal("../fixtures/basic"), schema.WithBranch("main"))
 	assert.NilError(t, err)
 	obj, _, err := c.Compile(context.Background())
 	assert.NilError(t, err)
@@ -528,7 +528,7 @@ func TestAProducedReferenceResolvesInTheProducedScope(t *testing.T) {
 }
 
 func TestADriverCanFindTheStepItCameFrom(t *testing.T) {
-	c, err := schema.New(schema.WithLocal("../fixtures/basic"), schema.WithBranch("main"))
+	c, err := schema.New(schema.WithProject(testProject), schema.WithLocal("../fixtures/basic"), schema.WithBranch("main"))
 	assert.NilError(t, err)
 	obj, _, err := c.Compile(context.Background())
 	assert.NilError(t, err)
@@ -580,7 +580,7 @@ func TestAnAgentCanHandOffToAnotherAgent(t *testing.T) {
 			"limits:\n    steps: 4\n"+
 			"agent:\n    support:\n        ops: [invoke]\n"), 0o644))
 
-	c, err := schema.New(schema.WithVirtual(fs, "/"), schema.WithBranch("main"))
+	c, err := schema.New(schema.WithProject(testProject), schema.WithVirtual(fs, "/"), schema.WithBranch("main"))
 	assert.NilError(t, err)
 	obj, _, err := c.Compile(context.Background())
 	assert.NilError(t, err)
@@ -622,7 +622,7 @@ func TestAnAgentCanUseAnMcpServer(t *testing.T) {
 			"limits:\n    steps: 6\n"+
 			"mcp:\n    orders:\n        ops: [list, call]\n"), 0o644))
 
-	c, err := schema.New(schema.WithVirtual(fs, "/"), schema.WithBranch("main"))
+	c, err := schema.New(schema.WithProject(testProject), schema.WithVirtual(fs, "/"), schema.WithBranch("main"))
 	assert.NilError(t, err)
 	obj, _, err := c.Compile(context.Background())
 	assert.NilError(t, err)
@@ -642,7 +642,7 @@ func TestAnAgentCanUseAnMcpServer(t *testing.T) {
 			"model:\n    name: opus\n"+
 			"limits:\n    steps: 6\n"+
 			"mcp:\n    orders:\n        ops: [list, call]\n        tools: [get_order, refund]\n"), 0o644))
-	c, err = schema.New(schema.WithVirtual(fs, "/"), schema.WithBranch("main"))
+	c, err = schema.New(schema.WithProject(testProject), schema.WithVirtual(fs, "/"), schema.WithBranch("main"))
 	assert.NilError(t, err)
 	obj, _, err = c.Compile(context.Background())
 	assert.NilError(t, err)
@@ -658,7 +658,7 @@ func TestAnAgentCanUseAnMcpServer(t *testing.T) {
 			"model:\n    name: opus\n"+
 			"limits:\n    steps: 6\n"+
 			"mcp:\n    orders:\n        ops: [call]\n        tools: [\"get_*\"]\n"), 0o644))
-	c, err = schema.New(schema.WithVirtual(fs, "/"), schema.WithBranch("main"))
+	c, err = schema.New(schema.WithProject(testProject), schema.WithVirtual(fs, "/"), schema.WithBranch("main"))
 	assert.NilError(t, err)
 	_, _, err = c.Compile(context.Background())
 	assert.ErrorContains(t, err, "never a pattern")
@@ -670,7 +670,7 @@ func TestAnAgentCanUseAnMcpServer(t *testing.T) {
 			"model:\n    name: opus\n"+
 			"limits:\n    steps: 6\n"+
 			"mcp:\n    orders:\n        ops: [subscribe]\n"), 0o644))
-	c, err = schema.New(schema.WithVirtual(fs, "/"), schema.WithBranch("main"))
+	c, err = schema.New(schema.WithProject(testProject), schema.WithVirtual(fs, "/"), schema.WithBranch("main"))
 	assert.NilError(t, err)
 	_, _, err = c.Compile(context.Background())
 	assert.ErrorContains(t, err, "subscribe")
@@ -687,7 +687,7 @@ func TestAnAgentDeclaresNoConversationState(t *testing.T) {
 			"sessions:\n    size: 64MB\n"+
 			"limits:\n    steps: 6\n"), 0o644))
 
-	c, err := schema.New(schema.WithVirtual(fs, "/"), schema.WithBranch("main"))
+	c, err := schema.New(schema.WithProject(testProject), schema.WithVirtual(fs, "/"), schema.WithBranch("main"))
 	assert.NilError(t, err)
 	_, _, err = c.Compile(context.Background())
 	assert.ErrorContains(t, err, "unknown key 'sessions'")
@@ -695,7 +695,7 @@ func TestAnAgentDeclaresNoConversationState(t *testing.T) {
 	// WHAT THE FIXTURE'S AGENT BECOMES, whole. `agent/support` names an embedder and a
 	// width, so it lowers into its loop and its vector index and nothing else.
 	assert.NilError(t, fs.Remove("/agent/chat.yaml"))
-	c, err = schema.New(schema.WithVirtual(fs, "/"), schema.WithBranch("main"))
+	c, err = schema.New(schema.WithProject(testProject), schema.WithVirtual(fs, "/"), schema.WithBranch("main"))
 	assert.NilError(t, err)
 	obj, _, err := c.Compile(context.Background())
 	assert.NilError(t, err)

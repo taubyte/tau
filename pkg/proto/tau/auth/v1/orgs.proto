@@ -271,4 +271,16 @@ message LinkCredentials {
 service LinkService {
   rpc Links(LinksRequest) returns (ListLinksResponse);
   rpc Credentials(CredentialsRequest) returns (LinkCredentials);
+  // Role is a user's role on a project: the one their membership of its org or
+  // space gives them. A project the user holds no role on is NotFound.
+  rpc Role(LinkRoleRequest) returns (LinkRoleAnswer);
+}
+
+message LinkRoleRequest {
+  string project = 1;
+  string user = 2;
+}
+
+message LinkRoleAnswer {
+  OrgRole role = 1;
 }

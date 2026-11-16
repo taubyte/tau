@@ -9,7 +9,8 @@ import (
 	"time"
 
 	plmv1 "github.com/taubyte/tau/pkg/proto/gen/tau/plm/v1"
-	"github.com/taubyte/tau/services/auth/projects"
+	"github.com/taubyte/tau/services/auth/orgs"
+	"github.com/taubyte/tau/services/plm/linked"
 )
 
 // Defaults, each a Config field set through New, never a shared package global.
@@ -295,10 +296,10 @@ var (
 	ErrMalformed = errors.New("build: the delivery names no usable push")
 )
 
-// Projects is auth's project table, as authorization reads it.
+// Projects is auth's links, as authorization reads them.
 type Projects interface {
-	// Role is user's role on a project; an unknown project is NotFound.
-	Role(ctx context.Context, projectID, user string) (projects.Role, error)
+	// Role is user's role on a project; one they hold none on is NotFound.
+	Role(ctx context.Context, projectID, user string) (orgs.Role, error)
 	// Project is the project a repository belongs to; one no project owns
 	// is NotFound.
 	Project(ctx context.Context, repositoryKey string) (string, error)
@@ -319,12 +320,11 @@ type Vault interface {
 	List(ctx context.Context, project, environment string) ([]string, error)
 }
 
-// Linker is auth's project table as an upload reads it: the repositories a
-// project is linked to.
+// Linker is auth's links as an upload reads them: the repositories a project is
+// linked to.
 type Linker interface {
-	// ProjectRecord is one linked project; an unknown id is
-	// projects.ErrNotLinked.
-	ProjectRecord(ctx context.Context, projectID string) (projects.ProjectRecord, error)
+	// ProjectRecord is one linked project; an unknown id is linked.ErrNotLinked.
+	ProjectRecord(ctx context.Context, projectID string) (linked.Record, error)
 }
 
 // Streams is a forge's own push feed, for forges with no signed webhook (Gerrit).

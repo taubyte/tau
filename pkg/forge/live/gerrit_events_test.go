@@ -26,7 +26,7 @@ import (
 	"github.com/taubyte/tau/pkg/git/gittest"
 	"github.com/taubyte/tau/pkg/git/repokey"
 	plmv1 "github.com/taubyte/tau/pkg/proto/gen/tau/plm/v1"
-	"github.com/taubyte/tau/services/auth/projects"
+	"github.com/taubyte/tau/services/auth/orgs"
 	"github.com/taubyte/tau/services/plm/ingress"
 	"github.com/taubyte/tau/services/plm/ingress/forgeauth"
 )
@@ -245,8 +245,8 @@ func (noHooks) Hook(context.Context, string) (ingress.Hook, error) {
 
 type noProjects struct{}
 
-func (noProjects) Role(context.Context, string, string) (projects.Role, error) {
-	return "", errors.New("unused")
+func (noProjects) Role(context.Context, string, string) (orgs.Role, error) {
+	return orgs.None, errors.New("unused")
 }
 
 func (noProjects) Project(context.Context, string) (string, error) { return "", errors.New("unused") }

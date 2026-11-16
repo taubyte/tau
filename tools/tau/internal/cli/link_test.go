@@ -15,7 +15,6 @@ import (
 	"github.com/taubyte/tau/pkg/forge/fake"
 	"github.com/taubyte/tau/pkg/git/repokey"
 	"github.com/taubyte/tau/tools/tau/internal/config"
-	"github.com/taubyte/tau/tools/tau/internal/project"
 )
 
 // linkTester is a tester signed in through a fake forge, whose credential the
@@ -43,14 +42,6 @@ func (x *tester) made(name string) string {
 	l, err := config.ReadLink(x.dir)
 	require.NoError(x.t, err)
 	return l.ProjectID
-}
-
-func projectYAMLID(t *testing.T, dir string) string {
-	t.Helper()
-	p, err := project.Open(dir)
-	require.NoError(t, err)
-	require.NotEmpty(t, p.ID())
-	return p.ID()
 }
 
 func hookOf(id string) string { return "https://plm.cloud.example/hook/" + id }

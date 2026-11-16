@@ -26,7 +26,7 @@ var threeRegions = schema.Preview("region-1", "region-2", "region-3")
 
 func compiledCorpus(t *testing.T, name string) map[string]any {
 	t.Helper()
-	c, err := schema.New(schema.WithLocal(projectDir(name)), schema.WithBranch("main"))
+	c, err := schema.New(schema.WithLocal(projectDir(name)), schema.WithBranch("main"), schema.WithProject(schema.UnissuedProject))
 	require.NoError(t, err)
 	obj, _, err := c.Compile(context.Background())
 	require.NoError(t, err, "%s compiles; any refusal is the cut's", name)

@@ -69,12 +69,13 @@ func (h handler) Upload(_ context.Context, req *connect.Request[dreamv1.UploadRe
 	return connect.NewResponse(&dreamv1.Push{Repository: p.Repository, Ref: p.Ref, Commit: p.Commit}), nil
 }
 
-func (h handler) Link(ctx context.Context, req *connect.Request[dreamv1.LinkRequest]) (*connect.Response[dreamv1.Linked], error) {
+func (h handler) Import(ctx context.Context, req *connect.Request[dreamv1.ImportRequest]) (*connect.Response[dreamv1.Imported], error) {
 	m := req.Msg
-	if err := h.u.Link(ctx, m.GetProject(), m.GetConfig(), m.GetCode()...); err != nil {
+	project, err := h.u.Import(ctx, m.GetName(), m.GetConfig(), m.GetCode()...)
+	if err != nil {
 		return nil, refused(err)
 	}
-	return connect.NewResponse(&dreamv1.Linked{}), nil
+	return connect.NewResponse(&dreamv1.Imported{Project: project}), nil
 }
 
 func (h handler) Build(ctx context.Context, req *connect.Request[dreamv1.Push]) (*connect.Response[dreamv1.Outcome], error) {

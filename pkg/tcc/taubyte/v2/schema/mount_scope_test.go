@@ -21,7 +21,7 @@ func TestABuildIsReadForAPackageInANamespace(t *testing.T) {
 	assert.Equal(t, len(mounts), 1)
 	assert.Equal(t, mounts[0].Scope, "local")
 
-	c, err := schema.New(schema.WithVirtual(fs, "/"), schema.WithBranch("main"),
+	c, err := schema.New(schema.WithProject(testProject), schema.WithVirtual(fs, "/"), schema.WithBranch("main"),
 		schema.WithEnvironments("production", "staging"), schema.WithEnvironment("production"),
 		fulfil(t, mounts[0], "def456", map[string]string{"taubyte.yaml": "build:\n    steps:\n        - name: site\n          image: node:22\n          commands: [npm run build]\n"}))
 	assert.NilError(t, err)

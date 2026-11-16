@@ -105,12 +105,11 @@ func registry(t *testing.T) *manifests.State {
 	return r
 }
 
-// shopID is the id every fixture's project.yaml carries: the CID of "shop".
-// The work a push becomes names the same project, because the repository was
-// linked under that id.
+// shopID is the id the basic fixture's project was issued when its repository was
+// linked: the work a push becomes names it, and the compile is given it.
 const shopID = "QmTz6X9hTn18fpKxrnbE3BvmkZHy3r1mRyHzfXK3gVZLxR"
 
-// envsID is the envs fixture's own project id.
+// envsID is the id the envs fixture's project was issued.
 const envsID = "QmYwAPJzv5CZsnA625s3Xf2nemtYgPpHdWEz79ojWnPbdG"
 
 func envsWork() run.Work {
@@ -289,8 +288,7 @@ func TestWhatElseItRefuses(t *testing.T) {
 	// branch nothing is wired to.
 	narrow := t.TempDir()
 	require.NoError(t, os.WriteFile(filepath.Join(narrow, "project.yaml"), []byte(
-		"id: QmYwAPJzv5CZsnA625s3Xf2nemtYgPpHdWEz79ojWnPbdG\n"+
-			"name: narrow\n"+
+		"name: narrow\n"+
 			"environments:\n    production:\n        branches: [main]\n"), 0o644))
 
 	w = work()
@@ -331,7 +329,7 @@ func TestWhatItCannotBeBuiltWithout(t *testing.T) {
 func TestConfigThatDoesNotCompile(t *testing.T) {
 	broken := t.TempDir()
 	require.NoError(t, os.WriteFile(filepath.Join(broken, "project.yaml"),
-		[]byte("id: QmYwAPJzv5CZsnA625s3Xf2nemtYgPpHdWEz79ojWnPbdG\nname: broken\nenvironments:\n    prod:\n        branches: [\"*\"]\n"), 0o644))
+		[]byte("name: broken\nenvironments:\n    prod:\n        branches: [\"*\"]\n"), 0o644))
 	require.NoError(t, os.MkdirAll(filepath.Join(broken, "zone"), 0o755))
 	require.NoError(t, os.WriteFile(filepath.Join(broken, "zone", "bad.yaml"),
 		[]byte("id: QmXnnyufdzAWL5CqZ2RnSNgPbvCc1ALT73s6epPrRnZ1Za\nnot_a_key: 1\n"), 0o644))
@@ -510,19 +508,17 @@ func (b *builderStub) Build(_ context.Context, w run.Work, out run.Output) error
 	return nil
 }
 
-func TestAConfigNamingAnIdItDidNotClaimPublishesNothing(t *testing.T) {
+func TestAPushPublishesUnderTheProjectItsRepositoryIsLinkedTo(t *testing.T) {
 	c := &checkout{dir: fixture(t, basicFixture)}
 	r := registry(t)
 
 	w := work()
-	w.ProjectID = "QmSomebodyElsesProject"
-	err := pushed(t.Context(), builder(t, c, r, deploy.WithProjects(projects{config: w.RepositoryKey})), w, &out{})
-	require.ErrorIs(t, err, deploy.ErrNotClaimed)
-	require.Contains(t, err.Error(), shopID)
+	w.ProjectID = "0190f3a4-7c1e-7d2a-9b3c-4d5e6f708192"
+	require.NoError(t, pushed(t.Context(), builder(t, c, r, deploy.WithProjects(projects{config: w.RepositoryKey})), w, &out{}))
 
+	_, err := r.Resolve(t.Context(), w.ProjectID, "prod")
+	require.NoError(t, err)
 	_, err = r.Resolve(t.Context(), shopID, "prod")
-	require.ErrorIs(t, err, manifests.ErrNotPublished)
-	_, err = r.Resolve(t.Context(), w.ProjectID, "prod")
 	require.ErrorIs(t, err, manifests.ErrNotPublished)
 }
 
@@ -558,11 +554,13 @@ func TestAProvenZonePublishes(t *testing.T) {
 }
 
 func TestWhatAPushDeploysIsCompiledPerEnvironmentItFeeds(t *testing.T) {
-	projects, err := deploy.Compiled(fixture(t, basicFixture), "main")
+	projects, err := deploy.Compiled(shopID, fixture(t, basicFixture), "main")
 	require.NoError(t, err)
 	require.Contains(t, projects, "prod")
 	require.NotNil(t, projects["prod"])
 
-	_, err = deploy.Compiled(t.TempDir(), "main")
+	require.Equal(t, shopID, projects["prod"].ID())
+
+	_, err = deploy.Compiled(shopID, t.TempDir(), "main")
 	require.Error(t, err)
 }

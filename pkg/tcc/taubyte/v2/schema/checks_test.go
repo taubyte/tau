@@ -17,14 +17,14 @@ func auditDocs(t *testing.T, r schema.Resolver, docs map[string]string) []schema
 	t.Helper()
 	fs := afero.NewMemMapFs()
 	assert.NilError(t, afero.WriteFile(fs, "/project.yaml",
-		[]byte("id: QmTz6X9hTn18fpKxrnbE3BvmkZHy3r1mRyHzfXK3gVZLxR\nenvironments:\n    prod:\n        branches: [\"*\"]\n"), 0o644))
+		[]byte("environments:\n    prod:\n        branches: [\"*\"]\n"), 0o644))
 	for path, body := range standingPackages {
 		assert.NilError(t, afero.WriteFile(fs, path, []byte(body), 0o644))
 	}
 	for path, body := range docs {
 		assert.NilError(t, afero.WriteFile(fs, path, []byte(body), 0o644))
 	}
-	c, err := schema.New(schema.WithVirtual(fs, "/"), schema.WithBranch("main"))
+	c, err := schema.New(schema.WithProject(testProject), schema.WithVirtual(fs, "/"), schema.WithBranch("main"))
 	assert.NilError(t, err)
 	obj, _, err := c.Compile(context.Background())
 	assert.NilError(t, err)
@@ -123,7 +123,7 @@ func TestAuditAsksTheResolver(t *testing.T) {
 }
 
 func TestAuditOfTheExample(t *testing.T) {
-	c, err := schema.New(schema.WithLocal("../fixtures/basic"), schema.WithBranch("main"))
+	c, err := schema.New(schema.WithProject(testProject), schema.WithLocal("../fixtures/basic"), schema.WithBranch("main"))
 	assert.NilError(t, err)
 	obj, _, err := c.Compile(context.Background())
 	assert.NilError(t, err)
@@ -193,13 +193,13 @@ func compileWebsite(t *testing.T, website string) map[string]any {
 	t.Helper()
 	fs := afero.NewMemMapFs()
 	assert.NilError(t, afero.WriteFile(fs, "/project.yaml",
-		[]byte("id: QmTz6X9hTn18fpKxrnbE3BvmkZHy3r1mRyHzfXK3gVZLxR\nenvironments:\n    prod:\n        branches: [\"*\"]\n"), 0o644))
+		[]byte("environments:\n    prod:\n        branches: [\"*\"]\n"), 0o644))
 	for name, body := range standingPackages {
 		assert.NilError(t, afero.WriteFile(fs, name, []byte(body), 0o644))
 	}
 	assert.NilError(t, afero.WriteFile(fs, "/zone/example_com.yaml", []byte("id: "+cidFor("example_com")+"\nfqdn: example.com\n"), 0o644))
 	assert.NilError(t, afero.WriteFile(fs, "/website/app.yaml", []byte(website), 0o644))
-	c, err := schema.New(schema.WithVirtual(fs, "/"), schema.WithBranch("main"))
+	c, err := schema.New(schema.WithProject(testProject), schema.WithVirtual(fs, "/"), schema.WithBranch("main"))
 	assert.NilError(t, err)
 	obj, _, err := c.Compile(context.Background())
 	assert.NilError(t, err)
@@ -423,7 +423,7 @@ func (r *recorder) ImagePullable(image, pullSecret string) error {
 }
 
 func TestPullSecretReachesTheResolver(t *testing.T) {
-	c, err := schema.New(schema.WithLocal("../fixtures/basic"), schema.WithBranch("main"))
+	c, err := schema.New(schema.WithProject(testProject), schema.WithLocal("../fixtures/basic"), schema.WithBranch("main"))
 	assert.NilError(t, err)
 	obj, _, err := c.Compile(context.Background())
 	assert.NilError(t, err)
@@ -451,7 +451,7 @@ func TestAuditAuthoredBuiltin(t *testing.T) {
 		"id: QmNf1SA5DVFbNTVYYPvKqTLLYzGqPZAmtLqYmYnFCEcvLh\n"+
 			"type: wasm\n"+
 			"source:\n    builtin: does_not_exist\n"), 0o644))
-	c, err := schema.New(schema.WithVirtual(fs, "/"), schema.WithBranch("main"))
+	c, err := schema.New(schema.WithProject(testProject), schema.WithVirtual(fs, "/"), schema.WithBranch("main"))
 	assert.NilError(t, err)
 	obj, _, err := c.Compile(context.Background())
 	assert.NilError(t, err, "it compiles - which is the point")
@@ -489,7 +489,7 @@ func TestATargetWithNoNameIsRefused(t *testing.T) {
 			fs := afero.NewMemMapFs()
 			assert.NilError(t, copyTree(fs, "../fixtures/basic", "/"))
 			assert.NilError(t, afero.WriteFile(fs, tc.path, []byte(tc.doc), 0o644))
-			c, err := schema.New(schema.WithVirtual(fs, "/"), schema.WithBranch("main"))
+			c, err := schema.New(schema.WithProject(testProject), schema.WithVirtual(fs, "/"), schema.WithBranch("main"))
 			assert.NilError(t, err)
 			_, _, err = c.Compile(context.Background())
 			assert.ErrorContains(t, err, tc.contains)
@@ -546,11 +546,11 @@ func TestDatabaseOpsAreItsTypesNotTheUnion(t *testing.T) {
 	// enum — so the two halves cover different mistakes rather than overlapping.
 	fs := afero.NewMemMapFs()
 	assert.NilError(t, afero.WriteFile(fs, "/project.yaml",
-		[]byte("id: QmTz6X9hTn18fpKxrnbE3BvmkZHy3r1mRyHzfXK3gVZLxR\nenvironments:\n    prod:\n        branches: [\"*\"]\n"), 0o644))
+		[]byte("environments:\n    prod:\n        branches: [\"*\"]\n"), 0o644))
 	assert.NilError(t, afero.WriteFile(fs, "/database/tokens.yaml", []byte(kv), 0o644))
 	assert.NilError(t, afero.WriteFile(fs, "/function/f.yaml",
 		[]byte(fn+"database:\n    tokens:\n        ops: [fetch]\n"), 0o644))
-	c, err := schema.New(schema.WithVirtual(fs, "/"), schema.WithBranch("main"))
+	c, err := schema.New(schema.WithProject(testProject), schema.WithVirtual(fs, "/"), schema.WithBranch("main"))
 	assert.NilError(t, err)
 	_, _, err = c.Compile(context.Background())
 	assert.ErrorContains(t, err, `"fetch" is not something a database does`)
@@ -569,11 +569,11 @@ func TestALoweredDatabaseEntryIsCheckedToo(t *testing.T) {
 	// the wrong reason, on a project where nothing produced a database at all.
 	fs := afero.NewMemMapFs()
 	assert.NilError(t, afero.WriteFile(fs, "/project.yaml",
-		[]byte("id: QmTz6X9hTn18fpKxrnbE3BvmkZHy3r1mRyHzfXK3gVZLxR\nenvironments:\n    prod:\n        branches: [\"*\"]\n"), 0o644))
+		[]byte("environments:\n    prod:\n        branches: [\"*\"]\n"), 0o644))
 	for path, body := range docs {
 		assert.NilError(t, afero.WriteFile(fs, path, []byte(body), 0o644))
 	}
-	c, err := schema.New(schema.WithVirtual(fs, "/"), schema.WithBranch("main"))
+	c, err := schema.New(schema.WithProject(testProject), schema.WithVirtual(fs, "/"), schema.WithBranch("main"))
 	assert.NilError(t, err)
 	obj, _, err := c.Compile(context.Background())
 	assert.NilError(t, err)
@@ -588,7 +588,7 @@ func TestALoweredDatabaseEntryIsCheckedToo(t *testing.T) {
 }
 
 func TestAuditRegions(t *testing.T) {
-	const proj = "id: QmTz6X9hTn18fpKxrnbE3BvmkZHy3r1mRyHzfXK3gVZLxR\nenvironments:\n    prod:\n        branches: [\"*\"]\n" +
+	const proj = "environments:\n    prod:\n        branches: [\"*\"]\n" +
 		"regions:\n    topology: active\n    in: [region-1, region-2]\n"
 	const shopID = "id: QmQPeNsJPyVWPFDVHb77w8G42Fvo15z4bmmjRoBHfW1YZv\n"
 
@@ -620,7 +620,7 @@ func TestAuditRegions(t *testing.T) {
 	// NOTHING ANYWHERE IS THE ZERO-CONFIG PROJECT: nothing was declared, so there is
 	// nothing to check and the audit says nothing.
 	found = auditDocs(t, nil, map[string]string{
-		"/project.yaml":             "id: QmTz6X9hTn18fpKxrnbE3BvmkZHy3r1mRyHzfXK3gVZLxR\nenvironments:\n    prod:\n        branches: [\"*\"]\n",
+		"/project.yaml":             "environments:\n    prod:\n        branches: [\"*\"]\n",
 		"/namespace/shop/meta.yaml": shopID,
 	})
 	hasNo(t, found, "region")
@@ -639,7 +639,7 @@ func auditDocsInEnv(t *testing.T, env string, docs map[string]string) []schema.F
 	if env != "" {
 		opts = append(opts, schema.WithEnvironment(env))
 	}
-	c, err := schema.New(opts...)
+	c, err := schema.New(append([]schema.Option{schema.WithProject(testProject)}, opts...)...)
 	assert.NilError(t, err)
 	obj, _, err := c.Compile(context.Background())
 	assert.NilError(t, err)
@@ -649,7 +649,7 @@ func auditDocsInEnv(t *testing.T, env string, docs map[string]string) []schema.F
 func TestAPerEnvironmentPlacementIsBoundedToo(t *testing.T) {
 	const shopID = "id: QmQPeNsJPyVWPFDVHb77w8G42Fvo15z4bmmjRoBHfW1YZv\n"
 	docs := map[string]string{
-		"/project.yaml": "id: QmTz6X9hTn18fpKxrnbE3BvmkZHy3r1mRyHzfXK3gVZLxR\nregions:\n    in: [region-1]\n" +
+		"/project.yaml": "regions:\n    in: [region-1]\n" +
 			"environments:\n    production:\n        branches: [main]\n    preview:\n        branches: [\"*\"]\n",
 		"/namespace/shop/meta.yaml": shopID + "regions:\n    in: [region-1]\n    in_preview: [region-2]\n",
 	}
@@ -663,7 +663,7 @@ func TestAPerEnvironmentPlacementIsBoundedToo(t *testing.T) {
 }
 
 func TestAnythingWithAFootprintIsPlaced(t *testing.T) {
-	const bare = "id: QmTz6X9hTn18fpKxrnbE3BvmkZHy3r1mRyHzfXK3gVZLxR\nenvironments:\n    prod:\n        branches: [\"*\"]\n"
+	const bare = "environments:\n    prod:\n        branches: [\"*\"]\n"
 	cache := "id: QmPZ9gcCEpqKTo6aq61g2nXGUhM4iCL3ewB6LDXZCtioEB\nsize: 1MB\nconsensus: crdt\n"
 	docs := map[string]string{"/project.yaml": bare, "/cache/c.yaml": cache}
 
@@ -692,7 +692,7 @@ func TestAnythingWithAFootprintIsPlaced(t *testing.T) {
 
 func TestAnEnvironmentCannotWidenTheProject(t *testing.T) {
 	proj := func(envRegions string) string {
-		return "id: QmTz6X9hTn18fpKxrnbE3BvmkZHy3r1mRyHzfXK3gVZLxR\nregions:\n    topology: active\n    in: [region-1, region-2]\n" +
+		return "regions:\n    topology: active\n    in: [region-1, region-2]\n" +
 			"environments:\n    production:\n        branches: [main]\n" + envRegions
 	}
 
@@ -709,7 +709,7 @@ func TestAResourceIsPlacedWhereItsDeploymentKeepsState(t *testing.T) {
 	const shopID = "id: QmQPeNsJPyVWPFDVHb77w8G42Fvo15z4bmmjRoBHfW1YZv\n"
 	fs := afero.NewMemMapFs()
 	for path, body := range map[string]string{
-		"/project.yaml": "id: QmTz6X9hTn18fpKxrnbE3BvmkZHy3r1mRyHzfXK3gVZLxR\nregions:\n    topology: active\n    in: [region-1, region-2]\n" +
+		"/project.yaml": "regions:\n    topology: active\n    in: [region-1, region-2]\n" +
 			"environments:\n    production:\n        branches: [main]\n        regions: [region-1]\n" +
 			"    preview:\n        branches: [\"*\"]\n        regions: [region-2]\n",
 		"/namespace/shop/meta.yaml":    shopID + "regions:\n    in: [region-1]\n",
@@ -718,7 +718,7 @@ func TestAResourceIsPlacedWhereItsDeploymentKeepsState(t *testing.T) {
 		assert.NilError(t, afero.WriteFile(fs, path, []byte(body), 0o644))
 	}
 	audit := func(env string) []schema.Finding {
-		c, err := schema.New(schema.WithVirtual(fs, "/"), schema.WithBranch("main"),
+		c, err := schema.New(schema.WithProject(testProject), schema.WithVirtual(fs, "/"), schema.WithBranch("main"),
 			schema.WithEnvironments("production", "preview"), schema.WithEnvironment(env))
 		assert.NilError(t, err)
 		obj, _, err := c.Compile(context.Background())

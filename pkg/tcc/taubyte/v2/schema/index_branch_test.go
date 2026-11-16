@@ -69,7 +69,7 @@ func TestBranchDecodeRefusesWhatItNeverWrote(t *testing.T) {
 func TestCompiledIndexKeepsTheBranchInOneSegment(t *testing.T) {
 	for _, shape := range branchShapes {
 		t.Run(shape.branch, func(t *testing.T) {
-			c, err := schema.New(schema.WithLocal("../fixtures/basic"), schema.WithBranch(shape.branch))
+			c, err := schema.New(schema.WithProject(testProject), schema.WithLocal("../fixtures/basic"), schema.WithBranch(shape.branch))
 			assert.NilError(t, err)
 			obj, _, err := c.Compile(context.Background())
 			assert.NilError(t, err)

@@ -141,6 +141,9 @@ type Bindings struct {
 type CompileOptions struct {
 	Branch string
 	Cloud  string
+	// Project is the project's id, which the cloud issues: a DSL whose project id is
+	// given to the compile refuses a compile without one.
+	Project string
 	// Environment is the deployment compiled for, when the DSL compiles per
 	// deployment; empty compiles the bare keys.
 	Environment string

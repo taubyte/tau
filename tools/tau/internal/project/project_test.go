@@ -13,6 +13,7 @@ import (
 	"github.com/taubyte/tau/pkg/specs"
 	"github.com/taubyte/tau/pkg/tcc/session"
 	"github.com/taubyte/tau/pkg/tcc/taubyte/v2/schema"
+	"github.com/taubyte/tau/tools/tau/internal/config"
 )
 
 func initStarter(t *testing.T) string {
@@ -183,17 +184,26 @@ func TestOpenSkipsDotDirectories(t *testing.T) {
 	require.Error(t, err)
 }
 
-func TestTheProjectIdIsProjectYAMLs(t *testing.T) {
+func TestTheProjectIdIsTheOneItsLinkNames(t *testing.T) {
 	dir := t.TempDir()
 	_, err := Init(t.Context(), dir, "shop", false)
 	require.NoError(t, err)
+	raw, err := os.ReadFile(filepath.Join(dir, "project.yaml"))
+	require.NoError(t, err)
+	require.NotContains(t, string(raw), "id:", "the cloud issues the project its id")
+
 	p, err := Open(dir)
 	require.NoError(t, err)
-	require.Regexp(t, `^Qm[1-9A-HJ-NP-Za-km-z]{44}$`, p.ID())
+	require.Equal(t, schema.UnissuedProject, p.ID(), "a project no cloud issued an id yet")
 
-	empty, err := Open(t.TempDir())
+	const issued = "0190f3a4-7c1e-7d2a-9b3c-4d5e6f708192"
+	require.NoError(t, config.WriteLink(dir, config.Link{ProjectID: issued, Name: "me/default/shop"}))
+	require.Equal(t, issued, p.ID())
+	compiled, err := p.Compiled(t.Context(), "main", "prod")
 	require.NoError(t, err)
-	require.Empty(t, empty.ID())
+	loaded, err := specs.Load(compiled)
+	require.NoError(t, err)
+	require.Equal(t, issued, loaded.ID(), "the compile is given the id")
 }
 
 func TestTheStarterCompilesForItsDeployment(t *testing.T) {
@@ -251,7 +261,7 @@ func TestValidatingWhatDoesNotCompile(t *testing.T) {
 	require.NoError(t, err)
 	require.False(t, empty.IsProject())
 	require.Empty(t, empty.Name())
-	require.Empty(t, empty.ID())
+	require.Equal(t, schema.UnissuedProject, empty.ID())
 	require.Empty(t, empty.Environments())
 }
 
@@ -297,7 +307,7 @@ func TestSavingOverADirectory(t *testing.T) {
 
 func TestAnEmptyProjectHasNoFindings(t *testing.T) {
 	dir := t.TempDir()
-	require.NoError(t, os.WriteFile(filepath.Join(dir, "project.yaml"), []byte("id: QmTz6X9hTn18fpKxrnbE3BvmkZHy3r1mRyHzfXK3gVZLxR\nname: empty\nenvironments:\n    prod:\n        branches: [\"*\"]\n"), 0o644))
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "project.yaml"), []byte("name: empty\nenvironments:\n    prod:\n        branches: [\"*\"]\n"), 0o644))
 	p, err := Open(dir)
 	require.NoError(t, err)
 	r := p.Validate(t.Context(), "prod")

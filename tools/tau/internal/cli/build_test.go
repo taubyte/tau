@@ -74,6 +74,9 @@ build:
 
 // buildable is a starter project whose package builds with the shell engine,
 // reading a sibling directory the way a monorepo dependency is read.
+// issued is the id a cloud issued the project buildable makes, once it is linked.
+const issued = "0190f3a4-7c1e-7d2a-9b3c-4d5e6f708192"
+
 func buildable(t *testing.T, x *tester) {
 	t.Helper()
 	x.ok("init", "shop", "--dir", x.dir)
@@ -267,14 +270,19 @@ func TestABuildIsHandedOnlyToACloudThatTakesOne(t *testing.T) {
 
 	x.ok("build", x.dir)
 	require.Empty(t, x.f.uploaded, "a cloud takes no build")
-	require.NotContains(t, x.f.calls, "POST /upload/"+projectYAMLID(t, x.dir))
 
 	x.f.uploads = true
+	unbound := x.run("build", x.dir)
+	require.NotZero(t, unbound.code)
+	require.Contains(t, unbound.stderr, "not bound to a project", "an upload names the id the cloud issued")
+	require.Empty(t, x.f.uploaded)
+
+	x.link(issued)
 	var out buildOutput
 	require.NoError(t, json.Unmarshal([]byte(x.ok("build", x.dir, "-o", "json")), &out))
 	require.Equal(t, "success", out.Status)
 	require.NotEmpty(t, out.Pushed)
-	require.Equal(t, []string{projectYAMLID(t, x.dir) + " upload refs/heads/main"}, x.f.queued)
+	require.Equal(t, []string{issued + " upload refs/heads/main"}, x.f.queued)
 
 	b, err := artifact.UnpackBundle(bytes.NewReader(x.f.uploaded), t.TempDir())
 	require.NoError(t, err)
@@ -317,7 +325,8 @@ func TestABuildAgainstThePublishedConfiguration(t *testing.T) {
 	require.NotZero(t, r.code, "nothing is published yet")
 
 	compiled := compiledOf(t, x)
-	x.f.published[projectYAMLID(t, x.dir)+"/prod"] = []byte(strings.Replace(string(compiled), "cat ../shared/greeting", "printf published", 1))
+	x.link(issued)
+	x.f.published[issued+"/prod"] = []byte(strings.Replace(string(compiled), "cat ../shared/greeting", "printf published", 1))
 	var out buildOutput
 	require.NoError(t, json.Unmarshal([]byte(x.ok("build", x.dir, "--published", "-o", "json")), &out))
 	product, err := os.ReadFile(filepath.Join(x.dir, out.Built[0].File))
@@ -386,7 +395,8 @@ func TestACodeRepositoryBuildsAgainstWhatIsPublished(t *testing.T) {
 	body, err := os.ReadFile(pkg)
 	require.NoError(t, err)
 	require.NoError(t, os.WriteFile(pkg, bytes.Replace(body, []byte("source: services/hello"), []byte("source:\n    git: https://github.com/acme/lib\n    path: services/hello\n"), 1), 0o644))
-	id := projectYAMLID(t, x.dir)
+	id := issued
+	x.link(id)
 	x.f.published[id+"/prod"] = compiledOf(t, x)
 
 	code := t.TempDir()

@@ -15,7 +15,7 @@ import (
 	"github.com/taubyte/tau/pkg/forge"
 	"github.com/taubyte/tau/pkg/forge/fake"
 	"github.com/taubyte/tau/pkg/git/repokey"
-	"github.com/taubyte/tau/services/auth/projects"
+	"github.com/taubyte/tau/services/auth/orgs"
 	"github.com/taubyte/tau/services/plm/ingress"
 )
 
@@ -30,8 +30,8 @@ func (h hooks) Hook(context.Context, string) (ingress.Hook, error) { return h.ho
 
 type unlinked struct{}
 
-func (unlinked) Role(context.Context, string, string) (projects.Role, error) {
-	return projects.RoleNone, nil
+func (unlinked) Role(context.Context, string, string) (orgs.Role, error) {
+	return orgs.None, nil
 }
 func (unlinked) Project(context.Context, string) (string, error) { return "", nil }
 

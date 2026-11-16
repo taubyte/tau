@@ -13,7 +13,7 @@ import (
 // the scope has to be in the key; the nested one checks scope beyond one level.
 func compileIndex(t *testing.T) (map[string]any, string) {
 	t.Helper()
-	c, err := schema.New(schema.WithLocal("../fixtures/basic"))
+	c, err := schema.New(schema.WithProject(testProject), schema.WithLocal("../fixtures/basic"))
 	assert.NilError(t, err)
 	obj, _, err := c.Compile(context.Background())
 	assert.NilError(t, err)

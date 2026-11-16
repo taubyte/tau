@@ -1,4 +1,3 @@
-id: QmWuuXAAT97WT75cXRUhMqjiSqmkXgcTjbACLLNR8PaG8k
 name: streamdistributed
 description: one function on both ends of a stream - it publishes to the topic, and the platform delivers what it published back to it as a subscriber
 environments:

@@ -193,8 +193,11 @@ func (b *bridge) sessionListFn(_ js.Value, args []js.Value) any {
 }
 
 func compileOpts(args []js.Value, optIdx int) schema.CompileOptions {
-	var o schema.CompileOptions
+	o := schema.CompileOptions{Project: schema.UnissuedProject}
 	if len(args) > optIdx && args[optIdx].Truthy() {
+		if v := args[optIdx].Get("project"); v.Truthy() {
+			o.Project = v.String()
+		}
 		if v := args[optIdx].Get("branch"); v.Truthy() {
 			o.Branch = v.String()
 		}

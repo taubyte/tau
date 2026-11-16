@@ -6,7 +6,6 @@ import { compile, open, type AsyncFs, type WasmAssets } from "./index.js";
 // DNS validation.
 const FILES: Record<string, string> = {
   "/project.yaml": [
-    "id: QmTz6X9hTn18fpKxrnbE3BvmkZHy3r1mRyHzfXK3gVZLxR",
     "name: truetest",
     "description: the smallest thing that still validates a zone",
     "environments:",

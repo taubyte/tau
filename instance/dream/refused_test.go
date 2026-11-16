@@ -73,7 +73,7 @@ func TestAProjectWithNoEnvironmentsIsRefused(t *testing.T) {
 	const id = "QmZDqydqrb5sFAbuqHeNPuQQpAHWbBHLUcPkM9gDeuSY6D"
 	dir := filepath.Join("projects", "refused/environments/missing")
 
-	c, err := schema.New(schema.WithLocal(dir), schema.WithBranch("main"))
+	c, err := schema.New(schema.WithLocal(dir), schema.WithBranch("main"), schema.WithProject(schema.UnissuedProject))
 	require.NoError(t, err)
 	_, _, err = c.Compile(context.Background())
 	require.ErrorContains(t, err, "required group 'environments'")
@@ -130,7 +130,7 @@ func refusedAtCompile(t *testing.T, refusals []refusal) {
 	for _, tc := range refusals {
 		t.Run(tc.project, func(t *testing.T) {
 			dir := filepath.Join("projects", tc.project)
-			c, err := schema.New(schema.WithLocal(dir), schema.WithBranch("main"))
+			c, err := schema.New(schema.WithLocal(dir), schema.WithBranch("main"), schema.WithProject(schema.UnissuedProject))
 			require.NoError(t, err)
 			_, _, err = c.Compile(context.Background())
 			require.ErrorContains(t, err, tc.reason)
@@ -158,7 +158,7 @@ func refusedAtCompile(t *testing.T, refusals []refusal) {
 // brokenIn is every Broken finding the audit makes about one corpus project.
 func brokenIn(t *testing.T, name string) []string {
 	t.Helper()
-	c, err := schema.New(schema.WithLocal(filepath.Join("projects", name)), schema.WithBranch("main"))
+	c, err := schema.New(schema.WithLocal(filepath.Join("projects", name)), schema.WithBranch("main"), schema.WithProject(schema.UnissuedProject))
 	require.NoError(t, err)
 	obj, _, err := c.Compile(context.Background())
 	require.NoError(t, err, "%s compiles; any refusal is the audit's", name)

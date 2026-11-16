@@ -1,0 +1,118 @@
+package mock
+
+import (
+	"context"
+	"sync"
+
+	"connectrpc.com/connect"
+
+	"github.com/taubyte/tau/pkg/git/repokey"
+	authv1 "github.com/taubyte/tau/pkg/proto/gen/tau/auth/v1"
+	"github.com/taubyte/tau/services/auth/orgs"
+)
+
+// Links is auth's links in memory, answered as LinkService answers the cloud's own
+// services: each link, the role each user holds on a project, and the credentials
+// kept for a link.
+type Links struct {
+	mu    sync.RWMutex
+	all   []*authv1.RepositoryLink
+	roles map[[2]string]orgs.Role
+	creds map[[2]string]*authv1.LinkCredentials
+	err   error
+}
+
+// NewLinks is links with none in them.
+func NewLinks() *Links {
+	return &Links{roles: map[[2]string]orgs.Role{}, creds: map[[2]string]*authv1.LinkCredentials{}}
+}
+
+// Link links repositories to project, the first its main repository when none is,
+// each proven.
+func (l *Links) Link(project string, repositories ...string) {
+	l.link(project, 1, repositories...)
+}
+
+// Pending links repositories to project as Link does, none of them proven.
+func (l *Links) Pending(project string, repositories ...string) {
+	l.link(project, 0, repositories...)
+}
+
+func (l *Links) link(project string, proven int64, repositories ...string) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	main := true
+	for _, k := range l.all {
+		if k.GetProject() == project && k.GetMain() {
+			main = false
+		}
+	}
+	for _, r := range repositories {
+		l.all = append(l.all, &authv1.RepositoryLink{Project: project, Repository: repokey.Normalise(r), Main: main, ProvenUnix: proven})
+		main = false
+	}
+}
+
+// Grant gives user role on project.
+func (l *Links) Grant(project, user string, role orgs.Role) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.roles[[2]string{project, user}] = role
+}
+
+// Keep keeps credentials for a link.
+func (l *Links) Keep(project, repository string, c *authv1.LinkCredentials) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.creds[[2]string{project, repokey.Normalise(repository)}] = c
+}
+
+// Fail makes every answer err, as an auth no node answers for; nil answers again.
+func (l *Links) Fail(err error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.err = err
+}
+
+func (l *Links) Linked(_ context.Context, project, repository string) ([]*authv1.RepositoryLink, error) {
+	l.mu.RLock()
+	defer l.mu.RUnlock()
+	if l.err != nil {
+		return nil, l.err
+	}
+	var out []*authv1.RepositoryLink
+	for _, k := range l.all {
+		if (project == "" || k.GetProject() == project) && (repository == "" || k.GetRepository() == repokey.Normalise(repository)) {
+			out = append(out, k)
+		}
+	}
+	return out, nil
+}
+
+// Role is user's role on a project; a NotFound when they hold none.
+func (l *Links) Role(_ context.Context, project, user string) (orgs.Role, error) {
+	l.mu.RLock()
+	defer l.mu.RUnlock()
+	if l.err != nil {
+		return orgs.None, l.err
+	}
+	r, ok := l.roles[[2]string{project, user}]
+	if !ok {
+		return orgs.None, connect.NewError(connect.CodeNotFound, orgs.ErrNotFound)
+	}
+	return r, nil
+}
+
+// Of is a link's credentials; orgs.ErrNoCredentials when none are kept.
+func (l *Links) Of(_ context.Context, project, repository string) (*authv1.LinkCredentials, error) {
+	l.mu.RLock()
+	defer l.mu.RUnlock()
+	if l.err != nil {
+		return nil, l.err
+	}
+	rec, ok := l.creds[[2]string{project, repokey.Normalise(repository)}]
+	if !ok {
+		return nil, orgs.ErrNoCredentials
+	}
+	return rec, nil
+}

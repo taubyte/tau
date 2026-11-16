@@ -104,7 +104,7 @@ var Table = map[string]map[string]Class{
 		"LinkRepository": W, "UnlinkRepository": W, "ListLinks": R,
 	},
 	// A link's credentials are its webhook secret and deploy key.
-	"tau.auth.v1.LinkService": {"Links": R, "Credentials": S},
+	"tau.auth.v1.LinkService": {"Links": R, "Credentials": S, "Role": R},
 	// The tokens are ciphertexts only a passkey opens, but whose they are is
 	// tenant data.
 	"tau.auth.v1.GitTokenService": {

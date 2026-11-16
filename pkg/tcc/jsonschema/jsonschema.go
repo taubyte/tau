@@ -92,6 +92,9 @@ type JSONSchemaOptions struct {
 	ID          string // JSON Schema $id (omitted if empty)
 	Title       string // document title (default "Configuration")
 	Description string // document description (default generic)
+	// Root is the root's own attributes. Where one names a root field the resources
+	// share, it decides that field: a project's id the compile is given, for one.
+	Root []*engine.Attribute
 }
 
 // jsonSchemaGen holds the resolved extension prefix so the per-attribute helpers
@@ -174,7 +177,14 @@ func GenerateJSONSchema(root []*engine.Node, opts JSONSchemaOptions) ([]byte, er
 
 	// Root scalar fields (the shared id/name/description/tags block) + constraints,
 	// then the resource maps — all in DSL order.
+	own := map[string]*engine.Attribute{}
+	for _, a := range opts.Root {
+		own[a.Name] = a
+	}
 	for _, a := range commonAttrs(root) {
+		if r, ok := own[a.Name]; ok {
+			a = r
+		}
 		props.set(a.Name, g.attrSchema(a))
 		if a.Required {
 			required = append(required, a.Name)
@@ -750,7 +760,12 @@ func (g jsonSchemaGen) attrSchema(a *engine.Attribute) map[string]any {
 			s[g.ext+"derived-from"] = from
 		}
 	}
-	if (generated && gn != "") || (derived && dv != "") {
+	given := engine.GivenAs(a)
+	if given != "" {
+		// Given to the compile, never authored: a document that sets it is refused.
+		s[g.ext+"given"] = given
+	}
+	if (generated && gn != "") || (derived && dv != "") || given != "" {
 		// Standard keyword, so generic tooling greys the field out without
 		// needing to understand either vendor marker above.
 		s["readOnly"] = true

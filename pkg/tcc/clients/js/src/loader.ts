@@ -12,6 +12,12 @@ export interface CompileOptions {
   cloud?: string;
   /** The deployment compiled for, when the project declares environments. */
   environment?: string;
+  /**
+   * The project's id, which the cloud issued when the project was created. The
+   * repository never holds it. Omitted: a draft no cloud has created yet, compiled under
+   * the nil UUID.
+   */
+  project?: string;
 }
 
 /**

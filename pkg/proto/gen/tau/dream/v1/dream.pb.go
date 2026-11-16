@@ -223,9 +223,10 @@ func (x *Push) GetCommit() string {
 	return ""
 }
 
-type LinkRequest struct {
-	state   protoimpl.MessageState `protogen:"open.v1"`
-	Project string                 `protobuf:"bytes,1,opt,name=project,proto3" json:"project,omitempty"`
+type ImportRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// name is the project's, unique among the developer's projects.
+	Name string `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
 	// config is the repository whose pushes are the project's deploys.
 	Config        string   `protobuf:"bytes,2,opt,name=config,proto3" json:"config,omitempty"`
 	Code          []string `protobuf:"bytes,3,rep,name=code,proto3" json:"code,omitempty"`
@@ -233,20 +234,20 @@ type LinkRequest struct {
 	sizeCache     protoimpl.SizeCache
 }
 
-func (x *LinkRequest) Reset() {
-	*x = LinkRequest{}
+func (x *ImportRequest) Reset() {
+	*x = ImportRequest{}
 	mi := &file_tau_dream_v1_dream_proto_msgTypes[3]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *LinkRequest) String() string {
+func (x *ImportRequest) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*LinkRequest) ProtoMessage() {}
+func (*ImportRequest) ProtoMessage() {}
 
-func (x *LinkRequest) ProtoReflect() protoreflect.Message {
+func (x *ImportRequest) ProtoReflect() protoreflect.Message {
 	mi := &file_tau_dream_v1_dream_proto_msgTypes[3]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -258,52 +259,54 @@ func (x *LinkRequest) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use LinkRequest.ProtoReflect.Descriptor instead.
-func (*LinkRequest) Descriptor() ([]byte, []int) {
+// Deprecated: Use ImportRequest.ProtoReflect.Descriptor instead.
+func (*ImportRequest) Descriptor() ([]byte, []int) {
 	return file_tau_dream_v1_dream_proto_rawDescGZIP(), []int{3}
 }
 
-func (x *LinkRequest) GetProject() string {
+func (x *ImportRequest) GetName() string {
 	if x != nil {
-		return x.Project
+		return x.Name
 	}
 	return ""
 }
 
-func (x *LinkRequest) GetConfig() string {
+func (x *ImportRequest) GetConfig() string {
 	if x != nil {
 		return x.Config
 	}
 	return ""
 }
 
-func (x *LinkRequest) GetCode() []string {
+func (x *ImportRequest) GetCode() []string {
 	if x != nil {
 		return x.Code
 	}
 	return nil
 }
 
-type Linked struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
+type Imported struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// project is the id auth issued the project.
+	Project       string `protobuf:"bytes,1,opt,name=project,proto3" json:"project,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
-func (x *Linked) Reset() {
-	*x = Linked{}
+func (x *Imported) Reset() {
+	*x = Imported{}
 	mi := &file_tau_dream_v1_dream_proto_msgTypes[4]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *Linked) String() string {
+func (x *Imported) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*Linked) ProtoMessage() {}
+func (*Imported) ProtoMessage() {}
 
-func (x *Linked) ProtoReflect() protoreflect.Message {
+func (x *Imported) ProtoReflect() protoreflect.Message {
 	mi := &file_tau_dream_v1_dream_proto_msgTypes[4]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -315,9 +318,16 @@ func (x *Linked) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use Linked.ProtoReflect.Descriptor instead.
-func (*Linked) Descriptor() ([]byte, []int) {
+// Deprecated: Use Imported.ProtoReflect.Descriptor instead.
+func (*Imported) Descriptor() ([]byte, []int) {
 	return file_tau_dream_v1_dream_proto_rawDescGZIP(), []int{4}
+}
+
+func (x *Imported) GetProject() string {
+	if x != nil {
+		return x.Project
+	}
+	return ""
 }
 
 // Outcome is a push once it has ended: its plan, then the job of each environment
@@ -401,19 +411,20 @@ const file_tau_dream_v1_dream_proto_rawDesc = "" +
 	"repository\x18\x01 \x01(\tR\n" +
 	"repository\x12\x10\n" +
 	"\x03ref\x18\x02 \x01(\tR\x03ref\x12\x16\n" +
-	"\x06commit\x18\x03 \x01(\tR\x06commit\"S\n" +
-	"\vLinkRequest\x12\x18\n" +
-	"\aproject\x18\x01 \x01(\tR\aproject\x12\x16\n" +
+	"\x06commit\x18\x03 \x01(\tR\x06commit\"O\n" +
+	"\rImportRequest\x12\x12\n" +
+	"\x04name\x18\x01 \x01(\tR\x04name\x12\x16\n" +
 	"\x06config\x18\x02 \x01(\tR\x06config\x12\x12\n" +
-	"\x04code\x18\x03 \x03(\tR\x04code\"\b\n" +
-	"\x06Linked\"c\n" +
+	"\x04code\x18\x03 \x03(\tR\x04code\"$\n" +
+	"\bImported\x12\x18\n" +
+	"\aproject\x18\x01 \x01(\tR\aproject\"c\n" +
 	"\aOutcome\x12#\n" +
 	"\x04plan\x18\x01 \x01(\v2\x0f.tau.plm.v1.JobR\x04plan\x123\n" +
-	"\fenvironments\x18\x02 \x03(\v2\x0f.tau.plm.v1.JobR\fenvironments2\xf1\x01\n" +
+	"\fenvironments\x18\x02 \x03(\v2\x0f.tau.plm.v1.JobR\fenvironments2\xf7\x01\n" +
 	"\fDreamService\x129\n" +
 	"\x06Commit\x12\x1b.tau.dream.v1.CommitRequest\x1a\x12.tau.dream.v1.Push\x129\n" +
-	"\x06Upload\x12\x1b.tau.dream.v1.UploadRequest\x1a\x12.tau.dream.v1.Push\x127\n" +
-	"\x04Link\x12\x19.tau.dream.v1.LinkRequest\x1a\x14.tau.dream.v1.Linked\x122\n" +
+	"\x06Upload\x12\x1b.tau.dream.v1.UploadRequest\x1a\x12.tau.dream.v1.Push\x12=\n" +
+	"\x06Import\x12\x1b.tau.dream.v1.ImportRequest\x1a\x16.tau.dream.v1.Imported\x122\n" +
 	"\x05Build\x12\x12.tau.dream.v1.Push\x1a\x15.tau.dream.v1.OutcomeB\xab\x01\n" +
 	"\x10com.tau.dream.v1B\n" +
 	"DreamProtoP\x01Z9github.com/taubyte/tau/pkg/proto/gen/tau/dream/v1;dreamv1\xa2\x02\x03TDX\xaa\x02\fTau.Dream.V1\xca\x02\fTau\\Dream\\V1\xe2\x02\x18Tau\\Dream\\V1\\GPBMetadata\xea\x02\x0eTau::Dream::V1b\x06proto3"
@@ -435,8 +446,8 @@ var file_tau_dream_v1_dream_proto_goTypes = []any{
 	(*CommitRequest)(nil), // 0: tau.dream.v1.CommitRequest
 	(*UploadRequest)(nil), // 1: tau.dream.v1.UploadRequest
 	(*Push)(nil),          // 2: tau.dream.v1.Push
-	(*LinkRequest)(nil),   // 3: tau.dream.v1.LinkRequest
-	(*Linked)(nil),        // 4: tau.dream.v1.Linked
+	(*ImportRequest)(nil), // 3: tau.dream.v1.ImportRequest
+	(*Imported)(nil),      // 4: tau.dream.v1.Imported
 	(*Outcome)(nil),       // 5: tau.dream.v1.Outcome
 	nil,                   // 6: tau.dream.v1.UploadRequest.BuiltEntry
 	(*v1.Job)(nil),        // 7: tau.plm.v1.Job
@@ -447,11 +458,11 @@ var file_tau_dream_v1_dream_proto_depIdxs = []int32{
 	7, // 2: tau.dream.v1.Outcome.environments:type_name -> tau.plm.v1.Job
 	0, // 3: tau.dream.v1.DreamService.Commit:input_type -> tau.dream.v1.CommitRequest
 	1, // 4: tau.dream.v1.DreamService.Upload:input_type -> tau.dream.v1.UploadRequest
-	3, // 5: tau.dream.v1.DreamService.Link:input_type -> tau.dream.v1.LinkRequest
+	3, // 5: tau.dream.v1.DreamService.Import:input_type -> tau.dream.v1.ImportRequest
 	2, // 6: tau.dream.v1.DreamService.Build:input_type -> tau.dream.v1.Push
 	2, // 7: tau.dream.v1.DreamService.Commit:output_type -> tau.dream.v1.Push
 	2, // 8: tau.dream.v1.DreamService.Upload:output_type -> tau.dream.v1.Push
-	4, // 9: tau.dream.v1.DreamService.Link:output_type -> tau.dream.v1.Linked
+	4, // 9: tau.dream.v1.DreamService.Import:output_type -> tau.dream.v1.Imported
 	5, // 10: tau.dream.v1.DreamService.Build:output_type -> tau.dream.v1.Outcome
 	7, // [7:11] is the sub-list for method output_type
 	3, // [3:7] is the sub-list for method input_type

@@ -13,6 +13,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
+	"github.com/taubyte/tau/pkg/tcc/taubyte/v2/schema"
 	"github.com/taubyte/tau/services/plm/artifact"
 	"github.com/taubyte/tau/services/plm/deploy"
 )
@@ -204,7 +205,7 @@ func TestAnUploadsProductsAreNamedByTheRecipesACloudWorksOut(t *testing.T) {
 
 func TestACodeRepositorysProductsAreNamedAgainstWhatIsPublished(t *testing.T) {
 	const component = "../../../instance/dream/projects/with/component"
-	projects, err := deploy.Compiled(component, "main")
+	projects, err := deploy.Compiled(schema.UnissuedProject, component, "main")
 	require.NoError(t, err)
 	deployments := make([]artifact.Deployment, 0, len(projects))
 	for environment, p := range projects {

@@ -58,7 +58,7 @@ func TestNoTableFeedsNothing(t *testing.T) {
 func TestTheTableReadsTheSameBeforeAndAfterACompile(t *testing.T) {
 	before := envsOfFixture(t)
 
-	c, err := schema.New(
+	c, err := schema.New(schema.WithProject(testProject),
 		schema.WithLocal(envFixture),
 		schema.WithProjectEnvironments(afero.NewOsFs(), envFixture),
 		schema.WithEnvironment("production"),

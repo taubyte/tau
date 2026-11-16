@@ -147,7 +147,8 @@ func compiled(t *testing.T) []byte {
 
 	c, err := schema.New(
 		schema.WithLocal("../../../pkg/tcc/taubyte/v2/fixtures/basic"),
-		schema.WithBranch("main"))
+		schema.WithBranch("main"),
+		schema.WithProject("shop"))
 	require.NoError(t, err)
 
 	obj, _, err := c.Compile(context.Background())

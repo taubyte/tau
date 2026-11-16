@@ -157,6 +157,20 @@ func inferPathQuery(path []StringMatch, query *yaseer.Query) (*yaseer.Query, []s
 	return query, resolved, nil
 }
 
+// documentPresent reports that a group's own document exists. An absent one is let
+// off when nothing in it is required; one that is there is checked like any other.
+func documentPresent(q *yaseer.Query) bool {
+	var raw any
+	if q.Value(&raw) != nil {
+		return false
+	}
+	switch raw.(type) {
+	case map[string]any, map[any]any:
+		return true
+	}
+	return false
+}
+
 func (n *Node) hasRequiredAttributes() bool {
 	for _, attr := range n.Attributes {
 		if attr.Required {
@@ -668,7 +682,7 @@ func load(n *Node, query *yaseer.Query, w walk, claimed ...map[string]bool) (obj
 	}
 
 	err := setAttributes(n, obj, query.Get(LeafOf(n)), w)
-	if err != nil && n.hasRequiredAttributes() {
+	if err != nil && (n.hasRequiredAttributes() || documentPresent(query.Get(LeafOf(n)))) {
 		return nil, err
 	}
 

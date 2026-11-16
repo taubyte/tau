@@ -84,7 +84,7 @@ func namedResource(t *testing.T, group map[string]any, name string) map[string]a
 // tests ask for the lowered object by name.
 func compileBasic(t *testing.T) map[string]any {
 	t.Helper()
-	c, err := schema.New(schema.WithLocal("../fixtures/basic"), schema.WithBranch("main"))
+	c, err := schema.New(schema.WithProject(testProject), schema.WithLocal("../fixtures/basic"), schema.WithBranch("main"))
 	assert.NilError(t, err)
 	obj, _, err := c.Authored(context.Background())
 	assert.NilError(t, err)
@@ -175,10 +175,10 @@ func TestDatabaseEngineIsClosed(t *testing.T) {
 	compile := func(body string) error {
 		fs := afero.NewMemMapFs()
 		assert.NilError(t, afero.WriteFile(fs, "/project.yaml",
-			[]byte("id: QmTz6X9hTn18fpKxrnbE3BvmkZHy3r1mRyHzfXK3gVZLxR\nenvironments:\n    prod:\n        branches: [\"*\"]\n"), 0o644))
+			[]byte("environments:\n    prod:\n        branches: [\"*\"]\n"), 0o644))
 		assert.NilError(t, afero.WriteFile(fs, "/database/orders.yaml",
 			[]byte("id: QmSgvGwSJmtqBCJ8Zw3rNKtCCTqTFcqSUQqLYyPBnW6cVs\n"+body), 0o644))
-		c, err := schema.New(schema.WithVirtual(fs, "/"), schema.WithBranch("main"))
+		c, err := schema.New(schema.WithProject(testProject), schema.WithVirtual(fs, "/"), schema.WithBranch("main"))
 		assert.NilError(t, err)
 		_, _, err = c.Compile(context.Background())
 		return err
@@ -286,10 +286,10 @@ func TestRequiredOnOneEngineBranchIsEnforced(t *testing.T) {
 	compile := func(body string) error {
 		fs := afero.NewMemMapFs()
 		assert.NilError(t, afero.WriteFile(fs, "/project.yaml",
-			[]byte("id: QmTz6X9hTn18fpKxrnbE3BvmkZHy3r1mRyHzfXK3gVZLxR\nenvironments:\n    prod:\n        branches: [\"*\"]\n"), 0o644))
+			[]byte("environments:\n    prod:\n        branches: [\"*\"]\n"), 0o644))
 		assert.NilError(t, afero.WriteFile(fs, "/database/d.yaml",
 			[]byte("id: QmPZ9gcCEpqKTo6aq61g2nXGUhM4iCL3ewB6LDXZCtioEB\n"+body), 0o644))
-		c, err := schema.New(schema.WithVirtual(fs, "/"), schema.WithBranch("main"))
+		c, err := schema.New(schema.WithProject(testProject), schema.WithVirtual(fs, "/"), schema.WithBranch("main"))
 		assert.NilError(t, err)
 		_, _, err = c.Compile(context.Background())
 		return err
@@ -310,10 +310,10 @@ func TestRequiredOnOneEngineBranchIsEnforced(t *testing.T) {
 	// No default on `metric`: it would land on every non-vector database.
 	fs := afero.NewMemMapFs()
 	assert.NilError(t, afero.WriteFile(fs, "/project.yaml",
-		[]byte("id: QmTz6X9hTn18fpKxrnbE3BvmkZHy3r1mRyHzfXK3gVZLxR\nenvironments:\n    prod:\n        branches: [\"*\"]\n"), 0o644))
+		[]byte("environments:\n    prod:\n        branches: [\"*\"]\n"), 0o644))
 	assert.NilError(t, afero.WriteFile(fs, "/database/d.yaml",
 		[]byte("id: QmPZ9gcCEpqKTo6aq61g2nXGUhM4iCL3ewB6LDXZCtioEB\nkv:\n    distributed:\n        size: 1MB\n        consensus: crdt\n"), 0o644))
-	c, err := schema.New(schema.WithVirtual(fs, "/"), schema.WithBranch("main"))
+	c, err := schema.New(schema.WithProject(testProject), schema.WithVirtual(fs, "/"), schema.WithBranch("main"))
 	assert.NilError(t, err)
 	obj, _, err := c.Compile(context.Background())
 	assert.NilError(t, err)
@@ -326,10 +326,10 @@ func TestDatabaseConsensusIsUnderTheDistributedEngineOnly(t *testing.T) {
 	compile := func(path, body string) (map[string]any, error) {
 		fs := afero.NewMemMapFs()
 		assert.NilError(t, afero.WriteFile(fs, "/project.yaml",
-			[]byte("id: QmTz6X9hTn18fpKxrnbE3BvmkZHy3r1mRyHzfXK3gVZLxR\nenvironments:\n    prod:\n        branches: [\"*\"]\n"), 0o644))
+			[]byte("environments:\n    prod:\n        branches: [\"*\"]\n"), 0o644))
 		assert.NilError(t, afero.WriteFile(fs, path,
 			[]byte("id: QmPZ9gcCEpqKTo6aq61g2nXGUhM4iCL3ewB6LDXZCtioEB\n"+body), 0o644))
-		c, err := schema.New(schema.WithVirtual(fs, "/"), schema.WithBranch("main"))
+		c, err := schema.New(schema.WithProject(testProject), schema.WithVirtual(fs, "/"), schema.WithBranch("main"))
 		assert.NilError(t, err)
 		obj, _, err := c.Compile(context.Background())
 		if err != nil {
@@ -380,10 +380,10 @@ func TestCacheSaysWhereItsDataLives(t *testing.T) {
 	compile := func(path, body string) (map[string]any, error) {
 		fs := afero.NewMemMapFs()
 		assert.NilError(t, afero.WriteFile(fs, "/project.yaml",
-			[]byte("id: QmTz6X9hTn18fpKxrnbE3BvmkZHy3r1mRyHzfXK3gVZLxR\nenvironments:\n    prod:\n        branches: [\"*\"]\n"), 0o644))
+			[]byte("environments:\n    prod:\n        branches: [\"*\"]\n"), 0o644))
 		assert.NilError(t, afero.WriteFile(fs, path,
 			[]byte("id: QmPZ9gcCEpqKTo6aq61g2nXGUhM4iCL3ewB6LDXZCtioEB\n"+body), 0o644))
-		c, err := schema.New(schema.WithVirtual(fs, "/"), schema.WithBranch("main"))
+		c, err := schema.New(schema.WithProject(testProject), schema.WithVirtual(fs, "/"), schema.WithBranch("main"))
 		assert.NilError(t, err)
 		obj, _, err := c.Compile(context.Background())
 		if err != nil {
@@ -443,10 +443,10 @@ func TestCacheConsensusIsRequiredAndTakesTheLossyValue(t *testing.T) {
 	compile := func(path, body string) error {
 		fs := afero.NewMemMapFs()
 		assert.NilError(t, afero.WriteFile(fs, "/project.yaml",
-			[]byte("id: QmTz6X9hTn18fpKxrnbE3BvmkZHy3r1mRyHzfXK3gVZLxR\nenvironments:\n    prod:\n        branches: [\"*\"]\n"), 0o644))
+			[]byte("environments:\n    prod:\n        branches: [\"*\"]\n"), 0o644))
 		assert.NilError(t, afero.WriteFile(fs, path,
 			[]byte("id: QmPZ9gcCEpqKTo6aq61g2nXGUhM4iCL3ewB6LDXZCtioEB\n"+body), 0o644))
-		c, err := schema.New(schema.WithVirtual(fs, "/"), schema.WithBranch("main"))
+		c, err := schema.New(schema.WithProject(testProject), schema.WithVirtual(fs, "/"), schema.WithBranch("main"))
 		assert.NilError(t, err)
 		_, _, err = c.Compile(context.Background())
 		return err
@@ -489,10 +489,10 @@ func TestDatabaseConsensusIsRequiredAndClosed(t *testing.T) {
 	compile := func(body string) error {
 		fs := afero.NewMemMapFs()
 		assert.NilError(t, afero.WriteFile(fs, "/project.yaml",
-			[]byte("id: QmTz6X9hTn18fpKxrnbE3BvmkZHy3r1mRyHzfXK3gVZLxR\nenvironments:\n    prod:\n        branches: [\"*\"]\n"), 0o644))
+			[]byte("environments:\n    prod:\n        branches: [\"*\"]\n"), 0o644))
 		assert.NilError(t, afero.WriteFile(fs, "/database/d.yaml",
 			[]byte("id: QmPZ9gcCEpqKTo6aq61g2nXGUhM4iCL3ewB6LDXZCtioEB\n"+body), 0o644))
-		c, err := schema.New(schema.WithVirtual(fs, "/"), schema.WithBranch("main"))
+		c, err := schema.New(schema.WithProject(testProject), schema.WithVirtual(fs, "/"), schema.WithBranch("main"))
 		assert.NilError(t, err)
 		_, _, err = c.Compile(context.Background())
 		return err
@@ -610,7 +610,7 @@ cache:
     orders:
         ops: [query]
 `), 0o644))
-	c, err := schema.New(schema.WithVirtual(fs, "/"), schema.WithBranch("main"))
+	c, err := schema.New(schema.WithProject(testProject), schema.WithVirtual(fs, "/"), schema.WithBranch("main"))
 	assert.NilError(t, err)
 	_, _, err = c.Compile(context.Background())
 	assert.ErrorContains(t, err, "\"query\" is not something a cache does")
@@ -662,7 +662,7 @@ route:
             name: orders
 `), 0o644))
 
-	c, err := schema.New(schema.WithVirtual(fs, "/"), schema.WithBranch("main"))
+	c, err := schema.New(schema.WithProject(testProject), schema.WithVirtual(fs, "/"), schema.WithBranch("main"))
 	assert.NilError(t, err)
 	_, _, err = c.Compile(context.Background())
 	// An unlisted handler key is refused as unknown, at the offending line.
@@ -807,7 +807,7 @@ database:
         ops: [exec]
 `), 0o644))
 
-	c, err := schema.New(schema.WithVirtual(fs, "/"), schema.WithBranch("main"))
+	c, err := schema.New(schema.WithProject(testProject), schema.WithVirtual(fs, "/"), schema.WithBranch("main"))
 	assert.NilError(t, err)
 	obj, _, err := c.Compile(context.Background())
 	assert.NilError(t, err, "naming a sibling namespace compiles; nothing authorises it yet")
@@ -889,7 +889,7 @@ func TestNamespacePathForms(t *testing.T) {
 				"package:\n    name: redact_code\n"+
 				"execution: {call: c, timeout: 1s, memory: 1MB}\n"+
 				"cache:\n    orders:\n        namespace: "+bad+"\n        ops: [get]\n"), 0o644))
-		c, err := schema.New(schema.WithVirtual(fs, "/"), schema.WithBranch("main"))
+		c, err := schema.New(schema.WithProject(testProject), schema.WithVirtual(fs, "/"), schema.WithBranch("main"))
 		assert.NilError(t, err)
 		_, _, err = c.Compile(context.Background())
 		assert.ErrorContains(t, err, "namespace path", "%q must be refused", bad)
@@ -999,10 +999,10 @@ func TestCronCarriesItsTimezone(t *testing.T) {
 	// and a cron that says nothing gets the zone where every day has 24 hours
 	fs := afero.NewMemMapFs()
 	assert.NilError(t, afero.WriteFile(fs, "/project.yaml",
-		[]byte("id: QmTz6X9hTn18fpKxrnbE3BvmkZHy3r1mRyHzfXK3gVZLxR\nenvironments:\n    prod:\n        branches: [\"*\"]\n"), 0o644))
+		[]byte("environments:\n    prod:\n        branches: [\"*\"]\n"), 0o644))
 	assert.NilError(t, afero.WriteFile(fs, "/cron/c.yaml",
 		[]byte("id: QmRAQB6YaCyidP37UdDnjFY5vQuiBrcqdyoW1CuDgwxkD4\nschedule: \"@daily\"\n"), 0o644))
-	c, err := schema.New(schema.WithVirtual(fs, "/"), schema.WithBranch("main"))
+	c, err := schema.New(schema.WithProject(testProject), schema.WithVirtual(fs, "/"), schema.WithBranch("main"))
 	assert.NilError(t, err)
 	obj, _, err := c.Compile(context.Background())
 	assert.NilError(t, err)
@@ -1015,7 +1015,7 @@ func TestExternalDatabaseMustStateItsTransport(t *testing.T) {
 
 	fs := afero.NewMemMapFs()
 	assert.NilError(t, afero.WriteFile(fs, "/project.yaml",
-		[]byte("id: QmTz6X9hTn18fpKxrnbE3BvmkZHy3r1mRyHzfXK3gVZLxR\nenvironments:\n    prod:\n        branches: [\"*\"]\n"), 0o644))
+		[]byte("environments:\n    prod:\n        branches: [\"*\"]\n"), 0o644))
 	assert.NilError(t, afero.WriteFile(fs, "/secret/k.yaml",
 		[]byte("id: QmXnnyufdzAWL5CqZ2RnSNgPbvCc1ALT73s6epPrRnZ1Xy\n"), 0o644))
 	assert.NilError(t, afero.WriteFile(fs, "/database/x.yaml", []byte(`
@@ -1026,7 +1026,7 @@ sql:
         credentials:
             name: k
 `), 0o644))
-	c, err := schema.New(schema.WithVirtual(fs, "/"), schema.WithBranch("main"))
+	c, err := schema.New(schema.WithProject(testProject), schema.WithVirtual(fs, "/"), schema.WithBranch("main"))
 	assert.NilError(t, err)
 	obj, _, err := c.Compile(context.Background())
 	assert.NilError(t, err, "omitting it is allowed; absent means verify-full")
@@ -1100,7 +1100,7 @@ func TestWorkloadVariables(t *testing.T) {
 func TestDefaultsThatWereUnreachable(t *testing.T) {
 	fs := afero.NewMemMapFs()
 	assert.NilError(t, afero.WriteFile(fs, "/project.yaml",
-		[]byte("id: QmTz6X9hTn18fpKxrnbE3BvmkZHy3r1mRyHzfXK3gVZLxR\nenvironments:\n    prod:\n        branches: [\"*\"]\n"), 0o644))
+		[]byte("environments:\n    prod:\n        branches: [\"*\"]\n"), 0o644))
 	assert.NilError(t, afero.WriteFile(fs, "/package/img.yaml", []byte(standingPackages["/package/img.yaml"]), 0o644))
 	assert.NilError(t, afero.WriteFile(fs, "/service/a.yaml", []byte(
 		"id: QmSgvGwXHLPnCXKTPnbTZWpqAqLmv5qJpsKHYS8FfKCYPY\npackage:\n    name: img\nexecution:\n    memory: 1MB\nscale:\n    min: 1\n    max: 1\nports:\n    p:\n        number: 80\n"), 0o644))
@@ -1114,7 +1114,7 @@ func TestDefaultsThatWereUnreachable(t *testing.T) {
 	assert.NilError(t, afero.WriteFile(fs, "/proxy/p.yaml", []byte(
 		"id: QmYwAPJzv5CZsnA625s3Xf2nemtYgPpHdWEz79ojWnPbdG\nhost:\n    generated:\n        name: db\ntls:\n    mode: terminate\nforward:\n    service:\n        name: a\n        port: p\n"), 0o644))
 
-	c, err := schema.New(schema.WithVirtual(fs, "/"), schema.WithBranch("main"))
+	c, err := schema.New(schema.WithProject(testProject), schema.WithVirtual(fs, "/"), schema.WithBranch("main"))
 	assert.NilError(t, err)
 	obj, _, err := c.Compile(context.Background())
 	assert.NilError(t, err)
@@ -1362,7 +1362,7 @@ func TestAResourceNameIsNotValidated(t *testing.T) {
 		"id: QmWQ7XwnqQzhLTPnbTZWpqAqLmv5qJpsKHYS8FfKCYPYuB\n"+
 			"package:\n    name: redact_code\n"+
 			"execution: {call: c, timeout: 1s, memory: 1MB}\n"), 0o644))
-	c, err := schema.New(schema.WithVirtual(fs, "/"), schema.WithBranch("main"))
+	c, err := schema.New(schema.WithProject(testProject), schema.WithVirtual(fs, "/"), schema.WithBranch("main"))
 	assert.NilError(t, err)
 	obj, _, err := c.Compile(context.Background())
 	assert.NilError(t, err, "the hyphen is accepted as a name")
@@ -1375,7 +1375,7 @@ func TestAResourceNameIsNotValidated(t *testing.T) {
 	assert.NilError(t, afero.WriteFile(fs, "/gateway/tier.yaml", []byte(
 		"id: QmYwAPJzv5CZsnA625s3Xf2nemtYgPpHdWEz79ojWnPbdG\n"+
 			"route:\n    path: /\n    handler:\n        function:\n            name: paid-tier\n"), 0o644))
-	c2, err := schema.New(schema.WithVirtual(fs, "/"), schema.WithBranch("main"))
+	c2, err := schema.New(schema.WithProject(testProject), schema.WithVirtual(fs, "/"), schema.WithBranch("main"))
 	assert.NilError(t, err)
 	_, _, err = c2.Compile(context.Background())
 	assert.ErrorContains(t, err, "variable name",
@@ -1388,7 +1388,7 @@ func TestInstructionsCannotBeTheRepositoryRoot(t *testing.T) {
 	assert.NilError(t, afero.WriteFile(fs, "/agent/support.yaml", []byte(
 		"id: QmXnnyufdzAWL5CqZ2RnSNgPbvCc1ALT73s6epPrRnZ1Za\n"+
 			"model:\n    name: opus\ninstructions: \".\"\nlimits: {steps: 4}\n"), 0o644))
-	c, err := schema.New(schema.WithVirtual(fs, "/"), schema.WithBranch("main"))
+	c, err := schema.New(schema.WithProject(testProject), schema.WithVirtual(fs, "/"), schema.WithBranch("main"))
 	assert.NilError(t, err)
 	_, _, err = c.Compile(context.Background())
 	assert.ErrorContains(t, err, "not a place this field can name")
@@ -1414,10 +1414,10 @@ func TestDatabaseVerbsAreTheFourTypesUnioned(t *testing.T) {
 func TestADurableKvHasNoLifetime(t *testing.T) {
 	fs := afero.NewMemMapFs()
 	assert.NilError(t, afero.WriteFile(fs, "/project.yaml",
-		[]byte("id: QmTz6X9hTn18fpKxrnbE3BvmkZHy3r1mRyHzfXK3gVZLxR\nenvironments:\n    prod:\n        branches: [\"*\"]\n"), 0o644))
+		[]byte("environments:\n    prod:\n        branches: [\"*\"]\n"), 0o644))
 	assert.NilError(t, afero.WriteFile(fs, "/database/d.yaml",
 		[]byte("id: QmPZ9gcCEpqKTo6aq61g2nXGUhM4iCL3ewB6LDXZCtioEB\nkv:\n    distributed:\n        size: 1MB\n        ttl: 24h\n"), 0o644))
-	c, err := schema.New(schema.WithVirtual(fs, "/"), schema.WithBranch("main"))
+	c, err := schema.New(schema.WithProject(testProject), schema.WithVirtual(fs, "/"), schema.WithBranch("main"))
 	assert.NilError(t, err)
 	_, _, err = c.Compile(context.Background())
 	assert.ErrorContains(t, err, "unknown key 'ttl'")
@@ -1431,12 +1431,12 @@ func TestChannelIsOneToOneAndStreamFansOut(t *testing.T) {
 	compile := func(path, body string) error {
 		fs := afero.NewMemMapFs()
 		assert.NilError(t, afero.WriteFile(fs, "/project.yaml",
-			[]byte("id: QmTz6X9hTn18fpKxrnbE3BvmkZHy3r1mRyHzfXK3gVZLxR\nenvironments:\n    prod:\n        branches: [\"*\"]\n"), 0o644))
+			[]byte("environments:\n    prod:\n        branches: [\"*\"]\n"), 0o644))
 		assert.NilError(t, afero.WriteFile(fs, "/package/img.yaml", []byte(standingPackages["/package/img.yaml"]), 0o644))
 		assert.NilError(t, afero.WriteFile(fs, "/service/db.yaml",
 			[]byte("id: QmSgvGwXHLPnCXKTPnbTZWpqAqLmv5qJpsKHYS8FfKCYPY\npackage:\n    name: img\nexecution:\n    memory: 1MB\nscale:\n    min: 1\n    max: 1\nports:\n    pg:\n        number: 5432\n"), 0o644))
 		assert.NilError(t, afero.WriteFile(fs, path, []byte(id+body), 0o644))
-		c, err := schema.New(schema.WithVirtual(fs, "/"), schema.WithBranch("main"))
+		c, err := schema.New(schema.WithProject(testProject), schema.WithVirtual(fs, "/"), schema.WithBranch("main"))
 		assert.NilError(t, err)
 		_, _, err = c.Compile(context.Background())
 		return err
@@ -1471,12 +1471,12 @@ func TestStreamEngineIsClosedAndBranchScoped(t *testing.T) {
 	compile := func(body string) error {
 		fs := afero.NewMemMapFs()
 		assert.NilError(t, afero.WriteFile(fs, "/project.yaml",
-			[]byte("id: QmTz6X9hTn18fpKxrnbE3BvmkZHy3r1mRyHzfXK3gVZLxR\nenvironments:\n    prod:\n        branches: [\"*\"]\n"), 0o644))
+			[]byte("environments:\n    prod:\n        branches: [\"*\"]\n"), 0o644))
 		assert.NilError(t, afero.WriteFile(fs, "/secret/k.yaml",
 			[]byte("id: QmXnnyufdzAWL5CqZ2RnSNgPbvCc1ALT73s6epPrRnZ1Xy\n"), 0o644))
 		assert.NilError(t, afero.WriteFile(fs, "/stream/s.yaml",
 			[]byte("id: QmdmQXB2d1q5PVFHrpKgHqPnnGSuVYd3ZWZAJf1YXcvJcz\n"+body), 0o644))
-		c, err := schema.New(schema.WithVirtual(fs, "/"), schema.WithBranch("main"))
+		c, err := schema.New(schema.WithProject(testProject), schema.WithVirtual(fs, "/"), schema.WithBranch("main"))
 		assert.NilError(t, err)
 		_, _, err = c.Compile(context.Background())
 		return err
@@ -1525,10 +1525,10 @@ func TestAStreamIsNamedNotMatched(t *testing.T) {
 	compile := func(body string) error {
 		fs := afero.NewMemMapFs()
 		assert.NilError(t, afero.WriteFile(fs, "/project.yaml",
-			[]byte("id: QmTz6X9hTn18fpKxrnbE3BvmkZHy3r1mRyHzfXK3gVZLxR\nenvironments:\n    prod:\n        branches: [\"*\"]\n"), 0o644))
+			[]byte("environments:\n    prod:\n        branches: [\"*\"]\n"), 0o644))
 		assert.NilError(t, afero.WriteFile(fs, "/stream/orders.yaml",
 			[]byte("id: QmdmQXB2d1q5PVFHrpKgHqPnnGSuVYd3ZWZAJf1YXcvJcz\n"+body), 0o644))
-		c, err := schema.New(schema.WithVirtual(fs, "/"), schema.WithBranch("main"))
+		c, err := schema.New(schema.WithProject(testProject), schema.WithVirtual(fs, "/"), schema.WithBranch("main"))
 		assert.NilError(t, err)
 		_, _, err = c.Compile(context.Background())
 		return err
@@ -1566,13 +1566,13 @@ func TestABusIsAStreamThatCannotBecomeALog(t *testing.T) {
 	compile := func(path, body string) error {
 		fs := afero.NewMemMapFs()
 		assert.NilError(t, afero.WriteFile(fs, "/project.yaml",
-			[]byte("id: QmTz6X9hTn18fpKxrnbE3BvmkZHy3r1mRyHzfXK3gVZLxR\nenvironments:\n    prod:\n        branches: [\"*\"]\n"), 0o644))
+			[]byte("environments:\n    prod:\n        branches: [\"*\"]\n"), 0o644))
 		assert.NilError(t, afero.WriteFile(fs, "/package/wasm.yaml", []byte(standingPackages["/package/wasm.yaml"]), 0o644))
 		assert.NilError(t, afero.WriteFile(fs, "/function/f.yaml",
 			[]byte("id: QmNf1SA5DVFbNTVYYPvKqTLLYzGqPZAmtLqYmYnFCEcvLh\npackage:\n    name: wasm\nexecution: {call: c, timeout: 1s, memory: 1MB}\n"), 0o644))
 		assert.NilError(t, afero.WriteFile(fs, path,
 			[]byte("id: QmYb8sCzT9dGqLxKRp7BwVn2jMhFcXPtUdEaWqRk4vNhJ5\n"+body), 0o644))
-		c, err := schema.New(schema.WithVirtual(fs, "/"), schema.WithBranch("main"))
+		c, err := schema.New(schema.WithProject(testProject), schema.WithVirtual(fs, "/"), schema.WithBranch("main"))
 		assert.NilError(t, err)
 		_, _, err = c.Compile(context.Background())
 		return err
@@ -1641,13 +1641,13 @@ func TestEveryEngineIsClosedAndNoKindIsOpen(t *testing.T) {
 	compile := func(path, body string) error {
 		fs := afero.NewMemMapFs()
 		assert.NilError(t, afero.WriteFile(fs, "/project.yaml",
-			[]byte("id: QmTz6X9hTn18fpKxrnbE3BvmkZHy3r1mRyHzfXK3gVZLxR\nenvironments:\n    prod:\n        branches: [\"*\"]\n"), 0o644))
+			[]byte("environments:\n    prod:\n        branches: [\"*\"]\n"), 0o644))
 		assert.NilError(t, afero.WriteFile(fs, "/secret/k.yaml",
 			[]byte("id: QmXnnyufdzAWL5CqZ2RnSNgPbvCc1ALT73s6epPrRnZ1Xy\n"), 0o644))
 		assert.NilError(t, afero.WriteFile(fs, "/package/wasm.yaml", []byte(standingPackages["/package/wasm.yaml"]), 0o644))
 		assert.NilError(t, afero.WriteFile(fs, path,
 			[]byte("id: QmUNLLsPACCz1vLxQVkXqqLX5R1X345qqfHbsf67hvA3Nn\n"+body), 0o644))
-		c, err := schema.New(schema.WithVirtual(fs, "/"), schema.WithBranch("main"))
+		c, err := schema.New(schema.WithProject(testProject), schema.WithVirtual(fs, "/"), schema.WithBranch("main"))
 		assert.NilError(t, err)
 		_, _, err = c.Compile(context.Background())
 		return err
@@ -1657,10 +1657,10 @@ func TestEveryEngineIsClosedAndNoKindIsOpen(t *testing.T) {
 	// no resource.
 	stray := afero.NewMemMapFs()
 	assert.NilError(t, afero.WriteFile(stray, "/project.yaml",
-		[]byte("id: QmTz6X9hTn18fpKxrnbE3BvmkZHy3r1mRyHzfXK3gVZLxR\nenvironments:\n    prod:\n        branches: [\"*\"]\n"), 0o644))
+		[]byte("environments:\n    prod:\n        branches: [\"*\"]\n"), 0o644))
 	assert.NilError(t, afero.WriteFile(stray, "/connector/c.yaml",
 		[]byte("id: QmUNLLsPACCz1vLxQVkXqqLX5R1X345qqfHbsf67hvA3Nn\ntype: slack\npolls: true\n"), 0o644))
-	sc, err := schema.New(schema.WithVirtual(stray, "/"), schema.WithBranch("main"))
+	sc, err := schema.New(schema.WithProject(testProject), schema.WithVirtual(stray, "/"), schema.WithBranch("main"))
 	assert.NilError(t, err)
 	obj, _, err := sc.Compile(context.Background())
 	assert.NilError(t, err)
@@ -1710,12 +1710,12 @@ func TestThereIsNoEntityKind(t *testing.T) {
 	// Silent rather than an error, which is why it is asserted.
 	fs := afero.NewMemMapFs()
 	assert.NilError(t, afero.WriteFile(fs, "/project.yaml",
-		[]byte("id: QmTz6X9hTn18fpKxrnbE3BvmkZHy3r1mRyHzfXK3gVZLxR\nenvironments:\n    prod:\n        branches: [\"*\"]\n"), 0o644))
+		[]byte("environments:\n    prod:\n        branches: [\"*\"]\n"), 0o644))
 	assert.NilError(t, afero.WriteFile(fs, "/entity/counter.yaml", []byte(
 		"id: QmUNLLsPACCz1vLxQVkXqqLX5R1X345qqfHbsf67hvA3Nn\n"+
 			"execution:\n    call: tick\n    timeout: 5s\n    memory: 8MB\n"+
 			"durable: true\nsize: 64MB\n"), 0o644))
-	c, err := schema.New(schema.WithVirtual(fs, "/"), schema.WithBranch("main"))
+	c, err := schema.New(schema.WithProject(testProject), schema.WithVirtual(fs, "/"), schema.WithBranch("main"))
 	assert.NilError(t, err)
 	obj, _, err := c.Compile(context.Background())
 	assert.NilError(t, err)
@@ -1780,10 +1780,10 @@ func TestALogIsAppendOnlyAndOtherwiseUnspecified(t *testing.T) {
 	logWith := func(body string) error {
 		fs := afero.NewMemMapFs()
 		assert.NilError(t, afero.WriteFile(fs, "/project.yaml",
-			[]byte("id: QmTz6X9hTn18fpKxrnbE3BvmkZHy3r1mRyHzfXK3gVZLxR\nenvironments:\n    prod:\n        branches: [\"*\"]\n"), 0o644))
+			[]byte("environments:\n    prod:\n        branches: [\"*\"]\n"), 0o644))
 		assert.NilError(t, afero.WriteFile(fs, "/sync/a.yaml",
 			[]byte("id: QmPq5xVnB7LtWcHdKzR3JgEyUM8fasNbT2vXrQwCk6hDZm\n"+body), 0o644))
-		c, err := schema.New(schema.WithVirtual(fs, "/"), schema.WithBranch("main"))
+		c, err := schema.New(schema.WithProject(testProject), schema.WithVirtual(fs, "/"), schema.WithBranch("main"))
 		assert.NilError(t, err)
 		_, _, err = c.Compile(context.Background())
 		return err
@@ -1823,13 +1823,13 @@ func TestInstancesTakeALimitAndAreNamedByAKey(t *testing.T) {
 	compile := func(body string) (map[string]any, error) {
 		fs := afero.NewMemMapFs()
 		assert.NilError(t, afero.WriteFile(fs, "/project.yaml",
-			[]byte("id: QmTz6X9hTn18fpKxrnbE3BvmkZHy3r1mRyHzfXK3gVZLxR\nenvironments:\n    prod:\n        branches: [\"*\"]\n"), 0o644))
+			[]byte("environments:\n    prod:\n        branches: [\"*\"]\n"), 0o644))
 		assert.NilError(t, afero.WriteFile(fs, "/package/wasm.yaml", []byte(standingPackages["/package/wasm.yaml"]), 0o644))
 		assert.NilError(t, afero.WriteFile(fs, "/function/f.yaml",
 			[]byte("id: QmNf1SA5DVFbNTVYYPvKqTLLYzGqPZAmtLqYmYnFCEcvLh\npackage:\n    name: wasm\nexecution: {call: c, timeout: 1s, memory: 1MB}\n"), 0o644))
 		assert.NilError(t, afero.WriteFile(fs, "/cache/c.yaml",
 			[]byte("id: QmPZ9gcCEpqKTo6aq61g2nXGUhM4iCL3ewB6LDXZCtioEB\nsize: 1MB\nconsensus: crdt\n"+body), 0o644))
-		c, err := schema.New(schema.WithVirtual(fs, "/"), schema.WithBranch("main"))
+		c, err := schema.New(schema.WithProject(testProject), schema.WithVirtual(fs, "/"), schema.WithBranch("main"))
 		assert.NilError(t, err)
 		obj, _, err := c.Compile(context.Background())
 		if err != nil {
@@ -1903,10 +1903,10 @@ func TestATopologyIsOneOfThree(t *testing.T) {
 	compile := func(project, cache string) (map[string]any, error) {
 		fs := afero.NewMemMapFs()
 		assert.NilError(t, afero.WriteFile(fs, "/project.yaml",
-			[]byte("id: QmTz6X9hTn18fpKxrnbE3BvmkZHy3r1mRyHzfXK3gVZLxR\nenvironments:\n    prod:\n        branches: [\"*\"]\n"+project), 0o644))
+			[]byte("environments:\n    prod:\n        branches: [\"*\"]\n"+project), 0o644))
 		assert.NilError(t, afero.WriteFile(fs, "/cache/c.yaml",
 			[]byte("id: QmPZ9gcCEpqKTo6aq61g2nXGUhM4iCL3ewB6LDXZCtioEB\nsize: 1MB\nconsensus: crdt\n"+cache), 0o644))
-		c, err := schema.New(schema.WithVirtual(fs, "/"), schema.WithBranch("main"))
+		c, err := schema.New(schema.WithProject(testProject), schema.WithVirtual(fs, "/"), schema.WithBranch("main"))
 		assert.NilError(t, err)
 		obj, _, err := c.Compile(context.Background())
 		if err != nil {

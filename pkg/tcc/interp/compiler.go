@@ -218,7 +218,7 @@ func (c *Compiler) Validate(ctx context.Context) ([]NextValidation, error) {
 // root's DSL annotations.
 func compilePipe(root *engine.Node, env Env) []transform.Transformer[object.Refrence] {
 	pipe := []transform.Transformer[object.Refrence]{
-		newCompileDriver(root),
+		newCompileDriver(root, env),
 	}
 
 	if usesRefs(root) {

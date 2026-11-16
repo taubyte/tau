@@ -1,4 +1,3 @@
-id: QmfHsEpU1aardxEGqdck4WbgEan95Crc7PTkMoDCW5G3U9
 name: replication
 description: a ledger active in two regions and kept in copies between them, the copies travelling through billing's mesh
 regions:

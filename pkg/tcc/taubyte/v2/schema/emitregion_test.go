@@ -20,7 +20,7 @@ func validating(t *testing.T, docs map[string]string) []schema.NextValidation {
 		require.NoError(t, afero.WriteFile(fs, path, []byte(body), 0o644))
 	}
 	out, err := schema.Validate(context.Background(),
-		schema.WithVirtual(fs, "/"), schema.WithBranch("main"))
+		schema.WithProject(testProject), schema.WithVirtual(fs, "/"), schema.WithBranch("main"))
 	require.NoError(t, err)
 	return out
 }
@@ -35,7 +35,7 @@ func regionsAsked(v []schema.NextValidation) []string {
 	return out
 }
 
-const projectID = "id: QmTz6X9hTn18fpKxrnbE3BvmkZHy3r1mRyHzfXK3gVZLxR\nenvironments:\n    prod:\n        branches: [\"*\"]\n"
+const projectID = "environments:\n    prod:\n        branches: [\"*\"]\n"
 
 func TestARegionLabelIsHandedToTheCaller(t *testing.T) {
 	asked := regionsAsked(validating(t, map[string]string{

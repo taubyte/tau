@@ -1,4 +1,3 @@
-id: QmPigwAetxyyVvHj453JLsLhrWNGV4mW9ZG9yvjd7kUmMk
 name: placement
 description: a project that says where it runs - active in region-1 and region-2, its eu namespace in region-1 alone - refused by a build with no regions, placed by one that is region-1
 regions:

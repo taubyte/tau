@@ -1,4 +1,3 @@
-id: Qmf6Xf1BXXxm3chNWtkJvXWETQPfXKrsjSbQwvQ2kXQKHs
 name: standby
 description: an active function reaching a cache that fails over - in region-2 the function serves and the cache only stands by
 regions:

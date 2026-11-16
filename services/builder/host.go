@@ -13,7 +13,6 @@ import (
 	"github.com/taubyte/tau/pkg/forge/drivers"
 	"github.com/taubyte/tau/pkg/tcc/taubyte/v2/schema"
 	authService "github.com/taubyte/tau/services/auth"
-	"github.com/taubyte/tau/services/auth/projects"
 	"github.com/taubyte/tau/services/cm"
 	"github.com/taubyte/tau/services/manifests"
 	"github.com/taubyte/tau/services/plm/artifact"
@@ -126,18 +125,17 @@ func Open(h service.Host, cfg Config) (*Runs, error) {
 		return nil, err
 	}
 	table := manifests.TableOn(h)
-	linkedTo := projects.On(h)
-	links := authService.LinkCredentialsOn(h)
+	linkedTo := authService.LinksOn(h)
 	projectSecrets := vault.NewClient(h)
 	assets := storage.StoreOn(h)
 	r := newRuns(nil, nil, assets, h, logs)
-	r.also = []io.Closer{table, linkedTo, links, projectSecrets, assets}
+	r.also = []io.Closer{table, linkedTo, projectSecrets, assets}
 	domains, err := provers(h, cfg)
 	if err != nil {
 		return nil, errors.Join(err, r.Close())
 	}
 	r.also = append(r.also, domains)
-	r.exec, r.confirm, err = compose(h.Region(), cfg, linked.Credentials{Projects: linked.Projects{Table: linkedTo}, Links: links}, table.Now, projectSecrets, domains)
+	r.exec, r.confirm, err = compose(h.Region(), cfg, linked.Credentials{Projects: linked.Projects{Links: linkedTo}}, table.Now, projectSecrets, domains)
 	if err != nil {
 		return nil, errors.Join(err, r.Close())
 	}

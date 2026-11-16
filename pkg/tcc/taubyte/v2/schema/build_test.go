@@ -19,7 +19,7 @@ func buildDoc(t *testing.T, path, body string) (map[string]any, error) {
 	fs := afero.NewMemMapFs()
 	assert.NilError(t, copyTree(fs, "../fixtures/basic", "/"))
 	assert.NilError(t, afero.WriteFile(fs, path, []byte(body), 0o644))
-	c, err := schema.New(schema.WithVirtual(fs, "/"), schema.WithBranch("main"))
+	c, err := schema.New(schema.WithProject(testProject), schema.WithVirtual(fs, "/"), schema.WithBranch("main"))
 	assert.NilError(t, err)
 	obj, _, err := c.Compile(context.Background())
 	if err != nil {
@@ -139,7 +139,7 @@ func TestABuildBranchCannotBeEnvironmentSuffixed(t *testing.T) {
 	assert.NilError(t, copyTree(fs, "../fixtures/basic", "/"))
 	assert.NilError(t, afero.WriteFile(fs, "/package/probe.yaml",
 		[]byte(probePkg+"build:\n    steps_preview:\n        - name: b\n          image: g\n          commands: [x]\n"), 0o644))
-	c, err := schema.New(schema.WithVirtual(fs, "/"), schema.WithBranch("main"),
+	c, err := schema.New(schema.WithProject(testProject), schema.WithVirtual(fs, "/"), schema.WithBranch("main"),
 		schema.WithEnvironments("production", "preview"), schema.WithEnvironment("preview"))
 	assert.NilError(t, err)
 	_, _, err = c.Compile(context.Background())
@@ -151,7 +151,7 @@ func TestABuildBranchCannotBeEnvironmentSuffixed(t *testing.T) {
 func TestABuildDiffersPerEnvironment(t *testing.T) {
 	at := func(env string) map[string]any {
 		t.Helper()
-		c, err := schema.New(schema.WithLocal(envFixture), schema.WithBranch("main"),
+		c, err := schema.New(schema.WithProject(testProject), schema.WithLocal(envFixture), schema.WithBranch("main"),
 			schema.WithProjectEnvironments(afero.NewOsFs(), envFixture), schema.WithEnvironment(env))
 		assert.NilError(t, err)
 		obj, _, err := c.Compile(context.Background())

@@ -8,6 +8,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 
 	"github.com/spf13/afero"
@@ -73,6 +74,10 @@ func Init(ctx context.Context, dir, name string, force bool) ([]string, error) {
 		if !ok {
 			return nil, fmt.Errorf("starter: %s is not a resource document", rel)
 		}
+		// The cloud issues the project its id.
+		if slices.Equal(res, s.Root()) {
+			continue
+		}
 		id, err := s.Generate(res, []string{idField}, name)
 		if err != nil {
 			return nil, err
@@ -85,6 +90,7 @@ func Init(ctx context.Context, dir, name string, force bool) ([]string, error) {
 	if err := s.Set(s.Root(), []string{nameField}, name); err != nil {
 		return nil, err
 	}
+	p.touch(s.Root())
 
 	if r := p.Validate(ctx, ""); r.Error != "" {
 		return nil, fmt.Errorf("starter project does not compile as %q: %s", name, r.Error)

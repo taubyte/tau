@@ -95,8 +95,16 @@ const MountedKey = interp.MountedKey
 func WithMounter(m Mounter) Option {
 	return interp.WithMounter(m)
 }
-func WithBranch(branch string) Option   { return interp.WithBranch(branch) }
+func WithBranch(branch string) Option { return interp.WithBranch(branch) }
+
 func WithEnvironment(env string) Option { return interp.WithEnv(EnvironmentVar, env) }
+
+// WithProject gives the compile the project's id, which the cloud issued.
+func WithProject(id string) Option { return interp.WithEnv(ProjectKey, id) }
+
+// UnissuedProject is what a compile is given for a project no cloud has issued an id
+// yet: a draft an editor or the CLI validates before it is created anywhere.
+const UnissuedProject = "00000000-0000-0000-0000-000000000000"
 
 // DecompileToVirtual and WithAsLowered are the decompiler's own options, re-exported so a
 // caller depends on this package alone. WithAsLowered is the DEPTH: without it a

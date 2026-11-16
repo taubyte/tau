@@ -17,7 +17,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	plmv1 "github.com/taubyte/tau/pkg/proto/gen/tau/plm/v1"
-	"github.com/taubyte/tau/services/auth/projects"
+	"github.com/taubyte/tau/services/auth/orgs"
 )
 
 // The fixture is fakes and an httptest recorder: no libp2p host, listener or
@@ -88,21 +88,21 @@ func (f *fakeDeliveries) Verify(hook Hook, header http.Header, body []byte) (Pus
 // fakeProjects makes testUser the owner of testProject, which testRepoKey
 // belongs to, unless a test says otherwise.
 type fakeProjects struct {
-	role    func(project, user string) (projects.Role, error)
+	role    func(project, user string) (orgs.Role, error)
 	project func(key string) (string, error)
 }
 
-func (f *fakeProjects) Role(_ context.Context, project, user string) (projects.Role, error) {
+func (f *fakeProjects) Role(_ context.Context, project, user string) (orgs.Role, error) {
 	if f.role != nil {
 		return f.role(project, user)
 	}
 	if project != testProject {
-		return projects.RoleNone, connect.NewError(connect.CodeNotFound, fmt.Errorf("no project %s", project))
+		return orgs.None, connect.NewError(connect.CodeNotFound, fmt.Errorf("no project %s", project))
 	}
 	if user == testUser {
-		return projects.RoleOwner, nil
+		return orgs.Owner, nil
 	}
-	return projects.RoleNone, nil
+	return orgs.None, nil
 }
 
 func (f *fakeProjects) Project(_ context.Context, key string) (string, error) {

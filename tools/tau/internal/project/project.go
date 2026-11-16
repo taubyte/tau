@@ -27,6 +27,7 @@ import (
 	"github.com/taubyte/tau/pkg/tcc/interp"
 	"github.com/taubyte/tau/pkg/tcc/session"
 	"github.com/taubyte/tau/pkg/tcc/taubyte/v2/schema"
+	"github.com/taubyte/tau/tools/tau/internal/config"
 )
 
 type Project struct {
@@ -100,16 +101,14 @@ func (p *Project) Name() string {
 	return name
 }
 
-// ID is the project's id, read from its root document: the CID tcc's
-// generator minted, which is the id the project is linked and deployed under.
+// ID is the id the cloud issued the project, which `tau link` wrote beside it, or
+// UnissuedProject for a project no cloud has issued one yet.
 func (p *Project) ID() string {
-	idField, _ := identity()
-	v, err := p.s.Get(p.s.Root(), []string{idField})
+	l, err := config.ReadLink(p.dir)
 	if err != nil {
-		return ""
+		return schema.UnissuedProject
 	}
-	id, _ := v.(string)
-	return id
+	return l.ProjectID
 }
 
 // IDOf is the id of the kind at address, its name or scope/name for one in a scope,
@@ -315,7 +314,7 @@ func (r Report) Broken() bool {
 // those regions is left to the cloud, and everything else a cloud would refuse is
 // refused here.
 func (p *Project) Validate(ctx context.Context, environment string) Report {
-	opts := schema.CompileOptions{Environment: environment}
+	opts := schema.CompileOptions{Environment: environment, Project: p.ID()}
 	deferred, err := p.s.Validate(ctx, opts)
 	if err != nil {
 		return Report{Error: err.Error(), Findings: []session.Note{}}
@@ -340,7 +339,7 @@ func (p *Project) Validate(ctx context.Context, environment string) Report {
 
 // Views cuts the compiled project into the views its destinations hold.
 func (p *Project) Views(ctx context.Context, environment string) (session.Viewed, error) {
-	return p.s.Views(ctx, schema.CompileOptions{Environment: environment})
+	return p.s.Views(ctx, schema.CompileOptions{Environment: environment, Project: p.ID()})
 }
 
 // Environments are the deployments the project declares.
@@ -363,7 +362,7 @@ func (p *Project) Deployments(branch string) []string {
 // options a cloud's deploy compiles with, so the bytes are what it would
 // publish.
 func (p *Project) Compiled(ctx context.Context, branch, environment string) ([]byte, error) {
-	obj, _, err := p.s.Compile(ctx, schema.CompileOptions{Branch: branch, Environment: environment})
+	obj, _, err := p.s.Compile(ctx, schema.CompileOptions{Branch: branch, Environment: environment, Project: p.ID()})
 	if err != nil {
 		return nil, err
 	}

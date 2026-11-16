@@ -9,7 +9,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/taubyte/tau/services/auth/projects"
+	"github.com/taubyte/tau/services/auth/orgs"
 )
 
 type fakeDomains struct {
@@ -40,10 +40,10 @@ func TestTheOwnerGetsTheTXTRecordToSet(t *testing.T) {
 	require.Equal(t, http.StatusBadGateway, w.Code)
 }
 
-func TestOnlyTheOwnerMayClaimADomain(t *testing.T) {
+func TestOnlyAnAdminMayClaimADomain(t *testing.T) {
 	d := &fakeDomains{}
 	h := newHarness(t, Config{}, WithDomains(d))
-	h.projects.role = func(string, string) (projects.Role, error) { return projects.RoleSecretManager, nil }
+	h.projects.role = func(string, string) (orgs.Role, error) { return orgs.Contributor, nil }
 	w := h.do(t, authed(http.MethodPost, domainPath, testToken))
 	require.Equal(t, http.StatusNotFound, w.Code)
 	require.Empty(t, d.asked)

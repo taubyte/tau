@@ -88,6 +88,8 @@ const (
 	LinkServiceLinksProcedure = "/tau.auth.v1.LinkService/Links"
 	// LinkServiceCredentialsProcedure is the fully-qualified name of the LinkService's Credentials RPC.
 	LinkServiceCredentialsProcedure = "/tau.auth.v1.LinkService/Credentials"
+	// LinkServiceRoleProcedure is the fully-qualified name of the LinkService's Role RPC.
+	LinkServiceRoleProcedure = "/tau.auth.v1.LinkService/Role"
 )
 
 // OrgServiceClient is a client for the tau.auth.v1.OrgService service.
@@ -642,6 +644,9 @@ func (UnimplementedOrgServiceHandler) ListLinks(context.Context, *connect.Reques
 type LinkServiceClient interface {
 	Links(context.Context, *connect.Request[v1.LinksRequest]) (*connect.Response[v1.ListLinksResponse], error)
 	Credentials(context.Context, *connect.Request[v1.CredentialsRequest]) (*connect.Response[v1.LinkCredentials], error)
+	// Role is a user's role on a project: the one their membership of its org or
+	// space gives them. A project the user holds no role on is NotFound.
+	Role(context.Context, *connect.Request[v1.LinkRoleRequest]) (*connect.Response[v1.LinkRoleAnswer], error)
 }
 
 // NewLinkServiceClient constructs a client for the tau.auth.v1.LinkService service. By default, it
@@ -667,6 +672,12 @@ func NewLinkServiceClient(httpClient connect.HTTPClient, baseURL string, opts ..
 			connect.WithSchema(linkServiceMethods.ByName("Credentials")),
 			connect.WithClientOptions(opts...),
 		),
+		role: connect.NewClient[v1.LinkRoleRequest, v1.LinkRoleAnswer](
+			httpClient,
+			baseURL+LinkServiceRoleProcedure,
+			connect.WithSchema(linkServiceMethods.ByName("Role")),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
@@ -674,6 +685,7 @@ func NewLinkServiceClient(httpClient connect.HTTPClient, baseURL string, opts ..
 type linkServiceClient struct {
 	links       *connect.Client[v1.LinksRequest, v1.ListLinksResponse]
 	credentials *connect.Client[v1.CredentialsRequest, v1.LinkCredentials]
+	role        *connect.Client[v1.LinkRoleRequest, v1.LinkRoleAnswer]
 }
 
 // Links calls tau.auth.v1.LinkService.Links.
@@ -686,10 +698,18 @@ func (c *linkServiceClient) Credentials(ctx context.Context, req *connect.Reques
 	return c.credentials.CallUnary(ctx, req)
 }
 
+// Role calls tau.auth.v1.LinkService.Role.
+func (c *linkServiceClient) Role(ctx context.Context, req *connect.Request[v1.LinkRoleRequest]) (*connect.Response[v1.LinkRoleAnswer], error) {
+	return c.role.CallUnary(ctx, req)
+}
+
 // LinkServiceHandler is an implementation of the tau.auth.v1.LinkService service.
 type LinkServiceHandler interface {
 	Links(context.Context, *connect.Request[v1.LinksRequest]) (*connect.Response[v1.ListLinksResponse], error)
 	Credentials(context.Context, *connect.Request[v1.CredentialsRequest]) (*connect.Response[v1.LinkCredentials], error)
+	// Role is a user's role on a project: the one their membership of its org or
+	// space gives them. A project the user holds no role on is NotFound.
+	Role(context.Context, *connect.Request[v1.LinkRoleRequest]) (*connect.Response[v1.LinkRoleAnswer], error)
 }
 
 // NewLinkServiceHandler builds an HTTP handler from the service implementation. It returns the path
@@ -711,12 +731,20 @@ func NewLinkServiceHandler(svc LinkServiceHandler, opts ...connect.HandlerOption
 		connect.WithSchema(linkServiceMethods.ByName("Credentials")),
 		connect.WithHandlerOptions(opts...),
 	)
+	linkServiceRoleHandler := connect.NewUnaryHandler(
+		LinkServiceRoleProcedure,
+		svc.Role,
+		connect.WithSchema(linkServiceMethods.ByName("Role")),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/tau.auth.v1.LinkService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case LinkServiceLinksProcedure:
 			linkServiceLinksHandler.ServeHTTP(w, r)
 		case LinkServiceCredentialsProcedure:
 			linkServiceCredentialsHandler.ServeHTTP(w, r)
+		case LinkServiceRoleProcedure:
+			linkServiceRoleHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -732,4 +760,8 @@ func (UnimplementedLinkServiceHandler) Links(context.Context, *connect.Request[v
 
 func (UnimplementedLinkServiceHandler) Credentials(context.Context, *connect.Request[v1.CredentialsRequest]) (*connect.Response[v1.LinkCredentials], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("tau.auth.v1.LinkService.Credentials is not implemented"))
+}
+
+func (UnimplementedLinkServiceHandler) Role(context.Context, *connect.Request[v1.LinkRoleRequest]) (*connect.Response[v1.LinkRoleAnswer], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("tau.auth.v1.LinkService.Role is not implemented"))
 }

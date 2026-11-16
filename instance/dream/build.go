@@ -8,6 +8,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"time"
 
 	gogit "github.com/go-git/go-git/v5"
@@ -18,7 +19,8 @@ import (
 	"github.com/taubyte/tau/pkg/git/repokey"
 	plmv1 "github.com/taubyte/tau/pkg/proto/gen/tau/plm/v1"
 	"github.com/taubyte/tau/pkg/specs"
-	"github.com/taubyte/tau/services/auth/projects"
+	"github.com/taubyte/tau/services/auth"
+	"github.com/taubyte/tau/services/auth/orgs"
 	"github.com/taubyte/tau/services/manifests"
 	"github.com/taubyte/tau/services/plm/artifact"
 	"github.com/taubyte/tau/services/plm/uploads"
@@ -186,14 +188,10 @@ func (u *Cloud) recipes(repository, branch, dir string) (map[string]map[string]s
 	if err != nil {
 		return nil, err
 	}
-	table, err := u.projects()
+	ctx := context.Background()
+	linked, err := u.linkOf(ctx, repository)
 	if err != nil {
 		return nil, err
-	}
-	ctx := context.Background()
-	linked, err := table.Repository(ctx, repository)
-	if err != nil {
-		return nil, fmt.Errorf("dream: %s is no project's: %w", repository, err)
 	}
 	environments, err := reg.Environments(ctx, linked.Project)
 	if err != nil {
@@ -241,52 +239,109 @@ func (u *Cloud) manifests() (*manifests.State, error) {
 	return nil, errors.New("dream: no node runs manifests")
 }
 
-// projects is the cloud's project table, kept by auth on the first node running it.
-func (u *Cloud) projects() (projects.Projects, error) {
+// orgsKeeper is a service that keeps the orgs database: auth.
+type orgsKeeper interface{ Orgs() *orgs.Server }
+
+// orgs is the orgs database of each node running auth.
+func (u *Cloud) orgs() ([]*orgs.Server, error) {
+	var out []*orgs.Server
 	for _, n := range u.nodes() {
-		if k, ok := service.Local[projects.Keeper](n.HostOf(service.Auth), projects.Protocol); ok && k.Projects() != nil {
-			return k.Projects(), nil
+		if k, ok := service.Local[orgsKeeper](n.HostOf(service.Auth), auth.Protocol); ok && k.Orgs() != nil {
+			out = append(out, k.Orgs())
 		}
 	}
-	return nil, errors.New("dream: no node runs auth")
+	if len(out) == 0 {
+		return nil, errors.New("dream: no node runs auth")
+	}
+	return out, nil
 }
 
-// Link names project's repositories in the cloud's project table, as `tau link`
-// would: config is the one whose pushes are deploys. It returns once every node
-// running auth has the link, since the push that follows may be built, and its
-// artifact granted, on any of them.
-func (u *Cloud) Link(ctx context.Context, project, config string, code ...string) error {
-	table, err := u.projects()
+// Developer is who dream imports every project as: on a developer's own machine,
+// every project is theirs.
+const Developer = "dream"
+
+// Import brings in the project named name from its repositories, as a developer
+// does on their own machine: auth issues the project its id, and config, the
+// repository whose pushes are deploys, and the code repositories are linked to it
+// and proven, no forge standing between a developer and their own machine. It
+// returns the id once every node running auth reads the links proven, since the
+// push that follows may be built, and its artifact granted, on any of them.
+func (u *Cloud) Import(ctx context.Context, name, config string, code ...string) (string, error) {
+	held, err := u.orgs()
 	if err != nil {
-		return err
+		return "", err
 	}
-	if _, err := table.LinkProject(ctx, projects.Link{Project: project, Config: config, Code: code, Claimant: "dream"}); err != nil {
-		return err
+	o, err := leading(ctx, held)
+	if err != nil {
+		return "", err
+	}
+	if _, err := o.CreateOrg(ctx, Developer, Developer); err != nil && !errors.Is(err, orgs.ErrTaken) {
+		return "", err
 	}
 	repositories := append([]string{config}, code...)
-	for _, n := range u.nodes() {
-		k, ok := service.Local[projects.Keeper](n.HostOf(service.Auth), projects.Protocol)
-		if !ok || k.Projects() == nil {
-			continue
+	p, err := o.Import(ctx, Developer, Developer, "", name, repositories...)
+	if err != nil {
+		return "", err
+	}
+	for _, repository := range repositories {
+		if err := o.Prove(ctx, p.ID, repository); err != nil {
+			return "", err
 		}
-		for !linkedOn(ctx, k.Projects(), project, repositories) {
+	}
+	for _, s := range held {
+		for !provenOn(ctx, s.Orgs(), p.ID, repositories) {
 			if err := pause(ctx); err != nil {
-				return err
+				return "", err
 			}
 		}
 	}
-	return nil
+	return p.ID, nil
 }
 
-// linkedOn is whether one node's project table has project and its repositories.
-func linkedOn(ctx context.Context, table projects.Projects, project string, repositories []string) bool {
-	if _, err := table.Project(ctx, project); err != nil {
+// leading is the orgs database of the node that writes it, once one does.
+func leading(ctx context.Context, held []*orgs.Server) (*orgs.Orgs, error) {
+	for {
+		for _, s := range held {
+			if s.Leads() {
+				return s.Orgs(), nil
+			}
+		}
+		if err := pause(ctx); err != nil {
+			return nil, err
+		}
+	}
+}
+
+// provenOn is whether one node's orgs database has each of project's repositories
+// linked and proven.
+func provenOn(ctx context.Context, o *orgs.Orgs, project string, repositories []string) bool {
+	ls, err := o.LinksOf(ctx, project, "")
+	if err != nil {
 		return false
 	}
 	for _, repository := range repositories {
-		if got, err := table.Repository(ctx, repository); err != nil || got.Project != project {
+		if !slices.ContainsFunc(ls, func(l orgs.Link) bool { return l.Repository == repokey.Normalise(repository) && l.Proven != 0 }) {
 			return false
 		}
 	}
 	return true
+}
+
+// linkOf is the proven link a repository is admitted through: the project it is
+// linked to, and whether it is that project's main repository.
+func (u *Cloud) linkOf(ctx context.Context, repository string) (orgs.Link, error) {
+	held, err := u.orgs()
+	if err != nil {
+		return orgs.Link{}, err
+	}
+	ls, err := held[0].Orgs().LinksOf(ctx, "", repository)
+	if err != nil {
+		return orgs.Link{}, err
+	}
+	for _, l := range ls {
+		if l.Proven != 0 {
+			return l, nil
+		}
+	}
+	return orgs.Link{}, fmt.Errorf("dream: %s is linked to no project", repository)
 }

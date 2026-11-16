@@ -1742,10 +1742,15 @@ var V2Resources = []*Node{
 		)),
 }
 
+// ProjectKey is where a compile is given the project's id. The repository never holds
+// it: auth issues it when a project is created or imported, so one repository can be
+// imported into many clouds, or forked, each copy a project of its own.
+const ProjectKey = "project"
+
 // rootAttributes is the project root.
 func rootAttributes() []*Attribute {
 	return append([]*Attribute{
-		String("id", IsCID(), Required(), Generated(GenCID), EmitValidation("project_id", "project_id"), Doc("ID", "Content-addressed identifier (CID) of the project.")),
+		String("id", Given(ProjectKey), Doc("ID", "The project's id, which the cloud issues when the project is created or imported. Never written in the project.")),
 		String("name", IsVariableName(), Doc("Name", "Project name. Must be a valid variable name.")),
 
 		// Declared so a consumer discovers the derivation rather than hard-coding it.

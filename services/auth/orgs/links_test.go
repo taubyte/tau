@@ -401,7 +401,95 @@ func TestTheCloudsServicesReadLinksByProjectOrRepository(t *testing.T) {
 	require.NotEqual(t, connect.CodeNotFound, code(err), "a store that cannot answer said nothing is kept")
 	v.fail = nil
 
+	role, err := c.Role(ctx, connect.NewRequest(&authv1.LinkRoleRequest{Project: p.ID, User: "u1"}))
+	require.NoError(t, err)
+	require.Equal(t, authv1.OrgRole(Owner), role.Msg.GetRole())
+	_, err = c.Role(ctx, connect.NewRequest(&authv1.LinkRoleRequest{Project: p.ID, User: "u3"}))
+	require.Equal(t, connect.CodeNotFound, code(err), "no role is no project")
+
 	require.NoError(t, raw.Close())
 	_, err = o.LinksOf(ctx, p.ID, "")
+	require.Error(t, err)
+}
+
+// A user's role on a project is the one its space gives them, for the cloud's own
+// services: none is no project.
+func TestAUsersRoleOnAProjectIsTheOneItsSpaceGives(t *testing.T) {
+	ctx := t.Context()
+	o, _, p := acmeShop(t)
+	member(t, o, "u2", "", Viewer)
+
+	r, err := o.RoleOn(ctx, p.ID, "u1")
+	require.NoError(t, err)
+	require.Equal(t, Owner, r)
+	r, err = o.RoleOn(ctx, p.ID, "u2")
+	require.NoError(t, err)
+	require.Equal(t, Viewer, r)
+	_, err = o.RoleOn(ctx, p.ID, "u3")
+	require.ErrorIs(t, err, ErrNotFound)
+	_, err = o.RoleOn(ctx, "nobody", "u1")
+	require.ErrorIs(t, err, ErrNotFound)
+
+	_, err = openOrgs(t).RoleOn(ctx, p.ID, "u1")
+	require.ErrorIs(t, err, ErrNotFound, "before the tables are made there is no project")
+}
+
+// An import makes the project, or takes the one of its name, and links it each
+// repository not linked yet, the first its main one, keeping nothing for them.
+func TestAnImportLinksItsRepositoriesAndKeepsNoCredentials(t *testing.T) {
+	ctx := t.Context()
+	o, v, _ := acmeShop(t)
+
+	p, err := o.Import(ctx, "u1", "acme", "", "store", "GitHub.com/Acme/Shop", codeRepo)
+	require.NoError(t, err)
+	require.NotEmpty(t, p.ID)
+	ls, err := o.Links(ctx, "u1", p.ID)
+	require.NoError(t, err)
+	require.Equal(t, []string{shopRepo, codeRepo}, names(ls, func(l Link) string { return l.Repository }))
+	require.True(t, ls[0].Main)
+	require.False(t, ls[1].Main)
+	require.Zero(t, ls[0].Proven, "pending until it is proven")
+	require.Empty(t, v.keys(), "nothing is kept for an imported link")
+
+	again, err := o.Import(ctx, "u1", "acme", "", "store", shopRepo, "github.com/acme/more")
+	require.NoError(t, err)
+	require.Equal(t, p.ID, again.ID, "the project of that name")
+	ls, err = o.Links(ctx, "u1", p.ID)
+	require.NoError(t, err)
+	require.Len(t, ls, 3, "what was linked stays, and what was not is linked")
+	require.True(t, ls[0].Main)
+
+	_, err = o.Import(ctx, "u1", "acme", "", "bare")
+	require.ErrorIs(t, err, ErrInvalid, "a project is imported from its main repository")
+	_, err = o.Import(ctx, "u1", "acme", "", "bad", "not a key")
+	require.ErrorIs(t, err, ErrInvalid)
+	_, err = o.Import(ctx, "u3", "acme", "", "theirs", shopRepo)
+	require.Error(t, err, "importing takes a role in the space")
+}
+
+// Forge proves a link once; the time it did is kept.
+func TestALinkIsProvenOnce(t *testing.T) {
+	ctx := t.Context()
+	raw := openRawDB(t, true)
+	o, _, p := acmeShopOn(t, raw)
+	_, err := o.LinkRepository(ctx, "u1", p.ID, shopRepo, []byte("hook"), "deploy")
+	require.NoError(t, err)
+
+	require.NoError(t, o.Prove(ctx, p.ID, "GitHub.com/Acme/Shop"))
+	ls, err := o.LinksOf(ctx, p.ID, shopRepo)
+	require.NoError(t, err)
+	proven := ls[0].Proven
+	require.NotZero(t, proven)
+	require.NoError(t, o.Prove(ctx, p.ID, shopRepo))
+	ls, err = o.LinksOf(ctx, p.ID, shopRepo)
+	require.NoError(t, err)
+	require.Equal(t, proven, ls[0].Proven, "proven when it first was")
+
+	require.ErrorIs(t, o.Prove(ctx, p.ID, codeRepo), ErrNotFound, "no such link")
+	require.ErrorIs(t, o.Prove(ctx, p.ID, "not a key"), ErrInvalid)
+
+	require.NoError(t, raw.Close())
+	require.Error(t, o.Prove(ctx, p.ID, shopRepo))
+	_, err = o.Import(ctx, "u1", "acme", "", "store", shopRepo)
 	require.Error(t, err)
 }

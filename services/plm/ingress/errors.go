@@ -9,8 +9,7 @@ import (
 	"time"
 
 	"connectrpc.com/connect"
-
-	"github.com/taubyte/tau/services/auth/projects"
+	"github.com/taubyte/tau/services/plm/linked"
 )
 
 // errors.go is this role's one code table: everything answered to the internet
@@ -90,7 +89,7 @@ func respond(w http.ResponseWriter, err error) {
 // Unavailable still becomes a 503.
 func translate(err error) (int, string) {
 	// A project manifests has no record of is the same 404 a denial is.
-	if errors.Is(err, projects.ErrNotLinked) {
+	if errors.Is(err, linked.ErrNotLinked) {
 		return errDenied.status, errDenied.msg
 	}
 	switch connect.CodeOf(err) {

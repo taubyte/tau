@@ -21,8 +21,9 @@ service DreamService {
   // cloud's uploads: what `tau build` hands a development cloud.
   rpc Upload(UploadRequest) returns (Push);
 
-  // Link names a project's repositories in the cloud's project table, as a link does.
-  rpc Link(LinkRequest) returns (Linked);
+  // Import brings in a project from its repositories, as a developer does on their
+  // own machine: auth issues its id, and its repositories are linked and proven.
+  rpc Import(ImportRequest) returns (Imported);
 
   // Build builds a push, and answers once it and the jobs it queued have ended.
   rpc Build(Push) returns (Outcome);
@@ -51,14 +52,18 @@ message Push {
   string commit = 3;
 }
 
-message LinkRequest {
-  string project = 1;
+message ImportRequest {
+  // name is the project's, unique among the developer's projects.
+  string name = 1;
   // config is the repository whose pushes are the project's deploys.
   string config = 2;
   repeated string code = 3;
 }
 
-message Linked {}
+message Imported {
+  // project is the id auth issued the project.
+  string project = 1;
+}
 
 // Outcome is a push once it has ended: its plan, then the job of each environment
 // the plan queued, in the plan's order.

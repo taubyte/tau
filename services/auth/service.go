@@ -118,6 +118,9 @@ func (s *Service) Projects() projects.Projects {
 	return s.projects
 }
 
+// Orgs is the orgs database this node serves, nil until it starts.
+func (s *Service) Orgs() *orgs.Server { return s.orgServer }
+
 // serve listens and serves. Calling it twice, or after Close, is an error.
 func (s *Service) serve(ctx context.Context) error {
 	s.startMu.Lock()

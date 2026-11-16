@@ -1,4 +1,3 @@
-id: Qmc6L63ScdqzSkfgN8q8cTteux93c58zDQFj4MDvjTHBYj
 name: websites
 description: three websites on two names, each the files of an assets package its build writes, compiled into the gateway that serves them - one static with its own not-found page at the root, one a single-page app mounted at /docs, and one static with no not-found page, which answers a bare 404
 environments:

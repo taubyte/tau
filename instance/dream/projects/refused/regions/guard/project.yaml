@@ -1,4 +1,3 @@
-id: QmZmb7fd4KRqbRW2wSE43eDBfQAksEa9oaZMY6rforme4N
 name: guard
 description: a gateway in both regions guarded by a function in one - its handler runs everywhere it does, and its guard does not
 regions:

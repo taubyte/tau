@@ -33,6 +33,21 @@ const (
 // whatever validator it declares).
 func Generated(kind string) Option { return Annotate("generated", kind) }
 
+// Given declares an attribute the compile is given, under key in its environment,
+// rather than one a document holds: the driver writes it into the compiled object,
+// refuses a document that sets it, and fails a compile given none.
+func Given(key string) Option { return Annotate("given", key) }
+
+// GivenAs is the environment key an attribute is given under, or "" for one a
+// document holds.
+func GivenAs(a *Attribute) string {
+	if a == nil {
+		return ""
+	}
+	key, _ := a.Meta["given"].(string)
+	return key
+}
+
 // GeneratedBy reports the generator declared for a field of a resource group,
 // or "" when authored. The project root's own attributes are not reachable
 // through it; read Root().Attributes.

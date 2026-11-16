@@ -16,7 +16,7 @@ func compileSourceIn(t *testing.T, env, body string) map[string]any {
 
 	fs := afero.NewMemMapFs()
 	assert.NilError(t, afero.WriteFile(fs, "/project.yaml",
-		[]byte("id: QmTz6X9hTn18fpKxrnbE3BvmkZHy3r1mRyHzfXK3gVZLxR\nenvironments:\n    prod:\n        branches: [\"*\"]\nname: shop\nregions: [region-1]\n"), 0o644))
+		[]byte("environments:\n    prod:\n        branches: [\"*\"]\nname: shop\nregions: [region-1]\n"), 0o644))
 	assert.NilError(t, afero.WriteFile(fs, "/package/docs.yaml",
 		[]byte("id: QmRgVLmWTBpgTbCPnHRUvKGnHqHf7Yd7t8ZffKeRXPkRLL\ntype: assets\n"+body), 0o644))
 
@@ -25,7 +25,7 @@ func compileSourceIn(t *testing.T, env, body string) map[string]any {
 	if env != "" {
 		opts = append(opts, schema.WithEnvironment(env))
 	}
-	c, err := schema.New(opts...)
+	c, err := schema.New(append([]schema.Option{schema.WithProject(testProject)}, opts...)...)
 	assert.NilError(t, err)
 	obj, _, err := c.Compile(context.Background())
 	assert.NilError(t, err)

@@ -12,7 +12,7 @@ import (
 )
 
 func TestAPlacementThisBuildDoesNotServeIsRefused(t *testing.T) {
-	c, err := schema.New(schema.WithLocal(projectDir("with/placement")), schema.WithBranch("main"))
+	c, err := schema.New(schema.WithLocal(projectDir("with/placement")), schema.WithBranch("main"), schema.WithProject(schema.UnissuedProject))
 	require.NoError(t, err)
 	obj, _, err := c.Compile(context.Background())
 	require.NoError(t, err)
@@ -36,7 +36,7 @@ func TestAPlacementThisBuildDoesNotServeIsRefused(t *testing.T) {
 }
 
 func TestDreamCanMockARegion(t *testing.T) {
-	c, err := schema.New(schema.WithLocal(projectDir("with/placement")), schema.WithBranch("main"))
+	c, err := schema.New(schema.WithLocal(projectDir("with/placement")), schema.WithBranch("main"), schema.WithProject(schema.UnissuedProject))
 	require.NoError(t, err)
 	obj, _, err := c.Compile(context.Background())
 	require.NoError(t, err)

@@ -9,54 +9,27 @@ import (
 	"connectrpc.com/connect"
 	"github.com/stretchr/testify/require"
 
-	"github.com/taubyte/tau/pkg/git/repokey"
 	authv1 "github.com/taubyte/tau/pkg/proto/gen/tau/auth/v1"
 	authmock "github.com/taubyte/tau/services/auth/mock"
 	"github.com/taubyte/tau/services/auth/orgs"
-	"github.com/taubyte/tau/services/auth/projects"
 )
 
-// linksMap is auth's links' credentials: (project, repository) to its record.
-type linksMap map[[2]string]*authv1.LinkCredentials
-
-func (m linksMap) Of(_ context.Context, project, repository string) (*authv1.LinkCredentials, error) {
-	rec, ok := m[[2]string{project, repokey.Normalise(repository)}]
-	if !ok {
-		return nil, orgs.ErrNoCredentials
-	}
-	return rec, nil
-}
-
-type brokenLinks struct{}
-
-func (brokenLinks) Of(context.Context, string, string) (*authv1.LinkCredentials, error) {
-	return nil, errors.New("auth unreachable")
-}
-
 const (
-	linkedID   = "QmLinkedProject"
+	linkedID   = "0190f3a4-7c1e-7d2a-9b3c-4d5e6f708192"
 	linkedCfg  = "github.com/acme/config"
 	linkedCode = "github.com/acme/code"
 )
 
-func table(t *testing.T) (Projects, projects.Projects) {
-	t.Helper()
-	r := authmock.New().Projects()
-	return Projects{Table: r}, r
+func linkedLinks() *authmock.Links {
+	l := authmock.NewLinks()
+	l.Link(linkedID, linkedCfg, linkedCode)
+	l.Grant(linkedID, "alice", orgs.Owner)
+	return l
 }
 
-func linkedTable(t *testing.T) Projects {
-	t.Helper()
-	p, _ := table(t)
-	_, err := p.Table.LinkProject(t.Context(), projects.Link{
-		Project: linkedID, Config: linkedCfg, Code: []string{linkedCode}, Claimant: "github.com/1",
-	})
-	require.NoError(t, err)
-	return p
-}
-
-func TestTheProjectTableAnswersBothBuildRoles(t *testing.T) {
-	p := linkedTable(t)
+func TestTheLinksAnswerBothBuildRoles(t *testing.T) {
+	l := linkedLinks()
+	p := Projects{Links: l}
 	ctx := t.Context()
 
 	id, err := p.Project(ctx, linkedCode)
@@ -71,7 +44,7 @@ func TestTheProjectTableAnswersBothBuildRoles(t *testing.T) {
 		require.NoError(t, err)
 		require.Equal(t, want, got, repo)
 	}
-	got, err := p.Configures(ctx, "QmAnotherProject", linkedCfg)
+	got, err := p.Configures(ctx, "another", linkedCfg)
 	require.NoError(t, err)
 	require.False(t, got, "configuring one project is not configuring another")
 
@@ -83,75 +56,67 @@ func TestTheProjectTableAnswersBothBuildRoles(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, []string{linkedCfg, linkedCode}, repos)
 
-	_, err = p.Repositories(ctx, "QmNobody")
-	require.ErrorIs(t, err, projects.ErrNotLinked)
+	_, err = p.Repositories(ctx, "nobody")
+	require.ErrorIs(t, err, ErrNotLinked)
 	require.Equal(t, connect.CodeNotFound, connect.CodeOf(err))
 
 	// SEVERAL CODE REPOSITORIES, in an order that is not sorted: the bare path is
 	// still the configuration repository, never the first of them.
-	_, err = p.Table.LinkProject(ctx, projects.Link{Project: "QmManyCode", Config: "github.com/acme/many-config",
-		Code: []string{"github.com/acme/zeta", "github.com/acme/alpha", "github.com/acme/mid"}, Claimant: "github.com/1"})
-	require.NoError(t, err)
-	main, err = p.MainRepository(ctx, "QmManyCode")
+	l.Link("many", "github.com/acme/many-config", "github.com/acme/zeta", "github.com/acme/alpha", "github.com/acme/mid")
+	main, err = p.MainRepository(ctx, "many")
 	require.NoError(t, err)
 	require.Equal(t, "github.com/acme/many-config", main)
-	_, err = p.MainRepository(ctx, "QmNobody")
+	_, err = p.MainRepository(ctx, "nobody")
 	require.Error(t, err)
+
+	// A PROJECT WHOSE MAIN REPOSITORY IS PENDING is not linked, its code repositories
+	// proven or not.
+	l.Pending("headless", "github.com/acme/headless")
+	l.Link("headless", "github.com/acme/headless-code")
+	_, err = p.ProjectRecord(ctx, "headless")
+	require.ErrorIs(t, err, ErrNotLinked)
 }
 
-func TestTheProjectTableHoldsRoles(t *testing.T) {
-	p := linkedTable(t)
+func TestALinkForgeHasNotProvenBuildsNothing(t *testing.T) {
+	l := linkedLinks()
+	l.Pending("pending", "github.com/acme/pending")
+	l.Pending(linkedID, "github.com/acme/unproven")
+	p := Projects{Links: l}
 	ctx := t.Context()
 
-	role, err := p.Role(ctx, linkedID, "github.com/1")
+	_, err := p.Project(ctx, "github.com/acme/pending")
+	require.Equal(t, connect.CodeNotFound, connect.CodeOf(err), "a pending link admits no push")
+	got, err := p.Configures(ctx, "pending", "github.com/acme/pending")
 	require.NoError(t, err)
-	require.Equal(t, projects.RoleOwner, role)
-	_, err = p.Role(ctx, "QmNobody", "github.com/1")
-	require.Equal(t, connect.CodeNotFound, connect.CodeOf(err))
+	require.False(t, got)
+	_, err = p.ProjectRecord(ctx, "pending")
+	require.ErrorIs(t, err, ErrNotLinked)
 
-	role, err = p.Role(ctx, linkedID, "bob")
+	repos, err := p.Repositories(ctx, linkedID)
 	require.NoError(t, err)
-	require.Equal(t, projects.RoleNone, role)
+	require.Equal(t, []string{linkedCfg, linkedCode}, repos, "a pending code repository gates nothing")
+
+	all, err := p.LinkedRepositories(ctx)
+	require.NoError(t, err)
+	require.ElementsMatch(t, []string{linkedCfg, linkedCode}, all)
 }
 
-// unreached is a table no node answers for.
-type unreached struct{ err error }
+func TestARoleIsTheOneAuthGives(t *testing.T) {
+	p := Projects{Links: linkedLinks()}
+	ctx := t.Context()
 
-func (u unreached) LinkProject(context.Context, projects.Link) (projects.ProjectRecord, error) {
-	return projects.ProjectRecord{}, u.err
+	role, err := p.Role(ctx, linkedID, "alice")
+	require.NoError(t, err)
+	require.Equal(t, orgs.Owner, role)
+	_, err = p.Role(ctx, linkedID, "bob")
+	require.Equal(t, connect.CodeNotFound, connect.CodeOf(err), "no role is no project")
 }
 
-func (u unreached) Project(context.Context, string) (projects.ProjectRecord, error) {
-	return projects.ProjectRecord{}, u.err
-}
-
-func (u unreached) Repository(context.Context, string) (projects.RepositoryRecord, error) {
-	return projects.RepositoryRecord{}, u.err
-}
-
-func (u unreached) ProjectsOf(context.Context, string) ([]projects.ProjectRecord, error) {
-	return nil, u.err
-}
-
-func (u unreached) ListProjects(context.Context) ([]projects.ProjectRecord, error) {
-	return nil, u.err
-}
-
-func (u unreached) GrantRole(context.Context, string, string, projects.Role, string) (projects.Grant, error) {
-	return projects.Grant{}, u.err
-}
-
-func (u unreached) Revoke(context.Context, string, string, string) error { return u.err }
-
-func (u unreached) Grants(context.Context, string) ([]projects.Grant, error) { return nil, u.err }
-
-func (u unreached) RoleOf(context.Context, string, string) (projects.Role, error) {
-	return projects.RoleNone, u.err
-}
-
-func TestWithNoAuthTheTableSaysSo(t *testing.T) {
+func TestWithNoAuthTheLinksSaySo(t *testing.T) {
 	gone := errors.New("auth is not reachable")
-	p := Projects{Table: unreached{gone}}
+	l := authmock.NewLinks()
+	l.Fail(gone)
+	p := Projects{Links: l}
 	ctx := t.Context()
 
 	_, err := p.Project(ctx, linkedCode)
@@ -160,21 +125,21 @@ func TestWithNoAuthTheTableSaysSo(t *testing.T) {
 	require.ErrorIs(t, err, gone)
 	_, err = p.Repositories(ctx, linkedID)
 	require.ErrorIs(t, err, gone)
+	_, err = p.MainRepository(ctx, linkedID)
+	require.ErrorIs(t, err, gone)
 	_, err = p.LinkedRepositories(ctx)
 	require.ErrorIs(t, err, gone)
 	_, err = p.Role(ctx, linkedID, "x")
 	require.ErrorIs(t, err, gone)
 
-	_, err = Credentials{Projects: p, Links: linksMap{}}.DeployKey(ctx, linkedCode)
+	_, err = Credentials{Projects: p}.DeployKey(ctx, linkedCode)
 	require.ErrorIs(t, err, gone)
 }
 
 func TestADeployKeyIsReadFromAuthByRepository(t *testing.T) {
-	p := linkedTable(t)
+	l := linkedLinks()
 	ctx := t.Context()
-
-	links := linksMap{}
-	c := Credentials{Projects: p, Links: links}
+	c := Credentials{Projects: Projects{Links: l}}
 
 	key, err := c.DeployKey(ctx, linkedCode)
 	require.NoError(t, err)
@@ -184,50 +149,28 @@ func TestADeployKeyIsReadFromAuthByRepository(t *testing.T) {
 	require.NoError(t, err)
 	require.Empty(t, key)
 
-	links[[2]string{linkedID, linkedCode}] = &authv1.LinkCredentials{DeployKey: "-----BEGIN OPENSSH PRIVATE KEY-----"}
+	l.Keep(linkedID, linkedCode, &authv1.LinkCredentials{DeployKey: "-----BEGIN OPENSSH PRIVATE KEY-----"})
 	key, err = c.DeployKey(ctx, "github.com/ACME/code")
 	require.NoError(t, err)
 	require.Equal(t, "-----BEGIN OPENSSH PRIVATE KEY-----", key)
 
-	_, err = Credentials{Projects: p, Links: brokenLinks{}}.DeployKey(ctx, linkedCode)
-	require.Error(t, err)
-
-	_, _, err = Credentials{Projects: p}.Of(ctx, linkedID, linkedCode)
+	_, _, err = Credentials{}.Of(ctx, linkedID, linkedCode)
 	require.ErrorIs(t, err, ErrNoLinks, "no auth is not a link with no credentials")
 }
 
-func TestLinkedRepositoriesIsEveryRepositoryOfEveryProject(t *testing.T) {
-	p, r := table(t)
-	ctx := t.Context()
+// unreadable is links whose credentials cannot be read, though the links can.
+type unreadable struct{ *authmock.Links }
 
-	repos, err := p.LinkedRepositories(ctx)
-	require.NoError(t, err)
-	require.Empty(t, repos, "an empty table links nothing")
-
-	_, err = p.Table.LinkProject(ctx, projects.Link{Project: linkedID, Config: linkedCfg, Code: []string{linkedCode}, Claimant: "github.com/1"})
-	require.NoError(t, err)
-	_, err = p.Table.LinkProject(ctx, projects.Link{Project: "QmConfigOnly", Config: "github.com/acme/other", Claimant: "github.com/2"})
-	require.NoError(t, err)
-
-	repos, err = p.LinkedRepositories(ctx)
-	require.NoError(t, err)
-	require.ElementsMatch(t, []string{linkedCfg, linkedCode, "github.com/acme/other"}, repos)
-
-	// A table the register cannot scan is an error, not an empty listing a resync
-	// would read as "nothing to compare".
-	broken := errors.New("store unreachable")
-	p.Table = unlisting{Projects: r, err: broken}
-	repos, err = p.LinkedRepositories(ctx)
-	require.ErrorIs(t, err, broken)
-	require.Nil(t, repos)
+func (unreadable) Of(context.Context, string, string) (*authv1.LinkCredentials, error) {
+	return nil, errors.New("auth unreachable")
 }
 
 func TestALinksCredentialsCarryTheHookSecretTheyReplaced(t *testing.T) {
 	ctx := t.Context()
 	at := time.Unix(1700000000, 0).UnixNano()
-	c := Credentials{Projects: linkedTable(t), Links: linksMap{
-		{linkedID, linkedCode}: {HookSecret: []byte("new"), PreviousHookSecret: []byte("old"), ReplacedAt: at},
-	}}
+	l := linkedLinks()
+	l.Keep(linkedID, linkedCode, &authv1.LinkCredentials{HookSecret: []byte("new"), PreviousHookSecret: []byte("old"), ReplacedAt: at})
+	c := Credentials{Projects: Projects{Links: l}}
 	rec, found, err := c.Of(ctx, linkedID, linkedCode)
 	require.NoError(t, err)
 	require.True(t, found)
@@ -239,16 +182,9 @@ func TestALinksCredentialsCarryTheHookSecretTheyReplaced(t *testing.T) {
 	require.NoError(t, err)
 	require.False(t, found, "a link with no credentials is nothing kept, not an error")
 
-	_, _, err = Credentials{Projects: c.Projects, Links: brokenLinks{}}.Of(ctx, linkedID, linkedCode)
+	broken := Credentials{Projects: Projects{Links: unreadable{l}}}
+	_, _, err = broken.Of(ctx, linkedID, linkedCode)
 	require.ErrorContains(t, err, "auth unreachable")
-}
-
-// unlisting is a project table that cannot be scanned.
-type unlisting struct {
-	projects.Projects
-	err error
-}
-
-func (u unlisting) ListProjects(context.Context) ([]projects.ProjectRecord, error) {
-	return nil, u.err
+	_, err = broken.DeployKey(ctx, linkedCode)
+	require.ErrorContains(t, err, "auth unreachable")
 }

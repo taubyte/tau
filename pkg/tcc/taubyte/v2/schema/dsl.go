@@ -62,6 +62,7 @@ var (
 	EmitValidation   = engine.EmitValidation
 	Field            = engine.Field
 	Generated        = engine.Generated
+	Given            = engine.Given
 	GroupAnnotate    = engine.GroupAnnotate
 	GroupDoc         = engine.GroupDoc
 	HttpMethods      = engine.HttpMethods

@@ -16,7 +16,6 @@ import (
 	"github.com/taubyte/tau/pkg/forge/drivers"
 	"github.com/taubyte/tau/pkg/tenancy"
 	authService "github.com/taubyte/tau/services/auth"
-	"github.com/taubyte/tau/services/auth/projects"
 	"github.com/taubyte/tau/services/cm"
 	"github.com/taubyte/tau/services/manifests"
 	"github.com/taubyte/tau/services/plm/clients"
@@ -74,8 +73,8 @@ func (c closer) Close() error { c(); return nil }
 // instance opens and the job records a database on the peer (the control,
 // services/plm/jobs), then the routes in front of them, asking that control
 // in-process and the other plm nodes over p2p when it does not lead; auth
-// reached by discovery, the projects in auth's table, the link credentials in the
-// vault, logs and artifacts in storage, domain claims and its certificate from cm.
+// reached by discovery, a project's links and their credentials from auth, logs and
+// artifacts in storage, domain claims and its certificate from cm.
 func (f *server) Descriptor() service.Descriptor { return descriptor.PLM }
 
 func (f *server) Start(ctx context.Context, h service.Host) error {
@@ -142,13 +141,13 @@ func (f *server) wire(ctx context.Context, h service.Host, cfg config) ([]ingres
 	}
 
 	table := manifests.TableOn(h)
-	// A link's credentials are auth's; a developer's secrets are the vault's.
-	credentials := authService.LinkCredentialsOn(h)
+	// A project's links and their credentials are auth's; a developer's secrets are
+	// the vault's.
+	linkedTo := authService.LinksOn(h)
 	projectSecrets := vault.NewClient(h)
 	assets := storage.StoreOn(h)
-	linkedTo := projects.On(h)
-	f.also = append(f.also, table, credentials, projectSecrets, assets, linkedTo)
-	links := linked.Projects{Table: linkedTo}
+	f.also = append(f.also, table, linkedTo, projectSecrets, assets)
+	links := linked.Projects{Links: linkedTo}
 
 	domains, err := cm.NewDomains(self, cm.On(h))
 	if err != nil {
@@ -174,7 +173,7 @@ func (f *server) wire(ctx context.Context, h service.Host, cfg config) ([]ingres
 		// PLM never holds a secret: it is the process strangers reach. A project's
 		// secrets go to the vault over p2p; a link's hook secret is read from auth.
 		ingress.WithVault(projectSecrets),
-		ingress.WithHooks(hooks{linked.Credentials{Projects: links, Links: credentials}}),
+		ingress.WithHooks(hooks{linked.Credentials{Projects: links}}),
 		ingress.WithDomains(claims{domains}),
 	}
 	// A forge with no signed webhook reports pushes on its own feed (Gerrit's

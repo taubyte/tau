@@ -16,7 +16,7 @@ import (
 )
 
 const (
-	viewProject = "id: QmTz6X9hTn18fpKxrnbE3BvmkZHy3r1mRyHzfXK3gVZLxR\nname: shop\nenvironments:\n    prod:\n        branches: [\"*\"]\n"
+	viewProject = "name: shop\nenvironments:\n    prod:\n        branches: [\"*\"]\n"
 	cacheA      = "QmPZ9gcCEpqKTo6aq61g2nXGUhM4iCL3ewB6LDXZCtioEB"
 	cacheB      = "QmVs4sQjPFqJZ7Ug5MPpFxPTNiZ1CT8xY4XPKUbnDNbNAY"
 	fnID        = "QmYwAPJzv5CZsnA625s3Xf2nemtYgPpHdWEz79ojWnPbdG"

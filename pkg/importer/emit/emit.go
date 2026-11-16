@@ -126,7 +126,7 @@ func To(dst afero.Fs, dir, name string, results ...importer.Result) (Report, err
 	// something no result produced, a required field on the project itself. Its
 	// answer is REPORTED and not enforced — an import with holes is the
 	// ordinary case, and the holes are already named in Missing.
-	next, err := s.Validate(context.Background(), session.CompileOptions{})
+	next, err := s.Validate(context.Background(), session.CompileOptions{Project: schema.UnissuedProject})
 	report.Compiles = err == nil
 	if err != nil {
 		report.Why = err.Error()
@@ -158,8 +158,8 @@ func To(dst afero.Fs, dir, name string, results ...importer.Result) (Report, err
 	return report, nil
 }
 
-// identify writes the project's own document: its name, one environment every
-// branch feeds, and the id the schema's generator mints for it.
+// identify writes the project's own document: its name and one environment every
+// branch feeds. Its id is the cloud's to issue.
 func identify(s *session.Session, name string) error {
 	// The root address is never empty: AdoptSession wires the layout that answers it.
 	root := s.Root()
@@ -170,7 +170,7 @@ func identify(s *session.Session, name string) error {
 	if err := s.Set(root, []string{"environments", "prod", "branches"}, []string{"*"}); err != nil {
 		return fmt.Errorf("emit: declaring the project's environment: %w", err)
 	}
-	return mint(s, root, name)
+	return nil
 }
 
 // write puts one imported resource into the session and reports what it left

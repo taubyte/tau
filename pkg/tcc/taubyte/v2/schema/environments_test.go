@@ -87,7 +87,7 @@ func TestAProjectWithNoEnvironmentsIsRefused(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			fs := afero.NewMemMapFs()
 			assert.NilError(t, afero.WriteFile(fs, "/project.yaml", []byte(doc), 0o644))
-			c, err := schema.New(schema.WithVirtual(fs, "/"))
+			c, err := schema.New(schema.WithProject(testProject), schema.WithVirtual(fs, "/"))
 			assert.NilError(t, err)
 			_, _, err = c.Compile(context.Background())
 			assert.ErrorContains(t, err, "required group 'environments'")
@@ -100,7 +100,7 @@ func TestEnvironmentNamesIncludeShadows(t *testing.T) {
 	sort.Strings(got)
 	assert.DeepEqual(t, got, []string{"ab", "preview", "production", "staging"})
 
-	c, err := schema.New(schema.WithLocal(envFixture), schema.WithBranch("main"),
+	c, err := schema.New(schema.WithProject(testProject), schema.WithLocal(envFixture), schema.WithBranch("main"),
 		schema.WithEnvironments("production", "staging", "preview"))
 	assert.NilError(t, err)
 	_, _, err = c.Compile(context.Background())
@@ -108,13 +108,13 @@ func TestEnvironmentNamesIncludeShadows(t *testing.T) {
 }
 
 func TestWithProjectEnvironmentsMakesASuffixedKeyAField(t *testing.T) {
-	undeclared, err := schema.New(schema.WithLocal(envFixture), schema.WithBranch("main"))
+	undeclared, err := schema.New(schema.WithProject(testProject), schema.WithLocal(envFixture), schema.WithBranch("main"))
 	assert.NilError(t, err)
 	_, _, err = undeclared.Compile(context.Background())
 	// which suffixed key it names first is map order; that it refuses one is the rule
 	assert.ErrorContains(t, err, "unknown key")
 
-	declared, err := schema.New(schema.WithLocal(envFixture), schema.WithBranch("main"),
+	declared, err := schema.New(schema.WithProject(testProject), schema.WithLocal(envFixture), schema.WithBranch("main"),
 		schema.WithProjectEnvironments(afero.NewOsFs(), envFixture))
 	assert.NilError(t, err)
 	obj, _, err := declared.Compile(context.Background())
@@ -130,7 +130,7 @@ func TestWithProjectEnvironmentsMakesASuffixedKeyAField(t *testing.T) {
 }
 
 func TestOneCompilerReadsEveryEnvironment(t *testing.T) {
-	c, err := schema.New(schema.WithLocal(envFixture), schema.WithBranch("main"),
+	c, err := schema.New(schema.WithProject(testProject), schema.WithLocal(envFixture), schema.WithBranch("main"),
 		schema.WithProjectEnvironments(afero.NewOsFs(), envFixture))
 	assert.NilError(t, err)
 

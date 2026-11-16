@@ -418,7 +418,7 @@ func pushBuild(cmd *cobra.Command, env Env, dir, tree string, files []string, br
 	if !cloud.Uploads {
 		return nil
 	}
-	id, err := projectIDOf(cmd, dir, out.Project)
+	id, err := projectIDOf(cmd, dir)
 	if err != nil {
 		return err
 	}
@@ -446,15 +446,13 @@ func pushBuild(cmd *cobra.Command, env Env, dir, tree string, files []string, br
 	return nil
 }
 
-// projectIDOf is --project, the directory's link, or the project's own id.
-func projectIDOf(cmd *cobra.Command, dir, own string) (string, error) {
+// projectIDOf is --project, or the project the directory's link names: the cloud
+// issues a project its id, which no configuration carries.
+func projectIDOf(cmd *cobra.Command, dir string) (string, error) {
 	if id := flagString(cmd, "project"); id != "" {
 		return id, nil
 	}
 	l, err := config.ReadLink(dir)
-	if errors.Is(err, config.ErrNotLinked) {
-		return own, nil
-	}
 	if err != nil {
 		return "", err
 	}

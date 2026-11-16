@@ -190,6 +190,9 @@ func v2CompilerFor(fs afero.Fs, o session.CompileOptions) (*interp.Compiler, err
 	if o.Branch != "" {
 		opts = append(opts, WithBranch(o.Branch))
 	}
+	if o.Project != "" {
+		opts = append(opts, WithProject(o.Project))
+	}
 	// THE WHOLE TABLE IS DECLARED, the way deploy compiles: one document carries every
 	// deployment's spelling, so a suffix is a field and not a typo, bound or not.
 	declared, err := EnvironmentsOf(fs, "/")

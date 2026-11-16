@@ -26,9 +26,6 @@ import (
 	storageService "github.com/taubyte/tau/services/storage"
 )
 
-// placementID is with/placement's own id, from its project.yaml.
-const placementID = "QmPigwAetxyyVvHj453JLsLhrWNGV4mW9ZG9yvjd7kUmMk"
-
 // A PUSH IS BUILT THROUGH PLM, which hands it to a builder wherever one runs; either
 // way it ends deployed in manifests, cloned from a folder that is never written.
 func TestAPushIsBuiltWhereTheCloudBuilds(t *testing.T) {
@@ -61,7 +58,8 @@ func TestAPushIsBuiltWhereTheCloudBuilds(t *testing.T) {
 			const repository = "github.com/acme/placement"
 			commit, err := u.Commit(repository, "main", projectDir("with/placement"))
 			require.NoError(t, err)
-			require.NoError(t, u.Link(ctx, placementID, repository))
+			project, err := u.Import(ctx, "placement", repository)
+			require.NoError(t, err)
 
 			out, err := u.Build(ctx, nodeDream.Push{Repository: repository, Ref: "refs/heads/main", Commit: commit})
 			require.NoError(t, err)
@@ -70,7 +68,7 @@ func TestAPushIsBuiltWhereTheCloudBuilds(t *testing.T) {
 			require.Equal(t, plmv1.JobStatus_JobStatusSuccess, out.Environments[0].GetStatus(), "%s", out.Environments[0].GetReason())
 			require.Equal(t, "prod", out.Environments[0].GetEnvironment())
 
-			_, err = nodeOf(t, u, u.Pids()[0]).Manifests().Local().Resolve(ctx, placementID, "prod")
+			_, err = nodeOf(t, u, u.Pids()[0]).Manifests().Local().Resolve(ctx, project, "prod")
 			require.NoError(t, err, "what it built is what the register serves")
 		})
 	}
@@ -85,7 +83,8 @@ func TestAPushOfWhatTheMirrorDoesNotHoldFails(t *testing.T) {
 	const repository = "github.com/acme/placement"
 	_, err = u.Commit(repository, "main", projectDir("with/placement"))
 	require.NoError(t, err)
-	require.NoError(t, u.Link(ctx, placementID, repository))
+	_, err = u.Import(ctx, "placement", repository)
+	require.NoError(t, err)
 
 	out, err := u.Build(ctx, nodeDream.Push{Repository: repository, Ref: "refs/heads/main", Commit: "1111111111111111111111111111111111111111"})
 	require.NoError(t, err)
@@ -101,7 +100,7 @@ func TestAnUploadedBuildIsWhatTheFunctionRuns(t *testing.T) {
 	ctx := t.Context()
 	u, err := nodeDream.Start(ctx, t.Name(), nodeDream.Config{Services: []string{
 		service.PLM, service.Builder, service.Manifests, service.Auth, service.Worker, service.Gateway,
-		service.Database, service.Primitives, storageService.Descriptor.Name,
+		service.Database, service.Primitives, storageService.Descriptor.Name, service.CM,
 	}})
 	require.NoError(t, err)
 	t.Cleanup(u.Close)
@@ -111,7 +110,8 @@ func TestAnUploadedBuildIsWhatTheFunctionRuns(t *testing.T) {
 		"hello_code": filepath.Join("..", "..", "pkg", "invoke", "wasm", "fixtures", "handler.wasm"),
 	})
 	require.NoError(t, err)
-	require.NoError(t, u.Link(ctx, "QmTz6X9hTn18fpKxrnbE3BvmkZHy3r1mRyHzfXK3gVZLxR", repository))
+	_, err = u.Import(ctx, "wasm", repository)
+	require.NoError(t, err)
 	out, err := u.Build(ctx, push)
 	require.NoError(t, err)
 	require.Equal(t, plmv1.JobStatus_JobStatusSuccess, out.Plan.GetStatus(), "%s", out.Plan.GetReason())
@@ -135,7 +135,7 @@ func TestAnUploadNamingAPackageTheTreeDoesNotBuildIsRefused(t *testing.T) {
 }
 
 // A TOOL OUTSIDE THE PROCESS BUILDS AS A TEST DOES: DreamService is the cloud's
-// own Commit, Link, Upload and Build, over the wire.
+// own Commit, Import, Upload and Build, over the wire.
 func TestACloudBuildsForAToolOverDreamService(t *testing.T) {
 	ctx := t.Context()
 	u, err := nodeDream.Start(ctx, t.Name(), nodeDream.Config{
@@ -157,8 +157,9 @@ func TestACloudBuildsForAToolOverDreamService(t *testing.T) {
 
 	pushed, err := dream.Commit(ctx, connect.NewRequest(&dreamv1.CommitRequest{Repository: repository, Branch: "main", Dir: dir}))
 	require.NoError(t, err)
-	_, err = dream.Link(ctx, connect.NewRequest(&dreamv1.LinkRequest{Project: placementID, Config: repository}))
+	imported, err := dream.Import(ctx, connect.NewRequest(&dreamv1.ImportRequest{Name: "placement", Config: repository}))
 	require.NoError(t, err)
+	require.NotEmpty(t, imported.Msg.GetProject(), "auth issues the project its id")
 	out, err := dream.Build(ctx, connect.NewRequest(pushed.Msg))
 	require.NoError(t, err)
 	require.Equal(t, plmv1.JobStatus_JobStatusSuccess, out.Msg.GetPlan().GetStatus(), "%s", out.Msg.GetPlan().GetReason())
@@ -171,8 +172,8 @@ func TestACloudBuildsForAToolOverDreamService(t *testing.T) {
 	require.Equal(t, "refs/heads/main", uploaded.Msg.GetRef())
 	_, err = dream.Commit(ctx, connect.NewRequest(&dreamv1.CommitRequest{Repository: "not a key", Branch: "main", Dir: dir}))
 	require.Error(t, err)
-	_, err = dream.Link(ctx, connect.NewRequest(&dreamv1.LinkRequest{Project: placementID}))
-	require.Error(t, err, "a link names the repository it is")
+	_, err = dream.Import(ctx, connect.NewRequest(&dreamv1.ImportRequest{Name: "placement"}))
+	require.Error(t, err, "a project is imported from its repository")
 }
 
 func TestACloudThatCannotListenDoesNotStart(t *testing.T) {
@@ -230,7 +231,8 @@ func TestACloudWithNothingThatBuildsSaysSo(t *testing.T) {
 
 	_, err = u.Build(ctx, nodeDream.Push{Repository: "github.com/acme/app", Ref: "refs/heads/main", Commit: "1111111111111111111111111111111111111111"})
 	require.ErrorContains(t, err, "no node runs plm", "a push is built through plm")
-	require.ErrorContains(t, u.Link(ctx, "QmProject", "github.com/acme/app"), "no node runs auth")
+	_, err = u.Import(ctx, "app", "github.com/acme/app")
+	require.ErrorContains(t, err, "no node runs auth")
 	_, err = u.Upload("github.com/acme/code", "main", t.TempDir(), nil)
 	require.ErrorContains(t, err, "no node runs manifests", "a code repository's recipes are what its project publishes")
 }
@@ -240,7 +242,7 @@ func TestACodeRepositoryNoProjectLinksIsNotUploaded(t *testing.T) {
 	require.NoError(t, err)
 	t.Cleanup(u.Close)
 	_, err = u.Upload("github.com/acme/code", "main", t.TempDir(), nil)
-	require.ErrorContains(t, err, "is no project's")
+	require.ErrorContains(t, err, "is linked to no project")
 }
 
 func TestAFolderHoldingALinkToNothingIsNotCommitted(t *testing.T) {

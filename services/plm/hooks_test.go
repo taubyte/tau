@@ -7,91 +7,72 @@ import (
 	"time"
 
 	authmock "github.com/taubyte/tau/services/auth/mock"
-	"github.com/taubyte/tau/services/auth/projects"
 	"github.com/taubyte/tau/services/manifests"
 	"github.com/taubyte/tau/services/plm/linked"
 
 	"github.com/stretchr/testify/require"
 
 	authv1 "github.com/taubyte/tau/pkg/proto/gen/tau/auth/v1"
-	"github.com/taubyte/tau/services/auth/orgs"
 	"github.com/taubyte/tau/services/plm/ingress"
 )
 
-// linksMap is auth's links' credentials: (project, repository) to its record.
-type linksMap map[[2]string]*authv1.LinkCredentials
-
-func (m linksMap) Of(_ context.Context, project, repository string) (*authv1.LinkCredentials, error) {
-	rec, ok := m[[2]string{project, repository}]
-	if !ok {
-		return nil, orgs.ErrNoCredentials
-	}
-	return rec, nil
-}
-
-type brokenLinks struct{}
-
-func (brokenLinks) Of(context.Context, string, string) (*authv1.LinkCredentials, error) {
-	return nil, errors.New("auth unreachable")
-}
-
 const (
-	linkedID   = "QmLinkedProject"
+	linkedID   = "0190f3a4-7c1e-7d2a-9b3c-4d5e6f708192"
 	linkedCfg  = "github.com/acme/config"
 	linkedCode = "github.com/acme/code"
 )
 
-func linkedTable(t *testing.T) linked.Projects {
-	t.Helper()
-	p := linked.Projects{Table: authmock.New().Projects()}
-	_, err := p.Table.LinkProject(t.Context(), projects.Link{
-		Project: linkedID, Config: linkedCfg, Code: []string{linkedCode}, Claimant: "github.com/1",
-	})
-	require.NoError(t, err)
-	return p
+func linkedLinks() *authmock.Links {
+	l := authmock.NewLinks()
+	l.Link(linkedID, linkedCfg, linkedCode)
+	return l
+}
+
+// unreadable is links whose credentials cannot be read.
+type unreadable struct{ *authmock.Links }
+
+func (unreadable) Of(context.Context, string, string) (*authv1.LinkCredentials, error) {
+	return nil, errors.New("auth unreachable")
 }
 
 func TestAHookIsTheLinkAndItsSecret(t *testing.T) {
-	p := linkedTable(t)
+	links := linkedLinks()
 	ctx := t.Context()
 
-	links := linksMap{}
-	l := hooks{linked.Credentials{Projects: p, Links: links}}
+	l := hooks{linked.Credentials{Projects: linked.Projects{Links: links}}}
 
 	_, err := l.Hook(ctx, linkedID)
 	require.ErrorIs(t, err, ingress.ErrNoHook, "linked with no secret kept is not a hook")
-	_, err = l.Hook(ctx, "QmNobody")
+	_, err = l.Hook(ctx, "nobody")
 	require.ErrorIs(t, err, ingress.ErrNoHook)
 
 	// EACH REPOSITORY HAS ITS OWN SECRET, and one with none is left out.
-	links[[2]string{linkedID, linkedCode}] = &authv1.LinkCredentials{HookSecret: []byte("code-secret")}
+	links.Keep(linkedID, linkedCode, &authv1.LinkCredentials{HookSecret: []byte("code-secret")})
 	hook, err := l.Hook(ctx, linkedID)
 	require.NoError(t, err)
 	require.Equal(t, ingress.Hook{Project: linkedID, Repositories: []ingress.HookRepository{{Key: linkedCode, Secret: []byte("code-secret")}}}, hook)
 
-	links[[2]string{linkedID, linkedCfg}] = &authv1.LinkCredentials{HookSecret: []byte("cfg-secret")}
+	links.Keep(linkedID, linkedCfg, &authv1.LinkCredentials{HookSecret: []byte("cfg-secret")})
 	hook, err = l.Hook(ctx, linkedID)
 	require.NoError(t, err)
 	require.Equal(t, ingress.Hook{Project: linkedID, Repositories: []ingress.HookRepository{
 		{Key: linkedCfg, Secret: []byte("cfg-secret")}, {Key: linkedCode, Secret: []byte("code-secret")},
 	}}, hook)
 
-	_, err = hooks{linked.Credentials{Projects: p, Links: brokenLinks{}}}.Hook(ctx, linkedID)
+	_, err = hooks{linked.Credentials{Projects: linked.Projects{Links: unreadable{links}}}}.Hook(ctx, linkedID)
 	require.Error(t, err)
 	require.NotErrorIs(t, err, ingress.ErrNoHook, "an unreachable auth is not an answer")
 
-	_, err = hooks{linked.Credentials{Projects: p}}.Hook(ctx, linkedID)
+	_, err = hooks{linked.Credentials{}}.Hook(ctx, linkedID)
 	require.ErrorIs(t, err, linked.ErrNoLinks)
 }
 
 func TestAHookCarriesTheSecretItsSecretReplaced(t *testing.T) {
-	p := linkedTable(t)
 	at := time.Unix(1700000000, 0)
-	links := linksMap{
-		{linkedID, linkedCode}: {HookSecret: []byte("new"), PreviousHookSecret: []byte("old"), ReplacedAt: at.UnixNano()},
-		{linkedID, linkedCfg}:  {HookSecret: []byte("cfg-secret")},
-	}
-	hook, err := hooks{linked.Credentials{Projects: p, Links: links}}.Hook(t.Context(), linkedID)
+	links := linkedLinks()
+	links.Keep(linkedID, linkedCode, &authv1.LinkCredentials{HookSecret: []byte("new"), PreviousHookSecret: []byte("old"), ReplacedAt: at.UnixNano()})
+	links.Keep(linkedID, linkedCfg, &authv1.LinkCredentials{HookSecret: []byte("cfg-secret")})
+	hook, err := hooks{linked.Credentials{Projects: linked.Projects{Links: links}}}.Hook(t.Context(), linkedID)
 	require.NoError(t, err)
 	require.Equal(t, []ingress.HookRepository{
 		{Key: linkedCfg, Secret: []byte("cfg-secret")},

@@ -1,4 +1,3 @@
-id: QmXBJQLJRJmee22D3QT7yFfzKmAgyxEA6f1ZwVjkNRvkQd
 name: scaledown
 description: MUST BE REFUSED - a service whose most instances is below its fewest, a ceiling under its floor
 environments:

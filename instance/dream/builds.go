@@ -63,12 +63,8 @@ func (u *Cloud) deployed(ctx context.Context, p Push, out Outcome) error {
 	if len(built) == 0 {
 		return nil
 	}
-	table, err := u.projects()
-	if err != nil {
-		return err
-	}
-	linked, err := table.Repository(ctx, p.Repository)
-	if err != nil || !linked.Configures {
+	linked, err := u.linkOf(ctx, p.Repository)
+	if err != nil || !linked.Main {
 		return err
 	}
 	for _, environment := range built {

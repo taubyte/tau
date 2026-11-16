@@ -41,6 +41,12 @@ type decompileDriver struct {
 }
 
 func (d *decompileDriver) Process(ct transform.Context[object.Refrence], o object.Object[object.Refrence]) (object.Object[object.Refrence], error) {
+	// WHAT THE COMPILE WAS GIVEN is never written back: the repository does not hold it.
+	for _, a := range d.root.Attributes {
+		if engine.GivenAs(a) != "" {
+			o.Delete(a.Name)
+		}
+	}
 	// Refs are inverted first, over the whole object, before any id->name key swap
 	// renames their target groups; then the per-resource inverse, containers first.
 	containers := ContainerKeys(d.root)

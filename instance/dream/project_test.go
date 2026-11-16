@@ -81,9 +81,11 @@ func project(t *testing.T, name string, components artifacts) ([]byte, map[strin
 func projectAs(t testing.TB, name string, components artifacts, regions schema.Regions) ([]byte, map[string]any, map[string][]byte) {
 	t.Helper()
 
+	// It is compiled before the cloud issues the project its id.
 	c, err := schema.New(
 		schema.WithLocal(projectDir(name)),
-		schema.WithBranch("main"))
+		schema.WithBranch("main"),
+		schema.WithProject(schema.UnissuedProject))
 	require.NoError(t, err)
 
 	obj, _, err := c.Compile(context.Background())
@@ -168,7 +170,7 @@ func (l *lastSaid) String() string { return *l.at }
 type running struct {
 	node *nodeDream.Node
 	host string
-	// project is its project.yaml's id, which is manifests'.
+	// project is the id auth issued it, which manifests serves it under.
 	project string
 
 	// object is the compiled project this cloud was published, kept so a
@@ -257,8 +259,7 @@ func publish(t testing.TB, u *nodeDream.Cloud, pids []string, at deployed, compo
 		regions = schema.WithNoRegions()
 	}
 	_, obj, built := projectAs(t, at.name, components, regions)
-	project := projectIDOf(t, at.name)
-	outcome := build(t, u, project, at.name, built)
+	project, outcome := build(t, u, at.name, at.name, built)
 	packages, _ := obj["package"].(map[string]any)
 
 	out := make([]*running, 0, len(pids))
@@ -280,29 +281,16 @@ func publish(t testing.TB, u *nodeDream.Cloud, pids []string, at deployed, compo
 	return out
 }
 
-// projectIDOf is the id the project under projects/name says it is.
-func projectIDOf(t testing.TB, name string) string {
-	t.Helper()
-	raw, err := os.ReadFile(filepath.Join(projectDir(name), "project.yaml"))
-	require.NoError(t, err)
-	for _, line := range strings.Split(string(raw), "\n") {
-		if id, ok := strings.CutPrefix(line, "id: "); ok {
-			return strings.TrimSpace(id)
-		}
-	}
-	require.FailNow(t, "no id", "%s's project.yaml names no id", name)
-	return ""
-}
-
 func nameOf(v any) string {
 	res, _ := v.(map[string]any)
 	name, _ := res["name"].(string)
 	return name
 }
 
-// plm is the project under projects/name built for project in u, its packages
-// standing in for their builds, and how the build ended, which is a success.
-func build(t testing.TB, u *nodeDream.Cloud, project, name string, built map[string][]byte) nodeDream.Outcome {
+// build is the project under projects/name, its tree at dir, imported into u and
+// built, its packages standing in for their builds: the id auth issued it, and how
+// the build ended, which is a success.
+func build(t testing.TB, u *nodeDream.Cloud, name, dir string, built map[string][]byte) (string, nodeDream.Outcome) {
 	t.Helper()
 	files := map[string]string{}
 	at := t.TempDir()
@@ -312,7 +300,7 @@ func build(t testing.TB, u *nodeDream.Cloud, project, name string, built map[str
 	}
 	// A PACKAGE BUILT FROM ANOTHER REPOSITORY is built by a push of that one, after
 	// the configuration it is built against is published.
-	from := gitSources(t, name)
+	from := gitSources(t, dir)
 	config, code := map[string]string{}, map[string]map[string]string{}
 	for pkg, file := range files {
 		repository, elsewhere := from[pkg]
@@ -327,17 +315,37 @@ func build(t testing.TB, u *nodeDream.Cloud, project, name string, built map[str
 	}
 
 	// One configuration repository per project, so a later build of it is a new commit.
-	repository := "dream.test/" + strings.ToLower(project) + "/config"
-	push, err := u.Upload(repository, "main", projectDir(name), config)
+	slug := importName(name)
+	repository := "dream.test/" + slug + "/config"
+	project, err := u.Import(t.Context(), slug, repository, slices.Collect(maps.Keys(code))...)
 	require.NoError(t, err)
-	require.NoError(t, u.Link(t.Context(), project, repository, slices.Collect(maps.Keys(code))...))
+	push, err := u.Upload(repository, "main", projectDir(dir), config)
+	require.NoError(t, err)
 	out := built1(t, u, name, push)
 	for repository, files := range code {
 		pushed, err := u.Upload(repository, "main", t.TempDir(), files)
 		require.NoError(t, err)
 		built1(t, u, repository, pushed)
 	}
-	return out
+	return project, out
+}
+
+// importName is the name a project under projects/name, or at the path name, is
+// imported as: what a project's name may hold, the end of it when it is long.
+func importName(name string) string {
+	slug := strings.Map(func(r rune) rune {
+		switch {
+		case r >= 'a' && r <= 'z', r >= '0' && r <= '9', r == '.', r == '_', r == '-':
+			return r
+		case r >= 'A' && r <= 'Z':
+			return r + 'a' - 'A'
+		}
+		return '-'
+	}, name)
+	if len(slug) > 64 {
+		slug = slug[len(slug)-64:]
+	}
+	return strings.TrimLeft(slug, "-._")
 }
 
 // built1 is one push built, which succeeds, plan and environments alike.
@@ -357,7 +365,7 @@ func built1(t testing.TB, u *nodeDream.Cloud, name string, push nodeDream.Push) 
 // built from when that is not the project's own, by package name.
 func gitSources(t testing.TB, name string) map[string]string {
 	t.Helper()
-	c, err := schema.New(schema.WithLocal(projectDir(name)), schema.WithBranch("main"))
+	c, err := schema.New(schema.WithLocal(projectDir(name)), schema.WithBranch("main"), schema.WithProject(schema.UnissuedProject))
 	require.NoError(t, err)
 	obj, _, err := c.Compile(context.Background())
 	require.NoError(t, err)
@@ -868,8 +876,8 @@ func deployFleetServing(t *testing.T, copies int, services []string, wasm []byte
 	var waiting string
 	require.Eventually(t, func() bool {
 		for _, n := range nodes {
-			for _, at := range projects {
-				if _, err := n.Manifests().Local().Resolve(t.Context(), projectIDOf(t, at.name), "prod"); err != nil {
+			for i, at := range projects {
+				if _, err := n.Manifests().Local().Resolve(t.Context(), fleets[i][0].project, "prod"); err != nil {
 					waiting = "the project " + at.name
 					return false
 				}

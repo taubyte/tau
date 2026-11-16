@@ -9,36 +9,36 @@ import (
 	"github.com/stretchr/testify/require"
 
 	plmv1 "github.com/taubyte/tau/pkg/proto/gen/tau/plm/v1"
-	"github.com/taubyte/tau/services/auth/projects"
+	"github.com/taubyte/tau/services/auth/orgs"
 )
 
 type route struct {
 	name   string
 	method string
 	path   string
-	want   projects.Role
+	want   orgs.Role
 }
 
 func guardedRoutes() []route {
 	return []route{
-		{"list", http.MethodGet, "/jobs/" + testProject, projects.RoleViewer},
-		{"get", http.MethodGet, "/job/" + testJobID, projects.RoleViewer},
-		{"cancel", http.MethodPost, "/cancel/" + testJobID, projects.RoleBuilder},
-		{"retry", http.MethodPost, "/retry/" + testJobID, projects.RoleBuilder},
-		{"secrets", http.MethodGet, "/secrets/" + testProject + "/main", projects.RoleSecretManager},
+		{"list", http.MethodGet, "/jobs/" + testProject, orgs.Viewer},
+		{"get", http.MethodGet, "/job/" + testJobID, orgs.Viewer},
+		{"cancel", http.MethodPost, "/cancel/" + testJobID, orgs.Contributor},
+		{"retry", http.MethodPost, "/retry/" + testJobID, orgs.Contributor},
+		{"secrets", http.MethodGet, "/secrets/" + testProject + "/main", orgs.Contributor},
 	}
 }
 
-var everyRole = []projects.Role{projects.RoleNone, projects.RoleViewer, projects.RoleBuilder, projects.RoleSecretManager, projects.RoleOwner}
+var everyRole = []orgs.Role{orgs.None, orgs.Viewer, orgs.Contributor, orgs.Admin, orgs.Owner}
 
 func TestEveryRouteServesItsRoleAndAboveAndDeniesBelow(t *testing.T) {
 	for _, r := range guardedRoutes() {
 		for _, role := range everyRole {
-			t.Run(r.name+"/"+string(role), func(t *testing.T) {
+			t.Run(r.name+"/"+role.String(), func(t *testing.T) {
 				h := newHarness(t, Config{}, WithLinker(linkedTestProject(t)), WithVault(&fakeVault{}))
-				h.projects.role = func(string, string) (projects.Role, error) { return role, nil }
+				h.projects.role = func(string, string) (orgs.Role, error) { return role, nil }
 				w := h.do(t, authed(r.method, r.path, testToken))
-				if role.Includes(r.want) {
+				if role >= r.want {
 					require.Less(t, w.Code, 300, bodyOf(t, w))
 				} else {
 					require.Equal(t, http.StatusNotFound, w.Code)
@@ -48,20 +48,13 @@ func TestEveryRouteServesItsRoleAndAboveAndDeniesBelow(t *testing.T) {
 	}
 }
 
-func TestRolesIncludeTheOnesBelowThem(t *testing.T) {
-	require.True(t, projects.RoleSecretManager.Includes(projects.RoleBuilder))
-	require.True(t, projects.RoleOwner.Includes(projects.RoleSecretManager))
-	require.False(t, projects.RoleBuilder.Includes(projects.RoleSecretManager))
-	require.False(t, projects.RoleNone.Includes(projects.RoleNone))
-}
-
 func TestACallerWhoProvedNothingLearnsNothing(t *testing.T) {
 	for _, r := range guardedRoutes() {
 		t.Run(r.name, func(t *testing.T) {
 			h := newHarness(t, Config{}, WithLinker(linkedTestProject(t)), WithVault(&fakeVault{}))
 			reached := false
 			h.jobs.get = func(string) (*plmv1.Job, error) { reached = true; return nil, nil }
-			h.projects.role = func(string, string) (projects.Role, error) { reached = true; return projects.RoleOwner, nil }
+			h.projects.role = func(string, string) (orgs.Role, error) { reached = true; return orgs.Owner, nil }
 
 			require.Equal(t, http.StatusUnauthorized, h.do(t, authed(r.method, r.path, "")).Code)
 			require.Equal(t, http.StatusUnauthorized, h.do(t, authed(r.method, r.path, "not-a-tau-token")).Code)
@@ -108,9 +101,9 @@ func TestAuthsAnswersAboutACaller(t *testing.T) {
 func TestTheRoleIsAskedForTheCallerOnTheJobsProject(t *testing.T) {
 	h := newHarness(t, Config{})
 	var asked []string
-	h.projects.role = func(project, user string) (projects.Role, error) {
+	h.projects.role = func(project, user string) (orgs.Role, error) {
 		asked = append(asked, project+" "+user)
-		return projects.RoleViewer, nil
+		return orgs.Viewer, nil
 	}
 	require.Equal(t, http.StatusOK, h.do(t, authed(http.MethodGet, "/job/"+testJobID, testToken)).Code)
 	require.Equal(t, []string{testProject + " " + testUser}, asked)
@@ -126,8 +119,8 @@ func TestAJobWhoseRepositoryNoProjectOwnsIsDenied(t *testing.T) {
 
 func TestARoleThatCannotBeReadIsNeverADenial(t *testing.T) {
 	h := newHarness(t, Config{})
-	h.projects.role = func(string, string) (projects.Role, error) {
-		return projects.RoleNone, connect.NewError(connect.CodeUnavailable, errors.New("register down"))
+	h.projects.role = func(string, string) (orgs.Role, error) {
+		return orgs.None, connect.NewError(connect.CodeUnavailable, errors.New("register down"))
 	}
 	require.Equal(t, http.StatusServiceUnavailable, h.do(t, authed(http.MethodGet, "/jobs/"+testProject, testToken)).Code)
 	require.Equal(t, http.StatusServiceUnavailable, h.do(t, authed(http.MethodGet, "/job/"+testJobID, testToken)).Code)

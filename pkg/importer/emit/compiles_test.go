@@ -22,7 +22,7 @@ import (
 func compiles(t *testing.T, fs afero.Fs, dir string) {
 	t.Helper()
 
-	c, err := schema.New(schema.WithVirtual(fs, dir), schema.WithBranch("main"))
+	c, err := schema.New(schema.WithVirtual(fs, dir), schema.WithBranch("main"), schema.WithProject(schema.UnissuedProject))
 	require.NoError(t, err)
 
 	obj, _, err := c.Compile(context.Background())

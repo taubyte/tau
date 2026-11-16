@@ -53,6 +53,12 @@ func (s *Server) MountLinks(mux *http.ServeMux) {
 // Links is LinkService as a client on this node calls it, with no stream.
 func (s *Server) Links() authv1connect.LinkServiceClient { return linkHandler{s.orgs} }
 
+// Orgs is the database this node serves.
+func (s *Server) Orgs() *Orgs { return s.orgs }
+
+// Leads says whether this node writes the orgs database.
+func (s *Server) Leads() bool { return s.group == nil || s.group.IsLeader() }
+
 // sentHeader marks a write one node sent on to the leader. Sent again, it would be
 // chasing leadership round the group; it is refused instead, to be retried.
 const sentHeader = "Tau-Orgs-Sent"
@@ -64,7 +70,7 @@ var (
 
 // leader is a client of the node leading the orgs database, when that is another.
 func (s *Server) leader(h http.Header) (authv1connect.OrgServiceClient, *rpc.Client, error) {
-	if s.group == nil || s.group.IsLeader() {
+	if s.Leads() {
 		return nil, nil, nil
 	}
 	if h.Get(sentHeader) != "" {
@@ -318,6 +324,15 @@ func (h linkHandler) Links(ctx context.Context, req *connect.Request[authv1.Link
 		return nil, wire(err)
 	}
 	return connect.NewResponse(&authv1.ListLinksResponse{Links: wireAll(ls, linkToWire)}), nil
+}
+
+// Role is a user's role on a project, for the cloud's own services.
+func (h linkHandler) Role(ctx context.Context, req *connect.Request[authv1.LinkRoleRequest]) (*connect.Response[authv1.LinkRoleAnswer], error) {
+	r, err := h.o.RoleOn(ctx, req.Msg.GetProject(), req.Msg.GetUser())
+	if err != nil {
+		return nil, wire(err)
+	}
+	return connect.NewResponse(&authv1.LinkRoleAnswer{Role: authv1.OrgRole(r)}), nil
 }
 
 // Credentials is one link's credentials, for the cloud's own services.

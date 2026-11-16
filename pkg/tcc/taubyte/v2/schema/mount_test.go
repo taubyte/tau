@@ -17,7 +17,7 @@ func mountedProject(t *testing.T, siteBody string) afero.Fs {
 	t.Helper()
 	fs := afero.NewMemMapFs()
 	assert.NilError(t, afero.WriteFile(fs, "/project.yaml",
-		[]byte("id: QmTz6X9hTn18fpKxrnbE3BvmkZHy3r1mRyHzfXK3gVZLxR\nenvironments:\n    prod:\n        branches: [\"*\"]\nname: shop\nregions: [region-1]\n"), 0o644))
+		[]byte("environments:\n    prod:\n        branches: [\"*\"]\nname: shop\nregions: [region-1]\n"), 0o644))
 	assert.NilError(t, afero.WriteFile(fs, "/package/docs.yaml",
 		[]byte("id: QmRgVLmWTBpgTbCPnHRUvKGnHqHf7Yd7t8ZffKeRXPkRLL\ntype: assets\n"+siteBody), 0o644))
 	return fs
@@ -30,7 +30,7 @@ func mountsOf(t *testing.T, fs afero.Fs, env string) []interp.Mount {
 	if env != "" {
 		opts = append(opts, schema.WithEnvironment(env))
 	}
-	c, err := schema.New(opts...)
+	c, err := schema.New(append([]schema.Option{schema.WithProject(testProject)}, opts...)...)
 	assert.NilError(t, err)
 	mounts, err := c.Mounts(context.Background())
 	assert.NilError(t, err)
@@ -100,7 +100,7 @@ func compileMounted(t *testing.T, fs afero.Fs, env string, extra ...schema.Optio
 	if env != "" {
 		opts = append(opts, schema.WithEnvironment(env))
 	}
-	c, err := schema.New(append(opts, extra...)...)
+	c, err := schema.New(append(append([]schema.Option{schema.WithProject(testProject)}, opts...), extra...)...)
 	if err != nil {
 		return nil, err
 	}
@@ -179,7 +179,7 @@ func auditMounted(t *testing.T, fs afero.Fs, env string, extra ...schema.Option)
 	if env != "" {
 		opts = append(opts, schema.WithEnvironment(env))
 	}
-	c, err := schema.New(append(opts, extra...)...)
+	c, err := schema.New(append(append([]schema.Option{schema.WithProject(testProject)}, opts...), extra...)...)
 	assert.NilError(t, err)
 	obj, _, err := c.Compile(context.Background())
 	assert.NilError(t, err)
@@ -212,7 +212,7 @@ func TestTheObjectRecordsWhereTheFillCameFrom(t *testing.T) {
 	opts := []schema.Option{schema.WithVirtual(fs, "/"), schema.WithBranch("main"),
 		schema.WithEnvironments("production", "staging"), schema.WithEnvironment("production"),
 		fulfil(t, mounts[0], "def456", map[string]string{"taubyte.yaml": "build:\n    steps:\n        - name: site\n          image: node:22\n          commands: [npm run build]\n"})}
-	c, err := schema.New(opts...)
+	c, err := schema.New(append([]schema.Option{schema.WithProject(testProject)}, opts...)...)
 	assert.NilError(t, err)
 	obj, _, err := c.Compile(context.Background())
 	assert.NilError(t, err)
@@ -240,7 +240,7 @@ func TestAFillCannotCreateAnotherMount(t *testing.T) {
 
 	opts := []schema.Option{schema.WithVirtual(fs, "/"), schema.WithBranch("main"),
 		schema.WithEnvironments("production", "staging"), schema.WithEnvironment("production"), answered}
-	c, err := schema.New(opts...)
+	c, err := schema.New(append([]schema.Option{schema.WithProject(testProject)}, opts...)...)
 	assert.NilError(t, err)
 
 	again, err := c.Mounts(context.Background())
@@ -292,7 +292,7 @@ func TestAFillThatSaysNothingStillRecordsItsCommit(t *testing.T) {
 	opts := []schema.Option{schema.WithVirtual(fs, "/"), schema.WithBranch("main"),
 		schema.WithEnvironments("production", "staging"), schema.WithEnvironment("production"),
 		fulfil(t, mounts[0], "def456", map[string]string{"taubyte.yaml": "# nothing yet\n"})}
-	c, err := schema.New(opts...)
+	c, err := schema.New(append([]schema.Option{schema.WithProject(testProject)}, opts...)...)
 	assert.NilError(t, err)
 	obj, _, err := c.Compile(context.Background())
 	assert.NilError(t, err)
@@ -342,7 +342,7 @@ func TestTheMounterIsAskedOncePerMount(t *testing.T) {
 	fs := mountedProject(t, delegating)
 	ask := &asking{commit: "def456", files: map[string]string{"taubyte.yaml": "build:\n    steps:\n        - name: site\n          image: node:22\n          commands: [npm run build]\n"}}
 
-	c, err := schema.New(schema.WithVirtual(fs, "/"), schema.WithBranch("main"),
+	c, err := schema.New(schema.WithProject(testProject), schema.WithVirtual(fs, "/"), schema.WithBranch("main"),
 		schema.WithEnvironments("production", "staging"), schema.WithEnvironment("production"),
 		schema.WithMounter(ask))
 	assert.NilError(t, err)
@@ -385,7 +385,7 @@ func TestAMountAnsweredByHandIsNotAsked(t *testing.T) {
 }
 
 func TestANilMounterIsRefused(t *testing.T) {
-	_, err := schema.New(schema.WithVirtual(mountedProject(t, delegating), "/"),
+	_, err := schema.New(schema.WithProject(testProject), schema.WithVirtual(mountedProject(t, delegating), "/"),
 		schema.WithBranch("main"), schema.WithMounter(nil))
 	assert.ErrorContains(t, err, "nil mounter")
 }

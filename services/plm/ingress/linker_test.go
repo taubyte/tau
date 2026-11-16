@@ -5,45 +5,33 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/stretchr/testify/require"
-
 	authmock "github.com/taubyte/tau/services/auth/mock"
-	"github.com/taubyte/tau/services/auth/projects"
+	"github.com/taubyte/tau/services/auth/orgs"
+	"github.com/taubyte/tau/services/plm/linked"
 )
 
-// linker is auth's own project table in memory, so a role the routes answer is
-// the table's real answer and not a fake's idea of one. It is both the Linker and
-// the Projects.
+// linker is auth's links in memory, read as plm reads them, so a role the routes
+// answer is the links' answer and not a fake's idea of one. It is both the Linker
+// and the Projects.
 type linker struct {
-	projects.Projects
+	linked.Projects
+	links *authmock.Links
 }
 
 func newLinker(t *testing.T) *linker {
 	t.Helper()
-	return &linker{Projects: authmock.New().Projects()}
+	l := authmock.NewLinks()
+	return &linker{Projects: linked.Projects{Links: l}, links: l}
 }
 
-// linkedTestProject is a register in which testUser linked testProject, made
-// of testRepoKey.
+// linkedTestProject is links in which testUser linked testProject, made of
+// testRepoKey, and owns it.
 func linkedTestProject(t *testing.T) *linker {
 	t.Helper()
 	l := newLinker(t)
-	_, err := l.Projects.LinkProject(t.Context(), projects.Link{Project: testProject, Config: testRepoKey, Claimant: testUser})
-	require.NoError(t, err)
+	l.links.Link(testProject, testRepoKey)
+	l.links.Grant(testProject, testUser, orgs.Owner)
 	return l
-}
-
-func (l *linker) ProjectRecord(ctx context.Context, id string) (projects.ProjectRecord, error) {
-	return l.Projects.Project(ctx, id)
-}
-
-func (l *linker) Role(ctx context.Context, project, user string) (projects.Role, error) {
-	return l.Projects.RoleOf(ctx, project, user)
-}
-
-func (l *linker) Project(ctx context.Context, key string) (string, error) {
-	rec, err := l.Projects.Repository(ctx, key)
-	return rec.Project, err
 }
 
 // users verifies "tok-<name>" as the tau user <name>.

@@ -1,6 +1,6 @@
 // Package mock is auth for tests: its project table, kept in memory and answered the
-// way auth answers it. It runs on a test host or a dream node, so a service reaches
-// it through the same client it reaches auth through.
+// way auth answers it, which runs on a test host or a dream node so a service reaches
+// it through the same client it reaches auth through; and its links (Links).
 package mock
 
 import (

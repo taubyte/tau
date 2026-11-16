@@ -19,7 +19,7 @@ import (
 func compiled(t testing.TB) []byte {
 	t.Helper()
 
-	c, err := schema.New(schema.WithLocal("../tcc/taubyte/v2/fixtures/basic"), schema.WithBranch("main"))
+	c, err := schema.New(schema.WithLocal("../tcc/taubyte/v2/fixtures/basic"), schema.WithBranch("main"), schema.WithProject("shop"))
 	require.NoError(t, err)
 
 	obj, _, err := c.Compile(context.Background())

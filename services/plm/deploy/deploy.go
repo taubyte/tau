@@ -45,10 +45,6 @@ var (
 	ErrNoManifests = errors.New("deploy: nowhere to publish to")
 	ErrNoCheckout  = errors.New("deploy: no way to read a repository")
 	ErrNoProjects  = errors.New("deploy: no way to tell a configuration repository from a code one")
-	// ErrNotClaimed is a configuration whose project.yaml names an id this repository
-	// has not claimed in auth's project table; a copied config would
-	// otherwise move another project's pointers.
-	ErrNotClaimed = errors.New("deploy: the project id is not claimed by this repository")
 
 	// ErrBroken is a project the audit calls broken, or cannot cut into views here.
 	ErrBroken = errors.New("deploy: broken, so nothing is published")
@@ -215,7 +211,7 @@ func (d *Deploy) Run(ctx context.Context, w run.Work, out run.Output) error {
 	defer done()
 
 	name := w.Environment
-	compiled, p, flat, err := compileFor(afero.NewOsFs(), dir, branch, name)
+	compiled, p, flat, err := compileFor(afero.NewOsFs(), w.ProjectID, dir, branch, name)
 	if err != nil {
 		return err
 	}
@@ -224,13 +220,6 @@ func (d *Deploy) Run(ctx context.Context, w run.Work, out run.Output) error {
 		return err
 	}
 	say(out, "compiled %s", name)
-
-	// The compiled deployment must name w.ProjectID, the project this repository
-	// configures, or nothing is written.
-	if id := p.ID(); id != w.ProjectID {
-		return fmt.Errorf("%w: project.yaml names %q, and %s is linked as the configuration of %q — run `tau link` for this id, or put %q back",
-			ErrNotClaimed, id, w.RepositoryKey, w.ProjectID, w.ProjectID)
-	}
 
 	proven := map[string]bool{}
 	for _, z := range p.Zones() {
@@ -324,9 +313,9 @@ func (d *Deploy) put(ctx context.Context, r Manifests, projectID, environment st
 	return id, revision, false, nil
 }
 
-// Compiled is what a push of the tree at dir to branch deploys: the project each
-// environment it feeds compiles to, compiled as a deploy compiles it.
-func Compiled(dir, branch string) (map[string]*specs.Project, error) {
+// Compiled is what a push of the tree at dir to branch deploys for project: the
+// project each environment it feeds compiles to, compiled as a deploy compiles it.
+func Compiled(project, dir, branch string) (map[string]*specs.Project, error) {
 	fs := afero.NewOsFs()
 	names, err := deployments(fs, dir, branch)
 	if err != nil {
@@ -334,7 +323,7 @@ func Compiled(dir, branch string) (map[string]*specs.Project, error) {
 	}
 	out := make(map[string]*specs.Project, len(names))
 	for _, name := range names {
-		_, p, _, err := compileFor(fs, dir, branch, name)
+		_, p, _, err := compileFor(fs, project, dir, branch, name)
 		if err != nil {
 			return nil, err
 		}
@@ -362,10 +351,10 @@ func deployments(fs afero.Fs, dir, branch string) ([]string, error) {
 	return fed, nil
 }
 
-// compileFor compiles a config directory for one deployment, with the declared
-// environment set so other environments' suffixed keys are not typos. The bytes
-// are the compiled object's JSON, which pkg/project reads.
-func compileFor(fs afero.Fs, dir, branch, environment string) ([]byte, *specs.Project, map[string]any, error) {
+// compileFor compiles a config directory for one deployment of project, with the
+// declared environment set so other environments' suffixed keys are not typos. The
+// bytes are the compiled object's JSON, which pkg/project reads.
+func compileFor(fs afero.Fs, project, dir, branch, environment string) ([]byte, *specs.Project, map[string]any, error) {
 	declared, err := schema.EnvironmentsOf(fs, dir)
 	if err != nil {
 		return nil, nil, nil, fmt.Errorf("deploy: reading the environment table: %w", err)
@@ -373,6 +362,7 @@ func compileFor(fs afero.Fs, dir, branch, environment string) ([]byte, *specs.Pr
 
 	options := []schema.Option{
 		schema.WithVirtual(fs, dir),
+		schema.WithProject(project),
 		schema.WithEnvironments(schema.EnvironmentNames(declared)...),
 		schema.WithBranch(branch),
 		schema.WithEnvironment(environment),

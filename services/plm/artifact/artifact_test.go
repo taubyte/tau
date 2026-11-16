@@ -145,7 +145,7 @@ func projectConfig(t *testing.T, environments string, resources map[string]strin
 	t.Helper()
 
 	dir := t.TempDir()
-	body := "id: QmYwAPJzv5CZsnA625s3Xf2nemtYgPpHdWEz79ojWnPbdG\nname: shop\n" + environments
+	body := "name: shop\n" + environments
 	require.NoError(t, os.WriteFile(filepath.Join(dir, "project.yaml"), []byte(body), 0o644))
 
 	for path, content := range resources {
@@ -220,6 +220,7 @@ func deployed(t *testing.T, dir string, environments ...string) *manifests.State
 		options := []schema.Option{
 			schema.WithLocal(dir),
 			schema.WithBranch("main"),
+			schema.WithProject(projectID),
 			schema.WithEnvironments(schema.EnvironmentNames(declared)...),
 			schema.WithEnvironment(environment),
 		}
@@ -536,7 +537,7 @@ func TestAPathThatClimbsOutIsRefusedAtCompileTime(t *testing.T) {
 			"source: ../../../../etc\noutput: out\n" + steps("rust:1.83", "cat shadow"),
 	})
 
-	c, err := schema.New(schema.WithLocal(escaping), schema.WithBranch("main"))
+	c, err := schema.New(schema.WithLocal(escaping), schema.WithBranch("main"), schema.WithProject(projectID))
 	require.NoError(t, err)
 
 	_, _, err = c.Compile(t.Context())
