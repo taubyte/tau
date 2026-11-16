@@ -32,7 +32,6 @@ import (
 	kvengine "github.com/taubyte/tau/pkg/database/engines/kv"
 	"github.com/taubyte/tau/pkg/invoke"
 	wasmtier "github.com/taubyte/tau/pkg/invoke/wasm"
-	"github.com/taubyte/tau/pkg/rendezvous"
 	"github.com/taubyte/tau/pkg/specs"
 	"github.com/taubyte/tau/services/manifests"
 )
@@ -51,11 +50,10 @@ type server struct {
 	// to every ask — honest for a node that holds nothing of its own.
 	holdings Holdings
 
-	// peers is the fleet a placement runs over. Nil on a node that cannot
-	// see one, which is a node that never moves anything.
-	peers func() []rendezvous.Peer
+	// find is the discovery this node asks for the other database nodes.
+	find service.Finder
 
-	// peer is who this node is in that fleet.
+	// peer is who this node is among them.
 	peer string
 
 	// consensus is what this node can keep: raft needs a group opener, which a
@@ -108,26 +106,15 @@ type option func(*options) error
 
 type options struct {
 	registry *database.Registry
-	source   manifests.Source
 	now      func() time.Time
 	max      int
 	idle     time.Duration
 	holdings Holdings
 
-	peers     func() []rendezvous.Peer
 	sweep     time.Duration
 	consensus []string
 
 	serverOptions []rpc.ServerOption
-}
-
-// withPeers is the peer set a placement runs over, a function since the peers
-// change under the service.
-func withPeers(peers func() []rendezvous.Peer) option {
-	return func(o *options) error {
-		o.peers = peers
-		return nil
-	}
 }
 
 // withConsensus is what this node can keep. A node without a group opener cannot keep
@@ -172,18 +159,6 @@ func withEngines(r *database.Registry) option {
 			return ErrNoEngines
 		}
 		o.registry = r
-		return nil
-	}
-}
-
-// withRegister is where declarations are read from. Required, and it is the
-// whole of why a caller cannot describe a database — see declarations.go.
-func withRegister(source manifests.Source) option {
-	return func(o *options) error {
-		if source == nil {
-			return ErrNoManifests
-		}
-		o.source = source
 		return nil
 	}
 }
@@ -237,8 +212,8 @@ func New(h service.Host) (Service, error) {
 	return &server{h: h, section: cfg}, nil
 }
 
-// build is a service from options alone, as the tests compose one.
-func build(h host.Host, opts ...option) (*server, error) {
+// build is a service on h from options, as the tests compose one.
+func build(h service.Host, opts ...option) (*server, error) {
 	s := &server{}
 	if err := s.assemble(h, opts...); err != nil {
 		return nil, err
@@ -246,9 +221,11 @@ func build(h host.Host, opts ...option) (*server, error) {
 	return s, nil
 }
 
-// assemble validates and allocates. It binds nothing until serve.
-func (s *server) assemble(h host.Host, opts ...option) error {
-	if h == nil {
+// assemble validates and allocates on h: the register it reads declarations from
+// and the discovery it finds the other database nodes by are its host's. It binds
+// nothing until serve.
+func (s *server) assemble(h service.Host, opts ...option) error {
+	if h == nil || h.Peer() == nil {
 		return ErrNoHost
 	}
 
@@ -261,14 +238,16 @@ func (s *server) assemble(h host.Host, opts ...option) error {
 	if o.registry == nil {
 		return ErrNoEngines
 	}
-	if o.source == nil {
-		return ErrNoManifests
-	}
 
-	projects, err := manifests.NewCache(o.source, specs.Load)
+	// THE REGISTER IS THE WHOLE OF WHY A CALLER CANNOT DESCRIBE A DATABASE (see
+	// declarations.go): it is read through manifests, wherever discovery finds it.
+	views := manifests.ViewsOn(h)
+	projects, err := manifests.NewCache(views, specs.Load)
 	if err != nil {
+		views.Close()
 		return err
 	}
+	s.owned = append(s.owned, views)
 
 	sweep := o.sweep
 	if sweep == 0 {
@@ -280,12 +259,12 @@ func (s *server) assemble(h host.Host, opts ...option) error {
 		consensus = servedConsensus
 	}
 
-	s.host = h
+	s.host = h.Peer().Host()
 	s.engines = newEngines(o.registry, o.now, o.max, o.idle)
 	s.declare = &declarations{projects: projects}
 	s.holdings = o.holdings
-	s.peers = o.peers
-	s.peer = h.ID().String()
+	s.find = h
+	s.peer = h.Peer().ID().String()
 	s.consensus = consensus
 	s.sweep = sweep
 	s.own = newHoldings()

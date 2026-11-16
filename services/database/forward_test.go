@@ -4,15 +4,16 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"slices"
 	"testing"
 	"time"
 
 	"connectrpc.com/connect"
-	"github.com/libp2p/go-libp2p/core/host"
+	libp2ppeer "github.com/libp2p/go-libp2p/core/peer"
 	libp2ptest "github.com/libp2p/go-libp2p/core/test"
-	mocknet "github.com/libp2p/go-libp2p/p2p/net/mock"
 	"github.com/stretchr/testify/require"
 
+	"github.com/taubyte/tau/p2p/peer/peertest"
 	"github.com/taubyte/tau/pkg/database"
 	kvengine "github.com/taubyte/tau/pkg/database/engines/kv"
 	"github.com/taubyte/tau/pkg/invoke"
@@ -23,45 +24,58 @@ import (
 // Who answers for a raft database: real routing over real services, with an engine
 // refusing the way a follower's store does.
 
-// ledgers is n database services on one mocknet, each with its own engine, all
-// reading the same deployment and all able to keep raft.
+// ledgers is n database services on one network, each with its own engine, all
+// reading the same deployment and all able to keep raft, each alone until its
+// discovery finds the others.
 func ledgers(t *testing.T, n int) ([]*server, []*accounting) {
+	services, engines, _ := ledgersAt(t, n, settings.Defaults().Replication)
+	return services, engines
+}
+
+// ledgersAt is ledgers in a region whose databases are each held by floor nodes,
+// with each node's discovery.
+func ledgersAt(t *testing.T, n, floor int) ([]*server, []*accounting, []*network) {
 	t.Helper()
-
-	mn := mocknet.New()
-	t.Cleanup(func() { mn.Close() })
-
-	hosts := make([]host.Host, 0, n)
-	for range n {
-		h, err := mn.GenPeer()
-		require.NoError(t, err)
-		hosts = append(hosts, h)
-	}
-	require.NoError(t, mn.LinkAll())
-	require.NoError(t, mn.ConnectAllButSelf())
+	mn := peertest.Net(t)
+	reg := registered(t, mn)
 
 	services := make([]*server, 0, n)
 	engines := make([]*accounting, 0, n)
-	for _, h := range hosts {
+	nets := make([]*network, 0, n)
+	for range n {
 		engine := &accounting{}
 		registry := database.NewRegistry()
 		require.NoError(t, registry.Register(t.Context(), engine))
 		engine.forgetProbe()
 
-		s, err := build(h,
+		s, net := serveOn(t, mn, reg, floor,
 			withEngines(registry),
-			withRegister(&published{revision: 1, object: compiled()}),
 			withConsensus(database.CRDT, database.Raft),
 			withIdle(time.Hour))
-		require.NoError(t, err)
-		s.region = floorOf(settings.Defaults().Replication)
-		require.NoError(t, s.serve(t.Context()))
-		t.Cleanup(func() { s.Close() })
-
 		services = append(services, s)
 		engines = append(engines, engine)
+		nets = append(nets, net)
 	}
-	return services, engines
+	require.NoError(t, mn.LinkAll())
+	return services, engines, nets
+}
+
+// engineOf is the engine of s among services.
+func engineOf(services []*server, engines []*accounting, s *server) *accounting {
+	return engines[slices.Index(services, s)]
+}
+
+// outranking is a peer that placement ranks above s for at, and that nobody runs.
+func outranking(t *testing.T, at address, s *server) libp2ppeer.ID {
+	t.Helper()
+	for {
+		id, err := libp2ptest.RandPeerID()
+		require.NoError(t, err)
+		ranked := rendezvous.Rank(resourceOf(at), []rendezvous.Peer{{ID: s.peer, Accepts: true}, {ID: id.String(), Accepts: true}})
+		if ranked[0].ID == id.String() {
+			return id
+		}
+	}
 }
 
 // ledgerGrant names the raft database the fixture declares, and ledgerAt is the
@@ -128,19 +142,18 @@ func TestACallAlreadyForwardedTwiceIsRefusedRatherThanSentOnAgain(t *testing.T) 
 }
 
 func TestANodePlacementDidNotChooseNeverOpensTheGroup(t *testing.T) {
-	services, engines := ledgers(t, 2)
-	outsider, chosen := services[0], services[1]
-
-	// A fleet of exactly one node, and it is not this one.
-	outsider.peers = func() []rendezvous.Peer {
-		return []rendezvous.Peer{{ID: chosen.peer, Accepts: true}}
-	}
+	// One node holds each database, and each finds the other: the one ranked
+	// second is not chosen.
+	services, engines, nets := ledgersAt(t, 2, 1)
+	finds(services, nets)
+	ranked := byRank(ledgerAt(), services)
+	chosen, outsider := ranked[0], ranked[1]
 
 	kvs, err := outsider.Local().OpenKV(t.Context(), ledgerGrant())
 	require.NoError(t, err)
 	require.NoError(t, kvs.Put(t.Context(), "entry-1", []byte("one")))
 
-	opened, _ := engines[0].counts()
+	opened, _ := engineOf(services, engines, outsider).counts()
 	require.Zero(t, opened, "the node placement did not choose became a voter by being asked")
 
 	there, err := chosen.Local().OpenKV(t.Context(), ledgerGrant())
@@ -151,14 +164,12 @@ func TestANodePlacementDidNotChooseNeverOpensTheGroup(t *testing.T) {
 }
 
 func TestANodeThatCanNameNobodyRefusesRatherThanOpening(t *testing.T) {
-	services, engines := ledgers(t, 1)
+	services, engines, nets := ledgersAt(t, 1, 1)
 	alone := services[0]
 
-	// A fleet whose one peer is a node that is not here and cannot be
-	// reached, which is what a view of the peers mid-change looks like.
-	alone.peers = func() []rendezvous.Peer {
-		return []rendezvous.Peer{{ID: "12D3KooWnobodyhomeQmNotAPeerAtAll", Accepts: true}}
-	}
+	// Discovery still names a node that outranks this one and has gone, which is
+	// what a view of the peers mid-change looks like.
+	nets[0].set(Protocol, alone.host.ID(), outranking(t, ledgerAt(), alone))
 
 	kvs, err := alone.Local().OpenKV(t.Context(), ledgerGrant())
 	require.NoError(t, err)
@@ -227,63 +238,51 @@ func TestARefusalSurvivesBeingForwardedBack(t *testing.T) {
 }
 
 func TestAnUnnamedConsensusIsRefusedAtConstruction(t *testing.T) {
-	mn := mocknet.New()
-	t.Cleanup(func() { mn.Close() })
-	h, err := mn.GenPeer()
-	require.NoError(t, err)
-
+	mn := peertest.Net(t)
 	registry := database.NewRegistry()
 	require.NoError(t, registry.Register(t.Context(), &accounting{}))
 
-	_, err = build(h,
+	_, _, err := databaseOn(t, mn, "",
 		withEngines(registry),
-		withRegister(&published{revision: 1, object: compiled()}),
 		withConsensus(database.CRDT, ""))
 	require.ErrorContains(t, err, "unnamed consensus")
 }
 
 func TestANodeAnswersALedgerAsAVoterAndNotAsBytesOnDisk(t *testing.T) {
-	services, engines := ledgers(t, 2)
-	asked, elsewhere := services[0], services[1]
+	services, engines, nets := ledgersAt(t, 2, 1)
+	ranked := byRank(ledgerAt(), services)
+	asked, elsewhere := ranked[0], ranked[1]
 
 	at := ledgerAt()
 	declaration, err := asked.declared(t.Context(), at)
 	require.NoError(t, err)
 
-	// With no fleet in view a node is the whole fleet, so it votes.
+	// A node that has found nobody else is every holder there is, so it votes.
 	holding := asked.voting(t.Context(), at, declaration)
 	require.True(t, holding.GetHeld())
 	require.True(t, holding.GetKeeps())
 
-	opened, _ := engines[0].counts()
+	opened, _ := engineOf(services, engines, asked).counts()
 	require.Equal(t, 1, opened, "answering as a voter did not open the group")
 
-	// And a node placement did not choose answers no without opening.
-	elsewhere.peers = func() []rendezvous.Peer {
-		return []rendezvous.Peer{{ID: asked.peer, Accepts: true}}
-	}
+	// And a node placement did not choose answers no without opening: it finds the
+	// one ranked above it.
+	nets[slices.Index(services, elsewhere)].set(Protocol, asked.host.ID(), elsewhere.host.ID())
 
 	holding = elsewhere.voting(t.Context(), at, declaration)
 	require.False(t, holding.GetHeld())
 
-	opened, _ = engines[1].counts()
+	opened, _ = engineOf(services, engines, elsewhere).counts()
 	require.Zero(t, opened, "a node that should not vote opened the group anyway")
 
-	again, _ := engines[0].counts()
+	again, _ := engineOf(services, engines, asked).counts()
 	require.Equal(t, 1, again, "one voter opened its group twice")
 }
 
 func TestANodeWhoseGroupHasNoLeaderAsksTheOtherVoters(t *testing.T) {
-	services, engines := ledgers(t, 2)
-	asking, other := services[0], services[1]
-
-	fleet := func() []rendezvous.Peer {
-		return []rendezvous.Peer{
-			{ID: asking.peer, Accepts: true},
-			{ID: other.peer, Accepts: true},
-		}
-	}
-	asking.peers, other.peers = fleet, fleet
+	services, engines, nets := ledgersAt(t, 2, settings.Defaults().Replication)
+	asking := services[0]
+	finds(services, nets)
 
 	// This node's own group has not formed, which is what a node that has just
 	// opened one looks like for as long as raft looks for peers.
@@ -426,21 +425,20 @@ func TestALedgerThatCannotBeOpenedIsNotHeld(t *testing.T) {
 }
 
 func TestAGroupThisNodeOpenedIsStillAnsweredWhenPlacementMovesOn(t *testing.T) {
-	services, engines := ledgers(t, 2)
-	leads, elsewhere := services[0], services[1]
+	services, engines, nets := ledgersAt(t, 2, 1)
+	ranked := byRank(ledgerAt(), services)
+	elsewhere, leads := ranked[0], ranked[1]
 
 	// Placement chose this node, so it opened the group and it leads it.
 	kvs, err := leads.Local().OpenKV(t.Context(), ledgerGrant())
 	require.NoError(t, err)
 	require.NoError(t, kvs.Put(t.Context(), "entry-1", []byte("one")))
 
-	opened, _ := engines[0].counts()
+	opened, _ := engineOf(services, engines, leads).counts()
 	require.Equal(t, 1, opened, "the node placement chose never opened the group")
 
-	// AND THEN PLACEMENT NAMES SOMEBODY ELSE.
-	leads.peers = func() []rendezvous.Peer {
-		return []rendezvous.Peer{{ID: elsewhere.peer, Accepts: true}}
-	}
+	// AND THEN PLACEMENT NAMES SOMEBODY ELSE: discovery finds a node ranked above.
+	nets[slices.Index(services, leads)].set(Protocol, leads.host.ID(), elsewhere.host.ID())
 
 	again, err := leads.Local().OpenKV(t.Context(), ledgerGrant())
 	require.NoError(t, err)
@@ -465,16 +463,9 @@ func TestAGroupThisNodeOpenedIsStillAnsweredWhenPlacementMovesOn(t *testing.T) {
 }
 
 func TestTheSweepKeepsAskingTheOtherVotersAboutALedger(t *testing.T) {
-	services, engines := ledgers(t, 2)
-	opened, other := services[0], services[1]
-
-	fleet := func() []rendezvous.Peer {
-		return []rendezvous.Peer{
-			{ID: opened.peer, Accepts: true},
-			{ID: other.peer, Accepts: true},
-		}
-	}
-	opened.peers, other.peers = fleet, fleet
+	services, engines, nets := ledgersAt(t, 2, settings.Defaults().Replication)
+	opened := services[0]
+	finds(services, nets)
 
 	// THE REQUEST PATH SUCCEEDS, which is the condition under test: a group
 	// with a leader never asks anybody anything.
@@ -513,16 +504,9 @@ func TestAnAnswerAndASilenceAreNotTheSameUnavailable(t *testing.T) {
 }
 
 func TestANodeThatHasClosedItsGroupsSendsTheCallOn(t *testing.T) {
-	services, engines := ledgers(t, 2)
+	services, engines, nets := ledgersAt(t, 2, settings.Defaults().Replication)
 	leaving, other := services[0], services[1]
-
-	fleet := func() []rendezvous.Peer {
-		return []rendezvous.Peer{
-			{ID: leaving.peer, Accepts: true},
-			{ID: other.peer, Accepts: true},
-		}
-	}
-	leaving.peers, other.peers = fleet, fleet
+	finds(services, nets)
 
 	engines[0].refusing(ErrGroupClosed)
 

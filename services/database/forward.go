@@ -62,13 +62,7 @@ func hopsOf(ctx context.Context) int {
 // voters is every node that should be in this database's raft group, in the
 // order placement ranked them.
 func (s *server) voters(ctx context.Context, at address) []string {
-	peers := s.fleet()
-	if len(peers) == 0 {
-		// A node that sees no fleet is the whole fleet as far as it knows, and keeps its own
-		// group.
-		return nil
-	}
-
+	peers := s.discovered()
 	floor, known := s.floor(ctx)
 	if !known {
 		return nil
@@ -76,13 +70,16 @@ func (s *server) voters(ctx context.Context, at address) []string {
 	return holders(at, peers, floor)
 }
 
-// fleet is this node's view of the peers, or nothing when it has no way to have
-// one.
-func (s *server) fleet() []rendezvous.Peer {
-	if s.peers == nil {
-		return nil
+// discovered is the database nodes, asked of discovery each time: this one, and the
+// peers it finds serving databases.
+func (s *server) discovered() []rendezvous.Peer {
+	out := []rendezvous.Peer{{ID: s.peer, Accepts: true}}
+	for _, id := range s.find.Find(Protocol).Known() {
+		if id := id.String(); id != s.peer {
+			out = append(out, rendezvous.Peer{ID: id, Accepts: true})
+		}
 	}
-	return s.peers()
+	return out
 }
 
 // desired splits this database's voters into this node and the others. One predicate

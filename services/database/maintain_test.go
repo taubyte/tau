@@ -208,7 +208,7 @@ func TestAnUntouchedCopySealsClean(t *testing.T) {
 
 func TestAWriteToAnUndeclaredDatabaseRecordsNothing(t *testing.T) {
 	holds := &says{held: true, onDisk: []database.Spec{sessionsSpec()}}
-	s := sweeping(t, holds, peers("me"), 1)
+	s, _ := sweeping(t, holds, 1)
 
 	at := address{project: projectID, environment: "prod", id: "QmNobodyDeclaresThis"}
 	require.Error(t, s.mutate(t.Context(), at, func(database.KVConn) error {

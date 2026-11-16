@@ -4,9 +4,9 @@ import (
 	"testing"
 	"time"
 
-	mocknet "github.com/libp2p/go-libp2p/p2p/net/mock"
 	"github.com/stretchr/testify/require"
 
+	"github.com/taubyte/tau/p2p/peer/peertest"
 	"github.com/taubyte/tau/pkg/database"
 	"github.com/taubyte/tau/pkg/invoke"
 	wasmtier "github.com/taubyte/tau/pkg/invoke/wasm"
@@ -18,29 +18,21 @@ import (
 func reaching(t *testing.T, holds *says) *Client {
 	t.Helper()
 
-	mn := mocknet.New()
-	t.Cleanup(func() { mn.Close() })
-	server, err := mn.GenPeer()
-	require.NoError(t, err)
-	caller, err := mn.GenPeer()
-	require.NoError(t, err)
-	require.NoError(t, mn.LinkAll())
-	require.NoError(t, mn.ConnectAllButSelf())
+	mn := peertest.Net(t)
+	reg := registered(t, mn)
 
 	registry := database.NewRegistry()
 	require.NoError(t, registry.Register(t.Context(), &accounting{}))
 
-	s, err := build(server,
+	s, _ := serveOn(t, mn, reg, settings.Defaults().Replication,
 		withEngines(registry),
-		withRegister(&published{revision: 1, object: compiled()}),
 		withHoldings(holds),
 		withIdle(time.Hour))
-	require.NoError(t, err)
-	s.region = floorOf(settings.Defaults().Replication)
-	require.NoError(t, s.serve(t.Context()))
-	t.Cleanup(func() { s.Close() })
 
-	client, err := NewClient(caller, server.ID())
+	caller := mn.Mock(t.Context())
+	t.Cleanup(caller.Close)
+	require.NoError(t, mn.LinkAll())
+	client, err := NewClient(caller.Host(), s.host.ID())
 	require.NoError(t, err)
 	t.Cleanup(func() { client.Close() })
 	return client

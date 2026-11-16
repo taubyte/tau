@@ -6,9 +6,9 @@ import (
 	"time"
 
 	"connectrpc.com/connect"
-	mocknet "github.com/libp2p/go-libp2p/p2p/net/mock"
 	"github.com/stretchr/testify/require"
 
+	"github.com/taubyte/tau/p2p/peer/peertest"
 	"github.com/taubyte/tau/pkg/database"
 	"github.com/taubyte/tau/pkg/invoke"
 	wasmtier "github.com/taubyte/tau/pkg/invoke/wasm"
@@ -20,18 +20,13 @@ import (
 func local(t *testing.T, opts ...option) *server {
 	t.Helper()
 
-	mn := mocknet.New()
-	t.Cleanup(func() { mn.Close() })
-	host, err := mn.GenPeer()
-	require.NoError(t, err)
+	mn := peertest.Net(t)
+	reg := registered(t, mn)
 
 	registry := database.NewRegistry()
 	require.NoError(t, registry.Register(t.Context(), &accounting{}))
 
-	s, err := build(host, append([]option{
-		withEngines(registry),
-		withRegister(&published{revision: 1, object: compiled()}),
-	}, opts...)...)
+	s, _, err := databaseOn(t, mn, reg, append([]option{withEngines(registry)}, opts...)...)
 	require.NoError(t, err)
 	s.region = floorOf(settings.Defaults().Replication)
 	t.Cleanup(func() { s.Close() })
@@ -127,33 +122,27 @@ func TestTheWireCodeSaysWhatToDoAboutIt(t *testing.T) {
 }
 
 func TestTheServiceRefusesOptionsItCannotHonour(t *testing.T) {
-	mn := mocknet.New()
-	t.Cleanup(func() { mn.Close() })
-	host, err := mn.GenPeer()
-	require.NoError(t, err)
-
+	mn := peertest.Net(t)
 	registry := database.NewRegistry()
 	require.NoError(t, registry.Register(t.Context(), &accounting{}))
-	good := []option{withEngines(registry), withRegister(&published{revision: 1, object: compiled()})}
 
 	for _, bad := range []option{
 		withIdle(0),
 		withIdle(-time.Second),
 		withClock(nil),
 	} {
-		_, err := build(host, append(append([]option{}, good...), bad)...)
+		_, _, err := databaseOn(t, mn, "", withEngines(registry), bad)
 		require.Error(t, err)
 	}
 
 	// A service with no engines can answer nothing, and says so here rather
 	// than answering every call with the same refusal.
-	_, err = build(host, withRegister(&published{revision: 1, object: compiled()}))
+	_, _, err := databaseOn(t, mn, "")
 	require.ErrorIs(t, err, ErrNoEngines)
 
-	// And one that cannot read declarations would be a service any caller
-	// could point somewhere else.
-	_, err = build(host, withEngines(registry))
-	require.ErrorIs(t, err, ErrNoManifests)
+	// And one with no host has nothing to answer on.
+	_, err = build(nil, withEngines(registry))
+	require.ErrorIs(t, err, ErrNoHost)
 }
 
 func TestTheServiceTakesWhatItIsGiven(t *testing.T) {

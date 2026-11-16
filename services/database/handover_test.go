@@ -6,10 +6,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/libp2p/go-libp2p/core/host"
-	mocknet "github.com/libp2p/go-libp2p/p2p/net/mock"
 	"github.com/stretchr/testify/require"
 
+	"github.com/taubyte/tau/p2p/peer/peertest"
 	"github.com/taubyte/tau/pkg/database"
 	"github.com/taubyte/tau/pkg/rendezvous"
 )
@@ -29,57 +28,40 @@ type pair struct {
 func pairOf(t *testing.T, floor int) *pair {
 	t.Helper()
 
-	mn := mocknet.New()
-	t.Cleanup(func() { mn.Close() })
-	hosts := make([]host.Host, 2)
-	for i := range hosts {
-		h, err := mn.GenPeer()
-		require.NoError(t, err)
-		hosts[i] = h
-	}
-	require.NoError(t, mn.LinkAll())
-	require.NoError(t, mn.ConnectAllButSelf())
-
+	mn := peertest.Net(t)
+	reg := registered(t, mn)
 	at := address{project: projectID, environment: "prod", id: kvID}
-	fleet := []rendezvous.Peer{
-		{ID: hosts[0].ID().String(), Accepts: true},
-		{ID: hosts[1].ID().String(), Accepts: true},
-	}
 
-	// WHICHEVER PLACEMENT WANTS, THE OTHER IS THE ONE THAT LEAVES. Asserting
-	// about a fixed one of the two would be asserting about a hash.
-	want := rendezvous.Desired(resourceOf(at), fleet, floor)
-	require.NotEmpty(t, want)
-	keeping := map[string]bool{}
-	for _, id := range want {
-		keeping[id] = true
-	}
-
-	out := &pair{at: at, fleet: fleet, nodes: map[string]*server{},
+	out := &pair{at: at, nodes: map[string]*server{},
 		holds: map[string]*says{}, engines: map[string]*accounting{}}
-	for _, h := range hosts {
-		peer := h.ID().String()
+	var nodes []*server
+	var nets []*network
+	for range 2 {
 		holds := &says{held: true, onDisk: []database.Spec{sessionsSpec()}}
-
 		engine := &accounting{}
 		registry := database.NewRegistry()
 		require.NoError(t, registry.Register(t.Context(), engine))
 
-		s, err := build(h,
+		s, net := serveOn(t, mn, reg, floor,
 			withEngines(registry),
-			withRegister(&published{revision: 1, object: compiled()}),
 			withHoldings(holds),
-			withPeers(func() []rendezvous.Peer { return fleet }),
 			withIdle(time.Hour),
 			// LONG, so the only sweep in these tests is the one the test runs.
 			// A ticking one would be a second actor racing the assertion.
 			withSweep(time.Hour))
-		require.NoError(t, err)
-		s.region = floorOf(floor)
-		require.NoError(t, s.serve(t.Context()))
-		t.Cleanup(func() { s.Close() })
-
-		out.nodes[peer], out.holds[peer], out.engines[peer] = s, holds, engine
+		out.nodes[s.peer], out.holds[s.peer], out.engines[s.peer] = s, holds, engine
+		nodes, nets = append(nodes, s), append(nets, net)
+	}
+	require.NoError(t, mn.LinkAll())
+	// EACH FINDS THE OTHER, and whichever placement wants, the other is the one that
+	// leaves. Asserting about a fixed one of the two would be asserting about a hash.
+	finds(nodes, nets)
+	out.fleet = nodes[0].discovered()
+	keeping := map[string]bool{}
+	for _, id := range rendezvous.Desired(resourceOf(at), out.fleet, floor) {
+		keeping[id] = true
+	}
+	for peer, holds := range out.holds {
 		if !keeping[peer] {
 			out.going, out.saying = peer, holds
 		}
@@ -121,27 +103,18 @@ func TestADatabaseIsNotReleasedToANodeThatIsBehind(t *testing.T) {
 }
 
 func TestTheSweepRunsOnItsInterval(t *testing.T) {
-	mn := mocknet.New()
-	t.Cleanup(func() { mn.Close() })
-	h, err := mn.GenPeer()
-	require.NoError(t, err)
+	mn := peertest.Net(t)
+	reg := registered(t, mn)
 
 	holds := &says{held: true, onDisk: []database.Spec{sessionsSpec()}}
 	registry := database.NewRegistry()
 	require.NoError(t, registry.Register(t.Context(), &accounting{}))
 
-	fleet := []rendezvous.Peer{{ID: h.ID().String(), Accepts: true}}
-	s, err := build(h,
+	serveOn(t, mn, reg, 1,
 		withEngines(registry),
-		withRegister(&published{revision: 1, object: compiled()}),
 		withHoldings(holds),
-		withPeers(func() []rendezvous.Peer { return fleet }),
 		withIdle(time.Hour),
 		withSweep(5*time.Millisecond))
-	require.NoError(t, err)
-	s.region = floorOf(1)
-	require.NoError(t, s.serve(t.Context()))
-	t.Cleanup(func() { s.Close() })
 
 	require.Eventually(t, func() bool { return holds.reads() > 0 },
 		time.Second, 5*time.Millisecond, "the sweep never asked what this node holds")
@@ -152,44 +125,31 @@ func TestTheSweepRunsOnItsInterval(t *testing.T) {
 func bothDesired(t *testing.T, otherHolds bool) (*server, *says) {
 	t.Helper()
 
-	mn := mocknet.New()
-	t.Cleanup(func() { mn.Close() })
-	hosts := make([]host.Host, 2)
-	for i := range hosts {
-		h, err := mn.GenPeer()
-		require.NoError(t, err)
-		hosts[i] = h
-	}
-	require.NoError(t, mn.LinkAll())
-	require.NoError(t, mn.ConnectAllButSelf())
+	mn := peertest.Net(t)
+	reg := registered(t, mn)
 
-	fleet := []rendezvous.Peer{
-		{ID: hosts[0].ID().String(), Accepts: true},
-		{ID: hosts[1].ID().String(), Accepts: true},
-	}
-
-	build := func(h host.Host, holds *says) *server {
+	var nodes []*server
+	var nets []*network
+	start := func(holds *says) *server {
 		registry := database.NewRegistry()
 		require.NoError(t, registry.Register(t.Context(), &accounting{}))
 
 		// FLOOR TWO OVER TWO NODES, so both are desired and neither is leaving.
-		s, err := build(h,
+		s, net := serveOn(t, mn, reg, 2,
 			withEngines(registry),
-			withRegister(&published{revision: 1, object: compiled()}),
 			withHoldings(holds),
-			withPeers(func() []rendezvous.Peer { return fleet }),
 			withIdle(time.Hour),
 			withSweep(time.Hour))
-		require.NoError(t, err)
-		s.region = floorOf(2)
-		require.NoError(t, s.serve(t.Context()))
-		t.Cleanup(func() { s.Close() })
+		nodes, nets = append(nodes, s), append(nets, net)
 		return s
 	}
 
 	mine := &says{held: true, onDisk: []database.Spec{sessionsSpec()}}
-	build(hosts[1], &says{held: otherHolds})
-	return build(hosts[0], mine), mine
+	start(&says{held: otherHolds})
+	s := start(mine)
+	require.NoError(t, mn.LinkAll())
+	finds(nodes, nets)
+	return s, mine
 }
 
 func TestACoHolderThatAnswersIsNotPending(t *testing.T) {

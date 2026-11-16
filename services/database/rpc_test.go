@@ -1,23 +1,20 @@
 package database
 
 import (
-	"context"
 	"encoding/json"
-	"fmt"
 	"testing"
 	"time"
 
 	"connectrpc.com/connect"
-	mocknet "github.com/libp2p/go-libp2p/p2p/net/mock"
 	"github.com/stretchr/testify/require"
 
+	"github.com/taubyte/tau/p2p/peer/peertest"
 	"github.com/taubyte/tau/p2p/rpc"
 	"github.com/taubyte/tau/pkg/database"
 	databasev1 "github.com/taubyte/tau/pkg/proto/gen/tau/database/v1"
 	"github.com/taubyte/tau/pkg/proto/gen/tau/database/v1/databasev1connect"
 	cmmock "github.com/taubyte/tau/services/cm/mock"
 	"github.com/taubyte/tau/services/cm/settings"
-	"github.com/taubyte/tau/services/manifests"
 )
 
 // Drives the service over a real libp2p stream: what a caller can reach and what it
@@ -80,25 +77,6 @@ func compiled() []byte {
 	return raw
 }
 
-// published is a manifests node holding one deployment, so the service reads real
-// declarations rather than being told what they are.
-type published struct {
-	revision uint64
-	object   []byte
-}
-
-func (p *published) Resolve(context.Context, string, string) (manifests.Pointer, error) {
-	return manifests.Pointer{Object: manifests.IDOf(p.object), Revision: p.revision}, nil
-}
-
-func (p *published) Object(_ context.Context, id manifests.ObjectID) ([]byte, error) {
-	switch id {
-	case manifests.IDOf(p.object):
-		return p.object, nil
-	}
-	return nil, fmt.Errorf("no such object")
-}
-
 // floorOf is cm answering a region whose databases are each held by replication
 // nodes.
 func floorOf(replication int) *cmmock.CM {
@@ -111,30 +89,21 @@ func floorOf(replication int) *cmmock.CM {
 func serving(t *testing.T) (databasev1connect.DatabaseServiceClient, *server) {
 	t.Helper()
 
-	mn := mocknet.New()
-	t.Cleanup(func() { mn.Close() })
-
-	server, err := mn.GenPeer()
-	require.NoError(t, err)
-	caller, err := mn.GenPeer()
-	require.NoError(t, err)
-	require.NoError(t, mn.LinkAll())
-	require.NoError(t, mn.ConnectAllButSelf())
+	mn := peertest.Net(t)
+	reg := registered(t, mn)
 
 	engine := &accounting{}
 	registry := database.NewRegistry()
 	require.NoError(t, registry.Register(t.Context(), engine))
 
-	s, err := build(server,
+	s, _ := serveOn(t, mn, reg, settings.Defaults().Replication,
 		withEngines(registry),
-		withRegister(&published{revision: 1, object: compiled()}),
 		withIdle(time.Hour))
-	require.NoError(t, err)
-	s.region = floorOf(settings.Defaults().Replication)
-	require.NoError(t, s.serve(t.Context()))
-	t.Cleanup(func() { s.Close() })
 
-	conn, err := rpc.NewClient(caller, server.ID(), Protocol)
+	caller := mn.Mock(t.Context())
+	t.Cleanup(caller.Close)
+	require.NoError(t, mn.LinkAll())
+	conn, err := rpc.NewClient(caller.Host(), s.host.ID(), Protocol)
 	require.NoError(t, err)
 	t.Cleanup(func() { conn.Close() })
 
@@ -142,7 +111,7 @@ func serving(t *testing.T) (databasev1connect.DatabaseServiceClient, *server) {
 }
 
 func ref(id string) *databasev1.Ref {
-	return &databasev1.Ref{Project: "shop", Environment: "prod", Id: id}
+	return &databasev1.Ref{Project: projectID, Environment: "prod", Id: id}
 }
 
 func TestADatabaseRoundTripsOverTheWire(t *testing.T) {

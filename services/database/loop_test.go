@@ -5,37 +5,41 @@ import (
 	"testing"
 	"time"
 
-	mocknet "github.com/libp2p/go-libp2p/p2p/net/mock"
+	libp2ppeer "github.com/libp2p/go-libp2p/core/peer"
+	libp2ptest "github.com/libp2p/go-libp2p/core/test"
 	"github.com/stretchr/testify/require"
 
+	"github.com/taubyte/tau/p2p/peer/peertest"
 	"github.com/taubyte/tau/pkg/database"
-	"github.com/taubyte/tau/pkg/rendezvous"
-	"github.com/taubyte/tau/services/cm/settings"
 )
 
-// sweeping builds a service that holds one database and can see a fleet.
-func sweeping(t *testing.T, holds *says, at []rendezvous.Peer, floor int) *server {
+// sweeping builds a service that holds one database, in a region whose databases
+// are each held by floor nodes, alone until a test says what its discovery finds.
+func sweeping(t *testing.T, holds *says, floor int) (*server, *network) {
 	t.Helper()
-
-	mn := mocknet.New()
-	t.Cleanup(func() { mn.Close() })
-	server, err := mn.GenPeer()
-	require.NoError(t, err)
+	mn := peertest.Net(t)
+	reg := registered(t, mn)
 
 	engine := &accounting{}
 	registry := database.NewRegistry()
 	require.NoError(t, registry.Register(t.Context(), engine))
 
-	s, err := build(server,
+	s, net, err := databaseOn(t, mn, reg,
 		withEngines(registry),
-		withRegister(&published{revision: 1, object: compiled()}),
 		withHoldings(holds),
-		withPeers(func() []rendezvous.Peer { return at }),
 		withIdle(time.Hour))
 	require.NoError(t, err)
 	s.region = floorOf(floor)
 	t.Cleanup(func() { s.Close() })
-	return s
+	return s, net
+}
+
+// gone is a peer discovery names that nobody runs.
+func gone(t *testing.T) libp2ppeer.ID {
+	t.Helper()
+	id, err := libp2ptest.RandPeerID()
+	require.NoError(t, err)
+	return id
 }
 
 func sessionsSpec() database.Spec {
@@ -44,10 +48,7 @@ func sessionsSpec() database.Spec {
 
 func TestASweepKeepsWhatItShould(t *testing.T) {
 	holds := &says{held: true, onDisk: []database.Spec{sessionsSpec()}}
-	fleet := peers("me")
-
-	s := sweeping(t, holds, fleet, 1)
-	s.peer = "me"
+	s, _ := sweeping(t, holds, 1)
 
 	s.reconsider(t.Context())
 	require.Empty(t, holds.destroyed, "a node deleted a copy it should hold")
@@ -59,11 +60,10 @@ func TestASweepKeepsWhatItShould(t *testing.T) {
 
 func TestASweepHoldsOnWhenItsReplacementCannotBeReached(t *testing.T) {
 	holds := &says{held: true, onDisk: []database.Spec{sessionsSpec()}}
-	// `other` is desired and is not this node — and is not dialable either.
-	fleet := peers("other")
-
-	s := sweeping(t, holds, fleet, 1)
-	s.peer = "me"
+	// The node discovery names above this one is desired and is not this node —
+	// and is not dialable either.
+	s, net := sweeping(t, holds, 1)
+	net.set(Protocol, s.host.ID(), outranking(t, address{project: projectID, environment: "prod", id: kvID}, s))
 
 	s.reconsider(t.Context())
 	require.Empty(t, holds.destroyed,
@@ -76,52 +76,38 @@ func TestASweepHoldsOnWhenItsReplacementCannotBeReached(t *testing.T) {
 
 func TestASweepWalksOnlyWhatThisNodeHolds(t *testing.T) {
 	holds := &says{held: true}
-	s := sweeping(t, holds, peers("other"), 1)
-	s.peer = "me"
+	s, net := sweeping(t, holds, 1)
+	net.set(Protocol, s.host.ID(), outranking(t, address{project: projectID, environment: "prod", id: kvID}, s))
 
 	s.reconsider(t.Context())
 	require.Empty(t, holds.destroyed)
 }
 
-func TestASweepWithoutAFleetDoesNothing(t *testing.T) {
-	holds := &says{held: true, onDisk: []database.Spec{sessionsSpec()}}
-
-	mn := mocknet.New()
-	t.Cleanup(func() { mn.Close() })
-	server, err := mn.GenPeer()
-	require.NoError(t, err)
-
-	engine := &accounting{}
+// A node that holds nothing of its own has nothing to sweep, and its loop says so at
+// once rather than ticking.
+func TestASweepOfANodeHoldingNothingOfItsOwnDoesNothing(t *testing.T) {
+	mn := peertest.Net(t)
+	reg := registered(t, mn)
 	registry := database.NewRegistry()
-	require.NoError(t, registry.Register(t.Context(), engine))
-
-	s, err := build(server,
-		withEngines(registry),
-		withRegister(&published{revision: 1, object: compiled()}),
-		withHoldings(holds),
-		withIdle(time.Hour))
+	require.NoError(t, registry.Register(t.Context(), &accounting{}))
+	s, _, err := databaseOn(t, mn, reg, withEngines(registry), withIdle(time.Hour))
 	require.NoError(t, err)
-	s.region = floorOf(settings.Defaults().Replication)
 	t.Cleanup(func() { s.Close() })
 
-	// run returns at once rather than ticking against a fleet it cannot see.
 	done := make(chan struct{})
 	go func() { s.run(context.Background()); close(done) }()
 	select {
 	case <-done:
 	case <-time.After(time.Second):
-		t.Fatal("a node with no fleet started sweeping anyway")
+		t.Fatal("a node holding nothing of its own started sweeping anyway")
 	}
-	require.Empty(t, holds.destroyed)
 }
 
 func TestASweepCountsACoHolderItCannotConfirm(t *testing.T) {
 	holds := &says{held: true, onDisk: []database.Spec{sessionsSpec()}}
 	// Two desired at a floor of two, and the other one is not dialable.
-	fleet := peers("me", "other")
-
-	s := sweeping(t, holds, fleet, 2)
-	s.peer = "me"
+	s, net := sweeping(t, holds, 2)
+	net.set(Protocol, s.host.ID(), gone(t))
 
 	s.reconsider(t.Context())
 	require.Empty(t, holds.destroyed, "repair deleted something")
@@ -131,10 +117,7 @@ func TestASweepCountsACoHolderItCannotConfirm(t *testing.T) {
 
 func TestASweepDoesNotReportASmallFleetAsShort(t *testing.T) {
 	holds := &says{held: true, onDisk: []database.Spec{sessionsSpec()}}
-	fleet := peers("me")
-
-	s := sweeping(t, holds, fleet, 2)
-	s.peer = "me"
+	s, _ := sweeping(t, holds, 2)
 
 	s.reconsider(t.Context())
 	require.Zero(t, s.Pending())
@@ -145,8 +128,7 @@ func TestASweepLeavesWhatItCannotResolve(t *testing.T) {
 		Type: database.KV, Project: projectID, Environment: "prod", Name: "QmNobodyDeclaresThis",
 	}}}
 
-	s := sweeping(t, holds, peers("me"), 1)
-	s.peer = "me"
+	s, _ := sweeping(t, holds, 1)
 
 	s.reconsider(t.Context())
 	require.Empty(t, holds.destroyed, "a copy nobody could resolve was deleted")

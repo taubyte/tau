@@ -18,9 +18,7 @@ import (
 	wasmtier "github.com/taubyte/tau/pkg/invoke/wasm"
 	pkgkvdb "github.com/taubyte/tau/pkg/kvdb"
 	"github.com/taubyte/tau/pkg/raft"
-	"github.com/taubyte/tau/pkg/rendezvous"
 	"github.com/taubyte/tau/services/cm/settings"
-	"github.com/taubyte/tau/services/manifests"
 )
 
 // Service is the database service as an instance runs it.
@@ -69,40 +67,26 @@ func (s *server) Start(ctx context.Context) error {
 	}
 	region := settings.On(h)
 	s.region = region
-	views := manifests.ViewsOn(h)
 	replicas := &replicas{Node: h.Peer(), region: region, open: map[string]kvdb.Instance{}}
 	copies, err := NewCopies(replicas, ledgers, replicas)
 	if err != nil {
-		views.Close()
 		return err
 	}
 	engine, err := kvengine.New(copies.Entries)
 	if err != nil {
-		views.Close()
 		return fmt.Errorf("database: %w", err)
 	}
 	registry := database.NewRegistry()
 	if err := registry.Register(ctx, engine); err != nil {
-		views.Close()
 		return fmt.Errorf("database: %w", err)
 	}
 
 	opts := []option{
 		withEngines(registry),
 		withConsensus(database.CRDT, database.Raft),
-		withRegister(views),
 		withHoldings(copies),
 		withClock(h.Now),
 		withSweep(cfg.Sweep),
-		// THE FLEET AS DISCOVERY FINDS IT, asked each sweep: the nodes serving
-		// databases, and this one.
-		withPeers(func() []rendezvous.Peer {
-			out := []rendezvous.Peer{{ID: h.Peer().ID().String(), Accepts: true}}
-			for _, id := range service.Serving(h, Protocol) {
-				out = append(out, rendezvous.Peer{ID: id.String(), Accepts: true})
-			}
-			return out
-		}),
 	}
 	if cfg.MaxResident != 0 {
 		opts = append(opts, withMaxResident(cfg.MaxResident))
@@ -110,8 +94,7 @@ func (s *server) Start(ctx context.Context) error {
 	if cfg.Idle != 0 {
 		opts = append(opts, withIdle(cfg.Idle))
 	}
-	if err := s.assemble(h.Peer().Host(), opts...); err != nil {
-		views.Close()
+	if err := s.assemble(h, opts...); err != nil {
 		return err
 	}
 	// THE REGION'S FLOOR IS CM'S, wherever cm runs and whenever it starts, and a node
@@ -120,7 +103,7 @@ func (s *server) Start(ctx context.Context) error {
 	waiting, stop := context.WithCancel(ctx)
 	// THE WAIT FIRST, THEN THE CONNECTIONS BEFORE THE GROUPS UNDER THEM, and the stores
 	// last: a ledger's connection is a prefix over a group.
-	s.owned = append(s.owned, cancelling(stop), ledgers, replicas, views, region)
+	s.owned = append(s.owned, cancelling(stop), ledgers, replicas, region)
 	go s.listenOnceHeard(ctx, waiting, region, h)
 	return nil
 }

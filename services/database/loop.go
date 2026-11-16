@@ -52,9 +52,9 @@ func (s *server) Pending() int { return s.pending() }
 
 // run reconsiders what this node holds, on an interval, until the context ends.
 func (s *server) run(ctx context.Context) {
-	if s.holdings == nil || s.peers == nil {
-		// A node that cannot see a fleet, or cannot let go of anything, has
-		// nothing to reconsider. It still serves.
+	if s.holdings == nil {
+		// A node that cannot let go of anything has nothing to reconsider. It still
+		// serves.
 		return
 	}
 
@@ -73,7 +73,7 @@ func (s *server) run(ctx context.Context) {
 // reconsider walks this node's copies once.
 func (s *server) reconsider(ctx context.Context) {
 	floor, known := s.floor(ctx)
-	peers := s.peers()
+	peers := s.discovered()
 
 	short := 0
 	for _, spec := range s.holdings.OnDisk(ctx) {

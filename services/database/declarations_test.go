@@ -3,6 +3,7 @@ package database
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -118,4 +119,22 @@ func TestEveryModelsConnectionIsReadOffItsOwnBlock(t *testing.T) {
 	require.Equal(t, specs.DatabaseVectorConsensusCrdt, vector.consensus)
 
 	require.Equal(t, typeBlock{}, blockOf(specs.Database{}))
+}
+
+// published is a register holding one deployment, for the declarations a test reads
+// through it.
+type published struct {
+	revision uint64
+	object   []byte
+}
+
+func (p *published) Resolve(context.Context, string, string) (manifests.Pointer, error) {
+	return manifests.Pointer{Object: manifests.IDOf(p.object), Revision: p.revision}, nil
+}
+
+func (p *published) Object(_ context.Context, id manifests.ObjectID) ([]byte, error) {
+	if id == manifests.IDOf(p.object) {
+		return p.object, nil
+	}
+	return nil, fmt.Errorf("no such object")
 }
