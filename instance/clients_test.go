@@ -19,12 +19,12 @@ func TestEveryClientsRetryIsOneSectionOfTheNodesConfig(t *testing.T) {
 	require.NoError(t, yaml.Unmarshal([]byte("clients:\n  retry:\n    first: 1s\n    max: 4s\n    for: 1m\n"), &cfg))
 	require.Equal(t, rpc.Retry{First: time.Second, Max: 4 * time.Second, For: time.Minute}, cfg.Clients.Retry)
 
-	n, _, _ := makeNode(t, mn, Config{Services: []string{service.Stats}, Clients: cfg.Clients})
-	require.Equal(t, cfg.Clients.Retry, n.HostOf(service.Stats).Retry(), "a service on the node is not given the node's retry")
+	n, _, _ := makeNode(t, mn, Config{Services: []string{service.Manifests}, Clients: cfg.Clients})
+	require.Equal(t, cfg.Clients.Retry, n.HostOf(service.Manifests).Retry(), "a service on the node is not given the node's retry")
 }
 
 func TestARetryNoClientCouldFollowIsRefused(t *testing.T) {
 	mn := peertest.Net(t)
-	_, err := New(mockPeer(t, mn), rooted(t, Config{Services: []string{service.Stats}, Clients: Clients{Retry: rpc.Retry{First: -time.Second}}}), shipped())
+	_, err := New(mockPeer(t, mn), rooted(t, Config{Services: []string{service.Manifests}, Clients: Clients{Retry: rpc.Retry{First: -time.Second}}}), shipped())
 	require.ErrorContains(t, err, "clients")
 }

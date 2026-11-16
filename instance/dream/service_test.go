@@ -25,7 +25,7 @@ import (
 
 func TestAServiceAnswersThroughTheGateway(t *testing.T) {
 	u, err := nodeDream.Start(t.Context(), t.Name(), nodeDream.Config{
-		Services:  []string{service.Manifests, service.Worker, service.Stats, service.CM, service.Gateway, storageService.Descriptor.Name, service.PLM, service.Builder, service.Auth},
+		Services:  []string{service.Manifests, service.Worker, service.CM, service.Gateway, storageService.Descriptor.Name, service.PLM, service.Builder, service.Auth},
 		Container: containers.Docker,
 	})
 	require.NoError(t, err)

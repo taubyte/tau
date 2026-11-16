@@ -10,7 +10,7 @@
 # things somewhere that is not the machine the owner is using.
 #
 # Usage:
-#   scripts/mac-test.sh ./pkg/stats                    # run a package's tests
+#   scripts/mac-test.sh ./pkg/invoke                   # run a package's tests
 #   scripts/mac-test.sh ./pkg/engine -test.run TestX -test.v
 #   scripts/mac-test.sh --sync ./pkg/tcc/...           # ship testdata first
 #
@@ -54,7 +54,7 @@ if [ "${1:-}" = "--sync" ]; then SYNC=1; shift; fi
 
 PKG="${1:?usage: scripts/mac-test.sh [--sync] <pkg> [test args...]}"; shift
 
-# The package directory relative to the repo root, e.g. ./pkg/stats -> pkg/stats.
+# The package directory relative to the repo root, e.g. ./pkg/invoke -> pkg/invoke.
 REL="${PKG#./}"
 REL="${REL%/...}"
 [ -d "$REL" ] || { echo "mac-test: $REL is not a directory in this repo" >&2; exit 2; }

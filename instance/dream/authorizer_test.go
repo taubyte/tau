@@ -32,7 +32,7 @@ func guardWASM(t *testing.T) []byte {
 
 func TestAGuardDecidesForARealGuest(t *testing.T) {
 	u, err := nodeDream.Start(t.Context(), t.Name(), nodeDream.Config{
-		Services: []string{service.Manifests, service.Worker, service.Stats, service.CM, storageService.Descriptor.Name, service.PLM, service.Builder, service.Auth},
+		Services: []string{service.Manifests, service.Worker, service.CM, storageService.Descriptor.Name, service.PLM, service.Builder, service.Auth},
 	})
 	require.NoError(t, err)
 	defer u.Close()

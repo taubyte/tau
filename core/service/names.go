@@ -6,7 +6,6 @@ package service
 const (
 	Keyring    = "keyring"
 	CM         = "cm"
-	Stats      = "stats"
 	Manifests  = "manifests"
 	Placement  = "placement"
 	Vault      = "vault"

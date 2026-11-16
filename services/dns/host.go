@@ -17,7 +17,7 @@ import (
 // Name is what a node's config runs dns under.
 const Name = service.DNS
 
-// Descriptor is what it says about itself: stats beside it keeps what it reports.
+// Descriptor is what it says about itself.
 var Descriptor = service.Descriptor{Name: Name}
 
 // Catalog is the names of every service a node of this cloud can run, as the node
@@ -46,10 +46,10 @@ type hostConfig struct {
 	CloudFqdn string `yaml:"cloudfqdn,omitempty"`
 }
 
-// Start answers on the address its section names, from its node: the stats view it
-// routes from, manifests' host index, the worker and its component tier for what
-// a project's zones say, the cloud's service names, and the DNS-01 values the node
-// holds while it proves a certificate.
+// Start answers on the address its section names, from its node: placement's advice
+// for gateways and proxies, manifests' host index, the worker and its component tier
+// for what a project's zones say, the cloud's service names from p2p discovery, and
+// the DNS-01 values the node holds while it proves a certificate.
 func (s *Service) Descriptor() service.Descriptor { return Descriptor }
 
 func (s *Service) Start(ctx context.Context, h service.Host) error {

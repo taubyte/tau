@@ -14,6 +14,7 @@ import (
 
 	nodeDream "github.com/taubyte/tau/instance/dream"
 	"github.com/taubyte/tau/services/manifests"
+	"github.com/taubyte/tau/services/worker/engine"
 )
 
 // All of v2 running: a project published through one node's manifests; a request at
@@ -24,7 +25,7 @@ import (
 func TestAFleetServesARequestEndToEnd(t *testing.T) {
 	// Three nodes, each running one thing, so none can answer its own question.
 	u, err := nodeDream.Start(t.Context(), t.Name(), nodeDream.Config{
-		Services: []string{service.Manifests, service.Stats},
+		Services: []string{service.Manifests},
 	})
 	require.NoError(t, err)
 	defer u.Close()
@@ -63,11 +64,11 @@ func TestAGatewayNodeReachesAWorkerNode(t *testing.T) {
 	// BUILT AS A PUSH IS, by the cloud's builder.
 	publish(t, u, pids, deployed{name: "with/function/wasm", host: "hello.example.com"}, artifacts{"": handlerWASM(t)})
 
-	// Both nodes see each other before anything is routed.
+	// Each node finds the other's services before anything is routed.
 	require.Eventually(t, func() bool {
-		return len(edge.Stats().Route(service.Worker, time.Minute)) > 0 &&
-			len(compute.Stats().Route(service.Manifests, time.Minute)) > 0
-	}, 30*time.Second, 200*time.Millisecond, "the fleet never saw itself")
+		return len(service.Serving(edge.HostOf("test"), engine.Protocol)) > 0 &&
+			len(service.Serving(compute.HostOf("test"), manifests.Protocol)) > 0
+	}, 30*time.Second, 200*time.Millisecond, "the nodes never found each other")
 
 	// A REQUEST, THROUGH THE GATEWAY, ALL THE WAY TO THE HANDLER. The publish reaches
 	// the other node's manifests when the CRDT gets there; until then the name is not

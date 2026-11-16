@@ -15,27 +15,24 @@ import (
 	taupeer "github.com/taubyte/tau/p2p/peer"
 	"github.com/taubyte/tau/p2p/peer/peertest"
 	"github.com/taubyte/tau/pkg/specs"
-	"github.com/taubyte/tau/pkg/stats"
 	dnsService "github.com/taubyte/tau/services/dns"
 	"github.com/taubyte/tau/services/manifests"
 	proxyService "github.com/taubyte/tau/services/proxy"
-	statsService "github.com/taubyte/tau/services/stats"
 )
 
-// The proxy's port, carried by stats, comes back from a real resolver query.
+// The proxy's port, carried by placement, comes back from a real resolver query.
 
 // serving is a node that runs the whole chain and answers on an ephemeral port,
 // because :53 needs a privilege a test does not have.
 func serving(t *testing.T, mn *taupeer.Mocknet, compiled []byte, hosts ...string) *composed {
 	t.Helper()
 
-	cfg := Config{Services: []string{service.Manifests, service.Worker, service.Stats, service.Placement, service.Proxy, service.DNS}}
+	cfg := Config{Services: []string{service.Manifests, service.Worker, service.Placement, service.Proxy, service.DNS}}
 	cfg.CloudFqdn = "tau.example.io"
 
-	// Both timers (proxy sweep and stats tick) are wound down rather than waited out.
+	// The proxy's sweep is wound down rather than waited out.
 	cfg.Sections = map[string]any{
 		service.Proxy: proxyService.Config{Sweep: 100 * time.Millisecond},
-		service.Stats: statsService.Config{Interval: 200 * time.Millisecond},
 		service.DNS:   dnsService.Config{NodeZone: "nodes.tau.example.io"},
 	}
 
@@ -144,7 +141,7 @@ func TestANameNothingServesIsServfail(t *testing.T) {
 
 func TestANodeRunningDnsAnswersOnItsAddresses(t *testing.T) {
 	mn := peertest.Net(t)
-	n, _, _, nHas := makeNodeHas(t, mn, Config{Services: []string{service.Manifests, service.Stats, service.DNS}})
+	n, _, _, nHas := makeNodeHas(t, mn, Config{Services: []string{service.Manifests, service.DNS}})
 	require.NoError(t, n.Start(t.Context()))
 	require.Len(t, nHas.dns.Addrs(), 2)
 }
@@ -165,21 +162,22 @@ func TestADnsNodeSaysWhereItBound(t *testing.T) {
 	}
 }
 
-func TestTheReportCarriesAddressesAndNotMultiaddrs(t *testing.T) {
+// The addresses a client is given for a node are its IPs, never multiaddrs.
+func TestTheAddressesAClientIsGivenAreIPs(t *testing.T) {
 	mn := peertest.Net(t)
-	n, h, _, nHas := makeNodeHas(t, mn, Config{Services: []string{service.Manifests, service.Stats}})
+	n, h, _ := makeNode(t, mn, Config{Services: []string{service.Manifests}})
 	require.NoError(t, n.Start(t.Context()))
 
-	snap := reported(t, nHas.stats, n, func(stats.Node) bool { return true })
-	require.NotEmpty(t, snap.Addresses, "a node that reports nowhere is routed to nowhere")
+	addrs := taupeer.ClientAddresses(n.Host())
+	require.NotEmpty(t, addrs, "a node with no address is routed to nowhere")
 
-	for _, a := range snap.Addresses {
+	for _, a := range addrs {
 		require.NotContains(t, a, "/", "a multiaddr is not an address: %q", a)
 		require.NotNil(t, net.ParseIP(a), "%q does not parse as an ip", a)
 	}
 
 	// And it is the host's own, not an invention.
-	require.LessOrEqual(t, len(snap.Addresses), len(h.Addrs()))
+	require.LessOrEqual(t, len(addrs), len(h.Addrs()))
 }
 
 // withZone is a project declaring a zone it owns, and the records in it.

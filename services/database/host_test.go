@@ -19,7 +19,6 @@ import (
 	cmmock "github.com/taubyte/tau/services/cm/mock"
 	"github.com/taubyte/tau/services/cm/settings"
 	"github.com/taubyte/tau/services/manifests"
-	statsService "github.com/taubyte/tau/services/stats"
 )
 
 // machine is the instance the database service runs on: a peer, a directory, a
@@ -116,11 +115,6 @@ func TestTheDatabaseServiceRunsFromWhatItsInstanceGivesIt(t *testing.T) {
 	ledger, err := d.Local().OpenKV(ctx, ledgerGrant())
 	require.NoError(t, err)
 	require.Eventually(t, func() bool { return ledger.Put(ctx, "entry-1", []byte("one")) == nil }, 10*time.Second, 20*time.Millisecond)
-
-	// AND WHAT IT ADDS TO ITS NODE'S REPORT.
-	var snap statsService.Snapshot
-	s.Report(&snap)
-	require.Equal(t, s.Pending(), snap.DatabasesPending)
 }
 
 func TestTheDatabaseServiceRefusesWhatItCannotStartWith(t *testing.T) {

@@ -21,7 +21,6 @@ import (
 	"github.com/taubyte/tau/pkg/genesis"
 	kvdbmock "github.com/taubyte/tau/pkg/kvdb/mock"
 	"github.com/taubyte/tau/services/keyring"
-	statsService "github.com/taubyte/tau/services/stats"
 )
 
 // instance is what cm starts on: a peer, a directory, its config.
@@ -153,9 +152,6 @@ func TestCMKeepsTheDomainKeyGenesisYamlBringsIt(t *testing.T) {
 	id, _, err := s.Store().domain.Current(t.Context())
 	require.NoError(t, err)
 	require.Equal(t, broughtID, id)
-	var snap statsService.Snapshot
-	s.(*server).Report(&snap)
-	require.Equal(t, s.(*server).store.secrets.Transient(), snap.TransientSecrets[Name])
 }
 
 // cm on a node that finds a genesis.yaml and reaches no keyring starts, and reads or

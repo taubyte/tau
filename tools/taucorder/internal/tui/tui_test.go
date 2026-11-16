@@ -21,11 +21,11 @@ type src struct {
 }
 
 func (s *src) Nodes() []query.Node {
-	return []query.Node{{Peer: "12D3KooWAaaaaaaaaaaaaaaaaaaaaaaaaaaaa", Ready: true, Load: 0.5, Serving: []string{"register"}}}
+	return []query.Node{{Peer: "12D3KooWAaaaaaaaaaaaaaaaaaaaaaaaaaaaa", Serving: []string{"/tau/manifests/v1"}}}
 }
 
 func (s *src) Services() []query.Service {
-	return []query.Service{{Name: "register", Nodes: []string{"12D3KooWAaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}, Ready: 1}}
+	return []query.Service{{Name: "/tau/manifests/v1", Nodes: []string{"12D3KooWAaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}}}
 }
 
 func (s *src) Projects(context.Context) ([]query.Project, error) { return s.projects, s.err }
@@ -109,13 +109,13 @@ func TestViews(t *testing.T) {
 	s := newSrc()
 	m := start(s)
 	v := m.View()
-	for _, want := range []string{"taucorder", "Fleet", "12D3…aaaaaa", "register", "0.50"} {
+	for _, want := range []string{"taucorder", "Fleet", "12D3…aaaaaa", "/tau/manifests/v1"} {
 		if !strings.Contains(v, want) {
 			t.Fatalf("fleet view lacks %q:\n%s", want, v)
 		}
 	}
 	m = press(m, "tab")
-	if !strings.Contains(m.View(), "SERVICE") {
+	if !strings.Contains(m.View(), "PROTOCOL") {
 		t.Fatal(m.View())
 	}
 	m = press(m, "3")
@@ -127,7 +127,7 @@ func TestViews(t *testing.T) {
 		t.Fatal(m.View())
 	}
 	m = press(m, "shift+tab", "1", "2", "r")
-	if !strings.Contains(m.View(), "register") {
+	if !strings.Contains(m.View(), "/tau/manifests/v1") {
 		t.Fatal(m.View())
 	}
 }

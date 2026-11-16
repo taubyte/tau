@@ -114,7 +114,7 @@ func depth(t *testing.T, n *node) (ready, claimed int) {
 func consuming(t *testing.T, mn *taupeer.Mocknet, answers *answering, compiled []byte) (*node, *dispatcher) {
 	t.Helper()
 
-	n, _, _ := makeNode(t, mn, Config{Services: []string{Manifests, Worker, Stats, Primitives}},
+	n, _, _ := makeNode(t, mn, Config{Services: []string{Manifests, Worker, Primitives}},
 		WithRuntimes(answers), prebuilt())
 
 	_, err := n.Manifests().Local().Publish(t.Context(), manifests.Publication{
@@ -132,11 +132,9 @@ func consuming(t *testing.T, mn *taupeer.Mocknet, answers *answering, compiled [
 	// one is instant, so waiting for it is what makes a step deterministic.
 	require.NoError(t, n.Primitives().WaitForLeader(t.Context()))
 
-	// AND A DELIVERY IS PLACED, so this node has to be in its own view before it
-	// can take its own work. Asking placement while the first stats report is
-	// still in flight answers "no worker is ready to take this" — which is a
-	// property of how fast the machine is, and nothing this file is about.
-	sees(t, n, Worker)
+	// THIS NODE TAKES ITS OWN WORK, so discovery has to name its worker first;
+	// asking before it does answers "no worker is ready to take this".
+	findsItself(t, n)
 
 	return n, &dispatcher{node: n.Service}
 }
@@ -253,7 +251,7 @@ func TestAnInvocationThatErrorsIsNotAnAcknowledgement(t *testing.T) {
 func TestANodeDrainsOnlyWhatItHolds(t *testing.T) {
 	mn := peertest.Net(t)
 	answers := &answering{name: "wasm", status: 200}
-	n, _, _ := makeNode(t, mn, Config{Services: []string{Manifests, Worker, Stats}},
+	n, _, _ := makeNode(t, mn, Config{Services: []string{Manifests, Worker}},
 		WithRuntimes(answers), prebuilt())
 
 	_, err := n.Manifests().Local().Publish(t.Context(), manifests.Publication{
@@ -313,7 +311,7 @@ func TestNoDeclaredConcurrencyIsOneAtATime(t *testing.T) {
 func TestTheClaimLoopStopsWhenTheNodeCloses(t *testing.T) {
 	mn := peertest.Net(t)
 	answers := &answering{name: "wasm", status: 200}
-	n, _, _ := makeNode(t, mn, Config{Services: []string{Manifests, Worker, Stats}},
+	n, _, _ := makeNode(t, mn, Config{Services: []string{Manifests, Worker}},
 		WithRuntimes(answers), prebuilt())
 
 	require.NotNil(t, n.dispatchDone, "a node with a worker and raft runs one")
@@ -330,7 +328,7 @@ func TestAWorkerOnANodeWithNoGroupsSaysSo(t *testing.T) {
 	mn := peertest.Net(t)
 	// A node always has groups; a worker handed none keeps no ledger, and says so
 	// rather than serving a ledger database that cannot order a write.
-	_, _, err := startNode(t, mn, Config{Services: []string{Worker, Stats}}, withRaft(nil), WithRuntimes(&answering{name: "wasm", status: 200}))
+	_, _, err := startNode(t, mn, Config{Services: []string{Worker}}, withRaft(nil), WithRuntimes(&answering{name: "wasm", status: 200}))
 	require.ErrorContains(t, err, "no way to open a group")
 }
 

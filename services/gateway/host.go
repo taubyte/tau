@@ -22,7 +22,7 @@ type hostConfig struct {
 }
 
 // Start builds the gateway from its node: names resolved and projects read through
-// manifests' client, requests placed on workers from the stats view, provided
+// manifests' client, requests placed on workers on placement's advice, provided
 // certificates and package files read through the secrets and storage clients, and
 // what the node offers beside it: the bus a browser attaches to and who may attach,
 // and where a build's artifact is; generated names are ordered through its own cm

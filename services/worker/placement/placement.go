@@ -62,10 +62,6 @@ type Conns interface {
 }
 
 // Routes is an Invoker that can also ask a router where a request goes.
-//
-// NOT `Router`, which in this package already means the stats read placement
-// decides FROM. Two things called Router, one choosing a node and one choosing a
-// destination, is a collision a reader has to hold in their head on every line.
 type Routes interface {
 	Route(ctx context.Context, at specs.Address, req *invoke.Request) (*invoke.Routing, error)
 }

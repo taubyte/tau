@@ -8,9 +8,7 @@ import (
 
 	"github.com/taubyte/tau/core/service"
 	"github.com/taubyte/tau/pkg/specs"
-	pkgstats "github.com/taubyte/tau/pkg/stats"
 	"github.com/taubyte/tau/services/manifests"
-	statsService "github.com/taubyte/tau/services/stats"
 	vaultService "github.com/taubyte/tau/services/vault"
 	"github.com/taubyte/tau/services/worker/engine"
 	"github.com/taubyte/tau/services/worker/placement"
@@ -19,7 +17,7 @@ import (
 // Name is what a node's config runs the proxy under.
 const Name = service.Proxy
 
-// Descriptor is what it says about itself: stats beside it keeps what it reports.
+// Descriptor is what it says about itself.
 var Descriptor = service.Descriptor{Name: Name}
 
 var log = logging.Logger("tau.proxy")
@@ -87,15 +85,4 @@ func (p proxies) Proxies(ctx context.Context) []Bind {
 		out = append(out, Bind{Project: h.Project, Environment: h.Environment, Scope: h.Scope, Name: h.Name})
 	}
 	return out
-}
-
-// Report is every socket this node accepts connections on, for dns's SRV answers, and
-// the name each answers to: a client resolves the name before it asks for the port.
-func (s *Service) Report(snap *statsService.Snapshot) {
-	for _, sock := range s.Serving() {
-		snap.Serving = append(snap.Serving, sock.Host)
-		snap.Sockets = append(snap.Sockets, pkgstats.Socket{
-			Host: sock.Host, Protocol: sock.Protocol, Transport: sock.Transport, Port: sock.Port,
-		})
-	}
 }

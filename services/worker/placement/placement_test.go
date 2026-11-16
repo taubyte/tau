@@ -15,7 +15,6 @@ import (
 
 	"github.com/taubyte/tau/pkg/invoke"
 	"github.com/taubyte/tau/pkg/specs"
-	"github.com/taubyte/tau/pkg/stats"
 	placements "github.com/taubyte/tau/services/placement"
 	"github.com/taubyte/tau/services/worker/engine"
 )
@@ -28,12 +27,18 @@ func newHost(t testing.TB, mn mocknet.Mocknet) host.Host {
 	return h
 }
 
+// row is one node a table holds: its peer, and how loaded it is.
+type row struct {
+	Peer string
+	Load float64
+}
+
 // table is placement's advice over a fixed set of nodes, so what is tested is the
 // choice and not a swarm: the nodes under <service>/<resource> hold it, the rest of
 // those under <service> follow.
 type table struct {
 	mu     sync.Mutex
-	byName map[string][]stats.Node
+	byName map[string][]row
 	asked  []string
 	err    error
 }
@@ -128,11 +133,11 @@ func newWorkers(t *testing.T, router Advisor, opts ...Option) (*Workers, host.Ho
 func TestAWarmNodeIsPreferred(t *testing.T) {
 	local := &recording{}
 
-	router := &table{byName: map[string][]stats.Node{}}
+	router := &table{byName: map[string][]row{}}
 	w, h := newWorkers(t, router, WithLocal(local))
 
-	router.byName["worker/shop/prod"] = []stats.Node{{Peer: h.ID().String(), Load: 0.9}}
-	router.byName["worker"] = []stats.Node{{Peer: "somebody-else", Load: 0.1}}
+	router.byName["worker/shop/prod"] = []row{{Peer: h.ID().String(), Load: 0.9}}
+	router.byName["worker"] = []row{{Peer: "somebody-else", Load: 0.1}}
 
 	res, err := w.Invoke(t.Context(), at(), &invoke.Request{})
 	require.NoError(t, err)
@@ -146,9 +151,9 @@ func TestAWarmNodeIsPreferred(t *testing.T) {
 func TestANodeThatHoldsNothingStillTakesIt(t *testing.T) {
 	local := &recording{}
 
-	router := &table{byName: map[string][]stats.Node{}}
+	router := &table{byName: map[string][]row{}}
 	w, h := newWorkers(t, router, WithLocal(local))
-	router.byName["worker"] = []stats.Node{{Peer: h.ID().String()}}
+	router.byName["worker"] = []row{{Peer: h.ID().String()}}
 
 	_, err := w.Invoke(t.Context(), at(), &invoke.Request{})
 	require.NoError(t, err)
@@ -158,11 +163,11 @@ func TestANodeThatHoldsNothingStillTakesIt(t *testing.T) {
 func TestANodeIsNotOfferedTwice(t *testing.T) {
 	local := &recording{err: errors.New("no route to peer")}
 
-	router := &table{byName: map[string][]stats.Node{}}
+	router := &table{byName: map[string][]row{}}
 	w, h := newWorkers(t, router, WithLocal(local))
 
-	router.byName["worker/shop/prod"] = []stats.Node{{Peer: h.ID().String()}}
-	router.byName["worker"] = []stats.Node{{Peer: h.ID().String()}}
+	router.byName["worker/shop/prod"] = []row{{Peer: h.ID().String()}}
+	router.byName["worker"] = []row{{Peer: h.ID().String()}}
 
 	_, err := w.Invoke(t.Context(), at(), &invoke.Request{})
 	require.Error(t, err)
@@ -170,7 +175,7 @@ func TestANodeIsNotOfferedTwice(t *testing.T) {
 }
 
 func TestNothingReadyIsSaidPlainly(t *testing.T) {
-	w, _ := newWorkers(t, &table{byName: map[string][]stats.Node{}})
+	w, _ := newWorkers(t, &table{byName: map[string][]row{}})
 
 	_, err := w.Invoke(t.Context(), at(), &invoke.Request{})
 	require.ErrorIs(t, err, ErrNoWorkers)
@@ -203,13 +208,13 @@ func TestOnlyAnUnreachableNodeIsRetried(t *testing.T) {
 func TestTheAttemptBudgetIsBounded(t *testing.T) {
 	local := &recording{err: errors.New("no route to peer")}
 
-	router := &table{byName: map[string][]stats.Node{}}
+	router := &table{byName: map[string][]row{}}
 	w, h := newWorkers(t, router, WithLocal(local), WithAttempts(2))
 
 	// The same peer listed several times: every one is a candidate, and the
 	// budget is what stops the loop.
 	me := h.ID().String()
-	router.byName["worker"] = []stats.Node{{Peer: me}, {Peer: me}, {Peer: me}, {Peer: me}}
+	router.byName["worker"] = []row{{Peer: me}, {Peer: me}, {Peer: me}, {Peer: me}}
 
 	_, err := w.Invoke(t.Context(), at(), &invoke.Request{})
 	require.Error(t, err)
@@ -219,9 +224,9 @@ func TestTheAttemptBudgetIsBounded(t *testing.T) {
 func TestANonPeerCandidateIsSkipped(t *testing.T) {
 	local := &recording{}
 
-	router := &table{byName: map[string][]stats.Node{}}
+	router := &table{byName: map[string][]row{}}
 	w, h := newWorkers(t, router, WithLocal(local))
-	router.byName["worker"] = []stats.Node{{Peer: "not-a-peer-id"}, {Peer: h.ID().String()}}
+	router.byName["worker"] = []row{{Peer: "not-a-peer-id"}, {Peer: h.ID().String()}}
 
 	_, err := w.Invoke(t.Context(), at(), &invoke.Request{})
 	require.NoError(t, err)
@@ -231,14 +236,14 @@ func TestANonPeerCandidateIsSkipped(t *testing.T) {
 func TestANodeDoesNotFavourItself(t *testing.T) {
 	local := &recording{}
 
-	router := &table{byName: map[string][]stats.Node{}}
+	router := &table{byName: map[string][]row{}}
 	w, h := newWorkers(t, router, WithLocal(local))
 
 	// A less loaded peer that is not this one comes first, so this node is
 	// never reached — and the call fails because that peer is not dialable
 	// here, which is the proof it was tried.
 	other := newHost(t, mocknet.New())
-	router.byName["worker"] = []stats.Node{{Peer: other.ID().String(), Load: 0.1}, {Peer: h.ID().String(), Load: 0.9}}
+	router.byName["worker"] = []row{{Peer: other.ID().String(), Load: 0.1}, {Peer: h.ID().String(), Load: 0.9}}
 
 	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Second)
 	defer cancel()
@@ -267,9 +272,9 @@ func TestWhatItRefuses(t *testing.T) {
 }
 
 func TestCloseIsIdempotentAndFinal(t *testing.T) {
-	router := &table{byName: map[string][]stats.Node{}}
+	router := &table{byName: map[string][]row{}}
 	w, h := newWorkers(t, router)
-	router.byName["worker"] = []stats.Node{{Peer: h.ID().String()}}
+	router.byName["worker"] = []row{{Peer: h.ID().String()}}
 
 	require.NoError(t, w.Close())
 	require.NoError(t, w.Close())
@@ -401,9 +406,9 @@ func TestEveryVerbIsPlacedTheSameWay(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			local := &full{}
-			router := &table{byName: map[string][]stats.Node{}}
+			router := &table{byName: map[string][]row{}}
 			w, h := newWorkers(t, router, WithLocal(local))
-			router.byName["worker/shop/prod"] = []stats.Node{{Peer: h.ID().String()}}
+			router.byName["worker/shop/prod"] = []row{{Peer: h.ID().String()}}
 
 			require.NoError(t, tc.call(w))
 			require.Equal(t, 1, local.count())
@@ -441,9 +446,9 @@ func TestAWorkerThatServesNoSuchWorldSaysSo(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			// A bare Invoker: it answers requests and nothing else.
 			local := &recording{}
-			router := &table{byName: map[string][]stats.Node{}}
+			router := &table{byName: map[string][]row{}}
 			w, h := newWorkers(t, router, WithLocal(local))
-			router.byName["worker"] = []stats.Node{{Peer: h.ID().String()}}
+			router.byName["worker"] = []row{{Peer: h.ID().String()}}
 
 			err := tc.call(w)
 			require.ErrorContains(t, err, tc.says)
@@ -457,9 +462,9 @@ func TestAConnectionToOurOwnWorkloadIsNotAStreamToOurselves(t *testing.T) {
 	t.Cleanup(func() { here.Close(); there.Close() })
 
 	local := &full{conn: here}
-	router := &table{byName: map[string][]stats.Node{}}
+	router := &table{byName: map[string][]row{}}
 	w, h := newWorkers(t, router, WithLocal(local))
-	router.byName["worker/shop/prod"] = []stats.Node{{Peer: h.ID().String()}}
+	router.byName["worker/shop/prod"] = []row{{Peer: h.ID().String()}}
 
 	conn, err := w.Conn(t.Context(), at(), "http")
 	require.NoError(t, err)
@@ -468,14 +473,14 @@ func TestAConnectionToOurOwnWorkloadIsNotAStreamToOurselves(t *testing.T) {
 }
 
 func TestAConnectionHasNowhereToGoWhenNoNodeIsReady(t *testing.T) {
-	w, _ := newWorkers(t, &table{byName: map[string][]stats.Node{}})
+	w, _ := newWorkers(t, &table{byName: map[string][]row{}})
 
 	_, err := w.Conn(t.Context(), at(), "http")
 	require.ErrorIs(t, err, ErrNoWorkers)
 }
 
 func TestAPeerThatIsNotOneIsNotTried(t *testing.T) {
-	router := &table{byName: map[string][]stats.Node{
+	router := &table{byName: map[string][]row{
 		"worker": {{Peer: "not-a-peer-id"}},
 	}}
 	w, _ := newWorkers(t, router, WithLocal(&full{}))
@@ -491,7 +496,7 @@ func TestWithoutAdviceEveryDiscoveredWorkerIsTried(t *testing.T) {
 	t.Cleanup(func() { mn.Close() })
 	h := newHost(t, mn)
 	local := &recording{}
-	for _, advice := range []*table{{err: errors.New("placement is out")}, {byName: map[string][]stats.Node{}}} {
+	for _, advice := range []*table{{err: errors.New("placement is out")}, {byName: map[string][]row{}}} {
 		w, err := New(h, advice, found{h.ID()}, WithLocal(local))
 		require.NoError(t, err)
 		t.Cleanup(func() { w.Close() })

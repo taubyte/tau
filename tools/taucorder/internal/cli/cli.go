@@ -20,8 +20,6 @@ import (
 	"github.com/urfave/cli/v2"
 	"gopkg.in/yaml.v3"
 
-	"github.com/taubyte/tau/pkg/stats"
-	statsService "github.com/taubyte/tau/services/stats"
 	"github.com/taubyte/tau/tools/taucorder/internal/bridge"
 	"github.com/taubyte/tau/tools/taucorder/internal/policy"
 	"github.com/taubyte/tau/tools/taucorder/internal/query"
@@ -34,7 +32,7 @@ import (
 type Seat interface {
 	route.Picker
 	Host() host.Host
-	Nodes() []stats.Node
+	Nodes() []bridge.Node
 	Close()
 }
 
@@ -64,6 +62,10 @@ func Default() Env {
 
 // DefaultListen is v1 taucorder's port, on loopback.
 const DefaultListen = "127.0.0.1:4201"
+
+// DefaultWait is how long nodes and services meet the fleet before answering: the
+// seat identifies its bootstrap peers at once, and the rest as its DHT dials them.
+const DefaultWait = 6 * time.Second
 
 // Profile is a cloud as a file:
 //
@@ -167,7 +169,7 @@ func config(c *cli.Context) (bridge.Config, Profile, error) {
 
 func App(env Env) *cli.App {
 	output := &cli.StringFlag{Name: "output", Aliases: []string{"o"}, Value: "table", Usage: "table or json"}
-	wait := &cli.DurationFlag{Name: "wait", Value: statsService.DefaultInterval + time.Second, Usage: "how long to listen to the fleet's gossip before answering"}
+	wait := &cli.DurationFlag{Name: "wait", Value: DefaultWait, Usage: "how long to meet the fleet before answering"}
 	return &cli.App{
 		Name:  "taucorder",
 		Usage: "bridge a tau cloud's v2 services to local clients, and watch the fleet",
@@ -177,7 +179,7 @@ func App(env Env) *cli.App {
 			&cli.StringFlag{Name: "ca", Usage: "the cloud's CA root certificate, PEM"},
 			&cli.StringFlag{Name: "certificate", Usage: "this client's certificate from that CA, PEM"},
 			&cli.StringSliceFlag{Name: "bootstrap", Aliases: []string{"b"}, Usage: "bootstrap peer multiaddr (repeatable)"},
-			&cli.StringFlag{Name: "cloud", Usage: "the cloud's name, which scopes its stats gossip"},
+			&cli.StringFlag{Name: "cloud", Usage: "the cloud's name, which its CA and this client's certificate name"},
 			&cli.StringSliceFlag{Name: "p2p-listen", Usage: "swarm listen multiaddr (default an ephemeral loopback port)"},
 		},
 		Commands: []*cli.Command{
@@ -204,7 +206,7 @@ func App(env Env) *cli.App {
 				},
 			},
 			{
-				Name: "nodes", Usage: "the fleet, from stats", Flags: []cli.Flag{output, wait},
+				Name: "nodes", Usage: "the nodes met, and the tau protocols each speaks", Flags: []cli.Flag{output, wait},
 				Action: func(c *cli.Context) error {
 					return withSeat(c, env, func(s Seat, q *query.Client) error {
 						listen(c)
@@ -214,7 +216,7 @@ func App(env Env) *cli.App {
 				},
 			},
 			{
-				Name: "services", Usage: "what the fleet serves, from stats", Flags: []cli.Flag{output, wait},
+				Name: "services", Usage: "the tau protocols the fleet speaks, and who speaks each", Flags: []cli.Flag{output, wait},
 				Action: func(c *cli.Context) error {
 					return withSeat(c, env, func(s Seat, q *query.Client) error {
 						listen(c)
@@ -251,7 +253,7 @@ func App(env Env) *cli.App {
 	}
 }
 
-// listen waits out --wait, so the fleet's reports have arrived.
+// listen waits out --wait, so the seat has met the fleet beyond its bootstrap.
 func listen(c *cli.Context) {
 	select {
 	case <-c.Context.Done():

@@ -75,7 +75,7 @@ func (n *Service) syncBacking() (*primitive.Backing, error) {
 // leader-only, so every fire in the cloud is handed out by one node; a firer
 // that also RAN what it claimed would leave the rest of the fleet idle. This is
 // dispatch.go's invoke, for its reasons and with its one exception — a
-// node with no stats can place only on itself, so it runs what it claimed rather
+// node with no router can place only on itself, so it runs what it claimed rather
 // than refusing it.
 func (n *Service) fire(ctx context.Context, at primitivesService.Target, req *invoke.Request) (*invoke.Response, error) {
 	target := engine.Target{

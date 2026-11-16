@@ -478,9 +478,9 @@ func TestSrvIsOffWithoutANodeZone(t *testing.T) {
 	require.Empty(t, reply.Answer)
 }
 
-// TestTheServiceNameIsWhatStatsKnows — the two underscore labels are the service
-// and protocol, and the rest is the name a workload is deployed under.
-func TestTheServiceNameIsWhatStatsKnows(t *testing.T) {
+// TestTheServiceNameIsWhatPlacementIsAskedAbout — the two underscore labels are the
+// service and protocol, and the rest is the name a workload is deployed under.
+func TestTheServiceNameIsWhatPlacementIsAskedAbout(t *testing.T) {
 	r := srvService("shop.example.com",
 		node{Peer: peerNamed(t, "p"), Sockets: on("shop.example.com", "https", 8443), Addresses: []string{"203.0.113.1"}})
 	s := newService(t, r, withZone)
@@ -488,7 +488,7 @@ func TestTheServiceNameIsWhatStatsKnows(t *testing.T) {
 	s.Answer(query("_https._tcp.shop.example.com", dns.TypeSRV))
 	name := r.asked()
 	require.Equal(t, "shop.example.com", name,
-		"stats is asked about the workload, not about the underscore labels")
+		"placement is asked about the workload, not about the underscore labels")
 }
 
 func TestAnSrvAnswerIsCapped(t *testing.T) {

@@ -80,7 +80,7 @@ func withStepFunction() []byte {
 func stepping(t *testing.T, mn *taupeer.Mocknet, answers *answering) (*node, *dispatcher) {
 	t.Helper()
 
-	n, _, _ := makeNode(t, mn, Config{Services: []string{Manifests, Worker, Stats, Primitives}},
+	n, _, _ := makeNode(t, mn, Config{Services: []string{Manifests, Worker, Primitives}},
 		WithRuntimes(answers), prebuilt())
 
 	_, err := n.Manifests().Local().Publish(t.Context(), manifests.Publication{
@@ -89,12 +89,9 @@ func stepping(t *testing.T, mn *taupeer.Mocknet, answers *answering) (*node, *di
 	require.NoError(t, err)
 	require.NoError(t, n.Primitives().WaitForLeader(t.Context()))
 
-	// THE STEP IS PLACED, so this node has to be in its own view before it can
-	// take its own work. Without the wait the test asks placement for a worker
-	// while the first stats report is still in flight, and gets "no worker is
-	// ready to take this" — on a machine slow enough to notice, which is a
-	// property of the machine and not of the step.
-	sees(t, n, Worker)
+	// THIS NODE TAKES ITS OWN WORK, so discovery has to name its worker first;
+	// asking before it does answers "no worker is ready to take this".
+	findsItself(t, n)
 
 	return n, &dispatcher{node: n.Service}
 }

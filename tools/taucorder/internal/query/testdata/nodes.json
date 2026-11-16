@@ -1,27 +1,19 @@
 [
   {
-    "peer": "12D3KooWAaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-    "ready": false,
-    "load": 0.9,
-    "age": "21s",
+    "peer": "12D3KooWJWoaqZhDaoEFshF7Rh1bpY9ohihFhzcW6d69Lr2NASuq",
     "serving": [
-      "register"
-    ],
-    "addresses": null,
-    "databases_pending": 0
-  },
-  {
-    "peer": "12D3KooWBbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
-    "ready": true,
-    "load": 0.25,
-    "age": "3s",
-    "serving": [
-      "register",
-      "worker"
+      "/tau/manifests/v1",
+      "/tau/worker/v1"
     ],
     "addresses": [
       "10.0.0.2"
+    ]
+  },
+  {
+    "peer": "12D3KooWK99VoVxNE7XzyBwXEzW7xhK7Gpv85r9F3V3fyKSUKPH5",
+    "serving": [
+      "/tau/manifests/v1"
     ],
-    "databases_pending": 0
+    "addresses": null
   }
 ]

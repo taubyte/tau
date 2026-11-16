@@ -2,7 +2,7 @@
 # Run a command inside a rootless, memory-capped cgroup-v2 scope so a runaway
 # test dies inside its own cgroup — never the host.
 #
-#   scripts/cap -- go test -count=1 -p 2 ./pkg/stats/
+#   scripts/cap -- go test -count=1 -p 2 ./pkg/invoke/
 #   scripts/cap 2G -- go test -count=1 ./services/dns/
 #
 # MEM defaults to $TAU_CAP_MEM or 3G. A `make` run is a gate, which waits until

@@ -78,16 +78,16 @@ func holdingSync(t *testing.T, mn *taupeer.Mocknet, cfg Config) *composed {
 
 func TestANodeThatRunsPrimitivesOpensTheService(t *testing.T) {
 	mn := peertest.Net(t)
-	n := holdingSync(t, mn, Config{Services: []string{service.Manifests, service.Worker, service.Stats, service.Primitives}})
+	n := holdingSync(t, mn, Config{Services: []string{service.Manifests, service.Worker, service.Primitives}})
 	require.Contains(t, n.Services(), service.Primitives, "the service list named it")
 
-	other, _, _ := makeNode(t, mn, Config{Services: []string{service.Manifests, service.Stats}})
+	other, _, _ := makeNode(t, mn, Config{Services: []string{service.Manifests}})
 	require.NotContains(t, other.Services(), service.Primitives, "the service list did not")
 }
 
 func TestClosingANodeClosesThePrimitivesService(t *testing.T) {
 	mn := peertest.Net(t)
-	n := holdingSync(t, mn, Config{Services: []string{service.Manifests, service.Worker, service.Stats, service.Primitives}})
+	n := holdingSync(t, mn, Config{Services: []string{service.Manifests, service.Worker, service.Primitives}})
 
 	require.NoError(t, n.Close())
 	require.NoError(t, n.Close(), "closing twice is not a second teardown")
@@ -106,8 +106,8 @@ func TestTheDefaultShapeRunsPrimitives(t *testing.T) {
 func TestAWorkerReachesAPrimitivesServiceOnAnotherNode(t *testing.T) {
 	mn := peertest.Net(t)
 	nodes, held := fleet(t,
-		mn, Config{Services: []string{service.Manifests, service.Stats, service.Primitives}},
-		Config{Services: []string{service.Worker, service.Stats}},
+		mn, Config{Services: []string{service.Manifests, service.Primitives}},
+		Config{Services: []string{service.Worker}},
 	)
 	_, compute := nodes[0], nodes[1]
 
@@ -133,8 +133,8 @@ func TestAWindowHandedToAnotherNodeReachesItsPrimitivesService(t *testing.T) {
 	// THE HOLDER IS THE ONLY PRIMITIVES NODE, so it leads its group alone: a window
 	// it took would otherwise be forwarded to a leader that does run a clock.
 	nodes, held := fleet(t,
-		mn, Config{Services: []string{service.Manifests, service.Worker, service.Stats}},
-		Config{Services: []string{service.Stats, service.Primitives}},
+		mn, Config{Services: []string{service.Manifests, service.Worker}},
+		Config{Services: []string{service.Primitives}},
 	)
 	clock, holder := nodes[0], nodes[1]
 	require.NoError(t, held[1].primitives.WaitForLeader(t.Context()))

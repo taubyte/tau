@@ -65,7 +65,7 @@ func TestACustomDomainDeploysOnlyOnceProven(t *testing.T) {
 	zone := cmtest.Serve(t)
 	u, err := nodeDream.Start(t.Context(), t.Name(), nodeDream.Config{
 		Copies:   2,
-		Services: []string{service.Stats, service.Keyring, service.CM},
+		Services: []string{service.Keyring, service.CM},
 		Configure: func(_ int, c *instance.Config) {
 			c.CloudFqdn = "tau.dream.test"
 			c.SetSection(service.CM, cm.Config{Resolver: zone.Addr})

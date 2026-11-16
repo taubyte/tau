@@ -287,16 +287,13 @@ func (m Model) open() (tea.Model, tea.Cmd) {
 		if i >= 0 && i < len(rows) {
 			n := rows[i]
 			m.openDetail("Node "+query.Short(n.Peer), fields(
-				"peer", n.Peer, "ready", fmt.Sprint(n.Ready), "load", fmt.Sprintf("%.2f", n.Load),
-				"age", n.Age.String(), "serving", strings.Join(n.Serving, "\n"),
-				"addresses", strings.Join(n.Address, "\n"),
-				"databases pending", fmt.Sprint(n.Pending),
+				"peer", n.Peer, "serving", strings.Join(n.Serving, "\n"), "addresses", strings.Join(n.Address, "\n"),
 			))
 		}
 	case []query.Service:
 		if i >= 0 && i < len(rows) {
 			s := rows[i]
-			m.openDetail("Service "+s.Name, fields("name", s.Name, "ready", fmt.Sprintf("%d of %d", s.Ready, len(s.Nodes)), "nodes", strings.Join(s.Nodes, "\n")))
+			m.openDetail("Protocol "+s.Name, fields("protocol", s.Name, "nodes", strings.Join(s.Nodes, "\n")))
 		}
 	case []query.Job:
 		if i >= 0 && i < len(rows) {

@@ -85,12 +85,12 @@ func TestAGeneratedNameIsAnsweredByItsGatewaysFirst(t *testing.T) {
 	require.Equal(t, []string{warm.String(), cold.String()}, []string{nodes[0].Peer, nodes[1].Peer})
 	require.Empty(t, nodes[0].Sockets, "a certificate is not a socket")
 
-	view := serving("gateway", node{Peer: "stats", Addresses: []string{"203.0.113.9"}})
+	view := serving("gateway", node{Peer: "discovered", Addresses: []string{"203.0.113.9"}})
 	s, err := build(Config{}, withPeers(view))
 	require.NoError(t, err)
 	require.Empty(t, s.gateways(t.Context(), "shop.example.com", "gateway"), "with no placement to ask")
 	s.opts.advice = advised{err: errors.New("placement is out")}
-	require.Empty(t, s.gateways(t.Context(), "shop.example.com", "gateway"), "the stats view answered for placement")
+	require.Empty(t, s.gateways(t.Context(), "shop.example.com", "gateway"), "discovery answered for placement")
 	require.Empty(t, s.served(t.Context(), "shop.example.com"))
 
 	s.opts.advice = advised{by: map[string][]placements.Candidate{"gateway": {{Peer: warm, Holds: true}}}}

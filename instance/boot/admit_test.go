@@ -50,7 +50,7 @@ func admitBy(t *testing.T, ca *sectls.CA, f File, validity time.Duration) File {
 
 func bare(t *testing.T) File {
 	return File{
-		Node:   instance.Config{Services: []string{service.Manifests, service.Stats}, Cloud: "acme"},
+		Node:   instance.Config{Services: []string{service.Manifests}, Cloud: "acme"},
 		Root:   t.TempDir(),
 		Listen: []string{"/ip4/127.0.0.1/tcp/0"},
 	}

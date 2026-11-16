@@ -1,3 +1,3 @@
-SERVICE   NODES  READY  PEERS
-register  2      1      12D3…aaaaaa,12D3…bbbbbb
-worker    1      1      12D3…bbbbbb
+PROTOCOL           NODES  PEERS
+/tau/manifests/v1  2      12D3…2NASuq,12D3…SUKPH5
+/tau/worker/v1     1      12D3…2NASuq

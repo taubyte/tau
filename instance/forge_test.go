@@ -33,7 +33,7 @@ func TestAFrontendFollowsAForgesEventStream(t *testing.T) {
 
 	priv, pub := gittest.KeyPair(t)
 	n, _, _ := makeNode(t, mn, Config{
-		Services: []string{service.Stats, service.PLM},
+		Services: []string{service.PLM},
 		Forges: []drivers.Forge{{
 			Host: "review.example.com", Driver: drivers.Gerrit,
 			Events:   &drivers.Events{Address: sshd.Addr().String(), User: "tau-bot", Key: priv},

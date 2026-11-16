@@ -17,7 +17,6 @@ import (
 	"github.com/taubyte/tau/pkg/genesis"
 	pkgkvdb "github.com/taubyte/tau/pkg/kvdb"
 	"github.com/taubyte/tau/services/cm/settings"
-	statsService "github.com/taubyte/tau/services/stats"
 )
 
 // Service is cm as an instance runs it: where the cloud names its zone, the
@@ -194,13 +193,6 @@ func (s *Store) settled(ctx context.Context) error {
 		return nil
 	case <-ctx.Done():
 		return ctx.Err()
-	}
-}
-
-// Report says how many of cm's secrets are sealed under the genesis ring.
-func (s *server) Report(snap *statsService.Snapshot) {
-	if s.store != nil {
-		snap.Transient(Name, s.store.secrets.Transient())
 	}
 }
 

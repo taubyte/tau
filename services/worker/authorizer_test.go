@@ -183,7 +183,7 @@ func (g *guarding) questions() []wasmtier.Question {
 func guardingNode(t *testing.T, mn *taupeer.Mocknet, answers *guarding) (*node, *authorizers) {
 	t.Helper()
 
-	n, _, _ := makeNode(t, mn, Config{Services: []string{Manifests, Worker, Stats}},
+	n, _, _ := makeNode(t, mn, Config{Services: []string{Manifests, Worker}},
 		WithRuntimes(&answering{name: "wasm", status: 200}), prebuilt())
 	n.decider = answers
 

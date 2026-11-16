@@ -357,15 +357,3 @@ func (s *Service) Handling() uint64 { return uint64(max(0, s.handling.Load())) }
 func (s *Service) Room() float64 {
 	return min(1, max(0, 1-float64(s.Loaded())/float64(s.cfg.MaxProjects)))
 }
-
-// Serving is what this node can answer for cheaply: the service, plus one entry per
-// environment whose compiled project it holds. A hint, not exclusivity: any worker
-// can fetch a project. Sorted, since pkg/stats binary-searches it.
-func (s *Service) Serving() []string {
-	out := []string{Descriptor.Name}
-	for _, at := range s.projects.Deployments() {
-		out = append(out, Descriptor.Name+"/"+at.String())
-	}
-	sort.Strings(out)
-	return out
-}

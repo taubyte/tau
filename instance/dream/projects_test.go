@@ -27,7 +27,7 @@ import (
 func TestTwoNodesRacingForOneProjectIdAgreeOnOneOwner(t *testing.T) {
 	u, err := nodeDream.Start(t.Context(), t.Name(), nodeDream.Config{
 		Copies:   2,
-		Services: []string{service.Stats, service.Auth},
+		Services: []string{service.Auth},
 	})
 	require.NoError(t, err)
 	defer u.Close()

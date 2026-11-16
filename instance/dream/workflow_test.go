@@ -25,7 +25,7 @@ import (
 
 func TestAWorkflowRunsEndToEnd(t *testing.T) {
 	u, err := nodeDream.Start(t.Context(), t.Name(), nodeDream.Config{
-		Services: []string{service.Manifests, service.Worker, service.Stats, service.CM, service.Primitives, storageService.Descriptor.Name, service.PLM, service.Builder, service.Auth},
+		Services: []string{service.Manifests, service.Worker, service.CM, service.Primitives, storageService.Descriptor.Name, service.PLM, service.Builder, service.Auth},
 	})
 	require.NoError(t, err)
 	defer u.Close()

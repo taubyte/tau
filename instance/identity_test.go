@@ -72,11 +72,11 @@ func TestAComposedIdentityIsWhatAuthAnswersWith(t *testing.T) {
 
 func TestWhatWithProviderRefuses(t *testing.T) {
 	mn := peertest.Net(t)
-	_, err := New(mockPeer(t, mn), rooted(t, Config{Services: []string{service.Stats}}), shipped(), WithProvider(nil))
+	_, err := New(mockPeer(t, mn), rooted(t, Config{Services: []string{service.Manifests}}), shipped(), WithProvider(nil))
 	require.Error(t, err)
 
 	unbuilt := &identityFor{}
-	_, err = New(mockPeer(t, mn), rooted(t, Config{Services: []string{service.Stats}}), shipped(), WithProvider(unbuilt))
+	_, err = New(mockPeer(t, mn), rooted(t, Config{Services: []string{service.Manifests}}), shipped(), WithProvider(unbuilt))
 	require.NoError(t, err, "a provider for a service the node does not run is not asked")
 	require.Nil(t, unbuilt.handed)
 

@@ -22,7 +22,7 @@ func TestAServiceIsResolvedByNameToTheNodeRunningIt(t *testing.T) {
 		Configure: func(index int, c *instance.Config) {
 			c.CloudFqdn = "tau.dream.test"
 			if index > 0 {
-				c.Services = []string{service.Stats, service.PLM}
+				c.Services = []string{service.PLM}
 			}
 		},
 	})

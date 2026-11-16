@@ -18,7 +18,6 @@ import (
 	"github.com/taubyte/tau/pkg/invoke"
 	"github.com/taubyte/tau/pkg/specs"
 	"github.com/taubyte/tau/services/cm"
-	statsService "github.com/taubyte/tau/services/stats"
 	"github.com/taubyte/tau/services/worker/engine"
 )
 
@@ -74,8 +73,6 @@ func newNode(t *testing.T, mn *peer.Mocknet, running ...any) *node {
 	n := &node{Node: p, Served: service.NewServed(p.Host(), nil, rpc.Retry{For: 50 * time.Millisecond})}
 	for _, r := range running {
 		switch beside := r.(type) {
-		case routes:
-			n.Serve(statsService.Protocol, beside)
 		case workerBeside:
 			n.Serve(engine.Protocol, beside)
 		default:
@@ -84,15 +81,6 @@ func newNode(t *testing.T, mn *peer.Mocknet, running ...any) *node {
 	}
 	return n
 }
-
-// routes is a stats view naming no node, served under stats' protocol.
-type routes struct{}
-
-func (routes) RoutePeers(string, time.Duration, []string) []string { return nil }
-func (routes) Descriptor() service.Descriptor                      { return service.Descriptor{} }
-
-func (routes) Start(context.Context, service.Host) error { return nil }
-func (routes) Close() error                              { return nil }
 
 // workerBeside is the worker a gateway's node runs: who may attach, and where a
 // build's artifact is.
@@ -127,7 +115,7 @@ var issuing = cm.Config{Certificate: cm.CertificateConfig{ACME: certificate.ACME
 
 func TestAGatewayStartsFromItsNodeAndTakesWhatIsBesideIt(t *testing.T) {
 	mn := peertest.Net(t)
-	n := newNode(t, mn, routes{}, workerBeside{})
+	n := newNode(t, mn, workerBeside{})
 	n.cm = issuing
 	n.config = func(cfg *hostConfig) error {
 		cfg.CloudFqdn = "tau.example.io"
@@ -160,7 +148,7 @@ func TestAGatewayAloneTakesOnlyWhatItMust(t *testing.T) {
 	mn := peertest.Net(t)
 	s := New()
 	t.Cleanup(func() { s.Close() })
-	require.NoError(t, s.Start(t.Context(), newNode(t, mn, routes{})))
+	require.NoError(t, s.Start(t.Context(), newNode(t, mn)))
 	require.IsType(t, nodeBuses{}, s.buses, "the bus is its node's own, beside nothing")
 	require.Nil(t, s.admits)
 	require.Nil(t, s.artifacts)
@@ -175,11 +163,11 @@ func TestAGatewayRefusesWhatItCannotStartWith(t *testing.T) {
 		t.Cleanup(func() { s.Close() })
 		return s.Start(t.Context(), n)
 	}
-	unzoned := newNode(t, mn, routes{})
+	unzoned := newNode(t, mn)
 	unzoned.cm = issuing
 	require.ErrorIs(t, start(unzoned), cm.ErrNoZone, "a cloud issuing certificates names the zone they are for")
 
-	broken := newNode(t, mn, routes{})
+	broken := newNode(t, mn)
 	broken.config = func(*hostConfig) error { return errors.New("no such key") }
 	require.ErrorContains(t, start(broken), "no such key")
 }

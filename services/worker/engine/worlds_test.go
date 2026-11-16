@@ -10,7 +10,6 @@ import (
 
 	"github.com/taubyte/tau/pkg/invoke"
 	"github.com/taubyte/tau/pkg/specs"
-	"github.com/taubyte/tau/services/manifests"
 
 	workerv1 "github.com/taubyte/tau/pkg/proto/gen/tau/worker/v1"
 )
@@ -243,7 +242,6 @@ func TestAWorldCallWithNoTargetIsRefused(t *testing.T) {
 
 func TestANodeAdvertisesWhatItHolds(t *testing.T) {
 	h := newHarness(t)
-	require.Equal(t, []string{Descriptor.Name}, h.Worker.Serving())
 	require.Empty(t, h.Worker.Proxies(t.Context()))
 	require.Empty(t, h.Worker.Placements())
 	require.Equal(t, 1.0, h.Worker.Room(), "a worker holding nothing has all its room")
@@ -252,8 +250,6 @@ func TestANodeAdvertisesWhatItHolds(t *testing.T) {
 	_, err := h.Worker.Resolve(t.Context(), specs.Address{Project: "shop", Environment: "prod", Kind: specs.KindFunction, Name: "checkout"})
 	require.NoError(t, err)
 
-	at := manifests.Deployment{Project: "shop", Environment: "prod"}
-	require.Equal(t, []string{Descriptor.Name, Descriptor.Name + "/" + at.String()}, h.Worker.Serving())
 	require.Equal(t, []string{"shop/prod"}, h.Worker.Placements(), "placement names a deployment project/environment")
 	require.Less(t, h.Worker.Room(), 1.0, "a project held is room taken")
 

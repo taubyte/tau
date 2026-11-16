@@ -24,7 +24,7 @@ import (
 
 func TestAContainerWorkerRunsToCompletionPerInvocation(t *testing.T) {
 	u, err := nodeDream.Start(t.Context(), t.Name(), nodeDream.Config{
-		Services:  []string{service.Manifests, service.Worker, service.Stats, service.CM, storageService.Descriptor.Name, service.PLM, service.Builder, service.Auth},
+		Services:  []string{service.Manifests, service.Worker, service.CM, storageService.Descriptor.Name, service.PLM, service.Builder, service.Auth},
 		Container: containers.Docker,
 	})
 	require.NoError(t, err)
@@ -74,7 +74,7 @@ func TestAContainerWorkerRunsToCompletionPerInvocation(t *testing.T) {
 
 func TestAContainerWorkerReadsItsSecretThroughTheHelper(t *testing.T) {
 	u, err := nodeDream.Start(t.Context(), t.Name(), nodeDream.Config{
-		Services:  []string{service.Manifests, service.Worker, service.Stats, service.CM, service.Keyring, service.Vault, storageService.Descriptor.Name, service.PLM, service.Builder, service.Auth},
+		Services:  []string{service.Manifests, service.Worker, service.CM, service.Keyring, service.Vault, storageService.Descriptor.Name, service.PLM, service.Builder, service.Auth},
 		Container: containers.Docker,
 	})
 	require.NoError(t, err)

@@ -20,7 +20,6 @@ import (
 	mocknet "github.com/libp2p/go-libp2p/p2p/net/mock"
 	"github.com/libp2p/go-libp2p/p2p/protocol/identify"
 	"github.com/stretchr/testify/require"
-	statsService "github.com/taubyte/tau/services/stats"
 )
 
 // A fleet's waits say why they gave up: a node with no gossip stream from the reporter
@@ -55,17 +54,6 @@ func (g gossipWith) String() string {
 			gossips = err.Error()
 		}
 		fmt.Fprintf(&b, "\ngossip with %s: its peerstore says it gossips %s, a stream to it %v, a stream from it %v", p, gossips, to, from)
-	}
-	return b.String()
-}
-
-// viewOf is every node a stats view holds, and how stale.
-type viewOf struct{ view statsService.Service }
-
-func (v viewOf) String() string {
-	var b strings.Builder
-	for _, row := range v.view.All() {
-		fmt.Fprintf(&b, "\nview: %s serving %v, %s old", row.Peer, row.Serving, row.Age.Round(time.Millisecond))
 	}
 	return b.String()
 }

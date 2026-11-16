@@ -5,7 +5,6 @@ import (
 	"errors"
 	"io"
 	"net/http"
-	"slices"
 	"strings"
 	"testing"
 
@@ -21,12 +20,10 @@ import (
 	"github.com/taubyte/tau/p2p/rpc"
 	echov1 "github.com/taubyte/tau/p2p/rpc/testdata/gen/echo/v1"
 	"github.com/taubyte/tau/p2p/rpc/testdata/gen/echo/v1/echov1connect"
-	"github.com/taubyte/tau/pkg/stats"
 	"github.com/taubyte/tau/services/cm"
 	cmmock "github.com/taubyte/tau/services/cm/mock"
 	"github.com/taubyte/tau/services/cm/settings"
 	"github.com/taubyte/tau/services/manifests"
-	statsService "github.com/taubyte/tau/services/stats"
 	"github.com/taubyte/tau/services/storage"
 )
 
@@ -124,7 +121,7 @@ func TestAnEmptyServiceListRunsAddedServicesToo(t *testing.T) {
 func TestAnAddedServiceTheConfigDoesNotNameDoesNotStart(t *testing.T) {
 	mn := peertest.Net(t)
 	r := &recording{}
-	n, _, _ := makeNodeOf(t, mn, Config{Services: []string{service.Stats}}, shipped(r.service()))
+	n, _, _ := makeNodeOf(t, mn, Config{Services: []string{service.Manifests}}, shipped(r.service()))
 	require.NoError(t, n.Start(t.Context()))
 	require.Nil(t, r.host)
 	require.Nil(t, n.Handler(), "nothing it serves runs here")
@@ -134,7 +131,7 @@ func TestAServiceIsGivenItsInstance(t *testing.T) {
 	mn := peertest.Net(t)
 	r := &recording{}
 	handed := ships(r.service())
-	n, h, _ := makeNodeOf(t, mn, Config{Services: []string{service.Stats, addedName}}, handed.all)
+	n, h, _ := makeNodeOf(t, mn, Config{Services: []string{addedName}}, handed.all)
 	require.NoError(t, n.Start(t.Context()))
 	host := r.host
 	require.NotNil(t, host)
@@ -147,14 +144,10 @@ func TestAServiceIsGivenItsInstance(t *testing.T) {
 	reg, ok := service.Get[*manifests.State](host)
 	require.False(t, ok, "no register runs here")
 	require.Nil(t, reg)
-	_, ok = service.Get[statsService.Service](host)
-	require.True(t, ok, "stats runs here")
 	_, ok = service.Get[as](host)
 	require.True(t, ok, "and so does the service itself, once started")
 
-	// It is reported as running, and its node answers who serves a protocol: itself
-	// once a service here listens on it.
-	require.Contains(t, reported(t, handed.stats, n, func(row stats.Node) bool { return slices.Contains(row.Serving, addedName) }).Serving, addedName)
+	// Its node answers who serves a protocol: itself once a service here listens on it.
 	require.Empty(t, host.Find("/tau/added/v2").Known())
 	srv, err := rpc.Listen(t.Context(), host.Peer().Host(), "/tau/added/v2", http.NewServeMux())
 	require.NoError(t, err)
@@ -328,7 +321,7 @@ func TestStorageRunsBesideTheServicesItReaches(t *testing.T) {
 	mn := peertest.Net(t)
 	ctx := t.Context()
 	p := mockPeer(t, mn)
-	n, err := New(p, rooted(t, Config{Services: []string{service.Manifests, service.Stats, service.CM, storage.Descriptor.Name}}), shipped())
+	n, err := New(p, rooted(t, Config{Services: []string{service.Manifests, service.CM, storage.Descriptor.Name}}), shipped())
 	require.NoError(t, err)
 	t.Cleanup(func() { n.Close() })
 	require.NoError(t, n.Start(ctx))

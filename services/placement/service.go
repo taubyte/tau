@@ -7,8 +7,9 @@
 // the database directly: readers ask query (Advise, Provision), which looks at the
 // manifests and the region's policy, and cache what they read through
 // pkg/protocolcache, told when it changes. A garbage collector, on the node leading
-// the group, checks placements with the services that reported them, asks stats
-// since when a node it cannot reach has been gone, and cleans up what is stale.
+// the group, checks placements with the services that reported them, forgets what a
+// service it cannot reach held once it has been silent past the policy, and cleans
+// up what is stale.
 package placement
 
 import (

@@ -31,7 +31,7 @@ func TestAHostIsOneNode(t *testing.T) {
 	assert.Equal(t, len(nodes.instances), 1)
 	assert.Equal(t, nodes.instances[0].name, "shape1", "the main node is named after the primary shape")
 	assert.DeepEqual(t, nodes.instances[0].file.Node.Services,
-		[]string{service.Auth, service.Keyring, service.Vault, service.Stats, service.DNS, service.Gateway, service.Builder, service.Proxy})
+		[]string{service.Auth, service.Keyring, service.Vault, service.DNS, service.Gateway, service.Builder, service.Proxy})
 }
 
 func TestEveryNodeRunsDiscovery(t *testing.T) {
@@ -42,7 +42,7 @@ func TestEveryNodeRunsDiscovery(t *testing.T) {
 	nodes, err := driveFor(p).nodesFor("host1")
 	assert.NilError(t, err)
 	assert.DeepEqual(t, nodes.instances[0].file.Node.Services,
-		[]string{service.Manifests, service.Database, service.Primitives, service.Worker, service.Gateway, service.Stats})
+		[]string{service.Manifests, service.Database, service.Primitives, service.Worker, service.Gateway})
 }
 
 func TestAnUnknownServiceIsRefused(t *testing.T) {

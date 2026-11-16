@@ -25,13 +25,6 @@ func Short(peer string) string {
 	return peer[:4] + "…" + peer[len(peer)-6:]
 }
 
-func yes(b bool) string {
-	if b {
-		return "yes"
-	}
-	return "no"
-}
-
 func list(s []string) string {
 	if len(s) == 0 {
 		return "-"
@@ -41,25 +34,22 @@ func list(s []string) string {
 
 // NodesTable is the fleet as a table.
 func NodesTable(ns []Node) Table {
-	t := Table{Headers: []string{"PEER", "READY", "LOAD", "AGE", "SERVING", "ADDRESSES"}}
+	t := Table{Headers: []string{"PEER", "SERVING", "ADDRESSES"}}
 	for _, n := range ns {
-		t.Rows = append(t.Rows, []string{
-			Short(n.Peer), yes(n.Ready), strconv.FormatFloat(n.Load, 'f', 2, 64),
-			n.Age.String(), list(n.Serving), list(n.Address),
-		})
+		t.Rows = append(t.Rows, []string{Short(n.Peer), list(n.Serving), list(n.Address)})
 	}
 	return t
 }
 
 // ServicesTable is the services as a table.
 func ServicesTable(ss []Service) Table {
-	t := Table{Headers: []string{"SERVICE", "NODES", "READY", "PEERS"}}
+	t := Table{Headers: []string{"PROTOCOL", "NODES", "PEERS"}}
 	for _, s := range ss {
 		peers := make([]string, len(s.Nodes))
 		for i, p := range s.Nodes {
 			peers[i] = Short(p)
 		}
-		t.Rows = append(t.Rows, []string{s.Name, strconv.Itoa(len(s.Nodes)), strconv.Itoa(s.Ready), list(peers)})
+		t.Rows = append(t.Rows, []string{s.Name, strconv.Itoa(len(s.Nodes)), list(peers)})
 	}
 	return t
 }

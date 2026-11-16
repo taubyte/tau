@@ -98,7 +98,6 @@ func New(p peer.Node, cfg Config, services []service.Service, opts ...Option) (*
 	n.provide("", groups{n})
 	// The services this node runs, in its report from the first: a node is routed to
 	// for them as soon as it says anything.
-	n.provide("", configured{n})
 	// Every service name a node of this cloud can run.
 	n.provide("", catalog{n})
 	// Closed last: every service closes the databases it opened before them.
@@ -113,11 +112,6 @@ func New(p peer.Node, cfg Config, services []service.Service, opts ...Option) (*
 	}
 	return n, nil
 }
-
-// configured is the services this node runs, as its report names them.
-type configured struct{ n *Instance }
-
-func (c configured) Services() []string { return append([]string(nil), c.n.cfg.Services...) }
 
 // Start starts every configured service, in the catalog's order, advertises what they
 // serve, and follows the region's retention. Calling it twice, or after Close, is an

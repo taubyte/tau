@@ -9,22 +9,38 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
-	"time"
 
-	"github.com/taubyte/tau/pkg/stats"
+	"github.com/libp2p/go-libp2p/core/crypto"
+	"github.com/libp2p/go-libp2p/core/peer"
+	"github.com/libp2p/go-libp2p/core/protocol"
+
+	"github.com/taubyte/tau/tools/taucorder/internal/bridge"
 	"github.com/taubyte/tau/tools/taucorder/internal/fixture"
 	"github.com/taubyte/tau/tools/taucorder/internal/query"
 )
 
 var update = flag.Bool("update", false, "rewrite golden files")
 
-type fleet []stats.Node
+type fleet []bridge.Node
 
-func (f fleet) Nodes() []stats.Node { return f }
+func (f fleet) Nodes() []bridge.Node { return f }
 
 var Fleet = fleet{
-	{Peer: "12D3KooWBbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", Ready: true, Load: 0.25, Age: 3 * time.Second, Serving: []string{"register", "worker"}, Addresses: []string{"10.0.0.2"}},
-	{Peer: "12D3KooWAaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", Ready: false, Load: 0.9, Age: 21 * time.Second, Serving: []string{"register"}},
+	{Peer: seeded(2), Serving: []protocol.ID{"/tau/manifests/v1", "/tau/worker/v1"}, Addresses: []string{"10.0.0.2"}},
+	{Peer: seeded(1), Serving: []protocol.ID{"/tau/manifests/v1"}},
+}
+
+// seeded is the peer id of the key a fixed seed makes, so a golden file holds one.
+func seeded(seed byte) peer.ID {
+	key, _, err := crypto.GenerateEd25519Key(bytes.NewReader(bytes.Repeat([]byte{seed}, 32)))
+	if err != nil {
+		panic(err)
+	}
+	id, err := peer.IDFromPrivateKey(key)
+	if err != nil {
+		panic(err)
+	}
+	return id
 }
 
 func client(t *testing.T) (*query.Client, *fixture.Cloud) {
@@ -129,16 +145,6 @@ func TestErrors(t *testing.T) {
 	}
 	if _, err := dead.Jobs(ctx, "p1"); err == nil {
 		t.Fatal("jobs of p1 from nowhere")
-	}
-}
-
-func TestDurationRoundTrips(t *testing.T) {
-	var d query.Duration
-	if err := d.UnmarshalText([]byte("3s")); err != nil || time.Duration(d) != 3*time.Second {
-		t.Fatal(d, err)
-	}
-	if err := d.UnmarshalText([]byte("x")); err == nil {
-		t.Fatal("parsed x")
 	}
 }
 

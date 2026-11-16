@@ -12,7 +12,6 @@ import (
 	"github.com/taubyte/tau/p2p/peer/peertest"
 	"github.com/taubyte/tau/pkg/genesis"
 	"github.com/taubyte/tau/pkg/linkcreds"
-	statsService "github.com/taubyte/tau/services/stats"
 )
 
 const shopRepo = "github.com/acme/shop"
@@ -67,17 +66,6 @@ func TestALinksCredentialsAreKeptSealedAndReadByTheCloudsServices(t *testing.T) 
 	require.NoError(t, l.Drop(ctx, "QmShop", shopRepo))
 	_, err = far.Of(ctx, "QmShop", shopRepo)
 	require.ErrorIs(t, err, ErrNoCredentials)
-}
-
-// Auth says how many of its secrets are sealed under the genesis ring.
-func TestAuthReportsItsSecretsOnGenesis(t *testing.T) {
-	var snap statsService.Snapshot
-	New().Report(&snap)
-	assert.Nil(t, snap.TransientSecrets, "an auth never started reported secrets")
-
-	f := newFx(t)
-	f.s.Report(&snap)
-	assert.Equal(t, f.s.secrets.Transient(), snap.TransientSecrets[Descriptor.Name])
 }
 
 // Auth on a node that finds a genesis.yaml and reaches no keyring to seal its secrets

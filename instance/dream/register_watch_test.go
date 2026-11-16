@@ -25,10 +25,10 @@ import (
 func TestAGatewayElsewhereFollowsANameAsItMoves(t *testing.T) {
 	u, err := nodeDream.Start(t.Context(), t.Name(), nodeDream.Config{
 		Copies:   3,
-		Services: []string{service.Manifests, service.Stats, service.Gateway, service.Worker},
+		Services: []string{service.Manifests, service.Gateway, service.Worker},
 		Configure: func(index int, c *instance.Config) {
 			if index == 2 {
-				c.Services = []string{service.Stats, service.Gateway, service.Worker}
+				c.Services = []string{service.Gateway, service.Worker}
 			}
 		},
 	})

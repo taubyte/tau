@@ -6,13 +6,13 @@ import (
 	"time"
 
 	"github.com/taubyte/tau/core/service"
+	placements "github.com/taubyte/tau/services/placement"
 
 	"github.com/stretchr/testify/require"
 
 	taupeer "github.com/taubyte/tau/p2p/peer"
 	"github.com/taubyte/tau/p2p/peer/peertest"
 	"github.com/taubyte/tau/pkg/specs"
-	"github.com/taubyte/tau/pkg/stats"
 	"github.com/taubyte/tau/services/manifests"
 	"github.com/taubyte/tau/services/proxy"
 )
@@ -75,7 +75,7 @@ func withProxy(change func(map[string]any)) []byte {
 func proxying(t *testing.T, mn *taupeer.Mocknet, compiled []byte) *composed {
 	t.Helper()
 
-	cfg := Config{Services: []string{service.Manifests, service.Worker, service.Stats, service.Proxy}}
+	cfg := Config{Services: []string{service.Manifests, service.Worker, service.Placement, service.Proxy}}
 	cfg.CloudFqdn = "tau.example.io"
 
 	// A fast sweep, since the deployment is held after Start and the sweep is what is
@@ -112,12 +112,13 @@ func TestANodeListensForItsHeldProxiesAndReportsThem(t *testing.T) {
 	require.Equal(t, "tcp", sock.Transport)
 	require.NotZero(t, sock.Port, "the kernel allocated one")
 
-	snap := reported(t, n.has.stats, n.Instance, func(row stats.Node) bool { return len(row.Sockets) > 0 })
-	require.Len(t, snap.Sockets, 1, "the port is in the report")
-	require.Equal(t, sock.Host, snap.Sockets[0].Host)
-	require.Equal(t, sock.Port, snap.Sockets[0].Port)
-	require.Contains(t, snap.Serving, sock.Host,
-		"and so is the name, or a client resolves the machine and never finds it")
+	// AND PLACEMENT HEARS OF IT, which is what dns answers the name's port from.
+	advice := placements.NewClient(n.HostOf("test"))
+	t.Cleanup(func() { advice.Close() })
+	require.Eventually(t, func() bool {
+		cs, err := advice.Carried(t.Context(), service.Proxy, sock.Host)
+		return err == nil && len(cs) == 1 && cs[0].Holds && uint16(cs[0].Port) == sock.Port
+	}, 20*time.Second, 20*time.Millisecond, "placement never heard the proxy's port")
 }
 
 func TestANodeDoesNotListenForAProxyItCannotServe(t *testing.T) {
@@ -128,15 +129,20 @@ func TestANodeDoesNotListenForAProxyItCannotServe(t *testing.T) {
 
 	require.Never(t, func() bool { return len(n.has.proxy.Serving()) > 0 }, time.Second, 50*time.Millisecond)
 
-	snap := reported(t, n.has.stats, n.Instance, func(stats.Node) bool { return true })
-	require.Empty(t, snap.Sockets)
+	advice := placements.NewClient(n.HostOf("test"))
+	t.Cleanup(func() { advice.Close() })
+	cs, err := advice.Carried(t.Context(), service.Proxy, "db.shop.tau.example.io")
+	require.NoError(t, err)
+	for _, c := range cs {
+		require.Zero(t, c.Port, "a port placement was told of")
+	}
 }
 
 // A proxy needs no worker on its node: it reads its projects from manifests and
 // forwards on placement's advice, as a gateway does.
 func TestAProxyStartsWithoutAWorkerBesideIt(t *testing.T) {
 	mn := peertest.Net(t)
-	n, _, _ := makeNode(t, mn, Config{Services: []string{service.Manifests, service.Stats, service.Proxy}})
+	n, _, _ := makeNode(t, mn, Config{Services: []string{service.Manifests, service.Proxy}})
 	require.NoError(t, n.Start(t.Context()))
 }
 

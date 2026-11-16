@@ -9,28 +9,29 @@ import (
 	"testing"
 	"time"
 
+	"github.com/libp2p/go-libp2p/core/protocol"
 	"github.com/stretchr/testify/require"
 
 	"github.com/taubyte/tau/core/service"
+	taupeer "github.com/taubyte/tau/p2p/peer"
 	"github.com/taubyte/tau/p2p/peer/peertest"
 	"github.com/taubyte/tau/pkg/certificate"
-	"github.com/taubyte/tau/pkg/stats"
 	"github.com/taubyte/tau/services/cm"
 	"github.com/taubyte/tau/services/gateway"
 	"github.com/taubyte/tau/services/manifests"
+	placements "github.com/taubyte/tau/services/placement"
 	"github.com/taubyte/tau/services/plm/jobs"
-	statsService "github.com/taubyte/tau/services/stats"
+	"github.com/taubyte/tau/services/worker/engine"
 )
 
 func TestANodeRunsWhatItWasToldTo(t *testing.T) {
 	mn := peertest.Net(t)
-	n, _, _, nHas := makeNodeHas(t, mn, Config{Services: []string{service.Manifests, service.Stats}})
+	n, _, _, nHas := makeNodeHas(t, mn, Config{Services: []string{service.Manifests}})
 
 	require.Contains(t, n.Services(), service.Manifests)
-	require.Contains(t, n.Services(), service.Stats)
 	require.Nil(t, nHas.worker.Worker())
 	require.Nil(t, n.Handler(), "it runs no gateway")
-	require.Equal(t, []string{service.Manifests, service.Stats}, n.Services())
+	require.Equal(t, []string{service.Manifests}, n.Services())
 }
 
 func TestAnEmptyServiceListIsEveryService(t *testing.T) {
@@ -39,7 +40,6 @@ func TestAnEmptyServiceListIsEveryService(t *testing.T) {
 
 	require.ElementsMatch(t, handed(shipped()).running(), n.Services(), "and every service tau ships but build")
 	require.Contains(t, n.Services(), service.Manifests)
-	require.Contains(t, n.Services(), service.Stats)
 	require.Nil(t, nHas.worker.Worker(), "the worker and the gateway run once the node starts")
 	require.Nil(t, n.Handler())
 	require.NoError(t, n.Start(t.Context()))
@@ -104,22 +104,18 @@ func TestStartIsOnce(t *testing.T) {
 	require.NoError(t, n.Close())
 }
 
-func TestANodeReportsWhatItRuns(t *testing.T) {
+// A node is found by what it runs: discovery names it for each protocol it serves,
+// and for nothing else.
+func TestANodeIsFoundByWhatItRuns(t *testing.T) {
 	mn := peertest.Net(t)
-	n, _, _, nHas := makeNodeHas(t, mn, Config{Services: []string{service.Manifests, service.Worker, service.Stats}})
+	n, _, _ := makeNode(t, mn, Config{Services: []string{service.Manifests, service.Worker}})
 	require.NoError(t, n.Start(t.Context()))
+	require.NotEmpty(t, taupeer.ClientAddresses(n.Host()), "a node nothing can dial is not routable")
 
-	snapshot := reported(t, nHas.stats, n, func(stats.Node) bool { return true })
-	require.True(t, snapshot.Ready)
-	require.NotEmpty(t, snapshot.Addresses, "a node nothing can dial is not routable")
-
-	for _, name := range []string{service.Manifests, service.Worker, service.Stats} {
-		require.Contains(t, snapshot.Serving, name)
+	for _, id := range []protocol.ID{manifests.Protocol, engine.Protocol} {
+		found(t, n, id)
 	}
-	require.NotContains(t, snapshot.Serving, service.Gateway, "it does not run one")
-
-	// SORTED, because pkg/stats matches a name with a binary search.
-	require.True(t, slices.IsSorted(snapshot.Serving), "%v", snapshot.Serving)
+	require.NotContains(t, n.HostOf("test").Find(placements.Protocol).Known(), n.ID(), "it does not run placement")
 }
 
 func TestAWorkerAdvertisesWhatItHolds(t *testing.T) {
@@ -137,12 +133,18 @@ func TestAWorkerAdvertisesWhatItHolds(t *testing.T) {
 	_, err = nHas.worker.Worker().Resolve(t.Context(), workerTarget())
 	require.NoError(t, err)
 
-	reported(t, nHas.stats, n, func(row stats.Node) bool { return slices.Contains(row.Serving, service.Worker+"/shop/prod") })
+	// TO PLACEMENT, which is what routes a request for the deployment to it.
+	advice := placements.NewClient(n.HostOf("test"))
+	t.Cleanup(func() { advice.Close() })
+	require.Eventually(t, func() bool {
+		cs, err := advice.Advise(t.Context(), engine.Descriptor.Name, placements.Deployment("shop", "prod"))
+		return err == nil && len(cs) > 0 && cs[0].Holds && cs[0].Peer == n.ID()
+	}, 20*time.Second, 20*time.Millisecond, "placement never heard the worker holds the deployment")
 }
 
 func TestALocalRegisterNeedsNoStream(t *testing.T) {
 	mn := peertest.Net(t)
-	n, _, _, nHas := makeNodeHas(t, mn, Config{Services: []string{service.Manifests, service.Worker, service.Stats}})
+	n, _, _, nHas := makeNodeHas(t, mn, Config{Services: []string{service.Manifests, service.Worker}})
 	require.NoError(t, n.Start(t.Context()))
 
 	_, err := nHas.manifests.Local().Publish(t.Context(), manifests.Publication{
@@ -159,7 +161,7 @@ func TestALocalRegisterNeedsNoStream(t *testing.T) {
 
 func TestANodeWithNoRegisterSaysSo(t *testing.T) {
 	mn := peertest.Net(t)
-	n, _, _, nHas := makeNodeHas(t, mn, Config{Services: []string{service.Worker, service.Stats}})
+	n, _, _, nHas := makeNodeHas(t, mn, Config{Services: []string{service.Worker}})
 	require.NoError(t, n.Start(t.Context()))
 
 	_, err := nHas.worker.Worker().Resolve(t.Context(), workerTarget())
@@ -233,7 +235,7 @@ func TestANodeServesHandshakesOnlyWithAFront(t *testing.T) {
 	require.NotContains(t, bare.Services(), service.Database, "a service the node does not run is not reached")
 	require.Nil(t, bare.TLSConfig(), "no gateway, nothing to answer a handshake with")
 
-	full, _, _ := makeNode(t, mn, Config{Services: []string{service.Manifests, service.Stats, service.CM, service.Keyring, service.Database, service.Gateway}})
+	full, _, _ := makeNode(t, mn, Config{Services: []string{service.Manifests, service.CM, service.Keyring, service.Database, service.Gateway}})
 	require.NoError(t, full.Start(t.Context()))
 	require.Contains(t, full.Services(), service.Database)
 	tlsConfig := full.TLSConfig()
@@ -245,7 +247,7 @@ func TestANodeServesHandshakesOnlyWithAFront(t *testing.T) {
 func TestANodeWithNoRegisterReadsNoneOfItsAnswers(t *testing.T) {
 	mn := peertest.Net(t)
 	ctx := t.Context()
-	without, _, _ := makeNode(t, mn, Config{Services: []string{service.Stats}})
+	without, _, _ := makeNode(t, mn, Config{Services: []string{service.Manifests}})
 	require.NoError(t, without.Start(ctx))
 	s := manifests.ViewsOn(without.HostOf(""))
 	t.Cleanup(func() { s.Close() })
@@ -257,20 +259,16 @@ func TestANodeWithNoRegisterReadsNoneOfItsAnswers(t *testing.T) {
 
 func TestAGatewayServedOverTLSSaysSoInItsSection(t *testing.T) {
 	mn := peertest.Net(t)
-	n, _, _ := makeNode(t, mn, Config{Services: []string{service.Manifests, service.Stats, service.Gateway}, Sections: map[string]any{service.Gateway: gateway.Config{TLS: true}}})
+	n, _, _ := makeNode(t, mn, Config{Services: []string{service.Manifests, service.Gateway}, Sections: map[string]any{service.Gateway: gateway.Config{TLS: true}}})
 	require.NoError(t, n.Start(t.Context()))
 	require.NotNil(t, n.TLSConfig())
 }
 
-// reported is this node's own row in its stats view once it satisfies ok:
-// what the rest of the fleet routes on, as it arrived.
-func reported(t *testing.T, view statsService.Service, n *Instance, ok func(stats.Node) bool) stats.Node {
+// found waits until n's discovery names n itself for id: what any node serving id
+// is found by.
+func found(t *testing.T, n *Instance, id protocol.ID) {
 	t.Helper()
-	var row stats.Node
 	require.Eventually(t, func() bool {
-		var held bool
-		row, held = view.Get(n.Host().ID().String())
-		return held && ok(row)
-	}, 20*time.Second, 20*time.Millisecond)
-	return row
+		return slices.Contains(n.HostOf("test").Find(id).Known(), n.ID())
+	}, 20*time.Second, 20*time.Millisecond, "nothing found %s served here", id)
 }

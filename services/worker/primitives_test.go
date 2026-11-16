@@ -77,7 +77,7 @@ func holdingSync(t *testing.T, mn *taupeer.Mocknet, cfg Config) *node {
 
 func TestASendThroughTheNodeLandsInThePrimitivesNamespace(t *testing.T) {
 	mn := peertest.Net(t)
-	n := holdingSync(t, mn, Config{Services: []string{Manifests, Worker, Stats, Primitives}})
+	n := holdingSync(t, mn, Config{Services: []string{Manifests, Worker, Primitives}})
 	jobs := handleOf(primJobsID)
 
 	require.NoError(t, n.syncs.Send(t.Context(), jobs, "order-1", []byte("ship it")))
@@ -89,7 +89,7 @@ func TestASendThroughTheNodeLandsInThePrimitivesNamespace(t *testing.T) {
 
 func TestQueueDepthAnswersFromTheService(t *testing.T) {
 	mn := peertest.Net(t)
-	n := holdingSync(t, mn, Config{Services: []string{Manifests, Worker, Stats, Primitives}})
+	n := holdingSync(t, mn, Config{Services: []string{Manifests, Worker, Primitives}})
 	jobs := handleOf(primJobsID)
 
 	require.NoError(t, n.syncs.Send(t.Context(), jobs, "order-1", []byte("ship it")))
@@ -102,7 +102,7 @@ func TestQueueDepthAnswersFromTheService(t *testing.T) {
 
 func TestASendToAQueueNobodyDeclaredIsRefused(t *testing.T) {
 	mn := peertest.Net(t)
-	n := holdingSync(t, mn, Config{Services: []string{Manifests, Worker, Stats, Primitives}})
+	n := holdingSync(t, mn, Config{Services: []string{Manifests, Worker, Primitives}})
 
 	// A REFUSAL CROSSES THE WIRE AS ITS ARM, the one a caller acts on, wherever the
 	// service runs: two refusals share its status, so neither name survives it.
@@ -113,7 +113,7 @@ func TestASendToAQueueNobodyDeclaredIsRefused(t *testing.T) {
 
 func TestALogAppendedThroughTheNodeIsReadBackFromTheService(t *testing.T) {
 	mn := peertest.Net(t)
-	n := holdingSync(t, mn, Config{Services: []string{Manifests, Worker, Stats, Primitives}})
+	n := holdingSync(t, mn, Config{Services: []string{Manifests, Worker, Primitives}})
 	audit := handleOf(primAuditID)
 
 	cursor, err := n.syncs.Append(t.Context(), audit, []byte("first"))

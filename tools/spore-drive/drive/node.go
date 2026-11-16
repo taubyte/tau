@@ -39,7 +39,7 @@ var logger = log.Logger("tau.spore-drive")
 var v1Services = map[string][]string{
 	"auth":      {service.Auth, service.Keyring, service.Vault},
 	"tns":       {service.Manifests},
-	"seer":      {service.Stats, service.DNS},
+	"seer":      {service.Placement, service.DNS},
 	"substrate": {service.Worker, service.Gateway},
 	"gateway":   {service.Gateway},
 	"hoarder":   {service.Database, service.Primitives},
@@ -51,7 +51,7 @@ var v1Services = map[string][]string{
 // HTTP, so a node running one serves HTTP (D111). shipped_test.go holds it to the
 // descriptors tau ships.
 var tauShips = map[string]bool{
-	service.Keyring: false, service.CM: false, service.Stats: false, service.Manifests: false, service.Placement: false,
+	service.Keyring: false, service.CM: false, service.Manifests: false, service.Placement: false,
 	service.Vault: false, service.Auth: true, service.Primitives: false, service.Database: false, service.Storage: false,
 	service.Builder: false, service.Worker: false, service.Gateway: true, service.Proxy: false, service.DNS: false, service.PLM: true,
 }
@@ -205,12 +205,6 @@ func (d *sporedrive) nodesFor(hostName string) (*hostNodes, error) {
 	services, droppedHere, err := v2Services(p, hostName)
 	if err != nil {
 		return nil, err
-	}
-
-	// EVERY NODE RUNS STATS: its usage is what dns answers with and placement
-	// places by. Finding a node's services is p2p discovery's, not this.
-	if !slices.Contains(services, service.Stats) {
-		services = append(services, service.Stats)
 	}
 
 	ca, err := p.Cloud().P2P().CA().Load()

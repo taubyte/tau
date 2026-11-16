@@ -13,7 +13,7 @@ import (
 
 func sqlWorker(t *testing.T, mn *taupeer.Mocknet, cfg Config, extra ...Option) *node {
 	t.Helper()
-	cfg.Services = []string{Stats, Worker}
+	cfg.Services = []string{Worker}
 	n, _, _ := makeNode(t, mn, cfg, extra...)
 	return n
 }

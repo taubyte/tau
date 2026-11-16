@@ -16,7 +16,6 @@ import (
 	"github.com/taubyte/tau/services/plm"
 	"github.com/taubyte/tau/services/primitives"
 	"github.com/taubyte/tau/services/proxy"
-	"github.com/taubyte/tau/services/stats"
 	"github.com/taubyte/tau/services/storage"
 	"github.com/taubyte/tau/services/vault"
 	"github.com/taubyte/tau/services/worker"
@@ -27,7 +26,6 @@ import (
 type has struct {
 	all        []service.Service
 	manifests  manifests.Service
-	stats      stats.Service
 	database   database.Service
 	primitives primitives.Service
 	worker     *worker.Service
@@ -37,11 +35,11 @@ type has struct {
 
 func ships(extra ...service.Service) *has {
 	h := &has{
-		manifests: manifests.New(), stats: stats.New(), database: database.New(),
+		manifests: manifests.New(), database: database.New(),
 		primitives: primitives.New(), worker: worker.New(), dns: dns.New(), proxy: proxy.New(),
 	}
 	h.all = append([]service.Service{
-		keyring.New(), cm.New(), h.stats, h.manifests, placement.New(), vault.New(), auth.New(),
+		keyring.New(), cm.New(), h.manifests, placement.New(), vault.New(), auth.New(),
 		h.primitives, h.database, storage.New(), builder.New(), h.worker, gateway.New(),
 		h.proxy, h.dns, plm.New(),
 	}, extra...)

@@ -14,15 +14,10 @@ import (
 
 	"connectrpc.com/connect"
 	tea "github.com/charmbracelet/bubbletea"
-	pubsub "github.com/libp2p/go-libp2p-pubsub"
-	"github.com/libp2p/go-libp2p/core/host"
-	"google.golang.org/protobuf/proto"
 
 	"github.com/taubyte/tau/p2p/sectls"
 	manifestsv1 "github.com/taubyte/tau/pkg/proto/gen/tau/manifests/v1"
 	"github.com/taubyte/tau/pkg/proto/gen/tau/manifests/v1/manifestsv1connect"
-	statsv1 "github.com/taubyte/tau/pkg/proto/gen/tau/stats/v1"
-	statsService "github.com/taubyte/tau/services/stats"
 	"github.com/taubyte/tau/tools/taucorder/internal/bridge"
 	"github.com/taubyte/tau/tools/taucorder/internal/fixture"
 	"github.com/taubyte/tau/tools/taucorder/internal/query"
@@ -40,16 +35,8 @@ type world struct {
 	got  bridge.Config
 }
 
-func gossip(t *testing.T, h host.Host) *pubsub.PubSub {
-	ps, err := pubsub.NewGossipSub(context.Background(), h)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return ps
-}
-
-// newWorld is one node serving manifests, auth and build, gossiping its
-// report, and a Join that seats a bridge beside it.
+// newWorld is one node serving manifests, auth and build, and a Join that seats a
+// bridge beside it.
 func newWorld(t *testing.T) *world {
 	t.Helper()
 	w := &world{dir: t.TempDir()}
@@ -65,22 +52,11 @@ func newWorld(t *testing.T) *world {
 	fixture.Serve(t, node, cloud.Manifests)
 	fixture.Serve(t, node, cloud.Build)
 	w.boot = node.Addrs()[0].String() + "/p2p/" + node.ID().String()
-	psNode := gossip(t, node)
-	bus, _ := statsService.NewBus(psNode, "c1")
-	raw, _ := proto.Marshal(&statsv1.Report{Peer: node.ID().String(), Incarnation: 1, Ready: true, Serving: []string{"register", "auth"}})
-	ctx, cancel := context.WithCancel(context.Background())
-	t.Cleanup(cancel)
-	go func() {
-		for ctx.Err() == nil {
-			bus.Publish(ctx, raw)
-			time.Sleep(50 * time.Millisecond)
-		}
-	}()
 
 	w.join = func(ctx context.Context, cfg bridge.Config) (Seat, error) {
 		w.got = cfg
 		me := fixture.Host(t)
-		b, err := bridge.New(ctx, me, gossip(t, me), nil, cfg.Cloud)
+		b, err := bridge.New(ctx, me, nil)
 		if err != nil {
 			return nil, err
 		}
@@ -143,11 +119,11 @@ func TestReadCommands(t *testing.T) {
 		t.Fatal(out, err)
 	}
 	out, err = w.run(t, Env{}, "nodes", "--wait", "3s")
-	if err != nil || !strings.Contains(out, "auth,register") {
+	if err != nil || !strings.Contains(out, "/tau/auth/v1,/tau/manifests/v1,/tau/plm/v1") {
 		t.Fatal(out, err)
 	}
 	out, err = w.run(t, Env{}, "services", "--wait", "3s", "-o", "json")
-	if err != nil || !strings.Contains(out, `"name": "auth"`) {
+	if err != nil || !strings.Contains(out, `"name": "/tau/auth/v1"`) {
 		t.Fatal(out, err)
 	}
 }
@@ -156,7 +132,7 @@ func TestReadErrors(t *testing.T) {
 	w := newWorld(t)
 	failing := Env{Join: func(context.Context, bridge.Config) (Seat, error) {
 		me := fixture.Host(t)
-		b, err := bridge.New(context.Background(), me, gossip(t, me), nil, "", bridge.WithPickWait(100*time.Millisecond))
+		b, err := bridge.New(context.Background(), me, nil, bridge.WithPickWait(100*time.Millisecond))
 		return seat{b}, err
 	}}
 	if _, err := w.run(t, failing, "projects"); err == nil {

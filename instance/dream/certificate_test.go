@@ -72,7 +72,7 @@ func TestEveryNodeEndsOnOneIssuanceOfAServiceName(t *testing.T) {
 				// node asks for the one name.
 				c.Services = append(nodeDream.Running(nodeDream.Shipped{}), service.CM, service.PLM)
 			default:
-				c.Services = []string{service.Stats, service.PLM}
+				c.Services = []string{service.PLM}
 			}
 		},
 	})

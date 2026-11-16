@@ -27,7 +27,7 @@ func setOnceARing(t *testing.T, v *vault.Client, project, environment, name stri
 
 func TestTheDevelopersHalfWritesWhereTheRequestPathReads(t *testing.T) {
 	mn := peertest.Net(t)
-	n, _, _ := makeNode(t, mn, Config{Services: []string{service.Manifests, service.Worker, service.Stats, service.Keyring, service.Vault}})
+	n, _, _ := makeNode(t, mn, Config{Services: []string{service.Manifests, service.Worker, service.Keyring, service.Vault}})
 	require.NoError(t, n.Start(t.Context()))
 	v := vaultOf(t, n)
 	setOnceARing(t, v, "shop", "prod", secretID, []byte("sk_live"))
@@ -56,8 +56,8 @@ func TestTheDevelopersHalfWritesWhereTheRequestPathReads(t *testing.T) {
 func TestTheWriteHalfGoesToWhicheverNodeHoldsTheVault(t *testing.T) {
 	mn := peertest.Net(t)
 	nodes, _ := fleet(t,
-		mn, Config{Services: []string{service.Manifests, service.Keyring, service.Vault, service.Stats}},
-		Config{Services: []string{service.Worker, service.Stats}},
+		mn, Config{Services: []string{service.Manifests, service.Keyring, service.Vault}},
+		Config{Services: []string{service.Worker}},
 	)
 	holder, frontend := nodes[0], nodes[1]
 

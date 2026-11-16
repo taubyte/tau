@@ -34,7 +34,6 @@ import (
 	"github.com/taubyte/tau/services/manifests"
 	placements "github.com/taubyte/tau/services/placement"
 	primitivesService "github.com/taubyte/tau/services/primitives"
-	statsService "github.com/taubyte/tau/services/stats"
 	"github.com/taubyte/tau/services/storage"
 	"github.com/taubyte/tau/services/vault"
 	"github.com/taubyte/tau/services/worker/admit"
@@ -104,10 +103,7 @@ type Service struct {
 	closeErr       error
 }
 
-var (
-	_ service.Service      = (*Service)(nil)
-	_ statsService.Reports = (*Service)(nil)
-)
+var _ service.Service = (*Service)(nil)
 
 // New is the worker, unstarted: Start builds it from its node.
 func New() *Service { return &Service{} }
@@ -360,13 +356,6 @@ func (n *Service) open() error {
 	n.workers = workers
 	n.closers = append(n.closers, workers)
 	return nil
-}
-
-// Report is what the worker adds to its node's report: every deployment it serves.
-func (n *Service) Report(snap *statsService.Snapshot) {
-	if n.worker != nil {
-		snap.Serving = append(snap.Serving, n.worker.Serving()...)
-	}
 }
 
 // Worker is the worker this node runs, nil before it starts.

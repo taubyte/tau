@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"path"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -29,19 +30,17 @@ import (
 	"github.com/taubyte/tau/services/keyring"
 	"github.com/taubyte/tau/services/manifests"
 	primitivesService "github.com/taubyte/tau/services/primitives"
-	statsService "github.com/taubyte/tau/services/stats"
 	vaultService "github.com/taubyte/tau/services/vault"
 	"github.com/taubyte/tau/services/worker/engine"
 )
 
 // A worker is tested on a test host beside the real services it reaches — the
-// manifests, stats, the vault and the primitives service — with fake resources: an
+// manifests, the vault and the primitives service — with fake resources: an
 // in-memory kvdb, raft groups of one and a recording tier.
 
 // The services a test's node runs, as a node's config names them.
 const (
 	Manifests  = "manifests"
-	Stats      = "stats"
 	Keyring    = "keyring"
 	Vault      = "vault"
 	Primitives = "primitives"
@@ -107,7 +106,6 @@ type node struct {
 	*Service
 	host       *testHost
 	manifests  manifests.Service
-	stats      statsService.Service
 	primitives primitivesService.Service
 	// The keyring and the vault this node runs, apart from the worker's own vault
 	// client.
@@ -116,7 +114,6 @@ type node struct {
 }
 
 func (n *node) Manifests() manifests.Service          { return n.manifests }
-func (n *node) Stats() statsService.Service           { return n.stats }
 func (n *node) Primitives() primitivesService.Service { return n.primitives }
 
 // makeNode starts the services cfg names on a fresh peer, in a node's order, and the
@@ -155,9 +152,6 @@ func startNode(t *testing.T, mn *peer.Mocknet, cfg Config, opts ...Option) (*nod
 	if o.built {
 		n.lookup = everythingBuilt{}
 	}
-	if cfg.runs(Stats) {
-		n.stats = statsService.New()
-	}
 	if cfg.runs(Manifests) {
 		n.manifests = manifests.New()
 	}
@@ -170,7 +164,7 @@ func startNode(t *testing.T, mn *peer.Mocknet, cfg Config, opts ...Option) (*nod
 	if cfg.runs(Primitives) {
 		n.primitives = primitivesService.New()
 	}
-	for _, s := range []named{{Stats, n.stats}, {Manifests, n.manifests}, {Keyring, n.keyrings}, {Vault, n.vaults}, {Primitives, n.primitives}} {
+	for _, s := range []named{{Manifests, n.manifests}, {Keyring, n.keyrings}, {Vault, n.vaults}, {Primitives, n.primitives}} {
 		if s.service == nil {
 			continue
 		}
@@ -480,12 +474,14 @@ func overDouble(t *testing.T, f opensDatabases) *node {
 	return &node{Service: &Service{dbs: databases{f}}}
 }
 
-// sees waits until a node's stats view shows name: what placement chooses from.
-func sees(t *testing.T, n *node, name string) {
+// findsItself waits until discovery names the node's own worker: what a router with
+// no advice from placement chooses from.
+func findsItself(t *testing.T, n *node) {
 	t.Helper()
 	require.Eventually(t, func() bool {
-		return len(n.Stats().Route(name, time.Minute)) > 0
-	}, 30*time.Second, 100*time.Millisecond, "%s never appeared in the view", name)
+		found, err := service.Found(n.host.as(Worker), engine.Protocol)
+		return err == nil && slices.Contains(found, n.host.ID())
+	}, 30*time.Second, 100*time.Millisecond, "discovery never named the node's own worker")
 }
 
 // tierNames is what a worker's pool can run.

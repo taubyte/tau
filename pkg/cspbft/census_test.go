@@ -55,7 +55,7 @@ func TestASnapshotCarriesNothingAReplicaCouldLieItselfInWith(t *testing.T) {
 	want := []string{"Epoch", "Replicas", "StateDigest"}
 	if got := fieldNames(Snapshot{}); !reflect.DeepEqual(got, want) {
 		t.Fatalf("Snapshot fields are %v, want %v.\n\n"+
-			"A latency, a timeout count or an uptime here would be pkg/stats' self-reported Region at the worst "+
+			"A latency, a timeout count or an uptime here would let a replica vouch for itself at the worst "+
 			"possible stakes: the primary is the one replica that can cheaply censor, reorder and stall, so it is "+
 			"the position an attacker actually wants. StateDigest is the only agreed datum a scorer gets, and "+
 			"everything a scorer reads must be derivable from it.", got, want)

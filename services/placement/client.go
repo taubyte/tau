@@ -245,18 +245,22 @@ func (c *Client) Update(ctx context.Context, service string, r Report) error {
 }
 
 // Reporting reports what r says for service at once and then every every, until
-// ctx ends (D20), and answers placement's garbage collector with it meanwhile. A
-// report placement could not take is the next one's to make.
+// ctx ends (D20), and answers placement's garbage collector with it meanwhile.
 func (c *Client) Reporting(ctx context.Context, service string, every time.Duration, r Reports) {
 	if held, err := hold(ctx, c.h.Peer(), service, r); err != nil {
 		reportLog.Warnf("%s answering placement's checks: %v", service, err)
 	} else {
 		defer held.Close()
 	}
+	// A REPORT PLACEMENT COULD NOT TAKE IS TRIED AGAIN by the node's backoff, within the
+	// interval, so a cloud that has just booted converges in seconds, not intervals.
+	retry := c.h.Retry().Defaults()
+	retry.For = min(retry.For, every)
 	tick := time.NewTicker(every)
 	defer tick.Stop()
 	for {
-		if err := c.Update(ctx, service, r.Report()); err != nil && ctx.Err() == nil {
+		err := retry.Do(ctx, func() error { return c.Update(ctx, service, r.Report()) })
+		if err != nil && ctx.Err() == nil {
 			reportLog.Debugf("%s reporting: %v", service, err)
 		}
 		select {

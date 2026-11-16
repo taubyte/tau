@@ -37,7 +37,7 @@ func TestTheDatabasesAreWrittenInTheWorkersSection(t *testing.T) {
 
 func TestANamedEngineOverADriverThisBinaryLacksIsRefused(t *testing.T) {
 	mn := peertest.Net(t)
-	_, _, err := startNode(t, mn, Config{Services: []string{Stats, Worker}, Worker: engine.Config{
+	_, _, err := startNode(t, mn, Config{Services: []string{Worker}, Worker: engine.Config{
 		Databases: []engine.Database{{Engine: "postgres", Driver: "nosuch"}},
 	}})
 	require.ErrorIs(t, err, ErrNoDriver)
@@ -46,7 +46,7 @@ func TestANamedEngineOverADriverThisBinaryLacksIsRefused(t *testing.T) {
 
 func TestAnEngineTheWorkerCannotAdaptIsRefused(t *testing.T) {
 	mn := peertest.Net(t)
-	_, _, err := startNode(t, mn, Config{Services: []string{Stats, Worker}, Worker: engine.Config{
+	_, _, err := startNode(t, mn, Config{Services: []string{Worker}, Worker: engine.Config{
 		Databases: []engine.Database{{Engine: "mongo", Driver: "mysql"}},
 	}})
 	require.ErrorContains(t, err, `"mongo" is not an external database engine`)

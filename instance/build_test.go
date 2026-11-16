@@ -4,7 +4,6 @@ import (
 	"context"
 	"os"
 	"path/filepath"
-	"slices"
 	"testing"
 	"time"
 
@@ -25,13 +24,12 @@ import (
 	"github.com/taubyte/tau/pkg/tcc/taubyte/v2/schema"
 
 	"github.com/taubyte/tau/p2p/peer/peertest"
-	"github.com/taubyte/tau/pkg/stats"
 	"github.com/taubyte/tau/services/plm/jobs"
 	"github.com/taubyte/tau/services/worker"
 )
 
 func TestANodeRunsPLMAndTheBuilderTogetherWhenItsConfigSaysSo(t *testing.T) {
-	for _, shape := range [][]string{{service.PLM, service.Builder}, {service.PLM, service.Stats}, {service.Builder, service.Stats}} {
+	for _, shape := range [][]string{{service.PLM, service.Builder}, {service.PLM}, {service.Builder}} {
 		_, err := Config{Services: shape}.withDefaults(shipped())
 		require.NoError(t, err, "%v", shape)
 	}
@@ -50,12 +48,12 @@ func TestTheDefaultShapeStarts(t *testing.T) {
 
 func TestANodeAdvertisesTheRolesItRuns(t *testing.T) {
 	mn := peertest.Net(t)
-	n, _, _, nHas := makeNodeHas(t, mn, Config{Services: []string{service.Stats, service.Auth, service.Builder}})
+	n, _, _ := makeNode(t, mn, Config{Services: []string{service.Auth, service.Builder}})
 	require.NoError(t, n.Start(t.Context()))
 
-	serving := reported(t, nHas.stats, n, func(row stats.Node) bool { return slices.Contains(row.Serving, service.Builder) }).Serving
-	require.Contains(t, serving, service.Auth)
-	require.NotContains(t, serving, service.PLM)
+	found(t, n, authService.Protocol)
+	found(t, n, descriptor.BuilderProtocol)
+	require.NotContains(t, n.HostOf("test").Find(descriptor.Protocol).Known(), n.ID(), "it runs no plm")
 
 	_, ok := service.Local[*authService.Service](n.HostOf(service.Auth), authService.Protocol)
 	require.True(t, ok, "the node does not serve auth's protocol with the auth it runs")
@@ -66,7 +64,7 @@ func TestANodeAdvertisesTheRolesItRuns(t *testing.T) {
 
 func TestBuildHoldsTheQueueAndNotAuthsStore(t *testing.T) {
 	mn := peertest.Net(t)
-	n, _, _ := makeNode(t, mn, Config{Services: []string{service.Stats, service.PLM}})
+	n, _, _ := makeNode(t, mn, Config{Services: []string{service.PLM}})
 	require.NoError(t, n.Start(t.Context()))
 
 	_, ok := service.Local[*authService.Service](n.HostOf(service.PLM), authService.Protocol)
@@ -76,8 +74,7 @@ func TestBuildHoldsTheQueueAndNotAuthsStore(t *testing.T) {
 	require.Contains(t, n.Publics(), service.PLM, "its routes are on the node's HTTP, where a CLI reaches them")
 }
 
-// A PEER IS FOUND BY WHAT IT SERVES, through p2p discovery, on a node that runs no
-// stats service at all.
+// A PEER IS FOUND BY WHAT IT SERVES, through p2p discovery.
 func TestTheFinderFindsAPeerByWhatItServes(t *testing.T) {
 	mn := peertest.Net(t)
 	nodes, _ := fleet(t,
@@ -110,7 +107,7 @@ func TestTheFinderGivesUp(t *testing.T) {
 
 func TestABuilderWithNoContainerDaemon(t *testing.T) {
 	mn := peertest.Net(t)
-	n, _, _ := makeNode(t, mn, Config{Services: []string{service.Stats, service.Builder}})
+	n, _, _ := makeNode(t, mn, Config{Services: []string{service.Builder}})
 	require.NoError(t, n.Start(t.Context()))
 	require.Contains(t, n.Services(), service.Builder, "it still runs, and still deploys configuration")
 }
@@ -118,7 +115,7 @@ func TestABuilderWithNoContainerDaemon(t *testing.T) {
 func TestABuilderWithADaemonThatIsNotOne(t *testing.T) {
 	mn := peertest.Net(t)
 	n, _, _ := makeNode(t, mn, Config{
-		Services:  []string{service.Stats, service.Builder},
+		Services:  []string{service.Builder},
 		Container: containers.Declared{Backend: "not-a-backend"},
 	})
 	require.ErrorIs(t, n.Start(t.Context()), containers.ErrUnknownBackend, "the node's one daemon is the build's")
@@ -127,8 +124,8 @@ func TestABuilderWithADaemonThatIsNotOne(t *testing.T) {
 func TestAWorkerReadsBuildsRecordsOnItsOwnNode(t *testing.T) {
 	mn := peertest.Net(t)
 	nodes, held := fleet(t,
-		mn, Config{Services: []string{service.Manifests, service.Stats, service.PLM}},
-		Config{Services: []string{service.Worker, service.Stats}},
+		mn, Config{Services: []string{service.Manifests, service.PLM}},
+		Config{Services: []string{service.Worker}},
 	)
 	compute := nodes[1]
 
@@ -161,7 +158,7 @@ func TestADevelopmentCloudsBuilderIsConfigured(t *testing.T) {
 	mn := peertest.Net(t)
 	dir := filepath.Join(t.TempDir(), "uploads")
 	section := builder.Config{Uploads: dir, Mirror: "file://" + t.TempDir()}
-	cfg := Config{Services: []string{service.Stats, service.Builder}, Sections: map[string]any{service.Builder: section}}
+	cfg := Config{Services: []string{service.Builder}, Sections: map[string]any{service.Builder: section}}
 	n, _, _ := makeNode(t, mn, cfg)
 	require.NoError(t, n.Start(t.Context()))
 	require.Contains(t, n.Services(), service.Builder)
@@ -172,13 +169,13 @@ func TestADevelopmentCloudsBuilderIsConfigured(t *testing.T) {
 	file := filepath.Join(t.TempDir(), "a file")
 	require.NoError(t, os.WriteFile(file, nil, 0o600))
 	section.Uploads = filepath.Join(file, "below")
-	refused, _, _ := makeNode(t, mn, Config{Services: []string{service.Stats, service.Builder}, Sections: map[string]any{service.Builder: section}})
+	refused, _, _ := makeNode(t, mn, Config{Services: []string{service.Builder}, Sections: map[string]any{service.Builder: section}})
 	require.ErrorContains(t, refused.Start(t.Context()), "uploads")
 }
 
 func TestANodeReadsItsOwnBuild(t *testing.T) {
 	mn := peertest.Net(t)
-	n, _, _, nHas := makeNodeHas(t, mn, Config{Services: []string{service.Stats, service.PLM, service.Worker}})
+	n, _, _, nHas := makeNodeHas(t, mn, Config{Services: []string{service.PLM, service.Worker}})
 	require.NoError(t, n.Start(t.Context()))
 	built, ok := jobsOf(n)
 	require.True(t, ok)

@@ -1,5 +1,5 @@
 // Package e2e runs taucorder against a real v2 fleet: instance/dream nodes
-// running manifests, discovery and worker, joined from outside the cloud
+// running manifests and worker, joined from outside the cloud
 // with nothing but a certificate from its CA and a bootstrap address.
 package e2e
 
@@ -25,6 +25,7 @@ import (
 	manifestsv1 "github.com/taubyte/tau/pkg/proto/gen/tau/manifests/v1"
 	"github.com/taubyte/tau/pkg/proto/gen/tau/manifests/v1/manifestsv1connect"
 	"github.com/taubyte/tau/services/manifests"
+	"github.com/taubyte/tau/services/worker/engine"
 	"github.com/taubyte/tau/tools/taucorder/internal/cli"
 	"github.com/taubyte/tau/tools/taucorder/internal/query"
 )
@@ -34,7 +35,7 @@ func TestBridgesADreamFleet(t *testing.T) {
 	defer cancel()
 
 	u, err := nodeDream.Start(ctx, "taucorder-e2e", nodeDream.Config{
-		Services: []string{service.Manifests, service.Stats, service.Worker},
+		Services: []string{service.Manifests, service.Worker},
 		Copies:   2,
 	})
 	if err != nil {
@@ -129,7 +130,8 @@ func TestBridgesADreamFleet(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// The fleet, listed from the discovery gossip.
+	// The fleet, as identify describes each node: the bootstrap node at once, the
+	// other once the seat's DHT has dialled it.
 	var out bytes.Buffer
 	env = cli.Default()
 	env.Out = &out
@@ -158,7 +160,7 @@ func TestBridgesADreamFleet(t *testing.T) {
 	if err := json.Unmarshal(out.Bytes(), &svcs); err != nil {
 		t.Fatal(err, out.String())
 	}
-	for _, want := range []string{service.Manifests, service.Worker, service.Stats} {
+	for _, want := range []string{string(manifests.Protocol), string(engine.Protocol)} {
 		if !slices.ContainsFunc(svcs, func(s query.Service) bool { return s.Name == want && len(s.Nodes) == 2 }) {
 			t.Fatalf("service %s not on both nodes: %+v", want, svcs)
 		}

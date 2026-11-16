@@ -18,7 +18,6 @@ import (
 	"github.com/taubyte/tau/pkg/proto/gen/tau/auth/v1/authv1connect"
 	"github.com/taubyte/tau/pkg/secrets"
 	"github.com/taubyte/tau/services/auth/orgs"
-	statsService "github.com/taubyte/tau/services/stats"
 )
 
 // credentials.go is a link's credentials: auth keeps them, one sealed record per
@@ -69,13 +68,6 @@ func (l links) Read(ctx context.Context, project, repository string) (*authv1.Li
 		return nil, err
 	}
 	return rec, nil
-}
-
-// Report says how many of auth's secrets are sealed under the genesis ring.
-func (s *Service) Report(snap *statsService.Snapshot) {
-	if s.secrets != nil {
-		snap.Transient(Descriptor.Name, s.secrets.Transient())
-	}
 }
 
 // LinkCredentials is links' credentials as the cloud's own services read them from

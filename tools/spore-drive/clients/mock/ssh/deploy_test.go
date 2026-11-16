@@ -122,7 +122,7 @@ func TestADeployWritesTheNodeFileItPlanned(t *testing.T) {
 
 		var f boot.File
 		assert.NilError(t, yaml.Unmarshal(raw, &f))
-		assert.DeepEqual(t, f.Node.Services, []string{"auth", "keyring", "vault", "stats", "dns", "gateway"})
+		assert.DeepEqual(t, f.Node.Services, []string{"auth", "keyring", "vault", "placement", "dns", "gateway"})
 		assert.Equal(t, f.Node.Cloud, "test.com")
 		assert.Equal(t, f.Node.CloudFqdn, "g.test.com")
 		assert.DeepEqual(t, f.Node.Tenancy, []string{"github.com/acme"})

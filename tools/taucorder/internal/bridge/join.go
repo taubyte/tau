@@ -20,7 +20,7 @@ type Config struct {
 	CA          []byte
 	Certificate []byte
 	Bootstrap   []peer.AddrInfo
-	// Cloud scopes the discovery topic, as node.Config.Cloud does.
+	// Cloud is the cloud's name, which the CA and Certificate must both name.
 	Cloud string
 	// Listen are the swarm listen addresses. Empty is an ephemeral loopback
 	// port: a light client accepts no inbound work.
@@ -56,7 +56,7 @@ func Join(ctx context.Context, cfg Config) (*Joined, error) {
 	if err != nil {
 		return nil, err
 	}
-	b, err := New(ctx, n.Host(), n.Messaging(), n.Discovery(), cfg.Cloud)
+	b, err := New(ctx, n.Host(), n.Discovery())
 	if err != nil {
 		n.Close()
 		return nil, err

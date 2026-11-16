@@ -70,7 +70,6 @@ var lookups = map[string]string{
 	"instance/dream/build.go: Local[projects.Keeper]":       "node: dream, the composer, reading auth's table on a node it composed",
 
 	// Same-node debt: each a service that does not work without another beside it.
-	"services/dns/host.go: Local[Router]":                        "same-node: dns answers from the stats view on its node when placement cannot be asked, and refuses to start without one",
 	"services/dns/host.go: Local[workerBeside]":                  "same-node: dns serves the records authors declared only with a worker on its node (D42 wants them read from manifests)",
 	"services/gateway/host.go: Local[Admits]":                    "same-node: a gateway admits browsers to a bus instance only with a worker on its node",
 	"services/gateway/host.go: Local[Artifacts]":                 "same-node: a gateway serves a package's files only with a worker on its node",

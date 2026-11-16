@@ -35,7 +35,7 @@ func TestAnInjectedTierIsEnough(t *testing.T) {
 func TestNoWorkerMeansNoBackend(t *testing.T) {
 	mn := peertest.Net(t)
 	_, _, err := startNode(t, mn, Config{
-		Services:  []string{Manifests, Stats},
+		Services:  []string{Manifests},
 		Container: containers.Declared{Backend: "podman"},
 	})
 	require.NoError(t, err, "a node with no worker never asked for a tier")

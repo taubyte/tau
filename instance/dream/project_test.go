@@ -388,7 +388,7 @@ func deploy(t testing.TB, name, host string, wasm []byte) *running {
 func deployWith(t testing.TB, name, host string, wasm []byte, extra map[string][]byte) *running {
 	t.Helper()
 	return deployServing(t, name, host, wasm, extra,
-		service.Manifests, service.Worker, service.Stats, service.Gateway, service.Database, service.Primitives, storageService.Descriptor.Name)
+		service.Manifests, service.Worker, service.Gateway, service.Database, service.Primitives, storageService.Descriptor.Name)
 }
 
 // deployServing is deployWith over a chosen set of services: a zone answered by a
@@ -816,7 +816,7 @@ type cloud struct {
 
 // fleetServices is what every node of a fleet runs.
 var fleetServices = []string{
-	service.Manifests, service.Worker, service.Stats, service.Gateway, service.CM,
+	service.Manifests, service.Worker, service.Gateway, service.CM,
 	service.Database, service.Primitives, storageService.Descriptor.Name, service.PLM, service.Builder, service.Auth}
 
 // deployFleetOf is deployFleet over several projects in one cloud: a publish per

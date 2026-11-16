@@ -11,7 +11,6 @@ import (
 	"github.com/taubyte/tau/services/database"
 	"github.com/taubyte/tau/services/manifests"
 	"github.com/taubyte/tau/services/primitives"
-	"github.com/taubyte/tau/services/stats"
 	"github.com/taubyte/tau/services/vault"
 	"github.com/taubyte/tau/services/worker/engine"
 )
@@ -35,14 +34,6 @@ func (n *Node) runs(s service.Service) bool {
 func (n *Node) Manifests() manifests.Service {
 	if n.runs(n.handed.Manifests) {
 		return n.handed.Manifests
-	}
-	return nil
-}
-
-// Stats is n's view of the fleet, or nil.
-func (n *Node) Stats() stats.Service {
-	if n.runs(n.handed.Stats) {
-		return n.handed.Stats
 	}
 	return nil
 }

@@ -14,7 +14,6 @@ import (
 	"github.com/taubyte/tau/services/plm"
 	"github.com/taubyte/tau/services/primitives"
 	"github.com/taubyte/tau/services/proxy"
-	"github.com/taubyte/tau/services/stats"
 	"github.com/taubyte/tau/services/storage"
 	"github.com/taubyte/tau/services/vault"
 	"github.com/taubyte/tau/services/worker"
@@ -26,7 +25,6 @@ type Handed struct {
 	All []service.Service
 
 	Manifests  manifests.Service
-	Stats      stats.Service
 	Database   database.Service
 	Primitives primitives.Service
 	Worker     *worker.Service
@@ -44,13 +42,12 @@ type Shipped struct{}
 
 func (Shipped) Hand() *Handed {
 	h := &Handed{
-		Manifests: manifests.New(), Stats: stats.New(), Database: database.New(),
+		Manifests: manifests.New(), Database: database.New(),
 		Primitives: primitives.New(), Worker: worker.New(), DNS: dns.New(),
 	}
 	h.All = []service.Service{
 		keyring.New(),
 		cm.New(),
-		h.Stats,
 		h.Manifests,
 		placement.New(),
 		vault.New(),

@@ -244,7 +244,7 @@ func testDisplace(t *testing.T, sd Spore, root string, secrets []string, openDel
 
 		// the host's shapes are one node, keyed by its first shape
 		assert.Equal(t, main.PrivateKey, sdrive.parser.Hosts().Host(h.Name()).Shapes().Instance("shape1").Key())
-		assert.DeepEqual(t, main.Node.Services, []string{service.Auth, service.Keyring, service.Vault, service.Stats, service.DNS, service.Gateway, service.PLM, service.Builder})
+		assert.DeepEqual(t, main.Node.Services, []string{service.Auth, service.Keyring, service.Vault, service.DNS, service.Gateway, service.PLM, service.Builder})
 		assert.Equal(t, main.Node.Cloud, "test.com")
 		assert.Equal(t, main.Node.CloudFqdn, "gtest.com")
 		assert.Equal(t, main.HTTP, ":80")

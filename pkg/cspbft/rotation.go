@@ -20,10 +20,10 @@ type Scorer interface {
 // is the design. TestASnapshotCarriesNothingAReplicaCouldLieItselfInWith is the
 // census.
 //
-// A self-reported latency scored into primary selection would be
-// pkg/stats' Report.Region at the worst possible stakes: the primary is the
-// one replica that can cheaply censor, reorder and stall, so it is the
-// position an attacker actually wants.
+// A self-reported latency scored into primary selection would let a replica
+// vouch for itself at the worst possible stakes: the primary is the one replica
+// that can cheaply censor, reorder and stall, so it is the position an attacker
+// actually wants.
 type Snapshot struct {
 	// Epoch is the stable checkpoint this rotation is bound to.
 	Epoch Sequence

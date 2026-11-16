@@ -79,7 +79,7 @@ func TestServicesOnANodeConvergeInAnyOrder(t *testing.T) {
 			all := ships().all
 			order(all)
 			n := unstarted(t, linkedPeers(t, mn, 1)[0], t.TempDir(), Config{Services: []string{
-				service.Keyring, service.CM, service.Stats, service.Manifests, service.Database, service.Storage,
+				service.Keyring, service.CM, service.Manifests, service.Database, service.Storage,
 			}}, all)
 			starts(t, n)
 			listens(t, n, database.Protocol)
@@ -91,12 +91,12 @@ func TestServicesOnANodeConvergeInAnyOrder(t *testing.T) {
 func TestServicesConvergeOnceWhatTheyNeedStartsElsewhere(t *testing.T) {
 	mn := peertest.Net(t)
 	peers := linkedPeers(t, mn, 2)
-	needing := unstarted(t, peers[0], t.TempDir(), Config{Services: []string{service.Stats, service.Manifests, service.Database, service.Storage}}, ships().all)
+	needing := unstarted(t, peers[0], t.TempDir(), Config{Services: []string{service.Manifests, service.Database, service.Storage}}, ships().all)
 	starts(t, needing)
 	require.Never(t, func() bool { return rpc.Serves(needing.Host(), database.Protocol) }, time.Second, 50*time.Millisecond,
 		"database served before it heard the region's settings")
 
-	cm := unstarted(t, peers[1], t.TempDir(), Config{Services: []string{service.CM, service.Stats}}, ships().all)
+	cm := unstarted(t, peers[1], t.TempDir(), Config{Services: []string{service.CM}}, ships().all)
 	starts(t, cm)
 	listens(t, needing, database.Protocol)
 	listens(t, needing, storage.Protocol)
@@ -117,7 +117,7 @@ func TestGenesisStaysUntilAKeyringBootedLaterKeepsWhatItCarries(t *testing.T) {
 	root := t.TempDir()
 	path := filepath.Join(root, genesis.Name)
 	require.NoError(t, carried.Write(path))
-	taking := unstarted(t, peers[0], root, Config{Services: []string{service.CM, service.Auth, service.Stats}, CloudFqdn: "tau.example.io"}, ships().all)
+	taking := unstarted(t, peers[0], root, Config{Services: []string{service.CM, service.Auth}, CloudFqdn: "tau.example.io"}, ships().all)
 	starts(t, taking)
 	require.Never(t, func() bool {
 		_, err := os.Stat(path)
@@ -126,7 +126,7 @@ func TestGenesisStaysUntilAKeyringBootedLaterKeepsWhatItCarries(t *testing.T) {
 
 	ringRoot := t.TempDir()
 	require.NoError(t, carried.Write(filepath.Join(ringRoot, genesis.Name)))
-	starts(t, unstarted(t, peers[1], ringRoot, Config{Services: []string{service.Keyring, service.Stats}}, ships().all))
+	starts(t, unstarted(t, peers[1], ringRoot, Config{Services: []string{service.Keyring}}, ships().all))
 
 	require.Eventually(t, func() bool {
 		_, err := os.Stat(path)

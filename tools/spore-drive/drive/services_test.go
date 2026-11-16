@@ -289,7 +289,7 @@ func TestACertificateNodeKnowsTheZone(t *testing.T) {
 	nodes, err := driveFor(p).nodesFor("host1")
 	assert.NilError(t, err)
 	f := nodes.instances[0].file
-	assert.DeepEqual(t, f.Node.Services, []string{service.CM, service.Manifests, service.Stats})
+	assert.DeepEqual(t, f.Node.Services, []string{service.CM, service.Manifests})
 	assert.Equal(t, f.Node.CloudFqdn, "gtest.com")
 	assert.Equal(t, f.HTTP, "", "a node running no public service serves no http")
 }

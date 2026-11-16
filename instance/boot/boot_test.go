@@ -5,18 +5,20 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 	"time"
 
 	"github.com/taubyte/tau/core/service"
+	taupeer "github.com/taubyte/tau/p2p/peer"
 
 	"github.com/stretchr/testify/require"
 	"gopkg.in/yaml.v3"
 
 	"github.com/taubyte/tau/instance"
 	"github.com/taubyte/tau/instance/dream"
-	"github.com/taubyte/tau/pkg/stats"
 	gatewayService "github.com/taubyte/tau/services/gateway"
+	"github.com/taubyte/tau/services/manifests"
 	"github.com/taubyte/tau/services/worker/engine"
 )
 
@@ -131,7 +133,7 @@ func TestTheExampleRoundTrips(t *testing.T) {
 
 func TestANodeStartsAndServes(t *testing.T) {
 	f := admit(t, File{
-		Node:   instance.Config{Services: []string{service.Manifests, service.Stats, service.Gateway}},
+		Node:   instance.Config{Services: []string{service.Manifests, service.Gateway}},
 		Root:   t.TempDir(),
 		Listen: []string{"/ip4/127.0.0.1/tcp/0"},
 		HTTP:   "127.0.0.1:0",
@@ -143,19 +145,13 @@ func TestANodeStartsAndServes(t *testing.T) {
 	defer running.Close()
 
 	require.NotNil(t, handed.Manifests)
-	require.NotNil(t, handed.Stats)
 	require.NotNil(t, running.Handler())
 
-	// It reports itself, which is what the rest of the fleet routes on.
-	var self stats.Node
+	// It is found by what it runs, at the addresses a client is given.
+	require.NotEmpty(t, taupeer.ClientAddresses(running.Host()))
 	require.Eventually(t, func() bool {
-		var ok bool
-		self, ok = handed.Stats.Get(running.Host().ID().String())
-		return ok
-	}, 10*time.Second, 20*time.Millisecond)
-	require.True(t, self.Ready)
-	require.NotEmpty(t, self.Addresses)
-	require.Contains(t, self.Serving, service.Manifests)
+		return slices.Contains(running.HostOf("test").Find(manifests.Protocol).Known(), running.Host().ID())
+	}, 10*time.Second, 20*time.Millisecond, "nothing found manifests served here")
 
 	require.NoError(t, running.Close())
 	require.NoError(t, running.Close(), "close is idempotent enough to be deferred")
@@ -186,7 +182,7 @@ func TestAnAddressAlreadyTaken(t *testing.T) {
 	defer held.Close()
 
 	_, err = Start(t.Context(), admit(t, File{
-		Node:   instance.Config{Services: []string{service.Stats, service.Gateway}},
+		Node:   instance.Config{Services: []string{service.Gateway}},
 		Root:   t.TempDir(),
 		Listen: []string{"/ip4/127.0.0.1/tcp/0"},
 		HTTP:   held.Addr().String(),
@@ -226,7 +222,7 @@ func TestANodeThatCannotBeBuiltClosesWhatWasOpened(t *testing.T) {
 
 func TestANodeWithBootstrapPeersDialsThem(t *testing.T) {
 	first, err := Start(t.Context(), admit(t, File{
-		Node:   instance.Config{Services: []string{service.Manifests, service.Stats}},
+		Node:   instance.Config{Services: []string{service.Manifests}},
 		Root:   t.TempDir(),
 		Listen: []string{"/ip4/127.0.0.1/tcp/0"},
 	}), dream.Shipped{}.Hand().All)
@@ -238,7 +234,7 @@ func TestANodeWithBootstrapPeersDialsThem(t *testing.T) {
 	bootstrap := addrs[0].String() + "/p2p/" + first.Host().ID().String()
 
 	second, err := Start(t.Context(), admit(t, File{
-		Node:      instance.Config{Services: []string{service.Manifests, service.Stats}},
+		Node:      instance.Config{Services: []string{service.Manifests}},
 		Root:      t.TempDir(),
 		Listen:    []string{"/ip4/127.0.0.1/tcp/0"},
 		Bootstrap: []string{bootstrap},
@@ -251,7 +247,7 @@ func TestANodeWithBootstrapPeersDialsThem(t *testing.T) {
 
 func TestAServingNodeSaysWhereItIsBound(t *testing.T) {
 	running, err := Start(t.Context(), admit(t, File{
-		Node:   instance.Config{Services: []string{service.Manifests, service.Stats, service.Gateway}},
+		Node:   instance.Config{Services: []string{service.Manifests, service.Gateway}},
 		Root:   t.TempDir(),
 		Listen: []string{"/ip4/127.0.0.1/tcp/0"},
 		HTTP:   "127.0.0.1:0",

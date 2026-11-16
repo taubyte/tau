@@ -1,12 +1,11 @@
 // Package query is every read taucorder's commands and TUI show: the fleet
-// from the bridge's discovery view, and projects, deployments and jobs from
+// as the bridge's identify knows it, and projects, deployments and jobs from
 // the services, through generated clients over the bridge's route.
 package query
 
 import (
 	"context"
 	"errors"
-	"maps"
 	"net/http"
 	"slices"
 	"sort"
@@ -21,11 +20,11 @@ import (
 	"github.com/taubyte/tau/pkg/proto/gen/tau/manifests/v1/manifestsv1connect"
 	plmv1 "github.com/taubyte/tau/pkg/proto/gen/tau/plm/v1"
 	"github.com/taubyte/tau/pkg/proto/gen/tau/plm/v1/plmv1connect"
-	"github.com/taubyte/tau/pkg/stats"
+	"github.com/taubyte/tau/tools/taucorder/internal/bridge"
 )
 
 type Fleet interface {
-	Nodes() []stats.Node
+	Nodes() []bridge.Node
 }
 
 type Client struct {
@@ -47,55 +46,34 @@ func New(f Fleet, hc connect.HTTPClient, base string) *Client {
 
 var _ connect.HTTPClient = (*http.Client)(nil)
 
+// Node is a peer and the tau protocols it speaks, as identify learned them from
+// the peer itself.
 type Node struct {
 	Peer    string   `json:"peer"`
-	Ready   bool     `json:"ready"`
-	Load    float64  `json:"load"`
-	Age     Duration `json:"age"`
 	Serving []string `json:"serving"`
 	Address []string `json:"addresses"`
-	Pending int      `json:"databases_pending"`
-	// Transient is how many secrets each service holds sealed under the genesis
-	// ring: the figure to alarm on.
-	Transient map[string]int `json:"transient_secrets,omitempty"`
-}
-
-// Duration marshals as a Go duration string.
-type Duration time.Duration
-
-func (d Duration) String() string { return time.Duration(d).Round(time.Second).String() }
-
-// MarshalText is the duration as text, so JSON stays readable.
-func (d Duration) MarshalText() ([]byte, error) { return []byte(d.String()), nil }
-
-// UnmarshalText reads what MarshalText wrote, so the JSON output round-trips.
-func (d *Duration) UnmarshalText(b []byte) error {
-	v, err := time.ParseDuration(string(b))
-	*d = Duration(v)
-	return err
 }
 
 func (c *Client) Nodes() []Node {
 	var out []Node
 	for _, n := range c.fleet.Nodes() {
-		out = append(out, Node{
-			Peer: n.Peer, Ready: n.Ready, Load: n.Load, Age: Duration(n.Age),
-			Serving: slices.Clone(n.Serving), Address: slices.Clone(n.Addresses),
-			Pending: n.DatabasesPending, Transient: maps.Clone(n.TransientSecrets),
-		})
+		serving := make([]string, len(n.Serving))
+		for i, id := range n.Serving {
+			serving[i] = string(id)
+		}
+		out = append(out, Node{Peer: n.Peer.String(), Serving: serving, Address: slices.Clone(n.Addresses)})
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Peer < out[j].Peer })
 	return out
 }
 
-// Service is one name the fleet serves and who serves it.
+// Service is one protocol the fleet speaks and who speaks it.
 type Service struct {
 	Name  string   `json:"name"`
 	Nodes []string `json:"nodes"`
-	Ready int      `json:"ready"`
 }
 
-// Services is every name some node reports serving, by name.
+// Services is every protocol some node speaks, by protocol.
 func (c *Client) Services() []Service {
 	by := map[string]*Service{}
 	for _, n := range c.Nodes() {
@@ -106,9 +84,6 @@ func (c *Client) Services() []Service {
 				by[s] = row
 			}
 			row.Nodes = append(row.Nodes, n.Peer)
-			if n.Ready {
-				row.Ready++
-			}
 		}
 	}
 	out := make([]Service, 0, len(by))

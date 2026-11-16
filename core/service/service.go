@@ -134,12 +134,6 @@ type Front interface {
 	Certificate(*tls.ClientHelloInfo) (*tls.Certificate, error)
 }
 
-// Configured is the services a node runs as it was configured, before any starts:
-// what its report names from the first.
-type Configured interface {
-	Services() []string
-}
-
 // Databases is the instance's replicated databases, one per name, shared by all
 // that runs on it: two opens of one name on one peer would be two replicas over one
 // store. The instance closes them.
@@ -148,8 +142,7 @@ type Databases interface {
 }
 
 // Finder finds the nodes serving a protocol over p2p: libp2p identify for the peers
-// this node is connected to, then routing for the ones it has not met. It never
-// reads the stats service's usage table, which dns and placement read.
+// this node is connected to, then routing for the ones it has not met.
 type Finder interface {
 	Find(id protocol.ID) discovery.Resolver
 }

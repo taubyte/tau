@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/taubyte/tau/core/service"
+	placementService "github.com/taubyte/tau/services/placement"
 
 	libp2ppeer "github.com/libp2p/go-libp2p/core/peer"
 	"github.com/libp2p/go-libp2p/core/protocol"
@@ -19,7 +20,6 @@ import (
 	"github.com/taubyte/tau/pkg/specs"
 	databaseService "github.com/taubyte/tau/services/database"
 	"github.com/taubyte/tau/services/manifests"
-	statsService "github.com/taubyte/tau/services/stats"
 	"github.com/taubyte/tau/services/worker"
 	"github.com/taubyte/tau/services/worker/engine"
 	"github.com/taubyte/tau/services/worker/placement"
@@ -92,21 +92,11 @@ func finds(t *testing.T, watcher *Instance, id protocol.ID) {
 	}, 30*time.Second, 100*time.Millisecond, "nothing serving %s was ever found", id)
 }
 
-// sees waits until watcher's stats view shows name: what placement chooses from.
-func sees(t *testing.T, view statsService.Service, watcher *Instance, name string) {
-	t.Helper()
-
-	stalled := stallSince()
-	require.Eventually(t, func() bool {
-		return len(view.Route(name, time.Minute)) > 0
-	}, 30*time.Second, 100*time.Millisecond, "%s never appeared in the view%s%s%s", name, viewOf{view}, gossipWith{watcher.Host()}, stalled)
-}
-
 func TestEveryNodeOfALargeFleetHasAStreamToEveryOther(t *testing.T) {
 	mn := peertest.Net(t)
 	configs := make([]Config, 16)
 	for i := range configs {
-		configs[i] = Config{Services: []string{service.Stats}}
+		configs[i] = Config{Services: []string{service.Manifests}}
 	}
 	nodes, _ := fleet(t, mn, configs...)
 
@@ -123,8 +113,8 @@ func TestEveryNodeOfALargeFleetHasAStreamToEveryOther(t *testing.T) {
 func TestAWorkerFindsARegisterOnAnotherNode(t *testing.T) {
 	mn := peertest.Net(t)
 	nodes, held := fleet(t,
-		mn, Config{Services: []string{service.Manifests, service.Stats}},
-		Config{Services: []string{service.Worker, service.Stats}},
+		mn, Config{Services: []string{service.Manifests}},
+		Config{Services: []string{service.Worker}},
 	)
 	_, compute := nodes[0], nodes[1]
 
@@ -144,8 +134,8 @@ func TestAWorkerFindsARegisterOnAnotherNode(t *testing.T) {
 func TestAGatewayReachesAWorkerOnAnotherNode(t *testing.T) {
 	mn := peertest.Net(t)
 	nodes, held := fleet(t,
-		mn, Config{Services: []string{service.Manifests, service.Stats, service.Gateway}},
-		Config{Services: []string{service.Worker, service.Stats}},
+		mn, Config{Services: []string{service.Manifests, service.Gateway}},
+		Config{Services: []string{service.Worker}},
 	)
 	edge, compute := nodes[0], nodes[1]
 
@@ -155,7 +145,7 @@ func TestAGatewayReachesAWorkerOnAnotherNode(t *testing.T) {
 	})
 	require.NoError(t, err)
 
-	sees(t, held[0].stats, edge, service.Worker)
+	finds(t, edge, engine.Protocol)
 	finds(t, compute, manifests.Protocol)
 
 	// The gateway's node has no worker of its own, so this can only have gone over
@@ -173,8 +163,8 @@ func TestAGatewayReachesAWorkerOnAnotherNode(t *testing.T) {
 func TestAWarmWorkerIsAdvertised(t *testing.T) {
 	mn := peertest.Net(t)
 	nodes, held := fleet(t,
-		mn, Config{Services: []string{service.Manifests, service.Stats}},
-		Config{Services: []string{service.Worker, service.Stats}},
+		mn, Config{Services: []string{service.Manifests, service.Placement}},
+		Config{Services: []string{service.Worker}},
 	)
 	registry, compute := nodes[0], nodes[1]
 
@@ -187,8 +177,13 @@ func TestAWarmWorkerIsAdvertised(t *testing.T) {
 	_, err = held[1].worker.Worker().Resolve(t.Context(), workerTarget())
 	require.NoError(t, err)
 
-	// The claim reaches the other node's view on the next report.
-	sees(t, held[0].stats, registry, engine.Descriptor.Name+"/shop/prod")
+	// THE CLAIM REACHES PLACEMENT, on the other node, which routes the deployment to it.
+	advice := placementService.NewClient(registry.HostOf("test"))
+	t.Cleanup(func() { advice.Close() })
+	require.Eventually(t, func() bool {
+		cs, err := advice.Advise(t.Context(), engine.Descriptor.Name, placementService.Deployment("shop", "prod"))
+		return err == nil && len(cs) > 0 && cs[0].Holds && cs[0].Peer == compute.ID()
+	}, 30*time.Second, 100*time.Millisecond, "placement never heard the worker holds the deployment")
 }
 
 func TestOneNodeRunningEverythingNeedsNoStream(t *testing.T) {
@@ -208,7 +203,7 @@ func TestOneNodeRunningEverythingNeedsNoStream(t *testing.T) {
 
 func TestABuiltResourceNothingHasBuiltIsRefused(t *testing.T) {
 	mn := peertest.Net(t)
-	n, _, _, nHas := makeNodeHas(t, mn, Config{Services: []string{service.Manifests, service.Worker, service.Stats, service.Keyring, service.Vault}})
+	n, _, _, nHas := makeNodeHas(t, mn, Config{Services: []string{service.Manifests, service.Worker, service.Keyring, service.Vault}})
 	require.NoError(t, n.Start(t.Context()))
 
 	_, err := nHas.manifests.Local().Publish(t.Context(), manifests.Publication{
@@ -263,8 +258,8 @@ func withKvDatabase() []byte {
 func TestADatabaseServiceIsReachableFromAnotherNode(t *testing.T) {
 	mn := peertest.Net(t)
 	nodes, held := fleet(t,
-		mn, Config{Services: []string{service.Manifests, service.Stats, service.CM, service.Database}},
-		Config{Services: []string{service.Worker, service.Stats}},
+		mn, Config{Services: []string{service.Manifests, service.CM, service.Database}},
+		Config{Services: []string{service.Worker}},
 	)
 	holder, caller := nodes[0], nodes[1]
 

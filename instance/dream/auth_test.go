@@ -35,7 +35,7 @@ func TestSignInAcrossAFleet(t *testing.T) {
 
 	u, err := nodeDream.Start(t.Context(), t.Name(), nodeDream.Config{
 		Copies:   2,
-		Services: []string{service.Stats, service.Keyring, service.Auth},
+		Services: []string{service.Keyring, service.Auth},
 		Genesis:  map[string]map[string]string{auth.Descriptor.Name: {auth.AdminSecret: hash}},
 		Configure: func(_ int, c *instance.Config) {
 			c.Forges = []drivers.Forge{{Host: f.Host(), Driver: drivers.GitHub, CA: f.CA()}}
@@ -148,7 +148,7 @@ func TestSignInAcrossAFleet(t *testing.T) {
 func TestTheAdminIsRefusedWhenGenesisYamlGaveItNoPassword(t *testing.T) {
 	u, err := nodeDream.Start(t.Context(), t.Name(), nodeDream.Config{
 		Copies:   2,
-		Services: []string{service.Stats, service.Keyring, service.Auth},
+		Services: []string{service.Keyring, service.Auth},
 		Configure: func(_ int, c *instance.Config) {
 			a, err := instance.SectionAs[auth.Config](*c, service.Auth)
 			require.NoError(t, err)
@@ -192,7 +192,7 @@ func TestAuthsDoorIsReachedOverHTTP(t *testing.T) {
 	require.NoError(t, err)
 	u, err := nodeDream.Start(t.Context(), t.Name(), nodeDream.Config{
 		Copies:   2,
-		Services: []string{service.Stats, service.Keyring, service.Auth},
+		Services: []string{service.Keyring, service.Auth},
 		Genesis:  map[string]map[string]string{auth.Descriptor.Name: {auth.AdminSecret: hash}},
 		Configure: func(_ int, c *instance.Config) {
 			a, err := instance.SectionAs[auth.Config](*c, service.Auth)
@@ -217,5 +217,5 @@ func TestAuthsDoorIsReachedOverHTTP(t *testing.T) {
 	me, err := authv1connect.NewSessionServiceClient(http.DefaultClient, door(1), codec.Option()).Whoami(t.Context(), who)
 	require.NoError(t, err)
 	require.Equal(t, auth.AdminID, me.Msg.GetId())
-	require.Nil(t, u.DoorAddr(u.Pids()[0], service.Stats), "a service that is not public got a door")
+	require.Nil(t, u.DoorAddr(u.Pids()[0], service.Keyring), "a service that is not public got a door")
 }

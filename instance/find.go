@@ -13,8 +13,7 @@ import (
 
 // How one service on this node finds another: p2p discovery by the protocol it
 // serves — identify for the peers this node is connected to, routing for the ones it
-// has not met. The stats service's usage table is never asked; dns and placement
-// read it, nothing that dials does.
+// has not met.
 
 // tauProtocols is the prefix every protocol a tau service serves starts with
 // (p2p/rpc.Protocol).

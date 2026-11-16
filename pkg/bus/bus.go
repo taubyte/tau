@@ -115,8 +115,7 @@ func (s *Bus) topic(handle string) (*pubsub.Topic, error) {
 
 	// THE CLOUD IS IN THE NAME, above the handle's own project and
 	// deployment. Two clouds sharing a machine, or bridged by a stray peer,
-	// must not deliver each other's messages — which is the same reason
-	// stats scopes its topic by cloud.
+	// must not deliver each other's messages.
 	joined, err := s.gossip.Join(Topic(s.cloud, handle))
 	if err != nil {
 		return nil, fmt.Errorf("bus: joining the topic for %s: %w", handle, err)

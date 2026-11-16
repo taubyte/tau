@@ -35,7 +35,7 @@ func TestAnUnnamedListRunsEveryServiceButPLM(t *testing.T) {
 // everything naming a service uses.
 func TestEveryShippedServiceIsNamedByCore(t *testing.T) {
 	core := []string{
-		service.Keyring, service.CM, service.Stats, service.Manifests, service.Placement, service.Vault,
+		service.Keyring, service.CM, service.Manifests, service.Placement, service.Vault,
 		service.Auth, service.Primitives, service.Database, service.Storage, service.Builder, service.Worker,
 		service.Gateway, service.Proxy, service.DNS, service.PLM,
 	}

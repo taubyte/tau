@@ -10,7 +10,7 @@ import (
 
 func TestEveryLazyOpenerAppendsItsCloserSafely(t *testing.T) {
 	mn := peertest.Net(t)
-	n, _, factory := makeNode(t, mn, Config{Services: []string{Worker, Stats}})
+	n, _, factory := makeNode(t, mn, Config{Services: []string{Worker}})
 
 	// Three different adapters appending at once, each holding its own mutex, so none
 	// excludes another; each is reached through its seam.

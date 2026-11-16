@@ -14,7 +14,6 @@ import (
 	"github.com/taubyte/tau/p2p/peer/peertest"
 	"github.com/taubyte/tau/p2p/rpc"
 	"github.com/taubyte/tau/services/manifests"
-	statsService "github.com/taubyte/tau/services/stats"
 	"github.com/taubyte/tau/services/worker/engine"
 )
 
@@ -97,12 +96,6 @@ func TestAProxyStartsFromItsNodeAndServesWhatTheWorkerHolds(t *testing.T) {
 	require.Eventually(t, func() bool { return len(s.Serving()) == 1 }, 5*time.Second, 10*time.Millisecond, "the sweep Start runs binds what the worker holds")
 	sock := s.Serving()[0]
 	require.True(t, strings.HasSuffix(sock.Host, ".tau.example.io"), "named in the cloud's zone, got %q", sock.Host)
-
-	var snap statsService.Snapshot
-	s.Report(&snap)
-	require.Equal(t, []string{sock.Host}, snap.Serving, "the name a client resolves first")
-	require.Len(t, snap.Sockets, 1)
-	require.Equal(t, sock.Port, snap.Sockets[0].Port)
 
 	require.NoError(t, s.Close())
 	require.Empty(t, s.Serving(), "closing stops the sweep and lets go of every socket")

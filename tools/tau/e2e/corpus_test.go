@@ -176,7 +176,7 @@ func cloud(t *testing.T, f *fake.Served, configure func(*instance.Config)) (at, 
 				configure(c)
 			}
 			if index > 0 {
-				c.Services = []string{service.Stats, service.PLM}
+				c.Services = []string{service.PLM}
 			}
 		},
 	})

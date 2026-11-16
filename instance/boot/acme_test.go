@@ -1,6 +1,7 @@
 package boot
 
 import (
+	"context"
 	"crypto/tls"
 	"crypto/x509"
 	"encoding/base64"
@@ -112,6 +113,18 @@ func dnsOf(t *testing.T, server *dnsService.Service) string {
 	return ""
 }
 
+// resolves waits until the dns server at address answers name with an address.
+func resolves(t *testing.T, address, name string) {
+	t.Helper()
+	r := &net.Resolver{PreferGo: true, Dial: func(ctx context.Context, _, _ string) (net.Conn, error) {
+		return (&net.Dialer{}).DialContext(ctx, "tcp", address)
+	}}
+	require.Eventually(t, func() bool {
+		addrs, err := r.LookupHost(t.Context(), name)
+		return err == nil && len(addrs) > 0
+	}, time.Minute, 100*time.Millisecond, "the node's dns never answered %s", name)
+}
+
 func handshake(t *testing.T, address, name string, roots *x509.CertPool) *http.Response {
 	t.Helper()
 	client := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{RootCAs: roots, ServerName: name}}}
@@ -144,7 +157,7 @@ func issuing(t *testing.T, ca *pebble, cloud, root string, cfg cm.CertificateCon
 	}
 	return admit(t, File{
 		Node: instance.Config{
-			Services: []string{service.Manifests, service.Stats, service.Placement, service.Gateway, service.DNS, service.Keyring, service.CM, service.Auth},
+			Services: []string{service.Manifests, service.Placement, service.Gateway, service.DNS, service.Keyring, service.CM, service.Auth},
 			// THE CLOUD WHOSE SERVICES ZONE IS THE ZONE: auth answers auth.tau.<cloud>.
 			Cloud:     strings.TrimPrefix(cloud, "tau."),
 			CloudFqdn: cloud,
@@ -173,6 +186,10 @@ func TestAGeneratedNameIsIssuedByACMEAndServedOverTLS(t *testing.T) {
 	})
 	require.NoError(t, err)
 
+	// THE CLOUD CONVERGES BEFORE IT ISSUES: the CA proves the name over HTTP-01 at the
+	// address this node's dns gives it, which it gives once the gateway's report has
+	// reached placement.
+	resolves(t, dnsOf(t, handed.DNS), name)
 	res := handshake(t, running.SecureAddress(), name, ca.roots(t))
 	require.Equal(t, []string{name}, res.TLS.PeerCertificates[0].DNSNames)
 	require.NotEqual(t, http.StatusNotFound, res.StatusCode, "the gateway found its route for the name over TLS")

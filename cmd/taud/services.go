@@ -14,7 +14,6 @@ import (
 	"github.com/taubyte/tau/services/plm"
 	"github.com/taubyte/tau/services/primitives"
 	"github.com/taubyte/tau/services/proxy"
-	"github.com/taubyte/tau/services/stats"
 	"github.com/taubyte/tau/services/storage"
 	"github.com/taubyte/tau/services/vault"
 	"github.com/taubyte/tau/services/worker"
@@ -29,7 +28,6 @@ func shipped() []service.Service {
 		// keep what a node's genesis.yaml gives them as they start.
 		keyring.New(),
 		cm.New(),
-		stats.New(),
 		manifests.New(),
 		// Placement reads the manifests beside its database.
 		placement.New(),

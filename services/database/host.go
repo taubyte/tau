@@ -21,7 +21,6 @@ import (
 	"github.com/taubyte/tau/pkg/raft"
 	"github.com/taubyte/tau/services/cm/settings"
 	"github.com/taubyte/tau/services/manifests"
-	statsService "github.com/taubyte/tau/services/stats"
 )
 
 // Service is the database service as an instance runs it.
@@ -147,12 +146,6 @@ func (s *server) listenOnceHeard(ctx, waiting context.Context, region *settings.
 type cancelling context.CancelFunc
 
 func (c cancelling) Close() error { c(); return nil }
-
-// Report is this service's part of what its node says about itself: how much repair
-// it knows is outstanding.
-func (s *server) Report(snap *statsService.Snapshot) {
-	snap.DatabasesPending = s.Pending()
-}
 
 // replicas is every database's store on this peer, each opened once, following the
 // region's retention, and closed with the service.

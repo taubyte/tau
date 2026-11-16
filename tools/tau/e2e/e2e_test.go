@@ -145,7 +145,7 @@ func fleet(t *testing.T, f *fake.Served, opts ...instance.Option) (front at, oth
 			c.Forges = []drivers.Forge{{Host: f.Host(), Driver: drivers.GitHub, HostKeys: []string{f.HostKey()}, CA: f.CA()}}
 			c.SetSection(service.Auth, admin(t, *c))
 			if index > 0 {
-				c.Services = []string{service.Stats, service.PLM}
+				c.Services = []string{service.PLM}
 			}
 		},
 	})
