@@ -7,6 +7,7 @@ import (
 	"connectrpc.com/connect"
 	"github.com/stretchr/testify/require"
 
+	"github.com/taubyte/tau/core/service"
 	"github.com/taubyte/tau/core/service/servicetest"
 	taupeer "github.com/taubyte/tau/p2p/peer"
 	"github.com/taubyte/tau/p2p/peer/peertest"
@@ -38,7 +39,7 @@ func newCloudWith(t *testing.T, n int, rings []keyring.Option, opts ...Option) *
 	c := &cloud{t: t, mn: peertest.Net(t)}
 	for range n {
 		in := servicetest.New(t, c.mn, c.nodes...)
-		in.Serve(settings.Protocol, cmmock.New(settings.Defaults()))
+		in.Start(t, service.CM, cmmock.New(settings.Defaults()))
 		k := keyring.New(rings...)
 		in.Start(t, keyring.Descriptor.Name, k)
 		c.keyrings = append(c.keyrings, k)

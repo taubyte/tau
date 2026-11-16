@@ -71,13 +71,7 @@ func (s *server) Start(ctx context.Context, h service.Host) error {
 	if err != nil {
 		return fmt.Errorf("database: %w", err)
 	}
-	// THE REGION'S FLOOR IS CM'S, and a node does not start computing placement
-	// before it has heard it.
 	region := settings.On(h)
-	if _, err := region.Wait(ctx); err != nil {
-		region.Close()
-		return fmt.Errorf("database: the region's settings: %w", err)
-	}
 	s.region = region
 	views := manifests.ViewsOn(h)
 	replicas := &replicas{Node: h.Peer(), region: region, open: map[string]kvdb.Instance{}}
@@ -124,15 +118,35 @@ func (s *server) Start(ctx context.Context, h service.Host) error {
 		views.Close()
 		return err
 	}
-	// THE CONNECTIONS BEFORE THE GROUPS UNDER THEM, and the stores last: a ledger's
-	// connection is a prefix over a group.
-	s.owned = append(s.owned, ledgers, replicas, views, region)
-	if err := s.serve(ctx); err != nil {
-		return err
-	}
-	h.Serve(Protocol, s)
+	// THE REGION'S FLOOR IS CM'S, wherever cm runs and whenever it starts, and a node
+	// does not compute placement before it has heard it: it listens once it has, so
+	// discovery names it only then.
+	waiting, stop := context.WithCancel(ctx)
+	// THE WAIT FIRST, THEN THE CONNECTIONS BEFORE THE GROUPS UNDER THEM, and the stores
+	// last: a ledger's connection is a prefix over a group.
+	s.owned = append(s.owned, cancelling(stop), ledgers, replicas, views, region)
+	go s.listenOnceHeard(ctx, waiting, region, h)
 	return nil
 }
+
+// listenOnceHeard serves once the region's settings are heard, until Close.
+func (s *server) listenOnceHeard(ctx, waiting context.Context, region *settings.Client, h service.Host) {
+	if _, err := region.Wait(waiting); err != nil {
+		return
+	}
+	if err := s.serve(ctx); err != nil {
+		if !s.closed.Load() {
+			logger.Errorf("listening: %v", err)
+		}
+		return
+	}
+	h.Serve(Protocol, s)
+}
+
+// cancelling ends a wait when closed.
+type cancelling context.CancelFunc
+
+func (c cancelling) Close() error { c(); return nil }
 
 // Report is this service's part of what its node says about itself: how much repair
 // it knows is outstanding.

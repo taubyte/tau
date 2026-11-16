@@ -1,10 +1,8 @@
 package placement
 
 import (
-	"context"
 	"encoding/json"
 	"path/filepath"
-	"sync"
 	"testing"
 	"time"
 
@@ -16,7 +14,6 @@ import (
 	taupeer "github.com/taubyte/tau/p2p/peer"
 	"github.com/taubyte/tau/p2p/peer/peertest"
 	"github.com/taubyte/tau/pkg/specs"
-	"github.com/taubyte/tau/pkg/stats"
 	tcc "github.com/taubyte/tau/pkg/tcc/taubyte/v2/schema"
 	cmmock "github.com/taubyte/tau/services/cm/mock"
 	"github.com/taubyte/tau/services/cm/settings"
@@ -58,30 +55,6 @@ func (p project) compiled(t *testing.T) []byte {
 // handle is the project's log as placement is asked about it.
 func (p project) handle() string { return specs.Handle(p.id, "prod", p.log) }
 
-// seenNodes stands in for the stats service beside placement: since when it last
-// heard each node.
-type seenNodes struct {
-	mu    sync.Mutex
-	nodes []stats.Node
-}
-
-func (s *seenNodes) Descriptor() service.Descriptor { return service.Descriptor{Name: service.Stats} }
-
-func (s *seenNodes) Start(context.Context, service.Host) error { return nil }
-func (s *seenNodes) Close() error                              { return nil }
-
-func (s *seenNodes) All() []stats.Node {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return append([]stats.Node(nil), s.nodes...)
-}
-
-func (s *seenNodes) heard(peer string, age time.Duration) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	s.nodes = append(s.nodes, stats.Node{Peer: peer, Age: age})
-}
-
 // quick is a policy whose reports go stale and whose nodes are forgotten within a
 // test.
 func quick() settings.Region {
@@ -97,7 +70,6 @@ type cloud struct {
 	mn     *taupeer.Mocknet
 	nodes  []*servicetest.Instance
 	places []*server
-	stats  []*seenNodes
 	shop   project
 	reg    manifests.Service
 }
@@ -107,19 +79,16 @@ func newCloud(t *testing.T, n int, region settings.Region, opts ...Option) *clou
 	c := &cloud{t: t, mn: peertest.Net(t), shop: shop(t)}
 	for i := range n {
 		in := servicetest.New(t, c.mn, c.nodes...)
-		in.Serve(settings.Protocol, cmmock.New(region))
+		in.Start(t, service.CM, cmmock.New(region))
 		if i == 0 {
 			c.reg = manifests.New()
 			in.Start(t, manifests.Descriptor.Name, c.reg)
 			c.publish(c.shop.id, c.shop.compiled(t))
 		}
-		seen := &seenNodes{}
-		in.Start(t, "stats", seen)
 		p := New(append([]Option{withSweep(50 * time.Millisecond)}, opts...)...)
 		in.Start(t, Descriptor.Name, p)
 		c.nodes = append(c.nodes, in)
 		c.places = append(c.places, p.(*server))
-		c.stats = append(c.stats, seen)
 	}
 	require.Eventually(t, func() bool { return c.leader() != nil }, 60*time.Second, 20*time.Millisecond, "placement's group never elected a leader")
 	return c

@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"sync"
 
 	"gopkg.in/yaml.v3"
 )
@@ -35,11 +36,20 @@ type File struct {
 	// service's name.
 	Secrets map[string]map[string]string `yaml:"secrets,omitempty"`
 
-	path string
+	path  string
+	holds *holds
+}
+
+// holds counts the parts of a file held until they are kept, and closes done once
+// none is.
+type holds struct {
+	mu   sync.Mutex
+	held int
+	done chan struct{}
 }
 
 // Take is the genesis.yaml in a node's root, read on its first boot; nil when there
-// is none. Remove it once the node's services have kept what it carries, then Boot.
+// is none. Remove it once every part held from it is kept (AllKept), then Boot.
 // One found after the first boot is removed unread, and Take says so with
 // ErrBooted.
 func Take(root string) (*File, error) {
@@ -109,7 +119,7 @@ func Read(path string) (*File, error) {
 	if err != nil {
 		return nil, err
 	}
-	f := new(File)
+	f := &File{holds: &holds{}}
 	if err := yaml.Unmarshal(data, f); err != nil {
 		return nil, fmt.Errorf("genesis: %s: %w", path, err)
 	}
@@ -138,3 +148,57 @@ func (f File) Write(path string) error {
 
 // For is the secrets genesis.yaml carries for one service.
 func (f *File) For(service string) map[string]string { return f.Secrets[service] }
+
+// Holding is one service's part of a genesis.yaml, held until it is kept.
+type Holding struct {
+	on   *holds
+	once sync.Once
+}
+
+// Hold is the secrets genesis.yaml carries for service, held until the Holding is
+// kept: a node keeps the file until every part held from it is.
+func (f *File) Hold(service string) (map[string]string, *Holding) {
+	if f.holds != nil {
+		f.holds.mu.Lock()
+		f.holds.held++
+		f.holds.mu.Unlock()
+	}
+	return f.Secrets[service], &Holding{on: f.holds}
+}
+
+// Kept says the part is kept. Only the first call counts.
+func (h *Holding) Kept() {
+	h.once.Do(func() {
+		if h.on == nil {
+			return
+		}
+		h.on.mu.Lock()
+		defer h.on.mu.Unlock()
+		if h.on.held--; h.on.held == 0 && h.on.done != nil {
+			close(h.on.done)
+		}
+	})
+}
+
+// AllKept closes once every part held from f is kept, which is at once for a file
+// nothing holds.
+func (f *File) AllKept() <-chan struct{} {
+	if f.holds == nil {
+		return closed()
+	}
+	f.holds.mu.Lock()
+	defer f.holds.mu.Unlock()
+	if f.holds.held == 0 {
+		return closed()
+	}
+	if f.holds.done == nil {
+		f.holds.done = make(chan struct{})
+	}
+	return f.holds.done
+}
+
+func closed() chan struct{} {
+	c := make(chan struct{})
+	close(c)
+	return c
+}

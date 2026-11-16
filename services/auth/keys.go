@@ -12,7 +12,7 @@ import (
 	"fmt"
 	"slices"
 
-	"github.com/taubyte/tau/core/service"
+	"github.com/taubyte/tau/p2p/rpc"
 	"github.com/taubyte/tau/pkg/genesis"
 	"github.com/taubyte/tau/pkg/secrets"
 	"github.com/taubyte/tau/services/auth/token"
@@ -132,6 +132,9 @@ type cloudKeys struct {
 	signing *secrets.Minted[*token.Signer]
 	pepper  *secrets.Minted[[]byte]
 	sealing *secrets.Minted[sealingKey]
+	// genesis closes once what genesis.yaml carries for auth is kept; nil when it
+	// carries nothing for this node.
+	genesis chan struct{}
 }
 
 func newCloudKeys(s *secrets.Secrets, issuer string) *cloudKeys {
@@ -171,6 +174,13 @@ func (k *cloudKeys) PepperNamed(ctx context.Context, id string) ([]byte, error) 
 // Secret is an operator's secret by name; secrets.ErrNotFound when genesis.yaml
 // carried none by that name.
 func (k *cloudKeys) Secret(ctx context.Context, name string) ([]byte, error) {
+	if k.genesis != nil {
+		select {
+		case <-k.genesis:
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		}
+	}
 	v, err := k.secrets.Get(ctx, name)
 	if err != nil {
 		return nil, fmt.Errorf("auth: reading %s: %w", name, err)
@@ -178,19 +188,27 @@ func (k *cloudKeys) Secret(ctx context.Context, name string) ([]byte, error) {
 	return v, nil
 }
 
-// takeGenesis keeps the secrets genesis.yaml carries for auth, on the boot that finds
-// one, waiting by the node's retry for a keyring to seal them under: the file is
-// removed once the node's services have started, so what is not kept now is lost.
-func (s *Service) takeGenesis(ctx context.Context, h service.Host) error {
-	f, ok := service.Get[*genesis.File](h)
-	if !ok {
-		return nil
-	}
-	for name, value := range f.For(Descriptor.Name) {
-		err := h.Retry().Do(ctx, func() error { return s.secrets.Set(ctx, cloudKey, name, []byte(value)) })
-		if err != nil {
-			return fmt.Errorf("auth: keeping %s from genesis.yaml: %w", name, err)
+// keepGenesis keeps the secrets genesis.yaml carries for auth, on the boot that finds
+// one, under whichever keyring discovery finds, until ctx ends; Secret reads none
+// before they are kept.
+func (k *cloudKeys) keepGenesis(ctx context.Context, f *genesis.File, retry rpc.Retry) {
+	part, held := f.Hold(Descriptor.Name)
+	kept := make(chan struct{})
+	k.genesis = kept
+	go func() {
+		for name, value := range part {
+			for {
+				err := retry.Do(ctx, func() error { return k.secrets.Set(ctx, cloudKey, name, []byte(value)) })
+				if err == nil {
+					break
+				}
+				if ctx.Err() != nil {
+					return
+				}
+				serviceLog.Warnf("keeping %s from genesis.yaml: %v", name, err)
+			}
 		}
-	}
-	return nil
+		close(kept)
+		held.Kept()
+	}()
 }

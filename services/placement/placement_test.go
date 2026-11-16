@@ -224,24 +224,25 @@ func TestAServiceItsNodeNoLongerRunsIsForgotten(t *testing.T) {
 	require.NoError(t, held.Close(), "releasing twice")
 }
 
-// A stale service that cannot be reached is forgotten once its node has been gone
-// longer than the policy keeps it; stats hearing the node lately keeps it.
+// A stale service that cannot be reached is forgotten once it has been silent longer
+// than the policy keeps it; one still reporting is kept.
 func TestAServiceGoneLongEnoughIsForgotten(t *testing.T) {
 	ctx := t.Context()
 	c := newCloud(t, 1, quick())
 	gone, goneAt := c.outside("worker")
 	alive, aliveAt := c.outside("gateway")
 	require.NoError(t, gone.Update(ctx, "worker", Report{Room: 0.5, Placements: []Placement{{Resource: "r"}}}))
-	require.NoError(t, alive.Update(ctx, "gateway", Report{Room: 0.5, Placements: []Placement{{Resource: "api.example.com"}}}))
 	stop := make(chan struct{})
 	t.Cleanup(func() { close(stop) })
 	go func() {
 		for {
+			if err := alive.Update(ctx, "gateway", Report{Room: 0.5, Placements: []Placement{{Resource: "api.example.com"}}}); err != nil && ctx.Err() == nil {
+				t.Logf("reporting: %v", err)
+			}
 			select {
 			case <-stop:
 				return
 			case <-time.After(20 * time.Millisecond):
-				c.stats[0].heard(aliveAt.ID().String(), 0)
 			}
 		}
 	}()
@@ -253,7 +254,7 @@ func TestAServiceGoneLongEnoughIsForgotten(t *testing.T) {
 	}, 10*time.Second, 20*time.Millisecond, "a worker gone longer than the policy was kept")
 	_, ok, err := s.sightOf(ctx, aliveAt.ID().String(), "gateway")
 	require.NoError(t, err)
-	require.True(t, ok, "a gateway stats heard lately was forgotten")
+	require.True(t, ok, "a gateway still reporting was forgotten")
 }
 
 func TestASweepIsEveryPositiveTime(t *testing.T) {

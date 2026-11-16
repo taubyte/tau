@@ -1,7 +1,9 @@
 package auth
 
 import (
+	"context"
 	"testing"
+	"time"
 
 	libp2ppeer "github.com/libp2p/go-libp2p/core/peer"
 	"github.com/stretchr/testify/assert"
@@ -78,11 +80,15 @@ func TestAuthReportsItsSecretsOnGenesis(t *testing.T) {
 	assert.Equal(t, f.s.secrets.Transient(), snap.TransientSecrets[Descriptor.Name])
 }
 
-// A node that finds a genesis.yaml and reaches no keyring to seal its secrets under
-// does not start: the file stays, for the next boot to take.
-func TestAuthDoesNotStartWithoutKeepingWhatGenesisYamlGaveIt(t *testing.T) {
+// Auth on a node that finds a genesis.yaml and reaches no keyring to seal its secrets
+// under starts, and reads none of them until they are kept.
+func TestAuthReadsNoGenesisSecretBeforeItIsKept(t *testing.T) {
 	n := newNode(t, peertest.Net(t), shared{}, &genesis.File{Key: "unused", Secrets: map[string]map[string]string{Descriptor.Name: {AdminSecret: "hash"}}})
 	s := New()
 	t.Cleanup(func() { s.Close() })
-	require.ErrorContains(t, s.Start(t.Context(), n), "from genesis.yaml")
+	require.NoError(t, s.Start(t.Context(), n))
+	ctx, cancel := context.WithTimeout(t.Context(), 300*time.Millisecond)
+	defer cancel()
+	_, err := s.keys.Secret(ctx, AdminSecret)
+	require.ErrorIs(t, err, context.DeadlineExceeded, "a secret genesis.yaml carries was read before it was kept")
 }

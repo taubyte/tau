@@ -3,7 +3,9 @@ package peer
 import (
 	"testing"
 
+	libp2p "github.com/libp2p/go-libp2p"
 	"github.com/libp2p/go-libp2p/core/host"
+	"github.com/libp2p/go-libp2p/core/peerstore"
 	ma "github.com/multiformats/go-multiaddr"
 	"github.com/stretchr/testify/require"
 )
@@ -47,4 +49,22 @@ func TestWhatANodePublishesAsItsAddress(t *testing.T) {
 func TestLoopbackIsAnAnswerOnlyWhenThereIsNoOther(t *testing.T) {
 	require.Equal(t, []string{"127.0.0.1", "::1"}, ClientAddresses(listeningOn(t, "/ip4/127.0.0.1/tcp/4001", "/ip6/::1/tcp/4001")))
 	require.Empty(t, ClientAddresses(listeningOn(t, "/ip4/0.0.0.0/tcp/4001")), "every address is no address")
+}
+
+// What a node knows of where clients reach another is what that node announces,
+// kept in its peerstore; of itself, its own.
+func TestWhereANodeIsReachedAsAnotherKnowsIt(t *testing.T) {
+	h, err := libp2p.New(libp2p.ListenAddrStrings("/ip4/127.0.0.1/tcp/0"))
+	require.NoError(t, err)
+	t.Cleanup(func() { h.Close() })
+	require.Equal(t, ClientAddresses(h), ClientAddressesOf(h, h.ID()))
+
+	other, err := libp2p.New(libp2p.NoListenAddrs)
+	require.NoError(t, err)
+	t.Cleanup(func() { other.Close() })
+	require.Empty(t, ClientAddressesOf(h, other.ID()), "a node it knows nothing of")
+	announced, err := ma.NewMultiaddr("/ip4/203.0.113.9/tcp/4001")
+	require.NoError(t, err)
+	h.Peerstore().AddAddrs(other.ID(), []ma.Multiaddr{announced}, peerstore.PermanentAddrTTL)
+	require.Equal(t, []string{"203.0.113.9"}, ClientAddressesOf(h, other.ID()))
 }

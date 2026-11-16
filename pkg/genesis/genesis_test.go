@@ -88,3 +88,40 @@ func TestAGenesisYamlAfterTheFirstBootIsRemovedUnread(t *testing.T) {
 		require.Error(t, err, "a root that cannot be read was taken as a first boot")
 	}
 }
+
+func TestAGenesisYamlIsAllKeptOnceEveryPartHeldIs(t *testing.T) {
+	root := t.TempDir()
+	require.NoError(t, File{Key: "k", Secrets: map[string]map[string]string{"auth": {"admin": "pw"}, "cm": {"x": "y"}}}.Write(filepath.Join(root, Name)))
+	f, err := Take(root)
+	require.NoError(t, err)
+
+	auth, authHeld := f.Hold("auth")
+	assert.Equal(t, map[string]string{"admin": "pw"}, auth)
+	_, cmHeld := f.Hold("cm")
+	kept := f.AllKept()
+
+	authHeld.Kept()
+	authHeld.Kept()
+	select {
+	case <-kept:
+		t.Fatal("kept with a part still held, or one part counted twice")
+	default:
+	}
+	cmHeld.Kept()
+	<-kept
+	<-f.AllKept()
+}
+
+func TestAFileNothingHoldsIsAllKeptAtOnce(t *testing.T) {
+	<-(&File{Key: "k"}).AllKept()
+	f := &File{Key: "k"}
+	_, held := f.Hold("auth")
+	held.Kept()
+	<-f.AllKept()
+
+	root := t.TempDir()
+	require.NoError(t, File{Key: "k"}.Write(filepath.Join(root, Name)))
+	taken, err := Take(root)
+	require.NoError(t, err)
+	<-taken.AllKept()
+}

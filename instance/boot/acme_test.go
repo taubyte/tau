@@ -144,7 +144,7 @@ func issuing(t *testing.T, ca *pebble, cloud, root string, cfg cm.CertificateCon
 	}
 	return admit(t, File{
 		Node: instance.Config{
-			Services: []string{service.Manifests, service.Stats, service.Gateway, service.DNS, service.Keyring, service.CM, service.Auth},
+			Services: []string{service.Manifests, service.Stats, service.Placement, service.Gateway, service.DNS, service.Keyring, service.CM, service.Auth},
 			// THE CLOUD WHOSE SERVICES ZONE IS THE ZONE: auth answers auth.tau.<cloud>.
 			Cloud:     strings.TrimPrefix(cloud, "tau."),
 			CloudFqdn: cloud,

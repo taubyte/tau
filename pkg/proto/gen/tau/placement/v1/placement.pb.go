@@ -597,96 +597,6 @@ func (x *ProvisionResponse) GetReason() string {
 	return ""
 }
 
-// PlacementsRequest is the garbage collector asking a node's service what it
-// holds, to check what it reported.
-type PlacementsRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Service       string                 `protobuf:"bytes,1,opt,name=service,proto3" json:"service,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *PlacementsRequest) Reset() {
-	*x = PlacementsRequest{}
-	mi := &file_tau_placement_v1_placement_proto_msgTypes[9]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *PlacementsRequest) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*PlacementsRequest) ProtoMessage() {}
-
-func (x *PlacementsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_tau_placement_v1_placement_proto_msgTypes[9]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use PlacementsRequest.ProtoReflect.Descriptor instead.
-func (*PlacementsRequest) Descriptor() ([]byte, []int) {
-	return file_tau_placement_v1_placement_proto_rawDescGZIP(), []int{9}
-}
-
-func (x *PlacementsRequest) GetService() string {
-	if x != nil {
-		return x.Service
-	}
-	return ""
-}
-
-type PlacementsResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Placements    []*Placement           `protobuf:"bytes,1,rep,name=placements,proto3" json:"placements,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *PlacementsResponse) Reset() {
-	*x = PlacementsResponse{}
-	mi := &file_tau_placement_v1_placement_proto_msgTypes[10]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *PlacementsResponse) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*PlacementsResponse) ProtoMessage() {}
-
-func (x *PlacementsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_tau_placement_v1_placement_proto_msgTypes[10]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use PlacementsResponse.ProtoReflect.Descriptor instead.
-func (*PlacementsResponse) Descriptor() ([]byte, []int) {
-	return file_tau_placement_v1_placement_proto_rawDescGZIP(), []int{10}
-}
-
-func (x *PlacementsResponse) GetPlacements() []*Placement {
-	if x != nil {
-		return x.Placements
-	}
-	return nil
-}
-
 var File_tau_placement_v1_placement_proto protoreflect.FileDescriptor
 
 const file_tau_placement_v1_placement_proto_rawDesc = "" +
@@ -731,22 +641,13 @@ const file_tau_placement_v1_placement_proto_rawDesc = "" +
 	"\bresource\x18\x02 \x01(\tR\bresource\"E\n" +
 	"\x11ProvisionResponse\x12\x18\n" +
 	"\aallowed\x18\x01 \x01(\bR\aallowed\x12\x16\n" +
-	"\x06reason\x18\x02 \x01(\tR\x06reason\"-\n" +
-	"\x11PlacementsRequest\x12\x18\n" +
-	"\aservice\x18\x01 \x01(\tR\aservice\"Q\n" +
-	"\x12PlacementsResponse\x12;\n" +
-	"\n" +
-	"placements\x18\x01 \x03(\v2\x1b.tau.placement.v1.PlacementR\n" +
-	"placements2\xa8\x03\n" +
+	"\x06reason\x18\x02 \x01(\tR\x06reason2\xa8\x03\n" +
 	"\x10PlacementService\x12K\n" +
 	"\x06Update\x12\x1f.tau.placement.v1.UpdateRequest\x1a .tau.placement.v1.UpdateResponse\x12K\n" +
 	"\x06Advise\x12\x1f.tau.placement.v1.AdviseRequest\x1a .tau.placement.v1.AdviseResponse\x12T\n" +
 	"\tProvision\x12\".tau.placement.v1.ProvisionRequest\x1a#.tau.placement.v1.ProvisionResponse\x12O\n" +
 	"\x05Watch\x12\".tau.protocolcache.v1.WatchRequest\x1a .tau.protocolcache.v1.WatchEvent0\x01\x12S\n" +
-	"\x06Forget\x12#.tau.protocolcache.v1.ForgetRequest\x1a$.tau.protocolcache.v1.ForgetResponse2f\n" +
-	"\vHeldService\x12W\n" +
-	"\n" +
-	"Placements\x12#.tau.placement.v1.PlacementsRequest\x1a$.tau.placement.v1.PlacementsResponseB\xcb\x01\n" +
+	"\x06Forget\x12#.tau.protocolcache.v1.ForgetRequest\x1a$.tau.protocolcache.v1.ForgetResponseB\xcb\x01\n" +
 	"\x14com.tau.placement.v1B\x0ePlacementProtoP\x01ZAgithub.com/taubyte/tau/pkg/proto/gen/tau/placement/v1;placementv1\xa2\x02\x03TPX\xaa\x02\x10Tau.Placement.V1\xca\x02\x10Tau\\Placement\\V1\xe2\x02\x1cTau\\Placement\\V1\\GPBMetadata\xea\x02\x12Tau::Placement::V1b\x06proto3"
 
 var (
@@ -761,46 +662,41 @@ func file_tau_placement_v1_placement_proto_rawDescGZIP() []byte {
 	return file_tau_placement_v1_placement_proto_rawDescData
 }
 
-var file_tau_placement_v1_placement_proto_msgTypes = make([]protoimpl.MessageInfo, 11)
+var file_tau_placement_v1_placement_proto_msgTypes = make([]protoimpl.MessageInfo, 9)
 var file_tau_placement_v1_placement_proto_goTypes = []any{
-	(*UpdateRequest)(nil),      // 0: tau.placement.v1.UpdateRequest
-	(*Placement)(nil),          // 1: tau.placement.v1.Placement
-	(*UpdateResponse)(nil),     // 2: tau.placement.v1.UpdateResponse
-	(*AdviseRequest)(nil),      // 3: tau.placement.v1.AdviseRequest
-	(*AdviseResponse)(nil),     // 4: tau.placement.v1.AdviseResponse
-	(*Advice)(nil),             // 5: tau.placement.v1.Advice
-	(*Candidate)(nil),          // 6: tau.placement.v1.Candidate
-	(*ProvisionRequest)(nil),   // 7: tau.placement.v1.ProvisionRequest
-	(*ProvisionResponse)(nil),  // 8: tau.placement.v1.ProvisionResponse
-	(*PlacementsRequest)(nil),  // 9: tau.placement.v1.PlacementsRequest
-	(*PlacementsResponse)(nil), // 10: tau.placement.v1.PlacementsResponse
-	(*v1.WatchRequest)(nil),    // 11: tau.protocolcache.v1.WatchRequest
-	(*v1.ForgetRequest)(nil),   // 12: tau.protocolcache.v1.ForgetRequest
-	(*v1.WatchEvent)(nil),      // 13: tau.protocolcache.v1.WatchEvent
-	(*v1.ForgetResponse)(nil),  // 14: tau.protocolcache.v1.ForgetResponse
+	(*UpdateRequest)(nil),     // 0: tau.placement.v1.UpdateRequest
+	(*Placement)(nil),         // 1: tau.placement.v1.Placement
+	(*UpdateResponse)(nil),    // 2: tau.placement.v1.UpdateResponse
+	(*AdviseRequest)(nil),     // 3: tau.placement.v1.AdviseRequest
+	(*AdviseResponse)(nil),    // 4: tau.placement.v1.AdviseResponse
+	(*Advice)(nil),            // 5: tau.placement.v1.Advice
+	(*Candidate)(nil),         // 6: tau.placement.v1.Candidate
+	(*ProvisionRequest)(nil),  // 7: tau.placement.v1.ProvisionRequest
+	(*ProvisionResponse)(nil), // 8: tau.placement.v1.ProvisionResponse
+	(*v1.WatchRequest)(nil),   // 9: tau.protocolcache.v1.WatchRequest
+	(*v1.ForgetRequest)(nil),  // 10: tau.protocolcache.v1.ForgetRequest
+	(*v1.WatchEvent)(nil),     // 11: tau.protocolcache.v1.WatchEvent
+	(*v1.ForgetResponse)(nil), // 12: tau.protocolcache.v1.ForgetResponse
 }
 var file_tau_placement_v1_placement_proto_depIdxs = []int32{
 	1,  // 0: tau.placement.v1.UpdateRequest.placements:type_name -> tau.placement.v1.Placement
 	5,  // 1: tau.placement.v1.AdviseResponse.advice:type_name -> tau.placement.v1.Advice
 	6,  // 2: tau.placement.v1.Advice.candidates:type_name -> tau.placement.v1.Candidate
-	1,  // 3: tau.placement.v1.PlacementsResponse.placements:type_name -> tau.placement.v1.Placement
-	0,  // 4: tau.placement.v1.PlacementService.Update:input_type -> tau.placement.v1.UpdateRequest
-	3,  // 5: tau.placement.v1.PlacementService.Advise:input_type -> tau.placement.v1.AdviseRequest
-	7,  // 6: tau.placement.v1.PlacementService.Provision:input_type -> tau.placement.v1.ProvisionRequest
-	11, // 7: tau.placement.v1.PlacementService.Watch:input_type -> tau.protocolcache.v1.WatchRequest
-	12, // 8: tau.placement.v1.PlacementService.Forget:input_type -> tau.protocolcache.v1.ForgetRequest
-	9,  // 9: tau.placement.v1.HeldService.Placements:input_type -> tau.placement.v1.PlacementsRequest
-	2,  // 10: tau.placement.v1.PlacementService.Update:output_type -> tau.placement.v1.UpdateResponse
-	4,  // 11: tau.placement.v1.PlacementService.Advise:output_type -> tau.placement.v1.AdviseResponse
-	8,  // 12: tau.placement.v1.PlacementService.Provision:output_type -> tau.placement.v1.ProvisionResponse
-	13, // 13: tau.placement.v1.PlacementService.Watch:output_type -> tau.protocolcache.v1.WatchEvent
-	14, // 14: tau.placement.v1.PlacementService.Forget:output_type -> tau.protocolcache.v1.ForgetResponse
-	10, // 15: tau.placement.v1.HeldService.Placements:output_type -> tau.placement.v1.PlacementsResponse
-	10, // [10:16] is the sub-list for method output_type
-	4,  // [4:10] is the sub-list for method input_type
-	4,  // [4:4] is the sub-list for extension type_name
-	4,  // [4:4] is the sub-list for extension extendee
-	0,  // [0:4] is the sub-list for field type_name
+	0,  // 3: tau.placement.v1.PlacementService.Update:input_type -> tau.placement.v1.UpdateRequest
+	3,  // 4: tau.placement.v1.PlacementService.Advise:input_type -> tau.placement.v1.AdviseRequest
+	7,  // 5: tau.placement.v1.PlacementService.Provision:input_type -> tau.placement.v1.ProvisionRequest
+	9,  // 6: tau.placement.v1.PlacementService.Watch:input_type -> tau.protocolcache.v1.WatchRequest
+	10, // 7: tau.placement.v1.PlacementService.Forget:input_type -> tau.protocolcache.v1.ForgetRequest
+	2,  // 8: tau.placement.v1.PlacementService.Update:output_type -> tau.placement.v1.UpdateResponse
+	4,  // 9: tau.placement.v1.PlacementService.Advise:output_type -> tau.placement.v1.AdviseResponse
+	8,  // 10: tau.placement.v1.PlacementService.Provision:output_type -> tau.placement.v1.ProvisionResponse
+	11, // 11: tau.placement.v1.PlacementService.Watch:output_type -> tau.protocolcache.v1.WatchEvent
+	12, // 12: tau.placement.v1.PlacementService.Forget:output_type -> tau.protocolcache.v1.ForgetResponse
+	8,  // [8:13] is the sub-list for method output_type
+	3,  // [3:8] is the sub-list for method input_type
+	3,  // [3:3] is the sub-list for extension type_name
+	3,  // [3:3] is the sub-list for extension extendee
+	0,  // [0:3] is the sub-list for field type_name
 }
 
 func init() { file_tau_placement_v1_placement_proto_init() }
@@ -814,9 +710,9 @@ func file_tau_placement_v1_placement_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_tau_placement_v1_placement_proto_rawDesc), len(file_tau_placement_v1_placement_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   11,
+			NumMessages:   9,
 			NumExtensions: 0,
-			NumServices:   2,
+			NumServices:   1,
 		},
 		GoTypes:           file_tau_placement_v1_placement_proto_goTypes,
 		DependencyIndexes: file_tau_placement_v1_placement_proto_depIdxs,

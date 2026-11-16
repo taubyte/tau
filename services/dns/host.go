@@ -3,13 +3,14 @@ package dns
 import (
 	"context"
 
+	"github.com/libp2p/go-libp2p/core/protocol"
+
 	"github.com/taubyte/tau/core/service"
 	"github.com/taubyte/tau/services/cm"
 	"github.com/taubyte/tau/services/dns/zone"
 	"github.com/taubyte/tau/services/gateway"
 	"github.com/taubyte/tau/services/manifests"
 	placements "github.com/taubyte/tau/services/placement"
-	statsService "github.com/taubyte/tau/services/stats"
 	"github.com/taubyte/tau/services/worker/engine"
 )
 
@@ -22,7 +23,7 @@ var Descriptor = service.Descriptor{Name: Name}
 // Catalog is the names of every service a node of this cloud can run, as the node
 // knows them: what `<service>.<zone>` may be asked for.
 type Catalog interface {
-	ServiceNames() []string
+	ServiceProtocols() map[string]protocol.ID
 }
 
 // workerBeside is the worker a node runs, as its discovery names it: what it holds and
@@ -56,13 +57,8 @@ func (s *Service) Start(ctx context.Context, h service.Host) error {
 	if err := h.Config(&cfg); err != nil {
 		return err
 	}
-	router, ok := service.Local[Router](h, statsService.Protocol)
-	if !ok {
-		return ErrNoRouter
-	}
 	advice := placements.NewClient(h)
-	s.advice = advice
-	opts := []option{withRouter(router)}
+	opts := []option{withPeers(discovered{h}), withAdvice(advice)}
 
 	views := manifests.ViewsOn(h)
 	s.owned = append(s.owned, advice, views)
@@ -87,7 +83,7 @@ func (s *Service) Start(ctx context.Context, h service.Host) error {
 		opts = append(opts, withGenerated(Generated{Zone: cfg.CloudFqdn, Hosts: views, Service: gateway.Descriptor.Name}))
 	}
 	if catalog, ok := service.Get[Catalog](h); ok && h.Cloud() != "" {
-		opts = append(opts, withServices(Services{Zone: service.Zone(h.Cloud()), Names: catalog.ServiceNames()}))
+		opts = append(opts, withServices(Services{Zone: service.Zone(h.Cloud()), Protocols: catalog.ServiceProtocols()}))
 	}
 
 	challenges, err := cm.ChallengesOn(ctx, h)

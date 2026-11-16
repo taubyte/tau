@@ -17,8 +17,8 @@ import (
 	"github.com/taubyte/tau/services/auth/projects"
 )
 
-// node is an instance serving auth's protocol with the mock a test gives it, and
-// finding the peers its finding names.
+// node is an instance running the mocked auth a test gives it, and finding the peers
+// its finding names.
 type node struct {
 	peer.Node
 	*service.Served
@@ -32,7 +32,8 @@ func newNode(t *testing.T, mn *peer.Mocknet, auth ...*authmock.Auth) *node {
 	n := &node{Node: p}
 	n.Served = service.NewServed(p.Host(), &n.finding, rpc.Retry{For: 50 * time.Millisecond})
 	for _, a := range auth {
-		n.Serve(projects.Protocol, a)
+		require.NoError(t, a.Start(t.Context(), n))
+		t.Cleanup(func() { a.Close() })
 	}
 	return n
 }
@@ -58,7 +59,8 @@ const (
 	alice  = "github.com/1001"
 )
 
-func TestAuthOnTheSameNodeIsReachedWithNoClient(t *testing.T) {
+// auth on the client's own node is reached over the route the node keeps to itself.
+func TestAuthOnTheSameNodeIsReached(t *testing.T) {
 	mn := peertest.Net(t)
 	auth := authmock.New()
 	c := projects.On(newNode(t, mn, auth))
@@ -68,7 +70,7 @@ func TestAuthOnTheSameNodeIsReachedWithNoClient(t *testing.T) {
 	require.NoError(t, err)
 	held, err := auth.Projects().Project(t.Context(), shop)
 	require.NoError(t, err)
-	require.Equal(t, rec, held, "the link landed in the table beside it, with no stream")
+	require.Equal(t, rec, held, "the link landed in the table on this node")
 }
 
 // remote is a client on one node of the table auth keeps on another.
@@ -77,8 +79,6 @@ func remote(t *testing.T, mn *peer.Mocknet) *projects.Client {
 	ctx := t.Context()
 	auth := authmock.New()
 	far := newNode(t, mn, auth)
-	require.NoError(t, auth.Start(ctx, far))
-	t.Cleanup(func() { auth.Close() })
 
 	near := newNode(t, mn)
 	near.finding = finding{far.ID()}

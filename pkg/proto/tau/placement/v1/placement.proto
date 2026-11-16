@@ -91,16 +91,6 @@ message ProvisionResponse {
   string reason = 2;
 }
 
-// PlacementsRequest is the garbage collector asking a node's service what it
-// holds, to check what it reported.
-message PlacementsRequest {
-  string service = 1;
-}
-
-message PlacementsResponse {
-  repeated Placement placements = 1;
-}
-
 service PlacementService {
   // Update is a service's report: its capacity and its placements.
   rpc Update(UpdateRequest) returns (UpdateResponse);
@@ -116,11 +106,4 @@ service PlacementService {
 
   // Forget releases entries a reader no longer caches.
   rpc Forget(tau.protocolcache.v1.ForgetRequest) returns (tau.protocolcache.v1.ForgetResponse);
-}
-
-// HeldService is a node's reporting services, answering placement's garbage
-// collector on one protocol per node: what the service named holds now. A
-// service the node does not run is NotFound.
-service HeldService {
-  rpc Placements(PlacementsRequest) returns (PlacementsResponse);
 }

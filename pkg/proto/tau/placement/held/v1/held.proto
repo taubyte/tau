@@ -1,0 +1,25 @@
+syntax = "proto3";
+
+// held is what a node's reporting services hold, answered to placement's garbage
+// collector. It is its own package, so its own protocol: every node that reports
+// answers it, and a node answering it runs no placement.
+package tau.placement.held.v1;
+
+import "tau/placement/v1/placement.proto";
+
+// PlacementsRequest is the garbage collector asking a node's service what it
+// holds, to check what it reported.
+message PlacementsRequest {
+  string service = 1;
+}
+
+message PlacementsResponse {
+  repeated tau.placement.v1.Placement placements = 1;
+}
+
+// HeldService is a node's reporting services, answering placement's garbage
+// collector on one protocol per node: what the service named holds now. A
+// service the node does not run is NotFound.
+service HeldService {
+  rpc Placements(PlacementsRequest) returns (PlacementsResponse);
+}

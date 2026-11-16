@@ -1,10 +1,9 @@
 package instance
 
-// catalog is every service name a node of this composition can report, for dns to
-// answer `<service>.<zone>` with.
+import "github.com/libp2p/go-libp2p/core/protocol"
+
+// catalog is every service a node of this composition can run, by name, with the
+// protocol discovery finds it by, for dns to answer `<service>.<zone>` with.
 type catalog struct{ n *Instance }
 
-func (c catalog) ServiceNames() []string { return c.n.knownServices() }
-
-// knownServices is every name this node was handed.
-func (n *Instance) knownServices() []string { return n.ships.names() }
+func (c catalog) ServiceProtocols() map[string]protocol.ID { return c.n.ships.protocols() }

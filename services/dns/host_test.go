@@ -1,11 +1,12 @@
 package dns
 
 import (
-	"context"
 	"errors"
+	"net/http"
 	"testing"
 	"time"
 
+	"github.com/libp2p/go-libp2p/core/protocol"
 	"github.com/miekg/dns"
 	"github.com/stretchr/testify/require"
 	"gopkg.in/yaml.v3"
@@ -18,11 +19,10 @@ import (
 	"github.com/taubyte/tau/pkg/certificate"
 	kvdbmock "github.com/taubyte/tau/pkg/kvdb/mock"
 	"github.com/taubyte/tau/services/cm"
-	statsService "github.com/taubyte/tau/services/stats"
 )
 
 // node is what dns starts on: a peer, what runs beside it, and its section.
-type node struct {
+type instance struct {
 	peer.Node
 	*service.Served
 	running []service.Running
@@ -31,16 +31,16 @@ type node struct {
 	cm cm.Config
 }
 
-func (n *node) Peer() peer.Node            { return n.Node }
-func (n *node) Running() []service.Running { return n.running }
-func (*node) Root() string                 { return "" }
-func (*node) Cloud() string                { return "dns-test" }
-func (*node) Region() string               { return "" }
-func (*node) Now() time.Time               { return time.Now() }
+func (n *instance) Peer() peer.Node            { return n.Node }
+func (n *instance) Running() []service.Running { return n.running }
+func (*instance) Root() string                 { return "" }
+func (*instance) Cloud() string                { return "dns-test" }
+func (*instance) Region() string               { return "" }
+func (*instance) Now() time.Time               { return time.Now() }
 
 // Config is dns's section as the test sets it, decoded into whatever reads it by yaml
 // as a node decodes it: dns, and cm's helpers reading the cloud's certificates.
-func (n *node) Config(into any) error {
+func (n *instance) Config(into any) error {
 	if err := roundTrip(cloudWide{CM: n.cm}, into); err != nil {
 		return err
 	}
@@ -67,33 +67,21 @@ func roundTrip(from, into any) error {
 	return yaml.Unmarshal(raw, into)
 }
 
-func newNode(t *testing.T, mn *peer.Mocknet, running ...any) *node {
+func newNode(t *testing.T, mn *peer.Mocknet, running ...any) *instance {
 	t.Helper()
 	p := mn.Mock(t.Context())
 	t.Cleanup(p.Close)
-	n := &node{Node: p, Served: service.NewServed(p.Host(), nil, rpc.Retry{For: 50 * time.Millisecond})}
+	n := &instance{Node: p, Served: service.NewServed(p.Host(), nil, rpc.Retry{For: 50 * time.Millisecond})}
 	for _, r := range running {
-		if router, ok := r.(*fakeRouter); ok {
-			n.Serve(statsService.Protocol, viewOf{router})
-			continue
-		}
 		n.running = append(n.running, service.Running{Service: r})
 	}
 	return n
 }
 
-// viewOf is a stats view its node serves under stats' protocol.
-type viewOf struct{ *fakeRouter }
+// names is a node's catalog: each service by name, with its protocol.
+type names map[string]protocol.ID
 
-func (viewOf) Descriptor() service.Descriptor { return service.Descriptor{} }
-
-func (viewOf) Start(context.Context, service.Host) error { return nil }
-func (viewOf) Close() error                              { return nil }
-
-// names is a node's catalog.
-type names []string
-
-func (n names) ServiceNames() []string { return n }
+func (n names) ServiceProtocols() map[string]protocol.ID { return n }
 
 // databases is the node's shared databases over one store per name, or one that
 // cannot open any.
@@ -115,7 +103,7 @@ var issuing = cm.Config{Certificate: cm.CertificateConfig{ACME: certificate.ACME
 func TestDnsStartsFromItsNodeAndAnswersThere(t *testing.T) {
 	mn := peertest.Net(t)
 	shared := databases{f: kvdbmock.New()}
-	n := newNode(t, mn, builders, names{"build", "auth"}, shared)
+	n := newNode(t, mn, builders, names{"build": "/tau/build/v1", "auth": "/tau/auth/v1"}, shared)
 	n.cm = issuing
 	n.config = func(cfg *hostConfig) error {
 		cfg.CloudFqdn = "tau.example.io"
@@ -146,9 +134,14 @@ func TestDnsStartsFromItsNodeAndAnswersThere(t *testing.T) {
 		return reply
 	}
 
-	reply := ask("build.tau.dns-test", dns.TypeA)
-	require.Len(t, reply.Answer, 1, "a service the catalog names, under tau.<cloud>, routed from the stats view beside it")
-	require.Equal(t, "203.0.113.7", reply.Answer[0].(*dns.A).A.String())
+	// A SERVICE THE CATALOG NAMES, under tau.<cloud>, answered with the nodes discovery
+	// finds serving its protocol: this one, at the address it announces.
+	srv, err := rpc.Listen(t.Context(), n.Peer().Host(), "/tau/build/v1", http.NewServeMux())
+	require.NoError(t, err)
+	t.Cleanup(func() { srv.Close() })
+	reply := ask("build.tau.dns-test", dns.TypeAAAA)
+	require.Len(t, reply.Answer, 1)
+	require.Equal(t, peer.ClientAddresses(n.Peer().Host())[0], reply.Answer[0].(*dns.AAAA).AAAA.String())
 
 	reply = ask("_acme-challenge.build.tau.dns-test", dns.TypeTXT)
 	require.Len(t, reply.Answer, 1, "DNS-01 from the node's copy of the challenge store")
@@ -160,7 +153,7 @@ func TestDnsStartsFromItsNodeAndAnswersThere(t *testing.T) {
 
 func TestACloudIssuingNothingAnswersNoChallenge(t *testing.T) {
 	mn := peertest.Net(t)
-	n := newNode(t, mn, builders, names{"build"})
+	n := newNode(t, mn, builders, names{"build": "/tau/build/v1"})
 	n.config = func(cfg *hostConfig) error {
 		cfg.CloudFqdn = "tau.example.io"
 		return nil
@@ -179,21 +172,21 @@ func TestANodeWithNoZoneAnswersNoGeneratedName(t *testing.T) {
 	mn := peertest.Net(t)
 	s := New()
 	t.Cleanup(func() { s.Close() })
-	require.NoError(t, s.Start(t.Context(), newNode(t, mn, builders, names{"build"})))
+	require.NoError(t, s.Start(t.Context(), newNode(t, mn, builders, names{"build": "/tau/build/v1"})))
 	require.Nil(t, s.opts.generated)
-	require.Equal(t, &Services{Zone: "tau.dns-test", Names: []string{"build"}}, s.opts.services)
+	require.Equal(t, &Services{Zone: "tau.dns-test", Protocols: map[string]protocol.ID{"build": "/tau/build/v1"}}, s.opts.services)
 	require.Nil(t, s.opts.zones, "no worker beside it, so no authored records")
 }
 
 func TestDnsRefusesWhatItCannotStartWith(t *testing.T) {
 	mn := peertest.Net(t)
 	// Each is closed as its instance closes a service whose start failed.
-	start := func(n *node) error {
+	start := func(n *instance) error {
 		s := New()
 		t.Cleanup(func() { s.Close() })
 		return s.Start(t.Context(), n)
 	}
-	require.ErrorIs(t, start(newNode(t, mn)), ErrNoRouter, "no stats beside it")
+	require.NoError(t, start(newNode(t, mn)), "dns starts with nothing beside it")
 
 	broken := newNode(t, mn, builders)
 	broken.config = func(*hostConfig) error { return errors.New("no such key") }

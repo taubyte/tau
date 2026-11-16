@@ -55,14 +55,13 @@ func TestAMisspelledServiceIsRefused(t *testing.T) {
 	require.Contains(t, err.Error(), "manifests", "and it says what this node can run")
 }
 
-func TestEachServiceSaysWhatItCannotStartWithout(t *testing.T) {
-	mn := peertest.Net(t)
+func TestAnInstanceIsMadeFromAPeer(t *testing.T) {
 	_, err := New(nil, rooted(t, Config{}), shipped())
 	require.ErrorIs(t, err, ErrNoPeer, "an instance does not mint its own identity")
 
-	// A GATEWAY ROUTES FROM STATS, so a node naming one runs stats beside it.
-	n, _, _ := makeNode(t, mn, Config{Services: []string{service.Gateway}})
-	require.Contains(t, n.Services(), service.Stats)
+	// WHAT A NODE RUNS IS WHAT ITS LIST NAMES, nothing pulled in beside it.
+	n, _, _ := makeNode(t, peertest.Net(t), Config{Services: []string{service.Gateway}})
+	require.Equal(t, []string{service.Gateway}, n.Services())
 }
 
 func TestWhatWasBuiltIsClosed(t *testing.T) {

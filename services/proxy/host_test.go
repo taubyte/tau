@@ -33,7 +33,10 @@ func (*node) Cloud() string                { return "proxy-test" }
 func (*node) Region() string               { return "" }
 func (*node) Now() time.Time               { return time.Now() }
 func (n *node) Config(into any) error {
-	cfg := into.(*hostConfig)
+	cfg, ok := into.(*hostConfig)
+	if !ok {
+		return nil
+	}
 	cfg.CloudFqdn = "tau.example.io"
 	cfg.Sweep = 20 * time.Millisecond
 	if n.config == nil {
@@ -49,12 +52,10 @@ func newNode(t *testing.T, mn *peer.Mocknet, running ...any) *node {
 	n := &node{Node: p, Served: service.NewServed(p.Host(), nil, rpc.Retry{For: 50 * time.Millisecond})}
 	for _, r := range running {
 		switch beside := r.(type) {
-		case routes:
-			n.Serve(statsService.Protocol, beside)
 		case holding:
 			n.Serve(engine.Protocol, beside)
 		case published:
-			n.Serve(manifests.Protocol, beside)
+			beside.on(t, n)
 		default:
 			n.running = append(n.running, service.Running{Service: r})
 		}
@@ -67,25 +68,18 @@ type holding struct {
 	held []engine.Proxy
 }
 
-// published is manifests holding one compiled project, as a proxy reads it over
-// the network.
+// published is one compiled project, published to a manifests running on the node,
+// which a proxy reads over the network like any other.
 type published struct{ compiled []byte }
 
-func (published) ResolveView(context.Context, string, string, string) (manifests.ViewPointer, error) {
-	return manifests.ViewPointer{Object: "object", Revision: 1}, nil
+func (p published) on(t *testing.T, n *node) {
+	t.Helper()
+	m := manifests.New()
+	t.Cleanup(func() { m.Close() })
+	require.NoError(t, m.Start(t.Context(), n))
+	_, err := m.Local().Publish(t.Context(), manifests.Publication{Project: "shop", Environment: "prod", Revision: 1, Compiled: p.compiled})
+	require.NoError(t, err)
 }
-
-func (p published) Object(context.Context, manifests.ObjectID) ([]byte, error) {
-	return p.compiled, nil
-}
-
-func (published) ResolveHost(context.Context, string) (string, string, error) {
-	return "", "", manifests.ErrNotPublished
-}
-
-func (published) Descriptor() service.Descriptor            { return service.Descriptor{} }
-func (published) Start(context.Context, service.Host) error { return nil }
-func (published) Close() error                              { return nil }
 
 func (h holding) Proxies(context.Context) []engine.Proxy { return h.held }
 func (holding) Descriptor() service.Descriptor           { return service.Descriptor{} }
@@ -93,21 +87,12 @@ func (holding) Descriptor() service.Descriptor           { return service.Descri
 func (holding) Start(context.Context, service.Host) error { return nil }
 func (holding) Close() error                              { return nil }
 
-// routes is a stats view naming no node.
-type routes struct{}
-
-func (routes) RoutePeers(string, time.Duration, []string) []string { return nil }
-func (routes) Descriptor() service.Descriptor                      { return service.Descriptor{} }
-
-func (routes) Start(context.Context, service.Host) error { return nil }
-func (routes) Close() error                              { return nil }
-
 func TestAProxyStartsFromItsNodeAndServesWhatTheWorkerHolds(t *testing.T) {
 	mn := peertest.Net(t)
 	held := holding{held: []engine.Proxy{{Project: "shop", Environment: "prod", Name: "pgwire"}}}
 	s := New()
 	t.Cleanup(func() { s.Close() })
-	require.NoError(t, s.Start(t.Context(), newNode(t, mn, held, published{compiled: compiledBytes(t, servable())}, routes{})))
+	require.NoError(t, s.Start(t.Context(), newNode(t, mn, held, published{compiled: compiledBytes(t, servable())})))
 
 	require.Eventually(t, func() bool { return len(s.Serving()) == 1 }, 5*time.Second, 10*time.Millisecond, "the sweep Start runs binds what the worker holds")
 	sock := s.Serving()[0]
@@ -134,9 +119,9 @@ func TestAProxyStartsWithNoWorkerBesideIt(t *testing.T) {
 		t.Cleanup(func() { s.Close() })
 		return s.Start(t.Context(), n)
 	}
-	require.NoError(t, start(newNode(t, mn, routes{})))
+	require.NoError(t, start(newNode(t, mn)))
 
-	broken := newNode(t, mn, routes{})
+	broken := newNode(t, mn)
 	broken.config = func(*hostConfig) error { return errors.New("no such key") }
 	require.ErrorContains(t, start(broken), "no such key")
 }

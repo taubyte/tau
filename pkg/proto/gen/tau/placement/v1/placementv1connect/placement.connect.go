@@ -29,8 +29,6 @@ const _ = connect.IsAtLeastVersion1_13_0
 const (
 	// PlacementServiceName is the fully-qualified name of the PlacementService service.
 	PlacementServiceName = "tau.placement.v1.PlacementService"
-	// HeldServiceName is the fully-qualified name of the HeldService service.
-	HeldServiceName = "tau.placement.v1.HeldService"
 )
 
 // These constants are the fully-qualified names of the RPCs defined in this package. They're
@@ -52,8 +50,6 @@ const (
 	PlacementServiceWatchProcedure = "/tau.placement.v1.PlacementService/Watch"
 	// PlacementServiceForgetProcedure is the fully-qualified name of the PlacementService's Forget RPC.
 	PlacementServiceForgetProcedure = "/tau.placement.v1.PlacementService/Forget"
-	// HeldServicePlacementsProcedure is the fully-qualified name of the HeldService's Placements RPC.
-	HeldServicePlacementsProcedure = "/tau.placement.v1.HeldService/Placements"
 )
 
 // PlacementServiceClient is a client for the tau.placement.v1.PlacementService service.
@@ -238,74 +234,4 @@ func (UnimplementedPlacementServiceHandler) Watch(context.Context, *connect.Requ
 
 func (UnimplementedPlacementServiceHandler) Forget(context.Context, *connect.Request[v11.ForgetRequest]) (*connect.Response[v11.ForgetResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("tau.placement.v1.PlacementService.Forget is not implemented"))
-}
-
-// HeldServiceClient is a client for the tau.placement.v1.HeldService service.
-type HeldServiceClient interface {
-	Placements(context.Context, *connect.Request[v1.PlacementsRequest]) (*connect.Response[v1.PlacementsResponse], error)
-}
-
-// NewHeldServiceClient constructs a client for the tau.placement.v1.HeldService service. By
-// default, it uses the Connect protocol with the binary Protobuf Codec, asks for gzipped responses,
-// and sends uncompressed requests. To use the gRPC or gRPC-Web protocols, supply the
-// connect.WithGRPC() or connect.WithGRPCWeb() options.
-//
-// The URL supplied here should be the base URL for the Connect or gRPC server (for example,
-// http://api.acme.com or https://acme.com/grpc).
-func NewHeldServiceClient(httpClient connect.HTTPClient, baseURL string, opts ...connect.ClientOption) HeldServiceClient {
-	baseURL = strings.TrimRight(baseURL, "/")
-	heldServiceMethods := v1.File_tau_placement_v1_placement_proto.Services().ByName("HeldService").Methods()
-	return &heldServiceClient{
-		placements: connect.NewClient[v1.PlacementsRequest, v1.PlacementsResponse](
-			httpClient,
-			baseURL+HeldServicePlacementsProcedure,
-			connect.WithSchema(heldServiceMethods.ByName("Placements")),
-			connect.WithClientOptions(opts...),
-		),
-	}
-}
-
-// heldServiceClient implements HeldServiceClient.
-type heldServiceClient struct {
-	placements *connect.Client[v1.PlacementsRequest, v1.PlacementsResponse]
-}
-
-// Placements calls tau.placement.v1.HeldService.Placements.
-func (c *heldServiceClient) Placements(ctx context.Context, req *connect.Request[v1.PlacementsRequest]) (*connect.Response[v1.PlacementsResponse], error) {
-	return c.placements.CallUnary(ctx, req)
-}
-
-// HeldServiceHandler is an implementation of the tau.placement.v1.HeldService service.
-type HeldServiceHandler interface {
-	Placements(context.Context, *connect.Request[v1.PlacementsRequest]) (*connect.Response[v1.PlacementsResponse], error)
-}
-
-// NewHeldServiceHandler builds an HTTP handler from the service implementation. It returns the path
-// on which to mount the handler and the handler itself.
-//
-// By default, handlers support the Connect, gRPC, and gRPC-Web protocols with the binary Protobuf
-// and JSON codecs. They also support gzip compression.
-func NewHeldServiceHandler(svc HeldServiceHandler, opts ...connect.HandlerOption) (string, http.Handler) {
-	heldServiceMethods := v1.File_tau_placement_v1_placement_proto.Services().ByName("HeldService").Methods()
-	heldServicePlacementsHandler := connect.NewUnaryHandler(
-		HeldServicePlacementsProcedure,
-		svc.Placements,
-		connect.WithSchema(heldServiceMethods.ByName("Placements")),
-		connect.WithHandlerOptions(opts...),
-	)
-	return "/tau.placement.v1.HeldService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		switch r.URL.Path {
-		case HeldServicePlacementsProcedure:
-			heldServicePlacementsHandler.ServeHTTP(w, r)
-		default:
-			http.NotFound(w, r)
-		}
-	})
-}
-
-// UnimplementedHeldServiceHandler returns CodeUnimplemented from all methods.
-type UnimplementedHeldServiceHandler struct{}
-
-func (UnimplementedHeldServiceHandler) Placements(context.Context, *connect.Request[v1.PlacementsRequest]) (*connect.Response[v1.PlacementsResponse], error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("tau.placement.v1.HeldService.Placements is not implemented"))
 }

@@ -68,6 +68,17 @@ func (s handed) names() []string {
 	return out
 }
 
+// protocols is every service that answers a protocol, by name.
+func (s handed) protocols() map[string]protocol.ID {
+	out := map[string]protocol.ID{}
+	for _, svc := range s {
+		if d := svc.Descriptor(); d.Protocol != "" {
+			out[d.Name] = d.Protocol
+		}
+	}
+	return out
+}
+
 // running is the names a node runs when its list names none: every one but those
 // run only when named.
 func (s handed) running() []string {

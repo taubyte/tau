@@ -16,7 +16,7 @@ import (
 )
 
 func TestTheClaimRouteSeamSaysWhatIsMalformed(t *testing.T) {
-	// A cm node, finding the keyring it seals under by discovery.
+	// A cm node, finding the keyring it seals under by discovery, and a caller on it.
 	mn := peertest.Net(t)
 	kr := servicetest.New(t, mn)
 	kr.Start(t, keyring.Descriptor.Name, keyring.New())
@@ -27,8 +27,9 @@ func TestTheClaimRouteSeamSaysWhatIsMalformed(t *testing.T) {
 	svc, err := cm.Open(servicetest.As(in, cm.Name), db, cm.Config{Certificate: cm.CertificateConfig{Zone: "tau.example"}}, nil)
 	require.NoError(t, err)
 	t.Cleanup(func() { svc.Close() })
+	require.NoError(t, svc.Start(t.Context()))
 
-	d, err := cm.NewDomains(h, beside{svc})
+	d, err := cm.NewDomains(h, members{in.ID()})
 	require.NoError(t, err)
 	t.Cleanup(func() { d.Close() })
 
@@ -45,14 +46,13 @@ func TestTheClaimRouteSeamSaysWhatIsMalformed(t *testing.T) {
 	_, err = claims{d}.Claim(t.Context(), "not a cid", "shop.test")
 	require.Equal(t, connect.CodeInvalidArgument, connect.CodeOf(err))
 
-	none, err := cm.NewDomains(h, beside{})
+	none, err := cm.NewDomains(h, members{})
 	require.NoError(t, err)
 	_, err = claims{none}.Claim(t.Context(), "QmNTj7BY3YNySGaUrfuWjkomCME8fTcynvgHiNdX1hyLME", "shop.test")
 	require.ErrorIs(t, err, cm.ErrNoMembers)
 }
 
-// beside is a cm store kept beside the caller, and no other cm node.
-type beside struct{ store *cm.Store }
+// members is the cm nodes a test names.
+type members []libp2ppeer.ID
 
-func (beside) Members() []libp2ppeer.ID { return nil }
-func (b beside) Store() *cm.Store       { return b.store }
+func (m members) Members() []libp2ppeer.ID { return m }

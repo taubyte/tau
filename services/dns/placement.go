@@ -8,7 +8,6 @@ import (
 
 	"github.com/taubyte/tau/core/service"
 	"github.com/taubyte/tau/p2p/peer"
-	"github.com/taubyte/tau/pkg/stats"
 	"github.com/taubyte/tau/services/manifests"
 	placements "github.com/taubyte/tau/services/placement"
 	"github.com/taubyte/tau/services/proxy"
@@ -22,33 +21,36 @@ type Advisor interface {
 }
 
 // served is the nodes a client is sent to for name: of the proxies holding a socket
-// for it, those placement says to use now (D9, D34), or every one the stats view
-// reports when placement cannot be asked. Any proxy holding it serves a connection
-// that reaches it.
-func (s *Service) served(ctx context.Context, name string) []stats.Node {
-	if s.advice != nil {
-		if cs, err := s.advice.Carried(ctx, proxy.Name, name); err == nil {
-			return nodesOf(cs, name, true)
-		}
+// for it, those placement says to use now (D9, D34); none when placement cannot be
+// asked. Any proxy holding it serves a connection that reaches it.
+func (s *Service) served(ctx context.Context, name string) []node {
+	if s.opts.advice == nil {
+		return nil
 	}
-	return s.opts.router.Route(name, s.cfg.MaxAge)
+	cs, err := s.opts.advice.Carried(ctx, proxy.Name, name)
+	if err != nil {
+		return nil
+	}
+	return nodesOf(cs, name, true)
 }
 
-// gateways is the gateways answering name: those holding its certificate first, on
-// placement's advice, or every node the stats view reports running service.
-func (s *Service) gateways(ctx context.Context, name, service string) []stats.Node {
-	if s.advice != nil {
-		if cs, err := s.advice.Advise(ctx, service, name); err == nil && len(cs) > 0 {
-			return nodesOf(cs, name, false)
-		}
+// gateways is the gateways answering name, those holding its certificate first, on
+// placement's advice (D34); none when placement cannot be asked.
+func (s *Service) gateways(ctx context.Context, name, service string) []node {
+	if s.opts.advice == nil {
+		return nil
 	}
-	return s.opts.router.Route(service, s.cfg.MaxAge)
+	cs, err := s.opts.advice.Advise(ctx, service, name)
+	if err != nil {
+		return nil
+	}
+	return nodesOf(cs, name, false)
 }
 
 // nodesOf is candidates as the rows dns answers from, one per node, its sockets for
 // name among them; holding keeps only the nodes holding name.
-func nodesOf(cs []placements.Candidate, name string, holding bool) []stats.Node {
-	var out []stats.Node
+func nodesOf(cs []placements.Candidate, name string, holding bool) []node {
+	var out []node
 	at := map[string]int{}
 	for _, c := range cs {
 		if holding && !c.Holds {
@@ -59,10 +61,10 @@ func nodesOf(cs []placements.Candidate, name string, holding bool) []stats.Node 
 		if !seen {
 			i = len(out)
 			at[id] = i
-			out = append(out, stats.Node{Peer: id, Addresses: c.Addresses, Ready: true, Load: 1 - c.Room})
+			out = append(out, node{Peer: id, Addresses: c.Addresses, Load: 1 - c.Room})
 		}
 		if c.Holds && c.Port != 0 {
-			out[i].Sockets = append(out[i].Sockets, stats.Socket{Host: name, Protocol: c.Protocol, Transport: c.Transport, Port: uint16(c.Port)})
+			out[i].Sockets = append(out[i].Sockets, socket{Host: name, Protocol: c.Protocol, Transport: c.Transport, Port: uint16(c.Port)})
 		}
 	}
 	return out

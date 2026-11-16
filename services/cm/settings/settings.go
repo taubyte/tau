@@ -95,15 +95,15 @@ func (h settingsHandler) Current(ctx context.Context, _ *connect.Request[cmv1.Em
 		return nil, connect.NewError(connect.CodeUnavailable, err)
 	}
 	return connect.NewResponse(&cmv1.Settings{
-		Replication:      uint32(s.Replication),
-		StorageReplicas:  uint32(s.StorageReplicas),
-		StorageBarrier:   uint32(s.StorageBarrier),
-		RetentionSeconds: int64(s.Retention / time.Second),
+		Replication:     uint32(s.Replication),
+		StorageReplicas: uint32(s.StorageReplicas),
+		StorageBarrier:  uint32(s.StorageBarrier),
+		RetentionMs:     s.Retention.Milliseconds(),
 
-		PlacementCandidates:   uint32(s.PlacementCandidates),
-		PlacementStaleSeconds: int64(s.PlacementStale / time.Second),
-		PlacementGoneSeconds:  int64(s.PlacementGone / time.Second),
-		PlacementLoad:         uint32(s.PlacementLoad),
+		PlacementCandidates: uint32(s.PlacementCandidates),
+		PlacementStaleMs:    s.PlacementStale.Milliseconds(),
+		PlacementGoneMs:     s.PlacementGone.Milliseconds(),
+		PlacementLoad:       uint32(s.PlacementLoad),
 	}), nil
 }
 
@@ -130,11 +130,11 @@ func (a settingsAt) Settings(ctx context.Context) (Region, error) {
 		Replication:     int(res.Msg.GetReplication()),
 		StorageReplicas: int(res.Msg.GetStorageReplicas()),
 		StorageBarrier:  int(res.Msg.GetStorageBarrier()),
-		Retention:       time.Duration(res.Msg.GetRetentionSeconds()) * time.Second,
+		Retention:       time.Duration(res.Msg.GetRetentionMs()) * time.Millisecond,
 
 		PlacementCandidates: int(res.Msg.GetPlacementCandidates()),
-		PlacementStale:      time.Duration(res.Msg.GetPlacementStaleSeconds()) * time.Second,
-		PlacementGone:       time.Duration(res.Msg.GetPlacementGoneSeconds()) * time.Second,
+		PlacementStale:      time.Duration(res.Msg.GetPlacementStaleMs()) * time.Millisecond,
+		PlacementGone:       time.Duration(res.Msg.GetPlacementGoneMs()) * time.Millisecond,
 		PlacementLoad:       int(res.Msg.GetPlacementLoad()),
 	}, nil
 }

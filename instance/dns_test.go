@@ -29,7 +29,7 @@ import (
 func serving(t *testing.T, mn *taupeer.Mocknet, compiled []byte, hosts ...string) *composed {
 	t.Helper()
 
-	cfg := Config{Services: []string{service.Manifests, service.Worker, service.Stats, service.Proxy, service.DNS}}
+	cfg := Config{Services: []string{service.Manifests, service.Worker, service.Stats, service.Placement, service.Proxy, service.DNS}}
 	cfg.CloudFqdn = "tau.example.io"
 
 	// Both timers (proxy sweep and stats tick) are wound down rather than waited out.
@@ -142,10 +142,9 @@ func TestANameNothingServesIsServfail(t *testing.T) {
 	require.Equal(t, dns.RcodeServerFailure, ask("nothing.example.com", dns.TypeA).Rcode)
 }
 
-func TestANodeNamingDnsRunsTheStatsItAnswersFrom(t *testing.T) {
+func TestANodeRunningDnsAnswersOnItsAddresses(t *testing.T) {
 	mn := peertest.Net(t)
-	n, _, _, nHas := makeNodeHas(t, mn, Config{Services: []string{service.Manifests, service.DNS}})
-	require.Contains(t, n.Services(), service.Stats)
+	n, _, _, nHas := makeNodeHas(t, mn, Config{Services: []string{service.Manifests, service.Stats, service.DNS}})
 	require.NoError(t, n.Start(t.Context()))
 	require.Len(t, nHas.dns.Addrs(), 2)
 }
@@ -253,11 +252,15 @@ func TestANameDeepInAZoneFindsIt(t *testing.T) {
 	require.Equal(t, []string{"deep"}, reply.Answer[0].(*dns.TXT).Txt)
 }
 
-func TestEveryServiceANodeCanRunIsAName(t *testing.T) {
+// Every service a node can run that answers a protocol is a name, found by that
+// protocol; one answering none, like the gateway, is no peer's to find.
+func TestEveryServiceAnsweringAProtocolIsAName(t *testing.T) {
 	mn := peertest.Net(t)
 	n := &Instance{Node: mockPeer(t, mn), ships: shipped(as{name: "billing", Service: started{}})}
-	names := n.knownServices()
-	for _, want := range []string{service.Worker, service.Gateway, service.Proxy, service.DNS, service.PLM, "billing"} {
-		require.Contains(t, names, want)
+	got := catalog{n}.ServiceProtocols()
+	for _, want := range []string{service.Worker, service.PLM, service.Auth, service.CM, service.Keyring} {
+		require.NotEmpty(t, got[want], want)
 	}
+	require.NotContains(t, got, service.Gateway)
+	require.NotContains(t, got, "billing")
 }

@@ -51,9 +51,9 @@ type Instance struct {
 	finder *finder
 	served *service.Served
 
-	// loopsStop ends the node's own loop, and retentionDone is closed once it has.
-	loopsStop     context.CancelFunc
-	retentionDone chan struct{}
+	// loopsStop ends the node's own loops, and loops is done once they have.
+	loopsStop context.CancelFunc
+	loops     sync.WaitGroup
 
 	startMu   sync.Mutex
 	started   bool
@@ -129,20 +129,16 @@ func (n *Instance) Start(ctx context.Context) error {
 	if n.started {
 		return errors.New("node: already started")
 	}
-	if err := n.startTakingGenesis(ctx); err != nil {
+	// THE LOOPS OUTLIVE THE CALL THAT STARTED THEM, so they take a context of their
+	// own that Close cancels.
+	loopCtx, stop := context.WithCancel(context.WithoutCancel(ctx))
+	n.loopsStop = stop
+	if err := n.startTakingGenesis(ctx, loopCtx); err != nil {
 		return err
 	}
 	n.advertise()
 
-	// THE LOOP OUTLIVES THE CALL THAT STARTED IT, so it takes a context of its own
-	// that Close cancels.
-	loopCtx, stop := context.WithCancel(context.WithoutCancel(ctx))
-	n.loopsStop = stop
-	n.retentionDone = make(chan struct{})
-	go func() {
-		defer close(n.retentionDone)
-		n.followRetention(loopCtx)
-	}()
+	n.loops.Go(func() { n.followRetention(loopCtx) })
 
 	n.started = true
 	return nil
@@ -204,7 +200,7 @@ func (n *Instance) Close() error {
 	n.closeOnce.Do(func() {
 		if n.loopsStop != nil {
 			n.loopsStop()
-			<-n.retentionDone
+			n.loops.Wait()
 		}
 		n.closersMu.Lock()
 		closers := append([]io.Closer(nil), n.closers...)

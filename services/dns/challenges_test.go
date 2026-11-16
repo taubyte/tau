@@ -56,8 +56,8 @@ func TestADNS01ChallengeIsAnsweredFromTheCertificateNodes(t *testing.T) {
 	down := servicesService(t, builders, withChallenges(presented{err: errors.New("down")}, "tau.example.io"))
 	require.Equal(t, dns.RcodeServerFailure, down.Answer(query("_acme-challenge.tau.example.io", dns.TypeTXT)).Rcode)
 
-	_, err := build(Config{}, withRouter(builders), withChallenges(p, "", "."))
+	_, err := build(Config{}, inCloud(builders), withChallenges(p, "", "."))
 	require.ErrorIs(t, err, ErrBadChallenges)
-	_, err = build(Config{}, withRouter(builders), withChallenges(nil, "tau.example.io"))
+	_, err = build(Config{}, inCloud(builders), withChallenges(nil, "tau.example.io"))
 	require.ErrorIs(t, err, ErrBadChallenges)
 }

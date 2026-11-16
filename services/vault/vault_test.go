@@ -129,7 +129,8 @@ func TestASessionThatEndsDropsWhatWasBoundToIt(t *testing.T) {
 		"a secret bound to a session that ended was kept")
 }
 
-func TestAClientBesideAVaultCallsItDirectly(t *testing.T) {
+// A client on a vault's own node reaches it over the route the node keeps to itself.
+func TestAClientOnAVaultsNodeReachesIt(t *testing.T) {
 	c := newCloud(t, 1)
 	local := c.beside(0)
 	ctx := t.Context()
@@ -138,8 +139,9 @@ func TestAClientBesideAVaultCallsItDirectly(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "v", string(got))
 	local.mu.Lock()
-	assert.Empty(t, local.conns, "a client beside its vault opened a stream")
+	_, dialled := local.conns[c.nodes[0].ID()]
 	local.mu.Unlock()
+	assert.True(t, dialled, "the vault on this node was not the one reached")
 
 	// It is told of changes as a remote reader is.
 	require.NoError(t, c.client().Set(ctx, "p", "e", "n", []byte("v2")))

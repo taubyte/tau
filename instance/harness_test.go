@@ -235,13 +235,6 @@ func withRaft(g raft.Groups) Option {
 	}
 }
 
-// mockGroups opens a fresh group of one, in memory, for every namespace.
-type mockGroups struct{}
-
-func (mockGroups) Group(string, ...raft.Option) (raft.Cluster, error) {
-	return raft.NewMockCluster(), nil
-}
-
 // oneGroup answers every namespace with the same group.
 type oneGroup struct{ raft.Cluster }
 
@@ -250,7 +243,7 @@ func (g oneGroup) Group(string, ...raft.Option) (raft.Cluster, error) { return g
 // mockRaft is a raft group of one, in memory. What a composition is asked to prove is
 // the wiring; that raft replicates is pkg/raft's own test.
 func mockRaft() Option {
-	return withRaft(mockGroups{})
+	return withRaft(raft.MockGroups{})
 }
 
 // mockPeer is a peer for one test, on the process's mocknet.

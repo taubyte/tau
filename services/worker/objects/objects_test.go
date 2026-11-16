@@ -116,10 +116,14 @@ func serving(t *testing.T, mn *peer.Mocknet) *served {
 	p := mn.Mock(t.Context())
 	t.Cleanup(p.Close)
 	n := &node{Node: p, Served: service.NewServed(p.Host(), nil, rpc.Retry{For: 50 * time.Millisecond}), root: t.TempDir()}
-	n.Serve(settings.Protocol, cmmock.New(settings.Defaults()))
+	cm := cmmock.New(settings.Defaults())
+	require.NoError(t, cm.Start(t.Context(), n))
+	t.Cleanup(func() { cm.Close() })
 	s := storage.New()
 	t.Cleanup(func() { s.Close() })
 	require.NoError(t, s.Start(t.Context(), n))
+	require.Eventually(t, func() bool { return rpc.Serves(n.Host(), storage.Protocol) }, 10*time.Second, 10*time.Millisecond,
+		"storage never served")
 	return &served{Store: s}
 }
 

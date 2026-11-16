@@ -62,7 +62,7 @@ var lookups = map[string]string{
 	"services/plm/jobs/host.go: Get[service.Databases]":     "node: its replicated databases",
 	"services/worker/service.go: Get[service.Databases]":    "node: its replicated databases",
 	"services/worker/service.go: Get[databaseService.Disk]": "node: what its databases hold on disk",
-	"services/auth/keys.go: Get[*genesis.File]":             "node: the genesis file it booted with",
+	"services/auth/host.go: Get[*genesis.File]":             "node: the genesis file it booted with",
 	"services/cm/service.go: Get[*genesis.File]":            "node: the genesis file it booted with",
 	"services/keyring/genesis.go: Get[*genesis.File]":       "node: the genesis file it booted with",
 	"services/auth/host.go: Get[Identity]":                  "node: the identity its composer handed it (instance.Provider)",
@@ -77,7 +77,6 @@ var lookups = map[string]string{
 	"services/proxy/host.go: Local[holder]":                      "same-node: a proxy learns which proxy resources to listen for only from a worker on its node (F07)",
 	"services/primitives/host.go: Local[Workloads]":              "same-node: a primitives node fires cron only with a worker on its node",
 	"services/worker/service.go: Local[databaseService.Service]": "same-node: a worker reaches a project's kv through the database service on its node, and opens it itself when there is none",
-	"services/placement/service.go: Get[Stats]":                  "same-node: placement's collector asks the stats view on its node since when a node is gone",
 }
 
 // findLookups is every service.Local and service.Get call outside core/service, by

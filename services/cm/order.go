@@ -50,6 +50,9 @@ func (s *Store) thumbprint(ctx context.Context) (string, error) {
 	if !s.cfg.ACME.Enabled {
 		return "", ErrDisabled
 	}
+	if err := s.settled(ctx); err != nil {
+		return "", err
+	}
 	id, _, err := s.account.Current(ctx)
 	return id, err
 }
@@ -211,6 +214,9 @@ func (s *Store) acmeIssuer(ctx context.Context) (*acme.Issuer, error) {
 	defer s.issueMu.Unlock()
 	if s.issuer != nil {
 		return s.issuer, nil
+	}
+	if err := s.settled(ctx); err != nil {
+		return nil, err
 	}
 	_, account, err := s.account.Current(ctx)
 	if err != nil {

@@ -6,8 +6,6 @@ import (
 
 	"github.com/miekg/dns"
 	"github.com/stretchr/testify/require"
-
-	"github.com/taubyte/tau/pkg/stats"
 )
 
 // zones_test is about the half of this server that is not routing: a static
@@ -34,7 +32,7 @@ func zoning(t *testing.T, apex string, lines ...string) (*Service, *declared) {
 
 	z := &declared{apex: apex, lines: lines}
 	s, err := build(Config{NodeZone: "nodes.example.com"},
-		withRouter(&fakeRouter{nodes: map[string][]stats.Node{}}),
+		inCloud(&fakeCloud{nodes: map[string][]node{}}),
 		withZones(z))
 	require.NoError(t, err)
 	t.Cleanup(func() { s.Close() })
@@ -87,8 +85,8 @@ func TestAnAuthoredRecordBeatsARoutedOne(t *testing.T) {
 	z := &declared{apex: "example.com", lines: []string{"shop 300 IN A 1.2.3.4"}}
 
 	s, err := build(Config{NodeZone: "nodes.example.com"},
-		withRouter(srvService("shop.example.com",
-			stats.Node{Peer: peerNamed(t, "n"), Ready: true, Addresses: []string{"203.0.113.9"}})),
+		inCloud(srvService("shop.example.com",
+			node{Peer: peerNamed(t, "n"), Addresses: []string{"203.0.113.9"}})),
 		withZones(z))
 	require.NoError(t, err)
 	t.Cleanup(func() { s.Close() })
@@ -141,7 +139,7 @@ func TestAZoneSourceThatErrorsFallsThrough(t *testing.T) {
 // makes this additive.
 func TestAServerWithNoZoneSourceStillRoutes(t *testing.T) {
 	s := newService(t, srvService("shop.example.com",
-		stats.Node{Peer: peerNamed(t, "n"), Ready: true, Addresses: []string{"203.0.113.9"}}), withZone)
+		node{Peer: peerNamed(t, "n"), Addresses: []string{"203.0.113.9"}}), withZone)
 
 	reply := s.Answer(query("shop.example.com", dns.TypeA))
 	require.Equal(t, dns.RcodeSuccess, reply.Rcode)
@@ -150,6 +148,6 @@ func TestAServerWithNoZoneSourceStillRoutes(t *testing.T) {
 }
 
 func TestANilZoneSourceIsRefusedAtConstruction(t *testing.T) {
-	_, err := build(Config{}, withRouter(&fakeRouter{}), withZones(nil))
+	_, err := build(Config{}, inCloud(&fakeCloud{}), withZones(nil))
 	require.ErrorIs(t, err, ErrNoZones)
 }

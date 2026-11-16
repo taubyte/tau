@@ -15,6 +15,7 @@ import (
 	"github.com/taubyte/tau/p2p/peer"
 	"github.com/taubyte/tau/p2p/peer/peertest"
 	"github.com/taubyte/tau/pkg/invoke"
+	"github.com/taubyte/tau/pkg/raft"
 	"github.com/taubyte/tau/pkg/specs"
 	databaseService "github.com/taubyte/tau/services/database"
 	"github.com/taubyte/tau/services/manifests"
@@ -27,15 +28,15 @@ import (
 // Two nodes test the composition: a node finding what it does not run, over real
 // gossipsub, streams and clients.
 
-// fleet is n nodes on one mocknet, each told what to run.
-func fleet(t *testing.T, mn *peer.Mocknet, configs ...Config) ([]*Instance, []*has) {
+// linkedPeers is n peers on mn, each gossiping with every other before any node is built.
+func linkedPeers(t *testing.T, mn *peer.Mocknet, n int) []peer.Node {
 	t.Helper()
 
 	// Every peer gossips before it is connected: a pubsub stream is opened at start or
 	// when identify reports gossip, never retried, and a late identify push is limited
 	// per subnet (every mocknet peer shares one).
-	peers := make([]peer.Node, len(configs))
-	for i := range configs {
+	peers := make([]peer.Node, n)
+	for i := range n {
 		peers[i] = mockPeer(t, mn)
 	}
 	require.NoError(t, mn.LinkAll())
@@ -58,13 +59,20 @@ func fleet(t *testing.T, mn *peer.Mocknet, configs ...Config) ([]*Instance, []*h
 			}, 30*time.Second, 10*time.Millisecond, "node %d never opened a stream to node %d%s%s", i, j, gossipWith{a.Host()}, stalled)
 		}
 	}
+	return peers
+}
+
+// fleet is n nodes on one mocknet, each told what to run.
+func fleet(t *testing.T, mn *peer.Mocknet, configs ...Config) ([]*Instance, []*has) {
+	t.Helper()
+	peers := linkedPeers(t, mn, len(configs))
 
 	out, held := make([]*Instance, len(configs)), make([]*has, len(configs))
 	for i, cfg := range configs {
 		cfg = loopbackDNS(cfg)
 
 		held[i] = ships()
-		n, err := New(peers[i], rootedIn(t, cfg, t.TempDir()), held[i].all, withKVDB(&memFactory{}), withRaft(mockGroups{}))
+		n, err := New(peers[i], rootedIn(t, cfg, t.TempDir()), held[i].all, withKVDB(&memFactory{}), withRaft(raft.MockGroups{}))
 		require.NoError(t, err)
 		t.Cleanup(func() { n.Close() })
 

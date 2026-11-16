@@ -70,8 +70,6 @@ import (
 
 	"github.com/miekg/dns"
 	"github.com/mr-tron/base58"
-
-	"github.com/taubyte/tau/pkg/stats"
 )
 
 // Service answers DNS queries from a discovery view.
@@ -81,10 +79,6 @@ type Service struct {
 
 	// handling is how many queries it is answering now, for placement.
 	handling atomic.Int64
-
-	// advice is placement, reached over the network, which dns answers a name from
-	// before the stats view (D34).
-	advice Advisor
 
 	// owned is what Start opened for it, closed with it.
 	owned []io.Closer
@@ -119,8 +113,8 @@ func (s *Service) assemble(cfg Config, opts ...option) error {
 			return err
 		}
 	}
-	if o.router == nil {
-		return ErrNoRouter
+	if o.peers == nil {
+		return ErrNoPeers
 	}
 	s.cfg, s.opts = c, o
 	return nil
@@ -222,16 +216,16 @@ func (s *Service) AnswerContext(ctx context.Context, req *dns.Msg) *dns.Msg {
 	// A name under the node zone is one node's own name, minted for an SRV
 	// target. It resolves to that node's addresses and nothing else.
 	if peer, ok := s.peerOf(name); ok {
-		node, found := s.opts.router.Get(peer)
-		if !found || node.Age > s.cfg.MaxAge {
+		n, found := s.opts.peers.Node(peer)
+		if !found {
 			reply.Rcode = dns.RcodeServerFailure
 			return reply
 		}
 		switch q.Qtype {
 		case dns.TypeA:
-			reply.Answer = s.records([]stats.Node{node}, q.Name, false)
+			reply.Answer = s.records([]node{n}, q.Name, false)
 		case dns.TypeAAAA:
-			reply.Answer = s.records([]stats.Node{node}, q.Name, true)
+			reply.Answer = s.records([]node{n}, q.Name, true)
 		}
 		return reply
 	}
@@ -342,8 +336,8 @@ func (s *Service) answerSRV(ctx context.Context, reply *dns.Msg, name, qname str
 		})
 		// The target's addresses ride along, so a client does not pay a second
 		// round trip for something this server already has in hand.
-		reply.Extra = append(reply.Extra, s.records([]stats.Node{n}, target, false)...)
-		reply.Extra = append(reply.Extra, s.records([]stats.Node{n}, target, true)...)
+		reply.Extra = append(reply.Extra, s.records([]node{n}, target, false)...)
+		reply.Extra = append(reply.Extra, s.records([]node{n}, target, true)...)
 
 		if len(reply.Answer) >= s.cfg.MaxRecords {
 			break
@@ -437,7 +431,7 @@ func weightOf(load float64) uint16 {
 // THE ORDER IS THE ROUTING DECISION. Many clients take the first address, and
 // resolvers that shuffle will at least be shuffling a set drawn from the least
 // loaded nodes rather than from the whole fleet.
-func (s *Service) records(nodes []stats.Node, qname string, wantV6 bool) []dns.RR {
+func (s *Service) records(nodes []node, qname string, wantV6 bool) []dns.RR {
 	var held [32]netip.Addr
 	addrs := held[:0]
 collect:
@@ -607,7 +601,7 @@ func splitSRV(name string) (protocol, transport, rest string, ok bool) {
 // EVERY PART IS MATCHED, host included: a node reports one socket per proxy it
 // runs, across every project it holds, so matching on the service alone would
 // hand out another project's postgres port under this name.
-func portOf(n stats.Node, host, protocol, transport string) uint16 {
+func portOf(n node, host, protocol, transport string) uint16 {
 	for _, sock := range n.Sockets {
 		if strings.EqualFold(sock.Host, host) &&
 			strings.EqualFold(sock.Protocol, protocol) &&

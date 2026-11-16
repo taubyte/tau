@@ -1,7 +1,6 @@
 package storage
 
 import (
-	"context"
 	"errors"
 	"io"
 	"slices"
@@ -40,16 +39,24 @@ type storageNode struct {
 	cm      *cmmock.CM
 }
 
+// newStorageNode is a node running cm's mocked version: THE REGION'S SETTINGS ARE
+// CM'S, which a storage node hears before it serves.
 func newStorageNode(t *testing.T, mn *peer.Mocknet) *storageNode {
+	t.Helper()
+	i := bareNode(t, mn)
+	i.cm = cmmock.New(settings.Defaults())
+	require.NoError(t, i.cm.Start(t.Context(), i))
+	t.Cleanup(func() { i.cm.Close() })
+	return i
+}
+
+// bareNode is a node running nothing yet.
+func bareNode(t *testing.T, mn *peer.Mocknet) *storageNode {
 	t.Helper()
 	p := mn.Mock(t.Context())
 	t.Cleanup(p.Close)
-
-	// THE REGION'S SETTINGS ARE CM'S, which a storage node waits for before it
-	// starts.
-	i := &storageNode{Node: p, t: t, cm: cmmock.New(settings.Defaults())}
+	i := &storageNode{Node: p, t: t}
 	i.Served = service.NewServed(p.Host(), &i.finding, rpc.Retry{For: 50 * time.Millisecond})
-	i.Serve(settings.Protocol, i.cm)
 	return i
 }
 
@@ -80,12 +87,15 @@ type finding []libp2ppeer.ID
 
 func (f *finding) Find(protocol.ID) discovery.Resolver { return discovery.Static(*f...) }
 
-// start runs storage on this instance, as the instance would.
+// start runs storage on this instance, as the instance would, and waits until it
+// serves.
 func (i *storageNode) start(t *testing.T) *server {
 	t.Helper()
 	s := New().(*server)
 	t.Cleanup(func() { s.Close() })
 	require.NoError(t, s.Start(t.Context(), i))
+	require.Eventually(t, func() bool { return rpc.Serves(i.Host(), Protocol) }, 10*time.Second, 10*time.Millisecond,
+		"storage never served")
 	i.started = s
 	return s
 }
@@ -263,7 +273,9 @@ func TestAReadReplacesABlockThatRotted(t *testing.T) {
 	require.Equal(t, content, string(got), "a read returned a block that rotted")
 }
 
-func TestTheStoreIsReachedAsTheServiceBesideIt(t *testing.T) {
+// The storage on a client's own node is reached over the route the node keeps to
+// itself.
+func TestTheStoreOnTheSameNodeIsReached(t *testing.T) {
 	mn := peertest.Net(t)
 	ctx := t.Context()
 	i := newStorageNode(t, mn)
@@ -272,8 +284,9 @@ func TestTheStoreIsReachedAsTheServiceBesideIt(t *testing.T) {
 	r := StoreOn(i)
 	t.Cleanup(func() { r.Close() })
 	defer func() {
-		_, held := r.reach.At()
-		require.False(t, held, "a client was dialled for the storage on this node")
+		at, held := r.reach.At()
+		require.True(t, held)
+		require.Equal(t, i.ID(), at, "the storage on this node was not the one reached")
 	}()
 	at := assetsOf(t, "objects")
 	v, err := r.Put(ctx, at, "o", Object{}, strings.NewReader("reached"))
@@ -312,14 +325,22 @@ func TestTheStoreIsReachedAsTheServiceBesideIt(t *testing.T) {
 	require.ErrorIs(t, err, service.ErrNoneRuns)
 }
 
-func TestStorageDoesNotStartWithoutTheRegionsSettings(t *testing.T) {
+// Storage starts with no cm to ask, and serves once one answers, wherever and whenever
+// it starts.
+func TestStorageServesOnceTheRegionsSettingsAreHeard(t *testing.T) {
 	mn := peertest.Net(t)
-	i := newStorageNode(t, mn)
-	i.Served = service.NewServed(i.Host(), &i.finding, rpc.Retry{For: 50 * time.Millisecond})
+	i := bareNode(t, mn)
+	s := New()
+	t.Cleanup(func() { s.Close() })
+	require.NoError(t, s.Start(t.Context(), i))
+	require.Never(t, func() bool { return rpc.Serves(i.Host(), Protocol) }, 500*time.Millisecond, 20*time.Millisecond,
+		"storage served before it heard the region's settings")
 
-	ctx, cancel := context.WithTimeout(t.Context(), 750*time.Millisecond)
-	defer cancel()
-	require.ErrorIs(t, New().Start(ctx, i), context.DeadlineExceeded, "storage started with no cm to ask")
+	i.cm = cmmock.New(settings.Defaults())
+	require.NoError(t, i.cm.Start(t.Context(), i))
+	t.Cleanup(func() { i.cm.Close() })
+	require.Eventually(t, func() bool { return rpc.Serves(i.Host(), Protocol) }, 10*time.Second, 20*time.Millisecond,
+		"storage never served once cm answered")
 }
 
 func TestTheStoreElsewhereIsReachedOverItsProtocol(t *testing.T) {

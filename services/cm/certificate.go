@@ -220,6 +220,10 @@ type Store struct {
 	// every write cm's database commits (pkg/protocolcache).
 	watches *protocolcache.Server
 
+	// genesis closes once what genesis.yaml carries for cm is kept; nil when it
+	// carries nothing for this node.
+	genesis chan struct{}
+
 	// ctx is the store's life: an order is the cloud's, and ends with the store.
 	ctx    context.Context
 	cancel context.CancelFunc

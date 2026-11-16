@@ -438,6 +438,9 @@ func (s *server) notLeading(cluster raft.Cluster) error {
 // want is the type the CALL implies — `queue` for a send, `log` for an append —
 // and empty for a call that works on either.
 func (s *server) declared(ctx context.Context, at address, want string) (declared, error) {
+	if s.closed.Load() {
+		return declared{}, ErrClosed
+	}
 	d, err := s.declare.of(ctx, at)
 	if err != nil {
 		return declared{}, err
@@ -449,8 +452,8 @@ func (s *server) declared(ctx context.Context, at address, want string) (declare
 }
 
 // The six operations below are the whole of what a call does, and both arms (compute
-// tier and wire handler) call them. p2p/rpc's short-circuit makes the arm invisible
-// to callers, so the arms must share the implementation, not merely agree.
+// tier and wire handler) call them. A caller cannot tell which arm answered it, so
+// the arms must share the implementation, not merely agree.
 
 func (s *server) send(ctx context.Context, at address, id string, data []byte) error {
 	d, err := s.declared(ctx, at, queueType)

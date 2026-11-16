@@ -3,19 +3,18 @@ package dns
 import (
 	"testing"
 
+	"github.com/libp2p/go-libp2p/core/protocol"
 	"github.com/miekg/dns"
 	"github.com/stretchr/testify/require"
-
-	"github.com/taubyte/tau/pkg/stats"
 )
 
 var builders = serving("build",
-	stats.Node{Peer: "b1", Ready: true, Addresses: []string{"203.0.113.7", "2001:db8::7"}},
+	node{Peer: "b1", Addresses: []string{"203.0.113.7", "2001:db8::7"}},
 )
 
-func servicesService(t *testing.T, r Router, opts ...option) *Service {
+func servicesService(t *testing.T, r *fakeCloud, opts ...option) *Service {
 	t.Helper()
-	opts = append([]option{withRouter(r), withServices(Services{Zone: "Tau.Example.io.", Names: []string{"build", "auth"}})}, opts...)
+	opts = append([]option{inCloud(r), withServices(Services{Zone: "Tau.Example.io.", Protocols: map[string]protocol.ID{"build": "build", "auth": "auth"}})}, opts...)
 	s, err := build(Config{}, opts...)
 	require.NoError(t, err)
 	return s
@@ -91,8 +90,8 @@ func TestGeneratedNamesUnderTheServicesZoneAreTheirs(t *testing.T) {
 }
 
 func TestAServicesZoneNeedsBothParts(t *testing.T) {
-	for _, svc := range []Services{{Names: []string{"auth"}}, {Zone: "tau.example.io"}} {
-		_, err := build(Config{}, withRouter(builders), withServices(svc))
+	for _, svc := range []Services{{Protocols: map[string]protocol.ID{"auth": "auth"}}, {Zone: "tau.example.io"}} {
+		_, err := build(Config{}, inCloud(builders), withServices(svc))
 		require.ErrorIs(t, err, ErrBadServices)
 	}
 }

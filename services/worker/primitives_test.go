@@ -9,6 +9,7 @@ import (
 	taupeer "github.com/taubyte/tau/p2p/peer"
 	"github.com/taubyte/tau/p2p/peer/peertest"
 	"github.com/taubyte/tau/pkg/invoke"
+	wasmtier "github.com/taubyte/tau/pkg/invoke/wasm"
 	"github.com/taubyte/tau/services/manifests"
 	primitivesService "github.com/taubyte/tau/services/primitives"
 	"github.com/taubyte/tau/services/worker/engine"
@@ -103,8 +104,11 @@ func TestASendToAQueueNobodyDeclaredIsRefused(t *testing.T) {
 	mn := peertest.Net(t)
 	n := holdingSync(t, mn, Config{Services: []string{Manifests, Worker, Stats, Primitives}})
 
+	// A REFUSAL CROSSES THE WIRE AS ITS ARM, the one a caller acts on, wherever the
+	// service runs: two refusals share its status, so neither name survives it.
 	err := n.syncs.Send(t.Context(), handleOf("QmNothingDeclaresThis"), "1", []byte("x"))
-	require.ErrorIs(t, err, primitivesService.ErrNotDeclared)
+	require.ErrorIs(t, err, wasmtier.ErrNotFound)
+	require.ErrorContains(t, err, primitivesService.ErrNotDeclared.Error())
 }
 
 func TestALogAppendedThroughTheNodeIsReadBackFromTheService(t *testing.T) {

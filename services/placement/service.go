@@ -69,7 +69,6 @@ type server struct {
 	store    *store
 	views    *manifests.Views
 	projects *manifests.Cache[*specs.Project]
-	stats    Stats
 	server   *rpc.Server
 
 	ctx    context.Context
@@ -114,7 +113,6 @@ func (srv *server) Start(ctx context.Context, h service.Host) error {
 		srv.Close()
 		return fmt.Errorf("placement: %w", err)
 	}
-	srv.stats, _ = service.Get[Stats](h)
 	if srv.server, err = rpc.Listen(ctx, srv.host, Protocol, srv.mount()); err != nil {
 		srv.Close()
 		return fmt.Errorf("placement: listen on %s: %w", Protocol, err)

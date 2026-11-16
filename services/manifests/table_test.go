@@ -8,18 +8,23 @@ import (
 	"github.com/taubyte/tau/p2p/peer/peertest"
 )
 
-func TestTheTableIsTheRegisterBesideIt(t *testing.T) {
+// The table on manifests' own node is reached over the route the node keeps to
+// itself, and answers what that manifests holds.
+func TestTheTableOnTheSameNodeIsReached(t *testing.T) {
 	mn := peertest.Net(t)
 	n := mockNode(t, mn)
-	s := startRegister(t, n)
+	startRegister(t, n)
 
 	table := TableOn(n)
 	t.Cleanup(func() { table.Close() })
 	got, err := table.Now(t.Context())
 	require.NoError(t, err)
-	require.Same(t, s.Local(), got, "the register's own store, no client")
-	_, held := table.At()
-	require.False(t, held, "nothing was dialled")
+	envs, err := got.Environments(t.Context(), "shop")
+	require.NoError(t, err)
+	require.Equal(t, []string{"prod"}, envs)
+	at, held := table.At()
+	require.True(t, held)
+	require.Equal(t, n.ID(), at)
 }
 
 func TestTheTableReachesARegisterElsewhere(t *testing.T) {

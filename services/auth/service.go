@@ -53,6 +53,9 @@ type Service struct {
 	// hashing bounds concurrent Argon2 work: each is 64 MiB.
 	hashing chan struct{}
 
+	// stopGenesis ends keeping what genesis.yaml carries, when Close comes first.
+	stopGenesis context.CancelFunc
+
 	// projects is the project table, kept in the users' store.
 	projects *projects.Table
 
@@ -136,6 +139,9 @@ func (s *Service) serve(ctx context.Context) error {
 func (s *Service) Close() error {
 	s.closeOnce.Do(func() {
 		s.closed.Store(true)
+		if s.stopGenesis != nil {
+			s.stopGenesis()
+		}
 		s.startMu.Lock()
 		if s.server != nil {
 			s.closeErr = s.server.Close()

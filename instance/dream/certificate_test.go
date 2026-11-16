@@ -33,7 +33,9 @@ import (
 // resolves on read, every node ending on the newest issuance, a node handed an older
 // one told of it.
 func TestEveryNodeEndsOnOneIssuanceOfAServiceName(t *testing.T) {
-	const cloud = "tau.dream.test"
+	// THE CLOUD'S SERVICES ZONE IS CM'S ZONE, so a public service's name is proved by
+	// DNS-01 through the fleet's dns.
+	const cloud = "dream.test"
 	t.Setenv("PEBBLE_VA_NOSLEEP", "1")
 	t.Setenv("PEBBLE_WFE_NONCEREJECT", "0")
 	t.Setenv("PEBBLE_AUTHZREUSE", "0")
@@ -62,7 +64,7 @@ func TestEveryNodeEndsOnOneIssuanceOfAServiceName(t *testing.T) {
 	u, err := nodeDream.Start(t.Context(), t.Name(), nodeDream.Config{
 		Copies: 3,
 		Configure: func(index int, c *instance.Config) {
-			c.CloudFqdn = cloud
+			c.Cloud, c.CloudFqdn = cloud, service.Zone(cloud)
 			c.SetSection(service.CM, cfg)
 			switch index {
 			case 0, 1:
@@ -96,7 +98,7 @@ func TestEveryNodeEndsOnOneIssuanceOfAServiceName(t *testing.T) {
 	handler.Store(&h)
 
 	// plm's own name, under the cloud's services zone, which plm answers itself.
-	name := service.PLM + "." + service.Zone(u.Name())
+	name := service.PLM + "." + service.Zone(cloud)
 	for _, n := range nodes {
 		secure := n.TLSConfig()
 		require.NotNil(t, secure)

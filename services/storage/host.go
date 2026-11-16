@@ -45,13 +45,13 @@ func (s *server) Start(ctx context.Context, h service.Host) error {
 
 	logger := logging.Logger("tau.storage")
 
-	// A NODE DOES NOT START BEFORE IT HAS WHAT IT NEEDS: the region's settings from
-	// cm, without which it would not know how many copies to place or wait for.
+	// A NODE DOES NOT SERVE BEFORE IT HAS WHAT IT NEEDS: the region's settings from
+	// cm, wherever cm runs and whenever it starts, without which it would not know how
+	// many copies to place or wait for. It listens once it has them, so discovery
+	// names it only then.
+	waiting, stop := context.WithCancel(ctx)
 	region := settings.On(h)
-	s.also = append(s.also, region)
-	if _, err := region.Wait(ctx); err != nil {
-		return fmt.Errorf("storage: the region's settings: %w", err)
-	}
+	s.also = append(s.also, closer(stop), region)
 	s.region = region
 
 	// THE STORAGE NODES ARE WHO DISCOVERY FINDS SERVING STORAGE, and this one. A
@@ -88,10 +88,18 @@ func (s *server) Start(ctx context.Context, h service.Host) error {
 	if err != nil {
 		return err
 	}
-	if err := s.serve(ctx); err != nil {
-		return err
-	}
-	h.Serve(Protocol, s)
+	go func() {
+		if _, err := region.Wait(waiting); err != nil {
+			return
+		}
+		if err := s.serve(ctx); err != nil {
+			if !s.closed.Load() {
+				logger.Errorf("listening: %v", err)
+			}
+			return
+		}
+		h.Serve(Protocol, s)
+	}()
 	return nil
 }
 

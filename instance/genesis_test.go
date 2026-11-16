@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"connectrpc.com/connect"
 	"github.com/stretchr/testify/assert"
@@ -28,12 +29,14 @@ func TestANodeGivesItsServicesGenesisYamlOnceThenRemovesIt(t *testing.T) {
 	n, _, _ := makeNode(t, mn, Config{Root: root, Services: []string{service.Manifests, service.Stats, service.Keyring}})
 	require.NoError(t, n.Start(t.Context()))
 
+	require.Eventually(t, func() bool {
+		_, err := os.Stat(filepath.Join(root, genesis.Booted))
+		return err == nil
+	}, 5*time.Second, 20*time.Millisecond, "the first boot left no record of itself")
 	_, err = os.Stat(path)
 	require.ErrorIs(t, err, os.ErrNotExist, "genesis.yaml outlived the boot that took it")
 	_, held := service.Get[*genesis.File](n.HostOf("test"))
 	assert.False(t, held, "the node still holds genesis.yaml after its services kept it")
-	_, err = os.Stat(filepath.Join(root, genesis.Booted))
-	require.NoError(t, err, "the first boot left no record of itself")
 
 	nodes := secrets.OnHost(n.HostOf("test"))
 	t.Cleanup(func() { nodes.Close() })

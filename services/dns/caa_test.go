@@ -5,12 +5,10 @@ import (
 
 	"github.com/miekg/dns"
 	"github.com/stretchr/testify/require"
-
-	"github.com/taubyte/tau/pkg/stats"
 )
 
 func TestTheCloudsZoneAnswersCAAAtEveryName(t *testing.T) {
-	s := newService(t, &fakeRouter{nodes: map[string][]stats.Node{}}, func(c *Config) {
+	s := newService(t, &fakeCloud{nodes: map[string][]node{}}, func(c *Config) {
 		c.CAA = []CAA{{Zone: "G.Example.com.", Issuer: "letsencrypt.org"}}
 	})
 	for _, name := range []string{"g.example.com", "p.g.example.com", "a.p.g.example.com"} {
@@ -28,7 +26,7 @@ func TestTheCloudsZoneAnswersCAAAtEveryName(t *testing.T) {
 
 func TestACAARecordNeedsAZoneAndAnIssuer(t *testing.T) {
 	for _, caa := range []CAA{{Zone: "g.example.com"}, {Issuer: "letsencrypt.org"}} {
-		_, err := build(Config{CAA: []CAA{caa}}, withRouter(&fakeRouter{}))
+		_, err := build(Config{CAA: []CAA{caa}}, inCloud(&fakeCloud{}))
 		require.ErrorContains(t, err, "caa record")
 	}
 }

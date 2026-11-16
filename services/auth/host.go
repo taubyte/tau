@@ -6,6 +6,7 @@ import (
 
 	"github.com/taubyte/tau/core/service"
 	"github.com/taubyte/tau/pkg/forge/drivers"
+	"github.com/taubyte/tau/pkg/genesis"
 	"github.com/taubyte/tau/pkg/raft"
 	"github.com/taubyte/tau/pkg/secrets"
 	"github.com/taubyte/tau/services/auth/oidc"
@@ -76,8 +77,10 @@ func (s *Service) Start(ctx context.Context, h service.Host) (err error) {
 	s.providers, s.hashing = map[string]*oidc.Provider{}, make(chan struct{}, 2)
 	s.projects = projects.New(projects.Over(db), s.now)
 	s.keys = newCloudKeys(s.secrets, s.cfg.Issuer)
-	if err := s.takeGenesis(ctx, h); err != nil {
-		return err
+	if f, ok := service.Get[*genesis.File](h); ok {
+		sealing, stop := context.WithCancel(ctx)
+		s.stopGenesis = stop
+		s.keys.keepGenesis(sealing, f, h.Retry())
 	}
 	s.identity = &Users{s: s}
 	if identity, ok := service.Get[Identity](h); ok {

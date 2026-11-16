@@ -104,7 +104,7 @@ func TestARealCAIssuesThroughARealDelegation(t *testing.T) {
 			if i < 2 {
 				// AUTH, A PUBLIC SERVICE, answers its own name: what these nodes are
 				// asked for below, with the cloud's wildcard.
-				file.Node.Services = []string{service.Manifests, service.Stats, service.Gateway, service.DNS, service.Keyring, service.CM, service.Auth}
+				file.Node.Services = []string{service.Manifests, service.Stats, service.Placement, service.Gateway, service.DNS, service.Keyring, service.CM, service.Auth}
 				file.Node.Sections = map[string]any{service.DNS: dnsService.Config{Listen: "127.0.0.1:0"}}
 			} else {
 				file.Node.Services = []string{service.Manifests, service.Stats, service.Gateway, service.PLM}

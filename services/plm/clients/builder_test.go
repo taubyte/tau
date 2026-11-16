@@ -11,7 +11,6 @@ import (
 	libp2ppeer "github.com/libp2p/go-libp2p/core/peer"
 	"github.com/stretchr/testify/require"
 
-	"github.com/taubyte/tau/core/service"
 	"github.com/taubyte/tau/p2p/peer/peertest"
 	"github.com/taubyte/tau/pkg/proto/codec"
 	builderv1 "github.com/taubyte/tau/pkg/proto/gen/tau/builder/v1"
@@ -145,15 +144,9 @@ func TestABuilderThatDoesNotAnswerIsAnError(t *testing.T) {
 	require.Error(t, err, "nobody is no builder")
 }
 
-// local is a builder running on the instance itself.
-type local struct{ run.Builder }
-
-func (local) Descriptor() service.Descriptor { return service.Descriptor{} }
-
-func (local) Start(context.Context, service.Host) error { return nil }
-func (local) Close() error                              { return nil }
-
-func TestTheBuildersAreWhomTheFinderFindsAndThisNodesOwnIsInProcess(t *testing.T) {
+// The builders are whom discovery finds, this node's own first when it runs one,
+// reached over the route the node keeps to itself.
+func TestTheBuildersAreWhomDiscoveryFindsThisNodeFirst(t *testing.T) {
 	mn := peertest.Net(t)
 	_, far := servedBuilder(t, &aBuilder{})
 	h := newInstance(t, mn)
@@ -162,14 +155,17 @@ func TestTheBuildersAreWhomTheFinderFindsAndThisNodesOwnIsInProcess(t *testing.T
 	t.Cleanup(func() { builders.Close() })
 	require.Empty(t, builders.Peers(), "nothing found and none here is no builder")
 
-	here := local{}
 	h.finding = named{far}
-	h.Serve(descriptor.BuilderProtocol, here)
+	mux := http.NewServeMux()
+	mux.Handle(builderv1connect.NewBuilderServiceHandler(&aBuilder{}, codec.Option()))
+	serve(t, p.Host(), descriptor.BuilderProtocol, mux)
 	require.Equal(t, []libp2ppeer.ID{p.ID(), far}, builders.Peers())
 
-	got, err := builders.At(p.ID())
+	here, err := builders.At(p.ID())
 	require.NoError(t, err)
-	require.Equal(t, here, got, "a node does not dial itself: the builder beside it is it")
+	planned, err := here.Plan(t.Context(), run.Work{JobID: "j"})
+	require.NoError(t, err, "the builder on this node was not reached")
+	require.Equal(t, []string{"prod"}, planned.GetEnvironments())
 
 	first, err := builders.At(far)
 	require.NoError(t, err)

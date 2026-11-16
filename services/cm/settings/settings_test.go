@@ -19,8 +19,8 @@ import (
 	"github.com/taubyte/tau/services/cm/settings"
 )
 
-// node is an instance serving cm's protocol with the mock a test gives it, and
-// finding the peers its finding names.
+// node is an instance running the mocked cm a test gives it, and finding the peers
+// its finding names.
 type node struct {
 	peer.Node
 	*service.Served
@@ -34,7 +34,8 @@ func newNode(t *testing.T, mn *peer.Mocknet, cm ...*cmmock.CM) *node {
 	n := &node{Node: p}
 	n.Served = service.NewServed(p.Host(), &n.finding, rpc.Retry{For: 50 * time.Millisecond})
 	for _, c := range cm {
-		n.Serve(settings.Protocol, c)
+		require.NoError(t, c.Start(t.Context(), n))
+		t.Cleanup(func() { c.Close() })
 	}
 	return n
 }
@@ -69,7 +70,7 @@ func TestTheDefaultsAreWhatARegionNobodySetComputesWith(t *testing.T) {
 	require.Zero(t, d.Retention, "the database's own T")
 }
 
-func TestCmOnTheSameNodeIsReadWithNoClient(t *testing.T) {
+func TestCmOnTheSameNodeIsRead(t *testing.T) {
 	mn := peertest.Net(t)
 	cm := cmmock.New(region(5, 3))
 	c := settings.On(newNode(t, mn, cm))
@@ -85,8 +86,6 @@ func TestCmOnAnotherNodeIsReadOverItsProtocol(t *testing.T) {
 	ctx := t.Context()
 	cm := cmmock.New(region(4, 2))
 	far := newNode(t, mn, cm)
-	require.NoError(t, cm.Start(ctx, far))
-	t.Cleanup(func() { cm.Close() })
 
 	near := newNode(t, mn)
 	near.finding = finding{far.ID()}
@@ -100,15 +99,16 @@ func TestCmOnAnotherNodeIsReadOverItsProtocol(t *testing.T) {
 	require.Equal(t, region(4, 2), got)
 }
 
-func TestTheRetentionCrossesTheWireInWholeSeconds(t *testing.T) {
+// Every duration crosses the wire to the millisecond, so a region's sub-second
+// settings are read as they were set.
+func TestTheSettingsCrossTheWireToTheMillisecond(t *testing.T) {
 	mn := peertest.Net(t)
 	ctx := t.Context()
 	set := settings.Defaults()
-	set.Retention = 72 * time.Hour
+	set.Retention = 72*time.Hour + 250*time.Millisecond
+	set.PlacementStale, set.PlacementGone = 300*time.Millisecond, 600*time.Millisecond
 	cm := cmmock.New(set)
 	far := newNode(t, mn, cm)
-	require.NoError(t, cm.Start(ctx, far))
-	t.Cleanup(func() { cm.Close() })
 
 	near := newNode(t, mn)
 	near.finding = finding{far.ID()}
@@ -119,7 +119,10 @@ func TestTheRetentionCrossesTheWireInWholeSeconds(t *testing.T) {
 	t.Cleanup(func() { c.Close() })
 	got, err := c.Retention(ctx)
 	require.NoError(t, err)
-	require.Equal(t, 72*time.Hour, got)
+	require.Equal(t, set.Retention, got)
+	region, err := c.Settings(ctx)
+	require.NoError(t, err)
+	require.Equal(t, set, region)
 }
 
 func TestNoCmInReachIsAnErrorAndNeverTheDefaults(t *testing.T) {
@@ -168,8 +171,6 @@ func TestACmThatCannotAnswerIsUnavailableOnTheWire(t *testing.T) {
 	cm := cmmock.New(region(3, 2))
 	cm.Fail(errors.New("its store is gone"))
 	far := newNode(t, mn, cm)
-	require.NoError(t, cm.Start(ctx, far))
-	t.Cleanup(func() { cm.Close() })
 
 	near := newNode(t, mn)
 	near.finding = finding{far.ID()}

@@ -2,10 +2,12 @@ package dns
 
 import (
 	"bytes"
+	"context"
 	"crypto/sha256"
 
 	"github.com/libp2p/go-libp2p/core/crypto"
 	"github.com/libp2p/go-libp2p/core/peer"
+	"github.com/libp2p/go-libp2p/core/protocol"
 	"github.com/mr-tron/base58"
 
 	"fmt"
@@ -18,58 +20,112 @@ import (
 	"github.com/miekg/dns"
 	"github.com/stretchr/testify/require"
 
-	"github.com/taubyte/tau/pkg/stats"
+	placements "github.com/taubyte/tau/services/placement"
 )
 
-// fakeRouter is a table of nodes and a record of what was asked.
+// fakeCloud is what dns answers from in a test, as one table of nodes by name:
+// placement's advice (the proxies holding a name, the gateways of a service) and
+// libp2p's peers (the nodes serving a protocol, a node by its id), with the last
+// name asked recorded.
 //
 // IT IS LOCKED because the wire test drives the server over both transports and
-// the handlers run on the dns library's own goroutines. The real router is
-// services/discovery, which is mutex-guarded for the same reason.
-type fakeRouter struct {
-	mu         sync.Mutex
-	nodes      map[string][]stats.Node
-	lastName   string
-	lastMaxAge time.Duration
+// the handlers run on the dns library's own goroutines.
+type fakeCloud struct {
+	mu       sync.Mutex
+	nodes    map[string][]node
+	lastName string
+	err      error
 }
 
-func (r *fakeRouter) Route(name string, maxAge time.Duration) []stats.Node {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	r.lastName, r.lastMaxAge = name, maxAge
-	return r.nodes[name]
+func (c *fakeCloud) rows(name string) []node {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.lastName = name
+	return c.nodes[name]
 }
 
-func (r *fakeRouter) asked() (string, time.Duration) {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	return r.lastName, r.lastMaxAge
+func (c *fakeCloud) asked() string {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.lastName
 }
 
-func (r *fakeRouter) Get(peer string) (stats.Node, bool) {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	for _, ns := range r.nodes {
+// candidates is rows as placement answers them for name: one per socket the row
+// holds for that name, or one with no socket when it holds none; placement keys
+// what it holds by name, so another name's socket is never in the answer.
+func candidates(rows []node, name string) []placements.Candidate {
+	var out []placements.Candidate
+	for _, n := range rows {
+		c := placements.Candidate{Peer: peerOfRow(n.Peer), Holds: true, Room: 1 - n.Load, Addresses: n.Addresses}
+		held := false
+		for _, sock := range n.Sockets {
+			if !strings.EqualFold(sock.Host, name) {
+				continue
+			}
+			held = true
+			c.Port, c.Protocol, c.Transport = int(sock.Port), sock.Protocol, sock.Transport
+			out = append(out, c)
+		}
+		if !held {
+			out = append(out, c)
+		}
+	}
+	return out
+}
+
+// peerOfRow is a row's peer as placement names it: the id it spells, or the
+// string itself for a row named by a word.
+func peerOfRow(id string) peer.ID {
+	if p, err := peer.Decode(id); err == nil {
+		return p
+	}
+	return peer.ID(id)
+}
+
+func (c *fakeCloud) Advise(_ context.Context, service, name string) ([]placements.Candidate, error) {
+	return candidates(c.rows(service), name), c.err
+}
+
+func (c *fakeCloud) Carried(_ context.Context, _, name string) ([]placements.Candidate, error) {
+	return candidates(c.rows(name), name), c.err
+}
+
+func (c *fakeCloud) Serving(id protocol.ID) []node { return c.rows(string(id)) }
+
+func (c *fakeCloud) Node(id string) (node, bool) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	for _, ns := range c.nodes {
 		for _, n := range ns {
-			if n.Peer == peer {
+			if n.Peer == id || peerOfRow(n.Peer).String() == id {
 				return n, true
 			}
 		}
 	}
-	return stats.Node{}, false
+	return node{}, false
 }
 
-func serving(name string, nodes ...stats.Node) *fakeRouter {
-	return &fakeRouter{nodes: map[string][]stats.Node{name: nodes}}
+// inCloud is a server's peers and placement's advice, both answered from c.
+func inCloud(c *fakeCloud) option {
+	return func(o *options) error {
+		if err := withPeers(c)(o); err != nil {
+			return err
+		}
+		return withAdvice(c)(o)
+	}
 }
 
-func newService(t *testing.T, r Router, adjust func(*Config)) *Service {
+func serving(name string, nodes ...node) *fakeCloud {
+	return &fakeCloud{nodes: map[string][]node{name: nodes}}
+}
+
+func newService(t *testing.T, c *fakeCloud, adjust func(*Config)) *Service {
 	t.Helper()
 	var cfg Config
 	if adjust != nil {
 		adjust(&cfg)
 	}
-	s, err := build(cfg, withRouter(r))
+	s, err := build(cfg, inCloud(c))
 	require.NoError(t, err)
 	return s
 }
@@ -82,10 +138,10 @@ func query(name string, qtype uint16) *dns.Msg {
 
 // TestAnAnswerIsAStatsReadTurnedIntoRecords, in the order discovery gave it —
 // least loaded first, because many clients take the first address.
-func TestAnAnswerIsAStatsReadTurnedIntoRecords(t *testing.T) {
+func TestAnAnswerIsPlacementsAdviceTurnedIntoRecords(t *testing.T) {
 	r := serving("shop.example.com",
-		stats.Node{Peer: "idle", Load: 0.1, Ready: true, Addresses: []string{"203.0.113.1"}},
-		stats.Node{Peer: "busy", Load: 0.9, Ready: true, Addresses: []string{"203.0.113.2"}},
+		node{Peer: "idle", Load: 0.1, Addresses: []string{"203.0.113.1"}},
+		node{Peer: "busy", Load: 0.9, Addresses: []string{"203.0.113.2"}},
 	)
 	s := newService(t, r, nil)
 
@@ -95,21 +151,19 @@ func TestAnAnswerIsAStatsReadTurnedIntoRecords(t *testing.T) {
 	require.Len(t, reply.Answer, 2)
 
 	require.Equal(t, "203.0.113.1", reply.Answer[0].(*dns.A).A.String(),
-		"the least loaded node is first, and first is what most clients use")
+		"the node placement names first is first, and first is what most clients use")
 	require.Equal(t, "203.0.113.2", reply.Answer[1].(*dns.A).A.String())
 	require.Equal(t, uint32(30), reply.Answer[0].Header().Ttl)
 
-	name, maxAge := r.asked()
-	require.Equal(t, "shop.example.com", name,
-		"the trailing dot is not part of the name stats knows")
-	require.Equal(t, DefaultMaxAge, maxAge, "dns states its own staleness tolerance")
+	require.Equal(t, "shop.example.com", r.asked(),
+		"the trailing dot is not part of the name placement knows")
 }
 
 // TestNothingServingIsServfailAndNeverNxdomain. A name whose nodes are all
 // restarting exists and is momentarily unserved; NXDOMAIN is cached negatively
 // by every resolver in the path and turns a ten-second gap into minutes.
 func TestNothingServingIsServfailAndNeverNxdomain(t *testing.T) {
-	s := newService(t, &fakeRouter{nodes: map[string][]stats.Node{}}, nil)
+	s := newService(t, &fakeCloud{nodes: map[string][]node{}}, nil)
 
 	reply := s.Answer(query("shop.example.com", dns.TypeA))
 	require.Equal(t, dns.RcodeServerFailure, reply.Rcode)
@@ -122,7 +176,7 @@ func TestNothingServingIsServfailAndNeverNxdomain(t *testing.T) {
 // it may then apply to every other type.
 func TestATypeWeDoNotServeIsNoerrorAndNeverNxdomain(t *testing.T) {
 	s := newService(t, serving("shop.example.com",
-		stats.Node{Ready: true, Addresses: []string{"203.0.113.1"}}), nil)
+		node{Addresses: []string{"203.0.113.1"}}), nil)
 
 	for _, qtype := range []uint16{dns.TypeMX, dns.TypeTXT, dns.TypeSRV, dns.TypeCNAME} {
 		reply := s.Answer(query("shop.example.com", qtype))
@@ -134,8 +188,8 @@ func TestATypeWeDoNotServeIsNoerrorAndNeverNxdomain(t *testing.T) {
 // TestAAndAaaaAreAnsweredFromTheSameReport, each taking only the addresses it
 // can actually carry.
 func TestAAndAaaaAreAnsweredFromTheSameReport(t *testing.T) {
-	s := newService(t, serving("shop.example.com", stats.Node{
-		Ready: true, Addresses: []string{"203.0.113.1", "2001:db8::1"},
+	s := newService(t, serving("shop.example.com", node{
+		Addresses: []string{"203.0.113.1", "2001:db8::1"},
 	}), nil)
 
 	v4 := s.Answer(query("shop.example.com", dns.TypeA))
@@ -152,8 +206,8 @@ func TestAAndAaaaAreAnsweredFromTheSameReport(t *testing.T) {
 // A record.
 func TestAnAddressThatIsNotAnIpIsSkipped(t *testing.T) {
 	s := newService(t, serving("shop.example.com",
-		stats.Node{Peer: "a", Ready: true, Addresses: []string{"edge.example.com", "not an ip at all"}},
-		stats.Node{Peer: "b", Ready: true, Addresses: []string{"203.0.113.9"}},
+		node{Peer: "a", Addresses: []string{"edge.example.com", "not an ip at all"}},
+		node{Peer: "b", Addresses: []string{"203.0.113.9"}},
 	), nil)
 
 	reply := s.Answer(query("shop.example.com", dns.TypeA))
@@ -166,11 +220,10 @@ func TestAnAddressThatIsNotAnIpIsSkipped(t *testing.T) {
 // over TCP, which is a cost paid on every query to punish a name for being
 // popular.
 func TestAnAnswerIsCappedSoItFitsADatagram(t *testing.T) {
-	var nodes []stats.Node
+	var nodes []node
 	for i := range 40 {
-		nodes = append(nodes, stats.Node{
+		nodes = append(nodes, node{
 			Peer:      string(rune('a' + i%26)),
-			Ready:     true,
 			Addresses: []string{net.IPv4(203, 0, 113, byte(i+1)).String()},
 		})
 	}
@@ -189,7 +242,7 @@ func TestOneNodeWithManyAddressesStillRespectsTheCap(t *testing.T) {
 	for i := range 20 {
 		addrs = append(addrs, net.IPv4(203, 0, 113, byte(i+1)).String())
 	}
-	s := newService(t, serving("shop.example.com", stats.Node{Ready: true, Addresses: addrs}),
+	s := newService(t, serving("shop.example.com", node{Addresses: addrs}),
 		func(c *Config) { c.MaxRecords = 3 })
 
 	require.Len(t, s.Answer(query("shop.example.com", dns.TypeA)).Answer, 3)
@@ -198,13 +251,13 @@ func TestOneNodeWithManyAddressesStillRespectsTheCap(t *testing.T) {
 // TestTheNameIsNormalisedBeforeItIsLookedUp. DNS is case-insensitive on the
 // wire and discovery keys are exact, so a query in mixed case must not miss.
 func TestTheNameIsNormalisedBeforeItIsLookedUp(t *testing.T) {
-	r := serving("shop.example.com", stats.Node{Ready: true, Addresses: []string{"203.0.113.1"}})
+	r := serving("shop.example.com", node{Addresses: []string{"203.0.113.1"}})
 	s := newService(t, r, nil)
 
 	reply := s.Answer(query("SHOP.Example.COM", dns.TypeA))
 	require.Equal(t, dns.RcodeSuccess, reply.Rcode)
 	require.Len(t, reply.Answer, 1)
-	name, _ := r.asked()
+	name := r.asked()
 	require.Equal(t, "shop.example.com", name)
 	require.Equal(t, "SHOP.Example.COM.", reply.Answer[0].Header().Name,
 		"but the record echoes the name as asked, which is what a resolver matches on")
@@ -239,27 +292,23 @@ func TestANonInternetClassIsNotImplemented(t *testing.T) {
 
 func TestConfigRefusesWhatItCannotAnswerFrom(t *testing.T) {
 	_, err := build(Config{})
-	require.ErrorIs(t, err, ErrNoRouter, "a server with no router is refused at construction")
+	require.ErrorIs(t, err, ErrNoPeers, "a server with nothing to name is refused at construction")
 
-	_, err = build(Config{}, withRouter(nil))
-	require.ErrorIs(t, err, ErrNoRouter)
+	_, err = build(Config{}, withPeers(nil))
+	require.ErrorIs(t, err, ErrNoPeers)
 
-	_, err = build(Config{MaxAge: -time.Second}, withRouter(serving("x")))
+	_, err = build(Config{MaxRecords: -1}, inCloud(serving("x")))
 	require.Error(t, err)
 
-	_, err = build(Config{MaxRecords: -1}, withRouter(serving("x")))
-	require.Error(t, err)
-
-	s, err := build(Config{}, withRouter(serving("x")))
+	s, err := build(Config{}, inCloud(serving("x")))
 	require.NoError(t, err)
 	require.Equal(t, DefaultTTL, s.cfg.TTL)
-	require.Equal(t, DefaultMaxAge, s.cfg.MaxAge)
 	require.Equal(t, DefaultMaxRecords, s.cfg.MaxRecords)
 }
 
 func TestTheConfiguredTtlReachesTheRecord(t *testing.T) {
 	s := newService(t, serving("shop.example.com",
-		stats.Node{Ready: true, Addresses: []string{"203.0.113.1"}}),
+		node{Addresses: []string{"203.0.113.1"}}),
 		func(c *Config) { c.TTL = 5 * time.Second })
 
 	reply := s.Answer(query("shop.example.com", dns.TypeA))
@@ -271,7 +320,7 @@ func TestTheConfiguredTtlReachesTheRecord(t *testing.T) {
 // on one fails exactly the largest answers.
 func TestItAnswersOverTheWireOnBothTransports(t *testing.T) {
 	s := newService(t, serving("shop.example.com",
-		stats.Node{Ready: true, Addresses: []string{"203.0.113.1"}}), nil)
+		node{Addresses: []string{"203.0.113.1"}}), nil)
 
 	require.NoError(t, s.Listen("127.0.0.1:0"))
 	t.Cleanup(func() { s.Close() })
@@ -314,22 +363,22 @@ func TestListenReportsAFailureToBind(t *testing.T) {
 // asked — so SRV is the only way a client ever learns it, and an A record
 // structurally cannot carry it.
 
-func srvService(name string, nodes ...stats.Node) *fakeRouter {
-	return &fakeRouter{nodes: map[string][]stats.Node{name: nodes}}
+func srvService(name string, nodes ...node) *fakeCloud {
+	return &fakeCloud{nodes: map[string][]node{name: nodes}}
 }
 
 func withZone(c *Config) { c.NodeZone = "nodes.example.com" }
 
 // on is one listener this node reports, in the terms an SRV query asks in.
-func on(host, protocol string, port uint16) []stats.Socket {
-	return []stats.Socket{{Host: host, Protocol: protocol, Transport: "tcp", Port: port}}
+func on(host, protocol string, port uint16) []socket {
+	return []socket{{Host: host, Protocol: protocol, Transport: "tcp", Port: port}}
 }
 
 func TestSrvCarriesTheProxyPortAndPointsAtTheNode(t *testing.T) {
 	s := newService(t, srvService("shop.example.com",
-		stats.Node{Peer: peerNamed(t, "idle"), Load: 0.1, Ready: true, Sockets: on("shop.example.com", "https", 8443),
+		node{Peer: peerNamed(t, "idle"), Load: 0.1, Sockets: on("shop.example.com", "https", 8443),
 			Addresses: []string{"203.0.113.1"}},
-		stats.Node{Peer: peerNamed(t, "busy"), Load: 0.9, Ready: true, Sockets: on("shop.example.com", "https", 8443),
+		node{Peer: peerNamed(t, "busy"), Load: 0.9, Sockets: on("shop.example.com", "https", 8443),
 			Addresses: []string{"203.0.113.2"}},
 	), withZone)
 
@@ -351,7 +400,7 @@ func TestSrvCarriesTheProxyPortAndPointsAtTheNode(t *testing.T) {
 // trip for something this server already had in hand.
 func TestTheSrvTargetsAddressesRideAlong(t *testing.T) {
 	s := newService(t, srvService("shop.example.com",
-		stats.Node{Peer: peerNamed(t, "one"), Ready: true, Sockets: on("shop.example.com", "https", 9000),
+		node{Peer: peerNamed(t, "one"), Sockets: on("shop.example.com", "https", 9000),
 			Addresses: []string{"203.0.113.7", "2001:db8::1"}},
 	), withZone)
 
@@ -371,8 +420,8 @@ func TestTheSrvTargetsAddressesRideAlong(t *testing.T) {
 // something has to resolve it — and it resolves to that node and nothing else.
 func TestANodeNameResolvesToThatNodesAddresses(t *testing.T) {
 	s := newService(t, srvService("shop.example.com",
-		stats.Node{Peer: peerNamed(t, "one"), Ready: true, Sockets: on("shop.example.com", "https", 9000), Addresses: []string{"203.0.113.7"}},
-		stats.Node{Peer: peerNamed(t, "two"), Ready: true, Sockets: on("shop.example.com", "https", 9000), Addresses: []string{"203.0.113.8"}},
+		node{Peer: peerNamed(t, "one"), Sockets: on("shop.example.com", "https", 9000), Addresses: []string{"203.0.113.7"}},
+		node{Peer: peerNamed(t, "two"), Sockets: on("shop.example.com", "https", 9000), Addresses: []string{"203.0.113.8"}},
 	), withZone)
 
 	reply := s.Answer(query(nodeLabel(peerNamed(t, "two"))+".nodes.example.com", dns.TypeA))
@@ -384,7 +433,7 @@ func TestANodeNameResolvesToThatNodesAddresses(t *testing.T) {
 
 func TestAnUnknownNodeNameIsServfail(t *testing.T) {
 	s := newService(t, srvService("shop.example.com",
-		stats.Node{Peer: peerNamed(t, "one"), Ready: true, Sockets: on("shop.example.com", "https", 9000), Addresses: []string{"203.0.113.7"}},
+		node{Peer: peerNamed(t, "one"), Sockets: on("shop.example.com", "https", 9000), Addresses: []string{"203.0.113.7"}},
 	), withZone)
 
 	reply := s.Answer(query(nodeLabel(peerNamed(t, "ghost"))+".nodes.example.com", dns.TypeA))
@@ -396,8 +445,8 @@ func TestAnUnknownNodeNameIsServfail(t *testing.T) {
 // refusal.
 func TestANodeWithNoProxyPortIsNotAnSrvAnswer(t *testing.T) {
 	s := newService(t, srvService("shop.example.com",
-		stats.Node{Peer: peerNamed(t, "up"), Ready: true, Sockets: on("shop.example.com", "https", 8443), Addresses: []string{"203.0.113.1"}},
-		stats.Node{Peer: peerNamed(t, "warming"), Ready: true, Sockets: nil, Addresses: []string{"203.0.113.2"}},
+		node{Peer: peerNamed(t, "up"), Sockets: on("shop.example.com", "https", 8443), Addresses: []string{"203.0.113.1"}},
+		node{Peer: peerNamed(t, "warming"), Sockets: nil, Addresses: []string{"203.0.113.2"}},
 	), withZone)
 
 	reply := s.Answer(query("_https._tcp.shop.example.com", dns.TypeSRV))
@@ -406,14 +455,14 @@ func TestANodeWithNoProxyPortIsNotAnSrvAnswer(t *testing.T) {
 }
 
 func TestSrvWithNothingServingIsServfail(t *testing.T) {
-	s := newService(t, &fakeRouter{nodes: map[string][]stats.Node{}}, withZone)
+	s := newService(t, &fakeCloud{nodes: map[string][]node{}}, withZone)
 	reply := s.Answer(query("_https._tcp.shop.example.com", dns.TypeSRV))
 	require.Equal(t, dns.RcodeServerFailure, reply.Rcode)
 
 	// And when every serving node lacks a port, which is the same outcome for a
 	// different reason.
 	s2 := newService(t, srvService("shop.example.com",
-		stats.Node{Peer: peerNamed(t, "p"), Ready: true, Sockets: nil, Addresses: []string{"203.0.113.1"}}), withZone)
+		node{Peer: peerNamed(t, "p"), Sockets: nil, Addresses: []string{"203.0.113.1"}}), withZone)
 	require.Equal(t, dns.RcodeServerFailure,
 		s2.Answer(query("_https._tcp.shop.example.com", dns.TypeSRV)).Rcode)
 }
@@ -422,7 +471,7 @@ func TestSrvWithNothingServingIsServfail(t *testing.T) {
 // nothing, so the honest answer is no records rather than an invented name.
 func TestSrvIsOffWithoutANodeZone(t *testing.T) {
 	s := newService(t, srvService("shop.example.com",
-		stats.Node{Peer: peerNamed(t, "p"), Ready: true, Sockets: on("shop.example.com", "https", 8443), Addresses: []string{"203.0.113.1"}}), nil)
+		node{Peer: peerNamed(t, "p"), Sockets: on("shop.example.com", "https", 8443), Addresses: []string{"203.0.113.1"}}), nil)
 
 	reply := s.Answer(query("_https._tcp.shop.example.com", dns.TypeSRV))
 	require.Equal(t, dns.RcodeSuccess, reply.Rcode)
@@ -433,20 +482,20 @@ func TestSrvIsOffWithoutANodeZone(t *testing.T) {
 // and protocol, and the rest is the name a workload is deployed under.
 func TestTheServiceNameIsWhatStatsKnows(t *testing.T) {
 	r := srvService("shop.example.com",
-		stats.Node{Peer: peerNamed(t, "p"), Ready: true, Sockets: on("shop.example.com", "https", 8443), Addresses: []string{"203.0.113.1"}})
+		node{Peer: peerNamed(t, "p"), Sockets: on("shop.example.com", "https", 8443), Addresses: []string{"203.0.113.1"}})
 	s := newService(t, r, withZone)
 
 	s.Answer(query("_https._tcp.shop.example.com", dns.TypeSRV))
-	name, _ := r.asked()
+	name := r.asked()
 	require.Equal(t, "shop.example.com", name,
 		"stats is asked about the workload, not about the underscore labels")
 }
 
 func TestAnSrvAnswerIsCapped(t *testing.T) {
-	var nodes []stats.Node
+	var nodes []node
 	for i := range 20 {
-		nodes = append(nodes, stats.Node{
-			Peer: peerNamed(t, fmt.Sprintf("peer%02d", i)), Ready: true, Sockets: on("shop.example.com", "https", 8443),
+		nodes = append(nodes, node{
+			Peer: peerNamed(t, fmt.Sprintf("peer%02d", i)), Sockets: on("shop.example.com", "https", 8443),
 			Addresses: []string{net.IPv4(203, 0, 113, byte(i+1)).String()},
 		})
 	}
@@ -478,7 +527,7 @@ func TestANodeLabelSurvivesCaseFolding(t *testing.T) {
 	require.Equal(t, strings.ToLower(label), label, "the label is already lowercase")
 
 	s := newService(t, srvService("shop.example.com",
-		stats.Node{Peer: peer, Ready: true, Sockets: on("shop.example.com", "https", 8443), Addresses: []string{"203.0.113.5"}}), withZone)
+		node{Peer: peer, Sockets: on("shop.example.com", "https", 8443), Addresses: []string{"203.0.113.5"}}), withZone)
 
 	// A resolver that upper-cases the name on the way through still resolves it.
 	reply := s.Answer(query(strings.ToUpper(label)+".NODES.EXAMPLE.COM", dns.TypeA))
@@ -489,7 +538,7 @@ func TestANodeLabelSurvivesCaseFolding(t *testing.T) {
 
 func TestAnUndecodableNodeLabelIsNotANodeName(t *testing.T) {
 	s := newService(t, srvService("shop.example.com",
-		stats.Node{Peer: peerNamed(t, "p"), Ready: true, Sockets: on("shop.example.com", "https", 8443), Addresses: []string{"203.0.113.1"}}), withZone)
+		node{Peer: peerNamed(t, "p"), Sockets: on("shop.example.com", "https", 8443), Addresses: []string{"203.0.113.1"}}), withZone)
 
 	// Not base32 at all — it must fall through to the ordinary service lookup
 	// rather than being read as a mangled peer id.
@@ -508,8 +557,8 @@ func TestAPeerIdTooLongForALabelGetsNoSrvTarget(t *testing.T) {
 
 	ok := peerNamed(t, "ok")
 	s := newService(t, srvService("shop.example.com",
-		stats.Node{Peer: long, Ready: true, Sockets: on("shop.example.com", "https", 8443), Addresses: []string{"203.0.113.1"}},
-		stats.Node{Peer: ok, Ready: true, Sockets: on("shop.example.com", "https", 8443), Addresses: []string{"203.0.113.2"}},
+		node{Peer: long, Sockets: on("shop.example.com", "https", 8443), Addresses: []string{"203.0.113.1"}},
+		node{Peer: ok, Sockets: on("shop.example.com", "https", 8443), Addresses: []string{"203.0.113.2"}},
 	), withZone)
 
 	reply := s.Answer(query("_https._tcp.shop.example.com", dns.TypeSRV))
@@ -523,8 +572,8 @@ func TestAPeerIdTooLongForALabelGetsNoSrvTarget(t *testing.T) {
 // apart — a raw TCP stream carries no name to demultiplex on.
 func TestTwoServicesOnOneNameAnswerWithTheirOwnPorts(t *testing.T) {
 	s := newService(t, srvService("db.example.com",
-		stats.Node{Peer: peerNamed(t, "both"), Ready: true, Addresses: []string{"203.0.113.9"},
-			Sockets: []stats.Socket{
+		node{Peer: peerNamed(t, "both"), Addresses: []string{"203.0.113.9"},
+			Sockets: []socket{
 				{Host: "db.example.com", Protocol: "https", Transport: "tcp", Port: 8443},
 				{Host: "db.example.com", Protocol: "postgres", Transport: "tcp", Port: 41337},
 			}},
@@ -547,7 +596,7 @@ func TestTwoServicesOnOneNameAnswerWithTheirOwnPorts(t *testing.T) {
 // project's port under another project's name.
 func TestASocketForAnotherNameIsNotAnAnswer(t *testing.T) {
 	s := newService(t, srvService("db.example.com",
-		stats.Node{Peer: peerNamed(t, "mixed"), Ready: true, Addresses: []string{"203.0.113.9"},
+		node{Peer: peerNamed(t, "mixed"), Addresses: []string{"203.0.113.9"},
 			Sockets: on("other.example.com", "postgres", 41337)},
 	), withZone)
 
@@ -559,7 +608,7 @@ func TestASocketForAnotherNameIsNotAnAnswer(t *testing.T) {
 // one would route `_tcp.example.com` to whatever `_tcp` happened to match.
 func TestAMalformedSrvNameIsAFormatError(t *testing.T) {
 	s := newService(t, srvService("example.com",
-		stats.Node{Peer: peerNamed(t, "p"), Ready: true, Addresses: []string{"203.0.113.1"},
+		node{Peer: peerNamed(t, "p"), Addresses: []string{"203.0.113.1"},
 			Sockets: on("example.com", "tcp", 8443)}), withZone)
 
 	for _, name := range []string{"_tcp.example.com", "_postgres.tcp.example.com", "_postgres._tcp."} {
@@ -622,7 +671,7 @@ func TestAPeerThatIsNotBase58GetsNoLabel(t *testing.T) {
 // zone answers nothing anywhere else.
 func TestAMappedAddressIsAnARecordAndAZonedOneIsNone(t *testing.T) {
 	s := newService(t, serving("shop.example.com",
-		stats.Node{Peer: "a", Ready: true, Addresses: []string{"::ffff:203.0.113.7", "fe80::1%eth0", "2001:db8::5"}},
+		node{Peer: "a", Addresses: []string{"::ffff:203.0.113.7", "fe80::1%eth0", "2001:db8::5"}},
 	), nil)
 
 	a := s.Answer(query("shop.example.com", dns.TypeA)).Answer
@@ -641,7 +690,7 @@ func TestManyAddressesUnderALargeCapAreEachTheirOwn(t *testing.T) {
 	for i := range 50 {
 		addrs = append(addrs, net.IPv4(203, 0, 113, byte(i+1)).String(), fmt.Sprintf("2001:db8::%x", i+1))
 	}
-	s := newService(t, serving("shop.example.com", stats.Node{Ready: true, Addresses: addrs}),
+	s := newService(t, serving("shop.example.com", node{Addresses: addrs}),
 		func(c *Config) { c.MaxRecords = 64 })
 
 	a := s.Answer(query("shop.example.com", dns.TypeA)).Answer
@@ -655,9 +704,9 @@ func TestManyAddressesUnderALargeCapAreEachTheirOwn(t *testing.T) {
 }
 
 func TestAnAnswersRecordsAreThreeAllocations(t *testing.T) {
-	var nodes []stats.Node
+	var nodes []node
 	for i := range 8 {
-		nodes = append(nodes, stats.Node{Ready: true, Addresses: []string{net.IPv4(203, 0, 113, byte(i+1)).String(), fmt.Sprintf("2001:db8::%x", i+1)}})
+		nodes = append(nodes, node{Addresses: []string{net.IPv4(203, 0, 113, byte(i+1)).String(), fmt.Sprintf("2001:db8::%x", i+1)}})
 	}
 	s := newService(t, serving("shop.example.com"), nil)
 	require.LessOrEqual(t, testing.AllocsPerRun(100, func() { s.records(nodes, "shop.example.com.", false) }), 3.0,

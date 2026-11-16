@@ -16,7 +16,6 @@ import (
 	"github.com/taubyte/tau/p2p/rpc"
 	"github.com/taubyte/tau/pkg/genesis"
 	pkgkvdb "github.com/taubyte/tau/pkg/kvdb"
-	"github.com/taubyte/tau/pkg/secrets"
 	"github.com/taubyte/tau/services/cm/settings"
 	statsService "github.com/taubyte/tau/services/stats"
 )
@@ -145,31 +144,57 @@ func (s *server) keep(ctx context.Context, h service.Host, cfg hostConfig, mux *
 	}
 	s.store = store
 	observer.store.Store(store)
-	if err := takeGenesis(ctx, h, store.secrets); err != nil {
-		return err
+	if f, ok := service.Get[*genesis.File](h); ok {
+		store.keepGenesis(f, h.Retry())
 	}
 	store.handle(mux)
 	return nil
 }
 
-// takeGenesis keeps what genesis.yaml carries for cm, on the boot that finds one: a
+// keepGenesis keeps what genesis.yaml carries for cm, on the boot that finds one: a
 // domain key or an ACME account key, each as a version of its key; anything else as
-// a secret by its name. It waits by the node's retry for a keyring to seal under.
-func takeGenesis(ctx context.Context, h service.Host, sealed *secrets.Secrets) error {
-	f, ok := service.Get[*genesis.File](h)
-	if !ok {
+// a secret by its name. It seals them under whichever keyring discovery finds, for as
+// long as the store is open, and the store reads or mints none of its keys before.
+func (s *Store) keepGenesis(f *genesis.File, retry rpc.Retry) {
+	part, held := f.Hold(Name)
+	kept := make(chan struct{})
+	s.genesis = kept
+	s.wg.Add(1)
+	go func() {
+		defer s.wg.Done()
+		for name, value := range part {
+			as := name
+			if name == DomainSecret || name == AccountSecret {
+				as = fmt.Sprintf("%s/%020d-genesis", name, s.now().UnixNano())
+			}
+			for {
+				err := retry.Do(s.ctx, func() error { return s.secrets.Set(s.ctx, cloudKey, as, []byte(value)) })
+				if err == nil {
+					break
+				}
+				if s.ctx.Err() != nil {
+					return
+				}
+				s.logf("cm: keeping %s from genesis.yaml: %v", name, err)
+			}
+		}
+		close(kept)
+		held.Kept()
+	}()
+}
+
+// settled waits until what genesis.yaml carries for cm is kept: the cloud's keys are
+// the operator's when genesis brings them, never one minted before they are kept.
+func (s *Store) settled(ctx context.Context) error {
+	if s.genesis == nil {
 		return nil
 	}
-	for name, value := range f.For(Name) {
-		kept := name
-		if name == DomainSecret || name == AccountSecret {
-			kept = fmt.Sprintf("%s/%020d-genesis", name, h.Now().UnixNano())
-		}
-		if err := h.Retry().Do(ctx, func() error { return sealed.Set(ctx, cloudKey, kept, []byte(value)) }); err != nil {
-			return fmt.Errorf("cm: keeping %s from genesis.yaml: %w", name, err)
-		}
+	select {
+	case <-s.genesis:
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
 	}
-	return nil
 }
 
 // Report says how many of cm's secrets are sealed under the genesis ring.

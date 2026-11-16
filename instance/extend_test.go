@@ -153,10 +153,12 @@ func TestAServiceIsGivenItsInstance(t *testing.T) {
 	require.True(t, ok, "and so does the service itself, once started")
 
 	// It is reported as running, and its node answers who serves a protocol: itself
-	// once a service here serves it.
+	// once a service here listens on it.
 	require.Contains(t, reported(t, handed.stats, n, func(row stats.Node) bool { return slices.Contains(row.Serving, addedName) }).Serving, addedName)
 	require.Empty(t, host.Find("/tau/added/v2").Known())
-	host.Serve("/tau/added/v2", started{})
+	srv, err := rpc.Listen(t.Context(), host.Peer().Host(), "/tau/added/v2", http.NewServeMux())
+	require.NoError(t, err)
+	t.Cleanup(func() { srv.Close() })
 	require.Equal(t, []libp2ppeer.ID{h.ID()}, host.Find("/tau/added/v2").Known())
 
 	require.NoError(t, n.Close())
@@ -326,14 +328,14 @@ func TestStorageRunsBesideTheServicesItReaches(t *testing.T) {
 	mn := peertest.Net(t)
 	ctx := t.Context()
 	p := mockPeer(t, mn)
-	n, err := New(p, rooted(t, Config{Services: []string{service.Manifests, service.Stats, storage.Descriptor.Name}}), shipped())
+	n, err := New(p, rooted(t, Config{Services: []string{service.Manifests, service.Stats, service.CM, storage.Descriptor.Name}}), shipped())
 	require.NoError(t, err)
 	t.Cleanup(func() { n.Close() })
 	require.NoError(t, n.Start(ctx))
 
-	// FROM ANOTHER PEER, the way any service reaches it. The region's settings are
-	// read from the cm the instance runs beside storage, which is why a write can be
-	// acknowledged at all.
+	// FROM ANOTHER PEER, the way any service reaches it, once it serves. The region's
+	// settings are read from the cm this cloud runs, here on the same node, which is
+	// why a write can be acknowledged at all.
 	client, err := storage.NewClient(callerOf(t, mn, p), p.ID())
 	require.NoError(t, err)
 	t.Cleanup(func() { client.Close() })

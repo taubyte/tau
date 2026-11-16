@@ -6,8 +6,6 @@ import (
 	"slices"
 	"strings"
 	"time"
-
-	"github.com/taubyte/tau/pkg/stats"
 )
 
 // config.go declares what this service is built from. Every interface is
@@ -17,20 +15,6 @@ import (
 // swarm, does not gossip and has no identity of its own on the network — it
 // answers queries from a view somebody else maintains. Taking a host to get at
 // discovery would make this service impossible to test without one, for no gain.
-
-// Router is the slice of discovery this service needs: one read.
-//
-// *services/discovery.Service satisfies it. The interface exists so that dns can be
-// tested against a table of nodes, and so that the day gateway wants the same
-// read there is one name for it rather than two.
-type Router interface {
-	Route(name string, maxAge time.Duration) []stats.Node
-
-	// Get is one node by peer id, however old its row. SRV answers point at
-	// per-node names, and something has to resolve those names back to
-	// addresses — this is that lookup.
-	Get(peer string) (stats.Node, bool)
-}
 
 // Config is what an operator declared: values written in yaml, so it decodes,
 // marshals and round-trips. Where answers come from is the node's (host.go).
@@ -48,16 +32,6 @@ type Config struct {
 	// answer keeps sending clients at it for five minutes regardless. The
 	// whole point of routing from live measurements is lost at the cache.
 	TTL time.Duration
-
-	// MaxAge is how stale a discovery row may be and still be answered from.
-	// Default 30s.
-	//
-	// dns states its own tolerance because pkg/stats deliberately has no
-	// default: a DNS answer that will be cached for TTL is a different
-	// question from a gateway picking a backend for one request. The two are
-	// related — an answer cached for TTL, built from a row already MaxAge old,
-	// can be acted on up to TTL+MaxAge after the last thing the node said.
-	MaxAge time.Duration
 
 	// NodeZone is the suffix under which each node gets a name, e.g.
 	// "nodes.example.com" — a node's own name is "<peer-id>.<NodeZone>".
@@ -101,12 +75,11 @@ type CAA struct {
 const (
 	DefaultListen     = ":53"
 	DefaultTTL        = 30 * time.Second
-	DefaultMaxAge     = 30 * time.Second
 	DefaultMaxRecords = 8
 )
 
 var (
-	ErrNoRouter = errors.New("dns: a server with no router has nothing to answer from")
+	ErrNoPeers = errors.New("dns: a server with no peers to name has nothing to answer from")
 
 	// ErrNoResolvers is a nil source of resolved answers. Same reasoning as
 	// ErrNoZones: a server told to ask something must be given something to ask.
@@ -122,7 +95,8 @@ var (
 type option func(*options) error
 
 type options struct {
-	router    Router
+	peers     Peers
+	advice    Advisor
 	zones     Zones
 	resolvers Resolvers
 	generated *Generated
@@ -131,13 +105,22 @@ type options struct {
 	challenges *challenges
 }
 
-// withRouter is where the answers come from. Required.
-func withRouter(r Router) option {
+// withAdvice is placement, reached over the network, which dns answers the proxies
+// and gateways of a name from (D34). Without it those names are answered by none.
+func withAdvice(a Advisor) option {
 	return func(o *options) error {
-		if r == nil {
-			return ErrNoRouter
+		o.advice = a
+		return nil
+	}
+}
+
+// withPeers is who runs what, and where clients reach a node. Required.
+func withPeers(p Peers) option {
+	return func(o *options) error {
+		if p == nil {
+			return ErrNoPeers
 		}
-		o.router = r
+		o.peers = p
 		return nil
 	}
 }
@@ -148,9 +131,6 @@ func (c Config) withDefaults() (Config, error) {
 	}
 	if c.TTL == 0 {
 		c.TTL = DefaultTTL
-	}
-	if c.MaxAge == 0 {
-		c.MaxAge = DefaultMaxAge
 	}
 	if c.MaxRecords == 0 {
 		c.MaxRecords = DefaultMaxRecords
@@ -163,9 +143,9 @@ func (c Config) withDefaults() (Config, error) {
 		}
 		c.CAA[i] = caa
 	}
-	if c.TTL < 0 || c.MaxAge <= 0 || c.MaxRecords < 1 {
-		return Config{}, fmt.Errorf("dns: ttl %s, max age %s and %d records: an answer needs a positive budget for all three",
-			c.TTL, c.MaxAge, c.MaxRecords)
+	if c.TTL < 0 || c.MaxRecords < 1 {
+		return Config{}, fmt.Errorf("dns: ttl %s and %d records: an answer needs a positive budget for both",
+			c.TTL, c.MaxRecords)
 	}
 	return c, nil
 }

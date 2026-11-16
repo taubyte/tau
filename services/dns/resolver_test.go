@@ -9,7 +9,6 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/taubyte/tau/pkg/invoke"
-	"github.com/taubyte/tau/pkg/stats"
 )
 
 // resolver_test is about the arm of a zone that is neither a file nor routing:
@@ -37,7 +36,7 @@ func resolving(t *testing.T, apex string, r *asked, lines ...string) (*Service, 
 
 	z := &declared{apex: apex, lines: lines}
 	s, err := build(Config{NodeZone: "nodes.example.com"},
-		withRouter(&fakeRouter{nodes: map[string][]stats.Node{}}),
+		inCloud(&fakeCloud{nodes: map[string][]node{}}),
 		withZones(z), withResolvers(r))
 	require.NoError(t, err)
 	t.Cleanup(func() { s.Close() })
@@ -105,11 +104,11 @@ func TestAResolverSayingAbsentIsNXDomain(t *testing.T) {
 
 func TestAbsentStillLetsRoutingAnswer(t *testing.T) {
 	z := &declared{apex: "example.com"}
-	router := &fakeRouter{nodes: map[string][]stats.Node{
-		"shop.example.com": {{Peer: "node1", Ready: true, Addresses: []string{"203.0.113.5"}}},
+	router := &fakeCloud{nodes: map[string][]node{
+		"shop.example.com": {{Peer: "node1", Addresses: []string{"203.0.113.5"}}},
 	}}
 	s, err := build(Config{NodeZone: "nodes.example.com"},
-		withRouter(router), withZones(z),
+		inCloud(router), withZones(z),
 		withResolvers(&asked{answers: map[string]*invoke.Resolution{
 			"shop.example.com.": {Exists: false},
 		}}))
@@ -151,7 +150,7 @@ func TestAResolvedLineForAnotherNameIsNotAnAnswer(t *testing.T) {
 }
 
 func TestANilResolverIsRefused(t *testing.T) {
-	_, err := build(Config{}, withRouter(&fakeRouter{}), withResolvers(nil))
+	_, err := build(Config{}, inCloud(&fakeCloud{}), withResolvers(nil))
 	require.ErrorIs(t, err, ErrNoResolvers)
 }
 
@@ -162,7 +161,7 @@ func TestAResolvedLineWithNoApexIsNotPlaced(t *testing.T) {
 
 	t.Run("no zone source at all", func(t *testing.T) {
 		s, err := build(Config{NodeZone: "nodes.example.com"},
-			withRouter(&fakeRouter{nodes: map[string][]stats.Node{}}),
+			inCloud(&fakeCloud{nodes: map[string][]node{}}),
 			withResolvers(&asked{answers: answer}))
 		require.NoError(t, err)
 		t.Cleanup(func() { s.Close() })
@@ -175,7 +174,7 @@ func TestAResolvedLineWithNoApexIsNotPlaced(t *testing.T) {
 	t.Run("the zone source failed", func(t *testing.T) {
 		z := &declared{apex: "example.com", err: errors.New("manifests unreachable")}
 		s, err := build(Config{NodeZone: "nodes.example.com"},
-			withRouter(&fakeRouter{nodes: map[string][]stats.Node{}}),
+			inCloud(&fakeCloud{nodes: map[string][]node{}}),
 			withZones(z), withResolvers(&asked{answers: answer}))
 		require.NoError(t, err)
 		t.Cleanup(func() { s.Close() })

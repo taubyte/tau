@@ -2,6 +2,7 @@ package worker
 
 import (
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/require"
 
@@ -87,11 +88,13 @@ func TestOneVaultServesTheWorkerAndTheTier(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, "sk_live", same)
 
-	// AND A ROTATION IS SEEN, which is the whole reason the tier reads per call.
+	// AND A ROTATION IS SEEN, once the vault tells the cache it changed, which is the
+	// whole reason the tier reads per call.
 	require.NoError(t, n.vault.Set(ctx, "shop", "prod", "QmStripe", []byte("rotated")))
-	value, err = n.vault.SecretFor(ctx, grant)
-	require.NoError(t, err)
-	require.Equal(t, "rotated", string(value))
+	require.Eventually(t, func() bool {
+		value, err := n.vault.SecretFor(ctx, grant)
+		return err == nil && string(value) == "rotated"
+	}, 10*time.Second, 20*time.Millisecond, "a rotation never reached the tier")
 }
 
 func TestAnUnsetSecretIsTheTiersArm(t *testing.T) {

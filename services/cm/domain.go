@@ -118,6 +118,9 @@ func NewDomainKey() ([]byte, error) {
 
 // signingKey is the cloud's newest domain key, private and public halves.
 func (s *Store) signingKey(ctx context.Context) ([]byte, []byte, error) {
+	if err := s.settled(ctx); err != nil {
+		return nil, nil, err
+	}
 	_, key, err := s.domain.Current(ctx)
 	if err != nil {
 		return nil, nil, fmt.Errorf("cm: reading the domain key: %w", err)
@@ -149,6 +152,9 @@ func (s *Store) claim(ctx context.Context, fqdn, project string) (*cmv1.DomainCl
 
 // keys is the public half of every version of the cloud's domain key.
 func (s *Store) keys(ctx context.Context) ([][]byte, error) {
+	if err := s.settled(ctx); err != nil {
+		return nil, err
+	}
 	all, err := s.domain.All(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("cm: reading the domain key: %w", err)

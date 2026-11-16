@@ -13,7 +13,6 @@ import (
 	"github.com/taubyte/tau/p2p/peer/peertest"
 	"github.com/taubyte/tau/pkg/invoke"
 	"github.com/taubyte/tau/pkg/specs"
-	"github.com/taubyte/tau/pkg/stats"
 	"github.com/taubyte/tau/services/dns/zone"
 	"github.com/taubyte/tau/services/manifests"
 	placements "github.com/taubyte/tau/services/placement"
@@ -60,9 +59,9 @@ func TestANameIsAnsweredOnPlacementsAdvice(t *testing.T) {
 		{Peer: holder, Holds: true, Room: 0.9, Addresses: []string{"203.0.113.7"}, Port: 40002, Protocol: "https", Transport: "tcp"},
 		{Peer: other, Room: 1, Addresses: []string{"203.0.113.8"}},
 	}}}
-	s, err := build(Config{NodeZone: "nodes.example.com"}, withRouter(serving("unused")))
+	s, err := build(Config{NodeZone: "nodes.example.com"}, inCloud(serving("unused")))
 	require.NoError(t, err)
-	s.advice = advice
+	s.opts.advice = advice
 
 	reply := s.Answer(query("db.shop.example.com", dns.TypeA))
 	require.Equal(t, dns.RcodeSuccess, reply.Rcode)
@@ -76,7 +75,7 @@ func TestANameIsAnsweredOnPlacementsAdvice(t *testing.T) {
 }
 
 // A generated name nobody holds a socket for is answered by the gateways, those
-// holding its certificate first; placement out, the stats view answers.
+// holding its certificate first; placement out, nothing answers it.
 func TestAGeneratedNameIsAnsweredByItsGatewaysFirst(t *testing.T) {
 	warm, cold := peerID(t), peerID(t)
 	nodes := nodesOf([]placements.Candidate{
@@ -86,14 +85,15 @@ func TestAGeneratedNameIsAnsweredByItsGatewaysFirst(t *testing.T) {
 	require.Equal(t, []string{warm.String(), cold.String()}, []string{nodes[0].Peer, nodes[1].Peer})
 	require.Empty(t, nodes[0].Sockets, "a certificate is not a socket")
 
-	fallback := serving("gateway", stats.Node{Peer: "stats", Ready: true, Addresses: []string{"203.0.113.9"}})
-	s, err := build(Config{}, withRouter(fallback))
+	view := serving("gateway", node{Peer: "stats", Addresses: []string{"203.0.113.9"}})
+	s, err := build(Config{}, withPeers(view))
 	require.NoError(t, err)
-	s.advice = advised{err: errors.New("placement is out")}
-	require.Equal(t, "stats", s.gateways(t.Context(), "shop.example.com", "gateway")[0].Peer)
-	require.Empty(t, s.served(t.Context(), "shop.example.com"), "the stats view holds no socket for it")
+	require.Empty(t, s.gateways(t.Context(), "shop.example.com", "gateway"), "with no placement to ask")
+	s.opts.advice = advised{err: errors.New("placement is out")}
+	require.Empty(t, s.gateways(t.Context(), "shop.example.com", "gateway"), "the stats view answered for placement")
+	require.Empty(t, s.served(t.Context(), "shop.example.com"))
 
-	s.advice = advised{by: map[string][]placements.Candidate{"gateway": {{Peer: warm, Holds: true}}}}
+	s.opts.advice = advised{by: map[string][]placements.Candidate{"gateway": {{Peer: warm, Holds: true}}}}
 	require.Equal(t, warm.String(), s.gateways(t.Context(), "shop.example.com", "gateway")[0].Peer)
 }
 
@@ -112,7 +112,7 @@ func (heldNothing) Resolve(context.Context, engine.Target) (invoke.Spec, error) 
 // dns tells placement the zones it holds, the cloud's own always, and the queries
 // it is answering; a deployment whose project it cannot read holds no zone.
 func TestDnsReportsTheZonesItHolds(t *testing.T) {
-	s, err := build(Config{}, withRouter(serving("x")))
+	s, err := build(Config{}, inCloud(serving("x")))
 	require.NoError(t, err)
 	s.handling.Add(4)
 	n := servicetest.As(servicetest.New(t, peertest.Net(t)), Name)

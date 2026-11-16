@@ -1,6 +1,7 @@
 package cm
 
 import (
+	"context"
 	"errors"
 	"testing"
 	"time"
@@ -157,11 +158,17 @@ func TestCMKeepsTheDomainKeyGenesisYamlBringsIt(t *testing.T) {
 	require.Equal(t, s.(*server).store.secrets.Transient(), snap.TransientSecrets[Name])
 }
 
-func TestCMDoesNotStartWithoutKeepingWhatGenesisYamlGaveIt(t *testing.T) {
+// cm on a node that finds a genesis.yaml and reaches no keyring starts, and reads or
+// mints none of its keys until what genesis carries is kept.
+func TestCMMintsNoKeyBeforeWhatGenesisYamlGaveItIsKept(t *testing.T) {
 	mn := peertest.Net(t)
 	file := &genesis.File{Key: "unused", Secrets: map[string]map[string]string{Name: {DomainSecret: "key"}}}
 	h := hosting{instance: zoned(t, mn, Config{}), running: []service.Running{{Service: file}}}
 	s := New()
 	t.Cleanup(func() { s.Close() })
-	require.ErrorContains(t, s.Start(t.Context(), h), "from genesis.yaml")
+	require.NoError(t, s.Start(t.Context(), h))
+	ctx, cancel := context.WithTimeout(t.Context(), 300*time.Millisecond)
+	defer cancel()
+	_, _, err := s.Store().signingKey(ctx)
+	require.ErrorIs(t, err, context.DeadlineExceeded, "a domain key was read or minted before genesis.yaml's was kept")
 }
