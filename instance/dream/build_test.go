@@ -224,7 +224,7 @@ func TestACommitIsTheFolderAsItIsNow(t *testing.T) {
 
 func TestACloudWithNothingThatBuildsSaysSo(t *testing.T) {
 	ctx := t.Context()
-	u, err := nodeDream.Start(ctx, t.Name(), nodeDream.Config{Services: []string{service.Manifests}})
+	u, err := nodeDream.Start(ctx, t.Name(), nodeDream.Config{Services: []string{service.Keyring}})
 	require.NoError(t, err)
 	t.Cleanup(u.Close)
 

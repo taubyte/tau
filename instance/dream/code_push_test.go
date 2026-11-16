@@ -29,7 +29,7 @@ func TestACodePushIsWhatTheNextRequestRuns(t *testing.T) {
 	u, err := nodeDream.Start(t.Context(), t.Name(), nodeDream.Config{
 		Services: []string{
 			service.Manifests, service.Worker, service.Gateway, service.Database, service.Primitives,
-			storageService.Descriptor.Name, service.PLM, service.Builder, service.Auth,
+			storageService.Descriptor.Name, service.PLM, service.Builder, service.Auth, service.CM,
 		},
 		// A node may run the previous artifact for this long after a build, so the
 		// push is seen within it.

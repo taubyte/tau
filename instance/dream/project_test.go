@@ -397,8 +397,9 @@ func deployServing(t testing.TB, name, host string, wasm []byte, extra map[strin
 	t.Helper()
 
 	// SOMEBODY BUILDS IT: the project is built as a push is, by a builder, linked
-	// in auth's project table.
-	for _, need := range []string{service.PLM, service.Builder, service.Auth} {
+	// in auth's project table, in a cloud whose cm answers the region's settings,
+	// which storage and the databases wait for.
+	for _, need := range []string{service.PLM, service.Builder, service.Auth, service.CM} {
 		if !slices.Contains(services, need) {
 			services = append(services, need)
 		}
