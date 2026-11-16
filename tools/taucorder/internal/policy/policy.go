@@ -14,7 +14,11 @@ package policy
 
 import (
 	"fmt"
+	"slices"
 	"strings"
+
+	"github.com/libp2p/go-libp2p/core/protocol"
+	"github.com/taubyte/tau/p2p/rpc"
 )
 
 type Class int
@@ -51,6 +55,21 @@ const (
 )
 
 // Table maps a full service name to its methods' classes.
+// Protocols is the libp2p protocol of every service the table classifies, once each.
+func Protocols() []protocol.ID {
+	seen := map[protocol.ID]bool{}
+	var out []protocol.ID
+	for svc := range Table {
+		id := rpc.Protocol(svc)
+		if !seen[id] {
+			seen[id] = true
+			out = append(out, id)
+		}
+	}
+	slices.Sort(out)
+	return out
+}
+
 var Table = map[string]map[string]Class{
 	"tau.manifests.v1.ManifestsService": {
 		"Publish": W, "Resolve": R, "Object": R, "Environments": R,
@@ -136,7 +155,7 @@ var Table = map[string]map[string]Class{
 		"Update": W, "Advise": R, "Provision": W, "Watch": R, "Forget": R,
 	},
 	// What a node's services hold, which they report anyway.
-	"tau.placement.v1.HeldService": {"Placements": R},
+	"tau.placement.held.v1.HeldService": {"Placements": R},
 	"tau.sqlsync.v1.SQLSyncService": {
 		"ExchangeVV": W, "GetOps": S, "ExchangeAcks": W, "GetSnapshot": S,
 	},

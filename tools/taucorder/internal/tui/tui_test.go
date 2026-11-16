@@ -138,17 +138,17 @@ func TestDrillDown(t *testing.T) {
 
 	// A node opens its detail; esc closes it.
 	m = press(m, "enter")
-	if !strings.Contains(m.View(), "Node 12D3…aaaaaa") || !strings.Contains(m.View(), "databases pending") {
+	if !strings.Contains(m.View(), "Node 12D3…aaaaaa") || !strings.Contains(m.View(), "addresses") {
 		t.Fatal(m.View())
 	}
 	m = press(m, "down", "esc")
-	if strings.Contains(m.View(), "databases pending") {
+	if strings.Contains(m.View(), "addresses") {
 		t.Fatal("detail still open")
 	}
 
 	// A service opens its detail.
 	m = press(m, "2", "enter")
-	if !strings.Contains(m.View(), "1 of 1") {
+	if !strings.Contains(m.View(), "Protocol /tau/manifests/v1") {
 		t.Fatal(m.View())
 	}
 	m = press(m, "esc")

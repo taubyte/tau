@@ -13,6 +13,7 @@ import (
 	_ "github.com/taubyte/tau/pkg/proto/gen/tau/database/v1"
 	_ "github.com/taubyte/tau/pkg/proto/gen/tau/keyring/v1"
 	_ "github.com/taubyte/tau/pkg/proto/gen/tau/manifests/v1"
+	_ "github.com/taubyte/tau/pkg/proto/gen/tau/placement/held/v1"
 	_ "github.com/taubyte/tau/pkg/proto/gen/tau/placement/v1"
 	_ "github.com/taubyte/tau/pkg/proto/gen/tau/plm/v1"
 	_ "github.com/taubyte/tau/pkg/proto/gen/tau/primitives/v1"

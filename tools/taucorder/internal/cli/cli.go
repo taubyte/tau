@@ -16,6 +16,7 @@ import (
 	"github.com/libp2p/go-libp2p/core/crypto"
 	"github.com/libp2p/go-libp2p/core/host"
 	"github.com/libp2p/go-libp2p/core/peer"
+	"github.com/libp2p/go-libp2p/core/protocol"
 	ma "github.com/multiformats/go-multiaddr"
 	"github.com/urfave/cli/v2"
 	"gopkg.in/yaml.v3"
@@ -32,6 +33,7 @@ import (
 type Seat interface {
 	route.Picker
 	Host() host.Host
+	Seek(ctx context.Context, ids ...protocol.ID)
 	Nodes() []bridge.Node
 	Close()
 }
@@ -209,7 +211,7 @@ func App(env Env) *cli.App {
 				Name: "nodes", Usage: "the nodes met, and the tau protocols each speaks", Flags: []cli.Flag{output, wait},
 				Action: func(c *cli.Context) error {
 					return withSeat(c, env, func(s Seat, q *query.Client) error {
-						listen(c)
+						seek(c, s)
 						ns := q.Nodes()
 						return query.Write(env.Out, c.String("output"), query.NodesTable(ns), ns)
 					})
@@ -219,7 +221,7 @@ func App(env Env) *cli.App {
 				Name: "services", Usage: "the tau protocols the fleet speaks, and who speaks each", Flags: []cli.Flag{output, wait},
 				Action: func(c *cli.Context) error {
 					return withSeat(c, env, func(s Seat, q *query.Client) error {
-						listen(c)
+						seek(c, s)
 						ss := q.Services()
 						return query.Write(env.Out, c.String("output"), query.ServicesTable(ss), ss)
 					})
@@ -253,12 +255,12 @@ func App(env Env) *cli.App {
 	}
 }
 
-// listen waits out --wait, so the seat has met the fleet beyond its bootstrap.
-func listen(c *cli.Context) {
-	select {
-	case <-c.Context.Done():
-	case <-time.After(c.Duration("wait")):
-	}
+// seek spends --wait looking for the nodes serving every service the seat routes,
+// so the fleet beyond its bootstrap peers has been met.
+func seek(c *cli.Context, s Seat) {
+	ctx, cancel := context.WithTimeout(c.Context, c.Duration("wait"))
+	defer cancel()
+	s.Seek(ctx, policy.Protocols()...)
 }
 
 func withSeat(c *cli.Context, env Env, do func(Seat, *query.Client) error) error {

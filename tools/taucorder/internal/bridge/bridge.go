@@ -78,6 +78,25 @@ type Node struct {
 	Addresses []string
 }
 
+// seekWant is how many nodes Seek asks discovery for, per protocol: more than a
+// fleet a seat lists at once.
+const seekWant = 256
+
+// Seek looks for the nodes serving each of ids until ctx ends, so the seat meets the
+// fleet beyond its bootstrap peers: discovery finds them through routing and dials
+// them, and identify says what each speaks.
+func (b *Bridge) Seek(ctx context.Context, ids ...protocol.ID) {
+	var wg sync.WaitGroup
+	for _, id := range ids {
+		d, err := b.discovery(id)
+		if err != nil {
+			continue
+		}
+		wg.Go(func() { d.Peers(ctx, seekWant) })
+	}
+	wg.Wait()
+}
+
 // Nodes is every peer the bridge has identified speaking a tau protocol.
 func (b *Bridge) Nodes() []Node {
 	var out []Node
