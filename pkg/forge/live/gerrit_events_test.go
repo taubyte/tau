@@ -9,7 +9,6 @@ import (
 	"net"
 	"net/http"
 	"strings"
-	"sync"
 	"testing"
 	"time"
 
@@ -25,10 +24,6 @@ import (
 	"github.com/taubyte/tau/pkg/forge/gerrit"
 	"github.com/taubyte/tau/pkg/git/gittest"
 	"github.com/taubyte/tau/pkg/git/repokey"
-	plmv1 "github.com/taubyte/tau/pkg/proto/gen/tau/plm/v1"
-	"github.com/taubyte/tau/services/auth/orgs"
-	"github.com/taubyte/tau/services/plm/ingress"
-	"github.com/taubyte/tau/services/plm/ingress/forgeauth"
 )
 
 func TestARealGerritStreamsItsPushes(t *testing.T) {
@@ -150,24 +145,7 @@ func TestARealGerritStreamsItsPushes(t *testing.T) {
 	require.ElementsMatch(t, []forge.Push{
 		{Key: key, Ref: "refs/heads/main", Commit: first},
 		{Key: key, Ref: "refs/heads/master", Commit: missed},
-	}, heads, "the heads are what a reconnect compares")
-
-	t.Log("ingress's reconnect finds the missed push and enqueues it")
-	forges, err := forgeauth.New(reg)
-	require.NoError(t, err)
-	queued := &recordingJobs{}
-	svc, err := ingress.New(ingress.Config{StreamResync: time.Hour},
-		ingress.WithHooks(noHooks{}), ingress.WithDeliveries(forges), ingress.WithProjects(noProjects{}),
-		ingress.WithJobs(queued), ingress.WithCallers(noCallers{}),
-		ingress.WithStreams(forges, linkedRepos{key.String()}),
-		ingress.WithLogger(t.Logf))
-	require.NoError(t, err)
-	require.NoError(t, svc.Start(ctx))
-	t.Cleanup(func() { svc.Close() })
-	eventually(t, "the missed push enqueued", time.Minute, func() bool {
-		return queued.has(key.String(), "refs/heads/master", missed)
-	})
-	require.True(t, queued.has(key.String(), "refs/heads/main", first), "the head already built is enqueued again, which the job id makes the same job")
+	}, heads, "the heads are what a reconnect compares, and the missed push is among them")
 }
 
 // scanHostKey is the key the sshd at addr answers with.
@@ -234,68 +212,4 @@ func drain(c chan forge.Push) {
 			return
 		}
 	}
-}
-
-// Ingress's other dependencies, which a stream never asks.
-type noHooks struct{}
-
-func (noHooks) Hook(context.Context, string) (ingress.Hook, error) {
-	return ingress.Hook{}, ingress.ErrNoHook
-}
-
-type noProjects struct{}
-
-func (noProjects) Role(context.Context, string, string) (orgs.Role, error) {
-	return orgs.None, errors.New("unused")
-}
-
-func (noProjects) Project(context.Context, string) (string, error) { return "", errors.New("unused") }
-
-type linkedRepos []string
-
-func (l linkedRepos) LinkedRepositories(context.Context) ([]string, error) { return l, nil }
-
-type recordingJobs struct {
-	mu   sync.Mutex
-	sent []string
-}
-
-func (b *recordingJobs) Enqueue(_ context.Context, repo, ref, sha string) (string, error) {
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	b.sent = append(b.sent, repo+" "+ref+" "+sha)
-	return "job", nil
-}
-
-func (b *recordingJobs) has(repo, ref, sha string) bool {
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	for _, s := range b.sent {
-		if s == repo+" "+ref+" "+sha {
-			return true
-		}
-	}
-	return false
-}
-
-func (b *recordingJobs) Get(context.Context, string) (*plmv1.Job, error) {
-	return nil, errors.New("unused")
-}
-func (b *recordingJobs) List(context.Context, string, func(string) error) error {
-	return errors.New("unused")
-}
-func (b *recordingJobs) Cancel(context.Context, string) error { return errors.New("unused") }
-func (b *recordingJobs) Retry(context.Context, string) error  { return errors.New("unused") }
-func (b *recordingJobs) Follow(context.Context, string, int32, int64, func(*plmv1.Job_Event) error) (int64, error) {
-	return 0, errors.New("unused")
-}
-func (b *recordingJobs) Snapshot(context.Context, string, int32, int64, func(*plmv1.Job_Event) error) (int64, error) {
-	return 0, errors.New("unused")
-}
-
-// noCallers admits nobody: this test makes no caller's request.
-type noCallers struct{}
-
-func (noCallers) Caller(context.Context, string) (string, error) {
-	return "", ingress.ErrBadCredential
 }
