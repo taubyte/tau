@@ -11,7 +11,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/taubyte/tau/pkg/database"
-	"github.com/taubyte/tau/pkg/placement"
+	"github.com/taubyte/tau/pkg/rendezvous"
 )
 
 // pair is two real services that can reach each other, both holding the same
@@ -21,7 +21,7 @@ type pair struct {
 	nodes   map[string]*server
 	holds   map[string]*says
 	engines map[string]*accounting
-	fleet   []placement.Member
+	fleet   []rendezvous.Member
 	going   string // the peer placement does NOT want
 	saying  *says
 }
@@ -41,14 +41,14 @@ func pairOf(t *testing.T, floor int) *pair {
 	require.NoError(t, mn.ConnectAllButSelf())
 
 	at := address{project: projectID, environment: "prod", id: kvID}
-	fleet := []placement.Member{
+	fleet := []rendezvous.Member{
 		{ID: hosts[0].ID().String(), Accepts: true},
 		{ID: hosts[1].ID().String(), Accepts: true},
 	}
 
 	// WHICHEVER PLACEMENT WANTS, THE OTHER IS THE ONE THAT LEAVES. Asserting
 	// about a fixed one of the two would be asserting about a hash.
-	want := placement.Desired(resourceOf(at), fleet, floor)
+	want := rendezvous.Desired(resourceOf(at), fleet, floor)
 	require.NotEmpty(t, want)
 	keeping := map[string]bool{}
 	for _, id := range want {
@@ -69,7 +69,7 @@ func pairOf(t *testing.T, floor int) *pair {
 			withEngines(registry),
 			withRegister(&published{revision: 1, object: compiled()}),
 			withHoldings(holds),
-			withMembers(func() []placement.Member { return fleet }),
+			withMembers(func() []rendezvous.Member { return fleet }),
 			withIdle(time.Hour),
 			// LONG, so the only sweep in these tests is the one the test runs.
 			// A ticking one would be a second actor racing the assertion.
@@ -130,12 +130,12 @@ func TestTheSweepRunsOnItsInterval(t *testing.T) {
 	registry := database.NewRegistry()
 	require.NoError(t, registry.Register(t.Context(), &accounting{}))
 
-	fleet := []placement.Member{{ID: h.ID().String(), Accepts: true}}
+	fleet := []rendezvous.Member{{ID: h.ID().String(), Accepts: true}}
 	s, err := build(h,
 		withEngines(registry),
 		withRegister(&published{revision: 1, object: compiled()}),
 		withHoldings(holds),
-		withMembers(func() []placement.Member { return fleet }),
+		withMembers(func() []rendezvous.Member { return fleet }),
 		withIdle(time.Hour),
 		withSweep(5*time.Millisecond))
 	require.NoError(t, err)
@@ -163,7 +163,7 @@ func bothDesired(t *testing.T, otherHolds bool) (*server, *says) {
 	require.NoError(t, mn.LinkAll())
 	require.NoError(t, mn.ConnectAllButSelf())
 
-	fleet := []placement.Member{
+	fleet := []rendezvous.Member{
 		{ID: hosts[0].ID().String(), Accepts: true},
 		{ID: hosts[1].ID().String(), Accepts: true},
 	}
@@ -177,7 +177,7 @@ func bothDesired(t *testing.T, otherHolds bool) (*server, *says) {
 			withEngines(registry),
 			withRegister(&published{revision: 1, object: compiled()}),
 			withHoldings(holds),
-			withMembers(func() []placement.Member { return fleet }),
+			withMembers(func() []rendezvous.Member { return fleet }),
 			withIdle(time.Hour),
 			withSweep(time.Hour))
 		require.NoError(t, err)

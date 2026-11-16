@@ -3,10 +3,10 @@ package storage
 import (
 	"fmt"
 
-	"github.com/taubyte/tau/pkg/placement"
+	"github.com/taubyte/tau/pkg/rendezvous"
 )
 
-// Binds pkg/placement to storage's question over one member set, the storage nodes
+// Binds pkg/rendezvous to storage's question over one member set, the storage nodes
 // discovery finds: which resource strings to name.
 
 // indexResource is the HRW resource string for a shard's index, and blocksResource
@@ -23,15 +23,15 @@ func blocksResource(rootCID string) (string, error) {
 }
 
 // indexHolders is which nodes hold a shard's index.
-func indexHolders(shard uint16, members []placement.Member, r int) []string {
-	return placement.Desired(indexResource(shard), members, r)
+func indexHolders(shard uint16, members []rendezvous.Member, r int) []string {
+	return rendezvous.Desired(indexResource(shard), members, r)
 }
 
 // blockHolders is which nodes hold an object's bytes.
-func blockHolders(rootCID string, members []placement.Member, r int) ([]string, error) {
+func blockHolders(rootCID string, members []rendezvous.Member, r int) ([]string, error) {
 	res, err := blocksResource(rootCID)
 	if err != nil {
 		return nil, err
 	}
-	return placement.Desired(res, members, r), nil
+	return rendezvous.Desired(res, members, r), nil
 }

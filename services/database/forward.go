@@ -11,8 +11,8 @@ import (
 	libp2ppeer "github.com/libp2p/go-libp2p/core/peer"
 
 	"github.com/taubyte/tau/pkg/database"
-	"github.com/taubyte/tau/pkg/placement"
 	databasev1 "github.com/taubyte/tau/pkg/proto/gen/tau/database/v1"
+	"github.com/taubyte/tau/pkg/rendezvous"
 )
 
 // Who answers for a raft database. Raft means one holder at a time: the leader
@@ -78,7 +78,7 @@ func (s *server) voters(ctx context.Context, at address) []string {
 
 // fleet is this node's membership view, or nothing when it has no way to have
 // one.
-func (s *server) fleet() []placement.Member {
+func (s *server) fleet() []rendezvous.Member {
 	if s.members == nil {
 		return nil
 	}

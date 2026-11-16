@@ -18,9 +18,9 @@ import (
 
 	"github.com/taubyte/tau/core/service"
 	"github.com/taubyte/tau/p2p/rpc"
-	"github.com/taubyte/tau/pkg/placement"
 	"github.com/taubyte/tau/pkg/proto/codec"
 	"github.com/taubyte/tau/pkg/proto/gen/tau/forge/v1/forgev1connect"
+	"github.com/taubyte/tau/pkg/rendezvous"
 	authService "github.com/taubyte/tau/services/auth"
 	"github.com/taubyte/tau/services/cm"
 	"github.com/taubyte/tau/services/forge/client/drivers"
@@ -153,10 +153,10 @@ type discovered struct{ h service.Host }
 
 func (f discovered) Self() string { return f.h.Peer().ID().String() }
 
-func (f discovered) Members() []placement.Member {
-	out := []placement.Member{{ID: f.Self(), Accepts: true}}
+func (f discovered) Members() []rendezvous.Member {
+	out := []rendezvous.Member{{ID: f.Self(), Accepts: true}}
 	for _, id := range service.Serving(f.h, Protocol) {
-		out = append(out, placement.Member{ID: id.String(), Accepts: true})
+		out = append(out, rendezvous.Member{ID: id.String(), Accepts: true})
 	}
 	return out
 }

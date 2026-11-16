@@ -20,7 +20,7 @@ import (
 	mh "github.com/multiformats/go-multihash"
 	"github.com/stretchr/testify/require"
 
-	"github.com/taubyte/tau/pkg/placement"
+	"github.com/taubyte/tau/pkg/rendezvous"
 	cmmock "github.com/taubyte/tau/services/cm/mock"
 	"github.com/taubyte/tau/services/cm/settings"
 )
@@ -290,10 +290,10 @@ func newCluster(t *testing.T, n int, catalog Catalog, opts ...option) *cluster {
 	require.NoError(t, mn.LinkAll())
 	require.NoError(t, mn.ConnectAllButSelf())
 
-	members := func() []placement.Member {
-		out := make([]placement.Member, 0, n)
+	members := func() []rendezvous.Member {
+		out := make([]rendezvous.Member, 0, n)
 		for _, id := range c.ids {
-			out = append(out, placement.Member{ID: id.String(), Accepts: true})
+			out = append(out, rendezvous.Member{ID: id.String(), Accepts: true})
 		}
 		return out
 	}
@@ -638,7 +638,7 @@ func TestANodeThatHasNotHeardTheRegionsSettingsWritesNothing(t *testing.T) {
 
 func TestAPlacementThatNamesNobodyAcknowledgesNothing(t *testing.T) {
 	at := assetsOf(t, "site_code")
-	c := newCluster(t, 1, fixedCatalog{at}, withMembers(func() []placement.Member { return nil }))
+	c := newCluster(t, 1, fixedCatalog{at}, withMembers(func() []rendezvous.Member { return nil }))
 
 	_, err := c.client(t, 0, 0).Put(t.Context(), at, "build-1", Object{}, strings.NewReader("x"))
 	require.ErrorIs(t, err, ErrUnderHeld, "a write held by nobody was acknowledged")

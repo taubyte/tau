@@ -19,14 +19,14 @@ import (
 	libp2ppeer "github.com/libp2p/go-libp2p/core/peer"
 	"github.com/stretchr/testify/require"
 
-	"github.com/taubyte/tau/pkg/placement"
+	"github.com/taubyte/tau/pkg/rendezvous"
 	"github.com/taubyte/tau/services/cm/settings"
 )
 
 // view is the placement every node of a cluster sees, changed as a test goes.
 type view struct {
 	mu      sync.Mutex
-	members []placement.Member
+	members []rendezvous.Member
 }
 
 func (v *view) set(ids ...libp2ppeer.ID) {
@@ -34,11 +34,11 @@ func (v *view) set(ids ...libp2ppeer.ID) {
 	defer v.mu.Unlock()
 	v.members = v.members[:0]
 	for _, id := range ids {
-		v.members = append(v.members, placement.Member{ID: id.String(), Accepts: true})
+		v.members = append(v.members, rendezvous.Member{ID: id.String(), Accepts: true})
 	}
 }
 
-func (v *view) get() []placement.Member {
+func (v *view) get() []rendezvous.Member {
 	v.mu.Lock()
 	defer v.mu.Unlock()
 	return slices.Clone(v.members)
@@ -49,9 +49,9 @@ func (v *view) get() []placement.Member {
 func writtenAlone(t *testing.T, c *cluster, v *view, at Address) (root cid.Cid, content string, holders []string) {
 	t.Helper()
 	v.set(c.ids[0])
-	all := make([]placement.Member, 0, len(c.ids))
+	all := make([]rendezvous.Member, 0, len(c.ids))
 	for _, id := range c.ids {
-		all = append(all, placement.Member{ID: id.String(), Accepts: true})
+		all = append(all, rendezvous.Member{ID: id.String(), Accepts: true})
 	}
 	for i := range 64 {
 		content = fmt.Sprintf("the artifact, build %d", i)
@@ -327,8 +327,8 @@ func TestUnderReplicatedRootsAreRepairedFirst(t *testing.T) {
 }
 
 func TestAPlacementIsNamedByWhoAcceptsAndHowManyCopies(t *testing.T) {
-	a := []placement.Member{{ID: "b", Accepts: true}, {ID: "a", Accepts: true}, {ID: "c"}}
-	b := []placement.Member{{ID: "a", Accepts: true}, {ID: "b", Accepts: true}}
+	a := []rendezvous.Member{{ID: "b", Accepts: true}, {ID: "a", Accepts: true}, {ID: "c"}}
+	b := []rendezvous.Member{{ID: "a", Accepts: true}, {ID: "b", Accepts: true}}
 	require.Equal(t, placementView(a, 3), placementView(b, 3), "order and a member that declines change nothing")
 	require.NotEqual(t, placementView(b, 3), placementView(b, 2))
 	require.NotEqual(t, placementView(b, 3), placementView(b[:1], 3))
@@ -369,9 +369,9 @@ func TestAShardMovedOffANodeIsKeptUntilItsNewHoldersHaveIt(t *testing.T) {
 	}
 	v := &view{}
 	c := newCluster(t, 4, fixedCatalog(cands), withMembers(v.get))
-	all := make([]placement.Member, 0, len(c.ids))
+	all := make([]rendezvous.Member, 0, len(c.ids))
 	for _, id := range c.ids {
-		all = append(all, placement.Member{ID: id.String(), Accepts: true})
+		all = append(all, rendezvous.Member{ID: id.String(), Accepts: true})
 	}
 	var at Address
 	var shard uint16

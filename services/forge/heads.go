@@ -10,7 +10,7 @@ import (
 
 	"github.com/taubyte/tau/pkg/git"
 	"github.com/taubyte/tau/pkg/git/repokey"
-	"github.com/taubyte/tau/pkg/placement"
+	"github.com/taubyte/tau/pkg/rendezvous"
 	"github.com/taubyte/tau/services/auth/orgs"
 )
 
@@ -73,7 +73,7 @@ func (d *door) round(ctx context.Context, state map[link]*watched) {
 	var todo []due
 	for _, l := range ls {
 		k := link{l.GetProject(), l.GetRepository()}
-		if l.GetProvenUnix() == 0 || read[k] || !placement.Holds(k.repository, members, 1, self) {
+		if l.GetProvenUnix() == 0 || read[k] || !rendezvous.Holds(k.repository, members, 1, self) {
 			continue
 		}
 		read[k] = true

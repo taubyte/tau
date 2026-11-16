@@ -8,8 +8,8 @@ import (
 	"connectrpc.com/connect"
 
 	"github.com/taubyte/tau/pkg/kvdb"
-	"github.com/taubyte/tau/pkg/placement"
 	storagev1 "github.com/taubyte/tau/pkg/proto/gen/tau/storage/v1"
+	"github.com/taubyte/tau/pkg/rendezvous"
 )
 
 // A SHARD PLACEMENT MOVES OFF A NODE STAYS OPEN THERE UNTIL IT IS HANDED OFF: until
@@ -31,7 +31,7 @@ const coversWait = 10 * time.Second
 
 // handedOff says enough of the holders placement names for shard have merged this
 // node's copy of it.
-func (s *server) handedOff(ctx context.Context, shard uint16, members []placement.Member, replicas, barrier int) bool {
+func (s *server) handedOff(ctx context.Context, shard uint16, members []rendezvous.Member, replicas, barrier int) bool {
 	store, open := s.shards.storeOf(shard)
 	if !open {
 		return true

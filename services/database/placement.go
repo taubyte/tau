@@ -1,7 +1,7 @@
 package database
 
 import (
-	"github.com/taubyte/tau/pkg/placement"
+	"github.com/taubyte/tau/pkg/rendezvous"
 )
 
 // Which nodes hold a database: one HRW over every member, so every node computes the
@@ -15,12 +15,12 @@ func resourceOf(at address) string {
 }
 
 // holders is every node that should hold this database.
-func holders(at address, members []placement.Member, replication int) []string {
-	return placement.Desired(resourceOf(at), members, replication)
+func holders(at address, members []rendezvous.Member, replication int) []string {
+	return rendezvous.Desired(resourceOf(at), members, replication)
 }
 
 // holds reports whether one node should hold this database: asked of what a node
 // holds (false means drop) and of what it does not (true means acquire).
-func holds(at address, members []placement.Member, replication int, id string) bool {
-	return placement.Holds(resourceOf(at), members, replication, id)
+func holds(at address, members []rendezvous.Member, replication int, id string) bool {
+	return rendezvous.Holds(resourceOf(at), members, replication, id)
 }

@@ -7,13 +7,13 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/taubyte/tau/pkg/placement"
+	"github.com/taubyte/tau/pkg/rendezvous"
 )
 
-func members(ids ...string) []placement.Member {
-	out := make([]placement.Member, 0, len(ids))
+func members(ids ...string) []rendezvous.Member {
+	out := make([]rendezvous.Member, 0, len(ids))
 	for _, id := range ids {
-		out = append(out, placement.Member{ID: id, Accepts: true})
+		out = append(out, rendezvous.Member{ID: id, Accepts: true})
 	}
 	return out
 }
@@ -73,7 +73,7 @@ func TestANodeThatDeclinesIsSkipped(t *testing.T) {
 	all := members("n1", "n2", "n3", "n4")
 	held := holders(at("shop", "QmSessions"), members("n1", "n2", "n3", "n4"), 2)
 
-	declining := make([]placement.Member, len(all))
+	declining := make([]rendezvous.Member, len(all))
 	copy(declining, all)
 	for i := range declining {
 		if declining[i].ID == held[0] {

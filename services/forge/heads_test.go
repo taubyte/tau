@@ -12,8 +12,8 @@ import (
 	"connectrpc.com/connect"
 	"github.com/stretchr/testify/require"
 
-	"github.com/taubyte/tau/pkg/placement"
 	authv1 "github.com/taubyte/tau/pkg/proto/gen/tau/auth/v1"
+	"github.com/taubyte/tau/pkg/rendezvous"
 	authmock "github.com/taubyte/tau/services/auth/mock"
 )
 
@@ -172,7 +172,7 @@ func TestEachRepositoryIsReadByOneForgeNode(t *testing.T) {
 		repo := fmt.Sprintf("github.com/acme/r%02d", i)
 		links.Link(testProject, repo)
 		links.Keep(testProject, repo, &authv1.LinkCredentials{DeployKey: testKey})
-		if placement.Holds(repo, fleet.Members(), 1, "self") {
+		if rendezvous.Holds(repo, fleet.Members(), 1, "self") {
 			mine = append(mine, repo)
 		} else {
 			theirs = append(theirs, repo)

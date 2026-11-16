@@ -1,4 +1,4 @@
-package placement
+package rendezvous
 
 import (
 	"fmt"

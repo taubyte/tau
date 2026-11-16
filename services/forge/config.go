@@ -8,8 +8,8 @@ import (
 	"time"
 
 	"github.com/taubyte/tau/pkg/git/repokey"
-	"github.com/taubyte/tau/pkg/placement"
 	authv1 "github.com/taubyte/tau/pkg/proto/gen/tau/auth/v1"
+	"github.com/taubyte/tau/pkg/rendezvous"
 	"github.com/taubyte/tau/services/forge/client/drivers"
 )
 
@@ -296,7 +296,7 @@ type Reader interface {
 // others discovery finds. Each repository is read by one of them (heads.go).
 type Fleet interface {
 	Self() string
-	Members() []placement.Member
+	Members() []rendezvous.Member
 }
 
 // Streams is a git host's own push feed, for hosts with no signed webhook

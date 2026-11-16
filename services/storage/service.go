@@ -16,9 +16,9 @@ import (
 
 	"github.com/taubyte/tau/core/service"
 	"github.com/taubyte/tau/p2p/rpc"
-	"github.com/taubyte/tau/pkg/placement"
 	"github.com/taubyte/tau/pkg/proto/codec"
 	"github.com/taubyte/tau/pkg/proto/gen/tau/storage/v1/storagev1connect"
+	"github.com/taubyte/tau/pkg/rendezvous"
 	"github.com/taubyte/tau/services/cm/settings"
 )
 
@@ -91,7 +91,7 @@ type server struct {
 	local   *Local
 	shards  *shardSet
 	catalog Catalog
-	members func() []placement.Member
+	members func() []rendezvous.Member
 	clock   *Clock
 	now     func() time.Time
 	meter   Meter
@@ -158,7 +158,7 @@ type options struct {
 	local   Datastore
 	shards  ShardOpener
 	catalog Catalog
-	members func() []placement.Member
+	members func() []rendezvous.Member
 	now     func() time.Time
 	meter   Meter
 	sweep   time.Duration
@@ -216,7 +216,7 @@ func withCatalog(c Catalog) option {
 
 // WithMembers is the storage nodes placement runs over, a function since membership
 // changes under the service. Without it this node is the whole store.
-func withMembers(members func() []placement.Member) option {
+func withMembers(members func() []rendezvous.Member) option {
 	return func(o *options) error {
 		o.members = members
 		return nil
@@ -469,9 +469,9 @@ func (s *server) reconcile(ctx context.Context) error {
 
 // placement is the storage nodes: whoever discovery finds serving storage and this
 // node (host.go), or this node alone when composed with no members, as a test is.
-func (s *server) placement() []placement.Member {
+func (s *server) placement() []rendezvous.Member {
 	if s.members == nil {
-		return []placement.Member{{ID: s.self, Accepts: true}}
+		return []rendezvous.Member{{ID: s.self, Accepts: true}}
 	}
 	return s.members()
 }

@@ -15,7 +15,7 @@ import (
 	"github.com/taubyte/tau/core/service"
 	"github.com/taubyte/tau/p2p/rpc"
 	pkgkvdb "github.com/taubyte/tau/pkg/kvdb"
-	"github.com/taubyte/tau/pkg/placement"
+	"github.com/taubyte/tau/pkg/rendezvous"
 	"github.com/taubyte/tau/services/cm/settings"
 )
 
@@ -51,10 +51,10 @@ func (s *server) Start(ctx context.Context) error {
 	// node that has found nobody else yet is a region of one; when discovery finds
 	// the others, placement changes and the repair loop moves the copies (repair.go).
 	self := p.ID().String()
-	members := func() []placement.Member {
-		out := []placement.Member{{ID: self, Accepts: true}}
+	members := func() []rendezvous.Member {
+		out := []rendezvous.Member{{ID: self, Accepts: true}}
 		for _, id := range service.Serving(h, Protocol) {
-			out = append(out, placement.Member{ID: id.String(), Accepts: true})
+			out = append(out, rendezvous.Member{ID: id.String(), Accepts: true})
 		}
 		return out
 	}

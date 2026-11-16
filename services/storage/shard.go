@@ -9,7 +9,7 @@ import (
 
 	"github.com/cespare/xxhash/v2"
 
-	"github.com/taubyte/tau/pkg/placement"
+	"github.com/taubyte/tau/pkg/rendezvous"
 )
 
 // The index is sharded by a cloud constant, not instanced per bucket: a shard is one
@@ -50,14 +50,14 @@ func occupiedShards(buckets []Address) (map[uint16]struct{}, error) {
 
 // desiredShards is which shards this node opens: HRW-desired for it AND
 // non-empty in the catalog's view. Both conditions, and neither alone.
-func desiredShards(buckets []Address, stable []placement.Member, r int, self string) (map[uint16]struct{}, error) {
+func desiredShards(buckets []Address, stable []rendezvous.Member, r int, self string) (map[uint16]struct{}, error) {
 	occupied, err := occupiedShards(buckets)
 	if err != nil {
 		return nil, err
 	}
 	out := make(map[uint16]struct{}, len(occupied))
 	for s := range occupied {
-		if placement.Holds(indexResource(s), stable, r, self) {
+		if rendezvous.Holds(indexResource(s), stable, r, self) {
 			out[s] = struct{}{}
 		}
 	}

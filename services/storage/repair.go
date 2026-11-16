@@ -13,7 +13,7 @@ import (
 	"github.com/ipfs/go-cid"
 	libp2ppeer "github.com/libp2p/go-libp2p/core/peer"
 
-	"github.com/taubyte/tau/pkg/placement"
+	"github.com/taubyte/tau/pkg/rendezvous"
 )
 
 // The repair loop. Each pass, for every root this node references, it proves that
@@ -188,7 +188,7 @@ func (s *server) due(roots []rooted, view string, now time.Time) []rooted {
 // proves nothing and is given nothing, and the next pass asks it again. A node that
 // holds no copy of a root placement does not name gives every holder its references,
 // all it has to give.
-func (s *server) repairRoot(ctx context.Context, r rooted, members []placement.Member, replicas int, handed bool) (proof, error) {
+func (s *server) repairRoot(ctx context.Context, r rooted, members []rendezvous.Member, replicas int, handed bool) (proof, error) {
 	holders, err := blockHolders(r.root.String(), members, replicas)
 	if err != nil {
 		return proof{}, err
@@ -293,7 +293,7 @@ func (s *server) takeBack(ctx context.Context, from libp2ppeer.ID, r rooted) err
 
 // placementView names a placement: the members that accept, in order, and how many
 // copies each root gets.
-func placementView(members []placement.Member, replicas int) string {
+func placementView(members []rendezvous.Member, replicas int) string {
 	ids := make([]string, 0, len(members))
 	for _, m := range members {
 		if m.Accepts {

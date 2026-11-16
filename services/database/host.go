@@ -17,8 +17,8 @@ import (
 	kvengine "github.com/taubyte/tau/pkg/database/engines/kv"
 	wasmtier "github.com/taubyte/tau/pkg/invoke/wasm"
 	pkgkvdb "github.com/taubyte/tau/pkg/kvdb"
-	"github.com/taubyte/tau/pkg/placement"
 	"github.com/taubyte/tau/pkg/raft"
+	"github.com/taubyte/tau/pkg/rendezvous"
 	"github.com/taubyte/tau/services/cm/settings"
 	"github.com/taubyte/tau/services/manifests"
 )
@@ -96,10 +96,10 @@ func (s *server) Start(ctx context.Context) error {
 		withSweep(cfg.Sweep),
 		// THE FLEET AS DISCOVERY FINDS IT, asked each sweep: the nodes serving
 		// databases, and this one.
-		withMembers(func() []placement.Member {
-			out := []placement.Member{{ID: h.Peer().ID().String(), Accepts: true}}
+		withMembers(func() []rendezvous.Member {
+			out := []rendezvous.Member{{ID: h.Peer().ID().String(), Accepts: true}}
 			for _, id := range service.Serving(h, Protocol) {
-				out = append(out, placement.Member{ID: id.String(), Accepts: true})
+				out = append(out, rendezvous.Member{ID: id.String(), Accepts: true})
 			}
 			return out
 		}),

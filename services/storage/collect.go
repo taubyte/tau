@@ -10,8 +10,8 @@ import (
 	"connectrpc.com/connect"
 	"github.com/ipfs/go-cid"
 
-	"github.com/taubyte/tau/pkg/placement"
 	storagev1 "github.com/taubyte/tau/pkg/proto/gen/tau/storage/v1"
+	"github.com/taubyte/tau/pkg/rendezvous"
 )
 
 // Collection. Each pass, for references this node holds, it asks the holders of the
@@ -112,7 +112,7 @@ func (s *server) unaskedFirst(refs []Reference) []Reference {
 // newer row, or say it expired, and none says it is kept and live; absent while every
 // holder answers and none holds its row; present, forgetting absent, once one holds
 // it.
-func (s *server) ask(ctx context.Context, r Reference, members []placement.Member, replicas, barrier int, g Gates) (Gates, error) {
+func (s *server) ask(ctx context.Context, r Reference, members []rendezvous.Member, replicas, barrier int, g Gates) (Gates, error) {
 	shard, err := shardOf(r.Address.Bucket())
 	if err != nil {
 		return g, err

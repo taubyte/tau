@@ -22,8 +22,8 @@ import (
 	"github.com/taubyte/tau/p2p/peer/peertest"
 	"github.com/taubyte/tau/p2p/rpc"
 	"github.com/taubyte/tau/pkg/git/gittest"
-	"github.com/taubyte/tau/pkg/placement"
 	authv1 "github.com/taubyte/tau/pkg/proto/gen/tau/auth/v1"
+	"github.com/taubyte/tau/pkg/rendezvous"
 	authmock "github.com/taubyte/tau/services/auth/mock"
 )
 
@@ -214,10 +214,10 @@ func TestTheForgeNodesAreThisOneAndWhoDiscoveryFinds(t *testing.T) {
 	n := lone(t, mn, nil)
 	alone := discovered{n}
 	require.Equal(t, n.ID().String(), alone.Self())
-	require.Equal(t, []placement.Member{{ID: n.ID().String(), Accepts: true}}, alone.Members(), "a node that has found no other reads every repository")
+	require.Equal(t, []rendezvous.Member{{ID: n.ID().String(), Accepts: true}}, alone.Members(), "a node that has found no other reads every repository")
 
 	others := mn.Mock(t.Context())
 	t.Cleanup(others.Close)
 	n.Served = service.NewServed(n.Host(), finds{others.ID()}, rpc.Retry{For: 50 * time.Millisecond})
-	require.Equal(t, []placement.Member{{ID: n.ID().String(), Accepts: true}, {ID: others.ID().String(), Accepts: true}}, discovered{n}.Members())
+	require.Equal(t, []rendezvous.Member{{ID: n.ID().String(), Accepts: true}, {ID: others.ID().String(), Accepts: true}}, discovered{n}.Members())
 }

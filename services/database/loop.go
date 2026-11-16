@@ -7,7 +7,7 @@ import (
 	libp2ppeer "github.com/libp2p/go-libp2p/core/peer"
 
 	"github.com/taubyte/tau/pkg/database"
-	"github.com/taubyte/tau/pkg/placement"
+	"github.com/taubyte/tau/pkg/rendezvous"
 	"github.com/taubyte/tau/services/cm/settings"
 )
 
@@ -122,7 +122,7 @@ func (s *server) reconsiderLedgers(ctx context.Context) {
 
 // reconsiderOne decides about one copy, and reports whether it is below its
 // floor as far as this node can tell.
-func (s *server) reconsiderOne(ctx context.Context, members []placement.Member, spec database.Spec, floor int, known bool) (short bool) {
+func (s *server) reconsiderOne(ctx context.Context, members []rendezvous.Member, spec database.Spec, floor int, known bool) (short bool) {
 	// THE ADDRESS ROUND-TRIPS THROUGH THE SPEC. Name is what storeName wrote,
 	// so reading it back as the id reproduces the same key and the same prefix.
 	at := address{project: spec.Project, environment: spec.Environment, id: spec.Name}
@@ -199,7 +199,7 @@ func (s *server) reconsiderOne(ctx context.Context, members []placement.Member, 
 // the floor is met as far as this node can tell. A peer saying no opens only on its
 // own placement answer. Unreachable counts as short: this number is advisory, unlike
 // release.
-func (s *server) repair(ctx context.Context, at address, members []placement.Member, floor int) (short bool) {
+func (s *server) repair(ctx context.Context, at address, members []rendezvous.Member, floor int) (short bool) {
 	held := 1 // this node
 	others := 0
 	for _, id := range holders(at, members, floor) {

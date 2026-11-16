@@ -5,7 +5,7 @@ import (
 	"context"
 	"sync"
 
-	"github.com/taubyte/tau/pkg/placement"
+	"github.com/taubyte/tau/pkg/rendezvous"
 )
 
 // Acquire is opening the database; on a converging store the rows then arrive.
@@ -66,7 +66,7 @@ func release(ctx context.Context, at address, keys uint64, sum []byte, desired [
 
 // moved reports whether this node should still hold a database, and who should. The
 // desired set excludes this node, which would otherwise converge with itself.
-func moved(at address, members []placement.Member, replication int, me string) (desired []string, keep bool) {
+func moved(at address, members []rendezvous.Member, replication int, me string) (desired []string, keep bool) {
 	if holds(at, members, replication, me) {
 		return nil, true
 	}

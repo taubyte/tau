@@ -12,7 +12,7 @@ import (
 	"time"
 )
 
-// census_test.go is the pkg/placement idiom: tests that reflect over a type or
+// census_test.go is the pkg/rendezvous idiom: tests that reflect over a type or
 // parse this package's own source and fail when somebody adds a field or a
 // dependency the design says must not exist. They are cheap, and they are the
 // enforcement — the alternative is a comment nobody re-reads.

@@ -16,8 +16,8 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/taubyte/tau/pkg/git/repokey"
-	"github.com/taubyte/tau/pkg/placement"
 	authv1 "github.com/taubyte/tau/pkg/proto/gen/tau/auth/v1"
+	"github.com/taubyte/tau/pkg/rendezvous"
 	authmock "github.com/taubyte/tau/services/auth/mock"
 )
 
@@ -183,10 +183,10 @@ type fleetOf []string
 
 func (f fleetOf) Self() string { return f[0] }
 
-func (f fleetOf) Members() []placement.Member {
-	out := make([]placement.Member, 0, len(f))
+func (f fleetOf) Members() []rendezvous.Member {
+	out := make([]rendezvous.Member, 0, len(f))
 	for _, id := range f {
-		out = append(out, placement.Member{ID: id, Accepts: true})
+		out = append(out, rendezvous.Member{ID: id, Accepts: true})
 	}
 	return out
 }

@@ -9,12 +9,12 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/taubyte/tau/pkg/database"
-	"github.com/taubyte/tau/pkg/placement"
+	"github.com/taubyte/tau/pkg/rendezvous"
 	"github.com/taubyte/tau/services/cm/settings"
 )
 
 // sweeping builds a service that holds one database and can see a fleet.
-func sweeping(t *testing.T, holds *says, at []placement.Member, floor int) *server {
+func sweeping(t *testing.T, holds *says, at []rendezvous.Member, floor int) *server {
 	t.Helper()
 
 	mn := mocknet.New()
@@ -30,7 +30,7 @@ func sweeping(t *testing.T, holds *says, at []placement.Member, floor int) *serv
 		withEngines(registry),
 		withRegister(&published{revision: 1, object: compiled()}),
 		withHoldings(holds),
-		withMembers(func() []placement.Member { return at }),
+		withMembers(func() []rendezvous.Member { return at }),
 		withIdle(time.Hour))
 	require.NoError(t, err)
 	s.region = floorOf(floor)

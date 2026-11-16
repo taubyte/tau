@@ -16,7 +16,7 @@ import (
 	"github.com/taubyte/tau/pkg/database"
 	kvengine "github.com/taubyte/tau/pkg/database/engines/kv"
 	"github.com/taubyte/tau/pkg/invoke"
-	"github.com/taubyte/tau/pkg/placement"
+	"github.com/taubyte/tau/pkg/rendezvous"
 	"github.com/taubyte/tau/services/cm/settings"
 )
 
@@ -132,8 +132,8 @@ func TestANodePlacementDidNotChooseNeverOpensTheGroup(t *testing.T) {
 	outsider, chosen := services[0], services[1]
 
 	// A fleet of exactly one node, and it is not this one.
-	outsider.members = func() []placement.Member {
-		return []placement.Member{{ID: chosen.peer, Accepts: true}}
+	outsider.members = func() []rendezvous.Member {
+		return []rendezvous.Member{{ID: chosen.peer, Accepts: true}}
 	}
 
 	kvs, err := outsider.Local().OpenKV(t.Context(), ledgerGrant())
@@ -156,8 +156,8 @@ func TestANodeThatCanNameNobodyRefusesRatherThanOpening(t *testing.T) {
 
 	// A fleet whose one member is a node that is not here and cannot be
 	// reached, which is what a membership view mid-change looks like.
-	alone.members = func() []placement.Member {
-		return []placement.Member{{ID: "12D3KooWnobodyhomeQmNotAPeerAtAll", Accepts: true}}
+	alone.members = func() []rendezvous.Member {
+		return []rendezvous.Member{{ID: "12D3KooWnobodyhomeQmNotAPeerAtAll", Accepts: true}}
 	}
 
 	kvs, err := alone.Local().OpenKV(t.Context(), ledgerGrant())
@@ -259,8 +259,8 @@ func TestANodeAnswersALedgerAsAVoterAndNotAsBytesOnDisk(t *testing.T) {
 	require.Equal(t, 1, opened, "answering as a voter did not open the group")
 
 	// And a node placement did not choose answers no without opening.
-	elsewhere.members = func() []placement.Member {
-		return []placement.Member{{ID: asked.peer, Accepts: true}}
+	elsewhere.members = func() []rendezvous.Member {
+		return []rendezvous.Member{{ID: asked.peer, Accepts: true}}
 	}
 
 	holding = elsewhere.voting(t.Context(), at, declaration)
@@ -277,8 +277,8 @@ func TestANodeWhoseGroupHasNoLeaderAsksTheOtherVoters(t *testing.T) {
 	services, engines := ledgers(t, 2)
 	asking, other := services[0], services[1]
 
-	fleet := func() []placement.Member {
-		return []placement.Member{
+	fleet := func() []rendezvous.Member {
+		return []rendezvous.Member{
 			{ID: asking.peer, Accepts: true},
 			{ID: other.peer, Accepts: true},
 		}
@@ -438,8 +438,8 @@ func TestAGroupThisNodeOpenedIsStillAnsweredWhenPlacementMovesOn(t *testing.T) {
 	require.Equal(t, 1, opened, "the node placement chose never opened the group")
 
 	// AND THEN PLACEMENT NAMES SOMEBODY ELSE.
-	leads.members = func() []placement.Member {
-		return []placement.Member{{ID: elsewhere.peer, Accepts: true}}
+	leads.members = func() []rendezvous.Member {
+		return []rendezvous.Member{{ID: elsewhere.peer, Accepts: true}}
 	}
 
 	again, err := leads.Local().OpenKV(t.Context(), ledgerGrant())
@@ -468,8 +468,8 @@ func TestTheSweepKeepsAskingTheOtherVotersAboutALedger(t *testing.T) {
 	services, engines := ledgers(t, 2)
 	opened, other := services[0], services[1]
 
-	fleet := func() []placement.Member {
-		return []placement.Member{
+	fleet := func() []rendezvous.Member {
+		return []rendezvous.Member{
 			{ID: opened.peer, Accepts: true},
 			{ID: other.peer, Accepts: true},
 		}
@@ -516,8 +516,8 @@ func TestANodeThatHasClosedItsGroupsSendsTheCallOn(t *testing.T) {
 	services, engines := ledgers(t, 2)
 	leaving, other := services[0], services[1]
 
-	fleet := func() []placement.Member {
-		return []placement.Member{
+	fleet := func() []rendezvous.Member {
+		return []rendezvous.Member{
 			{ID: leaving.peer, Accepts: true},
 			{ID: other.peer, Accepts: true},
 		}

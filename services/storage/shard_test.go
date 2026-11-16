@@ -7,13 +7,13 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/taubyte/tau/pkg/placement"
+	"github.com/taubyte/tau/pkg/rendezvous"
 )
 
-func members(n int) []placement.Member {
-	out := make([]placement.Member, n)
+func members(n int) []rendezvous.Member {
+	out := make([]rendezvous.Member, n)
 	for i := range out {
-		out[i] = placement.Member{ID: fmt.Sprintf("12D3KooW%04d", i), Accepts: true}
+		out[i] = rendezvous.Member{ID: fmt.Sprintf("12D3KooW%04d", i), Accepts: true}
 	}
 	return out
 }
@@ -111,7 +111,7 @@ func TestDesiredNeedsBothConditions(t *testing.T) {
 	for s := range desired {
 		_, isOccupied := occupied[s]
 		require.True(t, isOccupied, "shard %d is empty and must not be opened", s)
-		require.True(t, placement.Holds(indexResource(s), ms, 3, self), "shard %d is not this node's", s)
+		require.True(t, rendezvous.Holds(indexResource(s), ms, 3, self), "shard %d is not this node's", s)
 	}
 	require.Less(t, len(desired), len(occupied), "a node in a fleet of thirty must not hold every occupied shard")
 	require.Greater(t, len(desired), 0)

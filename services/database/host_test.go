@@ -14,8 +14,8 @@ import (
 	"github.com/taubyte/tau/p2p/peer"
 	"github.com/taubyte/tau/p2p/peer/peertest"
 	"github.com/taubyte/tau/p2p/rpc"
-	"github.com/taubyte/tau/pkg/placement"
 	"github.com/taubyte/tau/pkg/raft"
+	"github.com/taubyte/tau/pkg/rendezvous"
 	cmmock "github.com/taubyte/tau/services/cm/mock"
 	"github.com/taubyte/tau/services/cm/settings"
 	"github.com/taubyte/tau/services/manifests"
@@ -138,7 +138,7 @@ func TestTheDatabaseServiceRefusesWhatItCannotStartWith(t *testing.T) {
 	m.start(t, Descriptor.Name, d)
 	s := d.(*server)
 	require.Equal(t, time.Hour, s.sweep)
-	require.Equal(t, []placement.Member{{ID: m.ID().String(), Accepts: true}}, s.members(), "discovery found nobody else, so the fleet is this node")
+	require.Equal(t, []rendezvous.Member{{ID: m.ID().String(), Accepts: true}}, s.members(), "discovery found nobody else, so the fleet is this node")
 }
 
 func TestAStoreThisNodeReleasesIsDestroyedAndReopened(t *testing.T) {

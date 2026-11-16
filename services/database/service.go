@@ -32,7 +32,7 @@ import (
 	kvengine "github.com/taubyte/tau/pkg/database/engines/kv"
 	"github.com/taubyte/tau/pkg/invoke"
 	wasmtier "github.com/taubyte/tau/pkg/invoke/wasm"
-	"github.com/taubyte/tau/pkg/placement"
+	"github.com/taubyte/tau/pkg/rendezvous"
 	"github.com/taubyte/tau/pkg/specs"
 	"github.com/taubyte/tau/services/manifests"
 )
@@ -53,7 +53,7 @@ type server struct {
 
 	// members is the fleet a placement runs over. Nil on a node that cannot
 	// see one, which is a node that never moves anything.
-	members func() []placement.Member
+	members func() []rendezvous.Member
 
 	// peer is who this node is in that fleet.
 	peer string
@@ -114,7 +114,7 @@ type options struct {
 	idle     time.Duration
 	holdings Holdings
 
-	members   func() []placement.Member
+	members   func() []rendezvous.Member
 	sweep     time.Duration
 	consensus []string
 
@@ -123,7 +123,7 @@ type options struct {
 
 // withMembers is the member set a placement runs over, a function since membership
 // changes under the service.
-func withMembers(members func() []placement.Member) option {
+func withMembers(members func() []rendezvous.Member) option {
 	return func(o *options) error {
 		o.members = members
 		return nil

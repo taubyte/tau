@@ -54,7 +54,7 @@ func TestAStaticCatalogSatisfiesTheDependency(t *testing.T) {
 }
 
 func TestRaftAppearsNowhere(t *testing.T) {
-	for _, dir := range []string{".", "../../pkg/placement"} {
+	for _, dir := range []string{".", "../../pkg/rendezvous"} {
 		fset := token.NewFileSet()
 		pkgs, err := parser.ParseDir(fset, dir, nil, parser.ImportsOnly)
 		require.NoError(t, err)

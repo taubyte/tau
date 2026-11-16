@@ -1,9 +1,9 @@
-// Package placement answers "which members own this resource" by computing it
+// Package rendezvous answers "which members own this resource" by computing it
 // rather than agreeing on it.
 //
 // Rendezvous hashing (HRW): every member is scored against the resource and the top
 // `target` win, so every node with the same membership list reaches the same answer
-// with no leader or election. Storage, database and cache share it.
+// with no leader or election. Storage, database and forge share it.
 //
 // Determinism: Score is a pure function of two strings and Desired sorts with a total
 // tie-break, so nothing depends on map order or input order.
@@ -21,7 +21,7 @@
 //
 // Callers name their own resource strings: storage places a shard's index and an
 // object's bytes under unrelated strings, which lets a bucket outgrow one node.
-package placement
+package rendezvous
 
 import (
 	"cmp"
@@ -31,7 +31,7 @@ import (
 	"github.com/cespare/xxhash/v2"
 )
 
-// Member is a peer as placement sees it: an identity, and one bit that can only ever
+// Member is a peer as rendezvous sees it: an identity, and one bit that can only ever
 // remove it.
 type Member struct {
 	// ID is the member's identity — a libp2p peer id in every caller so far,
