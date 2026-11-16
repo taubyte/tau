@@ -77,6 +77,9 @@ type Settings struct {
 	// retention_ms is T: how long a removal is remembered. Zero is the database's
 	// own default.
 	RetentionMs int64 `protobuf:"varint,9,opt,name=retention_ms,json=retentionMs,proto3" json:"retention_ms,omitempty"`
+	// service_retention_ms is a service's own T, by service name, in place of
+	// retention_ms for that service's databases. Zero or absent is the region's.
+	ServiceRetentionMs map[string]int64 `protobuf:"bytes,12,rep,name=service_retention_ms,json=serviceRetentionMs,proto3" json:"service_retention_ms,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"varint,2,opt,name=value"`
 	// placement_candidates is how many nodes placement names for one resource.
 	PlacementCandidates uint32 `protobuf:"varint,5,opt,name=placement_candidates,json=placementCandidates,proto3" json:"placement_candidates,omitempty"`
 	// placement_stale_ms is how old a service's last report to placement may be
@@ -149,6 +152,13 @@ func (x *Settings) GetRetentionMs() int64 {
 		return x.RetentionMs
 	}
 	return 0
+}
+
+func (x *Settings) GetServiceRetentionMs() map[string]int64 {
+	if x != nil {
+		return x.ServiceRetentionMs
+	}
+	return nil
 }
 
 func (x *Settings) GetPlacementCandidates() uint32 {
@@ -668,17 +678,21 @@ var File_tau_cm_v1_cm_proto protoreflect.FileDescriptor
 const file_tau_cm_v1_cm_proto_rawDesc = "" +
 	"\n" +
 	"\x12tau/cm/v1/cm.proto\x12\ttau.cm.v1\x1a(tau/protocolcache/v1/protocolcache.proto\"\a\n" +
-	"\x05Empty\"\xad\x03\n" +
+	"\x05Empty\"\xd3\x04\n" +
 	"\bSettings\x12 \n" +
 	"\vreplication\x18\x01 \x01(\rR\vreplication\x12)\n" +
 	"\x10storage_replicas\x18\x02 \x01(\rR\x0fstorageReplicas\x12'\n" +
 	"\x0fstorage_barrier\x18\x03 \x01(\rR\x0estorageBarrier\x12!\n" +
-	"\fretention_ms\x18\t \x01(\x03R\vretentionMs\x121\n" +
+	"\fretention_ms\x18\t \x01(\x03R\vretentionMs\x12]\n" +
+	"\x14service_retention_ms\x18\f \x03(\v2+.tau.cm.v1.Settings.ServiceRetentionMsEntryR\x12serviceRetentionMs\x121\n" +
 	"\x14placement_candidates\x18\x05 \x01(\rR\x13placementCandidates\x12,\n" +
 	"\x12placement_stale_ms\x18\n" +
 	" \x01(\x03R\x10placementStaleMs\x12*\n" +
 	"\x11placement_gone_ms\x18\v \x01(\x03R\x0fplacementGoneMs\x12%\n" +
-	"\x0eplacement_load\x18\b \x01(\rR\rplacementLoadJ\x04\b\x04\x10\x05J\x04\b\x06\x10\aJ\x04\b\a\x10\bR\x11retention_secondsR\x17placement_stale_secondsR\x16placement_gone_seconds\".\n" +
+	"\x0eplacement_load\x18\b \x01(\rR\rplacementLoad\x1aE\n" +
+	"\x17ServiceRetentionMsEntry\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
+	"\x05value\x18\x02 \x01(\x03R\x05value:\x028\x01J\x04\b\x04\x10\x05J\x04\b\x06\x10\aJ\x04\b\a\x10\bR\x11retention_secondsR\x17placement_stale_secondsR\x16placement_gone_seconds\".\n" +
 	"\x12CertificateRequest\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04nameJ\x04\b\x02\x10\x03\"\xbe\x01\n" +
 	"\x06Issued\x12\x12\n" +
@@ -735,7 +749,7 @@ func file_tau_cm_v1_cm_proto_rawDescGZIP() []byte {
 	return file_tau_cm_v1_cm_proto_rawDescData
 }
 
-var file_tau_cm_v1_cm_proto_msgTypes = make([]protoimpl.MessageInfo, 10)
+var file_tau_cm_v1_cm_proto_msgTypes = make([]protoimpl.MessageInfo, 11)
 var file_tau_cm_v1_cm_proto_goTypes = []any{
 	(*Empty)(nil),              // 0: tau.cm.v1.Empty
 	(*Settings)(nil),           // 1: tau.cm.v1.Settings
@@ -747,34 +761,36 @@ var file_tau_cm_v1_cm_proto_goTypes = []any{
 	(*AccountThumbprint)(nil),  // 7: tau.cm.v1.AccountThumbprint
 	(*ClaimRequest)(nil),       // 8: tau.cm.v1.ClaimRequest
 	(*DomainClaim)(nil),        // 9: tau.cm.v1.DomainClaim
-	(*v1.WatchRequest)(nil),    // 10: tau.protocolcache.v1.WatchRequest
-	(*v1.ForgetRequest)(nil),   // 11: tau.protocolcache.v1.ForgetRequest
-	(*v1.WatchEvent)(nil),      // 12: tau.protocolcache.v1.WatchEvent
-	(*v1.ForgetResponse)(nil),  // 13: tau.protocolcache.v1.ForgetResponse
+	nil,                        // 10: tau.cm.v1.Settings.ServiceRetentionMsEntry
+	(*v1.WatchRequest)(nil),    // 11: tau.protocolcache.v1.WatchRequest
+	(*v1.ForgetRequest)(nil),   // 12: tau.protocolcache.v1.ForgetRequest
+	(*v1.WatchEvent)(nil),      // 13: tau.protocolcache.v1.WatchEvent
+	(*v1.ForgetResponse)(nil),  // 14: tau.protocolcache.v1.ForgetResponse
 }
 var file_tau_cm_v1_cm_proto_depIdxs = []int32{
-	4,  // 0: tau.cm.v1.Issued.key:type_name -> tau.cm.v1.SecretRef
-	2,  // 1: tau.cm.v1.CertificateService.Certificate:input_type -> tau.cm.v1.CertificateRequest
-	5,  // 2: tau.cm.v1.CertificateService.Obtain:input_type -> tau.cm.v1.ObtainRequest
-	0,  // 3: tau.cm.v1.CertificateService.Thumbprint:input_type -> tau.cm.v1.Empty
-	10, // 4: tau.cm.v1.CertificateService.Watch:input_type -> tau.protocolcache.v1.WatchRequest
-	11, // 5: tau.cm.v1.CertificateService.Forget:input_type -> tau.protocolcache.v1.ForgetRequest
-	0,  // 6: tau.cm.v1.SettingsService.Current:input_type -> tau.cm.v1.Empty
-	8,  // 7: tau.cm.v1.DomainService.Claim:input_type -> tau.cm.v1.ClaimRequest
-	8,  // 8: tau.cm.v1.DomainService.Prove:input_type -> tau.cm.v1.ClaimRequest
-	3,  // 9: tau.cm.v1.CertificateService.Certificate:output_type -> tau.cm.v1.Issued
-	6,  // 10: tau.cm.v1.CertificateService.Obtain:output_type -> tau.cm.v1.Obtained
-	7,  // 11: tau.cm.v1.CertificateService.Thumbprint:output_type -> tau.cm.v1.AccountThumbprint
-	12, // 12: tau.cm.v1.CertificateService.Watch:output_type -> tau.protocolcache.v1.WatchEvent
-	13, // 13: tau.cm.v1.CertificateService.Forget:output_type -> tau.protocolcache.v1.ForgetResponse
-	1,  // 14: tau.cm.v1.SettingsService.Current:output_type -> tau.cm.v1.Settings
-	9,  // 15: tau.cm.v1.DomainService.Claim:output_type -> tau.cm.v1.DomainClaim
-	0,  // 16: tau.cm.v1.DomainService.Prove:output_type -> tau.cm.v1.Empty
-	9,  // [9:17] is the sub-list for method output_type
-	1,  // [1:9] is the sub-list for method input_type
-	1,  // [1:1] is the sub-list for extension type_name
-	1,  // [1:1] is the sub-list for extension extendee
-	0,  // [0:1] is the sub-list for field type_name
+	10, // 0: tau.cm.v1.Settings.service_retention_ms:type_name -> tau.cm.v1.Settings.ServiceRetentionMsEntry
+	4,  // 1: tau.cm.v1.Issued.key:type_name -> tau.cm.v1.SecretRef
+	2,  // 2: tau.cm.v1.CertificateService.Certificate:input_type -> tau.cm.v1.CertificateRequest
+	5,  // 3: tau.cm.v1.CertificateService.Obtain:input_type -> tau.cm.v1.ObtainRequest
+	0,  // 4: tau.cm.v1.CertificateService.Thumbprint:input_type -> tau.cm.v1.Empty
+	11, // 5: tau.cm.v1.CertificateService.Watch:input_type -> tau.protocolcache.v1.WatchRequest
+	12, // 6: tau.cm.v1.CertificateService.Forget:input_type -> tau.protocolcache.v1.ForgetRequest
+	0,  // 7: tau.cm.v1.SettingsService.Current:input_type -> tau.cm.v1.Empty
+	8,  // 8: tau.cm.v1.DomainService.Claim:input_type -> tau.cm.v1.ClaimRequest
+	8,  // 9: tau.cm.v1.DomainService.Prove:input_type -> tau.cm.v1.ClaimRequest
+	3,  // 10: tau.cm.v1.CertificateService.Certificate:output_type -> tau.cm.v1.Issued
+	6,  // 11: tau.cm.v1.CertificateService.Obtain:output_type -> tau.cm.v1.Obtained
+	7,  // 12: tau.cm.v1.CertificateService.Thumbprint:output_type -> tau.cm.v1.AccountThumbprint
+	13, // 13: tau.cm.v1.CertificateService.Watch:output_type -> tau.protocolcache.v1.WatchEvent
+	14, // 14: tau.cm.v1.CertificateService.Forget:output_type -> tau.protocolcache.v1.ForgetResponse
+	1,  // 15: tau.cm.v1.SettingsService.Current:output_type -> tau.cm.v1.Settings
+	9,  // 16: tau.cm.v1.DomainService.Claim:output_type -> tau.cm.v1.DomainClaim
+	0,  // 17: tau.cm.v1.DomainService.Prove:output_type -> tau.cm.v1.Empty
+	10, // [10:18] is the sub-list for method output_type
+	2,  // [2:10] is the sub-list for method input_type
+	2,  // [2:2] is the sub-list for extension type_name
+	2,  // [2:2] is the sub-list for extension extendee
+	0,  // [0:2] is the sub-list for field type_name
 }
 
 func init() { file_tau_cm_v1_cm_proto_init() }
@@ -788,7 +804,7 @@ func file_tau_cm_v1_cm_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_tau_cm_v1_cm_proto_rawDesc), len(file_tau_cm_v1_cm_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   10,
+			NumMessages:   11,
 			NumExtensions: 0,
 			NumServices:   3,
 		},

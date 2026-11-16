@@ -28,7 +28,7 @@ func (s *server) Start(ctx context.Context, h service.Host) error {
 	db, err := pkgkvdb.Open(h.Peer(), Descriptor.Name,
 		pkgkvdb.WithLogger(logging.Logger("tau.manifests")),
 		pkgkvdb.WithObserver(s.watches),
-		pkgkvdb.WithRetentionFrom(region.Retention, retentionPoll))
+		pkgkvdb.WithRetentionFrom(settings.Retention{Source: region, Service: Descriptor.Name}, retentionPoll))
 	if err != nil {
 		return err
 	}

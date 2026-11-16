@@ -67,7 +67,7 @@ func (a *artifacts) Artifact(ctx context.Context, project, environment, kind, re
 	if cid, ok := a.cached(key); ok {
 		return cid, nil
 	}
-	records, err := a.node.dbs.Database(builtRecords)
+	records, err := a.node.shared(builtRecords)
 	if err != nil {
 		return "", err
 	}

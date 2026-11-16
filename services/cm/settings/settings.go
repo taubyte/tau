@@ -14,6 +14,7 @@ import (
 	libp2ppeer "github.com/libp2p/go-libp2p/core/peer"
 	"github.com/libp2p/go-libp2p/core/protocol"
 
+	"github.com/taubyte/tau/core/kvdb"
 	"github.com/taubyte/tau/core/service"
 	"github.com/taubyte/tau/p2p/rpc"
 	"github.com/taubyte/tau/pkg/proto/codec"
@@ -47,6 +48,9 @@ type Region struct {
 	// Retention is T: how long a removal is remembered. Zero is the database's own
 	// default.
 	Retention time.Duration
+	// Retentions is a service's own T, by service name, in place of Retention for
+	// that service's databases. Zero or absent is Retention.
+	Retentions map[string]time.Duration
 
 	// PlacementCandidates is how many nodes placement names for one resource.
 	PlacementCandidates int
@@ -95,10 +99,11 @@ func (h settingsHandler) Current(ctx context.Context, _ *connect.Request[cmv1.Em
 		return nil, connect.NewError(connect.CodeUnavailable, err)
 	}
 	return connect.NewResponse(&cmv1.Settings{
-		Replication:     uint32(s.Replication),
-		StorageReplicas: uint32(s.StorageReplicas),
-		StorageBarrier:  uint32(s.StorageBarrier),
-		RetentionMs:     s.Retention.Milliseconds(),
+		Replication:        uint32(s.Replication),
+		StorageReplicas:    uint32(s.StorageReplicas),
+		StorageBarrier:     uint32(s.StorageBarrier),
+		RetentionMs:        s.Retention.Milliseconds(),
+		ServiceRetentionMs: millis(s.Retentions),
 
 		PlacementCandidates: uint32(s.PlacementCandidates),
 		PlacementStaleMs:    s.PlacementStale.Milliseconds(),
@@ -131,12 +136,35 @@ func (a settingsAt) Settings(ctx context.Context) (Region, error) {
 		StorageReplicas: int(res.Msg.GetStorageReplicas()),
 		StorageBarrier:  int(res.Msg.GetStorageBarrier()),
 		Retention:       time.Duration(res.Msg.GetRetentionMs()) * time.Millisecond,
+		Retentions:      durations(res.Msg.GetServiceRetentionMs()),
 
 		PlacementCandidates: int(res.Msg.GetPlacementCandidates()),
 		PlacementStale:      time.Duration(res.Msg.GetPlacementStaleMs()) * time.Millisecond,
 		PlacementGone:       time.Duration(res.Msg.GetPlacementGoneMs()) * time.Millisecond,
 		PlacementLoad:       int(res.Msg.GetPlacementLoad()),
 	}, nil
+}
+
+func millis(by map[string]time.Duration) map[string]int64 {
+	if len(by) == 0 {
+		return nil
+	}
+	out := make(map[string]int64, len(by))
+	for k, d := range by {
+		out[k] = d.Milliseconds()
+	}
+	return out
+}
+
+func durations(by map[string]int64) map[string]time.Duration {
+	if len(by) == 0 {
+		return nil
+	}
+	out := make(map[string]time.Duration, len(by))
+	for k, ms := range by {
+		out[k] = time.Duration(ms) * time.Millisecond
+	}
+	return out
 }
 
 func (a settingsAt) Close() error {
@@ -209,10 +237,29 @@ func (c *Client) Wait(ctx context.Context) (Region, error) {
 	}
 }
 
-// Retention is T, for a database following the region's.
-func (c *Client) Retention(ctx context.Context) (time.Duration, error) {
-	s, err := c.Settings(ctx)
-	return s.Retention, err
+// Of is one service's T: its own when the region's settings name one, else the
+// region's.
+func (r Region) Of(service string) time.Duration {
+	if t := r.Retentions[service]; t != 0 {
+		return t
+	}
+	return r.Retention
+}
+
+// Retention is the T the databases of Service keep, as Source says.
+type Retention struct {
+	Source  Source
+	Service string
+}
+
+var _ kvdb.Retention = Retention{}
+
+func (r Retention) Retention(ctx context.Context) (time.Duration, error) {
+	s, err := r.Source.Settings(ctx)
+	if err != nil {
+		return 0, err
+	}
+	return s.Of(r.Service), nil
 }
 
 // Close releases the stream to cm on another node.

@@ -13,6 +13,7 @@ import (
 	"github.com/taubyte/tau/core/service"
 	pkgcache "github.com/taubyte/tau/pkg/cache"
 	pkgkvdb "github.com/taubyte/tau/pkg/kvdb"
+	"github.com/taubyte/tau/services/cm/settings"
 )
 
 var clientLog = logging.Logger("tau.cm.client")
@@ -81,14 +82,17 @@ func ChallengesOn(ctx context.Context, h service.Host) (*Challenges, error) {
 	if err != nil || !at.CM.Certificate.ACME.Enabled {
 		return nil, err
 	}
-	var also []io.Closer
+	region := settings.On(h)
+	retention := settings.Retention{Source: region, Service: Name}
+	also := []io.Closer{region}
 	var db kvdb.Instance
 	if dbs, ok := service.Get[service.Databases](h); ok {
-		db, err = dbs.Database(ChallengeDatabase)
-	} else if db, err = pkgkvdb.Open(h.Peer(), ChallengeDatabase); err == nil {
+		db, err = dbs.Database(ChallengeDatabase, retention)
+	} else if db, err = pkgkvdb.Open(h.Peer(), ChallengeDatabase, pkgkvdb.WithRetentionFrom(retention, retentionPoll)); err == nil {
 		also = append(also, closer(func() error { db.Close(); return nil }))
 	}
 	if err != nil {
+		region.Close()
 		return nil, err
 	}
 	c, err := ChallengesIn(ctx, pkgcache.Over(db), h.Now)

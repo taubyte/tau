@@ -60,7 +60,7 @@ type shared struct {
 	err error
 }
 
-func (s shared) Database(name string) (kvdb.Instance, error) {
+func (s shared) Database(name string, _ kvdb.Retention) (kvdb.Instance, error) {
 	if s.err != nil {
 		return nil, s.err
 	}

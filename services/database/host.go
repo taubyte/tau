@@ -171,7 +171,7 @@ func (r *replicas) at(name string) (kvdb.Instance, error) {
 	var db kvdb.Instance
 	db, err := pkgkvdb.Open(r.Node, name,
 		pkgkvdb.WithLogger(logger),
-		pkgkvdb.WithRetentionFrom(r.region.Retention, retentionPoll),
+		pkgkvdb.WithRetentionFrom(settings.Retention{Source: r.region, Service: Descriptor.Name}, retentionPoll),
 		pkgkvdb.WithOnClose(func() { r.forget(name, db) }))
 	if err != nil {
 		return nil, fmt.Errorf("database: opening the store for %s: %w", name, err)

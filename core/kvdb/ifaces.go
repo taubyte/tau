@@ -52,6 +52,11 @@ type Retainer interface {
 	SetRetention(t time.Duration) error
 }
 
+// Retention is where a database reads the T it keeps: zero is its own default.
+type Retention interface {
+	Retention(ctx context.Context) (time.Duration, error)
+}
+
 type Batch interface {
 	Put(key string, value []byte) error
 	Delete(key string) error

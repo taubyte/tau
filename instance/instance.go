@@ -132,8 +132,6 @@ func (n *Instance) Start(ctx context.Context) error {
 	}
 	n.advertise()
 
-	n.loops.Go(func() { n.followRetention(loopCtx) })
-
 	n.started = true
 	return nil
 }

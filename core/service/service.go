@@ -136,9 +136,10 @@ type Front interface {
 
 // Databases is the instance's replicated databases, one per name, shared by all
 // that runs on it: two opens of one name on one peer would be two replicas over one
-// store. The instance closes them.
+// store. A database keeps the T retention reads, which the service it belongs to
+// hands it on the first open. The instance closes them.
 type Databases interface {
-	Database(name string) (kvdb.Instance, error)
+	Database(name string, retention kvdb.Retention) (kvdb.Instance, error)
 }
 
 // Finder finds the nodes serving a protocol over p2p: libp2p identify for the peers

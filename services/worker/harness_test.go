@@ -275,7 +275,9 @@ func roundTrip(from, into any) error {
 // databases is the node's databases over a double.
 type databases struct{ f opensDatabases }
 
-func (d databases) Database(name string) (kvdb.Instance, error) { return d.f.New(nil, name, 0) }
+func (d databases) Database(name string, _ kvdb.Retention) (kvdb.Instance, error) {
+	return d.f.New(nil, name, 0)
+}
 func (databases) Holding(context.Context, string) (bool, error) { return false, nil }
 func (databases) Paths(context.Context, string, int) ([]string, error) {
 	return nil, nil

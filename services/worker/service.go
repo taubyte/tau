@@ -19,6 +19,7 @@ import (
 
 	logging "github.com/ipfs/go-log/v2"
 
+	"github.com/taubyte/tau/core/kvdb"
 	"github.com/taubyte/tau/core/service"
 	"github.com/taubyte/tau/p2p/rpc"
 	"github.com/taubyte/tau/pkg/bus"
@@ -29,6 +30,7 @@ import (
 	"github.com/taubyte/tau/pkg/invoke/wasm"
 	"github.com/taubyte/tau/pkg/raft"
 	"github.com/taubyte/tau/pkg/specs"
+	"github.com/taubyte/tau/services/cm/settings"
 	databaseService "github.com/taubyte/tau/services/database"
 	"github.com/taubyte/tau/services/dns/zone"
 	"github.com/taubyte/tau/services/manifests"
@@ -60,6 +62,7 @@ type Service struct {
 	container containers.Declared
 
 	dbs     service.Databases
+	region  *settings.Client
 	disk    databaseService.Disk
 	groups  raft.Groups
 	engines *database.Registry
@@ -138,6 +141,8 @@ func (n *Service) Start(ctx context.Context, h service.Host) error {
 		return ErrNoDatabases
 	}
 	n.dbs = dbs
+	n.region = settings.On(h)
+	n.closers = append(n.closers, n.region)
 	if n.disk, ok = service.Get[databaseService.Disk](h); !ok {
 		return ErrNoDatabases
 	}
@@ -201,7 +206,7 @@ func (n *Service) open() error {
 	// PLM'S RECORDS ARE HELD FROM THE START, so this node's replica follows every
 	// build as it lands rather than starting to catch up on the first request.
 	if n.lookup == nil {
-		if _, err := n.dbs.Database(builtRecords); err != nil {
+		if _, err := n.shared(builtRecords); err != nil {
 			return err
 		}
 	}
@@ -524,4 +529,9 @@ func (w *lineWriter) Write(p []byte) (int, error) {
 			w.emit(line)
 		}
 	}
+}
+
+// shared is the node's database called name, keeping the worker's T.
+func (n *Service) shared(name string) (kvdb.Instance, error) {
+	return n.dbs.Database(name, settings.Retention{Source: n.region, Service: Name})
 }

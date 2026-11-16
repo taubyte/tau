@@ -102,11 +102,6 @@ func (h *heard) Delete(key string) {
 }
 
 // retention is T as cm's own settings give it, for its database.
-func (s *server) retention(ctx context.Context) (time.Duration, error) {
-	r, err := s.Settings(ctx)
-	return r.Retention, err
-}
-
 // keep opens the certificate store beside the settings, over a database of cm's own
 // whose every commit, here or merged from another cm node, its readers' sessions
 // hear.
@@ -115,7 +110,7 @@ func (s *server) keep(ctx context.Context, h service.Host, cfg hostConfig, mux *
 	db, err := pkgkvdb.Open(h.Peer(), Name,
 		pkgkvdb.WithLogger(storeLog),
 		pkgkvdb.WithObserver(observer),
-		pkgkvdb.WithRetentionFrom(s.retention, retentionPoll))
+		pkgkvdb.WithRetentionFrom(s.retention(), retentionPoll))
 	if err != nil {
 		return err
 	}
@@ -200,9 +195,9 @@ func (s *Store) settled(ctx context.Context) error {
 // else one opened here and closed with cm.
 func (s *server) database(h service.Host, name string) (kvdb.Instance, error) {
 	if dbs, ok := service.Get[service.Databases](h); ok {
-		return dbs.Database(name)
+		return dbs.Database(name, s.retention())
 	}
-	db, err := pkgkvdb.Open(h.Peer(), name)
+	db, err := pkgkvdb.Open(h.Peer(), name, pkgkvdb.WithRetentionFrom(s.retention(), retentionPoll))
 	if err != nil {
 		return nil, err
 	}
@@ -211,6 +206,9 @@ func (s *server) database(h service.Host, name string) (kvdb.Instance, error) {
 }
 
 func (s *server) Store() *Store { return s.store }
+
+// retention is the T cm's databases keep, read from cm's own settings.
+func (s *server) retention() settings.Retention { return settings.Retention{Source: s, Service: Name} }
 
 // Settings is the region's: the defaults, until a cloud can set them.
 func (s *server) Settings(context.Context) (settings.Region, error) { return settings.Defaults(), nil }

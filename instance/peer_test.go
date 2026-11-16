@@ -1,17 +1,14 @@
 package instance
 
 import (
-	"errors"
+	"context"
+	"sync"
 	"testing"
 	"time"
-
-	"github.com/taubyte/tau/core/service"
 
 	"github.com/stretchr/testify/require"
 
 	"github.com/taubyte/tau/p2p/peer/peertest"
-	cmmock "github.com/taubyte/tau/services/cm/mock"
-	"github.com/taubyte/tau/services/cm/settings"
 )
 
 func TestADatabaseIsOpenedOncePerName(t *testing.T) {
@@ -20,9 +17,9 @@ func TestADatabaseIsOpenedOncePerName(t *testing.T) {
 	d := newDatabaseSet(mockPeer(t, mn), nil)
 	t.Cleanup(func() { d.Close() })
 
-	a, err := d.at("orders/a")
+	a, err := d.at("orders/a", nil)
 	require.NoError(t, err)
-	again, err := d.at("orders/a")
+	again, err := d.at("orders/a", nil)
 	require.NoError(t, err)
 	require.Same(t, a, again, "two opens of one name would be two replicas over one store")
 
@@ -40,7 +37,7 @@ func TestADatabaseIsOpenedOncePerName(t *testing.T) {
 
 	// A CLOSED ONE IS FORGOTTEN, so the next ask opens it again.
 	a.Close()
-	reopened, err := d.at("orders/a")
+	reopened, err := d.at("orders/a", nil)
 	require.NoError(t, err)
 	require.NotSame(t, a, reopened)
 	v, err := reopened.Get(ctx, "/k")
@@ -50,51 +47,37 @@ func TestADatabaseIsOpenedOncePerName(t *testing.T) {
 	// CLOSING THE OLD ONE AGAIN LEAVES THE NEW ONE: it is no longer what the name
 	// holds.
 	a.Close()
-	still, err := d.at("orders/a")
+	still, err := d.at("orders/a", nil)
 	require.NoError(t, err)
 	require.Same(t, reopened, still)
 }
 
-func TestTheDatabasesMoveToTheRegionsT(t *testing.T) {
+// askedT is a T a test's database reads, telling the test it was asked.
+type askedT struct {
+	asked chan struct{}
+	once  sync.Once
+}
+
+func (a *askedT) Retention(context.Context) (time.Duration, error) {
+	a.once.Do(func() { close(a.asked) })
+	return 72 * time.Hour, nil
+}
+
+func TestASharedDatabaseFollowsTheTItsServiceHandsIt(t *testing.T) {
 	mn := peertest.Net(t)
 	d := newDatabaseSet(mockPeer(t, mn), nil)
 	t.Cleanup(func() { d.Close() })
-	_, err := d.at("moves")
+	region := &askedT{asked: make(chan struct{})}
+	db, err := d.Database("follows", region)
 	require.NoError(t, err)
-
-	require.Error(t, d.setRetention(time.Minute), "a T under ten margins")
-	require.Zero(t, d.retention, "a refused T changes nothing")
-
-	require.NoError(t, d.setRetention(72*time.Hour))
-	require.Equal(t, 72*time.Hour, d.retention)
-	_, err = d.at("later")
+	select {
+	case <-region.asked:
+	case <-time.After(5 * time.Second):
+		t.Fatal("the database never read its T")
+	}
+	again, err := d.Database("follows", nil)
 	require.NoError(t, err)
-
-	require.NoError(t, d.setRetention(0), "back to the default")
-	require.Zero(t, d.retention)
-}
-
-func TestTheRegionsTIsReadFromCm(t *testing.T) {
-	mn := peertest.Net(t)
-	ctx := t.Context()
-	n, _, _ := makeNode(t, mn, Config{Services: []string{service.Manifests}})
-	require.NoError(t, n.Start(ctx))
-
-	set := settings.Defaults()
-	set.Retention = 72 * time.Hour
-	cm := cmmock.New(set)
-	n.applyRetention(ctx, cm)
-	require.Equal(t, 72*time.Hour, n.dbs.retention)
-
-	// A cm that cannot be reached changes nothing.
-	cm.Fail(errors.New("no cm in reach"))
-	n.applyRetention(ctx, cm)
-	require.Equal(t, 72*time.Hour, n.dbs.retention)
-
-	cm.Fail(nil)
-	cm.Set(settings.Defaults())
-	n.applyRetention(ctx, cm)
-	require.Zero(t, n.dbs.retention, "back to the default")
+	require.Same(t, db, again, "one database per name, whatever a later open hands it")
 }
 
 func TestAGroupIsTimedByTheNodesRaftKeys(t *testing.T) {

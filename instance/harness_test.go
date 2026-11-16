@@ -219,7 +219,9 @@ func withKVDB(f opensDatabases) Option {
 // factoryOpener is a test's database double as what the instance opens through.
 type factoryOpener struct{ f opensDatabases }
 
-func (o factoryOpener) Open(name string) (kvdb.Instance, error) { return o.f.New(nil, name, 0) }
+func (o factoryOpener) Open(name string, _ kvdb.Retention) (kvdb.Instance, error) {
+	return o.f.New(nil, name, 0)
+}
 
 // overDouble is an instance built of nothing but p and databases opened from f.
 func overDouble(t *testing.T, mn *peer.Mocknet, f opensDatabases) *Instance {

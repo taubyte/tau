@@ -80,7 +80,7 @@ func (h hosting) Running() []service.Running { return h.running }
 // databases is an instance's shared databases, or one that cannot open any.
 type databases struct{ err error }
 
-func (d databases) Database(name string) (kvdb.Instance, error) {
+func (d databases) Database(name string, _ kvdb.Retention) (kvdb.Instance, error) {
 	if d.err != nil {
 		return nil, d.err
 	}

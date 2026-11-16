@@ -77,7 +77,7 @@ func (s *server) Start(ctx context.Context, h service.Host) error {
 		withRecords(func(name string) (kvdb.Instance, error) {
 			return pkgkvdb.Open(h.Peer(), Descriptor.Name+"/"+name,
 				pkgkvdb.WithLogger(logger),
-				pkgkvdb.WithRetentionFrom(region.Retention, retentionPoll))
+				pkgkvdb.WithRetentionFrom(settings.Retention{Source: region, Service: Descriptor.Name}, retentionPoll))
 		}),
 		withClock(h.Now),
 		withSweep(cfg.Sweep),

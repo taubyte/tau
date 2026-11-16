@@ -21,7 +21,7 @@ type cacheStores struct{ node *Service }
 var _ cache.Stores = cacheStores{}
 
 func (s cacheStores) Store() (pkgcache.Store, error) {
-	db, err := s.node.dbs.Database(cacheDatabase)
+	db, err := s.node.shared(cacheDatabase)
 	if err != nil {
 		return nil, fmt.Errorf("worker: opening the cache database: %w", err)
 	}

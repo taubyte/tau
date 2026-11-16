@@ -88,7 +88,7 @@ func (srv *server) Start(ctx context.Context, h service.Host) error {
 	db, err := pkgkvdb.Open(h.Peer(), Descriptor.Name,
 		pkgkvdb.WithLogger(logging.Logger("tau.vault.db")),
 		pkgkvdb.WithObserver(srv.watches),
-		pkgkvdb.WithRetentionFrom(srv.region.Retention, retentionPoll))
+		pkgkvdb.WithRetentionFrom(settings.Retention{Source: srv.region, Service: Descriptor.Name}, retentionPoll))
 	if err != nil {
 		srv.Close()
 		return fmt.Errorf("vault: opening its database: %w", err)

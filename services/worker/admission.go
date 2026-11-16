@@ -44,7 +44,7 @@ type admissionStores struct{ node *Service }
 var _ admit.Stores = admissionStores{}
 
 func (s admissionStores) Store() (admit.Rows, error) {
-	db, err := s.node.dbs.Database(admissionDatabase)
+	db, err := s.node.shared(admissionDatabase)
 	if err != nil {
 		return nil, fmt.Errorf("worker: opening the instances database: %w", err)
 	}

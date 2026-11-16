@@ -98,7 +98,7 @@ type databaseStores struct{ node *Service }
 var _ databaseService.Stores = databaseStores{}
 
 func (s databaseStores) Store(name string) (database.Store, error) {
-	db, err := s.node.dbs.Database(name)
+	db, err := s.node.shared(name)
 	if err != nil {
 		return nil, fmt.Errorf("worker: opening the store for %s: %w", name, err)
 	}
@@ -117,7 +117,7 @@ func (s databaseStores) Store(name string) (database.Store, error) {
 // there was one. Destroying closes it and drops it from the factory, so a later
 // open builds a new one from whatever the fleet still holds.
 func (s databaseStores) Release(ctx context.Context, name string) error {
-	db, err := s.node.dbs.Database(name)
+	db, err := s.node.shared(name)
 	if err != nil {
 		return err
 	}

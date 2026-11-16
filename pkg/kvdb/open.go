@@ -25,12 +25,10 @@ type openOptions struct {
 	logger      logging.StandardLogger
 	rebroadcast time.Duration
 	retention   time.Duration
-	// fallback is a T this database writes under only if it can hold it.
-	fallback bool
-	onClose  func()
+	onClose     func()
 
-	// follow reads the region's T, every poll.
-	follow func(context.Context) (time.Duration, error)
+	// follow is where the region's T is read, every poll.
+	follow kvdb.Retention
 	poll   time.Duration
 
 	observer Observer
@@ -63,22 +61,15 @@ func WithRebroadcast(d time.Duration) OpenOption {
 // WithRetention is the T this database writes under; 0 is the default. One it
 // cannot hold is refused.
 func WithRetention(t time.Duration) OpenOption {
-	return func(o *openOptions) { o.retention, o.fallback = t, false }
+	return func(o *openOptions) { o.retention = t }
 }
 
-// WithRegionRetention is the region's T, written under when this database can hold it
-// and the default otherwise: every node opening it computes the same margin, so
-// every node falls back alike.
-func WithRegionRetention(t time.Duration) OpenOption {
-	return func(o *openOptions) { o.retention, o.fallback = t, true }
-}
-
-// WithRetentionFrom has the database follow the region's T, read with read every
-// poll: 0 is the default, a T it cannot hold leaves it where it was, and a read that
-// fails keeps the last. Every database of one region reads one answer, so every
-// node moves the same way.
-func WithRetentionFrom(read func(context.Context) (time.Duration, error), poll time.Duration) OpenOption {
-	return func(o *openOptions) { o.follow, o.poll = read, poll }
+// WithRetentionFrom has the database follow the T r reads every poll: 0 is the
+// default, a T it cannot hold leaves it where it was, and a read that fails keeps the
+// last. Every node opening one database reads one answer, so every node moves the
+// same way.
+func WithRetentionFrom(r kvdb.Retention, poll time.Duration) OpenOption {
+	return func(o *openOptions) { o.follow, o.poll = r, poll }
 }
 
 // WithOnClose runs once the database is closed, for whoever keeps the set of a peer's
@@ -120,15 +111,11 @@ func open(p peer.Node, path string, options ...OpenOption) (*kvDatabase, error) 
 	opts.RebroadcastInterval = o.rebroadcast
 	opts.DeliveryBound = max(opts.DeliveryBound, opts.DAGSyncerTimeout+opts.RebroadcastInterval)
 	if o.retention != 0 {
-		switch err := opts.checkRetention(o.retention); {
-		case err == nil:
-			opts.Retention = o.retention
-		case o.fallback:
-			o.logger.Errorf("the region's retention cannot hold %s: %s; keeping %s", path, err, opts.Retention)
-		default:
+		if err := opts.checkRetention(o.retention); err != nil {
 			d.closeCtxC()
 			return nil, err
 		}
+		opts.Retention = o.retention
 	}
 	// The key and the value's size, never the value: every workload write arrives
 	// here, so logging v would put guest data in the node's log the moment an
@@ -158,11 +145,11 @@ func open(p peer.Node, path string, options ...OpenOption) (*kvDatabase, error) 
 }
 
 // follow moves this database to the T read, until it closes.
-func (d *kvDatabase) follow(read func(context.Context) (time.Duration, error), poll time.Duration, logger logging.StandardLogger) {
+func (d *kvDatabase) follow(r kvdb.Retention, poll time.Duration, logger logging.StandardLogger) {
 	ticker := time.NewTicker(poll)
 	defer ticker.Stop()
 	for {
-		if err := d.retainAsRead(read); err != nil && d.closeCtx.Err() == nil {
+		if err := d.retainAsRead(r); err != nil && d.closeCtx.Err() == nil {
 			logger.Errorf("%s: the region's retention: %s", d.path, err)
 		}
 		select {
@@ -173,8 +160,8 @@ func (d *kvDatabase) follow(read func(context.Context) (time.Duration, error), p
 	}
 }
 
-func (d *kvDatabase) retainAsRead(read func(context.Context) (time.Duration, error)) error {
-	t, err := read(d.closeCtx)
+func (d *kvDatabase) retainAsRead(r kvdb.Retention) error {
+	t, err := r.Retention(d.closeCtx)
 	if err != nil {
 		return err
 	}

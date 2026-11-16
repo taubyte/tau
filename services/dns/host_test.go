@@ -90,7 +90,7 @@ type databases struct {
 	err error
 }
 
-func (d databases) Database(name string) (kvdb.Instance, error) {
+func (d databases) Database(name string, _ kvdb.Retention) (kvdb.Instance, error) {
 	if d.err != nil {
 		return nil, d.err
 	}

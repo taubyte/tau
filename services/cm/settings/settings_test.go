@@ -106,6 +106,7 @@ func TestTheSettingsCrossTheWireToTheMillisecond(t *testing.T) {
 	ctx := t.Context()
 	set := settings.Defaults()
 	set.Retention = 72*time.Hour + 250*time.Millisecond
+	set.Retentions = map[string]time.Duration{"manifests": 96*time.Hour + 5*time.Millisecond}
 	set.PlacementStale, set.PlacementGone = 300*time.Millisecond, 600*time.Millisecond
 	cm := cmmock.New(set)
 	far := newNode(t, mn, cm)
@@ -117,9 +118,12 @@ func TestTheSettingsCrossTheWireToTheMillisecond(t *testing.T) {
 
 	c := settings.On(near)
 	t.Cleanup(func() { c.Close() })
-	got, err := c.Retention(ctx)
+	got, err := settings.Retention{Source: c, Service: "vault"}.Retention(ctx)
 	require.NoError(t, err)
-	require.Equal(t, set.Retention, got)
+	require.Equal(t, set.Retention, got, "a service the region names no T for keeps the region's")
+	got, err = settings.Retention{Source: c, Service: "manifests"}.Retention(ctx)
+	require.NoError(t, err)
+	require.Equal(t, 96*time.Hour+5*time.Millisecond, got, "a service keeps its own T")
 	region, err := c.Settings(ctx)
 	require.NoError(t, err)
 	require.Equal(t, set, region)
@@ -132,7 +136,9 @@ func TestNoCmInReachIsAnErrorAndNeverTheDefaults(t *testing.T) {
 	c := settings.On(near)
 	t.Cleanup(func() { c.Close() })
 
-	_, err := c.Settings(t.Context())
+	_, err := settings.Retention{Source: c, Service: "vault"}.Retention(t.Context())
+	require.Error(t, err, "a T nobody answered is not the default")
+	_, err = c.Settings(t.Context())
 	require.Error(t, err, "a reader that never heard cm computed with numbers it guessed")
 }
 

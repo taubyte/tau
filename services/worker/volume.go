@@ -51,7 +51,7 @@ type volumeStores struct{ node *Service }
 var _ volume.Stores = volumeStores{}
 
 func (s volumeStores) Store() (volume.Rows, error) {
-	db, err := s.node.dbs.Database(volumeDatabase)
+	db, err := s.node.shared(volumeDatabase)
 	if err != nil {
 		return nil, fmt.Errorf("worker: opening the volumes database: %w", err)
 	}
