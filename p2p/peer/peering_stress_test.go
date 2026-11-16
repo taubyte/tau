@@ -73,14 +73,14 @@ func TestPeeringStressRapidConnectDisconnect(t *testing.T) {
 			// Add peer
 			p1.Peering().AddPeer(peercore.AddrInfo{
 				ID:    p2.ID(),
-				Addrs: p2.Peer().Addrs(),
+				Addrs: p2.Host().Addrs(),
 			})
 
 			// Wait for connection attempt (connections may take time)
 			time.Sleep(time.Duration(100+rand.Intn(100)) * time.Millisecond)
 
 			// Check if connected
-			if p1.Peer().Network().Connectedness(p2.ID()).String() == "Connected" {
+			if p1.Host().Network().Connectedness(p2.ID()).String() == "Connected" {
 				atomic.AddInt64(&successCount, 1)
 			}
 
@@ -98,20 +98,20 @@ func TestPeeringStressRapidConnectDisconnect(t *testing.T) {
 	// Final connection attempt
 	p1.Peering().AddPeer(peercore.AddrInfo{
 		ID:    p2.ID(),
-		Addrs: p2.Peer().Addrs(),
+		Addrs: p2.Host().Addrs(),
 	})
 
 	// Wait for final connection
 	timeout := 10 * time.Second
 	start := time.Now()
 	for time.Since(start) < timeout {
-		if p1.Peer().Network().Connectedness(p2.ID()).String() == "Connected" {
+		if p1.Host().Network().Connectedness(p2.ID()).String() == "Connected" {
 			break
 		}
 		time.Sleep(100 * time.Millisecond)
 	}
 
-	finalConnected := p1.Peer().Network().Connectedness(p2.ID()).String() == "Connected"
+	finalConnected := p1.Host().Network().Connectedness(p2.ID()).String() == "Connected"
 
 	successRate := float64(successCount) / float64(iterations) * 100
 	t.Logf("Success rate during rapid cycles: %.2f%% (%d/%d)", successRate, successCount, iterations)
@@ -172,7 +172,7 @@ func TestPeeringStressManyPeers(t *testing.T) {
 				defer wg.Done()
 				peers[from].Peering().AddPeer(peercore.AddrInfo{
 					ID:    peers[to].ID(),
-					Addrs: peers[to].Peer().Addrs(),
+					Addrs: peers[to].Host().Addrs(),
 				})
 			}(i, j)
 		}
@@ -189,7 +189,7 @@ func TestPeeringStressManyPeers(t *testing.T) {
 				if i == j {
 					continue
 				}
-				if peers[i].Peer().Network().Connectedness(peers[j].ID()).String() == "Connected" {
+				if peers[i].Host().Network().Connectedness(peers[j].ID()).String() == "Connected" {
 					count++
 				}
 			}
@@ -260,7 +260,7 @@ func TestPeeringStressConnectionManager(t *testing.T) {
 				defer wg.Done()
 				peers[from].Peering().AddPeer(peercore.AddrInfo{
 					ID:    peers[to].ID(),
-					Addrs: peers[to].Peer().Addrs(),
+					Addrs: peers[to].Host().Addrs(),
 				})
 			}(i, target)
 		}
@@ -278,7 +278,7 @@ func TestPeeringStressConnectionManager(t *testing.T) {
 				if target == i {
 					target = (target + 1) % numPeers
 				}
-				if peers[i].Peer().Network().Connectedness(peers[target].ID()).String() == "Connected" {
+				if peers[i].Host().Network().Connectedness(peers[target].ID()).String() == "Connected" {
 					count++
 				}
 			}
@@ -359,7 +359,7 @@ func TestPeeringStressSimultaneousAddRemove(t *testing.T) {
 			defer wg.Done()
 			p1.Peering().AddPeer(peercore.AddrInfo{
 				ID:    p2.ID(),
-				Addrs: p2.Peer().Addrs(),
+				Addrs: p2.Host().Addrs(),
 			})
 			time.Sleep(time.Duration(rand.Intn(20)) * time.Millisecond)
 			p1.Peering().RemovePeer(p2.ID())
@@ -368,7 +368,7 @@ func TestPeeringStressSimultaneousAddRemove(t *testing.T) {
 			defer wg.Done()
 			p2.Peering().AddPeer(peercore.AddrInfo{
 				ID:    p1.ID(),
-				Addrs: p1.Peer().Addrs(),
+				Addrs: p1.Host().Addrs(),
 			})
 			time.Sleep(time.Duration(rand.Intn(20)) * time.Millisecond)
 			p2.Peering().RemovePeer(p1.ID())
@@ -381,19 +381,19 @@ func TestPeeringStressSimultaneousAddRemove(t *testing.T) {
 	// Final state: both should be able to connect
 	p1.Peering().AddPeer(peercore.AddrInfo{
 		ID:    p2.ID(),
-		Addrs: p2.Peer().Addrs(),
+		Addrs: p2.Host().Addrs(),
 	})
 	p2.Peering().AddPeer(peercore.AddrInfo{
 		ID:    p1.ID(),
-		Addrs: p1.Peer().Addrs(),
+		Addrs: p1.Host().Addrs(),
 	})
 
 	timeout := 10 * time.Second
 	start := time.Now()
 	bothConnected := false
 	for time.Since(start) < timeout {
-		p1Conn := p1.Peer().Network().Connectedness(p2.ID()).String() == "Connected"
-		p2Conn := p2.Peer().Network().Connectedness(p1.ID()).String() == "Connected"
+		p1Conn := p1.Host().Network().Connectedness(p2.ID()).String() == "Connected"
+		p2Conn := p2.Host().Network().Connectedness(p1.ID()).String() == "Connected"
 		if p1Conn && p2Conn {
 			bothConnected = true
 			break
@@ -453,18 +453,18 @@ func TestPeeringStressBackoffRecovery(t *testing.T) {
 	// Add peer (should connect immediately now)
 	p1.Peering().AddPeer(peercore.AddrInfo{
 		ID:    p2.ID(),
-		Addrs: p2.Peer().Addrs(),
+		Addrs: p2.Host().Addrs(),
 	})
 
 	// Wait for the initial connection.
 	initialTimeout := 4 * time.Second
 	initialStart := time.Now()
-	for time.Since(initialStart) < initialTimeout && p1.Peer().Network().Connectedness(p2.ID()).String() != "Connected" {
+	for time.Since(initialStart) < initialTimeout && p1.Host().Network().Connectedness(p2.ID()).String() != "Connected" {
 		time.Sleep(100 * time.Millisecond)
 	}
 
 	// Verify connected
-	if p1.Peer().Network().Connectedness(p2.ID()).String() != "Connected" {
+	if p1.Host().Network().Connectedness(p2.ID()).String() != "Connected" {
 		t.Fatalf("Initial connection not established")
 	}
 
@@ -474,7 +474,7 @@ func TestPeeringStressBackoffRecovery(t *testing.T) {
 		time.Sleep(500 * time.Millisecond)
 		p1.Peering().AddPeer(peercore.AddrInfo{
 			ID:    p2.ID(),
-			Addrs: p2.Peer().Addrs(),
+			Addrs: p2.Host().Addrs(),
 		})
 		time.Sleep(1 * time.Second)
 	}
@@ -484,7 +484,7 @@ func TestPeeringStressBackoffRecovery(t *testing.T) {
 	start := time.Now()
 	connected := false
 	for time.Since(start) < timeout {
-		if p1.Peer().Network().Connectedness(p2.ID()).String() == "Connected" {
+		if p1.Host().Network().Connectedness(p2.ID()).String() == "Connected" {
 			connected = true
 			break
 		}
@@ -551,7 +551,7 @@ func TestPeeringStressConnectDisconnectReconnect(t *testing.T) {
 		// Step 1: Connect
 		p1.Peering().AddPeer(peercore.AddrInfo{
 			ID:    p2.ID(),
-			Addrs: p2.Peer().Addrs(),
+			Addrs: p2.Host().Addrs(),
 		})
 
 		// Wait for connection with timeout
@@ -559,7 +559,7 @@ func TestPeeringStressConnectDisconnectReconnect(t *testing.T) {
 		connectTimeout := 10 * time.Second
 		connectStart := time.Now()
 		for time.Since(connectStart) < connectTimeout {
-			if p1.Peer().Network().Connectedness(p2.ID()).String() == "Connected" {
+			if p1.Host().Network().Connectedness(p2.ID()).String() == "Connected" {
 				connected = true
 				break
 			}
@@ -576,7 +576,7 @@ func TestPeeringStressConnectDisconnectReconnect(t *testing.T) {
 		}
 
 		// Step 2: Verify connected state
-		if p1.Peer().Network().Connectedness(p2.ID()).String() != "Connected" {
+		if p1.Host().Network().Connectedness(p2.ID()).String() != "Connected" {
 			t.Logf("Cycle %d: Connection lost immediately after establishment", cycle)
 			failedCycles++
 			p1.Peering().RemovePeer(p2.ID())
@@ -592,7 +592,7 @@ func TestPeeringStressConnectDisconnectReconnect(t *testing.T) {
 		disconnectTimeout := 5 * time.Second
 		disconnectStart := time.Now()
 		for time.Since(disconnectStart) < disconnectTimeout {
-			connState := p1.Peer().Network().Connectedness(p2.ID()).String()
+			connState := p1.Host().Network().Connectedness(p2.ID()).String()
 			if connState != "Connected" {
 				disconnected = true
 				break
@@ -609,7 +609,7 @@ func TestPeeringStressConnectDisconnectReconnect(t *testing.T) {
 		// Step 4: Reconnect
 		p1.Peering().AddPeer(peercore.AddrInfo{
 			ID:    p2.ID(),
-			Addrs: p2.Peer().Addrs(),
+			Addrs: p2.Host().Addrs(),
 		})
 
 		// Wait for reconnection
@@ -617,7 +617,7 @@ func TestPeeringStressConnectDisconnectReconnect(t *testing.T) {
 		reconnectTimeout := 10 * time.Second
 		reconnectStart := time.Now()
 		for time.Since(reconnectStart) < reconnectTimeout {
-			if p1.Peer().Network().Connectedness(p2.ID()).String() == "Connected" {
+			if p1.Host().Network().Connectedness(p2.ID()).String() == "Connected" {
 				reconnected = true
 				break
 			}
@@ -648,14 +648,14 @@ func TestPeeringStressConnectDisconnectReconnect(t *testing.T) {
 	// Final verification: should be able to connect one more time
 	p1.Peering().AddPeer(peercore.AddrInfo{
 		ID:    p2.ID(),
-		Addrs: p2.Peer().Addrs(),
+		Addrs: p2.Host().Addrs(),
 	})
 
 	finalTimeout := 10 * time.Second
 	finalStart := time.Now()
 	finalConnected := false
 	for time.Since(finalStart) < finalTimeout {
-		if p1.Peer().Network().Connectedness(p2.ID()).String() == "Connected" {
+		if p1.Host().Network().Connectedness(p2.ID()).String() == "Connected" {
 			finalConnected = true
 			break
 		}
@@ -714,19 +714,19 @@ func TestPeeringStressBidirectionalReconnect(t *testing.T) {
 	// Both peers add each other
 	p1.Peering().AddPeer(peercore.AddrInfo{
 		ID:    p2.ID(),
-		Addrs: p2.Peer().Addrs(),
+		Addrs: p2.Host().Addrs(),
 	})
 	p2.Peering().AddPeer(peercore.AddrInfo{
 		ID:    p1.ID(),
-		Addrs: p1.Peer().Addrs(),
+		Addrs: p1.Host().Addrs(),
 	})
 
 	// Wait for initial connection
 	timeout := 10 * time.Second
 	start := time.Now()
 	for time.Since(start) < timeout {
-		p1Conn := p1.Peer().Network().Connectedness(p2.ID()).String() == "Connected"
-		p2Conn := p2.Peer().Network().Connectedness(p1.ID()).String() == "Connected"
+		p1Conn := p1.Host().Network().Connectedness(p2.ID()).String() == "Connected"
+		p2Conn := p2.Host().Network().Connectedness(p1.ID()).String() == "Connected"
 		if p1Conn && p2Conn {
 			break
 		}
@@ -748,8 +748,8 @@ func TestPeeringStressBidirectionalReconnect(t *testing.T) {
 		disconnectTimeout := 2 * time.Second
 		disconnectStart := time.Now()
 		for time.Since(disconnectStart) < disconnectTimeout {
-			p1Conn := p1.Peer().Network().Connectedness(p2.ID()).String() == "Connected"
-			p2Conn := p2.Peer().Network().Connectedness(p1.ID()).String() == "Connected"
+			p1Conn := p1.Host().Network().Connectedness(p2.ID()).String() == "Connected"
+			p2Conn := p2.Host().Network().Connectedness(p1.ID()).String() == "Connected"
 			if !p1Conn && !p2Conn {
 				break
 			}
@@ -759,11 +759,11 @@ func TestPeeringStressBidirectionalReconnect(t *testing.T) {
 		// Reconnect from both sides simultaneously
 		p1.Peering().AddPeer(peercore.AddrInfo{
 			ID:    p2.ID(),
-			Addrs: p2.Peer().Addrs(),
+			Addrs: p2.Host().Addrs(),
 		})
 		p2.Peering().AddPeer(peercore.AddrInfo{
 			ID:    p1.ID(),
-			Addrs: p1.Peer().Addrs(),
+			Addrs: p1.Host().Addrs(),
 		})
 
 		// Wait for reconnection
@@ -771,8 +771,8 @@ func TestPeeringStressBidirectionalReconnect(t *testing.T) {
 		reconnectStart := time.Now()
 		bothReconnected := false
 		for time.Since(reconnectStart) < reconnectTimeout {
-			p1Conn := p1.Peer().Network().Connectedness(p2.ID()).String() == "Connected"
-			p2Conn := p2.Peer().Network().Connectedness(p1.ID()).String() == "Connected"
+			p1Conn := p1.Host().Network().Connectedness(p2.ID()).String() == "Connected"
+			p2Conn := p2.Host().Network().Connectedness(p1.ID()).String() == "Connected"
 			if p1Conn && p2Conn {
 				bothReconnected = true
 				successfulCycles++

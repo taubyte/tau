@@ -63,19 +63,19 @@ func TestPubSubStressConnectionChurn(t *testing.T) {
 	time.Sleep(2 * time.Second)
 	p1.Peering().AddPeer(peercore.AddrInfo{
 		ID:    p2.ID(),
-		Addrs: p2.Peer().Addrs(),
+		Addrs: p2.Host().Addrs(),
 	})
 	p2.Peering().AddPeer(peercore.AddrInfo{
 		ID:    p1.ID(),
-		Addrs: p1.Peer().Addrs(),
+		Addrs: p1.Host().Addrs(),
 	})
 
 	// Wait for connection
 	timeout := 10 * time.Second
 	start := time.Now()
 	for time.Since(start) < timeout {
-		if p1.Peer().Network().Connectedness(p2.ID()).String() == "Connected" &&
-			p2.Peer().Network().Connectedness(p1.ID()).String() == "Connected" {
+		if p1.Host().Network().Connectedness(p2.ID()).String() == "Connected" &&
+			p2.Host().Network().Connectedness(p1.ID()).String() == "Connected" {
 			break
 		}
 		time.Sleep(100 * time.Millisecond)
@@ -133,7 +133,7 @@ func TestPubSubStressConnectionChurn(t *testing.T) {
 			time.Sleep(200 * time.Millisecond)
 			p1.Peering().AddPeer(peercore.AddrInfo{
 				ID:    p2.ID(),
-				Addrs: p2.Peer().Addrs(),
+				Addrs: p2.Host().Addrs(),
 			})
 		}
 	}()
@@ -208,19 +208,19 @@ func TestPubSubStressManyTopics(t *testing.T) {
 	time.Sleep(2 * time.Second)
 	p1.Peering().AddPeer(peercore.AddrInfo{
 		ID:    p2.ID(),
-		Addrs: p2.Peer().Addrs(),
+		Addrs: p2.Host().Addrs(),
 	})
 	p2.Peering().AddPeer(peercore.AddrInfo{
 		ID:    p1.ID(),
-		Addrs: p1.Peer().Addrs(),
+		Addrs: p1.Host().Addrs(),
 	})
 
 	// Wait for the connection to establish before hammering with topics.
 	connTimeout := 6 * time.Second
 	connStart := time.Now()
 	for time.Since(connStart) < connTimeout {
-		p1Conn := p1.Peer().Network().Connectedness(p2.ID()).String() == "Connected"
-		p2Conn := p2.Peer().Network().Connectedness(p1.ID()).String() == "Connected"
+		p1Conn := p1.Host().Network().Connectedness(p2.ID()).String() == "Connected"
+		p2Conn := p2.Host().Network().Connectedness(p1.ID()).String() == "Connected"
 		if p1Conn && p2Conn {
 			break
 		}
