@@ -1,0 +1,132 @@
+package vaulttest_test
+
+import (
+	"errors"
+	"testing"
+	"time"
+
+	"connectrpc.com/connect"
+	"github.com/stretchr/testify/require"
+
+	"github.com/taubyte/tau/core/service"
+	"github.com/taubyte/tau/core/service/servicetest"
+	"github.com/taubyte/tau/p2p/peer/peertest"
+	"github.com/taubyte/tau/pkg/invoke"
+	invokesecret "github.com/taubyte/tau/pkg/invoke/secret"
+	keyringv1 "github.com/taubyte/tau/pkg/proto/gen/tau/keyring/v1"
+	"github.com/taubyte/tau/pkg/secrets"
+	"github.com/taubyte/tau/pkg/specs"
+	cmmock "github.com/taubyte/tau/services/cm/mock"
+	"github.com/taubyte/tau/services/cm/settings"
+	"github.com/taubyte/tau/services/keyring"
+	"github.com/taubyte/tau/services/vault"
+	"github.com/taubyte/tau/services/vault/vaulttest"
+)
+
+// side is a vault a scenario runs against, and how it gets a secret set.
+type side interface {
+	hold(t *testing.T, project, environment, name, value string)
+}
+
+// real is a vault node, beside the keyring its secrets are sealed by.
+type real struct{ c *vault.Client }
+
+func (r real) hold(t *testing.T, project, environment, name, value string) {
+	t.Helper()
+	require.NoError(t, r.c.Set(t.Context(), project, environment, name, []byte(value)))
+}
+
+type mocked struct{ v *vaulttest.Vault }
+
+func (m mocked) hold(t *testing.T, project, environment, name, value string) {
+	m.v.Hold(project, environment, name, value)
+}
+
+// answer is what a reader was told: a value, or that nothing is set.
+type answer struct {
+	value  string
+	notSet bool
+}
+
+func answered(value []byte, err error, notSet error) (answer, error) {
+	if errors.Is(err, notSet) {
+		return answer{notSet: true}, nil
+	}
+	return answer{value: string(value)}, err
+}
+
+// reads is what a client is told about one secret set and the ones beside it that are
+// not, read as a service and as a workload's grant.
+func reads(t *testing.T, s side, c *vault.Client) []answer {
+	t.Helper()
+	ctx := t.Context()
+	s.hold(t, "shop", "prod", "stripe", "sk_live_123")
+	require.Eventually(t, func() bool {
+		got, err := c.Secret(ctx, "shop", "prod", "stripe")
+		return err == nil && got == "sk_live_123"
+	}, 30*time.Second, 50*time.Millisecond, "the secret set was never read")
+
+	var out []answer
+	for _, at := range [][3]string{{"shop", "prod", "stripe"}, {"shop", "dev", "stripe"}, {"shop", "prod", "missing"}} {
+		got, err := c.Secret(ctx, at[0], at[1], at[2])
+		a, err := answered([]byte(got), err, vault.ErrNotSet)
+		require.NoError(t, err)
+		out = append(out, a)
+
+		v, err := c.SecretFor(ctx, invoke.Grant{Kind: "secret", Handle: specs.Handle(at[0], at[1], at[2])})
+		a, err = answered(v, err, invokesecret.ErrNotSet)
+		require.NoError(t, err)
+		out = append(out, a)
+	}
+	return out
+}
+
+// The mock answers a reader as the vault does, so a test reading through it reads
+// what it would read from a vault.
+func TestTheMockAnswersAsTheVaultDoes(t *testing.T) {
+	mn := peertest.Net(t)
+	node := servicetest.New(t, mn)
+	node.Start(t, service.CM, cmmock.New(settings.Defaults()).On(node.For(t, service.CM)))
+	k, err := keyring.New(node.For(t, keyring.Descriptor.Name))
+	require.NoError(t, err)
+	node.Start(t, keyring.Descriptor.Name, k)
+	v, err := vault.New(node.For(t, vault.Descriptor.Name))
+	require.NoError(t, err)
+	node.Start(t, vault.Descriptor.Name, v)
+	ringed(t, node)
+
+	reader := servicetest.New(t, mn, node)
+	c := vault.NewClient(servicetest.As(reader, "reader"))
+	t.Cleanup(func() { c.Close() })
+	want := reads(t, real{c}, c)
+
+	apart := peertest.Net(t)
+	m := servicetest.New(t, apart)
+	mock := vaulttest.Serve(t, m)
+	reader = servicetest.New(t, apart, m)
+	require.Eventually(t, func() bool { return len(reader.Find(vault.Protocol).Known()) > 0 }, 10*time.Second, 10*time.Millisecond)
+	c = vault.NewClient(servicetest.As(reader, "reader"))
+	t.Cleanup(func() { c.Close() })
+	require.Equal(t, want, reads(t, mocked{mock}, c))
+	require.Positive(t, mock.Asked())
+}
+
+// ringed waits until the keyring on node has a ring to seal under.
+func ringed(t *testing.T, node *servicetest.Instance) {
+	t.Helper()
+	peek := secrets.OnHost(servicetest.As(node, "peek"))
+	t.Cleanup(func() { peek.Close() })
+	require.Eventually(t, func() bool {
+		for _, id := range peek.Known() {
+			api, err := peek.At(id)
+			if err != nil {
+				continue
+			}
+			res, err := api.Rings(t.Context(), connect.NewRequest(&keyringv1.Empty{}))
+			if err == nil && len(res.Msg.GetRings()) > 0 {
+				return true
+			}
+		}
+		return false
+	}, 90*time.Second, 50*time.Millisecond, "the keyring never made a ring")
+}
