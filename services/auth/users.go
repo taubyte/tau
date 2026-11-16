@@ -112,7 +112,7 @@ func (s *Service) checkPassword(ctx context.Context, u user, pw string) error {
 	var h password.Hash
 	var pepper []byte
 	if u.Builtin {
-		phc, err := s.secrets.Get(ctx, AdminSecret)
+		phc, err := s.keys.Secret(ctx, AdminSecret)
 		if errors.Is(err, secrets.ErrNotFound) {
 			s.logs().Warnf("admin login refused: the cloud's genesis.yaml gave auth no admin password (%q)", AdminSecret)
 			return connect.NewError(connect.CodeNotFound, fmt.Errorf("auth: the admin has no password: %w", err))

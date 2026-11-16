@@ -283,7 +283,15 @@ type fx struct {
 // are configured, and the clock stands still until the test moves it.
 func newFx(t *testing.T, mutate ...func(*Config)) *fx {
 	t.Helper()
-	ctx := t.Context()
+	f := unstarted(t, mutate...)
+	f.startRing()
+	f.startAuth()
+	return f
+}
+
+// unstarted is newFx's fixture with neither its keyring nor auth started.
+func unstarted(t *testing.T, mutate ...func(*Config)) *fx {
+	t.Helper()
 	f := &fx{t: t, now: time.Unix(1_800_000_000, 0), adminP: "admin password", mn: peertest.Net(t)}
 	f.forge, f.plain = serveForge(t, drivers.GitHub), serveForge(t, drivers.Gogs)
 	db, err := kvdbmock.New().New(nil, "auth", 0)
@@ -312,15 +320,24 @@ func newFx(t *testing.T, mutate ...func(*Config)) *fx {
 	f.n.running = append(f.n.running, service.Running{Service: &genesis.File{Key: key, Secrets: map[string]map[string]string{
 		Descriptor.Name: {OAuthSecretName(f.forge.host): f.forge.secret, AdminSecret: phc},
 	}}})
-	f.ring = keyring.New()
-	t.Cleanup(func() { f.ring.Close() })
-	require.NoError(t, f.ring.Start(ctx, f.n))
-
-	f.s = New()
-	t.Cleanup(func() { f.s.Close() })
-	require.NoError(t, f.s.Start(ctx, f.n))
-	f.cloud = cloudSecrets{f.s.secrets}
 	return f
+}
+
+// startRing starts the fixture's keyring.
+func (f *fx) startRing() {
+	f.t.Helper()
+	f.ring = keyring.New()
+	f.t.Cleanup(func() { f.ring.Close() })
+	require.NoError(f.t, f.ring.Start(f.t.Context(), f.n))
+}
+
+// startAuth starts auth on the fixture's node.
+func (f *fx) startAuth() {
+	f.t.Helper()
+	f.s = New()
+	f.t.Cleanup(func() { f.s.Close() })
+	require.NoError(f.t, f.s.Start(f.t.Context(), f.n))
+	f.cloud = cloudSecrets{f.s.secrets}
 }
 
 // cloudSecrets is auth's own secrets as a test sets them, under the key auth keeps

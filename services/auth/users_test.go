@@ -133,6 +133,26 @@ func TestBuiltinAdminLogsInAndIsNeverStored(t *testing.T) {
 	}
 }
 
+// The admin may sign in as soon as auth starts, before its keyring answers and so
+// before genesis.yaml's secrets are kept: the read waits for them, rather than
+// answering that there is no password.
+func TestTheAdminSignsInOnceGenesisIsKept(t *testing.T) {
+	f := unstarted(t)
+	f.startAuth()
+	done := make(chan error, 1)
+	go func() {
+		_, err := f.sessions().Login(t.Context(), req(&authv1.LoginRequest{Name: "root", Password: f.adminP}, ""))
+		done <- err
+	}()
+	select {
+	case err := <-done:
+		require.Failf(t, "answered before the admin's password was kept", "%v", err)
+	case <-time.After(200 * time.Millisecond):
+	}
+	f.startRing()
+	require.NoError(t, <-done)
+}
+
 func TestDisabledAdmin(t *testing.T) {
 	f := newFx(t)
 	tok := f.adminToken()
