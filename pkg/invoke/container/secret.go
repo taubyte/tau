@@ -3,7 +3,6 @@ package container
 import (
 	"bytes"
 	"context"
-	"errors"
 	"fmt"
 	"sync"
 
@@ -27,18 +26,6 @@ type Secrets interface {
 	SecretFor(ctx context.Context, grant invoke.Grant) ([]byte, error)
 }
 
-// WithSecrets is what a workload's vault reads through. Without one, a workload
-// granted a secret is still served a vault, which answers that this node cannot read.
-func WithSecrets(s Secrets) Option {
-	return func(o *options) error {
-		if s == nil {
-			return errors.New("container: a nil secrets reader")
-		}
-		o.secrets = s
-		return nil
-	}
-}
-
 // granted is one instance's vault: what its spec grants, read through the node's.
 type granted struct {
 	grants  map[string]invoke.Grant
@@ -57,8 +44,6 @@ func (g *granted) Read(ctx context.Context, label string) ([]byte, error) {
 		return nil, fmt.Errorf("%w: %s", vault.ErrNotGranted, grant.Refused)
 	case !grant.Allows(opGetSecret):
 		return nil, fmt.Errorf("%w: %s cannot get", vault.ErrNotGranted, label)
-	case g.secrets == nil:
-		return nil, errors.New("this node has nothing to read a secret with")
 	}
 	return g.secrets.SecretFor(ctx, grant)
 }
@@ -125,7 +110,7 @@ func (e *Runtime) vaultFor(spec invoke.Spec) (vaulted, []core.VolumeMount, error
 		return vaulted{}, nil, nil
 	}
 
-	g := &granted{grants: grants, secrets: e.opts.secrets}
+	g := &granted{grants: grants, secrets: e.node}
 	server, err := vault.Serve(g, g.remember)
 	if err != nil {
 		return vaulted{}, nil, fmt.Errorf("container: %s: %w", spec.Name, err)

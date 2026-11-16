@@ -43,10 +43,6 @@ const (
 )
 
 var (
-	// ErrNoSQL is a spec that grants a database on a tier composed
-	// without a backing. Like ErrNoCaches it is a construction fault.
-	ErrNoSQL = errors.New("wasm: this resource reaches a database and this tier has nothing to open one with")
-
 	// ErrStatementFailed is the server refusing (syntax, constraint, permission), its
 	// own arm since a caller fixes it rather than retries.
 	ErrStatementFailed = errors.New("wasm: the database refused the statement")
@@ -71,11 +67,6 @@ type SQL interface {
 type Outcome struct {
 	Affected     int64
 	LastInsertID int64
-}
-
-// WithSQL is what backs `taubyte:sql/store`.
-func WithSQL(d SQL) Option {
-	return func(r *Runtime) { r.sqlStore = d }
 }
 
 const (
@@ -114,9 +105,6 @@ func (r *Runtime) sqlImports(spec invoke.Spec) []component.Option {
 				return grant, sqlFailure(errSQLUnavailable, why.detail)
 			}
 			return grant, sqlFailure(errSQLDenied, why.detail)
-		}
-		if r.sqlStore == nil {
-			return grant, sqlFailure(errSQLUnavailable, "this node has nothing to open a database with")
 		}
 		return grant, nil
 	}
@@ -164,7 +152,7 @@ func (r *Runtime) sqlImports(spec invoke.Spec) []component.Option {
 			return errorResult(refused), nil
 		}
 
-		rows, err := r.sqlStore.Query(ctx, grant, statement, bound)
+		rows, err := r.backing.Query(ctx, grant, statement, bound)
 		if err != nil {
 			return errorResult(sqlArm(err)), nil
 		}
@@ -204,7 +192,7 @@ func (r *Runtime) sqlImports(spec invoke.Spec) []component.Option {
 			return errorResult(refused), nil
 		}
 
-		outcome, err := r.sqlStore.Exec(ctx, grant, statement, bound)
+		outcome, err := r.backing.Exec(ctx, grant, statement, bound)
 		if err != nil {
 			return errorResult(sqlArm(err)), nil
 		}

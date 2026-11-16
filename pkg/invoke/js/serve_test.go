@@ -537,7 +537,7 @@ export default {
 func TestAFunctionWithNowhereToLogStillRuns(t *testing.T) {
 	f := &fixture{t: t, store: &store{}, logs: &logs{}}
 	f.store.put("asset", pack(t, map[string]string{"worker.js": `export default { fetch() { console.log("x"); console.error("y"); return new Response("ok"); } };`}))
-	tier, err := js.New(f.store)
+	tier, err := js.New(f.store, reader{})
 	require.NoError(t, err)
 	f.tier = tier
 	f.spec = invoke.Spec{Name: "quiet", Revision: "r1", Artifact: "asset"}

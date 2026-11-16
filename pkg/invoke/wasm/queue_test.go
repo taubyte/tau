@@ -47,7 +47,7 @@ func queueGrant(label, handle string, ops ...string) []invoke.Grant {
 
 func TestAComponentSendsWork(t *testing.T) {
 	q := newWork()
-	instance := start(t, tier(t, cacher(t), wasm.WithQueues(q)), invoke.Spec{
+	instance := start(t, backed(t, cacher(t), node{Queues: q}), invoke.Spec{
 		Name: "fn", Reaches: queueGrant("jobs", "shop/prod/QmJobs", "send"),
 	})
 
@@ -58,7 +58,7 @@ func TestAComponentSendsWork(t *testing.T) {
 
 func TestTheIdCrossesAsWritten(t *testing.T) {
 	q := newWork()
-	instance := start(t, tier(t, cacher(t), wasm.WithQueues(q)), invoke.Spec{
+	instance := start(t, backed(t, cacher(t), node{Queues: q}), invoke.Spec{
 		Name: "fn", Reaches: queueGrant("jobs", "h", "send"),
 	})
 
@@ -72,7 +72,7 @@ func TestTheIdCrossesAsWritten(t *testing.T) {
 
 func TestAnUndeclaredQueueIsRefused(t *testing.T) {
 	q := newWork()
-	instance := start(t, tier(t, cacher(t), wasm.WithQueues(q)), invoke.Spec{
+	instance := start(t, backed(t, cacher(t), node{Queues: q}), invoke.Spec{
 		Name: "fn", Reaches: queueGrant("jobs", "h", "send"),
 	})
 
@@ -84,7 +84,7 @@ func TestAnUndeclaredQueueIsRefused(t *testing.T) {
 
 func TestAGrantForReceiveDoesNotSend(t *testing.T) {
 	q := newWork()
-	instance := start(t, tier(t, cacher(t), wasm.WithQueues(q)), invoke.Spec{
+	instance := start(t, backed(t, cacher(t), node{Queues: q}), invoke.Spec{
 		Name: "fn", Reaches: queueGrant("jobs", "h", "receive"),
 	})
 
@@ -98,7 +98,7 @@ func TestAWriteOffTheLeaderTellsTheCallerToRetry(t *testing.T) {
 	q := newWork()
 	q.err = fmt.Errorf("%w: node is a follower", wasm.ErrNotWritable)
 
-	instance := start(t, tier(t, cacher(t), wasm.WithQueues(q)), invoke.Spec{
+	instance := start(t, backed(t, cacher(t), node{Queues: q}), invoke.Spec{
 		Name: "fn", Reaches: queueGrant("jobs", "h", "send"),
 	})
 
@@ -112,18 +112,11 @@ func TestAQueueFailureIsUnavailable(t *testing.T) {
 	q := newWork()
 	q.err = errors.New("the swarm is unreachable")
 
-	instance := start(t, tier(t, cacher(t), wasm.WithQueues(q)), invoke.Spec{
+	instance := start(t, backed(t, cacher(t), node{Queues: q}), invoke.Spec{
 		Name: "fn", Reaches: queueGrant("jobs", "h", "send"),
 	})
 
 	res := call(t, instance, "/send/jobs/1", []byte("x"))
 	require.Equal(t, 403, res.Status)
 	require.Contains(t, string(res.Body), "unavailable:")
-}
-
-func TestATierWithNoQueuesRefusesAWorkloadThatSends(t *testing.T) {
-	_, err := tier(t, cacher(t)).Start(t.Context(), invoke.Spec{
-		Name: "fn", Artifact: "bafy", Reaches: queueGrant("jobs", "h", "send"),
-	})
-	require.ErrorIs(t, err, wasm.ErrNoQueues)
 }

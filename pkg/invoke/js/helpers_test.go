@@ -181,10 +181,16 @@ func newFixture(t testing.TB, worker string, opts ...js.Option) *fixture {
 
 func newFixtureFiles(t testing.TB, files map[string]string, opts ...js.Option) *fixture {
 	t.Helper()
+	return newFixtureReading(t, files, reader{}, opts...)
+}
+
+// newFixtureReading is newFixtureFiles with its secrets read through secrets.
+func newFixtureReading(t testing.TB, files map[string]string, secrets reader, opts ...js.Option) *fixture {
+	t.Helper()
 	f := &fixture{t: t, store: &store{}, logs: &logs{}, hold: make(chan struct{}), arrivals: make(chan struct{}, 64)}
 	t.Cleanup(f.letGo)
 	f.store.put("asset", pack(t, files))
-	tier, err := js.New(f.store, append([]js.Option{f.logs.option(), js.WithRealm(f.realm)}, opts...)...)
+	tier, err := js.New(f.store, secrets, append([]js.Option{f.logs.option(), js.WithRealm(f.realm)}, opts...)...)
 	require.NoError(t, err)
 	f.tier = tier
 	f.spec = invoke.Spec{Runtime: js.Name, Name: "shop/worker", Revision: "r1", Artifact: "asset"}

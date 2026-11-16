@@ -161,7 +161,7 @@ func TestTheFixturesDatabaseIsRefusedRatherThanStartedWithoutItsDisk(t *testing.
 
 	tier, err := container.New(func(invoke.Spec) (container.Image, error) {
 		return container.Image{Ref: "postgres:16"}, nil
-	}, container.WithBackend(refusingBackend{}))
+	}, diskless{Backend: refusingBackend{}, Volumes: noDisk{}})
 	require.NoError(t, err)
 
 	_, err = tier.Start(t.Context(), spec)
@@ -175,7 +175,7 @@ func TestTheFixturesDatabaseStartsWhenSomethingCanGiveItTheDisk(t *testing.T) {
 
 	tier, err := container.New(func(invoke.Spec) (container.Image, error) {
 		return container.Image{Ref: "postgres:16"}, nil
-	}, container.WithBackend(refusingBackend{}), container.WithVolumes(handingBack{}))
+	}, diskless{Backend: refusingBackend{}, Volumes: handingBack{}})
 	require.NoError(t, err)
 
 	// It gets past the mount check and dies at the backend, which is what this
@@ -184,6 +184,18 @@ func TestTheFixturesDatabaseStartsWhenSomethingCanGiveItTheDisk(t *testing.T) {
 	require.NotErrorIs(t, err, container.ErrNoMounts)
 	require.ErrorContains(t, err, "nothing should reach the backend")
 }
+
+// diskless is a node with a backend and the volumes given, reading no secret.
+type diskless struct {
+	container.Backend
+	container.Volumes
+	container.Secrets
+}
+
+// noDisk is a node's volumes when it has nowhere to keep a directory.
+type noDisk struct{}
+
+func (noDisk) Mount(context.Context, invoke.Grant) (string, error) { return "", container.ErrNoVolumes }
 
 // handingBack is a volume backing with a directory for everything.
 type handingBack struct{}

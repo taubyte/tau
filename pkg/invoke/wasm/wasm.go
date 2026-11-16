@@ -99,6 +99,7 @@ const DefaultExport = "handle"
 
 var (
 	ErrNoAssets    = errors.New("wasm: nothing to fetch a component from")
+	ErrNoBacking   = errors.New("wasm: nothing backs a component's capabilities")
 	ErrNoArtifact  = errors.New("wasm: the spec names no artifact")
 	ErrUnknownMode = errors.New("wasm: unknown engine mode")
 
@@ -166,56 +167,8 @@ type Runtime struct {
 	// output interleaves.
 	output func(spec invoke.Spec) (stdout, stderr io.Writer)
 
-	// caches backs `taubyte:cache/store`. Nil is a tier that runs everything
-	// reaching no cache — see cache.go.
-	caches Caches
-
-	// streams backs `taubyte:stream/publisher`. Nil is the same story.
-	streams Streams
-
-	// bus backs `taubyte:bus/publisher` — the same sending, a different kind.
-	bus Streams
-
-	// sqlStore backs `taubyte:sql/store`, and the same again.
-	sqlStore SQL
-
-	// kv backs `taubyte:kv/store` — the same kind at a different data model.
-	kv KVs
-
-	// documents backs `taubyte:document/store`, and the same again.
-	documents DocumentStores
-
-	// vectors backs `taubyte:vector/store` — the fourth and last data model
-	// the `database` kind declares.
-	vectors VectorStores
-
-	// queues backs `taubyte:queue/producer`.
-	queues Queues
-
-	// storage is the object store this tier serves `taubyte:storage/objects`
-	// from.
-	storage Buckets
-
-	// admission decides whether one instance of a store that holds many may
-	// exist. Nil refuses every one — see instance.go.
-	admission Admitter
-
-	// secrets backs `taubyte:secret/vault` — the rotation path, beside the
-	// environment variable that carries a secret at start.
-	secrets   Secrets
-	inference Inferences
-
-	// logs backs `taubyte:log/records` — the `sync` kind's other type.
-	logs Logs
-
-	// channels backs `taubyte:channel/dialer` — in-project addressing, which
-	// v1 called p2p.
-	channels Channels
-
-	// authorizers answers what a caller may do to a guarded target. Nil on a
-	// tier that cannot ask, which is a spec with a guarded grant refused at
-	// Start rather than denied at the first call.
-	authorizers Authorizers
+	// backing is what a component's capabilities reach on this node.
+	backing Backing
 
 	// node is the peer this tier runs on, for `taubyte:workload/identity`. "" is a
 	// tier composed without one, which answers "" rather than inventing a name.
@@ -250,13 +203,36 @@ func WithWarn(warn func(format string, args ...any)) Option {
 	return func(r *Runtime) { r.warn = warn }
 }
 
-// New builds the tier.
-func New(assets Assets, opts ...Option) (*Runtime, error) {
+// Backing is what a component reaches outside its instance: each capability, as the
+// node running it serves it. A bus is published to as a stream is, the grant's kind
+// saying which; a capability the node cannot serve is refused at the call.
+type Backing interface {
+	Caches
+	Streams
+	SQL
+	KVs
+	DocumentStores
+	VectorStores
+	Queues
+	Logs
+	Buckets
+	Admitter
+	Channels
+	Authorizers
+	Secrets
+	Inferences
+}
+
+// New builds the tier over the node's backing.
+func New(assets Assets, backing Backing, opts ...Option) (*Runtime, error) {
 	if assets == nil {
 		return nil, ErrNoAssets
 	}
+	if backing == nil {
+		return nil, ErrNoBacking
+	}
 
-	r := &Runtime{assets: assets}
+	r := &Runtime{assets: assets, backing: backing}
 	for _, apply := range opts {
 		apply(r)
 	}
@@ -354,12 +330,6 @@ func (r *Runtime) instantiate(ctx context.Context, spec invoke.Spec, world strin
 	if mounted := spec.Mounted(); len(mounted) > 0 {
 		return nil, nil, fmt.Errorf("%w: %s wants %s, and a component is given no filesystem",
 			ErrNoMounts, spec.Name, mounted[0].Label)
-	}
-
-	// A guarded grant needs something to ask; checked here since an authorizer hangs off
-	// every kind rather than being a capability.
-	if guarded := guardedGrants(spec); len(guarded) > 0 && r.authorizers == nil {
-		return nil, nil, fmt.Errorf("%w: %s reaches %s", ErrNoAuthorizers, spec.Name, guarded[0].Label)
 	}
 
 	// Every capability's host half (host.go).

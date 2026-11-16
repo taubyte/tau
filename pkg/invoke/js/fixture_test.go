@@ -26,7 +26,7 @@ func TestTheCorpusFixtureAnswersTheMethodAndTheBody(t *testing.T) {
 
 	assets := &store{}
 	assets.put("answer", packed.Bytes())
-	tier, err := js.New(assets)
+	tier, err := js.New(assets, reader{})
 	require.NoError(t, err)
 	instance, err := tier.Start(context.Background(), invoke.Spec{Runtime: js.Name, Name: "shop/prod/function/answer", Artifact: "answer"})
 	require.NoError(t, err)

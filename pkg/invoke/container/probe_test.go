@@ -19,7 +19,7 @@ import (
 // check.
 
 func TestACPUCeilingIsACFSQuota(t *testing.T) {
-	e, err := New(ImageFromSpec, WithBackend(newFakeBackend()))
+	e, err := New(ImageFromSpec, on(newFakeBackend()))
 	require.NoError(t, err)
 
 	cfg := e.config(Image{Ref: "acme/shop:1", CPU: 250}, nil, 0, "", nil)

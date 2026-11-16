@@ -23,21 +23,11 @@ type Admitter interface {
 	Admit(ctx context.Context, spec invoke.Spec, grant invoke.Grant, instance string) error
 }
 
-// WithAdmission decides whether an instance may exist; without it every instance of
-// an `instances:` store is refused.
-func WithAdmission(a Admitter) Option {
-	return func(r *Runtime) { r.admission = a }
-}
-
 var (
 	// ErrNotAdmitted is a validator that said no. It is the ordinary answer
 	// rather than a failure: the target declared who decides, and this is that
 	// decision.
 	ErrNotAdmitted = errors.New("wasm: this instance was not admitted")
-
-	// ErrNoAdmission is a tier with nothing to ask. It is a composition fault
-	// and not the caller's, which is why it reads differently.
-	ErrNoAdmission = errors.New("wasm: this store admits instances through a function and this tier cannot call one")
 )
 
 // The setting keys the composer writes for the `instances:` block, which are
@@ -86,10 +76,7 @@ func (r *Runtime) addressed(ctx context.Context, spec invoke.Spec, grants map[st
 	// stays the ceiling. It fails closed, unlike the instance validator: the target
 	// said somebody else decides, so an unreachable authorizer grants nothing.
 	if grant.Settings[settingAuthorizer] != "" {
-		if r.authorizers == nil {
-			return invoke.Grant{}, denied(label + " is guarded and this tier has nothing to ask")
-		}
-		ops, err := r.authorizers.Ops(ctx, spec, grant, op)
+		ops, err := r.backing.Ops(ctx, spec, grant, op)
 		switch {
 		case errors.Is(err, ErrUndecided):
 			return invoke.Grant{}, denied(err.Error())
@@ -132,10 +119,7 @@ func (r *Runtime) addressed(ctx context.Context, spec invoke.Spec, grants map[st
 		return invoke.Grant{}, denied("an instance name may not be empty or contain /")
 	}
 
-	if r.admission == nil {
-		return invoke.Grant{}, unreachable(ErrNoAdmission.Error())
-	}
-	if err := r.admission.Admit(ctx, spec, grant, instance); err != nil {
+	if err := r.backing.Admit(ctx, spec, grant, instance); err != nil {
 		if errors.Is(err, ErrNotAdmitted) {
 			return invoke.Grant{}, denied(err.Error())
 		}

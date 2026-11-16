@@ -282,6 +282,28 @@ func (n *Service) open() error {
 	// swarm knows it by, or a log line naming it cannot be followed to a machine.
 	self := n.host.Peer().Host().ID().String()
 
+	backed := capabilities{
+		Caches:  stores,
+		streams: publisher,
+		SQL:     servers,
+		// KV goes through the database service; the other models do not yet.
+		KVs:            kvs,
+		DocumentStores: servers,
+		VectorStores:   servers,
+		// The `sync` kind goes through the primitives service with no local fallback,
+		// which would be two queues that cannot see each other.
+		Queues:      syncs,
+		Logs:        syncs,
+		Buckets:     buckets,
+		Admitter:    admits,
+		Channels:    &channels{node: n},
+		Authorizers: &authorizers{node: n},
+		Secrets:     n.vault,
+		Inferences:  infer,
+	}
+	if n.bus != nil {
+		backed.bus = n.bus.Bus
+	}
 	options := []wasm.Option{
 		wasm.WithMode(wasm.Mode(n.cfg.Engines.Wasm)),
 		wasm.WithOutput(workloadLog),
@@ -289,28 +311,8 @@ func (n *Service) open() error {
 		// grant for every kind so it can say what it cannot do.
 		wasm.WithWarn(func(format string, args ...any) { logger.Warnf(format, args...) }),
 		wasm.WithNode(self),
-		wasm.WithCaches(stores),
-		wasm.WithStreams(publisher),
-		wasm.WithSQL(servers),
-		// KV goes through the database service; the other models do not yet.
-		wasm.WithKV(kvs),
-		wasm.WithDocuments(servers),
-		wasm.WithVectors(servers),
-		// The `sync` kind goes through the primitives service with no local fallback,
-		// which would be two queues that cannot see each other.
-		wasm.WithQueues(syncs),
-		wasm.WithLogs(syncs),
-		wasm.WithStorage(buckets),
-		wasm.WithAdmission(admits),
-		wasm.WithChannels(&channels{node: n}),
-		wasm.WithAuthorizers(&authorizers{node: n}),
-		wasm.WithSecrets(n.vault),
-		wasm.WithInference(infer),
 	}
-	if n.bus != nil {
-		options = append(options, wasm.WithBus(n.bus.Bus))
-	}
-	component, err := wasm.New(n.store, options...)
+	component, err := wasm.New(n.store, backed, options...)
 	if err != nil {
 		return err
 	}
@@ -323,10 +325,9 @@ func (n *Service) open() error {
 	// A JS function reaches what is written as a host module, the vault so far, and
 	// the tier warns for each other capability a workload declares rather than
 	// refusing it.
-	script, err := js.New(n.store,
+	script, err := js.New(n.store, n.vault,
 		js.WithMode(js.Mode(n.cfg.Engines.JS)),
 		js.WithOutput(workloadLog),
-		js.WithSecrets(n.vault),
 		js.WithWarn(func(format string, args ...any) { logger.Warnf(format, args...) }))
 	if err != nil {
 		return err

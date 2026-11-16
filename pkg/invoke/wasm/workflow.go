@@ -30,10 +30,6 @@ const (
 	errWorkflowUnavailable
 )
 
-// ErrNoWorkflows is a spec that grants a workflow on a tier composed without a
-// queue backing — a workflow is queues, so it is the same backing.
-var ErrNoWorkflows = errors.New("wasm: this resource starts a workflow and this tier has nothing to queue one with")
-
 // workflowKind is the vocabulary's own name for the kind.
 const workflowKind = specs.KindWorkflow
 
@@ -117,12 +113,7 @@ func (r *Runtime) workflowImports(spec invoke.Spec) []component.Option {
 			return errorResult(workflowFailure(errWorkflowUnavailable,
 				label+" records no queue to start at")), nil
 		}
-		if r.queues == nil {
-			return errorResult(workflowFailure(errWorkflowUnavailable,
-				"this node has nothing to queue a run with")), nil
-		}
-
-		if err := r.queues.Send(ctx, queued, id, input); err != nil {
+		if err := r.backing.Send(ctx, queued, id, input); err != nil {
 			if errors.Is(err, ErrNotWritable) {
 				return errorResult(workflowFailure(errWorkflowNotWritable, err.Error())), nil
 			}

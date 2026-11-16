@@ -34,10 +34,6 @@ const (
 )
 
 var (
-	// ErrNoVectors is a spec that grants a vector database on a tier composed
-	// without a backing.
-	ErrNoVectors = errors.New("wasm: this resource reaches a vector database and this tier has nothing to open one with")
-
 	// ErrWrongWidth is an embedding not matching the declared width: a caller's
 	// mistake, not an outage.
 	ErrWrongWidth = errors.New("wasm: that is not this database's vector width")
@@ -62,11 +58,6 @@ type Vectors interface {
 // VectorStores opens the vector database a grant names.
 type VectorStores interface {
 	OpenVectors(ctx context.Context, grant invoke.Grant) (Vectors, error)
-}
-
-// WithVectors is what backs `taubyte:vector/store`.
-func WithVectors(v VectorStores) Option {
-	return func(r *Runtime) { r.vectors = v }
 }
 
 func vectorGrantsOf(spec invoke.Spec) map[string]invoke.Grant {
@@ -98,11 +89,7 @@ func (r *Runtime) vectorImports(spec invoke.Spec) []component.Option {
 			}
 			return nil, vectorFailure(errVectorDenied, why.detail)
 		}
-		if r.vectors == nil {
-			return nil, vectorFailure(errVectorUnavailable, "this node has nothing to open a database with")
-		}
-
-		db, err := r.vectors.OpenVectors(ctx, grant)
+		db, err := r.backing.OpenVectors(ctx, grant)
 		if err != nil {
 			return nil, vectorFailure(errVectorUnavailable, err.Error())
 		}

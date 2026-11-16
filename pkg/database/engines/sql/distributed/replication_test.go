@@ -15,25 +15,34 @@ import (
 // One database on two engines joined by musql's in-memory network. The guest's schema
 // (an integer key and a UNIQUE column, created after open) is what replicates.
 
-// meshed is a sync option that joins every engine handed one to one network,
-// and the topics it was asked for.
-func meshed(t *testing.T, net *replication.MemNetwork, node string, topics *[]string) distributed.Option {
-	t.Helper()
-	return distributed.WithSync(func(topic string) replication.Option {
-		*topics = append(*topics, topic)
-		return replication.WithTransport(func(_ context.Context, s *replication.Syncer) (replication.Transport, error) {
-			return net.AddNode(replication.PeerID(node), s.OpSource()), nil
-		})
+// meshed is a node joining every engine on it to one network, keeping the topics
+// it was asked for.
+type meshed struct {
+	distributed.InDir
+	net    *replication.MemNetwork
+	node   string
+	topics *[]string
+}
+
+func (m meshed) Sync(topic string) replication.Option {
+	*m.topics = append(*m.topics, topic)
+	return replication.WithTransport(func(_ context.Context, s *replication.Syncer) (replication.Transport, error) {
+		return m.net.AddNode(replication.PeerID(m.node), s.OpSource()), nil
 	})
 }
+
+// alone is a node whose databases sync with nothing.
+type alone struct{ distributed.InDir }
+
+func (alone) Sync(string) replication.Option { return nil }
 
 func TestAWriteOnOneNodeIsReadOnTheOther(t *testing.T) {
 	net := replication.NewMemNetwork()
 	var topics []string
 
-	left, err := distributed.New(distributed.InDir(t.TempDir()), meshed(t, net, "left", &topics))
+	left, err := distributed.New(meshed{distributed.InDir(t.TempDir()), net, "left", &topics})
 	require.NoError(t, err)
-	right, err := distributed.New(distributed.InDir(t.TempDir()), meshed(t, net, "right", &topics))
+	right, err := distributed.New(meshed{distributed.InDir(t.TempDir()), net, "right", &topics})
 	require.NoError(t, err)
 
 	ctx := context.Background()
@@ -70,7 +79,7 @@ func TestAWriteOnOneNodeIsReadOnTheOther(t *testing.T) {
 }
 
 func TestADatabaseIsServedOnlyWithTheConsensusItDeclared(t *testing.T) {
-	e, err := distributed.New(distributed.InDir(t.TempDir()))
+	e, err := distributed.New(alone{distributed.InDir(t.TempDir())})
 	require.NoError(t, err)
 
 	spec := ledger(t)
@@ -84,7 +93,7 @@ func TestADatabaseIsServedOnlyWithTheConsensusItDeclared(t *testing.T) {
 }
 
 func TestADatabaseStopsAtItsDeclaredSize(t *testing.T) {
-	e, err := distributed.New(distributed.InDir(t.TempDir()))
+	e, err := distributed.New(alone{distributed.InDir(t.TempDir())})
 	require.NoError(t, err)
 
 	spec := ledger(t)

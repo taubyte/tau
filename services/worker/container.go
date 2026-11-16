@@ -1,6 +1,8 @@
 package worker
 
 import (
+	"context"
+
 	"github.com/taubyte/tau/pkg/containers"
 	"github.com/taubyte/tau/pkg/invoke"
 	"github.com/taubyte/tau/pkg/invoke/container"
@@ -17,20 +19,18 @@ func containerTier(c containers.Declared, disks container.Volumes, secrets conta
 		return nil, err
 	}
 
+	// A NODE WITH NOWHERE TO PUT A DIRECTORY MOUNTS NOTHING, and the tier says
+	// so on the workload that declared one rather than starting it with an
+	// empty layer. See volume.go.
+	if disks == nil {
+		disks = noDisks{}
+	}
 	options := []container.Option{
-		container.WithBackend(backend),
 		// THE ONE THING THIS TIER CANNOT DO IS SAID OUT LOUD. A resource's
 		// egress allowlist is not enforceable by an nftables floor, so an
 		// operator whose author wrote one is told rather than left to assume
 		// it took effect.
 		container.WithWarn(func(format string, args ...any) { logger.Warnf(format, args...) }),
-		container.WithSecrets(secrets),
-	}
-	// A NODE WITH NOWHERE TO PUT A DIRECTORY MOUNTS NOTHING, and the tier says
-	// so on the workload that declared one rather than starting it with an
-	// empty layer. See volume.go.
-	if disks != nil {
-		options = append(options, container.WithVolumes(disks))
 	}
 
 	// THE SPEC ALREADY CARRIES THE ARTIFACT. A worker reads the image, the
@@ -38,5 +38,20 @@ func containerTier(c containers.Declared, disks container.Volumes, secrets conta
 	// nothing left for an image resolver to look up — container.ImageFromSpec
 	// is that, and the injected ImageFunc stays for a registry mirror or a
 	// local override.
-	return container.New(container.ImageFromSpec, options...)
+	return container.New(container.ImageFromSpec, containerNode{Backend: backend, Volumes: disks, Secrets: secrets}, options...)
+}
+
+// containerNode is what the container tier reaches on this node: its daemon, the
+// directories its disks keep, and the vault.
+type containerNode struct {
+	container.Backend
+	container.Volumes
+	container.Secrets
+}
+
+// noDisks is the volumes of a node with nowhere to put a directory.
+type noDisks struct{}
+
+func (noDisks) Mount(context.Context, invoke.Grant) (string, error) {
+	return "", container.ErrNoVolumes
 }

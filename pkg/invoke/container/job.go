@@ -43,7 +43,7 @@ const stderrTail = 2 << 10
 // startJob prepares a run-to-completion workload: the image is pulled once,
 // here, so a request pays only for its own run.
 func (e *Runtime) startJob(ctx context.Context, spec invoke.Spec, img Image, mounts []core.VolumeMount) (invoke.Instance, error) {
-	if im := e.opts.backend.Image(img.Ref); im != nil && !im.Exists(ctx) {
+	if im := e.node.Image(img.Ref); im != nil && !im.Exists(ctx) {
 		if err := im.Pull(ctx); err != nil {
 			return nil, fmt.Errorf("container: pulling %s: %w", img.Ref, err)
 		}
@@ -75,7 +75,7 @@ func (j *job) Serve(ctx context.Context, req *invoke.Request) (*invoke.Response,
 	cfg.Env = append(cfg.Env, "TAU_INVOCATION_ID="+invocationID())
 	cfg.Stdin = bytes.NewReader(req.Body)
 
-	backend := j.e.opts.backend
+	backend := j.e.node
 	id, err := backend.Create(ctx, cfg)
 	if err != nil {
 		return nil, fmt.Errorf("container: creating a run of %s: %w", j.spec.Name, err)

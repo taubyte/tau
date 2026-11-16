@@ -41,11 +41,6 @@ const (
 )
 
 var (
-	// ErrNoCaches is a spec that grants a cache on a tier composed without a
-	// backing. It is a construction fault rather than a guest's, so it is
-	// refused at Start rather than at the first call.
-	ErrNoCaches = errors.New("wasm: this resource reaches a cache and this tier has nothing to open one with")
-
 	// ErrNotFound is a Caches miss, mapped to `not-found`; anything else is
 	// `unavailable`.
 	ErrNotFound = errors.New("wasm: no such entry")
@@ -68,13 +63,6 @@ type Caches interface {
 	// Open takes the whole grant, whose settings carry the lifetime and ceiling, so the
 	// backing never resolves a handle via manifests.
 	Open(ctx context.Context, grant invoke.Grant) (Cache, error)
-}
-
-// WithCaches is what backs `taubyte:cache/store`. Optional: a tier without
-// one runs everything that reaches no cache, and refuses at Start anything
-// that does.
-func WithCaches(c Caches) Option {
-	return func(r *Runtime) { r.caches = c }
 }
 
 // grantsOf is the cache entries of a spec's access block, by label.
@@ -115,13 +103,7 @@ func (r *Runtime) cacheImports(spec invoke.Spec) []component.Option {
 			return nil, failure(errDenied, why.detail)
 		}
 
-		if r.caches == nil {
-			// Unreachable while Start refuses a granted spec with no backing; a nil dereference
-			// here would trap.
-			return nil, failure(errUnavailable, "this node has nothing to open a cache with")
-		}
-
-		cache, err := r.caches.Open(ctx, grant)
+		cache, err := r.backing.Open(ctx, grant)
 		if err != nil {
 			return nil, failure(errUnavailable, err.Error())
 		}

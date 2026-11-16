@@ -26,9 +26,9 @@ const checkpointTick = 5 * time.Second
 // disksOrNil is this node's volume backing, or nil when it has no root to put
 // one in. CONSTRUCTION ONLY, like the other backings.
 //
-// A NIL RETURN IS THE STATEMENT. A tier handed nothing refuses a workload that
-// declares a mount, which is the only unserved capability that would lose data
-// rather than fail.
+// A NIL RETURN IS THE STATEMENT. The tier is then handed volumes that keep nothing,
+// and refuses a workload that declares a mount, the only unserved capability that
+// would lose data rather than fail.
 func (n *Service) disksOrNil() (container.Volumes, error) {
 	if n.root == "" {
 		return nil, nil

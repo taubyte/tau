@@ -68,11 +68,17 @@ func swarmOf(t *testing.T, n int) []node {
 		m, err := swarm.New(ctx, out[i].host, out[i].gossip)
 		require.NoError(t, err)
 		t.Cleanup(func() { m.Close() })
-		e, err := distributed.New(distributed.InDir(t.TempDir()), distributed.WithSync(m.Sync))
+		e, err := distributed.New(synced{distributed.InDir(t.TempDir()), m})
 		require.NoError(t, err)
 		out[i].mesh, out[i].engine = m, e
 	}
 	return out
+}
+
+// synced is a node whose databases meet through its mesh.
+type synced struct {
+	distributed.InDir
+	*swarm.Mesh
 }
 
 // identifiedAsGossiping connects a and b, again until each has identified the

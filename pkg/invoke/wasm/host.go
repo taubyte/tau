@@ -30,13 +30,6 @@ type hostComponent struct {
 	// reaches is the grants this tier must serve; refused grants don't count.
 	reaches func(invoke.Spec) map[string]invoke.Grant
 
-	// backed is whether this tier was composed with a backing, a bool because a typed
-	// nil in an interface is not nil.
-	backed func(*Runtime) bool
-
-	// missing is what a granted capability with no backing is refused with.
-	missing error
-
 	// register is the imports for one instantiation.
 	register func(*Runtime, invoke.Spec) []component.Option
 
@@ -45,16 +38,13 @@ type hostComponent struct {
 	module func(*Runtime, *hostmod.Registry, invoke.Spec) error
 }
 
-// hostComponents is every capability served, in the order a guest meets them; a
-// function so `backed` closures read the Runtime asked about.
+// hostComponents is every capability served, in the order a guest meets them.
 func hostComponents() []hostComponent {
 	return []hostComponent{
 		{
 			name:     "cache",
 			iface:    cacheInterface,
 			reaches:  grantsOf,
-			backed:   func(r *Runtime) bool { return r.caches != nil },
-			missing:  ErrNoCaches,
 			register: (*Runtime).cacheImports,
 		},
 		{
@@ -63,64 +53,48 @@ func hostComponents() []hostComponent {
 			name:     "sql",
 			iface:    sqlInterface,
 			reaches:  sqlGrantsOf,
-			backed:   func(r *Runtime) bool { return r.sqlStore != nil },
-			missing:  ErrNoSQL,
 			register: (*Runtime).sqlImports,
 		},
 		{
 			name:     "kv",
 			iface:    kvInterface,
 			reaches:  kvGrantsOf,
-			backed:   func(r *Runtime) bool { return r.kv != nil },
-			missing:  ErrNoKV,
 			register: (*Runtime).kvImports,
 		},
 		{
 			name:     "document",
 			iface:    documentInterface,
 			reaches:  documentGrantsOf,
-			backed:   func(r *Runtime) bool { return r.documents != nil },
-			missing:  ErrNoDocuments,
 			register: (*Runtime).documentImports,
 		},
 		{
 			name:     "vector",
 			iface:    vectorInterface,
 			reaches:  vectorGrantsOf,
-			backed:   func(r *Runtime) bool { return r.vectors != nil },
-			missing:  ErrNoVectors,
 			register: (*Runtime).vectorImports,
 		},
 		{
 			name:     "storage",
 			iface:    storageInterface,
 			reaches:  servableStorage,
-			backed:   func(r *Runtime) bool { return r.storage != nil },
-			missing:  ErrNoStorage,
 			register: (*Runtime).storageImports,
 		},
 		{
 			name:     "stream",
 			iface:    streamInterface,
 			reaches:  streamGrantsOf,
-			backed:   func(r *Runtime) bool { return r.streams != nil },
-			missing:  ErrNoStreams,
 			register: (*Runtime).streamImports,
 		},
 		{
 			name:     "bus",
 			iface:    busInterface,
 			reaches:  busGrantsOf,
-			backed:   func(r *Runtime) bool { return r.bus != nil },
-			missing:  ErrNoBus,
 			register: (*Runtime).busImports,
 		},
 		{
 			name:     "queue",
 			iface:    queueInterface,
 			reaches:  queueGrantsOf,
-			backed:   func(r *Runtime) bool { return r.queues != nil },
-			missing:  ErrNoQueues,
 			register: (*Runtime).queueImports,
 		},
 		{
@@ -129,8 +103,6 @@ func hostComponents() []hostComponent {
 			name:     "log",
 			iface:    logInterface,
 			reaches:  logGrantsOf,
-			backed:   func(r *Runtime) bool { return r.logs != nil },
-			missing:  ErrNoLogs,
 			register: (*Runtime).logImports,
 		},
 		{
@@ -140,32 +112,24 @@ func hostComponents() []hostComponent {
 			name:     "workflow",
 			iface:    workflowInterface,
 			reaches:  servableWorkflows,
-			backed:   func(r *Runtime) bool { return r.queues != nil },
-			missing:  ErrNoWorkflows,
 			register: (*Runtime).workflowImports,
 		},
 		{
 			name:     "channel",
 			iface:    channelInterface,
 			reaches:  servableChannels,
-			backed:   func(r *Runtime) bool { return r.channels != nil },
-			missing:  ErrNoChannels,
 			register: (*Runtime).channelImports,
 		},
 		{
 			name:    "secret",
 			iface:   secretInterface,
 			reaches: secretGrantsOf,
-			backed:  func(r *Runtime) bool { return r.secrets != nil },
-			missing: ErrNoSecrets,
 			module:  (*Runtime).secretModule,
 		},
 		{
 			name:     "model",
 			iface:    modelInterface,
 			reaches:  modelGrantsOf,
-			backed:   func(r *Runtime) bool { return r.inference != nil },
-			missing:  ErrNoInference,
 			register: (*Runtime).modelImports,
 		},
 		{
@@ -178,15 +142,11 @@ func hostComponents() []hostComponent {
 	}
 }
 
-// imports is every capability's registration for one instantiation; a granted
-// capability with no backing is refused at Start rather than failing per request.
+// imports is every capability's registration for one instantiation.
 func (r *Runtime) imports(spec invoke.Spec) ([]component.Option, error) {
 	var out []component.Option
 	reg := hostmod.New()
 	for _, c := range hostComponents() {
-		if c.reaches != nil && len(c.reaches(spec)) > 0 && !c.backed(r) {
-			return nil, fmt.Errorf("%w: %s", c.missing, spec.Name)
-		}
 		if c.module != nil {
 			if err := c.module(r, reg, spec); err != nil {
 				return nil, fmt.Errorf("%s: %s: %w", spec.Name, c.name, err)

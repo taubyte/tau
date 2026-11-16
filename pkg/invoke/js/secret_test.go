@@ -9,7 +9,6 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/taubyte/tau/pkg/invoke"
-	js "github.com/taubyte/tau/pkg/invoke/js"
 	"github.com/taubyte/tau/pkg/invoke/secret"
 )
 
@@ -48,7 +47,7 @@ export default {
 };`
 
 func TestAFunctionReadsItsSecretThroughTheVaultModule(t *testing.T) {
-	f := newFixtureFiles(t, map[string]string{"worker.js": vaultWorker}, js.WithSecrets(reader{"h1": "sk_live_1"}))
+	f := newFixtureReading(t, map[string]string{"worker.js": vaultWorker}, reader{"h1": "sk_live_1"})
 	f.spec.Reaches = []invoke.Grant{
 		{Kind: "secret", Label: "stripe", Handle: "h1", Ops: []string{"get"}},
 		{Kind: "secret", Label: "unset", Handle: "h2", Ops: []string{"get"}},
@@ -76,7 +75,7 @@ func TestAFunctionReadsItsSecretThroughTheVaultModule(t *testing.T) {
 }
 
 func TestEachRealmReadsOnlyItsOwnGrants(t *testing.T) {
-	f := newFixtureFiles(t, map[string]string{"worker.js": vaultWorker}, js.WithSecrets(reader{"h1": "one", "h2": "two"}))
+	f := newFixtureReading(t, map[string]string{"worker.js": vaultWorker}, reader{"h1": "one", "h2": "two"})
 	first, second := f.spec, f.spec
 	first.Reaches = []invoke.Grant{{Kind: "secret", Label: "key", Handle: "h1", Ops: []string{"get"}}}
 	second.Name, second.Reaches = "shop/other", []invoke.Grant{{Kind: "secret", Label: "key", Handle: "h2", Ops: []string{"get"}}}
@@ -90,13 +89,6 @@ func TestEachRealmReadsOnlyItsOwnGrants(t *testing.T) {
 
 	require.Equal(t, "true:one", string(serve(t, a, get("/key")).Body))
 	require.Equal(t, "true:two", string(serve(t, b, get("/key")).Body))
-}
-
-func TestAGrantedSecretWithNoVaultIsRefusedAtStart(t *testing.T) {
-	f := newFixtureFiles(t, map[string]string{"worker.js": vaultWorker})
-	f.spec.Reaches = []invoke.Grant{{Kind: "secret", Label: "stripe", Handle: "h1", Ops: []string{"get"}}}
-	_, err := f.tier.Start(t.Context(), f.spec)
-	require.ErrorIs(t, err, js.ErrNoSecrets)
 }
 
 func TestAFunctionGrantedNoSecretStillImportsTheVault(t *testing.T) {

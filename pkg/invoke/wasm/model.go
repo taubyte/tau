@@ -34,10 +34,6 @@ const (
 )
 
 var (
-	// ErrNoInference is a spec that grants a model on a tier composed without a
-	// backing.
-	ErrNoInference = errors.New("wasm: this resource calls a model and this tier has nothing to call one with")
-
 	// ErrRefusedByProvider is a provider that answered no, as against being
 	// unreachable.
 	ErrRefusedByProvider = errors.New("wasm: the provider refused that request")
@@ -52,11 +48,6 @@ const SettingMaxTokens = specs.ModelParametersKeyMaxTokens
 // Inferences calls the model a grant names.
 type Inferences interface {
 	Infer(ctx context.Context, grant invoke.Grant, req *invoke.Inference) (*invoke.Answer, error)
-}
-
-// WithInference is what backs `taubyte:model/inference`.
-func WithInference(i Inferences) Option {
-	return func(r *Runtime) { r.inference = i }
 }
 
 func modelGrantsOf(spec invoke.Spec) map[string]invoke.Grant {
@@ -142,10 +133,6 @@ func (r *Runtime) modelImports(spec invoke.Spec) []component.Option {
 		if !grant.Allows(opInfer) {
 			return errorResult(modelFailure(errModelDenied, label+" cannot infer")), nil
 		}
-		if r.inference == nil {
-			return errorResult(modelFailure(errModelUnavailable, "this node has nothing to call a model with")), nil
-		}
-
 		req, err := inferenceFrom(args[1])
 		if err != nil {
 			return nil, fmt.Errorf("model.infer: %w", err)
@@ -156,7 +143,7 @@ func (r *Runtime) modelImports(spec invoke.Spec) []component.Option {
 		}
 		clamp(req, grant)
 
-		out, err := r.inference.Infer(ctx, grant, req)
+		out, err := r.backing.Infer(ctx, grant, req)
 		if err != nil {
 			return errorResult(modelArm(err)), nil
 		}

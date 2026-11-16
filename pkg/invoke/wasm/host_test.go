@@ -91,18 +91,6 @@ func TestASecondWorldReachesOnlyWhatThisTierServes(t *testing.T) {
 	}
 }
 
-func TestARowWithGrantsHasABackingAndAnError(t *testing.T) {
-	for _, c := range hostComponents() {
-		if c.reaches == nil {
-			require.Nil(t, c.backed, "%s is ungranted and names a backing", c.name)
-			require.NoError(t, c.missing, "%s is ungranted and names a refusal", c.name)
-			continue
-		}
-		require.NotNil(t, c.backed, "%s can be granted and has no backing to check", c.name)
-		require.Error(t, c.missing, "%s can be granted and says nothing when it is not backed", c.name)
-	}
-}
-
 func TestEachInterfaceIsRegisteredOnce(t *testing.T) {
 	seen := map[string]string{}
 	for _, c := range hostComponents() {

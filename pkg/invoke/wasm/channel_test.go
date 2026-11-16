@@ -48,7 +48,7 @@ func channelGrant(label, handle string, ops ...string) []invoke.Grant {
 
 func TestAComponentDialsAChannel(t *testing.T) {
 	far := &dialed{answer: []byte("pong")}
-	instance := start(t, tier(t, cacher(t), wasm.WithChannels(far)), invoke.Spec{
+	instance := start(t, backed(t, cacher(t), node{Channels: far}), invoke.Spec{
 		Name:    "fn",
 		Reaches: channelGrant("sync", "shop/prod/QmSync", "dial"),
 	})
@@ -66,7 +66,7 @@ func TestAComponentDialsAChannel(t *testing.T) {
 
 func TestAChannelNobodyAnswersIsRetryable(t *testing.T) {
 	far := &dialed{err: wasm.ErrNoAnswer}
-	instance := start(t, tier(t, cacher(t), wasm.WithChannels(far)), invoke.Spec{
+	instance := start(t, backed(t, cacher(t), node{Channels: far}), invoke.Spec{
 		Name:    "fn",
 		Reaches: channelGrant("sync", "h", "dial"),
 	})
@@ -78,7 +78,7 @@ func TestAChannelNobodyAnswersIsRetryable(t *testing.T) {
 
 func TestAChannelThatRefusesIsNotUnavailable(t *testing.T) {
 	far := &dialed{err: fmt.Errorf("the far end said: %w", wasm.ErrChannelFailed)}
-	instance := start(t, tier(t, cacher(t), wasm.WithChannels(far)), invoke.Spec{
+	instance := start(t, backed(t, cacher(t), node{Channels: far}), invoke.Spec{
 		Name:    "fn",
 		Reaches: channelGrant("sync", "h", "dial"),
 	})
@@ -89,7 +89,7 @@ func TestAChannelThatRefusesIsNotUnavailable(t *testing.T) {
 
 func TestAnUndeclaredChannelIsRefusedByName(t *testing.T) {
 	far := &dialed{}
-	instance := start(t, tier(t, cacher(t), wasm.WithChannels(far)), invoke.Spec{
+	instance := start(t, backed(t, cacher(t), node{Channels: far}), invoke.Spec{
 		Name:    "fn",
 		Reaches: channelGrant("sync", "h", "dial"),
 	})
@@ -104,7 +104,7 @@ func TestAnUndeclaredChannelIsRefusedByName(t *testing.T) {
 
 func TestAChannelGrantWithoutDialCannot(t *testing.T) {
 	far := &dialed{}
-	instance := start(t, tier(t, cacher(t), wasm.WithChannels(far)), invoke.Spec{
+	instance := start(t, backed(t, cacher(t), node{Channels: far}), invoke.Spec{
 		Name:    "fn",
 		Reaches: channelGrant("sync", "h"),
 	})
@@ -115,14 +115,6 @@ func TestAChannelGrantWithoutDialCannot(t *testing.T) {
 
 	handles, _ := far.seen()
 	require.Empty(t, handles)
-}
-
-func TestAChannelGrantNeedsATransport(t *testing.T) {
-	_, err := tier(t, cacher(t)).Start(t.Context(), invoke.Spec{
-		Name: "fn", Artifact: "bafy",
-		Reaches: channelGrant("sync", "h", "dial"),
-	})
-	require.ErrorIs(t, err, wasm.ErrNoChannels)
 }
 
 func TestTheChannelImportExistsWithoutAGrant(t *testing.T) {

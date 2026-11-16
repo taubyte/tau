@@ -6,7 +6,6 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/taubyte/tau/pkg/invoke"
-	"github.com/taubyte/tau/pkg/invoke/wasm"
 )
 
 // startGrant is a workflow a workload may begin a run of, as the composer
@@ -34,7 +33,7 @@ func starting(t *testing.T, grants ...invoke.Grant) (invoke.Instance, *work) {
 		grants = []invoke.Grant{startGrant("checkout", "shop/prod/QmFirstStep")}
 	}
 	sent := newWork()
-	instance := start(t, tier(t, cacher(t), wasm.WithQueues(sent)), invoke.Spec{
+	instance := start(t, backed(t, cacher(t), node{Queues: sent}), invoke.Spec{
 		Name: "fn", Reaches: grants,
 	})
 	return instance, sent
@@ -99,14 +98,6 @@ func TestARefusedWorkflowSaysWhy(t *testing.T) {
 	require.Contains(t, string(res.Body), "denied:")
 	require.Contains(t, string(res.Body), "no entry point")
 	require.Empty(t, sent.pushed())
-}
-
-func TestAServableWorkflowNeedsAQueueBacking(t *testing.T) {
-	_, err := tier(t, cacher(t)).Start(t.Context(), invoke.Spec{
-		Name: "fn", Artifact: "bafy",
-		Reaches: []invoke.Grant{startGrant("checkout", "shop/prod/QmFirstStep")},
-	})
-	require.ErrorIs(t, err, wasm.ErrNoWorkflows)
 }
 
 func TestTheWorkflowImportExistsWithoutAGrant(t *testing.T) {

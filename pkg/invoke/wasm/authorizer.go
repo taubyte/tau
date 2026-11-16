@@ -33,11 +33,6 @@ type Authorizers interface {
 	Ops(ctx context.Context, spec invoke.Spec, grant invoke.Grant, op string) ([]string, error)
 }
 
-// WithAuthorizers is what runs a resource's `authorizer:` block.
-func WithAuthorizers(a Authorizers) Option {
-	return func(r *Runtime) { r.authorizers = a }
-}
-
 // contains reports whether ops holds op.
 func contains(ops []string, op string) bool {
 	for _, have := range ops {
@@ -64,10 +59,6 @@ var (
 	// ErrNotAnAuthorizer is a component answering in a shape this world lacks: the
 	// author's bug, not a denial.
 	ErrNotAnAuthorizer = errors.New("wasm: that component did not answer as an authorizer")
-
-	// ErrNoAuthorizers is a guarded grant on a tier with nothing to ask, refused at
-	// Start rather than denying every op later.
-	ErrNoAuthorizers = errors.New("wasm: this resource is guarded by an authorizer and this tier has nothing to ask")
 
 	// ErrUndecided is an authorizer that ran and declined to decide, which is not a
 	// refusal.

@@ -348,14 +348,43 @@ func echoServer(port int) (closer, error) {
 
 func newRuntime(t *testing.T, rt *fakeBackend, img Image, adjust func() []Option) *Runtime {
 	t.Helper()
-	opts := []Option{WithBackend(rt), WithReadyInterval(2 * time.Millisecond), WithReadyTimeout(3 * time.Second)}
+	return newRuntimeOn(t, on(rt), img, adjust)
+}
+
+// newRuntimeOn is newRuntime on a node a test composed.
+func newRuntimeOn(t *testing.T, n node, img Image, adjust func() []Option) *Runtime {
+	t.Helper()
+	opts := []Option{WithReadyInterval(2 * time.Millisecond), WithReadyTimeout(3 * time.Second)}
 	if adjust != nil {
 		opts = append(opts, adjust()...)
 	}
-	e, err := New(func(invoke.Spec) (Image, error) { return img, nil }, opts...)
+	e, err := New(func(invoke.Spec) (Image, error) { return img, nil }, n, opts...)
 	require.NoError(t, err)
-	t.Cleanup(rt.closeAll)
+	t.Cleanup(n.Backend.(*fakeBackend).closeAll)
 	return e
+}
+
+// node is a node as a test composes it: a daemon, and the volumes and secrets it was
+// given.
+type node struct {
+	Backend
+	Volumes
+	Secrets
+}
+
+// on is a node running rt, with nowhere to keep a directory and no secret set.
+func on(rt Backend) node { return node{Backend: rt, Volumes: unkept{}, Secrets: unset{}} }
+
+// unkept is a node's volumes when it has nowhere to keep a directory.
+type unkept struct{}
+
+func (unkept) Mount(context.Context, invoke.Grant) (string, error) { return "", ErrNoVolumes }
+
+// unset is a node's secrets when none is set.
+type unset struct{}
+
+func (unset) SecretFor(context.Context, invoke.Grant) ([]byte, error) {
+	return nil, errors.New("no secret is set")
 }
 
 func spec() invoke.Spec {
@@ -643,7 +672,7 @@ func TestStartFailuresAreReported(t *testing.T) {
 		rt := newFakeBackend()
 		e, err := New(func(invoke.Spec) (Image, error) {
 			return Image{}, errors.New("no build for this revision")
-		}, WithBackend(rt))
+		}, on(rt))
 		require.NoError(t, err)
 		_, err = e.Start(context.Background(), spec())
 		require.Error(t, err)
@@ -665,18 +694,18 @@ func TestStartFailuresAreReported(t *testing.T) {
 }
 
 func TestOptionsAreValidated(t *testing.T) {
-	_, err := New(func(invoke.Spec) (Image, error) { return Image{}, nil })
+	_, err := New(func(invoke.Spec) (Image, error) { return Image{}, nil }, nil)
 	require.ErrorIs(t, err, ErrNoBackend)
 
-	_, err = New(nil, WithBackend(newFakeBackend()))
+	_, err = New(nil, on(newFakeBackend()))
 	require.Error(t, err, "an engine that cannot say what to run is not an engine")
 
 	_, err = New(func(invoke.Spec) (Image, error) { return Image{}, nil },
-		WithBackend(newFakeBackend()), WithReadyTimeout(-time.Second))
+		on(newFakeBackend()), WithReadyTimeout(-time.Second))
 	require.Error(t, err)
 
 	e, err := New(func(invoke.Spec) (Image, error) { return Image{}, nil },
-		WithBackend(newFakeBackend()))
+		on(newFakeBackend()))
 	require.NoError(t, err)
 	require.Equal(t, DefaultReadyTimeout, e.opts.readyTimeout)
 	require.Equal(t, Name, e.Name())
@@ -721,7 +750,6 @@ func TestEveryOptionRefusesWhatItCannotUse(t *testing.T) {
 		opt  Option
 	}
 	for _, tc := range []testCase{
-		{"a nil backend", WithBackend(nil)},
 		{"a ready timeout of zero", WithReadyTimeout(0)},
 		{"a negative ready timeout", WithReadyTimeout(-time.Second)},
 		{"a negative ready interval", WithReadyInterval(-time.Second)},
@@ -730,7 +758,7 @@ func TestEveryOptionRefusesWhatItCannotUse(t *testing.T) {
 		{"a nil dialer", WithDialer(nil)},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			_, err := New(resolve, WithBackend(newFakeBackend()), tc.opt)
+			_, err := New(resolve, on(newFakeBackend()), tc.opt)
 			require.Error(t, err)
 		})
 	}
@@ -739,7 +767,7 @@ func TestEveryOptionRefusesWhatItCannotUse(t *testing.T) {
 func TestTheOptionsThatAreAcceptedTakeEffect(t *testing.T) {
 	rt := newFakeBackend()
 	e, err := New(func(invoke.Spec) (Image, error) { return Image{}, nil },
-		WithBackend(rt),
+		on(rt),
 		WithReadyTimeout(11*time.Second),
 		WithReadyInterval(12*time.Millisecond),
 		WithStopTimeout(13*time.Second),
@@ -788,7 +816,7 @@ func TestNoAllowlistIsNotWarnedAbout(t *testing.T) {
 }
 
 func TestWithWarnRefusesNil(t *testing.T) {
-	_, err := New(ImageFromSpec, WithWarn(nil))
+	_, err := New(ImageFromSpec, on(newFakeBackend()), WithWarn(nil))
 	require.Error(t, err)
 }
 

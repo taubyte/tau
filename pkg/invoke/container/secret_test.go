@@ -70,7 +70,7 @@ func TestAWorkloadReadsWhatItIsGrantedAndNothingElse(t *testing.T) {
 	rt := newFakeBackend()
 	rt.imagePresent = true
 	secrets := &held{values: map[string]string{"stripe": "sk_live_1", "slack": "xoxb"}}
-	e := newRuntime(t, rt, Image{Ref: "acme/shop:1"}, func() []Option { return []Option{WithSecrets(secrets)} })
+	e := newRuntimeOn(t, node{Backend: rt, Volumes: unkept{}, Secrets: secrets}, Image{Ref: "acme/shop:1"}, nil)
 
 	s := spec()
 	s.Reaches = []invoke.Grant{
@@ -111,7 +111,7 @@ func TestAWorkloadReadsWhatItIsGrantedAndNothingElse(t *testing.T) {
 func TestAWorkloadGrantedNoSecretGetsNoVault(t *testing.T) {
 	rt := newFakeBackend()
 	rt.imagePresent = true
-	e := newRuntime(t, rt, Image{Ref: "acme/shop:1"}, func() []Option { return []Option{WithSecrets(&held{})} })
+	e := newRuntimeOn(t, node{Backend: rt, Volumes: unkept{}, Secrets: &held{}}, Image{Ref: "acme/shop:1"}, nil)
 
 	inst, err := e.Start(context.Background(), spec())
 	require.NoError(t, err)
@@ -121,7 +121,9 @@ func TestAWorkloadGrantedNoSecretGetsNoVault(t *testing.T) {
 	require.Empty(t, created[0].Volumes)
 }
 
-func TestANodeWithNothingToReadWithSaysSo(t *testing.T) {
+// A secret the node cannot read is answered unavailable with the node's reason, and
+// is served all the same: the tier warns of nothing.
+func TestASecretTheNodeCannotReadIsUnavailable(t *testing.T) {
 	rt := newFakeBackend()
 	rt.imagePresent = true
 	var warnings []string
@@ -139,9 +141,8 @@ func TestANodeWithNothingToReadWithSaysSo(t *testing.T) {
 	status, body, err := read(vaultMount(t, created[0]).Source, "stripe")
 	require.NoError(t, err)
 	require.Equal(t, http.StatusServiceUnavailable, status)
-	require.Contains(t, body, "this node has nothing to read a secret with")
-	require.Len(t, warnings, 1)
-	require.Contains(t, warnings[0], "(secret)")
+	require.Contains(t, body, "no secret is set")
+	require.Empty(t, warnings)
 }
 
 func TestASecretAJobPrintsIsMaskedInItsFailure(t *testing.T) {
@@ -159,7 +160,7 @@ func TestASecretAJobPrintsIsMaskedInItsFailure(t *testing.T) {
 		return "", "no vault", 2
 	}
 	secrets := &held{values: map[string]string{"stripe": "sk_live_1"}}
-	e := newRuntime(t, rt, Image{Ref: "acme/exporter:2"}, func() []Option { return []Option{WithSecrets(secrets)} })
+	e := newRuntimeOn(t, node{Backend: rt, Volumes: unkept{}, Secrets: secrets}, Image{Ref: "acme/exporter:2"}, nil)
 
 	s := jobSpec()
 	s.Reaches = []invoke.Grant{secretGrant("stripe", "get")}
@@ -182,7 +183,7 @@ func TestAStartThatFailsTakesItsVaultWithIt(t *testing.T) {
 	rt := newFakeBackend()
 	rt.imagePresent = true
 	rt.startErr = errors.New("no room")
-	e := newRuntime(t, rt, Image{Ref: "acme/shop:1"}, func() []Option { return []Option{WithSecrets(&held{})} })
+	e := newRuntimeOn(t, node{Backend: rt, Volumes: unkept{}, Secrets: &held{}}, Image{Ref: "acme/shop:1"}, nil)
 
 	s := spec()
 	s.Reaches = []invoke.Grant{secretGrant("stripe", "get")}
@@ -194,9 +195,4 @@ func TestAStartThatFailsTakesItsVaultWithIt(t *testing.T) {
 	rt.mu.Unlock()
 	_, err = os.Stat(vaultMount(t, cfg).Source)
 	require.ErrorIs(t, err, os.ErrNotExist)
-}
-
-func TestANilSecretsReaderIsRefused(t *testing.T) {
-	_, err := New(ImageFromSpec, WithBackend(newFakeBackend()), WithSecrets(nil))
-	require.ErrorContains(t, err, "a nil secrets reader")
 }

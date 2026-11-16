@@ -13,6 +13,7 @@ import (
 
 	"github.com/taubyte/tau/pkg/invoke"
 	"github.com/taubyte/tau/pkg/invoke/wasm"
+	"github.com/taubyte/tau/pkg/specs"
 )
 
 // Every test runs a real component built from wit/handler.wit (fixtures/handler), so
@@ -46,10 +47,45 @@ func (nopSeekCloser) Close() error { return nil }
 
 func tier(t *testing.T, code []byte, opts ...wasm.Option) *wasm.Runtime {
 	t.Helper()
-	r, err := wasm.New(&store{content: code}, opts...)
+	return backed(t, code, node{}, opts...)
+}
+
+// backed is a tier over the capabilities n backs.
+func backed(t *testing.T, code []byte, n node, opts ...wasm.Option) *wasm.Runtime {
+	t.Helper()
+	r, err := wasm.New(&store{content: code}, n, opts...)
 	require.NoError(t, err)
 	t.Cleanup(func() { r.Close() })
 	return r
+}
+
+// node backs the capabilities a test sets; the rest are never reached, since a grant
+// a spec does not hold is refused before its backing is asked.
+type node struct {
+	wasm.Caches
+	wasm.SQL
+	wasm.KVs
+	wasm.DocumentStores
+	wasm.VectorStores
+	wasm.Queues
+	wasm.Logs
+	wasm.Buckets
+	wasm.Admitter
+	wasm.Channels
+	wasm.Authorizers
+	wasm.Secrets
+	wasm.Inferences
+	streams, bus wasm.Streams
+}
+
+var _ wasm.Backing = node{}
+
+// Publish sends to a bus or a stream by the grant's kind.
+func (n node) Publish(ctx context.Context, grant invoke.Grant, message []byte) error {
+	if grant.Kind == specs.KindBus {
+		return n.bus.Publish(ctx, grant, message)
+	}
+	return n.streams.Publish(ctx, grant, message)
 }
 
 func start(t *testing.T, r *wasm.Runtime, spec invoke.Spec) invoke.Instance {
@@ -90,7 +126,7 @@ func TestTheEngineModeIsTheOperators(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, "GET hello", string(res.Body))
 
-	_, err = wasm.New(&store{}, wasm.WithMode("jit"))
+	_, err = wasm.New(&store{}, node{}, wasm.WithMode("jit"))
 	require.ErrorIs(t, err, wasm.ErrUnknownMode)
 	require.ErrorContains(t, err, `"jit"`)
 }
@@ -225,8 +261,10 @@ func TestTheMemoryCeilingIsHonoured(t *testing.T) {
 }
 
 func TestWhatItRefuses(t *testing.T) {
-	_, err := wasm.New(nil)
+	_, err := wasm.New(nil, node{})
 	require.ErrorIs(t, err, wasm.ErrNoAssets)
+	_, err = wasm.New(&store{}, nil)
+	require.ErrorIs(t, err, wasm.ErrNoBacking)
 
 	r := tier(t, handler(t))
 	require.Equal(t, wasm.Name, r.Name())
@@ -235,7 +273,7 @@ func TestWhatItRefuses(t *testing.T) {
 	require.ErrorIs(t, err, wasm.ErrNoArtifact)
 
 	// An artifact the store cannot fetch is a cold start that failed, named.
-	missing, err := wasm.New(&store{err: errors.New("no provider for that cid")})
+	missing, err := wasm.New(&store{err: errors.New("no provider for that cid")}, node{})
 	require.NoError(t, err)
 	defer missing.Close()
 	_, err = missing.Start(t.Context(), invoke.Spec{Artifact: "bafygone"})
@@ -282,7 +320,7 @@ func TestItIsAPoolTier(t *testing.T) {
 
 func TestAGuestsOutputIsRoutedPerWorkload(t *testing.T) {
 	var asked []string
-	r, err := wasm.New(&store{content: handler(t)},
+	r, err := wasm.New(&store{content: handler(t)}, node{},
 		wasm.WithOutput(func(spec invoke.Spec) (io.Writer, io.Writer) {
 			asked = append(asked, spec.Name)
 			return io.Discard, io.Discard
@@ -299,7 +337,7 @@ func TestAGuestsOutputIsRoutedPerWorkload(t *testing.T) {
 }
 
 func TestASinkThatAnswersNothing(t *testing.T) {
-	r, err := wasm.New(&store{content: handler(t)},
+	r, err := wasm.New(&store{content: handler(t)}, node{},
 		wasm.WithOutput(func(invoke.Spec) (io.Writer, io.Writer) { return nil, nil }))
 	require.NoError(t, err)
 	defer r.Close()

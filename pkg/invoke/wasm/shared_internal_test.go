@@ -31,12 +31,15 @@ func (c *counted) Read(context.Context, string) (io.ReadCloser, error) {
 	return io.NopCloser(bytes.NewReader(c.code)), nil
 }
 
+// unbacked is a node backing nothing these tests reach.
+type unbacked struct{ Backing }
+
 func sharedTier(t *testing.T, keep time.Duration) (*Runtime, *counted) {
 	t.Helper()
 	code, err := os.ReadFile("fixtures/handler.wasm")
 	require.NoError(t, err)
 	assets := &counted{code: code}
-	r, err := New(assets, WithKeep(keep))
+	r, err := New(assets, unbacked{}, WithKeep(keep))
 	require.NoError(t, err)
 	t.Cleanup(func() { r.Close() })
 	return r, assets
@@ -148,7 +151,7 @@ type failing struct{}
 func (failing) Read([]byte) (int, error) { return 0, errors.New("the read broke") }
 
 func TestAComponentThatCannotBeReadIsSaidSo(t *testing.T) {
-	r, err := New(broken{})
+	r, err := New(broken{}, unbacked{})
 	require.NoError(t, err)
 	t.Cleanup(func() { r.Close() })
 	_, err = r.Start(t.Context(), sharedSpec)

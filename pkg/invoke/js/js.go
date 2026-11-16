@@ -85,9 +85,8 @@ var (
 	// so what it wrote would vanish with the instance.
 	ErrNoMounts = errors.New("js: a realm is given no filesystem, and the workload declared a mount")
 
-	// ErrNoSecrets is a function granted a secret on a tier composed without a
-	// vault.
-	ErrNoSecrets = errors.New("js: this resource reads a secret and this tier has nothing to read one with")
+	// ErrNoSecrets is a tier composed with nothing to read a secret with.
+	ErrNoSecrets = errors.New("js: nothing to read a secret with")
 
 	// ErrNoHandler is an entry module that does not export a handler.
 	ErrNoHandler = errors.New("js: the entry exports no handler")
@@ -207,17 +206,15 @@ func WithWarn(warn func(format string, args ...any)) Option {
 	return func(r *Runtime) { r.warn = warn }
 }
 
-// WithSecrets is what backs `taubyte:secret/vault`.
-func WithSecrets(s secret.Reader) Option {
-	return func(r *Runtime) { r.secrets = s }
-}
-
-// New builds the tier.
-func New(assets Assets, opts ...Option) (*Runtime, error) {
+// New builds the tier, its functions reading their secrets through secrets.
+func New(assets Assets, secrets secret.Reader, opts ...Option) (*Runtime, error) {
 	if assets == nil {
 		return nil, ErrNoAssets
 	}
-	r := &Runtime{assets: assets, mode: DefaultMode(), maxArchive: DefaultMaxArchive}
+	if secrets == nil {
+		return nil, ErrNoSecrets
+	}
+	r := &Runtime{assets: assets, secrets: secrets, mode: DefaultMode(), maxArchive: DefaultMaxArchive}
 	for _, apply := range opts {
 		apply(r)
 	}
@@ -272,9 +269,6 @@ func (r *Runtime) Start(ctx context.Context, spec invoke.Spec) (invoke.Instance,
 	}
 	if mounted := spec.Mounted(); len(mounted) > 0 {
 		return nil, fmt.Errorf("%w: %s wants %s", ErrNoMounts, spec.Name, mounted[0].Label)
-	}
-	if len(secret.GrantsOf(spec)) > 0 && r.secrets == nil {
-		return nil, fmt.Errorf("%w: %s", ErrNoSecrets, spec.Name)
 	}
 	r.unserved(spec)
 

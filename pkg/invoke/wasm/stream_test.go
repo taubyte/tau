@@ -10,7 +10,6 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/taubyte/tau/pkg/invoke"
-	"github.com/taubyte/tau/pkg/invoke/wasm"
 )
 
 // The real component: "/publish/<stream>/" with the body as message, answering the
@@ -47,7 +46,7 @@ func streamGrant(label, handle string, ops ...string) []invoke.Grant {
 
 func TestAComponentPublishes(t *testing.T) {
 	sent := newPublisher()
-	instance := start(t, tier(t, cacher(t), wasm.WithStreams(sent)), invoke.Spec{
+	instance := start(t, backed(t, cacher(t), node{streams: sent}), invoke.Spec{
 		Name:    "shop/prod/function/checkout",
 		Reaches: streamGrant("orders", "shop/prod/QmOrders", "publish"),
 	})
@@ -60,7 +59,7 @@ func TestAComponentPublishes(t *testing.T) {
 
 func TestAnEmptyMessageIsStillAMessage(t *testing.T) {
 	sent := newPublisher()
-	instance := start(t, tier(t, cacher(t), wasm.WithStreams(sent)), invoke.Spec{
+	instance := start(t, backed(t, cacher(t), node{streams: sent}), invoke.Spec{
 		Name: "fn", Reaches: streamGrant("orders", "h", "publish"),
 	})
 
@@ -71,7 +70,7 @@ func TestAnEmptyMessageIsStillAMessage(t *testing.T) {
 
 func TestAnUndeclaredStreamIsRefused(t *testing.T) {
 	sent := newPublisher()
-	instance := start(t, tier(t, cacher(t), wasm.WithStreams(sent)), invoke.Spec{
+	instance := start(t, backed(t, cacher(t), node{streams: sent}), invoke.Spec{
 		Name: "fn", Reaches: streamGrant("orders", "h", "publish"),
 	})
 
@@ -83,7 +82,7 @@ func TestAnUndeclaredStreamIsRefused(t *testing.T) {
 
 func TestAGrantForSubscribeDoesNotAllowPublish(t *testing.T) {
 	sent := newPublisher()
-	instance := start(t, tier(t, cacher(t), wasm.WithStreams(sent)), invoke.Spec{
+	instance := start(t, backed(t, cacher(t), node{streams: sent}), invoke.Spec{
 		Name: "fn", Reaches: streamGrant("orders", "h", "subscribe"),
 	})
 
@@ -95,7 +94,7 @@ func TestAGrantForSubscribeDoesNotAllowPublish(t *testing.T) {
 
 func TestARefusedStreamCarriesItsReason(t *testing.T) {
 	sent := newPublisher()
-	instance := start(t, tier(t, cacher(t), wasm.WithStreams(sent)), invoke.Spec{
+	instance := start(t, backed(t, cacher(t), node{streams: sent}), invoke.Spec{
 		Name: "fn",
 		Reaches: []invoke.Grant{{
 			Kind: "stream", Label: "orders", Handle: "h", Ops: []string{"publish"},
@@ -111,7 +110,7 @@ func TestARefusedStreamCarriesItsReason(t *testing.T) {
 
 func TestAGrantOfAnotherKindDoesNotPublish(t *testing.T) {
 	sent := newPublisher()
-	instance := start(t, tier(t, cacher(t), wasm.WithCaches(newCaches("h")), wasm.WithStreams(sent)),
+	instance := start(t, backed(t, cacher(t), node{Caches: newCaches("h"), streams: sent}),
 		invoke.Spec{
 			Name: "fn",
 			Reaches: []invoke.Grant{
@@ -122,13 +121,6 @@ func TestAGrantOfAnotherKindDoesNotPublish(t *testing.T) {
 	res := call(t, instance, "/publish/orders/", []byte("x"))
 	require.Equal(t, 403, res.Status)
 	require.Equal(t, "no-such-stream:orders", string(res.Body))
-}
-
-func TestATierWithNoStreamsRefusesAWorkloadThatPublishes(t *testing.T) {
-	_, err := tier(t, cacher(t)).Start(t.Context(), invoke.Spec{
-		Name: "fn", Artifact: "bafy", Reaches: streamGrant("orders", "h", "publish"),
-	})
-	require.ErrorIs(t, err, wasm.ErrNoStreams)
 }
 
 func TestATierWithNoStreamsRunsAWorkloadThatPublishesToNothing(t *testing.T) {
@@ -146,7 +138,7 @@ func TestAPublishFailureIsUnavailable(t *testing.T) {
 	sent := newPublisher()
 	sent.err = errors.New("the swarm is unreachable")
 
-	instance := start(t, tier(t, cacher(t), wasm.WithStreams(sent)), invoke.Spec{
+	instance := start(t, backed(t, cacher(t), node{streams: sent}), invoke.Spec{
 		Name: "fn", Reaches: streamGrant("orders", "h", "publish"),
 	})
 
@@ -160,7 +152,7 @@ func TestACacheAndAStreamInOneWorkload(t *testing.T) {
 	backing := newCaches("QmCache")
 	sent := newPublisher()
 
-	instance := start(t, tier(t, cacher(t), wasm.WithCaches(backing), wasm.WithStreams(sent)),
+	instance := start(t, backed(t, cacher(t), node{Caches: backing, streams: sent}),
 		invoke.Spec{
 			Name: "fn",
 			Reaches: []invoke.Grant{
@@ -180,7 +172,7 @@ func busGrant(label, handle string, ops ...string) []invoke.Grant {
 
 func TestAComponentPublishesToABus(t *testing.T) {
 	sent := newPublisher()
-	instance := start(t, tier(t, cacher(t), wasm.WithBus(sent)), invoke.Spec{
+	instance := start(t, backed(t, cacher(t), node{bus: sent}), invoke.Spec{
 		Name: "fn", Reaches: busGrant("chat", "shop/prod/QmChat", "publish"),
 	})
 
@@ -193,7 +185,7 @@ func TestABusGrantIsNotAStreamGrant(t *testing.T) {
 	streams := newPublisher()
 	buses := newPublisher()
 
-	instance := start(t, tier(t, cacher(t), wasm.WithStreams(streams), wasm.WithBus(buses)),
+	instance := start(t, backed(t, cacher(t), node{streams: streams, bus: buses}),
 		invoke.Spec{
 			Name: "fn",
 			Reaches: []invoke.Grant{
@@ -211,7 +203,7 @@ func TestABusGrantIsNotAStreamGrant(t *testing.T) {
 
 func TestAnUndeclaredBusIsRefused(t *testing.T) {
 	sent := newPublisher()
-	instance := start(t, tier(t, cacher(t), wasm.WithBus(sent)), invoke.Spec{
+	instance := start(t, backed(t, cacher(t), node{bus: sent}), invoke.Spec{
 		Name: "fn", Reaches: busGrant("chat", "h", "publish"),
 	})
 
@@ -223,18 +215,11 @@ func TestAnUndeclaredBusIsRefused(t *testing.T) {
 
 func TestAGrantForBusSubscribeDoesNotPublish(t *testing.T) {
 	sent := newPublisher()
-	instance := start(t, tier(t, cacher(t), wasm.WithBus(sent)), invoke.Spec{
+	instance := start(t, backed(t, cacher(t), node{bus: sent}), invoke.Spec{
 		Name: "fn", Reaches: busGrant("chat", "h", "subscribe"),
 	})
 
 	res := call(t, instance, "/broadcast/chat/", []byte("x"))
 	require.Equal(t, 403, res.Status)
 	require.Equal(t, "denied:chat cannot publish", string(res.Body))
-}
-
-func TestATierWithNoBusRefusesAWorkloadThatPublishesToOne(t *testing.T) {
-	_, err := tier(t, cacher(t)).Start(t.Context(), invoke.Spec{
-		Name: "fn", Artifact: "bafy", Reaches: busGrant("chat", "h", "publish"),
-	})
-	require.ErrorIs(t, err, wasm.ErrNoBus)
 }

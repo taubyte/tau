@@ -38,11 +38,6 @@ const (
 )
 
 var (
-	// ErrNoLogs is a spec that reaches a log on a tier composed without a
-	// backing. It is a construction fault rather than a guest's, so it is
-	// refused at Start rather than at the first call.
-	ErrNoLogs = errors.New("wasm: this resource reaches a log and this tier has nothing to append to")
-
 	// ErrRecordTooLarge is one record bigger than the log will take.
 	ErrRecordTooLarge = errors.New("wasm: that record is larger than this log accepts")
 
@@ -76,11 +71,6 @@ type Logs interface {
 	Read(ctx context.Context, grant invoke.Grant, after string, limit uint32) ([]Record, error)
 }
 
-// WithLogs is what backs `taubyte:log/records`.
-func WithLogs(l Logs) Option {
-	return func(r *Runtime) { r.logs = l }
-}
-
 // logGrantsOf is the log grants this tier must serve; refused ones don't count.
 func logGrantsOf(spec invoke.Spec) map[string]invoke.Grant {
 	var out map[string]invoke.Grant
@@ -110,9 +100,6 @@ func (r *Runtime) logImports(spec invoke.Spec) []component.Option {
 				return grant, logFailure(errLogUnavailable, why.detail)
 			}
 			return grant, logFailure(errLogDenied, why.detail)
-		}
-		if r.logs == nil {
-			return grant, logFailure(errLogUnavailable, "this node has nothing to append to")
 		}
 		return grant, nil
 	}
@@ -151,7 +138,7 @@ func (r *Runtime) logImports(spec invoke.Spec) []component.Option {
 			return errorResult(refused), nil
 		}
 
-		cursor, err := r.logs.Append(ctx, grant, data)
+		cursor, err := r.backing.Append(ctx, grant, data)
 		if err != nil {
 			return errorResult(logArm(err)), nil
 		}
@@ -186,7 +173,7 @@ func (r *Runtime) logImports(spec invoke.Spec) []component.Option {
 			return errorResult(refused), nil
 		}
 
-		records, err := r.logs.Read(ctx, grant, after, limit)
+		records, err := r.backing.Read(ctx, grant, after, limit)
 		if err != nil {
 			return errorResult(logArm(err)), nil
 		}

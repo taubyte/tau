@@ -2,6 +2,7 @@ package acme
 
 import (
 	"context"
+	"crypto"
 	"crypto/ecdsa"
 	"crypto/ed25519"
 	"crypto/elliptic"
@@ -16,8 +17,6 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
-	"os"
-	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
@@ -145,16 +144,45 @@ func newCloud(t *testing.T, eab map[string]string) *cloud {
 	return c
 }
 
-func (c *cloud) issuer(t *testing.T, cfg certificate.ACME, dir string, opts ...Option) *Issuer {
+func (c *cloud) issuer(t *testing.T, cfg certificate.ACME, k keeping, opts ...Option) *Issuer {
+	t.Helper()
+	return c.issuerAs(t, cfg, mint(t), k, opts...)
+}
+
+// issuerAs is an issuer signing as key.
+func (c *cloud) issuerAs(t *testing.T, cfg certificate.ACME, key crypto.Signer, k keeping, opts ...Option) *Issuer {
 	t.Helper()
 	cfg.Enabled, cfg.Directory = true, c.directory
 	if !cfg.InsecureSkipVerify {
 		cfg.RootCA = c.rootCA
 	}
-	i, err := New(cfg, dir, opts...)
+	i, err := New(cfg, key, k, opts...)
 	require.NoError(t, err)
 	c.answer = i.Challenge
 	return i
+}
+
+// keeping is where an issuer under test keeps what it issues, and presents through
+// the cloud's TXT records.
+type keeping struct {
+	*memStore
+	*presenter
+}
+
+func (c *cloud) keeping() keeping {
+	return keeping{memStore: &memStore{blobs: map[string][]byte{}}, presenter: c.txt}
+}
+
+// nowhere is a keeper with no CA behind it, for what never orders.
+func nowhere() keeping {
+	return keeping{memStore: &memStore{blobs: map[string][]byte{}}, presenter: &presenter{records: map[string][]string{}}}
+}
+
+func mint(t *testing.T) crypto.Signer {
+	t.Helper()
+	key, _, err := MintKey()
+	require.NoError(t, err)
+	return key
 }
 
 func (c *cloud) verify(t *testing.T, cert []byte, name string) {
@@ -175,8 +203,8 @@ func intermediates(c *cloud) *x509.CertPool {
 
 func TestIssuesKeepsAndReloads(t *testing.T) {
 	c := newCloud(t, nil)
-	dir := t.TempDir()
-	i := c.issuer(t, certificate.ACME{Email: "ops@example.io"}, dir)
+	kept, key := c.keeping(), mint(t)
+	i := c.issuerAs(t, certificate.ACME{Email: "ops@example.io"}, key, kept)
 
 	cert, err := i.Certificate(t.Context(), "A.Shop.Example.IO.")
 	require.NoError(t, err)
@@ -186,18 +214,17 @@ func TestIssuesKeepsAndReloads(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, cert.Certificate[0], again.Certificate[0], "a kept certificate is not reissued")
 
-	// A NEW ISSUER OVER THE SAME DIRECTORY reloads it, and the minted account key.
-	reloaded := c.issuer(t, certificate.ACME{}, dir)
+	// A NEW ISSUER OVER THE SAME STORE reloads it.
+	reloaded := c.issuerAs(t, certificate.ACME{}, key, kept)
 	got, err := reloaded.Certificate(t.Context(), "a.shop.example.io")
 	require.NoError(t, err)
 	require.Equal(t, cert.Certificate[0], got.Certificate[0])
-	require.Equal(t, i.client.Key.Public(), reloaded.client.Key.Public())
 }
 
 func TestADueCertificateIsServedAndRenewed(t *testing.T) {
 	c := newCloud(t, nil)
 	now := time.Now()
-	i := c.issuer(t, certificate.ACME{}, t.TempDir(), WithClock(func() time.Time { return now }))
+	i := c.issuer(t, certificate.ACME{}, c.keeping(), WithClock(func() time.Time { return now }))
 	first, err := i.Certificate(t.Context(), "r.example.io")
 	require.NoError(t, err)
 
@@ -220,26 +247,26 @@ func TestAnExternalAccountBindingIsPresented(t *testing.T) {
 	mac := base64.RawURLEncoding.EncodeToString([]byte("0123456789abcdef0123456789abcdef"))
 	c := newCloud(t, map[string]string{"kid-1": mac})
 
-	_, err := c.issuer(t, certificate.ACME{}, t.TempDir()).Certificate(t.Context(), "e.example.io")
+	_, err := c.issuer(t, certificate.ACME{}, c.keeping()).Certificate(t.Context(), "e.example.io")
 	require.ErrorContains(t, err, "registering the account", "the CA requires a binding")
 
-	i := c.issuer(t, certificate.ACME{EAB: certificate.EAB{KeyID: "kid-1", HMAC: mac + "="}}, t.TempDir())
+	i := c.issuer(t, certificate.ACME{EAB: certificate.EAB{KeyID: "kid-1", HMAC: mac + "="}}, c.keeping())
 	_, err = i.Certificate(t.Context(), "e.example.io")
 	require.NoError(t, err)
 }
 
 func TestInsecureSkipVerifyReachesAnUntrustedDirectory(t *testing.T) {
 	c := newCloud(t, nil)
-	_, err := New(certificate.ACME{Enabled: true, Directory: c.directory}, t.TempDir())
+	_, err := New(certificate.ACME{Enabled: true, Directory: c.directory}, mint(t), c.keeping())
 	require.NoError(t, err)
 
-	i := c.issuer(t, certificate.ACME{InsecureSkipVerify: true}, t.TempDir())
+	i := c.issuer(t, certificate.ACME{InsecureSkipVerify: true}, c.keeping())
 	_, err = i.Certificate(t.Context(), "s.example.io")
 	require.NoError(t, err)
 
 	// Trusting neither, the directory is refused.
 	cfg := certificate.ACME{Enabled: true, Directory: c.directory}
-	untrusted, err := New(cfg, t.TempDir())
+	untrusted, err := New(cfg, mint(t), c.keeping())
 	require.NoError(t, err)
 	_, err = untrusted.Certificate(t.Context(), "s.example.io")
 	require.Error(t, err)
@@ -247,7 +274,7 @@ func TestInsecureSkipVerifyReachesAnUntrustedDirectory(t *testing.T) {
 
 func TestAHandshakeGivesUpWithoutStoppingTheIssuance(t *testing.T) {
 	c := newCloud(t, nil)
-	i := c.issuer(t, certificate.ACME{}, t.TempDir())
+	i := c.issuer(t, certificate.ACME{}, c.keeping())
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
 	_, err := i.Certificate(ctx, "c.example.io")
@@ -255,15 +282,15 @@ func TestAHandshakeGivesUpWithoutStoppingTheIssuance(t *testing.T) {
 }
 
 func TestWhatIsRefused(t *testing.T) {
-	dir := t.TempDir()
-	_, err := New(certificate.ACME{}, dir)
+	key := mint(t)
+	_, err := New(certificate.ACME{}, key, nowhere())
 	require.ErrorIs(t, err, ErrDisabled)
 	require.ErrorIs(t, Check(certificate.ACME{}), ErrDisabled)
 	require.NoError(t, Check(certificate.ACME{Enabled: true}))
-	_, err = New(certificate.ACME{Enabled: true}, "")
-	require.ErrorIs(t, err, ErrNoDir)
-	_, err = New(certificate.ACME{Enabled: true}, filepath.Join(dir, "\x00"))
-	require.Error(t, err)
+	_, err = New(certificate.ACME{Enabled: true}, nil, nowhere())
+	require.ErrorIs(t, err, ErrNoAccountKey)
+	_, err = New(certificate.ACME{Enabled: true}, key, nil)
+	require.ErrorIs(t, err, ErrNoKeeper)
 
 	for name, cfg := range map[string]certificate.ACME{
 		"half an eab":     {EAB: certificate.EAB{KeyID: "kid"}},
@@ -271,7 +298,7 @@ func TestWhatIsRefused(t *testing.T) {
 		"root ca nothing": {RootCA: "nope"},
 	} {
 		cfg.Enabled = true
-		_, err := New(cfg, t.TempDir())
+		_, err := New(cfg, key, nowhere())
 		require.Error(t, err, name)
 		require.Error(t, Check(cfg), name)
 	}
@@ -285,12 +312,7 @@ func TestWhatIsRefused(t *testing.T) {
 		require.Error(t, err, name)
 	}
 
-	// A kept account key that no longer parses is an error, not a new account.
-	require.NoError(t, os.WriteFile(filepath.Join(dir, "account.key"), []byte("garbage"), 0600))
-	_, err = New(certificate.ACME{Enabled: true}, dir)
-	require.Error(t, err)
-
-	i, err := New(certificate.ACME{Enabled: true}, t.TempDir())
+	i, err := New(certificate.ACME{Enabled: true}, key, nowhere())
 	require.NoError(t, err)
 	for _, name := range []string{"", ".x.io", "a..b", "a/b", strings.Repeat("a", 254)} {
 		_, err := i.Certificate(t.Context(), name)
@@ -324,9 +346,9 @@ func TestEveryAccountKeyFormParses(t *testing.T) {
 
 func TestAKeptFileThatIsNotACertificateIsReissued(t *testing.T) {
 	c := newCloud(t, nil)
-	dir := t.TempDir()
-	i := c.issuer(t, certificate.ACME{}, dir)
-	require.NoError(t, os.WriteFile(filepath.Join(dir, "k.example.io.pem"), []byte("garbage"), 0600))
+	kept := c.keeping()
+	i := c.issuer(t, certificate.ACME{}, kept)
+	kept.blobs["k.example.io"] = []byte("garbage")
 	cert, err := i.Certificate(t.Context(), "k.example.io")
 	require.NoError(t, err)
 	c.verify(t, cert.Certificate[0], "k.example.io")
@@ -346,7 +368,7 @@ func pkcs8(t *testing.T, key any) string {
 
 func TestAChallengeTheCADoesNotSeeAnsweredFails(t *testing.T) {
 	c := newCloud(t, nil)
-	i := c.issuer(t, certificate.ACME{}, t.TempDir())
+	i := c.issuer(t, certificate.ACME{}, c.keeping())
 	c.answer = func(string) (string, bool) { return "", false }
 	_, err := i.Certificate(t.Context(), "p.example.io")
 	require.ErrorContains(t, err, "proving p.example.io")
@@ -354,7 +376,7 @@ func TestAChallengeTheCADoesNotSeeAnsweredFails(t *testing.T) {
 
 func TestAnIssuanceIsBounded(t *testing.T) {
 	c := newCloud(t, nil)
-	i := c.issuer(t, certificate.ACME{}, t.TempDir(), WithTimeout(time.Nanosecond))
+	i := c.issuer(t, certificate.ACME{}, c.keeping(), WithTimeout(time.Nanosecond))
 	_, err := i.Certificate(t.Context(), "t.example.io")
 	require.Error(t, err)
 }
@@ -363,7 +385,7 @@ func TestAFailedRenewalIsSaidAndTheOldCertificateKeepsServing(t *testing.T) {
 	c := newCloud(t, nil)
 	now := time.Now()
 	said := make(chan string, 1)
-	i := c.issuer(t, certificate.ACME{}, t.TempDir(), WithClock(func() time.Time { return now }),
+	i := c.issuer(t, certificate.ACME{}, c.keeping(), WithClock(func() time.Time { return now }),
 		WithLogger(func(format string, args ...any) { said <- format }))
 	first, err := i.Certificate(t.Context(), "f.example.io")
 	require.NoError(t, err)
@@ -381,25 +403,21 @@ func TestAFailedRenewalIsSaidAndTheOldCertificateKeepsServing(t *testing.T) {
 	}
 }
 
-func TestADirectoryThatCannotBeWrittenIsAnError(t *testing.T) {
+func TestAStoreThatCannotKeepIsAnError(t *testing.T) {
 	c := newCloud(t, nil)
-	dir := t.TempDir()
-	i := c.issuer(t, certificate.ACME{}, dir)
-	// The file's temporary name is taken by a directory, so it cannot be written.
-	require.NoError(t, os.Mkdir(filepath.Join(dir, "w.example.io.pem.tmp"), 0700))
+	kept := c.keeping()
+	kept.err = errors.New("the store is full")
+	i := c.issuer(t, certificate.ACME{}, kept)
 	_, err := i.Certificate(t.Context(), "w.example.io")
-	require.Error(t, err)
-
-	file := filepath.Join(dir, "file")
-	require.NoError(t, os.WriteFile(file, nil, 0600))
-	_, err = New(certificate.ACME{Enabled: true}, filepath.Join(file, "sub"))
-	require.Error(t, err)
+	require.ErrorContains(t, err, "the store is full")
 }
 
-// memStore is a Store in memory, as services/cm' is to the issuer.
+// memStore is a Store in memory, as services/cm' is to the issuer, refusing to keep
+// with err when it is set.
 type memStore struct {
 	mu    sync.Mutex
 	blobs map[string][]byte
+	err   error
 }
 
 func (m *memStore) Load(_ context.Context, name string) ([]byte, error) {
@@ -414,17 +432,17 @@ func (m *memStore) Load(_ context.Context, name string) ([]byte, error) {
 func (m *memStore) Keep(_ context.Context, name string, blob []byte) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	if m.err != nil {
+		return m.err
+	}
 	m.blobs[name] = blob
 	return nil
 }
 
 func TestTheZoneItsNamesAndItsWildcardAreProvedByDNS01(t *testing.T) {
 	c := newCloud(t, nil)
-	key, _, err := MintKey()
-	require.NoError(t, err)
-	store := &memStore{blobs: map[string][]byte{}}
-	// NO DIRECTORY: the store and the key were both given.
-	i := c.issuer(t, certificate.ACME{}, "", WithStore(store), WithAccountKey(key), WithDNS("Tau.Example.IO.", c.txt))
+	store := c.keeping()
+	i := c.issuer(t, certificate.ACME{}, store, WithZone("Tau.Example.IO."))
 	// HTTP-01 answers nothing, so only DNS-01 can have proved these.
 	c.answer = func(string) (string, bool) { return "", false }
 
@@ -446,18 +464,18 @@ func TestTheZoneItsNamesAndItsWildcardAreProvedByDNS01(t *testing.T) {
 func TestAPresenterThatFailsFailsTheIssuance(t *testing.T) {
 	c := newCloud(t, nil)
 	failing := &presenter{records: map[string][]string{}, fail: errors.New("no dns node")}
-	i := c.issuer(t, certificate.ACME{}, t.TempDir(), WithDNS("tau.example.io", failing))
+	i := c.issuer(t, certificate.ACME{}, keeping{memStore: &memStore{blobs: map[string][]byte{}}, presenter: failing}, WithZone("tau.example.io"))
 	_, err := i.Certificate(t.Context(), "*.tau.example.io")
 	require.ErrorContains(t, err, "no dns node")
 
 	// AND A WILDCARD WITHOUT DNS-01 is refused by the CA's offer, by name.
-	plain := c.issuer(t, certificate.ACME{}, t.TempDir())
+	plain := c.issuer(t, certificate.ACME{}, c.keeping())
 	_, err = plain.Certificate(t.Context(), "*.tau.example.io")
 	require.ErrorContains(t, err, "no http-01 challenge")
 }
 
 func TestAThumbprintAloneAnswersHTTP01(t *testing.T) {
-	i, err := New(certificate.ACME{Enabled: true}, t.TempDir())
+	i, err := New(certificate.ACME{Enabled: true}, mint(t), nowhere())
 	require.NoError(t, err)
 	thumb, err := i.Thumbprint()
 	require.NoError(t, err)
@@ -477,7 +495,7 @@ func TestAThumbprintAloneAnswersHTTP01(t *testing.T) {
 
 func TestIssueOrdersAgainWhateverIsKept(t *testing.T) {
 	c := newCloud(t, nil)
-	i := c.issuer(t, certificate.ACME{}, t.TempDir())
+	i := c.issuer(t, certificate.ACME{}, c.keeping())
 	first, err := i.Certificate(t.Context(), "again.example.io")
 	require.NoError(t, err)
 	second, err := i.Issue("Again.Example.IO.")

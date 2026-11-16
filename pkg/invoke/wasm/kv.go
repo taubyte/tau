@@ -38,10 +38,6 @@ const (
 	errKVUnavailable
 )
 
-// ErrNoKV is a spec that grants a kv database on a tier composed without a
-// backing.
-var ErrNoKV = errors.New("wasm: this resource reaches a kv database and this tier has nothing to open one with")
-
 // KV is one key-value database.
 type KV interface {
 	Get(ctx context.Context, key string) ([]byte, error)
@@ -54,11 +50,6 @@ type KV interface {
 // back several data models.
 type KVs interface {
 	OpenKV(ctx context.Context, grant invoke.Grant) (KV, error)
-}
-
-// WithKV is what backs `taubyte:kv/store`.
-func WithKV(k KVs) Option {
-	return func(r *Runtime) { r.kv = k }
 }
 
 // kvGrantsOf is the database grants whose data model is kv: filtered by kind here
@@ -92,11 +83,7 @@ func (r *Runtime) kvImports(spec invoke.Spec) []component.Option {
 			}
 			return nil, kvFailure(errKVDenied, why.detail)
 		}
-		if r.kv == nil {
-			return nil, kvFailure(errKVUnavailable, "this node has nothing to open a database with")
-		}
-
-		db, err := r.kv.OpenKV(ctx, grant)
+		db, err := r.backing.OpenKV(ctx, grant)
 		if err != nil {
 			return nil, kvFailure(errKVUnavailable, err.Error())
 		}

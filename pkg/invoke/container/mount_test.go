@@ -17,11 +17,15 @@ import (
 
 // mountTier is a runtime over a backend that starts and listens, so a test can
 // tell "it refused" from "it could not have started anyway".
-func mountTier(t *testing.T, adjust func() []Option) *Runtime {
+func mountTier(t *testing.T, disks Volumes, adjust func() []Option) *Runtime {
 	t.Helper()
 	rt := newFakeBackend()
 	rt.imagePresent = true
-	return newRuntime(t, rt, Image{Ref: "acme/shop:1"}, adjust)
+	n := on(rt)
+	if disks != nil {
+		n.Volumes = disks
+	}
+	return newRuntimeOn(t, n, Image{Ref: "acme/shop:1"}, adjust)
 }
 
 func mountGrant(label, path string) invoke.Grant {
@@ -33,7 +37,7 @@ func mountGrant(label, path string) invoke.Grant {
 }
 
 func TestAWorkloadThatDeclaresAMountIsRefused(t *testing.T) {
-	_, err := mountTier(t, nil).Start(context.Background(), invoke.Spec{
+	_, err := mountTier(t, nil, nil).Start(context.Background(), invoke.Spec{
 		Name:     "shop/prod/service/db",
 		Artifact: "postgres:16",
 		Reaches:  []invoke.Grant{mountGrant("pgdata", "/var/lib/postgresql/data")},
@@ -45,7 +49,7 @@ func TestAWorkloadThatDeclaresAMountIsRefused(t *testing.T) {
 }
 
 func TestEveryMountIsNamedAtOnce(t *testing.T) {
-	_, err := mountTier(t, nil).Start(context.Background(), invoke.Spec{
+	_, err := mountTier(t, nil, nil).Start(context.Background(), invoke.Spec{
 		Name:     "app",
 		Artifact: "x",
 		Reaches: []invoke.Grant{
@@ -59,18 +63,18 @@ func TestEveryMountIsNamedAtOnce(t *testing.T) {
 }
 
 func TestAMountWithNoPathIsRefused(t *testing.T) {
-	_, err := mountTier(t, nil).Start(context.Background(), invoke.Spec{
+	_, err := mountTier(t, nil, nil).Start(context.Background(), invoke.Spec{
 		Name: "app", Artifact: "x",
 		Reaches: []invoke.Grant{{Kind: invoke.MountKind, Label: "data", Ops: []string{"mount-ro"}}},
 	})
 
 	require.ErrorIs(t, err, ErrNoMounts)
-	require.ErrorContains(t, err, "data at an unnamed path")
+	require.ErrorContains(t, err, "mounts data at no path")
 }
 
 func TestOtherUnservedAccessWarnsRatherThanRefusing(t *testing.T) {
 	var warnings []string
-	runtime := mountTier(t, func() []Option {
+	runtime := mountTier(t, nil, func() []Option {
 		return []Option{WithWarn(func(format string, args ...any) {
 			warnings = append(warnings, fmt.Sprintf(format, args...))
 		})}
@@ -92,7 +96,7 @@ func TestOtherUnservedAccessWarnsRatherThanRefusing(t *testing.T) {
 
 func TestNoAccessMeansNoWarning(t *testing.T) {
 	var warnings []string
-	runtime := mountTier(t, func() []Option {
+	runtime := mountTier(t, nil, func() []Option {
 		return []Option{WithWarn(func(format string, args ...any) {
 			warnings = append(warnings, fmt.Sprintf(format, args...))
 		})}
@@ -124,9 +128,7 @@ func TestADeclaredMountBecomesAContainerMount(t *testing.T) {
 	disks := &fakeVolumes{}
 	rt := newFakeBackend()
 	rt.imagePresent = true
-	tier := newRuntime(t, rt, Image{Ref: "postgres:16"}, func() []Option {
-		return []Option{WithVolumes(disks)}
-	})
+	tier := newRuntimeOn(t, node{Backend: rt, Volumes: disks, Secrets: unset{}}, Image{Ref: "postgres:16"}, nil)
 
 	_, err := tier.Start(context.Background(), invoke.Spec{
 		Name:     "shop/prod/service/db",
@@ -149,9 +151,7 @@ func TestADeclaredMountBecomesAContainerMount(t *testing.T) {
 func TestAReadOnlyGrantIsMountedReadOnly(t *testing.T) {
 	rt := newFakeBackend()
 	rt.imagePresent = true
-	tier := newRuntime(t, rt, Image{Ref: "acme/shop:1"}, func() []Option {
-		return []Option{WithVolumes(&fakeVolumes{})}
-	})
+	tier := newRuntimeOn(t, node{Backend: rt, Volumes: &fakeVolumes{}, Secrets: unset{}}, Image{Ref: "acme/shop:1"}, nil)
 
 	grant := mountGrant("assets", "/srv/assets")
 	grant.Ops = []string{"mount-ro"}
@@ -167,9 +167,7 @@ func TestAReadOnlyGrantIsMountedReadOnly(t *testing.T) {
 func TestMountsAreOrderedByDestination(t *testing.T) {
 	rt := newFakeBackend()
 	rt.imagePresent = true
-	tier := newRuntime(t, rt, Image{Ref: "acme/shop:1"}, func() []Option {
-		return []Option{WithVolumes(&fakeVolumes{})}
-	})
+	tier := newRuntimeOn(t, node{Backend: rt, Volumes: &fakeVolumes{}, Secrets: unset{}}, Image{Ref: "acme/shop:1"}, nil)
 
 	_, err := tier.Start(context.Background(), invoke.Spec{
 		Name: "shop/prod/service/db", Artifact: "acme/shop:1",
@@ -187,7 +185,7 @@ func TestMountsAreOrderedByDestination(t *testing.T) {
 }
 
 func TestARefusedMountGrantStillRefusesTheWorkload(t *testing.T) {
-	tier := mountTier(t, func() []Option { return []Option{WithVolumes(&fakeVolumes{})} })
+	tier := mountTier(t, &fakeVolumes{}, nil)
 
 	grant := mountGrant("pgdata", "/var/lib/postgresql/data")
 	grant.Refused = "this cloud has no disk for it"
@@ -201,9 +199,7 @@ func TestARefusedMountGrantStillRefusesTheWorkload(t *testing.T) {
 }
 
 func TestAVolumeBackingThatFailsRefusesTheWorkload(t *testing.T) {
-	tier := mountTier(t, func() []Option {
-		return []Option{WithVolumes(&fakeVolumes{err: fmt.Errorf("no room")})}
-	})
+	tier := mountTier(t, &fakeVolumes{err: fmt.Errorf("no room")}, nil)
 
 	_, err := tier.Start(context.Background(), invoke.Spec{
 		Name: "shop/prod/service/db", Artifact: "postgres:16",

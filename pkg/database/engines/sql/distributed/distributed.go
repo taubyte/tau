@@ -33,40 +33,45 @@ var (
 	// than served as something weaker than raft.
 	ErrRaft = errors.New("distributed: a raft sql database needs a consensus log this node cannot give it yet")
 
-	ErrNoFiles   = errors.New("distributed: no directory provider to open a database in")
+	ErrNoNode    = errors.New("distributed: no node to keep a database on")
 	ErrWrongType = errors.New("distributed: this engine backs sql and nothing else")
 	ErrNoRoot    = errors.New("distributed: a node with no root has nowhere to keep a sql database")
 )
 
-// Files hands the engine the directory ONE database's files live in, ready to
-// be written to.
+// Node is what the engine needs from the node keeping its databases: the directory
+// ONE database's files live in, ready to be written to, and how its copies reach
+// each other on the database's topic (the replication transport, replication/libp2p's
+// SyncWith on a node). A nil Sync keeps a copy alone, its writes in the op log for a
+// later sync.
 //
-// A PROVIDER AND NOT A ROOT, for the reason database.Stores is a provider and
-// not a store: where a database's bytes go is the composer's decision, and a
-// test wants a temp dir without a node around it. It is Files and not Stores
-// because a SQL database is a file rather than rows behind a key — see the
-// package doc.
-type Files func(ctx context.Context, spec database.Spec) (dir string, err error)
+// A DIRECTORY AND NOT A ROOT, for the reason database.Stores is a provider and not a
+// store: where a database's bytes go is the composer's decision, and a test wants a
+// temp dir without a node around it. A directory and not Stores because a SQL
+// database is a file rather than rows behind a key — see the package doc.
+type Node interface {
+	Dir(ctx context.Context, spec database.Spec) (string, error)
+	Sync(topic string) replication.Option
+}
 
-// UnderRoot is the Files provider a node composes: one directory per database under
-// the node's root, named by Spec.Prefix escaped into one segment (as services/worker/volume
+// UnderRoot is the directory a node keeps a database in: one per database under the
+// node's root, named by Spec.Prefix escaped into one segment (as services/worker/volume
 // escapes a handle). Without a root it refuses rather than using a temp directory,
 // which would lose every row silently.
-func UnderRoot(root string) Files {
-	return func(_ context.Context, spec database.Spec) (string, error) {
-		if root == "" {
-			return "", ErrNoRoot
-		}
-		prefix, err := spec.Prefix()
-		if err != nil {
-			return "", err
-		}
-		dir := filepath.Join(root, "databases", escapePrefix(prefix))
-		if err := os.MkdirAll(dir, 0o750); err != nil {
-			return "", fmt.Errorf("distributed: making a database directory: %w", err)
-		}
-		return dir, nil
+type UnderRoot string
+
+func (root UnderRoot) Dir(_ context.Context, spec database.Spec) (string, error) {
+	if root == "" {
+		return "", ErrNoRoot
 	}
+	prefix, err := spec.Prefix()
+	if err != nil {
+		return "", err
+	}
+	dir := filepath.Join(string(root), "databases", escapePrefix(prefix))
+	if err := os.MkdirAll(dir, 0o750); err != nil {
+		return "", fmt.Errorf("distributed: making a database directory: %w", err)
+	}
+	return dir, nil
 }
 
 func escapePrefix(prefix string) string {
@@ -74,47 +79,34 @@ func escapePrefix(prefix string) string {
 	return strings.ReplaceAll(strings.ReplaceAll(prefix, "%", "%25"), "/", "%2F")
 }
 
-// InDir is the Files provider for a test, or a node keeping every database under one
-// chosen directory; explicit so the choice is visible.
-func InDir(dir string) Files {
-	return func(_ context.Context, spec database.Spec) (string, error) {
-		prefix, err := spec.Prefix()
-		if err != nil {
-			return "", err
-		}
-		sub := filepath.Join(dir, escapePrefix(prefix))
-		if err := os.MkdirAll(sub, 0o750); err != nil {
-			return "", fmt.Errorf("distributed: making a database directory: %w", err)
-		}
-		return sub, nil
+// InDir keeps every database under one chosen directory, for a test or a node that
+// picks it; explicit so the choice is visible.
+type InDir string
+
+func (dir InDir) Dir(_ context.Context, spec database.Spec) (string, error) {
+	prefix, err := spec.Prefix()
+	if err != nil {
+		return "", err
 	}
+	sub := filepath.Join(string(dir), escapePrefix(prefix))
+	if err := os.MkdirAll(sub, 0o750); err != nil {
+		return "", fmt.Errorf("distributed: making a database directory: %w", err)
+	}
+	return sub, nil
 }
 
 type Engine struct {
-	files Files
-	sync  func(topic string) replication.Option
+	node Node
 }
 
 var _ database.Engine = (*Engine)(nil)
 
-type Option func(*Engine)
-
-// WithSync is how a database's copies reach each other: given the database's topic,
-// it answers the replication transport (replication/libp2p's SyncWith on a node).
-// Without it writes still land in the op log for a later sync.
-func WithSync(sync func(topic string) replication.Option) Option {
-	return func(e *Engine) { e.sync = sync }
-}
-
-func New(files Files, opts ...Option) (*Engine, error) {
-	if files == nil {
-		return nil, ErrNoFiles
+// New is an engine keeping its databases on node.
+func New(node Node) (*Engine, error) {
+	if node == nil {
+		return nil, ErrNoNode
 	}
-	e := &Engine{files: files}
-	for _, apply := range opts {
-		apply(e)
-	}
-	return e, nil
+	return &Engine{node: node}, nil
 }
 
 // topicOf is the replication topic of one database: its prefix, which already
@@ -153,7 +145,7 @@ func (e *Engine) Open(ctx context.Context, spec database.Spec) (database.Conn, e
 		return nil, fmt.Errorf("distributed: consensus %q is not one a sql database is served with", spec.Consensus)
 	}
 
-	dir, err := e.files(ctx, spec)
+	dir, err := e.node.Dir(ctx, spec)
 	if err != nil {
 		return nil, err
 	}
@@ -164,8 +156,8 @@ func (e *Engine) Open(ctx context.Context, spec database.Spec) (database.Conn, e
 	if spec.Size > 0 {
 		opts = append(opts, replication.WithMaxSize(spec.Size))
 	}
-	if e.sync != nil {
-		opts = append(opts, e.sync(topicOf(prefix)))
+	if sync := e.node.Sync(topicOf(prefix)); sync != nil {
+		opts = append(opts, sync)
 	}
 	db, err := replication.Open(ctx, filepath.Join(dir, fileName), opts...)
 	if err != nil {

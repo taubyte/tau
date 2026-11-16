@@ -132,7 +132,7 @@ func guarded(label, handle string, ops ...string) []invoke.Grant {
 
 func TestAGuardNarrowsWhatTheAccessBlockAsked(t *testing.T) {
 	ask := &asked{ops: []string{"get"}}
-	instance := start(t, tier(t, cacher(t), wasm.WithCaches(newCaches("h")), wasm.WithAuthorizers(ask)),
+	instance := start(t, backed(t, cacher(t), node{Caches: newCaches("h"), Authorizers: ask}),
 		invoke.Spec{Name: "fn", Label: "checkout", Kind: "function", Reaches: guarded("sessions", "h", "get", "put")})
 
 	res := call(t, instance, "/put/sessions/a", []byte("1"))
@@ -145,7 +145,7 @@ func TestAGuardNarrowsWhatTheAccessBlockAsked(t *testing.T) {
 
 func TestAGuardCannotGrantWhatTheConfigNeverAsked(t *testing.T) {
 	ask := &asked{ops: []string{"get", "put", "delete"}}
-	instance := start(t, tier(t, cacher(t), wasm.WithCaches(newCaches("h")), wasm.WithAuthorizers(ask)),
+	instance := start(t, backed(t, cacher(t), node{Caches: newCaches("h"), Authorizers: ask}),
 		invoke.Spec{Name: "fn", Label: "checkout", Kind: "function", Reaches: guarded("sessions", "h", "get")})
 
 	res := call(t, instance, "/delete/sessions/a", nil)
@@ -156,7 +156,7 @@ func TestAGuardCannotGrantWhatTheConfigNeverAsked(t *testing.T) {
 
 func TestAGuardThatCannotBeRunDenies(t *testing.T) {
 	ask := &asked{err: errors.New("the guard is on fire")}
-	instance := start(t, tier(t, cacher(t), wasm.WithCaches(newCaches("h")), wasm.WithAuthorizers(ask)),
+	instance := start(t, backed(t, cacher(t), node{Caches: newCaches("h"), Authorizers: ask}),
 		invoke.Spec{Name: "fn", Label: "checkout", Kind: "function", Reaches: guarded("sessions", "h", "get")})
 
 	res := call(t, instance, "/get/sessions/a", nil)
@@ -166,7 +166,7 @@ func TestAGuardThatCannotBeRunDenies(t *testing.T) {
 
 func TestAGuardThatDidNotDecideDenies(t *testing.T) {
 	ask := &asked{err: fmt.Errorf("%w: keeper had no opinion", wasm.ErrUndecided)}
-	instance := start(t, tier(t, cacher(t), wasm.WithCaches(newCaches("h")), wasm.WithAuthorizers(ask)),
+	instance := start(t, backed(t, cacher(t), node{Caches: newCaches("h"), Authorizers: ask}),
 		invoke.Spec{Name: "fn", Label: "checkout", Kind: "function", Reaches: guarded("sessions", "h", "get")})
 
 	res := call(t, instance, "/get/sessions/a", nil)
@@ -174,19 +174,11 @@ func TestAGuardThatDidNotDecideDenies(t *testing.T) {
 	require.Contains(t, string(res.Body), "no opinion")
 }
 
-func TestAGuardedSpecNeedsSomethingToAsk(t *testing.T) {
-	_, err := tier(t, cacher(t), wasm.WithCaches(newCaches("h"))).Start(t.Context(), invoke.Spec{
-		Name: "fn", Artifact: "bafy", Reaches: guarded("sessions", "h", "get"),
-	})
-	require.ErrorIs(t, err, wasm.ErrNoAuthorizers)
-	require.Contains(t, err.Error(), "sessions", "and names which grant")
-}
-
 func TestARefusedGuardedGrantDoesNotStopTheWorkload(t *testing.T) {
 	dead := guarded("sessions", "h", "get")
 	dead[0].Refused = "this cloud cannot serve it"
 
-	_, err := tier(t, cacher(t), wasm.WithCaches(newCaches("h"))).Start(t.Context(), invoke.Spec{
+	_, err := backed(t, cacher(t), node{Caches: newCaches("h")}).Start(t.Context(), invoke.Spec{
 		Name: "fn", Artifact: "bafy", Reaches: dead,
 	})
 	require.NoError(t, err, "nothing will ask about a grant nothing can use")
@@ -194,7 +186,7 @@ func TestARefusedGuardedGrantDoesNotStopTheWorkload(t *testing.T) {
 
 func TestAnUnguardedGrantAsksNobody(t *testing.T) {
 	ask := &asked{ops: []string{"get"}}
-	instance := start(t, tier(t, cacher(t), wasm.WithCaches(newCaches("h")), wasm.WithAuthorizers(ask)),
+	instance := start(t, backed(t, cacher(t), node{Caches: newCaches("h"), Authorizers: ask}),
 		invoke.Spec{Name: "fn", Reaches: grants("sessions", "h", "get")})
 
 	require.Equal(t, 404, call(t, instance, "/get/sessions/a", nil).Status)

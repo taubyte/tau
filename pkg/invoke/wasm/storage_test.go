@@ -203,7 +203,7 @@ func storing(t *testing.T, ops ...string) (invoke.Instance, *buckets) {
 		ops = []string{"get", "head", "put", "delete", "list"}
 	}
 	store := newBuckets("h")
-	instance := start(t, tier(t, cacher(t), wasm.WithStorage(store)), invoke.Spec{
+	instance := start(t, backed(t, cacher(t), node{Buckets: store}), invoke.Spec{
 		Name:    "fn",
 		Reaches: []invoke.Grant{storageGrant("receipts", "h", ops...)},
 	})
@@ -383,7 +383,7 @@ func TestAnUngrantedBucketIsRefusedByName(t *testing.T) {
 
 func TestARefusedStorageGrantSaysWhy(t *testing.T) {
 	store := newBuckets("h")
-	instance := start(t, tier(t, cacher(t), wasm.WithStorage(store)), invoke.Spec{
+	instance := start(t, backed(t, cacher(t), node{Buckets: store}), invoke.Spec{
 		Name: "fn",
 		Reaches: []invoke.Grant{{
 			Kind: "storage", Label: "logs", Handle: "h", Ops: []string{"put"},
@@ -410,14 +410,6 @@ func TestARefusedStorageDoesNotNeedABacking(t *testing.T) {
 	res := call(t, instance, "/obj-put/logs/k", []byte("x"))
 	require.Equal(t, 403, res.Status)
 	require.Contains(t, string(res.Body), "streaming")
-}
-
-func TestAServableStorageGrantNeedsABacking(t *testing.T) {
-	_, err := tier(t, cacher(t)).Start(t.Context(), invoke.Spec{
-		Name: "fn", Artifact: "bafy",
-		Reaches: []invoke.Grant{storageGrant("receipts", "h", "put")},
-	})
-	require.ErrorIs(t, err, wasm.ErrNoStorage)
 }
 
 func TestTheStorageImportExistsWithoutAGrant(t *testing.T) {

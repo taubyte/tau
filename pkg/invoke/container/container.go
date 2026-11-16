@@ -36,7 +36,7 @@ import (
 const Name = specs.PackageTypeOci
 
 var (
-	ErrNoBackend = errors.New("container: no container backend")
+	ErrNoBackend = errors.New("container: no node to run a container on")
 	ErrNoImage   = errors.New("container: a spec with no image has nothing to run")
 
 	// ErrNoSuchPort is a caller naming a port the workload never declared, a config
@@ -50,7 +50,19 @@ var (
 	// one unserved capability refused rather than warned about, since running without
 	// it loses data silently (a database writing into the discarded container layer).
 	ErrNoMounts = errors.New("container: this tier cannot mount a filesystem, and the workload declared one")
+
+	// ErrNoVolumes is a node with nowhere to keep a directory, which its Mount answers.
+	ErrNoVolumes = errors.New("container: this node has nowhere to keep a directory")
 )
+
+// Node is what this tier reaches on the node running it: the daemon a container runs
+// on, the directory a declared filesystem mounts, and what a workload's vault reads a
+// secret through.
+type Node interface {
+	Backend
+	Volumes
+	Secrets
+}
 
 // Backend is the slice of a container backend this runtime needs, declared by the
 // consumer so tests need no daemon; any core.Backend satisfies it.
@@ -72,46 +84,21 @@ type Backend interface {
 type Option func(*options) error
 
 type options struct {
-	backend       Backend
-	volumes       Volumes
 	readyTimeout  time.Duration
 	readyInterval time.Duration
 	stopTimeout   time.Duration
 	port          func() (int, error)
 	dial          func(ctx context.Context, network, addr string) (net.Conn, error)
 	warn          func(format string, args ...any)
-	secrets       Secrets
 }
 
 // Volumes gives this tier the host directory a mount grant names; where volumes
-// live is the composer's. Without one, a workload declaring a mount is refused.
+// live is the composer's; a node with nowhere to keep one answers ErrNoVolumes.
 type Volumes interface {
 	// Mount resolves one mount grant to a directory on this host. It is called
 	// on the request path, once per cold start, so it must not walk anything
 	// large that it has already walked.
 	Mount(ctx context.Context, grant invoke.Grant) (string, error)
-}
-
-// WithVolumes turns a declared filesystem into a real one.
-func WithVolumes(v Volumes) Option {
-	return func(o *options) error {
-		if v == nil {
-			return errors.New("container: a nil volume backing")
-		}
-		o.volumes = v
-		return nil
-	}
-}
-
-// WithBackend is the container backend. Required.
-func WithBackend(b Backend) Option {
-	return func(o *options) error {
-		if b == nil {
-			return ErrNoBackend
-		}
-		o.backend = b
-		return nil
-	}
 }
 
 // WithWarn is where this tier reports what an operator must know but is no reason
@@ -195,9 +182,6 @@ const (
 )
 
 func (o *options) withDefaults() error {
-	if o.backend == nil {
-		return ErrNoBackend
-	}
 	if o.readyTimeout == 0 {
 		o.readyTimeout = DefaultReadyTimeout
 	}
@@ -220,6 +204,7 @@ func (o *options) withDefaults() error {
 // Runtime starts containers and serves requests to them.
 type Runtime struct {
 	opts options
+	node Node
 
 	// image resolves a spec to an image; injected because the naming is the build
 	// service's knowledge.
@@ -254,10 +239,13 @@ func ImageFromSpec(spec invoke.Spec) (Image, error) {
 	return Image{Ref: spec.Artifact, Env: spec.Env, Memory: spec.Memory, CPU: spec.CPU}, nil
 }
 
-// New builds the runtime. resolve says what image a spec runs.
-func New(resolve ImageFunc, opts ...Option) (*Runtime, error) {
+// New builds the runtime on node. resolve says what image a spec runs.
+func New(resolve ImageFunc, node Node, opts ...Option) (*Runtime, error) {
 	if resolve == nil {
 		return nil, errors.New("container: no way to tell what image a spec runs")
+	}
+	if node == nil {
+		return nil, ErrNoBackend
 	}
 	var o options
 	for _, apply := range opts {
@@ -268,7 +256,7 @@ func New(resolve ImageFunc, opts ...Option) (*Runtime, error) {
 	if err := o.withDefaults(); err != nil {
 		return nil, err
 	}
-	return &Runtime{opts: o, image: resolve}, nil
+	return &Runtime{opts: o, node: node, image: resolve}, nil
 }
 
 // Name is the tier's name in the config vocabulary.
@@ -319,7 +307,7 @@ func (e *Runtime) launch(ctx context.Context, spec invoke.Spec, mounts []core.Vo
 	// Pull before create. A backend whose create auto-pulls does this twice and
 	// the second is free; one whose create does not would otherwise fail on
 	// every genuinely cold node, which is the case this exists for.
-	if im := e.opts.backend.Image(img.Ref); im != nil {
+	if im := e.node.Image(img.Ref); im != nil {
 		if !im.Exists(ctx) {
 			if err := im.Pull(ctx); err != nil {
 				return nil, fmt.Errorf("container: pulling %s: %w", img.Ref, err)
@@ -376,7 +364,7 @@ func (e *Runtime) startOnce(ctx context.Context, spec invoke.Spec, img Image, mo
 		return nil, err
 	}
 
-	id, err := e.opts.backend.Create(ctx, e.config(img, ports, port, api.address(), mounts))
+	id, err := e.node.Create(ctx, e.config(img, ports, port, api.address(), mounts))
 	if err != nil {
 		api.Close()
 		return nil, fmt.Errorf("container: creating %s: %w", img.Ref, err)
@@ -391,7 +379,7 @@ func (e *Runtime) startOnce(ctx context.Context, spec invoke.Spec, img Image, mo
 		lambda:    api,
 	}
 
-	if err := e.opts.backend.Start(ctx, id); err != nil {
+	if err := e.node.Start(ctx, id); err != nil {
 		inst.Close()
 		return nil, fmt.Errorf("container: starting %s: %w", img.Ref, err)
 	}
@@ -603,7 +591,7 @@ func (i *instance) waitReady(ctx context.Context) error {
 			return nil
 		}
 
-		if info, ierr := i.eng.opts.backend.Inspect(ctx, i.id); ierr == nil && info != nil && exited(info) {
+		if info, ierr := i.eng.node.Inspect(ctx, i.id); ierr == nil && info != nil && exited(info) {
 			return fmt.Errorf("%w before it listened: status %q, exit code %d",
 				ErrExited, info.Status, info.ExitCode)
 		}
@@ -740,8 +728,8 @@ func (i *instance) Close() error {
 	// THE RUNTIME API GOES FIRST, so a client blocked on a long poll is
 	// released rather than held while the container is stopped.
 	apiErr := i.lambda.Close()
-	stopErr := i.eng.opts.backend.Stop(ctx, i.id)
-	removeErr := i.eng.opts.backend.Remove(ctx, i.id)
+	stopErr := i.eng.node.Stop(ctx, i.id)
+	removeErr := i.eng.node.Remove(ctx, i.id)
 	return errors.Join(apiErr, stopErr, removeErr, i.closeVault())
 }
 
@@ -770,22 +758,8 @@ func (e *Runtime) mounts(ctx context.Context, spec invoke.Spec) ([]core.VolumeMo
 		return nil, nil
 	}
 
-	if e.opts.volumes == nil {
-		where := make([]string, 0, len(mounted))
-		for _, m := range mounted {
-			at := m.Settings[settingMountPath]
-			if at == "" {
-				at = "an unnamed path"
-			}
-			where = append(where, m.Label+" at "+at)
-		}
-		sort.Strings(where)
-
-		return nil, fmt.Errorf("%w: %s wants %s — started without it, everything written there is discarded with the container",
-			ErrNoMounts, spec.Name, strings.Join(where, ", "))
-	}
-
 	out := make([]core.VolumeMount, 0, len(mounted))
+	var unkept []string
 	for _, m := range mounted {
 		at := m.Settings[settingMountPath]
 		if at == "" {
@@ -795,7 +769,11 @@ func (e *Runtime) mounts(ctx context.Context, spec invoke.Spec) ([]core.VolumeMo
 			return nil, fmt.Errorf("%w: %s mounts %s, and %s", ErrNoMounts, spec.Name, m.Label, m.Refused)
 		}
 
-		source, err := e.opts.volumes.Mount(ctx, m)
+		source, err := e.node.Mount(ctx, m)
+		if errors.Is(err, ErrNoVolumes) {
+			unkept = append(unkept, m.Label+" at "+at)
+			continue
+		}
 		if err != nil {
 			return nil, fmt.Errorf("%w: %s mounts %s: %w", ErrNoMounts, spec.Name, m.Label, err)
 		}
@@ -808,6 +786,12 @@ func (e *Runtime) mounts(ctx context.Context, spec invoke.Spec) ([]core.VolumeMo
 			Destination: at,
 			ReadOnly:    !m.Allows(opMountRW),
 		})
+	}
+
+	if len(unkept) > 0 {
+		sort.Strings(unkept)
+		return nil, fmt.Errorf("%w: %s wants %s — started without it, everything written there is discarded with the container",
+			ErrNoMounts, spec.Name, strings.Join(unkept, ", "))
 	}
 
 	sort.Slice(out, func(i, j int) bool { return out[i].Destination < out[j].Destination })
@@ -829,7 +813,7 @@ func (e *Runtime) unserved(spec invoke.Spec) {
 
 	kinds := map[string]bool{}
 	for _, g := range spec.Reaches {
-		if g.Kind == invoke.MountKind || (g.Kind == secretKind && e.opts.secrets != nil) {
+		if g.Kind == invoke.MountKind || g.Kind == secretKind {
 			continue
 		}
 		kinds[g.Kind] = true

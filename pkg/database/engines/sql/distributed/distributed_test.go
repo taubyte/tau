@@ -24,21 +24,27 @@ func ledger(t *testing.T) database.Spec {
 	}
 }
 
-func TestAnEngineWithNoDirectoryProviderIsRefused(t *testing.T) {
-	if _, err := distributed.New(nil); !errors.Is(err, distributed.ErrNoFiles) {
-		t.Fatalf("building an engine with no provider gave %v, wanted ErrNoFiles", err)
+func TestAnEngineWithNoNodeIsRefused(t *testing.T) {
+	if _, err := distributed.New(nil); !errors.Is(err, distributed.ErrNoNode) {
+		t.Fatalf("building an engine with no node gave %v, wanted ErrNoNode", err)
 	}
+}
+
+// counting is a node that counts the directories it was asked for.
+type counting struct {
+	alone
+	asked int
+}
+
+func (c *counting) Dir(ctx context.Context, spec database.Spec) (string, error) {
+	c.asked++
+	return c.alone.Dir(ctx, spec)
 }
 
 func TestRegisteringProvesTheSurfaceWithoutTouchingTheDisk(t *testing.T) {
 	dir := t.TempDir()
 
-	asked := 0
-	files := func(ctx context.Context, spec database.Spec) (string, error) {
-		asked++
-		return distributed.InDir(dir)(ctx, spec)
-	}
-
+	files := &counting{alone: alone{distributed.InDir(dir)}}
 	engine, err := distributed.New(files)
 	if err != nil {
 		t.Fatalf("building the engine: %v", err)
@@ -48,8 +54,8 @@ func TestRegisteringProvesTheSurfaceWithoutTouchingTheDisk(t *testing.T) {
 	if err := registry.Register(context.Background(), engine); err != nil {
 		t.Fatalf("registering the engine: %v", err)
 	}
-	if asked != 0 {
-		t.Fatalf("the registration probe asked the provider for a directory %d times; it must ask none", asked)
+	if files.asked != 0 {
+		t.Fatalf("the registration probe asked the node for a directory %d times; it must ask none", files.asked)
 	}
 
 	entries, err := os.ReadDir(dir)
@@ -69,7 +75,7 @@ func TestADatabaseKeepsItsRowsAcrossOpens(t *testing.T) {
 	ctx := context.Background()
 	dir := t.TempDir()
 
-	engine, err := distributed.New(distributed.InDir(dir))
+	engine, err := distributed.New(alone{distributed.InDir(dir)})
 	if err != nil {
 		t.Fatalf("building the engine: %v", err)
 	}
@@ -141,7 +147,7 @@ func TestTwoDatabasesOfOneProjectAreSeparateFiles(t *testing.T) {
 	ctx := context.Background()
 	dir := t.TempDir()
 
-	engine, err := distributed.New(distributed.InDir(dir))
+	engine, err := distributed.New(alone{distributed.InDir(dir)})
 	if err != nil {
 		t.Fatalf("building the engine: %v", err)
 	}
@@ -178,7 +184,7 @@ func TestTwoDatabasesOfOneProjectAreSeparateFiles(t *testing.T) {
 func TestADatabaseNamedWithASeparatorIsRefused(t *testing.T) {
 	ctx := context.Background()
 
-	engine, err := distributed.New(distributed.InDir(t.TempDir()))
+	engine, err := distributed.New(alone{distributed.InDir(t.TempDir())})
 	if err != nil {
 		t.Fatalf("building the engine: %v", err)
 	}
@@ -192,7 +198,7 @@ func TestADatabaseNamedWithASeparatorIsRefused(t *testing.T) {
 }
 
 func TestANodeWithNoRootHasNowhereToKeepASQLDatabase(t *testing.T) {
-	if _, err := distributed.UnderRoot("")(context.Background(), ledger(t)); !errors.Is(err, distributed.ErrNoRoot) {
+	if _, err := distributed.UnderRoot("").Dir(context.Background(), ledger(t)); !errors.Is(err, distributed.ErrNoRoot) {
 		t.Fatalf("a rootless node gave %v, wanted ErrNoRoot", err)
 	}
 }
@@ -208,7 +214,7 @@ func names(entries []os.DirEntry) []string {
 func TestConcurrentWritersThroughOneConnectionAllLand(t *testing.T) {
 	ctx := context.Background()
 
-	engine, err := distributed.New(distributed.InDir(t.TempDir()))
+	engine, err := distributed.New(alone{distributed.InDir(t.TempDir())})
 	if err != nil {
 		t.Fatalf("building the engine: %v", err)
 	}

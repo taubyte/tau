@@ -41,25 +41,27 @@ func TestTheDefaultModeFollowsTheArch(t *testing.T) {
 		want = js.DefaultNativeMode
 	}
 	require.Equal(t, want, js.DefaultMode())
-	tier, err := js.New(&store{})
+	tier, err := js.New(&store{}, reader{})
 	require.NoError(t, err)
 	require.Equal(t, want, tier.Mode())
 	require.Equal(t, js.Name, tier.Name())
 
 	// A config that names no mode is one that asks for the default.
-	tier, err = js.New(&store{}, js.WithMode(""))
+	tier, err = js.New(&store{}, reader{}, js.WithMode(""))
 	require.NoError(t, err)
 	require.Equal(t, want, tier.Mode())
 }
 
 func TestNewRefusesWhatItCannotUse(t *testing.T) {
-	_, err := js.New(nil)
+	_, err := js.New(nil, reader{})
 	require.ErrorIs(t, err, js.ErrNoAssets)
+	_, err = js.New(&store{}, nil)
+	require.ErrorIs(t, err, js.ErrNoSecrets)
 
-	_, err = js.New(&store{}, js.WithMode("turbo"))
+	_, err = js.New(&store{}, reader{}, js.WithMode("turbo"))
 	require.ErrorIs(t, err, js.ErrUnknownMode)
 
-	_, err = js.New(&store{}, js.WithMaxArchive(0))
+	_, err = js.New(&store{}, reader{}, js.WithMaxArchive(0))
 	require.ErrorIs(t, err, js.ErrNoRoom)
 }
 
@@ -113,7 +115,7 @@ type readerStore struct{ r io.ReadCloser }
 func (s readerStore) Read(context.Context, string) (io.ReadCloser, error) { return s.r, nil }
 
 func TestStartSaysWhenTheAssetCannotBeRead(t *testing.T) {
-	tier, err := js.New(readerStore{broken{}})
+	tier, err := js.New(readerStore{broken{}}, reader{})
 	require.NoError(t, err)
 	_, err = tier.Start(t.Context(), invoke.Spec{Name: "x", Revision: "r1", Artifact: "asset"})
 	require.ErrorContains(t, err, "the disk went away")
@@ -121,7 +123,7 @@ func TestStartSaysWhenTheAssetCannotBeRead(t *testing.T) {
 
 func TestUnservedGrantsAreSaidOutLoud(t *testing.T) {
 	var said []string
-	f := newFixture(t, hello, js.WithSecrets(reader{}), js.WithWarn(func(format string, args ...any) {
+	f := newFixture(t, hello, js.WithWarn(func(format string, args ...any) {
 		said = append(said, format)
 		for _, a := range args {
 			said = append(said, a.(string))

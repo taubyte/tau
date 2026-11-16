@@ -156,7 +156,7 @@ func callWith(t *testing.T, instance invoke.Instance, path string, body []byte, 
 
 func TestAComponentReadsAndWritesACache(t *testing.T) {
 	backing := newCaches("shop/prod/QmSessions")
-	r := tier(t, cacher(t), wasm.WithCaches(backing))
+	r := backed(t, cacher(t), node{Caches: backing})
 	instance := start(t, r, invoke.Spec{
 		Name:    "shop/prod/function/checkout",
 		Reaches: grants("sessions", "shop/prod/QmSessions", "get", "put", "delete", "list"),
@@ -173,7 +173,7 @@ func TestAComponentReadsAndWritesACache(t *testing.T) {
 
 func TestEveryVerbCrossesTheABI(t *testing.T) {
 	backing := newCaches("h")
-	instance := start(t, tier(t, cacher(t), wasm.WithCaches(backing)), invoke.Spec{
+	instance := start(t, backed(t, cacher(t), node{Caches: backing}), invoke.Spec{
 		Name:    "fn",
 		Reaches: grants("sessions", "h", "get", "put", "delete", "list"),
 	})
@@ -198,7 +198,7 @@ func TestEveryVerbCrossesTheABI(t *testing.T) {
 }
 
 func TestAnEmptyValueIsNotNothing(t *testing.T) {
-	instance := start(t, tier(t, cacher(t), wasm.WithCaches(newCaches("h"))), invoke.Spec{
+	instance := start(t, backed(t, cacher(t), node{Caches: newCaches("h")}), invoke.Spec{
 		Name: "fn", Reaches: grants("sessions", "h", "get", "put"),
 	})
 
@@ -210,7 +210,7 @@ func TestAnEmptyValueIsNotNothing(t *testing.T) {
 }
 
 func TestALargeValueSurvivesBothDirections(t *testing.T) {
-	instance := start(t, tier(t, cacher(t), wasm.WithCaches(newCaches("h"))), invoke.Spec{
+	instance := start(t, backed(t, cacher(t), node{Caches: newCaches("h")}), invoke.Spec{
 		Name: "fn", Memory: 32 << 20, Reaches: grants("sessions", "h", "get", "put"),
 	})
 
@@ -239,7 +239,7 @@ func TestAMultiMegabyteBodyCrosses(t *testing.T) {
 
 func TestAnUndeclaredCacheIsRefused(t *testing.T) {
 	backing := newCaches("h")
-	instance := start(t, tier(t, cacher(t), wasm.WithCaches(backing)), invoke.Spec{
+	instance := start(t, backed(t, cacher(t), node{Caches: backing}), invoke.Spec{
 		Name: "fn", Reaches: grants("sessions", "h", "get", "put"),
 	})
 
@@ -251,7 +251,7 @@ func TestAnUndeclaredCacheIsRefused(t *testing.T) {
 
 func TestAnUngrantedVerbIsDenied(t *testing.T) {
 	backing := newCaches("h")
-	instance := start(t, tier(t, cacher(t), wasm.WithCaches(backing)), invoke.Spec{
+	instance := start(t, backed(t, cacher(t), node{Caches: backing}), invoke.Spec{
 		Name: "fn", Reaches: grants("sessions", "h", "get"),
 	})
 
@@ -275,7 +275,7 @@ func TestAnUngrantedVerbIsDenied(t *testing.T) {
 }
 
 func TestAGrantForWatchBuysNothing(t *testing.T) {
-	instance := start(t, tier(t, cacher(t), wasm.WithCaches(newCaches("h"))), invoke.Spec{
+	instance := start(t, backed(t, cacher(t), node{Caches: newCaches("h")}), invoke.Spec{
 		Name: "fn", Reaches: grants("sessions", "h", "watch"),
 	})
 
@@ -285,13 +285,9 @@ func TestAGrantForWatchBuysNothing(t *testing.T) {
 }
 
 func TestAGrantOfAnotherKindDoesNotOpenACache(t *testing.T) {
-	instance := start(t, tier(t,
-		cacher(t),
-		wasm.WithCaches(newCaches("h")),
-		// The storage grant is servable, so it needs a backing; it is real and still not a
-		// cache.
-		wasm.WithStorage(newBuckets()),
-	), invoke.Spec{
+	// The storage grant is servable, so it needs a backing; it is real and still not a
+	// cache.
+	instance := start(t, backed(t, cacher(t), node{Caches: newCaches("h"), Buckets: newBuckets()}), invoke.Spec{
 		Name: "fn",
 		Reaches: []invoke.Grant{
 			{Kind: "storage", Label: "sessions", Handle: "h", Ops: []string{"get", "put"}},
@@ -302,13 +298,6 @@ func TestAGrantOfAnotherKindDoesNotOpenACache(t *testing.T) {
 	res := call(t, instance, "/get/sessions/k", nil)
 	require.Equal(t, 404, res.Status)
 	require.Equal(t, "no-such-cache:sessions", string(res.Body))
-}
-
-func TestATierWithNoCachesRefusesAWorkloadThatNeedsOne(t *testing.T) {
-	_, err := tier(t, cacher(t)).Start(t.Context(), invoke.Spec{
-		Name: "fn", Artifact: "bafy", Reaches: grants("sessions", "h", "get"),
-	})
-	require.ErrorIs(t, err, wasm.ErrNoCaches)
 }
 
 func TestATierWithNoCachesRunsAWorkloadThatNeedsNone(t *testing.T) {
@@ -328,7 +317,7 @@ func TestAnUnreachableStoreIsItsOwnArm(t *testing.T) {
 	backing := newCaches("h")
 	backing.byName["h"].err = errors.New("the swarm is unreachable")
 
-	instance := start(t, tier(t, cacher(t), wasm.WithCaches(backing)), invoke.Spec{
+	instance := start(t, backed(t, cacher(t), node{Caches: backing}), invoke.Spec{
 		Name: "fn", Reaches: grants("sessions", "h", "get", "put"),
 	})
 
@@ -343,7 +332,7 @@ func TestAnOpenFailureIsUnavailable(t *testing.T) {
 	backing := newCaches()
 	backing.err = errors.New("no store on this node")
 
-	instance := start(t, tier(t, cacher(t), wasm.WithCaches(backing)), invoke.Spec{
+	instance := start(t, backed(t, cacher(t), node{Caches: backing}), invoke.Spec{
 		Name: "fn", Reaches: grants("sessions", "h", "get"),
 	})
 
@@ -356,7 +345,7 @@ func TestTooLargeIsItsOwnArm(t *testing.T) {
 	backing := newCaches("h")
 	backing.byName["h"].err = wasm.ErrTooLarge
 
-	instance := start(t, tier(t, cacher(t), wasm.WithCaches(backing)), invoke.Spec{
+	instance := start(t, backed(t, cacher(t), node{Caches: backing}), invoke.Spec{
 		Name: "fn", Reaches: grants("sessions", "h", "put"),
 	})
 
@@ -367,7 +356,7 @@ func TestTooLargeIsItsOwnArm(t *testing.T) {
 
 func TestTwoLabelsResolveToTwoCaches(t *testing.T) {
 	backing := newCaches("QmSessions", "QmOrders")
-	instance := start(t, tier(t, cacher(t), wasm.WithCaches(backing)), invoke.Spec{
+	instance := start(t, backed(t, cacher(t), node{Caches: backing}), invoke.Spec{
 		Name: "fn",
 		Reaches: []invoke.Grant{
 			{Kind: "cache", Label: "sessions", Handle: "QmSessions", Ops: []string{"get", "put"}},
@@ -399,7 +388,7 @@ func TestAComponentDeclaringAMountIsRefused(t *testing.T) {
 }
 
 func TestAComponentWithOtherGrantsStarts(t *testing.T) {
-	instance := start(t, tier(t, cacher(t), wasm.WithCaches(newCaches("h"))), invoke.Spec{
+	instance := start(t, backed(t, cacher(t), node{Caches: newCaches("h")}), invoke.Spec{
 		Name: "fn",
 		Reaches: []invoke.Grant{
 			{Kind: "cache", Label: "sessions", Handle: "h", Ops: []string{"get"}},

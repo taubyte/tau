@@ -61,7 +61,7 @@ func modelGrant(label string, ops []string, settings map[string]string) []invoke
 func TestAComponentCallsAModelAndReadsTheWholeAnswer(t *testing.T) {
 	brain := newThinking()
 
-	instance := start(t, tier(t, cacher(t), wasm.WithInference(brain)), invoke.Spec{
+	instance := start(t, backed(t, cacher(t), node{Inferences: brain}), invoke.Spec{
 		Name: "fn", Reaches: modelGrant("brain", []string{"infer"}, nil),
 	})
 
@@ -80,7 +80,7 @@ func TestAComponentCallsAModelAndReadsTheWholeAnswer(t *testing.T) {
 func TestAGuestsRequestIsClampedToTheResourcesCeiling(t *testing.T) {
 	brain := newThinking()
 
-	instance := start(t, tier(t, cacher(t), wasm.WithInference(brain)), invoke.Spec{
+	instance := start(t, backed(t, cacher(t), node{Inferences: brain}), invoke.Spec{
 		Name: "fn",
 		Reaches: modelGrant("brain", []string{"infer"},
 			map[string]string{wasm.SettingMaxTokens: "512"}),
@@ -96,7 +96,7 @@ func TestAGuestsRequestIsClampedToTheResourcesCeiling(t *testing.T) {
 func TestWithNoDeclaredCeilingTheGuestsRequestStands(t *testing.T) {
 	brain := newThinking()
 
-	instance := start(t, tier(t, cacher(t), wasm.WithInference(brain)), invoke.Spec{
+	instance := start(t, backed(t, cacher(t), node{Inferences: brain}), invoke.Spec{
 		Name: "fn", Reaches: modelGrant("brain", []string{"infer"}, nil),
 	})
 
@@ -108,7 +108,7 @@ func TestWithNoDeclaredCeilingTheGuestsRequestStands(t *testing.T) {
 }
 
 func TestCallingAModelWithNoGrantIsNoSuchModel(t *testing.T) {
-	instance := start(t, tier(t, cacher(t), wasm.WithInference(newThinking())), invoke.Spec{
+	instance := start(t, backed(t, cacher(t), node{Inferences: newThinking()}), invoke.Spec{
 		Name: "fn", Reaches: modelGrant("brain", []string{"infer"}, nil),
 	})
 
@@ -118,7 +118,7 @@ func TestCallingAModelWithNoGrantIsNoSuchModel(t *testing.T) {
 }
 
 func TestAModelGrantedWithoutInferIsDenied(t *testing.T) {
-	instance := start(t, tier(t, cacher(t), wasm.WithInference(newThinking())), invoke.Spec{
+	instance := start(t, backed(t, cacher(t), node{Inferences: newThinking()}), invoke.Spec{
 		Name: "fn", Reaches: modelGrant("brain", nil, nil),
 	})
 
@@ -131,7 +131,7 @@ func TestARefusedModelIsDeniedWithItsReason(t *testing.T) {
 	grants := modelGrant("brain", []string{"infer"}, nil)
 	grants[0].Refused = "no provider for that region"
 
-	instance := start(t, tier(t, cacher(t), wasm.WithInference(newThinking())), invoke.Spec{
+	instance := start(t, backed(t, cacher(t), node{Inferences: newThinking()}), invoke.Spec{
 		Name: "fn", Reaches: grants,
 	})
 
@@ -152,7 +152,7 @@ func TestARefusalAndAnOutageAreDifferentArms(t *testing.T) {
 		brain := newThinking()
 		brain.err = c.err
 
-		instance := start(t, tier(t, cacher(t), wasm.WithInference(brain)), invoke.Spec{
+		instance := start(t, backed(t, cacher(t), node{Inferences: brain}), invoke.Spec{
 			Name: "fn", Reaches: modelGrant("brain", []string{"infer"}, nil),
 		})
 
@@ -160,14 +160,6 @@ func TestARefusalAndAnOutageAreDifferentArms(t *testing.T) {
 		require.Equal(t, 403, res.Status)
 		require.True(t, strings.HasPrefix(string(res.Body), c.says), string(res.Body))
 	}
-}
-
-func TestAModelGrantWithNoBackingIsRefusedAtStart(t *testing.T) {
-	_, err := tier(t, cacher(t)).Start(t.Context(), invoke.Spec{
-		Name: "fn", Artifact: "bafycacher",
-		Reaches: modelGrant("brain", []string{"infer"}, nil),
-	})
-	require.ErrorIs(t, err, wasm.ErrNoInference)
 }
 
 func TestAComponentSendsToolsAndReadsBackWhatTheModelWants(t *testing.T) {
@@ -181,7 +173,7 @@ func TestAComponentSendsToolsAndReadsBackWhatTheModelWants(t *testing.T) {
 		},
 	}
 
-	instance := start(t, tier(t, cacher(t), wasm.WithInference(brain)), invoke.Spec{
+	instance := start(t, backed(t, cacher(t), node{Inferences: brain}), invoke.Spec{
 		Name: "fn", Reaches: modelGrant("brain", []string{"infer"}, nil),
 	})
 
@@ -201,7 +193,7 @@ func TestAComponentSendsToolsAndReadsBackWhatTheModelWants(t *testing.T) {
 func TestACompletionWithNoToolsCarriesNone(t *testing.T) {
 	brain := newThinking()
 
-	instance := start(t, tier(t, cacher(t), wasm.WithInference(brain)), invoke.Spec{
+	instance := start(t, backed(t, cacher(t), node{Inferences: brain}), invoke.Spec{
 		Name: "fn", Reaches: modelGrant("brain", []string{"infer"}, nil),
 	})
 

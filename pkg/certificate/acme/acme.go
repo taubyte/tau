@@ -11,8 +11,8 @@
 // challenge from the token in the URL. TLS-ALPN-01 carries no token in the
 // handshake, so its answer is per-order state on one node, and is not used.
 //
-// What HTTP-01 cannot do is a wildcard. WithDNS hands the issuer a Presenter
-// for one zone, and every name in that zone — the zone, a name under it, and
+// What HTTP-01 cannot do is a wildcard. WithZone names one zone the Keeper
+// presents for, and every name in that zone — the zone, a name under it, and
 // `*.<zone>` — is then proved by DNS-01: the TXT value is presented before the
 // challenge is accepted and withdrawn once it is decided. A wildcard covers
 // one label, so `*.<zone>` covers the cloud's services (`<service>.<zone>`)
@@ -21,9 +21,8 @@
 //
 // # What is kept, and where
 //
-// A Store keeps each certificate and its key, so a restart reissues nothing.
-// The default is a directory under the node's root, which is one node's own;
-// services/cm passes one the whole cloud reads. A certificate
+// A Store keeps each certificate and its key, so a restart reissues nothing:
+// services/cm keeps them where the whole cloud reads them. A certificate
 // is renewed once two thirds of its lifetime has gone, on a call that finds it
 // so, while it keeps being served.
 package acme
@@ -42,8 +41,6 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"os"
-	"path/filepath"
 	"strings"
 	"sync"
 	"time"
@@ -61,8 +58,9 @@ const ChallengePrefix = "/.well-known/acme-challenge/"
 const DefaultTimeout = 2 * time.Minute
 
 var (
-	ErrDisabled = errors.New("acme: issuance is not enabled")
-	ErrNoDir    = errors.New("acme: issued certificates need a directory to be kept in")
+	ErrDisabled     = errors.New("acme: issuance is not enabled")
+	ErrNoAccountKey = errors.New("acme: no account key to sign as")
+	ErrNoKeeper     = errors.New("acme: nowhere to keep what is issued")
 
 	// ErrMiss is a Store holding nothing for a name.
 	ErrMiss = errors.New("acme: nothing is kept for that name")
@@ -82,12 +80,18 @@ type Presenter interface {
 	CleanUp(ctx context.Context, fqdn, value string) error
 }
 
+// Keeper is what an issuer needs beside the CA: where its certificates are kept, and
+// how a name in its zone is proved by DNS-01.
+type Keeper interface {
+	Store
+	Presenter
+}
+
 // Issuer issues and keeps certificates for names.
 type Issuer struct {
 	client  *xacme.Client
-	store   Store
+	keeper  Keeper
 	zone    string
-	dns     Presenter
 	account *xacme.Account
 	timeout time.Duration
 	now     func() time.Time
@@ -113,26 +117,23 @@ func WithTimeout(d time.Duration) Option { return func(i *Issuer) { i.timeout = 
 // WithLogger is where renewal failures, which no caller waits on, are said.
 func WithLogger(logf func(string, ...any)) Option { return func(i *Issuer) { i.logf = logf } }
 
-// WithStore keeps issued certificates in s rather than in the directory.
-func WithStore(s Store) Option { return func(i *Issuer) { i.store = s } }
-
-// WithAccountKey signs as key, over the directory's.
-func WithAccountKey(key crypto.Signer) Option { return func(i *Issuer) { i.client.Key = key } }
-
-// WithDNS proves every name in zone by DNS-01, published through p.
-func WithDNS(zone string, p Presenter) Option {
-	return func(i *Issuer) {
-		i.zone, i.dns = strings.ToLower(strings.Trim(zone, ".")), p
-	}
+// WithZone proves every name in zone by DNS-01, presented through the Keeper.
+func WithZone(zone string) Option {
+	return func(i *Issuer) { i.zone = strings.ToLower(strings.Trim(zone, ".")) }
 }
 
-// New builds an issuer from an operator's config, keeping what it issues in
-// dir unless WithStore says otherwise; dir is then unused and may be empty
-// when WithAccountKey is given too. It reaches no CA: the account is
-// registered on the first issuance.
-func New(cfg certificate.ACME, dir string, opts ...Option) (*Issuer, error) {
+// New builds an issuer from an operator's config, signing as key and keeping what it
+// issues through keeper. It reaches no CA: the account is registered on the first
+// issuance.
+func New(cfg certificate.ACME, key crypto.Signer, keeper Keeper, opts ...Option) (*Issuer, error) {
 	if !cfg.Enabled {
 		return nil, ErrDisabled
+	}
+	if key == nil {
+		return nil, ErrNoAccountKey
+	}
+	if keeper == nil {
+		return nil, ErrNoKeeper
 	}
 
 	httpClient, err := transport(cfg)
@@ -149,7 +150,8 @@ func New(cfg certificate.ACME, dir string, opts ...Option) (*Issuer, error) {
 		directory = certificate.LetsEncrypt
 	}
 	i := &Issuer{
-		client:  &xacme.Client{DirectoryURL: directory, HTTPClient: httpClient},
+		client:  &xacme.Client{DirectoryURL: directory, HTTPClient: httpClient, Key: key},
+		keeper:  keeper,
 		account: account,
 		timeout: DefaultTimeout,
 		now:     time.Now,
@@ -160,47 +162,7 @@ func New(cfg certificate.ACME, dir string, opts ...Option) (*Issuer, error) {
 		opt(i)
 	}
 
-	// The directory is needed only for what nothing else was given: the certificates
-	// when no store was, and the account key when no option holds one.
-	needDir := i.store == nil || i.client.Key == nil
-	if needDir {
-		if dir == "" {
-			return nil, ErrNoDir
-		}
-		if err := os.MkdirAll(dir, 0700); err != nil {
-			return nil, fmt.Errorf("acme: %w", err)
-		}
-	}
-	if i.client.Key == nil {
-		key, err := accountKey(filepath.Join(dir, "account.key"))
-		if err != nil {
-			return nil, err
-		}
-		i.client.Key = key
-	}
-	if i.store == nil {
-		i.store = dirStore(dir)
-	}
 	return i, nil
-}
-
-// dirStore keeps each certificate as a file named for it.
-type dirStore string
-
-func (d dirStore) path(name string) string {
-	return filepath.Join(string(d), strings.Replace(name, "*", "_", 1)+".pem")
-}
-
-func (d dirStore) Load(_ context.Context, name string) ([]byte, error) {
-	data, err := os.ReadFile(d.path(name))
-	if errors.Is(err, os.ErrNotExist) {
-		return nil, ErrMiss
-	}
-	return data, err
-}
-
-func (d dirStore) Keep(_ context.Context, name string, blob []byte) error {
-	return write(d.path(name), blob)
 }
 
 // MintKey is a new account or leaf key, PEM.
@@ -289,22 +251,6 @@ func transport(cfg certificate.ACME) (*http.Client, error) {
 		t.TLSClientConfig.RootCAs = pool
 	}
 	return &http.Client{Transport: t, Timeout: time.Minute}, nil
-}
-
-// accountKey is the configured key, or the one kept at path, or a new one
-// kept there.
-func accountKey(path string) (crypto.Signer, error) {
-	if data, err := os.ReadFile(path); err == nil {
-		return parseKey(data)
-	}
-	key, blob, err := MintKey()
-	if err != nil {
-		return nil, err
-	}
-	if err := write(path, blob); err != nil {
-		return nil, err
-	}
-	return key, nil
 }
 
 func parseKey(data []byte) (crypto.Signer, error) {
@@ -409,7 +355,7 @@ func (i *Issuer) kept(ctx context.Context, name string) *tls.Certificate {
 	cert := i.certs[name]
 	i.mu.Unlock()
 	if cert == nil {
-		data, err := i.store.Load(ctx, name)
+		data, err := i.keeper.Load(ctx, name)
 		if err != nil {
 			return nil
 		}
@@ -524,9 +470,9 @@ func (i *Issuer) finalize(ctx context.Context, orderURL, finalizeURL string, csr
 	return i.client.FetchCert(ctx, o.CertURL, true)
 }
 
-// byDNS is a name proved by DNS-01: one in the zone WithDNS named.
+// byDNS is a name proved by DNS-01: one in the zone WithZone named.
 func (i *Issuer) byDNS(name string) bool {
-	if i.dns == nil {
+	if i.zone == "" {
 		return false
 	}
 	bare := strings.TrimPrefix(name, "*.")
@@ -575,11 +521,11 @@ func (i *Issuer) proveDNS(ctx context.Context, z *xacme.Authorization, c *xacme.
 		return err
 	}
 	fqdn := z.Identifier.Value
-	if err := i.dns.Present(ctx, fqdn, value); err != nil {
+	if err := i.keeper.Present(ctx, fqdn, value); err != nil {
 		return fmt.Errorf("presenting the dns-01 record: %w", err)
 	}
 	defer func() {
-		if err := i.dns.CleanUp(context.WithoutCancel(ctx), fqdn, value); err != nil {
+		if err := i.keeper.CleanUp(context.WithoutCancel(ctx), fqdn, value); err != nil {
 			i.logf("acme: withdrawing the dns-01 record of %s: %v", fqdn, err)
 		}
 	}()
@@ -600,17 +546,5 @@ func (i *Issuer) keep(ctx context.Context, name string, chain [][]byte, key *ecd
 		out = append(out, pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: c})...)
 	}
 	out = append(out, pem.EncodeToMemory(&pem.Block{Type: "EC PRIVATE KEY", Bytes: der})...)
-	return i.store.Keep(ctx, name, out)
-}
-
-// write replaces path whole, so a crash leaves the old file or the new one.
-func write(path string, data []byte) error {
-	tmp := path + ".tmp"
-	if err := os.WriteFile(tmp, data, 0600); err != nil {
-		return fmt.Errorf("acme: %w", err)
-	}
-	if err := os.Rename(tmp, path); err != nil {
-		return fmt.Errorf("acme: %w", err)
-	}
-	return nil
+	return i.keeper.Keep(ctx, name, out)
 }

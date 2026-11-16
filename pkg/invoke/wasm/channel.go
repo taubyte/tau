@@ -33,11 +33,6 @@ const (
 )
 
 var (
-	// ErrNoChannels is a spec that dials a channel on a tier composed without a
-	// transport. It is a construction fault rather than a guest's, so it is
-	// refused at Start rather than at the first call.
-	ErrNoChannels = errors.New("wasm: this resource dials a channel and this tier has nothing to dial with")
-
 	// ErrNoAnswer is a channel nothing is serving: the workload that answers it
 	// is not running, or this cloud has no transport for it. It is its own arm
 	// because a caller RETRIES it — the name is right and the far end is not
@@ -55,11 +50,6 @@ type Channels interface {
 	// Dial sends a body to whatever serves this channel and returns the answer, bounded
 	// by the caller's ctx.
 	Dial(ctx context.Context, grant invoke.Grant, body []byte) ([]byte, error)
-}
-
-// WithChannels is what backs `taubyte:channel/dialer`.
-func WithChannels(c Channels) Option {
-	return func(r *Runtime) { r.channels = c }
 }
 
 // channelKind is the vocabulary's own name for the kind.
@@ -135,12 +125,7 @@ func (r *Runtime) channelImports(spec invoke.Spec) []component.Option {
 			}
 			return errorResult(channelFailure(errChannelDenied, why.detail)), nil
 		}
-		if r.channels == nil {
-			return errorResult(channelFailure(errChannelUnavailable,
-				"this node has nothing to dial a channel with")), nil
-		}
-
-		answer, err := r.channels.Dial(ctx, grant, body)
+		answer, err := r.backing.Dial(ctx, grant, body)
 		if err != nil {
 			return errorResult(channelArm(err)), nil
 		}

@@ -54,12 +54,7 @@ func instanced(t *testing.T, admit wasm.Admitter, handles ...string) (invoke.Ins
 	t.Helper()
 
 	store := newCaches(handles...)
-	options := []wasm.Option{wasm.WithCaches(store)}
-	if admit != nil {
-		options = append(options, wasm.WithAdmission(admit))
-	}
-
-	instance := start(t, tier(t, cacher(t), options...), invoke.Spec{
+	instance := start(t, backed(t, cacher(t), node{Caches: store, Admitter: admit}), invoke.Spec{
 		Name:    "fn",
 		Reaches: []invoke.Grant{manyGrant("sessions", "h", "get", "put")},
 	})
@@ -103,7 +98,7 @@ func TestAManyInstanceStoreRefusesTheBareLabel(t *testing.T) {
 
 func TestASingleStoreRefusesAnInstance(t *testing.T) {
 	store := newCaches("h")
-	instance := start(t, tier(t, cacher(t), wasm.WithCaches(store), wasm.WithAdmission(&admitting{})), invoke.Spec{
+	instance := start(t, backed(t, cacher(t), node{Caches: store, Admitter: &admitting{}}), invoke.Spec{
 		Name:    "fn",
 		Reaches: []invoke.Grant{{Kind: "cache", Label: "sessions", Handle: "h", Ops: []string{"get"}}},
 	})
@@ -124,18 +119,10 @@ func TestAnInstanceTheValidatorRefused(t *testing.T) {
 	require.Empty(t, store.seen(), "the store was never opened")
 }
 
-func TestNoAdmitterRefusesEveryInstance(t *testing.T) {
-	instance, _ := instanced(t, nil, "h/room-42")
-
-	res := call(t, instance, "/get/sessions~room-42/k", nil)
-	require.Equal(t, 404, res.Status)
-	require.Contains(t, string(res.Body), "cannot call one")
-}
-
 func TestAnUngrantedVerbNeverReachesTheValidator(t *testing.T) {
 	admit := &admitting{}
 	store := newCaches("h/room")
-	instance := start(t, tier(t, cacher(t), wasm.WithCaches(store), wasm.WithAdmission(admit)), invoke.Spec{
+	instance := start(t, backed(t, cacher(t), node{Caches: store, Admitter: admit}), invoke.Spec{
 		Name:    "fn",
 		Reaches: []invoke.Grant{manyGrant("sessions", "h", "get")},
 	})
@@ -198,7 +185,7 @@ func TestARefusedInstanceIsDenied(t *testing.T) {
 
 func TestTheAdmitterIsToldWhoIsOpening(t *testing.T) {
 	admit := &admitting{}
-	instance := start(t, tier(t, cacher(t), wasm.WithCaches(newCaches("h/room-42")), wasm.WithAdmission(admit)),
+	instance := start(t, backed(t, cacher(t), node{Caches: newCaches("h/room-42"), Admitter: admit}),
 		invoke.Spec{
 			Name: "fn", Label: "chat", Kind: "function",
 			Reaches: []invoke.Grant{manyGrant("sessions", "h", "get")},

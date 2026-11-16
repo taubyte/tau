@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"os"
 	"path/filepath"
@@ -80,7 +81,7 @@ func TestAJSBundleIsPackedIntoTheArchiveTheTierRuns(t *testing.T) {
 
 	require.Equal(t, archived, packed(t, dir, "dist/worker.js"), "one build packs to one digest")
 
-	tier, err := js.New(held(archived))
+	tier, err := js.New(held(archived), unread{})
 	require.NoError(t, err)
 	instance, err := tier.Start(t.Context(), invoke.Spec{Name: "shop/prod/function/echo", Runtime: js.Name, Artifact: "bafyarchive"})
 	require.NoError(t, err)
@@ -182,4 +183,11 @@ func TestWhatAJSBuildCannotBePackedFrom(t *testing.T) {
 			require.ErrorContains(t, err, c.says)
 		})
 	}
+}
+
+// unread is a vault holding no secret, for a function that reads none.
+type unread struct{}
+
+func (unread) SecretFor(context.Context, invoke.Grant) ([]byte, error) {
+	return nil, errors.New("no secret is kept")
 }

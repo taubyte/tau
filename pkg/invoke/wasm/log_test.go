@@ -82,7 +82,7 @@ func logging(t *testing.T, ops ...string) (invoke.Instance, *memLog) {
 		ops = []string{"append", "read"}
 	}
 	backing := newLog()
-	instance := start(t, tier(t, cacher(t), wasm.WithLogs(backing)), invoke.Spec{
+	instance := start(t, backed(t, cacher(t), node{Logs: backing}), invoke.Spec{
 		Name: "fn", Reaches: logGrant("audit", "shop/prod/QmAudit", ops...),
 	})
 	return instance, backing
@@ -160,7 +160,7 @@ func TestAnUndeclaredLogIsRefusedByName(t *testing.T) {
 func TestAQueueGrantIsNotVisibleToTheLogInterface(t *testing.T) {
 	// Both backings, since a queue grant with no queue is refused at Start.
 	instance := start(t,
-		tier(t, cacher(t), wasm.WithLogs(newLog()), wasm.WithQueues(&work{})),
+		backed(t, cacher(t), node{Logs: newLog(), Queues: &work{}}),
 		invoke.Spec{
 			Name: "fn",
 			Reaches: []invoke.Grant{{
@@ -172,14 +172,6 @@ func TestAQueueGrantIsNotVisibleToTheLogInterface(t *testing.T) {
 	res := call(t, instance, "/append/jobs/", []byte("x"))
 	require.Equal(t, 403, res.Status)
 	require.Equal(t, "no-such-log:jobs", string(res.Body))
-}
-
-func TestALogGrantNeedsABacking(t *testing.T) {
-	_, err := tier(t, cacher(t)).Start(t.Context(), invoke.Spec{
-		Name: "fn", Artifact: "bafy",
-		Reaches: logGrant("audit", "h", "append"),
-	})
-	require.ErrorIs(t, err, wasm.ErrNoLogs)
 }
 
 func TestTheLogImportExistsWithoutAGrant(t *testing.T) {

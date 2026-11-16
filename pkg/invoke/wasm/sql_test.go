@@ -77,7 +77,7 @@ func TestAComponentQueries(t *testing.T) {
 		},
 	}}
 
-	instance := start(t, tier(t, cacher(t), wasm.WithSQL(db)), invoke.Spec{
+	instance := start(t, backed(t, cacher(t), node{SQL: db}), invoke.Spec{
 		Name: "fn", Reaches: dbGrant("ledger", "h", "query", "exec"),
 	})
 
@@ -99,7 +99,7 @@ func TestAComponentQueries(t *testing.T) {
 
 func TestAComponentExecs(t *testing.T) {
 	db := &server{affected: 3, lastID: 41}
-	instance := start(t, tier(t, cacher(t), wasm.WithSQL(db)), invoke.Spec{
+	instance := start(t, backed(t, cacher(t), node{SQL: db}), invoke.Spec{
 		Name: "fn", Reaches: dbGrant("ledger", "h", "exec"),
 	})
 
@@ -113,7 +113,7 @@ func TestAComponentExecs(t *testing.T) {
 
 func TestEveryArgumentCrossesAsItsOwnType(t *testing.T) {
 	db := &server{affected: 1}
-	instance := start(t, tier(t, cacher(t), wasm.WithSQL(db)), invoke.Spec{
+	instance := start(t, backed(t, cacher(t), node{SQL: db}), invoke.Spec{
 		Name: "fn", Reaches: dbGrant("ledger", "h", "exec"),
 	})
 
@@ -129,7 +129,7 @@ func TestEveryArgumentCrossesAsItsOwnType(t *testing.T) {
 
 func TestAnUndeclaredDatabaseIsRefused(t *testing.T) {
 	db := &server{}
-	instance := start(t, tier(t, cacher(t), wasm.WithSQL(db)), invoke.Spec{
+	instance := start(t, backed(t, cacher(t), node{SQL: db}), invoke.Spec{
 		Name: "fn", Reaches: dbGrant("ledger", "h", "query"),
 	})
 
@@ -143,7 +143,7 @@ func TestAnUndeclaredDatabaseIsRefused(t *testing.T) {
 
 func TestAReadGrantCannotWrite(t *testing.T) {
 	db := &server{}
-	instance := start(t, tier(t, cacher(t), wasm.WithSQL(db)), invoke.Spec{
+	instance := start(t, backed(t, cacher(t), node{SQL: db}), invoke.Spec{
 		Name: "fn", Reaches: dbGrant("ledger", "h", "query"),
 	})
 
@@ -157,7 +157,7 @@ func TestAReadGrantCannotWrite(t *testing.T) {
 
 func TestARefusedDatabaseCarriesItsReason(t *testing.T) {
 	db := &server{}
-	instance := start(t, tier(t, cacher(t), wasm.WithSQL(db)), invoke.Spec{
+	instance := start(t, backed(t, cacher(t), node{SQL: db}), invoke.Spec{
 		Name: "fn",
 		Reaches: []invoke.Grant{{
 			Kind: "database", Label: "ledger", Handle: "h", Ops: []string{"query"},
@@ -173,7 +173,7 @@ func TestARefusedDatabaseCarriesItsReason(t *testing.T) {
 
 func TestARefusedStatementIsItsOwnArm(t *testing.T) {
 	db := &server{err: fmt.Errorf("%w: syntax error at or near \"slect\"", wasm.ErrStatementFailed)}
-	instance := start(t, tier(t, cacher(t), wasm.WithSQL(db)), invoke.Spec{
+	instance := start(t, backed(t, cacher(t), node{SQL: db}), invoke.Spec{
 		Name: "fn", Reaches: dbGrant("ledger", "h", "query"),
 	})
 
@@ -185,7 +185,7 @@ func TestARefusedStatementIsItsOwnArm(t *testing.T) {
 
 func TestAnUnreachableServerIsUnavailable(t *testing.T) {
 	db := &server{err: errors.New("dial tcp: connection refused")}
-	instance := start(t, tier(t, cacher(t), wasm.WithSQL(db)), invoke.Spec{
+	instance := start(t, backed(t, cacher(t), node{SQL: db}), invoke.Spec{
 		Name: "fn", Reaches: dbGrant("ledger", "h", "query"),
 	})
 
@@ -193,13 +193,6 @@ func TestAnUnreachableServerIsUnavailable(t *testing.T) {
 	require.Equal(t, 500, res.Status)
 	require.Contains(t, string(res.Body), "unavailable:")
 	require.Contains(t, string(res.Body), "connection refused")
-}
-
-func TestATierWithNoDatabasesRefusesAWorkloadThatNeedsOne(t *testing.T) {
-	_, err := tier(t, cacher(t)).Start(t.Context(), invoke.Spec{
-		Name: "fn", Artifact: "bafy", Reaches: dbGrant("ledger", "h", "query"),
-	})
-	require.ErrorIs(t, err, wasm.ErrNoSQL)
 }
 
 func TestATierWithNoDatabasesRunsAWorkloadThatNeedsNone(t *testing.T) {
@@ -218,8 +211,7 @@ func TestACacheAStreamAndADatabaseInOneWorkload(t *testing.T) {
 	sent := newPublisher()
 	db := &server{affected: 1}
 
-	instance := start(t, tier(t, cacher(t),
-		wasm.WithCaches(backing), wasm.WithStreams(sent), wasm.WithSQL(db)),
+	instance := start(t, backed(t, cacher(t), node{Caches: backing, streams: sent, SQL: db}),
 		invoke.Spec{
 			Name: "fn",
 			Reaches: []invoke.Grant{
@@ -305,7 +297,7 @@ func kvGrant(label, handle string, ops ...string) []invoke.Grant {
 
 func TestAComponentUsesAKvDatabase(t *testing.T) {
 	db := newKeyValues()
-	instance := start(t, tier(t, cacher(t), wasm.WithKV(db)), invoke.Spec{
+	instance := start(t, backed(t, cacher(t), node{KVs: db}), invoke.Spec{
 		Name: "fn", Reaches: kvGrant("tokens", "shop/prod/QmTokens", "get", "put", "delete", "list"),
 	})
 
@@ -330,7 +322,7 @@ func TestTheDataModelSelectsTheInterface(t *testing.T) {
 	db := newKeyValues()
 	server := &server{}
 
-	instance := start(t, tier(t, cacher(t), wasm.WithKV(db), wasm.WithSQL(server)),
+	instance := start(t, backed(t, cacher(t), node{KVs: db, SQL: server}),
 		invoke.Spec{
 			Name:    "fn",
 			Reaches: kvGrant("tokens", "shop/prod/QmTokens", "get", "put"),
@@ -347,7 +339,7 @@ func TestTheDataModelSelectsTheInterface(t *testing.T) {
 
 func TestAnUngrantedKvVerbIsDenied(t *testing.T) {
 	db := newKeyValues()
-	instance := start(t, tier(t, cacher(t), wasm.WithKV(db)), invoke.Spec{
+	instance := start(t, backed(t, cacher(t), node{KVs: db}), invoke.Spec{
 		Name: "fn", Reaches: kvGrant("tokens", "h", "get"),
 	})
 
@@ -358,20 +350,13 @@ func TestAnUngrantedKvVerbIsDenied(t *testing.T) {
 
 func TestAGrantForWatchDoesNotRead(t *testing.T) {
 	db := newKeyValues()
-	instance := start(t, tier(t, cacher(t), wasm.WithKV(db)), invoke.Spec{
+	instance := start(t, backed(t, cacher(t), node{KVs: db}), invoke.Spec{
 		Name: "fn", Reaches: kvGrant("tokens", "h", "watch"),
 	})
 
 	res := call(t, instance, "/kv-get/tokens/k", nil)
 	require.Equal(t, 404, res.Status)
 	require.Equal(t, "denied:tokens cannot get", string(res.Body))
-}
-
-func TestATierWithNoKvRefusesAWorkloadThatNeedsOne(t *testing.T) {
-	_, err := tier(t, cacher(t)).Start(t.Context(), invoke.Spec{
-		Name: "fn", Artifact: "bafy", Reaches: kvGrant("tokens", "h", "get"),
-	})
-	require.ErrorIs(t, err, wasm.ErrNoKV)
 }
 
 // collection is a document database, as this tier sees one.
@@ -451,7 +436,7 @@ func docGrant(label, handle string, ops ...string) []invoke.Grant {
 
 func TestAComponentUsesADocumentDatabase(t *testing.T) {
 	docs := newCollection()
-	instance := start(t, tier(t, cacher(t), wasm.WithDocuments(docs)), invoke.Spec{
+	instance := start(t, backed(t, cacher(t), node{DocumentStores: docs}), invoke.Spec{
 		Name: "fn", Reaches: docGrant("orders", "shop/prod/QmOrders", "get", "put", "delete", "query"),
 	})
 
@@ -477,7 +462,7 @@ func TestAComponentUsesADocumentDatabase(t *testing.T) {
 
 func TestABadDocumentIsMalformedAndNotAnOutage(t *testing.T) {
 	docs := newCollection()
-	instance := start(t, tier(t, cacher(t), wasm.WithDocuments(docs)), invoke.Spec{
+	instance := start(t, backed(t, cacher(t), node{DocumentStores: docs}), invoke.Spec{
 		Name: "fn", Reaches: docGrant("orders", "h", "put"),
 	})
 
@@ -488,7 +473,7 @@ func TestABadDocumentIsMalformedAndNotAnOutage(t *testing.T) {
 
 func TestAnEmptyFilterCrossesAsEmpty(t *testing.T) {
 	docs := newCollection()
-	instance := start(t, tier(t, cacher(t), wasm.WithDocuments(docs)), invoke.Spec{
+	instance := start(t, backed(t, cacher(t), node{DocumentStores: docs}), invoke.Spec{
 		Name: "fn", Reaches: docGrant("orders", "h", "query"),
 	})
 
@@ -503,8 +488,7 @@ func TestEachDataModelIsItsOwnDoor(t *testing.T) {
 	kv := newKeyValues()
 	sql := &server{}
 
-	instance := start(t, tier(t, cacher(t),
-		wasm.WithDocuments(docs), wasm.WithKV(kv), wasm.WithSQL(sql)),
+	instance := start(t, backed(t, cacher(t), node{DocumentStores: docs, KVs: kv, SQL: sql}),
 		invoke.Spec{
 			Name:    "fn",
 			Reaches: docGrant("orders", "h", "get", "put", "query"),
@@ -525,20 +509,13 @@ func TestEachDataModelIsItsOwnDoor(t *testing.T) {
 
 func TestAnUngrantedDocumentVerbIsDenied(t *testing.T) {
 	docs := newCollection()
-	instance := start(t, tier(t, cacher(t), wasm.WithDocuments(docs)), invoke.Spec{
+	instance := start(t, backed(t, cacher(t), node{DocumentStores: docs}), invoke.Spec{
 		Name: "fn", Reaches: docGrant("orders", "h", "get"),
 	})
 
 	res := call(t, instance, "/doc-put/orders/1", []byte(`{"a":1}`))
 	require.Equal(t, 403, res.Status)
 	require.Equal(t, "denied:orders cannot put", string(res.Body))
-}
-
-func TestATierWithNoDocumentsRefusesAWorkloadThatNeedsOne(t *testing.T) {
-	_, err := tier(t, cacher(t)).Start(t.Context(), invoke.Spec{
-		Name: "fn", Artifact: "bafy", Reaches: docGrant("orders", "h", "get"),
-	})
-	require.ErrorIs(t, err, wasm.ErrNoDocuments)
 }
 
 // index is a vector database, as this tier sees one.
@@ -620,7 +597,7 @@ func vecGrant(label, handle string, ops ...string) []invoke.Grant {
 
 func TestAComponentSearchesAVectorDatabase(t *testing.T) {
 	idx := newIndex()
-	instance := start(t, tier(t, cacher(t), wasm.WithVectors(idx)), invoke.Spec{
+	instance := start(t, backed(t, cacher(t), node{VectorStores: idx}), invoke.Spec{
 		Name: "fn", Reaches: vecGrant("knowledge", "shop/prod/QmK", "search", "upsert", "delete"),
 	})
 
@@ -642,7 +619,7 @@ func TestAComponentSearchesAVectorDatabase(t *testing.T) {
 
 func TestSearchHonoursK(t *testing.T) {
 	idx := newIndex()
-	instance := start(t, tier(t, cacher(t), wasm.WithVectors(idx)), invoke.Spec{
+	instance := start(t, backed(t, cacher(t), node{VectorStores: idx}), invoke.Spec{
 		Name: "fn", Reaches: vecGrant("knowledge", "h", "search", "upsert"),
 	})
 
@@ -657,7 +634,7 @@ func TestSearchHonoursK(t *testing.T) {
 
 func TestAWrongWidthEmbeddingIsNamed(t *testing.T) {
 	idx := newIndex()
-	instance := start(t, tier(t, cacher(t), wasm.WithVectors(idx)), invoke.Spec{
+	instance := start(t, backed(t, cacher(t), node{VectorStores: idx}), invoke.Spec{
 		Name: "fn", Reaches: vecGrant("knowledge", "h", "search", "upsert"),
 	})
 
@@ -672,7 +649,7 @@ func TestAWrongWidthEmbeddingIsNamed(t *testing.T) {
 
 func TestAnUngrantedVectorVerbIsDenied(t *testing.T) {
 	idx := newIndex()
-	instance := start(t, tier(t, cacher(t), wasm.WithVectors(idx)), invoke.Spec{
+	instance := start(t, backed(t, cacher(t), node{VectorStores: idx}), invoke.Spec{
 		Name: "fn", Reaches: vecGrant("knowledge", "h", "search"),
 	})
 
@@ -681,18 +658,9 @@ func TestAnUngrantedVectorVerbIsDenied(t *testing.T) {
 	require.Equal(t, "denied:knowledge cannot upsert", string(res.Body))
 }
 
-func TestATierWithNoVectorsRefusesAWorkloadThatNeedsOne(t *testing.T) {
-	_, err := tier(t, cacher(t)).Start(t.Context(), invoke.Spec{
-		Name: "fn", Artifact: "bafy", Reaches: vecGrant("knowledge", "h", "search"),
-	})
-	require.ErrorIs(t, err, wasm.ErrNoVectors)
-}
-
 func TestEveryDataModelIsItsOwnDoor(t *testing.T) {
 	idx := newIndex()
-	instance := start(t, tier(t, cacher(t),
-		wasm.WithVectors(idx), wasm.WithKV(newKeyValues()),
-		wasm.WithDocuments(newCollection()), wasm.WithSQL(&server{})),
+	instance := start(t, backed(t, cacher(t), node{VectorStores: idx, KVs: newKeyValues(), DocumentStores: newCollection(), SQL: &server{}}),
 		invoke.Spec{
 			Name:    "fn",
 			Reaches: vecGrant("knowledge", "h", "search", "upsert"),

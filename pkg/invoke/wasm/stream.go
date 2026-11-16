@@ -2,7 +2,6 @@ package wasm
 
 import (
 	"context"
-	"errors"
 	"fmt"
 
 	"github.com/taubyte/tau/pkg/specs"
@@ -33,32 +32,11 @@ const (
 	errStreamUnavailable
 )
 
-var (
-	// ErrNoStreams is a spec that grants a stream on a tier composed without a
-	// backing. Like ErrNoCaches it is a construction fault, refused at Start.
-	ErrNoStreams = errors.New("wasm: this resource publishes to a stream and this tier has nothing to publish with")
-
-	// ErrNoBus is the same for a bus.
-	ErrNoBus = errors.New("wasm: this resource publishes to a bus and this tier has nothing to publish with")
-)
-
 // Streams is what a guest publishes through. The grant travels whole because where
 // a message goes is the stream's engine, which the composer reads off its settings.
 // message may be the guest's memory and is only valid for the call.
 type Streams interface {
 	Publish(ctx context.Context, grant invoke.Grant, message []byte) error
-}
-
-// WithStreams is what backs `taubyte:stream/publisher`; without it a publishing
-// workload is refused at Start.
-func WithStreams(s Streams) Option {
-	return func(r *Runtime) { r.streams = s }
-}
-
-// WithBus is what backs `taubyte:bus/publisher`, the same interface since sending
-// is the same act.
-func WithBus(s Streams) Option {
-	return func(r *Runtime) { r.bus = s }
 }
 
 const (
@@ -91,13 +69,13 @@ func publishableGrants(spec invoke.Spec, kind string) map[string]invoke.Grant {
 // streamImports registers publish for one instantiation, even with nothing granted,
 // since a missing import traps.
 func (r *Runtime) streamImports(spec invoke.Spec) []component.Option {
-	return r.publishImports(spec, streamInterface, streamGrantsOf(spec), errNoSuchStream, r.streams)
+	return r.publishImports(spec, streamInterface, streamGrantsOf(spec), errNoSuchStream, r.backing)
 }
 
 // busImports shares the host code under a separate interface, so an ephemeral bus
 // is never reached through a stream's promise.
 func (r *Runtime) busImports(spec invoke.Spec) []component.Option {
-	return r.publishImports(spec, busInterface, busGrantsOf(spec), errNoSuchBus, r.bus)
+	return r.publishImports(spec, busInterface, busGrantsOf(spec), errNoSuchBus, r.backing)
 }
 
 // errNoSuchBus is the bus variant's first case, which happens to be the same

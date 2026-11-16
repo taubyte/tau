@@ -11,7 +11,6 @@ import (
 
 	"github.com/taubyte/tau/pkg/invoke"
 	"github.com/taubyte/tau/pkg/invoke/secret"
-	"github.com/taubyte/tau/pkg/invoke/wasm"
 )
 
 // held is a vault, as this tier sees one.
@@ -58,7 +57,7 @@ func TestAComponentReadsASecret(t *testing.T) {
 	vault := newHeld()
 	vault.set("shop/prod/QmStripe", []byte("sk_live"))
 
-	instance := start(t, tier(t, cacher(t), wasm.WithSecrets(vault)), invoke.Spec{
+	instance := start(t, backed(t, cacher(t), node{Secrets: vault}), invoke.Spec{
 		Name: "fn", Reaches: secretGrant("stripe", "shop/prod/QmStripe", "get"),
 	})
 
@@ -71,7 +70,7 @@ func TestARotatedSecretIsSeenWithoutARestart(t *testing.T) {
 	vault := newHeld()
 	vault.set("h", []byte("old"))
 
-	instance := start(t, tier(t, cacher(t), wasm.WithSecrets(vault)), invoke.Spec{
+	instance := start(t, backed(t, cacher(t), node{Secrets: vault}), invoke.Spec{
 		Name: "fn", Reaches: secretGrant("stripe", "h", "get"),
 	})
 
@@ -86,7 +85,7 @@ func TestARotatedSecretIsSeenWithoutARestart(t *testing.T) {
 
 func TestASecretThatIsNotSetIsNotAnEmptyString(t *testing.T) {
 	vault := newHeld()
-	instance := start(t, tier(t, cacher(t), wasm.WithSecrets(vault)), invoke.Spec{
+	instance := start(t, backed(t, cacher(t), node{Secrets: vault}), invoke.Spec{
 		Name: "fn", Reaches: secretGrant("stripe", "h", "get"),
 	})
 
@@ -99,7 +98,7 @@ func TestAnUndeclaredSecretIsRefused(t *testing.T) {
 	vault := newHeld()
 	vault.set("h", []byte("sk_live"))
 
-	instance := start(t, tier(t, cacher(t), wasm.WithSecrets(vault)), invoke.Spec{
+	instance := start(t, backed(t, cacher(t), node{Secrets: vault}), invoke.Spec{
 		Name: "fn", Reaches: secretGrant("stripe", "h", "get"),
 	})
 
@@ -113,7 +112,7 @@ func TestNoFailureCarriesTheValue(t *testing.T) {
 	vault := newHeld()
 	vault.err = errors.New("reading shop/prod/QmStripe: the swarm is unreachable")
 
-	instance := start(t, tier(t, cacher(t), wasm.WithSecrets(vault)), invoke.Spec{
+	instance := start(t, backed(t, cacher(t), node{Secrets: vault}), invoke.Spec{
 		Name: "fn", Reaches: secretGrant("stripe", "h", "get"),
 	})
 
@@ -123,19 +122,12 @@ func TestNoFailureCarriesTheValue(t *testing.T) {
 	require.NotContains(t, string(res.Body), "sk_")
 }
 
-func TestATierWithNoSecretsRefusesAWorkloadThatReadsOne(t *testing.T) {
-	_, err := tier(t, cacher(t)).Start(t.Context(), invoke.Spec{
-		Name: "fn", Artifact: "bafy", Reaches: secretGrant("stripe", "h", "get"),
-	})
-	require.ErrorIs(t, err, wasm.ErrNoSecrets)
-}
-
 func TestTheInterfaceIsOneRead(t *testing.T) {
 	vault := newHeld()
 	vault.set("h", []byte("v"))
 
 	// A grant carrying a verb the kind does not have buys nothing.
-	instance := start(t, tier(t, cacher(t), wasm.WithSecrets(vault)), invoke.Spec{
+	instance := start(t, backed(t, cacher(t), node{Secrets: vault}), invoke.Spec{
 		Name: "fn", Reaches: secretGrant("stripe", "h", "put"),
 	})
 

@@ -39,10 +39,6 @@ const (
 )
 
 var (
-	// ErrNoDocuments is a spec that grants a document database on a tier
-	// composed without a backing.
-	ErrNoDocuments = errors.New("wasm: this resource reaches a document database and this tier has nothing to open one with")
-
 	// ErrMalformed is a document that is not a JSON object, its own arm since a caller
 	// fixes rather than retries it.
 	ErrMalformed = errors.New("wasm: that is not a json object")
@@ -61,11 +57,6 @@ type Documents interface {
 // DocumentStores opens the store a grant names (see KVs for the method name).
 type DocumentStores interface {
 	OpenDocuments(ctx context.Context, grant invoke.Grant) (Documents, error)
-}
-
-// WithDocuments is what backs `taubyte:document/store`.
-func WithDocuments(d DocumentStores) Option {
-	return func(r *Runtime) { r.documents = d }
 }
 
 func documentGrantsOf(spec invoke.Spec) map[string]invoke.Grant {
@@ -97,11 +88,7 @@ func (r *Runtime) documentImports(spec invoke.Spec) []component.Option {
 			}
 			return nil, docFailure(errDocDenied, why.detail)
 		}
-		if r.documents == nil {
-			return nil, docFailure(errDocUnavailable, "this node has nothing to open a database with")
-		}
-
-		db, err := r.documents.OpenDocuments(ctx, grant)
+		db, err := r.backing.OpenDocuments(ctx, grant)
 		if err != nil {
 			return nil, docFailure(errDocUnavailable, err.Error())
 		}

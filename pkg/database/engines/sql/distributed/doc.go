@@ -1,10 +1,10 @@
 // Package distributed backs the `sql` data model with tau's own engine, musql, a
 // pure-Go SQLite. A SQLite database is a file, not keyed rows, so this engine gets a
-// directory provider (Files) rather than a store, and replication is musql's own.
+// directory from its Node rather than a store, and replication is musql's own.
 //
 // Every database is opened with replication.Open, so tables a guest creates later
 // replicate too. Copies meet on a topic derived from the prefix (topicOf), joined
-// through WithSync.
+// through the Node's Sync.
 //
 //   - crdt: every node writes and copies converge. Constraints hold on a node's own
 //     writes; a peer's rows apply without them, so two nodes writing one UNIQUE

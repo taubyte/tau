@@ -40,10 +40,6 @@ const (
 )
 
 var (
-	// ErrNoStorage is a spec that grants storage on a tier composed without a
-	// backing.
-	ErrNoStorage = errors.New("wasm: this resource reaches storage and this tier has nothing to open a bucket with")
-
 	// ErrFull is a bucket at its declared size, its own arm since a caller acts on it.
 	ErrFull = errors.New("wasm: the bucket is at its declared size")
 
@@ -136,11 +132,6 @@ type Buckets interface {
 	OpenBucket(ctx context.Context, grant invoke.Grant) (Bucket, error)
 }
 
-// WithStorage is what backs `taubyte:storage/objects`.
-func WithStorage(b Buckets) Option {
-	return func(r *Runtime) { r.storage = b }
-}
-
 // storageKind is the vocabulary's own name for the kind.
 const storageKind = specs.KindStorage
 
@@ -192,11 +183,7 @@ func (r *Runtime) storageImports(spec invoke.Spec) []component.Option {
 			}
 			return nil, storageFailure(errStorageDenied, why.detail)
 		}
-		if r.storage == nil {
-			return nil, storageFailure(errStorageUnavailable, "this node has nothing to open a bucket with")
-		}
-
-		bucket, err := r.storage.OpenBucket(ctx, grant)
+		bucket, err := r.backing.OpenBucket(ctx, grant)
 		if err != nil {
 			return nil, storageFailure(errStorageUnavailable, err.Error())
 		}

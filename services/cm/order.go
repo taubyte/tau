@@ -223,8 +223,6 @@ func (s *Store) acmeIssuer(ctx context.Context) (*acme.Issuer, error) {
 		return nil, fmt.Errorf("cm: the cloud's ACME account key: %w", err)
 	}
 	opts := []acme.Option{
-		acme.WithStore(keeper{s}),
-		acme.WithAccountKey(account),
 		acme.WithClock(s.now),
 		acme.WithLogger(s.logf),
 	}
@@ -232,9 +230,9 @@ func (s *Store) acmeIssuer(ctx context.Context) (*acme.Issuer, error) {
 		if s.challenges == nil {
 			return nil, ErrNoChallenges
 		}
-		opts = append(opts, acme.WithDNS(s.cfg.Zone, s.challenges))
+		opts = append(opts, acme.WithZone(s.cfg.Zone))
 	}
-	issuer, err := acme.New(s.cfg.ACME, "", opts...)
+	issuer, err := acme.New(s.cfg.ACME, account, keeper{s}, opts...)
 	if err != nil {
 		return nil, err
 	}
@@ -246,8 +244,20 @@ func (s *Store) acmeIssuer(ctx context.Context) (*acme.Issuer, error) {
 // of the key among cm's secrets, the key held in memory until it is. A key that
 // cannot be kept takes its chain back out, so no issuance stays without its key. An
 // issuance is handed out only once its key is kept, so the nodes caching the name
-// are told once both are.
+// are told once both are. A DNS-01 answer is presented through dns's challenges.
 type keeper struct{ s *Store }
+
+var _ acme.Keeper = keeper{}
+
+// Present and CleanUp are asked only for a name in the zone, which the issuer has
+// only when dns's challenges are there to present it.
+func (k keeper) Present(ctx context.Context, fqdn, value string) error {
+	return k.s.challenges.Present(ctx, fqdn, value)
+}
+
+func (k keeper) CleanUp(ctx context.Context, fqdn, value string) error {
+	return k.s.challenges.CleanUp(ctx, fqdn, value)
+}
 
 // Load is never asked: the store decides what to order itself.
 func (keeper) Load(context.Context, string) ([]byte, error) { return nil, acme.ErrMiss }

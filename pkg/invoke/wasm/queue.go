@@ -34,10 +34,6 @@ const (
 )
 
 var (
-	// ErrNoQueues is a spec that grants a queue on a tier composed without a
-	// backing.
-	ErrNoQueues = errors.New("wasm: this resource sends to a queue and this tier has nothing to send with")
-
 	// ErrNotWritable is a node that is not the one that may write. It is the
 	// tier's spelling of raft's ErrNotLeader, and a caller retries it.
 	ErrNotWritable = errors.New("wasm: this node may not write to that queue")
@@ -56,11 +52,6 @@ const (
 // Queues sends to the queue a grant names.
 type Queues interface {
 	Send(ctx context.Context, grant invoke.Grant, id string, data []byte) error
-}
-
-// WithQueues is what backs `taubyte:queue/producer`.
-func WithQueues(q Queues) Option {
-	return func(r *Runtime) { r.queues = q }
 }
 
 func queueGrantsOf(spec invoke.Spec) map[string]invoke.Grant {
@@ -119,11 +110,7 @@ func (r *Runtime) queueImports(spec invoke.Spec) []component.Option {
 		if !grant.Allows(opSend) {
 			return errorResult(queueFailure(errQueueDenied, label+" cannot send")), nil
 		}
-		if r.queues == nil {
-			return errorResult(queueFailure(errQueueUnavailable, "this node has nothing to send with")), nil
-		}
-
-		if err := r.queues.Send(ctx, grant, id, data); err != nil {
+		if err := r.backing.Send(ctx, grant, id, data); err != nil {
 			return errorResult(queueArm(err)), nil
 		}
 		return []component.Value{component.ResultValue{}}, nil

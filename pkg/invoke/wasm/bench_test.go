@@ -16,7 +16,7 @@ func benchTier(b *testing.B, mode wasm.Mode) *wasm.Runtime {
 	if err != nil {
 		b.Fatal(err)
 	}
-	r, err := wasm.New(&store{content: code}, wasm.WithMode(mode))
+	r, err := wasm.New(&store{content: code}, node{}, wasm.WithMode(mode))
 	if err != nil {
 		b.Fatal(err)
 	}

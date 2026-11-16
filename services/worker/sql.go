@@ -30,7 +30,7 @@ func (n *Service) registerSQL() error {
 	}
 	n.closers = append(n.closers, mesh)
 
-	engine, err := distributed.New(distributed.UnderRoot(n.root), distributed.WithSync(mesh.Sync))
+	engine, err := distributed.New(sqlNode{distributed.UnderRoot(n.root), mesh})
 	if err != nil {
 		return fmt.Errorf("worker: sql: %w", err)
 	}
@@ -38,4 +38,11 @@ func (n *Service) registerSQL() error {
 		return fmt.Errorf("worker: sql: %w", err)
 	}
 	return nil
+}
+
+// sqlNode keeps a sql database under this node's root, its copies meeting through the
+// mesh.
+type sqlNode struct {
+	distributed.UnderRoot
+	*swarm.Mesh
 }
