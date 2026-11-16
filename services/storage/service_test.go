@@ -20,7 +20,6 @@ import (
 	mh "github.com/multiformats/go-multihash"
 	"github.com/stretchr/testify/require"
 
-	"github.com/taubyte/tau/pkg/rendezvous"
 	cmmock "github.com/taubyte/tau/services/cm/mock"
 	"github.com/taubyte/tau/services/cm/settings"
 )
@@ -249,6 +248,9 @@ type cluster struct {
 	cm *cmmock.CM
 	// clocks are the nodes' own, each the wall clock until a test moves it.
 	clocks []*movable
+	// view is the discovery every node finds the storage nodes by: all of them
+	// until a test says otherwise.
+	view *view
 }
 
 // movable is a node's clock: the wall clock until a test sets it, read as safely
@@ -290,24 +292,18 @@ func newCluster(t *testing.T, n int, catalog Catalog, opts ...option) *cluster {
 	require.NoError(t, mn.LinkAll())
 	require.NoError(t, mn.ConnectAllButSelf())
 
-	peers := func() []rendezvous.Peer {
-		out := make([]rendezvous.Peer, 0, n)
-		for _, id := range c.ids {
-			out = append(out, rendezvous.Peer{ID: id.String(), Accepts: true})
-		}
-		return out
-	}
+	c.view = &view{}
+	c.view.set(c.ids...)
 	for _, id := range c.ids {
 		h := mn.Host(id)
 		shards := &memShards{}
 		clock := &movable{}
-		s, err := build(h, Config{}, append([]option{
+		s, err := build(h, c.view, Config{}, append([]option{
 			withClock(clock.now),
 			withBytes(&nodeBytes{memBlocks: newMemBlocks(), swarm: c.swarm, self: h.ID()}),
 			withLocal(newOrderedMem()),
 			withShards(shards),
 			withCatalog(catalog),
-			withPlacementPeers(peers),
 			withSweep(time.Hour),
 		}, opts...)...)
 		require.NoError(t, err)
@@ -577,17 +573,19 @@ func TestWhatNewRefuses(t *testing.T) {
 	}
 	for _, tc := range []testCase{{0, ErrNoBytes}, {2, ErrNoShards}, {3, ErrNoCatalog}} {
 		opts := slices.Delete(slices.Clone(full), tc.drop, tc.drop+1)
-		_, err := build(h, Config{}, opts...)
+		_, err := build(h, &view{}, Config{}, opts...)
 		require.ErrorIs(t, err, tc.want)
 	}
-	_, err = build(h, Config{}, slices.Delete(slices.Clone(full), 1, 2)...)
+	_, err = build(h, &view{}, Config{}, slices.Delete(slices.Clone(full), 1, 2)...)
 	require.ErrorContains(t, err, "no local store")
-	_, err = build(nil, Config{}, full...)
+	_, err = build(nil, &view{}, Config{}, full...)
 	require.Error(t, err)
-	_, err = build(h, Config{}, append(full, withSweep(0))...)
+	_, err = build(h, nil, Config{}, full...)
+	require.ErrorContains(t, err, "no discovery")
+	_, err = build(h, &view{}, Config{}, append(full, withSweep(0))...)
 	require.Error(t, err)
 
-	s, err := build(h, Config{}, full...)
+	s, err := build(h, &view{}, Config{}, full...)
 	require.NoError(t, err)
 	require.NoError(t, s.serve(t.Context()))
 	require.Error(t, s.serve(t.Context()), "started twice")
@@ -636,10 +634,16 @@ func TestANodeThatHasNotHeardTheRegionsSettingsWritesNothing(t *testing.T) {
 	require.Contains(t, err.Error(), "settings have not been heard")
 }
 
-func TestAPlacementThatNamesNobodyAcknowledgesNothing(t *testing.T) {
+// A HOLDER DISCOVERY NAMES AND NOBODY REACHES takes nothing, so a write it was to
+// hold with this node is not acknowledged as held twice.
+func TestAHolderDiscoveryNamesButNobodyReachesHoldsNothing(t *testing.T) {
 	at := assetsOf(t, "site_code")
-	c := newCluster(t, 1, fixedCatalog{at}, withPlacementPeers(func() []rendezvous.Peer { return nil }))
+	c := newCluster(t, 1, fixedCatalog{at})
+	gone, err := mocknet.New().GenPeer()
+	require.NoError(t, err)
+	c.view.set(c.ids[0], gone.ID())
+	gone.Close()
 
-	_, err := c.client(t, 0, 0).Put(t.Context(), at, "build-1", Object{}, strings.NewReader("x"))
-	require.ErrorIs(t, err, ErrUnderHeld, "a write held by nobody was acknowledged")
+	_, err = c.client(t, 0, 0).Put(t.Context(), at, "build-1", Object{}, strings.NewReader("x"))
+	require.ErrorIs(t, err, ErrUnderHeld, "a write one of two holders took was acknowledged")
 }

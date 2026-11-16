@@ -15,7 +15,6 @@ import (
 	"github.com/taubyte/tau/core/service"
 	"github.com/taubyte/tau/p2p/rpc"
 	pkgkvdb "github.com/taubyte/tau/pkg/kvdb"
-	"github.com/taubyte/tau/pkg/rendezvous"
 	"github.com/taubyte/tau/services/cm/settings"
 )
 
@@ -31,8 +30,8 @@ func (s *server) Descriptor() service.Descriptor { return Descriptor }
 
 // Start runs this service on its node: its bytes in the peer's blockstore, its
 // node-local rows under the peer's datastore, its shards and catalog as replicated
-// databases on the peer, its peers whoever discovery finds serving storage, R and
-// K from cm.
+// databases on the peer, the other storage nodes whoever discovery finds serving
+// storage, R and K from cm.
 func (s *server) Start(ctx context.Context) error {
 	h, cfg, p := s.h, s.section, s.h.Peer()
 
@@ -47,18 +46,6 @@ func (s *server) Start(ctx context.Context) error {
 	s.also = append(s.also, closer(stop), region)
 	s.region = region
 
-	// THE STORAGE NODES ARE WHO DISCOVERY FINDS SERVING STORAGE, and this one. A
-	// node that has found nobody else yet is a region of one; when discovery finds
-	// the others, placement changes and the repair loop moves the copies (repair.go).
-	self := p.ID().String()
-	peers := func() []rendezvous.Peer {
-		out := []rendezvous.Peer{{ID: self, Accepts: true}}
-		for _, id := range service.Serving(h, Protocol) {
-			out = append(out, rendezvous.Peer{ID: id.String(), Accepts: true})
-		}
-		return out
-	}
-
 	// EVERY DATABASE HERE IS UNDER THIS SERVICE'S NAME, so nothing else on the
 	// peer opens one.
 	open := func(name string) (kvdb.Instance, error) {
@@ -70,12 +57,11 @@ func (s *server) Start(ctx context.Context) error {
 	}
 	s.also = append(s.also, closer(db.Close))
 
-	err = s.assemble(p.Host(), cfg,
+	err = s.assemble(p.Host(), h, cfg,
 		withBytes(peerBytes{Node: p}),
 		withLocal(namespace.Wrap(p.Store(), ds.NewKey("storage/local"))),
 		withShards(newDatabaseShards(open)),
 		withCatalog(newCatalog(db)),
-		withPlacementPeers(peers),
 		withLogger(logger.Errorf),
 	)
 	if err != nil {

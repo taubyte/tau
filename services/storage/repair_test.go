@@ -17,31 +17,32 @@ import (
 	ds "github.com/ipfs/go-datastore"
 	"github.com/ipfs/go-datastore/query"
 	libp2ppeer "github.com/libp2p/go-libp2p/core/peer"
+	"github.com/libp2p/go-libp2p/core/protocol"
+	mocknet "github.com/libp2p/go-libp2p/p2p/net/mock"
 	"github.com/stretchr/testify/require"
 
+	"github.com/taubyte/tau/p2p/discovery"
 	"github.com/taubyte/tau/pkg/rendezvous"
 	"github.com/taubyte/tau/services/cm/settings"
 )
 
-// view is the placement every node of a cluster sees, changed as a test goes.
+// view is the discovery every node of a cluster asks for the storage nodes: the
+// ones a test says, changed as it goes.
 type view struct {
-	mu    sync.Mutex
-	peers []rendezvous.Peer
+	mu  sync.Mutex
+	ids []libp2ppeer.ID
 }
 
 func (v *view) set(ids ...libp2ppeer.ID) {
 	v.mu.Lock()
 	defer v.mu.Unlock()
-	v.peers = v.peers[:0]
-	for _, id := range ids {
-		v.peers = append(v.peers, rendezvous.Peer{ID: id.String(), Accepts: true})
-	}
+	v.ids = slices.Clone(ids)
 }
 
-func (v *view) get() []rendezvous.Peer {
+func (v *view) Find(protocol.ID) discovery.Resolver {
 	v.mu.Lock()
 	defer v.mu.Unlock()
-	return slices.Clone(v.peers)
+	return discovery.Static(v.ids...)
 }
 
 // writtenAlone is a root node 0 wrote while it was the region's only storage node,
@@ -82,8 +83,8 @@ func readOn(t *testing.T, c *cluster, i int, root cid.Cid) (string, error) {
 
 func TestARootWrittenBeforeTheRegionGrewReachesTheHoldersPlacementNamesNow(t *testing.T) {
 	at := assetsOf(t, "site_code")
-	v := &view{}
-	c := newCluster(t, 4, fixedCatalog{at}, withPlacementPeers(v.get))
+	c := newCluster(t, 4, fixedCatalog{at})
+	v := c.view
 
 	root, content, holders := writtenAlone(t, c, v, at)
 	v.set(c.ids...)
@@ -110,8 +111,8 @@ func TestARootWrittenBeforeTheRegionGrewReachesTheHoldersPlacementNamesNow(t *te
 
 func TestAHolderThatCouldNotBeAskedIsAskedAgainAndARootProvenEverywhereIsLeftToItsHolders(t *testing.T) {
 	at := assetsOf(t, "site_code")
-	v := &view{}
-	c := newCluster(t, 4, fixedCatalog{at}, withPlacementPeers(v.get))
+	c := newCluster(t, 4, fixedCatalog{at})
+	v := c.view
 
 	root, _, holders := writtenAlone(t, c, v, at)
 	v.set(c.ids...)
@@ -130,8 +131,9 @@ func TestAHolderThatCouldNotBeAskedIsAskedAgainAndARootProvenEverywhereIsLeftToI
 	require.NoError(t, c.nodes[0].repair(t.Context()))
 	require.True(t, c.swarm.holds(unreachable, root), "a holder that was down was not asked again")
 
-	// A placement that changes is proven and handed over again: with every node
-	// down, the holders cannot fetch what they are handed.
+	// A placement that changes is proven and handed over again: discovery finds a
+	// peer more, and with every node down, the holders cannot fetch what they are
+	// handed.
 	setDown := func(down bool) {
 		c.swarm.mu.Lock()
 		defer c.swarm.mu.Unlock()
@@ -140,7 +142,10 @@ func TestAHolderThatCouldNotBeAskedIsAskedAgainAndARootProvenEverywhereIsLeftToI
 		}
 	}
 	setDown(true)
-	v.set(c.ids[1:]...)
+	joined, err := mocknet.New().GenPeer()
+	require.NoError(t, err)
+	joined.Close()
+	v.set(append(slices.Clone(c.ids), joined.ID())...)
 	require.Error(t, c.nodes[0].repair(t.Context()))
 
 	// Every holder proved it and took every reference: node 0, which placement does
@@ -343,8 +348,8 @@ func (unlistable) Query(context.Context, query.Query) (query.Results, error) {
 
 func TestReferencesThatCannotBeListedAreAnError(t *testing.T) {
 	at := assetsOf(t, "site_code")
-	v := &view{}
-	c := newCluster(t, 4, fixedCatalog{at}, withPlacementPeers(v.get))
+	c := newCluster(t, 4, fixedCatalog{at})
+	v := c.view
 
 	writtenAlone(t, c, v, at)
 	v.set(c.ids...)
@@ -367,8 +372,8 @@ func TestAShardMovedOffANodeIsKeptUntilItsNewHoldersHaveIt(t *testing.T) {
 		require.NoError(t, err)
 		cands = append(cands, a)
 	}
-	v := &view{}
-	c := newCluster(t, 4, fixedCatalog(cands), withPlacementPeers(v.get))
+	c := newCluster(t, 4, fixedCatalog(cands))
+	v := c.view
 	all := make([]rendezvous.Peer, 0, len(c.ids))
 	for _, id := range c.ids {
 		all = append(all, rendezvous.Peer{ID: id.String(), Accepts: true})
@@ -418,53 +423,79 @@ func TestAShardMovedOffANodeIsKeptUntilItsNewHoldersHaveIt(t *testing.T) {
 }
 
 // A SHARD WHOSE EVERY HOLDER PLACEMENT REPLACED IS ADOPTED BY ITS NEW HOLDERS, though
-// no catalog names a bucket in it: the old holders, which were written its rows, ask
-// the new ones whether they cover it, and a new one asked opens it and keeps it while
-// placement puts it there. Without that, the new holders never open it, the old ones
-// never let it go, and a read through a new holder finds nothing.
+// no catalog names a bucket in it: nodes that outrank its holders for it join, the
+// old holders, which were written its rows, ask the new ones whether they cover it,
+// and a new one asked opens it and keeps it while placement puts it there. Without
+// that, the new holders never open it, the old ones never let it go, and a read
+// through a new holder finds nothing.
 func TestAShardEveryHolderOfWhichWasReplacedIsAdoptedByTheNewOnes(t *testing.T) {
 	at := assetsOf(t, "site_code")
-	v := &view{}
-	c := newCluster(t, 6, fixedCatalog{}, withPlacementPeers(v.get))
+	c := newCluster(t, 9, fixedCatalog{})
+	v := c.view
 	shard, err := shardOf(at.Bucket())
 	require.NoError(t, err)
 
-	v.set(c.ids[:3]...)
-	_, err = c.client(t, 0, 0).Put(t.Context(), at, "page", Object{}, strings.NewReader("the page"))
+	// The nine ranked for the shard, lowest first: three hold it alone, three that
+	// outrank them join, then three that outrank those.
+	all := make([]rendezvous.Peer, 0, len(c.ids))
+	for _, id := range c.ids {
+		all = append(all, rendezvous.Peer{ID: id.String(), Accepts: true})
+	}
+	ranked := rendezvous.Rank(indexResource(shard), all)
+	slices.Reverse(ranked)
+	index := func(from, to int) []int {
+		var out []int
+		for _, p := range ranked[from:to] {
+			out = append(out, slices.IndexFunc(c.ids, func(id libp2ppeer.ID) bool { return id.String() == p.ID }))
+		}
+		return out
+	}
+	old, adopters, last := index(0, 3), index(3, 6), index(6, 9)
+	ids := func(nodes ...[]int) []libp2ppeer.ID {
+		var out []libp2ppeer.ID
+		for _, group := range nodes {
+			for _, i := range group {
+				out = append(out, c.ids[i])
+			}
+		}
+		return out
+	}
+
+	v.set(ids(old)...)
+	_, err = c.client(t, old[0], old[0]).Put(t.Context(), at, "page", Object{}, strings.NewReader("the page"))
 	require.NoError(t, err)
-	written := shardOn(t, c, 0, at)
+	written := shardOn(t, c, old[0], at)
 
-	v.set(c.ids[3:]...)
-	for _, old := range c.nodes[:3] {
-		require.NoError(t, old.reconcile(t.Context()))
-	}
-	for i := 3; i < 6; i++ {
-		require.Contains(t, c.shards[i].held(), shard, "node %d was asked to cover a shard placement puts on it and did not open it", i)
-		adopted, err := c.nodes[i].local.Adopted(t.Context())
-		require.NoError(t, err)
-		require.Equal(t, []uint16{shard}, adopted)
-		require.NoError(t, c.nodes[i].reconcile(t.Context()))
-		require.Contains(t, c.shards[i].held(), shard, "node %d closed a shard it adopted", i)
-		shardOn(t, c, i, at).replicate(written)
+	handOver := func(from, to []int) {
+		t.Helper()
+		for _, i := range from {
+			require.NoError(t, c.nodes[i].reconcile(t.Context()))
+		}
+		for _, i := range to {
+			require.Contains(t, c.shards[i].held(), shard, "node %d was asked to cover a shard placement puts on it and did not open it", i)
+			adopted, err := c.nodes[i].local.Adopted(t.Context())
+			require.NoError(t, err)
+			require.Equal(t, []uint16{shard}, adopted)
+			require.NoError(t, c.nodes[i].reconcile(t.Context()))
+			require.Contains(t, c.shards[i].held(), shard, "node %d closed a shard it adopted", i)
+			shardOn(t, c, i, at).replicate(written)
+		}
+		for _, i := range from {
+			require.NoError(t, c.nodes[i].reconcile(t.Context()))
+			require.NotContains(t, c.shards[i].held(), shard, "node %d kept a shard its new holders cover", i)
+		}
 	}
 
-	for i, old := range c.nodes[:3] {
-		require.NoError(t, old.reconcile(t.Context()))
-		require.NotContains(t, c.shards[i].held(), shard, "node %d kept a shard its new holders cover", i)
-	}
-	got, err := c.client(t, 3, 3).Current(t.Context(), at, "page")
+	v.set(ids(old, adopters)...)
+	handOver(old, adopters)
+	got, err := c.client(t, adopters[0], adopters[0]).Current(t.Context(), at, "page")
 	require.NoError(t, err)
 	require.Equal(t, "page", got.Name)
 
 	// Placement moves it off again: once handed off, it is closed and forgotten.
-	v.set(c.ids[:3]...)
-	for _, n := range c.nodes[:3] {
-		require.NoError(t, n.reconcile(t.Context()))
-		shardOn(t, c, slices.Index(c.nodes, n), at).replicate(written)
-	}
-	for i := 3; i < 6; i++ {
-		require.NoError(t, c.nodes[i].reconcile(t.Context()))
-		require.NotContains(t, c.shards[i].held(), shard)
+	v.set(ids(old, adopters, last)...)
+	handOver(adopters, last)
+	for _, i := range adopters {
 		adopted, err := c.nodes[i].local.Adopted(t.Context())
 		require.NoError(t, err)
 		require.Empty(t, adopted, "node %d kept a record of a shard it let go", i)

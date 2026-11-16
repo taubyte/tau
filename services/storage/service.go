@@ -82,21 +82,21 @@ func New(h service.Host) (Service, error) {
 // server is this node's part of the store: the index shards placement gives it, the
 // blocks it holds, and the RPC that writes and reads both.
 type server struct {
-	h              service.Host
-	section        Config
-	host           host.Host
-	self           string
-	cfg            Config
-	bytes          Bytes
-	local          *Local
-	shards         *shardSet
-	catalog        Catalog
-	placementPeers func() []rendezvous.Peer
-	clock          *Clock
-	now            func() time.Time
-	meter          Meter
-	sweep          time.Duration
-	logf           func(format string, args ...any)
+	h       service.Host
+	section Config
+	host    host.Host
+	self    string
+	cfg     Config
+	bytes   Bytes
+	local   *Local
+	shards  *shardSet
+	catalog Catalog
+	// find is the discovery placement asks for the other storage nodes.
+	find  service.Finder
+	clock *Clock
+	now   func() time.Time
+	sweep time.Duration
+	logf  func(format string, args ...any)
 
 	// region is the region's settings, R and K among them; see promise.
 	region regionSettings
@@ -154,15 +154,13 @@ type storagePeer struct {
 type option func(*options) error
 
 type options struct {
-	bytes          Bytes
-	local          Datastore
-	shards         ShardOpener
-	catalog        Catalog
-	placementPeers func() []rendezvous.Peer
-	now            func() time.Time
-	meter          Meter
-	sweep          time.Duration
-	logf           func(format string, args ...any)
+	bytes   Bytes
+	local   Datastore
+	shards  ShardOpener
+	catalog Catalog
+	now     func() time.Time
+	sweep   time.Duration
+	logf    func(format string, args ...any)
 
 	// region is the region's settings, R and K among them; see promise.
 	region regionSettings
@@ -214,23 +212,6 @@ func withCatalog(c Catalog) option {
 	}
 }
 
-// withPlacementPeers is the storage nodes placement runs over, a function since they
-// change under the service. Without it this node is the whole store.
-func withPlacementPeers(peers func() []rendezvous.Peer) option {
-	return func(o *options) error {
-		o.placementPeers = peers
-		return nil
-	}
-}
-
-// WithMeter is told what this service accounted for.
-func withMeter(m Meter) option {
-	return func(o *options) error {
-		o.meter = m
-		return nil
-	}
-}
-
 // WithClock is the wall clock stamps and local rows are taken from.
 func withClock(now func() time.Time) option {
 	return func(o *options) error {
@@ -269,19 +250,23 @@ func withServerOptions(opts ...rpc.ServerOption) option {
 	}
 }
 
-// build is a server over what it is given, not yet serving.
-func build(h host.Host, cfg Config, opts ...option) (*server, error) {
+// build is a server over what it is given, finding the other storage nodes by find,
+// not yet serving.
+func build(h host.Host, find service.Finder, cfg Config, opts ...option) (*server, error) {
 	s := &server{}
-	if err := s.assemble(h, cfg, opts...); err != nil {
+	if err := s.assemble(h, find, cfg, opts...); err != nil {
 		return nil, err
 	}
 	return s, nil
 }
 
 // assemble validates and allocates; serve serves.
-func (s *server) assemble(h host.Host, cfg Config, opts ...option) error {
+func (s *server) assemble(h host.Host, find service.Finder, cfg Config, opts ...option) error {
 	if h == nil {
 		return errors.New("storage: no host")
+	}
+	if find == nil {
+		return errors.New("storage: no discovery to find the other storage nodes by")
 	}
 	cfg, err := cfg.withDefaults()
 	if err != nil {
@@ -319,8 +304,8 @@ func (s *server) assemble(h host.Host, cfg Config, opts ...option) error {
 	s.sweeper = sweeper
 	s.owed.Store(true)
 	s.host, s.self, s.cfg = h, h.ID().String(), cfg
-	s.bytes, s.local, s.shards, s.catalog, s.placementPeers = o.bytes, local, shards, o.catalog, o.placementPeers
-	s.clock, s.now, s.meter, s.sweep, s.logf = NewClock(o.now, cfg.MaxSkew), o.now, o.meter, o.sweep, o.logf
+	s.bytes, s.local, s.shards, s.catalog, s.find = o.bytes, local, shards, o.catalog, find
+	s.clock, s.now, s.sweep, s.logf = NewClock(o.now, cfg.MaxSkew), o.now, o.sweep, o.logf
 	s.serverOptions = o.serverOptions
 	s.peers = map[libp2ppeer.ID]*storagePeer{}
 	return nil
@@ -467,13 +452,18 @@ func (s *server) reconcile(ctx context.Context) error {
 	return err
 }
 
-// placement is the storage nodes: whoever discovery finds serving storage and this
-// node (host.go), or this node alone when composed with no peers, as a test is.
+// placement is the storage nodes, asked of discovery each time: this one, and the
+// peers it finds serving storage. A node that has found nobody else yet is a region
+// of one; when discovery finds the others, placement changes and the repair loop
+// moves the copies (repair.go).
 func (s *server) placement() []rendezvous.Peer {
-	if s.placementPeers == nil {
-		return []rendezvous.Peer{{ID: s.self, Accepts: true}}
+	out := []rendezvous.Peer{{ID: s.self, Accepts: true}}
+	for _, id := range s.find.Find(Protocol).Known() {
+		if id := id.String(); id != s.self {
+			out = append(out, rendezvous.Peer{ID: id, Accepts: true})
+		}
 	}
-	return s.placementPeers()
+	return out
 }
 
 // regionSettings is where R and K are read: cm, through a client that keeps them.
@@ -527,7 +517,7 @@ func (s *server) stamp(ctx context.Context) (uint64, error) {
 // it here and held open until release; ok is false when placement does not.
 func (s *server) indexOf(ctx context.Context, a Address) (i index, release func(), ok bool, err error) {
 	if i, release, ok, err := s.shards.hold(ctx, a.Bucket(), false); ok || err != nil {
-		i.meter, i.at = s.meter, s.now()
+		i.at = s.now()
 		return i, release, ok, err
 	}
 	shard, err := shardOf(a.Bucket())
@@ -542,7 +532,7 @@ func (s *server) indexOf(ctx context.Context, a Address) (i index, release func(
 		return index{}, nil, false, nil
 	}
 	i, release, ok, err = s.shards.hold(ctx, a.Bucket(), true)
-	i.meter, i.at = s.meter, s.now()
+	i.at = s.now()
 	return i, release, ok, err
 }
 

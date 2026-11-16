@@ -446,7 +446,7 @@ func TestCollectionRefusesWithoutTheRegionsSettings(t *testing.T) {
 	t.Cleanup(func() { mn.Close() })
 	h, err := mn.GenPeer()
 	require.NoError(t, err)
-	s, err := build(h, Config{}, withBytes(&nodeBytes{memBlocks: newMemBlocks(), swarm: newSwarm(), self: h.ID()}),
+	s, err := build(h, &view{}, Config{}, withBytes(&nodeBytes{memBlocks: newMemBlocks(), swarm: newSwarm(), self: h.ID()}),
 		withLocal(newOrderedMem()), withShards(&memShards{}), withCatalog(fixedCatalog{}))
 	require.NoError(t, err)
 	require.ErrorIs(t, s.collect(t.Context()), ErrNoSettings)

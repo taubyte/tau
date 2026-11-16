@@ -286,7 +286,7 @@ func TestANodeBackFromARestartMintsNothingBelowWhatItMinted(t *testing.T) {
 		t.Helper()
 		h, err := mn.GenPeer()
 		require.NoError(t, err)
-		s, err := build(h, Config{},
+		s, err := build(h, &view{}, Config{},
 			withBytes(&nodeBytes{memBlocks: newMemBlocks(), swarm: newSwarm(), self: h.ID()}),
 			withLocal(local), withShards(&memShards{}), withCatalog(fixedCatalog{}),
 			withClock(func() time.Time { return time.Now().Add(-behind) }))
