@@ -67,15 +67,15 @@ var lookups = map[string]string{
 	"services/keyring/genesis.go: Get[*genesis.File]":       "node: the genesis file it booted with",
 	"services/auth/host.go: Get[Identity]":                  "node: the identity its composer handed it (instance.Provider)",
 	"services/dns/host.go: Get[Catalog]":                    "node: the names of the services it was handed",
-	"instance/dream/build.go: Local[projects.Keeper]":       "node: dream, the composer, reading auth's table on a node it composed",
+	"instance/dream/build.go: Local[orgsKeeper]":            "node: dream, the composer, importing projects into auth's orgs on a node it composed",
 
 	// Same-node debt: each a service that does not work without another beside it.
-	"services/dns/host.go: Local[workerBeside]":                  "same-node: dns serves the records authors declared only with a worker on its node (D42 wants them read from manifests)",
-	"services/gateway/host.go: Local[Admits]":                    "same-node: a gateway admits browsers to a bus instance only with a worker on its node",
-	"services/gateway/host.go: Local[Artifacts]":                 "same-node: a gateway serves a package's files only with a worker on its node",
-	"services/proxy/host.go: Local[holder]":                      "same-node: a proxy learns which proxy resources to listen for only from a worker on its node (F07)",
-	"services/primitives/host.go: Local[Workloads]":              "same-node: a primitives node fires cron only with a worker on its node",
-	"services/worker/service.go: Local[databaseService.Service]": "same-node: a worker reaches a project's kv through the database service on its node, and opens it itself when there is none",
+	"services/dns/host.go: Local[workerBeside]":                   "same-node: dns serves the records authors declared only with a worker on its node (D42 wants them read from manifests)",
+	"services/gateway/host.go: Local[Admits]":                     "same-node: a gateway admits browsers to a bus instance only with a worker on its node",
+	"services/gateway/host.go: Local[Artifacts]":                  "same-node: a gateway serves a package's files only with a worker on its node",
+	"services/proxy/host.go: Local[holder]":                       "same-node: a proxy learns which proxy resources to listen for only from a worker on its node (F07)",
+	"services/primitives/host.go: Local[Workloads]":               "same-node: a primitives node fires cron only with a worker on its node",
+	"services/worker/database.go: Local[databaseService.Service]": "same-node: a worker reaches a project's kv through the database service on its node, waits for it while it starts, and opens the kv itself when the node runs none",
 }
 
 // findLookups is every service.Local and service.Get call outside core/service, by
