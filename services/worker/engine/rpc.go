@@ -3,10 +3,15 @@ package engine
 import (
 	"context"
 	"errors"
+	"fmt"
+	"net"
 	"net/http"
 
 	"connectrpc.com/connect"
 
+	"github.com/libp2p/go-libp2p/core/host"
+
+	"github.com/taubyte/tau/p2p/rpc"
 	"github.com/taubyte/tau/pkg/invoke"
 	"github.com/taubyte/tau/pkg/specs"
 	"github.com/taubyte/tau/services/manifests"
@@ -16,13 +21,47 @@ import (
 	"github.com/taubyte/tau/pkg/proto/gen/tau/worker/v1/workerv1connect"
 )
 
-func (s *Service) mount() http.Handler {
-	mux := http.NewServeMux()
-	mux.Handle(workerv1connect.NewWorkerServiceHandler(&handler{s}, codec.Option()))
-	return mux
+// Answers is what the worker's protocol answers: the engine, or a worker a test stands
+// up in its place (services/worker/workertest), behind the one wire both speak.
+type Answers interface {
+	Invoke(ctx context.Context, t Target, req *invoke.Request) (*invoke.Response, error)
+	Transform(ctx context.Context, t Target, req *invoke.Request) (*invoke.Outcome, error)
+	Route(ctx context.Context, t Target, req *invoke.Request) (*invoke.Routing, error)
+	Direct(ctx context.Context, t Target, conn *invoke.Connection, peeked []byte) (*invoke.Direction, error)
+	Shape(ctx context.Context, t Target, s *invoke.Stream) (*invoke.Shaping, error)
+	Conn(ctx context.Context, t Target, port string) (net.Conn, error)
 }
 
-type handler struct{ s *Service }
+var _ Answers = (*Service)(nil)
+
+// Serving is a worker answering its protocol on a host: its calls and its workloads'
+// streams, until Close.
+type Serving struct {
+	server  *rpc.Server
+	streams net.Listener
+}
+
+// Serve answers the worker's protocol on h with a.
+func Serve(ctx context.Context, h host.Host, a Answers, opts ...rpc.ServerOption) (*Serving, error) {
+	mux := http.NewServeMux()
+	mux.Handle(workerv1connect.NewWorkerServiceHandler(&handler{a}, codec.Option()))
+	server, err := rpc.Listen(ctx, h, Protocol, mux, opts...)
+	if err != nil {
+		return nil, fmt.Errorf("worker: listen on %s: %w", Protocol, err)
+	}
+	streams, err := serveStreams(ctx, h, a)
+	if err != nil {
+		return nil, errors.Join(err, server.Close())
+	}
+	return &Serving{server: server, streams: streams}, nil
+}
+
+// Close stops answering.
+func (s *Serving) Close() error {
+	return errors.Join(s.server.Close(), s.streams.Close())
+}
+
+type handler struct{ s Answers }
 
 var _ workerv1connect.WorkerServiceHandler = (*handler)(nil)
 

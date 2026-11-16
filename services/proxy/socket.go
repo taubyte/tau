@@ -52,7 +52,7 @@ func (s *Service) listen(proj *specs.Project, r specs.Resource, id, name string)
 	if sock.Host == "" {
 		// It listens, and nothing can find it: a generated name needs the
 		// cloud's own zone appended and this node was not told one.
-		s.opts.warn("proxy: %s answers on no name this cloud can spell, so nothing will resolve it", name)
+		s.warn("proxy: %s answers on no name this cloud can spell, so nothing will resolve it", name)
 	}
 	return l, sock, nil
 }

@@ -90,15 +90,7 @@ func shaping(t *testing.T, names []any, sv *sieving) (Socket, *workers, *warning
 	res["transformers"] = names
 
 	w := &workers{said: "pong:", shape: sv.shape}
-	said := &warnings{}
-
-	s, err := build(Config{CloudFqdn: "tau.example.io"},
-		withProjects(projects{p: compiled(t, res)}),
-		withWorkers(w),
-		withWarn(said.add),
-	)
-	require.NoError(t, err)
-	t.Cleanup(func() { s.Close() })
+	s, said := served(t, Config{CloudFqdn: "tau.example.io"}, res, w)
 
 	sock, err := s.Serve(t.Context(), pgwire())
 	require.NoError(t, err)

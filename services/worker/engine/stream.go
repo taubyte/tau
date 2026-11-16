@@ -50,12 +50,11 @@ func (b *byteReader) ReadByte() (byte, error) {
 }
 
 // serveStreams accepts raw connections for this node's workloads.
-func (s *Service) serveStreams(ctx context.Context) error {
-	listener, err := rpc.ListenConns(s.host, StreamProtocol)
+func serveStreams(ctx context.Context, h host.Host, a Answers) (net.Listener, error) {
+	listener, err := rpc.ListenConns(h, StreamProtocol)
 	if err != nil {
-		return fmt.Errorf("worker: listen on %s: %w", StreamProtocol, err)
+		return nil, fmt.Errorf("worker: listen on %s: %w", StreamProtocol, err)
 	}
-	s.streams = listener
 
 	go func() {
 		for {
@@ -65,14 +64,14 @@ func (s *Service) serveStreams(ctx context.Context) error {
 				// is nothing left to accept.
 				return
 			}
-			go s.carry(ctx, conn)
+			go carry(ctx, a, conn)
 		}
 	}()
-	return nil
+	return listener, nil
 }
 
 // carry reads one Open, gets a connection to what it names, and splices.
-func (s *Service) carry(ctx context.Context, from net.Conn) {
+func carry(ctx context.Context, a Answers, from net.Conn) {
 	defer from.Close()
 
 	var open workerv1.Open
@@ -87,7 +86,7 @@ func (s *Service) carry(ctx context.Context, from net.Conn) {
 		return
 	}
 
-	to, err := s.Conn(ctx, Target{
+	to, err := a.Conn(ctx, Target{
 		Project:     t.GetProject(),
 		Environment: t.GetEnvironment(),
 		Scope:       t.GetScope(),

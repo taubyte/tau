@@ -53,14 +53,11 @@ func (s *Service) Start(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	opts := []option{withProjects(projects), withWorkers(workers), withSecrets(vault), withWarn(log.Warnf)}
+	p := parts{projects: projects, workers: workers, secrets: vault}
 	if held, ok := service.Local[holder](h, engine.Protocol); ok {
-		opts = append(opts, withDeployments(proxies{held}))
+		p.deployments = proxies{held}
 	}
-	err = s.assemble(cfg.Config, opts...)
-	if err != nil {
-		return err
-	}
+	s.assemble(cfg.Config, p)
 	s.reportTo(h)
 	sweep, stop := context.WithCancel(context.WithoutCancel(ctx))
 	s.stop, s.done = stop, make(chan struct{})

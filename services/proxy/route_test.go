@@ -63,17 +63,10 @@ func routing(t *testing.T, answer func([]byte) *invoke.Direction, cfg Config) (S
 	st := &steering{answer: answer}
 	w := &workers{said: "pong:", direct: st.direct}
 
-	said := &warnings{}
 	if cfg.CloudFqdn == "" {
 		cfg.CloudFqdn = "tau.example.io"
 	}
-	s, err := build(cfg,
-		withProjects(projects{p: compiled(t, res)}),
-		withWorkers(w),
-		withWarn(said.add),
-	)
-	require.NoError(t, err)
-	t.Cleanup(func() { s.Close() })
+	s, said := served(t, cfg, res, w)
 
 	sock, err := s.Serve(t.Context(), pgwire())
 	require.NoError(t, err)
@@ -220,15 +213,7 @@ func TestARouterRoutedProxyThatNamesNoRouterIsRefused(t *testing.T) {
 	routed(res)
 	delete(res, "router")
 
-	said := &warnings{}
-	w := &workers{}
-	s, err := build(Config{CloudFqdn: "tau.example.io"},
-		withProjects(projects{p: compiled(t, res)}),
-		withWorkers(w),
-		withWarn(said.add),
-	)
-	require.NoError(t, err)
-	t.Cleanup(func() { s.Close() })
+	s, said := served(t, Config{CloudFqdn: "tau.example.io"}, res, &workers{})
 
 	sock, err := s.Serve(t.Context(), pgwire())
 	require.NoError(t, err)

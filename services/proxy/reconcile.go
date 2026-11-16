@@ -24,27 +24,15 @@ type Deployments interface {
 // which bounds how late a deploy is noticed.
 const DefaultSweep = 10 * time.Second
 
-// withDeployments is where the list of proxies to serve comes from. A service
-// without one serves only what Serve was called with by hand.
-func withDeployments(d Deployments) option {
-	return func(o *options) error {
-		if d == nil {
-			return ErrNoDeployments
-		}
-		o.deployments = d
-		return nil
-	}
-}
-
 // Sweep serves every proxy this node holds and stops the ones it no longer
 // does. It reports how many listeners it started. An unservable proxy is retried by
 // the next sweep, and reported once per reason.
 func (s *Service) Sweep(ctx context.Context) int {
-	if s.opts.deployments == nil {
+	if s.reach.deployments == nil {
 		return 0
 	}
 
-	held := s.opts.deployments.Proxies(ctx)
+	held := s.reach.deployments.Proxies(ctx)
 
 	// EVERY PROXY IT HOLDS, which it serves whatever reaches it (D8): which proxies
 	// clients are sent to is placement's advice to dns (D9).
@@ -63,7 +51,7 @@ func (s *Service) Sweep(ctx context.Context) int {
 		}
 		if _, err := s.Serve(ctx, b); err != nil {
 			if !s.refused(key, err) {
-				s.opts.warn("proxy: %s is not served: %s", key, err)
+				s.warn("proxy: %s is not served: %s", key, err)
 			}
 			continue
 		}

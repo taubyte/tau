@@ -62,11 +62,7 @@ func (s *Service) providedCertificate(ctx context.Context, r specs.Resource, b B
 	if id == "" {
 		return tls.Certificate{}, fmt.Errorf("%w: it provides a certificate and names no secret", ErrUnservable)
 	}
-	if s.opts.secrets == nil {
-		return tls.Certificate{}, fmt.Errorf("%w: it provides a certificate and this node resolves no secret", ErrUnservable)
-	}
-
-	value, err := s.opts.secrets.Secret(ctx, b.Project, b.Environment, id)
+	value, err := s.reach.secrets.Secret(ctx, b.Project, b.Environment, id)
 	if err != nil {
 		return tls.Certificate{}, fmt.Errorf("proxy: reading the certificate for %s: %w", b.Name, err)
 	}

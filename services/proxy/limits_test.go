@@ -96,16 +96,10 @@ func TestASweepPicksUpAnEditedLimit(t *testing.T) {
 
 	d := &deployments{}
 	d.set(pgwire())
+	c := newCloud(t, res, &workers{said: "pong:"})
+	s, _ := c.proxy(t, Config{CloudFqdn: "tau.example.io"}, d)
 
-	deployed := &redeployable{}
-	deployed.set(compiled(t, res))
-
-	s, err := build(Config{CloudFqdn: "tau.example.io"},
-		withProjects(deployed), withWorkers(&workers{said: "pong:"}), withDeployments(d))
-	require.NoError(t, err)
-	t.Cleanup(func() { s.Close() })
-
-	require.Equal(t, 1, s.Sweep(t.Context()))
+	require.Eventually(t, func() bool { return len(s.Serving()) == 1 }, 5*time.Second, 5*time.Millisecond)
 	sock := s.Serving()[0]
 
 	held, err := net.Dial("tcp", net.JoinHostPort("127.0.0.1", strconv.Itoa(int(sock.Port))))
@@ -115,11 +109,12 @@ func TestASweepPicksUpAnEditedLimit(t *testing.T) {
 	require.Eventually(t, func() bool { return !dial(t, sock) }, 2*time.Second, 20*time.Millisecond,
 		"one is held and one is all that is allowed")
 
-	// The author raises it and deploys. Nothing re-binds; the next sweep
-	// re-reads the resource it is already serving.
+	// The author raises it and deploys. Nothing re-binds; a sweep re-reads the
+	// resource it is already serving.
 	res["rate_limit"] = map[string]any{"concurrent": 4}
-	deployed.set(compiled(t, res))
+	c.deploy(t, res)
 
-	require.Equal(t, 0, s.Sweep(t.Context()), "it is already served")
-	require.True(t, dial(t, sock), "and the new ceiling is in force")
+	require.Eventually(t, func() bool { return dial(t, sock) }, 5*time.Second, 20*time.Millisecond,
+		"the new ceiling is in force")
+	require.Equal(t, []Socket{sock}, s.Serving(), "on the socket it already had")
 }

@@ -14,7 +14,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"net"
 	"sort"
 	"sync"
 	"sync/atomic"
@@ -64,11 +63,9 @@ type Service struct {
 	serverOptions []rpc.ServerOption
 
 	startMu sync.Mutex
-	server  *rpc.Server
-
-	// streams is the raw half (stream.go), a second listener on the same host reaching
-	// this service's pool and resolver.
-	streams   net.Listener
+	// serving is the worker's protocol answered on its host: its calls, and its
+	// workloads' streams (stream.go).
+	serving   *Serving
 	closeOnce sync.Once
 	closeErr  error
 	closed    atomic.Bool
@@ -304,17 +301,16 @@ func (s *Service) Start(ctx context.Context) error {
 	if s.closed.Load() {
 		return errors.New("worker: closed")
 	}
-	if s.server != nil {
+	if s.serving != nil {
 		return errors.New("worker: already started")
 	}
 
-	server, err := rpc.Listen(ctx, s.host, Protocol, s.mount(), s.serverOptions...)
+	serving, err := Serve(ctx, s.host, s, s.serverOptions...)
 	if err != nil {
-		return fmt.Errorf("worker: listen on %s: %w", Protocol, err)
+		return err
 	}
-	s.server = server
-
-	return s.serveStreams(ctx)
+	s.serving = serving
+	return nil
 }
 
 // Close is idempotent and stops serving. It does not close the pool, which is shared
@@ -323,11 +319,8 @@ func (s *Service) Close() error {
 	s.closeOnce.Do(func() {
 		s.closed.Store(true)
 		s.startMu.Lock()
-		if s.server != nil {
-			s.closeErr = s.server.Close()
-		}
-		if s.streams != nil {
-			s.streams.Close()
+		if s.serving != nil {
+			s.closeErr = s.serving.Close()
 		}
 		s.startMu.Unlock()
 	})

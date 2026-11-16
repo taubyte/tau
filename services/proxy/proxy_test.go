@@ -7,17 +7,28 @@ import (
 	"fmt"
 	"io"
 	"net"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
 	"testing"
 	"time"
 
+	"github.com/libp2p/go-libp2p/core/protocol"
 	"github.com/stretchr/testify/require"
 
+	"github.com/taubyte/tau/core/service"
+	"github.com/taubyte/tau/core/service/servicetest"
+	"github.com/taubyte/tau/p2p/peer"
+	"github.com/taubyte/tau/p2p/peer/peertest"
 	"github.com/taubyte/tau/pkg/invoke"
 	"github.com/taubyte/tau/pkg/specs"
 	"github.com/taubyte/tau/services/manifests"
+	"github.com/taubyte/tau/services/manifests/manifeststest"
+	vaultService "github.com/taubyte/tau/services/vault"
+	"github.com/taubyte/tau/services/vault/vaulttest"
+	"github.com/taubyte/tau/services/worker/engine"
+	"github.com/taubyte/tau/services/worker/workertest"
 )
 
 // Every test carries real bytes over real sockets.
@@ -31,15 +42,8 @@ const (
 	zoneID    = "0ce8bbbb-9922-822e-be03-9459185588f3"
 )
 
-// compiled is a project with one proxy forwarding to one service.
-func compiled(t *testing.T, proxy map[string]any) *specs.Project {
-	t.Helper()
-	p, err := specs.Load(compiledBytes(t, proxy))
-	require.NoError(t, err)
-	return p
-}
-
-// compiledBytes is the project as manifests holds it.
+// compiledBytes is a project with one proxy forwarding to one service, as manifests
+// holds it.
 func compiledBytes(t *testing.T, proxy map[string]any) []byte {
 	t.Helper()
 
@@ -85,14 +89,9 @@ func servable() map[string]any {
 	}
 }
 
-type projects struct{ p *specs.Project }
-
-func (s projects) At(context.Context, manifests.Deployment) (*specs.Project, manifests.Pointer, error) {
-	return s.p, manifests.Pointer{}, nil
-}
-
-// workers records what it was asked for, under a lock since each connection is
-// carried on its own goroutine, and answers on a real socket.
+// workers is the worker a proxy reaches, on an instance of its own: it records what
+// it was asked for, under a lock since each connection is carried on its own
+// goroutine, and answers on a real socket.
 type workers struct {
 	mu   sync.Mutex
 	at   specs.Address
@@ -100,13 +99,27 @@ type workers struct {
 	err  error
 	said string
 
-	// direct and shape are the two proxy worlds. A nil one means this fake
+	// direct and shape are the two proxy worlds. A nil one means this worker
 	// runs none, which is what a worker with no such function answers.
 	direct func(*invoke.Connection, []byte) (*invoke.Direction, error)
 	shape  func(specs.Address, *invoke.Stream) (*invoke.Shaping, error)
 }
 
-func (w *workers) Direct(_ context.Context, _ specs.Address, conn *invoke.Connection, peeked []byte) (*invoke.Direction, error) {
+var errNotHere = errors.New("this worker runs no such workload")
+
+func (*workers) Invoke(context.Context, engine.Target, *invoke.Request) (*invoke.Response, error) {
+	return nil, errNotHere
+}
+
+func (*workers) Transform(context.Context, engine.Target, *invoke.Request) (*invoke.Outcome, error) {
+	return nil, errNotHere
+}
+
+func (*workers) Route(context.Context, engine.Target, *invoke.Request) (*invoke.Routing, error) {
+	return nil, errNotHere
+}
+
+func (w *workers) Direct(_ context.Context, _ engine.Target, conn *invoke.Connection, peeked []byte) (*invoke.Direction, error) {
 	w.mu.Lock()
 	f := w.direct
 	w.mu.Unlock()
@@ -117,7 +130,7 @@ func (w *workers) Direct(_ context.Context, _ specs.Address, conn *invoke.Connec
 	return f(conn, peeked)
 }
 
-func (w *workers) Shape(_ context.Context, at specs.Address, st *invoke.Stream) (*invoke.Shaping, error) {
+func (w *workers) Shape(_ context.Context, at engine.Target, st *invoke.Stream) (*invoke.Shaping, error) {
 	w.mu.Lock()
 	f := w.shape
 	w.mu.Unlock()
@@ -135,7 +148,7 @@ func (w *workers) asked() (specs.Address, string) {
 	return w.at, w.port
 }
 
-func (w *workers) Conn(_ context.Context, at specs.Address, port string) (net.Conn, error) {
+func (w *workers) Conn(_ context.Context, at engine.Target, port string) (net.Conn, error) {
 	w.mu.Lock()
 	w.at, w.port = at, port
 	err := w.err
@@ -194,30 +207,127 @@ func (w *warnings) len() int {
 	return len(w.said)
 }
 
-func serve(t *testing.T, p *specs.Project, w *workers) (net.Listener, *warnings) {
-	t.Helper()
+// cloud is what a proxy reaches, each on an instance of its own and found by
+// discovery: manifests holding the project, a vault, and the worker.
+type cloud struct {
+	mn       *peer.Mocknet
+	nodes    []*servicetest.Instance
+	register *manifeststest.Register
+	vault    *vaulttest.Vault
+	revision uint64
+}
 
-	said := &warnings{}
-	s, err := build(Config{},
-		withProjects(projects{p: p}),
-		withWorkers(w),
-		withWarn(said.add),
-	)
+// newCloud is a cloud deploying res, its worker w.
+func newCloud(t *testing.T, res map[string]any, w *workers) *cloud {
+	t.Helper()
+	mn := peertest.Net(t)
+	reg, vault, worker := servicetest.New(t, mn), servicetest.New(t, mn), servicetest.New(t, mn)
+	c := &cloud{mn: mn, nodes: []*servicetest.Instance{reg, vault, worker}, register: manifeststest.Serve(t, reg), vault: vaulttest.Serve(t, vault)}
+	workertest.Serve(t, worker, w)
+	c.deploy(t, res)
+	return c
+}
+
+// deploy publishes res as the project's next revision.
+func (c *cloud) deploy(t *testing.T, res map[string]any) {
+	t.Helper()
+	c.revision++
+	c.register.Publish(t, manifests.Publication{Project: projectID, Environment: "prod", Revision: c.revision, Compiled: compiledBytes(t, res)})
+}
+
+// proxy is a proxy started on an instance of its own in the cloud, its section cfg,
+// the worker beside it holding held, or no worker beside it for a nil one. It sweeps
+// every 20ms unless cfg says otherwise.
+func (c *cloud) proxy(t *testing.T, cfg Config, held *deployments) (*Service, *warnings) {
+	t.Helper()
+	in := servicetest.New(t, c.mn, c.nodes...)
+	if cfg.Sweep == 0 {
+		cfg.Sweep = 20 * time.Millisecond
+	}
+	in.Configure(Name, func(into any) error {
+		*into.(*hostConfig) = hostConfig{Config: cfg, CloudFqdn: cfg.CloudFqdn}
+		return nil
+	})
+	if held != nil {
+		in.Serve(engine.Protocol, held)
+	}
+	for _, id := range []protocol.ID{manifests.Protocol, vaultService.Protocol, engine.Protocol} {
+		require.Eventually(t, func() bool { return len(in.Find(id).Known()) > 0 }, 10*time.Second, 10*time.Millisecond, "discovery never found %s", id)
+	}
+	s, err := New(in.For(t, Name))
 	require.NoError(t, err)
-	t.Cleanup(func() { s.Close() })
+	said := &warnings{}
+	s.warn = said.add
+	in.Start(t, Name, s)
+	return s, said
+}
+
+// served is a proxy in a cloud deploying res, with no worker beside it.
+func served(t *testing.T, cfg Config, res map[string]any, w *workers) (*Service, *warnings) {
+	t.Helper()
+	return newCloud(t, res, w).proxy(t, cfg, nil)
+}
+
+// deployments is the worker beside a proxy: the proxies it holds, which change between
+// sweeps the way a deploy makes them change, and how many sweeps asked.
+type deployments struct {
+	mu    sync.Mutex
+	held  []engine.Proxy
+	swept int
+}
+
+func (d *deployments) Proxies(context.Context) []engine.Proxy {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	d.swept++
+	return slices.Clone(d.held)
+}
+
+func (d *deployments) set(b ...Bind) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	d.held = d.held[:0]
+	for _, b := range b {
+		d.held = append(d.held, engine.Proxy{Project: b.Project, Environment: b.Environment, Scope: b.Scope, Name: b.Name})
+	}
+}
+
+// sweeps is how many sweeps have read it.
+func (d *deployments) sweeps() int {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return d.swept
+}
+
+// after waits until n more sweeps have read it.
+func (d *deployments) after(t *testing.T, n int) {
+	t.Helper()
+	from := d.sweeps()
+	require.Eventually(t, func() bool { return d.sweeps() >= from+n }, 5*time.Second, 5*time.Millisecond, "the proxy stopped sweeping")
+}
+
+func (*deployments) Descriptor() service.Descriptor { return service.Descriptor{} }
+func (*deployments) Start(context.Context) error    { return nil }
+func (*deployments) Close() error                   { return nil }
+
+func pgwire() Bind {
+	return Bind{Project: projectID, Environment: "prod", Name: "pgwire"}
+}
+
+// serve is a proxy accepting on a listener of the test's own.
+func serve(t *testing.T, res map[string]any, w *workers) (net.Listener, *warnings) {
+	t.Helper()
+	s, said := served(t, Config{}, res, w)
 
 	l, err := net.Listen("tcp", "127.0.0.1:0")
 	require.NoError(t, err)
-
-	require.NoError(t, s.Accept(t.Context(), l, Bind{
-		Project: "shop", Environment: "prod", Name: "pgwire",
-	}))
+	require.NoError(t, s.Accept(t.Context(), l, pgwire()))
 	return l, said
 }
 
 func TestAConnectionIsCarriedToTheWorkload(t *testing.T) {
 	w := &workers{said: "pong:"}
-	l, _ := serve(t, compiled(t, servable()), w)
+	l, _ := serve(t, servable(), w)
 
 	c, err := net.Dial("tcp", l.Addr().String())
 	require.NoError(t, err)
@@ -239,7 +349,7 @@ func TestAConnectionIsCarriedToTheWorkload(t *testing.T) {
 
 func TestAnOmittedForwardNamespaceResolvesFromTheProxy(t *testing.T) {
 	w := &workers{}
-	l, _ := serve(t, compiled(t, servable()), w)
+	l, _ := serve(t, servable(), w)
 
 	c, err := net.Dial("tcp", l.Addr().String())
 	require.NoError(t, err)
@@ -258,7 +368,7 @@ func refusedBy(t *testing.T, change func(map[string]any)) {
 	change(res)
 
 	w := &workers{}
-	l, said := serve(t, compiled(t, res), w)
+	l, said := serve(t, res, w)
 
 	c, err := net.Dial("tcp", l.Addr().String())
 	require.NoError(t, err)
@@ -275,7 +385,7 @@ func refusedBy(t *testing.T, change func(map[string]any)) {
 
 func TestAnUnreachableWorkloadClosesTheConnection(t *testing.T) {
 	w := &workers{err: context.DeadlineExceeded}
-	l, said := serve(t, compiled(t, servable()), w)
+	l, said := serve(t, servable(), w)
 
 	c, err := net.Dial("tcp", l.Addr().String())
 	require.NoError(t, err)
@@ -289,15 +399,11 @@ func TestAnUnreachableWorkloadClosesTheConnection(t *testing.T) {
 }
 
 func TestCloseStopsAcceptingNewConnections(t *testing.T) {
-	s, err := build(Config{},
-		withProjects(projects{p: compiled(t, servable())}),
-		withWorkers(&workers{}),
-	)
-	require.NoError(t, err)
+	s, _ := served(t, Config{}, servable(), &workers{})
 
 	l, err := net.Listen("tcp", "127.0.0.1:0")
 	require.NoError(t, err)
-	require.NoError(t, s.Accept(t.Context(), l, Bind{Project: "shop", Environment: "prod", Name: "pgwire"}))
+	require.NoError(t, s.Accept(t.Context(), l, pgwire()))
 
 	addr := l.Addr().String()
 	require.NoError(t, s.Close())
@@ -306,35 +412,10 @@ func TestCloseStopsAcceptingNewConnections(t *testing.T) {
 	require.Error(t, err, "the socket is gone")
 }
 
-func TestAProxyWithNoWorkersIsRefusedAtConstruction(t *testing.T) {
-	_, err := build(Config{}, withProjects(projects{}))
-	require.ErrorIs(t, err, ErrNoWorkers)
-}
-
-func TestAProxyWithNoRegisterIsRefusedAtConstruction(t *testing.T) {
-	_, err := build(Config{}, withWorkers(&workers{}))
-	require.ErrorIs(t, err, ErrNoProjects)
-}
-
-// served is a proxy that binds its own sockets, the way a node runs it.
-func served(t *testing.T, cfg Config, res map[string]any, w *workers) (*Service, *warnings) {
-	t.Helper()
-
-	said := &warnings{}
-	s, err := build(cfg,
-		withProjects(projects{p: compiled(t, res)}),
-		withWorkers(w),
-		withWarn(said.add),
-	)
-	require.NoError(t, err)
-	t.Cleanup(func() { s.Close() })
-	return s, said
-}
-
 func TestServeBindsEveryAddressOnAnAllocatedPort(t *testing.T) {
 	s, _ := served(t, Config{CloudFqdn: "tau.example.io"}, servable(), &workers{said: "pong:"})
 
-	sock, err := s.Serve(t.Context(), Bind{Project: "shop", Environment: "prod", Name: "pgwire"})
+	sock, err := s.Serve(t.Context(), pgwire())
 	require.NoError(t, err)
 
 	require.NotZero(t, sock.Port, "the kernel allocated one")
@@ -353,7 +434,7 @@ func TestAProxyAnswersOnV4AndV6(t *testing.T) {
 			w := &workers{said: "pong:"}
 			s, _ := served(t, Config{CloudFqdn: "tau.example.io"}, servable(), w)
 
-			sock, err := s.Serve(t.Context(), Bind{Project: "shop", Environment: "prod", Name: "pgwire"})
+			sock, err := s.Serve(t.Context(), pgwire())
 			require.NoError(t, err)
 
 			c, err := net.Dial("tcp", net.JoinHostPort(dial, strconv.Itoa(int(sock.Port))))
@@ -377,7 +458,7 @@ func TestAProxyAnswersOnV4AndV6(t *testing.T) {
 func TestAGeneratedNameWithNoCloudZoneIsReportedNowhere(t *testing.T) {
 	s, said := served(t, Config{}, servable(), &workers{})
 
-	sock, err := s.Serve(t.Context(), Bind{Project: "shop", Environment: "prod", Name: "pgwire"})
+	sock, err := s.Serve(t.Context(), pgwire())
 	require.NoError(t, err)
 	require.NotZero(t, sock.Port)
 	require.Empty(t, sock.Host)
@@ -393,7 +474,7 @@ func TestADeclaredZoneIsCompleteOnItsOwn(t *testing.T) {
 	}
 	s, _ := served(t, Config{}, res, &workers{})
 
-	sock, err := s.Serve(t.Context(), Bind{Project: "shop", Environment: "prod", Name: "pgwire"})
+	sock, err := s.Serve(t.Context(), pgwire())
 	require.NoError(t, err)
 	require.Equal(t, "db.shop.example.com", sock.Host)
 }
@@ -403,7 +484,7 @@ func TestServeRefusesBeforeItBinds(t *testing.T) {
 	res["tls"] = map[string]any{"mode": "terminate"}
 	s, _ := served(t, Config{CloudFqdn: "tau.example.io"}, res, &workers{})
 
-	_, err := s.Serve(t.Context(), Bind{Project: "shop", Environment: "prod", Name: "pgwire"})
+	_, err := s.Serve(t.Context(), pgwire())
 	require.ErrorIs(t, err, ErrUnservable)
 	require.Empty(t, s.Serving(), "and nothing is published")
 }
@@ -413,7 +494,7 @@ func TestTheSrvLabelsFallBackToTheVocabularysDefaults(t *testing.T) {
 	delete(res, "service")
 	s, _ := served(t, Config{CloudFqdn: "tau.example.io"}, res, &workers{})
 
-	sock, err := s.Serve(t.Context(), Bind{Project: "shop", Environment: "prod", Name: "pgwire"})
+	sock, err := s.Serve(t.Context(), pgwire())
 	require.NoError(t, err)
 	require.Equal(t, "pgwire", sock.Protocol, "the resource's own name, not the name it was looked up by")
 	require.Equal(t, Transport, sock.Transport, "which the kind states, because no resource does")
@@ -424,7 +505,7 @@ func TestAProxyThatDeclaresNoHostPublishesNothing(t *testing.T) {
 	delete(res, "host")
 	s, said := served(t, Config{CloudFqdn: "tau.example.io"}, res, &workers{})
 
-	sock, err := s.Serve(t.Context(), Bind{Project: "shop", Environment: "prod", Name: "pgwire"})
+	sock, err := s.Serve(t.Context(), pgwire())
 	require.NoError(t, err)
 	require.NotZero(t, sock.Port)
 	require.Empty(t, sock.Host)
@@ -433,14 +514,17 @@ func TestAProxyThatDeclaresNoHostPublishesNothing(t *testing.T) {
 }
 
 func TestServeFailsWhenTheProjectCannotBeRead(t *testing.T) {
-	s, err := build(Config{},
-		withProjects(projects{p: compiled(t, servable())}),
-		withWorkers(&workers{}),
-	)
-	require.NoError(t, err)
-	t.Cleanup(func() { s.Close() })
+	s, _ := served(t, Config{}, servable(), &workers{})
 
-	_, err = s.Serve(t.Context(), Bind{Project: "shop", Environment: "prod", Name: "nosuch"})
+	_, err := s.Serve(t.Context(), Bind{Project: projectID, Environment: "prod", Name: "nosuch"})
+	require.Error(t, err)
+	require.Empty(t, s.Serving())
+}
+
+func TestServeFailsForADeploymentNothingPublished(t *testing.T) {
+	s, _ := served(t, Config{}, servable(), &workers{})
+
+	_, err := s.Serve(t.Context(), Bind{Project: projectID, Environment: "staging", Name: "pgwire"})
 	require.Error(t, err)
 	require.Empty(t, s.Serving())
 }
@@ -453,29 +537,10 @@ func TestServeAfterCloseBindsNothing(t *testing.T) {
 	s, _ := served(t, Config{CloudFqdn: "tau.example.io"}, servable(), &workers{})
 	require.NoError(t, s.Close())
 
-	sock, err := s.Serve(t.Context(), Bind{Project: "shop", Environment: "prod", Name: "pgwire"})
+	sock, err := s.Serve(t.Context(), pgwire())
 	require.Error(t, err)
 
 	_, dialErr := net.DialTimeout("tcp", net.JoinHostPort("127.0.0.1", strconv.Itoa(int(sock.Port))), time.Second)
 	require.Error(t, dialErr, "the socket it opened was closed with it")
 	require.Empty(t, s.Serving())
-}
-
-// redeployable is a deployment whose compiled project changes under a running
-// service, which is what a deploy is.
-type redeployable struct {
-	mu sync.Mutex
-	p  *specs.Project
-}
-
-func (r *redeployable) set(p *specs.Project) {
-	r.mu.Lock()
-	r.p = p
-	r.mu.Unlock()
-}
-
-func (r *redeployable) At(context.Context, manifests.Deployment) (*specs.Project, manifests.Pointer, error) {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	return r.p, manifests.Pointer{}, nil
 }

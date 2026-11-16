@@ -34,7 +34,7 @@ func TestNewOpensNothing(t *testing.T) {
 	s, err := New(newHost(t, mn), Config{},
 		WithManifests(&countingManifests{}), WithPool(pool))
 	require.NoError(t, err)
-	require.Nil(t, s.server)
+	require.Nil(t, s.serving)
 	require.NoError(t, s.Close())
 }
 

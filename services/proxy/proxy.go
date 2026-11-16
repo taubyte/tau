@@ -134,72 +134,20 @@ func (c Config) maxSources() int {
 }
 
 var (
-	ErrNoWorkers  = errors.New("proxy: a proxy with no workers can reach nothing")
-	ErrNoProjects = errors.New("proxy: a proxy with no register cannot read a project")
-
-	// ErrNoDeployments is a nil source of what to serve, which is not the same
-	// as no source at all; see withDeployments.
-	ErrNoDeployments = errors.New("proxy: a nil source holds no proxies")
-
 	// ErrUnservable is a resource this cloud cannot serve as written: a
 	// certificate it has no way to obtain, a forward that names nothing, a
 	// router it cannot find.
 	ErrUnservable = errors.New("proxy: this cloud cannot serve that proxy as declared")
 )
 
-type option func(*options) error
-
-type options struct {
+// parts is what a proxy reaches, each built from its host by Start: the projects it
+// reads proxies from, the workers it carries connections to, the vault its
+// certificates are read from, and the proxies the worker beside it holds.
+type parts struct {
 	workers     Workers
 	projects    Projects
 	deployments Deployments
 	secrets     Secrets
-	warn        func(string, ...any)
-}
-
-func withWorkers(w Workers) option {
-	return func(o *options) error {
-		if w == nil {
-			return ErrNoWorkers
-		}
-		o.workers = w
-		return nil
-	}
-}
-
-func withProjects(p Projects) option {
-	return func(o *options) error {
-		if p == nil {
-			return ErrNoProjects
-		}
-		o.projects = p
-		return nil
-	}
-}
-
-// withSecrets is how a proxy reads the certificate a resource names. A service
-// without one cannot serve `certificate: {source: provided}`, and says so
-// rather than serving plaintext.
-func withSecrets(sec Secrets) option {
-	return func(o *options) error {
-		if sec == nil {
-			return errors.New("proxy: a nil secret resolver reads nothing")
-		}
-		o.secrets = sec
-		return nil
-	}
-}
-
-// withWarn is where a refused connection says why. A raw socket has no status
-// line, so this is the only place a reason can go.
-func withWarn(f func(string, ...any)) option {
-	return func(o *options) error {
-		if f == nil {
-			return errors.New("proxy: a nil warn writes nowhere")
-		}
-		o.warn = f
-		return nil
-	}
 }
 
 // Service accepts connections for proxy resources.
@@ -207,7 +155,11 @@ type Service struct {
 	h       service.Host
 	section hostConfig
 	cfg     Config
-	opts    options
+	reach   parts
+
+	// warn is where a refused connection says why. A raw socket has no status line,
+	// so this is the only place a reason can go.
+	warn func(string, ...any)
 
 	mu     sync.Mutex
 	served map[string]*bound
@@ -271,41 +223,16 @@ func New(h service.Host) (*Service, error) {
 		return nil, err
 	}
 	cfg.Config.CloudFqdn = cfg.CloudFqdn
-	return &Service{h: h, section: cfg}, nil
+	return &Service{h: h, section: cfg, warn: log.Warnf}, nil
 }
 
-// build is a proxy over what it is given, serving nothing until asked.
-func build(cfg Config, opts ...option) (*Service, error) {
-	s := &Service{}
-	if err := s.assemble(cfg, opts...); err != nil {
-		return nil, err
-	}
-	return s, nil
-}
-
-func (s *Service) assemble(cfg Config, opts ...option) error {
-	var o options
-	for _, apply := range opts {
-		if err := apply(&o); err != nil {
-			return err
-		}
-	}
-	if o.workers == nil {
-		return ErrNoWorkers
-	}
-	if o.projects == nil {
-		return ErrNoProjects
-	}
-	if o.warn == nil {
-		o.warn = func(string, ...any) {}
-	}
+func (s *Service) assemble(cfg Config, p parts) {
 	if cfg.ConnectTimeout <= 0 {
 		cfg.ConnectTimeout = DefaultConnectTimeout
 	}
-	s.cfg, s.opts = cfg, o
+	s.cfg, s.reach = cfg, p
 	s.served, s.refusals = map[string]*bound{}, map[string]string{}
 	s.buckets, s.open = ratelimit.NewBuckets(nil, cfg.maxSources()), ratelimit.NewGauge()
-	return nil
 }
 
 // Serve binds this proxy and carries every connection on it. It answers where it
@@ -339,7 +266,7 @@ func (s *Service) Serve(ctx context.Context, b Bind) (Socket, error) {
 
 // resource reads this proxy out of its deployment.
 func (s *Service) resource(ctx context.Context, b Bind) (*specs.Project, specs.Resource, string, error) {
-	proj, _, err := s.opts.projects.At(ctx, manifests.Deployment{Project: b.Project, Environment: b.Environment})
+	proj, _, err := s.reach.projects.At(ctx, manifests.Deployment{Project: b.Project, Environment: b.Environment})
 	if err != nil {
 		return nil, nil, "", err
 	}
@@ -416,7 +343,7 @@ func (s *Service) carry(ctx context.Context, from net.Conn, b Bind) {
 	proj, r, id, err := s.resource(ctx, b)
 	if err != nil {
 		// A raw socket has no status line, so the reason goes to the operator.
-		s.opts.warn("proxy: %s/%s: %s", b.Environment, b.Name, err)
+		s.warn("proxy: %s/%s: %s", b.Environment, b.Name, err)
 		return
 	}
 
@@ -424,7 +351,7 @@ func (s *Service) carry(ctx context.Context, from net.Conn, b Bind) {
 	// own scope and then its parents.
 	_, scope, _, ok := proj.Locate(id)
 	if !ok {
-		s.opts.warn("proxy: %s could not be located in this project", b.Name)
+		s.warn("proxy: %s could not be located in this project", b.Name)
 		return
 	}
 
@@ -441,16 +368,16 @@ func (s *Service) carry(ctx context.Context, from net.Conn, b Bind) {
 		at, port, err = s.forwardedTo(r, b, scope)
 	}
 	if err != nil {
-		s.opts.warn("proxy: %s/%s: %s", b.Environment, b.Name, err)
+		s.warn("proxy: %s/%s: %s", b.Environment, b.Name, err)
 		return
 	}
 
 	dial, cancel := context.WithTimeout(ctx, s.cfg.ConnectTimeout)
 	defer cancel()
 
-	to, err := s.opts.workers.Conn(dial, at, port)
+	to, err := s.reach.workers.Conn(dial, at, port)
 	if err != nil {
-		s.opts.warn("proxy: %s/%s reaching %s/%s: %s", b.Environment, b.Name, at.Kind, at.Name, err)
+		s.warn("proxy: %s/%s reaching %s/%s: %s", b.Environment, b.Name, at.Kind, at.Name, err)
 		return
 	}
 	defer to.Close()
@@ -464,7 +391,7 @@ func (s *Service) carry(ctx context.Context, from net.Conn, b Bind) {
 		out := peeked
 		if inbound != nil {
 			if out, err = inbound(peeked, false); err != nil {
-				s.opts.warn("proxy: %s/%s: %s", b.Environment, b.Name, err)
+				s.warn("proxy: %s/%s: %s", b.Environment, b.Name, err)
 				return
 			}
 		}
@@ -476,7 +403,7 @@ func (s *Service) carry(ctx context.Context, from net.Conn, b Bind) {
 	}
 
 	if err := splice.Through(from, to, inbound, outbound); err != nil {
-		s.opts.warn("proxy: %s/%s: %s", b.Environment, b.Name, err)
+		s.warn("proxy: %s/%s: %s", b.Environment, b.Name, err)
 	}
 }
 

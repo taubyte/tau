@@ -1,7 +1,6 @@
 package proxy
 
 import (
-	"context"
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rand"
@@ -18,6 +17,8 @@ import (
 	"time"
 
 	"github.com/stretchr/testify/require"
+
+	vaultService "github.com/taubyte/tau/services/vault"
 )
 
 // A real handshake: a test on configuration alone would pass for a proxy answering in
@@ -60,34 +61,17 @@ func selfSigned(t *testing.T, host string) (blob string, pool *x509.CertPool) {
 	return string(keyPEM) + string(certPEM), pool
 }
 
-// vault answers with whatever it was given, and records what it was asked for.
-type vault struct {
-	value string
-	err   error
-	asked string
-}
-
-func (v *vault) Secret(_ context.Context, _, _, id string) (string, error) {
-	v.asked = id
-	return v.value, v.err
-}
-
-// terminating is a proxy that answers the handshake itself.
-func terminating(t *testing.T, res map[string]any, cfg Config, sec Secrets) (*Service, *workers) {
+// terminating is a proxy that answers the handshake itself, in a cloud whose vault
+// holds the secret pgcert as cert, or nothing for an empty one.
+func terminating(t *testing.T, res map[string]any, cfg Config, cert string) (*Service, *workers) {
 	t.Helper()
 
 	w := &workers{said: "pong:"}
-	opts := []option{
-		withProjects(projects{p: compiled(t, res)}),
-		withWorkers(w),
+	c := newCloud(t, res, w)
+	if cert != "" {
+		c.vault.Hold(projectID, "prod", "pgcert", cert)
 	}
-	if sec != nil {
-		opts = append(opts, withSecrets(sec))
-	}
-
-	s, err := build(cfg, opts...)
-	require.NoError(t, err)
-	t.Cleanup(func() { s.Close() })
+	s, _ := c.proxy(t, cfg, nil)
 	return s, w
 }
 
@@ -131,15 +115,13 @@ func TestATlsProxyAnswersWithTheCertificateItsSecretHolds(t *testing.T) {
 	}
 
 	blob, pool := selfSigned(t, "db.tau.example.io")
-	v := &vault{value: blob}
-	s, w := terminating(t, res, Config{CloudFqdn: "tau.example.io"}, v)
+	s, w := terminating(t, res, Config{CloudFqdn: "tau.example.io"}, blob)
 
 	sock, err := s.Serve(t.Context(), pgwire())
 	require.NoError(t, err)
-	require.Equal(t, "pgcert", v.asked, "it read the secret the resource named")
 
 	got, err := speaks(t, sock, pool, "db.tau.example.io")
-	require.NoError(t, err)
+	require.NoError(t, err, "it answered with the secret the resource named, the only one the vault holds")
 	require.Equal(t, "pong:ping", got, "and the workload got plaintext")
 
 	at, port := w.asked()
@@ -157,7 +139,7 @@ func TestAGeneratedNameTerminatesWithTheCloudsWildcard(t *testing.T) {
 	s, _ := terminating(t, res, Config{
 		CloudFqdn: "tau.example.io",
 		Wildcard:  Certificate{Certificate: cert, Key: key},
-	}, nil)
+	}, "")
 
 	sock, err := s.Serve(t.Context(), pgwire())
 	require.NoError(t, err)
@@ -171,7 +153,7 @@ func TestTerminatingWithNoCertificateIsRefusedAndBindsNothing(t *testing.T) {
 	res := servable()
 	terminated(res)
 
-	s, _ := terminating(t, res, Config{CloudFqdn: "tau.example.io"}, nil)
+	s, _ := terminating(t, res, Config{CloudFqdn: "tau.example.io"}, "")
 
 	_, err := s.Serve(t.Context(), pgwire())
 	require.ErrorIs(t, err, ErrUnservable)
@@ -193,14 +175,14 @@ func TestTheWildcardIsNotUsedForAZoneTheProjectDeclares(t *testing.T) {
 	s, _ := terminating(t, res, Config{
 		CloudFqdn: "tau.example.io",
 		Wildcard:  Certificate{Certificate: cert, Key: key},
-	}, nil)
+	}, "")
 
 	_, err := s.Serve(t.Context(), pgwire())
 	require.ErrorIs(t, err, ErrUnservable)
 	require.ErrorContains(t, err, "db.shop.example.com is not under")
 }
 
-func TestProvidedWithNoSecretResolverIsRefused(t *testing.T) {
+func TestAProvidedCertificateTheVaultDoesNotHoldIsRefused(t *testing.T) {
 	res := servable()
 	terminated(res)
 	res["certificate"] = map[string]any{
@@ -208,11 +190,11 @@ func TestProvidedWithNoSecretResolverIsRefused(t *testing.T) {
 		"secret": map[string]any{"name": "pgcert"},
 	}
 
-	s, _ := terminating(t, res, Config{CloudFqdn: "tau.example.io"}, nil)
+	s, _ := terminating(t, res, Config{CloudFqdn: "tau.example.io"}, "")
 
 	_, err := s.Serve(t.Context(), pgwire())
-	require.ErrorIs(t, err, ErrUnservable)
-	require.ErrorContains(t, err, "resolves no secret")
+	require.ErrorIs(t, err, vaultService.ErrNotSet)
+	require.Empty(t, s.Serving(), "and nothing is published")
 }
 
 func TestASecretMissingEitherHalfIsRefusedByName(t *testing.T) {
@@ -235,7 +217,7 @@ func TestASecretMissingEitherHalfIsRefusedByName(t *testing.T) {
 				"secret": map[string]any{"name": "pgcert"},
 			}
 
-			s, _ := terminating(t, res, Config{CloudFqdn: "tau.example.io"}, &vault{value: c.value})
+			s, _ := terminating(t, res, Config{CloudFqdn: "tau.example.io"}, c.value)
 
 			_, err := s.Serve(t.Context(), pgwire())
 			require.ErrorIs(t, err, ErrUnservable)
@@ -245,7 +227,7 @@ func TestASecretMissingEitherHalfIsRefusedByName(t *testing.T) {
 }
 
 func TestAProxyThatTerminatesNothingNeedsNoCertificate(t *testing.T) {
-	s, _ := terminating(t, servable(), Config{CloudFqdn: "tau.example.io"}, nil)
+	s, _ := terminating(t, servable(), Config{CloudFqdn: "tau.example.io"}, "")
 
 	sock, err := s.Serve(t.Context(), pgwire())
 	require.NoError(t, err)

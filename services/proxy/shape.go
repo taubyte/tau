@@ -64,7 +64,7 @@ func (s *Service) chain(ctx context.Context, r specs.Resource, b Bind, scope []s
 
 	return func(chunk []byte, last bool) ([]byte, error) {
 		for i, l := range links {
-			out, err := s.opts.workers.Shape(ctx, l.at, &invoke.Stream{
+			out, err := s.reach.workers.Shape(ctx, l.at, &invoke.Stream{
 				Conn:  conn,
 				Way:   way,
 				State: states[i],
