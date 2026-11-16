@@ -84,6 +84,9 @@ func Open(ctx context.Context, c Config) (*Database, error) {
 	if c.Root == "" {
 		return nil, fmt.Errorf("raftsql: %s has no root to be kept in", c.Name)
 	}
+	if c.Peers == nil {
+		return nil, fmt.Errorf("raftsql: %s has no discovery to find the nodes it syncs with", c.Name)
+	}
 	dir := filepath.Join(c.Root, c.Name)
 	if err := os.MkdirAll(dir, 0o750); err != nil {
 		return nil, fmt.Errorf("raftsql: making %s's directory: %w", c.Name, err)

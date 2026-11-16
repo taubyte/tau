@@ -20,6 +20,7 @@ import (
 	"github.com/samyfodil/musql/replication"
 	"github.com/stretchr/testify/require"
 
+	"github.com/taubyte/tau/core/service"
 	"github.com/taubyte/tau/p2p/discovery"
 	"github.com/taubyte/tau/p2p/peer/peertest"
 	"github.com/taubyte/tau/p2p/rpc"
@@ -305,14 +306,17 @@ func TestADatabaseThatCannotOpenIsRefused(t *testing.T) {
 	p := peertest.Net(t).Mock(ctx)
 	t.Cleanup(p.Close)
 	h := p.Host()
-	_, err := Open(ctx, Config{Name: name, Protocol: proto, Groups: raft.MockGroups{}, Host: h})
+	peers := service.NewServed(h, nil, rpc.Retry{})
+	_, err := Open(ctx, Config{Name: name, Protocol: proto, Groups: raft.MockGroups{}, Host: h, Peers: peers})
 	require.ErrorContains(t, err, "no root")
-	_, err = Open(ctx, Config{Root: t.TempDir(), Name: name, Protocol: proto, Groups: refusing{}, Host: h})
+	_, err = Open(ctx, Config{Root: t.TempDir(), Name: name, Protocol: proto, Groups: raft.MockGroups{}, Host: h})
+	require.ErrorContains(t, err, "no discovery", "a database that could never sync is refused, not left to fail in its sync loop")
+	_, err = Open(ctx, Config{Root: t.TempDir(), Name: name, Protocol: proto, Groups: refusing{}, Host: h, Peers: peers})
 	require.ErrorContains(t, err, "no group opens here")
 
 	file := filepath.Join(t.TempDir(), "a file")
 	require.NoError(t, os.WriteFile(file, nil, 0o600))
-	_, err = Open(ctx, Config{Root: file, Name: name, Protocol: proto, Groups: raft.MockGroups{}, Host: h})
+	_, err = Open(ctx, Config{Root: file, Name: name, Protocol: proto, Groups: raft.MockGroups{}, Host: h, Peers: peers})
 	require.ErrorContains(t, err, "directory")
 }
 
