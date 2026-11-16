@@ -132,6 +132,10 @@ func (s *Service) handleUpload(w http.ResponseWriter, r *http.Request, token, pr
 		return
 	}
 	record, err := s.linker.ProjectRecord(ctx, projectID)
+	if errors.Is(err, linked.ErrNotLinked) {
+		respond(w, errNotProven)
+		return
+	}
 	if err != nil {
 		respond(w, err)
 		return

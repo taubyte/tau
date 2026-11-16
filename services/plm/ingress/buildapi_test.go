@@ -224,10 +224,23 @@ func TestACloudTakesAnUploadAsACommitOfTheConfiguration(t *testing.T) {
 	require.Len(t, h.jobs.enqueues(), 2)
 }
 
-func TestAnUploadForAProjectThatCannotBeRead(t *testing.T) {
+func TestAnUploadForAProjectWithNoProvenLinkSaysSo(t *testing.T) {
 	h := newHarness(t, Config{Uploads: t.TempDir()}, WithLinker(unreadable{}))
 	h.projects.role = asBuilder
 	w := h.do(t, upload(testToken, testProject, "refs/heads/main", aBundle(t, "x")))
+	require.Equal(t, http.StatusConflict, w.Code, "a caller who may touch the project is told why")
+	require.Contains(t, w.Body.String(), "no proven main repository")
+
+	// A LINK FORGE HAS NOT PROVEN is no link to build from, even for its owner.
+	h, l := registeredWith(t, Config{Uploads: t.TempDir()})
+	l.links.Pending(testProject, testRepoKey)
+	l.links.Grant(testProject, testUser, orgs.Owner)
+	w = h.do(t, upload("tok-"+testUser, testProject, "refs/heads/main", aBundle(t, "x")))
+	require.Equal(t, http.StatusConflict, w.Code, w.Body.String())
+	require.Empty(t, h.jobs.enqueues())
+
+	// Somebody with no role on it still learns nothing.
+	w = h.do(t, upload("tok-mallory", testProject, "refs/heads/main", aBundle(t, "x")))
 	require.Equal(t, http.StatusNotFound, w.Code)
 }
 

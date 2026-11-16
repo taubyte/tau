@@ -47,6 +47,10 @@ var (
 	// errDenied is a 404: a 403 would confirm the job exists.
 	errDenied = problem(http.StatusNotFound, "not found")
 
+	// errNotProven is a project its caller may touch with no proven main
+	// repository. Saying so leaks nothing to someone who holds a role on it.
+	errNotProven = problem(http.StatusConflict, "the project has no proven main repository: nothing builds until forge proves its link")
+
 	// errTooLarge is a body that exceeded its cap. It is the caller's to fix
 	// and saying so leaks nothing: the limit is a property of the route, not
 	// of anything this cloud holds.
