@@ -106,6 +106,7 @@ func TestTheLinksMockFailsAndHolds(t *testing.T) {
 	gate.Release()
 	require.NoError(t, <-done)
 	require.Equal(t, []string{shopRepo}, mock.Asked())
+	require.Equal(t, []authmock.Ask{{Repository: shopRepo}}, mock.Asks())
 
 	mock.Unlink("QmShop", shopRepo)
 	ls, err := l.Linked(t.Context(), "", shopRepo)
@@ -118,4 +119,23 @@ func TestTheLinksMockFailsAndHolds(t *testing.T) {
 	mock.Fail(errors.New("broken"))
 	_, err = l.Linked(t.Context(), "", shopRepo)
 	require.Equal(t, connect.CodeInternal, connect.CodeOf(err))
+	mock.Fail(nil)
+
+	// ONE CALL FAILS ALONE, the others answering.
+	mock.Link("QmShop", shopRepo)
+	for call, ask := range map[authmock.Call]func() error{
+		authmock.AskCredentials: func() error { _, err := l.Of(t.Context(), "QmShop", shopRepo); return err },
+		authmock.AskRole:        func() error { _, err := l.Role(t.Context(), "QmShop", "u1"); return err },
+		authmock.AskProve:       func() error { return l.Prove(t.Context(), "QmShop", shopRepo) },
+		authmock.AskKeyRead:     func() error { return l.KeyRead(t.Context(), "QmShop", shopRepo, true) },
+	} {
+		mock.FailOn(call, connect.NewError(connect.CodeUnavailable, errors.New("down")))
+		require.Equal(t, connect.CodeUnavailable, connect.CodeOf(ask()), "call %d", call)
+		ls, err := l.Linked(t.Context(), "QmShop", "")
+		require.NoError(t, err)
+		require.Len(t, ls, 1)
+		mock.FailOn(call, nil)
+	}
+	require.NoError(t, l.KeyRead(t.Context(), "QmShop", shopRepo, false))
+	require.Equal(t, []bool{true, false}, mock.KeyReads())
 }

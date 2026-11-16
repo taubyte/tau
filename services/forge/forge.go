@@ -79,29 +79,16 @@ func New(h service.Host) (service.Service, error) {
 	}
 
 	s := &server{h: h}
-	pool, err := clients.NewPool(h.Peer().Host(), clients.Discovered(h, descriptor.Protocol), descriptor.Protocol, maxConnections)
-	if err != nil {
-		return nil, err
-	}
-	s.also = append(s.also, closer(pool.Close))
-	queue, err := clients.Builds(pool)
+	p, also, err := reach(h)
+	s.also = also
 	if err != nil {
 		return nil, errors.Join(err, s.Close())
 	}
-	links := authService.LinksOn(h)
-	s.also = append(s.also, links)
-
 	hosts := registry{forges}
-	p := parts{
-		hooks:      linkedHooks{links},
-		links:      links,
-		deliveries: hosts,
-		reader:     keyReader{forges: forges, pinned: pinned},
-		queue:      queue,
-		network:    discovered{h},
-		clock:      h,
-		log:        logging.Logger("tau.forge"),
-	}
+	p.deliveries = hosts
+	p.reader = keyReader{forges: forges, pinned: pinned}
+	p.clock = h
+	p.log = logging.Logger("tau.forge")
 	// A git host with no signed webhook reports pushes on its own feed (Gerrit's
 	// stream-events), followed as a second source (streams.go).
 	if len(forges.EventHosts()) > 0 {
@@ -109,6 +96,24 @@ func New(h service.Host) (service.Service, error) {
 	}
 	s.door = newDoor(cfg, p)
 	return s, nil
+}
+
+// reach is what forge asks the rest of the cloud, each found by discovery: auth's
+// links and the hooks kept with them, plm's queue, and the other forge nodes; and
+// what closes with forge.
+func reach(h service.Host) (parts, []io.Closer, error) {
+	pool, err := clients.NewPool(h.Peer().Host(), clients.Discovered(h, descriptor.Protocol), descriptor.Protocol, maxConnections)
+	if err != nil {
+		return parts{}, nil, err
+	}
+	also := []io.Closer{closer(pool.Close)}
+	queue, err := clients.Builds(pool)
+	if err != nil {
+		return parts{}, also, err
+	}
+	links := authService.LinksOn(h)
+	also = append(also, links)
+	return parts{hooks: linkedHooks{links}, links: links, queue: queue, network: discovered{h}}, also, nil
 }
 
 // Start takes its certificate from cm, listens, reads the links' heads and follows

@@ -17,13 +17,53 @@ import (
 // services: each link, the role each user holds on a project, and the credentials
 // kept for a link.
 type Links struct {
-	mu    sync.RWMutex
-	all   []*authv1.RepositoryLink
-	roles map[[2]string]orgs.Role
-	creds map[[2]string]*authv1.LinkCredentials
-	err   error
-	asked []string
-	gate  *Gate
+	mu     sync.RWMutex
+	all    []*authv1.RepositoryLink
+	roles  map[[2]string]orgs.Role
+	creds  map[[2]string]*authv1.LinkCredentials
+	err    error
+	failOn map[Call]error
+	asked  []Ask
+	reads  []bool
+	gate   *Gate
+}
+
+// Call is one of the asks LinkService answers, for failing it alone.
+type Call int
+
+const (
+	AskLinks Call = iota
+	AskCredentials
+	AskRole
+	AskProve
+	AskKeyRead
+)
+
+// FailOn makes every ask of call err, as auth refusing that call alone; nil answers
+// it again.
+func (l *Links) FailOn(call Call, err error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if err == nil {
+		delete(l.failOn, call)
+		return
+	}
+	l.failOn[call] = err
+}
+
+// failing is what an ask of call answers with, nil for its answer; l.mu held.
+func (l *Links) failing(call Call) error {
+	if l.err != nil {
+		return l.err
+	}
+	return l.failOn[call]
+}
+
+// KeyReads is every write saying whether a link's deploy key was refused, in order.
+func (l *Links) KeyReads() []bool {
+	l.mu.RLock()
+	defer l.mu.RUnlock()
+	return slices.Clone(l.reads)
 }
 
 // Gate holds the next ask of a link until it is released.
@@ -46,16 +86,31 @@ func (l *Links) Hold() *Gate {
 	return l.gate
 }
 
+// Ask is one ask of the links: of a project's, of a repository's, or of every one
+// when neither is named.
+type Ask struct{ Project, Repository string }
+
 // Asked is every repository a link was asked about, in order.
 func (l *Links) Asked() []string {
 	l.mu.RLock()
 	defer l.mu.RUnlock()
-	return append([]string(nil), l.asked...)
+	out := make([]string, 0, len(l.asked))
+	for _, a := range l.asked {
+		out = append(out, a.Repository)
+	}
+	return out
+}
+
+// Asks is every ask of the links, in order.
+func (l *Links) Asks() []Ask {
+	l.mu.RLock()
+	defer l.mu.RUnlock()
+	return slices.Clone(l.asked)
 }
 
 // NewLinks is links with none in them.
 func NewLinks() *Links {
-	return &Links{roles: map[[2]string]orgs.Role{}, creds: map[[2]string]*authv1.LinkCredentials{}}
+	return &Links{roles: map[[2]string]orgs.Role{}, creds: map[[2]string]*authv1.LinkCredentials{}, failOn: map[Call]error{}}
 }
 
 // Link links repositories to project, the first its main repository when none is,
@@ -116,7 +171,7 @@ func (l *Links) Fail(err error) {
 
 func (l *Links) Linked(_ context.Context, project, repository string) ([]*authv1.RepositoryLink, error) {
 	l.mu.Lock()
-	l.asked = append(l.asked, repository)
+	l.asked = append(l.asked, Ask{Project: project, Repository: repository})
 	gate := l.gate
 	l.gate = nil
 	l.mu.Unlock()
@@ -126,8 +181,8 @@ func (l *Links) Linked(_ context.Context, project, repository string) ([]*authv1
 	}
 	l.mu.RLock()
 	defer l.mu.RUnlock()
-	if l.err != nil {
-		return nil, l.err
+	if err := l.failing(AskLinks); err != nil {
+		return nil, err
 	}
 	var out []*authv1.RepositoryLink
 	for _, k := range l.all {
@@ -142,8 +197,8 @@ func (l *Links) Linked(_ context.Context, project, repository string) ([]*authv1
 func (l *Links) Role(_ context.Context, project, user string) (orgs.Role, error) {
 	l.mu.RLock()
 	defer l.mu.RUnlock()
-	if l.err != nil {
-		return orgs.None, l.err
+	if err := l.failing(AskRole); err != nil {
+		return orgs.None, err
 	}
 	r, ok := l.roles[[2]string{project, user}]
 	if !ok {
@@ -157,8 +212,8 @@ func (l *Links) Role(_ context.Context, project, user string) (orgs.Role, error)
 func (l *Links) Prove(_ context.Context, project, repository string) error {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	if l.err != nil {
-		return l.err
+	if err := l.failing(AskProve); err != nil {
+		return err
 	}
 	for i, k := range l.all {
 		if k.GetProject() == project && k.GetRepository() == repokey.Normalise(repository) {
@@ -178,8 +233,9 @@ func (l *Links) Prove(_ context.Context, project, repository string) error {
 func (l *Links) KeyRead(_ context.Context, project, repository string, refused bool) error {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	if l.err != nil {
-		return l.err
+	l.reads = append(l.reads, refused)
+	if err := l.failing(AskKeyRead); err != nil {
+		return err
 	}
 	for i, k := range l.all {
 		if k.GetProject() == project && k.GetRepository() == repokey.Normalise(repository) {
@@ -225,8 +281,8 @@ func (l *Links) Proven(project, repository string) bool {
 func (l *Links) Of(_ context.Context, project, repository string) (*authv1.LinkCredentials, error) {
 	l.mu.RLock()
 	defer l.mu.RUnlock()
-	if l.err != nil {
-		return nil, l.err
+	if err := l.failing(AskCredentials); err != nil {
+		return nil, err
 	}
 	rec, ok := l.creds[[2]string{project, repokey.Normalise(repository)}]
 	if !ok {

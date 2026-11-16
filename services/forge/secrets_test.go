@@ -11,6 +11,9 @@ import (
 
 	"connectrpc.com/connect"
 	"github.com/stretchr/testify/require"
+
+	authv1 "github.com/taubyte/tau/pkg/proto/gen/tau/auth/v1"
+	authmock "github.com/taubyte/tau/services/auth/mock"
 )
 
 // wallClock is the time as it passes.
@@ -36,41 +39,25 @@ func TestAnExpiredEntryIsForgottenRatherThanCounted(t *testing.T) {
 	require.Empty(t, c.items)
 }
 
-// rotatable is a hook whose secret the test changes, the way a relink through
-// ANOTHER forge node does: nothing here is told.
-func rotatable(h *harness, secret *string, mu *sync.Mutex) {
-	h.hooks.get = func(id string) (Hook, error) {
-		mu.Lock()
-		defer mu.Unlock()
-		if *secret == "" {
-			return Hook{}, ErrNoHook
-		}
-		return Hook{Project: id, Repositories: []HookRepository{{Key: testRepoKey, Proven: true, Secret: []byte(*secret)}}}, nil
-	}
-}
-
 func TestARotatedSecretIsBelievedAtItsFirstDelivery(t *testing.T) {
 	h := newHarness(t, Config{})
-	var mu sync.Mutex
-	secret := "old"
-	rotatable(h, &secret, &mu)
+	// A RELINK THROUGH ANOTHER FORGE NODE changes the secret, and nothing here is told.
+	h.secret("old")
 
 	require.Equal(t, http.StatusAccepted, h.do(t, webhookRequest(webhookOpts{signature: "old"})).Code)
-	require.Equal(t, 1, h.hooks.count())
+	require.Equal(t, 1, h.lookups())
 
-	mu.Lock()
-	secret = "new"
-	mu.Unlock()
+	h.secret("new")
 
 	require.Equal(t, http.StatusAccepted, h.do(t, webhookRequest(webhookOpts{signature: "new"})).Code)
-	require.Equal(t, 2, h.hooks.count(), "the remembered hook refused it, so it was asked for once more")
+	require.Equal(t, 2, h.lookups(), "the remembered hook refused it, so it was asked for once more")
 
 	require.Equal(t, http.StatusAccepted, h.do(t, webhookRequest(webhookOpts{signature: "new"})).Code)
-	require.Equal(t, 2, h.hooks.count(), "and the answer replaced the remembered one")
+	require.Equal(t, 2, h.lookups(), "and the answer replaced the remembered one")
 
 	w := h.do(t, webhookRequest(webhookOpts{signature: "old"}))
 	require.Equal(t, http.StatusNotFound, w.Code)
-	require.Len(t, h.queue.enqueues(), 3)
+	require.Len(t, h.pushed(), 3)
 }
 
 func TestARefusedDeliveryCostsAtMostOneLookup(t *testing.T) {
@@ -78,12 +65,12 @@ func TestARefusedDeliveryCostsAtMostOneLookup(t *testing.T) {
 
 	// Cold: one lookup, refused, not re-asked.
 	require.Equal(t, http.StatusNotFound, h.do(t, webhookRequest(webhookOpts{signature: "forged"})).Code)
-	require.Equal(t, 1, h.hooks.count())
+	require.Equal(t, 1, h.lookups())
 
 	// Remembered now (the lookup succeeded): each forged delivery re-asks once.
 	for i := range 3 {
 		require.Equal(t, http.StatusNotFound, h.do(t, webhookRequest(webhookOpts{signature: "forged"})).Code)
-		require.Equal(t, 2+i, h.hooks.count())
+		require.Equal(t, 2+i, h.lookups())
 	}
 }
 
@@ -94,68 +81,49 @@ func TestOnlyAnUnverifiedDeliveryReasks(t *testing.T) {
 			h.do(t, webhookRequest(webhookOpts{}))
 			h.deliveries.verify = func(Hook, http.Header, []byte) (Push, error) { return Push{}, err }
 			h.do(t, webhookRequest(webhookOpts{}))
-			require.Equal(t, 1, h.hooks.count())
+			require.Equal(t, 1, h.lookups())
 		})
 	}
 }
 
 func TestAReaskThatFindsNothingEvicts(t *testing.T) {
 	h := newHarness(t, Config{})
-	var mu sync.Mutex
-	secret := testSecret
-	rotatable(h, &secret, &mu)
 	h.do(t, webhookRequest(webhookOpts{}))
 
-	mu.Lock()
-	secret = ""
-	mu.Unlock()
+	h.secret("")
 	require.Equal(t, http.StatusNotFound, h.do(t, webhookRequest(webhookOpts{signature: "forged"})).Code)
-	require.Equal(t, 2, h.hooks.count())
+	require.Equal(t, 2, h.lookups())
 
 	require.Equal(t, http.StatusNotFound, h.do(t, webhookRequest(webhookOpts{})).Code)
-	require.Equal(t, 3, h.hooks.count())
+	require.Equal(t, 3, h.lookups())
 }
 
 func TestAReaskThatFailsKeepsTheEntryAndItsExpiry(t *testing.T) {
 	h := newHarness(t, Config{SecretCacheTTL: time.Minute})
-	down := false
-	h.hooks.get = func(id string) (Hook, error) {
-		if down {
-			return Hook{}, connect.NewError(connect.CodeUnavailable, errors.New("down"))
-		}
-		return Hook{Project: id, Repositories: []HookRepository{{Key: testRepoKey, Proven: true, Secret: []byte(testSecret)}}}, nil
-	}
 	h.do(t, webhookRequest(webhookOpts{}))
 
-	down = true
+	h.links.FailOn(authmock.AskLinks, authDown)
 	h.clock.advance(30 * time.Second)
 	require.Equal(t, http.StatusServiceUnavailable, h.do(t, webhookRequest(webhookOpts{signature: "forged"})).Code)
-	require.Equal(t, 2, h.hooks.count())
+	require.Equal(t, 2, h.lookups())
 
 	require.Equal(t, http.StatusAccepted, h.do(t, webhookRequest(webhookOpts{})).Code)
-	require.Equal(t, 2, h.hooks.count(), "still remembered")
+	require.Equal(t, 2, h.lookups(), "still remembered")
 
 	h.clock.advance(30 * time.Second)
 	require.Equal(t, http.StatusServiceUnavailable, h.do(t, webhookRequest(webhookOpts{})).Code)
-	require.Equal(t, 3, h.hooks.count(), "and expired when it always would have")
+	require.Equal(t, 3, h.lookups(), "and expired when it always would have")
 }
 
-func TestAReaskThatFindsNoSecretIsTheOperators(t *testing.T) {
+func TestAHookWithNoSecretIsTheOperatorsAndNotRemembered(t *testing.T) {
+	// AUTH HANDS NO SUCH HOOK, keeping no repository with no secret in one; the door
+	// still refuses one rather than skipping the MAC.
 	h := newHarness(t, Config{})
-	var mu sync.Mutex
-	secret := testSecret
-	h.hooks.get = func(id string) (Hook, error) {
-		mu.Lock()
-		defer mu.Unlock()
-		return Hook{Project: id, Repositories: []HookRepository{{Key: testRepoKey, Proven: true, Secret: []byte(secret)}}}, nil
-	}
-	h.do(t, webhookRequest(webhookOpts{}))
-	mu.Lock()
-	secret = ""
-	mu.Unlock()
+	hooks := h.hooked(Hook{Repositories: []HookRepository{{Key: testRepoKey, Proven: true}}})
 	require.Equal(t, http.StatusInternalServerError, h.do(t, webhookRequest(webhookOpts{signature: "forged"})).Code)
 	require.Equal(t, http.StatusInternalServerError, h.do(t, webhookRequest(webhookOpts{})).Code)
-	require.Equal(t, 3, h.hooks.count(), "and evicted")
+	require.Equal(t, 2, hooks.asked(), "and not remembered")
+	require.Empty(t, h.pushed())
 }
 
 func TestAnAbsentHookAndABadSignatureAreOneAnswer(t *testing.T) {
@@ -172,10 +140,10 @@ func TestTheRateLimitsPrecedeEveryLookup(t *testing.T) {
 	h := newHarness(t, Config{HookRate: Rate{Burst: 2, Per: time.Minute}})
 	h.do(t, webhookRequest(webhookOpts{}))
 	require.Equal(t, http.StatusNotFound, h.do(t, webhookRequest(webhookOpts{signature: "forged"})).Code)
-	require.Equal(t, 2, h.hooks.count())
+	require.Equal(t, 2, h.lookups())
 
 	require.Equal(t, http.StatusTooManyRequests, h.do(t, webhookRequest(webhookOpts{signature: "forged"})).Code)
-	require.Equal(t, 2, h.hooks.count())
+	require.Equal(t, 2, h.lookups())
 }
 
 // gatedFetch blocks each call until the test releases it with an answer.
@@ -345,43 +313,26 @@ func TestAHookIsBelievedForOneTTLAndNoLonger(t *testing.T) {
 
 	h.do(t, webhookRequest(webhookOpts{}))
 	h.do(t, webhookRequest(webhookOpts{}))
-	require.Equal(t, 1, h.hooks.count())
+	require.Equal(t, 1, h.lookups())
 
 	// A rotated secret takes effect within the TTL and not before, which is
 	// what makes the TTL short.
 	h.clock.advance(time.Minute)
 	h.do(t, webhookRequest(webhookOpts{}))
-	require.Equal(t, 2, h.hooks.count())
+	require.Equal(t, 2, h.lookups())
 }
 
 func TestAMissIsNotRemembered(t *testing.T) {
 	h := newHarness(t, Config{})
-	linked := false
-	h.hooks.get = func(id string) (Hook, error) {
-		if !linked {
-			return Hook{}, ErrNoHook
-		}
-		return Hook{Project: id, Repositories: []HookRepository{{Key: testRepoKey, Proven: true, Secret: []byte(testSecret)}}}, nil
-	}
+	h.links.Unlink(testProject, testRepoKey)
 
 	for range 3 {
 		require.Equal(t, http.StatusNotFound, h.do(t, webhookRequest(webhookOpts{})).Code)
 	}
-	require.Equal(t, 3, h.hooks.count())
+	require.Equal(t, 3, h.lookups())
 
-	linked = true
+	h.links.Link(testProject, testRepoKey)
 	require.Equal(t, http.StatusAccepted, h.do(t, webhookRequest(webhookOpts{})).Code)
-}
-
-func TestAHookWithNoSecretIsNotRemembered(t *testing.T) {
-	h := newHarness(t, Config{})
-	h.hooks.get = func(id string) (Hook, error) {
-		return Hook{Project: id, Repositories: []HookRepository{{Key: testRepoKey, Proven: true}}}, nil
-	}
-	for range 2 {
-		require.Equal(t, http.StatusInternalServerError, h.do(t, webhookRequest(webhookOpts{})).Code)
-	}
-	require.Equal(t, 2, h.hooks.count())
 }
 
 func TestAFailureToReachAuthIsNotRemembered(t *testing.T) {
@@ -393,27 +344,21 @@ func TestAFailureToReachAuthIsNotRemembered(t *testing.T) {
 	} {
 		t.Run(connect.CodeOf(err).String(), func(t *testing.T) {
 			h := newHarness(t, Config{})
-			h.hooks.get = func(string) (Hook, error) { return Hook{}, err }
+			h.links.FailOn(authmock.AskLinks, err)
 
 			for range 3 {
 				require.Equal(t, http.StatusServiceUnavailable, h.do(t, webhookRequest(webhookOpts{})).Code)
 			}
-			require.Equal(t, 3, h.hooks.count())
+			require.Equal(t, 3, h.lookups())
 		})
 	}
 
 	// And once auth answers, the next push works — no stale refusal in the way.
 	h := newHarness(t, Config{})
-	failing := true
-	h.hooks.get = func(id string) (Hook, error) {
-		if failing {
-			return Hook{}, connect.NewError(connect.CodeUnavailable, errors.New("down"))
-		}
-		return Hook{Project: id, Repositories: []HookRepository{{Key: testRepoKey, Proven: true, Secret: []byte(testSecret)}}}, nil
-	}
+	h.links.FailOn(authmock.AskLinks, authDown)
 
 	require.Equal(t, http.StatusServiceUnavailable, h.do(t, webhookRequest(webhookOpts{})).Code)
-	failing = false
+	h.links.FailOn(authmock.AskLinks, nil)
 	require.Equal(t, http.StatusAccepted, h.do(t, webhookRequest(webhookOpts{})).Code)
 }
 
@@ -423,21 +368,23 @@ func TestTheCacheHasACeiling(t *testing.T) {
 		WebhookRate:    Rate{Burst: 1000, Per: time.Minute},
 		HookRate:       Rate{Burst: 1000, Per: time.Minute},
 	})
-	h.hooks.get = func(id string) (Hook, error) {
-		return Hook{Project: id, Repositories: []HookRepository{{Key: testRepoKey, Proven: true, Secret: []byte(testSecret)}}}, nil
+	for i := range 8 {
+		project := fmt.Sprintf("hook-%d", i)
+		h.links.Link(project, testRepoKey)
+		h.links.Keep(project, testRepoKey, kept(testSecret))
 	}
 
 	for i := range 8 {
 		h.do(t, webhookRequest(webhookOpts{project: fmt.Sprintf("hook-%d", i)}))
 	}
-	require.Equal(t, 8, h.hooks.count())
+	require.Equal(t, 8, h.lookups())
 
 	// The last four are still remembered; the first four are not.
 	h.do(t, webhookRequest(webhookOpts{project: "hook-7"}))
-	require.Equal(t, 8, h.hooks.count())
+	require.Equal(t, 8, h.lookups())
 
 	h.do(t, webhookRequest(webhookOpts{project: "hook-0"}))
-	require.Equal(t, 9, h.hooks.count())
+	require.Equal(t, 9, h.lookups())
 }
 
 func TestAbsentNamesTheAnswersThatDeny(t *testing.T) {
@@ -461,11 +408,9 @@ func TestAbsentNamesTheAnswersThatDeny(t *testing.T) {
 func TestAReplacedHookSecretVerifiesForTheGraceOnly(t *testing.T) {
 	h := newHarness(t, Config{HookSecretGrace: 10 * time.Minute, SecretCacheTTL: time.Hour})
 	replaced := h.clock.Now()
-	h.hooks.get = func(id string) (Hook, error) {
-		return Hook{Project: id, Repositories: []HookRepository{{
-			Key: testRepoKey, Proven: true, Secret: []byte("new"), Previous: []byte("old"), Replaced: replaced,
-		}}}, nil
-	}
+	h.links.Keep(testProject, testRepoKey, &authv1.LinkCredentials{
+		HookSecret: []byte("new"), PreviousHookSecret: []byte("old"), ReplacedAt: replaced.UnixNano(), DeployKey: testKey,
+	})
 
 	require.Equal(t, http.StatusAccepted, h.do(t, webhookRequest(webhookOpts{signature: "old"})).Code)
 	require.Equal(t, http.StatusAccepted, h.do(t, webhookRequest(webhookOpts{signature: "new"})).Code)
@@ -478,5 +423,5 @@ func TestAReplacedHookSecretVerifiesForTheGraceOnly(t *testing.T) {
 	h.clock.advance(time.Minute)
 	require.Equal(t, http.StatusNotFound, h.do(t, webhookRequest(webhookOpts{signature: "old"})).Code)
 	require.Equal(t, http.StatusAccepted, h.do(t, webhookRequest(webhookOpts{signature: "new"})).Code)
-	require.Len(t, h.queue.enqueues(), 4)
+	require.Len(t, h.pushed(), 4)
 }

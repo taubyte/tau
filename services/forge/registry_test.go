@@ -13,19 +13,16 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/taubyte/tau/pkg/git/repokey"
+	authv1 "github.com/taubyte/tau/pkg/proto/gen/tau/auth/v1"
 	"github.com/taubyte/tau/services/forge/client"
 	"github.com/taubyte/tau/services/forge/client/fake"
+	"github.com/taubyte/tau/services/plm/plmtest"
 )
 
 // The whole route with real signatures from each git host's shape, through the
 // real handler.
 
 const commit = "1111111111111111111111111111111111111111"
-
-// fixedHooks is one hook, whatever project is asked for.
-type fixedHooks struct{ hook Hook }
-
-func (h fixedHooks) Hook(context.Context, string) (Hook, error) { return h.hook, nil }
 
 func TestEveryGitHostsDeliveriesReachTheSameRoute(t *testing.T) {
 	for _, shape := range []fake.Shape{fake.GitHubLike, fake.GitLabLike, fake.GiteaLike, fake.BitbucketLike} {
@@ -47,12 +44,10 @@ func TestEveryGitHostsDeliveriesReachTheSameRoute(t *testing.T) {
 			h := newHarness(t, Config{})
 			// TWO REPOSITORIES, each under its own secret, the pushed one second, so
 			// the delivery is verified by trying them in turn.
-			h.door.cached = newHookCache(h.cfg, h.clock, fixedHooks{Hook{
-				Project: testProject, Repositories: []HookRepository{
-					{Key: f.Keys().Admin.String(), Proven: true, Secret: adminSecret.Expose()},
-					{Key: key.String(), Proven: true, Secret: secret.Expose()},
-				},
-			}})
+			h.links.Unlink(testProject, testRepoKey)
+			h.links.Link(testProject, f.Keys().Admin.String(), key.String())
+			h.links.Keep(testProject, f.Keys().Admin.String(), &authv1.LinkCredentials{HookSecret: adminSecret.Expose(), DeployKey: testKey})
+			h.links.Keep(testProject, key.String(), &authv1.LinkCredentials{HookSecret: secret.Expose(), DeployKey: testKey})
 			h.door.deliveries = registry{reg}
 
 			post := func(d client.Delivery, tamper bool) *httptest.ResponseRecorder {
@@ -70,7 +65,7 @@ func TestEveryGitHostsDeliveriesReachTheSameRoute(t *testing.T) {
 			push, err := f.Delivery(hook, "refs/heads/main", commit)
 			require.NoError(t, err)
 			require.Equal(t, http.StatusAccepted, post(push, false).Code)
-			require.Equal(t, []enqueued{{key.String(), "refs/heads/main", commit}}, h.queue.enqueues())
+			require.Equal(t, []plmtest.Push{{Repository: key.String(), Ref: "refs/heads/main", Commit: commit}}, h.pushed())
 
 			// the same bytes changed after signing do not verify
 			require.Equal(t, http.StatusNotFound, post(push, true).Code)
@@ -106,7 +101,7 @@ func TestEveryGitHostsDeliveriesReachTheSameRoute(t *testing.T) {
 			require.Equal(t, http.StatusAccepted, w.Code)
 			require.Equal(t, "ref deleted", w.Header().Get("X-Build-Ignored"))
 
-			require.Len(t, h.queue.enqueues(), 2, "only the two genuine pushes were queued")
+			require.Len(t, h.pushed(), 2, "only the two genuine pushes were queued")
 		})
 	}
 }

@@ -10,6 +10,9 @@ import (
 
 	"connectrpc.com/connect"
 	"github.com/stretchr/testify/require"
+
+	authmock "github.com/taubyte/tau/services/auth/mock"
+	"github.com/taubyte/tau/services/plm/plmtest"
 )
 
 func TestAVerifiedPushIsQueuedAndTheCallerIsToldNothing(t *testing.T) {
@@ -19,9 +22,10 @@ func TestAVerifiedPushIsQueuedAndTheCallerIsToldNothing(t *testing.T) {
 
 	require.Equal(t, http.StatusAccepted, w.Code)
 	require.Empty(t, bodyOf(t, w))
-	require.Equal(t, []enqueued{{testRepoKey, "refs/heads/main", testSHA}}, h.queue.enqueues())
+	push := plmtest.Push{Repository: testRepoKey, Ref: "refs/heads/main", Commit: testSHA}
+	require.Equal(t, []plmtest.Push{push}, h.pushed())
 	// The id is logged, where an operator tracing a delivery can find it.
-	require.Contains(t, h.logs.joined(), testJobID)
+	require.Contains(t, h.logs.joined(), plmtest.JobOf(push))
 }
 
 func TestEachAnswerAboutADeliveryHasItsOwnStatus(t *testing.T) {
@@ -46,7 +50,7 @@ func TestEachAnswerAboutADeliveryHasItsOwnStatus(t *testing.T) {
 
 			require.Equal(t, tc.status, w.Code)
 			require.Equal(t, tc.says, w.Header().Get("X-Build-Ignored"))
-			require.Empty(t, h.queue.enqueues())
+			require.Empty(t, h.pushed())
 		})
 	}
 }
@@ -58,51 +62,43 @@ func TestWhatIsQueuedIsWhatWasVerified(t *testing.T) {
 	}
 
 	require.Equal(t, http.StatusAccepted, h.do(t, webhookRequest(webhookOpts{})).Code)
-	require.Equal(t, []enqueued{{"gitlab.example.com/group/sub/pay", "refs/heads/main", testSHA}}, h.queue.enqueues())
+	require.Equal(t, []plmtest.Push{{Repository: "gitlab.example.com/group/sub/pay", Ref: "refs/heads/main", Commit: testSHA}}, h.pushed())
 }
 
 // WHICH PUSHES BUILD IS PLM'S: a ref it does not build reaches it, and is
 // refused there.
 func TestEveryVerifiedPushIsHandedToPLMWhateverItsRef(t *testing.T) {
 	h := newHarness(t, Config{})
-	h.queue.enqueue = func(_, ref, _ string) (string, error) {
-		return "", connect.NewError(connect.CodeFailedPrecondition, errors.New(ref+" is not a ref this cloud builds"))
-	}
+	h.queue.Builds("refs/heads/main")
 
 	w := h.do(t, webhookRequest(webhookOpts{body: pushBody("refs/heads/feature/x", testSHA)}))
 
 	require.Equal(t, http.StatusAccepted, w.Code, "a genuine push nothing builds is not redelivered")
 	require.Equal(t, "not built here", w.Header().Get("X-Build-Ignored"))
-	require.Equal(t, []enqueued{{testRepoKey, "refs/heads/feature/x", testSHA}}, h.queue.enqueues())
+	require.Equal(t, []plmtest.Push{{Repository: testRepoKey, Ref: "refs/heads/feature/x", Commit: testSHA}}, h.pushed())
 	require.Contains(t, h.logs.joined(), "is not a ref this cloud builds")
 }
 
 func TestAQueryParameterCannotChooseTheHook(t *testing.T) {
 	h := newHarness(t, Config{})
-	asked := []string{}
-	h.hooks.get = func(project string) (Hook, error) {
-		asked = append(asked, project)
-		return Hook{}, ErrNoHook
-	}
+	h.links.Unlink(testProject, testRepoKey)
 
 	r := webhookRequest(webhookOpts{})
 	r.URL.RawQuery = "projectId=forged"
 	w := h.do(t, r)
 
 	require.Equal(t, http.StatusNotFound, w.Code)
-	require.Equal(t, []string{testProject}, asked)
+	require.Equal(t, []authmock.Ask{{Project: testProject}}, h.links.Asks())
 }
 
 func TestAnEmptySecretIsAFailureAndNeverASkippedMAC(t *testing.T) {
 	h := newHarness(t, Config{})
-	h.hooks.get = func(project string) (Hook, error) {
-		return Hook{Project: project, Repositories: []HookRepository{{Key: testRepoKey}}}, nil
-	}
+	h.hooked(Hook{Repositories: []HookRepository{{Key: testRepoKey}}})
 
 	w := h.do(t, webhookRequest(webhookOpts{omitSig: true}))
 
 	require.Equal(t, http.StatusInternalServerError, w.Code)
-	require.Empty(t, h.queue.enqueues())
+	require.Empty(t, h.pushed())
 	require.Contains(t, h.logs.joined(), "no secret")
 }
 
@@ -117,7 +113,7 @@ func TestTheBodyIsBoundedBeforeItIsRead(t *testing.T) {
 	w := h.do(t, webhookRequest(webhookOpts{body: big}))
 
 	require.Equal(t, http.StatusRequestEntityTooLarge, w.Code)
-	require.Empty(t, h.queue.enqueues())
+	require.Empty(t, h.pushed())
 }
 
 func TestOnlyJSONIsParsed(t *testing.T) {
@@ -126,7 +122,7 @@ func TestOnlyJSONIsParsed(t *testing.T) {
 			h := newHarness(t, Config{})
 			w := h.do(t, webhookRequest(webhookOpts{contentType: contentType}))
 			require.Equal(t, http.StatusUnsupportedMediaType, w.Code)
-			require.Zero(t, h.hooks.count())
+			require.Zero(t, h.lookups())
 		})
 	}
 }
@@ -137,7 +133,7 @@ func TestAMissingContentTypeIsRefused(t *testing.T) {
 	r.Header.Del("Content-Type")
 
 	require.Equal(t, http.StatusUnsupportedMediaType, h.do(t, r).Code)
-	require.Zero(t, h.hooks.count())
+	require.Zero(t, h.lookups())
 }
 
 func TestAJSONContentTypeWithParametersIsAccepted(t *testing.T) {
@@ -150,14 +146,14 @@ func TestAnUnknownHookIsNotFound(t *testing.T) {
 	h := newHarness(t, Config{})
 	w := h.do(t, webhookRequest(webhookOpts{project: "nobody"}))
 	require.Equal(t, http.StatusNotFound, w.Code)
-	require.Empty(t, h.queue.enqueues())
+	require.Empty(t, h.pushed())
 }
 
 func TestAnOversizedProjectIdNeverReachesAuth(t *testing.T) {
 	h := newHarness(t, Config{})
 	w := h.do(t, webhookRequest(webhookOpts{project: strings.Repeat("a", maxHookIDLength+1)}))
 	require.Equal(t, http.StatusNotFound, w.Code)
-	require.Zero(t, h.hooks.count())
+	require.Zero(t, h.lookups())
 }
 
 func TestPLMsRefusalReachesTheGitHostAsAStatusAndNotAsWords(t *testing.T) {
@@ -176,7 +172,7 @@ func TestPLMsRefusalReachesTheGitHostAsAStatusAndNotAsWords(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			h := newHarness(t, Config{})
-			h.queue.enqueue = func(string, string, string) (string, error) { return "", tc.err }
+			h.queue.Fail(tc.err)
 
 			w := h.do(t, webhookRequest(webhookOpts{}))
 
@@ -205,7 +201,7 @@ func TestTheGlobalLimitIsWhatAFloodOfInventedProjectIdsMeets(t *testing.T) {
 
 	require.Equal(t, []int{http.StatusNotFound, http.StatusNotFound, http.StatusTooManyRequests, http.StatusTooManyRequests}, codes)
 	// Two round trips to auth, not four.
-	require.Equal(t, 2, h.hooks.count())
+	require.Equal(t, 2, h.lookups())
 }
 
 func TestOneHooksBurstDoesNotSpendTheWholeNode(t *testing.T) {
@@ -236,10 +232,10 @@ func TestARedeliveredWebhookCostsOneLookupNotTwo(t *testing.T) {
 		require.Equal(t, http.StatusAccepted, h.do(t, webhookRequest(webhookOpts{})).Code)
 	}
 
-	require.Equal(t, 1, h.hooks.count())
+	require.Equal(t, 1, h.lookups())
 	// Three enqueues, and plm deduplicates them: idempotency lives there, on the
 	// job id, and is not imitated here.
-	require.Len(t, h.queue.enqueues(), 3)
+	require.Len(t, h.pushed(), 3)
 }
 
 func TestEveryCallOutOfThisProcessCarriesADeadline(t *testing.T) {
@@ -247,7 +243,7 @@ func TestEveryCallOutOfThisProcessCarriesADeadline(t *testing.T) {
 
 	h.do(t, webhookRequest(webhookOpts{}))
 
-	deadline, ok := h.queue.lastContext().Deadline()
+	deadline, ok := h.queue.Deadline(), !h.queue.Deadline().IsZero()
 	require.True(t, ok, "plm was called with no deadline")
 	require.LessOrEqual(t, time.Until(deadline), 25*time.Millisecond)
 }

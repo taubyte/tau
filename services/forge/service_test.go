@@ -1,7 +1,6 @@
 package forge
 
 import (
-	"context"
 	"crypto/tls"
 	"net"
 	"net/http"
@@ -10,53 +9,34 @@ import (
 	"testing"
 	"time"
 
-	libp2ppeer "github.com/libp2p/go-libp2p/core/peer"
-	"github.com/libp2p/go-libp2p/core/protocol"
+	"connectrpc.com/connect"
 	"github.com/stretchr/testify/require"
 	gossh "golang.org/x/crypto/ssh"
 	"gopkg.in/yaml.v3"
 
 	"github.com/taubyte/tau/core/service"
-	"github.com/taubyte/tau/p2p/discovery"
+	"github.com/taubyte/tau/core/service/servicetest"
 	"github.com/taubyte/tau/p2p/peer"
 	"github.com/taubyte/tau/p2p/peer/peertest"
-	"github.com/taubyte/tau/p2p/rpc"
 	"github.com/taubyte/tau/pkg/git/gittest"
 	authv1 "github.com/taubyte/tau/pkg/proto/gen/tau/auth/v1"
 	"github.com/taubyte/tau/pkg/rendezvous"
 	authmock "github.com/taubyte/tau/services/auth/mock"
 )
 
-// node is an instance as forge sees it: a peer, a directory, and the section an
-// operator wrote.
-type node struct {
-	peer.Node
-	*service.Served
-	root    string
-	section map[string]any
-}
-
-func (n *node) Peer() peer.Node          { return n.Node }
-func (*node) Running() []service.Running { return nil }
-func (n *node) Root() string             { return n.root }
-func (*node) Cloud() string              { return "test" }
-func (*node) Region() string             { return "" }
-func (*node) Now() time.Time             { return time.Now() }
-
-func (n *node) Config(into any) error {
-	raw, err := yaml.Marshal(n.section)
-	if err != nil {
-		return err
-	}
-	return yaml.Unmarshal(raw, into)
-}
-
-// lone is a node running nothing beside forge.
-func lone(t *testing.T, mn *peer.Mocknet, section map[string]any) *node {
+// lone is an instance on mn alone, as forge is made on it, its section written as
+// section.
+func lone(t *testing.T, mn *peer.Mocknet, section map[string]any) service.Host {
 	t.Helper()
-	p := mn.Mock(t.Context())
-	t.Cleanup(p.Close)
-	return &node{Node: p, Served: service.NewServed(p.Host(), nil, rpc.Retry{For: 50 * time.Millisecond}), root: t.TempDir(), section: section}
+	in := servicetest.New(t, mn)
+	in.Configure(Descriptor.Name, func(into any) error {
+		raw, err := yaml.Marshal(section)
+		if err != nil {
+			return err
+		}
+		return yaml.Unmarshal(raw, into)
+	})
+	return in.For(t, Descriptor.Name)
 }
 
 func TestForgeStartsFromItsInstance(t *testing.T) {
@@ -72,7 +52,7 @@ func TestForgeStartsFromItsInstance(t *testing.T) {
 	require.ErrorContains(t, s.Start(t.Context()), "already started")
 
 	// IT IS FOUND BY ITS PROTOCOL, which dns names forge.tau.<cloud> after.
-	require.Contains(t, n.Host().Mux().Protocols(), Protocol)
+	require.Contains(t, n.Peer().Host().Mux().Protocols(), Protocol)
 	local, ok := n.Local(Protocol)
 	require.True(t, ok)
 	require.Equal(t, s, local)
@@ -155,7 +135,8 @@ func TestAHookIsTheLinksAndTheirSecrets(t *testing.T) {
 	links := authmock.NewLinks()
 	links.Link(testProject, "github.com/acme/config")
 	links.Pending(testProject, "github.com/acme/code", "github.com/acme/none")
-	hooks := linkedHooks{links}
+	h := newHarnessOver(t, Config{}, links)
+	hooks := h.parts.hooks
 	ctx := t.Context()
 
 	_, err := hooks.Hook(ctx, testProject)
@@ -174,20 +155,15 @@ func TestAHookIsTheLinksAndTheirSecrets(t *testing.T) {
 		{Key: "github.com/acme/code", Secret: []byte("new"), Previous: []byte("old"), Replaced: at},
 	}}, hook)
 
-	_, err = linkedHooks{unreadable{links}}.Hook(ctx, testProject)
-	require.ErrorIs(t, err, errDown)
-	require.NotErrorIs(t, err, ErrNoHook, "an unreachable auth is not an answer")
-
-	links.Fail(errDown)
+	links.FailOn(authmock.AskCredentials, authDown)
 	_, err = hooks.Hook(ctx, testProject)
-	require.ErrorIs(t, err, errDown)
-}
+	require.Equal(t, connect.CodeUnavailable, connect.CodeOf(err))
+	require.NotErrorIs(t, err, ErrNoHook, "an unreachable auth is not an answer")
+	links.FailOn(authmock.AskCredentials, nil)
 
-// unreadable is links whose credentials cannot be read.
-type unreadable struct{ *authmock.Links }
-
-func (unreadable) Of(context.Context, string, string) (*authv1.LinkCredentials, error) {
-	return nil, errDown
+	links.Fail(authDown)
+	_, err = hooks.Hook(ctx, testProject)
+	require.Equal(t, connect.CodeUnavailable, connect.CodeOf(err))
 }
 
 func TestProvenIsEachProvenRepositoryOnce(t *testing.T) {
@@ -195,29 +171,24 @@ func TestProvenIsEachProvenRepositoryOnce(t *testing.T) {
 	links.Link("p1", "github.com/acme/a", "github.com/acme/b")
 	links.Link("p2", "github.com/acme/a")
 	links.Pending("p3", "github.com/acme/c")
-	got, err := proven(t.Context(), links)
+	h := newHarnessOver(t, Config{}, links)
+	got, err := proven(t.Context(), h.parts.links)
 	require.NoError(t, err)
 	require.Equal(t, []string{"github.com/acme/a", "github.com/acme/b"}, got)
 
-	links.Fail(errDown)
-	_, err = proven(t.Context(), links)
-	require.ErrorIs(t, err, errDown)
+	links.Fail(authDown)
+	_, err = proven(t.Context(), h.parts.links)
+	require.Equal(t, connect.CodeUnavailable, connect.CodeOf(err))
 }
 
-// finds is a p2p discovery that finds the forge nodes named.
-type finds []libp2ppeer.ID
-
-func (f finds) Find(protocol.ID) discovery.Resolver { return discovery.Static(f...) }
-
 func TestTheForgeNodesAreThisOneAndWhoDiscoveryFinds(t *testing.T) {
-	mn := peertest.Net(t)
-	n := lone(t, mn, nil)
-	alone := discovered{n}
-	require.Equal(t, n.ID().String(), alone.Self())
-	require.Equal(t, []rendezvous.Peer{{ID: n.ID().String(), Accepts: true}}, alone.Peers(), "a node that has found no other reads every repository")
+	h := newHarness(t, Config{})
+	self := h.in.ID().String()
+	require.Equal(t, self, h.door.network.Self())
+	require.Equal(t, []rendezvous.Peer{{ID: self, Accepts: true}}, h.door.network.Peers(), "a node that has found no other reads every repository")
 
-	others := mn.Mock(t.Context())
-	t.Cleanup(others.Close)
-	n.Served = service.NewServed(n.Host(), finds{others.ID()}, rpc.Retry{For: 50 * time.Millisecond})
-	require.Equal(t, []rendezvous.Peer{{ID: n.ID().String(), Accepts: true}, {ID: others.ID().String(), Accepts: true}}, discovered{n}.Peers())
+	h.forgeNode(t)
+	peers := h.peers(t, 2)
+	require.Equal(t, rendezvous.Peer{ID: self, Accepts: true}, peers[0], "this one first")
+	require.True(t, peers[1].Accepts)
 }

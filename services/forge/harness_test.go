@@ -13,56 +13,39 @@ import (
 	"testing"
 	"time"
 
+	"connectrpc.com/connect"
+	"github.com/libp2p/go-libp2p/core/protocol"
 	"github.com/stretchr/testify/require"
 
+	"github.com/taubyte/tau/core/service"
+	"github.com/taubyte/tau/core/service/servicetest"
+	"github.com/taubyte/tau/p2p/peer"
+	"github.com/taubyte/tau/p2p/peer/peertest"
+	"github.com/taubyte/tau/p2p/rpc"
 	"github.com/taubyte/tau/pkg/git/repokey"
 	authv1 "github.com/taubyte/tau/pkg/proto/gen/tau/auth/v1"
 	"github.com/taubyte/tau/pkg/rendezvous"
+	authService "github.com/taubyte/tau/services/auth"
 	authmock "github.com/taubyte/tau/services/auth/mock"
+	"github.com/taubyte/tau/services/plm/descriptor"
+	"github.com/taubyte/tau/services/plm/plmtest"
 )
 
-// The fixture is fakes and an httptest recorder: no libp2p host, listener or
-// port.
+// The fixture is forge's door on an instance that reaches auth's links and plm's
+// queue over the network, as forge does, with the git host, the clock and the log
+// faked: the one thing outside the cloud, and what a test steps.
 
 const (
 	testProject = "proj-1"
 	testSecret  = "s3cret"
 	testRepoKey = "github.com/acme/pay"
-	testJobID   = "9913daff5bd6d6b306ccef31848fe940e88a62ca8b8187435af49c5d6ee39277"
 	testSHA     = "1111111111111111111111111111111111111111"
 	testKey     = "-----BEGIN OPENSSH PRIVATE KEY-----\ntest\n-----END OPENSSH PRIVATE KEY-----"
 )
 
-// fakeHooks answers testProject's hook, its one repository proven, unless get says
-// otherwise, and counts the lookups.
-type fakeHooks struct {
-	mu    sync.Mutex
-	calls int
-	get   func(project string) (Hook, error)
-}
-
-func (f *fakeHooks) Hook(_ context.Context, project string) (Hook, error) {
-	f.mu.Lock()
-	f.calls++
-	get := f.get
-	f.mu.Unlock()
-	if get != nil {
-		return get(project)
-	}
-	if project != testProject {
-		return Hook{}, fmt.Errorf("%w: %s", ErrNoHook, project)
-	}
-	return hookWith(testSecret), nil
-}
-
-func (f *fakeHooks) count() int {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	return f.calls
-}
-
-func hookWith(secret string) Hook {
-	return Hook{Project: testProject, Repositories: []HookRepository{{Key: testRepoKey, Proven: true, Secret: []byte(secret)}}}
+// kept is the credentials a link is kept with: its hook's secret and the deploy key.
+func kept(secret string) *authv1.LinkCredentials {
+	return &authv1.LinkCredentials{HookSecret: []byte(secret), DeployKey: testKey}
 }
 
 // fakeDeliveries stands in for the git host's answers: a delivery verifies when
@@ -93,44 +76,6 @@ func (f *fakeDeliveries) Verify(hook Hook, header http.Header, body []byte) (Pus
 		return Push{Repository: repo.Key, Ref: p.Ref, Commit: p.After}, nil
 	}
 	return Push{}, fmt.Errorf("%w: wrong signature", ErrUnverified)
-}
-
-type enqueued struct {
-	repositoryKey string
-	ref           string
-	commitSHA     string
-}
-
-// fakeQueue is plm's queue: it takes every push unless enqueue says otherwise.
-type fakeQueue struct {
-	mu      sync.Mutex
-	sent    []enqueued
-	ctx     context.Context
-	enqueue func(key, ref, sha string) (string, error)
-}
-
-func (f *fakeQueue) Enqueue(ctx context.Context, key, ref, sha string) (string, error) {
-	f.mu.Lock()
-	f.sent = append(f.sent, enqueued{key, ref, sha})
-	f.ctx = ctx
-	enqueue := f.enqueue
-	f.mu.Unlock()
-	if enqueue != nil {
-		return enqueue(key, ref, sha)
-	}
-	return testJobID, nil
-}
-
-func (f *fakeQueue) enqueues() []enqueued {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	return append([]enqueued(nil), f.sent...)
-}
-
-func (f *fakeQueue) lastContext() context.Context {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	return f.ctx
 }
 
 // fakeReader is a repository read with a deploy key: it reads every one, keeping
@@ -178,19 +123,6 @@ func (f *fakeReader) reads() []string {
 	return append([]string(nil), f.read...)
 }
 
-// networkOf is a network of the peers named, this node the first.
-type networkOf []string
-
-func (f networkOf) Self() string { return f[0] }
-
-func (f networkOf) Peers() []rendezvous.Peer {
-	out := make([]rendezvous.Peer, 0, len(f))
-	for _, id := range f {
-		out = append(out, rendezvous.Peer{ID: id, Accepts: true})
-	}
-	return out
-}
-
 type testClock struct {
 	mu sync.Mutex
 	at time.Time
@@ -227,44 +159,144 @@ func (l *logs) joined() string {
 
 type harness struct {
 	*door
-	hooks      *fakeHooks
 	links      *authmock.Links
+	queue      *plmtest.Queue
 	deliveries *fakeDeliveries
 	reader     *fakeReader
-	queue      *fakeQueue
 	clock      *testClock
 	logs       *logs
+
+	cfg   Config
+	parts parts
+	mn    *peer.Mocknet
+	in    *servicetest.Instance
+	nodes []*servicetest.Instance
 }
 
-// newHarness is a door over fakes, testRepoKey linked to testProject pending, with
-// its deploy key kept.
+// newHarness is forge's door, testRepoKey linked to testProject and proven, its
+// hook's secret and deploy key kept.
 func newHarness(t *testing.T, cfg Config) *harness {
+	t.Helper()
+	links := authmock.NewLinks()
+	links.Link(testProject, testRepoKey)
+	links.Keep(testProject, testRepoKey, kept(testSecret))
+	return newHarnessOver(t, cfg, links)
+}
+
+// newHarnessOver is forge's door on an instance whose auth keeps links and whose plm
+// is a queue, each on an instance of its own, found by discovery.
+func newHarnessOver(t *testing.T, cfg Config, links *authmock.Links) *harness {
 	t.Helper()
 	cfg, err := cfg.withDefaults()
 	require.NoError(t, err)
-	links := authmock.NewLinks()
-	links.Pending(testProject, testRepoKey)
-	links.Keep(testProject, testRepoKey, &authv1.LinkCredentials{HookSecret: []byte(testSecret), DeployKey: testKey})
+	mn := peertest.Net(t)
+	auth := servicetest.New(t, mn)
+	auth.Start(t, service.Auth, links.On(auth.For(t, service.Auth)))
+	plm := servicetest.New(t, mn, auth)
+	queue := plmtest.Serve(t, plm)
+	in := servicetest.New(t, mn, auth, plm)
+	for _, id := range []protocol.ID{authService.Protocol, descriptor.Protocol} {
+		require.Eventually(t, func() bool { return len(in.Find(id).Known()) > 0 }, 10*time.Second, 10*time.Millisecond, "discovery never found %s", id)
+	}
+	p, also, err := reach(servicetest.As(in, Descriptor.Name))
+	require.NoError(t, err)
+	t.Cleanup(func() {
+		for i := len(also) - 1; i >= 0; i-- {
+			also[i].Close()
+		}
+	})
 	h := &harness{
-		hooks:      &fakeHooks{},
 		links:      links,
+		queue:      queue,
 		deliveries: &fakeDeliveries{},
 		reader:     &fakeReader{},
-		queue:      &fakeQueue{},
 		clock:      &testClock{at: time.Unix(1700000000, 0).UTC()},
 		logs:       &logs{},
+		cfg:        cfg,
+		mn:         mn,
+		in:         in,
+		nodes:      []*servicetest.Instance{auth, plm, in},
 	}
-	h.door = newDoor(cfg, parts{
-		hooks:      h.hooks,
-		links:      h.links,
-		deliveries: h.deliveries,
-		reader:     h.reader,
-		queue:      h.queue,
-		network:    networkOf{"self"},
-		clock:      h.clock,
-		log:        h.logs,
-	})
+	p.deliveries, p.reader, p.clock, p.log = h.deliveries, h.reader, h.clock, h.logs
+	h.parts = p
+	h.door = newDoor(cfg, p)
 	return h
+}
+
+// hooked is the harness's door answering every project with hook, for what a door
+// does with a hook auth cannot hand it.
+func (h *harness) hooked(hook Hook) *fixed {
+	f := &fixed{hook: hook}
+	p := h.parts
+	p.hooks = f
+	h.door = newDoor(h.cfg, p)
+	return f
+}
+
+// fixed is one hook for every project, counting the lookups.
+type fixed struct {
+	hook  Hook
+	mu    sync.Mutex
+	calls int
+}
+
+func (f *fixed) Hook(_ context.Context, project string) (Hook, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.calls++
+	hook := f.hook
+	hook.Project = project
+	return hook, nil
+}
+
+func (f *fixed) asked() int {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.calls
+}
+
+// secret is the hook secret testRepoKey's link is kept with from now on; none is a
+// link with no hook.
+func (h *harness) secret(s string) {
+	h.links.Keep(testProject, testRepoKey, kept(s))
+}
+
+// hookWith is testProject's hook, its one repository proven, kept with secret.
+func hookWith(secret string) Hook {
+	return Hook{Project: testProject, Repositories: []HookRepository{{Key: testRepoKey, Proven: true, Secret: []byte(secret)}}}
+}
+
+// lookups is how many times a project's hook was asked of auth.
+func (h *harness) lookups() int {
+	n := 0
+	for _, a := range h.links.Asks() {
+		if a.Project != "" && a.Repository == "" {
+			n++
+		}
+	}
+	return n
+}
+
+// pushed is every push plm was handed.
+func (h *harness) pushed() []plmtest.Push { return h.queue.Pushes() }
+
+// forgeNode is another forge node on the harness's network, until it closes.
+func (h *harness) forgeNode(t *testing.T) *rpc.Server {
+	t.Helper()
+	other := servicetest.New(t, h.mn, h.nodes...)
+	h.nodes = append(h.nodes, other)
+	srv, err := rpc.Listen(t.Context(), other.Host(), Protocol, http.NewServeMux())
+	require.NoError(t, err)
+	t.Cleanup(func() { srv.Close() })
+	return srv
+}
+
+// peers is the forge nodes this one finds, waited for until there are n.
+func (h *harness) peers(t *testing.T, n int) []rendezvous.Peer {
+	t.Helper()
+	require.Eventually(t, func() bool { return len(h.door.network.Peers()) == n }, 10*time.Second, 10*time.Millisecond,
+		"this forge node never found %d", n)
+	return h.door.network.Peers()
 }
 
 // do runs one request through the real mux and returns the recorder.
@@ -324,3 +356,6 @@ func bodyOf(t *testing.T, w *httptest.ResponseRecorder) string {
 }
 
 var errDown = errors.New("down")
+
+// authDown is auth out of reach, as its links client hands it back.
+var authDown = connect.NewError(connect.CodeUnavailable, errDown)
