@@ -5,8 +5,12 @@ import (
 	"errors"
 	"fmt"
 
+	"connectrpc.com/connect"
+
+	"github.com/taubyte/tau/core/service"
 	pkgcache "github.com/taubyte/tau/pkg/cache"
 	"github.com/taubyte/tau/pkg/database"
+	"github.com/taubyte/tau/pkg/invoke"
 	wasmtier "github.com/taubyte/tau/pkg/invoke/wasm"
 	databaseService "github.com/taubyte/tau/services/database"
 	nodeDatabase "github.com/taubyte/tau/services/worker/database"
@@ -131,12 +135,35 @@ func (s databaseStores) Release(ctx context.Context, name string) error {
 	return destroyer.Destroy(ctx)
 }
 
-// kvBacking is what the wasm tier opens a kv through: the local database service
-// when there is one (Local(), no hop), otherwise this node's own engines. Reaching a
-// remote database service is not wired yet.
+// ErrDatabaseStarting is a kv opened on a node whose database service has started
+// and does not listen yet, which it does once the region's settings are heard.
+var ErrDatabaseStarting = connect.NewError(connect.CodeUnavailable, errors.New("worker: this node's database service does not listen yet"))
+
+// kvBacking is what the wasm tier opens a kv through: the database service on this
+// node when it runs one (Local(), no hop), otherwise this node's own engines. Which
+// is asked at each open: the database service listens once the region's settings
+// are heard, which may be after the worker starts. Reaching a remote database
+// service is not wired yet.
 func (n *Service) kvBacking(own wasmtier.KVs) wasmtier.KVs {
-	if n.database != nil {
-		return n.database.Local()
+	return besideKVs{host: n.host, own: own}
+}
+
+// besideKVs is the kv a workload opens on this node.
+type besideKVs struct {
+	host service.Host
+	own  wasmtier.KVs
+}
+
+func (b besideKVs) OpenKV(ctx context.Context, grant invoke.Grant) (wasmtier.KV, error) {
+	if d, ok := service.Local[databaseService.Service](b.host, databaseService.Protocol); ok {
+		return d.Local().OpenKV(ctx, grant)
 	}
-	return own
+	// A database service that has started and does not listen yet is waited for, not
+	// stood in for: these engines' copy would be a second store for the same kv.
+	for _, r := range b.host.Running() {
+		if r.Name == databaseService.Descriptor.Name {
+			return nil, ErrDatabaseStarting
+		}
+	}
+	return b.own.OpenKV(ctx, grant)
 }

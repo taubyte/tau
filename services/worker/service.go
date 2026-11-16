@@ -74,7 +74,6 @@ type Service struct {
 	store     *storage.Reached
 	views     *manifests.Views
 	sends     *rpc.Reacher[primitive.Seam]
-	database  databaseService.Service
 	workers   *placement.Workers
 	placement *placements.Client
 	bus       *bus.Handle
@@ -153,7 +152,6 @@ func (n *Service) Start(ctx context.Context, h service.Host) error {
 		n.bus = bus.On(h.Peer(), h.Cloud())
 		n.closers = append(n.closers, n.bus)
 	}
-	n.database, _ = service.Local[databaseService.Service](h, databaseService.Protocol)
 
 	n.store = storage.StoreOn(h)
 	n.views = manifests.ViewsOn(h)
