@@ -1750,8 +1750,8 @@ const ProjectKey = "project"
 // rootAttributes is the project root.
 func rootAttributes() []*Attribute {
 	return append([]*Attribute{
-		String("id", Given(ProjectKey), Doc("ID", "The project's id, which the cloud issues when the project is created or imported. Never written in the project.")),
-		String("name", IsVariableName(), Doc("Name", "Project name. Must be a valid variable name.")),
+		String("id", Given(ProjectKey), InSection("identity"), Doc("ID", "The project's id, which the cloud issues when the project is created or imported. Never written in the project.")),
+		String("name", IsVariableName(), InSection("identity"), Doc("Name", "Project name. Must be a valid variable name.")),
 
 		// Declared so a consumer discovers the derivation rather than hard-coding it.
 		// Never authored and never in the compiled object; the validator refuses a
@@ -1764,8 +1764,8 @@ func rootAttributes() []*Attribute {
 				return errors.New("zone-label is derived from the project id, not authored; remove it")
 			}),
 			Doc("Zone Label", "The project's label in a cloud's generated zone, derived from its id. Read-only.")),
-		String("description", Doc("Description", "Free-form, human-readable description of the project.")),
-		StringSlice("tags", WireDrop(), Doc("Tags", "Project-level labels.")),
+		String("description", InSection("identity"), Doc("Description", "Free-form, human-readable description of the project.")),
+		StringSlice("tags", WireDrop(), InSection("identity"), Doc("Tags", "Project-level labels.")),
 	}, scopeRegionAttributes("project")...)
 }
 

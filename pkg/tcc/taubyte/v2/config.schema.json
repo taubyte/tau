@@ -28362,29 +28362,28 @@
   "description": "The v2 DSL and its constraints. A resource is one flat document at <kind>/<name>.yaml; a scope is a directory — namespace/<name>/meta.yaml beside that scope's own <kind>/ dirs, nesting as deep as it goes. This schema models the project AS WRITTEN: compiling lowers, so the object that runs holds resources no document here describes. x-tau-ref / x-tau-validation mark checks the compiler enforces that a plain JSON Schema validator cannot.",
   "properties": {
     "id": {
-      "description": "Content-addressed identifier (CID) of this resource. Stable across renames.",
-      "format": "cid",
+      "description": "The project's id, which the cloud issues when the project is created or imported. Never written in the project.",
       "readOnly": true,
       "title": "ID",
       "type": "string",
-      "x-tau-generated": "cid",
+      "x-tau-given": "project",
       "x-tau-section": "identity"
     },
     "name": {
-      "description": "Unique resource name within its scope. Must be a valid variable name.",
+      "description": "Project name. Must be a valid variable name.",
       "pattern": "^[a-zA-Z_][a-zA-Z0-9_]*$",
       "title": "Name",
       "type": "string",
       "x-tau-section": "identity"
     },
     "description": {
-      "description": "Free-form, human-readable description of this resource.",
+      "description": "Free-form, human-readable description of the project.",
       "title": "Description",
       "type": "string",
       "x-tau-section": "identity"
     },
     "tags": {
-      "description": "Arbitrary labels for organizing and filtering this resource.",
+      "description": "Project-level labels.",
       "items": {
         "type": "string"
       },
@@ -28630,7 +28629,6 @@
     }
   },
   "required": [
-    "id",
     "environments"
   ],
   "title": "tau v2 project configuration",
