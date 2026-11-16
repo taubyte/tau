@@ -39,6 +39,23 @@ func (garbled) Keys(prefix string) ([]string, error) {
 	return []string{prefix + "00000000000000000001"}, nil
 }
 
+// vanished is a Storage that lists one key and holds nothing under it: a ring
+// retired between the listing and its read.
+type vanished struct{ broken }
+
+func (vanished) Get(string) ([]byte, bool, error) { return nil, false, nil }
+func (vanished) Keys(prefix string) ([]string, error) {
+	return []string{prefix + "gone"}, nil
+}
+
+func TestARingRetiredWhileItIsListedIsNoRing(t *testing.T) {
+	all, err := rings(vanished{})
+	require.NoError(t, err)
+	assert.Empty(t, all)
+	_, err = ring(vanished{}, "gone")
+	assert.ErrorIs(t, err, ErrNotFound, "one ring asked for by name still says so")
+}
+
 func TestStartRefusesWhatItCannotStartWith(t *testing.T) {
 	mn := peertest.Net(t)
 	p := mn.Mock(t.Context())

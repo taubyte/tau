@@ -198,6 +198,10 @@ func rings(s Storage) ([]*keyringv1.StoredRing, error) {
 	out := make([]*keyringv1.StoredRing, 0, len(paths))
 	for _, p := range paths {
 		r, err := ringAt(s, p)
+		// A ring retired between the listing and its read is no ring any more.
+		if errors.Is(err, ErrNotFound) {
+			continue
+		}
 		if err != nil {
 			return nil, err
 		}
