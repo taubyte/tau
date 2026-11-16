@@ -1,4 +1,4 @@
-id: 5df0c243-ff40-82e6-b78f-3dd5f2ec2eed
+id: 163085fb-6eaf-4cd2-bb6d-70cce972188f
 description: a subscriber in billing, named as the one in the other namespace is - it writes each message under a key of its own
 package:
     name: cacher_code

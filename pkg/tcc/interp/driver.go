@@ -44,23 +44,24 @@ func (d *CompileDriver) Process(ct transform.Context[object.Refrence], o object.
 
 	// Groups: resources (project scope) and the applications container (id-promote
 	// each app, then recurse into its scope).
-	if err := d.processGroups(ctRoot, o, d.root.Children, false); err != nil {
+	if err := d.processGroups(ctRoot, o, d.root.Children, false, ""); err != nil {
 		return nil, err
 	}
 
 	return o, nil
 }
 
-// processGroups runs each group at one scope. In a hybrid container's scope its
-// own entries and its held resources share a key, so they are told apart by id
-// before anything runs: promoting a held resource deletes its id.
-func (d *CompileDriver) processGroups(ct transform.Context[object.Refrence], scope object.Object[object.Refrence], groups []*engine.Node, mixed bool) error {
+// processGroups runs each group at one scope, at the path a resource there is named
+// under. In a hybrid container's scope its own entries and its held resources share
+// a key, so they are told apart by id before anything runs: promoting a held
+// resource deletes its id.
+func (d *CompileDriver) processGroups(ct transform.Context[object.Refrence], scope object.Object[object.Refrence], groups []*engine.Node, mixed bool, at string) error {
 	var own map[string]bool
 	if mixed {
 		own = ownEntries(scope, groups, d.root)
 	}
 	for _, g := range groups {
-		if err := d.processGroup(ct, scope, g, mixed, own); err != nil {
+		if err := d.processGroup(ct, scope, g, mixed, own, at); err != nil {
 			return err
 		}
 	}
@@ -72,8 +73,8 @@ var ErrDuplicateID = errors.New("tcc: two resources share an id")
 
 // promote files a resource under its id, refusing an id another resource of the
 // project holds: everything that reads the compiled object would see one resource.
-func (d *CompileDriver) promote(sel object.Selector[object.Refrence], groupKey, instName, idField, nameField string) (string, error) {
-	place := groupKey + "/" + instName
+func (d *CompileDriver) promote(sel object.Selector[object.Refrence], at, groupKey, instName, idField, nameField string) (string, error) {
+	place := at + groupKey + "/" + instName
 	if d.ids == nil {
 		d.ids = map[string]string{}
 	}
@@ -112,9 +113,9 @@ func ownEntries(scope object.Object[object.Refrence], groups []*engine.Node, roo
 	return own
 }
 
-func (d *CompileDriver) processGroup(ct transform.Context[object.Refrence], scope object.Object[object.Refrence], g *engine.Node, mixed bool, own map[string]bool) error {
+func (d *CompileDriver) processGroup(ct transform.Context[object.Refrence], scope object.Object[object.Refrence], g *engine.Node, mixed bool, own map[string]bool, at string) error {
 	if engine.IsBlock(g) {
-		return d.processBlock(ct, scope, g)
+		return d.processBlock(ct, scope, g, at)
 	}
 	groupKey, _ := g.Match.(string)
 	if len(g.Children) == 0 {
@@ -149,7 +150,7 @@ func (d *CompileDriver) processGroup(ct transform.Context[object.Refrence], scop
 					return fmt.Errorf("%s %s: %w", groupKey, instName, err)
 				}
 			}
-			id, err := d.promote(sel, groupKey, instName, idField, nameField)
+			id, err := d.promote(sel, at, groupKey, instName, idField, nameField)
 			if err != nil {
 				return err
 			}
@@ -158,7 +159,7 @@ func (d *CompileDriver) processGroup(ct transform.Context[object.Refrence], scop
 					return fmt.Errorf("indexing %s %s failed with %w", groupKey, instName, err)
 				}
 			}
-			if err := d.processGroups(ct.Fork(instObj), instObj, iter.Children, isResource && iter.Nested); err != nil {
+			if err := d.processGroups(ct.Fork(instObj), instObj, iter.Children, isResource && iter.Nested, at+groupKey+"/"+instName+"/"); err != nil {
 				return err
 			}
 		}
@@ -178,7 +179,7 @@ func (d *CompileDriver) processGroup(ct transform.Context[object.Refrence], scop
 			return fmt.Errorf("%s %s: %w", groupKey, instName, err)
 		}
 		if promote {
-			idStr, err := d.promote(sel, groupKey, instName, idField, nameField)
+			idStr, err := d.promote(sel, at, groupKey, instName, idField, nameField)
 			if err != nil {
 				return err
 			}
@@ -197,7 +198,7 @@ func (d *CompileDriver) processGroup(ct transform.Context[object.Refrence], scop
 			if err != nil {
 				return fmt.Errorf("fetching %s/%s failed with %w", groupKey, instName, err)
 			}
-			if err := d.processGroups(ct, instObj, iter.Children, false); err != nil {
+			if err := d.processGroups(ct, instObj, iter.Children, false, at+groupKey+"/"+instName+"/"); err != nil {
 				return err
 			}
 		}
@@ -207,7 +208,7 @@ func (d *CompileDriver) processGroup(ct transform.Context[object.Refrence], scop
 
 // processBlock runs a block's own projections and then its groups, in the context of
 // the resource holding it: a block is data of the resource, like its nested groups.
-func (d *CompileDriver) processBlock(ct transform.Context[object.Refrence], scope object.Object[object.Refrence], b *engine.Node) error {
+func (d *CompileDriver) processBlock(ct transform.Context[object.Refrence], scope object.Object[object.Refrence], b *engine.Node, at string) error {
 	key := b.Match.(string)
 	sel := scope.Child(key)
 	blockObj, err := sel.Object()
@@ -220,7 +221,7 @@ func (d *CompileDriver) processBlock(ct transform.Context[object.Refrence], scop
 	if err := applyInstanceOps(sel, b.Attributes); err != nil {
 		return fmt.Errorf("%s: %w", key, err)
 	}
-	return d.processGroups(ct, blockObj, b.Children, false)
+	return d.processGroups(ct, blockObj, b.Children, false, at+key+"/")
 }
 
 // applyInstanceOps runs the per-resource-instance projections: each scalar term

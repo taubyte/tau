@@ -1,4 +1,4 @@
-id: 5df0c243-ff40-82e6-b78f-3dd5f2ec2eed
+id: af16ebb5-935e-4bbd-bf26-137c4d97399f
 description: a subscriber in shipping, named as the one in the other namespace is - it writes each message under a key of its own
 package:
     name: cacher_code

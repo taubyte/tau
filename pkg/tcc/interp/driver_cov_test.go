@@ -175,7 +175,7 @@ func TestDriverRefusesToIndexOutsideAScope(t *testing.T) {
 				group = child
 			}
 		}
-		assert.ErrorContains(t, d.processGroup(ct, o, group, false, nil), "context path is empty")
+		assert.ErrorContains(t, d.processGroup(ct, o, group, false, nil, ""), "context path is empty")
 	}
 }
 
@@ -223,27 +223,34 @@ func TestHolderOfFallsBackToTheResource(t *testing.T) {
 }
 
 // AN ID IS ITS RESOURCE'S OWN WITHIN THE PROJECT: two resources given one are refused,
-// both named, wherever they sit, a container included.
+// both named by where they sit, a container included.
 func TestDriverRefusesAnIdTwoResourcesShare(t *testing.T) {
-	for name, files := range map[string]map[string]string{
-		"two of a kind": {
+	type sharing struct {
+		files map[string]string
+		named []string
+	}
+	for name, tc := range map[string]sharing{
+		"two of a kind": {files: map[string]string{
 			"/site/a.yaml": "id: QmSame\n",
 			"/site/b.yaml": "id: QmSame\n",
-		},
-		"a resource and a container": {
+		}, named: []string{"site/a", "site/b"}},
+		"a resource and a container": {files: map[string]string{
 			"/space/shop/space.yaml": "id: QmSame\n",
 			"/site/a.yaml":           "id: QmSame\n",
-		},
-		"one held in a container": {
+		}, named: []string{"space/shop", "site/a"}},
+		"one held in a container": {files: map[string]string{
 			"/space/shop/space.yaml":  "id: QmShop\n",
 			"/space/shop/site/w.yaml": "id: QmSame\n",
 			"/site/a.yaml":            "id: QmSame\n",
-		},
+		}, named: []string{"space/shop/site/w", "site/a"}},
 	} {
 		t.Run(name, func(t *testing.T) {
-			_, _, err := compileFiles(t, files)
+			_, _, err := compileFiles(t, tc.files)
 			assert.ErrorIs(t, err, ErrDuplicateID)
 			assert.ErrorContains(t, err, "QmSame is the id of both")
+			for _, place := range tc.named {
+				assert.ErrorContains(t, err, place)
+			}
 		})
 	}
 }
