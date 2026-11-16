@@ -22,7 +22,7 @@ type covVocab struct {
 }
 
 func covIdentity(attrs ...*engine.Attribute) []*engine.Attribute {
-	return append([]*engine.Attribute{engine.String("id", engine.Required(), engine.Generated(engine.GenCID)), engine.String("name")}, attrs...)
+	return append([]*engine.Attribute{engine.String("id", engine.Required(), engine.Generated(engine.GenUUID)), engine.String("name")}, attrs...)
 }
 
 func (v covVocab) resources() []*engine.Node {

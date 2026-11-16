@@ -46,7 +46,7 @@ func withStepFunction() []byte {
 				"` + codePackageID + `": {"name": "code", "type": "wasm"}
 			},
 			"function": {
-				"QmSgvGwXHLPnCXKTPnbTZWpqAqLmv5qJpsKHYS8FfKCYPY": {
+				"6dfadd7a-8f79-882d-b5d2-099f33c4c7d8": {
 					"name": "reserve_stock",
 					"execution": {"call": "handle", "memory": 33554432},
 					"package": {"name": "` + codePackageID + `"}
@@ -67,7 +67,7 @@ func withStepFunction() []byte {
 			"projects/` + projectID + `/package/code/links": [
 				"branches/main/projects/` + projectID + `/package/` + codePackageID + `"],
 			"projects/` + projectID + `/function/reserve_stock/links": [
-				"branches/main/projects/` + projectID + `/function/QmSgvGwXHLPnCXKTPnbTZWpqAqLmv5qJpsKHYS8FfKCYPY"],
+				"branches/main/projects/` + projectID + `/function/6dfadd7a-8f79-882d-b5d2-099f33c4c7d8"],
 			"projects/` + projectID + `/sync/checkout_reserve/links": [
 				"branches/main/projects/` + projectID + `/sync/QmReserve"],
 			"projects/` + projectID + `/sync/checkout_charge/links": [

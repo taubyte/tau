@@ -82,8 +82,8 @@ func (g *guest) Resolve(_ context.Context, spec invoke.Spec, q invoke.Question) 
 func projectWith(t *testing.T, zone map[string]any) *specs.Project {
 	t.Helper()
 
-	const projectID = "QmTz6X9hTn18fpKxrnbE3BvmkZHy3r1mRyHzfXK3gVZLxR"
-	const zoneID = "QmRgVLmWTBpgTbCPnHRUvKGnHqHf7Yd7t8ZffKeRXPkRLL"
+	const projectID = "09b83a85-a957-8020-b4be-3f4bc085572b"
+	const zoneID = "ef9d2190-bc23-8f1f-b2bd-795167dbb307"
 
 	raw, err := json.Marshal(map[string]any{
 		"object": map[string]any{

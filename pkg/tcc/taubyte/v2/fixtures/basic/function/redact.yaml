@@ -1,4 +1,4 @@
-id: QmPZ9XwnqQzhLTPnbTZWpqAqLmv5qJpsKHYS8FfKCYPYuK
+id: 797c21f6-a1f7-8fd2-b816-bf62fd33d1d7
 description: strips card numbers out of request bodies on the way in - built against the gateway transformer interface
 package:
     name: redact_code

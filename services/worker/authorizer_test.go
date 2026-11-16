@@ -113,7 +113,7 @@ func TestTheInstanceIsReadOffTheHandle(t *testing.T) {
 	require.Empty(t, instanceOf("nonsense"))
 }
 
-const validatorID = "QmSgvGwXHLPnCXKTPnbTZWpqAqLmv5qJpsKHYS8FfKCYPY"
+const validatorID = "6dfadd7a-8f79-882d-b5d2-099f33c4c7d8"
 
 // withValidator is a project whose one function is the control a target names —
 // a store's instance validator, or a route's guard. It is the SAME function

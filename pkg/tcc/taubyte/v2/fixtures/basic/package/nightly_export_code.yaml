@@ -1,4 +1,4 @@
-id: QmRyykJ75BWZDr9VRr23G7ZZ1Jb3gkAaaQcjyTKbZf2mHf
+id: ba84180e-7066-8b98-85d6-7f38990731c1
 type: oci
 source:
     image: docker.io/acme/exporter:2.1

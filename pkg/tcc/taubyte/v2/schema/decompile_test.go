@@ -195,8 +195,8 @@ func TestAnEntrypointRoundTripsOnEitherTier(t *testing.T) {
 	for path, doc := range map[string]string{
 		"/package/wasm.yaml":             standingPackages["/package/wasm.yaml"],
 		"/package/warp.yaml":             standingPackages["/package/warp.yaml"],
-		"/function/exports_default.yaml": "id: " + cidFor("exports_default") + "\npackage:\n    name: wasm\nexecution:\n    call: default\n    timeout: 1s\n    memory: 1MB\n",
-		"/function/module.yaml":          "id: " + cidFor("module") + "\npackage:\n    name: warp\nexecution:\n    timeout: 1s\n    memory: 1MB\n",
+		"/function/exports_default.yaml": "id: " + idFor("exports_default") + "\npackage:\n    name: wasm\nexecution:\n    call: default\n    timeout: 1s\n    memory: 1MB\n",
+		"/function/module.yaml":          "id: " + idFor("module") + "\npackage:\n    name: warp\nexecution:\n    timeout: 1s\n    memory: 1MB\n",
 	} {
 		assert.NilError(t, afero.WriteFile(fs, path, []byte(doc), 0o644))
 	}

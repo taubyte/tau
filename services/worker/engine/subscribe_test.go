@@ -75,11 +75,11 @@ func TestAWorkloadsNameCarriesItsNamespaces(t *testing.T) {
 	// workloads of one name apart wherever a spec is keyed by its name.
 	nested, err := h.Worker.Resolve(t.Context(), Target{Project: "shop", Environment: "prod", Scope: []string{"shop"}, Kind: "function", Name: "notify"})
 	require.NoError(t, err)
-	require.Regexp(t, `^shop/prod/shop/function/Qm\w+$`, nested.Name)
+	require.Regexp(t, `^shop/prod/shop/function/[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$`, nested.Name)
 
 	root, err := h.Worker.Resolve(t.Context(), Target{Project: "shop", Environment: "prod", Kind: "function", Name: "checkout"})
 	require.NoError(t, err)
-	require.Regexp(t, `^shop/prod/function/Qm\w+$`, root.Name)
+	require.Regexp(t, `^shop/prod/function/[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$`, root.Name)
 
 	// Where it lives, not who asked: the root's checkout reached from a namespace.
 	reached, err := h.Worker.Resolve(t.Context(), Target{Project: "shop", Environment: "prod", Scope: []string{"shop"}, Kind: "function", Name: "checkout"})

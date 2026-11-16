@@ -21,8 +21,8 @@ import (
 // name in Serving and the socket in Sockets. Moving bytes is services/proxy's test.
 
 const (
-	proxyResourceID = "QmPZv3VQe4s7A18auX3Tjnc3Bxd6cURg94qXCJ2Smbdvqf"
-	proxyAppID      = "QmZCstKkwsL212pMaf4xk4V5AbgVfJC2NNSJdu8UZtqSpS"
+	proxyResourceID = "93045188-aa64-809f-839d-cfa4d8aa77bb"
+	proxyAppID      = "c204cc45-2b5d-8f46-ac76-fff127e1794e"
 )
 
 // withProxy is a project whose one proxy forwards to one service.

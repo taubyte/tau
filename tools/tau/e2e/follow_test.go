@@ -24,7 +24,7 @@ import (
 
 // held is a package whose build says one line and then holds, a build in the
 // middle of its work, until somebody cancels it.
-const held = `id: QmXoj8UEVte5oUsVvmYkSa6NQ7tkfDsyPRP97HRckJQ1jV
+const held = `id: 75acebb4-de8e-8c41-9b62-62b248312945
 type: wasm
 source: services/hello
 output: handler.wasm
@@ -39,7 +39,7 @@ build:
 
 // failing is the same package built by a recipe that fails at once, with output
 // that matters.
-const failing = `id: QmXoj8UEVte5oUsVvmYkSa6NQ7tkfDsyPRP97HRckJQ1jV
+const failing = `id: 75acebb4-de8e-8c41-9b62-62b248312945
 type: wasm
 source: services/hello
 output: handler.wasm

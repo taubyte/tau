@@ -364,11 +364,11 @@ func TestArtifact(t *testing.T) {
 	c := newBuilds(t, &fakeBuild{built: func(project, environment, resource string) (string, error) {
 		require.Equal(t, "shop", project)
 		require.Equal(t, "prod", environment)
-		require.Equal(t, "QmXnnyufdzAWL5CqZ2RnSNgPbvCc1ALT73s6epPrRnZ1Zc", resource)
+		require.Equal(t, "8c90b87c-bf37-86b5-b34d-1e86b1eeea2b", resource)
 		return "bafybuilt", nil
 	}})
 
-	cid, err := c.Artifact(t.Context(), "shop", "prod", "QmXnnyufdzAWL5CqZ2RnSNgPbvCc1ALT73s6epPrRnZ1Zc")
+	cid, err := c.Artifact(t.Context(), "shop", "prod", "8c90b87c-bf37-86b5-b34d-1e86b1eeea2b")
 	require.NoError(t, err)
 	require.Equal(t, "bafybuilt", cid)
 }

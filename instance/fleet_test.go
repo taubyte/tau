@@ -228,14 +228,14 @@ func TestABuiltResourceNothingHasBuiltIsRefused(t *testing.T) {
 }
 
 // kvDatabaseID is a kv database one deployment declares.
-const kvDatabaseID = "QmVLDAzEjEbfBPuoyLPWnPMhKp8ceDXwGdmMKY5W3nZWfG"
+const kvDatabaseID = "8746407d-ca47-8679-b1b1-2b8ac435f075"
 
 // withKvDatabase is a compiled project holding one, so the service reads a real
 // declaration rather than being told what it is.
 func withKvDatabase() []byte {
 	doc := map[string]any{
 		"object": map[string]any{
-			"id": "QmTz6X9hTn18fpKxrnbE3BvmkZHy3r1mRyHzfXK3gVZLxR", "name": "shop",
+			"id": "09b83a85-a957-8020-b4be-3f4bc085572b", "name": "shop",
 			"database": map[string]any{
 				kvDatabaseID: map[string]any{
 					"name": "sessions", "type": "kv",
@@ -244,8 +244,8 @@ func withKvDatabase() []byte {
 			},
 		},
 		"indexes": map[string]any{
-			"projects/QmTz6X9hTn18fpKxrnbE3BvmkZHy3r1mRyHzfXK3gVZLxR/database/sessions/links": []any{
-				"branches/main/projects/QmTz6X9hTn18fpKxrnbE3BvmkZHy3r1mRyHzfXK3gVZLxR/database/" + kvDatabaseID},
+			"projects/09b83a85-a957-8020-b4be-3f4bc085572b/database/sessions/links": []any{
+				"branches/main/projects/09b83a85-a957-8020-b4be-3f4bc085572b/database/" + kvDatabaseID},
 		},
 	}
 	raw, err := json.Marshal(doc)

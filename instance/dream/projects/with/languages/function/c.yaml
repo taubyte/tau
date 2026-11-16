@@ -1,4 +1,4 @@
-id: QmRU8AbmfH5aRkC5LebWmsbZGFGuqf332kUJKWgB3LJHeD
+id: 8235ef36-d623-86bb-a010-e4999f285a95
 description: answers in C, with wit-bindgen's C bindings and wasi-sdk
 package:
     name: c_code

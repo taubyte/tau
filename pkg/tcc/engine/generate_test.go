@@ -10,7 +10,7 @@ import (
 )
 
 func TestDeriveIsPureAndGenerateIsNot(t *testing.T) {
-	const id = "QmTz6X9hTn18fpKxrnbE3BvmkZHy3r1mRyHzfXK3gVZLxR"
+	const id = "0190f3a4-7c1e-7d2a-9b3c-4d5e6f708192"
 
 	a, err := Derive(DeriveDNSLabel, id)
 	assert.NilError(t, err)
@@ -18,15 +18,15 @@ func TestDeriveIsPureAndGenerateIsNot(t *testing.T) {
 	assert.NilError(t, err)
 	assert.Equal(t, a, b, "a derivation that is not reproducible is not a derivation")
 
-	g1, err := Generate(GenCID, id)
+	g1, err := Generate(GenUUID, id)
 	assert.NilError(t, err)
-	g2, err := Generate(GenCID, id)
+	g2, err := Generate(GenUUID, id)
 	assert.NilError(t, err)
 	assert.Assert(t, g1 != g2, "a generator that reproduces its output would mint colliding ids")
 }
 
 func TestDeriveDNSLabelShape(t *testing.T) {
-	label, err := Derive(DeriveDNSLabel, "QmTz6X9hTn18fpKxrnbE3BvmkZHy3r1mRyHzfXK3gVZLxR")
+	label, err := Derive(DeriveDNSLabel, "0190f3a4-7c1e-7d2a-9b3c-4d5e6f708192")
 	assert.NilError(t, err)
 	assert.Equal(t, len(label), dnsLabelLength)
 	assert.Equal(t, label, strings.ToLower(label), "case cannot carry information in DNS")

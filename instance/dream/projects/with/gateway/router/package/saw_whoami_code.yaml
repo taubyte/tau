@@ -1,4 +1,4 @@
-id: QmSD5KZPjBTDQCyEk6x3m88r8mGnUocC5WGVF8UpDBjR1d
+id: 75c52c7c-1311-80e0-be8c-1412050079fb
 type: wasm
 source: services/cacher
 output: target/wasm32-wasip1/release/cacher.wasm

@@ -1,4 +1,4 @@
-id: QmZSPg5JbXrMaFGGd3zKxicvKUuULBAvvzVSv5a7wxSSCz
+id: 5629bd68-ca70-83fc-921f-e4bbd083bf72
 type: oci
 source:
     image: ghcr.io/acme/postgres:16

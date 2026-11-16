@@ -107,10 +107,10 @@ func registry(t *testing.T) *manifests.State {
 
 // shopID is the id the basic fixture's project was issued when its repository was
 // linked: the work a push becomes names it, and the compile is given it.
-const shopID = "QmTz6X9hTn18fpKxrnbE3BvmkZHy3r1mRyHzfXK3gVZLxR"
+const shopID = "09b83a85-a957-8020-b4be-3f4bc085572b"
 
 // envsID is the id the envs fixture's project was issued.
-const envsID = "QmYwAPJzv5CZsnA625s3Xf2nemtYgPpHdWEz79ojWnPbdG"
+const envsID = "8d549006-918a-8c67-b9d7-597d6b1375f6"
 
 func envsWork() run.Work {
 	w := work()
@@ -256,7 +256,7 @@ func TestAGeneratedNameNeedsTheCloudsZone(t *testing.T) {
 
 	// And the completed name is what manifests claims, so a gateway
 	// resolving a Host header finds it.
-	project, environment, err := told.ResolveHost(t.Context(), "storefront.tdw4ygm23gwgn.acme.example")
+	project, environment, err := told.ResolveHost(t.Context(), schema.GeneratedHost("storefront", shopID)+".acme.example")
 	require.NoError(t, err)
 	require.Equal(t, shopID, project)
 	require.Equal(t, "prod", environment)
@@ -332,7 +332,7 @@ func TestConfigThatDoesNotCompile(t *testing.T) {
 		[]byte("name: broken\nenvironments:\n    prod:\n        branches: [\"*\"]\n"), 0o644))
 	require.NoError(t, os.MkdirAll(filepath.Join(broken, "zone"), 0o755))
 	require.NoError(t, os.WriteFile(filepath.Join(broken, "zone", "bad.yaml"),
-		[]byte("id: QmXnnyufdzAWL5CqZ2RnSNgPbvCc1ALT73s6epPrRnZ1Za\nnot_a_key: 1\n"), 0o644))
+		[]byte("id: 3011aa5b-db11-89f5-a04e-842c06d1683b\nnot_a_key: 1\n"), 0o644))
 
 	err := pushed(t.Context(), builder(t, &checkout{dir: broken}, registry(t)), work(), &out{})
 	require.ErrorContains(t, err, "not_a_key")

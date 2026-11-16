@@ -1,15 +1,13 @@
 package engine
 
 import (
-	"crypto/rand"
 	"crypto/sha256"
 	"encoding/base32"
 	"errors"
 	"fmt"
-	"io"
 	"strings"
 
-	mh "github.com/multiformats/go-multihash"
+	"github.com/google/uuid"
 )
 
 // Generated fields are values a consumer mints rather than asks for, such as a
@@ -19,12 +17,12 @@ import (
 // doesn't recognize the id treats the field as read-only and leaves it alone.
 const (
 	// DeriveResourceID is the id of a resource nobody authored: what a lowering
-	// produces. Same inputs, same id, forever — see derivedCID.
+	// produces. Same inputs, same id, forever — see derivedUUID.
 	DeriveResourceID = "resource-id"
 
-	// GenCID mints a fresh CIDv0-shaped id: a base58 sha2-256 multihash over the
-	// seed plus fresh randomness. Unique per call, and parses as a CID (see IsCID).
-	GenCID = "cid"
+	// GenUUID mints a fresh UUID, version 7: unique per call, and sorting by when it
+	// was minted.
+	GenUUID = "uuid"
 )
 
 // Generated declares that this attribute's value is minted by a known generator
@@ -67,8 +65,12 @@ func GeneratedBy(root []*Node, group string, field []string) string {
 // re-generating one never reproduces the old value.
 func Generate(kind string, seed ...any) (string, error) {
 	switch kind {
-	case GenCID:
-		return newCID(seed...)
+	case GenUUID:
+		id, err := uuid.NewV7()
+		if err != nil {
+			return "", fmt.Errorf("minting a uuid: %w", err)
+		}
+		return id.String(), nil
 	case "":
 		return "", errors.New("not a generated field")
 	}
@@ -102,7 +104,7 @@ func Derive(kind string, from ...string) (string, error) {
 	case DeriveDNSLabel:
 		return dnsLabel(from...)
 	case DeriveResourceID:
-		return derivedCID(from...)
+		return derivedUUID(from...)
 	case "":
 		return "", errors.New("not a derived field")
 	}
@@ -124,9 +126,9 @@ const dnsLabelLength = 13
 // case-spending alphabet collides invisibly.
 var dnsLabelEncoding = base32.NewEncoding("abcdefghijklmnopqrstuvwxyz234567").WithPadding(base32.NoPadding)
 
-// The input is HASHED rather than re-encoded. A CID's leading bytes are its multihash
-// prefix and codec — identical for every id minted the same way — so a prefix of one
-// would be a constant. Hashing is what makes every character carry entropy.
+// The input is HASHED rather than re-encoded. A UUID v7's leading bytes are the time
+// it was minted, shared by every id minted that millisecond, so a prefix of one is
+// nearly a constant. Hashing is what makes every character carry entropy.
 func dnsLabel(from ...string) (string, error) {
 	if len(from) == 0 || from[0] == "" {
 		return "", errors.New("dns-label needs an identifier to derive from")
@@ -135,30 +137,18 @@ func dnsLabel(from ...string) (string, error) {
 	return dnsLabelEncoding.EncodeToString(sum[:])[:dnsLabelLength], nil
 }
 
-// derivedCID is GenCID without the randomness: a compiler-written resource must
+// resourceSpace is the namespace derived resource ids are hashed in. Part of what a
+// derived id is: changing it changes every compiler-written resource's id.
+var resourceSpace = uuid.MustParse("6f1b8a52-3c2e-4d9a-9e57-0a4c7d1b2e63")
+
+// derivedUUID is GenUUID without the randomness: a compiler-written resource must
 // keep its id across compiles, so it is a pure function of the source resource's
-// id, the kind and the part. Same multihash shape as a minted id.
-func derivedCID(from ...string) (string, error) {
+// id, the kind and the part: a UUID version 8 over their sha2-256.
+func derivedUUID(from ...string) (string, error) {
 	if len(from) == 0 {
 		return "", errors.New("a derived id needs something to derive from")
 	}
 	// NUL-joined: two different splits of the same characters must not collide, which
 	// concatenation alone would allow (a+bc == ab+c).
-	hash, err := mh.Sum([]byte(strings.Join(from, "\x00")), mh.SHA2_256, -1)
-	if err != nil {
-		return "", err
-	}
-	return hash.B58String(), nil
-}
-
-func newCID(seed ...any) (string, error) {
-	r := make([]byte, 32)
-	if _, err := io.ReadFull(rand.Reader, r); err != nil {
-		return "", fmt.Errorf("generating randomness failed: %w", err)
-	}
-	hash, err := mh.Sum(fmt.Append(nil, append(seed, r)...), mh.SHA2_256, -1)
-	if err != nil {
-		return "", err
-	}
-	return hash.B58String(), nil
+	return uuid.NewHash(sha256.New(), resourceSpace, []byte(strings.Join(from, "\x00")), 8).String(), nil
 }

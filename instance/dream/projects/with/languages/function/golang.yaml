@@ -1,4 +1,4 @@
-id: QmcqDUXqCb6dQSD3ssZyb6Q6mrqZrLnX7tkK4mCWPXmk7C
+id: 14f8168c-89dd-8f76-85da-bf108f37e180
 description: answers in Go, through the standard toolchain and the WASI reactor adapter
 package:
     name: golang_code

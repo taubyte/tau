@@ -15,13 +15,13 @@ import (
 // cases; this tests the second line of defence, a compiled object not from tcc.
 
 const (
-	guardProject   = "QmTz6X9hTn18fpKxrnbE3BvmkZHy3r1mRyHzfXK3gVZLxR"
-	cacheOneID     = "QmPZ9gcCEpqKTo6aq61g2nXGUhM4iCL3ewB6LDXZCtioE1"
-	guardFuncID    = "QmPZ9gcCEpqKTo6aq61g2nXGUhM4iCL3ewB6LDXZCtioE2"
-	plainFuncID    = "QmPZ9gcCEpqKTo6aq61g2nXGUhM4iCL3ewB6LDXZCtioE3"
-	guardPackageID = "QmPZ9gcCEpqKTo6aq61g2nXGUhM4iCL3ewB6LDXZCtioE9"
-	nestedCache    = "QmPZ9gcCEpqKTo6aq61g2nXGUhM4iCL3ewB6LDXZCtioE4"
-	nestedNSID     = "QmNsp5gcCEpqKTo6aq61g2nXGUhM4iCL3ewB6LDXZCtioX"
+	guardProject   = "09b83a85-a957-8020-b4be-3f4bc085572b"
+	cacheOneID     = "9f827f0d-88c3-8d74-bab8-d288ffcaae3f"
+	guardFuncID    = "f5392c74-4b28-811d-90de-5e89ad14938c"
+	plainFuncID    = "43ec2809-a183-864c-b1a6-ebf4329c11cb"
+	guardPackageID = "639edb4e-04fb-8a5f-818c-8fd5023ad38d"
+	nestedCache    = "c159a6dd-0fd4-8dc3-9d03-2ea410e10bc1"
+	nestedNSID     = "d26a90a5-2bbc-8dfa-93c6-01c6c0d38bbb"
 )
 
 // guardedProject is one cache guarded by `authorizer`, plus a second cache one

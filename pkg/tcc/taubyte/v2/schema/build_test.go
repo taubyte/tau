@@ -28,7 +28,7 @@ func buildDoc(t *testing.T, path, body string) (map[string]any, error) {
 	return obj.Flat(), nil
 }
 
-const probePkg = "id: QmNf1SA5DVFbNTVYYPvKqTLLYzGqPZAmtLqYmYnFCEcvLi\ntype: wasm\n"
+const probePkg = "id: ed328ede-4e41-81d8-a759-f7b19fade357\ntype: wasm\n"
 
 const probeSteps = "output: out.wasm\nbuild:\n    steps:\n        - name: b\n          image: g\n          commands: [make]\n"
 
@@ -105,9 +105,9 @@ func TestAWrongPairIsRefusedByShape(t *testing.T) {
 			"must not end in /"},
 		{"an empty output is not one of the three states", probePkg + "output: \"\"\n",
 			"empty: write a path, or \".\" for the repository root"},
-		{"a type nothing runs", "id: QmNf1SA5DVFbNTVYYPvKqTLLYzGqPZAmtLqYmYnFCEcvLi\ntype: nodejs\n",
+		{"a type nothing runs", "id: ed328ede-4e41-81d8-a759-f7b19fade357\ntype: nodejs\n",
 			`invalid value "nodejs"; valid values here: wasm, warp, oci, assets`},
-		{"a package says what it is", "id: QmNf1SA5DVFbNTVYYPvKqTLLYzGqPZAmtLqYmYnFCEcvLi\n",
+		{"a package says what it is", "id: ed328ede-4e41-81d8-a759-f7b19fade357\n",
 			"required attribute 'type'"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -118,7 +118,7 @@ func TestAWrongPairIsRefusedByShape(t *testing.T) {
 }
 
 func TestABuildMayPublishToTheRoot(t *testing.T) {
-	const head = "id: QmS4ustL54uo8FzR9455qaxZwuMiUhyvMcX9Ba8nUH4uVt\ntype: assets\n"
+	const head = "id: 2f6cc16e-0145-81c2-8fb1-480ba41786d5\ntype: assets\n"
 	const steps = "build:\n    steps:\n        - name: b\n          image: node:22\n          commands: [npm ci, npm run build]\n"
 
 	flat, err := buildDoc(t, "/package/publishroot.yaml", head+steps+"output: \".\"\n")
@@ -212,7 +212,7 @@ func TestAuditPackages(t *testing.T) {
 		t.Helper()
 		return auditDocs(t, nil, map[string]string{"/package/p.yaml": doc})
 	}
-	const id = "id: QmSgvGwXHLPnCXKTPnbTZWpqAqLmv5qJpsKHYS8FfKCYPZ\n"
+	const id = "id: 841677b2-280e-82c5-96be-f0acb94c116a\n"
 
 	has(t, audit(id+"type: oci\nsource:\n    image: img\nbuild:\n    dockerfile:\n        path: Dockerfile\n"),
 		schema.Broken, "takes its artifact from an image and also declares a build")
@@ -240,8 +240,8 @@ func TestAuditPackages(t *testing.T) {
 }
 
 func TestAWorkloadRunsWhatItsKindCanRun(t *testing.T) {
-	const fn = "id: QmYwAPJzv5CZsnA625s3Xf2nemtYgPpHdWEz79ojWnPbdJ\npackage:\n    name: p\nexecution:\n    timeout: 1s\n    memory: 1MB\n"
-	const pkg = "id: QmSgvGwXHLPnCXKTPnbTZWpqAqLmv5qJpsKHYS8FfKCYPZ\n"
+	const fn = "id: ed862368-e49b-8b10-a15a-1773b3d2068b\npackage:\n    name: p\nexecution:\n    timeout: 1s\n    memory: 1MB\n"
+	const pkg = "id: 841677b2-280e-82c5-96be-f0acb94c116a\n"
 
 	found := auditDocs(t, nil, map[string]string{"/function/f.yaml": fn, "/package/p.yaml": pkg + "type: oci\nsource:\n    image: img\n"})
 	has(t, found, schema.Broken, "runs package p, which is of type oci")
@@ -257,9 +257,9 @@ func TestAWorkloadRunsWhatItsKindCanRun(t *testing.T) {
 
 func TestAContainerIsKnownByItsPackageNotByAnImage(t *testing.T) {
 	found := auditDocs(t, nil, map[string]string{
-		"/sync/work.yaml": "id: QmT78zSuBmuS4z925WZfrqQ1qHaJ56DQaTfyMUF7F8ff5o\nqueue:\n    consensus: raft\n    visibility_timeout: 30s\n",
-		"/package/w.yaml": "id: QmSgvGwXHLPnCXKTPnbTZWpqAqLmv5qJpsKHYS8FfKCYPZ\ntype: oci\nsource: services/w\nbuild:\n    dockerfile:\n        path: Dockerfile\n",
-		"/worker/w.yaml": "id: QmYwAPJzv5CZsnA625s3Xf2nemtYgPpHdWEz79ojWnPbdJ\npackage:\n    name: w\nexecution:\n    timeout: 1s\n    memory: 1MB\n" +
+		"/sync/work.yaml": "id: b7d433ce-1198-8649-9e86-65b495af8899\nqueue:\n    consensus: raft\n    visibility_timeout: 30s\n",
+		"/package/w.yaml": "id: 841677b2-280e-82c5-96be-f0acb94c116a\ntype: oci\nsource: services/w\nbuild:\n    dockerfile:\n        path: Dockerfile\n",
+		"/worker/w.yaml": "id: ed862368-e49b-8b10-a15a-1773b3d2068b\npackage:\n    name: w\nexecution:\n    timeout: 1s\n    memory: 1MB\n" +
 			"sync:\n    work:\n        ops: [receive]\n",
 	})
 	has(t, found, schema.Broken, "declares no deliver port")
@@ -278,7 +278,7 @@ func TestAVariableIsALiteral(t *testing.T) {
 	// lifetime to choose: a package's values are its build's, a workload's its own
 	for path, body := range map[string]string{
 		"/package/probe.yaml":  probePkg + "variables:\n    X:\n        secret:\n            name: stripe\n",
-		"/function/probe.yaml": "id: QmYwAPJzv5CZsnA625s3Xf2nemtYgPpHdWEz79ojWnPbdJ\npackage:\n    name: redact_code\nexecution:\n    timeout: 1s\n    memory: 1MB\nvariables:\n    X:\n        at: build\n        value: y\n",
+		"/function/probe.yaml": "id: ed862368-e49b-8b10-a15a-1773b3d2068b\npackage:\n    name: redact_code\nexecution:\n    timeout: 1s\n    memory: 1MB\nvariables:\n    X:\n        at: build\n        value: y\n",
 	} {
 		_, err := buildDoc(t, path, body)
 		assert.ErrorContains(t, err, "unknown key", path)

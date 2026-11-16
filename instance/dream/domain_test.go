@@ -27,8 +27,8 @@ import (
 )
 
 const (
-	customDomainID = "QmQLHmWAjrRvtx1Ewo8XPUTbii48ht2jZvgBJ3Mi8B1C3o"
-	stolenDomainID = "QmRsawqvCW6LJxceX5AoFr4KcrerdAxeJNvsbYE2x9rQYr"
+	customDomainID = "844d2060-f9d8-8887-a1aa-2c0acac60c56"
+	stolenDomainID = "e82206a5-6ae5-81ce-8a88-a1419f00e503"
 )
 
 type configures struct{}

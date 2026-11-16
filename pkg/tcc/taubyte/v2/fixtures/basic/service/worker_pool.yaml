@@ -1,4 +1,4 @@
-id: QmRZ8XwnqQzhLTPnbTZWpqAqLmv5qJpsKHYS8FfKCYPYuK
+id: ee3f7129-6665-835c-8e16-0935b1d12fd4
 description: a container queue consumer built from this repository - ready when the pool says so; nothing restarts it, so it declares no liveness
 package:
     name: worker_pool_code

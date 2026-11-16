@@ -1,4 +1,4 @@
-id: QmSSumLpvBM8vHPASQuwdRwi1YyuXTwdR3opsg5VqzowuH
+id: a35c0589-23a6-8445-ac3e-9e70bc3046c8
 description: runs in region-2, and reaches the eu namespace's cache in region-1
 package:
     name: reader_code

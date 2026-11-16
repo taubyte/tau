@@ -164,11 +164,10 @@ project is part of finishing them.
 - [ ] Is there a project combining this kind with the kinds it references?
 - [ ] Is there a project that must be REFUSED, covering each constraint the schema
       claims to enforce?
-- [ ] Are the resource ids real CIDv0 — `base58btc(0x12 0x20 || sha256(<bare resource
-      name>))`, no trailing newline? A fabricated one fails at runtime with
-      `multihash length inconsistent`, not at compile. `project.yaml` carries no id:
-      the cloud issues a project's when it is created or imported, and the compile
-      is given it.
+- [ ] Is every resource id a UUID in its one spelling, lower case with hyphens, and
+      its resource's own within the project? The compile refuses one two resources
+      share, naming both. `project.yaml` carries no id: the cloud issues a project's
+      when it is created or imported, and the compile is given it.
 - [ ] If the compiled object differs from what you expected, is the COMPILER wrong, or
       were you? It is usually you.
 

@@ -20,7 +20,7 @@ func channelGrant() invoke.Grant {
 	return invoke.Grant{
 		Kind:   "channel",
 		Label:  "reserve",
-		Handle: "shop/prod/QmPZ9gcCEpqKTo6aq61g2nXGUhM4iCL3ewB6LDXZCtioED",
+		Handle: "shop/prod/745a8d6f-2433-8180-891e-57c2d0abe63c",
 		Ops:    []string{"dial"},
 		Settings: map[string]string{
 			"protocol":        "reserve",

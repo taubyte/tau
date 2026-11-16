@@ -26,15 +26,15 @@ import (
 // tests are about what the service decides, which needs no real election.
 
 const (
-	projectID = "QmTz6X9hTn18fpKxrnbE3BvmkZHy3r1mRyHzfXK3gVZLxR"
-	jobsID    = "QmVLDAzEjEbfBPuoyLPWnPMhKp8ceDXwGdmMKY5W3nZWfG"
-	auditID   = "QmZ4gCbmYaFZ4dWJmvNBQKvNAWMYtHqQTHRDprHmxPh6Zk"
-	tracesID  = "QmPq9zYJvZ8kLpQ2mWfFPd6Fy1kVYhZLb8vtNJcXAGL3Rd"
-	gossipID  = "QmSgvGwSJmtqBCJ8Zw3rNKtCCTqTFcqSUQqLYyPBnW6cVs"
-	deadID    = "QmXqE8kkR6cB9vkkeNZ7dMtsgPPmYzArkLfVtn9SBLsRJk"
-	chatterID = "QmdWL1UYbDLtNcQFzJXgAmnfJv7CTNVnEbcbMkFf7GE4tZ"
-	boundedID = "QmW5ewPvyQdwKAF6uEJTXzfUKQ99VWEAfBganZeD2r6ySc"
-	sessionID = "QmbWqxBEKC3P8tqsKc98xmWNzrzDtRLMiMPL8wBuTGsMnR"
+	projectID = "09b83a85-a957-8020-b4be-3f4bc085572b"
+	jobsID    = "8746407d-ca47-8679-b1b1-2b8ac435f075"
+	auditID   = "60354a1e-0093-8d8d-89af-7fff31ea3a67"
+	tracesID  = "50efdf6c-3169-846b-9843-e6baa5206070"
+	gossipID  = "b16cf21e-9ede-8f18-83fd-0e7d33b752ce"
+	deadID    = "555163e0-8c3a-8e18-a707-a7655de7d8be"
+	chatterID = "62871793-c057-8eb4-bfd5-885ee6a302cd"
+	boundedID = "c8145734-f32a-84ca-992e-9eab2805b105"
+	sessionID = "d4e2740c-a91a-827f-a8f5-0e4e7b22b42b"
 )
 
 // compiled is a project with every shape these tests need: two logs that must

@@ -694,7 +694,7 @@ func TestTwoProjectsNamingTheirKvTheSameThingNeverSeeEachOthersWrites(t *testing
 	// are the stores opened. Names are spelled out, not derived, so they cannot agree
 	// with the code by construction; the database id is identical in both projects,
 	// leaving the project as the only separator.
-	const sessions = "QmVLDAzEjEbfBPuoyLPWnPMhKp8ceDXwGdmMKY5W3nZWfG"
+	const sessions = "8746407d-ca47-8679-b1b1-2b8ac435f075"
 	topics := map[string]bool{
 		"databases/" + shopID + "/prod/kv/" + sessions + "/broadcast":   false,
 		"databases/" + marketID + "/prod/kv/" + sessions + "/broadcast": false,
@@ -776,7 +776,7 @@ func TestTwoProjectsNamingTheirLedgerTheSameThingAreTwoGroups(t *testing.T) {
 	// per group under a protocol id derived from the namespace, so the fleet's ids are
 	// the groups formed. Names are spelled out, not derived; the database id is
 	// identical in both projects.
-	const ledger = "QmVYRA67L6sJ1c8bZTwcs7UBvFdYesu414kPa2V9whE42e"
+	const ledger = "2a24baa4-cac5-819d-b7dc-d81952004f5e"
 	const domain = "/tau/databases/v2"
 	groups := map[string]bool{
 		domain + "/" + shopID + "/prod/kv/" + ledger:   false,

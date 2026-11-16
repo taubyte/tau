@@ -1,4 +1,4 @@
-id: QmSgvGwSJmtqBCJ8Zw3rNKtCCTqTFcqSUQqLYyPBnW6cVs
+id: b16cf21e-9ede-8f18-83fd-0e7d33b752ce
 description: an external postgres - the type block names the engines it may have, so naming kafka or mongo here is not something the yaml can say
 sql:
     postgres:

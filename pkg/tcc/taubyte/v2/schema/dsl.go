@@ -22,7 +22,7 @@ type (
 	StringMatch = engine.StringMatch
 )
 
-const GenCID = engine.GenCID
+const GenUUID = engine.GenUUID
 
 const DeriveDNSLabel = engine.DeriveDNSLabel
 
@@ -67,7 +67,7 @@ var (
 	GroupDoc         = engine.GroupDoc
 	HttpMethods      = engine.HttpMethods
 	Icon             = engine.Icon
-	IsCID            = engine.IsCID
+	IsUUID           = engine.IsUUID
 	IsFqdn           = engine.IsFqdn
 	IsVariableName   = engine.IsVariableName
 	Captures         = engine.Captures

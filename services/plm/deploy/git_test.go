@@ -73,7 +73,7 @@ func repository(t *testing.T) (path string, first, second string) {
 
 	// The second changes it, and is what the branch points at afterwards.
 	require.NoError(t, os.WriteFile(filepath.Join(path, "zone", "example_com.yaml"),
-		[]byte("id: QmYwAPJzv5CZsnA625s3Xf2nemtYgPpHdWEz79ojWnPbdG\nfqdn: moved.example\n"), 0o644))
+		[]byte("id: ef9d2190-bc23-8f1f-b2bd-795167dbb307\nfqdn: moved.example\n"), 0o644))
 	run("add", "-A")
 	run("commit", "-q", "-m", "moved")
 	second = run("rev-parse", "HEAD")

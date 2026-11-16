@@ -107,7 +107,7 @@ func pipelineCompiler(fs afero.Fs, opts CompileOptions) (*interp.Compiler, error
 	root := engine.Root(
 		[]*engine.Attribute{engine.String("id")},
 		engine.DefineGroup("job", engine.DefineIter([]*engine.Attribute{
-			engine.String("id", engine.Required(), engine.Generated(engine.GenCID)),
+			engine.String("id", engine.Required(), engine.Generated(engine.GenUUID)),
 		}, engine.Resource("job", "Job", "Job", "job"))),
 		engine.DefineGroup("pipeline", engine.DefineIter([]*engine.Attribute{
 			engine.String("id", engine.Required()),

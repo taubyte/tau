@@ -14,7 +14,7 @@ import (
 
 // testProject is the id the cloud would issue the project a test compiles: the
 // repository never holds one, so every compile is given it.
-const testProject = "QmTz6X9hTn18fpKxrnbE3BvmkZHy3r1mRyHzfXK3gVZLxR"
+const testProject = "09b83a85-a957-8020-b4be-3f4bc085572b"
 
 func givenProject(t *testing.T, root string, opts ...schema.Option) (map[string]any, error) {
 	t.Helper()

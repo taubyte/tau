@@ -1,4 +1,4 @@
-id: QmdyFJcaZzjFwjSw1NJdQGkYNhvG1kWtZAhM8SZBaAaLuR
+id: 4befc930-2a90-8d9c-a6e4-935a90a5d3c3
 description: the near end - invoked from outside, it dials the channel and answers with whatever came back over the socket
 package:
     name: dialer_code

@@ -10,13 +10,13 @@ import (
 
 func TestAnAccessEntryIsNotReportedAsAScope(t *testing.T) {
 	const (
-		workflowID = "QmXnnyufdzAWL5CqZ2RnSNgPbvCc1ALT73s6epPrRnZ1Zb"
-		queueID    = "QmTiDwfLBYpwPg1qvCzpFKif9GAnNm9St7NbKYAoQmgcSu"
+		workflowID = "bbe5f975-c1dd-86e1-bf62-5efb3a191c82"
+		queueID    = "336359d4-6928-8b65-a2b4-060160f31c5d"
 	)
 
 	obj := map[string]any{
 		"object": map[string]any{
-			"id": "QmTz6X9hTn18fpKxrnbE3BvmkZHy3r1mRyHzfXK3gVZLxR", "name": "shop",
+			"id": "09b83a85-a957-8020-b4be-3f4bc085572b", "name": "shop",
 			"workflow": map[string]any{
 				workflowID: map[string]any{
 					"name": "checkout",

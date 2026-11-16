@@ -1,4 +1,4 @@
-id: QmVLDAzEjEbfBPuoyLPWnPMhKp8ceDXwGdmMKY5W3nZWfF
+id: 2a36498e-808b-8101-a0fd-38cc074805ad
 description: session tokens that must survive a node restart - a cache would be allowed to lose them; coordination-free, because a token written twice at once is the same token
 kv:
     distributed:

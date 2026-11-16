@@ -1,4 +1,4 @@
-id: QmPjgiv816ygGgxYKEFHhDoabVar1Cv6CAQvEa8aFubUtG
+id: adc3d8bc-4626-8120-af12-a73dd9298923
 description: the same name, a different path - what publishes to the bus is reached over HTTP here, so one host carries both halves and the gateway is what tells them apart
 host:
     zone:

@@ -81,8 +81,8 @@ func TestOfIsSetOnAShadowAndEmptyOnADeployment(t *testing.T) {
 
 func TestAProjectWithNoEnvironmentsIsRefused(t *testing.T) {
 	for name, doc := range map[string]string{
-		"absent": "id: QmTz6X9hTn18fpKxrnbE3BvmkZHy3r1mRyHzfXK3gVZLxR\nname: p\n",
-		"empty":  "id: QmTz6X9hTn18fpKxrnbE3BvmkZHy3r1mRyHzfXK3gVZLxR\nname: p\nenvironments: {}\n",
+		"absent": "id: 09b83a85-a957-8020-b4be-3f4bc085572b\nname: p\n",
+		"empty":  "id: 09b83a85-a957-8020-b4be-3f4bc085572b\nname: p\nenvironments: {}\n",
 	} {
 		t.Run(name, func(t *testing.T) {
 			fs := afero.NewMemMapFs()

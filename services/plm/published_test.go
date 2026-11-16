@@ -20,7 +20,7 @@ func TestWhatIsPublishedIsReadBackFromTheRegister(t *testing.T) {
 	require.NoError(t, err)
 	require.Empty(t, got)
 
-	compiled := []byte(`{"object":{"id":"QmXnnyufdzAWL5CqZ2RnSNgPbvCc1ALT73s6epPrRnZ1Zd","name":"shop"}}`)
+	compiled := []byte(`{"object":{"id":"f7b64be8-ca2e-8dbd-8dcd-63a2e62fc1c6","name":"shop"}}`)
 	_, err = r.Publish(t.Context(), manifests.Publication{Project: "shop", Environment: "prod", Revision: 1, Compiled: compiled})
 	require.NoError(t, err)
 

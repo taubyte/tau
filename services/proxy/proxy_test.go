@@ -25,10 +25,10 @@ import (
 // Every id is a real CID: a compiled resource is told apart from an access entry by
 // its id passing the identity validator, so a made-up one is silently no resource.
 const (
-	projectID = "QmTz6X9hTn18fpKxrnbE3BvmkZHy3r1mRyHzfXK3gVZLxR"
-	appID     = "QmZCstKkwsL212pMaf4xk4V5AbgVfJC2NNSJdu8UZtqSpS"
-	proxyID   = "QmPZv3VQe4s7A18auX3Tjnc3Bxd6cURg94qXCJ2Smbdvqf"
-	zoneID    = "QmU1Vy6xqpYjRFFZqucyZULup6svHhsajomz71zWnSz9gk"
+	projectID = "09b83a85-a957-8020-b4be-3f4bc085572b"
+	appID     = "c204cc45-2b5d-8f46-ac76-fff127e1794e"
+	proxyID   = "93045188-aa64-809f-839d-cfa4d8aa77bb"
+	zoneID    = "0ce8bbbb-9922-822e-be03-9459185588f3"
 )
 
 // compiled is a project with one proxy forwarding to one service.

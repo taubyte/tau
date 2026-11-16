@@ -1,4 +1,4 @@
-id: QmaozNR7DZHQK1ZcU9p7QdrshMvXqWK6gpu5rmrkPdT3L4
+id: d578cc64-db1c-8629-8c12-bf1302ba2623
 description: shop's sessions - same NAME as billing's, a different resource; raft because a merged write is two half-sessions
 size: 8MB
 consensus: raft

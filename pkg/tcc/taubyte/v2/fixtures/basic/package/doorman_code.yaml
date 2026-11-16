@@ -1,4 +1,4 @@
-id: QmPB42KuCd5ikQT2w3N9qzpJnaBztnyA6zJRgbJviXDZYG
+id: 15bd1149-d38a-8c14-910e-92d19c365d69
 type: wasm
 source: services/doorman
 output: target/wasm32-wasip2/release/doorman.wasm

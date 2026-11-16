@@ -437,7 +437,7 @@ func TestClientsGoToTheNextProxyOnceOneIsBusy(t *testing.T) {
 func TestAServiceIsCarriedWithinItsScale(t *testing.T) {
 	ctx := t.Context()
 	c := newCloud(t, 3, settings.Defaults())
-	const project, whoami = "QmcGVFLMY7K9RgEqKBFCZ2roUqCYHGynBeejyfnEi8di9j", "QmeeaR9J7NUBFMKqt1g8Kc9LaojTAiWw6xwyNvjviMYW48"
+	const project, whoami = "e46d8c9a-2003-8865-8cf1-2914b7621060", "3f6675a4-aec5-80fa-ac31-a2f916f384f8"
 	c.publish(project, corpus(t, project, "with/service"))
 	handle := specs.Handle(project, "prod", whoami)
 

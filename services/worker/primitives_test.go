@@ -19,8 +19,8 @@ import (
 // a guest's call arrives here at all is a dream test's.
 
 const (
-	primJobsID  = "QmVLDAzEjEbfBPuoyLPWnPMhKp8ceDXwGdmMKY5W3nZWfG"
-	primAuditID = "QmZ4gCbmYaFZ4dWJmvNBQKvNAWMYtHqQTHRDprHmxPh6Zk"
+	primJobsID  = "8746407d-ca47-8679-b1b1-2b8ac435f075"
+	primAuditID = "60354a1e-0093-8d8d-89af-7fff31ea3a67"
 )
 
 // withPrimitives is a project declaring one of each type; the service reads their

@@ -1,4 +1,4 @@
-id: QmXoj8UEVte5oUsVvmYkSa6NQ7tkfDsyPRP97HRckJQ1jV
+id: 75acebb4-de8e-8c41-9b62-62b248312945
 type: wasm
 source: services/hello
 output: target/wasm32-wasip1/release/handler.wasm

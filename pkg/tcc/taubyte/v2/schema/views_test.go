@@ -8,16 +8,15 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/mr-tron/base58"
+	"github.com/google/uuid"
 	"github.com/spf13/afero"
 	"github.com/stretchr/testify/require"
 	schema "github.com/taubyte/tau/pkg/tcc/taubyte/v2/schema"
 )
 
-// cidFor is a real CIDv0 for a bare name, the way the corpus mints them.
-func cidFor(name string) string {
-	sum := sha256.Sum256([]byte(name))
-	return base58.Encode(append([]byte{0x12, 0x20}, sum[:]...))
+// idFor is a resource id for a bare name: the same name, the same UUID.
+func idFor(name string) string {
+	return uuid.NewHash(sha256.New(), uuid.NameSpaceOID, []byte(name), 8).String()
 }
 
 // several is a Regions of a cloud serving several regions, shaped like the one a
@@ -63,7 +62,7 @@ func (s several) Place(p schema.Placement) schema.Answer {
 // viewNamespace is a namespace's meta document, at its path.
 func viewNamespace(docs map[string]string, path, topology, in string) {
 	name := path[strings.LastIndex(path, "/")+1:]
-	body := "id: " + cidFor(name) + "\n"
+	body := "id: " + idFor(name) + "\n"
 	if topology != "" || in != "" {
 		body += regionsBlock(topology, in)
 	}
@@ -71,14 +70,14 @@ func viewNamespace(docs map[string]string, path, topology, in string) {
 }
 
 func viewFunction(name, block string) string {
-	return "id: " + cidFor("function/"+name) + "\npackage:\n    name: " + name + "_code\n" +
+	return "id: " + idFor("function/"+name) + "\npackage:\n    name: " + name + "_code\n" +
 		"execution:\n    call: handle\n    timeout: 15s\n    memory: 32MiB\n" + block
 }
 
 // viewPackage is what a viewFunction runs. withPackages adds one beside every function,
 // so a test lists the workloads it is about.
 func viewPackage(name string) string {
-	return "id: " + cidFor("package/"+name+"_code") + "\ntype: wasm\nsource: services/" + name + "\noutput: x.wasm\n" +
+	return "id: " + idFor("package/"+name+"_code") + "\ntype: wasm\nsource: services/" + name + "\noutput: x.wasm\n" +
 		"build:\n    steps:\n        - name: build\n          image: rust:1.83\n          commands: [cargo build]\n"
 }
 
@@ -95,7 +94,7 @@ func withPackages(docs map[string]string) map[string]string {
 }
 
 func viewCache(name, block string) string {
-	return "id: " + cidFor("cache/"+name) + "\nsize: 1MB\nconsensus: crdt\n" + block
+	return "id: " + idFor("cache/"+name) + "\nsize: 1MB\nconsensus: crdt\n" + block
 }
 
 func viewGateway(handler, block string) string {
@@ -108,11 +107,11 @@ func viewGatewayIn(handler, namespace, block string) string {
 	if namespace != "" {
 		ns = "            namespace: " + namespace + "\n"
 	}
-	return "id: " + cidFor("gateway/"+handler) + "\nhost:\n    zone:\n        in:\n            name: example_com\n        name: " + handler + "\n" +
+	return "id: " + idFor("gateway/"+handler) + "\nhost:\n    zone:\n        in:\n            name: example_com\n        name: " + handler + "\n" +
 		"route:\n    path: /\n    match: prefix\n    methods: [GET]\n    handler:\n        function:\n" + ns + "            name: " + handler + "\n" + block
 }
 
-var viewZone = "id: " + cidFor("zone/example_com") + "\nfqdn: example.com\n"
+var viewZone = "id: " + idFor("zone/example_com") + "\nfqdn: example.com\n"
 
 func viewsOf(t *testing.T, r schema.Regions, docs map[string]string) (map[string]schema.View, []schema.Finding, error) {
 	t.Helper()
@@ -206,8 +205,8 @@ func TestWhatASingleRegionWorkloadReadsStaysInIt(t *testing.T) {
 		"/project.yaml":                   regionsProject + everyBranch,
 		"/namespace/eu/function/api.yaml": viewFunction("api", "secret:\n    stripe:\n        namespace: /\n        ops: [get]\n"),
 		"/package/api_code.yaml":          viewPackage("api"),
-		"/secret/stripe.yaml":             "id: " + cidFor("secret/stripe") + "\nrotation: 720h\n",
-		"/secret/spare.yaml":              "id: " + cidFor("secret/spare") + "\nrotation: 720h\n",
+		"/secret/stripe.yaml":             "id: " + idFor("secret/stripe") + "\nrotation: 720h\n",
+		"/secret/spare.yaml":              "id: " + idFor("secret/spare") + "\nrotation: 720h\n",
 	}
 	viewNamespace(docs, "eu", "single", "[region-1]")
 	views, findings, err := viewsOf(t, several{"region-1", "region-2"}, docs)
@@ -338,7 +337,7 @@ func TestAGatewayRouteDoesNotReachIntoAnotherNamespacesRegions(t *testing.T) {
 // namespace runs in, and a mesh connects two regions or more.
 func TestAReplicationTravelsThroughItsNamespacesMesh(t *testing.T) {
 	replication := func(of, between string) string {
-		return "id: " + cidFor("replication/copies") + "\nof:\n    database:\n        name: " + of + "\nbetween: " + between + "\n"
+		return "id: " + idFor("replication/copies") + "\nof:\n    database:\n        name: " + of + "\nbetween: " + between + "\n"
 	}
 	for _, tc := range []struct {
 		name, billing, replication string
@@ -362,8 +361,8 @@ func TestAReplicationTravelsThroughItsNamespacesMesh(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			docs := map[string]string{
 				"/project.yaml":                              regionsProject + regionsBlock("active", "[region-1, region-2]") + everyBranch,
-				"/namespace/billing/meta.yaml":               "id: " + cidFor("billing") + "\n",
-				"/namespace/billing/database/ledger.yaml":    "id: " + cidFor("database/ledger") + "\nkv:\n    distributed:\n        size: 64MB\n        consensus: crdt\n",
+				"/namespace/billing/meta.yaml":               "id: " + idFor("billing") + "\n",
+				"/namespace/billing/database/ledger.yaml":    "id: " + idFor("database/ledger") + "\nkv:\n    distributed:\n        size: 64MB\n        consensus: crdt\n",
 				"/namespace/billing/replication/copies.yaml": tc.replication,
 			}
 			if tc.billing != "" {
@@ -381,11 +380,11 @@ func TestAReplicationTravelsThroughItsNamespacesMesh(t *testing.T) {
 func TestAnUnplacedResourceReachingTwoRegionsIsRefused(t *testing.T) {
 	docs := map[string]string{
 		"/project.yaml":                     regionsProject + everyBranch,
-		"/namespace/eu/service/db.yaml":     "id: " + cidFor("service/db") + "\npackage:\n    name: db_code\n    namespace: /\nports:\n    pg:\n        number: 5432\nexecution:\n    memory: 64MB\nscale:\n    min: 1\n    max: 1\n",
-		"/package/db_code.yaml":             "id: " + cidFor("package/db_code") + "\ntype: oci\nsource: services/db\nbuild:\n    dockerfile:\n        target: runtime\n",
+		"/namespace/eu/service/db.yaml":     "id: " + idFor("service/db") + "\npackage:\n    name: db_code\n    namespace: /\nports:\n    pg:\n        number: 5432\nexecution:\n    memory: 64MB\nscale:\n    min: 1\n    max: 1\n",
+		"/package/db_code.yaml":             "id: " + idFor("package/db_code") + "\ntype: oci\nsource: services/db\nbuild:\n    dockerfile:\n        target: runtime\n",
 		"/namespace/us/function/audit.yaml": viewFunction("audit", "implements: proxy-transformer\n"),
 		"/package/audit_code.yaml":          viewPackage("audit"),
-		"/proxy/db.yaml": "id: " + cidFor("proxy/db") + "\nhost:\n    generated:\n        name: db\nservice: postgres\n" +
+		"/proxy/db.yaml": "id: " + idFor("proxy/db") + "\nhost:\n    generated:\n        name: db\nservice: postgres\n" +
 			"transformers:\n    - name: audit\n      namespace: /us\nforward:\n    service:\n        namespace: /eu\n        name: db\n        port: pg\n",
 	}
 	viewNamespace(docs, "eu", "", "[region-1]")
@@ -402,9 +401,9 @@ func TestAnUnplacedResourceReachingTwoRegionsIsRefused(t *testing.T) {
 func TestWhatFollowsSomethingElsewhereIsNotHeldHere(t *testing.T) {
 	docs := map[string]string{
 		"/project.yaml":                 regionsProject + everyBranch,
-		"/namespace/eu/service/db.yaml": "id: " + cidFor("service/db") + "\npackage:\n    name: db_code\n    namespace: /\nports:\n    pg:\n        number: 5432\nexecution:\n    memory: 64MB\nscale:\n    min: 1\n    max: 1\n",
-		"/package/db_code.yaml":         "id: " + cidFor("package/db_code") + "\ntype: oci\nsource: services/db\nbuild:\n    dockerfile:\n        target: runtime\n",
-		"/proxy/db.yaml": "id: " + cidFor("proxy/db") + "\nhost:\n    generated:\n        name: db\nservice: postgres\n" +
+		"/namespace/eu/service/db.yaml": "id: " + idFor("service/db") + "\npackage:\n    name: db_code\n    namespace: /\nports:\n    pg:\n        number: 5432\nexecution:\n    memory: 64MB\nscale:\n    min: 1\n    max: 1\n",
+		"/package/db_code.yaml":         "id: " + idFor("package/db_code") + "\ntype: oci\nsource: services/db\nbuild:\n    dockerfile:\n        target: runtime\n",
+		"/proxy/db.yaml": "id: " + idFor("proxy/db") + "\nhost:\n    generated:\n        name: db\nservice: postgres\n" +
 			"forward:\n    service:\n        namespace: /eu\n        name: db\n        port: pg\n",
 	}
 	viewNamespace(docs, "eu", "", "[region-1]")
@@ -611,7 +610,7 @@ func TestTheSessionAsksForTheSameViews(t *testing.T) {
 	require.Equal(t, "broken", got.Notes[0].Severity)
 }
 
-const cidOfCache = "QmPZ9gcCEpqKTo6aq61g2nXGUhM4iCL3ewB6LDXZCtioEB"
+const cidOfCache = "968fc9c9-4c6b-8092-945d-a87bcf308147"
 
 func TestAPreviewOfTheRegionsTheProjectNames(t *testing.T) {
 	docs := map[string]string{
@@ -629,10 +628,10 @@ func TestAPreviewOfTheRegionsTheProjectNames(t *testing.T) {
 	require.ElementsMatch(t, []string{`project/p: allows region "mars", which this preview does not show`, `namespace/ha: allows region "mars", which this preview does not show`},
 		findingsTitled(findings, schema.Check))
 	for _, region := range []string{"region-1", "region-2", "region-3"} {
-		require.Equal(t, schema.RoleActive, views[region].Roles[cidFor("cache/edge")], region)
+		require.Equal(t, schema.RoleActive, views[region].Roles[idFor("cache/edge")], region)
 	}
-	require.Equal(t, schema.RolePrimary, views["region-2"].Roles[cidFor("cache/ha")])
-	_, held := views["region-1"].Roles[cidFor("cache/ha")]
+	require.Equal(t, schema.RolePrimary, views["region-2"].Roles[idFor("cache/ha")])
+	_, held := views["region-1"].Roles[idFor("cache/ha")]
 	require.False(t, held)
 	require.Len(t, views, 3)
 

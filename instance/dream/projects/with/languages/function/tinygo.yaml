@@ -1,4 +1,4 @@
-id: Qme5Gb2ZU2s7gMukCsTqG1mZGGjERGdpzRWXpVkixWCUY1
+id: 227fd1ca-f859-885b-b894-b85628be1504
 description: answers in Go, through TinyGo and wit-bindgen-go
 package:
     name: tinygo_code

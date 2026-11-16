@@ -1,4 +1,4 @@
-id: QmTcPv9ENKVp1Crw1vyvp2bK3cu77UifZ6htzXueFb99v4
+id: bf18fd0b-a134-8459-8125-e405511468d0
 type: wasm
 source: services/tinygo
 output: function.wasm

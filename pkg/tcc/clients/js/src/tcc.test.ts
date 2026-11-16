@@ -9,7 +9,7 @@ import { compile, open, decompile, kinds, type AsyncFs } from "./index.js";
 const FIXTURE =
   process.env.TCC_FIXTURE ?? resolve(import.meta.dirname, "../../../taubyte/v2/fixtures/basic");
 const FN_NAME = "redact";
-const FN_ID = "QmPZ9XwnqQzhLTPnbTZWpqAqLmv5qJpsKHYS8FfKCYPYuK";
+const FN_ID = "797c21f6-a1f7-8fd2-b816-bf62fd33d1d7";
 
 // v2's vocabulary is singular all the way down — a kind's group key IS its name,
 // and the one container kind is `namespace`. v1 said `functions`/`applications`
@@ -243,7 +243,7 @@ test("session: a git backing is a URL, so no provider is named anywhere", async 
   write(
     files,
     "/component/gitlab_lib.yaml",
-    "id: QmT78zSuBmuS4z925WZfrqQ1qHaJ56DQaTfyMUF7F8ff5o\n" +
+    "id: b7d433ce-1198-8649-9e86-65b495af8899\n" +
       "description: a component that lives nowhere near github\n" +
       "source:\n  git: https://gitlab.acme.internal/acme/lib\n  branch: release\n" +
       "build:\n  script:\n    image: taubyte/go-wasi:v2\n    path: .taubyte/build.sh\n    output: lib.wasm\n",
@@ -382,7 +382,7 @@ test("session: branching fields and their discriminator are addressable", async 
   write(
     files,
     `/${CONTAINER}/${NS}/storage/feed.yaml`,
-    "id: QmZULkCELmmk5XNfCgTnCyFgAVxBRBXyDHGGMVoLFLiXEN\n" +
+    "id: dee3c3fb-75e8-8053-82a0-970e4b5f3427\n" +
       "description: the other branch of the same field\n" +
       "streaming:\n    size: 30GB\n    ttl: 1h\n",
   );

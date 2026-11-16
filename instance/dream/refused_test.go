@@ -23,7 +23,7 @@ func TestAServiceWithNothingToRunIsBroken(t *testing.T) {
 	require.Empty(t, brokenIn(t, "with/service"),
 		"the project that runs has nothing broken, so the refusal above is about the image")
 
-	const id = "QmZc65DUedgswsy18Ljq3GKmbX86Y7RWPJbosfPCdAVLWy"
+	const id = "f00b3864-8b9c-8f8e-8df4-6a104cd36e88"
 	r, err := manifests.NewState(manifests.WithStore(manifests.NewMemStore()))
 	require.NoError(t, err)
 	d, err := buildDeploy.New(
@@ -49,7 +49,7 @@ func TestAWebsiteOfSomethingThatRunsIsRefusedWhereItWasWritten(t *testing.T) {
 		"said once, on the website, not again on the gateway it became")
 	require.Empty(t, brokenIn(t, "with/website"), "the websites that serve have nothing broken")
 
-	const id = "QmXfNESr4a7hHHAHtb2xrV7QVEYkcnv67kUe6ozCfPTyUX"
+	const id = "1114e607-9f6b-84d5-9759-9846fde4bba4"
 	r, err := manifests.NewState(manifests.WithStore(manifests.NewMemStore()))
 	require.NoError(t, err)
 	d, err := buildDeploy.New(
@@ -70,7 +70,7 @@ func TestAWebsiteOfSomethingThatRunsIsRefusedWhereItWasWritten(t *testing.T) {
 }
 
 func TestAProjectWithNoEnvironmentsIsRefused(t *testing.T) {
-	const id = "QmZDqydqrb5sFAbuqHeNPuQQpAHWbBHLUcPkM9gDeuSY6D"
+	const id = "b4e7b14d-e4da-871a-b7d8-4f1a39413614"
 	dir := filepath.Join("projects", "refused/environments/missing")
 
 	c, err := schema.New(schema.WithLocal(dir), schema.WithBranch("main"), schema.WithProject(schema.UnissuedProject))
@@ -99,16 +99,16 @@ func TestAProjectWithNoEnvironmentsIsRefused(t *testing.T) {
 
 func TestAFunctionWithoutATierItRunsOnIsRefused(t *testing.T) {
 	refusedAtCompile(t, []refusal{
-		{"refused/function/noruntime", "QmckTZTPqB6a5thN1vZNAjoXUBdEUXWL3vA1gFxcx3xBk9", "required attribute 'type'"},
-		{"refused/function/unknownruntime", "QmTSpD9SVJriUVp9EHdp1okVF71Ua9FvmeCYXwFABkQiD7", `invalid value "nodejs"; valid values here: wasm, warp, oci, assets`},
+		{"refused/function/noruntime", "40b9cfdb-1f3e-8c98-a7d0-7fc4dbe8a227", "required attribute 'type'"},
+		{"refused/function/unknownruntime", "642cc886-16d1-8c20-84ad-10b465d7e3b6", `invalid value "nodejs"; valid values here: wasm, warp, oci, assets`},
 	})
 }
 
 func TestAStreamDeclaredWronglyIsRefused(t *testing.T) {
 	refusedAtCompile(t, []refusal{
-		{"refused/stream/local", "QmXrKNgp7fzmMJjcfxqMVpjXaMvgFYwayNrRNVJbDvCdW3", "unknown key 'local'"},
-		{"refused/stream/sasl", "QmR9yqy2F319XxtpgNdx6191DcoPEQb2w2iQ3ZNj6EGgrh", `invalid value "gssapi"; valid values here: scram-sha-512, scram-sha-256, plain`},
-		{"refused/stream/nocredentials", "QmZ8SdAvGi93BYwtUz4WewTzGrpzFGUWg5yDwevBDv3ghf", "required attribute 'kafka/credentials/name'"},
+		{"refused/stream/local", "1d1a76f3-d18f-86e3-96cf-feb444370e00", "unknown key 'local'"},
+		{"refused/stream/sasl", "80a83bdb-9863-8023-83a2-63c18ec5d586", `invalid value "gssapi"; valid values here: scram-sha-512, scram-sha-256, plain`},
+		{"refused/stream/nocredentials", "6971bd7f-d4ac-84f7-8f71-039a29c71bb1", "required attribute 'kafka/credentials/name'"},
 	})
 }
 
@@ -116,8 +116,8 @@ func TestAStreamDeclaredWronglyIsRefused(t *testing.T) {
 // floor.
 func TestAServiceWithoutAValidScaleIsRefused(t *testing.T) {
 	refusedAtCompile(t, []refusal{
-		{"refused/service/scaledown", "QmXBJQLJRJmee22D3QT7yFfzKmAgyxEA6f1ZwVjkNRvkQd", "attribute 'scale/max' is 2, below its 'scale/min' of 3"},
-		{"refused/service/unscaled", "QmbVmjeNET9zerzoThJLGtShUQwZkgqtW6xSquEgKD5m9V", "required attribute 'scale"},
+		{"refused/service/scaledown", "f6b88303-35a4-8d7a-a9f6-d209d22030a8", "attribute 'scale/max' is 2, below its 'scale/min' of 3"},
+		{"refused/service/unscaled", "11c09bff-fbb6-87c5-ba4c-be15c652eb3a", "required attribute 'scale"},
 	})
 }
 

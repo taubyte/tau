@@ -1,4 +1,4 @@
-id: QmbTQyexNmgaKn1VVa4F9ViVzvh5Wp9JP5JzgLGBNE7qij
+id: 5e9396f9-f181-8802-9b5f-df2a17238593
 description: where an item lands once max_attempts is spent - declared because a dead_letter naming nothing resolves to nothing, not because this project expects to fill it
 queue:
     consensus: raft

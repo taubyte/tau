@@ -9,13 +9,13 @@ import (
 // somebody else built, so nothing has to build it for a node to resolve it.
 
 const (
-	projectID = "QmTz6X9hTn18fpKxrnbE3BvmkZHy3r1mRyHzfXK3gVZLxR"
-	secretID  = "QmXnnyufdzAWL5CqZ2RnSNgPbvCc1ALT73s6epPrRnZ1Xy"
+	projectID = "09b83a85-a957-8020-b4be-3f4bc085572b"
+	secretID  = "55802f1c-7404-8477-9634-09040ec30f24"
 
 	// codePackageID is the package every function here runs, and imagePackageID the
 	// image every service does.
-	codePackageID  = "QmUAdPDpqX8h9iMcn2ionxAkptmvD5bGqzMrRWHAcpU9fg"
-	imagePackageID = "QmUAdPDpqX8h9iMcn2ionxAkptmvD5bGqzMrRWHAcpU9fh"
+	codePackageID  = "f8a23034-a91f-8812-b697-51c8e2327bad"
+	imagePackageID = "6e012f95-c051-8882-b456-e9d2e405fcd9"
 )
 
 func compiled() []byte {
@@ -28,16 +28,16 @@ func compiled() []byte {
 					"source": {"kind": "image", "image": "ghcr.io/acme/checkout:1"}}
 			},
 			"service": {
-				"QmSgvGwXHLPnCXKTPnbTZWpqAqLmv5qJpsKHYS8FfKCYPY": {
+				"6dfadd7a-8f79-882d-b5d2-099f33c4c7d8": {
 					"name": "checkout",
 					"package": {"name": "` + imagePackageID + `"},
 					"ports": {"http": {"number": 8080}}
 				}
 			},
 			"gateway": {
-				"QmXnnyufdzAWL5CqZ2RnSNgPbvCc1ALT73s6epPrRnZ1Zk": {
+				"2b9fa01e-0ba2-8ba4-810a-df7fc5c1ae45": {
 					"name": "shop",
-					"host": {"kind": "zone", "name": "shop", "zone": {"in": {"name": "QmRgVLmWTBpgTbCPnHRUvKGnHqHf7Yd7t8ZffKeRXPkRLL"}}},
+					"host": {"kind": "zone", "name": "shop", "zone": {"in": {"name": "ef9d2190-bc23-8f1f-b2bd-795167dbb307"}}},
 					"routing": "route",
 					"route": {
 						"path": "/", "match": "prefix", "target": "handler",
@@ -46,7 +46,7 @@ func compiled() []byte {
 				}
 			},
 			"zone": {
-				"QmRgVLmWTBpgTbCPnHRUvKGnHqHf7Yd7t8ZffKeRXPkRLL": {
+				"ef9d2190-bc23-8f1f-b2bd-795167dbb307": {
 					"name": "example_com",
 					"fqdn": "example.com"
 				}
@@ -56,11 +56,11 @@ func compiled() []byte {
 			"projects/` + projectID + `/package/image/links": [
 				"branches/main/projects/` + projectID + `/package/` + imagePackageID + `"],
 			"projects/` + projectID + `/service/checkout/links": [
-				"branches/main/projects/` + projectID + `/service/QmSgvGwXHLPnCXKTPnbTZWpqAqLmv5qJpsKHYS8FfKCYPY"],
+				"branches/main/projects/` + projectID + `/service/6dfadd7a-8f79-882d-b5d2-099f33c4c7d8"],
 			"projects/` + projectID + `/gateway/shop/links": [
-				"branches/main/projects/` + projectID + `/gateway/QmXnnyufdzAWL5CqZ2RnSNgPbvCc1ALT73s6epPrRnZ1Zk"],
+				"branches/main/projects/` + projectID + `/gateway/2b9fa01e-0ba2-8ba4-810a-df7fc5c1ae45"],
 			"projects/` + projectID + `/zone/example_com/links": [
-				"branches/main/projects/` + projectID + `/zone/QmRgVLmWTBpgTbCPnHRUvKGnHqHf7Yd7t8ZffKeRXPkRLL"]
+				"branches/main/projects/` + projectID + `/zone/ef9d2190-bc23-8f1f-b2bd-795167dbb307"]
 		}
 	}`)
 }
@@ -80,7 +80,7 @@ func builtByThePlatform() []byte {
 				"` + codePackageID + `": {"name": "code", "type": "wasm"}
 			},
 			"function": {
-				"QmSgvGwXHLPnCXKTPnbTZWpqAqLmv5qJpsKHYS8FfKCYPY": {
+				"6dfadd7a-8f79-882d-b5d2-099f33c4c7d8": {
 					"name": "built",
 					"execution": {"call": "handle", "memory": 33554432},
 					"package": {"name": "` + codePackageID + `"}
@@ -91,7 +91,7 @@ func builtByThePlatform() []byte {
 			"projects/` + projectID + `/package/code/links": [
 				"branches/main/projects/` + projectID + `/package/` + codePackageID + `"],
 			"projects/` + projectID + `/function/built/links": [
-				"branches/main/projects/` + projectID + `/function/QmSgvGwXHLPnCXKTPnbTZWpqAqLmv5qJpsKHYS8FfKCYPY"]
+				"branches/main/projects/` + projectID + `/function/6dfadd7a-8f79-882d-b5d2-099f33c4c7d8"]
 		}
 	}`)
 }

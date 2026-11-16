@@ -50,8 +50,8 @@ func auditWith(t *testing.T, r schema.Regions, docs map[string]string) []schema.
 const (
 	regionsProject = "name: p\n"
 	everyBranch    = "environments:\n    prod:\n        branches: [\"*\"]\n"
-	regionsShop    = "id: QmQPeNsJPyVWPFDVHb77w8G42Fvo15z4bmmjRoBHfW1YZv\n"
-	regionsShopEU  = "id: QmTXGKe63GYuKA54yerPQmGyEtFjhUF5p1g2hahTpm6pkA\n"
+	regionsShop    = "id: f93351e4-d0e4-8f0e-bf20-0489f075a7dc\n"
+	regionsShopEU  = "id: f9613ba3-c19c-856b-adf6-74f5a8f900d1\n"
 )
 
 // regionsBlock is a scope's `regions`, either field omitted when empty.
@@ -67,7 +67,7 @@ func regionsBlock(topology, in string) string {
 }
 
 func regionsCache(block string) string {
-	return "id: QmPZ9gcCEpqKTo6aq61g2nXGUhM4iCL3ewB6LDXZCtioEB\nsize: 1MB\nconsensus: crdt\n" + block
+	return "id: 968fc9c9-4c6b-8092-945d-a87bcf308147\nsize: 1MB\nconsensus: crdt\n" + block
 }
 
 func findingsTitled(found []schema.Finding, sev schema.Severity) []string {
@@ -139,8 +139,8 @@ func TestThePlacementTheRegionsIsAsked(t *testing.T) {
 			"    preview:\n        branches: [\"*\"]\n",
 		"/namespace/shop/meta.yaml":     regionsShop + regionsBlock("failover", "[region-1, region-2]"),
 		"/namespace/shop/cache/c.yaml":  regionsCache(""),
-		"/cache/root.yaml":              "id: QmVs4sQjPFqJZ7Ug5MPpFxPTNiZ1CT8xY4XPKUbnDNbNAY\nsize: 1MB\nconsensus: crdt\n",
-		"/namespace/shop/secret/s.yaml": "id: QmWATWQ7fVPP2EFGu71UkfnqhYXDYH566qy47CnJDgvs8u\nsource: value\nrotation: 720h\n",
+		"/cache/root.yaml":              "id: 37c18838-b32f-802e-bdc4-d5fdf1c17ed0\nsize: 1MB\nconsensus: crdt\n",
+		"/namespace/shop/secret/s.yaml": "id: e2cb7a14-4143-80ff-acb0-6ea9be026835\nsource: value\nrotation: 720h\n",
 	}
 
 	var asked []schema.Placement

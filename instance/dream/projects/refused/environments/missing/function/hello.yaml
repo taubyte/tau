@@ -1,4 +1,4 @@
-id: QmXnnyufdzAWL5CqZ2RnSNgPbvCc1ALT73s6epPrRnZ1Ha
+id: eece98ce-5a68-83d7-a288-f3c022b2d401
 description: answers the route, and says which method arrived in the status so a 200 cannot be a constant
 package:
     name: hello_code

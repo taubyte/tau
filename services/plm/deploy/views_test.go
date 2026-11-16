@@ -17,9 +17,9 @@ import (
 
 const (
 	viewProject = "name: shop\nenvironments:\n    prod:\n        branches: [\"*\"]\n"
-	cacheA      = "QmPZ9gcCEpqKTo6aq61g2nXGUhM4iCL3ewB6LDXZCtioEB"
-	cacheB      = "QmVs4sQjPFqJZ7Ug5MPpFxPTNiZ1CT8xY4XPKUbnDNbNAY"
-	fnID        = "QmYwAPJzv5CZsnA625s3Xf2nemtYgPpHdWEz79ojWnPbdG"
+	cacheA      = "968fc9c9-4c6b-8092-945d-a87bcf308147"
+	cacheB      = "37c18838-b32f-802e-bdc4-d5fdf1c17ed0"
+	fnID        = "8d549006-918a-8c67-b9d7-597d6b1375f6"
 )
 
 func cacheDoc(id, block string) string {
@@ -57,8 +57,8 @@ func TestADeployPublishesOneViewPerRegion(t *testing.T) {
 	r := registry(t)
 	co := &checkout{dir: configDir(t, map[string]string{
 		"project.yaml":              viewProject,
-		"namespace/eu/meta.yaml":    "id: QmTXGKe63GYuKA54yerPQmGyEtFjhUF5p1g2hahTpm6pkA\nregions:\n    in: [region-1]\n",
-		"namespace/us/meta.yaml":    "id: QmWXdfF6xBdc4pVfpHf6Gf3aaPZh7tb3fbRG9vNukpZXxc\nregions:\n    in: [region-2]\n",
+		"namespace/eu/meta.yaml":    "id: f9613ba3-c19c-856b-adf6-74f5a8f900d1\nregions:\n    in: [region-1]\n",
+		"namespace/us/meta.yaml":    "id: e9c478a4-b594-8271-aab8-62fb8a057379\nregions:\n    in: [region-2]\n",
 		"namespace/eu/cache/a.yaml": cacheDoc(cacheA, ""),
 		"namespace/us/cache/b.yaml": cacheDoc(cacheB, ""),
 	})}
@@ -101,10 +101,10 @@ func TestADeployReachingAcrossRegionsIsRefused(t *testing.T) {
 	r := registry(t)
 	co := &checkout{dir: configDir(t, map[string]string{
 		"project.yaml":              viewProject,
-		"namespace/eu/meta.yaml":    "id: QmTXGKe63GYuKA54yerPQmGyEtFjhUF5p1g2hahTpm6pkA\nregions:\n    in: [region-1]\n",
-		"namespace/us/meta.yaml":    "id: QmWXdfF6xBdc4pVfpHf6Gf3aaPZh7tb3fbRG9vNukpZXxc\nregions:\n    in: [region-2]\n",
+		"namespace/eu/meta.yaml":    "id: f9613ba3-c19c-856b-adf6-74f5a8f900d1\nregions:\n    in: [region-1]\n",
+		"namespace/us/meta.yaml":    "id: e9c478a4-b594-8271-aab8-62fb8a057379\nregions:\n    in: [region-2]\n",
 		"namespace/eu/cache/a.yaml": cacheDoc(cacheA, ""),
-		"package/f_code.yaml":       "id: QmP66dBkc5zUMF7W7HuU3HgTmPa1w92gGNG4zY854f4Wkt\ntype: wasm\n",
+		"package/f_code.yaml":       "id: 66bb8f83-5fe1-8141-a29d-eaccab18ae0b\ntype: wasm\n",
 		"namespace/us/function/f.yaml": "id: " + fnID + "\npackage:\n    name: f_code\n" +
 			"execution:\n    call: handle\n    timeout: 15s\n    memory: 32MiB\ncache:\n    a:\n        namespace: /eu\n        ops: [get]\n",
 	})}

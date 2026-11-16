@@ -24,11 +24,11 @@ import (
 // is refused.
 
 const (
-	projectID = "QmTz6X9hTn18fpKxrnbE3BvmkZHy3r1mRyHzfXK3gVZLxR"
-	kvID      = "QmVLDAzEjEbfBPuoyLPWnPMhKp8ceDXwGdmMKY5W3nZWfG"
-	sqlID     = "QmSgvGwSJmtqBCJ8Zw3rNKtCCTqTFcqSUQqLYyPBnW6cVs"
-	raftID    = "QmZ4gCbmYaFZ4dWJmvNBQKvNAWMYtHqQTHRDprHmxPh6Zk"
-	vectorID  = "QmPq9zYJvZ8kLpQ2mWfFPd6Fy1kVYhZLb8vtNJcXAGL3Rd"
+	projectID = "09b83a85-a957-8020-b4be-3f4bc085572b"
+	kvID      = "8746407d-ca47-8679-b1b1-2b8ac435f075"
+	sqlID     = "b16cf21e-9ede-8f18-83fd-0e7d33b752ce"
+	raftID    = "60354a1e-0093-8d8d-89af-7fff31ea3a67"
+	vectorID  = "50efdf6c-3169-846b-9843-e6baa5206070"
 )
 
 // compiled is a project with four databases: one this service serves, one of a

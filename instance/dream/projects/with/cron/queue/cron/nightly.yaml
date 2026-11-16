@@ -1,4 +1,4 @@
-id: QmRBWMUGXcrEZ2XeGUGq177HY9wr7TTEWWkkkR283UuHcX
+id: 0c8e685a-8e95-816a-8908-027d25e29b04
 description: a schedule that states its whole firing block - with/cron/skip leans on the defaults for all three of these, so between them the two projects write every arm a cron has
 schedule: "0 3 * * *"
 # NOT UTC, WHICH IS THE POINT. An omitted zone means UTC, so writing it proves

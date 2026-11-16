@@ -1,4 +1,4 @@
-id: QmXnnyufdzAWL5CqZ2RnSNgPbvCc1ALT73s6epPrRnZ1Zi
+id: 71794903-6a10-8d6e-ac0c-5ea5c62750fc
 description: served by a workload in this project - local and remote are the same kind, because a caller only sees an endpoint and a format
 identifier: nomic-embed-text
 format: openai

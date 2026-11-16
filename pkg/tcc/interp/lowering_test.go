@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/google/uuid"
 	"github.com/spf13/afero"
 	"github.com/taubyte/tau/pkg/tcc/engine"
 	"github.com/taubyte/tau/pkg/tcc/interp"
@@ -17,10 +18,10 @@ func pipelineSchema() (engine.Schema, *engine.Node) {
 	root := engine.Root(
 		[]*engine.Attribute{engine.String("id")},
 		engine.DefineGroup("job", engine.DefineIter([]*engine.Attribute{
-			engine.String("id", engine.Required(), engine.Generated(engine.GenCID)),
+			engine.String("id", engine.Required(), engine.Generated(engine.GenUUID)),
 		}, engine.Resource("job", "Job", "Job", "job"))),
 		engine.DefineGroup("log", engine.DefineIter([]*engine.Attribute{
-			engine.String("id", engine.Required(), engine.Generated(engine.GenCID)),
+			engine.String("id", engine.Required(), engine.Generated(engine.GenUUID)),
 		}, engine.Resource("log", "Log", "Log", "log"))),
 		engine.DefineGroup("pipeline", engine.DefineIter([]*engine.Attribute{
 			engine.String("id", engine.Required()),
@@ -170,7 +171,7 @@ func TestCheckLoweringsRefusesAnUnbuildableResource(t *testing.T) {
 	root := engine.Root(
 		[]*engine.Attribute{engine.String("id")},
 		engine.DefineGroup("worker", engine.DefineIter([]*engine.Attribute{
-			engine.String("id", engine.Required(), engine.Generated(engine.GenCID)),
+			engine.String("id", engine.Required(), engine.Generated(engine.GenUUID)),
 			engine.String("call", engine.Required()),
 			engine.String("mem", engine.Required(), engine.Default("32MB")),
 		}, engine.Resource("worker", "Worker", "Worker", "worker"))),
@@ -187,7 +188,7 @@ func TestCheckLoweringsRefusesAnUnbuildableResource(t *testing.T) {
 	ok := engine.Root(
 		[]*engine.Attribute{engine.String("id")},
 		engine.DefineGroup("worker", engine.DefineIter([]*engine.Attribute{
-			engine.String("id", engine.Required(), engine.Generated(engine.GenCID)),
+			engine.String("id", engine.Required(), engine.Generated(engine.GenUUID)),
 			engine.String("call", engine.Required()),
 			engine.String("mem", engine.Required(), engine.Default("32MB")),
 		}, engine.Resource("worker", "Worker", "Worker", "worker"))),
@@ -212,7 +213,7 @@ func TestLoweringSaysWhereTheValueGoes(t *testing.T) {
 	root := engine.Root(
 		[]*engine.Attribute{engine.String("id")},
 		engine.DefineGroup("job", engine.DefineIter([]*engine.Attribute{
-			engine.String("id", engine.Required(), engine.Generated(engine.GenCID)),
+			engine.String("id", engine.Required(), engine.Generated(engine.GenUUID)),
 			engine.String("runs"),
 		}, engine.Resource("job", "Job", "Job", "job"))),
 		engine.DefineGroup("pipeline", engine.DefineIter([]*engine.Attribute{
@@ -253,7 +254,7 @@ func TestDerivedIDIsDeterministic(t *testing.T) {
 	first, second := lowerDoc(t, doc), lowerDoc(t, doc)
 	assert.Equal(t, first[0].ID, second[0].ID)
 	assert.Assert(t, first[0].ID != "", "a derived resource with no id cannot be stored")
-	assert.Assert(t, strings.HasPrefix(first[0].ID, "Qm"), "same shape as a minted id: %s", first[0].ID)
+	assert.Assert(t, uuid.Validate(first[0].ID) == nil, "same shape as a minted id: %s", first[0].ID)
 
 	// it hangs off the SOURCE's id, so renaming the source does not re-key what it
 	// produced — the name it PRODUCES changes, the identity does not
@@ -273,7 +274,7 @@ func TestCheckLoweringsRefusesAnInputThatDoesNotExist(t *testing.T) {
 	root := engine.Root(
 		[]*engine.Attribute{engine.String("id")},
 		engine.DefineGroup("job", engine.DefineIter([]*engine.Attribute{
-			engine.String("id", engine.Required(), engine.Generated(engine.GenCID)),
+			engine.String("id", engine.Required(), engine.Generated(engine.GenUUID)),
 		}, engine.Resource("job", "Job", "Job", "job"))),
 		engine.DefineGroup("pipeline", engine.DefineIter([]*engine.Attribute{
 			engine.String("id"), engine.String("name"),
@@ -299,7 +300,7 @@ func TestCheckLoweringsRefusesAnInputThatDoesNotExist(t *testing.T) {
 	ok := engine.Root(
 		[]*engine.Attribute{engine.String("id")},
 		engine.DefineGroup("job", engine.DefineIter([]*engine.Attribute{
-			engine.String("id", engine.Required(), engine.Generated(engine.GenCID)),
+			engine.String("id", engine.Required(), engine.Generated(engine.GenUUID)),
 		}, engine.Resource("job", "Job", "Job", "job"))),
 		engine.DefineGroup("pipeline", engine.DefineIter([]*engine.Attribute{
 			engine.String("id"), engine.String("name"),
@@ -338,18 +339,18 @@ func TestLowerableTakesBeforeAndAfterShapes(t *testing.T) {
 
 func TestLowerableProducesAScope(t *testing.T) {
 	after := engine.DefineIterGroup([]*engine.Attribute{
-		engine.String("id", engine.Required(), engine.Generated(engine.GenCID)),
+		engine.String("id", engine.Required(), engine.Generated(engine.GenUUID)),
 		engine.String("name"), engine.String("runner"),
 	},
 		engine.DefineGroup("job", engine.DefineIter([]*engine.Attribute{
-			engine.String("id", engine.Required(), engine.Generated(engine.GenCID)),
+			engine.String("id", engine.Required(), engine.Generated(engine.GenUUID)),
 		}, engine.Resource("job", "Job", "Job", "job")))).
 		With(engine.Leaf("scope"))
 
 	root := engine.Root(
 		[]*engine.Attribute{engine.String("id")},
 		engine.DefineGroup("job", engine.DefineIter([]*engine.Attribute{
-			engine.String("id", engine.Required(), engine.Generated(engine.GenCID)),
+			engine.String("id", engine.Required(), engine.Generated(engine.GenUUID)),
 			engine.String("feeds"),
 		}, engine.Resource("job", "Job", "Job", "job"))),
 		engine.DefineGroup("pipeline", interp.Lowerable(engine.DefineIter([]*engine.Attribute{
@@ -413,7 +414,7 @@ func TestLoweringNeverWritesTheDiagnosticForm(t *testing.T) {
 	root := engine.Root(
 		[]*engine.Attribute{engine.String("id")},
 		engine.DefineGroup("job", engine.DefineIter([]*engine.Attribute{
-			engine.String("id", engine.Required(), engine.Generated(engine.GenCID)),
+			engine.String("id", engine.Required(), engine.Generated(engine.GenUUID)),
 			engine.String("note"), engine.String("note2"), engine.Float("factor"),
 		}, engine.Resource("job", "Job", "Job", "job"))),
 		engine.DefineGroup("pipeline", engine.DefineIter([]*engine.Attribute{
@@ -483,7 +484,7 @@ func TestALoweringWhoseNameCannotBeFilledIsRefused(t *testing.T) {
 	root := engine.Root(
 		[]*engine.Attribute{engine.String("id")},
 		engine.DefineGroup("job", engine.DefineIter([]*engine.Attribute{
-			engine.String("id", engine.Required(), engine.Generated(engine.GenCID)),
+			engine.String("id", engine.Required(), engine.Generated(engine.GenUUID)),
 		}, engine.Resource("job", "Job", "Job", "job"))),
 		engine.DefineGroup("pipeline", engine.DefineIter([]*engine.Attribute{
 			engine.String("id", engine.Required()),

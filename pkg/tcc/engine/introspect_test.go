@@ -10,7 +10,7 @@ import (
 func introspectRoot() []*Node {
 	return []*Node{
 		DefineGroup("things", DefineIter([]*Attribute{
-			String("id", Required(), Generated(GenCID)),
+			String("id", Required(), Generated(GenUUID)),
 			String("label", Derived(DeriveDNSLabel, "id")),
 			String("name", Required()),
 			String("kind", Path("engine", Either("local", "remote")), Captures()),
@@ -162,13 +162,13 @@ func TestLayoutIsReadOffTheSchema(t *testing.T) {
 
 func TestGeneratedAndDerivedFields(t *testing.T) {
 	root := introspectRoot()
-	assert.Equal(t, GeneratedBy(root, "things", []string{"id"}), GenCID)
+	assert.Equal(t, GeneratedBy(root, "things", []string{"id"}), GenUUID)
 	assert.Equal(t, GeneratedBy(root, "things", []string{"name"}), "")
 	assert.Equal(t, GeneratedBy(root, "things", []string{"nope"}), "")
 
-	a, b := mustGenerate(t, GenCID, "seed"), mustGenerate(t, GenCID, "seed")
+	a, b := mustGenerate(t, GenUUID, "seed"), mustGenerate(t, GenUUID, "seed")
 	assert.Assert(t, a != b, "a generator mixes in its own entropy")
-	assert.NilError(t, IsCIDValue(a))
+	assert.NilError(t, IsUUIDValue(a))
 
 	_, err := Generate("")
 	assert.ErrorContains(t, err, "not a generated field")
@@ -180,7 +180,7 @@ func TestGeneratedAndDerivedFields(t *testing.T) {
 	y, err := Derive(DeriveResourceID, "src", "kind", "part")
 	assert.NilError(t, err)
 	assert.Equal(t, x, y)
-	assert.NilError(t, IsCIDValue(x))
+	assert.NilError(t, IsUUIDValue(x))
 	z, err := Derive(DeriveResourceID, "src", "kindpart")
 	assert.NilError(t, err)
 	assert.Assert(t, z != x, "the inputs are joined so two splits of one string differ")
@@ -200,8 +200,8 @@ func mustGenerate(t *testing.T, kind string, seed ...any) string {
 	return v
 }
 
-func IsCIDValue(v string) error {
-	a := String("id", IsCID())
+func IsUUIDValue(v string) error {
+	a := String("id", IsUUID())
 	return a.Validator(v)
 }
 

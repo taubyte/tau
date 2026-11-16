@@ -1,12 +1,13 @@
 package placement
 
 import (
+	"crypto/sha256"
 	"encoding/json"
 	"path/filepath"
 	"testing"
 	"time"
 
-	"github.com/multiformats/go-multihash"
+	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
 
 	"github.com/taubyte/tau/core/service"
@@ -20,12 +21,10 @@ import (
 	"github.com/taubyte/tau/services/manifests"
 )
 
-// idOf is a resource's id as tcc derives it: the CIDv0 of its bare name.
+// idOf is a resource id for a bare name: the same name, the same UUID.
 func idOf(t *testing.T, name string) string {
 	t.Helper()
-	h, err := multihash.Sum([]byte(name), multihash.SHA2_256, -1)
-	require.NoError(t, err)
-	return h.B58String()
+	return uuid.NewHash(sha256.New(), uuid.NameSpaceOID, []byte(name), 8).String()
 }
 
 // project is a compiled project of one log, as manifests publishes it.

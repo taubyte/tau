@@ -1,4 +1,4 @@
-id: QmbWqxBEKC3P8tqsKc98xmWNzrzDtRLMiMPL8wBuTGsMnR
+id: d4e2740c-a91a-827f-a8f5-0e4e7b22b42b
 description: in shop; its own sessions cache, the project-wide orders by absolute path, and local's relay by a RELATIVE one
 package:
     name: notify_code

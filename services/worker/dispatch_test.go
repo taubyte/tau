@@ -24,7 +24,7 @@ import (
 // Drives the claim loop synchronously; every branch here decides whether work is
 // lost.
 
-const queueID = "QmXnnyufdzAWL5CqZ2RnSNgPbvCc1ALT73s6epPrRnZ1Zq"
+const queueID = "ae734b1b-943f-80a5-bd60-36bca329463d"
 
 // consumer is the fixture's knobs: everything a queue's delivery block can say
 // that changes what the dispatcher does.
@@ -81,7 +81,7 @@ func withConsumer(c consumer) []byte {
 			"name":    "shop",
 			"package": map[string]any{codePackageID: map[string]any{"name": "code", "type": "wasm"}},
 			"function": map[string]any{
-				"QmSgvGwXHLPnCXKTPnbTZWpqAqLmv5qJpsKHYS8FfKCYPY": workload,
+				"6dfadd7a-8f79-882d-b5d2-099f33c4c7d8": workload,
 			},
 			"sync": map[string]any{queueID: target},
 		},
@@ -89,7 +89,7 @@ func withConsumer(c consumer) []byte {
 			"projects/" + projectID + "/package/code/links": []any{
 				"branches/main/projects/" + projectID + "/package/" + codePackageID},
 			"projects/" + projectID + "/function/checkout/links": []any{
-				"branches/main/projects/" + projectID + "/function/QmSgvGwXHLPnCXKTPnbTZWpqAqLmv5qJpsKHYS8FfKCYPY"},
+				"branches/main/projects/" + projectID + "/function/6dfadd7a-8f79-882d-b5d2-099f33c4c7d8"},
 			"projects/" + projectID + "/sync/jobs/links": []any{
 				"branches/main/projects/" + projectID + "/sync/" + queueID},
 		},

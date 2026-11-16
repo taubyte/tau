@@ -1,4 +1,4 @@
-id: Qmd5pV4UmRCGcukC1XQX38UrBWT7iRL6ojkzX2s3yGjrw7
+id: e6601742-47e9-840e-a927-ba6d7d0dc353
 type: wasm
 source: services/warren
 output: target/wasm32-wasip1/release/warren.wasm

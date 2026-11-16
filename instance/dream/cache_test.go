@@ -29,8 +29,8 @@ func cacherWASM(t *testing.T) []byte {
 // corpus rule; nothing compares them, since a compiled object's id is an index
 // prefix and never an isolation boundary (see deployed).
 const (
-	cacheProjectID = "QmTz6X9hTn18fpKxrnbE3BvmkZHy3r1mRyHzfXK3gVZLxR"
-	cacheFuncID    = "QmSgvGwXHLPnCXKTPnbTZWpqAqLmv5qJpsKHYS8FfKCYPY"
+	cacheProjectID = "09b83a85-a957-8020-b4be-3f4bc085572b"
+	cacheFuncID    = "6dfadd7a-8f79-882d-b5d2-099f33c4c7d8"
 )
 
 func TestARealComponentReachesARealCache(t *testing.T) {

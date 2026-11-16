@@ -7,7 +7,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/ipfs/go-cid"
+	"github.com/google/uuid"
 )
 
 // NextValidation represents a validation that needs to be performed externally.
@@ -16,7 +16,7 @@ import (
 type NextValidation struct {
 	Key       string         `json:"key"`       // identifier for the validation (e.g., "domain", "fqdn")
 	Value     any            `json:"value"`     // value to validate
-	Validator string         `json:"validator"` // validator name (e.g., "dns", "cid")
+	Validator string         `json:"validator"` // validator name (e.g., "dns")
 	Context   map[string]any `json:"context"`   // extra context for validation
 }
 
@@ -45,18 +45,21 @@ func IsVariableName() Option {
 	}
 }
 
-func IsCID() Option {
+// IsUUID is a UUID in its one spelling, lower case with hyphens: an id is a key,
+// and two spellings of one would be two ids.
+func IsUUID() Option {
 	return func(a *Attribute) {
 		Validator(func(s string) error {
-			_, err := cid.Parse(s)
+			id, err := uuid.Parse(s)
 			if err != nil {
-				return fmt.Errorf("failed parsing `%s` with %w", s, err)
+				return fmt.Errorf("`%s` is not a uuid: %w", s, err)
+			}
+			if id.String() != s {
+				return fmt.Errorf("`%s` is a uuid spelled another way; write it %s", s, id)
 			}
 			return nil
 		})(a)
-		// CID parsing is genuinely code, not data — but name the check so a
-		// generator can emit it as a (custom) JSON Schema `format`. No runtime effect.
-		Annotate("format", "cid")(a)
+		Annotate("format", "uuid")(a)
 	}
 }
 

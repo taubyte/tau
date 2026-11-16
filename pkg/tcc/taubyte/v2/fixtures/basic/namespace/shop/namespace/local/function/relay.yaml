@@ -1,4 +1,4 @@
-id: QmXjjmDUAsdBnCLnMmnbi9WdPYYbCbAdYSpuvfvBBnvLPP
+id: da90e5b4-c643-81f5-a561-32df6dd1c0d5
 description: in shop/local; its own cache with no path, billing's books by absolute path, and the project-wide work queue it is dispatched from - a wasm consumer needs no deliver block, the call is the delivery
 package:
     name: relay_code

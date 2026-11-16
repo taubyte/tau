@@ -1,4 +1,4 @@
-id: QmTiPb9Bj9fSzhuPk3BNrwi9MDWu1xtMUY156CNtXfaNpU
+id: cdc886ef-0e64-80cf-a31e-2cebdeb7f6fc
 description: on a nats the test starts - only host is rewritten to point at it
 nats:
     host: 127.0.0.1:4222

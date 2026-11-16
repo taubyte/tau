@@ -204,7 +204,7 @@ func TestARegionConstraintIsRefused(t *testing.T) {
 }
 
 func TestADeployReachingAStandbyPublishesNothing(t *testing.T) {
-	const id = "Qmf6Xf1BXXxm3chNWtkJvXWETQPfXKrsjSbQwvQ2kXQKHs"
+	const id = "cc72ff5c-3c37-8f56-9225-3cf486bab3df"
 	r, err := manifests.NewState(manifests.WithStore(manifests.NewMemStore()))
 	require.NoError(t, err)
 	d, err := buildDeploy.New(

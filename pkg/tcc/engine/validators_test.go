@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"strings"
 	"testing"
 )
 
@@ -33,28 +34,34 @@ func TestIsVariableName(t *testing.T) {
 	}
 }
 
-func TestIsCID(t *testing.T) {
+func TestIsUUID(t *testing.T) {
 	attr := &Attribute{}
-	option := IsCID()
-	option(attr)
+	IsUUID()(attr)
 
 	type testCase struct {
 		val     string
 		isValid bool
 	}
 	tests := []testCase{
-		{"QmYwAPJzv5CZsnA625s3Xf2nemtYgPpHdWEz79ojWnPbdG", true},
-		{"invalidCID", false},
+		{"0190f3a4-7c1e-7d2a-9b3c-4d5e6f708192", true},
+		{"0190F3A4-7C1E-7D2A-9B3C-4D5E6F708192", false},
+		{"0190f3a47c1e7d2a9b3c4d5e6f708192", false},
+		{"QmYwAPJzv5CZsnA625s3Xf2nemtYgPpHdWEz79ojWnPbdG", false},
+		{"invalid", false},
 	}
 
 	for _, test := range tests {
 		err := attr.Validator(test.val)
 		if test.isValid && err != nil {
-			t.Errorf("Expected CID '%s' to be valid, but got error: %v", test.val, err)
+			t.Errorf("Expected UUID '%s' to be valid, but got error: %v", test.val, err)
 		}
 		if !test.isValid && err == nil {
-			t.Errorf("Expected CID '%s' to be invalid, but got no error", test.val)
+			t.Errorf("Expected UUID '%s' to be invalid, but got no error", test.val)
 		}
+	}
+	err := attr.Validator("0190F3A4-7C1E-7D2A-9B3C-4D5E6F708192")
+	if err == nil || !strings.Contains(err.Error(), "write it 0190f3a4-7c1e-7d2a-9b3c-4d5e6f708192") {
+		t.Errorf("a uuid spelled another way names its one spelling, got %v", err)
 	}
 }
 

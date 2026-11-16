@@ -66,7 +66,7 @@ func TestTheTierComesFromTheVocabulary(t *testing.T) {
 	require.Equal(t, "wasm", spec.Runtime)
 	// The seam was asked as a `package` about the package; artifact_test.go asserts the
 	// arguments.
-	require.Equal(t, "registry/shop/prod/package@sha256:QmS4ustL54uo8FzR9455qaxZwuMiUhyvMcX9Ba8nUH4uVv",
+	require.Equal(t, "registry/shop/prod/package@sha256:e4d2bec8-5f61-814e-bc3c-f51ca5e1ad49",
 		spec.Artifact)
 	require.Equal(t, int64(32_000_000), spec.Memory)
 	require.Equal(t, 20*time.Second, spec.Timeout, "a duration compiles to nanoseconds and comes back a duration")
@@ -314,8 +314,8 @@ func TestTheClientIsTheSameWorker(t *testing.T) {
 func TestAFunctionOnATierThisNodeLacksIsRefusedByName(t *testing.T) {
 	h := build(t, Config{}, resolvers()...)
 	h.Manifests.State = publishedDocs(t, map[string]string{
-		"/package/module.yaml": "id: QmQhhiXXgeW3Z5Q5JjH9VF5cQkn4ZCPU4nAKUgc2z2GwMe\ntype: warp\n",
-		"/function/greet.yaml": "id: QmQhhiXXgeW3Z5Q5JjH9VF5cQkn4ZCPU4nAKUgc2z2GwMd\npackage:\n    name: module\nexecution:\n    timeout: 5s\n    memory: 16MB\n",
+		"/package/module.yaml": "id: 10b9d632-8f55-828d-a0fe-6d903729369e\ntype: warp\n",
+		"/function/greet.yaml": "id: a3e54c72-6d75-8a73-916f-a40b75d75420\npackage:\n    name: module\nexecution:\n    timeout: 5s\n    memory: 16MB\n",
 	})
 	greet := specs.Address{Project: "shop", Environment: "prod", Kind: "function", Name: "greet"}
 

@@ -159,7 +159,7 @@ func TestACodeBuildReadsTheRegistersTable(t *testing.T) {
 	require.NoError(t, err)
 	require.Empty(t, envs)
 	_, err = reg.Publish(t.Context(), manifests.Publication{Project: "shop", Environment: "prod", Revision: 1,
-		Compiled: []byte(`{"object":{"id":"QmXnnyufdzAWL5CqZ2RnSNgPbvCc1ALT73s6epPrRnZ1Zd","name":"shop"}}`)})
+		Compiled: []byte(`{"object":{"id":"f7b64be8-ca2e-8dbd-8dcd-63a2e62fc1c6","name":"shop"}}`)})
 	require.NoError(t, err)
 	pointer, err := r.Resolve(t.Context(), "shop", "prod")
 	require.NoError(t, err)

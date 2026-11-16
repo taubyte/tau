@@ -59,7 +59,7 @@ func TestWhatIsNotBuiltFromSource(t *testing.T) {
 	r, _, err := p.Resource(nil, "function", "checkout")
 	require.NoError(t, err)
 	require.False(t, r.Source().Declared)
-	require.Equal(t, "QmS4ustL54uo8FzR9455qaxZwuMiUhyvMcX9Ba8nUH4uVv", specs.ReadWorkloadBlock(r).PackageName)
+	require.Equal(t, "e4d2bec8-5f61-814e-bc3c-f51ca5e1ad49", specs.ReadWorkloadBlock(r).PackageName)
 
 	// A package of an image somebody else made.
 	r, _, err = p.Resource(nil, "package", "api_image")

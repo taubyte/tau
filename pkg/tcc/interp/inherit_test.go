@@ -19,7 +19,7 @@ func whereAttributes() []*engine.Attribute {
 
 func inheritSchema() (engine.Schema, *engine.Node) {
 	id := func(attrs ...*engine.Attribute) []*engine.Attribute {
-		return append([]*engine.Attribute{engine.String("id", engine.Required(), engine.Generated(engine.GenCID))}, attrs...)
+		return append([]*engine.Attribute{engine.String("id", engine.Required(), engine.Generated(engine.GenUUID))}, attrs...)
 	}
 	root := engine.Root(
 		[]*engine.Attribute{engine.String("id")},

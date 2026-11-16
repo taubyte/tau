@@ -1,4 +1,4 @@
-id: QmYwAPJzv5CZsnA625s3Xf2nemtYgPpHdWEz79ojWnPbdN
+id: e26fcd3c-f6ad-8a35-9881-f5bc5833207e
 description: the wasm tier - a component this platform builds, so it has an entrypoint to call
 package:
     name: reindex_code

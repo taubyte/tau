@@ -219,7 +219,7 @@ func withZone(apex string, records []any) []byte {
 	return raw
 }
 
-const zoneResourceID = "QmU1Vy6xqpYjRFFZqucyZULup6svHhsajomz71zWnSz9gk"
+const zoneResourceID = "0ce8bbbb-9922-822e-be03-9459185588f3"
 
 func TestAResolverGetsTheRecordsAProjectDeclares(t *testing.T) {
 	mn := peertest.Net(t)

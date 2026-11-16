@@ -1,4 +1,4 @@
-id: QmQEJ4XnSZVpC7UsqoUQ3CPHwkiedS2grTU8AYJUdFWzkp
+id: 570b89ab-651b-8061-8a94-f0ee4b498641
 description: an external postgres - the test starts the server and points host at it
 sql:
     postgres:

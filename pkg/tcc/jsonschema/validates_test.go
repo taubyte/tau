@@ -26,7 +26,7 @@ func resolved(t *testing.T) *gjs.Resolved {
 // one resource of one kind, as the published document shapes it
 func doc(kind, name string, body map[string]any) map[string]any {
 	return map[string]any{
-		"id": "QmTz6X9hTn18fpKxrnbE3BvmkZHy3r1mRyHzfXK3gVZLxR", // the project's own
+		"id": "09b83a85-a957-8020-b4be-3f4bc085572b", // the project's own
 		kind: map[string]any{name: body},
 	}
 }
@@ -35,7 +35,7 @@ func TestSchemaRefusesWhatTheCompilerRefuses(t *testing.T) {
 	r := resolved(t)
 	fn := func(source any) map[string]any {
 		body := map[string]any{
-			"id":          "QmNf1SA5DVFbNTVYYPvKqTLLYzGqPZAmtLqYmYnFCEcvLh",
+			"id":          "2dc0e53b-a21a-8576-87ed-bbb7900e9bcb",
 			"description": "x",
 			"type":        "wasm",
 		}
@@ -74,7 +74,7 @@ func TestSchemaRefusesWhatTheCompilerRefuses(t *testing.T) {
 func TestSchemaAcceptsAnOptionalSwitchLeftOut(t *testing.T) {
 	r := resolved(t)
 	assert.NilError(t, r.Validate(doc("gateway", "inner", map[string]any{
-		"id":          "QmXnnyufdzAWL5CqZ2RnSNgPbvCc1ALT73s6epPrRnZ1Zg",
+		"id":          "c1dca2d7-8956-8cbb-ad51-e0056e796a49",
 		"description": "mounted inside another, so it has no name of its own",
 		"route": map[string]any{
 			"path":    "/x",
@@ -91,10 +91,10 @@ func TestSchemaRefusesAScalarWhereABlockBelongs(t *testing.T) {
 	}
 	for _, tc := range []testCase{
 		{"a proxy's forward", doc("proxy", "pg", map[string]any{
-			"id": "QmTz6X9hTn18fpKxrnbE3BvmkZHy3r1mRyHzfXK3gVZLxR", "protocol": "tcp",
+			"id": "09b83a85-a957-8020-b4be-3f4bc085572b", "protocol": "tcp",
 			"service": "postgres", "forward": "db"})},
 		{"a database's instances", doc("database", "orders", map[string]any{
-			"id":        "QmPChzsSKcAiSFqNqrH7LM4t9GhqfHmi3ihn7C9hNc8Vgd",
+			"id":        "f4ecaa8b-e302-870f-8849-8f33cd334f2c",
 			"engine":    map[string]any{"distributed": map[string]any{"size": "16MB"}},
 			"instances": "alone"})},
 	} {

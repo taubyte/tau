@@ -36,12 +36,12 @@
       ],
       "properties": {
         "id": {
-          "description": "Content-addressed identifier (CID) of this resource. Stable across renames.",
-          "format": "cid",
+          "description": "This resource's UUID, unique within its project. Stable across renames.",
+          "format": "uuid",
           "readOnly": true,
           "title": "ID",
           "type": "string",
-          "x-tau-generated": "cid",
+          "x-tau-generated": "uuid",
           "x-tau-section": "identity"
         },
         "name": {
@@ -1262,12 +1262,12 @@
       ],
       "properties": {
         "id": {
-          "description": "Content-addressed identifier (CID) of this resource. Stable across renames.",
-          "format": "cid",
+          "description": "This resource's UUID, unique within its project. Stable across renames.",
+          "format": "uuid",
           "readOnly": true,
           "title": "ID",
           "type": "string",
-          "x-tau-generated": "cid",
+          "x-tau-generated": "uuid",
           "x-tau-section": "identity"
         },
         "name": {
@@ -2278,12 +2278,12 @@
       ],
       "properties": {
         "id": {
-          "description": "Content-addressed identifier (CID) of this resource. Stable across renames.",
-          "format": "cid",
+          "description": "This resource's UUID, unique within its project. Stable across renames.",
+          "format": "uuid",
           "readOnly": true,
           "title": "ID",
           "type": "string",
-          "x-tau-generated": "cid",
+          "x-tau-generated": "uuid",
           "x-tau-section": "identity"
         },
         "name": {
@@ -3378,12 +3378,12 @@
       ],
       "properties": {
         "id": {
-          "description": "Content-addressed identifier (CID) of this resource. Stable across renames.",
-          "format": "cid",
+          "description": "This resource's UUID, unique within its project. Stable across renames.",
+          "format": "uuid",
           "readOnly": true,
           "title": "ID",
           "type": "string",
-          "x-tau-generated": "cid",
+          "x-tau-generated": "uuid",
           "x-tau-section": "identity"
         },
         "name": {
@@ -4360,12 +4360,12 @@
       "description": "A schedule. It fires whatever it edges to; the target declares nothing.",
       "properties": {
         "id": {
-          "description": "Content-addressed identifier (CID) of this resource. Stable across renames.",
-          "format": "cid",
+          "description": "This resource's UUID, unique within its project. Stable across renames.",
+          "format": "uuid",
           "readOnly": true,
           "title": "ID",
           "type": "string",
-          "x-tau-generated": "cid",
+          "x-tau-generated": "uuid",
           "x-tau-section": "identity"
         },
         "name": {
@@ -5542,12 +5542,12 @@
       "description": "A database: keys and values, documents, tables or vectors — on tau's own replicated engine, or on an external server reached over the network.",
       "properties": {
         "id": {
-          "description": "Content-addressed identifier (CID) of this resource. Stable across renames.",
-          "format": "cid",
+          "description": "This resource's UUID, unique within its project. Stable across renames.",
+          "format": "uuid",
           "readOnly": true,
           "title": "ID",
           "type": "string",
-          "x-tau-generated": "cid",
+          "x-tau-generated": "uuid",
           "x-tau-section": "identity"
         },
         "name": {
@@ -7024,12 +7024,12 @@
       "description": "A serverless function. It declares no trigger: what may reach it is an inbound edge.",
       "properties": {
         "id": {
-          "description": "Content-addressed identifier (CID) of this resource. Stable across renames.",
-          "format": "cid",
+          "description": "This resource's UUID, unique within its project. Stable across renames.",
+          "format": "uuid",
           "readOnly": true,
           "title": "ID",
           "type": "string",
-          "x-tau-generated": "cid",
+          "x-tau-generated": "uuid",
           "x-tau-section": "identity"
         },
         "name": {
@@ -8367,12 +8367,12 @@
       "description": "A name, the policy at it, and what it serves — one static route, or a function that routes.",
       "properties": {
         "id": {
-          "description": "Content-addressed identifier (CID) of this resource. Stable across renames.",
-          "format": "cid",
+          "description": "This resource's UUID, unique within its project. Stable across renames.",
+          "format": "uuid",
           "readOnly": true,
           "title": "ID",
           "type": "string",
-          "x-tau-generated": "cid",
+          "x-tau-generated": "uuid",
           "x-tau-section": "identity"
         },
         "name": {
@@ -9799,12 +9799,12 @@
       "description": "An MCP server grouping functions as tools. Stateless Streamable HTTP; subscriptions are declined in v1.",
       "properties": {
         "id": {
-          "description": "Content-addressed identifier (CID) of this resource. Stable across renames.",
-          "format": "cid",
+          "description": "This resource's UUID, unique within its project. Stable across renames.",
+          "format": "uuid",
           "readOnly": true,
           "title": "ID",
           "type": "string",
-          "x-tau-generated": "cid",
+          "x-tau-generated": "uuid",
           "x-tau-section": "identity"
         },
         "name": {
@@ -10793,12 +10793,12 @@
       ],
       "properties": {
         "id": {
-          "description": "Content-addressed identifier (CID) of this resource. Stable across renames.",
-          "format": "cid",
+          "description": "This resource's UUID, unique within its project. Stable across renames.",
+          "format": "uuid",
           "readOnly": true,
           "title": "ID",
           "type": "string",
-          "x-tau-generated": "cid",
+          "x-tau-generated": "uuid",
           "x-tau-section": "identity"
         },
         "name": {
@@ -11878,12 +11878,12 @@
       "description": "A named scope holding resources, and namespaces, of its own. Names resolve here first, then in the parent.",
       "properties": {
         "id": {
-          "description": "Content-addressed identifier (CID) of this resource. Stable across renames.",
-          "format": "cid",
+          "description": "This resource's UUID, unique within its project. Stable across renames.",
+          "format": "uuid",
           "readOnly": true,
           "title": "ID",
           "type": "string",
-          "x-tau-generated": "cid",
+          "x-tau-generated": "uuid",
           "x-tau-section": "identity"
         },
         "name": {
@@ -12113,12 +12113,12 @@
             "description": "A named scope holding resources, and namespaces, of its own. Names resolve here first, then in the parent.",
             "properties": {
               "id": {
-                "description": "Content-addressed identifier (CID) of this resource. Stable across renames.",
-                "format": "cid",
+                "description": "This resource's UUID, unique within its project. Stable across renames.",
+                "format": "uuid",
                 "readOnly": true,
                 "title": "ID",
                 "type": "string",
-                "x-tau-generated": "cid",
+                "x-tau-generated": "uuid",
                 "x-tau-section": "identity"
               },
               "name": {
@@ -12180,12 +12180,12 @@
                   "description": "A named scope holding resources, and namespaces, of its own. Names resolve here first, then in the parent.",
                   "properties": {
                     "id": {
-                      "description": "Content-addressed identifier (CID) of this resource. Stable across renames.",
-                      "format": "cid",
+                      "description": "This resource's UUID, unique within its project. Stable across renames.",
+                      "format": "uuid",
                       "readOnly": true,
                       "title": "ID",
                       "type": "string",
-                      "x-tau-generated": "cid",
+                      "x-tau-generated": "uuid",
                       "x-tau-section": "identity"
                     },
                     "name": {
@@ -12247,12 +12247,12 @@
                         "description": "A named scope holding resources, and namespaces, of its own. Names resolve here first, then in the parent.",
                         "properties": {
                           "id": {
-                            "description": "Content-addressed identifier (CID) of this resource. Stable across renames.",
-                            "format": "cid",
+                            "description": "This resource's UUID, unique within its project. Stable across renames.",
+                            "format": "uuid",
                             "readOnly": true,
                             "title": "ID",
                             "type": "string",
-                            "x-tau-generated": "cid",
+                            "x-tau-generated": "uuid",
                             "x-tau-section": "identity"
                           },
                           "name": {
@@ -12314,12 +12314,12 @@
                               "description": "A named scope holding resources, and namespaces, of its own. Names resolve here first, then in the parent.",
                               "properties": {
                                 "id": {
-                                  "description": "Content-addressed identifier (CID) of this resource. Stable across renames.",
-                                  "format": "cid",
+                                  "description": "This resource's UUID, unique within its project. Stable across renames.",
+                                  "format": "uuid",
                                   "readOnly": true,
                                   "title": "ID",
                                   "type": "string",
-                                  "x-tau-generated": "cid",
+                                  "x-tau-generated": "uuid",
                                   "x-tau-section": "identity"
                                 },
                                 "name": {
@@ -12381,12 +12381,12 @@
                                     "description": "A named scope holding resources, and namespaces, of its own. Names resolve here first, then in the parent.",
                                     "properties": {
                                       "id": {
-                                        "description": "Content-addressed identifier (CID) of this resource. Stable across renames.",
-                                        "format": "cid",
+                                        "description": "This resource's UUID, unique within its project. Stable across renames.",
+                                        "format": "uuid",
                                         "readOnly": true,
                                         "title": "ID",
                                         "type": "string",
-                                        "x-tau-generated": "cid",
+                                        "x-tau-generated": "uuid",
                                         "x-tau-section": "identity"
                                       },
                                       "name": {
@@ -12448,12 +12448,12 @@
                                           "description": "A named scope holding resources, and namespaces, of its own. Names resolve here first, then in the parent.",
                                           "properties": {
                                             "id": {
-                                              "description": "Content-addressed identifier (CID) of this resource. Stable across renames.",
-                                              "format": "cid",
+                                              "description": "This resource's UUID, unique within its project. Stable across renames.",
+                                              "format": "uuid",
                                               "readOnly": true,
                                               "title": "ID",
                                               "type": "string",
-                                              "x-tau-generated": "cid",
+                                              "x-tau-generated": "uuid",
                                               "x-tau-section": "identity"
                                             },
                                             "name": {
@@ -12515,12 +12515,12 @@
                                                 "description": "A named scope holding resources, and namespaces, of its own. Names resolve here first, then in the parent.",
                                                 "properties": {
                                                   "id": {
-                                                    "description": "Content-addressed identifier (CID) of this resource. Stable across renames.",
-                                                    "format": "cid",
+                                                    "description": "This resource's UUID, unique within its project. Stable across renames.",
+                                                    "format": "uuid",
                                                     "readOnly": true,
                                                     "title": "ID",
                                                     "type": "string",
-                                                    "x-tau-generated": "cid",
+                                                    "x-tau-generated": "uuid",
                                                     "x-tau-section": "identity"
                                                   },
                                                   "name": {
@@ -12773,12 +12773,12 @@
       ],
       "properties": {
         "id": {
-          "description": "Content-addressed identifier (CID) of this resource. Stable across renames.",
-          "format": "cid",
+          "description": "This resource's UUID, unique within its project. Stable across renames.",
+          "format": "uuid",
           "readOnly": true,
           "title": "ID",
           "type": "string",
-          "x-tau-generated": "cid",
+          "x-tau-generated": "uuid",
           "x-tau-section": "identity"
         },
         "name": {
@@ -14110,12 +14110,12 @@
       "description": "An allocated address that accepts a raw connection and streams it to a workload over p2p — to a fixed one, or to whichever a function picks. For everything a gateway cannot parse.",
       "properties": {
         "id": {
-          "description": "Content-addressed identifier (CID) of this resource. Stable across renames.",
-          "format": "cid",
+          "description": "This resource's UUID, unique within its project. Stable across renames.",
+          "format": "uuid",
           "readOnly": true,
           "title": "ID",
           "type": "string",
-          "x-tau-generated": "cid",
+          "x-tau-generated": "uuid",
           "x-tau-section": "identity"
         },
         "name": {
@@ -15371,12 +15371,12 @@
       ],
       "properties": {
         "id": {
-          "description": "Content-addressed identifier (CID) of this resource. Stable across renames.",
-          "format": "cid",
+          "description": "This resource's UUID, unique within its project. Stable across renames.",
+          "format": "uuid",
           "readOnly": true,
           "title": "ID",
           "type": "string",
-          "x-tau-generated": "cid",
+          "x-tau-generated": "uuid",
           "x-tau-section": "identity"
         },
         "name": {
@@ -16316,12 +16316,12 @@
       "description": "An interactive container with exec and filesystem access, for agent and build sessions.",
       "properties": {
         "id": {
-          "description": "Content-addressed identifier (CID) of this resource. Stable across renames.",
-          "format": "cid",
+          "description": "This resource's UUID, unique within its project. Stable across renames.",
+          "format": "uuid",
           "readOnly": true,
           "title": "ID",
           "type": "string",
-          "x-tau-generated": "cid",
+          "x-tau-generated": "uuid",
           "x-tau-section": "identity"
         },
         "name": {
@@ -17386,12 +17386,12 @@
       "description": "A named reference to a secret value held outside git. The config never carries the value.",
       "properties": {
         "id": {
-          "description": "Content-addressed identifier (CID) of this resource. Stable across renames.",
-          "format": "cid",
+          "description": "This resource's UUID, unique within its project. Stable across renames.",
+          "format": "uuid",
           "readOnly": true,
           "title": "ID",
           "type": "string",
-          "x-tau-generated": "cid",
+          "x-tau-generated": "uuid",
           "x-tau-section": "identity"
         },
         "name": {
@@ -18410,12 +18410,12 @@
       "description": "A long-running workload that listens on its ports. Mount a volume for anything it must keep.",
       "properties": {
         "id": {
-          "description": "Content-addressed identifier (CID) of this resource. Stable across renames.",
-          "format": "cid",
+          "description": "This resource's UUID, unique within its project. Stable across renames.",
+          "format": "uuid",
           "readOnly": true,
           "title": "ID",
           "type": "string",
-          "x-tau-generated": "cid",
+          "x-tau-generated": "uuid",
           "x-tau-section": "identity"
         },
         "name": {
@@ -19718,12 +19718,12 @@
       "description": "Object or streaming storage, content-addressed, served to the project's peers.",
       "properties": {
         "id": {
-          "description": "Content-addressed identifier (CID) of this resource. Stable across renames.",
-          "format": "cid",
+          "description": "This resource's UUID, unique within its project. Stable across renames.",
+          "format": "uuid",
           "readOnly": true,
           "title": "ID",
           "type": "string",
-          "x-tau-generated": "cid",
+          "x-tau-generated": "uuid",
           "x-tau-section": "identity"
         },
         "name": {
@@ -20815,12 +20815,12 @@
       ],
       "properties": {
         "id": {
-          "description": "Content-addressed identifier (CID) of this resource. Stable across renames.",
-          "format": "cid",
+          "description": "This resource's UUID, unique within its project. Stable across renames.",
+          "format": "uuid",
           "readOnly": true,
           "title": "ID",
           "type": "string",
-          "x-tau-generated": "cid",
+          "x-tau-generated": "uuid",
           "x-tau-section": "identity"
         },
         "name": {
@@ -21877,12 +21877,12 @@
       ],
       "properties": {
         "id": {
-          "description": "Content-addressed identifier (CID) of this resource. Stable across renames.",
-          "format": "cid",
+          "description": "This resource's UUID, unique within its project. Stable across renames.",
+          "format": "uuid",
           "readOnly": true,
           "title": "ID",
           "type": "string",
-          "x-tau-generated": "cid",
+          "x-tau-generated": "uuid",
           "x-tau-section": "identity"
         },
         "name": {
@@ -23094,12 +23094,12 @@
       "description": "A quota'd directory with full POSIX semantics, checkpointed into the CAS. More than one workload may mount it read-write; the filesystem arbitrates. Bind mounts are refused.",
       "properties": {
         "id": {
-          "description": "Content-addressed identifier (CID) of this resource. Stable across renames.",
-          "format": "cid",
+          "description": "This resource's UUID, unique within its project. Stable across renames.",
+          "format": "uuid",
           "readOnly": true,
           "title": "ID",
           "type": "string",
-          "x-tau-generated": "cid",
+          "x-tau-generated": "uuid",
           "x-tau-section": "identity"
         },
         "name": {
@@ -24123,12 +24123,12 @@
       ],
       "properties": {
         "id": {
-          "description": "Content-addressed identifier (CID) of this resource. Stable across renames.",
-          "format": "cid",
+          "description": "This resource's UUID, unique within its project. Stable across renames.",
+          "format": "uuid",
           "readOnly": true,
           "title": "ID",
           "type": "string",
-          "x-tau-generated": "cid",
+          "x-tau-generated": "uuid",
           "x-tau-section": "identity"
         },
         "name": {
@@ -25233,12 +25233,12 @@
       "description": "An on-demand workload that runs to completion. Not HTTP-listening.",
       "properties": {
         "id": {
-          "description": "Content-addressed identifier (CID) of this resource. Stable across renames.",
-          "format": "cid",
+          "description": "This resource's UUID, unique within its project. Stable across renames.",
+          "format": "uuid",
           "readOnly": true,
           "title": "ID",
           "type": "string",
-          "x-tau-generated": "cid",
+          "x-tau-generated": "uuid",
           "x-tau-section": "identity"
         },
         "name": {
@@ -26315,12 +26315,12 @@
       "description": "An ordered pipeline of functions with retries. Each step runs as its own queue; nothing new has to be deployed to serve it. There is no run state to inspect yet.",
       "properties": {
         "id": {
-          "description": "Content-addressed identifier (CID) of this resource. Stable across renames.",
-          "format": "cid",
+          "description": "This resource's UUID, unique within its project. Stable across renames.",
+          "format": "uuid",
           "readOnly": true,
           "title": "ID",
           "type": "string",
-          "x-tau-generated": "cid",
+          "x-tau-generated": "uuid",
           "x-tau-section": "identity"
         },
         "name": {
@@ -27406,12 +27406,12 @@
       "description": "A DNS zone served authoritatively by this cloud: a zone file you own, and a function asked for the names it does not carry.",
       "properties": {
         "id": {
-          "description": "Content-addressed identifier (CID) of this resource. Stable across renames.",
-          "format": "cid",
+          "description": "This resource's UUID, unique within its project. Stable across renames.",
+          "format": "uuid",
           "readOnly": true,
           "title": "ID",
           "type": "string",
-          "x-tau-generated": "cid",
+          "x-tau-generated": "uuid",
           "x-tau-section": "identity"
         },
         "name": {

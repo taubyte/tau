@@ -40,7 +40,7 @@ const projectID = "environments:\n    prod:\n        branches: [\"*\"]\n"
 func TestARegionLabelIsHandedToTheCaller(t *testing.T) {
 	asked := regionsAsked(validating(t, map[string]string{
 		"/project.yaml": projectID + "regions:\n    topology: active\n    in: [region-1, region-2]\n",
-		"/namespace/shop/meta.yaml": "id: QmQPeNsJPyVWPFDVHb77w8G42Fvo15z4bmmjRoBHfW1YZv\n" +
+		"/namespace/shop/meta.yaml": "id: f93351e4-d0e4-8f0e-bf20-0489f075a7dc\n" +
 			"regions:\n    in: [region-3]\n",
 	}))
 	require.ElementsMatch(t, []string{"region-1", "region-2", "region-3"}, asked,
@@ -50,7 +50,7 @@ func TestARegionLabelIsHandedToTheCaller(t *testing.T) {
 func TestAnAbsentBlockAsksNothing(t *testing.T) {
 	require.Empty(t, regionsAsked(validating(t, map[string]string{
 		"/project.yaml": projectID,
-		"/secret/s.yaml": "id: QmVs4sQjPFqJZ7Ug5MPpFxPTNiZ1CT8xY4XPKUbnDNbNAY\n" +
+		"/secret/s.yaml": "id: 37c18838-b32f-802e-bdc4-d5fdf1c17ed0\n" +
 			"source: value\nrotation: 720h\n",
 	})))
 }

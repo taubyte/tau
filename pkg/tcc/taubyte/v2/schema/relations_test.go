@@ -2,9 +2,9 @@ package schema_test
 
 import (
 	"context"
-	"strings"
 	"testing"
 
+	"github.com/google/uuid"
 	schema "github.com/taubyte/tau/pkg/tcc/taubyte/v2/schema"
 	"gotest.tools/v3/assert"
 )
@@ -24,7 +24,7 @@ func TestResourcesAreResourcesOnly(t *testing.T) {
 
 	for _, r := range all {
 		// every one is a compiled resource: keyed by its id, carrying its own name
-		assert.Assert(t, strings.HasPrefix(r.ID, "Qm"), "%s/%s has id %q, which is not a compiled id", r.Kind, r.Name, r.ID)
+		assert.Assert(t, uuid.Validate(r.ID) == nil, "%s/%s has id %q, which is not a compiled id", r.Kind, r.Name, r.ID)
 		assert.Assert(t, r.Name != "", "%s %s has no name", r.Kind, r.ID)
 		name, _ := r.Fields["name"].(string)
 		assert.Equal(t, name, r.Name)

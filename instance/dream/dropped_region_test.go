@@ -20,7 +20,7 @@ import (
 	"github.com/taubyte/tau/services/plm/run"
 )
 
-const viewsID = "QmWBYU7xWH1ZwyEE3qRgrRmSc7ng1G12UMKPtUNYCattB5"
+const viewsID = "2ab6378e-7b4a-81ac-b7dd-1eee3b5c1b73"
 
 type configRepo struct{}
 

@@ -10,7 +10,7 @@ import (
 )
 
 func backSchema() (engine.Schema, *engine.Node) {
-	id := engine.String("id", engine.Required(), engine.Generated(engine.GenCID))
+	id := engine.String("id", engine.Required(), engine.Generated(engine.GenUUID))
 	root := engine.Root(
 		[]*engine.Attribute{engine.String("id")},
 		engine.DefineGroup("job", engine.DefineIter([]*engine.Attribute{id,

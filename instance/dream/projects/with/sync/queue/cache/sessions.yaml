@@ -1,4 +1,4 @@
-id: QmPZVNdFnq1vBqWQ56rTHJkFUuA16uBpHUZSDzLToCVdVz
+id: 6b140152-6d26-8ea1-a56f-4f1f14f3c2a2
 description: what makes the arrival visible - the delivery path writes the payload under `done`, so a read of that key afterwards is proof the item reached the guest intact
 size: 1MB
 ttl: 1h

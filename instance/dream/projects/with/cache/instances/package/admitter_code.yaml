@@ -1,4 +1,4 @@
-id: Qmcg5kkaVm6tkPFBNzRriUtr8XpWnRz5KkxesPSVtEgurk
+id: cf1c2255-dd50-867a-b756-d663dd3ce089
 type: wasm
 source: services/admitter
 output: target/wasm32-wasip1/release/admitter.wasm

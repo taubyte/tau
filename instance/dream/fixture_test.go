@@ -4,17 +4,17 @@ package dream_test
 
 // The smallest compiled project that exercises the whole path: one function,
 // one gateway, one name.
-const projectID = "QmTz6X9hTn18fpKxrnbE3BvmkZHy3r1mRyHzfXK3gVZLxR"
+const projectID = "09b83a85-a957-8020-b4be-3f4bc085572b"
 
 // zoneID is the project's own zone, `example.com`. It is a constant because
 // more than one fixture in this package puts a name in it.
-const zoneID = "QmRgVLmWTBpgTbCPnHRUvKGnHqHf7Yd7t8ZffKeRXPkRLL"
+const zoneID = "ef9d2190-bc23-8f1f-b2bd-795167dbb307"
 
 // checkoutID is the one function compiled() declares, and checkoutPackageID what it
 // runs.
 const (
-	checkoutID        = "QmSgvGwXHLPnCXKTPnbTZWpqAqLmv5qJpsKHYS8FfKCYPY"
-	checkoutPackageID = "QmPUnSYosVzMuhisQ5c5KSRS4yD9qyx7erZ8LhFoGUUJkN"
+	checkoutID        = "6dfadd7a-8f79-882d-b5d2-099f33c4c7d8"
+	checkoutPackageID = "98df943a-a1dd-8f8c-b462-ee908b5868b9"
 )
 
 func compiled() []byte {
@@ -33,7 +33,7 @@ func compiled() []byte {
 				"` + checkoutPackageID + `": {"name": "checkout_code", "type": "wasm", "source": "services/checkout"}
 			},
 			"gateway": {
-				"QmXnnyufdzAWL5CqZ2RnSNgPbvCc1ALT73s6epPrRnZ1Zk": {
+				"2b9fa01e-0ba2-8ba4-810a-df7fc5c1ae45": {
 					"name": "shop",
 					"host": {"kind": "zone", "name": "shop", "zone": {"in": {"name": "` + zoneID + `"}}},
 					"routing": "route",
@@ -56,7 +56,7 @@ func compiled() []byte {
 			"projects/` + projectID + `/function/checkout/links": [
 				"branches/main/projects/` + projectID + `/function/` + checkoutID + `"],
 			"projects/` + projectID + `/gateway/shop/links": [
-				"branches/main/projects/` + projectID + `/gateway/QmXnnyufdzAWL5CqZ2RnSNgPbvCc1ALT73s6epPrRnZ1Zk"],
+				"branches/main/projects/` + projectID + `/gateway/2b9fa01e-0ba2-8ba4-810a-df7fc5c1ae45"],
 			"projects/` + projectID + `/zone/example_com/links": [
 				"branches/main/projects/` + projectID + `/zone/` + zoneID + `"]
 		}

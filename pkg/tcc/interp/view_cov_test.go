@@ -14,7 +14,7 @@ import (
 
 func flowJobs() *engine.Node {
 	return engine.DefineGroup("job", engine.DefineIter([]*engine.Attribute{
-		engine.String("id", engine.Required(), engine.Generated(engine.GenCID)),
+		engine.String("id", engine.Required(), engine.Generated(engine.GenUUID)),
 		engine.StringSlice("runs"),
 		engine.String("owner"),
 		engine.String("file", engine.Inlined("records")),
@@ -244,7 +244,7 @@ func TestOverlayRefusesWhatItCannotCopy(t *testing.T) {
 
 func scopeSchema() (engine.Schema, *engine.Node) {
 	id := func() *engine.Attribute {
-		return engine.String("id", engine.Required(), engine.Generated(engine.GenCID))
+		return engine.String("id", engine.Required(), engine.Generated(engine.GenUUID))
 	}
 	jobs := func(attrs ...*engine.Attribute) *engine.Node {
 		return engine.DefineGroup("job", engine.DefineIter(append([]*engine.Attribute{id()}, attrs...),
@@ -319,7 +319,7 @@ func chainRoot(into map[string][]string, kinds ...string) *engine.Node {
 			opts = append(opts, Lowers(ls...))
 		}
 		groups = append(groups, engine.DefineGroup(k, engine.DefineIter([]*engine.Attribute{
-			engine.String("id", engine.Required(), engine.Generated(engine.GenCID)),
+			engine.String("id", engine.Required(), engine.Generated(engine.GenUUID)),
 			engine.String("name"),
 		}, opts...)))
 	}

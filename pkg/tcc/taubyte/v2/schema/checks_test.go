@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
 
 	"github.com/spf13/afero"
@@ -34,10 +35,10 @@ func auditDocs(t *testing.T, r schema.Resolver, docs map[string]string) []schema
 // standingPackages are one package per tier, so a probe workload names what it runs
 // without each test declaring it.
 var standingPackages = map[string]string{
-	"/package/img.yaml":  "id: " + cidFor("img") + "\ntype: oci\nsource:\n    image: img\n",
-	"/package/wasm.yaml": "id: " + cidFor("wasm") + "\ntype: wasm\n",
-	"/package/warp.yaml": "id: " + cidFor("warp") + "\ntype: warp\n",
-	"/package/site.yaml": "id: " + cidFor("site") + "\ntype: assets\n",
+	"/package/img.yaml":  "id: " + idFor("img") + "\ntype: oci\nsource:\n    image: img\n",
+	"/package/wasm.yaml": "id: " + idFor("wasm") + "\ntype: wasm\n",
+	"/package/warp.yaml": "id: " + idFor("warp") + "\ntype: warp\n",
+	"/package/site.yaml": "id: " + idFor("site") + "\ntype: assets\n",
 }
 
 func has(t *testing.T, found []schema.Finding, sev schema.Severity, substr string) {
@@ -59,14 +60,14 @@ func hasNo(t *testing.T, found []schema.Finding, substr string) {
 	}
 }
 
-const appBody = "id: QmSgvGwXHLPnCXKTPnbTZWpqAqLmv5qJpsKHYS8FfKCYPY\npackage:\n    name: img\nexecution:\n    memory: 1MB\nscale:\n    min: 1\n    max: 1\n"
+const appBody = "id: 6dfadd7a-8f79-882d-b5d2-099f33c4c7d8\npackage:\n    name: img\nexecution:\n    memory: 1MB\nscale:\n    min: 1\n    max: 1\n"
 
 func TestAuditReachability(t *testing.T) {
 	found := auditDocs(t, nil, map[string]string{"/service/lonely.yaml": appBody})
 	has(t, found, schema.Broken, "nothing reaches it")
 
 	found = auditDocs(t, nil, map[string]string{
-		"/sync/work.yaml": "id: QmT78zSuBmuS4z925WZfrqQ1qHaJ56DQaTfyMUF7F8ff5o\nqueue:\n    consensus: raft\n    visibility_timeout: 30s\n",
+		"/sync/work.yaml": "id: b7d433ce-1198-8649-9e86-65b495af8899\nqueue:\n    consensus: raft\n    visibility_timeout: 30s\n",
 		"/service/w.yaml": appBody + "ports:\n    work:\n        number: 8080\nsync:\n    work:\n        ops: [receive]\n        deliver:\n            port: work\n            path: /w\n",
 	})
 	has(t, found, schema.Note, "nothing fronts it, and nothing needs to")
@@ -75,14 +76,14 @@ func TestAuditReachability(t *testing.T) {
 
 func TestAuditDelivery(t *testing.T) {
 	found := auditDocs(t, nil, map[string]string{
-		"/sync/work.yaml": "id: QmT78zSuBmuS4z925WZfrqQ1qHaJ56DQaTfyMUF7F8ff5o\nqueue:\n    consensus: raft\n    visibility_timeout: 30s\n",
+		"/sync/work.yaml": "id: b7d433ce-1198-8649-9e86-65b495af8899\nqueue:\n    consensus: raft\n    visibility_timeout: 30s\n",
 		"/service/w.yaml": appBody + "sync:\n    work:\n        ops: [receive]\n",
 	})
 	has(t, found, schema.Broken, "declares no deliver port")
 
 	found = auditDocs(t, nil, map[string]string{
-		"/sync/work.yaml":  "id: QmT78zSuBmuS4z925WZfrqQ1qHaJ56DQaTfyMUF7F8ff5o\nqueue:\n    consensus: raft\n    visibility_timeout: 30s\n",
-		"/function/f.yaml": "id: QmNf1SA5DVFbNTVYYPvKqTLLYzGqPZAmtLqYmYnFCEcvLh\npackage:\n    name: wasm\nexecution: {call: c, timeout: 1s, memory: 1MB}\nsync:\n    work:\n        ops: [receive]\n",
+		"/sync/work.yaml":  "id: b7d433ce-1198-8649-9e86-65b495af8899\nqueue:\n    consensus: raft\n    visibility_timeout: 30s\n",
+		"/function/f.yaml": "id: 2dc0e53b-a21a-8576-87ed-bbb7900e9bcb\npackage:\n    name: wasm\nexecution: {call: c, timeout: 1s, memory: 1MB}\nsync:\n    work:\n        ops: [receive]\n",
 	})
 	hasNo(t, found, "deliver port")
 }
@@ -109,7 +110,7 @@ func (refusing) ImagePullable(image, secret string) error {
 func TestAuditAsksTheResolver(t *testing.T) {
 	docs := map[string]string{
 		"/service/a.yaml": appBody,
-		"/zone/z.yaml":    "id: QmRgVLmWTBpgTbCPnHRUvKGnHqHf7Yd7t8ZffKeRXPkRLL\nfqdn: example.com\n",
+		"/zone/z.yaml":    "id: ef9d2190-bc23-8f1f-b2bd-795167dbb307\nfqdn: example.com\n",
 	}
 
 	// the stub answers yes, so neither is reported
@@ -138,7 +139,7 @@ func TestAuditOfTheExample(t *testing.T) {
 
 func TestAuditMountedSite(t *testing.T) {
 	gw := func(extra string) string {
-		return "id: QmYwAPJzv5CZsnA625s3Xf2nemtYgPpHdWEz79ojWnPbdG\nroute:\n    path: /docs\n" + extra + "    handler:\n        package:\n            name: site\n"
+		return "id: 8d549006-918a-8c67-b9d7-597d6b1375f6\nroute:\n    path: /docs\n" + extra + "    handler:\n        package:\n            name: site\n"
 	}
 
 	found := auditDocs(t, nil, map[string]string{"/gateway/g.yaml": gw("")})
@@ -149,14 +150,14 @@ func TestAuditMountedSite(t *testing.T) {
 
 	// and at the root there is no prefix to strip
 	found = auditDocs(t, nil, map[string]string{
-		"/gateway/g.yaml": "id: QmYwAPJzv5CZsnA625s3Xf2nemtYgPpHdWEz79ojWnPbdG\nroute:\n    path: /\n    handler:\n        package:\n            name: site\n",
+		"/gateway/g.yaml": "id: 8d549006-918a-8c67-b9d7-597d6b1375f6\nroute:\n    path: /\n    handler:\n        package:\n            name: site\n",
 	})
 	hasNo(t, found, "strip the prefix")
 }
 
 func TestAuditServedPackages(t *testing.T) {
 	gw := func(pkg string) string {
-		return "id: QmYwAPJzv5CZsnA625s3Xf2nemtYgPpHdWEz79ojWnPbdG\nroute:\n    path: /\n    handler:\n        package:\n            name: " + pkg + "\n"
+		return "id: 8d549006-918a-8c67-b9d7-597d6b1375f6\nroute:\n    path: /\n    handler:\n        package:\n            name: " + pkg + "\n"
 	}
 	for _, pkg := range []string{"wasm", "warp", "img"} {
 		has(t, auditDocs(t, nil, map[string]string{"/gateway/g.yaml": gw(pkg)}), schema.Broken, "serves package "+pkg)
@@ -166,7 +167,7 @@ func TestAuditServedPackages(t *testing.T) {
 
 func TestAWebsiteOfAnythingButFilesIsRefusedWhereItWasWritten(t *testing.T) {
 	found := auditDocs(t, nil, map[string]string{
-		"/website/app.yaml": "id: " + cidFor("app") + "\npackage:\n    name: wasm\nhost:\n    generated:\n        name: www\n",
+		"/website/app.yaml": "id: " + idFor("app") + "\npackage:\n    name: wasm\nhost:\n    generated:\n        name: www\n",
 	})
 	has(t, found, schema.Broken, "serves package wasm")
 	n := 0
@@ -197,7 +198,7 @@ func compileWebsite(t *testing.T, website string) map[string]any {
 	for name, body := range standingPackages {
 		assert.NilError(t, afero.WriteFile(fs, name, []byte(body), 0o644))
 	}
-	assert.NilError(t, afero.WriteFile(fs, "/zone/example_com.yaml", []byte("id: "+cidFor("example_com")+"\nfqdn: example.com\n"), 0o644))
+	assert.NilError(t, afero.WriteFile(fs, "/zone/example_com.yaml", []byte("id: "+idFor("example_com")+"\nfqdn: example.com\n"), 0o644))
 	assert.NilError(t, afero.WriteFile(fs, "/website/app.yaml", []byte(website), 0o644))
 	c, err := schema.New(schema.WithProject(testProject), schema.WithVirtual(fs, "/"), schema.WithBranch("main"))
 	assert.NilError(t, err)
@@ -207,13 +208,13 @@ func compileWebsite(t *testing.T, website string) map[string]any {
 }
 
 func TestAWebsiteCompilesIntoTheGatewayThatServesItsPackage(t *testing.T) {
-	flat := compileWebsite(t, "id: "+cidFor("app")+"\npackage:\n    name: site\nhost:\n    zone:\n        in:\n            name: example_com\n        name: www\npath: /docs\nserve:\n    mode: spa\n")
+	flat := compileWebsite(t, "id: "+idFor("app")+"\npackage:\n    name: site\nhost:\n    zone:\n        in:\n            name: example_com\n        name: www\npath: /docs\nserve:\n    mode: spa\n")
 
 	gw := loweredGateway(t, flat)
 	assert.Equal(t, gw["name"], "app", "the gateway is the website's, under its name")
 	assert.Equal(t, nested(gw, "host", "kind"), "zone")
 	assert.Equal(t, nested(gw, "host", "name"), "www")
-	assert.Equal(t, nested(gw, "host", "zone", "in", "name"), cidFor("example_com"))
+	assert.Equal(t, nested(gw, "host", "zone", "in", "name"), idFor("example_com"))
 	assert.Equal(t, nested(gw, "route", "path"), "/docs")
 	assert.Equal(t, nested(gw, "route", "strip_prefix"), true, "a site is built for /")
 	assert.Equal(t, nested(gw, "route", "handler", "kind"), "package")
@@ -223,7 +224,7 @@ func TestAWebsiteCompilesIntoTheGatewayThatServesItsPackage(t *testing.T) {
 }
 
 func TestAWebsiteAtTheRootTakesTheDefaults(t *testing.T) {
-	flat := compileWebsite(t, "id: "+cidFor("app")+"\npackage:\n    name: site\nhost:\n    generated:\n        name: www\n")
+	flat := compileWebsite(t, "id: "+idFor("app")+"\npackage:\n    name: site\nhost:\n    generated:\n        name: www\n")
 
 	gw := loweredGateway(t, flat)
 	assert.Equal(t, nested(gw, "host", "kind"), "generated")
@@ -233,13 +234,13 @@ func TestAWebsiteAtTheRootTakesTheDefaults(t *testing.T) {
 
 func TestAuditHostWorlds(t *testing.T) {
 	fn := func(world string) string {
-		body := "id: QmNf1SA5DVFbNTVYYPvKqTLLYzGqPZAmtLqYmYnFCEcvLh\npackage:\n    name: wasm\nexecution: {call: c, timeout: 1s, memory: 1MB}\n"
+		body := "id: 2dc0e53b-a21a-8576-87ed-bbb7900e9bcb\npackage:\n    name: wasm\nexecution: {call: c, timeout: 1s, memory: 1MB}\n"
 		if world != "" {
 			body += "implements: " + world + "\n"
 		}
 		return body
 	}
-	gw := "id: QmYwAPJzv5CZsnA625s3Xf2nemtYgPpHdWEz79ojWnPbdG\nroute:\n    path: /\n    handler:\n        service:\n            name: a\n            port: p\ntransformers:\n    - name: t\n"
+	gw := "id: 8d549006-918a-8c67-b9d7-597d6b1375f6\nroute:\n    path: /\n    handler:\n        service:\n            name: a\n            port: p\ntransformers:\n    - name: t\n"
 	app := appBody + "ports:\n    p:\n        number: 80\n"
 
 	// built for a gateway, used by a gateway
@@ -258,24 +259,24 @@ func TestAuditHostWorlds(t *testing.T) {
 	found = auditDocs(t, nil, map[string]string{
 		"/function/t.yaml": fn("gateway-transformer"),
 		"/service/a.yaml":  app,
-		"/proxy/p.yaml":    "id: QmTz6X9hTn18fpKxrnbE3BvmkZHy3r1mRyHzfXK3gVZLxR\nhost:\n    generated:\n        name: db\ntransformers:\n    - name: t\nforward:\n    service:\n        name: a\n        port: p\n",
+		"/proxy/p.yaml":    "id: 09b83a85-a957-8020-b4be-3f4bc085572b\nhost:\n    generated:\n        name: db\ntransformers:\n    - name: t\nforward:\n    service:\n        name: a\n        port: p\n",
 	})
 	has(t, found, schema.Broken, "is used as a proxy-transformer")
 }
 
 func TestAuditHostWorldsReachesEveryUse(t *testing.T) {
 	fn := func(world string) string {
-		b := "id: QmYwAPJzv5CZsnA625s3Xf2nemtYgPpHdWEz79ojWnPbdG\npackage:\n    name: wasm\nexecution:\n    call: c\n    timeout: 1s\n    memory: 1MB\n"
+		b := "id: 8d549006-918a-8c67-b9d7-597d6b1375f6\npackage:\n    name: wasm\nexecution:\n    call: c\n    timeout: 1s\n    memory: 1MB\n"
 		if world != "" {
 			b += "implements: " + world + "\n"
 		}
 		return b
 	}
 	cacheWith := func(validator string) string {
-		return "id: QmPZ9gcCEpqKTo6aq61g2nXGUhM4iCL3ewB6LDXZCtioEB\nsize: 32MB\nttl: 24h\nconsensus: crdt\ninstances:\n    limit: 0\n    validator:\n        name: " + validator + "\n"
+		return "id: 968fc9c9-4c6b-8092-945d-a87bcf308147\nsize: 32MB\nttl: 24h\nconsensus: crdt\ninstances:\n    limit: 0\n    validator:\n        name: " + validator + "\n"
 	}
 	routeRouter := func(router string) string {
-		return "id: QmT78zSuBmuS4z925WZfrqQ1qHaJ56DQaTfyMUF7F8ff5o\nroute:\n    path: /\n    router:\n        name: " + router + "\n"
+		return "id: b7d433ce-1198-8649-9e86-65b495af8899\nroute:\n    path: /\n    router:\n        name: " + router + "\n"
 	}
 
 	// An admission validator built as a plain handler.
@@ -304,7 +305,7 @@ func TestAuditHostWorldsReachesEveryUse(t *testing.T) {
 
 func TestAuditHandlerPorts(t *testing.T) {
 	found := auditDocs(t, nil, map[string]string{
-		"/gateway/g.yaml": "id: QmYwAPJzv5CZsnA625s3Xf2nemtYgPpHdWEz79ojWnPbdG\nroute:\n    path: /\n    handler:\n        package:\n            name: site\n            port: http\n",
+		"/gateway/g.yaml": "id: 8d549006-918a-8c67-b9d7-597d6b1375f6\nroute:\n    path: /\n    handler:\n        package:\n            name: site\n            port: http\n",
 	})
 	has(t, found, schema.Broken, "names port \"http\" on a package")
 }
@@ -324,15 +325,15 @@ func TestAuditVariableAsFile(t *testing.T) {
 func TestAuditGhostFunctions(t *testing.T) {
 	found := auditDocs(t, nil, map[string]string{
 		"/service/a.yaml": appBody + "ports:\n    p:\n        number: 80\n",
-		"/gateway/g.yaml": "id: QmYwAPJzv5CZsnA625s3Xf2nemtYgPpHdWEz79ojWnPbdG\nroute:\n    path: /\n    handler:\n        service:\n            name: a\n            port: p\ntransformers:\n    - name: ghost\n",
-		"/cache/c.yaml":   "id: QmPZ9gcCEpqKTo6aq61g2nXGUhM4iCL3ewB6LDXZCtioEB\nsize: 1MB\nconsensus: crdt\nauthorizer:\n    name: alsoghost\n",
+		"/gateway/g.yaml": "id: 8d549006-918a-8c67-b9d7-597d6b1375f6\nroute:\n    path: /\n    handler:\n        service:\n            name: a\n            port: p\ntransformers:\n    - name: ghost\n",
+		"/cache/c.yaml":   "id: 968fc9c9-4c6b-8092-945d-a87bcf308147\nsize: 1MB\nconsensus: crdt\nauthorizer:\n    name: alsoghost\n",
 	})
 	has(t, found, schema.Broken, "is named as a gateway-transformer by gateway/g transformers, and does not exist")
 	has(t, found, schema.Broken, "is named as a authorizer by cache/c authorizer, and does not exist")
 }
 
 func TestAVolumeMayBeSharedByManyWriters(t *testing.T) {
-	const vol = "id: QmPZ9gcCEpqKTo6aq61g2nXGUhM4iCL3ewB6LDXZCtioEB\nquota: 1GB\n"
+	const vol = "id: 968fc9c9-4c6b-8092-945d-a87bcf308147\nquota: 1GB\n"
 	mount := func(op string) string {
 		return appBody + "volume:\n    data:\n        ops: [" + op + "]\n        path: /data\n"
 	}
@@ -340,7 +341,7 @@ func TestAVolumeMayBeSharedByManyWriters(t *testing.T) {
 	found := auditDocs(t, nil, map[string]string{
 		"/volume/data.yaml": vol,
 		"/service/a.yaml":   mount("mount-rw"),
-		"/service/b.yaml":   strings.Replace(mount("mount-rw"), "QmSgvGwXHLPnCXKTPnbTZWpqAqLmv5qJpsKHYS8FfKCYPY", "QmYwAPJzv5CZsnA625s3Xf2nemtYgPpHdWEz79ojWnPbdG", 1),
+		"/service/b.yaml":   strings.Replace(mount("mount-rw"), "6dfadd7a-8f79-882d-b5d2-099f33c4c7d8", "8d549006-918a-8c67-b9d7-597d6b1375f6", 1),
 	})
 	hasNo(t, found, "mounted for writing")
 	hasNo(t, found, "may run")
@@ -364,16 +365,16 @@ func TestAVolumeMayBeSharedByManyWriters(t *testing.T) {
 }
 
 func TestAuditReportsALoweringFaultAgainstItsSource(t *testing.T) {
-	const wf = "id: QmYwAPJzv5CZsnA625s3Xf2nemtYgPpHdWEz79ojWnPbdG\nstart: reserve\nsteps:\n    - name: reserve\n      call:\n          function: %s\n      attempts: 2\n"
+	const wf = "id: 8d549006-918a-8c67-b9d7-597d6b1375f6\nstart: reserve\nsteps:\n    - name: reserve\n      call:\n          function: %s\n      attempts: 2\n"
 
 	found := auditDocs(t, nil, map[string]string{
-		"/function/reserve.yaml":  "id: QmNf1SA5DVFbNTVYYPvKqTLLYzGqPZAmtLqYmYnFCEcvLh\npackage:\n    name: wasm\nexecution: {call: c, timeout: 1s, memory: 1MB}\n",
+		"/function/reserve.yaml":  "id: 2dc0e53b-a21a-8576-87ed-bbb7900e9bcb\npackage:\n    name: wasm\nexecution: {call: c, timeout: 1s, memory: 1MB}\n",
 		"/workflow/checkout.yaml": strings.Replace(wf, "%s", "reserve", 1),
 	})
 	hasNo(t, found, "does not exist")
 
 	found = auditDocs(t, nil, map[string]string{
-		"/function/reserve.yaml":  "id: QmNf1SA5DVFbNTVYYPvKqTLLYzGqPZAmtLqYmYnFCEcvLh\npackage:\n    name: wasm\nexecution: {call: c, timeout: 1s, memory: 1MB}\n",
+		"/function/reserve.yaml":  "id: 2dc0e53b-a21a-8576-87ed-bbb7900e9bcb\npackage:\n    name: wasm\nexecution: {call: c, timeout: 1s, memory: 1MB}\n",
 		"/workflow/checkout.yaml": strings.Replace(wf, "%s", "resrve", 1),
 	})
 	f := findOne(t, found, "does not exist")
@@ -437,7 +438,7 @@ func TestPullSecretReachesTheResolver(t *testing.T) {
 	for image, secret := range r.pulls {
 		if secret != "" {
 			withSecret++
-			assert.Assert(t, strings.HasPrefix(secret, "Qm"),
+			assert.Assert(t, uuid.Validate(secret) == nil,
 				"%s was checked with %q, which is not a resolved secret id", image, secret)
 		}
 	}
@@ -448,7 +449,7 @@ func TestAuditAuthoredBuiltin(t *testing.T) {
 	fs := afero.NewMemMapFs()
 	assert.NilError(t, copyTree(fs, "../fixtures/basic", "/"))
 	assert.NilError(t, afero.WriteFile(fs, "/package/loop.yaml", []byte(
-		"id: QmNf1SA5DVFbNTVYYPvKqTLLYzGqPZAmtLqYmYnFCEcvLh\n"+
+		"id: 2dc0e53b-a21a-8576-87ed-bbb7900e9bcb\n"+
 			"type: wasm\n"+
 			"source:\n    builtin: does_not_exist\n"), 0o644))
 	c, err := schema.New(schema.WithProject(testProject), schema.WithVirtual(fs, "/"), schema.WithBranch("main"))
@@ -479,10 +480,10 @@ func TestATargetWithNoNameIsRefused(t *testing.T) {
 	type testCase struct{ name, path, doc, contains string }
 	for _, tc := range []testCase{
 		{"a gateway's handler", "/gateway/ask.yaml",
-			"id: QmXnnyufdzAWL5CqZ2RnSNgPbvCc1ALT73s6epPrRnZ1Zg\nhost:\n    generated:\n        name: ask\nroute:\n    path: /\n    handler:\n        agent: {}\n",
+			"id: c1dca2d7-8956-8cbb-ad51-e0056e796a49\nhost:\n    generated:\n        name: ask\nroute:\n    path: /\n    handler:\n        agent: {}\n",
 			"route/handler/agent/name"},
 		{"a proxy's forward", "/proxy/postgres.yaml",
-			"id: QmTz6X9hTn18fpKxrnbE3BvmkZHy3r1mRyHzfXK3gVZLxR\nservice: postgres\nhost:\n    generated:\n        name: db\nforward:\n    service: {}\n",
+			"id: 09b83a85-a957-8020-b4be-3f4bc085572b\nservice: postgres\nhost:\n    generated:\n        name: db\nforward:\n    service: {}\n",
 			"forward/service/name"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -498,9 +499,9 @@ func TestATargetWithNoNameIsRefused(t *testing.T) {
 }
 
 func TestDatabaseOpsAreItsTypesNotTheUnion(t *testing.T) {
-	const fn = "id: QmNf1SA5DVFbNTVYYPvKqTLLYzGqPZAmtLqYmYnFCEcvLh\npackage:\n    name: wasm\nexecution: {call: c, timeout: 1s, memory: 1MB}\n"
-	kv := "id: QmVLDAzEjEbfBPuoyLPWnPMhKp8ceDXwGdmMKY5W3nZWfF\nkv:\n    distributed:\n        size: 1MB\n        consensus: crdt\n"
-	vec := "id: QmRZ1J1ZmVsGKvBFZoScNoGCzMwrDGHqxYAgqK7QsWpZbb\nvector:\n    dimensions: 8\n    distributed:\n        size: 1MB\n        consensus: crdt\n"
+	const fn = "id: 2dc0e53b-a21a-8576-87ed-bbb7900e9bcb\npackage:\n    name: wasm\nexecution: {call: c, timeout: 1s, memory: 1MB}\n"
+	kv := "id: 2a36498e-808b-8101-a0fd-38cc074805ad\nkv:\n    distributed:\n        size: 1MB\n        consensus: crdt\n"
+	vec := "id: 0e6d8288-de95-8435-8b75-2563e57a4f11\nvector:\n    dimensions: 8\n    distributed:\n        size: 1MB\n        consensus: crdt\n"
 
 	// A kv store asked to run SQL. Both words are real verbs of the KIND, so nothing
 	// at load has anything to say about it.
@@ -527,7 +528,7 @@ func TestDatabaseOpsAreItsTypesNotTheUnion(t *testing.T) {
 
 	// A target in another scope resolves like every other reference: a written
 	// namespace, and the outward walk of a bare name.
-	const meta = "id: QmPChzsSKcAiSFqNqrH7LM4t9GhqfHmi3ihn7C9hNc8Vg1\nname: billing\n"
+	const meta = "id: 6d4f607e-e1c2-81dd-8b10-06df3d28cee3\nname: billing\n"
 	found = auditDocs(t, nil, map[string]string{
 		"/namespace/billing/meta.yaml":           meta,
 		"/namespace/billing/database/books.yaml": kv,
@@ -558,9 +559,9 @@ func TestDatabaseOpsAreItsTypesNotTheUnion(t *testing.T) {
 
 func TestALoweredDatabaseEntryIsCheckedToo(t *testing.T) {
 	docs := map[string]string{
-		"/secret/k.yaml":   "id: QmXnnyufdzAWL5CqZ2RnSNgPbvCc1ALT73s6epPrRnZ1Xy\n",
-		"/model/opus.yaml": "id: QmXnnyufdzAWL5CqZ2RnSNgPbvCc1ALT73s6epPrRnZ1Zc\nidentifier: x\nformat: openai\ninference:\n    remote:\n        endpoint: https://api.example.com\n        credentials:\n            name: k\n",
-		"/agent/a.yaml": "id: QmXnnyufdzAWL5CqZ2RnSNgPbvCc1ALT73s6epPrRnZ1Za\n" +
+		"/secret/k.yaml":   "id: 55802f1c-7404-8477-9634-09040ec30f24\n",
+		"/model/opus.yaml": "id: 8c90b87c-bf37-86b5-b34d-1e86b1eeea2b\nidentifier: x\nformat: openai\ninference:\n    remote:\n        endpoint: https://api.example.com\n        credentials:\n            name: k\n",
+		"/agent/a.yaml": "id: 3011aa5b-db11-89f5-a04e-842c06d1683b\n" +
 			"model:\n    name: opus\nlimits:\n    steps: 4\n" +
 			"memory:\n    embedder:\n        name: opus\n    dimensions: 8\n    size: 1MB\n",
 	}
@@ -590,7 +591,7 @@ func TestALoweredDatabaseEntryIsCheckedToo(t *testing.T) {
 func TestAuditRegions(t *testing.T) {
 	const proj = "environments:\n    prod:\n        branches: [\"*\"]\n" +
 		"regions:\n    topology: active\n    in: [region-1, region-2]\n"
-	const shopID = "id: QmQPeNsJPyVWPFDVHb77w8G42Fvo15z4bmmjRoBHfW1YZv\n"
+	const shopID = "id: f93351e4-d0e4-8f0e-bf20-0489f075a7dc\n"
 
 	// A scope may narrow what it inherits, and only narrow it.
 	found := auditDocs(t, nil, map[string]string{
@@ -611,8 +612,8 @@ func TestAuditRegions(t *testing.T) {
 	found = auditDocs(t, nil, map[string]string{
 		"/project.yaml":                             proj,
 		"/namespace/shop/meta.yaml":                 shopID + "regions:\n    in: [region-1]\n",
-		"/namespace/shop/namespace/local/meta.yaml": "id: QmQt1CwQTMMBWhPDHmNUzd81oCd21PuxkrxJzSh2SnoUQM\n",
-		"/namespace/shop/namespace/local/namespace/deep/meta.yaml": "id: QmTXGKe63GYuKA54yerPQmGyEtFjhUF5p1g2hahTpm6pkA\n" +
+		"/namespace/shop/namespace/local/meta.yaml": "id: 83295dc0-cb85-832b-bd34-372677d90ad3\n",
+		"/namespace/shop/namespace/local/namespace/deep/meta.yaml": "id: f9613ba3-c19c-856b-adf6-74f5a8f900d1\n" +
 			"regions:\n    in: [region-2]\n",
 	})
 	has(t, found, schema.Broken, `runs in region "region-2", which the scope above it does not`)
@@ -647,7 +648,7 @@ func auditDocsInEnv(t *testing.T, env string, docs map[string]string) []schema.F
 }
 
 func TestAPerEnvironmentPlacementIsBoundedToo(t *testing.T) {
-	const shopID = "id: QmQPeNsJPyVWPFDVHb77w8G42Fvo15z4bmmjRoBHfW1YZv\n"
+	const shopID = "id: f93351e4-d0e4-8f0e-bf20-0489f075a7dc\n"
 	docs := map[string]string{
 		"/project.yaml": "regions:\n    in: [region-1]\n" +
 			"environments:\n    production:\n        branches: [main]\n    preview:\n        branches: [\"*\"]\n",
@@ -664,7 +665,7 @@ func TestAPerEnvironmentPlacementIsBoundedToo(t *testing.T) {
 
 func TestAnythingWithAFootprintIsPlaced(t *testing.T) {
 	const bare = "environments:\n    prod:\n        branches: [\"*\"]\n"
-	cache := "id: QmPZ9gcCEpqKTo6aq61g2nXGUhM4iCL3ewB6LDXZCtioEB\nsize: 1MB\nconsensus: crdt\n"
+	cache := "id: 968fc9c9-4c6b-8092-945d-a87bcf308147\nsize: 1MB\nconsensus: crdt\n"
 	docs := map[string]string{"/project.yaml": bare, "/cache/c.yaml": cache}
 
 	// Nothing says where it goes, and the default places it.
@@ -686,7 +687,7 @@ func TestAnythingWithAFootprintIsPlaced(t *testing.T) {
 	require.Contains(t, schema.FootprintKinds(), "gateway")
 	hasNo(t, auditWith(t, onlyNamed{}, map[string]string{
 		"/project.yaml":  bare,
-		"/secret/s.yaml": "id: QmVs4sQjPFqJZ7Ug5MPpFxPTNiZ1CT8xY4XPKUbnDNbNAY\nsource: value\nrotation: 720h\n",
+		"/secret/s.yaml": "id: 37c18838-b32f-802e-bdc4-d5fdf1c17ed0\nsource: value\nrotation: 720h\n",
 	}), "is not placed anywhere")
 }
 
@@ -706,14 +707,14 @@ func TestAnEnvironmentCannotWidenTheProject(t *testing.T) {
 }
 
 func TestAResourceIsPlacedWhereItsDeploymentKeepsState(t *testing.T) {
-	const shopID = "id: QmQPeNsJPyVWPFDVHb77w8G42Fvo15z4bmmjRoBHfW1YZv\n"
+	const shopID = "id: f93351e4-d0e4-8f0e-bf20-0489f075a7dc\n"
 	fs := afero.NewMemMapFs()
 	for path, body := range map[string]string{
 		"/project.yaml": "regions:\n    topology: active\n    in: [region-1, region-2]\n" +
 			"environments:\n    production:\n        branches: [main]\n        regions: [region-1]\n" +
 			"    preview:\n        branches: [\"*\"]\n        regions: [region-2]\n",
 		"/namespace/shop/meta.yaml":    shopID + "regions:\n    in: [region-1]\n",
-		"/namespace/shop/cache/c.yaml": "id: QmPZ9gcCEpqKTo6aq61g2nXGUhM4iCL3ewB6LDXZCtioEB\nsize: 1MB\nconsensus: crdt\n",
+		"/namespace/shop/cache/c.yaml": "id: 968fc9c9-4c6b-8092-945d-a87bcf308147\nsize: 1MB\nconsensus: crdt\n",
 	} {
 		assert.NilError(t, afero.WriteFile(fs, path, []byte(body), 0o644))
 	}

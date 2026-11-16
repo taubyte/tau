@@ -1,4 +1,4 @@
-id: QmPZVNdFnq1vBqWQ56rTHJkFUuA16uBpHUZSDzLToCVdVz
+id: 6b140152-6d26-8ea1-a56f-4f1f14f3c2a2
 description: where a delivery becomes visible - function/cacher.yaml routes each arriving message to a key in here, exactly as the queue project routes a claimed item, so a read of that key is what proves one arrived
 size: 1MB
 ttl: 1h

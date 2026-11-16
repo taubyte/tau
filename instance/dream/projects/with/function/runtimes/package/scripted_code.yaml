@@ -1,4 +1,4 @@
-id: QmaPUX9i3WzKFyo7QzMrKCYWk2ppvN7gaTi8PdrRziuy2e
+id: 33b7fa39-3ac3-81db-9203-f35d3662298a
 type: warp
 source: services/answer
 output: dist/worker.js

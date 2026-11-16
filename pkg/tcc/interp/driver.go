@@ -15,6 +15,10 @@ import (
 type CompileDriver struct {
 	root *engine.Node
 	env  Env
+
+	// ids is each resource id the compile has promoted, and where: an id is its
+	// resource's own within the project.
+	ids map[string]string
 }
 
 // ErrNotGiven is a compile not given an attribute the schema says it is given.
@@ -30,6 +34,7 @@ func (d *CompileDriver) Process(ct transform.Context[object.Refrence], o object.
 	// Fork once with the project root so the context path matches the
 	// utils.Global(...) shape ([root]) — the name->id index keys derive from it.
 	ctRoot := ct.Fork(o)
+	d.ids = map[string]string{}
 
 	// Project-scope attribute ops: drop the root `tags`, emit the project_id
 	// validation. These live on the root node's own attributes.
@@ -60,6 +65,31 @@ func (d *CompileDriver) processGroups(ct transform.Context[object.Refrence], sco
 		}
 	}
 	return nil
+}
+
+// ErrDuplicateID is two resources of one project given one id.
+var ErrDuplicateID = errors.New("tcc: two resources share an id")
+
+// promote files a resource under its id, refusing an id another resource of the
+// project holds: everything that reads the compiled object would see one resource.
+func (d *CompileDriver) promote(sel object.Selector[object.Refrence], groupKey, instName, idField, nameField string) (string, error) {
+	place := groupKey + "/" + instName
+	if d.ids == nil {
+		d.ids = map[string]string{}
+	}
+	if v, err := sel.Get(idField); err == nil {
+		if id, ok := v.(string); ok {
+			if first, held := d.ids[id]; held {
+				return "", fmt.Errorf("%w: %s is the id of both %s and %s; give one of them a new one", ErrDuplicateID, id, first, place)
+			}
+			d.ids[id] = place
+		}
+	}
+	id, err := utils.RenameById(sel, instName, idField, nameField)
+	if err != nil {
+		return "", fmt.Errorf("promoting %s %s failed with %w", groupKey, instName, err)
+	}
+	return id, nil
 }
 
 // ownEntries is every "<group>/<entry>" in scope with no id: the entries a
@@ -119,9 +149,9 @@ func (d *CompileDriver) processGroup(ct transform.Context[object.Refrence], scop
 					return fmt.Errorf("%s %s: %w", groupKey, instName, err)
 				}
 			}
-			id, err := utils.RenameById(sel, instName, idField, nameField)
+			id, err := d.promote(sel, groupKey, instName, idField, nameField)
 			if err != nil {
-				return fmt.Errorf("promoting %s %s failed with %w", groupKey, instName, err)
+				return err
 			}
 			if isResource {
 				if err := utils.IndexById(ct, groupKey, instName, id, nameField); err != nil {
@@ -148,9 +178,9 @@ func (d *CompileDriver) processGroup(ct transform.Context[object.Refrence], scop
 			return fmt.Errorf("%s %s: %w", groupKey, instName, err)
 		}
 		if promote {
-			idStr, err := utils.RenameById(sel, instName, idField, nameField)
+			idStr, err := d.promote(sel, groupKey, instName, idField, nameField)
 			if err != nil {
-				return fmt.Errorf("promoting %s %s failed with %w", groupKey, instName, err)
+				return err
 			}
 			if isResource {
 				if err := utils.IndexById(ct, groupKey, instName, idStr, nameField); err != nil {

@@ -1,4 +1,4 @@
-id: QmPZVNdFnq1vBqWQ56rTHJkFUuA16uBpHUZSDzLToCVdVz
+id: 6b140152-6d26-8ea1-a56f-4f1f14f3c2a2
 description: crdt, so this cloud serves it - raft is refused by name and gossip is served stronger than asked, and a value written on one node reaching another is the whole claim
 size: 1MB
 ttl: 1h

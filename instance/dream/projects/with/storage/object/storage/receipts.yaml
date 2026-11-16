@@ -1,4 +1,4 @@
-id: QmRyqPptfDU49BKh2tJhmebYgrRcXazPPUeNbSyRP4TEHa
+id: 2a1f3e16-b741-874a-b24b-6e39c8755eee
 description: the bucket both guests reach - the name is a row in a replicated kvdb and the bytes are in the DAG, so an object that crosses the swarm crosses through two different mechanisms and this is where both are declared
 object:
     versioning: true

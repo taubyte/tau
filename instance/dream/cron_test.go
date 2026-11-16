@@ -76,7 +76,7 @@ func TestAScheduleFiresOnceAcrossAFleet(t *testing.T) {
 	require.Len(t, fields, 5, "the guest wrote %q", fired[0])
 	require.Equal(t, http.MethodPost, fields[0])
 	require.Equal(t, "everyminute", fields[1])
-	require.Equal(t, "QmREVyn7gTwpYmasPnrCgkT9CFHi2YX8w3nmqsd3PzQvvU", fields[2])
+	require.Equal(t, "a2c3c358-20a6-8027-8110-e8300e29db9e", fields[2])
 	require.Equal(t, "/everyminute", fields[3])
 	slot, err := time.Parse(time.RFC3339, fields[4])
 	require.NoError(t, err)

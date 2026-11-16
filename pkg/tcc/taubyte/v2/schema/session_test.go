@@ -35,7 +35,7 @@ func TestValidateFieldRefusesWhatTheVocabularyRefuses(t *testing.T) {
 	for _, c := range []testCase{
 		// An id is a CID, and "an id" that is not one is how a resource ends up
 		// addressed by something no other consumer can resolve.
-		{"an id that is not a CID", fn, []string{"id"}, "not-a-cid", "QmNf1SA5DVFbNTVYYPvKqTLLYzGqPZAmtLqYmYnFCEcvLh"},
+		{"an id that is not a CID", fn, []string{"id"}, "not-a-cid", "2dc0e53b-a21a-8576-87ed-bbb7900e9bcb"},
 		// A name is a variable name because everything downstream — an environment
 		// variable, a generated host, a Go field — spells it back.
 		{"a name that is not a variable name", fn, []string{"name"}, "not a name!", "checkout"},

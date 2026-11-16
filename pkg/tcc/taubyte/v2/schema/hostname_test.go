@@ -10,13 +10,13 @@ import (
 )
 
 func TestProjectLabelIsDeterministic(t *testing.T) {
-	const id = "QmTz6X9hTn18fpKxrnbE3BvmkZHy3r1mRyHzfXK3gVZLxR"
+	const id = "09b83a85-a957-8020-b4be-3f4bc085572b"
 	assert.Equal(t, schema.ProjectLabel(id), schema.ProjectLabel(id))
 	assert.Assert(t, schema.ProjectLabel(id) != schema.ProjectLabel(id+"x"))
 }
 
 func TestProjectLabelIsADnsLabel(t *testing.T) {
-	label := schema.ProjectLabel("QmTz6X9hTn18fpKxrnbE3BvmkZHy3r1mRyHzfXK3gVZLxR")
+	label := schema.ProjectLabel("09b83a85-a957-8020-b4be-3f4bc085572b")
 	assert.Equal(t, len(label), schema.ProjectLabelLength)
 	assert.Equal(t, label, strings.ToLower(label), "case cannot carry information in DNS")
 	for _, r := range label {
@@ -26,8 +26,8 @@ func TestProjectLabelIsADnsLabel(t *testing.T) {
 }
 
 func TestProjectLabelDoesNotInheritTheCidPrefix(t *testing.T) {
-	a := schema.ProjectLabel("QmTz6X9hTn18fpKxrnbE3BvmkZHy3r1mRyHzfXK3gVZLxR")
-	b := schema.ProjectLabel("QmTz6X9hTn18fpKxrnbE3BvmkZHy3r1mRyHzfXK3gVZLxQ")
+	a := schema.ProjectLabel("09b83a85-a957-8020-b4be-3f4bc085572b")
+	b := schema.ProjectLabel("f850a44f-567f-8e98-9766-c56dd0de7fcc")
 	assert.Assert(t, a[:4] != b[:4], "two CIDs sharing a prefix produced labels sharing one: %s %s", a, b)
 }
 
@@ -45,7 +45,7 @@ func TestProjectLabelsDoNotCollideAtScale(t *testing.T) {
 }
 
 func TestGeneratedHost(t *testing.T) {
-	const id = "QmTz6X9hTn18fpKxrnbE3BvmkZHy3r1mRyHzfXK3gVZLxR"
+	const id = "09b83a85-a957-8020-b4be-3f4bc085572b"
 	label := schema.ProjectLabel(id)
 
 	assert.Equal(t, schema.GeneratedHost("db", id), "db."+label)

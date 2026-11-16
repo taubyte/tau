@@ -87,12 +87,12 @@ func worldsHarness(t *testing.T) (*harness, *Client) {
 	}
 	h := build(t, Config{}, resolvers()...)
 	h.Manifests.State = publishedDocs(t, map[string]string{
-		"/package/code.yaml":    "id: QmQ21mKigzmJBeoPNZkjkM4cxMyMjDx7PF9JqDrmWZoP3L\ntype: wasm\n",
-		"/function/redact.yaml": fn("QmQ21mKigzmJBeoPNZkjkM4cxMyMjDx7PF9JqDrmWZoP3K", "gateway-transformer", "transform"),
-		"/function/edge.yaml":   fn("QmZEDwPfbUF9WAui2sFGQJZyYucnV3zfuUHW8FahdJQB2B", "gateway-router", "route"),
-		"/function/picker.yaml": fn("Qmc18Dcz6pUAGJqrUZTYjRia5RReCWQByKq4L73VioUfSw", "proxy-router", "direct"),
-		"/function/shaper.yaml": fn("QmcMwon2o4JQSgWXcaEw6AjViyDiCCTJKyTmSxX93V985J", "proxy-transformer", "shape"),
-		"/function/plain.yaml":  fn("QmZBUW9eWreBhsF8ct6FXVhXtRg6gx6V1uWsqwSVYyhY7W", "handler", "handle"),
+		"/package/code.yaml":    "id: 7a1b7561-cb3d-8210-accc-7163dcf4c182\ntype: wasm\n",
+		"/function/redact.yaml": fn("3a65f0e1-20b4-84dd-82a4-795e74d32712", "gateway-transformer", "transform"),
+		"/function/edge.yaml":   fn("5f541f51-cda8-8b93-9cce-e66a827cf714", "gateway-router", "route"),
+		"/function/picker.yaml": fn("0a53f767-efb6-870a-9d4a-0bf9a0580870", "proxy-router", "direct"),
+		"/function/shaper.yaml": fn("b3f4e15e-0c1a-850f-b25e-1e86806bf07b", "proxy-transformer", "shape"),
+		"/function/plain.yaml":  fn("27518372-19f1-8f30-ba73-69bb7e29fbb0", "handler", "handle"),
 	})
 	return h, newWorkerClient(t, h)
 }

@@ -1,4 +1,4 @@
-id: QmPZ9gcCEpqKTo6aq61g2nXGUhM4iCL3ewB6LDXZCtioEB
+id: 968fc9c9-4c6b-8092-945d-a87bcf308147
 description: read on every checkout from wherever the request landed, so each peer keeps its own copy - and a peer that misses an entry re-reads it from database/orders, which is what gossip costs here
 size: 32MB
 ttl: 24h

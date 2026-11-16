@@ -91,7 +91,7 @@ func attachLowerable() {
 // which is a directory rather than a thing an edge can point at.
 func identityAttributes() []*Attribute {
 	return []*Attribute{
-		String("id", IsCID(), Required(), Generated(GenCID), InSection("identity"), Doc("ID", "Content-addressed identifier (CID) of this resource. Stable across renames.")),
+		String("id", IsUUID(), Required(), Generated(GenUUID), InSection("identity"), Doc("ID", "This resource's UUID, unique within its project. Stable across renames.")),
 		String("name", IsVariableName(), InSection("identity"), Doc("Name", "Unique resource name within its scope. Must be a valid variable name.")),
 		String("description", InSection("identity"), Doc("Description", "Free-form, human-readable description of this resource.")),
 		StringSlice("tags", InSection("identity"), Doc("Tags", "Arbitrary labels for organizing and filtering this resource.")),

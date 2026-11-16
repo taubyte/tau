@@ -1,4 +1,4 @@
-id: QmX6mTaiz9ubDta22xNmHHgdC4fGTgsKZCgQ4sA3dYAU5Y
+id: 00b69d18-1114-8439-a914-3cc29e23d2d9
 type: wasm
 source: services/rust
 output: target/wasm32-wasip1/release/rusty.wasm

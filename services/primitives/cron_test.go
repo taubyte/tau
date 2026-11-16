@@ -20,7 +20,7 @@ import (
 // leader's tasking and the tasked pass) in this process; a service with no fleet view
 // tasks itself.
 
-const cronID = "QmXnnyufdzAWL5CqZ2RnSNgPbvCc1ALT73s6epPrRnZ1Zc"
+const cronID = "8c90b87c-bf37-86b5-b34d-1e86b1eeea2b"
 
 // clocking is a service with one schedule and somewhere for its fires to land.
 func clocking(t *testing.T, s Schedule) (*harness, *fires) {
@@ -631,7 +631,7 @@ func TestACronThatStartsAWorkflowSendsFromTheDelivery(t *testing.T) {
 func TestAStartThatCouldNotBeSentIsDeliveredAgain(t *testing.T) {
 	// A handle naming nothing this project declares: the send is refused every
 	// time, exactly as a group still forming would refuse it once.
-	s := beginning("QmYwAPJzv5CZsnAzt8auVTL6aKYQYiKRcHTbLuxSXKZJgp")
+	s := beginning("34f423ed-6052-830a-9e1c-28f07fb37e5a")
 
 	h, _ := primed(t, s, at(2, 30))
 	h.turn(t, at(3, 0))
@@ -646,7 +646,7 @@ func TestAStartThatCouldNotBeSentIsDeliveredAgain(t *testing.T) {
 
 func TestAStartAndAFireOfOneSlotAreTwoItems(t *testing.T) {
 	s := nightly("0 3 * * *")
-	s.Starts = []invoke.Grant{grantFor("QmYwAPJzv5CZsnAzt8auVTL6aKYQYiKRcHTbLuxSXKZJgp")}
+	s.Starts = []invoke.Grant{grantFor("34f423ed-6052-830a-9e1c-28f07fb37e5a")}
 
 	h, fired := primed(t, s, at(2, 30))
 	fired.hold()

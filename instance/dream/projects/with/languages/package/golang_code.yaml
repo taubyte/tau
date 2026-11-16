@@ -1,4 +1,4 @@
-id: QmctBErnZtXqa8DhwkNYMFyrLqBXj4zVL8WsmqRccNuNNF
+id: b6bae851-b49e-8a0e-920f-fa07d6a26ea3
 type: wasm
 source: services/golang
 output: function.wasm

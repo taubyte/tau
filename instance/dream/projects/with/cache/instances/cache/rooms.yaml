@@ -1,4 +1,4 @@
-id: QmUdmayKc7Eg2g9ocCnUYCKXfTSeJXneUtgzce8zGDVzq4
+id: d20907a2-e7fb-832d-9108-bd06bf3a140a
 description: many instances of one cache, each admitted by may_open and at most three of them
 size: 1MB
 ttl: 1h

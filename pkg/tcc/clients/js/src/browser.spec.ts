@@ -14,13 +14,13 @@ const FILES: Record<string, string> = {
     "",
   ].join("\n"),
   "/zone/hal.yaml": [
-    "id: QmUcVJtgGZYkqFr2J9t2jV2fJJWZBvD7FJ6RyXzJY2kAj1",
+    "id: 3ccf33b1-228e-83fd-a0bb-870398db0234",
     "description: the zone this cloud answers for",
     "fqdn: hal.computers.com",
     "",
   ].join("\n"),
   "/function/hello.yaml": [
-    "id: QmNf1SA5DVFbNTVYYPvKqTLLYzGqPZAmtLqYmYnFCEcvLh",
+    "id: 2dc0e53b-a21a-8576-87ed-bbb7900e9bcb",
     "description: says hello - v2 functions declare no trigger, an edge reaches them",
     "runtime: wasm",
     "implements: handler",

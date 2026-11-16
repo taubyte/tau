@@ -1,4 +1,4 @@
-id: QmNbWUkCjY6xZGSaLo286iSdh5eQrcKofQDPBHHppr3gpL
+id: d4caef0a-9a81-8aa9-9daf-0c904387f14b
 description: where the function writes down each fire it is handed - raft, so the order the group decides is the order a reader sees, and a slot fired twice is two records
 log:
     consensus: raft

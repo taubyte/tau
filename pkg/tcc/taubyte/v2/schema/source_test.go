@@ -18,7 +18,7 @@ func sourceOf(t *testing.T, doc string) (any, error) {
 	fs := afero.NewMemMapFs()
 	assert.NilError(t, copyTree(fs, "../fixtures/basic", "/"))
 	assert.NilError(t, afero.WriteFile(fs, "/package/probe.yaml", []byte(
-		"id: QmNf1SA5DVFbNTVYYPvKqTLLYzGqPZAmtLqYmYnFCEcvLh\ntype: wasm\n"+doc), 0o644))
+		"id: 2dc0e53b-a21a-8576-87ed-bbb7900e9bcb\ntype: wasm\n"+doc), 0o644))
 	c, err := schema.New(schema.WithProject(testProject), schema.WithVirtual(fs, "/"), schema.WithBranch("main"))
 	assert.NilError(t, err)
 	obj, _, err := c.Compile(context.Background())
@@ -87,19 +87,19 @@ func TestSourceSwitchRefuses(t *testing.T) {
 }
 
 func TestAScalarWhereABlockBelongsIsStillAnError(t *testing.T) {
-	const gwID = "id: QmXnnyufdzAWL5CqZ2RnSNgPbvCc1ALT73s6epPrRnZ1Zg\n"
+	const gwID = "id: c1dca2d7-8956-8cbb-ad51-e0056e796a49\n"
 	type testCase struct{ name, path, doc, contains string }
 	for _, tc := range []testCase{
 		{"a database engine", "/database/orders.yaml",
-			"id: QmPChzsSKcAiSFqNqrH7LM4t9GhqfHmi3ihn7C9hNc8Vgd\nsql: postgres\n", "sql/engine has an empty key"},
+			"id: f4ecaa8b-e302-870f-8849-8f33cd334f2c\nsql: postgres\n", "sql/engine has an empty key"},
 		{"a model's inference", "/model/opus.yaml",
-			"id: QmPChzsSKcAiSFqNqrH7LM4t9GhqfHmi3ihn7C9hNc8Vgd\nformat: anthropic\nidentifier: x\ninference: remote\n", "inference/kind has an empty key"},
+			"id: f4ecaa8b-e302-870f-8849-8f33cd334f2c\nformat: anthropic\nidentifier: x\ninference: remote\n", "inference/kind has an empty key"},
 		{"a gateway's host", "/gateway/ask.yaml",
 			gwID + "host: api.example.com\nroute:\n    path: /\n    match: prefix\n    handler:\n        agent:\n            name: support\n", "host/kind has an empty key"},
 		{"a route's handler", "/gateway/ask.yaml",
 			gwID + "host:\n    generated:\n        name: ask\nroute:\n    path: /\n    match: prefix\n    handler: support\n", "route/handler/kind has an empty key"},
 		{"a proxy's forward", "/proxy/postgres.yaml",
-			"id: QmTz6X9hTn18fpKxrnbE3BvmkZHy3r1mRyHzfXK3gVZLxR\nservice: postgres\nhost:\n    generated:\n        name: db\nforward: db\n", "forward/kind has an empty key"},
+			"id: 09b83a85-a957-8020-b4be-3f4bc085572b\nservice: postgres\nhost:\n    generated:\n        name: db\nforward: db\n", "forward/kind has an empty key"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			fs := afero.NewMemMapFs()

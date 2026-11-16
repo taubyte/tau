@@ -13,7 +13,7 @@ import (
 
 func siteAttributes() []*engine.Attribute {
 	return []*engine.Attribute{
-		engine.String("id", engine.Required(), engine.Generated(engine.GenCID)),
+		engine.String("id", engine.Required(), engine.Generated(engine.GenUUID)),
 		engine.Duration("timeout"),
 		engine.Bytes(engine.Key("limits", "memory"), engine.Path("limits", "memory")),
 		engine.String("title"),
@@ -37,7 +37,7 @@ func driverSchema() (engine.Schema, *engine.Node) {
 		},
 		site(),
 		engine.DefineGroup("space", engine.DefineIterGroup([]*engine.Attribute{
-			engine.String("id", engine.Required(), engine.Generated(engine.GenCID)),
+			engine.String("id", engine.Required(), engine.Generated(engine.GenUUID)),
 			engine.Duration("grace"),
 		}, site()).With(engine.Leaf("space"), engine.Resource("space", "Space", "Space", "space"))),
 		engine.DefineGroup("plain", engine.DefineIterGroup([]*engine.Attribute{
@@ -182,7 +182,7 @@ func TestDriverRefusesToIndexOutsideAScope(t *testing.T) {
 func TestDriverMixedContainerTellsDataFromResources(t *testing.T) {
 	cfg := engine.DefineGroup("site", engine.DefineIter([]*engine.Attribute{engine.Duration("ttl")}))
 	sites := engine.DefineGroup("site", engine.DefineIter([]*engine.Attribute{
-		engine.String("id", engine.Required(), engine.Generated(engine.GenCID)),
+		engine.String("id", engine.Required(), engine.Generated(engine.GenUUID)),
 	}, engine.Resource("site", "Site", "Site", "site")))
 	space := engine.DefineIterGroup([]*engine.Attribute{engine.String("id")}, sites).
 		With(engine.Resource("space", "Space", "Space", "space"), engine.Nested(cfg))
@@ -220,4 +220,30 @@ func TestHolderOfFallsBackToTheResource(t *testing.T) {
 	assert.Equal(t, field, deep.Name)
 	_, field = holderOf(o.Child(0), deep)
 	assert.Equal(t, field, deep.Name)
+}
+
+// AN ID IS ITS RESOURCE'S OWN WITHIN THE PROJECT: two resources given one are refused,
+// both named, wherever they sit, a container included.
+func TestDriverRefusesAnIdTwoResourcesShare(t *testing.T) {
+	for name, files := range map[string]map[string]string{
+		"two of a kind": {
+			"/site/a.yaml": "id: QmSame\n",
+			"/site/b.yaml": "id: QmSame\n",
+		},
+		"a resource and a container": {
+			"/space/shop/space.yaml": "id: QmSame\n",
+			"/site/a.yaml":           "id: QmSame\n",
+		},
+		"one held in a container": {
+			"/space/shop/space.yaml":  "id: QmShop\n",
+			"/space/shop/site/w.yaml": "id: QmSame\n",
+			"/site/a.yaml":            "id: QmSame\n",
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			_, _, err := compileFiles(t, files)
+			assert.ErrorIs(t, err, ErrDuplicateID)
+			assert.ErrorContains(t, err, "QmSame is the id of both")
+		})
+	}
 }

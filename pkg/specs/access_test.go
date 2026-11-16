@@ -4,6 +4,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
 
 	"github.com/taubyte/tau/pkg/specs"
@@ -64,7 +65,7 @@ func TestALoweredResourceIsNotMistakenForAGrant(t *testing.T) {
 	// ...and is not a grant.
 	for _, reach := range r.Reaches("database") {
 		require.NotEmpty(t, reach.Ops, "an entry with no ops is not a grant")
-		require.NotContains(t, reach.Label, "Qm", "an id is not a label: %s", reach.Label)
+		require.Error(t, uuid.Validate(reach.Label), "an id is not a label: %s", reach.Label)
 	}
 }
 

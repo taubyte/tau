@@ -14,10 +14,10 @@ func TestProducedTwiceNamesTheStep(t *testing.T) {
 	for path, body := range map[string]string{
 		"/project.yaml":      "environments:\n    prod:\n        branches: [\"*\"]\nname: p\n",
 		"/package/wasm.yaml": standingPackages["/package/wasm.yaml"],
-		"/function/a.yaml":   "id: QmNf1SA5DVFbNTVYYPvKqTLLYzGqPZAmtLqYmYnFCEcvLh\npackage:\n    name: wasm\nexecution:\n    call: a\n    timeout: 10s\n    memory: 16MB\n",
-		"/function/b.yaml":   "id: QmTaCZBnrxvJm5xkLQKN4o3TFhBqHfLYCUuCkFTGiT8s8t\npackage:\n    name: wasm\nexecution:\n    call: b\n    timeout: 10s\n    memory: 16MB\n",
+		"/function/a.yaml":   "id: 2dc0e53b-a21a-8576-87ed-bbb7900e9bcb\npackage:\n    name: wasm\nexecution:\n    call: a\n    timeout: 10s\n    memory: 16MB\n",
+		"/function/b.yaml":   "id: 7cb45ede-13c8-86c2-9ee6-b1f21bd3f584\npackage:\n    name: wasm\nexecution:\n    call: b\n    timeout: 10s\n    memory: 16MB\n",
 		// two steps called the same thing, so both derive sync/w_s
-		"/workflow/w.yaml": "id: QmXnnyufdzAWL5CqZ2RnSNgPbvCc1ALT73s6epPrRnZ1Zb\nstart: s\nsteps:\n    - name: s\n      call:\n          function: a\n    - name: s\n      call:\n          function: b\n",
+		"/workflow/w.yaml": "id: bbe5f975-c1dd-86e1-bf62-5efb3a191c82\nstart: s\nsteps:\n    - name: s\n      call:\n          function: a\n    - name: s\n      call:\n          function: b\n",
 	} {
 		assert.NilError(t, afero.WriteFile(fs, path, []byte(body), 0644))
 	}

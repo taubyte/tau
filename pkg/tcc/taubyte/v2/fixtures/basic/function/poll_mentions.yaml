@@ -1,4 +1,4 @@
-id: QmVbT4kKQ6Xr9nLdWuFpHc2ZmAyRs7JgEvNxKtBqPdYwSh
+id: 73652a6e-c6d9-8cba-8fae-7f841e9b4d8d
 description: polls slack for mentions and publishes what it read - this is what a connector kind was, written in kinds that already exist
 package:
     name: poll_mentions_code
