@@ -616,8 +616,21 @@ func (u *underTest) bothWays(t *testing.T, c corpusCase) {
 		c.prepare(t, work)
 	}
 
-	local := tau("build", work, "-o", "json")
+	// THE CLOUD'S OWN BUILD OF EACH PUSHED COMMIT FIRST. The forge reads a proven
+	// link's heads and builds the commit it finds, and a push's job is one per
+	// commit, so `tau ci run` follows that build rather than starting another.
+	// Waiting for it before the upload makes the upload the newest build, which is
+	// what the deployment runs once both are done.
+	type ranJob struct{ Job, Status string }
+	ci := tau("ci", "run", "--dir", work, "-o", "json")
+	var ran ranJob
 	if c.refused != "" {
+		require.NotZero(t, ci.code)
+		require.NoError(t, json.Unmarshal([]byte(ci.stdout), &ran), ci.stderr)
+		require.Equal(t, "failed", ran.Status)
+		require.Contains(t, logOf(t, ran.Job), c.refused)
+
+		local := tau("build", work, "-o", "json")
 		require.NotZero(t, local.code, "tau build of a refused project")
 		// REFUSED HERE OR BY THE CLOUD: what only a cloud can judge — its
 		// regions, a zone's proof — is the deploy's refusal, in its log.
@@ -628,37 +641,6 @@ func (u *underTest) bothWays(t *testing.T, c corpusCase) {
 			said += logOf(t, b.Job)
 		}
 		require.Contains(t, said, c.refused)
-	} else {
-		require.Equal(t, 0, local.code, "tau build\nstdout: %s\nstderr: %s", local.stdout, local.stderr)
-	}
-	var uploads []built
-	if c.refused == "" {
-		var b built
-		require.NoError(t, json.Unmarshal([]byte(local.stdout), &b))
-		require.Equal(t, "success", b.Status, "the cloud deployed the upload")
-		uploads = append(uploads, b)
-		for _, r := range code {
-			res := tau("build", r.dir, "--project", id, "--repo", r.key.String(), "-o", "json")
-			require.Equal(t, 0, res.code, "tau build of %s\nstdout: %s\nstderr: %s", r.key, res.stdout, res.stderr)
-			var b built
-			require.NoError(t, json.Unmarshal([]byte(res.stdout), &b))
-			require.Equal(t, "success", b.Status)
-			require.NotEmpty(t, b.Built, "%s builds something", r.key)
-			uploads = append(uploads, b)
-		}
-		for _, p := range c.probes {
-			answered(t, serving, id, p)
-		}
-	}
-
-	ci := tau("ci", "run", "--dir", work, "-o", "json")
-	type ranJob struct{ Job, Status string }
-	var ran ranJob
-	if c.refused != "" {
-		require.NotZero(t, ci.code)
-		require.NoError(t, json.Unmarshal([]byte(ci.stdout), &ran), ci.stderr)
-		require.Equal(t, "failed", ran.Status)
-		require.Contains(t, logOf(t, ran.Job), c.refused)
 		envs, err := serving.manifests.Manifests().Local().Environments(t.Context(), id)
 		require.NoError(t, err)
 		require.Empty(t, envs, "nothing was published for a refused project")
@@ -671,11 +653,30 @@ func (u *underTest) bothWays(t *testing.T, c corpusCase) {
 	for _, r := range code {
 		res := tau("ci", "run", "--dir", r.dir, "--project", id, "--repo", r.key.String(), "-o", "json")
 		require.Equal(t, 0, res.code, "tau ci run of %s\nstdout: %s\nstderr: %s", r.key, res.stdout, res.stderr)
-		type ranJob struct{ Job, Status string }
 		var ran ranJob
 		require.NoError(t, json.Unmarshal([]byte(res.stdout), &ran))
 		require.Equal(t, "success", ran.Status)
 		jobs = append(jobs, ran.Job)
+	}
+	for _, p := range c.probes {
+		answered(t, serving, id, p)
+	}
+
+	local := tau("build", work, "-o", "json")
+	require.Equal(t, 0, local.code, "tau build\nstdout: %s\nstderr: %s", local.stdout, local.stderr)
+	var uploads []built
+	var b built
+	require.NoError(t, json.Unmarshal([]byte(local.stdout), &b))
+	require.Equal(t, "success", b.Status, "the cloud deployed the upload")
+	uploads = append(uploads, b)
+	for _, r := range code {
+		res := tau("build", r.dir, "--project", id, "--repo", r.key.String(), "-o", "json")
+		require.Equal(t, 0, res.code, "tau build of %s\nstdout: %s\nstderr: %s", r.key, res.stdout, res.stderr)
+		var b built
+		require.NoError(t, json.Unmarshal([]byte(res.stdout), &b))
+		require.Equal(t, "success", b.Status)
+		require.NotEmpty(t, b.Built, "%s builds something", r.key)
+		uploads = append(uploads, b)
 	}
 	for _, p := range c.probes {
 		answered(t, serving, id, p)
@@ -703,7 +704,7 @@ func (u *underTest) bothWays(t *testing.T, c corpusCase) {
 		"the build on this machine and the cloud's built the same resources")
 	require.Len(t, cloned, recipes, "one artifact per recipe")
 
-	// The deployment resolves every resource it built to what was built.
+	// The deployment resolves every resource it built to what the newest build built.
 	compiled, err := serving.manifests.Manifests().Local().Resolve(t.Context(), id, "prod")
 	require.NoError(t, err)
 	object, err := serving.manifests.Manifests().Local().Object(t.Context(), compiled.Object)
@@ -716,7 +717,7 @@ func (u *underTest) bothWays(t *testing.T, c corpusCase) {
 		require.EventuallyWithT(t, func(c *assert.CollectT) {
 			cid, err := serving.worker.Artifacts().Artifact(t.Context(), id, "prod", specs.KindPackage, b.ID)
 			require.NoError(c, err, "package/%s", b.Name)
-			require.Equal(c, cloned["prod/"+b.ID], cid)
+			require.Equal(c, local1["prod/"+b.ID], cid, "the upload, the newest build")
 		}, time.Minute, 50*time.Millisecond)
 	}
 }
