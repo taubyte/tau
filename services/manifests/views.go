@@ -18,6 +18,7 @@ type Reader interface {
 	Object(ctx context.Context, id ObjectID) ([]byte, error)
 	ResolveView(ctx context.Context, project, environment, destination string) (ViewPointer, error)
 	ResolveHost(ctx context.Context, fqdn string) (project, environment string, err error)
+	Assigned(ctx context.Context, destination string) ([]Assignment, error)
 }
 
 var (
@@ -95,6 +96,16 @@ func (v *Views) Object(ctx context.Context, id ObjectID) (out []byte, err error)
 func (v *Views) ResolveHost(ctx context.Context, fqdn string) (string, string, error) {
 	a, err := v.hosts.Get(ctx, hostRead{fqdn: CanonicalHost(fqdn)})
 	return a.project, a.environment, err
+}
+
+// Assigned is every deployment placed in this instance's region. It is not kept: a
+// reader walking a region's deployments asks once per walk.
+func (v *Views) Assigned(ctx context.Context) (out []Assignment, err error) {
+	err = v.reach.Do(ctx, func(r Reader) error {
+		out, err = r.Assigned(ctx, v.region)
+		return err
+	})
+	return out, err
 }
 
 // Close releases the streams to manifests nodes elsewhere, and what was kept through them.

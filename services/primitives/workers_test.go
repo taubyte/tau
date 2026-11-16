@@ -1,0 +1,95 @@
+package primitives
+
+import (
+	"reflect"
+	"testing"
+	"time"
+
+	"github.com/stretchr/testify/require"
+
+	"github.com/taubyte/tau/core/service/servicetest"
+	"github.com/taubyte/tau/pkg/invoke"
+	"github.com/taubyte/tau/services/worker/engine"
+	"github.com/taubyte/tau/services/worker/workertest"
+)
+
+// aCron is one schedule with EVERY FIELD SET, so the translation below is checked
+// against the shape rather than against the fields somebody remembered.
+func aCron() engine.Schedule {
+	return engine.Schedule{
+		Handle:    "shop/prod/QmNightly",
+		ID:        "QmNightly",
+		Name:      "nightly",
+		Scope:     []string{"billing"},
+		Path:      "/billing/nightly",
+		Spec:      "0 3 * * *",
+		Timezone:  "Europe/Paris",
+		OnOverlap: "skip",
+		Jitter:    30 * time.Second,
+		Fires: []engine.Target{{
+			Project: "shop", Environment: "prod", Scope: []string{"billing"}, Kind: "function", Name: "invoice",
+		}},
+		Starts:  []invoke.Grant{{Kind: "sync", Label: "steps", Handle: "shop/prod/QmSteps"}},
+		Refused: "one edge named nothing",
+	}
+}
+
+func TestEveryFieldOfAScheduleCrosses(t *testing.T) {
+	got := schedulesOf([]engine.Schedule{aCron()})
+	require.Len(t, got, 1)
+
+	// THE ASSERTION IS OVER THE DESTINATION'S OWN FIELDS, so a field added to the
+	// service's shape and forgotten here fails rather than being a zero nobody
+	// noticed.
+	value := reflect.ValueOf(got[0])
+	for i := range value.NumField() {
+		require.False(t, value.Field(i).IsZero(), "%s did not cross from the worker's schedule", value.Type().Field(i).Name)
+	}
+
+	from, to := aCron(), got[0]
+	require.Equal(t, from.Handle, to.Handle)
+	require.Equal(t, from.ID, to.ID)
+	require.Equal(t, from.Name, to.Name)
+	require.Equal(t, from.Path, to.Path)
+	require.Equal(t, from.Spec, to.Spec)
+	require.Equal(t, from.Timezone, to.Timezone)
+	require.Equal(t, from.OnOverlap, to.OnOverlap)
+	require.Equal(t, from.Jitter, to.Jitter)
+	require.Equal(t, from.Starts, to.Starts)
+	require.Equal(t, from.Refused, to.Refused)
+	require.Equal(t, []Target{{Project: "shop", Environment: "prod", Scope: []string{"billing"}, Kind: "function", Name: "invoice"}}, to.Fires)
+}
+
+func TestACronThatFiresNothingStillCrosses(t *testing.T) {
+	got := schedulesOf([]engine.Schedule{{Handle: "shop/prod/QmIdle", Name: "idle", Refused: "every edge was refused"}})
+	require.Len(t, got, 1)
+	require.Empty(t, got[0].Fires)
+	require.Empty(t, got[0].Starts)
+	require.Equal(t, "every edge was refused", got[0].Refused)
+	require.Empty(t, schedulesOf(nil))
+}
+
+// deaf is a worker that lists no crons: its Crons takes nothing, so it is not the
+// method the worker's protocol asks, and it answers nothing a clock asks.
+type deaf struct{ firing }
+
+func (deaf) Crons() {}
+
+// A worker that cannot list crons is passed over for one that can, and no worker is
+// no crons at all.
+func TestCronsAreAskedOfAWorkerThatAnswers(t *testing.T) {
+	n := newNetwork(t)
+	alone := &workersOn{h: servicetest.As(n.instance(t), Descriptor.Name)}
+	require.False(t, alone.found())
+	require.Nil(t, alone.Schedules(t.Context()))
+
+	workertest.Serve(t, n.instance(t), &deaf{firing{held: &listing{}, fired: &fires{}}})
+	workertest.Serve(t, n.instance(t), &firing{held: &listing{schedules: []Schedule{nightly("0 3 * * *")}}, fired: &fires{}})
+	h := servicetest.As(n.instance(t), Descriptor.Name)
+	w := &workersOn{h: h}
+	require.Eventually(t, func() bool { return len(h.Find(engine.Protocol).Known()) == 2 }, 10*time.Second, 10*time.Millisecond)
+	require.True(t, w.found())
+	got := w.Schedules(t.Context())
+	require.Len(t, got, 1)
+	require.Equal(t, nightly("0 3 * * *").Handle, got[0].Handle)
+}

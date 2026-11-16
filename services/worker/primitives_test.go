@@ -1,15 +1,17 @@
 package worker
 
 import (
+	"encoding/json"
 	"testing"
 
+	"github.com/spf13/afero"
 	"github.com/stretchr/testify/require"
 
-	"github.com/taubyte/tau/core/service"
 	taupeer "github.com/taubyte/tau/p2p/peer"
 	"github.com/taubyte/tau/p2p/peer/peertest"
 	"github.com/taubyte/tau/pkg/invoke"
 	wasmtier "github.com/taubyte/tau/pkg/invoke/wasm"
+	schema "github.com/taubyte/tau/pkg/tcc/taubyte/v2/schema"
 	"github.com/taubyte/tau/services/manifests"
 	primitivesService "github.com/taubyte/tau/services/primitives"
 	"github.com/taubyte/tau/services/worker/engine"
@@ -130,47 +132,51 @@ func TestALogAppendedThroughTheNodeIsReadBackFromTheService(t *testing.T) {
 	require.Equal(t, "second", string(read[1].Data))
 }
 
-func TestTheClockFiresThroughTheWorkerBesideIt(t *testing.T) {
-	mn := peertest.Net(t)
-	n := holdingSync(t, mn, Config{Services: []string{Manifests, Worker, Primitives}})
-	w, ok := service.Local[primitivesService.Workloads](n.host.as(Primitives), engine.Protocol)
-	require.True(t, ok, "a worker offers itself to the clock beside it")
-	require.Empty(t, w.Schedules(t.Context()), "nothing deployed, nothing scheduled")
-
-	without, _, _ := makeNode(t, mn, Config{Services: []string{Manifests, Primitives}})
-	_, ok = service.Local[primitivesService.Workloads](without.host.as(Primitives), engine.Protocol)
-	require.False(t, ok, "a node with no worker runs no clock")
-	require.Empty(t, workloads{without.Service}.Schedules(t.Context()))
-	_, err := workloads{without.Service}.Fire(t.Context(), primitivesService.Target{Project: "shop", Environment: "prod", Kind: "function", Name: "checkout"}, &invoke.Request{Method: "POST", Path: "/"})
-	require.ErrorIs(t, err, ErrNoPrimitives, "and fires nothing")
+// cronProject is a project of one function and one cron firing it, compiled by tcc as
+// a build compiles one.
+func cronProject(t *testing.T) []byte {
+	t.Helper()
+	fs := afero.NewMemMapFs()
+	for path, doc := range map[string]string{
+		"/project.yaml":           "name: shop\nenvironments:\n    prod:\n        branches: [\"*\"]\n",
+		"/package/code.yaml":      "id: 7a1b7561-cb3d-8210-accc-7163dcf4c182\ntype: wasm\n",
+		"/function/checkout.yaml": "id: 6dfadd7a-8f79-882d-b5d2-099f33c4c7d8\npackage:\n    name: code\nexecution:\n    call: handle\n    timeout: 5s\n    memory: 16MB\n",
+		"/cron/nightly.yaml":      "id: 77e85e92-9e5f-8558-b825-473440db8f14\nschedule: \"0 3 * * *\"\nfunction:\n    checkout:\n        ops: [invoke]\n",
+	} {
+		require.NoError(t, afero.WriteFile(fs, path, []byte(doc), 0o644))
+	}
+	c, err := schema.New(schema.WithVirtual(fs, "/"), schema.WithBranch("main"), schema.WithProject(projectID))
+	require.NoError(t, err)
+	obj, _, err := c.Compile(t.Context())
+	require.NoError(t, err)
+	raw, err := json.Marshal(obj.Flat())
+	require.NoError(t, err)
+	return raw
 }
 
-func TestAFireRunsOnTheWorkerItCanReach(t *testing.T) {
+// A worker lists every cron in the deployments placed in its region over its protocol,
+// for a primitives node to fire: one in a deployment nothing has asked for included.
+func TestAWorkerListsItsRegionsCronsOverItsProtocol(t *testing.T) {
 	mn := peertest.Net(t)
-	at := primitivesService.Target{Project: "shop", Environment: "prod", Kind: "function", Name: "checkout"}
-	req := &invoke.Request{Method: "POST", Path: "/"}
-
-	none, _, _ := makeNode(t, mn, Config{Services: []string{Manifests}})
-	_, err := none.fire(t.Context(), at, req)
-	require.ErrorIs(t, err, ErrNoPrimitives)
-
-	answers := &answering{name: "wasm", status: 200}
-	c := dialingNode(t, mn, answers)
-	res, err := c.node.fire(t.Context(), at, req)
+	n, h, _ := makeNode(t, mn, Config{Services: []string{Manifests, Worker}})
+	c, err := engine.NewClient(h, h.ID())
 	require.NoError(t, err)
-	require.Equal(t, 200, res.Status)
-	require.Len(t, answers.seen(), 1, "this node's own worker ran it")
-}
+	t.Cleanup(c.Close)
 
-func TestAFireIsPlacedWhereThereIsDiscovery(t *testing.T) {
-	mn := peertest.Net(t)
-	answers := &answering{name: "wasm", status: 200}
-	n, _ := consuming(t, mn, answers, compiled())
-	require.NotNil(t, n.workers)
-
-	res, err := n.fire(t.Context(), primitivesService.Target{Project: "shop", Environment: "prod", Kind: "function", Name: "checkout"},
-		&invoke.Request{Method: "POST", Path: "/"})
+	crons, err := c.Crons(t.Context())
 	require.NoError(t, err)
-	require.Equal(t, 200, res.Status)
-	require.Len(t, answers.seen(), 1)
+	require.Empty(t, crons, "nothing deployed, nothing scheduled")
+
+	compiled := cronProject(t)
+	_, err = n.Manifests().Local().Publish(t.Context(), manifests.Publication{
+		Project: projectID, Environment: "prod", Revision: 1, Compiled: compiled,
+		Views: []manifests.View{{Destination: schema.DefaultRegion, Compiled: compiled}},
+	})
+	require.NoError(t, err)
+
+	crons, err = c.Crons(t.Context())
+	require.NoError(t, err)
+	require.Len(t, crons, 1, "the cron of a deployment no request has touched")
+	require.Equal(t, "nightly", crons[0].Name)
+	require.Equal(t, []engine.Target{{Project: projectID, Environment: "prod", Kind: "function", Name: "checkout"}}, crons[0].Fires)
 }

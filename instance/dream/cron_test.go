@@ -14,6 +14,8 @@ import (
 
 	"github.com/taubyte/tau/instance"
 	nodeDream "github.com/taubyte/tau/instance/dream"
+	"github.com/taubyte/tau/pkg/invoke"
+	"github.com/taubyte/tau/pkg/specs"
 	primitivesService "github.com/taubyte/tau/services/primitives"
 )
 
@@ -94,4 +96,33 @@ func TestAScheduleFiresOnceAcrossAFleet(t *testing.T) {
 		}
 		return n > 1
 	}, 20*time.Second, time.Second, "one slot was fired more than once")
+}
+
+// A cron in a deployment no request has touched fires: a primitives node asks a worker
+// over p2p for every cron placed in its region, not only the deployments that worker
+// already holds. The fire is read back from the log through primitives, so nothing
+// invokes the project before it fires.
+func TestACronInADeploymentNothingTouchedFires(t *testing.T) {
+	u, err := nodeDream.Start(t.Context(), t.Name(), nodeDream.Config{
+		Services: fleetServices,
+		Copies:   2,
+		Configure: func(_ int, c *instance.Config) {
+			c.Sections[service.Primitives] = primitivesService.Config{Sweep: time.Second}
+		},
+	})
+	require.NoError(t, err)
+	t.Cleanup(u.Close)
+
+	cloud := publish(t, u, u.Pids(), deployed{name: "with/cron/skip", host: "cron.example.com"}, artifacts{"": cacherWASM(t)})
+	require.Len(t, cloud, 2)
+	fires := invoke.Grant{Kind: "sync", Label: "fires", Handle: specs.Handle(cloud[0].project, "prod", cloud[0].idOf(t, "sync", "fires"))}
+
+	require.Eventually(t, func() bool {
+		for _, r := range cloud {
+			if read, err := r.node.Primitives().Local().Read(t.Context(), fires, "", 10); err == nil && len(read) > 0 {
+				return true
+			}
+		}
+		return false
+	}, formingBudget+2*time.Minute, time.Second, "a cron in a deployment nothing touched never fired")
 }

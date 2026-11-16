@@ -9,6 +9,7 @@ import (
 	"github.com/taubyte/tau/pkg/invoke"
 	"github.com/taubyte/tau/pkg/specs"
 	schema "github.com/taubyte/tau/pkg/tcc/taubyte/v2/schema"
+	"github.com/taubyte/tau/services/manifests"
 )
 
 // Schedules answers what this node should fire, the cron half of consume.go. A cron
@@ -61,17 +62,24 @@ type Schedule struct {
 // cronKind is the vocabulary's name for a schedule.
 const cronKind = specs.KindCron
 
-// Schedules is every cron in the deployments this node already holds; manifests
-// does not enumerate. A cron in an untouched deployment does not fire. The composer
-// hands this to services/primitives.
+// Schedules is every cron in the deployments this node already holds.
 func (s *Service) Schedules(ctx context.Context) []Schedule {
-	var out []Schedule
-	s.eachDeployment(ctx, func(proj *specs.Project, name, environment string) {
-		eachScope(proj, nil, func(scope []string) {
-			out = append(out, schedulesIn(proj, name, environment, scope)...)
-		})
-	})
+	return s.SchedulesOf(ctx, s.projects.Deployments())
+}
 
+// SchedulesOf is every cron in deployments, each read as this node reads any project;
+// one it cannot read holds none.
+func (s *Service) SchedulesOf(ctx context.Context, deployments []manifests.Deployment) []Schedule {
+	var out []Schedule
+	for _, at := range deployments {
+		proj, _, err := s.projects.At(ctx, at)
+		if err != nil {
+			continue
+		}
+		eachScope(proj, nil, func(scope []string) {
+			out = append(out, schedulesIn(proj, at.Project, at.Environment, scope)...)
+		})
+	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Handle < out[j].Handle })
 	return out
 }

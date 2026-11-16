@@ -9,13 +9,9 @@ import (
 
 	"github.com/taubyte/tau/core/kvdb"
 	"github.com/taubyte/tau/core/service"
-	"github.com/taubyte/tau/p2p/rpc"
 	pkgkvdb "github.com/taubyte/tau/pkg/kvdb"
 	"github.com/taubyte/tau/pkg/raft"
 	"github.com/taubyte/tau/services/cm/settings"
-	"github.com/taubyte/tau/services/manifests"
-	placements "github.com/taubyte/tau/services/placement"
-	"github.com/taubyte/tau/services/worker/engine"
 )
 
 // Service is primitives as an instance runs it.
@@ -51,16 +47,16 @@ func (s *server) Descriptor() service.Descriptor { return Descriptor }
 
 // Start runs primitives on its node: its group opened by the node, its records in a
 // replicated database on the peer, its declarations read through the manifests in
-// the node's region, its clock the node's, its fires through the workloads beside
-// it, and each minute's window handed to the node placement advises.
+// the node's region, its clock the node's, its crons listed and fired by the workers
+// discovery finds, and each minute's window handed to the node placement advises.
 func (s *server) Start(ctx context.Context) error {
 	h, cfg := s.h, s.section
 	groups, ok := service.Get[raft.Groups](h)
 	if !ok {
 		return ErrNoConsensus
 	}
-	views := manifests.ViewsOn(h)
 	region := settings.On(h)
+	s.owned = append(s.owned, region)
 	dead := DefaultDeadLetterRetention
 	if cfg.DeadLetter.Age != 0 {
 		dead.age = cfg.DeadLetter.Age
@@ -68,8 +64,7 @@ func (s *server) Start(ctx context.Context) error {
 	if cfg.DeadLetter.Size != 0 {
 		dead.size = cfg.DeadLetter.Size
 	}
-	err := s.assemble(h.Peer().Host(),
-		withRegister(views),
+	err := s.assemble(h,
 		withConsensus(groups),
 		withRecords(func(name string) (kvdb.Instance, error) {
 			return pkgkvdb.Open(h.Peer(), Descriptor.Name+"/"+name,
@@ -78,27 +73,11 @@ func (s *server) Start(ctx context.Context) error {
 		}),
 		withClock(h.Now),
 		withSweep(cfg.Sweep),
-		withDeadLetterRetention(dead.age, dead.size),
-		withWorkloads(workerOn{h}))
+		withDeadLetterRetention(dead.age, dead.size))
 	if err != nil {
-		views.Close()
-		region.Close()
 		return err
 	}
-	advice := placements.NewClient(h)
-	self := h.Peer().Host()
-	tasking := rpc.Reach(h.Retry(),
-		func(ctx context.Context) (libp2ppeer.ID, error) { return clockFor(ctx, h, advice) },
-		func(p libp2ppeer.ID) (Clocks, error) { return dialClocks(self, p) })
-	s.task = func(ctx context.Context, since, upto time.Time) error {
-		to, err := tasking.Now(ctx)
-		if err != nil {
-			return err
-		}
-		return to.CronTask(ctx, since, upto)
-	}
-	s.owned = append(s.owned, views, region, tasking, advice)
-	s.reportTo(advice)
+	s.reportTo(s.advice)
 	if err := s.serve(ctx); err != nil {
 		return err
 	}
@@ -107,10 +86,3 @@ func (s *server) Start(ctx context.Context) error {
 }
 
 func dialClocks(h host.Host, id libp2ppeer.ID) (Clocks, error) { return NewClient(h, id) }
-
-// workerOn is the worker its node's discovery names, when it runs one.
-type workerOn struct{ h service.Host }
-
-func (w workerOn) Workloads() (Workloads, bool) {
-	return service.Local[Workloads](w.h, engine.Protocol)
-}

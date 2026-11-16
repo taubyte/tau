@@ -3,17 +3,23 @@ package primitives
 import (
 	"context"
 	"errors"
+	"net"
 	"net/http"
 	"strconv"
 	"sync"
 	"testing"
 	"time"
 
+	"connectrpc.com/connect"
 	"github.com/stretchr/testify/require"
 
-	"github.com/taubyte/tau/core/service"
+	"github.com/taubyte/tau/p2p/rpc"
 	"github.com/taubyte/tau/pkg/invoke"
+	"github.com/taubyte/tau/pkg/proto/codec"
+	primitivesv1 "github.com/taubyte/tau/pkg/proto/gen/tau/primitives/v1"
+	"github.com/taubyte/tau/pkg/proto/gen/tau/primitives/v1/primitivesv1connect"
 	"github.com/taubyte/tau/pkg/queue"
+	"github.com/taubyte/tau/services/worker/engine"
 )
 
 // Drives the clock rather than waiting for it. Most tests keep both acts (the
@@ -33,27 +39,22 @@ func clocking(t *testing.T, s Schedule) (*harness, *fires) {
 func clockingOn(t *testing.T, cluster leader, s Schedule) (*harness, *fires) {
 	t.Helper()
 
+	n := newNetwork(t)
 	fired := &fires{status: 200}
-	held := &listing{schedules: []Schedule{s}}
-	h := startingOn(t, cluster,
-		clockOf(held.of, fired.serve))
-
-	return h, fired
+	n.working(t, &listing{schedules: []Schedule{s}}, fired)
+	return startingIn(t, n, cluster), fired
 }
 
-// tasking is a clock with somewhere to send a window that is NOT this node, so
-// a test can see the message the leader's turn is made of.
+// tasking is a clock with another primitives node on the network to send a window
+// to, so a test can see the message the leader's turn is made of.
 func tasking(t *testing.T, s Schedule) (*taskings, *harness, *fires) {
 	t.Helper()
 
-	sent := &taskings{}
+	n := newNetwork(t)
+	sent := servingTaskings(t, n)
 	fired := &fires{status: 200}
-	held := &listing{schedules: []Schedule{s}}
-	h := startingOn(t, newCluster(),
-		clockOf(held.of, fired.serve),
-		withTasking(sent.take))
-
-	return sent, h, fired
+	n.working(t, &listing{schedules: []Schedule{s}}, fired)
+	return sent, startingIn(t, n, newCluster()), fired
 }
 
 // nightly is the fixture's schedule: one cron edging to one function.
@@ -692,19 +693,37 @@ func (l *listing) of(context.Context) []Schedule {
 	return append([]Schedule(nil), l.schedules...)
 }
 
-// taskings is the node the leader hands a window to, standing in for a stream:
-// every window it was given, in order, and whether it took them.
+// taskings is another primitives node the leader hands a window to: every window it
+// was given, in order, and whether it took them. It answers nothing else.
 type taskings struct {
+	primitivesv1connect.UnimplementedPrimitivesServiceHandler
+
 	mu      sync.Mutex
 	handed  [][2]time.Time
 	refusal error
 }
 
-func (k *taskings) take(_ context.Context, since, upto time.Time) error {
+// servingTaskings is a taskings on an instance of its own on n.
+func servingTaskings(t *testing.T, n *network) *taskings {
+	t.Helper()
+	k := &taskings{}
+	mux := http.NewServeMux()
+	mux.Handle(primitivesv1connect.NewPrimitivesServiceHandler(k, codec.Option()))
+	srv, err := rpc.Listen(t.Context(), n.instance(t).Host(), Protocol, mux)
+	require.NoError(t, err)
+	t.Cleanup(func() { srv.Close() })
+	return k
+}
+
+func (k *taskings) CronTask(_ context.Context, req *connect.Request[primitivesv1.CronTaskRequest]) (*connect.Response[primitivesv1.Empty], error) {
+	since, upto := windowOf(req.Msg)
 	k.mu.Lock()
 	defer k.mu.Unlock()
 	k.handed = append(k.handed, [2]time.Time{since, upto})
-	return k.refusal
+	if k.refusal != nil {
+		return nil, wire(k.refusal)
+	}
+	return connect.NewResponse(&primitivesv1.Empty{}), nil
 }
 
 func (k *taskings) seen() [][2]time.Time {
@@ -787,27 +806,50 @@ func (f *fires) inflight() int {
 	return f.running
 }
 
-// workloadsOf is the workloads a test fires through: a listing and somewhere for the
-// fires to land.
-type workloadsOf struct {
-	of    func(context.Context) []Schedule
-	serve func(context.Context, Target, *invoke.Request) (*invoke.Response, error)
+// firing is a worker on the network: it lists held's crons, lands their fires in
+// fired, and runs nothing else.
+type firing struct {
+	held  *listing
+	fired *fires
 }
 
-func (w workloadsOf) Workloads() (Workloads, bool) { return w, true }
-func (workloadsOf) Descriptor() service.Descriptor { return service.Descriptor{} }
+var errNotHere = errors.New("this worker runs only what a cron fires")
 
-func (workloadsOf) Start(context.Context) error                { return nil }
-func (workloadsOf) Close() error                               { return nil }
-func (w workloadsOf) Schedules(ctx context.Context) []Schedule { return w.of(ctx) }
-func (w workloadsOf) Fire(ctx context.Context, at Target, req *invoke.Request) (*invoke.Response, error) {
-	return w.serve(ctx, at, req)
+func (f *firing) Crons(ctx context.Context) ([]engine.Schedule, error) {
+	var out []engine.Schedule
+	for _, s := range f.held.of(ctx) {
+		var fires []engine.Target
+		for _, at := range s.Fires {
+			fires = append(fires, engine.Target{Project: at.Project, Environment: at.Environment, Scope: at.Scope, Kind: at.Kind, Name: at.Name})
+		}
+		out = append(out, engine.Schedule{
+			Handle: s.Handle, ID: s.ID, Name: s.Name, Path: s.Path, Spec: s.Spec, Timezone: s.Timezone,
+			OnOverlap: s.OnOverlap, Jitter: s.Jitter, Fires: fires, Starts: s.Starts, Refused: s.Refused,
+		})
+	}
+	return out, nil
 }
 
-// clockOf is a clock over those workloads, always beside the service.
-func clockOf(of func(context.Context) []Schedule, serve func(context.Context, Target, *invoke.Request) (*invoke.Response, error)) option {
-	return withWorkloads(workloadsOf{of: of, serve: serve})
+func (f *firing) Invoke(ctx context.Context, at engine.Target, req *invoke.Request) (*invoke.Response, error) {
+	return f.fired.serve(ctx, Target{Project: at.Project, Environment: at.Environment, Scope: at.Scope, Kind: at.Kind, Name: at.Name}, req)
 }
+
+func (*firing) Transform(context.Context, engine.Target, *invoke.Request) (*invoke.Outcome, error) {
+	return nil, errNotHere
+}
+func (*firing) Route(context.Context, engine.Target, *invoke.Request) (*invoke.Routing, error) {
+	return nil, errNotHere
+}
+func (*firing) Direct(context.Context, engine.Target, *invoke.Connection, []byte) (*invoke.Direction, error) {
+	return nil, errNotHere
+}
+func (*firing) Shape(context.Context, engine.Target, *invoke.Stream) (*invoke.Shaping, error) {
+	return nil, errNotHere
+}
+func (*firing) Lookup(context.Context, engine.Target, invoke.Question) (*invoke.Resolution, error) {
+	return nil, errNotHere
+}
+func (*firing) Conn(context.Context, engine.Target, string) (net.Conn, error) { return nil, errNotHere }
 
 // depthReader is a queue, as a test reads its depth.
 type depthReader interface {

@@ -3,7 +3,6 @@ package primitive_test
 import (
 	"context"
 	"errors"
-	"reflect"
 	"testing"
 	"time"
 
@@ -12,7 +11,6 @@ import (
 	"github.com/taubyte/tau/pkg/invoke"
 	wasmtier "github.com/taubyte/tau/pkg/invoke/wasm"
 	primitives "github.com/taubyte/tau/services/primitives"
-	"github.com/taubyte/tau/services/worker/engine"
 	"github.com/taubyte/tau/services/worker/primitive"
 )
 
@@ -276,107 +274,4 @@ func TestAReadCarriesTheCursorAndTheLimit(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, service.records, got)
 	require.Equal(t, []read{{jobs(), "1", 10}}, service.reads)
-}
-
-// holding is a Deployments double: the crons a worker resolved.
-type holding struct {
-	held  []engine.Schedule
-	asked int
-}
-
-func (h *holding) Schedules(context.Context) []engine.Schedule {
-	h.asked++
-	return h.held
-}
-
-// aCron is one schedule with EVERY FIELD SET, so the translation below is
-// checked against the shape rather than against the fields somebody remembered.
-func aCron() engine.Schedule {
-	return engine.Schedule{
-		Handle:    "shop/prod/QmNightly",
-		ID:        "QmNightly",
-		Name:      "nightly",
-		Scope:     []string{"billing"},
-		Path:      "/billing/nightly",
-		Spec:      "0 3 * * *",
-		Timezone:  "Europe/Paris",
-		OnOverlap: "skip",
-		Jitter:    30 * time.Second,
-		Fires: []engine.Target{{
-			Project:     "shop",
-			Environment: "prod",
-			Scope:       []string{"billing"},
-			Kind:        "function",
-			Name:        "invoice",
-		}},
-		Starts:  []invoke.Grant{{Kind: "sync", Label: "steps", Handle: "shop/prod/QmSteps"}},
-		Refused: "one edge named nothing",
-	}
-}
-
-func TestEveryFieldOfAScheduleCrosses(t *testing.T) {
-	got := primitive.Schedules(t.Context(), &holding{held: []engine.Schedule{aCron()}})
-	require.Len(t, got, 1)
-
-	// THE ASSERTION IS OVER THE DESTINATION'S OWN FIELDS, so a field added to
-	// the service's shape and forgotten here fails rather than being a zero
-	// nobody noticed.
-	value := reflect.ValueOf(got[0])
-	for i := range value.NumField() {
-		require.False(t, value.Field(i).IsZero(),
-			"%s did not cross from the worker's schedule", value.Type().Field(i).Name)
-	}
-
-	from, to := aCron(), got[0]
-	require.Equal(t, from.Handle, to.Handle)
-	require.Equal(t, from.ID, to.ID)
-	require.Equal(t, from.Name, to.Name)
-	require.Equal(t, from.Path, to.Path)
-	require.Equal(t, from.Spec, to.Spec)
-	require.Equal(t, from.Timezone, to.Timezone)
-	require.Equal(t, from.OnOverlap, to.OnOverlap)
-	require.Equal(t, from.Jitter, to.Jitter)
-	require.Equal(t, from.Starts, to.Starts)
-	require.Equal(t, from.Refused, to.Refused)
-}
-
-func TestEveryFieldOfATargetCrosses(t *testing.T) {
-	got := primitive.Schedules(t.Context(), &holding{held: []engine.Schedule{aCron()}})
-	require.Len(t, got[0].Fires, 1)
-
-	fired := reflect.ValueOf(got[0].Fires[0])
-	for i := range fired.NumField() {
-		require.False(t, fired.Field(i).IsZero(),
-			"a target's %s did not cross", fired.Type().Field(i).Name)
-	}
-
-	want := aCron().Fires[0]
-	require.Equal(t, primitives.Target{
-		Project:     want.Project,
-		Environment: want.Environment,
-		Scope:       want.Scope,
-		Kind:        want.Kind,
-		Name:        want.Name,
-	}, got[0].Fires[0])
-}
-
-func TestANodeWithNoWorkerHoldsNoSchedules(t *testing.T) {
-	require.Nil(t, primitive.Schedules(t.Context(), nil))
-}
-
-func TestAWorkerHoldingNoCronsAnswersEmpty(t *testing.T) {
-	holds := &holding{}
-	got := primitive.Schedules(t.Context(), holds)
-	require.Empty(t, got)
-	require.Equal(t, 1, holds.asked)
-}
-
-func TestACronThatFiresNothingStillCrosses(t *testing.T) {
-	bare := engine.Schedule{Handle: "shop/prod/QmIdle", Name: "idle", Refused: "every edge was refused"}
-
-	got := primitive.Schedules(t.Context(), &holding{held: []engine.Schedule{bare}})
-	require.Len(t, got, 1)
-	require.Empty(t, got[0].Fires)
-	require.Empty(t, got[0].Starts)
-	require.Equal(t, "every edge was refused", got[0].Refused)
 }

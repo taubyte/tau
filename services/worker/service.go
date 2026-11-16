@@ -34,7 +34,6 @@ import (
 	databaseService "github.com/taubyte/tau/services/database"
 	"github.com/taubyte/tau/services/manifests"
 	placements "github.com/taubyte/tau/services/placement"
-	primitivesService "github.com/taubyte/tau/services/primitives"
 	"github.com/taubyte/tau/services/storage"
 	"github.com/taubyte/tau/services/vault"
 	"github.com/taubyte/tau/services/worker/admit"
@@ -163,7 +162,7 @@ func (n *Service) Start(ctx context.Context) error {
 		return err
 	}
 	// THE WORKER'S PROTOCOL is its engine's workloads and this node's admissions.
-	serving, err := engine.Serve(ctx, n.host.Peer().Host(), answers{Service: n.worker, admit: n.admit})
+	serving, err := engine.Serve(ctx, n.host.Peer().Host(), answers{Service: n.worker, admit: n.admit, views: n.views})
 	if err != nil {
 		return err
 	}
@@ -364,13 +363,18 @@ func (n *Service) open() error {
 }
 
 // answers is the worker's protocol as this node answers it: its engine's workloads,
-// and who may attach to an instance of a store or pass a route's guard.
+// who may attach to an instance of a store or pass a route's guard, and its region's
+// crons.
 type answers struct {
 	*engine.Service
 	admit *admit.Admissions
+	views *manifests.Views
 }
 
-var _ engine.Admits = answers{}
+var (
+	_ engine.Admits = answers{}
+	_ engine.Crons  = answers{}
+)
 
 func (a answers) AdmitInstance(ctx context.Context, handle string, settings map[string]string, instance string) error {
 	return a.admit.AdmitInstance(ctx, handle, settings, instance)
@@ -378,6 +382,20 @@ func (a answers) AdmitInstance(ctx context.Context, handle string, settings map[
 
 func (a answers) AdmitRequest(ctx context.Context, at engine.Target, req *invoke.Request) (*invoke.Admission, error) {
 	return a.admit.AdmitRequest(ctx, at, req)
+}
+
+// Crons is every cron in the deployments placed in this node's region, which a
+// primitives node fires: every one manifests assigns here, touched or not.
+func (a answers) Crons(ctx context.Context) ([]engine.Schedule, error) {
+	assigned, err := a.views.Assigned(ctx)
+	if err != nil {
+		return nil, err
+	}
+	deployments := make([]manifests.Deployment, 0, len(assigned))
+	for _, d := range assigned {
+		deployments = append(deployments, manifests.Deployment{Project: d.Project, Environment: d.Environment})
+	}
+	return a.Service.SchedulesOf(ctx, deployments), nil
 }
 
 // Worker is the worker this node runs, nil before it starts.
@@ -420,14 +438,6 @@ func (n *Service) Artifact(ctx context.Context, project, environment, kind, reso
 }
 
 // Schedules and Fire are the worker as the primitives clock fires through it.
-func (n *Service) Schedules(ctx context.Context) []primitivesService.Schedule {
-	return workloads{n}.Schedules(ctx)
-}
-
-func (n *Service) Fire(ctx context.Context, at primitivesService.Target, req *invoke.Request) (*invoke.Response, error) {
-	return workloads{n}.Fire(ctx, at, req)
-}
-
 // Tiers is what this worker's pool can run.
 func (n *Service) Tiers() []invoke.Runtime { return n.runtimes }
 

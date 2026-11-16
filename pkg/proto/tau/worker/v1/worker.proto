@@ -317,6 +317,46 @@ message AdmitRequestResponse {
   string denied = 2;
 }
 
+// CronsRequest asks a worker for every cron in the deployments placed in its region.
+message CronsRequest {}
+
+// Grant is one resource a workload may reach, as the compute tier hands it: the
+// kind, the author's label, the handle that backs it, the ops asked for, what the
+// target declared, and why this cloud refuses it when it does.
+message Grant {
+  string kind = 1;
+  string label = 2;
+  string handle = 3;
+  repeated string ops = 4;
+  map<string, string> settings = 5;
+  string refused = 6;
+}
+
+// Cron is one cron resolved: where it lives, when it fires, and what it fires.
+message Cron {
+  // The deployment and the cron's own id, which names its fire queue.
+  string handle = 1;
+  string id = 2;
+  string name = 3;
+  repeated string scope = 4;
+  string path = 5;
+  // The cron expression and the IANA zone it is written in.
+  string spec = 6;
+  string timezone = 7;
+  string on_overlap = 8;
+  int64 jitter_ms = 9;
+  // Every target it fires, and every workflow it starts as the grant of its first
+  // step's queue.
+  repeated Target fires = 10;
+  repeated Grant starts = 11;
+  // Why this cloud will not fire some part of it.
+  string refused = 12;
+}
+
+message CronsResponse {
+  repeated Cron crons = 1;
+}
+
 // LookupResponse is what the resolver answered. exists false is NXDOMAIN; true with
 // no records is the name holding nothing of that type.
 message LookupResponse {
@@ -383,4 +423,8 @@ service WorkerService {
 
   // AdmitRequest asks a route's guard whether one request may pass.
   rpc AdmitRequest(AdmitRequestRequest) returns (AdmitRequestResponse);
+
+  // Crons is every cron in the deployments placed in this worker's region, which a
+  // primitives node fires.
+  rpc Crons(CronsRequest) returns (CronsResponse);
 }

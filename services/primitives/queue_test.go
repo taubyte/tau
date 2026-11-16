@@ -6,9 +6,10 @@ import (
 	"testing"
 	"time"
 
-	mocknet "github.com/libp2p/go-libp2p/p2p/net/mock"
 	"github.com/stretchr/testify/require"
 
+	"github.com/taubyte/tau/core/service/servicetest"
+	"github.com/taubyte/tau/p2p/peer/peertest"
 	wasmtier "github.com/taubyte/tau/pkg/invoke/wasm"
 )
 
@@ -162,7 +163,7 @@ func TestAQueueIsBoundedBySizeAndAge(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, uint64(1), depth.Ready, "a refused send adds nothing")
 
-	client, _ := wiredWith(t)
+	client, _ := wired(t)
 	require.NoError(t, client.Send(ctx, bounded, "1", []byte("12345")))
 	err = client.Send(ctx, bounded, "2", []byte("12345"))
 	require.Error(t, err)
@@ -184,14 +185,11 @@ func TestAQueueIsBoundedBySizeAndAge(t *testing.T) {
 // node holding the namespace sends, appends, claims and settles through the node it
 // found.
 func TestAWriteOffTheLeaderIsMadeOnTheNodeItNames(t *testing.T) {
-	mn := mocknet.New()
-	t.Cleanup(func() { mn.Close() })
-	writer := startingIn(t, mn, newCluster())
+	n := newNetwork(t)
+	writer := startingIn(t, n, newCluster())
 	follows := newCluster()
-	follower := startingIn(t, mn, follows)
+	follower := startingIn(t, n, follows)
 	follows.follow(writer.host.ID())
-	require.NoError(t, mn.LinkAll())
-	require.NoError(t, mn.ConnectAllButSelf())
 	ctx := t.Context()
 	jobs, audit := grantFor(jobsID), grantFor(auditID)
 
@@ -237,15 +235,12 @@ func TestAWriteOffTheLeaderIsMadeOnTheNodeItNames(t *testing.T) {
 // A LEADER THAT CANNOT BE REACHED LEAVES THE REFUSAL AS IT WAS, naming who may write,
 // so the caller retries rather than reading a broken cloud.
 func TestAWriteWhoseLeaderCannotBeReachedKeepsTheRefusal(t *testing.T) {
-	mn := mocknet.New()
-	t.Cleanup(func() { mn.Close() })
-	absent, err := mocknet.New().GenPeer()
-	require.NoError(t, err)
+	absent := servicetest.New(t, peertest.Net(t))
 	follows := newCluster()
-	follower := startingIn(t, mn, follows)
+	follower := startingIn(t, newNetwork(t), follows)
 	follows.follow(absent.ID())
 
-	err = follower.Local().Send(t.Context(), grantFor(jobsID), "job-1", []byte("resize"))
+	err := follower.Local().Send(t.Context(), grantFor(jobsID), "job-1", []byte("resize"))
 	require.ErrorIs(t, err, wasmtier.ErrNotWritable)
 	var named NotLeading
 	require.ErrorAs(t, err, &named)

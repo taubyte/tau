@@ -248,6 +248,19 @@ func (c *Client) AdmitRequest(ctx context.Context, at specs.Address, req *invoke
 	return &invoke.Admission{Granted: res.Msg.GetGranted(), Denied: res.Msg.GetDenied()}, nil
 }
 
+// Crons is every cron in the deployments placed in that node's region.
+func (c *Client) Crons(ctx context.Context) ([]Schedule, error) {
+	res, err := c.svc.Crons(ctx, connect.NewRequest(&workerv1.CronsRequest{}))
+	if err != nil {
+		return nil, unwire(err)
+	}
+	out := make([]Schedule, 0, len(res.Msg.GetCrons()))
+	for _, w := range res.Msg.GetCrons() {
+		out = append(out, cronOf(w))
+	}
+	return out, nil
+}
+
 func targetWire(t specs.Address) *workerv1.Target {
 	return &workerv1.Target{
 		Project: t.Project, Environment: t.Environment,
@@ -279,7 +292,7 @@ func unwire(err error) error {
 	candidates := map[connect.Code][]error{
 		connect.CodeInvalidArgument:    {ErrNoTarget},
 		connect.CodeInternal:           {ErrNoOutcome},
-		connect.CodeUnimplemented:      {ErrNoAdmission},
+		connect.CodeUnimplemented:      {ErrNoAdmission, ErrNoCrons},
 		connect.CodeNotFound:           {manifests.ErrNotPublished, manifests.ErrNoObject, specs.ErrNotFound},
 		connect.CodeFailedPrecondition: {ErrNoRuntime, ErrAmbiguous, ErrNoArtifact, ErrNoSecrets, invoke.ErrNoRuntime},
 		connect.CodeResourceExhausted:  {invoke.ErrAtCapacity},

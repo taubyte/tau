@@ -11,7 +11,6 @@ import (
 	"github.com/taubyte/tau/pkg/invoke"
 	wasmtier "github.com/taubyte/tau/pkg/invoke/wasm"
 	primitives "github.com/taubyte/tau/services/primitives"
-	"github.com/taubyte/tau/services/worker/engine"
 )
 
 // Seam is every surface this node reaches the primitives service through: the
@@ -106,53 +105,4 @@ func (b *Backing) Read(ctx context.Context, grant invoke.Grant, after string, li
 		return nil, err
 	}
 	return seam.Read(ctx, grant, after, limit)
-}
-
-// Deployments is the worker's view of what this node is already serving.
-//
-// ONE METHOD AND NOT THE WORKER, because that one is the whole of what the
-// service has to be told: which crons exist. A parameter typed as the worker
-// would carry Invoke, Resolve, Transform, Route, Direct, Shape and Conn along
-// with it, none of which a schedule has any business reaching.
-type Deployments interface {
-	Schedules(ctx context.Context) []engine.Schedule
-}
-
-// Schedules is every cron in the deployments a worker holds, in the primitives
-// service's shape, the one place the two shapes meet. holds may be nil (no worker
-// yet). Every field must cross: a lost timezone fires a nightly job at the right time
-// in the wrong place.
-func Schedules(ctx context.Context, holds Deployments) []primitives.Schedule {
-	if holds == nil {
-		return nil
-	}
-
-	held := holds.Schedules(ctx)
-	out := make([]primitives.Schedule, 0, len(held))
-	for _, s := range held {
-		fires := make([]primitives.Target, 0, len(s.Fires))
-		for _, at := range s.Fires {
-			fires = append(fires, primitives.Target{
-				Project:     at.Project,
-				Environment: at.Environment,
-				Scope:       at.Scope,
-				Kind:        at.Kind,
-				Name:        at.Name,
-			})
-		}
-		out = append(out, primitives.Schedule{
-			Handle:    s.Handle,
-			Name:      s.Name,
-			ID:        s.ID,
-			Path:      s.Path,
-			Spec:      s.Spec,
-			Timezone:  s.Timezone,
-			OnOverlap: s.OnOverlap,
-			Jitter:    s.Jitter,
-			Fires:     fires,
-			Starts:    s.Starts,
-			Refused:   s.Refused,
-		})
-	}
-	return out
 }

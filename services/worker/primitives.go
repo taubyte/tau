@@ -1,17 +1,13 @@
 package worker
 
 import (
-	"context"
 	"errors"
-	"fmt"
 
 	"github.com/libp2p/go-libp2p/core/host"
 	libp2ppeer "github.com/libp2p/go-libp2p/core/peer"
 
 	"github.com/taubyte/tau/core/service"
-	"github.com/taubyte/tau/pkg/invoke"
 	primitivesService "github.com/taubyte/tau/services/primitives"
-	"github.com/taubyte/tau/services/worker/engine"
 	"github.com/taubyte/tau/services/worker/primitive"
 )
 
@@ -39,23 +35,6 @@ func (n *Service) openPrimitivesReach() {
 		})
 }
 
-// workloads is the worker as the primitives clock fires through it: which crons
-// exist, read off the worker, and where a fire runs, through placement.
-type workloads struct{ n *Service }
-
-var _ primitivesService.Workloads = workloads{}
-
-func (w workloads) Schedules(ctx context.Context) []primitivesService.Schedule {
-	if w.n.worker == nil {
-		return nil
-	}
-	return primitive.Schedules(ctx, w.n.worker)
-}
-
-func (w workloads) Fire(ctx context.Context, at primitivesService.Target, req *invoke.Request) (*invoke.Response, error) {
-	return w.n.fire(ctx, at, req)
-}
-
 // syncBacking is this node's one reach into the primitives service, built during
 // construction only: once Start spawns the dispatcher the field is read concurrently.
 func (n *Service) syncBacking() (*primitive.Backing, error) {
@@ -67,29 +46,4 @@ func (n *Service) syncBacking() (*primitive.Backing, error) {
 		n.syncs = backing
 	}
 	return n.syncs, nil
-}
-
-// fire runs what a claimed fire names, wherever it should run.
-//
-// THROUGH PLACEMENT, AND THAT IS WHERE THE WORK SPREADS. A claim is
-// leader-only, so every fire in the cloud is handed out by one node; a firer
-// that also RAN what it claimed would leave the rest of the fleet idle. This is
-// dispatch.go's invoke, for its reasons and with its one exception — a
-// node with no router can place only on itself, so it runs what it claimed rather
-// than refusing it.
-func (n *Service) fire(ctx context.Context, at primitivesService.Target, req *invoke.Request) (*invoke.Response, error) {
-	target := engine.Target{
-		Project:     at.Project,
-		Environment: at.Environment,
-		Scope:       at.Scope,
-		Kind:        at.Kind,
-		Name:        at.Name,
-	}
-	if n.worker == nil {
-		return nil, fmt.Errorf("%w: this node fires for a worker it does not run", ErrNoPrimitives)
-	}
-	if n.workers == nil {
-		return n.worker.Invoke(ctx, target, req)
-	}
-	return n.workers.Invoke(ctx, target, req)
 }

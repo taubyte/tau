@@ -108,36 +108,19 @@ type Schedule struct {
 func (s Schedule) owes() bool { return len(s.Fires)+len(s.Starts) > 0 }
 
 // Workloads is what the clock fires through: which schedules exist, and running what
-// a fire names through placement, so fires spread across the fleet instead of running
-// on the leader. The worker beside this service answers it.
+// a fire names through placement, so fires spread across the workers instead of
+// running on the leader.
 type Workloads interface {
 	Schedules(ctx context.Context) []Schedule
 	Fire(ctx context.Context, at Target, req *invoke.Request) (*invoke.Response, error)
 }
 
-// Beside is where the clock finds the workloads it fires through, asked each time:
-// what runs beside this service can start after it.
-type Beside interface {
-	Workloads() (Workloads, bool)
-}
-
-// withWorkloads is where the clock finds the workloads it fires through.
-func withWorkloads(beside Beside) option {
-	return func(o *options) error {
-		if beside == nil {
-			return errors.New("primitives: nowhere to find workloads")
-		}
-		o.workloads = beside
-		return nil
-	}
-}
-
-// workers is the workloads beside this service, when something answers.
+// workers is the workloads this service fires through, when discovery finds a worker.
 func (s *server) workers() (Workloads, bool) {
-	if s.workloads == nil {
+	if s.workloads == nil || !s.workloads.found() {
 		return nil, false
 	}
-	return s.workloads.Workloads()
+	return s.workloads, true
 }
 
 const (

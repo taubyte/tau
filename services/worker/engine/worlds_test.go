@@ -3,7 +3,9 @@ package engine
 import (
 	"context"
 	"errors"
+	"reflect"
 	"testing"
+	"time"
 
 	"connectrpc.com/connect"
 	"github.com/stretchr/testify/require"
@@ -330,6 +332,51 @@ func TestAdmissionIsAnsweredOverTheWire(t *testing.T) {
 
 	_, err = (&handler{s: g}).AdmitRequest(t.Context(), connect.NewRequest(&workerv1.AdmitRequestRequest{}))
 	require.ErrorIs(t, err, ErrNoTarget)
+}
+
+// listed is a worker listing crons beside its engine, as the worker service does.
+type listed struct {
+	*Service
+	crons []Schedule
+	err   error
+}
+
+func (l listed) Crons(context.Context) ([]Schedule, error) { return l.crons, l.err }
+
+func TestCronsCrossTheWireWithEveryField(t *testing.T) {
+	h, plain := worldsHarness(t)
+	every := Schedule{
+		Handle: "shop/prod/QmNightly", ID: "QmNightly", Name: "nightly", Scope: []string{"billing"}, Path: "/billing/nightly",
+		Spec: "0 3 * * *", Timezone: "Europe/Paris", OnOverlap: "skip", Jitter: 30 * time.Second,
+		Fires:   []Target{{Project: "shop", Environment: "prod", Scope: []string{"billing"}, Kind: "function", Name: "invoice"}},
+		Starts:  []invoke.Grant{{Kind: "sync", Label: "steps", Handle: "shop/prod/QmSteps", Ops: []string{"start"}, Settings: map[string]string{"a": "b"}, Refused: "no"}},
+		Refused: "one edge named nothing",
+	}
+	value := reflect.ValueOf(every)
+	for i := range value.NumField() {
+		require.False(t, value.Field(i).IsZero(), "the fixture leaves %s unset", value.Type().Field(i).Name)
+	}
+
+	for _, l := range []listed{{Service: h.Worker, crons: []Schedule{every}}, {Service: h.Worker, err: errors.New("manifests is out")}} {
+		server := newHost(t, h.mn)
+		serving, err := Serve(t.Context(), server, l)
+		require.NoError(t, err)
+		t.Cleanup(func() { serving.Close() })
+		c, err := NewClient(h.CallerHost, server.ID())
+		require.NoError(t, err)
+		t.Cleanup(c.Close)
+
+		got, err := c.Crons(t.Context())
+		if l.err != nil {
+			require.ErrorContains(t, err, "manifests is out")
+			continue
+		}
+		require.NoError(t, err)
+		require.Equal(t, []Schedule{every}, got)
+	}
+
+	_, err := plain.Crons(t.Context())
+	require.ErrorIs(t, err, ErrNoCrons, "an engine on its own lists no crons")
 }
 
 func TestAWorldCallWithNoTargetIsRefused(t *testing.T) {

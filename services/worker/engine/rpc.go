@@ -46,6 +46,15 @@ type Admits interface {
 // ErrNoAdmission is a worker that answers no admission.
 var ErrNoAdmission = errors.New("worker: this worker answers no admission")
 
+// Crons is what a worker that lists its region's crons adds to its protocol: every
+// cron in the deployments placed there. The worker service answers it.
+type Crons interface {
+	Crons(ctx context.Context) ([]Schedule, error)
+}
+
+// ErrNoCrons is a worker that lists no crons.
+var ErrNoCrons = errors.New("worker: this worker lists no crons")
+
 // Serving is a worker answering its protocol on a host: its calls and its workloads'
 // streams, until Close.
 type Serving struct {
@@ -324,6 +333,22 @@ func (h *handler) AdmitRequest(ctx context.Context, req *connect.Request[workerv
 		return nil, connect.NewError(connect.CodeInternal, ErrNoOutcome)
 	}
 	return connect.NewResponse(&workerv1.AdmitRequestResponse{Granted: out.Granted, Denied: out.Denied}), nil
+}
+
+func (h *handler) Crons(ctx context.Context, _ *connect.Request[workerv1.CronsRequest]) (*connect.Response[workerv1.CronsResponse], error) {
+	c, ok := h.s.(Crons)
+	if !ok {
+		return nil, connect.NewError(connect.CodeUnimplemented, ErrNoCrons)
+	}
+	crons, err := c.Crons(ctx)
+	if err != nil {
+		return nil, wire(err)
+	}
+	out := &workerv1.CronsResponse{}
+	for _, s := range crons {
+		out.Crons = append(out.Crons, cronWire(s))
+	}
+	return connect.NewResponse(out), nil
 }
 
 // targetOf and connectionOf lift the two records every proxy call carries.

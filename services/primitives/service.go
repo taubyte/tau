@@ -21,6 +21,8 @@ import (
 	"github.com/taubyte/tau/pkg/raft"
 	"github.com/taubyte/tau/pkg/specs"
 	"github.com/taubyte/tau/services/manifests"
+	placements "github.com/taubyte/tau/services/placement"
+	"github.com/taubyte/tau/services/worker/placement"
 )
 
 var logger = log.Logger("tau.v2.primitives")
@@ -43,10 +45,11 @@ type server struct {
 	records *records
 	work    *work
 
-	// crons is the clock. It fires through the workloads beside this service, and with
-	// none it runs no clock. See cron.go.
+	// crons is the clock. It fires through the workers discovery finds, and with none
+	// it runs no clock; task hands a minute's window to the node placement advises.
+	// See cron.go.
 	crons     *crons
-	workloads Beside
+	workloads *workersOn
 	task      func(context.Context, time.Time, time.Time) error
 
 	// deliveries is every fire still being invoked, so Close waits for them. The loop is
@@ -73,7 +76,11 @@ type server struct {
 	cluster raft.Cluster
 	formErr error
 
-	// owned is what Start opened for this service, closed after it.
+	// advice is placement, which this service reports itself to and which advises
+	// the node a minute's window goes to.
+	advice *placements.Client
+
+	// owned is what this service opened, closed after it.
 	owned []io.Closer
 
 	startMu   sync.Mutex
@@ -88,28 +95,12 @@ type server struct {
 type option func(*options) error
 
 type options struct {
-	source manifests.Source
 	groups raft.Groups
 	stores Records
 
 	now   func() time.Time
 	sweep time.Duration
 	dead  retention
-
-	workloads Beside
-	task      func(context.Context, time.Time, time.Time) error
-}
-
-// withRegister is where declarations are read from. Required, and it is the
-// whole of why a caller cannot describe a queue — see declarations.go.
-func withRegister(source manifests.Source) option {
-	return func(o *options) error {
-		if source == nil {
-			return ErrNoManifests
-		}
-		o.source = source
-		return nil
-	}
 }
 
 // withConsensus is how this node opens the group its primitives run in.
@@ -164,19 +155,6 @@ func withDeadLetterRetention(age time.Duration, size int64) option {
 	}
 }
 
-// withTasking is how a window leaves the leader, injected because the composer
-// already discovers primitives nodes and keeps streams to them. Without one the clock
-// tasks itself.
-func withTasking(to func(ctx context.Context, since, upto time.Time) error) option {
-	return func(o *options) error {
-		if to == nil {
-			return errors.New("primitives: a nil tasking")
-		}
-		o.task = to
-		return nil
-	}
-}
-
 func withClock(now func() time.Time) option {
 	return func(o *options) error {
 		if now == nil {
@@ -196,18 +174,20 @@ func New(h service.Host) (Service, error) {
 	return &server{h: h, section: cfg}, nil
 }
 
-// build is a service from options alone, as the tests compose one.
-func build(h host.Host, opts ...option) (*server, error) {
-	s := &server{}
+// build is a service on h from its own parts alone, as the tests compose one.
+func build(h service.Host, opts ...option) (*server, error) {
+	s := &server{h: h}
 	if err := s.assemble(h, opts...); err != nil {
 		return nil, err
 	}
 	return s, nil
 }
 
-// assemble validates and allocates. It binds nothing and opens nothing — no
-// listener until serve and no consensus group until then either.
-func (s *server) assemble(h host.Host, opts ...option) error {
+// assemble validates and allocates, its parts its own and what it reaches built from
+// h: the manifests in h's region, the workers it fires through, and placement, which
+// advises the node a minute's window is handed to. It binds nothing and opens nothing —
+// no listener until serve and no consensus group until then either.
+func (s *server) assemble(h service.Host, opts ...option) error {
 	if h == nil {
 		return ErrNoHost
 	}
@@ -219,18 +199,30 @@ func (s *server) assemble(h host.Host, opts ...option) error {
 		}
 	}
 	switch {
-	case o.source == nil:
-		return ErrNoManifests
 	case o.groups == nil:
 		return ErrNoConsensus
 	case o.stores == nil:
 		return ErrNoRecords
 	}
 
-	projects, err := manifests.NewCache(o.source, specs.Load)
+	views := manifests.ViewsOn(h)
+	projects, err := manifests.NewCache(views, specs.Load)
 	if err != nil {
+		views.Close()
 		return err
 	}
+	workers, err := placement.On(h)
+	if err != nil {
+		views.Close()
+		return err
+	}
+	advice := placements.NewClient(h)
+	self := h.Peer().Host()
+	tasking := rpc.Reach(h.Retry(),
+		func(ctx context.Context) (libp2ppeer.ID, error) { return clockFor(ctx, h, advice) },
+		func(p libp2ppeer.ID) (Clocks, error) { return dialClocks(self, p) })
+	s.owned = append(s.owned, views, workers, advice, tasking)
+	s.advice = advice
 
 	sweep := o.sweep
 	if sweep == 0 {
@@ -241,22 +233,21 @@ func (s *server) assemble(h host.Host, opts ...option) error {
 		now = time.Now
 	}
 
-	s.host = h
+	s.host = h.Peer().Host()
 	s.declare = &declarations{projects: projects}
 	s.groups, s.stores = o.groups, o.stores
 	s.now, s.sweep, s.dead = now, sweep, o.dead
-	s.workloads, s.task = o.workloads, o.task
+	s.workloads = &workersOn{h: h, placed: workers}
+	s.task = func(ctx context.Context, since, upto time.Time) error {
+		to, err := tasking.Now(ctx)
+		if err != nil {
+			return err
+		}
+		return to.CronTask(ctx, since, upto)
+	}
 	s.records = &records{service: s}
 	s.work = &work{service: s}
 	s.crons = &crons{service: s}
-
-	// A CLOCK THAT WAS GIVEN NOWHERE TO SEND A WINDOW TASKS ITSELF, which is
-	// the one node it is certain can be reached. It is the same call the wire
-	// makes — see [Tier.CronTask] — so the local arm is the absence of a hop
-	// and never a second path.
-	if s.task == nil {
-		s.task = s.Local().CronTask
-	}
 	return nil
 }
 

@@ -7,58 +7,37 @@ import (
 	"time"
 
 	"connectrpc.com/connect"
-	mocknet "github.com/libp2p/go-libp2p/p2p/net/mock"
 	"github.com/stretchr/testify/require"
 
+	"github.com/taubyte/tau/core/service/servicetest"
 	"github.com/taubyte/tau/pkg/invoke"
 	wasmtier "github.com/taubyte/tau/pkg/invoke/wasm"
 )
 
-// wired is the service on one host and a client on another, over mocknet.
+// wired is the service on one instance and a client on another, over the network.
 func wired(t *testing.T) (*Client, *harness) {
 	t.Helper()
-	return wiredWith(t)
+	return wiredOn(t, newNetwork(t))
 }
 
-// wiredWith is the same with the composition the case is about — a clock, for
+// wiredOn is the same on a network the case composed: one with a worker on it, for
 // the tasking, which the queue and log cases have no use for.
-func wiredWith(t *testing.T, opts ...option) (*Client, *harness) {
+func wiredOn(t *testing.T, n *network) (*Client, *harness) {
 	t.Helper()
-
-	mn := mocknet.New()
-	t.Cleanup(func() { mn.Close() })
-
-	server, err := mn.GenPeer()
-	require.NoError(t, err)
-	caller, err := mn.GenPeer()
-	require.NoError(t, err)
-	require.NoError(t, mn.LinkAll())
-	require.NoError(t, mn.ConnectAllButSelf())
-
-	cluster := newCluster()
-	tick := newClock()
-
-	s, err := build(server, append([]option{
-		withRegister(&published{revision: 1, object: compiled()}),
-		withConsensus(oneGroup{cluster}),
-		withRecords(mockRecords()),
-		withClock(tick.now),
-		withSweep(time.Hour),
-	}, opts...)...)
-	require.NoError(t, err)
-	require.NoError(t, s.serve(t.Context()))
-	t.Cleanup(func() { s.Close() })
-
-	s.formMu.Lock()
-	forming := s.forming
-	s.formMu.Unlock()
-	<-forming
-
-	client, err := NewClient(caller, server.ID())
+	h := startingIn(t, n, newCluster(), withRecords(mockRecords()))
+	caller := n.instance(t)
+	client, err := NewClient(caller.Host(), h.in.ID())
 	require.NoError(t, err)
 	t.Cleanup(func() { client.Close() })
+	return client, h
+}
 
-	return client, &harness{server: s, cluster: cluster, clock: tick}
+// clocked is a network whose worker lists held's crons and lands their fires in fired.
+func clocked(t *testing.T, held *listing, fired *fires) *network {
+	t.Helper()
+	n := newNetwork(t)
+	n.working(t, held, fired)
+	return n
 }
 
 func TestTheWireAnswersLikeTheSeamItReplaces(t *testing.T) {
@@ -149,13 +128,8 @@ func TestAMalformedHandleNeverLeavesTheCaller(t *testing.T) {
 }
 
 func TestACallBeforeTheConsensusHasFormedIsToldSoRatherThanHeld(t *testing.T) {
-	mn := mocknet.New()
-	t.Cleanup(func() { mn.Close() })
-	host, err := mn.GenPeer()
-	require.NoError(t, err)
-
-	s, err := build(host,
-		withRegister(&published{revision: 1, object: compiled()}),
+	in := newNetwork(t).instance(t)
+	s, err := build(servicetest.As(in, Descriptor.Name),
 		withConsensus(freshGroups{}),
 		withRecords(mockRecords()))
 	require.NoError(t, err)
@@ -171,7 +145,7 @@ func TestACallBeforeTheConsensusHasFormedIsToldSoRatherThanHeld(t *testing.T) {
 func TestAWindowCrossesTheWireAndIsGeneratedWhereItLands(t *testing.T) {
 	fired := &fires{status: 200}
 	held := &listing{schedules: []Schedule{nightly("0 3 * * *")}}
-	client, h := wiredWith(t, clockOf(held.of, fired.serve))
+	client, h := wiredOn(t, clocked(t, held, fired))
 
 	// The clock the tasked node reads, because everything a queue decides —
 	// when a claim expires, when a backoff is up — is decided against it.
@@ -195,7 +169,7 @@ func TestAWindowHandedOverTheWireToANodeWithNoClockIsRefusedByName(t *testing.T)
 func TestATaskingSaysHowFarItHasCome(t *testing.T) {
 	fired := &fires{status: 200}
 	held := &listing{schedules: []Schedule{nightly("0 3 * * *")}}
-	client, h := wiredWith(t, clockOf(held.of, fired.serve))
+	client, h := wiredOn(t, clocked(t, held, fired))
 	h.clock.set(at(3, 0))
 
 	// A tasking already at the ceiling arrives at the ceiling, so the node it
@@ -215,7 +189,7 @@ func TestATaskingSaysHowFarItHasCome(t *testing.T) {
 }
 
 func TestARefusalOnTheWireIsTheServicesOwn(t *testing.T) {
-	client, _ := wiredWith(t)
+	client, _ := wired(t)
 	ctx := t.Context()
 	nobody := grantFor("QmUndeclaredUndeclaredUndeclaredUndeclared00")
 

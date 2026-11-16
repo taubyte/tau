@@ -3,12 +3,10 @@ package primitives
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"testing"
 	"time"
 
 	"github.com/stretchr/testify/require"
-	"github.com/taubyte/tau/services/manifests"
 )
 
 // Every case runs the pass without touching the resource first: quiet resources are
@@ -217,17 +215,6 @@ func TestEveryPlaceTheLifecyclePassWalksResolvesBackToItsDeclaration(t *testing.
 	}
 }
 
-// refusingRegister is a manifests node this node cannot read.
-type refusingRegister struct{}
-
-func (refusingRegister) Resolve(context.Context, string, string) (manifests.Pointer, error) {
-	return manifests.Pointer{}, errors.New("manifests is unreachable")
-}
-
-func (refusingRegister) Object(context.Context, manifests.ObjectID) ([]byte, error) {
-	return nil, errors.New("manifests is unreachable")
-}
-
 // A REGISTER THIS NODE CANNOT READ, or one that no longer declares the resource,
 // truncates nothing: the first is a fault the next pass retries, the second reclaim's.
 func TestRetentionTruncatesNothingItCannotResolve(t *testing.T) {
@@ -242,8 +229,9 @@ func TestRetentionTruncatesNothingItCannotResolve(t *testing.T) {
 
 	nothing, err := json.Marshal(map[string]any{"object": map[string]any{"id": projectID, "name": "shop"}})
 	require.NoError(t, err)
-	for _, reg := range []manifests.Source{refusingRegister{}, &published{revision: 2, object: nothing}} {
-		other := startingOn(t, h.cluster, withRegister(reg), withRecords(h.stores.open), withClock(h.clock.now))
+	// No manifests on its network, then one whose project declares nothing.
+	for _, n := range []*network{newNetworkOf(t, nil), newNetworkOf(t, nothing)} {
+		other := startingIn(t, n, h.cluster, withRecords(h.stores.open), withClock(h.clock.now))
 		h.clock.advance(2 * time.Hour)
 		other.cycle(ctx)
 	}

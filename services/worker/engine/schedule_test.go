@@ -7,6 +7,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/taubyte/tau/pkg/specs"
+	"github.com/taubyte/tau/services/manifests"
 )
 
 // The fixture's cron edges to two kinds and this cloud runs one of them.
@@ -24,6 +25,18 @@ func schedulesOf(t *testing.T, h *harness) map[string]Schedule {
 func TestAnUnheldDeploymentHasNoSchedules(t *testing.T) {
 	h := newHarness(t)
 	require.Empty(t, h.Worker.Schedules(t.Context()))
+}
+
+// A deployment named is read whether this node holds it or not, which is what lets a
+// cron in a deployment nobody has asked for fire; one it cannot read holds none.
+func TestTheSchedulesOfNamedDeploymentsAreReadWhetherHeldOrNot(t *testing.T) {
+	h := newHarness(t)
+	got := h.Worker.SchedulesOf(t.Context(), []manifests.Deployment{{Project: "shop", Environment: "prod"}, {Project: "nope", Environment: "prod"}})
+	require.NotEmpty(t, got, "the fixture's cron, in a deployment nothing had touched")
+	for _, s := range got {
+		require.Contains(t, s.Handle, "shop/prod/")
+	}
+	require.Equal(t, got, h.Worker.Schedules(t.Context()), "and reading it holds it")
 }
 
 func TestTheFixturesCronCarriesWhatTheAuthorWrote(t *testing.T) {

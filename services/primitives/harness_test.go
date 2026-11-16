@@ -4,7 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
+	"slices"
 	"sync"
 	"testing"
 	"time"
@@ -12,14 +12,21 @@ import (
 	ds "github.com/ipfs/go-datastore"
 	"github.com/ipfs/go-log/v2"
 	libp2ppeer "github.com/libp2p/go-libp2p/core/peer"
-	mocknet "github.com/libp2p/go-libp2p/p2p/net/mock"
+	"github.com/libp2p/go-libp2p/core/protocol"
 	"github.com/stretchr/testify/require"
 
 	"github.com/taubyte/tau/core/kvdb"
+	"github.com/taubyte/tau/core/service"
+	"github.com/taubyte/tau/core/service/servicetest"
+	taupeer "github.com/taubyte/tau/p2p/peer"
+	"github.com/taubyte/tau/p2p/peer/peertest"
 	"github.com/taubyte/tau/pkg/invoke"
 	kvdbmock "github.com/taubyte/tau/pkg/kvdb/mock"
 	"github.com/taubyte/tau/pkg/raft"
 	"github.com/taubyte/tau/services/manifests"
+	"github.com/taubyte/tau/services/manifests/manifeststest"
+	"github.com/taubyte/tau/services/worker/engine"
+	"github.com/taubyte/tau/services/worker/workertest"
 )
 
 // A primitives service over a mock consensus and an in-memory record store: these
@@ -126,22 +133,43 @@ func compiled() []byte {
 	return raw
 }
 
-// published is a manifests node holding one deployment, so the service reads real
-// declarations rather than being told what they are.
-type published struct {
-	revision uint64
-	object   []byte
+// network is a test's swarm: each instance on it connected to those made before it,
+// with manifests holding the fixture, so the service reads real declarations rather
+// than being told what they are.
+type network struct {
+	mn    *taupeer.Mocknet
+	nodes []*servicetest.Instance
 }
 
-func (p *published) Resolve(context.Context, string, string) (manifests.Pointer, error) {
-	return manifests.Pointer{Object: manifests.IDOf(p.object), Revision: p.revision}, nil
+func newNetwork(t *testing.T) *network {
+	t.Helper()
+	return newNetworkOf(t, compiled())
 }
 
-func (p *published) Object(_ context.Context, id manifests.ObjectID) ([]byte, error) {
-	if id == manifests.IDOf(p.object) {
-		return p.object, nil
+// newNetworkOf is a network whose manifests holds object as the fixture's deployment,
+// or with no manifests at all for a nil one.
+func newNetworkOf(t *testing.T, object []byte) *network {
+	t.Helper()
+	n := &network{mn: peertest.Net(t)}
+	if object != nil {
+		reg := manifeststest.Serve(t, n.instance(t))
+		reg.Publish(t, manifests.Publication{Project: projectID, Environment: "prod", Revision: 1, Compiled: object})
 	}
-	return nil, fmt.Errorf("no such object")
+	return n
+}
+
+// instance is a new instance on n.
+func (n *network) instance(t *testing.T) *servicetest.Instance {
+	t.Helper()
+	in := servicetest.New(t, n.mn, n.nodes...)
+	n.nodes = append(n.nodes, in)
+	return in
+}
+
+// working is a worker on n listing held's crons and taking their fires.
+func (n *network) working(t *testing.T, held *listing, fired *fires) {
+	t.Helper()
+	workertest.Serve(t, n.instance(t), &firing{held: held, fired: fired})
 }
 
 // fakeCluster is raft.MockCluster plus a node that is not the leader; the mock alone
@@ -358,6 +386,7 @@ type harness struct {
 	cluster leader
 	stores  *stores
 	clock   *clock
+	in      *servicetest.Instance
 }
 
 // starting starts a service over a leader that always commits.
@@ -370,23 +399,19 @@ func starting(t *testing.T, opts ...option) *harness {
 // forms off the request path. The cluster is the test's.
 func startingOn(t *testing.T, cluster leader, opts ...option) *harness {
 	t.Helper()
-	mn := mocknet.New()
-	t.Cleanup(func() { mn.Close() })
-	return startingIn(t, mn, cluster, opts...)
+	return startingIn(t, newNetwork(t), cluster, opts...)
 }
 
-// startingIn is startingOn on a swarm the test shares between nodes.
-func startingIn(t *testing.T, mn mocknet.Mocknet, cluster leader, opts ...option) *harness {
+// startingIn is startingOn on a network the test shares between nodes, once the
+// service finds what is on it.
+func startingIn(t *testing.T, n *network, cluster leader, opts ...option) *harness {
 	t.Helper()
 
-	host, err := mn.GenPeer()
-	require.NoError(t, err)
-
+	in := n.instance(t)
 	records := newStores()
 	tick := newClock()
 
-	s, err := build(host, append([]option{
-		withRegister(&published{revision: 1, object: compiled()}),
+	s, err := build(servicetest.As(in, Descriptor.Name), append([]option{
 		withConsensus(oneGroup{cluster}),
 		withRecords(records.open),
 		withClock(tick.now),
@@ -398,13 +423,29 @@ func startingIn(t *testing.T, mn mocknet.Mocknet, cluster leader, opts ...option
 
 	require.NoError(t, s.serve(t.Context()))
 	t.Cleanup(func() { s.Close() })
+	found(t, in, n)
 
 	s.formMu.Lock()
 	forming := s.forming
 	s.formMu.Unlock()
 	<-forming
 
-	return &harness{server: s, cluster: cluster, stores: records, clock: tick}
+	return &harness{server: s, cluster: cluster, stores: records, clock: tick, in: in}
+}
+
+// found waits until in finds what serves on n: manifests, a worker, another
+// primitives node.
+func found(t *testing.T, in *servicetest.Instance, n *network) {
+	t.Helper()
+	for _, id := range []protocol.ID{manifests.Protocol, engine.Protocol, Protocol} {
+		if !slices.ContainsFunc(n.nodes, func(o *servicetest.Instance) bool {
+			return o != in && slices.Contains(o.Host().Mux().Protocols(), id)
+		}) {
+			continue
+		}
+		require.Eventually(t, func() bool { return len(service.Serving(servicetest.As(in, Descriptor.Name), id)) > 0 },
+			10*time.Second, 10*time.Millisecond, "discovery never found %s", id)
+	}
 }
 
 // grantFor is what a compute tier hands a seam: the handle, and nothing else.

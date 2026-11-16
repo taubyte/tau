@@ -245,3 +245,8 @@ func (s *server) ResolveView(ctx context.Context, project, environment, destinat
 func (s *server) ResolveHost(ctx context.Context, fqdn string) (string, string, error) {
 	return s.reg.ResolveHost(ctx, fqdn)
 }
+
+// Assigned is every deployment destination holds a view of, as this manifests holds it.
+func (s *server) Assigned(ctx context.Context, destination string) ([]Assignment, error) {
+	return s.reg.Assigned(ctx, destination)
+}
