@@ -878,7 +878,7 @@ func newRig(t testing.TB, mn mocknet.Mocknet, clock *testClock, keep builder.Ass
 	// default is a scratch directory shared by every process on the box — fine
 	// for a node, wrong for a test that must not see another test's leftovers.
 	logDir := t.TempDir()
-	runs, err := builder.NewRuns(build, nil, keep, stamped{clock}, builder.Logs{Dir: logDir, KeepSealed: keptSealed})
+	runs, err := builder.NewRuns(build, keep, stamped{clock}, builder.Logs{Dir: logDir, KeepSealed: keptSealed})
 	require.NoError(t, err)
 	t.Cleanup(func() { runs.Close() })
 	return rig{build: build, runs: runs, at: newHost(t, mn).ID(), logDir: logDir}

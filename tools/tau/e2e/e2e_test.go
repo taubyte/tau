@@ -290,7 +290,7 @@ func TestTheCLIAgainstARealFleet(t *testing.T) {
 	}
 	// A PUSH IS A PLAN AND A JOB PER ENVIRONMENT IT FEEDS: this project's one, for
 	// the pushed commit, both succeeding; and one plan for the commit the branch
-	// does not hold, failed by the builder's confirm.
+	// does not hold, failed where the builder checks it out.
 	var jobs []job
 	ended := func(want string) (n int, last string) {
 		for _, j := range jobs {

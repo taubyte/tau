@@ -173,7 +173,7 @@ func newTestRuns(t *testing.T, exec run.Executor, assets Assets, logs Logs) *Run
 	if logs.Dir == "" {
 		logs.Dir = t.TempDir()
 	}
-	r, err := NewRuns(exec, nil, assets, now{}, logs)
+	r, err := NewRuns(exec, assets, now{}, logs)
 	require.NoError(t, err)
 	t.Cleanup(func() { r.Close() })
 	return r
@@ -189,11 +189,11 @@ func sealing(job string, status plmv1.JobStatus) *builderv1.Sealing {
 }
 
 func TestRunsNeedSomethingToRunWithAndAClock(t *testing.T) {
-	_, err := NewRuns(nil, nil, nil, now{}, Logs{})
+	_, err := NewRuns(nil, nil, now{}, Logs{})
 	require.Error(t, err)
-	_, err = NewRuns(says{}, nil, nil, nil, Logs{})
+	_, err = NewRuns(says{}, nil, nil, Logs{})
 	require.Error(t, err)
-	_, err = NewRuns(says{}, nil, nil, now{}, Logs{MaxBytes: -1})
+	_, err = NewRuns(says{}, nil, now{}, Logs{MaxBytes: -1})
 	require.Error(t, err)
 }
 
@@ -218,20 +218,16 @@ func TestAPlanThatSaysTooMuchIsCut(t *testing.T) {
 	require.Len(t, planned.GetSaid(), maxSaid+len("\n... the plan said more than this\n"))
 }
 
-func TestAPushIsConfirmedBeforeItIsPlanned(t *testing.T) {
-	r, err := NewRuns(says{environments: []string{"prod"}}, refuses{run.ErrNotAtCommit}, nil, now{}, Logs{Dir: t.TempDir()})
-	require.NoError(t, err)
-	t.Cleanup(func() { r.Close() })
+// A plan that fails, such as one whose commit the repository does not hold, says
+// why and plans nothing.
+func TestAPlanThatFailsSaysWhy(t *testing.T) {
+	r := newTestRuns(t, fails{lines: "cloning\n", err: errors.New("deploy: the repository holds no commit 0000000")}, nil, Logs{})
 	planned, err := r.Plan(t.Context(), work("plan", ""))
 	require.NoError(t, err)
-	require.Equal(t, run.ErrNotAtCommit.Error(), planned.GetError())
+	require.Equal(t, "deploy: the repository holds no commit 0000000", planned.GetError())
 	require.Empty(t, planned.GetEnvironments())
+	require.Equal(t, "cloning\n", planned.GetSaid())
 }
-
-// refuses is a repository that answers err about every commit.
-type refuses struct{ err error }
-
-func (r refuses) Confirm(context.Context, string, string, string) error { return r.err }
 
 func TestABuildKeepsWhatItBuiltAndItsLog(t *testing.T) {
 	store := &keeper{}
@@ -673,7 +669,7 @@ func TestARetryOfARunReplacesTheLogItLeft(t *testing.T) {
 func TestClosingRunsDropsEveryLogAndStopsTheRunInHand(t *testing.T) {
 	dir := t.TempDir()
 	build := newWaits()
-	r, err := NewRuns(build, nil, nil, now{}, Logs{Dir: dir})
+	r, err := NewRuns(build, nil, now{}, Logs{Dir: dir})
 	require.NoError(t, err)
 	done := make(chan *builderv1.Built, 1)
 	go func() {

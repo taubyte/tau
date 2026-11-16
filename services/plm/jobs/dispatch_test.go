@@ -185,7 +185,7 @@ func (h *dispatchHarness) connect(t *testing.T) *aBuilder {
 	t.Helper()
 	at := newHost(t, h.mn)
 	r := &aBuilder{host: at, assets: newAssets(), handed: make(chan handed)}
-	runs, err := builder.NewRuns(driven{r}, nil, r.assets, stamped{h.clock}, builder.Logs{Dir: t.TempDir()})
+	runs, err := builder.NewRuns(driven{r}, r.assets, stamped{h.clock}, builder.Logs{Dir: t.TempDir()})
 	require.NoError(t, err)
 	listen, err := rpc.Listen(t.Context(), at, descriptor.BuilderProtocol, builder.Handler(runs))
 	require.NoError(t, err)

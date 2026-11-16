@@ -18,7 +18,6 @@ import (
 	forge "github.com/taubyte/tau/services/forge/client"
 	"github.com/taubyte/tau/services/forge/client/fake"
 	"github.com/taubyte/tau/services/plm/deploy"
-	"github.com/taubyte/tau/services/plm/run"
 )
 
 // at is one address for every repository, over either protocol.
@@ -32,11 +31,6 @@ type unreached struct{ asked []string }
 func (u *unreached) Checkout(_ context.Context, key, _, _ string) (string, func(), error) {
 	u.asked = append(u.asked, key)
 	return "", nil, errors.New("not at this forge")
-}
-
-func (u *unreached) Confirm(_ context.Context, key, _, _ string) error {
-	u.asked = append(u.asked, key)
-	return errors.New("not at this forge")
 }
 
 // repository stands up a real repository with two commits, so the clone is shown
@@ -109,7 +103,7 @@ func TestACommitThatIsNotThere(t *testing.T) {
 
 	_, _, err := clone.Checkout(t.Context(), "local/repo", "main",
 		"1111111111111111111111111111111111111111")
-	require.ErrorContains(t, err, "rewritten")
+	require.ErrorContains(t, err, "the repository does not hold 1111111")
 
 	_, _, err = clone.Checkout(t.Context(), "local/repo", "main", "")
 	require.ErrorContains(t, err, "names no commit")
@@ -125,7 +119,7 @@ func TestAMirrorIsWhereTheRepositoriesItHoldsAreClonedFrom(t *testing.T) {
 	require.NoError(t, os.MkdirAll(filepath.Join(base, "github.com", "acme"), 0o755))
 	require.NoError(t, os.Rename(path, filepath.Join(base, "github.com", "acme", "app")))
 	elsewhere := &unreached{}
-	clone := deploy.NewMirror("file://"+base+"/", elsewhere, elsewhere)
+	clone := deploy.NewMirror("file://"+base+"/", elsewhere)
 
 	dir, done, err := clone.Checkout(t.Context(), "github.com/Acme/App", "main", first)
 	require.NoError(t, err)
@@ -134,13 +128,16 @@ func TestAMirrorIsWhereTheRepositoriesItHoldsAreClonedFrom(t *testing.T) {
 	require.Contains(t, string(zone), "example.com", "the commit asked, read from the mirror")
 	done()
 
-	require.NoError(t, clone.Confirm(t.Context(), "github.com/acme/app", "refs/heads/main", second))
-	require.ErrorIs(t, clone.Confirm(t.Context(), "github.com/acme/app", "refs/heads/main", first), run.ErrNotAtCommit)
-	require.ErrorContains(t, clone.Confirm(t.Context(), "github.com/acme/elsewhere", "refs/heads/main", first), "not at this forge")
-	require.Equal(t, []string{"github.com/acme/elsewhere"}, elsewhere.asked, "a repository the mirror holds no folder for is its forge's")
+	dir, done, err = clone.Checkout(t.Context(), "github.com/acme/app", "main", second)
+	require.NoError(t, err)
+	done()
+	require.Empty(t, elsewhere.asked, "a repository the mirror holds is read from it")
+
 	_, _, err = clone.Checkout(t.Context(), "github.com/acme/elsewhere", "main", first)
 	require.ErrorContains(t, err, "not at this forge")
-	require.ErrorContains(t, clone.Confirm(t.Context(), "", "refs/heads/main", first), "not at this forge", "a key that is no repository is held by no folder")
+	require.Equal(t, []string{"github.com/acme/elsewhere"}, elsewhere.asked, "a repository the mirror holds no folder for is its forge's")
+	_, _, err = clone.Checkout(t.Context(), "", "main", first)
+	require.ErrorContains(t, err, "not at this forge", "a key that is no repository is held by no folder")
 }
 
 func TestAPushOfARealRepositoryDeploys(t *testing.T) {
@@ -274,22 +271,24 @@ func hostPublicKey(t *testing.T) gossh.PublicKey {
 	return key
 }
 
-func TestAPushIsConfirmedAtTheRepository(t *testing.T) {
+// A clone reads the commit asked, superseded or not, and refuses what it cannot
+// reach: no repository, credentials it cannot read, a remote that is not there.
+func TestACloneReadsOnlyWhatItReaches(t *testing.T) {
 	path, first, second := repository(t)
 	clone := deploy.NewClone(nil, deploy.WithAddress(at(forge.Address{URL: path})))
+	for _, commit := range []string{first, second} {
+		dir, done, err := clone.Checkout(t.Context(), "local/repo", "main", commit)
+		require.NoError(t, err)
+		require.DirExists(t, dir)
+		done()
+	}
 
-	require.NoError(t, clone.Confirm(t.Context(), "local/repo", "refs/heads/main", second))
-	require.ErrorIs(t, clone.Confirm(t.Context(), "local/repo", "refs/heads/main", first), run.ErrNotAtCommit,
-		"a superseded commit is not the ref")
-	require.ErrorIs(t, clone.Confirm(t.Context(), "local/repo", "refs/heads/gone", second), run.ErrNotAtCommit)
-
-	err := clone.Confirm(t.Context(), "", "refs/heads/main", second)
+	_, _, err := clone.Checkout(t.Context(), "", "main", second)
 	require.ErrorContains(t, err, "not a repository")
-	err = deploy.NewClone(keys{err: errors.New("auth is down")}).Confirm(t.Context(), "local/repo", "refs/heads/main", second)
+	_, _, err = deploy.NewClone(keys{err: errors.New("auth is down")}).Checkout(t.Context(), "local/repo", "main", second)
 	require.ErrorContains(t, err, "auth is down")
 
 	missing := deploy.NewClone(nil, deploy.WithAddress(at(forge.Address{URL: filepath.Join(t.TempDir(), "nothing")})))
-	err = missing.Confirm(t.Context(), "local/repo", "refs/heads/main", second)
-	require.ErrorContains(t, err, "listing local/repo")
-	require.NotErrorIs(t, err, run.ErrNotAtCommit)
+	_, _, err = missing.Checkout(t.Context(), "local/repo", "main", second)
+	require.Error(t, err)
 }

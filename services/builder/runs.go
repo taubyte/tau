@@ -49,11 +49,10 @@ type Clock interface {
 // Runs is a builder's runs: one at a time, each one's log kept until it is sealed
 // or, unsealed, until SealWithin has passed.
 type Runs struct {
-	exec    run.Executor
-	confirm run.Confirmer
-	assets  Assets
-	clock   Clock
-	cfg     Logs
+	exec   run.Executor
+	assets Assets
+	clock  Clock
+	cfg    Logs
 
 	mu      sync.Mutex
 	running *inHand
@@ -87,9 +86,9 @@ type runLog struct {
 	written sync.Mutex
 }
 
-// NewRuns is runs executed by exec, each push confirmed by confirm first when there is
-// one, artifacts and logs kept in assets when there is one, events stamped by clock.
-func NewRuns(exec run.Executor, confirm run.Confirmer, assets Assets, clock Clock, logs Logs) (*Runs, error) {
+// NewRuns is runs executed by exec, artifacts and logs kept in assets when there is
+// one, events stamped by clock.
+func NewRuns(exec run.Executor, assets Assets, clock Clock, logs Logs) (*Runs, error) {
 	if exec == nil || clock == nil {
 		return nil, errors.New("builder: runs need something to run with and a clock")
 	}
@@ -97,11 +96,11 @@ func NewRuns(exec run.Executor, confirm run.Confirmer, assets Assets, clock Cloc
 	if err != nil {
 		return nil, err
 	}
-	return newRuns(exec, confirm, assets, clock, logs), nil
+	return newRuns(exec, assets, clock, logs), nil
 }
 
-func newRuns(exec run.Executor, confirm run.Confirmer, assets Assets, clock Clock, logs Logs) *Runs {
-	return &Runs{exec: exec, confirm: confirm, assets: assets, clock: clock, cfg: logs, logs: map[string]*runLog{}}
+func newRuns(exec run.Executor, assets Assets, clock Clock, logs Logs) *Runs {
+	return &Runs{exec: exec, assets: assets, clock: clock, cfg: logs, logs: map[string]*runLog{}}
 }
 
 // ErrBusy is a builder asked to run while it runs something.
@@ -170,8 +169,8 @@ func (r *Runs) open(w run.Work) (*runLog, error) {
 	return l, nil
 }
 
-// Plan reads which environments the pushed commit feeds, confirmed at the forge
-// first, so a push is built only for what the repository holds.
+// Plan reads which environments the pushed commit feeds, from a checkout of that
+// commit: one the repository does not hold fails there.
 func (r *Runs) Plan(ctx context.Context, w run.Work) (*builderv1.Planned, error) {
 	ctx, l, done, err := r.take(ctx, w)
 	if err != nil {
@@ -194,11 +193,6 @@ func (r *Runs) plan(ctx context.Context, w run.Work, out io.Writer) (environment
 			err = fmt.Errorf("builder panicked: %v", p)
 		}
 	}()
-	if r.confirm != nil {
-		if err := r.confirm.Confirm(ctx, w.RepositoryKey, w.Ref, w.CommitSHA); err != nil {
-			return nil, err
-		}
-	}
 	return r.exec.Plan(ctx, w, out)
 }
 

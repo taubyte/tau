@@ -3,7 +3,8 @@ package uploads
 import (
 	"bytes"
 	"context"
-	"errors"
+	"crypto/sha1"
+	"encoding/hex"
 	"io"
 	"os"
 	"path/filepath"
@@ -18,16 +19,11 @@ import (
 	"github.com/taubyte/tau/services/plm/deploy"
 )
 
-type forgeClone struct{ checked, confirmed []string }
+type forgeClone struct{ checked []string }
 
 func (f *forgeClone) Checkout(_ context.Context, repo, _, commit string) (string, func(), error) {
 	f.checked = append(f.checked, repo+"@"+commit)
 	return "/from/the/forge", func() {}, nil
-}
-
-func (f *forgeClone) Confirm(_ context.Context, repo, _, commit string) error {
-	f.confirmed = append(f.confirmed, repo+"@"+commit)
-	return errors.New("the forge was asked")
 }
 
 type machine struct{ made []artifact.Spec }
@@ -68,11 +64,7 @@ func TestAnUploadIsACommitTheDirectoryHolds(t *testing.T) {
 	require.Equal(t, commit, again, "the same build is the same commit")
 
 	forge, own := &forgeClone{}, &machine{}
-	checkout, confirm, engine := d.Checkout(forge), d.Confirm(forge), d.Engine(own)
-
-	require.NoError(t, confirm.Confirm(t.Context(), "git.example/acme/shop", "refs/heads/main", commit))
-	require.Error(t, confirm.Confirm(t.Context(), "git.example/acme/shop", "refs/heads/other", commit), "only at the ref it was uploaded for")
-	require.Error(t, confirm.Confirm(t.Context(), "git.example/acme/else", "refs/heads/main", commit), "only for the repository it was uploaded as")
+	checkout, engine := d.Checkout(forge), d.Engine(own)
 
 	dir, done, err := checkout.Checkout(t.Context(), "git.example/acme/shop", "main", commit)
 	require.NoError(t, err)
@@ -101,7 +93,6 @@ func TestAnUploadIsACommitTheDirectoryHolds(t *testing.T) {
 	require.Equal(t, "/from/the/forge", dir)
 	_, _, err = checkout.Checkout(t.Context(), "git.example/acme/else", "main", commit)
 	require.NoError(t, err)
-	require.Error(t, confirm.Confirm(t.Context(), "git.example/acme/shop", "refs/heads/main", strings.Repeat("1", 40)))
 	_, err = engine.Make(t.Context(), artifact.Spec{Dir: "/from/the/forge"}, io.Discard)
 	require.NoError(t, err)
 	require.Len(t, own.made, 1)
@@ -111,7 +102,11 @@ func TestAnUploadIsACommitTheDirectoryHolds(t *testing.T) {
 	// what the first kept.
 	reader, err := Open(d.root)
 	require.NoError(t, err)
-	require.NoError(t, reader.Confirm(forge).Confirm(t.Context(), "git.example/acme/shop", "refs/heads/main", commit))
+	kept, done, err := reader.Checkout(forge).Checkout(t.Context(), "git.example/acme/shop", "main", commit)
+	require.NoError(t, err)
+	done()
+	require.FileExists(t, filepath.Join(kept, "project.yaml"))
+	require.Len(t, forge.checked, 2, "and nothing more asked of the forge")
 }
 
 func TestTwoUploadsOfOneBuildAreOneCommit(t *testing.T) {
@@ -153,6 +148,25 @@ func TestABundleThatIsNotOneIsNoCommit(t *testing.T) {
 	entries, err := os.ReadDir(d.root)
 	require.NoError(t, err)
 	require.Empty(t, entries, "nothing of it is kept")
+}
+
+// An upload that cannot be kept is no commit: a directory gone from under it, or
+// its commit's name taken by something that is no upload.
+func TestAnUploadThatCannotBeKeptIsNoCommit(t *testing.T) {
+	recipe := artifact.Spec{Path: "services/hello", Steps: []artifact.Step{{Name: "build", Image: "rust:1.90"}}, Output: "out.wasm"}
+	bundle := bundleOf(t, recipe, "built").Bytes()
+	sum := sha1.Sum(bundle)
+	commit := hex.EncodeToString(sum[:])
+
+	taken := open(t)
+	require.NoError(t, os.MkdirAll(filepath.Join(taken.root, commit, "something"), 0o700))
+	_, err := taken.Put("git.example/acme/shop", "refs/heads/main", bytes.NewReader(bundle))
+	require.Error(t, err, "a commit's name held by no upload is not taken over")
+
+	gone := open(t)
+	require.NoError(t, os.RemoveAll(gone.root))
+	_, err = gone.Put("git.example/acme/shop", "refs/heads/main", bytes.NewReader(bundle))
+	require.Error(t, err)
 }
 
 func TestWhatIsNotAnUploadIsNotReadAsOne(t *testing.T) {

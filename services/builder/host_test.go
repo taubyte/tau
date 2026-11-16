@@ -3,6 +3,7 @@ package builder
 import (
 	"context"
 	"errors"
+	"io"
 	"strings"
 	"testing"
 	"time"
@@ -98,13 +99,13 @@ func (noSecrets) Secret(context.Context, string, string, string) (string, error)
 	return "", vault.ErrNotSet
 }
 
-func TestABuilderConfirmsAPrivateRepositoryWithTheDeployKeyALinkStored(t *testing.T) {
+func TestABuilderReadsAPrivateRepositoryWithTheDeployKeyALinkStored(t *testing.T) {
 	// No agent: a clone must authenticate with the link's key or not at all.
 	t.Setenv("SSH_AUTH_SOCK", "")
 
 	deployKey, public := gittest.KeyPair(t)
 	host := gittest.NewServer(t, public)
-	st, commit := gittest.Repository(t, map[string]string{"project.yaml": "name: private\n"})
+	st, commit := gittest.Repository(t, map[string]string{"project.yaml": "name: private\nenvironments:\n  prod:\n    branches: [\"*\"]\n"})
 	host.Serve("/acme/private.git", st)
 	repository := host.Addr + "/acme/private"
 
@@ -117,22 +118,29 @@ func TestABuilderConfirmsAPrivateRepositoryWithTheDeployKeyALinkStored(t *testin
 		Host: host.Addr, Driver: drivers.GitHub,
 		HostKeys: []string{strings.TrimSpace(string(gossh.MarshalAuthorizedKey(host.HostKey)))},
 	}}}
-	_, confirm, err := compose("", cfg, linked.Credentials{Projects: linked.Projects{Links: kept}}, table, noSecrets{}, trusted{})
+	exec, err := compose("", cfg, linked.Credentials{Projects: linked.Projects{Links: kept}}, table, noSecrets{}, trusted{})
 	require.NoError(t, err)
+	plan := func(commit string) ([]string, error) {
+		return exec.Plan(t.Context(), run.Work{JobID: "j", RepositoryKey: repository, Ref: "refs/heads/main", CommitSHA: commit, ProjectID: "private"}, io.Discard)
+	}
 
 	// Nothing stored: read with no key, and refused.
-	require.Error(t, confirm.Confirm(t.Context(), repository, "refs/heads/main", commit),
-		"a private repository with no deploy key stored is not readable")
+	_, err = plan(commit)
+	require.Error(t, err, "a private repository with no deploy key stored is not readable")
 
 	// Another key stored under the name: refused by the host.
 	stranger, _ := gittest.KeyPair(t)
 	kept.Keep("private", repository, &authv1.LinkCredentials{DeployKey: stranger})
-	require.Error(t, confirm.Confirm(t.Context(), repository, "refs/heads/main", commit), "a key the host does not admit reads nothing")
+	_, err = plan(commit)
+	require.Error(t, err, "a key the host does not admit reads nothing")
 
-	// The link's key: the ref is read at the forge, at the pushed commit.
+	// The link's key: the commit is cloned from the forge and planned.
 	kept.Keep("private", repository, &authv1.LinkCredentials{DeployKey: deployKey})
-	require.NoError(t, confirm.Confirm(t.Context(), repository, "refs/heads/main", commit))
-	require.ErrorIs(t, confirm.Confirm(t.Context(), repository, "refs/heads/main", strings.Repeat("0", 40)), run.ErrNotAtCommit)
+	environments, err := plan(commit)
+	require.NoError(t, err)
+	require.Equal(t, []string{"prod"}, environments)
+	_, err = plan(strings.Repeat("0", 40))
+	require.Error(t, err, "a commit the repository does not hold is not planned")
 }
 
 func TestADevelopmentCloudsBuilderReadsItsMirrorAndUploads(t *testing.T) {

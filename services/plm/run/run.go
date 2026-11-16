@@ -4,23 +4,12 @@ package run
 
 import (
 	"context"
-	"errors"
 	"io"
 	"time"
 
 	builderv1 "github.com/taubyte/tau/pkg/proto/gen/tau/builder/v1"
 	plmv1 "github.com/taubyte/tau/pkg/proto/gen/tau/plm/v1"
 )
-
-// Confirmer asks a repository whether it holds ref at commit. A nil error is
-// yes; ErrNotAtCommit is no; anything else is that it could not be asked.
-type Confirmer interface {
-	Confirm(ctx context.Context, repositoryKey, ref, commit string) error
-}
-
-// ErrNotAtCommit is a repository that does not hold the pushed ref at the
-// pushed commit.
-var ErrNotAtCommit = errors.New("build: the repository does not hold that ref at that commit")
 
 // Work is everything a run is given, derived by plm's jobs rather than carried
 // in from the push.

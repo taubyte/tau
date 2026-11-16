@@ -15,7 +15,8 @@ import (
 // buildapi.go is a build asked for by hand: `tau ci run`, and in a cloud only,
 // `tau build` uploading its result. A manual plm is authorized as a builder on
 // the project, then goes the way a delivered push does; the builder that plans it
-// still confirms the ref at the forge. The commit is the caller's to name.
+// checks out that commit, and fails there if the repository does not hold it. The
+// commit is the caller's to name.
 
 // maxBuildBody bounds the one small body a manual plm reads.
 const maxBuildBody = 4 << 10

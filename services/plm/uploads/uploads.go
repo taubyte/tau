@@ -4,10 +4,10 @@
 // builders name the same directory, ingress to keep an upload and a builder to read one,
 // so it is the door of a cloud whose build runs on one machine.
 //
-// From there an upload is a push. Three seams answer differently for an uploaded
-// commit: the checkout is the unpacked tree, confirmation is that the directory holds
-// it at that ref, and the engine hands back the developer's product for the recipe the
-// cloud planned. A product from any other recipe is not found.
+// From there an upload is a push. Two seams answer differently for an uploaded
+// commit: the checkout is the unpacked tree, and the engine hands back the developer's
+// product for the recipe the cloud planned. A product from any other recipe is not
+// found.
 package uploads
 
 import (
@@ -27,7 +27,6 @@ import (
 	"github.com/taubyte/tau/pkg/tcc/taubyte/v2/schema"
 	"github.com/taubyte/tau/services/plm/artifact"
 	"github.com/taubyte/tau/services/plm/deploy"
-	"github.com/taubyte/tau/services/plm/run"
 )
 
 const manifestFile = "upload.json"
@@ -213,9 +212,6 @@ func (d *Dir) product(commit, digest string) (io.ReadCloser, bool) {
 // Checkout is the uploaded commits in front of inner.
 func (d *Dir) Checkout(inner deploy.Checkout) deploy.Checkout { return checkout{d, inner} }
 
-// Confirm is the uploaded commits in front of inner.
-func (d *Dir) Confirm(inner run.Confirmer) run.Confirmer { return confirm{d, inner} }
-
 // Engine is the uploaded products in front of inner, which is nil on a cloud that
 // runs no containers.
 func (d *Dir) Engine(inner artifact.Engine) artifact.Engine { return engine{d, inner} }
@@ -232,20 +228,6 @@ func (c checkout) Checkout(ctx context.Context, repositoryKey, branch, commit st
 		return c.d.tree(commit), func() {}, nil
 	}
 	return c.inner.Checkout(ctx, repositoryKey, branch, commit)
-}
-
-type confirm struct {
-	d     *Dir
-	inner run.Confirmer
-}
-
-// Confirm is the directory holding the commit, for the repository and ref it was
-// uploaded as.
-func (c confirm) Confirm(ctx context.Context, repositoryKey, ref, commit string) error {
-	if m, ok := c.d.held(commit); ok && m.Repository == repositoryKey && m.Ref == ref {
-		return nil
-	}
-	return c.inner.Confirm(ctx, repositoryKey, ref, commit)
 }
 
 type engine struct {

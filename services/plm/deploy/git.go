@@ -16,7 +16,6 @@ import (
 	"github.com/taubyte/tau/pkg/git"
 	"github.com/taubyte/tau/pkg/git/repokey"
 	forge "github.com/taubyte/tau/services/forge/client"
-	"github.com/taubyte/tau/services/plm/run"
 )
 
 // git.go is the Checkout a node runs: a real clone at the pushed commit, never the
@@ -45,8 +44,7 @@ type Clone struct {
 }
 
 var (
-	_ Checkout      = (*Clone)(nil)
-	_ run.Confirmer = (*Clone)(nil)
+	_ Checkout = (*Clone)(nil)
 )
 
 // NewClone builds one. A nil credentials reads public repositories only.
@@ -135,13 +133,12 @@ type Mirror struct {
 	held     mirrored
 	clone    *Clone
 	checkout Checkout
-	confirm  run.Confirmer
 }
 
-// NewMirror is the mirror at base in front of checkout and confirm.
-func NewMirror(base string, checkout Checkout, confirm run.Confirmer) Mirror {
+// NewMirror is the mirror at base in front of checkout.
+func NewMirror(base string, checkout Checkout) Mirror {
 	held := mirrored{root: strings.TrimSuffix(strings.TrimPrefix(base, "file://"), "/")}
-	return Mirror{held: held, clone: NewClone(nil, WithAddress(held)), checkout: checkout, confirm: confirm}
+	return Mirror{held: held, clone: NewClone(nil, WithAddress(held)), checkout: checkout}
 }
 
 func (m Mirror) Checkout(ctx context.Context, repositoryKey, branch, commit string) (string, func(), error) {
@@ -149,13 +146,6 @@ func (m Mirror) Checkout(ctx context.Context, repositoryKey, branch, commit stri
 		return m.clone.Checkout(ctx, repositoryKey, branch, commit)
 	}
 	return m.checkout.Checkout(ctx, repositoryKey, branch, commit)
-}
-
-func (m Mirror) Confirm(ctx context.Context, repositoryKey, ref, commit string) error {
-	if m.held.holds(repositoryKey) {
-		return m.clone.Confirm(ctx, repositoryKey, ref, commit)
-	}
-	return m.confirm.Confirm(ctx, repositoryKey, ref, commit)
 }
 
 // mirrored is a mirror's folders, each a repository under its key.
@@ -270,34 +260,15 @@ func (c *Clone) reach(ctx context.Context, repositoryKey string) ([]git.Option, 
 	return options, deployKey, nil
 }
 
-// Confirm asks the repository itself, over its deploy key, whether ref is at
-// commit — so a push is built only for what the owner's repository holds,
-// whatever a delivery claimed.
-func (c *Clone) Confirm(ctx context.Context, repositoryKey, ref, commit string) error {
-	options, _, err := c.reach(ctx, repositoryKey)
-	if err != nil {
-		return err
-	}
-	refs, err := git.ListRemote(ctx, options...)
-	if err != nil {
-		return fmt.Errorf("deploy: listing %s: %w", repositoryKey, err)
-	}
-	for _, r := range refs {
-		if r.Name().String() == ref && r.Hash().String() == commit {
-			return nil
-		}
-	}
-	return fmt.Errorf("%w: %s %s %s", run.ErrNotAtCommit, repositoryKey, ref, short(commit))
-}
-
 func refused(err error) bool {
 	return errors.Is(err, transport.ErrAuthenticationRequired) ||
 		errors.Is(err, transport.ErrAuthorizationFailed) ||
 		errors.Is(err, transport.ErrRepositoryNotFound)
 }
 
-// checkoutCommit moves the worktree to one exact commit; a missing commit (force
-// push) is an error, never a fallback to the head.
+// checkoutCommit moves the worktree to one exact commit; a commit the repository
+// does not hold (one never pushed, or a branch rewritten since) is an error, never a
+// fallback to the head.
 func checkoutCommit(repo *gogit.Repository, commit string) error {
 	if commit == "" {
 		return errors.New("deploy: the push names no commit")
@@ -308,8 +279,7 @@ func checkoutCommit(repo *gogit.Repository, commit string) error {
 		return fmt.Errorf("deploy: %q is not a commit", commit)
 	}
 	if _, err := repo.CommitObject(hash); err != nil {
-		return fmt.Errorf("deploy: %s is not in this clone; the branch was rewritten between the push and the build: %w",
-			short(commit), err)
+		return fmt.Errorf("deploy: the repository does not hold %s: %w", short(commit), err)
 	}
 
 	worktree, err := repo.Worktree()

@@ -27,8 +27,8 @@ import (
 // Config is the builder's section, and the cloud-wide keys it reads.
 type Config struct {
 	// Uploads is the directory a development cloud keeps a developer's build in
-	// (services/plm/uploads): a push of an uploaded commit is confirmed, checked
-	// out and built from it. Empty is a cloud with no uploads.
+	// (services/plm/uploads): a push of an uploaded commit is checked out and built
+	// from it. Empty is a cloud with no uploads.
 	Uploads string `yaml:"uploads"`
 
 	// Mirror is a file:// directory of repositories, each under its key, cloned from
@@ -128,14 +128,14 @@ func Open(h service.Host, cfg Config) (*Runs, error) {
 	linkedTo := authService.LinksOn(h)
 	projectSecrets := vault.NewClient(h)
 	assets := storage.StoreOn(h)
-	r := newRuns(nil, nil, assets, h, logs)
+	r := newRuns(nil, assets, h, logs)
 	r.also = []io.Closer{table, linkedTo, projectSecrets, assets}
 	domains, err := provers(h, cfg)
 	if err != nil {
 		return nil, errors.Join(err, r.Close())
 	}
 	r.also = append(r.also, domains)
-	r.exec, r.confirm, err = compose(h.Region(), cfg, linked.Credentials{Projects: linked.Projects{Links: linkedTo}}, table.Now, projectSecrets, domains)
+	r.exec, err = compose(h.Region(), cfg, linked.Credentials{Projects: linked.Projects{Links: linkedTo}}, table.Now, projectSecrets, domains)
 	if err != nil {
 		return nil, errors.Join(err, r.Close())
 	}
@@ -144,15 +144,15 @@ func Open(h service.Host, cfg Config) (*Runs, error) {
 
 // compose is what a push is read and run with: the forge's clone, and the container
 // engine. The section's mirror sits in front of the forge, and uploaded builds in front of both.
-func compose(region string, cfg Config, credentials linked.Credentials, table func(context.Context) (manifests.Table, error), secrets artifact.Secrets, domains deploy.Domains) (run.Executor, run.Confirmer, error) {
+func compose(region string, cfg Config, credentials linked.Credentials, table func(context.Context) (manifests.Table, error), secrets artifact.Secrets, domains deploy.Domains) (run.Executor, error) {
 	projects := credentials.Projects
 	forges, err := drivers.Registry(cfg.Forges)
 	if err != nil {
-		return nil, nil, err
+		return nil, err
 	}
 	pinned, err := drivers.HostKeys(cfg.Forges)
 	if err != nil {
-		return nil, nil, err
+		return nil, err
 	}
 	// SSH WHERE A DEPLOY KEY IS, HTTPS WHERE NONE IS: a deploy key is an ssh key, and a
 	// repository without one is read anonymously or not at all. Both addresses, and the
@@ -163,7 +163,6 @@ func compose(region string, cfg Config, credentials linked.Credentials, table fu
 
 	var (
 		checkout deploy.Checkout = clone
-		confirm  run.Confirmer   = clone
 		engine   artifact.Engine
 	)
 	// A BUILDER THAT CANNOT RUN A CONTAINER CANNOT BUILD CODE, and it says so on the
@@ -172,25 +171,24 @@ func compose(region string, cfg Config, credentials linked.Credentials, table fu
 	if cfg.Container.Any() {
 		daemon, err := containers.Open(cfg.Container)
 		if err != nil {
-			return nil, nil, err
+			return nil, err
 		}
 		if engine, err = artifact.NewEngine(daemon); err != nil {
-			return nil, nil, err
+			return nil, err
 		}
 	}
 	if cfg.Mirror != "" {
 		if at, err := url.Parse(cfg.Mirror); err != nil || at.Scheme != "file" {
-			return nil, nil, fmt.Errorf("builder: mirror %q is not a file:// directory", cfg.Mirror)
+			return nil, fmt.Errorf("builder: mirror %q is not a file:// directory", cfg.Mirror)
 		}
-		mirror := deploy.NewMirror(cfg.Mirror, checkout, confirm)
-		checkout, confirm = mirror, mirror
+		checkout = deploy.NewMirror(cfg.Mirror, checkout)
 	}
 	if cfg.Uploads != "" {
 		held, err := uploads.Open(cfg.Uploads)
 		if err != nil {
-			return nil, nil, fmt.Errorf("builder: uploads: %w", err)
+			return nil, fmt.Errorf("builder: uploads: %w", err)
 		}
-		checkout, confirm, engine = held.Checkout(checkout), held.Confirm(confirm), held.Engine(engine)
+		checkout, engine = held.Checkout(checkout), held.Engine(engine)
 	}
 
 	// THE CLOUD HAS THE ONE REGION ITS NODES SERVE, so a deploy places everything there.
@@ -219,15 +217,15 @@ func compose(region string, cfg Config, credentials linked.Credentials, table fu
 			artifact.WithSecrets(secrets),
 		)
 		if err != nil {
-			return nil, nil, err
+			return nil, err
 		}
 		options = append(options, deploy.WithBuilder(builder))
 	}
 	exec, err := deploy.New(options...)
 	if err != nil {
-		return nil, nil, err
+		return nil, err
 	}
-	return exec, confirm, nil
+	return exec, nil
 }
 
 // trusted proves every zone: a cloud whose operator serves declared zones unproven.

@@ -159,11 +159,20 @@ func upload(token, project, ref string, body []byte) *http.Request {
 	return withBody(authed(http.MethodPost, "/upload/"+project+"?ref="+ref, token), body)
 }
 
-// confirmsNothing is a forge that holds no commit.
-type confirmsNothing struct{}
+// holdsNothing is a forge that holds no commit.
+type holdsNothing struct{}
 
-func (confirmsNothing) Confirm(context.Context, string, string, string) error {
-	return errors.New("not at the forge")
+func (holdsNothing) Checkout(context.Context, string, string, string) (string, func(), error) {
+	return "", nil, errors.New("not at the forge")
+}
+
+// holds says whether the upload directory, in front of a forge holding nothing,
+// checks out commit of repository.
+func holds(t *testing.T, held *uploads.Dir, repository, commit string) {
+	t.Helper()
+	_, done, err := held.Checkout(holdsNothing{}).Checkout(t.Context(), repository, "main", commit)
+	require.NoError(t, err)
+	done()
 }
 
 func TestACloudTakesNoUpload(t *testing.T) {
@@ -186,7 +195,6 @@ func TestACloudTakesAnUploadAsACommitOfTheConfiguration(t *testing.T) {
 	// A BUILDER reads the same directory.
 	held, err := uploads.Open(dir)
 	require.NoError(t, err)
-	confirm := held.Confirm(confirmsNothing{})
 
 	w := h.do(t, upload("tok-"+testUser, testProject, "refs/heads/main", aBundle(t, "the bundle")))
 	require.Equal(t, http.StatusAccepted, w.Code, w.Body.String())
@@ -194,8 +202,7 @@ func TestACloudTakesAnUploadAsACommitOfTheConfiguration(t *testing.T) {
 	require.Len(t, pushed, 1)
 	require.Equal(t, testRepoKey, pushed[0].repositoryKey)
 	require.Equal(t, "refs/heads/main", pushed[0].ref)
-	require.NoError(t, confirm.Confirm(t.Context(), testRepoKey, "refs/heads/main", pushed[0].commitSHA),
-		"the commit queued is the upload the directory holds")
+	holds(t, held, testRepoKey, pushed[0].commitSHA)
 
 	w = h.do(t, authed(http.MethodGet, "/cloud", "tok-x"))
 	require.Contains(t, w.Body.String(), `"uploads":true`)
@@ -218,7 +225,7 @@ func TestACloudTakesAnUploadAsACommitOfTheConfiguration(t *testing.T) {
 	require.Equal(t, http.StatusAccepted, w.Code, w.Body.String())
 	code := h.jobs.enqueues()[1]
 	require.Equal(t, "github.com/acme/lib", code.repositoryKey)
-	require.NoError(t, confirm.Confirm(t.Context(), "github.com/acme/lib", "refs/heads/main", code.commitSHA))
+	holds(t, held, "github.com/acme/lib", code.commitSHA)
 	w = h.do(t, withBody(authed(http.MethodPost, "/upload/"+testProject+"?ref=refs/heads/main&repository=github.com/else/lib", "tok-"+testUser), aBundle(t, "code")))
 	require.Equal(t, http.StatusUnprocessableEntity, w.Code)
 
