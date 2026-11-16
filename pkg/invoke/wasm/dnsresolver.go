@@ -29,6 +29,8 @@ const (
 	answerAbsent
 )
 
+var _ invoke.Resolves = (*Runtime)(nil)
+
 // ErrNotADNSResolver is a component answering in a shape this world lacks. Never
 // read as `absent`, which would be a cacheable NXDOMAIN.
 var ErrNotADNSResolver = errors.New("wasm: that component did not answer as a dns resolver")

@@ -13,21 +13,11 @@ import (
 	"github.com/taubyte/tau/services/proxy"
 )
 
-// Advisor is placement as dns asks it which nodes serve a name (D34).
-// *services/placement.Client is one.
-type Advisor interface {
-	Advise(ctx context.Context, service, resource string) ([]placements.Candidate, error)
-	Carried(ctx context.Context, service, resource string) ([]placements.Candidate, error)
-}
-
 // served is the nodes a client is sent to for name: of the proxies holding a socket
 // for it, those placement says to use now (D9, D34); none when placement cannot be
 // asked. Any proxy holding it serves a connection that reaches it.
 func (s *Service) served(ctx context.Context, name string) []node {
-	if s.opts.advice == nil {
-		return nil
-	}
-	cs, err := s.opts.advice.Carried(ctx, proxy.Name, name)
+	cs, err := s.from.advice.Carried(ctx, proxy.Name, name)
 	if err != nil {
 		return nil
 	}
@@ -37,10 +27,7 @@ func (s *Service) served(ctx context.Context, name string) []node {
 // gateways is the gateways answering name, those holding its certificate first, on
 // placement's advice (D34); none when placement cannot be asked.
 func (s *Service) gateways(ctx context.Context, name, service string) []node {
-	if s.opts.advice == nil {
-		return nil
-	}
-	cs, err := s.opts.advice.Advise(ctx, service, name)
+	cs, err := s.from.advice.Advise(ctx, service, name)
 	if err != nil {
 		return nil
 	}

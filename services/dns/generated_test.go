@@ -1,36 +1,30 @@
 package dns
 
 import (
-	"context"
-	"errors"
 	"testing"
 
 	"github.com/miekg/dns"
 	"github.com/stretchr/testify/require"
 
 	"github.com/taubyte/tau/services/manifests"
+	"github.com/taubyte/tau/services/manifests/manifeststest"
 )
 
-// fakeHosts is a host index: published names, or an error for every name.
-type fakeHosts struct {
-	published map[string]bool
-	err       error
-}
-
-func (h fakeHosts) ResolveHost(_ context.Context, fqdn string) (string, string, error) {
-	if h.err != nil {
-		return "", "", h.err
-	}
-	if h.published[fqdn] {
-		return "shop", "prod", nil
-	}
-	return "", "", manifests.ErrNoHost
-}
-
-func generatedService(t *testing.T, r *fakeCloud, h Hosts) *Service {
+// published is l with manifests on it, holding a project that answers on hosts.
+func published(t *testing.T, l *lan, hosts ...string) {
 	t.Helper()
-	s, err := build(Config{}, inCloud(r), withGenerated(Generated{Zone: "Tau.Example.io.", Hosts: h, Service: "gateway"}))
-	require.NoError(t, err)
+	manifeststest.Serve(t, l.instance(t)).Publish(t, manifests.Publication{
+		Project: projectID, Environment: "prod", Revision: 1, Compiled: compiledWith(t, zoneOf("unused.example.com", "")), Hosts: hosts,
+	})
+}
+
+// generatedService is dns over r in the cloud's zone tau.example.io, with manifests
+// naming hosts.
+func generatedService(t *testing.T, r *cloud, hosts ...string) *Service {
+	t.Helper()
+	l := newLAN(t)
+	published(t, l, hosts...)
+	s, _ := l.dns(t, r, hostConfig{CloudFqdn: "Tau.Example.io."})
 	return s
 }
 
@@ -40,7 +34,7 @@ var gateways = serving("gateway",
 )
 
 func TestAPublishedGeneratedNameIsAnsweredWithEveryGateway(t *testing.T) {
-	s := generatedService(t, gateways, fakeHosts{published: map[string]bool{"api.p1.tau.example.io": true}})
+	s := generatedService(t, gateways, "api.p1.tau.example.io")
 
 	reply := s.Answer(query("API.p1.tau.example.io", dns.TypeA))
 	require.Equal(t, dns.RcodeSuccess, reply.Rcode)
@@ -61,7 +55,7 @@ func TestAPublishedGeneratedNameIsAnsweredWithEveryGateway(t *testing.T) {
 func TestAPublishedGeneratedNameANodeServesByNameIsAnsweredByThatNode(t *testing.T) {
 	r := serving("gateway", node{Peer: "g1", Addresses: []string{"203.0.113.1"}})
 	r.nodes["db.p1.tau.example.io"] = []node{{Peer: "x1", Addresses: []string{"203.0.113.9"}}}
-	s := generatedService(t, r, fakeHosts{published: map[string]bool{"db.p1.tau.example.io": true, "api.p1.tau.example.io": true}})
+	s := generatedService(t, r, "db.p1.tau.example.io", "api.p1.tau.example.io")
 
 	reply := s.Answer(query("db.p1.tau.example.io", dns.TypeA))
 	require.Equal(t, dns.RcodeSuccess, reply.Rcode)
@@ -74,37 +68,39 @@ func TestAPublishedGeneratedNameANodeServesByNameIsAnsweredByThatNode(t *testing
 }
 
 func TestAGeneratedNameNobodyPublishedIsNXDOMAIN(t *testing.T) {
-	s := generatedService(t, gateways, fakeHosts{published: map[string]bool{"api.p1.tau.example.io": true}})
+	s := generatedService(t, gateways, "api.p1.tau.example.io")
 	reply := s.Answer(query("typo.p1.tau.example.io", dns.TypeA))
 	require.Equal(t, dns.RcodeNameError, reply.Rcode)
 	require.Empty(t, reply.Answer)
 }
 
 func TestAnUnpublishedProjectLabelIsNeverNXDOMAIN(t *testing.T) {
-	s := generatedService(t, gateways, fakeHosts{published: map[string]bool{"api.p1.tau.example.io": true}})
+	s := generatedService(t, gateways, "api.p1.tau.example.io")
 	reply := s.Answer(query("p1.tau.example.io", dns.TypeA))
 	require.Equal(t, dns.RcodeSuccess, reply.Rcode)
 	require.Empty(t, reply.Answer)
 
 	// Published at the label itself, it is answered.
-	s = generatedService(t, gateways, fakeHosts{published: map[string]bool{"p1.tau.example.io": true}})
+	s = generatedService(t, gateways, "p1.tau.example.io")
 	require.Len(t, s.Answer(query("p1.tau.example.io", dns.TypeA)).Answer, 2)
 }
 
 func TestAPublishedNameWithNoGatewayIsSERVFAIL(t *testing.T) {
-	s := generatedService(t, &fakeCloud{nodes: map[string][]node{}}, fakeHosts{published: map[string]bool{"api.p1.tau.example.io": true}})
+	s := generatedService(t, &cloud{}, "api.p1.tau.example.io")
 	require.Equal(t, dns.RcodeServerFailure, s.Answer(query("api.p1.tau.example.io", dns.TypeA)).Rcode)
 }
 
+// With no manifests on the network the register cannot be asked, which says nothing
+// about the name.
 func TestARegisterThatCannotBeAskedIsSERVFAIL(t *testing.T) {
-	s := generatedService(t, gateways, fakeHosts{err: errors.New("unavailable")})
+	s, _ := newLAN(t).dns(t, gateways, hostConfig{CloudFqdn: "tau.example.io"})
 	require.Equal(t, dns.RcodeServerFailure, s.Answer(query("api.p1.tau.example.io", dns.TypeA)).Rcode)
 }
 
 func TestNamesOutsideTheCloudZoneAreUntouched(t *testing.T) {
 	r := serving("shop.example.com", node{Peer: "w", Addresses: []string{"198.51.100.1"}})
 	r.nodes["gateway"] = gateways.nodes["gateway"]
-	s := generatedService(t, r, fakeHosts{err: errors.New("never asked")})
+	s, _ := newLAN(t).dns(t, r, hostConfig{CloudFqdn: "tau.example.io"})
 
 	require.Len(t, s.Answer(query("shop.example.com", dns.TypeA)).Answer, 1)
 	// The apex is the operator's, not a generated name.
@@ -113,21 +109,15 @@ func TestNamesOutsideTheCloudZoneAreUntouched(t *testing.T) {
 }
 
 func TestCAAStillAnswersUnderTheCloudZone(t *testing.T) {
-	s, err := build(Config{CAA: []CAA{{Zone: "tau.example.io", Issuer: "letsencrypt.org"}}},
-		inCloud(gateways), withGenerated(Generated{Zone: "tau.example.io", Hosts: fakeHosts{}, Service: "gateway"}))
-	require.NoError(t, err)
+	l := newLAN(t)
+	published(t, l)
+	s, _ := l.dns(t, gateways, hostConfig{CloudFqdn: "tau.example.io", Config: Config{CAA: []CAA{{Zone: "tau.example.io", Issuer: "letsencrypt.org"}}}})
 	reply := s.Answer(query("typo.p1.tau.example.io", dns.TypeCAA))
 	require.Equal(t, dns.RcodeSuccess, reply.Rcode)
 	require.Len(t, reply.Answer, 1)
 }
 
-func TestAGeneratedZoneNeedsAllThreeParts(t *testing.T) {
-	for _, g := range []Generated{
-		{Hosts: fakeHosts{}, Service: "gateway"},
-		{Zone: "tau.example.io", Service: "gateway"},
-		{Zone: "tau.example.io", Hosts: fakeHosts{}},
-	} {
-		_, err := build(Config{}, inCloud(gateways), withGenerated(g))
-		require.ErrorIs(t, err, ErrBadGenerated)
-	}
+func TestAGeneratedZoneNeedsAZone(t *testing.T) {
+	require.Nil(t, generatedIn(".", nil, "gateway"))
+	require.Equal(t, &Generated{Zone: "tau.example.io", Service: "gateway"}, generatedIn("Tau.Example.io.", nil, "gateway"))
 }

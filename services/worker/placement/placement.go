@@ -77,6 +77,11 @@ type Shapes interface {
 	Shape(ctx context.Context, at specs.Address, s *invoke.Stream) (*invoke.Shaping, error)
 }
 
+// Looks is an Invoker that can also ask a zone's dns resolver about a name.
+type Looks interface {
+	Lookup(ctx context.Context, at specs.Address, q invoke.Question) (*invoke.Resolution, error)
+}
+
 var (
 	ErrNoHost    = errors.New("placement: no host to dial from")
 	ErrNoAdvisor = errors.New("placement: nothing to ask where a request goes")
@@ -270,6 +275,22 @@ func (w *Workers) Shape(ctx context.Context, at specs.Address, s *invoke.Stream)
 		}
 		var err error
 		out, err = sh.Shape(ctx, at, s)
+		return err
+	})
+	return out, err
+}
+
+// Lookup asks a zone's dns resolver, on whichever node should take it, about one
+// name.
+func (w *Workers) Lookup(ctx context.Context, at specs.Address, q invoke.Question) (*invoke.Resolution, error) {
+	var out *invoke.Resolution
+	err := w.somewhere(ctx, at, func(inv Invoker) error {
+		l, ok := inv.(Looks)
+		if !ok {
+			return fmt.Errorf("%w: that worker runs no dns resolver", ErrNoWorkers)
+		}
+		var err error
+		out, err = l.Lookup(ctx, at, q)
 		return err
 	})
 	return out, err

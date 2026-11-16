@@ -3,44 +3,70 @@ package dns
 import (
 	"context"
 	"errors"
+	"net"
+	"slices"
+	"sync"
 	"testing"
 
 	"github.com/miekg/dns"
 	"github.com/stretchr/testify/require"
 
 	"github.com/taubyte/tau/pkg/invoke"
+	"github.com/taubyte/tau/services/worker/engine"
 )
 
 // resolver_test is about the arm of a zone that is neither a file nor routing:
 // a function asked, per question, for names nobody could write down in advance.
 
-// asked is a resolver that answers from a table and records what it was asked.
+// asked is a worker on the network running a zone's resolver: it answers from a
+// table, records what it was asked, and runs nothing else.
 type asked struct {
-	answers  map[string]*invoke.Resolution
-	err      error
+	answers map[string]*invoke.Resolution
+	err     error
+
+	mu       sync.Mutex
 	question []invoke.Question
 }
 
-func (a *asked) Resolve(_ context.Context, q invoke.Question) (*invoke.Resolution, error) {
+var errNotHere = errors.New("this worker runs only a resolver")
+
+func (a *asked) Lookup(_ context.Context, _ engine.Target, q invoke.Question) (*invoke.Resolution, error) {
+	a.mu.Lock()
 	a.question = append(a.question, q)
+	a.mu.Unlock()
 	if a.err != nil {
 		return nil, a.err
 	}
-	// A nil entry is "nobody was asked about this", which is what a zone with no
-	// resolver looks like from here.
+	// A missing entry is no answer at all, which the wire carries as an error.
 	return a.answers[q.Name], nil
 }
 
-func resolving(t *testing.T, apex string, r *asked, lines ...string) (*Service, *declared) {
-	t.Helper()
+func (a *asked) questions() []invoke.Question {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return slices.Clone(a.question)
+}
 
-	z := &declared{apex: apex, lines: lines}
-	s, err := build(Config{NodeZone: "nodes.example.com"},
-		inCloud(&fakeCloud{nodes: map[string][]node{}}),
-		withZones(z), withResolvers(r))
-	require.NoError(t, err)
-	t.Cleanup(func() { s.Close() })
-	return s, z
+func (*asked) Invoke(context.Context, engine.Target, *invoke.Request) (*invoke.Response, error) {
+	return nil, errNotHere
+}
+func (*asked) Transform(context.Context, engine.Target, *invoke.Request) (*invoke.Outcome, error) {
+	return nil, errNotHere
+}
+func (*asked) Route(context.Context, engine.Target, *invoke.Request) (*invoke.Routing, error) {
+	return nil, errNotHere
+}
+func (*asked) Direct(context.Context, engine.Target, *invoke.Connection, []byte) (*invoke.Direction, error) {
+	return nil, errNotHere
+}
+func (*asked) Shape(context.Context, engine.Target, *invoke.Stream) (*invoke.Shaping, error) {
+	return nil, errNotHere
+}
+func (*asked) Conn(context.Context, engine.Target, string) (net.Conn, error) { return nil, errNotHere }
+
+func resolving(t *testing.T, apex string, r *asked, lines ...string) (*Service, *holding) {
+	t.Helper()
+	return zoned(t, &cloud{}, zoneOf(apex, "warren", lines...), r)
 }
 
 func records(lines ...string) *invoke.Resolution {
@@ -64,10 +90,8 @@ func TestAResolverIsAskedTheAbsoluteNameAndTheType(t *testing.T) {
 
 	s.Answer(query("Geo.Example.COM", dns.TypeAAAA))
 
-	require.Len(t, r.question, 1)
-	require.Equal(t, "geo.example.com.", r.question[0].Name,
+	require.Equal(t, []invoke.Question{{Name: "geo.example.com.", Type: "AAAA"}}, r.questions(),
 		"absolute and lower-cased, so a guest matching on it need not guess")
-	require.Equal(t, "AAAA", r.question[0].Type)
 }
 
 func TestAWrittenRecordBeatsTheResolver(t *testing.T) {
@@ -79,7 +103,7 @@ func TestAWrittenRecordBeatsTheResolver(t *testing.T) {
 	reply := s.Answer(query("www.example.com", dns.TypeA))
 	require.Len(t, reply.Answer, 1)
 	require.Equal(t, "1.2.3.4", reply.Answer[0].(*dns.A).A.String(), "the authored line")
-	require.Empty(t, r.question, "and the expensive arm was never asked")
+	require.Empty(t, r.questions(), "and the expensive arm was never asked")
 }
 
 func TestAResolverSayingEmptyIsNoErrorWithNoRecords(t *testing.T) {
@@ -103,17 +127,10 @@ func TestAResolverSayingAbsentIsNXDomain(t *testing.T) {
 }
 
 func TestAbsentStillLetsRoutingAnswer(t *testing.T) {
-	z := &declared{apex: "example.com"}
-	router := &fakeCloud{nodes: map[string][]node{
-		"shop.example.com": {{Peer: "node1", Addresses: []string{"203.0.113.5"}}},
-	}}
-	s, err := build(Config{NodeZone: "nodes.example.com"},
-		inCloud(router), withZones(z),
-		withResolvers(&asked{answers: map[string]*invoke.Resolution{
-			"shop.example.com.": {Exists: false},
-		}}))
-	require.NoError(t, err)
-	t.Cleanup(func() { s.Close() })
+	router := serving("shop.example.com", node{Peer: "node1", Addresses: []string{"203.0.113.5"}})
+	s, _ := zoned(t, router, zoneOf("example.com", "warren"), &asked{answers: map[string]*invoke.Resolution{
+		"shop.example.com.": {Exists: false},
+	}})
 
 	reply := s.Answer(query("shop.example.com", dns.TypeA))
 	require.Equal(t, dns.RcodeSuccess, reply.Rcode)
@@ -149,39 +166,16 @@ func TestAResolvedLineForAnotherNameIsNotAnAnswer(t *testing.T) {
 	require.Empty(t, reply.Answer)
 }
 
-func TestANilResolverIsRefused(t *testing.T) {
-	_, err := build(Config{}, inCloud(&fakeCloud{}), withResolvers(nil))
-	require.ErrorIs(t, err, ErrNoResolvers)
-}
-
+// A zone whose project cannot be read answers nothing its resolver said: there is
+// no apex to place the lines under.
 func TestAResolvedLineWithNoApexIsNotPlaced(t *testing.T) {
-	answer := map[string]*invoke.Resolution{
+	s, beside := resolving(t, "example.com", &asked{answers: map[string]*invoke.Resolution{
 		"geo.example.com.": records("geo 60 IN A 203.0.113.9"),
-	}
+	}})
+	beside.fail(errors.New("manifests unreachable"))
 
-	t.Run("no zone source at all", func(t *testing.T) {
-		s, err := build(Config{NodeZone: "nodes.example.com"},
-			inCloud(&fakeCloud{nodes: map[string][]node{}}),
-			withResolvers(&asked{answers: answer}))
-		require.NoError(t, err)
-		t.Cleanup(func() { s.Close() })
-
-		reply := s.Answer(query("geo.example.com", dns.TypeA))
-		require.Equal(t, dns.RcodeSuccess, reply.Rcode)
-		require.Empty(t, reply.Answer)
-	})
-
-	t.Run("the zone source failed", func(t *testing.T) {
-		z := &declared{apex: "example.com", err: errors.New("manifests unreachable")}
-		s, err := build(Config{NodeZone: "nodes.example.com"},
-			inCloud(&fakeCloud{nodes: map[string][]node{}}),
-			withZones(z), withResolvers(&asked{answers: answer}))
-		require.NoError(t, err)
-		t.Cleanup(func() { s.Close() })
-
-		reply := s.Answer(query("geo.example.com", dns.TypeA))
-		require.Empty(t, reply.Answer, "an apex that could not be read is not an apex")
-	})
+	reply := s.Answer(query("geo.example.com", dns.TypeA))
+	require.Empty(t, reply.Answer, "an apex that could not be read is not an apex")
 }
 
 func TestAnUnnamedQtypeIsNotAsked(t *testing.T) {
@@ -190,5 +184,5 @@ func TestAnUnnamedQtypeIsNotAsked(t *testing.T) {
 
 	// 666 has no entry in miekg's TypeToString; 65535 does ("Reserved").
 	s.Answer(query("geo.example.com", 666))
-	require.Empty(t, r.question, "no text form, so nothing was asked")
+	require.Empty(t, r.questions(), "no text form, so nothing was asked")
 }

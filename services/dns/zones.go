@@ -41,55 +41,6 @@ import (
 // PER LINE, because a zone parser stops at the first syntax error and loses
 // every good line after it — so one typo would take a whole zone off the air.
 
-// Zones is what a project declares for a name it owns.
-//
-// IT TAKES THE QUERY NAME AND NOT AN APEX, because finding which zone covers a
-// name is a walk up its labels and whoever holds the index is the only party
-// that can do it cheaply. The answer is the apex the lines are relative to,
-// which a zone file cannot be parsed without.
-type Zones interface {
-	Records(ctx context.Context, name string) (apex string, lines []string, err error)
-}
-
-// withZones is where authored records come from. A server without one answers
-// only what it can route.
-func withZones(z Zones) option {
-	return func(o *options) error {
-		if z == nil {
-			return ErrNoZones
-		}
-		o.zones = z
-		return nil
-	}
-}
-
-// Resolvers is asked for the names a zone's file does not carry.
-//
-// IT TAKES THE QUESTION AND NOT A ZONE, for the reason Zones takes a query name:
-// finding which zone covers a name is a walk up its labels, and whoever holds the
-// index is the only party that can do it cheaply. The same party knows whether
-// that zone named a resolver at all.
-//
-// A nil Resolution with a nil error means NOBODY WAS ASKED -- no zone here, or a
-// zone with no resolver -- which is different from a resolver answering `absent`.
-// The first falls through to whatever else this server can do; the second is a
-// statement that the name does not exist.
-type Resolvers interface {
-	Resolve(ctx context.Context, q invoke.Question) (*invoke.Resolution, error)
-}
-
-// withResolvers is where resolved answers come from. A server without one answers
-// only what a zone wrote down and what it can route.
-func withResolvers(r Resolvers) option {
-	return func(o *options) error {
-		if r == nil {
-			return ErrNoResolvers
-		}
-		o.resolvers = r
-		return nil
-	}
-}
-
 // resolved asks the zone's resolver about one question.
 //
 // IT IS ASKED ONLY FOR WHAT THE RECORDS DID NOT ANSWER, which is the precedence
@@ -101,7 +52,7 @@ func withResolvers(r Resolvers) option {
 // AN ERROR IS NOT AN ANSWER. A resolver that failed has said nothing, so the
 // query carries on to routing rather than becoming an absence somebody caches.
 func (s *Service) resolved(ctx context.Context, qname string, qtype uint16) *invoke.Resolution {
-	if s.opts.resolvers == nil {
+	if s.from.zones == nil {
 		return nil
 	}
 
@@ -113,7 +64,7 @@ func (s *Service) resolved(ctx context.Context, qname string, qtype uint16) *inv
 		return nil
 	}
 
-	answer, err := s.opts.resolvers.Resolve(ctx, invoke.Question{Name: name, Type: kind})
+	answer, err := s.from.zones.Resolve(ctx, invoke.Question{Name: name, Type: kind})
 	if err != nil || answer == nil {
 		return nil
 	}
@@ -129,10 +80,10 @@ func (s *Service) resolved(ctx context.Context, qname string, qtype uint16) *inv
 // makes for authored/answersFor: whoever backs this caches the project, which is
 // where the expense is.
 func (s *Service) apexOf(ctx context.Context, qname string) string {
-	if s.opts.zones == nil {
+	if s.from.zones == nil {
 		return ""
 	}
-	apex, _, err := s.opts.zones.Records(ctx, strings.ToLower(strings.TrimSuffix(qname, ".")))
+	apex, _, err := s.from.zones.Records(ctx, strings.ToLower(strings.TrimSuffix(qname, ".")))
 	if err != nil {
 		return ""
 	}
@@ -187,12 +138,12 @@ func (s *Service) answersFor(ctx context.Context, qname string) bool {
 
 // declared is every record an author wrote at this exact name.
 func (s *Service) declared(ctx context.Context, qname string) []dns.RR {
-	if s.opts.zones == nil {
+	if s.from.zones == nil {
 		return nil
 	}
 
 	name := strings.ToLower(strings.TrimSuffix(qname, "."))
-	apex, lines, err := s.opts.zones.Records(ctx, name)
+	apex, lines, err := s.from.zones.Records(ctx, name)
 	if err != nil || apex == "" || len(lines) == 0 {
 		return nil
 	}

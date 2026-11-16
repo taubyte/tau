@@ -475,6 +475,12 @@ type Resolution struct {
 	Exists  bool
 }
 
+// Resolves is a Runtime that answers a zone's resolver itself, an instance per
+// question rather than one from the pool.
+type Resolves interface {
+	Resolve(ctx context.Context, spec Spec, q Question) (*Resolution, error)
+}
+
 // Runtime starts instances; everything else an engine might do lives in Pool.
 type Runtime interface {
 	// Name is the string the config vocabulary uses for this tier.

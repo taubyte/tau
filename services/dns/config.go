@@ -1,20 +1,14 @@
 package dns
 
 import (
-	"errors"
 	"fmt"
 	"slices"
 	"strings"
 	"time"
-)
 
-// config.go declares what this service is built from. Every interface is
-// declared here, by the consumer, and is as narrow as the use.
-//
-// THERE IS NO peer.Node AND NO host.Host IN THIS PACKAGE. dns does not join a
-// swarm, does not gossip and has no identity of its own on the network — it
-// answers queries from a view somebody else maintains. Taking a host to get at
-// discovery would make this service impossible to test without one, for no gain.
+	"github.com/taubyte/tau/services/dns/zone"
+	placements "github.com/taubyte/tau/services/placement"
+)
 
 // Config is what an operator declared: values written in yaml, so it decodes,
 // marshals and round-trips. Where answers come from is the node's (host.go).
@@ -78,52 +72,21 @@ const (
 	DefaultMaxRecords = 8
 )
 
-var (
-	ErrNoPeers = errors.New("dns: a server with no peers to name has nothing to answer from")
-
-	// ErrNoResolvers is a nil source of resolved answers. Same reasoning as
-	// ErrNoZones: a server told to ask something must be given something to ask.
-	ErrNoResolvers = errors.New("dns: a nil resolver answers no question")
-
-	// ErrNoZones is a nil source of authored records, which is not the same as
-	// no source at all — see withZones.
-	ErrNoZones = errors.New("dns: a nil source declares no records")
-)
-
-// option injects what this service is built from. Operator values go in Config;
-// live collaborators come through here.
-type option func(*options) error
-
-type options struct {
-	peers     Peers
-	advice    Advisor
-	zones     Zones
-	resolvers Resolvers
-	generated *Generated
-	services  *Services
-
+// parts is what dns answers from, each built from its host by Start: the nodes
+// discovery finds, placement's advice, the zones of the projects the worker beside it
+// holds, the cloud's generated names and services, and the DNS-01 values a cm node
+// presents.
+type parts struct {
+	peers      discovered
+	advice     *placements.Client
+	zones      *zone.Zones
+	generated  *Generated
+	services   *Services
 	challenges *challenges
 }
 
-// withAdvice is placement, reached over the network, which dns answers the proxies
-// and gateways of a name from (D34). Without it those names are answered by none.
-func withAdvice(a Advisor) option {
-	return func(o *options) error {
-		o.advice = a
-		return nil
-	}
-}
-
-// withPeers is who runs what, and where clients reach a node. Required.
-func withPeers(p Peers) option {
-	return func(o *options) error {
-		if p == nil {
-			return ErrNoPeers
-		}
-		o.peers = p
-		return nil
-	}
-}
+// zoneName is a zone as it is compared: lower case, without its dots at either end.
+func zoneName(z string) string { return strings.ToLower(strings.Trim(z, ".")) }
 
 func (c Config) withDefaults() (Config, error) {
 	if c.Listen == "" {

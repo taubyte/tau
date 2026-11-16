@@ -33,6 +33,9 @@ type Pool interface {
 	Shape(ctx context.Context, spec invoke.Spec, s *invoke.Stream) (*invoke.Shaping, error)
 	Route(ctx context.Context, spec invoke.Spec, req *invoke.Request) (*invoke.Routing, error)
 
+	// Resolve asks a zone's resolver about one name.
+	Resolve(ctx context.Context, spec invoke.Spec, q invoke.Question) (*invoke.Resolution, error)
+
 	// Conn hands out a connection that outlives the call — the instance is held
 	// until the connection closes, not until this returns.
 	Conn(ctx context.Context, spec invoke.Spec, port string) (net.Conn, error)

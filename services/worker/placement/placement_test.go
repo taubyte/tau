@@ -362,6 +362,13 @@ func (f *full) Shape(context.Context, specs.Address, *invoke.Stream) (*invoke.Sh
 	return &invoke.Shaping{Pass: &invoke.Shaped{Out: []byte("shaped")}}, nil
 }
 
+func (f *full) Lookup(context.Context, specs.Address, invoke.Question) (*invoke.Resolution, error) {
+	f.mu.Lock()
+	f.calls++
+	f.mu.Unlock()
+	return &invoke.Resolution{Exists: true}, nil
+}
+
 func (f *full) Conn(context.Context, engine.Target, string) (net.Conn, error) {
 	f.mu.Lock()
 	f.calls++
@@ -400,6 +407,13 @@ func TestEveryVerbIsPlacedTheSameWay(t *testing.T) {
 			out, err := w.Shape(t.Context(), at(), &invoke.Stream{Way: invoke.Inbound})
 			if err == nil && string(out.Pass.Out) != "shaped" {
 				return errors.New("not the proxy transformer's answer")
+			}
+			return err
+		}},
+		{"lookup", func(w *Workers) error {
+			out, err := w.Lookup(t.Context(), at(), invoke.Question{Name: "geo.example.com.", Type: "A"})
+			if err == nil && !out.Exists {
+				return errors.New("not the resolver's answer")
 			}
 			return err
 		}},
@@ -442,6 +456,10 @@ func TestAWorkerThatServesNoSuchWorldSaysSo(t *testing.T) {
 			_, err := w.Shape(t.Context(), at(), &invoke.Stream{})
 			return err
 		}, "runs no proxy transformer"},
+		{"dns resolver", func(w *Workers) error {
+			_, err := w.Lookup(t.Context(), at(), invoke.Question{})
+			return err
+		}, "runs no dns resolver"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			// A bare Invoker: it answers requests and nothing else.

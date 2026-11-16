@@ -293,6 +293,32 @@ func (s *Service) Shape(ctx context.Context, t Target, stream *invoke.Stream) (*
 	return out, nil
 }
 
+// Lookup asks a zone's resolver about one name, metered per question.
+func (s *Service) Lookup(ctx context.Context, t Target, q invoke.Question) (*invoke.Resolution, error) {
+	s.handling.Add(1)
+	defer s.handling.Add(-1)
+	started := s.now()
+
+	spec, err := s.Resolve(ctx, t)
+	if err != nil {
+		s.emit(ctx, accounted(t, "", 0, OpRefuse, s.now().Sub(started)))
+		return nil, err
+	}
+	if world := spec.Settings[wasm.SettingImplements]; world != wasm.WorldDNSResolver {
+		s.emit(ctx, accounted(t, spec.Revision, spec.Memory, OpRefuse, s.now().Sub(started)))
+		return nil, fmt.Errorf("%w: %s implements %q rather than a dns resolver", ErrNoTarget, t.Name, world)
+	}
+
+	out, err := s.pool.Resolve(ctx, spec, q)
+	if err != nil {
+		s.emit(ctx, accounted(t, spec.Revision, spec.Memory, OpRefuse, s.now().Sub(started)))
+		return nil, err
+	}
+
+	s.emit(ctx, accounted(t, spec.Revision, spec.Memory, OpInvoke, s.now().Sub(started)))
+	return out, nil
+}
+
 // Start listens and serves. Calling it twice, or after Close, is an error.
 func (s *Service) Start(ctx context.Context) error {
 	s.startMu.Lock()

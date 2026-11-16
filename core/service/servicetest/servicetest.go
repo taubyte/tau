@@ -70,6 +70,14 @@ func (in *Instance) Configure(name string, section func(into any) error) {
 	in.config[name] = section
 }
 
+// Carry gives the instance a part every service on it shares, as a node carries the
+// catalog of the cloud's services and its databases.
+func (in *Instance) Carry(part any) {
+	in.mu.Lock()
+	defer in.mu.Unlock()
+	in.running = append(in.running, service.Running{Service: part})
+}
+
 // Root is the instance's directory.
 func (in *Instance) Root() string { return in.root }
 

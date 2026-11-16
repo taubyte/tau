@@ -25,16 +25,8 @@ type socket struct {
 	Port      uint16
 }
 
-// Peers is who runs a service and where clients reach a node, as libp2p knows them:
-// discovery for the first, what each node announces for the second.
-type Peers interface {
-	// Serving is every node discovery finds serving id.
-	Serving(id protocol.ID) []node
-	// Node is one node by peer id.
-	Node(peer string) (node, bool)
-}
-
-// discovered is Peers over a node's libp2p discovery and peerstore.
+// discovered is who runs a service and where clients reach a node, as libp2p knows
+// them: discovery for the first, what each node announces for the second.
 type discovered struct{ h service.Host }
 
 func (d discovered) Serving(id protocol.ID) []node {

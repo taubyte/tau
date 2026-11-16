@@ -120,3 +120,41 @@ func TestEnoughIsWhatStopsAPeekLoopSpinning(t *testing.T) {
 	require.False(t, (&Direction{More: 4}).Enough(3))
 	require.True(t, (&Direction{}).Enough(0), "a decision that wants nothing wants nothing more")
 }
+
+// zoning is a runtime answering a zone's resolver itself, recording the question.
+type zoning struct {
+	steers
+	asked Question
+}
+
+func (z *zoning) Resolve(_ context.Context, spec Spec, q Question) (*Resolution, error) {
+	z.asked = q
+	return &Resolution{Exists: true, Records: []string{spec.Name}}, nil
+}
+
+func TestThePoolAsksAResolverThroughItsTier(t *testing.T) {
+	z := &zoning{}
+	p, _ := newPool(t, z, nil)
+
+	out, err := p.Resolve(t.Context(), spec("shop/prod/function/geo", "r1"), Question{Name: "geo.example.com.", Type: "A"})
+	require.NoError(t, err)
+	require.Equal(t, &Resolution{Exists: true, Records: []string{"shop/prod/function/geo"}}, out)
+	require.Equal(t, Question{Name: "geo.example.com.", Type: "A"}, z.asked)
+
+	_, err = p.Resolve(t.Context(), Spec{Runtime: "fake"}, Question{})
+	require.Error(t, err, "a spec naming nothing is refused before the tier is asked")
+
+	_, err = p.Resolve(t.Context(), Spec{Runtime: "container", Name: "geo", Revision: "1"}, Question{})
+	require.ErrorIs(t, err, ErrNoRuntime)
+
+	require.NoError(t, p.Close())
+	_, err = p.Resolve(t.Context(), spec("shop/prod/function/geo", "r1"), Question{})
+	require.ErrorIs(t, err, ErrPoolClosed)
+}
+
+func TestATierThatRunsNoResolverRefuses(t *testing.T) {
+	p, _ := newPool(t, newFakeRuntime("fake"), nil)
+	_, err := p.Resolve(t.Context(), spec("shop/prod/function/geo", "r1"), Question{Name: "geo.example.com.", Type: "A"})
+	require.ErrorIs(t, err, ErrNoRuntime)
+	require.ErrorContains(t, err, "no dns resolver")
+}

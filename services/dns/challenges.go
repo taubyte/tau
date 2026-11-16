@@ -2,7 +2,6 @@ package dns
 
 import (
 	"context"
-	"errors"
 	"strings"
 
 	"github.com/miekg/dns"
@@ -20,9 +19,6 @@ type Challenges interface {
 	Challenges(ctx context.Context, fqdn string) ([]string, error)
 }
 
-// ErrBadChallenges is a challenge source missing its zone or its reader.
-var ErrBadChallenges = errors.New("dns: DNS-01 answers need the cloud's zone and a reader of them")
-
 const challengeLabel = "_acme-challenge."
 
 type challenges struct {
@@ -30,22 +26,20 @@ type challenges struct {
 	reader Challenges
 }
 
-// withChallenges answers `_acme-challenge.<name>` TXT for names in zones: the
-// cloud's generated zone, and tau.<cloud> its own services are named under (D108).
-func withChallenges(reader Challenges, zones ...string) option {
-	return func(o *options) error {
-		var clean []string
-		for _, z := range zones {
-			if z = strings.ToLower(strings.Trim(z, ".")); z != "" {
-				clean = append(clean, z)
-			}
+// challengesOver answers `_acme-challenge.<name>` TXT for names in zones: the cloud's
+// generated zone, and tau.<cloud> its own services are named under (D108). None
+// without a zone to answer in.
+func challengesOver(reader Challenges, zones ...string) *challenges {
+	var clean []string
+	for _, z := range zones {
+		if z = zoneName(z); z != "" {
+			clean = append(clean, z)
 		}
-		if len(clean) == 0 || reader == nil {
-			return ErrBadChallenges
-		}
-		o.challenges = &challenges{zones: clean, reader: reader}
+	}
+	if len(clean) == 0 {
 		return nil
 	}
+	return &challenges{zones: clean, reader: reader}
 }
 
 // covers reports whether fqdn is one of the zones or under one.
@@ -60,7 +54,7 @@ func (c *challenges) covers(fqdn string) bool {
 
 // answerChallenge answers a DNS-01 name, or reports false when name is not one.
 func (s *Service) answerChallenge(ctx context.Context, reply *dns.Msg, name string, q dns.Question) bool {
-	c := s.opts.challenges
+	c := s.from.challenges
 	if c == nil {
 		return false
 	}

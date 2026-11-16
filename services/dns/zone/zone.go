@@ -1,7 +1,7 @@
 // Package zone answers DNS for the zones a project declares: an adapter between the
-// DNS server and the worker and component tier. Both arms, the records an author
-// wrote and the resolver function they named, share one walk up the labels to the
-// covering zone.
+// DNS server, the projects it reads and the workers that run a zone's resolver. Both
+// arms, the records an author wrote and the resolver function they named, share one
+// walk up the labels to the covering zone.
 package zone
 
 import (
@@ -20,43 +20,36 @@ type Hosts interface {
 	ResolveHost(ctx context.Context, fqdn string) (project string, environment string, err error)
 }
 
-// Projects reads compiled projects and finds the functions in them.
-//
-// TWO METHODS AND NOT THE WORKER, because those two are all a zone needs: the
-// compiled object to read its zones from, and a resolver's spec to invoke. A
-// parameter typed as the worker would carry Invoke, Transform, Route, Direct,
-// Shape and Conn along with it, none of which a DNS answer has any business
-// reaching.
+// Projects reads compiled projects.
 type Projects interface {
 	At(ctx context.Context, at manifests.Deployment) (*specs.Project, manifests.Pointer, error)
-	Resolve(ctx context.Context, t engine.Target) (invoke.Spec, error)
 }
 
-// Guests instantiates a component and asks it one question.
-type Guests interface {
-	Resolve(ctx context.Context, spec invoke.Spec, q invoke.Question) (*invoke.Resolution, error)
+// Lookups asks a zone's resolver function about one name, on a worker that runs it.
+type Lookups interface {
+	Lookup(ctx context.Context, t engine.Target, q invoke.Question) (*invoke.Resolution, error)
 }
 
 // Zones is the adapter. Construct it with New.
 type Zones struct {
 	hosts    Hosts
 	projects Projects
-	guests   Guests
+	lookups  Lookups
 }
 
-// New wires the adapter.
-//
-// guests MAY BE NIL, and that is the node that runs no component tier: its zones
-// answer what was written down and nothing is asked. hosts and projects may not
-// be, because without either there is no way to find a zone at all.
-func New(hosts Hosts, projects Projects, guests Guests) (*Zones, error) {
+// New wires the adapter: without any of the three there is no zone to find or no
+// resolver to ask.
+func New(hosts Hosts, projects Projects, lookups Lookups) (*Zones, error) {
 	if hosts == nil {
 		return nil, fmt.Errorf("zone: no host index, so no name can be mapped to a project")
 	}
 	if projects == nil {
 		return nil, fmt.Errorf("zone: no projects, so no zone can be read")
 	}
-	return &Zones{hosts: hosts, projects: projects, guests: guests}, nil
+	if lookups == nil {
+		return nil, fmt.Errorf("zone: no worker to ask, so no resolver can be")
+	}
+	return &Zones{hosts: hosts, projects: projects, lookups: lookups}, nil
 }
 
 // covered is the zone that answers for a name, and the deployment it came from.
@@ -111,13 +104,11 @@ func (z *Zones) Records(ctx context.Context, name string) (string, []string, err
 	return at.zone.Fqdn, at.zone.Records, nil
 }
 
-// Resolve asks the zone's own function about one name.
+// Resolve asks the zone's own function about one name, on a worker over p2p.
 //
-// NIL WITH NO ERROR IS "NOBODY WAS ASKED", and there are three ways to get
-// there: no zone covers the name, the zone named no resolver, or this node runs
-// no component tier. None of them is a statement about the name, so the server
-// carries on to whatever else it can do — a zone with a resolver it cannot run
-// must not start answering NXDOMAIN.
+// NIL WITH NO ERROR IS "NOBODY WAS ASKED": no zone covers the name, or the zone named
+// no resolver. Neither is a statement about the name, so the server carries on to
+// whatever else it can do.
 func (z *Zones) Resolve(ctx context.Context, q invoke.Question) (*invoke.Resolution, error) {
 	at, err := z.covering(ctx, q.Name)
 	if err != nil || at == nil {
@@ -126,22 +117,17 @@ func (z *Zones) Resolve(ctx context.Context, q invoke.Question) (*invoke.Resolut
 	if at.zone.Resolver.Name == "" {
 		return nil, nil
 	}
-	if z.guests == nil {
-		return nil, nil
-	}
 
-	// The resolver's own spec, resolved like any function. The asker is nobody: the
-	// zone's namespace arrives absolute (pkg/specs).
-	resolver, err := z.projects.Resolve(ctx, engine.Target{
+	// The asker is nobody: the zone's namespace arrives absolute (pkg/specs).
+	out, err := z.lookups.Lookup(ctx, engine.Target{
 		Project:     at.project,
 		Environment: at.environment,
 		Scope:       specs.ScopeOf(nil, at.zone.Resolver.Namespace),
 		Kind:        specs.KindFunction,
 		Name:        at.zone.Resolver.Name,
-	})
+	}, q)
 	if err != nil {
-		return nil, fmt.Errorf("zone: finding resolver %q for %s: %w", at.zone.Resolver.Name, at.zone.Fqdn, err)
+		return nil, fmt.Errorf("zone: asking resolver %q for %s: %w", at.zone.Resolver.Name, at.zone.Fqdn, err)
 	}
-
-	return z.guests.Resolve(ctx, resolver, q)
+	return out, nil
 }

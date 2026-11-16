@@ -218,6 +218,15 @@ func (c *Client) Shape(ctx context.Context, t specs.Address, stream *invoke.Stre
 	return nil, ErrNoOutcome
 }
 
+// Lookup asks a zone's resolver on that node about one name.
+func (c *Client) Lookup(ctx context.Context, t specs.Address, q invoke.Question) (*invoke.Resolution, error) {
+	res, err := c.svc.Lookup(ctx, connect.NewRequest(&workerv1.LookupRequest{Target: targetWire(t), Name: q.Name, Type: q.Type}))
+	if err != nil {
+		return nil, unwire(err)
+	}
+	return &invoke.Resolution{Exists: res.Msg.GetExists(), Records: res.Msg.GetRecords()}, nil
+}
+
 func targetWire(t specs.Address) *workerv1.Target {
 	return &workerv1.Target{
 		Project: t.Project, Environment: t.Environment,

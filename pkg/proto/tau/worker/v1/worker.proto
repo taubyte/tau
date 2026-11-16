@@ -276,6 +276,24 @@ message ShapeResponse {
   }
 }
 
+// LookupRequest asks a zone's DNS RESOLVER about one name: the question a dns node
+// could not answer from the zone's records.
+message LookupRequest {
+  Target target = 1;
+  // The absolute name asked, lower case with its trailing dot.
+  string name = 2;
+  // The type asked, by its name: "A", "TXT".
+  string type = 3;
+}
+
+// LookupResponse is what the resolver answered. exists false is NXDOMAIN; true with
+// no records is the name holding nothing of that type.
+message LookupResponse {
+  bool exists = 1;
+  // Zone-file lines relative to the zone's apex.
+  repeated string records = 2;
+}
+
 // Open is the first thing written on a raw connection stream, and the only
 // framed thing on it: everything after it is the workload's own bytes.
 //
@@ -324,4 +342,7 @@ service WorkerService {
 
   // Shape runs one chunk of a connection through one proxy transformer.
   rpc Shape(ShapeRequest) returns (ShapeResponse);
+
+  // Lookup asks one zone's DNS resolver about one name.
+  rpc Lookup(LookupRequest) returns (LookupResponse);
 }

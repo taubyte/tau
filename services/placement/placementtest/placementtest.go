@@ -1,0 +1,156 @@
+// Package placementtest is placement on the network for the tests of services that
+// ask it: the advice a test sets, answered as placement answers it, with a reader's
+// session told when it changes, found by discovery as placement is.
+package placementtest
+
+import (
+	"context"
+	"net/http"
+	"sync"
+	"testing"
+
+	"connectrpc.com/connect"
+
+	"github.com/taubyte/tau/core/service/servicetest"
+	"github.com/taubyte/tau/p2p/rpc"
+	"github.com/taubyte/tau/pkg/proto/codec"
+	placementv1 "github.com/taubyte/tau/pkg/proto/gen/tau/placement/v1"
+	"github.com/taubyte/tau/pkg/proto/gen/tau/placement/v1/placementv1connect"
+	protocolcachev1 "github.com/taubyte/tau/pkg/proto/gen/tau/protocolcache/v1"
+	"github.com/taubyte/tau/pkg/protocolcache"
+	placements "github.com/taubyte/tau/services/placement"
+)
+
+// Placement answers the advice a test set, and records what it was asked and told.
+type Placement struct {
+	placementv1connect.UnimplementedPlacementServiceHandler
+
+	watches *protocolcache.Server
+
+	mu      sync.Mutex
+	advice  map[resource]placements.Advice
+	every   map[string]placements.Advice
+	failing error
+	asked   []string
+	updates map[string][]*placementv1.UpdateRequest
+}
+
+// resource is what one advice is about.
+type resource struct{ service, name string }
+
+// Serve runs placement on in until the test ends.
+func Serve(t testing.TB, in *servicetest.Instance) *Placement {
+	t.Helper()
+	p := &Placement{
+		watches: protocolcache.NewServer(protocolcache.DefaultLimits, nil),
+		advice:  map[resource]placements.Advice{},
+		every:   map[string]placements.Advice{},
+		updates: map[string][]*placementv1.UpdateRequest{},
+	}
+	t.Cleanup(p.watches.Close)
+	mux := http.NewServeMux()
+	mux.Handle(placementv1connect.NewPlacementServiceHandler(p, codec.Option()))
+	srv, err := rpc.Listen(t.Context(), in.Host(), placements.Protocol, mux)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { srv.Close() })
+	return p
+}
+
+// Set is placement's advice for one resource of service from now on.
+func (p *Placement) Set(service, name string, a placements.Advice) {
+	p.mu.Lock()
+	p.advice[resource{service, name}] = a
+	p.mu.Unlock()
+	p.watches.Changed(key(service, name))
+}
+
+// SetEvery is the advice for every resource of service nothing was Set for, as
+// placement answers a service any of whose nodes takes any resource.
+func (p *Placement) SetEvery(service string, a placements.Advice) {
+	p.mu.Lock()
+	p.every[service] = a
+	p.mu.Unlock()
+	p.watches.Changed(service)
+}
+
+// Fail has every ask answered with err, as a placement that cannot answer; nil
+// answers again.
+func (p *Placement) Fail(err error) {
+	p.mu.Lock()
+	p.failing = err
+	p.mu.Unlock()
+	p.watches.Reset()
+}
+
+// Asked is every resource advice was asked about, in order.
+func (p *Placement) Asked() []string {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return append([]string(nil), p.asked...)
+}
+
+// Updates is every report service's nodes made.
+func (p *Placement) Updates(service string) []*placementv1.UpdateRequest {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return append([]*placementv1.UpdateRequest(nil), p.updates[service]...)
+}
+
+func key(service, name string) string { return service + "/" + name }
+
+func (p *Placement) Advise(_ context.Context, req *connect.Request[placementv1.AdviseRequest]) (*connect.Response[placementv1.AdviseResponse], error) {
+	service, names := req.Msg.GetService(), req.Msg.GetResources()
+	read := func() (*placementv1.AdviseResponse, protocolcache.Depends, error) {
+		var d protocolcache.Depends
+		p.mu.Lock()
+		defer p.mu.Unlock()
+		if p.failing != nil {
+			return nil, d, p.failing
+		}
+		out := &placementv1.AdviseResponse{}
+		for _, name := range names {
+			p.asked = append(p.asked, name)
+			d.Read(key(service, name))
+			d.Read(service)
+			a, ok := p.advice[resource{service, name}]
+			if !ok {
+				a = p.every[service]
+			}
+			wire := &placementv1.Advice{Resource: name, Carriers: uint32(a.Carriers)}
+			for _, c := range a.Candidates {
+				wire.Candidates = append(wire.Candidates, &placementv1.Candidate{
+					Peer: c.Peer.String(), Holds: c.Holds, Room: c.Room, Handling: c.Handling, Addresses: c.Addresses,
+					Port: uint32(c.Port), Protocol: c.Protocol, Transport: c.Transport,
+				})
+			}
+			out.Advice = append(out.Advice, wire)
+		}
+		return out, d, nil
+	}
+	res, bound, err := protocolcache.Bound(p.watches, req.Header(), read)
+	if err != nil {
+		return nil, connect.NewError(connect.CodeUnavailable, err)
+	}
+	return protocolcache.MarkedResponse(connect.NewResponse(res), bound), nil
+}
+
+func (p *Placement) Update(_ context.Context, req *connect.Request[placementv1.UpdateRequest]) (*connect.Response[placementv1.UpdateResponse], error) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.updates[req.Msg.GetService()] = append(p.updates[req.Msg.GetService()], req.Msg)
+	return connect.NewResponse(&placementv1.UpdateResponse{}), nil
+}
+
+func (p *Placement) Provision(context.Context, *connect.Request[placementv1.ProvisionRequest]) (*connect.Response[placementv1.ProvisionResponse], error) {
+	return connect.NewResponse(&placementv1.ProvisionResponse{Allowed: true}), nil
+}
+
+func (p *Placement) Watch(ctx context.Context, _ *connect.Request[protocolcachev1.WatchRequest], stream *connect.ServerStream[protocolcachev1.WatchEvent]) error {
+	return p.watches.Watch(ctx, stream)
+}
+
+func (p *Placement) Forget(_ context.Context, req *connect.Request[protocolcachev1.ForgetRequest]) (*connect.Response[protocolcachev1.ForgetResponse], error) {
+	return connect.NewResponse(p.watches.Forget(req.Msg)), nil
+}

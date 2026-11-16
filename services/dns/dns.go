@@ -78,7 +78,7 @@ type Service struct {
 	h       service.Host
 	section hostConfig
 	cfg     Config
-	opts    options
+	from    parts
 
 	// handling is how many queries it is answering now, for placement.
 	handling atomic.Int64
@@ -100,32 +100,14 @@ func New(h service.Host) (*Service, error) {
 	return &Service{h: h, section: cfg}, nil
 }
 
-// build is dns over what it is given, not listening.
-func build(cfg Config, opts ...option) (*Service, error) {
-	s := &Service{}
-	if err := s.assemble(cfg, opts...); err != nil {
-		return nil, err
-	}
-	return s, nil
-}
-
-// assemble defaults and validates cfg exactly once, then applies the options, then
-// checks that everything required actually arrived. It does not listen.
-func (s *Service) assemble(cfg Config, opts ...option) error {
+// assemble defaults and validates cfg exactly once, and takes what dns answers from.
+// It does not listen.
+func (s *Service) assemble(cfg Config, p parts) error {
 	c, err := cfg.withDefaults()
 	if err != nil {
 		return err
 	}
-	var o options
-	for _, apply := range opts {
-		if err := apply(&o); err != nil {
-			return err
-		}
-	}
-	if o.peers == nil {
-		return ErrNoPeers
-	}
-	s.cfg, s.opts = c, o
+	s.cfg, s.from = c, p
 	return nil
 }
 
@@ -225,7 +207,7 @@ func (s *Service) AnswerContext(ctx context.Context, req *dns.Msg) *dns.Msg {
 	// A name under the node zone is one node's own name, minted for an SRV
 	// target. It resolves to that node's addresses and nothing else.
 	if peer, ok := s.peerOf(name); ok {
-		n, found := s.opts.peers.Node(peer)
+		n, found := s.from.peers.Node(peer)
 		if !found {
 			reply.Rcode = dns.RcodeServerFailure
 			return reply

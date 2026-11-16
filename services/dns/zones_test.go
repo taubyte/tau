@@ -2,41 +2,119 @@ package dns
 
 import (
 	"context"
+	"encoding/json"
+	"errors"
+	"sync"
 	"testing"
 
 	"github.com/miekg/dns"
 	"github.com/stretchr/testify/require"
+
+	"github.com/taubyte/tau/core/service"
+	"github.com/taubyte/tau/pkg/specs"
+	"github.com/taubyte/tau/services/manifests"
+	"github.com/taubyte/tau/services/manifests/manifeststest"
+	"github.com/taubyte/tau/services/worker/workertest"
 )
 
 // zones_test is about the half of this server that is not routing: a static
 // assertion an author wrote, in zone-file notation, about names they own.
 
-// declared is a zone source with one zone in it.
-type declared struct {
-	apex  string
-	lines []string
-	err   error
-	asked []string
-}
+// projectID and zoneID are the project a zone is declared in, and the zone.
+const (
+	projectID = "09b83a85-a957-8020-b4be-3f4bc085572b"
+	zoneID    = "ef9d2190-bc23-8f1f-b2bd-795167dbb307"
+)
 
-func (d *declared) Records(_ context.Context, name string) (string, []string, error) {
-	d.asked = append(d.asked, name)
-	if d.err != nil {
-		return "", nil, d.err
+// zoneOf is a zone at apex with lines, and its resolver when one is named.
+func zoneOf(apex, resolver string, lines ...string) map[string]any {
+	z := map[string]any{"name": "own", "fqdn": apex}
+	if len(lines) > 0 {
+		records := make([]any, 0, len(lines))
+		for _, l := range lines {
+			records = append(records, l)
+		}
+		z["records"] = records
 	}
-	return d.apex, d.lines, nil
+	if resolver != "" {
+		z["resolver"] = map[string]any{"name": resolver}
+	}
+	return z
 }
 
-func zoning(t *testing.T, apex string, lines ...string) (*Service, *declared) {
+// compiledWith is a compiled project declaring zone z, as manifests holds it.
+func compiledWith(t testing.TB, z map[string]any) []byte {
 	t.Helper()
-
-	z := &declared{apex: apex, lines: lines}
-	s, err := build(Config{NodeZone: "nodes.example.com"},
-		inCloud(&fakeCloud{nodes: map[string][]node{}}),
-		withZones(z))
+	raw, err := json.Marshal(map[string]any{
+		"object": map[string]any{
+			"id": projectID, "name": "shop",
+			"zone": map[string]any{zoneID: z},
+		},
+		"indexes": map[string]any{
+			"projects/" + projectID + "/zone/" + z["name"].(string) + "/links": []any{
+				"branches/main/projects/" + projectID + "/zone/" + zoneID},
+		},
+	})
 	require.NoError(t, err)
-	t.Cleanup(func() { s.Close() })
-	return s, z
+	return raw
+}
+
+// holding is the worker beside dns: the projects it holds, or an error reading any.
+type holding struct {
+	mu       sync.Mutex
+	projects map[string]*specs.Project
+	held     []string
+	err      error
+}
+
+func (h *holding) At(_ context.Context, at manifests.Deployment) (*specs.Project, manifests.Pointer, error) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if h.err != nil {
+		return nil, manifests.Pointer{}, h.err
+	}
+	p, ok := h.projects[at.String()]
+	if !ok {
+		return nil, manifests.Pointer{}, errors.New("not held here")
+	}
+	return p, manifests.Pointer{}, nil
+}
+
+func (h *holding) Placements() []string { return h.held }
+
+func (h *holding) fail(err error) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.err = err
+}
+
+func (*holding) Descriptor() service.Descriptor { return service.Descriptor{} }
+func (*holding) Start(context.Context) error    { return nil }
+func (*holding) Close() error                   { return nil }
+
+// zoned is dns answering c beside a worker holding a project that declares z,
+// published so manifests names its apex, with a worker on the network answering
+// its resolver from r when there is one.
+func zoned(t *testing.T, c *cloud, z map[string]any, r *asked) (*Service, *holding) {
+	t.Helper()
+	l := newLAN(t)
+	compiled := compiledWith(t, z)
+	manifeststest.Serve(t, l.instance(t)).Publish(t, manifests.Publication{
+		Project: projectID, Environment: "prod", Revision: 1, Compiled: compiled, Hosts: []string{z["fqdn"].(string)},
+	})
+	proj, err := specs.Load(compiled)
+	require.NoError(t, err)
+	beside := &holding{projects: map[string]*specs.Project{projectID + "/prod": proj}, held: []string{projectID + "/prod"}}
+	if r != nil {
+		workertest.Serve(t, l.instance(t), r)
+	}
+	s, _ := l.dns(t, c, hostConfig{Config: Config{NodeZone: "nodes.example.com"}}, beside)
+	return s, beside
+}
+
+func zoning(t *testing.T, apex string, lines ...string) (*Service, *holding) {
+	t.Helper()
+	return zoned(t, &cloud{}, zoneOf(apex, "", lines...), nil)
 }
 
 // TestATYPETHISSERVERCANNOTROUTE is the whole point: no amount of discovery
@@ -82,14 +160,8 @@ func TestARelativeRecordResolvesUnderItsApex(t *testing.T) {
 // TestANAUTHOREDRECORDWINS over anything that could be routed. It is the more
 // specific statement: somebody wrote it down, about that exact name.
 func TestAnAuthoredRecordBeatsARoutedOne(t *testing.T) {
-	z := &declared{apex: "example.com", lines: []string{"shop 300 IN A 1.2.3.4"}}
-
-	s, err := build(Config{NodeZone: "nodes.example.com"},
-		inCloud(srvService("shop.example.com",
-			node{Peer: peerNamed(t, "n"), Addresses: []string{"203.0.113.9"}})),
-		withZones(z))
-	require.NoError(t, err)
-	t.Cleanup(func() { s.Close() })
+	s, _ := zoned(t, serving("shop.example.com", node{Peer: peerNamed(t, "n"), Addresses: []string{"203.0.113.9"}}),
+		zoneOf("example.com", "", "shop 300 IN A 1.2.3.4"), nil)
 
 	reply := s.Answer(query("shop.example.com", dns.TypeA))
 	require.Len(t, reply.Answer, 1)
@@ -129,8 +201,8 @@ func TestAnUnparseableLineIsSkippedAndTheRestAreServed(t *testing.T) {
 // TestASOURCETHATFAILEDISNOTANANSWER, and the query falls through to routing
 // rather than being served as if the zone were empty.
 func TestAZoneSourceThatErrorsFallsThrough(t *testing.T) {
-	s, z := zoning(t, "example.com", "www 300 IN A 1.2.3.4")
-	z.err = context.DeadlineExceeded
+	s, beside := zoning(t, "example.com", "www 300 IN A 1.2.3.4")
+	beside.fail(context.DeadlineExceeded)
 
 	require.Equal(t, dns.RcodeServerFailure, s.Answer(query("www.example.com", dns.TypeA)).Rcode)
 }
@@ -138,16 +210,11 @@ func TestAZoneSourceThatErrorsFallsThrough(t *testing.T) {
 // TestNOZONESOURCEATALL answers exactly what it could before, which is what
 // makes this additive.
 func TestAServerWithNoZoneSourceStillRoutes(t *testing.T) {
-	s := newService(t, srvService("shop.example.com",
+	s := newService(t, serving("shop.example.com",
 		node{Peer: peerNamed(t, "n"), Addresses: []string{"203.0.113.9"}}), withZone)
 
 	reply := s.Answer(query("shop.example.com", dns.TypeA))
 	require.Equal(t, dns.RcodeSuccess, reply.Rcode)
 	require.Len(t, reply.Answer, 1)
 	require.Equal(t, "203.0.113.9", reply.Answer[0].(*dns.A).A.String())
-}
-
-func TestANilZoneSourceIsRefusedAtConstruction(t *testing.T) {
-	_, err := build(Config{}, inCloud(&fakeCloud{}), withZones(nil))
-	require.ErrorIs(t, err, ErrNoZones)
 }

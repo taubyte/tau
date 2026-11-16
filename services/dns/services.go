@@ -1,7 +1,6 @@
 package dns
 
 import (
-	"errors"
 	"maps"
 	"strings"
 
@@ -30,26 +29,19 @@ type Services struct {
 	Protocols map[string]protocol.ID
 }
 
-// ErrBadServices is a services zone missing its zone or its names.
-var ErrBadServices = errors.New("dns: a services zone needs a zone and the services named under it")
-
-// withServices answers `<service>.<zone>` with the nodes running it.
-func withServices(s Services) option {
-	return func(o *options) error {
-		s.Zone = strings.ToLower(strings.Trim(s.Zone, "."))
-		if s.Zone == "" || len(s.Protocols) == 0 {
-			return ErrBadServices
-		}
-		s.Protocols = maps.Clone(s.Protocols)
-		o.services = &s
+// servicesIn is the cloud's services named under zone, none without a zone or a
+// service to name.
+func servicesIn(zone string, protocols map[string]protocol.ID) *Services {
+	if zone = zoneName(zone); zone == "" || len(protocols) == 0 {
 		return nil
 	}
+	return &Services{Zone: zone, Protocols: maps.Clone(protocols)}
 }
 
 // answerService answers a service's name, or reports false when the name is
 // not one this function speaks for.
 func (s *Service) answerService(reply *dns.Msg, name string, q dns.Question) bool {
-	svc := s.opts.services
+	svc := s.from.services
 	if svc == nil {
 		return false
 	}
@@ -59,14 +51,14 @@ func (s *Service) answerService(reply *dns.Msg, name string, q dns.Question) boo
 	}
 	id, known := svc.Protocols[label]
 	if strings.Contains(label, ".") || !known {
-		if g := s.opts.generated; g != nil && (name == g.Zone || strings.HasSuffix(name, "."+g.Zone)) {
+		if g := s.from.generated; g != nil && (name == g.Zone || strings.HasSuffix(name, "."+g.Zone)) {
 			return false // possibly a project's: see the file doc
 		}
 		reply.Rcode = dns.RcodeNameError
 		return true
 	}
 
-	nodes := s.opts.peers.Serving(id)
+	nodes := s.from.peers.Serving(id)
 	if len(nodes) == 0 {
 		reply.Rcode = dns.RcodeServerFailure
 		return true

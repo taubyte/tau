@@ -29,6 +29,7 @@ type Answers interface {
 	Route(ctx context.Context, t Target, req *invoke.Request) (*invoke.Routing, error)
 	Direct(ctx context.Context, t Target, conn *invoke.Connection, peeked []byte) (*invoke.Direction, error)
 	Shape(ctx context.Context, t Target, s *invoke.Stream) (*invoke.Shaping, error)
+	Lookup(ctx context.Context, t Target, q invoke.Question) (*invoke.Resolution, error)
 	Conn(ctx context.Context, t Target, port string) (net.Conn, error)
 }
 
@@ -265,6 +266,21 @@ func (h *handler) Shape(ctx context.Context, req *connect.Request[workerv1.Shape
 	}
 
 	return nil, connect.NewError(connect.CodeInternal, ErrNoOutcome)
+}
+
+func (h *handler) Lookup(ctx context.Context, req *connect.Request[workerv1.LookupRequest]) (*connect.Response[workerv1.LookupResponse], error) {
+	t := req.Msg.GetTarget()
+	if t == nil {
+		return nil, connect.NewError(connect.CodeInvalidArgument, ErrNoTarget)
+	}
+	out, err := h.s.Lookup(ctx, targetOf(t), invoke.Question{Name: req.Msg.GetName(), Type: req.Msg.GetType()})
+	if err != nil {
+		return nil, wire(err)
+	}
+	if out == nil {
+		return nil, connect.NewError(connect.CodeInternal, ErrNoOutcome)
+	}
+	return connect.NewResponse(&workerv1.LookupResponse{Exists: out.Exists, Records: out.Records}), nil
 }
 
 // targetOf and connectionOf lift the two records every proxy call carries.

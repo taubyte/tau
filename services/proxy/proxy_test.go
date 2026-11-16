@@ -119,6 +119,10 @@ func (*workers) Route(context.Context, engine.Target, *invoke.Request) (*invoke.
 	return nil, errNotHere
 }
 
+func (*workers) Lookup(context.Context, engine.Target, invoke.Question) (*invoke.Resolution, error) {
+	return nil, errNotHere
+}
+
 func (w *workers) Direct(_ context.Context, _ engine.Target, conn *invoke.Connection, peeked []byte) (*invoke.Direction, error) {
 	w.mu.Lock()
 	f := w.direct

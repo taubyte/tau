@@ -255,6 +255,25 @@ func (p *Pool) Shape(ctx context.Context, spec Spec, s *Stream) (*Shaping, error
 	return out, err
 }
 
+// Resolve asks spec, as a zone's resolver, about one question, through its runtime.
+func (p *Pool) Resolve(ctx context.Context, spec Spec, q Question) (*Resolution, error) {
+	if err := spec.validate(); err != nil {
+		return nil, err
+	}
+	if p.closed.Load() {
+		return nil, ErrPoolClosed
+	}
+	rt, ok := p.runtimes[spec.Runtime]
+	if !ok {
+		return nil, fmt.Errorf("%w: %q", ErrNoRuntime, spec.Runtime)
+	}
+	r, ok := rt.(Resolves)
+	if !ok {
+		return nil, fmt.Errorf("%w: the %s tier runs no dns resolver", ErrNoRuntime, spec.Runtime)
+	}
+	return r.Resolve(ctx, spec, q)
+}
+
 // Conn opens a connection to one of spec's ports and holds the instance and its
 // semaphore token until the connection closes, so the concurrency ceiling means
 // the same for a socket as for a request and the reaper never closes a container

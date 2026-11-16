@@ -62,6 +62,22 @@ func (i *fakeInstance) Direct(_ context.Context, conn *invoke.Connection, peeked
 	return &invoke.Direction{To: &invoke.Endpoint{Kind: "service", Namespace: "/shop", Name: "db", Port: conn.Host}}, nil
 }
 
+// Resolve answers a zone's resolver question: `absent.` is NXDOMAIN, `empty.` nothing
+// of that type, `neither.` no answer at all, `fail.` a tier error.
+func (r *fakeRuntime) Resolve(_ context.Context, spec invoke.Spec, q invoke.Question) (*invoke.Resolution, error) {
+	switch q.Name {
+	case "absent.":
+		return &invoke.Resolution{}, nil
+	case "empty.":
+		return &invoke.Resolution{Exists: true}, nil
+	case "neither.":
+		return nil, nil
+	case "fail.":
+		return nil, errors.New("the resolver trapped")
+	}
+	return &invoke.Resolution{Exists: true, Records: []string{q.Name + " 60 IN " + q.Type + " 203.0.113.9", "asked " + spec.Runtime}}, nil
+}
+
 func (i *fakeInstance) Shape(_ context.Context, s *invoke.Stream) (*invoke.Shaping, error) {
 	switch string(s.Chunk) {
 	case "close":
@@ -92,6 +108,7 @@ func worldsHarness(t *testing.T) (*harness, *Client) {
 		"/function/edge.yaml":   fn("5f541f51-cda8-8b93-9cce-e66a827cf714", "gateway-router", "route"),
 		"/function/picker.yaml": fn("0a53f767-efb6-870a-9d4a-0bf9a0580870", "proxy-router", "direct"),
 		"/function/shaper.yaml": fn("b3f4e15e-0c1a-850f-b25e-1e86806bf07b", "proxy-transformer", "shape"),
+		"/function/zoner.yaml":  fn("6b1c4a93-52de-8d07-b3f1-0e84a2c9d571", "dns-resolver", "resolve"),
 		"/function/plain.yaml":  fn("27518372-19f1-8f30-ba73-69bb7e29fbb0", "handler", "handle"),
 	})
 	return h, newWorkerClient(t, h)
@@ -226,6 +243,36 @@ func TestAProxyTransformerShapesOverTheWire(t *testing.T) {
 	require.ErrorIs(t, err, specs.ErrNotFound)
 }
 
+func TestADnsResolverAnswersOverTheWire(t *testing.T) {
+	_, c := worldsHarness(t)
+
+	out, err := c.Lookup(t.Context(), fn("zoner"), invoke.Question{Name: "geo.example.com.", Type: "A"})
+	require.NoError(t, err)
+	require.Equal(t, &invoke.Resolution{Exists: true, Records: []string{"geo.example.com. 60 IN A 203.0.113.9", "asked wasm"}}, out,
+		"the question crossed the wire and the spec's own tier answered it")
+
+	out, err = c.Lookup(t.Context(), fn("zoner"), invoke.Question{Name: "absent.", Type: "A"})
+	require.NoError(t, err)
+	require.Equal(t, &invoke.Resolution{}, out, "absent is an answer")
+
+	out, err = c.Lookup(t.Context(), fn("zoner"), invoke.Question{Name: "empty.", Type: "MX"})
+	require.NoError(t, err)
+	require.Equal(t, &invoke.Resolution{Exists: true}, out)
+
+	_, err = c.Lookup(t.Context(), fn("zoner"), invoke.Question{Name: "neither.", Type: "A"})
+	require.ErrorIs(t, err, ErrNoOutcome, "no answer is a malformed one, never an absence")
+
+	_, err = c.Lookup(t.Context(), fn("zoner"), invoke.Question{Name: "fail.", Type: "A"})
+	require.ErrorContains(t, err, "the resolver trapped")
+
+	_, err = c.Lookup(t.Context(), fn("picker"), invoke.Question{Name: "geo.example.com.", Type: "A"})
+	require.ErrorIs(t, err, ErrNoTarget)
+	require.ErrorContains(t, err, `picker implements "proxy-router" rather than a dns resolver`)
+
+	_, err = c.Lookup(t.Context(), fn("nope"), invoke.Question{})
+	require.ErrorIs(t, err, specs.ErrNotFound)
+}
+
 func TestAWorldCallWithNoTargetIsRefused(t *testing.T) {
 	h, _ := worldsHarness(t)
 	handler := &handler{s: h.Worker}
@@ -237,6 +284,8 @@ func TestAWorldCallWithNoTargetIsRefused(t *testing.T) {
 	_, err = handler.Direct(t.Context(), connect.NewRequest(&workerv1.DirectRequest{}))
 	require.ErrorIs(t, err, ErrNoTarget)
 	_, err = handler.Shape(t.Context(), connect.NewRequest(&workerv1.ShapeRequest{}))
+	require.ErrorIs(t, err, ErrNoTarget)
+	_, err = handler.Lookup(t.Context(), connect.NewRequest(&workerv1.LookupRequest{}))
 	require.ErrorIs(t, err, ErrNoTarget)
 }
 

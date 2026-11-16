@@ -45,27 +45,20 @@ type Generated struct {
 	Service string
 }
 
-// ErrBadGenerated is a generated zone missing one of its three parts.
-var ErrBadGenerated = errors.New("dns: a generated zone needs a zone, a host index and the service answering it")
-
-// withGenerated answers the cloud's generated names. A server without one
-// answers them like any other name: by routing, which nothing reports.
-func withGenerated(g Generated) option {
-	return func(o *options) error {
-		g.Zone = strings.ToLower(strings.Trim(g.Zone, "."))
-		if g.Zone == "" || g.Hosts == nil || g.Service == "" {
-			return ErrBadGenerated
-		}
-		o.generated = &g
+// generatedIn is the cloud's names under zone, answered by service; none without a
+// zone.
+func generatedIn(zone string, hosts Hosts, service string) *Generated {
+	if zone = zoneName(zone); zone == "" {
 		return nil
 	}
+	return &Generated{Zone: zone, Hosts: hosts, Service: service}
 }
 
 // answerGenerated answers a name under the cloud's zone, or reports false when
 // the name is not one (no zone configured, outside it, or the apex itself, which
 // is the operator's and carries on to everything else).
 func (s *Service) answerGenerated(ctx context.Context, reply *dns.Msg, name string, q dns.Question) bool {
-	g := s.opts.generated
+	g := s.from.generated
 	if g == nil {
 		return false
 	}

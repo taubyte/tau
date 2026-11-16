@@ -32,7 +32,6 @@ import (
 	"github.com/taubyte/tau/pkg/specs"
 	"github.com/taubyte/tau/services/cm/settings"
 	databaseService "github.com/taubyte/tau/services/database"
-	"github.com/taubyte/tau/services/dns/zone"
 	"github.com/taubyte/tau/services/manifests"
 	placements "github.com/taubyte/tau/services/placement"
 	primitivesService "github.com/taubyte/tau/services/primitives"
@@ -383,15 +382,6 @@ func (n *Service) Resolve(ctx context.Context, t engine.Target) (invoke.Spec, er
 }
 
 func (n *Service) Proxies(ctx context.Context) []engine.Proxy { return n.worker.Proxies(ctx) }
-
-// Guests is the worker's component tier, as a project's zone asks a resolver it names,
-// or nil on a worker that runs no components.
-func (n *Service) Guests() zone.Guests {
-	if n.decider == nil {
-		return nil
-	}
-	return n.decider
-}
 
 // AdmitInstance and AdmitRequest are who may attach to one instance of a store that
 // holds many, and what a route's guard lets a request do: one decision for a workload
