@@ -46,7 +46,7 @@ func deployAs(t *testing.T, n *nodeDream.Node, regions schema.Regions) string {
 	d, err := buildDeploy.New(
 		buildDeploy.WithProjects(configRepo{}),
 		buildDeploy.WithCheckout(corpusCheckout{dir: projectDir("with/views")}),
-		buildDeploy.WithLocalManifests(n.Manifests().Local()),
+		buildDeploy.WithManifests(n.Manifests().Local()),
 		buildDeploy.WithRegions(regions),
 		buildDeploy.WithDomains(anyZone{}),
 	)

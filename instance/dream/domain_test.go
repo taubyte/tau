@@ -92,7 +92,7 @@ func TestACustomDomainDeploysOnlyOnceProven(t *testing.T) {
 		d, err := buildDeploy.New(
 			buildDeploy.WithProjects(configures{}),
 			buildDeploy.WithCheckout(corpus{filepath.Join("projects", project)}),
-			buildDeploy.WithLocalManifests(r),
+			buildDeploy.WithManifests(r),
 			buildDeploy.WithCloudFqdn("tau.dream.test"),
 			buildDeploy.WithDomains(domains),
 		)

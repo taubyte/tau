@@ -29,7 +29,7 @@ func TestAServiceWithNothingToRunIsBroken(t *testing.T) {
 	d, err := buildDeploy.New(
 		buildDeploy.WithProjects(configures{}),
 		buildDeploy.WithCheckout(corpus{filepath.Join("projects", "refused/service/noartifact")}),
-		buildDeploy.WithLocalManifests(r),
+		buildDeploy.WithManifests(r),
 		buildDeploy.WithCloudFqdn("tau.dream.test"),
 	)
 	require.NoError(t, err)
@@ -55,7 +55,7 @@ func TestAWebsiteOfSomethingThatRunsIsRefusedWhereItWasWritten(t *testing.T) {
 	d, err := buildDeploy.New(
 		buildDeploy.WithProjects(configures{}),
 		buildDeploy.WithCheckout(corpus{filepath.Join("projects", "refused/website/notfiles")}),
-		buildDeploy.WithLocalManifests(r),
+		buildDeploy.WithManifests(r),
 		buildDeploy.WithCloudFqdn("tau.dream.test"),
 	)
 	require.NoError(t, err)
@@ -83,7 +83,7 @@ func TestAProjectWithNoEnvironmentsIsRefused(t *testing.T) {
 	d, err := buildDeploy.New(
 		buildDeploy.WithProjects(configures{}),
 		buildDeploy.WithCheckout(corpus{dir}),
-		buildDeploy.WithLocalManifests(r),
+		buildDeploy.WithManifests(r),
 		buildDeploy.WithCloudFqdn("tau.dream.test"),
 	)
 	require.NoError(t, err)
@@ -140,7 +140,7 @@ func refusedAtCompile(t *testing.T, refusals []refusal) {
 			d, err := buildDeploy.New(
 				buildDeploy.WithProjects(configures{}),
 				buildDeploy.WithCheckout(corpus{dir}),
-				buildDeploy.WithLocalManifests(r),
+				buildDeploy.WithManifests(r),
 				buildDeploy.WithCloudFqdn("tau.dream.test"),
 			)
 			require.NoError(t, err)
