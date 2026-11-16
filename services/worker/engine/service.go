@@ -143,7 +143,6 @@ func New(h host.Host, cfg Config, opts ...Option) (*Service, error) {
 		pool:          o.pool,
 		artifacts:     o.artifacts,
 		secrets:       o.secrets,
-		meter:         o.meter,
 		now:           now,
 		projects:      projects,
 		serverOptions: o.serverOptions,

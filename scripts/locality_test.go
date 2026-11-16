@@ -70,10 +70,9 @@ var lookups = map[string]string{
 	"instance/dream/build.go: Local[orgsKeeper]":            "node: dream, the composer, importing projects into auth's orgs on a node it composed",
 
 	// Same-node debt: each a service that does not work without another beside it.
-	"services/dns/host.go: Local[workerBeside]":                   "same-node: dns reads the records authors declared from a worker on its node until a zone's records are in the registry (F08); a zone's resolver runs on a worker over p2p",
-	"services/gateway/host.go: Local[Artifacts]":                  "same-node: a gateway serves a package's files only with a worker on its node, until the worker serves them (F03, Q38)",
-	"services/proxy/host.go: Local[holder]":                       "same-node: a proxy learns which proxy resources to listen for only from a worker on its node (F07)",
-	"services/worker/database.go: Local[databaseService.Service]": "same-node: a worker reaches a project's kv through the database service on its node, waits for it while it starts, and opens the kv itself when the node runs none",
+	"services/dns/host.go: Local[workerBeside]":  "same-node: dns reads the records authors declared from a worker on its node until a zone's records are in the registry (F08); a zone's resolver runs on a worker over p2p",
+	"services/gateway/host.go: Local[Artifacts]": "same-node: a gateway serves a package's files only with a worker on its node, until the worker serves them (F03, Q38)",
+	"services/proxy/host.go: Local[holder]":      "same-node: a proxy learns which proxy resources to listen for only from a worker on its node (F07)",
 }
 
 // findLookups is every service.Local and service.Get call outside core/service, by

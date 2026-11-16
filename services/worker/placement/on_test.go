@@ -43,7 +43,6 @@ func TestWorkersAreReachedOnPlacementsAdvice(t *testing.T) {
 	require.IsType(t, &placements.Client{}, w.advisor, "placement's advice")
 	require.Equal(t, discovered{n}, w.discovered)
 	require.Equal(t, n.ID().String(), w.self)
-	require.Nil(t, w.opts.local, "no worker beside it, so every node is reached through a stream")
 	require.NoError(t, w.Close())
 	_, err = discovered{n}.Found()
 	require.Error(t, err, "a node that found no worker found one")

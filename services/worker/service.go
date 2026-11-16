@@ -249,6 +249,8 @@ func (n *Service) open() error {
 		return err
 	}
 	n.closers = append(n.closers, servers)
+	kvs := databaseService.KVsOn(n.host)
+	n.closers = append(n.closers, kvs)
 
 	buckets, err := objects.New(n.store)
 	if err != nil {
@@ -291,7 +293,7 @@ func (n *Service) open() error {
 		wasm.WithStreams(publisher),
 		wasm.WithSQL(servers),
 		// KV goes through the database service; the other models do not yet.
-		wasm.WithKV(n.kvBacking(servers)),
+		wasm.WithKV(kvs),
 		wasm.WithDocuments(servers),
 		wasm.WithVectors(servers),
 		// The `sync` kind goes through the primitives service with no local fallback,
@@ -351,9 +353,9 @@ func (n *Service) open() error {
 	n.worker = svc
 	n.closers = append(n.closers, svc)
 
-	// WHERE A REQUEST GOES is placement's advice, taking the worker just made as
-	// this node's own.
-	workers, err := placement.On(n.host, placement.WithLocal(svc))
+	// WHERE A REQUEST GOES is placement's advice; this node's own worker is reached
+	// as any other, through its protocol.
+	workers, err := placement.On(n.host)
 	if err != nil {
 		return err
 	}

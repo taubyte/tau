@@ -5,21 +5,15 @@ import (
 	"errors"
 	"fmt"
 
-	"connectrpc.com/connect"
-
-	"github.com/taubyte/tau/core/service"
 	pkgcache "github.com/taubyte/tau/pkg/cache"
 	"github.com/taubyte/tau/pkg/database"
-	"github.com/taubyte/tau/pkg/invoke"
-	wasmtier "github.com/taubyte/tau/pkg/invoke/wasm"
 	databaseService "github.com/taubyte/tau/services/database"
 	nodeDatabase "github.com/taubyte/tau/services/worker/database"
 )
 
 // The database adapters are services/worker/database's; the worker reaches its node's databases, names
 // stores, registers closers, and hands over raft, the vault and the composer's
-// registry. A node running the database service serves kv from it; one without falls
-// back to these engines (see kvBacking).
+// registry. A workload's kv is the database service's, reached over its protocol.
 
 // databaseBacking is one consumer's databases: connections, their stores, and the
 // groups ledgers are ordered in. One per consumer, so the wasm tier's fallback and the
@@ -133,37 +127,4 @@ func (s databaseStores) Release(ctx context.Context, name string) error {
 		return fmt.Errorf("worker: this store cannot release a database it holds")
 	}
 	return destroyer.Destroy(ctx)
-}
-
-// ErrDatabaseStarting is a kv opened on a node whose database service has started
-// and does not listen yet, which it does once the region's settings are heard.
-var ErrDatabaseStarting = connect.NewError(connect.CodeUnavailable, errors.New("worker: this node's database service does not listen yet"))
-
-// kvBacking is what the wasm tier opens a kv through: the database service on this
-// node when it runs one (Local(), no hop), otherwise this node's own engines. Which
-// is asked at each open: the database service listens once the region's settings
-// are heard, which may be after the worker starts. Reaching a remote database
-// service is not wired yet.
-func (n *Service) kvBacking(own wasmtier.KVs) wasmtier.KVs {
-	return besideKVs{host: n.host, own: own}
-}
-
-// besideKVs is the kv a workload opens on this node.
-type besideKVs struct {
-	host service.Host
-	own  wasmtier.KVs
-}
-
-func (b besideKVs) OpenKV(ctx context.Context, grant invoke.Grant) (wasmtier.KV, error) {
-	if d, ok := service.Local[databaseService.Service](b.host, databaseService.Protocol); ok {
-		return d.Local().OpenKV(ctx, grant)
-	}
-	// A database service that has started and does not listen yet is waited for, not
-	// stood in for: these engines' copy would be a second store for the same kv.
-	for _, r := range b.host.Running() {
-		if r.Name == databaseService.Descriptor.Name {
-			return nil, ErrDatabaseStarting
-		}
-	}
-	return b.own.OpenKV(ctx, grant)
 }

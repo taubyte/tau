@@ -6,7 +6,9 @@ import (
 
 	"github.com/stretchr/testify/require"
 
+	"github.com/taubyte/tau/core/service"
 	"github.com/taubyte/tau/p2p/peer/peertest"
+	"github.com/taubyte/tau/p2p/rpc"
 	"github.com/taubyte/tau/pkg/database"
 	"github.com/taubyte/tau/pkg/invoke"
 	wasmtier "github.com/taubyte/tau/pkg/invoke/wasm"
@@ -131,4 +133,51 @@ func TestAClientSeesWhyItWasRefused(t *testing.T) {
 	require.NoError(t, err)
 	_, err = wrong.Get(ctx, "k")
 	require.Error(t, err)
+}
+
+// The database service as a worker reaches it: whichever node discovery finds serving
+// it, each kv call through that node.
+func TestAKvIsReachedOnTheNodeDiscoveryFinds(t *testing.T) {
+	ctx := t.Context()
+	mn := peertest.Net(t)
+	reg := registered(t, mn)
+	registry := database.NewRegistry()
+	require.NoError(t, registry.Register(ctx, &accounting{}))
+	s, _ := serveOn(t, mn, reg, settings.Defaults().Replication,
+		withEngines(registry),
+		withHoldings(&says{held: true}),
+		withIdle(time.Hour))
+
+	found := &network{}
+	p := mn.Mock(ctx)
+	t.Cleanup(p.Close)
+	require.NoError(t, mn.LinkAll())
+	caller := &machine{Node: p, Served: service.NewServed(p.Host(), found, rpc.Retry{For: 50 * time.Millisecond}), root: t.TempDir(), sections: map[string]func(any) error{}}
+	kvs := KVsOn(as{machine: caller, name: "worker"})
+	t.Cleanup(func() { kvs.Close() })
+
+	_, err := kvs.OpenKV(ctx, invoke.Grant{Handle: "shop/prod"})
+	require.ErrorIs(t, err, ErrNoID)
+	kv, err := kvs.OpenKV(ctx, sessionsGrant())
+	require.NoError(t, err)
+
+	// NOBODY SERVES IT YET: a call says so once the retry runs out.
+	_, err = kv.Get(ctx, "session:1")
+	require.Error(t, err)
+	require.NotErrorIs(t, err, wasmtier.ErrNotFound)
+
+	found.set(Protocol, s.host.ID())
+	_, err = kv.Get(ctx, "session:1")
+	require.ErrorIs(t, err, wasmtier.ErrNotFound)
+	require.NoError(t, kv.Put(ctx, "session:1", []byte("alice")))
+	value, err := kv.Get(ctx, "session:1")
+	require.NoError(t, err)
+	require.Equal(t, []byte("alice"), value)
+	keys, err := kv.Keys(ctx, "session:")
+	require.NoError(t, err)
+	require.Equal(t, []string{"session:1"}, keys)
+	require.NoError(t, kv.Delete(ctx, "session:1"))
+	keys, err = kv.Keys(ctx, "session:")
+	require.NoError(t, err)
+	require.Empty(t, keys)
 }

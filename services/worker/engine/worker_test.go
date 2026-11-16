@@ -425,7 +425,8 @@ func (m *meter) seen() []Accounted {
 
 func TestAnInvocationIsAccounted(t *testing.T) {
 	m := &meter{}
-	h := newHarness(t, WithMeter(m))
+	h := newHarness(t)
+	h.Worker.meter = m
 
 	invokeOver(t, h, target("service", "api"))
 
@@ -447,7 +448,8 @@ func TestAnInvocationIsAccounted(t *testing.T) {
 
 func TestARefusedInvocationIsAccounted(t *testing.T) {
 	m := &meter{}
-	h := newHarness(t, WithMeter(m))
+	h := newHarness(t)
+	h.Worker.meter = m
 
 	_, err := h.Worker.Invoke(t.Context(), Target{
 		Project: "shop", Environment: "prod", Kind: "function", Name: "not-a-function",
@@ -465,8 +467,4 @@ func TestNoMeterIsTheOrdinaryCase(t *testing.T) {
 	h := newHarness(t)
 	res := invokeOver(t, h, target("service", "api"))
 	require.Equal(t, int32(200), res.GetStatus())
-}
-
-func TestWithMeterRefusesNil(t *testing.T) {
-	require.Error(t, WithMeter(nil)(&options{}))
 }

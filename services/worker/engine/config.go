@@ -122,7 +122,6 @@ type options struct {
 	artifacts Artifacts
 	secrets   Secrets
 	now       func() time.Time
-	meter     Meter
 
 	serverOptions []rpc.ServerOption
 }
@@ -145,18 +144,6 @@ func WithPool(p Pool) Option {
 			return ErrNoPool
 		}
 		o.pool = p
-		return nil
-	}
-}
-
-// WithMeter is where this service reports invocations, what each was allowed and
-// how long it took. Nil emits nothing.
-func WithMeter(m Meter) Option {
-	return func(o *options) error {
-		if m == nil {
-			return errors.New("worker: a nil meter")
-		}
-		o.meter = m
 		return nil
 	}
 }
