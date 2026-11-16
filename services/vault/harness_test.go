@@ -30,11 +30,11 @@ type cloud struct {
 
 func newCloud(t *testing.T, n int, opts ...Option) *cloud {
 	t.Helper()
-	return newCloudWith(t, n, nil, opts...)
+	return newCloudWith(t, n, nil, Config{}, opts...)
 }
 
 // newCloudWith is newCloud with its keyring configured.
-func newCloudWith(t *testing.T, n int, rings []keyring.Option, opts ...Option) *cloud {
+func newCloudWith(t *testing.T, n int, rings []keyring.Option, section Config, opts ...Option) *cloud {
 	t.Helper()
 	c := &cloud{t: t, mn: peertest.Net(t)}
 	for range n {
@@ -44,6 +44,10 @@ func newCloudWith(t *testing.T, n int, rings []keyring.Option, opts ...Option) *
 		require.NoError(t, err)
 		in.Start(t, keyring.Descriptor.Name, k)
 		c.keyrings = append(c.keyrings, k)
+		in.Configure(Descriptor.Name, func(into any) error {
+			*into.(*Config) = section
+			return nil
+		})
 		v, err := New(in.For(t, Descriptor.Name), opts...)
 		require.NoError(t, err)
 		in.Start(t, Descriptor.Name, v)

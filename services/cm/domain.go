@@ -67,10 +67,6 @@ type Resolver interface {
 	LookupTXT(ctx context.Context, name string) ([]string, error)
 }
 
-// WithResolver is what a custom domain's TXT proof is looked up through; without
-// it, net.DefaultResolver.
-func WithResolver(r Resolver) Option { return func(s *Store) { s.resolver = r } }
-
 // domainKey is one version of the cloud's domain key: its private half as it is
 // kept and its public half, both PEM, named by a digest of the public.
 type domainKey struct {

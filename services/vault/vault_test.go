@@ -18,7 +18,6 @@ import (
 	keyringv1 "github.com/taubyte/tau/pkg/proto/gen/tau/keyring/v1"
 	vaultv1 "github.com/taubyte/tau/pkg/proto/gen/tau/vault/v1"
 	"github.com/taubyte/tau/pkg/protocolcache"
-	"github.com/taubyte/tau/pkg/secrets"
 	"github.com/taubyte/tau/pkg/specs"
 	"github.com/taubyte/tau/services/keyring"
 )
@@ -181,6 +180,9 @@ func TestTheVaultRefusesWhatItCannotUse(t *testing.T) {
 
 	_, err = New(servicetest.As(c.nodes[0], Descriptor.Name), withBeat(0))
 	require.Error(t, err, "a session that never beats")
+	c.nodes[0].Configure(Descriptor.Name, func(any) error { return errors.New("not a section") })
+	_, err = New(servicetest.As(c.nodes[0], Descriptor.Name))
+	require.ErrorContains(t, err, "not a section")
 	require.NoError(t, c.vaults[0].Close())
 	require.NoError(t, c.vaults[0].Close(), "closing twice is nothing")
 	_, err = h.Set(ctx, connect.NewRequest(&vaultv1.SetRequest{Ref: &vaultv1.Ref{Project: "p", Environment: "e", Name: "n"}}))
@@ -210,9 +212,10 @@ func TestASecretsReadDependsOnItsEntries(t *testing.T) {
 }
 
 func TestEachEnvironmentsKeyRotatesAndItsSecretsKeepTheirValues(t *testing.T) {
+	var grace time.Duration
 	c := newCloudWith(t, 1,
 		[]keyring.Option{keyring.WithRingEvery(time.Second), keyring.WithMinInterval(0), keyring.WithReconcileEvery(100 * time.Millisecond)},
-		WithSecrets(secrets.WithRotationEvery(100*time.Millisecond), secrets.WithGrace(0)))
+		Config{RotateEvery: 100 * time.Millisecond, Grace: &grace})
 	cl := c.client()
 	ctx := t.Context()
 	require.NoError(t, cl.Set(ctx, "shop", "prod", "token", []byte("v")))

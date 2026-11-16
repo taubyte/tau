@@ -174,7 +174,7 @@ func newFleet(t *testing.T, n int, wildcard bool) *fleet {
 	reader.wait = 0
 	l, err := net.Listen("tcp", "127.0.0.1:0")
 	require.NoError(t, err)
-	srv := &mdns.Server{Listener: l, Handler: mdns.HandlerFunc(func(w mdns.ResponseWriter, r *mdns.Msg) {
+	answers := mdns.HandlerFunc(func(w mdns.ResponseWriter, r *mdns.Msg) {
 		m := new(mdns.Msg)
 		m.SetReply(r)
 		q := r.Question[0]
@@ -194,9 +194,17 @@ func newFleet(t *testing.T, n int, wildcard bool) *fleet {
 			}
 		}
 		w.WriteMsg(m)
-	})}
+	})
+	srv := &mdns.Server{Listener: l, Handler: answers}
 	go srv.ActivateAndServe()
 	t.Cleanup(func() { srv.Shutdown() })
+	// THE SAME ANSWERS OVER UDP on the same port, which a resolver asks first: cm
+	// looks a domain's claim up through the resolver its config names.
+	pc, err := net.ListenPacket("udp", l.Addr().String())
+	require.NoError(t, err)
+	udp := &mdns.Server{PacketConn: pc, Handler: answers}
+	go udp.ActivateAndServe()
+	t.Cleanup(func() { udp.Shutdown() })
 
 	challenge := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		answer := f.http01.Load()
@@ -225,7 +233,7 @@ func newFleet(t *testing.T, n int, wildcard bool) *fleet {
 		},
 		Wildcard: wildcard,
 		Zone:     zone + ".",
-	}}
+	}, Resolver: l.Addr().String()}
 	for range n {
 		f.add(t)
 	}
@@ -241,7 +249,7 @@ func (f *fleet) add(t *testing.T) *Store {
 	cms := slices.Clone(f.cms)
 	f.nodesMu.Unlock()
 	in := servicetest.New(t, f.mn, append([]*servicetest.Instance{f.ring}, cms...)...)
-	s, err := Open(servicetest.As(in, Name), heardDB{f.db, f}, f.cfg, f.challenges(t), WithClock(f.clock), WithResolver(f.txt), WithStoreLogger(t.Logf))
+	s, err := Open(servicetest.As(in, Name), heardDB{f.db, f}, f.cfg, f.challenges(t), WithClock(f.clock), WithStoreLogger(t.Logf))
 	require.NoError(t, err)
 	require.NoError(t, s.Start(t.Context()))
 	t.Cleanup(func() { s.Close() })

@@ -256,12 +256,16 @@ func Open(h service.Host, db kvdb.Instance, whole Config, challenges *Challenges
 	} else if cfg.Zone = normal(cfg.Zone); cfg.Zone == "" {
 		return nil, ErrNoZone
 	}
+	resolver, err := whole.resolver()
+	if err != nil {
+		return nil, err
+	}
 	sealed, err := secrets.New(secrets.OnHost(h), newSealed(db), Name, secrets.WithGenesisFallback())
 	if err != nil {
 		return nil, err
 	}
 	s := &Store{
-		cfg: cfg, host: h.Peer().Host(), db: db, now: time.Now, logf: func(string, ...any) {}, resolver: net.DefaultResolver,
+		cfg: cfg, host: h.Peer().Host(), db: db, now: time.Now, logf: func(string, ...any) {}, resolver: resolver,
 		secrets: sealed, challenges: challenges,
 		domain:  secrets.NewMinted[domainKey](sealed, cloudKey, DomainSecret, domainKind{}),
 		account: secrets.NewMinted[crypto.Signer](sealed, cloudKey, AccountSecret, accountKind{}),

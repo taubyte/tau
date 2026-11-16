@@ -31,13 +31,26 @@ type options struct {
 	limits  protocolcache.Limits
 }
 
-// WithSecrets configures the keyring client the vault embeds: how long a key stays
-// hot, how often rotation is looked for.
-func WithSecrets(opts ...secrets.Option) Option {
-	return func(o *options) error {
-		o.secrets = append(o.secrets, opts...)
-		return nil
+// Config is the vault's section: how the keys its secrets are sealed under rotate.
+// Unset is pkg/secrets' default.
+type Config struct {
+	// RotateEvery is how often the vault looks for a key to rotate.
+	RotateEvery time.Duration `yaml:"rotateEvery,omitempty"`
+	// Grace is how long a key rotated out stays in the keyring, for a writer that
+	// read the newest version just before it changed.
+	Grace *time.Duration `yaml:"grace,omitempty"`
+}
+
+// keys is the section as the vault's keyring client is configured.
+func (c Config) keys() []secrets.Option {
+	var out []secrets.Option
+	if c.RotateEvery != 0 {
+		out = append(out, secrets.WithRotationEvery(c.RotateEvery))
 	}
+	if c.Grace != nil {
+		out = append(out, secrets.WithGrace(*c.Grace))
+	}
+	return out
 }
 
 func withBeat(d time.Duration) Option {
@@ -50,9 +63,13 @@ func withBeat(d time.Duration) Option {
 	}
 }
 
-// New makes the vault on its node.
+// New makes the vault on its node, configured by its section.
 func New(h service.Host, opts ...Option) (service.Service, error) {
-	o := options{limits: protocolcache.DefaultLimits}
+	var cfg Config
+	if err := h.Config(&cfg); err != nil {
+		return nil, fmt.Errorf("vault: %w", err)
+	}
+	o := options{limits: protocolcache.DefaultLimits, secrets: cfg.keys()}
 	for _, apply := range opts {
 		if err := apply(&o); err != nil {
 			return nil, fmt.Errorf("vault: %w", err)

@@ -51,17 +51,15 @@ func New(h service.Host) (Service, error) {
 		// A cloud that issues certificates issues them for its zone.
 		return nil, fmt.Errorf("%w, and this node names none (cloudfqdn)", ErrNoZone)
 	}
-	resolver, err := cfg.CM.resolver()
-	if err != nil {
+	if _, err := cfg.CM.resolver(); err != nil {
 		return nil, err
 	}
-	return &server{h: h, cfg: cfg, resolver: resolver}, nil
+	return &server{h: h, cfg: cfg}, nil
 }
 
 type server struct {
 	h        service.Host
 	cfg      hostConfig
-	resolver Resolver
 	store    *Store
 	listener *rpc.Server
 	also     []io.Closer
@@ -140,7 +138,7 @@ func (s *server) keep(ctx context.Context, h service.Host, cfg hostConfig, mux *
 	whole := cfg.CM
 	whole.Certificate.Zone = cfg.CloudFqdn
 	whole.Certificate.Services = service.Zone(h.Cloud())
-	store, err := Open(h, db, whole, challenges, WithClock(h.Now), WithResolver(s.resolver), WithStoreLogger(storeLog.Warnf))
+	store, err := Open(h, db, whole, challenges, WithClock(h.Now), WithStoreLogger(storeLog.Warnf))
 	if err != nil {
 		return err
 	}
