@@ -268,6 +268,9 @@ type corpusCase struct {
 	// from writes the project somewhere other than instance/dream/projects and
 	// answers where; nil assembles the corpus project the name names.
 	from func(t *testing.T) string
+	// after is the case this one is a later commit of: its files become that
+	// project's config repository's next commit, and nothing new is linked.
+	after string
 }
 
 func (c corpusCase) repo() string {
@@ -341,6 +344,20 @@ func pushed(t *testing.T, f *fake.Served, r codeRepo) {
 	auth := "Authorization: Basic " + basic(addr.HTTPUsername, f.TokenString())
 	for _, args := range [][]string{{"init", "-q", "-b", "main"}, {"add", "-A"}, {"commit", "-q", "-m", "code"}, {"-c", "http.extraHeader=" + auth, "push", "-q", addr.URL, "HEAD:refs/heads/main"}} {
 		gitOK(t, r.dir, args...)
+	}
+}
+
+// recommitted pushes work as the next commit of the config repository key, already
+// linked, in place of what it held.
+func recommitted(t *testing.T, f *fake.Served, work string, key repokey.Key) {
+	t.Helper()
+	s, err := forges.For(key, f.Token())
+	require.NoError(t, err)
+	addr, err := s.CloneAddress(key, forge.HTTPS)
+	require.NoError(t, err)
+	auth := "Authorization: Basic " + basic(addr.HTTPUsername, f.TokenString())
+	for _, args := range [][]string{{"init", "-q", "-b", "main"}, {"add", "-A"}, {"commit", "-q", "-m", "next"}, {"-c", "http.extraHeader=" + auth, "push", "-q", "--force", addr.URL, "HEAD:refs/heads/main"}} {
+		gitOK(t, work, args...)
 	}
 }
 
@@ -550,11 +567,21 @@ type builtResource struct {
 	Environment, Kind, Name, ID, Recipe string
 }
 
-// underTest is a cloud a developer is signed in to, at a forge it serves.
+// underTest is a cloud a developer is signed in to, at a forge it serves, and the
+// projects its cases linked, by case.
 type underTest struct {
 	f       *fake.Served
 	cloud   at
 	serving *serving
+	linked  map[string]linkedProject
+}
+
+// linkedProject is a project a case linked: its id, its config repository, and the
+// link its directory holds.
+type linkedProject struct {
+	id   string
+	repo repokey.Key
+	link []byte
 }
 
 // signedIn starts a forge and a cloud laid out as l says, and signs in to it.
@@ -571,7 +598,7 @@ func signedIn(t *testing.T, l layout, configure func(*instance.Config)) *underTe
 	cloud, serving := cloud(t, f, l, configure)
 
 	signUp(t, cloud, f, "")
-	return &underTest{f: f, cloud: cloud, serving: serving}
+	return &underTest{f: f, cloud: cloud, serving: serving, linked: map[string]linkedProject{}}
 }
 
 func bothWays(t *testing.T, l layout, c corpusCase) {
@@ -593,10 +620,23 @@ func (u *underTest) bothWays(t *testing.T, c corpusCase) {
 	}
 	code := codeRepos(t, work, f)
 	configRepo := repokey.Key{Host: f.Host(), Owner: fake.Namespace, Name: c.repo()}
-	id := made(t, work, strings.ToLower(c.repo()))
-	until(t, "link", func() result {
-		return tau("link", "--create", "--push", "--dir", work, configRepo.String(), "-o", "json")
-	})
+	var id string
+	if c.after != "" {
+		prior, ok := u.linked[c.after]
+		require.True(t, ok, "%s runs after %s, which linked nothing", c.name, c.after)
+		id, configRepo = prior.id, prior.repo
+		require.NoError(t, os.MkdirAll(filepath.Dir(filepath.Join(work, config.LinkFile)), 0o750))
+		require.NoError(t, os.WriteFile(filepath.Join(work, config.LinkFile), prior.link, 0o600))
+		recommitted(t, f, work, configRepo)
+	} else {
+		id = made(t, work, strings.ToLower(c.repo()))
+		until(t, "link", func() result {
+			return tau("link", "--create", "--push", "--dir", work, configRepo.String(), "-o", "json")
+		})
+	}
+	link, err := os.ReadFile(filepath.Join(work, config.LinkFile))
+	require.NoError(t, err)
+	u.linked[c.name] = linkedProject{id: id, repo: configRepo, link: link}
 	if len(code) > 0 {
 		args := []string{"link", "--create", "--dir", work, "-o", "json"}
 		for _, r := range code {
@@ -872,7 +912,7 @@ func TestTheDomainCorpusBuildsBothWays(t *testing.T) {
 		{name: "refused/domain/stolen", refused: "tau domain claim shop.test", prepare: func(t *testing.T, work string) {
 			dns.Set(boundTo(t, work)[:8]+".shop.test", owner.Token)
 		}},
-		{name: "with/domain/child", probes: []probe{{host: "www.eu.shop.test", method: http.MethodGet, path: "/", status: 200}}},
+		{name: "with/domain/child", after: "with/domain/apex", probes: []probe{{host: "www.eu.shop.test", method: http.MethodGet, path: "/", status: 200}}},
 		{name: "refused/domain/stolenchild", refused: "shop.test is proven to be another project's", prepare: func(t *testing.T, work string) {
 			stolen := claim(t, work, "eu.shop.test")
 			dns.Set(stolen.Entry, stolen.Token)
