@@ -93,7 +93,7 @@ func TestTauCIRunFollowsALiveBuild(t *testing.T) {
 	f, err := fake.Serve(fake.GitHubLike)
 	require.NoError(t, err)
 	t.Cleanup(func() { f.Close() })
-	cloud, _ := cloud(t, f, nil)
+	cloud, _ := cloud(t, f, together, nil)
 	signUp(t, cloud, f, "")
 
 	work := t.TempDir()

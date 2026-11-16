@@ -81,13 +81,14 @@ test-cli:
 	$(MAKE) test-corpus
 
 # test-corpus puts every project under instance/dream/projects through `tau build`
-# and `tau ci run` against a cloud that builds in containers, and follows a live
+# and `tau ci run` against a cloud that builds in containers, once with its services
+# on two nodes and once with each service on a node of its own, and follows a live
 # build that holds in one, so it needs a
 # docker daemon and, for the cloud's restricted build egress, root. The first
 # run on a machine builds the toolchain image the corpus names. RUN= replaces
 # the -run filter, e.g. RUN='^TestEveryCorpusProjectBuildsBothWays$$/^starter$$' (dollars doubled for make).
 test-corpus:
-	cd tools/tau && GOMEMLIMIT=$(GOMEMLIMIT) go test -exec '$(LEAKCHECK) $(AS_ROOT)' -tags 'dreaming docker_integration' -timeout 150m -v $(FLAGS) -run '$(if $(RUN),$(RUN),^(TestEveryCorpusProjectBuildsBothWays|TestTheDomainCorpusBuildsBothWays|TestTauCIRunFollowsALiveBuild)$$)' ./e2e/
+	cd tools/tau && GOMEMLIMIT=$(GOMEMLIMIT) go test -exec '$(LEAKCHECK) $(AS_ROOT)' -tags 'dreaming docker_integration' -timeout 150m -v $(FLAGS) -run '$(if $(RUN),$(RUN),^(TestEveryCorpusProjectBuildsBothWays|TestEveryCorpusProjectRunsWithEachServiceOnItsOwnNode|TestTheDomainCorpusBuildsBothWays|TestTauCIRunFollowsALiveBuild)$$)' ./e2e/
 
 test-dreaming:
 	GOMEMLIMIT=$(GOMEMLIMIT) go test -exec $(LEAKCHECK) -tags dreaming -p $(DREAM_P) -timeout 30m $(FLAGS) $(DREAM_PKGS)

@@ -151,11 +151,49 @@ func copyFile(from, to string) error {
 	return os.WriteFile(to, data, 0o644)
 }
 
-// cloud is a development cloud that builds: one node running every private
-// service with a container daemon to plm and run in, and one running the
-// public plm service. It answers where the CLI reaches it and the node that
-// serves.
-func cloud(t *testing.T, f *fake.Served, configure func(*instance.Config)) (at, *dream.Node) {
+// layout is how a corpus cloud spreads the services it ships over its nodes.
+type layout int
+
+const (
+	// together is every service but plm on one node, with a container daemon to
+	// build and run in, and plm on a second.
+	together layout = iota
+	// apart is each service on a node of its own, so a service reaches every other
+	// over the network, and a project works only if none leans on one beside it.
+	apart
+)
+
+// shapes is what each node runs, by node; nil leaves a node what its config says.
+func (l layout) shapes() [][]string {
+	if l == together {
+		return [][]string{nil, {service.PLM}}
+	}
+	var out [][]string
+	for _, name := range dream.Names(dream.Shipped{}) {
+		out = append(out, []string{name})
+	}
+	return out
+}
+
+// node is the index of the node running name: the first whose shape names it, else
+// the first, which runs what its config says.
+func (l layout) node(name string) int {
+	for i, s := range l.shapes() {
+		if slices.Contains(s, name) {
+			return i
+		}
+	}
+	return 0
+}
+
+// serving is the nodes a corpus test asks, by what each runs: the gateway the
+// internet reaches, the worker it invokes and reads artifacts through, dns, and
+// the manifests a project is published to.
+type serving struct{ gateway, worker, dns, manifests *dream.Node }
+
+// cloud is a development cloud that builds, its services laid out as l says. It
+// answers where the CLI reaches it and the nodes that serve.
+func cloud(t *testing.T, f *fake.Served, l layout, configure func(*instance.Config)) (at, *serving) {
 	t.Helper()
 	var err error
 	forges, err = f.Registry(forge.Policy{AllowInsecureCallback: true})
@@ -164,8 +202,9 @@ func cloud(t *testing.T, f *fake.Served, configure func(*instance.Config)) (at, 
 	hash, err := auth.HashAdminPassword(adminPassword)
 	require.NoError(t, err)
 
+	shapes := l.shapes()
 	u, err := dream.Start(t.Context(), strings.ReplaceAll(t.Name(), "/", "-"), dream.Config{
-		Copies:    2,
+		Copies:    len(shapes),
 		Container: containers.Docker,
 		Genesis:   map[string]map[string]string{auth.Descriptor.Name: {auth.AdminSecret: hash}},
 		Configure: func(index int, c *instance.Config) {
@@ -175,17 +214,23 @@ func cloud(t *testing.T, f *fake.Served, configure func(*instance.Config)) (at, 
 			if configure != nil {
 				configure(c)
 			}
-			if index > 0 {
-				c.Services = []string{service.PLM}
+			if shape := shapes[index]; shape != nil {
+				c.Services = shape
 			}
 		},
 	})
 	require.NoError(t, err)
 	t.Cleanup(u.Close)
 
-	serving, ok := u.Node(u.Pids()[0])
-	require.True(t, ok)
-	return doors(t, u, 0, 1), serving
+	running := func(name string) *dream.Node {
+		n, ok := u.Node(u.Pids()[l.node(name)])
+		require.True(t, ok)
+		return n
+	}
+	return doors(t, u, l.node(service.Auth), l.node(service.PLM)), &serving{
+		gateway: running(service.Gateway), worker: running(service.Worker),
+		dns: running(service.DNS), manifests: running(service.Manifests),
+	}
 }
 
 // probe is something a deployed project must answer, and what it answers: a
@@ -300,12 +345,22 @@ func pushed(t *testing.T, f *fake.Served, r codeRepo) {
 }
 
 func TestEveryCorpusProjectBuildsBothWays(t *testing.T) {
+	everyCorpusProject(t, together)
+}
+
+// EACH SERVICE ON A NODE OF ITS OWN, in one process: what passes here passes with
+// every service reaching the others over the network.
+func TestEveryCorpusProjectRunsWithEachServiceOnItsOwnNode(t *testing.T) {
+	everyCorpusProject(t, apart)
+}
+
+func everyCorpusProject(t *testing.T, l layout) {
 	for _, c := range corpus {
 		name := c.name
 		if c.region != "" {
 			name += "@" + c.region
 		}
-		t.Run(name, func(t *testing.T) { bothWays(t, c) })
+		t.Run(name, func(t *testing.T) { bothWays(t, l, c) })
 	}
 }
 
@@ -498,11 +553,11 @@ type builtResource struct {
 // underTest is a cloud a developer is signed in to, at a forge it serves.
 type underTest struct {
 	f       *fake.Served
-	serving *dream.Node
+	serving *serving
 }
 
-// signedIn starts a forge and a cloud and signs in to it.
-func signedIn(t *testing.T, configure func(*instance.Config)) *underTest {
+// signedIn starts a forge and a cloud laid out as l says, and signs in to it.
+func signedIn(t *testing.T, l layout, configure func(*instance.Config)) *underTest {
 	t.Helper()
 	t.Setenv(config.EnvConfig, filepath.Join(t.TempDir(), "config.yaml"))
 	t.Setenv(config.EnvToken, "")
@@ -512,18 +567,18 @@ func signedIn(t *testing.T, configure func(*instance.Config)) *underTest {
 	f, err := fake.Serve(fake.GitHubLike)
 	require.NoError(t, err)
 	t.Cleanup(func() { f.Close() })
-	cloud, serving := cloud(t, f, configure)
+	cloud, serving := cloud(t, f, l, configure)
 
 	signUp(t, cloud, f, "")
 	return &underTest{f: f, serving: serving}
 }
 
-func bothWays(t *testing.T, c corpusCase) {
+func bothWays(t *testing.T, l layout, c corpusCase) {
 	if c.region == "" {
-		signedIn(t, nil).bothWays(t, c)
+		signedIn(t, l, nil).bothWays(t, c)
 		return
 	}
-	signedIn(t, func(cfg *instance.Config) { cfg.Region = c.region }).bothWays(t, c)
+	signedIn(t, l, func(cfg *instance.Config) { cfg.Region = c.region }).bothWays(t, c)
 }
 
 func (u *underTest) bothWays(t *testing.T, c corpusCase) {
@@ -598,7 +653,7 @@ func (u *underTest) bothWays(t *testing.T, c corpusCase) {
 		require.NoError(t, json.Unmarshal([]byte(ci.stdout), &ran), ci.stderr)
 		require.Equal(t, "failed", ran.Status)
 		require.Contains(t, logOf(t, ran.Job), c.refused)
-		envs, err := serving.Manifests().Local().Environments(t.Context(), id)
+		envs, err := serving.manifests.Manifests().Local().Environments(t.Context(), id)
 		require.NoError(t, err)
 		require.Empty(t, envs, "nothing was published for a refused project")
 		return
@@ -643,9 +698,9 @@ func (u *underTest) bothWays(t *testing.T, c corpusCase) {
 	require.Len(t, cloned, recipes, "one artifact per recipe")
 
 	// The deployment resolves every resource it built to what was built.
-	compiled, err := serving.Manifests().Local().Resolve(t.Context(), id, "prod")
+	compiled, err := serving.manifests.Manifests().Local().Resolve(t.Context(), id, "prod")
 	require.NoError(t, err)
-	object, err := serving.Manifests().Local().Object(t.Context(), compiled.Object)
+	object, err := serving.manifests.Manifests().Local().Object(t.Context(), compiled.Object)
 	require.NoError(t, err)
 	p, err := specs.Load(object)
 	require.NoError(t, err)
@@ -653,7 +708,7 @@ func (u *underTest) bothWays(t *testing.T, c corpusCase) {
 	// it has caught up with the node that settled it.
 	for _, b := range p.Buildables() {
 		require.EventuallyWithT(t, func(c *assert.CollectT) {
-			cid, err := serving.Artifacts().Artifact(t.Context(), id, "prod", specs.KindPackage, b.ID)
+			cid, err := serving.worker.Artifacts().Artifact(t.Context(), id, "prod", specs.KindPackage, b.ID)
 			require.NoError(c, err, "package/%s", b.Name)
 			require.Equal(c, cloned["prod/"+b.ID], cid)
 		}, time.Minute, 50*time.Millisecond)
@@ -712,8 +767,8 @@ func logOf(t *testing.T, job string) string {
 	return said
 }
 
-// answered asks the serving node what the internet would, until it answers.
-func answered(t *testing.T, n *dream.Node, project string, p probe) {
+// answered asks the serving nodes what the internet would, until they answer.
+func answered(t *testing.T, s *serving, project string, p probe) {
 	t.Helper()
 	budget := p.budget
 	if budget == 0 {
@@ -721,7 +776,7 @@ func answered(t *testing.T, n *dream.Node, project string, p probe) {
 	}
 	var last string
 	require.Eventually(t, func() bool {
-		status, body, err := ask(t, n, project, p)
+		status, body, err := ask(t, s, project, p)
 		if err != nil {
 			last = err.Error()
 			return false
@@ -731,22 +786,22 @@ func answered(t *testing.T, n *dream.Node, project string, p probe) {
 	}, budget, time.Second, "%+v never answered: %s", p, said{&last})
 }
 
-func ask(t *testing.T, n *dream.Node, project string, p probe) (int, string, error) {
+func ask(t *testing.T, s *serving, project string, p probe) (int, string, error) {
 	switch {
 	case p.host != "":
 		req := httptest.NewRequest(p.method, "http://"+p.host+p.path, strings.NewReader(p.body))
 		req.Host = p.host
 		w := httptest.NewRecorder()
-		n.Handler().ServeHTTP(w, req)
+		s.gateway.Handler().ServeHTTP(w, req)
 		return w.Code, w.Body.String(), nil
 	case p.dns != "":
-		return lookup(t, n, p.dns)
+		return lookup(t, s.dns, p.dns)
 	}
 	kind := p.kind
 	if kind == "" {
 		kind = "function"
 	}
-	res, err := n.Worker().Invoke(t.Context(), specs.Address{Project: project, Environment: "prod", Kind: kind, Name: p.function},
+	res, err := s.worker.Worker().Invoke(t.Context(), specs.Address{Project: project, Environment: "prod", Kind: kind, Name: p.function},
 		&invoke.Request{Method: p.method, Path: p.path, Body: []byte(p.body)})
 	if err != nil {
 		return 0, "", err
@@ -783,7 +838,7 @@ func (s said) String() string { return *s.at }
 
 func TestTheDomainCorpusBuildsBothWays(t *testing.T) {
 	dns := cmtest.Serve(t)
-	u := signedIn(t, func(c *instance.Config) {
+	u := signedIn(t, together, func(c *instance.Config) {
 		built := c.Sections[service.Builder].(builder.Config)
 		built.Domains.Trusted = false
 		c.Sections[service.Builder] = built
