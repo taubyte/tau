@@ -103,8 +103,9 @@ var Table = map[string]map[string]Class{
 		"CreateProject": W, "ListProjects": R, "GetProject": R,
 		"LinkRepository": W, "UnlinkRepository": W, "ListLinks": R,
 	},
-	// A link's credentials are its webhook secret and deploy key.
-	"tau.auth.v1.LinkService": {"Links": R, "Credentials": S, "Role": R},
+	// A link's credentials are its webhook secret and deploy key; proving a link and
+	// saying whether its key reads are forge's writes.
+	"tau.auth.v1.LinkService": {"Links": R, "Credentials": S, "Role": R, "Prove": W, "KeyRead": W},
 	// The tokens are ciphertexts only a passkey opens, but whose they are is
 	// tenant data.
 	"tau.auth.v1.GitTokenService": {
@@ -159,8 +160,11 @@ var Table = map[string]map[string]Class{
 	"tau.sqlsync.v1.SQLSyncService": {
 		"ExchangeVV": W, "GetOps": S, "ExchangeAcks": W, "GetSnapshot": S,
 	},
+	// Every call but Crons runs a workload: a resolver, a validator or a guard as much
+	// as a handler. Crons lists the schedules a region's deployments declare.
 	"tau.worker.v1.WorkerService": {
 		"Invoke": W, "Transform": W, "Route": W, "Direct": W, "Shape": W,
+		"Lookup": W, "AdmitInstance": W, "AdmitRequest": W, "Crons": R,
 	},
 }
 
