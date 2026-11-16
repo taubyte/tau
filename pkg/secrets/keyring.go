@@ -89,7 +89,7 @@ func (k *keyringClient) offered(ctx context.Context) ([]*keyringv1.Ring, error) 
 	return rings, nil
 }
 
-// ring is one ring's public half, members and threshold, asked of the nodes until
+// ring is one ring's public half, peers and threshold, asked of the nodes until
 // one holds it. A ring never changes, so what was read once is kept.
 func (k *keyringClient) ring(ctx context.Context, id string) (*keyringv1.Ring, error) {
 	k.mu.Lock()
@@ -183,7 +183,7 @@ func (k *keyringClient) key(ctx context.Context, ref *keyringv1.KeyRef, v uint64
 }
 
 // open combines a threshold of partial decryptions of a stored key, asked of its
-// ring's members, into the key. No member ever sees it.
+// ring's peers, into the key. No peer ever sees it.
 func (k *keyringClient) open(ctx context.Context, sk *keyringv1.StoredKey) ([]byte, error) {
 	ring, err := k.ring(ctx, sk.GetRing())
 	if err != nil {
@@ -195,23 +195,23 @@ func (k *keyringClient) open(ctx context.Context, sk *keyringv1.StoredKey) ([]by
 	}
 	partials := make([]*tdh.Partial, 0, ring.GetThreshold())
 	var failures []error
-	for _, member := range ring.GetMembers() {
+	for _, peerID := range ring.GetPeers() {
 		if uint32(len(partials)) == ring.GetThreshold() {
 			break
 		}
-		id, err := peer.Decode(member)
+		id, err := peer.Decode(peerID)
 		if err != nil {
 			failures = append(failures, err)
 			continue
 		}
 		api, err := k.nodes.At(id)
 		if err != nil {
-			failures = append(failures, fmt.Errorf("%s: %w", member, err))
+			failures = append(failures, fmt.Errorf("%s: %w", peerID, err))
 			continue
 		}
 		res, err := api.Partial(ctx, connect.NewRequest(&keyringv1.KeyRequest{Ref: sk.GetRef(), Version: sk.GetVersion()}))
 		if err != nil {
-			failures = append(failures, fmt.Errorf("%s: %w", member, err))
+			failures = append(failures, fmt.Errorf("%s: %w", peerID, err))
 			continue
 		}
 		partials = append(partials, &tdh.Partial{ID: res.Msg.GetId(), D: res.Msg.GetD()})

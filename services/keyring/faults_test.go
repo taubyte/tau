@@ -31,7 +31,7 @@ func (c *cluster) mute() peer.ID {
 	return p.ID()
 }
 
-func TestARoundAMemberCannotFinishIsGivenUpAndRetired(t *testing.T) {
+func TestARoundAPeerCannotFinishIsGivenUpAndRetired(t *testing.T) {
 	c := newCluster(t, 1, withRoundTimeout(300*time.Millisecond))
 	first := c.awaitRing()
 	leader := c.leader()
@@ -50,7 +50,7 @@ func TestARoundAMemberCannotFinishIsGivenUpAndRetired(t *testing.T) {
 			}
 		}
 		return false
-	}, 30*time.Second, 20*time.Millisecond, "a round a broken member stalled was never given up")
+	}, 30*time.Second, 20*time.Millisecond, "a round a broken peer stalled was never given up")
 
 	// It is retired, not recorded: no client is ever offered it, and the ring in use
 	// stays the one before.
@@ -60,12 +60,12 @@ func TestARoundAMemberCannotFinishIsGivenUpAndRetired(t *testing.T) {
 	require.NoError(t, err)
 	require.NotEmpty(t, all)
 	assert.Equal(t, first.GetId(), all[0].GetId())
-	assert.NotContains(t, all[0].GetMembers(), broken.String())
+	assert.NotContains(t, all[0].GetPeers(), broken.String())
 	_, err = leader.local.Get(t.Context(), given)
 	assert.Error(t, err, "the leader kept its share of a round it gave up")
 }
 
-func TestARepairThatCannotReachAMemberIsReported(t *testing.T) {
+func TestARepairThatCannotReachAPeerIsReported(t *testing.T) {
 	c := newCluster(t, 3, WithMinInterval(0))
 	ring := c.awaitRing()
 	// A key keeps the ring from being retired once the roster moves on.
@@ -84,7 +84,7 @@ func TestARepairThatCannotReachAMemberIsReported(t *testing.T) {
 	err := other.repair(t.Context())
 	require.ErrorContains(t, err, "replay from")
 	_, err = other.local.Get(t.Context(), ring.GetId())
-	assert.Error(t, err, "a share rebuilt without every member's contribution")
+	assert.Error(t, err, "a share rebuilt without every peer's contribution")
 }
 
 // leaderless is storage that does not lead and knows no leader to send a write to.
@@ -142,7 +142,7 @@ func TestARebuiltShareIsCheckedAgainstTheRingBeforeItIsKept(t *testing.T) {
 	leader, follower := c.leader(), c.follower()
 	ctx := t.Context()
 
-	// A record whose public half is not the one the members' contributions sum to.
+	// A record whose public half is not the one the peers' contributions sum to.
 	// The follower's slot holds a placeholder its own repair leaves alone, so a share
 	// kept from the forged record would replace it.
 	forged := proto.Clone(ring).(*keyringv1.StoredRing)
@@ -162,10 +162,10 @@ func TestARebuiltShareIsCheckedAgainstTheRingBeforeItIsKept(t *testing.T) {
 	bare.Verification = nil
 	require.ErrorContains(t, follower.recoverShare(ctx, bare), "no verification vector")
 
-	// One this node is not a member of is not its to rebuild.
+	// One this node is not a peer of is not its to rebuild.
 	stranger := proto.Clone(ring).(*keyringv1.StoredRing)
-	stranger.Members = []string{leader.self()}
-	require.ErrorContains(t, follower.recoverShare(ctx, stranger), "not a member")
+	stranger.Peers = []string{leader.self()}
+	require.ErrorContains(t, follower.recoverShare(ctx, stranger), "not a peer")
 }
 
 func TestANodeComingToLeadMakesTheFirstRingWithoutWaitingItsInterval(t *testing.T) {

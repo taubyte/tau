@@ -17,7 +17,7 @@
 // cannot invert list order. It doubles key length.
 //
 // The index is sharded by a cloud constant (Shards = 256). Index and byte placement
-// are separate HRW computations over one stable member set, so a bucket can exceed
+// are separate HRW computations over one stable peer set, so a bucket can exceed
 // one node. Capacity is honoured only as a refusal: a node can lie itself out of a
 // placement set, never in.
 //

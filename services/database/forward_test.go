@@ -132,8 +132,8 @@ func TestANodePlacementDidNotChooseNeverOpensTheGroup(t *testing.T) {
 	outsider, chosen := services[0], services[1]
 
 	// A fleet of exactly one node, and it is not this one.
-	outsider.members = func() []rendezvous.Member {
-		return []rendezvous.Member{{ID: chosen.peer, Accepts: true}}
+	outsider.peers = func() []rendezvous.Peer {
+		return []rendezvous.Peer{{ID: chosen.peer, Accepts: true}}
 	}
 
 	kvs, err := outsider.Local().OpenKV(t.Context(), ledgerGrant())
@@ -154,10 +154,10 @@ func TestANodeThatCanNameNobodyRefusesRatherThanOpening(t *testing.T) {
 	services, engines := ledgers(t, 1)
 	alone := services[0]
 
-	// A fleet whose one member is a node that is not here and cannot be
-	// reached, which is what a membership view mid-change looks like.
-	alone.members = func() []rendezvous.Member {
-		return []rendezvous.Member{{ID: "12D3KooWnobodyhomeQmNotAPeerAtAll", Accepts: true}}
+	// A fleet whose one peer is a node that is not here and cannot be
+	// reached, which is what a view of the peers mid-change looks like.
+	alone.peers = func() []rendezvous.Peer {
+		return []rendezvous.Peer{{ID: "12D3KooWnobodyhomeQmNotAPeerAtAll", Accepts: true}}
 	}
 
 	kvs, err := alone.Local().OpenKV(t.Context(), ledgerGrant())
@@ -259,8 +259,8 @@ func TestANodeAnswersALedgerAsAVoterAndNotAsBytesOnDisk(t *testing.T) {
 	require.Equal(t, 1, opened, "answering as a voter did not open the group")
 
 	// And a node placement did not choose answers no without opening.
-	elsewhere.members = func() []rendezvous.Member {
-		return []rendezvous.Member{{ID: asked.peer, Accepts: true}}
+	elsewhere.peers = func() []rendezvous.Peer {
+		return []rendezvous.Peer{{ID: asked.peer, Accepts: true}}
 	}
 
 	holding = elsewhere.voting(t.Context(), at, declaration)
@@ -277,13 +277,13 @@ func TestANodeWhoseGroupHasNoLeaderAsksTheOtherVoters(t *testing.T) {
 	services, engines := ledgers(t, 2)
 	asking, other := services[0], services[1]
 
-	fleet := func() []rendezvous.Member {
-		return []rendezvous.Member{
+	fleet := func() []rendezvous.Peer {
+		return []rendezvous.Peer{
 			{ID: asking.peer, Accepts: true},
 			{ID: other.peer, Accepts: true},
 		}
 	}
-	asking.members, other.members = fleet, fleet
+	asking.peers, other.peers = fleet, fleet
 
 	// This node's own group has not formed, which is what a node that has just
 	// opened one looks like for as long as raft looks for peers.
@@ -438,8 +438,8 @@ func TestAGroupThisNodeOpenedIsStillAnsweredWhenPlacementMovesOn(t *testing.T) {
 	require.Equal(t, 1, opened, "the node placement chose never opened the group")
 
 	// AND THEN PLACEMENT NAMES SOMEBODY ELSE.
-	leads.members = func() []rendezvous.Member {
-		return []rendezvous.Member{{ID: elsewhere.peer, Accepts: true}}
+	leads.peers = func() []rendezvous.Peer {
+		return []rendezvous.Peer{{ID: elsewhere.peer, Accepts: true}}
 	}
 
 	again, err := leads.Local().OpenKV(t.Context(), ledgerGrant())
@@ -468,13 +468,13 @@ func TestTheSweepKeepsAskingTheOtherVotersAboutALedger(t *testing.T) {
 	services, engines := ledgers(t, 2)
 	opened, other := services[0], services[1]
 
-	fleet := func() []rendezvous.Member {
-		return []rendezvous.Member{
+	fleet := func() []rendezvous.Peer {
+		return []rendezvous.Peer{
 			{ID: opened.peer, Accepts: true},
 			{ID: other.peer, Accepts: true},
 		}
 	}
-	opened.members, other.members = fleet, fleet
+	opened.peers, other.peers = fleet, fleet
 
 	// THE REQUEST PATH SUCCEEDS, which is the condition under test: a group
 	// with a leader never asks anybody anything.
@@ -516,13 +516,13 @@ func TestANodeThatHasClosedItsGroupsSendsTheCallOn(t *testing.T) {
 	services, engines := ledgers(t, 2)
 	leaving, other := services[0], services[1]
 
-	fleet := func() []rendezvous.Member {
-		return []rendezvous.Member{
+	fleet := func() []rendezvous.Peer {
+		return []rendezvous.Peer{
 			{ID: leaving.peer, Accepts: true},
 			{ID: other.peer, Accepts: true},
 		}
 	}
-	leaving.members, other.members = fleet, fleet
+	leaving.peers, other.peers = fleet, fleet
 
 	engines[0].refusing(ErrGroupClosed)
 

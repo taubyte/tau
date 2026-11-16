@@ -31,7 +31,7 @@ const coversWait = 10 * time.Second
 
 // handedOff says enough of the holders placement names for shard have merged this
 // node's copy of it.
-func (s *server) handedOff(ctx context.Context, shard uint16, members []rendezvous.Member, replicas, barrier int) bool {
+func (s *server) handedOff(ctx context.Context, shard uint16, peers []rendezvous.Peer, replicas, barrier int) bool {
 	store, open := s.shards.storeOf(shard)
 	if !open {
 		return true
@@ -41,7 +41,7 @@ func (s *server) handedOff(ctx context.Context, shard uint16, members []rendezvo
 		return false
 	}
 	spans := r.Merged()
-	holders := indexHolders(shard, members, replicas)
+	holders := indexHolders(shard, peers, replicas)
 	need := max(1, min(barrier, len(holders)))
 	covered := 0
 	for _, h := range holders {

@@ -19,7 +19,7 @@ import (
 // orders writes and, behind a barrier, is the only node whose state is everything
 // committed. Any node is a door, so the store refuses with the leader's name and
 // this service re-issues the call. Forwarding is bounded by a hop count that only
-// grows, so disagreeing membership views cost a retryable refusal, not a loop.
+// grows, so disagreeing views of the peers cost a retryable refusal, not a loop.
 // Opening a group makes this node a voter, so it opens only what its own placement
 // answer says; warm nudges the other desired voters to open theirs.
 
@@ -62,8 +62,8 @@ func hopsOf(ctx context.Context) int {
 // voters is every node that should be in this database's raft group, in the
 // order placement ranked them.
 func (s *server) voters(ctx context.Context, at address) []string {
-	members := s.fleet()
-	if len(members) == 0 {
+	peers := s.fleet()
+	if len(peers) == 0 {
 		// A node that sees no fleet is the whole fleet as far as it knows, and keeps its own
 		// group.
 		return nil
@@ -73,16 +73,16 @@ func (s *server) voters(ctx context.Context, at address) []string {
 	if !known {
 		return nil
 	}
-	return holders(at, members, floor)
+	return holders(at, peers, floor)
 }
 
-// fleet is this node's membership view, or nothing when it has no way to have
+// fleet is this node's view of the peers, or nothing when it has no way to have
 // one.
-func (s *server) fleet() []rendezvous.Member {
-	if s.members == nil {
+func (s *server) fleet() []rendezvous.Peer {
+	if s.peers == nil {
 		return nil
 	}
-	return s.members()
+	return s.peers()
 }
 
 // desired splits this database's voters into this node and the others. One predicate
@@ -239,7 +239,7 @@ func (r *routed) forward(ctx context.Context, peer string, op func(database.KVCo
 	}
 	if r.hops >= maxHops {
 		// A CALL ANOTHER NODE ALREADY SENT ON IS SERVED HERE OR REFUSED HERE.
-		// Two nodes whose membership views disagree would otherwise send it to
+		// Two nodes whose views of the peers disagree would otherwise send it to
 		// each other for as long as they disagreed.
 		return fmt.Errorf("%w: and this call has already come %d nodes", ErrNotLeading, r.hops)
 	}

@@ -12,7 +12,7 @@ import (
 // Release deletes the local copy and is gated on facts, never placement alone.
 //
 // holds() is deterministic, not agreed: its inputs (floor, declaration revision,
-// freshness-filtered membership) are per-node views. Membership divergence alone
+// freshness-filtered peers) are per-node views. Peers seen differently alone
 // cannot cycle, but a moved floor or two nodes draining at once can leave each
 // computing the other desired. One rule closes it: a keeper counts only if it
 // answers `keeps`, its own holds() decided under the lock of its own release. A
@@ -35,7 +35,7 @@ type digester func(ctx context.Context, peer string, at address) (keeper, error)
 // release reports whether this node may stop holding a database, the only authority
 // for a delete on a move. It prevents this:
 //
-//	the holders go dark; membership moves the database to other nodes, which
+//	the holders go dark; the peers left move the database to other nodes, which
 //	are alive and now desired, but their source is down so they receive
 //	nothing; the old holders come back, read the new placement, and drop the
 //	only copies that ever existed.
@@ -66,12 +66,12 @@ func release(ctx context.Context, at address, keys uint64, sum []byte, desired [
 
 // moved reports whether this node should still hold a database, and who should. The
 // desired set excludes this node, which would otherwise converge with itself.
-func moved(at address, members []rendezvous.Member, replication int, me string) (desired []string, keep bool) {
-	if holds(at, members, replication, me) {
+func moved(at address, peers []rendezvous.Peer, replication int, me string) (desired []string, keep bool) {
+	if holds(at, peers, replication, me) {
 		return nil, true
 	}
 
-	for _, id := range holders(at, members, replication) {
+	for _, id := range holders(at, peers, replication) {
 		if id != me {
 			desired = append(desired, id)
 		}

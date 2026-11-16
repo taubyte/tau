@@ -5,7 +5,7 @@ syntax = "proto3";
 // A RING is an asymmetric key the keyring's nodes make together by distributed
 // key generation: each holds one share of its private half, and none holds the
 // whole. A client makes its own symmetric key, encrypts it with a ring's public
-// half and stores it here; to use it again, it asks enough of the ring's members
+// half and stores it here; to use it again, it asks enough of the ring's peers
 // for a partial decryption of the stored key and combines them itself.
 //
 // NO MESSAGE HERE CARRIES A SYMMETRIC KEY IN THE CLEAR, and the keyring never
@@ -22,16 +22,16 @@ message Ring {
   // public is the ring's public half, compressed.
   bytes public = 3;
   uint32 threshold = 4;
-  // members are the peer ids holding a share, sorted.
-  repeated string members = 5;
+  // peers are the peer ids holding a share, sorted.
+  repeated string peers = 5;
   // age is how long ago, in nanoseconds, the answering node stored its share;
   // zero when it holds none.
   int64 age = 6;
-  // live is how many of the members are in the answering node's roster.
+  // live is how many of the peers are in the answering node's roster.
   uint32 live = 7;
   // genesis is the cloud's genesis ring: one share, which every keyring node took
   // from genesis.yaml on its first boot, so any one of them answers for it alone.
-  // It has no members, and no key is stored in it: a key encrypted to it is kept by
+  // It has no peers, and no key is stored in it: a key encrypted to it is kept by
   // the client, in its Sealed records.
   bool genesis = 8;
 }
@@ -91,7 +91,7 @@ message GenesisRequest {
   bytes r = 3;
 }
 
-// PartialDecryption is one member's partial decryption of a stored key, made
+// PartialDecryption is one peer's partial decryption of a stored key, made
 // with its share.
 message PartialDecryption {
   bytes id = 1;
@@ -122,12 +122,12 @@ service KeyringService {
   rpc Health(Empty) returns (HealthState);
 }
 
-// Contribution is one dealer's part of a ring's round, addressed to one member.
+// Contribution is one dealer's part of a ring's round, addressed to one peer.
 message Contribution {
   string round = 1;
   uint64 epoch = 2;
   string from = 3;
-  repeated string members = 4;
+  repeated string peers = 4;
   repeated bytes commitment = 5;
   bytes share_id = 6;
   bytes share_value = 7;
@@ -137,7 +137,7 @@ message ReplayRequest {
   string ring = 1;
 }
 
-// DealerService is how members make a ring together and repair a lost share.
+// DealerService is how peers make a ring together and repair a lost share.
 // Replay answers only the authenticated caller's own contribution.
 service DealerService {
   rpc Contribute(Contribution) returns (Empty);

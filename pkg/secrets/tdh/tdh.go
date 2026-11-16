@@ -60,7 +60,7 @@ func ParticipantID(name string) (group.Scalar, error) {
 type Dealer struct {
 	self      string
 	selfID    group.Scalar
-	members   []string // sorted, unique, includes self
+	peers     []string // sorted, unique, includes self
 	threshold uint     // shares required to decrypt
 	poly      polynomial.Polynomial
 	commit    secretsharing.SecretCommitment
@@ -72,8 +72,8 @@ type contribution struct {
 	share  group.Scalar
 }
 
-// NewDealer starts a DKG round. members must contain self, and threshold is the
-// number of shares required to decrypt (1 <= threshold <= len(members)).
+// NewDealer starts a DKG round. peers must contain self, and threshold is the
+// number of shares required to decrypt (1 <= threshold <= len(peers)).
 //
 // The dealer's polynomial comes entirely from seed, which must be secret to
 // this participant and specific to this round. Deriving it rather than drawing
@@ -83,20 +83,20 @@ type contribution struct {
 // The coefficients are derived here rather than by secretsharing.New because
 // this group's RandomScalar ignores the io.Reader it is given and reads the
 // system source, which would make dealing unrepeatable.
-func NewDealer(self string, members []string, threshold uint, seed []byte) (*Dealer, error) {
+func NewDealer(self string, peers []string, threshold uint, seed []byte) (*Dealer, error) {
 	if threshold == 0 {
 		return nil, errors.New("tdh: threshold must be at least 1")
 	}
 
-	sorted := slices.Compact(slices.Sorted(slices.Values(members)))
-	if len(sorted) != len(members) {
-		return nil, errors.New("tdh: duplicate member")
+	sorted := slices.Compact(slices.Sorted(slices.Values(peers)))
+	if len(sorted) != len(peers) {
+		return nil, errors.New("tdh: duplicate peer")
 	}
 	if int(threshold) > len(sorted) {
-		return nil, fmt.Errorf("tdh: threshold %d exceeds %d members", threshold, len(sorted))
+		return nil, fmt.Errorf("tdh: threshold %d exceeds %d peers", threshold, len(sorted))
 	}
 	if !slices.Contains(sorted, self) {
-		return nil, fmt.Errorf("tdh: self %q is not a member", self)
+		return nil, fmt.Errorf("tdh: self %q is not a peer", self)
 	}
 
 	if len(seed) == 0 {
@@ -120,7 +120,7 @@ func NewDealer(self string, members []string, threshold uint, seed []byte) (*Dea
 	d := &Dealer{
 		self:      self,
 		selfID:    selfID,
-		members:   sorted,
+		peers:     sorted,
 		threshold: threshold,
 		poly:      polynomial.New(coefficients),
 		commit:    commit,
@@ -137,16 +137,16 @@ func NewDealer(self string, members []string, threshold uint, seed []byte) (*Dea
 	return d, nil
 }
 
-// Commitment is this dealer's Feldman commitment, broadcast to every member.
+// Commitment is this dealer's Feldman commitment, broadcast to every peer.
 func (d *Dealer) Commitment() secretsharing.SecretCommitment { return d.commit }
 
-// ShareFor is the share this dealer owes member, sent to it and to nobody else.
-func (d *Dealer) ShareFor(member string) (secretsharing.Share, error) {
-	if !slices.Contains(d.members, member) {
-		return secretsharing.Share{}, fmt.Errorf("tdh: %q is not a member", member)
+// ShareFor is the share this dealer owes peer, sent to it and to nobody else.
+func (d *Dealer) ShareFor(peer string) (secretsharing.Share, error) {
+	if !slices.Contains(d.peers, peer) {
+		return secretsharing.Share{}, fmt.Errorf("tdh: %q is not a peer", peer)
 	}
 
-	id, err := ParticipantID(member)
+	id, err := ParticipantID(peer)
 	if err != nil {
 		return secretsharing.Share{}, err
 	}
@@ -158,14 +158,14 @@ func (d *Dealer) ShareFor(member string) (secretsharing.Share, error) {
 // Feldman commitment makes the share self-verifying: a dealer cannot hand out a
 // share inconsistent with what it broadcast.
 func (d *Dealer) Receive(from string, commit secretsharing.SecretCommitment, share secretsharing.Share) error {
-	if !slices.Contains(d.members, from) {
-		return fmt.Errorf("tdh: %q is not a member", from)
+	if !slices.Contains(d.peers, from) {
+		return fmt.Errorf("tdh: %q is not a peer", from)
 	}
 	if _, dup := d.got[from]; dup {
 		return fmt.Errorf("tdh: duplicate contribution from %q", from)
 	}
 	if share.ID == nil || !share.ID.IsEqual(d.selfID) {
-		return fmt.Errorf("tdh: contribution from %q is addressed to another member", from)
+		return fmt.Errorf("tdh: contribution from %q is addressed to another peer", from)
 	}
 	if len(commit) != int(d.threshold) {
 		return fmt.Errorf("tdh: commitment from %q has %d coefficients, want %d", from, len(commit), d.threshold)
@@ -179,16 +179,16 @@ func (d *Dealer) Receive(from string, commit secretsharing.SecretCommitment, sha
 	return nil
 }
 
-// Complete reports whether every member has contributed, so a caller can
+// Complete reports whether every peer has contributed, so a caller can
 // finalize as the last contribution lands rather than polling.
-func (d *Dealer) Complete() bool { return len(d.got) == len(d.members) }
+func (d *Dealer) Complete() bool { return len(d.got) == len(d.peers) }
 
 // Finalize combines every contribution into this node's key material. It needs
-// one contribution per member: joint-Feldman has no complaint round, so an
+// one contribution per peer: joint-Feldman has no complaint round, so an
 // absent dealer aborts the round rather than being disqualified.
 func (d *Dealer) Finalize() (*KeySet, error) {
-	if len(d.got) != len(d.members) {
-		return nil, fmt.Errorf("tdh: have %d of %d contributions", len(d.got), len(d.members))
+	if len(d.got) != len(d.peers) {
+		return nil, fmt.Errorf("tdh: have %d of %d contributions", len(d.got), len(d.peers))
 	}
 
 	x := Group.NewScalar()
@@ -197,7 +197,7 @@ func (d *Dealer) Finalize() (*KeySet, error) {
 		verification[k] = Group.Identity()
 	}
 
-	for _, m := range d.members {
+	for _, m := range d.peers {
 		c := d.got[m]
 		x.Add(x, c.share)
 		for k := range verification {
@@ -210,7 +210,7 @@ func (d *Dealer) Finalize() (*KeySet, error) {
 		Verification: verification,
 		Share:        secretsharing.Share{ID: d.selfID, Value: x},
 		Threshold:    d.threshold,
-		Members:      d.members,
+		Peers:        d.peers,
 	}, nil
 }
 
@@ -243,13 +243,13 @@ type KeySet struct {
 
 	// Verification is the summed Feldman commitment, V[k] = the sum over dealers
 	// of their k-th coefficient commitment. V[0] is Public. It is public data,
-	// identical on every member, and it is what makes an individual share
+	// identical on every peer, and it is what makes an individual share
 	// checkable: without it, only the constant terms are pinned.
 	Verification []group.Element
 
 	Share     secretsharing.Share // this node's x_i; never leaves the node
 	Threshold uint
-	Members   []string
+	Peers     []string
 }
 
 // Wrapping is a data key sealed to one epoch's group key. Rotating an epoch

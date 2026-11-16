@@ -688,9 +688,9 @@ func TestTheBuildsVaultReadsWhatThePackageIsGranted(t *testing.T) {
 	require.ErrorIs(t, err, vault.ErrNotGranted)
 	require.Len(t, secrets.asked, 1, "a refused label never reaches the secrets service")
 
-	secrets.err = errors.New("no member answered")
+	secrets.err = errors.New("no peer answered")
 	_, err = v.Read(t.Context(), "stripe")
-	require.ErrorContains(t, err, "no member answered")
+	require.ErrorContains(t, err, "no peer answered")
 }
 
 func TestAGrantChangesTheRecipe(t *testing.T) {

@@ -7,17 +7,17 @@ import (
 	keyringv1 "github.com/taubyte/tau/pkg/proto/gen/tau/keyring/v1"
 )
 
-// A client chooses the ring it stores a key in by score. More of a ring's members
+// A client chooses the ring it stores a key in by score. More of a ring's peers
 // in the roster, against twice its threshold, is safer; a newer ring has had less
 // time to leak.
 const (
-	memberWeight = 0.6
-	ageWeight    = 0.4
+	peerWeight = 0.6
+	ageWeight  = 0.4
 
 	// ageScale is the age a ring's age score falls to 1/e at.
 	ageScale = 7 * 24 * time.Hour
 
-	// loneScore is a ring whose only live member is its threshold: usable, so a
+	// loneScore is a ring whose only live peer is its threshold: usable, so a
 	// one-node cloud still works, but the weakest there is.
 	loneScore = 0.25
 )
@@ -26,16 +26,16 @@ const (
 // sees it.
 func score(r *keyringv1.Ring) float64 {
 	threshold, live := r.GetThreshold(), r.GetLive()
-	members := 0.0
+	peers := 0.0
 	switch {
 	case threshold == 0:
 	case live == 1 && threshold == 1:
-		members = loneScore
+		peers = loneScore
 	default:
-		members = min(1, float64(live)/float64(2*threshold))
+		peers = min(1, float64(live)/float64(2*threshold))
 	}
 	age := time.Duration(max(r.GetAge(), 0))
-	return memberWeight*members + ageWeight*math.Exp(-float64(age)/float64(ageScale))
+	return peerWeight*peers + ageWeight*math.Exp(-float64(age)/float64(ageScale))
 }
 
 // best is the ring most worth choosing; on a tie the first, which is the newest.

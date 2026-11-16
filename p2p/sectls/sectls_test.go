@@ -27,7 +27,7 @@ import (
 
 const cloud = "example.cloud"
 
-type member struct {
+type testPeer struct {
 	key  ic.PrivKey
 	id   peer.ID
 	cert []byte
@@ -40,7 +40,7 @@ func newCA(t *testing.T) *CA {
 	return ca
 }
 
-func join(t *testing.T, ca *CA, cloudName string, validity time.Duration) member {
+func join(t *testing.T, ca *CA, cloudName string, validity time.Duration) testPeer {
 	t.Helper()
 	key, pub, err := ic.GenerateEd25519Key(rand.Reader)
 	require.NoError(t, err)
@@ -48,17 +48,17 @@ func join(t *testing.T, ca *CA, cloudName string, validity time.Duration) member
 	require.NoError(t, err)
 	certPEM, err := ca.Issue(pub, cloudName, validity)
 	require.NoError(t, err)
-	return member{key: key, id: id, cert: certPEM}
+	return testPeer{key: key, id: id, cert: certPEM}
 }
 
-func (m member) credentials(t *testing.T, ca *CA) *Credentials {
+func (m testPeer) credentials(t *testing.T, ca *CA) *Credentials {
 	t.Helper()
 	cert, err := ParseCertificate(m.cert)
 	require.NoError(t, err)
 	return &Credentials{Root: ca.Root, Cert: cert.Raw, Cloud: cloud}
 }
 
-func transport(t *testing.T, m member, creds *Credentials) *Transport {
+func transport(t *testing.T, m testPeer, creds *Credentials) *Transport {
 	t.Helper()
 	tr, err := New(creds)(ID, m.key, []tptu.StreamMuxer{{ID: protocol.ID("/yamux/1.0.0")}})
 	require.NoError(t, err)
@@ -116,12 +116,12 @@ func TestHandshakeAdmitsBothDirections(t *testing.T) {
 func TestHandshakeRefuses(t *testing.T) {
 	ca, other := newCA(t), newCA(t)
 
-	cases := map[string]func(s, c *member){
-		"wrong CA":       func(_, c *member) { *c = join(t, other, cloud, time.Hour) },
-		"wrong cloud":    func(_, c *member) { *c = join(t, ca, "other.cloud", time.Hour) },
-		"expired":        func(_, c *member) { *c = join(t, ca, cloud, -time.Hour) },
-		"another's cert": func(s, c *member) { c.cert = s.cert },
-		"no certificate": func(_, c *member) { c.cert = nil },
+	cases := map[string]func(s, c *testPeer){
+		"wrong CA":       func(_, c *testPeer) { *c = join(t, other, cloud, time.Hour) },
+		"wrong cloud":    func(_, c *testPeer) { *c = join(t, ca, "other.cloud", time.Hour) },
+		"expired":        func(_, c *testPeer) { *c = join(t, ca, cloud, -time.Hour) },
+		"another's cert": func(s, c *testPeer) { c.cert = s.cert },
+		"no certificate": func(_, c *testPeer) { c.cert = nil },
 	}
 	for name, mutate := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -149,7 +149,7 @@ func TestVerifyReasons(t *testing.T) {
 	ca, other := newCA(t), newCA(t)
 	good := join(t, ca, cloud, time.Hour)
 	creds := good.credentials(t, ca)
-	der := func(m member) []byte {
+	der := func(m testPeer) []byte {
 		c, err := ParseCertificate(m.cert)
 		require.NoError(t, err)
 		return c.Raw
@@ -323,7 +323,7 @@ func TestHandshakeRefusesStockTLS(t *testing.T) {
 func TestHandshakeWithoutMuxers(t *testing.T) {
 	ca := newCA(t)
 	s, c := join(t, ca, cloud, time.Hour), join(t, ca, cloud, time.Hour)
-	bare := func(m member) *Transport {
+	bare := func(m testPeer) *Transport {
 		tr, err := New(m.credentials(t, ca))(ID, m.key, nil)
 		require.NoError(t, err)
 		return tr

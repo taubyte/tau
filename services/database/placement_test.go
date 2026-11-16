@@ -10,10 +10,10 @@ import (
 	"github.com/taubyte/tau/pkg/rendezvous"
 )
 
-func members(ids ...string) []rendezvous.Member {
-	out := make([]rendezvous.Member, 0, len(ids))
+func peers(ids ...string) []rendezvous.Peer {
+	out := make([]rendezvous.Peer, 0, len(ids))
 	for _, id := range ids {
-		out = append(out, rendezvous.Member{ID: id, Accepts: true})
+		out = append(out, rendezvous.Peer{ID: id, Accepts: true})
 	}
 	return out
 }
@@ -23,33 +23,33 @@ func at(project, id string) address {
 }
 
 func TestADatabaseLandsOnTheReplicationFloor(t *testing.T) {
-	members := members("n1", "n2", "n3", "n4", "n5")
+	peers := peers("n1", "n2", "n3", "n4", "n5")
 
-	held := holders(at("shop", "QmSessions"), members, settings.Defaults().Replication)
+	held := holders(at("shop", "QmSessions"), peers, settings.Defaults().Replication)
 	require.Len(t, held, settings.Defaults().Replication, "the default is two, because one is not replication")
 
 	// Every node agrees without asking anybody.
 	for _, id := range []string{"n1", "n2", "n3", "n4", "n5"} {
-		require.Equal(t, held, holders(at("shop", "QmSessions"), members, settings.Defaults().Replication),
+		require.Equal(t, held, holders(at("shop", "QmSessions"), peers, settings.Defaults().Replication),
 			"%s computed a different set", id)
 	}
 
 	for _, id := range held {
-		require.True(t, holds(at("shop", "QmSessions"), members, settings.Defaults().Replication, id))
+		require.True(t, holds(at("shop", "QmSessions"), peers, settings.Defaults().Replication, id))
 	}
 }
 
 func TestTwoDatabasesInTwoProjectsDoNotShareASet(t *testing.T) {
-	members := members("n1", "n2", "n3", "n4", "n5", "n6", "n7", "n8")
+	peers := peers("n1", "n2", "n3", "n4", "n5", "n6", "n7", "n8")
 
-	shop := holders(at("shop", "QmTokens"), members, 2)
-	books := holders(at("books", "QmTokens"), members, 2)
+	shop := holders(at("shop", "QmTokens"), peers, 2)
+	books := holders(at("books", "QmTokens"), peers, 2)
 	require.NotEqual(t, shop, books)
 }
 
 func TestANodeGoingAwayMovesOnlyWhatItHeld(t *testing.T) {
-	before := members("n1", "n2", "n3", "n4", "n5")
-	after := members("n1", "n2", "n3", "n4")
+	before := peers("n1", "n2", "n3", "n4", "n5")
+	after := peers("n1", "n2", "n3", "n4")
 
 	var moved, untouched int
 	for _, id := range []string{"QmA", "QmB", "QmC", "QmD", "QmE", "QmF", "QmG", "QmH"} {
@@ -70,10 +70,10 @@ func TestANodeGoingAwayMovesOnlyWhatItHeld(t *testing.T) {
 }
 
 func TestANodeThatDeclinesIsSkipped(t *testing.T) {
-	all := members("n1", "n2", "n3", "n4")
-	held := holders(at("shop", "QmSessions"), members("n1", "n2", "n3", "n4"), 2)
+	all := peers("n1", "n2", "n3", "n4")
+	held := holders(at("shop", "QmSessions"), peers("n1", "n2", "n3", "n4"), 2)
 
-	declining := make([]rendezvous.Member, len(all))
+	declining := make([]rendezvous.Peer, len(all))
 	copy(declining, all)
 	for i := range declining {
 		if declining[i].ID == held[0] {
@@ -87,8 +87,8 @@ func TestANodeThatDeclinesIsSkipped(t *testing.T) {
 }
 
 func TestAFleetSmallerThanTheFloorIsHeldByAllOfIt(t *testing.T) {
-	members := members("n1", "n2")
-	require.Len(t, holders(at("shop", "QmSessions"), members, 3), 2)
+	peers := peers("n1", "n2")
+	require.Len(t, holders(at("shop", "QmSessions"), peers, 3), 2)
 }
 
 func contains(ids []string, id string) bool {

@@ -33,8 +33,8 @@ import (
 // helper every public listener takes its certificates from: GetCertificate is a
 // tls.Config's.
 
-// ErrNoMembers is a cloud where no node reports this service.
-var ErrNoMembers = errors.New("cm: no cm node is reachable")
+// ErrNoPeers is a cloud where no node reports this service.
+var ErrNoPeers = errors.New("cm: no cm node is reachable")
 
 // Client reads the cloud's certificates from cm and caches them.
 type Client struct {
@@ -86,7 +86,7 @@ func NewClient(h host.Host, at Locator, whole Config, opts ...ClientOption) (*Cl
 	for _, opt := range opts {
 		opt(c)
 	}
-	c.w = protocolcache.NewWatcher[*cmNode](members{c}, protocolcache.DefaultWatcherLimits)
+	c.w = protocolcache.NewWatcher[*cmNode](peers{c}, protocolcache.DefaultWatcherLimits)
 	c.certs = protocolcache.NewCache[*cmNode, certRead, *tls.Certificate](c.w, protocolcache.DefaultCacheLimits, nil)
 	return c, nil
 }
@@ -124,19 +124,19 @@ func (c *Client) Close() error {
 	return errors.Join(errs...)
 }
 
-// members is where a client finds the cm nodes it caches certificates through: those
+// peers is where a client finds the cm nodes it caches certificates through: those
 // its locator names.
-type members struct{ c *Client }
+type peers struct{ c *Client }
 
-func (m members) Found() ([]peer.ID, error) {
-	out := m.c.locate.Members()
+func (m peers) Found() ([]peer.ID, error) {
+	out := m.c.locate.Peers()
 	if len(out) == 0 {
-		return nil, ErrNoMembers
+		return nil, ErrNoPeers
 	}
 	return out, nil
 }
 
-func (m members) Dial(p peer.ID) (*cmNode, error) {
+func (m peers) Dial(p peer.ID) (*cmNode, error) {
 	conn, err := rpc.NewClient(m.c.host, p, Protocol)
 	if err != nil {
 		return nil, err
@@ -229,9 +229,9 @@ func (c *Client) conn(p peer.ID) (*rpc.Client, error) {
 // first calls fn on cm's nodes in turn until one answers; an answer about the request
 // is the answer.
 func (c *Client) first(fn func(api unary) error) error {
-	targets := c.locate.Members()
+	targets := c.locate.Peers()
 	if len(targets) == 0 {
-		return ErrNoMembers
+		return ErrNoPeers
 	}
 	var failures []error
 	for _, p := range targets {

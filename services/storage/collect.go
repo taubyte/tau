@@ -51,7 +51,7 @@ func (s *server) collect(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	members := s.placement()
+	peers := s.placement()
 	now := s.now()
 	if s.asked == nil {
 		s.asked = map[string]time.Time{}
@@ -82,7 +82,7 @@ func (s *server) collect(ctx context.Context) error {
 			}
 			asks++
 			s.asked[r.key] = now
-			if g, err = s.ask(ctx, r, members, replicas, barrier, g); err != nil {
+			if g, err = s.ask(ctx, r, peers, replicas, barrier, g); err != nil {
 				errs = append(errs, fmt.Errorf("%s %q at %d: %w", r.Address, r.Name, r.Stamp, err))
 				continue
 			}
@@ -112,12 +112,12 @@ func (s *server) unaskedFirst(refs []Reference) []Reference {
 // newer row, or say it expired, and none says it is kept and live; absent while every
 // holder answers and none holds its row; present, forgetting absent, once one holds
 // it.
-func (s *server) ask(ctx context.Context, r Reference, members []rendezvous.Member, replicas, barrier int, g Gates) (Gates, error) {
+func (s *server) ask(ctx context.Context, r Reference, peers []rendezvous.Peer, replicas, barrier int, g Gates) (Gates, error) {
 	shard, err := shardOf(r.Address.Bucket())
 	if err != nil {
 		return g, err
 	}
-	holders := indexHolders(shard, members, replicas)
+	holders := indexHolders(shard, peers, replicas)
 	answers := s.standings(ctx, r, holders)
 	need := max(1, min(barrier, len(holders)))
 	superseded, held, answered := 0, false, 0

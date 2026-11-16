@@ -52,7 +52,7 @@ func (s *server) Pending() int { return s.pending() }
 
 // run reconsiders what this node holds, on an interval, until the context ends.
 func (s *server) run(ctx context.Context) {
-	if s.holdings == nil || s.members == nil {
+	if s.holdings == nil || s.peers == nil {
 		// A node that cannot see a fleet, or cannot let go of anything, has
 		// nothing to reconsider. It still serves.
 		return
@@ -73,7 +73,7 @@ func (s *server) run(ctx context.Context) {
 // reconsider walks this node's copies once.
 func (s *server) reconsider(ctx context.Context) {
 	floor, known := s.floor(ctx)
-	members := s.members()
+	peers := s.peers()
 
 	short := 0
 	for _, spec := range s.holdings.OnDisk(ctx) {
@@ -82,7 +82,7 @@ func (s *server) reconsider(ctx context.Context) {
 			return
 		default:
 		}
-		if s.reconsiderOne(ctx, members, spec, floor, known) {
+		if s.reconsiderOne(ctx, peers, spec, floor, known) {
 			short++
 		}
 	}
@@ -122,7 +122,7 @@ func (s *server) reconsiderLedgers(ctx context.Context) {
 
 // reconsiderOne decides about one copy, and reports whether it is below its
 // floor as far as this node can tell.
-func (s *server) reconsiderOne(ctx context.Context, members []rendezvous.Member, spec database.Spec, floor int, known bool) (short bool) {
+func (s *server) reconsiderOne(ctx context.Context, peers []rendezvous.Peer, spec database.Spec, floor int, known bool) (short bool) {
 	// THE ADDRESS ROUND-TRIPS THROUGH THE SPEC. Name is what storeName wrote,
 	// so reading it back as the id reproduces the same key and the same prefix.
 	at := address{project: spec.Project, environment: spec.Environment, id: spec.Name}
@@ -145,10 +145,10 @@ func (s *server) reconsiderOne(ctx context.Context, members []rendezvous.Member,
 		return false
 	}
 
-	desired, keep := moved(at, members, floor, s.peer)
+	desired, keep := moved(at, peers, floor, s.peer)
 	if keep {
 		// THIS NODE IS ONE OF THE HOLDERS, so it checks the others.
-		return s.repair(ctx, at, members, floor)
+		return s.repair(ctx, at, peers, floor)
 	}
 
 	// Additive-only until the floor is known.
@@ -199,10 +199,10 @@ func (s *server) reconsiderOne(ctx context.Context, members []rendezvous.Member,
 // the floor is met as far as this node can tell. A peer saying no opens only on its
 // own placement answer. Unreachable counts as short: this number is advisory, unlike
 // release.
-func (s *server) repair(ctx context.Context, at address, members []rendezvous.Member, floor int) (short bool) {
+func (s *server) repair(ctx context.Context, at address, peers []rendezvous.Peer, floor int) (short bool) {
 	held := 1 // this node
 	others := 0
-	for _, id := range holders(at, members, floor) {
+	for _, id := range holders(at, peers, floor) {
 		if id == s.peer {
 			continue
 		}

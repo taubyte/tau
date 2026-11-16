@@ -46,7 +46,7 @@ func TestAStoredKeyOpensOnlyFromAThresholdOfPartials(t *testing.T) {
 	require.True(t, held)
 	assert.NotContains(t, string(raw), string(key))
 
-	// One member's partial is not enough.
+	// One peer's partial is not enough.
 	c.stop(2)
 	c.stop(1)
 	_, err = openKey(t.Context(), c, stored.GetNewest(), ring)
@@ -208,14 +208,14 @@ func TestANewRingWhenTheRosterChanges(t *testing.T) {
 	c.grow()
 	second := c.awaitRing()
 	assert.Greater(t, second.GetEpoch(), first.GetEpoch())
-	assert.Len(t, second.GetMembers(), 3)
+	assert.Len(t, second.GetPeers(), 3)
 	assert.EqualValues(t, 2, second.GetThreshold())
 
-	// Losing a member makes one over who is left.
+	// Losing a peer makes one over who is left.
 	c.stop(2)
 	third := c.awaitRing()
 	assert.Greater(t, third.GetEpoch(), second.GetEpoch())
-	assert.Len(t, third.GetMembers(), 2)
+	assert.Len(t, third.GetPeers(), 2)
 }
 
 func TestANewRingWhenTheNewestAgesOut(t *testing.T) {
@@ -240,7 +240,7 @@ func TestANewRingWhenTheNewestAgesOut(t *testing.T) {
 		second = all[0]
 		return true
 	}, 30*time.Second, 20*time.Millisecond)
-	assert.Equal(t, first.GetMembers(), second.GetMembers(), "the same roster, so age made it")
+	assert.Equal(t, first.GetPeers(), second.GetPeers(), "the same roster, so age made it")
 	assert.NotEqual(t, first.GetPublic(), second.GetPublic(), "a new ring is generated, never reshared")
 }
 
@@ -276,7 +276,7 @@ func TestARingNoKeyUsesIsRetiredAndItsSharesDropped(t *testing.T) {
 			}
 		}
 		return true
-	}, 30*time.Second, 20*time.Millisecond, "the unused ring was not retired, or a member kept its share")
+	}, 30*time.Second, 20*time.Millisecond, "the unused ring was not retired, or a peer kept its share")
 	_, err = ring(c.leader().storage, first.GetId())
 	require.ErrorIs(t, err, ErrNotFound)
 
@@ -298,11 +298,11 @@ func TestARoundNeverRecordedIsRetiredAndItsSharesDropped(t *testing.T) {
 	ctx := t.Context()
 
 	// The state a leader that lost the role mid-round leaves: a round on record, and
-	// a share of it on a member.
+	// a share of it on a peer.
 	share, err := leader.local.Get(ctx, ring.GetId())
 	require.NoError(t, err)
 	require.NoError(t, leader.local.Put(ctx, "orphan", share))
-	started, err := (&keyringv1.StoredRound{Id: "orphan", Epoch: 99, Members: []string{leader.self()}, StartedAt: clock.Now().UnixNano()}).MarshalVT()
+	started, err := (&keyringv1.StoredRound{Id: "orphan", Epoch: 99, Peers: []string{leader.self()}, StartedAt: clock.Now().UnixNano()}).MarshalVT()
 	require.NoError(t, err)
 	require.NoError(t, leader.storage.Write(Write{Key: roundPrefix + "orphan", Value: started}))
 
@@ -330,7 +330,7 @@ func TestARoundNeverRecordedIsRetiredAndItsSharesDropped(t *testing.T) {
 	require.Error(t, leader.abandon())
 }
 
-func TestALostShareIsRebuiltFromTheOtherMembers(t *testing.T) {
+func TestALostShareIsRebuiltFromTheOtherPeers(t *testing.T) {
 	c := newCluster(t, 3)
 	ring := c.awaitRing()
 	lost := c.follower()
@@ -344,7 +344,7 @@ func TestALostShareIsRebuiltFromTheOtherMembers(t *testing.T) {
 	}, 30*time.Second, 20*time.Millisecond, "the lost share was not rebuilt")
 }
 
-func TestReplayAnswersOnlyAMemberAboutItself(t *testing.T) {
+func TestReplayAnswersOnlyAPeerAboutItself(t *testing.T) {
 	c := newCluster(t, 2)
 	ring := c.awaitRing()
 	s := c.srvs[0]
@@ -355,7 +355,7 @@ func TestReplayAnswersOnlyAMemberAboutItself(t *testing.T) {
 	_, err = s.replay(ring.GetId(), s.self())
 	require.ErrorContains(t, err, "never goes over the wire")
 	_, err = s.replay(ring.GetId(), "somebody-else")
-	require.ErrorContains(t, err, "not a member")
+	require.ErrorContains(t, err, "not a peer")
 	_, err = s.replay("no-such-ring", other)
 	require.ErrorIs(t, err, ErrNotFound)
 }
@@ -374,7 +374,7 @@ func TestTheOptionsRefuseWhatTheyCannotUse(t *testing.T) {
 
 func TestThresholdSurvivesLosingOne(t *testing.T) {
 	for n, want := range map[int]uint{1: 1, 2: 1, 3: 2, 4: 3, 5: 3, 7: 4} {
-		members := make([]string, n)
-		assert.Equal(t, want, thresholdFor(members), "%d members", n)
+		peers := make([]string, n)
+		assert.Equal(t, want, thresholdFor(peers), "%d peers", n)
 	}
 }

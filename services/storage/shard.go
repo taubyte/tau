@@ -50,7 +50,7 @@ func occupiedShards(buckets []Address) (map[uint16]struct{}, error) {
 
 // desiredShards is which shards this node opens: HRW-desired for it AND
 // non-empty in the catalog's view. Both conditions, and neither alone.
-func desiredShards(buckets []Address, stable []rendezvous.Member, r int, self string) (map[uint16]struct{}, error) {
+func desiredShards(buckets []Address, stable []rendezvous.Peer, r int, self string) (map[uint16]struct{}, error) {
 	occupied, err := occupiedShards(buckets)
 	if err != nil {
 		return nil, err

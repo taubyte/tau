@@ -38,7 +38,7 @@ const DefaultRetryInterval = time.Second
 // as long as nobody does. One that admits a peer asks again at the next tick.
 const LastLookupRetry = 2 * time.Minute
 
-// DefaultMaxPeers caps the set, since every member is protected from the
+// DefaultMaxPeers caps the set, since every peer in it is protected from the
 // connection manager's trim.
 const DefaultMaxPeers = 16
 
@@ -133,7 +133,7 @@ type Discovery struct {
 	answered chan peer.ID
 	// finding, paused, nextLookup and lookupFrom are read and written only by the
 	// loop goroutine: whether a lookup runs, how long the last empty one put the next
-	// off, until when, and how many members there were when this one began.
+	// off, until when, and how many peers there were when this one began.
 	finding    bool
 	paused     time.Duration
 	nextLookup time.Time
@@ -147,7 +147,7 @@ type Discovery struct {
 	refused    map[peer.ID]bool
 }
 
-// entry is what is known about a member beyond the fact that it is one.
+// entry is what is known about a peer in the set beyond the fact that it is in it.
 type entry struct {
 	// advertised records that routing named this peer under the protocol's
 	// namespace. It is the only evidence there is for a peer we have never
@@ -269,7 +269,7 @@ func (d *Discovery) run(sub event.Subscription) {
 			d.fill()
 
 		case <-retry.C:
-			// Re-reading the members is cheap and keeps Known honest. Rescanning the peerstore
+			// Re-reading the set's peers is cheap and keeps Known honest. Rescanning the peerstore
 			// and reissuing a lookup happens only for a waiting request, which otherwise would
 			// never be looked at again.
 			d.reap()
@@ -354,7 +354,7 @@ func (d *Discovery) scan() {
 	}
 }
 
-// reap re-asks the question about every member, so a peer that stopped serving
+// reap re-asks the question about every peer in the set, so a peer that stopped serving
 // leaves even if its event was missed. A peer whose quarantine ends is asked again
 // too: it left the set for one interval, and a caller reading Known with nobody
 // waiting would otherwise go without it until some event happened to name it.
@@ -461,7 +461,7 @@ func (d *Discovery) answers(pid peer.ID) (serves, refused bool) {
 	}
 }
 
-// admissible is the single rule for membership, wherever a peer arrives from.
+// admissible is the single rule for being in the set, wherever a peer arrives from.
 //
 // Serving is identify's list holding the protocol id. An empty list is a peer never
 // identified, for which a routing advertisement counts; a non-empty list without the
@@ -508,7 +508,7 @@ func (d *Discovery) admitLocked(pid peer.ID, advertised bool) {
 	}
 
 	d.peers[pid] = &entry{advertised: advertised}
-	// A member is a peer the node is about to talk to, so it is exempt from
+	// A peer in the set is one the node is about to talk to, so it is exempt from
 	// the connection manager's trim for as long as it is one.
 	d.host.ConnManager().Protect(pid, d.tag)
 
@@ -532,7 +532,7 @@ func (d *Discovery) lookup() {
 		return
 	}
 	d.finding = true
-	d.lookupFrom = d.members()
+	d.lookupFrom = d.peerCount()
 
 	go func() {
 		defer func() {
@@ -562,7 +562,7 @@ func (d *Discovery) lookup() {
 // lookupEnded paces the next lookup on what this one admitted.
 func (d *Discovery) lookupEnded() {
 	d.finding = false
-	if d.members() > d.lookupFrom {
+	if d.peerCount() > d.lookupFrom {
 		d.paused = 0
 		return
 	}
@@ -570,8 +570,8 @@ func (d *Discovery) lookupEnded() {
 	d.nextLookup = time.Now().Add(d.paused)
 }
 
-// members is how many peers the set holds.
-func (d *Discovery) members() int {
+// peerCount is how many peers the set holds.
+func (d *Discovery) peerCount() int {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	return len(d.peers)

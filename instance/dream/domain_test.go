@@ -74,13 +74,13 @@ func TestACustomDomainDeploysOnlyOnceProven(t *testing.T) {
 	require.NoError(t, err)
 	t.Cleanup(u.Close)
 
-	var members []libp2ppeer.ID
+	var peers []libp2ppeer.ID
 	for _, pid := range u.Pids() {
 		id, err := libp2ppeer.Decode(pid)
 		require.NoError(t, err)
-		members = append(members, id)
+		peers = append(peers, id)
 	}
-	domains, err := cm.NewDomains(u.Peers()[1].Host(), fleetOf(members))
+	domains, err := cm.NewDomains(u.Peers()[1].Host(), fleetOf(peers))
 	require.NoError(t, err)
 	t.Cleanup(func() { domains.Close() })
 
@@ -101,7 +101,7 @@ func TestACustomDomainDeploysOnlyOnceProven(t *testing.T) {
 	_, err = deployed("with/domain/apex", customDomainID)
 	require.ErrorIs(t, err, buildDeploy.ErrUnproven, "no record is set yet")
 
-	// THE VAULT NEEDS ITS MEMBERS before the first signing key can be kept.
+	// THE VAULT NEEDS ITS PEERS before the first signing key can be kept.
 	var claim *cmv1.DomainClaim
 	require.Eventually(t, func() bool {
 		claim, err = domains.Claim(t.Context(), customDomainID, "shop.test")
@@ -150,5 +150,5 @@ func TestACustomDomainDeploysOnlyOnceProven(t *testing.T) {
 // fleetOf is the cm nodes named, none of them beside the caller.
 type fleetOf []libp2ppeer.ID
 
-func (f fleetOf) Members() []libp2ppeer.ID { return slices.Clone(f) }
-func (fleetOf) Store() *cm.Store           { return nil }
+func (f fleetOf) Peers() []libp2ppeer.ID { return slices.Clone(f) }
+func (fleetOf) Store() *cm.Store         { return nil }

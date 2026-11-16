@@ -67,13 +67,13 @@ func (d *door) round(ctx context.Context, state map[link]*watched) {
 		d.log.Infof("heads: listing the links: %v", err)
 		return
 	}
-	self, members := d.fleet.Self(), d.fleet.Members()
+	self, peers := d.fleet.Self(), d.fleet.Peers()
 	now := d.clock.Now()
 	read := make(map[link]bool, len(ls))
 	var todo []due
 	for _, l := range ls {
 		k := link{l.GetProject(), l.GetRepository()}
-		if l.GetProvenUnix() == 0 || read[k] || !rendezvous.Holds(k.repository, members, 1, self) {
+		if l.GetProvenUnix() == 0 || read[k] || !rendezvous.Holds(k.repository, peers, 1, self) {
 			continue
 		}
 		read[k] = true

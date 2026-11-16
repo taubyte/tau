@@ -138,7 +138,7 @@ func TestTheDatabaseServiceRefusesWhatItCannotStartWith(t *testing.T) {
 	m.start(t, Descriptor.Name, d)
 	s := d.(*server)
 	require.Equal(t, time.Hour, s.sweep)
-	require.Equal(t, []rendezvous.Member{{ID: m.ID().String(), Accepts: true}}, s.members(), "discovery found nobody else, so the fleet is this node")
+	require.Equal(t, []rendezvous.Peer{{ID: m.ID().String(), Accepts: true}}, s.peers(), "discovery found nobody else, so the fleet is this node")
 }
 
 func TestAStoreThisNodeReleasesIsDestroyedAndReopened(t *testing.T) {

@@ -78,8 +78,8 @@ func (s *server) repair(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	members := s.placement()
-	view := placementView(members, replicas)
+	peers := s.placement()
+	view := placementView(peers, replicas)
 	refs, err := s.local.References(ctx)
 	if err != nil {
 		return err
@@ -95,7 +95,7 @@ func (s *server) repair(ctx context.Context) error {
 	for _, r := range s.due(roots, view, now) {
 		last, known := s.proofs[r.root.KeyString()]
 		handed := known && last.view == view && last.refs == len(r.refs) && last.handed
-		p, err := s.repairRoot(ctx, r, members, replicas, handed)
+		p, err := s.repairRoot(ctx, r, peers, replicas, handed)
 		p.view, p.refs, p.at = view, len(r.refs), now
 		s.proofs[r.root.KeyString()] = p
 		if err != nil {
@@ -188,8 +188,8 @@ func (s *server) due(roots []rooted, view string, now time.Time) []rooted {
 // proves nothing and is given nothing, and the next pass asks it again. A node that
 // holds no copy of a root placement does not name gives every holder its references,
 // all it has to give.
-func (s *server) repairRoot(ctx context.Context, r rooted, members []rendezvous.Member, replicas int, handed bool) (proof, error) {
-	holders, err := blockHolders(r.root.String(), members, replicas)
+func (s *server) repairRoot(ctx context.Context, r rooted, peers []rendezvous.Peer, replicas int, handed bool) (proof, error) {
+	holders, err := blockHolders(r.root.String(), peers, replicas)
 	if err != nil {
 		return proof{}, err
 	}
@@ -291,11 +291,11 @@ func (s *server) takeBack(ctx context.Context, from libp2ppeer.ID, r rooted) err
 	return nil
 }
 
-// placementView names a placement: the members that accept, in order, and how many
+// placementView names a placement: the peers that accept, in order, and how many
 // copies each root gets.
-func placementView(members []rendezvous.Member, replicas int) string {
-	ids := make([]string, 0, len(members))
-	for _, m := range members {
+func placementView(peers []rendezvous.Peer, replicas int) string {
+	ids := make([]string, 0, len(peers))
+	for _, m := range peers {
 		if m.Accepts {
 			ids = append(ids, m.ID)
 		}

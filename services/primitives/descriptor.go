@@ -11,7 +11,7 @@ var Protocol = rpc.Protocol(primitivesv1connect.PrimitivesServiceName)
 
 // Descriptor states that the primitives service answers other tau nodes only: a
 // public ingress would let a stranger claim and acknowledge another project's jobs.
-// Authorization is swarm membership.
+// Authorization is being a peer of the swarm.
 var Descriptor = service.Descriptor{
 	Name:     service.Primitives,
 	Protocol: Protocol,

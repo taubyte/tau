@@ -28,7 +28,7 @@ func TestACloudIssuingCertificatesNeedsItsZoneAndAWorkableConfig(t *testing.T) {
 	n, _, _ := makeNode(t, mn, cfg)
 	require.NoError(t, n.Start(t.Context()))
 	require.NotNil(t, n.TLSConfig(), "the node serves its gateway's names with the cloud's certificates")
-	require.Equal(t, n.ID(), cm.On(&added{node: n}).Members()[0], "a cm node is its own first cm")
+	require.Equal(t, n.ID(), cm.On(&added{node: n}).Peers()[0], "a cm node is its own first cm")
 
 	on.Certificate.ACME.EAB.KeyID = "half"
 	cfg.SetSection(service.CM, on)

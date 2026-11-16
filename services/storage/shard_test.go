@@ -10,10 +10,10 @@ import (
 	"github.com/taubyte/tau/pkg/rendezvous"
 )
 
-func members(n int) []rendezvous.Member {
-	out := make([]rendezvous.Member, n)
+func peers(n int) []rendezvous.Peer {
+	out := make([]rendezvous.Peer, n)
 	for i := range out {
-		out[i] = rendezvous.Member{ID: fmt.Sprintf("12D3KooW%04d", i), Accepts: true}
+		out[i] = rendezvous.Peer{ID: fmt.Sprintf("12D3KooW%04d", i), Accepts: true}
 	}
 	return out
 }
@@ -74,7 +74,7 @@ func TestAWhaleProjectSpreadsOverShards(t *testing.T) {
 }
 
 func TestADevCloudOpensAsManyShardsAsItHasBuckets(t *testing.T) {
-	ms := members(3)
+	ms := peers(3)
 	var buckets []Address
 	for i := 0; i < 5; i++ {
 		buckets = append(buckets, instance(t, "proj", "prod", fmt.Sprintf("b%d", i), "main"))
@@ -96,7 +96,7 @@ func TestADevCloudOpensAsManyShardsAsItHasBuckets(t *testing.T) {
 }
 
 func TestDesiredNeedsBothConditions(t *testing.T) {
-	ms := members(30)
+	ms := peers(30)
 	var buckets []Address
 	for i := 0; i < 400; i++ {
 		buckets = append(buckets, instance(t, "proj", "prod", fmt.Sprintf("b%d", i), "main"))
@@ -125,12 +125,12 @@ func TestDesiredNeedsBothConditions(t *testing.T) {
 func TestOccupiedShardsRefusesAnInvalidAddress(t *testing.T) {
 	_, err := occupiedShards([]Address{{}})
 	require.ErrorIs(t, err, ErrNoAddress)
-	_, err = desiredShards([]Address{{}}, members(3), 3, "x")
+	_, err = desiredShards([]Address{{}}, peers(3), 3, "x")
 	require.ErrorIs(t, err, ErrNoAddress)
 }
 
 func TestIndexAndBytePlacementAreIndependent(t *testing.T) {
-	ms := members(12)
+	ms := peers(12)
 	b := bucket(t, "proj", "prod", "receipts")
 	shard, err := shardOf(b)
 	require.NoError(t, err)
@@ -152,7 +152,7 @@ func TestIndexAndBytePlacementAreIndependent(t *testing.T) {
 }
 
 func TestBlockHoldersRefusesAnObjectWithNoRoot(t *testing.T) {
-	_, err := blockHolders("", members(3), 3)
+	_, err := blockHolders("", peers(3), 3)
 	require.ErrorIs(t, err, ErrNotThisServicesRow)
 	_, err = blocksResource("")
 	require.ErrorIs(t, err, ErrNotThisServicesRow)

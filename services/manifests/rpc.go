@@ -36,7 +36,7 @@ var _ manifestsv1connect.ManifestsServiceHandler = (*handler)(nil)
 // Publish stores a compiled project and points an environment at it.
 //
 // Authorization is not here: any peer that reaches this service can move any
-// pointer. Swarm membership is the boundary, enforced by the cloud CA's
+// pointer. Being a peer of the swarm is the boundary, enforced by the cloud CA's
 // certificate in the libp2p handshake.
 func (h *handler) Publish(ctx context.Context, req *connect.Request[manifestsv1.PublishRequest]) (*connect.Response[manifestsv1.PublishResponse], error) {
 	id, err := h.s.reg.Publish(ctx, Publication{

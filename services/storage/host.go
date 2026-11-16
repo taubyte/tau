@@ -31,7 +31,7 @@ func (s *server) Descriptor() service.Descriptor { return Descriptor }
 
 // Start runs this service on its node: its bytes in the peer's blockstore, its
 // node-local rows under the peer's datastore, its shards and catalog as replicated
-// databases on the peer, its members whoever discovery finds serving storage, R and
+// databases on the peer, its peers whoever discovery finds serving storage, R and
 // K from cm.
 func (s *server) Start(ctx context.Context) error {
 	h, cfg, p := s.h, s.section, s.h.Peer()
@@ -51,10 +51,10 @@ func (s *server) Start(ctx context.Context) error {
 	// node that has found nobody else yet is a region of one; when discovery finds
 	// the others, placement changes and the repair loop moves the copies (repair.go).
 	self := p.ID().String()
-	members := func() []rendezvous.Member {
-		out := []rendezvous.Member{{ID: self, Accepts: true}}
+	peers := func() []rendezvous.Peer {
+		out := []rendezvous.Peer{{ID: self, Accepts: true}}
 		for _, id := range service.Serving(h, Protocol) {
-			out = append(out, rendezvous.Member{ID: id.String(), Accepts: true})
+			out = append(out, rendezvous.Peer{ID: id.String(), Accepts: true})
 		}
 		return out
 	}
@@ -75,7 +75,7 @@ func (s *server) Start(ctx context.Context) error {
 		withLocal(namespace.Wrap(p.Store(), ds.NewKey("storage/local"))),
 		withShards(newDatabaseShards(open)),
 		withCatalog(newCatalog(db)),
-		withMembers(members),
+		withPlacementPeers(peers),
 		withLogger(logger.Errorf),
 	)
 	if err != nil {

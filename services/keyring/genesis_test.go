@@ -40,7 +40,7 @@ func TestANodeKeepsTheFirstGenesisKeyItTakes(t *testing.T) {
 	require.True(t, held)
 	assert.True(t, first.GetGenesis())
 	assert.EqualValues(t, 1, first.GetThreshold())
-	assert.Empty(t, first.GetMembers())
+	assert.Empty(t, first.GetPeers())
 
 	require.NoError(t, srv.keepGenesis(ctx, newGenesis(t)))
 	require.NoError(t, srv.loadGenesis(ctx))

@@ -32,7 +32,7 @@ type StoredRing struct {
 	Public        []byte                 `protobuf:"bytes,3,opt,name=public,proto3" json:"public,omitempty"`
 	Verification  [][]byte               `protobuf:"bytes,4,rep,name=verification,proto3" json:"verification,omitempty"`
 	Threshold     uint32                 `protobuf:"varint,5,opt,name=threshold,proto3" json:"threshold,omitempty"`
-	Members       []string               `protobuf:"bytes,6,rep,name=members,proto3" json:"members,omitempty"`
+	Peers         []string               `protobuf:"bytes,6,rep,name=peers,proto3" json:"peers,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -102,9 +102,9 @@ func (x *StoredRing) GetThreshold() uint32 {
 	return 0
 }
 
-func (x *StoredRing) GetMembers() []string {
+func (x *StoredRing) GetPeers() []string {
 	if x != nil {
-		return x.Members
+		return x.Peers
 	}
 	return nil
 }
@@ -173,13 +173,13 @@ func (x *StoredShare) GetStoredAt() int64 {
 
 // StoredRound is a round the leader started and has not recorded as a ring yet:
 // what lets a later leader tell a round that never finished, and retire it so its
-// members drop whatever shares they made. started_at is unix nanoseconds on the
+// peers drop whatever shares they made. started_at is unix nanoseconds on the
 // leader's clock.
 type StoredRound struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Id            string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
 	Epoch         uint64                 `protobuf:"varint,2,opt,name=epoch,proto3" json:"epoch,omitempty"`
-	Members       []string               `protobuf:"bytes,3,rep,name=members,proto3" json:"members,omitempty"`
+	Peers         []string               `protobuf:"bytes,3,rep,name=peers,proto3" json:"peers,omitempty"`
 	StartedAt     int64                  `protobuf:"varint,4,opt,name=started_at,json=startedAt,proto3" json:"started_at,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -229,9 +229,9 @@ func (x *StoredRound) GetEpoch() uint64 {
 	return 0
 }
 
-func (x *StoredRound) GetMembers() []string {
+func (x *StoredRound) GetPeers() []string {
 	if x != nil {
-		return x.Members
+		return x.Peers
 	}
 	return nil
 }
@@ -247,23 +247,23 @@ var File_tau_keyring_v1_store_proto protoreflect.FileDescriptor
 
 const file_tau_keyring_v1_store_proto_rawDesc = "" +
 	"\n" +
-	"\x1atau/keyring/v1/store.proto\x12\x0etau.keyring.v1\"\xa6\x01\n" +
+	"\x1atau/keyring/v1/store.proto\x12\x0etau.keyring.v1\"\xa2\x01\n" +
 	"\n" +
 	"StoredRing\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x14\n" +
 	"\x05epoch\x18\x02 \x01(\x04R\x05epoch\x12\x16\n" +
 	"\x06public\x18\x03 \x01(\fR\x06public\x12\"\n" +
 	"\fverification\x18\x04 \x03(\fR\fverification\x12\x1c\n" +
-	"\tthreshold\x18\x05 \x01(\rR\tthreshold\x12\x18\n" +
-	"\amembers\x18\x06 \x03(\tR\amembers\"P\n" +
+	"\tthreshold\x18\x05 \x01(\rR\tthreshold\x12\x14\n" +
+	"\x05peers\x18\x06 \x03(\tR\x05peers\"P\n" +
 	"\vStoredShare\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\fR\x02id\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\fR\x05value\x12\x1b\n" +
-	"\tstored_at\x18\x03 \x01(\x03R\bstoredAt\"l\n" +
+	"\tstored_at\x18\x03 \x01(\x03R\bstoredAt\"h\n" +
 	"\vStoredRound\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x14\n" +
-	"\x05epoch\x18\x02 \x01(\x04R\x05epoch\x12\x18\n" +
-	"\amembers\x18\x03 \x03(\tR\amembers\x12\x1d\n" +
+	"\x05epoch\x18\x02 \x01(\x04R\x05epoch\x12\x14\n" +
+	"\x05peers\x18\x03 \x03(\tR\x05peers\x12\x1d\n" +
 	"\n" +
 	"started_at\x18\x04 \x01(\x03R\tstartedAtB\xb9\x01\n" +
 	"\x12com.tau.keyring.v1B\n" +

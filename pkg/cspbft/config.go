@@ -21,7 +21,7 @@ type Verifier func(from ReplicaID, preimage, sig []byte) error
 // ClientVerifier checks a CLIENT's signature on a request.
 //
 // IT IS A SEPARATE TYPE FROM Verifier ON PURPOSE. A client identity can then
-// never reach code that counts quorum members, and the confusion that would
+// never reach code that counts quorum peers, and the confusion that would
 // let a client's signature stand in for a replica's vote is a compile error
 // rather than a review comment.
 type ClientVerifier func(from ClientID, preimage, sig []byte) error

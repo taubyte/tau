@@ -11,7 +11,7 @@
 // promise here is that of one group.
 //
 // No authorization: any peer that can reach this service can read and write any
-// project's data. Swarm membership, enforced by the cloud's CA, is the boundary, as
+// project's data. Being a peer of the swarm, enforced by the cloud's CA, is the boundary, as
 // for manifests and secrets.
 package database
 
@@ -51,9 +51,9 @@ type server struct {
 	// to every ask — honest for a node that holds nothing of its own.
 	holdings Holdings
 
-	// members is the fleet a placement runs over. Nil on a node that cannot
+	// peers is the fleet a placement runs over. Nil on a node that cannot
 	// see one, which is a node that never moves anything.
-	members func() []rendezvous.Member
+	peers func() []rendezvous.Peer
 
 	// peer is who this node is in that fleet.
 	peer string
@@ -114,18 +114,18 @@ type options struct {
 	idle     time.Duration
 	holdings Holdings
 
-	members   func() []rendezvous.Member
+	peers     func() []rendezvous.Peer
 	sweep     time.Duration
 	consensus []string
 
 	serverOptions []rpc.ServerOption
 }
 
-// withMembers is the member set a placement runs over, a function since membership
-// changes under the service.
-func withMembers(members func() []rendezvous.Member) option {
+// withPeers is the peer set a placement runs over, a function since the peers
+// change under the service.
+func withPeers(peers func() []rendezvous.Peer) option {
 	return func(o *options) error {
-		o.members = members
+		o.peers = peers
 		return nil
 	}
 }
@@ -284,7 +284,7 @@ func (s *server) assemble(h host.Host, opts ...option) error {
 	s.engines = newEngines(o.registry, o.now, o.max, o.idle)
 	s.declare = &declarations{projects: projects}
 	s.holdings = o.holdings
-	s.members = o.members
+	s.peers = o.peers
 	s.peer = h.ID().String()
 	s.consensus = consensus
 	s.sweep = sweep

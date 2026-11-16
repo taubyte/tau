@@ -11,7 +11,7 @@ import (
 // caller is the only read of caller identity in this package: rpc.RemotePeer from
 // the authenticated stream, never a request field. It fails for a request not
 // arriving over p2p/rpc, so these handlers cannot be mounted on an HTTP ingress.
-// By default any peer the transport admitted may call (membership is the libp2p
+// By default any peer the transport admitted may call (being a peer is the libp2p
 // handshake); AllowPeers narrows ActEnqueue.
 func caller(ctx context.Context) (peer.ID, error) {
 	id, err := rpc.RemotePeer(ctx)

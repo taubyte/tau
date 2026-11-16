@@ -183,9 +183,9 @@ func TestTheRoundTableStaysBounded(t *testing.T) {
 	c := newCluster(t, 1)
 	c.awaitRing()
 	srv := c.srvs[0]
-	members := []string{srv.self(), "12D3KooWAbsentMemberAbsentMemberAbsentMemberAbsentMe"}
+	peers := []string{srv.self(), "12D3KooWAbsentPeerAbsentPeerAbsentPeerAbsentMe"}
 	for e := range uint64(maxRounds + 3) {
-		_, err := srv.joinRound(t.Context(), roundID(1000+e, members), 1000+e, members)
+		_, err := srv.joinRound(t.Context(), roundID(1000+e, peers), 1000+e, peers)
 		require.NoError(t, err)
 	}
 	srv.mu.Lock()
@@ -193,10 +193,10 @@ func TestTheRoundTableStaysBounded(t *testing.T) {
 	srv.mu.Unlock()
 	assert.LessOrEqual(t, n, maxRounds)
 
-	_, err := srv.joinRound(t.Context(), "not-its-id", 1, members)
+	_, err := srv.joinRound(t.Context(), "not-its-id", 1, peers)
 	require.ErrorContains(t, err, "does not name")
 	_, err = srv.joinRound(t.Context(), roundID(1, []string{"someone"}), 1, []string{"someone"})
-	require.ErrorContains(t, err, "not a member")
+	require.ErrorContains(t, err, "not a peer")
 }
 
 func TestAwaitGivesUpWithItsCaller(t *testing.T) {

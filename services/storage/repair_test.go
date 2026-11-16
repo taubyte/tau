@@ -25,23 +25,23 @@ import (
 
 // view is the placement every node of a cluster sees, changed as a test goes.
 type view struct {
-	mu      sync.Mutex
-	members []rendezvous.Member
+	mu    sync.Mutex
+	peers []rendezvous.Peer
 }
 
 func (v *view) set(ids ...libp2ppeer.ID) {
 	v.mu.Lock()
 	defer v.mu.Unlock()
-	v.members = v.members[:0]
+	v.peers = v.peers[:0]
 	for _, id := range ids {
-		v.members = append(v.members, rendezvous.Member{ID: id.String(), Accepts: true})
+		v.peers = append(v.peers, rendezvous.Peer{ID: id.String(), Accepts: true})
 	}
 }
 
-func (v *view) get() []rendezvous.Member {
+func (v *view) get() []rendezvous.Peer {
 	v.mu.Lock()
 	defer v.mu.Unlock()
-	return slices.Clone(v.members)
+	return slices.Clone(v.peers)
 }
 
 // writtenAlone is a root node 0 wrote while it was the region's only storage node,
@@ -49,9 +49,9 @@ func (v *view) get() []rendezvous.Member {
 func writtenAlone(t *testing.T, c *cluster, v *view, at Address) (root cid.Cid, content string, holders []string) {
 	t.Helper()
 	v.set(c.ids[0])
-	all := make([]rendezvous.Member, 0, len(c.ids))
+	all := make([]rendezvous.Peer, 0, len(c.ids))
 	for _, id := range c.ids {
-		all = append(all, rendezvous.Member{ID: id.String(), Accepts: true})
+		all = append(all, rendezvous.Peer{ID: id.String(), Accepts: true})
 	}
 	for i := range 64 {
 		content = fmt.Sprintf("the artifact, build %d", i)
@@ -83,7 +83,7 @@ func readOn(t *testing.T, c *cluster, i int, root cid.Cid) (string, error) {
 func TestARootWrittenBeforeTheRegionGrewReachesTheHoldersPlacementNamesNow(t *testing.T) {
 	at := assetsOf(t, "site_code")
 	v := &view{}
-	c := newCluster(t, 4, fixedCatalog{at}, withMembers(v.get))
+	c := newCluster(t, 4, fixedCatalog{at}, withPlacementPeers(v.get))
 
 	root, content, holders := writtenAlone(t, c, v, at)
 	v.set(c.ids...)
@@ -111,7 +111,7 @@ func TestARootWrittenBeforeTheRegionGrewReachesTheHoldersPlacementNamesNow(t *te
 func TestAHolderThatCouldNotBeAskedIsAskedAgainAndARootProvenEverywhereIsLeftToItsHolders(t *testing.T) {
 	at := assetsOf(t, "site_code")
 	v := &view{}
-	c := newCluster(t, 4, fixedCatalog{at}, withMembers(v.get))
+	c := newCluster(t, 4, fixedCatalog{at}, withPlacementPeers(v.get))
 
 	root, _, holders := writtenAlone(t, c, v, at)
 	v.set(c.ids...)
@@ -327,9 +327,9 @@ func TestUnderReplicatedRootsAreRepairedFirst(t *testing.T) {
 }
 
 func TestAPlacementIsNamedByWhoAcceptsAndHowManyCopies(t *testing.T) {
-	a := []rendezvous.Member{{ID: "b", Accepts: true}, {ID: "a", Accepts: true}, {ID: "c"}}
-	b := []rendezvous.Member{{ID: "a", Accepts: true}, {ID: "b", Accepts: true}}
-	require.Equal(t, placementView(a, 3), placementView(b, 3), "order and a member that declines change nothing")
+	a := []rendezvous.Peer{{ID: "b", Accepts: true}, {ID: "a", Accepts: true}, {ID: "c"}}
+	b := []rendezvous.Peer{{ID: "a", Accepts: true}, {ID: "b", Accepts: true}}
+	require.Equal(t, placementView(a, 3), placementView(b, 3), "order and a peer that declines change nothing")
 	require.NotEqual(t, placementView(b, 3), placementView(b, 2))
 	require.NotEqual(t, placementView(b, 3), placementView(b[:1], 3))
 }
@@ -344,7 +344,7 @@ func (unlistable) Query(context.Context, query.Query) (query.Results, error) {
 func TestReferencesThatCannotBeListedAreAnError(t *testing.T) {
 	at := assetsOf(t, "site_code")
 	v := &view{}
-	c := newCluster(t, 4, fixedCatalog{at}, withMembers(v.get))
+	c := newCluster(t, 4, fixedCatalog{at}, withPlacementPeers(v.get))
 
 	writtenAlone(t, c, v, at)
 	v.set(c.ids...)
@@ -368,10 +368,10 @@ func TestAShardMovedOffANodeIsKeptUntilItsNewHoldersHaveIt(t *testing.T) {
 		cands = append(cands, a)
 	}
 	v := &view{}
-	c := newCluster(t, 4, fixedCatalog(cands), withMembers(v.get))
-	all := make([]rendezvous.Member, 0, len(c.ids))
+	c := newCluster(t, 4, fixedCatalog(cands), withPlacementPeers(v.get))
+	all := make([]rendezvous.Peer, 0, len(c.ids))
 	for _, id := range c.ids {
-		all = append(all, rendezvous.Member{ID: id.String(), Accepts: true})
+		all = append(all, rendezvous.Peer{ID: id.String(), Accepts: true})
 	}
 	var at Address
 	var shard uint16
@@ -425,7 +425,7 @@ func TestAShardMovedOffANodeIsKeptUntilItsNewHoldersHaveIt(t *testing.T) {
 func TestAShardEveryHolderOfWhichWasReplacedIsAdoptedByTheNewOnes(t *testing.T) {
 	at := assetsOf(t, "site_code")
 	v := &view{}
-	c := newCluster(t, 6, fixedCatalog{}, withMembers(v.get))
+	c := newCluster(t, 6, fixedCatalog{}, withPlacementPeers(v.get))
 	shard, err := shardOf(at.Bucket())
 	require.NoError(t, err)
 

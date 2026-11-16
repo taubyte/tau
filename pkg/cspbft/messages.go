@@ -4,7 +4,7 @@ import "fmt"
 
 // ReplicaID is a replica's identity. It is a libp2p peer id in every caller so
 // far, but this package only ever compares, sorts and hashes it, so it is a
-// string — the same argument pkg/rendezvous makes about a Member.
+// string — the same argument pkg/rendezvous makes about a Peer.
 //
 // AN ID IS NOT A KEY. Key material, rotation and distribution live entirely
 // behind Verifier. This package has no keystore.
@@ -12,7 +12,7 @@ type ReplicaID string
 
 // ClientID is whoever submits proposals. It is a DIFFERENT type from ReplicaID
 // so that a client identity can never be passed to code that counts quorum
-// members: the mistake is a compile error.
+// peers: the mistake is a compile error.
 type ClientID string
 
 // View is a configuration of the protocol with one primary. It only ever

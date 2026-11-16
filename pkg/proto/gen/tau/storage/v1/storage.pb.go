@@ -11,7 +11,7 @@
 // acknowledged once enough of them hold it that one node going away loses nothing.
 //
 // No authorization: any peer that can reach this service can read and write any
-// project's bytes. Swarm membership, enforced by the cloud's CA, is the boundary,
+// project's bytes. Being a peer of the swarm, enforced by the cloud's CA, is the boundary,
 // as for manifests, secrets and database.
 
 package storagev1

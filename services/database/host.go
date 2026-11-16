@@ -96,10 +96,10 @@ func (s *server) Start(ctx context.Context) error {
 		withSweep(cfg.Sweep),
 		// THE FLEET AS DISCOVERY FINDS IT, asked each sweep: the nodes serving
 		// databases, and this one.
-		withMembers(func() []rendezvous.Member {
-			out := []rendezvous.Member{{ID: h.Peer().ID().String(), Accepts: true}}
+		withPeers(func() []rendezvous.Peer {
+			out := []rendezvous.Peer{{ID: h.Peer().ID().String(), Accepts: true}}
 			for _, id := range service.Serving(h, Protocol) {
-				out = append(out, rendezvous.Member{ID: id.String(), Accepts: true})
+				out = append(out, rendezvous.Peer{ID: id.String(), Accepts: true})
 			}
 			return out
 		}),

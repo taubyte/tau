@@ -64,7 +64,7 @@ func TestSignInAcrossAFleet(t *testing.T) {
 	s1, _, id1 := dial(1)
 	ctx := t.Context()
 
-	// The vault needs its members before the first key can be made.
+	// The vault needs its peers before the first key can be made.
 	var admin *authv1.SignedIn
 	var last error
 	assert.Eventually(t, func() bool {

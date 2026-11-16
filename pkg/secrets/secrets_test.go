@@ -247,7 +247,7 @@ func TestTheBestRingIsTheOneMostWorthChoosing(t *testing.T) {
 		return &keyringv1.Ring{Id: id, Threshold: threshold, Live: live, Age: age.Nanoseconds()}
 	}
 	assert.InDelta(t, 1.0, score(ring("a", 1, 2, 0)), 1e-9)
-	assert.InDelta(t, 0.6*0.25+0.4, score(ring("a", 1, 1, 0)), 1e-9, "a lone member is the weakest usable")
+	assert.InDelta(t, 0.6*0.25+0.4, score(ring("a", 1, 1, 0)), 1e-9, "a lone peer is the weakest usable")
 	assert.InDelta(t, 0.6*0.75+0.4, score(ring("a", 2, 3, 0)), 1e-9)
 	assert.InDelta(t, 0.4, score(ring("a", 0, 3, 0)), 1e-9)
 	assert.InDelta(t, 1.0, score(ring("a", 1, 2, -time.Hour)), 1e-9)
@@ -263,7 +263,7 @@ func TestASecretWhoseRingLostItsThresholdFailsClosed(t *testing.T) {
 	store := newMemory()
 	require.NoError(t, c.secrets(store).Set(t.Context(), "k", "n", []byte("v")))
 
-	// A client with nothing hot, after two of the ring's three members are gone.
+	// A client with nothing hot, after two of the ring's three peers are gone.
 	fresh := c.secrets(store)
 	require.NoError(t, c.rings[1].Close())
 	require.NoError(t, c.rings[2].Close())

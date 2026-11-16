@@ -87,17 +87,17 @@ func (f *fleet) advance(d time.Duration) {
 	f.nowMu.Unlock()
 }
 
-// at is cm found where a test says: these members.
-type at struct{ members []peer.ID }
+// at is cm found where a test says: these peers.
+type at struct{ peers []peer.ID }
 
-func (a at) Members() []peer.ID { return a.members }
+func (a at) Peers() []peer.ID { return a.peers }
 
 // fleetAt is the fleet's cm nodes, as they are when asked.
 type fleetAt struct{ f *fleet }
 
-func (a fleetAt) Members() []peer.ID { return a.f.members() }
+func (a fleetAt) Peers() []peer.ID { return a.f.peers() }
 
-func (f *fleet) members() []peer.ID {
+func (f *fleet) peers() []peer.ID {
 	f.nodesMu.Lock()
 	defer f.nodesMu.Unlock()
 	var out []peer.ID
@@ -526,12 +526,12 @@ func TestAHandedCertificateIsCachedUntilAChange(t *testing.T) {
 func TestCmsSessionsAreItsOwn(t *testing.T) {
 	f := newFleet(t, 1, false)
 	c := f.client(t)
-	n, err := members{c}.Dial(f.nodes[0].host.ID())
+	n, err := peers{c}.Dial(f.nodes[0].host.ID())
 	require.NoError(t, err)
 	t.Cleanup(func() { n.Close() })
 	require.NoError(t, n.Forget(t.Context(), "gone", []uint64{1}), "releasing on a session that is gone is nothing")
-	_, err = members{&Client{host: c.host, locate: at{}}}.Found()
-	require.ErrorIs(t, err, ErrNoMembers)
+	_, err = peers{&Client{host: c.host, locate: at{}}}.Found()
+	require.ErrorIs(t, err, ErrNoPeers)
 
 	var h heard
 	h.Put("cert/x/1", nil)
@@ -548,7 +548,7 @@ func TestADueCertificateIsRenewedAndAnOutageKeepsTheOldOne(t *testing.T) {
 	f := newFleet(t, 1, false)
 	s := f.nodes[0]
 	// A CLIENT ON THE CM NODE ITSELF calls it over the route the node keeps to itself.
-	c, err := NewClient(s.host, at{members: []peer.ID{s.host.ID()}}, f.cfg)
+	c, err := NewClient(s.host, at{peers: []peer.ID{s.host.ID()}}, f.cfg)
 	require.NoError(t, err)
 	t.Cleanup(func() { c.Close() })
 	const name = "r." + zone
@@ -665,7 +665,7 @@ func TestWhatIsRefused(t *testing.T) {
 	_, ok := c.Challenge("tok")
 	require.False(t, ok, "a client reaching no cm node answers no challenge")
 	_, err = c.Certificate(t.Context(), "a."+zone)
-	require.ErrorIs(t, err, ErrNoMembers)
+	require.ErrorIs(t, err, ErrNoPeers)
 }
 
 // failingDB is cm's database failing every read and write.

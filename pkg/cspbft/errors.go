@@ -30,7 +30,7 @@ var (
 
 	// ErrNoClientVerifier is returned by New when no ClientVerifier was given.
 	// It is separate from Verifier so a client identity can never be handed to
-	// code that counts quorum members.
+	// code that counts quorum peers.
 	ErrNoClientVerifier = errors.New("cspbft: no client verifier")
 
 	// ErrInvalidInterval is returned by WithCheckpointInterval for K = 0.

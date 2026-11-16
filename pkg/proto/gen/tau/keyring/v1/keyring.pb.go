@@ -9,7 +9,7 @@
 // A RING is an asymmetric key the keyring's nodes make together by distributed
 // key generation: each holds one share of its private half, and none holds the
 // whole. A client makes its own symmetric key, encrypts it with a ring's public
-// half and stores it here; to use it again, it asks enough of the ring's members
+// half and stores it here; to use it again, it asks enough of the ring's peers
 // for a partial decryption of the stored key and combines them itself.
 //
 // NO MESSAGE HERE CARRIES A SYMMETRIC KEY IN THE CLEAR, and the keyring never
@@ -77,16 +77,16 @@ type Ring struct {
 	// public is the ring's public half, compressed.
 	Public    []byte `protobuf:"bytes,3,opt,name=public,proto3" json:"public,omitempty"`
 	Threshold uint32 `protobuf:"varint,4,opt,name=threshold,proto3" json:"threshold,omitempty"`
-	// members are the peer ids holding a share, sorted.
-	Members []string `protobuf:"bytes,5,rep,name=members,proto3" json:"members,omitempty"`
+	// peers are the peer ids holding a share, sorted.
+	Peers []string `protobuf:"bytes,5,rep,name=peers,proto3" json:"peers,omitempty"`
 	// age is how long ago, in nanoseconds, the answering node stored its share;
 	// zero when it holds none.
 	Age int64 `protobuf:"varint,6,opt,name=age,proto3" json:"age,omitempty"`
-	// live is how many of the members are in the answering node's roster.
+	// live is how many of the peers are in the answering node's roster.
 	Live uint32 `protobuf:"varint,7,opt,name=live,proto3" json:"live,omitempty"`
 	// genesis is the cloud's genesis ring: one share, which every keyring node took
 	// from genesis.yaml on its first boot, so any one of them answers for it alone.
-	// It has no members, and no key is stored in it: a key encrypted to it is kept by
+	// It has no peers, and no key is stored in it: a key encrypted to it is kept by
 	// the client, in its Sealed records.
 	Genesis       bool `protobuf:"varint,8,opt,name=genesis,proto3" json:"genesis,omitempty"`
 	unknownFields protoimpl.UnknownFields
@@ -151,9 +151,9 @@ func (x *Ring) GetThreshold() uint32 {
 	return 0
 }
 
-func (x *Ring) GetMembers() []string {
+func (x *Ring) GetPeers() []string {
 	if x != nil {
-		return x.Members
+		return x.Peers
 	}
 	return nil
 }
@@ -605,7 +605,7 @@ func (x *GenesisRequest) GetR() []byte {
 	return nil
 }
 
-// PartialDecryption is one member's partial decryption of a stored key, made
+// PartialDecryption is one peer's partial decryption of a stored key, made
 // with its share.
 type PartialDecryption struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
@@ -705,13 +705,13 @@ func (x *HealthState) GetHealthy() bool {
 	return false
 }
 
-// Contribution is one dealer's part of a ring's round, addressed to one member.
+// Contribution is one dealer's part of a ring's round, addressed to one peer.
 type Contribution struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Round         string                 `protobuf:"bytes,1,opt,name=round,proto3" json:"round,omitempty"`
 	Epoch         uint64                 `protobuf:"varint,2,opt,name=epoch,proto3" json:"epoch,omitempty"`
 	From          string                 `protobuf:"bytes,3,opt,name=from,proto3" json:"from,omitempty"`
-	Members       []string               `protobuf:"bytes,4,rep,name=members,proto3" json:"members,omitempty"`
+	Peers         []string               `protobuf:"bytes,4,rep,name=peers,proto3" json:"peers,omitempty"`
 	Commitment    [][]byte               `protobuf:"bytes,5,rep,name=commitment,proto3" json:"commitment,omitempty"`
 	ShareId       []byte                 `protobuf:"bytes,6,opt,name=share_id,json=shareId,proto3" json:"share_id,omitempty"`
 	ShareValue    []byte                 `protobuf:"bytes,7,opt,name=share_value,json=shareValue,proto3" json:"share_value,omitempty"`
@@ -770,9 +770,9 @@ func (x *Contribution) GetFrom() string {
 	return ""
 }
 
-func (x *Contribution) GetMembers() []string {
+func (x *Contribution) GetPeers() []string {
 	if x != nil {
-		return x.Members
+		return x.Peers
 	}
 	return nil
 }
@@ -946,13 +946,13 @@ var File_tau_keyring_v1_keyring_proto protoreflect.FileDescriptor
 const file_tau_keyring_v1_keyring_proto_rawDesc = "" +
 	"\n" +
 	"\x1ctau/keyring/v1/keyring.proto\x12\x0etau.keyring.v1\"\a\n" +
-	"\x05Empty\"\xbc\x01\n" +
+	"\x05Empty\"\xb8\x01\n" +
 	"\x04Ring\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x14\n" +
 	"\x05epoch\x18\x02 \x01(\x04R\x05epoch\x12\x16\n" +
 	"\x06public\x18\x03 \x01(\fR\x06public\x12\x1c\n" +
-	"\tthreshold\x18\x04 \x01(\rR\tthreshold\x12\x18\n" +
-	"\amembers\x18\x05 \x03(\tR\amembers\x12\x10\n" +
+	"\tthreshold\x18\x04 \x01(\rR\tthreshold\x12\x14\n" +
+	"\x05peers\x18\x05 \x03(\tR\x05peers\x12\x10\n" +
 	"\x03age\x18\x06 \x01(\x03R\x03age\x12\x12\n" +
 	"\x04live\x18\a \x01(\rR\x04live\x12\x18\n" +
 	"\agenesis\x18\b \x01(\bR\agenesis\"6\n" +
@@ -988,12 +988,12 @@ const file_tau_keyring_v1_keyring_proto_rawDesc = "" +
 	"\x02id\x18\x01 \x01(\fR\x02id\x12\f\n" +
 	"\x01d\x18\x02 \x01(\fR\x01d\"'\n" +
 	"\vHealthState\x12\x18\n" +
-	"\ahealthy\x18\x01 \x01(\bR\ahealthy\"\xc4\x01\n" +
+	"\ahealthy\x18\x01 \x01(\bR\ahealthy\"\xc0\x01\n" +
 	"\fContribution\x12\x14\n" +
 	"\x05round\x18\x01 \x01(\tR\x05round\x12\x14\n" +
 	"\x05epoch\x18\x02 \x01(\x04R\x05epoch\x12\x12\n" +
-	"\x04from\x18\x03 \x01(\tR\x04from\x12\x18\n" +
-	"\amembers\x18\x04 \x03(\tR\amembers\x12\x1e\n" +
+	"\x04from\x18\x03 \x01(\tR\x04from\x12\x14\n" +
+	"\x05peers\x18\x04 \x03(\tR\x05peers\x12\x1e\n" +
 	"\n" +
 	"commitment\x18\x05 \x03(\fR\n" +
 	"commitment\x12\x19\n" +

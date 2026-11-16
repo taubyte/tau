@@ -362,9 +362,9 @@ func (d *Domains) at(p peer.ID) (cmv1connect.DomainServiceClient, error) {
 
 // Claim is the TXT record that proves fqdn is project's.
 func (d *Domains) Claim(ctx context.Context, project, fqdn string) (*cmv1.DomainClaim, error) {
-	targets := d.locate.Members()
+	targets := d.locate.Peers()
 	if len(targets) == 0 {
-		return nil, ErrNoMembers
+		return nil, ErrNoPeers
 	}
 	var errs []error
 	for _, p := range targets {
@@ -386,9 +386,9 @@ func (d *Domains) Claim(ctx context.Context, project, fqdn string) (*cmv1.Domain
 // Prove is nil when fqdn is proven to be project's, as the first cm node
 // that answers says.
 func (d *Domains) Prove(ctx context.Context, project, fqdn string) error {
-	targets := d.locate.Members()
+	targets := d.locate.Peers()
 	if len(targets) == 0 {
-		return fmt.Errorf("%w: %s: %w", ErrUnproven, fqdn, ErrNoMembers)
+		return fmt.Errorf("%w: %s: %w", ErrUnproven, fqdn, ErrNoPeers)
 	}
 	var errs []error
 	for _, p := range targets {

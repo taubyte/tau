@@ -31,7 +31,7 @@ func TestTheClaimRouteSeamSaysWhatIsMalformed(t *testing.T) {
 	t.Cleanup(func() { svc.Close() })
 	require.NoError(t, svc.Start(t.Context()))
 
-	d, err := cm.NewDomains(h, members{in.ID()})
+	d, err := cm.NewDomains(h, peers{in.ID()})
 	require.NoError(t, err)
 	t.Cleanup(func() { d.Close() })
 
@@ -48,16 +48,16 @@ func TestTheClaimRouteSeamSaysWhatIsMalformed(t *testing.T) {
 	_, err = claims{d}.Claim(t.Context(), "not a project id", "shop.test")
 	require.Equal(t, connect.CodeInvalidArgument, connect.CodeOf(err))
 
-	none, err := cm.NewDomains(h, members{})
+	none, err := cm.NewDomains(h, peers{})
 	require.NoError(t, err)
 	_, err = claims{none}.Claim(t.Context(), claimingProject, "shop.test")
-	require.ErrorIs(t, err, cm.ErrNoMembers)
+	require.ErrorIs(t, err, cm.ErrNoPeers)
 }
 
 // claimingProject is a project as auth issues its id.
 const claimingProject = "0190f3a4-7c1e-7d2a-9b3c-4d5e6f708192"
 
-// members is the cm nodes a test names.
-type members []libp2ppeer.ID
+// peers is the cm nodes a test names.
+type peers []libp2ppeer.ID
 
-func (m members) Members() []libp2ppeer.ID { return m }
+func (m peers) Peers() []libp2ppeer.ID { return m }

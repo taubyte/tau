@@ -9,10 +9,10 @@ import (
 )
 
 func TestARoundCompletesOnlyWithEveryContribution(t *testing.T) {
-	members := []string{"a", "b", "c"}
-	dealers := make(map[string]*Dealer, len(members))
-	for _, m := range members {
-		d, err := NewDealer(m, members, 2, []byte("seed/"+m))
+	peers := []string{"a", "b", "c"}
+	dealers := make(map[string]*Dealer, len(peers))
+	for _, m := range peers {
+		d, err := NewDealer(m, peers, 2, []byte("seed/"+m))
 		require.NoError(t, err)
 		dealers[m] = d
 	}
@@ -23,7 +23,7 @@ func TestARoundCompletesOnlyWithEveryContribution(t *testing.T) {
 	require.ErrorContains(t, err, "have 1 of 3")
 
 	_, err = a.ShareFor("stranger")
-	require.ErrorContains(t, err, "not a member")
+	require.ErrorContains(t, err, "not a peer")
 
 	for _, from := range []string{"b", "c"} {
 		share, err := dealers[from].ShareFor("a")

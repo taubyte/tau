@@ -11,7 +11,7 @@ message StoredRing {
   bytes public = 3;
   repeated bytes verification = 4;
   uint32 threshold = 5;
-  repeated string members = 6;
+  repeated string peers = 6;
 }
 
 // StoredShare is this node's share of one ring, kept on this node only.
@@ -24,11 +24,11 @@ message StoredShare {
 
 // StoredRound is a round the leader started and has not recorded as a ring yet:
 // what lets a later leader tell a round that never finished, and retire it so its
-// members drop whatever shares they made. started_at is unix nanoseconds on the
+// peers drop whatever shares they made. started_at is unix nanoseconds on the
 // leader's clock.
 message StoredRound {
   string id = 1;
   uint64 epoch = 2;
-  repeated string members = 3;
+  repeated string peers = 3;
   int64 started_at = 4;
 }

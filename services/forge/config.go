@@ -296,7 +296,7 @@ type Reader interface {
 // others discovery finds. Each repository is read by one of them (heads.go).
 type Fleet interface {
 	Self() string
-	Members() []rendezvous.Member
+	Peers() []rendezvous.Peer
 }
 
 // Streams is a git host's own push feed, for hosts with no signed webhook

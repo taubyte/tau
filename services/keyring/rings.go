@@ -34,15 +34,15 @@ func (srv *server) ringIfDue(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	members := srv.roster()
+	peers := srv.roster()
 	if len(all) > 0 {
 		newest := all[0]
-		if slices.Equal(newest.GetMembers(), members) {
-			srv.rememberRoster(members)
+		if slices.Equal(newest.GetPeers(), peers) {
+			srv.rememberRoster(peers)
 			if !srv.aged(ctx, newest) {
 				return nil
 			}
-		} else if !srv.rememberRoster(members) {
+		} else if !srv.rememberRoster(peers) {
 			srv.wakeSoon()
 			return nil
 		}
@@ -57,8 +57,8 @@ func (srv *server) ringIfDue(ctx context.Context) error {
 		return err
 	}
 	next := last + 1
-	id := roundID(next, members)
-	started, err := (&keyringv1.StoredRound{Id: id, Epoch: next, Members: members, StartedAt: srv.clock.Now().UnixNano()}).MarshalVT()
+	id := roundID(next, peers)
+	started, err := (&keyringv1.StoredRound{Id: id, Epoch: next, Peers: peers, StartedAt: srv.clock.Now().UnixNano()}).MarshalVT()
 	if err != nil {
 		return err
 	}
@@ -70,7 +70,7 @@ func (srv *server) ringIfDue(ctx context.Context) error {
 	); err != nil {
 		return fmt.Errorf("starting round %s at epoch %d: %w", id, next, err)
 	}
-	if _, err := srv.generateRing(ctx, next, members); err != nil {
+	if _, err := srv.generateRing(ctx, next, peers); err != nil {
 		return errors.Join(err, srv.retireRound(id, next))
 	}
 	return nil
@@ -104,7 +104,7 @@ func (srv *server) abandon() error {
 }
 
 // retireRound clears a round that will not be recorded and marks it retired, so a
-// member that finished it drops its share.
+// peer that finished it drops its share.
 func (srv *server) retireRound(id string, epoch uint64) error {
 	return srv.storage.Write(
 		Write{Key: roundPrefix + id, Delete: true},
@@ -128,16 +128,16 @@ func (srv *server) aged(ctx context.Context, r *keyringv1.StoredRing) bool {
 
 // rememberRoster records the roster this pass saw and reports whether the previous
 // pass saw the same one.
-func (srv *server) rememberRoster(members []string) bool {
+func (srv *server) rememberRoster(peers []string) bool {
 	srv.mu.Lock()
 	defer srv.mu.Unlock()
-	seen := slices.Equal(srv.lastRoster, members)
-	srv.lastRoster = slices.Clone(members)
+	seen := slices.Equal(srv.lastRoster, peers)
+	srv.lastRoster = slices.Clone(peers)
 	return seen
 }
 
 // retire drops every ring but the newest that no stored key is encrypted to. A
-// retired ring leaves a mark, so its members drop their shares on seeing the mark
+// retired ring leaves a mark, so its peers drop their shares on seeing the mark
 // and never on missing a record they have not replicated yet.
 //
 // It holds the lock a store takes and reads behind a barrier: a store that checked
@@ -200,7 +200,7 @@ func (srv *server) repair(ctx context.Context) error {
 	self := srv.self()
 	var failures []error
 	for _, r := range all {
-		if !slices.Contains(r.GetMembers(), self) {
+		if !slices.Contains(r.GetPeers(), self) {
 			continue
 		}
 		if _, err := srv.local.Get(ctx, r.GetId()); err == nil {

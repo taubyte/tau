@@ -60,7 +60,7 @@ func TestACloudWithNoZoneKeepsNoStore(t *testing.T) {
 	t.Cleanup(func() { s.Close() })
 	require.NoError(t, s.Start(t.Context()))
 	require.Nil(t, s.Store(), "nothing to keep certificates for")
-	require.Nil(t, On(instance{}).Members(), "nor any node, with no directory to ask")
+	require.Nil(t, On(instance{}).Peers(), "nor any node, with no directory to ask")
 
 	i := newInstance(t, mn, t.TempDir())
 	i.config = func(into any) error {
@@ -106,7 +106,7 @@ func TestCMKeepsTheStoreWhereTheCloudNamesAZone(t *testing.T) {
 	t.Cleanup(func() { s.Close() })
 	require.NoError(t, s.Start(t.Context()), "its databases its own, opened on the peer")
 	require.NotNil(t, s.Store())
-	require.Equal(t, []libp2ppeer.ID{alone.ID()}, On(alone).Members(), "the node itself, which runs cm")
+	require.Equal(t, []libp2ppeer.ID{alone.ID()}, On(alone).Peers(), "the node itself, which runs cm")
 
 	shared := hosting{instance: zoned(t, mn, Config{}), running: []service.Running{{Service: databases{}}}}
 	beside, err := New(shared)

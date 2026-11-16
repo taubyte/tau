@@ -701,7 +701,7 @@ func TestClosing(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, testProtocol, d.Protocol())
 
-	// A member is held against the connection manager's trim while it is one,
+	// A peer in the set is held against the connection manager's trim while it is one,
 	// and released when it stops being one.
 	assert.True(t, isProtected(client, pid))
 
@@ -1015,8 +1015,8 @@ func TestRoutingIsNotAskedForAnAnswerThePeerstoreHas(t *testing.T) {
 
 func TestATickScansOnlyForARequestThatIsShort(t *testing.T) {
 	stranger, client := newHost(t), newHost(t)
-	// In the peerstore and never a member, so every read of it is a scan
-	// reading it: the reap only ever looks at members.
+	// In the peerstore and never in the set, so every read of it is a scan
+	// reading it: the reap only ever looks at the set's peers.
 	client.Peerstore().AddAddrs(stranger.ID(), stranger.Addrs(), time.Hour)
 
 	h, store := spy(client)

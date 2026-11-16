@@ -167,10 +167,10 @@ func TestWhatAClaimRefuses(t *testing.T) {
 	none, err := NewDomains(h, at{})
 	require.NoError(t, err)
 	_, err = none.Claim(t.Context(), projectID, customZone)
-	require.ErrorIs(t, err, ErrNoMembers)
-	require.ErrorIs(t, none.Prove(t.Context(), projectID, customZone), ErrNoMembers)
+	require.ErrorIs(t, err, ErrNoPeers)
+	require.ErrorIs(t, none.Prove(t.Context(), projectID, customZone), ErrNoPeers)
 
-	gone, err := NewDomains(h, at{members: []peer.ID{"nobody"}})
+	gone, err := NewDomains(h, at{peers: []peer.ID{"nobody"}})
 	require.NoError(t, err)
 	_, err = gone.Claim(t.Context(), projectID, customZone)
 	require.Error(t, err)
@@ -209,7 +209,7 @@ func TestWhatAClaimRefuses(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, held, 1)
 
-	local, err := NewDomains(f.nodes[0].host, at{members: []peer.ID{f.nodes[0].host.ID()}})
+	local, err := NewDomains(f.nodes[0].host, at{peers: []peer.ID{f.nodes[0].host.ID()}})
 	require.NoError(t, err)
 	_, err = local.Claim(t.Context(), projectID, customZone)
 	require.NoError(t, err, "a cm node answers its own")

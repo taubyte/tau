@@ -10,5 +10,5 @@ import "time"
 // capped by the nodes discovery finds.
 
 // DefaultSweep is how often a node reconsiders what it holds. Not a heartbeat:
-// nothing waits on it, and membership settles over minutes.
+// nothing waits on it, and the set of peers settles over minutes.
 const DefaultSweep = 30 * time.Second

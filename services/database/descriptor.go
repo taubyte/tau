@@ -10,7 +10,7 @@ import (
 var Protocol = rpc.Protocol(databasev1connect.DatabaseServiceName)
 
 // Descriptor states that the database service answers other tau nodes only: it holds
-// every project's data. Authorization is swarm membership, as for manifests and
+// every project's data. Authorization is being a peer of the swarm, as for manifests and
 // secrets.
 var Descriptor = service.Descriptor{
 	Name:     service.Database,

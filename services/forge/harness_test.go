@@ -178,15 +178,15 @@ func (f *fakeReader) reads() []string {
 	return append([]string(nil), f.read...)
 }
 
-// fleetOf is a fleet of the members named, this node the first.
+// fleetOf is a fleet of the peers named, this node the first.
 type fleetOf []string
 
 func (f fleetOf) Self() string { return f[0] }
 
-func (f fleetOf) Members() []rendezvous.Member {
-	out := make([]rendezvous.Member, 0, len(f))
+func (f fleetOf) Peers() []rendezvous.Peer {
+	out := make([]rendezvous.Peer, 0, len(f))
 	for _, id := range f {
-		out = append(out, rendezvous.Member{ID: id, Accepts: true})
+		out = append(out, rendezvous.Peer{ID: id, Accepts: true})
 	}
 	return out
 }

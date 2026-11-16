@@ -7,7 +7,7 @@
 // A RING is an asymmetric key the keyring's nodes make together by distributed
 // key generation: each holds one share of its private half, and none holds the
 // whole. A client makes its own symmetric key, encrypts it with a ring's public
-// half and stores it here; to use it again, it asks enough of the ring's members
+// half and stores it here; to use it again, it asks enough of the ring's peers
 // for a partial decryption of the stored key and combines them itself.
 //
 // NO MESSAGE HERE CARRIES A SYMMETRIC KEY IN THE CLEAR, and the keyring never

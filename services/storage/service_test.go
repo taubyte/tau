@@ -264,7 +264,7 @@ func (m *movable) now() time.Time {
 
 func (m *movable) set(at time.Time) { m.at.Store(&at) }
 
-// clockOf is the clock of the cluster's member with this id.
+// clockOf is the clock of the cluster's peer with this id.
 func (c *cluster) clockOf(id string) *movable {
 	for i, n := range c.nodes {
 		if n.self == id {
@@ -290,10 +290,10 @@ func newCluster(t *testing.T, n int, catalog Catalog, opts ...option) *cluster {
 	require.NoError(t, mn.LinkAll())
 	require.NoError(t, mn.ConnectAllButSelf())
 
-	members := func() []rendezvous.Member {
-		out := make([]rendezvous.Member, 0, n)
+	peers := func() []rendezvous.Peer {
+		out := make([]rendezvous.Peer, 0, n)
 		for _, id := range c.ids {
-			out = append(out, rendezvous.Member{ID: id.String(), Accepts: true})
+			out = append(out, rendezvous.Peer{ID: id.String(), Accepts: true})
 		}
 		return out
 	}
@@ -307,7 +307,7 @@ func newCluster(t *testing.T, n int, catalog Catalog, opts ...option) *cluster {
 			withLocal(newOrderedMem()),
 			withShards(shards),
 			withCatalog(catalog),
-			withMembers(members),
+			withPlacementPeers(peers),
 			withSweep(time.Hour),
 		}, opts...)...)
 		require.NoError(t, err)
@@ -333,7 +333,7 @@ func newCluster(t *testing.T, n int, catalog Catalog, opts ...option) *cluster {
 	return c
 }
 
-// node is the cluster's member with this id.
+// node is the cluster's peer with this id.
 func (c *cluster) node(id string) *server {
 	for _, n := range c.nodes {
 		if n.self == id {
@@ -638,7 +638,7 @@ func TestANodeThatHasNotHeardTheRegionsSettingsWritesNothing(t *testing.T) {
 
 func TestAPlacementThatNamesNobodyAcknowledgesNothing(t *testing.T) {
 	at := assetsOf(t, "site_code")
-	c := newCluster(t, 1, fixedCatalog{at}, withMembers(func() []rendezvous.Member { return nil }))
+	c := newCluster(t, 1, fixedCatalog{at}, withPlacementPeers(func() []rendezvous.Peer { return nil }))
 
 	_, err := c.client(t, 0, 0).Put(t.Context(), at, "build-1", Object{}, strings.NewReader("x"))
 	require.ErrorIs(t, err, ErrUnderHeld, "a write held by nobody was acknowledged")

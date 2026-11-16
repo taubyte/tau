@@ -224,7 +224,7 @@ func (s *server) Settings(context.Context) (settings.Region, error) { return set
 // Locator is where a caller finds cm: the nodes running it, the caller's own first
 // when it runs cm.
 type Locator interface {
-	Members() []libp2ppeer.ID
+	Peers() []libp2ppeer.ID
 }
 
 // On is cm as the instance h finds it, asked at call time: the nodes its finder
@@ -233,7 +233,7 @@ func On(h service.Host) Locator { return located{h} }
 
 type located struct{ h service.Host }
 
-func (l located) Members() []libp2ppeer.ID { return l.h.Find(Protocol).Known() }
+func (l located) Peers() []libp2ppeer.ID { return l.h.Find(Protocol).Known() }
 
 // Close stops the listener and the store, then what Start opened.
 func (s *server) Close() error {

@@ -23,18 +23,18 @@ import (
 )
 
 const (
-	maxMembers          = 10
+	maxPeers            = 10
 	maxRounds           = 8
 	defaultRoundTimeout = 60 * time.Second
 )
 
 // round is one ring's generation this node takes part in. The leader starts it by
-// dealing; a member joins when the first contribution reaches it. A round is named
-// by its epoch and roster, so every member derives the same one.
+// dealing; a peer joins when the first contribution reaches it. A round is named
+// by its epoch and roster, so every peer derives the same one.
 type round struct {
 	id        string
 	epoch     uint64
-	members   []string
+	peers     []string
 	threshold uint
 	created   time.Time
 
@@ -45,21 +45,21 @@ type round struct {
 }
 
 // roundID names a round by its epoch and roster; it is the ring's id.
-func roundID(epoch uint64, members []string) string {
+func roundID(epoch uint64, peers []string) string {
 	h := sha256.New()
 	h.Write([]byte("tau/keyring/round/v2"))
 	binary.Write(h, binary.BigEndian, epoch)
-	h.Write([]byte(strings.Join(members, ",")))
+	h.Write([]byte(strings.Join(peers, ",")))
 	return hex.EncodeToString(h.Sum(nil))
 }
 
 // thresholdFor is a majority of the roster, capped so a ring survives losing one
-// member. It is derived, never taken from a caller: a threshold that arrives over
-// the wire is one an attacker can set to 1. At two members that makes it one,
+// peer. It is derived, never taken from a caller: a threshold that arrives over
+// the wire is one an attacker can set to 1. At two peers that makes it one,
 // the price of a ring two nodes can still open after losing either.
-func thresholdFor(members []string) uint {
-	majority := len(members)/2 + 1
-	if survivable := len(members) - 1; survivable > 0 && majority > survivable {
+func thresholdFor(peers []string) uint {
+	majority := len(peers)/2 + 1
+	if survivable := len(peers) - 1; survivable > 0 && majority > survivable {
 		return uint(survivable)
 	}
 	return uint(majority)
@@ -67,8 +67,8 @@ func thresholdFor(members []string) uint {
 
 // generateRing runs a round the leader has recorded as started, waits for it, and
 // records the ring in the same write that clears the round. Only the leader calls it.
-func (srv *server) generateRing(ctx context.Context, epoch uint64, members []string) (*keyringv1.StoredRing, error) {
-	r, err := srv.joinRound(ctx, roundID(epoch, members), epoch, members)
+func (srv *server) generateRing(ctx context.Context, epoch uint64, peers []string) (*keyringv1.StoredRing, error) {
+	r, err := srv.joinRound(ctx, roundID(epoch, peers), epoch, peers)
 	if err != nil {
 		return nil, err
 	}
@@ -108,7 +108,7 @@ func ringRecord(r *round) (*keyringv1.StoredRing, error) {
 		Public:       public,
 		Verification: verification,
 		Threshold:    uint32(r.threshold),
-		Members:      r.members,
+		Peers:        r.peers,
 	}, nil
 }
 
@@ -129,12 +129,12 @@ func (srv *server) await(ctx context.Context, r *round) error {
 }
 
 // joinRound is this node's round, made the first time it hears of it.
-func (srv *server) joinRound(ctx context.Context, id string, epoch uint64, members []string) (*round, error) {
-	if id != roundID(epoch, members) {
+func (srv *server) joinRound(ctx context.Context, id string, epoch uint64, peers []string) (*round, error) {
+	if id != roundID(epoch, peers) {
 		return nil, fmt.Errorf("round %s does not name its epoch and roster", id)
 	}
-	if !slices.Contains(members, srv.self()) {
-		return nil, fmt.Errorf("this node is not a member of round %s", id)
+	if !slices.Contains(peers, srv.self()) {
+		return nil, fmt.Errorf("this node is not a peer of round %s", id)
 	}
 
 	srv.mu.Lock()
@@ -147,15 +147,15 @@ func (srv *server) joinRound(ctx context.Context, id string, epoch uint64, membe
 	if err != nil {
 		return nil, err
 	}
-	threshold := thresholdFor(members)
-	dealer, err := tdh.NewDealer(srv.self(), members, threshold, seed)
+	threshold := thresholdFor(peers)
+	dealer, err := tdh.NewDealer(srv.self(), peers, threshold, seed)
 	if err != nil {
 		return nil, fmt.Errorf("joining round %s: %w", id, err)
 	}
 	srv.evictOldestLocked()
-	r := &round{id: id, epoch: epoch, members: members, threshold: threshold, created: srv.clock.Now(), dealer: dealer, done: make(chan struct{})}
+	r := &round{id: id, epoch: epoch, peers: peers, threshold: threshold, created: srv.clock.Now(), dealer: dealer, done: make(chan struct{})}
 	srv.rounds[id] = r
-	// A one-member roster is complete the moment it is made.
+	// A one-peer roster is complete the moment it is made.
 	if err := srv.completeLocked(ctx, r); err != nil {
 		return nil, err
 	}
@@ -193,30 +193,30 @@ func (srv *server) dealerSeed(id string) ([]byte, error) {
 	return seed.Sum(nil), nil
 }
 
-// dealOnce sends this node's contribution to every other member, once per round.
+// dealOnce sends this node's contribution to every other peer, once per round.
 func (srv *server) dealOnce(r *round) {
 	r.deal.Do(func() {
 		self := srv.self()
-		for _, member := range r.members {
-			if member == self {
+		for _, peerID := range r.peers {
+			if peerID == self {
 				continue
 			}
 			if srv.ctx.Err() != nil {
 				return
 			}
-			if err := srv.contribute(r, member); err != nil {
-				logger.Errorf("contributing to %s in round %s: %s", member, r.id, err)
+			if err := srv.contribute(r, peerID); err != nil {
+				logger.Errorf("contributing to %s in round %s: %s", peerID, r.id, err)
 			}
 		}
 	})
 }
 
-func (srv *server) contribute(r *round, member string) error {
-	to, err := peer.Decode(member)
+func (srv *server) contribute(r *round, peerID string) error {
+	to, err := peer.Decode(peerID)
 	if err != nil {
-		return fmt.Errorf("decoding member: %w", err)
+		return fmt.Errorf("decoding peer: %w", err)
 	}
-	share, err := r.dealer.ShareFor(member)
+	share, err := r.dealer.ShareFor(peerID)
 	if err != nil {
 		return err
 	}
@@ -224,7 +224,7 @@ func (srv *server) contribute(r *round, member string) error {
 	if err != nil {
 		return err
 	}
-	payload.Round, payload.Epoch, payload.Members = r.id, r.epoch, r.members
+	payload.Round, payload.Epoch, payload.Peers = r.id, r.epoch, r.peers
 	api, err := srv.dealerAt(to)
 	if err != nil {
 		return err
@@ -235,7 +235,7 @@ func (srv *server) contribute(r *round, member string) error {
 	return err
 }
 
-// contribution serializes one dealer's commitment and the share it owes one member.
+// contribution serializes one dealer's commitment and the share it owes one peer.
 func contribution(from string, commitment secretsharing.SecretCommitment, share secretsharing.Share) (*keyringv1.Contribution, error) {
 	out := &keyringv1.Contribution{From: from, Commitment: make([][]byte, len(commitment))}
 	var err error
@@ -275,14 +275,14 @@ func contributed(p *keyringv1.Contribution) (secretsharing.SecretCommitment, sec
 	return commitment, share, nil
 }
 
-// receive accepts one member's contribution, joining the round when this node had
+// receive accepts one peer's contribution, joining the round when this node had
 // not heard of it, and finishes once every contribution is in.
 func (srv *server) receive(ctx context.Context, p *keyringv1.Contribution) error {
 	commitment, share, err := contributed(p)
 	if err != nil {
 		return err
 	}
-	r, err := srv.joinRound(ctx, p.GetRound(), p.GetEpoch(), p.GetMembers())
+	r, err := srv.joinRound(ctx, p.GetRound(), p.GetEpoch(), p.GetPeers())
 	if err != nil {
 		return err
 	}
@@ -317,11 +317,11 @@ func (srv *server) completeLocked(ctx context.Context, r *round) error {
 }
 
 // replay regenerates the contribution this node dealt to `to` in a ring's round, so
-// a member that lost its share can rebuild it. Dealing is deterministic, so it is
+// a peer that lost its share can rebuild it. Dealing is deterministic, so it is
 // the contribution sent the first time.
 //
 // `to` is the CALLER's identity from the authenticated connection, never from the
-// request: handing one member's share to anybody who names it would let a caller
+// request: handing one peer's share to anybody who names it would let a caller
 // collect a threshold of them and rebuild the ring's private key.
 func (srv *server) replay(id, to string) (*keyringv1.Contribution, error) {
 	r, err := ring(srv.storage, id)
@@ -330,10 +330,10 @@ func (srv *server) replay(id, to string) (*keyringv1.Contribution, error) {
 	}
 	self := srv.self()
 	switch {
-	case !slices.Contains(r.GetMembers(), to):
-		return nil, fmt.Errorf("%s is not a member of ring %s", to, id)
-	case !slices.Contains(r.GetMembers(), self):
-		return nil, fmt.Errorf("this node is not a member of ring %s", id)
+	case !slices.Contains(r.GetPeers(), to):
+		return nil, fmt.Errorf("%s is not a peer of ring %s", to, id)
+	case !slices.Contains(r.GetPeers(), self):
+		return nil, fmt.Errorf("this node is not a peer of ring %s", id)
 	case to == self:
 		return nil, errors.New("a dealer's own contribution never goes over the wire")
 	}
@@ -341,7 +341,7 @@ func (srv *server) replay(id, to string) (*keyringv1.Contribution, error) {
 	if err != nil {
 		return nil, err
 	}
-	dealer, err := tdh.NewDealer(self, r.GetMembers(), uint(r.GetThreshold()), seed)
+	dealer, err := tdh.NewDealer(self, r.GetPeers(), uint(r.GetThreshold()), seed)
 	if err != nil {
 		return nil, fmt.Errorf("regenerating the dealer for %s: %w", id, err)
 	}
@@ -352,34 +352,34 @@ func (srv *server) replay(id, to string) (*keyringv1.Contribution, error) {
 	return contribution(self, dealer.Commitment(), share)
 }
 
-// recoverShare rebuilds this node's share of a ring from what every other member
+// recoverShare rebuilds this node's share of a ring from what every other peer
 // replays. The result is checked against the ring's verification vector, not only
-// its public half: a member can keep its constant term, change a higher
+// its public half: a peer can keep its constant term, change a higher
 // coefficient and still reproduce the public half, while putting this node's share
 // off the polynomial everyone else is on.
 func (srv *server) recoverShare(ctx context.Context, r *keyringv1.StoredRing) error {
 	self := srv.self()
-	if !slices.Contains(r.GetMembers(), self) {
-		return fmt.Errorf("this node is not a member of ring %s", r.GetId())
+	if !slices.Contains(r.GetPeers(), self) {
+		return fmt.Errorf("this node is not a peer of ring %s", r.GetId())
 	}
 	seed, err := srv.dealerSeed(r.GetId())
 	if err != nil {
 		return err
 	}
-	dealer, err := tdh.NewDealer(self, r.GetMembers(), uint(r.GetThreshold()), seed)
+	dealer, err := tdh.NewDealer(self, r.GetPeers(), uint(r.GetThreshold()), seed)
 	if err != nil {
 		return fmt.Errorf("regenerating the dealer for %s: %w", r.GetId(), err)
 	}
-	for _, member := range r.GetMembers() {
-		if member == self {
+	for _, peerID := range r.GetPeers() {
+		if peerID == self {
 			continue
 		}
-		commitment, share, err := srv.askReplay(member, r.GetId())
+		commitment, share, err := srv.askReplay(peerID, r.GetId())
 		if err != nil {
-			return fmt.Errorf("replay from %s: %w", member, err)
+			return fmt.Errorf("replay from %s: %w", peerID, err)
 		}
-		if err := dealer.Receive(member, commitment, share); err != nil {
-			return fmt.Errorf("replay from %s: %w", member, err)
+		if err := dealer.Receive(peerID, commitment, share); err != nil {
+			return fmt.Errorf("replay from %s: %w", peerID, err)
 		}
 	}
 	recovered, err := dealer.Finalize()
@@ -406,8 +406,8 @@ func (srv *server) recoverShare(ctx context.Context, r *keyringv1.StoredRing) er
 	return srv.local.Put(ctx, r.GetId(), recovered.Share)
 }
 
-func (srv *server) askReplay(member, id string) (secretsharing.SecretCommitment, secretsharing.Share, error) {
-	to, err := peer.Decode(member)
+func (srv *server) askReplay(peerID, id string) (secretsharing.SecretCommitment, secretsharing.Share, error) {
+	to, err := peer.Decode(peerID)
 	if err != nil {
 		return nil, secretsharing.Share{}, err
 	}

@@ -60,7 +60,7 @@ func newCloudWith(t *testing.T, n int, rings []keyring.Option, opts ...Option) *
 				continue
 			}
 			res, err := api.Rings(t.Context(), connect.NewRequest(&keyringv1.Empty{}))
-			if err == nil && len(res.Msg.GetRings()) > 0 && len(res.Msg.GetRings()[0].GetMembers()) == n {
+			if err == nil && len(res.Msg.GetRings()) > 0 && len(res.Msg.GetRings()[0].GetPeers()) == n {
 				return true
 			}
 		}

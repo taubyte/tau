@@ -153,10 +153,10 @@ type discovered struct{ h service.Host }
 
 func (f discovered) Self() string { return f.h.Peer().ID().String() }
 
-func (f discovered) Members() []rendezvous.Member {
-	out := []rendezvous.Member{{ID: f.Self(), Accepts: true}}
+func (f discovered) Peers() []rendezvous.Peer {
+	out := []rendezvous.Peer{{ID: f.Self(), Accepts: true}}
 	for _, id := range service.Serving(f.h, Protocol) {
-		out = append(out, rendezvous.Member{ID: id.String(), Accepts: true})
+		out = append(out, rendezvous.Peer{ID: id.String(), Accepts: true})
 	}
 	return out
 }

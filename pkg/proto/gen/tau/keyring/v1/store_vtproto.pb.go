@@ -48,11 +48,11 @@ func (m *StoredRing) MarshalToSizedBufferVT(dAtA []byte) (int, error) {
 		i -= len(m.unknownFields)
 		copy(dAtA[i:], m.unknownFields)
 	}
-	if len(m.Members) > 0 {
-		for iNdEx := len(m.Members) - 1; iNdEx >= 0; iNdEx-- {
-			i -= len(m.Members[iNdEx])
-			copy(dAtA[i:], m.Members[iNdEx])
-			i = protohelpers.EncodeVarint(dAtA, i, uint64(len(m.Members[iNdEx])))
+	if len(m.Peers) > 0 {
+		for iNdEx := len(m.Peers) - 1; iNdEx >= 0; iNdEx-- {
+			i -= len(m.Peers[iNdEx])
+			copy(dAtA[i:], m.Peers[iNdEx])
+			i = protohelpers.EncodeVarint(dAtA, i, uint64(len(m.Peers[iNdEx])))
 			i--
 			dAtA[i] = 0x32
 		}
@@ -180,11 +180,11 @@ func (m *StoredRound) MarshalToSizedBufferVT(dAtA []byte) (int, error) {
 		i--
 		dAtA[i] = 0x20
 	}
-	if len(m.Members) > 0 {
-		for iNdEx := len(m.Members) - 1; iNdEx >= 0; iNdEx-- {
-			i -= len(m.Members[iNdEx])
-			copy(dAtA[i:], m.Members[iNdEx])
-			i = protohelpers.EncodeVarint(dAtA, i, uint64(len(m.Members[iNdEx])))
+	if len(m.Peers) > 0 {
+		for iNdEx := len(m.Peers) - 1; iNdEx >= 0; iNdEx-- {
+			i -= len(m.Peers[iNdEx])
+			copy(dAtA[i:], m.Peers[iNdEx])
+			i = protohelpers.EncodeVarint(dAtA, i, uint64(len(m.Peers[iNdEx])))
 			i--
 			dAtA[i] = 0x1a
 		}
@@ -230,8 +230,8 @@ func (m *StoredRing) SizeVT() (n int) {
 	if m.Threshold != 0 {
 		n += 1 + protohelpers.SizeOfVarint(uint64(m.Threshold))
 	}
-	if len(m.Members) > 0 {
-		for _, s := range m.Members {
+	if len(m.Peers) > 0 {
+		for _, s := range m.Peers {
 			l = len(s)
 			n += 1 + l + protohelpers.SizeOfVarint(uint64(l))
 		}
@@ -274,8 +274,8 @@ func (m *StoredRound) SizeVT() (n int) {
 	if m.Epoch != 0 {
 		n += 1 + protohelpers.SizeOfVarint(uint64(m.Epoch))
 	}
-	if len(m.Members) > 0 {
-		for _, s := range m.Members {
+	if len(m.Peers) > 0 {
+		for _, s := range m.Peers {
 			l = len(s)
 			n += 1 + l + protohelpers.SizeOfVarint(uint64(l))
 		}
@@ -454,7 +454,7 @@ func (m *StoredRing) UnmarshalVT(dAtA []byte) error {
 			}
 		case 6:
 			if wireType != 2 {
-				return fmt.Errorf("proto: wrong wireType = %d for field Members", wireType)
+				return fmt.Errorf("proto: wrong wireType = %d for field Peers", wireType)
 			}
 			var stringLen uint64
 			for shift := uint(0); ; shift += 7 {
@@ -482,7 +482,7 @@ func (m *StoredRing) UnmarshalVT(dAtA []byte) error {
 			if postIndex > l {
 				return io.ErrUnexpectedEOF
 			}
-			m.Members = append(m.Members, string(dAtA[iNdEx:postIndex]))
+			m.Peers = append(m.Peers, string(dAtA[iNdEx:postIndex]))
 			iNdEx = postIndex
 		default:
 			iNdEx = preIndex
@@ -726,7 +726,7 @@ func (m *StoredRound) UnmarshalVT(dAtA []byte) error {
 			}
 		case 3:
 			if wireType != 2 {
-				return fmt.Errorf("proto: wrong wireType = %d for field Members", wireType)
+				return fmt.Errorf("proto: wrong wireType = %d for field Peers", wireType)
 			}
 			var stringLen uint64
 			for shift := uint(0); ; shift += 7 {
@@ -754,7 +754,7 @@ func (m *StoredRound) UnmarshalVT(dAtA []byte) error {
 			if postIndex > l {
 				return io.ErrUnexpectedEOF
 			}
-			m.Members = append(m.Members, string(dAtA[iNdEx:postIndex]))
+			m.Peers = append(m.Peers, string(dAtA[iNdEx:postIndex]))
 			iNdEx = postIndex
 		case 4:
 			if wireType != 0 {

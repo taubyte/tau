@@ -172,7 +172,7 @@ func TestEachRepositoryIsReadByOneForgeNode(t *testing.T) {
 		repo := fmt.Sprintf("github.com/acme/r%02d", i)
 		links.Link(testProject, repo)
 		links.Keep(testProject, repo, &authv1.LinkCredentials{DeployKey: testKey})
-		if rendezvous.Holds(repo, fleet.Members(), 1, "self") {
+		if rendezvous.Holds(repo, fleet.Peers(), 1, "self") {
 			mine = append(mine, repo)
 		} else {
 			theirs = append(theirs, repo)

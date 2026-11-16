@@ -211,7 +211,7 @@ func (c *cluster) awaitRing() *keyringv1.StoredRing {
 		live := c.live()
 		for _, s := range live {
 			all, err := rings(s.storage)
-			if err != nil || len(all) == 0 || len(all[0].GetMembers()) != len(live) {
+			if err != nil || len(all) == 0 || len(all[0].GetPeers()) != len(live) {
 				return false
 			}
 			if newest != nil && all[0].GetId() != newest.GetId() {
@@ -268,7 +268,7 @@ func storeKey(t *testing.T, s *server, r *keyringv1.KeyRef, ring *keyringv1.Stor
 	return res.Msg
 }
 
-// openKey combines a threshold of partials from ring's members into the key.
+// openKey combines a threshold of partials from ring's peers into the key.
 func openKey(ctx context.Context, c *cluster, k *keyringv1.StoredKey, ring *keyringv1.StoredRing) ([]byte, error) {
 	var partials []*tdh.Partial
 	for _, s := range c.live() {

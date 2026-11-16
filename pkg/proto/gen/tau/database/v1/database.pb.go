@@ -497,7 +497,7 @@ func (x *KVKeys) GetMore() bool {
 // Placement moves a database by having one node stop holding it and another
 // start; "another node is alive and should hold this" is NOT the same statement
 // as "another node HAS this", and the difference is the whole failure. The
-// holders go dark, membership moves the database elsewhere, the old holders
+// holders go dark, the peers left move the database elsewhere, the old holders
 // come back, read the new placement and drop the only copies there
 // ever were -- because the new holders were alive the whole time and never
 // received a row, their source having been down.

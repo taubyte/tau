@@ -115,18 +115,18 @@ func newCloudFrom(t *testing.T, n int, key string, opts ...keyring.Option) *clou
 	return c
 }
 
-// awaitRing waits until the client is offered a ring over n live members.
+// awaitRing waits until the client is offered a ring over n live peers.
 func (c *cloud) awaitRing(n int) *keyringv1.Ring {
 	c.t.Helper()
 	var ring *keyringv1.Ring
 	require.Eventually(c.t, func() bool {
 		rings, err := newKeyringClient(c.nodes).offered(c.t.Context())
-		if err != nil || len(rings) == 0 || rings[0].GetLive() != uint32(n) || len(rings[0].GetMembers()) != n {
+		if err != nil || len(rings) == 0 || rings[0].GetLive() != uint32(n) || len(rings[0].GetPeers()) != n {
 			return false
 		}
 		ring = rings[0]
 		return true
-	}, 90*time.Second, 50*time.Millisecond, "the keyring never offered a ring over %d members", n)
+	}, 90*time.Second, 50*time.Millisecond, "the keyring never offered a ring over %d peers", n)
 	return ring
 }
 

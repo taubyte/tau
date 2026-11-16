@@ -147,7 +147,7 @@ func (srv *server) fromLeader(ctx context.Context, ref *keyringv1.KeyRef, v uint
 }
 
 // partial applies this node's share to a stored key the request names. It never
-// takes the bytes to decrypt from the caller: a member must not be an oracle for
+// takes the bytes to decrypt from the caller: a peer must not be an oracle for
 // whatever a caller made up. A key this node has not applied yet is read from the
 // leader, so a member that lags still answers for a key just stored.
 func (srv *server) partial(ctx context.Context, ref *keyringv1.KeyRef, v uint64) (*tdh.Partial, error) {
@@ -177,7 +177,7 @@ func (srv *server) offered(ctx context.Context) ([]*keyringv1.Ring, error) {
 			continue
 		}
 		live := 0
-		for _, m := range r.GetMembers() {
+		for _, m := range r.GetPeers() {
 			if slices.Contains(roster, m) {
 				live++
 			}
@@ -187,7 +187,7 @@ func (srv *server) offered(ctx context.Context) ([]*keyringv1.Ring, error) {
 			Epoch:     r.GetEpoch(),
 			Public:    r.GetPublic(),
 			Threshold: r.GetThreshold(),
-			Members:   slices.Clone(r.GetMembers()),
+			Peers:     slices.Clone(r.GetPeers()),
 			Age:       srv.clock.Now().Sub(stored).Nanoseconds(),
 			Live:      uint32(live),
 		})

@@ -15,7 +15,7 @@ import (
 
 type vault map[string]string
 
-var errDown = errors.New("no member answered")
+var errDown = errors.New("no peer answered")
 
 func (v vault) SecretFor(_ context.Context, grant invoke.Grant) ([]byte, error) {
 	switch value, ok := v[grant.Handle]; {

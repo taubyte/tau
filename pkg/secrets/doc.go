@@ -5,7 +5,7 @@
 // chooses -- sealed with symmetric keys it makes itself and names as its own
 // architecture needs, stored in a ring of the keyring of its choice
 // (services/keyring). The keyring holds those keys encrypted to its rings and never
-// a secret; to use a key again, Secrets asks a threshold of its ring's members for
+// a secret; to use a key again, Secrets asks a threshold of its ring's peers for
 // partial decryptions and combines them here. A key in use stays hot in memory for
 // a while.
 //

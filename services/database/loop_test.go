@@ -14,7 +14,7 @@ import (
 )
 
 // sweeping builds a service that holds one database and can see a fleet.
-func sweeping(t *testing.T, holds *says, at []rendezvous.Member, floor int) *server {
+func sweeping(t *testing.T, holds *says, at []rendezvous.Peer, floor int) *server {
 	t.Helper()
 
 	mn := mocknet.New()
@@ -30,7 +30,7 @@ func sweeping(t *testing.T, holds *says, at []rendezvous.Member, floor int) *ser
 		withEngines(registry),
 		withRegister(&published{revision: 1, object: compiled()}),
 		withHoldings(holds),
-		withMembers(func() []rendezvous.Member { return at }),
+		withPeers(func() []rendezvous.Peer { return at }),
 		withIdle(time.Hour))
 	require.NoError(t, err)
 	s.region = floorOf(floor)
@@ -44,7 +44,7 @@ func sessionsSpec() database.Spec {
 
 func TestASweepKeepsWhatItShould(t *testing.T) {
 	holds := &says{held: true, onDisk: []database.Spec{sessionsSpec()}}
-	fleet := members("me")
+	fleet := peers("me")
 
 	s := sweeping(t, holds, fleet, 1)
 	s.peer = "me"
@@ -60,7 +60,7 @@ func TestASweepKeepsWhatItShould(t *testing.T) {
 func TestASweepHoldsOnWhenItsReplacementCannotBeReached(t *testing.T) {
 	holds := &says{held: true, onDisk: []database.Spec{sessionsSpec()}}
 	// `other` is desired and is not this node — and is not dialable either.
-	fleet := members("other")
+	fleet := peers("other")
 
 	s := sweeping(t, holds, fleet, 1)
 	s.peer = "me"
@@ -76,7 +76,7 @@ func TestASweepHoldsOnWhenItsReplacementCannotBeReached(t *testing.T) {
 
 func TestASweepWalksOnlyWhatThisNodeHolds(t *testing.T) {
 	holds := &says{held: true}
-	s := sweeping(t, holds, members("other"), 1)
+	s := sweeping(t, holds, peers("other"), 1)
 	s.peer = "me"
 
 	s.reconsider(t.Context())
@@ -118,7 +118,7 @@ func TestASweepWithoutAFleetDoesNothing(t *testing.T) {
 func TestASweepCountsACoHolderItCannotConfirm(t *testing.T) {
 	holds := &says{held: true, onDisk: []database.Spec{sessionsSpec()}}
 	// Two desired at a floor of two, and the other one is not dialable.
-	fleet := members("me", "other")
+	fleet := peers("me", "other")
 
 	s := sweeping(t, holds, fleet, 2)
 	s.peer = "me"
@@ -131,7 +131,7 @@ func TestASweepCountsACoHolderItCannotConfirm(t *testing.T) {
 
 func TestASweepDoesNotReportASmallFleetAsShort(t *testing.T) {
 	holds := &says{held: true, onDisk: []database.Spec{sessionsSpec()}}
-	fleet := members("me")
+	fleet := peers("me")
 
 	s := sweeping(t, holds, fleet, 2)
 	s.peer = "me"
@@ -145,7 +145,7 @@ func TestASweepLeavesWhatItCannotResolve(t *testing.T) {
 		Type: database.KV, Project: projectID, Environment: "prod", Name: "QmNobodyDeclaresThis",
 	}}}
 
-	s := sweeping(t, holds, members("me"), 1)
+	s := sweeping(t, holds, peers("me"), 1)
 	s.peer = "me"
 
 	s.reconsider(t.Context())

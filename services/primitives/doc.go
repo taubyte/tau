@@ -21,5 +21,5 @@
 // once.
 //
 // No authorization: any peer that can reach this service can use any project's
-// primitives. Swarm membership, enforced by the cloud's CA, is the boundary.
+// primitives. Being a peer of the swarm, enforced by the cloud's CA, is the boundary.
 package primitives

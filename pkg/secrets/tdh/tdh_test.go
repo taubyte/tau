@@ -27,34 +27,34 @@ func seedFor(t *testing.T, name string) []byte {
 var rounds atomic.Uint64
 
 // runDKG drives a full DKG round between n in-memory participants and returns
-// each one's key set, in member order.
+// each one's key set, in peer order.
 func runDKG(t *testing.T, n int, threshold uint) []*KeySet {
 	t.Helper()
 
-	members := make([]string, n)
-	for i := range members {
-		members[i] = fmt.Sprintf("node-%d", i)
+	peers := make([]string, n)
+	for i := range peers {
+		peers[i] = fmt.Sprintf("node-%d", i)
 	}
 
 	round := rounds.Add(1)
 
 	dealers := make([]*Dealer, n)
-	for i, m := range members {
-		d, err := NewDealer(m, members, threshold, fmt.Appendf(nil, "seed/%d/%s", round, m))
+	for i, m := range peers {
+		d, err := NewDealer(m, peers, threshold, fmt.Appendf(nil, "seed/%d/%s", round, m))
 		require.NoError(t, err)
 		dealers[i] = d
 	}
 
 	// Every dealer broadcasts its commitment and sends one private share to
-	// every other member.
+	// every other peer.
 	for i, from := range dealers {
 		for j, to := range dealers {
 			if i == j {
 				continue // a dealer's own contribution never goes over the wire
 			}
-			share, err := from.ShareFor(members[j])
+			share, err := from.ShareFor(peers[j])
 			require.NoError(t, err)
-			require.NoError(t, to.Receive(members[i], from.Commitment(), share))
+			require.NoError(t, to.Receive(peers[i], from.Commitment(), share))
 		}
 	}
 
@@ -215,14 +215,14 @@ func TestTamperedWrappingFails(t *testing.T) {
 }
 
 func TestReceiveRejectsBadContributions(t *testing.T) {
-	members := []string{"a", "b", "c"}
+	peers := []string{"a", "b", "c"}
 	const threshold = 2
 
 	newRound := func(t *testing.T) (*Dealer, *Dealer) {
 		t.Helper()
-		a, err := NewDealer("a", members, threshold, seedFor(t, "a"))
+		a, err := NewDealer("a", peers, threshold, seedFor(t, "a"))
 		require.NoError(t, err)
-		b, err := NewDealer("b", members, threshold, seedFor(t, "b"))
+		b, err := NewDealer("b", peers, threshold, seedFor(t, "b"))
 		require.NoError(t, err)
 		return a, b
 	}
@@ -236,12 +236,12 @@ func TestReceiveRejectsBadContributions(t *testing.T) {
 		require.ErrorContains(t, a.Receive("b", b.Commitment(), share), "does not match its commitment")
 	})
 
-	t.Run("share addressed to another member", func(t *testing.T) {
+	t.Run("share addressed to another peer", func(t *testing.T) {
 		a, b := newRound(t)
 		share, err := b.ShareFor("c")
 		require.NoError(t, err)
 
-		require.ErrorContains(t, a.Receive("b", b.Commitment(), share), "addressed to another member")
+		require.ErrorContains(t, a.Receive("b", b.Commitment(), share), "addressed to another peer")
 	})
 
 	t.Run("unknown dealer", func(t *testing.T) {
@@ -249,7 +249,7 @@ func TestReceiveRejectsBadContributions(t *testing.T) {
 		share, err := b.ShareFor("a")
 		require.NoError(t, err)
 
-		require.ErrorContains(t, a.Receive("intruder", b.Commitment(), share), "not a member")
+		require.ErrorContains(t, a.Receive("intruder", b.Commitment(), share), "not a peer")
 	})
 
 	t.Run("duplicate dealer", func(t *testing.T) {
@@ -277,22 +277,22 @@ func TestReceiveRejectsBadContributions(t *testing.T) {
 }
 
 func TestDealingIsDeterministic(t *testing.T) {
-	members := []string{"a", "b", "c"}
+	peers := []string{"a", "b", "c"}
 
 	// A node that restarts mid-round must re-deal exactly what it dealt before,
-	// or members that kept the first contribution and members that took the
+	// or peers that kept the first contribution and peers that took the
 	// second would finalize different group keys.
-	first, err := NewDealer("a", members, 2, seedFor(t, "a"))
+	first, err := NewDealer("a", peers, 2, seedFor(t, "a"))
 	require.NoError(t, err)
-	again, err := NewDealer("a", members, 2, seedFor(t, "a"))
+	again, err := NewDealer("a", peers, 2, seedFor(t, "a"))
 	require.NoError(t, err)
 
-	for _, member := range members {
-		want, err := first.ShareFor(member)
+	for _, peer := range peers {
+		want, err := first.ShareFor(peer)
 		require.NoError(t, err)
-		got, err := again.ShareFor(member)
+		got, err := again.ShareFor(peer)
 		require.NoError(t, err)
-		assert.True(t, want.Value.IsEqual(got.Value), "share for %s changed between dealers", member)
+		assert.True(t, want.Value.IsEqual(got.Value), "share for %s changed between dealers", peer)
 	}
 
 	require.Len(t, again.Commitment(), 2)
@@ -301,7 +301,7 @@ func TestDealingIsDeterministic(t *testing.T) {
 	}
 
 	// A different seed must still give a different polynomial.
-	other, err := NewDealer("a", members, 2, seedFor(t, "a-other"))
+	other, err := NewDealer("a", peers, 2, seedFor(t, "a-other"))
 	require.NoError(t, err)
 	assert.False(t, first.Commitment()[0].IsEqual(other.Commitment()[0]))
 }
@@ -309,15 +309,15 @@ func TestDealingIsDeterministic(t *testing.T) {
 func TestNewDealerRejectsBadRosters(t *testing.T) {
 	type testCase struct {
 		self      string
-		members   []string
+		peers     []string
 		threshold uint
 		wantErr   string
 	}
 	for name, tc := range map[string]testCase{
 		"zero threshold":       {"a", []string{"a", "b"}, 0, "at least 1"},
-		"threshold above n":    {"a", []string{"a", "b"}, 3, "exceeds 2 members"},
-		"self not a member":    {"z", []string{"a", "b"}, 1, `"z" is not a member`},
-		"duplicate member":     {"a", []string{"a", "a", "b"}, 1, "duplicate member"},
+		"threshold above n":    {"a", []string{"a", "b"}, 3, "exceeds 2 peers"},
+		"self not a peer":      {"z", []string{"a", "b"}, 1, `"z" is not a peer`},
+		"duplicate peer":       {"a", []string{"a", "a", "b"}, 1, "duplicate peer"},
 		"empty participant id": {"", []string{""}, 1, "empty participant name"},
 		"empty seed":           {"a", []string{"a"}, 1, "empty dealer seed"},
 	} {
@@ -327,7 +327,7 @@ func TestNewDealerRejectsBadRosters(t *testing.T) {
 				seed = nil
 			}
 
-			_, err := NewDealer(tc.self, tc.members, tc.threshold, seed)
+			_, err := NewDealer(tc.self, tc.peers, tc.threshold, seed)
 			require.ErrorContains(t, err, tc.wantErr)
 		})
 	}
@@ -392,19 +392,19 @@ func TestPartialDecryptRejectsDegenerateEphemeral(t *testing.T) {
 }
 
 func TestVerifyShareCatchesAForgedContribution(t *testing.T) {
-	members := []string{"a", "b", "c"}
+	peers := []string{"a", "b", "c"}
 	const threshold = 2
 
 	seeds := map[string][]byte{"a": seedFor(t, "a"), "b": seedFor(t, "b"), "c": seedFor(t, "c")}
 	dealers := map[string]*Dealer{}
-	for _, m := range members {
-		d, err := NewDealer(m, members, threshold, seeds[m])
+	for _, m := range peers {
+		d, err := NewDealer(m, peers, threshold, seeds[m])
 		require.NoError(t, err)
 		dealers[m] = d
 	}
 
 	// The honest round, from a's point of view.
-	honest, err := NewDealer("a", members, threshold, seeds["a"])
+	honest, err := NewDealer("a", peers, threshold, seeds["a"])
 	require.NoError(t, err)
 	for _, m := range []string{"b", "c"} {
 		share, err := dealers[m].ShareFor("a")
@@ -426,7 +426,7 @@ func TestVerifyShareCatchesAForgedContribution(t *testing.T) {
 	require.NoError(t, err)
 	forged := secretsharing.Share{ID: idA, Value: polynomial.New(coefficients).Evaluate(idA)}
 
-	victim, err := NewDealer("a", members, threshold, seeds["a"])
+	victim, err := NewDealer("a", peers, threshold, seeds["a"])
 	require.NoError(t, err)
 
 	// The Feldman check does NOT catch it: the pair is self-consistent.

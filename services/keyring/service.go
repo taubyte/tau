@@ -30,7 +30,7 @@ const (
 	// rosterPoll is how often the roster is read for a change worth a pass.
 	rosterPoll = time.Second
 
-	// callTimeout bounds one call to another member.
+	// callTimeout bounds one call to another peer.
 	callTimeout = 10 * time.Second
 )
 
@@ -377,7 +377,7 @@ func (srv *server) reconcileLoop() {
 }
 
 // watchRoster wakes the upkeep when the roster changes, or when this node comes to
-// lead, rather than leaving a new member, or a cloud's first ring after boot or a
+// lead, rather than leaving a new peer, or a cloud's first ring after boot or a
 // failover, to wait out the reconcile interval.
 func (srv *server) watchRoster() {
 	last, led := srv.roster(), srv.storage.Leading()
@@ -396,16 +396,16 @@ func (srv *server) watchRoster() {
 }
 
 // roster is the keyring's nodes as libp2p discovery finds them serving it, this node
-// included, sorted, at most maxMembers.
+// included, sorted, at most maxPeers.
 func (srv *server) roster() []string {
-	members := []string{srv.self()}
+	peers := []string{srv.self()}
 	for _, p := range service.Serving(srv.instance, Protocol) {
-		if s := p.String(); !slices.Contains(members, s) && len(members) < maxMembers {
-			members = append(members, s)
+		if s := p.String(); !slices.Contains(peers, s) && len(peers) < maxPeers {
+			peers = append(peers, s)
 		}
 	}
-	slices.Sort(members)
-	return members
+	slices.Sort(peers)
+	return peers
 }
 
 func (srv *server) self() string { return srv.host.ID().String() }
@@ -426,7 +426,7 @@ func (srv *server) dealerAt(to peer.ID) (keyringv1connect.DealerServiceClient, e
 	return keyringv1connect.NewDealerServiceClient(c.HTTP(), c.URL(), codec.Option()), nil
 }
 
-// peers holds one p2p/rpc client per member, opened on first use.
+// peers holds one p2p/rpc client per peer, opened on first use.
 type peers struct {
 	host host.Host
 	mu   sync.Mutex

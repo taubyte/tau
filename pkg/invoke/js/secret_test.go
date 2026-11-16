@@ -19,7 +19,7 @@ type reader map[string]string
 func (v reader) SecretFor(_ context.Context, grant invoke.Grant) ([]byte, error) {
 	switch value, ok := v[grant.Handle]; {
 	case grant.Handle == "down":
-		return nil, errors.New("no member answered")
+		return nil, errors.New("no peer answered")
 	case !ok:
 		return nil, fmt.Errorf("%w: %s", secret.ErrNotSet, grant.Handle)
 	default:
@@ -65,7 +65,7 @@ func TestAFunctionReadsItsSecretThroughTheVaultModule(t *testing.T) {
 	for _, tc := range []testCase{
 		{"stripe", 200, "true:sk_live_1"},
 		{"unset", 403, "ComponentError:not-set:"},
-		{"down", 403, "ComponentError:unavailable:no member answered"},
+		{"down", 403, "ComponentError:unavailable:no peer answered"},
 		{"aws", 403, "ComponentError:denied:this cloud does not serve that store"},
 		{"nothing", 403, "ComponentError:no-such-secret:nothing"},
 	} {

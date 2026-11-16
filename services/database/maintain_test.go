@@ -119,7 +119,7 @@ func TestTheBarIsTheFleetWhenItIsSmallerThanTheFloor(t *testing.T) {
 }
 
 func TestMovedNamesEverybodyButMe(t *testing.T) {
-	fleet := members("eu1", "eu2", "eu3")
+	fleet := peers("eu1", "eu2", "eu3")
 	at := at("shop", "QmSessions")
 
 	held := holders(at, fleet, 2)
@@ -208,7 +208,7 @@ func TestAnUntouchedCopySealsClean(t *testing.T) {
 
 func TestAWriteToAnUndeclaredDatabaseRecordsNothing(t *testing.T) {
 	holds := &says{held: true, onDisk: []database.Spec{sessionsSpec()}}
-	s := sweeping(t, holds, members("me"), 1)
+	s := sweeping(t, holds, peers("me"), 1)
 
 	at := address{project: projectID, environment: "prod", id: "QmNobodyDeclaresThis"}
 	require.Error(t, s.mutate(t.Context(), at, func(database.KVConn) error {

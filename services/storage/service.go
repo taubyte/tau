@@ -82,21 +82,21 @@ func New(h service.Host) (Service, error) {
 // server is this node's part of the store: the index shards placement gives it, the
 // blocks it holds, and the RPC that writes and reads both.
 type server struct {
-	h       service.Host
-	section Config
-	host    host.Host
-	self    string
-	cfg     Config
-	bytes   Bytes
-	local   *Local
-	shards  *shardSet
-	catalog Catalog
-	members func() []rendezvous.Member
-	clock   *Clock
-	now     func() time.Time
-	meter   Meter
-	sweep   time.Duration
-	logf    func(format string, args ...any)
+	h              service.Host
+	section        Config
+	host           host.Host
+	self           string
+	cfg            Config
+	bytes          Bytes
+	local          *Local
+	shards         *shardSet
+	catalog        Catalog
+	placementPeers func() []rendezvous.Peer
+	clock          *Clock
+	now            func() time.Time
+	meter          Meter
+	sweep          time.Duration
+	logf           func(format string, args ...any)
 
 	// region is the region's settings, R and K among them; see promise.
 	region regionSettings
@@ -154,15 +154,15 @@ type storagePeer struct {
 type option func(*options) error
 
 type options struct {
-	bytes   Bytes
-	local   Datastore
-	shards  ShardOpener
-	catalog Catalog
-	members func() []rendezvous.Member
-	now     func() time.Time
-	meter   Meter
-	sweep   time.Duration
-	logf    func(format string, args ...any)
+	bytes          Bytes
+	local          Datastore
+	shards         ShardOpener
+	catalog        Catalog
+	placementPeers func() []rendezvous.Peer
+	now            func() time.Time
+	meter          Meter
+	sweep          time.Duration
+	logf           func(format string, args ...any)
 
 	// region is the region's settings, R and K among them; see promise.
 	region regionSettings
@@ -214,11 +214,11 @@ func withCatalog(c Catalog) option {
 	}
 }
 
-// WithMembers is the storage nodes placement runs over, a function since membership
-// changes under the service. Without it this node is the whole store.
-func withMembers(members func() []rendezvous.Member) option {
+// withPlacementPeers is the storage nodes placement runs over, a function since they
+// change under the service. Without it this node is the whole store.
+func withPlacementPeers(peers func() []rendezvous.Peer) option {
 	return func(o *options) error {
-		o.members = members
+		o.placementPeers = peers
 		return nil
 	}
 }
@@ -319,7 +319,7 @@ func (s *server) assemble(h host.Host, cfg Config, opts ...option) error {
 	s.sweeper = sweeper
 	s.owed.Store(true)
 	s.host, s.self, s.cfg = h, h.ID().String(), cfg
-	s.bytes, s.local, s.shards, s.catalog, s.members = o.bytes, local, shards, o.catalog, o.members
+	s.bytes, s.local, s.shards, s.catalog, s.placementPeers = o.bytes, local, shards, o.catalog, o.placementPeers
 	s.clock, s.now, s.meter, s.sweep, s.logf = NewClock(o.now, cfg.MaxSkew), o.now, o.meter, o.sweep, o.logf
 	s.serverOptions = o.serverOptions
 	s.peers = map[libp2ppeer.ID]*storagePeer{}
@@ -439,8 +439,8 @@ func (s *server) reconcile(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	members := s.placement()
-	keep, err := desiredShards(append(buckets, seen...), members, replicas, s.self)
+	peers := s.placement()
+	keep, err := desiredShards(append(buckets, seen...), peers, replicas, s.self)
 	if err != nil {
 		return err
 	}
@@ -449,12 +449,12 @@ func (s *server) reconcile(ctx context.Context) error {
 		return err
 	}
 	for _, shard := range adopted {
-		if slices.Contains(indexHolders(shard, members, replicas), s.self) {
+		if slices.Contains(indexHolders(shard, peers, replicas), s.self) {
 			keep[shard] = struct{}{}
 		}
 	}
 	for _, shard := range s.shards.held() {
-		if _, desired := keep[shard]; !desired && !s.handedOff(ctx, shard, members, replicas, barrier) {
+		if _, desired := keep[shard]; !desired && !s.handedOff(ctx, shard, peers, replicas, barrier) {
 			keep[shard] = struct{}{}
 		}
 	}
@@ -468,12 +468,12 @@ func (s *server) reconcile(ctx context.Context) error {
 }
 
 // placement is the storage nodes: whoever discovery finds serving storage and this
-// node (host.go), or this node alone when composed with no members, as a test is.
-func (s *server) placement() []rendezvous.Member {
-	if s.members == nil {
-		return []rendezvous.Member{{ID: s.self, Accepts: true}}
+// node (host.go), or this node alone when composed with no peers, as a test is.
+func (s *server) placement() []rendezvous.Peer {
+	if s.placementPeers == nil {
+		return []rendezvous.Peer{{ID: s.self, Accepts: true}}
 	}
-	return s.members()
+	return s.placementPeers()
 }
 
 // regionSettings is where R and K are read: cm, through a client that keeps them.

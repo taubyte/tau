@@ -103,10 +103,10 @@ func TestAPeerFromAnotherCAIsNotAdmitted(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
 	defer cancel()
 
-	member, err := Start(t.Context(), admit(t, bare(t)), dream.Shipped{}.Hand())
+	admittedPeer, err := Start(t.Context(), admit(t, bare(t)), dream.Shipped{}.Hand())
 	require.NoError(t, err)
-	defer member.Close()
-	require.NoError(t, member.Host().Connect(ctx, target))
+	defer admittedPeer.Close()
+	require.NoError(t, admittedPeer.Host().Connect(ctx, target))
 
 	other, err := sectls.NewCA("another", time.Hour)
 	require.NoError(t, err)
@@ -129,7 +129,7 @@ func TestAPeerFromAnotherCAIsNotAdmitted(t *testing.T) {
 	open.Host().Connect(ctx, target)
 	require.Eventually(t, func() bool {
 		return open.Host().Network().Connectedness(first.Host().ID()) != network.Connected
-	}, 5*time.Second, 50*time.Millisecond, "an open node is no member")
+	}, 5*time.Second, 50*time.Millisecond, "an open node is no peer of the swarm")
 	require.NotEqual(t, network.Connected, first.Host().Network().Connectedness(open.Host().ID()))
 	require.Error(t, first.Host().Connect(ctx, libp2ppeer.AddrInfo{ID: open.Host().ID(), Addrs: open.Host().Addrs()}))
 }

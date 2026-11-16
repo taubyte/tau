@@ -105,7 +105,7 @@ func (h *keyringHandler) Health(context.Context, *connect.Request[keyringv1.Empt
 	return connect.NewResponse(&keyringv1.HealthState{Healthy: h.srv.storage.Healthy()}), nil
 }
 
-// dealerHandler is ring generation between members.
+// dealerHandler is ring generation between peers.
 type dealerHandler struct{ srv *server }
 
 var _ keyringv1connect.DealerServiceHandler = (*dealerHandler)(nil)

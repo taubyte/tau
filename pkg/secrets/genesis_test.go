@@ -56,7 +56,7 @@ func TestTheKeyringTakesGenesisYamlOnceAndOffersTheGenesisRingLast(t *testing.T)
 	assert.True(t, g.GetGenesis())
 	assert.True(t, strings.HasPrefix(g.GetId(), "genesis-"))
 	assert.EqualValues(t, 1, g.GetThreshold())
-	assert.Empty(t, g.GetMembers(), "every keyring node holds the genesis ring, so it names none")
+	assert.Empty(t, g.GetPeers(), "every keyring node holds the genesis ring, so it names none")
 	assert.NotEqual(t, g.GetId(), best(rings).GetId(), "the genesis ring was chosen over a ring of the keyring")
 }
 
