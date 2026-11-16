@@ -200,8 +200,16 @@ func newDHT(ctx context.Context, h host.Host, store datastore.Batching, extraopt
 		dual.DHTOption(dht.NamespacedValidator("pk", record.PublicKeyValidator{})),
 		dual.DHTOption(dht.NamespacedValidator("ipns", ipns.Validator{KeyBook: h.Peerstore()})),
 		dual.DHTOption(dht.Concurrency(10)),
-		dual.DHTOption(dht.Mode(dht.ModeAuto)),
 		dual.DHTOption(dht.Datastore(dhtDatastore)),
+		dual.WanDHTOption(dht.Mode(dht.ModeAuto)),
+		// THE LAN HALF SERVES ITS LAN whatever the node's own reachability, as Kubo
+		// runs it: a node on a private network answers the WAN half as a client, and a
+		// LAN half that did too would leave a cloud on one network no routing at all.
+		dual.LanDHTOption(dht.Mode(dht.ModeServer)),
+		// And it keeps loopback addresses, which libp2p drops from both halves: nodes
+		// sharing a machine reach each other only there. A peer on another machine
+		// dials one and fails its handshake, the other addresses still in the record.
+		dual.LanDHTOption(dht.AddressFilter(nil)),
 	}
 
 	opts = append(opts, extraopts...)

@@ -29,7 +29,7 @@ import (
 	discovery "github.com/libp2p/go-libp2p/p2p/discovery/routing"
 )
 
-// DiscoveryBackoffMin/Max bound how long a failed peer-discovery lookup is
+// DiscoveryBackoffMin/Max bound how long gossip's failed peer-discovery lookup is
 // cached.
 const (
 	DiscoveryBackoffMin = 60 * time.Second
@@ -273,9 +273,14 @@ func new(ctx context.Context, repoPath interface{}, privateKey []byte, admission
 		return nil, fmt.Errorf("keeping the protocol book failed: %w", err)
 	}
 
+	// THE NODE'S DISCOVERY ASKS ROUTING EVERY TIME it is asked: p2p/discovery paces
+	// its own lookups. A cache in front of it kept the empty answer of a lookup made
+	// before anyone had advertised, for longer the more it was asked. Gossip, which
+	// asks on its own schedule, keeps the cache.
+	p.drouter = discovery.NewRoutingDiscovery(p.dht)
 	rng := rand.New(rand.NewSource(rand.Int63()))
-	p.drouter, err = discoveryBackoff.NewBackoffDiscovery(
-		discovery.NewRoutingDiscovery(p.dht),
+	gossipRouting, err := discoveryBackoff.NewBackoffDiscovery(
+		p.drouter,
 		discoveryBackoff.NewExponentialBackoff(DiscoveryBackoffMin, DiscoveryBackoffMax, discoveryBackoff.FullJitter, time.Second, 5.0, 0, rng),
 	)
 	if err != nil {
@@ -285,7 +290,7 @@ func new(ctx context.Context, repoPath interface{}, privateKey []byte, admission
 	p.messaging, err = pubsub.NewGossipSub(
 		p.ctx,
 		p.host,
-		pubsub.WithDiscovery(p.drouter),
+		pubsub.WithDiscovery(gossipRouting),
 		pubsub.WithFloodPublish(true),
 		pubsub.WithMessageSigning(true),
 		pubsub.WithStrictSignatureVerification(true),

@@ -619,6 +619,20 @@ func TestTheCapBoundsTheSet(t *testing.T) {
 	assert.Len(t, d.Known(), 1)
 }
 
+// An empty answer puts routing's next ask off twice as long as the last, so a
+// protocol nobody serves yet costs a few lookups rather than one a tick.
+func TestAnEmptyLookupPutsTheNextOneOff(t *testing.T) {
+	routing := &fakeRouting{}
+	d := newDiscovery(t, newHost(t), discovery.WithRouting(routing))
+	_, err := d.Any(within(t, 20*tick))
+	require.ErrorIs(t, err, discovery.ErrNoPeers)
+
+	// Pauses of 1, 2, 4 and 8 ticks put the lookups near ticks 0, 1, 3, 7 and 15.
+	asked := len(routing.calls())
+	assert.GreaterOrEqual(t, asked, 3, "routing was not asked again")
+	assert.LessOrEqual(t, asked, 7, "routing was asked every tick")
+}
+
 func TestAdvertiseAndLookupUseTheSameName(t *testing.T) {
 	adv := &fakeAdvertiser{ttl: time.Hour}
 	discovery.Advertise(t.Context(), adv, testProtocol)

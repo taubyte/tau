@@ -25,12 +25,18 @@ import (
 // again, and the only bound on how long it waits for a peer already reachable.
 //
 // A peer can be in the peerstore with no event left to fire (identified before this
-// Discovery was built, or written by another component). And p2p/peer wraps the DHT
-// in a backoff discovery whose floor (DiscoveryBackoffMin) is sixty seconds, so an
-// empty lookup stays empty for a minute. Routing therefore only fills in behind the
-// peerstore, and this ticker bounds a peerstore that was a moment behind. It must
-// stay well under the deadline of the waiting call.
+// Discovery was built, or written by another component), so this ticker bounds a
+// peerstore that was a moment behind. It must stay well under the deadline of the
+// waiting call. Routing is asked on the same tick, paced by what it last answered
+// (LastLookupRetry).
 const DefaultRetryInterval = time.Second
+
+// LastLookupRetry bounds how long routing goes unasked while a request waits. A
+// lookup that admits nobody puts the next one off twice as long as the last, from the
+// retry interval: a node looks a protocol up as it starts, before anyone serving it
+// has advertised, and asking every second after that would be a query a second for
+// as long as nobody does. One that admits a peer asks again at the next tick.
+const LastLookupRetry = 2 * time.Minute
 
 // DefaultMaxPeers caps the set, since every member is protected from the
 // connection manager's trim.
@@ -125,8 +131,13 @@ type Discovery struct {
 	found    chan peer.AddrInfo
 	lookedUp chan struct{}
 	answered chan peer.ID
-	// finding is read and written only by the loop goroutine.
-	finding bool
+	// finding, paused, nextLookup and lookupFrom are read and written only by the
+	// loop goroutine: whether a lookup runs, how long the last empty one put the next
+	// off, until when, and how many members there were when this one began.
+	finding    bool
+	paused     time.Duration
+	nextLookup time.Time
+	lookupFrom int
 
 	mu         sync.Mutex
 	peers      map[peer.ID]*entry
@@ -268,7 +279,7 @@ func (d *Discovery) run(sub event.Subscription) {
 			d.admitFound(ai)
 
 		case <-d.lookedUp:
-			d.finding = false
+			d.lookupEnded()
 
 		case pid := <-d.answered:
 			d.reconsider(pid, false)
@@ -514,13 +525,14 @@ func (d *Discovery) dropLocked(pid peer.ID) {
 	d.host.ConnManager().Unprotect(pid, d.tag)
 }
 
-// lookup asks routing for peers advertising the namespace, one at a time: the
-// backoff cache makes overlapping lookups pointless.
+// lookup asks routing for peers advertising the namespace, one at a time, and no
+// sooner than the last empty answer allows (LastLookupRetry).
 func (d *Discovery) lookup() {
-	if d.routing == nil || d.finding {
+	if d.routing == nil || d.finding || time.Now().Before(d.nextLookup) {
 		return
 	}
 	d.finding = true
+	d.lookupFrom = d.members()
 
 	go func() {
 		defer func() {
@@ -545,6 +557,24 @@ func (d *Discovery) lookup() {
 			}
 		}
 	}()
+}
+
+// lookupEnded paces the next lookup on what this one admitted.
+func (d *Discovery) lookupEnded() {
+	d.finding = false
+	if d.members() > d.lookupFrom {
+		d.paused = 0
+		return
+	}
+	d.paused = min(max(2*d.paused, d.retry), LastLookupRetry)
+	d.nextLookup = time.Now().Add(d.paused)
+}
+
+// members is how many peers the set holds.
+func (d *Discovery) members() int {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return len(d.peers)
 }
 
 // admitFound takes a routing result. Its addresses go into the peerstore at the TTL
