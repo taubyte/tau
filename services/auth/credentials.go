@@ -70,9 +70,10 @@ func (l links) Read(ctx context.Context, project, repository string) (*authv1.Li
 	return rec, nil
 }
 
-// Links is the links auth keeps, as the cloud's own services read them: plm finds a
-// push's project and a project's repositories, checks a push against its webhook's
-// secret and a caller's role on a project, and a builder clones with its deploy key.
+// Links is the links auth keeps, as the cloud's own services reach them: plm finds a
+// push's project, a project's repositories and a caller's role on a project, forge
+// verifies a push with a link's hook secret and proves the link, and a builder
+// clones with its deploy key.
 type Links struct {
 	reach *rpc.Reacher[linkClient]
 }
@@ -144,6 +145,15 @@ func (c *Links) Role(ctx context.Context, project, user string) (orgs.Role, erro
 		return err
 	})
 	return out, err
+}
+
+// Prove marks a link proven, forge's write once it has seen the repository's hook
+// sign a delivery and read the repository with its deploy key.
+func (c *Links) Prove(ctx context.Context, project, repository string) error {
+	return c.reach.Do(ctx, func(api linkClient) error {
+		_, err := api.Prove(ctx, connect.NewRequest(&authv1.ProveLinkRequest{Project: project, Repository: repository}))
+		return err
+	})
 }
 
 // Close releases the stream to the auth node dialled.

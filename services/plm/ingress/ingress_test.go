@@ -19,11 +19,10 @@ func TestAPathValueCannotBeOverriddenFromAnywhereElse(t *testing.T) {
 		mangle func(*http.Request)
 	}
 	for _, tc := range []testCase{
-		{"query", func(r *http.Request) { r.URL.RawQuery = "jid=forged&projectId=forged&hook=forged" }},
+		{"query", func(r *http.Request) { r.URL.RawQuery = "jid=forged&projectId=forged" }},
 		{"header", func(r *http.Request) {
 			r.Header.Set("jid", "forged")
 			r.Header.Set("projectId", "forged")
-			r.Header.Set("hook", "forged")
 		}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -43,7 +42,7 @@ func TestAPathValueCannotBeOverriddenFromAnywhereElse(t *testing.T) {
 func TestAWildcardIsOneSegment(t *testing.T) {
 	h := newHarness(t, Config{})
 
-	for _, path := range []string{"/hook/a/b", "/hook/", "/job/a/b", "/jobs/a/b"} {
+	for _, path := range []string{"/cancel/a/b", "/retry/", "/job/a/b/c", "/jobs/a/b"} {
 		t.Run(path, func(t *testing.T) {
 			r := httptest.NewRequest(http.MethodPost, path, strings.NewReader("{}"))
 			r.Header.Set("Content-Type", "application/json")
@@ -57,8 +56,6 @@ func TestTheMethodIsPartOfTheRoute(t *testing.T) {
 
 	type testCase struct{ method, path string }
 	for _, tc := range []testCase{
-		{http.MethodGet, "/hook/" + testHookID},
-		{http.MethodPut, "/hook/" + testHookID},
 		{http.MethodPost, "/job/" + testJobID},
 		{http.MethodPost, "/jobs/" + testProject},
 		{http.MethodGet, "/cancel/" + testJobID},
@@ -76,7 +73,7 @@ func TestNothingElseIsServed(t *testing.T) {
 
 	for _, path := range []string{
 		"/", "/ping", "/logs/bafycid", "/download/" + testJobID + "/resource-1",
-		"/config/" + testProject, "/hook", "/github/" + testHookID, "/jobs", "/job",
+		"/config/" + testProject, "/hook", "/hook/" + testProject, "/github/" + testProject, "/jobs", "/job",
 	} {
 		t.Run(path, func(t *testing.T) {
 			require.Equal(t, http.StatusNotFound, h.do(t, authed(http.MethodGet, path, testToken)).Code)

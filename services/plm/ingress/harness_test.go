@@ -2,7 +2,6 @@ package ingress
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -24,8 +23,6 @@ import (
 // port.
 
 const (
-	testHookID  = "hook-1"
-	testSecret  = "s3cret"
 	testRepoKey = "github.com/acme/pay"
 	testProject = "proj-1"
 	testJobID   = "9913daff5bd6d6b306ccef31848fe940e88a62ca8b8187435af49c5d6ee39277"
@@ -33,57 +30,6 @@ const (
 	testUser    = "user-1"
 	testSHA     = "1111111111111111111111111111111111111111"
 )
-
-type fakeHooks struct {
-	mu    sync.Mutex
-	calls int
-	get   func(id string) (Hook, error)
-}
-
-func (f *fakeHooks) Hook(_ context.Context, id string) (Hook, error) {
-	f.mu.Lock()
-	f.calls++
-	f.mu.Unlock()
-	if f.get != nil {
-		return f.get(id)
-	}
-	if id != testHookID {
-		return Hook{}, fmt.Errorf("%w: %s", ErrNoHook, id)
-	}
-	return Hook{Project: id, Repositories: []HookRepository{{Key: testRepoKey, Secret: []byte(testSecret)}}}, nil
-}
-
-func (f *fakeHooks) count() int {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	return f.calls
-}
-
-// fakeDeliveries stands in for the forge's answers: a delivery verifies when its
-// test signature is one repository's secret.
-type fakeDeliveries struct {
-	verify func(hook Hook, header http.Header, body []byte) (Push, error)
-}
-
-const testSignatureHeader = "X-Test-Signature"
-
-func (f *fakeDeliveries) Verify(hook Hook, header http.Header, body []byte) (Push, error) {
-	if f.verify != nil {
-		return f.verify(hook, header, body)
-	}
-	for _, repo := range hook.Repositories {
-		if len(repo.Secret) == 0 || header.Get(testSignatureHeader) != string(repo.Secret) {
-			continue
-		}
-		type pushBody struct{ Ref, After string }
-		var p pushBody
-		if err := json.Unmarshal(body, &p); err != nil {
-			return Push{}, err
-		}
-		return Push{Repository: repo.Key, Ref: p.Ref, Commit: p.After}, nil
-	}
-	return Push{}, fmt.Errorf("%w: wrong signature", ErrUnverified)
-}
 
 // fakeProjects makes testUser the owner of testProject, which testRepoKey
 // belongs to, unless a test says otherwise.
@@ -240,13 +186,11 @@ func (f *fakeJobs) enqueues() []enqueued {
 
 type harness struct {
 	*Service
-	hooks      *fakeHooks
-	deliveries *fakeDeliveries
-	projects   *fakeProjects
-	callers    *fakeCallers
-	jobs       *fakeJobs
-	clock      *clock
-	logs       *logs
+	projects *fakeProjects
+	callers  *fakeCallers
+	jobs     *fakeJobs
+	clock    *clock
+	logs     *logs
 }
 
 type clock struct {
@@ -287,17 +231,15 @@ func newHarness(t *testing.T, cfg Config, opts ...Option) *harness {
 	t.Helper()
 
 	h := &harness{
-		hooks:      &fakeHooks{},
-		deliveries: &fakeDeliveries{},
-		projects:   &fakeProjects{},
-		callers:    &fakeCallers{},
-		jobs:       &fakeJobs{},
-		clock:      &clock{at: time.Unix(1700000000, 0).UTC()},
-		logs:       &logs{},
+		projects: &fakeProjects{},
+		callers:  &fakeCallers{},
+		jobs:     &fakeJobs{},
+		clock:    &clock{at: time.Unix(1700000000, 0).UTC()},
+		logs:     &logs{},
 	}
 
 	opts = append([]Option{WithClock(h.clock.now), WithLogger(h.logs.write)}, opts...)
-	svc, err := New(cfg, append([]Option{WithHooks(h.hooks), WithDeliveries(h.deliveries), WithProjects(h.projects), WithJobs(h.jobs), WithCallers(h.callers)}, opts...)...)
+	svc, err := New(cfg, append([]Option{WithProjects(h.projects), WithJobs(h.jobs), WithCallers(h.callers)}, opts...)...)
 	require.NoError(t, err)
 	h.Service = svc
 	return h
@@ -309,45 +251,6 @@ func (h *harness) do(t *testing.T, r *http.Request) *httptest.ResponseRecorder {
 	w := httptest.NewRecorder()
 	h.Handler().ServeHTTP(w, r)
 	return w
-}
-
-// pushBody is what the fake reads a push out of.
-func pushBody(ref, after string) []byte {
-	body, err := json.Marshal(map[string]any{"ref": ref, "after": after})
-	if err != nil {
-		panic(err)
-	}
-	return body
-}
-
-type webhookOpts struct {
-	hookID      string
-	contentType string
-	signature   string
-	body        []byte
-	omitSig     bool
-}
-
-func webhookRequest(o webhookOpts) *http.Request {
-	if o.hookID == "" {
-		o.hookID = testHookID
-	}
-	if o.contentType == "" {
-		o.contentType = "application/json"
-	}
-	if o.body == nil {
-		o.body = pushBody("refs/heads/main", testSHA)
-	}
-	if o.signature == "" && !o.omitSig {
-		o.signature = testSecret
-	}
-
-	r := httptest.NewRequest(http.MethodPost, "/hook/"+o.hookID, strings.NewReader(string(o.body)))
-	r.Header.Set("Content-Type", o.contentType)
-	if o.signature != "" {
-		r.Header.Set(testSignatureHeader, o.signature)
-	}
-	return r
 }
 
 func authed(method, path, token string) *http.Request {

@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"sort"
 
+	"github.com/taubyte/tau/core/service"
 	"gopkg.in/yaml.v3"
 )
 
@@ -141,10 +142,10 @@ func (c *Config) Names() []string {
 func (p Profile) Doors() (auth, plm string) {
 	auth, plm = p.Auth, p.PLM
 	if auth == "" {
-		auth = "https://auth.tau." + p.Cloud
+		auth = "https://" + service.Auth + ".tau." + p.Cloud
 	}
 	if plm == "" {
-		plm = "https://plm.tau." + p.Cloud
+		plm = "https://" + service.PLM + ".tau." + p.Cloud
 	}
 	return auth, plm
 }

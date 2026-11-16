@@ -7,21 +7,17 @@ import (
 	"fmt"
 	"io"
 	"net/http"
-	"time"
 
 	"connectrpc.com/connect"
 	logging "github.com/ipfs/go-log/v2"
 
 	"github.com/taubyte/tau/core/service"
-	"github.com/taubyte/tau/pkg/forge/drivers"
-	"github.com/taubyte/tau/pkg/tenancy"
 	authService "github.com/taubyte/tau/services/auth"
 	"github.com/taubyte/tau/services/cm"
 	"github.com/taubyte/tau/services/manifests"
 	"github.com/taubyte/tau/services/plm/clients"
 	"github.com/taubyte/tau/services/plm/descriptor"
 	"github.com/taubyte/tau/services/plm/ingress"
-	"github.com/taubyte/tau/services/plm/ingress/forgeauth"
 	"github.com/taubyte/tau/services/plm/jobs"
 	"github.com/taubyte/tau/services/plm/linked"
 	"github.com/taubyte/tau/services/storage"
@@ -29,8 +25,8 @@ import (
 )
 
 // maxConnections bounds the streams plm keeps to auth and to the other build
-// nodes. It is small because every answer is cached in front of it (the hook
-// secrets) and everything else is once per job.
+// nodes. It is small because everything it carries is once per job or per
+// request.
 const maxConnections = 4
 
 // Service is the plm service as an instance runs it: the queue and the job
@@ -41,14 +37,13 @@ type Service interface {
 	service.Public
 }
 
-// config is the plm service's section, and the cloud-wide keys it reads.
+// config is the plm service's section, and the cloud-wide keys it reads. The
+// queue reads its own (jobs.Config) from the same section.
 type config struct {
 	ingress.Config `yaml:",inline"`
 
-	CloudFqdn string          `yaml:"cloudfqdn,omitempty"`
-	Tenancy   []string        `yaml:"tenancy,omitempty"`
-	Forges    []drivers.Forge `yaml:"forges,omitempty"`
-	CM        cm.Config       `yaml:"cm,omitempty"`
+	CloudFqdn string    `yaml:"cloudfqdn,omitempty"`
+	CM        cm.Config `yaml:"cm,omitempty"`
 }
 
 // server is the plm service: the queue and the job records (control), the routes
@@ -102,7 +97,7 @@ func (f *server) Start(ctx context.Context, h service.Host) error {
 		return err
 	}
 	f.Service = svc
-	return svc.Start(ctx)
+	return nil
 }
 
 func (f *server) wire(ctx context.Context, h service.Host, cfg config) ([]ingress.Option, error) {
@@ -123,19 +118,6 @@ func (f *server) wire(ctx context.Context, h service.Host, cfg config) ([]ingres
 	}
 	builds := routed{here: f.control.Local(), elsewhere: elsewhere, queue: f.control}
 	identities, err := clients.Identities(auth)
-	if err != nil {
-		return nil, err
-	}
-
-	served, err := tenancy.Parse(cfg.Tenancy)
-	if err != nil {
-		return nil, err
-	}
-	registry, err := drivers.Registry(cfg.Forges)
-	if err != nil {
-		return nil, err
-	}
-	forges, err := forgeauth.New(registry)
 	if err != nil {
 		return nil, err
 	}
@@ -165,31 +147,20 @@ func (f *server) wire(ctx context.Context, h service.Host, cfg config) ([]ingres
 		// WHO A CALLER IS IS AUTH'S TO SAY, from their tau token.
 		ingress.WithCallers(identities),
 		ingress.WithJobs(builds),
-		ingress.WithDeliveries(forges),
-		ingress.WithTenancy(served),
 		ingress.WithCloudFqdn(cfg.CloudFqdn),
 		ingress.WithAssets(assets),
 		ingress.WithPublished(published{table.Now}),
 		// PLM never holds a secret: it is the process strangers reach. A project's
-		// secrets go to the vault over p2p; a link's hook secret is read from auth.
+		// secrets go to the vault over p2p; a link's hook secret is forge's to read.
 		ingress.WithVault(projectSecrets),
-		ingress.WithHooks(hooks{linked.Credentials{Projects: links}}),
 		ingress.WithDomains(claims{domains}),
-	}
-	// A forge with no signed webhook reports pushes on its own feed (Gerrit's
-	// stream-events), subscribed to as a second source (ingress/streams.go).
-	if len(registry.EventHosts()) > 0 {
-		options = append(options, ingress.WithStreams(forges, links))
 	}
 	return options, nil
 }
 
-// Close stops the routes, then the control, then what Start opened for them.
+// Close stops the control, then what Start opened for them.
 func (f *server) Close() error {
 	var errs []error
-	if f.Service != nil {
-		errs = append(errs, f.Service.Close())
-	}
 	if f.control != nil {
 		errs = append(errs, f.control.Close())
 	}
@@ -257,41 +228,6 @@ func (p published) Compiled(ctx context.Context, project, environment string) ([
 		return nil, err
 	}
 	return t.Object(ctx, pointer.Object)
-}
-
-// hooks is a project's webhook as a delivery is checked against it: its
-// repositories, from manifests, each with its own secret, from auth.
-type hooks struct{ linked.Credentials }
-
-// Hook is ErrNoHook for a project none of whose repositories has a secret set: one
-// that can be pushed to was linked AND had a secret set for the repository pushed.
-func (l hooks) Hook(ctx context.Context, project string) (ingress.Hook, error) {
-	repositories, err := l.Projects.Repositories(ctx, project)
-	if connect.CodeOf(err) == connect.CodeNotFound {
-		return ingress.Hook{}, fmt.Errorf("%w: %w", ingress.ErrNoHook, err)
-	}
-	if err != nil {
-		return ingress.Hook{}, err
-	}
-	hook := ingress.Hook{Project: project}
-	for _, repository := range repositories {
-		rec, found, err := l.Of(ctx, project, repository)
-		if err != nil {
-			return ingress.Hook{}, err
-		}
-		if !found || len(rec.GetHookSecret()) == 0 {
-			continue
-		}
-		repo := ingress.HookRepository{Key: repository, Secret: rec.GetHookSecret()}
-		if len(rec.GetPreviousHookSecret()) > 0 {
-			repo.Previous, repo.Replaced = rec.GetPreviousHookSecret(), time.Unix(0, rec.GetReplacedAt())
-		}
-		hook.Repositories = append(hook.Repositories, repo)
-	}
-	if len(hook.Repositories) == 0 {
-		return ingress.Hook{}, fmt.Errorf("%w: project %s has no hook secret set", ingress.ErrNoHook, project)
-	}
-	return hook, nil
 }
 
 // claims is the claim route over cm's domain client.

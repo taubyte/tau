@@ -54,6 +54,7 @@ var tauShips = map[string]bool{
 	service.Keyring: false, service.CM: false, service.Manifests: false, service.Placement: false,
 	service.Vault: false, service.Auth: true, service.Primitives: false, service.Database: false, service.Storage: false,
 	service.Builder: false, service.Worker: false, service.Gateway: true, service.Proxy: false, service.DNS: false, service.PLM: true,
+	service.Forge: true,
 }
 
 // public reports whether any of services is one clients reach over HTTP.

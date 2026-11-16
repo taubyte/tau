@@ -30,19 +30,19 @@ import (
 
 func TestANodeRunsPLMAndTheBuilderTogetherWhenItsConfigSaysSo(t *testing.T) {
 	for _, shape := range [][]string{{service.PLM, service.Builder}, {service.PLM}, {service.Builder}} {
-		_, err := Config{Services: shape}.withDefaults(shipped())
+		_, err := Config{Services: shape}.withDefaults(handed(shipped().Descriptors()))
 		require.NoError(t, err, "%v", shape)
 	}
 }
 
 func TestTheDefaultShapeStarts(t *testing.T) {
-	require.NotContains(t, handed(shipped()).running(), service.PLM)
-	require.Contains(t, handed(shipped()).names(), service.Builder, "the builder is a service tau ships")
-	require.Contains(t, handed(shipped()).running(), service.Auth, "auth is a service tau ships, started from the catalog")
+	require.NotContains(t, handed(shipped().Descriptors()).running(), service.PLM)
+	require.Contains(t, handed(shipped().Descriptors()).names(), service.Builder, "the builder is a service tau ships")
+	require.Contains(t, handed(shipped().Descriptors()).running(), service.Auth, "auth is a service tau ships, started from the catalog")
 
-	cfg, err := Config{}.withDefaults(shipped())
+	cfg, err := Config{}.withDefaults(handed(shipped().Descriptors()))
 	require.NoError(t, err)
-	require.Equal(t, handed(shipped()).running(), cfg.Services, "and every service tau ships but plm")
+	require.Equal(t, handed(shipped().Descriptors()).running(), cfg.Services, "and every service tau ships but plm")
 	require.NotContains(t, cfg.Services, service.PLM, "which listens where its config says, and has no default")
 }
 

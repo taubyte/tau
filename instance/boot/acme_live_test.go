@@ -118,7 +118,7 @@ func TestARealCAIssuesThroughARealDelegation(t *testing.T) {
 				}
 			}
 			handed := dream.Shipped{}.Hand()
-			running, err := Start(t.Context(), file, handed.All)
+			running, err := Start(t.Context(), file, handed)
 			require.NoError(t, err)
 			t.Cleanup(func() { running.Close() })
 			f.nodes = append(f.nodes, running)

@@ -13,6 +13,7 @@ import (
 	"github.com/taubyte/tau/core/kvdb"
 	"github.com/taubyte/tau/p2p/rpc"
 	"github.com/taubyte/tau/pkg/queue"
+	"github.com/taubyte/tau/pkg/tenancy"
 	"github.com/taubyte/tau/services/plm/descriptor"
 	"github.com/taubyte/tau/services/plm/run"
 )
@@ -37,8 +38,9 @@ type server struct {
 	work  *queue.Queue
 	dead  *queue.Queue
 
-	authz Authorizer
-	now   func() time.Time
+	authz   Authorizer
+	tenancy tenancy.Tenancy
+	now     func() time.Time
 
 	serverOptions []rpc.ServerOption
 
@@ -222,6 +224,11 @@ func newServer(cfg Config, opts ...option) (*server, error) {
 		}
 	}
 
+	served, err := tenancy.Parse(effective.Tenancy)
+	if err != nil {
+		return nil, err
+	}
+
 	switch {
 	case o.host == nil:
 		return nil, errors.New("build: no host to answer on")
@@ -243,6 +250,7 @@ func newServer(cfg Config, opts ...option) (*server, error) {
 		builders:      o.builders,
 		confirm:       o.confirm,
 		authz:         o.authz,
+		tenancy:       served,
 		now:           o.now,
 		serverOptions: o.serverOptions,
 		running:       map[string]context.CancelFunc{},

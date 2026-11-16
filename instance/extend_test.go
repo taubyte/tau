@@ -5,6 +5,7 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"slices"
 	"strings"
 	"testing"
 
@@ -64,7 +65,7 @@ func (r *recording) service() service.Service {
 func TestWhatANodeIsHandedIsChecked(t *testing.T) {
 	added := as{name: addedName, Service: started{}}
 	for name, tc := range map[string]struct {
-		services []service.Service
+		services service.Made
 		runs     []string
 	}{
 		"no name":    {services: shipped(as{Service: started{}})},
@@ -83,6 +84,38 @@ func TestWhatANodeIsHandedIsChecked(t *testing.T) {
 			require.Error(t, err)
 		})
 	}
+}
+
+// asking is a catalog that keeps the names it was asked to make, and makes none of
+// those in refuse.
+type asking struct {
+	service.Made
+	refuse []string
+	asked  []string
+}
+
+func (a *asking) New(name string) service.Service {
+	a.asked = append(a.asked, name)
+	if slices.Contains(a.refuse, name) {
+		return nil
+	}
+	return a.Made.New(name)
+}
+
+// A NODE MAKES ONLY THE SERVICES ITS CONFIG NAMES, in the order shipped, whatever
+// it is shipped.
+func TestANodeMakesOnlyTheServicesItRuns(t *testing.T) {
+	mn := peertest.Net(t)
+	catalog := &asking{Made: shipped()}
+	n, err := New(mockPeer(t, mn), rooted(t, Config{Services: []string{service.Auth, service.Manifests}}), catalog)
+	require.NoError(t, err)
+	t.Cleanup(func() { n.Close() })
+	require.Equal(t, []string{service.Manifests, service.Auth}, catalog.asked)
+
+	_, err = New(mockPeer(t, mn), rooted(t, Config{Services: []string{service.Manifests}}), &asking{Made: shipped(), refuse: []string{service.Manifests}})
+	require.ErrorContains(t, err, "described but not made")
+	_, err = New(mockPeer(t, mn), rooted(t, Config{}), nil)
+	require.ErrorContains(t, err, "nothing shipped")
 }
 
 func TestAServiceTheComposerServesFirstIsWhatTheNodeServes(t *testing.T) {
@@ -358,7 +391,7 @@ type signIn struct {
 // keys never land on the node's own.
 func TestACloudWideSectionIsReadUnderItsName(t *testing.T) {
 	forges := []drivers.Forge{{Host: "git.example.com", Driver: drivers.Gitea}}
-	c, err := Config{Forges: forges, Sections: map[string]any{service.Auth: map[string]any{"forges": []string{"an app"}}}}.withDefaults(shipped())
+	c, err := Config{Forges: forges, Sections: map[string]any{service.Auth: map[string]any{"forges": []string{"an app"}}}}.withDefaults(handed(shipped().Descriptors()))
 	require.NoError(t, err)
 
 	var got signIn

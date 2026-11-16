@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	"connectrpc.com/connect"
 	libp2ppeer "github.com/libp2p/go-libp2p/core/peer"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -12,6 +13,7 @@ import (
 	"github.com/taubyte/tau/p2p/peer/peertest"
 	"github.com/taubyte/tau/pkg/genesis"
 	"github.com/taubyte/tau/pkg/linkcreds"
+	"github.com/taubyte/tau/services/auth/orgs"
 )
 
 const shopRepo = "github.com/acme/shop"
@@ -66,6 +68,38 @@ func TestALinksCredentialsAreKeptSealedAndReadByTheCloudsServices(t *testing.T) 
 	require.NoError(t, l.Drop(ctx, "QmShop", shopRepo))
 	_, err = far.Of(ctx, "QmShop", shopRepo)
 	require.ErrorIs(t, err, ErrNoCredentials)
+}
+
+// The cloud's own services read a project's links and a user's role on it from auth,
+// and forge marks a link proven there.
+func TestTheCloudsServicesReadLinksAndProveThem(t *testing.T) {
+	f := newFx(t)
+	ctx := t.Context()
+	_, err := f.s.orgs.CreateOrg(ctx, "u1", "acme")
+	require.NoError(t, err)
+	p, err := f.s.orgs.Import(ctx, "u1", "acme", "", "shop", shopRepo)
+	require.NoError(t, err)
+
+	links := LinksOn(f.n)
+	t.Cleanup(func() { links.Close() })
+	ls, err := links.Linked(ctx, p.ID, "")
+	require.NoError(t, err)
+	require.Len(t, ls, 1)
+	assert.True(t, ls[0].GetMain())
+	assert.Zero(t, ls[0].GetProvenUnix(), "a link is pending until forge proves it")
+
+	require.NoError(t, links.Prove(ctx, p.ID, "GitHub.com/Acme/Shop"))
+	ls, err = links.Linked(ctx, "", shopRepo)
+	require.NoError(t, err)
+	require.Len(t, ls, 1)
+	assert.NotZero(t, ls[0].GetProvenUnix())
+	assert.Equal(t, connect.CodeNotFound, connect.CodeOf(links.Prove(ctx, p.ID, "github.com/acme/other")))
+
+	role, err := links.Role(ctx, p.ID, "u1")
+	require.NoError(t, err)
+	assert.Equal(t, orgs.Owner, role)
+	_, err = links.Role(ctx, p.ID, "u2")
+	assert.Equal(t, connect.CodeNotFound, connect.CodeOf(err), "no role is no project")
 }
 
 // Auth on a node that finds a genesis.yaml and reaches no keyring to seal its secrets

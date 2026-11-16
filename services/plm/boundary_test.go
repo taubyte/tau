@@ -164,33 +164,4 @@ func TestTheIdentityAdapterKnowsNoProvider(t *testing.T) {
 		"ingress knows Identity, not a provider")
 	requireNoImport(t, ingressImports, "github.com/taubyte/tau/pkg/forge",
 		"ingress knows Identity, not how it is answered")
-
-	adapterImports, ok := imports(t, filepath.Join("ingress", "forgeauth"))
-	require.True(t, ok, "the identity adapter must exist")
-	requireNoImport(t, adapterImports, "github.com/google/go-github",
-		"a provider SDK is a driver's, in pkg/forge, never the adapter's")
-	requireNoImport(t, adapterImports, "github.com/taubyte/tau/pkg/forge/github",
-		"the adapter asks by host; which driver answers is the node's binding")
-	requireNoImport(t, adapterImports, "github.com/taubyte/tau/pkg/forge/gitlab",
-		"the adapter asks by host; which driver answers is the node's binding")
-	requireNoImport(t, adapterImports, "github.com/taubyte/tau/pkg/forge/gitea",
-		"the adapter asks by host; which driver answers is the node's binding")
-	requireNoImport(t, adapterImports, "github.com/taubyte/tau/pkg/forge/onedev",
-		"the adapter asks by host; which driver answers is the node's binding")
-	requireNoImport(t, adapterImports, "github.com/taubyte/tau/pkg/forge/gogs",
-		"the adapter asks by host; which driver answers is the node's binding")
-	requireNoImport(t, adapterImports, "github.com/taubyte/tau/pkg/forge/gerrit",
-		"the adapter asks by host; which driver answers is the node's binding")
-	requireNoImport(t, adapterImports, "github.com/taubyte/tau/pkg/forge/sourcehut",
-		"the adapter asks by host; which driver answers is the node's binding")
-	requireNoImport(t, adapterImports, "github.com/taubyte/tau/pkg/forge/bitbucket",
-		"the adapter asks by host; which driver answers is the node's binding")
-	requireNoImport(t, adapterImports, "github.com/taubyte/tau/pkg/forge/bitbucketserver",
-		"the adapter asks by host; which driver answers is the node's binding")
-	requireNoImport(t, adapterImports, "github.com/taubyte/tau/pkg/forge/azure",
-		"the adapter asks by host; which driver answers is the node's binding")
-	requireNoImport(t, adapterImports, jobsPkg,
-		"the public role's own adapter must not reach the private role")
-	requireNoImport(t, adapterImports, "github.com/taubyte/tau/services/auth",
-		"restating auth's access rule is not importing auth")
 }

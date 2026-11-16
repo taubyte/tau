@@ -330,32 +330,3 @@ func TestARequestThatCostsNothingSpendsNoLimit(t *testing.T) {
 		})
 	}
 }
-
-func TestTheTwoPublicSurfacesDoNotSpendEachOthersBudget(t *testing.T) {
-	exhausting := Config{
-		JobRate:     Rate{Burst: 1, Per: time.Minute},
-		CallerRate:  Rate{Burst: 1, Per: time.Minute},
-		WebhookRate: Rate{Burst: 1, Per: time.Minute},
-		HookRate:    Rate{Burst: 1, Per: time.Minute},
-	}
-
-	t.Run("a job flood leaves the webhook alone", func(t *testing.T) {
-		h := newHarness(t, exhausting)
-		for range 10 {
-			h.do(t, authed(http.MethodGet, "/job/"+testJobID, testToken))
-		}
-		require.Equal(t, http.StatusTooManyRequests, h.do(t, authed(http.MethodGet, "/job/"+testJobID, testToken)).Code)
-
-		require.Equal(t, http.StatusAccepted, h.do(t, webhookRequest(webhookOpts{})).Code)
-	})
-
-	t.Run("a webhook flood leaves the job API alone", func(t *testing.T) {
-		h := newHarness(t, exhausting)
-		for range 10 {
-			h.do(t, webhookRequest(webhookOpts{}))
-		}
-		require.Equal(t, http.StatusTooManyRequests, h.do(t, webhookRequest(webhookOpts{})).Code)
-
-		require.Equal(t, http.StatusOK, h.do(t, authed(http.MethodGet, "/job/"+testJobID, testToken)).Code)
-	})
-}

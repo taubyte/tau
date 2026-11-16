@@ -72,11 +72,6 @@ var (
 func respond(w http.ResponseWriter, err error) {
 	var decided *httpError
 	if errors.As(err, &decided) {
-		// A 202 carries no error body: it tells a provider not to redeliver.
-		if decided.status == http.StatusAccepted {
-			accepted(w, decided.msg)
-			return
-		}
 		// Seconds, floored: Retry-After is an integer count and a limiter whose
 		// period rounds to zero is one nobody has to wait for.
 		if seconds := int(decided.retryAfter.Seconds()); seconds > 0 {
@@ -131,13 +126,4 @@ func writeJSON(w http.ResponseWriter, status int, body any) {
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.WriteHeader(status)
 	json.NewEncoder(w).Encode(body)
-}
-
-// accepted is the webhook's whole answer: a status and nothing else. A verified
-// webhook proves a hook secret, not read access to this cloud's state.
-func accepted(w http.ResponseWriter, reason string) {
-	if reason != "" {
-		w.Header().Set("X-Build-Ignored", reason)
-	}
-	w.WriteHeader(http.StatusAccepted)
 }

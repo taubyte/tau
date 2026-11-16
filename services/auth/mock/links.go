@@ -5,6 +5,7 @@ import (
 	"sync"
 
 	"connectrpc.com/connect"
+	"google.golang.org/protobuf/proto"
 
 	"github.com/taubyte/tau/pkg/git/repokey"
 	authv1 "github.com/taubyte/tau/pkg/proto/gen/tau/auth/v1"
@@ -101,6 +102,39 @@ func (l *Links) Role(_ context.Context, project, user string) (orgs.Role, error)
 		return orgs.None, connect.NewError(connect.CodeNotFound, orgs.ErrNotFound)
 	}
 	return r, nil
+}
+
+// Prove marks a link proven, as forge does once it has proven it; a NotFound for
+// a link there is none of.
+func (l *Links) Prove(_ context.Context, project, repository string) error {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if l.err != nil {
+		return l.err
+	}
+	for i, k := range l.all {
+		if k.GetProject() == project && k.GetRepository() == repokey.Normalise(repository) {
+			if k.GetProvenUnix() == 0 {
+				proven := proto.Clone(k).(*authv1.RepositoryLink)
+				proven.ProvenUnix = 1
+				l.all[i] = proven
+			}
+			return nil
+		}
+	}
+	return connect.NewError(connect.CodeNotFound, orgs.ErrNotFound)
+}
+
+// Proven is whether a link is proven.
+func (l *Links) Proven(project, repository string) bool {
+	l.mu.RLock()
+	defer l.mu.RUnlock()
+	for _, k := range l.all {
+		if k.GetProject() == project && k.GetRepository() == repokey.Normalise(repository) {
+			return k.GetProvenUnix() != 0
+		}
+	}
+	return false
 }
 
 // Of is a link's credentials; orgs.ErrNoCredentials when none are kept.

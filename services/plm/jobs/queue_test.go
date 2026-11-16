@@ -139,6 +139,36 @@ func TestEnqueueRefusesStrangerAuthoredNonsense(t *testing.T) {
 	require.Empty(t, h.rows(t), "nothing refused may have written a row")
 }
 
+// WHICH PUSHES BUILD IS DECIDED HERE, for every push whoever hands it over: a
+// ref the cloud does not build, and a repository outside its tenancy, are
+// refused before anything is asked or written.
+func TestEnqueueHoldsThePushPolicy(t *testing.T) {
+	t.Run("a ref this cloud does not build", func(t *testing.T) {
+		h := newHarnessCfg(t, func(c *Config) { c.EligibleRefs = nil })
+		_, err := enqueue(t, h, testRepo, otherRef, testCommit)
+		require.Equal(t, connect.CodeFailedPrecondition, connect.CodeOf(err))
+		require.ErrorContains(t, err, otherRef+" is not a ref this cloud builds")
+
+		_, err = enqueue(t, h, testRepo, "refs/heads/master", testCommit)
+		require.NoError(t, err, "no refs named is the default refs")
+	})
+
+	t.Run("a repository outside the tenancy", func(t *testing.T) {
+		h := newHarnessCfg(t, func(c *Config) { c.Tenancy = []string{"github.com/someone-else"} })
+		_, err := enqueue(t, h, testRepo, testRef, testCommit)
+		require.Equal(t, connect.CodeFailedPrecondition, connect.CodeOf(err))
+		require.ErrorContains(t, err, testRepo+" is outside this cloud's tenancy")
+		require.Empty(t, h.repos.asked, "auth is not asked about a push refused by policy")
+		require.Empty(t, h.rows(t))
+	})
+
+	t.Run("a repository inside the tenancy", func(t *testing.T) {
+		h := newHarnessCfg(t, func(c *Config) { c.Tenancy = []string{"github.com/acme"} })
+		_, err := enqueue(t, h, testRepo, testRef, testCommit)
+		require.NoError(t, err)
+	})
+}
+
 func TestEnqueueOnAFollowerIsUnavailable(t *testing.T) {
 	h := newHarness(t)
 	h.store.stepDown()

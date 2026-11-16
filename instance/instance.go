@@ -61,9 +61,10 @@ type Instance struct {
 	closeErr  error
 }
 
-// New makes a node of p that runs, of the services its composer hands it, those
-// cfg names, in the order handed. It binds nothing and starts nothing.
-func New(p peer.Node, cfg Config, services []service.Service, opts ...Option) (*Instance, error) {
+// New makes a node of p that runs, of the services its composer ships, those cfg
+// names, in the order shipped: it makes those and no other. It binds nothing and
+// starts nothing.
+func New(p peer.Node, cfg Config, shipped service.Shipped, opts ...Option) (*Instance, error) {
 	installTracerProvider()
 
 	var o options
@@ -73,7 +74,10 @@ func New(p peer.Node, cfg Config, services []service.Service, opts ...Option) (*
 		}
 	}
 
-	ships := handed(services)
+	if shipped == nil {
+		return nil, errors.New("node: nothing shipped")
+	}
+	ships := handed(shipped.Descriptors())
 	if err := ships.check(); err != nil {
 		return nil, err
 	}
@@ -86,11 +90,15 @@ func New(p peer.Node, cfg Config, services []service.Service, opts ...Option) (*
 	}
 	n := &Instance{cfg: cfg, opts: o, Node: p, ships: ships, dbs: newDatabaseSet(p, o.opener)}
 	// IN THE ORDER HANDED, which is the order they start in, not the file's.
-	for _, s := range ships {
-		name := s.Descriptor().Name
-		if cfg.runs(name) {
-			n.services = append(n.services, named{name: name, service: s})
+	for _, d := range ships {
+		if !cfg.runs(d.Name) {
+			continue
 		}
+		s := shipped.New(d.Name)
+		if s == nil || s.Descriptor().Name != d.Name {
+			return nil, fmt.Errorf("node: %q is described but not made", d.Name)
+		}
+		n.services = append(n.services, named{name: d.Name, service: s})
 	}
 	// The databases every service on this node shares, and the consensus groups
 	// each opens for itself.

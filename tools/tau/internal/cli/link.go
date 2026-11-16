@@ -15,6 +15,7 @@ import (
 	"github.com/spf13/cobra"
 	"golang.org/x/crypto/ssh"
 
+	"github.com/taubyte/tau/core/service"
 	"github.com/taubyte/tau/pkg/forge"
 	"github.com/taubyte/tau/pkg/forge/public"
 	"github.com/taubyte/tau/pkg/git/repokey"
@@ -27,7 +28,7 @@ import (
 // one at a time, the main repository first and last (D73). Everything at the git
 // host is done with this profile's own credential, never the cloud's. Linking
 // generates a webhook secret and an ed25519 deploy key, installs the hook (to
-// https://plm.<fqdn>/hook/<id>) and the read-only key, and hands auth their secret
+// https://forge.<fqdn>/hook/<id>) and the read-only key, and hands auth their secret
 // halves (D54). Unlinking has auth drop the link and its credentials, then removes
 // the hook and the key, found by their names, which carry the cloud and the project
 // (D76). --create creates a repository that does not exist yet; --push pushes the
@@ -178,7 +179,7 @@ func linkCommand(env Env) *cobra.Command {
 	cmd.Flags().Bool("create", false, "create the repositories that do not exist yet, in the namespace each one names")
 	cmd.Flags().Bool("public", false, "with --create, make the new repositories public (default private)")
 	cmd.Flags().Bool("push", false, "push this directory to the main repository once it is linked")
-	cmd.Flags().String("callback", "", "the webhook URL to install (default https://plm.<cloud fqdn>/hook/<id>)")
+	cmd.Flags().String("callback", "", "the webhook URL to install (default https://forge.<cloud fqdn>/hook/<id>)")
 	cmd.Flags().Bool("manual", false, "install nothing on the forge: print the webhooks and deploy keys to add by hand")
 	return cmd
 }
@@ -240,7 +241,7 @@ func unlinkCommand(env Env) *cobra.Command {
 	}
 	addDir(cmd)
 	addProject(cmd)
-	cmd.Flags().String("callback", "", "the webhook URL that was installed (default https://plm.<cloud fqdn>/hook/<id>)")
+	cmd.Flags().String("callback", "", "the webhook URL that was installed (default https://forge.<cloud fqdn>/hook/<id>)")
 	cmd.Flags().Bool("manual", false, "remove nothing at the forge")
 	return cmd
 }
@@ -277,8 +278,8 @@ func linkedTo(ctx context.Context, cl *api.Client, project string) ([]string, er
 	return out, nil
 }
 
-// hookURL is where a forge delivers id's pushes: --callback, or the cloud's
-// plm service under the name the cloud reports.
+// hookURL is where a git host delivers id's pushes: --callback, or the cloud's
+// forge service under the name the cloud reports.
 func hookURL(cmd *cobra.Command, cl *api.Client, id string) (*url.URL, error) {
 	base := flagString(cmd, "callback")
 	if base == "" {
@@ -286,7 +287,7 @@ func hookURL(cmd *cobra.Command, cl *api.Client, id string) (*url.URL, error) {
 		if err != nil {
 			return nil, fmt.Errorf("asking the cloud its name: %w (or pass --callback)", err)
 		}
-		return url.Parse("https://plm." + fqdn + "/hook/" + url.PathEscape(id))
+		return url.Parse("https://" + service.Forge + "." + fqdn + "/hook/" + url.PathEscape(id))
 	}
 	u, err := url.Parse(base)
 	if err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "" {

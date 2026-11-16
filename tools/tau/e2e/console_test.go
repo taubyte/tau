@@ -17,6 +17,7 @@ import (
 	"connectrpc.com/connect"
 	"github.com/stretchr/testify/require"
 
+	"github.com/taubyte/tau/core/service"
 	"github.com/taubyte/tau/pkg/forge"
 	"github.com/taubyte/tau/pkg/forge/fake"
 	"github.com/taubyte/tau/pkg/git/repokey"
@@ -99,7 +100,7 @@ func TestTheConsolePathAgainstARealFleet(t *testing.T) {
 	linked, err := orgs.LinkRepository(t.Context(), bearing(bearer, &authv1.LinkRepositoryRequest{Project: project, Repository: repo.String(), HookSecret: secret.Expose(), DeployKey: private}))
 	require.NoError(t, err)
 	require.True(t, linked.Msg.GetMain())
-	callback, err := url.Parse("https://plm." + named.Fqdn + "/hook/" + project)
+	callback, err := url.Parse("https://" + service.Forge + "." + named.Fqdn + "/hook/" + project)
 	require.NoError(t, err)
 	hook, err := s.RegisterPushHook(t.Context(), repo, callback, secret)
 	require.NoError(t, err)
@@ -117,10 +118,11 @@ func TestTheConsolePathAgainstARealFleet(t *testing.T) {
 	code, out = call(http.MethodPut, "/secrets/"+project+"/prod/hook", bytes.NewReader([]byte("x")))
 	require.Less(t, code, 300, string(out))
 
+	cloud.proven(t, f.Forge, project, repo)
 	wire, err := hook.Scheme.Wire(secret)
 	require.NoError(t, err)
 	require.Eventually(t, func() bool {
-		return deliver(t, f.Forge, cloud.plm+"/hook/"+project, repo, wire, commit).StatusCode == http.StatusAccepted
+		return deliver(t, f.Forge, cloud.forge+"/hook/"+project, repo, wire, commit).StatusCode == http.StatusAccepted
 	}, time.Minute, time.Second, "the push was never confirmed")
 	require.Eventually(t, func() bool {
 		code, out = call(http.MethodGet, "/jobs/"+project, nil)
@@ -132,7 +134,7 @@ func TestTheConsolePathAgainstARealFleet(t *testing.T) {
 	require.NoError(t, err)
 	strangerWire, err := hook.Scheme.Wire(stranger)
 	require.NoError(t, err)
-	require.Equal(t, http.StatusNotFound, deliver(t, f.Forge, cloud.plm+"/hook/"+project, repo, strangerWire, commit).StatusCode)
+	require.Equal(t, http.StatusNotFound, deliver(t, f.Forge, cloud.forge+"/hook/"+project, repo, strangerWire, commit).StatusCode)
 }
 
 // bearing is a call carrying the tau token, as the console makes it.

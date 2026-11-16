@@ -313,13 +313,13 @@ func create(u *Cloud, m *mesh.Mesh, p peer.Node, cfg Config, index int, first ge
 		shipping = Shipped{}
 	}
 	handed := shipping.Hand()
-	all := handed.All
-	// THE REGION'S SETTINGS, WHEN GIVEN, ARE ANSWERED BY CM'S MOCKED VERSION, handed in
+	var ships service.Shipped = handed
+	// THE REGION'S SETTINGS, WHEN GIVEN, ARE ANSWERED BY CM'S MOCKED VERSION, made in
 	// cm's place: wherever this cloud runs cm, the mock runs, found through discovery.
 	if cfg.Settings != nil {
-		all = mockingCM(all, cmmock.New(*cfg.Settings))
+		ships = mockingCM{Shipped: handed, mock: cmmock.New(*cfg.Settings)}
 	}
-	made, err := instance.New(p, nodeConfig, all, cfg.Options...)
+	made, err := instance.New(p, nodeConfig, ships, cfg.Options...)
 	if err != nil {
 		os.RemoveAll(root)
 		return err
@@ -356,14 +356,26 @@ func (c closer) Close() error {
 	return err
 }
 
-// mockingCM is all with mock in cm's place.
-func mockingCM(all []service.Service, mock service.Service) []service.Service {
-	out := make([]service.Service, 0, len(all))
-	for _, s := range all {
-		if s.Descriptor().Name == service.CM {
-			s = mock
+// mockingCM is what is shipped with the mock in cm's place, described as the mock
+// describes itself.
+type mockingCM struct {
+	service.Shipped
+	mock service.Service
+}
+
+func (m mockingCM) Descriptors() []service.Descriptor {
+	out := m.Shipped.Descriptors()
+	for i, d := range out {
+		if d.Name == service.CM {
+			out[i] = m.mock.Descriptor()
 		}
-		out = append(out, s)
 	}
 	return out
+}
+
+func (m mockingCM) New(name string) service.Service {
+	if name == service.CM {
+		return m.mock
+	}
+	return m.Shipped.New(name)
 }

@@ -345,7 +345,7 @@ func makeNodeHas(t *testing.T, mn *peer.Mocknet, cfg Config, extra ...Option) (*
 }
 
 // makeNodeOf is makeNode, handed services.
-func makeNodeOf(t *testing.T, mn *peer.Mocknet, cfg Config, services []service.Service, extra ...Option) (*Instance, host.Host, *memFactory) {
+func makeNodeOf(t *testing.T, mn *peer.Mocknet, cfg Config, services service.Made, extra ...Option) (*Instance, host.Host, *memFactory) {
 	t.Helper()
 	p := mockPeer(t, mn)
 	factory := &memFactory{}

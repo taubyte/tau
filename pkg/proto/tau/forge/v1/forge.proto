@@ -1,0 +1,11 @@
+syntax = "proto3";
+// forge is all about git hosts (D55): on public HTTP it takes their webhooks,
+// verified with each link's hook secret and handed to plm as one push event, and
+// it proves links. It keeps nothing.
+
+package tau.forge.v1;
+
+// ForgeService is what forge serves over p2p, which is nothing yet: the cloud's own
+// services do not call forge, forge calls them. Its protocol is how discovery finds
+// the nodes running forge, which is what dns names forge.tau.<cloud> after.
+service ForgeService {}

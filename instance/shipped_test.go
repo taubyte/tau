@@ -9,6 +9,7 @@ import (
 	"github.com/taubyte/tau/services/cm"
 	"github.com/taubyte/tau/services/database"
 	"github.com/taubyte/tau/services/dns"
+	"github.com/taubyte/tau/services/forge"
 	"github.com/taubyte/tau/services/gateway"
 	"github.com/taubyte/tau/services/keyring"
 	"github.com/taubyte/tau/services/manifests"
@@ -24,7 +25,7 @@ import (
 // has is what these tests hand a node, every service tau ships as taud composes
 // one and then extra, and the ones a test reaches, held as it built them.
 type has struct {
-	all        []service.Service
+	all        service.Made
 	manifests  manifests.Service
 	database   database.Service
 	primitives primitives.Service
@@ -38,10 +39,10 @@ func ships(extra ...service.Service) *has {
 		manifests: manifests.New(), database: database.New(),
 		primitives: primitives.New(), worker: worker.New(), dns: dns.New(), proxy: proxy.New(),
 	}
-	h.all = append([]service.Service{
+	h.all = append(service.Made{
 		keyring.New(), cm.New(), h.manifests, placement.New(), vault.New(), auth.New(),
 		h.primitives, h.database, storage.New(), builder.New(), h.worker, gateway.New(),
-		h.proxy, h.dns, plm.New(),
+		h.proxy, h.dns, plm.New(), forge.New(),
 	}, extra...)
 	return h
 }
@@ -53,7 +54,7 @@ type composed struct {
 }
 
 // shipped is the services ships hands a node, for a test that reaches none.
-func shipped(extra ...service.Service) []service.Service { return ships(extra...).all }
+func shipped(extra ...service.Service) service.Made { return ships(extra...).all }
 
 // as is a service a test writes, under the name it is run by.
 type as struct {

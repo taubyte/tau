@@ -44,7 +44,7 @@ func (x *tester) made(name string) string {
 	return l.ProjectID
 }
 
-func hookOf(id string) string { return "https://plm.cloud.example/hook/" + id }
+func hookOf(id string) string { return "https://forge.cloud.example/hook/" + id }
 
 func titleOf(id string) string { return "tau plm.cloud.example " + id }
 

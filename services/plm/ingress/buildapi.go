@@ -80,8 +80,8 @@ func (s *Service) handleManualBuild(w http.ResponseWriter, r *http.Request, toke
 	s.queue(w, ctx, Push{Repository: req.Repository, Ref: req.Ref, Commit: req.Commit})
 }
 
-// queue is a hand-made push from the point it is authorized: shape, the push
-// policy every push meets, then Enqueue.
+// queue is a hand-made push from the point it is authorized: shape, the refs
+// this cloud builds, then Enqueue, which holds the push policy every push meets.
 func (s *Service) queue(w http.ResponseWriter, ctx context.Context, push Push) {
 	if !commitPattern.MatchString(push.Commit) {
 		respond(w, problem(http.StatusBadRequest, "commit_sha must be a full 40-character commit"))
@@ -95,16 +95,13 @@ func (s *Service) queue(w http.ResponseWriter, ctx context.Context, push Push) {
 		respond(w, problem(http.StatusUnprocessableEntity, push.Ref+" is not a ref this cloud builds"))
 		return
 	}
-	if err := s.refusal(push); err != nil {
-		respond(w, err)
-		return
-	}
 
 	jobID, err := s.jobs.Enqueue(ctx, push.Repository, push.Ref, push.Commit)
 	if err != nil {
 		// THE QUEUE'S REASON IS THE CALLER'S, for a refusal of the push
-		// itself: a commit the forge does not hold at that ref is the one a
-		// person most needs named, and a builder on the project may know it.
+		// itself: a commit the forge does not hold at that ref, or a repository
+		// outside the tenancy, is what a person who asked for this build is owed,
+		// and a builder on the project may know it.
 		if connect.CodeOf(err) == connect.CodeFailedPrecondition {
 			var ce *connect.Error
 			if errors.As(err, &ce) {
@@ -150,6 +147,7 @@ func (s *Service) handleUpload(w http.ResponseWriter, r *http.Request, token, pr
 		repository = named
 	}
 
+	// Before the bundle is kept, which a ref nothing builds would leave behind.
 	ref := r.URL.Query().Get("ref")
 	if !s.eligible(ref) {
 		respond(w, problem(http.StatusUnprocessableEntity, ref+" is not a ref this cloud builds"))
@@ -168,6 +166,10 @@ func (s *Service) handleUpload(w http.ResponseWriter, r *http.Request, token, pr
 
 	s.queue(w, ctx, Push{Repository: repository, Ref: ref, Commit: commit})
 }
+
+// eligible is whether this cloud builds ref: a person asking for a build is owed
+// the refusal before anything is kept. Enqueue decides it again for every push.
+func (s *Service) eligible(ref string) bool { return slices.Contains(s.cfg.EligibleRefs, ref) }
 
 // handleDeployments is GET /projects/{projectId}/deployments: the
 // environments a project has published.

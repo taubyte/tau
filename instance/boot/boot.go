@@ -145,10 +145,10 @@ type Running struct {
 	secure *http.Server
 }
 
-// Start builds the machine's resources, starts a node running, of services, those
-// f names, and serves its gateway when it has one. added are options a composer
-// adds to the node.
-func Start(ctx context.Context, f File, services []service.Service, added ...instance.Option) (*Running, error) {
+// Start builds the machine's resources, starts a node running, of the services
+// shipped, those f names, and serves its gateway when it has one. added are options
+// a composer adds to the node.
+func Start(ctx context.Context, f File, shipped service.Shipped, added ...instance.Option) (*Running, error) {
 	f, err := f.withDefaults()
 	if err != nil {
 		return nil, err
@@ -197,7 +197,7 @@ func Start(ctx context.Context, f File, services []service.Service, added ...ins
 		}
 	}
 
-	n, err := instance.New(p, cfg, services, added...)
+	n, err := instance.New(p, cfg, shipped, added...)
 	if err != nil {
 		p.Close()
 		return nil, err

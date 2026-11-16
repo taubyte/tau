@@ -90,6 +90,8 @@ const (
 	LinkServiceCredentialsProcedure = "/tau.auth.v1.LinkService/Credentials"
 	// LinkServiceRoleProcedure is the fully-qualified name of the LinkService's Role RPC.
 	LinkServiceRoleProcedure = "/tau.auth.v1.LinkService/Role"
+	// LinkServiceProveProcedure is the fully-qualified name of the LinkService's Prove RPC.
+	LinkServiceProveProcedure = "/tau.auth.v1.LinkService/Prove"
 )
 
 // OrgServiceClient is a client for the tau.auth.v1.OrgService service.
@@ -647,6 +649,10 @@ type LinkServiceClient interface {
 	// Role is a user's role on a project: the one their membership of its org or
 	// space gives them. A project the user holds no role on is NotFound.
 	Role(context.Context, *connect.Request[v1.LinkRoleRequest]) (*connect.Response[v1.LinkRoleAnswer], error)
+	// Prove marks a link proven, which forge does once it has seen the repository's
+	// hook sign a delivery and read the repository with its deploy key. A link
+	// proven already keeps the time it was; one there is not is NotFound.
+	Prove(context.Context, *connect.Request[v1.ProveLinkRequest]) (*connect.Response[v1.RepositoryLink], error)
 }
 
 // NewLinkServiceClient constructs a client for the tau.auth.v1.LinkService service. By default, it
@@ -678,6 +684,12 @@ func NewLinkServiceClient(httpClient connect.HTTPClient, baseURL string, opts ..
 			connect.WithSchema(linkServiceMethods.ByName("Role")),
 			connect.WithClientOptions(opts...),
 		),
+		prove: connect.NewClient[v1.ProveLinkRequest, v1.RepositoryLink](
+			httpClient,
+			baseURL+LinkServiceProveProcedure,
+			connect.WithSchema(linkServiceMethods.ByName("Prove")),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
@@ -686,6 +698,7 @@ type linkServiceClient struct {
 	links       *connect.Client[v1.LinksRequest, v1.ListLinksResponse]
 	credentials *connect.Client[v1.CredentialsRequest, v1.LinkCredentials]
 	role        *connect.Client[v1.LinkRoleRequest, v1.LinkRoleAnswer]
+	prove       *connect.Client[v1.ProveLinkRequest, v1.RepositoryLink]
 }
 
 // Links calls tau.auth.v1.LinkService.Links.
@@ -703,6 +716,11 @@ func (c *linkServiceClient) Role(ctx context.Context, req *connect.Request[v1.Li
 	return c.role.CallUnary(ctx, req)
 }
 
+// Prove calls tau.auth.v1.LinkService.Prove.
+func (c *linkServiceClient) Prove(ctx context.Context, req *connect.Request[v1.ProveLinkRequest]) (*connect.Response[v1.RepositoryLink], error) {
+	return c.prove.CallUnary(ctx, req)
+}
+
 // LinkServiceHandler is an implementation of the tau.auth.v1.LinkService service.
 type LinkServiceHandler interface {
 	Links(context.Context, *connect.Request[v1.LinksRequest]) (*connect.Response[v1.ListLinksResponse], error)
@@ -710,6 +728,10 @@ type LinkServiceHandler interface {
 	// Role is a user's role on a project: the one their membership of its org or
 	// space gives them. A project the user holds no role on is NotFound.
 	Role(context.Context, *connect.Request[v1.LinkRoleRequest]) (*connect.Response[v1.LinkRoleAnswer], error)
+	// Prove marks a link proven, which forge does once it has seen the repository's
+	// hook sign a delivery and read the repository with its deploy key. A link
+	// proven already keeps the time it was; one there is not is NotFound.
+	Prove(context.Context, *connect.Request[v1.ProveLinkRequest]) (*connect.Response[v1.RepositoryLink], error)
 }
 
 // NewLinkServiceHandler builds an HTTP handler from the service implementation. It returns the path
@@ -737,6 +759,12 @@ func NewLinkServiceHandler(svc LinkServiceHandler, opts ...connect.HandlerOption
 		connect.WithSchema(linkServiceMethods.ByName("Role")),
 		connect.WithHandlerOptions(opts...),
 	)
+	linkServiceProveHandler := connect.NewUnaryHandler(
+		LinkServiceProveProcedure,
+		svc.Prove,
+		connect.WithSchema(linkServiceMethods.ByName("Prove")),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/tau.auth.v1.LinkService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case LinkServiceLinksProcedure:
@@ -745,6 +773,8 @@ func NewLinkServiceHandler(svc LinkServiceHandler, opts ...connect.HandlerOption
 			linkServiceCredentialsHandler.ServeHTTP(w, r)
 		case LinkServiceRoleProcedure:
 			linkServiceRoleHandler.ServeHTTP(w, r)
+		case LinkServiceProveProcedure:
+			linkServiceProveHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -764,4 +794,8 @@ func (UnimplementedLinkServiceHandler) Credentials(context.Context, *connect.Req
 
 func (UnimplementedLinkServiceHandler) Role(context.Context, *connect.Request[v1.LinkRoleRequest]) (*connect.Response[v1.LinkRoleAnswer], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("tau.auth.v1.LinkService.Role is not implemented"))
+}
+
+func (UnimplementedLinkServiceHandler) Prove(context.Context, *connect.Request[v1.ProveLinkRequest]) (*connect.Response[v1.RepositoryLink], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("tau.auth.v1.LinkService.Prove is not implemented"))
 }

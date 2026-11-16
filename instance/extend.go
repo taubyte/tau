@@ -14,8 +14,9 @@ import (
 	"github.com/taubyte/tau/p2p/rpc"
 )
 
-// A node runs the services its composer hands it, by the names they give
-// themselves: the binary composes, and nothing here names a service (D112).
+// A node runs, of the services its composer ships, those its config names, by the
+// names they give themselves, and makes no other: the binary composes, and nothing
+// here names a service (D112).
 
 // Host is what an instance gives each service it runs; see core/service.
 type Host = service.Host
@@ -26,44 +27,31 @@ type named struct {
 	service service.Service
 }
 
-// handed is the services this node was handed, in the order it starts them.
-type handed []service.Service
+// handed is what the services this node can run say of themselves, in the order it
+// starts them.
+type handed []service.Descriptor
 
-// check refuses a list a node cannot run: a service missing or unnamed, a name
-// given twice, or one needing a service the list does not hold.
+// check refuses a catalog a node cannot run: a service unnamed, or a name given
+// twice.
 func (s handed) check() error {
 	seen := map[string]bool{}
-	for _, svc := range s {
-		if svc == nil {
-			return errors.New("node: a nil service")
-		}
-		name := svc.Descriptor().Name
-		if name == "" {
+	for _, d := range s {
+		if d.Name == "" {
 			return errors.New("node: a service needs a name")
 		}
-		if seen[name] {
-			return fmt.Errorf("node: %q is handed twice", name)
+		if seen[d.Name] {
+			return fmt.Errorf("node: %q is handed twice", d.Name)
 		}
-		seen[name] = true
+		seen[d.Name] = true
 	}
 	return nil
-}
-
-// named is the service called name.
-func (s handed) named(name string) (service.Service, bool) {
-	for _, svc := range s {
-		if svc.Descriptor().Name == name {
-			return svc, true
-		}
-	}
-	return nil, false
 }
 
 // names is every service's name, in order.
 func (s handed) names() []string {
 	out := make([]string, 0, len(s))
-	for _, svc := range s {
-		out = append(out, svc.Descriptor().Name)
+	for _, d := range s {
+		out = append(out, d.Name)
 	}
 	return out
 }
@@ -72,8 +60,8 @@ func (s handed) names() []string {
 // outside the cloud is told the name of.
 func (s handed) public() map[string]protocol.ID {
 	out := map[string]protocol.ID{}
-	for _, svc := range s {
-		if d := svc.Descriptor(); d.Public && d.Protocol != "" {
+	for _, d := range s {
+		if d.Public && d.Protocol != "" {
 			out[d.Name] = d.Protocol
 		}
 	}
@@ -84,9 +72,9 @@ func (s handed) public() map[string]protocol.ID {
 // run only when named.
 func (s handed) running() []string {
 	var out []string
-	for _, svc := range s {
-		if !svc.Descriptor().OnlyNamed {
-			out = append(out, svc.Descriptor().Name)
+	for _, d := range s {
+		if !d.OnlyNamed {
+			out = append(out, d.Name)
 		}
 	}
 	return out
@@ -95,9 +83,9 @@ func (s handed) running() []string {
 // cloudWide is the names of the services whose section every service reads.
 func (s handed) cloudWide() []string {
 	var out []string
-	for _, svc := range s {
-		if svc.Descriptor().CloudWide {
-			out = append(out, svc.Descriptor().Name)
+	for _, d := range s {
+		if d.CloudWide {
+			out = append(out, d.Name)
 		}
 	}
 	return out

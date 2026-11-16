@@ -38,7 +38,7 @@ func TestAnEmptyServiceListIsEveryService(t *testing.T) {
 	mn := peertest.Net(t)
 	n, _, _, nHas := makeNodeHas(t, mn, Config{})
 
-	require.ElementsMatch(t, handed(shipped()).running(), n.Services(), "and every service tau ships but build")
+	require.ElementsMatch(t, handed(shipped().Descriptors()).running(), n.Services(), "and every service tau ships but build")
 	require.Contains(t, n.Services(), service.Manifests)
 	require.Nil(t, nHas.worker.Worker(), "the worker and the gateway run once the node starts")
 	require.Nil(t, n.Handler())

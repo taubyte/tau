@@ -28,7 +28,7 @@ import (
 // it, which it answers only once it can serve.
 
 // unstarted is a node on p handed services in order, built and not started.
-func unstarted(t *testing.T, p peer.Node, root string, cfg Config, services []service.Service) *Instance {
+func unstarted(t *testing.T, p peer.Node, root string, cfg Config, services service.Made) *Instance {
 	t.Helper()
 	n, err := New(p, rootedIn(t, loopbackDNS(cfg), root), services, withKVDB(&memFactory{}), withRaft(raft.MockGroups{}))
 	require.NoError(t, err)

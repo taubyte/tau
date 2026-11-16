@@ -288,14 +288,25 @@ func (u *Cloud) Import(ctx context.Context, name, config string, code ...string)
 			return "", err
 		}
 	}
+	return p.ID, u.Proven(ctx, p.ID, repositories...)
+}
+
+// Proven returns once every node running auth reads each of project's repositories
+// linked and proven, by Import or by forge, since a push that follows may be
+// admitted on any of them.
+func (u *Cloud) Proven(ctx context.Context, project string, repositories ...string) error {
+	held, err := u.orgs()
+	if err != nil {
+		return err
+	}
 	for _, s := range held {
-		for !provenOn(ctx, s.Orgs(), p.ID, repositories) {
+		for !provenOn(ctx, s.Orgs(), project, repositories) {
 			if err := pause(ctx); err != nil {
-				return "", err
+				return err
 			}
 		}
 	}
-	return p.ID, nil
+	return nil
 }
 
 // leading is the orgs database of the node that writes it, once one does.

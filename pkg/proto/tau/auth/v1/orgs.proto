@@ -264,16 +264,25 @@ message LinkCredentials {
   int64 replaced_at = 4;
 }
 
-// LinkService is links as the cloud's own services read them, over p2p: plm finds
-// a push's projects and a project's repositories here, checks a push against its
-// webhook's secret, and a builder clones with its deploy key. auth's door does not
-// serve it.
+// LinkService is links as the cloud's own services reach them, over p2p: plm finds
+// a push's projects and a project's repositories here, forge verifies a webhook
+// with a link's hook secret and proves the link, and a builder clones with its
+// deploy key. auth's door does not serve it.
 service LinkService {
   rpc Links(LinksRequest) returns (ListLinksResponse);
   rpc Credentials(CredentialsRequest) returns (LinkCredentials);
   // Role is a user's role on a project: the one their membership of its org or
   // space gives them. A project the user holds no role on is NotFound.
   rpc Role(LinkRoleRequest) returns (LinkRoleAnswer);
+  // Prove marks a link proven, which forge does once it has seen the repository's
+  // hook sign a delivery and read the repository with its deploy key. A link
+  // proven already keeps the time it was; one there is not is NotFound.
+  rpc Prove(ProveLinkRequest) returns (RepositoryLink);
+}
+
+message ProveLinkRequest {
+  string project = 1;
+  string repository = 2;
 }
 
 message LinkRoleRequest {

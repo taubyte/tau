@@ -102,10 +102,11 @@ func TestTauCIRunFollowsALiveBuild(t *testing.T) {
 	require.NoError(t, os.WriteFile(filepath.Join(work, "services", "hello", "README"), []byte("built by its recipe\n"), 0o644))
 	recipe(t, work, held)
 	configRepo := repokey.Key{Host: f.Host(), Owner: fake.Namespace, Name: "follow"}
-	made(t, work, "follow")
+	id := made(t, work, "follow")
 	until(t, "link", func() result {
 		return tau("link", "--create", "--push", "--dir", work, configRepo.String(), "-o", "json")
 	})
+	cloud.proven(t, f.Forge, id, configRepo)
 
 	live := &watched{want: "compiling the held build", seen: make(chan struct{})}
 	var out bytes.Buffer

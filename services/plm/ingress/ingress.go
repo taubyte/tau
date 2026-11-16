@@ -6,16 +6,12 @@ import "net/http"
 // reachable services; boundary_test.go refuses it in jobs.
 //
 // It binds net/http's ServeMux, not pkg/http, on purpose: pkg/http resolves a
-// route variable from the query string before the path (so `?hook=` would pick
-// the HMAC key), and installs no body cap. PathValue reads only the path
+// route variable from the query string before the path (so `?jid=` would pick
+// the job), and installs no body cap. PathValue reads only the path
 // (ingress_test.go), a GET on a POST route is a 405, and a {wildcard} spans one
 // segment.
 func (s *Service) mount() http.Handler {
 	mux := http.NewServeMux()
-
-	// The one route a stranger reaches. Everything it does is in webhook.go, in
-	// the order it does it.
-	mux.HandleFunc("POST /hook/{projectId}", s.handleWebhook)
 
 	// The job routes, each authorizing the caller's role before acting. Every one goes
 	// through admitted(): a jobHandler is not an http.HandlerFunc, so it cannot be

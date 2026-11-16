@@ -67,15 +67,6 @@ func TestNoAnswerEchoesTheCallersInput(t *testing.T) {
 	require.Equal(t, "application/json", w.Header().Get("Content-Type"))
 }
 
-func TestAnIgnoredDeliveryIsAcceptedAndNotAnError(t *testing.T) {
-	w := httptest.NewRecorder()
-	respond(w, ignored("ref is not built"))
-
-	require.Equal(t, http.StatusAccepted, w.Code)
-	require.Empty(t, w.Body.String())
-	require.Equal(t, "ref is not built", w.Header().Get("X-Build-Ignored"))
-}
-
 func TestAnHTTPErrorSaysWhatItIs(t *testing.T) {
 	require.Equal(t, "404 not found", errDenied.Error())
 }

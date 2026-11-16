@@ -177,7 +177,7 @@ func TestAGeneratedNameIsIssuedByACMEAndServedOverTLS(t *testing.T) {
 	ca := startPebble(t)
 	f := issuing(t, ca, cloud, t.TempDir(), cm.CertificateConfig{Challenge: cm.ChallengeHTTP})
 	handed := dream.Shipped{}.Hand()
-	running, err := Start(t.Context(), f, handed.All)
+	running, err := Start(t.Context(), f, handed)
 	require.NoError(t, err)
 	ca.validate(t, running.Address(), dnsOf(t, handed.DNS))
 
@@ -203,7 +203,7 @@ func TestAGeneratedNameIsIssuedByACMEAndServedOverTLS(t *testing.T) {
 	// key sealed among cm's secrets, answers.
 	require.NoError(t, running.Close())
 	ca.server.Close()
-	again, err := Start(t.Context(), f, dream.Shipped{}.Hand().All)
+	again, err := Start(t.Context(), f, dream.Shipped{}.Hand())
 	require.NoError(t, err)
 	defer again.Close()
 	res = handshake(t, again.SecureAddress(), name, ca.roots(t))
@@ -215,7 +215,7 @@ func TestTheZoneIsProvedByDNS01AndItsWildcardAnswersEveryService(t *testing.T) {
 	compiled, hosts, name := fixtureWithHosts(t, cloud)
 	ca := startPebble(t)
 	handed := dream.Shipped{}.Hand()
-	running, err := Start(t.Context(), issuing(t, ca, cloud, t.TempDir(), cm.CertificateConfig{Wildcard: true}), handed.All)
+	running, err := Start(t.Context(), issuing(t, ca, cloud, t.TempDir(), cm.CertificateConfig{Wildcard: true}), handed)
 	require.NoError(t, err)
 	defer running.Close()
 	// NO HTTP-01 PORT: pebble is pointed at a port nothing serves, so only

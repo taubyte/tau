@@ -115,12 +115,17 @@ func TestWhatAManualBuildRefuses(t *testing.T) {
 	}
 }
 
+// THE TENANCY IS THE QUEUE'S to hold, for every push; a manual build outside it
+// is told the queue's reason.
 func TestAManualBuildOutsideTheTenancy(t *testing.T) {
-	h := newHarness(t, Config{}, servesOnly(t, "github.com/someone-else"))
+	h := newHarness(t, Config{})
 	h.projects.role = asBuilder
+	h.jobs.enqueue = func(string, string, string) (string, error) {
+		return "", connect.NewError(connect.CodeFailedPrecondition, errors.New(testRepoKey+" is outside this cloud's tenancy; it serves github.com/someone-else"))
+	}
 	w := h.do(t, manualBuild(testToken, testProject, buildRequest{Repository: testRepoKey, Ref: "refs/heads/main", Commit: testSHA}))
-	require.Equal(t, http.StatusForbidden, w.Code)
-	require.Empty(t, h.jobs.enqueues())
+	require.Equal(t, http.StatusConflict, w.Code)
+	require.Contains(t, w.Body.String(), "outside this cloud's tenancy")
 }
 
 func TestAManualBuildTheBackendRefuses(t *testing.T) {
@@ -251,13 +256,13 @@ func (unreadable) ProjectRecord(context.Context, string) (linked.Record, error) 
 }
 
 func TestUploadsNeedALinkerAndADirectory(t *testing.T) {
-	_, err := New(Config{Uploads: t.TempDir()}, WithHooks(&fakeHooks{}), WithDeliveries(&fakeDeliveries{}), WithProjects(&fakeProjects{}),
+	_, err := New(Config{Uploads: t.TempDir()}, WithProjects(&fakeProjects{}),
 		WithJobs(&fakeJobs{}), WithCallers(&fakeCallers{}))
 	require.ErrorContains(t, err, "linker")
 
 	file := filepath.Join(t.TempDir(), "a file")
 	require.NoError(t, os.WriteFile(file, nil, 0o600))
-	_, err = New(Config{Uploads: filepath.Join(file, "below")}, WithHooks(&fakeHooks{}), WithDeliveries(&fakeDeliveries{}), WithProjects(&fakeProjects{}),
+	_, err = New(Config{Uploads: filepath.Join(file, "below")}, WithProjects(&fakeProjects{}),
 		WithJobs(&fakeJobs{}), WithCallers(&fakeCallers{}), WithLinker(unreadable{}))
 	require.ErrorContains(t, err, "uploads")
 

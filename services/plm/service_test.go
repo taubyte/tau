@@ -9,14 +9,12 @@ import (
 
 	"connectrpc.com/connect"
 	"github.com/stretchr/testify/require"
-	gossh "golang.org/x/crypto/ssh"
 	"gopkg.in/yaml.v3"
 
 	"github.com/taubyte/tau/core/service"
 	"github.com/taubyte/tau/p2p/peer"
 	"github.com/taubyte/tau/p2p/peer/peertest"
 	"github.com/taubyte/tau/p2p/rpc"
-	"github.com/taubyte/tau/pkg/git/gittest"
 	"github.com/taubyte/tau/pkg/raft"
 	"github.com/taubyte/tau/services/plm/ingress"
 	"github.com/taubyte/tau/services/plm/jobs"
@@ -86,13 +84,10 @@ func TestBuildStartsFromItsInstance(t *testing.T) {
 }
 
 func TestBuildRefusesWhatItCannotServeWith(t *testing.T) {
-	gerrit := map[string]any{"host": "review.example.com", "driver": "gerrit", "events": map[string]any{
-		"address": "review.example.com:29418", "user": "tau", "key": "not a key"}}
 	for name, section := range map[string]map[string]any{
-		"a section of the wrong shape": {"maxBodyBytes": []any{"many"}},
+		"a section of the wrong shape": {"callTimeout": []any{"many"}},
 		"a namespace that is not one":  {"tenancy": []any{"not a namespace"}},
-		"a forge with no driver":       {"forges": []any{map[string]any{"host": "code.example.com", "driver": "fossil"}}},
-		"a stream with no pinned key":  {"forges": []any{gerrit}},
+		"an empty eligible ref":        {"eligibleRefs": []any{""}},
 		"uploads it cannot keep":       {"uploads": "/dev/null/uploads"},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -104,22 +99,8 @@ func TestBuildRefusesWhatItCannotServeWith(t *testing.T) {
 	}
 }
 
-func TestAForgeWithAnEventStreamIsFollowed(t *testing.T) {
-	mn := peertest.Net(t)
-	priv, pub := gittest.KeyPair(t)
-	s := New()
-	require.NoError(t, s.Start(t.Context(), lone(t, mn, map[string]any{
-		"forges": []any{map[string]any{
-			"host": "review.example.com", "driver": "gerrit",
-			"hostkeys": []any{strings.TrimSpace(string(gossh.MarshalAuthorizedKey(pub)))},
-			"events":   map[string]any{"address": "127.0.0.1:1", "user": "tau", "key": priv},
-		}},
-	})))
-	require.NoError(t, s.Close(), "and the stream it opened stops with it")
-}
-
 func TestASectionGivenInGoKeepsTheDefaultsItLeavesOut(t *testing.T) {
-	raw, err := yaml.Marshal(ingress.Config{MaxBodyBytes: 1 << 20})
+	raw, err := yaml.Marshal(ingress.Config{CallTimeout: time.Second})
 	require.NoError(t, err)
 	var cfg config
 	require.NoError(t, yaml.Unmarshal(raw, &cfg))

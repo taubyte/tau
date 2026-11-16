@@ -401,6 +401,14 @@ func TestTheCloudsServicesReadLinksByProjectOrRepository(t *testing.T) {
 	require.NotEqual(t, connect.CodeNotFound, code(err), "a store that cannot answer said nothing is kept")
 	v.fail = nil
 
+	proven, err := c.Prove(ctx, connect.NewRequest(&authv1.ProveLinkRequest{Project: p.ID, Repository: "GitHub.com/Acme/Shop"}))
+	require.NoError(t, err)
+	require.NotZero(t, proven.Msg.GetProvenUnix())
+	_, err = c.Prove(ctx, connect.NewRequest(&authv1.ProveLinkRequest{Project: other.ID, Repository: codeRepo}))
+	require.Equal(t, connect.CodeNotFound, code(err))
+	_, err = c.Prove(ctx, connect.NewRequest(&authv1.ProveLinkRequest{Project: p.ID, Repository: "nope"}))
+	require.Equal(t, connect.CodeInvalidArgument, code(err))
+
 	role, err := c.Role(ctx, connect.NewRequest(&authv1.LinkRoleRequest{Project: p.ID, User: "u1"}))
 	require.NoError(t, err)
 	require.Equal(t, authv1.OrgRole(Owner), role.Msg.GetRole())

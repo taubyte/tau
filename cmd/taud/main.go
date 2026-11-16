@@ -94,7 +94,7 @@ func startCommand(started func(*boot.Running)) *cli.Command {
 				return err
 			}
 
-			running, err := boot.Start(ctx.Context, file, shipped(), composed...)
+			running, err := boot.Start(ctx.Context, file, shipped{}, composed...)
 			if err != nil {
 				return err
 			}

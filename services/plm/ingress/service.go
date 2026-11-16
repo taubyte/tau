@@ -1,16 +1,12 @@
 package ingress
 
 import (
-	"context"
 	"errors"
 	"fmt"
 	"net/http"
 	"strings"
-	"sync"
-	"sync/atomic"
 	"time"
 
-	"github.com/taubyte/tau/pkg/tenancy"
 	"github.com/taubyte/tau/services/plm/uploads"
 )
 
@@ -19,43 +15,25 @@ import (
 // through interfaces. It binds no port and holds no host.Host, so the swarm cannot
 // dial it.
 type Service struct {
-	hooks      Hooks
-	deliveries Deliveries
-	projects   Projects
-	callers    Callers
-	jobs       Jobs
-	vault      Vault
-	domains    Domains
-	linker     Linker
-	assets     Assets
-	tenancy    tenancy.Tenancy
-	streams    Streams
-	linked     Linked
-	uploads    *uploads.Dir
-	published  Published
-	cfg        Config
-	cloudFqdn  string
+	projects  Projects
+	callers   Callers
+	jobs      Jobs
+	vault     Vault
+	domains   Domains
+	linker    Linker
+	assets    Assets
+	uploads   *uploads.Dir
+	published Published
+	cfg       Config
+	cloudFqdn string
 
 	now    func() time.Time
 	logf   func(string, ...any)
 	router http.Handler
 
-	// Four limiters, two per public surface, and the hook cache; the keyed ones share
-	// the bounded expiring map type (secrets.go, ratelimit.go).
-	secrets       *hookCache
-	hookBuckets   *cache[*bucket]
+	// The job API's two limiters (ratelimit.go).
 	callerBuckets *cache[*bucket]
-	globalHooks   *bucket
 	globalJobs    *bucket
-
-	startMu     sync.Mutex
-	started     bool
-	stopStreams context.CancelFunc
-	streaming   sync.WaitGroup
-
-	closeOnce sync.Once
-	closeErr  error
-	closed    atomic.Bool
 }
 
 // Option configures an options value; New builds the Service once from the
@@ -63,34 +41,18 @@ type Service struct {
 type Option func(*options) error
 
 type options struct {
-	hooks      Hooks
-	deliveries Deliveries
-	projects   Projects
-	callers    Callers
-	jobs       Jobs
-	vault      Vault
-	domains    Domains
-	linker     Linker
-	assets     Assets
-	tenancy    tenancy.Tenancy
-	streams    Streams
-	linked     Linked
-	published  Published
-	cloudFqdn  string
+	projects  Projects
+	callers   Callers
+	jobs      Jobs
+	vault     Vault
+	domains   Domains
+	linker    Linker
+	assets    Assets
+	published Published
+	cloudFqdn string
 
 	now  func() time.Time
 	logf func(format string, args ...any)
-}
-
-// WithHooks is where a webhook's secret is verified against. Required.
-func WithHooks(h Hooks) Option {
-	return func(o *options) error {
-		if h == nil {
-			return errors.New("build: no hooks to verify a webhook against")
-		}
-		o.hooks = h
-		return nil
-	}
 }
 
 // WithProjects is what a caller is authorized against. Required.
@@ -164,17 +126,6 @@ func WithAssets(a Assets) Option {
 	}
 }
 
-// WithDeliveries is how a webhook delivery is verified and read. Required.
-func WithDeliveries(d Deliveries) Option {
-	return func(o *options) error {
-		if d == nil {
-			return errors.New("build: no way to verify a webhook delivery")
-		}
-		o.deliveries = d
-		return nil
-	}
-}
-
 // WithCallers verifies a caller's tau token. Required.
 func WithCallers(c Callers) Option {
 	return func(o *options) error {
@@ -182,28 +133,6 @@ func WithCallers(c Callers) Option {
 			return errors.New("build: no way to verify a caller")
 		}
 		o.callers = c
-		return nil
-	}
-}
-
-// WithTenancy limits the repositories this cloud links and builds to the
-// namespaces t serves. Without it, every repository.
-func WithTenancy(t tenancy.Tenancy) Option {
-	return func(o *options) error {
-		o.tenancy = t
-		return nil
-	}
-}
-
-// WithStreams subscribes ingress to every forge event stream s offers,
-// with linked as the repositories whose heads a reconnect compares. Optional:
-// without it only webhooks trigger builds. See streams.go.
-func WithStreams(s Streams, linked Linked) Option {
-	return func(o *options) error {
-		if s == nil || linked == nil {
-			return errors.New("build: event streams need both the streams and the linked repositories")
-		}
-		o.streams, o.linked = s, linked
 		return nil
 	}
 }
@@ -216,7 +145,7 @@ func WithCloudFqdn(fqdn string) Option {
 	}
 }
 
-// WithClock replaces the time source for the hook cache and rate limiters.
+// WithClock replaces the time source for the rate limiters.
 func WithClock(now func() time.Time) Option {
 	return func(o *options) error {
 		if now == nil {
@@ -261,10 +190,6 @@ func New(cfg Config, opts ...Option) (*Service, error) {
 	// is reported as missing rather than as a nil that surfaces on the first
 	// request.
 	switch {
-	case o.hooks == nil:
-		return nil, errors.New("build: no hooks to verify a webhook against")
-	case o.deliveries == nil:
-		return nil, errors.New("build: no way to verify a webhook delivery")
 	case o.projects == nil:
 		return nil, errors.New("build: no projects to authorize against")
 	case o.jobs == nil:
@@ -283,34 +208,23 @@ func New(cfg Config, opts ...Option) (*Service, error) {
 	}
 
 	s := &Service{
-		uploads:    held,
-		hooks:      o.hooks,
-		deliveries: o.deliveries,
-		projects:   o.projects,
-		callers:    o.callers,
-		jobs:       o.jobs,
-		vault:      o.vault,
-		domains:    o.domains,
-		linker:     o.linker,
-		assets:     o.assets,
-		tenancy:    o.tenancy,
-		streams:    o.streams,
-		linked:     o.linked,
-		published:  o.published,
-		cfg:        effective,
-		cloudFqdn:  o.cloudFqdn,
-		now:        o.now,
-		logf:       o.logf,
+		uploads:   held,
+		projects:  o.projects,
+		callers:   o.callers,
+		jobs:      o.jobs,
+		vault:     o.vault,
+		domains:   o.domains,
+		linker:    o.linker,
+		assets:    o.assets,
+		published: o.published,
+		cfg:       effective,
+		cloudFqdn: o.cloudFqdn,
+		now:       o.now,
+		logf:      o.logf,
 	}
 
-	// ONLY A USABLE HOOK IS REMEMBERED — never a miss, never a failure to ask;
-	// see secrets.go.
-	s.secrets = newHookCache(s.cfg.SecretCacheMax, s.cfg.SecretCacheTTL, s.now, s.fetchHook)
-	// A bucket lives one refill period. The two keyed maps are separate so a flood of
-	// invented keys on one surface cannot evict the other's buckets.
-	s.hookBuckets = newCache[*bucket](s.cfg.SecretCacheMax, max(s.cfg.HookRate.Per, time.Second), s.now)
-	s.callerBuckets = newCache[*bucket](s.cfg.SecretCacheMax, max(s.cfg.CallerRate.Per, time.Second), s.now)
-	s.globalHooks = newBucket(s.cfg.WebhookRate, s.now)
+	// A bucket lives one refill period.
+	s.callerBuckets = newCache[*bucket](s.cfg.CallerCacheMax, max(s.cfg.CallerRate.Per, time.Second), s.now)
 	s.globalJobs = newBucket(s.cfg.JobRate, s.now)
 	s.router = s.cors(s.mount())
 
@@ -319,41 +233,6 @@ func New(cfg Config, opts ...Option) (*Service, error) {
 
 // Handler is the routes, which plm attaches to its node's HTTP.
 func (s *Service) Handler() http.Handler { return s.router }
-
-// Start starts what the routes need running: the subscriptions to forges' event
-// streams. Twice or after Close is an error.
-func (s *Service) Start(ctx context.Context) error {
-	s.startMu.Lock()
-	defer s.startMu.Unlock()
-
-	if s.closed.Load() {
-		return errors.New("build: closed")
-	}
-	if s.started {
-		return errors.New("build: already started")
-	}
-	s.started = true
-	s.startStreams(ctx)
-	return nil
-}
-
-// Close is idempotent: it stops the stream subscriptions and waits for them. It
-// closes nothing it was handed.
-func (s *Service) Close() error {
-	s.closeOnce.Do(func() {
-		s.closed.Store(true)
-
-		s.startMu.Lock()
-		stop := s.stopStreams
-		s.startMu.Unlock()
-
-		if stop != nil {
-			stop()
-			s.streaming.Wait()
-		}
-	})
-	return s.closeErr
-}
 
 func (s *Service) log(format string, args ...any) { s.logf(format, args...) }
 

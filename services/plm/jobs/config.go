@@ -98,6 +98,15 @@ type Config struct {
 	// is kept however old, since what runs is resolved through it. Zero means
 	// DefaultJobRetention.
 	JobRetention time.Duration `yaml:"jobRetention"`
+
+	// EligibleRefs are the refs a push is built for; nil means
+	// descriptor.DefaultEligibleRefs. Every push meets them in Enqueue, whoever
+	// hands it over.
+	EligibleRefs []string `yaml:"eligibleRefs,omitempty"`
+
+	// Tenancy is the cloud's (a cloud-wide key): a repository outside it is not
+	// built, even for a genuine push.
+	Tenancy []string `yaml:"tenancy,omitempty"`
 }
 
 // withDefaults fills in the zero values and refuses the combinations that have
@@ -167,6 +176,14 @@ func (c Config) withDefaults() (Config, error) {
 	}
 	if c.PublishTimeout == 0 {
 		c.PublishTimeout = DefaultPublishTimeout
+	}
+	for _, ref := range c.EligibleRefs {
+		if ref == "" {
+			return c, fmt.Errorf("build: eligibleRefs holds an empty ref")
+		}
+	}
+	if c.EligibleRefs == nil {
+		c.EligibleRefs = descriptor.DefaultEligibleRefs()
 	}
 	// The publish is spent out of ClaimMargin (ack, ship the log, write the terminal
 	// record), so it must fit inside it.

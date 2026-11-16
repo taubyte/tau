@@ -897,7 +897,8 @@ func newHarnessRigged(t testing.TB, over Store, store *fakeStore, adjust func(*C
 
 	opts = append([]option{withClock(clock.now), on.builders()}, opts...)
 
-	var cfg Config
+	// The harness's cloud builds every branch its tests push.
+	cfg := Config{EligibleRefs: []string{testRef, otherRef, "refs/heads/next"}}
 	if adjust != nil {
 		adjust(&cfg)
 	}

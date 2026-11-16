@@ -12,8 +12,8 @@ import (
 // of themselves.
 func TestTheServicesSporeDriveNamesAreTheOnesTauShips(t *testing.T) {
 	ships := map[string]bool{}
-	for _, s := range (dream.Shipped{}).Hand().All {
-		ships[s.Descriptor().Name] = s.Descriptor().Public
+	for _, d := range (dream.Shipped{}).Hand().Descriptors() {
+		ships[d.Name] = d.Public
 	}
 	require.Equal(t, ships, tauShips)
 }

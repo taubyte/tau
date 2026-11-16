@@ -5,57 +5,34 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"net/http"
 	"time"
 
 	plmv1 "github.com/taubyte/tau/pkg/proto/gen/tau/plm/v1"
 	"github.com/taubyte/tau/services/auth/orgs"
+	"github.com/taubyte/tau/services/plm/descriptor"
 	"github.com/taubyte/tau/services/plm/linked"
 )
 
 // Defaults, each a Config field set through New, never a shared package global.
 const (
-	// DefaultMaxBodyBytes bounds a webhook body; GitHub's push payloads stay well
-	// under a mebibyte, and a stranger must not decide how much this process reads.
-	DefaultMaxBodyBytes = 1 << 20
 	// DefaultCallTimeout bounds one call into jobs or auth, so a silent
 	// one costs bounded memory on internet-facing connections.
 	DefaultCallTimeout = 30 * time.Second
-	// DefaultSecretCacheTTL is how long a hook's registration is believed, bounding
-	// how long a replaced secret or an unlinked project's deliveries still verify.
-	DefaultSecretCacheTTL = time.Minute
-	// DefaultSecretCacheMax bounds the cache and the per-hook rate limiter
-	// alike. Both are keyed by a string a stranger chooses, so both need a
-	// ceiling; see ratelimit.go for what that ceiling costs.
-	DefaultSecretCacheMax = 1024
-	// DefaultHookSecretGrace is how long a replaced hook secret still verifies, for
-	// in-flight deliveries and forges not yet updated; auth keeps the secret a link's
-	// new one replaced, with when.
-	DefaultHookSecretGrace = time.Hour
-
-	// DefaultStreamBackoff and DefaultStreamBackoffMax bound how soon a forge
-	// event stream that broke is opened again: the first wait, doubled per
-	// failure up to the ceiling, and back to the first once one connects.
-	DefaultStreamBackoff    = time.Second
-	DefaultStreamBackoffMax = time.Minute
+	// DefaultCallerCacheMax bounds the per-credential rate limiter, keyed by a
+	// digest of a string a stranger chooses; see ratelimit.go for what that
+	// ceiling costs.
+	DefaultCallerCacheMax = 1024
 	// DefaultFollowBackoff and DefaultFollowBackoffMax pace a follow asking
 	// again for a log no node is writing yet: the first wait, doubled per ask
 	// up to the ceiling. Each ask walks the plm nodes, the leader's answer
 	// behind a barrier, so the ceiling is what a long queue costs per viewer.
 	DefaultFollowBackoff    = 500 * time.Millisecond
 	DefaultFollowBackoffMax = 2 * time.Second
-	// DefaultStreamResync is how often a connected stream's linked repositories have
-	// their heads compared anyway, since a stream has no replay (streams.go).
-	DefaultStreamResync = 5 * time.Minute
 )
 
-// The four limits, two per public surface, so neither surface's flood spends the
-// other's budget (ratelimit.go). Defaults, so an unconfigured Config is limited.
-// The two webhook limits also bound hook lookups: an admitted request makes at
-// most one.
+// The two limits on the job API (ratelimit.go). Defaults, so an unconfigured
+// Config is limited.
 var (
-	DefaultHookRate    = Rate{Burst: 30, Per: time.Minute}
-	DefaultWebhookRate = Rate{Burst: 300, Per: time.Minute}
 	// DefaultCallerRate is one credential's share of the job API: about one request a
 	// second, with a minute of burst.
 	DefaultCallerRate = Rate{Burst: 60, Per: time.Minute}
@@ -63,9 +40,6 @@ var (
 	// a new bearer token gets a fresh per-credential bucket.
 	DefaultJobRate = Rate{Burst: 600, Per: time.Minute}
 )
-
-// DefaultEligibleRefs is restated rather than imported from v1's frozen specs.
-func DefaultEligibleRefs() []string { return []string{"refs/heads/main", "refs/heads/master"} }
 
 // Rate is a token bucket: Burst requests may arrive at once, and the bucket
 // refills at Burst tokens per Per.
@@ -90,44 +64,27 @@ func (r Rate) valid() error {
 // Config is what an operator declared. A plain value: no live objects, no
 // setters, and it round-trips through yaml.
 type Config struct {
-	// MaxBodyBytes bounds one webhook body. Zero means DefaultMaxBodyBytes.
-	MaxBodyBytes int64 `yaml:"maxBodyBytes"`
-
 	// CallTimeout bounds one call out of this process. Zero means
 	// DefaultCallTimeout.
 	CallTimeout time.Duration `yaml:"callTimeout"`
 
-	// EligibleRefs are the refs a push is built for; nil means DefaultEligibleRefs.
-	// The one place that decides, before Enqueue.
+	// EligibleRefs are the refs a build is asked for; nil means
+	// descriptor.DefaultEligibleRefs. The same key the queue reads, so a build
+	// asked for a ref it would refuse is refused before anything is kept.
 	EligibleRefs []string `yaml:"eligibleRefs,omitempty"`
 
 	// Origins are the browser origins (scheme://host[:port]) whose pages may call this
 	// ingress; no cookie is ever accepted (cors.go).
 	Origins []string `yaml:"origins,omitempty"`
 
-	// HookRate limits one hook id, WebhookRate the webhook route, CallerRate one
-	// credential, JobRate the job routes. Each surface has its own pair so a flood
-	// on one cannot lock out the other. A zero Rate means the default; turning one
-	// off takes a period with a burst of zero.
-	HookRate    Rate `yaml:"hookRate"`
-	WebhookRate Rate `yaml:"webhookRate"`
-	CallerRate  Rate `yaml:"callerRate"`
-	JobRate     Rate `yaml:"jobRate"`
+	// CallerRate limits one credential, JobRate the job routes. A zero Rate means
+	// the default; turning one off takes a period with a burst of zero.
+	CallerRate Rate `yaml:"callerRate"`
+	JobRate    Rate `yaml:"jobRate"`
 
-	// SecretCacheTTL and SecretCacheMax bound how long and how much of auth's
-	// answer this process keeps. Zero means the matching default.
-	SecretCacheTTL time.Duration `yaml:"secretCacheTTL"`
-	SecretCacheMax int           `yaml:"secretCacheMax"`
-
-	// HookSecretGrace is how long a rotated hook secret's previous value is
-	// still accepted. Zero means the default.
-	HookSecretGrace time.Duration `yaml:"hookSecretGrace"`
-
-	// StreamBackoff, StreamBackoffMax and StreamResync pace the forge event
-	// streams (streams.go). Zero means the matching default.
-	StreamBackoff    time.Duration `yaml:"streamBackoff"`
-	StreamBackoffMax time.Duration `yaml:"streamBackoffMax"`
-	StreamResync     time.Duration `yaml:"streamResync"`
+	// CallerCacheMax bounds how many credentials' buckets this process keeps.
+	// Zero means DefaultCallerCacheMax.
+	CallerCacheMax int `yaml:"callerCacheMax"`
 
 	// FollowBackoff and FollowBackoffMax pace a follow of a job whose log no
 	// node is writing yet (jobapi.go). Zero means the matching default.
@@ -147,11 +104,6 @@ func (c Config) withDefaults() (Config, error) {
 	}
 	for _, d := range []namedDuration{
 		{"callTimeout", c.CallTimeout},
-		{"secretCacheTTL", c.SecretCacheTTL},
-		{"hookSecretGrace", c.HookSecretGrace},
-		{"streamBackoff", c.StreamBackoff},
-		{"streamBackoffMax", c.StreamBackoffMax},
-		{"streamResync", c.StreamResync},
 		{"followBackoff", c.FollowBackoff},
 		{"followBackoffMax", c.FollowBackoffMax},
 	} {
@@ -159,17 +111,8 @@ func (c Config) withDefaults() (Config, error) {
 			return c, fmt.Errorf("build: %s must not be negative", d.name)
 		}
 	}
-	if c.MaxBodyBytes < 0 {
-		return c, fmt.Errorf("build: maxBodyBytes must not be negative")
-	}
-	if c.SecretCacheMax < 0 {
-		return c, fmt.Errorf("build: secretCacheMax must not be negative")
-	}
-	if err := c.HookRate.valid(); err != nil {
-		return c, fmt.Errorf("build: hookRate: %w", err)
-	}
-	if err := c.WebhookRate.valid(); err != nil {
-		return c, fmt.Errorf("build: webhookRate: %w", err)
+	if c.CallerCacheMax < 0 {
+		return c, fmt.Errorf("build: callerCacheMax must not be negative")
 	}
 	if err := c.CallerRate.valid(); err != nil {
 		return c, fmt.Errorf("build: callerRate: %w", err)
@@ -183,35 +126,14 @@ func (c Config) withDefaults() (Config, error) {
 		}
 	}
 
-	if c.MaxBodyBytes == 0 {
-		c.MaxBodyBytes = DefaultMaxBodyBytes
-	}
 	if c.CallTimeout == 0 {
 		c.CallTimeout = DefaultCallTimeout
 	}
-	if c.SecretCacheTTL == 0 {
-		c.SecretCacheTTL = DefaultSecretCacheTTL
-	}
-	if c.SecretCacheMax == 0 {
-		c.SecretCacheMax = DefaultSecretCacheMax
-	}
-	if c.HookSecretGrace == 0 {
-		c.HookSecretGrace = DefaultHookSecretGrace
-	}
 	if c.EligibleRefs == nil {
-		c.EligibleRefs = DefaultEligibleRefs()
+		c.EligibleRefs = descriptor.DefaultEligibleRefs()
 	}
-	if c.StreamBackoff == 0 {
-		c.StreamBackoff = DefaultStreamBackoff
-	}
-	if c.StreamBackoffMax == 0 {
-		c.StreamBackoffMax = DefaultStreamBackoffMax
-	}
-	if c.StreamBackoffMax < c.StreamBackoff {
-		c.StreamBackoffMax = c.StreamBackoff
-	}
-	if c.StreamResync == 0 {
-		c.StreamResync = DefaultStreamResync
+	if c.CallerCacheMax == 0 {
+		c.CallerCacheMax = DefaultCallerCacheMax
 	}
 	if c.FollowBackoff == 0 {
 		c.FollowBackoff = DefaultFollowBackoff
@@ -222,12 +144,6 @@ func (c Config) withDefaults() (Config, error) {
 	if c.FollowBackoffMax < c.FollowBackoff {
 		c.FollowBackoffMax = c.FollowBackoff
 	}
-	if c.HookRate == (Rate{}) {
-		c.HookRate = DefaultHookRate
-	}
-	if c.WebhookRate == (Rate{}) {
-		c.WebhookRate = DefaultWebhookRate
-	}
 	if c.CallerRate == (Rate{}) {
 		c.CallerRate = DefaultCallerRate
 	}
@@ -237,64 +153,12 @@ func (c Config) withDefaults() (Config, error) {
 	return c, nil
 }
 
-// Hook verifies a delivery addressed to one project: each repository with its own
-// webhook secret, so a signature is good for its own repository only.
-type Hook struct {
-	Project      string
-	Repositories []HookRepository
-}
-
-// HookRepository is one linked repository and its webhook secret, with the
-// secret that one replaced and when, if the vault still holds it.
-type HookRepository struct {
-	Key    string
-	Secret []byte
-
-	Previous []byte
-	Replaced time.Time
-}
-
-// ErrNoHook is a project this cloud cannot verify a push for; an answer the route
-// denies, unlike a failure to ask (503).
-var ErrNoHook = errors.New("build: no hook for this project")
-
-// Hooks is a project's webhook, from the links auth keeps and their credentials.
-type Hooks interface {
-	// Hook returns project's hook, or ErrNoHook.
-	Hook(ctx context.Context, project string) (Hook, error)
-}
-
-// Deliveries authenticates a webhook delivery and says what it means; an interface
-// since the forge is the host's answer (forgeauth).
-type Deliveries interface {
-	// Verify checks one delivery against its hook under the repository's own scheme
-	// and secret and returns the push; a delivery naming another repository does not
-	// verify. ErrNotAPush and ErrRefDeleted are genuine non-builds, ErrMalformed a
-	// genuine delivery with no usable push, ErrUnverified not genuine; anything else
-	// is a hook that cannot be checked.
-	Verify(hook Hook, header http.Header, body []byte) (Push, error)
-}
-
-// Push is what a verified delivery means: plm.proto's PushEvent, nothing else.
+// Push is a build somebody asked for: plm.proto's PushEvent, nothing else.
 type Push struct {
 	Repository string
 	Ref        string
 	Commit     string
 }
-
-var (
-	// ErrNotAPush is a genuine delivery of another event, such as a ping.
-	ErrNotAPush = errors.New("build: not a push event")
-
-	// ErrRefDeleted is a genuine push that deletes its ref.
-	ErrRefDeleted = errors.New("build: the push deletes its ref")
-
-	// ErrUnverified is a delivery that does not prove it came from the hook.
-	ErrUnverified = errors.New("build: the delivery does not verify")
-
-	// ErrMalformed is a delivery that verified and names no usable push.
-	ErrMalformed = errors.New("build: the delivery names no usable push")
-)
 
 // Projects is auth's links, as authorization reads them.
 type Projects interface {
@@ -327,25 +191,6 @@ type Linker interface {
 	ProjectRecord(ctx context.Context, projectID string) (linked.Record, error)
 }
 
-// Streams is a forge's own push feed, for forges with no signed webhook (Gerrit).
-// A streamed push goes the way a verified delivery does.
-type Streams interface {
-	// Hosts is every forge host with a feed.
-	Hosts() []string
-	// Stream holds one subscription: ready once accepted, then emit per push (an error
-	// for a claim the forge layer refused). It returns when ctx ends or the feed
-	// breaks, and never reconnects.
-	Stream(ctx context.Context, host string, ready func(), emit func(Push, error)) error
-	// Heads is one repository's branch heads, as pushes.
-	Heads(ctx context.Context, repository string) ([]Push, error)
-}
-
-// Linked is every repository linked to a project on this cloud, as spelled
-// when linked: the set a reconnected stream compares heads for.
-type Linked interface {
-	LinkedRepositories(ctx context.Context) ([]string, error)
-}
-
 // Jobs is build's private side as ingress sees it: plm.proto's five RPCs
 // and nothing else, an interface so routes test against a fake.
 type Jobs interface {
@@ -371,31 +216,4 @@ var ErrBadCredential = errors.New("build: the credential is not accepted")
 // Assets reads what a build stored, by the content id a job records.
 type Assets interface {
 	Read(ctx context.Context, cid string) (io.ReadCloser, error)
-}
-
-// accepting is the hook as a delivery is verified against now: each
-// repository under its secret, and under its previous one while the grace since
-// the replacement lasts.
-func (h Hook) accepting(now time.Time, grace time.Duration) Hook {
-	out := Hook{Project: h.Project, Repositories: make([]HookRepository, 0, len(h.Repositories))}
-	for _, r := range h.Repositories {
-		out.Repositories = append(out.Repositories, HookRepository{Key: r.Key, Secret: r.Secret})
-	}
-	for _, r := range h.Repositories {
-		if len(r.Previous) > 0 && now.Before(r.Replaced.Add(grace)) {
-			out.Repositories = append(out.Repositories, HookRepository{Key: r.Key, Secret: r.Previous})
-		}
-	}
-	return out
-}
-
-// signed reports whether any of the hook's repositories has a secret to
-// verify a delivery with.
-func (h Hook) signed() bool {
-	for _, r := range h.Repositories {
-		if len(r.Secret) > 0 {
-			return true
-		}
-	}
-	return false
 }

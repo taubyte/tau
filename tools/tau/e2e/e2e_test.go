@@ -102,22 +102,48 @@ func signUp(t *testing.T, cloud at, f *fake.Served, profile string) {
 const e2eName = "e2e.test"
 
 // at is a dream cloud as the CLI reaches it: dream serves each public service on
-// a loopback address of its own, so the CLI is handed auth's and plm's.
-type at struct{ auth, plm string }
+// a loopback address of its own, so the CLI is handed auth's and plm's. forge's is
+// where a test delivers what a git host would.
+type at struct {
+	auth, plm, forge string
+	u                *dream.Cloud
+}
 
 func (a at) flags() []string {
 	return []string{"--cloud", e2eName, "--auth", a.auth, "--plm", a.plm}
 }
 
-// doors is where dream serves auth on node and plm on build.
-func doors(t *testing.T, u *dream.Cloud, node, build int) at {
+// doors is where dream serves auth on node, plm on build and forge on hooks.
+func doors(t *testing.T, u *dream.Cloud, node, build, hooks int) at {
 	t.Helper()
 	door := func(i int, name string) string {
 		a := u.DoorAddr(u.Pids()[i], name)
 		require.NotNil(t, a, "dream serves no door for %s", name)
 		return "http://" + a.String()
 	}
-	return at{auth: door(node, service.Auth), plm: door(build, service.PLM)}
+	return at{auth: door(node, service.Auth), plm: door(build, service.PLM), forge: door(hooks, service.Forge), u: u}
+}
+
+// proven has each of repos' hooks for project pinged at forge's door, as a git
+// host does a hook it was just given, and returns once every auth node reads each
+// link proven: forge proves one on its hook's ping and a read with its deploy key.
+func (a at) proven(t *testing.T, f *fake.Forge, project string, repos ...repokey.Key) {
+	t.Helper()
+	keys := make([]string, 0, len(repos))
+	for _, repo := range repos {
+		pinged := false
+		for _, h := range installed(t, f, repo) {
+			if !strings.HasSuffix(h.Callback, "/hook/"+project) {
+				continue
+			}
+			resp := post(t, f, a.forge+"/hook/"+project, repo, f.HookWire(h.Handle), "")
+			require.Equal(t, http.StatusAccepted, resp.StatusCode, "forge did not prove %s", repo)
+			pinged = true
+		}
+		require.True(t, pinged, "%s holds no hook for %s", repo, project)
+		keys = append(keys, repo.String())
+	}
+	require.NoError(t, a.u.Proven(t.Context(), project, keys...))
 }
 
 // e2eCloud is the fleet's cloud fqdn.
@@ -127,7 +153,7 @@ const e2eCloud = "tau.e2e.test"
 // the others only build. The fake forge serves git over https and
 // ssh, and every node pins its ssh host key, so a build confirms and clones
 // over the deploy key the CLI installed.
-func fleet(t *testing.T, f *fake.Served, opts ...instance.Option) (front at, otherPLM string) {
+func fleet(t *testing.T, f *fake.Served, opts ...instance.Option) (front at, otherForge string) {
 	t.Helper()
 	var err error
 	forges, err = f.Registry(forge.Policy{AllowInsecureCallback: true})
@@ -145,7 +171,7 @@ func fleet(t *testing.T, f *fake.Served, opts ...instance.Option) (front at, oth
 			c.Forges = []drivers.Forge{{Host: f.Host(), Driver: drivers.GitHub, HostKeys: []string{f.HostKey()}, CA: f.CA()}}
 			c.SetSection(service.Auth, admin(t, *c))
 			if index > 0 {
-				c.Services = []string{service.PLM}
+				c.Services = []string{service.PLM, service.Forge}
 			}
 		},
 	})
@@ -162,7 +188,7 @@ func fleet(t *testing.T, f *fake.Served, opts ...instance.Option) (front at, oth
 		}
 		return true
 	}, time.Minute, 100*time.Millisecond, "the plm nodes never found each other")
-	return doors(t, u, 0, 1), doors(t, u, 0, 2).plm
+	return doors(t, u, 0, 1, 1), doors(t, u, 0, 2, 2).forge
 }
 
 const adminPassword = "correct horse battery"
@@ -185,7 +211,7 @@ func TestTheCLIAgainstARealFleet(t *testing.T) {
 	f, err := fake.Serve(fake.GitHubLike)
 	require.NoError(t, err)
 	t.Cleanup(func() { f.Close() })
-	cloud, otherCloud := fleet(t, f)
+	cloud, otherForge := fleet(t, f)
 
 	// The forge sign-in hands its credential back, and the CLI keeps it.
 	signUp(t, cloud, f, "owner")
@@ -225,7 +251,7 @@ func TestTheCLIAgainstARealFleet(t *testing.T) {
 	wire := f.LastHookWire()
 	hooks := installed(t, f.Forge, configRepo)
 	require.Len(t, hooks, 1)
-	require.Equal(t, "https://"+service.PLM+"."+e2eCloud+"/hook/"+linked.ProjectID, hooks[0].Callback)
+	require.Equal(t, "https://"+service.Forge+"."+e2eCloud+"/hook/"+linked.ProjectID, hooks[0].Callback)
 	require.True(t, f.LastDeployKeyReadOnly())
 
 	// A second repository joins the project on its own link.
@@ -243,16 +269,20 @@ func TestTheCLIAgainstARealFleet(t *testing.T) {
 		require.NotContains(t, listed.stdout+listed.stderr, name, "a link's credential is among the project's secrets")
 	}
 
+	// NOTHING BUILDS BEFORE FORGE PROVES THE LINKS (D90): each hook's ping, signed
+	// with its secret, and a read of the repository with its deploy key.
+	cloud.proven(t, f.Forge, linked.ProjectID, configRepo, codeRepo)
+
 	// THE PUSH IS VERIFIED BY THE REPOSITORY'S OWN SECRET, and confirmed at the
 	// forge over the deploy key by the builder that plans it: a commit the branch
 	// does not hold is queued, and builds nothing.
-	hook := cloud.plm + "/hook/" + linked.ProjectID
+	hook := cloud.forge + "/hook/" + linked.ProjectID
 	require.Equal(t, http.StatusNotFound, deliver(t, f.Forge, hook, configRepo, "not-the-secret", linked.Pushed).StatusCode)
 	require.Equal(t, http.StatusAccepted, deliver(t, f.Forge, hook, configRepo, wire, strings.Repeat("a", 40)).StatusCode)
 	require.Eventually(t, func() bool {
 		return deliver(t, f.Forge, hook, configRepo, wire, linked.Pushed).StatusCode == http.StatusAccepted
 	}, time.Minute, time.Second, "the pushed commit was never confirmed")
-	require.Equal(t, http.StatusAccepted, deliver(t, f.Forge, otherCloud+"/hook/"+linked.ProjectID, configRepo, wire, linked.Pushed).StatusCode)
+	require.Equal(t, http.StatusAccepted, deliver(t, f.Forge, otherForge+"/hook/"+linked.ProjectID, configRepo, wire, linked.Pushed).StatusCode)
 
 	type job struct {
 		ID     string `json:"id"`
@@ -353,10 +383,21 @@ func TestTheCLIAgainstARealFleet(t *testing.T) {
 // signs: an HMAC of the body keyed with the wire secret it was given.
 func deliver(t *testing.T, f *fake.Forge, hook string, repo repokey.Key, wire, commit string) *http.Response {
 	t.Helper()
-	// The fake builds the payload; it is re-signed with the installed wire.
+	return post(t, f, hook, repo, wire, commit)
+}
+
+// post is a push of commit to repo's main branch delivered to hook, or the ping a
+// new hook is sent when commit is empty. The fake builds the payload; it is signed
+// again with the installed wire.
+func post(t *testing.T, f *fake.Forge, hook string, repo repokey.Key, wire, commit string) *http.Response {
+	t.Helper()
 	scratch, err := forge.NewSecret()
 	require.NoError(t, err)
-	d, err := f.Delivery(forge.Hook{Key: repo, Scheme: forge.SchemeHubSHA256, Secret: scratch}, "refs/heads/main", commit)
+	at := forge.Hook{Key: repo, Scheme: forge.SchemeHubSHA256, Secret: scratch}
+	d, err := f.NonPushDelivery(at)
+	if commit != "" {
+		d, err = f.Delivery(at, "refs/heads/main", commit)
+	}
 	require.NoError(t, err)
 	mac := hmac.New(sha256.New, []byte(wire))
 	mac.Write(d.Body)

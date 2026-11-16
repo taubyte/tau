@@ -3,9 +3,11 @@ package jobs
 import (
 	"context"
 	"errors"
+	"slices"
 
 	"connectrpc.com/connect"
 
+	"github.com/taubyte/tau/pkg/git/repokey"
 	plmv1 "github.com/taubyte/tau/pkg/proto/gen/tau/plm/v1"
 	"github.com/taubyte/tau/services/plm/run"
 )
@@ -42,6 +44,9 @@ func (s *server) enqueue(ctx context.Context, p *plmv1.PushEvent) (string, error
 	}
 	if !validCommitSHA(p.GetCommitSha()) {
 		return "", errInvalidArgument("commit %q is not a full object name", p.GetCommitSha())
+	}
+	if err := s.refusal(key, p.GetRef()); err != nil {
+		return "", err
 	}
 
 	if err := s.lead(); err != nil {
@@ -83,6 +88,21 @@ func (s *server) enqueue(ctx context.Context, p *plmv1.PushEvent) (string, error
 	}
 
 	return id, s.create(id, key.String(), p.GetRef(), p.GetCommitSha(), projectID)
+}
+
+// refusal is why a genuine push is not built here, or nil: a ref this cloud does
+// not build, or a repository outside its tenancy. Every push meets it, whoever
+// handed it over.
+func (s *server) refusal(key repokey.Key, ref string) error {
+	if !slices.Contains(s.cfg.EligibleRefs, ref) {
+		return errFailedPrecondition("%s is not a ref this cloud builds", ref)
+	}
+	if s.tenancy.Configured() {
+		if err := s.tenancy.Refuse(key); err != nil {
+			return errFailedPrecondition("%v", err)
+		}
+	}
+	return nil
 }
 
 // resume answers a push this service already has; the read and the push it decides

@@ -16,7 +16,7 @@ import (
 	gossh "golang.org/x/crypto/ssh"
 )
 
-func TestAFrontendFollowsAForgesEventStream(t *testing.T) {
+func TestForgeFollowsAGitHostsEventStream(t *testing.T) {
 	mn := peertest.Net(t)
 	sshd, err := net.Listen("tcp", "127.0.0.1:0")
 	require.NoError(t, err)
@@ -33,7 +33,7 @@ func TestAFrontendFollowsAForgesEventStream(t *testing.T) {
 
 	priv, pub := gittest.KeyPair(t)
 	n, _, _ := makeNode(t, mn, Config{
-		Services: []string{service.PLM},
+		Services: []string{service.Forge},
 		Forges: []drivers.Forge{{
 			Host: "review.example.com", Driver: drivers.Gerrit,
 			Events:   &drivers.Events{Address: sshd.Addr().String(), User: "tau-bot", Key: priv},
@@ -45,6 +45,6 @@ func TestAFrontendFollowsAForgesEventStream(t *testing.T) {
 	select {
 	case <-dialled:
 	case <-time.After(10 * time.Second):
-		t.Fatal("ingress never dialled the forge's event stream")
+		t.Fatal("forge never dialled the git host's event stream")
 	}
 }

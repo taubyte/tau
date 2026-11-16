@@ -3,7 +3,6 @@ package ingress
 import (
 	"crypto/sha256"
 	"encoding/hex"
-	"fmt"
 	"testing"
 	"time"
 
@@ -51,40 +50,6 @@ func TestTimeGoingBackwardsDoesNotRefill(t *testing.T) {
 	require.False(t, b.allow())
 }
 
-func TestAForgottenBucketIsAFullBucket(t *testing.T) {
-	h := newHarness(t, Config{HookRate: Rate{Burst: 1, Per: time.Minute}})
-
-	require.True(t, h.allowHook("a"))
-	require.False(t, h.allowHook("a"))
-
-	h.clock.advance(time.Minute)
-	require.True(t, h.allowHook("a"))
-}
-
-func TestBucketsAreKeptApartByHook(t *testing.T) {
-	h := newHarness(t, Config{HookRate: Rate{Burst: 1, Per: time.Minute}})
-
-	require.True(t, h.allowHook("a"))
-	require.False(t, h.allowHook("a"))
-	require.True(t, h.allowHook("b"))
-}
-
-func TestThePerHookLimiterIsDefeatedByEnoughDistinctKeys(t *testing.T) {
-	h := newHarness(t, Config{
-		SecretCacheMax: 2,
-		HookRate:       Rate{Burst: 1, Per: time.Minute},
-	})
-
-	require.True(t, h.allowHook("victim"))
-	require.False(t, h.allowHook("victim"))
-
-	// Two other ids push the victim's bucket out of a two-entry map.
-	require.True(t, h.allowHook("x"))
-	require.True(t, h.allowHook("y"))
-
-	require.True(t, h.allowHook("victim"), "the evicted bucket came back full")
-}
-
 func TestACredentialNeverBecomesAMapKey(t *testing.T) {
 	h := newHarness(t, Config{CallerRate: Rate{Burst: 1, Per: time.Minute}})
 
@@ -114,20 +79,14 @@ func TestBucketsAreKeptApartByCredential(t *testing.T) {
 	require.True(t, h.allowCaller(testToken))
 }
 
-func TestAFloodOfHookIdsDoesNotEvictACallersBucket(t *testing.T) {
-	h := newHarness(t, Config{
-		SecretCacheMax: 2,
-		HookRate:       Rate{Burst: 1, Per: time.Minute},
-		CallerRate:     Rate{Burst: 1, Per: time.Minute},
-	})
+func TestAForgottenBucketIsAFullBucket(t *testing.T) {
+	h := newHarness(t, Config{CallerCacheMax: 2, CallerRate: Rate{Burst: 1, Per: time.Minute}})
 
 	require.True(t, h.allowCaller(testToken))
 	require.False(t, h.allowCaller(testToken))
 
-	// Enough hook ids to turn over a two-entry map several times.
-	for i := range 10 {
-		h.allowHook(fmt.Sprintf("invented-%d", i))
-	}
-
-	require.False(t, h.allowCaller(testToken), "the caller's spent bucket came back full")
+	// Two other credentials push the first one's bucket out of a two-entry map.
+	require.True(t, h.allowCaller("x"))
+	require.True(t, h.allowCaller("y"))
+	require.True(t, h.allowCaller(testToken), "the evicted bucket came back full")
 }

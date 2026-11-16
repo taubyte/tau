@@ -68,9 +68,6 @@ func (s *Service) handleSetSecret(w http.ResponseWriter, r *http.Request, token,
 		respond(w, err)
 		return
 	}
-	// A rotated hook secret is believed now on this node; other plm nodes catch up
-	// by re-asking on a failed verification (webhook.go).
-	s.secrets.drop(projectID)
 	w.WriteHeader(http.StatusNoContent)
 }
 
@@ -92,7 +89,6 @@ func (s *Service) handleDeleteSecret(w http.ResponseWriter, r *http.Request, tok
 		respond(w, err)
 		return
 	}
-	s.secrets.drop(projectID)
 	w.WriteHeader(http.StatusNoContent)
 }
 

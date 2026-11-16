@@ -21,6 +21,11 @@ var Protocol = rpc.Protocol(plmv1connect.QueueServiceName)
 // BuilderProtocol is "/tau/builder/v1", what a builder serves.
 var BuilderProtocol = rpc.Protocol(builderv1connect.BuilderServiceName)
 
+// DefaultEligibleRefs is the refs a cloud builds unless plm's section names
+// others, read by its queue and by its routes alike. Restated rather than
+// imported from v1's frozen specs.
+func DefaultEligibleRefs() []string { return []string{"refs/heads/main", "refs/heads/master"} }
+
 // QueueDomain names the consistency domain plm's queue lives in, fixed by
 // plm.proto. Exported so the composer knows which domain to open.
 const QueueDomain = "plm/queue"

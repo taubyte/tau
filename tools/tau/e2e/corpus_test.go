@@ -155,8 +155,8 @@ func copyFile(from, to string) error {
 type layout int
 
 const (
-	// together is every service but plm on one node, with a container daemon to
-	// build and run in, and plm on a second.
+	// together is every service but plm and forge on one node, with a container
+	// daemon to build and run in, and plm and forge on a second.
 	together layout = iota
 	// apart is each service on a node of its own, so a service reaches every other
 	// over the network, and a project works only if none leans on one beside it.
@@ -166,7 +166,7 @@ const (
 // shapes is what each node runs, by node; nil leaves a node what its config says.
 func (l layout) shapes() [][]string {
 	if l == together {
-		return [][]string{nil, {service.PLM}}
+		return [][]string{nil, {service.PLM, service.Forge}}
 	}
 	var out [][]string
 	for _, name := range dream.Names(dream.Shipped{}) {
@@ -227,7 +227,7 @@ func cloud(t *testing.T, f *fake.Served, l layout, configure func(*instance.Conf
 		require.True(t, ok)
 		return n
 	}
-	return doors(t, u, l.node(service.Auth), l.node(service.PLM)), &serving{
+	return doors(t, u, l.node(service.Auth), l.node(service.PLM), l.node(service.Forge)), &serving{
 		gateway: running(service.Gateway), worker: running(service.Worker),
 		dns: running(service.DNS), manifests: running(service.Manifests),
 	}
@@ -553,6 +553,7 @@ type builtResource struct {
 // underTest is a cloud a developer is signed in to, at a forge it serves.
 type underTest struct {
 	f       *fake.Served
+	cloud   at
 	serving *serving
 }
 
@@ -570,7 +571,7 @@ func signedIn(t *testing.T, l layout, configure func(*instance.Config)) *underTe
 	cloud, serving := cloud(t, f, l, configure)
 
 	signUp(t, cloud, f, "")
-	return &underTest{f: f, serving: serving}
+	return &underTest{f: f, cloud: cloud, serving: serving}
 }
 
 func bothWays(t *testing.T, l layout, c corpusCase) {
@@ -603,6 +604,11 @@ func (u *underTest) bothWays(t *testing.T, c corpusCase) {
 		}
 		until(t, "link", func() result { return tau(args...) })
 	}
+	linked := []repokey.Key{configRepo}
+	for _, r := range code {
+		linked = append(linked, r.key)
+	}
+	u.cloud.proven(t, f.Forge, id, linked...)
 	for _, r := range code {
 		pushed(t, f, r)
 	}

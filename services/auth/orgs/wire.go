@@ -47,11 +47,11 @@ func (s *Server) Mount(mux *http.ServeMux) {
 // MountLinks serves LinkService on mux, auth's p2p one: the cloud's own services
 // read links and their credentials there.
 func (s *Server) MountLinks(mux *http.ServeMux) {
-	mux.Handle(authv1connect.NewLinkServiceHandler(linkHandler{s.orgs}, codec.Option()))
+	mux.Handle(authv1connect.NewLinkServiceHandler(linkHandler{s}, codec.Option()))
 }
 
 // Links is LinkService as a client on this node calls it, with no stream.
-func (s *Server) Links() authv1connect.LinkServiceClient { return linkHandler{s.orgs} }
+func (s *Server) Links() authv1connect.LinkServiceClient { return linkHandler{s} }
 
 // Orgs is the database this node serves.
 func (s *Server) Orgs() *Orgs { return s.orgs }
@@ -70,21 +70,31 @@ var (
 
 // leader is a client of the node leading the orgs database, when that is another.
 func (s *Server) leader(h http.Header) (authv1connect.OrgServiceClient, *rpc.Client, error) {
+	conn, err := s.leaderConn(h)
+	if conn == nil || err != nil {
+		return nil, nil, err
+	}
+	return authv1connect.NewOrgServiceClient(conn.HTTP(), conn.URL(), codec.Option()), conn, nil
+}
+
+// leaderConn is a connection to the node leading the orgs database, nil when this
+// node leads it.
+func (s *Server) leaderConn(h http.Header) (*rpc.Client, error) {
 	if s.Leads() {
-		return nil, nil, nil
+		return nil, nil
 	}
 	if h.Get(sentHeader) != "" {
-		return nil, nil, connect.NewError(connect.CodeUnavailable, errMoving)
+		return nil, connect.NewError(connect.CodeUnavailable, errMoving)
 	}
 	id, err := s.group.Leader()
 	if err != nil {
-		return nil, nil, connect.NewError(connect.CodeUnavailable, errors.Join(errNoLeader, err))
+		return nil, connect.NewError(connect.CodeUnavailable, errors.Join(errNoLeader, err))
 	}
 	conn, err := rpc.NewClient(s.host, id, s.protocol)
 	if err != nil {
-		return nil, nil, connect.NewError(connect.CodeUnavailable, err)
+		return nil, connect.NewError(connect.CodeUnavailable, err)
 	}
-	return authv1connect.NewOrgServiceClient(conn.HTTP(), conn.URL(), codec.Option()), conn, nil
+	return conn, nil
 }
 
 // write makes a write here when this node leads, and on the leader otherwise.
@@ -311,7 +321,7 @@ func (h handler) ListLinks(ctx context.Context, req *connect.Request[authv1.List
 	})
 }
 
-type linkHandler struct{ o *Orgs }
+type linkHandler struct{ s *Server }
 
 var (
 	_ authv1connect.LinkServiceHandler = linkHandler{}
@@ -319,7 +329,7 @@ var (
 )
 
 func (h linkHandler) Links(ctx context.Context, req *connect.Request[authv1.LinksRequest]) (*connect.Response[authv1.ListLinksResponse], error) {
-	ls, err := h.o.LinksOf(ctx, req.Msg.GetProject(), req.Msg.GetRepository())
+	ls, err := h.s.orgs.LinksOf(ctx, req.Msg.GetProject(), req.Msg.GetRepository())
 	if err != nil {
 		return nil, wire(err)
 	}
@@ -328,11 +338,37 @@ func (h linkHandler) Links(ctx context.Context, req *connect.Request[authv1.Link
 
 // Role is a user's role on a project, for the cloud's own services.
 func (h linkHandler) Role(ctx context.Context, req *connect.Request[authv1.LinkRoleRequest]) (*connect.Response[authv1.LinkRoleAnswer], error) {
-	r, err := h.o.RoleOn(ctx, req.Msg.GetProject(), req.Msg.GetUser())
+	r, err := h.s.orgs.RoleOn(ctx, req.Msg.GetProject(), req.Msg.GetUser())
 	if err != nil {
 		return nil, wire(err)
 	}
 	return connect.NewResponse(&authv1.LinkRoleAnswer{Role: authv1.OrgRole(r)}), nil
+}
+
+// Prove marks a link proven, for forge, on the node writing the orgs database.
+func (h linkHandler) Prove(ctx context.Context, req *connect.Request[authv1.ProveLinkRequest]) (*connect.Response[authv1.RepositoryLink], error) {
+	conn, err := h.s.leaderConn(req.Header())
+	if err != nil {
+		return nil, err
+	}
+	if conn != nil {
+		defer conn.Close()
+		sent := connect.NewRequest(req.Msg)
+		sent.Header().Set(sentHeader, "1")
+		return authv1connect.NewLinkServiceClient(conn.HTTP(), conn.URL(), codec.Option()).Prove(ctx, sent)
+	}
+	project, repository := req.Msg.GetProject(), req.Msg.GetRepository()
+	if err := h.s.orgs.Prove(ctx, project, repository); err != nil {
+		return nil, wire(err)
+	}
+	ls, err := h.s.orgs.LinksOf(ctx, project, repository)
+	if err != nil {
+		return nil, wire(err)
+	}
+	if len(ls) == 0 {
+		return nil, wire(ErrNotFound)
+	}
+	return connect.NewResponse(linkToWire(ls[0])), nil
 }
 
 // Credentials is one link's credentials, for the cloud's own services.
@@ -341,7 +377,7 @@ func (h linkHandler) Credentials(ctx context.Context, req *connect.Request[authv
 	if err != nil {
 		return nil, wire(err)
 	}
-	rec, err := h.o.credentials.Read(ctx, req.Msg.GetProject(), k.String())
+	rec, err := h.s.orgs.credentials.Read(ctx, req.Msg.GetProject(), k.String())
 	if errors.Is(err, ErrNoCredentials) {
 		return nil, connect.NewError(connect.CodeNotFound, err)
 	}

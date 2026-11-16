@@ -268,6 +268,17 @@ func (f *Forge) LastHookWire() string {
 	return f.c.lastWire
 }
 
+// HookWire is the string the forge was given for one hook it holds, empty for a
+// hook it holds none of: what a delivery to that hook is signed with.
+func (f *Forge) HookWire(h forge.Handle) string {
+	f.c.mu.Lock()
+	defer f.c.mu.Unlock()
+	if rec, ok := f.c.hooks[h]; ok {
+		return rec.wire
+	}
+	return ""
+}
+
 func (f *Forge) HookInstalled(h forge.Handle) bool {
 	f.c.mu.Lock()
 	defer f.c.mu.Unlock()

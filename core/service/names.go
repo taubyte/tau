@@ -19,4 +19,5 @@ const (
 	Proxy      = "proxy"
 	DNS        = "dns"
 	PLM        = "plm"
+	Forge      = "forge"
 )
