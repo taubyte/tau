@@ -7,9 +7,9 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/taubyte/tau/pkg/forge/drivers"
 	"github.com/taubyte/tau/pkg/git/repokey"
 	authv1 "github.com/taubyte/tau/pkg/proto/gen/tau/auth/v1"
+	"github.com/taubyte/tau/services/forge/client/drivers"
 )
 
 // Defaults, each a Config field, never a shared package global.

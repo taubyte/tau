@@ -13,9 +13,9 @@ import (
 	"github.com/spf13/cobra"
 	"google.golang.org/protobuf/encoding/protojson"
 
-	"github.com/taubyte/tau/pkg/forge"
-	"github.com/taubyte/tau/pkg/forge/public"
 	"github.com/taubyte/tau/pkg/git/repokey"
+	forge "github.com/taubyte/tau/services/forge/client"
+	"github.com/taubyte/tau/services/forge/client/public"
 	"github.com/taubyte/tau/tools/tau/internal/api"
 	"github.com/taubyte/tau/tools/tau/internal/config"
 	"github.com/taubyte/tau/tools/tau/internal/project"

@@ -8,9 +8,9 @@ import (
 	"github.com/taubyte/tau/p2p/rpc"
 	"github.com/taubyte/tau/pkg/containers"
 
-	"github.com/taubyte/tau/pkg/forge/drivers"
 	"github.com/taubyte/tau/pkg/raft"
 	"github.com/taubyte/tau/pkg/tenancy"
+	"github.com/taubyte/tau/services/forge/client/drivers"
 	"gopkg.in/yaml.v3"
 )
 
@@ -49,7 +49,7 @@ type Config struct {
 	Tenancy []string
 
 	// Forges are the git hosts this cloud serves, and the driver for each.
-	// Empty means drivers.Default. See pkg/forge/drivers.
+	// Empty means drivers.Default. See services/forge/client/drivers.
 	Forges []drivers.Forge
 
 	// Container is the container tier this node runs, if any: what its worker builds

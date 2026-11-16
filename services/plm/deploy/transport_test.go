@@ -11,8 +11,8 @@ import (
 	"github.com/stretchr/testify/require"
 	gossh "golang.org/x/crypto/ssh"
 
-	"github.com/taubyte/tau/pkg/forge"
 	"github.com/taubyte/tau/pkg/git/gittest"
+	forge "github.com/taubyte/tau/services/forge/client"
 	"github.com/taubyte/tau/services/plm/deploy"
 )
 
@@ -54,9 +54,7 @@ func (a *asked) protocols() []forge.Protocol {
 
 func TestTheCredentialDecidesTheTransport(t *testing.T) {
 	private, public := gittest.KeyPair(t)
-	server := gittest.NewServer(t, func(k gossh.PublicKey) bool {
-		return string(k.Marshal()) == string(public.Marshal())
-	})
+	server := gittest.NewServer(t, public)
 	st, commit := gittest.Repository(t, map[string]string{"README": "over ssh\n"})
 	server.Serve("/acme/pay.git", st)
 	pinned := deploy.WithHostKeys(anyHost{server.HostKey})
@@ -97,9 +95,7 @@ func TestTheCredentialDecidesTheTransport(t *testing.T) {
 func TestAWrongKeyDoesNotFallBack(t *testing.T) {
 	_, public := gittest.KeyPair(t)
 	wrong, _ := gittest.KeyPair(t)
-	server := gittest.NewServer(t, func(k gossh.PublicKey) bool {
-		return string(k.Marshal()) == string(public.Marshal())
-	})
+	server := gittest.NewServer(t, public)
 	st, commit := gittest.Repository(t, map[string]string{"README": "secret\n"})
 	server.Serve("/acme/pay.git", st)
 

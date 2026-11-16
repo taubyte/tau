@@ -13,9 +13,9 @@ import (
 	"github.com/go-git/go-git/v5/plumbing/transport"
 	gossh "golang.org/x/crypto/ssh"
 
-	"github.com/taubyte/tau/pkg/forge"
 	"github.com/taubyte/tau/pkg/git"
 	"github.com/taubyte/tau/pkg/git/repokey"
+	forge "github.com/taubyte/tau/services/forge/client"
 	"github.com/taubyte/tau/services/plm/run"
 )
 

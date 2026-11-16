@@ -26,7 +26,7 @@ func TestSSHKeyAsNeedsHostKeys(t *testing.T) {
 }
 
 func TestACloneIsOnlyAnsweredByThePinnedHost(t *testing.T) {
-	server := gittest.NewServer(t, nil)
+	server := gittest.NewServer(t)
 	host := server.HostKey
 	_, stranger := hostKey(t)
 	addr := server.Addr

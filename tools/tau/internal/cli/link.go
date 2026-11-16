@@ -16,10 +16,10 @@ import (
 	"golang.org/x/crypto/ssh"
 
 	"github.com/taubyte/tau/core/service"
-	"github.com/taubyte/tau/pkg/forge"
-	"github.com/taubyte/tau/pkg/forge/public"
 	"github.com/taubyte/tau/pkg/git/repokey"
 	authv1 "github.com/taubyte/tau/pkg/proto/gen/tau/auth/v1"
+	forge "github.com/taubyte/tau/services/forge/client"
+	"github.com/taubyte/tau/services/forge/client/public"
 	"github.com/taubyte/tau/tools/tau/internal/api"
 	"github.com/taubyte/tau/tools/tau/internal/config"
 )

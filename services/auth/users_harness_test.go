@@ -22,13 +22,13 @@ import (
 	"github.com/taubyte/tau/core/service"
 	"github.com/taubyte/tau/p2p/peer"
 	"github.com/taubyte/tau/p2p/peer/peertest"
-	"github.com/taubyte/tau/pkg/forge"
-	"github.com/taubyte/tau/pkg/forge/drivers"
 	"github.com/taubyte/tau/pkg/genesis"
 	kvdbmock "github.com/taubyte/tau/pkg/kvdb/mock"
 	authv1 "github.com/taubyte/tau/pkg/proto/gen/tau/auth/v1"
 	"github.com/taubyte/tau/pkg/secrets"
 	"github.com/taubyte/tau/services/auth/password"
+	forge "github.com/taubyte/tau/services/forge/client"
+	"github.com/taubyte/tau/services/forge/client/drivers"
 	"github.com/taubyte/tau/services/keyring"
 )
 

@@ -20,7 +20,6 @@ import (
 
 	"github.com/taubyte/tau/core/service"
 	"github.com/taubyte/tau/p2p/rpc"
-	"github.com/taubyte/tau/pkg/forge"
 	"github.com/taubyte/tau/pkg/secrets"
 	"github.com/taubyte/tau/services/auth/oidc"
 	"github.com/taubyte/tau/services/auth/orgs"
@@ -28,6 +27,7 @@ import (
 	"github.com/taubyte/tau/services/auth/txn"
 	"github.com/taubyte/tau/services/cm"
 	"github.com/taubyte/tau/services/cm/settings"
+	forge "github.com/taubyte/tau/services/forge/client"
 )
 
 var serviceLog = logging.Logger("tau.auth.service")

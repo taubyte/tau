@@ -7,7 +7,7 @@ import (
 
 	"github.com/taubyte/tau/core/service"
 
-	"github.com/taubyte/tau/pkg/forge/drivers"
+	"github.com/taubyte/tau/services/forge/client/drivers"
 
 	"github.com/taubyte/tau/p2p/peer/peertest"
 	"github.com/taubyte/tau/pkg/git/gittest"

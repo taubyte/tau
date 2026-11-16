@@ -16,10 +16,10 @@ import (
 	"github.com/taubyte/tau/p2p/peer/peertest"
 	"github.com/taubyte/tau/p2p/rpc"
 	"github.com/taubyte/tau/pkg/containers"
-	"github.com/taubyte/tau/pkg/forge/drivers"
 	"github.com/taubyte/tau/pkg/git/gittest"
 	authv1 "github.com/taubyte/tau/pkg/proto/gen/tau/auth/v1"
 	authmock "github.com/taubyte/tau/services/auth/mock"
+	"github.com/taubyte/tau/services/forge/client/drivers"
 	"github.com/taubyte/tau/services/manifests"
 	"github.com/taubyte/tau/services/plm/linked"
 	"github.com/taubyte/tau/services/plm/run"
@@ -103,7 +103,7 @@ func TestABuilderConfirmsAPrivateRepositoryWithTheDeployKeyALinkStored(t *testin
 	t.Setenv("SSH_AUTH_SOCK", "")
 
 	deployKey, public := gittest.KeyPair(t)
-	host := gittest.NewServer(t, func(k gossh.PublicKey) bool { return string(k.Marshal()) == string(public.Marshal()) })
+	host := gittest.NewServer(t, public)
 	st, commit := gittest.Repository(t, map[string]string{"project.yaml": "name: private\n"})
 	host.Serve("/acme/private.git", st)
 	repository := host.Addr + "/acme/private"

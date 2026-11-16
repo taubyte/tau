@@ -1,8 +1,8 @@
 package instance
 
 import (
-	"github.com/taubyte/tau/pkg/forge"
-	"github.com/taubyte/tau/pkg/forge/drivers"
+	forge "github.com/taubyte/tau/services/forge/client"
+	"github.com/taubyte/tau/services/forge/client/drivers"
 )
 
 // forgeRegistry is the forges the config declares, bound to their drivers.

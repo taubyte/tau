@@ -9,10 +9,10 @@ import (
 	"github.com/go-git/go-git/v5/plumbing/transport"
 	gossh "golang.org/x/crypto/ssh"
 
-	pkgforge "github.com/taubyte/tau/pkg/forge"
 	"github.com/taubyte/tau/pkg/git"
 	"github.com/taubyte/tau/pkg/git/repokey"
 	"github.com/taubyte/tau/services/auth/orgs"
+	"github.com/taubyte/tau/services/forge/client"
 )
 
 // proof.go proves a link (D55, D90). A link counts once forge has seen its hook
@@ -68,7 +68,7 @@ func (d *door) prove(ctx context.Context, project, repository string) error {
 // address the forge serving its host gives it, and only from a host presenting a
 // key pinned for it: a read that accepts any host can be answered by anyone.
 type keyReader struct {
-	forges *pkgforge.Registry
+	forges *client.Registry
 	pinned map[string][]gossh.PublicKey
 }
 
@@ -77,11 +77,11 @@ func (r keyReader) Read(ctx context.Context, key repokey.Key, deployKey string) 
 	if len(pinned) == 0 {
 		return fmt.Errorf("forge: no ssh host key is pinned for %s", key.Host)
 	}
-	session, err := r.forges.For(key, pkgforge.Anonymous())
+	session, err := r.forges.For(key, client.Anonymous())
 	if err != nil {
 		return fmt.Errorf("forge: %w", err)
 	}
-	address, err := session.CloneAddress(key, pkgforge.SSH)
+	address, err := session.CloneAddress(key, client.SSH)
 	if err != nil {
 		return fmt.Errorf("forge: %w", err)
 	}

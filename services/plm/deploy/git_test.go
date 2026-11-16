@@ -14,9 +14,9 @@ import (
 	"github.com/stretchr/testify/require"
 	gossh "golang.org/x/crypto/ssh"
 
-	"github.com/taubyte/tau/pkg/forge"
-	"github.com/taubyte/tau/pkg/forge/fake"
 	schema "github.com/taubyte/tau/pkg/tcc/taubyte/v2/schema"
+	forge "github.com/taubyte/tau/services/forge/client"
+	"github.com/taubyte/tau/services/forge/client/fake"
 	"github.com/taubyte/tau/services/plm/deploy"
 	"github.com/taubyte/tau/services/plm/run"
 )

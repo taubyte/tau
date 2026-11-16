@@ -33,7 +33,7 @@ func TestAServerServesOnlyTheKeyItAccepts(t *testing.T) {
 	t.Setenv("SSH_AUTH_SOCK", "")
 	good, pub := gittest.KeyPair(t)
 	bad, _ := gittest.KeyPair(t)
-	s := gittest.NewServer(t, func(k gossh.PublicKey) bool { return string(k.Marshal()) == string(pub.Marshal()) })
+	s := gittest.NewServer(t, pub)
 	st, commit := gittest.Repository(t, map[string]string{"README": "hello"})
 	require.Len(t, commit, 40)
 	s.Serve("/acme/pay.git", st)
@@ -52,10 +52,10 @@ func TestAServerServesOnlyTheKeyItAccepts(t *testing.T) {
 	require.Equal(t, 1, s.Served(), "neither refusal read a pack")
 }
 
-func TestANilAllowAcceptsAnyKey(t *testing.T) {
+func TestNoKeysNamedAcceptsAnyKey(t *testing.T) {
 	t.Setenv("SSH_AUTH_SOCK", "")
 	key, _ := gittest.KeyPair(t)
-	s := gittest.NewServer(t, nil)
+	s := gittest.NewServer(t)
 	st, _ := gittest.Repository(t, map[string]string{"a": "b"})
 	s.Serve("/x/y.git", st)
 	_, err := clone(t, s, "/x/y.git", key)
@@ -81,7 +81,7 @@ func dial(t *testing.T, s *gittest.Server) *gossh.Client {
 }
 
 func TestTheServerAnswersOnlyUploadPack(t *testing.T) {
-	s := gittest.NewServer(t, nil)
+	s := gittest.NewServer(t)
 	st, _ := gittest.Repository(t, map[string]string{"a": "b"})
 	s.Serve("/x/y.git", st)
 	c := dial(t, s)
@@ -106,7 +106,7 @@ func TestTheServerAnswersOnlyUploadPack(t *testing.T) {
 }
 
 func TestAnUnknownRepositoryExitsNonZero(t *testing.T) {
-	s := gittest.NewServer(t, nil)
+	s := gittest.NewServer(t)
 	sess, err := dial(t, s).NewSession()
 	require.NoError(t, err)
 	defer sess.Close()
