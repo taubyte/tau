@@ -4,6 +4,8 @@ package dream_test
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"io"
 	"path/filepath"
 	"slices"
@@ -107,7 +109,8 @@ func TestACustomDomainDeploysOnlyOnceProven(t *testing.T) {
 		claim, err = domains.Claim(t.Context(), customDomainID, "shop.test")
 		return err == nil
 	}, time.Minute, time.Second, "a cm node signs a claim once the vault answers")
-	require.Equal(t, customDomainID[:8]+".shop.test", claim.GetEntry())
+	sum := sha256.Sum256([]byte(customDomainID))
+	require.Equal(t, hex.EncodeToString(sum[:4])+".shop.test", claim.GetEntry(), "the entry is named by the project's digest")
 	zone.Set(claim.GetEntry(), claim.GetToken())
 
 	var r *manifests.State
