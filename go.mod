@@ -37,7 +37,6 @@ require (
 	github.com/ipfs/go-ds-pebble v0.5.11
 	github.com/ipfs/go-ipld-format v0.6.3
 	github.com/ipfs/go-log/v2 v2.9.2
-	github.com/ipsn/go-ipfs v0.0.0-20190407150747-8b9b72514244
 	github.com/jackc/pgx/v5 v5.10.0
 	github.com/klauspost/compress v1.20.3
 	github.com/libp2p/go-libp2p v0.48.0
@@ -66,7 +65,6 @@ require (
 	github.com/samyfodil/wazy v0.7.0
 	github.com/spf13/afero v1.11.0
 	github.com/stretchr/testify v1.11.1
-	github.com/taubyte/domain-validation v1.0.1
 	github.com/urfave/cli/v2 v2.25.7
 	github.com/whyrusleeping/multiaddr-filter v0.0.0-20160516205228-e903e4adabd7
 	go.etcd.io/raft/v3 v3.7.0
@@ -134,7 +132,6 @@ require (
 	github.com/davecgh/go-spew v1.1.2-0.20180830191138-d8f796af33cc // indirect
 	github.com/davidlazar/go-crypto v0.0.0-20200604182044-b73af7476f6c // indirect
 	github.com/decred/dcrd/dcrec/secp256k1/v4 v4.4.1 // indirect
-	github.com/dgrijalva/jwt-go v3.2.0+incompatible // indirect
 	github.com/distribution/reference v0.6.0 // indirect
 	github.com/docker/go-connections v0.7.0 // indirect
 	github.com/docker/go-events v0.0.0-20190806004212-e31b211e4f1c // indirect

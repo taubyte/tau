@@ -16,8 +16,8 @@ import (
 )
 
 const (
-	projectID  = "QmNTj7BY3YNySGaUrfuWjkomCME8fTcynvgHiNdX1hyLME"
-	otherID    = "QmPZ9gcCEpqKTo6aq61g2nXGUhM4iCL3ewB6LDXZCtioEB"
+	projectID  = "0190f3a4-7c1e-7d2a-9b3c-4d5e6f708192"
+	otherID    = "0190f3a4-7c1e-7d2a-9b3c-4d5e6f708193"
 	customZone = "shop.test"
 )
 
@@ -66,7 +66,7 @@ func TestAClaimInTheTXTRecordProvesTheDomain(t *testing.T) {
 
 	c, err := d.Claim(t.Context(), projectID, "Shop.Test.")
 	require.NoError(t, err)
-	require.Equal(t, projectID[:8]+"."+customZone, c.GetEntry())
+	require.Equal(t, claimEntry(projectID, customZone), c.GetEntry())
 	require.ErrorIs(t, d.Prove(t.Context(), projectID, customZone), ErrUnproven, "the record is not set")
 
 	f.publish(t, c)
@@ -112,7 +112,7 @@ func TestAClaimInTheTXTRecordProvesTheDomain(t *testing.T) {
 	require.False(t, held)
 	require.NoError(t, d.Prove(t.Context(), otherID, "eu."+customZone), "released, the child is the next owner's")
 
-	f.txt.set(projectID[:8]+".garbage.test", "garbage")
+	f.txt.set(claimEntry(projectID, "garbage.test"), "garbage")
 	require.ErrorIs(t, d.Prove(t.Context(), projectID, "garbage.test"), ErrUnproven)
 }
 

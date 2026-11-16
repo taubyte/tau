@@ -38,21 +38,24 @@ func TestTheClaimRouteSeamSaysWhatIsMalformed(t *testing.T) {
 	// The first claim mints the cloud's domain key, once the keyring has a ring.
 	var c ingress.DomainClaim
 	require.Eventually(t, func() bool {
-		c, err = claims{d}.Claim(t.Context(), "QmNTj7BY3YNySGaUrfuWjkomCME8fTcynvgHiNdX1hyLME", "shop.test")
+		c, err = claims{d}.Claim(t.Context(), claimingProject, "shop.test")
 		return err == nil
 	}, 30*time.Second, 20*time.Millisecond, "no claim was ever signed")
-	require.Equal(t, "QmNTj7BY.shop.test", c.Entry)
+	require.Regexp(t, `^[0-9a-f]{8}\.shop\.test$`, c.Entry, "under a label of the project's own")
 	require.Equal(t, "txt", c.Type)
 	require.NotEmpty(t, c.Token)
 
-	_, err = claims{d}.Claim(t.Context(), "not a cid", "shop.test")
+	_, err = claims{d}.Claim(t.Context(), "not a project id", "shop.test")
 	require.Equal(t, connect.CodeInvalidArgument, connect.CodeOf(err))
 
 	none, err := cm.NewDomains(h, members{})
 	require.NoError(t, err)
-	_, err = claims{none}.Claim(t.Context(), "QmNTj7BY3YNySGaUrfuWjkomCME8fTcynvgHiNdX1hyLME", "shop.test")
+	_, err = claims{none}.Claim(t.Context(), claimingProject, "shop.test")
 	require.ErrorIs(t, err, cm.ErrNoMembers)
 }
+
+// claimingProject is a project as auth issues its id.
+const claimingProject = "0190f3a4-7c1e-7d2a-9b3c-4d5e6f708192"
 
 // members is the cm nodes a test names.
 type members []libp2ppeer.ID

@@ -1,10 +1,9 @@
-// The domain half of the cm service: proving a custom domain is a project's,
-// as v1 did, with github.com/taubyte/domain-validation.
+// The domain half of the cm service: proving a custom domain is a project's.
 //
-// The cloud signs a claim over (fqdn, project). The owner publishes the token
-// as a TXT record at `<first 8 of the project id>.<fqdn>`; the name is the
-// project's once a lookup there returns a token this cloud signed for that
-// pair. Nobody else can produce one, so the record proves control of the zone.
+// The cloud signs a claim over (fqdn, project) (claim.go). The owner publishes the
+// token as a TXT record under a label of the project's own, `<label>.<fqdn>`; the
+// name is the project's once a lookup there returns a token this cloud signed for
+// that pair. Nobody else can produce one, so the record proves control of the zone.
 //
 // # One signing key for the cloud
 //
@@ -39,10 +38,8 @@ import (
 	"sync"
 
 	"connectrpc.com/connect"
-	"github.com/ipfs/go-cid"
 	"github.com/libp2p/go-libp2p/core/host"
 	"github.com/libp2p/go-libp2p/core/peer"
-	dv "github.com/taubyte/domain-validation"
 
 	"github.com/taubyte/tau/p2p/rpc"
 	"github.com/taubyte/tau/pkg/proto/codec"
@@ -131,23 +128,19 @@ func (s *Store) signingKey(ctx context.Context) ([]byte, []byte, error) {
 // claim signs (fqdn, project) with the cloud's key.
 func (s *Store) claim(ctx context.Context, fqdn, project string) (*cmv1.DomainClaim, error) {
 	fqdn = normal(fqdn)
-	id, err := cid.Decode(project)
+	id, err := asProject(project)
 	if fqdn == "" || err != nil {
 		return nil, ErrBadClaim
 	}
-	private, public, err := s.signingKey(ctx)
+	private, _, err := s.signingKey(ctx)
 	if err != nil {
 		return nil, err
 	}
-	c, err := dv.New(dv.FQDN(fqdn), dv.Project(id), dv.PrivateKey(private), dv.PublicKey(public))
+	token, err := signClaim(private, id, fqdn)
 	if err != nil {
 		return nil, err
 	}
-	token, err := c.Sign()
-	if err != nil {
-		return nil, err
-	}
-	return &cmv1.DomainClaim{Entry: dv.TXTEntry(&id, fqdn), Type: "txt", Token: string(token)}, nil
+	return &cmv1.DomainClaim{Entry: claimEntry(id, fqdn), Type: "txt", Token: token}, nil
 }
 
 // keys is the public half of every version of the cloud's domain key.
@@ -170,11 +163,11 @@ func (s *Store) keys(ctx context.Context) ([][]byte, error) {
 // one of keys.
 func Prove(ctx context.Context, r Resolver, keys [][]byte, project, fqdn string) error {
 	fqdn = normal(fqdn)
-	id, err := cid.Decode(project)
+	id, err := asProject(project)
 	if err != nil {
-		return fmt.Errorf("%w: %s: project %q: %w", ErrUnproven, fqdn, project, err)
+		return fmt.Errorf("%w: %s: %w", ErrUnproven, fqdn, err)
 	}
-	entry := dv.TXTEntry(&id, fqdn)
+	entry := claimEntry(id, fqdn)
 	if len(keys) == 0 {
 		return fmt.Errorf("%w: %s: this cloud holds no key to check %s against", ErrUnproven, fqdn, entry)
 	}
@@ -182,11 +175,10 @@ func Prove(ctx context.Context, r Resolver, keys [][]byte, project, fqdn string)
 	if err != nil {
 		return fmt.Errorf("%w: %s: no TXT record at %s: %w", ErrUnproven, fqdn, entry, err)
 	}
-	address := dv.Address(&id, fqdn)
+	address := claimAddress(id, fqdn)
 	for _, token := range records {
 		for _, key := range keys {
-			c, err := dv.FromToken(dv.Token(token), dv.PublicKey(key))
-			if err == nil && c.Address == address {
+			if at, err := claimed(token, key); err == nil && at == address {
 				return nil
 			}
 		}
@@ -279,7 +271,7 @@ func ancestors(fqdn string) []string {
 // Every outcome is recorded, so a record gone is the zone lost.
 func (s *Store) prove(ctx context.Context, project, fqdn string) error {
 	fqdn = normal(fqdn)
-	if _, err := cid.Decode(project); err != nil || fqdn == "" {
+	if _, err := asProject(project); err != nil || fqdn == "" {
 		return fmt.Errorf("%w: %s: project %q", ErrUnproven, fqdn, project)
 	}
 	zone, held := fqdn, false
