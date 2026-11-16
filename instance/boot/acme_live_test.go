@@ -105,7 +105,7 @@ func TestARealCAIssuesThroughARealDelegation(t *testing.T) {
 				// AUTH, A PUBLIC SERVICE, answers its own name: what these nodes are
 				// asked for below, with the cloud's wildcard.
 				file.Node.Services = []string{service.Manifests, service.Placement, service.Gateway, service.DNS, service.Keyring, service.CM, service.Auth}
-				file.Node.Sections = map[string]any{service.DNS: dnsService.Config{Listen: "127.0.0.1:0"}}
+				file.Node.Sections[service.DNS] = dnsService.Config{Listen: "127.0.0.1:0"}
 			} else {
 				file.Node.Services = []string{service.Manifests, service.Gateway, service.PLM}
 				// plm attaches to the node's HTTPS, which routes plm.tau.<cloud> to it (D111).
