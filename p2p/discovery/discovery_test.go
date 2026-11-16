@@ -645,16 +645,29 @@ func TestAdvertiseWithNothingToAdvertiseOn(t *testing.T) {
 	discovery.Advertise(t.Context(), &fakeAdvertiser{ttl: time.Hour}, "")
 }
 
+func TestAFailedAdvertisementIsTriedAgainSoon(t *testing.T) {
+	// The first fails, as one made before the routing table holds a peer does.
+	adv := &fakeAdvertiser{ttl: time.Hour, failing: 2}
+	discovery.Advertise(t.Context(), adv, testProtocol)
+	require.Eventually(t, func() bool { return len(adv.names()) == 3 }, 3*discovery.FirstAdvertiseRetry+time.Second, 10*time.Millisecond,
+		"failed twice, and published on the third try")
+}
+
 type fakeAdvertiser struct {
 	mu    sync.Mutex
 	asked []string
 	ttl   time.Duration
+	// failing is how many advertisements fail before one is published.
+	failing int
 }
 
 func (f *fakeAdvertiser) Advertise(ctx context.Context, ns string, opts ...libdisc.Option) (time.Duration, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.asked = append(f.asked, ns)
+	if len(f.asked) <= f.failing {
+		return 0, errors.New("failed to find any peer in table")
+	}
 	return f.ttl, nil
 }
 

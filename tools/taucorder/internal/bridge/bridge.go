@@ -17,6 +17,7 @@ import (
 
 	libdisc "github.com/libp2p/go-libp2p/core/discovery"
 	"github.com/libp2p/go-libp2p/core/host"
+	"github.com/libp2p/go-libp2p/core/network"
 	"github.com/libp2p/go-libp2p/core/peer"
 	"github.com/libp2p/go-libp2p/core/protocol"
 
@@ -78,13 +79,18 @@ type Node struct {
 	Addresses []string
 }
 
-// seekWant is how many nodes Seek asks discovery for, per protocol: more than a
-// fleet a seat lists at once.
+// seekWant is how many nodes Seek asks discovery for, per protocol, and so how many
+// each protocol's discovery keeps: more than a fleet a seat lists at once.
 const seekWant = 256
 
+// seekEvery is how often Seek meets the nodes discovery has named since it last did.
+const seekEvery = 200 * time.Millisecond
+
 // Seek looks for the nodes serving each of ids until ctx ends, so the seat meets the
-// fleet beyond its bootstrap peers: discovery finds them through routing and dials
-// them, and identify says what each speaks.
+// fleet beyond its bootstrap peers: discovery finds them through routing, the seat
+// connects to each, and identify says what each speaks. Discovery names a peer
+// routing found without dialing it, and a peer never met is one identify never
+// described.
 func (b *Bridge) Seek(ctx context.Context, ids ...protocol.ID) {
 	var wg sync.WaitGroup
 	for _, id := range ids {
@@ -93,6 +99,23 @@ func (b *Bridge) Seek(ctx context.Context, ids ...protocol.ID) {
 			continue
 		}
 		wg.Go(func() { d.Peers(ctx, seekWant) })
+		wg.Go(func() {
+			tick := time.NewTicker(seekEvery)
+			defer tick.Stop()
+			for {
+				for _, pid := range d.Known() {
+					if b.host.Network().Connectedness(pid) != network.Connected {
+						// One that cannot be reached is left out, as it is from the fleet.
+						b.host.Connect(ctx, peer.AddrInfo{ID: pid})
+					}
+				}
+				select {
+				case <-ctx.Done():
+					return
+				case <-tick.C:
+				}
+			}
+		})
 	}
 	wg.Wait()
 }
@@ -129,7 +152,7 @@ func (b *Bridge) discovery(id protocol.ID) (*pdisc.Discovery, error) {
 	if d, ok := b.disc[id]; ok {
 		return d, nil
 	}
-	var opts []pdisc.Option
+	opts := []pdisc.Option{pdisc.WithMaxPeers(seekWant)}
 	if b.routing != nil {
 		opts = append(opts, pdisc.WithRouting(b.routing))
 	}
