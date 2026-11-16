@@ -3,7 +3,6 @@ package jobs
 import (
 	"context"
 	"errors"
-	"fmt"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -13,7 +12,6 @@ import (
 	"github.com/stretchr/testify/require"
 
 	plmv1 "github.com/taubyte/tau/pkg/proto/gen/tau/plm/v1"
-	"github.com/taubyte/tau/services/plm/run"
 )
 
 func enqueue(t *testing.T, h *harness, key, ref, commit string) (string, error) {
@@ -571,44 +569,4 @@ func TestWhatADeliveryFindsWhenItComesBackFromAuth(t *testing.T) {
 		ready, _ := depthOf(t, h.work)
 		require.Zero(t, ready)
 	})
-}
-
-type confirmer struct {
-	err   error
-	asked int
-}
-
-func (c *confirmer) Confirm(_ context.Context, key, ref, commit string) error {
-	c.asked++
-	return c.err
-}
-
-func TestEnqueueConfirmsThePushAtTheRepository(t *testing.T) {
-	type testCase struct {
-		name string
-		err  error
-		code connect.Code
-	}
-	for _, tc := range []testCase{
-		{"not at the commit", fmt.Errorf("%w: moved on", run.ErrNotAtCommit), connect.CodeFailedPrecondition},
-		{"forge unreachable", errors.New("dial"), connect.CodeUnavailable},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			c := &confirmer{err: tc.err}
-			h := newHarness(t, withConfirmer(c))
-			_, err := enqueue(t, h, testRepo, testRef, testCommit)
-			require.Equal(t, tc.code, connect.CodeOf(err))
-			require.Equal(t, 1, c.asked)
-			require.Empty(t, h.rows(t), "nothing refused may have written a row")
-		})
-	}
-
-	c := &confirmer{}
-	h := newHarness(t, withConfirmer(c))
-	id := h.push(t, testRef, testCommit)
-	require.Equal(t, id, h.push(t, testRef, testCommit))
-	require.Equal(t, 1, c.asked, "a push already queued is not asked about again")
-
-	_, err := newServer(Config{}, withConfirmer(nil))
-	require.Error(t, err)
 }

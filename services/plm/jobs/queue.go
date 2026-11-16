@@ -2,14 +2,12 @@ package jobs
 
 import (
 	"context"
-	"errors"
 	"slices"
 
 	"connectrpc.com/connect"
 
 	"github.com/taubyte/tau/pkg/git/repokey"
 	plmv1 "github.com/taubyte/tau/pkg/proto/gen/tau/plm/v1"
-	"github.com/taubyte/tau/services/plm/run"
 )
 
 // queueHandler is the connect adapter for QueueService: authorize, lead,
@@ -75,16 +73,6 @@ func (s *server) enqueue(ctx context.Context, p *plmv1.PushEvent) (string, error
 	}
 	if projectID == "" {
 		return "", errFailedPrecondition("repository %q belongs to no project", key)
-	}
-
-	if s.confirm != nil {
-		err := s.confirm.Confirm(ctx, key.String(), p.GetRef(), p.GetCommitSha())
-		switch {
-		case errors.Is(err, run.ErrNotAtCommit):
-			return "", errFailedPrecondition("%s does not hold %s at %s", key, p.GetRef(), p.GetCommitSha())
-		case err != nil:
-			return "", errUnavailable("confirming %s %s: %v", key, p.GetRef(), err)
-		}
 	}
 
 	return id, s.create(id, key.String(), p.GetRef(), p.GetCommitSha(), projectID)

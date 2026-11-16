@@ -15,7 +15,6 @@ import (
 	"github.com/taubyte/tau/pkg/queue"
 	"github.com/taubyte/tau/pkg/tenancy"
 	"github.com/taubyte/tau/services/plm/descriptor"
-	"github.com/taubyte/tau/services/plm/run"
 )
 
 // server is build's private half: the host it answers on, the raft group its
@@ -31,8 +30,6 @@ type server struct {
 	// appends to it and folds a job back.
 	records kvdb.Instance
 	journal *journal
-
-	confirm run.Confirmer
 
 	group *queue.Group
 	work  *queue.Queue
@@ -83,7 +80,6 @@ type options struct {
 	repos   Repositories
 
 	builders      Builders
-	confirm       run.Confirmer
 	meter         Meter
 	authz         Authorizer
 	now           func() time.Time
@@ -131,19 +127,6 @@ func withRepositories(r Repositories) option {
 			return errors.New("build: no repositories to resolve a project with")
 		}
 		o.repos = r
-		return nil
-	}
-}
-
-// withConfirmer is what a push is checked against before it is queued: the
-// repository itself, asked whether the ref is at the commit. Without it a push
-// is queued as ingress verified it.
-func withConfirmer(c run.Confirmer) option {
-	return func(o *options) error {
-		if c == nil {
-			return errors.New("build: confirmer must not be nil")
-		}
-		o.confirm = c
 		return nil
 	}
 }
@@ -248,7 +231,6 @@ func newServer(cfg Config, opts ...option) (*server, error) {
 		repos:         o.repos,
 		cfg:           effective,
 		builders:      o.builders,
-		confirm:       o.confirm,
 		authz:         o.authz,
 		tenancy:       served,
 		now:           o.now,
