@@ -68,11 +68,12 @@ func (s handed) names() []string {
 	return out
 }
 
-// protocols is every service that answers a protocol, by name.
-func (s handed) protocols() map[string]protocol.ID {
+// public is every public service that answers a protocol, by name: what a client
+// outside the cloud is told the name of.
+func (s handed) public() map[string]protocol.ID {
 	out := map[string]protocol.ID{}
 	for _, svc := range s {
-		if d := svc.Descriptor(); d.Protocol != "" {
+		if d := svc.Descriptor(); d.Public && d.Protocol != "" {
 			out[d.Name] = d.Protocol
 		}
 	}

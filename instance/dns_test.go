@@ -250,14 +250,18 @@ func TestANameDeepInAZoneFindsIt(t *testing.T) {
 	require.Equal(t, []string{"deep"}, reply.Answer[0].(*dns.TXT).Txt)
 }
 
-// Every service a node can run that answers a protocol is a name, found by that
-// protocol; one answering none, like the gateway, is no peer's to find.
-func TestEveryServiceAnsweringAProtocolIsAName(t *testing.T) {
+// Every public service a node can run that answers a protocol is a name, found by
+// that protocol. A private one is not, and one answering none, like the gateway, is
+// no peer's to find.
+func TestEveryPublicServiceAnsweringAProtocolIsAName(t *testing.T) {
 	mn := peertest.Net(t)
 	n := &Instance{Node: mockPeer(t, mn), ships: shipped(as{name: "billing", Service: started{}})}
 	got := catalog{n}.ServiceProtocols()
-	for _, want := range []string{service.Worker, service.PLM, service.Auth, service.CM, service.Keyring} {
+	for _, want := range []string{service.PLM, service.Auth} {
 		require.NotEmpty(t, got[want], want)
+	}
+	for _, private := range []string{service.Worker, service.CM, service.Keyring, service.Manifests, service.DNS} {
+		require.NotContains(t, got, private, "a private service is no name")
 	}
 	require.NotContains(t, got, service.Gateway)
 	require.NotContains(t, got, "billing")

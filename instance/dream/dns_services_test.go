@@ -14,8 +14,8 @@ import (
 	nodeDream "github.com/taubyte/tau/instance/dream"
 )
 
-// The cloud's services are named under tau.<cloud> (D108), the cloud being the one
-// dream names.
+// The cloud's public services are named under tau.<cloud> (D108), the cloud being the
+// one dream names.
 func TestAServiceIsResolvedByNameToTheNodeRunningIt(t *testing.T) {
 	u, err := nodeDream.Start(t.Context(), t.Name(), nodeDream.Config{
 		Copies: 2,
@@ -42,11 +42,10 @@ func TestAServiceIsResolvedByNameToTheNodeRunningIt(t *testing.T) {
 	require.True(t, ok, "answered a %T", reply.Answer[0])
 	require.Equal(t, "127.0.0.1", a.A.String(), "a cloud binds loopback only")
 
-	// The dns node's own service is a name too.
-	require.Eventually(t, func() bool {
-		r := ask(service.DNS+"."+cloud, dns.TypeA)
-		return r.Rcode == dns.RcodeSuccess && len(r.Answer) > 0
-	}, 30*time.Second, 500*time.Millisecond)
+	// Only public services are names: a private one, run on this node, is absent.
+	for _, private := range []string{service.Manifests, service.DNS, service.CM} {
+		require.Equal(t, dns.RcodeNameError, ask(private+"."+cloud, dns.TypeA).Rcode, "%s is private", private)
+	}
 
 	// Below a service nothing is published: absent, not unserved.
 	require.Equal(t, dns.RcodeNameError, ask("x."+name, dns.TypeA).Rcode)
