@@ -147,7 +147,7 @@ func (f *server) wire(ctx context.Context, h service.Host, cfg config) ([]ingres
 		ingress.WithJobs(builds),
 		ingress.WithCloudFqdn(cfg.CloudFqdn),
 		ingress.WithAssets(assets),
-		ingress.WithPublished(published{table.Now}),
+		ingress.WithPublished(published{table}),
 		// PLM never holds a secret: it is the process strangers reach. A project's
 		// secrets go to the vault over p2p; a link's hook secret is forge's to read.
 		ingress.WithVault(projectSecrets),
@@ -191,30 +191,16 @@ func (f *server) Public() http.Handler {
 }
 
 // published is what a deployment runs, read back for a developer's build against
-// it, resolved per call since which manifests answers is a routing question.
-type published struct {
-	table func(context.Context) (manifests.Table, error)
-}
-
-func (p published) Environments(ctx context.Context, project string) ([]string, error) {
-	t, err := p.table(ctx)
-	if err != nil {
-		return nil, err
-	}
-	return t.Environments(ctx, project)
-}
+// it.
+type published struct{ manifests.Table }
 
 // Compiled is the object a deployment's pointer names.
 func (p published) Compiled(ctx context.Context, project, environment string) ([]byte, error) {
-	t, err := p.table(ctx)
+	pointer, err := p.Resolve(ctx, project, environment)
 	if err != nil {
 		return nil, err
 	}
-	pointer, err := t.Resolve(ctx, project, environment)
-	if err != nil {
-		return nil, err
-	}
-	return t.Object(ctx, pointer.Object)
+	return p.Object(ctx, pointer.Object)
 }
 
 // claims is the claim route over cm's domain client.

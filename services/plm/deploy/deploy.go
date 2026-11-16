@@ -96,8 +96,7 @@ type Deploy struct {
 	projects Projects
 	checkout Checkout
 
-	// manifests is looked up per run: a manifests node can go away between builds.
-	manifests func(context.Context) (Manifests, error)
+	manifests Manifests
 
 	// builder runs a push to a code repository, when this node was given one.
 	builder Builder
@@ -228,13 +227,8 @@ func (d *Deploy) Run(ctx context.Context, w run.Work, out run.Output) error {
 		}
 	}
 
-	r, err := d.manifests(ctx)
-	if err != nil {
-		return err
-	}
-
 	hosts, incomplete := hostsOf(p, d.cloudFqdn)
-	object, revision, unchanged, err := d.put(ctx, r, w.ProjectID, name, compiled, views, hosts)
+	object, revision, unchanged, err := d.put(ctx, d.manifests, w.ProjectID, name, compiled, views, hosts)
 	if err != nil {
 		return err
 	}

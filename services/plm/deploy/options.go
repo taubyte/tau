@@ -1,7 +1,6 @@
 package deploy
 
 import (
-	"context"
 	"errors"
 
 	schema "github.com/taubyte/tau/pkg/tcc/taubyte/v2/schema"
@@ -13,7 +12,7 @@ type Option func(*options) error
 type options struct {
 	projects  Projects
 	checkout  Checkout
-	manifests func(context.Context) (Manifests, error)
+	manifests Manifests
 	builder   Builder
 	cloudFqdn string
 	regions   schema.Regions
@@ -55,24 +54,15 @@ func WithCheckout(c Checkout) Option {
 	}
 }
 
-// WithManifests is where a deploy publishes, a function since manifests can go
-// away between builds.
-func WithManifests(find func(context.Context) (Manifests, error)) Option {
+// WithManifests is where a deploy publishes.
+func WithManifests(r Manifests) Option {
 	return func(o *options) error {
-		if find == nil {
-			return errors.New("manifests lookup must not be nil")
+		if r == nil {
+			return errors.New("manifests must not be nil")
 		}
-		o.manifests = find
+		o.manifests = r
 		return nil
 	}
-}
-
-// WithLocalManifests is WithManifests for a node that runs one itself.
-func WithLocalManifests(r Manifests) Option {
-	if r == nil {
-		return func(*options) error { return errors.New("manifests must not be nil") }
-	}
-	return WithManifests(func(context.Context) (Manifests, error) { return r, nil })
 }
 
 // WithCloudFqdn is the zone this cloud serves. Without it a generated name is

@@ -17,9 +17,7 @@ func TestTheTableOnTheSameNodeIsReached(t *testing.T) {
 
 	table := TableOn(n)
 	t.Cleanup(func() { table.Close() })
-	got, err := table.Now(t.Context())
-	require.NoError(t, err)
-	envs, err := got.Environments(t.Context(), "shop")
+	envs, err := table.Environments(t.Context(), "shop")
 	require.NoError(t, err)
 	require.Equal(t, []string{"prod"}, envs)
 	at, held := table.At()
@@ -38,11 +36,39 @@ func TestTheTableReachesARegisterElsewhere(t *testing.T) {
 
 	table := TableOn(from)
 	t.Cleanup(func() { table.Close() })
-	got, err := table.Now(ctx)
-	require.NoError(t, err)
-	envs, err := got.Environments(ctx, "shop")
+	envs, err := table.Environments(ctx, "shop")
 	require.NoError(t, err)
 	require.Equal(t, []string{"prod"}, envs)
-	_, err = got.Resolve(ctx, "QmNobody", "prod")
+	_, err = table.Resolve(ctx, "QmNobody", "prod")
 	require.ErrorIs(t, err, ErrNotPublished)
+
+	// A DEPLOY PUBLISHES THROUGH IT, and reads back what it published.
+	id, err := table.Publish(ctx, Publication{Project: "shop", Environment: "preview", Revision: 1, Compiled: []byte("preview")})
+	require.NoError(t, err)
+	m, current, err := table.Manifest(ctx, "shop", "preview")
+	require.NoError(t, err)
+	require.Equal(t, IDOf([]byte("preview")), id)
+	require.Equal(t, id, m.Object)
+	require.NotEmpty(t, current)
+	require.Equal(t, uint64(1), m.Revision)
+	pointer, err := table.Resolve(ctx, "shop", "preview")
+	require.NoError(t, err)
+	compiled, err := table.Object(ctx, pointer.Object)
+	require.NoError(t, err)
+	require.Equal(t, []byte("preview"), compiled)
+}
+
+// With no manifests on the network, each call says so once the retry runs out.
+func TestTheTableWithNoRegisterFails(t *testing.T) {
+	ctx := t.Context()
+	table := TableOn(mockNode(t, peertest.Net(t)))
+	t.Cleanup(func() { table.Close() })
+	_, err := table.Publish(ctx, Publication{Project: "shop", Environment: "prod", Revision: 1, Compiled: []byte("x")})
+	require.Error(t, err)
+	_, _, err = table.Manifest(ctx, "shop", "prod")
+	require.Error(t, err)
+	_, err = table.Object(ctx, "id")
+	require.Error(t, err)
+	_, held := table.At()
+	require.False(t, held)
 }

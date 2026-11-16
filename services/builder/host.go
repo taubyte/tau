@@ -135,7 +135,7 @@ func Open(h service.Host, cfg Config) (*Runs, error) {
 		return nil, errors.Join(err, r.Close())
 	}
 	r.also = append(r.also, domains)
-	r.exec, err = compose(h.Region(), cfg, linked.Credentials{Projects: linked.Projects{Links: linkedTo}}, table.Now, projectSecrets, domains)
+	r.exec, err = compose(h.Region(), cfg, linked.Credentials{Projects: linked.Projects{Links: linkedTo}}, table, projectSecrets, domains)
 	if err != nil {
 		return nil, errors.Join(err, r.Close())
 	}
@@ -144,7 +144,7 @@ func Open(h service.Host, cfg Config) (*Runs, error) {
 
 // compose is what a push is read and run with: the forge's clone, and the container
 // engine. The section's mirror sits in front of the forge, and uploaded builds in front of both.
-func compose(region string, cfg Config, credentials linked.Credentials, table func(context.Context) (manifests.Table, error), secrets artifact.Secrets, domains deploy.Domains) (run.Executor, error) {
+func compose(region string, cfg Config, credentials linked.Credentials, table manifests.Table, secrets artifact.Secrets, domains deploy.Domains) (run.Executor, error) {
 	projects := credentials.Projects
 	forges, err := drivers.Registry(cfg.Forges)
 	if err != nil {
@@ -200,14 +200,14 @@ func compose(region string, cfg Config, credentials linked.Credentials, table fu
 		deploy.WithProjects(projects),
 		deploy.WithCheckout(checkout),
 		// THE ONLY WRITE PATH TO THE REGISTER: a deploy is what a push became.
-		deploy.WithManifests(func(ctx context.Context) (deploy.Manifests, error) { return table(ctx) }),
+		deploy.WithManifests(table),
 		deploy.WithCloudFqdn(cfg.CloudFqdn),
 		deploy.WithRegions(regions),
 		deploy.WithDomains(domains),
 	}
 	if engine != nil {
 		builder, err := artifact.New(
-			artifact.WithManifests(tableReader{table}),
+			artifact.WithManifests(table),
 			artifact.WithProjects(projects),
 			artifact.WithCheckout(checkout),
 			artifact.WithEngine(engine),
@@ -247,34 +247,4 @@ func provers(h service.Host, cfg Config) (prover, error) {
 		return trusted{}, nil
 	}
 	return cm.NewDomains(h.Peer().Host(), cm.On(h))
-}
-
-// tableReader is manifests' table as a code build reads the configuration it
-// builds against, reached per call.
-type tableReader struct {
-	table func(context.Context) (manifests.Table, error)
-}
-
-func (r tableReader) Environments(ctx context.Context, project string) ([]string, error) {
-	t, err := r.table(ctx)
-	if err != nil {
-		return nil, err
-	}
-	return t.Environments(ctx, project)
-}
-
-func (r tableReader) Resolve(ctx context.Context, project, environment string) (manifests.Pointer, error) {
-	t, err := r.table(ctx)
-	if err != nil {
-		return manifests.Pointer{}, err
-	}
-	return t.Resolve(ctx, project, environment)
-}
-
-func (r tableReader) Object(ctx context.Context, id manifests.ObjectID) ([]byte, error) {
-	t, err := r.table(ctx)
-	if err != nil {
-		return nil, err
-	}
-	return t.Object(ctx, id)
 }

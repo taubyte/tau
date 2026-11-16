@@ -1,8 +1,6 @@
 package plm
 
 import (
-	"context"
-	"errors"
 	"testing"
 
 	"github.com/taubyte/tau/services/manifests"
@@ -13,7 +11,7 @@ import (
 func TestWhatIsPublishedIsReadBackFromTheRegister(t *testing.T) {
 	r, err := manifests.NewState(manifests.WithStore(manifests.NewMemStore()))
 	require.NoError(t, err)
-	p := published{table: func(context.Context) (manifests.Table, error) { return r, nil }}
+	p := published{r}
 
 	// A project nobody published has no deployments, and asking is not an error.
 	got, err := p.Environments(t.Context(), "shop")
@@ -32,12 +30,4 @@ func TestWhatIsPublishedIsReadBackFromTheRegister(t *testing.T) {
 	require.JSONEq(t, string(compiled), string(read))
 	_, err = p.Compiled(t.Context(), "shop", "preview")
 	require.Error(t, err)
-
-	// With no manifests to ask, it fails rather than answering nothing.
-	gone := errors.New("no register is reachable")
-	none := published{table: func(context.Context) (manifests.Table, error) { return nil, gone }}
-	_, err = none.Environments(t.Context(), "shop")
-	require.ErrorIs(t, err, gone)
-	_, err = none.Compiled(t.Context(), "shop", "prod")
-	require.ErrorIs(t, err, gone)
 }

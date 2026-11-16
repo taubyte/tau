@@ -151,7 +151,7 @@ func builder(t *testing.T, c *checkout, r deploy.Manifests, opts ...deploy.Optio
 	base := []deploy.Option{
 		deploy.WithProjects(projects{config: "github.com/acme/shop-config"}),
 		deploy.WithCheckout(c),
-		deploy.WithLocalManifests(r),
+		deploy.WithManifests(r),
 		// The fixture is written for a cloud with region-1 and region-2; these deploys are region-1.
 		deploy.WithRegions(schema.WithRegion("region-1")),
 		deploy.WithDomains(provenAll()),
@@ -322,8 +322,6 @@ func TestWhatItCannotBeBuiltWithout(t *testing.T) {
 	_, err = deploy.New(deploy.WithManifests(nil))
 	require.ErrorContains(t, err, "manifests")
 
-	_, err = deploy.New(deploy.WithLocalManifests(nil))
-	require.ErrorContains(t, err, "manifests")
 }
 
 func TestConfigThatDoesNotCompile(t *testing.T) {
@@ -351,7 +349,7 @@ func TestAuthFailingIsNotARefusal(t *testing.T) {
 		deploy.WithDomains(provenAll()),
 		deploy.WithProjects(projects{config: "github.com/acme/shop-config", err: errors.New("auth is down")}),
 		deploy.WithCheckout(&checkout{dir: dir}),
-		deploy.WithLocalManifests(registry(t)),
+		deploy.WithManifests(registry(t)),
 	)
 	require.NoError(t, err)
 
@@ -368,9 +366,7 @@ func TestNoRegisterFailsAfterTheCompile(t *testing.T) {
 		deploy.WithDomains(provenAll()),
 		deploy.WithProjects(projects{config: "github.com/acme/shop-config"}),
 		deploy.WithCheckout(c),
-		deploy.WithManifests(func(context.Context) (deploy.Manifests, error) {
-			return nil, errors.New("no manifests node is reachable")
-		}),
+		deploy.WithManifests(noManifests{}),
 	)
 	require.NoError(t, err)
 
@@ -388,7 +384,7 @@ func TestAPublishThatFails(t *testing.T) {
 		deploy.WithDomains(provenAll()),
 		deploy.WithProjects(projects{config: "github.com/acme/shop-config"}),
 		deploy.WithCheckout(&checkout{dir: dir}),
-		deploy.WithLocalManifests(refusing{}),
+		deploy.WithManifests(refusing{}),
 	)
 	require.NoError(t, err)
 
@@ -400,7 +396,7 @@ func TestAPublishThatFails(t *testing.T) {
 		deploy.WithDomains(provenAll()),
 		deploy.WithProjects(projects{config: "github.com/acme/shop-config"}),
 		deploy.WithCheckout(&checkout{dir: dir}),
-		deploy.WithLocalManifests(unreadable{}),
+		deploy.WithManifests(unreadable{}),
 	)
 	require.NoError(t, err)
 	require.ErrorContains(t, pushed(t.Context(), d, work(), &out{}), "unreadable")
@@ -416,6 +412,21 @@ func (refusing) Manifest(context.Context, string, string) (manifests.Manifest, m
 }
 func (refusing) Publish(context.Context, manifests.Publication) (manifests.ObjectID, error) {
 	return "", errors.New("refused")
+}
+
+// noManifests is manifests when no node serving it can be reached.
+type noManifests struct{}
+
+var errUnreached = errors.New("no manifests node is reachable")
+
+func (noManifests) Resolve(context.Context, string, string) (manifests.Pointer, error) {
+	return manifests.Pointer{}, errUnreached
+}
+func (noManifests) Manifest(context.Context, string, string) (manifests.Manifest, manifests.ObjectID, error) {
+	return manifests.Manifest{}, "", errUnreached
+}
+func (noManifests) Publish(context.Context, manifests.Publication) (manifests.ObjectID, error) {
+	return "", errUnreached
 }
 
 type unreadable struct{}
@@ -439,7 +450,7 @@ func TestACodePushIsDelegated(t *testing.T) {
 		deploy.WithDomains(provenAll()),
 		deploy.WithProjects(projects{config: "github.com/acme/shop-config"}),
 		deploy.WithCheckout(&checkout{dir: dir}),
-		deploy.WithLocalManifests(registry(t)),
+		deploy.WithManifests(registry(t)),
 		deploy.WithBuilder(b),
 	)
 	require.NoError(t, err)
@@ -470,7 +481,7 @@ func TestACodePushThatFails(t *testing.T) {
 		deploy.WithDomains(provenAll()),
 		deploy.WithProjects(projects{config: "github.com/acme/shop-config"}),
 		deploy.WithCheckout(&checkout{dir: fixture(t, basicFixture)}),
-		deploy.WithLocalManifests(registry(t)),
+		deploy.WithManifests(registry(t)),
 		deploy.WithBuilder(&builderStub{err: errors.New("the toolchain is not installed")}),
 	)
 	require.NoError(t, err)
@@ -536,7 +547,7 @@ func TestAnUnprovenZoneIsRefusedBeforeAnythingPublishes(t *testing.T) {
 		deploy.WithRegions(schema.WithRegion("region-1")),
 		deploy.WithProjects(projects{config: "github.com/acme/shop-config"}),
 		deploy.WithCheckout(&checkout{dir: fixture(t, basicFixture)}),
-		deploy.WithLocalManifests(r),
+		deploy.WithManifests(r),
 	)
 	require.NoError(t, err)
 	err = pushed(t.Context(), d, work(), &out{})

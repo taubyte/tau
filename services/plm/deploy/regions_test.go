@@ -14,7 +14,7 @@ func TestARegionThisCloudDoesNotServeIsRefusedByDefault(t *testing.T) {
 	d, err := deploy.New(
 		deploy.WithProjects(projects{config: "github.com/acme/shop-config"}),
 		deploy.WithCheckout(&checkout{dir: fixture(t, basicFixture)}),
-		deploy.WithLocalManifests(r),
+		deploy.WithManifests(r),
 		deploy.WithDomains(provenAll()),
 	)
 	require.NoError(t, err)

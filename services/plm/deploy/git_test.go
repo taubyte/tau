@@ -149,7 +149,7 @@ func TestAPushOfARealRepositoryDeploys(t *testing.T) {
 		deploy.WithRegions(schema.WithRegion("region-1")),
 		deploy.WithProjects(projects{config: "github.com/acme/shop-config"}),
 		deploy.WithCheckout(clone),
-		deploy.WithLocalManifests(r),
+		deploy.WithManifests(r),
 		deploy.WithDomains(provenAll()),
 		deploy.WithCloudFqdn("acme.example"),
 	)
