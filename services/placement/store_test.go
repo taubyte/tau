@@ -116,6 +116,57 @@ func TestAReportNamesOnlyWhatItChanged(t *testing.T) {
 	require.Equal(t, []candidate{{peer: "a", room: 0.9}}, cs, "a placement no longer reported is still held")
 }
 
+// A grant stands for as long as a report may be late, since a report read before the
+// node was granted, or before it started what it was granted, is no word on it; past
+// that, a report that does not name it drops it. Meanwhile it counts against the
+// ceiling.
+func TestAGrantStandsForAsLongAsAReportMayBeLate(t *testing.T) {
+	ctx := t.Context()
+	s, _, clock := newStore(t)
+	pol := quiet
+	pol.stale = time.Minute
+	ok, err := s.grant(ctx, "a", "worker", "svc", 1)
+	require.NoError(t, err)
+	require.True(t, ok)
+
+	require.NoError(t, s.keep(ctx, report{peer: "a", service: "worker", room: 0.5}, pol))
+	clock.advance(30 * time.Second)
+	require.NoError(t, s.keep(ctx, report{peer: "a", service: "worker", room: 0.5}, pol))
+	cs, _ := advised(t, s, "worker", "svc", 3)
+	require.Equal(t, []string{"a"}, holdersOf(cs), "a report within the grant's time dropped it")
+	ok, err = s.grant(ctx, "b", "worker", "svc", 1)
+	require.NoError(t, err)
+	require.False(t, ok, "a second node passed the ceiling while the first grant stood")
+
+	clock.advance(time.Minute)
+	require.NoError(t, s.keep(ctx, report{peer: "a", service: "worker", room: 0.5}, pol))
+	cs, _ = advised(t, s, "worker", "svc", 3)
+	require.Empty(t, holdersOf(cs), "a report past the grant's time that does not name it kept it")
+
+	ok, err = s.grant(ctx, "b", "worker", "svc", 1)
+	require.NoError(t, err)
+	require.True(t, ok)
+	clock.advance(2 * time.Minute)
+	require.NoError(t, s.keep(ctx, report{peer: "b", service: "worker", room: 0.5, placements: []placed{{resource: "svc"}}}, pol))
+	cs, _ = advised(t, s, "worker", "svc", 3)
+	require.Equal(t, []string{"b"}, holdersOf(cs), "a grant its node reports is kept")
+
+	require.NoError(t, s.forget(ctx, "b", "worker"))
+	ok, err = s.grant(ctx, "c", "worker", "svc", 1)
+	require.NoError(t, err)
+	require.True(t, ok, "a forgotten node's grant still counted")
+}
+
+func holdersOf(cs []candidate) []string {
+	var out []string
+	for _, c := range cs {
+		if c.holds {
+			out = append(out, c.peer)
+		}
+	}
+	return out
+}
+
 // Advice names those holding the resource first, by room, then the others by room,
 // at most n.
 func TestAdviceNamesHoldersFirstThenRoom(t *testing.T) {

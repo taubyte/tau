@@ -3,6 +3,7 @@ package placement
 import (
 	"context"
 	"slices"
+	"sync"
 	"testing"
 	"time"
 
@@ -326,6 +327,41 @@ type constant Report
 
 func (c constant) Report() Report { return Report(c) }
 
+// starting is what a test's service reports, which it changes as a running one would
+// once it starts what it was granted.
+type starting struct {
+	mu sync.Mutex
+	r  Report
+}
+
+func (h *starting) Report() Report {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return h.r
+}
+
+func (h *starting) hold(resource string) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.r.Placements = append(h.r.Placements, Placement{Resource: resource})
+}
+
+// reporting has cl report what r says for service on a short interval, as a running
+// service does, until the test ends.
+func reporting(t *testing.T, cl *Client, service string, r Reports) {
+	t.Helper()
+	ctx, stop := context.WithCancel(t.Context())
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		cl.Reporting(ctx, service, 50*time.Millisecond, r)
+	}()
+	t.Cleanup(func() {
+		stop()
+		<-done
+	})
+}
+
 // A service reporting reports at once and then on its interval, until it stops.
 func TestReportingReportsUntilItStops(t *testing.T) {
 	ctx := t.Context()
@@ -400,15 +436,18 @@ func TestClientsGoToTheNextProxyOnceOneIsBusy(t *testing.T) {
 // commit that counted the others, so two nodes asking at once cannot both pass it.
 func TestAServiceIsCarriedWithinItsScale(t *testing.T) {
 	ctx := t.Context()
-	c := newCloud(t, 3, quick())
+	c := newCloud(t, 3, settings.Defaults())
 	const project, whoami = "QmcGVFLMY7K9RgEqKBFCZ2roUqCYHGynBeejyfnEi8di9j", "QmeeaR9J7NUBFMKqt1g8Kc9LaojTAiWw6xwyNvjviMYW48"
 	c.publish(project, corpus(t, "with/service"))
 	handle := specs.Handle(project, "prod", whoami)
 
+	// THE WORKERS KEEP REPORTING, as running ones do, and the first reports what it was
+	// granted once it starts it.
 	first, firstAt := c.outside("worker")
 	second, secondAt := c.outside("worker")
-	require.NoError(t, first.Update(ctx, "worker", Report{Room: 0.9}))
-	require.NoError(t, second.Update(ctx, "worker", Report{Room: 0.5}))
+	firstHolds := &starting{r: Report{Room: 0.9}}
+	reporting(t, first, "worker", firstHolds)
+	reporting(t, second, "worker", constant{Room: 0.5})
 
 	carrying := func(cl *Client, self libp2ppeer.ID) bool {
 		ok, err := cl.Carrying(ctx, "worker", handle, self)
@@ -426,6 +465,7 @@ func TestAServiceIsCarriedWithinItsScale(t *testing.T) {
 	ok, _, err := first.Provision(ctx, "worker", handle)
 	require.NoError(t, err)
 	require.True(t, ok)
+	firstHolds.hold(handle)
 
 	// Asked through a follower, before any report says the first holds it.
 	conn, err := rpc.NewClient(secondAt.Host(), c.follower().host.ID(), Protocol)

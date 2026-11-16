@@ -23,6 +23,7 @@ var schema = []string{
 	`CREATE TABLE IF NOT EXISTS reports (peer TEXT NOT NULL, service TEXT NOT NULL, room REAL NOT NULL, handling INTEGER NOT NULL, addresses TEXT NOT NULL, PRIMARY KEY (peer, service))`,
 	`CREATE TABLE IF NOT EXISTS placements (service TEXT NOT NULL, resource TEXT NOT NULL, peer TEXT NOT NULL, protocol TEXT NOT NULL, transport TEXT NOT NULL, port INTEGER NOT NULL, PRIMARY KEY (service, resource, peer, protocol, transport))`,
 	`CREATE TABLE IF NOT EXISTS seen (peer TEXT NOT NULL, service TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (peer, service))`,
+	`CREATE TABLE IF NOT EXISTS granted (service TEXT NOT NULL, resource TEXT NOT NULL, peer TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (service, resource, peer))`,
 }
 
 // roomStep is the least change of a service's room a report writes: a figure that
@@ -136,6 +137,7 @@ func (s *store) keep(ctx context.Context, r report, pol policy) error {
 		if err != nil {
 			return nil, err
 		}
+		cutoff := s.now().Add(-pol.stale).UnixNano()
 		for _, p := range r.placements {
 			i := slices.IndexFunc(held, p.same)
 			switch {
@@ -158,11 +160,24 @@ func (s *store) keep(ctx context.Context, r report, pol policy) error {
 			if slices.ContainsFunc(r.placements, h.same) {
 				continue
 			}
+			// A GRANT STANDS FOR AS LONG AS A REPORT MAY BE LATE: one read before the node
+			// was granted, or before it started what it was granted, is no word on it.
+			var fresh int
+			if err := tx.QueryRow(ctx, `SELECT count(*) FROM granted WHERE service = ? AND resource = ? AND peer = ? AND at > ?`,
+				r.service, h.resource, r.peer, cutoff).Scan(&fresh); err != nil {
+				return nil, err
+			}
+			if fresh > 0 {
+				continue
+			}
 			if _, err := tx.Exec(ctx, `DELETE FROM placements WHERE service = ? AND resource = ? AND peer = ? AND protocol = ? AND transport = ?`,
 				r.service, h.resource, r.peer, h.protocol, h.transport); err != nil {
 				return nil, err
 			}
 			changed = append(changed, placementKey(r.service, h.resource))
+		}
+		if _, err := tx.Exec(ctx, `DELETE FROM granted WHERE peer = ? AND service = ? AND at <= ?`, r.peer, r.service, cutoff); err != nil {
+			return nil, err
 		}
 		if _, err := tx.Exec(ctx, `INSERT INTO seen (peer, service, at) VALUES (?, ?, ?) ON CONFLICT (peer, service) DO UPDATE SET at = excluded.at`, r.peer, r.service, s.now().UnixNano()); err != nil {
 			return nil, err
@@ -206,6 +221,7 @@ func (s *store) forget(ctx context.Context, peer, service string) error {
 		}
 		for _, stmt := range []string{
 			`DELETE FROM placements WHERE peer = ? AND service = ?`,
+			`DELETE FROM granted WHERE peer = ? AND service = ?`,
 			`DELETE FROM reports WHERE peer = ? AND service = ?`,
 			`DELETE FROM seen WHERE peer = ? AND service = ?`,
 		} {
@@ -230,7 +246,8 @@ type candidate struct {
 
 // grant records peer as holding service's resource when fewer than most other
 // nodes do, counted and written in one commit, so two nodes asking at once cannot
-// both pass the ceiling. The node's next report keeps or drops it.
+// both pass the ceiling. It stands for the policy's stale; after that the node's
+// reports keep or drop it.
 func (s *store) grant(ctx context.Context, peer, service, resource string, most int) (bool, error) {
 	var granted bool
 	err := s.commit(ctx, func(tx *boost.Tx) ([]string, error) {
@@ -246,6 +263,10 @@ func (s *store) grant(ctx context.Context, peer, service, resource string, most 
 		granted = true
 		if _, err := tx.Exec(ctx, `INSERT INTO placements (service, resource, peer, protocol, transport, port) VALUES (?, ?, ?, '', '', 0) ON CONFLICT DO NOTHING`,
 			service, resource, peer); err != nil {
+			return nil, err
+		}
+		if _, err := tx.Exec(ctx, `INSERT INTO granted (service, resource, peer, at) VALUES (?, ?, ?, ?) ON CONFLICT DO UPDATE SET at = excluded.at`,
+			service, resource, peer, s.now().UnixNano()); err != nil {
 			return nil, err
 		}
 		return []string{placementKey(service, resource)}, nil
