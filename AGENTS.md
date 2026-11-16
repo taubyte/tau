@@ -138,8 +138,8 @@ Neither was visible from the Go side. Both fell out of compiling the yaml once.
 
 A project that must **fail** to compile is the only way a missing check surfaces. Two
 validators are named in the schema's own comments as enforcing sync constraints and are
-**defined nowhere** — `checkSyncOps` (`definition.go:1317`, `:1500`, `:2321`,
-`services/worker/engine/consume.go:171`) and `checkDeadLetterIsAQueue` (`definition.go:1499`).
+**defined nowhere** — `checkSyncOps` (`pkg/tcc/taubyte/v2/schema/definition.go:543`,
+`services/worker/engine/consume.go:129`) and `checkDeadLetterIsAQueue` (`definition.go:671`).
 Today `ops: [append]` on a queue compiles clean, and so does a `dead_letter` pointing at
 a log. Nothing noticed, because nothing ever asked the compiler to refuse.
 
@@ -169,6 +169,32 @@ project is part of finishing them.
       `multihash length inconsistent`, not at compile.
 - [ ] If the compiled object differs from what you expected, is the COMPILER wrong, or
       were you? It is usually you.
+
+## Services reach each other over the network
+
+A service reaches another only through that service's client, which finds it with
+libp2p discovery. Never through a Go handle to it (`service.Local` or `service.Get` of
+another service), even when both run on one node: a node reaching itself is the
+transport's business (`rpc.Self`), not the service's. Nothing places a service beside
+another, and any start order converges.
+
+### Why this is a rule and not a preference
+
+Tests ran every service on one node, so a service that only worked beside another
+looked fine until a cloud spread them out. dns that needed a stats view on its own
+node, storage that never listened on a node without cm, and a gateway that served no
+package files without a worker beside it all passed their tests. `scripts/locality_test.go`
+lists every same-node lookup still left, each with why; a new one fails it.
+
+### Checklist
+
+- [ ] Does this service reach another only through its client, over discovery?
+- [ ] Does `Start` wait on no other service? What it needs to boot it gets through a
+      client in the background, listening once it has it; what it needs only for a
+      request makes that request fail while the other is out of reach.
+- [ ] Do the tests run each mock as a listening service found over the network,
+      rather than handing it in with an option?
+- [ ] Does the test still pass with each service on a node of its own?
 
 ## Keep the garbage collector's work small
 
