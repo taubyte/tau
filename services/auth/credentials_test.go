@@ -95,6 +95,12 @@ func TestTheCloudsServicesReadLinksAndProveThem(t *testing.T) {
 	assert.NotZero(t, ls[0].GetProvenUnix())
 	assert.Equal(t, connect.CodeNotFound, connect.CodeOf(links.Prove(ctx, p.ID, "github.com/acme/other")))
 
+	require.NoError(t, links.KeyRead(ctx, p.ID, shopRepo, true))
+	ls, err = links.Linked(ctx, p.ID, shopRepo)
+	require.NoError(t, err)
+	assert.NotZero(t, ls[0].GetKeyRefusedUnix(), "forge found the key refused")
+	assert.Equal(t, connect.CodeNotFound, connect.CodeOf(links.KeyRead(ctx, p.ID, "github.com/acme/other", true)))
+
 	role, err := links.Role(ctx, p.ID, "u1")
 	require.NoError(t, err)
 	assert.Equal(t, orgs.Owner, role)

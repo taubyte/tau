@@ -409,6 +409,17 @@ func TestTheCloudsServicesReadLinksByProjectOrRepository(t *testing.T) {
 	_, err = c.Prove(ctx, connect.NewRequest(&authv1.ProveLinkRequest{Project: p.ID, Repository: "nope"}))
 	require.Equal(t, connect.CodeInvalidArgument, code(err))
 
+	read, err := c.KeyRead(ctx, connect.NewRequest(&authv1.KeyReadRequest{Project: p.ID, Repository: "GitHub.com/Acme/Shop", Refused: true}))
+	require.NoError(t, err)
+	require.NotZero(t, read.Msg.GetKeyRefusedUnix())
+	read, err = c.KeyRead(ctx, connect.NewRequest(&authv1.KeyReadRequest{Project: p.ID, Repository: shopRepo}))
+	require.NoError(t, err)
+	require.Zero(t, read.Msg.GetKeyRefusedUnix())
+	_, err = c.KeyRead(ctx, connect.NewRequest(&authv1.KeyReadRequest{Project: other.ID, Repository: codeRepo, Refused: true}))
+	require.Equal(t, connect.CodeNotFound, code(err))
+	_, err = c.KeyRead(ctx, connect.NewRequest(&authv1.KeyReadRequest{Project: p.ID, Repository: "nope"}))
+	require.Equal(t, connect.CodeInvalidArgument, code(err))
+
 	role, err := c.Role(ctx, connect.NewRequest(&authv1.LinkRoleRequest{Project: p.ID, User: "u1"}))
 	require.NoError(t, err)
 	require.Equal(t, authv1.OrgRole(Owner), role.Msg.GetRole())
@@ -473,6 +484,37 @@ func TestAnImportLinksItsRepositoriesAndKeepsNoCredentials(t *testing.T) {
 	require.ErrorIs(t, err, ErrInvalid)
 	_, err = o.Import(ctx, "u3", "acme", "", "theirs", shopRepo)
 	require.Error(t, err, "importing takes a role in the space")
+}
+
+// Forge says whether a link's deploy key reads its repository; a refusal keeps when
+// it was first found, until the key reads again.
+func TestALinksKeyIsRefusedUntilItReadsAgain(t *testing.T) {
+	ctx := t.Context()
+	raw := openRawDB(t, true)
+	o, _, p := acmeShopOn(t, raw)
+	_, err := o.LinkRepository(ctx, "u1", p.ID, shopRepo, []byte("hook"), "deploy")
+	require.NoError(t, err)
+	refused := func() int64 {
+		ls, err := o.LinksOf(ctx, p.ID, shopRepo)
+		require.NoError(t, err)
+		return ls[0].KeyRefused
+	}
+	require.Zero(t, refused(), "a new link's key is not refused")
+
+	require.NoError(t, o.KeyRead(ctx, p.ID, "GitHub.com/Acme/Shop", true))
+	since := refused()
+	require.NotZero(t, since)
+	require.NoError(t, o.KeyRead(ctx, p.ID, shopRepo, true))
+	require.Equal(t, since, refused(), "refused since it first was")
+	require.NoError(t, o.KeyRead(ctx, p.ID, shopRepo, false))
+	require.Zero(t, refused())
+	require.NoError(t, o.KeyRead(ctx, p.ID, shopRepo, false))
+	require.Zero(t, refused())
+
+	require.ErrorIs(t, o.KeyRead(ctx, p.ID, codeRepo, true), ErrNotFound, "no such link")
+	require.ErrorIs(t, o.KeyRead(ctx, p.ID, "not a key", true), ErrInvalid)
+	require.NoError(t, raw.Close())
+	require.Error(t, o.KeyRead(ctx, p.ID, shopRepo, true))
 }
 
 // Forge proves a link once; the time it did is kept.

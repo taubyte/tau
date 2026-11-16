@@ -24,10 +24,14 @@ func TestTheZeroConfigIsValidAndItsDefaultsAreThese(t *testing.T) {
 	require.Equal(t, DefaultStreamResync, c.StreamResync)
 	require.Equal(t, DefaultHookRate, c.HookRate)
 	require.Equal(t, DefaultWebhookRate, c.WebhookRate)
+	require.Equal(t, DefaultHeadsEvery, c.HeadsEvery)
+	require.Equal(t, DefaultHeadsEveryMax, c.HeadsEveryMax)
+	require.Equal(t, DefaultHeadsReaders, c.HeadsReaders)
 
-	c, err = Config{StreamBackoff: time.Hour}.withDefaults()
+	c, err = Config{StreamBackoff: time.Hour, HeadsEvery: time.Hour}.withDefaults()
 	require.NoError(t, err)
 	require.Equal(t, time.Hour, c.StreamBackoffMax, "a ceiling below the first wait is raised to it")
+	require.Equal(t, time.Hour, c.HeadsEveryMax, "for the heads' reads too")
 }
 
 func TestAnUnusableConfigIsRefused(t *testing.T) {
@@ -40,6 +44,9 @@ func TestAnUnusableConfigIsRefused(t *testing.T) {
 		"streamBackoff":    {StreamBackoff: -time.Second},
 		"streamBackoffMax": {StreamBackoffMax: -time.Second},
 		"streamResync":     {StreamResync: -time.Second},
+		"headsEvery":       {HeadsEvery: -time.Second},
+		"headsEveryMax":    {HeadsEveryMax: -time.Second},
+		"headsReaders":     {HeadsReaders: -1},
 		"hookRate":         {HookRate: Rate{Burst: -1, Per: time.Second}},
 		"webhookRate":      {WebhookRate: Rate{Burst: 1, Per: -time.Second}},
 		"no period":        {HookRate: Rate{Burst: 5}},

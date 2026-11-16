@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/taubyte/tau/pkg/git/repokey"
+	"github.com/taubyte/tau/pkg/placement"
 	authv1 "github.com/taubyte/tau/pkg/proto/gen/tau/auth/v1"
 	"github.com/taubyte/tau/services/forge/client/drivers"
 )
@@ -40,6 +41,14 @@ const (
 	// DefaultStreamResync is how often a connected stream's proven repositories have
 	// their heads compared anyway, since a stream has no replay (streams.go).
 	DefaultStreamResync = 5 * time.Minute
+
+	// DefaultHeadsEvery and DefaultHeadsEveryMax pace the reads of each proven link's
+	// heads (heads.go): the first, again after a read that found a head moved, and
+	// the ceiling a quiet repository's wait doubles up to.
+	DefaultHeadsEvery    = time.Minute
+	DefaultHeadsEveryMax = 15 * time.Minute
+	// DefaultHeadsReaders is how many links' heads one node reads at once.
+	DefaultHeadsReaders = 8
 )
 
 // The two webhook limits (ratelimit.go). They also bound hook lookups: an admitted
@@ -99,6 +108,12 @@ type Config struct {
 	StreamBackoffMax time.Duration `yaml:"streamBackoffMax"`
 	StreamResync     time.Duration `yaml:"streamResync"`
 
+	// HeadsEvery, HeadsEveryMax and HeadsReaders pace the reads of each proven link's
+	// heads with its deploy key (heads.go). Zero means the matching default.
+	HeadsEvery    time.Duration `yaml:"headsEvery"`
+	HeadsEveryMax time.Duration `yaml:"headsEveryMax"`
+	HeadsReaders  int           `yaml:"headsReaders"`
+
 	// Forges is the cloud's git hosts, a cloud-wide key.
 	Forges []drivers.Forge `yaml:"forges,omitempty"`
 }
@@ -115,6 +130,8 @@ func (c Config) withDefaults() (Config, error) {
 		{"streamBackoff", c.StreamBackoff},
 		{"streamBackoffMax", c.StreamBackoffMax},
 		{"streamResync", c.StreamResync},
+		{"headsEvery", c.HeadsEvery},
+		{"headsEveryMax", c.HeadsEveryMax},
 	} {
 		if d.value < 0 {
 			return c, fmt.Errorf("forge: %s must not be negative", d.name)
@@ -125,6 +142,9 @@ func (c Config) withDefaults() (Config, error) {
 	}
 	if c.SecretCacheMax < 0 {
 		return c, errors.New("forge: secretCacheMax must not be negative")
+	}
+	if c.HeadsReaders < 0 {
+		return c, errors.New("forge: headsReaders must not be negative")
 	}
 	if err := c.HookRate.valid(); err != nil {
 		return c, fmt.Errorf("forge: hookRate: %w", err)
@@ -159,6 +179,18 @@ func (c Config) withDefaults() (Config, error) {
 	}
 	if c.StreamResync == 0 {
 		c.StreamResync = DefaultStreamResync
+	}
+	if c.HeadsEvery == 0 {
+		c.HeadsEvery = DefaultHeadsEvery
+	}
+	if c.HeadsEveryMax == 0 {
+		c.HeadsEveryMax = DefaultHeadsEveryMax
+	}
+	if c.HeadsEveryMax < c.HeadsEvery {
+		c.HeadsEveryMax = c.HeadsEvery
+	}
+	if c.HeadsReaders == 0 {
+		c.HeadsReaders = DefaultHeadsReaders
 	}
 	if c.HookRate == (Rate{}) {
 		c.HookRate = DefaultHookRate
@@ -200,11 +232,13 @@ type Hooks interface {
 
 // Links is auth's links as forge reads and proves them (auth.LinksOn): a project's
 // or a repository's, every one when neither is named, pending ones too; a link's
-// credentials; and the write that proves one.
+// credentials; the write that proves one; and the one saying whether its deploy key
+// still reads the repository.
 type Links interface {
 	Linked(ctx context.Context, project, repository string) ([]*authv1.RepositoryLink, error)
 	Of(ctx context.Context, project, repository string) (*authv1.LinkCredentials, error)
 	Prove(ctx context.Context, project, repository string) error
+	KeyRead(ctx context.Context, project, repository string, refused bool) error
 }
 
 // Deliveries authenticates a webhook delivery and says what it means; an interface
@@ -250,10 +284,19 @@ type Queue interface {
 	Enqueue(ctx context.Context, repositoryKey, ref, commitSHA string) (jobID string, err error)
 }
 
-// Reader reads a repository with a deploy key: the half of a link's proof that
-// says the key is installed, which takes admin on the repository.
+// Reader reads a repository's branch heads with a deploy key: the half of a link's
+// proof that says the key is installed, which takes admin on the repository, and
+// how a push no webhook delivered is found (heads.go). A repository nothing is
+// pushed to yet has no heads. A key the host turns away is git.Refused.
 type Reader interface {
-	Read(ctx context.Context, key repokey.Key, deployKey string) error
+	Heads(ctx context.Context, key repokey.Key, deployKey string) ([]Push, error)
+}
+
+// Fleet is the forge nodes sharing the reads of the links' heads: this one, and the
+// others discovery finds. Each repository is read by one of them (heads.go).
+type Fleet interface {
+	Self() string
+	Members() []placement.Member
 }
 
 // Streams is a git host's own push feed, for hosts with no signed webhook

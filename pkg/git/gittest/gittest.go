@@ -111,7 +111,7 @@ func KeyPair(t testing.TB) (private string, public gossh.PublicKey) {
 
 // Repository is an in-memory repository with one commit on main holding
 // files, and that commit's hash.
-func Repository(t testing.TB, files map[string]string) (storer.Storer, string) {
+func Repository(t testing.TB, files map[string]string) (*memory.Storage, string) {
 	t.Helper()
 	st := memory.NewStorage()
 	main := plumbing.NewBranchReferenceName("main")

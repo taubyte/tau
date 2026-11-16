@@ -10,15 +10,19 @@ import (
 	"testing"
 	"time"
 
+	libp2ppeer "github.com/libp2p/go-libp2p/core/peer"
+	"github.com/libp2p/go-libp2p/core/protocol"
 	"github.com/stretchr/testify/require"
 	gossh "golang.org/x/crypto/ssh"
 	"gopkg.in/yaml.v3"
 
 	"github.com/taubyte/tau/core/service"
+	"github.com/taubyte/tau/p2p/discovery"
 	"github.com/taubyte/tau/p2p/peer"
 	"github.com/taubyte/tau/p2p/peer/peertest"
 	"github.com/taubyte/tau/p2p/rpc"
 	"github.com/taubyte/tau/pkg/git/gittest"
+	"github.com/taubyte/tau/pkg/placement"
 	authv1 "github.com/taubyte/tau/pkg/proto/gen/tau/auth/v1"
 	authmock "github.com/taubyte/tau/services/auth/mock"
 )
@@ -198,4 +202,22 @@ func TestProvenIsEachProvenRepositoryOnce(t *testing.T) {
 	links.Fail(errDown)
 	_, err = proven(t.Context(), links)
 	require.ErrorIs(t, err, errDown)
+}
+
+// finds is a p2p discovery that finds the forge nodes named.
+type finds []libp2ppeer.ID
+
+func (f finds) Find(protocol.ID) discovery.Resolver { return discovery.Static(f...) }
+
+func TestTheForgeNodesAreThisOneAndWhoDiscoveryFinds(t *testing.T) {
+	mn := peertest.Net(t)
+	n := lone(t, mn, nil)
+	alone := discovered{n}
+	require.Equal(t, n.ID().String(), alone.Self())
+	require.Equal(t, []placement.Member{{ID: n.ID().String(), Accepts: true}}, alone.Members(), "a node that has found no other reads every repository")
+
+	others := mn.Mock(t.Context())
+	t.Cleanup(others.Close)
+	n.Served = service.NewServed(n.Host(), finds{others.ID()}, rpc.Retry{For: 50 * time.Millisecond})
+	require.Equal(t, []placement.Member{{ID: n.ID().String(), Accepts: true}, {ID: others.ID().String(), Accepts: true}}, discovered{n}.Members())
 }

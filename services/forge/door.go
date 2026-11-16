@@ -25,12 +25,13 @@ type parts struct {
 	reader     Reader
 	queue      Queue
 	streams    Streams
+	fleet      Fleet
 	clock      clock
 	log        logger
 }
 
-// door is forge's public HTTP, at forge.tau.<cloud>, and the git hosts' feeds it
-// follows. It binds no port and holds no host.Host.
+// door is forge's public HTTP, at forge.tau.<cloud>, the git hosts' feeds it
+// follows, and the links' heads it reads. It binds no port and holds no host.Host.
 type door struct {
 	parts
 	cfg    Config
@@ -40,8 +41,8 @@ type door struct {
 	hookBuckets *buckets
 	globalHooks *bucket
 
-	stopStreams context.CancelFunc
-	streaming   sync.WaitGroup
+	stopRunning context.CancelFunc
+	running     sync.WaitGroup
 }
 
 func newDoor(cfg Config, p parts) *door {
@@ -68,26 +69,30 @@ func (d *door) mount() http.Handler {
 	return mux
 }
 
-// follow starts one subscription per git host with a feed; a no-op without
-// streams.
-func (d *door) follow(ctx context.Context) {
+// run reads the links' heads, and holds one subscription per git host with a feed.
+func (d *door) run(ctx context.Context) {
+	ctx, d.stopRunning = context.WithCancel(ctx)
+	d.background(func() { d.watch(ctx) })
 	if d.streams == nil {
 		return
 	}
-	ctx, d.stopStreams = context.WithCancel(ctx)
 	for _, host := range d.streams.Hosts() {
-		d.streaming.Add(1)
-		go func() {
-			defer d.streaming.Done()
-			d.subscribe(ctx, host)
-		}()
+		d.background(func() { d.subscribe(ctx, host) })
 	}
 }
 
-// stop ends the subscriptions and waits for them.
+func (d *door) background(f func()) {
+	d.running.Add(1)
+	go func() {
+		defer d.running.Done()
+		f()
+	}()
+}
+
+// stop ends what run started and waits for it.
 func (d *door) stop() {
-	if d.stopStreams != nil {
-		d.stopStreams()
-		d.streaming.Wait()
+	if d.stopRunning != nil {
+		d.stopRunning()
+		d.running.Wait()
 	}
 }

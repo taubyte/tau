@@ -173,7 +173,7 @@ func invitationToWire(in Invitation) *authv1.Invitation {
 }
 
 func linkToWire(l Link) *authv1.RepositoryLink {
-	return &authv1.RepositoryLink{Project: l.Project, Repository: l.Repository, Host: l.Host, Main: l.Main, LinkedBy: l.LinkedBy, LinkedUnix: l.Linked, ProvenUnix: l.Proven}
+	return &authv1.RepositoryLink{Project: l.Project, Repository: l.Repository, Host: l.Host, Main: l.Main, LinkedBy: l.LinkedBy, LinkedUnix: l.Linked, ProvenUnix: l.Proven, KeyRefusedUnix: l.KeyRefused}
 }
 
 func projectToWire(p Project) *authv1.OrgProject {
@@ -361,6 +361,31 @@ func (h linkHandler) Prove(ctx context.Context, req *connect.Request[authv1.Prov
 	if err := h.s.orgs.Prove(ctx, project, repository); err != nil {
 		return nil, wire(err)
 	}
+	return h.link(ctx, project, repository)
+}
+
+// KeyRead records what forge found reading a link's repository with its deploy key,
+// on the node writing the orgs database.
+func (h linkHandler) KeyRead(ctx context.Context, req *connect.Request[authv1.KeyReadRequest]) (*connect.Response[authv1.RepositoryLink], error) {
+	conn, err := h.s.leaderConn(req.Header())
+	if err != nil {
+		return nil, err
+	}
+	if conn != nil {
+		defer conn.Close()
+		sent := connect.NewRequest(req.Msg)
+		sent.Header().Set(sentHeader, "1")
+		return authv1connect.NewLinkServiceClient(conn.HTTP(), conn.URL(), codec.Option()).KeyRead(ctx, sent)
+	}
+	project, repository := req.Msg.GetProject(), req.Msg.GetRepository()
+	if err := h.s.orgs.KeyRead(ctx, project, repository, req.Msg.GetRefused()); err != nil {
+		return nil, wire(err)
+	}
+	return h.link(ctx, project, repository)
+}
+
+// link is one link as it now stands.
+func (h linkHandler) link(ctx context.Context, project, repository string) (*connect.Response[authv1.RepositoryLink], error) {
 	ls, err := h.s.orgs.LinksOf(ctx, project, repository)
 	if err != nil {
 		return nil, wire(err)

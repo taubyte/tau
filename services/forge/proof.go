@@ -6,6 +6,7 @@ import (
 	"fmt"
 
 	"connectrpc.com/connect"
+	"github.com/go-git/go-git/v5/plumbing"
 	"github.com/go-git/go-git/v5/plumbing/transport"
 	gossh "golang.org/x/crypto/ssh"
 
@@ -47,7 +48,7 @@ func (d *door) prove(ctx context.Context, project, repository string) error {
 		d.log.Infof("hook %s: %s has no deploy key to prove its link with", project, repository)
 		return errKeyRefused
 	}
-	if err := d.reader.Read(ctx, key, creds.GetDeployKey()); err != nil {
+	if _, err := d.reader.Heads(ctx, key, creds.GetDeployKey()); err != nil {
 		d.log.Infof("hook %s: %s's deploy key does not read it: %v", project, repository, err)
 		return errKeyRefused
 	}
@@ -72,27 +73,36 @@ type keyReader struct {
 	pinned map[string][]gossh.PublicKey
 }
 
-func (r keyReader) Read(ctx context.Context, key repokey.Key, deployKey string) error {
+func (r keyReader) Heads(ctx context.Context, key repokey.Key, deployKey string) ([]Push, error) {
 	pinned := r.pinned[key.Host]
 	if len(pinned) == 0 {
-		return fmt.Errorf("forge: no ssh host key is pinned for %s", key.Host)
+		return nil, fmt.Errorf("forge: no ssh host key is pinned for %s", key.Host)
 	}
 	session, err := r.forges.For(key, client.Anonymous())
 	if err != nil {
-		return fmt.Errorf("forge: %w", err)
+		return nil, fmt.Errorf("forge: %w", err)
 	}
 	address, err := session.CloneAddress(key, client.SSH)
 	if err != nil {
-		return fmt.Errorf("forge: %w", err)
+		return nil, fmt.Errorf("forge: %w", err)
 	}
 	if address.SSHAccount == "" {
-		return fmt.Errorf("forge: %s is reached by %q, which is not ssh", key, address.URL)
+		return nil, fmt.Errorf("forge: %s is reached by %q, which is not ssh", key, address.URL)
 	}
-	_, err = git.ListRemote(ctx, git.URL(address.URL), git.SSHKeyAs(address.SSHAccount, deployKey, pinned))
+	refs, err := git.ListRemote(ctx, git.URL(address.URL), git.SSHKeyAs(address.SSHAccount, deployKey, pinned))
 	if errors.Is(err, transport.ErrEmptyRemoteRepository) {
 		// The key was let in to a repository nothing is pushed to yet, which is what
 		// a git host pings a new hook from.
-		return nil
+		return nil, nil
 	}
-	return err
+	if err != nil {
+		return nil, err
+	}
+	var heads []Push
+	for _, ref := range refs {
+		if ref.Type() == plumbing.HashReference && ref.Name().IsBranch() {
+			heads = append(heads, Push{Repository: key.String(), Ref: ref.Name().String(), Commit: ref.Hash().String()})
+		}
+	}
+	return heads, nil
 }

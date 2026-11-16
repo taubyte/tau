@@ -116,6 +116,6 @@ func TestAnUnknownRepositoryExitsNonZero(t *testing.T) {
 	var exit *gossh.ExitError
 	require.ErrorAs(t, err, &exit)
 	require.Equal(t, 1, exit.ExitStatus())
-	require.Contains(t, stderr.String(), "repository not found")
+	require.Contains(t, stderr.String(), "Repository not found.")
 	require.Equal(t, 0, s.Served())
 }

@@ -99,13 +99,13 @@ func (h *harness) waitEnqueued(t *testing.T, want enqueued) {
 	}, 10*time.Second, 5*time.Millisecond, "never enqueued %+v; enqueued %+v", want, h.queue.enqueues())
 }
 
-// streaming is a harness following f, with links as the links auth keeps.
+// streaming is a harness running with f, with links as the links auth keeps.
 func streaming(t *testing.T, f *fakeStreams, links *authmock.Links, cfg Config) *harness {
 	t.Helper()
 	h := newHarness(t, cfg)
 	h.door.streams = f
 	h.door.links = links
-	h.follow(t.Context())
+	h.run(t.Context())
 	t.Cleanup(h.stop)
 	return h
 }
@@ -132,7 +132,7 @@ func TestAStreamedPushIsHandedOnAndAMissedOneIsFoundOnReconnect(t *testing.T) {
 	h := newHarness(t, Config{StreamBackoff: time.Millisecond, StreamResync: time.Hour})
 	h.queue.enqueue = buildsMain
 	h.door.streams, h.door.links = f, links
-	h.follow(t.Context())
+	h.run(t.Context())
 	t.Cleanup(h.stop)
 
 	// THE FIRST SUBSCRIPTION COMPARES HEADS of every proven repository on the host:
@@ -207,7 +207,7 @@ func TestAStreamedPushPLMRefusesIsLogged(t *testing.T) {
 	h := newHarness(t, Config{StreamResync: time.Hour})
 	h.queue.enqueue = func(string, string, string) (string, error) { return "", errors.New("belongs to no project") }
 	h.door.streams, h.door.links = f, authmock.NewLinks()
-	h.follow(t.Context())
+	h.run(t.Context())
 	t.Cleanup(h.stop)
 	emit := <-f.connected
 	emit(Push{Repository: streamRepo, Ref: "refs/heads/main", Commit: headA}, nil)
@@ -216,6 +216,6 @@ func TestAStreamedPushPLMRefusesIsLogged(t *testing.T) {
 
 func TestNoFeedIsNothingFollowed(t *testing.T) {
 	h := newHarness(t, Config{})
-	h.follow(t.Context())
+	h.run(t.Context())
 	h.stop()
 }

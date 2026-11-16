@@ -1493,9 +1493,12 @@ type RepositoryLink struct {
 	LinkedBy   string `protobuf:"bytes,5,opt,name=linked_by,json=linkedBy,proto3" json:"linked_by,omitempty"`
 	LinkedUnix int64  `protobuf:"varint,6,opt,name=linked_unix,json=linkedUnix,proto3" json:"linked_unix,omitempty"`
 	// proven_unix is when forge proved the link, zero while it is pending.
-	ProvenUnix    int64 `protobuf:"varint,7,opt,name=proven_unix,json=provenUnix,proto3" json:"proven_unix,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	ProvenUnix int64 `protobuf:"varint,7,opt,name=proven_unix,json=provenUnix,proto3" json:"proven_unix,omitempty"`
+	// key_refused_unix is when forge found the link's deploy key refused by the git
+	// host, zero while the key reads the repository.
+	KeyRefusedUnix int64 `protobuf:"varint,8,opt,name=key_refused_unix,json=keyRefusedUnix,proto3" json:"key_refused_unix,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
 }
 
 func (x *RepositoryLink) Reset() {
@@ -1573,6 +1576,13 @@ func (x *RepositoryLink) GetLinkedUnix() int64 {
 func (x *RepositoryLink) GetProvenUnix() int64 {
 	if x != nil {
 		return x.ProvenUnix
+	}
+	return 0
+}
+
+func (x *RepositoryLink) GetKeyRefusedUnix() int64 {
+	if x != nil {
+		return x.KeyRefusedUnix
 	}
 	return 0
 }
@@ -2020,6 +2030,67 @@ func (x *ProveLinkRequest) GetRepository() string {
 	return ""
 }
 
+type KeyReadRequest struct {
+	state      protoimpl.MessageState `protogen:"open.v1"`
+	Project    string                 `protobuf:"bytes,1,opt,name=project,proto3" json:"project,omitempty"`
+	Repository string                 `protobuf:"bytes,2,opt,name=repository,proto3" json:"repository,omitempty"`
+	// refused is whether the git host turned the key away.
+	Refused       bool `protobuf:"varint,3,opt,name=refused,proto3" json:"refused,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *KeyReadRequest) Reset() {
+	*x = KeyReadRequest{}
+	mi := &file_tau_auth_v1_orgs_proto_msgTypes[33]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *KeyReadRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*KeyReadRequest) ProtoMessage() {}
+
+func (x *KeyReadRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_tau_auth_v1_orgs_proto_msgTypes[33]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use KeyReadRequest.ProtoReflect.Descriptor instead.
+func (*KeyReadRequest) Descriptor() ([]byte, []int) {
+	return file_tau_auth_v1_orgs_proto_rawDescGZIP(), []int{33}
+}
+
+func (x *KeyReadRequest) GetProject() string {
+	if x != nil {
+		return x.Project
+	}
+	return ""
+}
+
+func (x *KeyReadRequest) GetRepository() string {
+	if x != nil {
+		return x.Repository
+	}
+	return ""
+}
+
+func (x *KeyReadRequest) GetRefused() bool {
+	if x != nil {
+		return x.Refused
+	}
+	return false
+}
+
 type LinkRoleRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Project       string                 `protobuf:"bytes,1,opt,name=project,proto3" json:"project,omitempty"`
@@ -2030,7 +2101,7 @@ type LinkRoleRequest struct {
 
 func (x *LinkRoleRequest) Reset() {
 	*x = LinkRoleRequest{}
-	mi := &file_tau_auth_v1_orgs_proto_msgTypes[33]
+	mi := &file_tau_auth_v1_orgs_proto_msgTypes[34]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2042,7 +2113,7 @@ func (x *LinkRoleRequest) String() string {
 func (*LinkRoleRequest) ProtoMessage() {}
 
 func (x *LinkRoleRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_tau_auth_v1_orgs_proto_msgTypes[33]
+	mi := &file_tau_auth_v1_orgs_proto_msgTypes[34]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2055,7 +2126,7 @@ func (x *LinkRoleRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LinkRoleRequest.ProtoReflect.Descriptor instead.
 func (*LinkRoleRequest) Descriptor() ([]byte, []int) {
-	return file_tau_auth_v1_orgs_proto_rawDescGZIP(), []int{33}
+	return file_tau_auth_v1_orgs_proto_rawDescGZIP(), []int{34}
 }
 
 func (x *LinkRoleRequest) GetProject() string {
@@ -2081,7 +2152,7 @@ type LinkRoleAnswer struct {
 
 func (x *LinkRoleAnswer) Reset() {
 	*x = LinkRoleAnswer{}
-	mi := &file_tau_auth_v1_orgs_proto_msgTypes[34]
+	mi := &file_tau_auth_v1_orgs_proto_msgTypes[35]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2093,7 +2164,7 @@ func (x *LinkRoleAnswer) String() string {
 func (*LinkRoleAnswer) ProtoMessage() {}
 
 func (x *LinkRoleAnswer) ProtoReflect() protoreflect.Message {
-	mi := &file_tau_auth_v1_orgs_proto_msgTypes[34]
+	mi := &file_tau_auth_v1_orgs_proto_msgTypes[35]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2106,7 +2177,7 @@ func (x *LinkRoleAnswer) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LinkRoleAnswer.ProtoReflect.Descriptor instead.
 func (*LinkRoleAnswer) Descriptor() ([]byte, []int) {
-	return file_tau_auth_v1_orgs_proto_rawDescGZIP(), []int{34}
+	return file_tau_auth_v1_orgs_proto_rawDescGZIP(), []int{35}
 }
 
 func (x *LinkRoleAnswer) GetRole() OrgRole {
@@ -2216,7 +2287,7 @@ const file_tau_auth_v1_orgs_proto_rawDesc = "" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x10\n" +
 	"\x03org\x18\x02 \x01(\tR\x03org\x12\x14\n" +
 	"\x05space\x18\x03 \x01(\tR\x05space\x12\x12\n" +
-	"\x04name\x18\x04 \x01(\tR\x04name\"\xd1\x01\n" +
+	"\x04name\x18\x04 \x01(\tR\x04name\"\xfb\x01\n" +
 	"\x0eRepositoryLink\x12\x18\n" +
 	"\aproject\x18\x01 \x01(\tR\aproject\x12\x1e\n" +
 	"\n" +
@@ -2228,7 +2299,8 @@ const file_tau_auth_v1_orgs_proto_rawDesc = "" +
 	"\vlinked_unix\x18\x06 \x01(\x03R\n" +
 	"linkedUnix\x12\x1f\n" +
 	"\vproven_unix\x18\a \x01(\x03R\n" +
-	"provenUnix\"\x91\x01\n" +
+	"provenUnix\x12(\n" +
+	"\x10key_refused_unix\x18\b \x01(\x03R\x0ekeyRefusedUnix\"\x91\x01\n" +
 	"\x15LinkRepositoryRequest\x12\x18\n" +
 	"\aproject\x18\x01 \x01(\tR\aproject\x12\x1e\n" +
 	"\n" +
@@ -2269,7 +2341,13 @@ const file_tau_auth_v1_orgs_proto_rawDesc = "" +
 	"\aproject\x18\x01 \x01(\tR\aproject\x12\x1e\n" +
 	"\n" +
 	"repository\x18\x02 \x01(\tR\n" +
-	"repository\"?\n" +
+	"repository\"d\n" +
+	"\x0eKeyReadRequest\x12\x18\n" +
+	"\aproject\x18\x01 \x01(\tR\aproject\x12\x1e\n" +
+	"\n" +
+	"repository\x18\x02 \x01(\tR\n" +
+	"repository\x12\x18\n" +
+	"\arefused\x18\x03 \x01(\bR\arefused\"?\n" +
 	"\x0fLinkRoleRequest\x12\x18\n" +
 	"\aproject\x18\x01 \x01(\tR\aproject\x12\x12\n" +
 	"\x04user\x18\x02 \x01(\tR\x04user\":\n" +
@@ -2303,12 +2381,13 @@ const file_tau_auth_v1_orgs_proto_rawDesc = "" +
 	"GetProject\x12\x1e.tau.auth.v1.OrgProjectRequest\x1a\x17.tau.auth.v1.OrgProject\x12Q\n" +
 	"\x0eLinkRepository\x12\".tau.auth.v1.LinkRepositoryRequest\x1a\x1b.tau.auth.v1.RepositoryLink\x12L\n" +
 	"\x10UnlinkRepository\x12$.tau.auth.v1.UnlinkRepositoryRequest\x1a\x12.tau.auth.v1.Empty\x12J\n" +
-	"\tListLinks\x12\x1d.tau.auth.v1.ListLinksRequest\x1a\x1e.tau.auth.v1.ListLinksResponse2\xa7\x02\n" +
+	"\tListLinks\x12\x1d.tau.auth.v1.ListLinksRequest\x1a\x1e.tau.auth.v1.ListLinksResponse2\xec\x02\n" +
 	"\vLinkService\x12B\n" +
 	"\x05Links\x12\x19.tau.auth.v1.LinksRequest\x1a\x1e.tau.auth.v1.ListLinksResponse\x12L\n" +
 	"\vCredentials\x12\x1f.tau.auth.v1.CredentialsRequest\x1a\x1c.tau.auth.v1.LinkCredentials\x12A\n" +
 	"\x04Role\x12\x1c.tau.auth.v1.LinkRoleRequest\x1a\x1b.tau.auth.v1.LinkRoleAnswer\x12C\n" +
-	"\x05Prove\x12\x1d.tau.auth.v1.ProveLinkRequest\x1a\x1b.tau.auth.v1.RepositoryLinkB\xa3\x01\n" +
+	"\x05Prove\x12\x1d.tau.auth.v1.ProveLinkRequest\x1a\x1b.tau.auth.v1.RepositoryLink\x12C\n" +
+	"\aKeyRead\x12\x1b.tau.auth.v1.KeyReadRequest\x1a\x1b.tau.auth.v1.RepositoryLinkB\xa3\x01\n" +
 	"\x0fcom.tau.auth.v1B\tOrgsProtoP\x01Z7github.com/taubyte/tau/pkg/proto/gen/tau/auth/v1;authv1\xa2\x02\x03TAX\xaa\x02\vTau.Auth.V1\xca\x02\vTau\\Auth\\V1\xe2\x02\x17Tau\\Auth\\V1\\GPBMetadata\xea\x02\rTau::Auth::V1b\x06proto3"
 
 var (
@@ -2324,7 +2403,7 @@ func file_tau_auth_v1_orgs_proto_rawDescGZIP() []byte {
 }
 
 var file_tau_auth_v1_orgs_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
-var file_tau_auth_v1_orgs_proto_msgTypes = make([]protoimpl.MessageInfo, 35)
+var file_tau_auth_v1_orgs_proto_msgTypes = make([]protoimpl.MessageInfo, 36)
 var file_tau_auth_v1_orgs_proto_goTypes = []any{
 	(OrgRole)(0),                    // 0: tau.auth.v1.OrgRole
 	(*Org)(nil),                     // 1: tau.auth.v1.Org
@@ -2360,9 +2439,10 @@ var file_tau_auth_v1_orgs_proto_goTypes = []any{
 	(*CredentialsRequest)(nil),      // 31: tau.auth.v1.CredentialsRequest
 	(*LinkCredentials)(nil),         // 32: tau.auth.v1.LinkCredentials
 	(*ProveLinkRequest)(nil),        // 33: tau.auth.v1.ProveLinkRequest
-	(*LinkRoleRequest)(nil),         // 34: tau.auth.v1.LinkRoleRequest
-	(*LinkRoleAnswer)(nil),          // 35: tau.auth.v1.LinkRoleAnswer
-	(*Empty)(nil),                   // 36: tau.auth.v1.Empty
+	(*KeyReadRequest)(nil),          // 34: tau.auth.v1.KeyReadRequest
+	(*LinkRoleRequest)(nil),         // 35: tau.auth.v1.LinkRoleRequest
+	(*LinkRoleAnswer)(nil),          // 36: tau.auth.v1.LinkRoleAnswer
+	(*Empty)(nil),                   // 37: tau.auth.v1.Empty
 }
 var file_tau_auth_v1_orgs_proto_depIdxs = []int32{
 	0,  // 0: tau.auth.v1.Org.role:type_name -> tau.auth.v1.OrgRole
@@ -2399,33 +2479,35 @@ var file_tau_auth_v1_orgs_proto_depIdxs = []int32{
 	28, // 31: tau.auth.v1.OrgService.ListLinks:input_type -> tau.auth.v1.ListLinksRequest
 	30, // 32: tau.auth.v1.LinkService.Links:input_type -> tau.auth.v1.LinksRequest
 	31, // 33: tau.auth.v1.LinkService.Credentials:input_type -> tau.auth.v1.CredentialsRequest
-	34, // 34: tau.auth.v1.LinkService.Role:input_type -> tau.auth.v1.LinkRoleRequest
+	35, // 34: tau.auth.v1.LinkService.Role:input_type -> tau.auth.v1.LinkRoleRequest
 	33, // 35: tau.auth.v1.LinkService.Prove:input_type -> tau.auth.v1.ProveLinkRequest
-	1,  // 36: tau.auth.v1.OrgService.CreateOrg:output_type -> tau.auth.v1.Org
-	9,  // 37: tau.auth.v1.OrgService.ListOrgs:output_type -> tau.auth.v1.ListOrgsResponse
-	36, // 38: tau.auth.v1.OrgService.DeleteOrg:output_type -> tau.auth.v1.Empty
-	2,  // 39: tau.auth.v1.OrgService.CreateSpace:output_type -> tau.auth.v1.Space
-	12, // 40: tau.auth.v1.OrgService.ListSpaces:output_type -> tau.auth.v1.ListSpacesResponse
-	36, // 41: tau.auth.v1.OrgService.DeleteSpace:output_type -> tau.auth.v1.Empty
-	14, // 42: tau.auth.v1.OrgService.ListMembers:output_type -> tau.auth.v1.ListMembersResponse
-	3,  // 43: tau.auth.v1.OrgService.SetMemberRole:output_type -> tau.auth.v1.Membership
-	36, // 44: tau.auth.v1.OrgService.RemoveMember:output_type -> tau.auth.v1.Empty
-	4,  // 45: tau.auth.v1.OrgService.Invite:output_type -> tau.auth.v1.Invitation
-	19, // 46: tau.auth.v1.OrgService.ListInvitations:output_type -> tau.auth.v1.ListInvitationsResponse
-	3,  // 47: tau.auth.v1.OrgService.AcceptInvitation:output_type -> tau.auth.v1.Membership
-	36, // 48: tau.auth.v1.OrgService.DeclineInvitation:output_type -> tau.auth.v1.Empty
-	5,  // 49: tau.auth.v1.OrgService.CreateProject:output_type -> tau.auth.v1.OrgProject
-	23, // 50: tau.auth.v1.OrgService.ListProjects:output_type -> tau.auth.v1.ListOrgProjectsResponse
-	5,  // 51: tau.auth.v1.OrgService.GetProject:output_type -> tau.auth.v1.OrgProject
-	25, // 52: tau.auth.v1.OrgService.LinkRepository:output_type -> tau.auth.v1.RepositoryLink
-	36, // 53: tau.auth.v1.OrgService.UnlinkRepository:output_type -> tau.auth.v1.Empty
-	29, // 54: tau.auth.v1.OrgService.ListLinks:output_type -> tau.auth.v1.ListLinksResponse
-	29, // 55: tau.auth.v1.LinkService.Links:output_type -> tau.auth.v1.ListLinksResponse
-	32, // 56: tau.auth.v1.LinkService.Credentials:output_type -> tau.auth.v1.LinkCredentials
-	35, // 57: tau.auth.v1.LinkService.Role:output_type -> tau.auth.v1.LinkRoleAnswer
-	25, // 58: tau.auth.v1.LinkService.Prove:output_type -> tau.auth.v1.RepositoryLink
-	36, // [36:59] is the sub-list for method output_type
-	13, // [13:36] is the sub-list for method input_type
+	34, // 36: tau.auth.v1.LinkService.KeyRead:input_type -> tau.auth.v1.KeyReadRequest
+	1,  // 37: tau.auth.v1.OrgService.CreateOrg:output_type -> tau.auth.v1.Org
+	9,  // 38: tau.auth.v1.OrgService.ListOrgs:output_type -> tau.auth.v1.ListOrgsResponse
+	37, // 39: tau.auth.v1.OrgService.DeleteOrg:output_type -> tau.auth.v1.Empty
+	2,  // 40: tau.auth.v1.OrgService.CreateSpace:output_type -> tau.auth.v1.Space
+	12, // 41: tau.auth.v1.OrgService.ListSpaces:output_type -> tau.auth.v1.ListSpacesResponse
+	37, // 42: tau.auth.v1.OrgService.DeleteSpace:output_type -> tau.auth.v1.Empty
+	14, // 43: tau.auth.v1.OrgService.ListMembers:output_type -> tau.auth.v1.ListMembersResponse
+	3,  // 44: tau.auth.v1.OrgService.SetMemberRole:output_type -> tau.auth.v1.Membership
+	37, // 45: tau.auth.v1.OrgService.RemoveMember:output_type -> tau.auth.v1.Empty
+	4,  // 46: tau.auth.v1.OrgService.Invite:output_type -> tau.auth.v1.Invitation
+	19, // 47: tau.auth.v1.OrgService.ListInvitations:output_type -> tau.auth.v1.ListInvitationsResponse
+	3,  // 48: tau.auth.v1.OrgService.AcceptInvitation:output_type -> tau.auth.v1.Membership
+	37, // 49: tau.auth.v1.OrgService.DeclineInvitation:output_type -> tau.auth.v1.Empty
+	5,  // 50: tau.auth.v1.OrgService.CreateProject:output_type -> tau.auth.v1.OrgProject
+	23, // 51: tau.auth.v1.OrgService.ListProjects:output_type -> tau.auth.v1.ListOrgProjectsResponse
+	5,  // 52: tau.auth.v1.OrgService.GetProject:output_type -> tau.auth.v1.OrgProject
+	25, // 53: tau.auth.v1.OrgService.LinkRepository:output_type -> tau.auth.v1.RepositoryLink
+	37, // 54: tau.auth.v1.OrgService.UnlinkRepository:output_type -> tau.auth.v1.Empty
+	29, // 55: tau.auth.v1.OrgService.ListLinks:output_type -> tau.auth.v1.ListLinksResponse
+	29, // 56: tau.auth.v1.LinkService.Links:output_type -> tau.auth.v1.ListLinksResponse
+	32, // 57: tau.auth.v1.LinkService.Credentials:output_type -> tau.auth.v1.LinkCredentials
+	36, // 58: tau.auth.v1.LinkService.Role:output_type -> tau.auth.v1.LinkRoleAnswer
+	25, // 59: tau.auth.v1.LinkService.Prove:output_type -> tau.auth.v1.RepositoryLink
+	25, // 60: tau.auth.v1.LinkService.KeyRead:output_type -> tau.auth.v1.RepositoryLink
+	37, // [37:61] is the sub-list for method output_type
+	13, // [13:37] is the sub-list for method input_type
 	13, // [13:13] is the sub-list for extension type_name
 	13, // [13:13] is the sub-list for extension extendee
 	0,  // [0:13] is the sub-list for field type_name
@@ -2443,7 +2525,7 @@ func file_tau_auth_v1_orgs_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_tau_auth_v1_orgs_proto_rawDesc), len(file_tau_auth_v1_orgs_proto_rawDesc)),
 			NumEnums:      1,
-			NumMessages:   35,
+			NumMessages:   36,
 			NumExtensions: 0,
 			NumServices:   2,
 		},

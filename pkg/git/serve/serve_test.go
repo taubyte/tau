@@ -300,6 +300,11 @@ func TestOverSSHAKeyReadsWhatTheHostSays(t *testing.T) {
 	require.Error(t, clone("/acme/private.git", reader), "a repository the key may not read")
 	require.Error(t, clone("/acme/none.git", reader), "a repository the host does not hold")
 	require.Equal(t, 1, s.Packs(), "no refusal read a pack")
+
+	for _, path := range []string{"/acme/private.git", "/acme/none.git"} {
+		_, err = git.ListRemote(ctx, git.URL("ssh://git@"+addr+path), git.SSHKeyAs("git", reader, pinned))
+		require.ErrorIs(t, err, transport.ErrRepositoryNotFound, "a repository the key may not read is not found, as one that is not there: %s", path)
+	}
 }
 
 func dial(t *testing.T, addr string, host gossh.PublicKey) *gossh.Client {
@@ -354,7 +359,7 @@ func TestOverSSHOnlyUploadPackIsAnswered(t *testing.T) {
 	var exit *gossh.ExitError
 	require.ErrorAs(t, err, &exit)
 	require.Equal(t, 1, exit.ExitStatus())
-	require.Contains(t, stderr.String(), "repository not found")
+	require.Contains(t, stderr.String(), "Repository not found.", "in the words git clients know")
 }
 
 func TestASessionStopsAtAClosedListener(t *testing.T) {

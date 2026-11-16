@@ -48,6 +48,10 @@ const keyExtension = "serve-public-key"
 
 var errRefused = errors.New("serve: this key may not open a session here")
 
+// notFound is what a git host says of a repository a key may not read, whether or
+// not it is there: GitHub's words, which git clients know as not found.
+const notFound = "ERROR: Repository not found."
+
 // ServeSSH serves repos over ssh on ln until Close.
 func ServeSSH(ln net.Listener, repos Repositories) (*SSH, error) {
 	_, priv, err := ed25519.GenerateKey(rand.Reader)
@@ -155,11 +159,14 @@ func (s *SSH) session(ch gossh.Channel, reqs <-chan *gossh.Request, key gossh.Pu
 func (s *SSH) uploadPack(ch io.ReadWriter, path string, key gossh.PublicKey) error {
 	ep, err := s.repos.Reads(path, key)
 	if err != nil {
-		return err
+		return errors.New(notFound)
 	}
 	packed, err := UploadPack(context.Background(), ch, s.repos, ep)
 	if packed {
 		s.packs.Add(1)
+	}
+	if errors.Is(err, transport.ErrRepositoryNotFound) {
+		return errors.New(notFound)
 	}
 	return err
 }

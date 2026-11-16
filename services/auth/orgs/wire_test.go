@@ -208,3 +208,53 @@ func TestAWriteOffTheLeaderIsMadeOnTheLeader(t *testing.T) {
 	_, err = nowhere.CreateOrg(ctx, as("u1", &authv1.CreateOrgRequest{Name: "other"}))
 	require.Equal(t, connect.CodeUnavailable, code(err), "a node with no host to dial from sent a write on")
 }
+
+// forge's writes to a link reaching a node that does not lead are made on the leader.
+func TestALinkWriteOffTheLeaderIsMadeOnTheLeader(t *testing.T) {
+	ctx := t.Context()
+	mn := peertest.Net(t)
+	a, b := mn.Mock(ctx), mn.Mock(ctx)
+	t.Cleanup(a.Close)
+	t.Cleanup(b.Close)
+	require.NoError(t, mn.LinkAll())
+	require.NoError(t, b.Host().Connect(ctx, peer.AddrInfo{ID: a.ID(), Addrs: a.Host().Addrs()}))
+
+	leading := openOrgs(t)
+	people(t, leading, "u1")
+	_, err := leading.CreateOrg(ctx, "u1", "acme")
+	require.NoError(t, err)
+	p, err := leading.Import(ctx, "u1", "acme", "", "shop", "github.com/acme/shop")
+	require.NoError(t, err)
+	mux := http.NewServeMux()
+	NewServer(leading, bearer{}, nil, nil, "").MountLinks(mux)
+	srv, err := rpc.Listen(ctx, a.Host(), testProtocol, mux)
+	require.NoError(t, err)
+	t.Cleanup(func() { srv.Close() })
+
+	following := http.NewServeMux()
+	NewServer(openOrgs(t), bearer{}, follower{MockCluster: raft.NewMockCluster(), leader: a.ID()}, b.Host(), testProtocol).MountLinks(following)
+	fsrv := httptest.NewServer(following)
+	t.Cleanup(fsrv.Close)
+	c := authv1connect.NewLinkServiceClient(fsrv.Client(), fsrv.URL, codec.Option())
+
+	proven, err := c.Prove(ctx, connect.NewRequest(&authv1.ProveLinkRequest{Project: p.ID, Repository: "github.com/acme/shop"}))
+	require.NoError(t, err)
+	require.NotZero(t, proven.Msg.GetProvenUnix())
+	read, err := c.KeyRead(ctx, connect.NewRequest(&authv1.KeyReadRequest{Project: p.ID, Repository: "github.com/acme/shop", Refused: true}))
+	require.NoError(t, err)
+	require.NotZero(t, read.Msg.GetKeyRefusedUnix())
+	ls, err := leading.LinksOf(ctx, p.ID, "github.com/acme/shop")
+	require.NoError(t, err)
+	require.NotZero(t, ls[0].Proven)
+	require.NotZero(t, ls[0].KeyRefused, "the writes landed on the leader")
+
+	lost := http.NewServeMux()
+	NewServer(openOrgs(t), bearer{}, follower{MockCluster: raft.NewMockCluster(), err: raft.ErrNoLeader}, b.Host(), testProtocol).MountLinks(lost)
+	lsrv := httptest.NewServer(lost)
+	t.Cleanup(lsrv.Close)
+	lc := authv1connect.NewLinkServiceClient(lsrv.Client(), lsrv.URL, codec.Option())
+	_, err = lc.Prove(ctx, connect.NewRequest(&authv1.ProveLinkRequest{Project: p.ID, Repository: "github.com/acme/shop"}))
+	require.Equal(t, connect.CodeUnavailable, code(err))
+	_, err = lc.KeyRead(ctx, connect.NewRequest(&authv1.KeyReadRequest{Project: p.ID, Repository: "github.com/acme/shop"}))
+	require.Equal(t, connect.CodeUnavailable, code(err))
+}

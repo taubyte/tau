@@ -16,6 +16,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/taubyte/tau/pkg/git/repokey"
+	"github.com/taubyte/tau/pkg/placement"
 	authv1 "github.com/taubyte/tau/pkg/proto/gen/tau/auth/v1"
 	authmock "github.com/taubyte/tau/services/auth/mock"
 )
@@ -133,24 +134,61 @@ func (f *fakeQueue) lastContext() context.Context {
 }
 
 // fakeReader is a repository read with a deploy key: it reads every one, keeping
-// which, unless err says it does not.
+// which, and answers the heads set for it, unless err says it does not.
 type fakeReader struct {
-	mu   sync.Mutex
-	read []string
-	err  error
+	mu    sync.Mutex
+	read  []string
+	heads map[string][]Push
+	err   error
 }
 
-func (f *fakeReader) Read(_ context.Context, key repokey.Key, deployKey string) error {
+func (f *fakeReader) Heads(_ context.Context, key repokey.Key, deployKey string) ([]Push, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.read = append(f.read, key.String()+" "+deployKey)
-	return f.err
+	if f.err != nil {
+		return nil, f.err
+	}
+	return append([]Push(nil), f.heads[key.String()]...), nil
+}
+
+// set makes repository's heads ref and commit pairs.
+func (f *fakeReader) set(repository string, refCommits ...string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.heads == nil {
+		f.heads = map[string][]Push{}
+	}
+	var heads []Push
+	for i := 0; i+1 < len(refCommits); i += 2 {
+		heads = append(heads, Push{Repository: repository, Ref: refCommits[i], Commit: refCommits[i+1]})
+	}
+	f.heads[repository] = heads
+}
+
+func (f *fakeReader) fail(err error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.err = err
 }
 
 func (f *fakeReader) reads() []string {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	return append([]string(nil), f.read...)
+}
+
+// fleetOf is a fleet of the members named, this node the first.
+type fleetOf []string
+
+func (f fleetOf) Self() string { return f[0] }
+
+func (f fleetOf) Members() []placement.Member {
+	out := make([]placement.Member, 0, len(f))
+	for _, id := range f {
+		out = append(out, placement.Member{ID: id, Accepts: true})
+	}
+	return out
 }
 
 type testClock struct {
@@ -222,6 +260,7 @@ func newHarness(t *testing.T, cfg Config) *harness {
 		deliveries: h.deliveries,
 		reader:     h.reader,
 		queue:      h.queue,
+		fleet:      fleetOf{"self"},
 		clock:      h.clock,
 		log:        h.logs,
 	})

@@ -156,5 +156,14 @@ func (c *Links) Prove(ctx context.Context, project, repository string) error {
 	})
 }
 
+// KeyRead records what forge found reading a link's repository with its deploy key:
+// refused, or read.
+func (c *Links) KeyRead(ctx context.Context, project, repository string, refused bool) error {
+	return c.reach.Do(ctx, func(api linkClient) error {
+		_, err := api.KeyRead(ctx, connect.NewRequest(&authv1.KeyReadRequest{Project: project, Repository: repository, Refused: refused}))
+		return err
+	})
+}
+
 // Close releases the stream to the auth node dialled.
 func (c *Links) Close() error { return c.reach.Close() }

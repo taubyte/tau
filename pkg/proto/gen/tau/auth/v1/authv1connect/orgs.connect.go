@@ -92,6 +92,8 @@ const (
 	LinkServiceRoleProcedure = "/tau.auth.v1.LinkService/Role"
 	// LinkServiceProveProcedure is the fully-qualified name of the LinkService's Prove RPC.
 	LinkServiceProveProcedure = "/tau.auth.v1.LinkService/Prove"
+	// LinkServiceKeyReadProcedure is the fully-qualified name of the LinkService's KeyRead RPC.
+	LinkServiceKeyReadProcedure = "/tau.auth.v1.LinkService/KeyRead"
 )
 
 // OrgServiceClient is a client for the tau.auth.v1.OrgService service.
@@ -653,6 +655,10 @@ type LinkServiceClient interface {
 	// hook sign a delivery and read the repository with its deploy key. A link
 	// proven already keeps the time it was; one there is not is NotFound.
 	Prove(context.Context, *connect.Request[v1.ProveLinkRequest]) (*connect.Response[v1.RepositoryLink], error)
+	// KeyRead records what forge found when it last read a link's repository with
+	// its deploy key: a refusal sets key_refused_unix, keeping the time it was first
+	// found; a read clears it. One there is not is NotFound.
+	KeyRead(context.Context, *connect.Request[v1.KeyReadRequest]) (*connect.Response[v1.RepositoryLink], error)
 }
 
 // NewLinkServiceClient constructs a client for the tau.auth.v1.LinkService service. By default, it
@@ -690,6 +696,12 @@ func NewLinkServiceClient(httpClient connect.HTTPClient, baseURL string, opts ..
 			connect.WithSchema(linkServiceMethods.ByName("Prove")),
 			connect.WithClientOptions(opts...),
 		),
+		keyRead: connect.NewClient[v1.KeyReadRequest, v1.RepositoryLink](
+			httpClient,
+			baseURL+LinkServiceKeyReadProcedure,
+			connect.WithSchema(linkServiceMethods.ByName("KeyRead")),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
@@ -699,6 +711,7 @@ type linkServiceClient struct {
 	credentials *connect.Client[v1.CredentialsRequest, v1.LinkCredentials]
 	role        *connect.Client[v1.LinkRoleRequest, v1.LinkRoleAnswer]
 	prove       *connect.Client[v1.ProveLinkRequest, v1.RepositoryLink]
+	keyRead     *connect.Client[v1.KeyReadRequest, v1.RepositoryLink]
 }
 
 // Links calls tau.auth.v1.LinkService.Links.
@@ -721,6 +734,11 @@ func (c *linkServiceClient) Prove(ctx context.Context, req *connect.Request[v1.P
 	return c.prove.CallUnary(ctx, req)
 }
 
+// KeyRead calls tau.auth.v1.LinkService.KeyRead.
+func (c *linkServiceClient) KeyRead(ctx context.Context, req *connect.Request[v1.KeyReadRequest]) (*connect.Response[v1.RepositoryLink], error) {
+	return c.keyRead.CallUnary(ctx, req)
+}
+
 // LinkServiceHandler is an implementation of the tau.auth.v1.LinkService service.
 type LinkServiceHandler interface {
 	Links(context.Context, *connect.Request[v1.LinksRequest]) (*connect.Response[v1.ListLinksResponse], error)
@@ -732,6 +750,10 @@ type LinkServiceHandler interface {
 	// hook sign a delivery and read the repository with its deploy key. A link
 	// proven already keeps the time it was; one there is not is NotFound.
 	Prove(context.Context, *connect.Request[v1.ProveLinkRequest]) (*connect.Response[v1.RepositoryLink], error)
+	// KeyRead records what forge found when it last read a link's repository with
+	// its deploy key: a refusal sets key_refused_unix, keeping the time it was first
+	// found; a read clears it. One there is not is NotFound.
+	KeyRead(context.Context, *connect.Request[v1.KeyReadRequest]) (*connect.Response[v1.RepositoryLink], error)
 }
 
 // NewLinkServiceHandler builds an HTTP handler from the service implementation. It returns the path
@@ -765,6 +787,12 @@ func NewLinkServiceHandler(svc LinkServiceHandler, opts ...connect.HandlerOption
 		connect.WithSchema(linkServiceMethods.ByName("Prove")),
 		connect.WithHandlerOptions(opts...),
 	)
+	linkServiceKeyReadHandler := connect.NewUnaryHandler(
+		LinkServiceKeyReadProcedure,
+		svc.KeyRead,
+		connect.WithSchema(linkServiceMethods.ByName("KeyRead")),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/tau.auth.v1.LinkService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case LinkServiceLinksProcedure:
@@ -775,6 +803,8 @@ func NewLinkServiceHandler(svc LinkServiceHandler, opts ...connect.HandlerOption
 			linkServiceRoleHandler.ServeHTTP(w, r)
 		case LinkServiceProveProcedure:
 			linkServiceProveHandler.ServeHTTP(w, r)
+		case LinkServiceKeyReadProcedure:
+			linkServiceKeyReadHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -798,4 +828,8 @@ func (UnimplementedLinkServiceHandler) Role(context.Context, *connect.Request[v1
 
 func (UnimplementedLinkServiceHandler) Prove(context.Context, *connect.Request[v1.ProveLinkRequest]) (*connect.Response[v1.RepositoryLink], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("tau.auth.v1.LinkService.Prove is not implemented"))
+}
+
+func (UnimplementedLinkServiceHandler) KeyRead(context.Context, *connect.Request[v1.KeyReadRequest]) (*connect.Response[v1.RepositoryLink], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("tau.auth.v1.LinkService.KeyRead is not implemented"))
 }

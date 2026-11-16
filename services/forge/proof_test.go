@@ -8,12 +8,17 @@ import (
 	"testing"
 
 	"connectrpc.com/connect"
+	gogit "github.com/go-git/go-git/v5"
+	gitconfig "github.com/go-git/go-git/v5/config"
+	githttp "github.com/go-git/go-git/v5/plumbing/transport/http"
 	"github.com/stretchr/testify/require"
 	gossh "golang.org/x/crypto/ssh"
 
+	"github.com/taubyte/tau/pkg/git"
 	"github.com/taubyte/tau/pkg/git/gittest"
 	"github.com/taubyte/tau/pkg/git/repokey"
 	authv1 "github.com/taubyte/tau/pkg/proto/gen/tau/auth/v1"
+	authmock "github.com/taubyte/tau/services/auth/mock"
 	"github.com/taubyte/tau/services/auth/orgs"
 	"github.com/taubyte/tau/services/forge/client"
 	"github.com/taubyte/tau/services/forge/client/fake"
@@ -104,19 +109,11 @@ func TestALinkWhoseDeployKeyDoesNotReadIsNotProven(t *testing.T) {
 
 // proveRefused is links whose proving write auth refuses.
 type proveRefused struct {
-	*harness
+	*authmock.Links
 	err error
 }
 
 func (p proveRefused) Prove(context.Context, string, string) error { return p.err }
-
-func (p proveRefused) Linked(ctx context.Context, project, repository string) ([]*authv1.RepositoryLink, error) {
-	return p.links.Linked(ctx, project, repository)
-}
-
-func (p proveRefused) Of(ctx context.Context, project, repository string) (*authv1.LinkCredentials, error) {
-	return p.links.Of(ctx, project, repository)
-}
 
 func TestAProofAuthDoesNotKeepIsNoProof(t *testing.T) {
 	for err, status := range map[error]int{
@@ -126,7 +123,7 @@ func TestAProofAuthDoesNotKeepIsNoProof(t *testing.T) {
 	} {
 		h := newHarness(t, Config{})
 		pending(h)
-		h.door.links = proveRefused{harness: h, err: err}
+		h.door.links = proveRefused{Links: h.links, err: err}
 
 		require.Equal(t, status, h.do(t, webhookRequest(ping())).Code, err.Error())
 		require.Empty(t, h.queue.enqueues())
@@ -166,19 +163,42 @@ func TestADeployKeyReadsTheRepositoryItWasInstalledOn(t *testing.T) {
 	require.NoError(t, err)
 
 	reads := keyReader{forges: registry, pinned: map[string][]gossh.PublicKey{f.Host(): {hostKey}}}
-	require.NoError(t, reads.Read(t.Context(), repo, priv), "an empty repository answers the key it was given")
+	heads, err := reads.Heads(t.Context(), repo, priv)
+	require.NoError(t, err, "an empty repository answers the key it was given")
+	require.Empty(t, heads)
+
+	// Once pushed to, its branch heads are what the key reads.
+	https, err := s.CloneAddress(repo, client.HTTPS)
+	require.NoError(t, err)
+	st, commit := gittest.Repository(t, map[string]string{"README": "hi"})
+	local, err := gogit.Open(st, nil)
+	require.NoError(t, err)
+	_, err = local.CreateRemote(&gitconfig.RemoteConfig{Name: "origin", URLs: []string{https.URL}})
+	require.NoError(t, err)
+	require.NoError(t, local.Push(&gogit.PushOptions{
+		RefSpecs: []gitconfig.RefSpec{"refs/heads/main:refs/heads/main", "refs/heads/main:refs/tags/v1"},
+		Auth:     &githttp.BasicAuth{Username: https.HTTPUsername, Password: f.TokenString()},
+	}))
+	heads, err = reads.Heads(t.Context(), repo, priv)
+	require.NoError(t, err)
+	require.Equal(t, []Push{{Repository: repo.String(), Ref: "refs/heads/main", Commit: commit}}, heads, "branches only: no tag, no HEAD")
 
 	other, _ := gittest.KeyPair(t)
-	require.Error(t, reads.Read(t.Context(), repo, other), "a key the repository was not given reads nothing")
+	_, err = reads.Heads(t.Context(), repo, other)
+	require.True(t, git.Refused(err), "a key the repository was not given is refused: %v", err)
 
 	unpinned := keyReader{forges: registry, pinned: map[string][]gossh.PublicKey{}}
-	require.ErrorContains(t, unpinned.Read(t.Context(), repo, priv), "no ssh host key is pinned")
+	_, err = unpinned.Heads(t.Context(), repo, priv)
+	require.ErrorContains(t, err, "no ssh host key is pinned")
 
 	_, wrong := gittest.KeyPair(t)
 	mispinned := keyReader{forges: registry, pinned: map[string][]gossh.PublicKey{f.Host(): {wrong}}}
-	require.Error(t, mispinned.Read(t.Context(), repo, priv), "a host presenting another key is not read")
+	_, err = mispinned.Heads(t.Context(), repo, priv)
+	require.Error(t, err, "a host presenting another key is not read")
+	require.False(t, git.Refused(err), "and refused no key")
 
 	elsewhere := repokey.Key{Host: "code.example.com", Owner: "acme", Name: "shop"}
 	nowhere := keyReader{forges: registry, pinned: map[string][]gossh.PublicKey{elsewhere.Host: {hostKey}}}
-	require.Error(t, nowhere.Read(t.Context(), elsewhere, priv), "a host no forge serves is read by none")
+	_, err = nowhere.Heads(t.Context(), elsewhere, priv)
+	require.Error(t, err, "a host no forge serves is read by none")
 }

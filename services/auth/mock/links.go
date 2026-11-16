@@ -125,6 +125,42 @@ func (l *Links) Prove(_ context.Context, project, repository string) error {
 	return connect.NewError(connect.CodeNotFound, orgs.ErrNotFound)
 }
 
+// KeyRead records what forge found reading a link's repository with its deploy key,
+// as auth does; a NotFound for a link there is none of.
+func (l *Links) KeyRead(_ context.Context, project, repository string, refused bool) error {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if l.err != nil {
+		return l.err
+	}
+	for i, k := range l.all {
+		if k.GetProject() == project && k.GetRepository() == repokey.Normalise(repository) {
+			if (k.GetKeyRefusedUnix() != 0) != refused {
+				read := proto.Clone(k).(*authv1.RepositoryLink)
+				read.KeyRefusedUnix = 0
+				if refused {
+					read.KeyRefusedUnix = 1
+				}
+				l.all[i] = read
+			}
+			return nil
+		}
+	}
+	return connect.NewError(connect.CodeNotFound, orgs.ErrNotFound)
+}
+
+// KeyRefused is whether a link's deploy key was last found refused.
+func (l *Links) KeyRefused(project, repository string) bool {
+	l.mu.RLock()
+	defer l.mu.RUnlock()
+	for _, k := range l.all {
+		if k.GetProject() == project && k.GetRepository() == repokey.Normalise(repository) {
+			return k.GetKeyRefusedUnix() != 0
+		}
+	}
+	return false
+}
+
 // Proven is whether a link is proven.
 func (l *Links) Proven(project, repository string) bool {
 	l.mu.RLock()

@@ -180,6 +180,9 @@ message RepositoryLink {
   int64 linked_unix = 6;
   // proven_unix is when forge proved the link, zero while it is pending.
   int64 proven_unix = 7;
+  // key_refused_unix is when forge found the link's deploy key refused by the git
+  // host, zero while the key reads the repository.
+  int64 key_refused_unix = 8;
 }
 
 // LinkRepositoryRequest carries what the client installed at the git host: the
@@ -278,11 +281,22 @@ service LinkService {
   // hook sign a delivery and read the repository with its deploy key. A link
   // proven already keeps the time it was; one there is not is NotFound.
   rpc Prove(ProveLinkRequest) returns (RepositoryLink);
+  // KeyRead records what forge found when it last read a link's repository with
+  // its deploy key: a refusal sets key_refused_unix, keeping the time it was first
+  // found; a read clears it. One there is not is NotFound.
+  rpc KeyRead(KeyReadRequest) returns (RepositoryLink);
 }
 
 message ProveLinkRequest {
   string project = 1;
   string repository = 2;
+}
+
+message KeyReadRequest {
+  string project = 1;
+  string repository = 2;
+  // refused is whether the git host turned the key away.
+  bool refused = 3;
 }
 
 message LinkRoleRequest {

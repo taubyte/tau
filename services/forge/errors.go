@@ -81,9 +81,10 @@ func respond(w http.ResponseWriter, err error) {
 // plm refuses is one it builds nothing for, which no redelivery changes; one it
 // could not take yet is redelivered.
 func translate(err error) *httpError {
-	switch connect.CodeOf(err) {
-	case connect.CodeFailedPrecondition, connect.CodeInvalidArgument, connect.CodeNotFound:
+	if refusedForGood(err) {
 		return problem(http.StatusAccepted, "not built here")
+	}
+	switch connect.CodeOf(err) {
 	case connect.CodeResourceExhausted:
 		return problem(http.StatusServiceUnavailable, "busy")
 	case connect.CodeUnavailable:
@@ -95,6 +96,15 @@ func translate(err error) *httpError {
 		// unhappy, not which of its services is.
 		return problem(http.StatusBadGateway, "upstream failure")
 	}
+}
+
+// refusedForGood is plm refusing a push in a way no second try changes.
+func refusedForGood(err error) bool {
+	switch connect.CodeOf(err) {
+	case connect.CodeFailedPrecondition, connect.CodeInvalidArgument, connect.CodeNotFound:
+		return true
+	}
+	return false
 }
 
 func writeJSON(w http.ResponseWriter, status int, body any) {

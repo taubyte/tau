@@ -36,6 +36,9 @@ type Link struct {
 	Linked     int64
 	// Proven is when forge proved the link; zero while it is pending.
 	Proven int64
+	// KeyRefused is when forge found the link's deploy key refused by the git host;
+	// zero while the key reads the repository.
+	KeyRefused int64
 }
 
 // Credentials is where a link's credentials are kept: sealed, apart from the links'
@@ -57,6 +60,7 @@ var LinkSchema = []string{
 		linked INTEGER NOT NULL,
 		linked_by TEXT NOT NULL,
 		proven INTEGER NOT NULL,
+		key_refused INTEGER NOT NULL,
 		PRIMARY KEY (project_id, repository)
 	)`,
 	`CREATE INDEX IF NOT EXISTS repository_links_repository ON repository_links (repository)`,
@@ -148,7 +152,7 @@ func (o *Orgs) LinkRepository(ctx context.Context, caller, projectID, key string
 			return err
 		}
 		out.Main = main
-		_, err = tx.Exec(ctx, `INSERT INTO repository_links (project_id, repository, host, main, linked, linked_by, proven) VALUES (?, ?, ?, ?, ?, ?, 0)`,
+		_, err = tx.Exec(ctx, `INSERT INTO repository_links (project_id, repository, host, main, linked, linked_by, proven, key_refused) VALUES (?, ?, ?, ?, ?, ?, 0, 0)`,
 			out.Project, out.Repository, out.Host, out.Main, out.Linked, out.LinkedBy)
 		return err
 	})
@@ -187,7 +191,7 @@ func (o *Orgs) Import(ctx context.Context, caller, orgName, spaceName, projectNa
 			if err != nil {
 				return err
 			}
-			if _, err := tx.Exec(ctx, `INSERT INTO repository_links (project_id, repository, host, main, linked, linked_by, proven) VALUES (?, ?, ?, ?, ?, ?, 0)`,
+			if _, err := tx.Exec(ctx, `INSERT INTO repository_links (project_id, repository, host, main, linked, linked_by, proven, key_refused) VALUES (?, ?, ?, ?, ?, ?, 0, 0)`,
 				p.ID, k.String(), k.Host, main, o.now(), caller); err != nil {
 				return err
 			}
@@ -215,6 +219,33 @@ func (o *Orgs) Prove(ctx context.Context, projectID, key string) error {
 			return err
 		}
 		_, err = tx.Exec(ctx, `UPDATE repository_links SET proven = ? WHERE project_id = ? AND repository = ?`, o.now(), projectID, k.String())
+		return err
+	})
+}
+
+// KeyRead records what forge found reading a link's repository with its deploy key:
+// a refusal keeps the time it was first found, a read clears it. One there is not is
+// ErrNotFound.
+func (o *Orgs) KeyRead(ctx context.Context, projectID, key string, refused bool) error {
+	k, err := repository(key)
+	if err != nil {
+		return err
+	}
+	return o.write(ctx, func(tx *boost.Tx) error {
+		var since int64
+		err := tx.QueryRow(ctx, `SELECT key_refused FROM repository_links WHERE project_id = ? AND repository = ?`, projectID, k.String()).Scan(&since)
+		switch {
+		case errors.Is(err, sql.ErrNoRows):
+			return ErrNotFound
+		case err != nil || (since != 0) == refused:
+			return err
+		}
+		if refused {
+			since = o.now()
+		} else {
+			since = 0
+		}
+		_, err = tx.Exec(ctx, `UPDATE repository_links SET key_refused = ? WHERE project_id = ? AND repository = ?`, since, projectID, k.String())
 		return err
 	})
 }
@@ -321,7 +352,7 @@ func (o *Orgs) LinksOf(ctx context.Context, projectID, key string) ([]Link, erro
 }
 
 func (o *Orgs) scanLinks(ctx context.Context, where string, args ...any) ([]Link, error) {
-	rows, err := o.db.Query(ctx, `SELECT project_id, repository, host, main, linked_by, linked, proven FROM repository_links WHERE `+where+` ORDER BY project_id, main DESC, repository`, args...)
+	rows, err := o.db.Query(ctx, `SELECT project_id, repository, host, main, linked_by, linked, proven, key_refused FROM repository_links WHERE `+where+` ORDER BY project_id, main DESC, repository`, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -329,7 +360,7 @@ func (o *Orgs) scanLinks(ctx context.Context, where string, args ...any) ([]Link
 	var out []Link
 	for rows.Next() {
 		var l Link
-		if err := rows.Scan(&l.Project, &l.Repository, &l.Host, &l.Main, &l.LinkedBy, &l.Linked, &l.Proven); err != nil {
+		if err := rows.Scan(&l.Project, &l.Repository, &l.Host, &l.Main, &l.LinkedBy, &l.Linked, &l.Proven, &l.KeyRefused); err != nil {
 			return nil, err
 		}
 		out = append(out, l)

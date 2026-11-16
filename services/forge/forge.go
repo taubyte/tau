@@ -2,8 +2,9 @@
 // forge.tau.<cloud>. It takes their webhooks, verified with each link's hook
 // secret and handed to plm over p2p as one push event (plm reads no hook secret,
 // D72); it proves a link once the link's hook signed a delivery and its deploy key
-// read the repository (D90); and it follows the event feeds of hosts with no
-// webhooks. It keeps nothing.
+// read the repository (D90); it follows the event feeds of hosts with no webhooks;
+// and it reads each proven link's heads now and then for the pushes nothing
+// delivered. It keeps nothing.
 package forge
 
 import (
@@ -17,6 +18,7 @@ import (
 
 	"github.com/taubyte/tau/core/service"
 	"github.com/taubyte/tau/p2p/rpc"
+	"github.com/taubyte/tau/pkg/placement"
 	"github.com/taubyte/tau/pkg/proto/codec"
 	"github.com/taubyte/tau/pkg/proto/gen/tau/forge/v1/forgev1connect"
 	authService "github.com/taubyte/tau/services/auth"
@@ -96,6 +98,7 @@ func New(h service.Host) (service.Service, error) {
 		deliveries: hosts,
 		reader:     keyReader{forges: forges, pinned: pinned},
 		queue:      queue,
+		fleet:      discovered{h},
 		clock:      h,
 		log:        logging.Logger("tau.forge"),
 	}
@@ -108,7 +111,8 @@ func New(h service.Host) (service.Service, error) {
 	return s, nil
 }
 
-// Start takes its certificate from cm, listens, and follows the git hosts' feeds.
+// Start takes its certificate from cm, listens, reads the links' heads and follows
+// the git hosts' feeds.
 func (s *server) Start(ctx context.Context) error {
 	if s.listen != nil {
 		return errors.New("forge: already started")
@@ -123,7 +127,7 @@ func (s *server) Start(ctx context.Context) error {
 	if s.listen, err = rpc.Listen(ctx, s.h.Peer().Host(), Protocol, mux); err != nil {
 		return err
 	}
-	s.door.follow(context.WithoutCancel(ctx))
+	s.door.run(context.WithoutCancel(ctx))
 	s.h.Serve(Protocol, s)
 	return nil
 }
@@ -142,6 +146,19 @@ func (s *server) Close() error {
 	}
 	s.also = nil
 	return errors.Join(errs...)
+}
+
+// discovered is the forge nodes discovery finds, and this one.
+type discovered struct{ h service.Host }
+
+func (f discovered) Self() string { return f.h.Peer().ID().String() }
+
+func (f discovered) Members() []placement.Member {
+	out := []placement.Member{{ID: f.Self(), Accepts: true}}
+	for _, id := range service.Serving(f.h, Protocol) {
+		out = append(out, placement.Member{ID: id.String(), Accepts: true})
+	}
+	return out
 }
 
 // Public is forge's routes, which the node's HTTP serves at forge.tau.<cloud>.
