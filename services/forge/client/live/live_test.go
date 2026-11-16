@@ -26,7 +26,6 @@ import (
 	gitconfig "github.com/go-git/go-git/v5/config"
 	"github.com/go-git/go-git/v5/plumbing/transport"
 	gitssh "github.com/go-git/go-git/v5/plumbing/transport/ssh"
-	"github.com/go-git/go-git/v5/storage"
 	"github.com/moby/moby/api/pkg/stdcopy"
 	"github.com/moby/moby/client"
 	"github.com/stretchr/testify/require"
@@ -323,7 +322,7 @@ func (k deployKey) DeployKey(context.Context, string) (string, error) { return s
 func push(t *testing.T, remote string, auth transport.AuthMethod) string {
 	t.Helper()
 	st, commit := gittest.Repository(t, map[string]string{"README": pushContent})
-	repo, err := gogit.Open(st.(storage.Storer), nil)
+	repo, err := gogit.Open(st, nil)
 	require.NoError(t, err)
 	_, err = repo.CreateRemote(&gitconfig.RemoteConfig{Name: "origin", URLs: []string{remote}})
 	require.NoError(t, err)
@@ -350,7 +349,7 @@ func pushWithKey(t *testing.T, address forge.Address, private string, hostKeys [
 		return errors.New("the forge answered with a host key nobody pinned")
 	}
 	st, _ := gittest.Repository(t, map[string]string{"README": "a deploy key must not write this\n"})
-	repo, err := gogit.Open(st.(storage.Storer), nil)
+	repo, err := gogit.Open(st, nil)
 	require.NoError(t, err)
 	_, err = repo.CreateRemote(&gitconfig.RemoteConfig{Name: "origin", URLs: []string{address.URL}})
 	require.NoError(t, err)

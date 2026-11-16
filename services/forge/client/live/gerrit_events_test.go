@@ -15,7 +15,6 @@ import (
 	gogit "github.com/go-git/go-git/v5"
 	gitconfig "github.com/go-git/go-git/v5/config"
 	githttp "github.com/go-git/go-git/v5/plumbing/transport/http"
-	"github.com/go-git/go-git/v5/storage"
 	"github.com/stretchr/testify/require"
 	gossh "golang.org/x/crypto/ssh"
 
@@ -177,7 +176,7 @@ func scanHostKey(t *testing.T, addr string) gossh.PublicKey {
 func pushFiles(t *testing.T, remote string, auth *githttp.BasicAuth, ref string, files map[string]string) string {
 	t.Helper()
 	st, commit := gittest.Repository(t, files)
-	repo, err := gogit.Open(st.(storage.Storer), nil)
+	repo, err := gogit.Open(st, nil)
 	require.NoError(t, err)
 	_, err = repo.CreateRemote(&gitconfig.RemoteConfig{Name: "origin", URLs: []string{remote}})
 	require.NoError(t, err)
