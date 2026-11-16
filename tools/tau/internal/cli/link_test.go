@@ -46,7 +46,7 @@ func (x *tester) made(name string) string {
 
 func hookOf(id string) string { return "https://forge.cloud.example/hook/" + id }
 
-func titleOf(id string) string { return "tau plm.cloud.example " + id }
+func titleOf(id string) string { return "tau forge.cloud.example " + id }
 
 // hooksOn is what the fake forge holds on key: the hooks and the deploy keys.
 func hooksOn(t *testing.T, x *tester, f *fake.Forge, key repokey.Key) ([]forge.InstalledPushHook, []forge.InstalledDeployKey) {
@@ -91,7 +91,7 @@ func TestLinkInstallsEverythingFromTheClient(t *testing.T) {
 		require.Contains(t, x.f.link(id, k).GetDeployKey(), "OPENSSH PRIVATE KEY")
 		hooks, keys := hooksOn(t, x, f, k)
 		require.Len(t, hooks, 1)
-		require.Equal(t, hookOf(id), hooks[0].Callback, "aimed at the cloud's own name for its plm service")
+		require.Equal(t, hookOf(id), hooks[0].Callback, "aimed at the cloud's own name for its forge service")
 		require.Len(t, keys, 1)
 		require.Equal(t, titleOf(id), keys[0].Title, "named for the cloud and the project")
 	}
