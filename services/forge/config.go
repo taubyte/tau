@@ -292,9 +292,9 @@ type Reader interface {
 	Heads(ctx context.Context, key repokey.Key, deployKey string) ([]Push, error)
 }
 
-// Fleet is the forge nodes sharing the reads of the links' heads: this one, and the
+// Network is the forge nodes sharing the reads of the links' heads: this one, and the
 // others discovery finds. Each repository is read by one of them (heads.go).
-type Fleet interface {
+type Network interface {
 	Self() string
 	Peers() []rendezvous.Peer
 }

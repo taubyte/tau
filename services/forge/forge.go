@@ -98,7 +98,7 @@ func New(h service.Host) (service.Service, error) {
 		deliveries: hosts,
 		reader:     keyReader{forges: forges, pinned: pinned},
 		queue:      queue,
-		fleet:      discovered{h},
+		network:    discovered{h},
 		clock:      h,
 		log:        logging.Logger("tau.forge"),
 	}

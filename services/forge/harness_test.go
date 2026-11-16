@@ -178,12 +178,12 @@ func (f *fakeReader) reads() []string {
 	return append([]string(nil), f.read...)
 }
 
-// fleetOf is a fleet of the peers named, this node the first.
-type fleetOf []string
+// networkOf is a network of the peers named, this node the first.
+type networkOf []string
 
-func (f fleetOf) Self() string { return f[0] }
+func (f networkOf) Self() string { return f[0] }
 
-func (f fleetOf) Peers() []rendezvous.Peer {
+func (f networkOf) Peers() []rendezvous.Peer {
 	out := make([]rendezvous.Peer, 0, len(f))
 	for _, id := range f {
 		out = append(out, rendezvous.Peer{ID: id, Accepts: true})
@@ -260,7 +260,7 @@ func newHarness(t *testing.T, cfg Config) *harness {
 		deliveries: h.deliveries,
 		reader:     h.reader,
 		queue:      h.queue,
-		fleet:      fleetOf{"self"},
+		network:    networkOf{"self"},
 		clock:      h.clock,
 		log:        h.logs,
 	})

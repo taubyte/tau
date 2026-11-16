@@ -25,7 +25,7 @@ type parts struct {
 	reader     Reader
 	queue      Queue
 	streams    Streams
-	fleet      Fleet
+	network    Network
 	clock      clock
 	log        logger
 }

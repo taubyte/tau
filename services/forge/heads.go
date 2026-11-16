@@ -21,7 +21,7 @@ import (
 // turns away is said to auth, and so is one that reads again.
 //
 // Each repository is read by one forge node, by rendezvous over the forge nodes
-// discovery finds: while two nodes see different fleets, a repository is read twice
+// discovery finds: while two nodes see different networks, a repository is read twice
 // or skipped for a round. What a node has read it keeps in memory only; one that
 // starts hands plm every head once.
 
@@ -67,7 +67,7 @@ func (d *door) round(ctx context.Context, state map[link]*watched) {
 		d.log.Infof("heads: listing the links: %v", err)
 		return
 	}
-	self, peers := d.fleet.Self(), d.fleet.Peers()
+	self, peers := d.network.Self(), d.network.Peers()
 	now := d.clock.Now()
 	read := make(map[link]bool, len(ls))
 	var todo []due

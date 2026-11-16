@@ -165,14 +165,14 @@ func TestAHostOutOfReachRefusedNoKey(t *testing.T) {
 }
 
 func TestEachRepositoryIsReadByOneForgeNode(t *testing.T) {
-	fleet := fleetOf{"self", "other-1", "other-2"}
+	network := networkOf{"self", "other-1", "other-2"}
 	links := authmock.NewLinks()
 	var mine, theirs []string
 	for i := range 24 {
 		repo := fmt.Sprintf("github.com/acme/r%02d", i)
 		links.Link(testProject, repo)
 		links.Keep(testProject, repo, &authv1.LinkCredentials{DeployKey: testKey})
-		if rendezvous.Holds(repo, fleet.Peers(), 1, "self") {
+		if rendezvous.Holds(repo, network.Peers(), 1, "self") {
 			mine = append(mine, repo)
 		} else {
 			theirs = append(theirs, repo)
@@ -184,7 +184,7 @@ func TestEachRepositoryIsReadByOneForgeNode(t *testing.T) {
 	links.Keep("p-pending", "github.com/acme/pending", &authv1.LinkCredentials{DeployKey: testKey})
 
 	h := newHarness(t, Config{HeadsReaders: 3})
-	h.door.links, h.door.fleet = links, fleet
+	h.door.links, h.door.network = links, network
 	state := map[link]*watched{}
 	h.round(t.Context(), state)
 
@@ -198,10 +198,10 @@ func TestEachRepositoryIsReadByOneForgeNode(t *testing.T) {
 
 	// A node that reads alone takes them all; one that is no longer the reader of a
 	// repository forgets it.
-	h.door.fleet = fleetOf{"self"}
+	h.door.network = networkOf{"self"}
 	h.round(t.Context(), state)
 	require.Len(t, state, 24)
-	h.door.fleet = fleetOf{"self", "other-1", "other-2"}
+	h.door.network = networkOf{"self", "other-1", "other-2"}
 	h.round(t.Context(), state)
 	require.Len(t, state, len(mine))
 }
