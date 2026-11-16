@@ -247,7 +247,7 @@ func TestANodeServesHandshakesOnlyWithAFront(t *testing.T) {
 func TestANodeWithNoRegisterReadsNoneOfItsAnswers(t *testing.T) {
 	mn := peertest.Net(t)
 	ctx := t.Context()
-	without, _, _ := makeNode(t, mn, Config{Services: []string{service.Manifests}})
+	without, _, _ := makeNode(t, mn, Config{Services: []string{service.Keyring}})
 	require.NoError(t, without.Start(ctx))
 	s := manifests.ViewsOn(without.HostOf(""))
 	t.Cleanup(func() { s.Close() })

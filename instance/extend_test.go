@@ -325,10 +325,11 @@ func TestStorageRunsBesideTheServicesItReaches(t *testing.T) {
 	require.NoError(t, err)
 	t.Cleanup(func() { n.Close() })
 	require.NoError(t, n.Start(ctx))
+	found(t, n, storage.Protocol)
 
-	// FROM ANOTHER PEER, the way any service reaches it, once it serves. The region's
-	// settings are read from the cm this cloud runs, here on the same node, which is
-	// why a write can be acknowledged at all.
+	// FROM ANOTHER PEER, the way any service reaches it, once it serves: storage listens
+	// once it has heard the region's settings from the cm this cloud runs, here on the
+	// same node, which is why a write can be acknowledged at all.
 	client, err := storage.NewClient(callerOf(t, mn, p), p.ID())
 	require.NoError(t, err)
 	t.Cleanup(func() { client.Close() })
