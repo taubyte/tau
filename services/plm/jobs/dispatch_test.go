@@ -4,16 +4,17 @@ import (
 	"context"
 	"errors"
 	"io"
-	"sync"
+	"net/http"
+	"slices"
 	"testing"
 	"time"
 
 	"connectrpc.com/connect"
 	"github.com/libp2p/go-libp2p/core/host"
 	"github.com/libp2p/go-libp2p/core/peer"
-	mocknet "github.com/libp2p/go-libp2p/p2p/net/mock"
 	"github.com/stretchr/testify/require"
 
+	"github.com/taubyte/tau/core/service/servicetest"
 	"github.com/taubyte/tau/p2p/rpc"
 	plmv1 "github.com/taubyte/tau/pkg/proto/gen/tau/plm/v1"
 	"github.com/taubyte/tau/pkg/proto/gen/tau/plm/v1/plmv1connect"
@@ -23,91 +24,52 @@ import (
 	"github.com/taubyte/tau/services/plm/run"
 )
 
-// dispatchHarness is a plm node served on a mocknet, handing every job it claims
-// to builders on peers of their own, each serving its runs over the builder's
-// protocol. Its claim tick never fires in a test; a job queued or a builder done is
-// what moves it, or a test's step.
+// dispatchHarness is a plm node served on a network, handing every job it claims to
+// builders on instances of their own, each serving its runs over the builder's
+// protocol and found by discovery. Its claim tick never fires in a test; a job queued
+// or a builder done is what moves it, or a test's step.
 type dispatchHarness struct {
 	*harness
-	mn       mocknet.Mocknet
-	Jobs     plmv1connect.JobServiceClient
-	builders *dialled
-}
-
-// dialled is the builders a dispatch harness knows, reached over their protocol
-// from the plm node's host.
-type dialled struct {
-	from host.Host
-
-	mu  sync.Mutex
-	ids []peer.ID
-	at  map[peer.ID]*clients.Builder
-}
-
-func (d *dialled) Peers() []peer.ID {
-	d.mu.Lock()
-	defer d.mu.Unlock()
-	return append([]peer.ID(nil), d.ids...)
-}
-
-func (d *dialled) At(id peer.ID) (run.Builder, error) {
-	d.mu.Lock()
-	defer d.mu.Unlock()
-	if c, ok := d.at[id]; ok {
-		return c, nil
-	}
-	c, err := clients.BuilderAt(d.from, id)
-	if err != nil {
-		return nil, err
-	}
-	d.at[id] = c
-	return c, nil
-}
-
-func (d *dialled) add(id peer.ID) {
-	d.mu.Lock()
-	d.ids = append(d.ids, id)
-	d.mu.Unlock()
-}
-
-func (d *dialled) remove(id peer.ID) {
-	d.mu.Lock()
-	defer d.mu.Unlock()
-	for i, known := range d.ids {
-		if known == id {
-			d.ids = append(d.ids[:i], d.ids[i+1:]...)
-			return
-		}
-	}
+	Jobs plmv1connect.JobServiceClient
 }
 
 func newDispatchHarness(t *testing.T) *dispatchHarness {
 	t.Helper()
-	mn := newMocknet(t)
-	self := newHost(t, mn)
-	builders := &dialled{from: self, at: map[peer.ID]*clients.Builder{}}
-	store, records, repos, clock := newStore(), newRecords(t), newRepositories(testRepo), newClock()
-	s, err := newServer(Config{ClaimInterval: time.Hour, ReconcileEvery: time.Hour, RecordReadInterval: 10 * time.Millisecond},
-		withHost(self), withStore(store), withRecords(records), withRepositories(repos), withClock(clock.now), withBuilders(builders))
+	n := newNetwork(t)
+	repos := newRepositories(testRepo)
+	n.linking(t, repos)
+	store, records, clock := newStore(), newRecords(t), newClock()
+	s, in, err := n.server(t, Config{ClaimInterval: time.Hour, ReconcileEvery: time.Hour, RecordReadInterval: 10 * time.Millisecond},
+		withStore(store), withRecords(records), withClock(clock.now))
 	require.NoError(t, err)
 	require.NoError(t, s.serve(t.Context()))
 	t.Cleanup(func() { s.Close() })
 
-	caller := newHost(t, mn)
-	c, err := rpc.NewClient(caller, self.ID(), descriptor.Protocol)
+	caller := n.instance(t)
+	c, err := rpc.NewClient(caller.Host(), in.ID(), descriptor.Protocol)
 	require.NoError(t, err)
 	t.Cleanup(c.Close)
 	return &dispatchHarness{
-		harness:  &harness{server: s, store: store, records: records, repos: repos, clock: clock, host: self},
-		mn:       mn,
-		Jobs:     plmv1connect.NewJobServiceClient(c.HTTP(), c.URL()),
-		builders: builders,
+		harness: &harness{server: s, store: store, records: records, repos: repos, clock: clock, host: in.Host(), net: n, in: in},
+		Jobs:    plmv1connect.NewJobServiceClient(c.HTTP(), c.URL()),
 	}
+}
+
+// finds is whether the plm node's discovery finds a builder at id.
+func (h *dispatchHarness) finds(id peer.ID) bool { return slices.Contains(h.builders.Peers(), id) }
+
+// joined is a builder at in, once the plm node finds it: a builder joining is found
+// on the claim loop's next tick, which never comes in a test, so it is woken instead.
+func (h *dispatchHarness) joined(t *testing.T, in *servicetest.Instance) {
+	t.Helper()
+	require.Eventually(t, func() bool { return h.finds(in.ID()) }, 10*time.Second, 10*time.Millisecond, "the plm node never found the builder")
+	h.busy.wake.ring()
 }
 
 // aBuilder is a builder on its own peer, serving runs its test drives: each plan and
 // plm waits for the test to say how it goes.
 type aBuilder struct {
+	node   *servicetest.Instance
 	host   host.Host
 	listen *rpc.Server
 	runs   *builder.Runs
@@ -180,24 +142,22 @@ func (r *onceReader) Read(p []byte) (int, error) {
 	return n, nil
 }
 
-// connect is a builder joining: serving on its peer, and named to the plm node.
+// connect is a builder joining: serving on an instance of its own, found by the plm
+// node's discovery.
 func (h *dispatchHarness) connect(t *testing.T) *aBuilder {
 	t.Helper()
-	at := newHost(t, h.mn)
-	r := &aBuilder{host: at, assets: newAssets(), handed: make(chan handed)}
+	in := h.net.instance(t)
+	r := &aBuilder{node: in, host: in.Host(), assets: newAssets(), handed: make(chan handed)}
 	runs, err := builder.NewRuns(driven{r}, r.assets, stamped{h.clock}, builder.Logs{Dir: t.TempDir()})
 	require.NoError(t, err)
-	listen, err := rpc.Listen(t.Context(), at, descriptor.BuilderProtocol, builder.Handler(runs))
+	listen, err := rpc.Listen(t.Context(), in.Host(), descriptor.BuilderProtocol, builder.Handler(runs))
 	require.NoError(t, err)
 	r.runs, r.listen = runs, listen
 	t.Cleanup(func() {
 		listen.Close()
 		runs.Close()
 	})
-	h.builders.add(at.ID())
-	// A BUILDER JOINING is found on the claim loop's next tick, which never comes in
-	// a test: it is woken instead.
-	h.busy.wake.ring()
+	h.joined(t, in)
 	return r
 }
 
@@ -225,11 +185,13 @@ func (h *dispatchHarness) idle(t *testing.T) {
 }
 
 // leave is the builder gone, as a builder whose process ends is: its host, and every
-// connection of it, closed.
-func (h *dispatchHarness) leave(r *aBuilder) {
-	h.builders.remove(r.host.ID())
+// connection of it, closed, until the plm node no longer finds it.
+func (h *dispatchHarness) leave(t *testing.T, r *aBuilder) {
+	t.Helper()
 	r.listen.Close()
-	r.host.Close()
+	r.node.Close()
+	h.net.gone(r.node)
+	require.Eventually(t, func() bool { return !h.finds(r.node.ID()) }, 10*time.Second, 10*time.Millisecond, "the plm node still finds a builder that left")
 }
 
 func (r handed) say(t turn) { r.turn <- t }
@@ -323,7 +285,7 @@ func TestABuilderThatGoesAwayLeavesItsJobToTheNext(t *testing.T) {
 	h.next(t, first).say(turn{environments: []string{testEnvironment}, done: true})
 
 	building := h.next(t, first)
-	h.leave(first)
+	h.leave(t, first)
 	h.idle(t)
 	require.Equal(t, plmv1.JobStatus_JobStatusClaimed, h.status(t, building.work.JobID),
 		"a builder gone is not a failed build: the job waits out its claim")
@@ -376,7 +338,15 @@ func TestABuilderRunningSomethingTurnsAnotherRunDown(t *testing.T) {
 
 func TestABuilderThatCannotBeReachedCostsTheRunNotTheJob(t *testing.T) {
 	h := newDispatchHarness(t)
-	h.builders.add(newHost(t, h.mn).ID())
+	// Found serving the builder's protocol, and answering nothing on it: every call to
+	// it ends before an answer.
+	lost := h.net.instance(t)
+	srv, err := rpc.Listen(t.Context(), lost.Host(), descriptor.BuilderProtocol, http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
+		panic(http.ErrAbortHandler)
+	}))
+	require.NoError(t, err)
+	t.Cleanup(func() { srv.Close() })
+	h.joined(t, lost)
 	plan := h.push(t, testRef, testCommit)
 	require.Eventually(t, func() bool { return h.mustRecord(t, plan).Builder != "" }, 10*time.Second, time.Millisecond, "the job was handed out")
 	h.idle(t)

@@ -2,6 +2,7 @@ package mock
 
 import (
 	"context"
+	"slices"
 	"sync"
 
 	"connectrpc.com/connect"
@@ -21,6 +22,35 @@ type Links struct {
 	roles map[[2]string]orgs.Role
 	creds map[[2]string]*authv1.LinkCredentials
 	err   error
+	asked []string
+	gate  *Gate
+}
+
+// Gate holds the next ask of a link until it is released.
+type Gate struct {
+	entered, release chan struct{}
+}
+
+// Entered is closed once an ask is held.
+func (g *Gate) Entered() <-chan struct{} { return g.entered }
+
+// Release lets the held ask through.
+func (g *Gate) Release() { close(g.release) }
+
+// Hold holds the next ask of a link until the gate it answers is released, so a test
+// can run something while an ask is in flight.
+func (l *Links) Hold() *Gate {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.gate = &Gate{entered: make(chan struct{}), release: make(chan struct{})}
+	return l.gate
+}
+
+// Asked is every repository a link was asked about, in order.
+func (l *Links) Asked() []string {
+	l.mu.RLock()
+	defer l.mu.RUnlock()
+	return append([]string(nil), l.asked...)
 }
 
 // NewLinks is links with none in them.
@@ -54,6 +84,15 @@ func (l *Links) link(project string, proven int64, repositories ...string) {
 	}
 }
 
+// Unlink removes the link between project and repository.
+func (l *Links) Unlink(project, repository string) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.all = slices.DeleteFunc(l.all, func(k *authv1.RepositoryLink) bool {
+		return k.GetProject() == project && k.GetRepository() == repokey.Normalise(repository)
+	})
+}
+
 // Grant gives user role on project.
 func (l *Links) Grant(project, user string, role orgs.Role) {
 	l.mu.Lock()
@@ -76,6 +115,15 @@ func (l *Links) Fail(err error) {
 }
 
 func (l *Links) Linked(_ context.Context, project, repository string) ([]*authv1.RepositoryLink, error) {
+	l.mu.Lock()
+	l.asked = append(l.asked, repository)
+	gate := l.gate
+	l.gate = nil
+	l.mu.Unlock()
+	if gate != nil {
+		close(gate.entered)
+		<-gate.release
+	}
 	l.mu.RLock()
 	defer l.mu.RUnlock()
 	if l.err != nil {

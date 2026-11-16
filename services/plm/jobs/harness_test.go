@@ -18,15 +18,24 @@ import (
 
 	"github.com/libp2p/go-libp2p/core/host"
 	"github.com/libp2p/go-libp2p/core/peer"
-	mocknet "github.com/libp2p/go-libp2p/p2p/net/mock"
+	"github.com/libp2p/go-libp2p/core/protocol"
 	"github.com/stretchr/testify/require"
 
 	"github.com/taubyte/tau/core/kvdb"
+	"github.com/taubyte/tau/core/service"
+	"github.com/taubyte/tau/core/service/servicetest"
+	taupeer "github.com/taubyte/tau/p2p/peer"
+	"github.com/taubyte/tau/p2p/peer/peertest"
+	"github.com/taubyte/tau/p2p/rpc"
 	kvdbmock "github.com/taubyte/tau/pkg/kvdb/mock"
 	plmv1 "github.com/taubyte/tau/pkg/proto/gen/tau/plm/v1"
 	"github.com/taubyte/tau/pkg/queue"
 	"github.com/taubyte/tau/pkg/raft"
+	authmock "github.com/taubyte/tau/services/auth/mock"
+	"github.com/taubyte/tau/services/auth/projects"
 	"github.com/taubyte/tau/services/builder"
+	"github.com/taubyte/tau/services/builder/buildertest"
+	"github.com/taubyte/tau/services/plm/descriptor"
 	"github.com/taubyte/tau/services/plm/joblog"
 	"github.com/taubyte/tau/services/plm/livelog"
 	"github.com/taubyte/tau/services/plm/run"
@@ -498,49 +507,26 @@ func (c *testClock) advance(d time.Duration) {
 	c.at = c.at.Add(d)
 }
 
-// fakeRepositories is auth, reduced to the one question this service asks it.
-type fakeRepositories struct {
-	mu       sync.Mutex
-	projects map[string]string
-	err      error
-	asked    []string
-}
+// repositories is auth's links on the network, each repository linked to a project
+// called project-of-<key>, and proven: the one question this service asks of auth.
+type repositories struct{ *authmock.Links }
 
-func newRepositories(keys ...string) *fakeRepositories {
-	f := &fakeRepositories{projects: map[string]string{}}
+func newRepositories(keys ...string) *repositories {
+	r := &repositories{Links: authmock.NewLinks()}
 	for _, k := range keys {
-		f.projects[k] = "project-of-" + k
+		r.add(k)
 	}
-	return f
+	return r
 }
 
-func (f *fakeRepositories) Project(_ context.Context, key string) (string, error) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	f.asked = append(f.asked, key)
-	if f.err != nil {
-		return "", f.err
-	}
-	id, ok := f.projects[key]
-	if !ok {
-		return "", errNotFound("no repository %q", key)
-	}
-	return id, nil
-}
+// add links another repository, for a test that needs a push this node will accept
+// for something other than the job it is running.
+func (r *repositories) add(key string) { r.Link("project-of-"+key, key) }
 
-// add registers another repository, for a test that needs a push this node
-// will accept for something other than the job it is running.
-func (f *fakeRepositories) add(key string) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	f.projects[key] = "project-of-" + key
-}
+func (r *repositories) fail(err error) { r.Fail(err) }
 
-func (f *fakeRepositories) fail(err error) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	f.err = err
-}
+// asked is every repository auth was asked about.
+func (r *repositories) asked() []string { return r.Asked() }
 
 // fakeBuilder is a build. It records what it was given and does whatever the
 // test set it to do.
@@ -740,19 +726,51 @@ func (f *fakeBuilder) seen() []run.Work {
 	return append([]run.Work(nil), f.work...)
 }
 
-func newMocknet(t testing.TB) mocknet.Mocknet {
-	t.Helper()
-	mn := mocknet.New()
-	t.Cleanup(func() { mn.Close() })
-	return mn
+// network is a test's swarm: each instance on it connected to those made before it.
+type network struct {
+	mn    *taupeer.Mocknet
+	nodes []*servicetest.Instance
 }
 
-func newHost(t testing.TB, mn mocknet.Mocknet) host.Host {
+func newNetwork(t testing.TB) *network { return &network{mn: peertest.Net(t)} }
+
+// gone is in no longer on n: an instance made after it is not connected to it.
+func (n *network) gone(in *servicetest.Instance) {
+	n.nodes = slices.DeleteFunc(n.nodes, func(o *servicetest.Instance) bool { return o == in })
+}
+
+// instance is a new instance on n.
+func (n *network) instance(t testing.TB) *servicetest.Instance {
 	t.Helper()
-	h, err := mn.GenPeer()
-	require.NoError(t, err)
-	require.NoError(t, mn.LinkAll())
-	return h
+	in := servicetest.New(t, n.mn, n.nodes...)
+	n.nodes = append(n.nodes, in)
+	return in
+}
+
+// aloneOn is a node of its own on a network of its own, as jobs is made on it.
+func aloneOn(t testing.TB) service.Host {
+	t.Helper()
+	return servicetest.As(newNetwork(t).instance(t), descriptor.PLM.Name)
+}
+
+// linking is auth on n answering repos's links.
+func (n *network) linking(t testing.TB, repos *repositories) {
+	t.Helper()
+	in := n.instance(t)
+	in.Start(t, service.Auth, repos.On(in.For(t, service.Auth)))
+}
+
+// server is a jobs server on a new instance of n, once it finds what n serves.
+func (n *network) server(t testing.TB, cfg Config, opts ...option) (*server, *servicetest.Instance, error) {
+	t.Helper()
+	in := n.instance(t)
+	for _, id := range []protocol.ID{projects.Protocol, descriptor.BuilderProtocol} {
+		if slices.ContainsFunc(n.nodes, func(o *servicetest.Instance) bool { return o != in && slices.Contains(o.Host().Mux().Protocols(), id) }) {
+			require.Eventually(t, func() bool { return len(in.Find(id).Known()) > 0 }, 10*time.Second, 10*time.Millisecond, "discovery never found %s", id)
+		}
+	}
+	s, err := newServer(servicetest.As(in, descriptor.PLM.Name), cfg, opts...)
+	return s, in, err
 }
 
 // harness is a constructed (but not started) server and everything under it.
@@ -762,7 +780,7 @@ type harness struct {
 	*server
 	store   *fakeStore
 	records *fakeRecords
-	repos   *fakeRepositories
+	repos   *repositories
 	builder *fakeBuilder
 	// onBuilder is the builder's runs the jobs go to, executed by builder and keeping
 	// what they made in assets, at builderID.
@@ -772,21 +790,26 @@ type harness struct {
 	logDir    string
 	clock     *testClock
 	host      host.Host
+	net       *network
+	in        *servicetest.Instance
+	building  *rpc.Server
 }
 
-// oneBuilder is the one builder a harness hands runs to.
-type oneBuilder struct {
-	id   peer.ID
-	runs run.Builder
+// unbuilt is the harness's builder gone, once the server no longer finds it: nothing
+// is handed out from then.
+func (h *harness) unbuilt(t testing.TB) {
+	t.Helper()
+	require.NoError(t, h.building.Close())
+	require.Eventually(t, func() bool { return len(h.builders.Peers()) == 0 }, 10*time.Second, 10*time.Millisecond, "the server still finds a builder")
 }
 
-func (o oneBuilder) Peers() []peer.ID { return []peer.ID{o.id} }
-
-func (o oneBuilder) At(id peer.ID) (run.Builder, error) {
-	if id != o.id {
-		return nil, errors.New("no such builder")
-	}
-	return o.runs, nil
+// serving is b the harness's builder, on an instance of its own, once the server finds
+// it.
+func (h *harness) serving(t testing.TB, b run.Builder) {
+	t.Helper()
+	in := h.net.instance(t)
+	h.building, h.builderID = buildertest.Serve(t, in, b), in.ID()
+	require.Eventually(t, func() bool { return slices.Contains(h.builders.Peers(), in.ID()) }, 10*time.Second, 10*time.Millisecond, "the server never found the builder")
 }
 
 // stamped is a test clock as the builder reads one.
@@ -820,14 +843,6 @@ const (
 	// otherRef is a second branch, for a test that needs two pushes' jobs at once.
 	otherRef = "refs/heads/other"
 )
-
-// withoutBuilders is a test-only option: a node that is a voter in the consistency
-// domain without dispatching, which withBuilders cannot express because it refuses
-// nil — correctly, since in production no builders is a mistake rather than a
-// deployment choice.
-func withoutBuilders() option {
-	return func(o *options) error { o.builders = nil; return nil }
-}
 
 func newHarness(t testing.TB, opts ...option) *harness {
 	return newHarnessCfg(t, nil, opts...)
@@ -865,13 +880,14 @@ func newHarnessOver(t testing.TB, over Store, store *fakeStore, opts ...option) 
 // rig is what a harness's jobs run on: a fake build executed by a builder's runs
 // at their own peer id, keeping what they make in keep.
 type rig struct {
-	build  *fakeBuilder
-	runs   *builder.Runs
-	at     peer.ID
-	logDir string
+	build     *fakeBuilder
+	runs      *builder.Runs
+	at        peer.ID
+	logDir    string
+	listening *rpc.Server
 }
 
-func newRig(t testing.TB, mn mocknet.Mocknet, clock *testClock, keep builder.Assets) rig {
+func newRig(t testing.TB, n *network, clock *testClock, keep builder.Assets) rig {
 	t.Helper()
 	build := &fakeBuilder{}
 	// THE LOG DIRECTORY IS THIS TEST'S OWN. A run writes a real file, and the
@@ -881,21 +897,43 @@ func newRig(t testing.TB, mn mocknet.Mocknet, clock *testClock, keep builder.Ass
 	runs, err := builder.NewRuns(build, keep, stamped{clock}, builder.Logs{Dir: logDir, KeepSealed: keptSealed})
 	require.NoError(t, err)
 	t.Cleanup(func() { runs.Close() })
-	return rig{build: build, runs: runs, at: newHost(t, mn).ID(), logDir: logDir}
+	return rig{build: build, runs: runs, logDir: logDir}
 }
 
-func (r rig) builders() option { return withBuilders(oneBuilder{id: r.at, runs: r.runs}) }
+// serve is r's runs a builder on n, at the instance it runs on.
+func (r *rig) serve(t testing.TB, n *network) {
+	t.Helper()
+	in := n.instance(t)
+	r.listening = buildertest.Serve(t, in, r.runs)
+	r.at = in.ID()
+}
 
 func newHarnessRigged(t testing.TB, over Store, store *fakeStore, adjust func(*Config), keep builder.Assets, opts ...option) *harness {
 	t.Helper()
+	return rigged(t, over, store, adjust, keep, true, opts...)
+}
 
+// newHarnessWithoutBuilders is a node with no builder on its network: a voter in the
+// consistency domain that dispatches nothing.
+func newHarnessWithoutBuilders(t testing.TB, opts ...option) *harness {
+	t.Helper()
+	store := newStore()
+	return rigged(t, store, store, nil, newAssets(), false, opts...)
+}
+
+// rigged is the harness on a network of its own: auth's links, a builder running its
+// jobs when dispatching, and the server, each on an instance of its own.
+func rigged(t testing.TB, over Store, store *fakeStore, adjust func(*Config), keep builder.Assets, building bool, opts ...option) *harness {
+	t.Helper()
+
+	n := newNetwork(t)
 	repos := newRepositories(testRepo)
+	n.linking(t, repos)
 	clock := newClock()
-	mn := newMocknet(t)
-	h := newHost(t, mn)
-	on := newRig(t, mn, clock, keep)
-
-	opts = append([]option{withClock(clock.now), on.builders()}, opts...)
+	on := newRig(t, n, clock, keep)
+	if building {
+		on.serve(t, n)
+	}
 
 	// The harness's cloud builds every branch its tests push.
 	cfg := Config{EligibleRefs: []string{testRef, otherRef, "refs/heads/next"}}
@@ -903,14 +941,14 @@ func newHarnessRigged(t testing.TB, over Store, store *fakeStore, adjust func(*C
 		adjust(&cfg)
 	}
 	records := newRecords(t)
-	s, err := newServer(cfg, append([]option{withHost(h), withStore(over), withRecords(records), withRepositories(repos)}, opts...)...)
+	s, in, err := n.server(t, cfg, append([]option{withClock(clock.now), withStore(over), withRecords(records)}, opts...)...)
 	require.NoError(t, err)
 	t.Cleanup(func() { s.Close() })
 
 	assets, _ := keep.(*fakeAssets)
 	return &harness{
 		server: s, store: store, records: records, repos: repos,
-		builder: on.build, onBuilder: on.runs, builderID: on.at, assets: assets, logDir: on.logDir, clock: clock, host: h,
+		builder: on.build, onBuilder: on.runs, builderID: on.at, assets: assets, logDir: on.logDir, clock: clock, host: in.Host(), net: n, in: in, building: on.listening,
 	}
 }
 

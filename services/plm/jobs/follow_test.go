@@ -15,8 +15,11 @@ import (
 	"github.com/stretchr/testify/require"
 	"google.golang.org/protobuf/proto"
 
+	"github.com/taubyte/tau/core/service/servicetest"
+	"github.com/taubyte/tau/p2p/peer/peertest"
 	builderv1 "github.com/taubyte/tau/pkg/proto/gen/tau/builder/v1"
 	plmv1 "github.com/taubyte/tau/pkg/proto/gen/tau/plm/v1"
+	"github.com/taubyte/tau/services/builder/buildertest"
 	"github.com/taubyte/tau/services/plm/run"
 )
 
@@ -332,13 +335,11 @@ func TestAnyNodeHoldingTheRecordAnswersAFollow(t *testing.T) {
 func TestAFollowOfABuilderThatCannotBeReachedIsUnavailable(t *testing.T) {
 	h := newHarness(t)
 	id := jobIDOf(t, testCommit)
-	stranger := newHost(t, newMocknet(t)).ID()
-	for name, builders := range map[string]Builders{"one it cannot reach": oneBuilder{id: h.builderID, runs: h.onBuilder}, "none": nil} {
-		h.builders = builders
-		err := h.proxy(t.Context(), stranger.String(), &plmv1.FollowRequest{JobId: id, Attempt: 1}, (&collector{}).send)
-		require.Equal(t, connect.CodeUnavailable, connect.CodeOf(err), name)
-	}
-	err := h.proxy(t.Context(), "not a peer id", &plmv1.FollowRequest{JobId: id, Attempt: 1}, (&collector{}).send)
+	// A peer on no network this node is on.
+	stranger := servicetest.New(t, peertest.Net(t)).ID()
+	err := h.proxy(t.Context(), stranger.String(), &plmv1.FollowRequest{JobId: id, Attempt: 1}, (&collector{}).send)
+	require.Equal(t, connect.CodeUnavailable, connect.CodeOf(err))
+	err = h.proxy(t.Context(), "not a peer id", &plmv1.FollowRequest{JobId: id, Attempt: 1}, (&collector{}).send)
 	require.Equal(t, connect.CodeInternal, connect.CodeOf(err))
 }
 
@@ -375,7 +376,6 @@ func (e *endsWith) Close() error { return nil }
 
 func TestABuilderThatFailsAFollowIsSaidSo(t *testing.T) {
 	h := newHarness(t)
-	id := newHost(t, newMocknet(t)).ID()
 	for name, tc := range map[string]struct {
 		builder stalls
 		code    connect.Code
@@ -384,7 +384,11 @@ func TestABuilderThatFailsAFollowIsSaidSo(t *testing.T) {
 		"refused by name": {stalls{refuse: connect.NewError(connect.CodeInvalidArgument, errors.New("offset"))}, connect.CodeInvalidArgument},
 		"cut short":       {stalls{end: errors.New("the stream broke")}, connect.CodeUnavailable},
 	} {
-		h.builders = oneBuilder{id: id, runs: tc.builder}
+		// A builder of its own on the network, which the follow is proxied to.
+		in := h.net.instance(t)
+		buildertest.Serve(t, in, tc.builder)
+		id := in.ID()
+		require.Eventually(t, func() bool { return slices.Contains(h.builders.Peers(), id) }, 10*time.Second, 10*time.Millisecond)
 		var out collector
 		err := h.proxy(t.Context(), id.String(), &plmv1.FollowRequest{JobId: jobIDOf(t, testCommit), Attempt: 1}, out.send)
 		require.Equal(t, tc.code, connect.CodeOf(err), name)

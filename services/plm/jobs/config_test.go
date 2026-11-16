@@ -33,7 +33,7 @@ func TestAnEmptyEligibleRefIsRefused(t *testing.T) {
 }
 
 func TestATenancyThatIsNoneIsRefused(t *testing.T) {
-	_, err := newServer(Config{Tenancy: []string{"not a namespace"}})
+	_, err := newServer(aloneOn(t), Config{Tenancy: []string{"not a namespace"}}, withStore(newStore()), withRecords(newRecords(t)))
 	require.Error(t, err)
 }
 

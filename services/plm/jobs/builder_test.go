@@ -335,8 +335,7 @@ func TestOnlyTheLeaderOfTheDomainClaims(t *testing.T) {
 	h := newHarness(t)
 	id := h.planned(t, testRef, testCommit)
 
-	follower, err := newServer(Config{}, withHost(newHost(t, newMocknet(t))), withStore(h.store), withRecords(h.records), withRepositories(h.repos),
-		withClock(h.clock.now), withBuilders(oneBuilder{id: h.builderID, runs: h.onBuilder}))
+	follower, _, err := h.net.server(t, Config{}, withStore(h.store), withRecords(h.records), withClock(h.clock.now))
 	require.NoError(t, err)
 	t.Cleanup(func() { follower.Close() })
 
@@ -354,11 +353,7 @@ func TestOnlyTheLeaderOfTheDomainClaims(t *testing.T) {
 }
 
 func TestANodeWithNoBuilderKeepsTheQueueSweptAndClaimsNothing(t *testing.T) {
-	store := newStore()
-	clock := newClock()
-	s, err := newServer(Config{}, withHost(newHost(t, newMocknet(t))), withStore(store), withRecords(newRecords(t)), withRepositories(newRepositories(testRepo)), withClock(clock.now))
-	require.NoError(t, err)
-	t.Cleanup(func() { s.Close() })
+	s := newHarnessWithoutBuilders(t).server
 
 	id, err := s.enqueue(t.Context(), &plmv1.PushEvent{
 		RepositoryKey: testRepo, Ref: testRef, CommitSha: testCommit,
@@ -606,7 +601,8 @@ func (m *meter) of(op Op) []Accounted {
 
 func TestASuccessfulBuildIsAccounted(t *testing.T) {
 	m := &meter{}
-	h := newHarness(t, withMeter(m))
+	h := newHarness(t)
+	h.meter = m
 	store := h.assets
 	id := h.planned(t, testRef, testCommit)
 
@@ -646,7 +642,8 @@ func TestASuccessfulBuildIsAccounted(t *testing.T) {
 
 func TestAFailedBuildIsAccounted(t *testing.T) {
 	m := &meter{}
-	h := newHarness(t, withMeter(m))
+	h := newHarness(t)
+	h.meter = m
 	h.planned(t, testRef, testCommit)
 
 	h.builder.run = func(context.Context, run.Work, run.Output) error {
@@ -670,12 +667,6 @@ func TestNoMeterIsTheOrdinaryCase(t *testing.T) {
 	}
 	require.True(t, h.mustStep(t))
 	require.Equal(t, plmv1.JobStatus_JobStatusSuccess, h.status(t, id))
-}
-
-func TestWithMeterRefusesNil(t *testing.T) {
-	_, err := newServer(Config{}, withHost(newHost(t, newMocknet(t))), withStore(newStore()), withRecords(newRecords(t)),
-		withRepositories(newRepositories()), withMeter(nil))
-	require.ErrorContains(t, err, "meter")
 }
 
 // A JOB WHOSE EVENTS NEVER REACH THIS BUILDER: the claim came through raft and the

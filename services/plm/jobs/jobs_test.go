@@ -187,7 +187,7 @@ func TestACancelledJobLeavesNoWorkBehindItInTheQueue(t *testing.T) {
 	})
 
 	t.Run("a leader that runs no builds claims nothing, so nothing would ever reap it", func(t *testing.T) {
-		h := newHarness(t, withoutBuilders())
+		h := newHarnessWithoutBuilders(t)
 		id := h.push(t, testRef, testCommit)
 
 		require.NoError(t, h.cancel(id))

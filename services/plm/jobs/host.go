@@ -14,11 +14,8 @@ import (
 	pkgkvdb "github.com/taubyte/tau/pkg/kvdb"
 	"github.com/taubyte/tau/pkg/raft"
 	"github.com/taubyte/tau/pkg/tenancy"
-	authService "github.com/taubyte/tau/services/auth"
 	"github.com/taubyte/tau/services/cm/settings"
-	"github.com/taubyte/tau/services/plm/clients"
 	"github.com/taubyte/tau/services/plm/descriptor"
-	"github.com/taubyte/tau/services/plm/linked"
 )
 
 // Service is plm's jobs as an instance runs them.
@@ -126,18 +123,9 @@ func onInstance(h service.Host, cfg Config, store Store, more ...option) (*serve
 		return nil, also, fmt.Errorf("build: opening the job records: %w", err)
 	}
 
-	linkedTo := authService.LinksOn(h)
-	builders := clients.BuildersOn(h)
-	also = append(also, linkedTo, builders)
-
-	s, err := newServer(cfg, append([]option{
-		withHost(h.Peer().Host()),
+	s, err := newServer(h, cfg, append([]option{
 		withStore(store),
 		withRecords(records),
-		// WHO A PUSH BELONGS TO is auth's links; a repository no project links is
-		// refused before anything is queued.
-		withRepositories(linked.Projects{Links: linkedTo}),
-		withBuilders(builders),
 		withClock(h.Now),
 	}, more...)...)
 	return s, also, err

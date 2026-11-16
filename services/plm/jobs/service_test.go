@@ -4,11 +4,13 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/stretchr/testify/require"
 
+	"github.com/taubyte/tau/core/service/servicetest"
 	"github.com/taubyte/tau/p2p/rpc"
 	plmv1 "github.com/taubyte/tau/pkg/proto/gen/tau/plm/v1"
 	"github.com/taubyte/tau/pkg/queue"
@@ -17,54 +19,43 @@ import (
 	"github.com/taubyte/tau/services/plm/run"
 )
 
-func TestServiceNeedsOnlyAMocknetHostAMockClusterAndAFakeAuth(t *testing.T) {
-	s, err := newServer(Config{}, withHost(newHost(t, newMocknet(t))), withStore(raft.NewMockCluster()), withRecords(newRecords(t)), withRepositories(newRepositories()))
+func TestServiceNeedsOnlyAHostAMockClusterAndItsRecords(t *testing.T) {
+	s, err := newServer(aloneOn(t), Config{}, withStore(raft.NewMockCluster()), withRecords(newRecords(t)))
 	require.NoError(t, err)
 	require.NoError(t, s.Close())
 }
 
 func TestNewRefusesWhatItCannotBeBuiltFrom(t *testing.T) {
-	mn := newMocknet(t)
-	h := newHost(t, mn)
+	h := aloneOn(t)
 	store := newStore()
 	records := withRecords(newRecords(t))
-	repos := newRepositories()
 
 	for name, tc := range map[string]func() (*server, error){
-		"no host": func() (*server, error) {
-			return newServer(Config{}, withStore(store), records, withRepositories(repos))
-		},
-		"a nil host":  func() (*server, error) { return newServer(Config{}, withHost(nil)) },
-		"no store":    func() (*server, error) { return newServer(Config{}, withHost(h), records, withRepositories(repos)) },
-		"a nil store": func() (*server, error) { return newServer(Config{}, withStore(nil)) },
+		"no host":     func() (*server, error) { return newServer(nil, Config{}, withStore(store), records) },
+		"no store":    func() (*server, error) { return newServer(h, Config{}, records) },
+		"a nil store": func() (*server, error) { return newServer(h, Config{}, withStore(nil)) },
 		"no records": func() (*server, error) {
-			return newServer(Config{}, withHost(h), withStore(store), withRepositories(repos))
+			return newServer(h, Config{}, withStore(store))
 		},
-		"a nil records": func() (*server, error) { return newServer(Config{}, withRecords(nil)) },
-		"no repositories": func() (*server, error) {
-			return newServer(Config{}, withHost(h), withStore(store), records)
-		},
-		"a nil repositories": func() (*server, error) { return newServer(Config{}, withRepositories(nil)) },
+		"a nil records": func() (*server, error) { return newServer(h, Config{}, withRecords(nil)) },
 		"a lease shorter than a build": func() (*server, error) {
-			return newServer(Config{
+			return newServer(h, Config{
 				BuildTimeout: time.Hour,
 				Queue:        queue.Config{VisibilityTimeout: time.Minute},
-			}, withHost(h), withStore(store), records, withRepositories(repos))
+			}, withStore(store), records)
 		},
 		"a negative tunable": func() (*server, error) {
-			return newServer(Config{ClaimInterval: -1}, withHost(h), withStore(store), records, withRepositories(repos))
+			return newServer(h, Config{ClaimInterval: -1}, withStore(store), records)
 		},
 		"an apply timeout the queue refuses": func() (*server, error) {
-			return newServer(Config{
+			return newServer(h, Config{
 				Queue: queue.Config{ApplyTimeout: raft.MaxApplyTimeout + time.Second},
-			}, withHost(h), withStore(store), records, withRepositories(repos))
+			}, withStore(store), records)
 		},
 		"an option that fails": func() (*server, error) {
-			return newServer(Config{}, func(*options) error { return errors.New("no") })
+			return newServer(h, Config{}, func(*options) error { return errors.New("no") })
 		},
-		"no builders":      func() (*server, error) { return newServer(Config{}, withBuilders(nil)) },
-		"a nil authorizer": func() (*server, error) { return newServer(Config{}, withAuthorizer(nil)) },
-		"a nil clock":      func() (*server, error) { return newServer(Config{}, withClock(nil)) },
+		"a nil clock": func() (*server, error) { return newServer(h, Config{}, withClock(nil)) },
 	} {
 		t.Run(name, func(t *testing.T) {
 			s, err := tc()
@@ -100,7 +91,7 @@ func TestASecondListenerOnTheProtocolIsRefused(t *testing.T) {
 	h := newHarness(t)
 	require.NoError(t, h.serve(t.Context()))
 
-	other, err := newServer(Config{}, withHost(h.host), withStore(newStore()), withRecords(newRecords(t)), withRepositories(newRepositories()))
+	other, err := newServer(servicetest.As(h.in, descriptor.PLM.Name), Config{}, withStore(newStore()), withRecords(newRecords(t)))
 	require.NoError(t, err)
 	t.Cleanup(func() { other.Close() })
 
@@ -187,20 +178,32 @@ func TestCloseAbandonsTheRunInFlightRatherThanFailingTheJob(t *testing.T) {
 	require.Equal(t, uint32(2), d.Attempt, "the interrupted delivery cost an attempt")
 }
 
+// A RUN WHOSE ANSWER IS IN HAND WHEN THE NODE SHUTS DOWN IS STILL SETTLED. A builder
+// is reached over the network, so a call made once the loop's context is cancelled
+// never reads an answer; what can land on the way out is the shutdown arriving after
+// the answer, while the job is settled. The builder arms it: the loop's context is
+// cancelled at the next write to the job records, which is the settle's first.
 func TestARunThatFinishedDuringAShutdownIsStillSettled(t *testing.T) {
 	h := newHarness(t)
 	id := h.planned(t, testRef, testCommit)
 
-	// The loop's context as Close leaves it, while a Builder that does not watch
-	// it finishes anyway.
 	ctx, cancel := context.WithCancelCause(t.Context())
-	cancel(errShuttingDown)
+	var shutdown atomic.Bool
+	h.builder.run = func(context.Context, run.Work, run.Output) error {
+		h.records.onBatch(func() {
+			shutdown.Store(true)
+			cancel(errShuttingDown)
+		})
+		return nil
+	}
 
 	worked, err := h.step(ctx)
 	require.NoError(t, err)
 	require.True(t, worked)
+	require.True(t, shutdown.Load(), "the shutdown never landed")
+	require.ErrorIs(t, context.Cause(ctx), errShuttingDown)
 
-	require.Equal(t, plmv1.JobStatus_JobStatusSuccess, h.status(t, id))
+	require.Equal(t, plmv1.JobStatus_JobStatusSuccess, h.status(t, id), "settled although the answer was read before the shutdown landed")
 	require.Equal(t, testCommit, h.lastCommit(testRepo, testRef, testEnvironment))
 
 	ready, claimed := depthOf(t, h.work)

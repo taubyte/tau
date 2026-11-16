@@ -126,7 +126,7 @@ func TestTheStartedLoopReconciles(t *testing.T) {
 	})
 	id := h.planned(t, testRef, testCommit)
 	// NOTHING CLAIMS once the loop runs, or the job reconcile re-queues is gone again.
-	h.builders = nil
+	h.unbuilt(t)
 
 	d, err := h.work.Claim()
 	require.NoError(t, err)

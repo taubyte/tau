@@ -160,7 +160,8 @@ func TestASealThatOutlastsItsDeadlineCostsTheLogAndNotTheJob(t *testing.T) {
 		c.PublishTimeout = 10 * time.Millisecond
 	})
 	id := h.planned(t, testRef, testCommit)
-	h.builders = oneBuilder{id: h.builderID, runs: slowSeal{Builder: h.onBuilder}}
+	h.unbuilt(t)
+	h.serving(t, slowSeal{Builder: h.onBuilder})
 
 	require.ErrorContains(t, h.runNext(t), "sealing its log")
 	rec := h.mustRecord(t, id)

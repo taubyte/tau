@@ -53,36 +53,36 @@ type wireHarness struct {
 func newWireHarness(t *testing.T, opts ...option) *wireHarness {
 	t.Helper()
 
-	authorizer := &recordingAuthorizer{}
-	mn := newMocknet(t)
-	server := newHost(t, mn)
-	callerHost := newHost(t, mn)
-
-	store := newStore()
+	n := newNetwork(t)
 	repos := newRepositories(testRepo)
+	n.linking(t, repos)
+	store := newStore()
 	clock := newClock()
 	assets := newAssets()
-	on := newRig(t, mn, clock, assets)
+	on := newRig(t, n, clock, assets)
+	on.serve(t, n)
 
-	opts = append([]option{withClock(clock.now), on.builders(), withAuthorizer(authorizer)}, opts...)
 	records := newRecords(t)
-	s, err := newServer(Config{}, append([]option{withHost(server), withStore(store), withRecords(records), withRepositories(repos)}, opts...)...)
+	s, in, err := n.server(t, Config{}, append([]option{withClock(clock.now), withStore(store), withRecords(records)}, opts...)...)
 	require.NoError(t, err)
+	authorizer := &recordingAuthorizer{}
+	s.authz = authorizer
 	// LISTENING AND NOT CLAIMING: a test here steps the claim loop itself.
 	require.NoError(t, s.listen(t.Context()))
 	t.Cleanup(func() { s.Close() })
 
-	c, err := rpc.NewClient(callerHost, server.ID(), descriptor.Protocol)
+	caller := n.instance(t)
+	c, err := rpc.NewClient(caller.Host(), in.ID(), descriptor.Protocol)
 	require.NoError(t, err)
 	t.Cleanup(c.Close)
 
 	return &wireHarness{
 		harness: &harness{
-			server: s, store: store, records: records, repos: repos, clock: clock, host: server,
+			server: s, store: store, records: records, repos: repos, clock: clock, host: in.Host(), net: n, in: in,
 			builder: on.build, onBuilder: on.runs, builderID: on.at, assets: assets, logDir: on.logDir,
 		},
 		authorizer: authorizer,
-		caller:     callerHost,
+		caller:     caller.Host(),
 		Queue:      plmv1connect.NewQueueServiceClient(c.HTTP(), c.URL()),
 		Jobs:       plmv1connect.NewJobServiceClient(c.HTTP(), c.URL()),
 	}

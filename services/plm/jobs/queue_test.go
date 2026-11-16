@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"strings"
-	"sync/atomic"
 	"testing"
 	"time"
 
@@ -156,7 +155,7 @@ func TestEnqueueHoldsThePushPolicy(t *testing.T) {
 		_, err := enqueue(t, h, testRepo, testRef, testCommit)
 		require.Equal(t, connect.CodeFailedPrecondition, connect.CodeOf(err))
 		require.ErrorContains(t, err, testRepo+" is outside this cloud's tenancy")
-		require.Empty(t, h.repos.asked, "auth is not asked about a push refused by policy")
+		require.Empty(t, h.repos.asked(), "auth is not asked about a push refused by policy")
 		require.Empty(t, h.rows(t))
 	})
 
@@ -173,7 +172,7 @@ func TestEnqueueOnAFollowerIsUnavailable(t *testing.T) {
 
 	_, err := enqueue(t, h, testRepo, testRef, testCommit)
 	require.Equal(t, connect.CodeUnavailable, connect.CodeOf(err))
-	require.Empty(t, h.repos.asked, "a follower must not even ask auth")
+	require.Empty(t, h.repos.asked(), "a follower must not even ask auth")
 }
 
 func TestEnqueueOnALeaderThatCannotBarrierIsUnavailable(t *testing.T) {
@@ -229,7 +228,8 @@ func TestAuthsOwnRefusalsArePassedThrough(t *testing.T) {
 
 func TestARepositoryBelongingToNoProjectIsAFailedPrecondition(t *testing.T) {
 	h := newHarness(t)
-	h.repos.projects[testRepo] = ""
+	h.repos.Unlink("project-of-"+testRepo, testRepo)
+	h.repos.Link("", testRepo)
 
 	_, err := enqueue(t, h, testRepo, testRef, testCommit)
 	require.Equal(t, connect.CodeFailedPrecondition, connect.CodeOf(err))
@@ -347,35 +347,11 @@ func TestTheRepairPushCanFailOnItsOwn(t *testing.T) {
 	require.Equal(t, plmv1.JobStatus_JobStatusOpen, h.status(t, id))
 }
 
-// gatedRepositories blocks the first Project call, the only place Enqueue waits on
-// another node, so a second delivery can run while the first is in flight.
-type gatedRepositories struct {
-	*fakeRepositories
-
-	held    atomic.Bool
-	entered chan struct{}
-	release chan struct{}
-}
-
-func newGatedRepositories(keys ...string) *gatedRepositories {
-	return &gatedRepositories{
-		fakeRepositories: newRepositories(keys...),
-		entered:          make(chan struct{}),
-		release:          make(chan struct{}),
-	}
-}
-
-func (g *gatedRepositories) Project(ctx context.Context, key string) (string, error) {
-	if g.held.CompareAndSwap(false, true) {
-		close(g.entered)
-		<-g.release
-	}
-	return g.fakeRepositories.Project(ctx, key)
-}
-
 func TestARedeliveryThatOverlapsTheFirstDeliveryDoesNotBuildTwice(t *testing.T) {
-	gate := newGatedRepositories(testRepo)
-	h := newHarness(t, withRepositories(gate))
+	h := newHarness(t)
+	// The first ask of auth is held: the only place Enqueue waits on another node, so
+	// a second delivery can run while the first is in flight.
+	gate := h.repos.Hold()
 
 	type answer struct {
 		id  string
@@ -390,7 +366,7 @@ func TestARedeliveryThatOverlapsTheFirstDeliveryDoesNotBuildTwice(t *testing.T) 
 	}()
 
 	// The first delivery is now inside the round trip, past whatever it read.
-	<-gate.entered
+	<-gate.Entered()
 
 	id, err := enqueue(t, h, testRepo, testRef, testCommit)
 	require.NoError(t, err)
@@ -398,7 +374,7 @@ func TestARedeliveryThatOverlapsTheFirstDeliveryDoesNotBuildTwice(t *testing.T) 
 	require.Equal(t, plmv1.JobStatus_JobStatusSuccess, h.status(t, id))
 	require.True(t, h.mustStep(t), "and the environment job it planned")
 
-	close(gate.release)
+	gate.Release()
 	got := <-overlapped
 	require.NoError(t, got.err)
 	require.Equal(t, id, got.id, "both deliveries name one job")
@@ -419,8 +395,10 @@ func TestARedeliveryThatOverlapsTheFirstDeliveryDoesNotBuildTwice(t *testing.T) 
 // its section reads after the round trip, so the events that landed during it are
 // what it decides on.
 func TestACreateDecidesOnWhatLandedWhileItWasAway(t *testing.T) {
-	gate := newGatedRepositories(testRepo)
-	h := newHarness(t, withRepositories(gate))
+	h := newHarness(t)
+	// The first ask of auth is held: the only place Enqueue waits on another node, so
+	// a second delivery can run while the first is in flight.
+	gate := h.repos.Hold()
 
 	key, ok := parseRepositoryKey(testRepo)
 	require.True(t, ok)
@@ -433,7 +411,7 @@ func TestACreateDecidesOnWhatLandedWhileItWasAway(t *testing.T) {
 		})
 		done <- err
 	}()
-	<-gate.entered
+	<-gate.Entered()
 
 	h.plantRecord(t, jobRecord{
 		ID:            id,
@@ -446,7 +424,7 @@ func TestACreateDecidesOnWhatLandedWhileItWasAway(t *testing.T) {
 		Attempt:       1,
 	})
 
-	close(gate.release)
+	gate.Release()
 	require.NoError(t, <-done)
 
 	require.Equal(t, plmv1.JobStatus_JobStatusSuccess, h.status(t, id),
@@ -524,8 +502,8 @@ func TestWhatADeliveryFindsWhenItComesBackFromAuth(t *testing.T) {
 	// anyway; refusing before it is what keeps the answer "ask somebody else"
 	// rather than a store error.
 	t.Run("leadership is gone", func(t *testing.T) {
-		gate := newGatedRepositories(testRepo)
-		h := newHarness(t, withRepositories(gate))
+		h := newHarness(t)
+		gate := h.repos.Hold()
 
 		done := make(chan error, 1)
 		go func() {
@@ -535,9 +513,9 @@ func TestWhatADeliveryFindsWhenItComesBackFromAuth(t *testing.T) {
 			done <- err
 		}()
 
-		<-gate.entered
+		<-gate.Entered()
 		h.store.stepDown()
-		close(gate.release)
+		gate.Release()
 
 		require.Equal(t, connect.CodeUnavailable, connect.CodeOf(<-done))
 		require.Empty(t, h.rows(t), "a follower writes nothing")
@@ -547,8 +525,8 @@ func TestWhatADeliveryFindsWhenItComesBackFromAuth(t *testing.T) {
 	// reason it is on the way in: minting a second job over it would lose
 	// whatever the first one was.
 	t.Run("the job is there and will not decode", func(t *testing.T) {
-		gate := newGatedRepositories(testRepo)
-		h := newHarness(t, withRepositories(gate))
+		h := newHarness(t)
+		gate := h.repos.Hold()
 
 		key, ok := parseRepositoryKey(testRepo)
 		require.True(t, ok)
@@ -561,9 +539,9 @@ func TestWhatADeliveryFindsWhenItComesBackFromAuth(t *testing.T) {
 			done <- err
 		}()
 
-		<-gate.entered
+		<-gate.Entered()
 		h.records.garble(t, jobID(key, testRef, testCommit))
-		close(gate.release)
+		gate.Release()
 
 		require.Equal(t, connect.CodeInternal, connect.CodeOf(<-done))
 		ready, _ := depthOf(t, h.work)

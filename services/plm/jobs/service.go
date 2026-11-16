@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -11,10 +12,14 @@ import (
 	"github.com/libp2p/go-libp2p/core/host"
 
 	"github.com/taubyte/tau/core/kvdb"
+	"github.com/taubyte/tau/core/service"
 	"github.com/taubyte/tau/p2p/rpc"
 	"github.com/taubyte/tau/pkg/queue"
 	"github.com/taubyte/tau/pkg/tenancy"
+	authService "github.com/taubyte/tau/services/auth"
+	"github.com/taubyte/tau/services/plm/clients"
 	"github.com/taubyte/tau/services/plm/descriptor"
+	"github.com/taubyte/tau/services/plm/linked"
 )
 
 // server is build's private half: the host it answers on, the raft group its
@@ -64,6 +69,9 @@ type server struct {
 	// ordinary case; see meter.go.
 	meter Meter
 
+	// owned is what this server opened to reach other services, closed with it.
+	owned []io.Closer
+
 	closeOnce sync.Once
 	closeErr  error
 	closed    atomic.Bool
@@ -74,28 +82,11 @@ type server struct {
 type option func(*options) error
 
 type options struct {
-	host    host.Host
 	store   Store
 	records kvdb.Instance
-	repos   Repositories
 
-	builders      Builders
-	meter         Meter
-	authz         Authorizer
 	now           func() time.Time
 	serverOptions []rpc.ServerOption
-}
-
-// withHost is the libp2p host this service answers on. Required: nil is an
-// error, never an invented identity.
-func withHost(h host.Host) option {
-	return func(o *options) error {
-		if h == nil {
-			return errors.New("build: no host to answer on")
-		}
-		o.host = h
-		return nil
-	}
 }
 
 // withStore is the raft group the queue lives in, and only the queue. Required.
@@ -120,57 +111,11 @@ func withRecords(db kvdb.Instance) option {
 	}
 }
 
-// withRepositories resolves a project. Required.
-func withRepositories(r Repositories) option {
-	return func(o *options) error {
-		if r == nil {
-			return errors.New("build: no repositories to resolve a project with")
-		}
-		o.repos = r
-		return nil
-	}
-}
-
 // withServerOptions passes p2p/rpc.ServerOption values through to rpc.Listen
 // in Start without this package needing an option of its own for each one.
 func withServerOptions(opts ...rpc.ServerOption) option {
 	return func(o *options) error {
 		o.serverOptions = append(o.serverOptions, opts...)
-		return nil
-	}
-}
-
-// withBuilders is who this node hands claimed work to. Without them the node claims
-// nothing but still serves, replicates and sweeps: a voter need not dispatch.
-func withBuilders(r Builders) option {
-	return func(o *options) error {
-		if r == nil {
-			return errors.New("build: builders must not be nil")
-		}
-		o.builders = r
-		return nil
-	}
-}
-
-// withMeter is where this service says what it accounted for — build minutes
-// and the bytes an artifact and a log occupy. Nil emits nothing.
-func withMeter(m Meter) option {
-	return func(o *options) error {
-		if m == nil {
-			return errors.New("build: a nil meter")
-		}
-		o.meter = m
-		return nil
-	}
-}
-
-// withAuthorizer replaces the default, which is AllowAnyPeer. See authz.go.
-func withAuthorizer(a Authorizer) option {
-	return func(o *options) error {
-		if a == nil {
-			return errors.New("build: authorizer must not be nil")
-		}
-		o.authz = a
 		return nil
 	}
 }
@@ -188,17 +133,17 @@ func withClock(now func() time.Time) option {
 	}
 }
 
-// newServer validates and allocates; it binds and opens nothing. Each dependency comes
-// through an option that refuses nil. It never constructs raft, so the package builds
-// against mocknet.GenPeer(). Start builds one from an instance; a test builds one
-// from what it fakes.
-func newServer(cfg Config, opts ...option) (*server, error) {
+// newServer validates and allocates on h; it binds nothing. Who a repository belongs
+// to is auth's links and who runs a build is the builders discovery finds, both
+// reached from h; its own parts come through options that refuse nil. It never
+// constructs raft: Start hands it the instance's group, a test its own.
+func newServer(h service.Host, cfg Config, opts ...option) (*server, error) {
 	effective, err := cfg.withDefaults()
 	if err != nil {
 		return nil, err
 	}
 
-	o := options{authz: AllowAnyPeer(), now: time.Now}
+	o := options{now: time.Now}
 	for _, apply := range opts {
 		if err := apply(&o); err != nil {
 			// Nothing to unwind: newServer owns no resource by the time an option
@@ -213,25 +158,27 @@ func newServer(cfg Config, opts ...option) (*server, error) {
 	}
 
 	switch {
-	case o.host == nil:
+	case h == nil:
 		return nil, errors.New("build: no host to answer on")
 	case o.store == nil:
 		return nil, errors.New("build: no store")
 	case o.records == nil:
 		return nil, errors.New("build: no records")
-	case o.repos == nil:
-		return nil, errors.New("build: no repositories to resolve a project with")
 	}
 
+	// WHO A PUSH BELONGS TO is auth's links; a repository no project links is refused
+	// before anything is queued.
+	links := authService.LinksOn(h)
+	builders := clients.BuildersOn(h)
 	s := &server{
-		meter:         o.meter,
-		host:          o.host,
+		host:          h.Peer().Host(),
 		store:         o.store,
 		records:       o.records,
-		repos:         o.repos,
+		repos:         linked.Projects{Links: links},
 		cfg:           effective,
-		builders:      o.builders,
-		authz:         o.authz,
+		builders:      builders,
+		authz:         AllowAnyPeer(),
+		owned:         []io.Closer{links, builders},
 		tenancy:       served,
 		now:           o.now,
 		serverOptions: o.serverOptions,
@@ -368,6 +315,9 @@ func (s *server) Close() error {
 		}
 		// The loop's context ends every call to a builder, so a dispatched run ends too.
 		s.dispatched.Wait()
+		for _, c := range s.owned {
+			c.Close()
+		}
 	})
 	return s.closeErr
 }
