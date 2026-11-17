@@ -120,7 +120,6 @@ type options struct {
 	manifests Manifests
 	pool      Pool
 	artifacts Artifacts
-	secrets   Secrets
 	now       func() time.Time
 
 	serverOptions []rpc.ServerOption

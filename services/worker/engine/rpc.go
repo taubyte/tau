@@ -412,12 +412,10 @@ func wire(err error) error {
 		errors.Is(err, specs.ErrNotFound):
 		return connect.NewError(connect.CodeNotFound, err)
 
-	// A deployment missing a piece (tier, artifact or secret); another node will not fix
-	// it.
+	// A deployment missing a piece (tier or artifact); another node will not fix it.
 	case errors.Is(err, ErrNoRuntime),
 		errors.Is(err, ErrAmbiguous),
 		errors.Is(err, ErrNoArtifact),
-		errors.Is(err, ErrNoSecrets),
 		errors.Is(err, invoke.ErrNoRuntime):
 		return connect.NewError(connect.CodeFailedPrecondition, err)
 

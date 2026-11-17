@@ -56,7 +56,7 @@ func TestNewRefusesWhatItCannotWorkWithout(t *testing.T) {
 	// A nil handed to an option is caught by the option, so the message names
 	// the setting rather than surfacing later as a missing dependency.
 	for _, opt := range []Option{
-		WithManifests(nil), WithPool(nil), WithClock(nil), WithArtifacts(nil), WithSecrets(nil),
+		WithManifests(nil), WithPool(nil), WithClock(nil), WithArtifacts(nil),
 	} {
 		_, err := New(h, Config{}, WithManifests(&countingManifests{}), WithPool(pool), opt)
 		require.Error(t, err)

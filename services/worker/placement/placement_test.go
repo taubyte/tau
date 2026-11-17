@@ -272,7 +272,6 @@ func TestOnlyAnUnreachableNodeIsRetried(t *testing.T) {
 
 		{"the deployment is missing a tier", engine.ErrNoRuntime, false},
 		{"missing an artifact", engine.ErrNoArtifact, false},
-		{"missing a secret", engine.ErrNoSecrets, false},
 		{"a target that names nothing", engine.ErrNoTarget, false},
 		{"the tier is not registered", invoke.ErrNoRuntime, false},
 		{"the caller gave up", context.Canceled, false},

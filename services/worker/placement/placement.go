@@ -419,7 +419,6 @@ func unreachable(err error) bool {
 		errors.Is(err, engine.ErrNoRuntime),
 		errors.Is(err, engine.ErrAmbiguous),
 		errors.Is(err, engine.ErrNoArtifact),
-		errors.Is(err, engine.ErrNoSecrets),
 		errors.Is(err, invoke.ErrNoRuntime):
 		// The deployment is missing a piece. Every node is missing it.
 		return false

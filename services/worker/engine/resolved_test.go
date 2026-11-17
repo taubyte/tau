@@ -17,14 +17,9 @@ func (b *latestBuild) Artifact(_ context.Context, _, _, _, id string) (string, e
 	return b.cid + "@" + id, nil
 }
 
-// anySecret answers every secret.
-type anySecret struct{}
-
-func (anySecret) Secret(context.Context, string, string, string) (string, error) { return "sk", nil }
-
 func TestATargetIsWorkedOutOncePerPointerAndItsArtifactAskedEveryTime(t *testing.T) {
 	built := &latestBuild{cid: "bafy-first"}
-	h := newBareHarness(t, WithArtifacts(built), WithSecrets(anySecret{}))
+	h := newBareHarness(t, WithArtifacts(built))
 	target := Target{Project: "shop", Environment: "prod", Kind: specs.KindFunction, Name: "checkout"}
 
 	first, err := h.Worker.Resolve(t.Context(), target)

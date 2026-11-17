@@ -294,7 +294,7 @@ func unwire(err error) error {
 		connect.CodeInternal:           {ErrNoOutcome},
 		connect.CodeUnimplemented:      {ErrNoAdmission, ErrNoCrons},
 		connect.CodeNotFound:           {manifests.ErrNotPublished, manifests.ErrNoObject, specs.ErrNotFound},
-		connect.CodeFailedPrecondition: {ErrNoRuntime, ErrAmbiguous, ErrNoArtifact, ErrNoSecrets, invoke.ErrNoRuntime},
+		connect.CodeFailedPrecondition: {ErrNoRuntime, ErrAmbiguous, ErrNoArtifact, invoke.ErrNoRuntime},
 		connect.CodeResourceExhausted:  {invoke.ErrAtCapacity},
 		connect.CodeDataLoss:           {manifests.ErrMalformedPointer, specs.ErrBadIndex, specs.ErrNoObject, specs.ErrNoID},
 	}

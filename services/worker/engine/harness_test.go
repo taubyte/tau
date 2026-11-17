@@ -49,14 +49,11 @@ func newHarness(t testing.TB, opts ...Option) *harness {
 	return newHarnessWith(t, Config{}, opts...)
 }
 
-// resolvers are the two seams a fully composed node fills in.
+// resolvers are the seams a fully composed node fills in.
 func resolvers() []Option {
 	return []Option{
 		WithArtifacts(artifactFunc(func(_ context.Context, project, environment, kind, id string) (string, error) {
 			return "registry/" + project + "/" + environment + "/" + kind + "@sha256:" + id, nil
-		})),
-		WithSecrets(secretFunc(func(_ context.Context, _, _, id string) (string, error) {
-			return "sk_live_" + id[:6], nil
 		})),
 	}
 }
@@ -66,7 +63,7 @@ func newHarnessWith(t testing.TB, cfg Config, opts ...Option) *harness {
 	return build(t, cfg, append(resolvers(), opts...)...)
 }
 
-// newBareHarness has neither resolver, so a resource that needs one is refused.
+// newBareHarness has no artifact resolver, so a resource the platform builds is refused.
 func newBareHarness(t testing.TB, opts ...Option) *harness {
 	t.Helper()
 	return build(t, Config{}, opts...)

@@ -45,7 +45,6 @@ var (
 	ErrNoRuntime  = errors.New("worker: nothing runs this kind")
 	ErrAmbiguous  = errors.New("worker: the kind runs on more than one tier and the resource does not say which")
 	ErrNoArtifact = errors.New("worker: the resource is built by the platform and nothing here resolves what it built")
-	ErrNoSecrets  = errors.New("worker: the resource wants a secret and nothing here resolves one")
 )
 
 // Artifacts answers what a built package currently is. A workload runs its package,
@@ -54,12 +53,6 @@ var (
 // ErrNoArtifact.
 type Artifacts interface {
 	Artifact(ctx context.Context, project, environment, kind, resourceID string) (string, error)
-}
-
-// Secrets resolves a secret a workload reads through its vault. A missing secret is a
-// refusal, not an empty string.
-type Secrets interface {
-	Secret(ctx context.Context, project, environment, secretID string) (string, error)
 }
 
 // spec reads a resource and says what to run. Every value comes off the compiled

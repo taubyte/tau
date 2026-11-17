@@ -105,11 +105,9 @@ func TestABuiltResourceIsRefusedRatherThanGuessedAt(t *testing.T) {
 }
 
 // A SECRET IS NEVER HANDED OVER, so a workload whose environment once carried one now
-// starts with its literals alone, whatever resolver the node has.
+// starts with its literals alone: it reads a secret through its vault.
 func TestASecretIsNeverInAWorkloadsEnvironment(t *testing.T) {
-	h := newHarness(t, WithSecrets(secretFunc(func(context.Context, string, string, string) (string, error) {
-		return "sk_live_never", nil
-	})))
+	h := newHarness(t)
 	invokeOver(t, h, target("service", "api"))
 
 	env := h.Runtime.specs()[0].Env
@@ -243,7 +241,6 @@ func TestTheCodeTable(t *testing.T) {
 		{ErrNoRuntime, connect.CodeFailedPrecondition},
 		{ErrAmbiguous, connect.CodeFailedPrecondition},
 		{ErrNoArtifact, connect.CodeFailedPrecondition},
-		{ErrNoSecrets, connect.CodeFailedPrecondition},
 		{invoke.ErrNoRuntime, connect.CodeFailedPrecondition},
 		{invoke.ErrAtCapacity, connect.CodeResourceExhausted},
 		{context.DeadlineExceeded, connect.CodeDeadlineExceeded},
@@ -284,12 +281,6 @@ type artifactFunc func(ctx context.Context, project, environment, kind, resource
 
 func (f artifactFunc) Artifact(ctx context.Context, project, environment, kind, resourceID string) (string, error) {
 	return f(ctx, project, environment, kind, resourceID)
-}
-
-type secretFunc func(ctx context.Context, project, environment, secretID string) (string, error)
-
-func (f secretFunc) Secret(ctx context.Context, project, environment, secretID string) (string, error) {
-	return f(ctx, project, environment, secretID)
 }
 
 func TestTheClientIsTheSameWorker(t *testing.T) {

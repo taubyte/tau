@@ -346,7 +346,6 @@ func (n *Service) open() error {
 		engine.WithManifests(newProvisioning(n.views, n.placement)),
 		engine.WithPool(provisioned{Pool: pool, placement: n.placement, running: n.running}),
 		engine.WithArtifacts(n.Artifacts()),
-		engine.WithSecrets(n.vault),
 		engine.WithClock(n.host.Now))
 	if err != nil {
 		return err

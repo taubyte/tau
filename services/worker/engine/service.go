@@ -41,10 +41,9 @@ type Service struct {
 	manifests Manifests
 	pool      Pool
 
-	// artifacts and secrets are optional. Absent, the resources that need them
-	// are refused by name rather than run without them.
+	// artifacts are optional. Absent, a resource the platform builds is refused by
+	// name rather than run without one.
 	artifacts Artifacts
-	secrets   Secrets
 
 	// meter is where this service says what it accounted for. Nil is the
 	// ordinary case; see meter.go.
@@ -79,18 +78,6 @@ func WithArtifacts(a Artifacts) Option {
 			return errors.New("worker: a nil artifact resolver")
 		}
 		o.artifacts = a
-		return nil
-	}
-}
-
-// WithSecrets resolves a secret a run-time variable refers to. Optional: a
-// resource with no secret variables needs nothing here.
-func WithSecrets(s Secrets) Option {
-	return func(o *options) error {
-		if s == nil {
-			return errors.New("worker: a nil secret resolver")
-		}
-		o.secrets = s
 		return nil
 	}
 }
@@ -142,7 +129,6 @@ func New(h host.Host, cfg Config, opts ...Option) (*Service, error) {
 		manifests:     o.manifests,
 		pool:          o.pool,
 		artifacts:     o.artifacts,
-		secrets:       o.secrets,
 		now:           now,
 		projects:      projects,
 		serverOptions: o.serverOptions,
