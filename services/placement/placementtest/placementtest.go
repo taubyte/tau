@@ -111,7 +111,6 @@ func (p *Placement) Advise(_ context.Context, req *connect.Request[placementv1.A
 		}
 		out := &placementv1.AdviseResponse{}
 		for _, name := range names {
-			p.asked = append(p.asked, name)
 			d.Read(key(service, name))
 			d.Read(service)
 			a, ok := p.advice[resource{service, name}]
@@ -129,6 +128,11 @@ func (p *Placement) Advise(_ context.Context, req *connect.Request[placementv1.A
 		}
 		return out, d, nil
 	}
+	// THE ASK IS RECORDED ONCE, outside the read: a read bound to a session is made
+	// twice, to see nothing changed while it was bound.
+	p.mu.Lock()
+	p.asked = append(p.asked, names...)
+	p.mu.Unlock()
 	res, bound, err := protocolcache.Bound(p.watches, req.Header(), read)
 	if err != nil {
 		return nil, connect.NewError(connect.CodeUnavailable, err)

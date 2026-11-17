@@ -82,7 +82,6 @@ type certificates struct {
 func (h certificates) issued(name, project string) (Issued, error) {
 	h.c.mu.Lock()
 	defer h.c.mu.Unlock()
-	h.c.certs.asked = append(h.c.certs.asked, name)
 	if h.c.failing != nil {
 		return Issued{}, connect.NewError(connect.CodeUnavailable, h.c.failing)
 	}
@@ -96,8 +95,13 @@ func (h certificates) issued(name, project string) (Issued, error) {
 	return i, nil
 }
 
+// Obtain records the ask once, outside the read: a read bound to a session is made
+// twice, to see nothing changed while it was bound.
 func (h certificates) Obtain(_ context.Context, req *connect.Request[cmv1.ObtainRequest]) (*connect.Response[cmv1.Obtained], error) {
 	name := normal(req.Msg.GetName())
+	h.c.mu.Lock()
+	h.c.certs.asked = append(h.c.certs.asked, name)
+	h.c.mu.Unlock()
 	i, bound, err := protocolcache.Bound(h.c.certs.watches, req.Header(), func() (Issued, protocolcache.Depends, error) {
 		var d protocolcache.Depends
 		d.Read(certKey(name))

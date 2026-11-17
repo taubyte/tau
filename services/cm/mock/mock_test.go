@@ -165,6 +165,19 @@ func TestTheMockIssuesWhatItWasToldAndRefusesWhatItWasNot(t *testing.T) {
 
 	require.Contains(t, m.Asked(), "a.tau.example.io")
 
+	// A READ BOUND TO A SESSION IS MADE TWICE, to see nothing changed while it was
+	// bound, and is still one ask: the reader above holds a session by now.
+	m.Issue("bound.tau.example.io", selfSigned(t, "bound.tau.example.io"))
+	_, err = c.Certificate(t.Context(), "bound.tau.example.io")
+	require.NoError(t, err)
+	asks := 0
+	for _, name := range m.Asked() {
+		if name == "bound.tau.example.io" {
+			asks++
+		}
+	}
+	require.Equal(t, 1, asks, "one Obtain is one ask")
+
 	m.Refuse("b.tau.example.io", "the CA is down")
 	_, err = c.Certificate(t.Context(), "b.tau.example.io")
 	require.ErrorContains(t, err, "the CA is down")
