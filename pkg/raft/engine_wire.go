@@ -164,11 +164,28 @@ func (l *peerLink) write(frame *raftv1.Frame) error {
 			return err
 		}
 		l.stream, l.writer = s, bufio.NewWriter(s)
+		l.wire.wg.Add(1)
+		go l.wire.watch(s)
 	}
 	if _, err := protodelim.MarshalTo(l.writer, frame); err != nil {
 		return err
 	}
 	return l.writer.Flush()
+}
+
+// watch reads a link's stream, which the peer never writes on, for its end: a
+// refusal, a close or a reset. It resets the stream then, so the next frame fails
+// and dials again. A peer whose host refused the stream without resetting it would
+// otherwise take every frame and hand none to an engine.
+func (w *engineWire) watch(s network.Stream) {
+	defer w.wg.Done()
+	var b [1]byte
+	for {
+		if _, err := s.Read(b[:]); err != nil {
+			s.Reset()
+			return
+		}
+	}
 }
 
 func (l *peerLink) drop() {
