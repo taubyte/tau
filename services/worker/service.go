@@ -3,10 +3,11 @@
 // capability a workload declares is served through; and the loops that deliver a
 // queue's items, a stream's messages and a volume's checkpoints.
 //
-// It serves the worker's protocol, so the services beside it on its node find it
-// through their node's discovery and ask it what they need of it: the worker, its
-// component tier, who may attach to one instance of a store, the clock's workloads
-// and where a build's artifact is. What it runs workloads with is its engine.
+// It serves the worker's protocol, which the services that need a worker find by
+// discovery wherever it runs: a workload run, who may attach to one instance of a
+// store or pass a route's guard, the clock's workloads, and a package's files. A
+// proxy still reads from the worker on its own node which proxies to listen for.
+// What it runs workloads with is its engine.
 package worker
 
 import (

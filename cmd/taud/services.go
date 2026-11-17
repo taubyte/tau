@@ -47,8 +47,7 @@ func (shipped) Descriptors() []service.Descriptor {
 		database.Descriptor,
 		storage.Descriptor,
 		descriptor.Builder,
-		// The worker offers the gateway, the proxy and dns, which start after it,
-		// what they need of it.
+		// A proxy reads from the worker on its node which proxies to listen for.
 		engine.Descriptor,
 		gateway.Descriptor,
 		proxy.Descriptor,
