@@ -331,7 +331,7 @@ func (h *hookResolver) Known() []peer.ID {
 }
 func (h *hookResolver) Failed(peer.ID) {}
 
-func TestAnEmptyPeerSetWithNoErrorIsStillNoBackend(t *testing.T) {
+func TestNoPeersAndNoErrorIsStillNoBackend(t *testing.T) {
 	mn := newMocknet(t)
 	p, err := NewPool(newHost(t, mn), &hookResolver{}, AuthProtocol, 4)
 	require.NoError(t, err)

@@ -114,11 +114,9 @@ type Domains struct {
 }
 
 // Open is a builder's runs on an instance, configured by cfg: its clone credentials
-// from auth, a build's secrets from the vault, its artifacts and logs kept in the
-// storage service, its deploys
-// published to manifests and zones proven by cm, each wherever the finder finds
-// them. The builder service serves them; a development cloud running no builder
-// calls them in place.
+// from auth's links, a build's secrets from the vault, its artifacts and logs kept in
+// the storage service, its deploys published to manifests and zones proven by cm,
+// each reached from h. The builder service serves them.
 func Open(h service.Host, cfg Config) (*Runs, error) {
 	logs, err := cfg.Logs.withDefaults()
 	if err != nil {

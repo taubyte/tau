@@ -6,8 +6,8 @@ import (
 	"github.com/taubyte/tau/pkg/rendezvous"
 )
 
-// Binds pkg/rendezvous to storage's question over one peer set, the storage nodes
-// discovery finds: which resource strings to name.
+// Binds pkg/rendezvous to storage's question over the storage nodes discovery finds:
+// which resource strings to name.
 
 // indexResource is the HRW resource string for a shard's index, and blocksResource
 // for one object's bytes. Two namespaces, so a bucket's index holders are unrelated

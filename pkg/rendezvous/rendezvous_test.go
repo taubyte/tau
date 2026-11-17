@@ -232,7 +232,7 @@ func TestPlacementSpreadsOverTheFleet(t *testing.T) {
 
 func TestTwoResourceNamespacesArePlacedIndependently(t *testing.T) {
 	// The reason a bucket can be larger than one node: the index placement and
-	// the byte placement are two HRW computations over one peer set, and
+	// the byte placement are two HRW computations over the same peers, and
 	// they must not correlate.
 	const target = 3
 	peers := fleet(9)

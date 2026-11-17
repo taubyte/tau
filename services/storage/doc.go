@@ -17,9 +17,9 @@
 // cannot invert list order. It doubles key length.
 //
 // The index is sharded by a cloud constant (Shards = 256). Index and byte placement
-// are separate HRW computations over one stable peer set, so a bucket can exceed
-// one node. Capacity is honoured only as a refusal: a node can lie itself out of a
-// placement set, never in.
+// are separate HRW computations over the storage nodes discovery finds, so a bucket
+// can exceed one node. Capacity is honoured only as a refusal: a node can lie itself
+// out of a placement set, never in.
 //
 // No raft (TestRaftAppearsNowhere): pkg/raft has no conditional write, so its only
 // correctness argument bounds a group to one writer, and a shard holds many buckets.
