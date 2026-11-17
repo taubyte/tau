@@ -201,6 +201,13 @@ func (k *Cache[N, R, V]) load(ctx context.Context, a *answer[N, R, V]) {
 		return
 	}
 	k.admit(a)
+	// A SESSION THAT WENT LIVE WHILE THIS WAS READ unwatched passed it by: the reader
+	// is told here instead, to read it again, watched.
+	if a.s == nil && a.sessions != k.w.sessions.Load() {
+		if to := k.told.Load(); to != nil {
+			(*to).Changed()
+		}
+	}
 }
 
 // uncached reads r without caching it: an answer somebody else read changed before it

@@ -73,6 +73,44 @@ func TestAReaderIsToldAnAnswerChanged(t *testing.T) {
 	require.Equal(t, "v2", v)
 }
 
+// slowRead is a read still being made when the reader's first session goes live.
+type slowRead struct {
+	key string
+	w   *Watcher[*node]
+}
+
+func (r slowRead) From(ctx context.Context, n *node, b Bind) (string, bool, error) {
+	tick := time.NewTicker(5 * time.Millisecond)
+	defer tick.Stop()
+	for r.w.Live() == 0 {
+		select {
+		case <-ctx.Done():
+			return "", false, ctx.Err()
+		case <-tick.C:
+		}
+	}
+	return n.get(ctx, r.key, b)
+}
+
+// An answer read unwatched while a session went live is one the session passed by:
+// the reader is told, to read it again, watched.
+func TestAReaderIsToldASessionWentLiveWhileItRead(t *testing.T) {
+	f, w, _ := cached(t, 1, watchedOnly)
+	f.nodes[0].set("k", "v")
+	c := NewCache[*node, slowRead, string](w, watchedOnly, absences{})
+	changes := make(told, 1)
+	c.Tell(changes)
+
+	v, err := c.Get(t.Context(), slowRead{key: "k", w: w})
+	require.NoError(t, err)
+	require.Equal(t, "v", v)
+	select {
+	case <-changes:
+	case <-time.After(10 * time.Second):
+		t.Fatal("the reader was not told its answer went unwatched past a session")
+	}
+}
+
 func TestTwoNodesKeepAReaderWhenOneGoes(t *testing.T) {
 	f, w, c := cached(t, 2, watchedOnly)
 	live(t, w, 2)

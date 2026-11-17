@@ -917,6 +917,18 @@ type Host struct {
 	Name  string
 }
 
+// In is the complete name in a cloud whose zone is cloudFqdn: Fqdn, with the zone
+// appended to a generated one. Empty for a generated one in a cloud with no zone.
+func (h Host) In(cloudFqdn string) string {
+	if !h.Generated {
+		return h.Fqdn
+	}
+	if cloudFqdn == "" {
+		return ""
+	}
+	return h.Fqdn + "." + cloudFqdn
+}
+
 // Address is where a resource is, in the terms Resource takes. It is here
 // rather than in a consumer because a worker and a gateway both name one, and
 // two spellings of the same five fields is where a caller starts converting
