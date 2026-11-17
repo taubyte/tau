@@ -1,6 +1,7 @@
 package dns
 
 import (
+	"context"
 	"errors"
 	"testing"
 	"time"
@@ -10,6 +11,8 @@ import (
 
 	"github.com/taubyte/tau/core/service/servicetest"
 	"github.com/taubyte/tau/p2p/peer/peertest"
+	"github.com/taubyte/tau/pkg/specs"
+	"github.com/taubyte/tau/services/manifests"
 	placements "github.com/taubyte/tau/services/placement"
 	"github.com/taubyte/tau/services/proxy"
 )
@@ -61,17 +64,49 @@ func TestAGeneratedNameIsAnsweredByItsGatewaysFirst(t *testing.T) {
 	}, 10*time.Second, 10*time.Millisecond)
 }
 
-// dns tells placement the zones it holds, the cloud's own always, and the queries
-// it is answering; a deployment whose project it cannot read holds no zone.
+// assigning is the deployments placed in dns's region, or why they cannot be listed.
+type assigning struct {
+	deployments []manifests.Assignment
+	err         error
+}
+
+func (a assigning) Assigned(context.Context) ([]manifests.Assignment, error) {
+	return a.deployments, a.err
+}
+
+// compiledProjects is the compiled project of each deployment that can be read.
+type compiledProjects map[string]*specs.Project
+
+func (c compiledProjects) At(_ context.Context, at manifests.Deployment) (*specs.Project, manifests.Pointer, error) {
+	p, ok := c[at.String()]
+	if !ok {
+		return nil, manifests.Pointer{}, errors.New("unreadable")
+	}
+	return p, manifests.Pointer{}, nil
+}
+
+// dns tells placement the zones it holds, the cloud's own always and those the
+// deployments placed in its region declare, and the queries it is answering; a
+// deployment whose project it cannot read holds no zone, and a region it cannot
+// list holds the cloud's alone.
 func TestDnsReportsTheZonesItHolds(t *testing.T) {
 	s := &Service{}
 	s.handling.Add(4)
 	n := servicetest.As(servicetest.New(t, peertest.Net(t)), Name)
-	beside := &holding{held: []string{"shop/prod", "not-a-deployment"}}
-	got := reporting{s: s, h: n, cloud: []string{"tau.example.com", "", "example.com"}, beside: beside}.Report()
+	proj, err := specs.Load(compiledWith(t, zoneOf("shop.example.org", "")))
+	require.NoError(t, err)
+	in := region{
+		assigned: assigning{deployments: []manifests.Assignment{{Project: projectID, Environment: "prod"}, {Project: "gone", Environment: "prod"}}},
+		projects: compiledProjects{projectID + "/prod": proj},
+	}
+	got := reporting{s: s, h: n, cloud: []string{"tau.example.com", "", "example.com"}, region: in}.Report()
 	require.Equal(t, 1.0, got.Room)
 	require.Equal(t, uint64(4), got.Handling)
-	require.Equal(t, []placements.Placement{{Resource: "example.com"}, {Resource: "tau.example.com"}}, got.Placements)
+	require.Equal(t, []placements.Placement{{Resource: "example.com"}, {Resource: "shop.example.org"}, {Resource: "tau.example.com"}}, got.Placements)
+
+	in.assigned = assigning{err: errors.New("manifests unreachable")}
+	got = reporting{s: s, h: n, cloud: []string{"tau.example.com"}, region: in}.Report()
+	require.Equal(t, []placements.Placement{{Resource: "tau.example.com"}}, got.Placements)
 	require.Len(t, reporting{s: s, h: n}.Report().Placements, 0)
 }
 

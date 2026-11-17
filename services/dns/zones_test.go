@@ -1,17 +1,12 @@
 package dns
 
 import (
-	"context"
 	"encoding/json"
-	"errors"
-	"sync"
 	"testing"
 
 	"github.com/miekg/dns"
 	"github.com/stretchr/testify/require"
 
-	"github.com/taubyte/tau/core/service"
-	"github.com/taubyte/tau/pkg/specs"
 	"github.com/taubyte/tau/services/manifests"
 	"github.com/taubyte/tau/services/manifests/manifeststest"
 	"github.com/taubyte/tau/services/worker/workertest"
@@ -59,60 +54,38 @@ func compiledWith(t testing.TB, z map[string]any) []byte {
 	return raw
 }
 
-// holding is the worker beside dns: the projects it holds, or an error reading any.
-type holding struct {
-	mu       sync.Mutex
-	projects map[string]*specs.Project
-	held     []string
-	err      error
+// zoned is dns answering c on a node of its own, a project that declares z published
+// to manifests elsewhere on the network, with a worker answering its resolver from r
+// when there is one: dns reads the zone itself, through manifests.
+func zoned(t *testing.T, c *cloud, z map[string]any, r *asked) *Service {
+	t.Helper()
+	return publishedZone(t, c, z["fqdn"].(string), compiledWith(t, z), r)
 }
 
-func (h *holding) At(_ context.Context, at manifests.Deployment) (*specs.Project, manifests.Pointer, error) {
-	h.mu.Lock()
-	defer h.mu.Unlock()
-	if h.err != nil {
-		return nil, manifests.Pointer{}, h.err
-	}
-	p, ok := h.projects[at.String()]
-	if !ok {
-		return nil, manifests.Pointer{}, errors.New("not held here")
-	}
-	return p, manifests.Pointer{}, nil
-}
-
-func (h *holding) Placements() []string { return h.held }
-
-func (h *holding) fail(err error) {
-	h.mu.Lock()
-	defer h.mu.Unlock()
-	h.err = err
-}
-
-func (*holding) Descriptor() service.Descriptor { return service.Descriptor{} }
-func (*holding) Start(context.Context) error    { return nil }
-func (*holding) Close() error                   { return nil }
-
-// zoned is dns answering c beside a worker holding a project that declares z,
-// published so manifests names its apex, with a worker on the network answering
-// its resolver from r when there is one.
-func zoned(t *testing.T, c *cloud, z map[string]any, r *asked) (*Service, *holding) {
+// publishedZone is dns answering c, compiled published for the project that owns
+// apex, and a worker answering from r when there is one.
+func publishedZone(t *testing.T, c *cloud, apex string, compiled []byte, r *asked) *Service {
 	t.Helper()
 	l := newLAN(t)
-	compiled := compiledWith(t, z)
 	manifeststest.Serve(t, l.instance(t)).Publish(t, manifests.Publication{
-		Project: projectID, Environment: "prod", Revision: 1, Compiled: compiled, Hosts: []string{z["fqdn"].(string)},
+		Project: projectID, Environment: "prod", Revision: 1, Compiled: compiled, Hosts: []string{apex},
 	})
-	proj, err := specs.Load(compiled)
-	require.NoError(t, err)
-	beside := &holding{projects: map[string]*specs.Project{projectID + "/prod": proj}, held: []string{projectID + "/prod"}}
 	if r != nil {
 		workertest.Serve(t, l.instance(t), r)
 	}
-	s, _ := l.dns(t, c, hostConfig{}, beside)
-	return s, beside
+	s, _ := l.dns(t, c, hostConfig{})
+	return s
 }
 
-func zoning(t *testing.T, apex string, lines ...string) (*Service, *holding) {
+// unreadable is dns answering for a project that owns apex and whose compiled
+// project cannot be read: manifests names its owner and holds nothing a project
+// loads from.
+func unreadable(t *testing.T, apex string, r *asked) *Service {
+	t.Helper()
+	return publishedZone(t, &cloud{}, apex, []byte("not a compiled project"), r)
+}
+
+func zoning(t *testing.T, apex string, lines ...string) *Service {
 	t.Helper()
 	return zoned(t, &cloud{}, zoneOf(apex, "", lines...), nil)
 }
@@ -121,7 +94,7 @@ func zoning(t *testing.T, apex string, lines ...string) (*Service, *holding) {
 // produces an MX, and a project that moved its domain here and lost its mail
 // has not moved its domain.
 func TestAZoneAnswersTypesRoutingCannot(t *testing.T) {
-	s, _ := zoning(t, "example.com",
+	s := zoning(t, "example.com",
 		"@ 3600 IN MX 10 mail.example.com.",
 		`@ 3600 IN TXT "v=spf1 -all"`,
 		"www 300 IN A 1.2.3.4",
@@ -146,7 +119,7 @@ func TestAZoneAnswersTypesRoutingCannot(t *testing.T) {
 // TestARELATIVENAMEISRELATIVETOTHEAPEX, which is what a zone file means and
 // what an author writes.
 func TestARelativeRecordResolvesUnderItsApex(t *testing.T) {
-	s, _ := zoning(t, "example.com", "www 300 IN A 1.2.3.4")
+	s := zoning(t, "example.com", "www 300 IN A 1.2.3.4")
 
 	reply := s.Answer(query("www.example.com", dns.TypeA))
 	require.Len(t, reply.Answer, 1)
@@ -160,7 +133,7 @@ func TestARelativeRecordResolvesUnderItsApex(t *testing.T) {
 // TestANAUTHOREDRECORDWINS over anything that could be routed. It is the more
 // specific statement: somebody wrote it down, about that exact name.
 func TestAnAuthoredRecordBeatsARoutedOne(t *testing.T) {
-	s, _ := zoned(t, serving("shop.example.com", node{Peer: peerNamed(t, "n"), Addresses: []string{"203.0.113.9"}}),
+	s := zoned(t, serving("shop.example.com", node{Peer: peerNamed(t, "n"), Addresses: []string{"203.0.113.9"}}),
 		zoneOf("example.com", "", "shop 300 IN A 1.2.3.4"), nil)
 
 	reply := s.Answer(query("shop.example.com", dns.TypeA))
@@ -172,7 +145,7 @@ func TestAnAuthoredRecordBeatsARoutedOne(t *testing.T) {
 // TestANAMEWITHNORECORDOFTHATTYPEEXISTS. NOERROR with no records says "no A
 // here"; SERVFAIL would say this server is broken and send the resolver away.
 func TestANameDeclaredAtAnotherTypeIsNoerrorAndEmpty(t *testing.T) {
-	s, _ := zoning(t, "example.com", "@ 3600 IN MX 10 mail.example.com.")
+	s := zoning(t, "example.com", "@ 3600 IN MX 10 mail.example.com.")
 
 	reply := s.Answer(query("example.com", dns.TypeA))
 	require.Equal(t, dns.RcodeSuccess, reply.Rcode, "the name exists and has no A")
@@ -181,7 +154,7 @@ func TestANameDeclaredAtAnotherTypeIsNoerrorAndEmpty(t *testing.T) {
 
 // TestANAMENOZONEDECLARESISSTILLSERVFAIL, because nothing is serving it.
 func TestANameNoZoneDeclaresFallsThrough(t *testing.T) {
-	s, _ := zoning(t, "example.com", "www 300 IN A 1.2.3.4")
+	s := zoning(t, "example.com", "www 300 IN A 1.2.3.4")
 
 	require.Equal(t, dns.RcodeServerFailure, s.Answer(query("other.example.com", dns.TypeA)).Rcode)
 }
@@ -189,7 +162,7 @@ func TestANameNoZoneDeclaresFallsThrough(t *testing.T) {
 // TestONETYPODOESNOTTAKEAZONEOFFTHEAIR. The author is the only party who can
 // fix either, and one record missing is better than all of them.
 func TestAnUnparseableLineIsSkippedAndTheRestAreServed(t *testing.T) {
-	s, _ := zoning(t, "example.com",
+	s := zoning(t, "example.com",
 		"this is not a resource record at all",
 		"www 300 IN A 1.2.3.4",
 	)
@@ -201,8 +174,7 @@ func TestAnUnparseableLineIsSkippedAndTheRestAreServed(t *testing.T) {
 // TestASOURCETHATFAILEDISNOTANANSWER, and the query falls through to routing
 // rather than being served as if the zone were empty.
 func TestAZoneSourceThatErrorsFallsThrough(t *testing.T) {
-	s, beside := zoning(t, "example.com", "www 300 IN A 1.2.3.4")
-	beside.fail(context.DeadlineExceeded)
+	s := unreadable(t, "example.com", nil)
 
 	require.Equal(t, dns.RcodeServerFailure, s.Answer(query("www.example.com", dns.TypeA)).Rcode)
 }

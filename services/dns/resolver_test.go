@@ -64,7 +64,7 @@ func (*asked) Shape(context.Context, engine.Target, *invoke.Stream) (*invoke.Sha
 }
 func (*asked) Conn(context.Context, engine.Target, string) (net.Conn, error) { return nil, errNotHere }
 
-func resolving(t *testing.T, apex string, r *asked, lines ...string) (*Service, *holding) {
+func resolving(t *testing.T, apex string, r *asked, lines ...string) *Service {
 	t.Helper()
 	return zoned(t, &cloud{}, zoneOf(apex, "warren", lines...), r)
 }
@@ -74,7 +74,7 @@ func records(lines ...string) *invoke.Resolution {
 }
 
 func TestAResolverAnswersAName(t *testing.T) {
-	s, _ := resolving(t, "example.com", &asked{answers: map[string]*invoke.Resolution{
+	s := resolving(t, "example.com", &asked{answers: map[string]*invoke.Resolution{
 		"geo.example.com.": records("geo 60 IN A 203.0.113.9"),
 	}})
 
@@ -86,7 +86,7 @@ func TestAResolverAnswersAName(t *testing.T) {
 
 func TestAResolverIsAskedTheAbsoluteNameAndTheType(t *testing.T) {
 	r := &asked{answers: map[string]*invoke.Resolution{}}
-	s, _ := resolving(t, "example.com", r)
+	s := resolving(t, "example.com", r)
 
 	s.Answer(query("Geo.Example.COM", dns.TypeAAAA))
 
@@ -98,7 +98,7 @@ func TestAWrittenRecordBeatsTheResolver(t *testing.T) {
 	r := &asked{answers: map[string]*invoke.Resolution{
 		"www.example.com.": records("www 60 IN A 9.9.9.9"),
 	}}
-	s, _ := resolving(t, "example.com", r, "www 300 IN A 1.2.3.4")
+	s := resolving(t, "example.com", r, "www 300 IN A 1.2.3.4")
 
 	reply := s.Answer(query("www.example.com", dns.TypeA))
 	require.Len(t, reply.Answer, 1)
@@ -107,7 +107,7 @@ func TestAWrittenRecordBeatsTheResolver(t *testing.T) {
 }
 
 func TestAResolverSayingEmptyIsNoErrorWithNoRecords(t *testing.T) {
-	s, _ := resolving(t, "example.com", &asked{answers: map[string]*invoke.Resolution{
+	s := resolving(t, "example.com", &asked{answers: map[string]*invoke.Resolution{
 		"quiet.example.com.": {Exists: true, Records: []string{}},
 	}})
 
@@ -117,7 +117,7 @@ func TestAResolverSayingEmptyIsNoErrorWithNoRecords(t *testing.T) {
 }
 
 func TestAResolverSayingAbsentIsNXDomain(t *testing.T) {
-	s, _ := resolving(t, "example.com", &asked{answers: map[string]*invoke.Resolution{
+	s := resolving(t, "example.com", &asked{answers: map[string]*invoke.Resolution{
 		"gone.example.com.": {Exists: false},
 	}})
 
@@ -128,7 +128,7 @@ func TestAResolverSayingAbsentIsNXDomain(t *testing.T) {
 
 func TestAbsentStillLetsRoutingAnswer(t *testing.T) {
 	router := serving("shop.example.com", node{Peer: "node1", Addresses: []string{"203.0.113.5"}})
-	s, _ := zoned(t, router, zoneOf("example.com", "warren"), &asked{answers: map[string]*invoke.Resolution{
+	s := zoned(t, router, zoneOf("example.com", "warren"), &asked{answers: map[string]*invoke.Resolution{
 		"shop.example.com.": {Exists: false},
 	}})
 
@@ -138,7 +138,7 @@ func TestAbsentStillLetsRoutingAnswer(t *testing.T) {
 }
 
 func TestAFailingResolverIsNotAnAbsence(t *testing.T) {
-	s, _ := resolving(t, "example.com", &asked{err: errors.New("the component would not start")})
+	s := resolving(t, "example.com", &asked{err: errors.New("the component would not start")})
 
 	reply := s.Answer(query("anything.example.com", dns.TypeA))
 	require.NotEqual(t, dns.RcodeNameError, reply.Rcode,
@@ -147,7 +147,7 @@ func TestAFailingResolverIsNotAnAbsence(t *testing.T) {
 }
 
 func TestAZoneWithNoResolverIsUnchanged(t *testing.T) {
-	s, _ := resolving(t, "example.com", &asked{answers: map[string]*invoke.Resolution{}},
+	s := resolving(t, "example.com", &asked{answers: map[string]*invoke.Resolution{}},
 		"www 300 IN A 1.2.3.4")
 
 	require.Equal(t, dns.RcodeServerFailure, s.Answer(query("nope.example.com", dns.TypeA)).Rcode)
@@ -157,7 +157,7 @@ func TestAZoneWithNoResolverIsUnchanged(t *testing.T) {
 }
 
 func TestAResolvedLineForAnotherNameIsNotAnAnswer(t *testing.T) {
-	s, _ := resolving(t, "example.com", &asked{answers: map[string]*invoke.Resolution{
+	s := resolving(t, "example.com", &asked{answers: map[string]*invoke.Resolution{
 		"geo.example.com.": records("somewhereelse 60 IN A 203.0.113.9"),
 	}})
 
@@ -169,10 +169,9 @@ func TestAResolvedLineForAnotherNameIsNotAnAnswer(t *testing.T) {
 // A zone whose project cannot be read answers nothing its resolver said: there is
 // no apex to place the lines under.
 func TestAResolvedLineWithNoApexIsNotPlaced(t *testing.T) {
-	s, beside := resolving(t, "example.com", &asked{answers: map[string]*invoke.Resolution{
+	s := unreadable(t, "example.com", &asked{answers: map[string]*invoke.Resolution{
 		"geo.example.com.": records("geo 60 IN A 203.0.113.9"),
 	}})
-	beside.fail(errors.New("manifests unreachable"))
 
 	reply := s.Answer(query("geo.example.com", dns.TypeA))
 	require.Empty(t, reply.Answer, "an apex that could not be read is not an apex")
@@ -180,7 +179,7 @@ func TestAResolvedLineWithNoApexIsNotPlaced(t *testing.T) {
 
 func TestAnUnnamedQtypeIsNotAsked(t *testing.T) {
 	r := &asked{answers: map[string]*invoke.Resolution{}}
-	s, _ := resolving(t, "example.com", r)
+	s := resolving(t, "example.com", r)
 
 	// 666 has no entry in miekg's TypeToString; 65535 does ("Reserved").
 	s.Answer(query("geo.example.com", 666))

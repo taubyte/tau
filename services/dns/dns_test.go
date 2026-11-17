@@ -163,10 +163,6 @@ func (l *lan) started(t testing.TB, in *servicetest.Instance, cfg hostConfig, be
 	}
 	in.Configure(Name, l.section(cfg))
 	for _, b := range beside {
-		if w, ok := b.(*holding); ok {
-			in.Serve(engine.Protocol, w)
-			continue
-		}
 		in.Carry(b)
 	}
 	for _, id := range []protocol.ID{placements.Protocol, manifests.Protocol, engine.Protocol} {

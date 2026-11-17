@@ -3,11 +3,11 @@ package dns
 import (
 	"context"
 	"sort"
-	"strings"
 	"time"
 
 	"github.com/taubyte/tau/core/service"
 	"github.com/taubyte/tau/p2p/peer"
+	"github.com/taubyte/tau/services/dns/zone"
 	"github.com/taubyte/tau/services/manifests"
 	placements "github.com/taubyte/tau/services/placement"
 	"github.com/taubyte/tau/services/proxy"
@@ -58,21 +58,33 @@ func nodesOf(cs []placements.Candidate, name string, holding bool) []node {
 }
 
 // reportEvery is how often dns reports itself to placement, and zonesWithin how long
-// one report may spend reading the zones of the projects its worker holds.
+// one report may spend reading the zones of the deployments placed in its region.
 const (
 	reportEvery = 10 * time.Second
 	zonesWithin = 2 * time.Second
 )
 
+// Assignments is every deployment placed in dns's region (manifests.Views).
+type Assignments interface {
+	Assigned(ctx context.Context) ([]manifests.Assignment, error)
+}
+
+// region is the deployments placed in dns's region and their compiled projects:
+// whose zones every dns node of the region serves.
+type region struct {
+	assigned Assignments
+	projects zone.Projects
+}
+
 // reporting is what dns tells placement: the zones it holds, the queries it is
 // answering, and where clients reach it. It refuses nothing for want of room. The
-// zones are the cloud's own, which every dns node serves, and those the projects
-// its worker holds declare (D42).
+// zones are the cloud's own and those the deployments placed in its region declare,
+// every one of which each dns node serves.
 type reporting struct {
 	s      *Service
 	h      service.Host
 	cloud  []string
-	beside workerBeside
+	region region
 }
 
 func (r reporting) Report() placements.Report {
@@ -90,20 +102,20 @@ func (r reporting) zones() []string {
 			held[z] = true
 		}
 	}
-	if r.beside != nil {
+	if r.region.assigned != nil && r.region.projects != nil {
 		ctx, cancel := context.WithTimeout(context.Background(), zonesWithin)
 		defer cancel()
-		for _, d := range r.beside.Placements() {
-			project, environment, ok := strings.Cut(d, "/")
-			if !ok {
-				continue
-			}
-			proj, _, err := r.beside.At(ctx, manifests.Deployment{Project: project, Environment: environment})
-			if err != nil {
-				continue
-			}
-			for _, z := range proj.Zones() {
-				held[z.Fqdn] = true
+		// A region whose deployments cannot be listed reports the cloud's zones alone,
+		// and the next report tries again.
+		if assigned, err := r.region.assigned.Assigned(ctx); err == nil {
+			for _, d := range assigned {
+				proj, _, err := r.region.projects.At(ctx, manifests.Deployment{Project: d.Project, Environment: d.Environment})
+				if err != nil {
+					continue
+				}
+				for _, z := range proj.Zones() {
+					held[z.Fqdn] = true
+				}
 			}
 		}
 	}
@@ -116,12 +128,12 @@ func (r reporting) zones() []string {
 }
 
 // reportTo runs dns's report to placement until dns closes.
-func (s *Service) reportTo(h service.Host, advice *placements.Client, cloud []string, beside workerBeside) {
+func (s *Service) reportTo(h service.Host, advice *placements.Client, cloud []string, in region) {
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		advice.Reporting(ctx, Name, reportEvery, reporting{s: s, h: h, cloud: cloud, beside: beside})
+		advice.Reporting(ctx, Name, reportEvery, reporting{s: s, h: h, cloud: cloud, region: in})
 	}()
 	s.owned = append(s.owned, stopping{cancel: cancel, done: done})
 }

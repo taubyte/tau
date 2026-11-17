@@ -113,7 +113,7 @@ func TestANodeWithNoZoneAnswersNoGeneratedName(t *testing.T) {
 	s, _ := newLAN(t).dns(t, &cloud{}, hostConfig{}, names{"build": "/test/build/v1"})
 	require.Nil(t, s.from.generated)
 	require.Equal(t, &Services{Zone: "tau.servicetest", Protocols: map[string]protocol.ID{"build": "/test/build/v1"}}, s.from.services)
-	require.Nil(t, s.from.zones, "no worker beside it, so no authored records")
+	require.NotNil(t, s.from.zones, "a zone is read through manifests, with nothing beside dns")
 }
 
 // starting is dns started on an instance of its own on l, configured by section, or
