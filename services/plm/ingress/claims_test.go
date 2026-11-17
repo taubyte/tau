@@ -1,4 +1,4 @@
-package plm
+package ingress
 
 import (
 	"testing"
@@ -12,7 +12,6 @@ import (
 	kvdbmock "github.com/taubyte/tau/pkg/kvdb/mock"
 	"github.com/taubyte/tau/services/cm"
 	"github.com/taubyte/tau/services/keyring"
-	"github.com/taubyte/tau/services/plm/ingress"
 )
 
 func TestTheClaimRouteSeamSaysWhatIsMalformed(t *testing.T) {
@@ -36,7 +35,7 @@ func TestTheClaimRouteSeamSaysWhatIsMalformed(t *testing.T) {
 	t.Cleanup(func() { d.Close() })
 
 	// The first claim mints the cloud's domain key, once the keyring has a ring.
-	var c ingress.DomainClaim
+	var c DomainClaim
 	require.Eventually(t, func() bool {
 		c, err = claims{d}.Claim(t.Context(), claimingProject, "shop.test")
 		return err == nil

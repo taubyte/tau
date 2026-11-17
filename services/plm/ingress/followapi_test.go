@@ -216,7 +216,7 @@ func TestFollowIsAuthorizedLikeTheRest(t *testing.T) {
 
 	// A caller without a role on the project gets a 404, not a 403: a job id carries a
 	// repository.
-	h.projects.role = func(string, string) (orgs.Role, error) { return orgs.None, nil }
+	h.links.Grant(testProject, testUser, orgs.None)
 	w = h.do(t, authed(http.MethodGet, "/job/"+testJobID+"/logs", testToken))
 	require.Equal(t, http.StatusNotFound, w.Code)
 	require.NotContains(t, w.Body.String(), "secret build output")
@@ -254,8 +254,9 @@ func TestTheResponseIsOneRunAndSaysWhich(t *testing.T) {
 
 func TestAResumeIsNeverAnotherRunsLog(t *testing.T) {
 	first, second := "first run, line one\nfirst run, line two\n", "second run, line one\nsecond run, line two\n"
-	h := newHarness(t, quick, WithAssets(fakeAssets{"bafy1": lzwOf(t, first)}))
-	h.jobs.get = jobAt(plmv1.JobStatus_JobStatusClaimed, 2, map[string]string{key(1): "bafy1"})
+	h := newHarness(t, quick)
+	cids := h.storing(t, lzwOf(t, first))
+	h.jobs.get = jobAt(plmv1.JobStatus_JobStatusClaimed, 2, map[string]string{key(1): cids[0]})
 	byRun := func(id string, run int32, from int64, emit func(*plmv1.Job_Event) error) (int64, error) {
 		if run == 2 {
 			return serves(second)(id, run, from, emit)
@@ -282,8 +283,9 @@ func TestAResumeIsNeverAnotherRunsLog(t *testing.T) {
 }
 
 func TestAnEndedRunIsNeverAnotherRunsStoredLog(t *testing.T) {
-	h := newHarness(t, quick, WithAssets(fakeAssets{"bafy1": lzwOf(t, "the first run\n"), "bafy2": lzwOf(t, "the second run\n")}))
-	h.jobs.get = jobAt(plmv1.JobStatus_JobStatusCancelled, 2, map[string]string{key(1): "bafy1"})
+	h := newHarness(t, quick)
+	cids := h.storing(t, lzwOf(t, "the first run\n"), lzwOf(t, "the second run\n"))
+	h.jobs.get = jobAt(plmv1.JobStatus_JobStatusCancelled, 2, map[string]string{key(1): cids[0]})
 	h.jobs.follow, h.jobs.snapshot = endedAt, endedAt
 
 	for _, path := range []string{"/logs", "/logs?snapshot=true"} {
@@ -293,7 +295,7 @@ func TestAnEndedRunIsNeverAnotherRunsStoredLog(t *testing.T) {
 		require.NotContains(t, w.Body.String(), "the first run", path)
 	}
 
-	h.jobs.get = jobAt(plmv1.JobStatus_JobStatusCancelled, 2, map[string]string{key(1): "bafy1", key(2): "bafy2"})
+	h.jobs.get = jobAt(plmv1.JobStatus_JobStatusCancelled, 2, map[string]string{key(1): cids[0], key(2): cids[1]})
 	w := h.do(t, authed(http.MethodGet, "/job/"+testJobID+"/logs", testToken))
 	require.Equal(t, http.StatusOK, w.Code)
 	require.Equal(t, "the second run\n", said(t, w.Body))
@@ -302,7 +304,7 @@ func TestAnEndedRunIsNeverAnotherRunsStoredLog(t *testing.T) {
 }
 
 func TestARunTheJobNeverReachedIsEmpty(t *testing.T) {
-	h := newHarness(t, quick, WithAssets(fakeAssets{}))
+	h := newHarness(t, quick)
 	h.jobs.get = jobAt(plmv1.JobStatus_JobStatusCancelled, 0, nil)
 	h.jobs.follow, h.jobs.snapshot = endedAt, endedAt
 
@@ -338,7 +340,7 @@ func TestAFollowThatBreaksResumesItsRun(t *testing.T) {
 }
 
 func TestAFollowWhoseRunWasLostIsCut(t *testing.T) {
-	h := newHarness(t, quick, WithAssets(fakeAssets{}))
+	h := newHarness(t, quick)
 	srv := httptest.NewServer(h.Handler())
 	t.Cleanup(srv.Close)
 	h.jobs.get = jobAt(plmv1.JobStatus_JobStatusClaimed, 1, nil)
@@ -481,16 +483,25 @@ func endedAt(_ string, _ int32, from int64, _ func(*plmv1.Job_Event) error) (int
 
 // retried is a job whose tenth run ended, each run's log stored under its
 // zero-padded number.
-func retried(id string) (*plmv1.Job, error) {
-	return &plmv1.Job{
-		Id: id, Status: plmv1.JobStatus_JobStatusFailed, RepositoryKey: testRepoKey, Attempt: 10,
-		Logs: map[string]string{key(9): "bafy9", key(10): "bafy10"},
-	}, nil
+// retriedAs is testJobID failed at its tenth run, its ninth and tenth runs' logs
+// stored under the cids given.
+func retriedAs(ninth, tenth string) func(string) (*plmv1.Job, error) {
+	return func(id string) (*plmv1.Job, error) {
+		return &plmv1.Job{
+			Id: id, Status: plmv1.JobStatus_JobStatusFailed, RepositoryKey: testRepoKey, Attempt: 10,
+			Logs: map[string]string{key(9): ninth, key(10): tenth},
+		}, nil
+	}
 }
 
+// retried is retriedAs naming logs no store holds.
+var retried = retriedAs("bafy9", "bafy10")
+
 func TestAnEndedJobsLogIsTheStoredOne(t *testing.T) {
-	h := newHarness(t, quick, WithAssets(fakeAssets{"bafy9": lzwOf(t, "the attempt before\n"), "bafy10": lzwOf(t, "cloning\nerror: failed\n")}))
-	h.jobs.get = retried
+	h := newHarness(t, quick)
+	cids := h.storing(t, lzwOf(t, "the attempt before\n"), lzwOf(t, "cloning\nerror: failed\n"))
+	stored := retriedAs(cids[0], cids[1])
+	h.jobs.get = stored
 	asks := 0
 	h.jobs.snapshot = notWritten
 	h.jobs.follow = func(id string, run int32, from int64, emit func(*plmv1.Job_Event) error) (int64, error) {
@@ -516,13 +527,21 @@ func TestAnEndedJobsLogIsTheStoredOne(t *testing.T) {
 
 	// A run that stored no log has none to send, and it is not an empty one.
 	h.jobs.get = func(id string) (*plmv1.Job, error) {
-		job, err := retried(id)
+		job, err := stored(id)
 		job.Logs = nil
 		return job, err
 	}
 	w = h.do(t, authed(http.MethodGet, "/job/"+testJobID+"/logs?snapshot=true", testToken))
 	require.Equal(t, http.StatusGone, w.Code)
 	require.Equal(t, "10", w.Header().Get("X-Job-Attempt"))
+}
+
+// storingNothing is the routes with a storage on the network that holds nothing.
+func storingNothing(t *testing.T) *harness {
+	t.Helper()
+	h := newHarness(t, quick)
+	h.storing(t)
+	return h
 }
 
 func TestAnEndedJobsLogThatCannotBeRead(t *testing.T) {
@@ -532,7 +551,7 @@ func TestAnEndedJobsLogThatCannotBeRead(t *testing.T) {
 	}
 	for name, tc := range map[string]testCase{
 		"no asset store": {newHarness(t, quick), http.StatusServiceUnavailable},
-		"not stored":     {newHarness(t, quick, WithAssets(fakeAssets{})), http.StatusBadGateway},
+		"not stored":     {storingNothing(t), http.StatusBadGateway},
 	} {
 		tc.h.jobs.get = retried
 		tc.h.jobs.follow, tc.h.jobs.snapshot = endedAt, endedAt
@@ -540,12 +559,13 @@ func TestAnEndedJobsLogThatCannotBeRead(t *testing.T) {
 		require.Equal(t, tc.status, w.Code, name)
 	}
 
-	h := newHarness(t, quick, WithAssets(fakeAssets{"bafy10": lzwOf(t, "x")}))
+	h := newHarness(t, quick)
+	cids := h.storing(t, lzwOf(t, "x"))
 	authorized := false
 	h.jobs.get = func(id string) (*plmv1.Job, error) {
 		if !authorized {
 			authorized = true
-			return retried(id)
+			return retriedAs("bafy9", cids[0])(id)
 		}
 		return nil, connect.NewError(connect.CodeUnavailable, errors.New("no leader"))
 	}

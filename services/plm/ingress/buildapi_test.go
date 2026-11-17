@@ -5,7 +5,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -15,9 +14,12 @@ import (
 	"connectrpc.com/connect"
 	"github.com/stretchr/testify/require"
 
+	"github.com/taubyte/tau/core/service/servicetest"
+	"github.com/taubyte/tau/p2p/peer/peertest"
+	authmock "github.com/taubyte/tau/services/auth/mock"
 	"github.com/taubyte/tau/services/auth/orgs"
 	"github.com/taubyte/tau/services/plm/artifact"
-	"github.com/taubyte/tau/services/plm/linked"
+	"github.com/taubyte/tau/services/plm/descriptor"
 	"github.com/taubyte/tau/services/plm/uploads"
 )
 
@@ -26,19 +28,12 @@ func manualBuild(token, project string, body any) *http.Request {
 	return withBody(authed(http.MethodPost, "/build/"+project, token), raw)
 }
 
-func asBuilder(project, user string) (orgs.Role, error) {
-	if project != testProject {
-		return orgs.None, connect.NewError(connect.CodeNotFound, fmt.Errorf("no project %s", project))
-	}
-	if user == testUser {
-		return orgs.Contributor, nil
-	}
-	return orgs.Viewer, nil
-}
+// building makes testUser a builder of testProject.
+func (h *harness) building() { h.links.Grant(testProject, testUser, orgs.Contributor) }
 
 func TestABuilderQueuesABuildByHand(t *testing.T) {
 	h := newHarness(t, Config{})
-	h.projects.role = asBuilder
+	h.building()
 
 	w := h.do(t, manualBuild(testToken, testProject, buildRequest{Repository: testRepoKey, Ref: "refs/heads/main", Commit: testSHA}))
 	require.Equal(t, http.StatusAccepted, w.Code, w.Body.String())
@@ -54,14 +49,14 @@ func TestWhatAManualBuildRefuses(t *testing.T) {
 		token   string
 		project string
 		body    any
-		role    func(project, user string) (orgs.Role, error)
-		owner   func(key string) (string, error)
+		role    orgs.Role
+		links   func(*authmock.Links)
 		status  int
 		says    string
 	}
 	for name, c := range map[string]testCase{
 		"a viewer": {
-			role: func(string, string) (orgs.Role, error) { return orgs.Viewer, nil },
+			role: orgs.Viewer,
 			body: buildRequest{Repository: testRepoKey, Ref: "refs/heads/main", Commit: testSHA}, status: http.StatusNotFound,
 		},
 		"no credential": {
@@ -74,16 +69,18 @@ func TestWhatAManualBuildRefuses(t *testing.T) {
 			body: buildRequest{Repository: "GitHub.com/Acme/Pay", Ref: "refs/heads/main", Commit: testSHA}, status: http.StatusBadRequest, says: "not a repository key",
 		},
 		"another project's repository": {
-			owner: func(string) (string, error) { return "proj-2", nil },
+			links: func(l *authmock.Links) { l.Unlink(testProject, testRepoKey); l.Link(otherProject, testRepoKey) },
 			body:  buildRequest{Repository: testRepoKey, Ref: "refs/heads/main", Commit: testSHA}, status: http.StatusUnprocessableEntity, says: "not linked to this project",
 		},
 		"a repository nobody linked": {
-			owner: func(string) (string, error) { return "", linked.ErrNotLinked },
+			links: func(l *authmock.Links) { l.Unlink(testProject, testRepoKey) },
 			body:  buildRequest{Repository: testRepoKey, Ref: "refs/heads/main", Commit: testSHA}, status: http.StatusUnprocessableEntity, says: "not linked to this project",
 		},
 		"a register that cannot answer": {
-			owner: func(string) (string, error) { return "", connect.NewError(connect.CodeUnavailable, errors.New("down")) },
-			body:  buildRequest{Repository: testRepoKey, Ref: "refs/heads/main", Commit: testSHA}, status: http.StatusServiceUnavailable,
+			links: func(l *authmock.Links) {
+				l.FailOn(authmock.AskLinks, connect.NewError(connect.CodeUnavailable, errors.New("down")))
+			},
+			body: buildRequest{Repository: testRepoKey, Ref: "refs/heads/main", Commit: testSHA}, status: http.StatusServiceUnavailable,
 		},
 		"a short commit": {
 			body: buildRequest{Repository: testRepoKey, Ref: "refs/heads/main", Commit: "1111"}, status: http.StatusBadRequest, says: "40-character",
@@ -94,11 +91,13 @@ func TestWhatAManualBuildRefuses(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			h := newHarness(t, Config{})
-			h.projects.role = asBuilder
-			if c.role != nil {
-				h.projects.role = c.role
+			h.building()
+			if c.role != orgs.None {
+				h.links.Grant(testProject, testUser, c.role)
 			}
-			h.projects.project = c.owner
+			if c.links != nil {
+				c.links(h.links)
+			}
 			token := testToken
 			if c.token == "-" {
 				token = ""
@@ -119,7 +118,7 @@ func TestWhatAManualBuildRefuses(t *testing.T) {
 // is told the queue's reason.
 func TestAManualBuildOutsideTheTenancy(t *testing.T) {
 	h := newHarness(t, Config{})
-	h.projects.role = asBuilder
+	h.building()
 	h.jobs.enqueue = func(string, string, string) (string, error) {
 		return "", connect.NewError(connect.CodeFailedPrecondition, errors.New(testRepoKey+" is outside this cloud's tenancy; it serves github.com/someone-else"))
 	}
@@ -130,7 +129,7 @@ func TestAManualBuildOutsideTheTenancy(t *testing.T) {
 
 func TestAManualBuildTheBackendRefuses(t *testing.T) {
 	h := newHarness(t, Config{})
-	h.projects.role = asBuilder
+	h.building()
 	h.jobs.enqueue = func(string, string, string) (string, error) {
 		return "", connect.NewError(connect.CodeFailedPrecondition, errors.New("github.com/acme/pay does not hold refs/heads/main at 1111"))
 	}
@@ -189,8 +188,8 @@ func TestACloudTakesNoUpload(t *testing.T) {
 func TestACloudTakesAnUploadAsACommitOfTheConfiguration(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "uploads")
 	h, l := registeredWith(t, Config{Uploads: dir}, WithCloudFqdn("tau.example"))
-	l.links.Link(testProject, testRepoKey)
-	l.links.Grant(testProject, testUser, orgs.Owner)
+	l.Link(testProject, testRepoKey)
+	l.Grant(testProject, testUser, orgs.Owner)
 
 	// A BUILDER reads the same directory.
 	held, err := uploads.Open(dir)
@@ -220,7 +219,7 @@ func TestACloudTakesAnUploadAsACommitOfTheConfiguration(t *testing.T) {
 
 	// A code repository of the project is uploaded as itself; any other is
 	// refused.
-	l.links.Link(testProject, "github.com/acme/lib")
+	l.Link(testProject, "github.com/acme/lib")
 	w = h.do(t, withBody(authed(http.MethodPost, "/upload/"+testProject+"?ref=refs/heads/main&repository=github.com/acme/lib", "tok-"+testUser), aBundle(t, "code")))
 	require.Equal(t, http.StatusAccepted, w.Code, w.Body.String())
 	code := h.jobs.enqueues()[1]
@@ -237,16 +236,17 @@ func TestACloudTakesAnUploadAsACommitOfTheConfiguration(t *testing.T) {
 }
 
 func TestAnUploadForAProjectWithNoProvenLinkSaysSo(t *testing.T) {
-	h := newHarness(t, Config{Uploads: t.TempDir()}, WithLinker(unreadable{}))
-	h.projects.role = asBuilder
+	h := newHarness(t, Config{Uploads: t.TempDir()})
+	h.links.Unlink(testProject, testRepoKey)
+	h.building()
 	w := h.do(t, upload(testToken, testProject, "refs/heads/main", aBundle(t, "x")))
 	require.Equal(t, http.StatusConflict, w.Code, "a caller who may touch the project is told why")
 	require.Contains(t, w.Body.String(), "no proven main repository")
 
 	// A LINK FORGE HAS NOT PROVEN is no link to build from, even for its owner.
 	h, l := registeredWith(t, Config{Uploads: t.TempDir()})
-	l.links.Pending(testProject, testRepoKey)
-	l.links.Grant(testProject, testUser, orgs.Owner)
+	l.Pending(testProject, testRepoKey)
+	l.Grant(testProject, testUser, orgs.Owner)
 	w = h.do(t, upload("tok-"+testUser, testProject, "refs/heads/main", aBundle(t, "x")))
 	require.Equal(t, http.StatusConflict, w.Code, w.Body.String())
 	require.Empty(t, h.jobs.enqueues())
@@ -256,53 +256,21 @@ func TestAnUploadForAProjectWithNoProvenLinkSaysSo(t *testing.T) {
 	require.Equal(t, http.StatusNotFound, w.Code)
 }
 
-type unreadable struct{ Linker }
-
-func (unreadable) ProjectRecord(context.Context, string) (linked.Record, error) {
-	return linked.Record{}, linked.ErrNotLinked
-}
-
-func TestUploadsNeedALinkerAndADirectory(t *testing.T) {
-	_, err := New(Config{Uploads: t.TempDir()}, WithProjects(&fakeProjects{}),
-		WithJobs(&fakeJobs{}), WithCallers(&fakeCallers{}))
-	require.ErrorContains(t, err, "linker")
-
+func TestNewRefusesWhatItCannotServeWith(t *testing.T) {
+	h := servicetest.As(servicetest.New(t, peertest.Net(t)), descriptor.PLM.Name)
 	file := filepath.Join(t.TempDir(), "a file")
 	require.NoError(t, os.WriteFile(file, nil, 0o600))
-	_, err = New(Config{Uploads: filepath.Join(file, "below")}, WithProjects(&fakeProjects{}),
-		WithJobs(&fakeJobs{}), WithCallers(&fakeCallers{}), WithLinker(unreadable{}))
+	_, err := New(h, Config{Uploads: filepath.Join(file, "below")}, &fakeJobs{})
 	require.ErrorContains(t, err, "uploads")
 
-	_, err = New(Config{}, WithPublished(nil))
-	require.Error(t, err)
-}
-
-type published map[string]string
-
-func (p published) Environments(_ context.Context, project string) ([]string, error) {
-	if project == "unreadable" {
-		return nil, connect.NewError(connect.CodeUnavailable, errors.New("down"))
-	}
-	var out []string
-	for key := range p {
-		if env, ok := strings.CutPrefix(key, project+"/"); ok {
-			out = append(out, env)
-		}
-	}
-	return out, nil
-}
-
-func (p published) Compiled(_ context.Context, project, environment string) ([]byte, error) {
-	got, ok := p[project+"/"+environment]
-	if !ok {
-		return nil, connect.NewError(connect.CodeNotFound, errors.New("never published"))
-	}
-	return []byte(got), nil
+	_, err = New(h, Config{}, nil)
+	require.ErrorContains(t, err, "no queue")
 }
 
 func TestAViewerReadsWhatADeploymentRuns(t *testing.T) {
-	h := newHarness(t, Config{}, WithPublished(published{testProject + "/prod": `{"object":{}}`}))
-	h.projects.role = func(project, _ string) (orgs.Role, error) { return asBuilder(project, "someone") }
+	h := newHarness(t, Config{})
+	h.publishing(t, map[string]string{testProject + "/prod": `{"object":{}}`})
+	h.links.Grant(testProject, testUser, orgs.Viewer)
 
 	w := h.do(t, authed(http.MethodGet, "/projects/"+testProject+"/deployments/prod", testToken))
 	require.Equal(t, http.StatusOK, w.Code)
@@ -312,7 +280,7 @@ func TestAViewerReadsWhatADeploymentRuns(t *testing.T) {
 	w = h.do(t, authed(http.MethodGet, "/projects/"+testProject+"/deployments/preview", testToken))
 	require.Equal(t, http.StatusNotFound, w.Code)
 
-	w = h.do(t, authed(http.MethodGet, "/projects/proj-2/deployments/prod", testToken))
+	w = h.do(t, authed(http.MethodGet, "/projects/"+otherProject+"/deployments/prod", testToken))
 	require.Equal(t, http.StatusNotFound, w.Code)
 
 	w = h.do(t, authed(http.MethodGet, "/projects/"+testProject+"/deployments/"+strings.Repeat("e", maxIDLength+1), testToken))
@@ -322,28 +290,23 @@ func TestAViewerReadsWhatADeploymentRuns(t *testing.T) {
 	require.Equal(t, http.StatusOK, w.Code)
 	require.JSONEq(t, `["prod"]`, w.Body.String())
 
-	w = h.do(t, authed(http.MethodGet, "/projects/proj-2/deployments", testToken))
+	w = h.do(t, authed(http.MethodGet, "/projects/"+otherProject+"/deployments", testToken))
 	require.Equal(t, http.StatusNotFound, w.Code)
 }
 
 func TestTheDeploymentsOfAProjectWithNone(t *testing.T) {
-	h := newHarness(t, Config{}, WithPublished(published{}))
-	h.projects.role = func(project, _ string) (orgs.Role, error) {
-		if project == "unreadable" {
-			return orgs.Viewer, nil
-		}
-		return asBuilder(project, "someone")
-	}
+	h := newHarness(t, Config{})
+	h.publishing(t, map[string]string{})
+	h.links.Grant(testProject, testUser, orgs.Viewer)
 	w := h.do(t, authed(http.MethodGet, "/projects/"+testProject+"/deployments", testToken))
 	require.Equal(t, http.StatusOK, w.Code)
 	require.JSONEq(t, `[]`, w.Body.String())
 
-	w = h.do(t, authed(http.MethodGet, "/projects/unreadable/deployments", testToken))
+	// NO MANIFESTS ON THE NETWORK is no answer, and never an empty one.
+	none := newHarness(t, Config{})
+	none.links.Grant(testProject, testUser, orgs.Viewer)
+	w = none.do(t, authed(http.MethodGet, "/projects/"+testProject+"/deployments", testToken))
 	require.Equal(t, http.StatusServiceUnavailable, w.Code)
-}
-
-func TestWithoutPublishedTheRouteDoesNotExist(t *testing.T) {
-	h := newHarness(t, Config{})
-	w := h.do(t, authed(http.MethodGet, "/projects/"+testProject+"/deployments/prod", testToken))
-	require.Equal(t, http.StatusNotFound, w.Code)
+	w = none.do(t, authed(http.MethodGet, "/projects/"+testProject+"/deployments/prod", testToken))
+	require.Equal(t, http.StatusServiceUnavailable, w.Code)
 }

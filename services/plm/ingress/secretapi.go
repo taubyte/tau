@@ -107,9 +107,6 @@ func (s *Service) secretPath(r *http.Request) (environment, name string, err err
 // mayTouchSecrets is mayTouchProject, refusing first (as a denial) when there is no
 // vault, so the answer reveals nothing about the deployment.
 func (s *Service) mayTouchSecrets(r *http.Request, token, projectID string) error {
-	if s.vault == nil {
-		return errDenied
-	}
 	_, err := s.mayTouchProject(r.Context(), token, projectID, toKeepSecrets)
 	return err
 }

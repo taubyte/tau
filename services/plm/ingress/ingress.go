@@ -28,10 +28,8 @@ func (s *Service) mount() http.Handler {
 	// A build somebody asked for by hand (buildapi.go): admitted, authorized
 	// at the builder role, and queued exactly as a verified push is.
 	mux.HandleFunc("POST /build/{projectId}", s.admitted("projectId", s.handleManualBuild))
-	if s.published != nil {
-		mux.HandleFunc("GET /projects/{projectId}/deployments", s.admitted("projectId", s.handleDeployments))
-		mux.HandleFunc("GET /projects/{projectId}/deployments/{environment}", s.admitted("projectId", s.handlePublished))
-	}
+	mux.HandleFunc("GET /projects/{projectId}/deployments", s.admitted("projectId", s.handleDeployments))
+	mux.HandleFunc("GET /projects/{projectId}/deployments/{environment}", s.admitted("projectId", s.handlePublished))
 
 	// A DEVELOPMENT CLOUD'S OWN DOOR, and only one configured with an uploads
 	// directory has it: on a cloud nothing accepts a build's output from outside.

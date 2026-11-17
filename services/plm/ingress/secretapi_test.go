@@ -2,13 +2,11 @@ package ingress
 
 import (
 	"bytes"
-	"context"
 	"encoding/json"
 	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strings"
-	"sync"
 	"testing"
 
 	"connectrpc.com/connect"
@@ -17,65 +15,9 @@ import (
 	"github.com/taubyte/tau/services/auth/orgs"
 )
 
-// fakeVault records what reached it, so a route that authorized wrongly is
-// visible as a write that happened rather than only as a status code.
-type fakeVault struct {
-	mu     sync.Mutex
-	values map[string][]byte
-	err    error
-}
-
-func newVault() *fakeVault { return &fakeVault{values: map[string][]byte{}} }
-
+// vaultKey is where the vault keeps one secret, as vaulttest.Vault.Held names it.
 func vaultKey(project, environment, name string) string {
 	return project + "/" + environment + "/" + name
-}
-
-func (v *fakeVault) Set(_ context.Context, project, environment, name string, value []byte) error {
-	v.mu.Lock()
-	defer v.mu.Unlock()
-	if v.err != nil {
-		return v.err
-	}
-	v.values[vaultKey(project, environment, name)] = value
-	return nil
-}
-
-func (v *fakeVault) Delete(_ context.Context, project, environment, name string) error {
-	v.mu.Lock()
-	defer v.mu.Unlock()
-	if v.err != nil {
-		return v.err
-	}
-	delete(v.values, vaultKey(project, environment, name))
-	return nil
-}
-
-func (v *fakeVault) List(_ context.Context, project, environment string) ([]string, error) {
-	v.mu.Lock()
-	defer v.mu.Unlock()
-	if v.err != nil {
-		return nil, v.err
-	}
-
-	var names []string
-	prefix := project + "/" + environment + "/"
-	for k := range v.values {
-		if name, ok := strings.CutPrefix(k, prefix); ok {
-			names = append(names, name)
-		}
-	}
-	return names, nil
-}
-
-func (v *fakeVault) held() map[string][]byte {
-	v.mu.Lock()
-	defer v.mu.Unlock()
-	out := map[string][]byte{}
-	for k, val := range v.values {
-		out[k] = val
-	}
-	return out
 }
 
 func withBody(r *http.Request, body []byte) *http.Request {
@@ -89,13 +31,12 @@ func withBody(r *http.Request, body []byte) *http.Request {
 const secretPath = "/secrets/" + testProject + "/production"
 
 func TestASecretIsSetListedAndDeleted(t *testing.T) {
-	v := newVault()
-	h := newHarness(t, Config{}, WithVault(v))
+	h := newHarness(t, Config{})
+	v := h.vaulted(t)
 
 	w := h.do(t, withBody(authed(http.MethodPut, secretPath+"/DATABASE_URL", testToken), []byte("postgres://x")))
 	require.Equal(t, http.StatusNoContent, w.Code)
-	require.Equal(t, []byte("postgres://x"),
-		v.held()[vaultKey(testProject, "production", "DATABASE_URL")])
+	require.Equal(t, "postgres://x", v.Held()[vaultKey(testProject, "production", "DATABASE_URL")])
 
 	w = h.do(t, authed(http.MethodGet, secretPath, testToken))
 	require.Equal(t, http.StatusOK, w.Code)
@@ -105,24 +46,25 @@ func TestASecretIsSetListedAndDeleted(t *testing.T) {
 
 	w = h.do(t, authed(http.MethodDelete, secretPath+"/DATABASE_URL", testToken))
 	require.Equal(t, http.StatusNoContent, w.Code)
-	require.Empty(t, v.held())
+	require.Empty(t, v.Held())
 }
 
 func TestRotatingASecretNeedsNoPush(t *testing.T) {
-	v := newVault()
-	h := newHarness(t, Config{}, WithVault(v))
+	h := newHarness(t, Config{})
+	v := h.vaulted(t)
 
 	for _, value := range []string{"old", "new"} {
 		w := h.do(t, withBody(authed(http.MethodPut, secretPath+"/TOKEN", testToken), []byte(value)))
 		require.Equal(t, http.StatusNoContent, w.Code)
 	}
 
-	require.Equal(t, []byte("new"), v.held()[vaultKey(testProject, "production", "TOKEN")])
+	require.Equal(t, "new", v.Held()[vaultKey(testProject, "production", "TOKEN")])
 	require.Empty(t, h.jobs.sent, "nothing was queued")
 }
 
 func TestAnEnvironmentWithNothingSetIsAnEmptyList(t *testing.T) {
-	h := newHarness(t, Config{}, WithVault(newVault()))
+	h := newHarness(t, Config{})
+	h.vaulted(t)
 
 	w := h.do(t, authed(http.MethodGet, secretPath, testToken))
 	require.Equal(t, http.StatusOK, w.Code)
@@ -130,9 +72,9 @@ func TestAnEnvironmentWithNothingSetIsAnEmptyList(t *testing.T) {
 }
 
 func TestThereIsNoRouteThatReadsASecretBack(t *testing.T) {
-	v := newVault()
-	h := newHarness(t, Config{}, WithVault(v))
-	require.NoError(t, v.Set(t.Context(), testProject, "production", "STRIPE", []byte("sk_live_dontleakme")))
+	h := newHarness(t, Config{})
+	v := h.vaulted(t)
+	v.Hold(testProject, "production", "STRIPE", "sk_live_dontleakme")
 
 	w := h.do(t, authed(http.MethodGet, secretPath+"/STRIPE", testToken))
 	require.Equal(t, http.StatusMethodNotAllowed, w.Code,
@@ -145,9 +87,9 @@ func TestThereIsNoRouteThatReadsASecretBack(t *testing.T) {
 }
 
 func TestOnlySomebodyWhoMayPushMaySetASecret(t *testing.T) {
-	v := newVault()
-	h := newHarness(t, Config{}, WithVault(v))
-	h.projects.role = func(string, string) (orgs.Role, error) { return orgs.None, nil }
+	h := newHarness(t, Config{})
+	v := h.vaulted(t)
+	h.links.Grant(testProject, testUser, orgs.None)
 
 	for _, r := range []*http.Request{
 		authed(http.MethodGet, secretPath, testToken),
@@ -157,31 +99,32 @@ func TestOnlySomebodyWhoMayPushMaySetASecret(t *testing.T) {
 		w := h.do(t, r)
 		require.Equal(t, http.StatusNotFound, w.Code, "%s %s", r.Method, r.URL.Path)
 	}
-	require.Empty(t, v.held(), "a denied caller wrote nothing")
+	require.Empty(t, v.Held(), "a denied caller wrote nothing")
 }
 
 func TestASecretRouteWithNoCredentialIsUnauthorized(t *testing.T) {
-	h := newHarness(t, Config{}, WithVault(newVault()))
+	h := newHarness(t, Config{})
+	h.vaulted(t)
 
 	w := h.do(t, authed(http.MethodGet, secretPath, ""))
 	require.Equal(t, http.StatusUnauthorized, w.Code)
 }
 
-func TestACloudWithNoVaultRefusesLikeADenial(t *testing.T) {
+func TestAVaultNoNodeServesIsAnUpstreamFailure(t *testing.T) {
 	h := newHarness(t, Config{})
 
 	w := h.do(t, withBody(authed(http.MethodPut, secretPath+"/TOKEN", testToken), []byte("v")))
-	require.Equal(t, http.StatusNotFound, w.Code)
+	require.Equal(t, http.StatusServiceUnavailable, w.Code)
 }
 
 func TestAnOversizedValueIsRefusedAndNotStored(t *testing.T) {
-	v := newVault()
-	h := newHarness(t, Config{}, WithVault(v))
+	h := newHarness(t, Config{})
+	v := h.vaulted(t)
 
 	w := h.do(t, withBody(authed(http.MethodPut, secretPath+"/BIG", testToken),
 		bytes.Repeat([]byte("a"), maxSecretValue+1)))
 	require.Equal(t, http.StatusRequestEntityTooLarge, w.Code)
-	require.Empty(t, v.held())
+	require.Empty(t, v.Held())
 
 	// And exactly at the cap it is accepted, so the limit is the limit rather
 	// than approximately it.
@@ -191,8 +134,8 @@ func TestAnOversizedValueIsRefusedAndNotStored(t *testing.T) {
 }
 
 func TestALongPathSegmentIsRefused(t *testing.T) {
-	v := newVault()
-	h := newHarness(t, Config{}, WithVault(v))
+	h := newHarness(t, Config{})
+	v := h.vaulted(t)
 
 	long := strings.Repeat("n", maxIDLength+1)
 
@@ -207,12 +150,12 @@ func TestALongPathSegmentIsRefused(t *testing.T) {
 	w = h.do(t, authed(http.MethodDelete, secretPath+"/"+long, testToken))
 	require.Equal(t, http.StatusNotFound, w.Code)
 
-	require.Empty(t, v.held())
+	require.Empty(t, v.Held())
 }
 
 func TestAnEnvironmentCannotCarryASlash(t *testing.T) {
-	v := newVault()
-	h := newHarness(t, Config{}, WithVault(v))
+	h := newHarness(t, Config{})
+	v := h.vaulted(t)
 
 	w := h.do(t, authed(http.MethodGet, "/secrets/"+testProject+"/a/b", testToken))
 	require.Equal(t, http.StatusMethodNotAllowed, w.Code)
@@ -220,21 +163,15 @@ func TestAnEnvironmentCannotCarryASlash(t *testing.T) {
 	// And a fourth segment matches nothing at all.
 	w = h.do(t, withBody(authed(http.MethodPut, "/secrets/"+testProject+"/prod/a/b", testToken), []byte("v")))
 	require.Equal(t, http.StatusNotFound, w.Code)
-	require.Empty(t, v.held())
+	require.Empty(t, v.Held())
 }
 
 func TestAVaultFailureIsAnUpstreamFailure(t *testing.T) {
-	v := newVault()
-	v.err = connect.NewError(connect.CodeUnavailable, errors.New("the swarm is unreachable"))
-	h := newHarness(t, Config{}, WithVault(v))
+	h := newHarness(t, Config{})
+	v := h.vaulted(t)
+	v.Fail(connect.NewError(connect.CodeUnavailable, errors.New("the swarm is unreachable")))
 
 	w := h.do(t, withBody(authed(http.MethodPut, secretPath+"/TOKEN", testToken), []byte("v")))
 	require.Equal(t, http.StatusServiceUnavailable, w.Code)
 	require.NotContains(t, bodyOf(t, w), "swarm", "the upstream's own words do not cross")
-}
-
-func TestAVaultMustNotBeNil(t *testing.T) {
-	_, err := New(Config{}, WithProjects(&fakeProjects{}),
-		WithJobs(&fakeJobs{}), WithCallers(&fakeCallers{}), WithVault(nil))
-	require.ErrorContains(t, err, "no vault")
 }

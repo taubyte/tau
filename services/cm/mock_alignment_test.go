@@ -4,6 +4,8 @@ import (
 	"crypto/tls"
 	"crypto/x509"
 	"encoding/pem"
+	"errors"
+	"fmt"
 	"testing"
 	"time"
 
@@ -73,4 +75,42 @@ func TestTheMockIssuesAsCmDoes(t *testing.T) {
 	t.Cleanup(func() { mocked.Close() })
 
 	require.Equal(t, want, tell(t, mocked, name))
+}
+
+// claimedBy is what a service claiming a name for a project is told, through the
+// client it claims with: where the record goes and its type, that a token is given,
+// and that a claim for something that is no project's id is refused.
+func claimedBy(t *testing.T, d *Domains, project, fqdn string) []string {
+	t.Helper()
+	c, err := d.Claim(t.Context(), project, fqdn)
+	require.NoError(t, err)
+	_, refused := d.Claim(t.Context(), "proj-1", fqdn)
+	return []string{c.GetEntry(), c.GetType(), fmt.Sprint(c.GetToken() != ""), fmt.Sprint(errors.Is(refused, ErrBadClaim))}
+}
+
+// The mock signs a domain claim as cm does, at the entry cm names it under.
+func TestTheMockClaimsAsCmDoes(t *testing.T) {
+	const project, fqdn = "01a1e69d-9222-7cb7-aec1-eadfffd7ac13", "Shop.Example.COM."
+	f := newFleet(t, 1, false)
+	s := f.nodes[0]
+	real, err := NewDomains(s.host, at{peers: []peer.ID{s.host.ID()}})
+	require.NoError(t, err)
+	t.Cleanup(func() { real.Close() })
+	want := claimedBy(t, real, project, fqdn)
+
+	m := mock.New(settings.Defaults())
+	mn := peertest.Net(t)
+	node := servicetest.New(t, mn)
+	node.Start(t, service.CM, m.On(node.For(t, service.CM)))
+	reader := servicetest.New(t, mn, node)
+	require.Eventually(t, func() bool { return len(reader.Find(Protocol).Known()) > 0 }, 10*time.Second, 10*time.Millisecond)
+	mocked, err := NewDomains(reader.Host(), On(servicetest.As(reader, "reader")))
+	require.NoError(t, err)
+	t.Cleanup(func() { mocked.Close() })
+	require.Equal(t, want, claimedBy(t, mocked, project, fqdn))
+	require.Equal(t, []string{project + " shop.example.com", "proj-1 shop.example.com"}, m.Claims())
+
+	m.Fail(errors.New("cm is down"))
+	_, err = mocked.Claim(t.Context(), project, fqdn)
+	require.Error(t, err)
 }

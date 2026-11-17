@@ -24,6 +24,7 @@ type Links struct {
 	err    error
 	failOn map[Call]error
 	asked  []Ask
+	roled  []string
 	reads  []bool
 	gate   *Gate
 }
@@ -57,6 +58,13 @@ func (l *Links) failing(call Call) error {
 		return l.err
 	}
 	return l.failOn[call]
+}
+
+// RolesAsked is every role asked for, as "project user", in order.
+func (l *Links) RolesAsked() []string {
+	l.mu.RLock()
+	defer l.mu.RUnlock()
+	return slices.Clone(l.roled)
 }
 
 // KeyReads is every write saying whether a link's deploy key was refused, in order.
@@ -195,8 +203,9 @@ func (l *Links) Linked(_ context.Context, project, repository string) ([]*authv1
 
 // Role is user's role on a project; a NotFound when they hold none.
 func (l *Links) Role(_ context.Context, project, user string) (orgs.Role, error) {
-	l.mu.RLock()
-	defer l.mu.RUnlock()
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.roled = append(l.roled, project+" "+user)
 	if err := l.failing(AskRole); err != nil {
 		return orgs.None, err
 	}

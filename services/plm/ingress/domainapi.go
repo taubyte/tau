@@ -29,10 +29,6 @@ func (s *Service) handleClaimDomain(w http.ResponseWriter, r *http.Request, toke
 		respond(w, err)
 		return
 	}
-	if s.domains == nil {
-		respond(w, errDenied)
-		return
-	}
 	if _, err := s.mayTouchProject(r.Context(), token, projectID, toClaimDomain); err != nil {
 		respond(w, err)
 		return

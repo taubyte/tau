@@ -147,6 +147,15 @@ func (s *Service) followLog(ctx context.Context, jobID string, run int32, from i
 	}
 }
 
+// unread is a failure to read what a job's record names from storage: storage out of
+// reach, or the store's own failure, never the caller's.
+func unread(err error) error {
+	if outOfReach(err) {
+		return errOutOfReach
+	}
+	return errUpstream
+}
+
 // storedLog writes, from `from`, an ended run's stored log, which is its events as
 // they happened, the status it left the job in last, re-reading the record since
 // authorization's read predates the end. A run that never ran logged
@@ -164,12 +173,11 @@ func (s *Service) storedLog(ctx context.Context, jobID string, run int32, from i
 		return nil
 	case !kept:
 		return errLogNotKept
-	case s.assets == nil:
-		return problem(http.StatusServiceUnavailable, "this node reads no asset store")
 	}
 	stored, err := s.assets.Read(ctx, cid)
 	if err != nil {
-		return err
+		s.log("reading %s of job %s: %v", cid, jobID, err)
+		return unread(err)
 	}
 	content := livelog.Decompressed(stored)
 	defer content.Close()

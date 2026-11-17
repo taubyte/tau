@@ -119,7 +119,7 @@ func TestAMutationIsAuthorizedBeforeItHappens(t *testing.T) {
 	for _, route := range []string{"/cancel/", "/retry/"} {
 		t.Run(route, func(t *testing.T) {
 			h := newHarness(t, Config{})
-			h.projects.role = func(string, string) (orgs.Role, error) { return orgs.Viewer, nil }
+			h.links.Grant(testProject, testUser, orgs.Viewer)
 
 			acted := false
 			h.jobs.cancel = func(string) error { acted = true; return nil }
@@ -167,7 +167,6 @@ func TestAnOversizedIdNeverReachesTheBackend(t *testing.T) {
 			reached := false
 			h.jobs.get = func(string) (*plmv1.Job, error) { reached = true; return nil, nil }
 			h.jobs.list = func(string, func(string) error) error { reached = true; return nil }
-			h.projects.role = func(string, string) (orgs.Role, error) { reached = true; return orgs.Owner, nil }
 
 			method := http.MethodGet
 			if strings.HasPrefix(path, "/cancel") || strings.HasPrefix(path, "/retry") {
@@ -177,6 +176,7 @@ func TestAnOversizedIdNeverReachesTheBackend(t *testing.T) {
 
 			require.Equal(t, http.StatusNotFound, w.Code)
 			require.False(t, reached)
+			require.Empty(t, h.links.RolesAsked())
 		})
 	}
 }
@@ -201,12 +201,7 @@ func TestNoJobRouteSpendsTheCloudOnceForEveryRequest(t *testing.T) {
 		{"GET /job", http.MethodGet, "/job/" + testJobID, countGets},
 		{"POST /cancel", http.MethodPost, "/cancel/" + testJobID, countGets},
 		{"POST /retry", http.MethodPost, "/retry/" + testJobID, countGets},
-		{"GET /jobs", http.MethodGet, "/jobs/" + testProject, func(h *harness, n *int) {
-			h.projects.role = func(string, string) (orgs.Role, error) {
-				*n++
-				return orgs.None, connect.NewError(connect.CodeNotFound, errors.New("no project"))
-			}
-		}},
+		{"GET /jobs", http.MethodGet, "/jobs/" + testProject, func(*harness, *int) {}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			h := newHarness(t, Config{})
@@ -220,6 +215,7 @@ func TestNoJobRouteSpendsTheCloudOnceForEveryRequest(t *testing.T) {
 				}
 			}
 
+			reached += len(h.links.RolesAsked())
 			require.Less(t, reached, flood, "a stranger reached the cloud once per request")
 			require.Positive(t, limited, "nothing was ever refused")
 		})
@@ -257,11 +253,6 @@ func TestAFloodOfInventedCredentialsMeetsTheGlobalJobLimit(t *testing.T) {
 		JobRate:    Rate{Burst: 2, Per: time.Minute},
 		CallerRate: Rate{Burst: 100, Per: time.Minute},
 	})
-	asked := 0
-	h.callers.caller = func(string) (string, error) {
-		asked++
-		return "", ErrBadCredential
-	}
 
 	codes := []int{}
 	for i := range 4 {
@@ -272,7 +263,7 @@ func TestAFloodOfInventedCredentialsMeetsTheGlobalJobLimit(t *testing.T) {
 		http.StatusUnauthorized, http.StatusUnauthorized,
 		http.StatusTooManyRequests, http.StatusTooManyRequests,
 	}, codes)
-	require.Equal(t, 2, asked, "two verifications, not four")
+	require.Equal(t, 2, h.ids.Asked(), "two verifications, not four")
 }
 
 func TestOneCredentialsBurstDoesNotSpendTheWholeJobAPI(t *testing.T) {

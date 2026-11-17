@@ -17,11 +17,13 @@ import (
 )
 
 // LinksNode is the links l keeps as a service of one node: once started, they answer
-// on auth's protocol, as LinkService answers the cloud's own services.
+// on auth's protocol, as LinkService answers the cloud's own services, and so do the
+// identities it verifies with, if any.
 type LinksNode struct {
 	*Links
-	h        service.Host
-	listener *rpc.Server
+	h          service.Host
+	identities *Identities
+	listener   *rpc.Server
 }
 
 var _ service.Service = (*LinksNode)(nil)
@@ -29,11 +31,20 @@ var _ service.Service = (*LinksNode)(nil)
 // On is l made on the node h is, in auth's place.
 func (l *Links) On(h service.Host) *LinksNode { return &LinksNode{Links: l, h: h} }
 
+// Verifying is n verifying tokens with i too, as auth's IdentityService.
+func (n *LinksNode) Verifying(i *Identities) *LinksNode {
+	n.identities = i
+	return n
+}
+
 func (n *LinksNode) Descriptor() service.Descriptor { return service.Descriptor{Name: service.Auth} }
 
 func (n *LinksNode) Start(ctx context.Context) error {
 	mux := http.NewServeMux()
 	mux.Handle(authv1connect.NewLinkServiceHandler(linkService{n.Links}, codec.Option()))
+	if n.identities != nil {
+		mux.Handle(authv1connect.NewIdentityServiceHandler(identityService{i: n.identities}, codec.Option()))
+	}
 	listener, err := rpc.Listen(ctx, n.h.Peer().Host(), projects.Protocol, mux)
 	if err != nil {
 		return err

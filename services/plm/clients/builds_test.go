@@ -13,10 +13,7 @@ import (
 	"github.com/taubyte/tau/p2p/discovery"
 	plmv1 "github.com/taubyte/tau/pkg/proto/gen/tau/plm/v1"
 	"github.com/taubyte/tau/services/plm/descriptor"
-	"github.com/taubyte/tau/services/plm/ingress"
 )
-
-var _ ingress.Jobs = (*BuildClient)(nil)
 
 func newBuilds(t *testing.T, nodes ...*fakeBuild) *BuildClient {
 	t.Helper()

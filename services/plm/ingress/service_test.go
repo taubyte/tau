@@ -9,40 +9,17 @@ import (
 	"time"
 
 	"github.com/stretchr/testify/require"
+
+	"github.com/taubyte/tau/core/service"
+	"github.com/taubyte/tau/core/service/servicetest"
+	"github.com/taubyte/tau/p2p/peer/peertest"
+	"github.com/taubyte/tau/services/plm/descriptor"
 )
 
-func TestNewRefusesEveryMissingDependency(t *testing.T) {
-	projects, jobs, callers := &fakeProjects{}, &fakeJobs{}, &fakeCallers{}
-
-	type testCase struct {
-		name string
-		call func() (*Service, error)
-		want string
-	}
-	for _, tc := range []testCase{
-		// Omitted entirely: the option was never passed.
-		{"no projects", func() (*Service, error) {
-			return New(Config{}, WithJobs(jobs), WithCallers(callers))
-		}, "projects"},
-		{"no queue", func() (*Service, error) {
-			return New(Config{}, WithProjects(projects), WithCallers(callers))
-		}, "queue"},
-		{"no callers", func() (*Service, error) {
-			return New(Config{}, WithProjects(projects), WithJobs(jobs))
-		}, "verify a caller"},
-
-		// Passed as nil: the option itself refuses, so a bad argument fails
-		// where it was written rather than at the end of New.
-		{"a nil projects", func() (*Service, error) { return New(Config{}, WithProjects(nil)) }, "projects"},
-		{"a nil queue", func() (*Service, error) { return New(Config{}, WithJobs(nil)) }, "queue"},
-		{"nil callers", func() (*Service, error) { return New(Config{}, WithCallers(nil)) }, "verify a caller"},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			s, err := tc.call()
-			require.Nil(t, s)
-			require.ErrorContains(t, err, tc.want)
-		})
-	}
+// lone is a node alone, as plm's routes are made on it.
+func lone(t *testing.T) service.Host {
+	t.Helper()
+	return servicetest.As(servicetest.New(t, peertest.Net(t)), descriptor.PLM.Name)
 }
 
 func TestNewRefusesAnUnusableConfig(t *testing.T) {
@@ -62,7 +39,7 @@ func TestNewRefusesAnUnusableConfig(t *testing.T) {
 		{"a job rate with no period", Config{JobRate: Rate{Burst: 5}}, "no period"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			s, err := New(tc.cfg, WithProjects(&fakeProjects{}), WithJobs(&fakeJobs{}), WithCallers(&fakeCallers{}))
+			s, err := New(lone(t), tc.cfg, &fakeJobs{})
 			require.Nil(t, s)
 			require.ErrorContains(t, err, tc.want)
 		})
@@ -79,7 +56,7 @@ func TestNewRefusesANilOption(t *testing.T) {
 		{"logger", WithLogger(nil)},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			s, err := New(Config{}, WithProjects(&fakeProjects{}), WithJobs(&fakeJobs{}), WithCallers(&fakeCallers{}), tc.opt)
+			s, err := New(lone(t), Config{}, &fakeJobs{}, tc.opt)
 			require.Nil(t, s)
 			require.ErrorContains(t, err, "option")
 		})
@@ -88,8 +65,7 @@ func TestNewRefusesANilOption(t *testing.T) {
 
 func TestAnOptionsOwnErrorSurvives(t *testing.T) {
 	sentinel := errors.New("no")
-	s, err := New(Config{}, WithProjects(&fakeProjects{}), WithJobs(&fakeJobs{}), WithCallers(&fakeCallers{}),
-		func(*options) error { return sentinel })
+	s, err := New(lone(t), Config{}, &fakeJobs{}, func(*options) error { return sentinel })
 	require.Nil(t, s)
 	require.ErrorIs(t, err, sentinel)
 }
@@ -106,15 +82,12 @@ func TestTheRoutesAreAHandlerTheNodeServes(t *testing.T) {
 	require.Equal(t, http.StatusUnauthorized, resp.StatusCode)
 }
 
-func TestServiceNeedsOnlyFakes(t *testing.T) {
-	s, err := New(Config{}, WithProjects(&fakeProjects{}), WithJobs(&fakeJobs{}), WithCallers(&fakeCallers{}),
-		WithLinker(linkedTestProject(t)), WithVault(&fakeVault{}))
-	require.NoError(t, err)
-
+// Every guarded route is served once auth and the vault are on the network.
+func TestTheRoutesNeedOnlyTheCloud(t *testing.T) {
+	h := newHarness(t, Config{})
+	h.vaulted(t)
 	for _, r := range guardedRoutes() {
-		w := httptest.NewRecorder()
-		s.Handler().ServeHTTP(w, authed(r.method, r.path, testToken))
-		require.Less(t, w.Code, 300, r.name)
+		require.Less(t, h.do(t, authed(r.method, r.path, testToken)).Code, 300, r.name)
 	}
 }
 

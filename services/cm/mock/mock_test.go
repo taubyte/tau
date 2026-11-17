@@ -203,3 +203,33 @@ func TestTheMockIssuesWhatItWasToldAndRefusesWhatItWasNot(t *testing.T) {
 	_, err = api.Thumbprint(t.Context(), connect.NewRequest(&cmv1.Empty{}))
 	require.ErrorContains(t, err, "gone")
 }
+
+// The mock signs a claim for a project's name at the entry cm names it under,
+// refuses one for no project, and fails as a test says.
+func TestTheMockClaimsWhatItIsAskedAndRefusesTheRest(t *testing.T) {
+	const project = "01a1e69d-9222-7cb7-aec1-eadfffd7ac13"
+	m := mock.New(settings.Defaults())
+	mn := peertest.Net(t)
+	in := servicetest.New(t, mn)
+	in.Start(t, service.CM, m.On(in.For(t, service.CM)))
+	reader := servicetest.New(t, mn, in)
+	require.Eventually(t, func() bool { return len(reader.Find(settings.Protocol).Known()) > 0 }, 10*time.Second, 10*time.Millisecond)
+	d, err := cm.NewDomains(reader.Host(), cm.On(servicetest.As(reader, "reader")))
+	require.NoError(t, err)
+	t.Cleanup(func() { d.Close() })
+
+	c, err := d.Claim(t.Context(), project, "Shop.Example.COM.")
+	require.NoError(t, err)
+	require.Regexp(t, `^[0-9a-f]{8}\.shop\.example\.com$`, c.GetEntry())
+	require.Equal(t, "txt", c.GetType())
+	require.Equal(t, mock.TokenOf(project, "shop.example.com"), c.GetToken())
+
+	_, err = d.Claim(t.Context(), "not a project", "shop.example.com")
+	require.ErrorIs(t, err, cm.ErrBadClaim)
+	_, err = d.Claim(t.Context(), project, "")
+	require.ErrorIs(t, err, cm.ErrBadClaim)
+	m.Fail(errors.New("gone"))
+	_, err = d.Claim(t.Context(), project, "shop.example.com")
+	require.Error(t, err)
+	require.Equal(t, []string{project + " shop.example.com", "not a project shop.example.com", project + " ", project + " shop.example.com"}, m.Claims())
+}

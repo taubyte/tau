@@ -8,23 +8,17 @@ import (
 	"io"
 	"net/http"
 
-	"connectrpc.com/connect"
 	logging "github.com/ipfs/go-log/v2"
 
 	"github.com/taubyte/tau/core/service"
-	authService "github.com/taubyte/tau/services/auth"
 	"github.com/taubyte/tau/services/cm"
-	"github.com/taubyte/tau/services/manifests"
 	"github.com/taubyte/tau/services/plm/clients"
 	"github.com/taubyte/tau/services/plm/descriptor"
 	"github.com/taubyte/tau/services/plm/ingress"
 	"github.com/taubyte/tau/services/plm/jobs"
-	"github.com/taubyte/tau/services/plm/linked"
-	"github.com/taubyte/tau/services/storage"
-	"github.com/taubyte/tau/services/vault"
 )
 
-// maxConnections bounds the streams plm keeps to auth and to the other build
+// maxConnections bounds the streams plm keeps to the other build
 // nodes. It is small because everything it carries is once per job or per
 // request.
 const maxConnections = 4
@@ -82,7 +76,7 @@ func (f *server) Start(ctx context.Context) error {
 	if err := f.control.Start(ctx); err != nil {
 		return err
 	}
-	options, err := f.wire(ctx, h, cfg)
+	jobs, err := f.jobs(h)
 	if err != nil {
 		return err
 	}
@@ -90,22 +84,21 @@ func (f *server) Start(ctx context.Context) error {
 		return fmt.Errorf("plm: %w", err)
 	}
 	f.also = append(f.also, f.named)
-	svc, err := ingress.New(cfg.Config, options...)
+	svc, err := ingress.New(h, cfg.Config, jobs,
+		ingress.WithLogger(logging.Logger("tau.plm").Infof),
+		ingress.WithCloudFqdn(cfg.CloudFqdn))
 	if err != nil {
 		return err
 	}
 	f.Service = svc
+	f.also = append(f.also, svc)
 	return nil
 }
 
-func (f *server) wire(ctx context.Context, h service.Host, cfg config) ([]ingress.Option, error) {
-	self := h.Peer().Host()
-	auth, err := clients.NewPool(self, clients.Discovered(h, clients.AuthProtocol), clients.AuthProtocol, maxConnections)
-	if err != nil {
-		return nil, err
-	}
-	f.also = append(f.also, closer(auth.Close))
-	others, err := clients.NewPool(self, clients.Others(h, descriptor.Protocol), descriptor.Protocol, maxConnections)
+// jobs is the routes' jobs: this node's control in-process, and the other plm nodes
+// over p2p when it does not lead.
+func (f *server) jobs(h service.Host) (ingress.Jobs, error) {
+	others, err := clients.NewPool(h.Peer().Host(), clients.Others(h, descriptor.Protocol), descriptor.Protocol, maxConnections)
 	if err != nil {
 		return nil, err
 	}
@@ -114,46 +107,7 @@ func (f *server) wire(ctx context.Context, h service.Host, cfg config) ([]ingres
 	if err != nil {
 		return nil, err
 	}
-	builds := routed{here: f.control.Local(), elsewhere: elsewhere, queue: f.control}
-	identities, err := clients.Identities(auth)
-	if err != nil {
-		return nil, err
-	}
-
-	table := manifests.TableOn(h)
-	// A project's links and their credentials are auth's; a developer's secrets are
-	// the vault's.
-	linkedTo := authService.LinksOn(h)
-	projectSecrets := vault.NewClient(h)
-	assets := storage.StoreOn(h)
-	f.also = append(f.also, table, linkedTo, projectSecrets, assets)
-	links := linked.Projects{Links: linkedTo}
-
-	domains, err := cm.NewDomains(self, cm.On(h))
-	if err != nil {
-		return nil, err
-	}
-	f.also = append(f.also, domains)
-
-	options := []ingress.Option{
-		ingress.WithLogger(logging.Logger("tau.plm").Infof),
-		// THE PROJECT TABLE IS AUTH'S: who a project's owner is and what roles it
-		// granted. This role writes it only through the link and grant routes,
-		// after authorizing the caller.
-		ingress.WithLinker(links),
-		ingress.WithProjects(links),
-		// WHO A CALLER IS IS AUTH'S TO SAY, from their tau token.
-		ingress.WithCallers(identities),
-		ingress.WithJobs(builds),
-		ingress.WithCloudFqdn(cfg.CloudFqdn),
-		ingress.WithAssets(assets),
-		ingress.WithPublished(published{table}),
-		// PLM never holds a secret: it is the process strangers reach. A project's
-		// secrets go to the vault over p2p; a link's hook secret is forge's to read.
-		ingress.WithVault(projectSecrets),
-		ingress.WithDomains(claims{domains}),
-	}
-	return options, nil
+	return routed{here: f.control.Local(), elsewhere: elsewhere, queue: f.control}, nil
 }
 
 // Close stops the control, then what Start opened for them.
@@ -188,31 +142,4 @@ func (f *server) Public() http.Handler {
 		return nil
 	}
 	return f.Service.Handler()
-}
-
-// published is what a deployment runs, read back for a developer's build against
-// it.
-type published struct{ manifests.Table }
-
-// Compiled is the object a deployment's pointer names.
-func (p published) Compiled(ctx context.Context, project, environment string) ([]byte, error) {
-	pointer, err := p.Resolve(ctx, project, environment)
-	if err != nil {
-		return nil, err
-	}
-	return p.Object(ctx, pointer.Object)
-}
-
-// claims is the claim route over cm's domain client.
-type claims struct{ d *cm.Domains }
-
-func (c claims) Claim(ctx context.Context, project, fqdn string) (ingress.DomainClaim, error) {
-	claim, err := c.d.Claim(ctx, project, fqdn)
-	if errors.Is(err, cm.ErrBadClaim) {
-		return ingress.DomainClaim{}, connect.NewError(connect.CodeInvalidArgument, err)
-	}
-	if err != nil {
-		return ingress.DomainClaim{}, err
-	}
-	return ingress.DomainClaim{Entry: claim.GetEntry(), Type: claim.GetType(), Token: claim.GetToken()}, nil
 }

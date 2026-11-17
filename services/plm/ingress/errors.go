@@ -9,7 +9,10 @@ import (
 	"time"
 
 	"connectrpc.com/connect"
+	"github.com/taubyte/tau/core/service"
+	"github.com/taubyte/tau/services/cm"
 	"github.com/taubyte/tau/services/plm/linked"
+	"github.com/taubyte/tau/services/vault"
 )
 
 // errors.go is this role's one code table: everything answered to the internet
@@ -65,6 +68,9 @@ var (
 	// carries the upstream's own words: a stranger learns that this cloud is
 	// unhappy, not which of its services is.
 	errUpstream = problem(http.StatusBadGateway, "upstream failure")
+
+	// errOutOfReach is a service a route asks that no node answers for.
+	errOutOfReach = problem(http.StatusServiceUnavailable, "a service this route needs is out of reach")
 )
 
 // respond writes err as a status and a small json body; a decided answer wins
@@ -84,12 +90,21 @@ func respond(w http.ResponseWriter, err error) {
 	writeJSON(w, status, map[string]string{"error": msg})
 }
 
+// outOfReach is whether err says no node answers for a service a route asks: out of
+// reach, not refused.
+func outOfReach(err error) bool {
+	return errors.Is(err, service.ErrNoneRuns) || errors.Is(err, vault.ErrNoVault) || errors.Is(err, cm.ErrNoPeers)
+}
+
 // translate maps a connect code onto a status. ErrNoBackend wraps with %w, so its
 // Unavailable still becomes a 503.
 func translate(err error) (int, string) {
 	// A project manifests has no record of is the same 404 a denial is.
 	if errors.Is(err, linked.ErrNotLinked) {
 		return errDenied.status, errDenied.msg
+	}
+	if outOfReach(err) {
+		return errOutOfReach.status, errOutOfReach.msg
 	}
 	switch connect.CodeOf(err) {
 	case connect.CodeNotFound, connect.CodePermissionDenied:

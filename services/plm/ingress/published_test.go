@@ -1,9 +1,10 @@
-package plm
+package ingress
 
 import (
 	"testing"
 
 	"github.com/taubyte/tau/services/manifests"
+	"github.com/taubyte/tau/services/plm/clients"
 
 	"github.com/stretchr/testify/require"
 )
@@ -31,3 +32,6 @@ func TestWhatIsPublishedIsReadBackFromTheRegister(t *testing.T) {
 	_, err = p.Compiled(t.Context(), "shop", "preview")
 	require.Error(t, err)
 }
+
+// Another plm node's jobs are what the routes ask when this one does not lead.
+var _ Jobs = (*clients.BuildClient)(nil)

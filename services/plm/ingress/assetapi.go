@@ -59,10 +59,6 @@ func (s *Service) handleJobAsset(w http.ResponseWriter, r *http.Request, token, 
 func asStored(stored io.ReadCloser) io.ReadCloser { return stored }
 
 func (s *Service) serveJobAsset(w http.ResponseWriter, r *http.Request, token, jobID, name string, pick func(assets, logs map[string]string, key string) string, contentType string, decode func(io.ReadCloser) io.ReadCloser) {
-	if s.assets == nil {
-		respond(w, problem(http.StatusServiceUnavailable, "this node reads no asset store"))
-		return
-	}
 	key, err := pathID(r, name)
 	if err != nil {
 		respond(w, err)
@@ -85,7 +81,7 @@ func (s *Service) serveJobAsset(w http.ResponseWriter, r *http.Request, token, j
 	stored, err := s.assets.Read(r.Context(), cid)
 	if err != nil {
 		s.log("reading %s of job %s: %v", cid, jobID, err)
-		respond(w, errUpstream)
+		respond(w, unread(err))
 		return
 	}
 	content := decode(stored)

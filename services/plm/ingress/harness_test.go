@@ -13,68 +13,40 @@ import (
 	"time"
 
 	"connectrpc.com/connect"
+	"github.com/libp2p/go-libp2p/core/protocol"
 	"github.com/stretchr/testify/require"
 
+	"github.com/taubyte/tau/core/service"
+	"github.com/taubyte/tau/core/service/servicetest"
+	"github.com/taubyte/tau/p2p/peer"
+	"github.com/taubyte/tau/p2p/peer/peertest"
 	plmv1 "github.com/taubyte/tau/pkg/proto/gen/tau/plm/v1"
+	authService "github.com/taubyte/tau/services/auth"
+	authmock "github.com/taubyte/tau/services/auth/mock"
 	"github.com/taubyte/tau/services/auth/orgs"
+	cmmock "github.com/taubyte/tau/services/cm/mock"
+	"github.com/taubyte/tau/services/cm/settings"
+	"github.com/taubyte/tau/services/manifests"
+	"github.com/taubyte/tau/services/manifests/manifeststest"
+	"github.com/taubyte/tau/services/plm/descriptor"
+	"github.com/taubyte/tau/services/storage"
+	"github.com/taubyte/tau/services/vault"
+	"github.com/taubyte/tau/services/vault/vaulttest"
 )
 
-// The fixture is fakes and an httptest recorder: no libp2p host, listener or
-// port.
+// The fixture is plm's routes on an instance reaching auth over the network as plm
+// does, with plm's own jobs faked, and the vault, cm, storage and manifests started
+// on the network by the tests that reach them.
 
 const (
-	testRepoKey = "github.com/acme/pay"
-	testProject = "proj-1"
-	testJobID   = "9913daff5bd6d6b306ccef31848fe940e88a62ca8b8187435af49c5d6ee39277"
-	testToken   = "tau_token"
-	testUser    = "user-1"
-	testSHA     = "1111111111111111111111111111111111111111"
+	testRepoKey  = "github.com/acme/pay"
+	testProject  = "01a1e69d-9222-7cb7-aec1-eadfffd7ac13"
+	otherProject = "01a1e69d-9222-7cb7-aec1-eadfffd7ac14"
+	testJobID    = "9913daff5bd6d6b306ccef31848fe940e88a62ca8b8187435af49c5d6ee39277"
+	testToken    = "tau_token"
+	testUser     = "user-1"
+	testSHA      = "1111111111111111111111111111111111111111"
 )
-
-// fakeProjects makes testUser the owner of testProject, which testRepoKey
-// belongs to, unless a test says otherwise.
-type fakeProjects struct {
-	role    func(project, user string) (orgs.Role, error)
-	project func(key string) (string, error)
-}
-
-func (f *fakeProjects) Role(_ context.Context, project, user string) (orgs.Role, error) {
-	if f.role != nil {
-		return f.role(project, user)
-	}
-	if project != testProject {
-		return orgs.None, connect.NewError(connect.CodeNotFound, fmt.Errorf("no project %s", project))
-	}
-	if user == testUser {
-		return orgs.Owner, nil
-	}
-	return orgs.None, nil
-}
-
-func (f *fakeProjects) Project(_ context.Context, key string) (string, error) {
-	if f.project != nil {
-		return f.project(key)
-	}
-	if key != testRepoKey {
-		return "", connect.NewError(connect.CodeNotFound, fmt.Errorf("no repository %s", key))
-	}
-	return testProject, nil
-}
-
-// fakeCallers verifies testToken as testUser and refuses anything else.
-type fakeCallers struct {
-	caller func(token string) (string, error)
-}
-
-func (f *fakeCallers) Caller(_ context.Context, token string) (string, error) {
-	if f.caller != nil {
-		return f.caller(token)
-	}
-	if token != testToken {
-		return "", ErrBadCredential
-	}
-	return testUser, nil
-}
 
 type enqueued struct {
 	repositoryKey string
@@ -186,11 +158,15 @@ func (f *fakeJobs) enqueues() []enqueued {
 
 type harness struct {
 	*Service
-	projects *fakeProjects
-	callers  *fakeCallers
-	jobs     *fakeJobs
-	clock    *clock
-	logs     *logs
+	links *authmock.Links
+	ids   *authmock.Identities
+	jobs  *fakeJobs
+	clock *clock
+	logs  *logs
+
+	mn    *peer.Mocknet
+	in    *servicetest.Instance
+	nodes []*servicetest.Instance
 }
 
 type clock struct {
@@ -227,22 +203,128 @@ func (l *logs) joined() string {
 	return strings.Join(l.lines, "\n")
 }
 
+// newHarness is plm's routes, auth linking testRepoKey to testProject, proven and
+// owned by testUser, whose token is testToken.
 func newHarness(t *testing.T, cfg Config, opts ...Option) *harness {
 	t.Helper()
+	links := authmock.NewLinks()
+	links.Link(testProject, testRepoKey)
+	links.Grant(testProject, testUser, orgs.Owner)
+	return newHarnessOver(t, cfg, links, opts...)
+}
 
-	h := &harness{
-		projects: &fakeProjects{},
-		callers:  &fakeCallers{},
-		jobs:     &fakeJobs{},
-		clock:    &clock{at: time.Unix(1700000000, 0).UTC()},
-		logs:     &logs{},
+// newHarnessOver is plm's routes on an instance whose auth keeps links, and verifies
+// testToken as testUser and "tok-<name>" as <name>.
+func newHarnessOver(t *testing.T, cfg Config, links *authmock.Links, opts ...Option) *harness {
+	t.Helper()
+	ids := authmock.NewIdentities()
+	ids.Issue(testToken, testUser)
+	for _, name := range []string{testUser, "mallory", "x"} {
+		ids.Issue("tok-"+name, name)
 	}
-
-	opts = append([]Option{WithClock(h.clock.now), WithLogger(h.logs.write)}, opts...)
-	svc, err := New(cfg, append([]Option{WithProjects(h.projects), WithJobs(h.jobs), WithCallers(h.callers)}, opts...)...)
+	mn := peertest.Net(t)
+	auth := servicetest.New(t, mn)
+	auth.Start(t, service.Auth, links.On(auth.For(t, service.Auth)).Verifying(ids))
+	in := servicetest.New(t, mn, auth)
+	h := &harness{
+		links: links,
+		ids:   ids,
+		jobs:  &fakeJobs{},
+		clock: &clock{at: time.Unix(1700000000, 0).UTC()},
+		logs:  &logs{},
+		mn:    mn,
+		in:    in,
+		nodes: []*servicetest.Instance{auth, in},
+	}
+	h.found(t, authService.Protocol)
+	svc, err := New(servicetest.As(in, descriptor.PLM.Name), cfg, h.jobs,
+		append([]Option{WithClock(h.clock.now), WithLogger(h.logs.write)}, opts...)...)
 	require.NoError(t, err)
+	t.Cleanup(func() { svc.Close() })
 	h.Service = svc
 	return h
+}
+
+// registered is plm's routes, auth keeping no link a test did not make.
+func registered(t *testing.T, opts ...Option) (*harness, *authmock.Links) {
+	t.Helper()
+	return registeredWith(t, Config{}, opts...)
+}
+
+func registeredWith(t *testing.T, cfg Config, opts ...Option) (*harness, *authmock.Links) {
+	t.Helper()
+	links := authmock.NewLinks()
+	return newHarnessOver(t, cfg, links, opts...), links
+}
+
+// instance is another instance on the harness's network.
+func (h *harness) instance(t *testing.T) *servicetest.Instance {
+	t.Helper()
+	in := servicetest.New(t, h.mn, h.nodes...)
+	h.nodes = append(h.nodes, in)
+	return in
+}
+
+// found is once the routes' instance finds what serves id.
+func (h *harness) found(t *testing.T, id protocol.ID) {
+	t.Helper()
+	require.Eventually(t, func() bool { return len(h.in.Find(id).Known()) > 0 }, 10*time.Second, 10*time.Millisecond, "discovery never found %s", id)
+}
+
+// vaulted is a vault on the network, found by the routes.
+func (h *harness) vaulted(t *testing.T) *vaulttest.Vault {
+	t.Helper()
+	v := vaulttest.Serve(t, h.instance(t))
+	h.found(t, vault.Protocol)
+	return v
+}
+
+// claiming is cm on the network, found by the routes, signing domain claims.
+func (h *harness) claiming(t *testing.T) *cmmock.CM {
+	t.Helper()
+	in := h.instance(t)
+	c := cmmock.New(settings.Defaults())
+	in.Start(t, service.CM, c.On(in.For(t, service.CM)))
+	h.found(t, settings.Protocol)
+	return c
+}
+
+// storing is storage on the network, found by the routes, keeping each content; it
+// answers each one's cid.
+func (h *harness) storing(t *testing.T, contents ...string) []string {
+	t.Helper()
+	in := h.instance(t)
+	in.Start(t, service.CM, cmmock.New(settings.Defaults()).On(in.For(t, service.CM)))
+	st, err := storage.New(in.For(t, storage.Descriptor.Name))
+	require.NoError(t, err)
+	in.Start(t, storage.Descriptor.Name, st)
+	h.found(t, storage.Protocol)
+
+	assets := storage.StoreOn(servicetest.As(h.instance(t), "builder"))
+	t.Cleanup(func() { assets.Close() })
+	at, err := storage.NewAddress("shop", "prod", storage.AssetsBucket, "build")
+	require.NoError(t, err)
+	cids := make([]string, len(contents))
+	for i, content := range contents {
+		require.Eventually(t, func() bool {
+			v, err := assets.Put(t.Context(), at, fmt.Sprintf("content-%d", i), storage.Object{}, strings.NewReader(content))
+			cids[i] = v.Record.RootCID
+			return err == nil && cids[i] != ""
+		}, 30*time.Second, 50*time.Millisecond, "storage never took the content")
+	}
+	return cids
+}
+
+// publishing is manifests on the network, found by the routes, holding what each
+// "project/environment" was published with.
+func (h *harness) publishing(t *testing.T, deployments map[string]string) {
+	t.Helper()
+	r := manifeststest.Serve(t, h.instance(t))
+	h.found(t, manifests.Protocol)
+	for at, compiled := range deployments {
+		project, environment, _ := strings.Cut(at, "/")
+		r.Publish(t, manifests.Publication{Project: project, Environment: environment, Revision: 1, Compiled: []byte(compiled)})
+	}
 }
 
 // do runs one request through the real mux and returns the recorder.

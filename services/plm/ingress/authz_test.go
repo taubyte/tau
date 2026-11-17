@@ -9,6 +9,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	plmv1 "github.com/taubyte/tau/pkg/proto/gen/tau/plm/v1"
+	authmock "github.com/taubyte/tau/services/auth/mock"
 	"github.com/taubyte/tau/services/auth/orgs"
 )
 
@@ -35,8 +36,9 @@ func TestEveryRouteServesItsRoleAndAboveAndDeniesBelow(t *testing.T) {
 	for _, r := range guardedRoutes() {
 		for _, role := range everyRole {
 			t.Run(r.name+"/"+role.String(), func(t *testing.T) {
-				h := newHarness(t, Config{}, WithLinker(linkedTestProject(t)), WithVault(&fakeVault{}))
-				h.projects.role = func(string, string) (orgs.Role, error) { return role, nil }
+				h := newHarness(t, Config{})
+				h.vaulted(t)
+				h.links.Grant(testProject, testUser, role)
 				w := h.do(t, authed(r.method, r.path, testToken))
 				if role >= r.want {
 					require.Less(t, w.Code, 300, bodyOf(t, w))
@@ -51,14 +53,14 @@ func TestEveryRouteServesItsRoleAndAboveAndDeniesBelow(t *testing.T) {
 func TestACallerWhoProvedNothingLearnsNothing(t *testing.T) {
 	for _, r := range guardedRoutes() {
 		t.Run(r.name, func(t *testing.T) {
-			h := newHarness(t, Config{}, WithLinker(linkedTestProject(t)), WithVault(&fakeVault{}))
+			h := newHarness(t, Config{})
 			reached := false
 			h.jobs.get = func(string) (*plmv1.Job, error) { reached = true; return nil, nil }
-			h.projects.role = func(string, string) (orgs.Role, error) { reached = true; return orgs.Owner, nil }
 
 			require.Equal(t, http.StatusUnauthorized, h.do(t, authed(r.method, r.path, "")).Code)
 			require.Equal(t, http.StatusUnauthorized, h.do(t, authed(r.method, r.path, "not-a-tau-token")).Code)
 			require.False(t, reached)
+			require.Empty(t, h.links.RolesAsked())
 		})
 	}
 }
@@ -90,7 +92,10 @@ func TestAuthsAnswersAboutACaller(t *testing.T) {
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			h := newHarness(t, Config{})
-			h.callers.caller = func(string) (string, error) { return c.user, c.err }
+			if c.err != nil {
+				h.ids.Fail(c.err)
+			}
+			h.ids.Issue(testToken, c.user)
 			w := h.do(t, authed(http.MethodGet, "/job/"+testJobID, testToken))
 			require.Equal(t, c.want, w.Code)
 			require.NotContains(t, bodyOf(t, w), "dial")
@@ -100,13 +105,9 @@ func TestAuthsAnswersAboutACaller(t *testing.T) {
 
 func TestTheRoleIsAskedForTheCallerOnTheJobsProject(t *testing.T) {
 	h := newHarness(t, Config{})
-	var asked []string
-	h.projects.role = func(project, user string) (orgs.Role, error) {
-		asked = append(asked, project+" "+user)
-		return orgs.Viewer, nil
-	}
+	h.links.Grant(testProject, testUser, orgs.Viewer)
 	require.Equal(t, http.StatusOK, h.do(t, authed(http.MethodGet, "/job/"+testJobID, testToken)).Code)
-	require.Equal(t, []string{testProject + " " + testUser}, asked)
+	require.Equal(t, []string{testProject + " " + testUser}, h.links.RolesAsked())
 }
 
 func TestAJobWhoseRepositoryNoProjectOwnsIsDenied(t *testing.T) {
@@ -119,9 +120,7 @@ func TestAJobWhoseRepositoryNoProjectOwnsIsDenied(t *testing.T) {
 
 func TestARoleThatCannotBeReadIsNeverADenial(t *testing.T) {
 	h := newHarness(t, Config{})
-	h.projects.role = func(string, string) (orgs.Role, error) {
-		return orgs.None, connect.NewError(connect.CodeUnavailable, errors.New("register down"))
-	}
+	h.links.FailOn(authmock.AskRole, connect.NewError(connect.CodeUnavailable, errors.New("register down")))
 	require.Equal(t, http.StatusServiceUnavailable, h.do(t, authed(http.MethodGet, "/jobs/"+testProject, testToken)).Code)
 	require.Equal(t, http.StatusServiceUnavailable, h.do(t, authed(http.MethodGet, "/job/"+testJobID, testToken)).Code)
 }

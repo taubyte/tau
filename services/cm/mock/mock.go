@@ -1,5 +1,6 @@
 // Package mock is cm for tests: the region's settings, which a test sets and changes,
-// and the certificates it issues, answered the way cm answers them. It runs on a test
+// the certificates it issues and the domain claims it signs, answered the way cm
+// answers them. It runs on a test
 // host or a dream node, so a service reads it through the same client it reads cm
 // through.
 package mock
@@ -23,6 +24,7 @@ type CM struct {
 	region  settings.Region
 	failing error
 	certs   certs
+	claims  []string
 }
 
 var (
@@ -83,6 +85,7 @@ func (n *Node) Start(ctx context.Context) error {
 	mux := http.NewServeMux()
 	settings.Serve(mux, n.CM)
 	mux.Handle(cmv1connect.NewCertificateServiceHandler(certificates{c: n.CM}, codec.Option()))
+	mux.Handle(cmv1connect.NewDomainServiceHandler(domains{c: n.CM}, codec.Option()))
 	listener, err := rpc.Listen(ctx, n.h.Peer().Host(), settings.Protocol, mux)
 	if err != nil {
 		return err

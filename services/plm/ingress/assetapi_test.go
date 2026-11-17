@@ -2,25 +2,30 @@ package ingress
 
 import (
 	"bytes"
-	"context"
 	"errors"
 	"io"
 	"net/http"
-	"strings"
 	"testing"
 
+	"connectrpc.com/connect"
 	"github.com/stretchr/testify/require"
+	plmv1 "github.com/taubyte/tau/pkg/proto/gen/tau/plm/v1"
 	"github.com/taubyte/tau/services/plm/livelog"
 )
 
-type fakeAssets map[string]string
-
-func (f fakeAssets) Read(_ context.Context, cid string) (io.ReadCloser, error) {
-	v, ok := f[cid]
-	if !ok {
-		return nil, errors.New("no such content")
+// keeping is testJobID's record naming its log and its resource's artifact by the
+// cids storage kept them under.
+func keeping(log, asset string) func(string) (*plmv1.Job, error) {
+	return func(id string) (*plmv1.Job, error) {
+		if id != testJobID {
+			return nil, connect.NewError(connect.CodeNotFound, errors.New("no job "+id))
+		}
+		return &plmv1.Job{
+			Id: id, Status: plmv1.JobStatus_JobStatusSuccess, RepositoryKey: testRepoKey, Ref: "refs/heads/main",
+			CommitSha: testSHA, Timestamp: 1700000000, Attempt: 1,
+			Logs: map[string]string{"2026-01-01T00:00:00Z": log}, AssetCid: map[string]string{"resource-1": asset},
+		}, nil
 	}
-	return io.NopCloser(strings.NewReader(v)), nil
 }
 
 // lzwOf is the log of a run that said text, as plm stores it.
@@ -32,7 +37,9 @@ func lzwOf(t *testing.T, text string) string {
 }
 
 func TestJobAssets(t *testing.T) {
-	h := newHarness(t, Config{}, WithAssets(fakeAssets{"bafylog": lzwOf(t, "built ok\n"), "bafyasset": "\x00wasm"}))
+	h := newHarness(t, Config{})
+	cids := h.storing(t, lzwOf(t, "built ok\n"), "\x00wasm")
+	h.jobs.get = keeping(cids[0], cids[1])
 
 	w := h.do(t, authed(http.MethodGet, "/job/"+testJobID+"/logs/2026-01-01T00:00:00Z", testToken))
 	require.Equal(t, http.StatusOK, w.Code)
@@ -44,21 +51,22 @@ func TestJobAssets(t *testing.T) {
 	require.Equal(t, "\x00wasm", bodyOf(t, w))
 
 	for path, want := range map[string]int{
-		"/job/" + testJobID + "/assets/bafyasset": http.StatusNotFound,
-		"/job/" + testJobID + "/logs/other":       http.StatusNotFound,
-		"/job/nope/assets/resource-1":             http.StatusNotFound,
+		"/job/" + testJobID + "/assets/" + cids[1]: http.StatusNotFound,
+		"/job/" + testJobID + "/logs/other":        http.StatusNotFound,
+		"/job/nope/assets/resource-1":              http.StatusNotFound,
 	} {
 		require.Equal(t, want, h.do(t, authed(http.MethodGet, path, testToken)).Code, path)
 	}
 	require.Equal(t, http.StatusUnauthorized, h.do(t, authed(http.MethodGet, "/job/"+testJobID+"/assets/resource-1", "stranger")).Code)
 
-	bad := newHarness(t, Config{}, WithAssets(fakeAssets{}))
+	// AN ARTIFACT STORAGE DOES NOT HOLD is the store's failure, and none to read from
+	// is out of reach.
+	bad := newHarness(t, Config{})
+	bad.storing(t)
 	require.Equal(t, http.StatusBadGateway, bad.do(t, authed(http.MethodGet, "/job/"+testJobID+"/assets/resource-1", testToken)).Code)
 
 	none := newHarness(t, Config{})
 	require.Equal(t, http.StatusServiceUnavailable, none.do(t, authed(http.MethodGet, "/job/"+testJobID+"/assets/resource-1", testToken)).Code)
-	_, err := New(Config{}, WithAssets(nil))
-	require.Error(t, err)
 }
 
 func TestCloud(t *testing.T) {

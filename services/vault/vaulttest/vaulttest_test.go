@@ -81,6 +81,36 @@ func reads(t *testing.T, s side, c *vault.Client) []answer {
 	return out
 }
 
+// kept is what a client keeping secrets is told: the names listed once two are set
+// beside one in another environment, and once one of them is deleted.
+func kept(t *testing.T, c *vault.Client) [][]string {
+	t.Helper()
+	ctx := t.Context()
+	require.NoError(t, c.Set(ctx, "shop", "staging", "b", []byte("2")))
+	require.NoError(t, c.Set(ctx, "shop", "staging", "a", []byte("1")))
+	require.NoError(t, c.Set(ctx, "shop", "dev", "c", []byte("3")))
+	var out [][]string
+	require.Eventually(t, func() bool {
+		names, err := c.List(ctx, "shop", "staging")
+		if err != nil || len(names) != 2 {
+			return false
+		}
+		out = append(out, names)
+		return true
+	}, 30*time.Second, 50*time.Millisecond)
+	require.NoError(t, c.Delete(ctx, "shop", "staging", "a"))
+	require.NoError(t, c.Delete(ctx, "shop", "staging", "never-set"))
+	require.Eventually(t, func() bool {
+		names, err := c.List(ctx, "shop", "staging")
+		if err != nil || len(names) != 1 {
+			return false
+		}
+		out = append(out, names)
+		return true
+	}, 30*time.Second, 50*time.Millisecond)
+	return out
+}
+
 // The mock answers a reader as the vault does, so a test reading through it reads
 // what it would read from a vault.
 func TestTheMockAnswersAsTheVaultDoes(t *testing.T) {
@@ -99,6 +129,7 @@ func TestTheMockAnswersAsTheVaultDoes(t *testing.T) {
 	c := vault.NewClient(servicetest.As(reader, "reader"))
 	t.Cleanup(func() { c.Close() })
 	want := reads(t, real{c}, c)
+	wantKept := kept(t, c)
 
 	apart := peertest.Net(t)
 	m := servicetest.New(t, apart)
@@ -109,6 +140,15 @@ func TestTheMockAnswersAsTheVaultDoes(t *testing.T) {
 	t.Cleanup(func() { c.Close() })
 	require.Equal(t, want, reads(t, mocked{mock}, c))
 	require.Positive(t, mock.Asked())
+	require.Equal(t, wantKept, kept(t, c))
+	require.Equal(t, "2", mock.Held()["shop/staging/b"])
+
+	mock.Fail(connect.NewError(connect.CodePermissionDenied, errors.New("no")))
+	_, err = c.List(t.Context(), "shop", "staging")
+	require.Equal(t, connect.CodePermissionDenied, connect.CodeOf(err))
+	mock.Fail(errors.New("down"))
+	require.Error(t, c.Set(t.Context(), "shop", "staging", "x", nil))
+	require.Error(t, c.Delete(t.Context(), "shop", "staging", "b"))
 }
 
 // ringed waits until the keyring on node has a ring to seal under.

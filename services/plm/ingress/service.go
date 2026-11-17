@@ -3,17 +3,18 @@ package ingress
 import (
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"strings"
 	"time"
 
+	"github.com/taubyte/tau/core/service"
 	"github.com/taubyte/tau/services/plm/uploads"
 )
 
 // Service is plm's public half: its routes, attached to its node's HTTP at
-// plm.tau.<cloud> (D111), and the questions it may ask the rest of the cloud
-// through interfaces. It binds no port and holds no host.Host, so the swarm cannot
-// dial it.
+// plm.tau.<cloud> (D111), and the clients it asks the rest of the cloud through. It
+// binds no port and holds no host.Host, so the swarm cannot dial it.
 type Service struct {
 	projects  Projects
 	callers   Callers
@@ -34,6 +35,9 @@ type Service struct {
 	// The job API's two limiters (ratelimit.go).
 	callerBuckets *cache[*bucket]
 	globalJobs    *bucket
+
+	// also is the clients the Service opened, closed with it.
+	also []io.Closer
 }
 
 // Option configures an options value; New builds the Service once from the
@@ -41,100 +45,10 @@ type Service struct {
 type Option func(*options) error
 
 type options struct {
-	projects  Projects
-	callers   Callers
-	jobs      Jobs
-	vault     Vault
-	domains   Domains
-	linker    Linker
-	assets    Assets
-	published Published
 	cloudFqdn string
 
 	now  func() time.Time
 	logf func(format string, args ...any)
-}
-
-// WithProjects is what a caller is authorized against. Required.
-func WithProjects(p Projects) Option {
-	return func(o *options) error {
-		if p == nil {
-			return errors.New("build: no projects to authorize against")
-		}
-		o.projects = p
-		return nil
-	}
-}
-
-// WithJobs is where work is queued. Required, and an interface: ingress never
-// builds its own route to jobs.
-func WithJobs(b Jobs) Option {
-	return func(o *options) error {
-		if b == nil {
-			return errors.New("build: no queue to push into")
-		}
-		o.jobs = b
-		return nil
-	}
-}
-
-// WithVault is where secret values are written. Optional: without it the secret
-// routes answer as a denial does.
-func WithVault(v Vault) Option {
-	return func(o *options) error {
-		if v == nil {
-			return errors.New("build: no vault to write secrets into")
-		}
-		o.vault = v
-		return nil
-	}
-}
-
-// WithDomains is where a domain claim is signed. Optional: without it the
-// claim route answers the 404 a denial gets.
-func WithDomains(d Domains) Option {
-	return func(o *options) error {
-		if d == nil {
-			return errors.New("build: no domains to claim with")
-		}
-		o.domains = d
-		return nil
-	}
-}
-
-// WithLinker reads linked projects from auth's project table, for uploads, which
-// it is required by.
-func WithLinker(l Linker) Option {
-	return func(o *options) error {
-		if l == nil {
-			return errors.New("build: no linker to record projects with")
-		}
-		o.linker = l
-		return nil
-	}
-}
-
-// WithAssets is where a finished job's logs and artifacts are read from.
-// Optional: without it those routes answer 503.
-func WithAssets(a Assets) Option {
-	return func(o *options) error {
-		if a == nil {
-			return errors.New("build: nil assets")
-		}
-		o.assets = a
-		return nil
-	}
-}
-
-// WithCallers verifies a caller's tau token. Required.
-func WithCallers(c Callers) Option {
-	return func(o *options) error {
-		if c == nil {
-			return errors.New("build: no way to verify a caller")
-		}
-		o.callers = c
-		return nil
-	}
 }
 
 // WithCloudFqdn is the cloud's zone, which GET /cloud answers with.
@@ -169,12 +83,15 @@ func WithLogger(logf func(format string, args ...any)) Option {
 	}
 }
 
-// New validates and allocates and binds nothing until Start. Every required
-// dependency is an interface injected through a With… that refuses nil.
-func New(cfg Config, opts ...Option) (*Service, error) {
+// New is plm's routes on h, asking jobs for plm's own jobs and the rest of the cloud
+// through clients it builds from h, each found by discovery. It binds nothing.
+func New(h service.Host, cfg Config, jobs Jobs, opts ...Option) (*Service, error) {
 	effective, err := cfg.withDefaults()
 	if err != nil {
 		return nil, err
+	}
+	if jobs == nil {
+		return nil, errors.New("build: no queue to push into")
 	}
 
 	o := options{now: time.Now, logf: func(string, ...any) {}}
@@ -186,20 +103,6 @@ func New(cfg Config, opts ...Option) (*Service, error) {
 		}
 	}
 
-	// Every dependency is checked AFTER the options have run, so a missing one
-	// is reported as missing rather than as a nil that surfaces on the first
-	// request.
-	switch {
-	case o.projects == nil:
-		return nil, errors.New("build: no projects to authorize against")
-	case o.jobs == nil:
-		return nil, errors.New("build: no queue to push into")
-	case effective.Uploads != "" && o.linker == nil:
-		return nil, errors.New("build: uploads need a linker to name the repository an upload is a commit of")
-	case o.callers == nil:
-		return nil, errors.New("build: no way to verify a caller")
-	}
-
 	var held *uploads.Dir
 	if effective.Uploads != "" {
 		if held, err = uploads.Open(effective.Uploads); err != nil {
@@ -207,20 +110,25 @@ func New(cfg Config, opts ...Option) (*Service, error) {
 		}
 	}
 
+	r, also, err := reach(h)
+	if err != nil {
+		return nil, errors.Join(err, closeAll(also))
+	}
 	s := &Service{
 		uploads:   held,
-		projects:  o.projects,
-		callers:   o.callers,
-		jobs:      o.jobs,
-		vault:     o.vault,
-		domains:   o.domains,
-		linker:    o.linker,
-		assets:    o.assets,
-		published: o.published,
+		projects:  r.projects,
+		callers:   r.callers,
+		jobs:      jobs,
+		vault:     r.vault,
+		domains:   r.domains,
+		linker:    r.linker,
+		assets:    r.assets,
+		published: r.published,
 		cfg:       effective,
 		cloudFqdn: o.cloudFqdn,
 		now:       o.now,
 		logf:      o.logf,
+		also:      also,
 	}
 
 	// A bucket lives one refill period.
@@ -234,16 +142,15 @@ func New(cfg Config, opts ...Option) (*Service, error) {
 // Handler is the routes, which plm attaches to its node's HTTP.
 func (s *Service) Handler() http.Handler { return s.router }
 
-func (s *Service) log(format string, args ...any) { s.logf(format, args...) }
+// Close closes the clients the routes ask the cloud through.
+func (s *Service) Close() error { return closeAll(s.also) }
 
-// WithPublished is how a deployment's compiled object is read back for
-// `tau build --published`. Optional: without one that route is a 404.
-func WithPublished(p Published) Option {
-	return func(o *options) error {
-		if p == nil {
-			return errors.New("build: nil published")
-		}
-		o.published = p
-		return nil
+func closeAll(cs []io.Closer) error {
+	var errs []error
+	for i := len(cs) - 1; i >= 0; i-- {
+		errs = append(errs, cs[i].Close())
 	}
+	return errors.Join(errs...)
 }
+
+func (s *Service) log(format string, args ...any) { s.logf(format, args...) }
