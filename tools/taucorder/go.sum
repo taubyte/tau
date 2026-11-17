@@ -611,6 +611,8 @@ github.com/samyfodil/musql v0.5.0 h1:ruP5zqHS1G+rJo9vAnx81tBITC9C76sC50hFp/r0tBk
 github.com/samyfodil/musql v0.5.0/go.mod h1:2qx2oHroM/bJXKsDVcUu/CViAk/0eXSjqYsMSdXO6O4=
 github.com/samyfodil/musql v0.6.0 h1:W5BVnsQeCEmOwb5Bpqb1j9KQAL+71xLuJ618lGUCXnw=
 github.com/samyfodil/musql v0.6.0/go.mod h1:2qx2oHroM/bJXKsDVcUu/CViAk/0eXSjqYsMSdXO6O4=
+github.com/samyfodil/musql v0.6.1-0.20261117000813-ef0507bf5000 h1:WJkWF+vweBslcdWS5KNntLaHbZXWTHO8P6I6x7/B8k4=
+github.com/samyfodil/musql v0.6.1-0.20261117000813-ef0507bf5000/go.mod h1:2qx2oHroM/bJXKsDVcUu/CViAk/0eXSjqYsMSdXO6O4=
 github.com/samyfodil/wazy v0.7.0 h1:5Eaxv0OKcs+fZkRC3nwLjgCEvipCez+CfvvaxthwAPg=
 github.com/samyfodil/wazy v0.7.0/go.mod h1:jpXcoooWi9CQPnN1fzwt/A0w3AMRn/s6PQDunF55SIM=
 github.com/sergi/go-diff v1.2.0/go.mod h1:STckp+ISIX8hZLjrqAeVduY0gWCT9IjLuqbuNXdaHfM=
