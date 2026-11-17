@@ -237,13 +237,12 @@ var (
 	_ Store       = (*raft.MockCluster)(nil)
 )
 
-// Repositories asks auth's project table which project a pushed
-// repository belongs to; an unregistered repository is refused before anything
-// is queued.
+// Repositories asks auth's links which projects a pushed repository belongs to; an
+// unregistered repository is refused before anything is queued.
 type Repositories interface {
-	// Project returns the id of the project a repository belongs to, or an
-	// error when this cloud has no registered repository under that key.
-	Project(ctx context.Context, repositoryKey string) (projectID string, err error)
+	// Projects returns the ids of every project with a proven link to a
+	// repository, in order, or an error when this cloud has none under that key.
+	Projects(ctx context.Context, repositoryKey string) (projectIDs []string, err error)
 }
 
 // Action names what a caller is trying to do, for the Authorizer.

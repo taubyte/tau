@@ -43,8 +43,8 @@ message Work {
   string repository_key = 2;
   string ref = 3;
   string commit_sha = 4;
-  // before is the last commit build finished for this (repository, ref), from its
-  // own history; empty is a full build.
+  // before is the last commit build finished for this project's (repository, ref,
+  // environment), from its own history; empty is a full build.
   string before = 5;
   string project_id = 6;
   uint32 attempt = 7;

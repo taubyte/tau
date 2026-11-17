@@ -34,9 +34,11 @@ type Push struct {
 	Commit     string
 }
 
-// Outcome is a push once it has ended: its plan, then the job of each environment
-// the plan queued, in the plan's order.
+// Outcome is one project's part of a push once it has ended: its plan, then the job
+// of each environment the plan queued, in the plan's order. A push is queued for
+// every project its repository belongs to.
 type Outcome struct {
+	Project      string
 	Plan         *plmv1.Job
 	Environments []*plmv1.Job
 }
@@ -189,17 +191,33 @@ func (u *Cloud) recipes(repository, branch, dir string) (map[string]map[string]s
 		return nil, err
 	}
 	ctx := context.Background()
-	linked, err := u.linkOf(ctx, repository)
+	links, err := u.linksOf(ctx, "", repository)
 	if err != nil {
 		return nil, err
 	}
-	environments, err := reg.Environments(ctx, linked.Project)
+	recipes := map[string]map[string]string{}
+	for _, l := range links {
+		of, err := codeRecipes(ctx, reg, l.Project, repository, dir)
+		if err != nil {
+			return nil, err
+		}
+		for environment, byName := range of {
+			recipes[l.Project+"/"+environment] = byName
+		}
+	}
+	return recipes, nil
+}
+
+// codeRecipes is the recipe of each package of project's deployments that a code
+// repository's tree at dir builds.
+func codeRecipes(ctx context.Context, reg *manifests.State, project, repository, dir string) (map[string]map[string]string, error) {
+	environments, err := reg.Environments(ctx, project)
 	if err != nil {
 		return nil, err
 	}
 	deployments := make([]artifact.Deployment, 0, len(environments))
 	for _, environment := range environments {
-		pointer, err := reg.Resolve(ctx, linked.Project, environment)
+		pointer, err := reg.Resolve(ctx, project, environment)
 		if err != nil {
 			return nil, err
 		}
@@ -338,21 +356,21 @@ func provenOn(ctx context.Context, o *orgs.Orgs, project string, repositories []
 	return true
 }
 
-// linkOf is the proven link a repository is admitted through: the project it is
-// linked to, and whether it is that project's main repository.
-func (u *Cloud) linkOf(ctx context.Context, repository string) (orgs.Link, error) {
+// linksOf is the proven links a repository is admitted through, one for each
+// project it belongs to, or project's alone when one is named: whether it is that
+// project's main repository.
+func (u *Cloud) linksOf(ctx context.Context, project, repository string) ([]orgs.Link, error) {
 	held, err := u.orgs()
 	if err != nil {
-		return orgs.Link{}, err
+		return nil, err
 	}
-	ls, err := held[0].Orgs().LinksOf(ctx, "", repository)
+	ls, err := held[0].Orgs().LinksOf(ctx, project, repository)
 	if err != nil {
-		return orgs.Link{}, err
+		return nil, err
 	}
-	for _, l := range ls {
-		if l.Proven != 0 {
-			return l, nil
-		}
+	ls = slices.DeleteFunc(ls, func(l orgs.Link) bool { return l.Proven == 0 })
+	if len(ls) == 0 {
+		return nil, fmt.Errorf("dream: %s is linked to no project", repository)
 	}
-	return orgs.Link{}, fmt.Errorf("dream: %s is linked to no project", repository)
+	return ls, nil
 }

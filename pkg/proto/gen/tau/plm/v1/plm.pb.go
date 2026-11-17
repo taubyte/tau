@@ -163,9 +163,10 @@ func (*Empty) Descriptor() ([]byte, []int) {
 
 // PushEvent is what a verified push becomes when it crosses into the queue,
 // and it is the ONLY message in this file whose
-// fields originate, even indirectly, in a webhook payload. Three fields,
-// by deliberate and argued exclusion of everything else v1's cbor `Meta`
-// carried (v1's core/services/patrick/types.go):
+// fields originate, even indirectly, in a webhook payload. Three fields from
+// the payload, by deliberate and argued exclusion of everything else v1's cbor
+// `Meta` carried (v1's core/services/patrick/types.go), and the project a caller
+// queues for:
 //
 //   - `repository_key` — pkg/git/repokey's canonical identity, parsed by
 //     plm's webhook handler from the payload's repository URL. Never the
@@ -188,6 +189,12 @@ func (*Empty) Descriptor() ([]byte, []int) {
 //     carries them equal, and two fields that must always agree are one
 //     fact spelled twice, the same objection auth.proto raises against a
 //     redundant `provider` field.
+//   - `project_id` — empty for a push a forge hands over, which is queued for
+//     every project holding a proven link to the repository, a job for each:
+//     a repository may belong to several projects, and each builds it with its
+//     own environments and resources. A caller queuing for one project (a build
+//     by hand, an upload) names it, and the project must hold a proven link to
+//     the repository.
 //
 // NOT HERE, on D5's explicit ruling (service-topology.md §5): the payload's
 // per-commit `commits[].added|modified|removed` list — provider-shaped,
@@ -211,15 +218,16 @@ func (*Empty) Descriptor() ([]byte, []int) {
 // pushes that happen to land on the same commit do not collide. `PushedAt`
 // does not cross this boundary either, on the same D5 reasoning — and
 // losing it is not a loss: two pushes landing on the same (repository_key,
-// ref, commit_sha) have nothing different to build, since a build is a
-// function of that triple and nothing else. Deduplicating them is correct,
-// not merely tolerated, and QueueService.Enqueue below relies on exactly
-// that.
+// ref, commit_sha) have nothing different to build for one project, since a
+// project's build is a function of that triple and nothing else. Deduplicating
+// them per project is correct, not merely tolerated, and QueueService.Enqueue
+// below relies on exactly that.
 type PushEvent struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	RepositoryKey string                 `protobuf:"bytes,1,opt,name=repository_key,json=repositoryKey,proto3" json:"repository_key,omitempty"`
 	Ref           string                 `protobuf:"bytes,2,opt,name=ref,proto3" json:"ref,omitempty"`
 	CommitSha     string                 `protobuf:"bytes,3,opt,name=commit_sha,json=commitSha,proto3" json:"commit_sha,omitempty"`
+	ProjectId     string                 `protobuf:"bytes,4,opt,name=project_id,json=projectId,proto3" json:"project_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -275,6 +283,112 @@ func (x *PushEvent) GetCommitSha() string {
 	return ""
 }
 
+func (x *PushEvent) GetProjectId() string {
+	if x != nil {
+		return x.ProjectId
+	}
+	return ""
+}
+
+// Queued is the jobs a push became: one for each project it is queued for, in
+// the order of their ids.
+type Queued struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Jobs          []*QueuedJob           `protobuf:"bytes,1,rep,name=jobs,proto3" json:"jobs,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *Queued) Reset() {
+	*x = Queued{}
+	mi := &file_tau_plm_v1_plm_proto_msgTypes[2]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *Queued) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*Queued) ProtoMessage() {}
+
+func (x *Queued) ProtoReflect() protoreflect.Message {
+	mi := &file_tau_plm_v1_plm_proto_msgTypes[2]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use Queued.ProtoReflect.Descriptor instead.
+func (*Queued) Descriptor() ([]byte, []int) {
+	return file_tau_plm_v1_plm_proto_rawDescGZIP(), []int{2}
+}
+
+func (x *Queued) GetJobs() []*QueuedJob {
+	if x != nil {
+		return x.Jobs
+	}
+	return nil
+}
+
+// QueuedJob is one project's job for a push.
+type QueuedJob struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Id            string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	ProjectId     string                 `protobuf:"bytes,2,opt,name=project_id,json=projectId,proto3" json:"project_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *QueuedJob) Reset() {
+	*x = QueuedJob{}
+	mi := &file_tau_plm_v1_plm_proto_msgTypes[3]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *QueuedJob) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*QueuedJob) ProtoMessage() {}
+
+func (x *QueuedJob) ProtoReflect() protoreflect.Message {
+	mi := &file_tau_plm_v1_plm_proto_msgTypes[3]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use QueuedJob.ProtoReflect.Descriptor instead.
+func (*QueuedJob) Descriptor() ([]byte, []int) {
+	return file_tau_plm_v1_plm_proto_rawDescGZIP(), []int{3}
+}
+
+func (x *QueuedJob) GetId() string {
+	if x != nil {
+		return x.Id
+	}
+	return ""
+}
+
+func (x *QueuedJob) GetProjectId() string {
+	if x != nil {
+		return x.ProjectId
+	}
+	return ""
+}
+
 type JobRef struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Id            string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
@@ -284,7 +398,7 @@ type JobRef struct {
 
 func (x *JobRef) Reset() {
 	*x = JobRef{}
-	mi := &file_tau_plm_v1_plm_proto_msgTypes[2]
+	mi := &file_tau_plm_v1_plm_proto_msgTypes[4]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -296,7 +410,7 @@ func (x *JobRef) String() string {
 func (*JobRef) ProtoMessage() {}
 
 func (x *JobRef) ProtoReflect() protoreflect.Message {
-	mi := &file_tau_plm_v1_plm_proto_msgTypes[2]
+	mi := &file_tau_plm_v1_plm_proto_msgTypes[4]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -309,7 +423,7 @@ func (x *JobRef) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use JobRef.ProtoReflect.Descriptor instead.
 func (*JobRef) Descriptor() ([]byte, []int) {
-	return file_tau_plm_v1_plm_proto_rawDescGZIP(), []int{2}
+	return file_tau_plm_v1_plm_proto_rawDescGZIP(), []int{4}
 }
 
 func (x *JobRef) GetId() string {
@@ -321,11 +435,7 @@ func (x *JobRef) GetId() string {
 
 // Job is not v1's cbor Job (core/services/patrick/types.go): its
 // `Repository` carries `repository_key` in place of the numeric
-// `Repository.ID`/deprecated `SSHURL`, per decision 3. `project_id` is
-// deliberately absent, matching v1 exactly: v1 never stored it on the job
-// either, only in a separate `/by/project/<id>/<jid>` index plm keeps
-// privately — a project is how a caller finds a job (see List
-// below), not a field of the job itself.
+// `Repository.ID`/deprecated `SSHURL`, per decision 3.
 type Job struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Id            string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
@@ -355,14 +465,18 @@ type Job struct {
 	Environment string   `protobuf:"bytes,10,opt,name=environment,proto3" json:"environment,omitempty"`
 	Children    []string `protobuf:"bytes,11,rep,name=children,proto3" json:"children,omitempty"`
 	// reason is why a job failed, empty otherwise.
-	Reason        string `protobuf:"bytes,12,opt,name=reason,proto3" json:"reason,omitempty"`
+	Reason string `protobuf:"bytes,12,opt,name=reason,proto3" json:"reason,omitempty"`
+	// project_id is the project the job builds for. A repository may belong to
+	// several, and each gets its own job of a push, so the repository does not
+	// name it.
+	ProjectId     string `protobuf:"bytes,13,opt,name=project_id,json=projectId,proto3" json:"project_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *Job) Reset() {
 	*x = Job{}
-	mi := &file_tau_plm_v1_plm_proto_msgTypes[3]
+	mi := &file_tau_plm_v1_plm_proto_msgTypes[5]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -374,7 +488,7 @@ func (x *Job) String() string {
 func (*Job) ProtoMessage() {}
 
 func (x *Job) ProtoReflect() protoreflect.Message {
-	mi := &file_tau_plm_v1_plm_proto_msgTypes[3]
+	mi := &file_tau_plm_v1_plm_proto_msgTypes[5]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -387,7 +501,7 @@ func (x *Job) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Job.ProtoReflect.Descriptor instead.
 func (*Job) Descriptor() ([]byte, []int) {
-	return file_tau_plm_v1_plm_proto_rawDescGZIP(), []int{3}
+	return file_tau_plm_v1_plm_proto_rawDescGZIP(), []int{5}
 }
 
 func (x *Job) GetId() string {
@@ -474,6 +588,13 @@ func (x *Job) GetReason() string {
 	return ""
 }
 
+func (x *Job) GetProjectId() string {
+	if x != nil {
+		return x.ProjectId
+	}
+	return ""
+}
+
 type ProjectRef struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Id            string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
@@ -483,7 +604,7 @@ type ProjectRef struct {
 
 func (x *ProjectRef) Reset() {
 	*x = ProjectRef{}
-	mi := &file_tau_plm_v1_plm_proto_msgTypes[4]
+	mi := &file_tau_plm_v1_plm_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -495,7 +616,7 @@ func (x *ProjectRef) String() string {
 func (*ProjectRef) ProtoMessage() {}
 
 func (x *ProjectRef) ProtoReflect() protoreflect.Message {
-	mi := &file_tau_plm_v1_plm_proto_msgTypes[4]
+	mi := &file_tau_plm_v1_plm_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -508,7 +629,7 @@ func (x *ProjectRef) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ProjectRef.ProtoReflect.Descriptor instead.
 func (*ProjectRef) Descriptor() ([]byte, []int) {
-	return file_tau_plm_v1_plm_proto_rawDescGZIP(), []int{4}
+	return file_tau_plm_v1_plm_proto_rawDescGZIP(), []int{6}
 }
 
 func (x *ProjectRef) GetId() string {
@@ -582,7 +703,7 @@ type FollowRequest struct {
 
 func (x *FollowRequest) Reset() {
 	*x = FollowRequest{}
-	mi := &file_tau_plm_v1_plm_proto_msgTypes[5]
+	mi := &file_tau_plm_v1_plm_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -594,7 +715,7 @@ func (x *FollowRequest) String() string {
 func (*FollowRequest) ProtoMessage() {}
 
 func (x *FollowRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_tau_plm_v1_plm_proto_msgTypes[5]
+	mi := &file_tau_plm_v1_plm_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -607,7 +728,7 @@ func (x *FollowRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FollowRequest.ProtoReflect.Descriptor instead.
 func (*FollowRequest) Descriptor() ([]byte, []int) {
-	return file_tau_plm_v1_plm_proto_rawDescGZIP(), []int{5}
+	return file_tau_plm_v1_plm_proto_rawDescGZIP(), []int{7}
 }
 
 func (x *FollowRequest) GetJobId() string {
@@ -650,7 +771,7 @@ type ArtifactRequest struct {
 
 func (x *ArtifactRequest) Reset() {
 	*x = ArtifactRequest{}
-	mi := &file_tau_plm_v1_plm_proto_msgTypes[6]
+	mi := &file_tau_plm_v1_plm_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -662,7 +783,7 @@ func (x *ArtifactRequest) String() string {
 func (*ArtifactRequest) ProtoMessage() {}
 
 func (x *ArtifactRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_tau_plm_v1_plm_proto_msgTypes[6]
+	mi := &file_tau_plm_v1_plm_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -675,7 +796,7 @@ func (x *ArtifactRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ArtifactRequest.ProtoReflect.Descriptor instead.
 func (*ArtifactRequest) Descriptor() ([]byte, []int) {
-	return file_tau_plm_v1_plm_proto_rawDescGZIP(), []int{6}
+	return file_tau_plm_v1_plm_proto_rawDescGZIP(), []int{8}
 }
 
 func (x *ArtifactRequest) GetProject() string {
@@ -715,7 +836,7 @@ type Built struct {
 
 func (x *Built) Reset() {
 	*x = Built{}
-	mi := &file_tau_plm_v1_plm_proto_msgTypes[7]
+	mi := &file_tau_plm_v1_plm_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -727,7 +848,7 @@ func (x *Built) String() string {
 func (*Built) ProtoMessage() {}
 
 func (x *Built) ProtoReflect() protoreflect.Message {
-	mi := &file_tau_plm_v1_plm_proto_msgTypes[7]
+	mi := &file_tau_plm_v1_plm_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -740,7 +861,7 @@ func (x *Built) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Built.ProtoReflect.Descriptor instead.
 func (*Built) Descriptor() ([]byte, []int) {
-	return file_tau_plm_v1_plm_proto_rawDescGZIP(), []int{7}
+	return file_tau_plm_v1_plm_proto_rawDescGZIP(), []int{9}
 }
 
 func (x *Built) GetCid() string {
@@ -773,7 +894,7 @@ type Job_Event struct {
 
 func (x *Job_Event) Reset() {
 	*x = Job_Event{}
-	mi := &file_tau_plm_v1_plm_proto_msgTypes[10]
+	mi := &file_tau_plm_v1_plm_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -785,7 +906,7 @@ func (x *Job_Event) String() string {
 func (*Job_Event) ProtoMessage() {}
 
 func (x *Job_Event) ProtoReflect() protoreflect.Message {
-	mi := &file_tau_plm_v1_plm_proto_msgTypes[10]
+	mi := &file_tau_plm_v1_plm_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -798,7 +919,7 @@ func (x *Job_Event) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Job_Event.ProtoReflect.Descriptor instead.
 func (*Job_Event) Descriptor() ([]byte, []int) {
-	return file_tau_plm_v1_plm_proto_rawDescGZIP(), []int{3, 2}
+	return file_tau_plm_v1_plm_proto_rawDescGZIP(), []int{5, 2}
 }
 
 func (x *Job_Event) GetAt() int64 {
@@ -863,14 +984,22 @@ const file_tau_plm_v1_plm_proto_rawDesc = "" +
 	"\n" +
 	"\x14tau/plm/v1/plm.proto\x12\n" +
 	"tau.plm.v1\"\a\n" +
-	"\x05Empty\"c\n" +
+	"\x05Empty\"\x82\x01\n" +
 	"\tPushEvent\x12%\n" +
 	"\x0erepository_key\x18\x01 \x01(\tR\rrepositoryKey\x12\x10\n" +
 	"\x03ref\x18\x02 \x01(\tR\x03ref\x12\x1d\n" +
 	"\n" +
-	"commit_sha\x18\x03 \x01(\tR\tcommitSha\"\x18\n" +
+	"commit_sha\x18\x03 \x01(\tR\tcommitSha\x12\x1d\n" +
+	"\n" +
+	"project_id\x18\x04 \x01(\tR\tprojectId\"3\n" +
+	"\x06Queued\x12)\n" +
+	"\x04jobs\x18\x01 \x03(\v2\x15.tau.plm.v1.QueuedJobR\x04jobs\":\n" +
+	"\tQueuedJob\x12\x0e\n" +
+	"\x02id\x18\x01 \x01(\tR\x02id\x12\x1d\n" +
+	"\n" +
+	"project_id\x18\x02 \x01(\tR\tprojectId\"\x18\n" +
 	"\x06JobRef\x12\x0e\n" +
-	"\x02id\x18\x01 \x01(\tR\x02id\"\x92\x05\n" +
+	"\x02id\x18\x01 \x01(\tR\x02id\"\xb1\x05\n" +
 	"\x03Job\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12-\n" +
 	"\x06status\x18\x02 \x01(\x0e2\x15.tau.plm.v1.JobStatusR\x06status\x12%\n" +
@@ -885,7 +1014,9 @@ const file_tau_plm_v1_plm_proto_rawDesc = "" +
 	"\venvironment\x18\n" +
 	" \x01(\tR\venvironment\x12\x1a\n" +
 	"\bchildren\x18\v \x03(\tR\bchildren\x12\x16\n" +
-	"\x06reason\x18\f \x01(\tR\x06reason\x1a7\n" +
+	"\x06reason\x18\f \x01(\tR\x06reason\x12\x1d\n" +
+	"\n" +
+	"project_id\x18\r \x01(\tR\tprojectId\x1a7\n" +
 	"\tLogsEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\x1a;\n" +
@@ -919,7 +1050,7 @@ const file_tau_plm_v1_plm_proto_rawDesc = "" +
 	"\x0fJobStatusFailed\x10\x03\x12\x16\n" +
 	"\x12JobStatusCancelled\x10\x042D\n" +
 	"\fQueueService\x124\n" +
-	"\aEnqueue\x12\x15.tau.plm.v1.PushEvent\x1a\x12.tau.plm.v1.JobRef2\xc9\x02\n" +
+	"\aEnqueue\x12\x15.tau.plm.v1.PushEvent\x1a\x12.tau.plm.v1.Queued2\xc9\x02\n" +
 	"\n" +
 	"JobService\x12*\n" +
 	"\x03Get\x12\x12.tau.plm.v1.JobRef\x1a\x0f.tau.plm.v1.Job\x124\n" +
@@ -945,45 +1076,48 @@ func file_tau_plm_v1_plm_proto_rawDescGZIP() []byte {
 }
 
 var file_tau_plm_v1_plm_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
-var file_tau_plm_v1_plm_proto_msgTypes = make([]protoimpl.MessageInfo, 11)
+var file_tau_plm_v1_plm_proto_msgTypes = make([]protoimpl.MessageInfo, 13)
 var file_tau_plm_v1_plm_proto_goTypes = []any{
 	(JobStatus)(0),          // 0: tau.plm.v1.JobStatus
 	(*Empty)(nil),           // 1: tau.plm.v1.Empty
 	(*PushEvent)(nil),       // 2: tau.plm.v1.PushEvent
-	(*JobRef)(nil),          // 3: tau.plm.v1.JobRef
-	(*Job)(nil),             // 4: tau.plm.v1.Job
-	(*ProjectRef)(nil),      // 5: tau.plm.v1.ProjectRef
-	(*FollowRequest)(nil),   // 6: tau.plm.v1.FollowRequest
-	(*ArtifactRequest)(nil), // 7: tau.plm.v1.ArtifactRequest
-	(*Built)(nil),           // 8: tau.plm.v1.Built
-	nil,                     // 9: tau.plm.v1.Job.LogsEntry
-	nil,                     // 10: tau.plm.v1.Job.AssetCidEntry
-	(*Job_Event)(nil),       // 11: tau.plm.v1.Job.Event
+	(*Queued)(nil),          // 3: tau.plm.v1.Queued
+	(*QueuedJob)(nil),       // 4: tau.plm.v1.QueuedJob
+	(*JobRef)(nil),          // 5: tau.plm.v1.JobRef
+	(*Job)(nil),             // 6: tau.plm.v1.Job
+	(*ProjectRef)(nil),      // 7: tau.plm.v1.ProjectRef
+	(*FollowRequest)(nil),   // 8: tau.plm.v1.FollowRequest
+	(*ArtifactRequest)(nil), // 9: tau.plm.v1.ArtifactRequest
+	(*Built)(nil),           // 10: tau.plm.v1.Built
+	nil,                     // 11: tau.plm.v1.Job.LogsEntry
+	nil,                     // 12: tau.plm.v1.Job.AssetCidEntry
+	(*Job_Event)(nil),       // 13: tau.plm.v1.Job.Event
 }
 var file_tau_plm_v1_plm_proto_depIdxs = []int32{
-	0,  // 0: tau.plm.v1.Job.status:type_name -> tau.plm.v1.JobStatus
-	9,  // 1: tau.plm.v1.Job.logs:type_name -> tau.plm.v1.Job.LogsEntry
-	10, // 2: tau.plm.v1.Job.asset_cid:type_name -> tau.plm.v1.Job.AssetCidEntry
-	0,  // 3: tau.plm.v1.Job.Event.status:type_name -> tau.plm.v1.JobStatus
-	2,  // 4: tau.plm.v1.QueueService.Enqueue:input_type -> tau.plm.v1.PushEvent
-	3,  // 5: tau.plm.v1.JobService.Get:input_type -> tau.plm.v1.JobRef
-	5,  // 6: tau.plm.v1.JobService.List:input_type -> tau.plm.v1.ProjectRef
-	3,  // 7: tau.plm.v1.JobService.Cancel:input_type -> tau.plm.v1.JobRef
-	3,  // 8: tau.plm.v1.JobService.Retry:input_type -> tau.plm.v1.JobRef
-	7,  // 9: tau.plm.v1.JobService.Artifact:input_type -> tau.plm.v1.ArtifactRequest
-	6,  // 10: tau.plm.v1.JobService.Follow:input_type -> tau.plm.v1.FollowRequest
-	3,  // 11: tau.plm.v1.QueueService.Enqueue:output_type -> tau.plm.v1.JobRef
-	4,  // 12: tau.plm.v1.JobService.Get:output_type -> tau.plm.v1.Job
-	3,  // 13: tau.plm.v1.JobService.List:output_type -> tau.plm.v1.JobRef
-	1,  // 14: tau.plm.v1.JobService.Cancel:output_type -> tau.plm.v1.Empty
-	1,  // 15: tau.plm.v1.JobService.Retry:output_type -> tau.plm.v1.Empty
-	8,  // 16: tau.plm.v1.JobService.Artifact:output_type -> tau.plm.v1.Built
-	11, // 17: tau.plm.v1.JobService.Follow:output_type -> tau.plm.v1.Job.Event
-	11, // [11:18] is the sub-list for method output_type
-	4,  // [4:11] is the sub-list for method input_type
-	4,  // [4:4] is the sub-list for extension type_name
-	4,  // [4:4] is the sub-list for extension extendee
-	0,  // [0:4] is the sub-list for field type_name
+	4,  // 0: tau.plm.v1.Queued.jobs:type_name -> tau.plm.v1.QueuedJob
+	0,  // 1: tau.plm.v1.Job.status:type_name -> tau.plm.v1.JobStatus
+	11, // 2: tau.plm.v1.Job.logs:type_name -> tau.plm.v1.Job.LogsEntry
+	12, // 3: tau.plm.v1.Job.asset_cid:type_name -> tau.plm.v1.Job.AssetCidEntry
+	0,  // 4: tau.plm.v1.Job.Event.status:type_name -> tau.plm.v1.JobStatus
+	2,  // 5: tau.plm.v1.QueueService.Enqueue:input_type -> tau.plm.v1.PushEvent
+	5,  // 6: tau.plm.v1.JobService.Get:input_type -> tau.plm.v1.JobRef
+	7,  // 7: tau.plm.v1.JobService.List:input_type -> tau.plm.v1.ProjectRef
+	5,  // 8: tau.plm.v1.JobService.Cancel:input_type -> tau.plm.v1.JobRef
+	5,  // 9: tau.plm.v1.JobService.Retry:input_type -> tau.plm.v1.JobRef
+	9,  // 10: tau.plm.v1.JobService.Artifact:input_type -> tau.plm.v1.ArtifactRequest
+	8,  // 11: tau.plm.v1.JobService.Follow:input_type -> tau.plm.v1.FollowRequest
+	3,  // 12: tau.plm.v1.QueueService.Enqueue:output_type -> tau.plm.v1.Queued
+	6,  // 13: tau.plm.v1.JobService.Get:output_type -> tau.plm.v1.Job
+	5,  // 14: tau.plm.v1.JobService.List:output_type -> tau.plm.v1.JobRef
+	1,  // 15: tau.plm.v1.JobService.Cancel:output_type -> tau.plm.v1.Empty
+	1,  // 16: tau.plm.v1.JobService.Retry:output_type -> tau.plm.v1.Empty
+	10, // 17: tau.plm.v1.JobService.Artifact:output_type -> tau.plm.v1.Built
+	13, // 18: tau.plm.v1.JobService.Follow:output_type -> tau.plm.v1.Job.Event
+	12, // [12:19] is the sub-list for method output_type
+	5,  // [5:12] is the sub-list for method input_type
+	5,  // [5:5] is the sub-list for extension type_name
+	5,  // [5:5] is the sub-list for extension extendee
+	0,  // [0:5] is the sub-list for field type_name
 }
 
 func init() { file_tau_plm_v1_plm_proto_init() }
@@ -991,7 +1125,7 @@ func file_tau_plm_v1_plm_proto_init() {
 	if File_tau_plm_v1_plm_proto != nil {
 		return
 	}
-	file_tau_plm_v1_plm_proto_msgTypes[10].OneofWrappers = []any{
+	file_tau_plm_v1_plm_proto_msgTypes[12].OneofWrappers = []any{
 		(*Job_Event_Status)(nil),
 		(*Job_Event_Message)(nil),
 	}
@@ -1001,7 +1135,7 @@ func file_tau_plm_v1_plm_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_tau_plm_v1_plm_proto_rawDesc), len(file_tau_plm_v1_plm_proto_rawDesc)),
 			NumEnums:      1,
-			NumMessages:   11,
+			NumMessages:   13,
 			NumExtensions: 0,
 			NumServices:   2,
 		},

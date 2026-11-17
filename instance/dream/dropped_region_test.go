@@ -28,7 +28,7 @@ func (configRepo) Configures(context.Context, string, string) (bool, error) { re
 
 type corpusCheckout struct{ dir string }
 
-func (c corpusCheckout) Checkout(context.Context, string, string, string) (string, func(), error) {
+func (c corpusCheckout) Checkout(context.Context, string, string, string, string) (string, func(), error) {
 	return c.dir, func() {}, nil
 }
 

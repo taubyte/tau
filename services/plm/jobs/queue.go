@@ -15,67 +15,82 @@ import (
 // caller identity, so the logic lives in plain methods.
 type queueHandler struct{ s *server }
 
-func (h *queueHandler) Enqueue(ctx context.Context, req *connect.Request[plmv1.PushEvent]) (*connect.Response[plmv1.JobRef], error) {
+func (h *queueHandler) Enqueue(ctx context.Context, req *connect.Request[plmv1.PushEvent]) (*connect.Response[plmv1.Queued], error) {
 	if err := h.s.allow(ctx, ActEnqueue, req.Msg.GetRepositoryKey()); err != nil {
 		return nil, err
 	}
-	id, err := h.s.enqueue(ctx, req.Msg)
+	jobs, err := h.s.enqueue(ctx, req.Msg)
 	if err != nil {
 		return nil, err
 	}
-	return connect.NewResponse(&plmv1.JobRef{Id: id}), nil
+	return connect.NewResponse(&plmv1.Queued{Jobs: jobs}), nil
 }
 
-// enqueue durably records a push and returns its job id. Idempotent: the job id is
-// a function of (repository, ref, commit), so queue dedup and this are one
+// enqueue durably records a push and returns its jobs, one for each project it is
+// queued for: the project it names, or every project holding a proven link to the
+// repository, since each builds the repository its own way. Idempotent: a job id is
+// a function of (project, repository, ref, commit), so queue dedup and this are one
 // mechanism. A redelivered webhook can arrive while the first is in flight, so the
 // decision and its write are one section (create). Every argument is
 // stranger-authored.
-func (s *server) enqueue(ctx context.Context, p *plmv1.PushEvent) (string, error) {
+func (s *server) enqueue(ctx context.Context, p *plmv1.PushEvent) ([]*plmv1.QueuedJob, error) {
 	key, ok := parseRepositoryKey(p.GetRepositoryKey())
 	if !ok {
-		return "", errInvalidArgument("repository key %q is not canonical", p.GetRepositoryKey())
+		return nil, errInvalidArgument("repository key %q is not canonical", p.GetRepositoryKey())
 	}
 	// A shape check, not a second policy filter.
 	if !validRef(p.GetRef()) {
-		return "", errInvalidArgument("ref %q is not a branch ref this service will build", p.GetRef())
+		return nil, errInvalidArgument("ref %q is not a branch ref this service will build", p.GetRef())
 	}
 	if !validCommitSHA(p.GetCommitSha()) {
-		return "", errInvalidArgument("commit %q is not a full object name", p.GetCommitSha())
+		return nil, errInvalidArgument("commit %q is not a full object name", p.GetCommitSha())
 	}
 	if err := s.refusal(key, p.GetRef()); err != nil {
-		return "", err
+		return nil, err
 	}
 
 	if err := s.lead(); err != nil {
-		return "", err
+		return nil, err
 	}
 
-	id := jobID(key, p.GetRef(), p.GetCommitSha())
-
-	// A push this service already has is answered without asking auth anything.
-	found, err := s.resume(id)
+	// An unregistered repository is refused before anything is queued, and a
+	// redelivery asks too: a project linked since the first delivery is owed its job.
+	projects, err := s.repos.Projects(ctx, key.String())
 	if err != nil {
-		return "", err
+		return nil, s.projectError(key.String(), err)
 	}
-	if found {
-		return id, nil
-	}
-
-	if err := s.admit(key.String()); err != nil {
-		return "", err
-	}
-
-	// An unregistered repository is refused before anything is queued.
-	projectID, err := s.repos.Project(ctx, key.String())
-	if err != nil {
-		return "", s.projectError(key.String(), err)
-	}
-	if projectID == "" {
-		return "", errFailedPrecondition("repository %q belongs to no project", key)
+	if named := p.GetProjectId(); named != "" {
+		if !slices.Contains(projects, named) {
+			return nil, errFailedPrecondition("repository %q is not linked to project %q", key, named)
+		}
+		projects = []string{named}
 	}
 
-	return id, s.create(id, key.String(), p.GetRef(), p.GetCommitSha(), projectID)
+	jobs := make([]*plmv1.QueuedJob, len(projects))
+	var fresh []*plmv1.QueuedJob
+	for i, project := range projects {
+		jobs[i] = &plmv1.QueuedJob{Id: jobID(project, key, p.GetRef(), p.GetCommitSha()), ProjectId: project}
+		found, err := s.resume(jobs[i].GetId())
+		if err != nil {
+			return nil, err
+		}
+		if !found {
+			fresh = append(fresh, jobs[i])
+		}
+	}
+
+	// A push it already has for every project is answered whatever the queue holds.
+	if len(fresh) > 0 {
+		if err := s.admit(key.String()); err != nil {
+			return nil, err
+		}
+	}
+	for _, job := range fresh {
+		if err := s.create(job.GetId(), key.String(), p.GetRef(), p.GetCommitSha(), job.GetProjectId()); err != nil {
+			return nil, err
+		}
+	}
+	return jobs, nil
 }
 
 // refusal is why a genuine push is not built here, or nil: a ref this cloud does
@@ -152,7 +167,7 @@ func (s *server) createEnvironment(plan jobRecord, environment, prelude string) 
 	if environment == "" {
 		return "", errInternal("plan %s: an environment with no name", plan.ID)
 	}
-	id := environmentJobID(key, plan.Ref, plan.CommitSHA, environment)
+	id := environmentJobID(plan.ProjectID, key, plan.Ref, plan.CommitSHA, environment)
 	return id, s.withJob(id, func(j *held) error {
 		if j.found() {
 			return j.requeue()

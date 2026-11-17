@@ -71,7 +71,7 @@ func (s *server) run(ctx context.Context, d queue.Delivery, id peer.ID, r run.Bu
 		RepositoryKey: rec.RepositoryKey,
 		Ref:           rec.Ref,
 		CommitSHA:     rec.CommitSHA,
-		Before:        s.lastCommit(rec.RepositoryKey, rec.Ref, rec.Environment),
+		Before:        s.lastCommit(rec.ProjectID, rec.RepositoryKey, rec.Ref, rec.Environment),
 		ProjectID:     rec.ProjectID,
 		Attempt:       rec.Attempt,
 		Environment:   rec.Environment,
@@ -446,14 +446,15 @@ func (s *server) claimDeadline(d queue.Delivery) time.Time {
 }
 
 // lastCommit is the "before" of the next diff: the commit this service itself
-// last FINISHED for this exact (repository, ref, environment). Absent means there is nothing
-// to diff against and the Builder must treat it as a full build — exactly what a
-// GitHub payload's all-zero `before` signals for a newly created branch.
-func (s *server) lastCommit(repositoryKey, ref, environment string) string {
+// last FINISHED for this exact (project, repository, ref, environment). Absent means
+// there is nothing to diff against and the Builder must treat it as a full build —
+// exactly what a GitHub payload's all-zero `before` signals for a newly created
+// branch.
+func (s *server) lastCommit(projectID, repositoryKey, ref, environment string) string {
 	ctx, stop := context.WithTimeout(context.Background(), s.cfg.Queue.ApplyTimeout)
 	defer stop()
 	// An anchor that cannot be read is a full build, which is correct, only slower.
-	sha, _, err := s.journal.anchor(ctx, repositoryKey, ref, environment)
+	sha, _, err := s.journal.anchor(ctx, projectID, repositoryKey, ref, environment)
 	if err != nil {
 		return ""
 	}

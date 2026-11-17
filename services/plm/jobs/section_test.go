@@ -109,7 +109,7 @@ func TestAHandleSpentInsideALaterSectionIsRefused(t *testing.T) {
 
 	// The real work the section was released for, and the window in which
 	// anything at all may write this record.
-	h.lastCommit(testRepo, testRef, testEnvironment)
+	h.lastCommit(testProject, testRepo, testRef, testEnvironment)
 
 	var err error
 	var heldAtTheWrite bool
@@ -398,16 +398,16 @@ func TestAnEntryCannotNameAJobItsSectionWasNotEnteredOn(t *testing.T) {
 	// still decides what the record SAYS, which is what a read-modify-write is,
 	// and no longer decides which job it is.
 	require.Equal(t, a, h.mustRecord(t, a).ID)
-	anchors := h.records.keys(t, anchorRows(testRepo, testRef, testEnvironment))
+	anchors := h.records.keys(t, anchorRows(testProject, testRepo, testRef, testEnvironment))
 	require.Len(t, anchors, 1)
-	_, of, _, err := parseBeside(anchorRows(testRepo, testRef, testEnvironment), anchors[0])
+	_, of, _, err := parseBeside(anchorRows(testProject, testRepo, testRef, testEnvironment), anchors[0])
 	require.NoError(t, err)
 	require.Equal(t, a, of, "the ref anchor is this job's")
 	sha, err := h.records.Get(t.Context(), anchors[0])
 	require.NoError(t, err)
 	require.Equal(t, testCommit, string(sha),
 		"and the commit the SECTION READ, not the one the body handed over")
-	require.Empty(t, h.lastCommit(testRepo, testRef, testEnvironment),
+	require.Empty(t, h.lastCommit(testProject, testRepo, testRef, testEnvironment),
 		"and it counts for nothing: it is beside a second created event, which the fold ignores")
 }
 

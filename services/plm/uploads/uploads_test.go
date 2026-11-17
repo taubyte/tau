@@ -21,7 +21,7 @@ import (
 
 type forgeClone struct{ checked []string }
 
-func (f *forgeClone) Checkout(_ context.Context, repo, _, commit string) (string, func(), error) {
+func (f *forgeClone) Checkout(_ context.Context, _, repo, _, commit string) (string, func(), error) {
 	f.checked = append(f.checked, repo+"@"+commit)
 	return "/from/the/forge", func() {}, nil
 }
@@ -66,7 +66,7 @@ func TestAnUploadIsACommitTheDirectoryHolds(t *testing.T) {
 	forge, own := &forgeClone{}, &machine{}
 	checkout, engine := d.Checkout(forge), d.Engine(own)
 
-	dir, done, err := checkout.Checkout(t.Context(), "git.example/acme/shop", "main", commit)
+	dir, done, err := checkout.Checkout(t.Context(), "project", "git.example/acme/shop", "main", commit)
 	require.NoError(t, err)
 	done()
 	require.FileExists(t, filepath.Join(dir, "project.yaml"))
@@ -88,10 +88,10 @@ func TestAnUploadIsACommitTheDirectoryHolds(t *testing.T) {
 	require.ErrorContains(t, err, "recipe other than the one this cloud planned")
 
 	// Anything else is the forge's and the node's own.
-	dir, _, err = checkout.Checkout(t.Context(), "git.example/acme/shop", "main", strings.Repeat("1", 40))
+	dir, _, err = checkout.Checkout(t.Context(), "project", "git.example/acme/shop", "main", strings.Repeat("1", 40))
 	require.NoError(t, err)
 	require.Equal(t, "/from/the/forge", dir)
-	_, _, err = checkout.Checkout(t.Context(), "git.example/acme/else", "main", commit)
+	_, _, err = checkout.Checkout(t.Context(), "project", "git.example/acme/else", "main", commit)
 	require.NoError(t, err)
 	_, err = engine.Make(t.Context(), artifact.Spec{Dir: "/from/the/forge"}, io.Discard)
 	require.NoError(t, err)
@@ -102,7 +102,7 @@ func TestAnUploadIsACommitTheDirectoryHolds(t *testing.T) {
 	// what the first kept.
 	reader, err := Open(d.root)
 	require.NoError(t, err)
-	kept, done, err := reader.Checkout(forge).Checkout(t.Context(), "git.example/acme/shop", "main", commit)
+	kept, done, err := reader.Checkout(forge).Checkout(t.Context(), "project", "git.example/acme/shop", "main", commit)
 	require.NoError(t, err)
 	done()
 	require.FileExists(t, filepath.Join(kept, "project.yaml"))

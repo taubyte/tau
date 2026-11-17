@@ -28,7 +28,7 @@ func (a at) Address(string, forge.Protocol) (forge.Address, error) { return forg
 // unreached is a forge that holds nothing, and remembers who was asked of it.
 type unreached struct{ asked []string }
 
-func (u *unreached) Checkout(_ context.Context, key, _, _ string) (string, func(), error) {
+func (u *unreached) Checkout(_ context.Context, _, key, _, _ string) (string, func(), error) {
 	u.asked = append(u.asked, key)
 	return "", nil, errors.New("not at this forge")
 }
@@ -82,7 +82,7 @@ func TestACloneReadsTheCommitAndNotTheBranch(t *testing.T) {
 	clone := deploy.NewClone(nil, deploy.WithAddress(at(forge.Address{URL: path})))
 
 	for name, want := range map[string]string{first: "example.com", second: "moved.example"} {
-		dir, done, err := clone.Checkout(t.Context(), "local/repo", "main", name)
+		dir, done, err := clone.Checkout(t.Context(), testProject, "local/repo", "main", name)
 		require.NoError(t, err)
 
 		zone, err := os.ReadFile(filepath.Join(dir, "zone", "example_com.yaml"))
@@ -101,14 +101,14 @@ func TestACommitThatIsNotThere(t *testing.T) {
 	path, _, _ := repository(t)
 	clone := deploy.NewClone(nil, deploy.WithAddress(at(forge.Address{URL: path})))
 
-	_, _, err := clone.Checkout(t.Context(), "local/repo", "main",
+	_, _, err := clone.Checkout(t.Context(), testProject, "local/repo", "main",
 		"1111111111111111111111111111111111111111")
 	require.ErrorContains(t, err, "the repository does not hold 1111111")
 
-	_, _, err = clone.Checkout(t.Context(), "local/repo", "main", "")
+	_, _, err = clone.Checkout(t.Context(), testProject, "local/repo", "main", "")
 	require.ErrorContains(t, err, "names no commit")
 
-	_, _, err = clone.Checkout(t.Context(), "local/repo", "main",
+	_, _, err = clone.Checkout(t.Context(), testProject, "local/repo", "main",
 		"0000000000000000000000000000000000000000")
 	require.ErrorContains(t, err, "not a commit")
 }
@@ -121,22 +121,22 @@ func TestAMirrorIsWhereTheRepositoriesItHoldsAreClonedFrom(t *testing.T) {
 	elsewhere := &unreached{}
 	clone := deploy.NewMirror("file://"+base+"/", elsewhere)
 
-	dir, done, err := clone.Checkout(t.Context(), "github.com/Acme/App", "main", first)
+	dir, done, err := clone.Checkout(t.Context(), testProject, "github.com/Acme/App", "main", first)
 	require.NoError(t, err)
 	zone, err := os.ReadFile(filepath.Join(dir, "zone", "example_com.yaml"))
 	require.NoError(t, err)
 	require.Contains(t, string(zone), "example.com", "the commit asked, read from the mirror")
 	done()
 
-	dir, done, err = clone.Checkout(t.Context(), "github.com/acme/app", "main", second)
+	dir, done, err = clone.Checkout(t.Context(), testProject, "github.com/acme/app", "main", second)
 	require.NoError(t, err)
 	done()
 	require.Empty(t, elsewhere.asked, "a repository the mirror holds is read from it")
 
-	_, _, err = clone.Checkout(t.Context(), "github.com/acme/elsewhere", "main", first)
+	_, _, err = clone.Checkout(t.Context(), testProject, "github.com/acme/elsewhere", "main", first)
 	require.ErrorContains(t, err, "not at this forge")
 	require.Equal(t, []string{"github.com/acme/elsewhere"}, elsewhere.asked, "a repository the mirror holds no folder for is its forge's")
-	_, _, err = clone.Checkout(t.Context(), "", "main", first)
+	_, _, err = clone.Checkout(t.Context(), testProject, "", "main", first)
 	require.ErrorContains(t, err, "not at this forge", "a key that is no repository is held by no folder")
 }
 
@@ -210,13 +210,21 @@ func TestHowACloudReachesARepository(t *testing.T) {
 	require.ErrorContains(t, err, "not a repository")
 }
 
-// keys stands in for auth's per-repository deploy keys.
+// keys stands in for auth's deploy keys, one per project's link: it holds testProject's.
 type keys struct {
 	key string
 	err error
 }
 
-func (k keys) DeployKey(context.Context, string) (string, error) { return k.key, k.err }
+func (k keys) DeployKey(_ context.Context, project, _ string) (string, error) {
+	if project != testProject {
+		return "", nil
+	}
+	return k.key, k.err
+}
+
+// testProject is the project every clone here reads for.
+const testProject = "0190f3a4-7c1e-7d2a-9b3c-4d5e6f708192"
 
 func TestReadingAPrivateRepository(t *testing.T) {
 	path, first, _ := repository(t)
@@ -224,7 +232,7 @@ func TestReadingAPrivateRepository(t *testing.T) {
 
 	// A repository that needs no key: auth says so with an empty string and no
 	// error, and the clone proceeds unauthenticated.
-	dir, done, err := deploy.NewClone(keys{}, local).Checkout(t.Context(), "local/repo", "main", first)
+	dir, done, err := deploy.NewClone(keys{}, local).Checkout(t.Context(), testProject, "local/repo", "main", first)
 	require.NoError(t, err)
 	require.NotEmpty(t, dir)
 	done()
@@ -233,32 +241,38 @@ func TestReadingAPrivateRepository(t *testing.T) {
 	// unauthenticated clone would turn an outage into a build that cannot see
 	// the code and says the repository is empty.
 	_, _, err = deploy.NewClone(keys{err: errors.New("auth is down")}, local).
-		Checkout(t.Context(), "local/repo", "main", first)
+		Checkout(t.Context(), testProject, "local/repo", "main", first)
 	require.ErrorContains(t, err, "auth is down")
 	require.ErrorContains(t, err, "local/repo")
+
+	// ANOTHER PROJECT'S CLONE IS NOT HANDED THIS ONE'S KEY: a repository two
+	// projects share holds a key for each.
+	dir, done, err = deploy.NewClone(keys{key: "not a pem"}, local).Checkout(t.Context(), "another", "local/repo", "main", first)
+	require.NoError(t, err, "another project's clone asked for its own key, which it has none of")
+	done()
 
 	// A key that is not one fails at the clone rather than being ignored.
 	pinned := deploy.WithHostKeys(deploy.Pinned{"local": {hostPublicKey(t)}})
 	_, _, err = deploy.NewClone(keys{key: "not a pem"}, local, pinned).
-		Checkout(t.Context(), "local/repo", "main", first)
+		Checkout(t.Context(), testProject, "local/repo", "main", first)
 	require.ErrorContains(t, err, "parsing private key")
 
 	// AN SSH CLONE TO A HOST NOTHING PINNED IS REFUSED, before git is asked: a
 	// deploy key proves who is cloning, and only the host key proves who answered.
 	_, _, err = deploy.NewClone(keys{key: "any"}, local).
-		Checkout(t.Context(), "local/repo", "main", first)
+		Checkout(t.Context(), testProject, "local/repo", "main", first)
 	require.ErrorContains(t, err, "no ssh host key is pinned for local/repo")
 
 	// A KEY OVER HTTPS AUTHENTICATES NOTHING, so it is refused by name rather
 	// than cloned anonymously and failed as a missing repository.
 	overHTTPS := deploy.WithAddress(at(forge.Address{URL: path}))
 	_, _, err = deploy.NewClone(keys{key: "any"}, overHTTPS).
-		Checkout(t.Context(), "local/repo", "main", first)
+		Checkout(t.Context(), testProject, "local/repo", "main", first)
 	require.ErrorContains(t, err, "which is not ssh")
 }
 
 func TestAKeyThatIsNotARepository(t *testing.T) {
-	_, _, err := deploy.NewClone(nil).Checkout(t.Context(), "", "main", "abc")
+	_, _, err := deploy.NewClone(nil).Checkout(t.Context(), testProject, "", "main", "abc")
 	require.ErrorContains(t, err, "not a repository")
 }
 
@@ -277,18 +291,18 @@ func TestACloneReadsOnlyWhatItReaches(t *testing.T) {
 	path, first, second := repository(t)
 	clone := deploy.NewClone(nil, deploy.WithAddress(at(forge.Address{URL: path})))
 	for _, commit := range []string{first, second} {
-		dir, done, err := clone.Checkout(t.Context(), "local/repo", "main", commit)
+		dir, done, err := clone.Checkout(t.Context(), testProject, "local/repo", "main", commit)
 		require.NoError(t, err)
 		require.DirExists(t, dir)
 		done()
 	}
 
-	_, _, err := clone.Checkout(t.Context(), "", "main", second)
+	_, _, err := clone.Checkout(t.Context(), testProject, "", "main", second)
 	require.ErrorContains(t, err, "not a repository")
-	_, _, err = deploy.NewClone(keys{err: errors.New("auth is down")}).Checkout(t.Context(), "local/repo", "main", second)
+	_, _, err = deploy.NewClone(keys{err: errors.New("auth is down")}).Checkout(t.Context(), testProject, "local/repo", "main", second)
 	require.ErrorContains(t, err, "auth is down")
 
 	missing := deploy.NewClone(nil, deploy.WithAddress(at(forge.Address{URL: filepath.Join(t.TempDir(), "nothing")})))
-	_, _, err = missing.Checkout(t.Context(), "local/repo", "main", second)
+	_, _, err = missing.Checkout(t.Context(), testProject, "local/repo", "main", second)
 	require.Error(t, err)
 }

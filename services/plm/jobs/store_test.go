@@ -31,7 +31,7 @@ func TestEveryPrefixEndsInASlashAndACrossJobReadIsImpossible(t *testing.T) {
 		openRoot(),
 		openRows("github.com/a/b"),
 		openRowsOf("github.com/a/b", short),
-		anchorRows("github.com/a/b", testRef, testEnvironment),
+		anchorRows("project", "github.com/a/b", testRef, testEnvironment),
 		liveRows("p", testEnvironment, "website/home"),
 		terminalRows(),
 	} {
@@ -72,7 +72,7 @@ func TestAHostileRefCannotReachAnotherJobsRows(t *testing.T) {
 	victim := "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
 	hostileRef := "refs/heads/../../../job/" + seg(victim) + "/event"
 
-	key := anchorRow("github.com/a/b", hostileRef, testEnvironment, 1, "id", "w")
+	key := anchorRow("project", "github.com/a/b", hostileRef, testEnvironment, 1, "id", "w")
 	require.NotContains(t, strings.TrimPrefix(key, "/"+rootSegment+"/"+anchorSegment+"/"),
 		"..", "a ref must not survive into a key as path syntax")
 	require.False(t, strings.HasPrefix(key, eventPrefix(victim)))
@@ -101,8 +101,8 @@ func TestTheLastSegmentOfARowIsItsJob(t *testing.T) {
 func TestARowBesideAnEventNamesThatEvent(t *testing.T) {
 	id := "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
 	for prefix, key := range map[string]string{
-		anchorRows("github.com/a/b", testRef, testEnvironment): anchorRow("github.com/a/b", testRef, testEnvironment, 7, id, "a/writer"),
-		liveRows("proj", testEnvironment, "website/home"):      liveRow("proj", testEnvironment, "website/home", 7, id, "a/writer"),
+		anchorRows("project", "github.com/a/b", testRef, testEnvironment): anchorRow("project", "github.com/a/b", testRef, testEnvironment, 7, id, "a/writer"),
+		liveRows("proj", testEnvironment, "website/home"):                 liveRow("proj", testEnvironment, "website/home", 7, id, "a/writer"),
 	} {
 		at, got, writer, err := parseBeside(prefix, key)
 		require.NoError(t, err)
@@ -115,7 +115,7 @@ func TestARowBesideAnEventNamesThatEvent(t *testing.T) {
 		liveRows("p", "e", "r") + stamp(1) + "/!!!/" + seg("w"),
 		liveRows("p", "e", "r") + stamp(1) + "/" + seg("id") + "/!!!",
 		liveRows("p", "e", "r") + "x/" + seg("id") + "/" + seg("w"),
-		anchorRows("r", "f", "e") + besideName(1, "id", "w"),
+		anchorRows("p", "r", "f", "e") + besideName(1, "id", "w"),
 	} {
 		_, _, _, err := parseBeside(liveRows("p", "e", "r"), key)
 		require.Error(t, err, "key %q", key)

@@ -14,8 +14,8 @@ type Local struct{ s *server }
 // Local is this node's jobs, in-process.
 func (b *hosted) Local() Local { return Local{s: b.server} }
 
-func (l Local) Enqueue(ctx context.Context, repositoryKey, ref, commitSHA string) (string, error) {
-	return l.s.enqueue(ctx, &plmv1.PushEvent{RepositoryKey: repositoryKey, Ref: ref, CommitSha: commitSHA})
+func (l Local) Enqueue(ctx context.Context, push *plmv1.PushEvent) ([]*plmv1.QueuedJob, error) {
+	return l.s.enqueue(ctx, push)
 }
 
 func (l Local) Get(_ context.Context, jobID string) (*plmv1.Job, error) { return l.s.job(jobID) }

@@ -43,9 +43,10 @@ message Empty {}
 
 // PushEvent is what a verified push becomes when it crosses into the queue,
 // and it is the ONLY message in this file whose
-// fields originate, even indirectly, in a webhook payload. Three fields,
-// by deliberate and argued exclusion of everything else v1's cbor `Meta`
-// carried (v1's core/services/patrick/types.go):
+// fields originate, even indirectly, in a webhook payload. Three fields from
+// the payload, by deliberate and argued exclusion of everything else v1's cbor
+// `Meta` carried (v1's core/services/patrick/types.go), and the project a caller
+// queues for:
 //
 //   - `repository_key` — pkg/git/repokey's canonical identity, parsed by
 //     plm's webhook handler from the payload's repository URL. Never the
@@ -68,6 +69,12 @@ message Empty {}
 //     carries them equal, and two fields that must always agree are one
 //     fact spelled twice, the same objection auth.proto raises against a
 //     redundant `provider` field.
+//   - `project_id` — empty for a push a forge hands over, which is queued for
+//     every project holding a proven link to the repository, a job for each:
+//     a repository may belong to several projects, and each builds it with its
+//     own environments and resources. A caller queuing for one project (a build
+//     by hand, an upload) names it, and the project must hold a proven link to
+//     the repository.
 //
 // NOT HERE, on D5's explicit ruling (service-topology.md §5): the payload's
 // per-commit `commits[].added|modified|removed` list — provider-shaped,
@@ -91,14 +98,27 @@ message Empty {}
 // pushes that happen to land on the same commit do not collide. `PushedAt`
 // does not cross this boundary either, on the same D5 reasoning — and
 // losing it is not a loss: two pushes landing on the same (repository_key,
-// ref, commit_sha) have nothing different to build, since a build is a
-// function of that triple and nothing else. Deduplicating them is correct,
-// not merely tolerated, and QueueService.Enqueue below relies on exactly
-// that.
+// ref, commit_sha) have nothing different to build for one project, since a
+// project's build is a function of that triple and nothing else. Deduplicating
+// them per project is correct, not merely tolerated, and QueueService.Enqueue
+// below relies on exactly that.
 message PushEvent {
   string repository_key = 1;
   string ref = 2;
   string commit_sha = 3;
+  string project_id = 4;
+}
+
+// Queued is the jobs a push became: one for each project it is queued for, in
+// the order of their ids.
+message Queued {
+  repeated QueuedJob jobs = 1;
+}
+
+// QueuedJob is one project's job for a push.
+message QueuedJob {
+  string id = 1;
+  string project_id = 2;
 }
 
 // QueueService.Enqueue is the crossing that carries a STRANGER'S bytes —
@@ -118,13 +138,14 @@ message PushEvent {
 // and dead letter are the queue's own — and hands a claimed job to a builder
 // through the builder's own protocol. A builder never claims; it is handed.
 service QueueService {
-  // Enqueue durably records a push and returns its job id. Idempotent: a
-  // redelivered webhook for the same push (repository_key, ref, commit_sha)
-  // returns the existing job's id rather than creating a second one,
-  // matching v1's services/patrick/github.go's `if existing, err := ...; err ==
-  // nil { return existing, nil }` — and, per PushEvent's doc comment,
-  // correctly so, since there is nothing different to build.
-  rpc Enqueue(PushEvent) returns (JobRef);
+  // Enqueue durably records a push and returns the job of each project it is
+  // queued for. Idempotent: a redelivered webhook for the same push
+  // (repository_key, ref, commit_sha) returns each project's existing job
+  // rather than creating a second one, matching v1's
+  // services/patrick/github.go's `if existing, err := ...; err == nil { return
+  // existing, nil }` — and, per PushEvent's doc comment, correctly so, since
+  // there is nothing different to build.
+  rpc Enqueue(PushEvent) returns (Queued);
 }
 
 // ──────────────────────────────── Jobs ────────────────────────────────
@@ -155,11 +176,7 @@ message JobRef {
 
 // Job is not v1's cbor Job (core/services/patrick/types.go): its
 // `Repository` carries `repository_key` in place of the numeric
-// `Repository.ID`/deprecated `SSHURL`, per decision 3. `project_id` is
-// deliberately absent, matching v1 exactly: v1 never stored it on the job
-// either, only in a separate `/by/project/<id>/<jid>` index plm keeps
-// privately — a project is how a caller finds a job (see List
-// below), not a field of the job itself.
+// `Repository.ID`/deprecated `SSHURL`, per decision 3.
 message Job {
   string id = 1;
   JobStatus status = 2;
@@ -189,6 +206,10 @@ message Job {
   repeated string children = 11;
   // reason is why a job failed, empty otherwise.
   string reason = 12;
+  // project_id is the project the job builds for. A repository may belong to
+  // several, and each gets its own job of a push, so the repository does not
+  // name it.
+  string project_id = 13;
 
   // Event is one thing that happened to one run of a job, as a follower sees it:
   // the run's status as it moves, and each line of its output. A follower reads

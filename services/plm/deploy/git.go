@@ -21,12 +21,12 @@ import (
 // git.go is the Checkout a node runs: a real clone at the pushed commit, never the
 // branch head.
 
-// Credentials is how a private repository is read: a per-repository deploy key,
-// never an account-scoped token. nil means public repositories only.
+// Credentials is how a private repository is read: the deploy key of a project's
+// link to it, never an account-scoped token. nil means public repositories only.
 type Credentials interface {
-	// DeployKey is the repository's private key, in PEM. An empty string with
-	// no error means this repository needs none.
-	DeployKey(ctx context.Context, repositoryKey string) (string, error)
+	// DeployKey is the private key, in PEM, of project's link to the repository.
+	// An empty string with no error means it needs none.
+	DeployKey(ctx context.Context, projectID, repositoryKey string) (string, error)
 }
 
 // Clone is a Checkout over pkg/git.
@@ -141,11 +141,11 @@ func NewMirror(base string, checkout Checkout) Mirror {
 	return Mirror{held: held, clone: NewClone(nil, WithAddress(held)), checkout: checkout}
 }
 
-func (m Mirror) Checkout(ctx context.Context, repositoryKey, branch, commit string) (string, func(), error) {
+func (m Mirror) Checkout(ctx context.Context, projectID, repositoryKey, branch, commit string) (string, func(), error) {
 	if m.held.holds(repositoryKey) {
-		return m.clone.Checkout(ctx, repositoryKey, branch, commit)
+		return m.clone.Checkout(ctx, projectID, repositoryKey, branch, commit)
 	}
-	return m.checkout.Checkout(ctx, repositoryKey, branch, commit)
+	return m.checkout.Checkout(ctx, projectID, repositoryKey, branch, commit)
 }
 
 // mirrored is a mirror's folders, each a repository under its key.
@@ -185,8 +185,8 @@ func parse(repositoryKey string) (repokey.Key, error) {
 }
 
 // Checkout clones into a directory this process owns and removes.
-func (c *Clone) Checkout(ctx context.Context, repositoryKey, branch, commit string) (string, func(), error) {
-	options, deployKey, err := c.reach(ctx, repositoryKey)
+func (c *Clone) Checkout(ctx context.Context, projectID, repositoryKey, branch, commit string) (string, func(), error) {
+	options, deployKey, err := c.reach(ctx, projectID, repositoryKey)
 	if err != nil {
 		return "", nil, err
 	}
@@ -219,8 +219,9 @@ func (c *Clone) Checkout(ctx context.Context, repositoryKey, branch, commit stri
 	return repo.Dir(), release, nil
 }
 
-// reach is how repositoryKey is fetched: its address, and its deploy key if set.
-func (c *Clone) reach(ctx context.Context, repositoryKey string) ([]git.Option, string, error) {
+// reach is how repositoryKey is fetched for a project: its address, and the deploy
+// key of the project's link to it if set.
+func (c *Clone) reach(ctx context.Context, projectID, repositoryKey string) ([]git.Option, string, error) {
 	key, err := parse(repositoryKey)
 	if err != nil {
 		return nil, "", err
@@ -228,7 +229,7 @@ func (c *Clone) reach(ctx context.Context, repositoryKey string) ([]git.Option, 
 
 	var deployKey string
 	if c.credentials != nil {
-		deployKey, err = c.credentials.DeployKey(ctx, repositoryKey)
+		deployKey, err = c.credentials.DeployKey(ctx, projectID, repositoryKey)
 		if err != nil {
 			return nil, "", fmt.Errorf("deploy: reading %s's key: %w", repositoryKey, err)
 		}

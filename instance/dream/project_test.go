@@ -351,8 +351,10 @@ func importName(name string) string {
 // built1 is one push built, which succeeds, plan and environments alike.
 func built1(t testing.TB, u *nodeDream.Cloud, name string, push nodeDream.Push) nodeDream.Outcome {
 	t.Helper()
-	out, err := u.Build(t.Context(), push)
+	outs, err := u.Build(t.Context(), push)
 	require.NoError(t, err)
+	require.Len(t, outs, 1, "%s's repository is one project's", name)
+	out := outs[0]
 	require.Equal(t, plmv1.JobStatus_JobStatusSuccess, out.Plan.GetStatus(), "%s's plan: %s", name, out.Plan.GetReason())
 	require.NotEmpty(t, out.Environments)
 	for _, job := range out.Environments {

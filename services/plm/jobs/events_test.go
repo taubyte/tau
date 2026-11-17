@@ -250,7 +250,7 @@ func TestAJournalAppendsAndFoldsBack(t *testing.T) {
 			_, _, ok, err := j.live(ctx, "shop", "prod", "res")
 			require.NoError(t, err)
 			require.False(t, ok, "nothing has built it")
-			_, ok, err = j.anchor(ctx, "github.com/acme/pay", "refs/heads/main", "prod")
+			_, ok, err = j.anchor(ctx, "project", "github.com/acme/pay", "refs/heads/main", "prod")
 			require.NoError(t, err)
 			require.False(t, ok)
 
@@ -261,7 +261,7 @@ func TestAJournalAppendsAndFoldsBack(t *testing.T) {
 				_, err = appendEvent(ctx, j, job, succeededAt(1),
 					besideRow{key: func(at int64, writer string) string { return liveRow("shop", "prod", "res", at, job, writer) }, value: value},
 					besideRow{key: func(at int64, writer string) string {
-						return anchorRow("github.com/acme/pay", "refs/heads/main", "prod", at, job, writer)
+						return anchorRow("project", "github.com/acme/pay", "refs/heads/main", "prod", at, job, writer)
 					}, value: []byte(sha)})
 				require.NoError(t, err)
 			}
@@ -288,7 +288,7 @@ func TestAJournalAppendsAndFoldsBack(t *testing.T) {
 			require.True(t, ok)
 			require.Equal(t, "bafytwo", cid)
 			require.Equal(t, "two", from)
-			sha, ok, err := j.anchor(ctx, "github.com/acme/pay", "refs/heads/main", "prod")
+			sha, ok, err := j.anchor(ctx, "project", "github.com/acme/pay", "refs/heads/main", "prod")
 			require.NoError(t, err)
 			require.True(t, ok)
 			require.Equal(t, "sha-two", sha)

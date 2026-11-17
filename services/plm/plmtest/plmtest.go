@@ -25,9 +25,10 @@ import (
 	"github.com/taubyte/tau/services/plm/descriptor"
 )
 
-// Push is one push the queue was handed.
+// Push is one push the queue was handed. Project is the one it was queued for,
+// empty for every project its repository belongs to.
 type Push struct {
-	Repository, Ref, Commit string
+	Project, Repository, Ref, Commit string
 }
 
 // Queue takes every push, as plm's QueueService does for a ref it builds, unless a
@@ -38,6 +39,7 @@ type Queue struct {
 	mu       sync.Mutex
 	pushes   []Push
 	refs     []string
+	projects map[string][]string
 	err      error
 	deadline time.Time
 }
@@ -64,6 +66,22 @@ func (q *Queue) Builds(refs ...string) {
 	q.refs = refs
 }
 
+// Belongs is the projects repository belongs to from now on, each queued a job of
+// its pushes as plm's queue does. A repository the queue was told nothing of
+// belongs to one, ProjectOf(repository).
+func (q *Queue) Belongs(repository string, projects ...string) {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	if q.projects == nil {
+		q.projects = map[string][]string{}
+	}
+	q.projects[repository] = slices.Sorted(slices.Values(projects))
+}
+
+// ProjectOf is the one project a repository the queue was told nothing of belongs
+// to.
+func ProjectOf(repository string) string { return "project-of-" + repository }
+
 // Fail answers every push with err from now on, as plm out of reach or refusing; a
 // connect error crosses with its code. Nil takes pushes again.
 func (q *Queue) Fail(err error) {
@@ -89,8 +107,8 @@ func (q *Queue) Deadline() time.Time {
 // ErrNotBuilt is a ref plm builds no job for.
 var ErrNotBuilt = errors.New("is not a ref this cloud builds")
 
-func (q *Queue) Enqueue(ctx context.Context, req *connect.Request[plmv1.PushEvent]) (*connect.Response[plmv1.JobRef], error) {
-	p := Push{Repository: req.Msg.GetRepositoryKey(), Ref: req.Msg.GetRef(), Commit: req.Msg.GetCommitSha()}
+func (q *Queue) Enqueue(ctx context.Context, req *connect.Request[plmv1.PushEvent]) (*connect.Response[plmv1.Queued], error) {
+	p := Push{Project: req.Msg.GetProjectId(), Repository: req.Msg.GetRepositoryKey(), Ref: req.Msg.GetRef(), Commit: req.Msg.GetCommitSha()}
 	q.mu.Lock()
 	defer q.mu.Unlock()
 	q.pushes = append(q.pushes, p)
@@ -105,11 +123,23 @@ func (q *Queue) Enqueue(ctx context.Context, req *connect.Request[plmv1.PushEven
 	case len(q.refs) > 0 && !slices.Contains(q.refs, p.Ref):
 		return nil, connect.NewError(connect.CodeFailedPrecondition, fmt.Errorf("%s %w", p.Ref, ErrNotBuilt))
 	}
-	return connect.NewResponse(&plmv1.JobRef{Id: JobOf(p)}), nil
+	projects, told := q.projects[p.Repository]
+	switch {
+	case p.Project != "":
+		projects = []string{p.Project}
+	case !told:
+		projects = []string{ProjectOf(p.Repository)}
+	}
+	out := &plmv1.Queued{}
+	for _, project := range projects {
+		out.Jobs = append(out.Jobs, &plmv1.QueuedJob{Id: JobOf(project, p), ProjectId: project})
+	}
+	return connect.NewResponse(out), nil
 }
 
-// JobOf is the job the queue answers p with: one per push, as plm's is.
-func JobOf(p Push) string {
-	sum := sha256.Sum256([]byte(p.Repository + "\x00" + p.Ref + "\x00" + p.Commit))
+// JobOf is the job the queue answers p with for project: one per project of a
+// push, as plm's is.
+func JobOf(project string, p Push) string {
+	sum := sha256.Sum256([]byte(project + "\x00" + p.Repository + "\x00" + p.Ref + "\x00" + p.Commit))
 	return hex.EncodeToString(sum[:])
 }

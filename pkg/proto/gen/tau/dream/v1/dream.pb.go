@@ -330,19 +330,66 @@ func (x *Imported) GetProject() string {
 	return ""
 }
 
-// Outcome is a push once it has ended: its plan, then the job of each environment
-// the plan queued, in the plan's order.
+// Built is a push once every job it queued has ended, one outcome for each
+// project, in the order of their ids.
+type Built struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Outcomes      []*Outcome             `protobuf:"bytes,1,rep,name=outcomes,proto3" json:"outcomes,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *Built) Reset() {
+	*x = Built{}
+	mi := &file_tau_dream_v1_dream_proto_msgTypes[5]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *Built) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*Built) ProtoMessage() {}
+
+func (x *Built) ProtoReflect() protoreflect.Message {
+	mi := &file_tau_dream_v1_dream_proto_msgTypes[5]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use Built.ProtoReflect.Descriptor instead.
+func (*Built) Descriptor() ([]byte, []int) {
+	return file_tau_dream_v1_dream_proto_rawDescGZIP(), []int{5}
+}
+
+func (x *Built) GetOutcomes() []*Outcome {
+	if x != nil {
+		return x.Outcomes
+	}
+	return nil
+}
+
+// Outcome is one project's part of a push once it has ended: its plan, then the
+// job of each environment the plan queued, in the plan's order.
 type Outcome struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Plan          *v1.Job                `protobuf:"bytes,1,opt,name=plan,proto3" json:"plan,omitempty"`
 	Environments  []*v1.Job              `protobuf:"bytes,2,rep,name=environments,proto3" json:"environments,omitempty"`
+	ProjectId     string                 `protobuf:"bytes,3,opt,name=project_id,json=projectId,proto3" json:"project_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *Outcome) Reset() {
 	*x = Outcome{}
-	mi := &file_tau_dream_v1_dream_proto_msgTypes[5]
+	mi := &file_tau_dream_v1_dream_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -354,7 +401,7 @@ func (x *Outcome) String() string {
 func (*Outcome) ProtoMessage() {}
 
 func (x *Outcome) ProtoReflect() protoreflect.Message {
-	mi := &file_tau_dream_v1_dream_proto_msgTypes[5]
+	mi := &file_tau_dream_v1_dream_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -367,7 +414,7 @@ func (x *Outcome) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Outcome.ProtoReflect.Descriptor instead.
 func (*Outcome) Descriptor() ([]byte, []int) {
-	return file_tau_dream_v1_dream_proto_rawDescGZIP(), []int{5}
+	return file_tau_dream_v1_dream_proto_rawDescGZIP(), []int{6}
 }
 
 func (x *Outcome) GetPlan() *v1.Job {
@@ -382,6 +429,13 @@ func (x *Outcome) GetEnvironments() []*v1.Job {
 		return x.Environments
 	}
 	return nil
+}
+
+func (x *Outcome) GetProjectId() string {
+	if x != nil {
+		return x.ProjectId
+	}
+	return ""
 }
 
 var File_tau_dream_v1_dream_proto protoreflect.FileDescriptor
@@ -417,15 +471,19 @@ const file_tau_dream_v1_dream_proto_rawDesc = "" +
 	"\x06config\x18\x02 \x01(\tR\x06config\x12\x12\n" +
 	"\x04code\x18\x03 \x03(\tR\x04code\"$\n" +
 	"\bImported\x12\x18\n" +
-	"\aproject\x18\x01 \x01(\tR\aproject\"c\n" +
+	"\aproject\x18\x01 \x01(\tR\aproject\":\n" +
+	"\x05Built\x121\n" +
+	"\boutcomes\x18\x01 \x03(\v2\x15.tau.dream.v1.OutcomeR\boutcomes\"\x82\x01\n" +
 	"\aOutcome\x12#\n" +
 	"\x04plan\x18\x01 \x01(\v2\x0f.tau.plm.v1.JobR\x04plan\x123\n" +
-	"\fenvironments\x18\x02 \x03(\v2\x0f.tau.plm.v1.JobR\fenvironments2\xf7\x01\n" +
+	"\fenvironments\x18\x02 \x03(\v2\x0f.tau.plm.v1.JobR\fenvironments\x12\x1d\n" +
+	"\n" +
+	"project_id\x18\x03 \x01(\tR\tprojectId2\xf5\x01\n" +
 	"\fDreamService\x129\n" +
 	"\x06Commit\x12\x1b.tau.dream.v1.CommitRequest\x1a\x12.tau.dream.v1.Push\x129\n" +
 	"\x06Upload\x12\x1b.tau.dream.v1.UploadRequest\x1a\x12.tau.dream.v1.Push\x12=\n" +
-	"\x06Import\x12\x1b.tau.dream.v1.ImportRequest\x1a\x16.tau.dream.v1.Imported\x122\n" +
-	"\x05Build\x12\x12.tau.dream.v1.Push\x1a\x15.tau.dream.v1.OutcomeB\xab\x01\n" +
+	"\x06Import\x12\x1b.tau.dream.v1.ImportRequest\x1a\x16.tau.dream.v1.Imported\x120\n" +
+	"\x05Build\x12\x12.tau.dream.v1.Push\x1a\x13.tau.dream.v1.BuiltB\xab\x01\n" +
 	"\x10com.tau.dream.v1B\n" +
 	"DreamProtoP\x01Z9github.com/taubyte/tau/pkg/proto/gen/tau/dream/v1;dreamv1\xa2\x02\x03TDX\xaa\x02\fTau.Dream.V1\xca\x02\fTau\\Dream\\V1\xe2\x02\x18Tau\\Dream\\V1\\GPBMetadata\xea\x02\x0eTau::Dream::V1b\x06proto3"
 
@@ -441,34 +499,36 @@ func file_tau_dream_v1_dream_proto_rawDescGZIP() []byte {
 	return file_tau_dream_v1_dream_proto_rawDescData
 }
 
-var file_tau_dream_v1_dream_proto_msgTypes = make([]protoimpl.MessageInfo, 7)
+var file_tau_dream_v1_dream_proto_msgTypes = make([]protoimpl.MessageInfo, 8)
 var file_tau_dream_v1_dream_proto_goTypes = []any{
 	(*CommitRequest)(nil), // 0: tau.dream.v1.CommitRequest
 	(*UploadRequest)(nil), // 1: tau.dream.v1.UploadRequest
 	(*Push)(nil),          // 2: tau.dream.v1.Push
 	(*ImportRequest)(nil), // 3: tau.dream.v1.ImportRequest
 	(*Imported)(nil),      // 4: tau.dream.v1.Imported
-	(*Outcome)(nil),       // 5: tau.dream.v1.Outcome
-	nil,                   // 6: tau.dream.v1.UploadRequest.BuiltEntry
-	(*v1.Job)(nil),        // 7: tau.plm.v1.Job
+	(*Built)(nil),         // 5: tau.dream.v1.Built
+	(*Outcome)(nil),       // 6: tau.dream.v1.Outcome
+	nil,                   // 7: tau.dream.v1.UploadRequest.BuiltEntry
+	(*v1.Job)(nil),        // 8: tau.plm.v1.Job
 }
 var file_tau_dream_v1_dream_proto_depIdxs = []int32{
-	6, // 0: tau.dream.v1.UploadRequest.built:type_name -> tau.dream.v1.UploadRequest.BuiltEntry
-	7, // 1: tau.dream.v1.Outcome.plan:type_name -> tau.plm.v1.Job
-	7, // 2: tau.dream.v1.Outcome.environments:type_name -> tau.plm.v1.Job
-	0, // 3: tau.dream.v1.DreamService.Commit:input_type -> tau.dream.v1.CommitRequest
-	1, // 4: tau.dream.v1.DreamService.Upload:input_type -> tau.dream.v1.UploadRequest
-	3, // 5: tau.dream.v1.DreamService.Import:input_type -> tau.dream.v1.ImportRequest
-	2, // 6: tau.dream.v1.DreamService.Build:input_type -> tau.dream.v1.Push
-	2, // 7: tau.dream.v1.DreamService.Commit:output_type -> tau.dream.v1.Push
-	2, // 8: tau.dream.v1.DreamService.Upload:output_type -> tau.dream.v1.Push
-	4, // 9: tau.dream.v1.DreamService.Import:output_type -> tau.dream.v1.Imported
-	5, // 10: tau.dream.v1.DreamService.Build:output_type -> tau.dream.v1.Outcome
-	7, // [7:11] is the sub-list for method output_type
-	3, // [3:7] is the sub-list for method input_type
-	3, // [3:3] is the sub-list for extension type_name
-	3, // [3:3] is the sub-list for extension extendee
-	0, // [0:3] is the sub-list for field type_name
+	7, // 0: tau.dream.v1.UploadRequest.built:type_name -> tau.dream.v1.UploadRequest.BuiltEntry
+	6, // 1: tau.dream.v1.Built.outcomes:type_name -> tau.dream.v1.Outcome
+	8, // 2: tau.dream.v1.Outcome.plan:type_name -> tau.plm.v1.Job
+	8, // 3: tau.dream.v1.Outcome.environments:type_name -> tau.plm.v1.Job
+	0, // 4: tau.dream.v1.DreamService.Commit:input_type -> tau.dream.v1.CommitRequest
+	1, // 5: tau.dream.v1.DreamService.Upload:input_type -> tau.dream.v1.UploadRequest
+	3, // 6: tau.dream.v1.DreamService.Import:input_type -> tau.dream.v1.ImportRequest
+	2, // 7: tau.dream.v1.DreamService.Build:input_type -> tau.dream.v1.Push
+	2, // 8: tau.dream.v1.DreamService.Commit:output_type -> tau.dream.v1.Push
+	2, // 9: tau.dream.v1.DreamService.Upload:output_type -> tau.dream.v1.Push
+	4, // 10: tau.dream.v1.DreamService.Import:output_type -> tau.dream.v1.Imported
+	5, // 11: tau.dream.v1.DreamService.Build:output_type -> tau.dream.v1.Built
+	8, // [8:12] is the sub-list for method output_type
+	4, // [4:8] is the sub-list for method input_type
+	4, // [4:4] is the sub-list for extension type_name
+	4, // [4:4] is the sub-list for extension extendee
+	0, // [0:4] is the sub-list for field type_name
 }
 
 func init() { file_tau_dream_v1_dream_proto_init() }
@@ -482,7 +542,7 @@ func file_tau_dream_v1_dream_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_tau_dream_v1_dream_proto_rawDesc), len(file_tau_dream_v1_dream_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   7,
+			NumMessages:   8,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

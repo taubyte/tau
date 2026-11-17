@@ -16,6 +16,7 @@ import (
 
 	"github.com/taubyte/tau/core/service/servicetest"
 	"github.com/taubyte/tau/p2p/peer/peertest"
+	plmv1 "github.com/taubyte/tau/pkg/proto/gen/tau/plm/v1"
 	authmock "github.com/taubyte/tau/services/auth/mock"
 	"github.com/taubyte/tau/services/auth/orgs"
 	"github.com/taubyte/tau/services/plm/artifact"
@@ -41,7 +42,27 @@ func TestABuilderQueuesABuildByHand(t *testing.T) {
 	var got queued
 	require.NoError(t, json.NewDecoder(strings.NewReader(bodyOf(t, w))).Decode(&got))
 	require.Equal(t, testJobID, got.JobID)
-	require.Equal(t, []enqueued{{testRepoKey, "refs/heads/main", testSHA}}, h.jobs.enqueues())
+	require.Equal(t, []enqueued{{testProject, testRepoKey, "refs/heads/main", testSHA}}, h.jobs.enqueues())
+}
+
+// A REPOSITORY OTHER PROJECTS SHARE is built by hand for the project asking alone:
+// a builder on one project queues no build of another's.
+func TestABuildByHandOfASharedRepositoryIsQueuedForItsProjectAlone(t *testing.T) {
+	h := newHarness(t, Config{})
+	h.building()
+	h.links.Link(otherProject, testRepoKey)
+
+	w := h.do(t, manualBuild(testToken, testProject, buildRequest{Repository: testRepoKey, Ref: "refs/heads/main", Commit: testSHA}))
+	require.Equal(t, http.StatusAccepted, w.Code, w.Body.String())
+	require.Equal(t, []enqueued{{testProject, testRepoKey, "refs/heads/main", testSHA}}, h.jobs.enqueues())
+
+	// The queue answering no job for the project asking is a fault, not some other
+	// project's job.
+	h.jobs.enqueue = func(*plmv1.PushEvent) ([]*plmv1.QueuedJob, error) {
+		return []*plmv1.QueuedJob{{Id: testJobID, ProjectId: otherProject}}, nil
+	}
+	w = h.do(t, manualBuild(testToken, testProject, buildRequest{Repository: testRepoKey, Ref: "refs/heads/main", Commit: testSHA}))
+	require.Equal(t, http.StatusBadGateway, w.Code, w.Body.String())
 }
 
 func TestWhatAManualBuildRefuses(t *testing.T) {
@@ -119,8 +140,8 @@ func TestWhatAManualBuildRefuses(t *testing.T) {
 func TestAManualBuildOutsideTheTenancy(t *testing.T) {
 	h := newHarness(t, Config{})
 	h.building()
-	h.jobs.enqueue = func(string, string, string) (string, error) {
-		return "", connect.NewError(connect.CodeFailedPrecondition, errors.New(testRepoKey+" is outside this cloud's tenancy; it serves github.com/someone-else"))
+	h.jobs.enqueue = func(*plmv1.PushEvent) ([]*plmv1.QueuedJob, error) {
+		return nil, connect.NewError(connect.CodeFailedPrecondition, errors.New(testRepoKey+" is outside this cloud's tenancy; it serves github.com/someone-else"))
 	}
 	w := h.do(t, manualBuild(testToken, testProject, buildRequest{Repository: testRepoKey, Ref: "refs/heads/main", Commit: testSHA}))
 	require.Equal(t, http.StatusConflict, w.Code)
@@ -130,15 +151,15 @@ func TestAManualBuildOutsideTheTenancy(t *testing.T) {
 func TestAManualBuildTheBackendRefuses(t *testing.T) {
 	h := newHarness(t, Config{})
 	h.building()
-	h.jobs.enqueue = func(string, string, string) (string, error) {
-		return "", connect.NewError(connect.CodeFailedPrecondition, errors.New("github.com/acme/pay does not hold refs/heads/main at 1111"))
+	h.jobs.enqueue = func(*plmv1.PushEvent) ([]*plmv1.QueuedJob, error) {
+		return nil, connect.NewError(connect.CodeFailedPrecondition, errors.New("github.com/acme/pay does not hold refs/heads/main at 1111"))
 	}
 	w := h.do(t, manualBuild(testToken, testProject, buildRequest{Repository: testRepoKey, Ref: "refs/heads/main", Commit: testSHA}))
 	require.Equal(t, http.StatusConflict, w.Code)
 	require.Contains(t, w.Body.String(), "does not hold refs/heads/main")
 
-	h.jobs.enqueue = func(string, string, string) (string, error) {
-		return "", connect.NewError(connect.CodeUnavailable, errors.New("no plm node"))
+	h.jobs.enqueue = func(*plmv1.PushEvent) ([]*plmv1.QueuedJob, error) {
+		return nil, connect.NewError(connect.CodeUnavailable, errors.New("no plm node"))
 	}
 	w = h.do(t, manualBuild(testToken, testProject, buildRequest{Repository: testRepoKey, Ref: "refs/heads/main", Commit: testSHA}))
 	require.Equal(t, http.StatusServiceUnavailable, w.Code)
@@ -161,7 +182,7 @@ func upload(token, project, ref string, body []byte) *http.Request {
 // holdsNothing is a forge that holds no commit.
 type holdsNothing struct{}
 
-func (holdsNothing) Checkout(context.Context, string, string, string) (string, func(), error) {
+func (holdsNothing) Checkout(context.Context, string, string, string, string) (string, func(), error) {
 	return "", nil, errors.New("not at the forge")
 }
 
@@ -169,7 +190,7 @@ func (holdsNothing) Checkout(context.Context, string, string, string) (string, f
 // checks out commit of repository.
 func holds(t *testing.T, held *uploads.Dir, repository, commit string) {
 	t.Helper()
-	_, done, err := held.Checkout(holdsNothing{}).Checkout(t.Context(), repository, "main", commit)
+	_, done, err := held.Checkout(holdsNothing{}).Checkout(t.Context(), "project", repository, "main", commit)
 	require.NoError(t, err)
 	done()
 }

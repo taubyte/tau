@@ -61,8 +61,10 @@ func TestAPushIsBuiltWhereTheCloudBuilds(t *testing.T) {
 			project, err := u.Import(ctx, "placement", repository)
 			require.NoError(t, err)
 
-			out, err := u.Build(ctx, nodeDream.Push{Repository: repository, Ref: "refs/heads/main", Commit: commit})
+			outs, err := u.Build(ctx, nodeDream.Push{Repository: repository, Ref: "refs/heads/main", Commit: commit})
 			require.NoError(t, err)
+			out := only(t, outs)
+			require.Equal(t, project, out.Project)
 			require.Equal(t, plmv1.JobStatus_JobStatusSuccess, out.Plan.GetStatus(), "%s", out.Plan.GetReason())
 			require.Len(t, out.Environments, 1)
 			require.Equal(t, plmv1.JobStatus_JobStatusSuccess, out.Environments[0].GetStatus(), "%s", out.Environments[0].GetReason())
@@ -71,6 +73,49 @@ func TestAPushIsBuiltWhereTheCloudBuilds(t *testing.T) {
 			_, err = nodeOf(t, u, u.Pids()[0]).Manifests().Local().Resolve(ctx, project, "prod")
 			require.NoError(t, err, "what it built is what the register serves")
 		})
+	}
+}
+
+// only is the one outcome of a push of a repository one project links.
+func only(t testing.TB, outs []nodeDream.Outcome) nodeDream.Outcome {
+	t.Helper()
+	require.Len(t, outs, 1, "a repository one project links is one outcome")
+	return outs[0]
+}
+
+// A REPOSITORY TWO PROJECTS LINK is built for each: a push of it is a plan and a
+// deployment for both, each its project's own.
+func TestAPushOfARepositoryTwoProjectsLinkBuildsBoth(t *testing.T) {
+	ctx := t.Context()
+	u, err := nodeDream.Start(ctx, t.Name(), nodeDream.Config{
+		Services:  []string{service.PLM, service.Builder, service.CM, service.Manifests, service.Auth, storageService.Descriptor.Name},
+		Configure: func(_ int, c *instance.Config) { c.Region = "region-1" },
+	})
+	require.NoError(t, err)
+	t.Cleanup(u.Close)
+
+	const repository = "github.com/acme/placement"
+	commit, err := u.Commit(repository, "main", projectDir("with/placement"))
+	require.NoError(t, err)
+	first, err := u.Import(ctx, "first", repository)
+	require.NoError(t, err)
+	second, err := u.Import(ctx, "second", repository)
+	require.NoError(t, err)
+
+	outs, err := u.Build(ctx, nodeDream.Push{Repository: repository, Ref: "refs/heads/main", Commit: commit})
+	require.NoError(t, err)
+	require.Len(t, outs, 2)
+	projects := []string{outs[0].Project, outs[1].Project}
+	require.ElementsMatch(t, []string{first, second}, projects)
+	require.NotEqual(t, outs[0].Plan.GetId(), outs[1].Plan.GetId())
+	for _, out := range outs {
+		require.Equal(t, out.Project, out.Plan.GetProjectId())
+		require.Equal(t, plmv1.JobStatus_JobStatusSuccess, out.Plan.GetStatus(), "%s", out.Plan.GetReason())
+		require.Len(t, out.Environments, 1)
+		require.Equal(t, plmv1.JobStatus_JobStatusSuccess, out.Environments[0].GetStatus(), "%s", out.Environments[0].GetReason())
+		require.Equal(t, out.Project, out.Environments[0].GetProjectId())
+		_, err := nodeOf(t, u, u.Pids()[0]).Manifests().Local().Resolve(ctx, out.Project, "prod")
+		require.NoError(t, err, "each project is deployed")
 	}
 }
 
@@ -86,8 +131,9 @@ func TestAPushOfWhatTheMirrorDoesNotHoldFails(t *testing.T) {
 	_, err = u.Import(ctx, "placement", repository)
 	require.NoError(t, err)
 
-	out, err := u.Build(ctx, nodeDream.Push{Repository: repository, Ref: "refs/heads/main", Commit: "1111111111111111111111111111111111111111"})
+	outs, err := u.Build(ctx, nodeDream.Push{Repository: repository, Ref: "refs/heads/main", Commit: "1111111111111111111111111111111111111111"})
 	require.NoError(t, err)
+	out := only(t, outs)
 	require.Equal(t, plmv1.JobStatus_JobStatusFailed, out.Plan.GetStatus())
 	require.Contains(t, out.Plan.GetReason(), "does not hold")
 	require.Empty(t, out.Environments)
@@ -112,8 +158,9 @@ func TestAnUploadedBuildIsWhatTheFunctionRuns(t *testing.T) {
 	require.NoError(t, err)
 	_, err = u.Import(ctx, "wasm", repository)
 	require.NoError(t, err)
-	out, err := u.Build(ctx, push)
+	outs, err := u.Build(ctx, push)
 	require.NoError(t, err)
+	out := only(t, outs)
 	require.Equal(t, plmv1.JobStatus_JobStatusSuccess, out.Plan.GetStatus(), "%s", out.Plan.GetReason())
 	require.Len(t, out.Environments, 1)
 	require.Equal(t, plmv1.JobStatus_JobStatusSuccess, out.Environments[0].GetStatus(), "%s", out.Environments[0].GetReason())
@@ -160,10 +207,13 @@ func TestACloudBuildsForAToolOverDreamService(t *testing.T) {
 	imported, err := dream.Import(ctx, connect.NewRequest(&dreamv1.ImportRequest{Name: "placement", Config: repository}))
 	require.NoError(t, err)
 	require.NotEmpty(t, imported.Msg.GetProject(), "auth issues the project its id")
-	out, err := dream.Build(ctx, connect.NewRequest(pushed.Msg))
+	built, err := dream.Build(ctx, connect.NewRequest(pushed.Msg))
 	require.NoError(t, err)
-	require.Equal(t, plmv1.JobStatus_JobStatusSuccess, out.Msg.GetPlan().GetStatus(), "%s", out.Msg.GetPlan().GetReason())
-	require.Len(t, out.Msg.GetEnvironments(), 1)
+	require.Len(t, built.Msg.GetOutcomes(), 1)
+	out := built.Msg.GetOutcomes()[0]
+	require.Equal(t, imported.Msg.GetProject(), out.GetProjectId())
+	require.Equal(t, plmv1.JobStatus_JobStatusSuccess, out.GetPlan().GetStatus(), "%s", out.GetPlan().GetReason())
+	require.Len(t, out.GetEnvironments(), 1)
 
 	_, err = dream.Upload(ctx, connect.NewRequest(&dreamv1.UploadRequest{Repository: repository, Branch: "main", Dir: dir, Built: map[string]string{"nobody": "x"}}))
 	require.Equal(t, connect.CodeFailedPrecondition, connect.CodeOf(err))

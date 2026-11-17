@@ -70,7 +70,7 @@ func TestARetryBetweenACancelAndTheSettleOfTheRunItCancelledSurvives(t *testing.
 	require.True(t, h.mustStep(t))
 	require.Equal(t, plmv1.JobStatus_JobStatusSuccess, h.status(t, id))
 	require.Len(t, h.builder.seen(), 2, "the retry is a second build, not the first one re-reported")
-	require.Equal(t, testCommit, h.lastCommit(testRepo, testRef, testEnvironment))
+	require.Equal(t, testCommit, h.lastCommit(testProject, testRepo, testRef, testEnvironment))
 }
 
 func TestTheDropDecisionAndItsAckAreOneSection(t *testing.T) {

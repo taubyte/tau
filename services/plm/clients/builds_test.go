@@ -50,27 +50,41 @@ func TestBuildsRefusesAPoolForTheWrongProtocol(t *testing.T) {
 	require.Nil(t, c)
 }
 
-func TestEnqueueCarriesThreeFieldsAndReturnsTheJobId(t *testing.T) {
+func TestEnqueueCarriesThePushAndReturnsEveryProjectsJob(t *testing.T) {
 	var got *plmv1.PushEvent
-	c := newBuilds(t, &fakeBuild{enqueue: func(p *plmv1.PushEvent) (string, error) {
+	c := newBuilds(t, &fakeBuild{enqueue: func(p *plmv1.PushEvent) ([]*plmv1.QueuedJob, error) {
 		got = p
-		return "job-1", nil
+		return []*plmv1.QueuedJob{{Id: "job-1", ProjectId: "a"}, {Id: "job-2", ProjectId: "b"}}, nil
 	}})
 
-	id, err := c.Enqueue(t.Context(), "github.com/acme/pay", "refs/heads/main", "abc")
+	jobs, err := c.Enqueue(t.Context(), pushed())
 
 	require.NoError(t, err)
-	require.Equal(t, "job-1", id)
+	require.Len(t, jobs, 2)
+	require.Equal(t, "job-1", jobs[0].GetId())
+	require.Equal(t, "b", jobs[1].GetProjectId())
 	require.Equal(t, "github.com/acme/pay", got.GetRepositoryKey())
 	require.Equal(t, "refs/heads/main", got.GetRef())
 	require.Equal(t, "abc", got.GetCommitSha())
 }
 
-func TestAnEnqueueWithNoIdIsAFault(t *testing.T) {
-	c := newBuilds(t, &fakeBuild{enqueue: func(*plmv1.PushEvent) (string, error) { return "", nil }})
+func TestAnEnqueueWithNoJobOrAJobWithNoIdOrProjectIsAFault(t *testing.T) {
+	for name, jobs := range map[string][]*plmv1.QueuedJob{
+		"no job":     nil,
+		"no id":      {{ProjectId: "a"}},
+		"no project": {{Id: "job-1"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			c := newBuilds(t, &fakeBuild{enqueue: func(*plmv1.PushEvent) ([]*plmv1.QueuedJob, error) { return jobs, nil }})
 
-	_, err := c.Enqueue(t.Context(), "github.com/acme/pay", "refs/heads/main", "abc")
-	require.Equal(t, connect.CodeInternal, connect.CodeOf(err))
+			_, err := c.Enqueue(t.Context(), pushed())
+			require.Equal(t, connect.CodeInternal, connect.CodeOf(err))
+		})
+	}
+}
+
+func pushed() *plmv1.PushEvent {
+	return &plmv1.PushEvent{RepositoryKey: "github.com/acme/pay", Ref: "refs/heads/main", CommitSha: "abc"}
 }
 
 func TestAFollowerIsWalkedPastForEveryRPC(t *testing.T) {
@@ -78,25 +92,27 @@ func TestAFollowerIsWalkedPastForEveryRPC(t *testing.T) {
 		return connect.NewError(connect.CodeUnavailable, errors.New("not the leader of build/queue"))
 	}
 	follower := &fakeBuild{
-		enqueue: func(*plmv1.PushEvent) (string, error) { return "", notLeader() },
+		enqueue: func(*plmv1.PushEvent) ([]*plmv1.QueuedJob, error) { return nil, notLeader() },
 		get:     func(string) (*plmv1.Job, error) { return nil, notLeader() },
 		list:    func(string, func(*plmv1.JobRef) error) error { return notLeader() },
 		cancel:  func(string) error { return notLeader() },
 		retry:   func(string) error { return notLeader() },
 	}
 	leader := &fakeBuild{
-		enqueue: func(*plmv1.PushEvent) (string, error) { return "job-1", nil },
-		get:     func(id string) (*plmv1.Job, error) { return &plmv1.Job{Id: id}, nil },
-		list:    func(_ string, send func(*plmv1.JobRef) error) error { return send(&plmv1.JobRef{Id: "job-1"}) },
-		cancel:  func(string) error { return nil },
-		retry:   func(string) error { return nil },
+		enqueue: func(*plmv1.PushEvent) ([]*plmv1.QueuedJob, error) {
+			return []*plmv1.QueuedJob{{Id: "job-1", ProjectId: "a"}}, nil
+		},
+		get:    func(id string) (*plmv1.Job, error) { return &plmv1.Job{Id: id}, nil },
+		list:   func(_ string, send func(*plmv1.JobRef) error) error { return send(&plmv1.JobRef{Id: "job-1"}) },
+		cancel: func(string) error { return nil },
+		retry:  func(string) error { return nil },
 	}
 
 	c := newBuilds(t, follower, leader)
 
-	id, err := c.Enqueue(t.Context(), "github.com/acme/pay", "refs/heads/main", "abc")
+	jobs, err := c.Enqueue(t.Context(), pushed())
 	require.NoError(t, err)
-	require.Equal(t, "job-1", id)
+	require.Equal(t, "job-1", jobs[0].GetId())
 
 	job, err := c.Get(t.Context(), "job-1")
 	require.NoError(t, err)

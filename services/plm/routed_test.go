@@ -19,9 +19,12 @@ type answering struct {
 	at    int64
 }
 
-func (a *answering) Enqueue(context.Context, string, string, string) (string, error) {
+// routedPush is the push every routed call here hands on.
+var routedPush = &plmv1.PushEvent{RepositoryKey: "repo", Ref: "ref", CommitSha: "commit"}
+
+func (a *answering) Enqueue(context.Context, *plmv1.PushEvent) ([]*plmv1.QueuedJob, error) {
 	a.asked++
-	return "job", a.err
+	return []*plmv1.QueuedJob{{Id: "job", ProjectId: "project"}}, a.err
 }
 
 func (a *answering) Get(context.Context, string) (*plmv1.Job, error) {
@@ -56,7 +59,7 @@ func TestACallThisNodeCannotAnswerGoesToTheOthers(t *testing.T) {
 	here, there := &answering{err: notLeading}, &answering{}
 	r := routed{here: here, elsewhere: there, queue: unelected{}}
 
-	_, err := r.Enqueue(ctx, "repo", "ref", "commit")
+	_, err := r.Enqueue(ctx, routedPush)
 	require.NoError(t, err)
 	_, err = r.Get(ctx, "job")
 	require.NoError(t, err)
@@ -80,7 +83,7 @@ func TestACallThisNodeAnswersStaysHere(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			there := &answering{}
 			r := routed{here: here, elsewhere: there, queue: unelected{}}
-			_, err := r.Enqueue(ctx, "repo", "ref", "commit")
+			_, err := r.Enqueue(ctx, routedPush)
 			require.ErrorIs(t, err, here.err)
 			_, err = r.Get(ctx, "job")
 			require.ErrorIs(t, err, here.err)
@@ -117,7 +120,7 @@ func TestACallNobodyElseAnswersWaitsForThisNodesElection(t *testing.T) {
 	nobody := connect.NewError(connect.CodeUnavailable, errors.New("no other plm node"))
 
 	calls := map[string]func(r routed) error{
-		"enqueue": func(r routed) error { _, err := r.Enqueue(ctx, "repo", "ref", "commit"); return err },
+		"enqueue": func(r routed) error { _, err := r.Enqueue(ctx, routedPush); return err },
 		"get":     func(r routed) error { _, err := r.Get(ctx, "job"); return err },
 		"list":    func(r routed) error { return r.List(ctx, "project", func(string) error { return nil }) },
 		"cancel":  func(r routed) error { return r.Cancel(ctx, "job") },
@@ -139,7 +142,7 @@ func TestACallNobodyElseAnswersWaitsForThisNodesElection(t *testing.T) {
 
 	t.Run("a group that never elects", func(t *testing.T) {
 		here, there := &answering{err: notLeading}, &answering{err: nobody}
-		_, err := routed{here: here, elsewhere: there, queue: unelected{}}.Enqueue(ctx, "repo", "ref", "commit")
+		_, err := routed{here: here, elsewhere: there, queue: unelected{}}.Enqueue(ctx, routedPush)
 		require.ErrorIs(t, err, nobody, "the caller is told to come back, as before")
 		require.Equal(t, 1, here.asked)
 	})

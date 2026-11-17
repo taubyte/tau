@@ -5,10 +5,12 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/taubyte/tau/pkg/git/repokey"
 	authv1 "github.com/taubyte/tau/pkg/proto/gen/tau/auth/v1"
+	plmv1 "github.com/taubyte/tau/pkg/proto/gen/tau/plm/v1"
 	"github.com/taubyte/tau/pkg/rendezvous"
 	"github.com/taubyte/tau/services/forge/client/drivers"
 )
@@ -260,6 +262,21 @@ type Push struct {
 	Commit     string
 }
 
+// event is the push as plm's queue takes it, for every project its repository
+// belongs to.
+func (p Push) event() *plmv1.PushEvent {
+	return &plmv1.PushEvent{RepositoryKey: p.Repository, Ref: p.Ref, CommitSha: p.Commit}
+}
+
+// queued names each job plm queued for a push, by project, for the log.
+func queued(jobs []*plmv1.QueuedJob) string {
+	named := make([]string, len(jobs))
+	for i, job := range jobs {
+		named[i] = "job " + job.GetId() + " of project " + job.GetProjectId()
+	}
+	return strings.Join(named, ", ")
+}
+
 var (
 	// ErrNotAPush is a genuine delivery of another event, such as a ping.
 	ErrNotAPush = errors.New("forge: not a push event")
@@ -279,9 +296,10 @@ func genuine(err error) bool {
 	return err == nil || errors.Is(err, ErrNotAPush) || errors.Is(err, ErrRefDeleted) || errors.Is(err, ErrMalformed)
 }
 
-// Queue is plm's queue as forge hands it a push (plm.proto's QueueService).
+// Queue is plm's queue as forge hands it a push (plm.proto's QueueService): a push
+// names no project, and plm queues it for every project its repository belongs to.
 type Queue interface {
-	Enqueue(ctx context.Context, repositoryKey, ref, commitSHA string) (jobID string, err error)
+	Enqueue(ctx context.Context, push *plmv1.PushEvent) ([]*plmv1.QueuedJob, error)
 }
 
 // Reader reads a repository's branch heads with a deploy key: the half of a link's

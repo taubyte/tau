@@ -126,12 +126,14 @@ func parseOpenRow(key string) (repositoryKey, id string, err error) {
 	return repositoryKey, id, nil
 }
 
-func anchorRows(repositoryKey, ref, environment string) string {
-	return "/" + rootSegment + "/" + anchorSegment + "/" + seg(repositoryKey) + "/" + seg(ref) + "/" + seg(environment) + "/"
+// anchorRows is a project's successes of a ref in an environment: a repository may
+// belong to several projects, each building it on its own.
+func anchorRows(projectID, repositoryKey, ref, environment string) string {
+	return "/" + rootSegment + "/" + anchorSegment + "/" + seg(projectID) + "/" + seg(repositoryKey) + "/" + seg(ref) + "/" + seg(environment) + "/"
 }
 
-func anchorRow(repositoryKey, ref, environment string, at int64, id, writer string) string {
-	return anchorRows(repositoryKey, ref, environment) + besideName(at, id, writer)
+func anchorRow(projectID, repositoryKey, ref, environment string, at int64, id, writer string) string {
+	return anchorRows(projectID, repositoryKey, ref, environment) + besideName(at, id, writer)
 }
 
 func liveRows(projectID, environment, resourceID string) string {
@@ -273,9 +275,9 @@ func (j *journal) live(ctx context.Context, projectID, environment, resourceID s
 	return l.Cid, id, true, nil
 }
 
-// anchor is the commit the newest success of a ref built in an environment.
-func (j *journal) anchor(ctx context.Context, repositoryKey, ref, environment string) (string, bool, error) {
-	raw, _, ok, err := j.newest(ctx, anchorRows(repositoryKey, ref, environment))
+// anchor is the commit a project's newest success of a ref built in an environment.
+func (j *journal) anchor(ctx context.Context, projectID, repositoryKey, ref, environment string) (string, bool, error) {
+	raw, _, ok, err := j.newest(ctx, anchorRows(projectID, repositoryKey, ref, environment))
 	return string(raw), ok, err
 }
 

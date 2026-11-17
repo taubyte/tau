@@ -113,7 +113,7 @@ func TestARunThatFailsIsTerminalRatherThanRetried(t *testing.T) {
 
 	// And no anchor: a failed build must not become the commit the next one
 	// diffs from.
-	require.Empty(t, h.lastCommit(testRepo, testRef, testEnvironment))
+	require.Empty(t, h.lastCommit(testProject, testRepo, testRef, testEnvironment))
 }
 
 func TestABuilderThatPanicsIsAFailedBuild(t *testing.T) {
@@ -143,7 +143,7 @@ func TestCancelWhileRunningStopsTheRunAndKeepsTheCancelledStatus(t *testing.T) {
 	require.Equal(t, context.Canceled, ctxErr)
 	require.Equal(t, plmv1.JobStatus_JobStatusCancelled, h.status(t, id),
 		"a cancelled job must not be overwritten with the outcome of the run that was cancelled")
-	require.Empty(t, h.lastCommit(testRepo, testRef, testEnvironment))
+	require.Empty(t, h.lastCommit(testProject, testRepo, testRef, testEnvironment))
 }
 
 func TestTheRunIsBoundedByWhicheverOfTheLeaseAndThePolicyIsShorter(t *testing.T) {
@@ -209,7 +209,7 @@ func TestARunWhoseClaimExpiredMidRunPublishesNothing(t *testing.T) {
 	rec := h.mustRecord(t, id)
 	require.Equal(t, plmv1.JobStatus_JobStatusClaimed, rec.status(),
 		"the loser must not write a terminal status")
-	require.Empty(t, h.lastCommit(testRepo, testRef, testEnvironment), "and must not move the anchor")
+	require.Empty(t, h.lastCommit(testProject, testRepo, testRef, testEnvironment), "and must not move the anchor")
 	require.Zero(t, h.assets.count(),
 		"and must ship nothing: an ack it cannot make is a log no record will ever name, "+
 			"which is the orphan the shutdown path already declines to create")
@@ -229,7 +229,7 @@ func TestLeadershipLostMidRunPublishesNothing(t *testing.T) {
 	require.Equal(t, connect.CodeUnavailable, connect.CodeOf(err))
 	require.ErrorContains(t, err, "not the leader of "+descriptor.QueueDomain)
 	require.Equal(t, plmv1.JobStatus_JobStatusClaimed, h.status(t, id))
-	require.Empty(t, h.lastCommit(testRepo, testRef, testEnvironment))
+	require.Empty(t, h.lastCommit(testProject, testRepo, testRef, testEnvironment))
 
 	_, claimed := depthOf(t, h.work)
 	require.Equal(t, 1, claimed, "and the delivery a follower could not settle comes back")
@@ -355,7 +355,7 @@ func TestOnlyTheLeaderOfTheDomainClaims(t *testing.T) {
 func TestANodeWithNoBuilderKeepsTheQueueSweptAndClaimsNothing(t *testing.T) {
 	s := newHarnessWithoutBuilders(t).server
 
-	id, err := s.enqueue(t.Context(), &plmv1.PushEvent{
+	jobs, err := s.enqueue(t.Context(), &plmv1.PushEvent{
 		RepositoryKey: testRepo, Ref: testRef, CommitSha: testCommit,
 	})
 	require.NoError(t, err)
@@ -368,7 +368,8 @@ func TestANodeWithNoBuilderKeepsTheQueueSweptAndClaimsNothing(t *testing.T) {
 	require.Equal(t, 1, ready, "the item is left for a node that can run it")
 	require.Equal(t, 0, claimed)
 
-	rec, found, err := s.readRecord(id)
+	require.Len(t, jobs, 1)
+	rec, found, err := s.readRecord(jobs[0].GetId())
 	require.NoError(t, err)
 	require.True(t, found)
 	require.Equal(t, plmv1.JobStatus_JobStatusOpen, rec.status())
@@ -537,7 +538,7 @@ func TestASectionThatCannotBarrierDecidesNothing(t *testing.T) {
 		h.store.failBarrier(nil)
 		require.Equal(t, plmv1.JobStatus_JobStatusClaimed, h.status(t, id),
 			"a section that could not barrier must not decide the outcome of the run")
-		require.Empty(t, h.lastCommit(testRepo, testRef, testEnvironment))
+		require.Empty(t, h.lastCommit(testProject, testRepo, testRef, testEnvironment))
 		_, claimed := depthOf(t, h.work)
 		require.Equal(t, 1, claimed, "and the delivery it did not ack comes back")
 	})

@@ -15,6 +15,7 @@ import (
 	"github.com/taubyte/tau/p2p/peer"
 	"github.com/taubyte/tau/p2p/peer/peertest"
 	"github.com/taubyte/tau/p2p/rpc"
+	plmv1 "github.com/taubyte/tau/pkg/proto/gen/tau/plm/v1"
 	"github.com/taubyte/tau/pkg/raft"
 	"github.com/taubyte/tau/services/plm/ingress"
 	"github.com/taubyte/tau/services/plm/jobs"
@@ -73,7 +74,7 @@ func TestBuildStartsFromItsInstance(t *testing.T) {
 	require.NoError(t, s.(Service).WaitForLeader(t.Context()), "it leads its own queue")
 	_, err = s.(Service).Built(unbuiltProject, "prod", "QmNothing")
 	require.Equal(t, connect.CodeNotFound, connect.CodeOf(err), "and nothing is built")
-	_, err = s.(Service).Local().Enqueue(t.Context(), "github.com/acme/app", "refs/heads/main", strings.Repeat("c", 40))
+	_, err = s.(Service).Local().Enqueue(t.Context(), &plmv1.PushEvent{RepositoryKey: "github.com/acme/app", Ref: "refs/heads/main", CommitSha: strings.Repeat("c", 40)})
 	require.Equal(t, connect.CodeUnavailable, connect.CodeOf(err), "asked in-process, with no register to say whose the repository is")
 
 	srv := httptest.NewServer(s.(Service).Public())

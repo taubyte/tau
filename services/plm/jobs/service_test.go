@@ -204,7 +204,7 @@ func TestARunThatFinishedDuringAShutdownIsStillSettled(t *testing.T) {
 	require.ErrorIs(t, context.Cause(ctx), errShuttingDown)
 
 	require.Equal(t, plmv1.JobStatus_JobStatusSuccess, h.status(t, id), "settled although the answer was read before the shutdown landed")
-	require.Equal(t, testCommit, h.lastCommit(testRepo, testRef, testEnvironment))
+	require.Equal(t, testCommit, h.lastCommit(testProject, testRepo, testRef, testEnvironment))
 
 	ready, claimed := depthOf(t, h.work)
 	require.Equal(t, 0, ready)

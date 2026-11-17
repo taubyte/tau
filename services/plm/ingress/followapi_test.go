@@ -137,7 +137,7 @@ func (r *recorded) all() []asked {
 // the logs it files under them.
 func jobAt(status plmv1.JobStatus, attempt int32, logs map[string]string) func(string) (*plmv1.Job, error) {
 	return func(id string) (*plmv1.Job, error) {
-		return &plmv1.Job{Id: id, Status: status, RepositoryKey: testRepoKey, Attempt: attempt, Logs: logs}, nil
+		return &plmv1.Job{Id: id, Status: status, RepositoryKey: testRepoKey, Attempt: attempt, Logs: logs, ProjectId: testProject}, nil
 	}
 }
 
@@ -489,7 +489,7 @@ func retriedAs(ninth, tenth string) func(string) (*plmv1.Job, error) {
 	return func(id string) (*plmv1.Job, error) {
 		return &plmv1.Job{
 			Id: id, Status: plmv1.JobStatus_JobStatusFailed, RepositoryKey: testRepoKey, Attempt: 10,
-			Logs: map[string]string{key(9): ninth, key(10): tenth},
+			Logs: map[string]string{key(9): ninth, key(10): tenth}, ProjectId: testProject,
 		}, nil
 	}
 }

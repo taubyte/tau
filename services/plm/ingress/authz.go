@@ -88,8 +88,9 @@ func (s *Service) mayTouchProject(ctx context.Context, token, projectID string, 
 	return user, nil
 }
 
-// mayTouchJob authorizes a job-scoped route on the project the job's
-// repository belongs to, and hands back the job it had to read to do it.
+// mayTouchJob authorizes a job-scoped route on the job's project, never its
+// repository's, which may belong to several, and hands back the job it had to read
+// to do it.
 func (s *Service) mayTouchJob(ctx context.Context, token, jobID string, want orgs.Role) (*plmv1.Job, error) {
 	user, err := s.caller(ctx, token)
 	if err != nil {
@@ -99,11 +100,7 @@ func (s *Service) mayTouchJob(ctx context.Context, token, jobID string, want org
 	if err != nil {
 		return nil, err
 	}
-	projectID, err := s.projects.Project(ctx, job.GetRepositoryKey())
-	if err != nil {
-		return nil, err
-	}
-	role, err := s.projects.Role(ctx, projectID, user)
+	role, err := s.projects.Role(ctx, job.GetProjectId(), user)
 	if err != nil {
 		return nil, err
 	}

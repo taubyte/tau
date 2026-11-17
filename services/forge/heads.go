@@ -170,10 +170,10 @@ func (d *door) handOn(ctx context.Context, w *watched, heads []Push) bool {
 			continue
 		}
 		moved = true
-		jobID, err := d.queue.Enqueue(ctx, p.Repository, p.Ref, p.Commit)
+		jobs, err := d.queue.Enqueue(ctx, p.event())
 		switch {
 		case err == nil:
-			d.log.Infof("heads: queued job %s for %s %s", jobID, p.Repository, p.Ref)
+			d.log.Infof("heads: queued %s for %s %s", queued(jobs), p.Repository, p.Ref)
 		case refusedForGood(err):
 			d.log.Infof("heads: plm builds no %s %s %s: %v", p.Repository, p.Ref, p.Commit, err)
 		default:

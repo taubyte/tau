@@ -43,7 +43,7 @@ func (r routed) again(ctx context.Context, err error) bool {
 
 // jobAPI is the job API as plm's routes ask it, here or over p2p.
 type jobAPI interface {
-	Enqueue(ctx context.Context, repositoryKey, ref, commitSHA string) (string, error)
+	Enqueue(ctx context.Context, push *plmv1.PushEvent) ([]*plmv1.QueuedJob, error)
 	Get(ctx context.Context, jobID string) (*plmv1.Job, error)
 	List(ctx context.Context, projectID string, emit func(jobID string) error) error
 	Cancel(ctx context.Context, jobID string) error
@@ -59,14 +59,14 @@ var (
 
 func elsewhere(err error) bool { return connect.CodeOf(err) == connect.CodeUnavailable }
 
-func (r routed) Enqueue(ctx context.Context, repositoryKey, ref, commitSHA string) (string, error) {
-	id, err := r.here.Enqueue(ctx, repositoryKey, ref, commitSHA)
+func (r routed) Enqueue(ctx context.Context, push *plmv1.PushEvent) ([]*plmv1.QueuedJob, error) {
+	jobs, err := r.here.Enqueue(ctx, push)
 	if elsewhere(err) {
-		if id, err = r.elsewhere.Enqueue(ctx, repositoryKey, ref, commitSHA); r.again(ctx, err) {
-			return r.here.Enqueue(ctx, repositoryKey, ref, commitSHA)
+		if jobs, err = r.elsewhere.Enqueue(ctx, push); r.again(ctx, err) {
+			return r.here.Enqueue(ctx, push)
 		}
 	}
-	return id, err
+	return jobs, err
 }
 
 func (r routed) Get(ctx context.Context, jobID string) (*plmv1.Job, error) {

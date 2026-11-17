@@ -32,11 +32,11 @@ func TestTheLinksAnswerBothBuildRoles(t *testing.T) {
 	p := Projects{Links: l}
 	ctx := t.Context()
 
-	id, err := p.Project(ctx, linkedCode)
+	ids, err := p.Projects(ctx, linkedCode)
 	require.NoError(t, err)
-	require.Equal(t, linkedID, id)
+	require.Equal(t, []string{linkedID}, ids)
 
-	_, err = p.Project(ctx, "github.com/nobody/here")
+	_, err = p.Projects(ctx, "github.com/nobody/here")
 	require.Equal(t, connect.CodeNotFound, connect.CodeOf(err), "plm reads an unlinked repository as NotFound")
 
 	for repo, want := range map[string]bool{linkedCfg: true, linkedCode: false, "github.com/nobody/here": false} {
@@ -84,7 +84,7 @@ func TestALinkForgeHasNotProvenBuildsNothing(t *testing.T) {
 	p := Projects{Links: l}
 	ctx := t.Context()
 
-	_, err := p.Project(ctx, "github.com/acme/pending")
+	_, err := p.Projects(ctx, "github.com/acme/pending")
 	require.Equal(t, connect.CodeNotFound, connect.CodeOf(err), "a pending link admits no push")
 	got, err := p.Configures(ctx, "pending", "github.com/acme/pending")
 	require.NoError(t, err)
@@ -119,7 +119,7 @@ func TestWithNoAuthTheLinksSaySo(t *testing.T) {
 	p := Projects{Links: l}
 	ctx := t.Context()
 
-	_, err := p.Project(ctx, linkedCode)
+	_, err := p.Projects(ctx, linkedCode)
 	require.ErrorIs(t, err, gone)
 	_, err = p.Configures(ctx, linkedID, linkedCfg)
 	require.ErrorIs(t, err, gone)
@@ -132,27 +132,43 @@ func TestWithNoAuthTheLinksSaySo(t *testing.T) {
 	_, err = p.Role(ctx, linkedID, "x")
 	require.ErrorIs(t, err, gone)
 
-	_, err = Credentials{Projects: p}.DeployKey(ctx, linkedCode)
+	_, err = Credentials{Projects: p}.DeployKey(ctx, linkedID, linkedCode)
 	require.ErrorIs(t, err, gone)
 }
 
-func TestADeployKeyIsReadFromAuthByRepository(t *testing.T) {
+func TestADeployKeyIsReadFromAuthByProjectAndRepository(t *testing.T) {
 	l := linkedLinks()
 	ctx := t.Context()
 	c := Credentials{Projects: Projects{Links: l}}
 
-	key, err := c.DeployKey(ctx, linkedCode)
+	key, err := c.DeployKey(ctx, linkedID, linkedCode)
 	require.NoError(t, err)
 	require.Empty(t, key, "none set clones with none — a public repository")
 
-	key, err = c.DeployKey(ctx, "github.com/nobody/here")
+	key, err = c.DeployKey(ctx, linkedID, "github.com/nobody/here")
 	require.NoError(t, err)
 	require.Empty(t, key)
 
 	l.Keep(linkedID, linkedCode, &authv1.LinkCredentials{DeployKey: "-----BEGIN OPENSSH PRIVATE KEY-----"})
-	key, err = c.DeployKey(ctx, "github.com/ACME/code")
+	key, err = c.DeployKey(ctx, linkedID, linkedCode)
 	require.NoError(t, err)
 	require.Equal(t, "-----BEGIN OPENSSH PRIVATE KEY-----", key)
+
+	// A SECOND PROJECT ON THE SAME REPOSITORY clones with its own key, never the
+	// first's.
+	const other = "0190f3a4-7c1e-7d2a-9b3c-4d5e6f7081ff"
+	l.Link(other, "github.com/acme/other-config", linkedCode)
+	key, err = c.DeployKey(ctx, other, linkedCode)
+	require.NoError(t, err)
+	require.Empty(t, key, "the second project kept no key, so it is not handed the first's")
+	l.Keep(other, linkedCode, &authv1.LinkCredentials{DeployKey: "other key"})
+	key, err = c.DeployKey(ctx, other, linkedCode)
+	require.NoError(t, err)
+	require.Equal(t, "other key", key)
+
+	ids, err := c.Projects.Projects(ctx, linkedCode)
+	require.NoError(t, err)
+	require.Equal(t, []string{linkedID, other}, ids, "a repository belongs to every project it is linked to")
 
 	_, _, err = Credentials{}.Of(ctx, linkedID, linkedCode)
 	require.ErrorIs(t, err, ErrNoLinks, "no auth is not a link with no credentials")
@@ -185,6 +201,6 @@ func TestALinksCredentialsCarryTheHookSecretTheyReplaced(t *testing.T) {
 	broken := Credentials{Projects: Projects{Links: unreadable{l}}}
 	_, _, err = broken.Of(ctx, linkedID, linkedCode)
 	require.ErrorContains(t, err, "auth unreachable")
-	_, err = broken.DeployKey(ctx, linkedCode)
+	_, err = broken.DeployKey(ctx, linkedID, linkedCode)
 	require.ErrorContains(t, err, "auth unreachable")
 }

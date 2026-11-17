@@ -221,7 +221,7 @@ func TestAJobIsErasedOnceItIsPastRetention(t *testing.T) {
 	for _, key := range h.rows(t) {
 		require.NotContains(t, key, seg(id), "and so is every row that named it")
 	}
-	require.Empty(t, h.lastCommit(testRepo, testRef, testEnvironment),
+	require.Empty(t, h.lastCommit(testProject, testRepo, testRef, testEnvironment),
 		"its anchor went with it, so the next build is a full one")
 }
 

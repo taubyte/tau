@@ -22,7 +22,7 @@ func keeping(log, asset string) func(string) (*plmv1.Job, error) {
 		}
 		return &plmv1.Job{
 			Id: id, Status: plmv1.JobStatus_JobStatusSuccess, RepositoryKey: testRepoKey, Ref: "refs/heads/main",
-			CommitSha: testSHA, Timestamp: 1700000000, Attempt: 1,
+			CommitSha: testSHA, Timestamp: 1700000000, Attempt: 1, ProjectId: testProject,
 			Logs: map[string]string{"2026-01-01T00:00:00Z": log}, AssetCid: map[string]string{"resource-1": asset},
 		}, nil
 	}

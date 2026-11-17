@@ -9,6 +9,8 @@ import (
 	"slices"
 
 	"connectrpc.com/connect"
+
+	plmv1 "github.com/taubyte/tau/pkg/proto/gen/tau/plm/v1"
 	"github.com/taubyte/tau/services/plm/linked"
 )
 
@@ -67,18 +69,19 @@ func (s *Service) handleManualBuild(w http.ResponseWriter, r *http.Request, toke
 	}
 
 	// THE REPOSITORY IS THE PROJECT'S, or this would be a builder on one
-	// project queuing builds of another's.
-	owner, err := s.projects.Project(ctx, req.Repository)
+	// project queuing builds of another's. It may be other projects' too, and the
+	// push is queued for this one alone.
+	owners, err := s.projects.Projects(ctx, req.Repository)
 	switch {
 	case err != nil && !errors.Is(err, linked.ErrNotLinked) && connect.CodeOf(err) != connect.CodeNotFound:
 		respond(w, err)
 		return
-	case err != nil || owner != projectID:
+	case err != nil || !slices.Contains(owners, projectID):
 		respond(w, problem(http.StatusUnprocessableEntity, req.Repository+" is not linked to this project"))
 		return
 	}
 
-	s.queue(w, ctx, Push{Repository: req.Repository, Ref: req.Ref, Commit: req.Commit})
+	s.queue(w, ctx, Push{Project: projectID, Repository: req.Repository, Ref: req.Ref, Commit: req.Commit})
 }
 
 // queue is a hand-made push from the point it is authorized: shape, the refs
@@ -97,7 +100,7 @@ func (s *Service) queue(w http.ResponseWriter, ctx context.Context, push Push) {
 		return
 	}
 
-	jobID, err := s.jobs.Enqueue(ctx, push.Repository, push.Ref, push.Commit)
+	jobs, err := s.jobs.Enqueue(ctx, &plmv1.PushEvent{ProjectId: push.Project, RepositoryKey: push.Repository, Ref: push.Ref, CommitSha: push.Commit})
 	if err != nil {
 		// THE QUEUE'S REASON IS THE CALLER'S, for a refusal of the push
 		// itself: a commit the forge does not hold at that ref, or a repository
@@ -113,8 +116,14 @@ func (s *Service) queue(w http.ResponseWriter, ctx context.Context, push Push) {
 		respond(w, err)
 		return
 	}
-	s.log("queued job %s for %s %s by hand", jobID, push.Repository, push.Ref)
-	writeJSON(w, http.StatusAccepted, queued{JobID: jobID})
+	for _, job := range jobs {
+		if job.GetProjectId() == push.Project {
+			s.log("queued job %s for %s %s by hand", job.GetId(), push.Repository, push.Ref)
+			writeJSON(w, http.StatusAccepted, queued{JobID: job.GetId()})
+			return
+		}
+	}
+	respond(w, connect.NewError(connect.CodeInternal, errors.New("plm queued no job for "+push.Project)))
 }
 
 // handleUpload is POST /upload/{projectId}?ref=…[&repository=…], mounted only
@@ -165,7 +174,7 @@ func (s *Service) handleUpload(w http.ResponseWriter, r *http.Request, token, pr
 		return
 	}
 
-	s.queue(w, ctx, Push{Repository: repository, Ref: ref, Commit: commit})
+	s.queue(w, ctx, Push{Project: projectID, Repository: repository, Ref: ref, Commit: commit})
 }
 
 // eligible is whether this cloud builds ref: a person asking for a build is owed

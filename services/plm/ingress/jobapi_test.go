@@ -139,7 +139,7 @@ func TestAnUnknownJobAndADeniedOneAreTheSameAnswer(t *testing.T) {
 		if id == "unknown" {
 			return nil, connect.NewError(connect.CodeNotFound, errors.New("no job"))
 		}
-		return &plmv1.Job{Id: id, RepositoryKey: "github.com/someone/else"}, nil
+		return &plmv1.Job{Id: id, RepositoryKey: "github.com/someone/else", ProjectId: otherProject}, nil
 	}
 
 	unknown := h.do(t, authed(http.MethodGet, "/job/unknown", testToken))

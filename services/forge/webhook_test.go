@@ -23,9 +23,25 @@ func TestAVerifiedPushIsQueuedAndTheCallerIsToldNothing(t *testing.T) {
 	require.Equal(t, http.StatusAccepted, w.Code)
 	require.Empty(t, bodyOf(t, w))
 	push := plmtest.Push{Repository: testRepoKey, Ref: "refs/heads/main", Commit: testSHA}
-	require.Equal(t, []plmtest.Push{push}, h.pushed())
+	require.Equal(t, []plmtest.Push{push}, h.pushed(), "the push names no project: plm queues it for each")
 	// The id is logged, where an operator tracing a delivery can find it.
-	require.Contains(t, h.logs.joined(), plmtest.JobOf(push))
+	require.Contains(t, h.logs.joined(), plmtest.JobOf(plmtest.ProjectOf(testRepoKey), push))
+}
+
+// A repository several projects link is one push to plm, and forge logs the job plm
+// queued for each.
+func TestAPushToASharedRepositoryLogsEveryProjectsJob(t *testing.T) {
+	h := newHarness(t, Config{})
+	h.queue.Belongs(testRepoKey, "project-a", "project-b")
+
+	w := h.do(t, webhookRequest(webhookOpts{}))
+
+	require.Equal(t, http.StatusAccepted, w.Code)
+	push := plmtest.Push{Repository: testRepoKey, Ref: "refs/heads/main", Commit: testSHA}
+	require.Equal(t, []plmtest.Push{push}, h.pushed())
+	for _, project := range []string{"project-a", "project-b"} {
+		require.Contains(t, h.logs.joined(), "job "+plmtest.JobOf(project, push)+" of project "+project)
+	}
 }
 
 func TestEachAnswerAboutADeliveryHasItsOwnStatus(t *testing.T) {

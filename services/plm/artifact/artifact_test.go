@@ -45,7 +45,7 @@ type checkout struct {
 	released bool
 }
 
-func (c *checkout) Checkout(context.Context, string, string, string) (string, func(), error) {
+func (c *checkout) Checkout(context.Context, string, string, string, string) (string, func(), error) {
 	if c.err != nil {
 		return "", nil, c.err
 	}

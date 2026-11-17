@@ -340,15 +340,15 @@ func (s stated) artifacts(p produced) stated {
 }
 
 // anchor is the "before" of the next build of this ref there: a row per success,
-// keyed by repository, ref and environment, the newest applied one of which is
-// read. All parts come off the record this section read.
+// keyed by project, repository, ref and environment, the newest applied one of
+// which is read. All parts come off the record this section read.
 func (s stated) anchor() stated {
 	if !s.h.found() {
 		s.err = errInternal("job %s: a ref anchor decided on a record this section did not find", s.h.id())
 		return s
 	}
 	rec := s.h.rec()
-	s.ops.Set(anchorRow(rec.RepositoryKey, rec.Ref, rec.Environment, s.at, s.h.id(), s.h.s.journal.writer), []byte(rec.CommitSHA))
+	s.ops.Set(anchorRow(rec.ProjectID, rec.RepositoryKey, rec.Ref, rec.Environment, s.at, s.h.id(), s.h.s.journal.writer), []byte(rec.CommitSHA))
 	return s
 }
 
@@ -406,7 +406,7 @@ func (e *entry) erase() *entry {
 		}
 	}
 	if rec.Environment != "" {
-		rows := anchorRows(rec.RepositoryKey, rec.Ref, rec.Environment)
+		rows := anchorRows(rec.ProjectID, rec.RepositoryKey, rec.Ref, rec.Environment)
 		keys, err := e.h.s.records.List(ctx, rows)
 		if err != nil {
 			e.err = errUnavailable("listing the anchors of job %s: %v", e.h.id(), err)
@@ -414,7 +414,7 @@ func (e *entry) erase() *entry {
 		}
 		for _, key := range keys {
 			if at, id, writer, err := parseBeside(rows, key); err == nil && id == e.h.id() {
-				e.ops.Delete(anchorRow(rec.RepositoryKey, rec.Ref, rec.Environment, at, e.h.id(), writer))
+				e.ops.Delete(anchorRow(rec.ProjectID, rec.RepositoryKey, rec.Ref, rec.Environment, at, e.h.id(), writer))
 			}
 		}
 	}

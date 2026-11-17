@@ -62,8 +62,9 @@ type DreamServiceClient interface {
 	// Import brings in a project from its repositories, as a developer does on their
 	// own machine: auth issues its id, and its repositories are linked and proven.
 	Import(context.Context, *connect.Request[v1.ImportRequest]) (*connect.Response[v1.Imported], error)
-	// Build builds a push, and answers once it and the jobs it queued have ended.
-	Build(context.Context, *connect.Request[v1.Push]) (*connect.Response[v1.Outcome], error)
+	// Build builds a push, and answers once it and the jobs it queued have ended:
+	// one outcome for each project the push was queued for.
+	Build(context.Context, *connect.Request[v1.Push]) (*connect.Response[v1.Built], error)
 }
 
 // NewDreamServiceClient constructs a client for the tau.dream.v1.DreamService service. By default,
@@ -95,7 +96,7 @@ func NewDreamServiceClient(httpClient connect.HTTPClient, baseURL string, opts .
 			connect.WithSchema(dreamServiceMethods.ByName("Import")),
 			connect.WithClientOptions(opts...),
 		),
-		build: connect.NewClient[v1.Push, v1.Outcome](
+		build: connect.NewClient[v1.Push, v1.Built](
 			httpClient,
 			baseURL+DreamServiceBuildProcedure,
 			connect.WithSchema(dreamServiceMethods.ByName("Build")),
@@ -109,7 +110,7 @@ type dreamServiceClient struct {
 	commit  *connect.Client[v1.CommitRequest, v1.Push]
 	upload  *connect.Client[v1.UploadRequest, v1.Push]
 	_import *connect.Client[v1.ImportRequest, v1.Imported]
-	build   *connect.Client[v1.Push, v1.Outcome]
+	build   *connect.Client[v1.Push, v1.Built]
 }
 
 // Commit calls tau.dream.v1.DreamService.Commit.
@@ -128,7 +129,7 @@ func (c *dreamServiceClient) Import(ctx context.Context, req *connect.Request[v1
 }
 
 // Build calls tau.dream.v1.DreamService.Build.
-func (c *dreamServiceClient) Build(ctx context.Context, req *connect.Request[v1.Push]) (*connect.Response[v1.Outcome], error) {
+func (c *dreamServiceClient) Build(ctx context.Context, req *connect.Request[v1.Push]) (*connect.Response[v1.Built], error) {
 	return c.build.CallUnary(ctx, req)
 }
 
@@ -143,8 +144,9 @@ type DreamServiceHandler interface {
 	// Import brings in a project from its repositories, as a developer does on their
 	// own machine: auth issues its id, and its repositories are linked and proven.
 	Import(context.Context, *connect.Request[v1.ImportRequest]) (*connect.Response[v1.Imported], error)
-	// Build builds a push, and answers once it and the jobs it queued have ended.
-	Build(context.Context, *connect.Request[v1.Push]) (*connect.Response[v1.Outcome], error)
+	// Build builds a push, and answers once it and the jobs it queued have ended:
+	// one outcome for each project the push was queued for.
+	Build(context.Context, *connect.Request[v1.Push]) (*connect.Response[v1.Built], error)
 }
 
 // NewDreamServiceHandler builds an HTTP handler from the service implementation. It returns the
@@ -209,6 +211,6 @@ func (UnimplementedDreamServiceHandler) Import(context.Context, *connect.Request
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("tau.dream.v1.DreamService.Import is not implemented"))
 }
 
-func (UnimplementedDreamServiceHandler) Build(context.Context, *connect.Request[v1.Push]) (*connect.Response[v1.Outcome], error) {
+func (UnimplementedDreamServiceHandler) Build(context.Context, *connect.Request[v1.Push]) (*connect.Response[v1.Built], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("tau.dream.v1.DreamService.Build is not implemented"))
 }

@@ -31,28 +31,34 @@ const awaitEvery = 50 * time.Millisecond
 
 // builds is what a cloud builds a push with, and closes with it.
 type builds interface {
-	build(ctx context.Context, p Push) (Outcome, error)
+	build(ctx context.Context, p Push) ([]Outcome, error)
 	io.Closer
 }
 
-// Build is p built as this cloud builds it, returned once the push and every job it
-// made have ended, and what a deploy among them published is what every node's
-// manifests serves: plm hands a run to any builder, and the next push's run may read
-// manifests on a node the publication has not reached yet.
-func (u *Cloud) Build(ctx context.Context, p Push) (Outcome, error) {
+// Build is p built as this cloud builds it, one outcome for each project the push
+// was queued for, returned once the push and every job it made have ended, and what
+// a deploy among them published is what every node's manifests serves: plm hands a
+// run to any builder, and the next push's run may read manifests on a node the
+// publication has not reached yet.
+func (u *Cloud) Build(ctx context.Context, p Push) ([]Outcome, error) {
 	b, err := u.builder()
 	if err != nil {
-		return Outcome{}, err
+		return nil, err
 	}
-	out, err := b.build(ctx, p)
+	outs, err := b.build(ctx, p)
 	if err != nil {
-		return out, err
+		return outs, err
 	}
-	return out, u.deployed(ctx, p, out)
+	for _, out := range outs {
+		if err := u.deployed(ctx, p, out); err != nil {
+			return outs, err
+		}
+	}
+	return outs, nil
 }
 
 // deployed waits until every node running manifests serves one pointer for each
-// environment a push of a configuration repository built.
+// environment a push of a project's configuration repository built.
 func (u *Cloud) deployed(ctx context.Context, p Push, out Outcome) error {
 	var built []string
 	for _, job := range out.Environments {
@@ -63,12 +69,12 @@ func (u *Cloud) deployed(ctx context.Context, p Push, out Outcome) error {
 	if len(built) == 0 {
 		return nil
 	}
-	linked, err := u.linkOf(ctx, p.Repository)
-	if err != nil || !linked.Main {
+	links, err := u.linksOf(ctx, out.Project, p.Repository)
+	if err != nil || !links[0].Main {
 		return err
 	}
 	for _, environment := range built {
-		for !u.agree(ctx, linked.Project, environment) {
+		for !u.agree(ctx, out.Project, environment) {
 			if err := pause(ctx); err != nil {
 				return err
 			}
@@ -179,36 +185,40 @@ func (u *Cloud) queued(plms []libp2ppeer.ID) (builds, error) {
 	return &queued{jobs: jobs, pool: pool}, nil
 }
 
-func (q *queued) build(ctx context.Context, p Push) (Outcome, error) {
-	id, err := q.enqueue(ctx, p)
+func (q *queued) build(ctx context.Context, p Push) ([]Outcome, error) {
+	jobs, err := q.enqueue(ctx, p)
 	if err != nil {
-		return Outcome{}, err
+		return nil, err
 	}
-	plan, err := q.await(ctx, id)
-	if err != nil {
-		return Outcome{}, err
-	}
-	out := Outcome{Plan: plan}
-	for _, child := range plan.GetChildren() {
-		job, err := q.await(ctx, child)
+	outs := make([]Outcome, 0, len(jobs))
+	for _, job := range jobs {
+		plan, err := q.await(ctx, job.GetId())
 		if err != nil {
-			return out, err
+			return outs, err
 		}
-		out.Environments = append(out.Environments, job)
+		out := Outcome{Project: job.GetProjectId(), Plan: plan}
+		for _, child := range plan.GetChildren() {
+			environment, err := q.await(ctx, child)
+			if err != nil {
+				return append(outs, out), err
+			}
+			out.Environments = append(out.Environments, environment)
+		}
+		outs = append(outs, out)
 	}
-	return out, nil
+	return outs, nil
 }
 
 // enqueue is p queued at build, asked again while plm's nodes say Unavailable:
 // what they say while none leads the queue, as when a cloud has just started.
-func (q *queued) enqueue(ctx context.Context, p Push) (string, error) {
+func (q *queued) enqueue(ctx context.Context, p Push) ([]*plmv1.QueuedJob, error) {
 	for {
-		id, err := q.jobs.Enqueue(ctx, p.Repository, p.Ref, p.Commit)
+		jobs, err := q.jobs.Enqueue(ctx, &plmv1.PushEvent{RepositoryKey: p.Repository, Ref: p.Ref, CommitSha: p.Commit})
 		if connect.CodeOf(err) != connect.CodeUnavailable {
-			return id, err
+			return jobs, err
 		}
 		if err := pause(ctx); err != nil {
-			return "", err
+			return nil, err
 		}
 	}
 }

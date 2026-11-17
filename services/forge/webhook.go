@@ -124,15 +124,15 @@ func (d *door) handleWebhook(w http.ResponseWriter, r *http.Request) {
 
 	// WHICH PUSHES BUILD IS PLM'S: the refs it builds and the tenancy are its
 	// policy, met in Enqueue whoever hands it a push.
-	jobID, err := d.queue.Enqueue(ctx, push.Repository, push.Ref, push.Commit)
+	jobs, err := d.queue.Enqueue(ctx, push.event())
 	if err != nil {
 		d.log.Infof("hook %s: plm took no %s %s %s: %v", project, push.Repository, push.Ref, push.Commit, err)
 		respond(w, err)
 		return
 	}
 
-	// 202 and an empty body; the job id goes to the log.
-	d.log.Infof("hook %s queued job %s for %s %s", project, jobID, push.Repository, push.Ref)
+	// 202 and an empty body; the job ids go to the log.
+	d.log.Infof("hook %s queued %s for %s %s", project, queued(jobs), push.Repository, push.Ref)
 	accepted(w, "")
 }
 

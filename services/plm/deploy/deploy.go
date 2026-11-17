@@ -70,9 +70,10 @@ type Projects interface {
 // Checkout puts one commit (never just the branch head) of a repository in a
 // directory on this machine, since a build bind-mounts it.
 type Checkout interface {
-	// Checkout returns the directory holding the tree at `commit`, plus a
-	// function that releases whatever it took.
-	Checkout(ctx context.Context, repositoryKey, branch, commit string) (dir string, done func(), err error)
+	// Checkout returns the directory holding the tree at `commit`, read as
+	// projectID reads the repository, plus a function that releases whatever it
+	// took.
+	Checkout(ctx context.Context, projectID, repositoryKey, branch, commit string) (dir string, done func(), err error)
 }
 
 // Builder is what a code push becomes, and what a configuration push becomes once
@@ -167,7 +168,7 @@ func (d *Deploy) Plan(ctx context.Context, w run.Work, out io.Writer) ([]string,
 		return d.builder.Plan(ctx, w, out)
 	}
 
-	dir, done, err := d.checkout.Checkout(ctx, w.RepositoryKey, branch, w.CommitSHA)
+	dir, done, err := d.checkout.Checkout(ctx, w.ProjectID, w.RepositoryKey, branch, w.CommitSHA)
 	if err != nil {
 		return nil, fmt.Errorf("deploy: reading %s at %s: %w", w.RepositoryKey, short(w.CommitSHA), err)
 	}
@@ -203,7 +204,7 @@ func (d *Deploy) Run(ctx context.Context, w run.Work, out run.Output) error {
 		return d.builder.Build(ctx, w, out)
 	}
 
-	dir, done, err := d.checkout.Checkout(ctx, w.RepositoryKey, branch, w.CommitSHA)
+	dir, done, err := d.checkout.Checkout(ctx, w.ProjectID, w.RepositoryKey, branch, w.CommitSHA)
 	if err != nil {
 		return fmt.Errorf("deploy: reading %s at %s: %w", w.RepositoryKey, short(w.CommitSHA), err)
 	}

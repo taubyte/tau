@@ -35,13 +35,13 @@ func TestASeparatorJoinedTripleCollidesAndTheFramedOneDoesNot(t *testing.T) {
 		naive(key.String(), "refs/heads/x", "deadbeef:c"))
 
 	require.NotEqual(t,
-		jobID(key, "refs/heads/x:deadbeef", "c"),
-		jobID(key, "refs/heads/x", "deadbeef:c"))
+		jobID(testProject, key, "refs/heads/x:deadbeef", "c"),
+		jobID(testProject, key, "refs/heads/x", "deadbeef:c"))
 }
 
 func TestTheRepositoryKeyAndTheRefCannotBeRecut(t *testing.T) {
-	a := jobID(mustKey(t, "github.com/o/n"), "refs/heads/x", strings.Repeat("a", 40))
-	b := jobID(mustKey(t, "github.com/o"), "refs/heads/x", strings.Repeat("a", 40))
+	a := jobID(testProject, mustKey(t, "github.com/o/n"), "refs/heads/x", strings.Repeat("a", 40))
+	b := jobID(testProject, mustKey(t, "github.com/o"), "refs/heads/x", strings.Repeat("a", 40))
 	require.NotEqual(t, a, b)
 }
 
@@ -61,8 +61,8 @@ func TestATripleRecutAtTheKeyRefBoundaryDoesNotCollide(t *testing.T) {
 	require.True(t, validCommitSHA(sha))
 
 	require.NotEqual(t,
-		jobID(mustKey(t, left.key), left.ref, sha),
-		jobID(mustKey(t, right.key), right.ref, sha),
+		jobID(testProject, mustKey(t, left.key), left.ref, sha),
+		jobID(testProject, mustKey(t, right.key), right.ref, sha),
 		"a length prefix is what keeps the key/ref boundary from sliding")
 }
 
@@ -70,14 +70,28 @@ func TestAJobIDIsDeterministicAndExactlyOneKeySegment(t *testing.T) {
 	key := mustKey(t, "github.com/acme/pay")
 	sha := strings.Repeat("d", 40)
 
-	id := jobID(key, "refs/heads/main", sha)
-	require.Equal(t, id, jobID(key, "refs/heads/main", sha), "the same push must mint the same id")
+	id := jobID(testProject, key, "refs/heads/main", sha)
+	require.Equal(t, id, jobID(testProject, key, "refs/heads/main", sha), "the same push must mint the same id")
 	require.Len(t, id, 64)
 	require.NoError(t, requireJobID(id))
 	require.NotContains(t, id, "/")
 
-	require.NotEqual(t, id, jobID(key, "refs/heads/other", sha))
-	require.NotEqual(t, id, jobID(key, "refs/heads/main", strings.Repeat("e", 40)))
+	require.NotEqual(t, id, jobID(testProject, key, "refs/heads/other", sha))
+	require.NotEqual(t, id, jobID(testProject, key, "refs/heads/main", strings.Repeat("e", 40)))
+}
+
+// A REPOSITORY SEVERAL PROJECTS SHARE is a job for each of a push, and the
+// project/key boundary cannot be recut either.
+func TestEachProjectOfAPushIsAJobOfItsOwn(t *testing.T) {
+	key := mustKey(t, "github.com/acme/pay")
+	sha := strings.Repeat("d", 40)
+	require.NotEqual(t, jobID("project-a", key, "refs/heads/main", sha), jobID("project-b", key, "refs/heads/main", sha))
+	require.NotEqual(t,
+		environmentJobID("project-a", key, "refs/heads/main", sha, "prod"),
+		environmentJobID("project-b", key, "refs/heads/main", sha, "prod"))
+	require.NotEqual(t,
+		jobID("project-agithub.com", mustKey(t, "acme.io/pay"), "refs/heads/main", sha),
+		jobID("project-a", mustKey(t, "github.comacme.io/pay"), "refs/heads/main", sha))
 }
 
 func TestTheDomainSeparatorIsInTheDigest(t *testing.T) {
@@ -93,7 +107,7 @@ func TestTheDomainSeparatorIsInTheDigest(t *testing.T) {
 			h.Write([]byte(key.String() + "refs/heads/main" + strings.Repeat("a", 40)))
 			return h.Sum(nil)
 		}()),
-		jobID(key, "refs/heads/main", strings.Repeat("a", 40)))
+		jobID(testProject, key, "refs/heads/main", strings.Repeat("a", 40)))
 }
 
 func TestRequireJobIDRefusesAnythingItCouldNotHaveMinted(t *testing.T) {

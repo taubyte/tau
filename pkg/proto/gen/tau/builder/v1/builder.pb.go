@@ -39,8 +39,8 @@ type Work struct {
 	RepositoryKey string                 `protobuf:"bytes,2,opt,name=repository_key,json=repositoryKey,proto3" json:"repository_key,omitempty"`
 	Ref           string                 `protobuf:"bytes,3,opt,name=ref,proto3" json:"ref,omitempty"`
 	CommitSha     string                 `protobuf:"bytes,4,opt,name=commit_sha,json=commitSha,proto3" json:"commit_sha,omitempty"`
-	// before is the last commit build finished for this (repository, ref), from its
-	// own history; empty is a full build.
+	// before is the last commit build finished for this project's (repository, ref,
+	// environment), from its own history; empty is a full build.
 	Before    string `protobuf:"bytes,5,opt,name=before,proto3" json:"before,omitempty"`
 	ProjectId string `protobuf:"bytes,6,opt,name=project_id,json=projectId,proto3" json:"project_id,omitempty"`
 	Attempt   uint32 `protobuf:"varint,7,opt,name=attempt,proto3" json:"attempt,omitempty"`

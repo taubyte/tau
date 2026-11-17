@@ -63,7 +63,7 @@ func TestTheCredentialDecidesTheTransport(t *testing.T) {
 	// A KEYED REPOSITORY IS READ OVER SSH, with its key, end to end.
 	var keyed asked
 	dir, done, err := deploy.NewClone(keys{key: private}, keyed.address(sshAddress, forge.Address{URL: "https://unused.invalid/acme/pay.git"}), pinned).
-		Checkout(t.Context(), server.Addr+"/acme/pay", "main", commit)
+		Checkout(t.Context(), testProject, server.Addr+"/acme/pay", "main", commit)
 	require.NoError(t, err)
 	body, err := os.ReadFile(filepath.Join(dir, "README"))
 	require.NoError(t, err)
@@ -77,7 +77,7 @@ func TestTheCredentialDecidesTheTransport(t *testing.T) {
 	path, first, _ := repository(t)
 	var keyless asked
 	_, done, err = deploy.NewClone(keys{}, keyless.address(sshAddress, forge.Address{URL: path})).
-		Checkout(t.Context(), server.Addr+"/acme/pay", "main", first)
+		Checkout(t.Context(), testProject, server.Addr+"/acme/pay", "main", first)
 	require.NoError(t, err)
 	done()
 	require.Equal(t, []forge.Protocol{forge.HTTPS}, keyless.protocols())
@@ -86,7 +86,7 @@ func TestTheCredentialDecidesTheTransport(t *testing.T) {
 	// So is one with no credentials store at all.
 	var none asked
 	_, done, err = deploy.NewClone(nil, none.address(sshAddress, forge.Address{URL: path})).
-		Checkout(t.Context(), "local/repo", "main", first)
+		Checkout(t.Context(), testProject, "local/repo", "main", first)
 	require.NoError(t, err)
 	done()
 	require.Equal(t, []forge.Protocol{forge.HTTPS}, none.protocols())
@@ -103,7 +103,7 @@ func TestAWrongKeyDoesNotFallBack(t *testing.T) {
 	_, _, err := deploy.NewClone(keys{key: wrong},
 		a.address(forge.Address{URL: server.URL("/acme/pay.git"), SSHAccount: "git"}, forge.Address{URL: server.URL("/acme/pay.git")}),
 		deploy.WithHostKeys(anyHost{server.HostKey})).
-		Checkout(t.Context(), server.Addr+"/acme/pay", "main", commit)
+		Checkout(t.Context(), testProject, server.Addr+"/acme/pay", "main", commit)
 	require.ErrorContains(t, err, "unable to authenticate")
 	require.NotContains(t, err.Error(), "tau link", "a keyed clone that fails is not a missing link")
 	require.Equal(t, 0, server.Served())
@@ -123,7 +123,7 @@ func TestAKeylessPrivateRepositoryIsNamed(t *testing.T) {
 
 	var a asked
 	_, _, err := deploy.NewClone(keys{}, a.address(forge.Address{}, forge.Address{URL: forgeHTTP.URL + "/acme/pay.git"})).
-		Checkout(t.Context(), "github.com/acme/pay", "main", "0123456789abcdef0123456789abcdef01234567")
+		Checkout(t.Context(), testProject, "github.com/acme/pay", "main", "0123456789abcdef0123456789abcdef01234567")
 	require.ErrorContains(t, err, "github.com/acme/pay was not found or is not publicly readable; if it is private, run tau link")
 	require.Equal(t, []forge.Protocol{forge.HTTPS}, a.protocols(), "no ssh address is asked for without a key")
 	mu.Lock()
@@ -135,7 +135,7 @@ func TestAKeylessPrivateRepositoryIsNamed(t *testing.T) {
 	missing := httptest.NewServer(http.NotFoundHandler())
 	t.Cleanup(missing.Close)
 	_, _, err = deploy.NewClone(keys{}, a.address(forge.Address{}, forge.Address{URL: missing.URL + "/acme/gone.git"})).
-		Checkout(t.Context(), "github.com/acme/gone", "main", "0123456789abcdef0123456789abcdef01234567")
+		Checkout(t.Context(), testProject, "github.com/acme/gone", "main", "0123456789abcdef0123456789abcdef01234567")
 	require.ErrorContains(t, err, "github.com/acme/gone was not found or is not publicly readable; if it is private, run tau link")
 
 	// A failure that is not a refusal — a forge that is down — is passed
@@ -143,7 +143,7 @@ func TestAKeylessPrivateRepositoryIsNamed(t *testing.T) {
 	down := httptest.NewServer(http.NotFoundHandler())
 	down.Close()
 	_, _, err = deploy.NewClone(keys{}, a.address(forge.Address{}, forge.Address{URL: down.URL + "/acme/pay.git"})).
-		Checkout(t.Context(), "github.com/acme/pay", "main", "0123456789abcdef0123456789abcdef01234567")
+		Checkout(t.Context(), testProject, "github.com/acme/pay", "main", "0123456789abcdef0123456789abcdef01234567")
 	require.Error(t, err)
 	require.NotContains(t, err.Error(), "tau link")
 }

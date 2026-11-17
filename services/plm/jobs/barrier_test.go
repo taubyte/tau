@@ -127,7 +127,7 @@ func jobIDOf(t *testing.T, commit string) string {
 	t.Helper()
 	key, ok := parseRepositoryKey(testRepo)
 	require.True(t, ok)
-	return jobID(key, testRef, commit)
+	return jobID(testProject, key, testRef, commit)
 }
 
 // shaOf is a distinct full object name per index, so each push is a different

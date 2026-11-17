@@ -95,7 +95,9 @@ func TestEveryRPCOverTheWireAuthorizesOnTheCallingPeer(t *testing.T) {
 		RepositoryKey: testRepo, Ref: testRef, CommitSha: testCommit,
 	}))
 	require.NoError(t, err)
-	id := ref.Msg.GetId()
+	require.Len(t, ref.Msg.GetJobs(), 1)
+	id := ref.Msg.GetJobs()[0].GetId()
+	require.Equal(t, testProject, ref.Msg.GetJobs()[0].GetProjectId())
 	require.NoError(t, requireJobID(id))
 
 	job, err := h.Jobs.Get(t.Context(), connect.NewRequest(&plmv1.JobRef{Id: id}))

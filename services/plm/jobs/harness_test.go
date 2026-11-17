@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"slices"
@@ -840,6 +841,8 @@ const (
 	testRepo   = "github.com/acme/pay"
 	testRef    = "refs/heads/main"
 	testCommit = "0123456789abcdef0123456789abcdef01234567"
+	// testProject is the one project testRepo belongs to.
+	testProject = "project-of-" + testRepo
 	// otherRef is a second branch, for a test that needs two pushes' jobs at once.
 	otherRef = "refs/heads/other"
 )
@@ -952,9 +955,21 @@ func rigged(t testing.TB, over Store, store *fakeStore, adjust func(*Config), ke
 	}
 }
 
+// enqueueOne is a push its repository's one project is queued, and that job's id.
+func (h *harness) enqueueOne(ctx context.Context, push *plmv1.PushEvent) (string, error) {
+	jobs, err := h.enqueue(ctx, push)
+	if err != nil {
+		return "", err
+	}
+	if len(jobs) != 1 {
+		return "", fmt.Errorf("a push of one project queued %d jobs", len(jobs))
+	}
+	return jobs[0].GetId(), nil
+}
+
 func (h *harness) push(t testing.TB, ref, commit string) string {
 	t.Helper()
-	id, err := h.enqueue(t.Context(), &plmv1.PushEvent{
+	id, err := h.enqueueOne(t.Context(), &plmv1.PushEvent{
 		RepositoryKey: testRepo,
 		Ref:           ref,
 		CommitSha:     commit,

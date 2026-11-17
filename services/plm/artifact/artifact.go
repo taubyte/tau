@@ -90,7 +90,7 @@ type Secrets interface {
 // a deploy uses, and for the same reason it hands back a directory: a build
 // bind-mounts one.
 type Checkout interface {
-	Checkout(ctx context.Context, repositoryKey, branch, commit string) (dir string, done func(), err error)
+	Checkout(ctx context.Context, projectID, repositoryKey, branch, commit string) (dir string, done func(), err error)
 }
 
 // Spec is one build to run.
@@ -247,7 +247,7 @@ func (b *Builder) Build(ctx context.Context, w run.Work, out run.Output) error {
 		return nil
 	}
 
-	dir, release, err := b.checkout.Checkout(ctx, w.RepositoryKey, branch, w.CommitSHA)
+	dir, release, err := b.checkout.Checkout(ctx, w.ProjectID, w.RepositoryKey, branch, w.CommitSHA)
 	if err != nil {
 		return fmt.Errorf("artifact: reading %s at %s: %w", w.RepositoryKey, short(w.CommitSHA), err)
 	}

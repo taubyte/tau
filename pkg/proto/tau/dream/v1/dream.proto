@@ -25,8 +25,9 @@ service DreamService {
   // own machine: auth issues its id, and its repositories are linked and proven.
   rpc Import(ImportRequest) returns (Imported);
 
-  // Build builds a push, and answers once it and the jobs it queued have ended.
-  rpc Build(Push) returns (Outcome);
+  // Build builds a push, and answers once it and the jobs it queued have ended:
+  // one outcome for each project the push was queued for.
+  rpc Build(Push) returns (Built);
 }
 
 message CommitRequest {
@@ -65,9 +66,16 @@ message Imported {
   string project = 1;
 }
 
-// Outcome is a push once it has ended: its plan, then the job of each environment
-// the plan queued, in the plan's order.
+// Built is a push once every job it queued has ended, one outcome for each
+// project, in the order of their ids.
+message Built {
+  repeated Outcome outcomes = 1;
+}
+
+// Outcome is one project's part of a push once it has ended: its plan, then the
+// job of each environment the plan queued, in the plan's order.
 message Outcome {
   tau.plm.v1.Job plan = 1;
   repeated tau.plm.v1.Job environments = 2;
+  string project_id = 3;
 }

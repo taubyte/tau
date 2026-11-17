@@ -29,30 +29,31 @@ func Builds(p *Pool) (*BuildClient, error) {
 	return &BuildClient{pool: p}, nil
 }
 
-// Enqueue records a verified push and returns its job id, for operators; webhook.go
-// keeps it out of the response body.
-func (c *BuildClient) Enqueue(ctx context.Context, repositoryKey, ref, commitSHA string) (string, error) {
-	var id string
+// Enqueue records a verified push and returns the job of each project it was queued
+// for, for operators; webhook.go keeps them out of the response body.
+func (c *BuildClient) Enqueue(ctx context.Context, push *plmv1.PushEvent) ([]*plmv1.QueuedJob, error) {
+	var jobs []*plmv1.QueuedJob
 	err := c.pool.Do(ctx, func(client *rpc.Client) error {
 		queue := plmv1connect.NewQueueServiceClient(client.HTTP(), client.URL(), codec.Option())
-		resp, err := queue.Enqueue(ctx, connect.NewRequest(&plmv1.PushEvent{
-			RepositoryKey: repositoryKey,
-			Ref:           ref,
-			CommitSha:     commitSHA,
-		}))
+		resp, err := queue.Enqueue(ctx, connect.NewRequest(push))
 		if err != nil {
 			return err
 		}
-		id = resp.Msg.GetId()
+		jobs = resp.Msg.GetJobs()
 		return nil
 	})
 	if err != nil {
-		return "", err
+		return nil, err
 	}
-	if id == "" {
-		return "", connect.NewError(connect.CodeInternal, errors.New("build: a plm node queued a job with no id"))
+	if len(jobs) == 0 {
+		return nil, connect.NewError(connect.CodeInternal, errors.New("build: a plm node queued no job"))
 	}
-	return id, nil
+	for _, job := range jobs {
+		if job.GetId() == "" || job.GetProjectId() == "" {
+			return nil, connect.NewError(connect.CodeInternal, errors.New("build: a plm node queued a job with no id or no project"))
+		}
+	}
+	return jobs, nil
 }
 
 // Get reads one job record.

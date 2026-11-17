@@ -104,10 +104,10 @@ func (d *door) reconcile(ctx context.Context, host string) {
 func (d *door) streamed(ctx context.Context, host string, p Push) {
 	ctx, cancel := context.WithTimeout(ctx, d.cfg.CallTimeout)
 	defer cancel()
-	jobID, err := d.queue.Enqueue(ctx, p.Repository, p.Ref, p.Commit)
+	jobs, err := d.queue.Enqueue(ctx, p.event())
 	if err != nil {
 		d.log.Infof("stream %s: plm took no %s %s %s: %v", host, p.Repository, p.Ref, p.Commit, err)
 		return
 	}
-	d.log.Infof("stream %s queued job %s for %s %s", host, jobID, p.Repository, p.Ref)
+	d.log.Infof("stream %s queued %s for %s %s", host, queued(jobs), p.Repository, p.Ref)
 }

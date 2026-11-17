@@ -178,7 +178,7 @@ func (s readGatedStore) Get(key string) ([]byte, bool) {
 func requireCancelKept(t *testing.T, h *harness, id string, err error) {
 	t.Helper()
 	t.Logf("cancel=%v status=%s anchor=%q builds=%d",
-		err, h.status(t, id), h.lastCommit(testRepo, testRef, testEnvironment), len(h.builder.seen()))
+		err, h.status(t, id), h.lastCommit(testProject, testRepo, testRef, testEnvironment), len(h.builder.seen()))
 	if err != nil {
 		require.Equal(t, connect.CodeFailedPrecondition, connect.CodeOf(err),
 			"the only honest refusal is a job that had already finished")
@@ -190,7 +190,7 @@ func requireCancelKept(t *testing.T, h *harness, id string, err error) {
 	}
 	require.Equal(t, plmv1.JobStatus_JobStatusCancelled, h.status(t, id),
 		"a cancel that answered nil must not be overwritten")
-	require.Empty(t, h.lastCommit(testRepo, testRef, testEnvironment),
+	require.Empty(t, h.lastCommit(testProject, testRepo, testRef, testEnvironment),
 		"and a cancelled plm must not advance the ref anchor")
 }
 
@@ -366,12 +366,12 @@ func TestANewJobIsNotLeftWithAnItemByTheCancelThatOverlapsItsCreation(t *testing
 	h := newHarness(t)
 	key, ok := parseRepositoryKey(testRepo)
 	require.True(t, ok)
-	id := jobID(key, testRef, testCommit)
+	id := jobID(testProject, key, testRef, testCommit)
 
 	var cancelErr error
 	cancelled := gated(t, h, eventPrefix(id)).onWritten(t, func() { cancelErr = h.cancel(id) })
 
-	pushed, err := h.enqueue(context.Background(), &plmv1.PushEvent{
+	pushed, err := h.enqueueOne(context.Background(), &plmv1.PushEvent{
 		RepositoryKey: testRepo, Ref: testRef, CommitSha: testCommit,
 	})
 	require.NoError(t, err)

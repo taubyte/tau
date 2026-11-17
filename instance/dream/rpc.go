@@ -78,13 +78,17 @@ func (h handler) Import(ctx context.Context, req *connect.Request[dreamv1.Import
 	return connect.NewResponse(&dreamv1.Imported{Project: project}), nil
 }
 
-func (h handler) Build(ctx context.Context, req *connect.Request[dreamv1.Push]) (*connect.Response[dreamv1.Outcome], error) {
+func (h handler) Build(ctx context.Context, req *connect.Request[dreamv1.Push]) (*connect.Response[dreamv1.Built], error) {
 	m := req.Msg
-	out, err := h.u.Build(ctx, Push{Repository: m.GetRepository(), Ref: m.GetRef(), Commit: m.GetCommit()})
+	outs, err := h.u.Build(ctx, Push{Repository: m.GetRepository(), Ref: m.GetRef(), Commit: m.GetCommit()})
 	if err != nil {
 		return nil, refused(err)
 	}
-	return connect.NewResponse(&dreamv1.Outcome{Plan: out.Plan, Environments: out.Environments}), nil
+	built := &dreamv1.Built{}
+	for _, out := range outs {
+		built.Outcomes = append(built.Outcomes, &dreamv1.Outcome{ProjectId: out.Project, Plan: out.Plan, Environments: out.Environments})
+	}
+	return connect.NewResponse(built), nil
 }
 
 // refused keeps a code the cloud's services said, and is a request the cloud

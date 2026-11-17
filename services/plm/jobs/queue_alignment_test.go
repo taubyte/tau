@@ -13,6 +13,7 @@ import (
 	"github.com/taubyte/tau/core/service/servicetest"
 	"github.com/taubyte/tau/p2p/discovery"
 	"github.com/taubyte/tau/p2p/peer/peertest"
+	plmv1 "github.com/taubyte/tau/pkg/proto/gen/tau/plm/v1"
 	"github.com/taubyte/tau/services/plm/clients"
 	"github.com/taubyte/tau/services/plm/descriptor"
 	"github.com/taubyte/tau/services/plm/plmtest"
@@ -29,11 +30,12 @@ func queued(t *testing.T, h host.Host, at libp2ppeer.ID) []string {
 	q, err := clients.Builds(pool)
 	require.NoError(t, err)
 
-	id, err := q.Enqueue(t.Context(), testRepo, testRef, testCommit)
+	jobs, err := q.Enqueue(t.Context(), &plmv1.PushEvent{RepositoryKey: testRepo, Ref: testRef, CommitSha: testCommit})
 	require.NoError(t, err)
-	_, refused := q.Enqueue(t.Context(), testRepo, "refs/heads/elsewhere", testCommit)
+	require.Len(t, jobs, 1)
+	_, refused := q.Enqueue(t.Context(), &plmv1.PushEvent{RepositoryKey: testRepo, Ref: "refs/heads/elsewhere", CommitSha: testCommit})
 	return []string{
-		fmt.Sprintf("taken as a job: %v", requireJobID(id) == nil),
+		fmt.Sprintf("taken as a job: %v", requireJobID(jobs[0].GetId()) == nil),
 		fmt.Sprintf("refused: %s, naming it: %v", connect.CodeOf(refused), strings.Contains(refused.Error(), "refs/heads/elsewhere is not a ref this cloud builds")),
 	}
 }

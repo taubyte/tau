@@ -9,9 +9,10 @@ import (
 	"github.com/taubyte/tau/pkg/git/repokey"
 )
 
-// jobID names the build of one (repository, ref, commit): sha256 over a
-// domain-separated, length-framed encoding, in lowercase hex (no leading "-").
-// Unframed, the triple collides when a field edge moves, and an attacker
+// jobID names one project's build of one (repository, ref, commit): a repository
+// may belong to several projects, and each builds it its own way. It is sha256
+// over a domain-separated, length-framed encoding, in lowercase hex (no leading
+// "-"). Unframed, the fields collide when an edge moves, and an attacker
 // controlling a ref could forge another push's id:
 //
 //	("github.com/o/n", "refs/heads/x:deadbeef", "c")
@@ -19,14 +20,14 @@ import (
 //
 // Deterministic so queue dedup and Enqueue idempotency are one mechanism; being
 // guessable, it is never a bearer token.
-func jobID(key repokey.Key, ref, commitSHA string) string {
-	return framed(key.String(), ref, commitSHA)
+func jobID(projectID string, key repokey.Key, ref, commitSHA string) string {
+	return framed(projectID, key.String(), ref, commitSHA)
 }
 
-// environmentJobID names the build of one environment of one push: the same framing
-// over a fourth field, so it is never the push's own plan job.
-func environmentJobID(key repokey.Key, ref, commitSHA, environment string) string {
-	return framed(key.String(), ref, commitSHA, environment)
+// environmentJobID names the build of one environment of one project's push: the
+// same framing over a fifth field, so it is never the push's own plan job.
+func environmentJobID(projectID string, key repokey.Key, ref, commitSHA, environment string) string {
+	return framed(projectID, key.String(), ref, commitSHA, environment)
 }
 
 func framed(fields ...string) string {
@@ -43,8 +44,8 @@ func framed(fields ...string) string {
 
 // jobIDDomain separates this hash from every other sha256 in the tree, so that
 // a digest computed for some other purpose over the same bytes is a different
-// value. The NUL is part of it: it cannot occur in any of the three fields, so
-// the prefix cannot be absorbed into the first one.
+// value. The NUL is part of it: it cannot occur in any of the fields, so the
+// prefix cannot be absorbed into the first one.
 const jobIDDomain = "tau.plm.v1/job\x00"
 
 // refPattern is the last check before a stranger's ref becomes part of a hash and

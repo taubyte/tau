@@ -110,12 +110,22 @@ func TestTheRoleIsAskedForTheCallerOnTheJobsProject(t *testing.T) {
 	require.Equal(t, []string{testProject + " " + testUser}, h.links.RolesAsked())
 }
 
-func TestAJobWhoseRepositoryNoProjectOwnsIsDenied(t *testing.T) {
+// A JOB IS ITS PROJECT'S, not its repository's: a repository two projects share is a
+// job for each, and a viewer of one reads none of the other's.
+func TestAJobIsAuthorizedOnItsOwnProjectNotItsRepositorys(t *testing.T) {
 	h := newHarness(t, Config{})
+	h.links.Link(otherProject, testRepoKey)
+	h.links.Grant(testProject, testUser, orgs.Viewer)
+	h.jobs.get = func(id string) (*plmv1.Job, error) {
+		return &plmv1.Job{Id: id, RepositoryKey: testRepoKey, ProjectId: otherProject}, nil
+	}
+	require.Equal(t, http.StatusNotFound, h.do(t, authed(http.MethodGet, "/job/"+testJobID, testToken)).Code)
+	require.Equal(t, []string{otherProject + " " + testUser}, h.links.RolesAsked())
+
 	h.jobs.get = func(id string) (*plmv1.Job, error) {
 		return &plmv1.Job{Id: id, RepositoryKey: "github.com/acme/orphan"}, nil
 	}
-	require.Equal(t, http.StatusNotFound, h.do(t, authed(http.MethodGet, "/job/"+testJobID, testToken)).Code)
+	require.Equal(t, http.StatusNotFound, h.do(t, authed(http.MethodGet, "/job/"+testJobID, testToken)).Code, "a job of no project is nobody's")
 }
 
 func TestARoleThatCannotBeReadIsNeverADenial(t *testing.T) {

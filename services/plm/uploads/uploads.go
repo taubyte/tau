@@ -223,11 +223,11 @@ type checkout struct {
 
 // Checkout is the unpacked tree for an uploaded commit, kept as long as the cloud
 // keeps it, since a deploy and the build after it read the same tree.
-func (c checkout) Checkout(ctx context.Context, repositoryKey, branch, commit string) (string, func(), error) {
+func (c checkout) Checkout(ctx context.Context, projectID, repositoryKey, branch, commit string) (string, func(), error) {
 	if m, ok := c.d.held(commit); ok && m.Repository == repositoryKey {
 		return c.d.tree(commit), func() {}, nil
 	}
-	return c.inner.Checkout(ctx, repositoryKey, branch, commit)
+	return c.inner.Checkout(ctx, projectID, repositoryKey, branch, commit)
 }
 
 type engine struct {

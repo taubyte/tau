@@ -22,7 +22,7 @@ import (
 // is an Unimplemented, so a test that forgot to set one fails loudly rather
 // than passing on a zero value.
 type fakeBuild struct {
-	enqueue func(*plmv1.PushEvent) (string, error)
+	enqueue func(*plmv1.PushEvent) ([]*plmv1.QueuedJob, error)
 	get     func(id string) (*plmv1.Job, error)
 	list    func(projectID string, send func(*plmv1.JobRef) error) error
 	cancel  func(id string) error
@@ -69,15 +69,15 @@ func (f *fakeBuild) Follow(_ context.Context, req *connect.Request[plmv1.FollowR
 	return read(req.Msg.GetJobId(), req.Msg.GetOffset(), stream.Send)
 }
 
-func (f *fakeBuild) Enqueue(_ context.Context, req *connect.Request[plmv1.PushEvent]) (*connect.Response[plmv1.JobRef], error) {
+func (f *fakeBuild) Enqueue(_ context.Context, req *connect.Request[plmv1.PushEvent]) (*connect.Response[plmv1.Queued], error) {
 	if f.enqueue == nil {
 		return nil, connect.NewError(connect.CodeUnimplemented, nil)
 	}
-	id, err := f.enqueue(req.Msg)
+	jobs, err := f.enqueue(req.Msg)
 	if err != nil {
 		return nil, err
 	}
-	return connect.NewResponse(&plmv1.JobRef{Id: id}), nil
+	return connect.NewResponse(&plmv1.Queued{Jobs: jobs}), nil
 }
 
 func (f *fakeBuild) Get(_ context.Context, req *connect.Request[plmv1.JobRef]) (*connect.Response[plmv1.Job], error) {

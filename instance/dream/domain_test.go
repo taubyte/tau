@@ -39,7 +39,7 @@ func (configures) Configures(context.Context, string, string) (bool, error) { re
 
 type corpus struct{ dir string }
 
-func (c corpus) Checkout(context.Context, string, string, string) (string, func(), error) {
+func (c corpus) Checkout(context.Context, string, string, string, string) (string, func(), error) {
 	return c.dir, func() {}, nil
 }
 

@@ -92,6 +92,7 @@ func jobOf(rec jobRecord) *plmv1.Job {
 		Environment:   rec.Environment,
 		Children:      slices.Clone(rec.Children),
 		Reason:        rec.Reason,
+		ProjectId:     rec.ProjectID,
 	}
 }
 

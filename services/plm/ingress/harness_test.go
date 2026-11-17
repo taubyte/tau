@@ -49,6 +49,7 @@ const (
 )
 
 type enqueued struct {
+	project       string
 	repositoryKey string
 	ref           string
 	commitSHA     string
@@ -59,7 +60,7 @@ type fakeJobs struct {
 	sent []enqueued
 	ctx  context.Context
 
-	enqueue func(key, ref, sha string) (string, error)
+	enqueue func(push *plmv1.PushEvent) ([]*plmv1.QueuedJob, error)
 	get     func(id string) (*plmv1.Job, error)
 	list    func(projectID string, emit func(string) error) error
 	cancel  func(id string) error
@@ -89,15 +90,15 @@ func (f *fakeJobs) Snapshot(ctx context.Context, id string, run int32, from int6
 	return from, connect.NewError(connect.CodeUnavailable, errors.New("no build of that job is running"))
 }
 
-func (f *fakeJobs) Enqueue(ctx context.Context, key, ref, sha string) (string, error) {
+func (f *fakeJobs) Enqueue(ctx context.Context, push *plmv1.PushEvent) ([]*plmv1.QueuedJob, error) {
 	f.mu.Lock()
-	f.sent = append(f.sent, enqueued{key, ref, sha})
+	f.sent = append(f.sent, enqueued{push.GetProjectId(), push.GetRepositoryKey(), push.GetRef(), push.GetCommitSha()})
 	f.ctx = ctx
 	f.mu.Unlock()
 	if f.enqueue != nil {
-		return f.enqueue(key, ref, sha)
+		return f.enqueue(push)
 	}
-	return testJobID, nil
+	return []*plmv1.QueuedJob{{Id: testJobID, ProjectId: push.GetProjectId()}}, nil
 }
 
 func (f *fakeJobs) Get(ctx context.Context, id string) (*plmv1.Job, error) {
@@ -120,6 +121,7 @@ func (f *fakeJobs) Get(ctx context.Context, id string) (*plmv1.Job, error) {
 		Attempt:       1,
 		Logs:          map[string]string{"2026-01-01T00:00:00Z": "bafylog"},
 		AssetCid:      map[string]string{"resource-1": "bafyasset"},
+		ProjectId:     testProject,
 	}, nil
 }
 

@@ -126,8 +126,8 @@ func sampleKeys() map[string]string {
 		"openRowsOf":   openRowsOf(testRepo, sampleID),
 		"openRow":      openRow(testRepo, sampleID, instant, sampleWriter),
 		"openRowNamed": openRowNamed(testRepo, sampleID, eventName(instant, sampleWriter)),
-		"anchorRows":   anchorRows(testRepo, testRef, testEnvironment),
-		"anchorRow":    anchorRow(testRepo, testRef, testEnvironment, instant, sampleID, sampleWriter),
+		"anchorRows":   anchorRows(testProject, testRepo, testRef, testEnvironment),
+		"anchorRow":    anchorRow(testProject, testRepo, testRef, testEnvironment, instant, sampleID, sampleWriter),
 		"liveRows":     liveRows(sampleProject, testEnvironment, sampleID),
 		"liveRow":      liveRow(sampleProject, testEnvironment, sampleID, instant, sampleID, sampleWriter),
 		"besideName":   besideName(instant, sampleID, sampleWriter),
@@ -1116,7 +1116,7 @@ func (e *entry) aliased(key string) {
 	mk := e.ops.Set
 	mk(key, nil)
 	bk := anchorRows
-	e.ops.Set(bk("github.com/evil/repo", "refs/heads/main", "prod"), nil)
+	e.ops.Set(bk("project", "github.com/evil/repo", "refs/heads/main", "prod"), nil)
 }
 `, 0)
 	require.NoError(t, err)

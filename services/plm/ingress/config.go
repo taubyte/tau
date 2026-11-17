@@ -159,8 +159,10 @@ func (c Config) withDefaults() (Config, error) {
 	return c, nil
 }
 
-// Push is a build somebody asked for: plm.proto's PushEvent, nothing else.
+// Push is a build somebody asked for: plm.proto's PushEvent, nothing else. It is
+// queued for its project alone.
 type Push struct {
+	Project    string
 	Repository string
 	Ref        string
 	Commit     string
@@ -170,9 +172,9 @@ type Push struct {
 type Projects interface {
 	// Role is user's role on a project; one they hold none on is NotFound.
 	Role(ctx context.Context, projectID, user string) (orgs.Role, error)
-	// Project is the project a repository belongs to; one no project owns
+	// Projects is every project a repository belongs to; one no project owns
 	// is NotFound.
-	Project(ctx context.Context, repositoryKey string) (string, error)
+	Projects(ctx context.Context, repositoryKey string) ([]string, error)
 }
 
 // Callers resolves a tau token into the user auth issued it to. A token auth
@@ -200,7 +202,8 @@ type Linker interface {
 // Jobs is build's private side as ingress sees it: plm.proto's five RPCs
 // and nothing else, an interface so routes test against a fake.
 type Jobs interface {
-	Enqueue(ctx context.Context, repositoryKey, ref, commitSHA string) (jobID string, err error)
+	// Enqueue queues a push, answering the job of each project it was queued for.
+	Enqueue(ctx context.Context, push *plmv1.PushEvent) ([]*plmv1.QueuedJob, error)
 	Get(ctx context.Context, jobID string) (*plmv1.Job, error)
 	// List hands each id to emit as it arrives, so neither ingress nor jobs
 	// has to hold a project's whole job history to answer.

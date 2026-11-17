@@ -86,13 +86,14 @@ const (
 
 // QueueServiceClient is a client for the tau.plm.v1.QueueService service.
 type QueueServiceClient interface {
-	// Enqueue durably records a push and returns its job id. Idempotent: a
-	// redelivered webhook for the same push (repository_key, ref, commit_sha)
-	// returns the existing job's id rather than creating a second one,
-	// matching v1's services/patrick/github.go's `if existing, err := ...; err ==
-	// nil { return existing, nil }` — and, per PushEvent's doc comment,
-	// correctly so, since there is nothing different to build.
-	Enqueue(context.Context, *connect.Request[v1.PushEvent]) (*connect.Response[v1.JobRef], error)
+	// Enqueue durably records a push and returns the job of each project it is
+	// queued for. Idempotent: a redelivered webhook for the same push
+	// (repository_key, ref, commit_sha) returns each project's existing job
+	// rather than creating a second one, matching v1's
+	// services/patrick/github.go's `if existing, err := ...; err == nil { return
+	// existing, nil }` — and, per PushEvent's doc comment, correctly so, since
+	// there is nothing different to build.
+	Enqueue(context.Context, *connect.Request[v1.PushEvent]) (*connect.Response[v1.Queued], error)
 }
 
 // NewQueueServiceClient constructs a client for the tau.plm.v1.QueueService service. By default, it
@@ -106,7 +107,7 @@ func NewQueueServiceClient(httpClient connect.HTTPClient, baseURL string, opts .
 	baseURL = strings.TrimRight(baseURL, "/")
 	queueServiceMethods := v1.File_tau_plm_v1_plm_proto.Services().ByName("QueueService").Methods()
 	return &queueServiceClient{
-		enqueue: connect.NewClient[v1.PushEvent, v1.JobRef](
+		enqueue: connect.NewClient[v1.PushEvent, v1.Queued](
 			httpClient,
 			baseURL+QueueServiceEnqueueProcedure,
 			connect.WithSchema(queueServiceMethods.ByName("Enqueue")),
@@ -117,23 +118,24 @@ func NewQueueServiceClient(httpClient connect.HTTPClient, baseURL string, opts .
 
 // queueServiceClient implements QueueServiceClient.
 type queueServiceClient struct {
-	enqueue *connect.Client[v1.PushEvent, v1.JobRef]
+	enqueue *connect.Client[v1.PushEvent, v1.Queued]
 }
 
 // Enqueue calls tau.plm.v1.QueueService.Enqueue.
-func (c *queueServiceClient) Enqueue(ctx context.Context, req *connect.Request[v1.PushEvent]) (*connect.Response[v1.JobRef], error) {
+func (c *queueServiceClient) Enqueue(ctx context.Context, req *connect.Request[v1.PushEvent]) (*connect.Response[v1.Queued], error) {
 	return c.enqueue.CallUnary(ctx, req)
 }
 
 // QueueServiceHandler is an implementation of the tau.plm.v1.QueueService service.
 type QueueServiceHandler interface {
-	// Enqueue durably records a push and returns its job id. Idempotent: a
-	// redelivered webhook for the same push (repository_key, ref, commit_sha)
-	// returns the existing job's id rather than creating a second one,
-	// matching v1's services/patrick/github.go's `if existing, err := ...; err ==
-	// nil { return existing, nil }` — and, per PushEvent's doc comment,
-	// correctly so, since there is nothing different to build.
-	Enqueue(context.Context, *connect.Request[v1.PushEvent]) (*connect.Response[v1.JobRef], error)
+	// Enqueue durably records a push and returns the job of each project it is
+	// queued for. Idempotent: a redelivered webhook for the same push
+	// (repository_key, ref, commit_sha) returns each project's existing job
+	// rather than creating a second one, matching v1's
+	// services/patrick/github.go's `if existing, err := ...; err == nil { return
+	// existing, nil }` — and, per PushEvent's doc comment, correctly so, since
+	// there is nothing different to build.
+	Enqueue(context.Context, *connect.Request[v1.PushEvent]) (*connect.Response[v1.Queued], error)
 }
 
 // NewQueueServiceHandler builds an HTTP handler from the service implementation. It returns the
@@ -162,7 +164,7 @@ func NewQueueServiceHandler(svc QueueServiceHandler, opts ...connect.HandlerOpti
 // UnimplementedQueueServiceHandler returns CodeUnimplemented from all methods.
 type UnimplementedQueueServiceHandler struct{}
 
-func (UnimplementedQueueServiceHandler) Enqueue(context.Context, *connect.Request[v1.PushEvent]) (*connect.Response[v1.JobRef], error) {
+func (UnimplementedQueueServiceHandler) Enqueue(context.Context, *connect.Request[v1.PushEvent]) (*connect.Response[v1.Queued], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("tau.plm.v1.QueueService.Enqueue is not implemented"))
 }
 

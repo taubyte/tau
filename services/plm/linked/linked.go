@@ -49,16 +49,25 @@ func notLinked(what string) error {
 	return connect.NewError(connect.CodeNotFound, errors.Join(ErrNotLinked, errors.New(what)))
 }
 
-// Project is the project a repository belongs to: build's admission check on a push.
-func (p Projects) Project(ctx context.Context, repositoryKey string) (string, error) {
+// Projects is every project a repository belongs to, in the order of their ids:
+// build's admission check on a push, which is queued for each of them.
+func (p Projects) Projects(ctx context.Context, repositoryKey string) ([]string, error) {
 	ls, err := p.proven(ctx, "", repositoryKey)
 	if err != nil {
-		return "", err
+		return nil, err
 	}
-	if len(ls) == 0 {
-		return "", notLinked(repositoryKey + " is linked to no project")
+	var out []string
+	for _, l := range ls {
+		if l.GetProject() != "" {
+			out = append(out, l.GetProject())
+		}
 	}
-	return ls[0].GetProject(), nil
+	slices.Sort(out)
+	out = slices.Compact(out)
+	if len(out) == 0 {
+		return nil, notLinked(repositoryKey + " is linked to no project")
+	}
+	return out, nil
 }
 
 // Configures says whether a repository is a project's configuration: its main
@@ -167,19 +176,12 @@ func (c Credentials) Of(ctx context.Context, project, repository string) (*authv
 	return rec, true, nil
 }
 
-// DeployKey is a repository's deploy key, private half. A repository no project
-// links, or one with no key set, is cloned with none — which is what a public
-// repository needs, and what makes a private one fail at the clone with the forge's
-// own refusal.
-func (c Credentials) DeployKey(ctx context.Context, repositoryKey string) (string, error) {
-	project, err := c.Projects.Project(ctx, repositoryKey)
-	if connect.CodeOf(err) == connect.CodeNotFound {
-		return "", nil
-	}
-	if err != nil {
-		return "", err
-	}
-	rec, found, err := c.Of(ctx, project, repositoryKey)
+// DeployKey is the deploy key, private half, of a project's link to a repository:
+// each project sharing a repository installed a key of its own. A link with no key
+// kept is cloned with none — which is what a public repository needs, and what
+// makes a private one fail at the clone with the forge's own refusal.
+func (c Credentials) DeployKey(ctx context.Context, projectID, repositoryKey string) (string, error) {
+	rec, found, err := c.Of(ctx, projectID, repositoryKey)
 	if err != nil || !found {
 		return "", err
 	}
