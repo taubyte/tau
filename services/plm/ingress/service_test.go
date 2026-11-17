@@ -92,11 +92,17 @@ func TestTheRoutesNeedOnlyTheCloud(t *testing.T) {
 }
 
 func TestEveryCallOutOfThisProcessCarriesADeadline(t *testing.T) {
-	h := newHarness(t, Config{CallTimeout: 25 * time.Millisecond})
+	const timeout = 10 * time.Second
+	h := newHarness(t, Config{CallTimeout: timeout})
 
+	start := time.Now()
 	h.do(t, authed(http.MethodGet, "/job/"+testJobID, testToken))
+	end := time.Now()
 
-	deadline, ok := h.jobs.lastContext().Deadline()
+	ctx := h.jobs.lastContext()
+	require.NotNil(t, ctx, "the request never reached the queue")
+	deadline, ok := ctx.Deadline()
 	require.True(t, ok, "the queue was called with no deadline")
-	require.LessOrEqual(t, time.Until(deadline), 25*time.Millisecond)
+	require.False(t, deadline.Before(start.Add(timeout)), "the deadline is not the call timeout's")
+	require.False(t, deadline.After(end.Add(timeout)), "the deadline is not the call timeout's")
 }
