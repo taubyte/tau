@@ -131,9 +131,9 @@ func TestAWorkerReachesAPrimitivesServiceOnAnotherNode(t *testing.T) {
 func TestAWindowHandedToAnotherNodeReachesItsPrimitivesService(t *testing.T) {
 	mn := peertest.Net(t)
 	// THE HOLDER IS THE ONLY PRIMITIVES NODE, so it leads its group alone: a window
-	// it took would otherwise be forwarded to a leader that does run a clock.
+	// it took would otherwise be forwarded to its leader.
 	nodes, held := fleet(t,
-		mn, Config{Services: []string{service.Manifests, service.Worker}},
+		mn, Config{Services: []string{service.Manifests}},
 		Config{Services: []string{service.Primitives}},
 	)
 	clock, holder := nodes[0], nodes[1]
@@ -146,9 +146,10 @@ func TestAWindowHandedToAnotherNodeReachesItsPrimitivesService(t *testing.T) {
 	require.NoError(t, err)
 	t.Cleanup(func() { client.Close() })
 
+	// NO WORKER ANYWHERE: the window crossed and is refused, never answered done.
 	err = client.CronTask(t.Context(), at(2, 59), at(3, 0))
 	require.ErrorContains(t, err, primitivesService.ErrNoClock.Error(),
-		"the window either never crossed or was answered done by a node that runs no clock")
+		"the window either never crossed or was answered done by a node that finds no worker")
 }
 
 // at is a moment in UTC, for the window a leader hands out.

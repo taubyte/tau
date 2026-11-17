@@ -21,9 +21,8 @@ var (
 	// answering half the calls.
 	ErrNoRecords = errors.New("primitives: nothing to keep log records in")
 
-	// ErrNoClock is a window handed to a node that holds the namespace and
-	// runs no compute. There is no deployment view to enumerate crons from, so
-	// it can walk nothing — see Workloads. It is REFUSED and never answered
+	// ErrNoClock is a window handed to a node that finds no worker to read crons
+	// from and fire them through — see Workloads. It is REFUSED and never answered
 	// empty: a tasking the leader believes was done is a minute nobody fires.
 	ErrNoClock = errors.New("primitives: this node runs no clock")
 

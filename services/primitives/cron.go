@@ -258,8 +258,8 @@ func (c *crons) accept(ctx context.Context, since, upto time.Time) error {
 		return c.forward(ctx, cluster, since, upto)
 	}
 	if _, ok := c.service.workers(); !ok {
-		// A node that may write but runs no compute has no crons to enumerate; refusing keeps
-		// the window re-taskable.
+		// A node that may write but finds no worker has no crons to enumerate; refusing
+		// keeps the window re-taskable.
 		return ErrNoClock
 	}
 	if err := cluster.Barrier(applyTimeout); err != nil {
