@@ -239,13 +239,19 @@ func TestARedeliveredWebhookCostsOneLookupNotTwo(t *testing.T) {
 }
 
 func TestEveryCallOutOfThisProcessCarriesADeadline(t *testing.T) {
-	h := newHarness(t, Config{CallTimeout: 25 * time.Millisecond})
+	const timeout = 10 * time.Second
+	h := newHarness(t, Config{CallTimeout: timeout})
 
+	start := time.Now()
 	h.do(t, webhookRequest(webhookOpts{}))
+	end := time.Now()
 
-	deadline, ok := h.queue.Deadline(), !h.queue.Deadline().IsZero()
-	require.True(t, ok, "plm was called with no deadline")
-	require.LessOrEqual(t, time.Until(deadline), 25*time.Millisecond)
+	require.Len(t, h.queue.Pushes(), 1, "the push never reached plm")
+	deadline := h.queue.Deadline()
+	require.False(t, deadline.IsZero(), "plm was called with no deadline")
+	// The wire carries what is left of the timeout in whole milliseconds.
+	require.False(t, deadline.Before(start.Add(timeout-time.Millisecond)), "the deadline is not the call timeout's")
+	require.False(t, deadline.After(end.Add(timeout)), "the deadline is not the call timeout's")
 }
 
 // The properties net/http's ServeMux gives and pkg/http does not.
