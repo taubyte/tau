@@ -17,7 +17,6 @@ import (
 	"github.com/libp2p/go-libp2p/core/peerstore"
 	"github.com/libp2p/go-libp2p/core/protocol"
 	"github.com/miekg/dns"
-	"github.com/mr-tron/base58"
 	ma "github.com/multiformats/go-multiaddr"
 	"github.com/stretchr/testify/require"
 
@@ -449,20 +448,18 @@ func TestListenReportsAFailureToBind(t *testing.T) {
 // asked — so SRV is the only way a client ever learns it, and an A record
 // structurally cannot carry it.
 
-func withZone(c *Config) { c.NodeZone = "nodes.example.com" }
-
 // on is one listener this node reports, in the terms an SRV query asks in.
 func on(host, protocol string, port uint16) []socket {
 	return []socket{{Host: host, Protocol: protocol, Transport: "tcp", Port: port}}
 }
 
-func TestSrvCarriesTheProxyPortAndPointsAtTheNode(t *testing.T) {
+func TestSrvCarriesTheProxyPortAndPointsAtTheName(t *testing.T) {
 	s := newService(t, serving("shop.example.com",
 		node{Peer: peerNamed(t, "idle"), Load: 0.1, Sockets: on("shop.example.com", "https", 8443),
 			Addresses: []string{"203.0.113.1"}},
 		node{Peer: peerNamed(t, "busy"), Load: 0.9, Sockets: on("shop.example.com", "https", 8443),
 			Addresses: []string{"203.0.113.2"}},
-	), withZone)
+	), nil)
 
 	reply := s.Answer(query("_https._tcp.shop.example.com", dns.TypeSRV))
 	require.Equal(t, dns.RcodeSuccess, reply.Rcode)
@@ -470,7 +467,7 @@ func TestSrvCarriesTheProxyPortAndPointsAtTheNode(t *testing.T) {
 
 	first := reply.Answer[0].(*dns.SRV)
 	require.Equal(t, uint16(8443), first.Port, "the port an A record cannot carry")
-	require.Equal(t, nodeLabel(peerNamed(t, "idle"))+".nodes.example.com.", first.Target)
+	require.Equal(t, "shop.example.com.", first.Target, "the name asked about, whose nodes placement says serve it")
 	require.Equal(t, uint16(0), first.Priority, "one priority, so weight is what decides")
 
 	second := reply.Answer[1].(*dns.SRV)
@@ -484,7 +481,7 @@ func TestTheSrvTargetsAddressesRideAlong(t *testing.T) {
 	s := newService(t, serving("shop.example.com",
 		node{Peer: peerNamed(t, "one"), Sockets: on("shop.example.com", "https", 9000),
 			Addresses: []string{"203.0.113.7", "2001:db8::1"}},
-	), withZone)
+	), nil)
 
 	reply := s.Answer(query("_https._tcp.shop.example.com", dns.TypeSRV))
 	require.Len(t, reply.Answer, 1)
@@ -494,32 +491,7 @@ func TestTheSrvTargetsAddressesRideAlong(t *testing.T) {
 	for _, rr := range reply.Extra {
 		names = append(names, rr.Header().Name)
 	}
-	want := nodeLabel(peerNamed(t, "one")) + ".nodes.example.com."
-	require.Equal(t, []string{want, want}, names)
-}
-
-// TestANodeNameResolvesToThatNodesAddresses. An SRV target is a NAME, so
-// something has to resolve it — and it resolves to that node and nothing else.
-func TestANodeNameResolvesToThatNodesAddresses(t *testing.T) {
-	s := newService(t, serving("shop.example.com",
-		node{Peer: peerNamed(t, "one"), Sockets: on("shop.example.com", "https", 9000), Addresses: []string{"203.0.113.7"}},
-		node{Peer: peerNamed(t, "two"), Sockets: on("shop.example.com", "https", 9000), Addresses: []string{"203.0.113.8"}},
-	), withZone)
-
-	reply := s.Answer(query(nodeLabel(peerNamed(t, "two"))+".nodes.example.com", dns.TypeA))
-	require.Equal(t, dns.RcodeSuccess, reply.Rcode)
-	require.Len(t, reply.Answer, 1)
-	require.Equal(t, "203.0.113.8", reply.Answer[0].(*dns.A).A.String(),
-		"one node's name is one node's addresses, not the service's")
-}
-
-func TestAnUnknownNodeNameIsServfail(t *testing.T) {
-	s := newService(t, serving("shop.example.com",
-		node{Peer: peerNamed(t, "one"), Sockets: on("shop.example.com", "https", 9000), Addresses: []string{"203.0.113.7"}},
-	), withZone)
-
-	reply := s.Answer(query(nodeLabel(peerNamed(t, "ghost"))+".nodes.example.com", dns.TypeA))
-	require.Equal(t, dns.RcodeServerFailure, reply.Rcode)
+	require.Equal(t, []string{"shop.example.com.", "shop.example.com."}, names)
 }
 
 // TestANodeWithNoListenerForThisServiceIsNotAnSrvAnswer. A node still warming
@@ -529,35 +501,25 @@ func TestANodeWithNoProxyPortIsNotAnSrvAnswer(t *testing.T) {
 	s := newService(t, serving("shop.example.com",
 		node{Peer: peerNamed(t, "up"), Sockets: on("shop.example.com", "https", 8443), Addresses: []string{"203.0.113.1"}},
 		node{Peer: peerNamed(t, "warming"), Sockets: nil, Addresses: []string{"203.0.113.2"}},
-	), withZone)
+	), nil)
 
 	reply := s.Answer(query("_https._tcp.shop.example.com", dns.TypeSRV))
 	require.Len(t, reply.Answer, 1)
-	require.Equal(t, nodeLabel(peerNamed(t, "up"))+".nodes.example.com.", reply.Answer[0].(*dns.SRV).Target)
+	require.Len(t, reply.Extra, 1)
+	require.Equal(t, "203.0.113.1", reply.Extra[0].(*dns.A).A.String(), "only the node with a listener for it")
 }
 
 func TestSrvWithNothingServingIsServfail(t *testing.T) {
-	s := newService(t, &cloud{}, withZone)
+	s := newService(t, &cloud{}, nil)
 	reply := s.Answer(query("_https._tcp.shop.example.com", dns.TypeSRV))
 	require.Equal(t, dns.RcodeServerFailure, reply.Rcode)
 
 	// And when every serving node lacks a port, which is the same outcome for a
 	// different reason.
 	s2 := newService(t, serving("shop.example.com",
-		node{Peer: peerNamed(t, "p"), Sockets: nil, Addresses: []string{"203.0.113.1"}}), withZone)
+		node{Peer: peerNamed(t, "p"), Sockets: nil, Addresses: []string{"203.0.113.1"}}), nil)
 	require.Equal(t, dns.RcodeServerFailure,
 		s2.Answer(query("_https._tcp.shop.example.com", dns.TypeSRV)).Rcode)
-}
-
-// TestSrvIsOffWithoutANodeZone. A target in a zone nobody delegated resolves to
-// nothing, so the honest answer is no records rather than an invented name.
-func TestSrvIsOffWithoutANodeZone(t *testing.T) {
-	s := newService(t, serving("shop.example.com",
-		node{Peer: peerNamed(t, "p"), Sockets: on("shop.example.com", "https", 8443), Addresses: []string{"203.0.113.1"}}), nil)
-
-	reply := s.Answer(query("_https._tcp.shop.example.com", dns.TypeSRV))
-	require.Equal(t, dns.RcodeSuccess, reply.Rcode)
-	require.Empty(t, reply.Answer)
 }
 
 // TestTheServiceNameIsWhatPlacementIsAskedAbout — the two underscore labels are the
@@ -565,7 +527,7 @@ func TestSrvIsOffWithoutANodeZone(t *testing.T) {
 func TestTheServiceNameIsWhatPlacementIsAskedAbout(t *testing.T) {
 	r := serving("shop.example.com",
 		node{Peer: peerNamed(t, "p"), Sockets: on("shop.example.com", "https", 8443), Addresses: []string{"203.0.113.1"}})
-	s := newService(t, r, withZone)
+	s := newService(t, r, nil)
 
 	s.Answer(query("_https._tcp.shop.example.com", dns.TypeSRV))
 	name := r.asked()
@@ -581,10 +543,7 @@ func TestAnSrvAnswerIsCapped(t *testing.T) {
 			Addresses: []string{net.IPv4(203, 0, 113, byte(i+1)).String()},
 		})
 	}
-	s := newService(t, serving("shop.example.com", nodes...), func(c *Config) {
-		withZone(c)
-		c.MaxRecords = 3
-	})
+	s := newService(t, serving("shop.example.com", nodes...), func(c *Config) { c.MaxRecords = 3 })
 
 	require.Len(t, s.Answer(query("_https._tcp.shop.example.com", dns.TypeSRV)).Answer, 3)
 }
@@ -598,47 +557,6 @@ func TestWeightNeverReachesZero(t *testing.T) {
 	require.Greater(t, weightOf(0.1), weightOf(0.9))
 }
 
-// TestANodeLabelSurvivesCaseFolding. A peer id is case-sensitive base58 and a
-// DNS label is not — a resolver may change the case of any name it forwards, so
-// a raw peer id in a label comes back as a different string and matches nothing.
-// This is what the node-name test caught before the encoding existed.
-func TestANodeLabelSurvivesCaseFolding(t *testing.T) {
-	peer := peerNamed(t, "MixedCase")
-	label := nodeLabel(peer)
-
-	require.Equal(t, strings.ToLower(label), label, "the label is already lowercase")
-
-	s := newService(t, serving("shop.example.com",
-		node{Peer: peer, Sockets: on("shop.example.com", "https", 8443), Addresses: []string{"203.0.113.5"}}), withZone)
-
-	// A resolver that upper-cases the name on the way through still resolves it.
-	reply := s.Answer(query(strings.ToUpper(label)+".NODES.EXAMPLE.COM", dns.TypeA))
-	require.Equal(t, dns.RcodeSuccess, reply.Rcode)
-	require.Len(t, reply.Answer, 1)
-	require.Equal(t, "203.0.113.5", reply.Answer[0].(*dns.A).A.String())
-}
-
-func TestAnUndecodableNodeLabelIsNotANodeName(t *testing.T) {
-	s := newService(t, serving("shop.example.com",
-		node{Peer: peerNamed(t, "p"), Sockets: on("shop.example.com", "https", 8443), Addresses: []string{"203.0.113.1"}}), withZone)
-
-	// Not base32 at all — it must fall through to the ordinary service lookup
-	// rather than being read as a mangled peer id.
-	reply := s.Answer(query("not!valid!base32.nodes.example.com", dns.TypeA))
-	require.Equal(t, dns.RcodeServerFailure, reply.Rcode)
-}
-
-// TestAPeerIdTooLongForALabelGetsNoLabelThatFits rather than a truncated one that
-// would resolve to somebody else. Placement names no such peer (its reader decodes
-// every id), so this is the guard's own input.
-func TestAPeerIdTooLongForALabelGetsNoLabelThatFits(t *testing.T) {
-	// NOT AN ID LIBP2P WOULD MINT — every one of those fits now, which is the
-	// point of the fix. This is 50 bytes of valid base58, which is what the
-	// guard is there for: an identity nobody has thought of yet.
-	long := base58.Encode(bytes.Repeat([]byte{0xAB}, 50))
-	require.Greater(t, len(nodeLabel(long)), maxLabel, "the fixture has to actually be too long")
-}
-
 // TestONENAMETWOLISTENERS is what a single port per node could not express: a
 // postgres proxy and an https gateway on `db.example.com` are two listeners on
 // two ports, and the underscore labels are the only thing that tells them
@@ -650,7 +568,7 @@ func TestTwoServicesOnOneNameAnswerWithTheirOwnPorts(t *testing.T) {
 				{Host: "db.example.com", Protocol: "https", Transport: "tcp", Port: 8443},
 				{Host: "db.example.com", Protocol: "postgres", Transport: "tcp", Port: 41337},
 			}},
-	), withZone)
+	), nil)
 
 	pg := s.Answer(query("_postgres._tcp.db.example.com", dns.TypeSRV))
 	require.Len(t, pg.Answer, 1)
@@ -671,7 +589,7 @@ func TestASocketForAnotherNameIsNotAnAnswer(t *testing.T) {
 	s := newService(t, serving("db.example.com",
 		node{Peer: peerNamed(t, "mixed"), Addresses: []string{"203.0.113.9"},
 			Sockets: on("other.example.com", "postgres", 41337)},
-	), withZone)
+	), nil)
 
 	reply := s.Answer(query("_postgres._tcp.db.example.com", dns.TypeSRV))
 	require.Equal(t, dns.RcodeServerFailure, reply.Rcode)
@@ -682,7 +600,7 @@ func TestASocketForAnotherNameIsNotAnAnswer(t *testing.T) {
 func TestAMalformedSrvNameIsAFormatError(t *testing.T) {
 	s := newService(t, serving("example.com",
 		node{Peer: peerNamed(t, "p"), Addresses: []string{"203.0.113.1"},
-			Sockets: on("example.com", "tcp", 8443)}), withZone)
+			Sockets: on("example.com", "tcp", 8443)}), nil)
 
 	for _, name := range []string{"_tcp.example.com", "_postgres.tcp.example.com", "_postgres._tcp."} {
 		reply := s.Answer(query(name, dns.TypeSRV))
@@ -690,13 +608,8 @@ func TestAMalformedSrvNameIsAFormatError(t *testing.T) {
 	}
 }
 
-// peerNamed mints a REAL peer id, deterministically, from a readable name.
-//
-// EVERY PEER IN THIS FILE USED TO BE A STRING LIKE "p" OR "peer00", and that is
-// exactly how a 74-character label — past DNS's limit of 63, on every id libp2p
-// mints — survived here: the encoding was only ever exercised on inputs no
-// fleet produces, so the guard that drops an over-long label dropped nothing in
-// a test and everything in a cloud.
+// peerNamed mints a REAL peer id, deterministically, from a readable name, as
+// placement names a node.
 //
 // The seed is the name, so a case reads as `peerNamed(t, "idle")` and still
 // carries an id with the shape and the length of a real one.
@@ -710,33 +623,6 @@ func peerNamed(t testing.TB, name string) string {
 	id, err := peer.IDFromPrivateKey(priv)
 	require.NoError(t, err)
 	return id.String()
-}
-
-// TestAREALPEERIDFITSINALABEL, with the margin stated rather than assumed.
-func TestARealPeerIdBecomesALabelDnsCanCarry(t *testing.T) {
-	for _, name := range []string{"idle", "busy", "one", "two"} {
-		label := nodeLabel(peerNamed(t, name))
-		require.LessOrEqual(t, len(label), maxLabel, "label %q is %d characters", label, len(label))
-		require.Equal(t, 61, len(label), "an ed25519 id, which is what libp2p mints by default")
-	}
-}
-
-// TestTHELABELROUNDTRIPS, which is the whole contract: an SRV target is a name,
-// and this server has to resolve that name back to the node that minted it.
-func TestALabelDecodesBackToTheSamePeer(t *testing.T) {
-	s := newService(t, serving("shop.example.com"), withZone)
-
-	id := peerNamed(t, "roundtrip")
-	back, ok := s.peerOf(nodeLabel(id) + ".nodes.example.com")
-	require.True(t, ok)
-	require.Equal(t, id, back)
-}
-
-// TestANIDTHISSERVERCANNOTSPELL produces no target rather than one derived from
-// a spelling it did not understand — which would resolve to a different peer.
-func TestAPeerThatIsNotBase58GetsNoLabel(t *testing.T) {
-	require.Empty(t, nodeLabel("peer00"), "0 is not in the base58 alphabet")
-	require.Empty(t, nodeLabel("not a peer id"))
 }
 
 // TestAMappedAddressIsAnARecordAndAZonedOneIsNone: an IPv4 address written in its

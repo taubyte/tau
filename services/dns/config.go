@@ -27,20 +27,6 @@ type Config struct {
 	// whole point of routing from live measurements is lost at the cache.
 	TTL time.Duration
 
-	// NodeZone is the suffix under which each node gets a name, e.g.
-	// "nodes.example.com" — a node's own name is "<peer-id>.<NodeZone>".
-	//
-	// SRV EXISTS BECAUSE A RECORDS CANNOT CARRY A PORT, and an SRV record's
-	// target is a NAME, not an address (RFC 2782). So answering SRV means
-	// minting a name per node and being able to resolve it, which is what this
-	// zone is for. A peer id is alphanumeric and around fifty characters, so it
-	// fits a DNS label without encoding.
-	//
-	// Empty disables SRV: the server answers NOERROR with no records rather
-	// than inventing a zone, because a target in a zone nobody delegated is an
-	// answer that resolves to nothing.
-	NodeZone string
-
 	// MaxRecords caps how many addresses go into one answer. Default 8.
 	//
 	// A fleet of two hundred nodes serving one popular name would otherwise

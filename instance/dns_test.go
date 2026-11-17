@@ -15,7 +15,6 @@ import (
 	taupeer "github.com/taubyte/tau/p2p/peer"
 	"github.com/taubyte/tau/p2p/peer/peertest"
 	"github.com/taubyte/tau/pkg/specs"
-	dnsService "github.com/taubyte/tau/services/dns"
 	"github.com/taubyte/tau/services/manifests"
 	proxyService "github.com/taubyte/tau/services/proxy"
 )
@@ -33,7 +32,6 @@ func serving(t *testing.T, mn *taupeer.Mocknet, compiled []byte, hosts ...string
 	// The proxy's sweep is wound down rather than waited out.
 	cfg.Sections = map[string]any{
 		service.Proxy: proxyService.Config{Sweep: 100 * time.Millisecond},
-		service.DNS:   dnsService.Config{NodeZone: "nodes.tau.example.io"},
 	}
 
 	n, _, _, handed := makeNodeHas(t, mn, cfg)
@@ -110,10 +108,7 @@ func TestAResolverLearnsTheProxysPortOverDns(t *testing.T) {
 
 	srv := answer.Answer[0].(*dns.SRV)
 	require.Equal(t, sock.Port, srv.Port, "the port this node's kernel handed the listener")
-	require.NotEmpty(t, srv.Target, "an SRV target is a name, and something has to resolve it")
-
-	// AND THAT NAME RESOLVES, which is the half an SRV record cannot do itself.
-	require.Contains(t, srv.Target, ".nodes.tau.example.io.")
+	require.Equal(t, dns.Fqdn(sock.Host), srv.Target, "the proxy's own name, which placement's nodes answer")
 	require.NotEmpty(t, answer.Extra, "the target's addresses ride along")
 }
 

@@ -42,11 +42,10 @@
 // can have several listeners on one node, and the service and transport are all
 // that tell them apart.
 //
-// An SRV target is a NAME and not an address (RFC 2782), so answering SRV means
-// minting one name per node under Config.NodeZone and resolving it back to that
-// node's addresses. Both halves are here, and the A records for the targets ride
-// along in the ADDITIONAL section so a client does not pay a second round trip
-// for something this server already knows.
+// An SRV target is a NAME and not an address (RFC 2782): it is the name asked
+// about, whose addresses are the nodes placement says serve it, and they ride along
+// in the ADDITIONAL section so a client does not pay a second round trip for
+// something this server already knows.
 //
 // AN ADDRESS THAT IS NOT AN IP IS SKIPPED RATHER THAN GUESSED AT. discovery carries
 // what nodes report and parses nothing (deliberately — see its doc). A hostname
@@ -57,7 +56,6 @@ package dns
 
 import (
 	"context"
-	"encoding/base32"
 	"errors"
 	"fmt"
 	"io"
@@ -69,7 +67,6 @@ import (
 	"time"
 
 	"github.com/miekg/dns"
-	"github.com/mr-tron/base58"
 	"github.com/taubyte/tau/core/service"
 )
 
@@ -204,23 +201,6 @@ func (s *Service) AnswerContext(ctx context.Context, req *dns.Msg) *dns.Msg {
 		}
 	}
 
-	// A name under the node zone is one node's own name, minted for an SRV
-	// target. It resolves to that node's addresses and nothing else.
-	if peer, ok := s.peerOf(name); ok {
-		n, found := s.from.peers.Node(peer)
-		if !found {
-			reply.Rcode = dns.RcodeServerFailure
-			return reply
-		}
-		switch q.Qtype {
-		case dns.TypeA:
-			reply.Answer = s.records([]node{n}, q.Name, false)
-		case dns.TypeAAAA:
-			reply.Answer = s.records([]node{n}, q.Name, true)
-		}
-		return reply
-	}
-
 	// A SERVICE OF THE CLOUD, by name. Before the generated names because it
 	// sits where a project label does, and a project label is never a service's
 	// name. See services.go.
@@ -273,21 +253,20 @@ func (s *Service) AnswerContext(ctx context.Context, req *dns.Msg) *dns.Msg {
 	return reply
 }
 
-// answerSRV answers `_service._proto.name` with one record per node serving
-// name, targeting that node's own name and the port that node's listener for
-// this service actually got.
+// answerSRV answers `_service._proto.name` with one record per node placement says
+// serves name, at the port that node's listener for this service got, each
+// targeting name itself.
 //
 // THE UNDERSCORE LABELS ARE THE QUESTION, not decoration to be stripped. A node
 // can serve one name at several ports — a postgres proxy and an https gateway
 // on `db.example.com` are two listeners — and only the service and transport
 // tell them apart, because a raw stream carries nothing else that could.
 func (s *Service) answerSRV(ctx context.Context, reply *dns.Msg, name, qname string) *dns.Msg {
-	if s.cfg.NodeZone == "" {
-		// No zone means no name can be minted that resolves, and a target
-		// pointing into a zone nobody delegated is an answer to nowhere.
+	// A name with no service label has no SRV record; the name may exist, so that is
+	// no data, not a malformed question.
+	if !strings.HasPrefix(name, "_") {
 		return reply
 	}
-
 	// _postgres._tcp.db.example.com -> postgres, tcp, db.example.com.
 	protocol, transport, svc, ok := splitSRV(name)
 	if !ok {
@@ -302,13 +281,8 @@ func (s *Service) answerSRV(ctx context.Context, reply *dns.Msg, name, qname str
 	}
 
 	ttl := s.ttlSeconds()
+	target := dns.Fqdn(svc)
 	for _, n := range nodes {
-		label := nodeLabel(n.Peer)
-		if label == "" || len(label) > maxLabel {
-			// A name that cannot be spelled is not a name to hand out: a
-			// truncated label would resolve to somebody else, or to nothing.
-			continue
-		}
 		port := portOf(n, svc, protocol, transport)
 		if port == 0 {
 			// This node serves the name but has no listener for THIS service:
@@ -317,7 +291,6 @@ func (s *Service) answerSRV(ctx context.Context, reply *dns.Msg, name, qname str
 			// refusal.
 			continue
 		}
-		target := dns.Fqdn(label + "." + s.cfg.NodeZone)
 		reply.Answer = append(reply.Answer, &dns.SRV{
 			Hdr:      dns.RR_Header{Name: qname, Rrtype: dns.TypeSRV, Class: dns.ClassINET, Ttl: ttl},
 			Priority: 0,
@@ -338,66 +311,6 @@ func (s *Service) answerSRV(ctx context.Context, reply *dns.Msg, name, qname str
 		reply.Rcode = dns.RcodeServerFailure
 	}
 	return reply
-}
-
-// nodeLabel encodes a peer id into something a DNS label can carry, and
-// peerOf decodes it.
-//
-// A PEER ID CANNOT BE A DNS LABEL AS IT STANDS. It is base58, which is
-// case-SENSITIVE, and DNS labels are case-INSENSITIVE — a resolver is entitled
-// to change the case of any name it forwards, and this server lowercases what
-// it receives because every other name it serves is case-insensitive. Used raw,
-// "12D3KooWtwo" comes back as "12d3koowtwo" and matches no node at all. That is
-// not a hypothetical: it is what the test for this found.
-//
-// So the label is lowercase base32 without padding, which is exactly what IPFS
-// subdomain gateways do with CIDs and for exactly this reason: base32 survives
-// any case folding.
-//
-// IT ENCODES THE ID'S BYTES AND NOT ITS SPELLING, which is the whole of the
-// difference between working and not. Base32 costs 8 bits per 5, so re-encoding
-// the 46-character base58 TEXT produced a 74-character label — past DNS's limit
-// of 63, on every real peer id there is. The guard below then dropped every SRV
-// target, and the tests did not notice because their peers were `p` and
-// `peer00`. Encoding the decoded multihash instead — 34 to 36 bytes — gives 55
-// to 58 characters, which fits with room.
-//
-// The guard stays anyway. It is now unreachable for anything libp2p mints, and
-// that is the point: it is there for the id nobody has thought of, and a name
-// that cannot be spelled must produce NO target rather than a truncated one
-// that resolves to somebody else.
-const maxLabel = 63
-
-var nodeEncoding = base32.StdEncoding.WithPadding(base32.NoPadding)
-
-func nodeLabel(peer string) string {
-	raw, err := base58.Decode(peer)
-	if err != nil {
-		// Not an id this server can spell. Answering with something derived
-		// from it anyway would mint a name that decodes to a different peer.
-		return ""
-	}
-	return strings.ToLower(nodeEncoding.EncodeToString(raw))
-}
-
-// peerOf reports whether a name is one node's own name under the node zone.
-func (s *Service) peerOf(name string) (string, bool) {
-	if s.cfg.NodeZone == "" {
-		return "", false
-	}
-	suffix := "." + strings.ToLower(s.cfg.NodeZone)
-	if !strings.HasSuffix(name, suffix) {
-		return "", false
-	}
-	label := strings.TrimSuffix(name, suffix)
-	if label == "" || strings.Contains(label, ".") {
-		return "", false
-	}
-	raw, err := nodeEncoding.DecodeString(strings.ToUpper(label))
-	if err != nil {
-		return "", false
-	}
-	return base58.Encode(raw), true
 }
 
 // weightOf turns a load into an SRV weight.

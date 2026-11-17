@@ -20,7 +20,7 @@ import (
 func TestANameIsAnsweredOnPlacementsAdvice(t *testing.T) {
 	holder, other := peerOfRow(t, "holder"), peerOfRow(t, "other")
 	c := &cloud{}
-	s, _ := newLAN(t).dns(t, c, hostConfig{Config: Config{NodeZone: "nodes.example.com"}})
+	s, _ := newLAN(t).dns(t, c, hostConfig{})
 	c.placement.Set(proxy.Name, "db.shop.example.com", placements.Advice{Carriers: 1, Candidates: []placements.Candidate{
 		{Peer: holder, Holds: true, Room: 0.9, Addresses: []string{"203.0.113.7"}, Port: 40001, Protocol: "postgres", Transport: "tcp"},
 		{Peer: holder, Holds: true, Room: 0.9, Addresses: []string{"203.0.113.7"}, Port: 40002, Protocol: "https", Transport: "tcp"},

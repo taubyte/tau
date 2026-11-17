@@ -25,8 +25,8 @@ type socket struct {
 	Port      uint16
 }
 
-// discovered is who runs a service and where clients reach a node, as libp2p knows
-// them: discovery for the first, what each node announces for the second.
+// discovered is who runs a service and where clients reach its nodes, as libp2p
+// knows them: discovery for the first, what each node announces for the second.
 type discovered struct{ h service.Host }
 
 func (d discovered) Serving(id protocol.ID) []node {
@@ -37,14 +37,6 @@ func (d discovered) Serving(id protocol.ID) []node {
 		}
 	}
 	return out
-}
-
-func (d discovered) Node(id string) (node, bool) {
-	p, err := libp2ppeer.Decode(id)
-	if err != nil {
-		return node{}, false
-	}
-	return d.of(p)
 }
 
 func (d discovered) of(p libp2ppeer.ID) (node, bool) {

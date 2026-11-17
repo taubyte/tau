@@ -108,7 +108,7 @@ func zoned(t *testing.T, c *cloud, z map[string]any, r *asked) (*Service, *holdi
 	if r != nil {
 		workertest.Serve(t, l.instance(t), r)
 	}
-	s, _ := l.dns(t, c, hostConfig{Config: Config{NodeZone: "nodes.example.com"}}, beside)
+	s, _ := l.dns(t, c, hostConfig{}, beside)
 	return s, beside
 }
 
@@ -211,7 +211,7 @@ func TestAZoneSourceThatErrorsFallsThrough(t *testing.T) {
 // makes this additive.
 func TestAServerWithNoZoneSourceStillRoutes(t *testing.T) {
 	s := newService(t, serving("shop.example.com",
-		node{Peer: peerNamed(t, "n"), Addresses: []string{"203.0.113.9"}}), withZone)
+		node{Peer: peerNamed(t, "n"), Addresses: []string{"203.0.113.9"}}), nil)
 
 	reply := s.Answer(query("shop.example.com", dns.TypeA))
 	require.Equal(t, dns.RcodeSuccess, reply.Rcode)
