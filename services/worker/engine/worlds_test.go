@@ -449,7 +449,6 @@ func TestAWorldCallWithNoTargetIsRefused(t *testing.T) {
 
 func TestANodeAdvertisesWhatItHolds(t *testing.T) {
 	h := newHarness(t)
-	require.Empty(t, h.Worker.Proxies(t.Context()))
 	require.Empty(t, h.Worker.Placements())
 	require.Equal(t, 1.0, h.Worker.Room(), "a worker holding nothing has all its room")
 	require.Zero(t, h.Worker.Handling())
@@ -459,12 +458,4 @@ func TestANodeAdvertisesWhatItHolds(t *testing.T) {
 
 	require.Equal(t, []string{"shop/prod"}, h.Worker.Placements(), "placement names a deployment project/environment")
 	require.Less(t, h.Worker.Room(), 1.0, "a project held is room taken")
-
-	proxies := h.Worker.Proxies(t.Context())
-	require.NotEmpty(t, proxies, "the fixture declares a proxy")
-	for _, p := range proxies {
-		require.Equal(t, "shop", p.Project)
-		require.Equal(t, "prod", p.Environment)
-		require.NotEmpty(t, p.Name)
-	}
 }

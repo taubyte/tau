@@ -9,13 +9,24 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// sweeping is a proxy beside a worker holding held, sweeping on its own.
-func sweeping(t *testing.T, res map[string]any, held ...Bind) (*Service, *deployments, *warnings) {
+// sweeping is a proxy sweeping on its own, in a cloud deploying res, placed in its
+// region when placed says so.
+func sweeping(t *testing.T, res map[string]any, placed bool) (*Service, *cloud, *warnings) {
 	t.Helper()
-	d := &deployments{}
-	d.set(held...)
-	s, said := newCloud(t, res, &workers{}).proxy(t, Config{CloudFqdn: "tau.example.io"}, d)
-	return s, d, said
+	c := newCloud(t, res, &workers{})
+	if placed {
+		c.place(t, res)
+	}
+	s, said := c.proxy(t, Config{CloudFqdn: "tau.example.io"})
+	return s, c, said
+}
+
+// sweeps is n more sweeps, each starting nothing.
+func sweeps(t *testing.T, s *Service, n int) {
+	t.Helper()
+	for range n {
+		require.Zero(t, s.Sweep(t.Context()))
+	}
 }
 
 func listening(t *testing.T, port uint16) bool {
@@ -29,44 +40,45 @@ func listening(t *testing.T, port uint16) bool {
 }
 
 func TestASweepServesWhatIsHeldExactlyOnce(t *testing.T) {
-	s, d, said := sweeping(t, servable(), pgwire())
+	s, _, said := sweeping(t, servable(), true)
 
 	require.Eventually(t, func() bool { return len(s.Serving()) == 1 }, 5*time.Second, 5*time.Millisecond, "a sweep starts it")
 	first := s.Serving()
 
-	d.after(t, 3)
+	sweeps(t, s, 3)
 	require.Equal(t, first, s.Serving(), "and the sweeps after it bind nothing again")
 	require.Zero(t, said.len(), "nor find anything to say")
 }
 
 func TestAProxyNoLongerHeldIsClosed(t *testing.T) {
-	s, d, _ := sweeping(t, servable(), pgwire())
+	s, c, _ := sweeping(t, servable(), true)
 
 	require.Eventually(t, func() bool { return len(s.Serving()) == 1 }, 5*time.Second, 5*time.Millisecond)
 	port := s.Serving()[0].Port
 	require.True(t, listening(t, port))
 
-	d.set()
+	c.withdraw(t, servable())
 	require.Eventually(t, func() bool { return len(s.Serving()) == 0 }, 5*time.Second, 5*time.Millisecond, "and it is published nowhere")
 	require.False(t, listening(t, port), "the socket is gone")
 }
 
 func TestAProxyDeployedBetweenSweepsIsPickedUp(t *testing.T) {
-	s, d, _ := sweeping(t, servable())
+	s, c, _ := sweeping(t, servable(), false)
 
-	d.after(t, 2)
+	sweeps(t, s, 2)
 	require.Empty(t, s.Serving())
 
-	d.set(pgwire())
+	c.place(t, servable())
 	require.Eventually(t, func() bool { return len(s.Serving()) == 1 }, 5*time.Second, 5*time.Millisecond)
 }
 
 func TestAnUnservableProxyIsReportedOnceAndRetriedForever(t *testing.T) {
 	res := servable()
 	res["tls"] = map[string]any{"mode": "terminate"}
-	s, d, said := sweeping(t, res, pgwire())
+	s, _, said := sweeping(t, res, true)
 
-	d.after(t, 5)
+	require.Eventually(t, func() bool { return said.len() == 1 }, 5*time.Second, 5*time.Millisecond)
+	sweeps(t, s, 5)
 	require.Equal(t, 1, said.len(), "the same refusal about the same resource is said once")
 	require.Empty(t, s.Serving())
 }
@@ -77,7 +89,7 @@ func TestASweepWithNoDeploymentsDoesNothing(t *testing.T) {
 }
 
 func TestServingOneProxyTwiceIsRefused(t *testing.T) {
-	s, _, _ := sweeping(t, servable(), pgwire())
+	s, _, _ := sweeping(t, servable(), true)
 
 	require.Eventually(t, func() bool { return len(s.Serving()) == 1 }, 5*time.Second, 5*time.Millisecond)
 	first := s.Serving()[0]

@@ -12,13 +12,14 @@ import (
 
 	taupeer "github.com/taubyte/tau/p2p/peer"
 	"github.com/taubyte/tau/p2p/peer/peertest"
-	"github.com/taubyte/tau/pkg/specs"
+	schema "github.com/taubyte/tau/pkg/tcc/taubyte/v2/schema"
 	"github.com/taubyte/tau/services/manifests"
 	"github.com/taubyte/tau/services/proxy"
 )
 
-// The wiring: a node holding a deployment finds its proxies, listens, and reports the
-// name in Serving and the socket in Sockets. Moving bytes is services/proxy's test.
+// The wiring: a node whose region a deployment is placed in finds its proxies,
+// listens, and reports the name in Serving and the socket in Sockets. Moving bytes is
+// services/proxy's test.
 
 const (
 	proxyResourceID = "93045188-aa64-809f-839d-cfa4d8aa77bb"
@@ -71,15 +72,16 @@ func withProxy(change func(map[string]any)) []byte {
 	return raw
 }
 
-// proxying is a node that runs a proxy, holding a deployment that declares one.
+// proxying is a node that runs a proxy and no worker, a deployment that declares one
+// placed in its region.
 func proxying(t *testing.T, mn *taupeer.Mocknet, compiled []byte) *composed {
 	t.Helper()
 
-	cfg := Config{Services: []string{service.Manifests, service.Worker, service.Placement, service.Proxy}}
+	cfg := Config{Services: []string{service.Manifests, service.Placement, service.Proxy}}
 	cfg.CloudFqdn = "tau.example.io"
 
-	// A fast sweep, since the deployment is held after Start and the sweep is what is
-	// tested; with the default the first pass would race the hold.
+	// A fast sweep, since the deployment is placed after Start and the sweep is what
+	// is tested.
 	cfg.Sections = map[string]any{service.Proxy: proxy.Config{Sweep: 20 * time.Millisecond}}
 
 	n, _, _, nHas := makeNodeHas(t, mn, cfg)
@@ -87,25 +89,19 @@ func proxying(t *testing.T, mn *taupeer.Mocknet, compiled []byte) *composed {
 
 	_, err := nHas.manifests.Local().Publish(t.Context(), manifests.Publication{
 		Project: "shop", Environment: "prod", Revision: 1, Compiled: compiled,
+		Views: []manifests.View{{Destination: schema.DefaultRegion, Compiled: compiled}},
 	})
-	require.NoError(t, err)
-
-	// THE DEPLOYMENT HAS TO BE HELD BEFORE ITS PROXIES ARE VISIBLE. The
-	// manifests does not enumerate, so what a node can serve is what it is
-	// already serving — this is the touch that makes it so.
-	_, err = nHas.worker.Worker().Resolve(t.Context(),
-		specs.Address{Project: "shop", Environment: "prod", Kind: "service", Name: "db"})
 	require.NoError(t, err)
 
 	return &composed{Instance: n, has: nHas}
 }
 
-func TestANodeListensForItsHeldProxiesAndReportsThem(t *testing.T) {
+func TestANodeListensForItsRegionsProxiesAndReportsThem(t *testing.T) {
 	mn := peertest.Net(t)
 	n := proxying(t, mn, withProxy(nil))
 
 	require.Eventually(t, func() bool { return len(n.has.proxy.Serving()) == 1 }, 5*time.Second, 20*time.Millisecond,
-		"the sweep did not pick up the held deployment's proxy")
+		"the sweep did not pick up the placed deployment's proxy")
 
 	sock := n.has.proxy.Serving()[0]
 	require.Equal(t, "postgres", sock.Protocol)

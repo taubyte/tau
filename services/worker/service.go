@@ -5,9 +5,8 @@
 //
 // It serves the worker's protocol, which the services that need a worker find by
 // discovery wherever it runs: a workload run, who may attach to one instance of a
-// store or pass a route's guard, the clock's workloads, and a package's files. A
-// proxy still reads from the worker on its own node which proxies to listen for.
-// What it runs workloads with is its engine.
+// store or pass a route's guard, the clock's workloads, and a package's files. What
+// it runs workloads with is its engine.
 package worker
 
 import (
@@ -444,8 +443,6 @@ func (n *Service) At(ctx context.Context, at manifests.Deployment) (*specs.Proje
 func (n *Service) Resolve(ctx context.Context, t engine.Target) (invoke.Spec, error) {
 	return n.worker.Resolve(ctx, t)
 }
-
-func (n *Service) Proxies(ctx context.Context) []engine.Proxy { return n.worker.Proxies(ctx) }
 
 // AdmitInstance and AdmitRequest are who may attach to one instance of a store that
 // holds many, and what a route's guard lets a request do: one decision for a workload

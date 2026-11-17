@@ -47,7 +47,6 @@ func (shipped) Descriptors() []service.Descriptor {
 		database.Descriptor,
 		storage.Descriptor,
 		descriptor.Builder,
-		// A proxy reads from the worker on its node which proxies to listen for.
 		engine.Descriptor,
 		gateway.Descriptor,
 		proxy.Descriptor,

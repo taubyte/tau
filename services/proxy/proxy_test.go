@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"io"
 	"net"
-	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -17,12 +16,12 @@ import (
 	"github.com/libp2p/go-libp2p/core/protocol"
 	"github.com/stretchr/testify/require"
 
-	"github.com/taubyte/tau/core/service"
 	"github.com/taubyte/tau/core/service/servicetest"
 	"github.com/taubyte/tau/p2p/peer"
 	"github.com/taubyte/tau/p2p/peer/peertest"
 	"github.com/taubyte/tau/pkg/invoke"
 	"github.com/taubyte/tau/pkg/specs"
+	schema "github.com/taubyte/tau/pkg/tcc/taubyte/v2/schema"
 	"github.com/taubyte/tau/services/manifests"
 	"github.com/taubyte/tau/services/manifests/manifeststest"
 	vaultService "github.com/taubyte/tau/services/vault"
@@ -219,6 +218,7 @@ type cloud struct {
 	register *manifeststest.Register
 	vault    *vaulttest.Vault
 	revision uint64
+	placed   bool
 }
 
 // newCloud is a cloud deploying res, its worker w.
@@ -232,17 +232,42 @@ func newCloud(t *testing.T, res map[string]any, w *workers) *cloud {
 	return c
 }
 
-// deploy publishes res as the project's next revision.
+// deploy publishes res as the project's next revision, placed in the proxy's region
+// once place has placed it there, and otherwise a whole object no region lists, which
+// a proxy serves only when a test hands it a listener.
 func (c *cloud) deploy(t *testing.T, res map[string]any) {
 	t.Helper()
-	c.revision++
-	c.register.Publish(t, manifests.Publication{Project: projectID, Environment: "prod", Revision: c.revision, Compiled: compiledBytes(t, res)})
+	compiled := compiledBytes(t, res)
+	var views []manifests.View
+	if c.placed {
+		views = []manifests.View{{Destination: schema.DefaultRegion, Compiled: compiled}}
+	}
+	c.publish(t, compiled, views)
 }
 
-// proxy is a proxy started on an instance of its own in the cloud, its section cfg,
-// the worker beside it holding held, or no worker beside it for a nil one. It sweeps
-// every 20ms unless cfg says otherwise.
-func (c *cloud) proxy(t *testing.T, cfg Config, held *deployments) (*Service, *warnings) {
+// place publishes res placed in the proxy's region, whose sweep then serves it.
+func (c *cloud) place(t *testing.T, res map[string]any) {
+	t.Helper()
+	c.placed = true
+	c.deploy(t, res)
+}
+
+// withdraw publishes the next revision placed in no region at all.
+func (c *cloud) withdraw(t *testing.T, res map[string]any) {
+	t.Helper()
+	c.placed = false
+	c.publish(t, compiledBytes(t, res), []manifests.View{})
+}
+
+func (c *cloud) publish(t *testing.T, compiled []byte, views []manifests.View) {
+	t.Helper()
+	c.revision++
+	c.register.Publish(t, manifests.Publication{Project: projectID, Environment: "prod", Revision: c.revision, Compiled: compiled, Views: views})
+}
+
+// proxy is a proxy started on an instance of its own in the cloud, its section cfg.
+// It sweeps every 20ms unless cfg says otherwise.
+func (c *cloud) proxy(t *testing.T, cfg Config) (*Service, *warnings) {
 	t.Helper()
 	in := servicetest.New(t, c.mn, c.nodes...)
 	if cfg.Sweep == 0 {
@@ -252,9 +277,6 @@ func (c *cloud) proxy(t *testing.T, cfg Config, held *deployments) (*Service, *w
 		*into.(*hostConfig) = hostConfig{Config: cfg, CloudFqdn: cfg.CloudFqdn}
 		return nil
 	})
-	if held != nil {
-		in.Serve(engine.Protocol, held)
-	}
 	for _, id := range []protocol.ID{manifests.Protocol, vaultService.Protocol, engine.Protocol} {
 		require.Eventually(t, func() bool { return len(in.Find(id).Known()) > 0 }, 10*time.Second, 10*time.Millisecond, "discovery never found %s", id)
 	}
@@ -266,53 +288,11 @@ func (c *cloud) proxy(t *testing.T, cfg Config, held *deployments) (*Service, *w
 	return s, said
 }
 
-// served is a proxy in a cloud deploying res, with no worker beside it.
+// served is a proxy in a cloud deploying res where no region lists it.
 func served(t *testing.T, cfg Config, res map[string]any, w *workers) (*Service, *warnings) {
 	t.Helper()
-	return newCloud(t, res, w).proxy(t, cfg, nil)
+	return newCloud(t, res, w).proxy(t, cfg)
 }
-
-// deployments is the worker beside a proxy: the proxies it holds, which change between
-// sweeps the way a deploy makes them change, and how many sweeps asked.
-type deployments struct {
-	mu    sync.Mutex
-	held  []engine.Proxy
-	swept int
-}
-
-func (d *deployments) Proxies(context.Context) []engine.Proxy {
-	d.mu.Lock()
-	defer d.mu.Unlock()
-	d.swept++
-	return slices.Clone(d.held)
-}
-
-func (d *deployments) set(b ...Bind) {
-	d.mu.Lock()
-	defer d.mu.Unlock()
-	d.held = d.held[:0]
-	for _, b := range b {
-		d.held = append(d.held, engine.Proxy{Project: b.Project, Environment: b.Environment, Scope: b.Scope, Name: b.Name})
-	}
-}
-
-// sweeps is how many sweeps have read it.
-func (d *deployments) sweeps() int {
-	d.mu.Lock()
-	defer d.mu.Unlock()
-	return d.swept
-}
-
-// after waits until n more sweeps have read it.
-func (d *deployments) after(t *testing.T, n int) {
-	t.Helper()
-	from := d.sweeps()
-	require.Eventually(t, func() bool { return d.sweeps() >= from+n }, 5*time.Second, 5*time.Millisecond, "the proxy stopped sweeping")
-}
-
-func (*deployments) Descriptor() service.Descriptor { return service.Descriptor{} }
-func (*deployments) Start(context.Context) error    { return nil }
-func (*deployments) Close() error                   { return nil }
 
 func pgwire() Bind {
 	return Bind{Project: projectID, Environment: "prod", Name: "pgwire"}

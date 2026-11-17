@@ -15,6 +15,7 @@ import (
 	taupeer "github.com/taubyte/tau/p2p/peer"
 	"github.com/taubyte/tau/p2p/peer/peertest"
 	"github.com/taubyte/tau/pkg/specs"
+	schema "github.com/taubyte/tau/pkg/tcc/taubyte/v2/schema"
 	"github.com/taubyte/tau/services/manifests"
 	proxyService "github.com/taubyte/tau/services/proxy"
 )
@@ -49,15 +50,12 @@ func serving(t *testing.T, mn *taupeer.Mocknet, compiled []byte, hosts ...string
 			hosts = append(hosts, h.Fqdn+"."+cfg.CloudFqdn)
 		}
 	}
+	// Placed in the node's region, as a deploy places it, which is what the proxy
+	// listens for.
 	_, err = handed.manifests.Local().Publish(t.Context(), manifests.Publication{
 		Project: "shop", Environment: "prod", Revision: 1, Compiled: compiled, Hosts: hosts,
+		Views: []manifests.View{{Destination: schema.DefaultRegion, Compiled: compiled}},
 	})
-	require.NoError(t, err)
-
-	// A deployment is only visible to what this node SERVES once the worker
-	// holds it, so it is touched here the way a first request would.
-	_, err = handed.worker.Worker().Resolve(t.Context(),
-		specs.Address{Project: "shop", Environment: "prod", Kind: "service", Name: "db"})
 	require.NoError(t, err)
 
 	return &composed{Instance: n, has: handed}

@@ -3,11 +3,13 @@
 package e2e
 
 import (
+	"bufio"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"io"
 	"io/fs"
 	"maps"
 	"net"
@@ -17,6 +19,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -242,6 +245,9 @@ type probe struct {
 	// kind is the invoked resource's kind; zero is a function.
 	kind string
 	dns  string
+	// proxy is a proxy's host, reached as a client would: its SRV record for
+	// service, then a raw connection to what the record names, HTTP spoken over it.
+	proxy, service string
 
 	method, path, body string
 	status             int
@@ -453,6 +459,11 @@ var corpus = []corpusCase{
 	}},
 	{name: "with/service", probes: []probe{
 		{host: "whoami.example.com", method: http.MethodGet, path: "/tau-corpus", status: 200, contains: "GET /tau-corpus", budget: 3 * time.Minute},
+	}},
+	// A PROXY'S SERVICE is reached as a client reaches it: its SRV record names the
+	// host and port, and a raw connection there reaches the container.
+	{name: "with/proxy", probes: []probe{
+		{proxy: "raw.example.com", service: "http", method: http.MethodGet, path: "/tau-corpus", status: 200, contains: "GET /tau-corpus", budget: 3 * time.Minute},
 	}},
 	{name: "with/worker/container", probes: []probe{
 		{kind: "worker", function: "exporter", method: http.MethodPost, path: "/", body: "echo rows=$((40+2))", status: 200, contains: "rows=42", budget: 3 * time.Minute},
@@ -843,6 +854,8 @@ func ask(t *testing.T, s *serving, project string, p probe) (int, string, error)
 		return w.Code, w.Body.String(), nil
 	case p.dns != "":
 		return lookup(t, s.dns, p.dns)
+	case p.proxy != "":
+		return tunneled(t, s.dns, p)
 	}
 	kind := p.kind
 	if kind == "" {
@@ -859,6 +872,19 @@ func ask(t *testing.T, s *serving, project string, p probe) (int, string, error)
 // lookup asks the node's own DNS server for name's A record over UDP, the one
 // interface a resolver has, and answers 200 and the address when it has one.
 func lookup(t *testing.T, n *dream.Node, name string) (int, string, error) {
+	r, err := resolverOf(n)
+	if err != nil {
+		return 0, "", err
+	}
+	addrs, err := r.LookupHost(t.Context(), name)
+	if err != nil {
+		return 0, "", err
+	}
+	return 200, strings.Join(addrs, ","), nil
+}
+
+// resolverOf is a resolver asking the node's own DNS server over UDP.
+func resolverOf(n *dream.Node) (*net.Resolver, error) {
 	var at string
 	for _, a := range n.DNSAddrs() {
 		if _, ok := a.(*net.UDPAddr); ok {
@@ -866,16 +892,59 @@ func lookup(t *testing.T, n *dream.Node, name string) (int, string, error) {
 		}
 	}
 	if at == "" {
-		return 0, "", fmt.Errorf("the node binds no udp dns socket")
+		return nil, fmt.Errorf("the node binds no udp dns socket")
 	}
-	r := &net.Resolver{PreferGo: true, Dial: func(ctx context.Context, _, _ string) (net.Conn, error) {
+	return &net.Resolver{PreferGo: true, Dial: func(ctx context.Context, _, _ string) (net.Conn, error) {
 		return (&net.Dialer{}).DialContext(ctx, "udp", at)
-	}}
-	addrs, err := r.LookupHost(t.Context(), name)
+	}}, nil
+}
+
+// tunneled reaches a proxy as a client would: the SRV record of its service, the
+// address of the host it names, a raw connection to that port, and HTTP over it.
+func tunneled(t *testing.T, n *dream.Node, p probe) (int, string, error) {
+	r, err := resolverOf(n)
 	if err != nil {
 		return 0, "", err
 	}
-	return 200, strings.Join(addrs, ","), nil
+	_, srvs, err := r.LookupSRV(t.Context(), p.service, "tcp", p.proxy)
+	if err != nil {
+		return 0, "", err
+	}
+	if len(srvs) == 0 {
+		return 0, "", fmt.Errorf("no SRV record for %s", p.proxy)
+	}
+	addrs, err := r.LookupHost(t.Context(), strings.TrimSuffix(srvs[0].Target, "."))
+	if err != nil {
+		return 0, "", err
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+	conn, err := (&net.Dialer{}).DialContext(ctx, "tcp", net.JoinHostPort(addrs[0], strconv.Itoa(int(srvs[0].Port))))
+	if err != nil {
+		return 0, "", err
+	}
+	defer conn.Close()
+	if deadline, ok := ctx.Deadline(); ok {
+		conn.SetDeadline(deadline)
+	}
+	req, err := http.NewRequest(p.method, "http://"+p.proxy+p.path, strings.NewReader(p.body))
+	if err != nil {
+		return 0, "", err
+	}
+	req.Close = true
+	if err := req.Write(conn); err != nil {
+		return 0, "", err
+	}
+	res, err := http.ReadResponse(bufio.NewReader(conn), req)
+	if err != nil {
+		return 0, "", err
+	}
+	defer res.Body.Close()
+	body, err := io.ReadAll(res.Body)
+	if err != nil {
+		return 0, "", err
+	}
+	return res.StatusCode, string(body), nil
 }
 
 // said renders what the last attempt answered when the assertion gives up.

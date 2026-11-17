@@ -3,6 +3,8 @@ package proxy
 import (
 	"context"
 	"time"
+
+	"github.com/taubyte/tau/services/manifests"
 )
 
 // A deployment arrives by a pointer moving, with no event to react to, so this is a
@@ -13,34 +15,48 @@ import (
 // than one target. A proxy no longer held stops listening, or DNS would keep sending
 // clients to a node that refuses them.
 
-// Deployments is what this node holds, in the terms Serve takes. services/worker
-// answers it, since manifests does not enumerate; a proxy in a deployment nothing
-// has touched does not listen anywhere.
+// Deployments is every proxy resource of the deployments placed in this proxy's
+// region, in the terms Serve takes.
 type Deployments interface {
-	Proxies(ctx context.Context) []Bind
+	Proxies(ctx context.Context) (Held, error)
+}
+
+// Held is the proxy resources a region's deployments declare, and the deployments
+// whose projects could not be read now, whose proxies are left as they are.
+type Held struct {
+	Binds  []Bind
+	Unread map[manifests.Deployment]bool
 }
 
 // DefaultSweep is how often this node compares what it serves to what it holds,
 // which bounds how late a deploy is noticed.
 const DefaultSweep = 10 * time.Second
 
-// Sweep serves every proxy this node holds and stops the ones it no longer
-// does. It reports how many listeners it started. An unservable proxy is retried by
+// Sweep serves every proxy its region's deployments declare and stops the ones it
+// started that they no longer do. It reports how many listeners it started. An unservable proxy is retried by
 // the next sweep, and reported once per reason.
 func (s *Service) Sweep(ctx context.Context) int {
 	if s.reach.deployments == nil {
 		return 0
 	}
 
-	held := s.reach.deployments.Proxies(ctx)
+	held, err := s.reach.deployments.Proxies(ctx)
+	if err != nil {
+		// What is served stays served: an empty answer would stop every listener.
+		if !s.refused("", err) {
+			s.warn("proxy: the region's proxies cannot be listed: %s", err)
+		}
+		return 0
+	}
+	s.forget("")
 
 	// EVERY PROXY IT HOLDS, which it serves whatever reaches it (D8): which proxies
 	// clients are sent to is placement's advice to dns (D9).
-	wanted := make(map[string]Bind, len(held))
-	for _, b := range held {
+	wanted := make(map[string]Bind, len(held.Binds))
+	for _, b := range held.Binds {
 		wanted[b.Key()] = b
 	}
-	s.stopUnheld(wanted)
+	s.stopUnheld(wanted, held.Unread)
 
 	var started int
 	for key, b := range wanted {
@@ -49,7 +65,7 @@ func (s *Service) Sweep(ctx context.Context) int {
 			s.refreshLimits(ctx, key, b)
 			continue
 		}
-		if _, err := s.Serve(ctx, b); err != nil {
+		if _, err := s.serve(ctx, b, true); err != nil {
 			if !s.refused(key, err) {
 				s.warn("proxy: %s is not served: %s", key, err)
 			}
@@ -91,12 +107,12 @@ func (s *Service) holds(key string) bool {
 }
 
 // stopUnheld closes the listeners for proxies this node no longer holds.
-func (s *Service) stopUnheld(wanted map[string]Bind) {
+func (s *Service) stopUnheld(wanted map[string]Bind, unread map[manifests.Deployment]bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
 	for key, b := range s.served {
-		if _, still := wanted[key]; still {
+		if _, still := wanted[key]; still || !b.swept || unread[b.at] {
 			continue
 		}
 		b.listener.Close()

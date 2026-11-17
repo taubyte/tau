@@ -94,10 +94,9 @@ func TestASweepPicksUpAnEditedLimit(t *testing.T) {
 	res := servable()
 	res["rate_limit"] = map[string]any{"concurrent": 1}
 
-	d := &deployments{}
-	d.set(pgwire())
 	c := newCloud(t, res, &workers{said: "pong:"})
-	s, _ := c.proxy(t, Config{CloudFqdn: "tau.example.io"}, d)
+	c.place(t, res)
+	s, _ := c.proxy(t, Config{CloudFqdn: "tau.example.io"})
 
 	require.Eventually(t, func() bool { return len(s.Serving()) == 1 }, 5*time.Second, 5*time.Millisecond)
 	sock := s.Serving()[0]

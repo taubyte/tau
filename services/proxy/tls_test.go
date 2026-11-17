@@ -71,7 +71,7 @@ func terminating(t *testing.T, res map[string]any, cfg Config, cert string) (*Se
 	if cert != "" {
 		c.vault.Hold(projectID, "prod", "pgcert", cert)
 	}
-	s, _ := c.proxy(t, cfg, nil)
+	s, _ := c.proxy(t, cfg)
 	return s, w
 }
 

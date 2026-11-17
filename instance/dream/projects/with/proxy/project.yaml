@@ -1,0 +1,5 @@
+name: oneproxy
+description: the smallest project a proxy answers - one service a raw connection reaches through one proxy, found by its SRV record, and nothing else
+environments:
+    prod:
+        branches: ["*"]

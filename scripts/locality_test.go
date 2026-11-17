@@ -68,9 +68,6 @@ var lookups = map[string]string{
 	"services/auth/host.go: Get[Identity]":                  "node: the identity its composer handed it (instance.Provider)",
 	"services/dns/host.go: Get[Catalog]":                    "node: the names of the services it was handed",
 	"instance/dream/build.go: Local[orgsKeeper]":            "node: dream, the composer, importing projects into auth's orgs on a node it composed",
-
-	// Same-node debt: each a service that does not work without another beside it.
-	"services/proxy/host.go: Local[holder]": "same-node: a proxy learns which proxy resources to listen for only from a worker on its node (F07)",
 }
 
 // findLookups is every service.Local and service.Get call outside core/service, by
