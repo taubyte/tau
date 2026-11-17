@@ -8,9 +8,7 @@ import (
 	"github.com/taubyte/tau/pkg/bus"
 	"github.com/taubyte/tau/services/cm"
 	"github.com/taubyte/tau/services/manifests"
-	"github.com/taubyte/tau/services/storage"
 	vaultService "github.com/taubyte/tau/services/vault"
-	"github.com/taubyte/tau/services/worker/engine"
 	"github.com/taubyte/tau/services/worker/placement"
 )
 
@@ -24,11 +22,10 @@ type hostConfig struct {
 func (s *Service) Descriptor() service.Descriptor { return Descriptor }
 
 // Start builds the gateway's parts from its node and serves: names resolved and
-// projects read through manifests' client, requests placed, transformed, routed and
-// admitted on workers on placement's advice, provided certificates and package files
-// read through the vault and storage clients, the bus a browser attaches to, and
-// where a build's artifact is, which the worker beside it says; generated names are
-// ordered through its own cm client.
+// projects read through manifests' client, requests placed, transformed, routed,
+// admitted and served a package's files on workers on placement's advice, provided
+// certificates read through the vault's client, and the bus a browser attaches to;
+// generated names are ordered through its own cm client.
 func (s *Service) Start(ctx context.Context) error {
 	h, cfg := s.h, s.section
 	workers, err := placement.On(h)
@@ -37,9 +34,8 @@ func (s *Service) Start(ctx context.Context) error {
 	}
 	views := manifests.ViewsOn(h)
 	vault := vaultService.NewClient(h)
-	assets := storage.StoreOn(h)
-	s.owned = append(s.owned, workers, views, vault, assets)
-	p := parts{hosts: views, source: views, workers: workers, admits: workers, secrets: vault, assets: assets}
+	s.owned = append(s.owned, workers, views, vault)
+	p := parts{hosts: views, source: views, workers: workers, admits: workers, secrets: vault}
 
 	// THE NODE'S ONE BUS, which a workload publishes to: a browser attaching here
 	// must be on the same mesh.
@@ -47,12 +43,6 @@ func (s *Service) Start(ctx context.Context) error {
 		buses := bus.On(h.Peer(), h.Cloud())
 		s.owned = append(s.owned, buses)
 		p.buses = nodeBuses{buses}
-	}
-	// WHERE A BUILD'S ARTIFACT IS, which the worker beside it answers until the
-	// worker serves a package's files (F03). A gateway on a node with no worker
-	// serves no package's files.
-	if artifacts, ok := service.Local[Artifacts](h, engine.Protocol); ok {
-		p.artifacts = artifacts
 	}
 	certs, err := cm.ClientOn(h)
 	if err != nil {

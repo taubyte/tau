@@ -70,8 +70,7 @@ var lookups = map[string]string{
 	"instance/dream/build.go: Local[orgsKeeper]":            "node: dream, the composer, importing projects into auth's orgs on a node it composed",
 
 	// Same-node debt: each a service that does not work without another beside it.
-	"services/gateway/host.go: Local[Artifacts]": "same-node: a gateway serves a package's files only with a worker on its node, until the worker serves them (F03, Q38)",
-	"services/proxy/host.go: Local[holder]":      "same-node: a proxy learns which proxy resources to listen for only from a worker on its node (F07)",
+	"services/proxy/host.go: Local[holder]": "same-node: a proxy learns which proxy resources to listen for only from a worker on its node (F07)",
 }
 
 // findLookups is every service.Local and service.Get call outside core/service, by

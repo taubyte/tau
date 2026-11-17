@@ -16,6 +16,7 @@ import (
 
 	"github.com/taubyte/tau/p2p/rpc"
 	"github.com/taubyte/tau/pkg/invoke"
+	"github.com/taubyte/tau/pkg/site"
 	"github.com/taubyte/tau/pkg/specs"
 	placements "github.com/taubyte/tau/services/placement"
 	"github.com/taubyte/tau/services/worker/engine"
@@ -177,6 +178,15 @@ func (a admitting) AdmitRequest(context.Context, engine.Target, *invoke.Request)
 		return nil, err
 	}
 	return &invoke.Admission{Granted: []string{"read"}}, nil
+}
+
+// Files answers a package route with the path it was asked for, served as the route
+// said.
+func (a admitting) Files(_ context.Context, _ engine.Target, serving site.Serving, _, path string) (*invoke.Response, error) {
+	if err := a.asked(); err != nil {
+		return nil, err
+	}
+	return &invoke.Response{Status: 200, Body: []byte(serving.Mode + path)}, nil
 }
 
 // serving serves a as h's worker, on its protocol.
@@ -443,6 +453,13 @@ func TestEveryVerbIsPlacedTheSameWay(t *testing.T) {
 			}
 			return err
 		}},
+		{"files", func(w *Workers) error {
+			out, err := w.Files(t.Context(), at(), site.Serving{Mode: site.ModeSPA}, "GET", "/a")
+			if err == nil && string(out.Body) != site.ModeSPA+"/a" {
+				return errors.New("not the package's file")
+			}
+			return err
+		}},
 		{"lookup", func(w *Workers) error {
 			out, err := w.Lookup(t.Context(), at(), invoke.Question{Name: "geo.example.com.", Type: "A"})
 			if err == nil && !out.Exists {
@@ -476,6 +493,8 @@ func TestAWorkerThatAnswersNoAdmissionSaysSo(t *testing.T) {
 	require.ErrorIs(t, w.AdmitInstance(t.Context(), specs.Handle("shop", "prod", "chat"), nil, "room-42"), engine.ErrNoAdmission)
 	_, err := w.AdmitRequest(t.Context(), at(), &invoke.Request{})
 	require.ErrorIs(t, err, engine.ErrNoAdmission)
+	_, err = w.Files(t.Context(), at(), site.Serving{}, "GET", "/a")
+	require.ErrorIs(t, err, engine.ErrNoFiles, "a worker that serves no files says so")
 	require.Equal(t, 0, local.count())
 }
 

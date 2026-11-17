@@ -12,6 +12,7 @@ import (
 
 	"github.com/taubyte/tau/p2p/rpc"
 	"github.com/taubyte/tau/pkg/invoke"
+	"github.com/taubyte/tau/pkg/site"
 	"github.com/taubyte/tau/pkg/specs"
 	"github.com/taubyte/tau/services/manifests"
 
@@ -248,6 +249,19 @@ func (c *Client) AdmitRequest(ctx context.Context, at specs.Address, req *invoke
 	return &invoke.Admission{Granted: res.Msg.GetGranted(), Denied: res.Msg.GetDenied()}, nil
 }
 
+// Files is the answer to one request out of the files a package's build made, served
+// as a route says.
+func (c *Client) Files(ctx context.Context, at specs.Address, serving site.Serving, method, path string) (*invoke.Response, error) {
+	res, err := c.svc.Files(ctx, connect.NewRequest(&workerv1.FilesRequest{
+		Target: targetWire(at), Method: method, Path: path,
+		Mode: serving.Mode, Index: serving.Index, NotFound: serving.NotFound,
+	}))
+	if err != nil {
+		return nil, unwire(err)
+	}
+	return &invoke.Response{Status: int(res.Msg.GetStatus()), Headers: fromWire(res.Msg.GetHeaders()), Body: res.Msg.GetBody()}, nil
+}
+
 // Crons is every cron in the deployments placed in that node's region.
 func (c *Client) Crons(ctx context.Context) ([]Schedule, error) {
 	res, err := c.svc.Crons(ctx, connect.NewRequest(&workerv1.CronsRequest{}))
@@ -292,7 +306,7 @@ func unwire(err error) error {
 	candidates := map[connect.Code][]error{
 		connect.CodeInvalidArgument:    {ErrNoTarget},
 		connect.CodeInternal:           {ErrNoOutcome},
-		connect.CodeUnimplemented:      {ErrNoAdmission, ErrNoCrons},
+		connect.CodeUnimplemented:      {ErrNoAdmission, ErrNoCrons, ErrNoFiles},
 		connect.CodeNotFound:           {manifests.ErrNotPublished, manifests.ErrNoObject, specs.ErrNotFound},
 		connect.CodeFailedPrecondition: {ErrNoRuntime, ErrAmbiguous, ErrNoArtifact, invoke.ErrNoRuntime},
 		connect.CodeResourceExhausted:  {invoke.ErrAtCapacity},

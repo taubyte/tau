@@ -6,10 +6,12 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
@@ -26,6 +28,7 @@ import (
 	"github.com/taubyte/tau/p2p/peer/peertest"
 	"github.com/taubyte/tau/pkg/certificate"
 	"github.com/taubyte/tau/pkg/invoke"
+	"github.com/taubyte/tau/pkg/site"
 	"github.com/taubyte/tau/pkg/specs"
 	schema "github.com/taubyte/tau/pkg/tcc/taubyte/v2/schema"
 	"github.com/taubyte/tau/services/cm"
@@ -33,7 +36,6 @@ import (
 	"github.com/taubyte/tau/services/cm/settings"
 	"github.com/taubyte/tau/services/manifests"
 	"github.com/taubyte/tau/services/manifests/manifeststest"
-	"github.com/taubyte/tau/services/storage"
 	vaultService "github.com/taubyte/tau/services/vault"
 	"github.com/taubyte/tau/services/vault/vaulttest"
 	"github.com/taubyte/tau/services/worker/engine"
@@ -49,7 +51,6 @@ type harness struct {
 	Gateway *Service
 	Reg     *manifeststest.Register
 	Workers *recordingWorkers
-	Files   *builtFiles
 	Vault   *vaulttest.Vault
 	CM      *cmmock.CM
 	clock   *fakeClock
@@ -61,13 +62,11 @@ type harness struct {
 }
 
 // setup is what a test changes about a gateway before it starts: what it accounts
-// to, where it logs, whether its cloud issues certificates, and whether a worker is
-// beside it.
+// to, where it logs, and whether its cloud issues certificates.
 type setup struct {
 	meter   Meter
 	logger  Logger
 	issuing bool
-	alone   bool
 }
 
 // hosts is the fixture's own names, which is what a publisher would hand the
@@ -101,7 +100,7 @@ func newHarnessOf(t testing.TB, bytes []byte, cfg Config) *harness {
 func newHarnessWith(t testing.TB, bytes []byte, cfg Config, set setup) *harness {
 	t.Helper()
 	h := &harness{
-		mn: peertest.Net(t), Workers: &recordingWorkers{}, Files: &builtFiles{},
+		mn: peertest.Net(t), Workers: &recordingWorkers{},
 		CM: cmmock.New(settings.Defaults()), clock: &fakeClock{at: time.Unix(1_700_000_000, 0)},
 	}
 	h.Reg = manifeststest.Serve(t, h.instance(t))
@@ -113,9 +112,6 @@ func newHarnessWith(t testing.TB, bytes []byte, cfg Config, set setup) *harness 
 
 	h.in = h.instance(t)
 	h.in.Configure(Descriptor.Name, section(cfg, set.issuing))
-	if !set.alone {
-		h.in.Serve(engine.Protocol, h.Files)
-	}
 	for _, id := range []protocol.ID{manifests.Protocol, engine.Protocol, vaultService.Protocol, cm.Protocol} {
 		require.Eventually(t, func() bool { return len(h.in.Find(id).Known()) > 0 }, 10*time.Second, 10*time.Millisecond, "discovery never found %s", id)
 	}
@@ -153,32 +149,6 @@ func (h *harness) publish(t testing.TB, compiled []byte, cloud string, extra ...
 	h.Reg.Publish(t, manifests.Publication{
 		Project: "shop", Environment: "prod", Revision: h.revision, Compiled: compiled, Hosts: append(hosts, extra...),
 	})
-}
-
-// storing is a storage node on the harness's network holding content as a build
-// keeps an artifact, and the artifact's cid, which the worker beside the gateway now
-// answers.
-func (h *harness) storing(t testing.TB, content []byte) string {
-	t.Helper()
-	in := h.instance(t)
-	in.Start(t, service.CM, cmmock.New(settings.Defaults()).On(in.For(t, service.CM)))
-	st, err := storage.New(in.For(t, storage.Descriptor.Name))
-	require.NoError(t, err)
-	in.Start(t, storage.Descriptor.Name, st)
-
-	builder := h.instance(t)
-	assets := storage.StoreOn(servicetest.As(builder, "builder"))
-	t.Cleanup(func() { assets.Close() })
-	at, err := storage.NewAddress("shop", "prod", storage.AssetsBucket, "shop_site")
-	require.NoError(t, err)
-	var cid string
-	require.Eventually(t, func() bool {
-		v, err := assets.Put(t.Context(), at, "build", storage.Object{}, bytes.NewReader(content))
-		cid = v.Record.RootCID
-		return err == nil && cid != ""
-	}, 30*time.Second, 50*time.Millisecond, "storage never took the artifact")
-	h.Files.build(cid)
-	return cid
 }
 
 // section is the gateway's section as a node decodes it: the cloud-wide cm block,
@@ -273,6 +243,61 @@ type recordingWorkers struct {
 	guard    map[string]*invoke.Admission
 	guardErr error
 	guarded  []call
+
+	// site is the files every package route is answered from, as a worker that
+	// unpacked a package's build answers; filesErr is why it cannot answer. filed
+	// records every package route asked.
+	site     *site.Files
+	filesErr error
+	filed    []filed
+}
+
+// filed is one package route a worker was asked to answer.
+type filed struct {
+	at      engine.Target
+	serving site.Serving
+	method  string
+	path    string
+}
+
+// Files answers a package route from the files the worker holds, as a worker serving
+// a package's build does.
+func (w *recordingWorkers) Files(_ context.Context, at engine.Target, serving site.Serving, method, path string) (*invoke.Response, error) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	w.filed = append(w.filed, filed{at: at, serving: serving, method: method, path: path})
+	if w.filesErr != nil {
+		return nil, w.filesErr
+	}
+	if w.site == nil {
+		return nil, fmt.Errorf("%w: package %s", engine.ErrNoArtifact, at.Name)
+	}
+	return w.site.Serve(serving, method, path), nil
+}
+
+// hosting is the worker answering every package route from content, a build's
+// tarball, until a test says otherwise.
+func (w *recordingWorkers) hosting(t testing.TB, content []byte) {
+	t.Helper()
+	files, err := site.Unpack(bytes.NewReader(content), filepath.Join(t.TempDir(), "files"), site.MaxSize)
+	require.NoError(t, err)
+	t.Cleanup(func() { files.Close() })
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	w.site, w.filesErr = files, nil
+}
+
+// failFiles is every package route answered with err.
+func (w *recordingWorkers) failFiles(err error) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	w.filesErr = err
+}
+
+func (w *recordingWorkers) filesAsked() []filed {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return append([]filed(nil), w.filed...)
 }
 
 var errNotHere = errors.New("this worker runs no such workload")

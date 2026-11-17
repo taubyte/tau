@@ -68,12 +68,6 @@ type Service struct {
 	secrets Secrets
 	issuer  Issuer
 
-	// artifacts and assets are where a package handler's files come from, and files
-	// what is unpacked of them. See files.go.
-	artifacts Artifacts
-	assets    Assets
-	files     *unpacked
-
 	// answers is what routes that say `cache:` keep. See cache.go.
 	answers *answers
 
@@ -136,8 +130,6 @@ func (s *Service) assemble(cfg Config, p parts) error {
 	s.projects = projects
 	s.limits = ratelimit.NewBuckets(s.now, cfg.MaxHosts)
 	s.secrets, s.issuer = p.secrets, p.issuer
-	s.artifacts, s.assets = p.artifacts, p.assets
-	s.files = newUnpacked(cfg.FilesBudget)
 	s.answers = newAnswers(cfg.CacheBudget)
 	return nil
 }
@@ -317,7 +309,7 @@ func (s *Service) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	// A package's files are read here rather than run: the same place in the order,
 	// and nothing is invoked.
 	if m.handler().HandlerKind == packageKind {
-		res, code, why := s.serveFiles(ctx, m, proj, projectName, environment, req)
+		res, code, why := s.serveFiles(ctx, m, projectName, environment, req)
 		if why != "" {
 			refuse(w, code, why)
 			return

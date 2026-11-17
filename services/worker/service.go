@@ -13,6 +13,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"strings"
 	"sync"
@@ -29,6 +30,7 @@ import (
 	"github.com/taubyte/tau/pkg/invoke/js"
 	"github.com/taubyte/tau/pkg/invoke/wasm"
 	"github.com/taubyte/tau/pkg/raft"
+	"github.com/taubyte/tau/pkg/site"
 	"github.com/taubyte/tau/pkg/specs"
 	"github.com/taubyte/tau/services/cm/settings"
 	databaseService "github.com/taubyte/tau/services/database"
@@ -55,6 +57,7 @@ var Name = engine.Descriptor.Name
 type Service struct {
 	host      service.Host
 	cfg       engine.Config
+	budget    int64
 	root      string
 	cloud     string
 	container containers.Declared
@@ -78,6 +81,7 @@ type Service struct {
 	vault     *vault.Client
 
 	worker        *engine.Service
+	files         *packageFiles
 	built         *artifacts
 	decider       decides
 	disks         *volume.Volumes
@@ -111,7 +115,14 @@ func New(h service.Host) (*Service, error) {
 	if err := h.Config(&cfg); err != nil {
 		return nil, err
 	}
-	return &Service{host: h, cfg: cfg.Config, container: cfg.Container, root: h.Root(), cloud: h.Cloud()}, nil
+	budget := cfg.FilesBudget
+	switch {
+	case budget == 0:
+		budget = DefaultFilesBudget
+	case budget < 0:
+		return nil, fmt.Errorf("worker: %d bytes: a files budget of nothing unpacks nothing", budget)
+	}
+	return &Service{host: h, cfg: cfg.Config, budget: budget, container: cfg.Container, root: h.Root(), cloud: h.Cloud()}, nil
 }
 
 // hostConfig is what the worker reads off its node: its own section and the
@@ -119,6 +130,9 @@ func New(h service.Host) (*Service, error) {
 type hostConfig struct {
 	engine.Config `yaml:",inline"`
 	Container     containers.Declared `yaml:"container,omitempty"`
+	// FilesBudget bounds the bytes of package files this worker keeps unpacked on
+	// disk at once. Default DefaultFilesBudget.
+	FilesBudget int64 `yaml:"filesBudget,omitempty"`
 }
 
 // ErrNoDatabases is a node that shares no databases with what it runs.
@@ -161,8 +175,11 @@ func (n *Service) Start(ctx context.Context) error {
 	if err := n.open(); err != nil {
 		return err
 	}
-	// THE WORKER'S PROTOCOL is its engine's workloads and this node's admissions.
-	serving, err := engine.Serve(ctx, n.host.Peer().Host(), answers{Service: n.worker, admit: n.admit, views: n.views})
+	// THE WORKER'S PROTOCOL is its engine's workloads, this node's admissions, and the
+	// files of the packages a gateway's routes serve.
+	n.files = &packageFiles{projects: n.worker, artifacts: n.Artifacts(), assets: n.store, unpacked: newUnpacked(n.budget)}
+	n.closers = append(n.closers, n.files.unpacked)
+	serving, err := engine.Serve(ctx, n.host.Peer().Host(), answers{Service: n.worker, admit: n.admit, views: n.views, files: n.files})
 	if err != nil {
 		return err
 	}
@@ -365,18 +382,24 @@ func (n *Service) open() error {
 }
 
 // answers is the worker's protocol as this node answers it: its engine's workloads,
-// who may attach to an instance of a store or pass a route's guard, and its region's
-// crons.
+// who may attach to an instance of a store or pass a route's guard, its region's
+// crons, and its packages' files.
 type answers struct {
 	*engine.Service
 	admit *admit.Admissions
 	views *manifests.Views
+	files *packageFiles
 }
 
 var (
 	_ engine.Admits = answers{}
 	_ engine.Crons  = answers{}
+	_ engine.Files  = answers{}
 )
+
+func (a answers) Files(ctx context.Context, at engine.Target, serving site.Serving, method, path string) (*invoke.Response, error) {
+	return a.files.Files(ctx, at, serving, method, path)
+}
 
 func (a answers) AdmitInstance(ctx context.Context, handle string, settings map[string]string, instance string) error {
 	return a.admit.AdmitInstance(ctx, handle, settings, instance)

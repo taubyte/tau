@@ -317,6 +317,22 @@ message AdmitRequestResponse {
   string denied = 2;
 }
 
+// FilesRequest asks for the file one request names among a package's built files:
+// the handler of a gateway route that serves the package. Nothing runs to read a
+// file, so it is not an Invoke.
+message FilesRequest {
+  // target is the package, in the route's scope.
+  Target target = 1;
+  string method = 2;
+  string path = 3;
+
+  // How the route serves the files: its mode, its index file, and the file
+  // answered for a path it holds none of.
+  string mode = 4;
+  string index = 5;
+  string not_found = 6;
+}
+
 // CronsRequest asks a worker for every cron in the deployments placed in its region.
 message CronsRequest {}
 
@@ -423,6 +439,9 @@ service WorkerService {
 
   // AdmitRequest asks a route's guard whether one request may pass.
   rpc AdmitRequest(AdmitRequestRequest) returns (AdmitRequestResponse);
+
+  // Files answers one request from a package's built files.
+  rpc Files(FilesRequest) returns (InvokeResponse);
 
   // Crons is every cron in the deployments placed in this worker's region, which a
   // primitives node fires.

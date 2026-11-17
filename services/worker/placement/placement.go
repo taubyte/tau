@@ -21,6 +21,7 @@ import (
 
 	"github.com/taubyte/tau/core/service"
 	"github.com/taubyte/tau/pkg/invoke"
+	"github.com/taubyte/tau/pkg/site"
 	"github.com/taubyte/tau/pkg/specs"
 	placements "github.com/taubyte/tau/services/placement"
 	"github.com/taubyte/tau/services/worker/engine"
@@ -211,6 +212,19 @@ func (w *Workers) AdmitInstance(ctx context.Context, handle string, settings map
 	return w.somewhere(ctx, at, func(c *engine.Client) error {
 		return c.AdmitInstance(ctx, handle, settings, instance)
 	})
+}
+
+// Files answers one request out of a package's built files, on whichever node should
+// take the package: a gateway forwards a route serving files as it forwards any
+// other.
+func (w *Workers) Files(ctx context.Context, at specs.Address, serving site.Serving, method, path string) (*invoke.Response, error) {
+	var out *invoke.Response
+	err := w.somewhere(ctx, at, func(c *engine.Client) error {
+		var err error
+		out, err = c.Files(ctx, at, serving, method, path)
+		return err
+	})
+	return out, err
 }
 
 // AdmitRequest asks the guard at at, on whichever node should take it, what req may

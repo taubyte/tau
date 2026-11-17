@@ -73,7 +73,7 @@ func TestTheMethodIsPartOfTheRoute(t *testing.T) {
 
 func TestAGeneratedNameLosesTheCloudsSegment(t *testing.T) {
 	h := newHarness(t, Config{CloudFqdn: "tau.example.io"})
-	h.storing(t, tarball(t, shopSite))
+	h.Workers.hosting(t, tarball(t, shopSite))
 
 	p, err := specs.Load(compiled(t))
 	require.NoError(t, err)

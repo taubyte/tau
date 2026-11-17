@@ -3,6 +3,8 @@ package engine
 import (
 	"context"
 	"errors"
+	"fmt"
+	"net/http"
 	"reflect"
 	"testing"
 	"time"
@@ -11,6 +13,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/taubyte/tau/pkg/invoke"
+	"github.com/taubyte/tau/pkg/site"
 	"github.com/taubyte/tau/pkg/specs"
 
 	workerv1 "github.com/taubyte/tau/pkg/proto/gen/tau/worker/v1"
@@ -377,6 +380,55 @@ func TestCronsCrossTheWireWithEveryField(t *testing.T) {
 
 	_, err := plain.Crons(t.Context())
 	require.ErrorIs(t, err, ErrNoCrons, "an engine on its own lists no crons")
+}
+
+// serving is a worker serving its packages' files beside its engine, as the worker
+// service does.
+type serving struct {
+	*Service
+	err error
+}
+
+func (s serving) Files(_ context.Context, at Target, how site.Serving, method, path string) (*invoke.Response, error) {
+	if s.err != nil {
+		return nil, s.err
+	}
+	return &invoke.Response{
+		Status:  http.StatusOK,
+		Headers: map[string][]string{"X-Package": {at.Kind + "/" + at.Name}},
+		Body:    []byte(method + " " + path + " " + how.Mode + " " + how.Index + " " + how.NotFound),
+	}, nil
+}
+
+func TestFilesCrossTheWireWithHowTheRouteServesThem(t *testing.T) {
+	h, plain := worldsHarness(t)
+	for _, s := range []serving{{Service: h.Worker}, {Service: h.Worker, err: fmt.Errorf("%w: package site", ErrNoArtifact)}} {
+		server := newHost(t, h.mn)
+		running, err := Serve(t.Context(), server, s)
+		require.NoError(t, err)
+		t.Cleanup(func() { running.Close() })
+		c, err := NewClient(h.CallerHost, server.ID())
+		require.NoError(t, err)
+		t.Cleanup(c.Close)
+
+		at := specs.Address{Project: "shop", Environment: "prod", Scope: []string{"web"}, Kind: specs.KindPackage, Name: "site"}
+		got, err := c.Files(t.Context(), at, site.Serving{Mode: site.ModeSPA, Index: "home.html", NotFound: "404.html"}, http.MethodGet, "/orders/42")
+		if s.err != nil {
+			require.ErrorIs(t, err, ErrNoArtifact, "an unbuilt package is a deployment missing a piece, on every node")
+			continue
+		}
+		require.NoError(t, err)
+		require.Equal(t, http.StatusOK, got.Status)
+		require.Equal(t, []string{"package/site"}, got.Headers["X-Package"])
+		require.Equal(t, "GET /orders/42 "+site.ModeSPA+" home.html 404.html", string(got.Body))
+	}
+
+	_, err := plain.Files(t.Context(), specs.Address{Project: "shop", Environment: "prod", Kind: specs.KindPackage, Name: "site"}, site.Serving{}, http.MethodGet, "/")
+	require.ErrorIs(t, err, ErrNoFiles, "an engine on its own serves no files")
+
+	handler := &handler{s: serving{Service: h.Worker}}
+	_, err = handler.Files(t.Context(), connect.NewRequest(&workerv1.FilesRequest{}))
+	require.Equal(t, connect.CodeInvalidArgument, connect.CodeOf(err), "a files call names its package")
 }
 
 func TestAWorldCallWithNoTargetIsRefused(t *testing.T) {

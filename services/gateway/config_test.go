@@ -16,7 +16,6 @@ func TestTheConfigRefusesNumbersThatMeanNothing(t *testing.T) {
 		{MaxHosts: -1},
 		{Timeout: -time.Second},
 		{MaxBody: -1},
-		{FilesBudget: -1},
 	} {
 		_, err := cfg.withDefaults()
 		require.Error(t, err, "%+v", cfg)

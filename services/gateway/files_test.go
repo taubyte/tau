@@ -4,20 +4,17 @@ import (
 	"archive/tar"
 	"bytes"
 	"compress/gzip"
-	"context"
 	"errors"
-	"io"
+	"fmt"
 	"net/http"
-	"os"
 	"strings"
-	"sync"
 	"testing"
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/taubyte/tau/core/service"
 	"github.com/taubyte/tau/pkg/site"
 	"github.com/taubyte/tau/pkg/specs"
+	"github.com/taubyte/tau/services/worker/engine"
 )
 
 var shopSite = map[string]string{
@@ -41,63 +38,6 @@ func tarball(t testing.TB, files map[string]string) []byte {
 	return out.Bytes()
 }
 
-// builtFiles is the worker beside the gateway, saying which artifact a build kept for
-// every package.
-type builtFiles struct {
-	mu      sync.Mutex
-	built   string
-	unbuilt error
-}
-
-var errNotBuilt = errors.New("nothing has built it yet")
-
-func (b *builtFiles) Artifact(_ context.Context, project, environment, kind, id string) (string, error) {
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	if b.unbuilt != nil {
-		return "", b.unbuilt
-	}
-	if b.built == "" {
-		return "", errNotBuilt
-	}
-	return b.built, nil
-}
-
-// build is cid the artifact every package was built into.
-func (b *builtFiles) build(cid string) {
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	b.built, b.unbuilt = cid, nil
-}
-
-func (b *builtFiles) fail(err error) {
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	b.unbuilt = err
-}
-
-func (*builtFiles) Descriptor() service.Descriptor { return service.Descriptor{} }
-func (*builtFiles) Start(context.Context) error    { return nil }
-func (*builtFiles) Close() error                   { return nil }
-
-// archives is artifacts held in memory by cid, counting the reads.
-type archives struct {
-	mu        sync.Mutex
-	artifacts map[string][]byte
-	gets      int
-}
-
-func (a *archives) Read(_ context.Context, id string) (io.ReadCloser, error) {
-	a.mu.Lock()
-	defer a.mu.Unlock()
-	a.gets++
-	content, ok := a.artifacts[id]
-	if !ok {
-		return nil, errors.New("no provider for that cid")
-	}
-	return io.NopCloser(bytes.NewReader(content)), nil
-}
-
 // storefront is the website's generated name, under the given cloud.
 func storefront(t *testing.T, cloud string) string {
 	t.Helper()
@@ -114,9 +54,9 @@ func storefront(t *testing.T, cloud string) string {
 
 func siteServing() site.Serving { return site.Serving{} }
 
-func TestAWebsiteIsItsPackagesFilesServedByTheGateway(t *testing.T) {
+func TestAWebsiteIsItsPackagesFilesServedByAWorker(t *testing.T) {
 	h := newHarness(t, Config{CloudFqdn: "tau.example.io"})
-	h.storing(t, tarball(t, shopSite))
+	h.Workers.hosting(t, tarball(t, shopSite))
 	name := storefront(t, "tau.example.io")
 
 	w := h.do(t, http.MethodGet, "http://"+name+"/", "")
@@ -136,112 +76,37 @@ func TestAWebsiteIsItsPackagesFilesServedByTheGateway(t *testing.T) {
 	require.Equal(t, http.StatusMethodNotAllowed, w.Code)
 
 	require.Empty(t, h.Workers.seen(), "nothing was run to read a file")
-	require.Len(t, h.Gateway.files.held, 1, "the artifact is unpacked once, not per request")
+	asked := h.Workers.filesAsked()
+	require.Len(t, asked, 4, "every request to the route went to a worker")
+	require.Equal(t, specs.KindPackage, asked[0].at.Kind)
+	require.Equal(t, site.ModeSPA, asked[0].serving.Mode, "with how the route serves the files")
+	require.Equal(t, "/orders/42", asked[2].path)
+	require.Equal(t, http.MethodPost, asked[3].method)
 }
 
-func TestAPackageThatHasNotBeenBuiltIsSaidSo(t *testing.T) {
-	h := newHarness(t, Config{CloudFqdn: "tau.example.io"})
-	h.Files.fail(errNotBuilt)
+func TestWhatAWorkerSaysOfAPackageIsWhatTheCallerIsTold(t *testing.T) {
+	for name, c := range map[string]struct {
+		err    error
+		status int
+		says   string
+	}{
+		"not built":               {fmt.Errorf("%w: package shop_site", engine.ErrNoArtifact), http.StatusBadGateway, "has not been built"},
+		"not in this environment": {fmt.Errorf("%w: package/shop_site", specs.ErrNotFound), http.StatusNotFound, "no package"},
+		"unreadable":              {errors.New("no provider for that cid"), http.StatusBadGateway, "could not be read"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			h := newHarness(t, Config{CloudFqdn: "tau.example.io"})
+			h.Workers.failFiles(c.err)
 
-	w := h.do(t, http.MethodGet, "http://"+storefront(t, "tau.example.io")+"/", "")
-	require.NotEqual(t, http.StatusOK, w.Code)
-	require.Contains(t, w.Body.String(), "has not been built")
-}
+			w := h.do(t, http.MethodGet, "http://"+storefront(t, "tau.example.io")+"/", "")
+			require.Equal(t, c.status, w.Code, w.Body.String())
+			require.Contains(t, w.Body.String(), c.says)
+			require.NotContains(t, w.Body.String(), "cid", "a public listener says nothing of the deployment")
 
-func TestAnArtifactThatCannotBeReadIsSaidSo(t *testing.T) {
-	h := newHarness(t, Config{CloudFqdn: "tau.example.io"})
-	cid := h.storing(t, tarball(t, shopSite))
-	h.Files.build("bafkreigone6fn4u2ynxb5cwzktlnsaxnquwhb5lzwwcslcsfufrqwb3bzm")
-
-	w := h.do(t, http.MethodGet, "http://"+storefront(t, "tau.example.io")+"/", "")
-	require.NotEqual(t, http.StatusOK, w.Code)
-	require.Contains(t, w.Body.String(), "could not be read")
-
-	// A failure is not remembered: the next request asks again.
-	h.Files.build(cid)
-	w = h.do(t, http.MethodGet, "http://"+storefront(t, "tau.example.io")+"/", "")
-	require.Equal(t, http.StatusOK, w.Code)
-}
-
-func TestAGatewayWithNoWorkerBesideItRefusesAPackageRoute(t *testing.T) {
-	h := newHarnessWith(t, compiled(t), Config{CloudFqdn: "tau.example.io"}, setup{alone: true})
-
-	w := h.do(t, http.MethodGet, "http://"+storefront(t, "tau.example.io")+"/", "")
-	require.Equal(t, http.StatusNotImplemented, w.Code)
-	require.Contains(t, w.Body.String(), "nothing to read them from")
-}
-
-func TestUnpackedFilesStayWithinTheirBudget(t *testing.T) {
-	u := newUnpacked(int64(len("aaaa")))
-	t.Cleanup(func() { u.close() })
-	store := &archives{artifacts: map[string][]byte{
-		"one": tarball(t, map[string]string{"a": "aaaa"}),
-		"two": tarball(t, map[string]string{"b": "bbbb"}),
-	}}
-	open := func(id string) func() (io.ReadCloser, error) {
-		return func() (io.ReadCloser, error) { return store.Read(t.Context(), id) }
-	}
-
-	first, release, err := u.acquire(t.Context(), "one", open("one"))
-	require.NoError(t, err)
-	held := first.Serve(siteServing(), http.MethodGet, "/a")
-	require.Equal(t, "aaaa", string(held.Body))
-
-	// Over budget while "one" is still being read: it is dropped from the table, and
-	// its files stay until that request ends.
-	_, releaseTwo, err := u.acquire(t.Context(), "two", open("two"))
-	require.NoError(t, err)
-	require.Equal(t, "aaaa", string(first.Serve(siteServing(), http.MethodGet, "/a").Body), "a request in flight keeps its files")
-	release()
-	releaseTwo()
-	require.Equal(t, http.StatusNotFound, first.Serve(siteServing(), http.MethodGet, "/a").Status, "and they go when it ends")
-
-	_, release, err = u.acquire(t.Context(), "one", open("one"))
-	require.NoError(t, err)
-	release()
-	require.Equal(t, 3, store.gets, "an evicted artifact is unpacked again")
-
-	require.NoError(t, u.close())
-	_, err = os.Stat(u.root)
-	require.True(t, os.IsNotExist(err))
-}
-
-func TestAWaitThatEndsLeavesTheArtifactToOthers(t *testing.T) {
-	u := newUnpacked(DefaultFilesBudget)
-	t.Cleanup(func() { u.close() })
-	gate := make(chan struct{})
-	store := &archives{artifacts: map[string][]byte{"one": tarball(t, map[string]string{"a": "aaaa"})}}
-	opened := make(chan struct{})
-	go func() {
-		_, release, err := u.acquire(context.Background(), "one", func() (io.ReadCloser, error) {
-			close(opened)
-			<-gate
-			return store.Read(t.Context(), "one")
+			// A failure is not remembered: the next request asks again.
+			h.Workers.hosting(t, tarball(t, shopSite))
+			w = h.do(t, http.MethodGet, "http://"+storefront(t, "tau.example.io")+"/", "")
+			require.Equal(t, http.StatusOK, w.Code)
 		})
-		if err == nil {
-			release()
-		}
-	}()
-	<-opened
-
-	ctx, cancel := context.WithCancel(t.Context())
-	cancel()
-	_, _, err := u.acquire(ctx, "one", nil)
-	require.ErrorIs(t, err, context.Canceled)
-	close(gate)
-
-	f, release, err := u.acquire(t.Context(), "one", nil)
-	require.NoError(t, err)
-	defer release()
-	require.Equal(t, "aaaa", string(f.Serve(siteServing(), http.MethodGet, "/a").Body))
-}
-
-func TestAnArtifactThatIsNotAnArchiveIsRefusedAndNotKept(t *testing.T) {
-	h := newHarness(t, Config{CloudFqdn: "tau.example.io"})
-	h.storing(t, []byte("not a gzip"))
-
-	w := h.do(t, http.MethodGet, "http://"+storefront(t, "tau.example.io")+"/", "")
-	require.NotEqual(t, http.StatusOK, w.Code)
-	require.Contains(t, w.Body.String(), "could not be read")
-	require.Empty(t, h.Gateway.files.held, "a failed unpack is not remembered")
+	}
 }

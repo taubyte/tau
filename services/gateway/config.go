@@ -9,6 +9,7 @@ import (
 
 	"github.com/taubyte/tau/pkg/certificate"
 	"github.com/taubyte/tau/pkg/invoke"
+	"github.com/taubyte/tau/pkg/site"
 	"github.com/taubyte/tau/pkg/specs"
 	"github.com/taubyte/tau/services/manifests"
 )
@@ -53,6 +54,11 @@ type Workers interface {
 	// declared — what a route that names a port is delivered over. See
 	// port.go.
 	Conn(ctx context.Context, at specs.Address, port string) (net.Conn, error)
+
+	// Files answers one request out of a package's built files, served as the
+	// route says. A worker serves them, as it serves every other route; the
+	// gateway reads no artifact. See files.go.
+	Files(ctx context.Context, at specs.Address, serving site.Serving, method, path string) (*invoke.Response, error)
 }
 
 // Buses attaches a caller to an ephemeral bus.
@@ -142,10 +148,6 @@ type Config struct {
 	// unbounded allocation on a public listener.
 	MaxBody int64
 
-	// FilesBudget bounds the bytes of package files this gateway keeps unpacked
-	// on disk at once. Default DefaultFilesBudget.
-	FilesBudget int64
-
 	// CacheBudget bounds the bytes of answers kept for routes that say `cache:`.
 	// Default DefaultCacheBudget.
 	CacheBudget int64
@@ -171,18 +173,16 @@ const (
 )
 
 // parts is what a gateway reaches, each built from its host by Start: whose a name is
-// and the projects behind it, the workers a request runs on and that admit it, the
-// node's bus, the vault and cm for certificates, and where a package's files are.
+// and the projects behind it, the workers a request runs on, that admit it and that
+// serve a package's files, the node's bus, and the vault and cm for certificates.
 type parts struct {
-	hosts     Hosts
-	source    manifests.Source
-	workers   Workers
-	admits    Admits
-	buses     Buses
-	secrets   Secrets
-	issuer    Issuer
-	artifacts Artifacts
-	assets    Assets
+	hosts   Hosts
+	source  manifests.Source
+	workers Workers
+	admits  Admits
+	buses   Buses
+	secrets Secrets
+	issuer  Issuer
 }
 
 // Issuer issues a certificate for a generated name the operator's wildcard
@@ -217,9 +217,6 @@ func (c Config) withDefaults() (Config, error) {
 	if c.MaxBody == 0 {
 		c.MaxBody = DefaultMaxBody
 	}
-	if c.FilesBudget == 0 {
-		c.FilesBudget = DefaultFilesBudget
-	}
 	if c.CacheBudget == 0 {
 		c.CacheBudget = DefaultCacheBudget
 	}
@@ -230,8 +227,6 @@ func (c Config) withDefaults() (Config, error) {
 		return Config{}, fmt.Errorf("gateway: timeout %s: a request needs a budget", c.Timeout)
 	case c.MaxBody < 1:
 		return Config{}, fmt.Errorf("gateway: %d bytes: a body limit of nothing refuses every request with a body", c.MaxBody)
-	case c.FilesBudget < 1:
-		return Config{}, fmt.Errorf("gateway: %d bytes: a files budget of nothing unpacks nothing", c.FilesBudget)
 	case c.CacheBudget < 1:
 		return Config{}, fmt.Errorf("gateway: %d bytes: a cache budget of nothing keeps nothing", c.CacheBudget)
 	}

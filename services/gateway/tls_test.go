@@ -186,7 +186,7 @@ func TestARealHandshakeReachesTheRoute(t *testing.T) {
 	name := generatedName(t)
 	cert, key, pool := issued(t, name)
 	h := newHarness(t, Config{CloudFqdn: "tau.example.io", Wildcard: certificate.Pair{Certificate: cert, Key: key}, TLS: true})
-	h.storing(t, tarball(t, shopSite))
+	h.Workers.hosting(t, tarball(t, shopSite))
 
 	srv := httptest.NewUnstartedServer(h.Gateway.Handler())
 	srv.TLS = &tls.Config{GetCertificate: h.Gateway.Certificate, MinVersion: tls.VersionTLS12}

@@ -77,6 +77,8 @@ const (
 	// WorkerServiceAdmitRequestProcedure is the fully-qualified name of the WorkerService's
 	// AdmitRequest RPC.
 	WorkerServiceAdmitRequestProcedure = "/tau.worker.v1.WorkerService/AdmitRequest"
+	// WorkerServiceFilesProcedure is the fully-qualified name of the WorkerService's Files RPC.
+	WorkerServiceFilesProcedure = "/tau.worker.v1.WorkerService/Files"
 	// WorkerServiceCronsProcedure is the fully-qualified name of the WorkerService's Crons RPC.
 	WorkerServiceCronsProcedure = "/tau.worker.v1.WorkerService/Crons"
 )
@@ -101,6 +103,8 @@ type WorkerServiceClient interface {
 	AdmitInstance(context.Context, *connect.Request[v1.AdmitInstanceRequest]) (*connect.Response[v1.AdmitInstanceResponse], error)
 	// AdmitRequest asks a route's guard whether one request may pass.
 	AdmitRequest(context.Context, *connect.Request[v1.AdmitRequestRequest]) (*connect.Response[v1.AdmitRequestResponse], error)
+	// Files answers one request from a package's built files.
+	Files(context.Context, *connect.Request[v1.FilesRequest]) (*connect.Response[v1.InvokeResponse], error)
 	// Crons is every cron in the deployments placed in this worker's region, which a
 	// primitives node fires.
 	Crons(context.Context, *connect.Request[v1.CronsRequest]) (*connect.Response[v1.CronsResponse], error)
@@ -165,6 +169,12 @@ func NewWorkerServiceClient(httpClient connect.HTTPClient, baseURL string, opts 
 			connect.WithSchema(workerServiceMethods.ByName("AdmitRequest")),
 			connect.WithClientOptions(opts...),
 		),
+		files: connect.NewClient[v1.FilesRequest, v1.InvokeResponse](
+			httpClient,
+			baseURL+WorkerServiceFilesProcedure,
+			connect.WithSchema(workerServiceMethods.ByName("Files")),
+			connect.WithClientOptions(opts...),
+		),
 		crons: connect.NewClient[v1.CronsRequest, v1.CronsResponse](
 			httpClient,
 			baseURL+WorkerServiceCronsProcedure,
@@ -184,6 +194,7 @@ type workerServiceClient struct {
 	lookup        *connect.Client[v1.LookupRequest, v1.LookupResponse]
 	admitInstance *connect.Client[v1.AdmitInstanceRequest, v1.AdmitInstanceResponse]
 	admitRequest  *connect.Client[v1.AdmitRequestRequest, v1.AdmitRequestResponse]
+	files         *connect.Client[v1.FilesRequest, v1.InvokeResponse]
 	crons         *connect.Client[v1.CronsRequest, v1.CronsResponse]
 }
 
@@ -227,6 +238,11 @@ func (c *workerServiceClient) AdmitRequest(ctx context.Context, req *connect.Req
 	return c.admitRequest.CallUnary(ctx, req)
 }
 
+// Files calls tau.worker.v1.WorkerService.Files.
+func (c *workerServiceClient) Files(ctx context.Context, req *connect.Request[v1.FilesRequest]) (*connect.Response[v1.InvokeResponse], error) {
+	return c.files.CallUnary(ctx, req)
+}
+
 // Crons calls tau.worker.v1.WorkerService.Crons.
 func (c *workerServiceClient) Crons(ctx context.Context, req *connect.Request[v1.CronsRequest]) (*connect.Response[v1.CronsResponse], error) {
 	return c.crons.CallUnary(ctx, req)
@@ -252,6 +268,8 @@ type WorkerServiceHandler interface {
 	AdmitInstance(context.Context, *connect.Request[v1.AdmitInstanceRequest]) (*connect.Response[v1.AdmitInstanceResponse], error)
 	// AdmitRequest asks a route's guard whether one request may pass.
 	AdmitRequest(context.Context, *connect.Request[v1.AdmitRequestRequest]) (*connect.Response[v1.AdmitRequestResponse], error)
+	// Files answers one request from a package's built files.
+	Files(context.Context, *connect.Request[v1.FilesRequest]) (*connect.Response[v1.InvokeResponse], error)
 	// Crons is every cron in the deployments placed in this worker's region, which a
 	// primitives node fires.
 	Crons(context.Context, *connect.Request[v1.CronsRequest]) (*connect.Response[v1.CronsResponse], error)
@@ -312,6 +330,12 @@ func NewWorkerServiceHandler(svc WorkerServiceHandler, opts ...connect.HandlerOp
 		connect.WithSchema(workerServiceMethods.ByName("AdmitRequest")),
 		connect.WithHandlerOptions(opts...),
 	)
+	workerServiceFilesHandler := connect.NewUnaryHandler(
+		WorkerServiceFilesProcedure,
+		svc.Files,
+		connect.WithSchema(workerServiceMethods.ByName("Files")),
+		connect.WithHandlerOptions(opts...),
+	)
 	workerServiceCronsHandler := connect.NewUnaryHandler(
 		WorkerServiceCronsProcedure,
 		svc.Crons,
@@ -336,6 +360,8 @@ func NewWorkerServiceHandler(svc WorkerServiceHandler, opts ...connect.HandlerOp
 			workerServiceAdmitInstanceHandler.ServeHTTP(w, r)
 		case WorkerServiceAdmitRequestProcedure:
 			workerServiceAdmitRequestHandler.ServeHTTP(w, r)
+		case WorkerServiceFilesProcedure:
+			workerServiceFilesHandler.ServeHTTP(w, r)
 		case WorkerServiceCronsProcedure:
 			workerServiceCronsHandler.ServeHTTP(w, r)
 		default:
@@ -377,6 +403,10 @@ func (UnimplementedWorkerServiceHandler) AdmitInstance(context.Context, *connect
 
 func (UnimplementedWorkerServiceHandler) AdmitRequest(context.Context, *connect.Request[v1.AdmitRequestRequest]) (*connect.Response[v1.AdmitRequestResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("tau.worker.v1.WorkerService.AdmitRequest is not implemented"))
+}
+
+func (UnimplementedWorkerServiceHandler) Files(context.Context, *connect.Request[v1.FilesRequest]) (*connect.Response[v1.InvokeResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("tau.worker.v1.WorkerService.Files is not implemented"))
 }
 
 func (UnimplementedWorkerServiceHandler) Crons(context.Context, *connect.Request[v1.CronsRequest]) (*connect.Response[v1.CronsResponse], error) {

@@ -13,7 +13,7 @@ import (
 	"github.com/taubyte/tau/services/worker/placement"
 )
 
-func TestAGatewayStartsFromItsNodeAndTakesWhatIsBesideIt(t *testing.T) {
+func TestAGatewayStartsFromItsNode(t *testing.T) {
 	h := newHarnessWith(t, compiled(t), Config{CloudFqdn: "tau.example.io", MaxBody: 1 << 10, TLS: true}, setup{issuing: true})
 	s := h.Gateway
 
@@ -21,11 +21,9 @@ func TestAGatewayStartsFromItsNodeAndTakesWhatIsBesideIt(t *testing.T) {
 	require.Equal(t, int64(1<<10), s.cfg.MaxBody, "and its own section")
 	require.NotNil(t, s.hosts)
 	require.IsType(t, &placement.Workers{}, s.workers, "requests are placed on placement's advice")
-	require.Same(t, s.workers, s.admits, "and so is who may attach or pass a guard")
+	require.Same(t, s.workers, s.admits, "and so is who may attach or pass a guard; a package's files are a worker's too")
 	require.NotNil(t, s.secrets)
 	require.IsType(t, nodeBuses{}, s.buses, "the node's own bus, which a workload publishes to")
-	require.Same(t, h.Files, s.artifacts, "where a build's artifact is, the worker's beside it")
-	require.NotNil(t, s.assets, "a package's files are read through storage")
 	require.IsType(t, &cm.Client{}, s.issuer, "a generated name is ordered through its own cm client")
 	require.True(t, s.cfg.TLS, "served over TLS, as its section says")
 
@@ -40,7 +38,6 @@ func TestAGatewayAloneTakesOnlyWhatItMust(t *testing.T) {
 	in.Start(t, Descriptor.Name, s)
 	require.IsType(t, nodeBuses{}, s.buses, "the bus is its node's own, beside nothing")
 	require.NotNil(t, s.admits, "admission is a worker's over p2p, wherever one runs")
-	require.Nil(t, s.artifacts)
 	require.Nil(t, s.issuer, "a cloud that issues nothing")
 	require.False(t, s.cfg.TLS)
 }

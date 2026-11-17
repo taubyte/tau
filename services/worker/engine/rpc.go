@@ -13,6 +13,7 @@ import (
 
 	"github.com/taubyte/tau/p2p/rpc"
 	"github.com/taubyte/tau/pkg/invoke"
+	"github.com/taubyte/tau/pkg/site"
 	"github.com/taubyte/tau/pkg/specs"
 	"github.com/taubyte/tau/services/manifests"
 
@@ -54,6 +55,16 @@ type Crons interface {
 
 // ErrNoCrons is a worker that lists no crons.
 var ErrNoCrons = errors.New("worker: this worker lists no crons")
+
+// Files is what a worker serving a package's files adds to its protocol: the answer
+// to one request out of the files the package's build made, served as a route says.
+// The worker service answers it.
+type Files interface {
+	Files(ctx context.Context, at Target, serving site.Serving, method, path string) (*invoke.Response, error)
+}
+
+// ErrNoFiles is a worker that serves no package's files.
+var ErrNoFiles = errors.New("worker: this worker serves no package's files")
 
 // Serving is a worker answering its protocol on a host: its calls and its workloads'
 // streams, until Close.
@@ -333,6 +344,26 @@ func (h *handler) AdmitRequest(ctx context.Context, req *connect.Request[workerv
 		return nil, connect.NewError(connect.CodeInternal, ErrNoOutcome)
 	}
 	return connect.NewResponse(&workerv1.AdmitRequestResponse{Granted: out.Granted, Denied: out.Denied}), nil
+}
+
+func (h *handler) Files(ctx context.Context, req *connect.Request[workerv1.FilesRequest]) (*connect.Response[workerv1.InvokeResponse], error) {
+	f, ok := h.s.(Files)
+	if !ok {
+		return nil, connect.NewError(connect.CodeUnimplemented, ErrNoFiles)
+	}
+	t := req.Msg.GetTarget()
+	if t == nil {
+		return nil, connect.NewError(connect.CodeInvalidArgument, ErrNoTarget)
+	}
+	serving := site.Serving{Mode: req.Msg.GetMode(), Index: req.Msg.GetIndex(), NotFound: req.Msg.GetNotFound()}
+	res, err := f.Files(ctx, targetOf(t), serving, req.Msg.GetMethod(), req.Msg.GetPath())
+	if err != nil {
+		return nil, wire(err)
+	}
+	if res == nil {
+		return nil, connect.NewError(connect.CodeInternal, ErrNoOutcome)
+	}
+	return connect.NewResponse(&workerv1.InvokeResponse{Status: int32(res.Status), Headers: toWire(res.Headers), Body: res.Body}), nil
 }
 
 func (h *handler) Crons(ctx context.Context, _ *connect.Request[workerv1.CronsRequest]) (*connect.Response[workerv1.CronsResponse], error) {
