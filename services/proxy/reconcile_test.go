@@ -1,6 +1,7 @@
 package proxy
 
 import (
+	"errors"
 	"net"
 	"strconv"
 	"testing"
@@ -9,15 +10,13 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// sweeping is a proxy sweeping on its own, in a cloud deploying res, placed in its
-// region when placed says so.
-func sweeping(t *testing.T, res map[string]any, placed bool) (*Service, *cloud, *warnings) {
+// sweeping is a proxy sweeping on its own, placement having it carry carried.
+func sweeping(t *testing.T, res map[string]any, carried ...Bind) (*Service, *cloud, *warnings) {
 	t.Helper()
 	c := newCloud(t, res, &workers{})
-	if placed {
-		c.place(t, res)
-	}
+	c.placing(t)
 	s, said := c.proxy(t, Config{CloudFqdn: "tau.example.io"})
+	c.carry(s, carried...)
 	return s, c, said
 }
 
@@ -39,8 +38,8 @@ func listening(t *testing.T, port uint16) bool {
 	return true
 }
 
-func TestASweepServesWhatIsHeldExactlyOnce(t *testing.T) {
-	s, _, said := sweeping(t, servable(), true)
+func TestASweepServesWhatPlacementSaysExactlyOnce(t *testing.T) {
+	s, _, said := sweeping(t, servable(), pgwire())
 
 	require.Eventually(t, func() bool { return len(s.Serving()) == 1 }, 5*time.Second, 5*time.Millisecond, "a sweep starts it")
 	first := s.Serving()
@@ -50,32 +49,32 @@ func TestASweepServesWhatIsHeldExactlyOnce(t *testing.T) {
 	require.Zero(t, said.len(), "nor find anything to say")
 }
 
-func TestAProxyNoLongerHeldIsClosed(t *testing.T) {
-	s, c, _ := sweeping(t, servable(), true)
+func TestAProxyNoLongerCarriedIsClosed(t *testing.T) {
+	s, c, _ := sweeping(t, servable(), pgwire())
 
 	require.Eventually(t, func() bool { return len(s.Serving()) == 1 }, 5*time.Second, 5*time.Millisecond)
 	port := s.Serving()[0].Port
 	require.True(t, listening(t, port))
 
-	c.withdraw(t, servable())
+	c.carry(s)
 	require.Eventually(t, func() bool { return len(s.Serving()) == 0 }, 5*time.Second, 5*time.Millisecond, "and it is published nowhere")
 	require.False(t, listening(t, port), "the socket is gone")
 }
 
-func TestAProxyDeployedBetweenSweepsIsPickedUp(t *testing.T) {
-	s, c, _ := sweeping(t, servable(), false)
+func TestAProxyCarriedBetweenSweepsIsPickedUp(t *testing.T) {
+	s, c, _ := sweeping(t, servable())
 
 	sweeps(t, s, 2)
 	require.Empty(t, s.Serving())
 
-	c.place(t, servable())
+	c.carry(s, pgwire())
 	require.Eventually(t, func() bool { return len(s.Serving()) == 1 }, 5*time.Second, 5*time.Millisecond)
 }
 
 func TestAnUnservableProxyIsReportedOnceAndRetriedForever(t *testing.T) {
 	res := servable()
 	res["tls"] = map[string]any{"mode": "terminate"}
-	s, _, said := sweeping(t, res, true)
+	s, _, said := sweeping(t, res, pgwire())
 
 	require.Eventually(t, func() bool { return said.len() == 1 }, 5*time.Second, 5*time.Millisecond)
 	sweeps(t, s, 5)
@@ -83,13 +82,31 @@ func TestAnUnservableProxyIsReportedOnceAndRetriedForever(t *testing.T) {
 	require.Empty(t, s.Serving())
 }
 
-func TestASweepWithNoDeploymentsDoesNothing(t *testing.T) {
+func TestASweepWithNoPlacementDoesNothing(t *testing.T) {
 	s, _ := served(t, Config{CloudFqdn: "tau.example.io"}, servable(), &workers{})
 	require.Equal(t, 0, s.Sweep(t.Context()))
 }
 
+// What is served stays served while placement cannot be asked, rather than every
+// socket closing, coming back on a new port, and moving its SRV record.
+func TestAProxyKeepsWhatItServesWhilePlacementCannotBeAsked(t *testing.T) {
+	s, c, said := sweeping(t, servable(), pgwire())
+	require.Eventually(t, func() bool { return len(s.Serving()) == 1 }, 5*time.Second, 5*time.Millisecond)
+	port := s.Serving()[0].Port
+
+	c.placement.Fail(errors.New("placement is unreachable"))
+	sweeps(t, s, 3)
+	require.Len(t, s.Serving(), 1)
+	require.True(t, listening(t, port), "on the socket it had")
+	require.Zero(t, said.len(), "and refused nothing for it")
+
+	c.placement.Fail(nil)
+	c.carry(s)
+	require.Eventually(t, func() bool { return len(s.Serving()) == 0 }, 5*time.Second, 5*time.Millisecond, "until placement says it carries it no more")
+}
+
 func TestServingOneProxyTwiceIsRefused(t *testing.T) {
-	s, _, _ := sweeping(t, servable(), true)
+	s, _, _ := sweeping(t, servable(), pgwire())
 
 	require.Eventually(t, func() bool { return len(s.Serving()) == 1 }, 5*time.Second, 5*time.Millisecond)
 	first := s.Serving()[0]
@@ -99,4 +116,52 @@ func TestServingOneProxyTwiceIsRefused(t *testing.T) {
 
 	require.Equal(t, []Socket{first}, s.Serving())
 	require.True(t, listening(t, first.Port), "and the one that was there is untouched")
+}
+
+// A proxy its deployment no longer declares is dropped, before placement stops
+// assigning it, and is not refused for it.
+func TestAProxyItsDeploymentDropsIsDropped(t *testing.T) {
+	s, c, said := sweeping(t, servable(), pgwire())
+	require.Eventually(t, func() bool { return len(s.Serving()) == 1 }, 5*time.Second, 5*time.Millisecond)
+	port := s.Serving()[0].Port
+
+	c.deploy(t, nil)
+	require.Eventually(t, func() bool { return len(s.Serving()) == 0 }, 5*time.Second, 5*time.Millisecond, "it kept a proxy its deployment dropped")
+	require.False(t, listening(t, port))
+	sweeps(t, s, 2)
+	require.Zero(t, said.len(), "and refused nothing for it")
+}
+
+// A change to what a proxy's listener is bound with drains it, and it is served again
+// while placement still assigns it here, on a socket that says the change. Any other
+// change is taken on the socket it has.
+func TestAProxyWhoseSocketChangedIsDrainedAndServedAgain(t *testing.T) {
+	s, c, _ := sweeping(t, servable(), pgwire())
+	require.Eventually(t, func() bool { return len(s.Serving()) == 1 }, 5*time.Second, 5*time.Millisecond)
+	first := s.Serving()[0]
+
+	res := servable()
+	res["host"] = map[string]any{"kind": "generated", "name": "pg"}
+	c.deploy(t, res)
+	require.Eventually(t, func() bool {
+		got := s.Serving()
+		return len(got) == 1 && got[0].Host != first.Host
+	}, 5*time.Second, 5*time.Millisecond, "a renamed proxy was not served under its new name")
+	require.False(t, listening(t, first.Port), "the socket bound for the old name is closed")
+}
+
+// A proxy sweeps when placement or manifests tells it what it read changed, not on
+// its interval: here an hour, which nothing waits for.
+func TestAProxySweepsWhenItIsTold(t *testing.T) {
+	c := newCloud(t, servable(), &workers{})
+	c.placing(t)
+	s, _ := c.proxy(t, Config{CloudFqdn: "tau.example.io", Sweep: time.Hour})
+
+	c.carry(s, pgwire())
+	require.Eventually(t, func() bool { return len(s.Serving()) == 1 }, 10*time.Second, 5*time.Millisecond,
+		"placement's word did not start it")
+
+	c.deploy(t, nil)
+	require.Eventually(t, func() bool { return len(s.Serving()) == 0 }, 10*time.Second, 5*time.Millisecond,
+		"manifests' word did not drop it")
 }

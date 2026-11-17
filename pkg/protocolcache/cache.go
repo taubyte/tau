@@ -38,12 +38,20 @@ type CacheLimits struct {
 // DefaultCacheLimits are one kind of answer's bounds when a reader sets none.
 var DefaultCacheLimits = CacheLimits{Max: 1 << 14, Watched: 10 * time.Minute, Unwatched: 5 * time.Second}
 
+// Changed is a reader told an answer it caches changed, or lost the session that
+// watched it: what it read is to be read again. It is told on the session's
+// goroutine, so it must not block.
+type Changed interface {
+	Changed()
+}
+
 // Cache is the answers a reader caches of one kind of read.
 type Cache[N Node, R Read[N, V], V any] struct {
 	w       *Watcher[N]
 	limits  CacheLimits
 	answers Answers
 	now     func() time.Time
+	told    atomic.Pointer[Changed]
 
 	cached sync.Map // R -> *answer[N, R, V]
 
@@ -76,7 +84,9 @@ type answer[N Node, R Read[N, V], V any] struct {
 // NewCache is the answers cached through w, bounded by limits, caching what answers
 // says may be cached.
 func NewCache[N Node, R Read[N, V], V any](w *Watcher[N], limits CacheLimits, answers Answers) *Cache[N, R, V] {
-	return &Cache[N, R, V]{w: w, limits: limits, answers: answers, now: time.Now}
+	k := &Cache[N, R, V]{w: w, limits: limits, answers: answers, now: time.Now}
+	w.cache(k)
+	return k
 }
 
 func (k *Cache[N, R, V]) answer(err error) bool {
@@ -233,6 +243,29 @@ func (k *Cache[N, R, V]) drop(a *answer[N, R, V]) {
 func (a *answer[N, R, V]) changed() {
 	a.stale.Store(true)
 	a.in.cached.CompareAndDelete(a.r, a)
+	if to := a.in.told.Load(); to != nil {
+		(*to).Changed()
+	}
+}
+
+// Tell has to told whenever an answer cached here changes, and when a session goes
+// live while an answer is cached that none watched, which may have changed unseen.
+func (k *Cache[N, R, V]) Tell(to Changed) { k.told.Store(&to) }
+
+func (k *Cache[N, R, V]) wentLive() {
+	to := k.told.Load()
+	if to == nil {
+		return
+	}
+	unwatched := false
+	k.cached.Range(func(_, held any) bool {
+		a := held.(*answer[N, R, V])
+		unwatched = a.ready.Load() && a.ok && a.s == nil
+		return !unwatched
+	})
+	if unwatched {
+		(*to).Changed()
+	}
 }
 
 // Held is every read with a value cached: an answer read, not one still being read,

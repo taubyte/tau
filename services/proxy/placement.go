@@ -64,15 +64,14 @@ func (r reporting) Report() placements.Report {
 func (s *Service) Handling() uint64 { return uint64(max(0, s.handling.Load())) }
 
 // reportTo runs the proxy's report to placement until the proxy closes.
-func (s *Service) reportTo(h service.Host) {
-	client := placements.NewClient(h)
+func (s *Service) reportTo(h service.Host, client *placements.Client) {
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
 		client.Reporting(ctx, Name, reportEvery, reporting{s: s, h: h, ports: ports()})
 	}()
-	s.owned = append(s.owned, stopping{cancel: cancel, done: done}, client)
+	s.owned = append(s.owned, stopping{cancel: cancel, done: done})
 }
 
 // stopping is a loop Close stops, waiting for it to end.

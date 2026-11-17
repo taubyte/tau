@@ -97,3 +97,11 @@ func TestAHostInsideANamespaceReportsTheScopeByName(t *testing.T) {
 	_, _, err = p.Resource(hosts[0].Scope, hosts[0].Kind, hosts[0].Name)
 	require.NoError(t, err)
 }
+
+// A host is complete in a cloud: its own name when its zone is the project's, the
+// cloud's zone appended when generated, and nothing when there is no zone to append.
+func TestAHostIsCompleteInACloud(t *testing.T) {
+	require.Equal(t, "db.example.com", specs.Host{Fqdn: "db.example.com"}.In("tau.example.io"))
+	require.Equal(t, "db.shop.tau.example.io", specs.Host{Fqdn: "db.shop", Generated: true}.In("tau.example.io"))
+	require.Empty(t, specs.Host{Fqdn: "db.shop", Generated: true}.In(""))
+}

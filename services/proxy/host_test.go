@@ -1,7 +1,6 @@
 package proxy
 
 import (
-	"context"
 	"errors"
 	"strings"
 	"testing"
@@ -13,12 +12,13 @@ import (
 	"github.com/taubyte/tau/p2p/peer/peertest"
 )
 
-func TestAProxyStartsFromItsNodeAndServesWhatItsRegionDeploys(t *testing.T) {
+func TestAProxyStartsFromItsNodeAndServesWhatPlacementSays(t *testing.T) {
 	c := newCloud(t, servable(), &workers{})
-	c.place(t, servable())
+	c.placing(t)
 	s, _ := c.proxy(t, Config{CloudFqdn: "tau.example.io"})
+	c.carry(s, pgwire())
 
-	require.Eventually(t, func() bool { return len(s.Serving()) == 1 }, 5*time.Second, 10*time.Millisecond, "the sweep Start runs binds what its region deploys")
+	require.Eventually(t, func() bool { return len(s.Serving()) == 1 }, 5*time.Second, 10*time.Millisecond, "the sweep Start runs binds what placement has it carry")
 	sock := s.Serving()[0]
 	require.True(t, strings.HasSuffix(sock.Host, ".tau.example.io"), "named in the cloud's zone, got %q", sock.Host)
 
@@ -35,9 +35,7 @@ func TestAProxyStartsWithNothingElseOnTheNetwork(t *testing.T) {
 	s, err := New(in.For(t, Name))
 	require.NoError(t, err)
 	in.Start(t, Name, s)
-	ctx, cancel := context.WithTimeout(t.Context(), time.Second)
-	defer cancel()
-	require.Zero(t, s.Sweep(ctx), "with no manifests to list its region from, it serves nothing")
+	require.Zero(t, s.Sweep(t.Context()), "with no placement to ask, it serves nothing")
 
 	broken := servicetest.New(t, peertest.Net(t))
 	broken.Configure(Name, func(any) error { return errors.New("no such key") })

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"slices"
 	"strconv"
 	"sync"
 	"sync/atomic"
@@ -109,6 +110,7 @@ type Watcher[N Node] struct {
 	start  sync.Once
 
 	mu          sync.Mutex
+	caches      []wentLive
 	live        []*watchSession[N]
 	opening     map[libp2ppeer.ID]bool
 	failed      map[libp2ppeer.ID]time.Time
@@ -268,7 +270,11 @@ func (w *Watcher[N]) open(id libp2ppeer.ID) {
 	}
 	w.live = append(w.live, s)
 	w.sessions.Add(1)
+	caches := slices.Clone(w.caches)
 	w.mu.Unlock()
+	for _, k := range caches {
+		k.wentLive()
+	}
 
 	go s.forgets(w.limits.Forget)
 	s.follow(w.limits.Misses)
@@ -331,6 +337,16 @@ func (w *Watcher[N]) dial(id libp2ppeer.ID) (*watchSession[N], error) {
 // subscriber is a cached answer as its session holds it: called when what it was
 // read from changed, or when the session watching it ended.
 type subscriber interface{ changed() }
+
+// wentLive is a cache told a session went live, so answers it cached unwatched can be
+// read again, watched.
+type wentLive interface{ wentLive() }
+
+func (w *Watcher[N]) cache(k wentLive) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	w.caches = append(w.caches, k)
+}
 
 // watchSession is one session on one node.
 type watchSession[N Node] struct {

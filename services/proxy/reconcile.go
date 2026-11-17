@@ -2,71 +2,67 @@ package proxy
 
 import (
 	"context"
+	"errors"
 	"time"
 
+	"github.com/taubyte/tau/pkg/specs"
 	"github.com/taubyte/tau/services/manifests"
 )
 
-// A deployment arrives by a pointer moving, with no event to react to, so this is a
-// sweep: one step a test can call, and a loop that calls it. A sweep also converges
-// after a missed change.
+// Placement says which proxy resources this proxy carries (D9), and manifests what
+// each one is now: the proxy caches both answers, and a sweep runs when either tells
+// it one changed, comparing them with what this proxy serves: one step a test can
+// call, and a loop that calls it. The loop also sweeps on an interval, which
+// converges after a missed change.
 //
-// Every node serves every proxy it holds, with no leader, so an SRV answer has more
-// than one target. A proxy no longer held stops listening, or DNS would keep sending
-// clients to a node that refuses them.
+// Placement may have several proxies carry one proxy resource, so an SRV answer has
+// more than one target. A proxy placement no longer has it carry stops listening.
 
-// Deployments is every proxy resource of the deployments placed in this proxy's
-// region, in the terms Serve takes.
-type Deployments interface {
-	Proxies(ctx context.Context) (Held, error)
+// Listeners is what placement has this proxy carry, in the terms Serve takes.
+type Listeners interface {
+	Listeners(ctx context.Context) ([]Bind, error)
 }
 
-// Held is the proxy resources a region's deployments declare, and the deployments
-// whose projects could not be read now, whose proxies are left as they are.
-type Held struct {
-	Binds  []Bind
-	Unread map[manifests.Deployment]bool
-}
-
-// DefaultSweep is how often this node compares what it serves to what it holds,
-// which bounds how late a deploy is noticed.
+// DefaultSweep is how often this node compares what it serves to what placement
+// has it carry when nothing told it to, which bounds how late a missed change is
+// noticed.
 const DefaultSweep = 10 * time.Second
 
-// Sweep serves every proxy its region's deployments declare and stops the ones it
-// started that they no longer do. It reports how many listeners it started. An unservable proxy is retried by
-// the next sweep, and reported once per reason.
+// Sweep serves every proxy placement has this proxy carry and stops the ones it no
+// longer does. It reports how many listeners it started. An unservable proxy is
+// retried by the next sweep, and reported once per reason. While placement cannot be
+// asked, what is served stays served.
 func (s *Service) Sweep(ctx context.Context) int {
-	if s.reach.deployments == nil {
+	if s.reach.listeners == nil {
 		return 0
 	}
 
-	held, err := s.reach.deployments.Proxies(ctx)
+	held, err := s.reach.listeners.Listeners(ctx)
 	if err != nil {
-		// What is served stays served: an empty answer would stop every listener.
 		if !s.refused("", err) {
-			s.warn("proxy: the region's proxies cannot be listed: %s", err)
+			log.Warnf("proxy: placement cannot say which proxies this one carries: %s", err)
 		}
 		return 0
 	}
 	s.forget("")
 
-	// EVERY PROXY IT HOLDS, which it serves whatever reaches it (D8): which proxies
-	// clients are sent to is placement's advice to dns (D9).
-	wanted := make(map[string]Bind, len(held.Binds))
-	for _, b := range held.Binds {
+	// A connection that reaches a proxy is served whatever placement says of it;
+	// which proxies clients are sent to is placement's advice to dns (D9).
+	wanted := make(map[string]Bind, len(held))
+	for _, b := range held {
 		wanted[b.Key()] = b
 	}
-	s.stopUnheld(wanted, held.Unread)
+	s.stopUnheld(wanted)
 
 	var started int
 	for key, b := range wanted {
 		if s.holds(key) {
-			// An edited limit takes effect within one sweep.
-			s.refreshLimits(ctx, key, b)
+			s.follow(ctx, key, b)
 			continue
 		}
-		if _, err := s.serve(ctx, b, true); err != nil {
-			if !s.refused(key, err) {
+		if _, err := s.Serve(ctx, b); err != nil {
+			// One its deployment dropped is not refused: placement stops assigning it.
+			if !gone(err) && !s.refused(key, err) {
 				s.warn("proxy: %s is not served: %s", key, err)
 			}
 			continue
@@ -94,8 +90,20 @@ func (s *Service) Run(ctx context.Context) {
 		case <-ctx.Done():
 			return
 		case <-t.C:
-			s.Sweep(ctx)
+		case <-s.told:
 		}
+		s.Sweep(ctx)
+	}
+}
+
+// told is a sweep asked for now: placement or manifests told this proxy something it
+// read changed. It holds one ask, which a sweep not yet begun answers whole.
+type told chan struct{}
+
+func (t told) Changed() {
+	select {
+	case t <- struct{}{}:
+	default:
 	}
 }
 
@@ -107,12 +115,12 @@ func (s *Service) holds(key string) bool {
 }
 
 // stopUnheld closes the listeners for proxies this node no longer holds.
-func (s *Service) stopUnheld(wanted map[string]Bind, unread map[manifests.Deployment]bool) {
+func (s *Service) stopUnheld(wanted map[string]Bind) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
 	for key, b := range s.served {
-		if _, still := wanted[key]; still || !b.swept || unread[b.at] {
+		if _, still := wanted[key]; still {
 			continue
 		}
 		b.listener.Close()
@@ -141,20 +149,38 @@ func (s *Service) forget(key string) {
 	delete(s.refusals, key)
 }
 
-// refreshLimits re-reads what one source may open on a proxy already being
-// served. A deployment that cannot be read leaves the last limits in place rather
-// than dropping a ceiling.
-func (s *Service) refreshLimits(ctx context.Context, key string, b Bind) {
-	_, r, _, err := s.resource(ctx, b)
-	if err != nil {
+// gone is a proxy its deployment no longer declares in this region.
+func gone(err error) bool {
+	return errors.Is(err, manifests.ErrNotPublished) || errors.Is(err, manifests.ErrNoView) || errors.Is(err, specs.ErrNotFound)
+}
+
+// follow keeps a proxy it serves in step with its deployment, read through manifests,
+// which tells this node when it changes. One its deployment no longer declares here
+// is dropped. One whose socket or TLS changed is drained, its connections carried to
+// their end, and served again as placement assigns it, here or on another proxy. Any
+// other change is taken where it stands: a connection reads its forward, router and
+// transformers as it arrives, and its limits are read here. A deployment that cannot
+// be read leaves it as it is.
+func (s *Service) follow(ctx context.Context, key string, b Bind) {
+	proj, r, id, err := s.resource(ctx, b)
+	if err != nil && !gone(err) {
 		return
 	}
 
-	lim := limitsOf(r)
-
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if held, ok := s.served[key]; ok {
-		held.limits = lim
+	held, ok := s.served[key]
+	if !ok {
+		return
 	}
+	if err == nil {
+		now := bindingOf(s.socketOf(proj, r, id, b.Name), r)
+		if held.binding == (binding{}) || held.binding == now {
+			held.limits = limitsOf(r)
+			return
+		}
+	}
+	held.listener.Close()
+	delete(s.served, key)
+	delete(s.refusals, key)
 }

@@ -597,6 +597,162 @@ func (x *ProvisionResponse) GetReason() string {
 	return ""
 }
 
+// ListenersRequest asks which proxy resources the calling proxy carries: the
+// calling node is the peer the call came from.
+type ListenersRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListenersRequest) Reset() {
+	*x = ListenersRequest{}
+	mi := &file_tau_placement_v1_placement_proto_msgTypes[9]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListenersRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListenersRequest) ProtoMessage() {}
+
+func (x *ListenersRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_tau_placement_v1_placement_proto_msgTypes[9]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListenersRequest.ProtoReflect.Descriptor instead.
+func (*ListenersRequest) Descriptor() ([]byte, []int) {
+	return file_tau_placement_v1_placement_proto_rawDescGZIP(), []int{9}
+}
+
+// ListenersResponse is every proxy resource of the deployments placed in this
+// region that placement has the calling proxy carry: each on the first of its
+// candidates at first, and on more as each one carrying it passes the policy's
+// load, as many as its advice's carriers.
+type ListenersResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Listeners     []*Listener            `protobuf:"bytes,1,rep,name=listeners,proto3" json:"listeners,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListenersResponse) Reset() {
+	*x = ListenersResponse{}
+	mi := &file_tau_placement_v1_placement_proto_msgTypes[10]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListenersResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListenersResponse) ProtoMessage() {}
+
+func (x *ListenersResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_tau_placement_v1_placement_proto_msgTypes[10]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListenersResponse.ProtoReflect.Descriptor instead.
+func (*ListenersResponse) Descriptor() ([]byte, []int) {
+	return file_tau_placement_v1_placement_proto_rawDescGZIP(), []int{10}
+}
+
+func (x *ListenersResponse) GetListeners() []*Listener {
+	if x != nil {
+		return x.Listeners
+	}
+	return nil
+}
+
+// Listener is one proxy resource: the deployment it is in, the namespace chain
+// holding it, outermost first, and its name.
+type Listener struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Project       string                 `protobuf:"bytes,1,opt,name=project,proto3" json:"project,omitempty"`
+	Environment   string                 `protobuf:"bytes,2,opt,name=environment,proto3" json:"environment,omitempty"`
+	Scope         []string               `protobuf:"bytes,3,rep,name=scope,proto3" json:"scope,omitempty"`
+	Name          string                 `protobuf:"bytes,4,opt,name=name,proto3" json:"name,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *Listener) Reset() {
+	*x = Listener{}
+	mi := &file_tau_placement_v1_placement_proto_msgTypes[11]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *Listener) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*Listener) ProtoMessage() {}
+
+func (x *Listener) ProtoReflect() protoreflect.Message {
+	mi := &file_tau_placement_v1_placement_proto_msgTypes[11]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use Listener.ProtoReflect.Descriptor instead.
+func (*Listener) Descriptor() ([]byte, []int) {
+	return file_tau_placement_v1_placement_proto_rawDescGZIP(), []int{11}
+}
+
+func (x *Listener) GetProject() string {
+	if x != nil {
+		return x.Project
+	}
+	return ""
+}
+
+func (x *Listener) GetEnvironment() string {
+	if x != nil {
+		return x.Environment
+	}
+	return ""
+}
+
+func (x *Listener) GetScope() []string {
+	if x != nil {
+		return x.Scope
+	}
+	return nil
+}
+
+func (x *Listener) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
 var File_tau_placement_v1_placement_proto protoreflect.FileDescriptor
 
 const file_tau_placement_v1_placement_proto_rawDesc = "" +
@@ -641,11 +797,20 @@ const file_tau_placement_v1_placement_proto_rawDesc = "" +
 	"\bresource\x18\x02 \x01(\tR\bresource\"E\n" +
 	"\x11ProvisionResponse\x12\x18\n" +
 	"\aallowed\x18\x01 \x01(\bR\aallowed\x12\x16\n" +
-	"\x06reason\x18\x02 \x01(\tR\x06reason2\xa8\x03\n" +
+	"\x06reason\x18\x02 \x01(\tR\x06reason\"\x12\n" +
+	"\x10ListenersRequest\"M\n" +
+	"\x11ListenersResponse\x128\n" +
+	"\tlisteners\x18\x01 \x03(\v2\x1a.tau.placement.v1.ListenerR\tlisteners\"p\n" +
+	"\bListener\x12\x18\n" +
+	"\aproject\x18\x01 \x01(\tR\aproject\x12 \n" +
+	"\venvironment\x18\x02 \x01(\tR\venvironment\x12\x14\n" +
+	"\x05scope\x18\x03 \x03(\tR\x05scope\x12\x12\n" +
+	"\x04name\x18\x04 \x01(\tR\x04name2\xfe\x03\n" +
 	"\x10PlacementService\x12K\n" +
 	"\x06Update\x12\x1f.tau.placement.v1.UpdateRequest\x1a .tau.placement.v1.UpdateResponse\x12K\n" +
 	"\x06Advise\x12\x1f.tau.placement.v1.AdviseRequest\x1a .tau.placement.v1.AdviseResponse\x12T\n" +
-	"\tProvision\x12\".tau.placement.v1.ProvisionRequest\x1a#.tau.placement.v1.ProvisionResponse\x12O\n" +
+	"\tProvision\x12\".tau.placement.v1.ProvisionRequest\x1a#.tau.placement.v1.ProvisionResponse\x12T\n" +
+	"\tListeners\x12\".tau.placement.v1.ListenersRequest\x1a#.tau.placement.v1.ListenersResponse\x12O\n" +
 	"\x05Watch\x12\".tau.protocolcache.v1.WatchRequest\x1a .tau.protocolcache.v1.WatchEvent0\x01\x12S\n" +
 	"\x06Forget\x12#.tau.protocolcache.v1.ForgetRequest\x1a$.tau.protocolcache.v1.ForgetResponseB\xcb\x01\n" +
 	"\x14com.tau.placement.v1B\x0ePlacementProtoP\x01ZAgithub.com/taubyte/tau/pkg/proto/gen/tau/placement/v1;placementv1\xa2\x02\x03TPX\xaa\x02\x10Tau.Placement.V1\xca\x02\x10Tau\\Placement\\V1\xe2\x02\x1cTau\\Placement\\V1\\GPBMetadata\xea\x02\x12Tau::Placement::V1b\x06proto3"
@@ -662,7 +827,7 @@ func file_tau_placement_v1_placement_proto_rawDescGZIP() []byte {
 	return file_tau_placement_v1_placement_proto_rawDescData
 }
 
-var file_tau_placement_v1_placement_proto_msgTypes = make([]protoimpl.MessageInfo, 9)
+var file_tau_placement_v1_placement_proto_msgTypes = make([]protoimpl.MessageInfo, 12)
 var file_tau_placement_v1_placement_proto_goTypes = []any{
 	(*UpdateRequest)(nil),     // 0: tau.placement.v1.UpdateRequest
 	(*Placement)(nil),         // 1: tau.placement.v1.Placement
@@ -673,30 +838,36 @@ var file_tau_placement_v1_placement_proto_goTypes = []any{
 	(*Candidate)(nil),         // 6: tau.placement.v1.Candidate
 	(*ProvisionRequest)(nil),  // 7: tau.placement.v1.ProvisionRequest
 	(*ProvisionResponse)(nil), // 8: tau.placement.v1.ProvisionResponse
-	(*v1.WatchRequest)(nil),   // 9: tau.protocolcache.v1.WatchRequest
-	(*v1.ForgetRequest)(nil),  // 10: tau.protocolcache.v1.ForgetRequest
-	(*v1.WatchEvent)(nil),     // 11: tau.protocolcache.v1.WatchEvent
-	(*v1.ForgetResponse)(nil), // 12: tau.protocolcache.v1.ForgetResponse
+	(*ListenersRequest)(nil),  // 9: tau.placement.v1.ListenersRequest
+	(*ListenersResponse)(nil), // 10: tau.placement.v1.ListenersResponse
+	(*Listener)(nil),          // 11: tau.placement.v1.Listener
+	(*v1.WatchRequest)(nil),   // 12: tau.protocolcache.v1.WatchRequest
+	(*v1.ForgetRequest)(nil),  // 13: tau.protocolcache.v1.ForgetRequest
+	(*v1.WatchEvent)(nil),     // 14: tau.protocolcache.v1.WatchEvent
+	(*v1.ForgetResponse)(nil), // 15: tau.protocolcache.v1.ForgetResponse
 }
 var file_tau_placement_v1_placement_proto_depIdxs = []int32{
 	1,  // 0: tau.placement.v1.UpdateRequest.placements:type_name -> tau.placement.v1.Placement
 	5,  // 1: tau.placement.v1.AdviseResponse.advice:type_name -> tau.placement.v1.Advice
 	6,  // 2: tau.placement.v1.Advice.candidates:type_name -> tau.placement.v1.Candidate
-	0,  // 3: tau.placement.v1.PlacementService.Update:input_type -> tau.placement.v1.UpdateRequest
-	3,  // 4: tau.placement.v1.PlacementService.Advise:input_type -> tau.placement.v1.AdviseRequest
-	7,  // 5: tau.placement.v1.PlacementService.Provision:input_type -> tau.placement.v1.ProvisionRequest
-	9,  // 6: tau.placement.v1.PlacementService.Watch:input_type -> tau.protocolcache.v1.WatchRequest
-	10, // 7: tau.placement.v1.PlacementService.Forget:input_type -> tau.protocolcache.v1.ForgetRequest
-	2,  // 8: tau.placement.v1.PlacementService.Update:output_type -> tau.placement.v1.UpdateResponse
-	4,  // 9: tau.placement.v1.PlacementService.Advise:output_type -> tau.placement.v1.AdviseResponse
-	8,  // 10: tau.placement.v1.PlacementService.Provision:output_type -> tau.placement.v1.ProvisionResponse
-	11, // 11: tau.placement.v1.PlacementService.Watch:output_type -> tau.protocolcache.v1.WatchEvent
-	12, // 12: tau.placement.v1.PlacementService.Forget:output_type -> tau.protocolcache.v1.ForgetResponse
-	8,  // [8:13] is the sub-list for method output_type
-	3,  // [3:8] is the sub-list for method input_type
-	3,  // [3:3] is the sub-list for extension type_name
-	3,  // [3:3] is the sub-list for extension extendee
-	0,  // [0:3] is the sub-list for field type_name
+	11, // 3: tau.placement.v1.ListenersResponse.listeners:type_name -> tau.placement.v1.Listener
+	0,  // 4: tau.placement.v1.PlacementService.Update:input_type -> tau.placement.v1.UpdateRequest
+	3,  // 5: tau.placement.v1.PlacementService.Advise:input_type -> tau.placement.v1.AdviseRequest
+	7,  // 6: tau.placement.v1.PlacementService.Provision:input_type -> tau.placement.v1.ProvisionRequest
+	9,  // 7: tau.placement.v1.PlacementService.Listeners:input_type -> tau.placement.v1.ListenersRequest
+	12, // 8: tau.placement.v1.PlacementService.Watch:input_type -> tau.protocolcache.v1.WatchRequest
+	13, // 9: tau.placement.v1.PlacementService.Forget:input_type -> tau.protocolcache.v1.ForgetRequest
+	2,  // 10: tau.placement.v1.PlacementService.Update:output_type -> tau.placement.v1.UpdateResponse
+	4,  // 11: tau.placement.v1.PlacementService.Advise:output_type -> tau.placement.v1.AdviseResponse
+	8,  // 12: tau.placement.v1.PlacementService.Provision:output_type -> tau.placement.v1.ProvisionResponse
+	10, // 13: tau.placement.v1.PlacementService.Listeners:output_type -> tau.placement.v1.ListenersResponse
+	14, // 14: tau.placement.v1.PlacementService.Watch:output_type -> tau.protocolcache.v1.WatchEvent
+	15, // 15: tau.placement.v1.PlacementService.Forget:output_type -> tau.protocolcache.v1.ForgetResponse
+	10, // [10:16] is the sub-list for method output_type
+	4,  // [4:10] is the sub-list for method input_type
+	4,  // [4:4] is the sub-list for extension type_name
+	4,  // [4:4] is the sub-list for extension extendee
+	0,  // [0:4] is the sub-list for field type_name
 }
 
 func init() { file_tau_placement_v1_placement_proto_init() }
@@ -710,7 +881,7 @@ func file_tau_placement_v1_placement_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_tau_placement_v1_placement_proto_rawDesc), len(file_tau_placement_v1_placement_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   9,
+			NumMessages:   12,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

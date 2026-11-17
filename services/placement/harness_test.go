@@ -103,6 +103,24 @@ func (c *cloud) publish(id string, compiled []byte) {
 	require.NoError(c.t, err)
 }
 
+// place publishes compiled as a revision of a project's prod placed in the region,
+// and withdraw as one placed nowhere.
+func (c *cloud) place(id string, revision uint64, compiled []byte) {
+	c.t.Helper()
+	c.publishViews(id, revision, compiled, []manifests.View{{Destination: tcc.DefaultRegion, Compiled: compiled}})
+}
+
+func (c *cloud) withdraw(id string, revision uint64, compiled []byte) {
+	c.t.Helper()
+	c.publishViews(id, revision, compiled, []manifests.View{})
+}
+
+func (c *cloud) publishViews(id string, revision uint64, compiled []byte, views []manifests.View) {
+	c.t.Helper()
+	_, err := c.reg.Local().Publish(c.t.Context(), manifests.Publication{Project: id, Environment: "prod", Revision: revision, Compiled: compiled, Views: views})
+	require.NoError(c.t, err)
+}
+
 // corpus is a project of instance/dream/projects compiled as a push of project would,
 // the way manifests is handed it.
 func corpus(t *testing.T, project, dir string) []byte {

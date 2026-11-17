@@ -198,3 +198,58 @@ func TestAnAnswerKeptBeforeAnySessionIsReadAgainOnceOneIsLive(t *testing.T) {
 		return err == nil && project == "shop"
 	}, 5*time.Second, 10*time.Millisecond, "an answer kept unwatched for an hour is read again, and watched, once a session is live")
 }
+
+// told is a reader told each change of what it keeps.
+type told chan struct{}
+
+func (t told) Changed() {
+	select {
+	case t <- struct{}{}:
+	default:
+	}
+}
+
+// Which deployments are placed in the region is kept until it changes, and a reader
+// that asked is told when it does: a deployment placed there, and one withdrawn.
+func TestTheRegionsDeploymentsAreKeptAndAReaderIsToldTheyChanged(t *testing.T) {
+	mn := peertest.Net(t)
+	registers, services, reader := connected(t, mn, 1)
+	reader.region = "region-1"
+	v := viewsOn(reader, ids(reader, registers), protocolcache.DefaultWatcherLimits, watchedOnly)
+	t.Cleanup(func() { v.Close() })
+	changes := make(told, 1)
+	v.Tell(changes)
+	live(t, v, 1)
+
+	as, err := v.Assigned(t.Context())
+	require.NoError(t, err)
+	require.Empty(t, as)
+	require.Equal(t, 1, v.assigned.Len(), "the answer is kept")
+
+	publish := func(revision uint64, views []View) {
+		_, err := services[0].Local().Publish(t.Context(), Publication{Project: "shop", Environment: "prod", Revision: revision, Compiled: []byte("shop"), Views: views})
+		require.NoError(t, err)
+	}
+	toldOnce := func(why string) {
+		t.Helper()
+		select {
+		case <-changes:
+		case <-time.After(10 * time.Second):
+			t.Fatal(why)
+		}
+	}
+
+	publish(1, []View{{Destination: "region-1", Compiled: []byte("shop region-1")}})
+	toldOnce("the reader was not told a deployment was placed in its region")
+	as, err = v.Assigned(t.Context())
+	require.NoError(t, err)
+	require.Len(t, as, 1)
+	require.Equal(t, "shop", as[0].Project)
+
+	publish(2, []View{})
+	toldOnce("the reader was not told the deployment was withdrawn")
+	require.Eventually(t, func() bool {
+		as, err := v.Assigned(t.Context())
+		return err == nil && len(as) == 0
+	}, 10*time.Second, 10*time.Millisecond)
+}

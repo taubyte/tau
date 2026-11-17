@@ -39,6 +39,40 @@ func TestAnAbsenceIsCachedUntilItsKeyIsWritten(t *testing.T) {
 	}, 10*time.Second, 10*time.Millisecond)
 }
 
+// told is a reader told each change of what it caches.
+type told chan struct{}
+
+func (t told) Changed() {
+	select {
+	case t <- struct{}{}:
+	default:
+	}
+}
+
+// A reader that asked to be told is told when an answer it caches changes, and reads
+// the new one.
+func TestAReaderIsToldAnAnswerChanged(t *testing.T) {
+	f, w, c := cached(t, 1, watchedOnly)
+	live(t, w, 1)
+	changes := make(told, 1)
+	c.Tell(changes)
+
+	f.nodes[0].set("k", "v1")
+	v, err := c.Get(t.Context(), keyRead{key: "k"})
+	require.NoError(t, err)
+	require.Equal(t, "v1", v)
+
+	f.nodes[0].set("k", "v2")
+	select {
+	case <-changes:
+	case <-time.After(10 * time.Second):
+		t.Fatal("the reader was never told")
+	}
+	v, err = c.Get(t.Context(), keyRead{key: "k"})
+	require.NoError(t, err)
+	require.Equal(t, "v2", v)
+}
+
 func TestTwoNodesKeepAReaderWhenOneGoes(t *testing.T) {
 	f, w, c := cached(t, 2, watchedOnly)
 	live(t, w, 2)
@@ -222,11 +256,18 @@ func (refusing) Dial(libp2ppeer.ID) (*node, error) { return nil, errors.New("ref
 
 func TestAnAnswerCachedBeforeAnySessionIsReadAgainOnceOneIsLive(t *testing.T) {
 	f, w, c := cached(t, 1, watchedOnly)
+	changes := make(told, 1)
+	c.Tell(changes)
 
 	// The first read opens the watcher and does not wait for it.
 	_, err := c.Get(t.Context(), keyRead{key: "early"})
 	require.ErrorIs(t, err, errAbsent)
 	live(t, w, 1)
+	select {
+	case <-changes:
+	case <-time.After(10 * time.Second):
+		t.Fatal("a reader holding an answer nobody watched was not told a session went live")
+	}
 
 	f.nodes[0].set("early", "v")
 	require.Eventually(t, func() bool {

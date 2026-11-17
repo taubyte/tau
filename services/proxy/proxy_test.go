@@ -21,9 +21,10 @@ import (
 	"github.com/taubyte/tau/p2p/peer/peertest"
 	"github.com/taubyte/tau/pkg/invoke"
 	"github.com/taubyte/tau/pkg/specs"
-	schema "github.com/taubyte/tau/pkg/tcc/taubyte/v2/schema"
 	"github.com/taubyte/tau/services/manifests"
 	"github.com/taubyte/tau/services/manifests/manifeststest"
+	placements "github.com/taubyte/tau/services/placement"
+	"github.com/taubyte/tau/services/placement/placementtest"
 	vaultService "github.com/taubyte/tau/services/vault"
 	"github.com/taubyte/tau/services/vault/vaulttest"
 	"github.com/taubyte/tau/services/worker/engine"
@@ -42,7 +43,7 @@ const (
 )
 
 // compiledBytes is a project with one proxy forwarding to one service, as manifests
-// holds it.
+// holds it; with no proxy, the project without it.
 func compiledBytes(t *testing.T, proxy map[string]any) []byte {
 	t.Helper()
 
@@ -70,6 +71,11 @@ func compiledBytes(t *testing.T, proxy map[string]any) []byte {
 			"projects/" + projectID + "/zone/shop/links": []any{
 				"branches/main/projects/" + projectID + "/zone/" + zoneID},
 		},
+	}
+
+	if proxy == nil {
+		delete(doc["object"].(map[string]any), "proxy")
+		delete(doc["indexes"].(map[string]any), "projects/"+projectID+"/proxy/pgwire/links")
 	}
 
 	raw, err := json.Marshal(doc)
@@ -211,14 +217,15 @@ func (w *warnings) len() int {
 }
 
 // cloud is what a proxy reaches, each on an instance of its own and found by
-// discovery: manifests holding the project, a vault, and the worker.
+// discovery: manifests holding the project, a vault, the worker, and placement once
+// placing has added it.
 type cloud struct {
-	mn       *peer.Mocknet
-	nodes    []*servicetest.Instance
-	register *manifeststest.Register
-	vault    *vaulttest.Vault
-	revision uint64
-	placed   bool
+	mn        *peer.Mocknet
+	nodes     []*servicetest.Instance
+	register  *manifeststest.Register
+	vault     *vaulttest.Vault
+	placement *placementtest.Placement
+	revision  uint64
 }
 
 // newCloud is a cloud deploying res, its worker w.
@@ -232,37 +239,28 @@ func newCloud(t *testing.T, res map[string]any, w *workers) *cloud {
 	return c
 }
 
-// deploy publishes res as the project's next revision, placed in the proxy's region
-// once place has placed it there, and otherwise a whole object no region lists, which
-// a proxy serves only when a test hands it a listener.
+// deploy publishes res as the project's next revision.
 func (c *cloud) deploy(t *testing.T, res map[string]any) {
 	t.Helper()
-	compiled := compiledBytes(t, res)
-	var views []manifests.View
-	if c.placed {
-		views = []manifests.View{{Destination: schema.DefaultRegion, Compiled: compiled}}
-	}
-	c.publish(t, compiled, views)
-}
-
-// place publishes res placed in the proxy's region, whose sweep then serves it.
-func (c *cloud) place(t *testing.T, res map[string]any) {
-	t.Helper()
-	c.placed = true
-	c.deploy(t, res)
-}
-
-// withdraw publishes the next revision placed in no region at all.
-func (c *cloud) withdraw(t *testing.T, res map[string]any) {
-	t.Helper()
-	c.placed = false
-	c.publish(t, compiledBytes(t, res), []manifests.View{})
-}
-
-func (c *cloud) publish(t *testing.T, compiled []byte, views []manifests.View) {
-	t.Helper()
 	c.revision++
-	c.register.Publish(t, manifests.Publication{Project: projectID, Environment: "prod", Revision: c.revision, Compiled: compiled, Views: views})
+	c.register.Publish(t, manifests.Publication{Project: projectID, Environment: "prod", Revision: c.revision, Compiled: compiledBytes(t, res)})
+}
+
+// placing adds placement, which has each proxy carry what carry says.
+func (c *cloud) placing(t *testing.T) {
+	t.Helper()
+	in := servicetest.New(t, c.mn, c.nodes...)
+	c.placement = placementtest.Serve(t, in)
+	c.nodes = append(c.nodes, in)
+}
+
+// carry is what placement has s carry from now on.
+func (c *cloud) carry(s *Service, binds ...Bind) {
+	ls := make([]placements.Listener, 0, len(binds))
+	for _, b := range binds {
+		ls = append(ls, placements.Listener{Project: b.Project, Environment: b.Environment, Scope: b.Scope, Name: b.Name})
+	}
+	c.placement.SetListeners(s.h.Peer().ID(), ls...)
 }
 
 // proxy is a proxy started on an instance of its own in the cloud, its section cfg.
@@ -277,7 +275,11 @@ func (c *cloud) proxy(t *testing.T, cfg Config) (*Service, *warnings) {
 		*into.(*hostConfig) = hostConfig{Config: cfg, CloudFqdn: cfg.CloudFqdn}
 		return nil
 	})
-	for _, id := range []protocol.ID{manifests.Protocol, vaultService.Protocol, engine.Protocol} {
+	found := []protocol.ID{manifests.Protocol, vaultService.Protocol, engine.Protocol}
+	if c.placement != nil {
+		found = append(found, placements.Protocol)
+	}
+	for _, id := range found {
 		require.Eventually(t, func() bool { return len(in.Find(id).Known()) > 0 }, 10*time.Second, 10*time.Millisecond, "discovery never found %s", id)
 	}
 	s, err := New(in.For(t, Name))
@@ -288,7 +290,8 @@ func (c *cloud) proxy(t *testing.T, cfg Config) (*Service, *warnings) {
 	return s, said
 }
 
-// served is a proxy in a cloud deploying res where no region lists it.
+// served is a proxy in a cloud deploying res, with no placement to say what it
+// carries.
 func served(t *testing.T, cfg Config, res map[string]any, w *workers) (*Service, *warnings) {
 	t.Helper()
 	return newCloud(t, res, w).proxy(t, cfg)

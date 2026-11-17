@@ -3,13 +3,13 @@ package proxy
 import (
 	"context"
 	"fmt"
-	"sort"
 
 	logging "github.com/ipfs/go-log/v2"
 
 	"github.com/taubyte/tau/core/service"
 	"github.com/taubyte/tau/pkg/specs"
 	"github.com/taubyte/tau/services/manifests"
+	placements "github.com/taubyte/tau/services/placement"
 	vaultService "github.com/taubyte/tau/services/vault"
 	"github.com/taubyte/tau/services/worker/placement"
 )
@@ -30,9 +30,10 @@ type hostConfig struct {
 
 func (s *Service) Descriptor() service.Descriptor { return Descriptor }
 
-// Start serves its proxies the way a gateway serves its routes: their projects read
-// from manifests, each connection forwarded to the worker placement advises, a
-// terminated certificate a secret read through the secrets client.
+// Start serves its proxies the way a gateway serves its routes: those placement has
+// it carry, their projects read from manifests, each connection forwarded to the
+// worker placement advises, a terminated certificate a secret read through the
+// secrets client.
 func (s *Service) Start(ctx context.Context) error {
 	h, cfg := s.h, s.section
 	workers, err := placement.On(h)
@@ -46,8 +47,12 @@ func (s *Service) Start(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	s.assemble(cfg.Config, parts{projects: projects, workers: workers, secrets: vault, deployments: region{assigned: views, projects: projects}})
-	s.reportTo(h)
+	advice := placements.NewClient(h)
+	views.Tell(s.told)
+	advice.Tell(s.told)
+	s.assemble(cfg.Config, parts{projects: projects, workers: workers, secrets: vault, listeners: carried{advice}})
+	s.reportTo(h, advice)
+	s.owned = append(s.owned, advice)
 	sweep, stop := context.WithCancel(context.WithoutCancel(ctx))
 	s.stop, s.done = stop, make(chan struct{})
 	go func() {
@@ -57,55 +62,17 @@ func (s *Service) Start(ctx context.Context) error {
 	return nil
 }
 
-// Assignments is every deployment placed in this proxy's region (manifests.Views).
-type Assignments interface {
-	Assigned(ctx context.Context) ([]manifests.Assignment, error)
-}
+// carried is what placement has this proxy carry, as what it binds.
+type carried struct{ placement *placements.Client }
 
-// region is every proxy resource the deployments placed in this proxy's region
-// declare, read from their compiled projects.
-type region struct {
-	assigned Assignments
-	projects Projects
-}
-
-// Proxies fails when the region's deployments cannot be listed.
-func (r region) Proxies(ctx context.Context) (Held, error) {
-	assigned, err := r.assigned.Assigned(ctx)
+func (c carried) Listeners(ctx context.Context) ([]Bind, error) {
+	ls, err := c.placement.Listeners(ctx)
 	if err != nil {
-		return Held{}, err
+		return nil, err
 	}
-	var out []Bind
-	unread := map[manifests.Deployment]bool{}
-	for _, d := range assigned {
-		at := manifests.Deployment{Project: d.Project, Environment: d.Environment}
-		proj, _, err := r.projects.At(ctx, at)
-		if err != nil {
-			unread[at] = true
-			continue
-		}
-		eachScope(proj, nil, func(scope []string) {
-			names, err := proj.Names(scope, specs.KindProxy)
-			if err != nil {
-				return
-			}
-			for _, name := range names {
-				out = append(out, Bind{Project: d.Project, Environment: d.Environment, Scope: append([]string(nil), scope...), Name: name})
-			}
-		})
+	out := make([]Bind, 0, len(ls))
+	for _, l := range ls {
+		out = append(out, Bind{Project: l.Project, Environment: l.Environment, Scope: l.Scope, Name: l.Name})
 	}
-	sort.Slice(out, func(i, j int) bool { return out[i].Key() < out[j].Key() })
-	return Held{Binds: out, Unread: unread}, nil
-}
-
-// eachScope visits scope and every namespace under it.
-func eachScope(proj *specs.Project, scope []string, visit func(scope []string)) {
-	visit(scope)
-	scopes, err := proj.Scopes(scope)
-	if err != nil {
-		return
-	}
-	for _, namespace := range scopes {
-		eachScope(proj, append(append([]string{}, scope...), namespace), visit)
-	}
+	return out, nil
 }

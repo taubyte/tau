@@ -167,15 +167,22 @@ func (c *Client) ResolveView(ctx context.Context, project, environment, destinat
 
 // Assigned is every deployment a destination holds a view of now.
 func (c *Client) Assigned(ctx context.Context, destination string) ([]Assignment, error) {
-	res, err := c.svc.Assigned(ctx, connect.NewRequest(&manifestsv1.DestinationRequest{Destination: destination}))
+	as, _, err := c.assignedAs(ctx, destination, protocolcache.Bind{})
+	return as, err
+}
+
+func (c *Client) assignedAs(ctx context.Context, destination string, b protocolcache.Bind) ([]Assignment, bool, error) {
+	req := connect.NewRequest(&manifestsv1.DestinationRequest{Destination: destination})
+	b.On(req.Header())
+	res, err := c.svc.Assigned(ctx, req)
 	if err != nil {
-		return nil, unwire(err)
+		return nil, protocolcache.WasBound(nil, err), unwire(err)
 	}
 	var out []Assignment
 	for _, a := range res.Msg.GetAssignments() {
 		out = append(out, Assignment{Project: a.GetProject(), Environment: a.GetEnvironment(), View: viewFromWire(a.GetView())})
 	}
-	return out, nil
+	return out, protocolcache.WasBound(res.Header(), nil), nil
 }
 
 func unwire(err error) error {

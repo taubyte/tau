@@ -426,8 +426,6 @@ func (a answers) Crons(ctx context.Context) ([]engine.Schedule, error) {
 // Worker is the worker this node runs, nil before it starts.
 func (n *Service) Worker() *engine.Service { return n.worker }
 
-// At, Resolve and Proxies are what the worker holds: a deployment's compiled project,
-// what one of its resources runs, and the proxies in what it holds.
 // Placements is the deployments this node's worker holds, as placement names them.
 func (n *Service) Placements() []string {
 	if n.worker == nil {
@@ -436,6 +434,8 @@ func (n *Service) Placements() []string {
 	return n.worker.Placements()
 }
 
+// At and Resolve are what the worker holds: a deployment's compiled project, and what
+// one of its resources runs.
 func (n *Service) At(ctx context.Context, at manifests.Deployment) (*specs.Project, manifests.Pointer, error) {
 	return n.worker.At(ctx, at)
 }

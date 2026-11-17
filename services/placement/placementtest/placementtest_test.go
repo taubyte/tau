@@ -1,7 +1,9 @@
 package placementtest_test
 
 import (
+	"encoding/json"
 	"errors"
+	"path/filepath"
 	"testing"
 	"time"
 
@@ -10,8 +12,10 @@ import (
 	"github.com/taubyte/tau/core/service"
 	"github.com/taubyte/tau/core/service/servicetest"
 	"github.com/taubyte/tau/p2p/peer/peertest"
+	tcc "github.com/taubyte/tau/pkg/tcc/taubyte/v2/schema"
 	cmmock "github.com/taubyte/tau/services/cm/mock"
 	"github.com/taubyte/tau/services/cm/settings"
+	"github.com/taubyte/tau/services/manifests"
 	placements "github.com/taubyte/tau/services/placement"
 	"github.com/taubyte/tau/services/placement/placementtest"
 )
@@ -116,4 +120,64 @@ func TestTheMockAnswersEveryResourceFailsAndRecords(t *testing.T) {
 	mock.Fail(nil)
 	_, err = c.Advise(t.Context(), "gateway", "fourth.example.com")
 	require.NoError(t, err)
+}
+
+// listening is what a proxy reading c is told it carries, once it says want.
+func listening(t *testing.T, c *placements.Client, want int) []placements.Listener {
+	t.Helper()
+	var out []placements.Listener
+	require.Eventually(t, func() bool {
+		var err error
+		out, err = c.Listeners(t.Context())
+		return err == nil && len(out) == want
+	}, 30*time.Second, 20*time.Millisecond, "the proxy was never told it carries %d", want)
+	return out
+}
+
+// The mock tells a proxy what placement does: the proxy resources it carries, field
+// for field, and a change to them.
+func TestTheMockTellsAProxyWhatPlacementDoes(t *testing.T) {
+	const project = "5b2f0c1e-8a4d-4f6b-9c3e-2d7a1b8e4f60"
+	cc, err := tcc.New(tcc.WithLocal(filepath.Join("..", "..", "..", "instance", "dream", "projects", "with", "proxy")), tcc.WithBranch("main"), tcc.WithProject(project))
+	require.NoError(t, err)
+	obj, _, err := cc.Compile(t.Context())
+	require.NoError(t, err)
+	compiled, err := json.Marshal(obj.Flat())
+	require.NoError(t, err)
+
+	mn := peertest.Net(t)
+	node := servicetest.New(t, mn)
+	node.Start(t, service.CM, cmmock.New(settings.Defaults()).On(node.For(t, service.CM)))
+	reg, err := manifests.New(node.For(t, manifests.Descriptor.Name))
+	require.NoError(t, err)
+	node.Start(t, manifests.Descriptor.Name, reg)
+	_, err = reg.Local().Publish(t.Context(), manifests.Publication{Project: project, Environment: "prod", Revision: 1, Compiled: compiled,
+		Views: []manifests.View{{Destination: tcc.DefaultRegion, Compiled: compiled}}})
+	require.NoError(t, err)
+	p, err := placements.New(node.For(t, placements.Descriptor.Name))
+	require.NoError(t, err)
+	node.Start(t, placements.Descriptor.Name, p)
+
+	at := servicetest.New(t, mn, node)
+	real := placements.NewClient(servicetest.As(at, proxy))
+	t.Cleanup(func() { real.Close() })
+	require.Eventually(t, func() bool { return real.Update(t.Context(), proxy, placements.Report{Room: 1}) == nil }, 30*time.Second, 20*time.Millisecond)
+	carried := listening(t, real, 1)
+
+	apart := peertest.Net(t)
+	m := servicetest.New(t, apart)
+	mock := placementtest.Serve(t, m)
+	in := servicetest.New(t, apart, m)
+	mocked := placements.NewClient(servicetest.As(in, proxy))
+	t.Cleanup(func() { mocked.Close() })
+
+	require.Empty(t, listening(t, mocked, 0), "a proxy nothing was set for carries nothing")
+	mock.SetListeners(in.ID(), carried...)
+	require.Equal(t, carried, listening(t, mocked, 1), "a change reaches a proxy that holds the first answer")
+
+	mock.Fail(errors.New("placement is out"))
+	require.Eventually(t, func() bool {
+		_, err := mocked.Listeners(t.Context())
+		return err != nil
+	}, 10*time.Second, 10*time.Millisecond, "a placement that cannot answer is an error")
 }

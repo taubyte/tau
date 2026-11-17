@@ -91,6 +91,27 @@ message ProvisionResponse {
   string reason = 2;
 }
 
+// ListenersRequest asks which proxy resources the calling proxy carries: the
+// calling node is the peer the call came from.
+message ListenersRequest {}
+
+// ListenersResponse is every proxy resource of the deployments placed in this
+// region that placement has the calling proxy carry: each on the first of its
+// candidates at first, and on more as each one carrying it passes the policy's
+// load, as many as its advice's carriers.
+message ListenersResponse {
+  repeated Listener listeners = 1;
+}
+
+// Listener is one proxy resource: the deployment it is in, the namespace chain
+// holding it, outermost first, and its name.
+message Listener {
+  string project = 1;
+  string environment = 2;
+  repeated string scope = 3;
+  string name = 4;
+}
+
 service PlacementService {
   // Update is a service's report: its capacity and its placements.
   rpc Update(UpdateRequest) returns (UpdateResponse);
@@ -100,6 +121,9 @@ service PlacementService {
 
   // Provision asks permission to start a new instance.
   rpc Provision(ProvisionRequest) returns (ProvisionResponse);
+
+  // Listeners answers which proxy resources the calling proxy carries.
+  rpc Listeners(ListenersRequest) returns (ListenersResponse);
 
   // Watch is a reader's session over the advice it caches: see protocolcache.
   rpc Watch(tau.protocolcache.v1.WatchRequest) returns (stream tau.protocolcache.v1.WatchEvent);

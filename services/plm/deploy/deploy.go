@@ -454,15 +454,11 @@ func sameViews(ctx context.Context, r Manifests, projectID, environment string, 
 // project's records.
 func hostsOf(p *specs.Project, cloudFqdn string) (hosts, incomplete []string) {
 	for _, h := range p.Hosts() {
-		if !h.Generated {
-			hosts = append(hosts, h.Fqdn)
-			continue
-		}
-		if cloudFqdn == "" {
+		if fqdn := h.In(cloudFqdn); fqdn != "" {
+			hosts = append(hosts, fqdn)
+		} else {
 			incomplete = append(incomplete, h.Fqdn)
-			continue
 		}
-		hosts = append(hosts, h.Fqdn+"."+cloudFqdn)
 	}
 
 	// Never generated: a zone is the author's, delegated here.

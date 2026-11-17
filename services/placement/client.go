@@ -67,21 +67,31 @@ type Report struct {
 	Addresses []string
 }
 
+// Listener is one proxy resource placement has a proxy carry.
+type Listener struct {
+	Project, Environment string
+	// Scope is the namespace chain holding it, outermost first.
+	Scope []string
+	Name  string
+}
+
 // Reports is a service that reports to placement: what it says at each report.
 type Reports interface {
 	Report() Report
 }
 
 // Client is placement as the services it places reach it: a service reports
-// itself (Update) and asks before it starts an instance (Provision), and a reader
-// asks which nodes serve a resource (Advise). An answer read from a placement node
+// itself (Update) and asks before it starts an instance (Provision), a reader asks
+// which nodes serve a resource (Advise), and a proxy which proxy resources it
+// carries (Listeners). An answer read from a placement node
 // elsewhere is cached until that node says it changed, or the session it was bound
 // to ends (pkg/protocolcache), so no request waits on placement. Placement on the
 // reader's own node is asked directly.
 type Client struct {
-	h      service.Host
-	w      *protocolcache.Watcher[*node]
-	advice *protocolcache.Cache[*node, adviceRead, Advice]
+	h         service.Host
+	w         *protocolcache.Watcher[*node]
+	advice    *protocolcache.Cache[*node, adviceRead, Advice]
+	listeners *protocolcache.Cache[*node, listenersRead, []Listener]
 
 	mu    sync.Mutex
 	conns map[peer.ID]*rpc.Client
@@ -92,8 +102,9 @@ func NewClient(h service.Host) *Client {
 	w := protocolcache.NewWatcher[*node](placements{h}, protocolcache.DefaultWatcherLimits)
 	return &Client{
 		h: h, w: w,
-		advice: protocolcache.NewCache[*node, adviceRead, Advice](w, protocolcache.DefaultCacheLimits, nil),
-		conns:  map[peer.ID]*rpc.Client{},
+		advice:    protocolcache.NewCache[*node, adviceRead, Advice](w, protocolcache.DefaultCacheLimits, nil),
+		listeners: protocolcache.NewCache[*node, listenersRead, []Listener](w, protocolcache.DefaultCacheLimits, nil),
+		conns:     map[peer.ID]*rpc.Client{},
 	}
 }
 
@@ -230,6 +241,34 @@ func (c *Client) Carrying(ctx context.Context, service, resource string, self pe
 
 func (c *Client) advised(ctx context.Context, service, resource string) (Advice, error) {
 	return c.advice.Get(ctx, adviceRead{service: service, resource: resource})
+}
+
+// Tell has to told whenever an answer this client caches changes.
+func (c *Client) Tell(to protocolcache.Changed) {
+	c.advice.Tell(to)
+	c.listeners.Tell(to)
+}
+
+// Listeners is every proxy resource placement has this node's proxy carry.
+func (c *Client) Listeners(ctx context.Context) ([]Listener, error) {
+	return c.listeners.Get(ctx, listenersRead{})
+}
+
+// listenersRead is the proxy resources a proxy carries, as it caches them.
+type listenersRead struct{}
+
+func (listenersRead) From(ctx context.Context, n *node, b protocolcache.Bind) ([]Listener, bool, error) {
+	req := connect.NewRequest(&placementv1.ListenersRequest{})
+	b.On(req.Header())
+	res, err := n.svc.Listeners(ctx, req)
+	if err != nil {
+		return nil, false, err
+	}
+	out := make([]Listener, 0, len(res.Msg.GetListeners()))
+	for _, l := range res.Msg.GetListeners() {
+		out = append(out, Listener{Project: l.GetProject(), Environment: l.GetEnvironment(), Scope: l.GetScope(), Name: l.GetName()})
+	}
+	return out, protocolcache.WasBound(res.Header(), nil), nil
 }
 
 // Update reports this node's service.

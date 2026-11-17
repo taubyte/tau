@@ -87,13 +87,7 @@ func (s *Service) hostOf(proj *specs.Project, id string) string {
 		if h.Kind != kind || h.Name != name || !slices.Equal(h.Scope, scope) {
 			continue
 		}
-		if !h.Generated {
-			return h.Fqdn
-		}
-		if s.cfg.CloudFqdn == "" {
-			return ""
-		}
-		return h.Fqdn + "." + s.cfg.CloudFqdn
+		return h.In(s.cfg.CloudFqdn)
 	}
 	return ""
 }

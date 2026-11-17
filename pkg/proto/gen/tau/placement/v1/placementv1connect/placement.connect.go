@@ -46,6 +46,9 @@ const (
 	// PlacementServiceProvisionProcedure is the fully-qualified name of the PlacementService's
 	// Provision RPC.
 	PlacementServiceProvisionProcedure = "/tau.placement.v1.PlacementService/Provision"
+	// PlacementServiceListenersProcedure is the fully-qualified name of the PlacementService's
+	// Listeners RPC.
+	PlacementServiceListenersProcedure = "/tau.placement.v1.PlacementService/Listeners"
 	// PlacementServiceWatchProcedure is the fully-qualified name of the PlacementService's Watch RPC.
 	PlacementServiceWatchProcedure = "/tau.placement.v1.PlacementService/Watch"
 	// PlacementServiceForgetProcedure is the fully-qualified name of the PlacementService's Forget RPC.
@@ -60,6 +63,8 @@ type PlacementServiceClient interface {
 	Advise(context.Context, *connect.Request[v1.AdviseRequest]) (*connect.Response[v1.AdviseResponse], error)
 	// Provision asks permission to start a new instance.
 	Provision(context.Context, *connect.Request[v1.ProvisionRequest]) (*connect.Response[v1.ProvisionResponse], error)
+	// Listeners answers which proxy resources the calling proxy carries.
+	Listeners(context.Context, *connect.Request[v1.ListenersRequest]) (*connect.Response[v1.ListenersResponse], error)
 	// Watch is a reader's session over the advice it caches: see protocolcache.
 	Watch(context.Context, *connect.Request[v11.WatchRequest]) (*connect.ServerStreamForClient[v11.WatchEvent], error)
 	// Forget releases entries a reader no longer caches.
@@ -95,6 +100,12 @@ func NewPlacementServiceClient(httpClient connect.HTTPClient, baseURL string, op
 			connect.WithSchema(placementServiceMethods.ByName("Provision")),
 			connect.WithClientOptions(opts...),
 		),
+		listeners: connect.NewClient[v1.ListenersRequest, v1.ListenersResponse](
+			httpClient,
+			baseURL+PlacementServiceListenersProcedure,
+			connect.WithSchema(placementServiceMethods.ByName("Listeners")),
+			connect.WithClientOptions(opts...),
+		),
 		watch: connect.NewClient[v11.WatchRequest, v11.WatchEvent](
 			httpClient,
 			baseURL+PlacementServiceWatchProcedure,
@@ -115,6 +126,7 @@ type placementServiceClient struct {
 	update    *connect.Client[v1.UpdateRequest, v1.UpdateResponse]
 	advise    *connect.Client[v1.AdviseRequest, v1.AdviseResponse]
 	provision *connect.Client[v1.ProvisionRequest, v1.ProvisionResponse]
+	listeners *connect.Client[v1.ListenersRequest, v1.ListenersResponse]
 	watch     *connect.Client[v11.WatchRequest, v11.WatchEvent]
 	forget    *connect.Client[v11.ForgetRequest, v11.ForgetResponse]
 }
@@ -132,6 +144,11 @@ func (c *placementServiceClient) Advise(ctx context.Context, req *connect.Reques
 // Provision calls tau.placement.v1.PlacementService.Provision.
 func (c *placementServiceClient) Provision(ctx context.Context, req *connect.Request[v1.ProvisionRequest]) (*connect.Response[v1.ProvisionResponse], error) {
 	return c.provision.CallUnary(ctx, req)
+}
+
+// Listeners calls tau.placement.v1.PlacementService.Listeners.
+func (c *placementServiceClient) Listeners(ctx context.Context, req *connect.Request[v1.ListenersRequest]) (*connect.Response[v1.ListenersResponse], error) {
+	return c.listeners.CallUnary(ctx, req)
 }
 
 // Watch calls tau.placement.v1.PlacementService.Watch.
@@ -152,6 +169,8 @@ type PlacementServiceHandler interface {
 	Advise(context.Context, *connect.Request[v1.AdviseRequest]) (*connect.Response[v1.AdviseResponse], error)
 	// Provision asks permission to start a new instance.
 	Provision(context.Context, *connect.Request[v1.ProvisionRequest]) (*connect.Response[v1.ProvisionResponse], error)
+	// Listeners answers which proxy resources the calling proxy carries.
+	Listeners(context.Context, *connect.Request[v1.ListenersRequest]) (*connect.Response[v1.ListenersResponse], error)
 	// Watch is a reader's session over the advice it caches: see protocolcache.
 	Watch(context.Context, *connect.Request[v11.WatchRequest], *connect.ServerStream[v11.WatchEvent]) error
 	// Forget releases entries a reader no longer caches.
@@ -183,6 +202,12 @@ func NewPlacementServiceHandler(svc PlacementServiceHandler, opts ...connect.Han
 		connect.WithSchema(placementServiceMethods.ByName("Provision")),
 		connect.WithHandlerOptions(opts...),
 	)
+	placementServiceListenersHandler := connect.NewUnaryHandler(
+		PlacementServiceListenersProcedure,
+		svc.Listeners,
+		connect.WithSchema(placementServiceMethods.ByName("Listeners")),
+		connect.WithHandlerOptions(opts...),
+	)
 	placementServiceWatchHandler := connect.NewServerStreamHandler(
 		PlacementServiceWatchProcedure,
 		svc.Watch,
@@ -203,6 +228,8 @@ func NewPlacementServiceHandler(svc PlacementServiceHandler, opts ...connect.Han
 			placementServiceAdviseHandler.ServeHTTP(w, r)
 		case PlacementServiceProvisionProcedure:
 			placementServiceProvisionHandler.ServeHTTP(w, r)
+		case PlacementServiceListenersProcedure:
+			placementServiceListenersHandler.ServeHTTP(w, r)
 		case PlacementServiceWatchProcedure:
 			placementServiceWatchHandler.ServeHTTP(w, r)
 		case PlacementServiceForgetProcedure:
@@ -226,6 +253,10 @@ func (UnimplementedPlacementServiceHandler) Advise(context.Context, *connect.Req
 
 func (UnimplementedPlacementServiceHandler) Provision(context.Context, *connect.Request[v1.ProvisionRequest]) (*connect.Response[v1.ProvisionResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("tau.placement.v1.PlacementService.Provision is not implemented"))
+}
+
+func (UnimplementedPlacementServiceHandler) Listeners(context.Context, *connect.Request[v1.ListenersRequest]) (*connect.Response[v1.ListenersResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("tau.placement.v1.PlacementService.Listeners is not implemented"))
 }
 
 func (UnimplementedPlacementServiceHandler) Watch(context.Context, *connect.Request[v11.WatchRequest], *connect.ServerStream[v11.WatchEvent]) error {

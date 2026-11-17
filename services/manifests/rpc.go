@@ -137,15 +137,17 @@ func (h *handler) Forget(_ context.Context, req *connect.Request[protocolcachev1
 
 // Assigned is every deployment a destination holds a view of now.
 func (h *handler) Assigned(ctx context.Context, req *connect.Request[manifestsv1.DestinationRequest]) (*connect.Response[manifestsv1.Assignments], error) {
-	as, err := h.s.reg.Assigned(ctx, req.Msg.GetDestination())
+	as, bound, err := boundRead(h.s, req.Header(), func(r *State) ([]Assignment, error) {
+		return r.Assigned(ctx, req.Msg.GetDestination())
+	})
 	if err != nil {
-		return nil, wire(err)
+		return nil, protocolcache.Marked(wire(err), bound)
 	}
 	out := &manifestsv1.Assignments{}
 	for _, a := range as {
 		out.Assignments = append(out.Assignments, &manifestsv1.Assignment{Project: a.Project, Environment: a.Environment, View: viewPointer(a.View)})
 	}
-	return connect.NewResponse(out), nil
+	return protocolcache.MarkedResponse(connect.NewResponse(out), bound), nil
 }
 
 // wire is the one code table: every connect.NewError in this package goes

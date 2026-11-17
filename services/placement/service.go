@@ -4,9 +4,9 @@
 // Gateways, proxies, workers, primitives and streams report their capacity and
 // their placements with Update; the collector feeds those into placement's
 // database, a musql database on a raft group of placement's nodes. Nothing reads
-// the database directly: readers ask query (Advise, Provision), which looks at the
-// manifests and the region's policy, and cache what they read through
-// pkg/protocolcache, told when it changes. A garbage collector, on the node leading
+// the database directly: readers ask query (Advise, Provision, and Listeners, which
+// proxy resources a proxy carries), which looks at the manifests and the region's
+// policy, and cache what they read through pkg/protocolcache, told when it changes. A garbage collector, on the node leading
 // the group, checks placements with the services that reported them, forgets what a
 // service it cannot reach held once it has been silent past the policy, and cleans
 // up what is stale.
@@ -57,6 +57,12 @@ func withSweep(d time.Duration) Option {
 	}
 }
 
+// hostConfig is what placement reads off its node: the cloud's zone, which completes
+// a generated host.
+type hostConfig struct {
+	CloudFqdn string `yaml:"cloudfqdn,omitempty"`
+}
+
 // New makes placement on its node.
 func New(h service.Host, opts ...Option) (service.Service, error) {
 	o := options{limits: protocolcache.DefaultLimits, sweep: sweepEvery}
@@ -65,12 +71,17 @@ func New(h service.Host, opts ...Option) (service.Service, error) {
 			return nil, fmt.Errorf("placement: %w", err)
 		}
 	}
-	return &server{h: h, o: o}, nil
+	var cfg hostConfig
+	if err := h.Config(&cfg); err != nil {
+		return nil, fmt.Errorf("placement: %w", err)
+	}
+	return &server{h: h, o: o, cloud: cfg.CloudFqdn}, nil
 }
 
 type server struct {
-	h service.Host
-	o options
+	h     service.Host
+	o     options
+	cloud string
 
 	host     host.Host
 	region   *settings.Client
@@ -114,6 +125,7 @@ func (srv *server) Start(ctx context.Context) error {
 	srv.db = db
 	srv.store = &store{db: db, now: h.Now}
 	srv.views = manifests.ViewsOn(h)
+	srv.views.Tell(relayed{srv.watches})
 	if srv.projects, err = manifests.NewCache(srv.views, specs.Load); err != nil {
 		srv.Close()
 		return fmt.Errorf("placement: %w", err)

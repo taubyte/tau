@@ -71,10 +71,6 @@ func (b Bind) Key() string {
 	return strings.Join(append(parts, b.Name), "/")
 }
 
-func (b Bind) at() manifests.Deployment {
-	return manifests.Deployment{Project: b.Project, Environment: b.Environment}
-}
-
 // Config is what an operator declared.
 type Config struct {
 	// ConnectTimeout bounds reaching the workload, not the connection: a psql
@@ -146,12 +142,12 @@ var (
 
 // parts is what a proxy reaches, each built from its host by Start: the projects it
 // reads proxies from, the workers it carries connections to, the vault its
-// certificates are read from, and the proxies its region's deployments declare.
+// certificates are read from, and placement, which says the proxies it carries.
 type parts struct {
-	workers     Workers
-	projects    Projects
-	deployments Deployments
-	secrets     Secrets
+	workers   Workers
+	projects  Projects
+	listeners Listeners
+	secrets   Secrets
 }
 
 // Service accepts connections for proxy resources.
@@ -181,6 +177,9 @@ type Service struct {
 	buckets *ratelimit.Buckets
 	open    *ratelimit.Gauge
 
+	// told asks the sweep Start runs to sweep now.
+	told told
+
 	// stop ends the sweep Start runs, and done is closed once it has; owned is what
 	// Start opened for it. All closed with it.
 	stop      context.CancelFunc
@@ -193,14 +192,25 @@ type Service struct {
 type bound struct {
 	listener net.Listener
 	socket   Socket
-	at       manifests.Deployment
-
-	// swept is a listener a sweep started, which a sweep stops.
-	swept bool
+	binding  binding
 
 	// limits is what one source may open on it. It is held here because it is consulted
 	// before the project is read; the sweep refreshes it.
 	limits limits
+}
+
+// binding is what a listener is bound with, which a change to drains it: the name
+// and protocol clients look it up by, and how it answers TLS. None for a listener
+// its caller handed in.
+type binding struct {
+	host, protocol string
+	tls            specs.ProxyTls
+	certificate    specs.Certificate
+}
+
+func bindingOf(sock Socket, r specs.Resource) binding {
+	declared := specs.ReadProxy(r)
+	return binding{host: sock.Host, protocol: sock.Protocol, tls: declared.Tls, certificate: declared.Certificate}
 }
 
 // Serving is every proxy this node accepts connections for: what DNS needs, the
@@ -231,7 +241,7 @@ func New(h service.Host) (*Service, error) {
 		return nil, err
 	}
 	cfg.Config.CloudFqdn = cfg.CloudFqdn
-	return &Service{h: h, section: cfg, warn: log.Warnf}, nil
+	return &Service{h: h, section: cfg, warn: log.Warnf, told: make(told, 1)}, nil
 }
 
 func (s *Service) assemble(cfg Config, p parts) {
@@ -244,13 +254,8 @@ func (s *Service) assemble(cfg Config, p parts) {
 }
 
 // Serve binds this proxy and carries every connection on it. It answers where it
-// landed, which DNS publishes as an SRV record. What Serve binds is its caller's: a
-// sweep stops only what a sweep started.
+// landed, which DNS publishes as an SRV record.
 func (s *Service) Serve(ctx context.Context, b Bind) (Socket, error) {
-	return s.serve(ctx, b, false)
-}
-
-func (s *Service) serve(ctx context.Context, b Bind, swept bool) (Socket, error) {
 	proj, r, id, err := s.resource(ctx, b)
 	if err != nil {
 		return Socket{}, err
@@ -271,7 +276,7 @@ func (s *Service) serve(ctx context.Context, b Bind, swept bool) (Socket, error)
 		l = tls.NewListener(l, cfg)
 	}
 
-	if err := s.accept(ctx, l, sock, limitsOf(r), b, swept); err != nil {
+	if err := s.accept(ctx, l, bound{socket: sock, binding: bindingOf(sock, r), limits: limitsOf(r)}, b); err != nil {
 		return Socket{}, err
 	}
 	return sock, nil
@@ -279,7 +284,7 @@ func (s *Service) serve(ctx context.Context, b Bind, swept bool) (Socket, error)
 
 // resource reads this proxy out of its deployment.
 func (s *Service) resource(ctx context.Context, b Bind) (*specs.Project, specs.Resource, string, error) {
-	proj, _, err := s.reach.projects.At(ctx, b.at())
+	proj, _, err := s.reach.projects.At(ctx, manifests.Deployment{Project: b.Project, Environment: b.Environment})
 	if err != nil {
 		return nil, nil, "", err
 	}
@@ -290,10 +295,10 @@ func (s *Service) resource(ctx context.Context, b Bind) (*specs.Project, specs.R
 // Accept carries every connection on an already-bound listener. It is what a
 // test uses, and what a composer with its own socket would.
 func (s *Service) Accept(ctx context.Context, l net.Listener, b Bind) error {
-	return s.accept(ctx, l, Socket{}, limits{}, b, false)
+	return s.accept(ctx, l, bound{}, b)
 }
 
-func (s *Service) accept(ctx context.Context, l net.Listener, sock Socket, lim limits, b Bind, swept bool) error {
+func (s *Service) accept(ctx context.Context, l net.Listener, held bound, b Bind) error {
 	key := b.Key()
 
 	s.mu.Lock()
@@ -302,14 +307,15 @@ func (s *Service) accept(ctx context.Context, l net.Listener, sock Socket, lim l
 		l.Close()
 		return errors.New("proxy: closed")
 	}
-	if held, ok := s.served[key]; ok {
+	if other, ok := s.served[key]; ok {
 		// ONE LISTENER PER RESOURCE. Two would each get half the connections
 		// and only one of them would be in DNS.
 		s.mu.Unlock()
 		l.Close()
-		return fmt.Errorf("proxy: %s is already served on %s", key, held.socket.Host)
+		return fmt.Errorf("proxy: %s is already served on %s", key, other.socket.Host)
 	}
-	s.served[key] = &bound{listener: l, socket: sock, limits: lim, at: b.at(), swept: swept}
+	held.listener = l
+	s.served[key] = &held
 	s.mu.Unlock()
 
 	go func() {

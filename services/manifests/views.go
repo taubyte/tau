@@ -33,17 +33,19 @@ func DialReader(h host.Host, id libp2ppeer.ID) (Reader, error) { return NewClien
 // discovery names, this one first when it runs manifests, and every deployment as
 // the view placed in the instance's region, so nothing placed elsewhere reaches it.
 //
-// MANIFESTS IS READ THROUGH WHAT THIS NODE KEEPS. A name and a view are cached until
-// a manifests node watching them says they changed (see pkg/protocolcache), so a
-// request reads none of them over the wire, a name nobody claims included.
+// MANIFESTS IS READ THROUGH WHAT THIS NODE KEEPS. A name, a view and which
+// deployments are placed in the region are cached until a manifests node watching
+// them says they changed (see pkg/protocolcache), so a request reads none of them
+// over the wire, a name nobody claims included.
 type Views struct {
 	h      service.Host
 	reach  *rpc.Reacher[Reader]
 	region string
 
-	w     *protocolcache.Watcher[*Client]
-	hosts *protocolcache.Cache[*Client, hostRead, hostAnswer]
-	views *protocolcache.Cache[*Client, viewRead, ViewPointer]
+	w        *protocolcache.Watcher[*Client]
+	hosts    *protocolcache.Cache[*Client, hostRead, hostAnswer]
+	views    *protocolcache.Cache[*Client, viewRead, ViewPointer]
+	assigned *protocolcache.Cache[*Client, assignedRead, []Assignment]
 }
 
 var (
@@ -68,8 +70,9 @@ func viewsOn(h service.Host, from protocolcache.Nodes[*Client], wl protocolcache
 	w := protocolcache.NewWatcher(from, wl)
 	return &Views{
 		h: h, reach: service.Reach(h, Protocol, DialReader), region: region, w: w,
-		hosts: protocolcache.NewCache[*Client, hostRead, hostAnswer](w, kl, answers{}),
-		views: protocolcache.NewCache[*Client, viewRead, ViewPointer](w, kl, answers{}),
+		hosts:    protocolcache.NewCache[*Client, hostRead, hostAnswer](w, kl, answers{}),
+		views:    protocolcache.NewCache[*Client, viewRead, ViewPointer](w, kl, answers{}),
+		assigned: protocolcache.NewCache[*Client, assignedRead, []Assignment](w, kl, answers{}),
 	}
 }
 
@@ -98,14 +101,17 @@ func (v *Views) ResolveHost(ctx context.Context, fqdn string) (string, string, e
 	return a.project, a.environment, err
 }
 
-// Assigned is every deployment placed in this instance's region. It is not kept: a
-// reader walking a region's deployments asks once per walk.
-func (v *Views) Assigned(ctx context.Context) (out []Assignment, err error) {
-	err = v.reach.Do(ctx, func(r Reader) error {
-		out, err = r.Assigned(ctx, v.region)
-		return err
-	})
-	return out, err
+// Assigned is every deployment placed in this instance's region.
+func (v *Views) Assigned(ctx context.Context) ([]Assignment, error) {
+	return v.assigned.Get(ctx, assignedRead{destination: v.region})
+}
+
+// Tell has to told whenever an answer read here changes: a name, a view, or which
+// deployments are placed in this instance's region.
+func (v *Views) Tell(to protocolcache.Changed) {
+	v.hosts.Tell(to)
+	v.views.Tell(to)
+	v.assigned.Tell(to)
 }
 
 // Close releases the streams to manifests nodes elsewhere, and what was kept through them.

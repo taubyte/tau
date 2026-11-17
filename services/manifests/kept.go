@@ -19,3 +19,9 @@ type viewRead struct{ project, environment, destination string }
 func (r viewRead) From(ctx context.Context, c *Client, b protocolcache.Bind) (ViewPointer, bool, error) {
 	return c.resolveViewAs(ctx, r.project, r.environment, r.destination, b)
 }
+
+type assignedRead struct{ destination string }
+
+func (r assignedRead) From(ctx context.Context, c *Client, b protocolcache.Bind) ([]Assignment, bool, error) {
+	return c.assignedAs(ctx, r.destination, b)
+}

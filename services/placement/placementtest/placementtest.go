@@ -1,6 +1,7 @@
 // Package placementtest is placement on the network for the tests of services that
-// ask it: the advice a test sets, answered as placement answers it, with a reader's
-// session told when it changes, found by discovery as placement is.
+// ask it: the advice and the listeners a test sets, answered as placement answers
+// them, with a reader's session told when they change, found by discovery as
+// placement is.
 package placementtest
 
 import (
@@ -10,6 +11,7 @@ import (
 	"testing"
 
 	"connectrpc.com/connect"
+	libp2ppeer "github.com/libp2p/go-libp2p/core/peer"
 
 	"github.com/taubyte/tau/core/service/servicetest"
 	"github.com/taubyte/tau/p2p/rpc"
@@ -27,12 +29,13 @@ type Placement struct {
 
 	watches *protocolcache.Server
 
-	mu      sync.Mutex
-	advice  map[resource]placements.Advice
-	every   map[string]placements.Advice
-	failing error
-	asked   []string
-	updates map[string][]*placementv1.UpdateRequest
+	mu        sync.Mutex
+	advice    map[resource]placements.Advice
+	every     map[string]placements.Advice
+	listeners map[libp2ppeer.ID][]placements.Listener
+	failing   error
+	asked     []string
+	updates   map[string][]*placementv1.UpdateRequest
 }
 
 // resource is what one advice is about.
@@ -42,10 +45,11 @@ type resource struct{ service, name string }
 func Serve(t testing.TB, in *servicetest.Instance) *Placement {
 	t.Helper()
 	p := &Placement{
-		watches: protocolcache.NewServer(protocolcache.DefaultLimits, nil),
-		advice:  map[resource]placements.Advice{},
-		every:   map[string]placements.Advice{},
-		updates: map[string][]*placementv1.UpdateRequest{},
+		watches:   protocolcache.NewServer(protocolcache.DefaultLimits, nil),
+		advice:    map[resource]placements.Advice{},
+		every:     map[string]placements.Advice{},
+		listeners: map[libp2ppeer.ID][]placements.Listener{},
+		updates:   map[string][]*placementv1.UpdateRequest{},
 	}
 	t.Cleanup(p.watches.Close)
 	mux := http.NewServeMux()
@@ -74,6 +78,16 @@ func (p *Placement) SetEvery(service string, a placements.Advice) {
 	p.mu.Unlock()
 	p.watches.Changed(service)
 }
+
+// SetListeners is the proxy resources the proxy on node carries from now on.
+func (p *Placement) SetListeners(node libp2ppeer.ID, ls ...placements.Listener) {
+	p.mu.Lock()
+	p.listeners[node] = ls
+	p.mu.Unlock()
+	p.watches.Changed(listenersKey(node))
+}
+
+func listenersKey(node libp2ppeer.ID) string { return "listeners/" + node.String() }
 
 // Fail has every ask answered with err, as a placement that cannot answer; nil
 // answers again.
@@ -133,6 +147,32 @@ func (p *Placement) Advise(_ context.Context, req *connect.Request[placementv1.A
 	p.mu.Lock()
 	p.asked = append(p.asked, names...)
 	p.mu.Unlock()
+	res, bound, err := protocolcache.Bound(p.watches, req.Header(), read)
+	if err != nil {
+		return nil, connect.NewError(connect.CodeUnavailable, err)
+	}
+	return protocolcache.MarkedResponse(connect.NewResponse(res), bound), nil
+}
+
+func (p *Placement) Listeners(ctx context.Context, req *connect.Request[placementv1.ListenersRequest]) (*connect.Response[placementv1.ListenersResponse], error) {
+	node, err := rpc.RemotePeer(ctx)
+	if err != nil {
+		return nil, connect.NewError(connect.CodeInvalidArgument, err)
+	}
+	read := func() (*placementv1.ListenersResponse, protocolcache.Depends, error) {
+		var d protocolcache.Depends
+		d.Read(listenersKey(node))
+		p.mu.Lock()
+		defer p.mu.Unlock()
+		if p.failing != nil {
+			return nil, d, p.failing
+		}
+		out := &placementv1.ListenersResponse{}
+		for _, l := range p.listeners[node] {
+			out.Listeners = append(out.Listeners, &placementv1.Listener{Project: l.Project, Environment: l.Environment, Scope: l.Scope, Name: l.Name})
+		}
+		return out, d, nil
+	}
 	res, bound, err := protocolcache.Bound(p.watches, req.Header(), read)
 	if err != nil {
 		return nil, connect.NewError(connect.CodeUnavailable, err)
