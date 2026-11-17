@@ -131,12 +131,14 @@ type Discovery struct {
 	found    chan peer.AddrInfo
 	lookedUp chan struct{}
 	answered chan peer.ID
-	// finding, paused, nextLookup and lookupFrom are read and written only by the
-	// loop goroutine: whether a lookup runs, how long the last empty one put the next
-	// off, until when, and how many peers there were when this one began.
+	// finding, paused, nextLookup, due and lookupFrom are read and written only by
+	// the loop goroutine: whether a lookup runs, how long the last empty one put the
+	// next off, until when, what wakes the loop then rather than at the tick after,
+	// and how many peers there were when this one began.
 	finding    bool
 	paused     time.Duration
 	nextLookup time.Time
+	due        *time.Timer
 	lookupFrom int
 
 	mu         sync.Mutex
@@ -253,6 +255,9 @@ func (d *Discovery) run(sub event.Subscription) {
 
 	retry := time.NewTicker(d.retry)
 	defer retry.Stop()
+	d.due = time.NewTimer(d.retry)
+	d.due.Stop()
+	defer d.due.Stop()
 
 	for {
 		select {
@@ -280,6 +285,9 @@ func (d *Discovery) run(sub event.Subscription) {
 
 		case <-d.lookedUp:
 			d.lookupEnded()
+
+		case <-d.due.C:
+			d.fill()
 
 		case pid := <-d.answered:
 			d.reconsider(pid, false)
@@ -568,6 +576,7 @@ func (d *Discovery) lookupEnded() {
 	}
 	d.paused = min(max(2*d.paused, d.retry), LastLookupRetry)
 	d.nextLookup = time.Now().Add(d.paused)
+	d.due.Reset(d.paused)
 }
 
 // peerCount is how many peers the set holds.

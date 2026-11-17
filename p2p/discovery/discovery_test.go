@@ -600,6 +600,20 @@ func TestALookupThatFailsIsJustAnEmptyRound(t *testing.T) {
 	assert.GreaterOrEqual(t, len(routing.calls()), 2, "a failing lookup stopped the retry")
 }
 
+// The lookup after an empty one comes one interval after it, whenever the request
+// arrived against the loop's tick: it waited for the tick after it was due, so a
+// request made between two ticks got its second lookup a whole tick late.
+func TestTheLookupAfterAnEmptyOneComesAnIntervalLater(t *testing.T) {
+	client := newHost(t)
+	routing := &fakeRouting{err: assertError{}}
+	d := atProductionSpeed(t, client, discovery.WithRouting(routing))
+
+	time.Sleep(discovery.DefaultRetryInterval * 3 / 10)
+	_, err := d.Any(within(t, 3*discovery.DefaultRetryInterval/2))
+	require.ErrorIs(t, err, discovery.ErrNoPeers)
+	assert.GreaterOrEqual(t, len(routing.calls()), 2, "the second lookup waited for the tick after it was due")
+}
+
 type assertError struct{}
 
 func (assertError) Error() string { return "routing is down" }
