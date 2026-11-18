@@ -279,9 +279,11 @@ func TestAnEndlessLoopHitsTheDeadlineAndRetires(t *testing.T) {
 	}
 }
 
+// The timeout bounds starting the module as well, so it leaves a loaded machine room to
+// start one: the call it bounds never ends on its own.
 func TestTheSpecsTimeoutBoundsADirectCall(t *testing.T) {
 	f := newFixture(t, counter)
-	f.spec.Timeout = 100 * time.Millisecond
+	f.spec.Timeout = time.Second
 	inst := f.start()
 	_, err := inst.Serve(context.Background(), get("/spin"))
 	require.ErrorIs(t, err, js.ErrDeadline)
