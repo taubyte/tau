@@ -8,6 +8,9 @@ import (
 	"path/filepath"
 	"syscall/js"
 	"testing"
+
+	schema "github.com/taubyte/tau/pkg/tcc/taubyte/v2/schema"
+	"github.com/taubyte/tau/pkg/tcc/taubyte/v2/wasm/result"
 )
 
 // fixture is the basic project as the explorer hands it over: { path: contents }.
@@ -62,5 +65,21 @@ func BenchmarkCompile(b *testing.B) {
 	b.ReportAllocs()
 	for b.Loop() {
 		compileFn(js.Undefined(), []js.Value{files, opts})
+	}
+}
+
+// BenchmarkToJS is the part of a keystroke that carries the answer across to JS.
+func BenchmarkToJS(b *testing.B) {
+	fs, err := sourceFs(fixture(b))
+	if err != nil {
+		b.Fatal(err)
+	}
+	out, err := result.Compile(fs, "main", schema.UnissuedProject, result.NoRegions{})
+	if err != nil {
+		b.Fatal(err)
+	}
+	b.ReportAllocs()
+	for b.Loop() {
+		toJS(out)
 	}
 }
