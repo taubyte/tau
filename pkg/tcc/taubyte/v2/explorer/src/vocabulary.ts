@@ -427,7 +427,7 @@ function segMarkup(seg: string): string {
 
 // What every kind has says nothing about this one, so it is folded away at the end.
 function sharedFields(): Set<string> {
-  const all = [...entries.values()].filter((e) => e.fields.length);
+  const all = [...entries.values()].filter((e) => e.resource);
   return new Set(
     (all[0]?.fields ?? []).map((f) => f.name).filter((n) => all.every((e) => e.fields.some((f) => f.name === n))),
   );
