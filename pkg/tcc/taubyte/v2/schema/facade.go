@@ -2,6 +2,7 @@ package schema
 
 import (
 	"context"
+	"sync"
 
 	"github.com/spf13/afero"
 	"github.com/taubyte/tau/pkg/tcc/engine"
@@ -26,8 +27,12 @@ func New(opts ...Option) (*interp.Compiler, error) {
 	// is this vocabulary's answer rather than the interpreter's. What an access entry is
 	// called needs no option: the schema already marks both of its parts, and the lowering
 	// reads them there.
-	return interp.New(TaubyteProject, CompileRoot(), append(opts, interp.WithLayout(layout()))...)
+	return interp.New(TaubyteProject, CompileRoot(), append(opts, interp.WithLayout(layout()), interp.WithLowered(loweredProject(), kindRootNode()))...)
 }
+
+// loweredProject is what a compile's second pass reads, defined once rather than per
+// compile.
+var loweredProject = sync.OnceValue(func() engine.Schema { return SchemaDefinition(kindRootNode()) })
 
 // Validate runs the whole compile pipeline for diagnostics only, returning the
 // deferred external checks and any load-time or referential-integrity error.

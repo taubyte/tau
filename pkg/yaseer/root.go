@@ -175,8 +175,23 @@ func (s *Seer) loadYamlDocument(path string) (*yaml.Node, error) {
 	}
 	defer f.Close()
 
+	in := io.Reader(f)
+	var body []byte
+	if s.parsed != nil {
+		var readErr error
+		body, readErr = io.ReadAll(f)
+		if readErr != nil {
+			// Not kept: the decoder meets the failure where reading the file would.
+			in, body = io.MultiReader(bytes.NewReader(body), failing{readErr}), nil
+		} else if doc := s.parsed.of(body); doc != nil {
+			return s.loaded(path, doc), nil
+		} else {
+			in = bytes.NewReader(body)
+		}
+	}
+
 	root_node := &yaml.Node{}
-	yaml_decoder := yaml.NewDecoder(f)
+	yaml_decoder := yaml.NewDecoder(in)
 	err = yaml_decoder.Decode(root_node)
 	if err != nil && !errors.Is(err, io.EOF) {
 		line, column := parseYAMLError(err)
@@ -187,10 +202,16 @@ func (s *Seer) loadYamlDocument(path string) (*yaml.Node, error) {
 			Err:      err,
 		}
 	}
+	if body != nil {
+		s.parsed.keep(body, root_node)
+	}
+	return s.loaded(path, root_node), nil
+}
 
+func (s *Seer) loaded(path string, root_node *yaml.Node) *yaml.Node {
 	s.documents[path] = root_node
 	// A read that loads a previously-absent document changes what later
 	// resolutions see, so invalidate read memos taken before this load.
 	s.gen++
-	return root_node, nil
+	return root_node
 }

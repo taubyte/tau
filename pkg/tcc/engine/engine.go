@@ -24,7 +24,7 @@ func NewWith(schema Schema, values map[string][]string, options ...yaseer.Option
 	}
 
 	def := schema.(*schemaDef)
-	vars, err := variablesFor(def.root, values)
+	vars, err := variablesFor(def, values)
 	if err != nil {
 		return nil, err
 	}
@@ -40,8 +40,8 @@ func NewWith(schema Schema, values map[string][]string, options ...yaseer.Option
 // refuses the three ways that pairing can be wrong. All three are structural — they are
 // about the schema and the options, not about any document — so they are answered once
 // here rather than surfacing later as an error against somebody's config.
-func variablesFor(root *Node, values map[string][]string) (Vars, error) {
-	declared := VariablesOf(root)
+func variablesFor(def *schemaDef, values map[string][]string) (Vars, error) {
+	declared := VariablesOf(def.root)
 	known := make(map[string]bool, len(declared))
 	for _, name := range declared {
 		known[name] = true
@@ -63,7 +63,8 @@ func variablesFor(root *Node, values map[string][]string) (Vars, error) {
 
 	// AN ATTRIBUTE CANNOT VARY BY WHAT THE ROOT DID NOT DECLARE. The mark and the
 	// declaration are written in two places, so this is the join between them.
-	if err := checkVaries(root, known, declared); err != nil {
+	byMore, err := def.structural()
+	if err != nil {
 		return nil, err
 	}
 
@@ -71,10 +72,15 @@ func variablesFor(root *Node, values map[string][]string) (Vars, error) {
 	// would then be two keys spelled the same and the document could not say which it
 	// meant. Only where one attribute varies by both: two unrelated axes are free to
 	// admit the same word.
-	return vars, checkCollision(root, vars)
+	return vars, checkCollision(byMore, vars)
 }
 
-func checkVaries(root *Node, known map[string]bool, declared []string) error {
+func checkVaries(root *Node) error {
+	declared := VariablesOf(root)
+	known := make(map[string]bool, len(declared))
+	for _, name := range declared {
+		known[name] = true
+	}
 	var walk func(*Node) error
 	walk = func(n *Node) error {
 		if n == nil {
@@ -97,35 +103,41 @@ func checkVaries(root *Node, known map[string]bool, declared []string) error {
 	return walk(root)
 }
 
-func checkCollision(root *Node, vars Vars) error {
-	var walk func(*Node) error
-	walk = func(n *Node) error {
+// variesByMore is every attribute under root that varies by two variables or more, in
+// the order a walk meets them: the only ones whose values can collide.
+func variesByMore(root *Node) []*Attribute {
+	var out []*Attribute
+	var walk func(*Node)
+	walk = func(n *Node) {
 		if n == nil {
-			return nil
+			return
 		}
 		for _, attr := range n.Attributes {
-			by := VariesBy(attr)
-			if len(by) < 2 {
-				continue
-			}
-			from := map[string]string{}
-			for _, name := range by {
-				for _, value := range vars.Values(name) {
-					if other, taken := from[value]; taken {
-						return fmt.Errorf("engine: attribute %q varies by both %q and %q, and both admit the value %q — %s_%s would mean two things", attr.Name, other, name, value, attr.Name, value)
-					}
-					from[value] = name
-				}
+			if len(VariesBy(attr)) >= 2 {
+				out = append(out, attr)
 			}
 		}
 		for _, child := range n.Children {
-			if err := walk(child); err != nil {
-				return err
+			walk(child)
+		}
+	}
+	walk(root)
+	return out
+}
+
+func checkCollision(byMore []*Attribute, vars Vars) error {
+	for _, attr := range byMore {
+		from := map[string]string{}
+		for _, name := range VariesBy(attr) {
+			for _, value := range vars.Values(name) {
+				if other, taken := from[value]; taken {
+					return fmt.Errorf("engine: attribute %q varies by both %q and %q, and both admit the value %q — %s_%s would mean two things", attr.Name, other, name, value, attr.Name, value)
+				}
+				from[value] = name
 			}
 		}
-		return nil
 	}
-	return walk(root)
+	return nil
 }
 
 func sorted(m map[string][]string) []string {

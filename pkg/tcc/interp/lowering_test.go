@@ -523,6 +523,25 @@ func TestALoweringWhoseNameCannotBeFilledIsRefused(t *testing.T) {
 	assert.NilError(t, compile("    - name: compile\n      label: cc\n"))
 }
 
+func TestALoweredSchemaGivenIsTheOneTheSecondPassReads(t *testing.T) {
+	project, root := pipelineSchema()
+	compile := func(opts ...interp.Option) map[string]any {
+		fs := afero.NewMemMapFs()
+		assert.NilError(t, afero.WriteFile(fs, "/project.yaml", []byte("id: root\n"), 0o644))
+		assert.NilError(t, afero.WriteFile(fs, "/pipeline/build.yaml", []byte("id: one\nname: build\nstages:\n    - name: compile\n"), 0o644))
+		c, err := interp.New(project, root, append([]interp.Option{interp.WithVirtual(fs, "/"),
+			interp.WithLayout(interp.Layout{Resource: "{kind}/{name}.yaml"})}, opts...)...)
+		assert.NilError(t, err)
+		obj, _, err := c.Compile(context.Background())
+		assert.NilError(t, err)
+		return obj.Flat()
+	}
+	lowered := interp.LoweredRoot(root)
+	given := compile(interp.WithLowered(engine.SchemaDefinition(lowered), lowered))
+	assert.DeepEqual(t, given, compile())
+	assert.Assert(t, len(interp.LoweredOf(given).Resources) > 0)
+}
+
 func TestAuthoredAndCompiledAnswersAsTwoReadsDo(t *testing.T) {
 	project, root := pipelineSchema()
 	compiler := func(files map[string]string) *interp.Compiler {

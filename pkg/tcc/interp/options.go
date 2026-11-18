@@ -2,6 +2,7 @@ package interp
 
 import (
 	"github.com/spf13/afero"
+	"github.com/taubyte/tau/pkg/tcc/engine"
 	yaseer "github.com/taubyte/tau/pkg/yaseer"
 )
 
@@ -41,6 +42,16 @@ func WithEnv(key, val string) Option {
 func WithLayout(l Layout) Option {
 	return func(c *Compiler) error {
 		c.layout = l
+		return nil
+	}
+}
+
+// WithLowered gives the schema the second pass of a lowering compile reads, root being
+// LoweredRoot of the compile root, for a caller that keeps it: worked out once rather
+// than on every compile.
+func WithLowered(project engine.Schema, root *engine.Node) Option {
+	return func(c *Compiler) error {
+		c.loweredProject, c.loweredRoot = project, root
 		return nil
 	}
 }

@@ -114,6 +114,9 @@ func (n *Query) Commit() error {
 	if len(n.errors) > 0 {
 		return fmt.Errorf("%d errors preventing commit", len(n.errors))
 	}
+	if n.seer.parsed != nil {
+		return errReadOnly
+	}
 	// A write mutates yaml.Node trees / the documents map in place; bump the
 	// generation before any of that so every read memo taken earlier invalidates,
 	// even if a later op in this commit fails partway through.

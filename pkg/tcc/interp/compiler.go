@@ -7,6 +7,7 @@ package interp
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/spf13/afero"
@@ -60,6 +61,15 @@ type Compiler struct {
 	// from is the commit each answered fill was read at, keyed by mount point. It is
 	// what makes "this block came from there" a fact rather than a claim.
 	from map[string]string
+
+	// parsed is every document this compile has parsed, shared with the compile over
+	// its lowered view, which reads most of the same files again.
+	parsed *yaseer.Parsed
+
+	// loweredProject and loweredRoot are what the second pass reads, when the caller
+	// holds them already. See WithLowered.
+	loweredProject engine.Schema
+	loweredRoot    *engine.Node
 }
 
 const DefaultBranch = "main"
@@ -71,6 +81,7 @@ func New(project engine.Schema, compileRoot *engine.Node, options ...Option) (c 
 		env:         Env{"branch": DefaultBranch},
 		compileRoot: compileRoot,
 		project:     project,
+		parsed:      yaseer.NewParsed(),
 	}
 	if compileRoot != nil {
 		if cycles := loweringCycles(compileRoot); len(cycles) > 0 {
@@ -98,14 +109,19 @@ func New(project engine.Schema, compileRoot *engine.Node, options ...Option) (c 
 		c.from = from
 	}
 
-	// The DECLARED values travel with the engine because the loader needs them whichever
-	// binding is being read. WHAT is bound is an argument to CompileFor.
-	c.engine, err = engine.NewWith(project, c.varValues, c.seerOptions...)
+	c.engine, err = c.newEngine()
 	if err != nil {
 		return nil, err
 	}
 
 	return c, nil
+}
+
+// newEngine reads the documents seerOptions name, through what this compile has
+// parsed. The DECLARED values travel with the engine because the loader needs them
+// whichever binding is being read. WHAT is bound is an argument to CompileFor.
+func (c *Compiler) newEngine() (engine.Engine, error) {
+	return engine.NewWith(c.project, c.varValues, append(slices.Clone(c.seerOptions), yaseer.ReadOnly(c.parsed))...)
 }
 
 // Compile is the configuration as it runs: some kinds are rewritten at compile

@@ -163,6 +163,23 @@ func TestTwoVariablesOfOneAttributeMayNotShareAValue(t *testing.T) {
 	assert.ErrorContains(t, err, "both_shared would mean two things")
 }
 
+func TestOneSchemaIsCheckedPerSetOfValues(t *testing.T) {
+	schema := variableSchema("alpha", "beta")
+	shared := map[string][]string{"alpha": {"shared"}, "beta": {"shared"}}
+	for range 2 {
+		_, err := readWith(t, schema, shared, nil, "id: one\n")
+		assert.ErrorContains(t, err, "both admit the value \"shared\"")
+		_, err = readWith(t, schema, twoVariables(), nil, "id: one\n")
+		assert.NilError(t, err)
+	}
+
+	undeclared := variableSchema("alpha")
+	for range 2 {
+		_, err := readWith(t, undeclared, map[string][]string{"alpha": {"a1"}}, nil, "id: one\n")
+		assert.ErrorContains(t, err, "which the root does not declare")
+	}
+}
+
 func TestBindingAVariableWithNoValuesIsRefusedLoudly(t *testing.T) {
 	_, err := readWith(t, variableSchema("alpha", "beta"), map[string][]string{"alpha": {"a1"}}, Bound{"beta": "b1"}, "id: one\n")
 	assert.ErrorContains(t, err, `bound "beta" to "b1"`)

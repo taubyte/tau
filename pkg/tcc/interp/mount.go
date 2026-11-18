@@ -433,6 +433,6 @@ func (c *Compiler) mountAll(ctx context.Context) error {
 	c.from = from
 
 	// Rebuilt rather than patched: one engine over one filesystem.
-	c.engine, err = engine.NewWith(c.project, c.varValues, c.seerOptions...)
+	c.engine, err = c.newEngine()
 	return err
 }

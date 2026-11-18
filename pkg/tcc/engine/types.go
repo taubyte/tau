@@ -1,6 +1,8 @@
 package engine
 
 import (
+	"sync"
+
 	"github.com/taubyte/tau/pkg/tcc/object"
 	yaseer "github.com/taubyte/tau/pkg/yaseer"
 )
@@ -70,6 +72,12 @@ type Bound map[string]string
 
 type schemaDef struct {
 	root *Node
+
+	// What variablesFor checks of the root alone, walked once for every engine built
+	// over this definition rather than once each. See structural.
+	walked      sync.Once
+	variesErr   error
+	variesByTwo []*Attribute
 }
 
 type Schema interface {

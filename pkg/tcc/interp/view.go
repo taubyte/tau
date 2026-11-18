@@ -73,8 +73,12 @@ func (c *Compiler) lowerFor(ctx context.Context, b engine.Bound, authored Object
 	}
 	c.loweredView = view
 	// Only this second pass selects Lowerable's container shape.
-	loweredRoot := LoweredRoot(c.compileRoot)
-	lowered, err := New(engine.SchemaDefinition(loweredRoot), loweredRoot, append(c.viewOptions(), WithVirtual(view, "/"))...)
+	loweredProject, loweredRoot := c.loweredProject, c.loweredRoot
+	if loweredRoot == nil {
+		loweredRoot = LoweredRoot(c.compileRoot)
+		loweredProject = engine.SchemaDefinition(loweredRoot)
+	}
+	lowered, err := New(loweredProject, loweredRoot, append(c.viewOptions(), WithVirtual(view, "/"), parsingWith(c.parsed))...)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -252,6 +256,14 @@ func (c *Compiler) viewOptions() []Option {
 		out = append(out, WithVariable(name, values...))
 	}
 	return out
+}
+
+// parsingWith shares what one compile parsed with another reading the same files.
+func parsingWith(p *yaseer.Parsed) Option {
+	return func(c *Compiler) error {
+		c.parsed = p
+		return nil
+	}
 }
 
 // overlay is a private in-memory copy of the project: lowering turns a flat

@@ -30,6 +30,9 @@ type Seer struct {
 	// replayed into another Seer (see WAL / ReplayWal): merging a forked, in-memory
 	// edit session into its parent without copying files. nil = off.
 	memwal *memWAL
+	// parsed, when set, is where documents are parsed and shared from, and the seer
+	// only reads (ReadOnly).
+	parsed *Parsed
 }
 
 const (
