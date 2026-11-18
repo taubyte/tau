@@ -6,7 +6,7 @@ import (
 	"context"
 	"syscall/js"
 
-	schema "github.com/taubyte/tau/pkg/tcc/taubyte/v2/schema"
+	"github.com/taubyte/tau/pkg/tcc/taubyte/v2/wasm/result"
 )
 
 // regionsFrom reads which regions to cut views by:
@@ -14,56 +14,20 @@ import (
 //	(nothing)        the build with no regions: one view, `default`
 //	"named"          a preview of every region the project names
 //	["eu", "us"]     a preview of exactly these
-func regionsFrom(opts js.Value, flat map[string]any) schema.Regions {
+func regionsFrom(opts js.Value) result.Cut {
 	if opts.IsUndefined() || opts.IsNull() || !opts.Truthy() {
-		return schema.WithNoRegions()
+		return result.NoRegions{}
 	}
 	v := opts.Get("regions")
 	switch {
 	case v.IsUndefined() || v.IsNull():
-		return schema.WithNoRegions()
+		return result.NoRegions{}
 	case v.Type() == js.TypeString && v.String() == "named":
-		return schema.Preview(schema.RegionsNamed(flat)...)
+		return result.Named{}
 	case v.Type() == js.TypeString:
-		return schema.WithNoRegions()
+		return result.NoRegions{}
 	}
-	return schema.Preview(jsToPath(v)...)
-}
-
-// viewsResult is { destinations, named, views: { <region>: { object, roles, empty } },
-// notes, refused? }.
-func viewsResult(flat map[string]any, environment string, r schema.Regions) map[string]any {
-	opts := []schema.AuditOption{schema.WithRegions(r)}
-	if environment != "" {
-		opts = append(opts, schema.AuditIn(environment))
-	}
-	views, findings, err := schema.Views(flat, opts...)
-	notes := make([]map[string]any, 0, len(findings))
-	for _, f := range findings {
-		notes = append(notes, map[string]any{
-			"severity": string(f.Severity), "kind": f.Kind, "name": f.Name,
-			"scope": f.Scope, "title": f.Title, "detail": f.Detail, "id": f.ID,
-		})
-	}
-	out := map[string]any{
-		"destinations": r.Serves(),
-		"named":        schema.RegionsNamed(flat),
-		"notes":        notes,
-	}
-	if err != nil {
-		out["refused"] = err.Error()
-		return out
-	}
-	byRegion := map[string]any{}
-	for region, v := range views {
-		roles := map[string]any{}
-		for id, role := range v.Roles {
-			roles[id] = string(role)
-		}
-		byRegion[region] = map[string]any{"object": v.Object, "roles": roles, "empty": v.Empty()}
-	}
-	out["views"] = byRegion
-	return out
+	return result.Listed(jsToPath(v))
 }
 
 // sessionViews(handle, { branch, environment, regions }) ->
@@ -86,7 +50,7 @@ func (b *bridge) sessionViewsFn(_ js.Value, args []js.Value) any {
 	if len(args) > 1 {
 		raw = args[1]
 	}
-	out := viewsResult(flat, opts.Environment, regionsFrom(raw, flat))
+	out := result.Views(flat, opts.Environment, regionsFrom(raw).Regions(flat))
 	out["canonical"] = flat
 	return toJS(out)
 }
