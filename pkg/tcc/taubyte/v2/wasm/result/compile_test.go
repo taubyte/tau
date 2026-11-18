@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/spf13/afero"
+	"github.com/taubyte/tau/pkg/tcc/interp"
 	"github.com/taubyte/tau/pkg/tcc/taubyte/v2/schema"
 	"github.com/taubyte/tau/pkg/tcc/taubyte/v2/wasm/result"
 	"gotest.tools/v3/assert"
@@ -78,31 +79,40 @@ func projects(t *testing.T) []string {
 	return out
 }
 
-// One read answers what two did, over every project there is.
+func compiler(t *testing.T, dir string, opts ...schema.Option) *schema.Compiler {
+	c, err := schema.New(append([]schema.Option{schema.WithLocal(dir), schema.WithBranch("main"), schema.WithProject(schema.UnissuedProject)}, opts...)...)
+	assert.NilError(t, err)
+	return c
+}
+
+// One read, with its second pass reusing the first, answers what a compile reading
+// every document in each pass does, over every project there is.
 func TestAuthoredAndCompiledOverEveryProject(t *testing.T) {
 	for _, dir := range projects(t) {
 		t.Run(dir, func(t *testing.T) {
-			read := func() *schema.Compiler {
-				c, err := schema.New(schema.WithLocal(dir), schema.WithBranch("main"), schema.WithProject(schema.UnissuedProject))
-				assert.NilError(t, err)
-				return c
-			}
-			authored, compiled, validations, err := read().AuthoredAndCompiled(context.Background())
+			ctx := context.Background()
+			authored, compiled, validations, err := compiler(t, dir).AuthoredAndCompiled(ctx)
+			compiledAlone, compiledValidations, aloneErr := compiler(t, dir).Compile(ctx)
 
-			twice := read()
-			wantAuthored, wantValidations, wantErr := twice.Authored(context.Background())
+			separate := compiler(t, dir, interp.WithSeparatePasses())
+			wantAuthored, wantValidations, wantErr := separate.Authored(ctx)
 			var wantCompiled schema.Object
+			var wantCompiledValidations []schema.NextValidation
 			if wantErr == nil {
-				wantCompiled, _, wantErr = twice.Compile(context.Background())
+				wantCompiled, wantCompiledValidations, wantErr = compiler(t, dir, interp.WithSeparatePasses()).Compile(ctx)
 			}
 			if wantErr != nil {
 				assert.Error(t, err, wantErr.Error())
+				assert.Error(t, aloneErr, wantErr.Error())
 				return
 			}
 			assert.NilError(t, err)
+			assert.NilError(t, aloneErr)
 			assert.DeepEqual(t, authored.Flat(), wantAuthored.Flat())
 			assert.DeepEqual(t, compiled.Flat(), wantCompiled.Flat())
+			assert.DeepEqual(t, compiledAlone.Flat(), wantCompiled.Flat())
 			assert.DeepEqual(t, validations, wantValidations)
+			assert.DeepEqual(t, compiledValidations, wantCompiledValidations)
 		})
 	}
 }
@@ -111,18 +121,12 @@ func TestAuthoredAndCompiledOverEveryProject(t *testing.T) {
 func TestValidationsComeInOneOrder(t *testing.T) {
 	for _, dir := range projects(t) {
 		t.Run(dir, func(t *testing.T) {
-			compile := func() ([]schema.NextValidation, error) {
-				c, err := schema.New(schema.WithLocal(dir), schema.WithBranch("main"), schema.WithProject(schema.UnissuedProject))
-				assert.NilError(t, err)
-				_, validations, err := c.Compile(context.Background())
-				return validations, err
-			}
-			first, err := compile()
+			_, first, err := compiler(t, dir).Compile(context.Background())
 			if err != nil {
 				return
 			}
 			for range 4 {
-				again, err := compile()
+				_, again, err := compiler(t, dir).Compile(context.Background())
 				assert.NilError(t, err)
 				assert.DeepEqual(t, again, first)
 			}

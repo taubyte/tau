@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/spf13/afero"
+	"gopkg.in/yaml.v3"
 )
 
 // child returns a new Query deriving from n via op o, without mutating n.
@@ -149,6 +150,27 @@ func (n *Query) Resolves() bool {
 	}
 	_, _, err := n.resolve(false)
 	return err == nil
+}
+
+// Identity is which parsed node a query reaches. Two queries with one identity read the
+// same node, so seers sharing a Parsed tell an unchanged document by it.
+type Identity struct {
+	node *yaml.Node
+}
+
+// Identity is the node the query reaches, and false when it reaches a folder or
+// nothing.
+func (n *Query) Identity() (Identity, bool) {
+	n.seer.lock.Lock()
+	defer n.seer.lock.Unlock()
+	if len(n.errors) > 0 {
+		return Identity{}, false
+	}
+	_, node, err := n.resolve(false)
+	if err != nil || node == nil || node.this == nil {
+		return Identity{}, false
+	}
+	return Identity{node: node.this}, true
 }
 
 // Reads miss all the time and most callers only ask whether one did, so these errors

@@ -40,6 +40,7 @@ type Object[T DataTypes] interface {
 	Move(string, string) error // rename attribute
 	Map() map[string]any
 	Flat() map[string]any
+	Clone() Object[T]
 	Match(string, MatchType) ([]Object[T], error)
 }
 

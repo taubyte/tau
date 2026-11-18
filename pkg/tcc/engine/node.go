@@ -83,6 +83,10 @@ type walk struct {
 	vars Vars
 	// claims is what each node's documents may hold, built once for the read.
 	claims claimed
+	// loads is what this engine shares with others reading the same project, nil when
+	// it shares nothing, and read is this reading spelled for it. See Loads.
+	loads *Loads
+	read  string
 }
 
 // variantPath is attr's path with value appended to its last segment: `x/y`
@@ -673,6 +677,10 @@ func loadSequence(n *Node, obj object.Object[object.Refrence], query *yaseer.Que
 }
 
 func load(n *Node, query *yaseer.Query, w walk, claimed ...map[string]bool) (object.Object[object.Refrence], error) {
+	return shared(n, query, w, claimed)
+}
+
+func loadRead(n *Node, query *yaseer.Query, w walk, claimed ...map[string]bool) (object.Object[object.Refrence], error) {
 	obj := object.New[object.Refrence]()
 
 	// Before reading anything: a key this node cannot read is a mistake rather than

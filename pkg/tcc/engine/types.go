@@ -30,6 +30,8 @@ type instance struct {
 	// vars is every declared variable, in order, with the values each may take in
 	// this project; which value each holds for a read is ProcessFor's argument.
 	vars Vars
+	// loads is what this engine shares with others, nil when it shares nothing.
+	loads *Loads
 }
 
 // Var is one variable and the values it may take in this project. The name comes from

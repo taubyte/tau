@@ -62,9 +62,11 @@ type Compiler struct {
 	// what makes "this block came from there" a fact rather than a claim.
 	from map[string]string
 
-	// parsed is every document this compile has parsed, shared with the compile over
-	// its lowered view, which reads most of the same files again.
+	// parsed is every document this compile has parsed, and loads what its engine loaded
+	// of them, both shared with the compile over its lowered view, which reads most of
+	// the same documents again. nil when the passes share nothing: WithSeparatePasses.
 	parsed *yaseer.Parsed
+	loads  *engine.Loads
 
 	// loweredProject and loweredRoot are what the second pass reads, when the caller
 	// holds them already. See WithLowered.
@@ -82,6 +84,7 @@ func New(project engine.Schema, compileRoot *engine.Node, options ...Option) (c 
 		compileRoot: compileRoot,
 		project:     project,
 		parsed:      yaseer.NewParsed(),
+		loads:       engine.NewLoads(),
 	}
 	if compileRoot != nil {
 		if cycles := loweringCycles(compileRoot); len(cycles) > 0 {
@@ -118,10 +121,14 @@ func New(project engine.Schema, compileRoot *engine.Node, options ...Option) (c 
 }
 
 // newEngine reads the documents seerOptions name, through what this compile has
-// parsed. The DECLARED values travel with the engine because the loader needs them
-// whichever binding is being read. WHAT is bound is an argument to CompileFor.
+// parsed and loaded. The DECLARED values travel with the engine because the loader
+// needs them whichever binding is being read. WHAT is bound is an argument to CompileFor.
 func (c *Compiler) newEngine() (engine.Engine, error) {
-	return engine.NewWith(c.project, c.varValues, append(slices.Clone(c.seerOptions), yaseer.ReadOnly(c.parsed))...)
+	options := slices.Clone(c.seerOptions)
+	if c.parsed != nil {
+		options = append(options, yaseer.ReadOnly(c.parsed))
+	}
+	return engine.NewSharing(c.project, c.varValues, c.loads, options...)
 }
 
 // Compile is the configuration as it runs: some kinds are rewritten at compile

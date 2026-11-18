@@ -52,6 +52,30 @@ func TestTwoSeersParseTheSameBytesOnce(t *testing.T) {
 	}
 }
 
+func TestAnIdentityIsTheParsedNode(t *testing.T) {
+	p := NewParsed()
+	one := readOnlySeer(t, p, map[string]string{"/a.yaml": "x: {y: 1}\n", "/dir/b.yaml": "z: 1\n"})
+	two := readOnlySeer(t, p, map[string]string{"/a.yaml": "x: {y: 1}\n"})
+
+	first, ok := one.Get("a").Get("x").Identity()
+	if !ok {
+		t.Fatal("a node has no identity")
+	}
+	again, ok := one.Get("a").Get("x").Identity()
+	shared, sharedOk := two.Get("a").Get("x").Identity()
+	if !ok || !sharedOk || first != again || first != shared {
+		t.Error("one parsed node read twice has two identities")
+	}
+	if other, _ := one.Get("a").Identity(); other == first {
+		t.Error("two nodes share an identity")
+	}
+	for _, q := range []*Query{one.Get("dir"), one.Get("a").Get("missing"), one.Query().Document()} {
+		if _, ok := q.Identity(); ok {
+			t.Errorf("%v has an identity", q.logicalPath())
+		}
+	}
+}
+
 func TestAParseThatFailsIsNotKept(t *testing.T) {
 	p := NewParsed()
 	s := readOnlySeer(t, p, map[string]string{"/bad.yaml": "x: [1\n", "/empty.yaml": ""})

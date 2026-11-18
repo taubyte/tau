@@ -56,6 +56,16 @@ func WithLowered(project engine.Schema, root *engine.Node) Option {
 	}
 }
 
+// WithSeparatePasses has each pass of a lowering compile read every document itself,
+// sharing no parse and no load with the other: what a compile is without that reuse,
+// which is how a test shows the reuse changes nothing.
+func WithSeparatePasses() Option {
+	return func(c *Compiler) error {
+		c.parsed, c.loads = nil, nil
+		return nil
+	}
+}
+
 // WithBranch pins the compile branch, which the IndexDriver bakes into index paths.
 func WithBranch(branch string) Option { return WithEnv("branch", branch) }
 

@@ -78,7 +78,7 @@ func (c *Compiler) lowerFor(ctx context.Context, b engine.Bound, authored Object
 		loweredRoot = LoweredRoot(c.compileRoot)
 		loweredProject = engine.SchemaDefinition(loweredRoot)
 	}
-	lowered, err := New(loweredProject, loweredRoot, append(c.viewOptions(), WithVirtual(view, "/"), parsingWith(c.parsed))...)
+	lowered, err := New(loweredProject, loweredRoot, append(c.viewOptions(), WithVirtual(view, "/"), sharedWith(c))...)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -258,10 +258,11 @@ func (c *Compiler) viewOptions() []Option {
 	return out
 }
 
-// parsingWith shares what one compile parsed with another reading the same files.
-func parsingWith(p *yaseer.Parsed) Option {
+// sharedWith shares what one compile parsed and loaded with another reading the same
+// documents.
+func sharedWith(first *Compiler) Option {
 	return func(c *Compiler) error {
-		c.parsed = p
+		c.parsed, c.loads = first.parsed, first.loads
 		return nil
 	}
 }

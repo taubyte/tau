@@ -18,6 +18,13 @@ func New(schema Schema, options ...yaseer.Option) (Engine, error) {
 // spelling. Which value each holds is ProcessFor's argument, so one parse serves
 // several readings. Precedence is the root's (Varying).
 func NewWith(schema Schema, values map[string][]string, options ...yaseer.Option) (Engine, error) {
+	return NewSharing(schema, values, nil, options...)
+}
+
+// NewSharing is NewWith for an engine sharing what it loads with every other engine
+// given the same Loads: engines reading one project, with the same values, through
+// seers sharing a yaseer.Parsed.
+func NewSharing(schema Schema, values map[string][]string, loads *Loads, options ...yaseer.Option) (Engine, error) {
 	sr, err := yaseer.New(options...)
 	if err != nil {
 		return nil, fmt.Errorf("parser failed to created seer with %w", err)
@@ -33,6 +40,7 @@ func NewWith(schema Schema, values map[string][]string, options ...yaseer.Option
 		schema: def,
 		seer:   sr,
 		vars:   vars,
+		loads:  loads,
 	}, nil
 }
 
@@ -203,5 +211,9 @@ func sortedBound(b Bound) []string {
 }
 
 func (s *instance) walk(b Bound) walk {
-	return walk{bound: b, vars: s.vars, claims: claimed{}}
+	w := walk{bound: b, vars: s.vars, claims: claimed{}, loads: s.loads}
+	if s.loads != nil {
+		w.read = spellReading(b, s.vars)
+	}
+	return w
 }

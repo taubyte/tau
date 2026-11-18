@@ -544,28 +544,29 @@ func TestALoweredSchemaGivenIsTheOneTheSecondPassReads(t *testing.T) {
 
 func TestAuthoredAndCompiledAnswersAsTwoReadsDo(t *testing.T) {
 	project, root := pipelineSchema()
-	compiler := func(files map[string]string) *interp.Compiler {
+	compiler := func(files map[string]string, opts ...interp.Option) *interp.Compiler {
 		fs := afero.NewMemMapFs()
 		for path, body := range files {
 			assert.NilError(t, afero.WriteFile(fs, path, []byte(body), 0o644))
 		}
-		c, err := interp.New(project, root, interp.WithVirtual(fs, "/"),
-			interp.WithLayout(interp.Layout{Resource: "{kind}/{name}.yaml"}))
+		c, err := interp.New(project, root, append([]interp.Option{interp.WithVirtual(fs, "/"),
+			interp.WithLayout(interp.Layout{Resource: "{kind}/{name}.yaml"})}, opts...)...)
 		assert.NilError(t, err)
 		return c
 	}
 	files := map[string]string{
 		"/project.yaml":        "id: root\n",
 		"/pipeline/build.yaml": "id: one\nname: build\nstages:\n    - name: compile\n    - name: test\n",
+		"/job/other.yaml":      "id: other\n",
 	}
 
 	authored, compiled, validations, err := compiler(files).AuthoredAndCompiled(context.Background())
 	assert.NilError(t, err)
 
-	twice := compiler(files)
+	twice := compiler(files, interp.WithSeparatePasses())
 	wantAuthored, wantValidations, err := twice.Authored(context.Background())
 	assert.NilError(t, err)
-	wantCompiled, _, err := twice.Compile(context.Background())
+	wantCompiled, _, err := compiler(files, interp.WithSeparatePasses()).Compile(context.Background())
 	assert.NilError(t, err)
 
 	assert.DeepEqual(t, authored.Flat(), wantAuthored.Flat())
