@@ -150,7 +150,15 @@ func Compile(fs afero.Fs, branch, project string, cut Cut) (map[string]any, erro
 	out["relations"] = rels
 
 	// One view per region, cut as a deploy publishes.
-	out["views"] = Views(lowered, "", cut.Regions(lowered))
+	// The build with no regions is what the audit above already read under, so its
+	// findings are the views' too.
+	regions := cut.Regions(lowered)
+	if _, none := cut.(NoRegions); none {
+		views, notes, err := schema.ViewsAudited(lowered, findings, schema.WithRegions(regions))
+		out["views"] = viewsResult(lowered, regions, views, notes, err)
+	} else {
+		out["views"] = Views(lowered, "", regions)
+	}
 
 	// Always present, empty when there are none: the client types it as a list.
 	vs := make([]map[string]any, 0, len(validations))

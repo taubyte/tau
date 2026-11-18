@@ -74,8 +74,15 @@ var ErrUnviewable = errors.New("schema: this project cannot be cut into one view
 // audit's findings and every edge refused for crossing regions. It wraps
 // ErrUnviewable when any finding is Broken; findings are returned either way.
 func Views(obj map[string]any, opts ...AuditOption) (map[string]View, []Finding, error) {
+	return ViewsAudited(obj, Audit(obj, StubResolver(), opts...), opts...)
+}
+
+// ViewsAudited is Views for a caller that has already audited obj, under the same
+// options and with the stub resolver: audited is what that audit found, so the audit is
+// not run a second time.
+func ViewsAudited(obj map[string]any, audited []Finding, opts ...AuditOption) (map[string]View, []Finding, error) {
 	plan := PlanViews(obj, opts...)
-	for _, f := range Audit(obj, StubResolver(), opts...) {
+	for _, f := range audited {
 		if !slices.Contains(plan.Findings, f) {
 			plan.Findings = append(plan.Findings, f)
 		}

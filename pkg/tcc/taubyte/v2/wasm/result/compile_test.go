@@ -2,8 +2,10 @@ package result_test
 
 import (
 	"context"
+	"fmt"
 	"io/fs"
 	"path/filepath"
+	"sort"
 	"testing"
 
 	"github.com/spf13/afero"
@@ -126,6 +128,35 @@ func TestValidationsComeInOneOrder(t *testing.T) {
 			}
 		})
 	}
+}
+
+// The views of the build with no regions read the audit the compile ran, and say what
+// running it again would.
+func TestTheViewsShareTheCompilesAudit(t *testing.T) {
+	c, err := schema.New(schema.WithVirtual(memFs(t, files(t)), "/"), schema.WithBranch("main"), schema.WithProject(schema.UnissuedProject))
+	assert.NilError(t, err)
+	lowered, _, err := c.Compile(context.Background())
+	assert.NilError(t, err)
+	want := result.Views(lowered.Flat(), "", schema.WithNoRegions())
+	got := compile(t, result.NoRegions{})["views"].(map[string]any)
+
+	for _, key := range []string{"destinations", "named", "views"} {
+		assert.DeepEqual(t, got[key], want[key])
+	}
+	assert.DeepEqual(t, unordered(got["notes"]), unordered(want["notes"]))
+	_, refused := got["refused"]
+	_, wantRefused := want["refused"]
+	assert.Equal(t, refused, wantRefused)
+}
+
+// unordered is notes in an order of their own: an audit lists them in map order.
+func unordered(notes any) []string {
+	var out []string
+	for _, n := range notes.([]map[string]any) {
+		out = append(out, fmt.Sprint(n))
+	}
+	sort.Strings(out)
+	return out
 }
 
 func TestCompileRefusesBrokenConfig(t *testing.T) {

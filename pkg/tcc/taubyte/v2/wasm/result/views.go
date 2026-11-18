@@ -34,6 +34,10 @@ func Views(flat map[string]any, environment string, r schema.Regions) map[string
 		opts = append(opts, schema.AuditIn(environment))
 	}
 	views, findings, err := schema.Views(flat, opts...)
+	return viewsResult(flat, r, views, findings, err)
+}
+
+func viewsResult(flat map[string]any, r schema.Regions, views map[string]schema.View, findings []schema.Finding, err error) map[string]any {
 	notes := make([]map[string]any, 0, len(findings))
 	for _, f := range findings {
 		notes = append(notes, map[string]any{
