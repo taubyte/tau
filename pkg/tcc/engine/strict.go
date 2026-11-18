@@ -5,6 +5,7 @@ import (
 	"maps"
 	"slices"
 	"sort"
+	"strconv"
 	"strings"
 
 	yaseer "github.com/taubyte/tau/pkg/yaseer"
@@ -136,15 +137,59 @@ func attrClaims(n *Node, vars Vars) *claim {
 	return c
 }
 
-// checkKeys rejects any key in this node's document that the schema cannot read.
-func checkKeys(n *Node, query *yaseer.Query, vars Vars) error {
-	// A node with no attributes and no children expresses no opinion about its
-	// document — it reads nothing and produces an empty object either way. "Every
-	// key is unknown" is vacuous there rather than stricter, so it is left alone.
-	if len(n.Attributes) == 0 && len(n.Children) == 0 {
-		return nil
-	}
+// walked is what a walk read at its query, so what follows lists the query's keys
+// without reading it again. One that was not read is listed by asking.
+type walked struct {
+	doc any
+	ok  bool
+}
 
+// walkedDocs is what checkKeys read of a node's document and of its leaf.
+type walkedDocs struct {
+	here, leaf walked
+}
+
+// list is what query.List answers, given that r is what query reads.
+func (r walked) list(query *yaseer.Query) []string {
+	if !r.ok {
+		list, _ := query.List()
+		return list
+	}
+	switch v := r.doc.(type) {
+	case []string:
+		return v
+	case []any:
+		out := make([]string, len(v))
+		for i := range v {
+			out[i] = strconv.Itoa(i)
+		}
+		return out
+	}
+	return keysOf(r.doc)
+}
+
+// nodeClaims is what a node's documents may hold: outer its own document, and inner
+// its leaf when it is a container.
+type nodeClaims struct {
+	outer, inner *claim
+}
+
+// claimed is the claims of every node a read has checked a document against. They are
+// the schema's and the variables', so every document of one kind shares its node's.
+type claimed map[*Node]nodeClaims
+
+func (c claimed) of(n *Node, vars Vars) nodeClaims {
+	if got, ok := c[n]; ok {
+		return got
+	}
+	got := claimsOf(n, vars)
+	if c != nil {
+		c[n] = got
+	}
+	return got
+}
+
+func claimsOf(n *Node, vars Vars) nodeClaims {
 	if !n.Group {
 		c := attrClaims(n, vars)
 		if n.Nested {
@@ -153,32 +198,45 @@ func checkKeys(n *Node, query *yaseer.Query, vars Vars) error {
 				c.claimGroup(child)
 			}
 		}
-		return c.walk(query)
+		return nodeClaims{outer: c}
 	}
 
 	// A container holds its own fields under the leaf and its child groups beside
 	// it, and a child group may also be authored inside the leaf, so both levels
 	// admit both.
-	leaf := LeafOf(n)
 	outer := newClaim()
-	outer.child(leaf).leaf = true // its contents are the inner pass
+	outer.child(LeafOf(n)).leaf = true // its contents are the inner pass
 	for _, child := range n.Children {
 		outer.claimGroup(child)
 	}
-	if err := outer.walk(query); err != nil {
-		return err
-	}
-
 	inner := attrClaims(n, vars)
 	for _, child := range n.Children {
 		inner.claimGroup(child)
 	}
-	return inner.walk(query.Get(leaf))
+	return nodeClaims{outer: outer, inner: inner}
 }
 
-func (c *claim) walk(query *yaseer.Query) error {
+// checkKeys rejects any key in this node's document that the schema cannot read.
+func checkKeys(n *Node, query *yaseer.Query, w walk) (walkedDocs, error) {
+	// A node with no attributes and no children expresses no opinion about its
+	// document — it reads nothing and produces an empty object either way. "Every
+	// key is unknown" is vacuous there rather than stricter, so it is left alone.
+	if len(n.Attributes) == 0 && len(n.Children) == 0 {
+		return walkedDocs{}, nil
+	}
+
+	c := w.claims.of(n, w.vars)
+	here, err := c.outer.walk(query)
+	if !n.Group || err != nil {
+		return walkedDocs{here: here}, err
+	}
+	inLeaf, err := c.inner.walk(query.Get(LeafOf(n)))
+	return walkedDocs{here: here, leaf: inLeaf}, err
+}
+
+func (c *claim) walk(query *yaseer.Query) (walked, error) {
 	if c.any && len(c.kids) == 0 {
-		return nil
+		return walked{}, nil
 	}
 
 	// Strict inside a document, permissive on the filesystem: a project root holds
@@ -186,9 +244,9 @@ func (c *claim) walk(query *yaseer.Query) error {
 	// is still silent; that belongs to the publish-time pass.
 	var doc any
 	if err := query.Value(&doc); err != nil {
-		return nil
+		return walked{}, nil
 	}
-	return c.walkRead(query, doc)
+	return walked{doc: doc, ok: true}, c.walkRead(query, doc)
 }
 
 // walkRead is walk over doc, what query has already read. Reading a mapping read

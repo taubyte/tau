@@ -2,6 +2,7 @@ package engine
 
 import (
 	"errors"
+	"slices"
 	"testing"
 
 	"github.com/spf13/afero"
@@ -31,6 +32,27 @@ func TestReadAtReadsWhatTheQueryWould(t *testing.T) {
 		assert.DeepEqual(t, v, map[string]any{"b": 1})
 		_, read = readAt(doc.Get("z"), byName, "z")
 		assert.Assert(t, !read)
+	}
+}
+
+func TestWhatAWalkReadListsAsListDoes(t *testing.T) {
+	fs := afero.NewMemMapFs()
+	assert.NilError(t, afero.WriteFile(fs, "/doc.yaml", []byte("map:\n  b: 1\n  a: 2\nseq: [x, y]\nscalar: 1\n"), 0o644))
+	assert.NilError(t, afero.WriteFile(fs, "/dir/one.yaml", []byte("x: 1\n"), 0o644))
+	sr, err := yaseer.New(yaseer.VirtualFS(fs, "/"))
+	assert.NilError(t, err)
+
+	for _, q := range []*yaseer.Query{
+		sr.Query().Get("doc").Get("map"), sr.Query().Get("doc").Get("seq"), sr.Query().Get("doc").Get("scalar"),
+		sr.Query().Get("dir"), sr.Query().Get("doc").Get("absent"), sr.Query().Get("doc"),
+	} {
+		want, _ := q.List()
+		slices.Sort(want)
+		var doc any
+		ok := q.Value(&doc) == nil
+		got := walked{doc: doc, ok: ok}.list(q)
+		slices.Sort(got)
+		assert.DeepEqual(t, got, want)
 	}
 }
 

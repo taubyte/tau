@@ -203,5 +203,5 @@ func sortedBound(b Bound) []string {
 }
 
 func (s *instance) walk(b Bound) walk {
-	return walk{bound: b, vars: s.vars}
+	return walk{bound: b, vars: s.vars, claims: claimed{}}
 }
