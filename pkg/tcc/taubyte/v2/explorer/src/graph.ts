@@ -168,6 +168,12 @@ export function fileOf(n: { kind: string; name: string; scope: string; home?: st
   return dirs + SHAPES.layout.resource.replace("{kind}", n.kind).replace("{name}", n.name);
 }
 
+/** Where a kind's own document is written, from the same layout: a scope keeps its fields in a leaf. */
+export function documentOf(kind: string, container: boolean): string {
+  if (!container) return SHAPES.layout.resource.replace("{kind}", kind).replace("{name}", "<name>");
+  return `${SHAPES.layout.scope.replace("{kind}", kind).replace("{name}", "<name>")}/${SHAPES.layout.leaf}`;
+}
+
 /** Every derived field of a kind, computed by the engine. */
 function derivedOf(kind: string, res: Compiled): { label: string; value: string }[] | undefined {
   const specs = SHAPES.kinds[kind]?.derived;

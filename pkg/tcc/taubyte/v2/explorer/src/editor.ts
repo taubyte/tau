@@ -58,6 +58,9 @@ export function showFile(path: string, text: string, readOnly = false): void {
       tabSize: 4,
       insertSpaces: true,
       padding: { top: 8 },
+      scrollbar: { verticalScrollbarSize: 8, horizontalScrollbarSize: 8, useShadows: false },
+      overviewRulerLanes: 0,
+      overviewRulerBorder: false,
     });
     editor.onDidChangeModelContent(() => onEdit(editor!.getValue()));
     matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () =>

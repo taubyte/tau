@@ -50,7 +50,7 @@ function scalarClass(v: unknown) {
 // Durations and sizes compile to raw integers. Showing the human form beside the
 // number is the difference between a page you can read and a wall of digits. WHICH
 // field is which is not this file's to guess — Duration()/Bytes() already tag it
-// on the schema (x-scalar) — so a field is read once, off tcc's own schema(), not
+// on the schema (x-tau-scalar) — so a field is read once, off tcc's own schema(), not
 // inferred from how big a number happens to be, which would as happily call a
 // price or a count a duration.
 let scalarsByField: Map<string, string> | null = null;
@@ -76,7 +76,7 @@ function collectScalars(node: unknown, out: Map<string, string>): void {
   const props = obj.properties;
   if (props && typeof props === "object") {
     for (const [key, sub] of Object.entries(props as Record<string, unknown>)) {
-      const scalar = (sub as Record<string, unknown> | null)?.["x-scalar"];
+      const scalar = (sub as Record<string, unknown> | null)?.["x-tau-scalar"];
       if (typeof scalar === "string") out.set(key, scalar);
     }
   }

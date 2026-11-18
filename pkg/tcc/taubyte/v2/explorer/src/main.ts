@@ -8,6 +8,7 @@ import { editorHost, onEditorChange, showFile } from "./editor";
 import type { Finding } from "./wasm";
 import type { Selection } from "./graph-view";
 import { CLOUD_ZONE, INTERNET, place, type Placed } from "./layout";
+import { vocabularyPane } from "./vocabulary";
 
 // The example project is the SAME tree the Go tests compile
 // (pkg/tcc/taubyte/v2/fixtures/basic), pulled in raw at build time. One example,
@@ -36,7 +37,9 @@ let placedFor: Graph | null = null;
 let layoutSeq = 0;
 let selection: Selection = null;
 let current = Object.keys(files).sort()[0];
-let tab: "graph" | "review" | "compiled" | "lowered" | "vocabulary" = "graph";
+let tab: "graph" | "review" | "compiled" | "lowered" | "vocabulary" = location.hash.startsWith("#vocabulary")
+  ? "vocabulary"
+  : "graph";
 
 const app = document.getElementById("app")!;
 
@@ -86,6 +89,17 @@ const flipped = new Set<string>();
 
 window.addEventListener("tcc-flip", (e) => flipFrame((e as CustomEvent<string>).detail));
 window.addEventListener("tcc-pick", (e) => pickNode((e as CustomEvent<string>).detail));
+window.addEventListener("hashchange", () => {
+  if (!location.hash.startsWith("#vocabulary") || tab === "vocabulary") return;
+  tab = "vocabulary";
+  render();
+});
+// A resource picked in the vocabulary is shown where it is drawn and written.
+window.addEventListener("tcc-open", (e) => {
+  tab = "graph";
+  history.replaceState(null, "", location.pathname);
+  pickNode((e as CustomEvent<string>).detail);
+});
 
 // Picking a node from anywhere: the graph, a frame's label, a finding. One path, so
 // what happens when you click a resource does not depend on which view you clicked it
@@ -171,9 +185,11 @@ function paint() {
   app.innerHTML = "";
   app.appendChild(header(ok ? null : (result as { error: string }).error));
 
-  const cols = div("cols");
-  cols.appendChild(filesPane());
-  cols.appendChild(editorPane());
+  const cols = div(tab === "vocabulary" ? "cols whole" : "cols");
+  if (tab !== "vocabulary") {
+    cols.appendChild(filesPane());
+    cols.appendChild(editorPane());
+  }
   cols.appendChild(mainPane(result));
   app.appendChild(cols);
 
@@ -201,12 +217,13 @@ function header(error: string | null): HTMLElement {
     b.className = tab === id ? "on" : "";
     b.onclick = () => {
       tab = id;
+      if (id !== "vocabulary" && location.hash) history.replaceState(null, "", location.pathname);
       render();
     };
     tabs.appendChild(b);
   }
   h.appendChild(tabs);
-  h.appendChild(regionBar());
+  if (tab !== "vocabulary") h.appendChild(regionBar());
   if (error) {
     const e = div("err");
     e.innerHTML = `<b>compile failed</b><pre>${esc(error)}</pre>`;
@@ -435,7 +452,8 @@ function loweredFsPane(result: CompileOk): HTMLElement {
 function mainPane(result: CompileOk | { error: string }): HTMLElement {
   const pane = div("pane main");
   if (tab === "vocabulary") {
-    pane.appendChild(vocabulary());
+    pane.classList.add("vocab-on");
+    pane.appendChild(vocabularyPane({ kinds, verbs, resources: "error" in result ? [] : (result.resources ?? []) }));
     return pane;
   }
   if ("error" in result) {
@@ -799,44 +817,6 @@ function pickFromReview(id: string): void {
   render();
   reveal(".files .file.on");
 }
-
-function vocabulary(): HTMLElement {
-  const wrap = div("vocab");
-  wrap.appendChild(sectionTitle("the vocabulary", `${kinds.length} kinds, read off the schema`));
-  const t = document.createElement("table");
-  t.innerHTML =
-    "<thead><tr><th>kind</th><th>what it is</th><th>its own fields</th></tr></thead><tbody>" +
-    kinds
-      .map(
-        (k) =>
-          `<tr><td><span class="kindcell ${categoryOf(k.group)}">${kindIconMarkup(k.icon, 14)}<code class="${categoryOf(k.group)}">${esc(k.group)}</code></span>${
-            k.container ? ' <span class="tag">scope</span>' : ""
-          }</td><td>${esc(k.doc)}</td><td class="fields">${esc(k.fields.join(", "))}</td></tr>`,
-      )
-      .join("") +
-    "</tbody></table>";
-  wrap.appendChild(t);
-
-  wrap.appendChild(
-    sectionTitle("verbs and effect classes", "what a resource may ask to do to each kind. Only kinds something can reach are here \u2014 nothing uses a cron or a zone, and that absence is the statement"),
-  );
-  const v = document.createElement("table");
-  v.innerHTML =
-    "<thead><tr><th>kind</th><th>verbs</th></tr></thead><tbody>" +
-    [...verbs]
-      .sort((a, b) => a.kind.localeCompare(b.kind))
-      .map(
-        (kv) =>
-          `<tr><td><code>${esc(kv.kind)}</code></td><td>${kv.verbs
-            .map((x) => `<span class="verb ${x.effect}">${esc(x.name)}</span>`)
-            .join(" ")}</td></tr>`,
-      )
-      .join("") +
-    "</tbody></table>";
-  wrap.appendChild(v);
-  return wrap;
-}
-
 
 function div(cls: string): HTMLElement {
   const d = document.createElement("div");

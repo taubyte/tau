@@ -27,6 +27,8 @@ export interface Kind {
   doc: string;
   icon: string;
   fields: string[];
+  /** How it is reached, if at all: "access" from another resource, "route" from a gateway. */
+  reach?: string[];
 }
 /** What a consumer would otherwise have to know about this vocabulary. From tcc. */
 /**
