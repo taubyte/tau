@@ -1,6 +1,11 @@
 package result_test
 
 import (
+	"context"
+	"fmt"
+	"io/fs"
+	"path/filepath"
+	"sort"
 	"testing"
 
 	"github.com/spf13/afero"
@@ -54,6 +59,63 @@ func TestViewsInAnEnvironment(t *testing.T) {
 	flat := map[string]any{"object": out["object"], "indexes": out["indexes"]}
 	views := result.Views(flat, "prod", schema.Preview("region-1"))
 	assert.DeepEqual(t, views["destinations"], []string{"region-1"})
+}
+
+// projects is every project the repository keeps: the fixtures and the dream corpus,
+// the refused ones too.
+func projects(t *testing.T) []string {
+	var out []string
+	for _, root := range []string{"../../fixtures", "../../../../../../instance/dream/projects"} {
+		err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
+			if err == nil && !d.IsDir() && d.Name() == "project.yaml" {
+				out = append(out, filepath.Dir(path))
+			}
+			return err
+		})
+		assert.NilError(t, err)
+	}
+	assert.Assert(t, len(out) > 20)
+	return out
+}
+
+// One read answers what two did, over every project there is.
+func TestAuthoredAndCompiledOverEveryProject(t *testing.T) {
+	for _, dir := range projects(t) {
+		t.Run(dir, func(t *testing.T) {
+			read := func() *schema.Compiler {
+				c, err := schema.New(schema.WithLocal(dir), schema.WithBranch("main"), schema.WithProject(schema.UnissuedProject))
+				assert.NilError(t, err)
+				return c
+			}
+			authored, compiled, validations, err := read().AuthoredAndCompiled(context.Background())
+
+			twice := read()
+			wantAuthored, wantValidations, wantErr := twice.Authored(context.Background())
+			var wantCompiled schema.Object
+			if wantErr == nil {
+				wantCompiled, _, wantErr = twice.Compile(context.Background())
+			}
+			if wantErr != nil {
+				assert.Error(t, err, wantErr.Error())
+				return
+			}
+			assert.NilError(t, err)
+			assert.DeepEqual(t, authored.Flat(), wantAuthored.Flat())
+			assert.DeepEqual(t, compiled.Flat(), wantCompiled.Flat())
+			assert.DeepEqual(t, unordered(validations), unordered(wantValidations))
+		})
+	}
+}
+
+// unordered is a compile's validations in an order of their own: the compile emits them
+// in map order.
+func unordered(vs []schema.NextValidation) []string {
+	out := make([]string, 0, len(vs))
+	for _, v := range vs {
+		out = append(out, fmt.Sprint(v))
+	}
+	sort.Strings(out)
+	return out
 }
 
 func TestCompileRefusesBrokenConfig(t *testing.T) {

@@ -20,14 +20,10 @@ func Compile(fs afero.Fs, branch, project string, cut Cut) (map[string]any, erro
 	if err != nil {
 		return nil, err
 	}
-	// AS WRITTEN, first: that is what the page shows and what the author is editing.
-	obj, validations, err := c.Authored(context.Background())
-	if err != nil {
-		return nil, err
-	}
-	// And as it runs, where lowered resources exist; the page needs both, so its
-	// editor never mixes uneditable resources into what was written.
-	loweredObj, _, err := c.Compile(context.Background())
+	// AS WRITTEN, which is what the page shows and what the author is editing, and as it
+	// runs, where lowered resources exist; the page needs both, so its editor never mixes
+	// uneditable resources into what was written.
+	obj, loweredObj, validations, err := c.AuthoredAndCompiled(context.Background())
 	if err != nil {
 		return nil, err
 	}

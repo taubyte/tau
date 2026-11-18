@@ -10,6 +10,29 @@ import (
 	"gotest.tools/v3/assert"
 )
 
+func TestAuthoredAndCompiledKeepsInliningOutOfWhatWasWritten(t *testing.T) {
+	project, root := driverSchema()
+	fs := afero.NewMemMapFs()
+	for path, body := range map[string]string{
+		"/project.yaml": "id: root\n",
+		"/site/w.yaml":  "id: QmW\nfile: zones/w.zone\n",
+		"/zones/w.zone": "a\nb\n",
+	} {
+		assert.NilError(t, afero.WriteFile(fs, path, []byte(body), 0o644))
+	}
+	c, err := New(project, root, WithVirtual(fs, "/"))
+	assert.NilError(t, err)
+	authored, compiled, _, err := c.AuthoredAndCompiled(context.Background())
+	assert.NilError(t, err)
+
+	site := func(o Object) map[string]any {
+		return o.Flat()["site"].(map[string]any)["QmW"].(map[string]any)
+	}
+	assert.DeepEqual(t, site(compiled)["records"], []any{"a", "b"})
+	_, inlined := site(authored)["records"]
+	assert.Assert(t, !inlined, "the compile's inlining reached what was authored")
+}
+
 func TestInlineReadsThePointedAtFileAsLines(t *testing.T) {
 	flat, _, err := compileFiles(t, map[string]string{
 		"/project.yaml":   "id: root\n",

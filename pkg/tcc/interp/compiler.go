@@ -123,12 +123,50 @@ func (c *Compiler) CompileFor(ctx context.Context, b engine.Bound) (Object, []Ne
 	if err != nil {
 		return obj, validations, err
 	}
-	if UsesLowering(c.compileRoot) {
-		obj, validations, err = c.lowerFor(ctx, b, obj, validations)
-		if err != nil {
-			return obj, validations, err
-		}
+	obj, validations, err = c.loweredFor(ctx, b, obj, validations)
+	if err != nil {
+		return obj, validations, err
 	}
+	return c.finish(obj, validations)
+}
+
+// AuthoredAndCompiled is Authored and Compile from one read of the documents: what runs
+// is lowered from what was written, so a caller that shows one and audits the other
+// need not read the project twice. The validations are the authored ones.
+func (c *Compiler) AuthoredAndCompiled(ctx context.Context) (authored, compiled Object, validations []NextValidation, err error) {
+	if err := c.mountAll(ctx); err != nil {
+		return nil, nil, nil, err
+	}
+	b := c.bound()
+	authored, validations, err = c.AuthoredFor(ctx, b)
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	compiled, _, err = c.loweredFor(ctx, b, authored, validations)
+	// Nothing lowered, so the compile would write its inlined files into what was
+	// authored: it gets a reading of its own.
+	if err == nil && compiled == authored {
+		compiled, _, err = c.AuthoredFor(ctx, b)
+	}
+	if err == nil {
+		compiled, _, err = c.finish(compiled, nil)
+	}
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	return authored, compiled, validations, nil
+}
+
+// loweredFor is the authored object as it runs, which is itself when the schema lowers
+// nothing.
+func (c *Compiler) loweredFor(ctx context.Context, b engine.Bound, obj Object, validations []NextValidation) (Object, []NextValidation, error) {
+	if !UsesLowering(c.compileRoot) {
+		return obj, validations, nil
+	}
+	return c.lowerFor(ctx, b, obj, validations)
+}
+
+func (c *Compiler) finish(obj Object, validations []NextValidation) (Object, []NextValidation, error) {
 	// The files the document points at, read in after lowering: lowerFor rebuilds the
 	// object from the documents, discarding anything written before it.
 	if err := c.inlineFiles(obj); err != nil {

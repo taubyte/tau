@@ -285,6 +285,10 @@ func TestAMounterThatFailsFailsTheCompile(t *testing.T) {
 	assert.NilError(t, err)
 	_, _, err = c.Compile(context.Background())
 	assert.ErrorContains(t, err, "id")
+	c, err = mountCompiler(t, broken, interp.WithMounter(&mounter{}))
+	assert.NilError(t, err)
+	_, _, _, err = c.AuthoredAndCompiled(context.Background())
+	assert.ErrorContains(t, err, "id")
 
 	type testCase struct {
 		f    *mounter

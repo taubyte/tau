@@ -522,3 +522,47 @@ func TestALoweringWhoseNameCannotBeFilledIsRefused(t *testing.T) {
 	// with something behind it, the same lowering compiles
 	assert.NilError(t, compile("    - name: compile\n      label: cc\n"))
 }
+
+func TestAuthoredAndCompiledAnswersAsTwoReadsDo(t *testing.T) {
+	project, root := pipelineSchema()
+	compiler := func(files map[string]string) *interp.Compiler {
+		fs := afero.NewMemMapFs()
+		for path, body := range files {
+			assert.NilError(t, afero.WriteFile(fs, path, []byte(body), 0o644))
+		}
+		c, err := interp.New(project, root, interp.WithVirtual(fs, "/"),
+			interp.WithLayout(interp.Layout{Resource: "{kind}/{name}.yaml"}))
+		assert.NilError(t, err)
+		return c
+	}
+	files := map[string]string{
+		"/project.yaml":        "id: root\n",
+		"/pipeline/build.yaml": "id: one\nname: build\nstages:\n    - name: compile\n    - name: test\n",
+	}
+
+	authored, compiled, validations, err := compiler(files).AuthoredAndCompiled(context.Background())
+	assert.NilError(t, err)
+
+	twice := compiler(files)
+	wantAuthored, wantValidations, err := twice.Authored(context.Background())
+	assert.NilError(t, err)
+	wantCompiled, _, err := twice.Compile(context.Background())
+	assert.NilError(t, err)
+
+	assert.DeepEqual(t, authored.Flat(), wantAuthored.Flat())
+	assert.DeepEqual(t, compiled.Flat(), wantCompiled.Flat())
+	assert.DeepEqual(t, validations, wantValidations)
+	assert.Assert(t, len(interp.LoweredOf(compiled.Flat()).Resources) > 0)
+
+	files["/pipeline/build.yaml"] = "id: one\nname: [build\n"
+	_, _, _, err = compiler(files).AuthoredAndCompiled(context.Background())
+	assert.Assert(t, err != nil)
+
+	// a lowering refused is refused here too
+	files["/pipeline/build.yaml"] = "id: one\nname: build\nstages:\n    - name: compile\n"
+	files["/job/build-compile.yaml"] = "id: taken\n"
+	_, _, err = compiler(files).Compile(context.Background())
+	assert.Assert(t, err != nil)
+	_, _, _, err = compiler(files).AuthoredAndCompiled(context.Background())
+	assert.Assert(t, err != nil)
+}
