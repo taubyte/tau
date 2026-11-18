@@ -252,9 +252,27 @@ func (c *Compiler) AuthoredFor(ctx context.Context, b engine.Bound) (Object, []N
 	}
 
 	validationsStore := transformCtx.Store().Validators()
-	validations := validationsStore.Get()
+	return result, inOrder(validationsStore.Get()), nil
+}
 
-	return result, validations, nil
+// inOrder is validations sorted by everything each says, so a compile lists them the
+// same way every time: the drivers emit them in the order maps hand them over.
+func inOrder(validations []NextValidation) []NextValidation {
+	if len(validations) < 2 {
+		return validations
+	}
+	keys := make([]string, len(validations))
+	order := make([]int, len(validations))
+	for i, v := range validations {
+		keys[i] = v.Key + "\x00" + v.Validator + "\x00" + fmt.Sprint(v.Value) + "\x00" + fmt.Sprint(v.Context)
+		order[i] = i
+	}
+	slices.SortStableFunc(order, func(a, b int) int { return strings.Compare(keys[a], keys[b]) })
+	out := make([]NextValidation, len(validations))
+	for i, at := range order {
+		out[i] = validations[at]
+	}
+	return out
 }
 
 // Validate runs the full compile pipeline only for its diagnostics: load and

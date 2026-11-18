@@ -343,3 +343,25 @@ func TestEmitAttrValidationsPerValue(t *testing.T) {
 	}
 	assert.DeepEqual(t, got, []string{"alias=p.com@<nil>", "alias=q.com@<nil>", "dns=b.com@s1"})
 }
+
+func TestValidationsComeInOneOrder(t *testing.T) {
+	v := covVocab{fnIndex: func(IndexCtx) ([]IndexEntry, error) { return nil, nil }}
+	docs := map[string]string{}
+	for i := range 12 {
+		docs[fmt.Sprintf("/fn/g%d.yaml", i)] = fmt.Sprintf("id: g%d\nhost: h%02d.com\n", i, 11-i)
+	}
+	files := covWith(covProject, docs)
+	_, first, err := covCompile(t, v, files)
+	assert.NilError(t, err)
+	assert.Assert(t, len(first) > 12)
+	for range 5 {
+		_, again, err := covCompile(t, v, files)
+		assert.NilError(t, err)
+		assert.DeepEqual(t, again, first)
+	}
+	for i := 1; i < len(first); i++ {
+		before, after := first[i-1], first[i]
+		assert.Assert(t, before.Key < after.Key || before.Key == after.Key && fmt.Sprint(before.Value) <= fmt.Sprint(after.Value),
+			"%v before %v", before, after)
+	}
+}

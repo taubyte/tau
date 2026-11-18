@@ -2,10 +2,8 @@ package result_test
 
 import (
 	"context"
-	"fmt"
 	"io/fs"
 	"path/filepath"
-	"sort"
 	"testing"
 
 	"github.com/spf13/afero"
@@ -102,20 +100,32 @@ func TestAuthoredAndCompiledOverEveryProject(t *testing.T) {
 			assert.NilError(t, err)
 			assert.DeepEqual(t, authored.Flat(), wantAuthored.Flat())
 			assert.DeepEqual(t, compiled.Flat(), wantCompiled.Flat())
-			assert.DeepEqual(t, unordered(validations), unordered(wantValidations))
+			assert.DeepEqual(t, validations, wantValidations)
 		})
 	}
 }
 
-// unordered is a compile's validations in an order of their own: the compile emits them
-// in map order.
-func unordered(vs []schema.NextValidation) []string {
-	out := make([]string, 0, len(vs))
-	for _, v := range vs {
-		out = append(out, fmt.Sprint(v))
+// The validations of one project come in one order, however often it compiles.
+func TestValidationsComeInOneOrder(t *testing.T) {
+	for _, dir := range projects(t) {
+		t.Run(dir, func(t *testing.T) {
+			compile := func() ([]schema.NextValidation, error) {
+				c, err := schema.New(schema.WithLocal(dir), schema.WithBranch("main"), schema.WithProject(schema.UnissuedProject))
+				assert.NilError(t, err)
+				_, validations, err := c.Compile(context.Background())
+				return validations, err
+			}
+			first, err := compile()
+			if err != nil {
+				return
+			}
+			for range 4 {
+				again, err := compile()
+				assert.NilError(t, err)
+				assert.DeepEqual(t, again, first)
+			}
+		})
 	}
-	sort.Strings(out)
-	return out
 }
 
 func TestCompileRefusesBrokenConfig(t *testing.T) {
