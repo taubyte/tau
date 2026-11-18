@@ -1,3 +1,7 @@
 [submodule "ee"]
 	path = ee
 	url = git@github.com:taubyte/tee.git
+[submodule "tools/designpad"]
+	path = tools/designpad
+	url = git@github.com:taubyte/designpad.git
+	branch = main
