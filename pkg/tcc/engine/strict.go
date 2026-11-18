@@ -2,6 +2,7 @@ package engine
 
 import (
 	"fmt"
+	"maps"
 	"slices"
 	"sort"
 	"strings"
@@ -187,17 +188,22 @@ func (c *claim) walk(query *yaseer.Query) error {
 	if err := query.Value(&doc); err != nil {
 		return nil
 	}
+	return c.walkRead(query, doc)
+}
+
+// walkRead is walk over doc, what query has already read. Reading a mapping read
+// everything under it, so a level below is not read again where the mapping says what
+// it holds.
+func (c *claim) walkRead(query *yaseer.Query, doc any) error {
+	if c.any && len(c.kids) == 0 {
+		return nil
+	}
 	if !isMapping(doc) {
 		return nil
 	}
 
-	keys, err := query.List()
-	if err != nil {
-		// Nothing to enumerate; an absent required field is setAttributes' business.
-		return nil
-	}
-	keys = slices.Sorted(slices.Values(keys))
-	for _, key := range keys {
+	byName, _ := doc.(map[string]any)
+	for _, key := range keysOf(doc) {
 		sub, known := c.kids[key]
 		if !known {
 			if c.any {
@@ -215,19 +221,43 @@ func (c *claim) walk(query *yaseer.Query) error {
 		if sub.leaf && len(sub.kids) == 0 {
 			// A block written where a value belongs (a mapping under a list attribute) would
 			// read as nothing with no key unknown. No attribute type is a mapping.
-			if !sub.any && isBlockAt(query, key) {
-				at := query.Get(key)
-				filePath, line, column := at.Location()
-				return located(filePath, line, column,
-					fmt.Errorf("attribute '%s' takes a value, not a block", key))
+			if !sub.any {
+				if v, read := readAt(query.Get(key), byName, key); read && isMapping(v) {
+					at := query.Get(key)
+					filePath, line, column := at.Location()
+					return located(filePath, line, column,
+						fmt.Errorf("attribute '%s' takes a value, not a block", key))
+				}
 			}
 			continue
 		}
-		if err := sub.walk(query.Get(key)); err != nil {
+		if sub.any && len(sub.kids) == 0 {
+			continue
+		}
+		at := query.Get(key)
+		v, read := readAt(at, byName, key)
+		if !read {
+			continue
+		}
+		if err := sub.walkRead(at, v); err != nil {
 			return err
 		}
 	}
 	return nil
+}
+
+// readAt is what at, the query for key, reads, and whether it reads at all. A mapping
+// of string keys already holds it: its keys are spelled as written, so at reaches the
+// node the mapping read key from. Any other mapping is read again.
+func readAt(at *yaseer.Query, byName map[string]any, key string) (any, bool) {
+	if byName != nil {
+		if !at.Resolves() {
+			return nil, false
+		}
+		return byName[key], true
+	}
+	var v any
+	return v, at.Value(&v) == nil
 }
 
 // suggest names what WOULD have been accepted here. A rejection that does not say
@@ -251,13 +281,20 @@ func (c *claim) suggest() string {
 	return fmt.Sprintf("; valid keys here: %s%s", strings.Join(keys, ", "), trimmed)
 }
 
-// isBlockAt reports whether the document holds a mapping under key.
-func isBlockAt(query *yaseer.Query, key string) bool {
-	var v any
-	if query.Get(key).Value(&v) != nil {
-		return false
+// keysOf is a mapping's keys, sorted, as List spells them: read off the mapping in hand
+// rather than reading the document a second time.
+func keysOf(doc any) []string {
+	switch m := doc.(type) {
+	case map[string]any:
+		return slices.Sorted(maps.Keys(m))
+	case map[any]any:
+		keys := make(map[string]bool, len(m))
+		for k := range m {
+			keys[fmt.Sprint(k)] = true
+		}
+		return slices.Sorted(maps.Keys(keys))
 	}
-	return isMapping(v)
+	return nil
 }
 
 // isMapping reports whether a resolved node is a yaml mapping, which is the only

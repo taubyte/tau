@@ -64,6 +64,9 @@ func wrapErrorWithLocation(query *yaseer.Query, err error, context string) error
 	return located(filePath, line, column, wrapped)
 }
 
+// errAbsent is a read of a value the document does not have.
+var errAbsent = errors.New("absent")
+
 // ambiguousPath marks the one resolution failure that is a conflict rather than
 // an absence: two branches of a switch open at once.
 const ambiguousPath = "ambiguous path"
@@ -496,14 +499,21 @@ func setAttributes(n *Node, obj object.Object[object.Refrence], query *yaseer.Qu
 		}
 
 		origAq := aq
-		val, err := getValue(aq, attr)
+		// An absent value is not read at all: every read of it fails, and only that one
+		// did is used below.
+		present := aq.Resolves()
+		var val any
+		err = errAbsent
+		if present {
+			val, err = getValue(aq, attr)
+		}
 		if err != nil {
 			aq = query
 		}
 
 		// A value present but of the wrong type is a mistake: coercion already accepted
 		// every difference of mere notation.
-		if err != nil && hasScalar(origAq) {
+		if err != nil && present && hasScalar(origAq) {
 			filePath, line, column := origAq.Location()
 			return located(filePath, line, column,
 				fmt.Errorf("attribute '%s' has a value of the wrong type", requiredName(attr, resolved)))

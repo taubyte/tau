@@ -177,7 +177,7 @@ func _opGetInYaml(this op, query *Query, write bool, path []string, value *yamlN
 			return path, &yamlNode{parent: parentNode, prev: curNode.Content[0], this: curNode.Content[1], filePath: filePath}, nil
 		}
 		// else, we return error
-		return path, nil, fmt.Errorf("can not find %s", joinPath(path))
+		return path, nil, missing(path)
 
 	}
 	if curNode.Kind == yaml.SequenceNode {
@@ -220,7 +220,7 @@ func _opGetInYaml(this op, query *Query, write bool, path []string, value *yamlN
 	}
 	//else
 
-	return path, nil, fmt.Errorf("can not find %s", joinPath(path))
+	return path, nil, missing(path)
 }
 
 func _opGetOrCreateInFileSystem(this op, query *Query, write bool, _path []string, value *yamlNode) ([]string, *yamlNode, error) {

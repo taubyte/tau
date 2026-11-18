@@ -10,6 +10,30 @@ import (
 	"gotest.tools/v3/assert"
 )
 
+func TestKeysOfSpellsKeysAsListDoes(t *testing.T) {
+	assert.DeepEqual(t, keysOf(map[string]any{"b": 1, "a": 2}), []string{"a", "b"})
+	assert.DeepEqual(t, keysOf(map[any]any{1: "x", "a": 2, true: nil}), []string{"1", "a", "true"})
+	assert.Assert(t, keysOf("scalar") == nil)
+}
+
+func TestReadAtReadsWhatTheQueryWould(t *testing.T) {
+	fs := afero.NewMemMapFs()
+	assert.NilError(t, afero.WriteFile(fs, "/doc.yaml", []byte("a:\n  b: 1\n"), 0o644))
+	sr, err := yaseer.New(yaseer.VirtualFS(fs, "/"))
+	assert.NilError(t, err)
+	doc := sr.Query().Get("doc")
+	var whole any
+	assert.NilError(t, doc.Value(&whole))
+
+	for _, byName := range []map[string]any{whole.(map[string]any), nil} {
+		v, read := readAt(doc.Get("a"), byName, "a")
+		assert.Assert(t, read)
+		assert.DeepEqual(t, v, map[string]any{"b": 1})
+		_, read = readAt(doc.Get("z"), byName, "z")
+		assert.Assert(t, !read)
+	}
+}
+
 func TestNode_HasRequiredAttributes(t *testing.T) {
 	node1 := &Node{
 		Attributes: []*Attribute{

@@ -136,6 +136,31 @@ func (n *Query) Commit() error {
 	return nil
 }
 
+// Resolves reports whether the query reaches something to read, a node or a folder,
+// without reading it: Value fails for a query that does not.
+func (n *Query) Resolves() bool {
+	n.seer.lock.Lock()
+	defer n.seer.lock.Unlock()
+	if len(n.errors) > 0 {
+		return false
+	}
+	_, _, err := n.resolve(false)
+	return err == nil
+}
+
+// Reads miss all the time and most callers only ask whether one did, so these errors
+// spell their message when it is asked for rather than when they happen.
+type missing []string
+
+func (m missing) Error() string { return "can not find " + joinPath(m) }
+
+type failed struct {
+	prefix string
+	err    error
+}
+
+func (f failed) Error() string { return f.prefix + f.err.Error() }
+
 func (n *Query) Value(dst interface{}) error {
 	n.seer.lock.Lock()
 	defer n.seer.lock.Unlock()
@@ -145,7 +170,7 @@ func (n *Query) Value(dst interface{}) error {
 
 	path, doc, err := n.resolve(false)
 	if err != nil {
-		return fmt.Errorf("Value failed with %s", err.Error())
+		return failed{"Value failed with ", err}
 	}
 
 	if doc == nil {
@@ -225,7 +250,7 @@ func (n *Query) List() ([]string, error) {
 			}
 			return out, nil
 		}
-		return nil, fmt.Errorf("listing keys failed with %s", err)
+		return nil, failed{"listing keys failed with ", err}
 	}
 
 	// Empty value should be returned as nil

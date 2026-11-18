@@ -3,7 +3,45 @@ package seer
 import (
 	"os"
 	"testing"
+
+	"github.com/spf13/afero"
 )
+
+func TestResolvesAndWhatAMissSays(t *testing.T) {
+	fs := afero.NewMemMapFs()
+	if err := afero.WriteFile(fs, "/doc.yaml", []byte("a:\n  b: 1\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	seer, err := New(VirtualFS(fs, "/"))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	for _, q := range []*Query{seer.Query(), seer.Get("doc"), seer.Get("doc").Get("a").Get("b")} {
+		if !q.Resolves() {
+			t.Errorf("%v does not resolve", q.logicalPath())
+		}
+	}
+	for _, q := range []*Query{seer.Get("doc").Get("a").Get("c"), seer.Get("doc").Get("a").Get("b").Get("c"), seer.Query().Document()} {
+		if q.Resolves() {
+			t.Errorf("%v resolves", q.logicalPath())
+		}
+	}
+
+	var v any
+	err = seer.Get("doc").Get("a").Get("c").Value(&v)
+	if err == nil || err.Error() != "Value failed with can not find doc.yaml/a/c" {
+		t.Errorf("a missing key reads as %v", err)
+	}
+	err = seer.Get("doc").Get("a").Get("b").Get("c").Value(&v)
+	if err == nil || err.Error() != "Value failed with can not find doc.yaml/a/b/c" {
+		t.Errorf("a key under a scalar reads as %v", err)
+	}
+	_, err = seer.Get("doc").Get("a").Get("c").List()
+	if err == nil || err.Error() != "listing keys failed with Value failed with can not find doc.yaml/a/c" {
+		t.Errorf("listing a missing key reads as %v", err)
+	}
+}
 
 func TestGet(t *testing.T) {
 	seer := newTestSeer(t)
