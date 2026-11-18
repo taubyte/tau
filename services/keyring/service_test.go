@@ -118,26 +118,47 @@ func TestOnlyTheNewestVersionsAreKept(t *testing.T) {
 	require.NoError(t, err, "deleting what is not there is nothing")
 }
 
+// A write refused as unavailable, leadership having moved under it, is sent again, as
+// the keyring's clients do (pkg/secrets).
 func TestAWriteOffTheLeaderIsMadeOnTheLeader(t *testing.T) {
 	c := newCluster(t, 3)
 	ring := c.awaitRing()
-	follower := c.follower()
 
-	stored := storeKey(t, follower, ref("cm", "acme"), ring, newKey(t))
+	key := newKey(t)
+	public, err := publicOf(ring)
+	require.NoError(t, err)
+	w, err := tdh.Wrap(public, key, aad(ref("cm", "acme"), ring.GetId()))
+	require.NoError(t, err)
+	var stored *keyringv1.Stored
+	require.Eventually(t, func() bool {
+		res, err := (&keyringHandler{c.follower()}).Store(t.Context(), connect.NewRequest(&keyringv1.StoreRequest{Ref: ref("cm", "acme"), Ring: ring.GetId(), R: w.R, Encrypted: w.WrappedDEK}))
+		if connect.CodeOf(err) == connect.CodeUnavailable {
+			return false
+		}
+		require.NoError(t, err)
+		stored = res.Msg
+		return true
+	}, 30*time.Second, 100*time.Millisecond, "a write off the leader was never made")
 	require.True(t, stored.GetStored())
 	k, err := version(c.leader().storage, ref("cm", "acme"), 0)
 	require.NoError(t, err)
 	assert.Equal(t, stored.GetNewest().GetEncrypted(), k.GetEncrypted())
 
-	_, err = (&keyringHandler{follower}).Delete(t.Context(), connect.NewRequest(&keyringv1.KeyRequest{Ref: ref("cm", "acme")}))
-	require.NoError(t, err)
+	require.Eventually(t, func() bool {
+		_, err := (&keyringHandler{c.follower()}).Delete(t.Context(), connect.NewRequest(&keyringv1.KeyRequest{Ref: ref("cm", "acme")}))
+		if connect.CodeOf(err) == connect.CodeUnavailable {
+			return false
+		}
+		require.NoError(t, err)
+		return true
+	}, 30*time.Second, 100*time.Millisecond, "a delete off the leader was never made")
 	_, err = version(c.leader().storage, ref("cm", "acme"), 0)
 	require.ErrorIs(t, err, ErrNotFound)
 
 	// A write already sent on once is refused rather than chasing leadership.
 	sent := connect.NewRequest(&keyringv1.StoreRequest{Ref: ref("cm", "acme"), Ring: ring.GetId(), R: []byte("r"), Encrypted: []byte("e")})
 	sent.Header().Set(sentHeader, "1")
-	_, err = (&keyringHandler{follower}).Store(t.Context(), sent)
+	_, err = (&keyringHandler{c.follower()}).Store(t.Context(), sent)
 	assert.Equal(t, connect.CodeUnavailable, connect.CodeOf(err))
 }
 

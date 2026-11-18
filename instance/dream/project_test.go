@@ -547,9 +547,15 @@ func TestALedgerAnswersEveryNodeWithWhatItsLeaderCommitted(t *testing.T) {
 		return survivor.ask(t, http.MethodPost, "/kv-put/ledger/entry-3").Code == 204
 	}, electionBudget, 2*time.Second, "the ledger stopped committing when one of its three voters was lost")
 
-	read := survivor.ask(t, http.MethodGet, "/kv-get/ledger/entry-3")
-	require.Equal(t, 200, read.Code, "%s", read.Body.String())
-	require.Equal(t, "body", read.Body.String())
+	// The group may still be settling the loss; an answer it gives is the entry.
+	require.Eventually(t, func() bool {
+		read := survivor.ask(t, http.MethodGet, "/kv-get/ledger/entry-3")
+		if read.Code != 200 {
+			return false
+		}
+		require.Equal(t, "body", read.Body.String())
+		return true
+	}, electionBudget, 2*time.Second, "the entry committed after the loss was never read back")
 }
 
 // keeper is the corpus's one function, addressed with the fields the gateway fills
