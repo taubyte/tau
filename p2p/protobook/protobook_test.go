@@ -191,14 +191,15 @@ func TestAPeerThatStopsServingStaysOutOfTheBook(t *testing.T) {
 	assert.Zero(t, updates.added.Load())
 }
 
+// The server serves before it connects, so every message names what the book holds
+// whenever the keeper reads it. A protocol served later is a second message, and a
+// keeper behind identify reads the first against a book the second already wrote.
 func TestAMessageTheBookAgreesWithAsksNothing(t *testing.T) {
 	server, client := newHost(t), newHost(t)
 	asked := counting(server)
 	kept(t, client)
-	connect(t, client, server)
-	identifiedOnce(t, client, server.ID())
-
 	serve(server)
+	connect(t, client, server)
 	require.Eventually(t, func() bool { return lists(client, server.ID()) }, 5*time.Second, 10*time.Millisecond)
 
 	time.Sleep(200 * time.Millisecond)
