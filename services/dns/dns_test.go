@@ -663,7 +663,10 @@ func TestAnAnswersRecordsAreThreeAllocations(t *testing.T) {
 	for i := range 8 {
 		nodes = append(nodes, node{Addresses: []string{net.IPv4(203, 0, 113, byte(i+1)).String(), fmt.Sprintf("2001:db8::%x", i+1)}})
 	}
-	s := newService(t, serving("shop.example.com"), nil)
+	// Only the records are measured: a running service's own loops allocate beside them.
+	cfg, err := Config{}.withDefaults()
+	require.NoError(t, err)
+	s := &Service{cfg: cfg}
 	require.LessOrEqual(t, testing.AllocsPerRun(100, func() { s.records(nodes, "shop.example.com.", false) }), 3.0,
 		"the record list, the records and their addresses")
 	require.LessOrEqual(t, testing.AllocsPerRun(100, func() { s.records(nodes, "shop.example.com.", true) }), 3.0)
