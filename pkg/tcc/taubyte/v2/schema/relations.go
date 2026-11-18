@@ -165,7 +165,7 @@ func inbound(kind, op string) bool {
 // an id is looked up by id; one that keeps a name is looked up the way a name is.
 func referenceRelations(res compiled, byID map[string]compiled, find func(kind, name, own, ns string) (compiled, bool)) []declared {
 	var out []declared
-	for _, ref := range References() {
+	for _, ref := range references() {
 		if ref.On != res.kind {
 			continue
 		}

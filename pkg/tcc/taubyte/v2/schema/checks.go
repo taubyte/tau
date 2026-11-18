@@ -336,7 +336,7 @@ func checkReachable(all []compiled, byKind map[string][]compiled) []Finding {
 		// The ways something is reached, derived from the references whose kind the
 		// author picks rather than listed here — a list is a copy, and a copy goes
 		// stale the next time a kind gains an inbound block.
-		for _, prefix := range InboundBlocks() {
+		for _, prefix := range inboundBlocks() {
 			kind, name := res.at(prefix, "kind"), res.at(prefix, "name")
 			if kind != "" && name != "" {
 				fronted[kind+"/"+name] = true
@@ -437,7 +437,7 @@ func checkPortsAreFed(all []compiled) []Finding {
 			}
 		}
 		for _, other := range all {
-			for _, prefix := range InboundBlocks() {
+			for _, prefix := range inboundBlocks() {
 				if other.at(prefix, "name") == res.name {
 					if p := other.at(prefix, "port"); p != "" {
 						used[p] = true
@@ -1355,7 +1355,7 @@ func checkDatabaseOps(all []compiled) []Finding {
 func checkHandlerPorts(all []compiled) []Finding {
 	var out []Finding
 	for _, res := range all {
-		for _, prefix := range InboundBlocks() {
+		for _, prefix := range inboundBlocks() {
 			port := res.at(prefix, "port")
 			kind := res.at(prefix, "kind")
 			if port == "" || kind == "" || kind == "service" {

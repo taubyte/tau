@@ -497,7 +497,10 @@ var nameRegex = regexp.MustCompile(`^[a-zA-Z_][a-zA-Z0-9_-]*$`)
 // resolving to an id, fields keeping a name, and blocks whose target kind the
 // author picks. One list, expressed as Ref(...) with ByName, KindFrom and
 // Inbound.
-func References() []Reference {
+func References() []Reference { return slices.Clone(references()) }
+
+// references is computed once: the schema is fixed, and the audit asks per resource.
+var references = sync.OnceValue(func() []Reference {
 	out := []Reference{}
 	seen := map[string]bool{}
 	for _, g := range V2Resources {
@@ -514,7 +517,7 @@ func References() []Reference {
 		return out[i].Field < out[j].Field
 	})
 	return out
-}
+})
 
 // Reference is one attribute that points at another resource.
 type Reference struct {
@@ -590,10 +593,12 @@ func collectReferences(kind string, iter *engine.Node, in, at string, out *[]Ref
 // InboundBlocks is every block where a kind names what it hands traffic on to, derived
 // from the references whose kind the author picks. The prefix is the field minus its
 // `/name`, because that is what the block IS — nothing declares it twice.
-func InboundBlocks() []string {
+func InboundBlocks() []string { return slices.Clone(inboundBlocks()) }
+
+var inboundBlocks = sync.OnceValue(func() []string {
 	seen := map[string]bool{}
 	out := []string{}
-	for _, r := range References() {
+	for _, r := range references() {
 		if !r.Serves {
 			continue
 		}
@@ -607,7 +612,7 @@ func InboundBlocks() []string {
 	}
 	sort.Strings(out)
 	return out
-}
+})
 
 // AccessShape is how an access entry is written, read off the schema so a
 // consumer recognises an access block without knowing the field names.
