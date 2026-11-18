@@ -421,7 +421,7 @@ function segMarkup(seg: string): string {
   const alts = choice(seg);
   if (alts) return `<span class="alt">${alts.map((a) => `<i>${esc(a)}</i>`).join("")}</span><span class="vt-hint">one of</span>`;
   if (seg === "<name>") return `<span class="ph">&lt;name&gt;</span><span class="vt-hint">one per name</span>`;
-  if (seg.endsWith("[]")) return `<span class="seg">${esc(seg.slice(0, -2))}</span><span class="vt-hint">a list</span>`;
+  if (seg.endsWith("[]")) return `<span class="seg">${esc(seg.slice(0, -2))}</span><span class="vt-hint">an ordered list</span>`;
   return `<span class="seg">${esc(seg)}</span>`;
 }
 
