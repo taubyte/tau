@@ -34,6 +34,14 @@ interface Field {
   required: boolean;
   requiredWhen?: Condition;
   shownWhen?: Condition;
+  /** Written only under this branch of the choice it sits in. */
+  only?: string;
+}
+
+interface Node {
+  seg: string;
+  field?: Field;
+  kids: Node[];
 }
 
 interface Section {
@@ -317,9 +325,104 @@ function detailMarkup(): string {
 }
 
 function sectionMarkup(title: string, sub: string, fields: Field[], open: boolean, q: string): string {
-  return `<details class="vs"${open ? " open" : ""}><summary class="vs-head"><h3>${esc(title)}</h3><span>${esc(sub)}</span></summary>${fields
-    .map((f) => fieldMarkup(f, q))
+  return `<details class="vs"${open ? " open" : ""}><summary class="vs-head"><h3>${esc(title)}</h3><span>${esc(sub)}</span></summary>${treeOf(
+    fields,
+  )
+    .kids.map((n) => nodeMarkup(n, q))
     .join("")}</details>`;
+}
+
+// THE FIELDS AS THEY ARE WRITTEN: one node per key, nested as the yaml nests.
+function treeOf(fields: Field[]): Node {
+  const root: Node = { seg: "", kids: [] };
+  for (const f of fields) {
+    let at = root;
+    for (const seg of f.path) {
+      let next = at.kids.find((k) => k.seg === seg);
+      if (!next) {
+        next = { seg, kids: [] };
+        at.kids.push(next);
+      }
+      at = next;
+    }
+    at.field = f;
+  }
+  foldChoices(root);
+  return root;
+}
+
+const choice = (seg: string) => /^\{(.*)\}$/.exec(seg)?.[1].split("|");
+
+// A key written as one branch of a choice sits where the choice does, so it is drawn
+// under the choice and marked as that branch's.
+function foldChoices(n: Node): void {
+  for (const c of n.kids.filter((k) => choice(k.seg))) {
+    for (const branch of n.kids.filter((k) => choice(c.seg)!.includes(k.seg))) {
+      n.kids = n.kids.filter((k) => k !== branch);
+      mark(branch, branch.seg);
+      if (branch.field) c.kids.push(branch);
+      else merge(c, branch);
+    }
+  }
+  for (const k of n.kids) foldChoices(k);
+}
+
+function mark(n: Node, branch: string): void {
+  if (n.field && !n.field.only) n.field.only = branch;
+  for (const k of n.kids) mark(k, branch);
+}
+
+function merge(into: Node, from: Node): void {
+  for (const k of from.kids) {
+    const same = into.kids.find((x) => x.seg === k.seg);
+    if (!same) {
+      into.kids.push(k);
+      continue;
+    }
+    same.field ??= k.field;
+    merge(same, k);
+  }
+}
+
+// `under` is the branch an enclosing node already says these keys are written under.
+function nodeMarkup(n: Node, q: string, under = ""): string {
+  const inner = kidsMarkup(n, q, under);
+  const kids = inner ? `<div class="vt-kids">${inner}</div>` : "";
+  if (n.field) return `<div class="vt">${fieldMarkup(n.field, q, segMarkup(n.seg), under)}${kids}</div>`;
+  return `<details class="vt" open><summary class="vt-label">${segMarkup(n.seg)}</summary>${kids}</details>`;
+}
+
+// Under a choice, the keys only one branch takes are drawn inside that branch.
+function kidsMarkup(n: Node, q: string, under: string): string {
+  const alts = choice(n.seg);
+  if (!alts) return n.kids.map((k) => nodeMarkup(k, q, under)).join("");
+  const common = n.kids.filter((k) => !alts.includes(branchOf(k)));
+  let html = common.map((k) => nodeMarkup(k, q, under)).join("");
+  for (const a of alts) {
+    const mine = n.kids.filter((k) => branchOf(k) === a);
+    if (!mine.length) continue;
+    html += `<details class="vt" open><summary class="vt-label"><span class="seg">${esc(a)}</span><span class="vt-hint">branch</span></summary><div class="vt-kids">${mine
+      .map((k) => nodeMarkup(k, q, a))
+      .join("")}</div></details>`;
+  }
+  return html;
+}
+
+function branchOf(n: Node): string {
+  const all = fieldsUnder(n).map((f) => f.only ?? "");
+  return all.length && all.every((b) => b === all[0]) ? all[0] : "";
+}
+
+function fieldsUnder(n: Node): Field[] {
+  return [...(n.field ? [n.field] : []), ...n.kids.flatMap(fieldsUnder)];
+}
+
+function segMarkup(seg: string): string {
+  const alts = choice(seg);
+  if (alts) return `<span class="alt">${alts.map((a) => `<i>${esc(a)}</i>`).join("")}</span><span class="vt-hint">one of</span>`;
+  if (seg === "<name>") return `<span class="ph">&lt;name&gt;</span><span class="vt-hint">one per name</span>`;
+  if (seg.endsWith("[]")) return `<span class="seg">${esc(seg.slice(0, -2))}</span><span class="vt-hint">a list</span>`;
+  return `<span class="seg">${esc(seg)}</span>`;
 }
 
 // What every kind has says nothing about this one, so it is folded away at the end.
@@ -361,11 +464,12 @@ function chips(links: Link[]): string {
     .join("");
 }
 
-function fieldMarkup(f: Field, q: string): string {
+function fieldMarkup(f: Field, q: string, label: string, under: string): string {
   const hit = q !== "" && fieldMatches(f, q);
   const open = opened.has(`${selected}:${f.name}`) || hit;
   const badges: string[] = [];
   badges.push(`<span class="b type">${esc(f.scalar ?? f.type)}</span>`);
+  if (f.only && f.only !== under) badges.push(`<span class="b">only under <code>${esc(f.only)}</code></span>`);
   if (f.required) badges.push(`<span class="b req">required</span>`);
   if (f.requiredWhen) badges.push(when("required when", f.requiredWhen, "req"));
   if (f.shownWhen) badges.push(when("only when", f.shownWhen, ""));
@@ -378,23 +482,13 @@ function fieldMarkup(f: Field, q: string): string {
   }
   if (f.refFrom) badges.push(`<button class="b link" data-field="${esc(f.refFrom)}">→ the kind <code>${esc(f.refFrom)}</code> names</button>`);
   return `<div class="vf${open ? " open" : ""}${hit ? " hit" : ""}" data-name="${esc(f.name)}">
-    <div class="vf-row"><span class="vf-key">${pathMarkup(f.path)}</span><span class="vf-title">${esc(f.title)}</span><span class="vf-badges">${badges.join("")}</span></div>
+    <div class="vf-row"><span class="vf-key">${label}</span><span class="vf-title">${esc(f.title)}</span><span class="vf-badges">${badges.join("")}</span></div>
     ${f.doc ? `<p class="vf-doc">${esc(f.doc)}</p>` : ""}
   </div>`;
 }
 
 function when(label: string, c: Condition, cls: string): string {
   return `<button class="b link ${cls}" data-field="${esc(c.field)}">${esc(label)} <code>${esc(c.field)}</code> is ${c.in.map((v) => `<code>${esc(v)}</code>`).join(" or ")}</button>`;
-}
-
-function pathMarkup(path: string[]): string {
-  return path
-    .map((seg) => {
-      const alt = /^\{(.*)\}$/.exec(seg);
-      if (alt) return `<span class="alt">${alt[1].split("|").map((a) => `<i>${esc(a)}</i>`).join("")}</span>`;
-      return `<span class="seg">${esc(seg)}</span>`;
-    })
-    .join(`<span class="sep">/</span>`);
 }
 
 function linksOut(e: Entry): Link[] {

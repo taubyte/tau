@@ -451,7 +451,15 @@ code.om.open { color: var(--internet); }
 @keyframes vf-flash { from { background: color-mix(in srgb, var(--acc) 30%, transparent); } to { background: transparent; } }
 .vf-row { display: flex; align-items: center; gap: .3rem .8rem; flex-wrap: wrap; }
 .vf-key { font-family: ui-monospace, monospace; font-size: .84rem; font-weight: 600; }
-.vf-key .sep { color: var(--mut); margin: 0 .1em; font-weight: 400; }
+.vt-kids { margin-left: .95rem; padding-left: .55rem; border-left: 1px solid var(--line); }
+.vt-label { display: flex; align-items: center; gap: .5rem; padding: .3rem .6rem; cursor: pointer; list-style: none;
+  font-family: ui-monospace, monospace; font-size: .84rem; font-weight: 600; border-radius: 6px; }
+.vt-label::-webkit-details-marker { display: none; }
+.vt-label::before { content: "\25B8"; color: var(--mut); font-size: .7rem; font-weight: 400; transition: transform .12s; }
+details.vt[open] > .vt-label::before { transform: rotate(90deg); }
+.vt-label:hover { background: var(--code); }
+.vt-hint { font-family: ui-sans-serif, sans-serif; font-size: .7rem; font-weight: 400; color: var(--mut); margin-left: .45rem; }
+.vf-key .ph, .vt-label .ph { color: var(--mut); font-style: italic; font-weight: 500; }
 .vf-key .alt { display: inline-flex; border: 1px solid var(--line); border-radius: 4px; overflow: hidden; vertical-align: 1px; }
 .vf-key .alt i { font-style: normal; font-weight: 500; font-size: .76rem; padding: 0 .35em; color: var(--acc); }
 .vf-key .alt i + i { border-left: 1px solid var(--line); }
