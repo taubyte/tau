@@ -122,9 +122,12 @@ type running struct {
 	out    string
 	tmpdir string
 	unit   string
-	done   chan struct{}
-	err    error
-	once   sync.Once
+	// invocation is the scope's InvocationID: cap gives a freed scope's name to
+	// the next run, so the name alone can be another run's scope.
+	invocation string
+	done       chan struct{}
+	err        error
+	once       sync.Once
 }
 
 // start runs script in a scope, then sleeps there. It waits until script has
@@ -175,6 +178,9 @@ func (r *running) await(t *testing.T) *running {
 	require.NoError(t, err)
 	lines := strings.Split(strings.TrimSpace(string(written)), "\n")
 	r.tmpdir, r.unit = lines[0], scopeOf(t, lines[1:])
+	state := scope(r.unit)
+	require.NotEmpty(t, state["InvocationID"], "the run's scope %s has no invocation", r.unit)
+	r.invocation = state["InvocationID"]
 	return r
 }
 
@@ -233,18 +239,36 @@ func (r *running) kill(t *testing.T) {
 			t.Errorf("%s outlived SIGKILL", r.cmd)
 		}
 		if r.unit != "" {
-			require.Eventually(t, func() bool { return !active(r.unit) }, time.Minute, 20*time.Millisecond)
+			require.Eventually(t, r.ended, time.Minute, 20*time.Millisecond)
 		}
 	})
 }
 
-func active(unit string) bool {
-	out, err := exec.Command("systemctl", "--user", "show", "-p", "ActiveState", "--value", unit).Output()
-	if err != nil {
+// ended reports whether the run's scope is gone: inactive, or a later run's scope
+// under the same name.
+func (r *running) ended() bool {
+	state := scope(r.unit)
+	if state == nil {
+		return false
+	}
+	if state["InvocationID"] != r.invocation {
 		return true
 	}
-	state := strings.TrimSpace(string(out))
-	return state != "inactive" && state != "failed"
+	return state["ActiveState"] == "inactive" || state["ActiveState"] == "failed"
+}
+
+// scope is the unit's state and invocation, or nil when systemd cannot say.
+func scope(unit string) map[string]string {
+	out, err := exec.Command("systemctl", "--user", "show", "-p", "ActiveState", "-p", "InvocationID", unit).Output()
+	if err != nil {
+		return nil
+	}
+	state := map[string]string{}
+	for _, line := range strings.Split(strings.TrimSpace(string(out)), "\n") {
+		key, value, _ := strings.Cut(line, "=")
+		state[key] = value
+	}
+	return state
 }
 
 // scopeOf finds the scope in /proc/self/cgroup's unified line.
