@@ -64,9 +64,8 @@ type Service struct {
 	// service's own log, tau.gateway.
 	logger Logger
 
-	// secrets reads a provided certificate, and issuer orders one. See tls.go.
-	secrets Secrets
-	issuer  Issuer
+	// issuer orders a certificate. See tls.go.
+	issuer Issuer
 
 	// answers is what routes that say `cache:` keep. See cache.go.
 	answers *answers
@@ -129,7 +128,7 @@ func (s *Service) assemble(cfg Config, p parts) error {
 	s.hosts, s.workers, s.buses, s.admits = p.hosts, p.workers, p.buses, p.admits
 	s.projects = projects
 	s.limits = ratelimit.NewBuckets(s.now, cfg.MaxHosts)
-	s.secrets, s.issuer = p.secrets, p.issuer
+	s.issuer = p.issuer
 	s.answers = newAnswers(cfg.CacheBudget)
 	return nil
 }
@@ -222,7 +221,7 @@ func (s *Service) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 
 	cors(w, r, m.gateway.Cors, name)
 
-	if why := s.cleartext(m, r); why != "" {
+	if why := s.cleartext(proj, m, r); why != "" {
 		refuse(w, http.StatusMisdirectedRequest, why)
 		return
 	}

@@ -22,7 +22,6 @@ func TestAGatewayStartsFromItsNode(t *testing.T) {
 	require.NotNil(t, s.hosts)
 	require.IsType(t, &placement.Workers{}, s.workers, "requests are placed on placement's advice")
 	require.Same(t, s.workers, s.admits, "and so is who may attach or pass a guard; a package's files are a worker's too")
-	require.NotNil(t, s.secrets)
 	require.IsType(t, nodeBuses{}, s.buses, "the node's own bus, which a workload publishes to")
 	require.IsType(t, &cm.Client{}, s.issuer, "a generated name is ordered through its own cm client")
 	require.True(t, s.cfg.TLS, "served over TLS, as its section says")

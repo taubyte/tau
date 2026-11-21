@@ -5,6 +5,8 @@ host:
         in:
             name: example_com
         name: both
+certificate:
+    name: example_com
 route:
     path: /js
     match: prefix

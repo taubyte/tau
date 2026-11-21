@@ -17,29 +17,24 @@ import (
 // asked per handshake by server name, because only the gateway can read which
 // certificate the gateway answering that name declares. instance/boot binds it.
 //
-// `certificate.source` defaults to `generated` on every zone-hosted gateway:
+// A name in a zone of the project is served with the certificate resource its
+// gateway names; a name under the cloud's own zone names none:
 //
-//	generated   the operator's wildcard for the cloud's zone when it covers the
+//	none        the operator's wildcard for the cloud's zone when it covers the
 //	            name (pkg/certificate's Wildcard); otherwise, under the zone,
-//	            one issued by ACME when the node has an Issuer. A name in the
-//	            project's own zone is issued only once that zone is proven
-//	            the project's (services/cm)
-//	provided    the secret the gateway names, read through the same resolver
-//	            the worker and the proxy take
+//	            one issued by ACME when the node has an Issuer
+//	acme        one issued by ACME for the name, once its zone is proven the
+//	            project's (services/cm)
+//	provided    uploaded through control to cm, which takes none yet, so the
+//	            handshake fails
 //
-// A generated name the wildcard does not cover fails its handshake only; it is
-// still served over plain HTTP. A provided certificate on a node that terminates
-// nothing is refused over plain HTTP: serving it in the clear would skip a control
-// the author asked for.
+// A name the wildcard does not cover fails its handshake only; it is still served
+// over plain HTTP. A provided certificate on a node that terminates nothing is
+// refused over plain HTTP: serving it in the clear would skip a control the author
+// asked for.
 
 // acmeChallengePrefix is where a CA fetches an HTTP-01 answer.
 const acmeChallengePrefix = "/.well-known/acme-challenge/"
-
-// Secrets resolves the secret a gateway's provided certificate names. It is
-// the same seam services/worker and services/proxy take.
-type Secrets interface {
-	Secret(ctx context.Context, project, environment, secretID string) (string, error)
-}
 
 var (
 	// ErrNoServerName is a handshake that named nothing: without SNI there is
@@ -48,6 +43,10 @@ var (
 
 	// ErrNoCertificate is a gateway whose certificate this node cannot produce.
 	ErrNoCertificate = errors.New("gateway: this node holds no certificate for that name")
+
+	// ErrProvidedNotServed is a provided certificate: cm keeps one once it is uploaded
+	// through control, which is not built, so nothing holds it to present.
+	ErrProvidedNotServed = errors.New("gateway: a provided certificate is uploaded to cm, which takes none yet")
 )
 
 // Certificate answers one handshake: the certificate the gateway serving its
@@ -79,7 +78,7 @@ func (s *Service) Certificate(hello *tls.ClientHelloInfo) (*tls.Certificate, err
 		return nil, fmt.Errorf("%w: nothing serves %s in this environment", ErrNoCertificate, name)
 	}
 
-	cert, err := s.certificateOf(ctx, proj, declared(candidates), projectName, environment, name)
+	cert, err := s.certificateOf(ctx, proj, sourceOf(proj, candidates), projectName, name)
 	if err != nil {
 		s.logger.Warnf("%s/%s: no certificate answers %s: %v", projectName, environment, name, err)
 		return nil, err
@@ -87,36 +86,49 @@ func (s *Service) Certificate(hello *tls.ClientHelloInfo) (*tls.Certificate, err
 	return &cert, nil
 }
 
-// declared is the certificate block that answers a name. One name may have several
-// gateways, one per path, and one handshake: the first that provides a certificate
-// answers, otherwise the wildcard answers for all.
-func declared(candidates []candidate) specs.Certificate {
+// sourceOf is the source of the certificate that answers a name, "" when none is
+// named. One name may have several gateways, one per path, and one handshake: the
+// first naming a provided certificate answers, otherwise the first naming one.
+func sourceOf(proj *specs.Project, candidates []candidate) string {
+	var source string
 	for _, c := range candidates {
-		if c.gateway.Certificate.Source == specs.CertificateSourceProvided {
-			return c.gateway.Certificate
+		switch named := certificateNamed(proj, c.gateway); named {
+		case specs.CertificateSourceProvided:
+			return named
+		case "":
+		default:
+			if source == "" {
+				source = named
+			}
 		}
 	}
-	return candidates[0].gateway.Certificate
+	return source
 }
 
-// certificateOf is the certificate one block names, for one name.
-func (s *Service) certificateOf(ctx context.Context, proj *specs.Project, declared specs.Certificate, projectName, environment, name string) (tls.Certificate, error) {
-	switch declared.Source {
-	case specs.CertificateSourceProvided:
-		if declared.SecretName == "" {
-			return tls.Certificate{}, fmt.Errorf("%w: it provides a certificate and names no secret", ErrNoCertificate)
-		}
-		value, err := s.secrets.Secret(ctx, projectName, environment, declared.SecretName)
-		if err != nil {
-			return tls.Certificate{}, fmt.Errorf("%w: reading the secret%s: %w", ErrNoCertificate, scopeOf(declared.SecretNamespace), err)
-		}
-		cert, err := certificate.KeyPair([]byte(value))
-		if err != nil {
-			return tls.Certificate{}, fmt.Errorf("%w: %w", ErrNoCertificate, err)
-		}
-		return cert, nil
+// certificateNamed is the source of the certificate resource a gateway names, ""
+// when it names none this project holds.
+func certificateNamed(proj *specs.Project, gw specs.Gateway) string {
+	if proj == nil || gw.Certificate.Name == "" {
+		return ""
+	}
+	kind, scope, name, ok := proj.Locate(gw.Certificate.Name)
+	if !ok || kind != specs.KindCertificate {
+		return ""
+	}
+	r, _, err := proj.Resource(scope, kind, name)
+	if err != nil {
+		return ""
+	}
+	return specs.ReadCertificate(r).Source
+}
 
-	case specs.CertificateSourceGenerated, "":
+// certificateOf is the certificate a source answers one name with.
+func (s *Service) certificateOf(ctx context.Context, proj *specs.Project, source, projectName, name string) (tls.Certificate, error) {
+	switch source {
+	case specs.CertificateSourceProvided:
+		return tls.Certificate{}, ErrProvidedNotServed
+
+	case specs.CertificateSourceAcme, "":
 		// A name in the project's own zone is ordered only once the zone is proven the
 		// project's; the issuer checks.
 		if p, ok := s.issuer.(ProjectIssuer); ok && !certificate.Under(s.cfg.CloudFqdn, name) {
@@ -139,7 +151,7 @@ func (s *Service) certificateOf(ctx context.Context, proj *specs.Project, declar
 		}
 		return cert, nil
 	}
-	return tls.Certificate{}, fmt.Errorf("%w: its certificate source is %q", ErrNoCertificate, declared.Source)
+	return tls.Certificate{}, fmt.Errorf("%w: its certificate source is %q", ErrNoCertificate, source)
 }
 
 // zoneOf is the project's zone name is in, the deepest when zones nest.
@@ -154,21 +166,14 @@ func zoneOf(p *specs.Project, name string) string {
 	return best
 }
 
-func scopeOf(namespace string) string {
-	if namespace == "" {
-		return ""
-	}
-	return " in " + namespace
-}
-
 // cleartext is why a request over plain HTTP is refused, or "" when it is not:
 // a gateway providing its own certificate, reached on a node that terminates
 // nothing.
-func (s *Service) cleartext(m match, r *http.Request) string {
+func (s *Service) cleartext(proj *specs.Project, m match, r *http.Request) string {
 	if r.TLS != nil || s.cfg.TLS {
 		return ""
 	}
-	if m.gateway.Certificate.Source != specs.CertificateSourceProvided {
+	if certificateNamed(proj, m.gateway) != specs.CertificateSourceProvided {
 		return ""
 	}
 	return "this name provides its own certificate, and this node serves no TLS to present it with"

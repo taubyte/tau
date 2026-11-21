@@ -5,6 +5,8 @@ host:
         in:
             name: example_com
         name: api
+certificate:
+    name: example_com
 router:
     name: edge_router
 cors:

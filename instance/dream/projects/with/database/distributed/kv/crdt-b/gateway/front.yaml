@@ -5,6 +5,8 @@ host:
         in:
             name: example_org
         name: keepb
+certificate:
+    name: example_org
 route:
     path: /
     match: prefix

@@ -1,0 +1,5 @@
+name: certmissing
+description: a gateway on a name in its own zone that names no certificate, which must be refused
+environments:
+    prod:
+        branches: ["*"]

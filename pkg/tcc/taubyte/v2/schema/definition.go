@@ -262,16 +262,20 @@ func cpuLimit() *Attribute {
 		Doc("CPU", "Ceiling in millicores: 1000 is one core, 250 a quarter of one. Absent means no ceiling — it competes for what is free."))
 }
 
-// certificateSecret is one secret holding the chain and private key, like a
-// Kubernetes TLS secret: a key never sits in the repository, and the pair is
-// issued, expires and rotates together.
-func certificateSecret(section string) []*Attribute {
+// certificateRef names the certificate resource a name in a zone of the project is
+// served with. A name under the cloud's own zone names none: the cloud's wildcard
+// covers it. A gateway always answers TLS, so it must name one there; a proxy only
+// when it terminates, which the audit asks.
+func certificateRef(section string, required bool) []*Attribute {
+	name := []AttrOption{IsVariableName(), Ref("certificate"), Field("Certificate"), InSection(section), ShowWhen(Key("host", "kind"), "zone")}
+	if required {
+		name = append(name, RequiredWhen(Key("host", "kind"), "zone"))
+	}
 	return []*Attribute{
-		String(Key("certificate", "secret", "namespace"), IsNamespacePath(), InSection(section), ShowWhen(Key("certificate", "source"), "provided"),
-			Doc("Certificate Secret Namespace", "Where that secret lives. Omitted means this resource's own scope, then its parents.")),
-		String(Key("certificate", "secret", "name"), IsVariableName(), Ref("secret", Inbound()),
-			RequiredWhen(Key("certificate", "source"), "provided"), Field("CertSecret"), InSection(section), ShowWhen(Key("certificate", "source"), "provided"),
-			Doc("Certificate Secret", "Secret holding the certificate chain and its private key. The key never goes in git.")),
+		String(Key("certificate", "namespace"), IsNamespacePath(), InSection(section), ShowWhen(Key("host", "kind"), "zone"),
+			Doc("Certificate Namespace", "Where that certificate lives. Omitted means this resource's own scope, then its parents.")),
+		String(Key("certificate", "name"), append(name,
+			Doc("Certificate", "The certificate this name is served with. Its names must cover this one."))...),
 	}
 }
 
@@ -988,8 +992,7 @@ var V2Resources = []*Node{
 	DefineGroup("website",
 		resource(
 			commonAttributes(append(append(packageRef(), hostAttributes("naming")...),
-				String(Key("certificate", "source"), InSet("generated", "provided"), Default("generated"), Field("CertSource"), InSection("naming"), ShowWhen(Key("host", "kind"), "zone"), Doc("Certificate", "generated: issued on demand for this name. provided: from the secret below. A host under the cloud's own zone needs neither — that zone has a wildcard.")),
-				certificateSecret("naming")[0], certificateSecret("naming")[1],
+				certificateRef("naming", true)[0], certificateRef("naming", true)[1],
 				String(Key("path"), Default("/"), InSection("serving"),
 					Doc("Path", "Where on that name the site is mounted. Anything but / is stripped before a file is looked up, so the site is built for / either way.")),
 				String(Key("serve", "index"), Default("index.html"), InSection("serving"),
@@ -1014,9 +1017,8 @@ var V2Resources = []*Node{
 					Sets(Key("host", "name"), Attr(Key("host", "name"))),
 					Sets(Key("host", "zone", "in", "namespace"), Attr(Key("host", "zone", "in", "namespace"))),
 					Sets(Key("host", "zone", "in", "name"), Attr(Key("host", "zone", "in", "name"))),
-					Sets(Key("certificate", "source"), Attr(Key("certificate", "source"))),
-					Sets(Key("certificate", "secret", "namespace"), Attr(Key("certificate", "secret", "namespace"))),
-					Sets(Key("certificate", "secret", "name"), Attr(Key("certificate", "secret", "name"))),
+					Sets(Key("certificate", "namespace"), Attr(Key("certificate", "namespace"))),
+					Sets(Key("certificate", "name"), Attr(Key("certificate", "name"))),
 					Sets(Key("routing"), Text("route")),
 					Sets(Key("route", "path"), Attr("path")),
 					Sets(Key("route", "match"), Text("prefix")),
@@ -1194,6 +1196,29 @@ var V2Resources = []*Node{
 			Resource("zone", "Zone", "Zone", "zone"),
 		)),
 
+	// A certificate is the names it covers and where it comes from, and cm manages it:
+	// it orders and renews one from acme, and keeps a provided one's key in the vault.
+	// A name in a zone of the project is served with the certificate it names, so one
+	// certificate covers every gateway, website and proxy on its names. A provided
+	// chain and key are uploaded through control, never written here.
+	//
+	//	names: [shop.example.com, "*.shop.example.com"]
+	//	source: acme
+	DefineGroup("certificate",
+		resource(
+			commonAttributes(
+				StringSlice("names", Required(), EachIsHostname(), InSection("names"),
+					Doc("Names", "The names it covers, e.g. \"shop.example.com\" or \"*.shop.example.com\", each in a zone of this project. A wildcard covers one label.")),
+				String("source", InSet("acme", "provided"), Default("acme"), InSection("names"),
+					Doc("Source", "acme: the cloud orders it and renews it. provided: you upload its chain and key through the cloud; neither goes in git.")),
+			),
+			GroupDoc("A TLS certificate for names in your zones: ordered and renewed by the cloud, or uploaded by you. A gateway, website or proxy on one of its names names it."), Category("internet"), Icon("certificate"),
+			secIdentity, secAccess,
+
+			Section("names", "Names", "What it covers, and where it comes from."),
+			Resource("certificate", "Certificate", "Certificate", "certificate"),
+		)),
+
 	// A gateway is a name, the policy at that name, and one route; many routes on one
 	// name is a gap, and mounting gateways beneath one another does not dedupe the
 	// policy. The handler switches on the target kind:
@@ -1215,8 +1240,7 @@ var V2Resources = []*Node{
 				// Not Required: a router may route everything.
 				String(Key("route", "target"), Path("route", Either("handler", "router")), Captures(), InSection("handler"),
 					Doc("Target", "handler: where the request ends. router: a function that says where it should go.")),
-				String(Key("certificate", "source"), InSet("generated", "provided"), Default("generated"), Field("CertSource"), InSection("naming"), ShowWhen(Key("host", "kind"), "zone"), Doc("Certificate", "generated: issued on demand for this name. provided: from the secret below. A host under the cloud's own zone needs neither — that zone has a wildcard.")),
-				certificateSecret("naming")[0], certificateSecret("naming")[1],
+				certificateRef("naming", true)[0], certificateRef("naming", true)[1],
 
 				// Nesting is declared by Path, never spelled into the key, so each level merges
 				// (engine/keys.go).
@@ -1301,11 +1325,8 @@ var V2Resources = []*Node{
 				// there is nothing to pass through to.
 				String(Key("tls", "mode"), InSet("none", "terminate"), Default("none"), Field("TLSMode"), InSection("listener"),
 					Doc("TLS", "none: an opaque pipe, whatever the protocol does about TLS is its own business. terminate: the proxy answers TLS and hands plaintext to the workload.")),
-				// Defaulted, not RequiredWhen: a generated host needs no certificate, the cloud's
-				// wildcard covers it, as on a gateway.
-				String(Key("certificate", "source"), InSet("generated", "provided"), Default("generated"), Field("CertSource"), InSection("listener"), ShowWhen(Key("host", "kind"), "zone"),
-					Doc("Certificate", "generated: issued on demand for this name. provided: from the secret below. A host under the cloud's own zone needs neither — that zone has a wildcard.")),
-				certificateSecret("listener")[0], certificateSecret("listener")[1],
+				// Not RequiredWhen: only a proxy that terminates presents one (checkCertificates).
+				certificateRef("listener", false)[0], certificateRef("listener", false)[1],
 
 				// `forward`, not `handler`: a proxy handles nothing, it forwards bytes.
 				String(Key("forward", "kind"), Path("forward", Either(proxyHandlerKinds...)), Captures(), Field("HandlerKind"), InSection("forward"),

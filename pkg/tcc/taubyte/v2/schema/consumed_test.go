@@ -61,7 +61,9 @@ var (
 
 	watchEveryPush = excuse{notServed, "which paths' change rebuilds a package. This build rebuilds every package a pushed repository backs on every push, a superset of what watch would select: slower, never stale."}
 
-	proxyCertScopeConsumed = excuse{handled, "the namespace half of a proxy's certificate secret. The compile resolved the name beside it to the secret's ID."}
+	certificateScopeConsumed = excuse{handled, "the namespace half of a certificate reference. The compile resolved the name beside it to the certificate's ID, so the scope was consumed resolving it."}
+
+	certificateNamesAudited = excuse{notServed, "the names a certificate covers. Nothing orders by the resource yet: cm orders one name at a time, as a gateway serves it, and the audit has checked each served name is one of these (checkCertificates). Every name is still ordered before it is served, one order each: slower, never wrong."}
 
 	deadLetterScopeConsumed = excuse{handled, "the namespace half of a dead-letter reference. The compile resolved the name to another queue's ID, so the scope was consumed resolving it."}
 
@@ -98,8 +100,10 @@ var unread = map[string]excuse{
 
 	"secret/rotation": advisoryRotation,
 
-	"sync/queue/dead_letter/namespace":   deadLetterScopeConsumed,
-	"proxy/certificate/secret/namespace": proxyCertScopeConsumed,
+	"sync/queue/dead_letter/namespace": deadLetterScopeConsumed,
+	"gateway/certificate/namespace":    certificateScopeConsumed,
+	"proxy/certificate/namespace":      certificateScopeConsumed,
+	"certificate/names":                certificateNamesAudited,
 
 	"cache/replicated":      replicationRaftOnly,
 	"storage/streaming/ttl": streamingStorageRefused,
@@ -110,16 +114,15 @@ var unread = map[string]excuse{
 	"agent/memory/embedder/name":      agentLowered,
 	"agent/memory/embedder/namespace": agentLowered,
 
-	"website/host/kind":                    websiteLowered,
-	"website/host/name":                    websiteLowered,
-	"website/host/zone/in/name":            websiteLowered,
-	"website/host/zone/in/namespace":       websiteLowered,
-	"website/certificate/source":           websiteLowered,
-	"website/certificate/secret/name":      websiteLowered,
-	"website/certificate/secret/namespace": websiteLowered,
-	"website/serve/index":                  websiteLowered,
-	"website/serve/mode":                   websiteLowered,
-	"website/serve/not_found":              websiteLowered,
+	"website/host/kind":              websiteLowered,
+	"website/host/name":              websiteLowered,
+	"website/host/zone/in/name":      websiteLowered,
+	"website/host/zone/in/namespace": websiteLowered,
+	"website/certificate/name":       websiteLowered,
+	"website/certificate/namespace":  websiteLowered,
+	"website/serve/index":            websiteLowered,
+	"website/serve/mode":             websiteLowered,
+	"website/serve/not_found":        websiteLowered,
 
 	"workflow/attempts":         workflowLowered,
 	"workflow/backoff/interval": workflowLowered,
@@ -133,7 +136,7 @@ var unread = map[string]excuse{
 }
 
 // readers names every non-test file reading a compiled resource and the kinds it
-// reads; `*` is every kind. Attribution matters: a proxy's `certificate/source`
+// reads; `*` is every kind. Attribution matters: a proxy's `certificate/name`
 // read must not count for a gateway's.
 var readers = map[string][]string{
 	// Source() and Build() answer what a build needs of any kind.
@@ -173,7 +176,7 @@ var readers = map[string][]string{
 	"services/gateway/bus.go":     {"bus"},
 	// tls.go is which certificate answers a gateway's name: the node binds
 	// the listener, and the gateway is asked per handshake.
-	"services/gateway/tls.go": {"gateway"},
+	"services/gateway/tls.go": {"gateway", "certificate"},
 
 	// A proxy's. It terminates its own TLS — it IS its socket, where a
 	// gateway's is the node's.
@@ -182,7 +185,7 @@ var readers = map[string][]string{
 	"services/proxy/shape.go":  {"proxy"},
 	"services/proxy/socket.go": {"proxy"},
 	"services/proxy/limits.go": {"proxy"},
-	"services/proxy/tls.go":    {"proxy"},
+	"services/proxy/tls.go":    {"proxy", "certificate"},
 
 	// A zone's own server, which takes the generated Zone it serves.
 	"services/dns/zone/zone.go": {"zone"},
@@ -349,7 +352,7 @@ func allowed(kind, key string) (string, bool) {
 // reaches reports whether any pattern addresses key. heads is every first segment
 // any kind declares: a pattern whose first segment is no attribute is a nested
 // group (`variables`, `ports`, `entry`) and is matched on its tail too; one under
-// a block is not, so `certificate/secret/name` is not a read of `name`.
+// a block is not, so `certificate/name` is not a read of `name`.
 func reaches(patterns map[string]bool, key string, heads map[string]bool) bool {
 	for pattern := range patterns {
 		if matches(pattern, key) {

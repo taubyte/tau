@@ -1,0 +1,5 @@
+name: certuncovered
+description: a gateway naming a certificate that does not cover its name, which must be refused
+environments:
+    prod:
+        branches: ["*"]

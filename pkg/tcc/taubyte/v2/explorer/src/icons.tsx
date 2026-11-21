@@ -16,6 +16,7 @@ import {
   IconBook,
   IconBox,
   IconBucket,
+  IconCertificate,
   IconClock,
   IconCube,
   IconDatabase,
@@ -46,6 +47,7 @@ const ICONS: Record<string, TablerIcon> = {
   book: IconBook,
   box: IconBox,
   bucket: IconBucket,
+  certificate: IconCertificate,
   cable: IconPlugConnected, // tabler has no plain "cable"
   clock: IconClock,
   cube: IconCube,

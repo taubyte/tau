@@ -10,7 +10,6 @@ import (
 	"github.com/taubyte/tau/pkg/specs"
 	"github.com/taubyte/tau/services/manifests"
 	placements "github.com/taubyte/tau/services/placement"
-	vaultService "github.com/taubyte/tau/services/vault"
 	"github.com/taubyte/tau/services/worker/placement"
 )
 
@@ -32,8 +31,7 @@ func (s *Service) Descriptor() service.Descriptor { return Descriptor }
 
 // Start serves its proxies the way a gateway serves its routes: those placement has
 // it carry, their projects read from manifests, each connection forwarded to the
-// worker placement advises, a terminated certificate a secret read through the
-// secrets client.
+// worker placement advises.
 func (s *Service) Start(ctx context.Context) error {
 	h, cfg := s.h, s.section
 	workers, err := placement.On(h)
@@ -41,8 +39,7 @@ func (s *Service) Start(ctx context.Context) error {
 		return fmt.Errorf("proxy: a proxy reaches a workload through placement: %w", err)
 	}
 	views := manifests.ViewsOn(h)
-	vault := vaultService.NewClient(h)
-	s.owned = append(s.owned, workers, views, vault)
+	s.owned = append(s.owned, workers, views)
 	projects, err := manifests.NewCache(views, specs.Load)
 	if err != nil {
 		return err
@@ -50,7 +47,7 @@ func (s *Service) Start(ctx context.Context) error {
 	advice := placements.NewClient(h)
 	views.Tell(s.told)
 	advice.Tell(s.told)
-	s.assemble(cfg.Config, parts{projects: projects, workers: workers, secrets: vault, listeners: carried{advice}})
+	s.assemble(cfg.Config, parts{projects: projects, workers: workers, listeners: carried{advice}})
 	s.reportTo(h, advice)
 	s.owned = append(s.owned, advice)
 	sweep, stop := context.WithCancel(context.WithoutCancel(ctx))

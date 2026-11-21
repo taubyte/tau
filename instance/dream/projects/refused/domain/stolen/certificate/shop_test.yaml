@@ -1,0 +1,3 @@
+id: df830634-b9e7-4557-b7a4-9ac29d634172
+description: every name in the zone, ordered by the cloud
+names: [shop.test, "*.shop.test"]

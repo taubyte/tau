@@ -1,0 +1,5 @@
+name: certoutside
+description: a certificate listing a name outside every zone of the project, which must be refused
+environments:
+    prod:
+        branches: ["*"]

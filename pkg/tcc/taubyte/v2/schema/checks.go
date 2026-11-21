@@ -132,6 +132,7 @@ func Audit(obj map[string]any, r Resolver, opts ...AuditOption) []Finding {
 	out = append(out, checkBusIsGuarded(all, byKind)...)
 	out = append(out, checkDelegatedFills(obj, all)...)
 	out = append(out, checkMountedSites(all)...)
+	out = append(out, checkCertificates(all, byKind, in.lowered)...)
 	out = append(out, checkServedPackages(all, pkgs, in.lowered)...)
 	out = append(out, checkHostWorlds(all)...)
 	out = append(out, checkHandlerPorts(all)...)
@@ -643,6 +644,104 @@ func checkMountedSites(all []compiled) []Finding {
 			fmt.Sprintf("The site receives %s/... and was almost certainly built for /, so every page is a file it does not have. Set route.strip-prefix, or build the site with %s as its base.", path, path), res.id})
 	}
 	return out
+}
+
+// checkCertificates: a name in a zone of the project is served with the certificate
+// it names, which has to cover it; a certificate covers only names in the project's
+// zones, which cm proves before it orders one; and a name under the cloud's own
+// zone names none, its wildcard covering it. A gateway's missing certificate is
+// refused at load; a proxy's is asked here, since only one that terminates needs it.
+func checkCertificates(all []compiled, byKind map[string][]compiled, lowered interp.Lowered) []Finding {
+	zones := map[string]string{}
+	for _, z := range byKind["zone"] {
+		zones[z.id] = canonicalName(z.str("fqdn"))
+	}
+	certs := map[string]compiled{}
+	var out []Finding
+	for _, c := range byKind["certificate"] {
+		certs[c.id] = c
+		for _, n := range listAt(c.fields, "names") {
+			if !inAnyZone(strings.TrimPrefix(canonicalName(n), "*."), zones) {
+				out = append(out, Finding{Broken, c.kind, c.name, c.scope,
+					fmt.Sprintf("covers %s, which is in no zone of this project", n),
+					"The cloud orders a certificate only for names in your zones, once it has proven they are yours. Declare the zone, or remove the name.", c.id})
+			}
+		}
+	}
+
+	for _, res := range all {
+		if res.kind != "gateway" && res.kind != "website" && res.kind != "proxy" || lowered.Produced(res.id) {
+			continue
+		}
+		named := res.at("certificate", "name")
+		if res.at("host", "kind") != "zone" {
+			if named != "" {
+				out = append(out, Finding{Broken, res.kind, res.name, res.scope,
+					"names a certificate on a name under the cloud's own zone",
+					"The cloud's wildcard covers that name and is what answers for it. Remove the certificate, or host this in a zone of yours.", res.id})
+			}
+			continue
+		}
+		fqdn := hostName(res, zones)
+		if named == "" {
+			if res.kind == "proxy" && res.at("tls", "mode") == "terminate" {
+				out = append(out, Finding{Broken, res.kind, res.name, res.scope,
+					fmt.Sprintf("terminates TLS on %s and names no certificate", fqdn),
+					"Name a certificate whose names cover it.", res.id})
+			}
+			continue
+		}
+		cert, ok := certs[named]
+		if !ok || fqdn == "" || covers(listAt(cert.fields, "names"), fqdn) {
+			continue // unresolved is the reference's to refuse
+		}
+		out = append(out, Finding{Broken, res.kind, res.name, res.scope,
+			fmt.Sprintf("is served at %s, which certificate %s does not cover", fqdn, cert.name),
+			fmt.Sprintf("Add %s to that certificate's names, or name one that covers it.", fqdn), res.id})
+	}
+	return out
+}
+
+// canonicalName is a DNS name as it is compared: lower case, without the root's dot.
+func canonicalName(n string) string { return strings.ToLower(strings.TrimSuffix(n, ".")) }
+
+// hostName is the name a resource hosted in a zone answers at, "" when its zone is
+// not one this compile holds.
+func hostName(res compiled, zones map[string]string) string {
+	zone := zones[res.at("host", "zone", "in", "name")]
+	if zone == "" {
+		return ""
+	}
+	if label := res.at("host", "name"); label != "" {
+		return canonicalName(label) + "." + zone
+	}
+	return zone
+}
+
+func inAnyZone(name string, zones map[string]string) bool {
+	for _, z := range zones {
+		if name == z || strings.HasSuffix(name, "."+z) {
+			return true
+		}
+	}
+	return false
+}
+
+// covers says one of a certificate's names answers for fqdn: the same name, or a
+// wildcard over its first label.
+func covers(names []string, fqdn string) bool {
+	for _, n := range names {
+		n = canonicalName(n)
+		if n == fqdn {
+			return true
+		}
+		if rest, ok := strings.CutPrefix(n, "*."); ok {
+			if _, parent, found := strings.Cut(fqdn, "."); found && parent == rest {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // checkServedPackages: a gateway serves a package's built files itself, and only an

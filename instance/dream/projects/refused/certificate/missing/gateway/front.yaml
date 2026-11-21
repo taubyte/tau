@@ -1,0 +1,13 @@
+id: daa56a0b-e3df-449b-a707-9b99624f07cb
+description: a name in the project's zone that names no certificate to be served with
+host:
+    zone:
+        in:
+            name: example_com
+        name: www
+route:
+    path: /
+    handler:
+        service:
+            name: whoami
+            port: http

@@ -32,6 +32,7 @@ const (
 	KindSecret       = "secret"
 	KindSync         = "sync"
 	KindZone         = "zone"
+	KindCertificate  = "certificate"
 	KindGateway      = "gateway"
 	KindProxy        = "proxy"
 	KindReplication  = "replication"
@@ -894,7 +895,7 @@ const (
 
 // Website is that kind, read from a compiled object.
 type Website struct {
-	Certificate Certificate
+	Certificate CertificateBlock
 	Description string
 	Host        HostBlock
 	Id          string
@@ -908,7 +909,7 @@ type Website struct {
 // ReadWebsite decodes one from a resource.
 func ReadWebsite(r Resource) Website {
 	var out Website
-	out.Certificate = ReadCertificate(r)
+	out.Certificate = ReadCertificateBlock(r)
 	out.Description = r.String("description")
 	out.Host = ReadHostBlock(r)
 	out.Id = r.String("id")
@@ -933,35 +934,30 @@ const (
 	WebsiteKeyTags        = "tags"
 )
 
-// Certificate is the "certificate" block of Gateway, Proxy, Website, read from a compiled object.
-type Certificate struct {
-	SecretName      string
-	SecretNamespace string
-	Source          string // defaulted
+// CertificateBlock is the "certificate" block of Gateway, Proxy, Website, read from a compiled object.
+type CertificateBlock struct {
+	Name      string
+	Namespace string
 
 	// Declared says the author wrote this block: a field the compiler does not
 	// default is present. A block whose fields are all defaults reads false.
 	Declared bool
 }
 
-// ReadCertificate decodes one from a resource.
-func ReadCertificate(r Resource) Certificate {
-	var out Certificate
-	out.SecretName = r.String("certificate", "secret", "name")
-	out.SecretNamespace = r.String("certificate", "secret", "namespace")
-	out.Source = r.String("certificate", "source")
-	out.Declared = r.Has("certificate", "secret", "name") ||
-		r.Has("certificate", "secret", "namespace")
+// ReadCertificateBlock decodes one from a resource.
+func ReadCertificateBlock(r Resource) CertificateBlock {
+	var out CertificateBlock
+	out.Name = r.String("certificate", "name")
+	out.Namespace = r.String("certificate", "namespace")
+	out.Declared = r.Has("certificate", "name") ||
+		r.Has("certificate", "namespace")
 	return out
 }
 
-// Certificate's keys, and the values its fields may hold.
+// CertificateBlock's keys, and the values its fields may hold.
 const (
-	CertificateKeySecretName      = "certificate/secret/name"
-	CertificateKeySecretNamespace = "certificate/secret/namespace"
-	CertificateKeySource          = "certificate/source"
-	CertificateSourceGenerated    = "generated"
-	CertificateSourceProvided     = "provided"
+	CertificateBlockKeyName      = "certificate/name"
+	CertificateBlockKeyNamespace = "certificate/namespace"
 )
 
 // HostBlock is the "host" block of Gateway, Proxy, Website, read from a compiled object.
@@ -1797,10 +1793,44 @@ const (
 	ZoneResolverKeyNamespace = "resolver/namespace"
 )
 
+// Certificate is that kind, read from a compiled object.
+type Certificate struct {
+	Description string
+	Id          string
+	Name        string
+	Names       []string
+	Source      string // defaulted
+	Tags        []string
+}
+
+// ReadCertificate decodes one from a resource.
+func ReadCertificate(r Resource) Certificate {
+	var out Certificate
+	out.Description = r.String("description")
+	out.Id = r.String("id")
+	out.Name = r.String("name")
+	out.Names = r.Strings("names")
+	out.Source = r.String("source")
+	out.Tags = r.Strings("tags")
+	return out
+}
+
+// Certificate's keys, and the values its fields may hold.
+const (
+	CertificateKeyDescription = "description"
+	CertificateKeyId          = "id"
+	CertificateKeyName        = "name"
+	CertificateKeyNames       = "names"
+	CertificateKeySource      = "source"
+	CertificateKeyTags        = "tags"
+	CertificateSourceAcme     = "acme"
+	CertificateSourceProvided = "provided"
+)
+
 // Gateway is that kind, read from a compiled object.
 type Gateway struct {
 	Authorizer   Authorizer
-	Certificate  Certificate
+	Certificate  CertificateBlock
 	Cors         GatewayCors
 	Description  string
 	Host         HostBlock
@@ -1818,7 +1848,7 @@ type Gateway struct {
 func ReadGateway(r Resource) Gateway {
 	var out Gateway
 	out.Authorizer = ReadAuthorizer(r)
-	out.Certificate = ReadCertificate(r)
+	out.Certificate = ReadCertificateBlock(r)
 	out.Cors = ReadGatewayCors(r)
 	out.Description = r.String("description")
 	out.Host = ReadHostBlock(r)
@@ -2088,7 +2118,7 @@ const (
 
 // Proxy is that kind, read from a compiled object.
 type Proxy struct {
-	Certificate  Certificate
+	Certificate  CertificateBlock
 	Description  string
 	Forward      ProxyForward
 	Host         HostBlock
@@ -2106,7 +2136,7 @@ type Proxy struct {
 // ReadProxy decodes one from a resource.
 func ReadProxy(r Resource) Proxy {
 	var out Proxy
-	out.Certificate = ReadCertificate(r)
+	out.Certificate = ReadCertificateBlock(r)
 	out.Description = r.String("description")
 	out.Forward = ReadProxyForward(r)
 	out.Host = ReadHostBlock(r)
@@ -3150,6 +3180,7 @@ var Readers = map[string]func(Resource) any{
 	"secret":       func(r Resource) any { return ReadSecret(r) },
 	"sync":         func(r Resource) any { return ReadSync(r) },
 	"zone":         func(r Resource) any { return ReadZone(r) },
+	"certificate":  func(r Resource) any { return ReadCertificate(r) },
 	"gateway":      func(r Resource) any { return ReadGateway(r) },
 	"proxy":        func(r Resource) any { return ReadProxy(r) },
 	"replication":  func(r Resource) any { return ReadReplication(r) },
@@ -3209,6 +3240,8 @@ const (
 	SourceBlockKeySourcePath                     = "source/path"
 	SourceBlockSourceValue                       = "value"
 	SourceBlockSourceOidc                        = "oidc"
+	SourceBlockSourceAcme                        = "acme"
+	SourceBlockSourceProvided                    = "provided"
 	SourceBlockSourceKindGit                     = "git"
 	SourceBlockSourceKindImage                   = "image"
 	SourceBlockSourceKindBuiltin                 = "builtin"

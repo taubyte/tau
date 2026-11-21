@@ -8,7 +8,6 @@ import (
 	"github.com/taubyte/tau/pkg/bus"
 	"github.com/taubyte/tau/services/cm"
 	"github.com/taubyte/tau/services/manifests"
-	vaultService "github.com/taubyte/tau/services/vault"
 	"github.com/taubyte/tau/services/worker/placement"
 )
 
@@ -23,9 +22,8 @@ func (s *Service) Descriptor() service.Descriptor { return Descriptor }
 
 // Start builds the gateway's parts from its node and serves: names resolved and
 // projects read through manifests' client, requests placed, transformed, routed,
-// admitted and served a package's files on workers on placement's advice, provided
-// certificates read through the vault's client, and the bus a browser attaches to;
-// generated names are ordered through its own cm client.
+// admitted and served a package's files on workers on placement's advice, and the
+// bus a browser attaches to; certificates are ordered through its own cm client.
 func (s *Service) Start(ctx context.Context) error {
 	h, cfg := s.h, s.section
 	workers, err := placement.On(h)
@@ -33,9 +31,8 @@ func (s *Service) Start(ctx context.Context) error {
 		return fmt.Errorf("gateway: a gateway places requests on placement's advice: %w", err)
 	}
 	views := manifests.ViewsOn(h)
-	vault := vaultService.NewClient(h)
-	s.owned = append(s.owned, workers, views, vault)
-	p := parts{hosts: views, source: views, workers: workers, admits: workers, secrets: vault}
+	s.owned = append(s.owned, workers, views)
+	p := parts{hosts: views, source: views, workers: workers, admits: workers}
 
 	// THE NODE'S ONE BUS, which a workload publishes to: a browser attaching here
 	// must be on the same mesh.

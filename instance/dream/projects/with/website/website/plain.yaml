@@ -7,3 +7,5 @@ host:
         in:
             name: example_com
         name: plain
+certificate:
+    name: example_com

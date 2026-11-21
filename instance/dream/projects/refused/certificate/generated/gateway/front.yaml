@@ -1,0 +1,13 @@
+id: f6cbbe07-6e9b-4bfd-a261-203922234655
+description: a name under the cloud's own zone, naming a certificate it never presents
+host:
+    generated:
+        name: www
+certificate:
+    name: example_com
+route:
+    path: /
+    handler:
+        service:
+            name: whoami
+            port: http

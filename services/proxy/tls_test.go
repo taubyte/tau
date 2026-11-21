@@ -17,15 +17,12 @@ import (
 	"time"
 
 	"github.com/stretchr/testify/require"
-
-	vaultService "github.com/taubyte/tau/services/vault"
 )
 
 // A real handshake: a test on configuration alone would pass for a proxy answering in
 // the clear.
 
-// selfSigned is one PEM blob holding a chain and its key, which is the single
-// artifact the vocabulary's `certificate.secret` names.
+// selfSigned is one PEM blob holding a chain and its key.
 func selfSigned(t *testing.T, host string) (blob string, pool *x509.CertPool) {
 	t.Helper()
 
@@ -61,17 +58,12 @@ func selfSigned(t *testing.T, host string) (blob string, pool *x509.CertPool) {
 	return string(keyPEM) + string(certPEM), pool
 }
 
-// terminating is a proxy that answers the handshake itself, in a cloud whose vault
-// holds the secret pgcert as cert, or nothing for an empty one.
-func terminating(t *testing.T, res map[string]any, cfg Config, cert string) (*Service, *workers) {
+// terminating is a proxy that answers the handshake itself.
+func terminating(t *testing.T, res map[string]any, cfg Config) (*Service, *workers) {
 	t.Helper()
 
 	w := &workers{said: "pong:"}
-	c := newCloud(t, res, w)
-	if cert != "" {
-		c.vault.Hold(projectID, "prod", "pgcert", cert)
-	}
-	s, _ := c.proxy(t, cfg)
+	s, _ := newCloud(t, res, w).proxy(t, cfg)
 	return s, w
 }
 
@@ -106,29 +98,6 @@ func speaks(t *testing.T, sock Socket, pool *x509.CertPool, serverName string) (
 
 func terminated(res map[string]any) { res["tls"] = map[string]any{"mode": "terminate"} }
 
-func TestATlsProxyAnswersWithTheCertificateItsSecretHolds(t *testing.T) {
-	res := servable()
-	terminated(res)
-	res["certificate"] = map[string]any{
-		"source": "provided",
-		"secret": map[string]any{"name": "pgcert"},
-	}
-
-	blob, pool := selfSigned(t, "db.tau.example.io")
-	s, w := terminating(t, res, Config{CloudFqdn: "tau.example.io"}, blob)
-
-	sock, err := s.Serve(t.Context(), pgwire())
-	require.NoError(t, err)
-
-	got, err := speaks(t, sock, pool, "db.tau.example.io")
-	require.NoError(t, err, "it answered with the secret the resource named, the only one the vault holds")
-	require.Equal(t, "pong:ping", got, "and the workload got plaintext")
-
-	at, port := w.asked()
-	require.Equal(t, "db", at.Name)
-	require.Equal(t, "pg", port)
-}
-
 func TestAGeneratedNameTerminatesWithTheCloudsWildcard(t *testing.T) {
 	res := servable()
 	terminated(res)
@@ -139,7 +108,7 @@ func TestAGeneratedNameTerminatesWithTheCloudsWildcard(t *testing.T) {
 	s, _ := terminating(t, res, Config{
 		CloudFqdn: "tau.example.io",
 		Wildcard:  Certificate{Certificate: cert, Key: key},
-	}, "")
+	})
 
 	sock, err := s.Serve(t.Context(), pgwire())
 	require.NoError(t, err)
@@ -153,7 +122,7 @@ func TestTerminatingWithNoCertificateIsRefusedAndBindsNothing(t *testing.T) {
 	res := servable()
 	terminated(res)
 
-	s, _ := terminating(t, res, Config{CloudFqdn: "tau.example.io"}, "")
+	s, _ := terminating(t, res, Config{CloudFqdn: "tau.example.io"})
 
 	_, err := s.Serve(t.Context(), pgwire())
 	require.ErrorIs(t, err, ErrUnservable)
@@ -175,59 +144,41 @@ func TestTheWildcardIsNotUsedForAZoneTheProjectDeclares(t *testing.T) {
 	s, _ := terminating(t, res, Config{
 		CloudFqdn: "tau.example.io",
 		Wildcard:  Certificate{Certificate: cert, Key: key},
-	}, "")
+	})
 
 	_, err := s.Serve(t.Context(), pgwire())
 	require.ErrorIs(t, err, ErrUnservable)
 	require.ErrorContains(t, err, "db.shop.example.com is not under")
 }
 
-func TestAProvidedCertificateTheVaultDoesNotHoldIsRefused(t *testing.T) {
-	res := servable()
-	terminated(res)
-	res["certificate"] = map[string]any{
-		"source": "provided",
-		"secret": map[string]any{"name": "pgcert"},
-	}
-
-	s, _ := terminating(t, res, Config{CloudFqdn: "tau.example.io"}, "")
-
-	_, err := s.Serve(t.Context(), pgwire())
-	require.ErrorIs(t, err, vaultService.ErrNotSet)
-	require.Empty(t, s.Serving(), "and nothing is published")
-}
-
-func TestASecretMissingEitherHalfIsRefusedByName(t *testing.T) {
-	blob, _ := selfSigned(t, "db.tau.example.io")
-	cert, key := split(t, blob)
-
-	type testCase struct {
-		name, value, says string
-	}
+func TestANamedCertificateIsRefusedAndBindsNothing(t *testing.T) {
+	type testCase struct{ name, id, says string }
 	for _, c := range []testCase{
-		{"only the chain", cert, "holds no private key"},
-		{"only the key", key, "holds no certificate"},
-		{"neither", "not pem at all", "holds no certificate"},
+		{"one cm orders", acmeID, "cm orders"},
+		{"one uploaded", givenID, "uploaded to cm"},
+		{"one the project does not hold", proxyID, "does not hold"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			res := servable()
 			terminated(res)
-			res["certificate"] = map[string]any{
-				"source": "provided",
-				"secret": map[string]any{"name": "pgcert"},
+			res["host"] = map[string]any{
+				"kind": "zone", "name": "db",
+				"zone": map[string]any{"in": map[string]any{"name": zoneID}},
 			}
+			res["certificate"] = map[string]any{"name": c.id}
 
-			s, _ := terminating(t, res, Config{CloudFqdn: "tau.example.io"}, c.value)
+			s, _ := terminating(t, res, Config{CloudFqdn: "tau.example.io"})
 
 			_, err := s.Serve(t.Context(), pgwire())
 			require.ErrorIs(t, err, ErrUnservable)
 			require.ErrorContains(t, err, c.says)
+			require.Empty(t, s.Serving(), "and nothing is published")
 		})
 	}
 }
 
 func TestAProxyThatTerminatesNothingNeedsNoCertificate(t *testing.T) {
-	s, _ := terminating(t, servable(), Config{CloudFqdn: "tau.example.io"}, "")
+	s, _ := terminating(t, servable(), Config{CloudFqdn: "tau.example.io"})
 
 	sock, err := s.Serve(t.Context(), pgwire())
 	require.NoError(t, err)

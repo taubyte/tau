@@ -5,6 +5,8 @@ host:
         in:
             name: example_com
         name: attach
+certificate:
+    name: example_com
 # NO `methods:`. A websocket handshake is a GET and nothing else reaches this,
 # so naming methods here would only be a way to get it wrong.
 route:

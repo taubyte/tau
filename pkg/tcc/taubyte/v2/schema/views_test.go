@@ -108,10 +108,13 @@ func viewGatewayIn(handler, namespace, block string) string {
 		ns = "            namespace: " + namespace + "\n"
 	}
 	return "id: " + idFor("gateway/"+handler) + "\nhost:\n    zone:\n        in:\n            name: example_com\n        name: " + handler + "\n" +
+		"certificate:\n    name: example_com\n" +
 		"route:\n    path: /\n    match: prefix\n    methods: [GET]\n    handler:\n        function:\n" + ns + "            name: " + handler + "\n" + block
 }
 
 var viewZone = "id: " + idFor("zone/example_com") + "\nfqdn: example.com\n"
+
+var viewCertificate = "id: " + idFor("certificate/example_com") + "\nnames: [example.com, \"*.example.com\"]\n"
 
 func viewsOf(t *testing.T, r schema.Regions, docs map[string]string) (map[string]schema.View, []schema.Finding, error) {
 	t.Helper()
@@ -132,11 +135,12 @@ func rolesByName(t *testing.T, v schema.View) map[string]schema.Role {
 
 func TestNoRegionsIsOneViewOfEverything(t *testing.T) {
 	docs := map[string]string{
-		"/project.yaml":          regionsProject + everyBranch,
-		"/function/api.yaml":     viewFunction("api", "cache:\n    sessions:\n        ops: [get]\n"),
-		"/cache/sessions.yaml":   viewCache("sessions", ""),
-		"/gateway/api.yaml":      viewGateway("api", ""),
-		"/zone/example_com.yaml": viewZone,
+		"/project.yaml":                 regionsProject + everyBranch,
+		"/function/api.yaml":            viewFunction("api", "cache:\n    sessions:\n        ops: [get]\n"),
+		"/cache/sessions.yaml":          viewCache("sessions", ""),
+		"/gateway/api.yaml":             viewGateway("api", ""),
+		"/zone/example_com.yaml":        viewZone,
+		"/certificate/example_com.yaml": viewCertificate,
 	}
 	flat := compileDocs(t, "", docs)
 	views, findings, err := schema.Views(flat)
@@ -148,11 +152,12 @@ func TestNoRegionsIsOneViewOfEverything(t *testing.T) {
 	require.Equal(t, flat, v.Object)
 	require.False(t, v.Empty())
 	require.Equal(t, map[string]schema.Role{
-		"function/api":     schema.RoleAnywhere,
-		"cache/sessions":   schema.RoleAnywhere,
-		"gateway/api":      schema.RoleAnywhere,
-		"zone/example_com": schema.RoleNeeded,
-		"package/api_code": schema.RoleNeeded,
+		"function/api":            schema.RoleAnywhere,
+		"cache/sessions":          schema.RoleAnywhere,
+		"gateway/api":             schema.RoleAnywhere,
+		"zone/example_com":        schema.RoleNeeded,
+		"certificate/example_com": schema.RoleNeeded,
+		"package/api_code":        schema.RoleNeeded,
 	}, rolesByName(t, v))
 }
 
@@ -315,6 +320,7 @@ func TestAGatewayRouteDoesNotReachIntoAnotherNamespacesRegions(t *testing.T) {
 		"/package/api_code.yaml":          viewPackage("api"),
 		"/gateway/api.yaml":               viewGatewayIn("api", "/eu", ""),
 		"/zone/example_com.yaml":          viewZone,
+		"/certificate/example_com.yaml":   viewCertificate,
 	}
 	viewNamespace(docs, "eu", "", "[region-1]")
 	_, findings, err := viewsOf(t, several{"region-1", "region-2", "region-3"}, docs)

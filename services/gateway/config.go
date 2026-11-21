@@ -174,14 +174,13 @@ const (
 
 // parts is what a gateway reaches, each built from its host by Start: whose a name is
 // and the projects behind it, the workers a request runs on, that admit it and that
-// serve a package's files, the node's bus, and the vault and cm for certificates.
+// serve a package's files, the node's bus, and cm for certificates.
 type parts struct {
 	hosts   Hosts
 	source  manifests.Source
 	workers Workers
 	admits  Admits
 	buses   Buses
-	secrets Secrets
 	issuer  Issuer
 }
 

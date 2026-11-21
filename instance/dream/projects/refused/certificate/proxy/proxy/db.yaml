@@ -1,0 +1,13 @@
+id: 1cf59438-6a52-48a2-9cb8-da19f3653924
+description: terminates TLS on a name in the project's zone, and names no certificate
+host:
+    zone:
+        in:
+            name: example_com
+        name: db
+tls:
+    mode: terminate
+forward:
+    service:
+        name: whoami
+        port: http

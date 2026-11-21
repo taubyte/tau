@@ -1,0 +1,3 @@
+id: 3b9e5312-7c5f-41b5-9af4-f768704ed882
+description: covers www, and a name in a zone the project does not declare
+names: [www.example.com, shop.example.org]

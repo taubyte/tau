@@ -121,6 +121,28 @@ func TestAServiceWithoutAValidScaleIsRefused(t *testing.T) {
 	})
 }
 
+// A name in a zone of the project is served with a certificate covering it, and a
+// certificate covers only names in the project's zones. A gateway always answers TLS,
+// so the compile refuses one naming none; the rest are the audit's.
+func TestACertificateThatDoesNotFitIsRefused(t *testing.T) {
+	refusedAtCompile(t, []refusal{
+		{"refused/certificate/missing", "bd6e3538-47be-4ec0-bcc8-9e1070efc20a", "required attribute 'certificate/name'"},
+	})
+
+	type testCase struct{ project, says string }
+	for _, c := range []testCase{
+		{"refused/certificate/uncovered", "gateway: is served at www.example.com, which certificate api does not cover"},
+		{"refused/certificate/outside", "certificate: covers shop.example.org, which is in no zone of this project"},
+		{"refused/certificate/generated", "gateway: names a certificate on a name under the cloud's own zone"},
+		{"refused/certificate/proxy", "proxy: terminates TLS on db.example.com and names no certificate"},
+	} {
+		t.Run(c.project, func(t *testing.T) {
+			require.Equal(t, []string{c.says}, brokenIn(t, c.project))
+		})
+	}
+	require.Empty(t, brokenIn(t, "with/website"), "websites and gateways sharing one certificate for their zone are not")
+}
+
 // refusal is a project that must not compile, and why.
 type refusal struct{ project, id, reason string }
 

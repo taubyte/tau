@@ -493,6 +493,21 @@ func EachIsName() engine.Option {
 
 var nameRegex = regexp.MustCompile(`^[a-zA-Z_][a-zA-Z0-9_-]*$`)
 
+// EachIsHostname refuses a list member that is not a DNS name of two labels or more,
+// optionally led by "*." for a wildcard over one label.
+func EachIsHostname() engine.Option {
+	return Validator(func(in []string) error {
+		for _, v := range in {
+			if !hostnameRegex.MatchString(strings.TrimSuffix(v, ".")) {
+				return fmt.Errorf("%q is not a name: write a DNS name such as shop.example.com, or *.shop.example.com for every name one label under it", v)
+			}
+		}
+		return nil
+	})
+}
+
+var hostnameRegex = regexp.MustCompile(`^(\*\.)?([a-zA-Z0-9]([a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?\.)+[a-zA-Z0-9]([a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?$`)
+
 // References is every place this vocabulary points at another resource: fields
 // resolving to an id, fields keeping a name, and blocks whose target kind the
 // author picks. One list, expressed as Ref(...) with ByName, KindFrom and

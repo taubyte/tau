@@ -5,6 +5,8 @@ host:
         in:
             name: example_com
         name: www
+certificate:
+    name: example_com
 authorizer:
     namespace: /origin
     name: doorman

@@ -5,6 +5,8 @@ host:
         in:
             name: example_com
         name: live
+certificate:
+    name: example_com
 # NO `methods:`. A websocket handshake is a GET and nothing else reaches this.
 route:
     path: /

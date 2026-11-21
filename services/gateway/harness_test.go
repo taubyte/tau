@@ -36,14 +36,12 @@ import (
 	"github.com/taubyte/tau/services/cm/settings"
 	"github.com/taubyte/tau/services/manifests"
 	"github.com/taubyte/tau/services/manifests/manifeststest"
-	vaultService "github.com/taubyte/tau/services/vault"
-	"github.com/taubyte/tau/services/vault/vaulttest"
 	"github.com/taubyte/tau/services/worker/engine"
 	"github.com/taubyte/tau/services/worker/workertest"
 )
 
 // harness is a gateway on a network: a real manifests holding a project compiled by
-// tcc, a worker that records what it was asked to run, a vault and cm, each on an
+// tcc, a worker that records what it was asked to run, and cm, each on an
 // instance of its own and found by discovery, and the worker beside the gateway
 // saying where a build's artifact is. A hand-built fixture would keep passing on
 // the day the compiler produced something else.
@@ -51,7 +49,6 @@ type harness struct {
 	Gateway *Service
 	Reg     *manifeststest.Register
 	Workers *recordingWorkers
-	Vault   *vaulttest.Vault
 	CM      *cmmock.CM
 	clock   *fakeClock
 
@@ -105,14 +102,13 @@ func newHarnessWith(t testing.TB, bytes []byte, cfg Config, set setup) *harness 
 	}
 	h.Reg = manifeststest.Serve(t, h.instance(t))
 	workertest.Serve(t, h.instance(t), h.Workers)
-	h.Vault = vaulttest.Serve(t, h.instance(t))
 	certs := h.instance(t)
 	certs.Start(t, service.CM, h.CM.On(certs.For(t, service.CM)))
 	h.publish(t, bytes, cfg.CloudFqdn)
 
 	h.in = h.instance(t)
 	h.in.Configure(Descriptor.Name, section(cfg, set.issuing))
-	for _, id := range []protocol.ID{manifests.Protocol, engine.Protocol, vaultService.Protocol, cm.Protocol} {
+	for _, id := range []protocol.ID{manifests.Protocol, engine.Protocol, cm.Protocol} {
 		require.Eventually(t, func() bool { return len(h.in.Find(id).Known()) > 0 }, 10*time.Second, 10*time.Millisecond, "discovery never found %s", id)
 	}
 	s, err := New(h.in.For(t, Descriptor.Name))

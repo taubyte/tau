@@ -5,6 +5,8 @@ host:
         in:
             name: eu_shop_test
         name: www
+certificate:
+    name: eu_shop_test
 route:
     path: /
     match: prefix

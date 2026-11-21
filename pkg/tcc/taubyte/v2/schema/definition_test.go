@@ -628,7 +628,10 @@ func TestGatewayRoute(t *testing.T) {
 	zone, _ := host["zone"].(map[string]any)
 	in, _ := zone["in"].(map[string]any)
 	assert.Assert(t, in != nil && in["name"] != "", "the zone resolves to a compiled zone id: %v", zone)
-	assert.Equal(t, nested(gw, "certificate", "source"), "generated", "generated unless it is provided")
+	certs := resources(t, flat, "certificate")
+	cert, ok := certs[nested(gw, "certificate", "name").(string)].(map[string]any)
+	assert.Assert(t, ok, "the certificate resolves to a compiled certificate's id: %v", gw["certificate"])
+	assert.Equal(t, cert["source"], "acme", "acme unless it is provided")
 
 	assert.Equal(t, nested(gw, "route", "path"), "/checkout")
 	assert.Equal(t, nested(gw, "route", "match"), "prefix", "default applies")
@@ -1110,7 +1113,7 @@ func TestDefaultsThatWereUnreachable(t *testing.T) {
 	// A log beside it, so the queue's defaults are shown to land on the queue only.
 	assert.NilError(t, afero.WriteFile(fs, "/sync/l.yaml",
 		[]byte("id: 2f530e10-f661-8297-aa06-004034d8ba6e\nlog:\n    consensus: crdt\n"), 0o644))
-	// a generated host needs no certificate even when TLS stops here — the cloud
+	// a generated host names no certificate even when TLS stops here — the cloud
 	// holds a wildcard for its own zone, which is the gateway's rule too
 	assert.NilError(t, afero.WriteFile(fs, "/proxy/p.yaml", []byte(
 		"id: 8d549006-918a-8c67-b9d7-597d6b1375f6\nhost:\n    generated:\n        name: db\ntls:\n    mode: terminate\nforward:\n    service:\n        name: a\n        port: p\n"), 0o644))
@@ -1129,7 +1132,8 @@ func TestDefaultsThatWereUnreachable(t *testing.T) {
 	assert.Assert(t, !strayed, "a queue default landed on a log: %v", l)
 
 	p := only(t, resources(t, obj.Flat(), "proxy"))
-	assert.Equal(t, nested(p, "certificate", "source"), "generated")
+	_, named := p["certificate"]
+	assert.Assert(t, !named, "nothing is defaulted onto a generated host: %v", p)
 }
 
 func TestWorkflowLowers(t *testing.T) {

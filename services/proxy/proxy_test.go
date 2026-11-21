@@ -25,8 +25,6 @@ import (
 	"github.com/taubyte/tau/services/manifests/manifeststest"
 	placements "github.com/taubyte/tau/services/placement"
 	"github.com/taubyte/tau/services/placement/placementtest"
-	vaultService "github.com/taubyte/tau/services/vault"
-	"github.com/taubyte/tau/services/vault/vaulttest"
 	"github.com/taubyte/tau/services/worker/engine"
 	"github.com/taubyte/tau/services/worker/workertest"
 )
@@ -40,6 +38,8 @@ const (
 	appID     = "c204cc45-2b5d-8f46-ac76-fff127e1794e"
 	proxyID   = "93045188-aa64-809f-839d-cfa4d8aa77bb"
 	zoneID    = "0ce8bbbb-9922-822e-be03-9459185588f3"
+	acmeID    = "5b0e6f43-1c2d-4c4e-9a51-6f0f3c1d2e7a"
+	givenID   = "9e7d1a52-3b4c-4d6e-8f70-1a2b3c4d5e6f"
 )
 
 // compiledBytes is a project with one proxy forwarding to one service, as manifests
@@ -61,6 +61,10 @@ func compiledBytes(t *testing.T, proxy map[string]any) []byte {
 			"zone": map[string]any{
 				zoneID: map[string]any{"name": "shop", "fqdn": "shop.example.com"},
 			},
+			"certificate": map[string]any{
+				acmeID:  map[string]any{"name": "ordered", "names": []any{"db.shop.example.com"}, "source": "acme"},
+				givenID: map[string]any{"name": "given", "names": []any{"db.shop.example.com"}, "source": "provided"},
+			},
 			"proxy": map[string]any{proxyID: proxy},
 		},
 		"indexes": map[string]any{
@@ -70,6 +74,10 @@ func compiledBytes(t *testing.T, proxy map[string]any) []byte {
 				"branches/main/projects/" + projectID + "/proxy/" + proxyID},
 			"projects/" + projectID + "/zone/shop/links": []any{
 				"branches/main/projects/" + projectID + "/zone/" + zoneID},
+			"projects/" + projectID + "/certificate/ordered/links": []any{
+				"branches/main/projects/" + projectID + "/certificate/" + acmeID},
+			"projects/" + projectID + "/certificate/given/links": []any{
+				"branches/main/projects/" + projectID + "/certificate/" + givenID},
 		},
 	}
 
@@ -217,13 +225,12 @@ func (w *warnings) len() int {
 }
 
 // cloud is what a proxy reaches, each on an instance of its own and found by
-// discovery: manifests holding the project, a vault, the worker, and placement once
+// discovery: manifests holding the project, the worker, and placement once
 // placing has added it.
 type cloud struct {
 	mn        *peer.Mocknet
 	nodes     []*servicetest.Instance
 	register  *manifeststest.Register
-	vault     *vaulttest.Vault
 	placement *placementtest.Placement
 	revision  uint64
 }
@@ -232,8 +239,8 @@ type cloud struct {
 func newCloud(t *testing.T, res map[string]any, w *workers) *cloud {
 	t.Helper()
 	mn := peertest.Net(t)
-	reg, vault, worker := servicetest.New(t, mn), servicetest.New(t, mn), servicetest.New(t, mn)
-	c := &cloud{mn: mn, nodes: []*servicetest.Instance{reg, vault, worker}, register: manifeststest.Serve(t, reg), vault: vaulttest.Serve(t, vault)}
+	reg, worker := servicetest.New(t, mn), servicetest.New(t, mn)
+	c := &cloud{mn: mn, nodes: []*servicetest.Instance{reg, worker}, register: manifeststest.Serve(t, reg)}
 	workertest.Serve(t, worker, w)
 	c.deploy(t, res)
 	return c
@@ -275,7 +282,7 @@ func (c *cloud) proxy(t *testing.T, cfg Config) (*Service, *warnings) {
 		*into.(*hostConfig) = hostConfig{Config: cfg, CloudFqdn: cfg.CloudFqdn}
 		return nil
 	})
-	found := []protocol.ID{manifests.Protocol, vaultService.Protocol, engine.Protocol}
+	found := []protocol.ID{manifests.Protocol, engine.Protocol}
 	if c.placement != nil {
 		found = append(found, placements.Protocol)
 	}

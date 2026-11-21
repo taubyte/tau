@@ -24,7 +24,6 @@ export type PackageKind = "git" | "image" | "builtin";
 export type PackageBuildKind = "steps" | "dockerfile";
 export type PackageType = "wasm" | "warp" | "oci" | "assets";
 export type WebsiteHostKind = "generated" | "zone";
-export type WebsiteCertSource = "generated" | "provided";
 export type WebsiteMode = "static" | "spa";
 export type CacheInstancesAdmission = "validator";
 export type CacheConsensus = "raft" | "crdt" | "gossip";
@@ -48,11 +47,11 @@ export type SecretSource = "value" | "oidc";
 export type SyncType = "queue" | "log";
 export type SyncQueueConsensus = "crdt" | "raft";
 export type SyncLogConsensus = "crdt" | "raft";
+export type CertificateSource = "acme" | "provided";
 export type GatewayHostKind = "generated" | "zone";
 export type GatewayRouting = "route" | "router";
 export type GatewayRouteTarget = "handler" | "router";
 export type GatewayHandlerKind = "function" | "service" | "package" | "gateway" | "mcp" | "agent" | "bus";
-export type GatewayCertSource = "generated" | "provided";
 export type GatewayMatch = "prefix" | "exact" | "regex";
 export type GatewayMethods = "GET" | "HEAD" | "POST" | "PUT" | "DELETE" | "CONNECT" | "OPTIONS" | "TRACE" | "PATCH";
 export type GatewayMode = "static" | "spa";
@@ -61,7 +60,6 @@ export type ProxyHostKind = "generated" | "zone";
 export type ProxyRouting = "forward" | "router";
 export type ProxyHandlerKind = "service";
 export type ProxyTlsMode = "none" | "terminate";
-export type ProxyCertSource = "generated" | "provided";
 export type ProxyKey = "ip" | "subnet";
 export type ReplicationOfKind = "database" | "volume";
 export type StreamEngine = "distributed" | "kafka" | "nats";
@@ -163,6 +161,12 @@ export class Session {
   }
   zoneNames(app?: string): Promise<string[]> {
     return this.binding.list(this.handle, app ? ["namespace", app, "zone"] : ["zone"]);
+  }
+  certificate(name: string, app?: string): CertificateConfig {
+    return new CertificateConfig(this, name, app);
+  }
+  certificateNames(app?: string): Promise<string[]> {
+    return this.binding.list(this.handle, app ? ["namespace", app, "certificate"] : ["certificate"]);
   }
   gateway(name: string, app?: string): GatewayConfig {
     return new GatewayConfig(this, name, app);
@@ -1396,34 +1400,24 @@ export class WebsiteConfig extends ResourceConfig {
     return this.s.binding.delete(this.s.handle, this.res, ["host", hostKind, "in", "name"]);
   }
 
-  async certSource(): Promise<WebsiteCertSource | undefined> {
-    return (await this.s.binding.get(this.s.handle, this.res, ["certificate", "source"])) as WebsiteCertSource | undefined;
+  async certificateNamespace(): Promise<string | undefined> {
+    return (await this.s.binding.get(this.s.handle, this.res, ["certificate", "namespace"])) as string | undefined;
   }
-  setCertSource(v: WebsiteCertSource): Promise<void> {
-    return this.s.binding.set(this.s.handle, this.res, ["certificate", "source"], v);
+  setCertificateNamespace(v: string): Promise<void> {
+    return this.s.binding.set(this.s.handle, this.res, ["certificate", "namespace"], v);
   }
-  unsetCertSource(): Promise<void> {
-    return this.s.binding.delete(this.s.handle, this.res, ["certificate", "source"]);
-  }
-
-  async certificateSecretNamespace(): Promise<string | undefined> {
-    return (await this.s.binding.get(this.s.handle, this.res, ["certificate", "secret", "namespace"])) as string | undefined;
-  }
-  setCertificateSecretNamespace(v: string): Promise<void> {
-    return this.s.binding.set(this.s.handle, this.res, ["certificate", "secret", "namespace"], v);
-  }
-  unsetCertificateSecretNamespace(): Promise<void> {
-    return this.s.binding.delete(this.s.handle, this.res, ["certificate", "secret", "namespace"]);
+  unsetCertificateNamespace(): Promise<void> {
+    return this.s.binding.delete(this.s.handle, this.res, ["certificate", "namespace"]);
   }
 
-  async certSecret(): Promise<string | undefined> {
-    return (await this.s.binding.get(this.s.handle, this.res, ["certificate", "secret", "name"])) as string | undefined;
+  async certificate(): Promise<string | undefined> {
+    return (await this.s.binding.get(this.s.handle, this.res, ["certificate", "name"])) as string | undefined;
   }
-  setCertSecret(v: string): Promise<void> {
-    return this.s.binding.set(this.s.handle, this.res, ["certificate", "secret", "name"], v);
+  setCertificate(v: string): Promise<void> {
+    return this.s.binding.set(this.s.handle, this.res, ["certificate", "name"], v);
   }
-  unsetCertSecret(): Promise<void> {
-    return this.s.binding.delete(this.s.handle, this.res, ["certificate", "secret", "name"]);
+  unsetCertificate(): Promise<void> {
+    return this.s.binding.delete(this.s.handle, this.res, ["certificate", "name"]);
   }
 
   async path(): Promise<string | undefined> {
@@ -2643,6 +2637,73 @@ export class ZoneConfig extends ResourceConfig {
   }
 }
 
+/** Typed accessors for a certificate's config. */
+export class CertificateConfig extends ResourceConfig {
+  constructor(s: Session, name: string, app?: string) {
+    super(s, app ? ["namespace", app, "certificate", name] : ["certificate", name]);
+  }
+
+  async id(): Promise<string | undefined> {
+    return (await this.s.binding.get(this.s.handle, this.res, ["id"])) as string | undefined;
+  }
+  setId(v: string): Promise<void> {
+    return this.s.binding.set(this.s.handle, this.res, ["id"], v);
+  }
+  unsetId(): Promise<void> {
+    return this.s.binding.delete(this.s.handle, this.res, ["id"]);
+  }
+
+  async name(): Promise<string | undefined> {
+    return (await this.s.binding.get(this.s.handle, this.res, ["name"])) as string | undefined;
+  }
+  setName(v: string): Promise<void> {
+    return this.s.binding.set(this.s.handle, this.res, ["name"], v);
+  }
+  unsetName(): Promise<void> {
+    return this.s.binding.delete(this.s.handle, this.res, ["name"]);
+  }
+
+  async description(): Promise<string | undefined> {
+    return (await this.s.binding.get(this.s.handle, this.res, ["description"])) as string | undefined;
+  }
+  setDescription(v: string): Promise<void> {
+    return this.s.binding.set(this.s.handle, this.res, ["description"], v);
+  }
+  unsetDescription(): Promise<void> {
+    return this.s.binding.delete(this.s.handle, this.res, ["description"]);
+  }
+
+  async tags(): Promise<string[] | undefined> {
+    return (await this.s.binding.get(this.s.handle, this.res, ["tags"])) as string[] | undefined;
+  }
+  setTags(v: string[]): Promise<void> {
+    return this.s.binding.set(this.s.handle, this.res, ["tags"], v);
+  }
+  unsetTags(): Promise<void> {
+    return this.s.binding.delete(this.s.handle, this.res, ["tags"]);
+  }
+
+  async names(): Promise<string[] | undefined> {
+    return (await this.s.binding.get(this.s.handle, this.res, ["names"])) as string[] | undefined;
+  }
+  setNames(v: string[]): Promise<void> {
+    return this.s.binding.set(this.s.handle, this.res, ["names"], v);
+  }
+  unsetNames(): Promise<void> {
+    return this.s.binding.delete(this.s.handle, this.res, ["names"]);
+  }
+
+  async source(): Promise<CertificateSource | undefined> {
+    return (await this.s.binding.get(this.s.handle, this.res, ["source"])) as CertificateSource | undefined;
+  }
+  setSource(v: CertificateSource): Promise<void> {
+    return this.s.binding.set(this.s.handle, this.res, ["source"], v);
+  }
+  unsetSource(): Promise<void> {
+    return this.s.binding.delete(this.s.handle, this.res, ["source"]);
+  }
+}
+
 /** Typed accessors for a gateway's config. */
 export class GatewayConfig extends ResourceConfig {
   constructor(s: Session, name: string, app?: string) {
@@ -2785,34 +2846,24 @@ export class GatewayConfig extends ResourceConfig {
     return undefined;
   }
 
-  async certSource(): Promise<GatewayCertSource | undefined> {
-    return (await this.s.binding.get(this.s.handle, this.res, ["certificate", "source"])) as GatewayCertSource | undefined;
+  async certificateNamespace(): Promise<string | undefined> {
+    return (await this.s.binding.get(this.s.handle, this.res, ["certificate", "namespace"])) as string | undefined;
   }
-  setCertSource(v: GatewayCertSource): Promise<void> {
-    return this.s.binding.set(this.s.handle, this.res, ["certificate", "source"], v);
+  setCertificateNamespace(v: string): Promise<void> {
+    return this.s.binding.set(this.s.handle, this.res, ["certificate", "namespace"], v);
   }
-  unsetCertSource(): Promise<void> {
-    return this.s.binding.delete(this.s.handle, this.res, ["certificate", "source"]);
-  }
-
-  async certificateSecretNamespace(): Promise<string | undefined> {
-    return (await this.s.binding.get(this.s.handle, this.res, ["certificate", "secret", "namespace"])) as string | undefined;
-  }
-  setCertificateSecretNamespace(v: string): Promise<void> {
-    return this.s.binding.set(this.s.handle, this.res, ["certificate", "secret", "namespace"], v);
-  }
-  unsetCertificateSecretNamespace(): Promise<void> {
-    return this.s.binding.delete(this.s.handle, this.res, ["certificate", "secret", "namespace"]);
+  unsetCertificateNamespace(): Promise<void> {
+    return this.s.binding.delete(this.s.handle, this.res, ["certificate", "namespace"]);
   }
 
-  async certSecret(): Promise<string | undefined> {
-    return (await this.s.binding.get(this.s.handle, this.res, ["certificate", "secret", "name"])) as string | undefined;
+  async certificate(): Promise<string | undefined> {
+    return (await this.s.binding.get(this.s.handle, this.res, ["certificate", "name"])) as string | undefined;
   }
-  setCertSecret(v: string): Promise<void> {
-    return this.s.binding.set(this.s.handle, this.res, ["certificate", "secret", "name"], v);
+  setCertificate(v: string): Promise<void> {
+    return this.s.binding.set(this.s.handle, this.res, ["certificate", "name"], v);
   }
-  unsetCertSecret(): Promise<void> {
-    return this.s.binding.delete(this.s.handle, this.res, ["certificate", "secret", "name"]);
+  unsetCertificate(): Promise<void> {
+    return this.s.binding.delete(this.s.handle, this.res, ["certificate", "name"]);
   }
 
   async path(): Promise<string | undefined> {
@@ -3181,34 +3232,24 @@ export class ProxyConfig extends ResourceConfig {
     return this.s.binding.delete(this.s.handle, this.res, ["tls", "mode"]);
   }
 
-  async certSource(): Promise<ProxyCertSource | undefined> {
-    return (await this.s.binding.get(this.s.handle, this.res, ["certificate", "source"])) as ProxyCertSource | undefined;
+  async certificateNamespace(): Promise<string | undefined> {
+    return (await this.s.binding.get(this.s.handle, this.res, ["certificate", "namespace"])) as string | undefined;
   }
-  setCertSource(v: ProxyCertSource): Promise<void> {
-    return this.s.binding.set(this.s.handle, this.res, ["certificate", "source"], v);
+  setCertificateNamespace(v: string): Promise<void> {
+    return this.s.binding.set(this.s.handle, this.res, ["certificate", "namespace"], v);
   }
-  unsetCertSource(): Promise<void> {
-    return this.s.binding.delete(this.s.handle, this.res, ["certificate", "source"]);
-  }
-
-  async certificateSecretNamespace(): Promise<string | undefined> {
-    return (await this.s.binding.get(this.s.handle, this.res, ["certificate", "secret", "namespace"])) as string | undefined;
-  }
-  setCertificateSecretNamespace(v: string): Promise<void> {
-    return this.s.binding.set(this.s.handle, this.res, ["certificate", "secret", "namespace"], v);
-  }
-  unsetCertificateSecretNamespace(): Promise<void> {
-    return this.s.binding.delete(this.s.handle, this.res, ["certificate", "secret", "namespace"]);
+  unsetCertificateNamespace(): Promise<void> {
+    return this.s.binding.delete(this.s.handle, this.res, ["certificate", "namespace"]);
   }
 
-  async certSecret(): Promise<string | undefined> {
-    return (await this.s.binding.get(this.s.handle, this.res, ["certificate", "secret", "name"])) as string | undefined;
+  async certificate(): Promise<string | undefined> {
+    return (await this.s.binding.get(this.s.handle, this.res, ["certificate", "name"])) as string | undefined;
   }
-  setCertSecret(v: string): Promise<void> {
-    return this.s.binding.set(this.s.handle, this.res, ["certificate", "secret", "name"], v);
+  setCertificate(v: string): Promise<void> {
+    return this.s.binding.set(this.s.handle, this.res, ["certificate", "name"], v);
   }
-  unsetCertSecret(): Promise<void> {
-    return this.s.binding.delete(this.s.handle, this.res, ["certificate", "secret", "name"]);
+  unsetCertificate(): Promise<void> {
+    return this.s.binding.delete(this.s.handle, this.res, ["certificate", "name"]);
   }
 
   /** Which proxy this is — the key its settings live under. */
@@ -4610,8 +4651,7 @@ export interface Website {
   hostkind?: string;
   hostname?: string;
   hostzoneinname?: string;
-  certsource?: WebsiteCertSource;
-  certsecret?: string;
+  certificate?: string;
   path?: string;
   index?: string;
   mode?: WebsiteMode;
@@ -4748,6 +4788,16 @@ export interface Zone {
   namespace?: string;
 }
 
+/** Certificate as decoded from the compiled config object. */
+export interface Certificate {
+  id?: string;
+  name?: string;
+  description?: string;
+  tags?: string[];
+  names?: string[];
+  source?: CertificateSource;
+}
+
 /** Gateway as decoded from the compiled config object. */
 export interface Gateway {
   id?: string;
@@ -4760,8 +4810,7 @@ export interface Gateway {
   hostzoneinname?: string;
   routing?: string;
   routetarget?: string;
-  certsource?: GatewayCertSource;
-  certsecret?: string;
+  certificate?: string;
   path?: string;
   match?: GatewayMatch;
   strip_prefix?: boolean;
@@ -4795,8 +4844,7 @@ export interface Proxy {
   routing?: string;
   service?: string;
   tlsmode?: ProxyTlsMode;
-  certsource?: ProxyCertSource;
-  certsecret?: string;
+  certificate?: string;
   handlerkind?: string;
   forwardnamespace?: string;
   forwardname?: string;

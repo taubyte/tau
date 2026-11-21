@@ -377,8 +377,8 @@ neither the field nor the file. Worth improving one day; do not paper over it.
   engine, so a UI has to do the same resolution.
 - A `ShowWhen` / `RequiredWhen` that never fires ⇒ its first argument is not an
   attribute name. It takes the **sibling attribute's `Name`**, which for a nested field
-  is the full slashed one — `ShowWhen("certificate/source", "provided")`, never
-  `ShowWhen("certificate", ...)` after the block it appears to name. Nothing validates
+  is the full slashed one — `ShowWhen("host/kind", "zone")`, never
+  `ShowWhen("host", ...)` after the block it appears to name. Nothing validates
   that the target exists, so a wrong name is a condition that is simply never true: the
   field is always hidden, or never required. Eight of these were wrong at once in the
   gateway before anybody noticed, because the compiled output looks identical.

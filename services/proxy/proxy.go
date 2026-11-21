@@ -141,13 +141,12 @@ var (
 )
 
 // parts is what a proxy reaches, each built from its host by Start: the projects it
-// reads proxies from, the workers it carries connections to, the vault its
-// certificates are read from, and placement, which says the proxies it carries.
+// reads proxies from, the workers it carries connections to, and placement, which
+// says the proxies it carries.
 type parts struct {
 	workers   Workers
 	projects  Projects
 	listeners Listeners
-	secrets   Secrets
 }
 
 // Service accepts connections for proxy resources.
@@ -205,7 +204,7 @@ type bound struct {
 type binding struct {
 	host, protocol string
 	tls            specs.ProxyTls
-	certificate    specs.Certificate
+	certificate    specs.CertificateBlock
 }
 
 func bindingOf(sock Socket, r specs.Resource) binding {
@@ -267,7 +266,7 @@ func (s *Service) Serve(ctx context.Context, b Bind) (Socket, error) {
 
 	// The certificate is resolved after the bind and before anything is accepted, so a
 	// proxy that asked for TLS and cannot have it holds no port.
-	cfg, err := s.certificateFor(ctx, r, b, sock.Host)
+	cfg, err := s.certificateFor(proj, r, sock.Host)
 	if err != nil {
 		l.Close()
 		return Socket{}, err

@@ -1,0 +1,3 @@
+id: 99775ab3-2f75-4808-8ea7-169e49d32598
+description: every name in the zone, ordered by the cloud
+names: [eu.shop.test, "*.eu.shop.test"]

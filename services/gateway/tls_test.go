@@ -20,7 +20,6 @@ import (
 
 	"github.com/taubyte/tau/pkg/certificate"
 	"github.com/taubyte/tau/pkg/specs"
-	vaultService "github.com/taubyte/tau/services/vault"
 )
 
 // Ends in a real handshake: a test on configuration alone would pass for a
@@ -73,23 +72,17 @@ func generatedName(t *testing.T) string {
 	return name
 }
 
-// providing is the fixture with its shop gateway providing a certificate.
+// providing is the fixture with the certificate its shop gateway names provided.
 func providing(t *testing.T) []byte {
 	t.Helper()
 	var flat map[string]any
 	require.NoError(t, json.Unmarshal(compiled(t), &flat))
 
-	root := flat["object"].(map[string]any)
-	var found bool
-	for _, v := range root[gatewayKind].(map[string]any) {
-		gw := v.(map[string]any)
-		if gw["name"] != "shop" {
-			continue
-		}
-		found = true
-		gw["certificate"] = map[string]any{"source": "provided", "secret": map[string]any{"name": "Qmshopcert", "namespace": "/shop"}}
+	certs, _ := flat["object"].(map[string]any)[specs.KindCertificate].(map[string]any)
+	require.NotEmpty(t, certs)
+	for _, v := range certs {
+		v.(map[string]any)["source"] = specs.CertificateSourceProvided
 	}
-	require.True(t, found)
 
 	b, err := json.Marshal(flat)
 	require.NoError(t, err)
@@ -141,33 +134,40 @@ func TestAHandshakeForNothingIsRefused(t *testing.T) {
 	require.ErrorIs(t, err, ErrNoCertificate)
 }
 
-func TestAProvidedCertificateIsTheSecret(t *testing.T) {
-	cert, key, _ := issued(t, "shop.example.com")
-
+func TestAProvidedCertificateIsNotServedUntilCmTakesIt(t *testing.T) {
 	h := newHarnessOf(t, providing(t), Config{})
 	_, err := h.Gateway.Certificate(hello("shop.example.com"))
-	require.ErrorIs(t, err, vaultService.ErrNotSet, "a secret the vault does not hold")
-	require.ErrorContains(t, err, "reading the secret in /shop")
-
-	h = newHarnessOf(t, providing(t), Config{})
-	h.Vault.Hold("shop", "prod", "Qmshopcert", key+cert)
-	got, err := h.Gateway.Certificate(hello("shop.example.com"))
-	require.NoError(t, err)
-	require.Equal(t, cert, leafOf(t, got))
-
-	h = newHarnessOf(t, providing(t), Config{})
-	h.Vault.Hold("shop", "prod", "Qmshopcert", cert)
-	_, err = h.Gateway.Certificate(hello("shop.example.com"))
-	require.ErrorIs(t, err, certificate.ErrNoKey)
+	require.ErrorIs(t, err, ErrProvidedNotServed)
 }
 
-func TestACertificateBlockThisCannotProduceIsRefused(t *testing.T) {
+func TestACertificateSourceThisCannotProduceIsRefused(t *testing.T) {
 	s := &Service{}
-	_, err := s.certificateOf(t.Context(), nil, specs.Certificate{Source: "provided"}, "shop", "prod", "x")
-	require.ErrorContains(t, err, "names no secret")
-	_, err = s.certificateOf(t.Context(), nil, specs.Certificate{Source: "acme"}, "shop", "prod", "x")
-	require.ErrorContains(t, err, `source is "acme"`)
-	require.Empty(t, scopeOf(""))
+	_, err := s.certificateOf(t.Context(), nil, "bogus", "shop", "x")
+	require.ErrorIs(t, err, ErrNoCertificate)
+	require.ErrorContains(t, err, `source is "bogus"`)
+}
+
+func TestTheCertificateANameIsServedWithIsTheOneItsGatewaysName(t *testing.T) {
+	proj, err := specs.Load(providing(t))
+	require.NoError(t, err)
+
+	var named, bare specs.Gateway
+	for _, name := range []string{"shop", "presence"} {
+		r, _, err := proj.Resource(nil, specs.KindGateway, name)
+		require.NoError(t, err)
+		if name == "shop" {
+			named = specs.ReadGateway(r)
+		} else {
+			bare = specs.ReadGateway(r)
+		}
+	}
+	require.Empty(t, sourceOf(proj, []candidate{{gateway: bare}}), "a generated name names none")
+	require.Equal(t, specs.CertificateSourceProvided, sourceOf(proj, []candidate{{gateway: bare}, {gateway: named}}), "the gateway naming one answers for the name")
+	require.Empty(t, certificateNamed(nil, named), "with no project there is nothing to resolve")
+
+	elsewhere := named
+	elsewhere.Certificate.Name = "00000000-0000-0000-0000-000000000000"
+	require.Empty(t, certificateNamed(proj, elsewhere), "nor for an id the project does not hold")
 }
 
 func TestAProvidedCertificateIsRefusedInTheClearWhereNothingTerminates(t *testing.T) {
