@@ -2,6 +2,7 @@ kinds
   agent
   bus
   cache
+  certificate
   channel
   cron
   database
