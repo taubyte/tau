@@ -65,9 +65,12 @@ func repository(t *testing.T) (path string, first, second string) {
 	run("commit", "-q", "-m", "the project")
 	first = run("rev-parse", "HEAD")
 
-	// The second changes it, and is what the branch points at afterwards.
+	// The second moves its zone, and the certificate for the zone's names with it,
+	// and is what the branch points at afterwards.
 	require.NoError(t, os.WriteFile(filepath.Join(path, "zone", "example_com.yaml"),
 		[]byte("id: ef9d2190-bc23-8f1f-b2bd-795167dbb307\nfqdn: moved.example\n"), 0o644))
+	require.NoError(t, os.WriteFile(filepath.Join(path, "certificate", "example_com.yaml"),
+		[]byte("id: acf7165f-ade1-4fc1-b70e-917c900b3cb8\nnames: [moved.example, \"*.moved.example\"]\n"), 0o644))
 	run("add", "-A")
 	run("commit", "-q", "-m", "moved")
 	second = run("rev-parse", "HEAD")
