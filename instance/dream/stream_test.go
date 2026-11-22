@@ -100,11 +100,13 @@ func streamOnLog(t *testing.T, name, creds, declared, address string) {
 }
 
 // untilKeyed publishes message to stream until every key holds it.
-func untilKeyed(t *testing.T, r *running, message, stream string, keys ...string) {
+func untilKeyed(t *testing.T, r *running, message, stream string, keys ...string) uint64 {
 	t.Helper()
 	var last string
+	var published uint64
 	require.Eventually(t, func() bool {
 		publishTo(t, r, stream, message)
+		published++
 		for _, key := range keys {
 			got, err := read(t, r, key)
 			last = key + ": " + got
@@ -114,6 +116,7 @@ func untilKeyed(t *testing.T, r *running, message, stream string, keys ...string
 		}
 		return true
 	}, 2*time.Minute, time.Second, "%q never reached every subscriber: %s", message, &lastSaid{&last})
+	return published
 }
 
 // read is the subscriber's key as the root function reads it.
@@ -222,8 +225,10 @@ func TestANatsStreamIsSplitBetweenTheNodesHoldingIt(t *testing.T) {
 	}, 60*time.Second, 250*time.Millisecond, "both nodes never consumed: %v", consumerConnections(t, server))
 	require.Equal(t, []string{group}, consumersOn(t, server, "orders"), "one consumer, shared")
 
-	untilKeyed(t, first, "order:0", "orders", "delivered")
-	settled := quiet(t, server, group)
+	// Until the first message arrives it is published again, and the last of those may
+	// still be on its way: settled once the stream holds every one published.
+	published := untilKeyed(t, first, "order:0", "orders", "delivered")
+	settled := quiet(t, server, group, published)
 
 	// Five from each node, each delivered once: the log counts exactly ten more
 	// deliveries, none of them again.
@@ -231,7 +236,7 @@ func TestANatsStreamIsSplitBetweenTheNodesHoldingIt(t *testing.T) {
 		publishTo(t, first, "orders", fmt.Sprintf("order:a%d", i))
 		publishTo(t, second, "orders", fmt.Sprintf("order:b%d", i))
 	}
-	now := quiet(t, server, group)
+	now := quiet(t, server, group, published+10)
 	require.Equal(t, settled.acked+10, now.acked, "every message taken")
 	require.Equal(t, settled.delivered+10, now.delivered, "and delivered once")
 	require.Equal(t, settled.redelivered, now.redelivered)
@@ -283,23 +288,32 @@ type settlement struct {
 	waiting                       uint64
 }
 
-// quiet waits until the consumer has nothing pending and nothing unacknowledged.
-func quiet(t *testing.T, server *natsserver.Server, group string) settlement {
+// quiet waits until the stream holds stored messages and the consumer has nothing
+// pending and nothing unacknowledged.
+func quiet(t *testing.T, server *natsserver.Server, group string, stored uint64) settlement {
 	t.Helper()
 	js := jetStreamOn(t, server)
 	var at settlement
 	require.Eventually(t, func() bool {
+		s, err := js.Stream(t.Context(), "orders")
+		if err != nil {
+			return false
+		}
+		info, err := s.Info(t.Context())
+		if err != nil || info.State.LastSeq != stored {
+			return false
+		}
 		c, err := js.Consumer(t.Context(), "orders", group)
 		if err != nil {
 			return false
 		}
-		info, err := c.Info(t.Context())
+		ci, err := c.Info(t.Context())
 		if err != nil {
 			return false
 		}
 		at = settlement{
-			delivered: info.Delivered.Consumer, acked: info.AckFloor.Consumer,
-			redelivered: uint64(info.NumRedelivered), waiting: info.NumPending + uint64(info.NumAckPending),
+			delivered: ci.Delivered.Consumer, acked: ci.AckFloor.Consumer,
+			redelivered: uint64(ci.NumRedelivered), waiting: ci.NumPending + uint64(ci.NumAckPending),
 		}
 		return at.waiting == 0 && at.acked == at.delivered
 	}, 60*time.Second, 250*time.Millisecond, "the consumer never settled: %+v", &at)
