@@ -1,0 +1,3 @@
+id: 0d3e8a51-7c2b-4f96-a8e4-5b19c6d27f30
+description: every name one label under the zone, as the other certificate covers them
+names: ["*.example.com"]

@@ -1,3 +1,7 @@
 id: 089306f1-2ae6-807d-9324-e9f01fd2a8a1
 description: the zone this project answers for
 fqdn: example.com
+inject:
+    - name: routed
+      to:
+          gateway: front

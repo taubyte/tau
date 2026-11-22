@@ -23,7 +23,6 @@ export type CronOn_overlap = "skip" | "queue" | "allow";
 export type PackageKind = "git" | "image" | "builtin";
 export type PackageBuildKind = "steps" | "dockerfile";
 export type PackageType = "wasm" | "warp" | "oci" | "assets";
-export type WebsiteHostKind = "generated" | "zone";
 export type WebsiteMode = "static" | "spa";
 export type CacheInstancesAdmission = "validator";
 export type CacheConsensus = "raft" | "crdt" | "gossip";
@@ -47,8 +46,8 @@ export type SecretSource = "value" | "oidc";
 export type SyncType = "queue" | "log";
 export type SyncQueueConsensus = "crdt" | "raft";
 export type SyncLogConsensus = "crdt" | "raft";
+export type ZoneType = "hosted" | "external";
 export type CertificateSource = "acme" | "provided";
-export type GatewayHostKind = "generated" | "zone";
 export type GatewayRouting = "route" | "router";
 export type GatewayRouteTarget = "handler" | "router";
 export type GatewayHandlerKind = "function" | "service" | "package" | "gateway" | "mcp" | "agent" | "bus";
@@ -56,7 +55,6 @@ export type GatewayMatch = "prefix" | "exact" | "regex";
 export type GatewayMethods = "GET" | "HEAD" | "POST" | "PUT" | "DELETE" | "CONNECT" | "OPTIONS" | "TRACE" | "PATCH";
 export type GatewayMode = "static" | "spa";
 export type GatewayCorsMethods = "GET" | "HEAD" | "POST" | "PUT" | "DELETE" | "CONNECT" | "OPTIONS" | "TRACE" | "PATCH";
-export type ProxyHostKind = "generated" | "zone";
 export type ProxyRouting = "forward" | "router";
 export type ProxyHandlerKind = "service";
 export type ProxyTlsMode = "none" | "terminate";
@@ -1360,66 +1358,6 @@ export class WebsiteConfig extends ResourceConfig {
     return this.s.binding.delete(this.s.handle, this.res, ["package", "name"]);
   }
 
-  /** Which website this is — the key its settings live under. */
-  async hostKind(): Promise<WebsiteHostKind | undefined> {
-    const at = await this.s.binding.get(this.s.handle, this.res, ["host"]).catch(() => null);
-    const block = at && typeof at === "object" && !Array.isArray(at) ? (at as Record<string, unknown>) : {};
-    for (const k of ["generated", "zone"] as readonly string[]) if (k in block) return k as WebsiteHostKind;
-    return undefined;
-  }
-
-  /** Lives under the website's kind, so the branch is explicit. */
-  async hostName(hostKind: WebsiteHostKind): Promise<string | undefined> {
-    return (await this.s.binding.get(this.s.handle, this.res, ["host", hostKind, "name"])) as string | undefined;
-  }
-  setHostName(hostKind: WebsiteHostKind, v: string): Promise<void> {
-    return this.s.binding.set(this.s.handle, this.res, ["host", hostKind, "name"], v);
-  }
-  unsetHostName(hostKind: WebsiteHostKind): Promise<void> {
-    return this.s.binding.delete(this.s.handle, this.res, ["host", hostKind, "name"]);
-  }
-
-  async hostZoneInNamespace(): Promise<string | undefined> {
-    return (await this.s.binding.get(this.s.handle, this.res, ["host", "zone", "in", "namespace"])) as string | undefined;
-  }
-  setHostZoneInNamespace(v: string): Promise<void> {
-    return this.s.binding.set(this.s.handle, this.res, ["host", "zone", "in", "namespace"], v);
-  }
-  unsetHostZoneInNamespace(): Promise<void> {
-    return this.s.binding.delete(this.s.handle, this.res, ["host", "zone", "in", "namespace"]);
-  }
-
-  /** Lives under the website's kind, so the branch is explicit. */
-  async hostZoneInName(hostKind: WebsiteHostKind): Promise<string | undefined> {
-    return (await this.s.binding.get(this.s.handle, this.res, ["host", hostKind, "in", "name"])) as string | undefined;
-  }
-  setHostZoneInName(hostKind: WebsiteHostKind, v: string): Promise<void> {
-    return this.s.binding.set(this.s.handle, this.res, ["host", hostKind, "in", "name"], v);
-  }
-  unsetHostZoneInName(hostKind: WebsiteHostKind): Promise<void> {
-    return this.s.binding.delete(this.s.handle, this.res, ["host", hostKind, "in", "name"]);
-  }
-
-  async certificateNamespace(): Promise<string | undefined> {
-    return (await this.s.binding.get(this.s.handle, this.res, ["certificate", "namespace"])) as string | undefined;
-  }
-  setCertificateNamespace(v: string): Promise<void> {
-    return this.s.binding.set(this.s.handle, this.res, ["certificate", "namespace"], v);
-  }
-  unsetCertificateNamespace(): Promise<void> {
-    return this.s.binding.delete(this.s.handle, this.res, ["certificate", "namespace"]);
-  }
-
-  async certificate(): Promise<string | undefined> {
-    return (await this.s.binding.get(this.s.handle, this.res, ["certificate", "name"])) as string | undefined;
-  }
-  setCertificate(v: string): Promise<void> {
-    return this.s.binding.set(this.s.handle, this.res, ["certificate", "name"], v);
-  }
-  unsetCertificate(): Promise<void> {
-    return this.s.binding.delete(this.s.handle, this.res, ["certificate", "name"]);
-  }
-
   async path(): Promise<string | undefined> {
     return (await this.s.binding.get(this.s.handle, this.res, ["path"])) as string | undefined;
   }
@@ -2596,6 +2534,36 @@ export class ZoneConfig extends ResourceConfig {
     return this.s.binding.delete(this.s.handle, this.res, ["fqdn"]);
   }
 
+  async type(): Promise<ZoneType | undefined> {
+    return (await this.s.binding.get(this.s.handle, this.res, ["type"])) as ZoneType | undefined;
+  }
+  setType(v: ZoneType): Promise<void> {
+    return this.s.binding.set(this.s.handle, this.res, ["type"], v);
+  }
+  unsetType(): Promise<void> {
+    return this.s.binding.delete(this.s.handle, this.res, ["type"]);
+  }
+
+  async updaterName(): Promise<string | undefined> {
+    return (await this.s.binding.get(this.s.handle, this.res, ["updater", "name"])) as string | undefined;
+  }
+  setUpdaterName(v: string): Promise<void> {
+    return this.s.binding.set(this.s.handle, this.res, ["updater", "name"], v);
+  }
+  unsetUpdaterName(): Promise<void> {
+    return this.s.binding.delete(this.s.handle, this.res, ["updater", "name"]);
+  }
+
+  async namespace(): Promise<string | undefined> {
+    return (await this.s.binding.get(this.s.handle, this.res, ["updater", "namespace"])) as string | undefined;
+  }
+  setNamespace(v: string): Promise<void> {
+    return this.s.binding.set(this.s.handle, this.res, ["updater", "namespace"], v);
+  }
+  unsetNamespace(): Promise<void> {
+    return this.s.binding.delete(this.s.handle, this.res, ["updater", "namespace"]);
+  }
+
   async records(): Promise<string[] | undefined> {
     return (await this.s.binding.get(this.s.handle, this.res, ["records"])) as string[] | undefined;
   }
@@ -2626,13 +2594,13 @@ export class ZoneConfig extends ResourceConfig {
     return this.s.binding.delete(this.s.handle, this.res, ["resolver", "name"]);
   }
 
-  async namespace(): Promise<string | undefined> {
+  async resolverNamespace(): Promise<string | undefined> {
     return (await this.s.binding.get(this.s.handle, this.res, ["resolver", "namespace"])) as string | undefined;
   }
-  setNamespace(v: string): Promise<void> {
+  setResolverNamespace(v: string): Promise<void> {
     return this.s.binding.set(this.s.handle, this.res, ["resolver", "namespace"], v);
   }
-  unsetNamespace(): Promise<void> {
+  unsetResolverNamespace(): Promise<void> {
     return this.s.binding.delete(this.s.handle, this.res, ["resolver", "namespace"]);
   }
 }
@@ -2750,53 +2718,13 @@ export class GatewayConfig extends ResourceConfig {
     return this.s.binding.delete(this.s.handle, this.res, ["tags"]);
   }
 
-  /** Which gateway this is — the key its settings live under. */
-  async hostKind(): Promise<GatewayHostKind | undefined> {
-    const at = await this.s.binding.get(this.s.handle, this.res, ["host"]).catch(() => null);
-    const block = at && typeof at === "object" && !Array.isArray(at) ? (at as Record<string, unknown>) : {};
-    for (const k of ["generated", "zone"] as readonly string[]) if (k in block) return k as GatewayHostKind;
-    return undefined;
-  }
-
-  /** Lives under the gateway's kind, so the branch is explicit. */
-  async hostName(hostKind: GatewayHostKind): Promise<string | undefined> {
-    return (await this.s.binding.get(this.s.handle, this.res, ["host", hostKind, "name"])) as string | undefined;
-  }
-  setHostName(hostKind: GatewayHostKind, v: string): Promise<void> {
-    return this.s.binding.set(this.s.handle, this.res, ["host", hostKind, "name"], v);
-  }
-  unsetHostName(hostKind: GatewayHostKind): Promise<void> {
-    return this.s.binding.delete(this.s.handle, this.res, ["host", hostKind, "name"]);
-  }
-
   async namespace(): Promise<string | undefined> {
-    return (await this.s.binding.get(this.s.handle, this.res, ["host", "zone", "in", "namespace"])) as string | undefined;
-  }
-  setNamespace(v: string): Promise<void> {
-    return this.s.binding.set(this.s.handle, this.res, ["host", "zone", "in", "namespace"], v);
-  }
-  unsetNamespace(): Promise<void> {
-    return this.s.binding.delete(this.s.handle, this.res, ["host", "zone", "in", "namespace"]);
-  }
-
-  /** Lives under the gateway's kind, so the branch is explicit. */
-  async hostZoneInName(hostKind: GatewayHostKind): Promise<string | undefined> {
-    return (await this.s.binding.get(this.s.handle, this.res, ["host", hostKind, "in", "name"])) as string | undefined;
-  }
-  setHostZoneInName(hostKind: GatewayHostKind, v: string): Promise<void> {
-    return this.s.binding.set(this.s.handle, this.res, ["host", hostKind, "in", "name"], v);
-  }
-  unsetHostZoneInName(hostKind: GatewayHostKind): Promise<void> {
-    return this.s.binding.delete(this.s.handle, this.res, ["host", hostKind, "in", "name"]);
-  }
-
-  async routerNamespace(): Promise<string | undefined> {
     return (await this.s.binding.get(this.s.handle, this.res, ["router", "namespace"])) as string | undefined;
   }
-  setRouterNamespace(v: string): Promise<void> {
+  setNamespace(v: string): Promise<void> {
     return this.s.binding.set(this.s.handle, this.res, ["router", "namespace"], v);
   }
-  unsetRouterNamespace(): Promise<void> {
+  unsetNamespace(): Promise<void> {
     return this.s.binding.delete(this.s.handle, this.res, ["router", "namespace"]);
   }
 
@@ -2844,26 +2772,6 @@ export class GatewayConfig extends ResourceConfig {
     const block = at && typeof at === "object" && !Array.isArray(at) ? (at as Record<string, unknown>) : {};
     for (const k of ["handler", "router"] as readonly string[]) if (k in block) return k as GatewayRouteTarget;
     return undefined;
-  }
-
-  async certificateNamespace(): Promise<string | undefined> {
-    return (await this.s.binding.get(this.s.handle, this.res, ["certificate", "namespace"])) as string | undefined;
-  }
-  setCertificateNamespace(v: string): Promise<void> {
-    return this.s.binding.set(this.s.handle, this.res, ["certificate", "namespace"], v);
-  }
-  unsetCertificateNamespace(): Promise<void> {
-    return this.s.binding.delete(this.s.handle, this.res, ["certificate", "namespace"]);
-  }
-
-  async certificate(): Promise<string | undefined> {
-    return (await this.s.binding.get(this.s.handle, this.res, ["certificate", "name"])) as string | undefined;
-  }
-  setCertificate(v: string): Promise<void> {
-    return this.s.binding.set(this.s.handle, this.res, ["certificate", "name"], v);
-  }
-  unsetCertificate(): Promise<void> {
-    return this.s.binding.delete(this.s.handle, this.res, ["certificate", "name"]);
   }
 
   async path(): Promise<string | undefined> {
@@ -3144,44 +3052,24 @@ export class ProxyConfig extends ResourceConfig {
     return this.s.binding.delete(this.s.handle, this.res, ["tags"]);
   }
 
-  /** Which proxy this is — the key its settings live under. */
-  async hostKind(): Promise<ProxyHostKind | undefined> {
-    const at = await this.s.binding.get(this.s.handle, this.res, ["host"]).catch(() => null);
-    const block = at && typeof at === "object" && !Array.isArray(at) ? (at as Record<string, unknown>) : {};
-    for (const k of ["generated", "zone"] as readonly string[]) if (k in block) return k as ProxyHostKind;
-    return undefined;
-  }
-
-  /** Lives under the proxy's kind, so the branch is explicit. */
-  async hostName(hostKind: ProxyHostKind): Promise<string | undefined> {
-    return (await this.s.binding.get(this.s.handle, this.res, ["host", hostKind, "name"])) as string | undefined;
-  }
-  setHostName(hostKind: ProxyHostKind, v: string): Promise<void> {
-    return this.s.binding.set(this.s.handle, this.res, ["host", hostKind, "name"], v);
-  }
-  unsetHostName(hostKind: ProxyHostKind): Promise<void> {
-    return this.s.binding.delete(this.s.handle, this.res, ["host", hostKind, "name"]);
-  }
-
   async namespace(): Promise<string | undefined> {
-    return (await this.s.binding.get(this.s.handle, this.res, ["host", "zone", "in", "namespace"])) as string | undefined;
+    return (await this.s.binding.get(this.s.handle, this.res, ["tls", "default", "namespace"])) as string | undefined;
   }
   setNamespace(v: string): Promise<void> {
-    return this.s.binding.set(this.s.handle, this.res, ["host", "zone", "in", "namespace"], v);
+    return this.s.binding.set(this.s.handle, this.res, ["tls", "default", "namespace"], v);
   }
   unsetNamespace(): Promise<void> {
-    return this.s.binding.delete(this.s.handle, this.res, ["host", "zone", "in", "namespace"]);
+    return this.s.binding.delete(this.s.handle, this.res, ["tls", "default", "namespace"]);
   }
 
-  /** Lives under the proxy's kind, so the branch is explicit. */
-  async hostZoneInName(hostKind: ProxyHostKind): Promise<string | undefined> {
-    return (await this.s.binding.get(this.s.handle, this.res, ["host", hostKind, "in", "name"])) as string | undefined;
+  async tlsDefaultName(): Promise<string | undefined> {
+    return (await this.s.binding.get(this.s.handle, this.res, ["tls", "default", "name"])) as string | undefined;
   }
-  setHostZoneInName(hostKind: ProxyHostKind, v: string): Promise<void> {
-    return this.s.binding.set(this.s.handle, this.res, ["host", hostKind, "in", "name"], v);
+  setTlsDefaultName(v: string): Promise<void> {
+    return this.s.binding.set(this.s.handle, this.res, ["tls", "default", "name"], v);
   }
-  unsetHostZoneInName(hostKind: ProxyHostKind): Promise<void> {
-    return this.s.binding.delete(this.s.handle, this.res, ["host", hostKind, "in", "name"]);
+  unsetTlsDefaultName(): Promise<void> {
+    return this.s.binding.delete(this.s.handle, this.res, ["tls", "default", "name"]);
   }
 
   async routerNamespace(): Promise<string | undefined> {
@@ -3230,26 +3118,6 @@ export class ProxyConfig extends ResourceConfig {
   }
   unsetTlsMode(): Promise<void> {
     return this.s.binding.delete(this.s.handle, this.res, ["tls", "mode"]);
-  }
-
-  async certificateNamespace(): Promise<string | undefined> {
-    return (await this.s.binding.get(this.s.handle, this.res, ["certificate", "namespace"])) as string | undefined;
-  }
-  setCertificateNamespace(v: string): Promise<void> {
-    return this.s.binding.set(this.s.handle, this.res, ["certificate", "namespace"], v);
-  }
-  unsetCertificateNamespace(): Promise<void> {
-    return this.s.binding.delete(this.s.handle, this.res, ["certificate", "namespace"]);
-  }
-
-  async certificate(): Promise<string | undefined> {
-    return (await this.s.binding.get(this.s.handle, this.res, ["certificate", "name"])) as string | undefined;
-  }
-  setCertificate(v: string): Promise<void> {
-    return this.s.binding.set(this.s.handle, this.res, ["certificate", "name"], v);
-  }
-  unsetCertificate(): Promise<void> {
-    return this.s.binding.delete(this.s.handle, this.res, ["certificate", "name"]);
   }
 
   /** Which proxy this is — the key its settings live under. */
@@ -4648,10 +4516,6 @@ export interface Website {
   description?: string;
   tags?: string[];
   namespace?: string;
-  hostkind?: string;
-  hostname?: string;
-  hostzoneinname?: string;
-  certificate?: string;
   path?: string;
   index?: string;
   mode?: WebsiteMode;
@@ -4783,9 +4647,10 @@ export interface Zone {
   description?: string;
   tags?: string[];
   fqdn?: string;
+  type?: ZoneType;
+  namespace?: string;
   records?: string[];
   file?: string;
-  namespace?: string;
 }
 
 /** Certificate as decoded from the compiled config object. */
@@ -4804,13 +4669,9 @@ export interface Gateway {
   name?: string;
   description?: string;
   tags?: string[];
-  hostkind?: string;
-  hostname?: string;
   namespace?: string;
-  hostzoneinname?: string;
   routing?: string;
   routetarget?: string;
-  certificate?: string;
   path?: string;
   match?: GatewayMatch;
   strip_prefix?: boolean;
@@ -4837,14 +4698,10 @@ export interface Proxy {
   name?: string;
   description?: string;
   tags?: string[];
-  hostkind?: string;
-  hostname?: string;
   namespace?: string;
-  hostzoneinname?: string;
   routing?: string;
   service?: string;
   tlsmode?: ProxyTlsMode;
-  certificate?: string;
   handlerkind?: string;
   forwardnamespace?: string;
   forwardname?: string;

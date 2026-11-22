@@ -80,7 +80,7 @@ func TestAGeneratedNameLosesTheCloudsSegment(t *testing.T) {
 
 	var generated string
 	for _, host := range p.Hosts() {
-		if host.Generated && host.Kind == "gateway" {
+		if host.Generated && host.Kind == "gateway" && host.Name == "storefront" {
 			generated = host.Fqdn
 		}
 	}

@@ -1,12 +1,5 @@
 id: f696234e-d251-8cb4-a801-b8e23e44712c
 description: in front of hello, in region-1 with it
-host:
-    zone:
-        in:
-            name: example_com
-        name: regional
-certificate:
-    name: example_com
 route:
     path: /
     match: prefix

@@ -55,21 +55,19 @@ func issued(t *testing.T, names ...string) (cert, key string, pool *x509.CertPoo
 	return cert, key, pool
 }
 
-// generatedName is the fixture's generated gateway name under the cloud's zone.
+// generatedName is the name the cloud generates for the fixture's storefront, the
+// website's gateway: unguarded, so a handshake on it reaches a page.
 func generatedName(t *testing.T) string {
 	t.Helper()
 	p, err := specs.Load(compiled(t))
 	require.NoError(t, err)
-	// The last one: the fixture's other generated gateway is guarded, and this is about
-	// the handshake.
-	var name string
 	for _, host := range p.Hosts() {
-		if host.Generated && host.Kind == gatewayKind {
-			name = host.Fqdn + ".tau.example.io"
+		if host.Generated && host.Kind == gatewayKind && host.Name == "storefront" {
+			return host.Fqdn + ".tau.example.io"
 		}
 	}
-	require.NotEmpty(t, name, "the fixture has no generated gateway name")
-	return name
+	t.Fatal("the fixture's storefront has no generated name")
+	return ""
 }
 
 // providing is the fixture with the certificate its shop gateway names provided.
@@ -147,27 +145,21 @@ func TestACertificateSourceThisCannotProduceIsRefused(t *testing.T) {
 	require.ErrorContains(t, err, `source is "bogus"`)
 }
 
-func TestTheCertificateANameIsServedWithIsTheOneItsGatewaysName(t *testing.T) {
+func TestANameIsServedWithTheCertificateCoveringIt(t *testing.T) {
 	proj, err := specs.Load(providing(t))
 	require.NoError(t, err)
+	s := &Service{cfg: Config{CloudFqdn: "tau.example.io"}}
 
-	var named, bare specs.Gateway
-	for _, name := range []string{"shop", "presence"} {
-		r, _, err := proj.Resource(nil, specs.KindGateway, name)
-		require.NoError(t, err)
-		if name == "shop" {
-			named = specs.ReadGateway(r)
-		} else {
-			bare = specs.ReadGateway(r)
-		}
-	}
-	require.Empty(t, sourceOf(proj, []candidate{{gateway: bare}}), "a generated name names none")
-	require.Equal(t, specs.CertificateSourceProvided, sourceOf(proj, []candidate{{gateway: bare}, {gateway: named}}), "the gateway naming one answers for the name")
-	require.Empty(t, certificateNamed(nil, named), "with no project there is nothing to resolve")
+	source, err := s.sourceOf(proj, "shop.example.com")
+	require.NoError(t, err)
+	require.Equal(t, specs.CertificateSourceProvided, source, "the fixture's certificate covers every name in its zone")
 
-	elsewhere := named
-	elsewhere.Certificate.Name = "00000000-0000-0000-0000-000000000000"
-	require.Empty(t, certificateNamed(proj, elsewhere), "nor for an id the project does not hold")
+	source, err = s.sourceOf(proj, generatedName(t))
+	require.NoError(t, err)
+	require.Empty(t, source, "a generated name is the cloud's to cover")
+
+	_, err = s.sourceOf(proj, "shop.example.org")
+	require.ErrorIs(t, err, ErrNoCertificate, "a name no certificate covers has none to serve")
 }
 
 func TestAProvidedCertificateIsRefusedInTheClearWhereNothingTerminates(t *testing.T) {

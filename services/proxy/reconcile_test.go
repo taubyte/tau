@@ -140,13 +140,11 @@ func TestAProxyWhoseSocketChangedIsDrainedAndServedAgain(t *testing.T) {
 	require.Eventually(t, func() bool { return len(s.Serving()) == 1 }, 5*time.Second, 5*time.Millisecond)
 	first := s.Serving()[0]
 
-	res := servable()
-	res["host"] = map[string]any{"kind": "generated", "name": "pg"}
-	c.deploy(t, res)
+	c.deploy(t, injected(servable(), "db"))
 	require.Eventually(t, func() bool {
 		got := s.Serving()
 		return len(got) == 1 && got[0].Host != first.Host
-	}, 5*time.Second, 5*time.Millisecond, "a renamed proxy was not served under its new name")
+	}, 5*time.Second, 5*time.Millisecond, "a proxy a zone now injects a name onto was not served under it")
 	require.False(t, listening(t, first.Port), "the socket bound for the old name is closed")
 }
 

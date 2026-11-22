@@ -1,12 +1,5 @@
 id: a911a026-81c4-4534-b6e6-2bd6361c570f
-description: served at www, with a certificate for another name
-host:
-    zone:
-        in:
-            name: example_com
-        name: www
-certificate:
-    name: api
+description: served at www, which the only certificate of the project does not cover
 route:
     path: /
     handler:

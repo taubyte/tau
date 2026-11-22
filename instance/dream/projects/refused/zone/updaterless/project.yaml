@@ -1,0 +1,5 @@
+name: zoneupdaterless
+description: an external zone naming no updater, so nothing tells its provider what to answer, which must be refused
+environments:
+    prod:
+        branches: ["*"]

@@ -1,3 +1,7 @@
 id: 912fa3b4-8262-8546-9687-6cee3b56dfae
 description: a zone the project claims as its own
 fqdn: shop.test
+inject:
+    - name: www
+      to:
+          gateway: front

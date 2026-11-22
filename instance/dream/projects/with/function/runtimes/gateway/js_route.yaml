@@ -1,12 +1,5 @@
 id: e974aec5-bbed-8d53-9cec-63724cd52329
 description: the js half of the host
-host:
-    zone:
-        in:
-            name: example_com
-        name: both
-certificate:
-    name: example_com
 route:
     path: /js
     match: prefix

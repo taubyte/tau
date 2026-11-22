@@ -1,0 +1,3 @@
+id: 91423cf0-7f91-47fe-be48-e704790d6cf4
+description: every name in the zone, ordered by the cloud
+names: [example.com, "*.example.com"]

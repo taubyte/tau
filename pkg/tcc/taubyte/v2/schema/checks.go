@@ -132,7 +132,9 @@ func Audit(obj map[string]any, r Resolver, opts ...AuditOption) []Finding {
 	out = append(out, checkBusIsGuarded(all, byKind)...)
 	out = append(out, checkDelegatedFills(obj, all)...)
 	out = append(out, checkMountedSites(all)...)
-	out = append(out, checkCertificates(all, byKind, in.lowered)...)
+	names := ReachableNames(obj)
+	out = append(out, checkInjects(all, byKind, names)...)
+	out = append(out, checkCertificates(all, byKind, names)...)
 	out = append(out, checkServedPackages(all, pkgs, in.lowered)...)
 	out = append(out, checkHostWorlds(all)...)
 	out = append(out, checkHandlerPorts(all)...)
@@ -646,20 +648,23 @@ func checkMountedSites(all []compiled) []Finding {
 	return out
 }
 
-// checkCertificates: a name in a zone of the project is served with the certificate
-// it names, which has to cover it; a certificate covers only names in the project's
-// zones, which cm proves before it orders one; and a name under the cloud's own
-// zone names none, its wildcard covering it. A gateway's missing certificate is
-// refused at load; a proxy's is asked here, since only one that terminates needs it.
-func checkCertificates(all []compiled, byKind map[string][]compiled, lowered interp.Lowered) []Finding {
+// checkCertificates: nothing names a certificate, so its names are the whole of
+// what it serves. A name a zone injects onto a gateway, or onto a proxy that
+// terminates, is served with the certificate covering it most exactly: exactly one
+// has to. A certificate covers only names in the project's zones, which cm proves
+// before it orders one; a generated name needs none, the cloud's wildcard covering
+// it.
+func checkCertificates(all []compiled, byKind map[string][]compiled, names []Reachable) []Finding {
 	zones := map[string]string{}
 	for _, z := range byKind["zone"] {
 		zones[z.id] = canonicalName(z.str("fqdn"))
 	}
-	certs := map[string]compiled{}
+	byID := map[string]compiled{}
+	for _, res := range all {
+		byID[res.id] = res
+	}
 	var out []Finding
 	for _, c := range byKind["certificate"] {
-		certs[c.id] = c
 		for _, n := range listAt(c.fields, "names") {
 			if !inAnyZone(strings.TrimPrefix(canonicalName(n), "*."), zones) {
 				out = append(out, Finding{Broken, c.kind, c.name, c.scope,
@@ -669,54 +674,135 @@ func checkCertificates(all []compiled, byKind map[string][]compiled, lowered int
 		}
 	}
 
-	for _, res := range all {
-		if res.kind != "gateway" && res.kind != "website" && res.kind != "proxy" || lowered.Produced(res.id) {
+	defaulted := map[string]bool{}
+	for _, r := range names {
+		res, ok := byID[r.ID]
+		if r.Generated || !ok || res.kind != "proxy" || res.at("tls", "mode") != "terminate" || res.at("tls", "default", "name") != "" || defaulted[res.id] {
 			continue
 		}
-		named := res.at("certificate", "name")
-		if res.at("host", "kind") != "zone" {
-			if named != "" {
-				out = append(out, Finding{Broken, res.kind, res.name, res.scope,
-					"names a certificate on a name under the cloud's own zone",
-					"The cloud's wildcard covers that name and is what answers for it. Remove the certificate, or host this in a zone of yours.", res.id})
-			}
-			continue
-		}
-		fqdn := hostName(res, zones)
-		if named == "" {
-			if res.kind == "proxy" && res.at("tls", "mode") == "terminate" {
-				out = append(out, Finding{Broken, res.kind, res.name, res.scope,
-					fmt.Sprintf("terminates TLS on %s and names no certificate", fqdn),
-					"Name a certificate whose names cover it.", res.id})
-			}
-			continue
-		}
-		cert, ok := certs[named]
-		if !ok || fqdn == "" || covers(listAt(cert.fields, "names"), fqdn) {
-			continue // unresolved is the reference's to refuse
-		}
+		defaulted[res.id] = true
 		out = append(out, Finding{Broken, res.kind, res.name, res.scope,
-			fmt.Sprintf("is served at %s, which certificate %s does not cover", fqdn, cert.name),
-			fmt.Sprintf("Add %s to that certificate's names, or name one that covers it.", fqdn), res.id})
+			fmt.Sprintf("terminates TLS on %s and names no default certificate", r.Fqdn),
+			"A client that names no host in its handshake is served the default. Name one under tls.default.", res.id})
+	}
+
+	for _, r := range names {
+		res, ok := byID[r.ID]
+		zone, inZone := byID[r.Zone]
+		if r.Generated || !ok || !inZone || res.kind == "proxy" && res.at("tls", "mode") != "terminate" {
+			continue
+		}
+		best := bestCertificates(byKind["certificate"], r.Fqdn)
+		switch len(best) {
+		case 0:
+			out = append(out, Finding{Broken, zone.kind, zone.name, zone.scope,
+				fmt.Sprintf("injects %s onto %s %s, and no certificate of the project covers it", r.Fqdn, res.kind, res.name),
+				fmt.Sprintf("Add %s, or a wildcard over it, to a certificate's names.", r.Fqdn), zone.id})
+		case 1:
+		default:
+			out = append(out, Finding{Broken, zone.kind, zone.name, zone.scope,
+				fmt.Sprintf("injects %s, which certificates %s cover equally", r.Fqdn, strings.Join(best, " and ")),
+				"Nothing names which one is served. Remove the name from all but one, or give one the exact name.", zone.id})
+		}
+	}
+	return out
+}
+
+// bestCertificates is the names of the certificates covering fqdn most exactly.
+func bestCertificates(certs []compiled, fqdn string) []string {
+	var best []string
+	top := 0
+	for _, c := range certs {
+		switch k := Coverage(listAt(c.fields, "names"), fqdn); {
+		case k > top:
+			top, best = k, []string{c.name}
+		case k == top && k > 0:
+			best = append(best, c.name)
+		}
+	}
+	sort.Strings(best)
+	return best
+}
+
+// checkInjects: what a zone's entries can get wrong that no field refuses alone.
+// Each points a name at exactly one resource the project has; a proxy owns its
+// address, so a name pointed at one is pointed at nothing else; an external zone
+// is answered by another provider, so it carries no answers of this cloud's; and
+// no two resources answer on one generated name.
+func checkInjects(all []compiled, byKind map[string][]compiled, names []Reachable) []Finding {
+	answering := map[string]compiled{}
+	for _, res := range all {
+		if answers(res.kind) {
+			answering[res.kind+"\x00"+res.scope+"\x00"+res.name] = res
+		}
+	}
+	byID := map[string]compiled{}
+	for _, res := range all {
+		byID[res.id] = res
+	}
+
+	var out []Finding
+	for _, z := range byKind["zone"] {
+		if z.str("type") == externalZone && (len(listAt(z.fields, "records")) > 0 || z.at("resolver", "name") != "") {
+			out = append(out, Finding{Broken, z.kind, z.name, z.scope,
+				"is external and carries records or a resolver",
+				"Another provider answers for an external zone, so nothing here is served. Write them at that provider, or make the zone hosted.", z.id})
+		}
+		for _, el := range z.elements(injectKey) {
+			kind, name, opened := injectTarget(el)
+			if opened != 1 {
+				out = append(out, Finding{Broken, z.kind, z.name, z.scope,
+					fmt.Sprintf("injects %s onto %d resources", field(el, "name"), opened),
+					"Point each entry at exactly one: a gateway, a website or a proxy.", z.id})
+				continue
+			}
+			if _, ok := injected(el, z.scope, answering); !ok {
+				out = append(out, Finding{Broken, z.kind, z.name, z.scope,
+					fmt.Sprintf("injects %s onto %s %s, which this project does not have", field(el, "name"), kind, name),
+					"Name a resource of the project, in the namespace it lives in.", z.id})
+			}
+		}
+	}
+
+	at := map[string][]Reachable{}
+	for _, r := range names {
+		at[r.Fqdn] = append(at[r.Fqdn], r)
+	}
+	fqdns := make([]string, 0, len(at))
+	for f := range at {
+		fqdns = append(fqdns, f)
+	}
+	sort.Strings(fqdns)
+	for _, f := range fqdns {
+		on := at[f]
+		if len(on) < 2 || f == "" {
+			continue
+		}
+		var held []string
+		proxied := false
+		for _, r := range on {
+			res := byID[r.ID]
+			held = append(held, res.kind+" "+res.name)
+			proxied = proxied || res.kind == "proxy"
+		}
+		switch {
+		case on[0].Generated:
+			res := byID[on[0].ID]
+			out = append(out, Finding{Broken, res.kind, res.name, res.scope,
+				fmt.Sprintf("answers on the same generated name as %s", strings.Join(held[1:], ", ")),
+				"A resource answers on a name generated from its own, so two of one name collide. Rename one.", res.id})
+		case proxied:
+			zone := byID[on[0].Zone]
+			out = append(out, Finding{Broken, zone.kind, zone.name, zone.scope,
+				fmt.Sprintf("points %s at %s", f, strings.Join(held, " and ")),
+				"A proxy owns its address, so a name it answers on is pointed at it alone.", zone.id})
+		}
 	}
 	return out
 }
 
 // canonicalName is a DNS name as it is compared: lower case, without the root's dot.
 func canonicalName(n string) string { return strings.ToLower(strings.TrimSuffix(n, ".")) }
-
-// hostName is the name a resource hosted in a zone answers at, "" when its zone is
-// not one this compile holds.
-func hostName(res compiled, zones map[string]string) string {
-	zone := zones[res.at("host", "zone", "in", "name")]
-	if zone == "" {
-		return ""
-	}
-	if label := res.at("host", "name"); label != "" {
-		return canonicalName(label) + "." + zone
-	}
-	return zone
-}
 
 func inAnyZone(name string, zones map[string]string) bool {
 	for _, z := range zones {
@@ -727,21 +813,24 @@ func inAnyZone(name string, zones map[string]string) bool {
 	return false
 }
 
-// covers says one of a certificate's names answers for fqdn: the same name, or a
-// wildcard over its first label.
-func covers(names []string, fqdn string) bool {
+// Coverage is how exactly a certificate's names answer for fqdn: 2 for the same
+// name, 1 for a wildcard over its first label, 0 for neither. The most exact
+// certificate covering a name is the one served on it.
+func Coverage(names []string, fqdn string) int {
+	fqdn = canonicalName(fqdn)
+	top := 0
 	for _, n := range names {
 		n = canonicalName(n)
 		if n == fqdn {
-			return true
+			return 2
 		}
 		if rest, ok := strings.CutPrefix(n, "*."); ok {
 			if _, parent, found := strings.Cut(fqdn, "."); found && parent == rest {
-				return true
+				top = 1
 			}
 		}
 	}
-	return false
+	return top
 }
 
 // checkServedPackages: a gateway serves a package's built files itself, and only an

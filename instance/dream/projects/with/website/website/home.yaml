@@ -2,13 +2,6 @@ id: 71794d40-7342-8c32-b296-b1100f936ae8
 description: the site at the root of www - a path it does not have is its own not-found page, with 404
 package:
     name: home_code
-host:
-    zone:
-        in:
-            name: example_com
-        name: www
-certificate:
-    name: example_com
 serve:
     mode: static
     not_found: 404.html

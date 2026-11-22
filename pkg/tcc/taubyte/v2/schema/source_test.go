@@ -94,12 +94,10 @@ func TestAScalarWhereABlockBelongsIsStillAnError(t *testing.T) {
 			"id: f4ecaa8b-e302-870f-8849-8f33cd334f2c\nsql: postgres\n", "sql/engine has an empty key"},
 		{"a model's inference", "/model/opus.yaml",
 			"id: f4ecaa8b-e302-870f-8849-8f33cd334f2c\nformat: anthropic\nidentifier: x\ninference: remote\n", "inference/kind has an empty key"},
-		{"a gateway's host", "/gateway/ask.yaml",
-			gwID + "host: api.example.com\nroute:\n    path: /\n    match: prefix\n    handler:\n        agent:\n            name: support\n", "host/kind has an empty key"},
 		{"a route's handler", "/gateway/ask.yaml",
-			gwID + "host:\n    generated:\n        name: ask\nroute:\n    path: /\n    match: prefix\n    handler: support\n", "route/handler/kind has an empty key"},
+			gwID + "route:\n    path: /\n    match: prefix\n    handler: support\n", "route/handler/kind has an empty key"},
 		{"a proxy's forward", "/proxy/postgres.yaml",
-			"id: 09b83a85-a957-8020-b4be-3f4bc085572b\nservice: postgres\nhost:\n    generated:\n        name: db\nforward: db\n", "forward/kind has an empty key"},
+			"id: 09b83a85-a957-8020-b4be-3f4bc085572b\nservice: postgres\nforward: db\n", "forward/kind has an empty key"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			fs := afero.NewMemMapFs()

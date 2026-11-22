@@ -1,0 +1,8 @@
+id: d970a4ff-4820-4049-aa4d-9387e377099f
+description: one entry, two resources
+fqdn: example.com
+inject:
+    - name: js
+      to:
+          gateway: front
+          proxy: raw

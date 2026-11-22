@@ -1,0 +1,10 @@
+id: 74396118-9d26-4039-ae8c-70f485773074
+description: answered by another provider, which its updater tells what the cloud serves in it
+fqdn: example.com
+type: external
+updater:
+    name: answer
+inject:
+    - name: js
+      to:
+          gateway: front

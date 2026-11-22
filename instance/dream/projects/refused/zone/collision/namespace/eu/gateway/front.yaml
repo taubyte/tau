@@ -1,0 +1,9 @@
+id: b6d53128-1f95-4413-bc05-f9f9914e7c5f
+description: the root's name again
+route:
+    path: /
+    match: prefix
+    handler:
+        function:
+            namespace: /
+            name: answer

@@ -1,12 +1,5 @@
 id: 8d549006-918a-8c67-b9d7-597d6b1375f6
 description: the public entry point
-host:
-    zone:
-        in:
-            name: example_com
-        name: shop
-certificate:
-    name: example_com
 route:
     path: /checkout
     match: prefix

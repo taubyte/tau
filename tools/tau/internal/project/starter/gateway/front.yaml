@@ -1,7 +1,4 @@
 description: the one way in
-host:
-    generated:
-        name: hello
 route:
     path: /
     match: prefix

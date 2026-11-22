@@ -508,6 +508,19 @@ func EachIsHostname() engine.Option {
 
 var hostnameRegex = regexp.MustCompile(`^(\*\.)?([a-zA-Z0-9]([a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?\.)+[a-zA-Z0-9]([a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?$`)
 
+// IsZoneName validates a name written relative to a zone: "@" for the apex, or one
+// or more labels under it.
+func IsZoneName() engine.Option {
+	return Validator(func(v string) error {
+		if v == "@" || zoneNameRegex.MatchString(v) {
+			return nil
+		}
+		return fmt.Errorf("%q is not a name in a zone: write a label such as shop, labels such as api.eu, or @ for the zone apex", v)
+	})
+}
+
+var zoneNameRegex = regexp.MustCompile(`^([a-zA-Z0-9]([a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?\.)*[a-zA-Z0-9]([a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?$`)
+
 // References is every place this vocabulary points at another resource: fields
 // resolving to an id, fields keeping a name, and blocks whose target kind the
 // author picks. One list, expressed as Ref(...) with ByName, KindFrom and

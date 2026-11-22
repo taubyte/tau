@@ -55,7 +55,7 @@ var (
 	Scope            = interp.Scope
 	Doc              = engine.Doc
 	Either           = engine.Either
-	AnswersAt        = engine.AnswersAt
+	Answers          = engine.Answers
 	ByName           = engine.ByName
 	Serves           = engine.Serves
 	Inbound          = engine.Inbound

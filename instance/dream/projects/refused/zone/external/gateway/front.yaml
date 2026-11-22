@@ -1,0 +1,9 @@
+id: 9450698b-1cbc-490b-a7ad-f7a7690226c5
+description: the one way in
+route:
+    path: /
+    match: prefix
+    methods: [GET, POST]
+    handler:
+        function:
+            name: answer

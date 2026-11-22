@@ -9035,57 +9035,6 @@
         {
           "oneOf": [
             {
-              "properties": {
-                "host": {
-                  "required": [
-                    "generated"
-                  ],
-                  "type": "object"
-                }
-              },
-              "required": [
-                "host"
-              ]
-            },
-            {
-              "properties": {
-                "host": {
-                  "properties": {
-                    "zone": {
-                      "properties": {
-                        "in": {
-                          "required": [
-                            "name"
-                          ]
-                        }
-                      },
-                      "required": [
-                        "in"
-                      ]
-                    }
-                  },
-                  "required": [
-                    "zone"
-                  ],
-                  "type": "object"
-                }
-              },
-              "required": [
-                "host"
-              ]
-            },
-            {
-              "not": {
-                "required": [
-                  "host"
-                ]
-              }
-            }
-          ]
-        },
-        {
-          "oneOf": [
-            {
               "required": [
                 "route"
               ],
@@ -9325,69 +9274,6 @@
           "type": "array",
           "x-tau-section": "identity"
         },
-        "host/kind": {
-          "description": "generated: a name under the cloud's own zone, resolved when it is deployed. zone: a name in a zone you own and delegated here.",
-          "title": "Host",
-          "type": "string",
-          "x-tau-dynamic": true,
-          "x-tau-path": "host/{generated|zone}",
-          "x-tau-section": "naming"
-        },
-        "host/name": {
-          "description": "The label within that zone, e.g. \"shop\". Omit it for the zone apex.",
-          "pattern": "^[a-zA-Z_][a-zA-Z0-9_]*$",
-          "title": "Name",
-          "type": "string",
-          "x-tau-dynamic": true,
-          "x-tau-path": "host/{generated|zone}/name",
-          "x-tau-section": "naming"
-        },
-        "host": {
-          "properties": {
-            "zone": {
-              "properties": {
-                "in": {
-                  "properties": {
-                    "namespace": {
-                      "description": "Where that zone lives. Omitted means this resource's own scope, then its parents.",
-                      "pattern": "^(|/|/?[a-zA-Z_][a-zA-Z0-9_]*(/[a-zA-Z_][a-zA-Z0-9_]*)*)$",
-                      "title": "Namespace",
-                      "type": "string",
-                      "x-tau-section": "naming"
-                    }
-                  },
-                  "type": "object"
-                }
-              },
-              "type": "object"
-            }
-          },
-          "type": "object"
-        },
-        "host/zone/in/name": {
-          "description": "The zone this name lives in, as \"zone/<name>\". Only for a zone you own; a generated name has no zone to choose.",
-          "pattern": "^[a-zA-Z_][a-zA-Z0-9_]*$",
-          "title": "Zone",
-          "type": "string",
-          "x-tau-dynamic": true,
-          "x-tau-path": "host/{generated|zone}/in/name",
-          "x-tau-ref": {
-            "group": "zone"
-          },
-          "x-tau-required-when": {
-            "field": "host/kind",
-            "in": [
-              "zone"
-            ]
-          },
-          "x-tau-section": "naming",
-          "x-tau-show-when": {
-            "field": "host/kind",
-            "in": [
-              "zone"
-            ]
-          }
-        },
         "router": {
           "properties": {
             "namespace": {
@@ -9597,46 +9483,6 @@
           "x-tau-dynamic": true,
           "x-tau-path": "route/{handler|router}",
           "x-tau-section": "handler"
-        },
-        "certificate": {
-          "properties": {
-            "namespace": {
-              "description": "Where that certificate lives. Omitted means this resource's own scope, then its parents.",
-              "pattern": "^(|/|/?[a-zA-Z_][a-zA-Z0-9_]*(/[a-zA-Z_][a-zA-Z0-9_]*)*)$",
-              "title": "Certificate Namespace",
-              "type": "string",
-              "x-tau-section": "naming",
-              "x-tau-show-when": {
-                "field": "host/kind",
-                "in": [
-                  "zone"
-                ]
-              }
-            },
-            "name": {
-              "description": "The certificate this name is served with. Its names must cover this one.",
-              "pattern": "^[a-zA-Z_][a-zA-Z0-9_]*$",
-              "title": "Certificate",
-              "type": "string",
-              "x-tau-ref": {
-                "group": "certificate"
-              },
-              "x-tau-required-when": {
-                "field": "host/kind",
-                "in": [
-                  "zone"
-                ]
-              },
-              "x-tau-section": "naming",
-              "x-tau-show-when": {
-                "field": "host/kind",
-                "in": [
-                  "zone"
-                ]
-              }
-            }
-          },
-          "type": "object"
         },
         "route/handler/kind": {
           "description": "Which kind serves this path (the key selects the handler block).",
@@ -10673,11 +10519,6 @@
           "description": "Functions traffic passes through, in the order they run.",
           "id": "transformers",
           "title": "Transformers"
-        },
-        {
-          "description": "The name served, and where its certificate comes from.",
-          "id": "naming",
-          "title": "Naming"
         },
         {
           "description": "The path served and how it is matched.",
@@ -14931,57 +14772,6 @@
         {
           "oneOf": [
             {
-              "properties": {
-                "host": {
-                  "required": [
-                    "generated"
-                  ],
-                  "type": "object"
-                }
-              },
-              "required": [
-                "host"
-              ]
-            },
-            {
-              "properties": {
-                "host": {
-                  "properties": {
-                    "zone": {
-                      "properties": {
-                        "in": {
-                          "required": [
-                            "name"
-                          ]
-                        }
-                      },
-                      "required": [
-                        "in"
-                      ]
-                    }
-                  },
-                  "required": [
-                    "zone"
-                  ],
-                  "type": "object"
-                }
-              },
-              "required": [
-                "host"
-              ]
-            },
-            {
-              "not": {
-                "required": [
-                  "host"
-                ]
-              }
-            }
-          ]
-        },
-        {
-          "oneOf": [
-            {
               "required": [
                 "forward"
               ],
@@ -15053,68 +14843,55 @@
           "type": "array",
           "x-tau-section": "identity"
         },
-        "host/kind": {
-          "description": "generated: a name under the cloud's own zone, resolved when it is deployed. zone: a name in a zone you own and delegated here.",
-          "title": "Host",
-          "type": "string",
-          "x-tau-dynamic": true,
-          "x-tau-path": "host/{generated|zone}",
-          "x-tau-section": "listener"
-        },
-        "host/name": {
-          "description": "The label within that zone, e.g. \"shop\". Omit it for the zone apex.",
-          "pattern": "^[a-zA-Z_][a-zA-Z0-9_]*$",
-          "title": "Name",
-          "type": "string",
-          "x-tau-dynamic": true,
-          "x-tau-path": "host/{generated|zone}/name",
-          "x-tau-section": "listener"
-        },
-        "host": {
+        "tls": {
           "properties": {
-            "zone": {
+            "default": {
               "properties": {
-                "in": {
-                  "properties": {
-                    "namespace": {
-                      "description": "Where that zone lives. Omitted means this resource's own scope, then its parents.",
-                      "pattern": "^(|/|/?[a-zA-Z_][a-zA-Z0-9_]*(/[a-zA-Z_][a-zA-Z0-9_]*)*)$",
-                      "title": "Namespace",
-                      "type": "string",
-                      "x-tau-section": "listener"
-                    }
+                "namespace": {
+                  "description": "Where that certificate lives. Omitted means this resource's own scope, then its parents.",
+                  "pattern": "^(|/|/?[a-zA-Z_][a-zA-Z0-9_]*(/[a-zA-Z_][a-zA-Z0-9_]*)*)$",
+                  "title": "Default Certificate Namespace",
+                  "type": "string",
+                  "x-tau-section": "listener",
+                  "x-tau-show-when": {
+                    "field": "tls/mode",
+                    "in": [
+                      "terminate"
+                    ]
+                  }
+                },
+                "name": {
+                  "description": "Served to a client that names no host in its handshake, e.g. one dialling an address. A client naming a host gets the project's certificate covering it. Required once a zone injects a name onto this proxy.",
+                  "pattern": "^[a-zA-Z_][a-zA-Z0-9_]*$",
+                  "title": "Default Certificate",
+                  "type": "string",
+                  "x-tau-ref": {
+                    "group": "certificate"
                   },
-                  "type": "object"
+                  "x-tau-section": "listener",
+                  "x-tau-show-when": {
+                    "field": "tls/mode",
+                    "in": [
+                      "terminate"
+                    ]
+                  }
                 }
               },
               "type": "object"
+            },
+            "mode": {
+              "default": "none",
+              "description": "none: an opaque pipe, whatever the protocol does about TLS is its own business. terminate: the proxy answers TLS and hands plaintext to the workload.",
+              "enum": [
+                "none",
+                "terminate"
+              ],
+              "title": "TLS",
+              "type": "string",
+              "x-tau-section": "listener"
             }
           },
           "type": "object"
-        },
-        "host/zone/in/name": {
-          "description": "The zone this name lives in, as \"zone/<name>\". Only for a zone you own; a generated name has no zone to choose.",
-          "pattern": "^[a-zA-Z_][a-zA-Z0-9_]*$",
-          "title": "Zone",
-          "type": "string",
-          "x-tau-dynamic": true,
-          "x-tau-path": "host/{generated|zone}/in/name",
-          "x-tau-ref": {
-            "group": "zone"
-          },
-          "x-tau-required-when": {
-            "field": "host/kind",
-            "in": [
-              "zone"
-            ]
-          },
-          "x-tau-section": "listener",
-          "x-tau-show-when": {
-            "field": "host/kind",
-            "in": [
-              "zone"
-            ]
-          }
         },
         "router": {
           "properties": {
@@ -15153,56 +14930,6 @@
           "title": "Service",
           "type": "string",
           "x-tau-section": "listener"
-        },
-        "tls": {
-          "properties": {
-            "mode": {
-              "default": "none",
-              "description": "none: an opaque pipe, whatever the protocol does about TLS is its own business. terminate: the proxy answers TLS and hands plaintext to the workload.",
-              "enum": [
-                "none",
-                "terminate"
-              ],
-              "title": "TLS",
-              "type": "string",
-              "x-tau-section": "listener"
-            }
-          },
-          "type": "object"
-        },
-        "certificate": {
-          "properties": {
-            "namespace": {
-              "description": "Where that certificate lives. Omitted means this resource's own scope, then its parents.",
-              "pattern": "^(|/|/?[a-zA-Z_][a-zA-Z0-9_]*(/[a-zA-Z_][a-zA-Z0-9_]*)*)$",
-              "title": "Certificate Namespace",
-              "type": "string",
-              "x-tau-section": "listener",
-              "x-tau-show-when": {
-                "field": "host/kind",
-                "in": [
-                  "zone"
-                ]
-              }
-            },
-            "name": {
-              "description": "The certificate this name is served with. Its names must cover this one.",
-              "pattern": "^[a-zA-Z_][a-zA-Z0-9_]*$",
-              "title": "Certificate",
-              "type": "string",
-              "x-tau-ref": {
-                "group": "certificate"
-              },
-              "x-tau-section": "listener",
-              "x-tau-show-when": {
-                "field": "host/kind",
-                "in": [
-                  "zone"
-                ]
-              }
-            }
-          },
-          "type": "object"
         },
         "forward/kind": {
           "description": "Which kind the connection is forwarded to (the key selects the block).",
@@ -24956,56 +24683,7 @@
       ]
     },
     "Website": {
-      "description": "A static website: a package of type assets, served at a name. It compiles into the gateway that serves it.",
-      "oneOf": [
-        {
-          "properties": {
-            "host": {
-              "required": [
-                "generated"
-              ],
-              "type": "object"
-            }
-          },
-          "required": [
-            "host"
-          ]
-        },
-        {
-          "properties": {
-            "host": {
-              "properties": {
-                "zone": {
-                  "properties": {
-                    "in": {
-                      "required": [
-                        "name"
-                      ]
-                    }
-                  },
-                  "required": [
-                    "in"
-                  ]
-                }
-              },
-              "required": [
-                "zone"
-              ],
-              "type": "object"
-            }
-          },
-          "required": [
-            "host"
-          ]
-        },
-        {
-          "not": {
-            "required": [
-              "host"
-            ]
-          }
-        }
-      ],
+      "description": "A static website: a package of type assets, served at its generated name and at any a zone injects onto it. It compiles into the gateway that serves it.",
       "properties": {
         "id": {
           "description": "This resource's UUID, unique within its project. Stable across renames.",
@@ -25061,109 +24739,6 @@
           "required": [
             "name"
           ],
-          "type": "object"
-        },
-        "host/kind": {
-          "description": "generated: a name under the cloud's own zone, resolved when it is deployed. zone: a name in a zone you own and delegated here.",
-          "title": "Host",
-          "type": "string",
-          "x-tau-dynamic": true,
-          "x-tau-path": "host/{generated|zone}",
-          "x-tau-section": "naming"
-        },
-        "host/name": {
-          "description": "The label within that zone, e.g. \"shop\". Omit it for the zone apex.",
-          "pattern": "^[a-zA-Z_][a-zA-Z0-9_]*$",
-          "title": "Name",
-          "type": "string",
-          "x-tau-dynamic": true,
-          "x-tau-path": "host/{generated|zone}/name",
-          "x-tau-section": "naming"
-        },
-        "host": {
-          "properties": {
-            "zone": {
-              "properties": {
-                "in": {
-                  "properties": {
-                    "namespace": {
-                      "description": "Where that zone lives. Omitted means this resource's own scope, then its parents.",
-                      "pattern": "^(|/|/?[a-zA-Z_][a-zA-Z0-9_]*(/[a-zA-Z_][a-zA-Z0-9_]*)*)$",
-                      "title": "Namespace",
-                      "type": "string",
-                      "x-tau-section": "naming"
-                    }
-                  },
-                  "type": "object"
-                }
-              },
-              "type": "object"
-            }
-          },
-          "type": "object"
-        },
-        "host/zone/in/name": {
-          "description": "The zone this name lives in, as \"zone/<name>\". Only for a zone you own; a generated name has no zone to choose.",
-          "pattern": "^[a-zA-Z_][a-zA-Z0-9_]*$",
-          "title": "Zone",
-          "type": "string",
-          "x-tau-dynamic": true,
-          "x-tau-path": "host/{generated|zone}/in/name",
-          "x-tau-ref": {
-            "group": "zone"
-          },
-          "x-tau-required-when": {
-            "field": "host/kind",
-            "in": [
-              "zone"
-            ]
-          },
-          "x-tau-section": "naming",
-          "x-tau-show-when": {
-            "field": "host/kind",
-            "in": [
-              "zone"
-            ]
-          }
-        },
-        "certificate": {
-          "properties": {
-            "namespace": {
-              "description": "Where that certificate lives. Omitted means this resource's own scope, then its parents.",
-              "pattern": "^(|/|/?[a-zA-Z_][a-zA-Z0-9_]*(/[a-zA-Z_][a-zA-Z0-9_]*)*)$",
-              "title": "Certificate Namespace",
-              "type": "string",
-              "x-tau-section": "naming",
-              "x-tau-show-when": {
-                "field": "host/kind",
-                "in": [
-                  "zone"
-                ]
-              }
-            },
-            "name": {
-              "description": "The certificate this name is served with. Its names must cover this one.",
-              "pattern": "^[a-zA-Z_][a-zA-Z0-9_]*$",
-              "title": "Certificate",
-              "type": "string",
-              "x-tau-ref": {
-                "group": "certificate"
-              },
-              "x-tau-required-when": {
-                "field": "host/kind",
-                "in": [
-                  "zone"
-                ]
-              },
-              "x-tau-section": "naming",
-              "x-tau-show-when": {
-                "field": "host/kind",
-                "in": [
-                  "zone"
-                ]
-              }
-            }
-          },
           "type": "object"
         },
         "path": {
@@ -26079,11 +25654,6 @@
           "description": "The workload's code source and entrypoint.",
           "id": "code",
           "title": "Code"
-        },
-        {
-          "description": "The name the site answers on, and where its certificate comes from.",
-          "id": "naming",
-          "title": "Naming"
         },
         {
           "description": "Where the site is mounted, and what it returns for a path it does not have.",
@@ -28266,7 +27836,7 @@
       ]
     },
     "Zone": {
-      "description": "A DNS zone served authoritatively by this cloud: a zone file you own, and a function asked for the names it does not carry.",
+      "description": "A DNS zone of yours: the names it points at your gateways, websites and proxies, and, when this cloud answers for it, a zone file and a function asked for the names it does not carry.",
       "properties": {
         "id": {
           "description": "This resource's UUID, unique within its project. Stable across renames.",
@@ -28300,12 +27870,63 @@
           "x-tau-section": "identity"
         },
         "fqdn": {
-          "description": "The zone apex this cloud answers for, e.g. \"example.com\". Delegate it with NS records at your registrar. The cloud's OWN zone is not declared here — it is generated, and a resource reaches it with host.generated.",
+          "description": "The zone apex, e.g. \"example.com\". A hosted zone is delegated here with NS records at your registrar. The cloud's OWN zone is not declared here: every gateway, website and proxy already answers on a name generated in it.",
           "format": "hostname",
           "title": "Zone",
           "type": "string",
           "x-tau-section": "identity",
           "x-tau-validation": "dns"
+        },
+        "type": {
+          "default": "hosted",
+          "description": "hosted: this cloud answers for the zone, from its records and the names it injects. external: another provider answers for it, and the updater writes the injected names there.",
+          "enum": [
+            "hosted",
+            "external"
+          ],
+          "title": "Type",
+          "type": "string",
+          "x-tau-section": "identity"
+        },
+        "updater": {
+          "properties": {
+            "name": {
+              "description": "A function the cloud calls on each deploy with every name this zone injects, to make the provider that answers for it match.",
+              "pattern": "^[a-zA-Z_][a-zA-Z0-9_]*$",
+              "title": "Updater",
+              "type": "string",
+              "x-tau-ref": {
+                "group": "function"
+              },
+              "x-tau-required-when": {
+                "field": "type",
+                "in": [
+                  "external"
+                ]
+              },
+              "x-tau-section": "inject",
+              "x-tau-show-when": {
+                "field": "type",
+                "in": [
+                  "external"
+                ]
+              }
+            },
+            "namespace": {
+              "description": "Where that function lives. Omitted means this resource's own scope, then its parents.",
+              "pattern": "^(|/|/?[a-zA-Z_][a-zA-Z0-9_]*(/[a-zA-Z_][a-zA-Z0-9_]*)*)$",
+              "title": "Updater Namespace",
+              "type": "string",
+              "x-tau-section": "inject",
+              "x-tau-show-when": {
+                "field": "type",
+                "in": [
+                  "external"
+                ]
+              }
+            }
+          },
+          "type": "object"
         },
         "records": {
           "description": "Zone-file lines, e.g. \"www 300 IN A 1.2.3.4\", \"@ 3600 IN MX 10 mail.example.com.\".",
@@ -28314,14 +27935,26 @@
           },
           "title": "Records",
           "type": "array",
-          "x-tau-section": "records"
+          "x-tau-section": "records",
+          "x-tau-show-when": {
+            "field": "type",
+            "in": [
+              "hosted"
+            ]
+          }
         },
         "file": {
           "description": "Path to a zone file in this repository, e.g. \"dns/example.com.zone\". Served with this zone's fqdn as $ORIGIN. Use NS records in it to delegate a subtree elsewhere.",
           "pattern": "^[A-Za-z0-9._-]*[A-Za-z0-9_-][A-Za-z0-9._-]*(/[A-Za-z0-9._-]*[A-Za-z0-9_-][A-Za-z0-9._-]*)*$",
           "title": "Zone File",
           "type": "string",
-          "x-tau-section": "records"
+          "x-tau-section": "records",
+          "x-tau-show-when": {
+            "field": "type",
+            "in": [
+              "hosted"
+            ]
+          }
         },
         "resolver": {
           "properties": {
@@ -28333,17 +27966,90 @@
               "x-tau-ref": {
                 "group": "function"
               },
-              "x-tau-section": "records"
+              "x-tau-section": "records",
+              "x-tau-show-when": {
+                "field": "type",
+                "in": [
+                  "hosted"
+                ]
+              }
             },
             "namespace": {
               "description": "Where that function lives. Omitted means this resource's own scope, then its parents.",
               "pattern": "^(|/|/?[a-zA-Z_][a-zA-Z0-9_]*(/[a-zA-Z_][a-zA-Z0-9_]*)*)$",
               "title": "Resolver Namespace",
               "type": "string",
-              "x-tau-section": "records"
+              "x-tau-section": "records",
+              "x-tau-show-when": {
+                "field": "type",
+                "in": [
+                  "hosted"
+                ]
+              }
             }
           },
           "type": "object"
+        },
+        "inject": {
+          "description": "The names this zone points at a gateway, website or proxy. Each still answers on its generated name too.",
+          "items": {
+            "description": "The names this zone points at a gateway, website or proxy. Each still answers on its generated name too.",
+            "properties": {
+              "name": {
+                "description": "The name within this zone, e.g. \"shop\" for shop.example.com, or \"@\" for the zone apex.",
+                "title": "Name",
+                "type": "string",
+                "x-tau-section": "inject"
+              },
+              "to": {
+                "properties": {
+                  "gateway": {
+                    "description": "The gateway answering on this name.",
+                    "pattern": "^[a-zA-Z_][a-zA-Z0-9_]*$",
+                    "title": "Gateway",
+                    "type": "string",
+                    "x-tau-ref": {
+                      "group": "gateway"
+                    },
+                    "x-tau-section": "inject"
+                  },
+                  "website": {
+                    "description": "The website answering on this name.",
+                    "pattern": "^[a-zA-Z_][a-zA-Z0-9_]*$",
+                    "title": "Website",
+                    "type": "string",
+                    "x-tau-ref": {
+                      "group": "website"
+                    },
+                    "x-tau-section": "inject"
+                  },
+                  "proxy": {
+                    "description": "The proxy answering on this name. A proxy owns its address, so no other entry may name it too.",
+                    "pattern": "^[a-zA-Z_][a-zA-Z0-9_]*$",
+                    "title": "Proxy",
+                    "type": "string",
+                    "x-tau-ref": {
+                      "group": "proxy"
+                    },
+                    "x-tau-section": "inject"
+                  },
+                  "namespace": {
+                    "description": "Where that resource lives. Omitted means this zone's own scope, then its parents.",
+                    "pattern": "^(|/|/?[a-zA-Z_][a-zA-Z0-9_]*(/[a-zA-Z_][a-zA-Z0-9_]*)*)$",
+                    "title": "Namespace",
+                    "type": "string",
+                    "x-tau-section": "inject"
+                  }
+                },
+                "type": "object"
+              }
+            },
+            "required": [
+              "name"
+            ],
+            "type": "object"
+          },
+          "type": "array"
         },
         "function": {
           "additionalProperties": {
@@ -29213,7 +28919,12 @@
           "title": "Access"
         },
         {
-          "description": "What this zone answers with: a zone file, or a function.",
+          "description": "The names this zone points at a gateway, website or proxy, and who writes them when another provider answers for it.",
+          "id": "inject",
+          "title": "Inject"
+        },
+        {
+          "description": "What this cloud answers for the zone with: a zone file, or a function.",
           "id": "records",
           "title": "Answers"
         }

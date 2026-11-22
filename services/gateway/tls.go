@@ -15,12 +15,13 @@ import (
 
 // Handler is served by a composer; Certificate is its tls.Config GetCertificate,
 // asked per handshake by server name, because only the gateway can read which
-// certificate the gateway answering that name declares. instance/boot binds it.
+// project answers that name. instance/boot binds it.
 //
-// A name in a zone of the project is served with the certificate resource its
-// gateway names; a name under the cloud's own zone names none:
+// A name a zone injects is served with the project's certificate covering it most
+// exactly; nothing names one. A generated name, under the cloud's own zone, is
+// covered by none of the project's:
 //
-//	none        the operator's wildcard for the cloud's zone when it covers the
+//	generated   the operator's wildcard for the cloud's zone when it covers the
 //	            name (pkg/certificate's Wildcard); otherwise, under the zone,
 //	            one issued by ACME when the node has an Issuer
 //	acme        one issued by ACME for the name, once its zone is proven the
@@ -73,12 +74,15 @@ func (s *Service) Certificate(hello *tls.ClientHelloInfo) (*tls.Certificate, err
 		return nil, fmt.Errorf("%w: %s: %w", ErrNoCertificate, name, err)
 	}
 
-	candidates := s.candidatesAt(proj, name, projectName)
-	if len(candidates) == 0 {
+	if len(s.candidatesAt(proj, name, projectName)) == 0 {
 		return nil, fmt.Errorf("%w: nothing serves %s in this environment", ErrNoCertificate, name)
 	}
 
-	cert, err := s.certificateOf(ctx, proj, sourceOf(proj, candidates), projectName, name)
+	source, err := s.sourceOf(proj, name)
+	if err != nil {
+		return nil, err
+	}
+	cert, err := s.certificateOf(ctx, proj, source, projectName, name)
 	if err != nil {
 		s.logger.Warnf("%s/%s: no certificate answers %s: %v", projectName, environment, name, err)
 		return nil, err
@@ -86,40 +90,18 @@ func (s *Service) Certificate(hello *tls.ClientHelloInfo) (*tls.Certificate, err
 	return &cert, nil
 }
 
-// sourceOf is the source of the certificate that answers a name, "" when none is
-// named. One name may have several gateways, one per path, and one handshake: the
-// first naming a provided certificate answers, otherwise the first naming one.
-func sourceOf(proj *specs.Project, candidates []candidate) string {
-	var source string
-	for _, c := range candidates {
-		switch named := certificateNamed(proj, c.gateway); named {
-		case specs.CertificateSourceProvided:
-			return named
-		case "":
-		default:
-			if source == "" {
-				source = named
-			}
-		}
+// sourceOf is the source of the certificate a name is served with: "" for a name
+// under the cloud's own zone, which the cloud covers, else that of the project's
+// certificate covering it.
+func (s *Service) sourceOf(proj *specs.Project, name string) (string, error) {
+	if certificate.Under(s.cfg.CloudFqdn, name) {
+		return "", nil
 	}
-	return source
-}
-
-// certificateNamed is the source of the certificate resource a gateway names, ""
-// when it names none this project holds.
-func certificateNamed(proj *specs.Project, gw specs.Gateway) string {
-	if proj == nil || gw.Certificate.Name == "" {
-		return ""
+	cert, _, ok := proj.CertificateFor(name)
+	if !ok {
+		return "", fmt.Errorf("%w: no certificate of the project covers %s", ErrNoCertificate, name)
 	}
-	kind, scope, name, ok := proj.Locate(gw.Certificate.Name)
-	if !ok || kind != specs.KindCertificate {
-		return ""
-	}
-	r, _, err := proj.Resource(scope, kind, name)
-	if err != nil {
-		return ""
-	}
-	return specs.ReadCertificate(r).Source
+	return cert.Source, nil
 }
 
 // certificateOf is the certificate a source answers one name with.
@@ -166,14 +148,14 @@ func zoneOf(p *specs.Project, name string) string {
 	return best
 }
 
-// cleartext is why a request over plain HTTP is refused, or "" when it is not:
-// a gateway providing its own certificate, reached on a node that terminates
+// cleartext is why a request over plain HTTP is refused, or "" when it is not: a
+// name served with a provided certificate, reached on a node that terminates
 // nothing.
-func (s *Service) cleartext(proj *specs.Project, m match, r *http.Request) string {
+func (s *Service) cleartext(proj *specs.Project, r *http.Request, name string) string {
 	if r.TLS != nil || s.cfg.TLS {
 		return ""
 	}
-	if certificateNamed(proj, m.gateway) != specs.CertificateSourceProvided {
+	if source, err := s.sourceOf(proj, name); err != nil || source != specs.CertificateSourceProvided {
 		return ""
 	}
 	return "this name provides its own certificate, and this node serves no TLS to present it with"

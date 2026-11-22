@@ -125,22 +125,41 @@ func TestAServiceWithoutAValidScaleIsRefused(t *testing.T) {
 // certificate covers only names in the project's zones. A gateway always answers TLS,
 // so the compile refuses one naming none; the rest are the audit's.
 func TestACertificateThatDoesNotFitIsRefused(t *testing.T) {
-	refusedAtCompile(t, []refusal{
-		{"refused/certificate/missing", "bd6e3538-47be-4ec0-bcc8-9e1070efc20a", "required attribute 'certificate/name'"},
-	})
-
 	type testCase struct{ project, says string }
 	for _, c := range []testCase{
-		{"refused/certificate/uncovered", "gateway: is served at www.example.com, which certificate api does not cover"},
+		{"refused/certificate/missing", "zone: injects www.example.com onto gateway front, and no certificate of the project covers it"},
+		{"refused/certificate/uncovered", "zone: injects www.example.com onto gateway front, and no certificate of the project covers it"},
 		{"refused/certificate/outside", "certificate: covers shop.example.org, which is in no zone of this project"},
-		{"refused/certificate/generated", "gateway: names a certificate on a name under the cloud's own zone"},
-		{"refused/certificate/proxy", "proxy: terminates TLS on db.example.com and names no certificate"},
+		{"refused/certificate/ambiguous", "zone: injects www.example.com, which certificates example_com and wildcard cover equally"},
+		{"refused/certificate/proxy", "proxy: terminates TLS on db.example.com and names no default certificate"},
 	} {
 		t.Run(c.project, func(t *testing.T) {
 			require.Equal(t, []string{c.says}, brokenIn(t, c.project))
 		})
 	}
 	require.Empty(t, brokenIn(t, "with/website"), "websites and gateways sharing one certificate for their zone are not")
+}
+
+func TestAZoneInjectingWhatItCannotIsRefused(t *testing.T) {
+	refusedAtCompile(t, []refusal{
+		{"refused/zone/updaterless", "a30778ed-232e-4395-aa30-b4b3822ddcc1", "required attribute 'updater/name'"},
+	})
+
+	type testCase struct{ project, says string }
+	for _, c := range []testCase{
+		{"refused/zone/external", "zone: is external and carries records or a resolver"},
+		{"refused/zone/twotargets", "zone: injects js onto 2 resources"},
+		{"refused/zone/unknown", "zone: injects js onto gateway back, which this project does not have"},
+		{"refused/zone/collision", "gateway: answers on the same generated name as gateway front"},
+		{"refused/zone/shared", "zone: points db.example.com at gateway front and proxy db"},
+	} {
+		t.Run(c.project, func(t *testing.T) {
+			require.Equal(t, []string{c.says}, brokenIn(t, c.project))
+		})
+	}
+
+	require.Empty(t, brokenIn(t, "refused/zone/unserved"), "an external zone as written compiles clean")
+	refusedAtDeploy(t, refusal{"refused/zone/unserved", "a06e9aed-82b6-4cd8-9951-53a9af8bf718", "zone example_com is external, and this cloud calls no updater yet"})
 }
 
 // refusal is a project that must not compile, and why.
@@ -156,25 +175,31 @@ func refusedAtCompile(t *testing.T, refusals []refusal) {
 			require.NoError(t, err)
 			_, _, err = c.Compile(context.Background())
 			require.ErrorContains(t, err, tc.reason)
-
-			r, err := manifests.NewState(manifests.WithStore(manifests.NewMemStore()))
-			require.NoError(t, err)
-			d, err := buildDeploy.New(
-				buildDeploy.WithProjects(configures{}),
-				buildDeploy.WithCheckout(corpus{dir}),
-				buildDeploy.WithManifests(r),
-				buildDeploy.WithCloudFqdn("tau.dream.test"),
-			)
-			require.NoError(t, err)
-			err = planThenRun(t.Context(), d, run.Work{JobID: "j", RepositoryKey: "github.com/acme/" + tc.id,
-				Ref: "refs/heads/main", CommitSHA: "c", ProjectID: tc.id}, &buildLog{})
-			require.ErrorContains(t, err, tc.reason)
-
-			envs, err := r.Environments(t.Context(), tc.id)
-			require.NoError(t, err)
-			require.Empty(t, envs, "nothing is published for a refused project")
+			refusedAtDeploy(t, tc)
 		})
 	}
+}
+
+// refusedAtDeploy runs a project through the build as a push would, and holds it to
+// refusing it with the reason and publishing nothing.
+func refusedAtDeploy(t *testing.T, tc refusal) {
+	t.Helper()
+	r, err := manifests.NewState(manifests.WithStore(manifests.NewMemStore()))
+	require.NoError(t, err)
+	d, err := buildDeploy.New(
+		buildDeploy.WithProjects(configures{}),
+		buildDeploy.WithCheckout(corpus{filepath.Join("projects", tc.project)}),
+		buildDeploy.WithManifests(r),
+		buildDeploy.WithCloudFqdn("tau.dream.test"),
+	)
+	require.NoError(t, err)
+	err = planThenRun(t.Context(), d, run.Work{JobID: "j", RepositoryKey: "github.com/acme/" + tc.id,
+		Ref: "refs/heads/main", CommitSHA: "c", ProjectID: tc.id}, &buildLog{})
+	require.ErrorContains(t, err, tc.reason)
+
+	envs, err := r.Environments(t.Context(), tc.id)
+	require.NoError(t, err)
+	require.Empty(t, envs, "nothing is published for a refused project")
 }
 
 // brokenIn is every Broken finding the audit makes about one corpus project.

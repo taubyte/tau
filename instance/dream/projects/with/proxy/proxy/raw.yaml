@@ -1,10 +1,5 @@
 id: 6042a9d3-158c-4c7b-b755-596d201fd3d0
 description: the one way in, a raw connection spliced to the service's port; its SRV record says where
-host:
-    zone:
-        in:
-            name: example_com
-        name: raw
 service: http
 forward:
     service:

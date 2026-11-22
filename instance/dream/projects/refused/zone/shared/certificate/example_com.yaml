@@ -1,0 +1,3 @@
+id: 0f1586bc-8b91-4e9b-8686-7962dd8f2cc9
+description: every name in the zone, so the injected name is covered and only the default is missing
+names: [example.com, "*.example.com"]

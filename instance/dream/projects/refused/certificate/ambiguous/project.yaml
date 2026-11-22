@@ -1,0 +1,5 @@
+name: certambiguous
+description: a name two certificates cover equally, so nothing says which is served, which must be refused
+environments:
+    prod:
+        branches: ["*"]

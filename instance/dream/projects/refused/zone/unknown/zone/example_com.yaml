@@ -1,0 +1,7 @@
+id: c3090a25-15a2-4949-9280-1ef24adb5778
+description: points at nothing
+fqdn: example.com
+inject:
+    - name: js
+      to:
+          gateway: back

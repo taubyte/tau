@@ -1,12 +1,5 @@
 id: 32697d0f-2a6b-8472-9cde-a5710f00a836
 description: the wasm half of the same host, told apart by its path
-host:
-    zone:
-        in:
-            name: example_com
-        name: both
-certificate:
-    name: example_com
 route:
     path: /wasm
     match: prefix

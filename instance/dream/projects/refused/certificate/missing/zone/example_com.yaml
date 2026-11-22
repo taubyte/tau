@@ -1,3 +1,7 @@
 id: 196cd2e8-5f0a-40d4-ab12-7a84f18c1c56
 description: the zone this project answers for
 fqdn: example.com
+inject:
+    - name: www
+      to:
+          gateway: front

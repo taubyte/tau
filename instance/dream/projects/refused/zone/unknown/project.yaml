@@ -1,0 +1,5 @@
+name: zoneunknown
+description: a zone pointing a name at a gateway the project does not have, which must be refused
+environments:
+    prod:
+        branches: ["*"]

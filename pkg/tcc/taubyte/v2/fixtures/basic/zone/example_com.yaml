@@ -7,3 +7,19 @@ fqdn: example.com
 # and a zone that declared only the file answered nothing. The compile reads it now
 # and recomputes `records` from it every time, so the file always wins.
 file: dns/example.com.zone
+inject:
+    - name: api
+      to:
+          gateway: api
+    - name: ask
+      to:
+          gateway: ask
+    - name: attach
+      to:
+          gateway: attach
+    - name: shop
+      to:
+          gateway: shop
+    - name: mcp
+      to:
+          gateway: tools

@@ -1,12 +1,5 @@
 id: 1d0f48d6-70e3-89bc-bcae-662c2df044ba
 description: the one way in
-host:
-    zone:
-        in:
-            name: example_com
-        name: ledger
-certificate:
-    name: example_com
 route:
     path: /
     match: prefix

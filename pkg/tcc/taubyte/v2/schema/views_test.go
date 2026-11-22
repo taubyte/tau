@@ -107,12 +107,16 @@ func viewGatewayIn(handler, namespace, block string) string {
 	if namespace != "" {
 		ns = "            namespace: " + namespace + "\n"
 	}
-	return "id: " + idFor("gateway/"+handler) + "\nhost:\n    zone:\n        in:\n            name: example_com\n        name: " + handler + "\n" +
-		"certificate:\n    name: example_com\n" +
+	return "id: " + idFor("gateway/"+handler) + "\n" +
 		"route:\n    path: /\n    match: prefix\n    methods: [GET]\n    handler:\n        function:\n" + ns + "            name: " + handler + "\n" + block
 }
 
 var viewZone = "id: " + idFor("zone/example_com") + "\nfqdn: example.com\n"
+
+// viewZoneInjecting is the zone, injecting the gateway's name onto it.
+func viewZoneInjecting(gateway string) string {
+	return viewZone + "inject:\n    - name: " + gateway + "\n      to:\n          gateway: " + gateway + "\n"
+}
 
 var viewCertificate = "id: " + idFor("certificate/example_com") + "\nnames: [example.com, \"*.example.com\"]\n"
 
@@ -139,7 +143,7 @@ func TestNoRegionsIsOneViewOfEverything(t *testing.T) {
 		"/function/api.yaml":            viewFunction("api", "cache:\n    sessions:\n        ops: [get]\n"),
 		"/cache/sessions.yaml":          viewCache("sessions", ""),
 		"/gateway/api.yaml":             viewGateway("api", ""),
-		"/zone/example_com.yaml":        viewZone,
+		"/zone/example_com.yaml":        viewZoneInjecting("api"),
 		"/certificate/example_com.yaml": viewCertificate,
 	}
 	flat := compileDocs(t, "", docs)
@@ -155,8 +159,8 @@ func TestNoRegionsIsOneViewOfEverything(t *testing.T) {
 		"function/api":            schema.RoleAnywhere,
 		"cache/sessions":          schema.RoleAnywhere,
 		"gateway/api":             schema.RoleAnywhere,
-		"zone/example_com":        schema.RoleNeeded,
-		"certificate/example_com": schema.RoleNeeded,
+		"zone/example_com":        schema.RoleFollows,
+		"certificate/example_com": schema.RoleFollows,
 		"package/api_code":        schema.RoleNeeded,
 	}, rolesByName(t, v))
 }
@@ -319,7 +323,7 @@ func TestAGatewayRouteDoesNotReachIntoAnotherNamespacesRegions(t *testing.T) {
 		"/namespace/eu/function/api.yaml": viewFunction("api", ""),
 		"/package/api_code.yaml":          viewPackage("api"),
 		"/gateway/api.yaml":               viewGatewayIn("api", "/eu", ""),
-		"/zone/example_com.yaml":          viewZone,
+		"/zone/example_com.yaml":          viewZoneInjecting("api"),
 		"/certificate/example_com.yaml":   viewCertificate,
 	}
 	viewNamespace(docs, "eu", "", "[region-1]")
@@ -390,7 +394,7 @@ func TestAnUnplacedResourceReachingTwoRegionsIsRefused(t *testing.T) {
 		"/package/db_code.yaml":             "id: " + idFor("package/db_code") + "\ntype: oci\nsource: services/db\nbuild:\n    dockerfile:\n        target: runtime\n",
 		"/namespace/us/function/audit.yaml": viewFunction("audit", "implements: proxy-transformer\n"),
 		"/package/audit_code.yaml":          viewPackage("audit"),
-		"/proxy/db.yaml": "id: " + idFor("proxy/db") + "\nhost:\n    generated:\n        name: db\nservice: postgres\n" +
+		"/proxy/db.yaml": "id: " + idFor("proxy/db") + "\nservice: postgres\n" +
 			"transformers:\n    - name: audit\n      namespace: /us\nforward:\n    service:\n        namespace: /eu\n        name: db\n        port: pg\n",
 	}
 	viewNamespace(docs, "eu", "", "[region-1]")
@@ -409,7 +413,7 @@ func TestWhatFollowsSomethingElsewhereIsNotHeldHere(t *testing.T) {
 		"/project.yaml":                 regionsProject + everyBranch,
 		"/namespace/eu/service/db.yaml": "id: " + idFor("service/db") + "\npackage:\n    name: db_code\n    namespace: /\nports:\n    pg:\n        number: 5432\nexecution:\n    memory: 64MB\nscale:\n    min: 1\n    max: 1\n",
 		"/package/db_code.yaml":         "id: " + idFor("package/db_code") + "\ntype: oci\nsource: services/db\nbuild:\n    dockerfile:\n        target: runtime\n",
-		"/proxy/db.yaml": "id: " + idFor("proxy/db") + "\nhost:\n    generated:\n        name: db\nservice: postgres\n" +
+		"/proxy/db.yaml": "id: " + idFor("proxy/db") + "\nservice: postgres\n" +
 			"forward:\n    service:\n        namespace: /eu\n        name: db\n        port: pg\n",
 	}
 	viewNamespace(docs, "eu", "", "[region-1]")

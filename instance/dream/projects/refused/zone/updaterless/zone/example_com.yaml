@@ -1,0 +1,8 @@
+id: c42dfc7d-d47c-4f90-b1a6-996289598677
+description: answered by another provider, and nothing to tell it
+fqdn: example.com
+type: external
+inject:
+    - name: js
+      to:
+          gateway: front

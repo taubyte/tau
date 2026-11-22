@@ -1,3 +1,7 @@
 id: b3189863-5e79-4425-8464-a8b059d9cf74
 description: the zone this project answers for
 fqdn: example.com
+inject:
+    - name: raw
+      to:
+          proxy: raw

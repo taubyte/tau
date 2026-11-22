@@ -82,11 +82,12 @@ func TestEachRegionServesItsOwnView(t *testing.T) {
 	}, 30*time.Second, 200*time.Millisecond, "region-1 answers the route it holds: %s", &lastSaid{&said})
 
 	// region-2 HOLDS WHAT RUNS ANYWHERE, and nothing that runs in region-1 alone: the
-	// gateway runs with its function in region-1, so region-2 serves no such name.
+	// gateway runs with its function in region-1, so region-2 serves no such name. A
+	// certificate reaches nothing and nothing names it, so it follows into every view.
 	r2, u2 := inRegion(t, "region-2", "with/views")
 	r2Node := r2.node
 	held, _ = viewHeld(t, r2, "region-2")
-	require.Equal(t, map[string]bool{"cache/sessions": true}, held)
+	require.Equal(t, map[string]bool{"cache/sessions": true, "certificate/example_com": true}, held)
 	require.Equal(t, http.StatusNotFound, r2.ask(t, http.MethodGet, "/").Code, "region-2 serves no gateway at that name")
 
 	as, err := r2Node.Manifests().Local().Assigned(t.Context(), "region-2")

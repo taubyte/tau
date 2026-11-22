@@ -237,14 +237,14 @@ func TestAnnotationsAreWhatGeneratorsRead(t *testing.T) {
 	n := DefineIter(nil).With(
 		GroupDoc("about"), Icon("bolt"),
 		Section("one", "One", "first"), Section("two", "Two", "second"),
-		AnswersAt("host"), Identity("id", "name"),
+		Answers(), Identity("id", "name"),
 	)
 	assert.Equal(t, n.Meta["doc"], "about")
 	assert.Equal(t, n.Meta["icon"], "bolt")
 	assert.DeepEqual(t, n.Meta["sections"], []SectionSpec{{ID: "one", Title: "One", Doc: "first"}, {ID: "two", Title: "Two", Doc: "second"}})
-	assert.Equal(t, AnswersAtOf(n), "host")
-	assert.Equal(t, AnswersAtOf(DefineIter(nil)), "")
-	assert.Equal(t, AnswersAtOf(nil), "")
+	assert.Assert(t, AnswersOf(n))
+	assert.Assert(t, !AnswersOf(DefineIter(nil)))
+	assert.Assert(t, !AnswersOf(nil))
 	id, name := IdentityOf(n)
 	assert.Equal(t, id+"/"+name, "id/name")
 	id, name = IdentityOf(nil)

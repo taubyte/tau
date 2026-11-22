@@ -1,5 +1,5 @@
 name: certmissing
-description: a gateway on a name in its own zone that names no certificate, which must be refused
+description: a zone injecting a name onto a gateway when the project has no certificate covering it, which must be refused
 environments:
     prod:
         branches: ["*"]

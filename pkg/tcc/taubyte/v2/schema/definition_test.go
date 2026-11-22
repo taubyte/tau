@@ -621,17 +621,20 @@ func TestGatewayRoute(t *testing.T) {
 	flat := compileBasic(t)
 
 	gw := namedResource(t, resources(t, flat, "gateway"), "shop")
-	// The name names a zone plus a label, not a flat fqdn.
-	assert.Equal(t, nested(gw, "host", "kind"), "zone")
-	assert.Equal(t, nested(gw, "host", "name"), "shop")
-	host, _ := gw["host"].(map[string]any)
-	zone, _ := host["zone"].(map[string]any)
-	in, _ := zone["in"].(map[string]any)
-	assert.Assert(t, in != nil && in["name"] != "", "the zone resolves to a compiled zone id: %v", zone)
-	certs := resources(t, flat, "certificate")
-	cert, ok := certs[nested(gw, "certificate", "name").(string)].(map[string]any)
-	assert.Assert(t, ok, "the certificate resolves to a compiled certificate's id: %v", gw["certificate"])
-	assert.Equal(t, cert["source"], "acme", "acme unless it is provided")
+	// A gateway names no host: it answers on its generated name, and on each name a
+	// zone injects onto it.
+	_, named := gw["host"]
+	assert.Assert(t, !named, "a gateway carries a host: %v", gw["host"])
+	var at []string
+	for _, r := range schema.ReachableNames(flat) {
+		if r.ID == idOfName(t, flat, "gateway", "shop") {
+			at = append(at, r.Fqdn)
+		}
+	}
+	assert.DeepEqual(t, at, []string{"shop.example.com", "shop." + schema.ProjectLabel(testProject)})
+	for _, c := range resources(t, flat, "certificate") {
+		assert.Equal(t, c.(map[string]any)["source"], "acme", "acme unless it is provided")
+	}
 
 	assert.Equal(t, nested(gw, "route", "path"), "/checkout")
 	assert.Equal(t, nested(gw, "route", "match"), "prefix", "default applies")
@@ -860,9 +863,12 @@ func TestZoneIsNotRouting(t *testing.T) {
 	_, ok := schema.EffectOf("zone", "get")
 	assert.Assert(t, !ok, "zones must not be a target kind")
 
-	// and the gateway that serves a name under it still holds the ingress
-	gw := namedResource(t, resources(t, flat, "gateway"), "shop")
-	assert.Equal(t, nested(gw, "host", "name"), "shop")
+	// and the zone injects the gateway's name onto it, by the gateway's name
+	var injects []string
+	for _, el := range zone["inject"].([]any) {
+		injects = append(injects, el.(map[string]any)["name"].(string)+"→"+nested(el.(map[string]any), "to", "gateway").(string))
+	}
+	assert.Assert(t, slices.Contains(injects, "shop→shop"), "%v", injects)
 }
 
 func TestNamespacePathForms(t *testing.T) {
@@ -1113,10 +1119,10 @@ func TestDefaultsThatWereUnreachable(t *testing.T) {
 	// A log beside it, so the queue's defaults are shown to land on the queue only.
 	assert.NilError(t, afero.WriteFile(fs, "/sync/l.yaml",
 		[]byte("id: 2f530e10-f661-8297-aa06-004034d8ba6e\nlog:\n    consensus: crdt\n"), 0o644))
-	// a generated host names no certificate even when TLS stops here — the cloud
-	// holds a wildcard for its own zone, which is the gateway's rule too
+	// a proxy no zone injects onto needs no default certificate even when TLS stops
+	// here: it is reached at its generated name alone, which the cloud's wildcard covers
 	assert.NilError(t, afero.WriteFile(fs, "/proxy/p.yaml", []byte(
-		"id: 8d549006-918a-8c67-b9d7-597d6b1375f6\nhost:\n    generated:\n        name: db\ntls:\n    mode: terminate\nforward:\n    service:\n        name: a\n        port: p\n"), 0o644))
+		"id: 8d549006-918a-8c67-b9d7-597d6b1375f6\ntls:\n    mode: terminate\nforward:\n    service:\n        name: a\n        port: p\n"), 0o644))
 
 	c, err := schema.New(schema.WithProject(testProject), schema.WithVirtual(fs, "/"), schema.WithBranch("main"))
 	assert.NilError(t, err)
@@ -1132,8 +1138,7 @@ func TestDefaultsThatWereUnreachable(t *testing.T) {
 	assert.Assert(t, !strayed, "a queue default landed on a log: %v", l)
 
 	p := only(t, resources(t, obj.Flat(), "proxy"))
-	_, named := p["certificate"]
-	assert.Assert(t, !named, "nothing is defaulted onto a generated host: %v", p)
+	assert.Assert(t, nested(p, "tls", "default", "name") == nil, "nothing is defaulted onto the default: %v", p)
 }
 
 func TestWorkflowLowers(t *testing.T) {
@@ -1262,9 +1267,11 @@ func TestConsumersNeedNoHardcodedShapes(t *testing.T) {
 	assert.Equal(t, handler.KindFrom, "route/handler/kind")
 	assert.Assert(t, handler.ByName)
 
-	// the relationship runs the other way: the zone answers FOR the gateway
-	zone := find("gateway", "host/zone/in/name")
-	assert.Assert(t, zone.Inbound, "an arrow from the declarer would claim the opposite")
+	// the zone points its name at the gateway, by name, from an entry of its list
+	inject := find("zone", "to/gateway")
+	assert.Equal(t, inject.In, "inject")
+	assert.Assert(t, inject.ByName)
+	assert.Assert(t, !inject.Inbound, "the arrow runs from the zone, which answers for the gateway")
 
 	// and one that lives on the ENTRIES of a nested group, not on the resource — the
 	// distinction that stopped every resource pointing at a function of its own name
@@ -1274,7 +1281,7 @@ func TestConsumersNeedNoHardcodedShapes(t *testing.T) {
 
 	// The inbound blocks are derived from the references. `resolver` is reached like
 	// a router; an http-authorizer is a guard, not a destination, so it is absent.
-	assert.DeepEqual(t, schema.InboundBlocks(), []string{"forward", "resolver", "route/handler", "route/router", "router", "serve"})
+	assert.DeepEqual(t, schema.InboundBlocks(), []string{"forward", "resolver", "route/handler", "route/router", "router", "serve", "updater"})
 
 	// how an access entry is written, and where a document lives
 	access := schema.AccessEntryShape()
@@ -1289,27 +1296,30 @@ func TestConsumersNeedNoHardcodedShapes(t *testing.T) {
 func TestReachableNames(t *testing.T) {
 	names := schema.ReachableNames(compileBasic(t))
 
-	got := map[string]string{}
-	generated := map[string]bool{}
+	injected := map[string]string{}
+	generated := map[string]string{}
 	for _, r := range names {
-		got[r.Name] = r.Fqdn
-		generated[r.Name] = r.Generated
+		if r.Generated {
+			generated[r.Name] = r.Fqdn
+		} else {
+			injected[r.Name] = r.Fqdn
+		}
 	}
 
-	// a zone the project declares: the whole name is knowable
-	assert.Equal(t, got["shop"], "shop.example.com")
-	assert.Equal(t, got["ask"], "ask.example.com")
-	assert.Assert(t, !generated["shop"])
+	// a name a zone injects: the whole name is knowable
+	assert.Equal(t, injected["shop"], "shop.example.com")
+	assert.Equal(t, injected["mcp"], "mcp.example.com", "the label is the zone's, not the gateway's")
 
-	// the cloud's own zone: the project's half is derived from its id, and the cloud's
-	// half is NOT here — it is not in the config and is not the project's to assert
-	assert.Assert(t, generated["db"], "a generated name has to say that it is one")
-	assert.Equal(t, got["db"], "db."+schema.ProjectLabel("09b83a85-a957-8020-b4be-3f4bc085572b"))
-	assert.Assert(t, !strings.Contains(got["db"], "cloud"), "the missing half is left missing, not guessed")
+	// the cloud's own zone: every resource that answers has its own name there, the
+	// project's half derived from its id, and the cloud's half is NOT here — it is not
+	// in the config and is not the project's to assert
+	assert.Equal(t, generated["shop"], "shop."+schema.ProjectLabel(testProject), "a gateway a zone injects onto keeps its own")
+	assert.Equal(t, generated["postgres"], "postgres."+schema.ProjectLabel(testProject))
+	assert.Assert(t, !strings.Contains(generated["postgres"], "cloud"), "the missing half is left missing, not guessed")
 
-	// a zone is what ANSWERS, not what is answered for
+	// a zone is what ANSWERS FOR, not what answers
 	for _, r := range names {
-		assert.Assert(t, r.Name != "example_com", "a zone must not be listed as reachable")
+		assert.Assert(t, r.Name != "example_com" && r.Name != "example-com", "a zone must not be listed as reachable")
 	}
 }
 

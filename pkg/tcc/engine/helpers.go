@@ -275,16 +275,16 @@ func (n *Node) With(opts ...NodeOption) *Node {
 	return n
 }
 
-// AnswersAt declares the block where a kind says what name it answers on:
-// `<prefix>/kind` the switch, `<prefix>/name` the label, `<prefix>/zone` the
-// zone. It lets a drawing put the internet in front of the right resources.
-func AnswersAt(prefix string) NodeOption { return GroupAnnotate("answersAt", prefix) }
+// Answers declares that a kind answers on a name of its own: one the platform
+// generates for each resource of it. It lets a drawing put the internet in front
+// of the right resources.
+func Answers() NodeOption { return GroupAnnotate("answers", true) }
 
-// AnswersAtOf reports the naming block of a kind, or "".
-func AnswersAtOf(n *Node) string {
+// AnswersOf reports whether a kind answers on a name.
+func AnswersOf(n *Node) bool {
 	if n == nil {
-		return ""
+		return false
 	}
-	p, _ := n.Meta["answersAt"].(string)
-	return p
+	a, _ := n.Meta["answers"].(bool)
+	return a
 }

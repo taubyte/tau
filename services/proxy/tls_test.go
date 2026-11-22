@@ -17,6 +17,8 @@ import (
 	"time"
 
 	"github.com/stretchr/testify/require"
+
+	"github.com/taubyte/tau/pkg/specs"
 )
 
 // A real handshake: a test on configuration alone would pass for a proxy answering in
@@ -131,14 +133,10 @@ func TestTerminatingWithNoCertificateIsRefusedAndBindsNothing(t *testing.T) {
 }
 
 func TestTheWildcardIsNotUsedForAZoneTheProjectDeclares(t *testing.T) {
-	res := servable()
+	res := injected(servable(), "db")
 	terminated(res)
-	res["host"] = map[string]any{
-		"kind": "zone", "name": "db",
-		"zone": map[string]any{"in": map[string]any{"name": zoneID}},
-	}
 
-	blob, _ := selfSigned(t, "db.tau.example.io")
+	blob, pool := selfSigned(t, "db.tau.example.io")
 	cert, key := split(t, blob)
 
 	s, _ := terminating(t, res, Config{
@@ -146,33 +144,44 @@ func TestTheWildcardIsNotUsedForAZoneTheProjectDeclares(t *testing.T) {
 		Wildcard:  Certificate{Certificate: cert, Key: key},
 	})
 
-	_, err := s.Serve(t.Context(), pgwire())
-	require.ErrorIs(t, err, ErrUnservable)
-	require.ErrorContains(t, err, "db.shop.example.com is not under")
+	sock, err := s.Serve(t.Context(), pgwire())
+	require.NoError(t, err)
+	require.Equal(t, "db.shop.example.com", sock.Host)
+
+	_, err = speaks(t, sock, pool, "db.shop.example.com")
+	require.Error(t, err, "the injected name is the project's certificate's, which the proxy does not hold")
+
+	got, err := speaks(t, sock, pool, "db.tau.example.io")
+	require.NoError(t, err, "while a name under the cloud's zone is still answered")
+	require.Equal(t, "pong:ping", got)
 }
 
-func TestANamedCertificateIsRefusedAndBindsNothing(t *testing.T) {
-	type testCase struct{ name, id, says string }
+func TestAHandshakeIsAnsweredByTheCertificateCoveringItsName(t *testing.T) {
+	blob, _ := selfSigned(t, "db.tau.example.io")
+	cert, key := split(t, blob)
+	s := &Service{cfg: Config{CloudFqdn: "tau.example.io", Wildcard: Certificate{Certificate: cert, Key: key}}}
+
+	type testCase struct{ name, fallback, server, says string }
 	for _, c := range []testCase{
-		{"one cm orders", acmeID, "cm orders"},
-		{"one uploaded", givenID, "uploaded to cm"},
-		{"one the project does not hold", proxyID, "does not hold"},
+		{"a name one cm orders covers", givenID, "db.shop.example.com", "covered by certificate " + acmeID + ", which is ordered by cm"},
+		{"a name none covers", givenID, "db.example.org", "no certificate of the project covers db.example.org"},
+		{"no name, with an uploaded default", givenID, "", "its default certificate is uploaded to cm"},
+		{"no name, with a default the project does not hold", proxyID, "", "is not one this project holds"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
-			res := servable()
+			res := injected(servable(), "db")
 			terminated(res)
-			res["host"] = map[string]any{
-				"kind": "zone", "name": "db",
-				"zone": map[string]any{"in": map[string]any{"name": zoneID}},
-			}
-			res["certificate"] = map[string]any{"name": c.id}
+			res["tls"].(map[string]any)["default"] = map[string]any{"name": c.fallback}
+			proj, err := specs.Load(compiledBytes(t, res))
+			require.NoError(t, err)
+			r, id, err := proj.Resource(nil, specs.KindProxy, "pgwire")
+			require.NoError(t, err)
 
-			s, _ := terminating(t, res, Config{CloudFqdn: "tau.example.io"})
-
-			_, err := s.Serve(t.Context(), pgwire())
+			cfg, err := s.certificateFor(proj, r, id)
+			require.NoError(t, err)
+			_, err = cfg.GetCertificate(&tls.ClientHelloInfo{ServerName: c.server})
 			require.ErrorIs(t, err, ErrUnservable)
 			require.ErrorContains(t, err, c.says)
-			require.Empty(t, s.Serving(), "and nothing is published")
 		})
 	}
 }

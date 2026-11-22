@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"net"
 	"strconv"
 	"strings"
@@ -47,6 +48,13 @@ const (
 func compiledBytes(t *testing.T, proxy map[string]any) []byte {
 	t.Helper()
 
+	zone := map[string]any{"name": "shop", "fqdn": "shop.example.com"}
+	if label, ok := proxy[injectedAs].(string); ok {
+		proxy = maps.Clone(proxy)
+		delete(proxy, injectedAs)
+		zone["inject"] = []any{map[string]any{"name": label, "to": map[string]any{"proxy": proxy["name"]}}}
+	}
+
 	doc := map[string]any{
 		"object": map[string]any{
 			"id":   projectID,
@@ -59,7 +67,7 @@ func compiledBytes(t *testing.T, proxy map[string]any) []byte {
 				},
 			},
 			"zone": map[string]any{
-				zoneID: map[string]any{"name": "shop", "fqdn": "shop.example.com"},
+				zoneID: zone,
 			},
 			"certificate": map[string]any{
 				acmeID:  map[string]any{"name": "ordered", "names": []any{"db.shop.example.com"}, "source": "acme"},
@@ -91,11 +99,20 @@ func compiledBytes(t *testing.T, proxy map[string]any) []byte {
 	return raw
 }
 
+// injectedAs is where a test says the project's zone injects a name onto its proxy:
+// compiledBytes moves it onto the zone, where a compiled project holds it.
+const injectedAs = "\x00injected as"
+
+// injected is res with the project's zone injecting label onto it.
+func injected(res map[string]any, label string) map[string]any {
+	res[injectedAs] = label
+	return res
+}
+
 func servable() map[string]any {
 	return map[string]any{
 		"name":    "pgwire",
 		"service": "postgres",
-		"host":    map[string]any{"kind": "generated", "name": "db"},
 		"forward": map[string]any{
 			"kind": "service", "name": "db", "port": "pg",
 		},
@@ -417,7 +434,7 @@ func TestServeBindsEveryAddressOnAnAllocatedPort(t *testing.T) {
 	require.Equal(t, "tcp", sock.Transport)
 	require.True(t, strings.HasSuffix(sock.Host, ".tau.example.io"),
 		"a generated name is completed by the cloud's own zone, got %q", sock.Host)
-	require.True(t, strings.HasPrefix(sock.Host, "db."), "and keeps the label the author chose, got %q", sock.Host)
+	require.True(t, strings.HasPrefix(sock.Host, "pgwire."), "and is the proxy's own name, got %q", sock.Host)
 
 	require.Equal(t, []Socket{sock}, s.Serving(), "and that is what this node reports")
 }
@@ -460,13 +477,8 @@ func TestAGeneratedNameWithNoCloudZoneIsReportedNowhere(t *testing.T) {
 	require.Equal(t, 1, said.len(), "and the operator is told")
 }
 
-func TestADeclaredZoneIsCompleteOnItsOwn(t *testing.T) {
-	res := servable()
-	res["host"] = map[string]any{
-		"kind": "zone", "name": "db",
-		"zone": map[string]any{"in": map[string]any{"name": zoneID}},
-	}
-	s, _ := served(t, Config{}, res, &workers{})
+func TestANameAZoneInjectsIsCompleteOnItsOwn(t *testing.T) {
+	s, _ := served(t, Config{}, injected(servable(), "db"), &workers{})
 
 	sock, err := s.Serve(t.Context(), pgwire())
 	require.NoError(t, err)
@@ -492,19 +504,6 @@ func TestTheSrvLabelsFallBackToTheVocabularysDefaults(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, "pgwire", sock.Protocol, "the resource's own name, not the name it was looked up by")
 	require.Equal(t, Transport, sock.Transport, "which the kind states, because no resource does")
-}
-
-func TestAProxyThatDeclaresNoHostPublishesNothing(t *testing.T) {
-	res := servable()
-	delete(res, "host")
-	s, said := served(t, Config{CloudFqdn: "tau.example.io"}, res, &workers{})
-
-	sock, err := s.Serve(t.Context(), pgwire())
-	require.NoError(t, err)
-	require.NotZero(t, sock.Port)
-	require.Empty(t, sock.Host)
-	require.Empty(t, s.Serving())
-	require.Equal(t, 1, said.len())
 }
 
 func TestServeFailsWhenTheProjectCannotBeRead(t *testing.T) {

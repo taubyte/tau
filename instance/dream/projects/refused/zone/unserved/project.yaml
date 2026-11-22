@@ -1,0 +1,5 @@
+name: zoneunserved
+description: an external zone as written, which compiles, and which a deploy refuses while nothing calls its updater
+environments:
+    prod:
+        branches: ["*"]

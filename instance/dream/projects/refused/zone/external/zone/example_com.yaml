@@ -1,0 +1,12 @@
+id: 716a2405-2674-417a-9188-11b243f1200a
+description: answered by another provider, though it writes records of its own
+fqdn: example.com
+type: external
+updater:
+    name: answer
+records:
+    - "www 300 IN A 192.0.2.1"
+inject:
+    - name: js
+      to:
+          gateway: front

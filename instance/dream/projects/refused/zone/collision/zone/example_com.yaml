@@ -1,0 +1,7 @@
+id: cbc3b3ba-9799-4d49-b386-16ced5a58aa6
+description: the zone this project answers for
+fqdn: example.com
+inject:
+    - name: js
+      to:
+          gateway: front

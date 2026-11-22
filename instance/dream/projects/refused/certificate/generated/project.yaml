@@ -1,5 +1,0 @@
-name: certgenerated
-description: a gateway on a generated name that names a certificate, which must be refused
-environments:
-    prod:
-        branches: ["*"]

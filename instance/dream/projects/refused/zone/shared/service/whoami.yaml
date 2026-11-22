@@ -1,0 +1,15 @@
+id: d9f3291e-7e91-4fb2-bcd8-15d6062ce7ca
+description: echoes the request it was handed, so an answer proves the connection reached the container
+package:
+    name: whoami_code
+# the port the image already listens on - an off-the-shelf image binds its own
+# number whatever it is told, so the tier maps this rather than handing it $PORT
+ports:
+    http:
+        number: 80
+execution:
+    memory: 64MB
+# always one running, on one node at a time
+scale:
+    min: 1
+    max: 1

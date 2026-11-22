@@ -895,9 +895,7 @@ const (
 
 // Website is that kind, read from a compiled object.
 type Website struct {
-	Certificate CertificateBlock
 	Description string
-	Host        HostBlock
 	Id          string
 	Name        string
 	Package     PackageBlock
@@ -909,9 +907,7 @@ type Website struct {
 // ReadWebsite decodes one from a resource.
 func ReadWebsite(r Resource) Website {
 	var out Website
-	out.Certificate = ReadCertificateBlock(r)
 	out.Description = r.String("description")
-	out.Host = ReadHostBlock(r)
 	out.Id = r.String("id")
 	out.Name = r.String("name")
 	out.Package = ReadPackageBlock(r)
@@ -923,77 +919,13 @@ func ReadWebsite(r Resource) Website {
 
 // Website's keys, and the values its fields may hold.
 const (
-	WebsiteKeyCertificate = "certificate"
 	WebsiteKeyDescription = "description"
-	WebsiteKeyHost        = "host"
 	WebsiteKeyId          = "id"
 	WebsiteKeyName        = "name"
 	WebsiteKeyPackage     = "package"
 	WebsiteKeyPath        = "path"
 	WebsiteKeyServe       = "serve"
 	WebsiteKeyTags        = "tags"
-)
-
-// CertificateBlock is the "certificate" block of Gateway, Proxy, Website, read from a compiled object.
-type CertificateBlock struct {
-	Name      string
-	Namespace string
-
-	// Declared says the author wrote this block: a field the compiler does not
-	// default is present. A block whose fields are all defaults reads false.
-	Declared bool
-}
-
-// ReadCertificateBlock decodes one from a resource.
-func ReadCertificateBlock(r Resource) CertificateBlock {
-	var out CertificateBlock
-	out.Name = r.String("certificate", "name")
-	out.Namespace = r.String("certificate", "namespace")
-	out.Declared = r.Has("certificate", "name") ||
-		r.Has("certificate", "namespace")
-	return out
-}
-
-// CertificateBlock's keys, and the values its fields may hold.
-const (
-	CertificateBlockKeyName      = "certificate/name"
-	CertificateBlockKeyNamespace = "certificate/namespace"
-)
-
-// HostBlock is the "host" block of Gateway, Proxy, Website, read from a compiled object.
-type HostBlock struct {
-	Kind            string // which of generated, zone was written
-	Name            string // authored at host/{generated|zone}/name
-	ZoneInName      string // authored at host/{generated|zone}/in/name
-	ZoneInNamespace string
-
-	// Declared says the author wrote this block: a field the compiler does not
-	// default is present. A block whose fields are all defaults reads false.
-	Declared bool
-}
-
-// ReadHostBlock decodes one from a resource.
-func ReadHostBlock(r Resource) HostBlock {
-	var out HostBlock
-	out.Kind = r.String("host", "kind")
-	out.Name = r.String("host", "name")
-	out.ZoneInName = r.String("host", "zone", "in", "name")
-	out.ZoneInNamespace = r.String("host", "zone", "in", "namespace")
-	out.Declared = r.Has("host", "kind") ||
-		r.Has("host", "name") ||
-		r.Has("host", "zone", "in", "name") ||
-		r.Has("host", "zone", "in", "namespace")
-	return out
-}
-
-// HostBlock's keys, and the values its fields may hold.
-const (
-	HostBlockKeyKind            = "host/kind"
-	HostBlockKeyName            = "host/name"
-	HostBlockKeyZoneInName      = "host/zone/in/name"
-	HostBlockKeyZoneInNamespace = "host/zone/in/namespace"
-	HostBlockKindGenerated      = "generated"
-	HostBlockKindZone           = "zone"
 )
 
 // WebsiteServe is the "serve" block of Website, read from a compiled object.
@@ -1735,10 +1667,13 @@ type Zone struct {
 	File        string
 	Fqdn        string
 	Id          string
+	Inject      []ZoneInjectEntry
 	Name        string
 	Records     []string
 	Resolver    ZoneResolver
 	Tags        []string
+	Type        string // defaulted
+	Updater     ZoneUpdater
 }
 
 // ReadZone decodes one from a resource.
@@ -1748,10 +1683,15 @@ func ReadZone(r Resource) Zone {
 	out.File = r.String("file")
 	out.Fqdn = r.String("fqdn")
 	out.Id = r.String("id")
+	for _, e := range r.List("inject") {
+		out.Inject = append(out.Inject, ReadZoneInjectEntry(e))
+	}
 	out.Name = r.String("name")
 	out.Records = r.Strings("records")
 	out.Resolver = ReadZoneResolver(r)
 	out.Tags = r.Strings("tags")
+	out.Type = r.String("type")
+	out.Updater = ReadZoneUpdater(r)
 	return out
 }
 
@@ -1761,10 +1701,69 @@ const (
 	ZoneKeyFile        = "file"
 	ZoneKeyFqdn        = "fqdn"
 	ZoneKeyId          = "id"
+	ZoneKeyInject      = "inject"
 	ZoneKeyName        = "name"
 	ZoneKeyRecords     = "records"
 	ZoneKeyResolver    = "resolver"
 	ZoneKeyTags        = "tags"
+	ZoneKeyType        = "type"
+	ZoneKeyUpdater     = "updater"
+	ZoneTypeHosted     = "hosted"
+	ZoneTypeExternal   = "external"
+)
+
+// ZoneInjectEntry is one entry of "inject" in Zone, in the order written.
+type ZoneInjectEntry struct {
+	Name string
+	To   ZoneInjectEntryTo
+}
+
+// ReadZoneInjectEntry decodes one from a resource.
+func ReadZoneInjectEntry(r Resource) ZoneInjectEntry {
+	var out ZoneInjectEntry
+	out.Name = r.String("name")
+	out.To = ReadZoneInjectEntryTo(r)
+	return out
+}
+
+// ZoneInjectEntry's keys, and the values its fields may hold.
+const (
+	ZoneInjectEntryKeyName = "name"
+	ZoneInjectEntryKeyTo   = "to"
+)
+
+// ZoneInjectEntryTo is the "to" block of ZoneInjectEntry, read from a compiled object.
+type ZoneInjectEntryTo struct {
+	Gateway   string
+	Namespace string
+	Proxy     string
+	Website   string
+
+	// Declared says the author wrote this block: a field the compiler does not
+	// default is present. A block whose fields are all defaults reads false.
+	Declared bool
+}
+
+// ReadZoneInjectEntryTo decodes one from a resource.
+func ReadZoneInjectEntryTo(r Resource) ZoneInjectEntryTo {
+	var out ZoneInjectEntryTo
+	out.Gateway = r.String("to", "gateway")
+	out.Namespace = r.String("to", "namespace")
+	out.Proxy = r.String("to", "proxy")
+	out.Website = r.String("to", "website")
+	out.Declared = r.Has("to", "gateway") ||
+		r.Has("to", "namespace") ||
+		r.Has("to", "proxy") ||
+		r.Has("to", "website")
+	return out
+}
+
+// ZoneInjectEntryTo's keys, and the values its fields may hold.
+const (
+	ZoneInjectEntryToKeyGateway   = "to/gateway"
+	ZoneInjectEntryToKeyNamespace = "to/namespace"
+	ZoneInjectEntryToKeyProxy     = "to/proxy"
+	ZoneInjectEntryToKeyWebsite   = "to/website"
 )
 
 // ZoneResolver is the "resolver" block of Zone, read from a compiled object.
@@ -1791,6 +1790,32 @@ func ReadZoneResolver(r Resource) ZoneResolver {
 const (
 	ZoneResolverKeyName      = "resolver/name"
 	ZoneResolverKeyNamespace = "resolver/namespace"
+)
+
+// ZoneUpdater is the "updater" block of Zone, read from a compiled object.
+type ZoneUpdater struct {
+	Name      string
+	Namespace string
+
+	// Declared says the author wrote this block: a field the compiler does not
+	// default is present. A block whose fields are all defaults reads false.
+	Declared bool
+}
+
+// ReadZoneUpdater decodes one from a resource.
+func ReadZoneUpdater(r Resource) ZoneUpdater {
+	var out ZoneUpdater
+	out.Name = r.String("updater", "name")
+	out.Namespace = r.String("updater", "namespace")
+	out.Declared = r.Has("updater", "name") ||
+		r.Has("updater", "namespace")
+	return out
+}
+
+// ZoneUpdater's keys, and the values its fields may hold.
+const (
+	ZoneUpdaterKeyName      = "updater/name"
+	ZoneUpdaterKeyNamespace = "updater/namespace"
 )
 
 // Certificate is that kind, read from a compiled object.
@@ -1830,10 +1855,8 @@ const (
 // Gateway is that kind, read from a compiled object.
 type Gateway struct {
 	Authorizer   Authorizer
-	Certificate  CertificateBlock
 	Cors         GatewayCors
 	Description  string
-	Host         HostBlock
 	Id           string
 	Name         string
 	RateLimit    GatewayRateLimit
@@ -1848,10 +1871,8 @@ type Gateway struct {
 func ReadGateway(r Resource) Gateway {
 	var out Gateway
 	out.Authorizer = ReadAuthorizer(r)
-	out.Certificate = ReadCertificateBlock(r)
 	out.Cors = ReadGatewayCors(r)
 	out.Description = r.String("description")
-	out.Host = ReadHostBlock(r)
 	out.Id = r.String("id")
 	out.Name = r.String("name")
 	out.RateLimit = ReadGatewayRateLimit(r)
@@ -1868,10 +1889,8 @@ func ReadGateway(r Resource) Gateway {
 // Gateway's keys, and the values its fields may hold.
 const (
 	GatewayKeyAuthorizer   = "authorizer"
-	GatewayKeyCertificate  = "certificate"
 	GatewayKeyCors         = "cors"
 	GatewayKeyDescription  = "description"
-	GatewayKeyHost         = "host"
 	GatewayKeyId           = "id"
 	GatewayKeyName         = "name"
 	GatewayKeyRateLimit    = "rate_limit"
@@ -2118,10 +2137,8 @@ const (
 
 // Proxy is that kind, read from a compiled object.
 type Proxy struct {
-	Certificate  CertificateBlock
 	Description  string
 	Forward      ProxyForward
-	Host         HostBlock
 	Id           string
 	Name         string
 	RateLimit    ProxyRateLimit
@@ -2136,10 +2153,8 @@ type Proxy struct {
 // ReadProxy decodes one from a resource.
 func ReadProxy(r Resource) Proxy {
 	var out Proxy
-	out.Certificate = ReadCertificateBlock(r)
 	out.Description = r.String("description")
 	out.Forward = ReadProxyForward(r)
-	out.Host = ReadHostBlock(r)
 	out.Id = r.String("id")
 	out.Name = r.String("name")
 	out.RateLimit = ReadProxyRateLimit(r)
@@ -2156,10 +2171,8 @@ func ReadProxy(r Resource) Proxy {
 
 // Proxy's keys, and the values its fields may hold.
 const (
-	ProxyKeyCertificate  = "certificate"
 	ProxyKeyDescription  = "description"
 	ProxyKeyForward      = "forward"
-	ProxyKeyHost         = "host"
 	ProxyKeyId           = "id"
 	ProxyKeyName         = "name"
 	ProxyKeyRateLimit    = "rate_limit"
@@ -2244,25 +2257,34 @@ const (
 )
 
 // ProxyTls is the "tls" block of Proxy, read from a compiled object.
-//
-// EVERY FIELD IN IT IS DEFAULTED, so the compiler writes it whether or not the
-// author did, and the compiled object cannot say which. It has no Declared.
 type ProxyTls struct {
-	Mode string // defaulted
+	DefaultName      string
+	DefaultNamespace string
+	Mode             string // defaulted
+
+	// Declared says the author wrote this block: a field the compiler does not
+	// default is present. A block whose fields are all defaults reads false.
+	Declared bool
 }
 
 // ReadProxyTls decodes one from a resource.
 func ReadProxyTls(r Resource) ProxyTls {
 	var out ProxyTls
+	out.DefaultName = r.String("tls", "default", "name")
+	out.DefaultNamespace = r.String("tls", "default", "namespace")
 	out.Mode = r.String("tls", "mode")
+	out.Declared = r.Has("tls", "default", "name") ||
+		r.Has("tls", "default", "namespace")
 	return out
 }
 
 // ProxyTls's keys, and the values its fields may hold.
 const (
-	ProxyTlsKeyMode       = "tls/mode"
-	ProxyTlsModeNone      = "none"
-	ProxyTlsModeTerminate = "terminate"
+	ProxyTlsKeyDefaultName      = "tls/default/name"
+	ProxyTlsKeyDefaultNamespace = "tls/default/namespace"
+	ProxyTlsKeyMode             = "tls/mode"
+	ProxyTlsModeNone            = "none"
+	ProxyTlsModeTerminate       = "terminate"
 )
 
 // Replication is that kind, read from a compiled object.

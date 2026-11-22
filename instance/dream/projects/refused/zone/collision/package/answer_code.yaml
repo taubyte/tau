@@ -1,0 +1,10 @@
+id: 24b35799-ac0e-4db1-9e47-a60dfad78692
+type: warp
+source: services/answer
+output: dist/worker.js
+build:
+    steps:
+        - name: build
+          image: ghcr.io/samyfodil/wazy-build-js:1.39.0-cjs0.23.0-node22.23.4
+          commands:
+              - rolldown src/index.js --format esm --platform neutral --file dist/worker.js --sourcemap

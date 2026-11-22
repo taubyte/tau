@@ -19,7 +19,7 @@ func gatewayWith(t *testing.T, body string) error {
 		"/project.yaml":       "environments:\n    prod:\n        branches: [\"*\"]\nname: p\n",
 		"/function/edge.yaml": "id: 2dc0e53b-a21a-8576-87ed-bbb7900e9bcb\npackage:\n    name: wasm\nimplements: gateway-router\nexecution:\n    call: route\n    timeout: 1s\n    memory: 16MB\n",
 		"/function/api.yaml":  "id: 7cb45ede-13c8-86c2-9ee6-b1f21bd3f584\npackage:\n    name: wasm\nexecution:\n    call: api\n    timeout: 1s\n    memory: 16MB\n",
-		"/gateway/g.yaml":     "id: c1dca2d7-8956-8cbb-ad51-e0056e796a49\nhost:\n    generated:\n        name: shop\n" + body,
+		"/gateway/g.yaml":     "id: c1dca2d7-8956-8cbb-ad51-e0056e796a49\n" + body,
 	} {
 		assert.NilError(t, afero.WriteFile(fs, path, []byte(doc), 0o644))
 	}
@@ -71,7 +71,7 @@ func auditGateway(t *testing.T, body string) []schema.Finding {
 		"/project.yaml":       "environments:\n    prod:\n        branches: [\"*\"]\nname: p\n",
 		"/function/edge.yaml": "id: 2dc0e53b-a21a-8576-87ed-bbb7900e9bcb\npackage:\n    name: wasm\nimplements: gateway-router\nexecution:\n    call: route\n    timeout: 1s\n    memory: 16MB\n",
 		"/function/api.yaml":  "id: 7cb45ede-13c8-86c2-9ee6-b1f21bd3f584\npackage:\n    name: wasm\nexecution:\n    call: api\n    timeout: 1s\n    memory: 16MB\n",
-		"/gateway/g.yaml":     "id: c1dca2d7-8956-8cbb-ad51-e0056e796a49\nhost:\n    generated:\n        name: shop\n" + body,
+		"/gateway/g.yaml":     "id: c1dca2d7-8956-8cbb-ad51-e0056e796a49\n" + body,
 	} {
 		assert.NilError(t, afero.WriteFile(fs, path, []byte(doc), 0o644))
 	}
@@ -91,7 +91,7 @@ func TestARouterCanLiveInAnotherNamespace(t *testing.T) {
 		"/function/edge.yaml":                "id: 2dc0e53b-a21a-8576-87ed-bbb7900e9bcb\npackage:\n    name: wasm\nexecution:\n    call: nope\n    timeout: 1s\n    memory: 16MB\n",
 		"/namespace/shop/meta.yaml":          "id: f93351e4-d0e4-8f0e-bf20-0489f075a7dc\n",
 		"/namespace/shop/function/edge.yaml": "id: 7cb45ede-13c8-86c2-9ee6-b1f21bd3f584\npackage:\n    name: wasm\nimplements: gateway-router\nexecution:\n    call: route\n    timeout: 1s\n    memory: 16MB\n",
-		"/gateway/g.yaml":                    "id: c1dca2d7-8956-8cbb-ad51-e0056e796a49\nhost:\n    generated:\n        name: shop\nrouter:\n    namespace: /shop\n    name: edge\n",
+		"/gateway/g.yaml":                    "id: c1dca2d7-8956-8cbb-ad51-e0056e796a49\nrouter:\n    namespace: /shop\n    name: edge\n",
 	} {
 		assert.NilError(t, afero.WriteFile(fs, path, []byte(doc), 0o644))
 	}

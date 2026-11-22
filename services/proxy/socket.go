@@ -75,19 +75,39 @@ func (s *Service) socketOf(proj *specs.Project, r specs.Resource, id, name strin
 	return sock
 }
 
-// hostOf is the complete name this proxy answers on: project.Hosts plus the cloud's
-// zone. Empty when a generated host meets a node told no zone, rather than publishing
-// a partial name.
+// hostOf is the complete name this proxy publishes: the first a hosted zone injects
+// onto it, else its generated one, with the cloud's zone. Empty when a generated
+// name meets a node told no zone, rather than publishing a partial name.
 func (s *Service) hostOf(proj *specs.Project, id string) string {
-	kind, scope, name, ok := proj.Locate(id)
-	if !ok {
-		return ""
-	}
-	for _, h := range proj.Hosts() {
-		if h.Kind != kind || h.Name != name || !slices.Equal(h.Scope, scope) {
-			continue
+	for _, h := range s.namesOf(proj, id) {
+		if !h.Generated && !h.External {
+			return h.Fqdn
 		}
-		return h.In(s.cfg.CloudFqdn)
+	}
+	return s.generatedOf(proj, id)
+}
+
+// generatedOf is the complete name the cloud generates for this proxy.
+func (s *Service) generatedOf(proj *specs.Project, id string) string {
+	for _, h := range s.namesOf(proj, id) {
+		if h.Generated {
+			return h.In(s.cfg.CloudFqdn)
+		}
 	}
 	return ""
+}
+
+// namesOf is every name this proxy answers on.
+func (s *Service) namesOf(proj *specs.Project, id string) []specs.Host {
+	kind, scope, name, ok := proj.Locate(id)
+	if !ok {
+		return nil
+	}
+	var out []specs.Host
+	for _, h := range proj.Hosts() {
+		if h.Kind == kind && h.Name == name && slices.Equal(h.Scope, scope) {
+			out = append(out, h)
+		}
+	}
+	return out
 }

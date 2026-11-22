@@ -167,7 +167,7 @@ func TestAuditServedPackages(t *testing.T) {
 
 func TestAWebsiteOfAnythingButFilesIsRefusedWhereItWasWritten(t *testing.T) {
 	found := auditDocs(t, nil, map[string]string{
-		"/website/app.yaml": "id: " + idFor("app") + "\npackage:\n    name: wasm\nhost:\n    generated:\n        name: www\n",
+		"/website/app.yaml": "id: " + idFor("app") + "\npackage:\n    name: wasm\n",
 	})
 	has(t, found, schema.Broken, "serves package wasm")
 	n := 0
@@ -190,15 +190,16 @@ func loweredGateway(t *testing.T, flat map[string]any) map[string]any {
 }
 
 // compileWebsite compiles one website beside the standing packages, its zone's every
-// name covered by one certificate.
+// name covered by one certificate, and the zone injecting www onto it.
 func compileWebsite(t *testing.T, website string) map[string]any {
 	t.Helper()
-	return compileSite(t, website, `[example.com, "*.example.com"]`)
+	return compileSite(t, website, `[example.com, "*.example.com"]`, "www")
 }
 
 // compileSite compiles one website beside the standing packages and the certificate
-// example_com, covering names.
-func compileSite(t *testing.T, website, names string) map[string]any {
+// example_com, covering names, with the zone injecting label onto it; none when label
+// is empty.
+func compileSite(t *testing.T, website, names, label string) map[string]any {
 	t.Helper()
 	fs := afero.NewMemMapFs()
 	assert.NilError(t, afero.WriteFile(fs, "/project.yaml",
@@ -206,7 +207,11 @@ func compileSite(t *testing.T, website, names string) map[string]any {
 	for name, body := range standingPackages {
 		assert.NilError(t, afero.WriteFile(fs, name, []byte(body), 0o644))
 	}
-	assert.NilError(t, afero.WriteFile(fs, "/zone/example_com.yaml", []byte("id: "+idFor("example_com")+"\nfqdn: example.com\n"), 0o644))
+	zone := "id: " + idFor("example_com") + "\nfqdn: example.com\n"
+	if label != "" {
+		zone += "inject:\n    - name: \"" + label + "\"\n      to:\n          website: app\n"
+	}
+	assert.NilError(t, afero.WriteFile(fs, "/zone/example_com.yaml", []byte(zone), 0o644))
 	assert.NilError(t, afero.WriteFile(fs, "/certificate/example_com.yaml", []byte("id: "+idFor("certificate/example_com")+"\nnames: "+names+"\n"), 0o644))
 	assert.NilError(t, afero.WriteFile(fs, "/website/app.yaml", []byte(website), 0o644))
 	c, err := schema.New(schema.WithProject(testProject), schema.WithVirtual(fs, "/"), schema.WithBranch("main"))
@@ -216,34 +221,25 @@ func compileSite(t *testing.T, website, names string) map[string]any {
 	return obj.Flat()
 }
 
-// A name in a zone of the project is served with a certificate covering it: the same
-// name, whatever its case or root dot, or a wildcard over its first label. A
-// certificate covers names in the project's zones only, and a name under the cloud's
-// own zone names none.
+// A name a zone injects is served with the certificate covering it: the same name,
+// whatever its case or root dot, or a wildcard over its first label. A certificate
+// covers names in the project's zones only, and a generated name needs none.
 func TestACertificateCoversWhatNamesIt(t *testing.T) {
-	site := func(host string) string {
-		return "id: " + idFor("app") + "\npackage:\n    name: site\n" + host + "certificate:\n    name: example_com\n"
-	}
-	inZone := func(label string) string {
-		name := ""
-		if label != "" {
-			name = "        name: " + label + "\n"
-		}
-		return site("host:\n    zone:\n        in:\n            name: example_com\n" + name)
-	}
-	type testCase struct{ name, website, names, broken string }
+	site := "id: " + idFor("app") + "\npackage:\n    name: site\n"
+	uncovered := "zone: injects www.example.com onto gateway app, and no certificate of the project covers it"
+	type testCase struct{ name, label, names, broken string }
 	for _, c := range []testCase{
-		{"a wildcard over its first label", inZone("www"), `["*.example.com"]`, ""},
-		{"the apex, by name", inZone(""), `[example.com]`, ""},
-		{"the same name, in another case and with the root's dot", inZone("www"), `["WWW.Example.com."]`, ""},
-		{"a wildcard under another name", inZone("www"), `["*.shop.example.com"]`, "website: is served at www.example.com, which certificate example_com does not cover"},
-		{"another name", inZone("www"), `[api.example.com]`, "website: is served at www.example.com, which certificate example_com does not cover"},
-		{"a name in no zone of the project", inZone("www"), `[www.example.com, shop.example.org]`, "certificate: covers shop.example.org, which is in no zone of this project"},
-		{"a generated name", site("host:\n    generated:\n        name: www\n"), `[example.com]`, "website: names a certificate on a name under the cloud's own zone"},
+		{"a wildcard over its first label", "www", `["*.example.com"]`, ""},
+		{"the apex, by name", "@", `[example.com]`, ""},
+		{"the same name, in another case and with the root's dot", "www", `["WWW.Example.com."]`, ""},
+		{"a wildcard under another name", "www", `["*.shop.example.com"]`, uncovered},
+		{"another name", "www", `[api.example.com]`, uncovered},
+		{"a name in no zone of the project", "www", `[www.example.com, shop.example.org]`, "certificate: covers shop.example.org, which is in no zone of this project"},
+		{"a generated name alone", "", `[example.com]`, ""},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			var broken []string
-			for _, f := range schema.Audit(compileSite(t, c.website, c.names), nil) {
+			for _, f := range schema.Audit(compileSite(t, site, c.names, c.label), nil) {
 				if f.Severity == schema.Broken {
 					broken = append(broken, f.Kind+": "+f.Title)
 				}
@@ -268,14 +264,17 @@ func TestACertificateNameMustBeADNSName(t *testing.T) {
 }
 
 func TestAWebsiteCompilesIntoTheGatewayThatServesItsPackage(t *testing.T) {
-	flat := compileWebsite(t, "id: "+idFor("app")+"\npackage:\n    name: site\nhost:\n    zone:\n        in:\n            name: example_com\n        name: www\ncertificate:\n    name: example_com\npath: /docs\nserve:\n    mode: spa\n")
+	flat := compileWebsite(t, "id: "+idFor("app")+"\npackage:\n    name: site\npath: /docs\nserve:\n    mode: spa\n")
 
 	gw := loweredGateway(t, flat)
 	assert.Equal(t, gw["name"], "app", "the gateway is the website's, under its name")
-	assert.Equal(t, nested(gw, "host", "kind"), "zone")
-	assert.Equal(t, nested(gw, "certificate", "name"), idFor("certificate/example_com"), "and it is served with the website's certificate")
-	assert.Equal(t, nested(gw, "host", "name"), "www")
-	assert.Equal(t, nested(gw, "host", "zone", "in", "name"), idFor("example_com"))
+	var at []string
+	for _, r := range schema.ReachableNames(flat) {
+		if r.ID == idOfName(t, flat, "gateway", "app") {
+			at = append(at, r.Name)
+		}
+	}
+	assert.DeepEqual(t, at, []string{"app", "www"})
 	assert.Equal(t, nested(gw, "route", "path"), "/docs")
 	assert.Equal(t, nested(gw, "route", "strip_prefix"), true, "a site is built for /")
 	assert.Equal(t, nested(gw, "route", "handler", "kind"), "package")
@@ -285,10 +284,9 @@ func TestAWebsiteCompilesIntoTheGatewayThatServesItsPackage(t *testing.T) {
 }
 
 func TestAWebsiteAtTheRootTakesTheDefaults(t *testing.T) {
-	flat := compileWebsite(t, "id: "+idFor("app")+"\npackage:\n    name: site\nhost:\n    generated:\n        name: www\n")
+	flat := compileSite(t, "id: "+idFor("app")+"\npackage:\n    name: site\n", `[example.com]`, "")
 
 	gw := loweredGateway(t, flat)
-	assert.Equal(t, nested(gw, "host", "kind"), "generated")
 	assert.Equal(t, nested(gw, "route", "path"), "/")
 	assert.Equal(t, nested(gw, "route", "handler", "mode"), "static")
 }
@@ -320,7 +318,7 @@ func TestAuditHostWorlds(t *testing.T) {
 	found = auditDocs(t, nil, map[string]string{
 		"/function/t.yaml": fn("gateway-transformer"),
 		"/service/a.yaml":  app,
-		"/proxy/p.yaml":    "id: 09b83a85-a957-8020-b4be-3f4bc085572b\nhost:\n    generated:\n        name: db\ntransformers:\n    - name: t\nforward:\n    service:\n        name: a\n        port: p\n",
+		"/proxy/p.yaml":    "id: 09b83a85-a957-8020-b4be-3f4bc085572b\ntransformers:\n    - name: t\nforward:\n    service:\n        name: a\n        port: p\n",
 	})
 	has(t, found, schema.Broken, "is used as a proxy-transformer")
 }
@@ -541,10 +539,10 @@ func TestATargetWithNoNameIsRefused(t *testing.T) {
 	type testCase struct{ name, path, doc, contains string }
 	for _, tc := range []testCase{
 		{"a gateway's handler", "/gateway/ask.yaml",
-			"id: c1dca2d7-8956-8cbb-ad51-e0056e796a49\nhost:\n    generated:\n        name: ask\nroute:\n    path: /\n    handler:\n        agent: {}\n",
+			"id: c1dca2d7-8956-8cbb-ad51-e0056e796a49\nroute:\n    path: /\n    handler:\n        agent: {}\n",
 			"route/handler/agent/name"},
 		{"a proxy's forward", "/proxy/postgres.yaml",
-			"id: 09b83a85-a957-8020-b4be-3f4bc085572b\nservice: postgres\nhost:\n    generated:\n        name: db\nforward:\n    service: {}\n",
+			"id: 09b83a85-a957-8020-b4be-3f4bc085572b\nservice: postgres\nforward:\n    service: {}\n",
 			"forward/service/name"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

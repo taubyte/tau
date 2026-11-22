@@ -262,20 +262,18 @@ func cpuLimit() *Attribute {
 		Doc("CPU", "Ceiling in millicores: 1000 is one core, 250 a quarter of one. Absent means no ceiling — it competes for what is free."))
 }
 
-// certificateRef names the certificate resource a name in a zone of the project is
-// served with. A name under the cloud's own zone names none: the cloud's wildcard
-// covers it. A gateway always answers TLS, so it must name one there; a proxy only
-// when it terminates, which the audit asks.
-func certificateRef(section string, required bool) []*Attribute {
-	name := []AttrOption{IsVariableName(), Ref("certificate"), Field("Certificate"), InSection(section), ShowWhen(Key("host", "kind"), "zone")}
-	if required {
-		name = append(name, RequiredWhen(Key("host", "kind"), "zone"))
-	}
+// certificateDefault is the certificate a terminating proxy serves to a client that
+// names no host in its handshake. Every other name is served with the certificate
+// covering it, which nothing names.
+func certificateDefault(section string) []*Attribute {
+	shown := ShowWhen(Key("tls", "mode"), "terminate")
 	return []*Attribute{
-		String(Key("certificate", "namespace"), IsNamespacePath(), InSection(section), ShowWhen(Key("host", "kind"), "zone"),
-			Doc("Certificate Namespace", "Where that certificate lives. Omitted means this resource's own scope, then its parents.")),
-		String(Key("certificate", "name"), append(name,
-			Doc("Certificate", "The certificate this name is served with. Its names must cover this one."))...),
+		String(Key("tls", "default", "namespace"), IsNamespacePath(), InSection(section), shown,
+			Doc("Default Certificate Namespace", "Where that certificate lives. Omitted means this resource's own scope, then its parents.")),
+		// Not RequiredWhen: a proxy no zone injects a name onto is reached only at its
+		// generated name, whose certificate is the cloud's (checkCertificates).
+		String(Key("tls", "default", "name"), IsVariableName(), Ref("certificate"), InSection(section), shown,
+			Doc("Default Certificate", "Served to a client that names no host in its handshake, e.g. one dialling an address. A client naming a host gets the project's certificate covering it. Required once a zone injects a name onto this proxy.")),
 	}
 }
 
@@ -459,38 +457,6 @@ var channelServerKinds = []string{"service", "function"}
 // hold a raw connection open. An Either() with one branch so it reads like a
 // route's handler.
 var proxyHandlerKinds = []string{"service"}
-
-// hostAttributes is how anything internet-reachable gets its name. The generated
-// part stays out of the config: a project's label is derived from its id
-// (ProjectLabel) and only the cloud's fqdn is unknown until deploy, so one repo
-// deploys to any cloud.
-//
-//	host:
-//	    generated:
-//	        name: shop        # shop.<project>.<cloud>
-//
-//	host:
-//	    zone:
-//	        in:
-//	            name: example_com
-//	        name: shop        # shop.example.com
-//
-// A zone, not a domain, so the cloud publishes what the resource needs (A/AAAA,
-// SRV for an L4 proxy) and its wildcard covers generated names. Omitting `name`
-// means the apex.
-func hostAttributes(section string) []*Attribute {
-	return []*Attribute{
-		String(Key("host", "kind"), Path("host", Either("generated", "zone")), Captures(), Field("HostKind"), InSection(section),
-			Doc("Host", "generated: a name under the cloud's own zone, resolved when it is deployed. zone: a name in a zone you own and delegated here.")),
-		String(Key("host", "name"), Path("host", Either("generated", "zone"), "name"), IsVariableName(), InSection(section),
-			Doc("Name", "The label within that zone, e.g. \"shop\". Omit it for the zone apex.")),
-		// Inbound: the zone answers for this name, so no arrow from the gateway to it.
-		String(Key("host", "zone", "in", "namespace"), IsNamespacePath(), InSection(section),
-			Doc("Namespace", "Where that zone lives. Omitted means this resource's own scope, then its parents.")),
-		String(Key("host", "zone", "in", "name"), Path("host", Either("generated", "zone"), "in", "name"), IsVariableName(), Ref("zone", Inbound()), RequiredWhen(Key("host", "kind"), "zone"), InSection(section), ShowWhen(Key("host", "kind"), "zone"),
-			Doc("Zone", "The zone this name lives in, as \"zone/<name>\". Only for a zone you own; a generated name has no zone to choose.")),
-	}
-}
 
 // A database names its data model and, inside it, the engine:
 //
@@ -991,8 +957,7 @@ var V2Resources = []*Node{
 	// client-side router, the 404 page with 404 otherwise.
 	DefineGroup("website",
 		resource(
-			commonAttributes(append(append(packageRef(), hostAttributes("naming")...),
-				certificateRef("naming", true)[0], certificateRef("naming", true)[1],
+			commonAttributes(append(packageRef(),
 				String(Key("path"), Default("/"), InSection("serving"),
 					Doc("Path", "Where on that name the site is mounted. Anything but / is stripped before a file is looked up, so the site is built for / either way.")),
 				String(Key("serve", "index"), Default("index.html"), InSection("serving"),
@@ -1002,9 +967,8 @@ var V2Resources = []*Node{
 				String(Key("serve", "not_found"), InSection("serving"), ShowWhen(Key("serve", "mode"), staticServing),
 					Doc("Not Found Document", "Returned with 404 for a path the site does not have. Omitted means a bare 404.")),
 			)...),
-			GroupDoc("A static website: a package of type assets, served at a name. It compiles into the gateway that serves it."), Icon("globe"), Category("internet"),
+			GroupDoc("A static website: a package of type assets, served at its generated name and at any a zone injects onto it. It compiles into the gateway that serves it."), Icon("globe"), Category("internet"),
 			secIdentity, secAccess, secCode,
-			Section("naming", "Naming", "The name the site answers on, and where its certificate comes from."),
 			Section("serving", "Serving", "Where the site is mounted, and what it returns for a path it does not have."),
 			Resource("website", "Website", "Website", "website"),
 
@@ -1013,12 +977,6 @@ var V2Resources = []*Node{
 				Into("gateway",
 					Named(Attr("name")),
 					Carries(Concat(Text("serves website "), Attr("name"))),
-					Sets(Key("host", "kind"), Attr(Key("host", "kind"))),
-					Sets(Key("host", "name"), Attr(Key("host", "name"))),
-					Sets(Key("host", "zone", "in", "namespace"), Attr(Key("host", "zone", "in", "namespace"))),
-					Sets(Key("host", "zone", "in", "name"), Attr(Key("host", "zone", "in", "name"))),
-					Sets(Key("certificate", "namespace"), Attr(Key("certificate", "namespace"))),
-					Sets(Key("certificate", "name"), Attr(Key("certificate", "name"))),
 					Sets(Key("routing"), Text("route")),
 					Sets(Key("route", "path"), Attr("path")),
 					Sets(Key("route", "match"), Text("prefix")),
@@ -1164,35 +1122,45 @@ var V2Resources = []*Node{
 			Resource("sync", "Sync", "Sync", "sync"),
 		)),
 
-	// A DNS zone this cloud is authoritative for, owned and delegated by the project
-	// (the cloud's own zone is never declared; see hostAttributes). Apart from
-	// gateways: it answers what a name resolves to at all. `records` are zone-file
+	// A DNS zone of the project: one this cloud answers for (hosted), or one another
+	// provider answers for (external), where an updater function writes what the zone
+	// injects. The cloud's own zone is never declared: every gateway, website and proxy
+	// answers on a name the cloud generates in it, and a zone injects further names
+	// onto them. Apart from those it answers what a name resolves to at all. `records` are zone-file
 	// presentation lines, the format providers import and export, at the cost of
 	// per-field validation. A gateway's fqdn needs no record here.
 	DefineGroup("zone",
 		resource(
 			commonAttributes(
-				String("fqdn", IsFqdn(), Required(), Field("Fqdn"), Accessor("FQDN"), EmitValidation("zone", "dns"), InSection("identity"), Doc("Zone", "The zone apex this cloud answers for, e.g. \"example.com\". Delegate it with NS records at your registrar. The cloud's OWN zone is not declared here — it is generated, and a resource reaches it with host.generated.")),
+				String("fqdn", IsFqdn(), Required(), Field("Fqdn"), Accessor("FQDN"), EmitValidation("zone", "dns"), InSection("identity"), Doc("Zone", "The zone apex, e.g. \"example.com\". A hosted zone is delegated here with NS records at your registrar. The cloud's OWN zone is not declared here: every gateway, website and proxy already answers on a name generated in it.")),
+				String("type", InSet(hostedZone, externalZone), Default(hostedZone), InSection("identity"),
+					Doc("Type", "hosted: this cloud answers for the zone, from its records and the names it injects. external: another provider answers for it, and the updater writes the injected names there.")),
+				String(Key("updater", "name"), IsVariableName(), Ref("function", ByName(), Serves()), RequiredWhen(Key("type"), externalZone), ShowWhen(Key("type"), externalZone), InSection("inject"),
+					Doc("Updater", "A function the cloud calls on each deploy with every name this zone injects, to make the provider that answers for it match.")),
+				String(Key("updater", "namespace"), IsNamespacePath(), ShowWhen(Key("type"), externalZone), InSection("inject"),
+					Doc("Updater Namespace", "Where that function lives. Omitted means this resource's own scope, then its parents.")),
 				// A file, a resolver, or both, not a switch: the file is what is known at deploy
 				// (including NS delegations), the resolver answers the rest. Neither is required.
 				// The lines here are what the node serves until a file can reach the compiled
 				// object.
-				StringSlice("records", InSection("records"),
+				StringSlice("records", InSection("records"), ShowWhen(Key("type"), hostedZone),
 					Doc("Records", "Zone-file lines, e.g. \"www 300 IN A 1.2.3.4\", \"@ 3600 IN MX 10 mail.example.com.\".")),
 
-				String("file", IsRepoPath(), Inlined("records"), InSection("records"),
+				String("file", IsRepoPath(), Inlined("records"), InSection("records"), ShowWhen(Key("type"), hostedZone),
 					Doc("Zone File", "Path to a zone file in this repository, e.g. \"dns/example.com.zone\". Served with this zone's fqdn as $ORIGIN. Use NS records in it to delegate a subtree elsewhere.")),
 
 				// Asked only for what the file does not answer: the more specific statement wins.
-				String(Key("resolver", "name"), IsVariableName(), Ref("function", ByName(), Serves()), InSection("records"),
+				String(Key("resolver", "name"), IsVariableName(), Ref("function", ByName(), Serves()), InSection("records"), ShowWhen(Key("type"), hostedZone),
 					Doc("Resolver", "A function asked for names this zone's file does not answer. Built against the dns-resolver world. Without a file it answers the whole zone.")),
-				String(Key("resolver", "namespace"), IsNamespacePath(), InSection("records"),
+				String(Key("resolver", "namespace"), IsNamespacePath(), InSection("records"), ShowWhen(Key("type"), hostedZone),
 					Doc("Resolver Namespace", "Where that function lives. Omitted means this resource's own scope, then its parents.")),
 			),
-			GroupDoc("A DNS zone served authoritatively by this cloud: a zone file you own, and a function asked for the names it does not carry."), Category("internet"), Icon("dns"),
+			Nested(injectGroup()),
+			GroupDoc("A DNS zone of yours: the names it points at your gateways, websites and proxies, and, when this cloud answers for it, a zone file and a function asked for the names it does not carry."), Category("internet"), Icon("dns"),
 			secIdentity, secAccess,
 
-			Section("records", "Answers", "What this zone answers with: a zone file, or a function."),
+			Section("inject", "Inject", "The names this zone points at a gateway, website or proxy, and who writes them when another provider answers for it."),
+			Section("records", "Answers", "What this cloud answers for the zone with: a zone file, or a function."),
 			Resource("zone", "Zone", "Zone", "zone"),
 		)),
 
@@ -1229,8 +1197,8 @@ var V2Resources = []*Node{
 	//	        name: checkout
 	DefineGroup("gateway",
 		resource(
-			// A gateway with no host block is reachable only mounted beneath another.
-			append(append(append(append(append(append(identityAttributes(), hostAttributes("naming")...),
+			// Every gateway answers on its generated name; a zone injects further names.
+			append(append(append(append(append(identityAttributes(),
 				routerAttributes("route", "gateway-router", "router")...),
 				routerAttributes("handler", "gateway-router", "route", "router")...),
 				// Either a router or routes, and inside a route a handler or its own router;
@@ -1240,7 +1208,6 @@ var V2Resources = []*Node{
 				// Not Required: a router may route everything.
 				String(Key("route", "target"), Path("route", Either("handler", "router")), Captures(), InSection("handler"),
 					Doc("Target", "handler: where the request ends. router: a function that says where it should go.")),
-				certificateRef("naming", true)[0], certificateRef("naming", true)[1],
 
 				// Nesting is declared by Path, never spelled into the key, so each level merges
 				// (engine/keys.go).
@@ -1290,9 +1257,8 @@ var V2Resources = []*Node{
 			), httpAuthorizerAttributes()...), httpAuthorizerAttributes("route")...),
 			Nested(transformersGroup()),
 			GroupDoc("A name, the policy at it, and what it serves — one static route, or a function that routes."), Category("internet"), Icon("route"), Footprint(),
-			AnswersAt("host"),
+			Answers(),
 			secIdentity, secTransformers,
-			Section("naming", "Naming", "The name served, and where its certificate comes from."),
 			Section("route", "Route", "The path served and how it is matched."),
 			Section("handler", "Handler", "What serves it."),
 			Section("cache", "Cache", "What this name keeps of an answer, and for how long."),
@@ -1312,7 +1278,7 @@ var V2Resources = []*Node{
 	// conventional port (`service`) and `psql -h db.shop.example.com` just works.
 	DefineGroup("proxy",
 		resource(
-			append(append(append(identityAttributes(), hostAttributes("listener")...),
+			append(append(append(identityAttributes(), certificateDefault("listener")...),
 				routerAttributes("forward", "proxy-router", "router")...),
 				String(Key("routing"), Path(Either("forward", "router")), Captures(), Required(), InSection("forward"),
 					Doc("Routing", "forward: every connection goes to the workload named below. router: a function picks one per connection.")),
@@ -1325,8 +1291,6 @@ var V2Resources = []*Node{
 				// there is nothing to pass through to.
 				String(Key("tls", "mode"), InSet("none", "terminate"), Default("none"), Field("TLSMode"), InSection("listener"),
 					Doc("TLS", "none: an opaque pipe, whatever the protocol does about TLS is its own business. terminate: the proxy answers TLS and hands plaintext to the workload.")),
-				// Not RequiredWhen: only a proxy that terminates presents one (checkCertificates).
-				certificateRef("listener", false)[0], certificateRef("listener", false)[1],
 
 				// `forward`, not `handler`: a proxy handles nothing, it forwards bytes.
 				String(Key("forward", "kind"), Path("forward", Either(proxyHandlerKinds...)), Captures(), Field("HandlerKind"), InSection("forward"),
@@ -1359,7 +1323,7 @@ var V2Resources = []*Node{
 			),
 			Nested(transformersGroup()),
 			GroupDoc("An allocated address that accepts a raw connection and streams it to a workload over p2p — to a fixed one, or to whichever a function picks. For everything a gateway cannot parse."), Category("internet"), Icon("plug"),
-			AnswersAt("host"),
+			Answers(),
 			secIdentity, secTransformers,
 			Section("listener", "Listener", "The protocol carried, the name it is reached by, and whether TLS stops here."),
 			Section("forward", "Forward", "The workload on the other end."),
@@ -1979,6 +1943,37 @@ func stepsGroup() *Node {
 // replicatedKinds are what a replication may copy: the stores whose copies the
 // platform keeps in step across regions.
 var replicatedKinds = []string{"database", "volume"}
+
+// The two ways a zone is answered for: by this cloud, or by another provider an
+// updater writes to.
+const (
+	hostedZone   = "hosted"
+	externalZone = "external"
+)
+
+// injectGroup is the names a zone points at the resources answering on them. Which
+// key under `to` is present is the target's kind: no captured Either(), because a
+// list element is written back as data (checkInjects refuses none or two).
+//
+//	inject:
+//	    - name: shop          # shop.example.com
+//	      to: {gateway: shop}
+//	    - name: "@"           # the apex
+//	      to: {proxy: edge, namespace: /eu}
+func injectGroup() *Node {
+	return DefineList("inject", []*Attribute{
+		String("name", Required(), IsZoneName(), InSection("inject"),
+			Doc("Name", "The name within this zone, e.g. \"shop\" for shop.example.com, or \"@\" for the zone apex.")),
+		String(Key("to", "gateway"), Path("to", "gateway"), IsVariableName(), Ref("gateway", ByName(), Serves()), InSection("inject"),
+			Doc("Gateway", "The gateway answering on this name.")),
+		String(Key("to", "website"), Path("to", "website"), IsVariableName(), Ref("website", ByName(), Serves()), InSection("inject"),
+			Doc("Website", "The website answering on this name.")),
+		String(Key("to", "proxy"), Path("to", "proxy"), IsVariableName(), Ref("proxy", ByName(), Serves()), InSection("inject"),
+			Doc("Proxy", "The proxy answering on this name. A proxy owns its address, so no other entry may name it too.")),
+		String(Key("to", "namespace"), Path("to", "namespace"), IsNamespacePath(), InSection("inject"),
+			Doc("Namespace", "Where that resource lives. Omitted means this zone's own scope, then its parents.")),
+	}, GroupDoc("The names this zone points at a gateway, website or proxy. Each still answers on its generated name too."))
+}
 
 func transformersGroup() *Node {
 	return DefineList("transformers", []*Attribute{

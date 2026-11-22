@@ -1,5 +1,5 @@
 name: certuncovered
-description: a gateway naming a certificate that does not cover its name, which must be refused
+description: a zone injecting a name onto a gateway that no certificate covers, though one covers another name, which must be refused
 environments:
     prod:
         branches: ["*"]

@@ -1,12 +1,5 @@
 id: c996a396-d88b-8c9a-95c7-5f1f752b881b
 description: runs where the root does, in both regions, in front of the origin running beside it
-host:
-    zone:
-        in:
-            name: example_com
-        name: www
-certificate:
-    name: example_com
 route:
     path: /
     match: prefix

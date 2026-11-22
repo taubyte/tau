@@ -63,6 +63,10 @@ var (
 
 	certificateScopeConsumed = excuse{handled, "the namespace half of a certificate reference. The compile resolved the name beside it to the certificate's ID, so the scope was consumed resolving it."}
 
+	injectWalked = excuse{handled, "a zone's inject entries: schema.ReachableNames resolves each to the resource it names, and pkg/specs walks that for every name it reports (Hosts, At). The schema package does not import pkg/specs, so this test cannot see the read."}
+
+	externalZoneRefused = excuse{handled, "an external zone's updater. plm refuses a project with an external zone by name (ErrNotServed): nothing calls the updater yet, so its provider would never be told the names the cloud serves in it."}
+
 	certificateNamesAudited = excuse{notServed, "the names a certificate covers. Nothing orders by the resource yet: cm orders one name at a time, as a gateway serves it, and the audit has checked each served name is one of these (checkCertificates). Every name is still ordered before it is served, one order each: slower, never wrong."}
 
 	deadLetterScopeConsumed = excuse{handled, "the namespace half of a dead-letter reference. The compile resolved the name to another queue's ID, so the scope was consumed resolving it."}
@@ -73,7 +77,7 @@ var (
 
 	agentLowered = excuse{handled, "consumed by the agent's lowering: limits/timeout and limits/memory become the loop function's execution/timeout and execution/memory, and the memory block becomes a vector database's dimensions and size. The interpreter keeps its lowering terms unexported, so this test cannot see that consumption."}
 
-	websiteLowered  = excuse{handled, "consumed by the website's lowering: host/* and certificate/* become its gateway's, and serve/* the package handler's index, mode and not_found, which the gateway reads. The interpreter keeps its lowering terms unexported, so this test cannot see that consumption."}
+	websiteLowered  = excuse{handled, "consumed by the website's lowering: serve/* becomes the package handler's index, mode and not_found, which the gateway reads. The interpreter keeps its lowering terms unexported, so this test cannot see that consumption."}
 	workflowLowered = excuse{handled, "consumed by the workflow's lowering: a step's retry budget becomes its queue's max_attempts, delay and retry/*, `on_error` becomes its dead-letter queue, `call/*` becomes the step driver's grant on the function it calls, and `start` becomes the entry record worker reads at entry/start/*. The interpreter keeps its lowering terms unexported, so this test cannot see that consumption."}
 )
 
@@ -101,9 +105,15 @@ var unread = map[string]excuse{
 	"secret/rotation": advisoryRotation,
 
 	"sync/queue/dead_letter/namespace": deadLetterScopeConsumed,
-	"gateway/certificate/namespace":    certificateScopeConsumed,
-	"proxy/certificate/namespace":      certificateScopeConsumed,
+	"proxy/tls/default/namespace":      certificateScopeConsumed,
 	"certificate/names":                certificateNamesAudited,
+
+	"zone/to/gateway":        injectWalked,
+	"zone/to/website":        injectWalked,
+	"zone/to/proxy":          injectWalked,
+	"zone/to/namespace":      injectWalked,
+	"zone/updater/name":      externalZoneRefused,
+	"zone/updater/namespace": externalZoneRefused,
 
 	"cache/replicated":      replicationRaftOnly,
 	"storage/streaming/ttl": streamingStorageRefused,
@@ -114,15 +124,9 @@ var unread = map[string]excuse{
 	"agent/memory/embedder/name":      agentLowered,
 	"agent/memory/embedder/namespace": agentLowered,
 
-	"website/host/kind":              websiteLowered,
-	"website/host/name":              websiteLowered,
-	"website/host/zone/in/name":      websiteLowered,
-	"website/host/zone/in/namespace": websiteLowered,
-	"website/certificate/name":       websiteLowered,
-	"website/certificate/namespace":  websiteLowered,
-	"website/serve/index":            websiteLowered,
-	"website/serve/mode":             websiteLowered,
-	"website/serve/not_found":        websiteLowered,
+	"website/serve/index":     websiteLowered,
+	"website/serve/mode":      websiteLowered,
+	"website/serve/not_found": websiteLowered,
 
 	"workflow/attempts":         workflowLowered,
 	"workflow/backoff/interval": workflowLowered,
@@ -176,7 +180,6 @@ var readers = map[string][]string{
 	"services/gateway/bus.go":     {"bus"},
 	// tls.go is which certificate answers a gateway's name: the node binds
 	// the listener, and the gateway is asked per handshake.
-	"services/gateway/tls.go": {"gateway", "certificate"},
 
 	// A proxy's. It terminates its own TLS — it IS its socket, where a
 	// gateway's is the node's.
@@ -262,18 +265,12 @@ func TestEveryDeclaredAttributeIsReadBySomething(t *testing.T) {
 		if kind == "" || len(group.Children) == 0 {
 			continue
 		}
-		answersAt := engine.AnswersAtOf(group.Children[0])
 		typed := typedFields(t, root, kind)
 		inlined := inlinedInto(group.Children[0])
 
 		for _, key := range schema.AttributeNames(kind) {
 			switch {
 			case viaVocabulary[key]:
-				continue
-			// The whole block, not the field: ReachableNames reads a kind's
-			// naming block to compute what it answers at, addressing it by the
-			// name the vocabulary gives rather than by a spelled path.
-			case answersAt != "" && (key == answersAt || strings.HasPrefix(key, answersAt+"/")):
 				continue
 			case typed[key]:
 				continue

@@ -1,12 +1,5 @@
 id: 1d0f48d6-70e3-89bc-bcae-662c2df044ba
 description: the one way in
-host:
-    zone:
-        in:
-            name: example_org
-        name: ledgerb
-certificate:
-    name: example_org
 route:
     path: /
     match: prefix

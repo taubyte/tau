@@ -30,6 +30,9 @@ type core struct {
 
 	// ZoneKind is the kind a cloud is authoritative for names under.
 	ZoneKind string
+
+	// CertificateKind is the kind whose names say which certificate serves a name.
+	CertificateKind string
 }
 
 // RenderCore emits the reader core for a package.
@@ -54,5 +57,7 @@ func RenderCore(pkg string) ([]byte, error) {
 		NamespaceSeg: namespace,
 		ScopeKinds:   kinds,
 		ZoneKind:     "zone",
+
+		CertificateKind: "certificate",
 	}, "specs core")
 }

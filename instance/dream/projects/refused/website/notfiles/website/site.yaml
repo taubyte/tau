@@ -2,6 +2,3 @@ id: 78ed44df-c350-8a21-a7b6-53fe2207cd02
 description: names the component as if it were files
 package:
     name: module
-host:
-    generated:
-        name: site

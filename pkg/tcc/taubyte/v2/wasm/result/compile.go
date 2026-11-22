@@ -111,10 +111,14 @@ func Compile(fs afero.Fs, branch, project string, cut Cut) (map[string]any, erro
 	}
 
 	// What each resource is reached at, assembled by the schema; the cloud's fqdn
-	// stays absent.
+	// stays absent. A drawing shows one name per resource: the first a zone injects
+	// onto it, else the one generated for it.
 	names := map[string]any{}
-	for id, r := range schema.ReachableNames(flatObj) {
-		names[id] = map[string]any{
+	for _, r := range schema.ReachableNames(flatObj) {
+		if held, ok := names[r.ID].(map[string]any); ok && (held["generated"] == false || r.Generated) {
+			continue
+		}
+		names[r.ID] = map[string]any{
 			"name": r.Name, "zone": r.Zone, "fqdn": r.Fqdn, "generated": r.Generated,
 		}
 	}

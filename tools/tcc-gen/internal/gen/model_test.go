@@ -71,16 +71,38 @@ func TestSharedBlocksAreFoundNotListed(t *testing.T) {
 }
 
 func TestACoreNameIsNotShadowed(t *testing.T) {
-	_, types := modelOf(t)
-	require.Equal(t, "HostBlock", memberOf(t, types["Gateway"], "Host").goType())
+	// No block of the vocabulary is named after a core declaration today, so the
+	// core is given one a shared block is named after.
+	reserved := reservedNames("specs")
+	require.True(t, reserved["Host"], "the core's own names are reserved")
+	reserved["Router"] = true
+	var kinds []string
+	for _, g := range v2.GenerationRoot() {
+		if name, _ := g.Match.(string); name != "" && len(g.Children) > 0 {
+			kinds = append(kinds, name)
+		}
+	}
+	m := buildModel(v2.GenerationRoot(), kinds, reserved)
+	for _, td := range m.order {
+		if td.name == "Proxy" {
+			require.Equal(t, "RouterBlock", memberOf(t, td, "Router").goType())
+			return
+		}
+	}
+	t.Fatal("no proxy in the model")
 }
 
 func TestABlockOfDefaultsHasNoDeclared(t *testing.T) {
 	_, types := modelOf(t)
-	// A proxy's tls is one defaulted mode: every proxy carries it.
-	require.False(t, types["ProxyTls"].hasDeclared)
-	require.Contains(t, string(types["ProxyTls"].render()), "EVERY FIELD IN IT IS DEFAULTED")
-	require.NotContains(t, string(types["ProxyTls"].render()), "Declared bool")
+	// No block of the vocabulary is all defaults today; one made of a defaulted mode
+	// alone, as a proxy's tls was, is carried by every resource.
+	defaulted := &typeDef{role: "block", name: "ProxyTls", key: "tls", owners: []*typeDef{types["Proxy"]}}
+	defaulted.members = []member{memberOf(t, types["ProxyTls"], "Mode")}
+	require.Contains(t, string(defaulted.render()), "EVERY FIELD IN IT IS DEFAULTED")
+	require.NotContains(t, string(defaulted.render()), "Declared bool")
+
+	// A proxy's tls carries its default certificate, which nothing defaults.
+	require.True(t, types["ProxyTls"].hasDeclared)
 
 	// A checkpoint's interval is defaulted and its rpo budget is not, so the
 	// budget is the evidence.

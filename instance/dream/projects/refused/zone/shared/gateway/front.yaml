@@ -1,0 +1,8 @@
+id: 63584b16-b782-4392-ab0e-7e59a8e97751
+description: the same name, over http
+route:
+    path: /
+    handler:
+        service:
+            name: whoami
+            port: http

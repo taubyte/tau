@@ -53,6 +53,11 @@ var (
 	// record `tau domain claim` prints. A deploy that published it would let
 	// any project answer for any domain.
 	ErrUnproven = errors.New("deploy: a custom domain is not proven to be the project's")
+
+	// ErrNotServed is a declaration this cloud would serve weaker than written:
+	// an external zone, whose updater nothing calls, so its provider would never
+	// be told the names the cloud serves in it.
+	ErrNotServed = errors.New("deploy: this cloud cannot serve the project as declared")
 )
 
 // Domains proves a custom domain is a project's. services/cm's Domains is one.
@@ -220,6 +225,10 @@ func (d *Deploy) Run(ctx context.Context, w run.Work, out run.Output) error {
 		return err
 	}
 	say(out, "compiled %s", name)
+
+	if external := p.ExternalZones(); len(external) > 0 {
+		return fmt.Errorf("%w: zone %s is external, and this cloud calls no updater yet", ErrNotServed, external[0].Name)
+	}
 
 	proven := map[string]bool{}
 	for _, z := range p.Zones() {

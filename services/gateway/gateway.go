@@ -221,7 +221,7 @@ func (s *Service) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 
 	cors(w, r, m.gateway.Cors, name)
 
-	if why := s.cleartext(proj, m, r); why != "" {
+	if why := s.cleartext(proj, r, name); why != "" {
 		refuse(w, http.StatusMisdirectedRequest, why)
 		return
 	}

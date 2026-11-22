@@ -1,0 +1,6 @@
+id: fc4152be-5752-460a-bfdc-0a36a1e93262
+description: the raw socket on the name the zone also points at the gateway
+forward:
+    service:
+        name: whoami
+        port: http

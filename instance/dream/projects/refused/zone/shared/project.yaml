@@ -1,0 +1,5 @@
+name: zoneshared
+description: a zone pointing one name at a proxy and a gateway, though a proxy owns its address, which must be refused
+environments:
+    prod:
+        branches: ["*"]

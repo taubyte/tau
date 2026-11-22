@@ -1,12 +1,5 @@
 id: b898ef5a-21cb-867f-924d-e19ed43db45e
 description: the one way in
-host:
-    zone:
-        in:
-            name: example_com
-        name: shared
-certificate:
-    name: example_com
 route:
     path: /
     match: prefix

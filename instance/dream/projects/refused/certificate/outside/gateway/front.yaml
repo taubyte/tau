@@ -1,12 +1,5 @@
 id: 912efdd0-492e-494f-8c9c-5c56f8b1ebc7
 description: served at www, which its certificate covers
-host:
-    zone:
-        in:
-            name: example_com
-        name: www
-certificate:
-    name: example_com
 route:
     path: /
     handler:

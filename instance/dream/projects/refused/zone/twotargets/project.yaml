@@ -1,0 +1,5 @@
+name: zonetwotargets
+description: a zone pointing one name at a gateway and a proxy in one entry, which must be refused before either is looked for
+environments:
+    prod:
+        branches: ["*"]

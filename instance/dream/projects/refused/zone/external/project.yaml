@@ -1,0 +1,5 @@
+name: zoneexternal
+description: an external zone carrying records, which another provider answers for, which must be refused
+environments:
+    prod:
+        branches: ["*"]

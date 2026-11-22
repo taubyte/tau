@@ -1,3 +1,7 @@
 id: f984b434-738e-4f41-b165-099c15d26afd
 description: the zone this project answers for
 fqdn: example.com
+inject:
+    - name: db
+      to:
+          proxy: db

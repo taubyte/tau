@@ -3,49 +3,65 @@ package proxy
 import (
 	"crypto/tls"
 	"fmt"
+	"strings"
 
 	"github.com/taubyte/tau/pkg/certificate"
 	"github.com/taubyte/tau/pkg/specs"
 )
 
-// A proxy is the socket, so it terminates TLS itself. One on a name under the cloud's
-// zone answers with the operator's wildcard, via pkg/certificate, the same code that
-// terminates a gateway's names. One in a zone of the project names a certificate
-// resource, which cm orders or keeps once it is uploaded; a proxy holds neither yet,
-// so it binds nothing.
+// A proxy is the socket, so it terminates TLS itself, choosing per handshake by the
+// name the client asks for. A name under the cloud's zone, its generated one, is
+// answered with the operator's wildcard, via pkg/certificate, the same code that terminates a gateway's names. A
+// name a zone injects is answered with the project certificate covering it, and a
+// client naming none with the proxy's default; cm orders the one and keeps the
+// other once it is uploaded, and a proxy holds neither yet, so those handshakes
+// fail.
 
 // terminates says this proxy answers the TLS handshake itself.
 func terminates(r specs.Resource) bool {
 	return specs.ReadProxy(r).Tls.Mode == specs.ProxyTlsModeTerminate
 }
 
-// certificateFor is the certificate this proxy answers with, or an error
-// naming what is missing.
-func (s *Service) certificateFor(proj *specs.Project, r specs.Resource, host string) (*tls.Config, error) {
+// certificateFor is how this proxy answers a handshake, or an error naming why it
+// cannot answer even its generated name.
+func (s *Service) certificateFor(proj *specs.Project, r specs.Resource, id string) (*tls.Config, error) {
 	if !terminates(r) {
 		return nil, nil
 	}
-	if named := specs.ReadProxy(r).Certificate.Name; named != "" {
-		return nil, fmt.Errorf("%w: it names certificate %s, which %s", ErrUnservable, named, notHeld(proj, named))
-	}
-	cert, err := s.wildcardFor(host)
+	wildcard, err := s.wildcardFor(s.generatedOf(proj, id))
 	if err != nil {
 		return nil, err
 	}
-	return &tls.Config{Certificates: []tls.Certificate{cert}, MinVersion: tls.VersionTLS12}, nil
+	fallback := specs.ReadProxy(r).Tls.DefaultName
+	return &tls.Config{
+		MinVersion: tls.VersionTLS12,
+		GetCertificate: func(hello *tls.ClientHelloInfo) (*tls.Certificate, error) {
+			name := strings.ToLower(strings.TrimSuffix(hello.ServerName, "."))
+			switch {
+			case name == "":
+				return nil, fmt.Errorf("%w: the handshake names no host, and its default certificate %s", ErrUnservable, notHeld(proj, fallback))
+			case certificate.Under(s.cfg.CloudFqdn, name):
+				return &wildcard, nil
+			}
+			if _, covering, ok := proj.CertificateFor(name); ok {
+				return nil, fmt.Errorf("%w: %s is covered by certificate %s, which %s", ErrUnservable, name, covering, notHeld(proj, covering))
+			}
+			return nil, fmt.Errorf("%w: no certificate of the project covers %s", ErrUnservable, name)
+		},
+	}, nil
 }
 
-// notHeld says why a named certificate is not one a proxy can present.
+// notHeld says why a certificate is not one a proxy can present.
 func notHeld(proj *specs.Project, id string) string {
 	kind, scope, name, ok := proj.Locate(id)
 	if !ok || kind != specs.KindCertificate {
-		return "this project does not hold"
+		return "is not one this project holds"
 	}
 	r, _, err := proj.Resource(scope, kind, name)
 	if err == nil && specs.ReadCertificate(r).Source == specs.CertificateSourceProvided {
 		return "is uploaded to cm, and cm takes none yet"
 	}
-	return "cm orders, and a proxy reaches no cm yet"
+	return "is ordered by cm, and a proxy reaches no cm yet"
 }
 
 // wildcardFor is the cloud's own certificate, when it covers this name.

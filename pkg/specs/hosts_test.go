@@ -65,16 +65,17 @@ func TestAHostAddressesSomethingThatCanBeLookedUp(t *testing.T) {
 // The ids below are real-looking CIDs: tcc decides what is a resource from the id,
 // so a made-up one is walked past and the object reads as empty.
 
-func TestANameWhoseZoneIsUnknownIsNotReported(t *testing.T) {
+func TestANameInjectedOntoNothingIsNotReported(t *testing.T) {
 	p, err := specs.Load([]byte(`{
-		"object":{"id":"09b83a85-a957-8020-b4be-3f4bc085572b","gateway":{"6dfadd7a-8f79-882d-b5d2-099f33c4c7d8":{
-			"name":"g",
-			"host":{"kind":"zone","name":"shop","zone":{"in":{"name":"a-zone-not-in-this-project"}}}
+		"object":{"id":"09b83a85-a957-8020-b4be-3f4bc085572b","zone":{"6dfadd7a-8f79-882d-b5d2-099f33c4c7d8":{
+			"name":"shop","fqdn":"shop.example",
+			"inject":[{"name":"www","to":{"gateway":"a-gateway-not-in-this-project"}}]
 		}}},
-		"indexes":{"projects/09b83a85-a957-8020-b4be-3f4bc085572b/gateway/g/links":[
-			"branches/main/projects/09b83a85-a957-8020-b4be-3f4bc085572b/gateway/6dfadd7a-8f79-882d-b5d2-099f33c4c7d8"]}}`))
+		"indexes":{"projects/09b83a85-a957-8020-b4be-3f4bc085572b/zone/shop/links":[
+			"branches/main/projects/09b83a85-a957-8020-b4be-3f4bc085572b/zone/6dfadd7a-8f79-882d-b5d2-099f33c4c7d8"]}}`))
 	require.NoError(t, err)
 	require.Empty(t, p.Hosts())
+	require.Len(t, p.Zones(), 1, "while the zone is still answered")
 }
 
 func TestAHostInsideANamespaceReportsTheScopeByName(t *testing.T) {

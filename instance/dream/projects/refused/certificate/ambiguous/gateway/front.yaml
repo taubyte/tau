@@ -1,0 +1,8 @@
+id: f6cbbe07-6e9b-4bfd-a261-203922234655
+description: served at the name its zone injects, which two certificates cover equally
+route:
+    path: /
+    handler:
+        service:
+            name: whoami
+            port: http

@@ -1,3 +1,7 @@
 id: 0e89d2a6-95c4-8a4a-9775-c2a49c69d6b1
 description: a zone under shop.test, which needs no record of its own when shop.test is already this project's
 fqdn: eu.shop.test
+inject:
+    - name: www
+      to:
+          gateway: front

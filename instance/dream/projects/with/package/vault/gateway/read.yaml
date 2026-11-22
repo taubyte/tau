@@ -1,12 +1,5 @@
 id: 448138ba-a12c-82df-90f5-8981386a498b
 description: the reader's own host
-host:
-    zone:
-        in:
-            name: example_com
-        name: reader
-certificate:
-    name: example_com
 route:
     path: /
     match: prefix

@@ -204,12 +204,10 @@ type bound struct {
 type binding struct {
 	host, protocol string
 	tls            specs.ProxyTls
-	certificate    specs.CertificateBlock
 }
 
 func bindingOf(sock Socket, r specs.Resource) binding {
-	declared := specs.ReadProxy(r)
-	return binding{host: sock.Host, protocol: sock.Protocol, tls: declared.Tls, certificate: declared.Certificate}
+	return binding{host: sock.Host, protocol: sock.Protocol, tls: specs.ReadProxy(r).Tls}
 }
 
 // Serving is every proxy this node accepts connections for: what DNS needs, the
@@ -266,7 +264,7 @@ func (s *Service) Serve(ctx context.Context, b Bind) (Socket, error) {
 
 	// The certificate is resolved after the bind and before anything is accepted, so a
 	// proxy that asked for TLS and cannot have it holds no port.
-	cfg, err := s.certificateFor(proj, r, sock.Host)
+	cfg, err := s.certificateFor(proj, r, id)
 	if err != nil {
 		l.Close()
 		return Socket{}, err
