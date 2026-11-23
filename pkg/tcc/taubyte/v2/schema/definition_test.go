@@ -1119,10 +1119,6 @@ func TestDefaultsThatWereUnreachable(t *testing.T) {
 	// A log beside it, so the queue's defaults are shown to land on the queue only.
 	assert.NilError(t, afero.WriteFile(fs, "/sync/l.yaml",
 		[]byte("id: 2f530e10-f661-8297-aa06-004034d8ba6e\nlog:\n    consensus: crdt\n"), 0o644))
-	// a proxy no zone injects onto needs no default certificate even when TLS stops
-	// here: it is reached at its generated name alone, which the cloud's wildcard covers
-	assert.NilError(t, afero.WriteFile(fs, "/proxy/p.yaml", []byte(
-		"id: 8d549006-918a-8c67-b9d7-597d6b1375f6\ntls:\n    mode: terminate\nforward:\n    service:\n        name: a\n        port: p\n"), 0o644))
 
 	c, err := schema.New(schema.WithProject(testProject), schema.WithVirtual(fs, "/"), schema.WithBranch("main"))
 	assert.NilError(t, err)
@@ -1136,9 +1132,62 @@ func TestDefaultsThatWereUnreachable(t *testing.T) {
 	l := only(t, byType(t, obj.Flat(), "log"))
 	_, strayed := l["queue"]
 	assert.Assert(t, !strayed, "a queue default landed on a log: %v", l)
+}
 
-	p := only(t, resources(t, obj.Flat(), "proxy"))
-	assert.Assert(t, nested(p, "tls", "default", "name") == nil, "nothing is defaulted onto the default: %v", p)
+// A proxy answering TLS itself names the certificate served to a client that names no
+// host, whichever way it starts TLS; one passing the bytes through names none. STARTTLS
+// is spoken only for a protocol whose opening the proxy knows.
+func TestATerminatingProxyNamesItsDefault(t *testing.T) {
+	compile := func(proxy string) (map[string]any, error) {
+		fs := afero.NewMemMapFs()
+		assert.NilError(t, afero.WriteFile(fs, "/project.yaml", []byte("environments:\n    prod:\n        branches: [\"*\"]\n"), 0o644))
+		assert.NilError(t, afero.WriteFile(fs, "/package/img.yaml", []byte(standingPackages["/package/img.yaml"]), 0o644))
+		assert.NilError(t, afero.WriteFile(fs, "/service/a.yaml", []byte(
+			"id: 6dfadd7a-8f79-882d-b5d2-099f33c4c7d8\npackage:\n    name: img\nexecution:\n    memory: 1MB\nscale:\n    min: 1\n    max: 1\nports:\n    p:\n        number: 80\n"), 0o644))
+		assert.NilError(t, afero.WriteFile(fs, "/zone/example_com.yaml", []byte("id: "+idFor("example_com")+"\nfqdn: example.com\n"), 0o644))
+		assert.NilError(t, afero.WriteFile(fs, "/certificate/c.yaml", []byte("id: "+idFor("certificate/c")+"\nnames: [example.com]\n"), 0o644))
+		assert.NilError(t, afero.WriteFile(fs, "/proxy/p.yaml", []byte("id: 8d549006-918a-8c67-b9d7-597d6b1375f6\n"+proxy+"forward:\n    service:\n        name: a\n        port: p\n"), 0o644))
+		c, err := schema.New(schema.WithProject(testProject), schema.WithVirtual(fs, "/"), schema.WithBranch("main"))
+		assert.NilError(t, err)
+		obj, _, err := c.Compile(context.Background())
+		if err != nil {
+			return nil, err
+		}
+		return obj.Flat(), nil
+	}
+	broken := func(flat map[string]any) []string {
+		var out []string
+		for _, f := range schema.Audit(flat, nil) {
+			if f.Severity == schema.Broken {
+				out = append(out, f.Kind+": "+f.Title)
+			}
+		}
+		return out
+	}
+
+	for _, mode := range []string{"terminate", "starttls"} {
+		_, err := compile("service: postgres\ntls:\n    mode: " + mode + "\n")
+		assert.ErrorContains(t, err, "required attribute 'tls/default/name'", mode)
+	}
+
+	flat, err := compile("service: postgres\n")
+	assert.NilError(t, err, "a proxy passing TLS through names no default")
+	assert.Assert(t, nested(only(t, resources(t, flat, "proxy")), "tls", "default", "name") == nil, "and none is defaulted onto it")
+
+	for _, service := range schema.StartTLSServices {
+		flat, err = compile("service: " + service + "\ntls:\n    mode: starttls\n    default:\n        name: c\n")
+		assert.NilError(t, err, service)
+		assert.Assert(t, len(broken(flat)) == 0, "%s: %v", service, broken(flat))
+	}
+
+	flat, err = compile("service: http\ntls:\n    mode: starttls\n    default:\n        name: c\n")
+	assert.NilError(t, err)
+	assert.DeepEqual(t, broken(flat), []string{"proxy: upgrades http with STARTTLS, whose opening a proxy does not speak"})
+
+	// a proxy naming no service speaks its own name
+	flat, err = compile("tls:\n    mode: starttls\n    default:\n        name: c\n")
+	assert.NilError(t, err)
+	assert.DeepEqual(t, broken(flat), []string{"proxy: upgrades p with STARTTLS, whose opening a proxy does not speak"})
 }
 
 func TestWorkflowLowers(t *testing.T) {

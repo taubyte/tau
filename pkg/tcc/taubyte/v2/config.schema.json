@@ -14856,23 +14856,32 @@
                   "x-tau-show-when": {
                     "field": "tls/mode",
                     "in": [
-                      "terminate"
+                      "terminate",
+                      "starttls"
                     ]
                   }
                 },
                 "name": {
-                  "description": "Served to a client that names no host in its handshake, e.g. one dialling an address. A client naming a host gets the project's certificate covering it. Required once a zone injects a name onto this proxy.",
+                  "description": "Served to a client that names no host in its handshake, e.g. one dialling an address. A client naming a host gets the project's certificate covering it.",
                   "pattern": "^[a-zA-Z_][a-zA-Z0-9_]*$",
                   "title": "Default Certificate",
                   "type": "string",
                   "x-tau-ref": {
                     "group": "certificate"
                   },
+                  "x-tau-required-when": {
+                    "field": "tls/mode",
+                    "in": [
+                      "terminate",
+                      "starttls"
+                    ]
+                  },
                   "x-tau-section": "listener",
                   "x-tau-show-when": {
                     "field": "tls/mode",
                     "in": [
-                      "terminate"
+                      "terminate",
+                      "starttls"
                     ]
                   }
                 }
@@ -14881,10 +14890,11 @@
             },
             "mode": {
               "default": "none",
-              "description": "none: an opaque pipe, whatever the protocol does about TLS is its own business. terminate: the proxy answers TLS and hands plaintext to the workload.",
+              "description": "none: an opaque pipe, whatever the protocol does about TLS is its own business. terminate: the proxy answers TLS from the first byte (direct TLS) and hands plaintext to the workload. starttls: the proxy speaks the cleartext opening of the service named above until the client asks for TLS, then answers it as terminate does; imap, ldap, pop3, postgres, smtp, submission and xmpp only.",
               "enum": [
                 "none",
-                "terminate"
+                "terminate",
+                "starttls"
               ],
               "title": "TLS",
               "type": "string",

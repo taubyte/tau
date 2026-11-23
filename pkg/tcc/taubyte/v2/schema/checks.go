@@ -674,22 +674,22 @@ func checkCertificates(all []compiled, byKind map[string][]compiled, names []Rea
 		}
 	}
 
-	defaulted := map[string]bool{}
-	for _, r := range names {
-		res, ok := byID[r.ID]
-		if r.Generated || !ok || res.kind != "proxy" || res.at("tls", "mode") != "terminate" || res.at("tls", "default", "name") != "" || defaulted[res.id] {
-			continue
+	for _, p := range byKind["proxy"] {
+		service := p.str("service")
+		if service == "" {
+			service = p.name
 		}
-		defaulted[res.id] = true
-		out = append(out, Finding{Broken, res.kind, res.name, res.scope,
-			fmt.Sprintf("terminates TLS on %s and names no default certificate", r.Fqdn),
-			"A client that names no host in its handshake is served the default. Name one under tls.default.", res.id})
+		if p.at("tls", "mode") == "starttls" && !slices.Contains(StartTLSServices, service) {
+			out = append(out, Finding{Broken, p.kind, p.name, p.scope,
+				fmt.Sprintf("upgrades %s with STARTTLS, whose opening a proxy does not speak", service),
+				fmt.Sprintf("starttls takes %s. Use terminate for a protocol that starts with TLS.", strings.Join(StartTLSServices, ", ")), p.id})
+		}
 	}
 
 	for _, r := range names {
 		res, ok := byID[r.ID]
 		zone, inZone := byID[r.Zone]
-		if r.Generated || !ok || !inZone || res.kind == "proxy" && res.at("tls", "mode") != "terminate" {
+		if r.Generated || !ok || !inZone || res.kind == "proxy" && !slices.Contains(terminating, res.at("tls", "mode")) {
 			continue
 		}
 		best := bestCertificates(byKind["certificate"], r.Fqdn)

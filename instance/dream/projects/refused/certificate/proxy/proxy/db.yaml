@@ -1,5 +1,5 @@
 id: 1cf59438-6a52-48a2-9cb8-da19f3653924
-description: terminates TLS on a name its zone injects, and names no default certificate for a client that names no host
+description: terminates TLS, and names no default certificate for a client that names no host
 tls:
     mode: terminate
 forward:

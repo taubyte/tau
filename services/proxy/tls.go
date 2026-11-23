@@ -15,7 +15,7 @@ import (
 // name a zone injects is answered with the project certificate covering it, and a
 // client naming none with the proxy's default; cm orders the one and keeps the
 // other once it is uploaded, and a proxy holds neither yet, so those handshakes
-// fail.
+// fail. A starttls proxy is refused: it would have to speak its protocol's opening.
 
 // terminates says this proxy answers the TLS handshake itself.
 func terminates(r specs.Resource) bool {
@@ -25,6 +25,9 @@ func terminates(r specs.Resource) bool {
 // certificateFor is how this proxy answers a handshake, or an error naming why it
 // cannot answer even its generated name.
 func (s *Service) certificateFor(proj *specs.Project, r specs.Resource, id string) (*tls.Config, error) {
+	if specs.ReadProxy(r).Tls.Mode == specs.ProxyTlsModeStarttls {
+		return nil, fmt.Errorf("%w: it upgrades to TLS with STARTTLS, and a proxy speaks no protocol's opening yet", ErrUnservable)
+	}
 	if !terminates(r) {
 		return nil, nil
 	}

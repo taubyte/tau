@@ -266,16 +266,22 @@ func cpuLimit() *Attribute {
 // names no host in its handshake. Every other name is served with the certificate
 // covering it, which nothing names.
 func certificateDefault(section string) []*Attribute {
-	shown := ShowWhen(Key("tls", "mode"), "terminate")
+	shown := ShowWhen(Key("tls", "mode"), terminating...)
 	return []*Attribute{
 		String(Key("tls", "default", "namespace"), IsNamespacePath(), InSection(section), shown,
 			Doc("Default Certificate Namespace", "Where that certificate lives. Omitted means this resource's own scope, then its parents.")),
-		// Not RequiredWhen: a proxy no zone injects a name onto is reached only at its
-		// generated name, whose certificate is the cloud's (checkCertificates).
-		String(Key("tls", "default", "name"), IsVariableName(), Ref("certificate"), InSection(section), shown,
-			Doc("Default Certificate", "Served to a client that names no host in its handshake, e.g. one dialling an address. A client naming a host gets the project's certificate covering it. Required once a zone injects a name onto this proxy.")),
+		String(Key("tls", "default", "name"), IsVariableName(), Ref("certificate"), RequiredWhen(Key("tls", "mode"), terminating...), InSection(section), shown,
+			Doc("Default Certificate", "Served to a client that names no host in its handshake, e.g. one dialling an address. A client naming a host gets the project's certificate covering it.")),
 	}
 }
+
+// terminating is every tls mode in which the proxy answers TLS itself.
+var terminating = []string{"terminate", "starttls"}
+
+// StartTLSServices is every service whose opening a proxy speaks to upgrade it to
+// TLS: the cleartext exchange before the client asks for the handshake. Nothing
+// else can be `starttls`, since its opening is a protocol the proxy does not know.
+var StartTLSServices = []string{"imap", "ldap", "pop3", "postgres", "smtp", "submission", "xmpp"}
 
 // instanceAttributes says a store holds many named instances, how many, and who
 // admits each. The block's presence is the declaration; both inner fields are
@@ -1287,10 +1293,10 @@ var V2Resources = []*Node{
 				String("service", IsVariableName(), InSection("listener"),
 					Doc("Service", "The IANA service this speaks, e.g. \"postgres\". Publishes _<service>._tcp beside this name in DNS, and is how a client that cannot look up SRV knows which conventional port to dial. Defaults to the resource's name.")),
 
-				// Only `terminate`: one proxy owns its address, so nothing is multiplexed and
+				// No passthrough mode: one proxy owns its address, so nothing is multiplexed and
 				// there is nothing to pass through to.
-				String(Key("tls", "mode"), InSet("none", "terminate"), Default("none"), Field("TLSMode"), InSection("listener"),
-					Doc("TLS", "none: an opaque pipe, whatever the protocol does about TLS is its own business. terminate: the proxy answers TLS and hands plaintext to the workload.")),
+				String(Key("tls", "mode"), InSet(append([]string{"none"}, terminating...)...), Default("none"), Field("TLSMode"), InSection("listener"),
+					Doc("TLS", "none: an opaque pipe, whatever the protocol does about TLS is its own business. terminate: the proxy answers TLS from the first byte (direct TLS) and hands plaintext to the workload. starttls: the proxy speaks the cleartext opening of the service named above until the client asks for TLS, then answers it as terminate does; imap, ldap, pop3, postgres, smtp, submission and xmpp only.")),
 
 				// `forward`, not `handler`: a proxy handles nothing, it forwards bytes.
 				String(Key("forward", "kind"), Path("forward", Either(proxyHandlerKinds...)), Captures(), Field("HandlerKind"), InSection("forward"),

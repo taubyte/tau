@@ -125,13 +125,16 @@ func TestAServiceWithoutAValidScaleIsRefused(t *testing.T) {
 // certificate covers only names in the project's zones. A gateway always answers TLS,
 // so the compile refuses one naming none; the rest are the audit's.
 func TestACertificateThatDoesNotFitIsRefused(t *testing.T) {
+	refusedAtCompile(t, []refusal{
+		{"refused/certificate/proxy", "96acd1d8-c6f3-427e-82e9-7b9e245ac518", "required attribute 'tls/default/name'"},
+	})
+
 	type testCase struct{ project, says string }
 	for _, c := range []testCase{
 		{"refused/certificate/missing", "zone: injects www.example.com onto gateway front, and no certificate of the project covers it"},
 		{"refused/certificate/uncovered", "zone: injects www.example.com onto gateway front, and no certificate of the project covers it"},
 		{"refused/certificate/outside", "certificate: covers shop.example.org, which is in no zone of this project"},
 		{"refused/certificate/ambiguous", "zone: injects www.example.com, which certificates example_com and wildcard cover equally"},
-		{"refused/certificate/proxy", "proxy: terminates TLS on db.example.com and names no default certificate"},
 	} {
 		t.Run(c.project, func(t *testing.T) {
 			require.Equal(t, []string{c.says}, brokenIn(t, c.project))
@@ -152,6 +155,7 @@ func TestAZoneInjectingWhatItCannotIsRefused(t *testing.T) {
 		{"refused/zone/unknown", "zone: injects js onto gateway back, which this project does not have"},
 		{"refused/zone/collision", "gateway: answers on the same generated name as gateway front"},
 		{"refused/zone/shared", "zone: points db.example.com at gateway front and proxy db"},
+		{"refused/proxy/starttls", "proxy: upgrades http with STARTTLS, whose opening a proxy does not speak"},
 	} {
 		t.Run(c.project, func(t *testing.T) {
 			require.Equal(t, []string{c.says}, brokenIn(t, c.project))

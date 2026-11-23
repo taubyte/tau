@@ -1,0 +1,3 @@
+id: b051d248-b4c1-4b2c-8041-8242dbe4bc5d
+description: every name in the zone, so the injected name is covered and only the default is missing from the proxy
+names: [example.com, "*.example.com"]

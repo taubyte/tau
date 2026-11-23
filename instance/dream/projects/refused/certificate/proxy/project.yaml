@@ -1,5 +1,5 @@
 name: certproxy
-description: a proxy terminating TLS on a name its zone injects that names no default certificate, which must be refused
+description: a terminating proxy naming no default certificate, which must be refused
 environments:
     prod:
         branches: ["*"]

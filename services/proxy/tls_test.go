@@ -186,6 +186,18 @@ func TestAHandshakeIsAnsweredByTheCertificateCoveringItsName(t *testing.T) {
 	}
 }
 
+func TestAStartTLSProxyIsRefusedAndBindsNothing(t *testing.T) {
+	res := servable()
+	res["tls"] = map[string]any{"mode": "starttls", "default": map[string]any{"name": acmeID}}
+
+	s, _ := terminating(t, res, Config{CloudFqdn: "tau.example.io"})
+
+	_, err := s.Serve(t.Context(), pgwire())
+	require.ErrorIs(t, err, ErrUnservable)
+	require.ErrorContains(t, err, "STARTTLS")
+	require.Empty(t, s.Serving(), "and nothing is published")
+}
+
 func TestAProxyThatTerminatesNothingNeedsNoCertificate(t *testing.T) {
 	s, _ := terminating(t, servable(), Config{CloudFqdn: "tau.example.io"})
 

@@ -1,0 +1,5 @@
+name: proxystarttls
+description: a proxy upgrading with STARTTLS a protocol whose opening it does not speak, which must be refused
+environments:
+    prod:
+        branches: ["*"]

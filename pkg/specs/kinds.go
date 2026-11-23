@@ -2285,6 +2285,7 @@ const (
 	ProxyTlsKeyMode             = "tls/mode"
 	ProxyTlsModeNone            = "none"
 	ProxyTlsModeTerminate       = "terminate"
+	ProxyTlsModeStarttls        = "starttls"
 )
 
 // Replication is that kind, read from a compiled object.

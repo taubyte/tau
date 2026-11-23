@@ -1,0 +1,11 @@
+id: 041c807a-85b3-4ab8-a2ec-5fc9ef1dad27
+description: http has no STARTTLS opening
+service: http
+tls:
+    mode: starttls
+    default:
+        name: example_com
+forward:
+    service:
+        name: whoami
+        port: http
