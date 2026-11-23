@@ -234,7 +234,7 @@ require (
 	github.com/robfig/cron/v3 v3.0.1 // indirect
 	github.com/rogpeppe/go-internal v1.14.1 // indirect
 	github.com/russross/blackfriday/v2 v2.1.0 // indirect
-	github.com/samyfodil/musql v0.6.1-0.20261117000813-ef0507bf5000 // indirect
+	github.com/samyfodil/musql v0.7.0 // indirect
 	github.com/samyfodil/warpjs v0.0.0 // indirect
 	github.com/samyfodil/wazy v0.7.0 // indirect
 	github.com/sergi/go-diff v1.3.2-0.20230802210424-5b0b94c5c0d3 // indirect
