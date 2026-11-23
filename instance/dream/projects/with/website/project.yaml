@@ -1,5 +1,5 @@
 name: websites
-description: three websites on two names, each the files of an assets package its build writes, compiled into the gateway that serves them - one static with its own not-found page at the root, one a single-page app mounted at /docs, and one static with no not-found page, which answers a bare 404
+description: three websites, each on a name of its own, each the files of an assets package its build writes, compiled into the gateway that serves them - one static with its own not-found page at the root, one a single-page app mounted at /docs, and one static with no not-found page, which answers a bare 404
 environments:
     prod:
         branches: ["*"]

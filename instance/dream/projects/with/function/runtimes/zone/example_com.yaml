@@ -4,7 +4,4 @@ fqdn: example.com
 inject:
     - name: both
       to:
-          gateway: js_route
-    - name: both
-      to:
-          gateway: wasm_route
+          gateway: front

@@ -70,10 +70,9 @@ type Service struct {
 	// answers is what routes that say `cache:` keep. See cache.go.
 	answers *answers
 
-	// cands memoises candidatesAt, a candKey's []candidate: a compiled project never
-	// changes once loaded. The candidates are shared, so nothing may write through
-	// them. A request reads it without a lock; candMu orders the writes and guards
-	// candProjects, the projects it holds, which bounds it.
+	// cands memoises gatewayAt, a candKey's candidate: a compiled project never
+	// changes once loaded. A request reads it without a lock; candMu orders the
+	// writes and guards candProjects, the projects it holds, which bounds it.
 	cands        sync.Map
 	candMu       sync.Mutex
 	candProjects map[*specs.Project]struct{}
@@ -191,8 +190,8 @@ func (s *Service) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	candidates := s.candidatesAt(proj, name, projectName)
-	if len(candidates) == 0 {
+	gw, ok := s.gatewayAt(proj, name)
+	if !ok {
 		// Manifests says this project owns the name and the compiled
 		// project has nothing at it — a deploy that removed the gateway but
 		// whose claim has not been released, or a name in a zone this node
@@ -201,13 +200,13 @@ func (s *Service) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	m, found, methodOnly := pick(&s.patterns, candidates, r.URL.Path, r.Method)
+	m, found, methodOnly := pick(&s.patterns, gw, r.URL.Path, r.Method)
 	if !found {
 		// A preflight is answered from the name's policy even when the method
 		// it asks about has no route, because that is a question about what is
 		// allowed and not a request for a page.
 		if r.Method == http.MethodOptions {
-			cors(w, r, candidates[0].gateway.Cors, name)
+			cors(w, r, gw.gateway.Cors, name)
 			w.WriteHeader(http.StatusNoContent)
 			return
 		}
@@ -527,16 +526,17 @@ func (s *Service) unbuilt(m match) (int, string) {
 	return 0, ""
 }
 
-// candidatesAt is every gateway resource in this project answering on a name.
-func (s *Service) candidatesAt(p *specs.Project, name, projectName string) []candidate {
+// gatewayAt is the gateway resource in this project answering on a name.
+func (s *Service) gatewayAt(p *specs.Project, name string) (candidate, bool) {
 	lookup := s.lookupName(name)
 
 	k := candKey{project: p, name: lookup}
 	if held, ok := s.cands.Load(k); ok {
-		return held.([]candidate)
+		c := held.(candidate)
+		return c, c.host.Kind == gatewayKind
 	}
 
-	out := readCandidates(p, lookup)
+	out := readGateway(p, lookup)
 
 	s.candMu.Lock()
 	if _, ok := s.candProjects[p]; !ok {
@@ -548,11 +548,12 @@ func (s *Service) candidatesAt(p *specs.Project, name, projectName string) []can
 	}
 	s.cands.Store(k, out)
 	s.candMu.Unlock()
-	return out
+	return out, out.host.Kind == gatewayKind
 }
 
-func readCandidates(p *specs.Project, lookup string) []candidate {
-	var out []candidate
+// readGateway is the gateway at lookup, zero when none is. Two zones may reach one
+// gateway at the same name, and the compile refuses two gateways at one.
+func readGateway(p *specs.Project, lookup string) candidate {
 	for _, h := range p.At(lookup) {
 		if h.Kind != gatewayKind {
 			continue
@@ -561,9 +562,9 @@ func readCandidates(p *specs.Project, lookup string) []candidate {
 		if err != nil {
 			continue
 		}
-		out = append(out, candidate{host: h, gateway: specs.ReadGateway(r)})
+		return candidate{host: h, gateway: specs.ReadGateway(r)}
 	}
-	return out
+	return candidate{}
 }
 
 // gatewayKind is an HTTP entry point. A proxy answers on a name too, but carries a

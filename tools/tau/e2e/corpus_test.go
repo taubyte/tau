@@ -409,7 +409,7 @@ var corpus = []corpusCase{
 		{host: "vault.example.com", method: http.MethodGet, path: "/", status: 200, answer: fingerprintOf(signingKey)},
 		{host: "reader.example.com", method: http.MethodGet, path: "/", status: 200, answer: fingerprintOf(signingKey)},
 	}},
-	// THREE WEBSITES ON TWO NAMES, each compiled into the gateway that serves its
+	// THREE WEBSITES, EACH ON A NAME OF ITS OWN, compiled into the gateway that serves its
 	// package's files: the static one answers a directory with its index and a path it
 	// lacks with its own page and 404, the single-page app at /docs answers every route
 	// under it with its one page, and a static site naming no not-found page answers a
@@ -422,8 +422,8 @@ var corpus = []corpusCase{
 		{host: "www.example.com", method: http.MethodGet, path: "/nope", status: 404, answer: "<h1>gone</h1>"},
 		{host: "plain.example.com", method: http.MethodGet, path: "/", status: 200, answer: "<h1>home</h1>"},
 		{host: "plain.example.com", method: http.MethodGet, path: "/nope", status: 404, empty: true},
-		{host: "www.example.com", method: http.MethodGet, path: "/docs/", status: 200, answer: "<div id=docs></div>"},
-		{host: "www.example.com", method: http.MethodGet, path: "/docs/guide/intro", status: 200, answer: "<div id=docs></div>"},
+		{host: "docs.example.com", method: http.MethodGet, path: "/docs/", status: 200, answer: "<div id=docs></div>"},
+		{host: "docs.example.com", method: http.MethodGet, path: "/docs/guide/intro", status: 200, answer: "<div id=docs></div>"},
 		{host: "www.example.com", method: http.MethodPost, path: "/", status: 405},
 	}},
 	// ONE HOST, A FUNCTION ON EACH TIER: the componentized one says it is js

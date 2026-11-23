@@ -900,29 +900,41 @@ func checkInjects(all []compiled, byKind map[string][]compiled, names []Reachabl
 	}
 	sort.Strings(fqdns)
 	for _, f := range fqdns {
-		on := at[f]
-		if len(on) < 2 || f == "" {
+		if f == "" {
 			continue
 		}
+		on := at[f]
 		var held []string
-		proxied := false
+		seen := map[string]bool{}
 		for _, r := range on {
+			if seen[r.ID] {
+				continue
+			}
+			seen[r.ID] = true
 			res := byID[r.ID]
 			held = append(held, res.kind+" "+res.name)
-			proxied = proxied || res.kind == "proxy"
 		}
-		switch {
-		case on[0].Generated:
+		if len(held) < 2 {
+			continue
+		}
+		if on[0].Generated {
 			res := byID[on[0].ID]
 			out = append(out, Finding{Broken, res.kind, res.name, res.scope,
 				fmt.Sprintf("answers on the same generated name as %s", strings.Join(held[1:], ", ")),
 				"A resource answers on a name generated from its own, so two of one name collide. Rename one.", res.id})
-		case proxied:
-			zone := byID[on[0].Zone]
-			out = append(out, Finding{Broken, zone.kind, zone.name, zone.scope,
-				fmt.Sprintf("points %s at %s", f, strings.Join(held, " and ")),
-				"A proxy owns its address, so a name it answers on is pointed at it alone.", zone.id})
+			continue
 		}
+		sort.Strings(held)
+		zone := byID[on[0].ID]
+		for _, r := range on {
+			if r.Zone != "" {
+				zone = byID[r.Zone]
+				break
+			}
+		}
+		out = append(out, Finding{Broken, zone.kind, zone.name, zone.scope,
+			fmt.Sprintf("points %s at %s", f, strings.Join(held, " and ")),
+			"A name answers for one resource. Point it at one, and give that one the routes; a resource can answer on many names.", zone.id})
 	}
 	return out
 }

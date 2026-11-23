@@ -866,3 +866,34 @@ func TestAStepDoesOneThing(t *testing.T) {
 	assert.ErrorContains(t, step("      call:\n          function: reserve\n      wait: 30s\n"), "call and wait each match, and only one may be set")
 	assert.ErrorContains(t, step("      attempts: 2\n"), "does has an empty key")
 }
+
+// A name answers for one resource, which may answer on many names: two zones
+// reaching one site at the same name are one resource, not two.
+func TestANameAnswersForOneResource(t *testing.T) {
+	site := func(name string) string { return "id: " + idFor(name) + "\npackage:\n    name: site\n" }
+	inject := func(label, to string) string {
+		return "    - name: \"" + label + "\"\n      to:\n          website: " + to + "\n"
+	}
+	docs := func(zones map[string]string, sites ...string) map[string]string {
+		d := map[string]string{"/certificate/all.yaml": "id: " + idFor("certificate/all") + "\nnames: [example.com, \"*.example.com\"]\n"}
+		for name, zone := range zones {
+			d["/zone/"+name+".yaml"] = zone
+		}
+		for _, s := range sites {
+			d["/website/"+s+".yaml"] = site(s)
+		}
+		return d
+	}
+	zone := func(name, fqdn string, entries ...string) string {
+		return "id: " + idFor(name) + "\nfqdn: " + fqdn + "\ninject:\n" + strings.Join(entries, "")
+	}
+
+	has(t, auditDocs(t, nil, docs(map[string]string{
+		"example_com": zone("example_com", "example.com", inject("www", "docs"), inject("www", "home")),
+	}, "docs", "home")), schema.Broken, "points www.example.com at gateway docs and gateway home")
+
+	hasNo(t, auditDocs(t, nil, docs(map[string]string{
+		"example_com": zone("example_com", "example.com", inject("www", "home"), inject("shop", "home")),
+		"www_com":     zone("www_com", "www.example.com", inject("@", "home")),
+	}, "home")), "points")
+}

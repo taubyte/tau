@@ -1,0 +1,5 @@
+name: zonetwogateways
+description: a zone pointing one name at two gateways, though a name answers for one resource, which must be refused
+environments:
+    prod:
+        branches: ["*"]

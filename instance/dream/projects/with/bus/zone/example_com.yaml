@@ -4,7 +4,4 @@ fqdn: example.com
 inject:
     - name: live
       to:
-          gateway: api
-    - name: live
-      to:
           gateway: front

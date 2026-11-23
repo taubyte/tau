@@ -1,0 +1,8 @@
+id: fe479db6-c4cf-42c9-b96a-234d0cc8b55b
+description: one of two gateways the zone points www at
+routes:
+    - path: /
+      handler:
+          service:
+              name: whoami
+              port: http

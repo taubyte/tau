@@ -74,7 +74,7 @@ func (s *Service) Certificate(hello *tls.ClientHelloInfo) (*tls.Certificate, err
 		return nil, fmt.Errorf("%w: %s: %w", ErrNoCertificate, name, err)
 	}
 
-	if len(s.candidatesAt(proj, name, projectName)) == 0 {
+	if _, ok := s.gatewayAt(proj, name); !ok {
 		return nil, fmt.Errorf("%w: nothing serves %s in this environment", ErrNoCertificate, name)
 	}
 

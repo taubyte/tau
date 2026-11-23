@@ -1,15 +1,25 @@
 id: 6c30eb10-4634-8310-8e9c-8870a6c02bc2
-description: the door the browser attaches through - a bus owns no name, so reaching one costs a route and gains everything a route carries
-# NO `methods:`. A websocket handshake is a GET and nothing else reaches this.
+description: the door the browser attaches through, and what publishes to the bus over HTTP - a bus owns no name, so reaching one costs a route and gains everything a route carries
+# THE FIRST ROUTE THAT MATCHES ANSWERS, so `/broadcast` is written before the
+# bus's `/` and everything else falls through to the attachment.
+#
+# AN ATTACHMENT IS A STANDING SUBSCRIPTION, so the gateway names something that
+# can refuse it: whoever completes the handshake receives everything published
+# from then on, and nothing downstream gets a second chance to say no.
 authorizer:
     name: doorman
 routes:
+    # NO `strip_prefix`. The function reads the bus out of the path it is given,
+    # so taking the prefix off would hand it a path it cannot parse.
+    - path: /broadcast
+      match: prefix
+      methods: [POST]
+      handler:
+          function:
+              name: cacher
+    # NO `methods:`. A websocket handshake is a GET and nothing else reaches this.
     - path: /
       match: prefix
-      # AN ATTACHMENT IS A STANDING SUBSCRIPTION, so a route to a bus has to name
-      # something that can refuse it: whoever completes the handshake receives
-      # everything published from then on, and nothing downstream gets a second
-      # chance to say no.
       handler:
           bus:
               name: live

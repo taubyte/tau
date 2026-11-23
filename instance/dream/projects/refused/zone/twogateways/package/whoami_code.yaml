@@ -1,0 +1,4 @@
+id: 15009ab7-31a9-4469-945d-66ff7a78b835
+type: oci
+source:
+    image: traefik/whoami@sha256:43a68d10b9dfcfc3ffbfe4dd42100dc9aeaf29b3a5636c856337a5940f1b4f1c

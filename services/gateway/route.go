@@ -9,17 +9,16 @@ import (
 )
 
 // A gateway resource is an ordered list of routes, the first matching a request
-// answering it, or one router deciding for every request. Several gateways may
-// answer on one name: each offers its first matching route, and the most specific
-// of those wins.
+// answering it, or one router deciding for every request. A name answers for one
+// gateway; the compile refuses a name pointed at two.
 
-// candidate is one gateway resource that answers on the requested name.
+// candidate is the gateway resource answering on the requested name.
 type candidate struct {
 	host    specs.Host
 	gateway specs.Gateway
 }
 
-// match is the winning route, decomposed.
+// match is the answering route, decomposed.
 type match struct {
 	candidate
 
@@ -32,11 +31,11 @@ type match struct {
 	Strip bool
 }
 
-// handler is what serves the winning route: its kind, name and namespace, as
+// handler is what serves the answering route: its kind, name and namespace, as
 // the route declared them.
 func (m match) handler() specs.GatewayRoutesEntryHandler { return m.route.Handler }
 
-// pick chooses the route that serves this request.
+// pick chooses the route of c that serves this request.
 //
 // It answers three different things and they are not the same:
 //
@@ -45,61 +44,33 @@ func (m match) handler() specs.GatewayRoutesEntryHandler { return m.route.Handle
 //	           because saying "no such page" for a POST to a GET-only route
 //	           sends a caller looking for a bug in their URL
 //	neither    404
-func pick(patterns *regex.Cache, candidates []candidate, path, method string) (m match, found, methodOnly bool) {
-	best := -1
-	for _, c := range candidates {
-		route, score, ok, methodMiss := c.first(patterns, path, method)
-		methodOnly = methodOnly || methodMiss
-		if !ok {
-			continue
-		}
-
-		// The most specific wins, ties broken by name, so every node resolves the same
-		// way.
-		if best >= 0 && (score < best || score == best && c.host.Name >= m.host.Name) {
-			continue
-		}
-		best = score
-		m = match{
-			candidate: c,
-			route:     route,
-			Path:      route.Path,
-			Strip:     route.StripPrefix != nil && *route.StripPrefix,
-		}
-	}
-
-	if best < 0 {
-		return match{}, false, methodOnly
-	}
-	return m, true, false
+func pick(patterns *regex.Cache, c candidate, path, method string) (m match, found, methodOnly bool) {
+	return match{candidate: c}.reroute(patterns, path, method)
 }
 
 // first is the route of this gateway answering a request: the first, in the order
-// written, matching its path and method, and how specifically it matched the path.
-// methodOnly says a route matched the path and not the method. A gateway routed by a
-// function answers everything, at score 0, below every route of another gateway at
-// the name: the function is the fallback.
-func (c candidate) first(patterns *regex.Cache, path, method string) (route specs.GatewayRoutesEntry, score int, found, methodOnly bool) {
+// written, matching its path and method. methodOnly says a route matched the path
+// and not the method. A gateway routed by a function answers everything.
+func (c candidate) first(patterns *regex.Cache, path, method string) (route specs.GatewayRoutesEntry, found, methodOnly bool) {
 	if c.gateway.Routing == specs.GatewayRoutingRouter {
-		return specs.GatewayRoutesEntry{}, 0, true, false
+		return specs.GatewayRoutesEntry{}, true, false
 	}
 	for _, r := range c.gateway.Routes {
-		s, ok := pathScore(patterns, r.Match, r.Path, path)
-		if !ok {
+		if !pathMatches(patterns, r.Match, r.Path, path) {
 			continue
 		}
 		if !methodAllowed(r.Methods, method) {
 			methodOnly = true
 			continue
 		}
-		return r, s, true, false
+		return r, true, false
 	}
-	return specs.GatewayRoutesEntry{}, 0, false, methodOnly
+	return specs.GatewayRoutesEntry{}, false, methodOnly
 }
 
 // reroute is the route of the same gateway answering path and method instead.
 func (m match) reroute(patterns *regex.Cache, path, method string) (match, bool, bool) {
-	route, _, found, methodOnly := m.candidate.first(patterns, path, method)
+	route, found, methodOnly := m.candidate.first(patterns, path, method)
 	if !found {
 		return m, false, methodOnly
 	}
@@ -107,34 +78,20 @@ func (m match) reroute(patterns *regex.Cache, path, method string) (match, bool,
 	return m, true, false
 }
 
-// pathScore says whether a route matches and how specifically. An exact match beats
-// every prefix and a longer prefix beats a shorter one, so `/` is a catch-all that
-// does not swallow `/api`.
-func pathScore(patterns *regex.Cache, kind, declared, path string) (int, bool) {
+// pathMatches says whether a route's path matches the request's.
+func pathMatches(patterns *regex.Cache, kind, declared, path string) bool {
 	switch kind {
 	case specs.GatewayRoutesEntryMatchExact:
-		if declared == path {
-			return 1 << 20, true
-		}
+		return declared == path
 	case specs.GatewayRoutesEntryMatchRegex:
 		re, err := patterns.Compile(declared)
-		if err != nil {
-			// A route whose pattern does not compile matches nothing. It is
-			// not an error here: refusing the whole request would take down
-			// the other routes at this name for a mistake in one of them.
-			return 0, false
-		}
-		if re.MatchString(path) {
-			// Between an exact match and a prefix: a pattern is deliberate,
-			// but it says nothing about how much of the path it claims.
-			return 1 << 19, true
-		}
+		// A route whose pattern does not compile matches nothing. It is not an
+		// error here: refusing the whole request would take down the gateway's
+		// other routes for a mistake in one of them.
+		return err == nil && re.MatchString(path)
 	default: // prefix, and the vocabulary's default
-		if prefixMatches(declared, path) {
-			return len(declared), true
-		}
+		return prefixMatches(declared, path)
 	}
-	return 0, false
 }
 
 // prefixMatches is a segment prefix: `/api` must not match `/apiary`.

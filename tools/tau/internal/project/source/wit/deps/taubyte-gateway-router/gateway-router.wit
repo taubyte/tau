@@ -4,8 +4,8 @@
 //
 // A gateway declares `routes:`, tried in order, each ending in a handler, or
 // `router:`, a function deciding where everything goes, and then it has no
-// routes at all. At a name several gateways answer, a router is the fallback:
-// any of the others' routes that matches wins over it.
+// routes at all. A name answers for one gateway, so a router answers every
+// request made to it.
 //
 // # What it answers with is an ADDRESS, never a workload
 //

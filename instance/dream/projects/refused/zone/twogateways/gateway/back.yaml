@@ -1,0 +1,8 @@
+id: ca2de802-cb8c-4307-bc4f-94b084af4241
+description: one of two gateways the zone points www at
+routes:
+    - path: /api
+      handler:
+          service:
+              name: whoami
+              port: http

@@ -33,166 +33,122 @@ func handler(kind, name string) map[string]any {
 	return map[string]any{"kind": kind, "name": name}
 }
 
-func TestTheMostSpecificRouteWins(t *testing.T) {
-	candidates := []candidate{
-		gw("site", map[string]any{"path": "/", "match": "prefix", "handler": handler("package", "shop")}),
-		gw("api", map[string]any{"path": "/api", "match": "prefix", "handler": handler("service", "api")}),
-		gw("deep", map[string]any{"path": "/api/v2", "match": "prefix", "handler": handler("function", "v2")}),
-	}
+// A gateway's routes are tried in the order written: specificity decides nothing.
+func TestTheFirstMatchingRouteAnswers(t *testing.T) {
+	g := gw("g",
+		map[string]any{"path": "/api/v2", "match": "prefix", "handler": handler("function", "v2")},
+		map[string]any{"path": "/api", "methods": []any{"POST"}, "handler": handler("function", "write")},
+		map[string]any{"path": "/", "match": "prefix", "handler": handler("package", "shop")},
+		map[string]any{"path": "/api", "handler": handler("function", "never")},
+	)
 
-	type testCase struct{ path, want string }
+	type testCase struct{ path, method, want string }
 	for _, c := range []testCase{
-		{"/", "shop"},
-		{"/about", "shop"},
-		{"/api", "api"},
-		{"/api/orders", "api"},
-		{"/api/v2/orders", "v2"},
+		{"/", "GET", "shop"},
+		{"/about", "GET", "shop"},
+		{"/api/orders", "POST", "write"},
+		{"/api/orders", "GET", "shop"},
+		{"/api/v2/orders", "GET", "v2"},
 	} {
-		m, found, _ := pick(&regex.Cache{}, candidates, c.path, "GET")
+		m, found, _ := pick(&regex.Cache{}, g, c.path, c.method)
 		require.True(t, found, c.path)
-		require.Equal(t, c.want, m.handler().Name, c.path)
+		require.Equal(t, c.want, m.handler().Name, "%s %s", c.method, c.path)
 	}
 }
 
-func TestAnExactMatchBeatsEveryPrefix(t *testing.T) {
-	candidates := []candidate{
-		gw("prefix", map[string]any{"path": "/api/v2/orders", "match": "prefix", "handler": handler("function", "prefixed")}),
-		gw("exact", map[string]any{"path": "/api/v2/orders", "match": "exact", "handler": handler("function", "exact")}),
-	}
+func TestAnExactRouteClaimsNothingBelowIt(t *testing.T) {
+	g := gw("g",
+		map[string]any{"path": "/api/v2/orders", "match": "exact", "handler": handler("function", "exact")},
+		map[string]any{"path": "/api/v2/orders", "match": "prefix", "handler": handler("function", "prefixed")},
+	)
 
-	m, found, _ := pick(&regex.Cache{}, candidates, "/api/v2/orders", "GET")
+	m, found, _ := pick(&regex.Cache{}, g, "/api/v2/orders", "GET")
 	require.True(t, found)
 	require.Equal(t, "exact", m.handler().Name)
 
-	// And an exact route claims nothing below it.
-	m, found, _ = pick(&regex.Cache{}, candidates, "/api/v2/orders/1", "GET")
+	m, found, _ = pick(&regex.Cache{}, g, "/api/v2/orders/1", "GET")
 	require.True(t, found)
 	require.Equal(t, "prefixed", m.handler().Name)
 }
 
 func TestAPrefixIsSegmentwise(t *testing.T) {
-	candidates := []candidate{
-		gw("api", map[string]any{"path": "/api", "match": "prefix", "handler": handler("function", "api")}),
-	}
+	g := gw("api", map[string]any{"path": "/api", "match": "prefix", "handler": handler("function", "api")})
 
-	_, found, _ := pick(&regex.Cache{}, candidates, "/apiary", "GET")
+	_, found, _ := pick(&regex.Cache{}, g, "/apiary", "GET")
 	require.False(t, found)
 
-	_, found, _ = pick(&regex.Cache{}, candidates, "/api", "GET")
+	_, found, _ = pick(&regex.Cache{}, g, "/api", "GET")
 	require.True(t, found)
 
-	_, found, _ = pick(&regex.Cache{}, candidates, "/api/", "GET")
+	_, found, _ = pick(&regex.Cache{}, g, "/api/", "GET")
 	require.True(t, found)
 
 	// A trailing slash on the declared path means the same route.
-	trailing := []candidate{
-		gw("api", map[string]any{"path": "/api/", "match": "prefix", "handler": handler("function", "api")}),
-	}
+	trailing := gw("api", map[string]any{"path": "/api/", "match": "prefix", "handler": handler("function", "api")})
 	_, found, _ = pick(&regex.Cache{}, trailing, "/api/orders", "GET")
 	require.True(t, found)
 }
 
 func TestARegexRouteMatchesAndABrokenOneMatchesNothing(t *testing.T) {
-	candidates := []candidate{
-		gw("re", map[string]any{"path": `^/u/[0-9]+$`, "match": "regex", "handler": handler("function", "user")}),
-		gw("broken", map[string]any{"path": `^/u/[0-9+$`, "match": "regex", "handler": handler("function", "never")}),
-	}
+	g := gw("re",
+		map[string]any{"path": `^/u/[0-9+$`, "match": "regex", "handler": handler("function", "never")},
+		map[string]any{"path": `^/u/[0-9]+$`, "match": "regex", "handler": handler("function", "user")},
+	)
 
-	m, found, _ := pick(&regex.Cache{}, candidates, "/u/42", "GET")
+	// A pattern that does not compile matches nothing rather than taking down
+	// the gateway's other routes.
+	m, found, _ := pick(&regex.Cache{}, g, "/u/42", "GET")
 	require.True(t, found)
 	require.Equal(t, "user", m.handler().Name)
 
-	// A pattern that does not compile matches nothing rather than taking down
-	// the other routes at this name.
-	_, found, _ = pick(&regex.Cache{}, candidates, "/u/abc", "GET")
+	_, found, _ = pick(&regex.Cache{}, g, "/u/abc", "GET")
 	require.False(t, found)
 }
 
 func TestAMethodMissIsNotAPathMiss(t *testing.T) {
-	candidates := []candidate{
-		gw("api", map[string]any{"path": "/api", "match": "prefix", "methods": []any{"GET", "HEAD"},
-			"handler": handler("function", "api")}),
-	}
+	g := gw("api", map[string]any{"path": "/api", "match": "prefix", "methods": []any{"GET", "HEAD"},
+		"handler": handler("function", "api")})
 
-	_, found, methodOnly := pick(&regex.Cache{}, candidates, "/api", "POST")
+	_, found, methodOnly := pick(&regex.Cache{}, g, "/api", "POST")
 	require.False(t, found)
 	require.True(t, methodOnly)
 
-	_, found, methodOnly = pick(&regex.Cache{}, candidates, "/nowhere", "POST")
+	_, found, methodOnly = pick(&regex.Cache{}, g, "/nowhere", "POST")
 	require.False(t, found)
 	require.False(t, methodOnly)
 
 	// Case does not matter, and an empty list is every method.
-	_, found, _ = pick(&regex.Cache{}, candidates, "/api", "get")
+	_, found, _ = pick(&regex.Cache{}, g, "/api", "get")
 	require.True(t, found)
 
-	any := []candidate{gw("any", map[string]any{"path": "/", "handler": handler("function", "f")})}
+	any := gw("any", map[string]any{"path": "/", "handler": handler("function", "f")})
 	for _, method := range []string{"GET", "POST", "DELETE", "PROPFIND"} {
 		_, found, _ = pick(&regex.Cache{}, any, "/x", method)
 		require.True(t, found, method)
 	}
 }
 
-func TestTwoEquallySpecificRoutesAreStable(t *testing.T) {
-	candidates := []candidate{
-		gw("zebra", map[string]any{"path": "/x", "handler": handler("function", "z")}),
-		gw("alpha", map[string]any{"path": "/x", "handler": handler("function", "a")}),
-	}
-
-	for range 20 {
-		m, found, _ := pick(&regex.Cache{}, candidates, "/x", "GET")
-		require.True(t, found)
-		require.Equal(t, "a", m.handler().Name)
-	}
-}
-
-func TestAGatewayRoutedByAFunctionIsTheFallback(t *testing.T) {
+func TestAGatewayRoutedByAFunctionAnswersEverything(t *testing.T) {
 	router := candidate{
 		host:    specs.Host{Kind: "gateway", Name: "zz"},
 		gateway: specs.ReadGateway(specs.Resource{"name": "zz", "routing": "router", "router": map[string]any{"name": "edge"}}),
 	}
 
-	m, found, _ := pick(&regex.Cache{}, []candidate{router}, "/anything", "POST")
-	require.True(t, found, "a router answers everything")
-	name, _ := m.router()
-	require.Equal(t, "edge", name)
-
-	// Even the catch-all route of another gateway at the name beats it.
-	m, found, _ = pick(&regex.Cache{}, []candidate{router, gw("site", map[string]any{"path": "/", "handler": handler("package", "shop")})}, "/x", "GET")
-	require.True(t, found)
-	require.Equal(t, "shop", m.handler().Name)
-	name, _ = m.router()
-	require.Empty(t, name, "a gateway with routes has no router")
-
-	// A route matching the path and not the method leaves the router to answer.
-	m, found, _ = pick(&regex.Cache{}, []candidate{router, gw("api", map[string]any{"path": "/", "methods": []any{"GET"}, "handler": handler("function", "api")})}, "/x", "POST")
-	require.True(t, found)
-	name, _ = m.router()
-	require.Equal(t, "edge", name)
-}
-
-func TestAGatewayWithNoRoutesIsNotACandidate(t *testing.T) {
-	_, found, _ := pick(&regex.Cache{}, []candidate{gw("empty")}, "/anything", "GET")
-	require.False(t, found)
-}
-
-func TestWithinAGatewayTheFirstRouteWins(t *testing.T) {
-	one := []candidate{gw("g",
-		map[string]any{"path": "/api", "methods": []any{"POST"}, "handler": handler("function", "write")},
-		map[string]any{"path": "/", "handler": handler("package", "shop")},
-		map[string]any{"path": "/api/v2", "handler": handler("function", "never")},
-	)}
-
-	type testCase struct{ path, method, want string }
-	for _, c := range []testCase{
-		{"/api/orders", "POST", "write"},
-		{"/api/orders", "GET", "shop"},
-		{"/api/v2/orders", "GET", "shop"},
-	} {
-		m, found, _ := pick(&regex.Cache{}, one, c.path, c.method)
-		require.True(t, found, c.path)
-		require.Equal(t, c.want, m.handler().Name, "%s %s: written order, not specificity, inside one gateway", c.method, c.path)
+	for _, method := range []string{"GET", "POST"} {
+		m, found, _ := pick(&regex.Cache{}, router, "/anything", method)
+		require.True(t, found, method)
+		name, _ := m.router()
+		require.Equal(t, "edge", name)
 	}
+
+	m, _, _ := pick(&regex.Cache{}, gw("site", map[string]any{"path": "/", "handler": handler("package", "shop")}), "/x", "GET")
+	name, _ := m.router()
+	require.Empty(t, name, "a gateway with routes has no router")
+}
+
+func TestAGatewayWithNoRoutesAnswersNothing(t *testing.T) {
+	_, found, _ := pick(&regex.Cache{}, gw("empty"), "/anything", "GET")
+	require.False(t, found)
 }
 
 func TestARewrittenRequestIsReroutedWithinItsGateway(t *testing.T) {
@@ -200,16 +156,15 @@ func TestARewrittenRequestIsReroutedWithinItsGateway(t *testing.T) {
 		map[string]any{"path": "/old", "strip_prefix": true, "handler": handler("function", "old")},
 		map[string]any{"path": "/new", "methods": []any{"GET"}, "handler": handler("function", "new")},
 	)
-	other := gw("other", map[string]any{"path": "/new/x", "handler": handler("function", "elsewhere")})
 
-	m, found, _ := pick(&regex.Cache{}, []candidate{g, other}, "/old/x", "GET")
+	m, found, _ := pick(&regex.Cache{}, g, "/old/x", "GET")
 	require.True(t, found)
 	require.Equal(t, "old", m.handler().Name)
 
 	again, found, _ := m.reroute(&regex.Cache{}, "/new/x", "GET")
 	require.True(t, found)
-	require.Equal(t, "new", again.handler().Name, "only the gateway that answered is asked again")
-	require.False(t, again.Strip, "and the route it lands on decides the strip")
+	require.Equal(t, "new", again.handler().Name)
+	require.False(t, again.Strip, "the route it lands on decides the strip")
 
 	_, found, methodOnly := m.reroute(&regex.Cache{}, "/new/x", "POST")
 	require.False(t, found)
@@ -221,24 +176,18 @@ func TestARewrittenRequestIsReroutedWithinItsGateway(t *testing.T) {
 }
 
 func TestStripPrefix(t *testing.T) {
-	stripping := []candidate{
-		gw("docs", map[string]any{"path": "/docs", "match": "prefix", "strip_prefix": true,
-			"handler": handler("package", "docs")}),
-	}
+	stripping := gw("docs", map[string]any{"path": "/docs", "match": "prefix", "strip_prefix": true,
+		"handler": handler("package", "docs")})
 	m, found, _ := pick(&regex.Cache{}, stripping, "/docs/guide", "GET")
 	require.True(t, found)
 	require.Equal(t, "/guide", m.stripped("/docs/guide"))
 	require.Equal(t, "/", m.stripped("/docs"), "the mount point itself becomes the root")
 
-	keeping := []candidate{
-		gw("docs", map[string]any{"path": "/docs", "match": "prefix", "handler": handler("service", "api")}),
-	}
+	keeping := gw("docs", map[string]any{"path": "/docs", "match": "prefix", "handler": handler("service", "api")})
 	m, _, _ = pick(&regex.Cache{}, keeping, "/docs/guide", "GET")
 	require.Equal(t, "/docs/guide", m.stripped("/docs/guide"), "passing it through unchanged surprises nobody")
 
-	root := []candidate{
-		gw("root", map[string]any{"path": "/", "strip_prefix": true, "handler": handler("package", "shop")}),
-	}
+	root := gw("root", map[string]any{"path": "/", "strip_prefix": true, "handler": handler("package", "shop")})
 	m, _, _ = pick(&regex.Cache{}, root, "/about", "GET")
 	require.Equal(t, "/about", m.stripped("/about"), "there is nothing to strip off the root")
 }
@@ -250,7 +199,7 @@ func TestTheHandlersScope(t *testing.T) {
 			"path": "/", "handler": handler("function", "notify"),
 		}}}),
 	}
-	m, found, _ := pick(&regex.Cache{}, []candidate{inNamespace}, "/", "GET")
+	m, found, _ := pick(&regex.Cache{}, inNamespace, "/", "GET")
 	require.True(t, found)
 	require.Equal(t, []string{"shop"}, m.address("shop", "prod").Scope,
 		"the gateway's own scope, because the handler named none")
@@ -261,7 +210,7 @@ func TestTheHandlersScope(t *testing.T) {
 			"path": "/", "handler": map[string]any{"kind": "function", "name": "invoice", "namespace": "/billing"},
 		}}}),
 	}
-	m, _, _ = pick(&regex.Cache{}, []candidate{elsewhere}, "/", "GET")
+	m, _, _ = pick(&regex.Cache{}, elsewhere, "/", "GET")
 	require.Equal(t, []string{"billing"}, m.address("shop", "prod").Scope)
 
 	require.Nil(t, splitScope(""))

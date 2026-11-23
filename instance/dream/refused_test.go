@@ -235,6 +235,7 @@ func TestAZoneInjectingWhatItCannotIsRefused(t *testing.T) {
 		{"refused/zone/unknown", "zone: injects js onto gateway back, which this project does not have"},
 		{"refused/zone/collision", "gateway: answers on the same generated name as gateway front"},
 		{"refused/zone/shared", "zone: points db.example.com at gateway front and proxy db"},
+		{"refused/zone/twogateways", "zone: points www.example.com at gateway back and gateway front"},
 		{"refused/proxy/starttls", "proxy: upgrades http with STARTTLS, whose opening a proxy does not speak"},
 	} {
 		t.Run(c.project, func(t *testing.T) {

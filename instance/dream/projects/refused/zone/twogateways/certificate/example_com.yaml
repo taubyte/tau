@@ -1,0 +1,3 @@
+id: f7830473-bbbc-4c6c-ba34-d6bc3ff251d7
+description: every name in the zone
+names: [example.com, "*.example.com"]
