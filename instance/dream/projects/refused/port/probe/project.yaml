@@ -1,0 +1,5 @@
+name: portprobe
+description: a service whose readiness probe polls a port it does not declare, which must be refused
+environments:
+    prod:
+        branches: ["*"]

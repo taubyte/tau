@@ -1,0 +1,7 @@
+id: 54d38c9e-e5bc-4ed7-8b33-1992c9db4cd9
+description: forwards to whoami on smtp, a port it does not declare
+service: smtp
+forward:
+    service:
+        name: whoami
+        port: smtp

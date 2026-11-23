@@ -2,6 +2,7 @@ package schema
 
 import (
 	"fmt"
+	"maps"
 	"slices"
 	"sort"
 	"strings"
@@ -138,6 +139,7 @@ func Audit(obj map[string]any, r Resolver, opts ...AuditOption) []Finding {
 	out = append(out, checkServedPackages(all, pkgs, in.lowered)...)
 	out = append(out, checkHostWorlds(all)...)
 	out = append(out, checkHandlerPorts(all)...)
+	out = append(out, checkPortNames(all)...)
 	out = append(out, checkAccessDuplicates(all)...)
 	out = append(out, checkDatabaseOps(all)...)
 	out = append(out, checkWorkflows(all)...)
@@ -1552,6 +1554,92 @@ func checkHandlerPorts(all []compiled) []Finding {
 			out = append(out, Finding{Broken, res.kind, res.name, res.scope,
 				fmt.Sprintf("names port %q on a %s", port, kind),
 				fmt.Sprintf("A %s does not listen on ports — only a service does — so there is nothing for this name to refer to.", kind), res.id})
+		}
+	}
+	return out
+}
+
+// checkPortNames: a port is named, never numbered, so a name nothing declares
+// compiles clean and fails only when a connection has nowhere to land. A service's
+// probes and deliveries name its own ports; a handler, forward or serve naming a
+// service, and a model inferring on one, name that service's.
+func checkPortNames(all []compiled) []Finding {
+	byScope := map[string]compiled{}
+	byID := map[string]compiled{}
+	for _, res := range all {
+		if res.kind == "service" {
+			byScope[res.scope+"\x00"+res.name] = res
+			byID[res.id] = res
+		}
+	}
+	lookup := func(own, ns, name string) (compiled, bool) {
+		if svc, ok := byID[name]; ok {
+			return svc, true
+		}
+		for _, scope := range scopeChain(own, ns) {
+			if svc, ok := byScope[scope+"\x00"+name]; ok {
+				return svc, true
+			}
+		}
+		return compiled{}, false
+	}
+
+	var out []Finding
+	refuse := func(res compiled, port, title string, svc compiled) {
+		declared := slices.Sorted(maps.Keys(svc.block("ports")))
+		said := "no port"
+		if len(declared) > 0 {
+			said = strings.Join(declared, ", ")
+		}
+		out = append(out, Finding{Broken, res.kind, res.name, res.scope,
+			fmt.Sprintf("%s, which declares %s", title, said),
+			fmt.Sprintf("A port is reached by the name it is given under the service's `ports:`, and %s declares none called %q, so a connection made to it has nowhere to land.", svc.name, port), res.id})
+	}
+
+	for _, res := range all {
+		if res.kind == "service" {
+			ports := res.block("ports")
+			own := func(port, where string) {
+				if _, ok := ports[port]; port != "" && !ok {
+					refuse(res, port, fmt.Sprintf("%s names port %q", where, port), res)
+				}
+			}
+			for _, probe := range []string{"readiness", "liveness"} {
+				if res.at(probe, "kind") == "http" {
+					own(res.at(probe, "http", "port"), "its "+probe+" probe")
+				}
+			}
+			for group, val := range res.fields {
+				entries, ok := val.(map[string]any)
+				if !ok {
+					continue
+				}
+				for target, e := range entries {
+					if entry, ok := e.(map[string]any); ok {
+						p, _ := fieldValue(entry, "deliver/port").(string)
+						own(p, fmt.Sprintf("its delivery from %s/%s", group, target))
+					}
+				}
+			}
+		}
+
+		reach := func(name, ns, port string) {
+			if name == "" || port == "" {
+				return
+			}
+			if svc, ok := lookup(res.scope, ns, name); ok {
+				if _, declared := svc.block("ports")[port]; !declared {
+					refuse(res, port, fmt.Sprintf("reaches port %q on service %s", port, svc.name), svc)
+				}
+			}
+		}
+		for _, prefix := range inboundBlocks() {
+			if res.at(prefix, "kind") == "service" {
+				reach(res.at(prefix, "name"), res.at(prefix, "namespace"), res.at(prefix, "port"))
+			}
+		}
+		if res.at("inference", "kind") == "local" {
+			reach(res.at("inference", "local", "name"), res.at("inference", "local", "namespace"), res.at("inference", "local", "port"))
 		}
 	}
 	return out

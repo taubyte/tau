@@ -1,0 +1,5 @@
+name: portchannel
+description: a channel served on a port its service does not declare, which must be refused
+environments:
+    prod:
+        branches: ["*"]

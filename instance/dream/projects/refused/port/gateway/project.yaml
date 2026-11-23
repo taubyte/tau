@@ -1,0 +1,5 @@
+name: portgateway
+description: a gateway route reaching a port its service does not declare, which must be refused
+environments:
+    prod:
+        branches: ["*"]

@@ -1,0 +1,12 @@
+id: f5590139-981f-48b6-80bb-7334c85e8a05
+description: listens on http alone
+package:
+    name: whoami_code
+ports:
+    http:
+        number: 80
+execution:
+    memory: 64MB
+scale:
+    min: 0
+    max: 1

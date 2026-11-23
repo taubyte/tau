@@ -1,0 +1,8 @@
+id: 9150cec8-c6e8-4433-804c-8aa3028c5ed0
+description: reaches whoami on smtp, a port it does not declare
+route:
+    path: /
+    handler:
+        service:
+            name: whoami
+            port: smtp

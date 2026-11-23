@@ -369,6 +369,54 @@ func TestAuditHandlerPorts(t *testing.T) {
 	has(t, found, schema.Broken, "names port \"http\" on a package")
 }
 
+// A port is reached by name, so a name the service does not declare is refused,
+// wherever it is written: on the service's own probes and deliveries, and on
+// whatever reaches the service.
+func TestAPortNameMustBeDeclared(t *testing.T) {
+	const svc = appBody + "ports:\n    http:\n        number: 80\n    smtp:\n        number: 25\n"
+	const queue = "id: b7d433ce-1198-8649-9e86-65b495af8899\nqueue:\n    consensus: raft\n    visibility_timeout: 30s\n"
+	reaching := map[string]string{
+		"gateway": "/gateway/g.yaml", "proxy": "/proxy/p.yaml", "channel": "/channel/c.yaml", "model": "/model/m.yaml",
+	}
+	at := func(kind, port string) string {
+		switch kind {
+		case "gateway":
+			return "id: 8d549006-918a-8c67-b9d7-597d6b1375f6\nroute:\n    path: /\n    handler:\n        service:\n            name: mailer\n            port: " + port + "\n"
+		case "proxy":
+			return "id: 2dc0e53b-a21a-8576-87ed-bbb7900e9bcb\nforward:\n    service:\n        name: mailer\n        port: " + port + "\n"
+		case "channel":
+			return "id: 0bf55e66-31eb-8a3d-9e59-09168bed0b73\nprotocol: reserve\nserve:\n    service:\n        name: mailer\n        port: " + port + "\n"
+		}
+		return "id: 8c90b87c-bf37-86b5-b34d-1e86b1eeea2b\nidentifier: x\nformat: openai\ninference:\n    local:\n        name: mailer\n        port: " + port + "\n"
+	}
+
+	for kind, path := range reaching {
+		found := auditDocs(t, nil, map[string]string{"/service/mailer.yaml": svc, path: at(kind, "smpt")})
+		has(t, found, schema.Broken, `reaches port "smpt" on service mailer, which declares http, smtp`)
+
+		found = auditDocs(t, nil, map[string]string{"/service/mailer.yaml": svc, path: at(kind, "smtp")})
+		hasNo(t, found, "reaches port")
+	}
+
+	found := auditDocs(t, nil, map[string]string{
+		"/service/mailer.yaml": svc + "readiness:\n    http:\n        port: htp\n        path: /ready\nliveness:\n    http:\n        port: http\n        path: /live\n",
+	})
+	has(t, found, schema.Broken, `its readiness probe names port "htp", which declares http, smtp`)
+	hasNo(t, found, "liveness probe names")
+
+	found = auditDocs(t, nil, map[string]string{
+		"/sync/work.yaml":      queue,
+		"/service/mailer.yaml": svc + "sync:\n    work:\n        ops: [receive]\n        deliver:\n            port: work\n            path: /\n",
+	})
+	has(t, found, schema.Broken, `its delivery from sync/work names port "work", which declares http, smtp`)
+
+	found = auditDocs(t, nil, map[string]string{
+		"/service/bare.yaml": appBody,
+		"/proxy/p.yaml":      "id: 2dc0e53b-a21a-8576-87ed-bbb7900e9bcb\nforward:\n    service:\n        name: bare\n        port: http\n",
+	})
+	has(t, found, schema.Broken, `reaches port "http" on service bare, which declares no port`)
+}
+
 func TestAuditVariableAsFile(t *testing.T) {
 	found := auditDocs(t, nil, map[string]string{
 		"/service/a.yaml": appBody + "variables:\n    CERT:\n        value: pem\n        as: file\n",

@@ -1,0 +1,7 @@
+id: 06d4e594-52a4-47df-8c28-df8b458657fe
+description: served by whoami on smtp, a port it does not declare
+protocol: reserve
+serve:
+    service:
+        name: whoami
+        port: smtp

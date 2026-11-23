@@ -1,0 +1,6 @@
+id: d191c140-1904-45ac-9f3a-139c7720d169
+description: reaches whoami on http, which it declares, so its probe is the only fault
+forward:
+    service:
+        name: whoami
+        port: http

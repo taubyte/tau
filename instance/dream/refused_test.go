@@ -124,6 +124,20 @@ func TestAServiceWithoutAValidScaleIsRefused(t *testing.T) {
 // A name in a zone of the project is served with a certificate covering it, and a
 // certificate covers only names in the project's zones. A gateway always answers TLS,
 // so the compile refuses one naming none; the rest are the audit's.
+func TestAPortItsServiceDoesNotDeclareIsRefused(t *testing.T) {
+	type testCase struct{ project, says string }
+	for _, c := range []testCase{
+		{"refused/port/gateway", `gateway: reaches port "smtp" on service whoami, which declares http`},
+		{"refused/port/proxy", `proxy: reaches port "smtp" on service whoami, which declares http`},
+		{"refused/port/channel", `channel: reaches port "smtp" on service whoami, which declares http`},
+		{"refused/port/probe", `service: its readiness probe names port "htp", which declares http`},
+	} {
+		t.Run(c.project, func(t *testing.T) {
+			require.Equal(t, []string{c.says}, brokenIn(t, c.project))
+		})
+	}
+}
+
 func TestACertificateThatDoesNotFitIsRefused(t *testing.T) {
 	refusedAtCompile(t, []refusal{
 		{"refused/certificate/proxy", "96acd1d8-c6f3-427e-82e9-7b9e245ac518", "required attribute 'tls/default/name'"},
