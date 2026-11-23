@@ -110,11 +110,11 @@ func (a *answers) drop(e *list.Element) {
 	a.held -= k.size()
 }
 
-// cacheKey is the key a request's answer is kept under, and whether the route keeps
+// cacheKey is the key a request's answer is kept under, and whether the gateway keeps
 // answers to it at all.
 func cacheKey(m match, release manifests.ObjectID, host string, r *http.Request, req *invoke.Request) (answerKey, bool) {
-	route := m.gateway.Route
-	if route.CacheTtl == nil || *route.CacheTtl <= 0 {
+	cache := m.gateway.Cache
+	if cache.Ttl == nil || *cache.Ttl <= 0 {
 		return answerKey{}, false
 	}
 	if req.Method != http.MethodGet && req.Method != http.MethodHead {
@@ -125,7 +125,7 @@ func cacheKey(m match, release manifests.ObjectID, host string, r *http.Request,
 		return answerKey{}, false
 	}
 	var vary strings.Builder
-	for _, name := range route.CacheVary {
+	for _, name := range cache.Vary {
 		vary.WriteString(name)
 		vary.WriteByte('=')
 		vary.WriteString(strings.Join(http.Header(req.Headers).Values(name), ","))
@@ -135,7 +135,7 @@ func cacheKey(m match, release manifests.ObjectID, host string, r *http.Request,
 }
 
 // keepable is how long an answer may be kept: the handler's own Cache-Control when it
-// says, the route's ttl when it does not, and never for what is private to one caller.
+// says, the gateway's ttl when it does not, and never for what is private to one caller.
 func keepable(res *invoke.Response, ttl time.Duration) time.Duration {
 	switch res.Status {
 	case 0, http.StatusOK, http.StatusMovedPermanently, http.StatusNotFound:
@@ -195,5 +195,5 @@ func (s *Service) keep(w http.ResponseWriter, key answerKey, ttl time.Duration, 
 	s.answers.put(&kept{key: key, status: res.Status, headers: res.Headers, body: res.Body, stored: now, expires: now.Add(ttl)})
 }
 
-// routeTtl is the route's ttl; cacheKey has said it is set.
-func routeTtl(g specs.Gateway) time.Duration { return *g.Route.CacheTtl }
+// routeTtl is the gateway's ttl; cacheKey has said it is set.
+func routeTtl(g specs.Gateway) time.Duration { return *g.Cache.Ttl }

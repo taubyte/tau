@@ -1,19 +1,18 @@
 // The world a tau GATEWAY TRANSFORMER is compiled to.
 //
-// # Functions traffic passes through, in the order they run
+// # The function every request to a gateway passes through
 //
-// A gateway or a proxy declares `transformers:` — a LIST, because the order
-// they run in is what they mean — and each entry says what happens if it fails:
-// `closed` rejects the traffic, `open` passes it through untransformed. That
-// choice is genuinely per use, and it is dangerous in both directions: a filter
-// that fails open stops filtering exactly when something is wrong, and an
-// enrichment that fails closed takes the site down to add a header.
+// A gateway declares one `transformer:`, and it runs before the request is
+// routed: a request it rewrites is routed as rewritten, among that gateway's
+// routes. It fails closed. A transformer that could not be run refuses the
+// request, because a filter that passes traffic through when it fails stops
+// filtering exactly when something is wrong.
 //
 // # Why this is not a handler with a convention
 //
 // A handler answers a request. A transformer answers with EITHER a request that
 // carries on or a response that stops it, and those are different things: the
-// first has a method and a path and goes to the next transformer, the second
+// first has a method and a path and goes on to be routed, the second
 // has a status and goes back to the client. Encoding "carry on" as a response
 // with a magic status would make every real status ambiguous — a transformer
 // that legitimately wants to return 200 could not.
@@ -33,7 +32,7 @@ package taubyte:gateway-transformer@0.1.0;
 world gateway-transformer {
     // THE SAME SUBSET THE OTHER DECIDING WORLDS GET: state, and nothing that
     // sends. A transformer that publishes to a queue makes a request's journey
-    // through the chain unrepeatable, and a chain is retried.
+    // through it unrepeatable, and a request is retried.
     import taubyte:sql/store@0.1.0;
     import taubyte:kv/store@0.1.0;
     import taubyte:document/store@0.1.0;
@@ -66,10 +65,10 @@ world gateway-transformer {
 
     // What a transformer decided.
     //
-    // `forward` carries the request on to the next transformer and then to
-    // whatever the route names — changed or not, since a transformer that
-    // decided to change nothing returns what it was given. `answer` stops the
-    // chain here and the response goes back to the client, which is how a
+    // `forward` carries the request on to be routed, as rewritten, among the
+    // gateway's routes — changed or not, since a transformer that decided to
+    // change nothing returns what it was given. `answer` stops the request
+    // here and the response goes back to the client, which is how a
     // filter rejects without the request ever reaching a workload.
     variant outcome {
         forward(request),

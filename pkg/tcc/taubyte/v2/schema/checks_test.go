@@ -139,25 +139,25 @@ func TestAuditOfTheExample(t *testing.T) {
 
 func TestAuditMountedSite(t *testing.T) {
 	gw := func(extra string) string {
-		return "id: 8d549006-918a-8c67-b9d7-597d6b1375f6\nroute:\n    path: /docs\n" + extra + "    handler:\n        package:\n            name: site\n"
+		return "id: 8d549006-918a-8c67-b9d7-597d6b1375f6\nroutes:\n    - path: /docs\n" + extra + "      handler:\n          package:\n              name: site\n"
 	}
 
 	found := auditDocs(t, nil, map[string]string{"/gateway/g.yaml": gw("")})
 	has(t, found, schema.Check, "does not strip the prefix")
 
-	found = auditDocs(t, nil, map[string]string{"/gateway/g.yaml": gw("    strip_prefix: true\n")})
+	found = auditDocs(t, nil, map[string]string{"/gateway/g.yaml": gw("      strip_prefix: true\n")})
 	hasNo(t, found, "strip the prefix")
 
 	// and at the root there is no prefix to strip
 	found = auditDocs(t, nil, map[string]string{
-		"/gateway/g.yaml": "id: 8d549006-918a-8c67-b9d7-597d6b1375f6\nroute:\n    path: /\n    handler:\n        package:\n            name: site\n",
+		"/gateway/g.yaml": "id: 8d549006-918a-8c67-b9d7-597d6b1375f6\nroutes:\n    - path: /\n      handler:\n          package:\n              name: site\n",
 	})
 	hasNo(t, found, "strip the prefix")
 }
 
 func TestAuditServedPackages(t *testing.T) {
 	gw := func(pkg string) string {
-		return "id: 8d549006-918a-8c67-b9d7-597d6b1375f6\nroute:\n    path: /\n    handler:\n        package:\n            name: " + pkg + "\n"
+		return "id: 8d549006-918a-8c67-b9d7-597d6b1375f6\nroutes:\n    - path: /\n      handler:\n          package:\n              name: " + pkg + "\n"
 	}
 	for _, pkg := range []string{"wasm", "warp", "img"} {
 		has(t, auditDocs(t, nil, map[string]string{"/gateway/g.yaml": gw(pkg)}), schema.Broken, "serves package "+pkg)
@@ -263,6 +263,16 @@ func TestACertificateNameMustBeADNSName(t *testing.T) {
 	assert.ErrorContains(t, err, `"shop example" is not a name`)
 }
 
+// route is a gateway's one route.
+func route(gw map[string]any) map[string]any {
+	routes, _ := gw["routes"].([]any)
+	if len(routes) != 1 {
+		return nil
+	}
+	r, _ := routes[0].(map[string]any)
+	return r
+}
+
 func TestAWebsiteCompilesIntoTheGatewayThatServesItsPackage(t *testing.T) {
 	flat := compileWebsite(t, "id: "+idFor("app")+"\npackage:\n    name: site\npath: /docs\nserve:\n    mode: spa\n")
 
@@ -275,20 +285,20 @@ func TestAWebsiteCompilesIntoTheGatewayThatServesItsPackage(t *testing.T) {
 		}
 	}
 	assert.DeepEqual(t, at, []string{"app", "www"})
-	assert.Equal(t, nested(gw, "route", "path"), "/docs")
-	assert.Equal(t, nested(gw, "route", "strip_prefix"), true, "a site is built for /")
-	assert.Equal(t, nested(gw, "route", "handler", "kind"), "package")
-	assert.Equal(t, nested(gw, "route", "handler", "name"), "site", "the handler is the website's package, by name as a route names it")
-	assert.Equal(t, nested(gw, "route", "handler", "mode"), "spa")
-	assert.Equal(t, nested(gw, "route", "handler", "index"), "index.html", "the website's default carries over")
+	assert.Equal(t, nested(route(gw), "path"), "/docs")
+	assert.Equal(t, nested(route(gw), "strip_prefix"), true, "a site is built for /")
+	assert.Equal(t, nested(route(gw), "handler", "kind"), "package")
+	assert.Equal(t, nested(route(gw), "handler", "name"), "site", "the handler is the website's package, by name as a route names it")
+	assert.Equal(t, nested(route(gw), "handler", "mode"), "spa")
+	assert.Equal(t, nested(route(gw), "handler", "index"), "index.html", "the website's default carries over")
 }
 
 func TestAWebsiteAtTheRootTakesTheDefaults(t *testing.T) {
 	flat := compileSite(t, "id: "+idFor("app")+"\npackage:\n    name: site\n", `[example.com]`, "")
 
 	gw := loweredGateway(t, flat)
-	assert.Equal(t, nested(gw, "route", "path"), "/")
-	assert.Equal(t, nested(gw, "route", "handler", "mode"), "static")
+	assert.Equal(t, nested(route(gw), "path"), "/")
+	assert.Equal(t, nested(route(gw), "handler", "mode"), "static")
 }
 
 func TestAuditHostWorlds(t *testing.T) {
@@ -299,7 +309,7 @@ func TestAuditHostWorlds(t *testing.T) {
 		}
 		return body
 	}
-	gw := "id: 8d549006-918a-8c67-b9d7-597d6b1375f6\nroute:\n    path: /\n    handler:\n        service:\n            name: a\n            port: p\ntransformers:\n    - name: t\n"
+	gw := "id: 8d549006-918a-8c67-b9d7-597d6b1375f6\nroutes:\n    - path: /\n      handler:\n          service:\n              name: a\n              port: p\ntransformer:\n    name: t\n"
 	app := appBody + "ports:\n    p:\n        number: 80\n"
 
 	// built for a gateway, used by a gateway
@@ -314,13 +324,13 @@ func TestAuditHostWorlds(t *testing.T) {
 	})
 	has(t, found, schema.Broken, "is used as a gateway-transformer")
 
-	// built for a gateway, used by a proxy
+	// a proxy's authorizer is asked about a connection, a world of its own
 	found = auditDocs(t, nil, map[string]string{
-		"/function/t.yaml": fn("gateway-transformer"),
+		"/function/t.yaml": fn("http-authorizer"),
 		"/service/a.yaml":  app,
-		"/proxy/p.yaml":    "id: 09b83a85-a957-8020-b4be-3f4bc085572b\ntransformers:\n    - name: t\nforward:\n    service:\n        name: a\n        port: p\n",
+		"/proxy/p.yaml":    "id: 09b83a85-a957-8020-b4be-3f4bc085572b\nauthorizer:\n    name: t\nforward:\n    service:\n        name: a\n        port: p\n",
 	})
-	has(t, found, schema.Broken, "is used as a proxy-transformer")
+	has(t, found, schema.Broken, "is used as a proxy-authorizer by proxy/p authorizer, and implements http-authorizer")
 }
 
 func TestAuditHostWorldsReachesEveryUse(t *testing.T) {
@@ -335,7 +345,7 @@ func TestAuditHostWorldsReachesEveryUse(t *testing.T) {
 		return "id: 968fc9c9-4c6b-8092-945d-a87bcf308147\nsize: 32MB\nttl: 24h\nconsensus: crdt\ninstances:\n    limit: 0\n    validator:\n        name: " + validator + "\n"
 	}
 	routeRouter := func(router string) string {
-		return "id: b7d433ce-1198-8649-9e86-65b495af8899\nroute:\n    path: /\n    router:\n        name: " + router + "\n"
+		return "id: b7d433ce-1198-8649-9e86-65b495af8899\nrouter:\n    name: " + router + "\n"
 	}
 
 	// An admission validator built as a plain handler.
@@ -364,7 +374,7 @@ func TestAuditHostWorldsReachesEveryUse(t *testing.T) {
 
 func TestAuditHandlerPorts(t *testing.T) {
 	found := auditDocs(t, nil, map[string]string{
-		"/gateway/g.yaml": "id: 8d549006-918a-8c67-b9d7-597d6b1375f6\nroute:\n    path: /\n    handler:\n        package:\n            name: site\n            port: http\n",
+		"/gateway/g.yaml": "id: 8d549006-918a-8c67-b9d7-597d6b1375f6\nroutes:\n    - path: /\n      handler:\n          package:\n              name: site\n              port: http\n",
 	})
 	has(t, found, schema.Broken, "names port \"http\" on a package")
 }
@@ -381,7 +391,7 @@ func TestAPortNameMustBeDeclared(t *testing.T) {
 	at := func(kind, port string) string {
 		switch kind {
 		case "gateway":
-			return "id: 8d549006-918a-8c67-b9d7-597d6b1375f6\nroute:\n    path: /\n    handler:\n        service:\n            name: mailer\n            port: " + port + "\n"
+			return "id: 8d549006-918a-8c67-b9d7-597d6b1375f6\nroutes:\n    - path: /\n      handler:\n          service:\n              name: mailer\n              port: " + port + "\n"
 		case "proxy":
 			return "id: 2dc0e53b-a21a-8576-87ed-bbb7900e9bcb\nforward:\n    service:\n        name: mailer\n        port: " + port + "\n"
 		case "channel":
@@ -432,10 +442,10 @@ func TestAuditVariableAsFile(t *testing.T) {
 func TestAuditGhostFunctions(t *testing.T) {
 	found := auditDocs(t, nil, map[string]string{
 		"/service/a.yaml": appBody + "ports:\n    p:\n        number: 80\n",
-		"/gateway/g.yaml": "id: 8d549006-918a-8c67-b9d7-597d6b1375f6\nroute:\n    path: /\n    handler:\n        service:\n            name: a\n            port: p\ntransformers:\n    - name: ghost\n",
+		"/gateway/g.yaml": "id: 8d549006-918a-8c67-b9d7-597d6b1375f6\nroutes:\n    - path: /\n      handler:\n          service:\n              name: a\n              port: p\ntransformer:\n    name: ghost\n",
 		"/cache/c.yaml":   "id: 968fc9c9-4c6b-8092-945d-a87bcf308147\nsize: 1MB\nconsensus: crdt\nauthorizer:\n    name: alsoghost\n",
 	})
-	has(t, found, schema.Broken, "is named as a gateway-transformer by gateway/g transformers, and does not exist")
+	has(t, found, schema.Broken, "is named as a gateway-transformer by gateway/g transformer, and does not exist")
 	has(t, found, schema.Broken, "is named as a authorizer by cache/c authorizer, and does not exist")
 }
 
@@ -587,8 +597,8 @@ func TestATargetWithNoNameIsRefused(t *testing.T) {
 	type testCase struct{ name, path, doc, contains string }
 	for _, tc := range []testCase{
 		{"a gateway's handler", "/gateway/ask.yaml",
-			"id: c1dca2d7-8956-8cbb-ad51-e0056e796a49\nroute:\n    path: /\n    handler:\n        agent: {}\n",
-			"route/handler/agent/name"},
+			"id: c1dca2d7-8956-8cbb-ad51-e0056e796a49\nroutes:\n    - path: /\n      handler:\n          agent: {}\n",
+			"handler/agent/name"},
 		{"a proxy's forward", "/proxy/postgres.yaml",
 			"id: 09b83a85-a957-8020-b4be-3f4bc085572b\nservice: postgres\nforward:\n    service: {}\n",
 			"forward/service/name"},
@@ -840,4 +850,19 @@ func TestAResourceIsPlacedWhereItsDeploymentKeepsState(t *testing.T) {
 	// preview keeps state in region-2, and shop runs in region-1 alone: a namespace
 	// narrowed to one region is a residency line in EVERY environment.
 	has(t, audit("preview"), schema.Broken, "is not placed anywhere")
+}
+
+// A step calls or waits, one of the two: the compile refuses both and neither.
+func TestAStepDoesOneThing(t *testing.T) {
+	const fn = "id: 2dc0e53b-a21a-8576-87ed-bbb7900e9bcb\npackage:\n    name: wasm\nexecution: {call: c, timeout: 1s, memory: 1MB}\n"
+	step := func(body string) error {
+		return compileError(t, map[string]string{
+			"/function/reserve.yaml":  fn,
+			"/workflow/checkout.yaml": "id: 8d549006-918a-8c67-b9d7-597d6b1375f6\nstart: reserve\nsteps:\n    - name: reserve\n" + body,
+		})
+	}
+	assert.NilError(t, step("      call:\n          function: reserve\n"))
+	assert.NilError(t, step("      wait: 30s\n"))
+	assert.ErrorContains(t, step("      call:\n          function: reserve\n      wait: 30s\n"), "call and wait each match, and only one may be set")
+	assert.ErrorContains(t, step("      attempts: 2\n"), "does has an empty key")
 }

@@ -239,17 +239,17 @@ func (p *Pool) Direct(ctx context.Context, spec Spec, conn *Connection, peeked [
 	return out, err
 }
 
-// Shape runs one chunk of a connection through spec as a proxy transformer; pooled
-// because its state travels with the call.
-func (p *Pool) Shape(ctx context.Context, spec Spec, s *Stream) (*Shaping, error) {
-	var out *Shaping
+// Authorize asks spec, as a proxy authorizer, whether one connection may be carried.
+// Each call hands over the whole question, so no instance remembers a connection.
+func (p *Pool) Authorize(ctx context.Context, spec Spec, conn *Connection) (*Verdict, error) {
+	var out *Verdict
 	err := p.on(ctx, spec, func(ctx context.Context, inst Instance) error {
-		sh, ok := inst.(Shapes)
+		a, ok := inst.(Authorizes)
 		if !ok {
-			return fmt.Errorf("%w: the %s tier runs no proxy transformer", ErrNoRuntime, spec.Runtime)
+			return fmt.Errorf("%w: the %s tier runs no proxy authorizer", ErrNoRuntime, spec.Runtime)
 		}
 		var err error
-		out, err = sh.Shape(ctx, s)
+		out, err = a.Authorize(ctx, conn)
 		return err
 	})
 	return out, err

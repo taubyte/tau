@@ -1,9 +1,0 @@
-id: 3e91fb98-dc62-8cf8-b88e-0b96f30e2573
-description: counts bytes and start-up packets on a raw stream - a different host interface from the gateway one, and nothing in this file says so
-package:
-    name: pg_audit_code
-implements: proxy-transformer
-execution:
-    call: audit
-    timeout: 1s
-    memory: 8MB

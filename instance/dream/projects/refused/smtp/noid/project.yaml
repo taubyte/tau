@@ -1,0 +1,5 @@
+name: smtpnoid
+description: a route keeping mail at a path with no {id}, so two messages land on one key, which must be refused
+environments:
+    prod:
+        branches: ["*"]

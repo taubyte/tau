@@ -59,7 +59,7 @@ func (*asked) Route(context.Context, engine.Target, *invoke.Request) (*invoke.Ro
 func (*asked) Direct(context.Context, engine.Target, *invoke.Connection, []byte) (*invoke.Direction, error) {
 	return nil, errNotHere
 }
-func (*asked) Shape(context.Context, engine.Target, *invoke.Stream) (*invoke.Shaping, error) {
+func (*asked) Authorize(context.Context, engine.Target, *invoke.Connection) (*invoke.Verdict, error) {
 	return nil, errNotHere
 }
 func (*asked) Conn(context.Context, engine.Target, string) (net.Conn, error) { return nil, errNotHere }

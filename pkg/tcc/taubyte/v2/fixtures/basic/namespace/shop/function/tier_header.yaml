@@ -1,9 +1,0 @@
-id: 2e995f17-7a68-428d-b25a-da755fcb16c0
-description: enriches inbound with the caller tier, and strips it from the response on the way out
-package:
-    name: tier_header_code
-implements: gateway-transformer
-execution:
-    call: tier
-    timeout: 2s
-    memory: 16MB

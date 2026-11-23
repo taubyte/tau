@@ -1,6 +1,6 @@
 id: 3d6845e7-1068-4c8c-8a66-d430d71bcf4c
 description: every recipient kept in a storage
 domain: shop.example.com
-rules:
+routes:
     - to: "*"
-      storage: {name: mailbox}
+      storage: {name: mailbox, path: "{local}/{id}.eml"}

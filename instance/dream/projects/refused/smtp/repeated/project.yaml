@@ -1,5 +1,5 @@
 name: smtprepeated
-description: two rules matching one recipient, which must be refused
+description: two routes matching one recipient, which must be refused
 environments:
     prod:
         branches: ["*"]

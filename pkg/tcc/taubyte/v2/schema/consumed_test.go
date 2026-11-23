@@ -63,7 +63,7 @@ var (
 
 	certificateScopeConsumed = excuse{handled, "the namespace half of a certificate reference. The compile resolved the name beside it to the certificate's ID, so the scope was consumed resolving it."}
 
-	injectWalked = excuse{handled, "a zone's inject entries: schema.ReachableNames resolves each to the resource it names, and pkg/specs walks that for every name it reports (Hosts, At). The schema package does not import pkg/specs, so this test cannot see the read."}
+	injectWalked = excuse{handled, "a zone's inject entries: schema.ReachableNames resolves each to the resource it names, with the SRV label it gives the name, and pkg/specs walks that for every name it reports (Hosts, At; Host.Srv is what a proxy publishes its socket under). The schema package does not import pkg/specs, so this test cannot see the read."}
 
 	externalZoneRefused = excuse{handled, "an external zone's updater. plm refuses a project with an external zone by name (ErrNotServed): nothing calls the updater yet, so its provider would never be told the names the cloud serves in it."}
 
@@ -82,7 +82,7 @@ var (
 	agentLowered = excuse{handled, "consumed by the agent's lowering: limits/timeout and limits/memory become the loop function's execution/timeout and execution/memory, and the memory block becomes a vector database's dimensions and size. The interpreter keeps its lowering terms unexported, so this test cannot see that consumption."}
 
 	websiteLowered  = excuse{handled, "consumed by the website's lowering: serve/* becomes the package handler's index, mode and not_found, which the gateway reads. The interpreter keeps its lowering terms unexported, so this test cannot see that consumption."}
-	workflowLowered = excuse{handled, "consumed by the workflow's lowering: a step's retry budget becomes its queue's max_attempts, delay and retry/*, `on_error` becomes its dead-letter queue, `call/*` becomes the step driver's grant on the function it calls, and `start` becomes the entry record worker reads at entry/start/*. The interpreter keeps its lowering terms unexported, so this test cannot see that consumption."}
+	workflowLowered = excuse{handled, "consumed by the workflow's lowering: a step's retry budget becomes its queue's max_attempts, delay and retry/*, `on_error` becomes its dead-letter queue, `does` is which half is produced (a call is the driver's grant on the function it calls, a wait its queue's delay, which the driver reads back as a step with nothing to invoke), `call/*` becomes the step driver's grant on the function it calls, and `start` becomes the entry record worker reads at entry/start/*. The interpreter keeps its lowering terms unexported, so this test cannot see that consumption."}
 )
 
 // preparatoryKinds are the kinds with NO RUNTIME AT ALL, and why. Every
@@ -112,34 +112,28 @@ var unread = map[string]excuse{
 	"proxy/tls/default/namespace":      certificateScopeConsumed,
 	"certificate/names":                certificateNamesAudited,
 
-	"zone/to/gateway":         injectWalked,
-	"zone/to/website":         injectWalked,
-	"zone/to/proxy":           injectWalked,
-	"zone/to/namespace":       injectWalked,
-	"zone/updater/name":       externalZoneRefused,
-	"zone/updater/namespace":  externalZoneRefused,
-	"smtp/domain":             smtpRefused,
-	"smtp/function/name":      smtpRefused,
-	"smtp/function/namespace": smtpRefused,
-	"smtp/max_size":           smtpRefused,
-	"smtp/service/name":       smtpRefused,
-	"smtp/service/namespace":  smtpRefused,
-	"smtp/service/port":       smtpRefused,
-	"smtp/storage/name":       smtpRefused,
-	"smtp/storage/namespace":  smtpRefused,
-	"smtp/to":                 smtpRefused,
-	"smtp/worker/name":        smtpRefused,
-	"smtp/worker/namespace":   smtpRefused,
-	"ssh/function/name":       sshRefused,
-	"ssh/function/namespace":  sshRefused,
-	"ssh/service/name":        sshRefused,
-	"ssh/service/namespace":   sshRefused,
-	"ssh/service/port":        sshRefused,
-	"ssh/storage/name":        sshRefused,
-	"ssh/storage/namespace":   sshRefused,
-	"ssh/user":                sshRefused,
-	"ssh/worker/name":         sshRefused,
-	"ssh/worker/namespace":    sshRefused,
+	"zone/to/kind":           injectWalked,
+	"zone/to/gateway":        injectWalked,
+	"zone/to/website":        injectWalked,
+	"zone/to/proxy":          injectWalked,
+	"zone/to/namespace":      injectWalked,
+	"zone/srv":               injectWalked,
+	"zone/updater/name":      externalZoneRefused,
+	"zone/updater/namespace": externalZoneRefused,
+	"smtp/domain":            smtpRefused,
+	"smtp/max_size":          smtpRefused,
+	"smtp/target/kind":       smtpRefused,
+	"smtp/target/name":       smtpRefused,
+	"smtp/target/namespace":  smtpRefused,
+	"smtp/target/path":       smtpRefused,
+	"smtp/target/port":       smtpRefused,
+	"smtp/to":                smtpRefused,
+	"ssh/target/kind":        sshRefused,
+	"ssh/target/name":        sshRefused,
+	"ssh/target/namespace":   sshRefused,
+	"ssh/target/path":        sshRefused,
+	"ssh/target/port":        sshRefused,
+	"ssh/user":               sshRefused,
 
 	"cache/replicated":      replicationRaftOnly,
 	"storage/streaming/ttl": streamingStorageRefused,
@@ -154,6 +148,7 @@ var unread = map[string]excuse{
 	"website/serve/mode":      websiteLowered,
 	"website/serve/not_found": websiteLowered,
 
+	"workflow/does":             workflowLowered,
 	"workflow/attempts":         workflowLowered,
 	"workflow/backoff/interval": workflowLowered,
 	"workflow/backoff/factor":   workflowLowered,
@@ -209,12 +204,12 @@ var readers = map[string][]string{
 
 	// A proxy's. It terminates its own TLS — it IS its socket, where a
 	// gateway's is the node's.
-	"services/proxy/proxy.go":  {"proxy"},
-	"services/proxy/route.go":  {"proxy"},
-	"services/proxy/shape.go":  {"proxy"},
-	"services/proxy/socket.go": {"proxy"},
-	"services/proxy/limits.go": {"proxy"},
-	"services/proxy/tls.go":    {"proxy", "certificate"},
+	"services/proxy/proxy.go":     {"proxy"},
+	"services/proxy/route.go":     {"proxy"},
+	"services/proxy/authorize.go": {"proxy"},
+	"services/proxy/socket.go":    {"proxy"},
+	"services/proxy/limits.go":    {"proxy"},
+	"services/proxy/tls.go":       {"proxy", "certificate"},
 
 	// A zone's own server, which takes the generated Zone it serves.
 	"services/dns/zone/zone.go": {"zone"},

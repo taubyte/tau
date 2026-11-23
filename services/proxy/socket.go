@@ -57,14 +57,19 @@ func (s *Service) listen(proj *specs.Project, r specs.Resource, id, name string)
 	return l, sock, nil
 }
 
-// socketOf is how a client looks this proxy up. An omitted service is the resource's
-// own name, not the name it was looked up by through a parent scope.
+// socketOf is how a client looks this proxy up: under the service the zone injecting
+// its name says it speaks, else the one it declares. An omitted service is the
+// resource's own name, not the name it was looked up by through a parent scope.
 func (s *Service) socketOf(proj *specs.Project, r specs.Resource, id, name string) Socket {
 	declared := specs.ReadProxy(r)
+	host, srv := s.hostOf(proj, id)
 	sock := Socket{
-		Host:      s.hostOf(proj, id),
-		Protocol:  declared.Service,
+		Host:      host,
+		Protocol:  srv,
 		Transport: Transport,
+	}
+	if sock.Protocol == "" {
+		sock.Protocol = declared.Service
 	}
 	if sock.Protocol == "" {
 		sock.Protocol = declared.Name
@@ -75,16 +80,17 @@ func (s *Service) socketOf(proj *specs.Project, r specs.Resource, id, name strin
 	return sock
 }
 
-// hostOf is the complete name this proxy publishes: the first a hosted zone injects
-// onto it, else its generated one, with the cloud's zone. Empty when a generated
-// name meets a node told no zone, rather than publishing a partial name.
-func (s *Service) hostOf(proj *specs.Project, id string) string {
+// hostOf is the complete name this proxy publishes, and the SRV label its zone
+// gives it: the first name a hosted zone injects onto it, else its generated one,
+// with the cloud's zone. Empty when a generated name meets a node told no zone,
+// rather than publishing a partial name.
+func (s *Service) hostOf(proj *specs.Project, id string) (fqdn, srv string) {
 	for _, h := range s.namesOf(proj, id) {
 		if !h.Generated && !h.External {
-			return h.Fqdn
+			return h.Fqdn, h.Srv
 		}
 	}
-	return s.generatedOf(proj, id)
+	return s.generatedOf(proj, id), ""
 }
 
 // generatedOf is the complete name the cloud generates for this proxy.

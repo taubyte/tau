@@ -130,7 +130,7 @@ func Audit(obj map[string]any, r Resolver, opts ...AuditOption) []Finding {
 	out = append(out, checkVariables(all)...)
 	out = append(out, checkPackages(all)...)
 	out = append(out, checkWorkloadPackages(all, pkgs)...)
-	out = append(out, checkTransformerWorlds(all)...)
+	out = append(out, checkRoutes(all)...)
 	out = append(out, checkBusIsGuarded(all, byKind)...)
 	out = append(out, checkDelegatedFills(obj, all)...)
 	out = append(out, checkMountedSites(all)...)
@@ -309,6 +309,28 @@ func listAt(fields map[string]any, key string) []string {
 	return nil
 }
 
+// handoff is one block where a resource hands traffic on, and what it names: the
+// kind its author picked, the name, the namespace and the port.
+type handoff struct{ kind, name, ns, port string }
+
+// handoffs is every block of r that hands traffic on, on the resource and on the
+// entries of its lists (a gateway's routes), in the order written.
+func (r compiled) handoffs() []handoff {
+	var out []handoff
+	for _, prefix := range inboundBlocks() {
+		out = append(out, handoff{r.at(prefix, "kind"), r.at(prefix, "name"), r.at(prefix, "namespace"), r.at(prefix, "port")})
+	}
+	for _, b := range entryInboundBlocks() {
+		if b.on != r.kind {
+			continue
+		}
+		for _, el := range r.elements(b.in) {
+			out = append(out, handoff{entryAt(el, b.prefix, "kind"), entryAt(el, b.prefix, "name"), entryAt(el, b.prefix, "namespace"), entryAt(el, b.prefix, "port")})
+		}
+	}
+	return out
+}
+
 // elements reads a list of objects — a DefineList group — off the compiled object.
 func (r compiled) elements(key string) []map[string]any {
 	items, ok := fieldValue(r.fields, key).([]any)
@@ -343,20 +365,23 @@ func checkReachable(all []compiled, byKind map[string][]compiled) []Finding {
 		// The ways something is reached, derived from the references whose kind the
 		// author picks rather than listed here — a list is a copy, and a copy goes
 		// stale the next time a kind gains an inbound block.
-		for _, prefix := range inboundBlocks() {
-			kind, name := res.at(prefix, "kind"), res.at(prefix, "name")
-			if kind != "" && name != "" {
-				fronted[kind+"/"+name] = true
+		for _, h := range res.handoffs() {
+			if h.kind != "" && h.name != "" {
+				fronted[h.kind+"/"+h.name] = true
 			}
 		}
-		// An entry hands traffic on too: a mail rule's or an ssh route's target.
+		// An entry hands traffic on too: a mail or an ssh route's target.
 		for _, r := range references() {
-			if !r.Serves || r.In == "" || r.On != res.kind || r.Kind == "" {
+			if !r.Serves || r.In == "" || r.On != res.kind {
 				continue
 			}
 			for _, el := range res.elements(r.In) {
-				if name, _ := valueAt(el, strings.Split(r.Field, "/")...).(string); name != "" {
-					fronted[r.Kind+"/"+name] = true
+				kind := r.Kind
+				if r.KindFrom != "" {
+					kind, _ = fieldValue(el, r.KindFrom).(string)
+				}
+				if name, _ := fieldValue(el, r.Field).(string); name != "" && kind != "" {
+					fronted[kind+"/"+name] = true
 				}
 			}
 		}
@@ -455,11 +480,9 @@ func checkPortsAreFed(all []compiled) []Finding {
 			}
 		}
 		for _, other := range all {
-			for _, prefix := range inboundBlocks() {
-				if other.at(prefix, "name") == res.name {
-					if p := other.at(prefix, "port"); p != "" {
-						used[p] = true
-					}
+			for _, h := range other.handoffs() {
+				if h.name == res.name && h.port != "" {
+					used[h.port] = true
 				}
 			}
 		}
@@ -646,21 +669,110 @@ func checkWorkloadPackages(all []compiled, pkgs map[string]compiled) []Finding {
 func checkMountedSites(all []compiled) []Finding {
 	var out []Finding
 	for _, res := range all {
-		if res.at("route", "handler", "kind") != "package" {
-			continue
+		for i, route := range res.routes() {
+			if entryAt(route, "handler", "kind") != "package" {
+				continue
+			}
+			path := field(route, "path")
+			if path == "" || path == "/" {
+				continue
+			}
+			if strip, _ := route["strip_prefix"].(bool); strip {
+				continue
+			}
+			out = append(out, Finding{Check, res.kind, res.name, res.scope,
+				fmt.Sprintf("route #%d serves a package's files at %q and does not strip the prefix", i+1, path),
+				fmt.Sprintf("The site receives %s/... and was almost certainly built for /, so every page is a file it does not have. Set strip_prefix on that route, or build the site with %s as its base.", path, path), res.id})
 		}
-		path := res.at("route", "path")
-		if path == "" || path == "/" {
-			continue
-		}
-		if strip, _ := valueAt(res.fields, "route", "strip_prefix").(bool); strip {
-			continue
-		}
-		out = append(out, Finding{Check, res.kind, res.name, res.scope,
-			fmt.Sprintf("serves a package's files at %q and does not strip the prefix", path),
-			fmt.Sprintf("The site receives %s/... and was almost certainly built for /, so every page is a file it does not have. Set route.strip-prefix, or build the site with %s as its base.", path, path), res.id})
 	}
 	return out
+}
+
+// routes is a gateway's routes, in the order they are tried; nothing for any other kind.
+func (r compiled) routes() []map[string]any {
+	if r.kind != "gateway" {
+		return nil
+	}
+	return r.elements("routes")
+}
+
+// checkRoutes: a gateway that routes has routes to try, and a route an earlier one
+// always answers first is a route nothing reaches.
+func checkRoutes(all []compiled) []Finding {
+	var out []Finding
+	for _, res := range all {
+		if res.kind != "gateway" {
+			continue
+		}
+		routes := res.routes()
+		if res.at("routing") == "routes" && len(routes) == 0 {
+			out = append(out, Finding{Broken, res.kind, res.name, res.scope,
+				"serves nothing",
+				"A gateway lists the routes it serves, or names one router that decides where every request goes.", res.id})
+		}
+		for i, later := range routes {
+			for j, earlier := range routes[:i] {
+				if shadows(earlier, later) {
+					out = append(out, Finding{Broken, res.kind, res.name, res.scope,
+						fmt.Sprintf("route #%d (%s) is never reached", i+1, field(later, "path")),
+						fmt.Sprintf("Route #%d (%s) is tried first and matches every request it would. Routes are tried in the order written, so put the narrower one first.", j+1, field(earlier, "path")), res.id})
+					break
+				}
+			}
+		}
+	}
+	return out
+}
+
+// shadows reports whether every request later matches, earlier matches too: same
+// methods or more, and a path earlier's covers. A regex covers nothing anyone can
+// read off it, so it is never said to.
+func shadows(earlier, later map[string]any) bool {
+	if !methodsCover(listAt(earlier, "methods"), listAt(later, "methods")) {
+		return false
+	}
+	ep, lp := field(earlier, "path"), field(later, "path")
+	em, lm := matchOf(earlier), matchOf(later)
+	switch {
+	case em == "exact":
+		return lm == "exact" && ep == lp
+	case em != "prefix" || lm == "regex":
+		return false
+	}
+	return pathCovers(ep, lp)
+}
+
+func matchOf(route map[string]any) string {
+	if m := field(route, "match"); m != "" {
+		return m
+	}
+	return "prefix"
+}
+
+// pathCovers is whether a prefix route at prefix matches path, a segment at a time:
+// /api covers /api and /api/v1, not /apis.
+func pathCovers(prefix, path string) bool {
+	if prefix == "/" || prefix == path {
+		return true
+	}
+	return strings.HasPrefix(path, strings.TrimSuffix(prefix, "/")+"/")
+}
+
+// methodsCover is whether a route answering these methods answers every one of
+// those; none means any.
+func methodsCover(these, those []string) bool {
+	if len(these) == 0 {
+		return true
+	}
+	if len(those) == 0 {
+		return false
+	}
+	for _, m := range those {
+		if !slices.Contains(these, m) {
+			return false
+		}
+	}
+	return true
 }
 
 // checkCertificates: nothing names a certificate, so its names are the whole of
@@ -764,12 +876,11 @@ func checkInjects(all []compiled, byKind map[string][]compiled, names []Reachabl
 				"Another provider answers for an external zone, so nothing here is served. Write them at that provider, or make the zone hosted.", z.id})
 		}
 		for _, el := range z.elements(injectKey) {
-			kind, name, opened := injectTarget(el)
-			if opened != 1 {
+			kind, name := injectTarget(el)
+			if srv := field(el, "srv"); srv != "" && kind != "proxy" {
 				out = append(out, Finding{Broken, z.kind, z.name, z.scope,
-					fmt.Sprintf("injects %s onto %d resources", field(el, "name"), opened),
-					"Point each entry at exactly one: a gateway, a website or a proxy.", z.id})
-				continue
+					fmt.Sprintf("publishes _%s._tcp.%s for %s %s", srv, field(el, "name"), kind, name),
+					"An SRV record says which port a protocol is on, and only a proxy has a port of its own. Drop srv, or point the entry at a proxy.", z.id})
 			}
 			if _, ok := injected(el, z.scope, answering); !ok {
 				out = append(out, Finding{Broken, z.kind, z.name, z.scope,
@@ -869,16 +980,21 @@ func checkServedPackages(all []compiled, pkgs map[string]compiled, lowered inter
 			}
 			continue
 		}
-		if res.at("route", "handler", "kind") != "package" || lowered.Produced(res.id) {
+		if lowered.Produced(res.id) {
 			continue
 		}
-		p, ok := servedPackage(named, res)
-		if !ok || p.str("type") == assetsPackage {
-			continue // unresolved is the reference's to refuse
+		for _, route := range res.routes() {
+			if entryAt(route, "handler", "kind") != "package" {
+				continue
+			}
+			p, ok := servedPackage(named, res, route)
+			if !ok || p.str("type") == assetsPackage {
+				continue // unresolved is the reference's to refuse
+			}
+			out = append(out, Finding{Broken, res.kind, res.name, res.scope,
+				fmt.Sprintf("serves package %s, which is of type %s", p.name, p.str("type")),
+				fmt.Sprintf("A route serves the files of an assets package. A %s package runs: route to the function or service that runs it.", p.str("type")), res.id})
 		}
-		out = append(out, Finding{Broken, res.kind, res.name, res.scope,
-			fmt.Sprintf("serves package %s, which is of type %s", p.name, p.str("type")),
-			fmt.Sprintf("A route serves the files of an assets package. A %s package runs: route to the function or service that runs it.", p.str("type")), res.id})
 	}
 	return out
 }
@@ -913,42 +1029,22 @@ func checkHostWorlds(all []compiled) []Finding {
 		switch res.kind {
 		case "gateway":
 			authorizerWorld = "http-authorizer"
-		case "smtp", "ssh":
+		case "proxy", "smtp", "ssh":
 			authorizerWorld = res.kind + "-authorizer"
 		}
 		if d, ok := doorsOf()[res.kind]; ok {
 			for _, el := range res.elements(d.list) {
 				where := fmt.Sprintf("%s/%s %s %q", res.kind, res.name, d.match, field(el, d.match))
-				if n := entryAt(el, "authorizer", "name"); n != "" {
-					uses = append(uses, use{n, res.scope, entryAt(el, "authorizer", "namespace"), authorizerWorld, where + " authorizer"})
-				}
-				if n := entryAt(el, "function", "name"); n != "" {
-					uses = append(uses, use{n, res.scope, entryAt(el, "function", "namespace"), res.kind + "-handler", where})
+				if entryAt(el, "target", "kind") == "function" {
+					uses = append(uses, use{entryAt(el, "target", "name"), res.scope, entryAt(el, "target", "namespace"), res.kind + "-handler", where})
 				}
 			}
 		}
 		if n := res.at("authorizer", "name"); n != "" {
 			uses = append(uses, use{n, res.scope, res.at("authorizer", "namespace"), authorizerWorld, res.kind + "/" + res.name + " authorizer"})
 		}
-		// AND A ROUTE MAY NAME ITS OWN, beside the gateway-wide one above --
-		// the second site routerAttributes already has for a router.
-		if n := res.at("route", "authorizer", "name"); n != "" && res.kind == "gateway" {
-			uses = append(uses, use{n, res.scope, res.at("route", "authorizer", "namespace"), "http-authorizer", res.kind + "/" + res.name + " route authorizer"})
-		}
-		wants := ""
-		switch res.kind {
-		case "gateway":
-			wants = "gateway-transformer"
-		case "proxy":
-			wants = "proxy-transformer"
-		}
-		if wants != "" {
-			for _, el := range res.elements("transformers") {
-				uses = append(uses, use{field(el, "name"), res.scope, field(el, "namespace"), wants, res.kind + "/" + res.name + " transformers"})
-			}
-		}
-		if res.at("route", "handler", "kind") == "function" {
-			uses = append(uses, use{res.at("route", "handler", "name"), res.scope, res.at("route", "handler", "namespace"), "handler", res.kind + "/" + res.name + " route"})
+		if n := res.at("transformer", "name"); n != "" && res.kind == "gateway" {
+			uses = append(uses, use{n, res.scope, res.at("transformer", "namespace"), "gateway-transformer", res.kind + "/" + res.name + " transformer"})
 		}
 		// A ROUTER ANSWERS WITH A DESTINATION, not a response, so it is built against
 		// its own world — and a gateway's is not a proxy's: one is handed a parsed
@@ -965,10 +1061,11 @@ func checkHostWorlds(all []compiled) []Finding {
 				uses = append(uses, use{n, res.scope, res.at("router", "namespace"), w, res.kind + "/" + res.name + " router"})
 			}
 		}
-		// A route may hand its decision to a router, a second site beside the
-		// gateway-wide one.
-		if n := res.at("route", "router", "name"); n != "" && res.kind == "gateway" {
-			uses = append(uses, use{n, res.scope, res.at("route", "router", "namespace"), "gateway-router", res.kind + "/" + res.name + " route router"})
+		for i, route := range res.routes() {
+			where := fmt.Sprintf("%s/%s route #%d", res.kind, res.name, i+1)
+			if entryAt(route, "handler", "kind") == "function" {
+				uses = append(uses, use{entryAt(route, "handler", "name"), res.scope, entryAt(route, "handler", "namespace"), "handler", where})
+			}
 		}
 		// An admission validator: instances/validator/name is its only use site, and its
 		// world is the same whatever holds the instances.
@@ -1000,9 +1097,9 @@ func checkHostWorlds(all []compiled) []Finding {
 
 // servedPackage is the package a route's handler names, resolved by name the way a route
 // is: in the namespace it says, else outward from the gateway's own scope.
-func servedPackage(named map[string]compiled, gateway compiled) (compiled, bool) {
-	name := gateway.at("route", "handler", "name")
-	for _, scope := range scopeChain(gateway.scope, gateway.at("route", "handler", "namespace")) {
+func servedPackage(named map[string]compiled, gateway compiled, route map[string]any) (compiled, bool) {
+	name := entryAt(route, "handler", "name")
+	for _, scope := range scopeChain(gateway.scope, entryAt(route, "handler", "namespace")) {
 		if p, ok := named[scope+"\x00"+name]; ok {
 			return p, true
 		}
@@ -1055,25 +1152,6 @@ func checkWorkflows(all []compiled) []Finding {
 			named[field(step, "name")] = true
 		}
 
-		// Which key is present is the step's type, so exactly one must be: a captured
-		// branch inside a list element would not decompile, so this is a check rather
-		// than an Either().
-		for _, step := range steps {
-			name := field(step, "name")
-			// a step element nests, so the call's fields are a level down
-			_, calls := fieldValue(step, "call/function").(string)
-			_, waits := fieldValue(step, "wait").(string)
-			switch {
-			case calls && waits:
-				out = append(out, Finding{Broken, res.kind, res.name, res.scope,
-					fmt.Sprintf("step %q both calls a function and waits", name),
-					"A step does one thing. Give the wait a step of its own, before or after the one that calls.", res.id})
-			case !calls && !waits:
-				out = append(out, Finding{Broken, res.kind, res.name, res.scope,
-					fmt.Sprintf("step %q does nothing: it neither calls nor waits", name),
-					"A step is what it opens: `call:` to run a function, `wait:` to pause. With neither, the run passes through it and the queue it became is never consumed.", res.id})
-			}
-		}
 		// A step that is BOTH the next in the line and somebody's error target runs on
 		// success as well as on failure, which is almost never what a compensation step
 		// is for: "put the stock back" after a charge that WORKED. The line has one
@@ -1572,15 +1650,13 @@ func checkDatabaseOps(all []compiled) []Finding {
 func checkHandlerPorts(all []compiled) []Finding {
 	var out []Finding
 	for _, res := range all {
-		for _, prefix := range inboundBlocks() {
-			port := res.at(prefix, "port")
-			kind := res.at(prefix, "kind")
-			if port == "" || kind == "" || kind == "service" {
+		for _, h := range res.handoffs() {
+			if h.port == "" || h.kind == "" || h.kind == "service" {
 				continue
 			}
 			out = append(out, Finding{Broken, res.kind, res.name, res.scope,
-				fmt.Sprintf("names port %q on a %s", port, kind),
-				fmt.Sprintf("A %s does not listen on ports — only a service does — so there is nothing for this name to refer to.", kind), res.id})
+				fmt.Sprintf("names port %q on a %s", h.port, h.kind),
+				fmt.Sprintf("A %s does not listen on ports — only a service does — so there is nothing for this name to refer to.", h.kind), res.id})
 		}
 	}
 	return out
@@ -1660,14 +1736,9 @@ func checkPortNames(all []compiled) []Finding {
 				}
 			}
 		}
-		for _, prefix := range inboundBlocks() {
-			if res.at(prefix, "kind") == "service" {
-				reach(res.at(prefix, "name"), res.at(prefix, "namespace"), res.at(prefix, "port"))
-			}
-		}
-		if d, ok := doorsOf()[res.kind]; ok {
-			for _, el := range res.elements(d.list) {
-				reach(entryAt(el, "service", "name"), entryAt(el, "service", "namespace"), entryAt(el, "service", "port"))
+		for _, h := range res.handoffs() {
+			if h.kind == "service" {
+				reach(h.name, h.ns, h.port)
 			}
 		}
 		if res.at("inference", "kind") == "local" {
@@ -1681,14 +1752,13 @@ func checkPortNames(all []compiled) []Finding {
 // recipient, a session by its user.
 type door struct {
 	list, match, unit, wildcard string
-	targets                     []string
 	valid                       *regexp.Regexp
 }
 
 func doorsOf() map[string]door {
 	return map[string]door{
-		"smtp": {"rules", "to", "a recipient", "*", MailTargets, regexp.MustCompile(`^[a-z0-9!#$%&'*+/=?^_{|}~-]+(\.[a-z0-9!#$%&'*+/=?^_{|}~-]+)*$`)},
-		"ssh":  {"routes", "user", "a user", "*", SessionTargets, regexp.MustCompile(`^[a-z_][a-z0-9_.-]{0,31}$`)},
+		"smtp": {"routes", "to", "a recipient", "*", regexp.MustCompile(`^[a-z0-9!#$%&'*+/=?^_{|}~-]+(\.[a-z0-9!#$%&'*+/=?^_{|}~-]+)*$`)},
+		"ssh":  {"routes", "user", "a user", "*", regexp.MustCompile(`^[a-z_][a-z0-9_.-]{0,31}$`)},
 	}
 }
 
@@ -1696,17 +1766,6 @@ func doorsOf() map[string]door {
 func entryAt(el map[string]any, segments ...string) string {
 	v, _ := valueAt(el, segments...).(string)
 	return v
-}
-
-// doorTarget is which target an entry opens, and how many it opens.
-func doorTarget(el map[string]any, kinds []string) (kind, name, ns string, opened int) {
-	for _, k := range kinds {
-		if n := entryAt(el, k, "name"); n != "" {
-			kind, name, ns = k, n, entryAt(el, k, "namespace")
-			opened++
-		}
-	}
-	return kind, name, ns, opened
 }
 
 // checkDoors: what a mail or session door can get wrong. Its entries are a list,
@@ -1747,7 +1806,7 @@ func checkDoors(all []compiled, byKind map[string][]compiled) []Finding {
 		}
 		if other, ok := received[domain]; ok {
 			refuse(m, fmt.Sprintf("receives mail for %s, as smtp %s does", domain, other.name),
-				"One domain's mail goes to one place, or which rules apply would depend on which was read first. Merge their rules into one.")
+				"One domain's mail goes to one place, or which routes apply would depend on which was read first. Merge their routes into one.")
 			continue
 		}
 		received[domain] = m
@@ -1779,15 +1838,14 @@ func checkDoors(all []compiled, byKind map[string][]compiled) []Finding {
 				seen[match] = true
 				wild = wild || match == d.wildcard
 
-				target, name, ns, opened := doorTarget(el, d.targets)
-				if opened != 1 {
-					refuse(res, fmt.Sprintf("sends %q to %d places", match, opened),
-						fmt.Sprintf("Name exactly one: a %s.", strings.Join(d.targets, ", a ")))
-					continue
-				}
+				target, name, ns := entryAt(el, "target", "kind"), entryAt(el, "target", "name"), entryAt(el, "target", "namespace")
 				if !exists(target, name, res.scope, ns) {
 					refuse(res, fmt.Sprintf("sends %q to %s %s, which this project does not have", match, target, name),
 						"Name a resource of the project, in the namespace it lives in.")
+				}
+				if kind == "smtp" && target == "storage" && entryAt(el, "target", "path") == "" {
+					refuse(res, fmt.Sprintf("keeps %q in storage %s and says nowhere in it", match, name),
+						"A message is kept at the storage path, filled for each one, e.g. \"{domain}/{local}/{date}/{id}.eml\". Write one, with {id} in it.")
 				}
 			}
 		}
@@ -1818,59 +1876,26 @@ func checkDelegatedFills(obj map[string]any, all []compiled) []Finding {
 	return out
 }
 
-// checkBusIsGuarded: a route attaching a browser to a bus must name an authorizer.
-// An attachment is a standing subscription to an n:n topic, so an unguarded one
-// leaves the topic readable by anyone who knows the name. A transformer can
-// refuse but is not the policy. The guard sits on the route (http-authorizer
-// world), not the bus, whose authorizer is asked about a workload caller a
-// browser cannot fill. A gateway-wide authorizer satisfies it too.
+// checkBusIsGuarded: a gateway with a route attaching a browser to a bus must name an
+// authorizer. An attachment is a standing subscription to an n:n topic, so an
+// unguarded one leaves the topic readable by anyone who knows the name. A transformer
+// can refuse but is not the policy. The guard is the gateway's (http-authorizer
+// world), not the bus's, whose authorizer is asked about a workload caller a browser
+// cannot fill.
 func checkBusIsGuarded(all []compiled, byKind map[string][]compiled) []Finding {
 	var out []Finding
 	for _, res := range all {
-		if res.kind != "gateway" || res.at("route", "handler", "kind") != "bus" {
+		if res.at("authorizer", "name") != "" {
 			continue
 		}
-		if res.at("route", "authorizer", "name") != "" || res.at("authorizer", "name") != "" {
-			continue
-		}
-
-		out = append(out, Finding{Broken, res.kind, res.name, res.scope,
-			"this route attaches to a bus and nothing decides who may",
-			"Whoever completes the websocket handshake here receives everything published to the topic from then on. Name an `authorizer:` on this route, or on the gateway to cover every route it serves — a function in the http-authorizer world, asked about the request and answering with the ops the caller gets. The bus's own `authorizer:` cannot do it: that one is asked about a workload caller, and a browser is not one.", res.id})
-	}
-	return out
-}
-
-func checkTransformerWorlds(all []compiled) []Finding {
-	worlds := map[string]map[string]bool{}
-	for _, res := range all {
-		world := ""
-		switch res.kind {
-		case "gateway":
-			world = "gateway"
-		case "proxy":
-			world = "proxy"
-		default:
-			continue
-		}
-		for _, el := range res.elements("transformers") {
-			name := field(el, "name")
-			if worlds[name] == nil {
-				worlds[name] = map[string]bool{}
+		for i, route := range res.routes() {
+			if entryAt(route, "handler", "kind") != "bus" {
+				continue
 			}
-			worlds[name][world] = true
+			out = append(out, Finding{Broken, res.kind, res.name, res.scope,
+				fmt.Sprintf("route #%d attaches to a bus and nothing decides who may", i+1),
+				"Whoever completes the websocket handshake here receives everything published to the topic from then on. Name an `authorizer:` on the gateway — a function in the http-authorizer world, asked about the request and answering with the ops the caller gets. The bus's own `authorizer:` cannot do it: that one is asked about a workload caller, and a browser is not one.", res.id})
 		}
-	}
-	var out []Finding
-	for name, w := range worlds {
-		if len(w) < 2 {
-			continue
-		}
-		// worlds is keyed by name alone, so same-named functions in different namespaces
-		// conflate; an id would be just as ambiguous, so "" rather than a guess.
-		out = append(out, Finding{Broken, "function", name, "",
-			"is a transformer on both a gateway and a proxy",
-			"Those are different host interfaces — one is handed a parsed HTTP request, the other bytes on a stream — so one of the two uses is being handed a world the function cannot read.", ""})
 	}
 	return out
 }

@@ -17,8 +17,8 @@ import type { AsyncFs } from "../fs.js";
 
 export type ServiceReadinessKind = "http" | "function";
 export type ServiceLivenessKind = "http" | "function";
-export type FunctionImplements = "handler" | "authorizer" | "http-authorizer" | "dns-resolver" | "instance-validator" | "gateway-transformer" | "proxy-transformer" | "gateway-router" | "proxy-router" | "smtp-handler" | "smtp-authorizer" | "ssh-handler" | "ssh-authorizer";
-export type WorkerImplements = "handler" | "authorizer" | "http-authorizer" | "dns-resolver" | "instance-validator" | "gateway-transformer" | "proxy-transformer" | "gateway-router" | "proxy-router" | "smtp-handler" | "smtp-authorizer" | "ssh-handler" | "ssh-authorizer";
+export type FunctionImplements = "handler" | "authorizer" | "http-authorizer" | "dns-resolver" | "instance-validator" | "gateway-transformer" | "gateway-router" | "proxy-router" | "proxy-authorizer" | "smtp-handler" | "smtp-authorizer" | "ssh-handler" | "ssh-authorizer";
+export type WorkerImplements = "handler" | "authorizer" | "http-authorizer" | "dns-resolver" | "instance-validator" | "gateway-transformer" | "gateway-router" | "proxy-router" | "proxy-authorizer" | "smtp-handler" | "smtp-authorizer" | "ssh-handler" | "ssh-authorizer";
 export type CronOn_overlap = "skip" | "queue" | "allow";
 export type PackageKind = "git" | "image" | "builtin";
 export type PackageBuildKind = "steps" | "dockerfile";
@@ -48,13 +48,8 @@ export type SyncQueueConsensus = "crdt" | "raft";
 export type SyncLogConsensus = "crdt" | "raft";
 export type ZoneType = "hosted" | "external";
 export type CertificateSource = "acme" | "provided";
-export type GatewayRouting = "route" | "router";
-export type GatewayRouteTarget = "handler" | "router";
-export type GatewayHandlerKind = "function" | "service" | "package" | "gateway" | "mcp" | "agent" | "bus";
-export type GatewayMatch = "prefix" | "exact" | "regex";
+export type GatewayRouting = "routes" | "router";
 export type GatewayMethods = "GET" | "HEAD" | "POST" | "PUT" | "DELETE" | "CONNECT" | "OPTIONS" | "TRACE" | "PATCH";
-export type GatewayMode = "static" | "spa";
-export type GatewayCorsMethods = "GET" | "HEAD" | "POST" | "PUT" | "DELETE" | "CONNECT" | "OPTIONS" | "TRACE" | "PATCH";
 export type ProxyRouting = "forward" | "router";
 export type ProxyHandlerKind = "service";
 export type ProxyTlsMode = "none" | "terminate" | "starttls";
@@ -2750,171 +2745,52 @@ export class GatewayConfig extends ResourceConfig {
     return this.s.binding.delete(this.s.handle, this.res, ["router", "name"]);
   }
 
-  async routeRouterNamespace(): Promise<string | undefined> {
-    return (await this.s.binding.get(this.s.handle, this.res, ["route", "router", "namespace"])) as string | undefined;
-  }
-  setRouteRouterNamespace(v: string): Promise<void> {
-    return this.s.binding.set(this.s.handle, this.res, ["route", "router", "namespace"], v);
-  }
-  unsetRouteRouterNamespace(): Promise<void> {
-    return this.s.binding.delete(this.s.handle, this.res, ["route", "router", "namespace"]);
-  }
-
-  async routeRouterName(): Promise<string | undefined> {
-    return (await this.s.binding.get(this.s.handle, this.res, ["route", "router", "name"])) as string | undefined;
-  }
-  setRouteRouterName(v: string): Promise<void> {
-    return this.s.binding.set(this.s.handle, this.res, ["route", "router", "name"], v);
-  }
-  unsetRouteRouterName(): Promise<void> {
-    return this.s.binding.delete(this.s.handle, this.res, ["route", "router", "name"]);
-  }
-
   /** Which gateway this is — the key its settings live under. */
   async routing(): Promise<GatewayRouting | undefined> {
     const at = await this.s.binding.get(this.s.handle, this.res, []).catch(() => null);
     const block = at && typeof at === "object" && !Array.isArray(at) ? (at as Record<string, unknown>) : {};
-    for (const k of ["route", "router"] as readonly string[]) if (k in block) return k as GatewayRouting;
+    for (const k of ["routes", "router"] as readonly string[]) if (k in block) return k as GatewayRouting;
     return undefined;
-  }
-
-  /** Which gateway this is — the key its settings live under. */
-  async routeTarget(): Promise<GatewayRouteTarget | undefined> {
-    const at = await this.s.binding.get(this.s.handle, this.res, ["route"]).catch(() => null);
-    const block = at && typeof at === "object" && !Array.isArray(at) ? (at as Record<string, unknown>) : {};
-    for (const k of ["handler", "router"] as readonly string[]) if (k in block) return k as GatewayRouteTarget;
-    return undefined;
-  }
-
-  async path(): Promise<string | undefined> {
-    return (await this.s.binding.get(this.s.handle, this.res, ["route", "path"])) as string | undefined;
-  }
-  setPath(v: string): Promise<void> {
-    return this.s.binding.set(this.s.handle, this.res, ["route", "path"], v);
-  }
-  unsetPath(): Promise<void> {
-    return this.s.binding.delete(this.s.handle, this.res, ["route", "path"]);
-  }
-
-  async match(): Promise<GatewayMatch | undefined> {
-    return (await this.s.binding.get(this.s.handle, this.res, ["route", "match"])) as GatewayMatch | undefined;
-  }
-  setMatch(v: GatewayMatch): Promise<void> {
-    return this.s.binding.set(this.s.handle, this.res, ["route", "match"], v);
-  }
-  unsetMatch(): Promise<void> {
-    return this.s.binding.delete(this.s.handle, this.res, ["route", "match"]);
-  }
-
-  async strip_prefix(): Promise<boolean | undefined> {
-    return (await this.s.binding.get(this.s.handle, this.res, ["route", "strip_prefix"])) as boolean | undefined;
-  }
-  setStrip_prefix(v: boolean): Promise<void> {
-    return this.s.binding.set(this.s.handle, this.res, ["route", "strip_prefix"], v);
-  }
-  unsetStrip_prefix(): Promise<void> {
-    return this.s.binding.delete(this.s.handle, this.res, ["route", "strip_prefix"]);
-  }
-
-  async methods(): Promise<GatewayMethods | undefined> {
-    return (await this.s.binding.get(this.s.handle, this.res, ["route", "methods"])) as GatewayMethods | undefined;
-  }
-  setMethods(v: GatewayMethods): Promise<void> {
-    return this.s.binding.set(this.s.handle, this.res, ["route", "methods"], v);
-  }
-  unsetMethods(): Promise<void> {
-    return this.s.binding.delete(this.s.handle, this.res, ["route", "methods"]);
   }
 
   async ttl(): Promise<string | undefined> {
-    return (await this.s.binding.get(this.s.handle, this.res, ["route", "cache", "ttl"])) as string | undefined;
+    return (await this.s.binding.get(this.s.handle, this.res, ["cache", "ttl"])) as string | undefined;
   }
   setTtl(v: string): Promise<void> {
-    return this.s.binding.set(this.s.handle, this.res, ["route", "cache", "ttl"], v);
+    return this.s.binding.set(this.s.handle, this.res, ["cache", "ttl"], v);
   }
   unsetTtl(): Promise<void> {
-    return this.s.binding.delete(this.s.handle, this.res, ["route", "cache", "ttl"]);
+    return this.s.binding.delete(this.s.handle, this.res, ["cache", "ttl"]);
   }
 
   async vary(): Promise<string[] | undefined> {
-    return (await this.s.binding.get(this.s.handle, this.res, ["route", "cache", "vary"])) as string[] | undefined;
+    return (await this.s.binding.get(this.s.handle, this.res, ["cache", "vary"])) as string[] | undefined;
   }
   setVary(v: string[]): Promise<void> {
-    return this.s.binding.set(this.s.handle, this.res, ["route", "cache", "vary"], v);
+    return this.s.binding.set(this.s.handle, this.res, ["cache", "vary"], v);
   }
   unsetVary(): Promise<void> {
-    return this.s.binding.delete(this.s.handle, this.res, ["route", "cache", "vary"]);
+    return this.s.binding.delete(this.s.handle, this.res, ["cache", "vary"]);
   }
 
-  /** Which gateway this is — the key its settings live under. */
-  async handlerKind(): Promise<GatewayHandlerKind | undefined> {
-    const at = await this.s.binding.get(this.s.handle, this.res, ["route", "handler"]).catch(() => null);
-    const block = at && typeof at === "object" && !Array.isArray(at) ? (at as Record<string, unknown>) : {};
-    for (const k of ["function", "service", "package", "gateway", "mcp", "agent", "bus"] as readonly string[]) if (k in block) return k as GatewayHandlerKind;
-    return undefined;
+  async transformerName(): Promise<string | undefined> {
+    return (await this.s.binding.get(this.s.handle, this.res, ["transformer", "name"])) as string | undefined;
+  }
+  setTransformerName(v: string): Promise<void> {
+    return this.s.binding.set(this.s.handle, this.res, ["transformer", "name"], v);
+  }
+  unsetTransformerName(): Promise<void> {
+    return this.s.binding.delete(this.s.handle, this.res, ["transformer", "name"]);
   }
 
-  /** Lives under the gateway's kind, so the branch is explicit. */
-  async routeHandlerNamespace(handlerKind: GatewayHandlerKind): Promise<string | undefined> {
-    return (await this.s.binding.get(this.s.handle, this.res, ["route", "handler", handlerKind, "namespace"])) as string | undefined;
+  async transformerNamespace(): Promise<string | undefined> {
+    return (await this.s.binding.get(this.s.handle, this.res, ["transformer", "namespace"])) as string | undefined;
   }
-  setRouteHandlerNamespace(handlerKind: GatewayHandlerKind, v: string): Promise<void> {
-    return this.s.binding.set(this.s.handle, this.res, ["route", "handler", handlerKind, "namespace"], v);
+  setTransformerNamespace(v: string): Promise<void> {
+    return this.s.binding.set(this.s.handle, this.res, ["transformer", "namespace"], v);
   }
-  unsetRouteHandlerNamespace(handlerKind: GatewayHandlerKind): Promise<void> {
-    return this.s.binding.delete(this.s.handle, this.res, ["route", "handler", handlerKind, "namespace"]);
-  }
-
-  /** Lives under the gateway's kind, so the branch is explicit. */
-  async routeHandlerName(handlerKind: GatewayHandlerKind): Promise<string | undefined> {
-    return (await this.s.binding.get(this.s.handle, this.res, ["route", "handler", handlerKind, "name"])) as string | undefined;
-  }
-  setRouteHandlerName(handlerKind: GatewayHandlerKind, v: string): Promise<void> {
-    return this.s.binding.set(this.s.handle, this.res, ["route", "handler", handlerKind, "name"], v);
-  }
-  unsetRouteHandlerName(handlerKind: GatewayHandlerKind): Promise<void> {
-    return this.s.binding.delete(this.s.handle, this.res, ["route", "handler", handlerKind, "name"]);
-  }
-
-  /** Lives under the gateway's kind, so the branch is explicit. */
-  async routeHandlerPort(handlerKind: GatewayHandlerKind): Promise<string | undefined> {
-    return (await this.s.binding.get(this.s.handle, this.res, ["route", "handler", handlerKind, "port"])) as string | undefined;
-  }
-  setRouteHandlerPort(handlerKind: GatewayHandlerKind, v: string): Promise<void> {
-    return this.s.binding.set(this.s.handle, this.res, ["route", "handler", handlerKind, "port"], v);
-  }
-  unsetRouteHandlerPort(handlerKind: GatewayHandlerKind): Promise<void> {
-    return this.s.binding.delete(this.s.handle, this.res, ["route", "handler", handlerKind, "port"]);
-  }
-
-  async index(): Promise<string | undefined> {
-    return (await this.s.binding.get(this.s.handle, this.res, ["route", "handler", "package", "index"])) as string | undefined;
-  }
-  setIndex(v: string): Promise<void> {
-    return this.s.binding.set(this.s.handle, this.res, ["route", "handler", "package", "index"], v);
-  }
-  unsetIndex(): Promise<void> {
-    return this.s.binding.delete(this.s.handle, this.res, ["route", "handler", "package", "index"]);
-  }
-
-  async mode(): Promise<GatewayMode | undefined> {
-    return (await this.s.binding.get(this.s.handle, this.res, ["route", "handler", "package", "mode"])) as GatewayMode | undefined;
-  }
-  setMode(v: GatewayMode): Promise<void> {
-    return this.s.binding.set(this.s.handle, this.res, ["route", "handler", "package", "mode"], v);
-  }
-  unsetMode(): Promise<void> {
-    return this.s.binding.delete(this.s.handle, this.res, ["route", "handler", "package", "mode"]);
-  }
-
-  async not_found(): Promise<string | undefined> {
-    return (await this.s.binding.get(this.s.handle, this.res, ["route", "handler", "package", "not_found"])) as string | undefined;
-  }
-  setNot_found(v: string): Promise<void> {
-    return this.s.binding.set(this.s.handle, this.res, ["route", "handler", "package", "not_found"], v);
-  }
-  unsetNot_found(): Promise<void> {
-    return this.s.binding.delete(this.s.handle, this.res, ["route", "handler", "package", "not_found"]);
+  unsetTransformerNamespace(): Promise<void> {
+    return this.s.binding.delete(this.s.handle, this.res, ["transformer", "namespace"]);
   }
 
   async allow_self(): Promise<boolean | undefined> {
@@ -2937,13 +2813,13 @@ export class GatewayConfig extends ResourceConfig {
     return this.s.binding.delete(this.s.handle, this.res, ["cors", "origins"]);
   }
 
-  async corsMethods(): Promise<GatewayCorsMethods | undefined> {
-    return (await this.s.binding.get(this.s.handle, this.res, ["cors", "methods"])) as GatewayCorsMethods | undefined;
+  async methods(): Promise<GatewayMethods | undefined> {
+    return (await this.s.binding.get(this.s.handle, this.res, ["cors", "methods"])) as GatewayMethods | undefined;
   }
-  setCorsMethods(v: GatewayCorsMethods): Promise<void> {
+  setMethods(v: GatewayMethods): Promise<void> {
     return this.s.binding.set(this.s.handle, this.res, ["cors", "methods"], v);
   }
-  unsetCorsMethods(): Promise<void> {
+  unsetMethods(): Promise<void> {
     return this.s.binding.delete(this.s.handle, this.res, ["cors", "methods"]);
   }
 
@@ -2995,26 +2871,6 @@ export class GatewayConfig extends ResourceConfig {
   }
   unsetAuthorizerNamespace(): Promise<void> {
     return this.s.binding.delete(this.s.handle, this.res, ["authorizer", "namespace"]);
-  }
-
-  async routeAuthorizerName(): Promise<string | undefined> {
-    return (await this.s.binding.get(this.s.handle, this.res, ["route", "authorizer", "name"])) as string | undefined;
-  }
-  setRouteAuthorizerName(v: string): Promise<void> {
-    return this.s.binding.set(this.s.handle, this.res, ["route", "authorizer", "name"], v);
-  }
-  unsetRouteAuthorizerName(): Promise<void> {
-    return this.s.binding.delete(this.s.handle, this.res, ["route", "authorizer", "name"]);
-  }
-
-  async routeAuthorizerNamespace(): Promise<string | undefined> {
-    return (await this.s.binding.get(this.s.handle, this.res, ["route", "authorizer", "namespace"])) as string | undefined;
-  }
-  setRouteAuthorizerNamespace(v: string): Promise<void> {
-    return this.s.binding.set(this.s.handle, this.res, ["route", "authorizer", "namespace"], v);
-  }
-  unsetRouteAuthorizerNamespace(): Promise<void> {
-    return this.s.binding.delete(this.s.handle, this.res, ["route", "authorizer", "namespace"]);
   }
 }
 
@@ -3211,6 +3067,26 @@ export class ProxyConfig extends ResourceConfig {
   }
   unsetKey(): Promise<void> {
     return this.s.binding.delete(this.s.handle, this.res, ["rate_limit", "key"]);
+  }
+
+  async authorizerName(): Promise<string | undefined> {
+    return (await this.s.binding.get(this.s.handle, this.res, ["authorizer", "name"])) as string | undefined;
+  }
+  setAuthorizerName(v: string): Promise<void> {
+    return this.s.binding.set(this.s.handle, this.res, ["authorizer", "name"], v);
+  }
+  unsetAuthorizerName(): Promise<void> {
+    return this.s.binding.delete(this.s.handle, this.res, ["authorizer", "name"]);
+  }
+
+  async authorizerNamespace(): Promise<string | undefined> {
+    return (await this.s.binding.get(this.s.handle, this.res, ["authorizer", "namespace"])) as string | undefined;
+  }
+  setAuthorizerNamespace(v: string): Promise<void> {
+    return this.s.binding.set(this.s.handle, this.res, ["authorizer", "namespace"], v);
+  }
+  unsetAuthorizerNamespace(): Promise<void> {
+    return this.s.binding.delete(this.s.handle, this.res, ["authorizer", "namespace"]);
   }
 }
 
@@ -4837,22 +4713,11 @@ export interface Gateway {
   tags?: string[];
   namespace?: string;
   routing?: string;
-  routetarget?: string;
-  path?: string;
-  match?: GatewayMatch;
-  strip_prefix?: boolean;
-  methods?: GatewayMethods;
   ttl?: number;
   vary?: string[];
-  handlerkind?: string;
-  routehandlernamespace?: string;
-  routehandlername?: string;
-  routehandlerport?: string;
-  index?: string;
-  mode?: GatewayMode;
-  not_found?: string;
   allow_self?: boolean;
   origins?: string[];
+  methods?: GatewayMethods;
   rpm?: number;
   burst?: number;
   key?: string;

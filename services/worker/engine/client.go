@@ -182,40 +182,23 @@ func (c *Client) Direct(ctx context.Context, t specs.Address, conn *invoke.Conne
 	return nil, ErrNoOutcome
 }
 
-// Shape runs one chunk of a connection through a proxy transformer, on
+// Authorize asks a proxy authorizer whether one connection may be carried, on
 // whichever node holds the deployment.
-func (c *Client) Shape(ctx context.Context, t specs.Address, stream *invoke.Stream) (*invoke.Shaping, error) {
-	if stream == nil {
-		stream = &invoke.Stream{}
-	}
-
-	way := workerv1.ShapeRequest_DIRECTION_INBOUND
-	if stream.Way == invoke.Outbound {
-		way = workerv1.ShapeRequest_DIRECTION_OUTBOUND
-	}
-
-	res, err := c.svc.Shape(ctx, connect.NewRequest(&workerv1.ShapeRequest{
+func (c *Client) Authorize(ctx context.Context, t specs.Address, conn *invoke.Connection) (*invoke.Verdict, error) {
+	res, err := c.svc.Authorize(ctx, connect.NewRequest(&workerv1.AuthorizeRequest{
 		Target:     targetWire(t),
-		Connection: connectionWire(stream.Conn),
-		Way:        way,
-		State:      stream.State,
-		Chunk:      stream.Chunk,
-		Last:       stream.Last,
+		Connection: connectionWire(conn),
 	}))
 	if err != nil {
 		return nil, unwire(err)
 	}
 
 	switch v := res.Msg.GetVerdict().(type) {
-	case *workerv1.ShapeResponse_Pass:
-		return &invoke.Shaping{Pass: &invoke.Shaped{
-			Out: v.Pass.GetOut(), State: v.Pass.GetState(),
-		}}, nil
-
-	case *workerv1.ShapeResponse_Close:
-		return &invoke.Shaping{Refused: v.Close}, nil
+	case *workerv1.AuthorizeResponse_Allow:
+		return &invoke.Verdict{}, nil
+	case *workerv1.AuthorizeResponse_Refuse:
+		return &invoke.Verdict{Refused: v.Refuse}, nil
 	}
-
 	return nil, ErrNoOutcome
 }
 

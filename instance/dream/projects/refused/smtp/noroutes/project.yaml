@@ -1,0 +1,5 @@
+name: smtpnoroutes
+description: an smtp resource with no routes, which must be refused
+environments:
+    prod:
+        branches: ["*"]

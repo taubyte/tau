@@ -1,6 +1,6 @@
 id: 74bc5166-7802-405c-9b06-84c0a72ea40b
 description: hands orders to cacher, built against handler
 domain: shop.example.com
-rules:
+routes:
     - to: orders
       function: {name: cacher}

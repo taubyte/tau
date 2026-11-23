@@ -1,6 +1,6 @@
 id: 60e6b8a7-872f-4c5e-b18f-73dab20b8ed5
 description: receives for shop.example.com
 domain: shop.example.com
-rules:
+routes:
     - to: "orders"
-      storage: {name: mailbox}
+      storage: {name: mailbox, path: "{local}/{id}.eml"}

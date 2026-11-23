@@ -133,27 +133,24 @@ func TestAnAnswerOfNothingLowersEmpty(t *testing.T) {
 	require.Equal(t, []component.Value{"", "", []component.Value{}, []component.Value{uint32(0), uint32(0)}}, answerValue(nil))
 }
 
-func TestAShapingThatIsNotOne(t *testing.T) {
+func TestAConnectionVerdictThatIsNotOne(t *testing.T) {
 	for name, value := range map[string]component.Value{
-		"no verdict":        "pass",
-		"pass not a chunk":  component.VariantValue{Disc: verdictPass, Payload: "x"},
-		"pass not bytes":    component.VariantValue{Disc: verdictPass, Payload: []component.Value{"out", []byte{}}},
+		"no verdict":        "allow",
 		"an undeclared arm": component.VariantValue{Disc: 9},
 	} {
 		t.Run(name, func(t *testing.T) {
-			_, err := shapingFrom(value, "shape")
-			require.ErrorIs(t, err, ErrNotAProxyTransformer)
+			_, err := connectionVerdictFrom(value, "authorize")
+			require.ErrorIs(t, err, ErrNotAProxyAuthorizer)
 		})
 	}
 
-	got, err := shapingFrom(&component.VariantValue{Disc: verdictPass, Payload: []component.Value{[]byte("o"), nil}}, "shape")
+	got, err := connectionVerdictFrom(&component.VariantValue{Disc: connectionAllow}, "authorize")
 	require.NoError(t, err)
-	require.Equal(t, []byte("o"), got.Pass.Out)
-	require.Nil(t, got.Pass.State)
+	require.Empty(t, got.Refused, "an allow carries the connection on")
 
-	got, err = shapingFrom(component.VariantValue{Disc: verdictClose}, "shape")
+	got, err = connectionVerdictFrom(component.VariantValue{Disc: connectionRefuse}, "authorize")
 	require.NoError(t, err)
-	require.Equal(t, "the transformer closed it", got.Refused)
+	require.Equal(t, "the authorizer refused it", got.Refused, "an empty reason is still a refusal")
 }
 
 func TestADirectionThatIsNotOne(t *testing.T) {
@@ -305,9 +302,4 @@ func TestSQLValuesCrossBothWays(t *testing.T) {
 
 	_, err = liftSQL(component.VariantValue{Disc: 99})
 	require.Error(t, err)
-}
-
-func TestBytesOfRefusesAString(t *testing.T) {
-	_, ok := bytesOf("x")
-	require.False(t, ok)
 }

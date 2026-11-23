@@ -1,0 +1,6 @@
+id: 5082826f-f967-4eae-94be-769dc9225932
+description: keeps every message in the mailbox
+domain: shop.example.com
+routes:
+    - to: "*"
+      storage: {name: mailbox, path: "{local}/{date}.eml"}

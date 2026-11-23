@@ -45,7 +45,7 @@ func TestValidateFieldRefusesWhatTheVocabularyRefuses(t *testing.T) {
 		{"a size nothing can parse", fn, []string{"execution", "memory"}, "some", "32MB"},
 		// A closed set is closed. The list arrives as yaml decoded it — []any — which
 		// is exactly how the enum went unchecked before.
-		{"a method outside the set", []string{"gateway", "shop"}, []string{"route", "methods"}, []any{"YEET"}, []any{"POST"}},
+		{"a method outside the set", []string{"gateway", "shop"}, []string{"cors", "methods"}, []any{"YEET"}, []any{"POST"}},
 		// A wrong type is a wrong value, before any validator runs.
 		{"a bool where a string belongs", fn, []string{"execution", "call"}, true, "checkout"},
 	} {

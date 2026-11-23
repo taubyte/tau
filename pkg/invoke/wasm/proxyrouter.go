@@ -55,7 +55,7 @@ func (f *function) Direct(ctx context.Context, conn *invoke.Connection, peeked [
 }
 
 // connectionValue lowers the `connection` record, shared with
-// proxytransformer.go.
+// proxyauthorizer.go.
 func connectionValue(c *invoke.Connection) component.Value {
 	if c == nil {
 		c = &invoke.Connection{}

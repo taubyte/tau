@@ -1,0 +1,61 @@
+// The world a tau PROXY AUTHORIZER is compiled to.
+//
+// # It is asked once, before a byte is carried
+//
+// A connection either belongs here or it does not, and that is decided before
+// it is forwarded or routed: from where the client dialed, the name it reached
+// and, when the proxy terminated TLS, the name it asked for. Nothing the bytes
+// say is in the question, so the answer holds for the connection's life and
+// costs one call, not one per chunk.
+//
+// # Nothing it says is kept, so it is POOLED
+//
+// The whole question is handed over on every call, so the authorizer needs no
+// memory of the connections it has seen — the same trade the router makes, and
+// the reason neither is pinned to the node a connection landed on.
+package taubyte:proxy-authorizer@0.1.0;
+
+world proxy-authorizer {
+    // The same state subset every deciding world gets, and nothing that sends.
+    import taubyte:sql/store@0.1.0;
+    import taubyte:kv/store@0.1.0;
+    import taubyte:document/store@0.1.0;
+    import taubyte:vector/store@0.1.0;
+    import taubyte:cache/store@0.1.0;
+    import taubyte:secret/vault@0.1.0;
+    import taubyte:workload/identity@0.1.0;
+
+    // What is known about a connection before a byte of it is forwarded. The
+    // same record as the router's, and deliberately: one authorizer can guard
+    // several proxies, and telling them apart is the same question.
+    record connection {
+        // Where the client dialed from, as "ip:port": the peer address, never
+        // anything the client sent.
+        source: string,
+
+        // The name this proxy answers on, and how a client looked it up —
+        // `host`, `_protocol._transport.host` in DNS.
+        host: string,
+        protocol: string,
+        transport: string,
+
+        // The name the client asked for in its TLS handshake, when this proxy
+        // terminated one. Empty when it did not.
+        server-name: string,
+    }
+
+    // What the authorizer decided.
+    //
+    // A REFUSAL IS A DECISION, not a failure: an authorizer that could not be
+    // run is the host's to report, and the connection is refused either way.
+    variant verdict {
+        // Carry the connection on.
+        allow,
+
+        // Close it. The reason goes to the operator's log, because a raw
+        // socket has nowhere to write one.
+        refuse(string),
+    }
+
+    export authorize: func(conn: connection) -> verdict;
+}

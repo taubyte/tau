@@ -1,13 +1,13 @@
 id: c996a396-d88b-8c9a-95c7-5f1f752b881b
 description: runs in both regions, and reaches a handler that runs in one
-route:
-    path: /
-    match: prefix
-    methods: [GET]
-    cache:
-        ttl: 1m
-        vary: [Accept-Language]
-    handler:
-        function:
-            namespace: /origin
-            name: api
+cache:
+    ttl: 1m
+    vary: [Accept-Language]
+routes:
+    - path: /
+      match: prefix
+      methods: [GET]
+      handler:
+          function:
+              namespace: /origin
+              name: api

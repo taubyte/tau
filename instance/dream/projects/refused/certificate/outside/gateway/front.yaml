@@ -1,8 +1,8 @@
 id: 912efdd0-492e-494f-8c9c-5c56f8b1ebc7
 description: served at www, which its certificate covers
-route:
-    path: /
-    handler:
-        service:
-            name: whoami
-            port: http
+routes:
+    - path: /
+      handler:
+          service:
+              name: whoami
+              port: http

@@ -81,8 +81,8 @@ world proxy-router {
     //
     // THERE IS NO ARM THAT ANSWERS. A gateway router can serve a request
     // itself because a response is a thing this vocabulary can spell; a raw
-    // stream has no such shape, and an arm that handed back bytes would be a
-    // transformer wearing a router's name.
+    // stream has no such shape, and an arm that handed back bytes would be the
+    // router carrying the conversation itself.
     variant decision {
         // Stream this connection to that destination.
         to(destination),

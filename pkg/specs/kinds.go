@@ -390,16 +390,16 @@ const (
 	FunctionImplementsDnsResolver        = "dns-resolver"
 	FunctionImplementsInstanceValidator  = "instance-validator"
 	FunctionImplementsGatewayTransformer = "gateway-transformer"
-	FunctionImplementsProxyTransformer   = "proxy-transformer"
 	FunctionImplementsGatewayRouter      = "gateway-router"
 	FunctionImplementsProxyRouter        = "proxy-router"
+	FunctionImplementsProxyAuthorizer    = "proxy-authorizer"
 	FunctionImplementsSmtpHandler        = "smtp-handler"
 	FunctionImplementsSmtpAuthorizer     = "smtp-authorizer"
 	FunctionImplementsSshHandler         = "ssh-handler"
 	FunctionImplementsSshAuthorizer      = "ssh-authorizer"
 )
 
-// Authorizer is the "authorizer" block of Agent, Bus, Cache, Channel, Database, Function, Gateway, Mcp, Model, Sandbox, Secret, Smtp, Ssh, Storage, Stream, Sync, Volume, Worker, Workflow, read from a compiled object.
+// Authorizer is the "authorizer" block of Agent, Bus, Cache, Channel, Database, Function, Gateway, Mcp, Model, Proxy, Sandbox, Secret, Smtp, Ssh, Storage, Stream, Sync, Volume, Worker, Workflow, read from a compiled object.
 type Authorizer struct {
 	Name      string
 	Namespace string
@@ -512,9 +512,9 @@ const (
 	WorkerImplementsDnsResolver        = "dns-resolver"
 	WorkerImplementsInstanceValidator  = "instance-validator"
 	WorkerImplementsGatewayTransformer = "gateway-transformer"
-	WorkerImplementsProxyTransformer   = "proxy-transformer"
 	WorkerImplementsGatewayRouter      = "gateway-router"
 	WorkerImplementsProxyRouter        = "proxy-router"
+	WorkerImplementsProxyAuthorizer    = "proxy-authorizer"
 	WorkerImplementsSmtpHandler        = "smtp-handler"
 	WorkerImplementsSmtpAuthorizer     = "smtp-authorizer"
 	WorkerImplementsSshHandler         = "ssh-handler"
@@ -1725,6 +1725,7 @@ const (
 // ZoneInjectEntry is one entry of "inject" in Zone, in the order written.
 type ZoneInjectEntry struct {
 	Name string
+	Srv  string
 	To   ZoneInjectEntryTo
 }
 
@@ -1732,6 +1733,7 @@ type ZoneInjectEntry struct {
 func ReadZoneInjectEntry(r Resource) ZoneInjectEntry {
 	var out ZoneInjectEntry
 	out.Name = r.String("name")
+	out.Srv = r.String("srv")
 	out.To = ReadZoneInjectEntryTo(r)
 	return out
 }
@@ -1739,12 +1741,14 @@ func ReadZoneInjectEntry(r Resource) ZoneInjectEntry {
 // ZoneInjectEntry's keys, and the values its fields may hold.
 const (
 	ZoneInjectEntryKeyName = "name"
+	ZoneInjectEntryKeySrv  = "srv"
 	ZoneInjectEntryKeyTo   = "to"
 )
 
 // ZoneInjectEntryTo is the "to" block of ZoneInjectEntry, read from a compiled object.
 type ZoneInjectEntryTo struct {
 	Gateway   string
+	Kind      string // which of gateway, website, proxy was written
 	Namespace string
 	Proxy     string
 	Website   string
@@ -1758,10 +1762,12 @@ type ZoneInjectEntryTo struct {
 func ReadZoneInjectEntryTo(r Resource) ZoneInjectEntryTo {
 	var out ZoneInjectEntryTo
 	out.Gateway = r.String("to", "gateway")
+	out.Kind = r.String("to", "kind")
 	out.Namespace = r.String("to", "namespace")
 	out.Proxy = r.String("to", "proxy")
 	out.Website = r.String("to", "website")
 	out.Declared = r.Has("to", "gateway") ||
+		r.Has("to", "kind") ||
 		r.Has("to", "namespace") ||
 		r.Has("to", "proxy") ||
 		r.Has("to", "website")
@@ -1771,9 +1777,13 @@ func ReadZoneInjectEntryTo(r Resource) ZoneInjectEntryTo {
 // ZoneInjectEntryTo's keys, and the values its fields may hold.
 const (
 	ZoneInjectEntryToKeyGateway   = "to/gateway"
+	ZoneInjectEntryToKeyKind      = "to/kind"
 	ZoneInjectEntryToKeyNamespace = "to/namespace"
 	ZoneInjectEntryToKeyProxy     = "to/proxy"
 	ZoneInjectEntryToKeyWebsite   = "to/website"
+	ZoneInjectEntryToKindGateway  = "gateway"
+	ZoneInjectEntryToKindWebsite  = "website"
+	ZoneInjectEntryToKindProxy    = "proxy"
 )
 
 // ZoneResolver is the "resolver" block of Zone, read from a compiled object.
@@ -1864,53 +1874,82 @@ const (
 
 // Gateway is that kind, read from a compiled object.
 type Gateway struct {
-	Authorizer   Authorizer
-	Cors         GatewayCors
-	Description  string
-	Id           string
-	Name         string
-	RateLimit    GatewayRateLimit
-	Route        GatewayRoute
-	Router       Router
-	Routing      string // which of route, router was written
-	Tags         []string
-	Transformers []TransformersEntry
+	Authorizer  Authorizer
+	Cache       GatewayCache
+	Cors        GatewayCors
+	Description string
+	Id          string
+	Name        string
+	RateLimit   GatewayRateLimit
+	Router      Router
+	Routes      []GatewayRoutesEntry
+	Routing     string // which of routes, router was written
+	Tags        []string
+	Transformer GatewayTransformer
 }
 
 // ReadGateway decodes one from a resource.
 func ReadGateway(r Resource) Gateway {
 	var out Gateway
 	out.Authorizer = ReadAuthorizer(r)
+	out.Cache = ReadGatewayCache(r)
 	out.Cors = ReadGatewayCors(r)
 	out.Description = r.String("description")
 	out.Id = r.String("id")
 	out.Name = r.String("name")
 	out.RateLimit = ReadGatewayRateLimit(r)
-	out.Route = ReadGatewayRoute(r)
 	out.Router = ReadRouter(r)
+	for _, e := range r.List("routes") {
+		out.Routes = append(out.Routes, ReadGatewayRoutesEntry(e))
+	}
 	out.Routing = r.String("routing")
 	out.Tags = r.Strings("tags")
-	for _, e := range r.List("transformers") {
-		out.Transformers = append(out.Transformers, ReadTransformersEntry(e))
-	}
+	out.Transformer = ReadGatewayTransformer(r)
 	return out
 }
 
 // Gateway's keys, and the values its fields may hold.
 const (
-	GatewayKeyAuthorizer   = "authorizer"
-	GatewayKeyCors         = "cors"
-	GatewayKeyDescription  = "description"
-	GatewayKeyId           = "id"
-	GatewayKeyName         = "name"
-	GatewayKeyRateLimit    = "rate_limit"
-	GatewayKeyRoute        = "route"
-	GatewayKeyRouter       = "router"
-	GatewayKeyRouting      = "routing"
-	GatewayKeyTags         = "tags"
-	GatewayKeyTransformers = "transformers"
-	GatewayRoutingRoute    = "route"
-	GatewayRoutingRouter   = "router"
+	GatewayKeyAuthorizer  = "authorizer"
+	GatewayKeyCache       = "cache"
+	GatewayKeyCors        = "cors"
+	GatewayKeyDescription = "description"
+	GatewayKeyId          = "id"
+	GatewayKeyName        = "name"
+	GatewayKeyRateLimit   = "rate_limit"
+	GatewayKeyRouter      = "router"
+	GatewayKeyRoutes      = "routes"
+	GatewayKeyRouting     = "routing"
+	GatewayKeyTags        = "tags"
+	GatewayKeyTransformer = "transformer"
+	GatewayRoutingRoutes  = "routes"
+	GatewayRoutingRouter  = "router"
+)
+
+// GatewayCache is the "cache" block of Gateway, read from a compiled object.
+type GatewayCache struct {
+	Ttl  *time.Duration
+	Vary []string
+
+	// Declared says the author wrote this block: a field the compiler does not
+	// default is present. A block whose fields are all defaults reads false.
+	Declared bool
+}
+
+// ReadGatewayCache decodes one from a resource.
+func ReadGatewayCache(r Resource) GatewayCache {
+	var out GatewayCache
+	out.Ttl = present[time.Duration](r.Duration("cache", "ttl"))
+	out.Vary = r.Strings("cache", "vary")
+	out.Declared = r.Has("cache", "ttl") ||
+		r.Has("cache", "vary")
+	return out
+}
+
+// GatewayCache's keys, and the values its fields may hold.
+const (
+	GatewayCacheKeyTtl  = "cache/ttl"
+	GatewayCacheKeyVary = "cache/vary"
 )
 
 // GatewayCors is the "cors" block of Gateway, read from a compiled object.
@@ -1982,118 +2021,6 @@ const (
 	GatewayRateLimitKeyRpm   = "rate_limit/rpm"
 )
 
-// GatewayRoute is the "route" block of Gateway, read from a compiled object.
-type GatewayRoute struct {
-	AuthorizerName      string
-	AuthorizerNamespace string
-	CacheTtl            *time.Duration
-	CacheVary           []string
-	HandlerIndex        string // authored at route/handler/package/index
-	HandlerKind         string // which of function, service, package, gateway, mcp, agent, bus was written
-	HandlerMode         string // authored at route/handler/package/mode
-	HandlerName         string // authored at route/handler/{function|service|package|gateway|mcp|agent|bus}/name
-	HandlerNamespace    string // authored at route/handler/{function|service|package|gateway|mcp|agent|bus}/namespace
-	HandlerNotFound     string // authored at route/handler/package/not_found
-	HandlerPort         string // authored at route/handler/{function|service|package|gateway|mcp|agent|bus}/port
-	Match               string // defaulted
-	Methods             []string
-	Path                string
-	RouterName          string
-	RouterNamespace     string
-	StripPrefix         *bool
-	Target              string // which of handler, router was written
-
-	// Declared says the author wrote this block: a field the compiler does not
-	// default is present. A block whose fields are all defaults reads false.
-	Declared bool
-}
-
-// ReadGatewayRoute decodes one from a resource.
-func ReadGatewayRoute(r Resource) GatewayRoute {
-	var out GatewayRoute
-	out.AuthorizerName = r.String("route", "authorizer", "name")
-	out.AuthorizerNamespace = r.String("route", "authorizer", "namespace")
-	out.CacheTtl = present[time.Duration](r.Duration("route", "cache", "ttl"))
-	out.CacheVary = r.Strings("route", "cache", "vary")
-	out.HandlerIndex = r.String("route", "handler", "index")
-	out.HandlerKind = r.String("route", "handler", "kind")
-	out.HandlerMode = r.String("route", "handler", "mode")
-	out.HandlerName = r.String("route", "handler", "name")
-	out.HandlerNamespace = r.String("route", "handler", "namespace")
-	out.HandlerNotFound = r.String("route", "handler", "not_found")
-	out.HandlerPort = r.String("route", "handler", "port")
-	out.Match = r.String("route", "match")
-	out.Methods = r.Strings("route", "methods")
-	out.Path = r.String("route", "path")
-	out.RouterName = r.String("route", "router", "name")
-	out.RouterNamespace = r.String("route", "router", "namespace")
-	out.StripPrefix = present[bool](r.Bool("route", "strip_prefix"))
-	out.Target = r.String("route", "target")
-	out.Declared = r.Has("route", "authorizer", "name") ||
-		r.Has("route", "authorizer", "namespace") ||
-		r.Has("route", "cache", "ttl") ||
-		r.Has("route", "cache", "vary") ||
-		r.Has("route", "handler", "index") ||
-		r.Has("route", "handler", "kind") ||
-		r.Has("route", "handler", "mode") ||
-		r.Has("route", "handler", "name") ||
-		r.Has("route", "handler", "namespace") ||
-		r.Has("route", "handler", "not_found") ||
-		r.Has("route", "handler", "port") ||
-		r.Has("route", "methods") ||
-		r.Has("route", "path") ||
-		r.Has("route", "router", "name") ||
-		r.Has("route", "router", "namespace") ||
-		r.Has("route", "strip_prefix") ||
-		r.Has("route", "target")
-	return out
-}
-
-// GatewayRoute's keys, and the values its fields may hold.
-const (
-	GatewayRouteKeyAuthorizerName      = "route/authorizer/name"
-	GatewayRouteKeyAuthorizerNamespace = "route/authorizer/namespace"
-	GatewayRouteKeyCacheTtl            = "route/cache/ttl"
-	GatewayRouteKeyCacheVary           = "route/cache/vary"
-	GatewayRouteKeyHandlerIndex        = "route/handler/index"
-	GatewayRouteKeyHandlerKind         = "route/handler/kind"
-	GatewayRouteKeyHandlerMode         = "route/handler/mode"
-	GatewayRouteKeyHandlerName         = "route/handler/name"
-	GatewayRouteKeyHandlerNamespace    = "route/handler/namespace"
-	GatewayRouteKeyHandlerNotFound     = "route/handler/not_found"
-	GatewayRouteKeyHandlerPort         = "route/handler/port"
-	GatewayRouteKeyMatch               = "route/match"
-	GatewayRouteKeyMethods             = "route/methods"
-	GatewayRouteKeyPath                = "route/path"
-	GatewayRouteKeyRouterName          = "route/router/name"
-	GatewayRouteKeyRouterNamespace     = "route/router/namespace"
-	GatewayRouteKeyStripPrefix         = "route/strip_prefix"
-	GatewayRouteKeyTarget              = "route/target"
-	GatewayRouteHandlerKindFunction    = "function"
-	GatewayRouteHandlerKindService     = "service"
-	GatewayRouteHandlerKindPackage     = "package"
-	GatewayRouteHandlerKindGateway     = "gateway"
-	GatewayRouteHandlerKindMcp         = "mcp"
-	GatewayRouteHandlerKindAgent       = "agent"
-	GatewayRouteHandlerKindBus         = "bus"
-	GatewayRouteHandlerModeStatic      = "static"
-	GatewayRouteHandlerModeSpa         = "spa"
-	GatewayRouteMatchPrefix            = "prefix"
-	GatewayRouteMatchExact             = "exact"
-	GatewayRouteMatchRegex             = "regex"
-	GatewayRouteMethodsGET             = "GET"
-	GatewayRouteMethodsHEAD            = "HEAD"
-	GatewayRouteMethodsPOST            = "POST"
-	GatewayRouteMethodsPUT             = "PUT"
-	GatewayRouteMethodsDELETE          = "DELETE"
-	GatewayRouteMethodsCONNECT         = "CONNECT"
-	GatewayRouteMethodsOPTIONS         = "OPTIONS"
-	GatewayRouteMethodsTRACE           = "TRACE"
-	GatewayRouteMethodsPATCH           = "PATCH"
-	GatewayRouteTargetHandler          = "handler"
-	GatewayRouteTargetRouter           = "router"
-)
-
 // Router is the "router" block of Gateway, Proxy, read from a compiled object.
 type Router struct {
 	Name      string
@@ -2120,49 +2047,147 @@ const (
 	RouterKeyNamespace = "router/namespace"
 )
 
-// TransformersEntry is one entry of "transformers" in Gateway, Proxy, in the order written.
-type TransformersEntry struct {
-	Fail      string // defaulted
-	Name      string
-	Namespace string
+// GatewayRoutesEntry is one entry of "routes" in Gateway, in the order written.
+type GatewayRoutesEntry struct {
+	Handler     GatewayRoutesEntryHandler
+	Match       string // defaulted
+	Methods     []string
+	Path        string
+	StripPrefix *bool
 }
 
-// ReadTransformersEntry decodes one from a resource.
-func ReadTransformersEntry(r Resource) TransformersEntry {
-	var out TransformersEntry
-	out.Fail = r.String("fail")
-	out.Name = r.String("name")
-	out.Namespace = r.String("namespace")
+// ReadGatewayRoutesEntry decodes one from a resource.
+func ReadGatewayRoutesEntry(r Resource) GatewayRoutesEntry {
+	var out GatewayRoutesEntry
+	out.Handler = ReadGatewayRoutesEntryHandler(r)
+	out.Match = r.String("match")
+	out.Methods = r.Strings("methods")
+	out.Path = r.String("path")
+	out.StripPrefix = present[bool](r.Bool("strip_prefix"))
 	return out
 }
 
-// TransformersEntry's keys, and the values its fields may hold.
+// GatewayRoutesEntry's keys, and the values its fields may hold.
 const (
-	TransformersEntryKeyFail      = "fail"
-	TransformersEntryKeyName      = "name"
-	TransformersEntryKeyNamespace = "namespace"
-	TransformersEntryFailClosed   = "closed"
-	TransformersEntryFailOpen     = "open"
+	GatewayRoutesEntryKeyHandler     = "handler"
+	GatewayRoutesEntryKeyMatch       = "match"
+	GatewayRoutesEntryKeyMethods     = "methods"
+	GatewayRoutesEntryKeyPath        = "path"
+	GatewayRoutesEntryKeyStripPrefix = "strip_prefix"
+	GatewayRoutesEntryMatchPrefix    = "prefix"
+	GatewayRoutesEntryMatchExact     = "exact"
+	GatewayRoutesEntryMatchRegex     = "regex"
+	GatewayRoutesEntryMethodsGET     = "GET"
+	GatewayRoutesEntryMethodsHEAD    = "HEAD"
+	GatewayRoutesEntryMethodsPOST    = "POST"
+	GatewayRoutesEntryMethodsPUT     = "PUT"
+	GatewayRoutesEntryMethodsDELETE  = "DELETE"
+	GatewayRoutesEntryMethodsCONNECT = "CONNECT"
+	GatewayRoutesEntryMethodsOPTIONS = "OPTIONS"
+	GatewayRoutesEntryMethodsTRACE   = "TRACE"
+	GatewayRoutesEntryMethodsPATCH   = "PATCH"
+)
+
+// GatewayRoutesEntryHandler is the "handler" block of GatewayRoutesEntry, read from a compiled object.
+type GatewayRoutesEntryHandler struct {
+	Index     string // authored at handler/package/index
+	Kind      string // which of function, service, package, gateway, mcp, agent, bus was written
+	Mode      string // authored at handler/package/mode
+	Name      string // authored at handler/{function|service|package|gateway|mcp|agent|bus}/name
+	Namespace string // authored at handler/{function|service|package|gateway|mcp|agent|bus}/namespace
+	NotFound  string // authored at handler/package/not_found
+	Port      string // authored at handler/{function|service|package|gateway|mcp|agent|bus}/port
+
+	// Declared says the author wrote this block: a field the compiler does not
+	// default is present. A block whose fields are all defaults reads false.
+	Declared bool
+}
+
+// ReadGatewayRoutesEntryHandler decodes one from a resource.
+func ReadGatewayRoutesEntryHandler(r Resource) GatewayRoutesEntryHandler {
+	var out GatewayRoutesEntryHandler
+	out.Index = r.String("handler", "index")
+	out.Kind = r.String("handler", "kind")
+	out.Mode = r.String("handler", "mode")
+	out.Name = r.String("handler", "name")
+	out.Namespace = r.String("handler", "namespace")
+	out.NotFound = r.String("handler", "not_found")
+	out.Port = r.String("handler", "port")
+	out.Declared = r.Has("handler", "index") ||
+		r.Has("handler", "kind") ||
+		r.Has("handler", "mode") ||
+		r.Has("handler", "name") ||
+		r.Has("handler", "namespace") ||
+		r.Has("handler", "not_found") ||
+		r.Has("handler", "port")
+	return out
+}
+
+// GatewayRoutesEntryHandler's keys, and the values its fields may hold.
+const (
+	GatewayRoutesEntryHandlerKeyIndex     = "handler/index"
+	GatewayRoutesEntryHandlerKeyKind      = "handler/kind"
+	GatewayRoutesEntryHandlerKeyMode      = "handler/mode"
+	GatewayRoutesEntryHandlerKeyName      = "handler/name"
+	GatewayRoutesEntryHandlerKeyNamespace = "handler/namespace"
+	GatewayRoutesEntryHandlerKeyNotFound  = "handler/not_found"
+	GatewayRoutesEntryHandlerKeyPort      = "handler/port"
+	GatewayRoutesEntryHandlerKindFunction = "function"
+	GatewayRoutesEntryHandlerKindService  = "service"
+	GatewayRoutesEntryHandlerKindPackage  = "package"
+	GatewayRoutesEntryHandlerKindGateway  = "gateway"
+	GatewayRoutesEntryHandlerKindMcp      = "mcp"
+	GatewayRoutesEntryHandlerKindAgent    = "agent"
+	GatewayRoutesEntryHandlerKindBus      = "bus"
+	GatewayRoutesEntryHandlerModeStatic   = "static"
+	GatewayRoutesEntryHandlerModeSpa      = "spa"
+)
+
+// GatewayTransformer is the "transformer" block of Gateway, read from a compiled object.
+type GatewayTransformer struct {
+	Name      string
+	Namespace string
+
+	// Declared says the author wrote this block: a field the compiler does not
+	// default is present. A block whose fields are all defaults reads false.
+	Declared bool
+}
+
+// ReadGatewayTransformer decodes one from a resource.
+func ReadGatewayTransformer(r Resource) GatewayTransformer {
+	var out GatewayTransformer
+	out.Name = r.String("transformer", "name")
+	out.Namespace = r.String("transformer", "namespace")
+	out.Declared = r.Has("transformer", "name") ||
+		r.Has("transformer", "namespace")
+	return out
+}
+
+// GatewayTransformer's keys, and the values its fields may hold.
+const (
+	GatewayTransformerKeyName      = "transformer/name"
+	GatewayTransformerKeyNamespace = "transformer/namespace"
 )
 
 // Proxy is that kind, read from a compiled object.
 type Proxy struct {
-	Description  string
-	Forward      ProxyForward
-	Id           string
-	Name         string
-	RateLimit    ProxyRateLimit
-	Router       Router
-	Routing      string // which of forward, router was written
-	Service      string
-	Tags         []string
-	Tls          ProxyTls
-	Transformers []TransformersEntry
+	Authorizer  Authorizer
+	Description string
+	Forward     ProxyForward
+	Id          string
+	Name        string
+	RateLimit   ProxyRateLimit
+	Router      Router
+	Routing     string // which of forward, router was written
+	Service     string
+	Tags        []string
+	Tls         ProxyTls
 }
 
 // ReadProxy decodes one from a resource.
 func ReadProxy(r Resource) Proxy {
 	var out Proxy
+	out.Authorizer = ReadAuthorizer(r)
 	out.Description = r.String("description")
 	out.Forward = ReadProxyForward(r)
 	out.Id = r.String("id")
@@ -2173,27 +2198,24 @@ func ReadProxy(r Resource) Proxy {
 	out.Service = r.String("service")
 	out.Tags = r.Strings("tags")
 	out.Tls = ReadProxyTls(r)
-	for _, e := range r.List("transformers") {
-		out.Transformers = append(out.Transformers, ReadTransformersEntry(e))
-	}
 	return out
 }
 
 // Proxy's keys, and the values its fields may hold.
 const (
-	ProxyKeyDescription  = "description"
-	ProxyKeyForward      = "forward"
-	ProxyKeyId           = "id"
-	ProxyKeyName         = "name"
-	ProxyKeyRateLimit    = "rate_limit"
-	ProxyKeyRouter       = "router"
-	ProxyKeyRouting      = "routing"
-	ProxyKeyService      = "service"
-	ProxyKeyTags         = "tags"
-	ProxyKeyTls          = "tls"
-	ProxyKeyTransformers = "transformers"
-	ProxyRoutingForward  = "forward"
-	ProxyRoutingRouter   = "router"
+	ProxyKeyAuthorizer  = "authorizer"
+	ProxyKeyDescription = "description"
+	ProxyKeyForward     = "forward"
+	ProxyKeyId          = "id"
+	ProxyKeyName        = "name"
+	ProxyKeyRateLimit   = "rate_limit"
+	ProxyKeyRouter      = "router"
+	ProxyKeyRouting     = "routing"
+	ProxyKeyService     = "service"
+	ProxyKeyTags        = "tags"
+	ProxyKeyTls         = "tls"
+	ProxyRoutingForward = "forward"
+	ProxyRoutingRouter  = "router"
 )
 
 // ProxyForward is the "forward" block of Proxy, read from a compiled object.
@@ -2306,7 +2328,7 @@ type Smtp struct {
 	Id          string
 	MaxSize     *int64
 	Name        string
-	Rules       []SmtpRulesEntry
+	Routes      []SmtpRoutesEntry
 	Tags        []string
 }
 
@@ -2319,8 +2341,8 @@ func ReadSmtp(r Resource) Smtp {
 	out.Id = r.String("id")
 	out.MaxSize = present[int64](r.Int("max_size"))
 	out.Name = r.String("name")
-	for _, e := range r.List("rules") {
-		out.Rules = append(out.Rules, ReadSmtpRulesEntry(e))
+	for _, e := range r.List("routes") {
+		out.Routes = append(out.Routes, ReadSmtpRoutesEntry(e))
 	}
 	out.Tags = r.Strings("tags")
 	return out
@@ -2334,174 +2356,70 @@ const (
 	SmtpKeyId          = "id"
 	SmtpKeyMaxSize     = "max_size"
 	SmtpKeyName        = "name"
-	SmtpKeyRules       = "rules"
+	SmtpKeyRoutes      = "routes"
 	SmtpKeyTags        = "tags"
 )
 
-// SmtpRulesEntry is one entry of "rules" in Smtp, in the order written.
-type SmtpRulesEntry struct {
-	Authorizer AuthorizerBlock
-	Function   FunctionBlock
-	Service    ServiceBlock
-	Storage    StorageBlock
-	To         string
-	Worker     WorkerBlock
+// SmtpRoutesEntry is one entry of "routes" in Smtp, in the order written.
+type SmtpRoutesEntry struct {
+	Target Target
+	To     string
 }
 
-// ReadSmtpRulesEntry decodes one from a resource.
-func ReadSmtpRulesEntry(r Resource) SmtpRulesEntry {
-	var out SmtpRulesEntry
-	out.Authorizer = ReadAuthorizerBlock(r)
-	out.Function = ReadFunctionBlock(r)
-	out.Service = ReadServiceBlock(r)
-	out.Storage = ReadStorageBlock(r)
+// ReadSmtpRoutesEntry decodes one from a resource.
+func ReadSmtpRoutesEntry(r Resource) SmtpRoutesEntry {
+	var out SmtpRoutesEntry
+	out.Target = ReadTarget(r)
 	out.To = r.String("to")
-	out.Worker = ReadWorkerBlock(r)
 	return out
 }
 
-// SmtpRulesEntry's keys, and the values its fields may hold.
+// SmtpRoutesEntry's keys, and the values its fields may hold.
 const (
-	SmtpRulesEntryKeyAuthorizer = "authorizer"
-	SmtpRulesEntryKeyFunction   = "function"
-	SmtpRulesEntryKeyService    = "service"
-	SmtpRulesEntryKeyStorage    = "storage"
-	SmtpRulesEntryKeyTo         = "to"
-	SmtpRulesEntryKeyWorker     = "worker"
+	SmtpRoutesEntryKeyTarget = "target"
+	SmtpRoutesEntryKeyTo     = "to"
 )
 
-// AuthorizerBlock is the "authorizer" block of SmtpRulesEntry, SshRoutesEntry, read from a compiled object.
-type AuthorizerBlock struct {
-	Name      string
-	Namespace string
+// Target is the "target" block of SmtpRoutesEntry, SshRoutesEntry, read from a compiled object.
+type Target struct {
+	Kind      string // which of function, worker, service, storage was written
+	Name      string // authored at {function|worker|service|storage}/name
+	Namespace string // authored at {function|worker|service|storage}/namespace
+	Path      string // authored at storage/path
+	Port      string // authored at service/port
 
 	// Declared says the author wrote this block: a field the compiler does not
 	// default is present. A block whose fields are all defaults reads false.
 	Declared bool
 }
 
-// ReadAuthorizerBlock decodes one from a resource.
-func ReadAuthorizerBlock(r Resource) AuthorizerBlock {
-	var out AuthorizerBlock
-	out.Name = r.String("authorizer", "name")
-	out.Namespace = r.String("authorizer", "namespace")
-	out.Declared = r.Has("authorizer", "name") ||
-		r.Has("authorizer", "namespace")
+// ReadTarget decodes one from a resource.
+func ReadTarget(r Resource) Target {
+	var out Target
+	out.Kind = r.String("target", "kind")
+	out.Name = r.String("target", "name")
+	out.Namespace = r.String("target", "namespace")
+	out.Path = r.String("target", "path")
+	out.Port = r.String("target", "port")
+	out.Declared = r.Has("target", "kind") ||
+		r.Has("target", "name") ||
+		r.Has("target", "namespace") ||
+		r.Has("target", "path") ||
+		r.Has("target", "port")
 	return out
 }
 
-// AuthorizerBlock's keys, and the values its fields may hold.
+// Target's keys, and the values its fields may hold.
 const (
-	AuthorizerBlockKeyName      = "authorizer/name"
-	AuthorizerBlockKeyNamespace = "authorizer/namespace"
-)
-
-// FunctionBlock is the "function" block of SmtpRulesEntry, SshRoutesEntry, read from a compiled object.
-type FunctionBlock struct {
-	Name      string
-	Namespace string
-
-	// Declared says the author wrote this block: a field the compiler does not
-	// default is present. A block whose fields are all defaults reads false.
-	Declared bool
-}
-
-// ReadFunctionBlock decodes one from a resource.
-func ReadFunctionBlock(r Resource) FunctionBlock {
-	var out FunctionBlock
-	out.Name = r.String("function", "name")
-	out.Namespace = r.String("function", "namespace")
-	out.Declared = r.Has("function", "name") ||
-		r.Has("function", "namespace")
-	return out
-}
-
-// FunctionBlock's keys, and the values its fields may hold.
-const (
-	FunctionBlockKeyName      = "function/name"
-	FunctionBlockKeyNamespace = "function/namespace"
-)
-
-// ServiceBlock is the "service" block of SmtpRulesEntry, SshRoutesEntry, read from a compiled object.
-type ServiceBlock struct {
-	Name      string
-	Namespace string
-	Port      string
-
-	// Declared says the author wrote this block: a field the compiler does not
-	// default is present. A block whose fields are all defaults reads false.
-	Declared bool
-}
-
-// ReadServiceBlock decodes one from a resource.
-func ReadServiceBlock(r Resource) ServiceBlock {
-	var out ServiceBlock
-	out.Name = r.String("service", "name")
-	out.Namespace = r.String("service", "namespace")
-	out.Port = r.String("service", "port")
-	out.Declared = r.Has("service", "name") ||
-		r.Has("service", "namespace") ||
-		r.Has("service", "port")
-	return out
-}
-
-// ServiceBlock's keys, and the values its fields may hold.
-const (
-	ServiceBlockKeyName      = "service/name"
-	ServiceBlockKeyNamespace = "service/namespace"
-	ServiceBlockKeyPort      = "service/port"
-)
-
-// StorageBlock is the "storage" block of SmtpRulesEntry, SshRoutesEntry, read from a compiled object.
-type StorageBlock struct {
-	Name      string
-	Namespace string
-
-	// Declared says the author wrote this block: a field the compiler does not
-	// default is present. A block whose fields are all defaults reads false.
-	Declared bool
-}
-
-// ReadStorageBlock decodes one from a resource.
-func ReadStorageBlock(r Resource) StorageBlock {
-	var out StorageBlock
-	out.Name = r.String("storage", "name")
-	out.Namespace = r.String("storage", "namespace")
-	out.Declared = r.Has("storage", "name") ||
-		r.Has("storage", "namespace")
-	return out
-}
-
-// StorageBlock's keys, and the values its fields may hold.
-const (
-	StorageBlockKeyName      = "storage/name"
-	StorageBlockKeyNamespace = "storage/namespace"
-)
-
-// WorkerBlock is the "worker" block of SmtpRulesEntry, SshRoutesEntry, read from a compiled object.
-type WorkerBlock struct {
-	Name      string
-	Namespace string
-
-	// Declared says the author wrote this block: a field the compiler does not
-	// default is present. A block whose fields are all defaults reads false.
-	Declared bool
-}
-
-// ReadWorkerBlock decodes one from a resource.
-func ReadWorkerBlock(r Resource) WorkerBlock {
-	var out WorkerBlock
-	out.Name = r.String("worker", "name")
-	out.Namespace = r.String("worker", "namespace")
-	out.Declared = r.Has("worker", "name") ||
-		r.Has("worker", "namespace")
-	return out
-}
-
-// WorkerBlock's keys, and the values its fields may hold.
-const (
-	WorkerBlockKeyName      = "worker/name"
-	WorkerBlockKeyNamespace = "worker/namespace"
+	TargetKeyKind      = "target/kind"
+	TargetKeyName      = "target/name"
+	TargetKeyNamespace = "target/namespace"
+	TargetKeyPath      = "target/path"
+	TargetKeyPort      = "target/port"
+	TargetKindFunction = "function"
+	TargetKindWorker   = "worker"
+	TargetKindService  = "service"
+	TargetKindStorage  = "storage"
 )
 
 // Ssh is that kind, read from a compiled object.
@@ -2540,34 +2458,22 @@ const (
 
 // SshRoutesEntry is one entry of "routes" in Ssh, in the order written.
 type SshRoutesEntry struct {
-	Authorizer AuthorizerBlock
-	Function   FunctionBlock
-	Service    ServiceBlock
-	Storage    StorageBlock
-	User       string
-	Worker     WorkerBlock
+	Target Target
+	User   string
 }
 
 // ReadSshRoutesEntry decodes one from a resource.
 func ReadSshRoutesEntry(r Resource) SshRoutesEntry {
 	var out SshRoutesEntry
-	out.Authorizer = ReadAuthorizerBlock(r)
-	out.Function = ReadFunctionBlock(r)
-	out.Service = ReadServiceBlock(r)
-	out.Storage = ReadStorageBlock(r)
+	out.Target = ReadTarget(r)
 	out.User = r.String("user")
-	out.Worker = ReadWorkerBlock(r)
 	return out
 }
 
 // SshRoutesEntry's keys, and the values its fields may hold.
 const (
-	SshRoutesEntryKeyAuthorizer = "authorizer"
-	SshRoutesEntryKeyFunction   = "function"
-	SshRoutesEntryKeyService    = "service"
-	SshRoutesEntryKeyStorage    = "storage"
-	SshRoutesEntryKeyUser       = "user"
-	SshRoutesEntryKeyWorker     = "worker"
+	SshRoutesEntryKeyTarget = "target"
+	SshRoutesEntryKeyUser   = "user"
 )
 
 // Replication is that kind, read from a compiled object.
@@ -3271,6 +3177,7 @@ type WorkflowStepsEntry struct {
 	Attempts *int64 // defaulted
 	Backoff  WorkflowStepsEntryBackoff
 	Call     WorkflowStepsEntryCall
+	Does     string // which of call, wait was written
 	Name     string
 	OnError  string // defaulted
 	Wait     string
@@ -3282,6 +3189,7 @@ func ReadWorkflowStepsEntry(r Resource) WorkflowStepsEntry {
 	out.Attempts = present[int64](r.Int("attempts"))
 	out.Backoff = ReadWorkflowStepsEntryBackoff(r)
 	out.Call = ReadWorkflowStepsEntryCall(r)
+	out.Does = r.String("does")
 	out.Name = r.String("name")
 	out.OnError = r.String("on_error")
 	out.Wait = r.String("wait")
@@ -3293,9 +3201,12 @@ const (
 	WorkflowStepsEntryKeyAttempts = "attempts"
 	WorkflowStepsEntryKeyBackoff  = "backoff"
 	WorkflowStepsEntryKeyCall     = "call"
+	WorkflowStepsEntryKeyDoes     = "does"
 	WorkflowStepsEntryKeyName     = "name"
 	WorkflowStepsEntryKeyOnError  = "on_error"
 	WorkflowStepsEntryKeyWait     = "wait"
+	WorkflowStepsEntryDoesCall    = "call"
+	WorkflowStepsEntryDoesWait    = "wait"
 )
 
 // WorkflowStepsEntryBackoff is the "backoff" block of WorkflowStepsEntry, read from a compiled object.
@@ -3653,9 +3564,9 @@ const (
 	WorkloadBlockImplementsDnsResolver        = "dns-resolver"
 	WorkloadBlockImplementsInstanceValidator  = "instance-validator"
 	WorkloadBlockImplementsGatewayTransformer = "gateway-transformer"
-	WorkloadBlockImplementsProxyTransformer   = "proxy-transformer"
 	WorkloadBlockImplementsGatewayRouter      = "gateway-router"
 	WorkloadBlockImplementsProxyRouter        = "proxy-router"
+	WorkloadBlockImplementsProxyAuthorizer    = "proxy-authorizer"
 	WorkloadBlockImplementsSmtpHandler        = "smtp-handler"
 	WorkloadBlockImplementsSmtpAuthorizer     = "smtp-authorizer"
 	WorkloadBlockImplementsSshHandler         = "ssh-handler"

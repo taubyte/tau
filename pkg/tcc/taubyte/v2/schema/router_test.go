@@ -9,8 +9,8 @@ import (
 	"gotest.tools/v3/assert"
 )
 
-// gatewayWith compiles one gateway. A gateway has a router or a route, and a route
-// a handler or a router; the captured switch refuses two or none.
+// gatewayWith compiles one gateway. A gateway has routes or a router, and a route ends
+// in a handler.
 func gatewayWith(t *testing.T, body string) error {
 	t.Helper()
 	fs := afero.NewMemMapFs()
@@ -33,22 +33,56 @@ func TestAGatewayRoutesOneWay(t *testing.T) {
 	// a function routes everything: no path, no match, no handler
 	assert.NilError(t, gatewayWith(t, "router:\n    name: edge\n"))
 
-	// or one static route, ending at a handler
-	assert.NilError(t, gatewayWith(t, "route:\n    path: /\n    handler:\n        function:\n            name: api\n"))
+	// or routes, tried in order, each ending at a handler
+	assert.NilError(t, gatewayWith(t, "routes:\n    - path: /api\n      handler:\n          function:\n              name: api\n    - path: /\n      handler:\n          function:\n              name: edge\n"))
 
-	// or one static route that hands the decision on
-	assert.NilError(t, gatewayWith(t, "route:\n    path: /\n    router:\n        name: edge\n"))
+	// BOTH is two answers and no rule saying which wins; NEITHER is a name with nothing
+	// behind it. Routing is one choice, so neither compiles; routes listing none do,
+	// and the audit refuses them.
+	assert.ErrorContains(t, gatewayWith(t, "router:\n    name: edge\nroutes:\n    - path: /\n      handler:\n          function:\n              name: api\n"),
+		"router and routes each match, and only one may be set")
+	assert.ErrorContains(t, gatewayWith(t, "description: nothing\n"), "attribute routing has an empty key")
+	assert.ErrorContains(t, gatewayWith(t, "router: {}\n"), "router/name")
+	assert.DeepEqual(t, brokenTitles(auditGateway(t, "routes: []\n")), []string{"serves nothing"})
 
-	// BOTH is two answers and no rule saying which wins, and the loader says which two
-	err := gatewayWith(t, "router:\n    name: edge\nroute:\n    path: /\n    handler:\n        function:\n            name: api\n")
-	assert.ErrorContains(t, err, "route and router each match, and only one may be set")
+	// a route ends in a handler, never a router
+	err := gatewayWith(t, "routes:\n    - path: /\n      router:\n          name: edge\n")
+	assert.ErrorContains(t, err, "unknown key 'router'")
+	assert.ErrorContains(t, gatewayWith(t, "routes:\n    - path: /\n"), "handler/kind")
+}
 
-	// NEITHER is a name that answers with nothing behind it
-	assert.ErrorContains(t, gatewayWith(t, ""), "attribute routing has an empty key")
+// A route an earlier one always answers first is one nothing reaches.
+func TestARouteTheOneBeforeAlwaysAnswersIsRefused(t *testing.T) {
+	route := func(path, extra string) string {
+		return "    - path: " + path + "\n" + extra + "      handler:\n          function:\n              name: api\n"
+	}
+	type testCase struct {
+		routes string
+		broken []string
+	}
+	for _, c := range []testCase{
+		{route("/", "") + route("/api", ""), []string{"route #2 (/api) is never reached"}},
+		{route("/api", "") + route("/api/v1", ""), []string{"route #2 (/api/v1) is never reached"}},
+		{route("/api", "") + route("/apis", ""), nil},
+		{route("/api/v1", "") + route("/api", ""), nil},
+		{route("/", "      methods: [GET]\n") + route("/api", ""), nil},
+		{route("/", "") + route("/api", "      methods: [GET]\n"), []string{"route #2 (/api) is never reached"}},
+		{route("/a", "      match: exact\n") + route("/a", "      match: exact\n"), []string{"route #2 (/a) is never reached"}},
+		{route("/a", "      match: exact\n") + route("/a/b", ""), nil},
+		{route("/", "") + route("^/x$", "      match: regex\n"), nil},
+	} {
+		assert.DeepEqual(t, brokenTitles(auditGateway(t, "routes:\n"+c.routes)), c.broken)
+	}
+}
 
-	// and a route that names a handler AND a router
-	err = gatewayWith(t, "route:\n    path: /\n    handler:\n        function:\n            name: api\n    router:\n        name: edge\n")
-	assert.ErrorContains(t, err, "handler and router each match, and only one may be set")
+func brokenTitles(fs []schema.Finding) []string {
+	var out []string
+	for _, f := range fs {
+		if f.Severity == schema.Broken {
+			out = append(out, f.Title)
+		}
+	}
+	return out
 }
 
 func TestARouterIsTypedByItsWorld(t *testing.T) {

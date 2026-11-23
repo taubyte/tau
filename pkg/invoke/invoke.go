@@ -275,10 +275,10 @@ type Directs interface {
 	Direct(ctx context.Context, conn *Connection, peeked []byte) (*Direction, error)
 }
 
-// Shapes is an Instance that can also be driven as a proxy transformer, a chunk at
-// a time.
-type Shapes interface {
-	Shape(ctx context.Context, s *Stream) (*Shaping, error)
+// Authorizes is an Instance that can also be driven as a proxy authorizer, asked
+// once per connection before a byte of it is carried.
+type Authorizes interface {
+	Authorize(ctx context.Context, conn *Connection) (*Verdict, error)
 }
 
 // Connection is what is known about a connection before forwarding: a peer address
@@ -318,51 +318,11 @@ type Direction struct {
 // decide, and the host half refuses it rather than spinning on one prefix.
 func (d *Direction) Enough(seen int) bool { return int(d.More) <= seen }
 
-// Way is which direction bytes are travelling.
-type Way uint8
-
-const (
-	// Inbound is from the client toward the workload.
-	Inbound Way = iota
-	// Outbound is from the workload back to the client.
-	Outbound
-)
-
-// Stream is one chunk for a proxy transformer to shape.
-type Stream struct {
-	Conn *Connection
-	Way  Way
-
-	// State is what the transformer returned last time for this connection and
-	// direction, carried by the host so instances need not be pinned per connection.
-	State []byte
-
-	// Chunk is what just arrived. Empty when Last is set and nothing arrived
-	// with the close.
-	Chunk []byte
-
-	// Last says the other end is done writing this direction. It is the
-	// transformer's final chance to emit what it has been holding.
-	Last bool
-}
-
-// Shaping is what a proxy transformer decided; exactly one is set. Refused is a
-// decision; a transformer that could not run follows its entry's `fail:`.
-type Shaping struct {
-	Pass    *Shaped
+// Verdict is what a proxy authorizer decided: Refused closes the connection, the
+// reason going to the operator, and empty carries it on. A refusal is a decision; an
+// authorizer that could not run is an error, and the connection is refused either way.
+type Verdict struct {
 	Refused string
-}
-
-// Shaped is what a proxy transformer passed on and the state it wants back.
-type Shaped struct {
-	// Out is the bytes to send on. It may be EMPTY — a transformer buffering a
-	// frame passes nothing until it has one — and it may be longer or shorter
-	// than the chunk it was given.
-	Out []byte
-
-	// State is carried by the host and handed back next time. Returning it
-	// unchanged keeps it; returning nothing forgets it.
-	State []byte
 }
 
 // Tool is something a model may ask to have run.

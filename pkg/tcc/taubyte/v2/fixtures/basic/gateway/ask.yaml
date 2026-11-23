@@ -1,12 +1,12 @@
 id: c1dca2d7-8956-8cbb-ad51-e0056e796a49
 description: the way in to the agent - an agent is asked a question and answers it, which is a request and a response
-route:
-    path: /
-    match: prefix
-    methods: [POST]
-    handler:
-        agent:
-            name: support
+routes:
+    - path: /
+      match: prefix
+      methods: [POST]
+      handler:
+          agent:
+              name: support
 rate_limit:
     rpm: 60
     burst: 10

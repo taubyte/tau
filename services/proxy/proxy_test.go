@@ -52,7 +52,12 @@ func compiledBytes(t *testing.T, proxy map[string]any) []byte {
 	if label, ok := proxy[injectedAs].(string); ok {
 		proxy = maps.Clone(proxy)
 		delete(proxy, injectedAs)
-		zone["inject"] = []any{map[string]any{"name": label, "to": map[string]any{"proxy": proxy["name"]}}}
+		entry := map[string]any{"name": label, "to": map[string]any{"kind": "proxy", "proxy": proxy["name"]}}
+		if srv, ok := proxy[injectedSpeaking].(string); ok {
+			delete(proxy, injectedSpeaking)
+			entry["srv"] = srv
+		}
+		zone["inject"] = []any{entry}
 	}
 
 	doc := map[string]any{
@@ -103,10 +108,19 @@ func compiledBytes(t *testing.T, proxy map[string]any) []byte {
 // compiledBytes moves it onto the zone, where a compiled project holds it.
 const injectedAs = "\x00injected as"
 
+// injectedSpeaking is the SRV label that entry gives it.
+const injectedSpeaking = "\x00injected speaking"
+
 // injected is res with the project's zone injecting label onto it.
 func injected(res map[string]any, label string) map[string]any {
 	res[injectedAs] = label
 	return res
+}
+
+// speaking is res injected as label, the zone publishing it under srv.
+func speaking(res map[string]any, label, srv string) map[string]any {
+	res[injectedSpeaking] = srv
+	return injected(res, label)
 }
 
 func servable() map[string]any {
@@ -129,10 +143,10 @@ type workers struct {
 	err  error
 	said string
 
-	// direct and shape are the two proxy worlds. A nil one means this worker
+	// direct and authorize are the two proxy worlds. A nil one means this worker
 	// runs none, which is what a worker with no such function answers.
-	direct func(*invoke.Connection, []byte) (*invoke.Direction, error)
-	shape  func(specs.Address, *invoke.Stream) (*invoke.Shaping, error)
+	direct    func(*invoke.Connection, []byte) (*invoke.Direction, error)
+	authorize func(specs.Address, *invoke.Connection) (*invoke.Verdict, error)
 }
 
 var errNotHere = errors.New("this worker runs no such workload")
@@ -164,15 +178,15 @@ func (w *workers) Direct(_ context.Context, _ engine.Target, conn *invoke.Connec
 	return f(conn, peeked)
 }
 
-func (w *workers) Shape(_ context.Context, at engine.Target, st *invoke.Stream) (*invoke.Shaping, error) {
+func (w *workers) Authorize(_ context.Context, at engine.Target, conn *invoke.Connection) (*invoke.Verdict, error) {
 	w.mu.Lock()
-	f := w.shape
+	f := w.authorize
 	w.mu.Unlock()
 
 	if f == nil {
-		return nil, errors.New("that worker runs no proxy transformer")
+		return nil, errors.New("that worker runs no proxy authorizer")
 	}
-	return f(at, st)
+	return f(at, conn)
 }
 
 // asked is the last address and port this was asked to reach.
@@ -483,6 +497,18 @@ func TestANameAZoneInjectsIsCompleteOnItsOwn(t *testing.T) {
 	sock, err := s.Serve(t.Context(), pgwire())
 	require.NoError(t, err)
 	require.Equal(t, "db.shop.example.com", sock.Host)
+	require.Equal(t, "postgres", sock.Protocol, "an entry naming no service leaves the proxy's own")
+}
+
+func TestTheZoneInjectingANameSaysWhatItSpeaks(t *testing.T) {
+	res := speaking(servable(), "db", "postgresql")
+	s, _ := served(t, Config{}, res, &workers{})
+
+	sock, err := s.Serve(t.Context(), pgwire())
+	require.NoError(t, err)
+	require.Equal(t, "db.shop.example.com", sock.Host)
+	require.Equal(t, "postgresql", sock.Protocol, "published as _postgresql._tcp.db.shop.example.com")
+	require.Equal(t, Transport, sock.Transport)
 }
 
 func TestServeRefusesBeforeItBinds(t *testing.T) {

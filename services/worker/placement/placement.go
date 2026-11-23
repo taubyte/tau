@@ -185,20 +185,14 @@ func (w *Workers) Direct(ctx context.Context, at specs.Address, conn *invoke.Con
 	return out, err
 }
 
-// Shape runs one chunk of a connection through a proxy transformer, on
-// whichever node should take it.
-//
-// EVERY CHUNK IS PLACED AGAIN, and that is worth saying out loud: the
-// transformer carries no state of its own — it comes in and goes out with the
-// call — so two chunks of one connection may legitimately be shaped by two
-// nodes. That is what makes a transformer on a proxy survive a node going away
-// mid-conversation, and it is the whole reason the state is not kept in the
-// instance.
-func (w *Workers) Shape(ctx context.Context, at specs.Address, s *invoke.Stream) (*invoke.Shaping, error) {
-	var out *invoke.Shaping
+// Authorize asks a proxy authorizer, on whichever node should take it, whether one
+// connection may be carried: the same placement as the workload's, for the reason
+// Direct gives.
+func (w *Workers) Authorize(ctx context.Context, at specs.Address, conn *invoke.Connection) (*invoke.Verdict, error) {
+	var out *invoke.Verdict
 	err := w.somewhere(ctx, at, func(c *engine.Client) error {
 		var err error
-		out, err = c.Shape(ctx, at, s)
+		out, err = c.Authorize(ctx, at, conn)
 		return err
 	})
 	return out, err

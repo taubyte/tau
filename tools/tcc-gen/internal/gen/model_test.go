@@ -59,8 +59,9 @@ func TestSharedBlocksAreFoundNotListed(t *testing.T) {
 	}
 	require.Equal(t, "Instances", memberOf(t, types["Database"], "Instances").goType())
 	require.Equal(t, "Authorizer", memberOf(t, types["Cache"], "Authorizer").goType())
-	require.Equal(t, "[]TransformersEntry", memberOf(t, types["Proxy"], "Transformers").goType(),
-		"the gateway's and the proxy's transformers are one declaration")
+	require.Equal(t, "Authorizer", memberOf(t, types["Proxy"], "Authorizer").goType(),
+		"the gateway's and the proxy's authorizers are one declaration")
+	require.Equal(t, "Authorizer", memberOf(t, types["Gateway"], "Authorizer").goType())
 	require.Equal(t, "map[string]VariablesEntry", memberOf(t, types["Package"], "Variables").goType(),
 		"a package's values are a workload's shape, so one entry")
 
@@ -134,8 +135,8 @@ func TestConstantsAreNamedFromTheSchema(t *testing.T) {
 	require.Equal(t, `"queue/max_attempts"`, got["SyncQueueKeyMaxAttempts"])
 	require.Equal(t, `"sql"`, got["DatabaseTypeSql"])
 	require.Equal(t, `"verify-full"`, got["DatabaseSqlTlsVerifyFull"])
-	require.Equal(t, `"closed"`, got["TransformersEntryFailClosed"])
-	require.Equal(t, `"POST"`, got["GatewayRouteMethodsPOST"], "a list of strings carries string values")
+	require.Equal(t, `"router"`, got["GatewayRoutingRouter"])
+	require.Equal(t, `"POST"`, got["GatewayRoutesEntryMethodsPOST"], "a list of strings carries string values")
 	require.NotNil(t, types["Model"])
 
 	require.Contains(t, string(m.renderKindNames()), `KindService = "service"`)

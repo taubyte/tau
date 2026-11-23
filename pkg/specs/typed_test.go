@@ -31,15 +31,16 @@ func TestEntriesAreReadPerEntry(t *testing.T) {
 	require.Equal(t, specs.VariablesEntryAsEnv, api.Variables["LOG_LEVEL"].As)
 
 	shop := specs.ReadGateway(resource(t, nil, specs.KindGateway, "shop"))
-	require.Len(t, shop.Transformers, 2)
-	require.Equal(t, "redact", shop.Transformers[0].Name)
-	require.Equal(t, specs.TransformersEntryFailClosed, shop.Transformers[0].Fail)
-	require.Equal(t, "tier_header", shop.Transformers[1].Name)
-	require.Equal(t, "/shop", shop.Transformers[1].Namespace)
-	require.Equal(t, specs.TransformersEntryFailOpen, shop.Transformers[1].Fail)
-
-	pg := specs.ReadProxy(resource(t, nil, specs.KindProxy, "postgres"))
-	require.Len(t, pg.Transformers, 1, "the proxy reads the same entry type")
+	require.Equal(t, specs.GatewayRoutingRoutes, shop.Routing)
+	require.Len(t, shop.Routes, 1)
+	route := shop.Routes[0]
+	require.Equal(t, "/checkout", route.Path)
+	require.Equal(t, specs.GatewayRoutesEntryMatchPrefix, route.Match)
+	require.Equal(t, []string{"POST"}, route.Methods)
+	require.Equal(t, specs.GatewayRoutesEntryHandlerKindService, route.Handler.Kind)
+	require.Equal(t, "api", route.Handler.Name)
+	require.Equal(t, "http", route.Handler.Port)
+	require.Equal(t, "redact", shop.Transformer.Name, "one transformer, on the gateway")
 
 	wf := specs.ReadWorkflow(resource(t, nil, specs.KindWorkflow, "checkout"))
 	require.Equal(t, "reserve", wf.Start)
@@ -116,7 +117,7 @@ func TestADefaultedBlockIsNotADeclaredOne(t *testing.T) {
 
 	site := specs.ReadGateway(resource(t, nil, specs.KindGateway, "api"))
 	require.Equal(t, specs.GatewayRoutingRouter, site.Routing)
-	require.False(t, site.Route.Declared, "a router gateway carries only route/match, and that is a default")
+	require.Empty(t, site.Routes, "a router gateway carries no routes")
 	require.Equal(t, "edge_router", site.Router.Name)
 
 	vol := specs.ReadVolume(resource(t, nil, specs.KindVolume, "pgdata"))

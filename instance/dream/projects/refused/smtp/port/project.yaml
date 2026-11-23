@@ -1,5 +1,5 @@
 name: smtpport
-description: a rule handing mail to a port its service does not declare, which must be refused
+description: a route handing mail to a port its service does not declare, which must be refused
 environments:
     prod:
         branches: ["*"]

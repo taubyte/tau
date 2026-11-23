@@ -1,0 +1,5 @@
+name: smtpnopath
+description: a route keeping mail in a storage with no path to keep it at, which must be refused
+environments:
+    prod:
+        branches: ["*"]

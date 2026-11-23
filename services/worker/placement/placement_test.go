@@ -143,11 +143,11 @@ func (a *answering) Direct(context.Context, engine.Target, *invoke.Connection, [
 	return &invoke.Direction{Refused: "not this one"}, nil
 }
 
-func (a *answering) Shape(context.Context, engine.Target, *invoke.Stream) (*invoke.Shaping, error) {
+func (a *answering) Authorize(context.Context, engine.Target, *invoke.Connection) (*invoke.Verdict, error) {
 	if err := a.asked(); err != nil {
 		return nil, err
 	}
-	return &invoke.Shaping{Pass: &invoke.Shaped{Out: []byte("shaped")}}, nil
+	return &invoke.Verdict{Refused: "not admitted"}, nil
 }
 
 func (a *answering) Lookup(context.Context, engine.Target, invoke.Question) (*invoke.Resolution, error) {
@@ -436,10 +436,10 @@ func TestEveryVerbIsPlacedTheSameWay(t *testing.T) {
 			}
 			return err
 		}},
-		{"shape", func(w *Workers) error {
-			out, err := w.Shape(t.Context(), at(), &invoke.Stream{Way: invoke.Inbound})
-			if err == nil && string(out.Pass.Out) != "shaped" {
-				return errors.New("not the proxy transformer's answer")
+		{"authorize", func(w *Workers) error {
+			out, err := w.Authorize(t.Context(), at(), &invoke.Connection{Source: "10.0.0.1:1"})
+			if err == nil && out.Refused != "not admitted" {
+				return errors.New("not the proxy authorizer's answer")
 			}
 			return err
 		}},

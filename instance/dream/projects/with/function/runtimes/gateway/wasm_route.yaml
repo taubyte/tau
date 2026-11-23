@@ -1,9 +1,9 @@
 id: 32697d0f-2a6b-8472-9cde-a5710f00a836
 description: the wasm half of the same host, told apart by its path
-route:
-    path: /wasm
-    match: prefix
-    methods: [POST]
-    handler:
-        function:
-            name: compiled
+routes:
+    - path: /wasm
+      match: prefix
+      methods: [POST]
+      handler:
+          function:
+              name: compiled

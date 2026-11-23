@@ -1,0 +1,8 @@
+id: ad7cd6b4-127e-4ac9-b5d1-0e7a648af174
+description: decides where each request goes
+implements: gateway-router
+package:
+    name: picker_code
+execution:
+    timeout: 15s
+    memory: 64MB

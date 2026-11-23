@@ -1,9 +1,9 @@
 description: the one way in
-route:
-    path: /
-    match: prefix
-    methods: [GET]
-    handler:
-        function:
-            name: hello
+routes:
+    - path: /
+      match: prefix
+      methods: [GET]
+      handler:
+          function:
+              name: hello
 id: baff1ef7-dd80-8886-81ab-7f880fed4c53

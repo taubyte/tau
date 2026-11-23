@@ -67,8 +67,8 @@ const (
 	WorkerServiceRouteProcedure = "/tau.worker.v1.WorkerService/Route"
 	// WorkerServiceDirectProcedure is the fully-qualified name of the WorkerService's Direct RPC.
 	WorkerServiceDirectProcedure = "/tau.worker.v1.WorkerService/Direct"
-	// WorkerServiceShapeProcedure is the fully-qualified name of the WorkerService's Shape RPC.
-	WorkerServiceShapeProcedure = "/tau.worker.v1.WorkerService/Shape"
+	// WorkerServiceAuthorizeProcedure is the fully-qualified name of the WorkerService's Authorize RPC.
+	WorkerServiceAuthorizeProcedure = "/tau.worker.v1.WorkerService/Authorize"
 	// WorkerServiceLookupProcedure is the fully-qualified name of the WorkerService's Lookup RPC.
 	WorkerServiceLookupProcedure = "/tau.worker.v1.WorkerService/Lookup"
 	// WorkerServiceAdmitInstanceProcedure is the fully-qualified name of the WorkerService's
@@ -94,8 +94,8 @@ type WorkerServiceClient interface {
 	Route(context.Context, *connect.Request[v1.RouteRequest]) (*connect.Response[v1.RouteResponse], error)
 	// Direct asks one proxy router where a connection should go.
 	Direct(context.Context, *connect.Request[v1.DirectRequest]) (*connect.Response[v1.DirectResponse], error)
-	// Shape runs one chunk of a connection through one proxy transformer.
-	Shape(context.Context, *connect.Request[v1.ShapeRequest]) (*connect.Response[v1.ShapeResponse], error)
+	// Authorize asks one proxy authorizer whether a connection may be carried.
+	Authorize(context.Context, *connect.Request[v1.AuthorizeRequest]) (*connect.Response[v1.AuthorizeResponse], error)
 	// Lookup asks one zone's DNS resolver about one name.
 	Lookup(context.Context, *connect.Request[v1.LookupRequest]) (*connect.Response[v1.LookupResponse], error)
 	// AdmitInstance asks a store's validator whether a caller may attach to one of
@@ -145,10 +145,10 @@ func NewWorkerServiceClient(httpClient connect.HTTPClient, baseURL string, opts 
 			connect.WithSchema(workerServiceMethods.ByName("Direct")),
 			connect.WithClientOptions(opts...),
 		),
-		shape: connect.NewClient[v1.ShapeRequest, v1.ShapeResponse](
+		authorize: connect.NewClient[v1.AuthorizeRequest, v1.AuthorizeResponse](
 			httpClient,
-			baseURL+WorkerServiceShapeProcedure,
-			connect.WithSchema(workerServiceMethods.ByName("Shape")),
+			baseURL+WorkerServiceAuthorizeProcedure,
+			connect.WithSchema(workerServiceMethods.ByName("Authorize")),
 			connect.WithClientOptions(opts...),
 		),
 		lookup: connect.NewClient[v1.LookupRequest, v1.LookupResponse](
@@ -190,7 +190,7 @@ type workerServiceClient struct {
 	transform     *connect.Client[v1.TransformRequest, v1.TransformResponse]
 	route         *connect.Client[v1.RouteRequest, v1.RouteResponse]
 	direct        *connect.Client[v1.DirectRequest, v1.DirectResponse]
-	shape         *connect.Client[v1.ShapeRequest, v1.ShapeResponse]
+	authorize     *connect.Client[v1.AuthorizeRequest, v1.AuthorizeResponse]
 	lookup        *connect.Client[v1.LookupRequest, v1.LookupResponse]
 	admitInstance *connect.Client[v1.AdmitInstanceRequest, v1.AdmitInstanceResponse]
 	admitRequest  *connect.Client[v1.AdmitRequestRequest, v1.AdmitRequestResponse]
@@ -218,9 +218,9 @@ func (c *workerServiceClient) Direct(ctx context.Context, req *connect.Request[v
 	return c.direct.CallUnary(ctx, req)
 }
 
-// Shape calls tau.worker.v1.WorkerService.Shape.
-func (c *workerServiceClient) Shape(ctx context.Context, req *connect.Request[v1.ShapeRequest]) (*connect.Response[v1.ShapeResponse], error) {
-	return c.shape.CallUnary(ctx, req)
+// Authorize calls tau.worker.v1.WorkerService.Authorize.
+func (c *workerServiceClient) Authorize(ctx context.Context, req *connect.Request[v1.AuthorizeRequest]) (*connect.Response[v1.AuthorizeResponse], error) {
+	return c.authorize.CallUnary(ctx, req)
 }
 
 // Lookup calls tau.worker.v1.WorkerService.Lookup.
@@ -259,8 +259,8 @@ type WorkerServiceHandler interface {
 	Route(context.Context, *connect.Request[v1.RouteRequest]) (*connect.Response[v1.RouteResponse], error)
 	// Direct asks one proxy router where a connection should go.
 	Direct(context.Context, *connect.Request[v1.DirectRequest]) (*connect.Response[v1.DirectResponse], error)
-	// Shape runs one chunk of a connection through one proxy transformer.
-	Shape(context.Context, *connect.Request[v1.ShapeRequest]) (*connect.Response[v1.ShapeResponse], error)
+	// Authorize asks one proxy authorizer whether a connection may be carried.
+	Authorize(context.Context, *connect.Request[v1.AuthorizeRequest]) (*connect.Response[v1.AuthorizeResponse], error)
 	// Lookup asks one zone's DNS resolver about one name.
 	Lookup(context.Context, *connect.Request[v1.LookupRequest]) (*connect.Response[v1.LookupResponse], error)
 	// AdmitInstance asks a store's validator whether a caller may attach to one of
@@ -306,10 +306,10 @@ func NewWorkerServiceHandler(svc WorkerServiceHandler, opts ...connect.HandlerOp
 		connect.WithSchema(workerServiceMethods.ByName("Direct")),
 		connect.WithHandlerOptions(opts...),
 	)
-	workerServiceShapeHandler := connect.NewUnaryHandler(
-		WorkerServiceShapeProcedure,
-		svc.Shape,
-		connect.WithSchema(workerServiceMethods.ByName("Shape")),
+	workerServiceAuthorizeHandler := connect.NewUnaryHandler(
+		WorkerServiceAuthorizeProcedure,
+		svc.Authorize,
+		connect.WithSchema(workerServiceMethods.ByName("Authorize")),
 		connect.WithHandlerOptions(opts...),
 	)
 	workerServiceLookupHandler := connect.NewUnaryHandler(
@@ -352,8 +352,8 @@ func NewWorkerServiceHandler(svc WorkerServiceHandler, opts ...connect.HandlerOp
 			workerServiceRouteHandler.ServeHTTP(w, r)
 		case WorkerServiceDirectProcedure:
 			workerServiceDirectHandler.ServeHTTP(w, r)
-		case WorkerServiceShapeProcedure:
-			workerServiceShapeHandler.ServeHTTP(w, r)
+		case WorkerServiceAuthorizeProcedure:
+			workerServiceAuthorizeHandler.ServeHTTP(w, r)
 		case WorkerServiceLookupProcedure:
 			workerServiceLookupHandler.ServeHTTP(w, r)
 		case WorkerServiceAdmitInstanceProcedure:
@@ -389,8 +389,8 @@ func (UnimplementedWorkerServiceHandler) Direct(context.Context, *connect.Reques
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("tau.worker.v1.WorkerService.Direct is not implemented"))
 }
 
-func (UnimplementedWorkerServiceHandler) Shape(context.Context, *connect.Request[v1.ShapeRequest]) (*connect.Response[v1.ShapeResponse], error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("tau.worker.v1.WorkerService.Shape is not implemented"))
+func (UnimplementedWorkerServiceHandler) Authorize(context.Context, *connect.Request[v1.AuthorizeRequest]) (*connect.Response[v1.AuthorizeResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("tau.worker.v1.WorkerService.Authorize is not implemented"))
 }
 
 func (UnimplementedWorkerServiceHandler) Lookup(context.Context, *connect.Request[v1.LookupRequest]) (*connect.Response[v1.LookupResponse], error) {

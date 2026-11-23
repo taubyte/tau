@@ -1,0 +1,5 @@
+name: gatewayshadowed
+description: a gateway whose second route the first always answers, which must be refused
+environments:
+    prod:
+        branches: ["*"]

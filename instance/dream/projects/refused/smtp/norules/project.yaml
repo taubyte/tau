@@ -1,5 +1,0 @@
-name: smtpnorules
-description: an smtp resource with no rules, which must be refused
-environments:
-    prod:
-        branches: ["*"]

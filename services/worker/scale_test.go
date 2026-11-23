@@ -81,7 +81,7 @@ func TestAServicesFirstInstanceAsksPlacement(t *testing.T) {
 		"do":        func() error { _, err := p.Do(ctx, db, &invoke.Request{}); return err },
 		"transform": func() error { _, err := p.Transform(ctx, db, &invoke.Request{}); return err },
 		"direct":    func() error { _, err := p.Direct(ctx, db, &invoke.Connection{}, nil); return err },
-		"shape":     func() error { _, err := p.Shape(ctx, db, &invoke.Stream{}); return err },
+		"authorize": func() error { _, err := p.Authorize(ctx, db, &invoke.Connection{}); return err },
 		"route":     func() error { _, err := p.Route(ctx, db, &invoke.Request{}); return err },
 	} {
 		require.ErrorIs(t, call(), ErrRefused, name)
@@ -102,7 +102,7 @@ func TestAServicesFirstInstanceAsksPlacement(t *testing.T) {
 		"do":        func() error { _, err := p.Do(ctx, fn, &invoke.Request{}); return err },
 		"transform": func() error { _, err := p.Transform(ctx, fn, &invoke.Request{}); return err },
 		"direct":    func() error { _, err := p.Direct(ctx, fn, &invoke.Connection{}, nil); return err },
-		"shape":     func() error { _, err := p.Shape(ctx, fn, &invoke.Stream{}); return err },
+		"authorize": func() error { _, err := p.Authorize(ctx, fn, &invoke.Connection{}); return err },
 		"route":     func() error { _, err := p.Route(ctx, fn, &invoke.Request{}); return err },
 		"conn":      func() error { _, err := p.Conn(ctx, fn, "http"); return err },
 	} {

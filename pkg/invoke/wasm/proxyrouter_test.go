@@ -101,17 +101,17 @@ func TestOnlyAProxyRouterDirects(t *testing.T) {
 	require.ErrorContains(t, err, "directs nothing")
 }
 
-func TestAProxyRouterShapesNothing(t *testing.T) {
+func TestAProxyRouterAuthorizesNothing(t *testing.T) {
 	instance := start(t, tier(t, usher(t)), invoke.Spec{
 		Name:     "edge_usher",
 		Artifact: "bafyusher",
 		Settings: map[string]string{wasm.SettingImplements: wasm.WorldProxyRouter},
 	})
 
-	as, ok := instance.(invoke.Shapes)
+	as, ok := instance.(invoke.Authorizes)
 	require.True(t, ok)
 
-	_, err := as.Shape(t.Context(), &invoke.Stream{Conn: pgConn()})
+	_, err := as.Authorize(t.Context(), pgConn())
 	require.ErrorIs(t, err, wasm.ErrUnsupportedWorld)
-	require.ErrorContains(t, err, "shapes nothing")
+	require.ErrorContains(t, err, "authorizes nothing")
 }

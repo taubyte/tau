@@ -5,3 +5,5 @@ inject:
     - name: raw
       to:
           proxy: raw
+      # _http._tcp.raw.example.com, at the port the proxy was given
+      srv: http

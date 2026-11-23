@@ -7984,7 +7984,7 @@
         },
         "implements": {
           "default": "handler",
-          "description": "Which host interface this was built against. handler: takes a request. authorizer: takes a caller and an operation, answers with ops. gateway-transformer: takes a parsed HTTP request. proxy-transformer: takes bytes on a stream. gateway-router: takes a parsed HTTP request, decides which route or function should handle it. proxy-router: takes bytes on a stream, decides which target should receive the connection. smtp-handler: takes a received message. smtp-authorizer: takes a message's envelope, answers accept or reject. ssh-handler: takes an ssh session. ssh-authorizer: takes a user, key and what the session asks for, answers allow and the ops it gets.",
+          "description": "Which host interface this was built against. handler: takes a request. authorizer: takes a caller and an operation, answers with ops. gateway-transformer: takes a parsed HTTP request. gateway-router: takes a parsed HTTP request, decides which route or function should handle it. proxy-router: takes bytes on a stream, decides which target should receive the connection. proxy-authorizer: takes a connection about to be opened, answers allow or refuse. smtp-handler: takes a received message. smtp-authorizer: takes a message's envelope, answers accept or reject. ssh-handler: takes an ssh session. ssh-authorizer: takes a user, key and what the session asks for, answers allow and the ops it gets.",
           "enum": [
             "handler",
             "authorizer",
@@ -7992,9 +7992,9 @@
             "dns-resolver",
             "instance-validator",
             "gateway-transformer",
-            "proxy-transformer",
             "gateway-router",
             "proxy-router",
+            "proxy-authorizer",
             "smtp-handler",
             "smtp-authorizer",
             "ssh-handler",
@@ -9035,217 +9035,21 @@
       ]
     },
     "Gateway": {
-      "allOf": [
+      "description": "A name, the policy at it, and what it serves: routes tried in order, each ending in a handler, or one function that routes.",
+      "oneOf": [
         {
-          "oneOf": [
-            {
-              "required": [
-                "route"
-              ],
-              "type": "object"
-            },
-            {
-              "required": [
-                "router"
-              ],
-              "type": "object"
-            }
-          ]
+          "required": [
+            "routes"
+          ],
+          "type": "object"
         },
         {
-          "oneOf": [
-            {
-              "properties": {
-                "route": {
-                  "required": [
-                    "handler"
-                  ],
-                  "type": "object"
-                }
-              },
-              "required": [
-                "route"
-              ]
-            },
-            {
-              "properties": {
-                "route": {
-                  "required": [
-                    "router"
-                  ],
-                  "type": "object"
-                }
-              },
-              "required": [
-                "route"
-              ]
-            },
-            {
-              "not": {
-                "required": [
-                  "route"
-                ]
-              }
-            }
-          ]
-        },
-        {
-          "oneOf": [
-            {
-              "properties": {
-                "route": {
-                  "properties": {
-                    "handler": {
-                      "required": [
-                        "function"
-                      ],
-                      "type": "object"
-                    }
-                  },
-                  "required": [
-                    "handler"
-                  ]
-                }
-              },
-              "required": [
-                "route"
-              ]
-            },
-            {
-              "properties": {
-                "route": {
-                  "properties": {
-                    "handler": {
-                      "required": [
-                        "service"
-                      ],
-                      "type": "object"
-                    }
-                  },
-                  "required": [
-                    "handler"
-                  ]
-                }
-              },
-              "required": [
-                "route"
-              ]
-            },
-            {
-              "properties": {
-                "route": {
-                  "properties": {
-                    "handler": {
-                      "required": [
-                        "package"
-                      ],
-                      "type": "object"
-                    }
-                  },
-                  "required": [
-                    "handler"
-                  ]
-                }
-              },
-              "required": [
-                "route"
-              ]
-            },
-            {
-              "properties": {
-                "route": {
-                  "properties": {
-                    "handler": {
-                      "required": [
-                        "gateway"
-                      ],
-                      "type": "object"
-                    }
-                  },
-                  "required": [
-                    "handler"
-                  ]
-                }
-              },
-              "required": [
-                "route"
-              ]
-            },
-            {
-              "properties": {
-                "route": {
-                  "properties": {
-                    "handler": {
-                      "required": [
-                        "mcp"
-                      ],
-                      "type": "object"
-                    }
-                  },
-                  "required": [
-                    "handler"
-                  ]
-                }
-              },
-              "required": [
-                "route"
-              ]
-            },
-            {
-              "properties": {
-                "route": {
-                  "properties": {
-                    "handler": {
-                      "required": [
-                        "agent"
-                      ],
-                      "type": "object"
-                    }
-                  },
-                  "required": [
-                    "handler"
-                  ]
-                }
-              },
-              "required": [
-                "route"
-              ]
-            },
-            {
-              "properties": {
-                "route": {
-                  "properties": {
-                    "handler": {
-                      "required": [
-                        "bus"
-                      ],
-                      "type": "object"
-                    }
-                  },
-                  "required": [
-                    "handler"
-                  ]
-                }
-              },
-              "required": [
-                "route"
-              ]
-            },
-            {
-              "properties": {
-                "route": {
-                  "not": {
-                    "required": [
-                      "handler"
-                    ]
-                  }
-                }
-              }
-            }
-          ]
+          "required": [
+            "router"
+          ],
+          "type": "object"
         }
       ],
-      "description": "A name, the policy at it, and what it serves — one static route, or a function that routes.",
       "properties": {
         "id": {
           "description": "This resource's UUID, unique within its project. Stable across renames.",
@@ -9285,252 +9089,127 @@
               "pattern": "^(|/|/?[a-zA-Z_][a-zA-Z0-9_]*(/[a-zA-Z_][a-zA-Z0-9_]*)*)$",
               "title": "Router Namespace",
               "type": "string",
-              "x-tau-section": "route"
+              "x-tau-section": "routes"
             },
             "name": {
-              "description": "A function that decides where each request goes. Written instead of a static route, never beside one; it must be built against the gateway-router world.",
+              "description": "A function that decides where each request goes. Written instead of routes, never beside it; it must be built against the gateway-router world.",
               "pattern": "^[a-zA-Z_][a-zA-Z0-9_]*$",
               "title": "Router",
               "type": "string",
               "x-tau-ref": {
                 "group": "function"
               },
-              "x-tau-section": "route"
-            }
-          },
-          "type": "object"
-        },
-        "route": {
-          "properties": {
-            "router": {
-              "properties": {
-                "namespace": {
-                  "description": "Where that function lives. Omitted means this resource's own scope, then its parents.",
-                  "pattern": "^(|/|/?[a-zA-Z_][a-zA-Z0-9_]*(/[a-zA-Z_][a-zA-Z0-9_]*)*)$",
-                  "title": "Router Namespace",
-                  "type": "string",
-                  "x-tau-section": "handler"
-                },
-                "name": {
-                  "description": "A function that decides where each request goes. Written instead of this route's handler, never beside one; it must be built against the gateway-router world.",
-                  "pattern": "^[a-zA-Z_][a-zA-Z0-9_]*$",
-                  "title": "Router",
-                  "type": "string",
-                  "x-tau-ref": {
-                    "group": "function"
-                  },
-                  "x-tau-section": "handler"
-                }
-              },
-              "type": "object"
-            },
-            "path": {
-              "description": "The path served, e.g. \"/checkout\" or \"/\". Required when this gateway declares a route; a gateway with a router has no paths of its own.",
-              "title": "Path",
-              "type": "string",
               "x-tau-required-when": {
                 "field": "routing",
                 "in": [
-                  "route"
+                  "router"
                 ]
               },
-              "x-tau-section": "route"
-            },
-            "match": {
-              "default": "prefix",
-              "description": "How the path is compared: prefix, exact, or regex.",
-              "enum": [
-                "prefix",
-                "exact",
-                "regex"
-              ],
-              "title": "Match",
-              "type": "string",
-              "x-tau-section": "route"
-            },
-            "strip_prefix": {
-              "description": "Remove the matched path prefix before handing the request on. A package's files mounted anywhere but / usually want this.",
-              "title": "Strip Prefix",
-              "type": "boolean",
-              "x-tau-section": "route"
-            },
-            "methods": {
-              "description": "HTTP methods answered. Omit for any. GET/HEAD/OPTIONS read, the rest write.",
-              "items": {
-                "enum": [
-                  "GET",
-                  "HEAD",
-                  "POST",
-                  "PUT",
-                  "DELETE",
-                  "CONNECT",
-                  "OPTIONS",
-                  "TRACE",
-                  "PATCH"
-                ],
-                "type": "string"
-              },
-              "title": "Methods",
-              "type": "array",
-              "x-tau-section": "route"
-            },
-            "cache": {
-              "properties": {
-                "ttl": {
-                  "description": "Keep a GET or HEAD answer this long when the handler's Cache-Control does not say; its s-maxage or max-age wins, and no-store, private or a Set-Cookie keeps it out. Omitted keeps nothing.",
-                  "pattern": "^[-+]?(([0-9]+(\\.[0-9]+)?d([0-9]+(\\.[0-9]+)?(ns|us|µs|ms|s|m|h))*)|([0-9]+(\\.[0-9]+)?(ns|us|µs|ms|s|m|h))+|0)$",
-                  "title": "Cache For",
-                  "type": "string",
-                  "x-tau-scalar": "duration",
-                  "x-tau-section": "cache"
-                },
-                "vary": {
-                  "description": "Request headers that make two answers different, besides the method, path and query.",
-                  "items": {
-                    "type": "string"
-                  },
-                  "title": "Vary On",
-                  "type": "array",
-                  "x-tau-section": "cache"
-                }
-              },
-              "type": "object"
-            },
-            "handler": {
-              "properties": {
-                "package": {
-                  "properties": {
-                    "index": {
-                      "description": "What a request for a directory returns. Omitted means index.html.",
-                      "title": "Index Document",
-                      "type": "string",
-                      "x-tau-section": "handler",
-                      "x-tau-show-when": {
-                        "field": "route/handler/kind",
-                        "in": [
-                          "package"
-                        ]
-                      }
-                    },
-                    "mode": {
-                      "description": "static: an unmatched path returns the not-found document with 404. spa: it returns the index document with 200. Omitted means static.",
-                      "enum": [
-                        "static",
-                        "spa"
-                      ],
-                      "title": "Mode",
-                      "type": "string",
-                      "x-tau-section": "handler",
-                      "x-tau-show-when": {
-                        "field": "route/handler/kind",
-                        "in": [
-                          "package"
-                        ]
-                      }
-                    },
-                    "not_found": {
-                      "description": "Returned with 404 for a path the package does not have, in static mode. Omitted means a bare 404.",
-                      "title": "Not Found Document",
-                      "type": "string",
-                      "x-tau-section": "handler",
-                      "x-tau-show-when": {
-                        "field": "route/handler/kind",
-                        "in": [
-                          "package"
-                        ]
-                      }
-                    }
-                  },
-                  "type": "object"
-                }
-              },
-              "type": "object"
-            },
-            "authorizer": {
-              "properties": {
-                "name": {
-                  "description": "A function that decides whether a request to this route may pass, and answers with the ops the caller gets. It must be built against the http-authorizer world. A route's own answers instead of the gateway's.",
-                  "pattern": "^[a-zA-Z_][a-zA-Z0-9_]*$",
-                  "title": "Authorizer",
-                  "type": "string",
-                  "x-tau-ref": {
-                    "group": "function"
-                  },
-                  "x-tau-section": "policy"
-                },
-                "namespace": {
-                  "description": "Where that function lives. Omitted means this resource's own scope, then its parents.",
-                  "pattern": "^(|/|/?[a-zA-Z_][a-zA-Z0-9_]*(/[a-zA-Z_][a-zA-Z0-9_]*)*)$",
-                  "title": "Authorizer Namespace",
-                  "type": "string",
-                  "x-tau-section": "policy"
-                }
-              },
-              "type": "object"
+              "x-tau-section": "routes"
             }
           },
           "type": "object"
         },
         "routing": {
-          "description": "route: this gateway serves one path, declared below. router: a function decides where everything goes, and there are no static routes.",
+          "description": "routes: each request goes to the first route matching it. router: a function picks where every request goes.",
           "title": "Routing",
           "type": "string",
           "x-tau-dynamic": true,
-          "x-tau-path": "{route|router}",
+          "x-tau-path": "{routes|router}",
           "x-tau-required": true,
-          "x-tau-section": "route"
+          "x-tau-section": "routes"
         },
-        "route/target": {
-          "description": "handler: where the request ends. router: a function that says where it should go.",
-          "title": "Target",
-          "type": "string",
-          "x-tau-dynamic": true,
-          "x-tau-path": "route/{handler|router}",
-          "x-tau-section": "handler"
-        },
-        "route/handler/kind": {
-          "description": "Which kind serves this path (the key selects the handler block).",
-          "title": "Handler",
-          "type": "string",
-          "x-tau-dynamic": true,
-          "x-tau-path": "route/handler/{function|service|package|gateway|mcp|agent|bus}",
-          "x-tau-section": "handler"
-        },
-        "route/handler/namespace": {
-          "description": "Path to the namespace holding the handler, e.g. \"/shop/eu\". Omitted means the project root.",
-          "title": "Namespace",
-          "type": "string",
-          "x-tau-dynamic": true,
-          "x-tau-path": "route/handler/{function|service|package|gateway|mcp|agent|bus}/namespace",
-          "x-tau-section": "handler"
-        },
-        "route/handler/name": {
-          "description": "The handler resource's name within that namespace. Where it runs in fewer regions than this gateway, a tunnel has to let it through.",
-          "pattern": "^[a-zA-Z_][a-zA-Z0-9_]*$",
-          "title": "Name",
-          "type": "string",
-          "x-tau-dynamic": true,
-          "x-tau-path": "route/handler/{function|service|package|gateway|mcp|agent|bus}/name",
-          "x-tau-ref": {
-            "group": "",
-            "kind-from": "route/handler/kind"
+        "cache": {
+          "additionalProperties": {
+            "description": "A cache this resource reaches, and what it may do to it.",
+            "properties": {
+              "name": {
+                "description": "The target's real name, when it differs from the label above — only needed to reach two resources that share a name in different namespaces. Omitted means the label above is the name.",
+                "pattern": "^[a-zA-Z_][a-zA-Z0-9_]*$",
+                "title": "Name",
+                "type": "string",
+                "x-tau-section": "access"
+              },
+              "namespace": {
+                "description": "Where it lives. \"/billing\" is absolute, from the project root; \"eu\" is relative to this resource's own namespace (or the root, for a resource at the root). Omitted means this resource's own scope, then its parents.",
+                "pattern": "^(|/|/?[a-zA-Z_][a-zA-Z0-9_]*(/[a-zA-Z_][a-zA-Z0-9_]*)*)$",
+                "title": "Namespace",
+                "type": "string",
+                "x-tau-section": "access"
+              },
+              "ops": {
+                "description": "What this resource asks to do to it: get, list, watch, put, delete. The target decides what it actually gets — see that resource's authorizer.",
+                "items": {
+                  "enum": [
+                    "get",
+                    "list",
+                    "watch",
+                    "put",
+                    "delete"
+                  ],
+                  "type": "string"
+                },
+                "title": "Ops",
+                "type": "array",
+                "x-tau-section": "access"
+              },
+              "timeout": {
+                "description": "How long one operation on it may take before it is given up on.",
+                "pattern": "^[-+]?(([0-9]+(\\.[0-9]+)?d([0-9]+(\\.[0-9]+)?(ns|us|µs|ms|s|m|h))*)|([0-9]+(\\.[0-9]+)?(ns|us|µs|ms|s|m|h))+|0)$",
+                "title": "Timeout",
+                "type": "string",
+                "x-tau-scalar": "duration",
+                "x-tau-section": "access"
+              }
+            },
+            "required": [
+              "ops"
+            ],
+            "type": "object"
           },
-          "x-tau-required-when": {
-            "field": "route/target",
-            "in": [
-              "handler"
-            ]
+          "description": "A cache this resource reaches, and what it may do to it.",
+          "properties": {
+            "ttl": {
+              "description": "Keep a GET or HEAD answer this long when the handler's Cache-Control does not say; its s-maxage or max-age wins, and no-store, private or a Set-Cookie keeps it out. Omitted keeps nothing.",
+              "pattern": "^[-+]?(([0-9]+(\\.[0-9]+)?d([0-9]+(\\.[0-9]+)?(ns|us|µs|ms|s|m|h))*)|([0-9]+(\\.[0-9]+)?(ns|us|µs|ms|s|m|h))+|0)$",
+              "title": "Cache For",
+              "type": "string",
+              "x-tau-scalar": "duration",
+              "x-tau-section": "cache"
+            },
+            "vary": {
+              "description": "Request headers that make two answers different, besides the method, path and query.",
+              "items": {
+                "type": "string"
+              },
+              "title": "Vary On",
+              "type": "array",
+              "x-tau-section": "cache"
+            }
           },
-          "x-tau-section": "handler"
+          "type": "object"
         },
-        "route/handler/port": {
-          "description": "Which of the handler's ports to reach, by name. A workload listening on more than one has to be told which, and the number is never written here — the platform assigns the external one, and there may be several instances of the workload on one host.",
-          "pattern": "^[a-zA-Z_][a-zA-Z0-9_]*$",
-          "title": "Port",
-          "type": "string",
-          "x-tau-dynamic": true,
-          "x-tau-path": "route/handler/{function|service|package|gateway|mcp|agent|bus}/port",
-          "x-tau-section": "handler"
+        "transformer": {
+          "properties": {
+            "name": {
+              "description": "A function every request passes through before it is routed. It must be built against the gateway-transformer world. When it fails, the request fails.",
+              "pattern": "^[a-zA-Z_][a-zA-Z0-9_]*$",
+              "title": "Transformer",
+              "type": "string",
+              "x-tau-ref": {
+                "group": "function"
+              },
+              "x-tau-section": "transformer"
+            },
+            "namespace": {
+              "description": "Where that function lives. Omitted means this resource's own scope, then its parents.",
+              "pattern": "^(|/|/?[a-zA-Z_][a-zA-Z0-9_]*(/[a-zA-Z_][a-zA-Z0-9_]*)*)$",
+              "title": "Transformer Namespace",
+              "type": "string",
+              "x-tau-section": "transformer"
+            }
+          },
+          "type": "object"
         },
         "cors": {
           "properties": {
@@ -9598,7 +9277,7 @@
         "authorizer": {
           "properties": {
             "name": {
-              "description": "A function that decides whether a request to any route this gateway serves may pass, and answers with the ops the caller gets. It must be built against the http-authorizer world. A route's own answers instead of the gateway's.",
+              "description": "A function that decides whether a request to this gateway may pass, whatever route answers it, and answers with the ops the caller gets. It must be built against the http-authorizer world.",
               "pattern": "^[a-zA-Z_][a-zA-Z0-9_]*$",
               "title": "Authorizer",
               "type": "string",
@@ -9617,42 +9296,291 @@
           },
           "type": "object"
         },
-        "transformers": {
-          "description": "Functions traffic passes through, in the order they run.",
+        "routes": {
+          "description": "The paths this gateway serves, tried in the order written: the first matching a request answers it.",
           "items": {
-            "description": "Functions traffic passes through, in the order they run.",
+            "description": "The paths this gateway serves, tried in the order written: the first matching a request answers it.",
+            "oneOf": [
+              {
+                "properties": {
+                  "handler": {
+                    "properties": {
+                      "function": {
+                        "required": [
+                          "name"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "function"
+                    ],
+                    "type": "object"
+                  }
+                },
+                "required": [
+                  "handler"
+                ]
+              },
+              {
+                "properties": {
+                  "handler": {
+                    "properties": {
+                      "service": {
+                        "required": [
+                          "name"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "service"
+                    ],
+                    "type": "object"
+                  }
+                },
+                "required": [
+                  "handler"
+                ]
+              },
+              {
+                "properties": {
+                  "handler": {
+                    "properties": {
+                      "package": {
+                        "required": [
+                          "name"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "package"
+                    ],
+                    "type": "object"
+                  }
+                },
+                "required": [
+                  "handler"
+                ]
+              },
+              {
+                "properties": {
+                  "handler": {
+                    "properties": {
+                      "gateway": {
+                        "required": [
+                          "name"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "gateway"
+                    ],
+                    "type": "object"
+                  }
+                },
+                "required": [
+                  "handler"
+                ]
+              },
+              {
+                "properties": {
+                  "handler": {
+                    "properties": {
+                      "mcp": {
+                        "required": [
+                          "name"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "mcp"
+                    ],
+                    "type": "object"
+                  }
+                },
+                "required": [
+                  "handler"
+                ]
+              },
+              {
+                "properties": {
+                  "handler": {
+                    "properties": {
+                      "agent": {
+                        "required": [
+                          "name"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "agent"
+                    ],
+                    "type": "object"
+                  }
+                },
+                "required": [
+                  "handler"
+                ]
+              },
+              {
+                "properties": {
+                  "handler": {
+                    "properties": {
+                      "bus": {
+                        "required": [
+                          "name"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "bus"
+                    ],
+                    "type": "object"
+                  }
+                },
+                "required": [
+                  "handler"
+                ]
+              }
+            ],
             "properties": {
-              "namespace": {
-                "description": "Path to the namespace holding the function, e.g. \"/shop/eu\". Omitted means this scope, then its parents.",
+              "path": {
+                "description": "The path served, e.g. \"/checkout\" or \"/\".",
+                "title": "Path",
+                "type": "string",
+                "x-tau-section": "routes"
+              },
+              "match": {
+                "default": "prefix",
+                "description": "How the path is compared: prefix, exact, or regex.",
+                "enum": [
+                  "prefix",
+                  "exact",
+                  "regex"
+                ],
+                "title": "Match",
+                "type": "string",
+                "x-tau-section": "routes"
+              },
+              "strip_prefix": {
+                "description": "Remove the matched path prefix before handing the request on. A package's files mounted anywhere but / usually want this.",
+                "title": "Strip Prefix",
+                "type": "boolean",
+                "x-tau-section": "routes"
+              },
+              "methods": {
+                "description": "HTTP methods answered. Omit for any. GET/HEAD/OPTIONS read, the rest write.",
+                "items": {
+                  "enum": [
+                    "GET",
+                    "HEAD",
+                    "POST",
+                    "PUT",
+                    "DELETE",
+                    "CONNECT",
+                    "OPTIONS",
+                    "TRACE",
+                    "PATCH"
+                  ],
+                  "type": "string"
+                },
+                "title": "Methods",
+                "type": "array",
+                "x-tau-section": "routes"
+              },
+              "handler/kind": {
+                "description": "Which kind serves this path (the key selects the handler block).",
+                "title": "Handler",
+                "type": "string",
+                "x-tau-dynamic": true,
+                "x-tau-path": "handler/{function|service|package|gateway|mcp|agent|bus}",
+                "x-tau-required": true,
+                "x-tau-section": "routes"
+              },
+              "handler/namespace": {
+                "description": "Path to the namespace holding the handler, e.g. \"/shop/eu\". Omitted means the project root.",
                 "pattern": "^(|/|/?[a-zA-Z_][a-zA-Z0-9_]*(/[a-zA-Z_][a-zA-Z0-9_]*)*)$",
                 "title": "Namespace",
                 "type": "string",
-                "x-tau-section": "transformers"
+                "x-tau-dynamic": true,
+                "x-tau-path": "handler/{function|service|package|gateway|mcp|agent|bus}/namespace",
+                "x-tau-section": "routes"
               },
-              "name": {
-                "description": "The function's name within that namespace.",
+              "handler/name": {
+                "description": "The handler resource's name within that namespace. Where it runs in fewer regions than this gateway, a tunnel has to let it through.",
                 "pattern": "^[a-zA-Z_][a-zA-Z0-9_]*$",
                 "title": "Name",
                 "type": "string",
+                "x-tau-dynamic": true,
+                "x-tau-path": "handler/{function|service|package|gateway|mcp|agent|bus}/name",
                 "x-tau-ref": {
-                  "group": "function"
+                  "group": "",
+                  "kind-from": "handler/kind"
                 },
-                "x-tau-section": "transformers"
+                "x-tau-required": true,
+                "x-tau-section": "routes"
               },
-              "fail": {
-                "default": "closed",
-                "description": "What happens to traffic if this transformer errors or times out: \"closed\" rejects it, \"open\" passes it through untransformed.",
-                "enum": [
-                  "closed",
-                  "open"
-                ],
-                "title": "On Failure",
+              "handler/port": {
+                "description": "Which of the handler's ports to reach, by name. A workload listening on more than one has to be told which, and the number is never written here — the platform assigns the external one, and there may be several instances of the workload on one host.",
+                "pattern": "^[a-zA-Z_][a-zA-Z0-9_]*$",
+                "title": "Port",
                 "type": "string",
-                "x-tau-section": "transformers"
+                "x-tau-dynamic": true,
+                "x-tau-path": "handler/{function|service|package|gateway|mcp|agent|bus}/port",
+                "x-tau-section": "routes"
+              },
+              "handler": {
+                "properties": {
+                  "package": {
+                    "properties": {
+                      "index": {
+                        "description": "What a request for a directory returns. Omitted means index.html.",
+                        "title": "Index Document",
+                        "type": "string",
+                        "x-tau-section": "routes",
+                        "x-tau-show-when": {
+                          "field": "handler/kind",
+                          "in": [
+                            "package"
+                          ]
+                        }
+                      },
+                      "mode": {
+                        "description": "static: an unmatched path returns the not-found document with 404. spa: it returns the index document with 200. Omitted means static.",
+                        "enum": [
+                          "static",
+                          "spa"
+                        ],
+                        "title": "Mode",
+                        "type": "string",
+                        "x-tau-section": "routes",
+                        "x-tau-show-when": {
+                          "field": "handler/kind",
+                          "in": [
+                            "package"
+                          ]
+                        }
+                      },
+                      "not_found": {
+                        "description": "Returned with 404 for a path the package does not have, in static mode. Omitted means a bare 404.",
+                        "title": "Not Found Document",
+                        "type": "string",
+                        "x-tau-section": "routes",
+                        "x-tau-show-when": {
+                          "field": "handler/kind",
+                          "in": [
+                            "package"
+                          ]
+                        }
+                      }
+                    },
+                    "type": "object"
+                  }
+                },
+                "type": "object"
               }
             },
             "required": [
-              "name"
+              "path"
             ],
             "type": "object"
           },
@@ -9799,57 +9727,6 @@
             "type": "object"
           },
           "description": "A sandbox this resource reaches, and what it may do to it.",
-          "type": "object"
-        },
-        "cache": {
-          "additionalProperties": {
-            "description": "A cache this resource reaches, and what it may do to it.",
-            "properties": {
-              "name": {
-                "description": "The target's real name, when it differs from the label above — only needed to reach two resources that share a name in different namespaces. Omitted means the label above is the name.",
-                "pattern": "^[a-zA-Z_][a-zA-Z0-9_]*$",
-                "title": "Name",
-                "type": "string",
-                "x-tau-section": "access"
-              },
-              "namespace": {
-                "description": "Where it lives. \"/billing\" is absolute, from the project root; \"eu\" is relative to this resource's own namespace (or the root, for a resource at the root). Omitted means this resource's own scope, then its parents.",
-                "pattern": "^(|/|/?[a-zA-Z_][a-zA-Z0-9_]*(/[a-zA-Z_][a-zA-Z0-9_]*)*)$",
-                "title": "Namespace",
-                "type": "string",
-                "x-tau-section": "access"
-              },
-              "ops": {
-                "description": "What this resource asks to do to it: get, list, watch, put, delete. The target decides what it actually gets — see that resource's authorizer.",
-                "items": {
-                  "enum": [
-                    "get",
-                    "list",
-                    "watch",
-                    "put",
-                    "delete"
-                  ],
-                  "type": "string"
-                },
-                "title": "Ops",
-                "type": "array",
-                "x-tau-section": "access"
-              },
-              "timeout": {
-                "description": "How long one operation on it may take before it is given up on.",
-                "pattern": "^[-+]?(([0-9]+(\\.[0-9]+)?d([0-9]+(\\.[0-9]+)?(ns|us|µs|ms|s|m|h))*)|([0-9]+(\\.[0-9]+)?(ns|us|µs|ms|s|m|h))+|0)$",
-                "title": "Timeout",
-                "type": "string",
-                "x-tau-scalar": "duration",
-                "x-tau-section": "access"
-              }
-            },
-            "required": [
-              "ops"
-            ],
-            "type": "object"
-          },
-          "description": "A cache this resource reaches, and what it may do to it.",
           "type": "object"
         },
         "database": {
@@ -10520,24 +10397,19 @@
           "title": "Identity"
         },
         {
-          "description": "Functions traffic passes through, in the order they run.",
-          "id": "transformers",
-          "title": "Transformers"
-        },
-        {
-          "description": "The path served and how it is matched.",
-          "id": "route",
-          "title": "Route"
-        },
-        {
-          "description": "What serves it.",
-          "id": "handler",
-          "title": "Handler"
+          "description": "The paths served, tried in order, and what serves each.",
+          "id": "routes",
+          "title": "Routes"
         },
         {
           "description": "What this name keeps of an answer, and for how long.",
           "id": "cache",
           "title": "Cache"
+        },
+        {
+          "description": "The function every request passes through first.",
+          "id": "transformer",
+          "title": "Transformer"
         },
         {
           "description": "Who may reach this, and how often — the authorizer, CORS and rate limiting.",
@@ -14931,12 +14803,18 @@
               "x-tau-section": "forward"
             },
             "name": {
-              "description": "A function that decides where each request goes. Written instead of a static route, never beside one; it must be built against the proxy-router world.",
+              "description": "A function that decides where each connection goes. Written instead of forward, never beside it; it must be built against the proxy-router world.",
               "pattern": "^[a-zA-Z_][a-zA-Z0-9_]*$",
               "title": "Router",
               "type": "string",
               "x-tau-ref": {
                 "group": "function"
+              },
+              "x-tau-required-when": {
+                "field": "routing",
+                "in": [
+                  "router"
+                ]
               },
               "x-tau-section": "forward"
             }
@@ -15041,46 +14919,27 @@
           },
           "type": "object"
         },
-        "transformers": {
-          "description": "Functions traffic passes through, in the order they run.",
-          "items": {
-            "description": "Functions traffic passes through, in the order they run.",
-            "properties": {
-              "namespace": {
-                "description": "Path to the namespace holding the function, e.g. \"/shop/eu\". Omitted means this scope, then its parents.",
-                "pattern": "^(|/|/?[a-zA-Z_][a-zA-Z0-9_]*(/[a-zA-Z_][a-zA-Z0-9_]*)*)$",
-                "title": "Namespace",
-                "type": "string",
-                "x-tau-section": "transformers"
+        "authorizer": {
+          "properties": {
+            "name": {
+              "description": "A function that decides whether a connection may be opened, before it is forwarded or routed. It must be built against the proxy-authorizer world.",
+              "pattern": "^[a-zA-Z_][a-zA-Z0-9_]*$",
+              "title": "Authorizer",
+              "type": "string",
+              "x-tau-ref": {
+                "group": "function"
               },
-              "name": {
-                "description": "The function's name within that namespace.",
-                "pattern": "^[a-zA-Z_][a-zA-Z0-9_]*$",
-                "title": "Name",
-                "type": "string",
-                "x-tau-ref": {
-                  "group": "function"
-                },
-                "x-tau-section": "transformers"
-              },
-              "fail": {
-                "default": "closed",
-                "description": "What happens to traffic if this transformer errors or times out: \"closed\" rejects it, \"open\" passes it through untransformed.",
-                "enum": [
-                  "closed",
-                  "open"
-                ],
-                "title": "On Failure",
-                "type": "string",
-                "x-tau-section": "transformers"
-              }
+              "x-tau-section": "policy"
             },
-            "required": [
-              "name"
-            ],
-            "type": "object"
+            "namespace": {
+              "description": "Where that function lives. Omitted means this resource's own scope, then its parents.",
+              "pattern": "^(|/|/?[a-zA-Z_][a-zA-Z0-9_]*(/[a-zA-Z_][a-zA-Z0-9_]*)*)$",
+              "title": "Authorizer Namespace",
+              "type": "string",
+              "x-tau-section": "policy"
+            }
           },
-          "type": "array"
+          "type": "object"
         },
         "function": {
           "additionalProperties": {
@@ -15944,11 +15803,6 @@
           "title": "Identity"
         },
         {
-          "description": "Functions traffic passes through, in the order they run.",
-          "id": "transformers",
-          "title": "Transformers"
-        },
-        {
           "description": "The protocol carried, the name it is reached by, and whether TLS stops here.",
           "id": "listener",
           "title": "Listener"
@@ -15957,6 +15811,11 @@
           "description": "The workload on the other end.",
           "id": "forward",
           "title": "Forward"
+        },
+        {
+          "description": "Who may connect.",
+          "id": "policy",
+          "title": "Policy"
         },
         {
           "description": "What one source may open, and how fast.",
@@ -17003,7 +16862,7 @@
         "authorizer": {
           "properties": {
             "name": {
-              "description": "A function deciding whether a message to any rule is accepted. It must be built against the smtp-authorizer world. A rule's own answers instead of the resource's.",
+              "description": "A function deciding whether a message is accepted, whichever route takes it. It must be built against the smtp-authorizer world.",
               "pattern": "^[a-zA-Z_][a-zA-Z0-9_]*$",
               "title": "Authorizer",
               "type": "string",
@@ -17022,130 +16881,134 @@
           },
           "type": "object"
         },
-        "rules": {
-          "description": "Which recipient goes where. The first rule matching a recipient takes the message.",
+        "routes": {
+          "description": "Which recipient goes where. The first route matching a recipient takes the message.",
           "items": {
-            "description": "Which recipient goes where. The first rule matching a recipient takes the message.",
+            "description": "Which recipient goes where. The first route matching a recipient takes the message.",
+            "oneOf": [
+              {
+                "properties": {
+                  "function": {
+                    "required": [
+                      "name"
+                    ]
+                  }
+                },
+                "required": [
+                  "function"
+                ],
+                "type": "object"
+              },
+              {
+                "properties": {
+                  "worker": {
+                    "required": [
+                      "name"
+                    ]
+                  }
+                },
+                "required": [
+                  "worker"
+                ],
+                "type": "object"
+              },
+              {
+                "properties": {
+                  "service": {
+                    "required": [
+                      "name"
+                    ]
+                  }
+                },
+                "required": [
+                  "service"
+                ],
+                "type": "object"
+              },
+              {
+                "properties": {
+                  "storage": {
+                    "required": [
+                      "name"
+                    ]
+                  }
+                },
+                "required": [
+                  "storage"
+                ],
+                "type": "object"
+              }
+            ],
             "properties": {
               "to": {
                 "description": "The recipient's local part, e.g. \"orders\" for orders@ the domain, or \"*\" for any. Matched in order; \"*\" comes last.",
                 "title": "To",
                 "type": "string",
-                "x-tau-section": "rules"
+                "x-tau-section": "routes"
               },
-              "function": {
-                "properties": {
-                  "name": {
-                    "description": "The function it goes to.",
-                    "pattern": "^[a-zA-Z_][a-zA-Z0-9_]*$",
-                    "title": "Function",
-                    "type": "string",
-                    "x-tau-ref": {
-                      "group": "function"
-                    },
-                    "x-tau-section": "rules"
-                  },
-                  "namespace": {
-                    "description": "Where that function lives. Omitted means this resource's own scope, then its parents.",
-                    "pattern": "^(|/|/?[a-zA-Z_][a-zA-Z0-9_]*(/[a-zA-Z_][a-zA-Z0-9_]*)*)$",
-                    "title": "Function Namespace",
-                    "type": "string",
-                    "x-tau-section": "rules"
-                  }
-                },
-                "type": "object"
+              "target/kind": {
+                "description": "Which kind it goes to (the key selects the block).",
+                "title": "Target",
+                "type": "string",
+                "x-tau-dynamic": true,
+                "x-tau-path": "{function|worker|service|storage}",
+                "x-tau-required": true,
+                "x-tau-section": "routes"
               },
-              "worker": {
-                "properties": {
-                  "name": {
-                    "description": "The worker it goes to.",
-                    "pattern": "^[a-zA-Z_][a-zA-Z0-9_]*$",
-                    "title": "Worker",
-                    "type": "string",
-                    "x-tau-ref": {
-                      "group": "worker"
-                    },
-                    "x-tau-section": "rules"
-                  },
-                  "namespace": {
-                    "description": "Where that worker lives. Omitted means this resource's own scope, then its parents.",
-                    "pattern": "^(|/|/?[a-zA-Z_][a-zA-Z0-9_]*(/[a-zA-Z_][a-zA-Z0-9_]*)*)$",
-                    "title": "Worker Namespace",
-                    "type": "string",
-                    "x-tau-section": "rules"
-                  }
+              "target/name": {
+                "description": "The resource it goes to.",
+                "pattern": "^[a-zA-Z_][a-zA-Z0-9_]*$",
+                "title": "Name",
+                "type": "string",
+                "x-tau-dynamic": true,
+                "x-tau-path": "{function|worker|service|storage}/name",
+                "x-tau-ref": {
+                  "group": "",
+                  "kind-from": "target/kind"
                 },
-                "type": "object"
+                "x-tau-required": true,
+                "x-tau-section": "routes"
+              },
+              "target/namespace": {
+                "description": "Where that resource lives. Omitted means this resource's own scope, then its parents.",
+                "pattern": "^(|/|/?[a-zA-Z_][a-zA-Z0-9_]*(/[a-zA-Z_][a-zA-Z0-9_]*)*)$",
+                "title": "Namespace",
+                "type": "string",
+                "x-tau-dynamic": true,
+                "x-tau-path": "{function|worker|service|storage}/namespace",
+                "x-tau-section": "routes"
               },
               "service": {
                 "properties": {
-                  "name": {
-                    "description": "The service it goes to.",
-                    "pattern": "^[a-zA-Z_][a-zA-Z0-9_]*$",
-                    "title": "Service",
-                    "type": "string",
-                    "x-tau-ref": {
-                      "group": "service"
-                    },
-                    "x-tau-section": "rules"
-                  },
-                  "namespace": {
-                    "description": "Where that service lives. Omitted means this resource's own scope, then its parents.",
-                    "pattern": "^(|/|/?[a-zA-Z_][a-zA-Z0-9_]*(/[a-zA-Z_][a-zA-Z0-9_]*)*)$",
-                    "title": "Service Namespace",
-                    "type": "string",
-                    "x-tau-section": "rules"
-                  },
                   "port": {
                     "description": "Which of the service's named ports the message is handed to, over SMTP.",
                     "pattern": "^[a-zA-Z_][a-zA-Z0-9_]*$",
                     "title": "Service Port",
                     "type": "string",
-                    "x-tau-section": "rules"
+                    "x-tau-section": "routes",
+                    "x-tau-show-when": {
+                      "field": "target/kind",
+                      "in": [
+                        "service"
+                      ]
+                    }
                   }
                 },
                 "type": "object"
               },
               "storage": {
                 "properties": {
-                  "name": {
-                    "description": "The storage it goes to.",
-                    "pattern": "^[a-zA-Z_][a-zA-Z0-9_]*$",
-                    "title": "Storage",
+                  "path": {
+                    "description": "Where each message is kept in the storage, e.g. \"{domain}/{local}/{date}/{id}.eml\". Required for a storage, and it must hold {id}. {to} is the recipient, {local} and {domain} its two halves, {date} the day it was received (2006-01-02), {id} the message's own.",
+                    "title": "Storage Path",
                     "type": "string",
-                    "x-tau-ref": {
-                      "group": "storage"
-                    },
-                    "x-tau-section": "rules"
-                  },
-                  "namespace": {
-                    "description": "Where that storage lives. Omitted means this resource's own scope, then its parents.",
-                    "pattern": "^(|/|/?[a-zA-Z_][a-zA-Z0-9_]*(/[a-zA-Z_][a-zA-Z0-9_]*)*)$",
-                    "title": "Storage Namespace",
-                    "type": "string",
-                    "x-tau-section": "rules"
-                  }
-                },
-                "type": "object"
-              },
-              "authorizer": {
-                "properties": {
-                  "name": {
-                    "description": "A function deciding whether a message to this rule is accepted. It must be built against the smtp-authorizer world. A rule's own answers instead of the resource's.",
-                    "pattern": "^[a-zA-Z_][a-zA-Z0-9_]*$",
-                    "title": "Authorizer",
-                    "type": "string",
-                    "x-tau-ref": {
-                      "group": "function"
-                    },
-                    "x-tau-section": "policy"
-                  },
-                  "namespace": {
-                    "description": "Where that function lives. Omitted means this resource's own scope, then its parents.",
-                    "pattern": "^(|/|/?[a-zA-Z_][a-zA-Z0-9_]*(/[a-zA-Z_][a-zA-Z0-9_]*)*)$",
-                    "title": "Authorizer Namespace",
-                    "type": "string",
-                    "x-tau-section": "policy"
+                    "x-tau-section": "routes",
+                    "x-tau-show-when": {
+                      "field": "target/kind",
+                      "in": [
+                        "storage"
+                      ]
+                    }
                   }
                 },
                 "type": "object"
@@ -18027,8 +17890,8 @@
         },
         {
           "description": "Which recipient goes where, first match first.",
-          "id": "rules",
-          "title": "Rules"
+          "id": "routes",
+          "title": "Routes"
         },
         {
           "description": "Who decides whether a message is accepted.",
@@ -18074,7 +17937,7 @@
         "authorizer": {
           "properties": {
             "name": {
-              "description": "A function deciding whether a session on any route is opened. It must be built against the ssh-authorizer world. A rule's own answers instead of the resource's.",
+              "description": "A function deciding whether a session is opened, whichever route takes it. It must be built against the ssh-authorizer world.",
               "pattern": "^[a-zA-Z_][a-zA-Z0-9_]*$",
               "title": "Authorizer",
               "type": "string",
@@ -18097,6 +17960,60 @@
           "description": "Which user goes where. The first route matching a user takes the session.",
           "items": {
             "description": "Which user goes where. The first route matching a user takes the session.",
+            "oneOf": [
+              {
+                "properties": {
+                  "storage": {
+                    "required": [
+                      "name"
+                    ]
+                  }
+                },
+                "required": [
+                  "storage"
+                ],
+                "type": "object"
+              },
+              {
+                "properties": {
+                  "service": {
+                    "required": [
+                      "name"
+                    ]
+                  }
+                },
+                "required": [
+                  "service"
+                ],
+                "type": "object"
+              },
+              {
+                "properties": {
+                  "worker": {
+                    "required": [
+                      "name"
+                    ]
+                  }
+                },
+                "required": [
+                  "worker"
+                ],
+                "type": "object"
+              },
+              {
+                "properties": {
+                  "function": {
+                    "required": [
+                      "name"
+                    ]
+                  }
+                },
+                "required": [
+                  "function"
+                ],
+                "type": "object"
+              }
+            ],
             "properties": {
               "user": {
                 "description": "The user a client signs in as, e.g. \"deploy\" in ssh deploy@…, or \"*\" for any. Matched in order; \"*\" comes last.",
@@ -18104,119 +18021,69 @@
                 "type": "string",
                 "x-tau-section": "routes"
               },
-              "storage": {
-                "properties": {
-                  "name": {
-                    "description": "The storage it goes to.",
-                    "pattern": "^[a-zA-Z_][a-zA-Z0-9_]*$",
-                    "title": "Storage",
-                    "type": "string",
-                    "x-tau-ref": {
-                      "group": "storage"
-                    },
-                    "x-tau-section": "routes"
-                  },
-                  "namespace": {
-                    "description": "Where that storage lives. Omitted means this resource's own scope, then its parents.",
-                    "pattern": "^(|/|/?[a-zA-Z_][a-zA-Z0-9_]*(/[a-zA-Z_][a-zA-Z0-9_]*)*)$",
-                    "title": "Storage Namespace",
-                    "type": "string",
-                    "x-tau-section": "routes"
-                  }
+              "target/kind": {
+                "description": "Which kind it goes to (the key selects the block).",
+                "title": "Target",
+                "type": "string",
+                "x-tau-dynamic": true,
+                "x-tau-path": "{storage|service|worker|function}",
+                "x-tau-required": true,
+                "x-tau-section": "routes"
+              },
+              "target/name": {
+                "description": "The resource it goes to.",
+                "pattern": "^[a-zA-Z_][a-zA-Z0-9_]*$",
+                "title": "Name",
+                "type": "string",
+                "x-tau-dynamic": true,
+                "x-tau-path": "{storage|service|worker|function}/name",
+                "x-tau-ref": {
+                  "group": "",
+                  "kind-from": "target/kind"
                 },
-                "type": "object"
+                "x-tau-required": true,
+                "x-tau-section": "routes"
+              },
+              "target/namespace": {
+                "description": "Where that resource lives. Omitted means this resource's own scope, then its parents.",
+                "pattern": "^(|/|/?[a-zA-Z_][a-zA-Z0-9_]*(/[a-zA-Z_][a-zA-Z0-9_]*)*)$",
+                "title": "Namespace",
+                "type": "string",
+                "x-tau-dynamic": true,
+                "x-tau-path": "{storage|service|worker|function}/namespace",
+                "x-tau-section": "routes"
               },
               "service": {
                 "properties": {
-                  "name": {
-                    "description": "The service it goes to.",
-                    "pattern": "^[a-zA-Z_][a-zA-Z0-9_]*$",
-                    "title": "Service",
-                    "type": "string",
-                    "x-tau-ref": {
-                      "group": "service"
-                    },
-                    "x-tau-section": "routes"
-                  },
-                  "namespace": {
-                    "description": "Where that service lives. Omitted means this resource's own scope, then its parents.",
-                    "pattern": "^(|/|/?[a-zA-Z_][a-zA-Z0-9_]*(/[a-zA-Z_][a-zA-Z0-9_]*)*)$",
-                    "title": "Service Namespace",
-                    "type": "string",
-                    "x-tau-section": "routes"
-                  },
                   "port": {
                     "description": "Which of the service's named ports the session forwards to. Absent means a shell or command in the service's instance.",
                     "pattern": "^[a-zA-Z_][a-zA-Z0-9_]*$",
                     "title": "Service Port",
                     "type": "string",
-                    "x-tau-section": "routes"
+                    "x-tau-section": "routes",
+                    "x-tau-show-when": {
+                      "field": "target/kind",
+                      "in": [
+                        "service"
+                      ]
+                    }
                   }
                 },
                 "type": "object"
               },
-              "worker": {
+              "storage": {
                 "properties": {
-                  "name": {
-                    "description": "The worker it goes to.",
-                    "pattern": "^[a-zA-Z_][a-zA-Z0-9_]*$",
-                    "title": "Worker",
+                  "path": {
+                    "description": "The part of the storage the session sees as its root, e.g. \"home/{user}\", where {user} is the user signed in as. Omitted means the whole storage.",
+                    "title": "Storage Path",
                     "type": "string",
-                    "x-tau-ref": {
-                      "group": "worker"
-                    },
-                    "x-tau-section": "routes"
-                  },
-                  "namespace": {
-                    "description": "Where that worker lives. Omitted means this resource's own scope, then its parents.",
-                    "pattern": "^(|/|/?[a-zA-Z_][a-zA-Z0-9_]*(/[a-zA-Z_][a-zA-Z0-9_]*)*)$",
-                    "title": "Worker Namespace",
-                    "type": "string",
-                    "x-tau-section": "routes"
-                  }
-                },
-                "type": "object"
-              },
-              "function": {
-                "properties": {
-                  "name": {
-                    "description": "The function it goes to.",
-                    "pattern": "^[a-zA-Z_][a-zA-Z0-9_]*$",
-                    "title": "Function",
-                    "type": "string",
-                    "x-tau-ref": {
-                      "group": "function"
-                    },
-                    "x-tau-section": "routes"
-                  },
-                  "namespace": {
-                    "description": "Where that function lives. Omitted means this resource's own scope, then its parents.",
-                    "pattern": "^(|/|/?[a-zA-Z_][a-zA-Z0-9_]*(/[a-zA-Z_][a-zA-Z0-9_]*)*)$",
-                    "title": "Function Namespace",
-                    "type": "string",
-                    "x-tau-section": "routes"
-                  }
-                },
-                "type": "object"
-              },
-              "authorizer": {
-                "properties": {
-                  "name": {
-                    "description": "A function deciding whether a session on this route is opened. It must be built against the ssh-authorizer world. A rule's own answers instead of the resource's.",
-                    "pattern": "^[a-zA-Z_][a-zA-Z0-9_]*$",
-                    "title": "Authorizer",
-                    "type": "string",
-                    "x-tau-ref": {
-                      "group": "function"
-                    },
-                    "x-tau-section": "policy"
-                  },
-                  "namespace": {
-                    "description": "Where that function lives. Omitted means this resource's own scope, then its parents.",
-                    "pattern": "^(|/|/?[a-zA-Z_][a-zA-Z0-9_]*(/[a-zA-Z_][a-zA-Z0-9_]*)*)$",
-                    "title": "Authorizer Namespace",
-                    "type": "string",
-                    "x-tau-section": "policy"
+                    "x-tau-section": "routes",
+                    "x-tau-show-when": {
+                      "field": "target/kind",
+                      "in": [
+                        "storage"
+                      ]
+                    }
                   }
                 },
                 "type": "object"
@@ -27876,7 +27743,7 @@
         },
         "implements": {
           "default": "handler",
-          "description": "Which host interface this was built against. handler: takes a request. authorizer: takes a caller and an operation, answers with ops. gateway-transformer: takes a parsed HTTP request. proxy-transformer: takes bytes on a stream. gateway-router: takes a parsed HTTP request, decides which route or function should handle it. proxy-router: takes bytes on a stream, decides which target should receive the connection. smtp-handler: takes a received message. smtp-authorizer: takes a message's envelope, answers accept or reject. ssh-handler: takes an ssh session. ssh-authorizer: takes a user, key and what the session asks for, answers allow and the ops it gets.",
+          "description": "Which host interface this was built against. handler: takes a request. authorizer: takes a caller and an operation, answers with ops. gateway-transformer: takes a parsed HTTP request. gateway-router: takes a parsed HTTP request, decides which route or function should handle it. proxy-router: takes bytes on a stream, decides which target should receive the connection. proxy-authorizer: takes a connection about to be opened, answers allow or refuse. smtp-handler: takes a received message. smtp-authorizer: takes a message's envelope, answers accept or reject. ssh-handler: takes an ssh session. ssh-authorizer: takes a user, key and what the session asks for, answers allow and the ops it gets.",
           "enum": [
             "handler",
             "authorizer",
@@ -27884,9 +27751,9 @@
             "dns-resolver",
             "instance-validator",
             "gateway-transformer",
-            "proxy-transformer",
             "gateway-router",
             "proxy-router",
+            "proxy-authorizer",
             "smtp-handler",
             "smtp-authorizer",
             "ssh-handler",
@@ -29008,12 +28875,35 @@
           "description": "One step: what it does, how often it is attempted and how those attempts are spaced, and where failure goes.",
           "items": {
             "description": "One step: what it does, how often it is attempted and how those attempts are spaced, and where failure goes.",
+            "oneOf": [
+              {
+                "required": [
+                  "call"
+                ],
+                "type": "object"
+              },
+              {
+                "required": [
+                  "wait"
+                ],
+                "type": "object"
+              }
+            ],
             "properties": {
               "name": {
                 "description": "What this step is called. Another step's on-error names it, the queue it becomes is named after it, and a start names one.",
                 "pattern": "^[a-zA-Z_][a-zA-Z0-9_]*$",
                 "title": "Step",
                 "type": "string",
+                "x-tau-section": "steps"
+              },
+              "does": {
+                "description": "call: run a function. wait: pause, then carry on.",
+                "title": "Does",
+                "type": "string",
+                "x-tau-dynamic": true,
+                "x-tau-path": "{call|wait}",
+                "x-tau-required": true,
                 "x-tau-section": "steps"
               },
               "call": {
@@ -29053,7 +28943,7 @@
                 "type": "object"
               },
               "wait": {
-                "description": "Pause for this long, then carry on: a human string (e.g. \"30s\", \"1h\"). A step waits or calls, never both.",
+                "description": "Pause for this long, then carry on: a human string (e.g. \"30s\", \"1h\").",
                 "title": "Wait",
                 "type": "string",
                 "x-tau-section": "steps"
@@ -30176,11 +30066,61 @@
           "description": "The names this zone points at a gateway, website or proxy. Each still answers on its generated name too.",
           "items": {
             "description": "The names this zone points at a gateway, website or proxy. Each still answers on its generated name too.",
+            "oneOf": [
+              {
+                "properties": {
+                  "to": {
+                    "required": [
+                      "gateway"
+                    ],
+                    "type": "object"
+                  }
+                },
+                "required": [
+                  "to"
+                ]
+              },
+              {
+                "properties": {
+                  "to": {
+                    "required": [
+                      "website"
+                    ],
+                    "type": "object"
+                  }
+                },
+                "required": [
+                  "to"
+                ]
+              },
+              {
+                "properties": {
+                  "to": {
+                    "required": [
+                      "proxy"
+                    ],
+                    "type": "object"
+                  }
+                },
+                "required": [
+                  "to"
+                ]
+              }
+            ],
             "properties": {
               "name": {
                 "description": "The name within this zone, e.g. \"shop\" for shop.example.com, or \"@\" for the zone apex.",
                 "title": "Name",
                 "type": "string",
+                "x-tau-section": "inject"
+              },
+              "to/kind": {
+                "description": "Which kind answers on this name (the key selects it): a gateway, a website or a proxy.",
+                "title": "To",
+                "type": "string",
+                "x-tau-dynamic": true,
+                "x-tau-path": "to/{gateway|website|proxy}",
+                "x-tau-required": true,
                 "x-tau-section": "inject"
               },
               "to": {
@@ -30224,6 +30164,12 @@
                   }
                 },
                 "type": "object"
+              },
+              "srv": {
+                "description": "The IANA service a proxy here speaks, e.g. \"postgres\". Publishes _postgres._tcp beside this name, pointing at the port the proxy was given. A proxy only.",
+                "title": "Service",
+                "type": "string",
+                "x-tau-section": "inject"
               }
             },
             "required": [

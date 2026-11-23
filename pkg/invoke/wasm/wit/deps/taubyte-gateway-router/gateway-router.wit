@@ -2,21 +2,17 @@
 //
 // # A function instead of a table
 //
-// A gateway declares `routing: route` and serves one path, or `routing: router`
-// and a function decides where everything goes — and then it has no static
-// routes at all. A single route may also name one, `route: {target: router}`,
-// which picks that route's handler instead of declaring it.
-//
-// Both spellings are the same question: given this request, what should handle
-// it. So they are one world, used in two places, and `routerAttributes` in the
-// DSL is deliberately one function for that reason.
+// A gateway declares `routes:`, tried in order, each ending in a handler, or
+// `router:`, a function deciding where everything goes, and then it has no
+// routes at all. At a name several gateways answer, a router is the fallback:
+// any of the others' routes that matches wins over it.
 //
 // # What it answers with is an ADDRESS, never a workload
 //
 // A router says "function/checkout in /shop". It does not get handed the thing
 // and it does not invoke it: what runs the destination is the gateway's
 // business, which is what keeps placement, metering, timeouts and the
-// transformer chain in one place rather than in every router anybody writes.
+// transformer in one place rather than in every router anybody writes.
 //
 // A router that could return a workload could also return one in another
 // project.
@@ -28,11 +24,11 @@
 // measures ~13ms on this tree, so a router is an ordinary pooled instance and
 // runs on a worker — the node warm for the project is warm for its router.
 //
-// # It runs AFTER the transformers
+// # It runs AFTER the transformer
 //
-// Transformers are what traffic passes through on the way in; the router decides
-// where the traffic that came through them goes. A router that saw the request
-// before the chain would be deciding from a body somebody was about to redact.
+// The transformer is what traffic passes through on the way in; the router decides
+// where the traffic that came through it goes. A router that saw the request
+// before the transformer would be deciding from a body somebody was about to redact.
 package taubyte:gateway-router@0.1.0;
 
 world gateway-router {

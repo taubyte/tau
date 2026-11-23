@@ -76,10 +76,10 @@ func TestSchemaAcceptsAnOptionalSwitchLeftOut(t *testing.T) {
 	assert.NilError(t, r.Validate(doc("gateway", "inner", map[string]any{
 		"id":          "c1dca2d7-8956-8cbb-ad51-e0056e796a49",
 		"description": "mounted inside another, so it has no name of its own",
-		"route": map[string]any{
+		"routes": []any{map[string]any{
 			"path":    "/x",
 			"handler": map[string]any{"function": map[string]any{"name": "checkout"}},
-		},
+		}},
 	})), "a gateway with no host compiles; the schema must accept it")
 }
 

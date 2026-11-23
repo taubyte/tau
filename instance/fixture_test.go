@@ -37,18 +37,18 @@ func compiled() []byte {
 			"gateway": {
 				"2b9fa01e-0ba2-8ba4-810a-df7fc5c1ae45": {
 					"name": "shop",
-					"routing": "route",
-					"route": {
-						"path": "/", "match": "prefix", "target": "handler",
+					"routing": "routes",
+					"routes": [{
+						"path": "/", "match": "prefix",
 						"handler": {"kind": "service", "name": "checkout", "port": "http"}
-					}
+					}]
 				}
 			},
 			"zone": {
 				"ef9d2190-bc23-8f1f-b2bd-795167dbb307": {
 					"name": "example_com",
 					"fqdn": "example.com",
-					"inject": [{"name": "shop", "to": {"gateway": "shop"}}]
+					"inject": [{"name": "shop", "to": {"kind": "gateway", "gateway": "shop"}}]
 				}
 			}
 		},

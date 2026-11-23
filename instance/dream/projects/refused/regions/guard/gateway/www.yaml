@@ -3,9 +3,9 @@ description: answers in both regions, asking a guard that runs in region-1 alone
 authorizer:
     namespace: /origin
     name: doorman
-route:
-    path: /
-    handler:
-        function:
-            namespace: /
-            name: api
+routes:
+    - path: /
+      handler:
+          function:
+              namespace: /
+              name: api

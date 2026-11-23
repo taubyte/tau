@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/spf13/afero"
 	"github.com/taubyte/tau/pkg/tcc/object"
 	yaseer "github.com/taubyte/tau/pkg/yaseer"
 )
@@ -191,7 +192,15 @@ func (s *instance) dumpNested(n *Node, obj object.Object[object.Refrence], query
 		// emit a real sequence, which Get(index) would not.
 		if child.Sequence {
 			if items, exists := obj.Get(groupName).([]any); exists && len(items) > 0 {
-				if err := query.Get(groupName).Set(items).Commit(); err != nil {
+				authored := make([]any, len(items))
+				for i, el := range items {
+					written, err := s.elementOf(child.Children[0], el)
+					if err != nil {
+						return fmt.Errorf("dumping %s[%d] failed: %w", groupName, i, err)
+					}
+					authored[i] = written
+				}
+				if err := query.Get(groupName).Set(authored).Commit(); err != nil {
 					return fmt.Errorf("dumping %s failed: %w", groupName, err)
 				}
 			}
@@ -471,4 +480,46 @@ func samePrefix(a, b []StringMatch, depth int) bool {
 		}
 	}
 	return true
+}
+
+// elementOf is one compiled list element as its author writes it, through the
+// writer a named entry goes through: a choice comes back as the block written
+// rather than as the key it compiled to, and a default is left out.
+func (s *instance) elementOf(iter *Node, el any) (any, error) {
+	flat, ok := el.(map[string]any)
+	if !ok {
+		return el, nil
+	}
+	scratch, err := yaseer.New(yaseer.VirtualFS(afero.NewMemMapFs(), "/"))
+	if err != nil {
+		return nil, err
+	}
+	doc := scratch.Query().Get("element").Document()
+	if err := s.dumpAttributes(iter, objectOf(flat), doc); err != nil {
+		return nil, err
+	}
+	var written map[string]any
+	if err := doc.Value(&written); err != nil {
+		return nil, err
+	}
+	return written, nil
+}
+
+// objectOf is the object a Flat() map came from.
+func objectOf(flat map[string]any) object.Object[object.Refrence] {
+	obj := object.New[object.Refrence]()
+	fill(obj, flat)
+	return obj
+}
+
+func fill(obj object.Object[object.Refrence], flat map[string]any) {
+	for k, v := range flat {
+		if inner, isMap := v.(map[string]any); isMap {
+			if child, err := obj.CreatePath(k); err == nil {
+				fill(child, inner)
+				continue
+			}
+		}
+		obj.Set(k, v)
+	}
 }

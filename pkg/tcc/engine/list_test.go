@@ -100,8 +100,8 @@ func TestListRoundTrips(t *testing.T) {
 
 	back, err := afero.ReadFile(dst, "/things/one.yaml")
 	assert.NilError(t, err)
-	assert.Equal(t, string(back), "id: one\nsteps:\n    - name: redact\n      when: response\n    - name: stamp\n      when: request\n",
-		"a list must come back a sequence, in order — not a map keyed by index")
+	assert.Equal(t, string(back), "id: one\nsteps:\n    - name: redact\n      when: response\n    - name: stamp\n",
+		"a list must come back a sequence, in order — not a map keyed by index — with a default left out as a named entry leaves it")
 }
 
 func TestDefineListRefusesTermsItCannotRun(t *testing.T) {

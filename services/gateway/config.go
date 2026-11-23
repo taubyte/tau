@@ -92,8 +92,8 @@ type Admits interface {
 	// admission at once, and Go cannot have two methods of one name.
 	AdmitInstance(ctx context.Context, handle string, settings map[string]string, instance string) error
 
-	// AdmitRequest asks a route's guard whether one request may pass, and with
-	// what ops. `at` names the FUNCTION the route or the gateway declared.
+	// AdmitRequest asks a gateway's guard whether one request may pass, and with
+	// what ops. `at` names the FUNCTION the gateway declared.
 	//
 	// IT ANSWERS WITH A SET rather than a bool because a route to a bus needs
 	// "may listen, may not send" to be sayable — an attachment is a standing

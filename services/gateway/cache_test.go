@@ -11,7 +11,7 @@ import (
 	"github.com/taubyte/tau/pkg/invoke"
 )
 
-// caching is the basic fixture with its mcp route answering any method and keeping
+// caching is the basic fixture with its mcp gateway answering any method and keeping
 // answers for a minute, varying on the named headers.
 func caching(t *testing.T, vary ...string) []byte {
 	t.Helper()
@@ -25,9 +25,10 @@ func caching(t *testing.T, vary ...string) []byte {
 			continue
 		}
 		found = true
-		route := gw["route"].(map[string]any)
-		delete(route, "methods")
-		route["cache"] = map[string]any{"ttl": int64(time.Minute), "vary": vary}
+		for _, route := range gw["routes"].([]any) {
+			delete(route.(map[string]any), "methods")
+		}
+		gw["cache"] = map[string]any{"ttl": int64(time.Minute), "vary": vary}
 	}
 	require.True(t, found)
 
@@ -42,7 +43,7 @@ func (w *recordingWorkers) count() int {
 	return len(w.calls)
 }
 
-func TestARouteThatCachesAnswersOnceThenFromWhatItKept(t *testing.T) {
+func TestAGatewayThatCachesAnswersOnceThenFromWhatItKept(t *testing.T) {
 	h := newHarnessOf(t, caching(t), Config{})
 
 	first := h.do(t, http.MethodGet, "http://mcp.example.com/tools", "")
@@ -77,7 +78,7 @@ func TestARouteThatCachesAnswersOnceThenFromWhatItKept(t *testing.T) {
 	require.Equal(t, 6, h.Workers.count())
 }
 
-func TestARouteThatSaysNothingKeepsNothing(t *testing.T) {
+func TestAGatewayThatSaysNothingKeepsNothing(t *testing.T) {
 	h := newHarness(t, Config{})
 	for range 2 {
 		w := h.do(t, http.MethodPost, "http://mcp.example.com/tools", "")
@@ -128,12 +129,12 @@ func TestTheHandlersCacheControlWins(t *testing.T) {
 	}
 }
 
-func TestAnAnswerVariesOnTheHeadersTheRouteNames(t *testing.T) {
+func TestAnAnswerVariesOnTheHeadersTheGatewayNames(t *testing.T) {
 	h := newHarnessOf(t, caching(t, "Accept-Language"), Config{})
 
 	h.do(t, http.MethodGet, "http://mcp.example.com/tools", "", "Accept-Language", "fr")
 	fr := h.do(t, http.MethodGet, "http://mcp.example.com/tools", "", "Accept-Language", "fr", "X-Other", "1")
-	require.Equal(t, "hit", fr.Header().Get(cacheHeader), "a header the route does not name changes nothing")
+	require.Equal(t, "hit", fr.Header().Get(cacheHeader), "a header the gateway does not name changes nothing")
 	en := h.do(t, http.MethodGet, "http://mcp.example.com/tools", "", "Accept-Language", "en")
 	require.Equal(t, "miss", en.Header().Get(cacheHeader))
 	require.Equal(t, 2, h.Workers.count())

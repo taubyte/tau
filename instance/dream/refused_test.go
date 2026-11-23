@@ -129,20 +129,43 @@ func TestAMailDoorThatDoesNotFitIsRefused(t *testing.T) {
 	for _, c := range []testCase{
 		{"refused/smtp/outside", "smtp: receives mail for shop.example.org, which is in no zone of this project"},
 		{"refused/smtp/twice", "smtp: receives mail for shop.example.com, as smtp again does"},
-		{"refused/smtp/norules", "smtp: has no rules, so nothing it receives goes anywhere"},
+		{"refused/smtp/noroutes", "smtp: has no routes, so nothing it receives goes anywhere"},
 		{"refused/smtp/recipient", `smtp: matches a recipient "Orders@", which is not one`},
 		{"refused/smtp/unreachable", `smtp: matches "orders" after "*", so it is never reached`},
 		{"refused/smtp/repeated", `smtp: matches "orders" twice, so the second is never reached`},
-		{"refused/smtp/twotargets", `smtp: sends "orders" to 2 places`},
 		{"refused/smtp/unknown", `smtp: sends "orders" to storage nobody, which this project does not have`},
 		{"refused/smtp/port", `smtp: reaches port "smtp" on service whoami, which declares http`},
 		{"refused/smtp/world", `function: is used as a smtp-handler by smtp/shop to "orders", and implements handler`},
+		{"refused/smtp/nopath", `smtp: keeps "*" in storage mailbox and says nowhere in it`},
 	} {
 		t.Run(c.project, func(t *testing.T) {
 			require.Equal(t, []string{c.says}, brokenIn(t, c.project))
 		})
 	}
 	refusedAtDeploy(t, refusal{"refused/smtp/unserved", "6b0f3c1e-2a4d-4e8f-9b7c-1d2e3f4a5b6c", "smtp shop, and nothing in this cloud serves smtp yet"})
+	refusedAtCompile(t, []refusal{
+		{"refused/smtp/noid", "5082826f-f967-4eae-94be-769dc9225932", `holds no {id}, so two of what it keeps could land on one key`},
+		{"refused/smtp/twotargets", "d9407334-d846-4066-bfb0-63c32843be65", "service and storage each match, and only one may be set"},
+	})
+}
+
+// A gateway serves routes tried in order, or hands everything to one router: one of
+// the two, which the compile holds it to.
+func TestAGatewayThatServesNothingReachableIsRefused(t *testing.T) {
+	refusedAtCompile(t, []refusal{
+		{"refused/gateway/unrouted", "4705de01-9977-4f7f-b2e4-76c8fc2067cd", "attribute routing has an empty key"},
+		{"refused/gateway/both", "3baaea85-677d-44b4-88b7-271995c757a3", "router and routes each match, and only one may be set"},
+	})
+
+	type testCase struct{ project, says string }
+	for _, c := range []testCase{
+		{"refused/gateway/shadowed", "gateway: route #2 (/api) is never reached"},
+		{"refused/zone/srv", "zone: publishes _postgres._tcp.www for gateway front"},
+	} {
+		t.Run(c.project, func(t *testing.T) {
+			require.Equal(t, []string{c.says}, brokenIn(t, c.project))
+		})
+	}
 }
 
 func TestAnSSHGatewayThatDoesNotFitIsRefused(t *testing.T) {
@@ -152,7 +175,6 @@ func TestAnSSHGatewayThatDoesNotFitIsRefused(t *testing.T) {
 		{"refused/ssh/user", `ssh: matches a user "Root User", which is not one`},
 		{"refused/ssh/unreachable", `ssh: matches "files" after "*", so it is never reached`},
 		{"refused/ssh/repeated", `ssh: matches "files" twice, so the second is never reached`},
-		{"refused/ssh/twotargets", `ssh: sends "files" to 2 places`},
 		{"refused/ssh/unknown", `ssh: sends "files" to storage nobody, which this project does not have`},
 		{"refused/ssh/port", `ssh: reaches port "pg" on service whoami, which declares http`},
 		{"refused/ssh/world", `function: is used as a ssh-handler by ssh/ops user "git", and implements handler`},
@@ -163,6 +185,9 @@ func TestAnSSHGatewayThatDoesNotFitIsRefused(t *testing.T) {
 		})
 	}
 	refusedAtDeploy(t, refusal{"refused/ssh/unserved", "7c1a4d2f-3b5e-4f9a-8c6d-2e3f4a5b6c7d", "ssh ops, and nothing in this cloud serves ssh yet"})
+	refusedAtCompile(t, []refusal{
+		{"refused/ssh/twotargets", "5d739184-120c-4bf0-b74c-84459411466c", "service and storage each match, and only one may be set"},
+	})
 }
 
 func TestAPortItsServiceDoesNotDeclareIsRefused(t *testing.T) {
@@ -201,12 +226,12 @@ func TestACertificateThatDoesNotFitIsRefused(t *testing.T) {
 func TestAZoneInjectingWhatItCannotIsRefused(t *testing.T) {
 	refusedAtCompile(t, []refusal{
 		{"refused/zone/updaterless", "a30778ed-232e-4395-aa30-b4b3822ddcc1", "required attribute 'updater/name'"},
+		{"refused/zone/twotargets", "d970a4ff-4820-4049-aa4d-9387e377099f", "gateway and proxy each match, and only one may be set"},
 	})
 
 	type testCase struct{ project, says string }
 	for _, c := range []testCase{
 		{"refused/zone/external", "zone: is external and carries records or a resolver"},
-		{"refused/zone/twotargets", "zone: injects js onto 2 resources"},
 		{"refused/zone/unknown", "zone: injects js onto gateway back, which this project does not have"},
 		{"refused/zone/collision", "gateway: answers on the same generated name as gateway front"},
 		{"refused/zone/shared", "zone: points db.example.com at gateway front and proxy db"},

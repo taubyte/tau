@@ -588,13 +588,13 @@ func (r Resource) Sub(path ...string) Resource {
 	return Resource(m)
 }
 
-// List is an ordered list of blocks, e.g. a gateway's transformers.
+// List is an ordered list of blocks, e.g. a gateway's routes.
 //
 // IT IS NOT Sub. The vocabulary has both shapes and they are not
-// interchangeable: `ports` is keyed by name and `transformers` is a sequence,
-// because the order transformers run in is what they mean. Reading a list with
-// Keys returns nothing and silently drops every entry — which for a
-// fail-closed transformer is a security control that quietly stops existing.
+// interchangeable: `ports` is keyed by name and `routes` is a sequence,
+// because the order routes are tried in is what they mean. Reading a list with
+// Keys returns nothing and silently drops every entry — every route of a
+// gateway, which then serves nothing.
 // Map reads a block as it stands, for a consumer that wants the whole of one
 // rather than a named field inside it.
 //
@@ -913,6 +913,10 @@ type Host struct {
 	// answers on it, and this cloud publishes nothing for it.
 	External bool
 
+	// Srv is the service label the zone publishes an SRV record under beside this
+	// name, e.g. "postgres"; empty for a generated name or an entry naming none.
+	Srv string
+
 	// Kind, Scope and Name address the resource that answers, in the form
 	// Resource takes — so a gateway that matched a name can look up what it
 	// matched without holding an id.
@@ -1055,6 +1059,7 @@ func (p *Project) walkHosts() ([]Host, map[string][]Host) {
 			Fqdn:      r.Fqdn,
 			Generated: r.Generated,
 			External:  r.External,
+			Srv:       r.Srv,
 			Kind:      where.kind,
 			Scope:     where.scope,
 			Name:      where.name,

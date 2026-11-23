@@ -1,0 +1,5 @@
+name: gatewayboth
+description: a gateway with routes and a router beside them, which must be refused
+environments:
+    prod:
+        branches: ["*"]

@@ -1,5 +1,5 @@
 name: smtpworld
-description: a rule handing mail to a function built as a request handler, which must be refused
+description: a route handing mail to a function built as a request handler, which must be refused
 environments:
     prod:
         branches: ["*"]

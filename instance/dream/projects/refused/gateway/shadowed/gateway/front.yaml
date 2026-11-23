@@ -1,0 +1,13 @@
+id: bfd10e6e-3ff8-48d3-9c92-e7ac14b7782e
+description: serves everything at / first, so /api is never asked
+routes:
+    - path: /
+      handler:
+          service:
+              name: whoami
+              port: http
+    - path: /api
+      handler:
+          service:
+              name: whoami
+              port: http

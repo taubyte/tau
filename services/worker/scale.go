@@ -141,11 +141,11 @@ func (p provisioned) Direct(ctx context.Context, spec invoke.Spec, conn *invoke.
 	return p.Pool.Direct(ctx, spec, conn, peeked)
 }
 
-func (p provisioned) Shape(ctx context.Context, spec invoke.Spec, s *invoke.Stream) (*invoke.Shaping, error) {
+func (p provisioned) Authorize(ctx context.Context, spec invoke.Spec, conn *invoke.Connection) (*invoke.Verdict, error) {
 	if err := p.admit(ctx, spec); err != nil {
 		return nil, err
 	}
-	return p.Pool.Shape(ctx, spec, s)
+	return p.Pool.Authorize(ctx, spec, conn)
 }
 
 func (p provisioned) Route(ctx context.Context, spec invoke.Spec, req *invoke.Request) (*invoke.Routing, error) {

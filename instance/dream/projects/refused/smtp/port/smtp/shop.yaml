@@ -1,6 +1,6 @@
 id: 2b2ab4fe-7b5f-4466-9f54-35aad508e57a
 description: hands orders to whoami on smtp, which it does not declare
 domain: shop.example.com
-rules:
+routes:
     - to: orders
       service: {name: whoami, port: smtp}

@@ -16,10 +16,10 @@ import (
 type steering struct {
 	sawConn   *Connection
 	sawPeeked []byte
-	sawStream *Stream
+	sawAsked  *Connection
 
-	direct func() (*Direction, error)
-	shape  func() (*Shaping, error)
+	direct    func() (*Direction, error)
+	authorize func() (*Verdict, error)
 }
 
 // A proxy world's instance still has to be an Instance: the pool starts and
@@ -35,9 +35,9 @@ func (s *steering) Direct(_ context.Context, conn *Connection, peeked []byte) (*
 	return s.direct()
 }
 
-func (s *steering) Shape(_ context.Context, st *Stream) (*Shaping, error) {
-	s.sawStream = st
-	return s.shape()
+func (s *steering) Authorize(_ context.Context, conn *Connection) (*Verdict, error) {
+	s.sawAsked = conn
+	return s.authorize()
 }
 
 // steers is a runtime whose one instance is the given steering.
@@ -68,22 +68,16 @@ func TestThePoolAsksAProxyRouterWhereAConnectionGoes(t *testing.T) {
 	require.Equal(t, "pgwire", string(inst.sawPeeked))
 }
 
-func TestThePoolRunsAChunkThroughAProxyTransformer(t *testing.T) {
-	inst := &steering{shape: func() (*Shaping, error) {
-		return &Shaping{Pass: &Shaped{Out: []byte("OUT"), State: []byte("held")}}, nil
+func TestThePoolAsksAProxyAuthorizerWhetherAConnectionIsCarried(t *testing.T) {
+	inst := &steering{authorize: func() (*Verdict, error) {
+		return &Verdict{Refused: "not from there"}, nil
 	}}
 	p, _ := newPool(t, steers{inst: inst}, nil)
 
-	out, err := p.Shape(t.Context(), spec("shop/prod/function/sieve", "r1"),
-		&Stream{Conn: conn(), Way: Outbound, State: []byte("was"), Chunk: []byte("raw"), Last: true})
+	out, err := p.Authorize(t.Context(), spec("shop/prod/function/bouncer", "r1"), conn())
 	require.NoError(t, err)
-	require.Equal(t, "OUT", string(out.Pass.Out))
-	require.Equal(t, "held", string(out.Pass.State))
-
-	require.Equal(t, Outbound, inst.sawStream.Way)
-	require.Equal(t, "was", string(inst.sawStream.State))
-	require.Equal(t, "raw", string(inst.sawStream.Chunk))
-	require.True(t, inst.sawStream.Last)
+	require.Equal(t, "not from there", out.Refused)
+	require.Equal(t, "203.0.113.7:51000", inst.sawAsked.Source)
 }
 
 func TestATierThatRunsNeitherProxyWorldRefuses(t *testing.T) {
@@ -93,24 +87,24 @@ func TestATierThatRunsNeitherProxyWorldRefuses(t *testing.T) {
 	require.ErrorIs(t, err, ErrNoRuntime)
 	require.ErrorContains(t, err, "no proxy router")
 
-	_, err = p.Shape(t.Context(), spec("shop/prod/function/sieve", "r1"), &Stream{Conn: conn()})
+	_, err = p.Authorize(t.Context(), spec("shop/prod/function/bouncer", "r1"), conn())
 	require.ErrorIs(t, err, ErrNoRuntime)
-	require.ErrorContains(t, err, "no proxy transformer")
+	require.ErrorContains(t, err, "no proxy authorizer")
 }
 
 func TestThePoolPassesAProxyWorldsFailureBack(t *testing.T) {
 	boom := errors.New("the component trapped")
 
 	inst := &steering{
-		direct: func() (*Direction, error) { return nil, boom },
-		shape:  func() (*Shaping, error) { return nil, boom },
+		direct:    func() (*Direction, error) { return nil, boom },
+		authorize: func() (*Verdict, error) { return nil, boom },
 	}
 	p, _ := newPool(t, steers{inst: inst}, nil)
 
 	_, err := p.Direct(t.Context(), spec("shop/prod/function/usher", "r1"), conn(), nil)
 	require.ErrorIs(t, err, boom)
 
-	_, err = p.Shape(t.Context(), spec("shop/prod/function/sieve", "r1"), &Stream{Conn: conn()})
+	_, err = p.Authorize(t.Context(), spec("shop/prod/function/bouncer", "r1"), conn())
 	require.ErrorIs(t, err, boom)
 }
 

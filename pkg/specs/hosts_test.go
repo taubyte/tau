@@ -69,7 +69,7 @@ func TestANameInjectedOntoNothingIsNotReported(t *testing.T) {
 	p, err := specs.Load([]byte(`{
 		"object":{"id":"09b83a85-a957-8020-b4be-3f4bc085572b","zone":{"6dfadd7a-8f79-882d-b5d2-099f33c4c7d8":{
 			"name":"shop","fqdn":"shop.example",
-			"inject":[{"name":"www","to":{"gateway":"a-gateway-not-in-this-project"}}]
+			"inject":[{"name":"www","to":{"kind":"gateway","gateway":"a-gateway-not-in-this-project"}}]
 		}}},
 		"indexes":{"projects/09b83a85-a957-8020-b4be-3f4bc085572b/zone/shop/links":[
 			"branches/main/projects/09b83a85-a957-8020-b4be-3f4bc085572b/zone/6dfadd7a-8f79-882d-b5d2-099f33c4c7d8"]}}`))
@@ -105,4 +105,24 @@ func TestAHostIsCompleteInACloud(t *testing.T) {
 	require.Equal(t, "db.example.com", specs.Host{Fqdn: "db.example.com"}.In("tau.example.io"))
 	require.Equal(t, "db.shop.tau.example.io", specs.Host{Fqdn: "db.shop", Generated: true}.In("tau.example.io"))
 	require.Empty(t, specs.Host{Fqdn: "db.shop", Generated: true}.In(""))
+}
+
+func TestAnInjectedNameCarriesTheServiceItsZoneSays(t *testing.T) {
+	p := loadFixture(t, "../../instance/dream/projects/with/proxy", "", "main")
+
+	var raw []specs.Host
+	for _, h := range p.Hosts() {
+		if h.Kind == "proxy" && h.Name == "raw" {
+			raw = append(raw, h)
+		}
+	}
+	require.Len(t, raw, 2, "the generated name and the injected one")
+	for _, h := range raw {
+		if h.Generated {
+			require.Empty(t, h.Srv, "no zone speaks for the generated name")
+			continue
+		}
+		require.Equal(t, "raw.example.com", h.Fqdn)
+		require.Equal(t, "http", h.Srv)
+	}
 }

@@ -3,8 +3,6 @@ description: an allocated address on the cloud's own zone - no port, no ip, and 
 service: postgres
 tls:
     mode: none
-transformers:
-    - name: pg_audit
 rate_limit:
     connections_per_minute: 120
     concurrent: 40

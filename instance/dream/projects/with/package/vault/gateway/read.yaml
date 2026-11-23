@@ -1,9 +1,9 @@
 id: 448138ba-a12c-82df-90f5-8981386a498b
 description: the reader's own host
-route:
-    path: /
-    match: prefix
-    methods: [GET]
-    handler:
-        function:
-            name: reader
+routes:
+    - path: /
+      match: prefix
+      methods: [GET]
+      handler:
+          function:
+              name: reader

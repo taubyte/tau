@@ -251,9 +251,9 @@ func (s *Service) Direct(ctx context.Context, t Target, conn *invoke.Connection,
 	return out, nil
 }
 
-// Shape runs one chunk of a connection through a proxy transformer, metered per
-// chunk.
-func (s *Service) Shape(ctx context.Context, t Target, stream *invoke.Stream) (*invoke.Shaping, error) {
+// Authorize asks a proxy authorizer whether one connection may be carried, metered
+// and world-checked per connection.
+func (s *Service) Authorize(ctx context.Context, t Target, conn *invoke.Connection) (*invoke.Verdict, error) {
 	s.handling.Add(1)
 	defer s.handling.Add(-1)
 	started := s.now()
@@ -263,12 +263,12 @@ func (s *Service) Shape(ctx context.Context, t Target, stream *invoke.Stream) (*
 		s.emit(ctx, accounted(t, "", 0, OpRefuse, s.now().Sub(started)))
 		return nil, err
 	}
-	if world := spec.Settings[wasm.SettingImplements]; world != wasm.WorldProxyTransformer {
+	if world := spec.Settings[wasm.SettingImplements]; world != wasm.WorldProxyAuthorizer {
 		s.emit(ctx, accounted(t, spec.Revision, spec.Memory, OpRefuse, s.now().Sub(started)))
-		return nil, fmt.Errorf("%w: %s implements %q rather than a proxy transformer", ErrNoTarget, t.Name, world)
+		return nil, fmt.Errorf("%w: %s implements %q rather than a proxy authorizer", ErrNoTarget, t.Name, world)
 	}
 
-	out, err := s.pool.Shape(ctx, spec, stream)
+	out, err := s.pool.Authorize(ctx, spec, conn)
 	if err != nil {
 		s.emit(ctx, accounted(t, spec.Revision, spec.Memory, OpRefuse, s.now().Sub(started)))
 		return nil, err

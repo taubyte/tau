@@ -48,55 +48,6 @@ const (
 	_ = protoimpl.EnforceVersion(protoimpl.MaxVersion - 20)
 )
 
-// Which way these bytes are going.
-type ShapeRequest_Direction int32
-
-const (
-	// From the client toward the workload.
-	ShapeRequest_DIRECTION_INBOUND ShapeRequest_Direction = 0
-	// From the workload back to the client.
-	ShapeRequest_DIRECTION_OUTBOUND ShapeRequest_Direction = 1
-)
-
-// Enum value maps for ShapeRequest_Direction.
-var (
-	ShapeRequest_Direction_name = map[int32]string{
-		0: "DIRECTION_INBOUND",
-		1: "DIRECTION_OUTBOUND",
-	}
-	ShapeRequest_Direction_value = map[string]int32{
-		"DIRECTION_INBOUND":  0,
-		"DIRECTION_OUTBOUND": 1,
-	}
-)
-
-func (x ShapeRequest_Direction) Enum() *ShapeRequest_Direction {
-	p := new(ShapeRequest_Direction)
-	*p = x
-	return p
-}
-
-func (x ShapeRequest_Direction) String() string {
-	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
-}
-
-func (ShapeRequest_Direction) Descriptor() protoreflect.EnumDescriptor {
-	return file_tau_worker_v1_worker_proto_enumTypes[0].Descriptor()
-}
-
-func (ShapeRequest_Direction) Type() protoreflect.EnumType {
-	return &file_tau_worker_v1_worker_proto_enumTypes[0]
-}
-
-func (x ShapeRequest_Direction) Number() protoreflect.EnumNumber {
-	return protoreflect.EnumNumber(x)
-}
-
-// Deprecated: Use ShapeRequest_Direction.Descriptor instead.
-func (ShapeRequest_Direction) EnumDescriptor() ([]byte, []int) {
-	return file_tau_worker_v1_worker_proto_rawDescGZIP(), []int{14, 0}
-}
-
 // Target names one resource in one environment of one project.
 type Target struct {
 	state       protoimpl.MessageState `protogen:"open.v1"`
@@ -691,7 +642,7 @@ func (x *RouteRequest) GetBody() []byte {
 // kind, the namespace holding it, and its name.
 //
 // AN ADDRESS AND NEVER A WORKLOAD. What runs it is the gateway's business, which
-// is what keeps placement, metering, timeouts and the transformer chain in one
+// is what keeps placement, metering, timeouts and the transformer in one
 // place rather than in every router anybody writes.
 type Destination struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
@@ -869,7 +820,7 @@ type Connection struct {
 	state  protoimpl.MessageState `protogen:"open.v1"`
 	Source string                 `protobuf:"bytes,1,opt,name=source,proto3" json:"source,omitempty"`
 	// The name this proxy answers on, and how a client looked it up. One router
-	// or one transformer can serve several proxies, so it has to be able to tell
+	// or one authorizer can serve several proxies, so it has to be able to tell
 	// which connection it is deciding about.
 	Host      string `protobuf:"bytes,2,opt,name=host,proto3" json:"host,omitempty"`
 	Protocol  string `protobuf:"bytes,3,opt,name=protocol,proto3" json:"protocol,omitempty"`
@@ -1093,8 +1044,8 @@ func (x *Endpoint) GetPort() string {
 //
 // THERE IS NO ARM THAT ANSWERS. A gateway router can serve a request itself
 // because a response is a thing this vocabulary can spell; a raw stream has no
-// such shape, and an arm that handed back bytes would be a transformer wearing
-// a router's name.
+// such shape, and an arm that handed back bytes would be the router carrying the
+// conversation itself.
 type DirectResponse struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// Types that are valid to be assigned to Decision:
@@ -1193,48 +1144,30 @@ func (*DirectResponse_More) isDirectResponse_Decision() {}
 
 func (*DirectResponse_Refuse) isDirectResponse_Decision() {}
 
-// ShapeRequest runs one chunk of a connection through a PROXY TRANSFORMER.
-//
-// IT IS ONE CALL PER CHUNK, PER DIRECTION, and that is the cost of declaring a
-// transformer on a proxy: it is priced in bytes rather than in requests. The
-// `concurrent` limit in the vocabulary is what bounds how many conversations
-// can be paying it at once.
-type ShapeRequest struct {
-	state      protoimpl.MessageState `protogen:"open.v1"`
-	Target     *Target                `protobuf:"bytes,1,opt,name=target,proto3" json:"target,omitempty"`
-	Connection *Connection            `protobuf:"bytes,2,opt,name=connection,proto3" json:"connection,omitempty"`
-	Way        ShapeRequest_Direction `protobuf:"varint,3,opt,name=way,proto3,enum=tau.worker.v1.ShapeRequest_Direction" json:"way,omitempty"`
-	// What this transformer handed back the last time it was called for this
-	// connection and this direction. Empty on the first chunk.
-	//
-	// THE HOST CARRIES IT so the instance does not have to. A transformer that
-	// kept its own state would need one instance per connection, pinned to the
-	// node that connection landed on for as long as it lives.
-	State []byte `protobuf:"bytes,4,opt,name=state,proto3" json:"state,omitempty"`
-	// The bytes that just arrived. Empty when `last` is set and nothing arrived
-	// with the close.
-	Chunk []byte `protobuf:"bytes,5,opt,name=chunk,proto3" json:"chunk,omitempty"`
-	// The other end is done writing this direction: the transformer's last
-	// chance to emit what it has been holding.
-	Last          bool `protobuf:"varint,6,opt,name=last,proto3" json:"last,omitempty"`
+// AuthorizeRequest asks a PROXY AUTHORIZER whether one connection may be carried,
+// once, before it is forwarded or routed.
+type AuthorizeRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Target        *Target                `protobuf:"bytes,1,opt,name=target,proto3" json:"target,omitempty"`
+	Connection    *Connection            `protobuf:"bytes,2,opt,name=connection,proto3" json:"connection,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
-func (x *ShapeRequest) Reset() {
-	*x = ShapeRequest{}
+func (x *AuthorizeRequest) Reset() {
+	*x = AuthorizeRequest{}
 	mi := &file_tau_worker_v1_worker_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *ShapeRequest) String() string {
+func (x *AuthorizeRequest) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*ShapeRequest) ProtoMessage() {}
+func (*AuthorizeRequest) ProtoMessage() {}
 
-func (x *ShapeRequest) ProtoReflect() protoreflect.Message {
+func (x *AuthorizeRequest) ProtoReflect() protoreflect.Message {
 	mi := &file_tau_worker_v1_worker_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -1246,142 +1179,55 @@ func (x *ShapeRequest) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use ShapeRequest.ProtoReflect.Descriptor instead.
-func (*ShapeRequest) Descriptor() ([]byte, []int) {
+// Deprecated: Use AuthorizeRequest.ProtoReflect.Descriptor instead.
+func (*AuthorizeRequest) Descriptor() ([]byte, []int) {
 	return file_tau_worker_v1_worker_proto_rawDescGZIP(), []int{14}
 }
 
-func (x *ShapeRequest) GetTarget() *Target {
+func (x *AuthorizeRequest) GetTarget() *Target {
 	if x != nil {
 		return x.Target
 	}
 	return nil
 }
 
-func (x *ShapeRequest) GetConnection() *Connection {
+func (x *AuthorizeRequest) GetConnection() *Connection {
 	if x != nil {
 		return x.Connection
 	}
 	return nil
 }
 
-func (x *ShapeRequest) GetWay() ShapeRequest_Direction {
-	if x != nil {
-		return x.Way
-	}
-	return ShapeRequest_DIRECTION_INBOUND
-}
-
-func (x *ShapeRequest) GetState() []byte {
-	if x != nil {
-		return x.State
-	}
-	return nil
-}
-
-func (x *ShapeRequest) GetChunk() []byte {
-	if x != nil {
-		return x.Chunk
-	}
-	return nil
-}
-
-func (x *ShapeRequest) GetLast() bool {
-	if x != nil {
-		return x.Last
-	}
-	return false
-}
-
-// Shaped is what to pass on, and what to remember.
-type Shaped struct {
-	state protoimpl.MessageState `protogen:"open.v1"`
-	// The bytes to send on. May be EMPTY — a transformer buffering a frame
-	// passes nothing until it has one — and may be longer or shorter than the
-	// chunk it was given.
-	Out []byte `protobuf:"bytes,1,opt,name=out,proto3" json:"out,omitempty"`
-	// What to hand back on the next chunk of this connection and direction.
-	State         []byte `protobuf:"bytes,2,opt,name=state,proto3" json:"state,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *Shaped) Reset() {
-	*x = Shaped{}
-	mi := &file_tau_worker_v1_worker_proto_msgTypes[15]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *Shaped) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*Shaped) ProtoMessage() {}
-
-func (x *Shaped) ProtoReflect() protoreflect.Message {
-	mi := &file_tau_worker_v1_worker_proto_msgTypes[15]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use Shaped.ProtoReflect.Descriptor instead.
-func (*Shaped) Descriptor() ([]byte, []int) {
-	return file_tau_worker_v1_worker_proto_rawDescGZIP(), []int{15}
-}
-
-func (x *Shaped) GetOut() []byte {
-	if x != nil {
-		return x.Out
-	}
-	return nil
-}
-
-func (x *Shaped) GetState() []byte {
-	if x != nil {
-		return x.State
-	}
-	return nil
-}
-
-// ShapeResponse is what the proxy transformer decided.
+// AuthorizeResponse is what the proxy authorizer decided.
 //
-// THERE IS NO "CARRY ON UNCHANGED" ARM. A transformer that wants the bytes
-// through says so by passing them back, because a convention where an absent
-// answer meant pass-through would make a transformer that crashed
-// indistinguishable from one that agreed.
-type ShapeResponse struct {
+// A REFUSAL IS A DECISION and not a failure; an authorizer that could not be run
+// is an RPC error, and the proxy refuses the connection either way.
+type AuthorizeResponse struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// Types that are valid to be assigned to Verdict:
 	//
-	//	*ShapeResponse_Pass
-	//	*ShapeResponse_Close
-	Verdict       isShapeResponse_Verdict `protobuf_oneof:"verdict"`
+	//	*AuthorizeResponse_Allow
+	//	*AuthorizeResponse_Refuse
+	Verdict       isAuthorizeResponse_Verdict `protobuf_oneof:"verdict"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
-func (x *ShapeResponse) Reset() {
-	*x = ShapeResponse{}
-	mi := &file_tau_worker_v1_worker_proto_msgTypes[16]
+func (x *AuthorizeResponse) Reset() {
+	*x = AuthorizeResponse{}
+	mi := &file_tau_worker_v1_worker_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *ShapeResponse) String() string {
+func (x *AuthorizeResponse) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*ShapeResponse) ProtoMessage() {}
+func (*AuthorizeResponse) ProtoMessage() {}
 
-func (x *ShapeResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_tau_worker_v1_worker_proto_msgTypes[16]
+func (x *AuthorizeResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_tau_worker_v1_worker_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1392,53 +1238,90 @@ func (x *ShapeResponse) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use ShapeResponse.ProtoReflect.Descriptor instead.
-func (*ShapeResponse) Descriptor() ([]byte, []int) {
-	return file_tau_worker_v1_worker_proto_rawDescGZIP(), []int{16}
+// Deprecated: Use AuthorizeResponse.ProtoReflect.Descriptor instead.
+func (*AuthorizeResponse) Descriptor() ([]byte, []int) {
+	return file_tau_worker_v1_worker_proto_rawDescGZIP(), []int{15}
 }
 
-func (x *ShapeResponse) GetVerdict() isShapeResponse_Verdict {
+func (x *AuthorizeResponse) GetVerdict() isAuthorizeResponse_Verdict {
 	if x != nil {
 		return x.Verdict
 	}
 	return nil
 }
 
-func (x *ShapeResponse) GetPass() *Shaped {
+func (x *AuthorizeResponse) GetAllow() *Allowed {
 	if x != nil {
-		if x, ok := x.Verdict.(*ShapeResponse_Pass); ok {
-			return x.Pass
+		if x, ok := x.Verdict.(*AuthorizeResponse_Allow); ok {
+			return x.Allow
 		}
 	}
 	return nil
 }
 
-func (x *ShapeResponse) GetClose() string {
+func (x *AuthorizeResponse) GetRefuse() string {
 	if x != nil {
-		if x, ok := x.Verdict.(*ShapeResponse_Close); ok {
-			return x.Close
+		if x, ok := x.Verdict.(*AuthorizeResponse_Refuse); ok {
+			return x.Refuse
 		}
 	}
 	return ""
 }
 
-type isShapeResponse_Verdict interface {
-	isShapeResponse_Verdict()
+type isAuthorizeResponse_Verdict interface {
+	isAuthorizeResponse_Verdict()
 }
 
-type ShapeResponse_Pass struct {
-	Pass *Shaped `protobuf:"bytes,1,opt,name=pass,proto3,oneof"`
+type AuthorizeResponse_Allow struct {
+	Allow *Allowed `protobuf:"bytes,1,opt,name=allow,proto3,oneof"`
 }
 
-type ShapeResponse_Close struct {
-	// Close the connection. The reason goes to the operator's log, because a
-	// raw socket has nowhere to write one.
-	Close string `protobuf:"bytes,2,opt,name=close,proto3,oneof"`
+type AuthorizeResponse_Refuse struct {
+	// Close the connection. The reason goes to the operator's log, because a raw
+	// socket has nowhere to write one.
+	Refuse string `protobuf:"bytes,2,opt,name=refuse,proto3,oneof"`
 }
 
-func (*ShapeResponse_Pass) isShapeResponse_Verdict() {}
+func (*AuthorizeResponse_Allow) isAuthorizeResponse_Verdict() {}
 
-func (*ShapeResponse_Close) isShapeResponse_Verdict() {}
+func (*AuthorizeResponse_Refuse) isAuthorizeResponse_Verdict() {}
+
+// Allowed is a proxy authorizer carrying a connection on.
+type Allowed struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *Allowed) Reset() {
+	*x = Allowed{}
+	mi := &file_tau_worker_v1_worker_proto_msgTypes[16]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *Allowed) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*Allowed) ProtoMessage() {}
+
+func (x *Allowed) ProtoReflect() protoreflect.Message {
+	mi := &file_tau_worker_v1_worker_proto_msgTypes[16]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use Allowed.ProtoReflect.Descriptor instead.
+func (*Allowed) Descriptor() ([]byte, []int) {
+	return file_tau_worker_v1_worker_proto_rawDescGZIP(), []int{16}
+}
 
 // LookupRequest asks a zone's DNS RESOLVER about one name: the question a dns node
 // could not answer from the zone's records.
@@ -2414,26 +2297,17 @@ const file_tau_worker_v1_worker_proto_rawDesc = "" +
 	"\x04more\x18\x02 \x01(\rH\x00R\x04more\x12\x18\n" +
 	"\x06refuse\x18\x03 \x01(\tH\x00R\x06refuseB\n" +
 	"\n" +
-	"\bdecision\"\xad\x02\n" +
-	"\fShapeRequest\x12-\n" +
+	"\bdecision\"|\n" +
+	"\x10AuthorizeRequest\x12-\n" +
 	"\x06target\x18\x01 \x01(\v2\x15.tau.worker.v1.TargetR\x06target\x129\n" +
 	"\n" +
 	"connection\x18\x02 \x01(\v2\x19.tau.worker.v1.ConnectionR\n" +
-	"connection\x127\n" +
-	"\x03way\x18\x03 \x01(\x0e2%.tau.worker.v1.ShapeRequest.DirectionR\x03way\x12\x14\n" +
-	"\x05state\x18\x04 \x01(\fR\x05state\x12\x14\n" +
-	"\x05chunk\x18\x05 \x01(\fR\x05chunk\x12\x12\n" +
-	"\x04last\x18\x06 \x01(\bR\x04last\":\n" +
-	"\tDirection\x12\x15\n" +
-	"\x11DIRECTION_INBOUND\x10\x00\x12\x16\n" +
-	"\x12DIRECTION_OUTBOUND\x10\x01\"0\n" +
-	"\x06Shaped\x12\x10\n" +
-	"\x03out\x18\x01 \x01(\fR\x03out\x12\x14\n" +
-	"\x05state\x18\x02 \x01(\fR\x05state\"_\n" +
-	"\rShapeResponse\x12+\n" +
-	"\x04pass\x18\x01 \x01(\v2\x15.tau.worker.v1.ShapedH\x00R\x04pass\x12\x16\n" +
-	"\x05close\x18\x02 \x01(\tH\x00R\x05closeB\t\n" +
-	"\averdict\"f\n" +
+	"connection\"h\n" +
+	"\x11AuthorizeResponse\x12.\n" +
+	"\x05allow\x18\x01 \x01(\v2\x16.tau.worker.v1.AllowedH\x00R\x05allow\x12\x18\n" +
+	"\x06refuse\x18\x02 \x01(\tH\x00R\x06refuseB\t\n" +
+	"\averdict\"\t\n" +
+	"\aAllowed\"f\n" +
 	"\rLookupRequest\x12-\n" +
 	"\x06target\x18\x01 \x01(\v2\x15.tau.worker.v1.TargetR\x06target\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12\x12\n" +
@@ -2502,13 +2376,13 @@ const file_tau_worker_v1_worker_proto_rawDesc = "" +
 	"\x06Opened\x12\x0e\n" +
 	"\x02ok\x18\x01 \x01(\bR\x02ok\x12\x14\n" +
 	"\x05error\x18\x02 \x01(\tR\x05error\x12 \n" +
-	"\vunreachable\x18\x03 \x01(\bR\vunreachable2\xfa\x05\n" +
+	"\vunreachable\x18\x03 \x01(\bR\vunreachable2\x86\x06\n" +
 	"\rWorkerService\x12E\n" +
 	"\x06Invoke\x12\x1c.tau.worker.v1.InvokeRequest\x1a\x1d.tau.worker.v1.InvokeResponse\x12N\n" +
 	"\tTransform\x12\x1f.tau.worker.v1.TransformRequest\x1a .tau.worker.v1.TransformResponse\x12B\n" +
 	"\x05Route\x12\x1b.tau.worker.v1.RouteRequest\x1a\x1c.tau.worker.v1.RouteResponse\x12E\n" +
-	"\x06Direct\x12\x1c.tau.worker.v1.DirectRequest\x1a\x1d.tau.worker.v1.DirectResponse\x12B\n" +
-	"\x05Shape\x12\x1b.tau.worker.v1.ShapeRequest\x1a\x1c.tau.worker.v1.ShapeResponse\x12E\n" +
+	"\x06Direct\x12\x1c.tau.worker.v1.DirectRequest\x1a\x1d.tau.worker.v1.DirectResponse\x12N\n" +
+	"\tAuthorize\x12\x1f.tau.worker.v1.AuthorizeRequest\x1a .tau.worker.v1.AuthorizeResponse\x12E\n" +
 	"\x06Lookup\x12\x1c.tau.worker.v1.LookupRequest\x1a\x1d.tau.worker.v1.LookupResponse\x12Z\n" +
 	"\rAdmitInstance\x12#.tau.worker.v1.AdmitInstanceRequest\x1a$.tau.worker.v1.AdmitInstanceResponse\x12W\n" +
 	"\fAdmitRequest\x12\".tau.worker.v1.AdmitRequestRequest\x1a#.tau.worker.v1.AdmitRequestResponse\x12C\n" +
@@ -2528,110 +2402,107 @@ func file_tau_worker_v1_worker_proto_rawDescGZIP() []byte {
 	return file_tau_worker_v1_worker_proto_rawDescData
 }
 
-var file_tau_worker_v1_worker_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
 var file_tau_worker_v1_worker_proto_msgTypes = make([]protoimpl.MessageInfo, 38)
 var file_tau_worker_v1_worker_proto_goTypes = []any{
-	(ShapeRequest_Direction)(0),   // 0: tau.worker.v1.ShapeRequest.Direction
-	(*Target)(nil),                // 1: tau.worker.v1.Target
-	(*Headers)(nil),               // 2: tau.worker.v1.Headers
-	(*InvokeRequest)(nil),         // 3: tau.worker.v1.InvokeRequest
-	(*InvokeResponse)(nil),        // 4: tau.worker.v1.InvokeResponse
-	(*TransformRequest)(nil),      // 5: tau.worker.v1.TransformRequest
-	(*ForwardedRequest)(nil),      // 6: tau.worker.v1.ForwardedRequest
-	(*TransformResponse)(nil),     // 7: tau.worker.v1.TransformResponse
-	(*RouteRequest)(nil),          // 8: tau.worker.v1.RouteRequest
-	(*Destination)(nil),           // 9: tau.worker.v1.Destination
-	(*RouteResponse)(nil),         // 10: tau.worker.v1.RouteResponse
-	(*Connection)(nil),            // 11: tau.worker.v1.Connection
-	(*DirectRequest)(nil),         // 12: tau.worker.v1.DirectRequest
-	(*Endpoint)(nil),              // 13: tau.worker.v1.Endpoint
-	(*DirectResponse)(nil),        // 14: tau.worker.v1.DirectResponse
-	(*ShapeRequest)(nil),          // 15: tau.worker.v1.ShapeRequest
-	(*Shaped)(nil),                // 16: tau.worker.v1.Shaped
-	(*ShapeResponse)(nil),         // 17: tau.worker.v1.ShapeResponse
-	(*LookupRequest)(nil),         // 18: tau.worker.v1.LookupRequest
-	(*AdmitInstanceRequest)(nil),  // 19: tau.worker.v1.AdmitInstanceRequest
-	(*AdmitInstanceResponse)(nil), // 20: tau.worker.v1.AdmitInstanceResponse
-	(*AdmitRequestRequest)(nil),   // 21: tau.worker.v1.AdmitRequestRequest
-	(*AdmitRequestResponse)(nil),  // 22: tau.worker.v1.AdmitRequestResponse
-	(*FilesRequest)(nil),          // 23: tau.worker.v1.FilesRequest
-	(*CronsRequest)(nil),          // 24: tau.worker.v1.CronsRequest
-	(*Grant)(nil),                 // 25: tau.worker.v1.Grant
-	(*Cron)(nil),                  // 26: tau.worker.v1.Cron
-	(*CronsResponse)(nil),         // 27: tau.worker.v1.CronsResponse
-	(*LookupResponse)(nil),        // 28: tau.worker.v1.LookupResponse
-	(*Open)(nil),                  // 29: tau.worker.v1.Open
-	(*Opened)(nil),                // 30: tau.worker.v1.Opened
-	nil,                           // 31: tau.worker.v1.InvokeRequest.HeadersEntry
-	nil,                           // 32: tau.worker.v1.InvokeResponse.HeadersEntry
-	nil,                           // 33: tau.worker.v1.TransformRequest.HeadersEntry
-	nil,                           // 34: tau.worker.v1.ForwardedRequest.HeadersEntry
-	nil,                           // 35: tau.worker.v1.RouteRequest.HeadersEntry
-	nil,                           // 36: tau.worker.v1.AdmitInstanceRequest.SettingsEntry
-	nil,                           // 37: tau.worker.v1.AdmitRequestRequest.HeadersEntry
-	nil,                           // 38: tau.worker.v1.Grant.SettingsEntry
+	(*Target)(nil),                // 0: tau.worker.v1.Target
+	(*Headers)(nil),               // 1: tau.worker.v1.Headers
+	(*InvokeRequest)(nil),         // 2: tau.worker.v1.InvokeRequest
+	(*InvokeResponse)(nil),        // 3: tau.worker.v1.InvokeResponse
+	(*TransformRequest)(nil),      // 4: tau.worker.v1.TransformRequest
+	(*ForwardedRequest)(nil),      // 5: tau.worker.v1.ForwardedRequest
+	(*TransformResponse)(nil),     // 6: tau.worker.v1.TransformResponse
+	(*RouteRequest)(nil),          // 7: tau.worker.v1.RouteRequest
+	(*Destination)(nil),           // 8: tau.worker.v1.Destination
+	(*RouteResponse)(nil),         // 9: tau.worker.v1.RouteResponse
+	(*Connection)(nil),            // 10: tau.worker.v1.Connection
+	(*DirectRequest)(nil),         // 11: tau.worker.v1.DirectRequest
+	(*Endpoint)(nil),              // 12: tau.worker.v1.Endpoint
+	(*DirectResponse)(nil),        // 13: tau.worker.v1.DirectResponse
+	(*AuthorizeRequest)(nil),      // 14: tau.worker.v1.AuthorizeRequest
+	(*AuthorizeResponse)(nil),     // 15: tau.worker.v1.AuthorizeResponse
+	(*Allowed)(nil),               // 16: tau.worker.v1.Allowed
+	(*LookupRequest)(nil),         // 17: tau.worker.v1.LookupRequest
+	(*AdmitInstanceRequest)(nil),  // 18: tau.worker.v1.AdmitInstanceRequest
+	(*AdmitInstanceResponse)(nil), // 19: tau.worker.v1.AdmitInstanceResponse
+	(*AdmitRequestRequest)(nil),   // 20: tau.worker.v1.AdmitRequestRequest
+	(*AdmitRequestResponse)(nil),  // 21: tau.worker.v1.AdmitRequestResponse
+	(*FilesRequest)(nil),          // 22: tau.worker.v1.FilesRequest
+	(*CronsRequest)(nil),          // 23: tau.worker.v1.CronsRequest
+	(*Grant)(nil),                 // 24: tau.worker.v1.Grant
+	(*Cron)(nil),                  // 25: tau.worker.v1.Cron
+	(*CronsResponse)(nil),         // 26: tau.worker.v1.CronsResponse
+	(*LookupResponse)(nil),        // 27: tau.worker.v1.LookupResponse
+	(*Open)(nil),                  // 28: tau.worker.v1.Open
+	(*Opened)(nil),                // 29: tau.worker.v1.Opened
+	nil,                           // 30: tau.worker.v1.InvokeRequest.HeadersEntry
+	nil,                           // 31: tau.worker.v1.InvokeResponse.HeadersEntry
+	nil,                           // 32: tau.worker.v1.TransformRequest.HeadersEntry
+	nil,                           // 33: tau.worker.v1.ForwardedRequest.HeadersEntry
+	nil,                           // 34: tau.worker.v1.RouteRequest.HeadersEntry
+	nil,                           // 35: tau.worker.v1.AdmitInstanceRequest.SettingsEntry
+	nil,                           // 36: tau.worker.v1.AdmitRequestRequest.HeadersEntry
+	nil,                           // 37: tau.worker.v1.Grant.SettingsEntry
 }
 var file_tau_worker_v1_worker_proto_depIdxs = []int32{
-	1,  // 0: tau.worker.v1.InvokeRequest.target:type_name -> tau.worker.v1.Target
-	31, // 1: tau.worker.v1.InvokeRequest.headers:type_name -> tau.worker.v1.InvokeRequest.HeadersEntry
-	32, // 2: tau.worker.v1.InvokeResponse.headers:type_name -> tau.worker.v1.InvokeResponse.HeadersEntry
-	1,  // 3: tau.worker.v1.TransformRequest.target:type_name -> tau.worker.v1.Target
-	33, // 4: tau.worker.v1.TransformRequest.headers:type_name -> tau.worker.v1.TransformRequest.HeadersEntry
-	34, // 5: tau.worker.v1.ForwardedRequest.headers:type_name -> tau.worker.v1.ForwardedRequest.HeadersEntry
-	6,  // 6: tau.worker.v1.TransformResponse.forward:type_name -> tau.worker.v1.ForwardedRequest
-	4,  // 7: tau.worker.v1.TransformResponse.answer:type_name -> tau.worker.v1.InvokeResponse
-	1,  // 8: tau.worker.v1.RouteRequest.target:type_name -> tau.worker.v1.Target
-	35, // 9: tau.worker.v1.RouteRequest.headers:type_name -> tau.worker.v1.RouteRequest.HeadersEntry
-	9,  // 10: tau.worker.v1.RouteResponse.to:type_name -> tau.worker.v1.Destination
-	4,  // 11: tau.worker.v1.RouteResponse.answer:type_name -> tau.worker.v1.InvokeResponse
-	1,  // 12: tau.worker.v1.DirectRequest.target:type_name -> tau.worker.v1.Target
-	11, // 13: tau.worker.v1.DirectRequest.connection:type_name -> tau.worker.v1.Connection
-	13, // 14: tau.worker.v1.DirectResponse.to:type_name -> tau.worker.v1.Endpoint
-	1,  // 15: tau.worker.v1.ShapeRequest.target:type_name -> tau.worker.v1.Target
-	11, // 16: tau.worker.v1.ShapeRequest.connection:type_name -> tau.worker.v1.Connection
-	0,  // 17: tau.worker.v1.ShapeRequest.way:type_name -> tau.worker.v1.ShapeRequest.Direction
-	16, // 18: tau.worker.v1.ShapeResponse.pass:type_name -> tau.worker.v1.Shaped
-	1,  // 19: tau.worker.v1.LookupRequest.target:type_name -> tau.worker.v1.Target
-	36, // 20: tau.worker.v1.AdmitInstanceRequest.settings:type_name -> tau.worker.v1.AdmitInstanceRequest.SettingsEntry
-	1,  // 21: tau.worker.v1.AdmitRequestRequest.target:type_name -> tau.worker.v1.Target
-	37, // 22: tau.worker.v1.AdmitRequestRequest.headers:type_name -> tau.worker.v1.AdmitRequestRequest.HeadersEntry
-	1,  // 23: tau.worker.v1.FilesRequest.target:type_name -> tau.worker.v1.Target
-	38, // 24: tau.worker.v1.Grant.settings:type_name -> tau.worker.v1.Grant.SettingsEntry
-	1,  // 25: tau.worker.v1.Cron.fires:type_name -> tau.worker.v1.Target
-	25, // 26: tau.worker.v1.Cron.starts:type_name -> tau.worker.v1.Grant
-	26, // 27: tau.worker.v1.CronsResponse.crons:type_name -> tau.worker.v1.Cron
-	1,  // 28: tau.worker.v1.Open.target:type_name -> tau.worker.v1.Target
-	2,  // 29: tau.worker.v1.InvokeRequest.HeadersEntry.value:type_name -> tau.worker.v1.Headers
-	2,  // 30: tau.worker.v1.InvokeResponse.HeadersEntry.value:type_name -> tau.worker.v1.Headers
-	2,  // 31: tau.worker.v1.TransformRequest.HeadersEntry.value:type_name -> tau.worker.v1.Headers
-	2,  // 32: tau.worker.v1.ForwardedRequest.HeadersEntry.value:type_name -> tau.worker.v1.Headers
-	2,  // 33: tau.worker.v1.RouteRequest.HeadersEntry.value:type_name -> tau.worker.v1.Headers
-	2,  // 34: tau.worker.v1.AdmitRequestRequest.HeadersEntry.value:type_name -> tau.worker.v1.Headers
-	3,  // 35: tau.worker.v1.WorkerService.Invoke:input_type -> tau.worker.v1.InvokeRequest
-	5,  // 36: tau.worker.v1.WorkerService.Transform:input_type -> tau.worker.v1.TransformRequest
-	8,  // 37: tau.worker.v1.WorkerService.Route:input_type -> tau.worker.v1.RouteRequest
-	12, // 38: tau.worker.v1.WorkerService.Direct:input_type -> tau.worker.v1.DirectRequest
-	15, // 39: tau.worker.v1.WorkerService.Shape:input_type -> tau.worker.v1.ShapeRequest
-	18, // 40: tau.worker.v1.WorkerService.Lookup:input_type -> tau.worker.v1.LookupRequest
-	19, // 41: tau.worker.v1.WorkerService.AdmitInstance:input_type -> tau.worker.v1.AdmitInstanceRequest
-	21, // 42: tau.worker.v1.WorkerService.AdmitRequest:input_type -> tau.worker.v1.AdmitRequestRequest
-	23, // 43: tau.worker.v1.WorkerService.Files:input_type -> tau.worker.v1.FilesRequest
-	24, // 44: tau.worker.v1.WorkerService.Crons:input_type -> tau.worker.v1.CronsRequest
-	4,  // 45: tau.worker.v1.WorkerService.Invoke:output_type -> tau.worker.v1.InvokeResponse
-	7,  // 46: tau.worker.v1.WorkerService.Transform:output_type -> tau.worker.v1.TransformResponse
-	10, // 47: tau.worker.v1.WorkerService.Route:output_type -> tau.worker.v1.RouteResponse
-	14, // 48: tau.worker.v1.WorkerService.Direct:output_type -> tau.worker.v1.DirectResponse
-	17, // 49: tau.worker.v1.WorkerService.Shape:output_type -> tau.worker.v1.ShapeResponse
-	28, // 50: tau.worker.v1.WorkerService.Lookup:output_type -> tau.worker.v1.LookupResponse
-	20, // 51: tau.worker.v1.WorkerService.AdmitInstance:output_type -> tau.worker.v1.AdmitInstanceResponse
-	22, // 52: tau.worker.v1.WorkerService.AdmitRequest:output_type -> tau.worker.v1.AdmitRequestResponse
-	4,  // 53: tau.worker.v1.WorkerService.Files:output_type -> tau.worker.v1.InvokeResponse
-	27, // 54: tau.worker.v1.WorkerService.Crons:output_type -> tau.worker.v1.CronsResponse
-	45, // [45:55] is the sub-list for method output_type
-	35, // [35:45] is the sub-list for method input_type
-	35, // [35:35] is the sub-list for extension type_name
-	35, // [35:35] is the sub-list for extension extendee
-	0,  // [0:35] is the sub-list for field type_name
+	0,  // 0: tau.worker.v1.InvokeRequest.target:type_name -> tau.worker.v1.Target
+	30, // 1: tau.worker.v1.InvokeRequest.headers:type_name -> tau.worker.v1.InvokeRequest.HeadersEntry
+	31, // 2: tau.worker.v1.InvokeResponse.headers:type_name -> tau.worker.v1.InvokeResponse.HeadersEntry
+	0,  // 3: tau.worker.v1.TransformRequest.target:type_name -> tau.worker.v1.Target
+	32, // 4: tau.worker.v1.TransformRequest.headers:type_name -> tau.worker.v1.TransformRequest.HeadersEntry
+	33, // 5: tau.worker.v1.ForwardedRequest.headers:type_name -> tau.worker.v1.ForwardedRequest.HeadersEntry
+	5,  // 6: tau.worker.v1.TransformResponse.forward:type_name -> tau.worker.v1.ForwardedRequest
+	3,  // 7: tau.worker.v1.TransformResponse.answer:type_name -> tau.worker.v1.InvokeResponse
+	0,  // 8: tau.worker.v1.RouteRequest.target:type_name -> tau.worker.v1.Target
+	34, // 9: tau.worker.v1.RouteRequest.headers:type_name -> tau.worker.v1.RouteRequest.HeadersEntry
+	8,  // 10: tau.worker.v1.RouteResponse.to:type_name -> tau.worker.v1.Destination
+	3,  // 11: tau.worker.v1.RouteResponse.answer:type_name -> tau.worker.v1.InvokeResponse
+	0,  // 12: tau.worker.v1.DirectRequest.target:type_name -> tau.worker.v1.Target
+	10, // 13: tau.worker.v1.DirectRequest.connection:type_name -> tau.worker.v1.Connection
+	12, // 14: tau.worker.v1.DirectResponse.to:type_name -> tau.worker.v1.Endpoint
+	0,  // 15: tau.worker.v1.AuthorizeRequest.target:type_name -> tau.worker.v1.Target
+	10, // 16: tau.worker.v1.AuthorizeRequest.connection:type_name -> tau.worker.v1.Connection
+	16, // 17: tau.worker.v1.AuthorizeResponse.allow:type_name -> tau.worker.v1.Allowed
+	0,  // 18: tau.worker.v1.LookupRequest.target:type_name -> tau.worker.v1.Target
+	35, // 19: tau.worker.v1.AdmitInstanceRequest.settings:type_name -> tau.worker.v1.AdmitInstanceRequest.SettingsEntry
+	0,  // 20: tau.worker.v1.AdmitRequestRequest.target:type_name -> tau.worker.v1.Target
+	36, // 21: tau.worker.v1.AdmitRequestRequest.headers:type_name -> tau.worker.v1.AdmitRequestRequest.HeadersEntry
+	0,  // 22: tau.worker.v1.FilesRequest.target:type_name -> tau.worker.v1.Target
+	37, // 23: tau.worker.v1.Grant.settings:type_name -> tau.worker.v1.Grant.SettingsEntry
+	0,  // 24: tau.worker.v1.Cron.fires:type_name -> tau.worker.v1.Target
+	24, // 25: tau.worker.v1.Cron.starts:type_name -> tau.worker.v1.Grant
+	25, // 26: tau.worker.v1.CronsResponse.crons:type_name -> tau.worker.v1.Cron
+	0,  // 27: tau.worker.v1.Open.target:type_name -> tau.worker.v1.Target
+	1,  // 28: tau.worker.v1.InvokeRequest.HeadersEntry.value:type_name -> tau.worker.v1.Headers
+	1,  // 29: tau.worker.v1.InvokeResponse.HeadersEntry.value:type_name -> tau.worker.v1.Headers
+	1,  // 30: tau.worker.v1.TransformRequest.HeadersEntry.value:type_name -> tau.worker.v1.Headers
+	1,  // 31: tau.worker.v1.ForwardedRequest.HeadersEntry.value:type_name -> tau.worker.v1.Headers
+	1,  // 32: tau.worker.v1.RouteRequest.HeadersEntry.value:type_name -> tau.worker.v1.Headers
+	1,  // 33: tau.worker.v1.AdmitRequestRequest.HeadersEntry.value:type_name -> tau.worker.v1.Headers
+	2,  // 34: tau.worker.v1.WorkerService.Invoke:input_type -> tau.worker.v1.InvokeRequest
+	4,  // 35: tau.worker.v1.WorkerService.Transform:input_type -> tau.worker.v1.TransformRequest
+	7,  // 36: tau.worker.v1.WorkerService.Route:input_type -> tau.worker.v1.RouteRequest
+	11, // 37: tau.worker.v1.WorkerService.Direct:input_type -> tau.worker.v1.DirectRequest
+	14, // 38: tau.worker.v1.WorkerService.Authorize:input_type -> tau.worker.v1.AuthorizeRequest
+	17, // 39: tau.worker.v1.WorkerService.Lookup:input_type -> tau.worker.v1.LookupRequest
+	18, // 40: tau.worker.v1.WorkerService.AdmitInstance:input_type -> tau.worker.v1.AdmitInstanceRequest
+	20, // 41: tau.worker.v1.WorkerService.AdmitRequest:input_type -> tau.worker.v1.AdmitRequestRequest
+	22, // 42: tau.worker.v1.WorkerService.Files:input_type -> tau.worker.v1.FilesRequest
+	23, // 43: tau.worker.v1.WorkerService.Crons:input_type -> tau.worker.v1.CronsRequest
+	3,  // 44: tau.worker.v1.WorkerService.Invoke:output_type -> tau.worker.v1.InvokeResponse
+	6,  // 45: tau.worker.v1.WorkerService.Transform:output_type -> tau.worker.v1.TransformResponse
+	9,  // 46: tau.worker.v1.WorkerService.Route:output_type -> tau.worker.v1.RouteResponse
+	13, // 47: tau.worker.v1.WorkerService.Direct:output_type -> tau.worker.v1.DirectResponse
+	15, // 48: tau.worker.v1.WorkerService.Authorize:output_type -> tau.worker.v1.AuthorizeResponse
+	27, // 49: tau.worker.v1.WorkerService.Lookup:output_type -> tau.worker.v1.LookupResponse
+	19, // 50: tau.worker.v1.WorkerService.AdmitInstance:output_type -> tau.worker.v1.AdmitInstanceResponse
+	21, // 51: tau.worker.v1.WorkerService.AdmitRequest:output_type -> tau.worker.v1.AdmitRequestResponse
+	3,  // 52: tau.worker.v1.WorkerService.Files:output_type -> tau.worker.v1.InvokeResponse
+	26, // 53: tau.worker.v1.WorkerService.Crons:output_type -> tau.worker.v1.CronsResponse
+	44, // [44:54] is the sub-list for method output_type
+	34, // [34:44] is the sub-list for method input_type
+	34, // [34:34] is the sub-list for extension type_name
+	34, // [34:34] is the sub-list for extension extendee
+	0,  // [0:34] is the sub-list for field type_name
 }
 
 func init() { file_tau_worker_v1_worker_proto_init() }
@@ -2653,23 +2524,22 @@ func file_tau_worker_v1_worker_proto_init() {
 		(*DirectResponse_More)(nil),
 		(*DirectResponse_Refuse)(nil),
 	}
-	file_tau_worker_v1_worker_proto_msgTypes[16].OneofWrappers = []any{
-		(*ShapeResponse_Pass)(nil),
-		(*ShapeResponse_Close)(nil),
+	file_tau_worker_v1_worker_proto_msgTypes[15].OneofWrappers = []any{
+		(*AuthorizeResponse_Allow)(nil),
+		(*AuthorizeResponse_Refuse)(nil),
 	}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_tau_worker_v1_worker_proto_rawDesc), len(file_tau_worker_v1_worker_proto_rawDesc)),
-			NumEnums:      1,
+			NumEnums:      0,
 			NumMessages:   38,
 			NumExtensions: 0,
 			NumServices:   1,
 		},
 		GoTypes:           file_tau_worker_v1_worker_proto_goTypes,
 		DependencyIndexes: file_tau_worker_v1_worker_proto_depIdxs,
-		EnumInfos:         file_tau_worker_v1_worker_proto_enumTypes,
 		MessageInfos:      file_tau_worker_v1_worker_proto_msgTypes,
 	}.Build()
 	File_tau_worker_v1_worker_proto = out.File

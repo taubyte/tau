@@ -32,6 +32,9 @@ type Reachable struct {
 	// Generated says the missing piece is the cloud's fqdn, so a consumer shows that
 	// rather than presenting a partial name as a whole one.
 	Generated bool
+	// Srv is the service label the zone publishes an SRV record under beside an
+	// injected name, e.g. "postgres" for _postgres._tcp; empty for none.
+	Srv string
 }
 
 // ReachableNames is every name a resource of the project answers at, ordered by
@@ -68,7 +71,7 @@ func ReachableNames(obj map[string]any) []Reachable {
 			if !ok {
 				continue
 			}
-			r := Reachable{ID: target.id, Zone: zone.id, External: zone.str("type") == externalZone, Fqdn: apex}
+			r := Reachable{ID: target.id, Zone: zone.id, External: zone.str("type") == externalZone, Fqdn: apex, Srv: field(el, "srv")}
 			if name := field(el, "name"); name != "@" {
 				r.Name = strings.ToLower(name)
 				if apex != "" {
@@ -93,22 +96,13 @@ const (
 	injectKey = "inject"
 )
 
-// injectKinds are what a zone's entry may point a name at, in the order an
-// entry's `to` is read.
+// injectKinds are what a zone's entry may point a name at.
 var injectKinds = []string{"gateway", "website", "proxy"}
 
-// injectTarget is the kind and name an entry points at, and how many kinds it
-// opened: checkInjects refuses anything but one.
-func injectTarget(el map[string]any) (kind, name string, opened int) {
-	for _, k := range injectKinds {
-		if n, _ := valueAt(el, "to", k).(string); n != "" {
-			if opened == 0 {
-				kind, name = k, n
-			}
-			opened++
-		}
-	}
-	return kind, name, opened
+// injectTarget is the kind and name an entry points at.
+func injectTarget(el map[string]any) (kind, name string) {
+	kind = entryAt(el, "to", "kind")
+	return kind, entryAt(el, "to", kind)
 }
 
 // injected resolves an entry to the resource answering on its name, the way every
@@ -116,10 +110,7 @@ func injectTarget(el map[string]any) (kind, name string, opened int) {
 // A website answers through the gateway it compiles into, which sits inside it
 // under the website's name.
 func injected(el map[string]any, scope string, at map[string]compiled) (compiled, bool) {
-	kind, name, opened := injectTarget(el)
-	if opened != 1 {
-		return compiled{}, false
-	}
+	kind, name := injectTarget(el)
 	ns, _ := valueAt(el, "to", "namespace").(string)
 	for _, s := range scopeChain(scope, ns) {
 		key := kind + "\x00" + s + "\x00" + name

@@ -16,14 +16,14 @@ import (
 // any other; nothing runs to read a file.
 
 // packageKind is a route handing a request to a package's files.
-const packageKind = specs.GatewayRouteHandlerKindPackage
+const packageKind = specs.GatewayRoutesEntryHandlerKindPackage
 
 // serveFiles has a worker answer a request from the package the route names, or
 // says why not.
 func (s *Service) serveFiles(ctx context.Context, m match, projectName, environment string, req *invoke.Request) (*invoke.Response, int, string) {
 	at := m.address(projectName, environment)
 	h := m.handler()
-	res, err := s.workers.Files(ctx, at, site.Serving{Mode: h.HandlerMode, Index: h.HandlerIndex, NotFound: h.HandlerNotFound}, req.Method, req.Path)
+	res, err := s.workers.Files(ctx, at, site.Serving{Mode: h.Mode, Index: h.Index, NotFound: h.NotFound}, req.Method, req.Path)
 	switch {
 	case err == nil:
 		return res, 0, ""

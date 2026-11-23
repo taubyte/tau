@@ -1,6 +1,6 @@
 id: a2fbf486-3cd6-45fc-b95b-0b5e576c5ea3
 description: matches Orders@, which is no local part
 domain: shop.example.com
-rules:
+routes:
     - to: "Orders@"
-      storage: {name: mailbox}
+      storage: {name: mailbox, path: "{local}/{id}.eml"}

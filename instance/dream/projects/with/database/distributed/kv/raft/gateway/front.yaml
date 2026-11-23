@@ -1,9 +1,9 @@
 id: 1d0f48d6-70e3-89bc-bcae-662c2df044ba
 description: the one way in
-route:
-    path: /
-    match: prefix
-    methods: [GET, POST]
-    handler:
-        function:
-            name: keeper
+routes:
+    - path: /
+      match: prefix
+      methods: [GET, POST]
+      handler:
+          function:
+              name: keeper

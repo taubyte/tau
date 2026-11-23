@@ -636,14 +636,19 @@ func TestGatewayRoute(t *testing.T) {
 		assert.Equal(t, c.(map[string]any)["source"], "acme", "acme unless it is provided")
 	}
 
-	assert.Equal(t, nested(gw, "route", "path"), "/checkout")
-	assert.Equal(t, nested(gw, "route", "match"), "prefix", "default applies")
-	assert.DeepEqual(t, nested(gw, "route", "methods"), []string{"POST"})
+	routes, ok := gw["routes"].([]any)
+	assert.Assert(t, ok && len(routes) == 1, "the routes compile to one ordered list: %v", gw["routes"])
+	route := routes[0].(map[string]any)
+	assert.Equal(t, nested(route, "path"), "/checkout")
+	assert.Equal(t, nested(route, "match"), "prefix", "default applies")
+	assert.DeepEqual(t, nested(route, "methods"), []string{"POST"})
 
-	// the switch, and the resource path through namespaces
-	assert.Equal(t, nested(gw, "route", "handler", "kind"), "service", "Captures() captures which branch the handler took")
-	assert.Equal(t, nested(gw, "route", "handler", "name"), "api")
-	assert.Equal(t, nested(gw, "route", "handler", "port"), "http", "a workload with two ports is told which")
+	// a route ends in a handler; the kind is the branch it took
+	_, target := route["target"]
+	assert.Assert(t, !target, "a route has one end, so nothing records which: %v", route)
+	assert.Equal(t, nested(route, "handler", "kind"), "service", "Captures() captures which kind the handler is")
+	assert.Equal(t, nested(route, "handler", "name"), "api")
+	assert.Equal(t, nested(route, "handler", "port"), "http", "a workload with two ports is told which")
 
 	// there is no route resource kind
 	_, standalone := root(t, flat)["routes"]
@@ -662,11 +667,11 @@ func TestNonHTTPHandlerKindIsRefused(t *testing.T) {
 	assert.NilError(t, copyTree(fs, "../fixtures/basic", "/"))
 	assert.NilError(t, afero.WriteFile(fs, "/gateway/shop.yaml", []byte(`
 id: 8d549006-918a-8c67-b9d7-597d6b1375f6
-route:
-    path: /checkout
-    handler:
-        kv:
-            name: orders
+routes:
+    - path: /checkout
+      handler:
+          kv:
+              name: orders
 `), 0o644))
 
 	c, err := schema.New(schema.WithProject(testProject), schema.WithVirtual(fs, "/"), schema.WithBranch("main"))
@@ -970,8 +975,9 @@ func TestPortsAreNamed(t *testing.T) {
 
 	// so does a route targeting the workload
 	gw := namedResource(t, resources(t, flat, "gateway"), "shop")
-	assert.Equal(t, nested(gw, "route", "handler", "kind"), "service")
-	assert.Equal(t, nested(gw, "route", "handler", "port"), "http")
+	route := gw["routes"].([]any)[0].(map[string]any)
+	assert.Equal(t, nested(route, "handler", "kind"), "service")
+	assert.Equal(t, nested(route, "handler", "port"), "http")
 
 	// a floor and a ceiling are authored; counts are not
 	assert.Equal(t, nested(app, "scale", "min"), 2)
@@ -1312,8 +1318,9 @@ func TestConsumersNeedNoHardcodedShapes(t *testing.T) {
 	assert.Equal(t, auth.Namespace, "authorizer/namespace")
 
 	// the kind is the author's choice, read from the switch beside it
-	handler := find("gateway", "route/handler/name")
-	assert.Equal(t, handler.KindFrom, "route/handler/kind")
+	handler := find("gateway", "handler/name")
+	assert.Equal(t, handler.In, "routes", "a route's handler is on the entry")
+	assert.Equal(t, handler.KindFrom, "handler/kind")
 	assert.Assert(t, handler.ByName)
 
 	// the zone points its name at the gateway, by name, from an entry of its list
@@ -1330,7 +1337,7 @@ func TestConsumersNeedNoHardcodedShapes(t *testing.T) {
 
 	// The inbound blocks are derived from the references. `resolver` is reached like
 	// a router; an http-authorizer is a guard, not a destination, so it is absent.
-	assert.DeepEqual(t, schema.InboundBlocks(), []string{"forward", "resolver", "route/handler", "route/router", "router", "serve", "updater"})
+	assert.DeepEqual(t, schema.InboundBlocks(), []string{"forward", "resolver", "router", "serve", "updater"})
 
 	// how an access entry is written, and where a document lives
 	access := schema.AccessEntryShape()
@@ -1438,7 +1445,7 @@ func TestAResourceNameIsNotValidated(t *testing.T) {
 	// disagreement: one end of the vocabulary can write what the other cannot read.
 	assert.NilError(t, afero.WriteFile(fs, "/gateway/tier.yaml", []byte(
 		"id: 8d549006-918a-8c67-b9d7-597d6b1375f6\n"+
-			"route:\n    path: /\n    handler:\n        function:\n            name: paid-tier\n"), 0o644))
+			"routes:\n    - path: /\n      handler:\n          function:\n              name: paid-tier\n"), 0o644))
 	c2, err := schema.New(schema.WithProject(testProject), schema.WithVirtual(fs, "/"), schema.WithBranch("main"))
 	assert.NilError(t, err)
 	_, _, err = c2.Compile(context.Background())

@@ -1,19 +1,15 @@
 id: 8d549006-918a-8c67-b9d7-597d6b1375f6
 description: the public entry point
-route:
-    path: /checkout
-    match: prefix
-    methods: [POST]
-    handler:
-        service:
-            name: api
-            port: http
-transformers:
-    - name: redact
-      fail: closed
-    - namespace: /shop
-      name: tier_header
-      fail: open
+routes:
+    - path: /checkout
+      match: prefix
+      methods: [POST]
+      handler:
+          service:
+              name: api
+              port: http
+transformer:
+    name: redact
 cors:
     origins: ["https://shop.example.com"]
 rate_limit:

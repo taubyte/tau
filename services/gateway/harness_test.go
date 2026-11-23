@@ -342,7 +342,7 @@ func (*recordingWorkers) Direct(context.Context, engine.Target, *invoke.Connecti
 	return nil, errNotHere
 }
 
-func (*recordingWorkers) Shape(context.Context, engine.Target, *invoke.Stream) (*invoke.Shaping, error) {
+func (*recordingWorkers) Authorize(context.Context, engine.Target, *invoke.Connection) (*invoke.Verdict, error) {
 	return nil, errNotHere
 }
 

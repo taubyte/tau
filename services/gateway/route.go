@@ -8,8 +8,10 @@ import (
 	"github.com/taubyte/tau/pkg/specs"
 )
 
-// A gateway resource is one route (`route:` is a block, not a list), so matching
-// chooses the most specific of the resources at a name.
+// A gateway resource is an ordered list of routes, the first matching a request
+// answering it, or one router deciding for every request. Several gateways may
+// answer on one name: each offers its first matching route, and the most specific
+// of those wins.
 
 // candidate is one gateway resource that answers on the requested name.
 type candidate struct {
@@ -21,6 +23,9 @@ type candidate struct {
 type match struct {
 	candidate
 
+	// route is the one that answered; zero when the gateway routes with a function.
+	route specs.GatewayRoutesEntry
+
 	// Path is what the route declared; Strip says the matched prefix comes off
 	// before the request is handed on.
 	Path  string
@@ -29,7 +34,7 @@ type match struct {
 
 // handler is what serves the winning route: its kind, name and namespace, as
 // the route declared them.
-func (m match) handler() specs.GatewayRoute { return m.gateway.Route }
+func (m match) handler() specs.GatewayRoutesEntryHandler { return m.route.Handler }
 
 // pick chooses the route that serves this request.
 //
@@ -43,36 +48,22 @@ func (m match) handler() specs.GatewayRoute { return m.gateway.Route }
 func pick(patterns *regex.Cache, candidates []candidate, path, method string) (m match, found, methodOnly bool) {
 	best := -1
 	for _, c := range candidates {
-		// Declared alone would miss a compiler-written route: `match` is defaulted, so
-		// `route: {match: prefix}` declares nothing.
-		route := c.gateway.Route
-		if !route.Declared && route.Match == "" {
-			continue
-		}
-
-		// A gateway routed by a function compiles to `route: {match: prefix}` with no path,
-		// which matches anything at score 0, below every declared route including `/`. The
-		// function is the fallback.
-		declared := route.Path
-		score, ok := pathScore(patterns, route.Match, declared, path)
+		route, score, ok, methodMiss := c.first(patterns, path, method)
+		methodOnly = methodOnly || methodMiss
 		if !ok {
 			continue
 		}
 
-		if !methodAllowed(route.Methods, method) {
-			methodOnly = true
-			continue
-		}
-
 		// The most specific wins, ties broken by name, so every node resolves the same
-		// way; among exact equals the first declared stays.
+		// way.
 		if best >= 0 && (score < best || score == best && c.host.Name >= m.host.Name) {
 			continue
 		}
 		best = score
 		m = match{
 			candidate: c,
-			Path:      declared,
+			route:     route,
+			Path:      route.Path,
 			Strip:     route.StripPrefix != nil && *route.StripPrefix,
 		}
 	}
@@ -83,16 +74,49 @@ func pick(patterns *regex.Cache, candidates []candidate, path, method string) (m
 	return m, true, false
 }
 
+// first is the route of this gateway answering a request: the first, in the order
+// written, matching its path and method, and how specifically it matched the path.
+// methodOnly says a route matched the path and not the method. A gateway routed by a
+// function answers everything, at score 0, below every route of another gateway at
+// the name: the function is the fallback.
+func (c candidate) first(patterns *regex.Cache, path, method string) (route specs.GatewayRoutesEntry, score int, found, methodOnly bool) {
+	if c.gateway.Routing == specs.GatewayRoutingRouter {
+		return specs.GatewayRoutesEntry{}, 0, true, false
+	}
+	for _, r := range c.gateway.Routes {
+		s, ok := pathScore(patterns, r.Match, r.Path, path)
+		if !ok {
+			continue
+		}
+		if !methodAllowed(r.Methods, method) {
+			methodOnly = true
+			continue
+		}
+		return r, s, true, false
+	}
+	return specs.GatewayRoutesEntry{}, 0, false, methodOnly
+}
+
+// reroute is the route of the same gateway answering path and method instead.
+func (m match) reroute(patterns *regex.Cache, path, method string) (match, bool, bool) {
+	route, _, found, methodOnly := m.candidate.first(patterns, path, method)
+	if !found {
+		return m, false, methodOnly
+	}
+	m.route, m.Path, m.Strip = route, route.Path, route.StripPrefix != nil && *route.StripPrefix
+	return m, true, false
+}
+
 // pathScore says whether a route matches and how specifically. An exact match beats
 // every prefix and a longer prefix beats a shorter one, so `/` is a catch-all that
 // does not swallow `/api`.
 func pathScore(patterns *regex.Cache, kind, declared, path string) (int, bool) {
 	switch kind {
-	case specs.GatewayRouteMatchExact:
+	case specs.GatewayRoutesEntryMatchExact:
 		if declared == path {
 			return 1 << 20, true
 		}
-	case specs.GatewayRouteMatchRegex:
+	case specs.GatewayRoutesEntryMatchRegex:
 		re, err := patterns.Compile(declared)
 		if err != nil {
 			// A route whose pattern does not compile matches nothing. It is
@@ -158,15 +182,15 @@ func (m match) stripped(path string) string {
 func (m match) address(projectName, environment string) specs.Address {
 	scope := m.host.Scope
 	handler := m.handler()
-	if declared := handler.HandlerNamespace; declared != "" {
+	if declared := handler.Namespace; declared != "" {
 		scope = splitScope(declared)
 	}
 	return specs.Address{
 		Project:     projectName,
 		Environment: environment,
 		Scope:       scope,
-		Kind:        handler.HandlerKind,
-		Name:        handler.HandlerName,
+		Kind:        handler.Kind,
+		Name:        handler.Name,
 	}
 }
 
@@ -181,29 +205,14 @@ func splitScope(namespace string) []string {
 	return strings.Split(namespace, "/")
 }
 
-// guard is the authorizer this route answers to: its own if it named one, and
-// the gateway's otherwise.
+// guard is the gateway's authorizer, asked whichever route answers.
 func (m match) guard() (name string, scope []string) {
-	if route := m.gateway.Route; route.AuthorizerName != "" {
-		return route.AuthorizerName, scopeOrNil(route.AuthorizerNamespace)
-	}
-	if own := m.gateway.Authorizer; own.Name != "" {
-		return own.Name, scopeOrNil(own.Namespace)
-	}
-	return "", nil
+	return m.gateway.Authorizer.Name, scopeOrNil(m.gateway.Authorizer.Namespace)
 }
 
-// router is the function that decides where this request goes, and the scope to
-// resolve it in; an empty name when the route declares its handler outright. A
-// gateway whose `routing` is `router` has no static routes; a route whose `target`
-// is `router` picks that route's handler. The route's own wins where both exist.
+// router is the function that decides where every request to this gateway goes, and
+// the scope to resolve it in; an empty name when the gateway has routes.
 func (m match) router() (name string, scope []string) {
-	// The route's own router lives under `route/router`, not under the handler.
-	if route := m.gateway.Route; route.Target == specs.GatewayRouteTargetRouter {
-		if route.RouterName != "" {
-			return route.RouterName, scopeOrNil(route.RouterNamespace)
-		}
-	}
 	if m.gateway.Routing == specs.GatewayRoutingRouter {
 		return m.gateway.Router.Name, scopeOrNil(m.gateway.Router.Namespace)
 	}

@@ -11,9 +11,9 @@
 // chooses a route, never a node (Workers decides from live measurements).
 //
 // It binds no socket: Handler is served by the composer, which asks Certificate per
-// name for TLS (tls.go). Transformers run in shaped(), in declared order, before
-// anything sees the request, each able to answer; routers run in destination(), after
-// the chain. Both run on a worker, where the project is warm.
+// name for TLS (tls.go). The transformer runs in shaped(), before anything sees the
+// request, able to answer; a router runs in destination(), after it. Both run on a
+// worker, where the project is warm.
 package gateway
 
 import (
@@ -259,22 +259,21 @@ func (s *Service) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	req := &x.req
 	*req = invoke.Request{
 		Method:  r.Method,
-		Path:    m.stripped(r.URL.Path),
+		Path:    r.URL.Path,
 		Headers: r.Header,
 		Body:    body,
 	}
 
-	// THE GUARD RUNS BEFORE THE CHAIN, because a transformer shapes traffic and
-	// a guard decides whether there is traffic to shape. Running it after would
-	// hand somebody's filter a request the policy had not admitted, and would
-	// make the refusal depend on what the chain did to it first.
+	// THE GUARD RUNS BEFORE THE TRANSFORMER, because a transformer shapes traffic
+	// and a guard decides whether there is traffic to shape. Running it after would
+	// hand somebody's filter a request the policy had not admitted, and would make
+	// the refusal depend on what the transformer did to it first.
 	if code, why := s.admitted(ctx, m, projectName, environment, req); why != "" {
 		refuse(w, code, why)
 		return
 	}
 
-	// THE CHAIN RUNS BEFORE ANYTHING ELSE SEES THE REQUEST, in the order it was
-	// declared, and any one of them may stop it.
+	// THE TRANSFORMER RUNS BEFORE THE REQUEST IS ROUTED, and may answer it.
 	if answer, code, why := s.shaped(ctx, m, projectName, environment, req); why != "" {
 		refuse(w, code, why)
 		return
@@ -287,14 +286,30 @@ func (s *Service) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// A bus is attached here, after the chain and before the router, so it gets the
-	// route's path, methods, CORS, rate limit and chain like any handler.
-	if m.handler().HandlerKind == busKind {
+	// A request the transformer rewrote is routed as rewritten, among this gateway's
+	// routes.
+	if req.Path != r.URL.Path || req.Method != r.Method {
+		var ok, methodOnly bool
+		if m, ok, methodOnly = m.reroute(&s.patterns, req.Path, req.Method); !ok {
+			if methodOnly {
+				refuse(w, http.StatusMethodNotAllowed, "that method is not served here")
+				return
+			}
+			refuse(w, http.StatusNotFound, "no route matches "+req.Path)
+			return
+		}
+	}
+	req.Path = m.stripped(req.Path)
+
+	// A bus is attached here, after the transformer and before the router, so it gets
+	// the route's path and methods, and the gateway's CORS, rate limit, guard and
+	// transformer, like any handler.
+	if m.handler().Kind == busKind {
 		s.attachRouted(w, r, billed, m, proj, projectName, environment)
 		return
 	}
 
-	// A KEPT ANSWER is served after the guard and the chain, which decide per request,
+	// A KEPT ANSWER is served after the guard and the transformer, which decide per request,
 	// and before anything that would ask the handler.
 	key, cached := cacheKey(m, release.Object, name, r, req)
 	if cached {
@@ -307,7 +322,7 @@ func (s *Service) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 
 	// A package's files are read here rather than run: the same place in the order,
 	// and nothing is invoked.
-	if m.handler().HandlerKind == packageKind {
+	if m.handler().Kind == packageKind {
 		res, code, why := s.serveFiles(ctx, m, projectName, environment, req)
 		if why != "" {
 			refuse(w, code, why)
@@ -322,7 +337,7 @@ func (s *Service) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// WHERE IT GOES, which is the route's own answer unless a function decides.
-	// The router runs AFTER the chain: one that saw the request first would be
+	// The router runs AFTER the transformer: one that saw the request first would be
 	// deciding from a body somebody was about to redact.
 	at, answer, code, why := s.destination(ctx, m, projectName, environment, req)
 	if why != "" {
@@ -340,7 +355,7 @@ func (s *Service) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	// not a socket on this one.
 	var port string
 	if router, _ := m.router(); router == "" {
-		port = m.handler().HandlerPort
+		port = m.handler().Port
 	}
 	res, err := s.deliver(ctx, at, port, req)
 	if err != nil {
@@ -384,9 +399,8 @@ func writeTo(w http.ResponseWriter, res *invoke.Response) {
 	w.Write(res.Body)
 }
 
-// admitted asks the route's guard, or the gateway's, whether this request may pass;
-// an empty reason passes. A route's own guard overrides the gateway's. A refusal says
-// little: the guard's reason is for the operator.
+// admitted asks the gateway's guard whether this request may pass; an empty reason
+// passes. A refusal says little: the guard's reason is for the operator.
 func (s *Service) admitted(ctx context.Context, m match, projectName, environment string, req *invoke.Request) (int, string) {
 	name, scope := m.guard()
 	if name == "" {
@@ -471,52 +485,38 @@ func (s *Service) destination(ctx context.Context, m match, projectName, environ
 	return specs.Address{}, nil, http.StatusBadGateway, "that router decided nothing"
 }
 
-// shaped runs this route's transformers, in order, over req.
+// shaped runs the gateway's transformer over req, before it is routed. It may
+// rewrite the request or answer it; when it cannot be run, the request fails.
 //
-// It mutates req in place as each one forwards: the chain is a pipeline, so each
-// transformer sees what the previous one produced.
-//
-// What a failure means is the author's, per entry: a filter that fails open stops
-// filtering when something is wrong, and an enrichment that fails closed takes the
-// site down to add a header. So `fail` must be one of two words, never guessed.
-//
-// It answers (answer, 0, "") to stop the chain with that response, (nil, 0, "")
-// to carry on, and (nil, code, why) to refuse.
+// It answers (answer, 0, "") to answer with that response, (nil, 0, "") to carry
+// on, and (nil, code, why) to refuse.
 func (s *Service) shaped(ctx context.Context, m match, projectName, environment string, req *invoke.Request) (*invoke.Response, int, string) {
-	for _, t := range m.gateway.Transformers {
-		name := t.Name
-		if name == "" {
-			continue
-		}
+	t := m.gateway.Transformer
+	if t.Name == "" {
+		return nil, 0, ""
+	}
+	scope := m.host.Scope
+	if declared := t.Namespace; declared != "" {
+		scope = splitScope(declared)
+	}
 
-		scope := m.host.Scope
-		if declared := t.Namespace; declared != "" {
-			scope = splitScope(declared)
-		}
+	out, err := s.workers.Transform(ctx, specs.Address{
+		Project:     projectName,
+		Environment: environment,
+		Scope:       scope,
+		Kind:        specs.KindFunction,
+		Name:        t.Name,
+	}, req)
+	if err != nil {
+		s.logger.Warnf("%s/%s transformer %s could not be run: %v", projectName, environment, t.Name, err)
+		return nil, http.StatusServiceUnavailable, "the function every request to this name passes through could not be run"
+	}
 
-		out, err := s.workers.Transform(ctx, specs.Address{
-			Project:     projectName,
-			Environment: environment,
-			Scope:       scope,
-			Kind:        specs.KindFunction,
-			Name:        name,
-		}, req)
-		if err != nil {
-			s.logger.Warnf("%s/%s transformer %s could not be run: %v", projectName, environment, name, err)
-			if t.Fail == specs.TransformersEntryFailOpen {
-				// The author said the request is better served without it.
-				continue
-			}
-			return nil, http.StatusServiceUnavailable,
-				"a transformer this route requires could not be run, and it is declared fail-closed"
-		}
-
-		switch {
-		case out.Answer != nil:
-			return out.Answer, 0, ""
-		case out.Forward != nil:
-			*req = *out.Forward
-		}
+	switch {
+	case out.Answer != nil:
+		return out.Answer, 0, ""
+	case out.Forward != nil:
+		*req = *out.Forward
 	}
 	return nil, 0, ""
 }

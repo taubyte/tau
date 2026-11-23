@@ -1,0 +1,6 @@
+id: 29c932ee-6f3a-4291-8ca2-313cb364421d
+description: keeps every message in the mailbox
+domain: shop.example.com
+routes:
+    - to: "*"
+      storage: {name: mailbox}

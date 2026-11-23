@@ -1,8 +1,8 @@
 description: the one way in
-route:
-    path: /
-    match: prefix
-    methods: [GET]
-    handler:
-        function:
-            name: hello
+routes:
+    - path: /
+      match: prefix
+      methods: [GET]
+      handler:
+          function:
+              name: hello

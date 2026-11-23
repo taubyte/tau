@@ -29,7 +29,7 @@ type Answers interface {
 	Transform(ctx context.Context, t Target, req *invoke.Request) (*invoke.Outcome, error)
 	Route(ctx context.Context, t Target, req *invoke.Request) (*invoke.Routing, error)
 	Direct(ctx context.Context, t Target, conn *invoke.Connection, peeked []byte) (*invoke.Direction, error)
-	Shape(ctx context.Context, t Target, s *invoke.Stream) (*invoke.Shaping, error)
+	Authorize(ctx context.Context, t Target, conn *invoke.Connection) (*invoke.Verdict, error)
 	Lookup(ctx context.Context, t Target, q invoke.Question) (*invoke.Resolution, error)
 	Conn(ctx context.Context, t Target, port string) (net.Conn, error)
 }
@@ -260,43 +260,27 @@ func (h *handler) Direct(ctx context.Context, req *connect.Request[workerv1.Dire
 	return nil, connect.NewError(connect.CodeInternal, ErrNoOutcome)
 }
 
-func (h *handler) Shape(ctx context.Context, req *connect.Request[workerv1.ShapeRequest]) (*connect.Response[workerv1.ShapeResponse], error) {
+func (h *handler) Authorize(ctx context.Context, req *connect.Request[workerv1.AuthorizeRequest]) (*connect.Response[workerv1.AuthorizeResponse], error) {
 	t := req.Msg.GetTarget()
 	if t == nil {
 		return nil, connect.NewError(connect.CodeInvalidArgument, ErrNoTarget)
 	}
 
-	way := invoke.Inbound
-	if req.Msg.GetWay() == workerv1.ShapeRequest_DIRECTION_OUTBOUND {
-		way = invoke.Outbound
-	}
-
-	out, err := h.s.Shape(ctx, targetOf(t), &invoke.Stream{
-		Conn:  connectionOf(req.Msg.GetConnection()),
-		Way:   way,
-		State: req.Msg.GetState(),
-		Chunk: req.Msg.GetChunk(),
-		Last:  req.Msg.GetLast(),
-	})
+	out, err := h.s.Authorize(ctx, targetOf(t), connectionOf(req.Msg.GetConnection()))
 	if err != nil {
 		return nil, wire(err)
 	}
-
-	switch {
-	case out.Pass != nil:
-		return connect.NewResponse(&workerv1.ShapeResponse{
-			Verdict: &workerv1.ShapeResponse_Pass{Pass: &workerv1.Shaped{
-				Out: out.Pass.Out, State: out.Pass.State,
-			}},
-		}), nil
-
-	case out.Refused != "":
-		return connect.NewResponse(&workerv1.ShapeResponse{
-			Verdict: &workerv1.ShapeResponse_Close{Close: out.Refused},
+	if out == nil {
+		return nil, connect.NewError(connect.CodeInternal, ErrNoOutcome)
+	}
+	if out.Refused != "" {
+		return connect.NewResponse(&workerv1.AuthorizeResponse{
+			Verdict: &workerv1.AuthorizeResponse_Refuse{Refuse: out.Refused},
 		}), nil
 	}
-
-	return nil, connect.NewError(connect.CodeInternal, ErrNoOutcome)
+	return connect.NewResponse(&workerv1.AuthorizeResponse{
+		Verdict: &workerv1.AuthorizeResponse_Allow{Allow: &workerv1.Allowed{}},
+	}), nil
 }
 
 func (h *handler) Lookup(ctx context.Context, req *connect.Request[workerv1.LookupRequest]) (*connect.Response[workerv1.LookupResponse], error) {

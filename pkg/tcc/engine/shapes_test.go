@@ -3,8 +3,6 @@ package engine
 import (
 	"testing"
 
-	"github.com/taubyte/tau/pkg/tcc/object"
-
 	"github.com/spf13/afero"
 	yaseer "github.com/taubyte/tau/pkg/yaseer"
 	"gotest.tools/v3/assert"
@@ -154,30 +152,10 @@ func TestMergeKeepsWhatWasThereFirst(t *testing.T) {
 	assert.DeepEqual(t, got["nested"], map[string]any{"a": 1, "b": 3})
 }
 
-func objectOf(t *testing.T, m map[string]any) object.Object[object.Refrence] {
-	t.Helper()
-	o := object.New[object.Refrence]()
-	fill(t, o, m)
-	return o
-}
-
-func fill(t *testing.T, o object.Object[object.Refrence], m map[string]any) {
-	t.Helper()
-	for k, v := range m {
-		if sub, ok := v.(map[string]any); ok {
-			child, err := o.CreatePath(k)
-			assert.NilError(t, err)
-			fill(t, child, sub)
-			continue
-		}
-		o.Set(k, v)
-	}
-}
-
 func mergeMaps(t *testing.T, into, from map[string]any) map[string]any {
 	t.Helper()
-	o := objectOf(t, into)
-	mergeInto(o, objectOf(t, from))
+	o := objectOf(into)
+	mergeInto(o, objectOf(from))
 	return o.Flat()
 }
 

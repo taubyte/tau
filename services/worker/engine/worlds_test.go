@@ -20,7 +20,7 @@ import (
 )
 
 // The four worlds a gateway and a proxy reach a worker through: transformer, router,
-// proxy router, proxy transformer. Each arm crosses the wire, a malformed answer is
+// proxy router, proxy authorizer. Each arm crosses the wire, a malformed answer is
 // refused, and a function built for another world is refused at the resolve.
 
 // The fake tier answers each world from what it was handed, so a test can steer
@@ -83,20 +83,16 @@ func (r *fakeRuntime) Resolve(_ context.Context, spec invoke.Spec, q invoke.Ques
 	return &invoke.Resolution{Exists: true, Records: []string{q.Name + " 60 IN " + q.Type + " 203.0.113.9", "asked " + spec.Runtime}}, nil
 }
 
-func (i *fakeInstance) Shape(_ context.Context, s *invoke.Stream) (*invoke.Shaping, error) {
-	switch string(s.Chunk) {
-	case "close":
-		side := "inbound"
-		if s.Way == invoke.Outbound {
-			side = "outbound"
-		}
-		return &invoke.Shaping{Refused: "closed on the " + side + " side"}, nil
+func (i *fakeInstance) Authorize(_ context.Context, conn *invoke.Connection) (*invoke.Verdict, error) {
+	switch conn.ServerName {
+	case "refuse":
+		return &invoke.Verdict{Refused: "not from " + conn.Source}, nil
 	case "neither":
-		return &invoke.Shaping{}, nil
+		return nil, nil
 	case "fail":
-		return nil, errors.New("the proxy transformer trapped")
+		return nil, errors.New("the proxy authorizer trapped")
 	}
-	return &invoke.Shaping{Pass: &invoke.Shaped{Out: append([]byte(s.Conn.ServerName+":"), s.Chunk...), State: append(s.State, '+')}}, nil
+	return &invoke.Verdict{}, nil
 }
 
 // worldsHarness is a worker over a project holding one function per world, and a
@@ -108,13 +104,13 @@ func worldsHarness(t *testing.T) (*harness, *Client) {
 	}
 	h := build(t, Config{}, resolvers()...)
 	h.Manifests.State = publishedDocs(t, map[string]string{
-		"/package/code.yaml":    "id: 7a1b7561-cb3d-8210-accc-7163dcf4c182\ntype: wasm\n",
-		"/function/redact.yaml": fn("3a65f0e1-20b4-84dd-82a4-795e74d32712", "gateway-transformer", "transform"),
-		"/function/edge.yaml":   fn("5f541f51-cda8-8b93-9cce-e66a827cf714", "gateway-router", "route"),
-		"/function/picker.yaml": fn("0a53f767-efb6-870a-9d4a-0bf9a0580870", "proxy-router", "direct"),
-		"/function/shaper.yaml": fn("b3f4e15e-0c1a-850f-b25e-1e86806bf07b", "proxy-transformer", "shape"),
-		"/function/zoner.yaml":  fn("6b1c4a93-52de-8d07-b3f1-0e84a2c9d571", "dns-resolver", "resolve"),
-		"/function/plain.yaml":  fn("27518372-19f1-8f30-ba73-69bb7e29fbb0", "handler", "handle"),
+		"/package/code.yaml":     "id: 7a1b7561-cb3d-8210-accc-7163dcf4c182\ntype: wasm\n",
+		"/function/redact.yaml":  fn("3a65f0e1-20b4-84dd-82a4-795e74d32712", "gateway-transformer", "transform"),
+		"/function/edge.yaml":    fn("5f541f51-cda8-8b93-9cce-e66a827cf714", "gateway-router", "route"),
+		"/function/picker.yaml":  fn("0a53f767-efb6-870a-9d4a-0bf9a0580870", "proxy-router", "direct"),
+		"/function/bouncer.yaml": fn("b3f4e15e-0c1a-850f-b25e-1e86806bf07b", "proxy-authorizer", "authorize"),
+		"/function/zoner.yaml":   fn("6b1c4a93-52de-8d07-b3f1-0e84a2c9d571", "dns-resolver", "resolve"),
+		"/function/plain.yaml":   fn("27518372-19f1-8f30-ba73-69bb7e29fbb0", "handler", "handle"),
 	})
 	return h, newWorkerClient(t, h)
 }
@@ -215,36 +211,31 @@ func TestAProxyRouterDirectsOverTheWire(t *testing.T) {
 	require.ErrorIs(t, err, specs.ErrNotFound)
 }
 
-func TestAProxyTransformerShapesOverTheWire(t *testing.T) {
+func TestAProxyAuthorizerDecidesOverTheWire(t *testing.T) {
 	_, c := worldsHarness(t)
-	conn := &invoke.Connection{ServerName: "db.example.com"}
 
-	out, err := c.Shape(t.Context(), fn("shaper"), &invoke.Stream{Conn: conn, Way: invoke.Outbound, State: []byte("s"), Chunk: []byte("row")})
+	out, err := c.Authorize(t.Context(), fn("bouncer"), &invoke.Connection{Source: "203.0.113.7:5000", ServerName: "db.example.com"})
 	require.NoError(t, err)
-	require.Equal(t, &invoke.Shaping{Pass: &invoke.Shaped{Out: []byte("db.example.com:row"), State: []byte("s+")}}, out)
+	require.Equal(t, &invoke.Verdict{}, out, "an allow crosses the wire as an allow")
 
-	out, err = c.Shape(t.Context(), fn("shaper"), &invoke.Stream{Conn: conn, Way: invoke.Outbound, Chunk: []byte("close")})
+	out, err = c.Authorize(t.Context(), fn("bouncer"), &invoke.Connection{Source: "203.0.113.7:5000", ServerName: "refuse"})
 	require.NoError(t, err)
-	require.Equal(t, &invoke.Shaping{Refused: "closed on the outbound side"}, out, "the direction crossed the wire")
+	require.Equal(t, &invoke.Verdict{Refused: "not from 203.0.113.7:5000"}, out, "the connection crossed the wire: its source came back")
 
-	out, err = c.Shape(t.Context(), fn("shaper"), &invoke.Stream{Conn: conn, Chunk: []byte("close"), Last: true})
-	require.NoError(t, err)
-	require.Equal(t, &invoke.Shaping{Refused: "closed on the inbound side"}, out)
+	_, err = c.Authorize(t.Context(), fn("bouncer"), nil)
+	require.NoError(t, err, "a connection nothing is known about is still asked about")
 
-	_, err = c.Shape(t.Context(), fn("shaper"), nil)
-	require.NoError(t, err, "an empty stream is the first chunk of nothing, not a panic")
-
-	_, err = c.Shape(t.Context(), fn("shaper"), &invoke.Stream{Chunk: []byte("neither")})
+	_, err = c.Authorize(t.Context(), fn("bouncer"), &invoke.Connection{ServerName: "neither"})
 	require.ErrorIs(t, err, ErrNoOutcome)
 
-	_, err = c.Shape(t.Context(), fn("shaper"), &invoke.Stream{Chunk: []byte("fail")})
-	require.ErrorContains(t, err, "the proxy transformer trapped")
+	_, err = c.Authorize(t.Context(), fn("bouncer"), &invoke.Connection{ServerName: "fail"})
+	require.ErrorContains(t, err, "the proxy authorizer trapped")
 
-	_, err = c.Shape(t.Context(), fn("picker"), nil)
+	_, err = c.Authorize(t.Context(), fn("picker"), nil)
 	require.ErrorIs(t, err, ErrNoTarget)
-	require.ErrorContains(t, err, `picker implements "proxy-router" rather than a proxy transformer`)
+	require.ErrorContains(t, err, `picker implements "proxy-router" rather than a proxy authorizer`)
 
-	_, err = c.Shape(t.Context(), fn("nope"), nil)
+	_, err = c.Authorize(t.Context(), fn("nope"), nil)
 	require.ErrorIs(t, err, specs.ErrNotFound)
 }
 
@@ -441,7 +432,7 @@ func TestAWorldCallWithNoTargetIsRefused(t *testing.T) {
 	require.ErrorIs(t, err, ErrNoTarget)
 	_, err = handler.Direct(t.Context(), connect.NewRequest(&workerv1.DirectRequest{}))
 	require.ErrorIs(t, err, ErrNoTarget)
-	_, err = handler.Shape(t.Context(), connect.NewRequest(&workerv1.ShapeRequest{}))
+	_, err = handler.Authorize(t.Context(), connect.NewRequest(&workerv1.AuthorizeRequest{}))
 	require.ErrorIs(t, err, ErrNoTarget)
 	_, err = handler.Lookup(t.Context(), connect.NewRequest(&workerv1.LookupRequest{}))
 	require.ErrorIs(t, err, ErrNoTarget)

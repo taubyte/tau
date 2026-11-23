@@ -88,14 +88,15 @@ Two shapes, and the difference is whether an entry has a NAME or a POSITION.
 
 ```go
 Nested(DefineGroup("variables", DefineIter(attrs)))   // keyed by name
-Nested(DefineList("transformers", attrs))             // ordered by position
+Nested(DefineList("routes", attrs))                   // ordered by position
 ```
 
 ```yaml
-variables:                      transformers:
-    LOG_LEVEL: {value: info}        - name: redact
-    REGION:    {value: region-1}     - namespace: /shop
-                                      name: tier_header
+variables:                      routes:
+    LOG_LEVEL: {value: info}        - path: /api
+    REGION:    {value: region-1}      handler: {function: {name: api}}
+                                    - path: /
+                                      handler: {package: {name: site}}
 ```
 
 Prefer the NAMED form. A name is a handle — it can be referred to, diffed, and
@@ -290,7 +291,7 @@ name.
   to generate.
 - **A list-of-objects ATTRIBUTE.** Attribute types are
   `int | bool | float64 | string | []string` (`engine/types.go`) and that has not
-  changed. A list of objects is a NODE, not a type: `DefineList("transformers", …)`
+  changed. A list of objects is a NODE, not a type: `DefineList("routes", …)`
   (see §2a). Reaching for a new attribute type is still the wrong move.
 - **A validated target NAME on a nested entry.** The entry's key is not a value, so
   nothing resolves or checks it — `Key()` reads the last resolved segment of the

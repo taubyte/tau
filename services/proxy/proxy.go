@@ -40,10 +40,10 @@ import (
 type Workers interface {
 	Conn(ctx context.Context, at specs.Address, port string) (net.Conn, error)
 
-	// Direct asks a proxy router where one connection goes, and Shape runs one
-	// chunk of it through a transformer. Both are placed as the workload is.
+	// Direct asks a proxy router where one connection goes, and Authorize asks an
+	// authorizer whether it is carried at all. Both are placed as the workload is.
 	Direct(ctx context.Context, at specs.Address, conn *invoke.Connection, peeked []byte) (*invoke.Direction, error)
-	Shape(ctx context.Context, at specs.Address, s *invoke.Stream) (*invoke.Shaping, error)
+	Authorize(ctx context.Context, at specs.Address, conn *invoke.Connection) (*invoke.Verdict, error)
 }
 
 // Projects reads a deployment's compiled project.
@@ -351,8 +351,8 @@ func (s *Service) limitsFor(key string) limits {
 	return limits{}
 }
 
-// carry takes one connection to wherever it goes: route, then shape (route.go says
-// why). The transformers see the whole stream, the router's peek included.
+// carry takes one connection to wherever it goes: asked about, then forwarded or
+// routed (route.go), then carried both ways.
 func (s *Service) carry(ctx context.Context, from net.Conn, b Bind) {
 	defer from.Close()
 
@@ -372,6 +372,10 @@ func (s *Service) carry(ctx context.Context, from net.Conn, b Bind) {
 	}
 
 	conn := s.connectionOf(r, b, from)
+	if err := s.authorized(ctx, r, b, scope, conn); err != nil {
+		s.warn("proxy: %s/%s: %s", b.Environment, b.Name, err)
+		return
+	}
 
 	var (
 		at     specs.Address
@@ -398,47 +402,35 @@ func (s *Service) carry(ctx context.Context, from net.Conn, b Bind) {
 	}
 	defer to.Close()
 
-	inbound := s.chain(ctx, r, b, scope, conn, invoke.Inbound)
-	outbound := s.chain(ctx, r, b, scope, conn, invoke.Outbound)
-
-	// What the router read is still the client's bytes, and it goes through the chain
-	// so a transformer sees the protocol's greeting.
+	// What the router read is still the client's bytes.
 	if len(peeked) > 0 {
-		out := peeked
-		if inbound != nil {
-			if out, err = inbound(peeked, false); err != nil {
-				s.warn("proxy: %s/%s: %s", b.Environment, b.Name, err)
-				return
-			}
-		}
-		if len(out) > 0 {
-			if _, err := to.Write(out); err != nil {
-				return
-			}
+		if _, err := to.Write(peeked); err != nil {
+			return
 		}
 	}
-
-	if err := splice.Through(from, to, inbound, outbound); err != nil {
-		s.warn("proxy: %s/%s: %s", b.Environment, b.Name, err)
-	}
+	splice.Both(from, to)
 }
 
-// connectionOf is what a router or a transformer is told about this connection: a
+// connectionOf is what a router or an authorizer is told about this connection: a
 // peer address, the name it arrived on, and the handshake if there was one.
 func (s *Service) connectionOf(r specs.Resource, b Bind, from net.Conn) *invoke.Connection {
-	// The labels come off the resource and the name off the listener, which alone knows
-	// what the cloud's zone made of a generated host. Without a listener entry (Accept)
-	// the name is empty.
-	declared := specs.ReadProxy(r)
-	conn := &invoke.Connection{Protocol: declared.Service, Transport: Transport}
-	if conn.Protocol == "" {
-		conn.Protocol = declared.Name
-	}
-	if conn.Protocol == "" {
-		conn.Protocol = b.Name
-	}
+	// The name and the service label come off the listener, which alone knows what the
+	// cloud's zone made of a generated host and what the zone injecting it says it
+	// speaks. Without a listener entry (Accept) the name is empty and the label is the
+	// resource's own.
+	conn := &invoke.Connection{Transport: Transport}
 	if held, ok := s.heldSocket(b.Key()); ok {
-		conn.Host = held.Host
+		conn.Host, conn.Protocol = held.Host, held.Protocol
+	}
+	if conn.Protocol == "" {
+		declared := specs.ReadProxy(r)
+		conn.Protocol = declared.Service
+		if conn.Protocol == "" {
+			conn.Protocol = declared.Name
+		}
+		if conn.Protocol == "" {
+			conn.Protocol = b.Name
+		}
 	}
 	if addr := from.RemoteAddr(); addr != nil {
 		conn.Source = addr.String()

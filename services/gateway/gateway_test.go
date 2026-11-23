@@ -2,6 +2,7 @@ package gateway
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -171,22 +172,71 @@ func TestATransformerShapesTheRequest(t *testing.T) {
 	w := h.do(t, http.MethodPost, "http://shop.example.com/checkout", "a card number")
 	require.Equal(t, http.StatusOK, w.Code)
 
-	// The chain is a pipeline in declared order: the second transformer sees what the
-	// first produced.
 	asked := h.Workers.asked()
-	require.Len(t, asked, 2, "both transformers ran")
-	require.Equal(t, "redact", asked[0].at.Name, "in the order declared")
-	require.Equal(t, "tier_header", asked[1].at.Name)
+	require.Len(t, asked, 1)
+	require.Equal(t, "redact", asked[0].at.Name)
 	require.Empty(t, asked[0].at.Scope, "redact names no namespace, so it resolves in the gateway's")
-	require.Equal(t, []string{"shop"}, asked[1].at.Scope, "and tier_header names one")
-
-	require.Equal(t, "a card number", string(asked[0].req.Body), "the first saw the original")
-	require.Equal(t, "****", string(asked[1].req.Body), "and the second saw what the first produced")
+	require.Equal(t, "a card number", string(asked[0].req.Body), "it saw the original")
 
 	served := h.Workers.seen()
 	require.Len(t, served, 1)
-	require.Equal(t, "****", string(served[0].req.Body), "and the handler saw the end of the chain")
+	require.Equal(t, "****", string(served[0].req.Body), "and the handler saw what it produced")
 	require.Equal(t, []string{"yes"}, served[0].req.Headers["X-Redacted"])
+}
+
+// rerouting is the basic fixture with a second route on shop, stripping its prefix.
+func rerouting(t *testing.T) []byte {
+	t.Helper()
+	var flat map[string]any
+	require.NoError(t, json.Unmarshal(compiled(t), &flat))
+
+	var found bool
+	for _, v := range flat["object"].(map[string]any)[gatewayKind].(map[string]any) {
+		gw := v.(map[string]any)
+		if gw["name"] != "shop" {
+			continue
+		}
+		found = true
+		gw["routes"] = append(gw["routes"].([]any), map[string]any{
+			"path": "/orders", "match": "prefix", "methods": []any{"GET"}, "strip_prefix": true,
+			"handler": map[string]any{"kind": "function", "name": "orders"},
+		})
+	}
+	require.True(t, found)
+
+	b, err := json.Marshal(flat)
+	require.NoError(t, err)
+	return b
+}
+
+func TestARewrittenRequestIsRoutedAsRewritten(t *testing.T) {
+	h := newHarnessOf(t, rerouting(t), Config{})
+	h.Workers.shaped = map[string]*invoke.Outcome{
+		"redact": {Forward: &invoke.Request{Method: http.MethodGet, Path: "/orders/7"}},
+	}
+
+	w := h.do(t, http.MethodPost, "http://shop.example.com/checkout", "")
+	require.Equal(t, http.StatusOK, w.Code)
+	require.Equal(t, "/checkout", h.Workers.asked()[0].req.Path, "the transformer saw the path as sent")
+
+	served := h.Workers.seen()
+	require.Len(t, served, 1)
+	require.Equal(t, "orders", served[0].at.Name, "the route the rewrite matches serves it")
+	require.Equal(t, "/7", served[0].req.Path, "and that route's prefix comes off")
+
+	type testCase struct {
+		to     invoke.Request
+		status int
+	}
+	for _, c := range []testCase{
+		{invoke.Request{Method: http.MethodPost, Path: "/orders/7"}, http.StatusMethodNotAllowed},
+		{invoke.Request{Method: http.MethodGet, Path: "/gone"}, http.StatusNotFound},
+	} {
+		h.Workers.shaped["redact"] = &invoke.Outcome{Forward: &c.to}
+		w := h.do(t, http.MethodPost, "http://shop.example.com/checkout", "")
+		require.Equal(t, c.status, w.Code, "%s %s", c.to.Method, c.to.Path)
+	}
+	require.Len(t, h.Workers.seen(), 1, "a rewrite nothing serves reaches no handler")
 }
 
 func TestATransformerCanAnswerInsteadOfForwarding(t *testing.T) {

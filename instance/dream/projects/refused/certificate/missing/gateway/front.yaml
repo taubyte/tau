@@ -1,8 +1,8 @@
 id: daa56a0b-e3df-449b-a707-9b99624f07cb
 description: served at the name its zone injects, which no certificate of the project covers
-route:
-    path: /
-    handler:
-        service:
-            name: whoami
-            port: http
+routes:
+    - path: /
+      handler:
+          service:
+              name: whoami
+              port: http

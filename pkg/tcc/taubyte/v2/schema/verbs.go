@@ -521,6 +521,42 @@ func IsZoneName() engine.Option {
 
 var zoneNameRegex = regexp.MustCompile(`^([a-zA-Z0-9]([a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?\.)*[a-zA-Z0-9]([a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?$`)
 
+// IsServiceName validates an IANA service name as an SRV record's label carries it
+// (RFC 6335): up to 15 letters, digits and single hyphens, at least one letter, in
+// lower case, since DNS compares them without case.
+func IsServiceName() engine.Option {
+	return Validator(func(v string) error {
+		if len(v) <= 15 && serviceNameRegex.MatchString(v) && strings.ContainsAny(v, "abcdefghijklmnopqrstuvwxyz") {
+			return nil
+		}
+		return fmt.Errorf("%q is not an IANA service name: up to 15 lower-case letters, digits and single hyphens, e.g. postgres", v)
+	})
+}
+
+var serviceNameRegex = regexp.MustCompile(`^[a-z0-9](-?[a-z0-9])*$`)
+
+// IsPathTemplate validates a key a storage is written at, filled from placeholders:
+// only those named, and required among them when it is not empty. A placeholder is
+// a word in braces.
+func IsPathTemplate(required string, allowed ...string) engine.Option {
+	return Validator(func(v string) error {
+		for _, p := range placeholderRegex.FindAllString(v, -1) {
+			if !slices.Contains(allowed, p) {
+				return fmt.Errorf("%q fills %s, which is not one of %s", v, p, strings.Join(allowed, " "))
+			}
+		}
+		if required != "" && !strings.Contains(v, required) {
+			return fmt.Errorf("%q holds no %s, so two of what it keeps could land on one key", v, required)
+		}
+		if strings.HasPrefix(v, "/") || slices.Contains(strings.Split(v, "/"), "..") {
+			return fmt.Errorf("%q is not a path inside the storage: no leading / and no ..", v)
+		}
+		return nil
+	})
+}
+
+var placeholderRegex = regexp.MustCompile(`\{[^{}]*\}`)
+
 // References is every place this vocabulary points at another resource: fields
 // resolving to an id, fields keeping a name, and blocks whose target kind the
 // author picks. One list, expressed as Ref(...) with ByName, KindFrom and
@@ -641,6 +677,25 @@ var inboundBlocks = sync.OnceValue(func() []string {
 		}
 	}
 	sort.Strings(out)
+	return out
+})
+
+// entryBlock is a block on the entries of a kind's list where the author picks the
+// kind traffic is handed on to, as a route's handler.
+type entryBlock struct{ on, in, prefix string }
+
+// entryInboundBlocks is every such block, derived from the references as
+// inboundBlocks is for blocks on the resource itself.
+var entryInboundBlocks = sync.OnceValue(func() []entryBlock {
+	var out []entryBlock
+	for _, r := range references() {
+		if !r.Serves || r.In == "" || r.KindFrom == "" {
+			continue
+		}
+		if prefix := strings.TrimSuffix(r.Field, "/name"); prefix != r.Field {
+			out = append(out, entryBlock{r.On, r.In, prefix})
+		}
+	}
 	return out
 })
 

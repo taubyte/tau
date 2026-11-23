@@ -75,17 +75,16 @@ namespace, on a named port. Anything else gets a destination whose NAME echoes
 the host it was asked about and the four bytes it decided from, so a router that
 ignored its arguments would not pass.
 
-**sieve.wasm** is the proxy transformer: `taubyte:proxy-transformer`, exporting
-`transform(traffic) -> verdict`. It is called per chunk and per direction, and
-what it remembers between chunks is a blob the HOST carries — which is what
-keeps it a pooled instance rather than one pinned to a connection for the life
-of a psql session.
+**bouncer.wasm** is the proxy authorizer: `taubyte:proxy-authorizer`, exporting
+`authorize(connection) -> verdict`. It is asked once per connection, before a byte
+is carried, and pooled like the router for the same reason: the whole question
+comes on every call.
 
-It BUFFERS, and that is the point: inbound bytes are held until a newline
-arrives and the whole line goes out uppercased. A pass-through fixture would
-pass whether or not the host carried the state back at all, which is the one
-thing this world's design rests on. A line reading `stop` closes the connection,
-and outbound chunks are prefixed so a test can tell the directions apart.
+It drives both arms from what it was asked: the server name
+`denied.example.com` gets a refusal naming the source, host, protocol and
+transport it was handed, so an authorizer host that dropped a field would not
+pass; the protocol `mute` gets a refusal with no reason, which the host still
+reads as a refusal; anything else is allowed.
 
 **cacher.wasm** calls every one of the capabilities, one branch of its `handle`
 per operation, selected by the request path. It is what every capability's tests

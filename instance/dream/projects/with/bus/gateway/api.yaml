@@ -6,10 +6,10 @@ description: the same name, a different path - what publishes to the bus is reac
 #
 # NO `strip_prefix`. The function reads the bus out of the path it is given, so
 # taking the prefix off would hand it a path it cannot parse.
-route:
-    path: /broadcast
-    match: prefix
-    methods: [POST]
-    handler:
-        function:
-            name: cacher
+routes:
+    - path: /broadcast
+      match: prefix
+      methods: [POST]
+      handler:
+          function:
+              name: cacher

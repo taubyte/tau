@@ -843,7 +843,7 @@ func (*firing) Route(context.Context, engine.Target, *invoke.Request) (*invoke.R
 func (*firing) Direct(context.Context, engine.Target, *invoke.Connection, []byte) (*invoke.Direction, error) {
 	return nil, errNotHere
 }
-func (*firing) Shape(context.Context, engine.Target, *invoke.Stream) (*invoke.Shaping, error) {
+func (*firing) Authorize(context.Context, engine.Target, *invoke.Connection) (*invoke.Verdict, error) {
 	return nil, errNotHere
 }
 func (*firing) Lookup(context.Context, engine.Target, invoke.Question) (*invoke.Resolution, error) {

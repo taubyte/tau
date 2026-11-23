@@ -1,7 +1,6 @@
 package splice_test
 
 import (
-	"errors"
 	"io"
 	"net"
 	"strings"
@@ -114,109 +113,4 @@ func upper(chunk []byte, last bool) ([]byte, error) {
 		out[i] = byte(strings.ToUpper(string(b))[0])
 	}
 	return out, nil
-}
-
-func TestThroughShapesOneDirectionAndCopiesTheOther(t *testing.T) {
-	clientA, serverA := pair(t)
-	clientB, serverB := pair(t)
-
-	go splice.Through(serverA, clientB, upper, nil)
-
-	// The far end of B echoes what it is sent.
-	go func() {
-		body, _ := io.ReadAll(serverB)
-		serverB.Write(append([]byte("saw:"), body...))
-		splice.DoneWriting(serverB)
-	}()
-
-	clientA.SetDeadline(time.Now().Add(3 * time.Second))
-	_, err := clientA.Write([]byte("hello"))
-	require.NoError(t, err)
-	require.NoError(t, clientA.(*net.TCPConn).CloseWrite())
-
-	got, err := io.ReadAll(clientA)
-	require.NoError(t, err)
-	require.Equal(t, "saw:HELLO", string(got), "shaped on the way in, untouched on the way back")
-}
-
-func TestThroughCallsAShaperOnceMoreAtTheEnd(t *testing.T) {
-	clientA, serverA := pair(t)
-	clientB, serverB := pair(t)
-
-	var held []byte
-	hold := func(chunk []byte, last bool) ([]byte, error) {
-		held = append(held, chunk...)
-		if !last {
-			return nil, nil
-		}
-		out := held
-		held = nil
-		return out, nil
-	}
-
-	go splice.Through(serverA, clientB, hold, nil)
-	go func() {
-		body, _ := io.ReadAll(serverB)
-		serverB.Write(body)
-		splice.DoneWriting(serverB)
-	}()
-
-	clientA.SetDeadline(time.Now().Add(3 * time.Second))
-	for _, part := range []string{"one ", "two ", "three"} {
-		_, err := clientA.Write([]byte(part))
-		require.NoError(t, err)
-		time.Sleep(10 * time.Millisecond)
-	}
-	require.NoError(t, clientA.(*net.TCPConn).CloseWrite())
-
-	got, err := io.ReadAll(clientA)
-	require.NoError(t, err)
-	require.Equal(t, "one two three", string(got), "nothing moved until the end, and then all of it did")
-}
-
-func TestAShaperThatFailsEndsTheWholeConnection(t *testing.T) {
-	clientA, serverA := pair(t)
-	clientB, serverB := pair(t)
-
-	boom := errors.New("not allowed")
-	done := make(chan error, 1)
-	go func() {
-		done <- splice.Through(serverA, clientB, func([]byte, bool) ([]byte, error) { return nil, boom }, nil)
-	}()
-
-	clientA.SetDeadline(time.Now().Add(3 * time.Second))
-	clientA.Write([]byte("hello"))
-
-	select {
-	case err := <-done:
-		require.ErrorIs(t, err, boom)
-	case <-time.After(3 * time.Second):
-		t.Fatal("Through did not return")
-	}
-
-	// And the other end is done too, rather than waiting for bytes nobody will
-	// send.
-	serverB.SetDeadline(time.Now().Add(time.Second))
-	_, err := io.ReadAll(serverB)
-	require.NoError(t, err)
-}
-
-func TestThroughWithNoShapersIsAPlainCopy(t *testing.T) {
-	clientA, serverA := pair(t)
-	clientB, serverB := pair(t)
-
-	go splice.Through(serverA, clientB, nil, nil)
-	go func() {
-		body, _ := io.ReadAll(serverB)
-		serverB.Write(append([]byte("echo:"), body...))
-		splice.DoneWriting(serverB)
-	}()
-
-	clientA.SetDeadline(time.Now().Add(3 * time.Second))
-	clientA.Write([]byte("hello"))
-	require.NoError(t, clientA.(*net.TCPConn).CloseWrite())
-
-	got, err := io.ReadAll(clientA)
-	require.NoError(t, err)
-	require.Equal(t, "echo:hello", string(got))
 }

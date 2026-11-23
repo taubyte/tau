@@ -74,7 +74,7 @@ type attachable struct {
 }
 
 // attachRouted is a bus reached through a route, which has already matched the path,
-// checked methods, written CORS, spent the rate limit and run the transformer chain.
+// checked methods, written CORS, spent the rate limit and run the transformer.
 func (s *Service) attachRouted(w http.ResponseWriter, r *http.Request, billed *crossing, m match, p *specs.Project, projectName, environment string) {
 	if !upgrading(r) {
 		// The name and the path are right and the request is not the one this

@@ -195,16 +195,16 @@ func IsBlock(n *Node) bool {
 // DefineList declares an ordered list of objects, a group authored as a YAML
 // sequence:
 //
-//	DefineList("transformers", []*Attribute{
+//	DefineList("steps", []*Attribute{
 //	    String("namespace"), String("name", Required()),
 //	})
 //
-//	transformers:
+//	steps:
 //	    - name: redact
 //	    - namespace: /shop
 //	      name: tier_header
 //
-// For a pipeline, where order means something. A name-keyed group is the better
+// For a sequence, where order means something. A name-keyed group is the better
 // default: a name is a handle, an index is not.
 func DefineList(name string, attrs []*Attribute, extra ...any) *Node {
 	mustBeKey("list", name)

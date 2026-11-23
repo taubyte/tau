@@ -530,20 +530,12 @@ func authored(root *engine.Node, d Derived) map[string]any {
 	}
 
 	iter := iterOfKind(root, d.Kind)
-	var branches []string
-	for name, v := range d.Fields {
-		if captures(iter, name) {
-			branches = append(branches, name)
-			continue
-		}
-		place(tree, authoredPath(iter, name, d.Fields), typedFor(iter, name, v))
-	}
-	// A captured branch is stated by its key being there, so it is written only when no
-	// field inside it already put it there.
-	for _, name := range branches {
-		if path := authoredPath(iter, name, d.Fields); !has(tree, path) {
-			place(tree, path, []any{})
-		}
+	own, entries := entryFields(iter, d.Fields)
+	writeFields(tree, iter, own, []any{})
+	for list, fields := range entries {
+		entry := map[string]any{}
+		writeFields(entry, listIter(iter, list), fields, map[string]any{})
+		tree[list] = []any{entry}
 	}
 
 	// A write whose target is this resource is part of it, at the path it names. One that
@@ -555,6 +547,61 @@ func authored(root *engine.Node, d Derived) map[string]any {
 		put(tree, w.Path, w.Value)
 	}
 	return tree
+}
+
+// writeFields writes fields into tree at the paths iter declares for them. A captured branch
+// is stated by its key being there, so it is written, as empty, only when no field
+// inside it already put it there.
+func writeFields(tree map[string]any, iter *engine.Node, fields map[string]any, empty any) {
+	var branches []string
+	for name, v := range fields {
+		if captures(iter, name) {
+			branches = append(branches, name)
+			continue
+		}
+		place(tree, authoredPath(iter, name, fields), typedFor(iter, name, v))
+	}
+	for _, name := range branches {
+		if path := authoredPath(iter, name, fields); !has(tree, path) {
+			place(tree, path, empty)
+		}
+	}
+}
+
+// entryFields splits a lowering's fields into the produced resource's own and those of
+// the one entry it adds to each of its lists: a field whose first segment names a list
+// of the produced kind, e.g. "routes/path", is the entry's "path".
+func entryFields(iter *engine.Node, fields map[string]any) (map[string]any, map[string]map[string]any) {
+	own := map[string]any{}
+	var entries map[string]map[string]any
+	for name, v := range fields {
+		list, field, nested := strings.Cut(name, "/")
+		if !nested || listIter(iter, list) == nil {
+			own[name] = v
+			continue
+		}
+		if entries == nil {
+			entries = map[string]map[string]any{}
+		}
+		if entries[list] == nil {
+			entries[list] = map[string]any{}
+		}
+		entries[list][field] = v
+	}
+	return own, entries
+}
+
+// listIter is the element of the list a kind holds under key, or nil.
+func listIter(iter *engine.Node, key string) *engine.Node {
+	if iter == nil {
+		return nil
+	}
+	for _, c := range iter.Children {
+		if name, _ := c.Match.(string); name == key && c.Sequence && len(c.Children) > 0 {
+			return c.Children[0]
+		}
+	}
+	return nil
 }
 
 // put walks a path of keys, making the maps it needs, and puts the value at the end. A
@@ -757,16 +804,17 @@ func setFor(root *engine.Node, into string, fields map[string]Term, e env) map[s
 	if iter == nil {
 		return out
 	}
-	for _, a := range iter.Attributes {
-		if _, ok := out[a.Name]; !ok {
+	for _, at := range authoredAttributes(iter) {
+		a, name := at.attr, at.name
+		if _, ok := out[name]; !ok {
 			continue
 		}
 		// A reference read out of the compiled object is the id it resolved to; the
 		// produced document says it as an author would, by name, and compiles it again.
 		if _, isRef := a.Meta["ref"].(engine.RefSpec); isRef {
-			if id, ok := out[a.Name].(string); ok {
-				if name, known := e.names[id]; known && name != "" {
-					out[a.Name] = name
+			if id, ok := out[name].(string); ok {
+				if named, known := e.names[id]; known && named != "" {
+					out[name] = named
 				}
 			}
 			continue
@@ -777,10 +825,10 @@ func setFor(root *engine.Node, into string, fields map[string]Term, e env) map[s
 		}
 		// A scalar takes the raw wire value from the source, meaningful only when the
 		// term reads one field and states nothing else.
-		if _, sole := fields[a.Name].Sole(); !sole {
+		if _, sole := fields[name].Sole(); !sole {
 			continue
 		}
-		raw, ok := fields[a.Name].value(e)
+		raw, ok := fields[name].value(e)
 		if !ok {
 			continue
 		}
@@ -796,7 +844,32 @@ func setFor(root *engine.Node, into string, fields map[string]Term, e env) map[s
 			continue // leave the wire form rather than lose the value
 		}
 		if formatted, err := sel.GetString(a.Name); err == nil && formatted != "" {
-			out[a.Name] = formatted
+			out[name] = formatted
+		}
+	}
+	return out
+}
+
+// named is an attribute as a lowering names it: its own name, or, inside an entry of
+// one of the kind's lists, the list's key before it.
+type named struct {
+	name string
+	attr *engine.Attribute
+}
+
+// authoredAttributes is every attribute a lowering may set on a kind: its own, and
+// those of the entry it adds to each of its lists.
+func authoredAttributes(iter *engine.Node) []named {
+	out := make([]named, 0, len(iter.Attributes))
+	for _, a := range iter.Attributes {
+		out = append(out, named{a.Name, a})
+	}
+	for _, c := range iter.Children {
+		key, _ := c.Match.(string)
+		if el := listIter(iter, key); el != nil {
+			for _, a := range el.Attributes {
+				out = append(out, named{key + "/" + a.Name, a})
+			}
 		}
 	}
 	return out
@@ -1077,6 +1150,24 @@ func unsatisfied(root *engine.Node, l Lowering) []string {
 	if iter == nil {
 		return nil
 	}
+	missing := unset(iter, "", l.set)
+	// An entry a lowering adds to a list is an element of it, held to the element's
+	// required fields.
+	lists := map[string]bool{}
+	for name := range l.set {
+		if list, _, nested := strings.Cut(name, "/"); nested && listIter(iter, list) != nil {
+			lists[list] = true
+		}
+	}
+	for list := range lists {
+		missing = append(missing, unset(listIter(iter, list), list+"/", l.set)...)
+	}
+	sort.Strings(missing)
+	return missing
+}
+
+// unset is every field iter requires that set, under prefix, leaves out.
+func unset(iter *engine.Node, prefix string, set map[string]Term) []string {
 	var missing []string
 	for _, a := range iter.Attributes {
 		if !a.Required || a.Default != nil {
@@ -1088,12 +1179,11 @@ func unsatisfied(root *engine.Node, l Lowering) []string {
 		if _, der := a.Meta["derived"]; der {
 			continue
 		}
-		if _, ok := l.set[a.Name]; ok {
+		if _, ok := set[prefix+a.Name]; ok {
 			continue
 		}
-		missing = append(missing, a.Name)
+		missing = append(missing, prefix+a.Name)
 	}
-	sort.Strings(missing)
 	return missing
 }
 

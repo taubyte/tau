@@ -27,8 +27,8 @@ import (
 
 // The modes, as the vocabulary spells them.
 const (
-	ModeStatic = specs.GatewayRouteHandlerModeStatic
-	ModeSPA    = specs.GatewayRouteHandlerModeSpa
+	ModeStatic = specs.GatewayRoutesEntryHandlerModeStatic
+	ModeSPA    = specs.GatewayRoutesEntryHandlerModeSpa
 )
 
 // DefaultIndex is what a directory returns when the route names no index.

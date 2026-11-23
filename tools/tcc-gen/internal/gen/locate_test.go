@@ -43,16 +43,16 @@ func TestACapturedBranchIsReportedAsTheDiscriminator(t *testing.T) {
 	require.True(t, model.Captures)
 	require.Equal(t, []string{"object", "streaming"}, model.Branch)
 
-	handler := locationOf(t, "gateway", "route/handler/kind")
-	require.True(t, handler.Captures, "a kind may be discriminated twice")
-	require.Equal(t, []string{"function", "service", "package", "gateway", "mcp", "agent", "bus"}, handler.Branch,
+	routing := locationOf(t, "gateway", "routing")
+	require.True(t, routing.Captures, "a kind may be discriminated twice")
+	require.Equal(t, []string{"routes", "router"}, routing.Branch,
 		"declaration order, which is the order an author reads them in")
 
-	// A PLAIN SEGMENT IS NOT A BRANCH. `route/cache/ttl` is authored under literals,
-	// so there is nothing to choose and nothing to report.
-	ttl := locationOf(t, "gateway", "route/cache/ttl")
+	// A PLAIN SEGMENT IS NOT A BRANCH. `cache/ttl` is authored under literals, so
+	// there is nothing to choose and nothing to report.
+	ttl := locationOf(t, "gateway", "cache/ttl")
 	require.Empty(t, ttl.Branch)
-	require.Equal(t, "route/cache/ttl", strings.Join(ttl.Authored, "/"))
+	require.Equal(t, "cache/ttl", strings.Join(ttl.Authored, "/"))
 }
 
 func TestTheReaderIsChosenByTheDeclaredType(t *testing.T) {

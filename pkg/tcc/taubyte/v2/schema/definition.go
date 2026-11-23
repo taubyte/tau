@@ -128,7 +128,7 @@ var secNetwork = Section("network", "Network", "How this workload is reached, an
 // (default `handler`) and Audit compares it with each use. This is the config's
 // word, not the artifact's; the component's WIT imports would be the better
 // source.
-var hostWorlds = []string{"handler", "authorizer", "http-authorizer", "dns-resolver", "instance-validator", "gateway-transformer", "proxy-transformer", "gateway-router", "proxy-router", "smtp-handler", "smtp-authorizer", "ssh-handler", "ssh-authorizer"}
+var hostWorlds = []string{"handler", "authorizer", "http-authorizer", "dns-resolver", "instance-validator", "gateway-transformer", "gateway-router", "proxy-router", "proxy-authorizer", "smtp-handler", "smtp-authorizer", "ssh-handler", "ssh-authorizer"}
 
 // HostWorlds is every host interface a workload may be built against, exported so
 // the tiers ask the compiler's question rather than keep copies.
@@ -140,7 +140,7 @@ func HostWorlds() []string { return append([]string(nil), hostWorlds...) }
 func runnableAttributes() []*Attribute {
 	base := []*Attribute{
 		String("implements", InSet(hostWorlds...), Default("handler"), InSection("code"),
-			Doc("Implements", "Which host interface this was built against. handler: takes a request. authorizer: takes a caller and an operation, answers with ops. gateway-transformer: takes a parsed HTTP request. proxy-transformer: takes bytes on a stream. gateway-router: takes a parsed HTTP request, decides which route or function should handle it. proxy-router: takes bytes on a stream, decides which target should receive the connection. smtp-handler: takes a received message. smtp-authorizer: takes a message's envelope, answers accept or reject. ssh-handler: takes an ssh session. ssh-authorizer: takes a user, key and what the session asks for, answers allow and the ops it gets.")),
+			Doc("Implements", "Which host interface this was built against. handler: takes a request. authorizer: takes a caller and an operation, answers with ops. gateway-transformer: takes a parsed HTTP request. gateway-router: takes a parsed HTTP request, decides which route or function should handle it. proxy-router: takes bytes on a stream, decides which target should receive the connection. proxy-authorizer: takes a connection about to be opened, answers allow or refuse. smtp-handler: takes a received message. smtp-authorizer: takes a message's envelope, answers accept or reject. ssh-handler: takes an ssh session. ssh-authorizer: takes a user, key and what the session asks for, answers allow and the ops it gets.")),
 	}
 	base = append(base, packageRef()...)
 	base = append(base,
@@ -216,41 +216,35 @@ func probeAttributes(name, section, doc string) []*Attribute {
 	}
 }
 
-// routerAttributes: a function that routes the request itself, in place of the
-// static route block, for routing that is a program rather than a table. The kind
-// is not written since only a function can be a router. Unlike a handler it does
-// not end the request, hence its own world.
-func routerAttributes(section, world string, at ...string) []*Attribute {
-	ns := append(append([]string{}, at...), "namespace")
-	nm := append(append([]string{}, at...), "name")
-	where := "instead of a static route"
-	if len(at) > 1 {
-		where = "instead of this route's handler"
-	}
+// routerAttributes: a function that routes the request itself, for routing that is
+// a program rather than a table, written instead of what it replaces. The kind is not
+// written since only a function can be a router. Unlike a handler it does not end the
+// request, hence its own world.
+func routerAttributes(section, world, instead string) []*Attribute {
 	return []*Attribute{
-		String(Key(ns...), IsNamespacePath(), InSection(section),
+		String(Key("router", "namespace"), IsNamespacePath(), InSection(section),
 			Doc("Router Namespace", "Where that function lives. Omitted means this resource's own scope, then its parents.")),
-		String(Key(nm...), IsVariableName(), Ref("function", ByName(), Serves()), InSection(section),
-			Doc("Router", "A function that decides where each request goes. Written "+where+", never beside one; it must be built against the "+world+" world.")),
+		String(Key("router", "name"), RequiredWhen(Key("routing"), "router"), IsVariableName(), Ref("function", ByName(), Serves()), InSection(section),
+			Doc("Router", "A function that decides where each "+what(world)+" goes. Written instead of "+instead+", never beside it; it must be built against the "+world+" world.")),
 	}
 }
 
-// httpAuthorizerAttributes guard traffic arriving at a name: per route or
-// gateway-wide, the route's answering. Not authorizerAttributes, which is asked
-// about a workload caller; this world is asked about the request and answers with
-// the ops it gets.
-func httpAuthorizerAttributes(at ...string) []*Attribute {
-	nm := append(append([]string{}, at...), "authorizer", "name")
-	ns := append(append([]string{}, at...), "authorizer", "namespace")
-	where := "any route this gateway serves"
-	if len(at) > 0 {
-		where = "this route"
+func what(world string) string {
+	if world == "proxy-router" {
+		return "connection"
 	}
+	return "request"
+}
+
+// httpAuthorizerAttributes guard the requests arriving at a gateway. Not
+// authorizerAttributes, which is asked about a workload caller; this world is asked
+// about the request and answers with the ops it gets.
+func httpAuthorizerAttributes() []*Attribute {
 	return []*Attribute{
 		// No Serves(): a guard is asked about traffic, not its destination.
-		String(Key(nm...), IsVariableName(), Ref("function", ByName()), InSection("policy"),
-			Doc("Authorizer", "A function that decides whether a request to "+where+" may pass, and answers with the ops the caller gets. It must be built against the http-authorizer world. A route's own answers instead of the gateway's.")),
-		String(Key(ns...), IsNamespacePath(), InSection("policy"),
+		String(Key("authorizer", "name"), IsVariableName(), Ref("function", ByName()), InSection("policy"),
+			Doc("Authorizer", "A function that decides whether a request to this gateway may pass, whatever route answers it, and answers with the ops the caller gets. It must be built against the http-authorizer world.")),
+		String(Key("authorizer", "namespace"), IsNamespacePath(), InSection("policy"),
 			Doc("Authorizer Namespace", "Where that function lives. Omitted means this resource's own scope, then its parents.")),
 	}
 }
@@ -433,7 +427,7 @@ func EnginesOf(kind string) []string {
 // handlerKinds are what may serve a route, closed so an unknown key is a compile
 // error. An agent answers a request like a function. A bus is reached through a
 // route like everything else, so it gets the whole pipeline (path, CORS, rate
-// limit, transformers, authorizer) rather than owning a name of its own.
+// limit, transformer, authorizer) rather than owning a name of its own.
 var handlerKinds = []string{"function", "service", "package", "gateway", "mcp", "agent", "bus"}
 
 // externalStreamEngines are pubsub clusters reached over the network, and
@@ -983,18 +977,18 @@ var V2Resources = []*Node{
 				Into("gateway",
 					Named(Attr("name")),
 					Carries(Concat(Text("serves website "), Attr("name"))),
-					Sets(Key("routing"), Text("route")),
-					Sets(Key("route", "path"), Attr("path")),
-					Sets(Key("route", "match"), Text("prefix")),
+					// One route, the gateway's only one.
+					Sets(Key("routing"), Text("routes")),
+					Sets(Key("routes", "path"), Attr("path")),
+					Sets(Key("routes", "match"), Text("prefix")),
 					// A no-op at /, and what a site built for / needs anywhere else.
-					Sets(Key("route", "strip_prefix"), Text("true")),
-					Sets(Key("route", "target"), Text("handler")),
-					Sets(Key("route", "handler", "kind"), Text("package")),
-					Sets(Key("route", "handler", "namespace"), Attr(Key("package", "namespace"))),
-					Sets(Key("route", "handler", "name"), Attr(Key("package", "name"))),
-					Sets(Key("route", "handler", "index"), Attr(Key("serve", "index"))),
-					Sets(Key("route", "handler", "mode"), Attr(Key("serve", "mode"))),
-					Sets(Key("route", "handler", "not_found"), Attr(Key("serve", "not_found"))),
+					Sets(Key("routes", "strip_prefix"), Text("true")),
+					Sets(Key("routes", "handler", "kind"), Text("package")),
+					Sets(Key("routes", "handler", "namespace"), Attr(Key("package", "namespace"))),
+					Sets(Key("routes", "handler", "name"), Attr(Key("package", "name"))),
+					Sets(Key("routes", "handler", "index"), Attr(Key("serve", "index"))),
+					Sets(Key("routes", "handler", "mode"), Attr(Key("serve", "mode"))),
+					Sets(Key("routes", "handler", "not_found"), Attr(Key("serve", "not_found"))),
 				),
 			),
 		)),
@@ -1193,63 +1187,37 @@ var V2Resources = []*Node{
 			Resource("certificate", "Certificate", "Certificate", "certificate"),
 		)),
 
-	// A gateway is a name, the policy at that name, and one route; many routes on one
-	// name is a gap, and mounting gateways beneath one another does not dedupe the
-	// policy. The handler switches on the target kind:
+	// A gateway is a name, the policy at that name, and the routes it serves in order:
+	// the first whose path and method match a request answers it, each ending in a
+	// handler. Or, instead of routes, one router: a function that says where every
+	// request goes.
 	//
-	//	handler:
-	//	    function:                 # or service / package / gateway / mcp
-	//	        namespace: /shop/eu   # omitted means the project root
-	//	        name: checkout
+	//	authorizer: {name: guard}
+	//	routes:
+	//	    - path: /checkout
+	//	      handler:
+	//	          function:             # or service / package / gateway / mcp / agent / bus
+	//	              namespace: /shop/eu
+	//	              name: checkout
 	DefineGroup("gateway",
 		resource(
 			// Every gateway answers on its generated name; a zone injects further names.
-			append(append(append(append(append(identityAttributes(),
-				routerAttributes("route", "gateway-router", "router")...),
-				routerAttributes("handler", "gateway-router", "route", "router")...),
-				// Either a router or routes, and inside a route a handler or its own router;
-				// the captured switch enforces exactly one.
-				String(Key("routing"), Path(Either("route", "router")), Captures(), Required(), InSection("route"),
-					Doc("Routing", "route: this gateway serves one path, declared below. router: a function decides where everything goes, and there are no static routes.")),
-				// Not Required: a router may route everything.
-				String(Key("route", "target"), Path("route", Either("handler", "router")), Captures(), InSection("handler"),
-					Doc("Target", "handler: where the request ends. router: a function that says where it should go.")),
-
-				// Nesting is declared by Path, never spelled into the key, so each level merges
-				// (engine/keys.go).
-				String(Key("route", "path"), RequiredWhen(Key("routing"), "route"), InSection("route"), Doc("Path", "The path served, e.g. \"/checkout\" or \"/\". Required when this gateway declares a route; a gateway with a router has no paths of its own.")),
-				String(Key("route", "match"), InSet("prefix", "exact", "regex"), Default("prefix"), InSection("route"), Doc("Match", "How the path is compared: prefix, exact, or regex.")),
-				// A site built for / mounted at /docs 404s on every page unless the prefix is
-				// stripped; a service usually wants it kept. False by default; the audit
-				// reports a package mounted at a prefix without it.
-				Bool(Key("route", "strip_prefix"), InSection("route"),
-					Doc("Strip Prefix", "Remove the matched path prefix before handing the request on. A package's files mounted anywhere but / usually want this.")),
-				StringSlice(Key("route", "methods"), EachInSet(HttpMethods...), InSection("route"), Doc("Methods", "HTTP methods answered. Omit for any. GET/HEAD/OPTIONS read, the rest write.")),
-
+			append(append(append(identityAttributes(),
+				routerAttributes("routes", "gateway-router", "routes")...),
+				String(Key("routing"), Path(Either("routes", "router")), Captures(), Required(), InSection("routes"),
+					Doc("Routing", "routes: each request goes to the first route matching it. router: a function picks where every request goes.")),
 				// What the gateway keeps of an answer, so a name served in many regions answers
 				// where the caller is without asking a handler that may run in one. A release is
 				// a new key, so a deploy is never answered from the one before.
-				Duration(Key("route", "cache", "ttl"), PerEnv(), InSection("cache"),
+				Duration(Key("cache", "ttl"), PerEnv(), InSection("cache"),
 					Doc("Cache For", "Keep a GET or HEAD answer this long when the handler's Cache-Control does not say; its s-maxage or max-age wins, and no-store, private or a Set-Cookie keeps it out. Omitted keeps nothing.")),
-				StringSlice(Key("route", "cache", "vary"), InSection("cache"),
+				StringSlice(Key("cache", "vary"), InSection("cache"),
 					Doc("Vary On", "Request headers that make two answers different, besides the method, path and query.")),
 
-				// One handler and no weight: traffic splitting is not expressible here.
-				String(Key("route", "handler", "kind"), Path("route", "handler", Either(handlerKinds...)), Captures(), Field("HandlerKind"), InSection("handler"), Doc("Handler", "Which kind serves this path (the key selects the handler block).")),
-				String(Key("route", "handler", "namespace"), Path("route", "handler", Either(handlerKinds...), "namespace"), InSection("handler"), Doc("Namespace", "Path to the namespace holding the handler, e.g. \"/shop/eu\". Omitted means the project root.")),
-				// Required once there is a handler, so a route cannot name a kind and no
-				// resource; not outright, since a router has no handler block.
-				String(Key("route", "handler", "name"), Path("route", "handler", Either(handlerKinds...), "name"), RequiredWhen(Key("route", "target"), "handler"), IsVariableName(), Ref("", KindFrom(Key("route", "handler", "kind")), ByName(), Serves()), InSection("handler"), Doc("Name", "The handler resource's name within that namespace. Where it runs in fewer regions than this gateway, a tunnel has to let it through.")),
-				String(Key("route", "handler", "port"), Path("route", "handler", Either(handlerKinds...), "port"), IsVariableName(), InSection("handler"), Doc("Port", "Which of the handler's ports to reach, by name. A workload listening on more than one has to be told which, and the number is never written here — the platform assigns the external one, and there may be several instances of the workload on one host.")),
-
-				// A package handler is its built files, served by the gateway itself: only an
-				// assets package has files to serve (checkServedPackages).
-				String(Key("route", "handler", "index"), Path("route", "handler", "package", "index"), InSection("handler"), ShowWhen(Key("route", "handler", "kind"), "package"),
-					Doc("Index Document", "What a request for a directory returns. Omitted means index.html.")),
-				String(Key("route", "handler", "mode"), Path("route", "handler", "package", "mode"), InSet(staticServing, spaServing), InSection("handler"), ShowWhen(Key("route", "handler", "kind"), "package"),
-					Doc("Mode", "static: an unmatched path returns the not-found document with 404. spa: it returns the index document with 200. Omitted means static.")),
-				String(Key("route", "handler", "not_found"), Path("route", "handler", "package", "not_found"), InSection("handler"), ShowWhen(Key("route", "handler", "kind"), "package"),
-					Doc("Not Found Document", "Returned with 404 for a path the package does not have, in static mode. Omitted means a bare 404.")),
+				String(Key("transformer", "name"), IsVariableName(), Ref("function", ByName()), InSection("transformer"),
+					Doc("Transformer", "A function every request passes through before it is routed. It must be built against the gateway-transformer world. When it fails, the request fails.")),
+				String(Key("transformer", "namespace"), IsNamespacePath(), InSection("transformer"),
+					Doc("Transformer Namespace", "Where that function lives. Omitted means this resource's own scope, then its parents.")),
 
 				// The gateway's own name, unknowable when a generated host is written, so cors
 				// can allow it.
@@ -1260,14 +1228,14 @@ var V2Resources = []*Node{
 				Int(Key("rate_limit", "rpm"), PerEnv(), InSection("policy"), Doc("Rate Limit", "Requests per minute.")),
 				Int(Key("rate_limit", "burst"), PerEnv(), InSection("policy"), Doc("Burst", "Requests allowed above the sustained rate.")),
 				String(Key("rate_limit", "key"), InSection("policy"), Doc("Rate Limit Key", "What the limit is counted per: \"ip\" or \"header:<name>\".")),
-			), httpAuthorizerAttributes()...), httpAuthorizerAttributes("route")...),
-			Nested(transformersGroup()),
-			GroupDoc("A name, the policy at it, and what it serves — one static route, or a function that routes."), Category("internet"), Icon("route"), Footprint(),
+			), httpAuthorizerAttributes()...),
+			Nested(routesGroup()),
+			GroupDoc("A name, the policy at it, and what it serves: routes tried in order, each ending in a handler, or one function that routes."), Category("internet"), Icon("route"), Footprint(),
 			Answers(),
-			secIdentity, secTransformers,
-			Section("route", "Route", "The path served and how it is matched."),
-			Section("handler", "Handler", "What serves it."),
+			secIdentity,
+			Section("routes", "Routes", "The paths served, tried in order, and what serves each."),
 			Section("cache", "Cache", "What this name keeps of an answer, and for how long."),
+			Section("transformer", "Transformer", "The function every request passes through first."),
 			Section("policy", "Policy", "Who may reach this, and how often — the authorizer, CORS and rate limiting."),
 			Resource("gateway", "Gateway", "Gateway", "gateway"),
 		)),
@@ -1285,7 +1253,7 @@ var V2Resources = []*Node{
 	DefineGroup("proxy",
 		resource(
 			append(append(append(identityAttributes(), certificateDefault("listener")...),
-				routerAttributes("forward", "proxy-router", "router")...),
+				routerAttributes("forward", "proxy-router", "forward")...),
 				String(Key("routing"), Path(Either("forward", "router")), Captures(), Required(), InSection("forward"),
 					Doc("Routing", "forward: every connection goes to the workload named below. router: a function picks one per connection.")),
 				// No `protocol` field: a tunnel is a reliable ordered stream, so only TCP is
@@ -1326,28 +1294,34 @@ var V2Resources = []*Node{
 					Doc("Concurrent", "How many connections may be open at once from one source. The limit that matters when a protocol holds its socket open.")),
 				String(Key("rate_limit", "key"), InSet("ip", "subnet"), Default("ip"), InSection("limits"),
 					Doc("Counted Per", "ip: each address separately. subnet: per /24 and /64, which is what stops one host with an address range from being many clients.")),
+
+				// Asked before a connection is forwarded or routed, so it guards both.
+				String(Key("authorizer", "name"), IsVariableName(), Ref("function", ByName()), InSection("policy"),
+					Doc("Authorizer", "A function that decides whether a connection may be opened, before it is forwarded or routed. It must be built against the proxy-authorizer world.")),
+				String(Key("authorizer", "namespace"), IsNamespacePath(), InSection("policy"),
+					Doc("Authorizer Namespace", "Where that function lives. Omitted means this resource's own scope, then its parents.")),
 			),
-			Nested(transformersGroup()),
 			GroupDoc("An allocated address that accepts a raw connection and streams it to a workload over p2p — to a fixed one, or to whichever a function picks. For everything a gateway cannot parse."), Category("internet"), Icon("plug"),
 			Answers(),
-			secIdentity, secTransformers,
+			secIdentity,
 			Section("listener", "Listener", "The protocol carried, the name it is reached by, and whether TLS stops here."),
 			Section("forward", "Forward", "The workload on the other end."),
+			Section("policy", "Policy", "Who may connect."),
 			Section("limits", "Limits", "What one source may open, and how fast."),
 			Resource("proxy", "Proxy", "Proxy", "proxy"),
 		)),
 
 	// Mail received for a domain of the project, each message routed by recipient.
 	// postmaster answers port 25 once for the cloud: MX for every declared domain
-	// points at it, it checks the sender before any rule runs, and it holds what it
+	// points at it, it checks the sender before any route runs, and it holds what it
 	// could not deliver yet in its own queue, which nothing here names.
 	//
 	//	domain: shop.example.com
-	//	rules:
+	//	routes:
 	//	    - to: orders
 	//	      function: {name: intake}
 	//	    - to: "*"
-	//	      storage: {name: mailbox}
+	//	      storage: {name: mailbox, path: "{domain}/{local}/{date}/{id}.eml"}
 	DefineGroup("smtp",
 		resource(
 			append(commonAttributes(
@@ -1355,12 +1329,12 @@ var V2Resources = []*Node{
 					Doc("Domain", "The domain mail is received for, e.g. \"shop.example.com\", in a zone of this project, which publishes its MX.")),
 				Bytes("max_size", InSection("mail"),
 					Doc("Max Size", "The largest message accepted, e.g. \"25MB\". Absent means postmaster's own limit.")),
-			), guardAttributes("smtp-authorizer", "a message to any rule is accepted")...),
-			Nested(mailRulesGroup()),
+			), guardAttributes("smtp-authorizer", "a message is accepted, whichever route takes it")...),
+			Nested(mailRoutesGroup()),
 			GroupDoc("Mail received for a domain, each message routed by its recipient to a function, worker, service or storage."), Category("internet"), Icon("mail"),
 			secIdentity,
 			Section("mail", "Mail", "The domain received for, and what a message may weigh."),
-			Section("rules", "Rules", "Which recipient goes where, first match first."),
+			Section("routes", "Routes", "Which recipient goes where, first match first."),
 			Section("policy", "Policy", "Who decides whether a message is accepted."),
 			Resource("smtp", "SMTP", "SMTP", "smtp"),
 		)),
@@ -1372,12 +1346,12 @@ var V2Resources = []*Node{
 	//
 	//	routes:
 	//	    - user: files
-	//	      storage: {name: uploads}
+	//	      storage: {name: uploads, path: "home/{user}"}
 	//	    - user: deploy
 	//	      service: {name: api}
 	DefineGroup("ssh",
 		resource(
-			append(commonAttributes(), guardAttributes("ssh-authorizer", "a session on any route is opened")...),
+			append(commonAttributes(), guardAttributes("ssh-authorizer", "a session is opened, whichever route takes it")...),
 			Nested(sshRoutesGroup()),
 			GroupDoc("An SSH gateway: each session routed by its user to a storage (sftp), a service (shell or a forwarded port), or a worker or function that answers it."), Category("internet"), Icon("prompt"),
 			Answers(),
@@ -1954,10 +1928,8 @@ func stepsGroup() *Node {
 		String("name", Required(), IsVariableName(), NotNamed(terminalStep), InSection("steps"),
 			Doc("Step", "What this step is called. Another step's on-error names it, the queue it becomes is named after it, and a start names one.")),
 
-		// Which key is present is the step's type: no `type:` and no captured Either(),
-		// because a list element is written back as data and a captured key would land in
-		// the yaml and be refused on the next compile. checkWorkflows refuses a step
-		// opening two, the one mutual exclusion here that is a check, not an Either().
+		String(Key("does"), Path(Either("call", "wait")), Captures(), Required(), InSection("steps"),
+			Doc("Does", "call: run a function. wait: pause, then carry on.")),
 		String(Key("call", "function"), Path("call", "function"), IsVariableName(), Ref("function", ByName()), InSection("steps"),
 			Doc("Function", "The function this step runs.")),
 		String(Key("call", "namespace"), Path("call", "namespace"), IsNamespacePath(), InSection("steps"),
@@ -1973,7 +1945,7 @@ func stepsGroup() *Node {
 		// Not a Duration(): scalar codecs do not run inside a list element, so the driver
 		// parses the string.
 		String(Key("wait"), Path("wait"), InSection("steps"),
-			Doc("Wait", "Pause for this long, then carry on: a human string (e.g. \"30s\", \"1h\"). A step waits or calls, never both.")),
+			Doc("Wait", "Pause for this long, then carry on: a human string (e.g. \"30s\", \"1h\").")),
 
 		// Attempts, not retries: it lands in the queue's `max_attempts`, which counts
 		// runs, so the lowering copies rather than computes.
@@ -2008,18 +1980,21 @@ const (
 )
 
 // injectGroup is the names a zone points at the resources answering on them. Which
-// key under `to` is present is the target's kind: no captured Either(), because a
-// list element is written back as data (checkInjects refuses none or two).
+// key under `to` is present is the target's kind: no captured Either(), which chooses
+// between blocks, and each target is a name (checkInjects refuses none or two).
 //
 //	inject:
 //	    - name: shop          # shop.example.com
 //	      to: {gateway: shop}
 //	    - name: "@"           # the apex
 //	      to: {proxy: edge, namespace: /eu}
+//	      srv: postgres       # _postgres._tcp.example.com, at the proxy's port
 func injectGroup() *Node {
 	return DefineList("inject", []*Attribute{
 		String("name", Required(), IsZoneName(), InSection("inject"),
 			Doc("Name", "The name within this zone, e.g. \"shop\" for shop.example.com, or \"@\" for the zone apex.")),
+		String(Key("to", "kind"), Path("to", Either(injectKinds...)), Captures(), Required(), InSection("inject"),
+			Doc("To", "Which kind answers on this name (the key selects it): a gateway, a website or a proxy.")),
 		String(Key("to", "gateway"), Path("to", "gateway"), IsVariableName(), Ref("gateway", ByName(), Serves()), InSection("inject"),
 			Doc("Gateway", "The gateway answering on this name.")),
 		String(Key("to", "website"), Path("to", "website"), IsVariableName(), Ref("website", ByName(), Serves()), InSection("inject"),
@@ -2028,79 +2003,107 @@ func injectGroup() *Node {
 			Doc("Proxy", "The proxy answering on this name. A proxy owns its address, so no other entry may name it too.")),
 		String(Key("to", "namespace"), Path("to", "namespace"), IsNamespacePath(), InSection("inject"),
 			Doc("Namespace", "Where that resource lives. Omitted means this zone's own scope, then its parents.")),
+		String("srv", IsServiceName(), InSection("inject"),
+			Doc("Service", "The IANA service a proxy here speaks, e.g. \"postgres\". Publishes _postgres._tcp beside this name, pointing at the port the proxy was given. A proxy only.")),
 	}, GroupDoc("The names this zone points at a gateway, website or proxy. Each still answers on its generated name too."))
 }
 
-// guardAttributes are the authorizer a mail or session door asks: on the resource
-// it covers every rule, and a rule's own answers instead.
+// guardAttributes are the one authorizer a mail or session door asks, for the
+// whole resource.
 func guardAttributes(world, what string) []*Attribute {
 	return []*Attribute{
 		String(Key("authorizer", "name"), Path("authorizer", "name"), IsVariableName(), Ref("function", ByName()), InSection("policy"),
-			Doc("Authorizer", "A function deciding whether "+what+". It must be built against the "+world+" world. A rule's own answers instead of the resource's.")),
+			Doc("Authorizer", "A function deciding whether "+what+". It must be built against the "+world+" world.")),
 		String(Key("authorizer", "namespace"), Path("authorizer", "namespace"), IsNamespacePath(), InSection("policy"),
 			Doc("Authorizer Namespace", "Where that function lives. Omitted means this resource's own scope, then its parents.")),
 	}
 }
 
-// doorTargets are where a mail rule or an ssh route sends what it matched: exactly
-// one of these kinds, by name; a service also by one of its ports.
+// doorTargets are where a mail or an ssh route sends what it matched: one of
+// these kinds, the key written selecting it, by name.
 func doorTargets(section string, kinds ...string) []*Attribute {
-	var out []*Attribute
-	for _, kind := range kinds {
-		out = append(out,
-			String(Key(kind, "name"), Path(kind, "name"), IsVariableName(), Ref(kind, ByName(), Serves()), InSection(section),
-				Doc(title(kind), "The "+kind+" it goes to.")),
-			String(Key(kind, "namespace"), Path(kind, "namespace"), IsNamespacePath(), InSection(section),
-				Doc(title(kind)+" Namespace", "Where that "+kind+" lives. Omitted means this resource's own scope, then its parents.")))
+	return []*Attribute{
+		String(Key("target", "kind"), Path(Either(kinds...)), Captures(), Required(), InSection(section),
+			Doc("Target", "Which kind it goes to (the key selects the block).")),
+		String(Key("target", "name"), Path(Either(kinds...), "name"), Required(), IsVariableName(), Ref("", KindFrom(Key("target", "kind")), ByName(), Serves()), InSection(section),
+			Doc("Name", "The resource it goes to.")),
+		String(Key("target", "namespace"), Path(Either(kinds...), "namespace"), IsNamespacePath(), InSection(section),
+			Doc("Namespace", "Where that resource lives. Omitted means this resource's own scope, then its parents.")),
 	}
-	return out
 }
 
-// MailTargets and SessionTargets are what a mail rule and an ssh route may name.
+// MailTargets and SessionTargets are what a mail route and an ssh route may name.
 var (
 	MailTargets    = []string{"function", "worker", "service", "storage"}
 	SessionTargets = []string{"storage", "service", "worker", "function"}
 )
 
-func mailRulesGroup() *Node {
+func mailRoutesGroup() *Node {
 	attrs := append([]*Attribute{
-		String("to", Required(), InSection("rules"),
+		String("to", Required(), InSection("routes"),
 			Doc("To", "The recipient's local part, e.g. \"orders\" for orders@ the domain, or \"*\" for any. Matched in order; \"*\" comes last.")),
-	}, doorTargets("rules", MailTargets...)...)
-	attrs = append(attrs, String(Key("service", "port"), Path("service", "port"), IsVariableName(), InSection("rules"),
-		Doc("Service Port", "Which of the service's named ports the message is handed to, over SMTP.")))
-	attrs = append(attrs, guardAttributes("smtp-authorizer", "a message to this rule is accepted")...)
-	return DefineList("rules", attrs, GroupDoc("Which recipient goes where. The first rule matching a recipient takes the message."))
+	}, doorTargets("routes", MailTargets...)...)
+	attrs = append(attrs,
+		String(Key("target", "port"), Path("service", "port"), IsVariableName(), InSection("routes"), ShowWhen(Key("target", "kind"), "service"),
+			Doc("Service Port", "Which of the service's named ports the message is handed to, over SMTP.")),
+		// {id} is the message's own, so two messages never land on one key.
+		String(Key("target", "path"), Path("storage", "path"), IsPathTemplate("{id}", mailPlaceholders...), InSection("routes"), ShowWhen(Key("target", "kind"), "storage"),
+			Doc("Storage Path", "Where each message is kept in the storage, e.g. \"{domain}/{local}/{date}/{id}.eml\". Required for a storage, and it must hold {id}. {to} is the recipient, {local} and {domain} its two halves, {date} the day it was received (2006-01-02), {id} the message's own.")))
+	return DefineList("routes", attrs, GroupDoc("Which recipient goes where. The first route matching a recipient takes the message."))
 }
+
+// mailPlaceholders are what a mail route's storage path may be filled from.
+var mailPlaceholders = []string{"{to}", "{local}", "{domain}", "{date}", "{id}"}
 
 func sshRoutesGroup() *Node {
 	attrs := append([]*Attribute{
 		String("user", Required(), InSection("routes"),
 			Doc("User", "The user a client signs in as, e.g. \"deploy\" in ssh deploy@…, or \"*\" for any. Matched in order; \"*\" comes last.")),
 	}, doorTargets("routes", SessionTargets...)...)
-	attrs = append(attrs, String(Key("service", "port"), Path("service", "port"), IsVariableName(), InSection("routes"),
-		Doc("Service Port", "Which of the service's named ports the session forwards to. Absent means a shell or command in the service's instance.")))
-	attrs = append(attrs, guardAttributes("ssh-authorizer", "a session on this route is opened")...)
+	attrs = append(attrs,
+		String(Key("target", "port"), Path("service", "port"), IsVariableName(), InSection("routes"), ShowWhen(Key("target", "kind"), "service"),
+			Doc("Service Port", "Which of the service's named ports the session forwards to. Absent means a shell or command in the service's instance.")),
+		String(Key("target", "path"), Path("storage", "path"), IsPathTemplate("", "{user}"), InSection("routes"), ShowWhen(Key("target", "kind"), "storage"),
+			Doc("Storage Path", "The part of the storage the session sees as its root, e.g. \"home/{user}\", where {user} is the user signed in as. Omitted means the whole storage.")))
 	return DefineList("routes", attrs, GroupDoc("Which user goes where. The first route matching a user takes the session."))
 }
 
-func transformersGroup() *Node {
-	return DefineList("transformers", []*Attribute{
-		String("namespace", IsNamespacePath(), InSection("transformers"),
-			Doc("Namespace", "Path to the namespace holding the function, e.g. \"/shop/eu\". Omitted means this scope, then its parents.")),
-		String("name", Required(), IsVariableName(), Ref("function", ByName()), InSection("transformers"),
-			Doc("Name", "The function's name within that namespace.")),
+// routesGroup is what a gateway serves, in order: the first route whose path and
+// method match a request answers it, with its handler.
+func routesGroup() *Node {
+	return DefineList("routes", []*Attribute{
+		String("path", Required(), InSection("routes"),
+			Doc("Path", "The path served, e.g. \"/checkout\" or \"/\".")),
+		String("match", InSet("prefix", "exact", "regex"), Default("prefix"), InSection("routes"),
+			Doc("Match", "How the path is compared: prefix, exact, or regex.")),
+		// A site built for / mounted at /docs 404s on every page unless the prefix is
+		// stripped; a service usually wants it kept. The audit reports a package mounted
+		// at a prefix without it.
+		Bool("strip_prefix", InSection("routes"),
+			Doc("Strip Prefix", "Remove the matched path prefix before handing the request on. A package's files mounted anywhere but / usually want this.")),
+		StringSlice("methods", EachInSet(HttpMethods...), InSection("routes"),
+			Doc("Methods", "HTTP methods answered. Omit for any. GET/HEAD/OPTIONS read, the rest write.")),
 
-		// The one decision that is genuinely per-use. It is also the one with a
-		// dangerous default in both directions, so it is stated rather than assumed:
-		// a filter that fails open stops filtering exactly when something is wrong,
-		// and an enrichment that fails closed takes the site down to add a header.
-		String("fail", InSet("closed", "open"), Default("closed"), InSection("transformers"),
-			Doc("On Failure", "What happens to traffic if this transformer errors or times out: \"closed\" rejects it, \"open\" passes it through untransformed.")),
-	}, GroupDoc("Functions traffic passes through, in the order they run."))
+		// One handler and no weight: traffic splitting is not expressible here.
+		String(Key("handler", "kind"), Path("handler", Either(handlerKinds...)), Captures(), Required(), Field("HandlerKind"), InSection("routes"),
+			Doc("Handler", "Which kind serves this path (the key selects the handler block).")),
+		String(Key("handler", "namespace"), Path("handler", Either(handlerKinds...), "namespace"), IsNamespacePath(), InSection("routes"),
+			Doc("Namespace", "Path to the namespace holding the handler, e.g. \"/shop/eu\". Omitted means the project root.")),
+		String(Key("handler", "name"), Path("handler", Either(handlerKinds...), "name"), Required(), IsVariableName(), Ref("", KindFrom(Key("handler", "kind")), ByName(), Serves()), InSection("routes"),
+			Doc("Name", "The handler resource's name within that namespace. Where it runs in fewer regions than this gateway, a tunnel has to let it through.")),
+		String(Key("handler", "port"), Path("handler", Either(handlerKinds...), "port"), IsVariableName(), InSection("routes"),
+			Doc("Port", "Which of the handler's ports to reach, by name. A workload listening on more than one has to be told which, and the number is never written here — the platform assigns the external one, and there may be several instances of the workload on one host.")),
+
+		// A package handler is its built files, served by the gateway itself: only an
+		// assets package has files to serve (checkServedPackages).
+		String(Key("handler", "index"), Path("handler", "package", "index"), InSection("routes"), ShowWhen(Key("handler", "kind"), "package"),
+			Doc("Index Document", "What a request for a directory returns. Omitted means index.html.")),
+		String(Key("handler", "mode"), Path("handler", "package", "mode"), InSet(staticServing, spaServing), InSection("routes"), ShowWhen(Key("handler", "kind"), "package"),
+			Doc("Mode", "static: an unmatched path returns the not-found document with 404. spa: it returns the index document with 200. Omitted means static.")),
+		String(Key("handler", "not_found"), Path("handler", "package", "not_found"), InSection("routes"), ShowWhen(Key("handler", "kind"), "package"),
+			Doc("Not Found Document", "Returned with 404 for a path the package does not have, in static mode. Omitted means a bare 404.")),
+	}, GroupDoc("The paths this gateway serves, tried in the order written: the first matching a request answers it."))
 }
-
-var secTransformers = Section("transformers", "Transformers", "Functions traffic passes through, in the order they run.")
 
 // When a variable is handed over: at run, at build, or both. A build-time secret
 // reaches a build as a reference instead of being pasted into a script. The legal

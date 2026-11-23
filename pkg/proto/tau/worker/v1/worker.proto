@@ -127,7 +127,7 @@ message RouteRequest {
 // kind, the namespace holding it, and its name.
 //
 // AN ADDRESS AND NEVER A WORKLOAD. What runs it is the gateway's business, which
-// is what keeps placement, metering, timeouts and the transformer chain in one
+// is what keeps placement, metering, timeouts and the transformer in one
 // place rather than in every router anybody writes.
 message Destination {
   string kind = 1;
@@ -161,7 +161,7 @@ message Connection {
   string source = 1;
 
   // The name this proxy answers on, and how a client looked it up. One router
-  // or one transformer can serve several proxies, so it has to be able to tell
+  // or one authorizer can serve several proxies, so it has to be able to tell
   // which connection it is deciding about.
   string host = 2;
   string protocol = 3;
@@ -205,8 +205,8 @@ message Endpoint {
 //
 // THERE IS NO ARM THAT ANSWERS. A gateway router can serve a request itself
 // because a response is a thing this vocabulary can spell; a raw stream has no
-// such shape, and an arm that handed back bytes would be a transformer wearing
-// a router's name.
+// such shape, and an arm that handed back bytes would be the router carrying the
+// conversation itself.
 message DirectResponse {
   oneof decision {
     Endpoint to = 1;
@@ -215,66 +215,28 @@ message DirectResponse {
   }
 }
 
-// ShapeRequest runs one chunk of a connection through a PROXY TRANSFORMER.
-//
-// IT IS ONE CALL PER CHUNK, PER DIRECTION, and that is the cost of declaring a
-// transformer on a proxy: it is priced in bytes rather than in requests. The
-// `concurrent` limit in the vocabulary is what bounds how many conversations
-// can be paying it at once.
-message ShapeRequest {
+// AuthorizeRequest asks a PROXY AUTHORIZER whether one connection may be carried,
+// once, before it is forwarded or routed.
+message AuthorizeRequest {
   Target target = 1;
   Connection connection = 2;
-
-  // Which way these bytes are going.
-  enum Direction {
-    // From the client toward the workload.
-    DIRECTION_INBOUND = 0;
-    // From the workload back to the client.
-    DIRECTION_OUTBOUND = 1;
-  }
-  Direction way = 3;
-
-  // What this transformer handed back the last time it was called for this
-  // connection and this direction. Empty on the first chunk.
-  //
-  // THE HOST CARRIES IT so the instance does not have to. A transformer that
-  // kept its own state would need one instance per connection, pinned to the
-  // node that connection landed on for as long as it lives.
-  bytes state = 4;
-
-  // The bytes that just arrived. Empty when `last` is set and nothing arrived
-  // with the close.
-  bytes chunk = 5;
-
-  // The other end is done writing this direction: the transformer's last
-  // chance to emit what it has been holding.
-  bool last = 6;
 }
 
-// Shaped is what to pass on, and what to remember.
-message Shaped {
-  // The bytes to send on. May be EMPTY — a transformer buffering a frame
-  // passes nothing until it has one — and may be longer or shorter than the
-  // chunk it was given.
-  bytes out = 1;
-  // What to hand back on the next chunk of this connection and direction.
-  bytes state = 2;
-}
-
-// ShapeResponse is what the proxy transformer decided.
+// AuthorizeResponse is what the proxy authorizer decided.
 //
-// THERE IS NO "CARRY ON UNCHANGED" ARM. A transformer that wants the bytes
-// through says so by passing them back, because a convention where an absent
-// answer meant pass-through would make a transformer that crashed
-// indistinguishable from one that agreed.
-message ShapeResponse {
+// A REFUSAL IS A DECISION and not a failure; an authorizer that could not be run
+// is an RPC error, and the proxy refuses the connection either way.
+message AuthorizeResponse {
   oneof verdict {
-    Shaped pass = 1;
-    // Close the connection. The reason goes to the operator's log, because a
-    // raw socket has nowhere to write one.
-    string close = 2;
+    Allowed allow = 1;
+    // Close the connection. The reason goes to the operator's log, because a raw
+    // socket has nowhere to write one.
+    string refuse = 2;
   }
 }
+
+// Allowed is a proxy authorizer carrying a connection on.
+message Allowed {}
 
 // LookupRequest asks a zone's DNS RESOLVER about one name: the question a dns node
 // could not answer from the zone's records.
@@ -427,8 +389,8 @@ service WorkerService {
   // Direct asks one proxy router where a connection should go.
   rpc Direct(DirectRequest) returns (DirectResponse);
 
-  // Shape runs one chunk of a connection through one proxy transformer.
-  rpc Shape(ShapeRequest) returns (ShapeResponse);
+  // Authorize asks one proxy authorizer whether a connection may be carried.
+  rpc Authorize(AuthorizeRequest) returns (AuthorizeResponse);
 
   // Lookup asks one zone's DNS resolver about one name.
   rpc Lookup(LookupRequest) returns (LookupResponse);

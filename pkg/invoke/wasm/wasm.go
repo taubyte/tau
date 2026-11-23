@@ -65,14 +65,14 @@ var (
 		WorldHandler:            true,
 		WorldGatewayTransformer: true,
 		WorldGatewayRouter:      true,
-		WorldProxyTransformer:   true,
+		WorldProxyAuthorizer:    true,
 		WorldProxyRouter:        true,
 	}
 
 	worldExports = map[string]string{
 		WorldGatewayTransformer: transformExport,
 		WorldGatewayRouter:      routeExport,
-		WorldProxyTransformer:   shapeExport,
+		WorldProxyAuthorizer:    connectionExport,
 		WorldProxyRouter:        directExport,
 	}
 )
@@ -265,9 +265,10 @@ func (r *Runtime) Start(ctx context.Context, spec invoke.Spec) (invoke.Instance,
 		return nil, fmt.Errorf("%w: %s", ErrNoArtifact, spec.Name)
 	}
 
-	// Which world this spec is. Handler, transformers and routers are pooled (none of
-	// their answers can be kept), and the instance remembers its world so the wrong
-	// export is never called; authorizers and validators have their own entry points.
+	// Which world this spec is. Handlers, transformers, routers and the proxy's
+	// authorizer are pooled (none of their answers can be kept), and the instance
+	// remembers its world so the wrong export is never called; the gateway's
+	// authorizers and validators have their own entry points.
 	world := spec.Settings[SettingImplements]
 	if world == "" {
 		world = WorldHandler

@@ -1,9 +1,9 @@
 id: 5d17382a-bfbd-4959-bd4c-30fb6a918710
 description: the one way in
-route:
-    path: /
-    match: prefix
-    methods: [GET, POST]
-    handler:
-        function:
-            name: answer
+routes:
+    - path: /
+      match: prefix
+      methods: [GET, POST]
+      handler:
+          function:
+              name: answer

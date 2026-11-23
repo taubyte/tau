@@ -98,9 +98,9 @@ test("session: edit typed fields, compile reflects the edit, save writes YAML", 
   assert.equal(await fn.implements(), "gateway-transformer", "read typed enum");
 
   await fn.setMemory("64MB");
-  await fn.setImplements("proxy-transformer");
+  await fn.setImplements("proxy-authorizer");
   assert.equal(await fn.memory(), "64MB", "read back edited memory");
-  assert.equal(await fn.implements(), "proxy-transformer");
+  assert.equal(await fn.implements(), "proxy-authorizer");
 
   const compiled = await session.compile({ branch: "main" });
   // v1 compiled memory to the resource root; v2 keeps it under `execution`,
@@ -238,31 +238,35 @@ test("session: generate mints a DSL-declared id, and validation is field-attribu
 // against the shape that replaced it.
 test("session: a git backing is a URL, so no provider is named anywhere", async () => {
   const files = fixtureFiles();
-  // A component on a self-hosted GitLab: if anything in the walk special-cased
+  // A package on a self-hosted GitLab: if anything in the walk special-cased
   // github, these read as undefined instead of naming the host.
   write(
     files,
-    "/component/gitlab_lib.yaml",
+    "/package/gitlab_lib.yaml",
     "id: b7d433ce-1198-8649-9e86-65b495af8899\n" +
-      "description: a component that lives nowhere near github\n" +
+      "description: a package that lives nowhere near github\n" +
+      "type: wasm\n" +
       "source:\n  git: https://gitlab.acme.internal/acme/lib\n  branch: release\n" +
-      "build:\n  script:\n    image: taubyte/go-wasi:v2\n    path: .taubyte/build.sh\n    output: lib.wasm\n",
+      "output: lib.wasm\n" +
+      "build:\n  steps:\n    - name: build\n      image: taubyte/go-wasi:v2\n      commands: [.taubyte/build.sh]\n",
   );
   const session = await open(memFs(files), "/");
 
-  const elsewhere = session.component("gitlab_lib");
+  const elsewhere = session.package("gitlab_lib");
   assert.equal(await elsewhere.kind(), "git", "the source discriminator, whoever hosts it");
   assert.equal(await elsewhere.git(), "https://gitlab.acme.internal/acme/lib");
   assert.equal(await elsewhere.branch(), "release");
 
   // ...and the fixture's own, on a different host, through the same accessors.
-  const paylib = session.component("paylib");
+  const paylib = session.package("paylib");
   assert.equal(await paylib.git(), "https://github.com/acme/paylib");
   assert.equal(await paylib.branch(), "main");
 
-  // A resource with no git block is not repo-backed, and says so rather than
+  // A package built from an image is not repo-backed, and says so rather than
   // inventing a host. (Absent reads as null, see the note above.)
-  const unbacked = await session.function(FN_NAME).git();
+  const image = session.package("api_image");
+  assert.equal(await image.kind(), "image");
+  const unbacked = await image.git();
   assert.ok(unbacked === undefined || unbacked === null, "no git block is not repo-backed");
   await session.close();
 });
@@ -298,20 +302,24 @@ test("session: kind-keyed addressing, listing and existence", async () => {
     ks.filter((k) => !k.container).map((k) => k.group).sort(),
     [
       "agent",
-      "service",
       "bus",
       "cache",
+      "certificate",
       "channel",
-      "component",
       "cron",
       "database",
       "function",
       "gateway",
       "mcp",
       "model",
+      "package",
       "proxy",
+      "replication",
       "sandbox",
       "secret",
+      "service",
+      "smtp",
+      "ssh",
       "storage",
       "stream",
       "sync",
@@ -404,7 +412,7 @@ test("session: branching fields and their discriminator are addressable", async 
   assert.ok(/streaming:[\s\S]*size: 64GB/.test(yaml), `size not written under streaming:\n${yaml}`);
 
   // a nested discriminator reads from the block that holds it, not the root
-  assert.equal(await session.component("paylib").buildKind(), "script");
+  assert.equal(await session.package("paylib").buildKind(), "steps");
   await session.close();
 });
 

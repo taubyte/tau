@@ -1,0 +1,5 @@
+name: gatewayunrouted
+description: a gateway with no routes and no router, which must be refused
+environments:
+    prod:
+        branches: ["*"]
