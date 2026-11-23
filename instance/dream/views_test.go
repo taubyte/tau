@@ -95,7 +95,8 @@ func TestEachRegionServesItsOwnView(t *testing.T) {
 	require.Len(t, as, 1, "region-2 learns of the deployment from its own index")
 
 	// A RESOURCE REMOVED IN A LATER REVISION LEAVES ITS REGION'S VIEW: the cache goes,
-	// region-2 still holds the deployment, at the new revision, with nothing in it.
+	// region-2 still holds the deployment, at the new revision, with only the
+	// certificate that follows into every view.
 	later := t.TempDir()
 	require.NoError(t, os.CopyFS(later, os.DirFS(projectDir("with/views"))))
 	require.NoError(t, os.Remove(filepath.Join(later, "cache", "sessions.yaml")))
@@ -103,7 +104,7 @@ func TestEachRegionServesItsOwnView(t *testing.T) {
 	build(t, u2, "with/views", later, built)
 	held, revision := viewHeld(t, r2, "region-2")
 	require.EqualValues(t, 2, revision)
-	require.Empty(t, held)
+	require.Equal(t, map[string]bool{"certificate/example_com": true}, held)
 }
 
 func TestAProjectReachingAcrossRegionsIsRefused(t *testing.T) {
