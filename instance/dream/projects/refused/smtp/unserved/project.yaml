@@ -1,0 +1,5 @@
+name: smtpunserved
+description: mail received for a domain of the project, which nothing in this cloud serves yet, which must be refused
+environments:
+    prod:
+        branches: ["*"]

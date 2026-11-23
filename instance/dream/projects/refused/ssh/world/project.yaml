@@ -1,0 +1,5 @@
+name: sshworld
+description: a route handing a session to a function built as a request handler, which must be refused
+environments:
+    prod:
+        branches: ["*"]

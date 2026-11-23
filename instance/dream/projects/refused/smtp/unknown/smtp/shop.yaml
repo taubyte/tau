@@ -1,0 +1,6 @@
+id: d63b74e0-fb4d-45b3-b06c-8ca34862f65e
+description: sends orders to a storage called nobody
+domain: shop.example.com
+rules:
+    - to: "orders"
+      storage: {name: nobody}

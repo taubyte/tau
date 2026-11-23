@@ -7984,7 +7984,7 @@
         },
         "implements": {
           "default": "handler",
-          "description": "Which host interface this was built against. handler: takes a request. authorizer: takes a caller and an operation, answers with ops. gateway-transformer: takes a parsed HTTP request. proxy-transformer: takes bytes on a stream. gateway-router: takes a parsed HTTP request, decides which route or function should handle it. proxy-router: takes bytes on a stream, decides which target should receive the connection.",
+          "description": "Which host interface this was built against. handler: takes a request. authorizer: takes a caller and an operation, answers with ops. gateway-transformer: takes a parsed HTTP request. proxy-transformer: takes bytes on a stream. gateway-router: takes a parsed HTTP request, decides which route or function should handle it. proxy-router: takes bytes on a stream, decides which target should receive the connection. smtp-handler: takes a received message. smtp-authorizer: takes a message's envelope, answers accept or reject. ssh-handler: takes an ssh session. ssh-authorizer: takes a user, key and what the session asks for, answers allow and the ops it gets.",
           "enum": [
             "handler",
             "authorizer",
@@ -7994,7 +7994,11 @@
             "gateway-transformer",
             "proxy-transformer",
             "gateway-router",
-            "proxy-router"
+            "proxy-router",
+            "smtp-handler",
+            "smtp-authorizer",
+            "ssh-handler",
+            "ssh-authorizer"
           ],
           "title": "Implements",
           "type": "string",
@@ -12806,6 +12810,20 @@
           "description": "Map of name -> Proxy (authored under proxy/<name>.yaml).",
           "type": "object"
         },
+        "smtp": {
+          "additionalProperties": {
+            "$ref": "#/$defs/SMTP"
+          },
+          "description": "Map of name -> SMTP (authored under smtp/<name>.yaml).",
+          "type": "object"
+        },
+        "ssh": {
+          "additionalProperties": {
+            "$ref": "#/$defs/SSH"
+          },
+          "description": "Map of name -> SSH (authored under ssh/<name>.yaml).",
+          "type": "object"
+        },
         "replication": {
           "additionalProperties": {
             "$ref": "#/$defs/Replication"
@@ -16931,6 +16949,2156 @@
           "description": "What is copied, and between which regions.",
           "id": "replication",
           "title": "Replication"
+        }
+      ]
+    },
+    "SMTP": {
+      "description": "Mail received for a domain, each message routed by its recipient to a function, worker, service or storage.",
+      "properties": {
+        "id": {
+          "description": "This resource's UUID, unique within its project. Stable across renames.",
+          "format": "uuid",
+          "readOnly": true,
+          "title": "ID",
+          "type": "string",
+          "x-tau-generated": "uuid",
+          "x-tau-section": "identity"
+        },
+        "name": {
+          "description": "Unique resource name within its scope. Must be a valid variable name.",
+          "pattern": "^[a-zA-Z_][a-zA-Z0-9_]*$",
+          "title": "Name",
+          "type": "string",
+          "x-tau-section": "identity"
+        },
+        "description": {
+          "description": "Free-form, human-readable description of this resource.",
+          "title": "Description",
+          "type": "string",
+          "x-tau-section": "identity"
+        },
+        "tags": {
+          "description": "Arbitrary labels for organizing and filtering this resource.",
+          "items": {
+            "type": "string"
+          },
+          "title": "Tags",
+          "type": "array",
+          "x-tau-section": "identity"
+        },
+        "domain": {
+          "description": "The domain mail is received for, e.g. \"shop.example.com\", in a zone of this project, which publishes its MX.",
+          "format": "hostname",
+          "title": "Domain",
+          "type": "string",
+          "x-tau-section": "mail"
+        },
+        "max_size": {
+          "description": "The largest message accepted, e.g. \"25MB\". Absent means postmaster's own limit.",
+          "title": "Max Size",
+          "type": "string",
+          "x-tau-scalar": "bytes",
+          "x-tau-section": "mail"
+        },
+        "authorizer": {
+          "properties": {
+            "name": {
+              "description": "A function deciding whether a message to any rule is accepted. It must be built against the smtp-authorizer world. A rule's own answers instead of the resource's.",
+              "pattern": "^[a-zA-Z_][a-zA-Z0-9_]*$",
+              "title": "Authorizer",
+              "type": "string",
+              "x-tau-ref": {
+                "group": "function"
+              },
+              "x-tau-section": "policy"
+            },
+            "namespace": {
+              "description": "Where that function lives. Omitted means this resource's own scope, then its parents.",
+              "pattern": "^(|/|/?[a-zA-Z_][a-zA-Z0-9_]*(/[a-zA-Z_][a-zA-Z0-9_]*)*)$",
+              "title": "Authorizer Namespace",
+              "type": "string",
+              "x-tau-section": "policy"
+            }
+          },
+          "type": "object"
+        },
+        "rules": {
+          "description": "Which recipient goes where. The first rule matching a recipient takes the message.",
+          "items": {
+            "description": "Which recipient goes where. The first rule matching a recipient takes the message.",
+            "properties": {
+              "to": {
+                "description": "The recipient's local part, e.g. \"orders\" for orders@ the domain, or \"*\" for any. Matched in order; \"*\" comes last.",
+                "title": "To",
+                "type": "string",
+                "x-tau-section": "rules"
+              },
+              "function": {
+                "properties": {
+                  "name": {
+                    "description": "The function it goes to.",
+                    "pattern": "^[a-zA-Z_][a-zA-Z0-9_]*$",
+                    "title": "Function",
+                    "type": "string",
+                    "x-tau-ref": {
+                      "group": "function"
+                    },
+                    "x-tau-section": "rules"
+                  },
+                  "namespace": {
+                    "description": "Where that function lives. Omitted means this resource's own scope, then its parents.",
+                    "pattern": "^(|/|/?[a-zA-Z_][a-zA-Z0-9_]*(/[a-zA-Z_][a-zA-Z0-9_]*)*)$",
+                    "title": "Function Namespace",
+                    "type": "string",
+                    "x-tau-section": "rules"
+                  }
+                },
+                "type": "object"
+              },
+              "worker": {
+                "properties": {
+                  "name": {
+                    "description": "The worker it goes to.",
+                    "pattern": "^[a-zA-Z_][a-zA-Z0-9_]*$",
+                    "title": "Worker",
+                    "type": "string",
+                    "x-tau-ref": {
+                      "group": "worker"
+                    },
+                    "x-tau-section": "rules"
+                  },
+                  "namespace": {
+                    "description": "Where that worker lives. Omitted means this resource's own scope, then its parents.",
+                    "pattern": "^(|/|/?[a-zA-Z_][a-zA-Z0-9_]*(/[a-zA-Z_][a-zA-Z0-9_]*)*)$",
+                    "title": "Worker Namespace",
+                    "type": "string",
+                    "x-tau-section": "rules"
+                  }
+                },
+                "type": "object"
+              },
+              "service": {
+                "properties": {
+                  "name": {
+                    "description": "The service it goes to.",
+                    "pattern": "^[a-zA-Z_][a-zA-Z0-9_]*$",
+                    "title": "Service",
+                    "type": "string",
+                    "x-tau-ref": {
+                      "group": "service"
+                    },
+                    "x-tau-section": "rules"
+                  },
+                  "namespace": {
+                    "description": "Where that service lives. Omitted means this resource's own scope, then its parents.",
+                    "pattern": "^(|/|/?[a-zA-Z_][a-zA-Z0-9_]*(/[a-zA-Z_][a-zA-Z0-9_]*)*)$",
+                    "title": "Service Namespace",
+                    "type": "string",
+                    "x-tau-section": "rules"
+                  },
+                  "port": {
+                    "description": "Which of the service's named ports the message is handed to, over SMTP.",
+                    "pattern": "^[a-zA-Z_][a-zA-Z0-9_]*$",
+                    "title": "Service Port",
+                    "type": "string",
+                    "x-tau-section": "rules"
+                  }
+                },
+                "type": "object"
+              },
+              "storage": {
+                "properties": {
+                  "name": {
+                    "description": "The storage it goes to.",
+                    "pattern": "^[a-zA-Z_][a-zA-Z0-9_]*$",
+                    "title": "Storage",
+                    "type": "string",
+                    "x-tau-ref": {
+                      "group": "storage"
+                    },
+                    "x-tau-section": "rules"
+                  },
+                  "namespace": {
+                    "description": "Where that storage lives. Omitted means this resource's own scope, then its parents.",
+                    "pattern": "^(|/|/?[a-zA-Z_][a-zA-Z0-9_]*(/[a-zA-Z_][a-zA-Z0-9_]*)*)$",
+                    "title": "Storage Namespace",
+                    "type": "string",
+                    "x-tau-section": "rules"
+                  }
+                },
+                "type": "object"
+              },
+              "authorizer": {
+                "properties": {
+                  "name": {
+                    "description": "A function deciding whether a message to this rule is accepted. It must be built against the smtp-authorizer world. A rule's own answers instead of the resource's.",
+                    "pattern": "^[a-zA-Z_][a-zA-Z0-9_]*$",
+                    "title": "Authorizer",
+                    "type": "string",
+                    "x-tau-ref": {
+                      "group": "function"
+                    },
+                    "x-tau-section": "policy"
+                  },
+                  "namespace": {
+                    "description": "Where that function lives. Omitted means this resource's own scope, then its parents.",
+                    "pattern": "^(|/|/?[a-zA-Z_][a-zA-Z0-9_]*(/[a-zA-Z_][a-zA-Z0-9_]*)*)$",
+                    "title": "Authorizer Namespace",
+                    "type": "string",
+                    "x-tau-section": "policy"
+                  }
+                },
+                "type": "object"
+              }
+            },
+            "required": [
+              "to"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "function": {
+          "additionalProperties": {
+            "description": "A function this resource reaches, and what it may do to it.",
+            "properties": {
+              "name": {
+                "description": "The target's real name, when it differs from the label above — only needed to reach two resources that share a name in different namespaces. Omitted means the label above is the name.",
+                "pattern": "^[a-zA-Z_][a-zA-Z0-9_]*$",
+                "title": "Name",
+                "type": "string",
+                "x-tau-section": "access"
+              },
+              "namespace": {
+                "description": "Where it lives. \"/billing\" is absolute, from the project root; \"eu\" is relative to this resource's own namespace (or the root, for a resource at the root). Omitted means this resource's own scope, then its parents.",
+                "pattern": "^(|/|/?[a-zA-Z_][a-zA-Z0-9_]*(/[a-zA-Z_][a-zA-Z0-9_]*)*)$",
+                "title": "Namespace",
+                "type": "string",
+                "x-tau-section": "access"
+              },
+              "ops": {
+                "description": "What this resource asks to do to it: invoke. The target decides what it actually gets — see that resource's authorizer.",
+                "items": {
+                  "enum": [
+                    "invoke"
+                  ],
+                  "type": "string"
+                },
+                "title": "Ops",
+                "type": "array",
+                "x-tau-section": "access"
+              },
+              "timeout": {
+                "description": "How long one operation on it may take before it is given up on.",
+                "pattern": "^[-+]?(([0-9]+(\\.[0-9]+)?d([0-9]+(\\.[0-9]+)?(ns|us|µs|ms|s|m|h))*)|([0-9]+(\\.[0-9]+)?(ns|us|µs|ms|s|m|h))+|0)$",
+                "title": "Timeout",
+                "type": "string",
+                "x-tau-scalar": "duration",
+                "x-tau-section": "access"
+              }
+            },
+            "required": [
+              "ops"
+            ],
+            "type": "object"
+          },
+          "description": "A function this resource reaches, and what it may do to it.",
+          "type": "object"
+        },
+        "worker": {
+          "additionalProperties": {
+            "description": "A worker this resource reaches, and what it may do to it.",
+            "properties": {
+              "name": {
+                "description": "The target's real name, when it differs from the label above — only needed to reach two resources that share a name in different namespaces. Omitted means the label above is the name.",
+                "pattern": "^[a-zA-Z_][a-zA-Z0-9_]*$",
+                "title": "Name",
+                "type": "string",
+                "x-tau-section": "access"
+              },
+              "namespace": {
+                "description": "Where it lives. \"/billing\" is absolute, from the project root; \"eu\" is relative to this resource's own namespace (or the root, for a resource at the root). Omitted means this resource's own scope, then its parents.",
+                "pattern": "^(|/|/?[a-zA-Z_][a-zA-Z0-9_]*(/[a-zA-Z_][a-zA-Z0-9_]*)*)$",
+                "title": "Namespace",
+                "type": "string",
+                "x-tau-section": "access"
+              },
+              "ops": {
+                "description": "What this resource asks to do to it: invoke. The target decides what it actually gets — see that resource's authorizer.",
+                "items": {
+                  "enum": [
+                    "invoke"
+                  ],
+                  "type": "string"
+                },
+                "title": "Ops",
+                "type": "array",
+                "x-tau-section": "access"
+              },
+              "timeout": {
+                "description": "How long one operation on it may take before it is given up on.",
+                "pattern": "^[-+]?(([0-9]+(\\.[0-9]+)?d([0-9]+(\\.[0-9]+)?(ns|us|µs|ms|s|m|h))*)|([0-9]+(\\.[0-9]+)?(ns|us|µs|ms|s|m|h))+|0)$",
+                "title": "Timeout",
+                "type": "string",
+                "x-tau-scalar": "duration",
+                "x-tau-section": "access"
+              }
+            },
+            "required": [
+              "ops"
+            ],
+            "type": "object"
+          },
+          "description": "A worker this resource reaches, and what it may do to it.",
+          "type": "object"
+        },
+        "sandbox": {
+          "additionalProperties": {
+            "description": "A sandbox this resource reaches, and what it may do to it.",
+            "properties": {
+              "name": {
+                "description": "The target's real name, when it differs from the label above — only needed to reach two resources that share a name in different namespaces. Omitted means the label above is the name.",
+                "pattern": "^[a-zA-Z_][a-zA-Z0-9_]*$",
+                "title": "Name",
+                "type": "string",
+                "x-tau-section": "access"
+              },
+              "namespace": {
+                "description": "Where it lives. \"/billing\" is absolute, from the project root; \"eu\" is relative to this resource's own namespace (or the root, for a resource at the root). Omitted means this resource's own scope, then its parents.",
+                "pattern": "^(|/|/?[a-zA-Z_][a-zA-Z0-9_]*(/[a-zA-Z_][a-zA-Z0-9_]*)*)$",
+                "title": "Namespace",
+                "type": "string",
+                "x-tau-section": "access"
+              },
+              "ops": {
+                "description": "What this resource asks to do to it: exec, read, write. The target decides what it actually gets — see that resource's authorizer.",
+                "items": {
+                  "enum": [
+                    "exec",
+                    "read",
+                    "write"
+                  ],
+                  "type": "string"
+                },
+                "title": "Ops",
+                "type": "array",
+                "x-tau-section": "access"
+              },
+              "timeout": {
+                "description": "How long one operation on it may take before it is given up on.",
+                "pattern": "^[-+]?(([0-9]+(\\.[0-9]+)?d([0-9]+(\\.[0-9]+)?(ns|us|µs|ms|s|m|h))*)|([0-9]+(\\.[0-9]+)?(ns|us|µs|ms|s|m|h))+|0)$",
+                "title": "Timeout",
+                "type": "string",
+                "x-tau-scalar": "duration",
+                "x-tau-section": "access"
+              }
+            },
+            "required": [
+              "ops"
+            ],
+            "type": "object"
+          },
+          "description": "A sandbox this resource reaches, and what it may do to it.",
+          "type": "object"
+        },
+        "cache": {
+          "additionalProperties": {
+            "description": "A cache this resource reaches, and what it may do to it.",
+            "properties": {
+              "name": {
+                "description": "The target's real name, when it differs from the label above — only needed to reach two resources that share a name in different namespaces. Omitted means the label above is the name.",
+                "pattern": "^[a-zA-Z_][a-zA-Z0-9_]*$",
+                "title": "Name",
+                "type": "string",
+                "x-tau-section": "access"
+              },
+              "namespace": {
+                "description": "Where it lives. \"/billing\" is absolute, from the project root; \"eu\" is relative to this resource's own namespace (or the root, for a resource at the root). Omitted means this resource's own scope, then its parents.",
+                "pattern": "^(|/|/?[a-zA-Z_][a-zA-Z0-9_]*(/[a-zA-Z_][a-zA-Z0-9_]*)*)$",
+                "title": "Namespace",
+                "type": "string",
+                "x-tau-section": "access"
+              },
+              "ops": {
+                "description": "What this resource asks to do to it: get, list, watch, put, delete. The target decides what it actually gets — see that resource's authorizer.",
+                "items": {
+                  "enum": [
+                    "get",
+                    "list",
+                    "watch",
+                    "put",
+                    "delete"
+                  ],
+                  "type": "string"
+                },
+                "title": "Ops",
+                "type": "array",
+                "x-tau-section": "access"
+              },
+              "timeout": {
+                "description": "How long one operation on it may take before it is given up on.",
+                "pattern": "^[-+]?(([0-9]+(\\.[0-9]+)?d([0-9]+(\\.[0-9]+)?(ns|us|µs|ms|s|m|h))*)|([0-9]+(\\.[0-9]+)?(ns|us|µs|ms|s|m|h))+|0)$",
+                "title": "Timeout",
+                "type": "string",
+                "x-tau-scalar": "duration",
+                "x-tau-section": "access"
+              }
+            },
+            "required": [
+              "ops"
+            ],
+            "type": "object"
+          },
+          "description": "A cache this resource reaches, and what it may do to it.",
+          "type": "object"
+        },
+        "database": {
+          "additionalProperties": {
+            "description": "A database this resource reaches, and what it may do to it.",
+            "properties": {
+              "name": {
+                "description": "The target's real name, when it differs from the label above — only needed to reach two resources that share a name in different namespaces. Omitted means the label above is the name.",
+                "pattern": "^[a-zA-Z_][a-zA-Z0-9_]*$",
+                "title": "Name",
+                "type": "string",
+                "x-tau-section": "access"
+              },
+              "namespace": {
+                "description": "Where it lives. \"/billing\" is absolute, from the project root; \"eu\" is relative to this resource's own namespace (or the root, for a resource at the root). Omitted means this resource's own scope, then its parents.",
+                "pattern": "^(|/|/?[a-zA-Z_][a-zA-Z0-9_]*(/[a-zA-Z_][a-zA-Z0-9_]*)*)$",
+                "title": "Namespace",
+                "type": "string",
+                "x-tau-section": "access"
+              },
+              "ops": {
+                "description": "What this resource asks to do to it: get, list, watch, put, delete, query, exec, search, upsert. The target decides what it actually gets — see that resource's authorizer.",
+                "items": {
+                  "enum": [
+                    "get",
+                    "list",
+                    "watch",
+                    "put",
+                    "delete",
+                    "query",
+                    "exec",
+                    "search",
+                    "upsert"
+                  ],
+                  "type": "string"
+                },
+                "title": "Ops",
+                "type": "array",
+                "x-tau-section": "access"
+              },
+              "timeout": {
+                "description": "How long one operation on it may take before it is given up on.",
+                "pattern": "^[-+]?(([0-9]+(\\.[0-9]+)?d([0-9]+(\\.[0-9]+)?(ns|us|µs|ms|s|m|h))*)|([0-9]+(\\.[0-9]+)?(ns|us|µs|ms|s|m|h))+|0)$",
+                "title": "Timeout",
+                "type": "string",
+                "x-tau-scalar": "duration",
+                "x-tau-section": "access"
+              }
+            },
+            "required": [
+              "ops"
+            ],
+            "type": "object"
+          },
+          "description": "A database this resource reaches, and what it may do to it.",
+          "type": "object"
+        },
+        "storage": {
+          "additionalProperties": {
+            "description": "A storage this resource reaches, and what it may do to it.",
+            "properties": {
+              "name": {
+                "description": "The target's real name, when it differs from the label above — only needed to reach two resources that share a name in different namespaces. Omitted means the label above is the name.",
+                "pattern": "^[a-zA-Z_][a-zA-Z0-9_]*$",
+                "title": "Name",
+                "type": "string",
+                "x-tau-section": "access"
+              },
+              "namespace": {
+                "description": "Where it lives. \"/billing\" is absolute, from the project root; \"eu\" is relative to this resource's own namespace (or the root, for a resource at the root). Omitted means this resource's own scope, then its parents.",
+                "pattern": "^(|/|/?[a-zA-Z_][a-zA-Z0-9_]*(/[a-zA-Z_][a-zA-Z0-9_]*)*)$",
+                "title": "Namespace",
+                "type": "string",
+                "x-tau-section": "access"
+              },
+              "ops": {
+                "description": "What this resource asks to do to it: get, list, head, put, delete. The target decides what it actually gets — see that resource's authorizer.",
+                "items": {
+                  "enum": [
+                    "get",
+                    "list",
+                    "head",
+                    "put",
+                    "delete"
+                  ],
+                  "type": "string"
+                },
+                "title": "Ops",
+                "type": "array",
+                "x-tau-section": "access"
+              },
+              "timeout": {
+                "description": "How long one operation on it may take before it is given up on.",
+                "pattern": "^[-+]?(([0-9]+(\\.[0-9]+)?d([0-9]+(\\.[0-9]+)?(ns|us|µs|ms|s|m|h))*)|([0-9]+(\\.[0-9]+)?(ns|us|µs|ms|s|m|h))+|0)$",
+                "title": "Timeout",
+                "type": "string",
+                "x-tau-scalar": "duration",
+                "x-tau-section": "access"
+              }
+            },
+            "required": [
+              "ops"
+            ],
+            "type": "object"
+          },
+          "description": "A storage this resource reaches, and what it may do to it.",
+          "type": "object"
+        },
+        "volume": {
+          "additionalProperties": {
+            "description": "A volume this resource reaches, and what it may do to it.",
+            "properties": {
+              "name": {
+                "description": "The target's real name, when it differs from the label above — only needed to reach two resources that share a name in different namespaces. Omitted means the label above is the name.",
+                "pattern": "^[a-zA-Z_][a-zA-Z0-9_]*$",
+                "title": "Name",
+                "type": "string",
+                "x-tau-section": "access"
+              },
+              "namespace": {
+                "description": "Where it lives. \"/billing\" is absolute, from the project root; \"eu\" is relative to this resource's own namespace (or the root, for a resource at the root). Omitted means this resource's own scope, then its parents.",
+                "pattern": "^(|/|/?[a-zA-Z_][a-zA-Z0-9_]*(/[a-zA-Z_][a-zA-Z0-9_]*)*)$",
+                "title": "Namespace",
+                "type": "string",
+                "x-tau-section": "access"
+              },
+              "ops": {
+                "description": "What this resource asks to do to it: mount-ro, mount-rw. The target decides what it actually gets — see that resource's authorizer.",
+                "items": {
+                  "enum": [
+                    "mount-ro",
+                    "mount-rw"
+                  ],
+                  "type": "string"
+                },
+                "title": "Ops",
+                "type": "array",
+                "x-tau-section": "access"
+              },
+              "timeout": {
+                "description": "How long one operation on it may take before it is given up on.",
+                "pattern": "^[-+]?(([0-9]+(\\.[0-9]+)?d([0-9]+(\\.[0-9]+)?(ns|us|µs|ms|s|m|h))*)|([0-9]+(\\.[0-9]+)?(ns|us|µs|ms|s|m|h))+|0)$",
+                "title": "Timeout",
+                "type": "string",
+                "x-tau-scalar": "duration",
+                "x-tau-section": "access"
+              },
+              "path": {
+                "description": "Absolute path inside the workload where this filesystem appears, e.g. \"/var/lib/postgresql/data\".",
+                "title": "Mount Path",
+                "type": "string",
+                "x-tau-section": "access"
+              }
+            },
+            "required": [
+              "ops",
+              "path"
+            ],
+            "type": "object"
+          },
+          "description": "A volume this resource reaches, and what it may do to it.",
+          "type": "object"
+        },
+        "secret": {
+          "additionalProperties": {
+            "description": "A secret this resource reaches, and what it may do to it.",
+            "properties": {
+              "name": {
+                "description": "The target's real name, when it differs from the label above — only needed to reach two resources that share a name in different namespaces. Omitted means the label above is the name.",
+                "pattern": "^[a-zA-Z_][a-zA-Z0-9_]*$",
+                "title": "Name",
+                "type": "string",
+                "x-tau-section": "access"
+              },
+              "namespace": {
+                "description": "Where it lives. \"/billing\" is absolute, from the project root; \"eu\" is relative to this resource's own namespace (or the root, for a resource at the root). Omitted means this resource's own scope, then its parents.",
+                "pattern": "^(|/|/?[a-zA-Z_][a-zA-Z0-9_]*(/[a-zA-Z_][a-zA-Z0-9_]*)*)$",
+                "title": "Namespace",
+                "type": "string",
+                "x-tau-section": "access"
+              },
+              "ops": {
+                "description": "What this resource asks to do to it: get. The target decides what it actually gets — see that resource's authorizer.",
+                "items": {
+                  "enum": [
+                    "get"
+                  ],
+                  "type": "string"
+                },
+                "title": "Ops",
+                "type": "array",
+                "x-tau-section": "access"
+              },
+              "timeout": {
+                "description": "How long one operation on it may take before it is given up on.",
+                "pattern": "^[-+]?(([0-9]+(\\.[0-9]+)?d([0-9]+(\\.[0-9]+)?(ns|us|µs|ms|s|m|h))*)|([0-9]+(\\.[0-9]+)?(ns|us|µs|ms|s|m|h))+|0)$",
+                "title": "Timeout",
+                "type": "string",
+                "x-tau-scalar": "duration",
+                "x-tau-section": "access"
+              }
+            },
+            "required": [
+              "ops"
+            ],
+            "type": "object"
+          },
+          "description": "A secret this resource reaches, and what it may do to it.",
+          "type": "object"
+        },
+        "sync": {
+          "additionalProperties": {
+            "description": "A sync this resource reaches, and what it may do to it.",
+            "properties": {
+              "name": {
+                "description": "The target's real name, when it differs from the label above — only needed to reach two resources that share a name in different namespaces. Omitted means the label above is the name.",
+                "pattern": "^[a-zA-Z_][a-zA-Z0-9_]*$",
+                "title": "Name",
+                "type": "string",
+                "x-tau-section": "access"
+              },
+              "namespace": {
+                "description": "Where it lives. \"/billing\" is absolute, from the project root; \"eu\" is relative to this resource's own namespace (or the root, for a resource at the root). Omitted means this resource's own scope, then its parents.",
+                "pattern": "^(|/|/?[a-zA-Z_][a-zA-Z0-9_]*(/[a-zA-Z_][a-zA-Z0-9_]*)*)$",
+                "title": "Namespace",
+                "type": "string",
+                "x-tau-section": "access"
+              },
+              "ops": {
+                "description": "What this resource asks to do to it: receive, send, append, read. The target decides what it actually gets — see that resource's authorizer.",
+                "items": {
+                  "enum": [
+                    "receive",
+                    "send",
+                    "append",
+                    "read"
+                  ],
+                  "type": "string"
+                },
+                "title": "Ops",
+                "type": "array",
+                "x-tau-section": "access"
+              },
+              "timeout": {
+                "description": "How long one operation on it may take before it is given up on.",
+                "pattern": "^[-+]?(([0-9]+(\\.[0-9]+)?d([0-9]+(\\.[0-9]+)?(ns|us|µs|ms|s|m|h))*)|([0-9]+(\\.[0-9]+)?(ns|us|µs|ms|s|m|h))+|0)$",
+                "title": "Timeout",
+                "type": "string",
+                "x-tau-scalar": "duration",
+                "x-tau-section": "access"
+              },
+              "deliver": {
+                "properties": {
+                  "port": {
+                    "description": "Which of this workload's own named ports each item is posted to. Containers only: a WASM consumer is dispatched and has no port.",
+                    "pattern": "^[a-zA-Z_][a-zA-Z0-9_]*$",
+                    "title": "Deliver To Port",
+                    "type": "string",
+                    "x-tau-section": "access"
+                  },
+                  "path": {
+                    "description": "The path each item is posted to, e.g. \"/work\".",
+                    "title": "Deliver To Path",
+                    "type": "string",
+                    "x-tau-section": "access"
+                  }
+                },
+                "type": "object"
+              }
+            },
+            "required": [
+              "ops"
+            ],
+            "type": "object"
+          },
+          "description": "A sync this resource reaches, and what it may do to it.",
+          "type": "object"
+        },
+        "stream": {
+          "additionalProperties": {
+            "description": "A stream this resource reaches, and what it may do to it.",
+            "properties": {
+              "name": {
+                "description": "The target's real name, when it differs from the label above — only needed to reach two resources that share a name in different namespaces. Omitted means the label above is the name.",
+                "pattern": "^[a-zA-Z_][a-zA-Z0-9_]*$",
+                "title": "Name",
+                "type": "string",
+                "x-tau-section": "access"
+              },
+              "namespace": {
+                "description": "Where it lives. \"/billing\" is absolute, from the project root; \"eu\" is relative to this resource's own namespace (or the root, for a resource at the root). Omitted means this resource's own scope, then its parents.",
+                "pattern": "^(|/|/?[a-zA-Z_][a-zA-Z0-9_]*(/[a-zA-Z_][a-zA-Z0-9_]*)*)$",
+                "title": "Namespace",
+                "type": "string",
+                "x-tau-section": "access"
+              },
+              "ops": {
+                "description": "What this resource asks to do to it: subscribe, publish. The target decides what it actually gets — see that resource's authorizer.",
+                "items": {
+                  "enum": [
+                    "subscribe",
+                    "publish"
+                  ],
+                  "type": "string"
+                },
+                "title": "Ops",
+                "type": "array",
+                "x-tau-section": "access"
+              },
+              "timeout": {
+                "description": "How long one operation on it may take before it is given up on.",
+                "pattern": "^[-+]?(([0-9]+(\\.[0-9]+)?d([0-9]+(\\.[0-9]+)?(ns|us|µs|ms|s|m|h))*)|([0-9]+(\\.[0-9]+)?(ns|us|µs|ms|s|m|h))+|0)$",
+                "title": "Timeout",
+                "type": "string",
+                "x-tau-scalar": "duration",
+                "x-tau-section": "access"
+              },
+              "deliver": {
+                "properties": {
+                  "port": {
+                    "description": "Which of this workload's own named ports each item is posted to. Containers only: a WASM consumer is dispatched and has no port.",
+                    "pattern": "^[a-zA-Z_][a-zA-Z0-9_]*$",
+                    "title": "Deliver To Port",
+                    "type": "string",
+                    "x-tau-section": "access"
+                  },
+                  "path": {
+                    "description": "The path each item is posted to, e.g. \"/work\".",
+                    "title": "Deliver To Path",
+                    "type": "string",
+                    "x-tau-section": "access"
+                  }
+                },
+                "type": "object"
+              }
+            },
+            "required": [
+              "ops"
+            ],
+            "type": "object"
+          },
+          "description": "A stream this resource reaches, and what it may do to it.",
+          "type": "object"
+        },
+        "bus": {
+          "additionalProperties": {
+            "description": "A bus this resource reaches, and what it may do to it.",
+            "properties": {
+              "name": {
+                "description": "The target's real name, when it differs from the label above — only needed to reach two resources that share a name in different namespaces. Omitted means the label above is the name.",
+                "pattern": "^[a-zA-Z_][a-zA-Z0-9_]*$",
+                "title": "Name",
+                "type": "string",
+                "x-tau-section": "access"
+              },
+              "namespace": {
+                "description": "Where it lives. \"/billing\" is absolute, from the project root; \"eu\" is relative to this resource's own namespace (or the root, for a resource at the root). Omitted means this resource's own scope, then its parents.",
+                "pattern": "^(|/|/?[a-zA-Z_][a-zA-Z0-9_]*(/[a-zA-Z_][a-zA-Z0-9_]*)*)$",
+                "title": "Namespace",
+                "type": "string",
+                "x-tau-section": "access"
+              },
+              "ops": {
+                "description": "What this resource asks to do to it: subscribe, publish. The target decides what it actually gets — see that resource's authorizer.",
+                "items": {
+                  "enum": [
+                    "subscribe",
+                    "publish"
+                  ],
+                  "type": "string"
+                },
+                "title": "Ops",
+                "type": "array",
+                "x-tau-section": "access"
+              },
+              "timeout": {
+                "description": "How long one operation on it may take before it is given up on.",
+                "pattern": "^[-+]?(([0-9]+(\\.[0-9]+)?d([0-9]+(\\.[0-9]+)?(ns|us|µs|ms|s|m|h))*)|([0-9]+(\\.[0-9]+)?(ns|us|µs|ms|s|m|h))+|0)$",
+                "title": "Timeout",
+                "type": "string",
+                "x-tau-scalar": "duration",
+                "x-tau-section": "access"
+              },
+              "deliver": {
+                "properties": {
+                  "port": {
+                    "description": "Which of this workload's own named ports each item is posted to. Containers only: a WASM consumer is dispatched and has no port.",
+                    "pattern": "^[a-zA-Z_][a-zA-Z0-9_]*$",
+                    "title": "Deliver To Port",
+                    "type": "string",
+                    "x-tau-section": "access"
+                  },
+                  "path": {
+                    "description": "The path each item is posted to, e.g. \"/work\".",
+                    "title": "Deliver To Path",
+                    "type": "string",
+                    "x-tau-section": "access"
+                  }
+                },
+                "type": "object"
+              }
+            },
+            "required": [
+              "ops"
+            ],
+            "type": "object"
+          },
+          "description": "A bus this resource reaches, and what it may do to it.",
+          "type": "object"
+        },
+        "mcp": {
+          "additionalProperties": {
+            "description": "A mcp this resource reaches, and what it may do to it.",
+            "properties": {
+              "name": {
+                "description": "The target's real name, when it differs from the label above — only needed to reach two resources that share a name in different namespaces. Omitted means the label above is the name.",
+                "pattern": "^[a-zA-Z_][a-zA-Z0-9_]*$",
+                "title": "Name",
+                "type": "string",
+                "x-tau-section": "access"
+              },
+              "namespace": {
+                "description": "Where it lives. \"/billing\" is absolute, from the project root; \"eu\" is relative to this resource's own namespace (or the root, for a resource at the root). Omitted means this resource's own scope, then its parents.",
+                "pattern": "^(|/|/?[a-zA-Z_][a-zA-Z0-9_]*(/[a-zA-Z_][a-zA-Z0-9_]*)*)$",
+                "title": "Namespace",
+                "type": "string",
+                "x-tau-section": "access"
+              },
+              "ops": {
+                "description": "What this resource asks to do to it: list, call. The target decides what it actually gets — see that resource's authorizer.",
+                "items": {
+                  "enum": [
+                    "list",
+                    "call"
+                  ],
+                  "type": "string"
+                },
+                "title": "Ops",
+                "type": "array",
+                "x-tau-section": "access"
+              },
+              "timeout": {
+                "description": "How long one operation on it may take before it is given up on.",
+                "pattern": "^[-+]?(([0-9]+(\\.[0-9]+)?d([0-9]+(\\.[0-9]+)?(ns|us|µs|ms|s|m|h))*)|([0-9]+(\\.[0-9]+)?(ns|us|µs|ms|s|m|h))+|0)$",
+                "title": "Timeout",
+                "type": "string",
+                "x-tau-scalar": "duration",
+                "x-tau-section": "access"
+              },
+              "tools": {
+                "description": "Which of the server's tools this entry is for, by name. Omitted means every tool it advertises, including ones added later.",
+                "items": {
+                  "type": "string"
+                },
+                "title": "Tools",
+                "type": "array",
+                "x-tau-section": "access"
+              }
+            },
+            "required": [
+              "ops"
+            ],
+            "type": "object"
+          },
+          "description": "A mcp this resource reaches, and what it may do to it.",
+          "type": "object"
+        },
+        "channel": {
+          "additionalProperties": {
+            "description": "A channel this resource reaches, and what it may do to it.",
+            "properties": {
+              "name": {
+                "description": "The target's real name, when it differs from the label above — only needed to reach two resources that share a name in different namespaces. Omitted means the label above is the name.",
+                "pattern": "^[a-zA-Z_][a-zA-Z0-9_]*$",
+                "title": "Name",
+                "type": "string",
+                "x-tau-section": "access"
+              },
+              "namespace": {
+                "description": "Where it lives. \"/billing\" is absolute, from the project root; \"eu\" is relative to this resource's own namespace (or the root, for a resource at the root). Omitted means this resource's own scope, then its parents.",
+                "pattern": "^(|/|/?[a-zA-Z_][a-zA-Z0-9_]*(/[a-zA-Z_][a-zA-Z0-9_]*)*)$",
+                "title": "Namespace",
+                "type": "string",
+                "x-tau-section": "access"
+              },
+              "ops": {
+                "description": "What this resource asks to do to it: dial. The target decides what it actually gets — see that resource's authorizer.",
+                "items": {
+                  "enum": [
+                    "dial"
+                  ],
+                  "type": "string"
+                },
+                "title": "Ops",
+                "type": "array",
+                "x-tau-section": "access"
+              },
+              "timeout": {
+                "description": "How long one operation on it may take before it is given up on.",
+                "pattern": "^[-+]?(([0-9]+(\\.[0-9]+)?d([0-9]+(\\.[0-9]+)?(ns|us|µs|ms|s|m|h))*)|([0-9]+(\\.[0-9]+)?(ns|us|µs|ms|s|m|h))+|0)$",
+                "title": "Timeout",
+                "type": "string",
+                "x-tau-scalar": "duration",
+                "x-tau-section": "access"
+              }
+            },
+            "required": [
+              "ops"
+            ],
+            "type": "object"
+          },
+          "description": "A channel this resource reaches, and what it may do to it.",
+          "type": "object"
+        },
+        "model": {
+          "additionalProperties": {
+            "description": "A model this resource reaches, and what it may do to it.",
+            "properties": {
+              "name": {
+                "description": "The target's real name, when it differs from the label above — only needed to reach two resources that share a name in different namespaces. Omitted means the label above is the name.",
+                "pattern": "^[a-zA-Z_][a-zA-Z0-9_]*$",
+                "title": "Name",
+                "type": "string",
+                "x-tau-section": "access"
+              },
+              "namespace": {
+                "description": "Where it lives. \"/billing\" is absolute, from the project root; \"eu\" is relative to this resource's own namespace (or the root, for a resource at the root). Omitted means this resource's own scope, then its parents.",
+                "pattern": "^(|/|/?[a-zA-Z_][a-zA-Z0-9_]*(/[a-zA-Z_][a-zA-Z0-9_]*)*)$",
+                "title": "Namespace",
+                "type": "string",
+                "x-tau-section": "access"
+              },
+              "ops": {
+                "description": "What this resource asks to do to it: infer. The target decides what it actually gets — see that resource's authorizer.",
+                "items": {
+                  "enum": [
+                    "infer"
+                  ],
+                  "type": "string"
+                },
+                "title": "Ops",
+                "type": "array",
+                "x-tau-section": "access"
+              },
+              "timeout": {
+                "description": "How long one operation on it may take before it is given up on.",
+                "pattern": "^[-+]?(([0-9]+(\\.[0-9]+)?d([0-9]+(\\.[0-9]+)?(ns|us|µs|ms|s|m|h))*)|([0-9]+(\\.[0-9]+)?(ns|us|µs|ms|s|m|h))+|0)$",
+                "title": "Timeout",
+                "type": "string",
+                "x-tau-scalar": "duration",
+                "x-tau-section": "access"
+              }
+            },
+            "required": [
+              "ops"
+            ],
+            "type": "object"
+          },
+          "description": "A model this resource reaches, and what it may do to it.",
+          "type": "object"
+        },
+        "agent": {
+          "additionalProperties": {
+            "description": "An agent this resource reaches, and what it may do to it.",
+            "properties": {
+              "name": {
+                "description": "The target's real name, when it differs from the label above — only needed to reach two resources that share a name in different namespaces. Omitted means the label above is the name.",
+                "pattern": "^[a-zA-Z_][a-zA-Z0-9_]*$",
+                "title": "Name",
+                "type": "string",
+                "x-tau-section": "access"
+              },
+              "namespace": {
+                "description": "Where it lives. \"/billing\" is absolute, from the project root; \"eu\" is relative to this resource's own namespace (or the root, for a resource at the root). Omitted means this resource's own scope, then its parents.",
+                "pattern": "^(|/|/?[a-zA-Z_][a-zA-Z0-9_]*(/[a-zA-Z_][a-zA-Z0-9_]*)*)$",
+                "title": "Namespace",
+                "type": "string",
+                "x-tau-section": "access"
+              },
+              "ops": {
+                "description": "What this resource asks to do to it: invoke. The target decides what it actually gets — see that resource's authorizer.",
+                "items": {
+                  "enum": [
+                    "invoke"
+                  ],
+                  "type": "string"
+                },
+                "title": "Ops",
+                "type": "array",
+                "x-tau-section": "access"
+              },
+              "timeout": {
+                "description": "How long one operation on it may take before it is given up on.",
+                "pattern": "^[-+]?(([0-9]+(\\.[0-9]+)?d([0-9]+(\\.[0-9]+)?(ns|us|µs|ms|s|m|h))*)|([0-9]+(\\.[0-9]+)?(ns|us|µs|ms|s|m|h))+|0)$",
+                "title": "Timeout",
+                "type": "string",
+                "x-tau-scalar": "duration",
+                "x-tau-section": "access"
+              }
+            },
+            "required": [
+              "ops"
+            ],
+            "type": "object"
+          },
+          "description": "An agent this resource reaches, and what it may do to it.",
+          "type": "object"
+        },
+        "workflow": {
+          "additionalProperties": {
+            "description": "A workflow this resource reaches, and what it may do to it.",
+            "properties": {
+              "name": {
+                "description": "The target's real name, when it differs from the label above — only needed to reach two resources that share a name in different namespaces. Omitted means the label above is the name.",
+                "pattern": "^[a-zA-Z_][a-zA-Z0-9_]*$",
+                "title": "Name",
+                "type": "string",
+                "x-tau-section": "access"
+              },
+              "namespace": {
+                "description": "Where it lives. \"/billing\" is absolute, from the project root; \"eu\" is relative to this resource's own namespace (or the root, for a resource at the root). Omitted means this resource's own scope, then its parents.",
+                "pattern": "^(|/|/?[a-zA-Z_][a-zA-Z0-9_]*(/[a-zA-Z_][a-zA-Z0-9_]*)*)$",
+                "title": "Namespace",
+                "type": "string",
+                "x-tau-section": "access"
+              },
+              "ops": {
+                "description": "What this resource asks to do to it: start. The target decides what it actually gets — see that resource's authorizer.",
+                "items": {
+                  "enum": [
+                    "start"
+                  ],
+                  "type": "string"
+                },
+                "title": "Ops",
+                "type": "array",
+                "x-tau-section": "access"
+              },
+              "timeout": {
+                "description": "How long one operation on it may take before it is given up on.",
+                "pattern": "^[-+]?(([0-9]+(\\.[0-9]+)?d([0-9]+(\\.[0-9]+)?(ns|us|µs|ms|s|m|h))*)|([0-9]+(\\.[0-9]+)?(ns|us|µs|ms|s|m|h))+|0)$",
+                "title": "Timeout",
+                "type": "string",
+                "x-tau-scalar": "duration",
+                "x-tau-section": "access"
+              }
+            },
+            "required": [
+              "ops"
+            ],
+            "type": "object"
+          },
+          "description": "A workflow this resource reaches, and what it may do to it.",
+          "type": "object"
+        }
+      },
+      "required": [
+        "id",
+        "domain"
+      ],
+      "title": "SMTP",
+      "type": "object",
+      "x-tau-category": "internet",
+      "x-tau-icon": "mail",
+      "x-tau-sections": [
+        {
+          "description": "Resource identity and metadata.",
+          "id": "identity",
+          "title": "Identity"
+        },
+        {
+          "description": "The domain received for, and what a message may weigh.",
+          "id": "mail",
+          "title": "Mail"
+        },
+        {
+          "description": "Which recipient goes where, first match first.",
+          "id": "rules",
+          "title": "Rules"
+        },
+        {
+          "description": "Who decides whether a message is accepted.",
+          "id": "policy",
+          "title": "Policy"
+        }
+      ]
+    },
+    "SSH": {
+      "description": "An SSH gateway: each session routed by its user to a storage (sftp), a service (shell or a forwarded port), or a worker or function that answers it.",
+      "properties": {
+        "id": {
+          "description": "This resource's UUID, unique within its project. Stable across renames.",
+          "format": "uuid",
+          "readOnly": true,
+          "title": "ID",
+          "type": "string",
+          "x-tau-generated": "uuid",
+          "x-tau-section": "identity"
+        },
+        "name": {
+          "description": "Unique resource name within its scope. Must be a valid variable name.",
+          "pattern": "^[a-zA-Z_][a-zA-Z0-9_]*$",
+          "title": "Name",
+          "type": "string",
+          "x-tau-section": "identity"
+        },
+        "description": {
+          "description": "Free-form, human-readable description of this resource.",
+          "title": "Description",
+          "type": "string",
+          "x-tau-section": "identity"
+        },
+        "tags": {
+          "description": "Arbitrary labels for organizing and filtering this resource.",
+          "items": {
+            "type": "string"
+          },
+          "title": "Tags",
+          "type": "array",
+          "x-tau-section": "identity"
+        },
+        "authorizer": {
+          "properties": {
+            "name": {
+              "description": "A function deciding whether a session on any route is opened. It must be built against the ssh-authorizer world. A rule's own answers instead of the resource's.",
+              "pattern": "^[a-zA-Z_][a-zA-Z0-9_]*$",
+              "title": "Authorizer",
+              "type": "string",
+              "x-tau-ref": {
+                "group": "function"
+              },
+              "x-tau-section": "policy"
+            },
+            "namespace": {
+              "description": "Where that function lives. Omitted means this resource's own scope, then its parents.",
+              "pattern": "^(|/|/?[a-zA-Z_][a-zA-Z0-9_]*(/[a-zA-Z_][a-zA-Z0-9_]*)*)$",
+              "title": "Authorizer Namespace",
+              "type": "string",
+              "x-tau-section": "policy"
+            }
+          },
+          "type": "object"
+        },
+        "routes": {
+          "description": "Which user goes where. The first route matching a user takes the session.",
+          "items": {
+            "description": "Which user goes where. The first route matching a user takes the session.",
+            "properties": {
+              "user": {
+                "description": "The user a client signs in as, e.g. \"deploy\" in ssh deploy@…, or \"*\" for any. Matched in order; \"*\" comes last.",
+                "title": "User",
+                "type": "string",
+                "x-tau-section": "routes"
+              },
+              "storage": {
+                "properties": {
+                  "name": {
+                    "description": "The storage it goes to.",
+                    "pattern": "^[a-zA-Z_][a-zA-Z0-9_]*$",
+                    "title": "Storage",
+                    "type": "string",
+                    "x-tau-ref": {
+                      "group": "storage"
+                    },
+                    "x-tau-section": "routes"
+                  },
+                  "namespace": {
+                    "description": "Where that storage lives. Omitted means this resource's own scope, then its parents.",
+                    "pattern": "^(|/|/?[a-zA-Z_][a-zA-Z0-9_]*(/[a-zA-Z_][a-zA-Z0-9_]*)*)$",
+                    "title": "Storage Namespace",
+                    "type": "string",
+                    "x-tau-section": "routes"
+                  }
+                },
+                "type": "object"
+              },
+              "service": {
+                "properties": {
+                  "name": {
+                    "description": "The service it goes to.",
+                    "pattern": "^[a-zA-Z_][a-zA-Z0-9_]*$",
+                    "title": "Service",
+                    "type": "string",
+                    "x-tau-ref": {
+                      "group": "service"
+                    },
+                    "x-tau-section": "routes"
+                  },
+                  "namespace": {
+                    "description": "Where that service lives. Omitted means this resource's own scope, then its parents.",
+                    "pattern": "^(|/|/?[a-zA-Z_][a-zA-Z0-9_]*(/[a-zA-Z_][a-zA-Z0-9_]*)*)$",
+                    "title": "Service Namespace",
+                    "type": "string",
+                    "x-tau-section": "routes"
+                  },
+                  "port": {
+                    "description": "Which of the service's named ports the session forwards to. Absent means a shell or command in the service's instance.",
+                    "pattern": "^[a-zA-Z_][a-zA-Z0-9_]*$",
+                    "title": "Service Port",
+                    "type": "string",
+                    "x-tau-section": "routes"
+                  }
+                },
+                "type": "object"
+              },
+              "worker": {
+                "properties": {
+                  "name": {
+                    "description": "The worker it goes to.",
+                    "pattern": "^[a-zA-Z_][a-zA-Z0-9_]*$",
+                    "title": "Worker",
+                    "type": "string",
+                    "x-tau-ref": {
+                      "group": "worker"
+                    },
+                    "x-tau-section": "routes"
+                  },
+                  "namespace": {
+                    "description": "Where that worker lives. Omitted means this resource's own scope, then its parents.",
+                    "pattern": "^(|/|/?[a-zA-Z_][a-zA-Z0-9_]*(/[a-zA-Z_][a-zA-Z0-9_]*)*)$",
+                    "title": "Worker Namespace",
+                    "type": "string",
+                    "x-tau-section": "routes"
+                  }
+                },
+                "type": "object"
+              },
+              "function": {
+                "properties": {
+                  "name": {
+                    "description": "The function it goes to.",
+                    "pattern": "^[a-zA-Z_][a-zA-Z0-9_]*$",
+                    "title": "Function",
+                    "type": "string",
+                    "x-tau-ref": {
+                      "group": "function"
+                    },
+                    "x-tau-section": "routes"
+                  },
+                  "namespace": {
+                    "description": "Where that function lives. Omitted means this resource's own scope, then its parents.",
+                    "pattern": "^(|/|/?[a-zA-Z_][a-zA-Z0-9_]*(/[a-zA-Z_][a-zA-Z0-9_]*)*)$",
+                    "title": "Function Namespace",
+                    "type": "string",
+                    "x-tau-section": "routes"
+                  }
+                },
+                "type": "object"
+              },
+              "authorizer": {
+                "properties": {
+                  "name": {
+                    "description": "A function deciding whether a session on this route is opened. It must be built against the ssh-authorizer world. A rule's own answers instead of the resource's.",
+                    "pattern": "^[a-zA-Z_][a-zA-Z0-9_]*$",
+                    "title": "Authorizer",
+                    "type": "string",
+                    "x-tau-ref": {
+                      "group": "function"
+                    },
+                    "x-tau-section": "policy"
+                  },
+                  "namespace": {
+                    "description": "Where that function lives. Omitted means this resource's own scope, then its parents.",
+                    "pattern": "^(|/|/?[a-zA-Z_][a-zA-Z0-9_]*(/[a-zA-Z_][a-zA-Z0-9_]*)*)$",
+                    "title": "Authorizer Namespace",
+                    "type": "string",
+                    "x-tau-section": "policy"
+                  }
+                },
+                "type": "object"
+              }
+            },
+            "required": [
+              "user"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "function": {
+          "additionalProperties": {
+            "description": "A function this resource reaches, and what it may do to it.",
+            "properties": {
+              "name": {
+                "description": "The target's real name, when it differs from the label above — only needed to reach two resources that share a name in different namespaces. Omitted means the label above is the name.",
+                "pattern": "^[a-zA-Z_][a-zA-Z0-9_]*$",
+                "title": "Name",
+                "type": "string",
+                "x-tau-section": "access"
+              },
+              "namespace": {
+                "description": "Where it lives. \"/billing\" is absolute, from the project root; \"eu\" is relative to this resource's own namespace (or the root, for a resource at the root). Omitted means this resource's own scope, then its parents.",
+                "pattern": "^(|/|/?[a-zA-Z_][a-zA-Z0-9_]*(/[a-zA-Z_][a-zA-Z0-9_]*)*)$",
+                "title": "Namespace",
+                "type": "string",
+                "x-tau-section": "access"
+              },
+              "ops": {
+                "description": "What this resource asks to do to it: invoke. The target decides what it actually gets — see that resource's authorizer.",
+                "items": {
+                  "enum": [
+                    "invoke"
+                  ],
+                  "type": "string"
+                },
+                "title": "Ops",
+                "type": "array",
+                "x-tau-section": "access"
+              },
+              "timeout": {
+                "description": "How long one operation on it may take before it is given up on.",
+                "pattern": "^[-+]?(([0-9]+(\\.[0-9]+)?d([0-9]+(\\.[0-9]+)?(ns|us|µs|ms|s|m|h))*)|([0-9]+(\\.[0-9]+)?(ns|us|µs|ms|s|m|h))+|0)$",
+                "title": "Timeout",
+                "type": "string",
+                "x-tau-scalar": "duration",
+                "x-tau-section": "access"
+              }
+            },
+            "required": [
+              "ops"
+            ],
+            "type": "object"
+          },
+          "description": "A function this resource reaches, and what it may do to it.",
+          "type": "object"
+        },
+        "worker": {
+          "additionalProperties": {
+            "description": "A worker this resource reaches, and what it may do to it.",
+            "properties": {
+              "name": {
+                "description": "The target's real name, when it differs from the label above — only needed to reach two resources that share a name in different namespaces. Omitted means the label above is the name.",
+                "pattern": "^[a-zA-Z_][a-zA-Z0-9_]*$",
+                "title": "Name",
+                "type": "string",
+                "x-tau-section": "access"
+              },
+              "namespace": {
+                "description": "Where it lives. \"/billing\" is absolute, from the project root; \"eu\" is relative to this resource's own namespace (or the root, for a resource at the root). Omitted means this resource's own scope, then its parents.",
+                "pattern": "^(|/|/?[a-zA-Z_][a-zA-Z0-9_]*(/[a-zA-Z_][a-zA-Z0-9_]*)*)$",
+                "title": "Namespace",
+                "type": "string",
+                "x-tau-section": "access"
+              },
+              "ops": {
+                "description": "What this resource asks to do to it: invoke. The target decides what it actually gets — see that resource's authorizer.",
+                "items": {
+                  "enum": [
+                    "invoke"
+                  ],
+                  "type": "string"
+                },
+                "title": "Ops",
+                "type": "array",
+                "x-tau-section": "access"
+              },
+              "timeout": {
+                "description": "How long one operation on it may take before it is given up on.",
+                "pattern": "^[-+]?(([0-9]+(\\.[0-9]+)?d([0-9]+(\\.[0-9]+)?(ns|us|µs|ms|s|m|h))*)|([0-9]+(\\.[0-9]+)?(ns|us|µs|ms|s|m|h))+|0)$",
+                "title": "Timeout",
+                "type": "string",
+                "x-tau-scalar": "duration",
+                "x-tau-section": "access"
+              }
+            },
+            "required": [
+              "ops"
+            ],
+            "type": "object"
+          },
+          "description": "A worker this resource reaches, and what it may do to it.",
+          "type": "object"
+        },
+        "sandbox": {
+          "additionalProperties": {
+            "description": "A sandbox this resource reaches, and what it may do to it.",
+            "properties": {
+              "name": {
+                "description": "The target's real name, when it differs from the label above — only needed to reach two resources that share a name in different namespaces. Omitted means the label above is the name.",
+                "pattern": "^[a-zA-Z_][a-zA-Z0-9_]*$",
+                "title": "Name",
+                "type": "string",
+                "x-tau-section": "access"
+              },
+              "namespace": {
+                "description": "Where it lives. \"/billing\" is absolute, from the project root; \"eu\" is relative to this resource's own namespace (or the root, for a resource at the root). Omitted means this resource's own scope, then its parents.",
+                "pattern": "^(|/|/?[a-zA-Z_][a-zA-Z0-9_]*(/[a-zA-Z_][a-zA-Z0-9_]*)*)$",
+                "title": "Namespace",
+                "type": "string",
+                "x-tau-section": "access"
+              },
+              "ops": {
+                "description": "What this resource asks to do to it: exec, read, write. The target decides what it actually gets — see that resource's authorizer.",
+                "items": {
+                  "enum": [
+                    "exec",
+                    "read",
+                    "write"
+                  ],
+                  "type": "string"
+                },
+                "title": "Ops",
+                "type": "array",
+                "x-tau-section": "access"
+              },
+              "timeout": {
+                "description": "How long one operation on it may take before it is given up on.",
+                "pattern": "^[-+]?(([0-9]+(\\.[0-9]+)?d([0-9]+(\\.[0-9]+)?(ns|us|µs|ms|s|m|h))*)|([0-9]+(\\.[0-9]+)?(ns|us|µs|ms|s|m|h))+|0)$",
+                "title": "Timeout",
+                "type": "string",
+                "x-tau-scalar": "duration",
+                "x-tau-section": "access"
+              }
+            },
+            "required": [
+              "ops"
+            ],
+            "type": "object"
+          },
+          "description": "A sandbox this resource reaches, and what it may do to it.",
+          "type": "object"
+        },
+        "cache": {
+          "additionalProperties": {
+            "description": "A cache this resource reaches, and what it may do to it.",
+            "properties": {
+              "name": {
+                "description": "The target's real name, when it differs from the label above — only needed to reach two resources that share a name in different namespaces. Omitted means the label above is the name.",
+                "pattern": "^[a-zA-Z_][a-zA-Z0-9_]*$",
+                "title": "Name",
+                "type": "string",
+                "x-tau-section": "access"
+              },
+              "namespace": {
+                "description": "Where it lives. \"/billing\" is absolute, from the project root; \"eu\" is relative to this resource's own namespace (or the root, for a resource at the root). Omitted means this resource's own scope, then its parents.",
+                "pattern": "^(|/|/?[a-zA-Z_][a-zA-Z0-9_]*(/[a-zA-Z_][a-zA-Z0-9_]*)*)$",
+                "title": "Namespace",
+                "type": "string",
+                "x-tau-section": "access"
+              },
+              "ops": {
+                "description": "What this resource asks to do to it: get, list, watch, put, delete. The target decides what it actually gets — see that resource's authorizer.",
+                "items": {
+                  "enum": [
+                    "get",
+                    "list",
+                    "watch",
+                    "put",
+                    "delete"
+                  ],
+                  "type": "string"
+                },
+                "title": "Ops",
+                "type": "array",
+                "x-tau-section": "access"
+              },
+              "timeout": {
+                "description": "How long one operation on it may take before it is given up on.",
+                "pattern": "^[-+]?(([0-9]+(\\.[0-9]+)?d([0-9]+(\\.[0-9]+)?(ns|us|µs|ms|s|m|h))*)|([0-9]+(\\.[0-9]+)?(ns|us|µs|ms|s|m|h))+|0)$",
+                "title": "Timeout",
+                "type": "string",
+                "x-tau-scalar": "duration",
+                "x-tau-section": "access"
+              }
+            },
+            "required": [
+              "ops"
+            ],
+            "type": "object"
+          },
+          "description": "A cache this resource reaches, and what it may do to it.",
+          "type": "object"
+        },
+        "database": {
+          "additionalProperties": {
+            "description": "A database this resource reaches, and what it may do to it.",
+            "properties": {
+              "name": {
+                "description": "The target's real name, when it differs from the label above — only needed to reach two resources that share a name in different namespaces. Omitted means the label above is the name.",
+                "pattern": "^[a-zA-Z_][a-zA-Z0-9_]*$",
+                "title": "Name",
+                "type": "string",
+                "x-tau-section": "access"
+              },
+              "namespace": {
+                "description": "Where it lives. \"/billing\" is absolute, from the project root; \"eu\" is relative to this resource's own namespace (or the root, for a resource at the root). Omitted means this resource's own scope, then its parents.",
+                "pattern": "^(|/|/?[a-zA-Z_][a-zA-Z0-9_]*(/[a-zA-Z_][a-zA-Z0-9_]*)*)$",
+                "title": "Namespace",
+                "type": "string",
+                "x-tau-section": "access"
+              },
+              "ops": {
+                "description": "What this resource asks to do to it: get, list, watch, put, delete, query, exec, search, upsert. The target decides what it actually gets — see that resource's authorizer.",
+                "items": {
+                  "enum": [
+                    "get",
+                    "list",
+                    "watch",
+                    "put",
+                    "delete",
+                    "query",
+                    "exec",
+                    "search",
+                    "upsert"
+                  ],
+                  "type": "string"
+                },
+                "title": "Ops",
+                "type": "array",
+                "x-tau-section": "access"
+              },
+              "timeout": {
+                "description": "How long one operation on it may take before it is given up on.",
+                "pattern": "^[-+]?(([0-9]+(\\.[0-9]+)?d([0-9]+(\\.[0-9]+)?(ns|us|µs|ms|s|m|h))*)|([0-9]+(\\.[0-9]+)?(ns|us|µs|ms|s|m|h))+|0)$",
+                "title": "Timeout",
+                "type": "string",
+                "x-tau-scalar": "duration",
+                "x-tau-section": "access"
+              }
+            },
+            "required": [
+              "ops"
+            ],
+            "type": "object"
+          },
+          "description": "A database this resource reaches, and what it may do to it.",
+          "type": "object"
+        },
+        "storage": {
+          "additionalProperties": {
+            "description": "A storage this resource reaches, and what it may do to it.",
+            "properties": {
+              "name": {
+                "description": "The target's real name, when it differs from the label above — only needed to reach two resources that share a name in different namespaces. Omitted means the label above is the name.",
+                "pattern": "^[a-zA-Z_][a-zA-Z0-9_]*$",
+                "title": "Name",
+                "type": "string",
+                "x-tau-section": "access"
+              },
+              "namespace": {
+                "description": "Where it lives. \"/billing\" is absolute, from the project root; \"eu\" is relative to this resource's own namespace (or the root, for a resource at the root). Omitted means this resource's own scope, then its parents.",
+                "pattern": "^(|/|/?[a-zA-Z_][a-zA-Z0-9_]*(/[a-zA-Z_][a-zA-Z0-9_]*)*)$",
+                "title": "Namespace",
+                "type": "string",
+                "x-tau-section": "access"
+              },
+              "ops": {
+                "description": "What this resource asks to do to it: get, list, head, put, delete. The target decides what it actually gets — see that resource's authorizer.",
+                "items": {
+                  "enum": [
+                    "get",
+                    "list",
+                    "head",
+                    "put",
+                    "delete"
+                  ],
+                  "type": "string"
+                },
+                "title": "Ops",
+                "type": "array",
+                "x-tau-section": "access"
+              },
+              "timeout": {
+                "description": "How long one operation on it may take before it is given up on.",
+                "pattern": "^[-+]?(([0-9]+(\\.[0-9]+)?d([0-9]+(\\.[0-9]+)?(ns|us|µs|ms|s|m|h))*)|([0-9]+(\\.[0-9]+)?(ns|us|µs|ms|s|m|h))+|0)$",
+                "title": "Timeout",
+                "type": "string",
+                "x-tau-scalar": "duration",
+                "x-tau-section": "access"
+              }
+            },
+            "required": [
+              "ops"
+            ],
+            "type": "object"
+          },
+          "description": "A storage this resource reaches, and what it may do to it.",
+          "type": "object"
+        },
+        "volume": {
+          "additionalProperties": {
+            "description": "A volume this resource reaches, and what it may do to it.",
+            "properties": {
+              "name": {
+                "description": "The target's real name, when it differs from the label above — only needed to reach two resources that share a name in different namespaces. Omitted means the label above is the name.",
+                "pattern": "^[a-zA-Z_][a-zA-Z0-9_]*$",
+                "title": "Name",
+                "type": "string",
+                "x-tau-section": "access"
+              },
+              "namespace": {
+                "description": "Where it lives. \"/billing\" is absolute, from the project root; \"eu\" is relative to this resource's own namespace (or the root, for a resource at the root). Omitted means this resource's own scope, then its parents.",
+                "pattern": "^(|/|/?[a-zA-Z_][a-zA-Z0-9_]*(/[a-zA-Z_][a-zA-Z0-9_]*)*)$",
+                "title": "Namespace",
+                "type": "string",
+                "x-tau-section": "access"
+              },
+              "ops": {
+                "description": "What this resource asks to do to it: mount-ro, mount-rw. The target decides what it actually gets — see that resource's authorizer.",
+                "items": {
+                  "enum": [
+                    "mount-ro",
+                    "mount-rw"
+                  ],
+                  "type": "string"
+                },
+                "title": "Ops",
+                "type": "array",
+                "x-tau-section": "access"
+              },
+              "timeout": {
+                "description": "How long one operation on it may take before it is given up on.",
+                "pattern": "^[-+]?(([0-9]+(\\.[0-9]+)?d([0-9]+(\\.[0-9]+)?(ns|us|µs|ms|s|m|h))*)|([0-9]+(\\.[0-9]+)?(ns|us|µs|ms|s|m|h))+|0)$",
+                "title": "Timeout",
+                "type": "string",
+                "x-tau-scalar": "duration",
+                "x-tau-section": "access"
+              },
+              "path": {
+                "description": "Absolute path inside the workload where this filesystem appears, e.g. \"/var/lib/postgresql/data\".",
+                "title": "Mount Path",
+                "type": "string",
+                "x-tau-section": "access"
+              }
+            },
+            "required": [
+              "ops",
+              "path"
+            ],
+            "type": "object"
+          },
+          "description": "A volume this resource reaches, and what it may do to it.",
+          "type": "object"
+        },
+        "secret": {
+          "additionalProperties": {
+            "description": "A secret this resource reaches, and what it may do to it.",
+            "properties": {
+              "name": {
+                "description": "The target's real name, when it differs from the label above — only needed to reach two resources that share a name in different namespaces. Omitted means the label above is the name.",
+                "pattern": "^[a-zA-Z_][a-zA-Z0-9_]*$",
+                "title": "Name",
+                "type": "string",
+                "x-tau-section": "access"
+              },
+              "namespace": {
+                "description": "Where it lives. \"/billing\" is absolute, from the project root; \"eu\" is relative to this resource's own namespace (or the root, for a resource at the root). Omitted means this resource's own scope, then its parents.",
+                "pattern": "^(|/|/?[a-zA-Z_][a-zA-Z0-9_]*(/[a-zA-Z_][a-zA-Z0-9_]*)*)$",
+                "title": "Namespace",
+                "type": "string",
+                "x-tau-section": "access"
+              },
+              "ops": {
+                "description": "What this resource asks to do to it: get. The target decides what it actually gets — see that resource's authorizer.",
+                "items": {
+                  "enum": [
+                    "get"
+                  ],
+                  "type": "string"
+                },
+                "title": "Ops",
+                "type": "array",
+                "x-tau-section": "access"
+              },
+              "timeout": {
+                "description": "How long one operation on it may take before it is given up on.",
+                "pattern": "^[-+]?(([0-9]+(\\.[0-9]+)?d([0-9]+(\\.[0-9]+)?(ns|us|µs|ms|s|m|h))*)|([0-9]+(\\.[0-9]+)?(ns|us|µs|ms|s|m|h))+|0)$",
+                "title": "Timeout",
+                "type": "string",
+                "x-tau-scalar": "duration",
+                "x-tau-section": "access"
+              }
+            },
+            "required": [
+              "ops"
+            ],
+            "type": "object"
+          },
+          "description": "A secret this resource reaches, and what it may do to it.",
+          "type": "object"
+        },
+        "sync": {
+          "additionalProperties": {
+            "description": "A sync this resource reaches, and what it may do to it.",
+            "properties": {
+              "name": {
+                "description": "The target's real name, when it differs from the label above — only needed to reach two resources that share a name in different namespaces. Omitted means the label above is the name.",
+                "pattern": "^[a-zA-Z_][a-zA-Z0-9_]*$",
+                "title": "Name",
+                "type": "string",
+                "x-tau-section": "access"
+              },
+              "namespace": {
+                "description": "Where it lives. \"/billing\" is absolute, from the project root; \"eu\" is relative to this resource's own namespace (or the root, for a resource at the root). Omitted means this resource's own scope, then its parents.",
+                "pattern": "^(|/|/?[a-zA-Z_][a-zA-Z0-9_]*(/[a-zA-Z_][a-zA-Z0-9_]*)*)$",
+                "title": "Namespace",
+                "type": "string",
+                "x-tau-section": "access"
+              },
+              "ops": {
+                "description": "What this resource asks to do to it: receive, send, append, read. The target decides what it actually gets — see that resource's authorizer.",
+                "items": {
+                  "enum": [
+                    "receive",
+                    "send",
+                    "append",
+                    "read"
+                  ],
+                  "type": "string"
+                },
+                "title": "Ops",
+                "type": "array",
+                "x-tau-section": "access"
+              },
+              "timeout": {
+                "description": "How long one operation on it may take before it is given up on.",
+                "pattern": "^[-+]?(([0-9]+(\\.[0-9]+)?d([0-9]+(\\.[0-9]+)?(ns|us|µs|ms|s|m|h))*)|([0-9]+(\\.[0-9]+)?(ns|us|µs|ms|s|m|h))+|0)$",
+                "title": "Timeout",
+                "type": "string",
+                "x-tau-scalar": "duration",
+                "x-tau-section": "access"
+              },
+              "deliver": {
+                "properties": {
+                  "port": {
+                    "description": "Which of this workload's own named ports each item is posted to. Containers only: a WASM consumer is dispatched and has no port.",
+                    "pattern": "^[a-zA-Z_][a-zA-Z0-9_]*$",
+                    "title": "Deliver To Port",
+                    "type": "string",
+                    "x-tau-section": "access"
+                  },
+                  "path": {
+                    "description": "The path each item is posted to, e.g. \"/work\".",
+                    "title": "Deliver To Path",
+                    "type": "string",
+                    "x-tau-section": "access"
+                  }
+                },
+                "type": "object"
+              }
+            },
+            "required": [
+              "ops"
+            ],
+            "type": "object"
+          },
+          "description": "A sync this resource reaches, and what it may do to it.",
+          "type": "object"
+        },
+        "stream": {
+          "additionalProperties": {
+            "description": "A stream this resource reaches, and what it may do to it.",
+            "properties": {
+              "name": {
+                "description": "The target's real name, when it differs from the label above — only needed to reach two resources that share a name in different namespaces. Omitted means the label above is the name.",
+                "pattern": "^[a-zA-Z_][a-zA-Z0-9_]*$",
+                "title": "Name",
+                "type": "string",
+                "x-tau-section": "access"
+              },
+              "namespace": {
+                "description": "Where it lives. \"/billing\" is absolute, from the project root; \"eu\" is relative to this resource's own namespace (or the root, for a resource at the root). Omitted means this resource's own scope, then its parents.",
+                "pattern": "^(|/|/?[a-zA-Z_][a-zA-Z0-9_]*(/[a-zA-Z_][a-zA-Z0-9_]*)*)$",
+                "title": "Namespace",
+                "type": "string",
+                "x-tau-section": "access"
+              },
+              "ops": {
+                "description": "What this resource asks to do to it: subscribe, publish. The target decides what it actually gets — see that resource's authorizer.",
+                "items": {
+                  "enum": [
+                    "subscribe",
+                    "publish"
+                  ],
+                  "type": "string"
+                },
+                "title": "Ops",
+                "type": "array",
+                "x-tau-section": "access"
+              },
+              "timeout": {
+                "description": "How long one operation on it may take before it is given up on.",
+                "pattern": "^[-+]?(([0-9]+(\\.[0-9]+)?d([0-9]+(\\.[0-9]+)?(ns|us|µs|ms|s|m|h))*)|([0-9]+(\\.[0-9]+)?(ns|us|µs|ms|s|m|h))+|0)$",
+                "title": "Timeout",
+                "type": "string",
+                "x-tau-scalar": "duration",
+                "x-tau-section": "access"
+              },
+              "deliver": {
+                "properties": {
+                  "port": {
+                    "description": "Which of this workload's own named ports each item is posted to. Containers only: a WASM consumer is dispatched and has no port.",
+                    "pattern": "^[a-zA-Z_][a-zA-Z0-9_]*$",
+                    "title": "Deliver To Port",
+                    "type": "string",
+                    "x-tau-section": "access"
+                  },
+                  "path": {
+                    "description": "The path each item is posted to, e.g. \"/work\".",
+                    "title": "Deliver To Path",
+                    "type": "string",
+                    "x-tau-section": "access"
+                  }
+                },
+                "type": "object"
+              }
+            },
+            "required": [
+              "ops"
+            ],
+            "type": "object"
+          },
+          "description": "A stream this resource reaches, and what it may do to it.",
+          "type": "object"
+        },
+        "bus": {
+          "additionalProperties": {
+            "description": "A bus this resource reaches, and what it may do to it.",
+            "properties": {
+              "name": {
+                "description": "The target's real name, when it differs from the label above — only needed to reach two resources that share a name in different namespaces. Omitted means the label above is the name.",
+                "pattern": "^[a-zA-Z_][a-zA-Z0-9_]*$",
+                "title": "Name",
+                "type": "string",
+                "x-tau-section": "access"
+              },
+              "namespace": {
+                "description": "Where it lives. \"/billing\" is absolute, from the project root; \"eu\" is relative to this resource's own namespace (or the root, for a resource at the root). Omitted means this resource's own scope, then its parents.",
+                "pattern": "^(|/|/?[a-zA-Z_][a-zA-Z0-9_]*(/[a-zA-Z_][a-zA-Z0-9_]*)*)$",
+                "title": "Namespace",
+                "type": "string",
+                "x-tau-section": "access"
+              },
+              "ops": {
+                "description": "What this resource asks to do to it: subscribe, publish. The target decides what it actually gets — see that resource's authorizer.",
+                "items": {
+                  "enum": [
+                    "subscribe",
+                    "publish"
+                  ],
+                  "type": "string"
+                },
+                "title": "Ops",
+                "type": "array",
+                "x-tau-section": "access"
+              },
+              "timeout": {
+                "description": "How long one operation on it may take before it is given up on.",
+                "pattern": "^[-+]?(([0-9]+(\\.[0-9]+)?d([0-9]+(\\.[0-9]+)?(ns|us|µs|ms|s|m|h))*)|([0-9]+(\\.[0-9]+)?(ns|us|µs|ms|s|m|h))+|0)$",
+                "title": "Timeout",
+                "type": "string",
+                "x-tau-scalar": "duration",
+                "x-tau-section": "access"
+              },
+              "deliver": {
+                "properties": {
+                  "port": {
+                    "description": "Which of this workload's own named ports each item is posted to. Containers only: a WASM consumer is dispatched and has no port.",
+                    "pattern": "^[a-zA-Z_][a-zA-Z0-9_]*$",
+                    "title": "Deliver To Port",
+                    "type": "string",
+                    "x-tau-section": "access"
+                  },
+                  "path": {
+                    "description": "The path each item is posted to, e.g. \"/work\".",
+                    "title": "Deliver To Path",
+                    "type": "string",
+                    "x-tau-section": "access"
+                  }
+                },
+                "type": "object"
+              }
+            },
+            "required": [
+              "ops"
+            ],
+            "type": "object"
+          },
+          "description": "A bus this resource reaches, and what it may do to it.",
+          "type": "object"
+        },
+        "mcp": {
+          "additionalProperties": {
+            "description": "A mcp this resource reaches, and what it may do to it.",
+            "properties": {
+              "name": {
+                "description": "The target's real name, when it differs from the label above — only needed to reach two resources that share a name in different namespaces. Omitted means the label above is the name.",
+                "pattern": "^[a-zA-Z_][a-zA-Z0-9_]*$",
+                "title": "Name",
+                "type": "string",
+                "x-tau-section": "access"
+              },
+              "namespace": {
+                "description": "Where it lives. \"/billing\" is absolute, from the project root; \"eu\" is relative to this resource's own namespace (or the root, for a resource at the root). Omitted means this resource's own scope, then its parents.",
+                "pattern": "^(|/|/?[a-zA-Z_][a-zA-Z0-9_]*(/[a-zA-Z_][a-zA-Z0-9_]*)*)$",
+                "title": "Namespace",
+                "type": "string",
+                "x-tau-section": "access"
+              },
+              "ops": {
+                "description": "What this resource asks to do to it: list, call. The target decides what it actually gets — see that resource's authorizer.",
+                "items": {
+                  "enum": [
+                    "list",
+                    "call"
+                  ],
+                  "type": "string"
+                },
+                "title": "Ops",
+                "type": "array",
+                "x-tau-section": "access"
+              },
+              "timeout": {
+                "description": "How long one operation on it may take before it is given up on.",
+                "pattern": "^[-+]?(([0-9]+(\\.[0-9]+)?d([0-9]+(\\.[0-9]+)?(ns|us|µs|ms|s|m|h))*)|([0-9]+(\\.[0-9]+)?(ns|us|µs|ms|s|m|h))+|0)$",
+                "title": "Timeout",
+                "type": "string",
+                "x-tau-scalar": "duration",
+                "x-tau-section": "access"
+              },
+              "tools": {
+                "description": "Which of the server's tools this entry is for, by name. Omitted means every tool it advertises, including ones added later.",
+                "items": {
+                  "type": "string"
+                },
+                "title": "Tools",
+                "type": "array",
+                "x-tau-section": "access"
+              }
+            },
+            "required": [
+              "ops"
+            ],
+            "type": "object"
+          },
+          "description": "A mcp this resource reaches, and what it may do to it.",
+          "type": "object"
+        },
+        "channel": {
+          "additionalProperties": {
+            "description": "A channel this resource reaches, and what it may do to it.",
+            "properties": {
+              "name": {
+                "description": "The target's real name, when it differs from the label above — only needed to reach two resources that share a name in different namespaces. Omitted means the label above is the name.",
+                "pattern": "^[a-zA-Z_][a-zA-Z0-9_]*$",
+                "title": "Name",
+                "type": "string",
+                "x-tau-section": "access"
+              },
+              "namespace": {
+                "description": "Where it lives. \"/billing\" is absolute, from the project root; \"eu\" is relative to this resource's own namespace (or the root, for a resource at the root). Omitted means this resource's own scope, then its parents.",
+                "pattern": "^(|/|/?[a-zA-Z_][a-zA-Z0-9_]*(/[a-zA-Z_][a-zA-Z0-9_]*)*)$",
+                "title": "Namespace",
+                "type": "string",
+                "x-tau-section": "access"
+              },
+              "ops": {
+                "description": "What this resource asks to do to it: dial. The target decides what it actually gets — see that resource's authorizer.",
+                "items": {
+                  "enum": [
+                    "dial"
+                  ],
+                  "type": "string"
+                },
+                "title": "Ops",
+                "type": "array",
+                "x-tau-section": "access"
+              },
+              "timeout": {
+                "description": "How long one operation on it may take before it is given up on.",
+                "pattern": "^[-+]?(([0-9]+(\\.[0-9]+)?d([0-9]+(\\.[0-9]+)?(ns|us|µs|ms|s|m|h))*)|([0-9]+(\\.[0-9]+)?(ns|us|µs|ms|s|m|h))+|0)$",
+                "title": "Timeout",
+                "type": "string",
+                "x-tau-scalar": "duration",
+                "x-tau-section": "access"
+              }
+            },
+            "required": [
+              "ops"
+            ],
+            "type": "object"
+          },
+          "description": "A channel this resource reaches, and what it may do to it.",
+          "type": "object"
+        },
+        "model": {
+          "additionalProperties": {
+            "description": "A model this resource reaches, and what it may do to it.",
+            "properties": {
+              "name": {
+                "description": "The target's real name, when it differs from the label above — only needed to reach two resources that share a name in different namespaces. Omitted means the label above is the name.",
+                "pattern": "^[a-zA-Z_][a-zA-Z0-9_]*$",
+                "title": "Name",
+                "type": "string",
+                "x-tau-section": "access"
+              },
+              "namespace": {
+                "description": "Where it lives. \"/billing\" is absolute, from the project root; \"eu\" is relative to this resource's own namespace (or the root, for a resource at the root). Omitted means this resource's own scope, then its parents.",
+                "pattern": "^(|/|/?[a-zA-Z_][a-zA-Z0-9_]*(/[a-zA-Z_][a-zA-Z0-9_]*)*)$",
+                "title": "Namespace",
+                "type": "string",
+                "x-tau-section": "access"
+              },
+              "ops": {
+                "description": "What this resource asks to do to it: infer. The target decides what it actually gets — see that resource's authorizer.",
+                "items": {
+                  "enum": [
+                    "infer"
+                  ],
+                  "type": "string"
+                },
+                "title": "Ops",
+                "type": "array",
+                "x-tau-section": "access"
+              },
+              "timeout": {
+                "description": "How long one operation on it may take before it is given up on.",
+                "pattern": "^[-+]?(([0-9]+(\\.[0-9]+)?d([0-9]+(\\.[0-9]+)?(ns|us|µs|ms|s|m|h))*)|([0-9]+(\\.[0-9]+)?(ns|us|µs|ms|s|m|h))+|0)$",
+                "title": "Timeout",
+                "type": "string",
+                "x-tau-scalar": "duration",
+                "x-tau-section": "access"
+              }
+            },
+            "required": [
+              "ops"
+            ],
+            "type": "object"
+          },
+          "description": "A model this resource reaches, and what it may do to it.",
+          "type": "object"
+        },
+        "agent": {
+          "additionalProperties": {
+            "description": "An agent this resource reaches, and what it may do to it.",
+            "properties": {
+              "name": {
+                "description": "The target's real name, when it differs from the label above — only needed to reach two resources that share a name in different namespaces. Omitted means the label above is the name.",
+                "pattern": "^[a-zA-Z_][a-zA-Z0-9_]*$",
+                "title": "Name",
+                "type": "string",
+                "x-tau-section": "access"
+              },
+              "namespace": {
+                "description": "Where it lives. \"/billing\" is absolute, from the project root; \"eu\" is relative to this resource's own namespace (or the root, for a resource at the root). Omitted means this resource's own scope, then its parents.",
+                "pattern": "^(|/|/?[a-zA-Z_][a-zA-Z0-9_]*(/[a-zA-Z_][a-zA-Z0-9_]*)*)$",
+                "title": "Namespace",
+                "type": "string",
+                "x-tau-section": "access"
+              },
+              "ops": {
+                "description": "What this resource asks to do to it: invoke. The target decides what it actually gets — see that resource's authorizer.",
+                "items": {
+                  "enum": [
+                    "invoke"
+                  ],
+                  "type": "string"
+                },
+                "title": "Ops",
+                "type": "array",
+                "x-tau-section": "access"
+              },
+              "timeout": {
+                "description": "How long one operation on it may take before it is given up on.",
+                "pattern": "^[-+]?(([0-9]+(\\.[0-9]+)?d([0-9]+(\\.[0-9]+)?(ns|us|µs|ms|s|m|h))*)|([0-9]+(\\.[0-9]+)?(ns|us|µs|ms|s|m|h))+|0)$",
+                "title": "Timeout",
+                "type": "string",
+                "x-tau-scalar": "duration",
+                "x-tau-section": "access"
+              }
+            },
+            "required": [
+              "ops"
+            ],
+            "type": "object"
+          },
+          "description": "An agent this resource reaches, and what it may do to it.",
+          "type": "object"
+        },
+        "workflow": {
+          "additionalProperties": {
+            "description": "A workflow this resource reaches, and what it may do to it.",
+            "properties": {
+              "name": {
+                "description": "The target's real name, when it differs from the label above — only needed to reach two resources that share a name in different namespaces. Omitted means the label above is the name.",
+                "pattern": "^[a-zA-Z_][a-zA-Z0-9_]*$",
+                "title": "Name",
+                "type": "string",
+                "x-tau-section": "access"
+              },
+              "namespace": {
+                "description": "Where it lives. \"/billing\" is absolute, from the project root; \"eu\" is relative to this resource's own namespace (or the root, for a resource at the root). Omitted means this resource's own scope, then its parents.",
+                "pattern": "^(|/|/?[a-zA-Z_][a-zA-Z0-9_]*(/[a-zA-Z_][a-zA-Z0-9_]*)*)$",
+                "title": "Namespace",
+                "type": "string",
+                "x-tau-section": "access"
+              },
+              "ops": {
+                "description": "What this resource asks to do to it: start. The target decides what it actually gets — see that resource's authorizer.",
+                "items": {
+                  "enum": [
+                    "start"
+                  ],
+                  "type": "string"
+                },
+                "title": "Ops",
+                "type": "array",
+                "x-tau-section": "access"
+              },
+              "timeout": {
+                "description": "How long one operation on it may take before it is given up on.",
+                "pattern": "^[-+]?(([0-9]+(\\.[0-9]+)?d([0-9]+(\\.[0-9]+)?(ns|us|µs|ms|s|m|h))*)|([0-9]+(\\.[0-9]+)?(ns|us|µs|ms|s|m|h))+|0)$",
+                "title": "Timeout",
+                "type": "string",
+                "x-tau-scalar": "duration",
+                "x-tau-section": "access"
+              }
+            },
+            "required": [
+              "ops"
+            ],
+            "type": "object"
+          },
+          "description": "A workflow this resource reaches, and what it may do to it.",
+          "type": "object"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "title": "SSH",
+      "type": "object",
+      "x-tau-category": "internet",
+      "x-tau-icon": "prompt",
+      "x-tau-sections": [
+        {
+          "description": "Resource identity and metadata.",
+          "id": "identity",
+          "title": "Identity"
+        },
+        {
+          "description": "Which user goes where, first match first.",
+          "id": "routes",
+          "title": "Routes"
+        },
+        {
+          "description": "Who decides whether a session is opened.",
+          "id": "policy",
+          "title": "Policy"
         }
       ]
     },
@@ -25708,7 +27876,7 @@
         },
         "implements": {
           "default": "handler",
-          "description": "Which host interface this was built against. handler: takes a request. authorizer: takes a caller and an operation, answers with ops. gateway-transformer: takes a parsed HTTP request. proxy-transformer: takes bytes on a stream. gateway-router: takes a parsed HTTP request, decides which route or function should handle it. proxy-router: takes bytes on a stream, decides which target should receive the connection.",
+          "description": "Which host interface this was built against. handler: takes a request. authorizer: takes a caller and an operation, answers with ops. gateway-transformer: takes a parsed HTTP request. proxy-transformer: takes bytes on a stream. gateway-router: takes a parsed HTTP request, decides which route or function should handle it. proxy-router: takes bytes on a stream, decides which target should receive the connection. smtp-handler: takes a received message. smtp-authorizer: takes a message's envelope, answers accept or reject. ssh-handler: takes an ssh session. ssh-authorizer: takes a user, key and what the session asks for, answers allow and the ops it gets.",
           "enum": [
             "handler",
             "authorizer",
@@ -25718,7 +27886,11 @@
             "gateway-transformer",
             "proxy-transformer",
             "gateway-router",
-            "proxy-router"
+            "proxy-router",
+            "smtp-handler",
+            "smtp-authorizer",
+            "ssh-handler",
+            "ssh-authorizer"
           ],
           "title": "Implements",
           "type": "string",
@@ -29092,6 +31264,20 @@
         "$ref": "#/$defs/Proxy"
       },
       "description": "Map of name -> Proxy (authored under proxy/<name>.yaml).",
+      "type": "object"
+    },
+    "smtp": {
+      "additionalProperties": {
+        "$ref": "#/$defs/SMTP"
+      },
+      "description": "Map of name -> SMTP (authored under smtp/<name>.yaml).",
+      "type": "object"
+    },
+    "ssh": {
+      "additionalProperties": {
+        "$ref": "#/$defs/SSH"
+      },
+      "description": "Map of name -> SSH (authored under ssh/<name>.yaml).",
       "type": "object"
     },
     "replication": {

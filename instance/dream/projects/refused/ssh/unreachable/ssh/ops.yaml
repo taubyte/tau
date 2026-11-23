@@ -1,0 +1,7 @@
+id: 4a9ad521-808c-440b-9770-4415fad31efb
+description: matches files after *
+routes:
+    - user: "*"
+      storage: {name: mailbox}
+    - user: "files"
+      storage: {name: mailbox}

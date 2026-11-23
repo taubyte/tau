@@ -1,0 +1,5 @@
+name: sshcollision
+description: an ssh gateway and a proxy of one name, answering on one generated name, which must be refused
+environments:
+    prod:
+        branches: ["*"]

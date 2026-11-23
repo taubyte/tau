@@ -1,0 +1,5 @@
+name: sshport
+description: a route forwarding to a port its service does not declare, which must be refused
+environments:
+    prod:
+        branches: ["*"]

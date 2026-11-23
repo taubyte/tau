@@ -1,0 +1,5 @@
+name: sshunserved
+description: an ssh gateway, which nothing in this cloud runs yet, which must be refused
+environments:
+    prod:
+        branches: ["*"]

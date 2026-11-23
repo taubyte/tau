@@ -1,0 +1,7 @@
+id: d9407334-d846-4066-bfb0-63c32843be65
+description: sends orders to a storage and a service
+domain: shop.example.com
+rules:
+    - to: orders
+      storage: {name: mailbox}
+      service: {name: whoami, port: http}

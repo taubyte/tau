@@ -1,0 +1,5 @@
+id: 30c83ff5-febb-4ca4-82ed-5b5377bbdb44
+description: sends files to a storage called nobody
+routes:
+    - user: "files"
+      storage: {name: nobody}

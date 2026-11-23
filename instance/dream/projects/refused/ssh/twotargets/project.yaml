@@ -1,0 +1,5 @@
+name: sshtwotargets
+description: a route sending one user to two places, which must be refused
+environments:
+    prod:
+        branches: ["*"]

@@ -1,0 +1,4 @@
+id: 9140a264-699d-4ed8-9d00-78c5c9e2bd6e
+description: where received mail or sftp files would land
+object:
+    size: 1MB

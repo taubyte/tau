@@ -1,0 +1,5 @@
+name: sshrepeated
+description: two routes matching one user, which must be refused
+environments:
+    prod:
+        branches: ["*"]

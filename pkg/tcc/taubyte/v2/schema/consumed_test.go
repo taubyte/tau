@@ -67,6 +67,10 @@ var (
 
 	externalZoneRefused = excuse{handled, "an external zone's updater. plm refuses a project with an external zone by name (ErrNotServed): nothing calls the updater yet, so its provider would never be told the names the cloud serves in it."}
 
+	smtpRefused = excuse{handled, "mail an smtp resource receives. plm refuses a project declaring one by name (ErrNotServed): postmaster takes no mail yet, so a domain would be published as receiving and nothing would."}
+
+	sshRefused = excuse{handled, "a session an ssh gateway routes. plm refuses a project declaring one by name (ErrNotServed): nothing runs an ssh gateway yet, so its name would answer and nothing would."}
+
 	certificateNamesAudited = excuse{notServed, "the names a certificate covers. Nothing orders by the resource yet: cm orders one name at a time, as a gateway serves it, and the audit has checked each served name is one of these (checkCertificates). Every name is still ordered before it is served, one order each: slower, never wrong."}
 
 	deadLetterScopeConsumed = excuse{handled, "the namespace half of a dead-letter reference. The compile resolved the name to another queue's ID, so the scope was consumed resolving it."}
@@ -108,12 +112,34 @@ var unread = map[string]excuse{
 	"proxy/tls/default/namespace":      certificateScopeConsumed,
 	"certificate/names":                certificateNamesAudited,
 
-	"zone/to/gateway":        injectWalked,
-	"zone/to/website":        injectWalked,
-	"zone/to/proxy":          injectWalked,
-	"zone/to/namespace":      injectWalked,
-	"zone/updater/name":      externalZoneRefused,
-	"zone/updater/namespace": externalZoneRefused,
+	"zone/to/gateway":         injectWalked,
+	"zone/to/website":         injectWalked,
+	"zone/to/proxy":           injectWalked,
+	"zone/to/namespace":       injectWalked,
+	"zone/updater/name":       externalZoneRefused,
+	"zone/updater/namespace":  externalZoneRefused,
+	"smtp/domain":             smtpRefused,
+	"smtp/function/name":      smtpRefused,
+	"smtp/function/namespace": smtpRefused,
+	"smtp/max_size":           smtpRefused,
+	"smtp/service/name":       smtpRefused,
+	"smtp/service/namespace":  smtpRefused,
+	"smtp/service/port":       smtpRefused,
+	"smtp/storage/name":       smtpRefused,
+	"smtp/storage/namespace":  smtpRefused,
+	"smtp/to":                 smtpRefused,
+	"smtp/worker/name":        smtpRefused,
+	"smtp/worker/namespace":   smtpRefused,
+	"ssh/function/name":       sshRefused,
+	"ssh/function/namespace":  sshRefused,
+	"ssh/service/name":        sshRefused,
+	"ssh/service/namespace":   sshRefused,
+	"ssh/service/port":        sshRefused,
+	"ssh/storage/name":        sshRefused,
+	"ssh/storage/namespace":   sshRefused,
+	"ssh/user":                sshRefused,
+	"ssh/worker/name":         sshRefused,
+	"ssh/worker/namespace":    sshRefused,
 
 	"cache/replicated":      replicationRaftOnly,
 	"storage/streaming/ttl": streamingStorageRefused,

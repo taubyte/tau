@@ -1,0 +1,5 @@
+name: smtptwice
+description: one domain received for by two smtp resources, which must be refused
+environments:
+    prod:
+        branches: ["*"]

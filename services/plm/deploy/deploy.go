@@ -56,7 +56,8 @@ var (
 
 	// ErrNotServed is a declaration this cloud would serve weaker than written:
 	// an external zone, whose updater nothing calls, so its provider would never
-	// be told the names the cloud serves in it.
+	// be told the names the cloud serves in it; mail received by an smtp resource,
+	// which postmaster does not take yet; and an ssh gateway, which nothing runs.
 	ErrNotServed = errors.New("deploy: this cloud cannot serve the project as declared")
 )
 
@@ -228,6 +229,11 @@ func (d *Deploy) Run(ctx context.Context, w run.Work, out run.Output) error {
 
 	if external := p.ExternalZones(); len(external) > 0 {
 		return fmt.Errorf("%w: zone %s is external, and this cloud calls no updater yet", ErrNotServed, external[0].Name)
+	}
+	for _, kind := range []string{specs.KindSmtp, specs.KindSsh} {
+		if declared := p.Declared(kind); len(declared) > 0 {
+			return fmt.Errorf("%w: %s %s, and nothing in this cloud serves %s yet", ErrNotServed, kind, declared[0], kind)
+		}
 	}
 
 	proven := map[string]bool{}

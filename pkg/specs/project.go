@@ -981,6 +981,19 @@ func SplitHandle(handle string) (project, environment, id string) {
 	return parts[0], parts[1], parts[2]
 }
 
+// Declared is every resource of one kind, each as its scope chain joined with its
+// name ("shop/eu/inbound"), sorted.
+func (p *Project) Declared(kind string) []string {
+	var out []string
+	for _, where := range p.located {
+		if where.kind == kind {
+			out = append(out, strings.Join(append(append([]string{}, where.scope...), where.name), "/"))
+		}
+	}
+	sort.Strings(out)
+	return out
+}
+
 // Locate is where a resource id lives: its kind, the scope chain it is in, and
 // its name.
 //

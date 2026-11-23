@@ -1,0 +1,5 @@
+id: c71f189c-5771-45b2-b929-02927a5d23d0
+description: forwards db to whoami on pg, which it does not declare
+routes:
+    - user: db
+      service: {name: whoami, port: pg}

@@ -1,0 +1,5 @@
+name: smtptwotargets
+description: a rule sending one recipient to two places, which must be refused
+environments:
+    prod:
+        branches: ["*"]

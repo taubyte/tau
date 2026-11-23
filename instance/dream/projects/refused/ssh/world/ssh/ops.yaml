@@ -1,0 +1,5 @@
+id: 078d480d-c8c8-44ad-b4e3-3084feddf588
+description: hands git to cacher, built against handler
+routes:
+    - user: git
+      function: {name: cacher}

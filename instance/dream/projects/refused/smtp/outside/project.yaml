@@ -1,0 +1,5 @@
+name: smtpoutside
+description: mail received for a domain in no zone of the project, which must be refused
+environments:
+    prod:
+        branches: ["*"]

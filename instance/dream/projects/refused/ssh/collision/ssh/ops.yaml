@@ -1,0 +1,5 @@
+id: 5987b51a-e6f8-40df-8280-9d23b6a9e602
+description: answers on the name generated from ops
+routes:
+    - user: "*"
+      storage: {name: mailbox}

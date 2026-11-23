@@ -1,0 +1,6 @@
+id: 8a924aa1-5f64-42ef-8ec5-22a243024068
+description: receives for the same domain
+domain: shop.example.com
+rules:
+    - to: "billing"
+      storage: {name: mailbox}

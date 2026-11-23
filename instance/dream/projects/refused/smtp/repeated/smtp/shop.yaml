@@ -1,0 +1,8 @@
+id: 29fff969-19d9-45f5-8d1b-9f371ed86ac1
+description: matches orders twice
+domain: shop.example.com
+rules:
+    - to: "orders"
+      storage: {name: mailbox}
+    - to: "orders"
+      storage: {name: mailbox}

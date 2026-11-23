@@ -124,6 +124,47 @@ func TestAServiceWithoutAValidScaleIsRefused(t *testing.T) {
 // A name in a zone of the project is served with a certificate covering it, and a
 // certificate covers only names in the project's zones. A gateway always answers TLS,
 // so the compile refuses one naming none; the rest are the audit's.
+func TestAMailDoorThatDoesNotFitIsRefused(t *testing.T) {
+	type testCase struct{ project, says string }
+	for _, c := range []testCase{
+		{"refused/smtp/outside", "smtp: receives mail for shop.example.org, which is in no zone of this project"},
+		{"refused/smtp/twice", "smtp: receives mail for shop.example.com, as smtp again does"},
+		{"refused/smtp/norules", "smtp: has no rules, so nothing it receives goes anywhere"},
+		{"refused/smtp/recipient", `smtp: matches a recipient "Orders@", which is not one`},
+		{"refused/smtp/unreachable", `smtp: matches "orders" after "*", so it is never reached`},
+		{"refused/smtp/repeated", `smtp: matches "orders" twice, so the second is never reached`},
+		{"refused/smtp/twotargets", `smtp: sends "orders" to 2 places`},
+		{"refused/smtp/unknown", `smtp: sends "orders" to storage nobody, which this project does not have`},
+		{"refused/smtp/port", `smtp: reaches port "smtp" on service whoami, which declares http`},
+		{"refused/smtp/world", `function: is used as a smtp-handler by smtp/shop to "orders", and implements handler`},
+	} {
+		t.Run(c.project, func(t *testing.T) {
+			require.Equal(t, []string{c.says}, brokenIn(t, c.project))
+		})
+	}
+	refusedAtDeploy(t, refusal{"refused/smtp/unserved", "6b0f3c1e-2a4d-4e8f-9b7c-1d2e3f4a5b6c", "smtp shop, and nothing in this cloud serves smtp yet"})
+}
+
+func TestAnSSHGatewayThatDoesNotFitIsRefused(t *testing.T) {
+	type testCase struct{ project, says string }
+	for _, c := range []testCase{
+		{"refused/ssh/noroutes", "ssh: has no routes, so nothing it receives goes anywhere"},
+		{"refused/ssh/user", `ssh: matches a user "Root User", which is not one`},
+		{"refused/ssh/unreachable", `ssh: matches "files" after "*", so it is never reached`},
+		{"refused/ssh/repeated", `ssh: matches "files" twice, so the second is never reached`},
+		{"refused/ssh/twotargets", `ssh: sends "files" to 2 places`},
+		{"refused/ssh/unknown", `ssh: sends "files" to storage nobody, which this project does not have`},
+		{"refused/ssh/port", `ssh: reaches port "pg" on service whoami, which declares http`},
+		{"refused/ssh/world", `function: is used as a ssh-handler by ssh/ops user "git", and implements handler`},
+		{"refused/ssh/collision", "proxy: answers on the same generated name as ssh ops"},
+	} {
+		t.Run(c.project, func(t *testing.T) {
+			require.Equal(t, []string{c.says}, brokenIn(t, c.project))
+		})
+	}
+	refusedAtDeploy(t, refusal{"refused/ssh/unserved", "7c1a4d2f-3b5e-4f9a-8c6d-2e3f4a5b6c7d", "ssh ops, and nothing in this cloud serves ssh yet"})
+}
+
 func TestAPortItsServiceDoesNotDeclareIsRefused(t *testing.T) {
 	type testCase struct{ project, says string }
 	for _, c := range []testCase{

@@ -1,0 +1,6 @@
+id: 5d739184-120c-4bf0-b74c-84459411466c
+description: sends files to a storage and a service
+routes:
+    - user: files
+      storage: {name: mailbox}
+      service: {name: whoami}

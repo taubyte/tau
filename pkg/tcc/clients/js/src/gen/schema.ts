@@ -17,8 +17,8 @@ import type { AsyncFs } from "../fs.js";
 
 export type ServiceReadinessKind = "http" | "function";
 export type ServiceLivenessKind = "http" | "function";
-export type FunctionImplements = "handler" | "authorizer" | "http-authorizer" | "dns-resolver" | "instance-validator" | "gateway-transformer" | "proxy-transformer" | "gateway-router" | "proxy-router";
-export type WorkerImplements = "handler" | "authorizer" | "http-authorizer" | "dns-resolver" | "instance-validator" | "gateway-transformer" | "proxy-transformer" | "gateway-router" | "proxy-router";
+export type FunctionImplements = "handler" | "authorizer" | "http-authorizer" | "dns-resolver" | "instance-validator" | "gateway-transformer" | "proxy-transformer" | "gateway-router" | "proxy-router" | "smtp-handler" | "smtp-authorizer" | "ssh-handler" | "ssh-authorizer";
+export type WorkerImplements = "handler" | "authorizer" | "http-authorizer" | "dns-resolver" | "instance-validator" | "gateway-transformer" | "proxy-transformer" | "gateway-router" | "proxy-router" | "smtp-handler" | "smtp-authorizer" | "ssh-handler" | "ssh-authorizer";
 export type CronOn_overlap = "skip" | "queue" | "allow";
 export type PackageKind = "git" | "image" | "builtin";
 export type PackageBuildKind = "steps" | "dockerfile";
@@ -177,6 +177,18 @@ export class Session {
   }
   proxyNames(app?: string): Promise<string[]> {
     return this.binding.list(this.handle, app ? ["namespace", app, "proxy"] : ["proxy"]);
+  }
+  smtp(name: string, app?: string): SMTPConfig {
+    return new SMTPConfig(this, name, app);
+  }
+  smtpNames(app?: string): Promise<string[]> {
+    return this.binding.list(this.handle, app ? ["namespace", app, "smtp"] : ["smtp"]);
+  }
+  ssh(name: string, app?: string): SSHConfig {
+    return new SSHConfig(this, name, app);
+  }
+  sshNames(app?: string): Promise<string[]> {
+    return this.binding.list(this.handle, app ? ["namespace", app, "ssh"] : ["ssh"]);
   }
   replication(name: string, app?: string): ReplicationConfig {
     return new ReplicationConfig(this, name, app);
@@ -3202,6 +3214,160 @@ export class ProxyConfig extends ResourceConfig {
   }
 }
 
+/** Typed accessors for a smtp's config. */
+export class SMTPConfig extends ResourceConfig {
+  constructor(s: Session, name: string, app?: string) {
+    super(s, app ? ["namespace", app, "smtp", name] : ["smtp", name]);
+  }
+
+  async id(): Promise<string | undefined> {
+    return (await this.s.binding.get(this.s.handle, this.res, ["id"])) as string | undefined;
+  }
+  setId(v: string): Promise<void> {
+    return this.s.binding.set(this.s.handle, this.res, ["id"], v);
+  }
+  unsetId(): Promise<void> {
+    return this.s.binding.delete(this.s.handle, this.res, ["id"]);
+  }
+
+  async name(): Promise<string | undefined> {
+    return (await this.s.binding.get(this.s.handle, this.res, ["name"])) as string | undefined;
+  }
+  setName(v: string): Promise<void> {
+    return this.s.binding.set(this.s.handle, this.res, ["name"], v);
+  }
+  unsetName(): Promise<void> {
+    return this.s.binding.delete(this.s.handle, this.res, ["name"]);
+  }
+
+  async description(): Promise<string | undefined> {
+    return (await this.s.binding.get(this.s.handle, this.res, ["description"])) as string | undefined;
+  }
+  setDescription(v: string): Promise<void> {
+    return this.s.binding.set(this.s.handle, this.res, ["description"], v);
+  }
+  unsetDescription(): Promise<void> {
+    return this.s.binding.delete(this.s.handle, this.res, ["description"]);
+  }
+
+  async tags(): Promise<string[] | undefined> {
+    return (await this.s.binding.get(this.s.handle, this.res, ["tags"])) as string[] | undefined;
+  }
+  setTags(v: string[]): Promise<void> {
+    return this.s.binding.set(this.s.handle, this.res, ["tags"], v);
+  }
+  unsetTags(): Promise<void> {
+    return this.s.binding.delete(this.s.handle, this.res, ["tags"]);
+  }
+
+  async domain(): Promise<string | undefined> {
+    return (await this.s.binding.get(this.s.handle, this.res, ["domain"])) as string | undefined;
+  }
+  setDomain(v: string): Promise<void> {
+    return this.s.binding.set(this.s.handle, this.res, ["domain"], v);
+  }
+  unsetDomain(): Promise<void> {
+    return this.s.binding.delete(this.s.handle, this.res, ["domain"]);
+  }
+
+  async max_size(): Promise<string | undefined> {
+    return (await this.s.binding.get(this.s.handle, this.res, ["max_size"])) as string | undefined;
+  }
+  setMax_size(v: string): Promise<void> {
+    return this.s.binding.set(this.s.handle, this.res, ["max_size"], v);
+  }
+  unsetMax_size(): Promise<void> {
+    return this.s.binding.delete(this.s.handle, this.res, ["max_size"]);
+  }
+
+  async authorizerName(): Promise<string | undefined> {
+    return (await this.s.binding.get(this.s.handle, this.res, ["authorizer", "name"])) as string | undefined;
+  }
+  setAuthorizerName(v: string): Promise<void> {
+    return this.s.binding.set(this.s.handle, this.res, ["authorizer", "name"], v);
+  }
+  unsetAuthorizerName(): Promise<void> {
+    return this.s.binding.delete(this.s.handle, this.res, ["authorizer", "name"]);
+  }
+
+  async namespace(): Promise<string | undefined> {
+    return (await this.s.binding.get(this.s.handle, this.res, ["authorizer", "namespace"])) as string | undefined;
+  }
+  setNamespace(v: string): Promise<void> {
+    return this.s.binding.set(this.s.handle, this.res, ["authorizer", "namespace"], v);
+  }
+  unsetNamespace(): Promise<void> {
+    return this.s.binding.delete(this.s.handle, this.res, ["authorizer", "namespace"]);
+  }
+}
+
+/** Typed accessors for a ssh's config. */
+export class SSHConfig extends ResourceConfig {
+  constructor(s: Session, name: string, app?: string) {
+    super(s, app ? ["namespace", app, "ssh", name] : ["ssh", name]);
+  }
+
+  async id(): Promise<string | undefined> {
+    return (await this.s.binding.get(this.s.handle, this.res, ["id"])) as string | undefined;
+  }
+  setId(v: string): Promise<void> {
+    return this.s.binding.set(this.s.handle, this.res, ["id"], v);
+  }
+  unsetId(): Promise<void> {
+    return this.s.binding.delete(this.s.handle, this.res, ["id"]);
+  }
+
+  async name(): Promise<string | undefined> {
+    return (await this.s.binding.get(this.s.handle, this.res, ["name"])) as string | undefined;
+  }
+  setName(v: string): Promise<void> {
+    return this.s.binding.set(this.s.handle, this.res, ["name"], v);
+  }
+  unsetName(): Promise<void> {
+    return this.s.binding.delete(this.s.handle, this.res, ["name"]);
+  }
+
+  async description(): Promise<string | undefined> {
+    return (await this.s.binding.get(this.s.handle, this.res, ["description"])) as string | undefined;
+  }
+  setDescription(v: string): Promise<void> {
+    return this.s.binding.set(this.s.handle, this.res, ["description"], v);
+  }
+  unsetDescription(): Promise<void> {
+    return this.s.binding.delete(this.s.handle, this.res, ["description"]);
+  }
+
+  async tags(): Promise<string[] | undefined> {
+    return (await this.s.binding.get(this.s.handle, this.res, ["tags"])) as string[] | undefined;
+  }
+  setTags(v: string[]): Promise<void> {
+    return this.s.binding.set(this.s.handle, this.res, ["tags"], v);
+  }
+  unsetTags(): Promise<void> {
+    return this.s.binding.delete(this.s.handle, this.res, ["tags"]);
+  }
+
+  async authorizerName(): Promise<string | undefined> {
+    return (await this.s.binding.get(this.s.handle, this.res, ["authorizer", "name"])) as string | undefined;
+  }
+  setAuthorizerName(v: string): Promise<void> {
+    return this.s.binding.set(this.s.handle, this.res, ["authorizer", "name"], v);
+  }
+  unsetAuthorizerName(): Promise<void> {
+    return this.s.binding.delete(this.s.handle, this.res, ["authorizer", "name"]);
+  }
+
+  async namespace(): Promise<string | undefined> {
+    return (await this.s.binding.get(this.s.handle, this.res, ["authorizer", "namespace"])) as string | undefined;
+  }
+  setNamespace(v: string): Promise<void> {
+    return this.s.binding.set(this.s.handle, this.res, ["authorizer", "namespace"], v);
+  }
+  unsetNamespace(): Promise<void> {
+    return this.s.binding.delete(this.s.handle, this.res, ["authorizer", "namespace"]);
+  }
+}
+
 /** Typed accessors for a replication's config. */
 export class ReplicationConfig extends ResourceConfig {
   constructor(s: Session, name: string, app?: string) {
@@ -4710,6 +4876,26 @@ export interface Proxy {
   burst?: number;
   concurrent?: number;
   key?: ProxyKey;
+}
+
+/** SMTP as decoded from the compiled config object. */
+export interface SMTP {
+  id?: string;
+  name?: string;
+  description?: string;
+  tags?: string[];
+  domain?: string;
+  max_size?: number;
+  namespace?: string;
+}
+
+/** SSH as decoded from the compiled config object. */
+export interface SSH {
+  id?: string;
+  name?: string;
+  description?: string;
+  tags?: string[];
+  namespace?: string;
 }
 
 /** Replication as decoded from the compiled config object. */

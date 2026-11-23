@@ -1,0 +1,5 @@
+name: sshnoroutes
+description: an ssh gateway with no routes, which must be refused
+environments:
+    prod:
+        branches: ["*"]

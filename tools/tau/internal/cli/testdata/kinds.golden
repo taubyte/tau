@@ -17,6 +17,8 @@ kinds
   sandbox
   secret
   service
+  smtp
+  ssh
   storage
   stream
   sync

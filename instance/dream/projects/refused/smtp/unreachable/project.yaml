@@ -1,0 +1,5 @@
+name: smtpunreachable
+description: a rule after the catch-all, which nothing reaches, which must be refused
+environments:
+    prod:
+        branches: ["*"]

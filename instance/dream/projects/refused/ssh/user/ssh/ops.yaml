@@ -1,0 +1,5 @@
+id: 5e72bd0a-e1da-472e-a336-44b3073271cd
+description: matches Root User, which is no user name
+routes:
+    - user: "Root User"
+      storage: {name: mailbox}

@@ -1,0 +1,8 @@
+id: 05cc443c-2498-4a3d-8091-41e2ff8ec914
+description: matches orders after *
+domain: shop.example.com
+rules:
+    - to: "*"
+      storage: {name: mailbox}
+    - to: "orders"
+      storage: {name: mailbox}

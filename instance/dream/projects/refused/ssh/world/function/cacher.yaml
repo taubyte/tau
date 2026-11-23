@@ -1,0 +1,8 @@
+id: d048e0bb-a8cb-4ee8-a3d0-92c96648d151
+description: built as a request handler, not for mail or sessions
+package:
+    name: cacher_code
+execution:
+    call: handle
+    timeout: 15s
+    memory: 32MiB

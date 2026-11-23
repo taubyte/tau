@@ -1,0 +1,5 @@
+name: smtprecipient
+description: a rule matching something that is no recipient, which must be refused
+environments:
+    prod:
+        branches: ["*"]

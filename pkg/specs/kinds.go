@@ -35,6 +35,8 @@ const (
 	KindCertificate  = "certificate"
 	KindGateway      = "gateway"
 	KindProxy        = "proxy"
+	KindSmtp         = "smtp"
+	KindSsh          = "ssh"
 	KindReplication  = "replication"
 	KindStream       = "stream"
 	KindBus          = "bus"
@@ -391,9 +393,13 @@ const (
 	FunctionImplementsProxyTransformer   = "proxy-transformer"
 	FunctionImplementsGatewayRouter      = "gateway-router"
 	FunctionImplementsProxyRouter        = "proxy-router"
+	FunctionImplementsSmtpHandler        = "smtp-handler"
+	FunctionImplementsSmtpAuthorizer     = "smtp-authorizer"
+	FunctionImplementsSshHandler         = "ssh-handler"
+	FunctionImplementsSshAuthorizer      = "ssh-authorizer"
 )
 
-// Authorizer is the "authorizer" block of Agent, Bus, Cache, Channel, Database, Function, Gateway, Mcp, Model, Sandbox, Secret, Storage, Stream, Sync, Volume, Worker, Workflow, read from a compiled object.
+// Authorizer is the "authorizer" block of Agent, Bus, Cache, Channel, Database, Function, Gateway, Mcp, Model, Sandbox, Secret, Smtp, Ssh, Storage, Stream, Sync, Volume, Worker, Workflow, read from a compiled object.
 type Authorizer struct {
 	Name      string
 	Namespace string
@@ -509,6 +515,10 @@ const (
 	WorkerImplementsProxyTransformer   = "proxy-transformer"
 	WorkerImplementsGatewayRouter      = "gateway-router"
 	WorkerImplementsProxyRouter        = "proxy-router"
+	WorkerImplementsSmtpHandler        = "smtp-handler"
+	WorkerImplementsSmtpAuthorizer     = "smtp-authorizer"
+	WorkerImplementsSshHandler         = "ssh-handler"
+	WorkerImplementsSshAuthorizer      = "ssh-authorizer"
 )
 
 // WorkerExecution is the "execution" block of Worker, read from a compiled object.
@@ -2288,6 +2298,278 @@ const (
 	ProxyTlsModeStarttls        = "starttls"
 )
 
+// Smtp is that kind, read from a compiled object.
+type Smtp struct {
+	Authorizer  Authorizer
+	Description string
+	Domain      string
+	Id          string
+	MaxSize     *int64
+	Name        string
+	Rules       []SmtpRulesEntry
+	Tags        []string
+}
+
+// ReadSmtp decodes one from a resource.
+func ReadSmtp(r Resource) Smtp {
+	var out Smtp
+	out.Authorizer = ReadAuthorizer(r)
+	out.Description = r.String("description")
+	out.Domain = r.String("domain")
+	out.Id = r.String("id")
+	out.MaxSize = present[int64](r.Int("max_size"))
+	out.Name = r.String("name")
+	for _, e := range r.List("rules") {
+		out.Rules = append(out.Rules, ReadSmtpRulesEntry(e))
+	}
+	out.Tags = r.Strings("tags")
+	return out
+}
+
+// Smtp's keys, and the values its fields may hold.
+const (
+	SmtpKeyAuthorizer  = "authorizer"
+	SmtpKeyDescription = "description"
+	SmtpKeyDomain      = "domain"
+	SmtpKeyId          = "id"
+	SmtpKeyMaxSize     = "max_size"
+	SmtpKeyName        = "name"
+	SmtpKeyRules       = "rules"
+	SmtpKeyTags        = "tags"
+)
+
+// SmtpRulesEntry is one entry of "rules" in Smtp, in the order written.
+type SmtpRulesEntry struct {
+	Authorizer AuthorizerBlock
+	Function   FunctionBlock
+	Service    ServiceBlock
+	Storage    StorageBlock
+	To         string
+	Worker     WorkerBlock
+}
+
+// ReadSmtpRulesEntry decodes one from a resource.
+func ReadSmtpRulesEntry(r Resource) SmtpRulesEntry {
+	var out SmtpRulesEntry
+	out.Authorizer = ReadAuthorizerBlock(r)
+	out.Function = ReadFunctionBlock(r)
+	out.Service = ReadServiceBlock(r)
+	out.Storage = ReadStorageBlock(r)
+	out.To = r.String("to")
+	out.Worker = ReadWorkerBlock(r)
+	return out
+}
+
+// SmtpRulesEntry's keys, and the values its fields may hold.
+const (
+	SmtpRulesEntryKeyAuthorizer = "authorizer"
+	SmtpRulesEntryKeyFunction   = "function"
+	SmtpRulesEntryKeyService    = "service"
+	SmtpRulesEntryKeyStorage    = "storage"
+	SmtpRulesEntryKeyTo         = "to"
+	SmtpRulesEntryKeyWorker     = "worker"
+)
+
+// AuthorizerBlock is the "authorizer" block of SmtpRulesEntry, SshRoutesEntry, read from a compiled object.
+type AuthorizerBlock struct {
+	Name      string
+	Namespace string
+
+	// Declared says the author wrote this block: a field the compiler does not
+	// default is present. A block whose fields are all defaults reads false.
+	Declared bool
+}
+
+// ReadAuthorizerBlock decodes one from a resource.
+func ReadAuthorizerBlock(r Resource) AuthorizerBlock {
+	var out AuthorizerBlock
+	out.Name = r.String("authorizer", "name")
+	out.Namespace = r.String("authorizer", "namespace")
+	out.Declared = r.Has("authorizer", "name") ||
+		r.Has("authorizer", "namespace")
+	return out
+}
+
+// AuthorizerBlock's keys, and the values its fields may hold.
+const (
+	AuthorizerBlockKeyName      = "authorizer/name"
+	AuthorizerBlockKeyNamespace = "authorizer/namespace"
+)
+
+// FunctionBlock is the "function" block of SmtpRulesEntry, SshRoutesEntry, read from a compiled object.
+type FunctionBlock struct {
+	Name      string
+	Namespace string
+
+	// Declared says the author wrote this block: a field the compiler does not
+	// default is present. A block whose fields are all defaults reads false.
+	Declared bool
+}
+
+// ReadFunctionBlock decodes one from a resource.
+func ReadFunctionBlock(r Resource) FunctionBlock {
+	var out FunctionBlock
+	out.Name = r.String("function", "name")
+	out.Namespace = r.String("function", "namespace")
+	out.Declared = r.Has("function", "name") ||
+		r.Has("function", "namespace")
+	return out
+}
+
+// FunctionBlock's keys, and the values its fields may hold.
+const (
+	FunctionBlockKeyName      = "function/name"
+	FunctionBlockKeyNamespace = "function/namespace"
+)
+
+// ServiceBlock is the "service" block of SmtpRulesEntry, SshRoutesEntry, read from a compiled object.
+type ServiceBlock struct {
+	Name      string
+	Namespace string
+	Port      string
+
+	// Declared says the author wrote this block: a field the compiler does not
+	// default is present. A block whose fields are all defaults reads false.
+	Declared bool
+}
+
+// ReadServiceBlock decodes one from a resource.
+func ReadServiceBlock(r Resource) ServiceBlock {
+	var out ServiceBlock
+	out.Name = r.String("service", "name")
+	out.Namespace = r.String("service", "namespace")
+	out.Port = r.String("service", "port")
+	out.Declared = r.Has("service", "name") ||
+		r.Has("service", "namespace") ||
+		r.Has("service", "port")
+	return out
+}
+
+// ServiceBlock's keys, and the values its fields may hold.
+const (
+	ServiceBlockKeyName      = "service/name"
+	ServiceBlockKeyNamespace = "service/namespace"
+	ServiceBlockKeyPort      = "service/port"
+)
+
+// StorageBlock is the "storage" block of SmtpRulesEntry, SshRoutesEntry, read from a compiled object.
+type StorageBlock struct {
+	Name      string
+	Namespace string
+
+	// Declared says the author wrote this block: a field the compiler does not
+	// default is present. A block whose fields are all defaults reads false.
+	Declared bool
+}
+
+// ReadStorageBlock decodes one from a resource.
+func ReadStorageBlock(r Resource) StorageBlock {
+	var out StorageBlock
+	out.Name = r.String("storage", "name")
+	out.Namespace = r.String("storage", "namespace")
+	out.Declared = r.Has("storage", "name") ||
+		r.Has("storage", "namespace")
+	return out
+}
+
+// StorageBlock's keys, and the values its fields may hold.
+const (
+	StorageBlockKeyName      = "storage/name"
+	StorageBlockKeyNamespace = "storage/namespace"
+)
+
+// WorkerBlock is the "worker" block of SmtpRulesEntry, SshRoutesEntry, read from a compiled object.
+type WorkerBlock struct {
+	Name      string
+	Namespace string
+
+	// Declared says the author wrote this block: a field the compiler does not
+	// default is present. A block whose fields are all defaults reads false.
+	Declared bool
+}
+
+// ReadWorkerBlock decodes one from a resource.
+func ReadWorkerBlock(r Resource) WorkerBlock {
+	var out WorkerBlock
+	out.Name = r.String("worker", "name")
+	out.Namespace = r.String("worker", "namespace")
+	out.Declared = r.Has("worker", "name") ||
+		r.Has("worker", "namespace")
+	return out
+}
+
+// WorkerBlock's keys, and the values its fields may hold.
+const (
+	WorkerBlockKeyName      = "worker/name"
+	WorkerBlockKeyNamespace = "worker/namespace"
+)
+
+// Ssh is that kind, read from a compiled object.
+type Ssh struct {
+	Authorizer  Authorizer
+	Description string
+	Id          string
+	Name        string
+	Routes      []SshRoutesEntry
+	Tags        []string
+}
+
+// ReadSsh decodes one from a resource.
+func ReadSsh(r Resource) Ssh {
+	var out Ssh
+	out.Authorizer = ReadAuthorizer(r)
+	out.Description = r.String("description")
+	out.Id = r.String("id")
+	out.Name = r.String("name")
+	for _, e := range r.List("routes") {
+		out.Routes = append(out.Routes, ReadSshRoutesEntry(e))
+	}
+	out.Tags = r.Strings("tags")
+	return out
+}
+
+// Ssh's keys, and the values its fields may hold.
+const (
+	SshKeyAuthorizer  = "authorizer"
+	SshKeyDescription = "description"
+	SshKeyId          = "id"
+	SshKeyName        = "name"
+	SshKeyRoutes      = "routes"
+	SshKeyTags        = "tags"
+)
+
+// SshRoutesEntry is one entry of "routes" in Ssh, in the order written.
+type SshRoutesEntry struct {
+	Authorizer AuthorizerBlock
+	Function   FunctionBlock
+	Service    ServiceBlock
+	Storage    StorageBlock
+	User       string
+	Worker     WorkerBlock
+}
+
+// ReadSshRoutesEntry decodes one from a resource.
+func ReadSshRoutesEntry(r Resource) SshRoutesEntry {
+	var out SshRoutesEntry
+	out.Authorizer = ReadAuthorizerBlock(r)
+	out.Function = ReadFunctionBlock(r)
+	out.Service = ReadServiceBlock(r)
+	out.Storage = ReadStorageBlock(r)
+	out.User = r.String("user")
+	out.Worker = ReadWorkerBlock(r)
+	return out
+}
+
+// SshRoutesEntry's keys, and the values its fields may hold.
+const (
+	SshRoutesEntryKeyAuthorizer = "authorizer"
+	SshRoutesEntryKeyFunction   = "function"
+	SshRoutesEntryKeyService    = "service"
+	SshRoutesEntryKeyStorage    = "storage"
+	SshRoutesEntryKeyUser       = "user"
+	SshRoutesEntryKeyWorker     = "worker"
+)
+
 // Replication is that kind, read from a compiled object.
 type Replication struct {
 	Between     []string
@@ -3206,6 +3488,8 @@ var Readers = map[string]func(Resource) any{
 	"certificate":  func(r Resource) any { return ReadCertificate(r) },
 	"gateway":      func(r Resource) any { return ReadGateway(r) },
 	"proxy":        func(r Resource) any { return ReadProxy(r) },
+	"smtp":         func(r Resource) any { return ReadSmtp(r) },
+	"ssh":          func(r Resource) any { return ReadSsh(r) },
 	"replication":  func(r Resource) any { return ReadReplication(r) },
 	"stream":       func(r Resource) any { return ReadStream(r) },
 	"bus":          func(r Resource) any { return ReadBus(r) },
@@ -3372,6 +3656,10 @@ const (
 	WorkloadBlockImplementsProxyTransformer   = "proxy-transformer"
 	WorkloadBlockImplementsGatewayRouter      = "gateway-router"
 	WorkloadBlockImplementsProxyRouter        = "proxy-router"
+	WorkloadBlockImplementsSmtpHandler        = "smtp-handler"
+	WorkloadBlockImplementsSmtpAuthorizer     = "smtp-authorizer"
+	WorkloadBlockImplementsSshHandler         = "ssh-handler"
+	WorkloadBlockImplementsSshAuthorizer      = "ssh-authorizer"
 	WorkloadBlockServeKindService             = "service"
 	WorkloadBlockServeKindFunction            = "function"
 	WorkloadBlockServeModeStatic              = "static"

@@ -1,0 +1,6 @@
+id: a6caaf9a-e20a-4df4-8ae8-49bb02d29cab
+description: receives for example.org, which the project has no zone for
+domain: shop.example.org
+rules:
+    - to: "*"
+      storage: {name: mailbox}

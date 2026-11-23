@@ -1,0 +1,5 @@
+id: 69876731-6cfc-449b-9338-00b9c5445078
+description: sftp into a storage for every user
+routes:
+    - user: "*"
+      storage: {name: mailbox}

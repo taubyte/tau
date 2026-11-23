@@ -1,0 +1,5 @@
+name: sshuser
+description: a route matching something that is no user name, which must be refused
+environments:
+    prod:
+        branches: ["*"]

@@ -627,7 +627,9 @@ var inboundBlocks = sync.OnceValue(func() []string {
 	seen := map[string]bool{}
 	out := []string{}
 	for _, r := range references() {
-		if !r.Serves {
+		// An entry's field is addressed from the entry, not the resource, so it is no
+		// block of the resource's.
+		if !r.Serves || r.In != "" {
 			continue
 		}
 		// A field's identity is its key, joined — `route/handler/name` — so the block it

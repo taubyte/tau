@@ -128,7 +128,7 @@ var secNetwork = Section("network", "Network", "How this workload is reached, an
 // (default `handler`) and Audit compares it with each use. This is the config's
 // word, not the artifact's; the component's WIT imports would be the better
 // source.
-var hostWorlds = []string{"handler", "authorizer", "http-authorizer", "dns-resolver", "instance-validator", "gateway-transformer", "proxy-transformer", "gateway-router", "proxy-router"}
+var hostWorlds = []string{"handler", "authorizer", "http-authorizer", "dns-resolver", "instance-validator", "gateway-transformer", "proxy-transformer", "gateway-router", "proxy-router", "smtp-handler", "smtp-authorizer", "ssh-handler", "ssh-authorizer"}
 
 // HostWorlds is every host interface a workload may be built against, exported so
 // the tiers ask the compiler's question rather than keep copies.
@@ -140,7 +140,7 @@ func HostWorlds() []string { return append([]string(nil), hostWorlds...) }
 func runnableAttributes() []*Attribute {
 	base := []*Attribute{
 		String("implements", InSet(hostWorlds...), Default("handler"), InSection("code"),
-			Doc("Implements", "Which host interface this was built against. handler: takes a request. authorizer: takes a caller and an operation, answers with ops. gateway-transformer: takes a parsed HTTP request. proxy-transformer: takes bytes on a stream. gateway-router: takes a parsed HTTP request, decides which route or function should handle it. proxy-router: takes bytes on a stream, decides which target should receive the connection.")),
+			Doc("Implements", "Which host interface this was built against. handler: takes a request. authorizer: takes a caller and an operation, answers with ops. gateway-transformer: takes a parsed HTTP request. proxy-transformer: takes bytes on a stream. gateway-router: takes a parsed HTTP request, decides which route or function should handle it. proxy-router: takes bytes on a stream, decides which target should receive the connection. smtp-handler: takes a received message. smtp-authorizer: takes a message's envelope, answers accept or reject. ssh-handler: takes an ssh session. ssh-authorizer: takes a user, key and what the session asks for, answers allow and the ops it gets.")),
 	}
 	base = append(base, packageRef()...)
 	base = append(base,
@@ -1337,6 +1337,56 @@ var V2Resources = []*Node{
 			Resource("proxy", "Proxy", "Proxy", "proxy"),
 		)),
 
+	// Mail received for a domain of the project, each message routed by recipient.
+	// postmaster answers port 25 once for the cloud: MX for every declared domain
+	// points at it, it checks the sender before any rule runs, and it holds what it
+	// could not deliver yet in its own queue, which nothing here names.
+	//
+	//	domain: shop.example.com
+	//	rules:
+	//	    - to: orders
+	//	      function: {name: intake}
+	//	    - to: "*"
+	//	      storage: {name: mailbox}
+	DefineGroup("smtp",
+		resource(
+			append(commonAttributes(
+				String("domain", Required(), IsFqdn(), InSection("mail"),
+					Doc("Domain", "The domain mail is received for, e.g. \"shop.example.com\", in a zone of this project, which publishes its MX.")),
+				Bytes("max_size", InSection("mail"),
+					Doc("Max Size", "The largest message accepted, e.g. \"25MB\". Absent means postmaster's own limit.")),
+			), guardAttributes("smtp-authorizer", "a message to any rule is accepted")...),
+			Nested(mailRulesGroup()),
+			GroupDoc("Mail received for a domain, each message routed by its recipient to a function, worker, service or storage."), Category("internet"), Icon("mail"),
+			secIdentity,
+			Section("mail", "Mail", "The domain received for, and what a message may weigh."),
+			Section("rules", "Rules", "Which recipient goes where, first match first."),
+			Section("policy", "Policy", "Who decides whether a message is accepted."),
+			Resource("smtp", "SMTP", "SMTP", "smtp"),
+		)),
+
+	// An SSH door into the project. SSH names no host before it authenticates, so a
+	// gateway ends SSH itself, under a host key the cloud keeps for its id, and
+	// routes each session by its user: sftp into a storage, a shell or a forwarded
+	// port on a service, or a session a worker or function answers.
+	//
+	//	routes:
+	//	    - user: files
+	//	      storage: {name: uploads}
+	//	    - user: deploy
+	//	      service: {name: api}
+	DefineGroup("ssh",
+		resource(
+			append(commonAttributes(), guardAttributes("ssh-authorizer", "a session on any route is opened")...),
+			Nested(sshRoutesGroup()),
+			GroupDoc("An SSH gateway: each session routed by its user to a storage (sftp), a service (shell or a forwarded port), or a worker or function that answers it."), Category("internet"), Icon("prompt"),
+			Answers(),
+			secIdentity,
+			Section("routes", "Routes", "Which user goes where, first match first."),
+			Section("policy", "Policy", "Who decides whether a session is opened."),
+			Resource("ssh", "SSH", "SSH", "ssh"),
+		)),
+
 	// Which regions keep copies of one resource. The copies travel through its
 	// namespace's mesh. It is context for the platform carrying it out: how a store
 	// keeps those copies in step is the platform's, never the author's to spell.
@@ -1979,6 +2029,59 @@ func injectGroup() *Node {
 		String(Key("to", "namespace"), Path("to", "namespace"), IsNamespacePath(), InSection("inject"),
 			Doc("Namespace", "Where that resource lives. Omitted means this zone's own scope, then its parents.")),
 	}, GroupDoc("The names this zone points at a gateway, website or proxy. Each still answers on its generated name too."))
+}
+
+// guardAttributes are the authorizer a mail or session door asks: on the resource
+// it covers every rule, and a rule's own answers instead.
+func guardAttributes(world, what string) []*Attribute {
+	return []*Attribute{
+		String(Key("authorizer", "name"), Path("authorizer", "name"), IsVariableName(), Ref("function", ByName()), InSection("policy"),
+			Doc("Authorizer", "A function deciding whether "+what+". It must be built against the "+world+" world. A rule's own answers instead of the resource's.")),
+		String(Key("authorizer", "namespace"), Path("authorizer", "namespace"), IsNamespacePath(), InSection("policy"),
+			Doc("Authorizer Namespace", "Where that function lives. Omitted means this resource's own scope, then its parents.")),
+	}
+}
+
+// doorTargets are where a mail rule or an ssh route sends what it matched: exactly
+// one of these kinds, by name; a service also by one of its ports.
+func doorTargets(section string, kinds ...string) []*Attribute {
+	var out []*Attribute
+	for _, kind := range kinds {
+		out = append(out,
+			String(Key(kind, "name"), Path(kind, "name"), IsVariableName(), Ref(kind, ByName(), Serves()), InSection(section),
+				Doc(title(kind), "The "+kind+" it goes to.")),
+			String(Key(kind, "namespace"), Path(kind, "namespace"), IsNamespacePath(), InSection(section),
+				Doc(title(kind)+" Namespace", "Where that "+kind+" lives. Omitted means this resource's own scope, then its parents.")))
+	}
+	return out
+}
+
+// MailTargets and SessionTargets are what a mail rule and an ssh route may name.
+var (
+	MailTargets    = []string{"function", "worker", "service", "storage"}
+	SessionTargets = []string{"storage", "service", "worker", "function"}
+)
+
+func mailRulesGroup() *Node {
+	attrs := append([]*Attribute{
+		String("to", Required(), InSection("rules"),
+			Doc("To", "The recipient's local part, e.g. \"orders\" for orders@ the domain, or \"*\" for any. Matched in order; \"*\" comes last.")),
+	}, doorTargets("rules", MailTargets...)...)
+	attrs = append(attrs, String(Key("service", "port"), Path("service", "port"), IsVariableName(), InSection("rules"),
+		Doc("Service Port", "Which of the service's named ports the message is handed to, over SMTP.")))
+	attrs = append(attrs, guardAttributes("smtp-authorizer", "a message to this rule is accepted")...)
+	return DefineList("rules", attrs, GroupDoc("Which recipient goes where. The first rule matching a recipient takes the message."))
+}
+
+func sshRoutesGroup() *Node {
+	attrs := append([]*Attribute{
+		String("user", Required(), InSection("routes"),
+			Doc("User", "The user a client signs in as, e.g. \"deploy\" in ssh deploy@…, or \"*\" for any. Matched in order; \"*\" comes last.")),
+	}, doorTargets("routes", SessionTargets...)...)
+	attrs = append(attrs, String(Key("service", "port"), Path("service", "port"), IsVariableName(), InSection("routes"),
+		Doc("Service Port", "Which of the service's named ports the session forwards to. Absent means a shell or command in the service's instance.")))
+	attrs = append(attrs, guardAttributes("ssh-authorizer", "a session on this route is opened")...)
+	return DefineList("routes", attrs, GroupDoc("Which user goes where. The first route matching a user takes the session."))
 }
 
 func transformersGroup() *Node {

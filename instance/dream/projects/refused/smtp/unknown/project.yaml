@@ -1,0 +1,5 @@
+name: smtpunknown
+description: a rule sending to a storage the project does not have, which must be refused
+environments:
+    prod:
+        branches: ["*"]

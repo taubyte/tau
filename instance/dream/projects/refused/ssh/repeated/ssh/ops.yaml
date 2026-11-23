@@ -1,0 +1,7 @@
+id: d8368cfe-b07f-4f17-a151-a27d3a49f5cb
+description: matches files twice
+routes:
+    - user: "files"
+      storage: {name: mailbox}
+    - user: "files"
+      storage: {name: mailbox}

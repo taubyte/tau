@@ -1,0 +1,5 @@
+name: sshunreachable
+description: a route after the catch-all, which nothing reaches, which must be refused
+environments:
+    prod:
+        branches: ["*"]

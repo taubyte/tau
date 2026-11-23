@@ -3,6 +3,7 @@ package schema
 import (
 	"fmt"
 	"maps"
+	"regexp"
 	"slices"
 	"sort"
 	"strings"
@@ -140,6 +141,7 @@ func Audit(obj map[string]any, r Resolver, opts ...AuditOption) []Finding {
 	out = append(out, checkHostWorlds(all)...)
 	out = append(out, checkHandlerPorts(all)...)
 	out = append(out, checkPortNames(all)...)
+	out = append(out, checkDoors(all, byKind)...)
 	out = append(out, checkAccessDuplicates(all)...)
 	out = append(out, checkDatabaseOps(all)...)
 	out = append(out, checkWorkflows(all)...)
@@ -345,6 +347,17 @@ func checkReachable(all []compiled, byKind map[string][]compiled) []Finding {
 			kind, name := res.at(prefix, "kind"), res.at(prefix, "name")
 			if kind != "" && name != "" {
 				fronted[kind+"/"+name] = true
+			}
+		}
+		// An entry hands traffic on too: a mail rule's or an ssh route's target.
+		for _, r := range references() {
+			if !r.Serves || r.In == "" || r.On != res.kind || r.Kind == "" {
+				continue
+			}
+			for _, el := range res.elements(r.In) {
+				if name, _ := valueAt(el, strings.Split(r.Field, "/")...).(string); name != "" {
+					fronted[r.Kind+"/"+name] = true
+				}
 			}
 		}
 	}
@@ -897,8 +910,22 @@ func checkHostWorlds(all []compiled) []Finding {
 		// names one that is asked about the REQUEST, because whoever reached
 		// the edge is not a workload and has none of a caller's fields.
 		authorizerWorld := "authorizer"
-		if res.kind == "gateway" {
+		switch res.kind {
+		case "gateway":
 			authorizerWorld = "http-authorizer"
+		case "smtp", "ssh":
+			authorizerWorld = res.kind + "-authorizer"
+		}
+		if d, ok := doorsOf()[res.kind]; ok {
+			for _, el := range res.elements(d.list) {
+				where := fmt.Sprintf("%s/%s %s %q", res.kind, res.name, d.match, field(el, d.match))
+				if n := entryAt(el, "authorizer", "name"); n != "" {
+					uses = append(uses, use{n, res.scope, entryAt(el, "authorizer", "namespace"), authorizerWorld, where + " authorizer"})
+				}
+				if n := entryAt(el, "function", "name"); n != "" {
+					uses = append(uses, use{n, res.scope, entryAt(el, "function", "namespace"), res.kind + "-handler", where})
+				}
+			}
 		}
 		if n := res.at("authorizer", "name"); n != "" {
 			uses = append(uses, use{n, res.scope, res.at("authorizer", "namespace"), authorizerWorld, res.kind + "/" + res.name + " authorizer"})
@@ -1638,8 +1665,131 @@ func checkPortNames(all []compiled) []Finding {
 				reach(res.at(prefix, "name"), res.at(prefix, "namespace"), res.at(prefix, "port"))
 			}
 		}
+		if d, ok := doorsOf()[res.kind]; ok {
+			for _, el := range res.elements(d.list) {
+				reach(entryAt(el, "service", "name"), entryAt(el, "service", "namespace"), entryAt(el, "service", "port"))
+			}
+		}
 		if res.at("inference", "kind") == "local" {
 			reach(res.at("inference", "local", "name"), res.at("inference", "local", "namespace"), res.at("inference", "local", "port"))
+		}
+	}
+	return out
+}
+
+// A door is a kind matching what arrives against an ordered list: mail by its
+// recipient, a session by its user.
+type door struct {
+	list, match, unit, wildcard string
+	targets                     []string
+	valid                       *regexp.Regexp
+}
+
+func doorsOf() map[string]door {
+	return map[string]door{
+		"smtp": {"rules", "to", "a recipient", "*", MailTargets, regexp.MustCompile(`^[a-z0-9!#$%&'*+/=?^_{|}~-]+(\.[a-z0-9!#$%&'*+/=?^_{|}~-]+)*$`)},
+		"ssh":  {"routes", "user", "a user", "*", SessionTargets, regexp.MustCompile(`^[a-z_][a-z0-9_.-]{0,31}$`)},
+	}
+}
+
+// entryAt is a field of a list entry, which nests a block's fields a level down.
+func entryAt(el map[string]any, segments ...string) string {
+	v, _ := valueAt(el, segments...).(string)
+	return v
+}
+
+// doorTarget is which target an entry opens, and how many it opens.
+func doorTarget(el map[string]any, kinds []string) (kind, name, ns string, opened int) {
+	for _, k := range kinds {
+		if n := entryAt(el, k, "name"); n != "" {
+			kind, name, ns = k, n, entryAt(el, k, "namespace")
+			opened++
+		}
+	}
+	return kind, name, ns, opened
+}
+
+// checkDoors: what a mail or session door can get wrong. Its entries are a list,
+// whose references the compiler keeps as names, so each target is resolved here;
+// the list is matched in order, so an entry nothing can reach is refused, as is a
+// domain received for twice or outside the project's zones.
+func checkDoors(all []compiled, byKind map[string][]compiled) []Finding {
+	known := map[string]bool{}
+	for _, res := range all {
+		known[res.kind+"\x00"+res.scope+"\x00"+res.name] = true
+	}
+	exists := func(kind, name, own, ns string) bool {
+		for _, scope := range scopeChain(own, ns) {
+			if known[kind+"\x00"+scope+"\x00"+name] {
+				return true
+			}
+		}
+		return false
+	}
+
+	var out []Finding
+	refuse := func(res compiled, title, detail string) {
+		out = append(out, Finding{Broken, res.kind, res.name, res.scope, title, detail, res.id})
+	}
+
+	zones := map[string]string{}
+	for _, z := range byKind["zone"] {
+		zones[z.id] = canonicalName(z.str("fqdn"))
+	}
+	received := map[string]compiled{}
+	mail := slices.Clone(byKind["smtp"])
+	slices.SortFunc(mail, func(a, b compiled) int { return strings.Compare(a.scope+"/"+a.name, b.scope+"/"+b.name) })
+	for _, m := range mail {
+		domain := canonicalName(m.str("domain"))
+		if !inAnyZone(domain, zones) {
+			refuse(m, fmt.Sprintf("receives mail for %s, which is in no zone of this project", domain),
+				"MX for a domain is published by its zone, and the cloud receives mail only for domains proven the project's. Declare the zone, or receive for a domain in one.")
+		}
+		if other, ok := received[domain]; ok {
+			refuse(m, fmt.Sprintf("receives mail for %s, as smtp %s does", domain, other.name),
+				"One domain's mail goes to one place, or which rules apply would depend on which was read first. Merge their rules into one.")
+			continue
+		}
+		received[domain] = m
+	}
+
+	for kind, d := range doorsOf() {
+		for _, res := range byKind[kind] {
+			entries := res.elements(d.list)
+			if len(entries) == 0 {
+				refuse(res, fmt.Sprintf("has no %s, so nothing it receives goes anywhere", d.list),
+					fmt.Sprintf("Add %s naming where %s goes.", d.list, d.unit))
+				continue
+			}
+			seen := map[string]bool{}
+			wild := false
+			for _, el := range entries {
+				match := field(el, d.match)
+				switch {
+				case match != d.wildcard && !d.valid.MatchString(match):
+					refuse(res, fmt.Sprintf("matches %s %q, which is not one", d.unit, match),
+						fmt.Sprintf("%s is matched exactly, in lower case, or %q matches any.", title(d.match), d.wildcard))
+				case wild:
+					refuse(res, fmt.Sprintf("matches %q after %q, so it is never reached", match, d.wildcard),
+						fmt.Sprintf("Entries match in order and %q takes everything. Move it last.", d.wildcard))
+				case seen[match]:
+					refuse(res, fmt.Sprintf("matches %q twice, so the second is never reached", match),
+						"Entries match in order and the first takes it. Remove one.")
+				}
+				seen[match] = true
+				wild = wild || match == d.wildcard
+
+				target, name, ns, opened := doorTarget(el, d.targets)
+				if opened != 1 {
+					refuse(res, fmt.Sprintf("sends %q to %d places", match, opened),
+						fmt.Sprintf("Name exactly one: a %s.", strings.Join(d.targets, ", a ")))
+					continue
+				}
+				if !exists(target, name, res.scope, ns) {
+					refuse(res, fmt.Sprintf("sends %q to %s %s, which this project does not have", match, target, name),
+						"Name a resource of the project, in the namespace it lives in.")
+				}
+			}
 		}
 	}
 	return out
