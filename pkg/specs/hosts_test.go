@@ -87,6 +87,8 @@ func TestAHostInsideANamespaceReportsTheScopeByName(t *testing.T) {
 			"projects/09b83a85-a957-8020-b4be-3f4bc085572b/namespace/shop/links":[
 				"branches/main/projects/09b83a85-a957-8020-b4be-3f4bc085572b/namespace/56e6b10b-ecca-8776-839b-68694a98fe30"],
 			"projects/09b83a85-a957-8020-b4be-3f4bc085572b/namespace/56e6b10b-ecca-8776-839b-68694a98fe30/gateway/inner/links":[
+				"branches/main/projects/09b83a85-a957-8020-b4be-3f4bc085572b/namespace/56e6b10b-ecca-8776-839b-68694a98fe30/gateway/6dfadd7a-8f79-882d-b5d2-099f33c4c7d8"],
+			"generated/09b83a85-a957-8020-b4be-3f4bc085572b/inner/links":[
 				"branches/main/projects/09b83a85-a957-8020-b4be-3f4bc085572b/namespace/56e6b10b-ecca-8776-839b-68694a98fe30/gateway/6dfadd7a-8f79-882d-b5d2-099f33c4c7d8"]}}`))
 	require.NoError(t, err)
 

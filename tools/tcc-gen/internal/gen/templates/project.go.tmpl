@@ -85,6 +85,9 @@ const (
 	projectsSeg = "{{.ProjectsSeg}}"
 	branchesSeg = "{{.BranchesSeg}}"
 	linksSeg    = "{{.LinksSeg}}"
+
+	hostsSeg     = "{{.HostsSeg}}"
+	generatedSeg = "{{.GeneratedSeg}}"
 )
 
 // namespaceSeg is the one container that produces nothing, which is how a
@@ -1021,9 +1024,8 @@ func (p *Project) Locate(id string) (kind string, scope []string, name string, o
 
 // Hosts is every name this project answers on, sorted.
 //
-// It is a WALK and not a lookup, and it runs once: the result is memoized
-// because a compiled project is immutable, so a consumer may call it per
-// request without paying for the walk per request.
+// It is read off the compile's host index, once: the result is memoized because
+// a compiled project is immutable, so a consumer may call it per request.
 func (p *Project) Hosts() []Host {
 	p.hostsOnce.Do(func() { p.hosts, p.byHost = p.walkHosts() })
 	return p.hosts
@@ -1031,39 +1033,32 @@ func (p *Project) Hosts() []Host {
 
 // At is every host entry answering on one name.
 //
-// IT RETURNS A LIST because a name can serve several paths: an author writes
-// `/checkout` and `/api` as two gateways on one host, which is the only way
-// this vocabulary spells more than one route at a name. Which of them serves a
-// given request is the caller's match, not this lookup's.
+// IT RETURNS A LIST because several zones can reach one resource at the same
+// name, each entry its own host. The compile refuses a name pointed at two
+// resources, so every entry is the same one.
 func (p *Project) At(name string) []Host {
 	p.Hosts()
 	return p.byHost[strings.ToLower(name)]
 }
 
 func (p *Project) walkHosts() ([]Host, map[string][]Host) {
-	reachable := schema.ReachableNames(p.root)
-
-	out := make([]Host, 0, len(reachable))
-	for _, r := range reachable {
-		if r.Fqdn == "" {
-			// A name whose zone the project does not declare. Nothing here can
-			// say what it resolves to, and emitting a partial one would put a
-			// name in a routing table that no request will ever carry.
+	var out []Host
+	for key, links := range p.index {
+		family, rest, _ := strings.Cut(key, "/")
+		pid, name, ok := strings.Cut(rest, "/")
+		if !ok || pid != p.id || strings.Contains(name, "/") {
 			continue
 		}
-		where, ok := p.located[r.ID]
-		if !ok {
-			continue
+		switch family {
+		case generatedSeg:
+			for _, link := range links {
+				if w, ok := p.located[lastSegment(link)]; ok {
+					out = append(out, Host{Fqdn: schema.GeneratedHost(name, p.id), Generated: true, Kind: w.kind, Scope: w.scope, Name: w.name})
+				}
+			}
+		case hostsSeg:
+			out = append(out, p.injected(schema.ReverseName(name), links)...)
 		}
-		out = append(out, Host{
-			Fqdn:      r.Fqdn,
-			Generated: r.Generated,
-			External:  r.External,
-			Srv:       r.Srv,
-			Kind:      where.kind,
-			Scope:     where.scope,
-			Name:      where.name,
-		})
 	}
 
 	sort.Slice(out, func(i, j int) bool {
@@ -1079,6 +1074,37 @@ func (p *Project) walkHosts() ([]Host, map[string][]Host) {
 		by[key] = append(by[key], h)
 	}
 	return out, by
+}
+
+// injected is a zone's name read off its index entry: the resource answering, once
+// for each zone injecting it.
+func (p *Project) injected(fqdn string, links []string) []Host {
+	var answering where
+	var zones []where
+	for _, link := range links {
+		w, ok := p.located[lastSegment(link)]
+		switch {
+		case !ok:
+		case w.kind == zoneKind:
+			zones = append(zones, w)
+		default:
+			answering = w
+		}
+	}
+	if answering.kind == "" {
+		return nil
+	}
+
+	out := make([]Host, 0, len(zones))
+	for _, z := range zones {
+		zone, _, err := p.Resource(z.scope, z.kind, z.name)
+		if err != nil {
+			continue
+		}
+		srv, external := schema.InjectionOf(zone, fqdn)
+		out = append(out, Host{Fqdn: fqdn, External: external, Srv: srv, Kind: answering.kind, Scope: answering.scope, Name: answering.name})
+	}
+	return out
 }
 
 // where is a resource's address in the terms Resource takes.

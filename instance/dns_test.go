@@ -90,7 +90,7 @@ func resolver(t *testing.T, n *composed) func(string, uint16) *dns.Msg {
 
 func TestAResolverLearnsTheProxysPortOverDns(t *testing.T) {
 	mn := peertest.Net(t)
-	n := serving(t, mn, withProxy(nil))
+	n := serving(t, mn, projectDeclaringAProxy(nil))
 
 	require.Eventually(t, func() bool { return len(n.has.proxy.Serving()) == 1 }, 5*time.Second, 20*time.Millisecond)
 	sock := n.has.proxy.Serving()[0]
@@ -112,7 +112,7 @@ func TestAResolverLearnsTheProxysPortOverDns(t *testing.T) {
 
 func TestTheProxysNameResolvesToTheNodeServingIt(t *testing.T) {
 	mn := peertest.Net(t)
-	n := serving(t, mn, withProxy(nil))
+	n := serving(t, mn, projectDeclaringAProxy(nil))
 
 	require.Eventually(t, func() bool { return len(n.has.proxy.Serving()) == 1 }, 5*time.Second, 20*time.Millisecond)
 	host := n.has.proxy.Serving()[0].Host
@@ -126,7 +126,7 @@ func TestTheProxysNameResolvesToTheNodeServingIt(t *testing.T) {
 
 func TestANameNothingServesIsServfail(t *testing.T) {
 	mn := peertest.Net(t)
-	n := serving(t, mn, withProxy(nil))
+	n := serving(t, mn, projectDeclaringAProxy(nil))
 	ask := resolver(t, n)
 
 	require.Equal(t, dns.RcodeServerFailure, ask("nothing.example.com", dns.TypeA).Rcode)
@@ -141,7 +141,7 @@ func TestANodeRunningDnsAnswersOnItsAddresses(t *testing.T) {
 
 func TestADnsNodeSaysWhereItBound(t *testing.T) {
 	mn := peertest.Net(t)
-	n := serving(t, mn, withProxy(nil))
+	n := serving(t, mn, projectDeclaringAProxy(nil))
 
 	addrs := n.has.dns.Addrs()
 	require.Len(t, addrs, 2, "udp and tcp, always: a truncated answer is retried over tcp")

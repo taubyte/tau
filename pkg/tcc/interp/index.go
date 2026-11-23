@@ -56,6 +56,11 @@ type IndexCtx struct {
 	// Lookup finds another compiled resource by (group, id), this scope first and then
 	// the project root — the same order a reference resolves in.
 	Lookup func(group, id string) (object.Object[object.Refrence], bool)
+	// Root is the whole compiled project, for an index that is a property of
+	// several resources at once rather than of this one.
+	Root object.Object[object.Refrence]
+	// Locate is where a resource of the project lives, by (group, id), in any scope.
+	Locate func(group, id string) (ScopeChain, bool)
 }
 
 // IndexEntry is one thing to write into the index. Build one with Link or Set rather
@@ -274,6 +279,7 @@ func (gi *groupIndexer) Process(ct transform.Context[object.Refrence], config ob
 		return config, nil
 	}
 	lookup := makeLookup(ct.Path())
+	locate := func(group, id string) (ScopeChain, bool) { return locateIn(configRoot, group, id, gi.containers) }
 
 	for _, id := range groupObj.Children() {
 		if !keyedByIdentity(gi.iter, gi.idField, id) {
@@ -288,7 +294,7 @@ func (gi *groupIndexer) Process(ct transform.Context[object.Refrence], config ob
 		entries, err := spec.index(IndexCtx{
 			Branch: gi.branch, Project: projectId, Scope: scope,
 			Kind: gi.groupKey, ID: id, Name: name,
-			Obj: instObj, Lookup: lookup,
+			Obj: instObj, Lookup: lookup, Root: configRoot, Locate: locate,
 		})
 		if err != nil {
 			return nil, fmt.Errorf("indexing %s %s failed with %w", gi.groupKey, id, err)
@@ -347,6 +353,32 @@ func scopeOf(from, target object.Object[object.Refrence], containers []string) S
 		}
 	}
 	return nil
+}
+
+// locateIn is the chain from a scope down to where a resource of group with id
+// lives, searching every container at every level.
+func locateIn(from object.Object[object.Refrence], group, id string, containers []string) (ScopeChain, bool) {
+	if g, err := from.Child(group).Object(); err == nil {
+		if _, err := g.Child(id).Object(); err == nil {
+			return nil, true
+		}
+	}
+	for _, container := range containers {
+		scopes, err := from.Child(container).Object()
+		if err != nil {
+			continue
+		}
+		for _, sid := range scopes.Children() {
+			scope, err := scopes.Child(sid).Object()
+			if err != nil {
+				continue
+			}
+			if under, ok := locateIn(scope, group, id, containers); ok {
+				return append(ScopeChain{{Kind: container, ID: sid}}, under...), true
+			}
+		}
+	}
+	return nil, false
 }
 
 // makeLookup builds the (group, id) resolver over the chain references resolve

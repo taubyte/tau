@@ -97,6 +97,14 @@ func compiledBytes(t *testing.T, proxy map[string]any) []byte {
 	if proxy == nil {
 		delete(doc["object"].(map[string]any), "proxy")
 		delete(doc["indexes"].(map[string]any), "projects/"+projectID+"/proxy/pgwire/links")
+	} else {
+		at := "branches/main/projects/" + projectID + "/proxy/" + proxyID
+		indexes := doc["indexes"].(map[string]any)
+		indexes["generated/"+projectID+"/pgwire/links"] = []any{at}
+		if inject, ok := zone["inject"].([]any); ok {
+			label := inject[0].(map[string]any)["name"].(string)
+			indexes["hosts/"+projectID+"/com.example.shop."+label+"/links"] = []any{at, "branches/main/projects/" + projectID + "/zone/" + zoneID}
+		}
 	}
 
 	raw, err := json.Marshal(doc)

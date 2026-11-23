@@ -26,8 +26,9 @@ const (
 	proxyAppID      = "c204cc45-2b5d-8f46-ac76-fff127e1794e"
 )
 
-// withProxy is a project whose one proxy forwards to one service.
-func withProxy(change func(map[string]any)) []byte {
+// projectDeclaringAProxy is a compiled project declaring one proxy resource, which
+// forwards to one service of the same project.
+func projectDeclaringAProxy(change func(map[string]any)) []byte {
 	res := map[string]any{
 		"name":    "pgwire",
 		"service": "postgres",
@@ -61,6 +62,8 @@ func withProxy(change func(map[string]any)) []byte {
 			"projects/" + projectID + "/service/db/links": []any{
 				"branches/main/projects/" + projectID + "/service/" + proxyAppID},
 			"projects/" + projectID + "/proxy/pgwire/links": []any{
+				"branches/main/projects/" + projectID + "/proxy/" + proxyResourceID},
+			"generated/" + projectID + "/pgwire/links": []any{
 				"branches/main/projects/" + projectID + "/proxy/" + proxyResourceID},
 		},
 	}
@@ -98,7 +101,7 @@ func proxying(t *testing.T, mn *taupeer.Mocknet, compiled []byte) *composed {
 
 func TestANodeListensForItsRegionsProxiesAndReportsThem(t *testing.T) {
 	mn := peertest.Net(t)
-	n := proxying(t, mn, withProxy(nil))
+	n := proxying(t, mn, projectDeclaringAProxy(nil))
 
 	require.Eventually(t, func() bool { return len(n.has.proxy.Serving()) == 1 }, 5*time.Second, 20*time.Millisecond,
 		"the sweep did not pick up the placed deployment's proxy")
@@ -119,7 +122,7 @@ func TestANodeListensForItsRegionsProxiesAndReportsThem(t *testing.T) {
 
 func TestANodeDoesNotListenForAProxyItCannotServe(t *testing.T) {
 	mn := peertest.Net(t)
-	n := proxying(t, mn, withProxy(func(r map[string]any) {
+	n := proxying(t, mn, projectDeclaringAProxy(func(r map[string]any) {
 		r["tls"] = map[string]any{"mode": "terminate"}
 	}))
 

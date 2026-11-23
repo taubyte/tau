@@ -60,6 +60,11 @@ func compiled() []byte {
 			"projects/` + projectID + `/gateway/shop/links": [
 				"branches/main/projects/` + projectID + `/gateway/2b9fa01e-0ba2-8ba4-810a-df7fc5c1ae45"],
 			"projects/` + projectID + `/zone/example_com/links": [
+				"branches/main/projects/` + projectID + `/zone/ef9d2190-bc23-8f1f-b2bd-795167dbb307"],
+			"generated/` + projectID + `/shop/links": [
+				"branches/main/projects/` + projectID + `/gateway/2b9fa01e-0ba2-8ba4-810a-df7fc5c1ae45"],
+			"hosts/` + projectID + `/com.example.shop/links": [
+				"branches/main/projects/` + projectID + `/gateway/2b9fa01e-0ba2-8ba4-810a-df7fc5c1ae45",
 				"branches/main/projects/` + projectID + `/zone/ef9d2190-bc23-8f1f-b2bd-795167dbb307"]
 		}
 	}`)

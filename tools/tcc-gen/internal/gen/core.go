@@ -20,6 +20,9 @@ type core struct {
 	ProjectsSeg string
 	BranchesSeg string
 	LinksSeg    string
+	// HostsSeg and GeneratedSeg are the index's families of names: a zone's, and
+	// the cloud's.
+	HostsSeg, GeneratedSeg string
 
 	// NamespaceSeg is the one container that produces nothing, which is how a
 	// lowered scope is told from an authored one.
@@ -54,6 +57,8 @@ func RenderCore(pkg string) ([]byte, error) {
 		ProjectsSeg:  shape.Projects,
 		BranchesSeg:  shape.Branches,
 		LinksSeg:     shape.Links,
+		HostsSeg:     shape.Hosts,
+		GeneratedSeg: shape.Generated,
 		NamespaceSeg: namespace,
 		ScopeKinds:   kinds,
 		ZoneKind:     "zone",

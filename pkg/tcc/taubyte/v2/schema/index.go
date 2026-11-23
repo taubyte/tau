@@ -2,8 +2,10 @@ package schema
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 
+	"github.com/taubyte/tau/pkg/tcc/engine"
 	"github.com/taubyte/tau/pkg/tcc/interp"
 )
 
@@ -13,6 +15,20 @@ import (
 //	byName   projects/<pid>[/<scope>/<nsid>]…/<kind>/<name>/links
 //	         -> branches/<encoded-branch>/projects/<pid>[/<scope>/<nsid>]…/<kind>/<rid>
 //
+// Two more answer what resource a name reaches, the zone's names and the cloud's:
+//
+//	byHost      hosts/<pid>/<reversed fqdn>/links
+//	            -> the resource answering, then the zone injecting it
+//	byGenerated generated/<pid>/<label>/links -> the resource answering
+//
+// They are families of their own rather than under projects/<pid>, where every key
+// is a resource's scope, kind and name.
+//
+// A host's fqdn is written with its labels reversed, "www.example.com" as
+// "com.example.www", so the names under a zone are one prefix scan and a key is
+// still one segment. The cloud's zone is not known at compile, so a generated name
+// is filed under its own label.
+//
 // The kind is in the key, unlike v1's, so no consumer parses kinds out of values.
 // The scope is its ids, so resolving outward drops two segments. The value carries
 // no commit: `links` accumulates one entry per publish and the reader picks the
@@ -21,17 +37,28 @@ import (
 // index segments. Written here rather than imported from pkg/specs because those are
 // v1's paths, and prefixing them was the only alternative to saying what v2's are.
 const (
-	projectsSegment = "projects"
-	branchesSegment = "branches"
-	linksSegment    = "links"
+	projectsSegment  = "projects"
+	branchesSegment  = "branches"
+	linksSegment     = "links"
+	hostsSegment     = "hosts"
+	generatedSegment = "generated"
 )
 
-// IndexAddress is the three fixed words an index key is written between.
-type IndexAddress struct{ Projects, Branches, Links string }
+// IndexAddress is the fixed words an index key is written between.
+type IndexAddress struct{ Projects, Branches, Links, Hosts, Generated string }
 
 // IndexShape is that address, for a consumer that has to decompose a key.
 func IndexShape() IndexAddress {
-	return IndexAddress{Projects: projectsSegment, Branches: branchesSegment, Links: linksSegment}
+	return IndexAddress{Projects: projectsSegment, Branches: branchesSegment, Links: linksSegment,
+		Hosts: hostsSegment, Generated: generatedSegment}
+}
+
+// ReverseName is a DNS name with its labels in the other order. It is its own
+// inverse, so a consumer reading a host key back calls it too.
+func ReverseName(fqdn string) string {
+	labels := strings.Split(canonicalName(fqdn), ".")
+	slices.Reverse(labels)
+	return strings.Join(labels, ".")
 }
 
 // scopeSegments turns the interpreter's scope chain into path segments, each
@@ -123,14 +150,42 @@ func byName(ic interp.IndexCtx) ([]interp.IndexEntry, error) {
 		return nil, fmt.Errorf("indexing %s/%s: the compile names no branch", ic.Kind, ic.Name)
 	}
 
-	where := scopeSegments(ic.Scope)
-	key := append([]string{projectsSegment, ic.Project}, where...)
+	key := append([]string{projectsSegment, ic.Project}, scopeSegments(ic.Scope)...)
 	key = append(key, ic.Kind, ic.Name, linksSegment)
 
-	value := append([]string{branchesSegment, EncodeBranch(ic.Branch), projectsSegment, ic.Project}, where...)
-	value = append(value, ic.Kind, ic.ID)
+	return []interp.IndexEntry{interp.Link(strings.Join(key, "/"), resourcePath(ic.Branch, ic.Project, ic.Scope, ic.Kind, ic.ID))}, nil
+}
 
-	return []interp.IndexEntry{interp.Link(strings.Join(key, "/"), strings.Join(value, "/"))}, nil
+// resourcePath is where a resource is filed: what every footprint's links say.
+func resourcePath(branch, project string, scope interp.ScopeChain, kind, id string) string {
+	value := append([]string{branchesSegment, EncodeBranch(branch), projectsSegment, project}, scopeSegments(scope)...)
+	return strings.Join(append(value, kind, id), "/")
+}
+
+// byHost: every name this zone injects, to what answers it and to the zone.
+func byHost(ic interp.IndexCtx) ([]interp.IndexEntry, error) {
+	zone := resourcePath(ic.Branch, ic.Project, ic.Scope, ic.Kind, ic.ID)
+	var out []interp.IndexEntry
+	for _, r := range ReachableNames(ic.Root.Flat()) {
+		if r.Zone != ic.ID || r.Fqdn == "" {
+			continue
+		}
+		scope, ok := ic.Locate(r.Kind, r.ID)
+		if !ok {
+			return nil, fmt.Errorf("indexing %s/%s: %s/%s, which it injects %s onto, is not in the compiled project", ic.Kind, ic.Name, r.Kind, r.ID, r.Fqdn)
+		}
+		key := strings.Join([]string{hostsSegment, ic.Project, ReverseName(r.Fqdn), linksSegment}, "/")
+		out = append(out,
+			interp.Link(key, resourcePath(ic.Branch, ic.Project, scope, r.Kind, r.ID)),
+			interp.Link(key, zone))
+	}
+	return out, nil
+}
+
+// byGenerated: the name the cloud generates for a resource that answers on one.
+func byGenerated(ic interp.IndexCtx) ([]interp.IndexEntry, error) {
+	key := strings.Join([]string{generatedSegment, ic.Project, GeneratedLabel(ic.Name), linksSegment}, "/")
+	return []interp.IndexEntry{interp.Link(key, resourcePath(ic.Branch, ic.Project, ic.Scope, ic.Kind, ic.ID))}, nil
 }
 
 // attachIndexes gives every kind the by-name footprint. Position is V2Resources'
@@ -141,6 +196,13 @@ func attachIndexes() {
 		if len(g.Children) == 0 {
 			continue
 		}
-		interp.Indexes(i, byName)(g.Children[0])
+		footprint := []interp.Indexer{byName}
+		switch kind, _ := g.Match.(string); {
+		case kind == zoneKind:
+			footprint = append(footprint, byHost)
+		case engine.AnswersOf(g.Children[0]):
+			footprint = append(footprint, byGenerated)
+		}
+		interp.Indexes(i, footprint...)(g.Children[0])
 	}
 }

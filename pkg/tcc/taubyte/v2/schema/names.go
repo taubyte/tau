@@ -14,9 +14,9 @@ import (
 
 // Reachable is one name a resource answers at.
 type Reachable struct {
-	// ID is the resource answering. A website's names are answered by the gateway
-	// it compiles into, so the id is that gateway's.
-	ID string
+	// ID and Kind are the resource answering. A website's names are answered by the
+	// gateway it compiles into, so they are that gateway's.
+	ID, Kind string
 	// Name is the label within the zone, "" for the apex of a zone the project
 	// declares.
 	Name string
@@ -54,7 +54,7 @@ func ReachableNames(obj map[string]any) []Reachable {
 			continue
 		}
 		at[res.kind+"\x00"+res.scope+"\x00"+res.name] = res
-		r := Reachable{ID: res.id, Name: GeneratedLabel(res.name), Generated: true}
+		r := Reachable{ID: res.id, Kind: res.kind, Name: GeneratedLabel(res.name), Generated: true}
 		if projectID != "" {
 			r.Fqdn = GeneratedHost(r.Name, projectID)
 		}
@@ -71,7 +71,7 @@ func ReachableNames(obj map[string]any) []Reachable {
 			if !ok {
 				continue
 			}
-			r := Reachable{ID: target.id, Zone: zone.id, External: zone.str("type") == externalZone, Fqdn: apex, Srv: field(el, "srv")}
+			r := Reachable{ID: target.id, Kind: target.kind, Zone: zone.id, External: zone.str("type") == externalZone, Fqdn: apex, Srv: field(el, "srv")}
 			if name := field(el, "name"); name != "@" {
 				r.Name = strings.ToLower(name)
 				if apex != "" {
@@ -122,6 +122,22 @@ func injected(el map[string]any, scope string, at map[string]compiled) (compiled
 		}
 	}
 	return compiled{}, false
+}
+
+// InjectionOf is what a zone says about one name it injects: the SRV service it
+// publishes beside the name, and whether another provider answers for the zone.
+func InjectionOf(zone map[string]any, fqdn string) (srv string, external bool) {
+	z := compiled{kind: zoneKind, fields: zone}
+	apex := canonicalName(z.str("fqdn"))
+	fqdn = canonicalName(fqdn)
+	for _, el := range z.elements(injectKey) {
+		name := field(el, "name")
+		if name == "@" && fqdn == apex || strings.ToLower(name)+"."+apex == fqdn {
+			srv = field(el, "srv")
+			break
+		}
+	}
+	return srv, z.str("type") == externalZone
 }
 
 // GeneratedLabel is the label a resource answers on in the cloud's zone: its name,
