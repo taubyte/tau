@@ -127,6 +127,23 @@ func (c *cloud) awaitRing(n int) *keyringv1.Ring {
 		ring = rings[0]
 		return true
 	}, 90*time.Second, 50*time.Millisecond, "the keyring never offered a ring over %d peers", n)
+	require.Eventually(c.t, func() bool {
+		known := c.nodes.Known()
+		if len(known) != n {
+			return false
+		}
+		for _, id := range known {
+			api, err := c.nodes.At(id)
+			if err != nil {
+				return false
+			}
+			res, err := api.Rings(c.t.Context(), connect.NewRequest(&keyringv1.Empty{}))
+			if err != nil || !slices.ContainsFunc(res.Msg.GetRings(), func(r *keyringv1.Ring) bool { return r.GetId() == ring.GetId() }) {
+				return false
+			}
+		}
+		return true
+	}, 90*time.Second, 50*time.Millisecond, "ring %s never reached every keyring node", ring.GetId())
 	return ring
 }
 
