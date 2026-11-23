@@ -70,6 +70,24 @@ func newCloudWith(t *testing.T, n int, rings []keyring.Option, section Config, o
 		}
 		return false
 	}, 90*time.Second, 50*time.Millisecond, "the keyring never made a ring over every node")
+	// and every node of it knows a leader to write a key through.
+	require.Eventually(t, func() bool {
+		known := peek.Known()
+		if len(known) != n {
+			return false
+		}
+		for _, id := range known {
+			api, err := peek.At(id)
+			if err != nil {
+				return false
+			}
+			res, err := api.Health(t.Context(), connect.NewRequest(&keyringv1.Empty{}))
+			if err != nil || !res.Msg.GetHealthy() {
+				return false
+			}
+		}
+		return true
+	}, 90*time.Second, 50*time.Millisecond, "the keyring never had a leader every node knows")
 	return c
 }
 
