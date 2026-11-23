@@ -35,7 +35,6 @@ func compiled() []byte {
 			"gateway": {
 				"2b9fa01e-0ba2-8ba4-810a-df7fc5c1ae45": {
 					"name": "shop",
-					"host": {"kind": "zone", "name": "shop", "zone": {"in": {"name": "ef9d2190-bc23-8f1f-b2bd-795167dbb307"}}},
 					"routing": "route",
 					"route": {
 						"path": "/", "match": "prefix", "target": "handler",
@@ -46,7 +45,8 @@ func compiled() []byte {
 			"zone": {
 				"ef9d2190-bc23-8f1f-b2bd-795167dbb307": {
 					"name": "example_com",
-					"fqdn": "example.com"
+					"fqdn": "example.com",
+					"inject": [{"name": "shop", "to": {"gateway": "shop"}}]
 				}
 			}
 		},
