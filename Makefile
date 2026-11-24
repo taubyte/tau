@@ -74,11 +74,11 @@ test-race:
 # test-cli tests the developer CLI, which is its own module (tools/tau, so the
 # root module never imports it and `./...` here never sweeps it in): its unit
 # tests, then the end-to-end run against a dream fleet (tag dreaming, which is
-# why DREAM_PKGS leaves tools/tau/ out — the root module cannot build it).
+# why DREAM_PKGS leaves tools/tau/ out — the root module cannot build it). The
+# corpus is test-corpus's, a target of its own.
 test-cli:
 	cd tools/tau && go vet ./... && go test -exec $(LEAKCHECK) -timeout 10m $(FLAGS) ./...
 	cd tools/tau && GOMEMLIMIT=$(GOMEMLIMIT) go test -exec $(LEAKCHECK) -tags dreaming -timeout 20m $(FLAGS) ./e2e/
-	$(MAKE) test-corpus
 
 # test-corpus puts every project under instance/dream/projects through `tau build`
 # and `tau ci run` against a cloud that builds in containers, once with its services
