@@ -85,6 +85,9 @@ func (d *declarations) of(ctx context.Context, ref address) (declared, error) {
 	if err := ref.valid(); err != nil {
 		return declared{}, err
 	}
+	if err := ref.single(); err != nil {
+		return declared{}, err
+	}
 
 	project, pointer, err := d.projects.At(ctx, manifests.Deployment{
 		Project: ref.project, Environment: ref.environment,

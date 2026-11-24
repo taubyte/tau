@@ -50,13 +50,16 @@ const (
 	mirrorID  = "0d0b3770-820f-4581-83f9-229eedb5b7e7"
 	rumorsID  = "3e5db10f-81de-4e57-906b-6cfb1d7a243b"
 	oddID     = "184e995c-3508-406b-add9-15e024b250bb"
+	roomsID   = "0a2ffe3e-eddd-4cb2-a6cc-2303a108907b"
+	mayOpenID = "26f60fae-b3b8-4883-b4f2-3a83d8adac9f"
+	admitID   = "2cdab913-7565-49d6-8c2d-bcac0440b312"
 )
 
 // compiled is a project with every shape these tests need: two logs that must
 // not see each other, a queue, a queue that gives up after one delivery, a log
 // under crdt, a database — so a refusal by name can be told from a refusal by
-// type — a cache of every consensus, and one asking for a consensus nothing
-// keeps.
+// type — a cache of every consensus, one of many instances, and one asking for a
+// consensus nothing keeps.
 func compiled(t testing.TB) []byte {
 	t.Helper()
 	return compiledWith(t, "64B")
@@ -78,6 +81,9 @@ func compiledWith(t testing.TB, hot string) []byte {
 		"/cache/rumors.yaml":      "id: " + rumorsID + "\nconsensus: gossip\nsize: 1MB\n",
 		"/cache/hot.yaml":         "id: " + hotID + "\nconsensus: raft\nsize: " + hot + "\n",
 		"/cache/mirror.yaml":      "id: " + mirrorID + "\nconsensus: raft\nsize: 1MB\nreplicated: true\n",
+		"/cache/rooms.yaml":       "id: " + roomsID + "\nconsensus: raft\nsize: 1MB\ninstances:\n    limit: 3\n    validator:\n        name: may-open\n",
+		"/function/may-open.yaml": "id: " + mayOpenID + "\npackage:\n    name: admitter\nimplements: instance-validator\nexecution:\n    call: admit\n    timeout: 15s\n    memory: 8MiB\n",
+		"/package/admitter.yaml":  "id: " + admitID + "\ntype: wasm\nsource: admitter\noutput: admitter.wasm\n",
 		"/database/sessions.yaml": "id: " + sessionID + "\nkv:\n    distributed:\n        consensus: crdt\n        size: 64MB\n",
 	})
 

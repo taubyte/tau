@@ -63,9 +63,16 @@ var (
 	// rather than served weaker than written.
 	ErrConsensusUnserved = errors.New("primitives: this service does not keep that consensus")
 
-	// ErrInstanceUnserved is a Ref naming one instance of many. The `sync` kind has no
-	// `instances:` block, so no project can declare one; see address.valid.
+	// ErrInstanceUnserved is a Ref naming one instance of a sync. The `sync` kind has
+	// no `instances:` block, so no project can declare one; see address.single.
 	ErrInstanceUnserved = errors.New("primitives: this service does not serve one instance of many yet")
+
+	// ErrNoInstance is a call naming no instance of a cache that holds many, or
+	// naming an empty one.
+	ErrNoInstance = errors.New("primitives: that cache holds many instances; name one")
+
+	// ErrInstanceUndeclared is a call naming an instance of a cache that holds one.
+	ErrInstanceUndeclared = errors.New("primitives: that cache holds one instance")
 
 	// ErrNoItemID is a send with no identity. The id is what makes a repeated
 	// send a no-op instead of a second copy of the work, so a queue cannot

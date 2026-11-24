@@ -33,13 +33,15 @@ type refusal struct {
 // refusals is the table. Anything unnamed is Unavailable, not Internal: it came from
 // a store and the caller should retry elsewhere.
 var refusals = []refusal{
-	// AN ADDRESS WITH A HOLE IN IT is the caller's, and the four are told apart
+	// AN ADDRESS WITH A HOLE IN IT is the caller's, and its refusals are told apart
 	// by their sentence rather than by their status.
 	{err: ErrNoProject, code: connect.CodeInvalidArgument},
 	{err: ErrNoEnvironment, code: connect.CodeInvalidArgument},
 	{err: ErrNoID, code: connect.CodeInvalidArgument},
 	{err: ErrNoItemID, code: connect.CodeInvalidArgument},
 	{err: ErrNoKey, code: connect.CodeInvalidArgument},
+	{err: ErrNoInstance, code: connect.CodeInvalidArgument},
+	{err: ErrInstanceUndeclared, code: connect.CodeInvalidArgument},
 
 	// A CURSOR THIS LOG CANNOT READ FROM IS THE CALLER'S TO FIX, by starting
 	// from the beginning — which is what makes it the caller's mistake rather

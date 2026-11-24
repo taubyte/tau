@@ -120,6 +120,56 @@ func TestARaftCacheIsHeldByTheLeaderAlone(t *testing.T) {
 	require.False(t, holds(follower, hotID))
 }
 
+// in is the grant for one instance of the cache called id, as the compute tier
+// hands it on once the instance is admitted.
+func in(id, instance string) invoke.Grant {
+	g := grantFor(id)
+	g.Handle += "/" + instance
+	return g
+}
+
+// EACH INSTANCE OF A CACHE IS A STORE OF ITS OWN, held where its cache is: here the
+// raft leader, a follower sending each call on with the instance it named. A cache
+// of many refuses a call naming none, and a cache of one refuses an instance.
+func TestEachInstanceOfACacheIsAStoreOfItsOwn(t *testing.T) {
+	n := newNetwork(t)
+	writer := startingIn(t, n, newCluster())
+	follows := newCluster()
+	follower := startingIn(t, n, follows)
+	follows.follow(writer.host.ID())
+	ctx := t.Context()
+	general, lobby := in(roomsID, "general"), in(roomsID, "lobby")
+
+	require.NoError(t, follower.Local().CachePut(ctx, general, "greeting", []byte("hello")))
+	require.Equal(t, "hello", value(t, writer.Local(), general, "greeting"))
+	_, err := writer.Local().CacheGet(ctx, lobby, "greeting")
+	require.ErrorIs(t, err, ErrNoEntry, "another instance is another store")
+	require.NoError(t, follower.Local().CachePut(ctx, lobby, "greeting", []byte("hi")))
+	require.Equal(t, "hello", value(t, follower.Local(), general, "greeting"))
+	require.Equal(t, "hi", value(t, follower.Local(), lobby, "greeting"))
+
+	_, err = writer.Local().CacheGet(ctx, grantFor(roomsID), "greeting")
+	require.ErrorIs(t, err, ErrNoInstance)
+	_, err = writer.Local().CacheGet(ctx, in(roomsID, ""), "greeting")
+	require.ErrorIs(t, err, ErrNoInstance)
+	require.ErrorIs(t, writer.Local().CachePut(ctx, in(pagesID, "general"), "k", nil), ErrInstanceUndeclared)
+
+	// OVER THE WIRE, the instance travels on the Ref.
+	client, err := NewClient(writer.host, follower.host.ID())
+	require.NoError(t, err)
+	t.Cleanup(func() { client.Close() })
+	require.Equal(t, "hi", value(t, client, lobby, "greeting"))
+	keys, err := client.CacheList(ctx, general, "")
+	require.NoError(t, err)
+	require.Equal(t, []string{"greeting"}, keys)
+	require.NoError(t, client.CacheDelete(ctx, general, "greeting"))
+	_, err = client.CacheGet(ctx, general, "greeting")
+	require.ErrorIs(t, err, wasmtier.ErrNotFound)
+	require.Equal(t, "hi", value(t, client, lobby, "greeting"))
+	_, err = client.CacheGet(ctx, grantFor(roomsID), "greeting")
+	require.Equal(t, connect.CodeInvalidArgument, connect.CodeOf(err))
+}
+
 // A REPLICATED RAFT CACHE IS WRITTEN AT THE LEADER AND READ WHERE IT IS ASKED: the
 // follower keeps a copy, answers reads from it, and sends every write on.
 func TestAReplicatedRaftCacheIsReadWhereItIsAsked(t *testing.T) {

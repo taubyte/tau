@@ -96,10 +96,14 @@ func TestAConsensusThisServiceDoesNotKeepIsRefusedByName(t *testing.T) {
 func TestAMalformedHandleIsRefusedAtTheDoor(t *testing.T) {
 	tier := starting(t).Local()
 
-	for _, handle := range []string{"", "shop", "shop/prod/id/extra"} {
+	for _, handle := range []string{"", "shop", "shop/prod/id/instance/extra"} {
 		err := tier.Send(t.Context(), invoke.Grant{Handle: handle}, "job-1", []byte("work"))
 		require.ErrorIs(t, err, ErrNoID, "%q", handle)
 	}
+
+	// A FOURTH SEGMENT IS AN INSTANCE, which a sync has none of.
+	err := tier.Send(t.Context(), invoke.Grant{Handle: projectID + "/prod/" + jobsID + "/eu"}, "job-1", []byte("work"))
+	require.ErrorIs(t, err, ErrInstanceUnserved)
 }
 
 func TestTheServiceReadsTheDeclarationAndNotTheGrant(t *testing.T) {

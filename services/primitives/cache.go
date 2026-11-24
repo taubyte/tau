@@ -30,6 +30,9 @@ import (
 // between two passes serves what it held before; a term on raft.Cluster would close
 // that.
 //
+// Each instance of a cache declaring `instances:` is a cache of its own, under a
+// prefix carrying the instance; the worker admitted it before the call was sent.
+//
 // The encryption key a cache may name is read by nothing: entries never leave memory
 // but to cross the swarm, whose CA is the boundary.
 
@@ -74,6 +77,12 @@ func (d *declarations) cache(ctx context.Context, ref address) (cached, error) {
 		return cached{}, fmt.Errorf("%w: %s: %w", ErrNotDeclared, ref.id, err)
 	}
 	declared := specs.ReadCache(resource)
+	switch many := declared.Instances.Admission != ""; {
+	case many && ref.instance == "":
+		return cached{}, fmt.Errorf("%w: %s", ErrNoInstance, ref.id)
+	case !many && ref.instance != "":
+		return cached{}, fmt.Errorf("%w: %s asked as %q", ErrInstanceUndeclared, ref.id, ref.instance)
+	}
 	out := cached{
 		spec: Spec{
 			Project: ref.project, Environment: ref.environment, Type: cacheKind, Name: ref.id,
@@ -82,6 +91,9 @@ func (d *declarations) cache(ctx context.Context, ref address) (cached, error) {
 		config: pkgcache.Config{Size: declared.Size},
 	}
 	out.config.Prefix = out.spec.Prefix()
+	if ref.instance != "" {
+		out.config.Prefix += "/" + ref.instance
+	}
 	if declared.Ttl != nil {
 		out.config.TTL = *declared.Ttl
 	}

@@ -15,7 +15,7 @@ func TestAnAddressWithAHoleInItIsRefusedByWhatIsMissing(t *testing.T) {
 		{address{environment: "prod", id: "q"}, ErrNoProject},
 		{address{project: "p", id: "q"}, ErrNoEnvironment},
 		{address{project: "p", environment: "prod"}, ErrNoID},
-		{address{project: "p", environment: "prod", id: "q", instance: "i"}, ErrInstanceUnserved},
+		{address{project: "p", environment: "prod", id: "q", instance: "i/x"}, ErrNoID},
 		{address{project: "p/x", environment: "prod", id: "q"}, ErrNoID},
 		{address{project: "p", environment: "prod/x", id: "q"}, ErrNoID},
 		{address{project: "p", environment: "prod", id: "q/x"}, ErrNoID},
@@ -23,12 +23,24 @@ func TestAnAddressWithAHoleInItIsRefusedByWhatIsMissing(t *testing.T) {
 		require.ErrorIs(t, c.at.valid(), c.want, "%+v", c.at)
 	}
 	require.NoError(t, address{project: "p", environment: "prod", id: "q"}.valid())
+	require.NoError(t, address{project: "p", environment: "prod", id: "q", instance: "i"}.valid())
+	require.ErrorIs(t, address{project: "p", environment: "prod", id: "q", instance: "i"}.single(), ErrInstanceUnserved)
+	require.NoError(t, address{project: "p", environment: "prod", id: "q"}.single())
 
-	_, err := addressFrom("p/prod")
-	require.ErrorIs(t, err, ErrNoID)
+	for _, handle := range []string{"p/prod", "p/prod/q/i/x"} {
+		_, err := addressFrom(handle)
+		require.ErrorIs(t, err, ErrNoID, handle)
+	}
+	_, err := addressFrom("p/prod/q/")
+	require.ErrorIs(t, err, ErrNoInstance)
 	at, err := addressFrom("p/prod/q")
 	require.NoError(t, err)
 	require.Equal(t, address{project: "p", environment: "prod", id: "q"}, at)
+	require.Equal(t, "p/prod/q", at.grant().Handle)
+	at, err = addressFrom("p/prod/q/i")
+	require.NoError(t, err)
+	require.Equal(t, address{project: "p", environment: "prod", id: "q", instance: "i"}, at)
+	require.Equal(t, "p/prod/q/i", at.grant().Handle)
 }
 
 func TestAPrefixReadsBackAsThePlaceItNames(t *testing.T) {

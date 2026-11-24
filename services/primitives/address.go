@@ -27,20 +27,26 @@ func addressOf(ref *primitivesv1.Ref) address {
 	}
 }
 
-// addressFrom takes a grant's handle (project, environment, resource id) apart.
+// addressFrom takes a grant's handle (project, environment, resource id, and the
+// instance the compute tier appended when the resource holds many) apart.
 func addressFrom(handle string) (address, error) {
 	parts := strings.Split(handle, "/")
-	if len(parts) != 3 {
-		return address{}, fmt.Errorf("%w: %q is not project/environment/id", ErrNoID, handle)
+	if len(parts) != 3 && len(parts) != 4 {
+		return address{}, fmt.Errorf("%w: %q is not project/environment/id[/instance]", ErrNoID, handle)
 	}
 	at := address{project: parts[0], environment: parts[1], id: parts[2]}
+	if len(parts) == 4 {
+		if parts[3] == "" {
+			return address{}, fmt.Errorf("%w: %q names an empty instance", ErrNoInstance, handle)
+		}
+		at.instance = parts[3]
+	}
 	return at, at.valid()
 }
 
 // valid refuses an address with a hole in it, naming the missing part. A separator in
-// a segment is refused: Spec.Prefix builds raft keys and queue names from these. An
-// instance is refused outright: the `sync` kind carries no `instances:` block, so an
-// instance would mint undeclared, unbounded keyspaces.
+// a segment is refused: Spec.Prefix builds raft keys and queue names from these, and a
+// cache's prefix carries the instance.
 func (a address) valid() error {
 	switch {
 	case a.project == "":
@@ -49,12 +55,10 @@ func (a address) valid() error {
 		return ErrNoEnvironment
 	case a.id == "":
 		return ErrNoID
-	case a.instance != "":
-		return fmt.Errorf("%w: %s asks for instance %q", ErrInstanceUnserved, a.id, a.instance)
 	}
 
 	for what, segment := range map[string]string{
-		"project": a.project, "environment": a.environment, "id": a.id,
+		"project": a.project, "environment": a.environment, "id": a.id, "instance": a.instance,
 	} {
 		if strings.ContainsAny(segment, "/") {
 			return fmt.Errorf("%w: %s %q carries a separator", ErrNoID, what, segment)
@@ -63,9 +67,22 @@ func (a address) valid() error {
 	return nil
 }
 
-// grant is the address as a grant names it, for a write sent on to another node.
+// single refuses an instance outright, for a `sync`: the kind carries no `instances:`
+// block, so an instance would mint undeclared, unbounded keyspaces.
+func (a address) single() error {
+	if a.instance != "" {
+		return fmt.Errorf("%w: %s asks for instance %q", ErrInstanceUnserved, a.id, a.instance)
+	}
+	return nil
+}
+
+// grant is the address as a grant names it, for a call sent on to another node.
 func (a address) grant() invoke.Grant {
-	return invoke.Grant{Handle: a.project + "/" + a.environment + "/" + a.id}
+	handle := a.project + "/" + a.environment + "/" + a.id
+	if a.instance != "" {
+		handle += "/" + a.instance
+	}
+	return invoke.Grant{Handle: handle}
 }
 
 func (a address) ref() *primitivesv1.Ref {
