@@ -5,7 +5,9 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"slices"
 	"strconv"
+	"strings"
 
 	"connectrpc.com/connect"
 	"github.com/libp2p/go-libp2p/core/host"
@@ -47,13 +49,11 @@ var _ wasmtier.KVs = (*Client)(nil)
 
 // OpenKV answers the tier's seam. It opens nothing: every operation names the handle.
 func (c *Client) OpenKV(_ context.Context, grant invoke.Grant) (wasmtier.KV, error) {
-	project, environment, id := splitHandle(grant.Handle)
-	if project == "" || environment == "" || id == "" {
-		return nil, fmt.Errorf("%w: %q", ErrNoID, grant.Handle)
+	ref, err := handleRef(grant.Handle)
+	if err != nil {
+		return nil, err
 	}
-	return &remoteKV{svc: c.svc, ref: &databasev1.Ref{
-		Project: project, Environment: environment, Id: id,
-	}}, nil
+	return &remoteKV{svc: c.svc, ref: ref}, nil
 }
 
 // remoteKV is one database, addressed per call.
@@ -116,23 +116,18 @@ func tierError(err error) error {
 	return err
 }
 
-// splitHandle takes a grant's handle apart. It is the same three segments
-// instance/database.go reads, spelled once here because this package is the other
-// end of that move.
-func splitHandle(handle string) (project, environment, id string) {
-	var parts []string
-	start := 0
-	for i := range len(handle) {
-		if handle[i] == '/' {
-			parts = append(parts, handle[start:i])
-			start = i + 1
-		}
+// handleRef takes a grant's handle apart: `<project>/<env>/<id>`, and a fourth
+// segment naming the instance when the database holds many.
+func handleRef(handle string) (*databasev1.Ref, error) {
+	parts := strings.Split(handle, "/")
+	if len(parts) < 3 || len(parts) > 4 || slices.Contains(parts, "") {
+		return nil, fmt.Errorf("%w: %q", ErrNoID, handle)
 	}
-	parts = append(parts, handle[start:])
-	if len(parts) != 3 {
-		return "", "", ""
+	ref := &databasev1.Ref{Project: parts[0], Environment: parts[1], Id: parts[2]}
+	if len(parts) == 4 {
+		ref.Instance = parts[3]
 	}
-	return parts[0], parts[1], parts[2]
+	return ref, nil
 }
 
 // kv is one database on the node this client reaches, as a database.KVConn for a

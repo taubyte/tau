@@ -76,7 +76,7 @@ func TestAClientReadsAndWritesThroughTheService(t *testing.T) {
 func TestAMalformedHandleOpensNothing(t *testing.T) {
 	client := reaching(t, &says{held: true})
 
-	for _, handle := range []string{"", "shop", "shop/prod", "shop/prod/id/extra"} {
+	for _, handle := range []string{"", "shop", "shop/prod", "shop/prod/id/inst/extra", "shop/prod//inst"} {
 		_, err := client.OpenKV(t.Context(), invoke.Grant{Handle: handle})
 		require.ErrorIs(t, err, ErrNoID, "%q", handle)
 	}

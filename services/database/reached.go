@@ -2,7 +2,6 @@ package database
 
 import (
 	"context"
-	"fmt"
 
 	"github.com/taubyte/tau/core/service"
 	"github.com/taubyte/tau/p2p/rpc"
@@ -25,11 +24,11 @@ func KVsOn(h service.Host) *Reached {
 
 // OpenKV opens nothing: each call reaches the service and names the handle.
 func (r *Reached) OpenKV(_ context.Context, grant invoke.Grant) (wasmtier.KV, error) {
-	project, environment, id := splitHandle(grant.Handle)
-	if project == "" || environment == "" || id == "" {
-		return nil, fmt.Errorf("%w: %q", ErrNoID, grant.Handle)
+	ref, err := handleRef(grant.Handle)
+	if err != nil {
+		return nil, err
 	}
-	return reachedKV{reach: r.reach, ref: &databasev1.Ref{Project: project, Environment: environment, Id: id}}, nil
+	return reachedKV{reach: r.reach, ref: ref}, nil
 }
 
 // Close closes the client r holds.

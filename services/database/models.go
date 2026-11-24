@@ -55,16 +55,7 @@ func (s *server) model(ctx context.Context, at address, want database.Type) (dat
 		return nil, err
 	}
 
-	conn, err := s.engines.open(ctx, at.key(), declaration.revision, declaration.spec)
-	if err != nil {
-		return nil, err
-	}
-	// A document or vector database lives in the replicated store, so serving it is
-	// holding it, as for kv.
-	if want != database.SQL {
-		s.own.hold(at.key())
-	}
-	return conn, nil
+	return s.engines.open(ctx, at.key(), declaration.revision, declaration.spec)
 }
 
 // credentials reads the secret a declaration names, as "username:password" split on
@@ -125,16 +116,6 @@ func (s *server) vectors(ctx context.Context, at address) (database.VectorConn, 
 		return nil, fmt.Errorf("%w: no vector surface", ErrWrongModel)
 	}
 	return out, nil
-}
-
-// fenced runs one write behind the release fence, as mutate does for kv.
-func (s *server) fenced(at address, do func() error) error {
-	key := at.key()
-	if !s.own.writing(key) {
-		return ErrReleasing
-	}
-	defer s.own.wrote(key)
-	return do()
 }
 
 // jsonObject reads a document, a filter or a meta. Empty is none.

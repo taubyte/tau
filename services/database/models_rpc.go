@@ -8,6 +8,7 @@ import (
 
 	"connectrpc.com/connect"
 
+	"github.com/taubyte/tau/pkg/database"
 	databasev1 "github.com/taubyte/tau/pkg/proto/gen/tau/database/v1"
 )
 
@@ -26,24 +27,33 @@ func (h *handler) SQLQuery(ctx context.Context, req *connect.Request[databasev1.
 	if err != nil {
 		return nil, wire(statement(err))
 	}
-	out := &databasev1.SQLRows{Columns: columns}
-	cells := make([]any, len(columns))
-	into := make([]any, len(columns))
+	values, err := encodeRows(rows, len(columns))
+	if err != nil {
+		return nil, wire(statement(err))
+	}
+	return connect.NewResponse(&databasev1.SQLRows{Columns: columns, Values: values}), nil
+}
+
+// encodeRows reads every row into its wire values, row-major. A row's values are
+// allocated as one block rather than one by one.
+func encodeRows(rows database.Rows, width int) ([]*databasev1.SQLValue, error) {
+	cells := make([]any, width)
+	into := make([]any, width)
 	for i := range cells {
 		into[i] = &cells[i]
 	}
+	var out []*databasev1.SQLValue
 	for rows.Next() {
 		if err := rows.Scan(into...); err != nil {
-			return nil, wire(statement(err))
+			return nil, err
 		}
-		for _, cell := range cells {
-			out.Values = append(out.Values, ValueOf(cell))
+		block := make([]databasev1.SQLValue, width)
+		for i, cell := range cells {
+			valueInto(&block[i], cell)
+			out = append(out, &block[i])
 		}
 	}
-	if err := rows.Err(); err != nil {
-		return nil, wire(statement(err))
-	}
-	return connect.NewResponse(out), nil
+	return out, rows.Err()
 }
 
 func (h *handler) SQLExec(ctx context.Context, req *connect.Request[databasev1.SQLRequest]) (*connect.Response[databasev1.SQLOutcome], error) {
@@ -96,29 +106,35 @@ func Cell(v *databasev1.SQLValue) any {
 // ValueOf is one Go value on the wire. A type the wire has no case for travels as
 // its text, a time as RFC 3339.
 func ValueOf(v any) *databasev1.SQLValue {
+	out := &databasev1.SQLValue{}
+	valueInto(out, v)
+	return out
+}
+
+func valueInto(out *databasev1.SQLValue, v any) {
 	switch value := v.(type) {
 	case nil:
-		return &databasev1.SQLValue{Value: &databasev1.SQLValue_Null{Null: true}}
+		out.Value = &databasev1.SQLValue_Null{Null: true}
 	case string:
-		return &databasev1.SQLValue{Value: &databasev1.SQLValue_Text{Text: value}}
+		out.Value = &databasev1.SQLValue_Text{Text: value}
 	case []byte:
-		return &databasev1.SQLValue{Value: &databasev1.SQLValue_Blob{Blob: value}}
+		out.Value = &databasev1.SQLValue_Blob{Blob: value}
 	case bool:
-		return &databasev1.SQLValue{Value: &databasev1.SQLValue_Boolean{Boolean: value}}
+		out.Value = &databasev1.SQLValue_Boolean{Boolean: value}
 	case int64:
-		return &databasev1.SQLValue{Value: &databasev1.SQLValue_Integer{Integer: value}}
+		out.Value = &databasev1.SQLValue_Integer{Integer: value}
 	case int:
-		return &databasev1.SQLValue{Value: &databasev1.SQLValue_Integer{Integer: int64(value)}}
+		out.Value = &databasev1.SQLValue_Integer{Integer: int64(value)}
 	case int32:
-		return &databasev1.SQLValue{Value: &databasev1.SQLValue_Integer{Integer: int64(value)}}
+		out.Value = &databasev1.SQLValue_Integer{Integer: int64(value)}
 	case float64:
-		return &databasev1.SQLValue{Value: &databasev1.SQLValue_Real{Real: value}}
+		out.Value = &databasev1.SQLValue_Real{Real: value}
 	case float32:
-		return &databasev1.SQLValue{Value: &databasev1.SQLValue_Real{Real: float64(value)}}
+		out.Value = &databasev1.SQLValue_Real{Real: float64(value)}
 	case time.Time:
-		return &databasev1.SQLValue{Value: &databasev1.SQLValue_Text{Text: value.Format(time.RFC3339Nano)}}
+		out.Value = &databasev1.SQLValue_Text{Text: value.Format(time.RFC3339Nano)}
 	default:
-		return &databasev1.SQLValue{Value: &databasev1.SQLValue_Text{Text: fmt.Sprint(value)}}
+		out.Value = &databasev1.SQLValue_Text{Text: fmt.Sprint(value)}
 	}
 }
 
@@ -151,7 +167,7 @@ func (h *handler) DocumentPut(ctx context.Context, req *connect.Request[database
 	if err != nil {
 		return nil, wire(err)
 	}
-	err = h.s.fenced(at, func() error { return engineError(conn.Put(ctx, req.Msg.GetId(), doc)) })
+	err = engineError(conn.Put(ctx, req.Msg.GetId(), doc))
 	if err != nil {
 		return nil, wire(err)
 	}
@@ -164,7 +180,7 @@ func (h *handler) DocumentDelete(ctx context.Context, req *connect.Request[datab
 	if err != nil {
 		return nil, wire(err)
 	}
-	err = h.s.fenced(at, func() error { return engineError(conn.Delete(ctx, req.Msg.GetId())) })
+	err = engineError(conn.Delete(ctx, req.Msg.GetId()))
 	if err != nil {
 		return nil, wire(err)
 	}
@@ -227,9 +243,7 @@ func (h *handler) VectorUpsert(ctx context.Context, req *connect.Request[databas
 	if err != nil {
 		return nil, wire(err)
 	}
-	err = h.s.fenced(at, func() error {
-		return engineError(conn.Upsert(ctx, req.Msg.GetId(), req.Msg.GetEmbedding(), meta))
-	})
+	err = engineError(conn.Upsert(ctx, req.Msg.GetId(), req.Msg.GetEmbedding(), meta))
 	if err != nil {
 		return nil, wire(err)
 	}
@@ -242,7 +256,7 @@ func (h *handler) VectorDelete(ctx context.Context, req *connect.Request[databas
 	if err != nil {
 		return nil, wire(err)
 	}
-	err = h.s.fenced(at, func() error { return engineError(conn.Delete(ctx, req.Msg.GetId())) })
+	err = engineError(conn.Delete(ctx, req.Msg.GetId()))
 	if err != nil {
 		return nil, wire(err)
 	}

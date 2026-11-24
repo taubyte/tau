@@ -61,7 +61,7 @@ func TestTheLocalSurfaceAnswersLikeTheWire(t *testing.T) {
 func TestTheLocalSurfaceRefusesAMalformedHandle(t *testing.T) {
 	kvs := local(t).Local()
 
-	for _, handle := range []string{"", "shop", "shop/prod/id/extra"} {
+	for _, handle := range []string{"", "shop", "shop/prod/id/inst/extra", "shop/prod//inst"} {
 		_, err := kvs.OpenKV(t.Context(), invoke.Grant{Handle: handle})
 		require.ErrorIs(t, err, ErrNoID, "%q", handle)
 	}

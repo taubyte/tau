@@ -422,14 +422,11 @@ type localKV struct{ service *server }
 var _ wasmtier.KVs = (*localKV)(nil)
 
 func (l *localKV) OpenKV(_ context.Context, grant invoke.Grant) (wasmtier.KV, error) {
-	project, environment, id := splitHandle(grant.Handle)
-	if project == "" || environment == "" || id == "" {
-		return nil, fmt.Errorf("%w: %q", ErrNoID, grant.Handle)
+	ref, err := handleRef(grant.Handle)
+	if err != nil {
+		return nil, err
 	}
-	return &localOne{
-		service: l.service,
-		at:      address{project: project, environment: environment, id: id},
-	}, nil
+	return &localOne{service: l.service, at: addressOf(ref)}, nil
 }
 
 // localOne resolves per call, exactly as the wire does — so what is resident,

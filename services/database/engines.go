@@ -2,7 +2,6 @@ package database
 
 import (
 	"context"
-	gosql "database/sql"
 	"errors"
 	"fmt"
 	"io"
@@ -37,23 +36,32 @@ func DefaultDatabases() []Database {
 	return []Database{{Engine: "postgres", Driver: "pgx"}, {Engine: "mysql", Driver: "mysql"}}
 }
 
-// external makes each engine the vocabulary names over the driver it connects with.
-var external = map[string]func(driver string) database.Engine{
-	"postgres": func(driver string) database.Engine { return sqlengine.Postgres(driver) },
-	"mysql":    func(driver string) database.Engine { return sqlengine.MySQL(driver) },
+// externalEngine is an engine the vocabulary names, made over the database/sql
+// driver it connects with.
+type externalEngine interface {
+	over(driver string) database.Engine
 }
 
-// registerExternal adds the external engines wanted, each over its driver. One the
-// section names over a driver this binary does not link is refused; a default one is
-// left out, since registering an engine opens its driver.
-func registerExternal(ctx context.Context, registry *database.Registry, wanted []Database) error {
+type postgres struct{}
+
+func (postgres) over(driver string) database.Engine { return sqlengine.Postgres(driver) }
+
+type mysql struct{}
+
+func (mysql) over(driver string) database.Engine { return sqlengine.MySQL(driver) }
+
+var external = map[string]externalEngine{"postgres": postgres{}, "mysql": mysql{}}
+
+// registerExternal adds the external engines wanted, each over its driver, from the
+// drivers this binary links. One the section names over a driver not linked is
+// refused; a default one is left out, since registering an engine opens its driver.
+func registerExternal(ctx context.Context, registry *database.Registry, wanted []Database, linked []string) error {
 	named := true
 	if len(wanted) == 0 {
 		wanted, named = DefaultDatabases(), false
 	}
-	linked := gosql.Drivers()
 	for _, db := range wanted {
-		make, ok := external[db.Engine]
+		engine, ok := external[db.Engine]
 		if !ok {
 			return fmt.Errorf("database: %q is not an external database engine; the engines are postgres and mysql", db.Engine)
 		}
@@ -63,7 +71,7 @@ func registerExternal(ctx context.Context, registry *database.Registry, wanted [
 			}
 			continue
 		}
-		if err := registry.Register(ctx, make(db.Driver)); err != nil {
+		if err := registry.Register(ctx, engine.over(db.Driver)); err != nil {
 			return fmt.Errorf("database: registering the %s engine: %w", db.Engine, err)
 		}
 	}

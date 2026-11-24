@@ -2,6 +2,7 @@ package database
 
 import (
 	"context"
+	"errors"
 	"fmt"
 
 	"connectrpc.com/connect"
@@ -20,13 +21,7 @@ var (
 	_ wasmtier.VectorStores   = (*Reached)(nil)
 )
 
-func refOf(grant invoke.Grant) (*databasev1.Ref, error) {
-	project, environment, id := splitHandle(grant.Handle)
-	if project == "" || environment == "" || id == "" {
-		return nil, fmt.Errorf("%w: %q", ErrNoID, grant.Handle)
-	}
-	return &databasev1.Ref{Project: project, Environment: environment, Id: id}, nil
-}
+func refOf(grant invoke.Grant) (*databasev1.Ref, error) { return handleRef(grant.Handle) }
 
 // Query runs a statement that reads.
 func (r *Reached) Query(ctx context.Context, grant invoke.Grant, statement string, args []any) (wasmtier.Rows, error) {
@@ -179,16 +174,21 @@ func (v reachedVectors) Delete(ctx context.Context, id string) error {
 	}))
 }
 
-// modelError is rpc.go's table read back into the tier's arms.
+// modelError reads the arm the service named back into the tier's; a refusal naming
+// none passes through with the service's own sentence.
 func modelError(err error) error {
-	switch connect.CodeOf(err) {
-	case connect.CodeNotFound:
+	var status *connect.Error
+	if !errors.As(err, &status) {
+		return err
+	}
+	switch status.Meta().Get(armHeader) {
+	case armMiss:
 		return fmt.Errorf("%w: %s", wasmtier.ErrNotFound, err)
-	case connect.CodeAborted:
+	case armStatement:
 		return fmt.Errorf("%w: %s", wasmtier.ErrStatementFailed, err)
-	case connect.CodeInvalidArgument:
+	case armMalformed:
 		return fmt.Errorf("%w: %s", wasmtier.ErrMalformed, err)
-	case connect.CodeOutOfRange:
+	case armWidth:
 		return fmt.Errorf("%w: %s", wasmtier.ErrWrongWidth, err)
 	default:
 		return err

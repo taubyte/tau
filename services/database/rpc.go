@@ -134,7 +134,39 @@ func (h *handler) KVList(ctx context.Context, req *connect.Request[databasev1.KV
 // wire is how a failure leaves this service: the one status table, plus the
 // mark that says this node wrote it.
 func wire(err error) error {
-	return answered(code(err))
+	out := answered(code(err))
+	var status *connect.Error
+	if name := armOf(err); name != "" && errors.As(out, &status) {
+		status.Meta().Set(armHeader, name)
+	}
+	return out
+}
+
+// armHeader names the tier arm a refusal is, where its code also stands for a refusal
+// of the service's own: NotFound is a miss and an undeclared database, and
+// InvalidArgument a malformed document and a hole in the address.
+const armHeader = "Tau-Database-Arm"
+
+const (
+	armMiss      = "miss"
+	armMalformed = "malformed"
+	armStatement = "statement"
+	armWidth     = "width"
+)
+
+func armOf(err error) string {
+	switch {
+	case errors.Is(err, ErrNotSet), errors.Is(err, kvengine.ErrNotFound):
+		return armMiss
+	case errors.Is(err, ErrMalformed):
+		return armMalformed
+	case errors.Is(err, ErrStatementFailed):
+		return armStatement
+	case errors.Is(err, ErrWrongWidth):
+		return armWidth
+	default:
+		return ""
+	}
 }
 
 // answerHeader marks a refusal as this service's own answer, separating an answer

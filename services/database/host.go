@@ -2,6 +2,7 @@ package database
 
 import (
 	"context"
+	gosql "database/sql"
 	"errors"
 	"fmt"
 	"sync"
@@ -82,7 +83,7 @@ func (s *server) Start(ctx context.Context) error {
 	if err := registerOwn(ctx, registry, copies.Entries); err != nil {
 		return err
 	}
-	if err := registerExternal(ctx, registry, cfg.Databases); err != nil {
+	if err := registerExternal(ctx, registry, cfg.Databases, gosql.Drivers()); err != nil {
 		return err
 	}
 	var bus swarm.PubSub

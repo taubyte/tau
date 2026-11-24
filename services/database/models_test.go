@@ -2,6 +2,7 @@ package database
 
 import (
 	"context"
+	gosql "database/sql"
 	"errors"
 	"io"
 	"slices"
@@ -14,6 +15,7 @@ import (
 	_ "github.com/go-sql-driver/mysql"
 	_ "github.com/jackc/pgx/v5/stdlib"
 	"github.com/stretchr/testify/require"
+	"gopkg.in/yaml.v3"
 
 	"github.com/taubyte/tau/core/service"
 	"github.com/taubyte/tau/p2p/peer/peertest"
@@ -351,26 +353,30 @@ func TestTheModelsRefusalsHaveTheirOwnCodes(t *testing.T) {
 
 func TestTheServiceOpensOnlyTheEnginesItsSectionNames(t *testing.T) {
 	ctx := t.Context()
+	linked := gosql.Drivers()
 	defaults := database.NewRegistry()
-	require.NoError(t, registerExternal(ctx, defaults, nil))
+	require.NoError(t, registerExternal(ctx, defaults, nil, linked))
 	require.ElementsMatch(t, []string{"postgres", "mysql"}, defaults.EnginesFor(database.SQL))
 
 	named := database.NewRegistry()
-	require.NoError(t, registerExternal(ctx, named, []Database{{Engine: "mysql", Driver: "mysql"}}))
+	require.NoError(t, registerExternal(ctx, named, []Database{{Engine: "mysql", Driver: "mysql"}}, linked))
 	require.Equal(t, []string{"mysql"}, named.EnginesFor(database.SQL))
 
-	err := registerExternal(ctx, database.NewRegistry(), []Database{{Engine: "postgres", Driver: "nosuch"}})
+	err := registerExternal(ctx, database.NewRegistry(), []Database{{Engine: "postgres", Driver: "nosuch"}}, linked)
 	require.ErrorIs(t, err, ErrNoDriver)
 	require.ErrorContains(t, err, "nosuch")
 
-	err = registerExternal(ctx, database.NewRegistry(), []Database{{Engine: "mongo", Driver: "mysql"}})
+	err = registerExternal(ctx, database.NewRegistry(), []Database{{Engine: "mongo", Driver: "mysql"}}, linked)
 	require.ErrorContains(t, err, `"mongo" is not an external database engine`)
 
 	// Unlinked defaults are left out, not refused.
-	require.NoError(t, registerExternal(ctx, database.NewRegistry(), nil))
+	onlyPgx := database.NewRegistry()
+	require.NoError(t, registerExternal(ctx, onlyPgx, nil, []string{"pgx"}))
+	require.Equal(t, []string{"postgres"}, onlyPgx.EnginesFor(database.SQL))
+	require.NoError(t, registerExternal(ctx, database.NewRegistry(), nil, nil))
 	twice := database.NewRegistry()
-	require.NoError(t, registerExternal(ctx, twice, nil))
-	require.Error(t, registerExternal(ctx, twice, nil), "an engine registered twice is refused")
+	require.NoError(t, registerExternal(ctx, twice, nil, linked))
+	require.Error(t, registerExternal(ctx, twice, nil, linked), "an engine registered twice is refused")
 }
 
 func TestSQLIsServedOnlyWithARootAHostAndAPubsub(t *testing.T) {
@@ -403,7 +409,7 @@ func TestEveryDatabaseEngineTheVocabularyNamesIsServed(t *testing.T) {
 	ctx := t.Context()
 	registry := database.NewRegistry()
 	require.NoError(t, registerOwn(ctx, registry, database.OneStore(&memRows{})))
-	require.NoError(t, registerExternal(ctx, registry, nil))
+	require.NoError(t, registerExternal(ctx, registry, nil, gosql.Drivers()))
 	node := peertest.Net(t).Mock(ctx)
 	t.Cleanup(node.Close)
 	mesh, err := registerSQL(ctx, registry, t.TempDir(), node.Host(), node.Messaging())
@@ -432,4 +438,118 @@ func TestEveryDatabaseEngineTheVocabularyNamesIsServed(t *testing.T) {
 	require.Empty(t, missing,
 		"the vocabulary names a database engine the database service cannot open: %v. A project declaring it "+
 			"compiles, deploys, and answers every query with \"no database engine is registered\".", missing)
+}
+
+func TestTheExternalEnginesAreWrittenInTheSection(t *testing.T) {
+	var c Config
+	require.NoError(t, yaml.Unmarshal([]byte("databases:\n  - engine: postgres\n    driver: pgx\n"), &c))
+	require.Equal(t, []Database{{Engine: "postgres", Driver: "pgx"}}, c.Databases)
+}
+
+func TestAHandleNamesItsInstance(t *testing.T) {
+	ref, err := handleRef(projectID + "/prod/" + documentID)
+	require.NoError(t, err)
+	require.Empty(t, ref.GetInstance())
+
+	ref, err = handleRef(projectID + "/prod/" + documentID + "/admission")
+	require.NoError(t, err)
+	require.Equal(t, documentID, ref.GetId())
+	require.Equal(t, "admission", ref.GetInstance())
+
+	for _, handle := range []string{"", "shop/prod", "shop/prod/id/", "shop//id", "shop/prod/id/inst/extra"} {
+		_, err := handleRef(handle)
+		require.ErrorIs(t, err, ErrNoID, "%q", handle)
+	}
+}
+
+// Each instance of a database that holds many is a store of its own.
+func TestEachInstanceOfADatabaseIsItsOwnStore(t *testing.T) {
+	ctx := t.Context()
+	reached, _ := reachedModels(t, nil)
+
+	grant := func(instance string) invoke.Grant {
+		g := grantOf(documentID)
+		g.Handle += "/" + instance
+		return g
+	}
+	alice, err := reached.OpenDocuments(ctx, grant("alice"))
+	require.NoError(t, err)
+	bob, err := reached.OpenDocuments(ctx, grant("bob"))
+	require.NoError(t, err)
+
+	require.NoError(t, alice.Put(ctx, "a", []byte(`{"owner":"alice"}`)))
+	got, err := alice.Get(ctx, "a")
+	require.NoError(t, err)
+	require.JSONEq(t, `{"owner":"alice"}`, string(got))
+	_, err = bob.Get(ctx, "a")
+	require.ErrorIs(t, err, wasmtier.ErrNotFound, "bob read alice's instance")
+}
+
+// A refusal of the service's own is not one of the tier's arms, though it shares the
+// code a miss or a malformed document travels as.
+func TestAServiceRefusalIsNotAMissOrAMalformedDocument(t *testing.T) {
+	ctx := t.Context()
+	reached, _ := reachedModels(t, nil)
+
+	gone, err := reached.OpenDocuments(ctx, grantOf("00000000-0000-0000-0000-0000000000ff"))
+	require.NoError(t, err)
+	_, err = gone.Get(ctx, "a")
+	require.Equal(t, connect.CodeNotFound, connect.CodeOf(err))
+	require.ErrorContains(t, err, ErrNotDeclared.Error())
+	require.NotErrorIs(t, err, wasmtier.ErrNotFound)
+
+	for _, own := range []error{ErrNoProject, ErrNoEnvironment, ErrNoID, ErrNoKey, ErrNotDeclared} {
+		back := modelError(wire(own))
+		require.NotErrorIs(t, back, wasmtier.ErrNotFound, "%v", own)
+		require.NotErrorIs(t, back, wasmtier.ErrMalformed, "%v", own)
+	}
+	type armCase struct{ sent, tier error }
+	for _, c := range []armCase{
+		{ErrNotSet, wasmtier.ErrNotFound},
+		{ErrMalformed, wasmtier.ErrMalformed},
+		{ErrStatementFailed, wasmtier.ErrStatementFailed},
+		{ErrWrongWidth, wasmtier.ErrWrongWidth},
+	} {
+		require.ErrorIs(t, modelError(wire(c.sent)), c.tier, "%v", c.sent)
+	}
+}
+
+// wideRows is n rows of ten integer columns.
+func wideRows(n int) *rowsDouble {
+	rows := make([][]any, n)
+	for i := range rows {
+		rows[i] = []any{int64(i), int64(1), int64(2), int64(3), int64(4), int64(5), int64(6), int64(7), int64(8), int64(9)}
+	}
+	return &rowsDouble{columns: make([]string, 10), rows: rows}
+}
+
+func TestARowsValuesAreOneBlockEach(t *testing.T) {
+	values, err := encodeRows(wideRows(3), 10)
+	require.NoError(t, err)
+	require.Len(t, values, 30)
+	require.Equal(t, int64(1), Cell(values[10]))
+	require.Equal(t, int64(2), Cell(values[12]))
+	require.Equal(t, int64(9), Cell(values[29]))
+
+	// Per row: one block of values and one oneof wrapper per cell; the rest is the
+	// slice of results growing.
+	allocs := testing.AllocsPerRun(20, func() {
+		if _, err := encodeRows(wideRows(100), 10); err != nil {
+			t.Fatal(err)
+		}
+	})
+	fixture := testing.AllocsPerRun(20, func() { wideRows(100) })
+	require.Less(t, allocs-fixture, float64(100*(1+10)+40), "encoding 100 rows of 10")
+}
+
+func BenchmarkEncodeRows(b *testing.B) {
+	b.ReportAllocs()
+	for b.Loop() {
+		b.StopTimer()
+		rows := wideRows(10_000)
+		b.StartTimer()
+		if _, err := encodeRows(rows, 10); err != nil {
+			b.Fatal(err)
+		}
+	}
 }
