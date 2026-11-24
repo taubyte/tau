@@ -7,15 +7,14 @@ import (
 	"io"
 	"net/http"
 	"sync/atomic"
-	"time"
 
 	libp2ppeer "github.com/libp2p/go-libp2p/core/peer"
 
-	"github.com/taubyte/tau/core/kvdb"
 	"github.com/taubyte/tau/core/service"
 	"github.com/taubyte/tau/p2p/rpc"
 	"github.com/taubyte/tau/pkg/genesis"
-	pkgkvdb "github.com/taubyte/tau/pkg/kvdb"
+	"github.com/taubyte/tau/pkg/raft"
+	"github.com/taubyte/tau/pkg/raftsql"
 	"github.com/taubyte/tau/services/cm/settings"
 )
 
@@ -28,10 +27,6 @@ type Service interface {
 	// no zone to keep certificates for.
 	Store() *Store
 }
-
-// ChallengeDatabase is where DNS-01 answers live while an order is proved; a node
-// running cm holds it, so the answers replicate through a node that is always up.
-const ChallengeDatabase = "cm-challenges"
 
 // hostConfig is what cm, and a service using it, reads off its instance: the
 // cloud's zone and the cloud-wide `cm:` keys.
@@ -65,13 +60,13 @@ type server struct {
 	also     []io.Closer
 }
 
-// Start is cm on an instance: the region's settings, and where the cloud names a
-// zone the certificate store, its records in the databases the instance shares and
-// its keys sealed among its own secrets, under keys the keyring holds. On the boot
-// its node finds a genesis.yaml, it keeps what the file carries for it: a domain key
-// or an ACME account key an operator brings.
 func (s *server) Descriptor() service.Descriptor { return Descriptor }
 
+// Start is cm on an instance: the region's settings, and where the cloud names a
+// zone the certificate store, its records in cm's database on the node's raft
+// groups and its keys sealed among its own secrets, under keys the keyring holds.
+// On the boot its node finds a genesis.yaml, it keeps what the file carries for
+// it: a domain key or an ACME account key an operator brings.
 func (s *server) Start(ctx context.Context) error {
 	if s.listener != nil {
 		return errors.New("cm: already started")
@@ -92,48 +87,45 @@ func (s *server) Start(ctx context.Context) error {
 	return nil
 }
 
-// retentionPoll is how often cm's database rereads the region's retention.
-const retentionPoll = time.Minute
-
-// heard is cm's database's observer, opened before the store whose sessions it
+// heard is cm's database's changes, opened before the store whose sessions it
 // tells: no session is bound before there is a store.
 type heard struct{ store atomic.Pointer[Store] }
 
-func (h *heard) Put(key string, value []byte) {
+func (h *heard) Changed(key string) {
 	if s := h.store.Load(); s != nil {
-		s.Put(key, value)
+		s.Changed(key)
 	}
 }
 
-func (h *heard) Delete(key string) {
+func (h *heard) Reset() {
 	if s := h.store.Load(); s != nil {
-		s.Delete(key)
+		s.Reset()
 	}
 }
 
-// retention is T as cm's own settings give it, for its database.
-// keep opens the certificate store beside the settings, over a database of cm's own
-// whose every commit, here or merged from another cm node, its readers' sessions
-// hear.
+// keep opens the certificate store beside the settings, over cm's database on a
+// raft group of cm's nodes, whose every commit its readers' sessions hear.
 func (s *server) keep(ctx context.Context, h service.Host, cfg hostConfig, mux *http.ServeMux) error {
+	groups, ok := service.Get[raft.Groups](h)
+	if !ok {
+		return errors.New("cm: its node opens no raft groups")
+	}
 	observer := &heard{}
-	db, err := pkgkvdb.Open(h.Peer(), Name,
-		pkgkvdb.WithLogger(storeLog),
-		pkgkvdb.WithObserver(observer),
-		pkgkvdb.WithRetentionFrom(s.retention(), retentionPoll))
+	db, err := raftsql.Open(ctx, raftsql.Config{
+		Root: h.Root(), Name: Name, Protocol: Protocol,
+		Groups: groups, Host: h.Peer().Host(), Peers: h, Changes: observer,
+	})
 	if err != nil {
-		return err
+		return fmt.Errorf("cm: %w", err)
 	}
-	s.also = append(s.also, closer(func() error { db.Close(); return nil }))
-	if _, err := s.database(h, ChallengeDatabase); err != nil {
-		return err
-	}
+	s.also = append(s.also, db)
 	challenges, err := ChallengesOn(ctx, h)
 	if err != nil {
 		return err
 	}
 	if challenges != nil {
 		s.also = append(s.also, challenges)
+		challenges.Serve(mux)
 	}
 	whole := cfg.CM
 	whole.Certificate.Zone = cfg.CloudFqdn
@@ -148,6 +140,7 @@ func (s *server) keep(ctx context.Context, h service.Host, cfg hostConfig, mux *
 		store.keepGenesis(f, h.Retry())
 	}
 	store.handle(mux)
+	db.Mount(mux)
 	return nil
 }
 
@@ -197,24 +190,7 @@ func (s *Store) settled(ctx context.Context) error {
 	}
 }
 
-// database is the database called name, the instance's own when it shares them,
-// else one opened here and closed with cm.
-func (s *server) database(h service.Host, name string) (kvdb.Instance, error) {
-	if dbs, ok := service.Get[service.Databases](h); ok {
-		return dbs.Database(name, s.retention())
-	}
-	db, err := pkgkvdb.Open(h.Peer(), name, pkgkvdb.WithRetentionFrom(s.retention(), retentionPoll))
-	if err != nil {
-		return nil, err
-	}
-	s.also = append(s.also, closer(func() error { db.Close(); return nil }))
-	return db, nil
-}
-
 func (s *server) Store() *Store { return s.store }
-
-// retention is the T cm's databases keep, read from cm's own settings.
-func (s *server) retention() settings.Retention { return settings.Retention{Source: s, Service: Name} }
 
 // Settings is the region's: the defaults, and what cm's configuration sets of them.
 func (s *server) Settings(context.Context) (settings.Region, error) {

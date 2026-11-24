@@ -91,13 +91,12 @@ var _ Links = (*Pubsub)(nil)
 func Topic(p protocol.ID) string { return string(p) + "/caches" }
 
 // Linked is Links between the nodes serving p, the writes they publish handed to
-// copies until ctx ends.
+// copies until ctx ends. A write published on this node is handed to them too:
+// two services on one node each hold a copy, and a copy's own write handed back is
+// nothing, as it orders after nothing it holds.
 func Linked(ctx context.Context, node peer.Node, p protocol.ID, find service.Finder, copies *Copies) (*Pubsub, error) {
 	l := &Pubsub{node: node, protocol: p, find: find, topic: Topic(p)}
 	err := node.PubSubSubscribeContext(ctx, l.topic, func(msg *pubsub.Message) {
-		if msg.ReceivedFrom == node.ID() {
-			return
-		}
 		w := new(cachev1.Write)
 		if codec.Decode(msg.GetData(), w) == nil {
 			copies.Receive(w)

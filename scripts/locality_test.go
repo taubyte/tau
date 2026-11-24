@@ -50,14 +50,13 @@ func TestNoServiceAssumesAnotherOnItsNode(t *testing.T) {
 var lookups = map[string]string{
 	// The node's own.
 	"services/auth/host.go: Get[raft.Groups]":            "node: its raft groups",
+	"services/cm/service.go: Get[raft.Groups]":           "node: its raft groups",
 	"services/database/host.go: Get[raft.Groups]":        "node: its raft groups",
 	"services/keyring/service.go: Get[raft.Groups]":      "node: its raft groups",
 	"services/placement/service.go: Get[raft.Groups]":    "node: its raft groups",
 	"services/plm/jobs/host.go: Get[raft.Groups]":        "node: its raft groups",
 	"services/primitives/host.go: Get[raft.Groups]":      "node: its raft groups",
 	"services/auth/host.go: Get[service.Databases]":      "node: its replicated databases",
-	"services/cm/on.go: Get[service.Databases]":          "node: its replicated databases",
-	"services/cm/service.go: Get[service.Databases]":     "node: its replicated databases",
 	"services/plm/jobs/host.go: Get[service.Databases]":  "node: its replicated databases",
 	"services/worker/service.go: Get[service.Databases]": "node: its replicated databases",
 	"services/auth/host.go: Get[*genesis.File]":          "node: the genesis file it booted with",

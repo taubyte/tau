@@ -3,12 +3,14 @@ syntax = "proto3";
 // The cm service's surface between tau nodes, over p2p/rpc: what the
 // cloud holds once for every region. Certificates are the first of it.
 //
-// A cm node orders the cloud's certificates (D46): it makes each private key,
-// places the order, keeps the chain as one record per issuance and the key sealed
-// among cm's own secrets, and hands a node that serves a name its certificate,
-// chain and key. A node holding one is told when its name gets a newer one.
+// The cm node leading cm's database orders the cloud's certificates: it makes each
+// private key, places the order, keeps the key sealed among cm's own secrets and
+// then the chain as one row per issuance, and hands a node that serves a name its
+// certificate, chain and key. A node holding one is told when its name gets a
+// newer one.
 package tau.cm.v1;
 
+import "tau/keyring/v1/keyring.proto";
 import "tau/protocolcache/v1/protocolcache.proto";
 
 service CertificateService {
@@ -17,8 +19,8 @@ service CertificateService {
   rpc Certificate(CertificateRequest) returns (Issued);
 
   // Obtain is a name's certificate with its private key: the newest kept, or one
-  // this cm node orders when none is. One due is handed out while a renewal is
-  // ordered behind it. Sent with a session and an entry, the answer is bound to
+  // the node leading cm's database orders when none is. One due is handed out
+  // while a renewal is ordered behind it. Sent with a session and an entry, the answer is bound to
   // the name's issuances: see protocolcache.
   rpc Obtain(ObtainRequest) returns (Obtained);
 
@@ -96,8 +98,7 @@ message Issued {
   // project whose proof of zone is checked before it is kept.
   string project = 5;
   string zone = 6;
-  // kept_at is when the chain was kept, unix seconds: an issuance whose key
-  // has not arrived holds off another order of its name for a while after it.
+  // kept_at is when the chain was kept, unix seconds.
   int64 kept_at = 7;
 }
 
@@ -154,4 +155,31 @@ message DomainClaim {
   string type = 2;
   // token is the record's value.
   string token = 3;
+}
+
+// SealedService is cm's own, between its nodes: a node that does not lead cm's
+// database hands the one that does each write of cm's sealed secrets.
+service SealedService {
+  rpc Put(SealedPut) returns (Empty);
+
+  // Replace writes sealed only while the secret still holds old; it is
+  // FailedPrecondition otherwise.
+  rpc Replace(SealedReplace) returns (Empty);
+
+  rpc Delete(SealedName) returns (Empty);
+}
+
+message SealedPut {
+  string name = 1;
+  tau.keyring.v1.Sealed sealed = 2;
+}
+
+message SealedReplace {
+  string name = 1;
+  tau.keyring.v1.Sealed old = 2;
+  tau.keyring.v1.Sealed sealed = 3;
+}
+
+message SealedName {
+  string name = 1;
 }

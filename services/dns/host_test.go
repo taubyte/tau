@@ -2,7 +2,6 @@ package dns
 
 import (
 	"errors"
-	"sync/atomic"
 	"testing"
 	"time"
 
@@ -11,11 +10,9 @@ import (
 	"github.com/stretchr/testify/require"
 	"gopkg.in/yaml.v3"
 
-	"github.com/taubyte/tau/core/kvdb"
 	"github.com/taubyte/tau/core/service/servicetest"
 	"github.com/taubyte/tau/p2p/peer"
 	"github.com/taubyte/tau/pkg/certificate"
-	kvdbmock "github.com/taubyte/tau/pkg/kvdb/mock"
 	"github.com/taubyte/tau/services/cm"
 )
 
@@ -37,25 +34,6 @@ type names map[string]protocol.ID
 
 func (n names) ServiceProtocols() map[string]protocol.ID { return n }
 
-// databases is the node's shared databases over one store per name, one that cannot
-// open any, or one whose stores fail every read once down is set.
-type databases struct {
-	f    *kvdbmock.Factory
-	err  error
-	down *atomic.Bool
-}
-
-func (d databases) Database(name string, _ kvdb.Retention) (kvdb.Instance, error) {
-	if d.err != nil {
-		return nil, d.err
-	}
-	db, err := d.f.New(nil, name, 0)
-	if err != nil || d.down == nil {
-		return db, err
-	}
-	return failing{Instance: db, down: d.down}, nil
-}
-
 // issuing is a cloud that issues certificates.
 var issuing = cm.Config{Certificate: cm.CertificateConfig{ACME: certificate.ACME{Enabled: true}}}
 
@@ -63,7 +41,7 @@ func TestDnsStartsFromItsNodeAndAnswersThere(t *testing.T) {
 	l := newLAN(t)
 	l.cm = issuing
 	builder := l.serving(t, catalog["build"])
-	s, in := l.dns(t, &cloud{}, hostConfig{CloudFqdn: "tau.example.io"}, catalog, databases{f: kvdbmock.New()})
+	s, in := l.dns(t, &cloud{}, hostConfig{CloudFqdn: "tau.example.io"}, catalog)
 
 	// A DNS-01 VALUE PRESENTED IN THE NODE'S COPY OF THE CHALLENGE STORE, as a cm
 	// client on the node presents one, is what dns answers.
@@ -139,10 +117,6 @@ func TestDnsRefusesWhatItCannotStartWith(t *testing.T) {
 	require.NoError(t, starting(t, l, l.section(listen)), "dns starts with nothing beside it")
 
 	require.ErrorContains(t, starting(t, l, func(any) error { return errors.New("no such key") }), "no such key")
-
-	l.cm = issuing
-	require.ErrorContains(t, starting(t, l, l.section(listen), databases{err: errors.New("challenge store gone")}), "challenge store gone")
-	l.cm = cm.Config{}
 
 	bad := listen
 	bad.MaxRecords = -1

@@ -14,6 +14,6 @@ const Name = service.CM
 var Protocol protocol.ID = settings.Protocol
 
 // Descriptor names the service the way every v2 service names itself.
-// Its section is the cloud's, carried by every node: every node orders and serves
-// its own certificates.
+// Its section is the cloud's, carried by every node: every node serving a public
+// name takes its certificates from cm.
 var Descriptor = service.Descriptor{Name: Name, Protocol: Protocol, CloudWide: true}

@@ -5,10 +5,11 @@
 // The cm service's surface between tau nodes, over p2p/rpc: what the
 // cloud holds once for every region. Certificates are the first of it.
 //
-// A cm node orders the cloud's certificates (D46): it makes each private key,
-// places the order, keeps the chain as one record per issuance and the key sealed
-// among cm's own secrets, and hands a node that serves a name its certificate,
-// chain and key. A node holding one is told when its name gets a newer one.
+// The cm node leading cm's database orders the cloud's certificates: it makes each
+// private key, places the order, keeps the key sealed among cm's own secrets and
+// then the chain as one row per issuance, and hands a node that serves a name its
+// certificate, chain and key. A node holding one is told when its name gets a
+// newer one.
 package cmv1connect
 
 import (
@@ -35,6 +36,8 @@ const (
 	SettingsServiceName = "tau.cm.v1.SettingsService"
 	// DomainServiceName is the fully-qualified name of the DomainService service.
 	DomainServiceName = "tau.cm.v1.DomainService"
+	// SealedServiceName is the fully-qualified name of the SealedService service.
+	SealedServiceName = "tau.cm.v1.SealedService"
 )
 
 // These constants are the fully-qualified names of the RPCs defined in this package. They're
@@ -66,6 +69,12 @@ const (
 	DomainServiceClaimProcedure = "/tau.cm.v1.DomainService/Claim"
 	// DomainServiceProveProcedure is the fully-qualified name of the DomainService's Prove RPC.
 	DomainServiceProveProcedure = "/tau.cm.v1.DomainService/Prove"
+	// SealedServicePutProcedure is the fully-qualified name of the SealedService's Put RPC.
+	SealedServicePutProcedure = "/tau.cm.v1.SealedService/Put"
+	// SealedServiceReplaceProcedure is the fully-qualified name of the SealedService's Replace RPC.
+	SealedServiceReplaceProcedure = "/tau.cm.v1.SealedService/Replace"
+	// SealedServiceDeleteProcedure is the fully-qualified name of the SealedService's Delete RPC.
+	SealedServiceDeleteProcedure = "/tau.cm.v1.SealedService/Delete"
 )
 
 // CertificateServiceClient is a client for the tau.cm.v1.CertificateService service.
@@ -74,8 +83,8 @@ type CertificateServiceClient interface {
 	// only.
 	Certificate(context.Context, *connect.Request[v1.CertificateRequest]) (*connect.Response[v1.Issued], error)
 	// Obtain is a name's certificate with its private key: the newest kept, or one
-	// this cm node orders when none is. One due is handed out while a renewal is
-	// ordered behind it. Sent with a session and an entry, the answer is bound to
+	// the node leading cm's database orders when none is. One due is handed out
+	// while a renewal is ordered behind it. Sent with a session and an entry, the answer is bound to
 	// the name's issuances: see protocolcache.
 	Obtain(context.Context, *connect.Request[v1.ObtainRequest]) (*connect.Response[v1.Obtained], error)
 	// Thumbprint is the cloud's ACME account key's: what a node answers an HTTP-01
@@ -172,8 +181,8 @@ type CertificateServiceHandler interface {
 	// only.
 	Certificate(context.Context, *connect.Request[v1.CertificateRequest]) (*connect.Response[v1.Issued], error)
 	// Obtain is a name's certificate with its private key: the newest kept, or one
-	// this cm node orders when none is. One due is handed out while a renewal is
-	// ordered behind it. Sent with a session and an entry, the answer is bound to
+	// the node leading cm's database orders when none is. One due is handed out
+	// while a renewal is ordered behind it. Sent with a session and an entry, the answer is bound to
 	// the name's issuances: see protocolcache.
 	Obtain(context.Context, *connect.Request[v1.ObtainRequest]) (*connect.Response[v1.Obtained], error)
 	// Thumbprint is the cloud's ACME account key's: what a node answers an HTTP-01
@@ -434,4 +443,130 @@ func (UnimplementedDomainServiceHandler) Claim(context.Context, *connect.Request
 
 func (UnimplementedDomainServiceHandler) Prove(context.Context, *connect.Request[v1.ClaimRequest]) (*connect.Response[v1.Empty], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("tau.cm.v1.DomainService.Prove is not implemented"))
+}
+
+// SealedServiceClient is a client for the tau.cm.v1.SealedService service.
+type SealedServiceClient interface {
+	Put(context.Context, *connect.Request[v1.SealedPut]) (*connect.Response[v1.Empty], error)
+	// Replace writes sealed only while the secret still holds old; it is
+	// FailedPrecondition otherwise.
+	Replace(context.Context, *connect.Request[v1.SealedReplace]) (*connect.Response[v1.Empty], error)
+	Delete(context.Context, *connect.Request[v1.SealedName]) (*connect.Response[v1.Empty], error)
+}
+
+// NewSealedServiceClient constructs a client for the tau.cm.v1.SealedService service. By default,
+// it uses the Connect protocol with the binary Protobuf Codec, asks for gzipped responses, and
+// sends uncompressed requests. To use the gRPC or gRPC-Web protocols, supply the connect.WithGRPC()
+// or connect.WithGRPCWeb() options.
+//
+// The URL supplied here should be the base URL for the Connect or gRPC server (for example,
+// http://api.acme.com or https://acme.com/grpc).
+func NewSealedServiceClient(httpClient connect.HTTPClient, baseURL string, opts ...connect.ClientOption) SealedServiceClient {
+	baseURL = strings.TrimRight(baseURL, "/")
+	sealedServiceMethods := v1.File_tau_cm_v1_cm_proto.Services().ByName("SealedService").Methods()
+	return &sealedServiceClient{
+		put: connect.NewClient[v1.SealedPut, v1.Empty](
+			httpClient,
+			baseURL+SealedServicePutProcedure,
+			connect.WithSchema(sealedServiceMethods.ByName("Put")),
+			connect.WithClientOptions(opts...),
+		),
+		replace: connect.NewClient[v1.SealedReplace, v1.Empty](
+			httpClient,
+			baseURL+SealedServiceReplaceProcedure,
+			connect.WithSchema(sealedServiceMethods.ByName("Replace")),
+			connect.WithClientOptions(opts...),
+		),
+		delete: connect.NewClient[v1.SealedName, v1.Empty](
+			httpClient,
+			baseURL+SealedServiceDeleteProcedure,
+			connect.WithSchema(sealedServiceMethods.ByName("Delete")),
+			connect.WithClientOptions(opts...),
+		),
+	}
+}
+
+// sealedServiceClient implements SealedServiceClient.
+type sealedServiceClient struct {
+	put     *connect.Client[v1.SealedPut, v1.Empty]
+	replace *connect.Client[v1.SealedReplace, v1.Empty]
+	delete  *connect.Client[v1.SealedName, v1.Empty]
+}
+
+// Put calls tau.cm.v1.SealedService.Put.
+func (c *sealedServiceClient) Put(ctx context.Context, req *connect.Request[v1.SealedPut]) (*connect.Response[v1.Empty], error) {
+	return c.put.CallUnary(ctx, req)
+}
+
+// Replace calls tau.cm.v1.SealedService.Replace.
+func (c *sealedServiceClient) Replace(ctx context.Context, req *connect.Request[v1.SealedReplace]) (*connect.Response[v1.Empty], error) {
+	return c.replace.CallUnary(ctx, req)
+}
+
+// Delete calls tau.cm.v1.SealedService.Delete.
+func (c *sealedServiceClient) Delete(ctx context.Context, req *connect.Request[v1.SealedName]) (*connect.Response[v1.Empty], error) {
+	return c.delete.CallUnary(ctx, req)
+}
+
+// SealedServiceHandler is an implementation of the tau.cm.v1.SealedService service.
+type SealedServiceHandler interface {
+	Put(context.Context, *connect.Request[v1.SealedPut]) (*connect.Response[v1.Empty], error)
+	// Replace writes sealed only while the secret still holds old; it is
+	// FailedPrecondition otherwise.
+	Replace(context.Context, *connect.Request[v1.SealedReplace]) (*connect.Response[v1.Empty], error)
+	Delete(context.Context, *connect.Request[v1.SealedName]) (*connect.Response[v1.Empty], error)
+}
+
+// NewSealedServiceHandler builds an HTTP handler from the service implementation. It returns the
+// path on which to mount the handler and the handler itself.
+//
+// By default, handlers support the Connect, gRPC, and gRPC-Web protocols with the binary Protobuf
+// and JSON codecs. They also support gzip compression.
+func NewSealedServiceHandler(svc SealedServiceHandler, opts ...connect.HandlerOption) (string, http.Handler) {
+	sealedServiceMethods := v1.File_tau_cm_v1_cm_proto.Services().ByName("SealedService").Methods()
+	sealedServicePutHandler := connect.NewUnaryHandler(
+		SealedServicePutProcedure,
+		svc.Put,
+		connect.WithSchema(sealedServiceMethods.ByName("Put")),
+		connect.WithHandlerOptions(opts...),
+	)
+	sealedServiceReplaceHandler := connect.NewUnaryHandler(
+		SealedServiceReplaceProcedure,
+		svc.Replace,
+		connect.WithSchema(sealedServiceMethods.ByName("Replace")),
+		connect.WithHandlerOptions(opts...),
+	)
+	sealedServiceDeleteHandler := connect.NewUnaryHandler(
+		SealedServiceDeleteProcedure,
+		svc.Delete,
+		connect.WithSchema(sealedServiceMethods.ByName("Delete")),
+		connect.WithHandlerOptions(opts...),
+	)
+	return "/tau.cm.v1.SealedService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case SealedServicePutProcedure:
+			sealedServicePutHandler.ServeHTTP(w, r)
+		case SealedServiceReplaceProcedure:
+			sealedServiceReplaceHandler.ServeHTTP(w, r)
+		case SealedServiceDeleteProcedure:
+			sealedServiceDeleteHandler.ServeHTTP(w, r)
+		default:
+			http.NotFound(w, r)
+		}
+	})
+}
+
+// UnimplementedSealedServiceHandler returns CodeUnimplemented from all methods.
+type UnimplementedSealedServiceHandler struct{}
+
+func (UnimplementedSealedServiceHandler) Put(context.Context, *connect.Request[v1.SealedPut]) (*connect.Response[v1.Empty], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("tau.cm.v1.SealedService.Put is not implemented"))
+}
+
+func (UnimplementedSealedServiceHandler) Replace(context.Context, *connect.Request[v1.SealedReplace]) (*connect.Response[v1.Empty], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("tau.cm.v1.SealedService.Replace is not implemented"))
+}
+
+func (UnimplementedSealedServiceHandler) Delete(context.Context, *connect.Request[v1.SealedName]) (*connect.Response[v1.Empty], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("tau.cm.v1.SealedService.Delete is not implemented"))
 }

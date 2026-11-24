@@ -15,8 +15,8 @@
 //
 // # Checked at deploy and at issuance, per zone
 //
-// Each check records its outcome at /domain/proven/<zone>/<project>/<when>;
-// serving reads the standing and never looks DNS up. A name under a proven
+// Each check records its outcome as the (zone, project) row of proofs; serving
+// reads the standing and never looks DNS up. A name under a proven
 // zone needs no record of its own, but the zone's record is checked again,
 // so a domain released is lost at its next deploy or renewal and the next
 // owner's proof takes it. Another project's names under it are refused.
@@ -29,6 +29,7 @@ import (
 	"crypto/rand"
 	"crypto/sha256"
 	"crypto/x509"
+	"database/sql"
 	"encoding/hex"
 	"encoding/pem"
 	"errors"
@@ -40,14 +41,13 @@ import (
 	"connectrpc.com/connect"
 	"github.com/libp2p/go-libp2p/core/host"
 	"github.com/libp2p/go-libp2p/core/peer"
+	"github.com/samyfodil/musql/boost"
 
 	"github.com/taubyte/tau/p2p/rpc"
 	"github.com/taubyte/tau/pkg/proto/codec"
 	cmv1 "github.com/taubyte/tau/pkg/proto/gen/tau/cm/v1"
 	"github.com/taubyte/tau/pkg/proto/gen/tau/cm/v1/cmv1connect"
 )
-
-const domainProvenPrefix = "/domain/proven/"
 
 // DomainSecret is the name the cloud's domain key's versions are kept under, an EC
 // P-256 private key in PEM.
@@ -188,65 +188,46 @@ const (
 	outcomeLost   = "lost"
 )
 
-// provenOwner is the project a zone is proven for now. Each check of a
-// (zone, project) records its outcome under a key of its own, so the latest
-// per pair is its standing; of the pairs standing proven, the one whose proof
-// is oldest owns the zone, the project id breaking a tie, so every node reads
-// the same owner from the same replicated entries.
+// provenOwner is the project a zone stands proven for now: the latest check of
+// each (zone, project) is its row of proofs, and one commit decides each, so no
+// two projects stand proven on one zone. Were two ever, the one proven first owns
+// it, the project id breaking a tie, so every node reads the same owner.
 func (s *Store) provenOwner(ctx context.Context, zone string) (string, bool, error) {
-	prefix := domainProvenPrefix + zone + "/"
-	names, err := s.db.List(ctx, prefix)
-	if err != nil {
-		return "", false, fmt.Errorf("cm: listing the proofs of %s: %w", zone, err)
+	if ok, err := s.ready(ctx); err != nil || !ok {
+		return "", false, err
 	}
-	type standing struct{ at, outcome string }
-	latest := map[string]standing{}
-	for _, n := range names {
-		project, at, ok := strings.Cut(strings.TrimPrefix(n, prefix), "/")
-		if !ok || at <= latest[project].at {
-			continue
-		}
-		outcome, err := s.db.Get(ctx, n)
-		if err != nil {
-			continue
-		}
-		latest[project] = standing{at: at, outcome: string(outcome)}
+	var owner string
+	err := s.db.Reads().QueryRow(ctx, `SELECT project FROM proofs WHERE zone = ? AND outcome = ? ORDER BY at, project LIMIT 1`, zone, outcomeProven).Scan(&owner)
+	switch {
+	case errors.Is(err, sql.ErrNoRows):
+		return "", false, nil
+	case err != nil:
+		return "", false, fmt.Errorf("cm: reading the proofs of %s: %w", zone, err)
 	}
-	var owner, first string
-	for project, st := range latest {
-		if st.outcome != outcomeProven {
-			continue
-		}
-		if owner == "" || st.at < first || (st.at == first && project < owner) {
-			owner, first = project, st.at
-		}
-	}
-	return owner, owner != "", nil
+	return owner, true, nil
 }
 
-// record writes one outcome, then deletes the pair's older ones: only the
-// latest per pair is ever read and no key is written twice, so a delete can
-// only remove what is already superseded.
+// record writes one outcome, as the pair's standing. A proof stands only while no
+// other project stands proven on the zone or one above it, read in the commit that
+// writes it: two projects proving one zone at once, the second is refused.
 func (s *Store) record(ctx context.Context, zone, project, outcome string) error {
-	prefix := domainProvenPrefix + zone + "/" + project + "/"
-	key := fmt.Sprintf("%s%020d", prefix, s.now().UnixNano())
-	if err := s.db.Put(ctx, key, []byte(outcome)); err != nil {
-		return err
-	}
-	older, err := s.db.List(ctx, prefix)
-	if err != nil {
-		return nil
-	}
-	newest := key
-	for _, k := range older {
-		newest = max(newest, k)
-	}
-	for _, k := range older {
-		if k != newest {
-			s.db.Delete(ctx, k)
+	return s.commit(ctx, func(tx *boost.Tx) ([]string, error) {
+		if outcome == outcomeProven {
+			for _, z := range ancestors(zone) {
+				var other string
+				err := tx.QueryRow(ctx, `SELECT project FROM proofs WHERE zone = ? AND outcome = ? AND project != ? LIMIT 1`, z, outcomeProven, project).Scan(&other)
+				switch {
+				case err == nil:
+					return nil, fmt.Errorf("%w: %s: %s is proven to be another project's", ErrUnproven, zone, z)
+				case !errors.Is(err, sql.ErrNoRows):
+					return nil, err
+				}
+			}
 		}
-	}
-	return nil
+		_, err := tx.Exec(ctx, `INSERT INTO proofs (zone, project, outcome, at) VALUES (?, ?, ?, ?)
+			ON CONFLICT (zone, project) DO UPDATE SET outcome = excluded.outcome, at = excluded.at`, zone, project, outcome, s.now().UnixNano())
+		return nil, err
+	})
 }
 
 // ancestors is fqdn's zones from the top down, ending with fqdn; a bare
@@ -307,7 +288,12 @@ func (h handler) Claim(ctx context.Context, req *connect.Request[cmv1.ClaimReque
 	return connect.NewResponse(c), nil
 }
 
+// Prove records the outcome of the check it makes, so it is made by the node
+// leading cm's database.
 func (h handler) Prove(ctx context.Context, req *connect.Request[cmv1.ClaimRequest]) (*connect.Response[cmv1.Empty], error) {
+	if res, sent, err := onLeader(ctx, h.s, req.Header(), req.Msg, cmv1connect.NewDomainServiceClient, cmv1connect.DomainServiceClient.Prove); sent {
+		return res, err
+	}
 	if err := h.s.prove(ctx, req.Msg.GetProject(), req.Msg.GetFqdn()); err != nil {
 		return nil, wire(err)
 	}

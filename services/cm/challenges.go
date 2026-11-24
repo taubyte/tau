@@ -6,11 +6,14 @@ import (
 	"encoding/hex"
 	"errors"
 	"io"
+	"net/http"
 	"strings"
 	"sync"
 	"time"
 
 	pkgcache "github.com/taubyte/tau/pkg/cache"
+	"github.com/taubyte/tau/pkg/proto/codec"
+	"github.com/taubyte/tau/pkg/proto/gen/tau/cache/v1/cachev1connect"
 )
 
 // challenges.go holds DNS-01 values as cache entries, not records: each lives
@@ -23,6 +26,9 @@ import (
 // different keys, and each withdraws only its own.
 
 const challengePrefix = "/challenge"
+
+// ChallengeCache is the replicated cache DNS-01 values live in.
+const ChallengeCache = "cm-challenges"
 
 // ChallengeWait bounds how long a reader holding no value waits for one to
 // replicate to it.
@@ -39,6 +45,9 @@ type Challenges struct {
 	store pkgcache.Store
 	cache *pkgcache.Cache
 	wait  time.Duration
+	// copies is what this node answers another asking for its copy; nil for a
+	// store a caller handed ChallengesIn.
+	copies *pkgcache.Copies
 
 	mu      sync.Mutex
 	present map[string]string
@@ -56,6 +65,14 @@ func (c *Challenges) Close() error {
 	}
 	c.also = nil
 	return errors.Join(errs...)
+}
+
+// Serve answers the nodes asking for this node's copy on mux: a cm node's, which a
+// node starting later pulls the values presented before it from.
+func (c *Challenges) Serve(mux *http.ServeMux) {
+	if c.copies != nil {
+		mux.Handle(cachev1connect.NewCacheSyncServiceHandler(c.copies, codec.Option()))
+	}
 }
 
 // ChallengesIn opens the challenge cache over st.

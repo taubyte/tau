@@ -27,10 +27,12 @@ func (s *Store) mount() http.Handler {
 	return mux
 }
 
-// handle mounts the certificate and domain services on mux.
+// handle mounts the certificate and domain services on mux, and the sealed
+// service cm's other nodes hand this one their writes on.
 func (s *Store) handle(mux *http.ServeMux) {
 	mux.Handle(cmv1connect.NewCertificateServiceHandler(handler{s}, codec.Option()))
 	mux.Handle(cmv1connect.NewDomainServiceHandler(handler{s}, codec.Option()))
+	mux.Handle(cmv1connect.NewSealedServiceHandler(sealedHandler{s}, codec.Option()))
 }
 
 // handler is the generated surface. Its unary methods have the generated client's
@@ -53,19 +55,30 @@ func (h handler) Certificate(ctx context.Context, req *connect.Request[cmv1.Cert
 
 // Obtain hands the caller name's newest issuance with its key, ordering one when it
 // must. Sent with a session and an entry, the answer is bound to the name's
-// issuances: a reader caching it is told of a newer one once its key is kept.
+// issuances: a reader caching it is told of a newer one. One this node must order
+// and does not lead cm's database to is ordered by the node that does, whose
+// answer is handed on unbound, for the reader to ask again once it is kept here.
 func (h handler) Obtain(ctx context.Context, req *connect.Request[cmv1.ObtainRequest]) (*connect.Response[cmv1.Obtained], error) {
 	name, owner, err := h.s.served(req.Msg)
 	if err != nil {
 		return nil, wire(err)
 	}
 	var key []byte
-	k, bound, err := protocolcache.Bound(h.s.watches, req.Header(), func() (*kept, protocolcache.Depends, error) {
+	obtain := func() (*kept, protocolcache.Depends, error) {
 		clear(key)
 		k, read, d, err := h.s.obtain(ctx, name, owner)
 		key = read
 		return k, d, err
-	})
+	}
+	k, bound, err := protocolcache.Bound(h.s.watches, req.Header(), obtain)
+	if errors.Is(err, errElsewhere) {
+		res, sent, err := onLeader(ctx, h.s, req.Header(), req.Msg, cmv1connect.NewCertificateServiceClient, cmv1connect.CertificateServiceClient.Obtain)
+		if sent {
+			audit(ctx, name, err)
+			return res, err
+		}
+		k, bound, err = protocolcache.Bound(h.s.watches, req.Header(), obtain)
+	}
 	audit(ctx, name, err)
 	if err != nil {
 		return nil, wire(err)

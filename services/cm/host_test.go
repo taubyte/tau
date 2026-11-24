@@ -2,7 +2,6 @@ package cm
 
 import (
 	"context"
-	"errors"
 	"testing"
 	"time"
 
@@ -10,7 +9,6 @@ import (
 	"github.com/libp2p/go-libp2p/core/protocol"
 	"github.com/stretchr/testify/require"
 
-	"github.com/taubyte/tau/core/kvdb"
 	"github.com/taubyte/tau/core/service"
 	"github.com/taubyte/tau/core/service/servicetest"
 	"github.com/taubyte/tau/p2p/discovery"
@@ -19,7 +17,7 @@ import (
 	"github.com/taubyte/tau/p2p/rpc"
 	pkgcertificate "github.com/taubyte/tau/pkg/certificate"
 	"github.com/taubyte/tau/pkg/genesis"
-	kvdbmock "github.com/taubyte/tau/pkg/kvdb/mock"
+	"github.com/taubyte/tau/pkg/raft"
 	"github.com/taubyte/tau/services/cm/settings"
 	"github.com/taubyte/tau/services/keyring"
 )
@@ -79,14 +77,9 @@ type hosting struct {
 
 func (h hosting) Running() []service.Running { return h.running }
 
-// databases is an instance's shared databases, or one that cannot open any.
-type databases struct{ err error }
-
-func (d databases) Database(name string, _ kvdb.Retention) (kvdb.Instance, error) {
-	if d.err != nil {
-		return nil, d.err
-	}
-	return kvdbmock.New().New(nil, name, 0)
+// grouped is a zoned instance whose node opens raft groups, beside what else runs.
+func grouped(i instance, also ...service.Running) hosting {
+	return hosting{instance: i, running: append([]service.Running{{Service: raft.MockGroups{}}}, also...)}
 }
 
 func zoned(t *testing.T, mn *peer.Mocknet, cfg Config) instance {
@@ -101,26 +94,21 @@ func zoned(t *testing.T, mn *peer.Mocknet, cfg Config) instance {
 
 func TestCMKeepsTheStoreWhereTheCloudNamesAZone(t *testing.T) {
 	mn := peertest.Net(t)
-	alone := hosting{instance: zoned(t, mn, Config{})}
+	alone := grouped(zoned(t, mn, Config{}))
 	s, err := New(alone)
 	require.NoError(t, err)
 	t.Cleanup(func() { s.Close() })
-	require.NoError(t, s.Start(t.Context()), "its databases its own, opened on the peer")
+	require.NoError(t, s.Start(t.Context()), "its database on the node's raft groups")
 	require.NotNil(t, s.Store())
 	require.Equal(t, []libp2ppeer.ID{alone.ID()}, On(alone).Peers(), "the node itself, which runs cm")
 
-	shared := hosting{instance: zoned(t, mn, Config{}), running: []service.Running{{Service: databases{}}}}
-	beside, err := New(shared)
-	require.NoError(t, err)
-	t.Cleanup(func() { beside.Close() })
-	require.NoError(t, beside.Start(t.Context()), "the instance's databases")
-	require.NotNil(t, beside.Store())
-
-	broken := hosting{instance: zoned(t, mn, Config{}), running: []service.Running{{Service: databases{err: errors.New("disk gone")}}}}
-	require.ErrorContains(t, refusal(t, broken), "disk gone")
+	require.ErrorContains(t, refusal(t, hosting{instance: zoned(t, mn, Config{})}), "no raft groups")
+	rootless := zoned(t, mn, Config{})
+	rootless.root = ""
+	require.ErrorContains(t, refusal(t, grouped(rootless)), "no root")
 
 	acme := pkgcertificate.ACME{Enabled: true}
-	refused := hosting{instance: zoned(t, mn, Config{Certificate: CertificateConfig{ACME: acme, Challenge: "tls-alpn-01"}})}
+	refused := grouped(zoned(t, mn, Config{Certificate: CertificateConfig{ACME: acme, Challenge: "tls-alpn-01"}}))
 	require.Error(t, refusal(t, refused), "a challenge it does not answer")
 }
 
@@ -147,7 +135,7 @@ func TestCMKeepsTheDomainKeyGenesisYamlBringsIt(t *testing.T) {
 	require.NoError(t, i.Host().Connect(t.Context(), kr.Host().Peerstore().PeerInfo(kr.ID())))
 	i.Served = service.NewServed(i.Host(), finding{kr.ID()}, rpc.Retry{For: 30 * time.Second})
 	file := &genesis.File{Key: "unused", Secrets: map[string]map[string]string{Name: {DomainSecret: string(domain), "other": "x"}}}
-	h := hosting{instance: i, running: []service.Running{{Service: file}}}
+	h := grouped(i, service.Running{Service: file})
 	s, err := New(h)
 	require.NoError(t, err)
 	t.Cleanup(func() { s.Close() })
@@ -166,7 +154,7 @@ func TestCMKeepsTheDomainKeyGenesisYamlBringsIt(t *testing.T) {
 func TestCMMintsNoKeyBeforeWhatGenesisYamlGaveItIsKept(t *testing.T) {
 	mn := peertest.Net(t)
 	file := &genesis.File{Key: "unused", Secrets: map[string]map[string]string{Name: {DomainSecret: "key"}}}
-	h := hosting{instance: zoned(t, mn, Config{}), running: []service.Running{{Service: file}}}
+	h := grouped(zoned(t, mn, Config{}), service.Running{Service: file})
 	s, err := New(h)
 	require.NoError(t, err)
 	t.Cleanup(func() { s.Close() })

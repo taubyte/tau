@@ -7,9 +7,12 @@ import (
 	"connectrpc.com/connect"
 	libp2ppeer "github.com/libp2p/go-libp2p/core/peer"
 	"github.com/stretchr/testify/require"
+	"github.com/taubyte/tau/core/service"
 	"github.com/taubyte/tau/core/service/servicetest"
 	"github.com/taubyte/tau/p2p/peer/peertest"
-	kvdbmock "github.com/taubyte/tau/pkg/kvdb/mock"
+	"github.com/taubyte/tau/p2p/rpc"
+	"github.com/taubyte/tau/pkg/raft"
+	"github.com/taubyte/tau/pkg/raftsql"
 	"github.com/taubyte/tau/services/cm"
 	"github.com/taubyte/tau/services/keyring"
 )
@@ -23,8 +26,9 @@ func TestTheClaimRouteSeamSaysWhatIsMalformed(t *testing.T) {
 	kr.Start(t, keyring.Descriptor.Name, k)
 	in := servicetest.New(t, mn, kr)
 	h := in.Host()
-	db, err := kvdbmock.New().New(nil, cm.Name, 0)
+	db, err := raftsql.Open(t.Context(), raftsql.Config{Root: t.TempDir(), Name: cm.Name, Protocol: cm.Protocol, Groups: raft.MockGroups{}, Host: h, Peers: service.NewServed(h, nil, rpc.Retry{})})
 	require.NoError(t, err)
+	t.Cleanup(func() { db.Close() })
 	svc, err := cm.Open(servicetest.As(in, cm.Name), db, cm.Config{Certificate: cm.CertificateConfig{Zone: "tau.example"}}, nil)
 	require.NoError(t, err)
 	t.Cleanup(func() { svc.Close() })

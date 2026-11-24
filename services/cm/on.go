@@ -9,11 +9,8 @@ import (
 
 	logging "github.com/ipfs/go-log/v2"
 
-	"github.com/taubyte/tau/core/kvdb"
 	"github.com/taubyte/tau/core/service"
 	pkgcache "github.com/taubyte/tau/pkg/cache"
-	pkgkvdb "github.com/taubyte/tau/pkg/kvdb"
-	"github.com/taubyte/tau/services/cm/settings"
 )
 
 var clientLog = logging.Logger("tau.cm.client")
@@ -75,33 +72,34 @@ func (n *Named) Close() error {
 
 // ChallengesOn is h's node's copy of the cloud's DNS-01 values: what its dns server
 // answers while a certificate is proved, and where a client presents them. Nil in a
-// cloud that issues none. The store is the node's when it shares its databases, and
-// otherwise one opened here and closed with the challenges.
+// cloud that issues none. The copy is in memory, replicated between the nodes
+// holding one over cm's topic and pulled from cm's nodes (pkg/cache.Replicated);
+// a cm node serves the others its copy (Challenges.Serve).
 func ChallengesOn(ctx context.Context, h service.Host) (*Challenges, error) {
 	at, err := hostConfigOn(h)
 	if err != nil || !at.CM.Certificate.ACME.Enabled {
 		return nil, err
 	}
-	region := settings.On(h)
-	retention := settings.Retention{Source: region, Service: Name}
-	also := []io.Closer{region}
-	var db kvdb.Instance
-	if dbs, ok := service.Get[service.Databases](h); ok {
-		db, err = dbs.Database(ChallengeDatabase, retention)
-	} else if db, err = pkgkvdb.Open(h.Peer(), ChallengeDatabase, pkgkvdb.WithRetentionFrom(retention, retentionPoll)); err == nil {
-		also = append(also, closer(func() error { db.Close(); return nil }))
-	}
+	life, cancel := context.WithCancel(context.Background())
+	copies := pkgcache.NewCopies()
+	links, err := pkgcache.Linked(life, h.Peer(), Protocol, h, copies)
 	if err != nil {
-		region.Close()
+		cancel()
 		return nil, err
 	}
-	c, err := ChallengesIn(ctx, pkgcache.Over(db), h.Now)
+	replica, err := pkgcache.Replicate(ctx, pkgcache.Replica{Name: ChallengeCache, Self: h.Peer().ID().String(), Links: links, Clock: h})
 	if err != nil {
-		for _, a := range also {
-			a.Close()
-		}
+		cancel()
 		return nil, err
 	}
-	c.also = also
+	copies.Hold(replica)
+	c, err := ChallengesIn(ctx, replica, h.Now)
+	if err != nil {
+		replica.Close()
+		cancel()
+		return nil, err
+	}
+	c.copies = copies
+	c.also = []io.Closer{replica, closer(func() error { cancel(); return nil })}
 	return c, nil
 }

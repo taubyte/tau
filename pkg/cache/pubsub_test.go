@@ -103,6 +103,27 @@ func TestCopiesReachEachOtherOverPubsub(t *testing.T) {
 	require.Empty(t, keys)
 }
 
+// Two services on one node each hold a copy, linked apart: each is handed what the
+// other writes, and its own write handed back changes nothing.
+func TestCopiesOnOneNodeReachEachOther(t *testing.T) {
+	ctx := t.Context()
+	c := newCluster(t, 1)
+	a := c.replica(t, 0, "keys")
+	beside := NewCopies()
+	links, err := Linked(ctx, c.nodes[0], testProtocol, finding{}, beside)
+	require.NoError(t, err)
+	b, err := Replicate(ctx, Replica{Name: "keys", Self: c.nodes[0].ID().String() + "/beside", Links: links, Clock: wallClock{}, Resync: time.Hour})
+	require.NoError(t, err)
+	t.Cleanup(func() { b.Close() })
+	beside.Hold(b)
+
+	require.NoError(t, a.Put(ctx, "k", []byte("from a")))
+	require.Eventually(t, func() bool { return held(t, b, "k") == "from a" }, 10*time.Second, 20*time.Millisecond)
+	require.NoError(t, b.Put(ctx, "k", []byte("from b")))
+	require.Eventually(t, func() bool { return held(t, a, "k") == "from b" }, 10*time.Second, 20*time.Millisecond)
+	require.Equal(t, "from b", held(t, b, "k"), "its own write handed back undid it")
+}
+
 func TestACopyIsAskedOfTheNodesHoldingIt(t *testing.T) {
 	ctx := t.Context()
 	c := newCluster(t, 2)

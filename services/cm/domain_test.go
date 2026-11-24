@@ -9,9 +9,9 @@ import (
 	"time"
 
 	"github.com/libp2p/go-libp2p/core/peer"
+	"github.com/samyfodil/musql/boost"
 	"github.com/stretchr/testify/require"
 
-	kvdbmock "github.com/taubyte/tau/pkg/kvdb/mock"
 	cmv1 "github.com/taubyte/tau/pkg/proto/gen/tau/cm/v1"
 )
 
@@ -119,36 +119,45 @@ func TestAClaimInTheTXTRecordProvesTheDomain(t *testing.T) {
 func TestTheFirstProofOfAZoneOwnsIt(t *testing.T) {
 	f := newFleet(t, 1, false)
 	s := f.nodes[0]
-	put := func(zone, project, at, outcome string) {
-		require.NoError(t, f.db.Put(t.Context(), domainProvenPrefix+zone+"/"+project+"/"+at, []byte(outcome)))
+	put := func(zone, project string, at int64, outcome string) {
+		require.NoError(t, s.commit(t.Context(), func(tx *boost.Tx) ([]string, error) {
+			_, err := tx.Exec(t.Context(), `INSERT INTO proofs (zone, project, outcome, at) VALUES (?, ?, ?, ?)
+				ON CONFLICT (zone, project) DO UPDATE SET outcome = excluded.outcome, at = excluded.at`, zone, project, outcome, at)
+			return nil, err
+		}))
 	}
 	owner := func(zone string) (string, bool) {
 		o, ok, err := s.provenOwner(t.Context(), zone)
 		require.NoError(t, err)
 		return o, ok
 	}
-	put("a.test", otherID, "00000000000000000002", outcomeProven)
-	put("a.test", projectID, "00000000000000000001", outcomeProven)
+	_, ok := owner("a.test")
+	require.False(t, ok, "before anything is written, nothing is proven")
+
+	// TWO STANDING PROVEN, as no commit writes but a race might once have: the first
+	// proven owns it, the project id breaking a tie.
+	put("a.test", otherID, 2, outcomeProven)
+	put("a.test", projectID, 1, outcomeProven)
 	o, ok := owner("a.test")
 	require.True(t, ok)
 	require.Equal(t, projectID, o)
-
-	// THE LATEST OUTCOME PER PROJECT STANDS: lost, the other one owns it.
-	put("a.test", projectID, "00000000000000000003", outcomeLost)
+	put("a.test", projectID, 3, outcomeLost)
 	o, _ = owner("a.test")
-	require.Equal(t, otherID, o)
-	put("a.test", projectID, "00000000000000000000", outcomeProven)
-	o, _ = owner("a.test")
-	require.Equal(t, otherID, o, "an older outcome replicated late changes nothing")
-
-	put("b.test", otherID, "00000000000000000001", outcomeProven)
-	put("b.test", projectID, "00000000000000000001", outcomeProven)
+	require.Equal(t, otherID, o, "lost, the other one owns it")
+	put("b.test", otherID, 1, outcomeProven)
+	put("b.test", projectID, 1, outcomeProven)
 	o, _ = owner("b.test")
 	require.Equal(t, min(projectID, otherID), o)
 
-	put("c.test", projectID, "00000000000000000001", outcomeLost)
-	_, ok = owner("c.test")
-	require.False(t, ok)
+	// A PROOF STANDS only while no other project stands proven on the zone or above
+	// it, decided in the commit that records it.
+	require.NoError(t, s.record(t.Context(), "c.test", projectID, outcomeProven))
+	require.ErrorIs(t, s.record(t.Context(), "c.test", otherID, outcomeProven), ErrUnproven)
+	require.ErrorIs(t, s.record(t.Context(), "eu.c.test", otherID, outcomeProven), ErrUnproven)
+	require.NoError(t, s.record(t.Context(), "c.test", otherID, outcomeLost), "a loss is recorded whoever owns it")
+	o, _ = owner("c.test")
+	require.Equal(t, projectID, o)
+
 	require.Equal(t, []string{"test.example", "a.test.example"}, ancestors("a.test.example")[0:2])
 	require.ErrorIs(t, s.prove(t.Context(), "not a cid", "a.test"), ErrUnproven)
 }
@@ -177,27 +186,28 @@ func TestWhatAClaimRefuses(t *testing.T) {
 	require.ErrorIs(t, gone.Prove(t.Context(), projectID, customZone), ErrUnproven)
 
 	// A DATABASE THAT FAILS signs nothing and checks against nothing.
-	broken, err := Open(cmOn(t, f.mn, f.ring), failingDB{}, f.cfg, nil)
+	on := cmOn(t, f.mn, f.ring)
+	closed := database(t, on.Peer().Host(), nil)
+	broken, err := Open(on, closed, f.cfg, nil)
 	require.NoError(t, err)
 	t.Cleanup(func() { broken.Close() })
+	require.NoError(t, closed.Close())
 	_, err = broken.claim(t.Context(), customZone, projectID)
-	require.ErrorContains(t, err, "down")
+	require.Error(t, err)
 	_, err = broken.keys(t.Context())
-	require.ErrorContains(t, err, "down")
+	require.Error(t, err)
 
 	// A KEPT VERSION THAT IS NOT A KEY is refused, not signed past; and a cloud with
 	// no key kept yet has nothing to check a claim against until one is minted.
-	fresh, err := kvdbmock.New().New(nil, "fresh", 0)
-	require.NoError(t, err)
-	garbled, err := Open(cmOn(t, f.mn, f.ring), fresh, f.cfg, nil)
+	fresh := cmOn(t, f.mn, f.ring)
+	garbled, err := Open(fresh, database(t, fresh.Peer().Host(), nil), f.cfg, nil)
 	require.NoError(t, err)
 	t.Cleanup(func() { garbled.Close() })
 	require.NoError(t, garbled.secrets.Set(t.Context(), cloudKey, DomainSecret+"/00000000000000000001-bad", []byte("not a key")))
 	_, err = garbled.claim(t.Context(), customZone, projectID)
 	require.ErrorContains(t, err, "not PEM")
-	other, err := kvdbmock.New().New(nil, "other", 0)
-	require.NoError(t, err)
-	keyless, err := Open(cmOn(t, f.mn, f.ring), other, f.cfg, nil)
+	other := cmOn(t, f.mn, f.ring)
+	keyless, err := Open(other, database(t, other.Peer().Host(), nil), f.cfg, nil)
 	require.NoError(t, err)
 	t.Cleanup(func() { keyless.Close() })
 	held, err := keyless.keys(t.Context())
@@ -273,22 +283,16 @@ func TestACustomDomainIsCertifiedOnlyOnceProven(t *testing.T) {
 func TestAPairKeepsOnlyItsLatestOutcome(t *testing.T) {
 	f := newFleet(t, 1, false)
 	s := f.nodes[0]
-	prefix := domainProvenPrefix + "a.test/" + projectID + "/"
 	for range 5 {
 		f.advance(time.Second)
 		require.NoError(t, s.record(t.Context(), "a.test", projectID, outcomeProven))
 	}
-	keys, err := f.db.List(t.Context(), prefix)
-	require.NoError(t, err)
-	require.Len(t, keys, 1)
+	var n int
+	require.NoError(t, f.db.Reads().QueryRow(t.Context(), `SELECT count(*) FROM proofs WHERE zone = ? AND project = ?`, "a.test", projectID).Scan(&n))
+	require.Equal(t, 1, n)
 
-	ahead := fmt.Sprintf("%s%020d", prefix, f.clock().Add(time.Hour).UnixNano())
-	require.NoError(t, f.db.Put(t.Context(), ahead, []byte(outcomeLost)))
 	f.advance(time.Second)
-	require.NoError(t, s.record(t.Context(), "a.test", projectID, outcomeProven))
-	keys, err = f.db.List(t.Context(), prefix)
-	require.NoError(t, err)
-	require.Equal(t, []string{ahead}, keys)
+	require.NoError(t, s.record(t.Context(), "a.test", projectID, outcomeLost))
 	_, ok, err := s.provenOwner(t.Context(), "a.test")
 	require.NoError(t, err)
 	require.False(t, ok, "the newest outcome stands")

@@ -3,25 +3,22 @@ package dns
 import (
 	"context"
 	"errors"
-	"sync/atomic"
 	"testing"
 
 	"github.com/miekg/dns"
 	"github.com/stretchr/testify/require"
 
-	"github.com/taubyte/tau/core/kvdb"
 	"github.com/taubyte/tau/core/service/servicetest"
-	kvdbmock "github.com/taubyte/tau/pkg/kvdb/mock"
 	"github.com/taubyte/tau/services/cm"
 )
 
 // presenting is dns in a cloud issuing certificates for tau.example.io, and cm's
-// writer of DNS-01 values on its node: both over the node's databases.
-func presenting(t *testing.T, dbs databases) (*Service, *cm.Challenges) {
+// writer of DNS-01 values on its node: each holding its own copy of the values.
+func presenting(t *testing.T) (*Service, *cm.Challenges) {
 	t.Helper()
 	l := newLAN(t)
 	l.cm = issuing
-	s, in := l.dns(t, &cloud{}, hostConfig{CloudFqdn: "tau.example.io."}, catalog, dbs)
+	s, in := l.dns(t, &cloud{}, hostConfig{CloudFqdn: "tau.example.io."}, catalog)
 	writer, err := cm.ChallengesOn(t.Context(), servicetest.As(in, Name))
 	require.NoError(t, err)
 	t.Cleanup(func() { writer.Close() })
@@ -29,7 +26,7 @@ func presenting(t *testing.T, dbs databases) (*Service, *cm.Challenges) {
 }
 
 func TestADNS01ChallengeIsAnsweredFromTheCertificateNodes(t *testing.T) {
-	s, writer := presenting(t, databases{f: kvdbmock.New()})
+	s, writer := presenting(t)
 	for fqdn, values := range map[string][]string{
 		"build.tau.example.io": {"one", "two"},
 		"tau.example.io":       {"apex"},
@@ -71,34 +68,18 @@ func TestADNS01ChallengeIsAnsweredFromTheCertificateNodes(t *testing.T) {
 	require.Empty(t, reply.Answer)
 }
 
-// failing is the node's challenge store once it can no longer be read.
-type failing struct {
-	kvdb.Instance
-	down *atomic.Bool
-}
+// unanswering is a copy of the challenges that cannot be read.
+type unanswering struct{}
 
 var errDown = errors.New("the challenge store is down")
 
-func (f failing) Get(ctx context.Context, key string) ([]byte, error) {
-	if f.down.Load() {
-		return nil, errDown
-	}
-	return f.Instance.Get(ctx, key)
-}
-
-func (f failing) List(ctx context.Context, prefix string) ([]string, error) {
-	if f.down.Load() {
-		return nil, errDown
-	}
-	return f.Instance.List(ctx, prefix)
-}
+func (unanswering) Challenges(context.Context, string) ([]string, error) { return nil, errDown }
 
 // A reader that cannot answer is SERVFAIL, never "no record".
 func TestAChallengeStoreThatCannotBeReadIsSERVFAIL(t *testing.T) {
-	down := &atomic.Bool{}
-	s, writer := presenting(t, databases{f: kvdbmock.New(), down: down})
+	s, writer := presenting(t)
 	require.NoError(t, writer.Present(t.Context(), "tau.example.io", "apex"))
-	down.Store(true)
+	s.from.challenges = challengesOver(unanswering{}, "tau.example.io")
 	require.Equal(t, dns.RcodeServerFailure, s.Answer(query("_acme-challenge.tau.example.io", dns.TypeTXT)).Rcode)
 }
 
