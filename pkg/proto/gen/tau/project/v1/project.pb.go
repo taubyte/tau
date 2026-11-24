@@ -26,10 +26,10 @@ const (
 // Compiled is one compiled object and the records the compile wrote beside it.
 type Compiled struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
-	Object        *Root                  `protobuf:"bytes,1,opt,name=object,proto3" json:"object,omitempty"`
-	Indexes       map[string]*Strings    `protobuf:"bytes,2,rep,name=indexes,proto3" json:"indexes,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Lowered       *Lowered               `protobuf:"bytes,3,opt,name=lowered,proto3" json:"lowered,omitempty"`
-	Mounted       map[string]*Fill       `protobuf:"bytes,4,rep,name=mounted,proto3" json:"mounted,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Object        *Root                  `protobuf:"bytes,415638576,opt,name=object,proto3" json:"object,omitempty"`
+	Indexes       map[string]*Strings    `protobuf:"bytes,15191601,rep,name=indexes,proto3" json:"indexes,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Lowered       *Lowered               `protobuf:"bytes,486009304,opt,name=lowered,proto3" json:"lowered,omitempty"`
+	Mounted       map[string]*Fill       `protobuf:"bytes,266254342,rep,name=mounted,proto3" json:"mounted,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -95,7 +95,7 @@ func (x *Compiled) GetMounted() map[string]*Fill {
 // Strings is a list of strings where a field cannot be one.
 type Strings struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
-	Values        []string               `protobuf:"bytes,1,rep,name=values,proto3" json:"values,omitempty"`
+	Values        []string               `protobuf:"bytes,340218893,rep,name=values,proto3" json:"values,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -140,8 +140,8 @@ func (x *Strings) GetValues() []string {
 // Lowered is interp's record of that name.
 type Lowered struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
-	Resources     map[string]*Provenance `protobuf:"bytes,1,rep,name=resources,proto3" json:"resources,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Entries       []*Granted             `protobuf:"bytes,2,rep,name=entries,proto3" json:"entries,omitempty"`
+	Resources     map[string]*Provenance `protobuf:"bytes,282447766,rep,name=resources,proto3" json:"resources,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Entries       []*Granted             `protobuf:"bytes,257462935,rep,name=entries,proto3" json:"entries,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -193,11 +193,11 @@ func (x *Lowered) GetEntries() []*Granted {
 // Provenance is interp's record of that name.
 type Provenance struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
-	From          string                 `protobuf:"bytes,1,opt,name=from,proto3" json:"from,omitempty"`
-	At            string                 `protobuf:"bytes,2,opt,name=at,proto3" json:"at,omitempty"`
-	Kind          string                 `protobuf:"bytes,3,opt,name=kind,proto3" json:"kind,omitempty"`
-	Name          string                 `protobuf:"bytes,4,opt,name=name,proto3" json:"name,omitempty"`
-	Scope         string                 `protobuf:"bytes,5,opt,name=scope,proto3" json:"scope,omitempty"`
+	From          string                 `protobuf:"bytes,365794306,opt,name=from,proto3" json:"from,omitempty"`
+	At            string                 `protobuf:"bytes,388309315,opt,name=at,proto3" json:"at,omitempty"`
+	Kind          string                 `protobuf:"bytes,420740514,opt,name=kind,proto3" json:"kind,omitempty"`
+	Name          string                 `protobuf:"bytes,221892979,opt,name=name,proto3" json:"name,omitempty"`
+	Scope         string                 `protobuf:"bytes,506137441,opt,name=scope,proto3" json:"scope,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -270,10 +270,10 @@ func (x *Provenance) GetScope() string {
 // Granted is interp's record of that name.
 type Granted struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
-	On            string                 `protobuf:"bytes,1,opt,name=on,proto3" json:"on,omitempty"`
-	Path          []string               `protobuf:"bytes,2,rep,name=path,proto3" json:"path,omitempty"`
-	Value         string                 `protobuf:"bytes,3,opt,name=value,proto3" json:"value,omitempty"`
-	From          string                 `protobuf:"bytes,4,opt,name=from,proto3" json:"from,omitempty"`
+	On            string                 `protobuf:"bytes,20201332,opt,name=on,proto3" json:"on,omitempty"`
+	Path          []string               `protobuf:"bytes,75980995,rep,name=path,proto3" json:"path,omitempty"`
+	Value         string                 `protobuf:"bytes,39772037,opt,name=value,proto3" json:"value,omitempty"`
+	From          string                 `protobuf:"bytes,365794306,opt,name=from,proto3" json:"from,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -339,13 +339,13 @@ func (x *Granted) GetFrom() string {
 // Fill is interp's record of that name.
 type Fill struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
-	Repo          string                 `protobuf:"bytes,1,opt,name=repo,proto3" json:"repo,omitempty"`
-	Branch        string                 `protobuf:"bytes,2,opt,name=branch,proto3" json:"branch,omitempty"`
-	Commit        string                 `protobuf:"bytes,3,opt,name=commit,proto3" json:"commit,omitempty"`
-	Config        string                 `protobuf:"bytes,4,opt,name=config,proto3" json:"config,omitempty"`
-	Kind          string                 `protobuf:"bytes,5,opt,name=kind,proto3" json:"kind,omitempty"`
-	Name          string                 `protobuf:"bytes,6,opt,name=name,proto3" json:"name,omitempty"`
-	Scope         string                 `protobuf:"bytes,7,opt,name=scope,proto3" json:"scope,omitempty"`
+	Repo          string                 `protobuf:"bytes,330622460,opt,name=repo,proto3" json:"repo,omitempty"`
+	Branch        string                 `protobuf:"bytes,377966779,opt,name=branch,proto3" json:"branch,omitempty"`
+	Commit        string                 `protobuf:"bytes,323737806,opt,name=commit,proto3" json:"commit,omitempty"`
+	Config        string                 `protobuf:"bytes,67071641,opt,name=config,proto3" json:"config,omitempty"`
+	Kind          string                 `protobuf:"bytes,420740514,opt,name=kind,proto3" json:"kind,omitempty"`
+	Name          string                 `protobuf:"bytes,221892979,opt,name=name,proto3" json:"name,omitempty"`
+	Scope         string                 `protobuf:"bytes,506137441,opt,name=scope,proto3" json:"scope,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -432,41 +432,41 @@ func (x *Fill) GetScope() string {
 // Root is the compiled object's root: its own fields and every resource under it.
 type Root struct {
 	state         protoimpl.MessageState            `protogen:"open.v1"`
-	Description   string                            `protobuf:"bytes,1,opt,name=description,proto3" json:"description,omitempty"`
-	Environments  map[string]*RootEnvironmentsEntry `protobuf:"bytes,2,rep,name=environments,proto3" json:"environments,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Id            string                            `protobuf:"bytes,3,opt,name=id,proto3" json:"id,omitempty"`
-	Name          string                            `protobuf:"bytes,4,opt,name=name,proto3" json:"name,omitempty"`
-	Regions       *Regions                          `protobuf:"bytes,5,opt,name=regions,proto3" json:"regions,omitempty"`
-	Tags          []string                          `protobuf:"bytes,6,rep,name=tags,proto3" json:"tags,omitempty"`
-	ZoneLabel     string                            `protobuf:"bytes,7,opt,name=zone_label,json=zoneLabel,proto3" json:"zone_label,omitempty"`
-	Agent         map[string]*Agent                 `protobuf:"bytes,8,rep,name=agent,proto3" json:"agent,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Bus           map[string]*Bus                   `protobuf:"bytes,9,rep,name=bus,proto3" json:"bus,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Cache         map[string]*Cache                 `protobuf:"bytes,10,rep,name=cache,proto3" json:"cache,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Certificate   map[string]*Certificate           `protobuf:"bytes,11,rep,name=certificate,proto3" json:"certificate,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Channel       map[string]*Channel               `protobuf:"bytes,12,rep,name=channel,proto3" json:"channel,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Cron          map[string]*Cron                  `protobuf:"bytes,13,rep,name=cron,proto3" json:"cron,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Database      map[string]*Database              `protobuf:"bytes,14,rep,name=database,proto3" json:"database,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Function      map[string]*Function              `protobuf:"bytes,15,rep,name=function,proto3" json:"function,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Gateway       map[string]*Gateway               `protobuf:"bytes,16,rep,name=gateway,proto3" json:"gateway,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Mcp           map[string]*Mcp                   `protobuf:"bytes,17,rep,name=mcp,proto3" json:"mcp,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Model         map[string]*Model                 `protobuf:"bytes,18,rep,name=model,proto3" json:"model,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Namespace     map[string]*Namespace             `protobuf:"bytes,19,rep,name=namespace,proto3" json:"namespace,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Package       map[string]*Package               `protobuf:"bytes,20,rep,name=package,proto3" json:"package,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Proxy         map[string]*Proxy                 `protobuf:"bytes,21,rep,name=proxy,proto3" json:"proxy,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Replication   map[string]*Replication           `protobuf:"bytes,22,rep,name=replication,proto3" json:"replication,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Sandbox       map[string]*Sandbox               `protobuf:"bytes,23,rep,name=sandbox,proto3" json:"sandbox,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Secret        map[string]*Secret                `protobuf:"bytes,24,rep,name=secret,proto3" json:"secret,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Service       map[string]*Service               `protobuf:"bytes,25,rep,name=service,proto3" json:"service,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Smtp          map[string]*Smtp                  `protobuf:"bytes,26,rep,name=smtp,proto3" json:"smtp,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Ssh           map[string]*Ssh                   `protobuf:"bytes,27,rep,name=ssh,proto3" json:"ssh,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Storage       map[string]*Storage               `protobuf:"bytes,28,rep,name=storage,proto3" json:"storage,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Stream        map[string]*Stream                `protobuf:"bytes,29,rep,name=stream,proto3" json:"stream,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Sync          map[string]*Sync                  `protobuf:"bytes,30,rep,name=sync,proto3" json:"sync,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Volume        map[string]*Volume                `protobuf:"bytes,31,rep,name=volume,proto3" json:"volume,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Website       map[string]*Website               `protobuf:"bytes,32,rep,name=website,proto3" json:"website,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Worker        map[string]*Worker                `protobuf:"bytes,33,rep,name=worker,proto3" json:"worker,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Workflow      map[string]*Workflow              `protobuf:"bytes,34,rep,name=workflow,proto3" json:"workflow,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Zone          map[string]*Zone                  `protobuf:"bytes,35,rep,name=zone,proto3" json:"zone,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Description   string                            `protobuf:"bytes,342836027,opt,name=description,proto3" json:"description,omitempty"`
+	Environments  map[string]*RootEnvironmentsEntry `protobuf:"bytes,216961149,rep,name=environments,proto3" json:"environments,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Id            string                            `protobuf:"bytes,389575346,opt,name=id,proto3" json:"id,omitempty"`
+	Name          string                            `protobuf:"bytes,221892979,opt,name=name,proto3" json:"name,omitempty"`
+	Regions       *Regions                          `protobuf:"bytes,293474130,opt,name=regions,proto3" json:"regions,omitempty"`
+	Tags          []string                          `protobuf:"bytes,337054440,rep,name=tags,proto3" json:"tags,omitempty"`
+	ZoneLabel     string                            `protobuf:"bytes,185937539,opt,name=zone_label,json=zoneLabel,proto3" json:"zone_label,omitempty"`
+	Agent         map[string]*Agent                 `protobuf:"bytes,266861921,rep,name=agent,proto3" json:"agent,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Bus           map[string]*Bus                   `protobuf:"bytes,534084020,rep,name=bus,proto3" json:"bus,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Cache         map[string]*Cache                 `protobuf:"bytes,106805175,rep,name=cache,proto3" json:"cache,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Certificate   map[string]*Certificate           `protobuf:"bytes,99380779,rep,name=certificate,proto3" json:"certificate,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Channel       map[string]*Channel               `protobuf:"bytes,29514358,rep,name=channel,proto3" json:"channel,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Cron          map[string]*Cron                  `protobuf:"bytes,476261654,rep,name=cron,proto3" json:"cron,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Database      map[string]*Database              `protobuf:"bytes,23459118,rep,name=database,proto3" json:"database,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Function      map[string]*Function              `protobuf:"bytes,517363158,rep,name=function,proto3" json:"function,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Gateway       map[string]*Gateway               `protobuf:"bytes,130703681,rep,name=gateway,proto3" json:"gateway,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Mcp           map[string]*Mcp                   `protobuf:"bytes,195623874,rep,name=mcp,proto3" json:"mcp,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Model         map[string]*Model                 `protobuf:"bytes,277577168,rep,name=model,proto3" json:"model,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Namespace     map[string]*Namespace             `protobuf:"bytes,181310975,rep,name=namespace,proto3" json:"namespace,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Package       map[string]*Package               `protobuf:"bytes,289095560,rep,name=package,proto3" json:"package,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Proxy         map[string]*Proxy                 `protobuf:"bytes,497161727,rep,name=proxy,proto3" json:"proxy,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Replication   map[string]*Replication           `protobuf:"bytes,82121974,rep,name=replication,proto3" json:"replication,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Sandbox       map[string]*Sandbox               `protobuf:"bytes,438301827,rep,name=sandbox,proto3" json:"sandbox,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Secret        map[string]*Secret                `protobuf:"bytes,108820661,rep,name=secret,proto3" json:"secret,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Service       map[string]*Service               `protobuf:"bytes,383773215,rep,name=service,proto3" json:"service,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Smtp          map[string]*Smtp                  `protobuf:"bytes,425063520,rep,name=smtp,proto3" json:"smtp,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Ssh           map[string]*Ssh                   `protobuf:"bytes,507451079,rep,name=ssh,proto3" json:"ssh,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Storage       map[string]*Storage               `protobuf:"bytes,30056015,rep,name=storage,proto3" json:"storage,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Stream        map[string]*Stream                `protobuf:"bytes,527399200,rep,name=stream,proto3" json:"stream,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Sync          map[string]*Sync                  `protobuf:"bytes,159044483,rep,name=sync,proto3" json:"sync,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Volume        map[string]*Volume                `protobuf:"bytes,249590113,rep,name=volume,proto3" json:"volume,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Website       map[string]*Website               `protobuf:"bytes,485485586,rep,name=website,proto3" json:"website,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Worker        map[string]*Worker                `protobuf:"bytes,365841124,rep,name=worker,proto3" json:"worker,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Workflow      map[string]*Workflow              `protobuf:"bytes,292387824,rep,name=workflow,proto3" json:"workflow,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Zone          map[string]*Zone                  `protobuf:"bytes,59826224,rep,name=zone,proto3" json:"zone,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -749,9 +749,9 @@ func (x *Root) GetZone() map[string]*Zone {
 // RootEnvironmentsEntry is one entry of "environments" in Root, keyed by name.
 type RootEnvironmentsEntry struct {
 	state         protoimpl.MessageState                        `protogen:"open.v1"`
-	Branches      []string                                      `protobuf:"bytes,1,rep,name=branches,proto3" json:"branches,omitempty"`
-	Regions       []string                                      `protobuf:"bytes,2,rep,name=regions,proto3" json:"regions,omitempty"`
-	Shadows       map[string]*RootEnvironmentsEntryShadowsEntry `protobuf:"bytes,3,rep,name=shadows,proto3" json:"shadows,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Branches      []string                                      `protobuf:"bytes,334445755,rep,name=branches,proto3" json:"branches,omitempty"`
+	Regions       []string                                      `protobuf:"bytes,293474130,rep,name=regions,proto3" json:"regions,omitempty"`
+	Shadows       map[string]*RootEnvironmentsEntryShadowsEntry `protobuf:"bytes,179263157,rep,name=shadows,proto3" json:"shadows,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -810,7 +810,7 @@ func (x *RootEnvironmentsEntry) GetShadows() map[string]*RootEnvironmentsEntrySh
 // RootEnvironmentsEntryShadowsEntry is one entry of "shadows" in RootEnvironmentsEntry, keyed by name.
 type RootEnvironmentsEntryShadowsEntry struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
-	Branches      []string               `protobuf:"bytes,1,rep,name=branches,proto3" json:"branches,omitempty"`
+	Branches      []string               `protobuf:"bytes,334445755,rep,name=branches,proto3" json:"branches,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -855,9 +855,9 @@ func (x *RootEnvironmentsEntryShadowsEntry) GetBranches() []string {
 // Regions is the "regions" block of Namespace, Root.
 type Regions struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
-	In            []string               `protobuf:"bytes,1,rep,name=in,proto3" json:"in,omitempty"`
-	Mesh          *bool                  `protobuf:"varint,2,opt,name=mesh,proto3,oneof" json:"mesh,omitempty"`
-	Topology      string                 `protobuf:"bytes,3,opt,name=topology,proto3" json:"topology,omitempty"`
+	In            []string               `protobuf:"bytes,20481625,rep,name=in,proto3" json:"in,omitempty"`
+	Mesh          *bool                  `protobuf:"varint,16832050,opt,name=mesh,proto3,oneof" json:"mesh,omitempty"`
+	Topology      string                 `protobuf:"bytes,128984314,opt,name=topology,proto3" json:"topology,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -916,35 +916,35 @@ func (x *Regions) GetTopology() string {
 // Service is one service, by its identity.
 type Service struct {
 	state         protoimpl.MessageState        `protogen:"open.v1"`
-	Agent         map[string]*AgentEntry        `protobuf:"bytes,1,rep,name=agent,proto3" json:"agent,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Bus           map[string]*BusEntry          `protobuf:"bytes,2,rep,name=bus,proto3" json:"bus,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Cache         map[string]*CacheEntry        `protobuf:"bytes,3,rep,name=cache,proto3" json:"cache,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Channel       map[string]*ChannelEntry      `protobuf:"bytes,4,rep,name=channel,proto3" json:"channel,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Database      map[string]*DatabaseEntry     `protobuf:"bytes,5,rep,name=database,proto3" json:"database,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Description   string                        `protobuf:"bytes,6,opt,name=description,proto3" json:"description,omitempty"`
-	Egress        []string                      `protobuf:"bytes,7,rep,name=egress,proto3" json:"egress,omitempty"`
-	Execution     *ServiceExecution             `protobuf:"bytes,8,opt,name=execution,proto3" json:"execution,omitempty"`
-	Function      map[string]*FunctionEntry     `protobuf:"bytes,9,rep,name=function,proto3" json:"function,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Id            string                        `protobuf:"bytes,10,opt,name=id,proto3" json:"id,omitempty"`
-	Limits        *ServiceLimits                `protobuf:"bytes,11,opt,name=limits,proto3" json:"limits,omitempty"`
-	Liveness      *ServiceLiveness              `protobuf:"bytes,12,opt,name=liveness,proto3" json:"liveness,omitempty"`
-	Mcp           map[string]*McpEntry          `protobuf:"bytes,13,rep,name=mcp,proto3" json:"mcp,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Model         map[string]*ModelEntry        `protobuf:"bytes,14,rep,name=model,proto3" json:"model,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Name          string                        `protobuf:"bytes,15,opt,name=name,proto3" json:"name,omitempty"`
-	Package       *PackageBlock                 `protobuf:"bytes,16,opt,name=package,proto3" json:"package,omitempty"`
-	Ports         map[string]*ServicePortsEntry `protobuf:"bytes,17,rep,name=ports,proto3" json:"ports,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Readiness     *ServiceReadiness             `protobuf:"bytes,18,opt,name=readiness,proto3" json:"readiness,omitempty"`
-	Sandbox       map[string]*SandboxEntry      `protobuf:"bytes,19,rep,name=sandbox,proto3" json:"sandbox,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Scale         *ServiceScale                 `protobuf:"bytes,20,opt,name=scale,proto3" json:"scale,omitempty"`
-	Secret        map[string]*SecretEntry       `protobuf:"bytes,21,rep,name=secret,proto3" json:"secret,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Storage       map[string]*StorageEntry      `protobuf:"bytes,22,rep,name=storage,proto3" json:"storage,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Stream        map[string]*StreamEntry       `protobuf:"bytes,23,rep,name=stream,proto3" json:"stream,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Sync          map[string]*SyncEntry         `protobuf:"bytes,24,rep,name=sync,proto3" json:"sync,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Tags          []string                      `protobuf:"bytes,25,rep,name=tags,proto3" json:"tags,omitempty"`
-	Variables     map[string]*VariablesEntry    `protobuf:"bytes,26,rep,name=variables,proto3" json:"variables,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Volume        map[string]*VolumeEntry       `protobuf:"bytes,27,rep,name=volume,proto3" json:"volume,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Worker        map[string]*WorkerEntry       `protobuf:"bytes,28,rep,name=worker,proto3" json:"worker,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Workflow      map[string]*WorkflowEntry     `protobuf:"bytes,29,rep,name=workflow,proto3" json:"workflow,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Agent         map[string]*AgentEntry        `protobuf:"bytes,266861921,rep,name=agent,proto3" json:"agent,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Bus           map[string]*BusEntry          `protobuf:"bytes,534084020,rep,name=bus,proto3" json:"bus,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Cache         map[string]*CacheEntry        `protobuf:"bytes,106805175,rep,name=cache,proto3" json:"cache,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Channel       map[string]*ChannelEntry      `protobuf:"bytes,29514358,rep,name=channel,proto3" json:"channel,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Database      map[string]*DatabaseEntry     `protobuf:"bytes,23459118,rep,name=database,proto3" json:"database,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Description   string                        `protobuf:"bytes,342836027,opt,name=description,proto3" json:"description,omitempty"`
+	Egress        []string                      `protobuf:"bytes,386684784,rep,name=egress,proto3" json:"egress,omitempty"`
+	Execution     *ServiceExecution             `protobuf:"bytes,217181945,opt,name=execution,proto3" json:"execution,omitempty"`
+	Function      map[string]*FunctionEntry     `protobuf:"bytes,517363158,rep,name=function,proto3" json:"function,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Id            string                        `protobuf:"bytes,389575346,opt,name=id,proto3" json:"id,omitempty"`
+	Limits        *ServiceLimits                `protobuf:"bytes,360978048,opt,name=limits,proto3" json:"limits,omitempty"`
+	Liveness      *ServiceLiveness              `protobuf:"bytes,166090777,opt,name=liveness,proto3" json:"liveness,omitempty"`
+	Mcp           map[string]*McpEntry          `protobuf:"bytes,195623874,rep,name=mcp,proto3" json:"mcp,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Model         map[string]*ModelEntry        `protobuf:"bytes,277577168,rep,name=model,proto3" json:"model,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Name          string                        `protobuf:"bytes,221892979,opt,name=name,proto3" json:"name,omitempty"`
+	Package       *PackageBlock                 `protobuf:"bytes,289095560,opt,name=package,proto3" json:"package,omitempty"`
+	Ports         map[string]*ServicePortsEntry `protobuf:"bytes,487178414,rep,name=ports,proto3" json:"ports,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Readiness     *ServiceReadiness             `protobuf:"bytes,314383477,opt,name=readiness,proto3" json:"readiness,omitempty"`
+	Sandbox       map[string]*SandboxEntry      `protobuf:"bytes,438301827,rep,name=sandbox,proto3" json:"sandbox,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Scale         *ServiceScale                 `protobuf:"bytes,43462654,opt,name=scale,proto3" json:"scale,omitempty"`
+	Secret        map[string]*SecretEntry       `protobuf:"bytes,108820661,rep,name=secret,proto3" json:"secret,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Storage       map[string]*StorageEntry      `protobuf:"bytes,30056015,rep,name=storage,proto3" json:"storage,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Stream        map[string]*StreamEntry       `protobuf:"bytes,527399200,rep,name=stream,proto3" json:"stream,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Sync          map[string]*SyncEntry         `protobuf:"bytes,159044483,rep,name=sync,proto3" json:"sync,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Tags          []string                      `protobuf:"bytes,337054440,rep,name=tags,proto3" json:"tags,omitempty"`
+	Variables     map[string]*VariablesEntry    `protobuf:"bytes,162228884,rep,name=variables,proto3" json:"variables,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Volume        map[string]*VolumeEntry       `protobuf:"bytes,249590113,rep,name=volume,proto3" json:"volume,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Worker        map[string]*WorkerEntry       `protobuf:"bytes,365841124,rep,name=worker,proto3" json:"worker,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Workflow      map[string]*WorkflowEntry     `protobuf:"bytes,292387824,rep,name=workflow,proto3" json:"workflow,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1185,10 +1185,10 @@ func (x *Service) GetWorkflow() map[string]*WorkflowEntry {
 // AgentEntry is one entry of "agent" in Agent, Bus, Cache, Certificate, Channel, Cron, Database, Function, Gateway, Mcp, Model, Package, Proxy, Replication, Sandbox, Secret, Service, Smtp, Ssh, Storage, Stream, Sync, Volume, Website, Worker, Workflow, Zone, keyed by name.
 type AgentEntry struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
-	Name          string                 `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
-	Namespace     string                 `protobuf:"bytes,2,opt,name=namespace,proto3" json:"namespace,omitempty"`
-	Ops           []string               `protobuf:"bytes,3,rep,name=ops,proto3" json:"ops,omitempty"`
-	Timeout       *int64                 `protobuf:"varint,4,opt,name=timeout,proto3,oneof" json:"timeout,omitempty"`
+	Name          string                 `protobuf:"bytes,221892979,opt,name=name,proto3" json:"name,omitempty"`
+	Namespace     string                 `protobuf:"bytes,181310975,opt,name=namespace,proto3" json:"namespace,omitempty"`
+	Ops           []string               `protobuf:"bytes,404926737,rep,name=ops,proto3" json:"ops,omitempty"`
+	Timeout       *int64                 `protobuf:"varint,402036501,opt,name=timeout,proto3,oneof" json:"timeout,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1254,11 +1254,11 @@ func (x *AgentEntry) GetTimeout() int64 {
 // BusEntry is one entry of "bus" in Agent, Bus, Cache, Certificate, Channel, Cron, Database, Function, Gateway, Mcp, Model, Package, Proxy, Replication, Sandbox, Secret, Service, Smtp, Ssh, Storage, Stream, Sync, Volume, Website, Worker, Workflow, Zone, keyed by name.
 type BusEntry struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
-	Deliver       *Deliver               `protobuf:"bytes,1,opt,name=deliver,proto3" json:"deliver,omitempty"`
-	Name          string                 `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
-	Namespace     string                 `protobuf:"bytes,3,opt,name=namespace,proto3" json:"namespace,omitempty"`
-	Ops           []string               `protobuf:"bytes,4,rep,name=ops,proto3" json:"ops,omitempty"`
-	Timeout       *int64                 `protobuf:"varint,5,opt,name=timeout,proto3,oneof" json:"timeout,omitempty"`
+	Deliver       *Deliver               `protobuf:"bytes,45416557,opt,name=deliver,proto3" json:"deliver,omitempty"`
+	Name          string                 `protobuf:"bytes,221892979,opt,name=name,proto3" json:"name,omitempty"`
+	Namespace     string                 `protobuf:"bytes,181310975,opt,name=namespace,proto3" json:"namespace,omitempty"`
+	Ops           []string               `protobuf:"bytes,404926737,rep,name=ops,proto3" json:"ops,omitempty"`
+	Timeout       *int64                 `protobuf:"varint,402036501,opt,name=timeout,proto3,oneof" json:"timeout,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1331,8 +1331,8 @@ func (x *BusEntry) GetTimeout() int64 {
 // Deliver is the "deliver" block of BusEntry, StreamEntry, SyncEntry.
 type Deliver struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
-	Path          string                 `protobuf:"bytes,1,opt,name=path,proto3" json:"path,omitempty"`
-	Port          string                 `protobuf:"bytes,2,opt,name=port,proto3" json:"port,omitempty"`
+	Path          string                 `protobuf:"bytes,75980995,opt,name=path,proto3" json:"path,omitempty"`
+	Port          string                 `protobuf:"bytes,467935818,opt,name=port,proto3" json:"port,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1384,10 +1384,10 @@ func (x *Deliver) GetPort() string {
 // CacheEntry is one entry of "cache" in Agent, Bus, Cache, Certificate, Channel, Cron, Database, Function, Mcp, Model, Package, Proxy, Replication, Sandbox, Secret, Service, Smtp, Ssh, Storage, Stream, Sync, Volume, Website, Worker, Workflow, Zone, keyed by name.
 type CacheEntry struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
-	Name          string                 `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
-	Namespace     string                 `protobuf:"bytes,2,opt,name=namespace,proto3" json:"namespace,omitempty"`
-	Ops           []string               `protobuf:"bytes,3,rep,name=ops,proto3" json:"ops,omitempty"`
-	Timeout       *int64                 `protobuf:"varint,4,opt,name=timeout,proto3,oneof" json:"timeout,omitempty"`
+	Name          string                 `protobuf:"bytes,221892979,opt,name=name,proto3" json:"name,omitempty"`
+	Namespace     string                 `protobuf:"bytes,181310975,opt,name=namespace,proto3" json:"namespace,omitempty"`
+	Ops           []string               `protobuf:"bytes,404926737,rep,name=ops,proto3" json:"ops,omitempty"`
+	Timeout       *int64                 `protobuf:"varint,402036501,opt,name=timeout,proto3,oneof" json:"timeout,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1453,10 +1453,10 @@ func (x *CacheEntry) GetTimeout() int64 {
 // ChannelEntry is one entry of "channel" in Agent, Bus, Cache, Certificate, Channel, Cron, Database, Function, Gateway, Mcp, Model, Package, Proxy, Replication, Sandbox, Secret, Service, Smtp, Ssh, Storage, Stream, Sync, Volume, Website, Worker, Workflow, Zone, keyed by name.
 type ChannelEntry struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
-	Name          string                 `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
-	Namespace     string                 `protobuf:"bytes,2,opt,name=namespace,proto3" json:"namespace,omitempty"`
-	Ops           []string               `protobuf:"bytes,3,rep,name=ops,proto3" json:"ops,omitempty"`
-	Timeout       *int64                 `protobuf:"varint,4,opt,name=timeout,proto3,oneof" json:"timeout,omitempty"`
+	Name          string                 `protobuf:"bytes,221892979,opt,name=name,proto3" json:"name,omitempty"`
+	Namespace     string                 `protobuf:"bytes,181310975,opt,name=namespace,proto3" json:"namespace,omitempty"`
+	Ops           []string               `protobuf:"bytes,404926737,rep,name=ops,proto3" json:"ops,omitempty"`
+	Timeout       *int64                 `protobuf:"varint,402036501,opt,name=timeout,proto3,oneof" json:"timeout,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1522,10 +1522,10 @@ func (x *ChannelEntry) GetTimeout() int64 {
 // DatabaseEntry is one entry of "database" in Agent, Bus, Cache, Certificate, Channel, Cron, Database, Function, Gateway, Mcp, Model, Package, Proxy, Replication, Sandbox, Secret, Service, Smtp, Ssh, Storage, Stream, Sync, Volume, Website, Worker, Workflow, Zone, keyed by name.
 type DatabaseEntry struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
-	Name          string                 `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
-	Namespace     string                 `protobuf:"bytes,2,opt,name=namespace,proto3" json:"namespace,omitempty"`
-	Ops           []string               `protobuf:"bytes,3,rep,name=ops,proto3" json:"ops,omitempty"`
-	Timeout       *int64                 `protobuf:"varint,4,opt,name=timeout,proto3,oneof" json:"timeout,omitempty"`
+	Name          string                 `protobuf:"bytes,221892979,opt,name=name,proto3" json:"name,omitempty"`
+	Namespace     string                 `protobuf:"bytes,181310975,opt,name=namespace,proto3" json:"namespace,omitempty"`
+	Ops           []string               `protobuf:"bytes,404926737,rep,name=ops,proto3" json:"ops,omitempty"`
+	Timeout       *int64                 `protobuf:"varint,402036501,opt,name=timeout,proto3,oneof" json:"timeout,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1591,8 +1591,8 @@ func (x *DatabaseEntry) GetTimeout() int64 {
 // ServiceExecution is the "execution" block of Service.
 type ServiceExecution struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
-	Cpu           *int64                 `protobuf:"varint,1,opt,name=cpu,proto3,oneof" json:"cpu,omitempty"`
-	Memory        int64                  `protobuf:"varint,2,opt,name=memory,proto3" json:"memory,omitempty"`
+	Cpu           *int64                 `protobuf:"varint,424351953,opt,name=cpu,proto3,oneof" json:"cpu,omitempty"`
+	Memory        int64                  `protobuf:"varint,82445627,opt,name=memory,proto3" json:"memory,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1644,10 +1644,10 @@ func (x *ServiceExecution) GetMemory() int64 {
 // FunctionEntry is one entry of "function" in Agent, Bus, Cache, Certificate, Channel, Cron, Database, Function, Gateway, Mcp, Model, Package, Proxy, Replication, Sandbox, Secret, Service, Smtp, Ssh, Storage, Stream, Sync, Volume, Website, Worker, Workflow, Zone, keyed by name.
 type FunctionEntry struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
-	Name          string                 `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
-	Namespace     string                 `protobuf:"bytes,2,opt,name=namespace,proto3" json:"namespace,omitempty"`
-	Ops           []string               `protobuf:"bytes,3,rep,name=ops,proto3" json:"ops,omitempty"`
-	Timeout       *int64                 `protobuf:"varint,4,opt,name=timeout,proto3,oneof" json:"timeout,omitempty"`
+	Name          string                 `protobuf:"bytes,221892979,opt,name=name,proto3" json:"name,omitempty"`
+	Namespace     string                 `protobuf:"bytes,181310975,opt,name=namespace,proto3" json:"namespace,omitempty"`
+	Ops           []string               `protobuf:"bytes,404926737,rep,name=ops,proto3" json:"ops,omitempty"`
+	Timeout       *int64                 `protobuf:"varint,402036501,opt,name=timeout,proto3,oneof" json:"timeout,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1713,7 +1713,7 @@ func (x *FunctionEntry) GetTimeout() int64 {
 // ServiceLimits is the "limits" block of Service.
 type ServiceLimits struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
-	Concurrency   *int64                 `protobuf:"varint,1,opt,name=concurrency,proto3,oneof" json:"concurrency,omitempty"`
+	Concurrency   *int64                 `protobuf:"varint,245298108,opt,name=concurrency,proto3,oneof" json:"concurrency,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1758,12 +1758,12 @@ func (x *ServiceLimits) GetConcurrency() int64 {
 // ServiceLiveness is the "liveness" block of Service.
 type ServiceLiveness struct {
 	state             protoimpl.MessageState `protogen:"open.v1"`
-	Failures          *int64                 `protobuf:"varint,1,opt,name=failures,proto3,oneof" json:"failures,omitempty"`
-	FunctionName      string                 `protobuf:"bytes,2,opt,name=function_name,json=functionName,proto3" json:"function_name,omitempty"`
-	FunctionNamespace string                 `protobuf:"bytes,3,opt,name=function_namespace,json=functionNamespace,proto3" json:"function_namespace,omitempty"`
-	HttpPath          string                 `protobuf:"bytes,4,opt,name=http_path,json=httpPath,proto3" json:"http_path,omitempty"`
-	HttpPort          string                 `protobuf:"bytes,5,opt,name=http_port,json=httpPort,proto3" json:"http_port,omitempty"`
-	Kind              string                 `protobuf:"bytes,6,opt,name=kind,proto3" json:"kind,omitempty"`
+	Failures          *int64                 `protobuf:"varint,402032732,opt,name=failures,proto3,oneof" json:"failures,omitempty"`
+	FunctionName      string                 `protobuf:"bytes,481235423,opt,name=function_name,json=functionName,proto3" json:"function_name,omitempty"`
+	FunctionNamespace string                 `protobuf:"bytes,339274388,opt,name=function_namespace,json=functionNamespace,proto3" json:"function_namespace,omitempty"`
+	HttpPath          string                 `protobuf:"bytes,325523611,opt,name=http_path,json=httpPath,proto3" json:"http_path,omitempty"`
+	HttpPort          string                 `protobuf:"bytes,166703483,opt,name=http_port,json=httpPort,proto3" json:"http_port,omitempty"`
+	Kind              string                 `protobuf:"bytes,420740514,opt,name=kind,proto3" json:"kind,omitempty"`
 	unknownFields     protoimpl.UnknownFields
 	sizeCache         protoimpl.SizeCache
 }
@@ -1843,11 +1843,11 @@ func (x *ServiceLiveness) GetKind() string {
 // McpEntry is one entry of "mcp" in Agent, Bus, Cache, Certificate, Channel, Cron, Database, Function, Gateway, Mcp, Model, Package, Proxy, Replication, Sandbox, Secret, Service, Smtp, Ssh, Storage, Stream, Sync, Volume, Website, Worker, Workflow, Zone, keyed by name.
 type McpEntry struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
-	Name          string                 `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
-	Namespace     string                 `protobuf:"bytes,2,opt,name=namespace,proto3" json:"namespace,omitempty"`
-	Ops           []string               `protobuf:"bytes,3,rep,name=ops,proto3" json:"ops,omitempty"`
-	Timeout       *int64                 `protobuf:"varint,4,opt,name=timeout,proto3,oneof" json:"timeout,omitempty"`
-	Tools         []string               `protobuf:"bytes,5,rep,name=tools,proto3" json:"tools,omitempty"`
+	Name          string                 `protobuf:"bytes,221892979,opt,name=name,proto3" json:"name,omitempty"`
+	Namespace     string                 `protobuf:"bytes,181310975,opt,name=namespace,proto3" json:"namespace,omitempty"`
+	Ops           []string               `protobuf:"bytes,404926737,rep,name=ops,proto3" json:"ops,omitempty"`
+	Timeout       *int64                 `protobuf:"varint,402036501,opt,name=timeout,proto3,oneof" json:"timeout,omitempty"`
+	Tools         []string               `protobuf:"bytes,256263332,rep,name=tools,proto3" json:"tools,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1920,10 +1920,10 @@ func (x *McpEntry) GetTools() []string {
 // ModelEntry is one entry of "model" in Bus, Cache, Certificate, Channel, Cron, Database, Function, Gateway, Mcp, Model, Package, Proxy, Replication, Sandbox, Secret, Service, Smtp, Ssh, Storage, Stream, Sync, Volume, Website, Worker, Workflow, Zone, keyed by name.
 type ModelEntry struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
-	Name          string                 `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
-	Namespace     string                 `protobuf:"bytes,2,opt,name=namespace,proto3" json:"namespace,omitempty"`
-	Ops           []string               `protobuf:"bytes,3,rep,name=ops,proto3" json:"ops,omitempty"`
-	Timeout       *int64                 `protobuf:"varint,4,opt,name=timeout,proto3,oneof" json:"timeout,omitempty"`
+	Name          string                 `protobuf:"bytes,221892979,opt,name=name,proto3" json:"name,omitempty"`
+	Namespace     string                 `protobuf:"bytes,181310975,opt,name=namespace,proto3" json:"namespace,omitempty"`
+	Ops           []string               `protobuf:"bytes,404926737,rep,name=ops,proto3" json:"ops,omitempty"`
+	Timeout       *int64                 `protobuf:"varint,402036501,opt,name=timeout,proto3,oneof" json:"timeout,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1989,8 +1989,8 @@ func (x *ModelEntry) GetTimeout() int64 {
 // PackageBlock is the "package" block of Function, Sandbox, Service, Website, Worker.
 type PackageBlock struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
-	Name          string                 `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
-	Namespace     string                 `protobuf:"bytes,2,opt,name=namespace,proto3" json:"namespace,omitempty"`
+	Name          string                 `protobuf:"bytes,221892979,opt,name=name,proto3" json:"name,omitempty"`
+	Namespace     string                 `protobuf:"bytes,181310975,opt,name=namespace,proto3" json:"namespace,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -2042,7 +2042,7 @@ func (x *PackageBlock) GetNamespace() string {
 // ServicePortsEntry is one entry of "ports" in Service, keyed by name.
 type ServicePortsEntry struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
-	Number        int64                  `protobuf:"varint,1,opt,name=number,proto3" json:"number,omitempty"`
+	Number        int64                  `protobuf:"varint,467039369,opt,name=number,proto3" json:"number,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -2087,11 +2087,11 @@ func (x *ServicePortsEntry) GetNumber() int64 {
 // ServiceReadiness is the "readiness" block of Service.
 type ServiceReadiness struct {
 	state             protoimpl.MessageState `protogen:"open.v1"`
-	FunctionName      string                 `protobuf:"bytes,1,opt,name=function_name,json=functionName,proto3" json:"function_name,omitempty"`
-	FunctionNamespace string                 `protobuf:"bytes,2,opt,name=function_namespace,json=functionNamespace,proto3" json:"function_namespace,omitempty"`
-	HttpPath          string                 `protobuf:"bytes,3,opt,name=http_path,json=httpPath,proto3" json:"http_path,omitempty"`
-	HttpPort          string                 `protobuf:"bytes,4,opt,name=http_port,json=httpPort,proto3" json:"http_port,omitempty"`
-	Kind              string                 `protobuf:"bytes,5,opt,name=kind,proto3" json:"kind,omitempty"`
+	FunctionName      string                 `protobuf:"bytes,481235423,opt,name=function_name,json=functionName,proto3" json:"function_name,omitempty"`
+	FunctionNamespace string                 `protobuf:"bytes,339274388,opt,name=function_namespace,json=functionNamespace,proto3" json:"function_namespace,omitempty"`
+	HttpPath          string                 `protobuf:"bytes,325523611,opt,name=http_path,json=httpPath,proto3" json:"http_path,omitempty"`
+	HttpPort          string                 `protobuf:"bytes,166703483,opt,name=http_port,json=httpPort,proto3" json:"http_port,omitempty"`
+	Kind              string                 `protobuf:"bytes,420740514,opt,name=kind,proto3" json:"kind,omitempty"`
 	unknownFields     protoimpl.UnknownFields
 	sizeCache         protoimpl.SizeCache
 }
@@ -2164,10 +2164,10 @@ func (x *ServiceReadiness) GetKind() string {
 // SandboxEntry is one entry of "sandbox" in Agent, Bus, Cache, Certificate, Channel, Cron, Database, Function, Gateway, Mcp, Model, Package, Proxy, Replication, Sandbox, Secret, Service, Smtp, Ssh, Storage, Stream, Sync, Volume, Website, Worker, Workflow, Zone, keyed by name.
 type SandboxEntry struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
-	Name          string                 `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
-	Namespace     string                 `protobuf:"bytes,2,opt,name=namespace,proto3" json:"namespace,omitempty"`
-	Ops           []string               `protobuf:"bytes,3,rep,name=ops,proto3" json:"ops,omitempty"`
-	Timeout       *int64                 `protobuf:"varint,4,opt,name=timeout,proto3,oneof" json:"timeout,omitempty"`
+	Name          string                 `protobuf:"bytes,221892979,opt,name=name,proto3" json:"name,omitempty"`
+	Namespace     string                 `protobuf:"bytes,181310975,opt,name=namespace,proto3" json:"namespace,omitempty"`
+	Ops           []string               `protobuf:"bytes,404926737,rep,name=ops,proto3" json:"ops,omitempty"`
+	Timeout       *int64                 `protobuf:"varint,402036501,opt,name=timeout,proto3,oneof" json:"timeout,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -2233,8 +2233,8 @@ func (x *SandboxEntry) GetTimeout() int64 {
 // ServiceScale is the "scale" block of Service.
 type ServiceScale struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
-	Max           int64                  `protobuf:"varint,1,opt,name=max,proto3" json:"max,omitempty"`
-	Min           int64                  `protobuf:"varint,2,opt,name=min,proto3" json:"min,omitempty"`
+	Max           int64                  `protobuf:"varint,396557944,opt,name=max,proto3" json:"max,omitempty"`
+	Min           int64                  `protobuf:"varint,160391350,opt,name=min,proto3" json:"min,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -2286,10 +2286,10 @@ func (x *ServiceScale) GetMin() int64 {
 // SecretEntry is one entry of "secret" in Agent, Bus, Cache, Certificate, Channel, Cron, Database, Function, Gateway, Mcp, Model, Package, Proxy, Replication, Sandbox, Secret, Service, Smtp, Ssh, Storage, Stream, Sync, Volume, Website, Worker, Workflow, Zone, keyed by name.
 type SecretEntry struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
-	Name          string                 `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
-	Namespace     string                 `protobuf:"bytes,2,opt,name=namespace,proto3" json:"namespace,omitempty"`
-	Ops           []string               `protobuf:"bytes,3,rep,name=ops,proto3" json:"ops,omitempty"`
-	Timeout       *int64                 `protobuf:"varint,4,opt,name=timeout,proto3,oneof" json:"timeout,omitempty"`
+	Name          string                 `protobuf:"bytes,221892979,opt,name=name,proto3" json:"name,omitempty"`
+	Namespace     string                 `protobuf:"bytes,181310975,opt,name=namespace,proto3" json:"namespace,omitempty"`
+	Ops           []string               `protobuf:"bytes,404926737,rep,name=ops,proto3" json:"ops,omitempty"`
+	Timeout       *int64                 `protobuf:"varint,402036501,opt,name=timeout,proto3,oneof" json:"timeout,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -2355,10 +2355,10 @@ func (x *SecretEntry) GetTimeout() int64 {
 // StorageEntry is one entry of "storage" in Agent, Bus, Cache, Certificate, Channel, Cron, Database, Function, Gateway, Mcp, Model, Package, Proxy, Replication, Sandbox, Secret, Service, Smtp, Ssh, Storage, Stream, Sync, Volume, Website, Worker, Workflow, Zone, keyed by name.
 type StorageEntry struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
-	Name          string                 `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
-	Namespace     string                 `protobuf:"bytes,2,opt,name=namespace,proto3" json:"namespace,omitempty"`
-	Ops           []string               `protobuf:"bytes,3,rep,name=ops,proto3" json:"ops,omitempty"`
-	Timeout       *int64                 `protobuf:"varint,4,opt,name=timeout,proto3,oneof" json:"timeout,omitempty"`
+	Name          string                 `protobuf:"bytes,221892979,opt,name=name,proto3" json:"name,omitempty"`
+	Namespace     string                 `protobuf:"bytes,181310975,opt,name=namespace,proto3" json:"namespace,omitempty"`
+	Ops           []string               `protobuf:"bytes,404926737,rep,name=ops,proto3" json:"ops,omitempty"`
+	Timeout       *int64                 `protobuf:"varint,402036501,opt,name=timeout,proto3,oneof" json:"timeout,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -2424,11 +2424,11 @@ func (x *StorageEntry) GetTimeout() int64 {
 // StreamEntry is one entry of "stream" in Agent, Bus, Cache, Certificate, Channel, Cron, Database, Function, Gateway, Mcp, Model, Package, Proxy, Replication, Sandbox, Secret, Service, Smtp, Ssh, Storage, Stream, Sync, Volume, Website, Worker, Workflow, Zone, keyed by name.
 type StreamEntry struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
-	Deliver       *Deliver               `protobuf:"bytes,1,opt,name=deliver,proto3" json:"deliver,omitempty"`
-	Name          string                 `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
-	Namespace     string                 `protobuf:"bytes,3,opt,name=namespace,proto3" json:"namespace,omitempty"`
-	Ops           []string               `protobuf:"bytes,4,rep,name=ops,proto3" json:"ops,omitempty"`
-	Timeout       *int64                 `protobuf:"varint,5,opt,name=timeout,proto3,oneof" json:"timeout,omitempty"`
+	Deliver       *Deliver               `protobuf:"bytes,45416557,opt,name=deliver,proto3" json:"deliver,omitempty"`
+	Name          string                 `protobuf:"bytes,221892979,opt,name=name,proto3" json:"name,omitempty"`
+	Namespace     string                 `protobuf:"bytes,181310975,opt,name=namespace,proto3" json:"namespace,omitempty"`
+	Ops           []string               `protobuf:"bytes,404926737,rep,name=ops,proto3" json:"ops,omitempty"`
+	Timeout       *int64                 `protobuf:"varint,402036501,opt,name=timeout,proto3,oneof" json:"timeout,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -2501,11 +2501,11 @@ func (x *StreamEntry) GetTimeout() int64 {
 // SyncEntry is one entry of "sync" in Agent, Bus, Cache, Certificate, Channel, Cron, Database, Function, Gateway, Mcp, Model, Package, Proxy, Replication, Sandbox, Secret, Service, Smtp, Ssh, Storage, Stream, Sync, Volume, Website, Worker, Workflow, Zone, keyed by name.
 type SyncEntry struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
-	Deliver       *Deliver               `protobuf:"bytes,1,opt,name=deliver,proto3" json:"deliver,omitempty"`
-	Name          string                 `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
-	Namespace     string                 `protobuf:"bytes,3,opt,name=namespace,proto3" json:"namespace,omitempty"`
-	Ops           []string               `protobuf:"bytes,4,rep,name=ops,proto3" json:"ops,omitempty"`
-	Timeout       *int64                 `protobuf:"varint,5,opt,name=timeout,proto3,oneof" json:"timeout,omitempty"`
+	Deliver       *Deliver               `protobuf:"bytes,45416557,opt,name=deliver,proto3" json:"deliver,omitempty"`
+	Name          string                 `protobuf:"bytes,221892979,opt,name=name,proto3" json:"name,omitempty"`
+	Namespace     string                 `protobuf:"bytes,181310975,opt,name=namespace,proto3" json:"namespace,omitempty"`
+	Ops           []string               `protobuf:"bytes,404926737,rep,name=ops,proto3" json:"ops,omitempty"`
+	Timeout       *int64                 `protobuf:"varint,402036501,opt,name=timeout,proto3,oneof" json:"timeout,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -2578,9 +2578,9 @@ func (x *SyncEntry) GetTimeout() int64 {
 // VariablesEntry is one entry of "variables" in Agent, Function, Package, Sandbox, Service, Worker, keyed by name.
 type VariablesEntry struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
-	As            string                 `protobuf:"bytes,1,opt,name=as,proto3" json:"as,omitempty"`
-	Path          string                 `protobuf:"bytes,2,opt,name=path,proto3" json:"path,omitempty"`
-	Value         string                 `protobuf:"bytes,3,opt,name=value,proto3" json:"value,omitempty"`
+	As            string                 `protobuf:"bytes,505752648,opt,name=as,proto3" json:"as,omitempty"`
+	Path          string                 `protobuf:"bytes,75980995,opt,name=path,proto3" json:"path,omitempty"`
+	Value         string                 `protobuf:"bytes,39772037,opt,name=value,proto3" json:"value,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -2639,11 +2639,11 @@ func (x *VariablesEntry) GetValue() string {
 // VolumeEntry is one entry of "volume" in Agent, Bus, Cache, Certificate, Channel, Cron, Database, Function, Gateway, Mcp, Model, Package, Proxy, Replication, Sandbox, Secret, Service, Smtp, Ssh, Storage, Stream, Sync, Volume, Website, Worker, Workflow, Zone, keyed by name.
 type VolumeEntry struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
-	Name          string                 `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
-	Namespace     string                 `protobuf:"bytes,2,opt,name=namespace,proto3" json:"namespace,omitempty"`
-	Ops           []string               `protobuf:"bytes,3,rep,name=ops,proto3" json:"ops,omitempty"`
-	Path          string                 `protobuf:"bytes,4,opt,name=path,proto3" json:"path,omitempty"`
-	Timeout       *int64                 `protobuf:"varint,5,opt,name=timeout,proto3,oneof" json:"timeout,omitempty"`
+	Name          string                 `protobuf:"bytes,221892979,opt,name=name,proto3" json:"name,omitempty"`
+	Namespace     string                 `protobuf:"bytes,181310975,opt,name=namespace,proto3" json:"namespace,omitempty"`
+	Ops           []string               `protobuf:"bytes,404926737,rep,name=ops,proto3" json:"ops,omitempty"`
+	Path          string                 `protobuf:"bytes,75980995,opt,name=path,proto3" json:"path,omitempty"`
+	Timeout       *int64                 `protobuf:"varint,402036501,opt,name=timeout,proto3,oneof" json:"timeout,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -2716,10 +2716,10 @@ func (x *VolumeEntry) GetTimeout() int64 {
 // WorkerEntry is one entry of "worker" in Agent, Bus, Cache, Certificate, Channel, Cron, Database, Function, Gateway, Mcp, Model, Package, Proxy, Replication, Sandbox, Secret, Service, Smtp, Ssh, Storage, Stream, Sync, Volume, Website, Worker, Workflow, Zone, keyed by name.
 type WorkerEntry struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
-	Name          string                 `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
-	Namespace     string                 `protobuf:"bytes,2,opt,name=namespace,proto3" json:"namespace,omitempty"`
-	Ops           []string               `protobuf:"bytes,3,rep,name=ops,proto3" json:"ops,omitempty"`
-	Timeout       *int64                 `protobuf:"varint,4,opt,name=timeout,proto3,oneof" json:"timeout,omitempty"`
+	Name          string                 `protobuf:"bytes,221892979,opt,name=name,proto3" json:"name,omitempty"`
+	Namespace     string                 `protobuf:"bytes,181310975,opt,name=namespace,proto3" json:"namespace,omitempty"`
+	Ops           []string               `protobuf:"bytes,404926737,rep,name=ops,proto3" json:"ops,omitempty"`
+	Timeout       *int64                 `protobuf:"varint,402036501,opt,name=timeout,proto3,oneof" json:"timeout,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -2785,10 +2785,10 @@ func (x *WorkerEntry) GetTimeout() int64 {
 // WorkflowEntry is one entry of "workflow" in Agent, Bus, Cache, Certificate, Channel, Cron, Database, Function, Gateway, Mcp, Model, Package, Proxy, Replication, Sandbox, Secret, Service, Smtp, Ssh, Storage, Stream, Sync, Volume, Website, Worker, Workflow, Zone, keyed by name.
 type WorkflowEntry struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
-	Name          string                 `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
-	Namespace     string                 `protobuf:"bytes,2,opt,name=namespace,proto3" json:"namespace,omitempty"`
-	Ops           []string               `protobuf:"bytes,3,rep,name=ops,proto3" json:"ops,omitempty"`
-	Timeout       *int64                 `protobuf:"varint,4,opt,name=timeout,proto3,oneof" json:"timeout,omitempty"`
+	Name          string                 `protobuf:"bytes,221892979,opt,name=name,proto3" json:"name,omitempty"`
+	Namespace     string                 `protobuf:"bytes,181310975,opt,name=namespace,proto3" json:"namespace,omitempty"`
+	Ops           []string               `protobuf:"bytes,404926737,rep,name=ops,proto3" json:"ops,omitempty"`
+	Timeout       *int64                 `protobuf:"varint,402036501,opt,name=timeout,proto3,oneof" json:"timeout,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -2854,32 +2854,32 @@ func (x *WorkflowEntry) GetTimeout() int64 {
 // Function is one function, by its identity.
 type Function struct {
 	state         protoimpl.MessageState     `protogen:"open.v1"`
-	Agent         map[string]*AgentEntry     `protobuf:"bytes,1,rep,name=agent,proto3" json:"agent,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Authorizer    *Authorizer                `protobuf:"bytes,2,opt,name=authorizer,proto3" json:"authorizer,omitempty"`
-	Bus           map[string]*BusEntry       `protobuf:"bytes,3,rep,name=bus,proto3" json:"bus,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Cache         map[string]*CacheEntry     `protobuf:"bytes,4,rep,name=cache,proto3" json:"cache,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Channel       map[string]*ChannelEntry   `protobuf:"bytes,5,rep,name=channel,proto3" json:"channel,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Database      map[string]*DatabaseEntry  `protobuf:"bytes,6,rep,name=database,proto3" json:"database,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Description   string                     `protobuf:"bytes,7,opt,name=description,proto3" json:"description,omitempty"`
-	Egress        []string                   `protobuf:"bytes,8,rep,name=egress,proto3" json:"egress,omitempty"`
-	Execution     *FunctionExecution         `protobuf:"bytes,9,opt,name=execution,proto3" json:"execution,omitempty"`
-	Function      map[string]*FunctionEntry  `protobuf:"bytes,10,rep,name=function,proto3" json:"function,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Id            string                     `protobuf:"bytes,11,opt,name=id,proto3" json:"id,omitempty"`
-	Implements    string                     `protobuf:"bytes,12,opt,name=implements,proto3" json:"implements,omitempty"`
-	Mcp           map[string]*McpEntry       `protobuf:"bytes,13,rep,name=mcp,proto3" json:"mcp,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Model         map[string]*ModelEntry     `protobuf:"bytes,14,rep,name=model,proto3" json:"model,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Name          string                     `protobuf:"bytes,15,opt,name=name,proto3" json:"name,omitempty"`
-	Package       *PackageBlock              `protobuf:"bytes,16,opt,name=package,proto3" json:"package,omitempty"`
-	Sandbox       map[string]*SandboxEntry   `protobuf:"bytes,17,rep,name=sandbox,proto3" json:"sandbox,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Secret        map[string]*SecretEntry    `protobuf:"bytes,18,rep,name=secret,proto3" json:"secret,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Storage       map[string]*StorageEntry   `protobuf:"bytes,19,rep,name=storage,proto3" json:"storage,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Stream        map[string]*StreamEntry    `protobuf:"bytes,20,rep,name=stream,proto3" json:"stream,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Sync          map[string]*SyncEntry      `protobuf:"bytes,21,rep,name=sync,proto3" json:"sync,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Tags          []string                   `protobuf:"bytes,22,rep,name=tags,proto3" json:"tags,omitempty"`
-	Variables     map[string]*VariablesEntry `protobuf:"bytes,23,rep,name=variables,proto3" json:"variables,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Volume        map[string]*VolumeEntry    `protobuf:"bytes,24,rep,name=volume,proto3" json:"volume,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Worker        map[string]*WorkerEntry    `protobuf:"bytes,25,rep,name=worker,proto3" json:"worker,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Workflow      map[string]*WorkflowEntry  `protobuf:"bytes,26,rep,name=workflow,proto3" json:"workflow,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Agent         map[string]*AgentEntry     `protobuf:"bytes,266861921,rep,name=agent,proto3" json:"agent,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Authorizer    *Authorizer                `protobuf:"bytes,313470451,opt,name=authorizer,proto3" json:"authorizer,omitempty"`
+	Bus           map[string]*BusEntry       `protobuf:"bytes,534084020,rep,name=bus,proto3" json:"bus,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Cache         map[string]*CacheEntry     `protobuf:"bytes,106805175,rep,name=cache,proto3" json:"cache,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Channel       map[string]*ChannelEntry   `protobuf:"bytes,29514358,rep,name=channel,proto3" json:"channel,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Database      map[string]*DatabaseEntry  `protobuf:"bytes,23459118,rep,name=database,proto3" json:"database,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Description   string                     `protobuf:"bytes,342836027,opt,name=description,proto3" json:"description,omitempty"`
+	Egress        []string                   `protobuf:"bytes,386684784,rep,name=egress,proto3" json:"egress,omitempty"`
+	Execution     *FunctionExecution         `protobuf:"bytes,217181945,opt,name=execution,proto3" json:"execution,omitempty"`
+	Function      map[string]*FunctionEntry  `protobuf:"bytes,517363158,rep,name=function,proto3" json:"function,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Id            string                     `protobuf:"bytes,389575346,opt,name=id,proto3" json:"id,omitempty"`
+	Implements    string                     `protobuf:"bytes,487536044,opt,name=implements,proto3" json:"implements,omitempty"`
+	Mcp           map[string]*McpEntry       `protobuf:"bytes,195623874,rep,name=mcp,proto3" json:"mcp,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Model         map[string]*ModelEntry     `protobuf:"bytes,277577168,rep,name=model,proto3" json:"model,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Name          string                     `protobuf:"bytes,221892979,opt,name=name,proto3" json:"name,omitempty"`
+	Package       *PackageBlock              `protobuf:"bytes,289095560,opt,name=package,proto3" json:"package,omitempty"`
+	Sandbox       map[string]*SandboxEntry   `protobuf:"bytes,438301827,rep,name=sandbox,proto3" json:"sandbox,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Secret        map[string]*SecretEntry    `protobuf:"bytes,108820661,rep,name=secret,proto3" json:"secret,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Storage       map[string]*StorageEntry   `protobuf:"bytes,30056015,rep,name=storage,proto3" json:"storage,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Stream        map[string]*StreamEntry    `protobuf:"bytes,527399200,rep,name=stream,proto3" json:"stream,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Sync          map[string]*SyncEntry      `protobuf:"bytes,159044483,rep,name=sync,proto3" json:"sync,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Tags          []string                   `protobuf:"bytes,337054440,rep,name=tags,proto3" json:"tags,omitempty"`
+	Variables     map[string]*VariablesEntry `protobuf:"bytes,162228884,rep,name=variables,proto3" json:"variables,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Volume        map[string]*VolumeEntry    `protobuf:"bytes,249590113,rep,name=volume,proto3" json:"volume,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Worker        map[string]*WorkerEntry    `protobuf:"bytes,365841124,rep,name=worker,proto3" json:"worker,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Workflow      map[string]*WorkflowEntry  `protobuf:"bytes,292387824,rep,name=workflow,proto3" json:"workflow,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -3099,8 +3099,8 @@ func (x *Function) GetWorkflow() map[string]*WorkflowEntry {
 // Authorizer is the "authorizer" block of Agent, Bus, Cache, Channel, Database, Function, Gateway, Mcp, Model, Proxy, Sandbox, Secret, Smtp, Ssh, Storage, Stream, Sync, Volume, Worker, Workflow.
 type Authorizer struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
-	Name          string                 `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
-	Namespace     string                 `protobuf:"bytes,2,opt,name=namespace,proto3" json:"namespace,omitempty"`
+	Name          string                 `protobuf:"bytes,221892979,opt,name=name,proto3" json:"name,omitempty"`
+	Namespace     string                 `protobuf:"bytes,181310975,opt,name=namespace,proto3" json:"namespace,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -3152,10 +3152,10 @@ func (x *Authorizer) GetNamespace() string {
 // FunctionExecution is the "execution" block of Function.
 type FunctionExecution struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
-	Call          string                 `protobuf:"bytes,1,opt,name=call,proto3" json:"call,omitempty"`
-	Cpu           *int64                 `protobuf:"varint,2,opt,name=cpu,proto3,oneof" json:"cpu,omitempty"`
-	Memory        int64                  `protobuf:"varint,3,opt,name=memory,proto3" json:"memory,omitempty"`
-	Timeout       int64                  `protobuf:"varint,4,opt,name=timeout,proto3" json:"timeout,omitempty"`
+	Call          string                 `protobuf:"bytes,334601247,opt,name=call,proto3" json:"call,omitempty"`
+	Cpu           *int64                 `protobuf:"varint,424351953,opt,name=cpu,proto3,oneof" json:"cpu,omitempty"`
+	Memory        int64                  `protobuf:"varint,82445627,opt,name=memory,proto3" json:"memory,omitempty"`
+	Timeout       int64                  `protobuf:"varint,402036501,opt,name=timeout,proto3" json:"timeout,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -3221,32 +3221,32 @@ func (x *FunctionExecution) GetTimeout() int64 {
 // Worker is one worker, by its identity.
 type Worker struct {
 	state         protoimpl.MessageState     `protogen:"open.v1"`
-	Agent         map[string]*AgentEntry     `protobuf:"bytes,1,rep,name=agent,proto3" json:"agent,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Authorizer    *Authorizer                `protobuf:"bytes,2,opt,name=authorizer,proto3" json:"authorizer,omitempty"`
-	Bus           map[string]*BusEntry       `protobuf:"bytes,3,rep,name=bus,proto3" json:"bus,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Cache         map[string]*CacheEntry     `protobuf:"bytes,4,rep,name=cache,proto3" json:"cache,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Channel       map[string]*ChannelEntry   `protobuf:"bytes,5,rep,name=channel,proto3" json:"channel,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Database      map[string]*DatabaseEntry  `protobuf:"bytes,6,rep,name=database,proto3" json:"database,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Description   string                     `protobuf:"bytes,7,opt,name=description,proto3" json:"description,omitempty"`
-	Egress        []string                   `protobuf:"bytes,8,rep,name=egress,proto3" json:"egress,omitempty"`
-	Execution     *WorkerExecution           `protobuf:"bytes,9,opt,name=execution,proto3" json:"execution,omitempty"`
-	Function      map[string]*FunctionEntry  `protobuf:"bytes,10,rep,name=function,proto3" json:"function,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Id            string                     `protobuf:"bytes,11,opt,name=id,proto3" json:"id,omitempty"`
-	Implements    string                     `protobuf:"bytes,12,opt,name=implements,proto3" json:"implements,omitempty"`
-	Mcp           map[string]*McpEntry       `protobuf:"bytes,13,rep,name=mcp,proto3" json:"mcp,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Model         map[string]*ModelEntry     `protobuf:"bytes,14,rep,name=model,proto3" json:"model,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Name          string                     `protobuf:"bytes,15,opt,name=name,proto3" json:"name,omitempty"`
-	Package       *PackageBlock              `protobuf:"bytes,16,opt,name=package,proto3" json:"package,omitempty"`
-	Sandbox       map[string]*SandboxEntry   `protobuf:"bytes,17,rep,name=sandbox,proto3" json:"sandbox,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Secret        map[string]*SecretEntry    `protobuf:"bytes,18,rep,name=secret,proto3" json:"secret,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Storage       map[string]*StorageEntry   `protobuf:"bytes,19,rep,name=storage,proto3" json:"storage,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Stream        map[string]*StreamEntry    `protobuf:"bytes,20,rep,name=stream,proto3" json:"stream,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Sync          map[string]*SyncEntry      `protobuf:"bytes,21,rep,name=sync,proto3" json:"sync,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Tags          []string                   `protobuf:"bytes,22,rep,name=tags,proto3" json:"tags,omitempty"`
-	Variables     map[string]*VariablesEntry `protobuf:"bytes,23,rep,name=variables,proto3" json:"variables,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Volume        map[string]*VolumeEntry    `protobuf:"bytes,24,rep,name=volume,proto3" json:"volume,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Worker        map[string]*WorkerEntry    `protobuf:"bytes,25,rep,name=worker,proto3" json:"worker,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Workflow      map[string]*WorkflowEntry  `protobuf:"bytes,26,rep,name=workflow,proto3" json:"workflow,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Agent         map[string]*AgentEntry     `protobuf:"bytes,266861921,rep,name=agent,proto3" json:"agent,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Authorizer    *Authorizer                `protobuf:"bytes,313470451,opt,name=authorizer,proto3" json:"authorizer,omitempty"`
+	Bus           map[string]*BusEntry       `protobuf:"bytes,534084020,rep,name=bus,proto3" json:"bus,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Cache         map[string]*CacheEntry     `protobuf:"bytes,106805175,rep,name=cache,proto3" json:"cache,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Channel       map[string]*ChannelEntry   `protobuf:"bytes,29514358,rep,name=channel,proto3" json:"channel,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Database      map[string]*DatabaseEntry  `protobuf:"bytes,23459118,rep,name=database,proto3" json:"database,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Description   string                     `protobuf:"bytes,342836027,opt,name=description,proto3" json:"description,omitempty"`
+	Egress        []string                   `protobuf:"bytes,386684784,rep,name=egress,proto3" json:"egress,omitempty"`
+	Execution     *WorkerExecution           `protobuf:"bytes,217181945,opt,name=execution,proto3" json:"execution,omitempty"`
+	Function      map[string]*FunctionEntry  `protobuf:"bytes,517363158,rep,name=function,proto3" json:"function,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Id            string                     `protobuf:"bytes,389575346,opt,name=id,proto3" json:"id,omitempty"`
+	Implements    string                     `protobuf:"bytes,487536044,opt,name=implements,proto3" json:"implements,omitempty"`
+	Mcp           map[string]*McpEntry       `protobuf:"bytes,195623874,rep,name=mcp,proto3" json:"mcp,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Model         map[string]*ModelEntry     `protobuf:"bytes,277577168,rep,name=model,proto3" json:"model,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Name          string                     `protobuf:"bytes,221892979,opt,name=name,proto3" json:"name,omitempty"`
+	Package       *PackageBlock              `protobuf:"bytes,289095560,opt,name=package,proto3" json:"package,omitempty"`
+	Sandbox       map[string]*SandboxEntry   `protobuf:"bytes,438301827,rep,name=sandbox,proto3" json:"sandbox,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Secret        map[string]*SecretEntry    `protobuf:"bytes,108820661,rep,name=secret,proto3" json:"secret,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Storage       map[string]*StorageEntry   `protobuf:"bytes,30056015,rep,name=storage,proto3" json:"storage,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Stream        map[string]*StreamEntry    `protobuf:"bytes,527399200,rep,name=stream,proto3" json:"stream,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Sync          map[string]*SyncEntry      `protobuf:"bytes,159044483,rep,name=sync,proto3" json:"sync,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Tags          []string                   `protobuf:"bytes,337054440,rep,name=tags,proto3" json:"tags,omitempty"`
+	Variables     map[string]*VariablesEntry `protobuf:"bytes,162228884,rep,name=variables,proto3" json:"variables,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Volume        map[string]*VolumeEntry    `protobuf:"bytes,249590113,rep,name=volume,proto3" json:"volume,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Worker        map[string]*WorkerEntry    `protobuf:"bytes,365841124,rep,name=worker,proto3" json:"worker,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Workflow      map[string]*WorkflowEntry  `protobuf:"bytes,292387824,rep,name=workflow,proto3" json:"workflow,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -3466,10 +3466,10 @@ func (x *Worker) GetWorkflow() map[string]*WorkflowEntry {
 // WorkerExecution is the "execution" block of Worker.
 type WorkerExecution struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
-	Call          string                 `protobuf:"bytes,1,opt,name=call,proto3" json:"call,omitempty"`
-	Cpu           *int64                 `protobuf:"varint,2,opt,name=cpu,proto3,oneof" json:"cpu,omitempty"`
-	Memory        int64                  `protobuf:"varint,3,opt,name=memory,proto3" json:"memory,omitempty"`
-	Timeout       int64                  `protobuf:"varint,4,opt,name=timeout,proto3" json:"timeout,omitempty"`
+	Call          string                 `protobuf:"bytes,334601247,opt,name=call,proto3" json:"call,omitempty"`
+	Cpu           *int64                 `protobuf:"varint,424351953,opt,name=cpu,proto3,oneof" json:"cpu,omitempty"`
+	Memory        int64                  `protobuf:"varint,82445627,opt,name=memory,proto3" json:"memory,omitempty"`
+	Timeout       int64                  `protobuf:"varint,402036501,opt,name=timeout,proto3" json:"timeout,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -3535,32 +3535,32 @@ func (x *WorkerExecution) GetTimeout() int64 {
 // Sandbox is one sandbox, by its identity.
 type Sandbox struct {
 	state         protoimpl.MessageState     `protogen:"open.v1"`
-	Agent         map[string]*AgentEntry     `protobuf:"bytes,1,rep,name=agent,proto3" json:"agent,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Authorizer    *Authorizer                `protobuf:"bytes,2,opt,name=authorizer,proto3" json:"authorizer,omitempty"`
-	Bus           map[string]*BusEntry       `protobuf:"bytes,3,rep,name=bus,proto3" json:"bus,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Cache         map[string]*CacheEntry     `protobuf:"bytes,4,rep,name=cache,proto3" json:"cache,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Channel       map[string]*ChannelEntry   `protobuf:"bytes,5,rep,name=channel,proto3" json:"channel,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Database      map[string]*DatabaseEntry  `protobuf:"bytes,6,rep,name=database,proto3" json:"database,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Description   string                     `protobuf:"bytes,7,opt,name=description,proto3" json:"description,omitempty"`
-	Egress        []string                   `protobuf:"bytes,8,rep,name=egress,proto3" json:"egress,omitempty"`
-	Execution     *SandboxExecution          `protobuf:"bytes,9,opt,name=execution,proto3" json:"execution,omitempty"`
-	Function      map[string]*FunctionEntry  `protobuf:"bytes,10,rep,name=function,proto3" json:"function,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Id            string                     `protobuf:"bytes,11,opt,name=id,proto3" json:"id,omitempty"`
-	Lifetime      *SandboxLifetime           `protobuf:"bytes,12,opt,name=lifetime,proto3" json:"lifetime,omitempty"`
-	Mcp           map[string]*McpEntry       `protobuf:"bytes,13,rep,name=mcp,proto3" json:"mcp,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Model         map[string]*ModelEntry     `protobuf:"bytes,14,rep,name=model,proto3" json:"model,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Name          string                     `protobuf:"bytes,15,opt,name=name,proto3" json:"name,omitempty"`
-	Package       *PackageBlock              `protobuf:"bytes,16,opt,name=package,proto3" json:"package,omitempty"`
-	Sandbox       map[string]*SandboxEntry   `protobuf:"bytes,17,rep,name=sandbox,proto3" json:"sandbox,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Secret        map[string]*SecretEntry    `protobuf:"bytes,18,rep,name=secret,proto3" json:"secret,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Storage       map[string]*StorageEntry   `protobuf:"bytes,19,rep,name=storage,proto3" json:"storage,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Stream        map[string]*StreamEntry    `protobuf:"bytes,20,rep,name=stream,proto3" json:"stream,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Sync          map[string]*SyncEntry      `protobuf:"bytes,21,rep,name=sync,proto3" json:"sync,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Tags          []string                   `protobuf:"bytes,22,rep,name=tags,proto3" json:"tags,omitempty"`
-	Variables     map[string]*VariablesEntry `protobuf:"bytes,23,rep,name=variables,proto3" json:"variables,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Volume        map[string]*VolumeEntry    `protobuf:"bytes,24,rep,name=volume,proto3" json:"volume,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Worker        map[string]*WorkerEntry    `protobuf:"bytes,25,rep,name=worker,proto3" json:"worker,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Workflow      map[string]*WorkflowEntry  `protobuf:"bytes,26,rep,name=workflow,proto3" json:"workflow,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Agent         map[string]*AgentEntry     `protobuf:"bytes,266861921,rep,name=agent,proto3" json:"agent,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Authorizer    *Authorizer                `protobuf:"bytes,313470451,opt,name=authorizer,proto3" json:"authorizer,omitempty"`
+	Bus           map[string]*BusEntry       `protobuf:"bytes,534084020,rep,name=bus,proto3" json:"bus,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Cache         map[string]*CacheEntry     `protobuf:"bytes,106805175,rep,name=cache,proto3" json:"cache,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Channel       map[string]*ChannelEntry   `protobuf:"bytes,29514358,rep,name=channel,proto3" json:"channel,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Database      map[string]*DatabaseEntry  `protobuf:"bytes,23459118,rep,name=database,proto3" json:"database,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Description   string                     `protobuf:"bytes,342836027,opt,name=description,proto3" json:"description,omitempty"`
+	Egress        []string                   `protobuf:"bytes,386684784,rep,name=egress,proto3" json:"egress,omitempty"`
+	Execution     *SandboxExecution          `protobuf:"bytes,217181945,opt,name=execution,proto3" json:"execution,omitempty"`
+	Function      map[string]*FunctionEntry  `protobuf:"bytes,517363158,rep,name=function,proto3" json:"function,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Id            string                     `protobuf:"bytes,389575346,opt,name=id,proto3" json:"id,omitempty"`
+	Lifetime      *SandboxLifetime           `protobuf:"bytes,303216553,opt,name=lifetime,proto3" json:"lifetime,omitempty"`
+	Mcp           map[string]*McpEntry       `protobuf:"bytes,195623874,rep,name=mcp,proto3" json:"mcp,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Model         map[string]*ModelEntry     `protobuf:"bytes,277577168,rep,name=model,proto3" json:"model,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Name          string                     `protobuf:"bytes,221892979,opt,name=name,proto3" json:"name,omitempty"`
+	Package       *PackageBlock              `protobuf:"bytes,289095560,opt,name=package,proto3" json:"package,omitempty"`
+	Sandbox       map[string]*SandboxEntry   `protobuf:"bytes,438301827,rep,name=sandbox,proto3" json:"sandbox,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Secret        map[string]*SecretEntry    `protobuf:"bytes,108820661,rep,name=secret,proto3" json:"secret,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Storage       map[string]*StorageEntry   `protobuf:"bytes,30056015,rep,name=storage,proto3" json:"storage,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Stream        map[string]*StreamEntry    `protobuf:"bytes,527399200,rep,name=stream,proto3" json:"stream,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Sync          map[string]*SyncEntry      `protobuf:"bytes,159044483,rep,name=sync,proto3" json:"sync,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Tags          []string                   `protobuf:"bytes,337054440,rep,name=tags,proto3" json:"tags,omitempty"`
+	Variables     map[string]*VariablesEntry `protobuf:"bytes,162228884,rep,name=variables,proto3" json:"variables,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Volume        map[string]*VolumeEntry    `protobuf:"bytes,249590113,rep,name=volume,proto3" json:"volume,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Worker        map[string]*WorkerEntry    `protobuf:"bytes,365841124,rep,name=worker,proto3" json:"worker,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Workflow      map[string]*WorkflowEntry  `protobuf:"bytes,292387824,rep,name=workflow,proto3" json:"workflow,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -3780,8 +3780,8 @@ func (x *Sandbox) GetWorkflow() map[string]*WorkflowEntry {
 // SandboxExecution is the "execution" block of Sandbox.
 type SandboxExecution struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
-	Cpu           *int64                 `protobuf:"varint,1,opt,name=cpu,proto3,oneof" json:"cpu,omitempty"`
-	Memory        int64                  `protobuf:"varint,2,opt,name=memory,proto3" json:"memory,omitempty"`
+	Cpu           *int64                 `protobuf:"varint,424351953,opt,name=cpu,proto3,oneof" json:"cpu,omitempty"`
+	Memory        int64                  `protobuf:"varint,82445627,opt,name=memory,proto3" json:"memory,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -3833,8 +3833,8 @@ func (x *SandboxExecution) GetMemory() int64 {
 // SandboxLifetime is the "lifetime" block of Sandbox.
 type SandboxLifetime struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
-	Idle          *int64                 `protobuf:"varint,1,opt,name=idle,proto3,oneof" json:"idle,omitempty"`
-	Max           *int64                 `protobuf:"varint,2,opt,name=max,proto3,oneof" json:"max,omitempty"`
+	Idle          *int64                 `protobuf:"varint,50457330,opt,name=idle,proto3,oneof" json:"idle,omitempty"`
+	Max           *int64                 `protobuf:"varint,396557944,opt,name=max,proto3,oneof" json:"max,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -3886,30 +3886,30 @@ func (x *SandboxLifetime) GetMax() int64 {
 // Cron is one cron, by its identity.
 type Cron struct {
 	state         protoimpl.MessageState    `protogen:"open.v1"`
-	Agent         map[string]*AgentEntry    `protobuf:"bytes,1,rep,name=agent,proto3" json:"agent,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Bus           map[string]*BusEntry      `protobuf:"bytes,2,rep,name=bus,proto3" json:"bus,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Cache         map[string]*CacheEntry    `protobuf:"bytes,3,rep,name=cache,proto3" json:"cache,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Channel       map[string]*ChannelEntry  `protobuf:"bytes,4,rep,name=channel,proto3" json:"channel,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Database      map[string]*DatabaseEntry `protobuf:"bytes,5,rep,name=database,proto3" json:"database,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Description   string                    `protobuf:"bytes,6,opt,name=description,proto3" json:"description,omitempty"`
-	Function      map[string]*FunctionEntry `protobuf:"bytes,7,rep,name=function,proto3" json:"function,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Id            string                    `protobuf:"bytes,8,opt,name=id,proto3" json:"id,omitempty"`
-	Jitter        *int64                    `protobuf:"varint,9,opt,name=jitter,proto3,oneof" json:"jitter,omitempty"`
-	Mcp           map[string]*McpEntry      `protobuf:"bytes,10,rep,name=mcp,proto3" json:"mcp,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Model         map[string]*ModelEntry    `protobuf:"bytes,11,rep,name=model,proto3" json:"model,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Name          string                    `protobuf:"bytes,12,opt,name=name,proto3" json:"name,omitempty"`
-	OnOverlap     string                    `protobuf:"bytes,13,opt,name=on_overlap,json=onOverlap,proto3" json:"on_overlap,omitempty"`
-	Sandbox       map[string]*SandboxEntry  `protobuf:"bytes,14,rep,name=sandbox,proto3" json:"sandbox,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Schedule      string                    `protobuf:"bytes,15,opt,name=schedule,proto3" json:"schedule,omitempty"`
-	Secret        map[string]*SecretEntry   `protobuf:"bytes,16,rep,name=secret,proto3" json:"secret,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Storage       map[string]*StorageEntry  `protobuf:"bytes,17,rep,name=storage,proto3" json:"storage,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Stream        map[string]*StreamEntry   `protobuf:"bytes,18,rep,name=stream,proto3" json:"stream,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Sync          map[string]*SyncEntry     `protobuf:"bytes,19,rep,name=sync,proto3" json:"sync,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Tags          []string                  `protobuf:"bytes,20,rep,name=tags,proto3" json:"tags,omitempty"`
-	Timezone      string                    `protobuf:"bytes,21,opt,name=timezone,proto3" json:"timezone,omitempty"`
-	Volume        map[string]*VolumeEntry   `protobuf:"bytes,22,rep,name=volume,proto3" json:"volume,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Worker        map[string]*WorkerEntry   `protobuf:"bytes,23,rep,name=worker,proto3" json:"worker,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Workflow      map[string]*WorkflowEntry `protobuf:"bytes,24,rep,name=workflow,proto3" json:"workflow,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Agent         map[string]*AgentEntry    `protobuf:"bytes,266861921,rep,name=agent,proto3" json:"agent,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Bus           map[string]*BusEntry      `protobuf:"bytes,534084020,rep,name=bus,proto3" json:"bus,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Cache         map[string]*CacheEntry    `protobuf:"bytes,106805175,rep,name=cache,proto3" json:"cache,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Channel       map[string]*ChannelEntry  `protobuf:"bytes,29514358,rep,name=channel,proto3" json:"channel,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Database      map[string]*DatabaseEntry `protobuf:"bytes,23459118,rep,name=database,proto3" json:"database,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Description   string                    `protobuf:"bytes,342836027,opt,name=description,proto3" json:"description,omitempty"`
+	Function      map[string]*FunctionEntry `protobuf:"bytes,517363158,rep,name=function,proto3" json:"function,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Id            string                    `protobuf:"bytes,389575346,opt,name=id,proto3" json:"id,omitempty"`
+	Jitter        *int64                    `protobuf:"varint,33856572,opt,name=jitter,proto3,oneof" json:"jitter,omitempty"`
+	Mcp           map[string]*McpEntry      `protobuf:"bytes,195623874,rep,name=mcp,proto3" json:"mcp,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Model         map[string]*ModelEntry    `protobuf:"bytes,277577168,rep,name=model,proto3" json:"model,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Name          string                    `protobuf:"bytes,221892979,opt,name=name,proto3" json:"name,omitempty"`
+	OnOverlap     string                    `protobuf:"bytes,177562703,opt,name=on_overlap,json=onOverlap,proto3" json:"on_overlap,omitempty"`
+	Sandbox       map[string]*SandboxEntry  `protobuf:"bytes,438301827,rep,name=sandbox,proto3" json:"sandbox,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Schedule      string                    `protobuf:"bytes,170321730,opt,name=schedule,proto3" json:"schedule,omitempty"`
+	Secret        map[string]*SecretEntry   `protobuf:"bytes,108820661,rep,name=secret,proto3" json:"secret,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Storage       map[string]*StorageEntry  `protobuf:"bytes,30056015,rep,name=storage,proto3" json:"storage,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Stream        map[string]*StreamEntry   `protobuf:"bytes,527399200,rep,name=stream,proto3" json:"stream,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Sync          map[string]*SyncEntry     `protobuf:"bytes,159044483,rep,name=sync,proto3" json:"sync,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Tags          []string                  `protobuf:"bytes,337054440,rep,name=tags,proto3" json:"tags,omitempty"`
+	Timezone      string                    `protobuf:"bytes,190621336,opt,name=timezone,proto3" json:"timezone,omitempty"`
+	Volume        map[string]*VolumeEntry   `protobuf:"bytes,249590113,rep,name=volume,proto3" json:"volume,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Worker        map[string]*WorkerEntry   `protobuf:"bytes,365841124,rep,name=worker,proto3" json:"worker,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Workflow      map[string]*WorkflowEntry `protobuf:"bytes,292387824,rep,name=workflow,proto3" json:"workflow,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -4115,32 +4115,32 @@ func (x *Cron) GetWorkflow() map[string]*WorkflowEntry {
 // Package is one package, by its identity.
 type Package struct {
 	state         protoimpl.MessageState     `protogen:"open.v1"`
-	Agent         map[string]*AgentEntry     `protobuf:"bytes,1,rep,name=agent,proto3" json:"agent,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Build         *PackageBuild              `protobuf:"bytes,2,opt,name=build,proto3" json:"build,omitempty"`
-	Bus           map[string]*BusEntry       `protobuf:"bytes,3,rep,name=bus,proto3" json:"bus,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Cache         map[string]*CacheEntry     `protobuf:"bytes,4,rep,name=cache,proto3" json:"cache,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Channel       map[string]*ChannelEntry   `protobuf:"bytes,5,rep,name=channel,proto3" json:"channel,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Database      map[string]*DatabaseEntry  `protobuf:"bytes,6,rep,name=database,proto3" json:"database,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Description   string                     `protobuf:"bytes,7,opt,name=description,proto3" json:"description,omitempty"`
-	Function      map[string]*FunctionEntry  `protobuf:"bytes,8,rep,name=function,proto3" json:"function,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Id            string                     `protobuf:"bytes,9,opt,name=id,proto3" json:"id,omitempty"`
-	Mcp           map[string]*McpEntry       `protobuf:"bytes,10,rep,name=mcp,proto3" json:"mcp,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Model         map[string]*ModelEntry     `protobuf:"bytes,11,rep,name=model,proto3" json:"model,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Name          string                     `protobuf:"bytes,12,opt,name=name,proto3" json:"name,omitempty"`
-	Output        string                     `protobuf:"bytes,13,opt,name=output,proto3" json:"output,omitempty"`
-	Sandbox       map[string]*SandboxEntry   `protobuf:"bytes,14,rep,name=sandbox,proto3" json:"sandbox,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Secret        map[string]*SecretEntry    `protobuf:"bytes,15,rep,name=secret,proto3" json:"secret,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Source        *PackageSource             `protobuf:"bytes,16,opt,name=source,proto3" json:"source,omitempty"`
-	Storage       map[string]*StorageEntry   `protobuf:"bytes,17,rep,name=storage,proto3" json:"storage,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Stream        map[string]*StreamEntry    `protobuf:"bytes,18,rep,name=stream,proto3" json:"stream,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Sync          map[string]*SyncEntry      `protobuf:"bytes,19,rep,name=sync,proto3" json:"sync,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Tags          []string                   `protobuf:"bytes,20,rep,name=tags,proto3" json:"tags,omitempty"`
-	Type          string                     `protobuf:"bytes,21,opt,name=type,proto3" json:"type,omitempty"`
-	Variables     map[string]*VariablesEntry `protobuf:"bytes,22,rep,name=variables,proto3" json:"variables,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Volume        map[string]*VolumeEntry    `protobuf:"bytes,23,rep,name=volume,proto3" json:"volume,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Watch         []string                   `protobuf:"bytes,24,rep,name=watch,proto3" json:"watch,omitempty"`
-	Worker        map[string]*WorkerEntry    `protobuf:"bytes,25,rep,name=worker,proto3" json:"worker,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Workflow      map[string]*WorkflowEntry  `protobuf:"bytes,26,rep,name=workflow,proto3" json:"workflow,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Agent         map[string]*AgentEntry     `protobuf:"bytes,266861921,rep,name=agent,proto3" json:"agent,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Build         *PackageBuild              `protobuf:"bytes,60558850,opt,name=build,proto3" json:"build,omitempty"`
+	Bus           map[string]*BusEntry       `protobuf:"bytes,534084020,rep,name=bus,proto3" json:"bus,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Cache         map[string]*CacheEntry     `protobuf:"bytes,106805175,rep,name=cache,proto3" json:"cache,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Channel       map[string]*ChannelEntry   `protobuf:"bytes,29514358,rep,name=channel,proto3" json:"channel,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Database      map[string]*DatabaseEntry  `protobuf:"bytes,23459118,rep,name=database,proto3" json:"database,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Description   string                     `protobuf:"bytes,342836027,opt,name=description,proto3" json:"description,omitempty"`
+	Function      map[string]*FunctionEntry  `protobuf:"bytes,517363158,rep,name=function,proto3" json:"function,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Id            string                     `protobuf:"bytes,389575346,opt,name=id,proto3" json:"id,omitempty"`
+	Mcp           map[string]*McpEntry       `protobuf:"bytes,195623874,rep,name=mcp,proto3" json:"mcp,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Model         map[string]*ModelEntry     `protobuf:"bytes,277577168,rep,name=model,proto3" json:"model,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Name          string                     `protobuf:"bytes,221892979,opt,name=name,proto3" json:"name,omitempty"`
+	Output        string                     `protobuf:"bytes,430530216,opt,name=output,proto3" json:"output,omitempty"`
+	Sandbox       map[string]*SandboxEntry   `protobuf:"bytes,438301827,rep,name=sandbox,proto3" json:"sandbox,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Secret        map[string]*SecretEntry    `protobuf:"bytes,108820661,rep,name=secret,proto3" json:"secret,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Source        *PackageSource             `protobuf:"bytes,466562497,opt,name=source,proto3" json:"source,omitempty"`
+	Storage       map[string]*StorageEntry   `protobuf:"bytes,30056015,rep,name=storage,proto3" json:"storage,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Stream        map[string]*StreamEntry    `protobuf:"bytes,527399200,rep,name=stream,proto3" json:"stream,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Sync          map[string]*SyncEntry      `protobuf:"bytes,159044483,rep,name=sync,proto3" json:"sync,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Tags          []string                   `protobuf:"bytes,337054440,rep,name=tags,proto3" json:"tags,omitempty"`
+	Type          string                     `protobuf:"bytes,287833352,opt,name=type,proto3" json:"type,omitempty"`
+	Variables     map[string]*VariablesEntry `protobuf:"bytes,162228884,rep,name=variables,proto3" json:"variables,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Volume        map[string]*VolumeEntry    `protobuf:"bytes,249590113,rep,name=volume,proto3" json:"volume,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Watch         []string                   `protobuf:"bytes,532135395,rep,name=watch,proto3" json:"watch,omitempty"`
+	Worker        map[string]*WorkerEntry    `protobuf:"bytes,365841124,rep,name=worker,proto3" json:"worker,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Workflow      map[string]*WorkflowEntry  `protobuf:"bytes,292387824,rep,name=workflow,proto3" json:"workflow,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -4360,11 +4360,11 @@ func (x *Package) GetWorkflow() map[string]*WorkflowEntry {
 // PackageBuild is the "build" block of Package.
 type PackageBuild struct {
 	state            protoimpl.MessageState              `protogen:"open.v1"`
-	DockerfilePath   string                              `protobuf:"bytes,1,opt,name=dockerfile_path,json=dockerfilePath,proto3" json:"dockerfile_path,omitempty"`
-	DockerfileTarget string                              `protobuf:"bytes,2,opt,name=dockerfile_target,json=dockerfileTarget,proto3" json:"dockerfile_target,omitempty"`
-	Inputs           map[string]*PackageBuildInputsEntry `protobuf:"bytes,3,rep,name=inputs,proto3" json:"inputs,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Kind             string                              `protobuf:"bytes,4,opt,name=kind,proto3" json:"kind,omitempty"`
-	Steps            []*PackageBuildStepsEntry           `protobuf:"bytes,5,rep,name=steps,proto3" json:"steps,omitempty"`
+	DockerfilePath   string                              `protobuf:"bytes,490714614,opt,name=dockerfile_path,json=dockerfilePath,proto3" json:"dockerfile_path,omitempty"`
+	DockerfileTarget string                              `protobuf:"bytes,476753065,opt,name=dockerfile_target,json=dockerfileTarget,proto3" json:"dockerfile_target,omitempty"`
+	Inputs           map[string]*PackageBuildInputsEntry `protobuf:"bytes,397858131,rep,name=inputs,proto3" json:"inputs,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Kind             string                              `protobuf:"bytes,420740514,opt,name=kind,proto3" json:"kind,omitempty"`
+	Steps            []*PackageBuildStepsEntry           `protobuf:"bytes,204847366,rep,name=steps,proto3" json:"steps,omitempty"`
 	unknownFields    protoimpl.UnknownFields
 	sizeCache        protoimpl.SizeCache
 }
@@ -4437,8 +4437,8 @@ func (x *PackageBuild) GetSteps() []*PackageBuildStepsEntry {
 // PackageBuildInputsEntry is one entry of "inputs" in PackageBuild, keyed by name.
 type PackageBuildInputsEntry struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
-	Name          string                 `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
-	Namespace     string                 `protobuf:"bytes,2,opt,name=namespace,proto3" json:"namespace,omitempty"`
+	Name          string                 `protobuf:"bytes,221892979,opt,name=name,proto3" json:"name,omitempty"`
+	Namespace     string                 `protobuf:"bytes,181310975,opt,name=namespace,proto3" json:"namespace,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -4490,10 +4490,10 @@ func (x *PackageBuildInputsEntry) GetNamespace() string {
 // PackageBuildStepsEntry is one entry of "steps" in PackageBuild, in the order written.
 type PackageBuildStepsEntry struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
-	Cache         []string               `protobuf:"bytes,1,rep,name=cache,proto3" json:"cache,omitempty"`
-	Commands      []string               `protobuf:"bytes,2,rep,name=commands,proto3" json:"commands,omitempty"`
-	Image         string                 `protobuf:"bytes,3,opt,name=image,proto3" json:"image,omitempty"`
-	Name          string                 `protobuf:"bytes,4,opt,name=name,proto3" json:"name,omitempty"`
+	Cache         []string               `protobuf:"bytes,106805175,rep,name=cache,proto3" json:"cache,omitempty"`
+	Commands      []string               `protobuf:"bytes,378586441,rep,name=commands,proto3" json:"commands,omitempty"`
+	Image         string                 `protobuf:"bytes,324095344,opt,name=image,proto3" json:"image,omitempty"`
+	Name          string                 `protobuf:"bytes,221892979,opt,name=name,proto3" json:"name,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -4559,16 +4559,16 @@ func (x *PackageBuildStepsEntry) GetName() string {
 // PackageSource is the "source" block of Package.
 type PackageSource struct {
 	state                    protoimpl.MessageState `protogen:"open.v1"`
-	Branch                   string                 `protobuf:"bytes,1,opt,name=branch,proto3" json:"branch,omitempty"`
-	Builtin                  string                 `protobuf:"bytes,2,opt,name=builtin,proto3" json:"builtin,omitempty"`
-	Config                   string                 `protobuf:"bytes,3,opt,name=config,proto3" json:"config,omitempty"`
-	Git                      string                 `protobuf:"bytes,4,opt,name=git,proto3" json:"git,omitempty"`
-	Image                    string                 `protobuf:"bytes,5,opt,name=image,proto3" json:"image,omitempty"`
-	ImagePullSecretName      string                 `protobuf:"bytes,6,opt,name=image_pull_secret_name,json=imagePullSecretName,proto3" json:"image_pull_secret_name,omitempty"`
-	ImagePullSecretNamespace string                 `protobuf:"bytes,7,opt,name=image_pull_secret_namespace,json=imagePullSecretNamespace,proto3" json:"image_pull_secret_namespace,omitempty"`
-	Kind                     string                 `protobuf:"bytes,8,opt,name=kind,proto3" json:"kind,omitempty"`
-	Path                     string                 `protobuf:"bytes,9,opt,name=path,proto3" json:"path,omitempty"`
-	Value                    string                 `protobuf:"bytes,10,opt,name=value,proto3" json:"value,omitempty"`
+	Branch                   string                 `protobuf:"bytes,377966779,opt,name=branch,proto3" json:"branch,omitempty"`
+	Builtin                  string                 `protobuf:"bytes,278251113,opt,name=builtin,proto3" json:"builtin,omitempty"`
+	Config                   string                 `protobuf:"bytes,67071641,opt,name=config,proto3" json:"config,omitempty"`
+	Git                      string                 `protobuf:"bytes,338348070,opt,name=git,proto3" json:"git,omitempty"`
+	Image                    string                 `protobuf:"bytes,324095344,opt,name=image,proto3" json:"image,omitempty"`
+	ImagePullSecretName      string                 `protobuf:"bytes,323543606,opt,name=image_pull_secret_name,json=imagePullSecretName,proto3" json:"image_pull_secret_name,omitempty"`
+	ImagePullSecretNamespace string                 `protobuf:"bytes,44669537,opt,name=image_pull_secret_namespace,json=imagePullSecretNamespace,proto3" json:"image_pull_secret_namespace,omitempty"`
+	Kind                     string                 `protobuf:"bytes,420740514,opt,name=kind,proto3" json:"kind,omitempty"`
+	Path                     string                 `protobuf:"bytes,75980995,opt,name=path,proto3" json:"path,omitempty"`
+	Value                    string                 `protobuf:"bytes,39772037,opt,name=value,proto3" json:"value,omitempty"`
 	unknownFields            protoimpl.UnknownFields
 	sizeCache                protoimpl.SizeCache
 }
@@ -4676,30 +4676,30 @@ func (x *PackageSource) GetValue() string {
 // Website is one website, by its identity.
 type Website struct {
 	state         protoimpl.MessageState    `protogen:"open.v1"`
-	Agent         map[string]*AgentEntry    `protobuf:"bytes,1,rep,name=agent,proto3" json:"agent,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Bus           map[string]*BusEntry      `protobuf:"bytes,2,rep,name=bus,proto3" json:"bus,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Cache         map[string]*CacheEntry    `protobuf:"bytes,3,rep,name=cache,proto3" json:"cache,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Channel       map[string]*ChannelEntry  `protobuf:"bytes,4,rep,name=channel,proto3" json:"channel,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Database      map[string]*DatabaseEntry `protobuf:"bytes,5,rep,name=database,proto3" json:"database,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Description   string                    `protobuf:"bytes,6,opt,name=description,proto3" json:"description,omitempty"`
-	Function      map[string]*FunctionEntry `protobuf:"bytes,7,rep,name=function,proto3" json:"function,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Id            string                    `protobuf:"bytes,8,opt,name=id,proto3" json:"id,omitempty"`
-	Mcp           map[string]*McpEntry      `protobuf:"bytes,9,rep,name=mcp,proto3" json:"mcp,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Model         map[string]*ModelEntry    `protobuf:"bytes,10,rep,name=model,proto3" json:"model,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Name          string                    `protobuf:"bytes,11,opt,name=name,proto3" json:"name,omitempty"`
-	Package       *PackageBlock             `protobuf:"bytes,12,opt,name=package,proto3" json:"package,omitempty"`
-	Path          string                    `protobuf:"bytes,13,opt,name=path,proto3" json:"path,omitempty"`
-	Sandbox       map[string]*SandboxEntry  `protobuf:"bytes,14,rep,name=sandbox,proto3" json:"sandbox,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Secret        map[string]*SecretEntry   `protobuf:"bytes,15,rep,name=secret,proto3" json:"secret,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Serve         *WebsiteServe             `protobuf:"bytes,16,opt,name=serve,proto3" json:"serve,omitempty"`
-	Storage       map[string]*StorageEntry  `protobuf:"bytes,17,rep,name=storage,proto3" json:"storage,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Stream        map[string]*StreamEntry   `protobuf:"bytes,18,rep,name=stream,proto3" json:"stream,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Sync          map[string]*SyncEntry     `protobuf:"bytes,19,rep,name=sync,proto3" json:"sync,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Tags          []string                  `protobuf:"bytes,20,rep,name=tags,proto3" json:"tags,omitempty"`
-	Volume        map[string]*VolumeEntry   `protobuf:"bytes,21,rep,name=volume,proto3" json:"volume,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Worker        map[string]*WorkerEntry   `protobuf:"bytes,22,rep,name=worker,proto3" json:"worker,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Workflow      map[string]*WorkflowEntry `protobuf:"bytes,23,rep,name=workflow,proto3" json:"workflow,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Gateway       map[string]*Gateway       `protobuf:"bytes,24,rep,name=gateway,proto3" json:"gateway,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Agent         map[string]*AgentEntry    `protobuf:"bytes,266861921,rep,name=agent,proto3" json:"agent,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Bus           map[string]*BusEntry      `protobuf:"bytes,534084020,rep,name=bus,proto3" json:"bus,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Cache         map[string]*CacheEntry    `protobuf:"bytes,106805175,rep,name=cache,proto3" json:"cache,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Channel       map[string]*ChannelEntry  `protobuf:"bytes,29514358,rep,name=channel,proto3" json:"channel,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Database      map[string]*DatabaseEntry `protobuf:"bytes,23459118,rep,name=database,proto3" json:"database,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Description   string                    `protobuf:"bytes,342836027,opt,name=description,proto3" json:"description,omitempty"`
+	Function      map[string]*FunctionEntry `protobuf:"bytes,517363158,rep,name=function,proto3" json:"function,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Id            string                    `protobuf:"bytes,389575346,opt,name=id,proto3" json:"id,omitempty"`
+	Mcp           map[string]*McpEntry      `protobuf:"bytes,195623874,rep,name=mcp,proto3" json:"mcp,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Model         map[string]*ModelEntry    `protobuf:"bytes,277577168,rep,name=model,proto3" json:"model,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Name          string                    `protobuf:"bytes,221892979,opt,name=name,proto3" json:"name,omitempty"`
+	Package       *PackageBlock             `protobuf:"bytes,289095560,opt,name=package,proto3" json:"package,omitempty"`
+	Path          string                    `protobuf:"bytes,75980995,opt,name=path,proto3" json:"path,omitempty"`
+	Sandbox       map[string]*SandboxEntry  `protobuf:"bytes,438301827,rep,name=sandbox,proto3" json:"sandbox,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Secret        map[string]*SecretEntry   `protobuf:"bytes,108820661,rep,name=secret,proto3" json:"secret,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Serve         *WebsiteServe             `protobuf:"bytes,246233661,opt,name=serve,proto3" json:"serve,omitempty"`
+	Storage       map[string]*StorageEntry  `protobuf:"bytes,30056015,rep,name=storage,proto3" json:"storage,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Stream        map[string]*StreamEntry   `protobuf:"bytes,527399200,rep,name=stream,proto3" json:"stream,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Sync          map[string]*SyncEntry     `protobuf:"bytes,159044483,rep,name=sync,proto3" json:"sync,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Tags          []string                  `protobuf:"bytes,337054440,rep,name=tags,proto3" json:"tags,omitempty"`
+	Volume        map[string]*VolumeEntry   `protobuf:"bytes,249590113,rep,name=volume,proto3" json:"volume,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Worker        map[string]*WorkerEntry   `protobuf:"bytes,365841124,rep,name=worker,proto3" json:"worker,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Workflow      map[string]*WorkflowEntry `protobuf:"bytes,292387824,rep,name=workflow,proto3" json:"workflow,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Gateway       map[string]*Gateway       `protobuf:"bytes,130703681,rep,name=gateway,proto3" json:"gateway,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -4905,9 +4905,9 @@ func (x *Website) GetGateway() map[string]*Gateway {
 // WebsiteServe is the "serve" block of Website.
 type WebsiteServe struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
-	Index         string                 `protobuf:"bytes,1,opt,name=index,proto3" json:"index,omitempty"`
-	Mode          string                 `protobuf:"bytes,2,opt,name=mode,proto3" json:"mode,omitempty"`
-	NotFound      string                 `protobuf:"bytes,3,opt,name=not_found,json=notFound,proto3" json:"not_found,omitempty"`
+	Index         string                 `protobuf:"bytes,151694740,opt,name=index,proto3" json:"index,omitempty"`
+	Mode          string                 `protobuf:"bytes,208600922,opt,name=mode,proto3" json:"mode,omitempty"`
+	NotFound      string                 `protobuf:"bytes,3047751,opt,name=not_found,json=notFound,proto3" json:"not_found,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -4966,33 +4966,33 @@ func (x *WebsiteServe) GetNotFound() string {
 // Cache is one cache, by its identity.
 type Cache struct {
 	state         protoimpl.MessageState    `protogen:"open.v1"`
-	Agent         map[string]*AgentEntry    `protobuf:"bytes,1,rep,name=agent,proto3" json:"agent,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Authorizer    *Authorizer               `protobuf:"bytes,2,opt,name=authorizer,proto3" json:"authorizer,omitempty"`
-	Bus           map[string]*BusEntry      `protobuf:"bytes,3,rep,name=bus,proto3" json:"bus,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Cache         map[string]*CacheEntry    `protobuf:"bytes,4,rep,name=cache,proto3" json:"cache,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Channel       map[string]*ChannelEntry  `protobuf:"bytes,5,rep,name=channel,proto3" json:"channel,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Consensus     string                    `protobuf:"bytes,6,opt,name=consensus,proto3" json:"consensus,omitempty"`
-	Database      map[string]*DatabaseEntry `protobuf:"bytes,7,rep,name=database,proto3" json:"database,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Description   string                    `protobuf:"bytes,8,opt,name=description,proto3" json:"description,omitempty"`
-	Encryption    *CacheEncryption          `protobuf:"bytes,9,opt,name=encryption,proto3" json:"encryption,omitempty"`
-	Function      map[string]*FunctionEntry `protobuf:"bytes,10,rep,name=function,proto3" json:"function,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Id            string                    `protobuf:"bytes,11,opt,name=id,proto3" json:"id,omitempty"`
-	Instances     *Instances                `protobuf:"bytes,12,opt,name=instances,proto3" json:"instances,omitempty"`
-	Mcp           map[string]*McpEntry      `protobuf:"bytes,13,rep,name=mcp,proto3" json:"mcp,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Model         map[string]*ModelEntry    `protobuf:"bytes,14,rep,name=model,proto3" json:"model,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Name          string                    `protobuf:"bytes,15,opt,name=name,proto3" json:"name,omitempty"`
-	Replicated    *bool                     `protobuf:"varint,16,opt,name=replicated,proto3,oneof" json:"replicated,omitempty"`
-	Sandbox       map[string]*SandboxEntry  `protobuf:"bytes,17,rep,name=sandbox,proto3" json:"sandbox,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Secret        map[string]*SecretEntry   `protobuf:"bytes,18,rep,name=secret,proto3" json:"secret,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Size          int64                     `protobuf:"varint,19,opt,name=size,proto3" json:"size,omitempty"`
-	Storage       map[string]*StorageEntry  `protobuf:"bytes,20,rep,name=storage,proto3" json:"storage,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Stream        map[string]*StreamEntry   `protobuf:"bytes,21,rep,name=stream,proto3" json:"stream,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Sync          map[string]*SyncEntry     `protobuf:"bytes,22,rep,name=sync,proto3" json:"sync,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Tags          []string                  `protobuf:"bytes,23,rep,name=tags,proto3" json:"tags,omitempty"`
-	Ttl           *int64                    `protobuf:"varint,24,opt,name=ttl,proto3,oneof" json:"ttl,omitempty"`
-	Volume        map[string]*VolumeEntry   `protobuf:"bytes,25,rep,name=volume,proto3" json:"volume,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Worker        map[string]*WorkerEntry   `protobuf:"bytes,26,rep,name=worker,proto3" json:"worker,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Workflow      map[string]*WorkflowEntry `protobuf:"bytes,27,rep,name=workflow,proto3" json:"workflow,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Agent         map[string]*AgentEntry    `protobuf:"bytes,266861921,rep,name=agent,proto3" json:"agent,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Authorizer    *Authorizer               `protobuf:"bytes,313470451,opt,name=authorizer,proto3" json:"authorizer,omitempty"`
+	Bus           map[string]*BusEntry      `protobuf:"bytes,534084020,rep,name=bus,proto3" json:"bus,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Cache         map[string]*CacheEntry    `protobuf:"bytes,106805175,rep,name=cache,proto3" json:"cache,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Channel       map[string]*ChannelEntry  `protobuf:"bytes,29514358,rep,name=channel,proto3" json:"channel,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Consensus     string                    `protobuf:"bytes,420175687,opt,name=consensus,proto3" json:"consensus,omitempty"`
+	Database      map[string]*DatabaseEntry `protobuf:"bytes,23459118,rep,name=database,proto3" json:"database,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Description   string                    `protobuf:"bytes,342836027,opt,name=description,proto3" json:"description,omitempty"`
+	Encryption    *CacheEncryption          `protobuf:"bytes,117164037,opt,name=encryption,proto3" json:"encryption,omitempty"`
+	Function      map[string]*FunctionEntry `protobuf:"bytes,517363158,rep,name=function,proto3" json:"function,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Id            string                    `protobuf:"bytes,389575346,opt,name=id,proto3" json:"id,omitempty"`
+	Instances     *Instances                `protobuf:"bytes,105447708,opt,name=instances,proto3" json:"instances,omitempty"`
+	Mcp           map[string]*McpEntry      `protobuf:"bytes,195623874,rep,name=mcp,proto3" json:"mcp,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Model         map[string]*ModelEntry    `protobuf:"bytes,277577168,rep,name=model,proto3" json:"model,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Name          string                    `protobuf:"bytes,221892979,opt,name=name,proto3" json:"name,omitempty"`
+	Replicated    *bool                     `protobuf:"varint,421649951,opt,name=replicated,proto3,oneof" json:"replicated,omitempty"`
+	Sandbox       map[string]*SandboxEntry  `protobuf:"bytes,438301827,rep,name=sandbox,proto3" json:"sandbox,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Secret        map[string]*SecretEntry   `protobuf:"bytes,108820661,rep,name=secret,proto3" json:"secret,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Size          int64                     `protobuf:"varint,60875054,opt,name=size,proto3" json:"size,omitempty"`
+	Storage       map[string]*StorageEntry  `protobuf:"bytes,30056015,rep,name=storage,proto3" json:"storage,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Stream        map[string]*StreamEntry   `protobuf:"bytes,527399200,rep,name=stream,proto3" json:"stream,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Sync          map[string]*SyncEntry     `protobuf:"bytes,159044483,rep,name=sync,proto3" json:"sync,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Tags          []string                  `protobuf:"bytes,337054440,rep,name=tags,proto3" json:"tags,omitempty"`
+	Ttl           *int64                    `protobuf:"varint,489380305,opt,name=ttl,proto3,oneof" json:"ttl,omitempty"`
+	Volume        map[string]*VolumeEntry   `protobuf:"bytes,249590113,rep,name=volume,proto3" json:"volume,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Worker        map[string]*WorkerEntry   `protobuf:"bytes,365841124,rep,name=worker,proto3" json:"worker,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Workflow      map[string]*WorkflowEntry `protobuf:"bytes,292387824,rep,name=workflow,proto3" json:"workflow,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -5219,8 +5219,8 @@ func (x *Cache) GetWorkflow() map[string]*WorkflowEntry {
 // CacheEncryption is the "encryption" block of Cache.
 type CacheEncryption struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
-	KeyName       string                 `protobuf:"bytes,1,opt,name=key_name,json=keyName,proto3" json:"key_name,omitempty"`
-	KeyNamespace  string                 `protobuf:"bytes,2,opt,name=key_namespace,json=keyNamespace,proto3" json:"key_namespace,omitempty"`
+	KeyName       string                 `protobuf:"bytes,61688216,opt,name=key_name,json=keyName,proto3" json:"key_name,omitempty"`
+	KeyNamespace  string                 `protobuf:"bytes,252150142,opt,name=key_namespace,json=keyNamespace,proto3" json:"key_namespace,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -5272,10 +5272,10 @@ func (x *CacheEncryption) GetKeyNamespace() string {
 // Instances is the "instances" block of Bus, Cache, Database, Storage.
 type Instances struct {
 	state              protoimpl.MessageState `protogen:"open.v1"`
-	Admission          string                 `protobuf:"bytes,1,opt,name=admission,proto3" json:"admission,omitempty"`
-	Limit              *int64                 `protobuf:"varint,2,opt,name=limit,proto3,oneof" json:"limit,omitempty"`
-	ValidatorName      string                 `protobuf:"bytes,3,opt,name=validator_name,json=validatorName,proto3" json:"validator_name,omitempty"`
-	ValidatorNamespace string                 `protobuf:"bytes,4,opt,name=validator_namespace,json=validatorNamespace,proto3" json:"validator_namespace,omitempty"`
+	Admission          string                 `protobuf:"bytes,430453267,opt,name=admission,proto3" json:"admission,omitempty"`
+	Limit              *int64                 `protobuf:"varint,316334342,opt,name=limit,proto3,oneof" json:"limit,omitempty"`
+	ValidatorName      string                 `protobuf:"bytes,8653740,opt,name=validator_name,json=validatorName,proto3" json:"validator_name,omitempty"`
+	ValidatorNamespace string                 `protobuf:"bytes,238552327,opt,name=validator_namespace,json=validatorNamespace,proto3" json:"validator_namespace,omitempty"`
 	unknownFields      protoimpl.UnknownFields
 	sizeCache          protoimpl.SizeCache
 }
@@ -5341,33 +5341,33 @@ func (x *Instances) GetValidatorNamespace() string {
 // Database is one database, by its identity.
 type Database struct {
 	state         protoimpl.MessageState    `protogen:"open.v1"`
-	Agent         map[string]*AgentEntry    `protobuf:"bytes,1,rep,name=agent,proto3" json:"agent,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Authorizer    *Authorizer               `protobuf:"bytes,2,opt,name=authorizer,proto3" json:"authorizer,omitempty"`
-	Bus           map[string]*BusEntry      `protobuf:"bytes,3,rep,name=bus,proto3" json:"bus,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Cache         map[string]*CacheEntry    `protobuf:"bytes,4,rep,name=cache,proto3" json:"cache,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Channel       map[string]*ChannelEntry  `protobuf:"bytes,5,rep,name=channel,proto3" json:"channel,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Database      map[string]*DatabaseEntry `protobuf:"bytes,6,rep,name=database,proto3" json:"database,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Description   string                    `protobuf:"bytes,7,opt,name=description,proto3" json:"description,omitempty"`
-	Document      *DatabaseDocument         `protobuf:"bytes,8,opt,name=document,proto3" json:"document,omitempty"`
-	Function      map[string]*FunctionEntry `protobuf:"bytes,9,rep,name=function,proto3" json:"function,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Id            string                    `protobuf:"bytes,10,opt,name=id,proto3" json:"id,omitempty"`
-	Instances     *Instances                `protobuf:"bytes,11,opt,name=instances,proto3" json:"instances,omitempty"`
-	Kv            *DatabaseKv               `protobuf:"bytes,12,opt,name=kv,proto3" json:"kv,omitempty"`
-	Mcp           map[string]*McpEntry      `protobuf:"bytes,13,rep,name=mcp,proto3" json:"mcp,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Model         map[string]*ModelEntry    `protobuf:"bytes,14,rep,name=model,proto3" json:"model,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Name          string                    `protobuf:"bytes,15,opt,name=name,proto3" json:"name,omitempty"`
-	Sandbox       map[string]*SandboxEntry  `protobuf:"bytes,16,rep,name=sandbox,proto3" json:"sandbox,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Secret        map[string]*SecretEntry   `protobuf:"bytes,17,rep,name=secret,proto3" json:"secret,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Sql           *DatabaseSql              `protobuf:"bytes,18,opt,name=sql,proto3" json:"sql,omitempty"`
-	Storage       map[string]*StorageEntry  `protobuf:"bytes,19,rep,name=storage,proto3" json:"storage,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Stream        map[string]*StreamEntry   `protobuf:"bytes,20,rep,name=stream,proto3" json:"stream,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Sync          map[string]*SyncEntry     `protobuf:"bytes,21,rep,name=sync,proto3" json:"sync,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Tags          []string                  `protobuf:"bytes,22,rep,name=tags,proto3" json:"tags,omitempty"`
-	Type          string                    `protobuf:"bytes,23,opt,name=type,proto3" json:"type,omitempty"`
-	Vector        *DatabaseVector           `protobuf:"bytes,24,opt,name=vector,proto3" json:"vector,omitempty"`
-	Volume        map[string]*VolumeEntry   `protobuf:"bytes,25,rep,name=volume,proto3" json:"volume,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Worker        map[string]*WorkerEntry   `protobuf:"bytes,26,rep,name=worker,proto3" json:"worker,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Workflow      map[string]*WorkflowEntry `protobuf:"bytes,27,rep,name=workflow,proto3" json:"workflow,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Agent         map[string]*AgentEntry    `protobuf:"bytes,266861921,rep,name=agent,proto3" json:"agent,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Authorizer    *Authorizer               `protobuf:"bytes,313470451,opt,name=authorizer,proto3" json:"authorizer,omitempty"`
+	Bus           map[string]*BusEntry      `protobuf:"bytes,534084020,rep,name=bus,proto3" json:"bus,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Cache         map[string]*CacheEntry    `protobuf:"bytes,106805175,rep,name=cache,proto3" json:"cache,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Channel       map[string]*ChannelEntry  `protobuf:"bytes,29514358,rep,name=channel,proto3" json:"channel,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Database      map[string]*DatabaseEntry `protobuf:"bytes,23459118,rep,name=database,proto3" json:"database,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Description   string                    `protobuf:"bytes,342836027,opt,name=description,proto3" json:"description,omitempty"`
+	Document      *DatabaseDocument         `protobuf:"bytes,371416929,opt,name=document,proto3" json:"document,omitempty"`
+	Function      map[string]*FunctionEntry `protobuf:"bytes,517363158,rep,name=function,proto3" json:"function,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Id            string                    `protobuf:"bytes,389575346,opt,name=id,proto3" json:"id,omitempty"`
+	Instances     *Instances                `protobuf:"bytes,105447708,opt,name=instances,proto3" json:"instances,omitempty"`
+	Kv            *DatabaseKv               `protobuf:"bytes,423438671,opt,name=kv,proto3" json:"kv,omitempty"`
+	Mcp           map[string]*McpEntry      `protobuf:"bytes,195623874,rep,name=mcp,proto3" json:"mcp,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Model         map[string]*ModelEntry    `protobuf:"bytes,277577168,rep,name=model,proto3" json:"model,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Name          string                    `protobuf:"bytes,221892979,opt,name=name,proto3" json:"name,omitempty"`
+	Sandbox       map[string]*SandboxEntry  `protobuf:"bytes,438301827,rep,name=sandbox,proto3" json:"sandbox,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Secret        map[string]*SecretEntry   `protobuf:"bytes,108820661,rep,name=secret,proto3" json:"secret,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Sql           *DatabaseSql              `protobuf:"bytes,507848437,opt,name=sql,proto3" json:"sql,omitempty"`
+	Storage       map[string]*StorageEntry  `protobuf:"bytes,30056015,rep,name=storage,proto3" json:"storage,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Stream        map[string]*StreamEntry   `protobuf:"bytes,527399200,rep,name=stream,proto3" json:"stream,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Sync          map[string]*SyncEntry     `protobuf:"bytes,159044483,rep,name=sync,proto3" json:"sync,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Tags          []string                  `protobuf:"bytes,337054440,rep,name=tags,proto3" json:"tags,omitempty"`
+	Type          string                    `protobuf:"bytes,287833352,opt,name=type,proto3" json:"type,omitempty"`
+	Vector        *DatabaseVector           `protobuf:"bytes,260701071,opt,name=vector,proto3" json:"vector,omitempty"`
+	Volume        map[string]*VolumeEntry   `protobuf:"bytes,249590113,rep,name=volume,proto3" json:"volume,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Worker        map[string]*WorkerEntry   `protobuf:"bytes,365841124,rep,name=worker,proto3" json:"worker,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Workflow      map[string]*WorkflowEntry `protobuf:"bytes,292387824,rep,name=workflow,proto3" json:"workflow,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -5594,14 +5594,14 @@ func (x *Database) GetWorkflow() map[string]*WorkflowEntry {
 // DatabaseDocument is the "document" block of Database.
 type DatabaseDocument struct {
 	state                protoimpl.MessageState `protogen:"open.v1"`
-	Consensus            string                 `protobuf:"bytes,1,opt,name=consensus,proto3" json:"consensus,omitempty"`
-	CredentialsName      string                 `protobuf:"bytes,2,opt,name=credentials_name,json=credentialsName,proto3" json:"credentials_name,omitempty"`
-	CredentialsNamespace string                 `protobuf:"bytes,3,opt,name=credentials_namespace,json=credentialsNamespace,proto3" json:"credentials_namespace,omitempty"`
-	Database             string                 `protobuf:"bytes,4,opt,name=database,proto3" json:"database,omitempty"`
-	Engine               string                 `protobuf:"bytes,5,opt,name=engine,proto3" json:"engine,omitempty"`
-	Host                 string                 `protobuf:"bytes,6,opt,name=host,proto3" json:"host,omitempty"`
-	Size                 *int64                 `protobuf:"varint,7,opt,name=size,proto3,oneof" json:"size,omitempty"`
-	Tls                  string                 `protobuf:"bytes,8,opt,name=tls,proto3" json:"tls,omitempty"`
+	Consensus            string                 `protobuf:"bytes,420175687,opt,name=consensus,proto3" json:"consensus,omitempty"`
+	CredentialsName      string                 `protobuf:"bytes,50235824,opt,name=credentials_name,json=credentialsName,proto3" json:"credentials_name,omitempty"`
+	CredentialsNamespace string                 `protobuf:"bytes,367277845,opt,name=credentials_namespace,json=credentialsNamespace,proto3" json:"credentials_namespace,omitempty"`
+	Database             string                 `protobuf:"bytes,23459118,opt,name=database,proto3" json:"database,omitempty"`
+	Engine               string                 `protobuf:"bytes,235272067,opt,name=engine,proto3" json:"engine,omitempty"`
+	Host                 string                 `protobuf:"bytes,268352741,opt,name=host,proto3" json:"host,omitempty"`
+	Size                 *int64                 `protobuf:"varint,60875054,opt,name=size,proto3,oneof" json:"size,omitempty"`
+	Tls                  string                 `protobuf:"bytes,437767520,opt,name=tls,proto3" json:"tls,omitempty"`
 	unknownFields        protoimpl.UnknownFields
 	sizeCache            protoimpl.SizeCache
 }
@@ -5695,9 +5695,9 @@ func (x *DatabaseDocument) GetTls() string {
 // DatabaseKv is the "kv" block of Database.
 type DatabaseKv struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
-	Consensus     string                 `protobuf:"bytes,1,opt,name=consensus,proto3" json:"consensus,omitempty"`
-	Engine        string                 `protobuf:"bytes,2,opt,name=engine,proto3" json:"engine,omitempty"`
-	Size          *int64                 `protobuf:"varint,3,opt,name=size,proto3,oneof" json:"size,omitempty"`
+	Consensus     string                 `protobuf:"bytes,420175687,opt,name=consensus,proto3" json:"consensus,omitempty"`
+	Engine        string                 `protobuf:"bytes,235272067,opt,name=engine,proto3" json:"engine,omitempty"`
+	Size          *int64                 `protobuf:"varint,60875054,opt,name=size,proto3,oneof" json:"size,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -5756,14 +5756,14 @@ func (x *DatabaseKv) GetSize() int64 {
 // DatabaseSql is the "sql" block of Database.
 type DatabaseSql struct {
 	state                protoimpl.MessageState `protogen:"open.v1"`
-	Consensus            string                 `protobuf:"bytes,1,opt,name=consensus,proto3" json:"consensus,omitempty"`
-	CredentialsName      string                 `protobuf:"bytes,2,opt,name=credentials_name,json=credentialsName,proto3" json:"credentials_name,omitempty"`
-	CredentialsNamespace string                 `protobuf:"bytes,3,opt,name=credentials_namespace,json=credentialsNamespace,proto3" json:"credentials_namespace,omitempty"`
-	Database             string                 `protobuf:"bytes,4,opt,name=database,proto3" json:"database,omitempty"`
-	Engine               string                 `protobuf:"bytes,5,opt,name=engine,proto3" json:"engine,omitempty"`
-	Host                 string                 `protobuf:"bytes,6,opt,name=host,proto3" json:"host,omitempty"`
-	Size                 *int64                 `protobuf:"varint,7,opt,name=size,proto3,oneof" json:"size,omitempty"`
-	Tls                  string                 `protobuf:"bytes,8,opt,name=tls,proto3" json:"tls,omitempty"`
+	Consensus            string                 `protobuf:"bytes,420175687,opt,name=consensus,proto3" json:"consensus,omitempty"`
+	CredentialsName      string                 `protobuf:"bytes,50235824,opt,name=credentials_name,json=credentialsName,proto3" json:"credentials_name,omitempty"`
+	CredentialsNamespace string                 `protobuf:"bytes,367277845,opt,name=credentials_namespace,json=credentialsNamespace,proto3" json:"credentials_namespace,omitempty"`
+	Database             string                 `protobuf:"bytes,23459118,opt,name=database,proto3" json:"database,omitempty"`
+	Engine               string                 `protobuf:"bytes,235272067,opt,name=engine,proto3" json:"engine,omitempty"`
+	Host                 string                 `protobuf:"bytes,268352741,opt,name=host,proto3" json:"host,omitempty"`
+	Size                 *int64                 `protobuf:"varint,60875054,opt,name=size,proto3,oneof" json:"size,omitempty"`
+	Tls                  string                 `protobuf:"bytes,437767520,opt,name=tls,proto3" json:"tls,omitempty"`
 	unknownFields        protoimpl.UnknownFields
 	sizeCache            protoimpl.SizeCache
 }
@@ -5857,11 +5857,11 @@ func (x *DatabaseSql) GetTls() string {
 // DatabaseVector is the "vector" block of Database.
 type DatabaseVector struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
-	Consensus     string                 `protobuf:"bytes,1,opt,name=consensus,proto3" json:"consensus,omitempty"`
-	Dimensions    *int64                 `protobuf:"varint,2,opt,name=dimensions,proto3,oneof" json:"dimensions,omitempty"`
-	Engine        string                 `protobuf:"bytes,3,opt,name=engine,proto3" json:"engine,omitempty"`
-	Metric        string                 `protobuf:"bytes,4,opt,name=metric,proto3" json:"metric,omitempty"`
-	Size          *int64                 `protobuf:"varint,5,opt,name=size,proto3,oneof" json:"size,omitempty"`
+	Consensus     string                 `protobuf:"bytes,420175687,opt,name=consensus,proto3" json:"consensus,omitempty"`
+	Dimensions    *int64                 `protobuf:"varint,116972559,opt,name=dimensions,proto3,oneof" json:"dimensions,omitempty"`
+	Engine        string                 `protobuf:"bytes,235272067,opt,name=engine,proto3" json:"engine,omitempty"`
+	Metric        string                 `protobuf:"bytes,162487904,opt,name=metric,proto3" json:"metric,omitempty"`
+	Size          *int64                 `protobuf:"varint,60875054,opt,name=size,proto3,oneof" json:"size,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -5934,33 +5934,33 @@ func (x *DatabaseVector) GetSize() int64 {
 // Storage is one storage, by its identity.
 type Storage struct {
 	state         protoimpl.MessageState    `protogen:"open.v1"`
-	Agent         map[string]*AgentEntry    `protobuf:"bytes,1,rep,name=agent,proto3" json:"agent,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Authorizer    *Authorizer               `protobuf:"bytes,2,opt,name=authorizer,proto3" json:"authorizer,omitempty"`
-	Bus           map[string]*BusEntry      `protobuf:"bytes,3,rep,name=bus,proto3" json:"bus,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Cache         map[string]*CacheEntry    `protobuf:"bytes,4,rep,name=cache,proto3" json:"cache,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Channel       map[string]*ChannelEntry  `protobuf:"bytes,5,rep,name=channel,proto3" json:"channel,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Database      map[string]*DatabaseEntry `protobuf:"bytes,6,rep,name=database,proto3" json:"database,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Description   string                    `protobuf:"bytes,7,opt,name=description,proto3" json:"description,omitempty"`
-	Function      map[string]*FunctionEntry `protobuf:"bytes,8,rep,name=function,proto3" json:"function,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Id            string                    `protobuf:"bytes,9,opt,name=id,proto3" json:"id,omitempty"`
-	Instances     *Instances                `protobuf:"bytes,10,opt,name=instances,proto3" json:"instances,omitempty"`
-	Lifecycle     *StorageLifecycle         `protobuf:"bytes,11,opt,name=lifecycle,proto3" json:"lifecycle,omitempty"`
-	Mcp           map[string]*McpEntry      `protobuf:"bytes,12,rep,name=mcp,proto3" json:"mcp,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Model         map[string]*ModelEntry    `protobuf:"bytes,13,rep,name=model,proto3" json:"model,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Name          string                    `protobuf:"bytes,14,opt,name=name,proto3" json:"name,omitempty"`
-	Object        *StorageObject            `protobuf:"bytes,15,opt,name=object,proto3" json:"object,omitempty"`
-	Sandbox       map[string]*SandboxEntry  `protobuf:"bytes,16,rep,name=sandbox,proto3" json:"sandbox,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Secret        map[string]*SecretEntry   `protobuf:"bytes,17,rep,name=secret,proto3" json:"secret,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Size          int64                     `protobuf:"varint,18,opt,name=size,proto3" json:"size,omitempty"`
-	Storage       map[string]*StorageEntry  `protobuf:"bytes,19,rep,name=storage,proto3" json:"storage,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Stream        map[string]*StreamEntry   `protobuf:"bytes,20,rep,name=stream,proto3" json:"stream,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Streaming     *StorageStreaming         `protobuf:"bytes,21,opt,name=streaming,proto3" json:"streaming,omitempty"`
-	Sync          map[string]*SyncEntry     `protobuf:"bytes,22,rep,name=sync,proto3" json:"sync,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Tags          []string                  `protobuf:"bytes,23,rep,name=tags,proto3" json:"tags,omitempty"`
-	Type          string                    `protobuf:"bytes,24,opt,name=type,proto3" json:"type,omitempty"`
-	Volume        map[string]*VolumeEntry   `protobuf:"bytes,25,rep,name=volume,proto3" json:"volume,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Worker        map[string]*WorkerEntry   `protobuf:"bytes,26,rep,name=worker,proto3" json:"worker,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Workflow      map[string]*WorkflowEntry `protobuf:"bytes,27,rep,name=workflow,proto3" json:"workflow,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Agent         map[string]*AgentEntry    `protobuf:"bytes,266861921,rep,name=agent,proto3" json:"agent,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Authorizer    *Authorizer               `protobuf:"bytes,313470451,opt,name=authorizer,proto3" json:"authorizer,omitempty"`
+	Bus           map[string]*BusEntry      `protobuf:"bytes,534084020,rep,name=bus,proto3" json:"bus,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Cache         map[string]*CacheEntry    `protobuf:"bytes,106805175,rep,name=cache,proto3" json:"cache,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Channel       map[string]*ChannelEntry  `protobuf:"bytes,29514358,rep,name=channel,proto3" json:"channel,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Database      map[string]*DatabaseEntry `protobuf:"bytes,23459118,rep,name=database,proto3" json:"database,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Description   string                    `protobuf:"bytes,342836027,opt,name=description,proto3" json:"description,omitempty"`
+	Function      map[string]*FunctionEntry `protobuf:"bytes,517363158,rep,name=function,proto3" json:"function,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Id            string                    `protobuf:"bytes,389575346,opt,name=id,proto3" json:"id,omitempty"`
+	Instances     *Instances                `protobuf:"bytes,105447708,opt,name=instances,proto3" json:"instances,omitempty"`
+	Lifecycle     *StorageLifecycle         `protobuf:"bytes,131982602,opt,name=lifecycle,proto3" json:"lifecycle,omitempty"`
+	Mcp           map[string]*McpEntry      `protobuf:"bytes,195623874,rep,name=mcp,proto3" json:"mcp,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Model         map[string]*ModelEntry    `protobuf:"bytes,277577168,rep,name=model,proto3" json:"model,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Name          string                    `protobuf:"bytes,221892979,opt,name=name,proto3" json:"name,omitempty"`
+	Object        *StorageObject            `protobuf:"bytes,415638576,opt,name=object,proto3" json:"object,omitempty"`
+	Sandbox       map[string]*SandboxEntry  `protobuf:"bytes,438301827,rep,name=sandbox,proto3" json:"sandbox,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Secret        map[string]*SecretEntry   `protobuf:"bytes,108820661,rep,name=secret,proto3" json:"secret,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Size          int64                     `protobuf:"varint,60875054,opt,name=size,proto3" json:"size,omitempty"`
+	Storage       map[string]*StorageEntry  `protobuf:"bytes,30056015,rep,name=storage,proto3" json:"storage,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Stream        map[string]*StreamEntry   `protobuf:"bytes,527399200,rep,name=stream,proto3" json:"stream,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Streaming     *StorageStreaming         `protobuf:"bytes,500008895,opt,name=streaming,proto3" json:"streaming,omitempty"`
+	Sync          map[string]*SyncEntry     `protobuf:"bytes,159044483,rep,name=sync,proto3" json:"sync,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Tags          []string                  `protobuf:"bytes,337054440,rep,name=tags,proto3" json:"tags,omitempty"`
+	Type          string                    `protobuf:"bytes,287833352,opt,name=type,proto3" json:"type,omitempty"`
+	Volume        map[string]*VolumeEntry   `protobuf:"bytes,249590113,rep,name=volume,proto3" json:"volume,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Worker        map[string]*WorkerEntry   `protobuf:"bytes,365841124,rep,name=worker,proto3" json:"worker,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Workflow      map[string]*WorkflowEntry `protobuf:"bytes,292387824,rep,name=workflow,proto3" json:"workflow,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -6187,7 +6187,7 @@ func (x *Storage) GetWorkflow() map[string]*WorkflowEntry {
 // StorageLifecycle is the "lifecycle" block of Storage.
 type StorageLifecycle struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
-	Expire        *int64                 `protobuf:"varint,1,opt,name=expire,proto3,oneof" json:"expire,omitempty"`
+	Expire        *int64                 `protobuf:"varint,4565935,opt,name=expire,proto3,oneof" json:"expire,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -6232,7 +6232,7 @@ func (x *StorageLifecycle) GetExpire() int64 {
 // StorageObject is the "object" block of Storage.
 type StorageObject struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
-	Versioning    *bool                  `protobuf:"varint,1,opt,name=versioning,proto3,oneof" json:"versioning,omitempty"`
+	Versioning    *bool                  `protobuf:"varint,394232522,opt,name=versioning,proto3,oneof" json:"versioning,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -6277,7 +6277,7 @@ func (x *StorageObject) GetVersioning() bool {
 // StorageStreaming is the "streaming" block of Storage.
 type StorageStreaming struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
-	Ttl           *int64                 `protobuf:"varint,1,opt,name=ttl,proto3,oneof" json:"ttl,omitempty"`
+	Ttl           *int64                 `protobuf:"varint,489380305,opt,name=ttl,proto3,oneof" json:"ttl,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -6322,29 +6322,29 @@ func (x *StorageStreaming) GetTtl() int64 {
 // Volume is one volume, by its identity.
 type Volume struct {
 	state         protoimpl.MessageState    `protogen:"open.v1"`
-	Agent         map[string]*AgentEntry    `protobuf:"bytes,1,rep,name=agent,proto3" json:"agent,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Authorizer    *Authorizer               `protobuf:"bytes,2,opt,name=authorizer,proto3" json:"authorizer,omitempty"`
-	Bus           map[string]*BusEntry      `protobuf:"bytes,3,rep,name=bus,proto3" json:"bus,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Cache         map[string]*CacheEntry    `protobuf:"bytes,4,rep,name=cache,proto3" json:"cache,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Channel       map[string]*ChannelEntry  `protobuf:"bytes,5,rep,name=channel,proto3" json:"channel,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Checkpoint    *VolumeCheckpoint         `protobuf:"bytes,6,opt,name=checkpoint,proto3" json:"checkpoint,omitempty"`
-	Database      map[string]*DatabaseEntry `protobuf:"bytes,7,rep,name=database,proto3" json:"database,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Description   string                    `protobuf:"bytes,8,opt,name=description,proto3" json:"description,omitempty"`
-	Function      map[string]*FunctionEntry `protobuf:"bytes,9,rep,name=function,proto3" json:"function,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Id            string                    `protobuf:"bytes,10,opt,name=id,proto3" json:"id,omitempty"`
-	Mcp           map[string]*McpEntry      `protobuf:"bytes,11,rep,name=mcp,proto3" json:"mcp,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Model         map[string]*ModelEntry    `protobuf:"bytes,12,rep,name=model,proto3" json:"model,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Name          string                    `protobuf:"bytes,13,opt,name=name,proto3" json:"name,omitempty"`
-	Quota         int64                     `protobuf:"varint,14,opt,name=quota,proto3" json:"quota,omitempty"`
-	Sandbox       map[string]*SandboxEntry  `protobuf:"bytes,15,rep,name=sandbox,proto3" json:"sandbox,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Secret        map[string]*SecretEntry   `protobuf:"bytes,16,rep,name=secret,proto3" json:"secret,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Storage       map[string]*StorageEntry  `protobuf:"bytes,17,rep,name=storage,proto3" json:"storage,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Stream        map[string]*StreamEntry   `protobuf:"bytes,18,rep,name=stream,proto3" json:"stream,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Sync          map[string]*SyncEntry     `protobuf:"bytes,19,rep,name=sync,proto3" json:"sync,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Tags          []string                  `protobuf:"bytes,20,rep,name=tags,proto3" json:"tags,omitempty"`
-	Volume        map[string]*VolumeEntry   `protobuf:"bytes,21,rep,name=volume,proto3" json:"volume,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Worker        map[string]*WorkerEntry   `protobuf:"bytes,22,rep,name=worker,proto3" json:"worker,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Workflow      map[string]*WorkflowEntry `protobuf:"bytes,23,rep,name=workflow,proto3" json:"workflow,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Agent         map[string]*AgentEntry    `protobuf:"bytes,266861921,rep,name=agent,proto3" json:"agent,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Authorizer    *Authorizer               `protobuf:"bytes,313470451,opt,name=authorizer,proto3" json:"authorizer,omitempty"`
+	Bus           map[string]*BusEntry      `protobuf:"bytes,534084020,rep,name=bus,proto3" json:"bus,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Cache         map[string]*CacheEntry    `protobuf:"bytes,106805175,rep,name=cache,proto3" json:"cache,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Channel       map[string]*ChannelEntry  `protobuf:"bytes,29514358,rep,name=channel,proto3" json:"channel,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Checkpoint    *VolumeCheckpoint         `protobuf:"bytes,400868551,opt,name=checkpoint,proto3" json:"checkpoint,omitempty"`
+	Database      map[string]*DatabaseEntry `protobuf:"bytes,23459118,rep,name=database,proto3" json:"database,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Description   string                    `protobuf:"bytes,342836027,opt,name=description,proto3" json:"description,omitempty"`
+	Function      map[string]*FunctionEntry `protobuf:"bytes,517363158,rep,name=function,proto3" json:"function,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Id            string                    `protobuf:"bytes,389575346,opt,name=id,proto3" json:"id,omitempty"`
+	Mcp           map[string]*McpEntry      `protobuf:"bytes,195623874,rep,name=mcp,proto3" json:"mcp,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Model         map[string]*ModelEntry    `protobuf:"bytes,277577168,rep,name=model,proto3" json:"model,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Name          string                    `protobuf:"bytes,221892979,opt,name=name,proto3" json:"name,omitempty"`
+	Quota         int64                     `protobuf:"varint,243830017,opt,name=quota,proto3" json:"quota,omitempty"`
+	Sandbox       map[string]*SandboxEntry  `protobuf:"bytes,438301827,rep,name=sandbox,proto3" json:"sandbox,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Secret        map[string]*SecretEntry   `protobuf:"bytes,108820661,rep,name=secret,proto3" json:"secret,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Storage       map[string]*StorageEntry  `protobuf:"bytes,30056015,rep,name=storage,proto3" json:"storage,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Stream        map[string]*StreamEntry   `protobuf:"bytes,527399200,rep,name=stream,proto3" json:"stream,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Sync          map[string]*SyncEntry     `protobuf:"bytes,159044483,rep,name=sync,proto3" json:"sync,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Tags          []string                  `protobuf:"bytes,337054440,rep,name=tags,proto3" json:"tags,omitempty"`
+	Volume        map[string]*VolumeEntry   `protobuf:"bytes,249590113,rep,name=volume,proto3" json:"volume,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Worker        map[string]*WorkerEntry   `protobuf:"bytes,365841124,rep,name=worker,proto3" json:"worker,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Workflow      map[string]*WorkflowEntry `protobuf:"bytes,292387824,rep,name=workflow,proto3" json:"workflow,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -6543,9 +6543,9 @@ func (x *Volume) GetWorkflow() map[string]*WorkflowEntry {
 // VolumeCheckpoint is the "checkpoint" block of Volume.
 type VolumeCheckpoint struct {
 	state            protoimpl.MessageState `protogen:"open.v1"`
-	Interval         *int64                 `protobuf:"varint,1,opt,name=interval,proto3,oneof" json:"interval,omitempty"`
-	OnBudgetExceeded string                 `protobuf:"bytes,2,opt,name=on_budget_exceeded,json=onBudgetExceeded,proto3" json:"on_budget_exceeded,omitempty"`
-	RpoBudget        *int64                 `protobuf:"varint,3,opt,name=rpo_budget,json=rpoBudget,proto3,oneof" json:"rpo_budget,omitempty"`
+	Interval         *int64                 `protobuf:"varint,249405655,opt,name=interval,proto3,oneof" json:"interval,omitempty"`
+	OnBudgetExceeded string                 `protobuf:"bytes,50717351,opt,name=on_budget_exceeded,json=onBudgetExceeded,proto3" json:"on_budget_exceeded,omitempty"`
+	RpoBudget        *int64                 `protobuf:"varint,398522733,opt,name=rpo_budget,json=rpoBudget,proto3,oneof" json:"rpo_budget,omitempty"`
 	unknownFields    protoimpl.UnknownFields
 	sizeCache        protoimpl.SizeCache
 }
@@ -6604,29 +6604,29 @@ func (x *VolumeCheckpoint) GetRpoBudget() int64 {
 // Secret is one secret, by its identity.
 type Secret struct {
 	state         protoimpl.MessageState    `protogen:"open.v1"`
-	Agent         map[string]*AgentEntry    `protobuf:"bytes,1,rep,name=agent,proto3" json:"agent,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Authorizer    *Authorizer               `protobuf:"bytes,2,opt,name=authorizer,proto3" json:"authorizer,omitempty"`
-	Bus           map[string]*BusEntry      `protobuf:"bytes,3,rep,name=bus,proto3" json:"bus,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Cache         map[string]*CacheEntry    `protobuf:"bytes,4,rep,name=cache,proto3" json:"cache,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Channel       map[string]*ChannelEntry  `protobuf:"bytes,5,rep,name=channel,proto3" json:"channel,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Database      map[string]*DatabaseEntry `protobuf:"bytes,6,rep,name=database,proto3" json:"database,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Description   string                    `protobuf:"bytes,7,opt,name=description,proto3" json:"description,omitempty"`
-	Function      map[string]*FunctionEntry `protobuf:"bytes,8,rep,name=function,proto3" json:"function,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Id            string                    `protobuf:"bytes,9,opt,name=id,proto3" json:"id,omitempty"`
-	Mcp           map[string]*McpEntry      `protobuf:"bytes,10,rep,name=mcp,proto3" json:"mcp,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Model         map[string]*ModelEntry    `protobuf:"bytes,11,rep,name=model,proto3" json:"model,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Name          string                    `protobuf:"bytes,12,opt,name=name,proto3" json:"name,omitempty"`
-	Rotation      *int64                    `protobuf:"varint,13,opt,name=rotation,proto3,oneof" json:"rotation,omitempty"`
-	Sandbox       map[string]*SandboxEntry  `protobuf:"bytes,14,rep,name=sandbox,proto3" json:"sandbox,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Secret        map[string]*SecretEntry   `protobuf:"bytes,15,rep,name=secret,proto3" json:"secret,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Source        string                    `protobuf:"bytes,16,opt,name=source,proto3" json:"source,omitempty"`
-	Storage       map[string]*StorageEntry  `protobuf:"bytes,17,rep,name=storage,proto3" json:"storage,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Stream        map[string]*StreamEntry   `protobuf:"bytes,18,rep,name=stream,proto3" json:"stream,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Sync          map[string]*SyncEntry     `protobuf:"bytes,19,rep,name=sync,proto3" json:"sync,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Tags          []string                  `protobuf:"bytes,20,rep,name=tags,proto3" json:"tags,omitempty"`
-	Volume        map[string]*VolumeEntry   `protobuf:"bytes,21,rep,name=volume,proto3" json:"volume,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Worker        map[string]*WorkerEntry   `protobuf:"bytes,22,rep,name=worker,proto3" json:"worker,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Workflow      map[string]*WorkflowEntry `protobuf:"bytes,23,rep,name=workflow,proto3" json:"workflow,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Agent         map[string]*AgentEntry    `protobuf:"bytes,266861921,rep,name=agent,proto3" json:"agent,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Authorizer    *Authorizer               `protobuf:"bytes,313470451,opt,name=authorizer,proto3" json:"authorizer,omitempty"`
+	Bus           map[string]*BusEntry      `protobuf:"bytes,534084020,rep,name=bus,proto3" json:"bus,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Cache         map[string]*CacheEntry    `protobuf:"bytes,106805175,rep,name=cache,proto3" json:"cache,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Channel       map[string]*ChannelEntry  `protobuf:"bytes,29514358,rep,name=channel,proto3" json:"channel,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Database      map[string]*DatabaseEntry `protobuf:"bytes,23459118,rep,name=database,proto3" json:"database,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Description   string                    `protobuf:"bytes,342836027,opt,name=description,proto3" json:"description,omitempty"`
+	Function      map[string]*FunctionEntry `protobuf:"bytes,517363158,rep,name=function,proto3" json:"function,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Id            string                    `protobuf:"bytes,389575346,opt,name=id,proto3" json:"id,omitempty"`
+	Mcp           map[string]*McpEntry      `protobuf:"bytes,195623874,rep,name=mcp,proto3" json:"mcp,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Model         map[string]*ModelEntry    `protobuf:"bytes,277577168,rep,name=model,proto3" json:"model,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Name          string                    `protobuf:"bytes,221892979,opt,name=name,proto3" json:"name,omitempty"`
+	Rotation      *int64                    `protobuf:"varint,28068145,opt,name=rotation,proto3,oneof" json:"rotation,omitempty"`
+	Sandbox       map[string]*SandboxEntry  `protobuf:"bytes,438301827,rep,name=sandbox,proto3" json:"sandbox,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Secret        map[string]*SecretEntry   `protobuf:"bytes,108820661,rep,name=secret,proto3" json:"secret,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Source        string                    `protobuf:"bytes,466562497,opt,name=source,proto3" json:"source,omitempty"`
+	Storage       map[string]*StorageEntry  `protobuf:"bytes,30056015,rep,name=storage,proto3" json:"storage,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Stream        map[string]*StreamEntry   `protobuf:"bytes,527399200,rep,name=stream,proto3" json:"stream,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Sync          map[string]*SyncEntry     `protobuf:"bytes,159044483,rep,name=sync,proto3" json:"sync,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Tags          []string                  `protobuf:"bytes,337054440,rep,name=tags,proto3" json:"tags,omitempty"`
+	Volume        map[string]*VolumeEntry   `protobuf:"bytes,249590113,rep,name=volume,proto3" json:"volume,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Worker        map[string]*WorkerEntry   `protobuf:"bytes,365841124,rep,name=worker,proto3" json:"worker,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Workflow      map[string]*WorkflowEntry `protobuf:"bytes,292387824,rep,name=workflow,proto3" json:"workflow,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -6825,30 +6825,30 @@ func (x *Secret) GetWorkflow() map[string]*WorkflowEntry {
 // Sync is one sync, by its identity.
 type Sync struct {
 	state         protoimpl.MessageState    `protogen:"open.v1"`
-	Agent         map[string]*AgentEntry    `protobuf:"bytes,1,rep,name=agent,proto3" json:"agent,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Authorizer    *Authorizer               `protobuf:"bytes,2,opt,name=authorizer,proto3" json:"authorizer,omitempty"`
-	Bus           map[string]*BusEntry      `protobuf:"bytes,3,rep,name=bus,proto3" json:"bus,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Cache         map[string]*CacheEntry    `protobuf:"bytes,4,rep,name=cache,proto3" json:"cache,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Channel       map[string]*ChannelEntry  `protobuf:"bytes,5,rep,name=channel,proto3" json:"channel,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Database      map[string]*DatabaseEntry `protobuf:"bytes,6,rep,name=database,proto3" json:"database,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Description   string                    `protobuf:"bytes,7,opt,name=description,proto3" json:"description,omitempty"`
-	Function      map[string]*FunctionEntry `protobuf:"bytes,8,rep,name=function,proto3" json:"function,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Id            string                    `protobuf:"bytes,9,opt,name=id,proto3" json:"id,omitempty"`
-	Log           *SyncLog                  `protobuf:"bytes,10,opt,name=log,proto3" json:"log,omitempty"`
-	Mcp           map[string]*McpEntry      `protobuf:"bytes,11,rep,name=mcp,proto3" json:"mcp,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Model         map[string]*ModelEntry    `protobuf:"bytes,12,rep,name=model,proto3" json:"model,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Name          string                    `protobuf:"bytes,13,opt,name=name,proto3" json:"name,omitempty"`
-	Queue         *SyncQueue                `protobuf:"bytes,14,opt,name=queue,proto3" json:"queue,omitempty"`
-	Sandbox       map[string]*SandboxEntry  `protobuf:"bytes,15,rep,name=sandbox,proto3" json:"sandbox,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Secret        map[string]*SecretEntry   `protobuf:"bytes,16,rep,name=secret,proto3" json:"secret,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Storage       map[string]*StorageEntry  `protobuf:"bytes,17,rep,name=storage,proto3" json:"storage,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Stream        map[string]*StreamEntry   `protobuf:"bytes,18,rep,name=stream,proto3" json:"stream,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Sync          map[string]*SyncEntry     `protobuf:"bytes,19,rep,name=sync,proto3" json:"sync,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Tags          []string                  `protobuf:"bytes,20,rep,name=tags,proto3" json:"tags,omitempty"`
-	Type          string                    `protobuf:"bytes,21,opt,name=type,proto3" json:"type,omitempty"`
-	Volume        map[string]*VolumeEntry   `protobuf:"bytes,22,rep,name=volume,proto3" json:"volume,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Worker        map[string]*WorkerEntry   `protobuf:"bytes,23,rep,name=worker,proto3" json:"worker,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Workflow      map[string]*WorkflowEntry `protobuf:"bytes,24,rep,name=workflow,proto3" json:"workflow,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Agent         map[string]*AgentEntry    `protobuf:"bytes,266861921,rep,name=agent,proto3" json:"agent,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Authorizer    *Authorizer               `protobuf:"bytes,313470451,opt,name=authorizer,proto3" json:"authorizer,omitempty"`
+	Bus           map[string]*BusEntry      `protobuf:"bytes,534084020,rep,name=bus,proto3" json:"bus,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Cache         map[string]*CacheEntry    `protobuf:"bytes,106805175,rep,name=cache,proto3" json:"cache,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Channel       map[string]*ChannelEntry  `protobuf:"bytes,29514358,rep,name=channel,proto3" json:"channel,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Database      map[string]*DatabaseEntry `protobuf:"bytes,23459118,rep,name=database,proto3" json:"database,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Description   string                    `protobuf:"bytes,342836027,opt,name=description,proto3" json:"description,omitempty"`
+	Function      map[string]*FunctionEntry `protobuf:"bytes,517363158,rep,name=function,proto3" json:"function,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Id            string                    `protobuf:"bytes,389575346,opt,name=id,proto3" json:"id,omitempty"`
+	Log           *SyncLog                  `protobuf:"bytes,525424931,opt,name=log,proto3" json:"log,omitempty"`
+	Mcp           map[string]*McpEntry      `protobuf:"bytes,195623874,rep,name=mcp,proto3" json:"mcp,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Model         map[string]*ModelEntry    `protobuf:"bytes,277577168,rep,name=model,proto3" json:"model,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Name          string                    `protobuf:"bytes,221892979,opt,name=name,proto3" json:"name,omitempty"`
+	Queue         *SyncQueue                `protobuf:"bytes,350214144,opt,name=queue,proto3" json:"queue,omitempty"`
+	Sandbox       map[string]*SandboxEntry  `protobuf:"bytes,438301827,rep,name=sandbox,proto3" json:"sandbox,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Secret        map[string]*SecretEntry   `protobuf:"bytes,108820661,rep,name=secret,proto3" json:"secret,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Storage       map[string]*StorageEntry  `protobuf:"bytes,30056015,rep,name=storage,proto3" json:"storage,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Stream        map[string]*StreamEntry   `protobuf:"bytes,527399200,rep,name=stream,proto3" json:"stream,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Sync          map[string]*SyncEntry     `protobuf:"bytes,159044483,rep,name=sync,proto3" json:"sync,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Tags          []string                  `protobuf:"bytes,337054440,rep,name=tags,proto3" json:"tags,omitempty"`
+	Type          string                    `protobuf:"bytes,287833352,opt,name=type,proto3" json:"type,omitempty"`
+	Volume        map[string]*VolumeEntry   `protobuf:"bytes,249590113,rep,name=volume,proto3" json:"volume,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Worker        map[string]*WorkerEntry   `protobuf:"bytes,365841124,rep,name=worker,proto3" json:"worker,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Workflow      map[string]*WorkflowEntry `protobuf:"bytes,292387824,rep,name=workflow,proto3" json:"workflow,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -7054,9 +7054,9 @@ func (x *Sync) GetWorkflow() map[string]*WorkflowEntry {
 // SyncLog is the "log" block of Sync.
 type SyncLog struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
-	Consensus     string                 `protobuf:"bytes,1,opt,name=consensus,proto3" json:"consensus,omitempty"`
-	RetentionAge  *int64                 `protobuf:"varint,2,opt,name=retention_age,json=retentionAge,proto3,oneof" json:"retention_age,omitempty"`
-	RetentionSize *int64                 `protobuf:"varint,3,opt,name=retention_size,json=retentionSize,proto3,oneof" json:"retention_size,omitempty"`
+	Consensus     string                 `protobuf:"bytes,420175687,opt,name=consensus,proto3" json:"consensus,omitempty"`
+	RetentionAge  *int64                 `protobuf:"varint,163638733,opt,name=retention_age,json=retentionAge,proto3,oneof" json:"retention_age,omitempty"`
+	RetentionSize *int64                 `protobuf:"varint,369752348,opt,name=retention_size,json=retentionSize,proto3,oneof" json:"retention_size,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -7115,17 +7115,17 @@ func (x *SyncLog) GetRetentionSize() int64 {
 // SyncQueue is the "queue" block of Sync.
 type SyncQueue struct {
 	state               protoimpl.MessageState `protogen:"open.v1"`
-	Consensus           string                 `protobuf:"bytes,1,opt,name=consensus,proto3" json:"consensus,omitempty"`
-	DeadLetterName      string                 `protobuf:"bytes,2,opt,name=dead_letter_name,json=deadLetterName,proto3" json:"dead_letter_name,omitempty"`
-	DeadLetterNamespace string                 `protobuf:"bytes,3,opt,name=dead_letter_namespace,json=deadLetterNamespace,proto3" json:"dead_letter_namespace,omitempty"`
-	Delay               *int64                 `protobuf:"varint,4,opt,name=delay,proto3,oneof" json:"delay,omitempty"`
-	MaxAttempts         *int64                 `protobuf:"varint,5,opt,name=max_attempts,json=maxAttempts,proto3,oneof" json:"max_attempts,omitempty"`
-	RetentionAge        *int64                 `protobuf:"varint,6,opt,name=retention_age,json=retentionAge,proto3,oneof" json:"retention_age,omitempty"`
-	RetentionSize       *int64                 `protobuf:"varint,7,opt,name=retention_size,json=retentionSize,proto3,oneof" json:"retention_size,omitempty"`
-	RetryCeiling        *int64                 `protobuf:"varint,8,opt,name=retry_ceiling,json=retryCeiling,proto3,oneof" json:"retry_ceiling,omitempty"`
-	RetryFactor         *float64               `protobuf:"fixed64,9,opt,name=retry_factor,json=retryFactor,proto3,oneof" json:"retry_factor,omitempty"`
-	RetryInterval       *int64                 `protobuf:"varint,10,opt,name=retry_interval,json=retryInterval,proto3,oneof" json:"retry_interval,omitempty"`
-	VisibilityTimeout   *int64                 `protobuf:"varint,11,opt,name=visibility_timeout,json=visibilityTimeout,proto3,oneof" json:"visibility_timeout,omitempty"`
+	Consensus           string                 `protobuf:"bytes,420175687,opt,name=consensus,proto3" json:"consensus,omitempty"`
+	DeadLetterName      string                 `protobuf:"bytes,233712303,opt,name=dead_letter_name,json=deadLetterName,proto3" json:"dead_letter_name,omitempty"`
+	DeadLetterNamespace string                 `protobuf:"bytes,173896589,opt,name=dead_letter_namespace,json=deadLetterNamespace,proto3" json:"dead_letter_namespace,omitempty"`
+	Delay               *int64                 `protobuf:"varint,248642963,opt,name=delay,proto3,oneof" json:"delay,omitempty"`
+	MaxAttempts         *int64                 `protobuf:"varint,269806950,opt,name=max_attempts,json=maxAttempts,proto3,oneof" json:"max_attempts,omitempty"`
+	RetentionAge        *int64                 `protobuf:"varint,163638733,opt,name=retention_age,json=retentionAge,proto3,oneof" json:"retention_age,omitempty"`
+	RetentionSize       *int64                 `protobuf:"varint,369752348,opt,name=retention_size,json=retentionSize,proto3,oneof" json:"retention_size,omitempty"`
+	RetryCeiling        *int64                 `protobuf:"varint,418898007,opt,name=retry_ceiling,json=retryCeiling,proto3,oneof" json:"retry_ceiling,omitempty"`
+	RetryFactor         *float64               `protobuf:"fixed64,165962301,opt,name=retry_factor,json=retryFactor,proto3,oneof" json:"retry_factor,omitempty"`
+	RetryInterval       *int64                 `protobuf:"varint,366447108,opt,name=retry_interval,json=retryInterval,proto3,oneof" json:"retry_interval,omitempty"`
+	VisibilityTimeout   *int64                 `protobuf:"varint,299036020,opt,name=visibility_timeout,json=visibilityTimeout,proto3,oneof" json:"visibility_timeout,omitempty"`
 	unknownFields       protoimpl.UnknownFields
 	sizeCache           protoimpl.SizeCache
 }
@@ -7240,33 +7240,33 @@ func (x *SyncQueue) GetVisibilityTimeout() int64 {
 // Zone is one zone, by its identity.
 type Zone struct {
 	state         protoimpl.MessageState    `protogen:"open.v1"`
-	Agent         map[string]*AgentEntry    `protobuf:"bytes,1,rep,name=agent,proto3" json:"agent,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Bus           map[string]*BusEntry      `protobuf:"bytes,2,rep,name=bus,proto3" json:"bus,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Cache         map[string]*CacheEntry    `protobuf:"bytes,3,rep,name=cache,proto3" json:"cache,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Channel       map[string]*ChannelEntry  `protobuf:"bytes,4,rep,name=channel,proto3" json:"channel,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Database      map[string]*DatabaseEntry `protobuf:"bytes,5,rep,name=database,proto3" json:"database,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Description   string                    `protobuf:"bytes,6,opt,name=description,proto3" json:"description,omitempty"`
-	File          string                    `protobuf:"bytes,7,opt,name=file,proto3" json:"file,omitempty"`
-	Fqdn          string                    `protobuf:"bytes,8,opt,name=fqdn,proto3" json:"fqdn,omitempty"`
-	Function      map[string]*FunctionEntry `protobuf:"bytes,9,rep,name=function,proto3" json:"function,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Id            string                    `protobuf:"bytes,10,opt,name=id,proto3" json:"id,omitempty"`
-	Inject        []*ZoneInjectEntry        `protobuf:"bytes,11,rep,name=inject,proto3" json:"inject,omitempty"`
-	Mcp           map[string]*McpEntry      `protobuf:"bytes,12,rep,name=mcp,proto3" json:"mcp,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Model         map[string]*ModelEntry    `protobuf:"bytes,13,rep,name=model,proto3" json:"model,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Name          string                    `protobuf:"bytes,14,opt,name=name,proto3" json:"name,omitempty"`
-	Records       []string                  `protobuf:"bytes,15,rep,name=records,proto3" json:"records,omitempty"`
-	Resolver      *ZoneResolver             `protobuf:"bytes,16,opt,name=resolver,proto3" json:"resolver,omitempty"`
-	Sandbox       map[string]*SandboxEntry  `protobuf:"bytes,17,rep,name=sandbox,proto3" json:"sandbox,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Secret        map[string]*SecretEntry   `protobuf:"bytes,18,rep,name=secret,proto3" json:"secret,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Storage       map[string]*StorageEntry  `protobuf:"bytes,19,rep,name=storage,proto3" json:"storage,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Stream        map[string]*StreamEntry   `protobuf:"bytes,20,rep,name=stream,proto3" json:"stream,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Sync          map[string]*SyncEntry     `protobuf:"bytes,21,rep,name=sync,proto3" json:"sync,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Tags          []string                  `protobuf:"bytes,22,rep,name=tags,proto3" json:"tags,omitempty"`
-	Type          string                    `protobuf:"bytes,23,opt,name=type,proto3" json:"type,omitempty"`
-	Updater       *ZoneUpdater              `protobuf:"bytes,24,opt,name=updater,proto3" json:"updater,omitempty"`
-	Volume        map[string]*VolumeEntry   `protobuf:"bytes,25,rep,name=volume,proto3" json:"volume,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Worker        map[string]*WorkerEntry   `protobuf:"bytes,26,rep,name=worker,proto3" json:"worker,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Workflow      map[string]*WorkflowEntry `protobuf:"bytes,27,rep,name=workflow,proto3" json:"workflow,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Agent         map[string]*AgentEntry    `protobuf:"bytes,266861921,rep,name=agent,proto3" json:"agent,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Bus           map[string]*BusEntry      `protobuf:"bytes,534084020,rep,name=bus,proto3" json:"bus,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Cache         map[string]*CacheEntry    `protobuf:"bytes,106805175,rep,name=cache,proto3" json:"cache,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Channel       map[string]*ChannelEntry  `protobuf:"bytes,29514358,rep,name=channel,proto3" json:"channel,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Database      map[string]*DatabaseEntry `protobuf:"bytes,23459118,rep,name=database,proto3" json:"database,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Description   string                    `protobuf:"bytes,342836027,opt,name=description,proto3" json:"description,omitempty"`
+	File          string                    `protobuf:"bytes,183135929,opt,name=file,proto3" json:"file,omitempty"`
+	Fqdn          string                    `protobuf:"bytes,222298761,opt,name=fqdn,proto3" json:"fqdn,omitempty"`
+	Function      map[string]*FunctionEntry `protobuf:"bytes,517363158,rep,name=function,proto3" json:"function,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Id            string                    `protobuf:"bytes,389575346,opt,name=id,proto3" json:"id,omitempty"`
+	Inject        []*ZoneInjectEntry        `protobuf:"bytes,399246954,rep,name=inject,proto3" json:"inject,omitempty"`
+	Mcp           map[string]*McpEntry      `protobuf:"bytes,195623874,rep,name=mcp,proto3" json:"mcp,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Model         map[string]*ModelEntry    `protobuf:"bytes,277577168,rep,name=model,proto3" json:"model,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Name          string                    `protobuf:"bytes,221892979,opt,name=name,proto3" json:"name,omitempty"`
+	Records       []string                  `protobuf:"bytes,102481023,rep,name=records,proto3" json:"records,omitempty"`
+	Resolver      *ZoneResolver             `protobuf:"bytes,431308391,opt,name=resolver,proto3" json:"resolver,omitempty"`
+	Sandbox       map[string]*SandboxEntry  `protobuf:"bytes,438301827,rep,name=sandbox,proto3" json:"sandbox,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Secret        map[string]*SecretEntry   `protobuf:"bytes,108820661,rep,name=secret,proto3" json:"secret,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Storage       map[string]*StorageEntry  `protobuf:"bytes,30056015,rep,name=storage,proto3" json:"storage,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Stream        map[string]*StreamEntry   `protobuf:"bytes,527399200,rep,name=stream,proto3" json:"stream,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Sync          map[string]*SyncEntry     `protobuf:"bytes,159044483,rep,name=sync,proto3" json:"sync,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Tags          []string                  `protobuf:"bytes,337054440,rep,name=tags,proto3" json:"tags,omitempty"`
+	Type          string                    `protobuf:"bytes,287833352,opt,name=type,proto3" json:"type,omitempty"`
+	Updater       *ZoneUpdater              `protobuf:"bytes,377882971,opt,name=updater,proto3" json:"updater,omitempty"`
+	Volume        map[string]*VolumeEntry   `protobuf:"bytes,249590113,rep,name=volume,proto3" json:"volume,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Worker        map[string]*WorkerEntry   `protobuf:"bytes,365841124,rep,name=worker,proto3" json:"worker,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Workflow      map[string]*WorkflowEntry `protobuf:"bytes,292387824,rep,name=workflow,proto3" json:"workflow,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -7493,9 +7493,9 @@ func (x *Zone) GetWorkflow() map[string]*WorkflowEntry {
 // ZoneInjectEntry is one entry of "inject" in Zone, in the order written.
 type ZoneInjectEntry struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
-	Name          string                 `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
-	Srv           string                 `protobuf:"bytes,2,opt,name=srv,proto3" json:"srv,omitempty"`
-	To            *ZoneInjectEntryTo     `protobuf:"bytes,3,opt,name=to,proto3" json:"to,omitempty"`
+	Name          string                 `protobuf:"bytes,221892979,opt,name=name,proto3" json:"name,omitempty"`
+	Srv           string                 `protobuf:"bytes,104655025,opt,name=srv,proto3" json:"srv,omitempty"`
+	To            *ZoneInjectEntryTo     `protobuf:"bytes,38097887,opt,name=to,proto3" json:"to,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -7554,11 +7554,11 @@ func (x *ZoneInjectEntry) GetTo() *ZoneInjectEntryTo {
 // ZoneInjectEntryTo is the "to" block of ZoneInjectEntry.
 type ZoneInjectEntryTo struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
-	Gateway       string                 `protobuf:"bytes,1,opt,name=gateway,proto3" json:"gateway,omitempty"`
-	Kind          string                 `protobuf:"bytes,2,opt,name=kind,proto3" json:"kind,omitempty"`
-	Namespace     string                 `protobuf:"bytes,3,opt,name=namespace,proto3" json:"namespace,omitempty"`
-	Proxy         string                 `protobuf:"bytes,4,opt,name=proxy,proto3" json:"proxy,omitempty"`
-	Website       string                 `protobuf:"bytes,5,opt,name=website,proto3" json:"website,omitempty"`
+	Gateway       string                 `protobuf:"bytes,130703681,opt,name=gateway,proto3" json:"gateway,omitempty"`
+	Kind          string                 `protobuf:"bytes,420740514,opt,name=kind,proto3" json:"kind,omitempty"`
+	Namespace     string                 `protobuf:"bytes,181310975,opt,name=namespace,proto3" json:"namespace,omitempty"`
+	Proxy         string                 `protobuf:"bytes,497161727,opt,name=proxy,proto3" json:"proxy,omitempty"`
+	Website       string                 `protobuf:"bytes,485485586,opt,name=website,proto3" json:"website,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -7631,8 +7631,8 @@ func (x *ZoneInjectEntryTo) GetWebsite() string {
 // ZoneResolver is the "resolver" block of Zone.
 type ZoneResolver struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
-	Name          string                 `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
-	Namespace     string                 `protobuf:"bytes,2,opt,name=namespace,proto3" json:"namespace,omitempty"`
+	Name          string                 `protobuf:"bytes,221892979,opt,name=name,proto3" json:"name,omitempty"`
+	Namespace     string                 `protobuf:"bytes,181310975,opt,name=namespace,proto3" json:"namespace,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -7684,8 +7684,8 @@ func (x *ZoneResolver) GetNamespace() string {
 // ZoneUpdater is the "updater" block of Zone.
 type ZoneUpdater struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
-	Name          string                 `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
-	Namespace     string                 `protobuf:"bytes,2,opt,name=namespace,proto3" json:"namespace,omitempty"`
+	Name          string                 `protobuf:"bytes,221892979,opt,name=name,proto3" json:"name,omitempty"`
+	Namespace     string                 `protobuf:"bytes,181310975,opt,name=namespace,proto3" json:"namespace,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -7737,28 +7737,28 @@ func (x *ZoneUpdater) GetNamespace() string {
 // Certificate is one certificate, by its identity.
 type Certificate struct {
 	state         protoimpl.MessageState    `protogen:"open.v1"`
-	Agent         map[string]*AgentEntry    `protobuf:"bytes,1,rep,name=agent,proto3" json:"agent,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Bus           map[string]*BusEntry      `protobuf:"bytes,2,rep,name=bus,proto3" json:"bus,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Cache         map[string]*CacheEntry    `protobuf:"bytes,3,rep,name=cache,proto3" json:"cache,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Channel       map[string]*ChannelEntry  `protobuf:"bytes,4,rep,name=channel,proto3" json:"channel,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Database      map[string]*DatabaseEntry `protobuf:"bytes,5,rep,name=database,proto3" json:"database,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Description   string                    `protobuf:"bytes,6,opt,name=description,proto3" json:"description,omitempty"`
-	Function      map[string]*FunctionEntry `protobuf:"bytes,7,rep,name=function,proto3" json:"function,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Id            string                    `protobuf:"bytes,8,opt,name=id,proto3" json:"id,omitempty"`
-	Mcp           map[string]*McpEntry      `protobuf:"bytes,9,rep,name=mcp,proto3" json:"mcp,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Model         map[string]*ModelEntry    `protobuf:"bytes,10,rep,name=model,proto3" json:"model,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Name          string                    `protobuf:"bytes,11,opt,name=name,proto3" json:"name,omitempty"`
-	Names         []string                  `protobuf:"bytes,12,rep,name=names,proto3" json:"names,omitempty"`
-	Sandbox       map[string]*SandboxEntry  `protobuf:"bytes,13,rep,name=sandbox,proto3" json:"sandbox,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Secret        map[string]*SecretEntry   `protobuf:"bytes,14,rep,name=secret,proto3" json:"secret,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Source        string                    `protobuf:"bytes,15,opt,name=source,proto3" json:"source,omitempty"`
-	Storage       map[string]*StorageEntry  `protobuf:"bytes,16,rep,name=storage,proto3" json:"storage,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Stream        map[string]*StreamEntry   `protobuf:"bytes,17,rep,name=stream,proto3" json:"stream,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Sync          map[string]*SyncEntry     `protobuf:"bytes,18,rep,name=sync,proto3" json:"sync,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Tags          []string                  `protobuf:"bytes,19,rep,name=tags,proto3" json:"tags,omitempty"`
-	Volume        map[string]*VolumeEntry   `protobuf:"bytes,20,rep,name=volume,proto3" json:"volume,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Worker        map[string]*WorkerEntry   `protobuf:"bytes,21,rep,name=worker,proto3" json:"worker,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Workflow      map[string]*WorkflowEntry `protobuf:"bytes,22,rep,name=workflow,proto3" json:"workflow,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Agent         map[string]*AgentEntry    `protobuf:"bytes,266861921,rep,name=agent,proto3" json:"agent,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Bus           map[string]*BusEntry      `protobuf:"bytes,534084020,rep,name=bus,proto3" json:"bus,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Cache         map[string]*CacheEntry    `protobuf:"bytes,106805175,rep,name=cache,proto3" json:"cache,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Channel       map[string]*ChannelEntry  `protobuf:"bytes,29514358,rep,name=channel,proto3" json:"channel,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Database      map[string]*DatabaseEntry `protobuf:"bytes,23459118,rep,name=database,proto3" json:"database,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Description   string                    `protobuf:"bytes,342836027,opt,name=description,proto3" json:"description,omitempty"`
+	Function      map[string]*FunctionEntry `protobuf:"bytes,517363158,rep,name=function,proto3" json:"function,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Id            string                    `protobuf:"bytes,389575346,opt,name=id,proto3" json:"id,omitempty"`
+	Mcp           map[string]*McpEntry      `protobuf:"bytes,195623874,rep,name=mcp,proto3" json:"mcp,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Model         map[string]*ModelEntry    `protobuf:"bytes,277577168,rep,name=model,proto3" json:"model,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Name          string                    `protobuf:"bytes,221892979,opt,name=name,proto3" json:"name,omitempty"`
+	Names         []string                  `protobuf:"bytes,115708119,rep,name=names,proto3" json:"names,omitempty"`
+	Sandbox       map[string]*SandboxEntry  `protobuf:"bytes,438301827,rep,name=sandbox,proto3" json:"sandbox,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Secret        map[string]*SecretEntry   `protobuf:"bytes,108820661,rep,name=secret,proto3" json:"secret,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Source        string                    `protobuf:"bytes,466562497,opt,name=source,proto3" json:"source,omitempty"`
+	Storage       map[string]*StorageEntry  `protobuf:"bytes,30056015,rep,name=storage,proto3" json:"storage,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Stream        map[string]*StreamEntry   `protobuf:"bytes,527399200,rep,name=stream,proto3" json:"stream,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Sync          map[string]*SyncEntry     `protobuf:"bytes,159044483,rep,name=sync,proto3" json:"sync,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Tags          []string                  `protobuf:"bytes,337054440,rep,name=tags,proto3" json:"tags,omitempty"`
+	Volume        map[string]*VolumeEntry   `protobuf:"bytes,249590113,rep,name=volume,proto3" json:"volume,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Worker        map[string]*WorkerEntry   `protobuf:"bytes,365841124,rep,name=worker,proto3" json:"worker,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Workflow      map[string]*WorkflowEntry `protobuf:"bytes,292387824,rep,name=workflow,proto3" json:"workflow,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -7950,33 +7950,33 @@ func (x *Certificate) GetWorkflow() map[string]*WorkflowEntry {
 // Gateway is one gateway, by its identity.
 type Gateway struct {
 	state         protoimpl.MessageState    `protogen:"open.v1"`
-	Agent         map[string]*AgentEntry    `protobuf:"bytes,1,rep,name=agent,proto3" json:"agent,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Authorizer    *Authorizer               `protobuf:"bytes,2,opt,name=authorizer,proto3" json:"authorizer,omitempty"`
-	Bus           map[string]*BusEntry      `protobuf:"bytes,3,rep,name=bus,proto3" json:"bus,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Caching       *GatewayCaching           `protobuf:"bytes,4,opt,name=caching,proto3" json:"caching,omitempty"`
-	Channel       map[string]*ChannelEntry  `protobuf:"bytes,5,rep,name=channel,proto3" json:"channel,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Cors          *GatewayCors              `protobuf:"bytes,6,opt,name=cors,proto3" json:"cors,omitempty"`
-	Database      map[string]*DatabaseEntry `protobuf:"bytes,7,rep,name=database,proto3" json:"database,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Description   string                    `protobuf:"bytes,8,opt,name=description,proto3" json:"description,omitempty"`
-	Function      map[string]*FunctionEntry `protobuf:"bytes,9,rep,name=function,proto3" json:"function,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Id            string                    `protobuf:"bytes,10,opt,name=id,proto3" json:"id,omitempty"`
-	Mcp           map[string]*McpEntry      `protobuf:"bytes,11,rep,name=mcp,proto3" json:"mcp,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Model         map[string]*ModelEntry    `protobuf:"bytes,12,rep,name=model,proto3" json:"model,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Name          string                    `protobuf:"bytes,13,opt,name=name,proto3" json:"name,omitempty"`
-	RateLimit     *GatewayRateLimit         `protobuf:"bytes,14,opt,name=rate_limit,json=rateLimit,proto3" json:"rate_limit,omitempty"`
-	Router        *Router                   `protobuf:"bytes,15,opt,name=router,proto3" json:"router,omitempty"`
-	Routes        []*GatewayRoutesEntry     `protobuf:"bytes,16,rep,name=routes,proto3" json:"routes,omitempty"`
-	Routing       string                    `protobuf:"bytes,17,opt,name=routing,proto3" json:"routing,omitempty"`
-	Sandbox       map[string]*SandboxEntry  `protobuf:"bytes,18,rep,name=sandbox,proto3" json:"sandbox,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Secret        map[string]*SecretEntry   `protobuf:"bytes,19,rep,name=secret,proto3" json:"secret,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Storage       map[string]*StorageEntry  `protobuf:"bytes,20,rep,name=storage,proto3" json:"storage,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Stream        map[string]*StreamEntry   `protobuf:"bytes,21,rep,name=stream,proto3" json:"stream,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Sync          map[string]*SyncEntry     `protobuf:"bytes,22,rep,name=sync,proto3" json:"sync,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Tags          []string                  `protobuf:"bytes,23,rep,name=tags,proto3" json:"tags,omitempty"`
-	Transformer   *GatewayTransformer       `protobuf:"bytes,24,opt,name=transformer,proto3" json:"transformer,omitempty"`
-	Volume        map[string]*VolumeEntry   `protobuf:"bytes,25,rep,name=volume,proto3" json:"volume,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Worker        map[string]*WorkerEntry   `protobuf:"bytes,26,rep,name=worker,proto3" json:"worker,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Workflow      map[string]*WorkflowEntry `protobuf:"bytes,27,rep,name=workflow,proto3" json:"workflow,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Agent         map[string]*AgentEntry    `protobuf:"bytes,266861921,rep,name=agent,proto3" json:"agent,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Authorizer    *Authorizer               `protobuf:"bytes,313470451,opt,name=authorizer,proto3" json:"authorizer,omitempty"`
+	Bus           map[string]*BusEntry      `protobuf:"bytes,534084020,rep,name=bus,proto3" json:"bus,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Caching       *GatewayCaching           `protobuf:"bytes,219661478,opt,name=caching,proto3" json:"caching,omitempty"`
+	Channel       map[string]*ChannelEntry  `protobuf:"bytes,29514358,rep,name=channel,proto3" json:"channel,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Cors          *GatewayCors              `protobuf:"bytes,257858588,opt,name=cors,proto3" json:"cors,omitempty"`
+	Database      map[string]*DatabaseEntry `protobuf:"bytes,23459118,rep,name=database,proto3" json:"database,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Description   string                    `protobuf:"bytes,342836027,opt,name=description,proto3" json:"description,omitempty"`
+	Function      map[string]*FunctionEntry `protobuf:"bytes,517363158,rep,name=function,proto3" json:"function,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Id            string                    `protobuf:"bytes,389575346,opt,name=id,proto3" json:"id,omitempty"`
+	Mcp           map[string]*McpEntry      `protobuf:"bytes,195623874,rep,name=mcp,proto3" json:"mcp,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Model         map[string]*ModelEntry    `protobuf:"bytes,277577168,rep,name=model,proto3" json:"model,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Name          string                    `protobuf:"bytes,221892979,opt,name=name,proto3" json:"name,omitempty"`
+	RateLimit     *GatewayRateLimit         `protobuf:"bytes,193968982,opt,name=rate_limit,json=rateLimit,proto3" json:"rate_limit,omitempty"`
+	Router        *Router                   `protobuf:"bytes,203121343,opt,name=router,proto3" json:"router,omitempty"`
+	Routes        []*GatewayRoutesEntry     `protobuf:"bytes,219898962,rep,name=routes,proto3" json:"routes,omitempty"`
+	Routing       string                    `protobuf:"bytes,494327798,opt,name=routing,proto3" json:"routing,omitempty"`
+	Sandbox       map[string]*SandboxEntry  `protobuf:"bytes,438301827,rep,name=sandbox,proto3" json:"sandbox,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Secret        map[string]*SecretEntry   `protobuf:"bytes,108820661,rep,name=secret,proto3" json:"secret,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Storage       map[string]*StorageEntry  `protobuf:"bytes,30056015,rep,name=storage,proto3" json:"storage,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Stream        map[string]*StreamEntry   `protobuf:"bytes,527399200,rep,name=stream,proto3" json:"stream,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Sync          map[string]*SyncEntry     `protobuf:"bytes,159044483,rep,name=sync,proto3" json:"sync,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Tags          []string                  `protobuf:"bytes,337054440,rep,name=tags,proto3" json:"tags,omitempty"`
+	Transformer   *GatewayTransformer       `protobuf:"bytes,293034816,opt,name=transformer,proto3" json:"transformer,omitempty"`
+	Volume        map[string]*VolumeEntry   `protobuf:"bytes,249590113,rep,name=volume,proto3" json:"volume,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Worker        map[string]*WorkerEntry   `protobuf:"bytes,365841124,rep,name=worker,proto3" json:"worker,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Workflow      map[string]*WorkflowEntry `protobuf:"bytes,292387824,rep,name=workflow,proto3" json:"workflow,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -8203,8 +8203,8 @@ func (x *Gateway) GetWorkflow() map[string]*WorkflowEntry {
 // GatewayCaching is the "caching" block of Gateway.
 type GatewayCaching struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
-	Ttl           *int64                 `protobuf:"varint,1,opt,name=ttl,proto3,oneof" json:"ttl,omitempty"`
-	Vary          []string               `protobuf:"bytes,2,rep,name=vary,proto3" json:"vary,omitempty"`
+	Ttl           *int64                 `protobuf:"varint,489380305,opt,name=ttl,proto3,oneof" json:"ttl,omitempty"`
+	Vary          []string               `protobuf:"bytes,11266560,rep,name=vary,proto3" json:"vary,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -8256,9 +8256,9 @@ func (x *GatewayCaching) GetVary() []string {
 // GatewayCors is the "cors" block of Gateway.
 type GatewayCors struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
-	AllowSelf     *bool                  `protobuf:"varint,1,opt,name=allow_self,json=allowSelf,proto3,oneof" json:"allow_self,omitempty"`
-	Methods       []string               `protobuf:"bytes,2,rep,name=methods,proto3" json:"methods,omitempty"`
-	Origins       []string               `protobuf:"bytes,3,rep,name=origins,proto3" json:"origins,omitempty"`
+	AllowSelf     *bool                  `protobuf:"varint,344027512,opt,name=allow_self,json=allowSelf,proto3,oneof" json:"allow_self,omitempty"`
+	Methods       []string               `protobuf:"bytes,35937729,rep,name=methods,proto3" json:"methods,omitempty"`
+	Origins       []string               `protobuf:"bytes,534765569,rep,name=origins,proto3" json:"origins,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -8317,9 +8317,9 @@ func (x *GatewayCors) GetOrigins() []string {
 // GatewayRateLimit is the "rate_limit" block of Gateway.
 type GatewayRateLimit struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
-	Burst         *int64                 `protobuf:"varint,1,opt,name=burst,proto3,oneof" json:"burst,omitempty"`
-	Key           string                 `protobuf:"bytes,2,opt,name=key,proto3" json:"key,omitempty"`
-	Rpm           *int64                 `protobuf:"varint,3,opt,name=rpm,proto3,oneof" json:"rpm,omitempty"`
+	Burst         *int64                 `protobuf:"varint,490086377,opt,name=burst,proto3,oneof" json:"burst,omitempty"`
+	Key           string                 `protobuf:"bytes,135649296,opt,name=key,proto3" json:"key,omitempty"`
+	Rpm           *int64                 `protobuf:"varint,232311441,opt,name=rpm,proto3,oneof" json:"rpm,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -8378,8 +8378,8 @@ func (x *GatewayRateLimit) GetRpm() int64 {
 // Router is the "router" block of Gateway, Proxy.
 type Router struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
-	Name          string                 `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
-	Namespace     string                 `protobuf:"bytes,2,opt,name=namespace,proto3" json:"namespace,omitempty"`
+	Name          string                 `protobuf:"bytes,221892979,opt,name=name,proto3" json:"name,omitempty"`
+	Namespace     string                 `protobuf:"bytes,181310975,opt,name=namespace,proto3" json:"namespace,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -8431,11 +8431,11 @@ func (x *Router) GetNamespace() string {
 // GatewayRoutesEntry is one entry of "routes" in Gateway, in the order written.
 type GatewayRoutesEntry struct {
 	state         protoimpl.MessageState     `protogen:"open.v1"`
-	Handler       *GatewayRoutesEntryHandler `protobuf:"bytes,1,opt,name=handler,proto3" json:"handler,omitempty"`
-	Match         string                     `protobuf:"bytes,2,opt,name=match,proto3" json:"match,omitempty"`
-	Methods       []string                   `protobuf:"bytes,3,rep,name=methods,proto3" json:"methods,omitempty"`
-	Path          string                     `protobuf:"bytes,4,opt,name=path,proto3" json:"path,omitempty"`
-	StripPrefix   *bool                      `protobuf:"varint,5,opt,name=strip_prefix,json=stripPrefix,proto3,oneof" json:"strip_prefix,omitempty"`
+	Handler       *GatewayRoutesEntryHandler `protobuf:"bytes,338536914,opt,name=handler,proto3" json:"handler,omitempty"`
+	Match         string                     `protobuf:"bytes,505429818,opt,name=match,proto3" json:"match,omitempty"`
+	Methods       []string                   `protobuf:"bytes,35937729,rep,name=methods,proto3" json:"methods,omitempty"`
+	Path          string                     `protobuf:"bytes,75980995,opt,name=path,proto3" json:"path,omitempty"`
+	StripPrefix   *bool                      `protobuf:"varint,290941010,opt,name=strip_prefix,json=stripPrefix,proto3,oneof" json:"strip_prefix,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -8508,13 +8508,13 @@ func (x *GatewayRoutesEntry) GetStripPrefix() bool {
 // GatewayRoutesEntryHandler is the "handler" block of GatewayRoutesEntry.
 type GatewayRoutesEntryHandler struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
-	Index         string                 `protobuf:"bytes,1,opt,name=index,proto3" json:"index,omitempty"`
-	Kind          string                 `protobuf:"bytes,2,opt,name=kind,proto3" json:"kind,omitempty"`
-	Mode          string                 `protobuf:"bytes,3,opt,name=mode,proto3" json:"mode,omitempty"`
-	Name          string                 `protobuf:"bytes,4,opt,name=name,proto3" json:"name,omitempty"`
-	Namespace     string                 `protobuf:"bytes,5,opt,name=namespace,proto3" json:"namespace,omitempty"`
-	NotFound      string                 `protobuf:"bytes,6,opt,name=not_found,json=notFound,proto3" json:"not_found,omitempty"`
-	Port          string                 `protobuf:"bytes,7,opt,name=port,proto3" json:"port,omitempty"`
+	Index         string                 `protobuf:"bytes,151694740,opt,name=index,proto3" json:"index,omitempty"`
+	Kind          string                 `protobuf:"bytes,420740514,opt,name=kind,proto3" json:"kind,omitempty"`
+	Mode          string                 `protobuf:"bytes,208600922,opt,name=mode,proto3" json:"mode,omitempty"`
+	Name          string                 `protobuf:"bytes,221892979,opt,name=name,proto3" json:"name,omitempty"`
+	Namespace     string                 `protobuf:"bytes,181310975,opt,name=namespace,proto3" json:"namespace,omitempty"`
+	NotFound      string                 `protobuf:"bytes,3047751,opt,name=not_found,json=notFound,proto3" json:"not_found,omitempty"`
+	Port          string                 `protobuf:"bytes,467935818,opt,name=port,proto3" json:"port,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -8601,8 +8601,8 @@ func (x *GatewayRoutesEntryHandler) GetPort() string {
 // GatewayTransformer is the "transformer" block of Gateway.
 type GatewayTransformer struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
-	Name          string                 `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
-	Namespace     string                 `protobuf:"bytes,2,opt,name=namespace,proto3" json:"namespace,omitempty"`
+	Name          string                 `protobuf:"bytes,221892979,opt,name=name,proto3" json:"name,omitempty"`
+	Namespace     string                 `protobuf:"bytes,181310975,opt,name=namespace,proto3" json:"namespace,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -8654,33 +8654,33 @@ func (x *GatewayTransformer) GetNamespace() string {
 // Proxy is one proxy, by its identity.
 type Proxy struct {
 	state         protoimpl.MessageState    `protogen:"open.v1"`
-	Agent         map[string]*AgentEntry    `protobuf:"bytes,1,rep,name=agent,proto3" json:"agent,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Authorizer    *Authorizer               `protobuf:"bytes,2,opt,name=authorizer,proto3" json:"authorizer,omitempty"`
-	Bus           map[string]*BusEntry      `protobuf:"bytes,3,rep,name=bus,proto3" json:"bus,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Cache         map[string]*CacheEntry    `protobuf:"bytes,4,rep,name=cache,proto3" json:"cache,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Channel       map[string]*ChannelEntry  `protobuf:"bytes,5,rep,name=channel,proto3" json:"channel,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Database      map[string]*DatabaseEntry `protobuf:"bytes,6,rep,name=database,proto3" json:"database,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Description   string                    `protobuf:"bytes,7,opt,name=description,proto3" json:"description,omitempty"`
-	Forward       *ProxyForward             `protobuf:"bytes,8,opt,name=forward,proto3" json:"forward,omitempty"`
-	Function      map[string]*FunctionEntry `protobuf:"bytes,9,rep,name=function,proto3" json:"function,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Id            string                    `protobuf:"bytes,10,opt,name=id,proto3" json:"id,omitempty"`
-	Mcp           map[string]*McpEntry      `protobuf:"bytes,11,rep,name=mcp,proto3" json:"mcp,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Model         map[string]*ModelEntry    `protobuf:"bytes,12,rep,name=model,proto3" json:"model,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Name          string                    `protobuf:"bytes,13,opt,name=name,proto3" json:"name,omitempty"`
-	RateLimit     *ProxyRateLimit           `protobuf:"bytes,14,opt,name=rate_limit,json=rateLimit,proto3" json:"rate_limit,omitempty"`
-	Router        *Router                   `protobuf:"bytes,15,opt,name=router,proto3" json:"router,omitempty"`
-	Routing       string                    `protobuf:"bytes,16,opt,name=routing,proto3" json:"routing,omitempty"`
-	Sandbox       map[string]*SandboxEntry  `protobuf:"bytes,17,rep,name=sandbox,proto3" json:"sandbox,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Secret        map[string]*SecretEntry   `protobuf:"bytes,18,rep,name=secret,proto3" json:"secret,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Service       string                    `protobuf:"bytes,19,opt,name=service,proto3" json:"service,omitempty"`
-	Storage       map[string]*StorageEntry  `protobuf:"bytes,20,rep,name=storage,proto3" json:"storage,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Stream        map[string]*StreamEntry   `protobuf:"bytes,21,rep,name=stream,proto3" json:"stream,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Sync          map[string]*SyncEntry     `protobuf:"bytes,22,rep,name=sync,proto3" json:"sync,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Tags          []string                  `protobuf:"bytes,23,rep,name=tags,proto3" json:"tags,omitempty"`
-	Tls           *ProxyTls                 `protobuf:"bytes,24,opt,name=tls,proto3" json:"tls,omitempty"`
-	Volume        map[string]*VolumeEntry   `protobuf:"bytes,25,rep,name=volume,proto3" json:"volume,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Worker        map[string]*WorkerEntry   `protobuf:"bytes,26,rep,name=worker,proto3" json:"worker,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Workflow      map[string]*WorkflowEntry `protobuf:"bytes,27,rep,name=workflow,proto3" json:"workflow,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Agent         map[string]*AgentEntry    `protobuf:"bytes,266861921,rep,name=agent,proto3" json:"agent,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Authorizer    *Authorizer               `protobuf:"bytes,313470451,opt,name=authorizer,proto3" json:"authorizer,omitempty"`
+	Bus           map[string]*BusEntry      `protobuf:"bytes,534084020,rep,name=bus,proto3" json:"bus,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Cache         map[string]*CacheEntry    `protobuf:"bytes,106805175,rep,name=cache,proto3" json:"cache,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Channel       map[string]*ChannelEntry  `protobuf:"bytes,29514358,rep,name=channel,proto3" json:"channel,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Database      map[string]*DatabaseEntry `protobuf:"bytes,23459118,rep,name=database,proto3" json:"database,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Description   string                    `protobuf:"bytes,342836027,opt,name=description,proto3" json:"description,omitempty"`
+	Forward       *ProxyForward             `protobuf:"bytes,341819280,opt,name=forward,proto3" json:"forward,omitempty"`
+	Function      map[string]*FunctionEntry `protobuf:"bytes,517363158,rep,name=function,proto3" json:"function,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Id            string                    `protobuf:"bytes,389575346,opt,name=id,proto3" json:"id,omitempty"`
+	Mcp           map[string]*McpEntry      `protobuf:"bytes,195623874,rep,name=mcp,proto3" json:"mcp,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Model         map[string]*ModelEntry    `protobuf:"bytes,277577168,rep,name=model,proto3" json:"model,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Name          string                    `protobuf:"bytes,221892979,opt,name=name,proto3" json:"name,omitempty"`
+	RateLimit     *ProxyRateLimit           `protobuf:"bytes,193968982,opt,name=rate_limit,json=rateLimit,proto3" json:"rate_limit,omitempty"`
+	Router        *Router                   `protobuf:"bytes,203121343,opt,name=router,proto3" json:"router,omitempty"`
+	Routing       string                    `protobuf:"bytes,494327798,opt,name=routing,proto3" json:"routing,omitempty"`
+	Sandbox       map[string]*SandboxEntry  `protobuf:"bytes,438301827,rep,name=sandbox,proto3" json:"sandbox,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Secret        map[string]*SecretEntry   `protobuf:"bytes,108820661,rep,name=secret,proto3" json:"secret,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Service       string                    `protobuf:"bytes,383773215,opt,name=service,proto3" json:"service,omitempty"`
+	Storage       map[string]*StorageEntry  `protobuf:"bytes,30056015,rep,name=storage,proto3" json:"storage,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Stream        map[string]*StreamEntry   `protobuf:"bytes,527399200,rep,name=stream,proto3" json:"stream,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Sync          map[string]*SyncEntry     `protobuf:"bytes,159044483,rep,name=sync,proto3" json:"sync,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Tags          []string                  `protobuf:"bytes,337054440,rep,name=tags,proto3" json:"tags,omitempty"`
+	Tls           *ProxyTls                 `protobuf:"bytes,437767520,opt,name=tls,proto3" json:"tls,omitempty"`
+	Volume        map[string]*VolumeEntry   `protobuf:"bytes,249590113,rep,name=volume,proto3" json:"volume,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Worker        map[string]*WorkerEntry   `protobuf:"bytes,365841124,rep,name=worker,proto3" json:"worker,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Workflow      map[string]*WorkflowEntry `protobuf:"bytes,292387824,rep,name=workflow,proto3" json:"workflow,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -8907,10 +8907,10 @@ func (x *Proxy) GetWorkflow() map[string]*WorkflowEntry {
 // ProxyForward is the "forward" block of Proxy.
 type ProxyForward struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
-	Kind          string                 `protobuf:"bytes,1,opt,name=kind,proto3" json:"kind,omitempty"`
-	Name          string                 `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
-	Namespace     string                 `protobuf:"bytes,3,opt,name=namespace,proto3" json:"namespace,omitempty"`
-	Port          string                 `protobuf:"bytes,4,opt,name=port,proto3" json:"port,omitempty"`
+	Kind          string                 `protobuf:"bytes,420740514,opt,name=kind,proto3" json:"kind,omitempty"`
+	Name          string                 `protobuf:"bytes,221892979,opt,name=name,proto3" json:"name,omitempty"`
+	Namespace     string                 `protobuf:"bytes,181310975,opt,name=namespace,proto3" json:"namespace,omitempty"`
+	Port          string                 `protobuf:"bytes,467935818,opt,name=port,proto3" json:"port,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -8976,10 +8976,10 @@ func (x *ProxyForward) GetPort() string {
 // ProxyRateLimit is the "rate_limit" block of Proxy.
 type ProxyRateLimit struct {
 	state                protoimpl.MessageState `protogen:"open.v1"`
-	Burst                *int64                 `protobuf:"varint,1,opt,name=burst,proto3,oneof" json:"burst,omitempty"`
-	Concurrent           *int64                 `protobuf:"varint,2,opt,name=concurrent,proto3,oneof" json:"concurrent,omitempty"`
-	ConnectionsPerMinute *int64                 `protobuf:"varint,3,opt,name=connections_per_minute,json=connectionsPerMinute,proto3,oneof" json:"connections_per_minute,omitempty"`
-	Key                  string                 `protobuf:"bytes,4,opt,name=key,proto3" json:"key,omitempty"`
+	Burst                *int64                 `protobuf:"varint,490086377,opt,name=burst,proto3,oneof" json:"burst,omitempty"`
+	Concurrent           *int64                 `protobuf:"varint,376085894,opt,name=concurrent,proto3,oneof" json:"concurrent,omitempty"`
+	ConnectionsPerMinute *int64                 `protobuf:"varint,21157906,opt,name=connections_per_minute,json=connectionsPerMinute,proto3,oneof" json:"connections_per_minute,omitempty"`
+	Key                  string                 `protobuf:"bytes,135649296,opt,name=key,proto3" json:"key,omitempty"`
 	unknownFields        protoimpl.UnknownFields
 	sizeCache            protoimpl.SizeCache
 }
@@ -9045,9 +9045,9 @@ func (x *ProxyRateLimit) GetKey() string {
 // ProxyTls is the "tls" block of Proxy.
 type ProxyTls struct {
 	state            protoimpl.MessageState `protogen:"open.v1"`
-	DefaultName      string                 `protobuf:"bytes,1,opt,name=default_name,json=defaultName,proto3" json:"default_name,omitempty"`
-	DefaultNamespace string                 `protobuf:"bytes,2,opt,name=default_namespace,json=defaultNamespace,proto3" json:"default_namespace,omitempty"`
-	Mode             string                 `protobuf:"bytes,3,opt,name=mode,proto3" json:"mode,omitempty"`
+	DefaultName      string                 `protobuf:"bytes,321171104,opt,name=default_name,json=defaultName,proto3" json:"default_name,omitempty"`
+	DefaultNamespace string                 `protobuf:"bytes,468615933,opt,name=default_namespace,json=defaultNamespace,proto3" json:"default_namespace,omitempty"`
+	Mode             string                 `protobuf:"bytes,208600922,opt,name=mode,proto3" json:"mode,omitempty"`
 	unknownFields    protoimpl.UnknownFields
 	sizeCache        protoimpl.SizeCache
 }
@@ -9106,30 +9106,30 @@ func (x *ProxyTls) GetMode() string {
 // Smtp is one smtp, by its identity.
 type Smtp struct {
 	state         protoimpl.MessageState    `protogen:"open.v1"`
-	Agent         map[string]*AgentEntry    `protobuf:"bytes,1,rep,name=agent,proto3" json:"agent,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Authorizer    *Authorizer               `protobuf:"bytes,2,opt,name=authorizer,proto3" json:"authorizer,omitempty"`
-	Bus           map[string]*BusEntry      `protobuf:"bytes,3,rep,name=bus,proto3" json:"bus,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Cache         map[string]*CacheEntry    `protobuf:"bytes,4,rep,name=cache,proto3" json:"cache,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Channel       map[string]*ChannelEntry  `protobuf:"bytes,5,rep,name=channel,proto3" json:"channel,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Database      map[string]*DatabaseEntry `protobuf:"bytes,6,rep,name=database,proto3" json:"database,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Description   string                    `protobuf:"bytes,7,opt,name=description,proto3" json:"description,omitempty"`
-	Domain        string                    `protobuf:"bytes,8,opt,name=domain,proto3" json:"domain,omitempty"`
-	Function      map[string]*FunctionEntry `protobuf:"bytes,9,rep,name=function,proto3" json:"function,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Id            string                    `protobuf:"bytes,10,opt,name=id,proto3" json:"id,omitempty"`
-	MaxSize       *int64                    `protobuf:"varint,11,opt,name=max_size,json=maxSize,proto3,oneof" json:"max_size,omitempty"`
-	Mcp           map[string]*McpEntry      `protobuf:"bytes,12,rep,name=mcp,proto3" json:"mcp,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Model         map[string]*ModelEntry    `protobuf:"bytes,13,rep,name=model,proto3" json:"model,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Name          string                    `protobuf:"bytes,14,opt,name=name,proto3" json:"name,omitempty"`
-	Routes        []*SmtpRoutesEntry        `protobuf:"bytes,15,rep,name=routes,proto3" json:"routes,omitempty"`
-	Sandbox       map[string]*SandboxEntry  `protobuf:"bytes,16,rep,name=sandbox,proto3" json:"sandbox,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Secret        map[string]*SecretEntry   `protobuf:"bytes,17,rep,name=secret,proto3" json:"secret,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Storage       map[string]*StorageEntry  `protobuf:"bytes,18,rep,name=storage,proto3" json:"storage,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Stream        map[string]*StreamEntry   `protobuf:"bytes,19,rep,name=stream,proto3" json:"stream,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Sync          map[string]*SyncEntry     `protobuf:"bytes,20,rep,name=sync,proto3" json:"sync,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Tags          []string                  `protobuf:"bytes,21,rep,name=tags,proto3" json:"tags,omitempty"`
-	Volume        map[string]*VolumeEntry   `protobuf:"bytes,22,rep,name=volume,proto3" json:"volume,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Worker        map[string]*WorkerEntry   `protobuf:"bytes,23,rep,name=worker,proto3" json:"worker,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Workflow      map[string]*WorkflowEntry `protobuf:"bytes,24,rep,name=workflow,proto3" json:"workflow,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Agent         map[string]*AgentEntry    `protobuf:"bytes,266861921,rep,name=agent,proto3" json:"agent,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Authorizer    *Authorizer               `protobuf:"bytes,313470451,opt,name=authorizer,proto3" json:"authorizer,omitempty"`
+	Bus           map[string]*BusEntry      `protobuf:"bytes,534084020,rep,name=bus,proto3" json:"bus,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Cache         map[string]*CacheEntry    `protobuf:"bytes,106805175,rep,name=cache,proto3" json:"cache,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Channel       map[string]*ChannelEntry  `protobuf:"bytes,29514358,rep,name=channel,proto3" json:"channel,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Database      map[string]*DatabaseEntry `protobuf:"bytes,23459118,rep,name=database,proto3" json:"database,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Description   string                    `protobuf:"bytes,342836027,opt,name=description,proto3" json:"description,omitempty"`
+	Domain        string                    `protobuf:"bytes,127121209,opt,name=domain,proto3" json:"domain,omitempty"`
+	Function      map[string]*FunctionEntry `protobuf:"bytes,517363158,rep,name=function,proto3" json:"function,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Id            string                    `protobuf:"bytes,389575346,opt,name=id,proto3" json:"id,omitempty"`
+	MaxSize       *int64                    `protobuf:"varint,60105183,opt,name=max_size,json=maxSize,proto3,oneof" json:"max_size,omitempty"`
+	Mcp           map[string]*McpEntry      `protobuf:"bytes,195623874,rep,name=mcp,proto3" json:"mcp,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Model         map[string]*ModelEntry    `protobuf:"bytes,277577168,rep,name=model,proto3" json:"model,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Name          string                    `protobuf:"bytes,221892979,opt,name=name,proto3" json:"name,omitempty"`
+	Routes        []*SmtpRoutesEntry        `protobuf:"bytes,219898962,rep,name=routes,proto3" json:"routes,omitempty"`
+	Sandbox       map[string]*SandboxEntry  `protobuf:"bytes,438301827,rep,name=sandbox,proto3" json:"sandbox,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Secret        map[string]*SecretEntry   `protobuf:"bytes,108820661,rep,name=secret,proto3" json:"secret,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Storage       map[string]*StorageEntry  `protobuf:"bytes,30056015,rep,name=storage,proto3" json:"storage,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Stream        map[string]*StreamEntry   `protobuf:"bytes,527399200,rep,name=stream,proto3" json:"stream,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Sync          map[string]*SyncEntry     `protobuf:"bytes,159044483,rep,name=sync,proto3" json:"sync,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Tags          []string                  `protobuf:"bytes,337054440,rep,name=tags,proto3" json:"tags,omitempty"`
+	Volume        map[string]*VolumeEntry   `protobuf:"bytes,249590113,rep,name=volume,proto3" json:"volume,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Worker        map[string]*WorkerEntry   `protobuf:"bytes,365841124,rep,name=worker,proto3" json:"worker,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Workflow      map[string]*WorkflowEntry `protobuf:"bytes,292387824,rep,name=workflow,proto3" json:"workflow,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -9335,8 +9335,8 @@ func (x *Smtp) GetWorkflow() map[string]*WorkflowEntry {
 // SmtpRoutesEntry is one entry of "routes" in Smtp, in the order written.
 type SmtpRoutesEntry struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
-	Target        *Target                `protobuf:"bytes,1,opt,name=target,proto3" json:"target,omitempty"`
-	To            string                 `protobuf:"bytes,2,opt,name=to,proto3" json:"to,omitempty"`
+	Target        *Target                `protobuf:"bytes,308318234,opt,name=target,proto3" json:"target,omitempty"`
+	To            string                 `protobuf:"bytes,38097887,opt,name=to,proto3" json:"to,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -9388,11 +9388,11 @@ func (x *SmtpRoutesEntry) GetTo() string {
 // Target is the "target" block of SmtpRoutesEntry, SshRoutesEntry.
 type Target struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
-	Kind          string                 `protobuf:"bytes,1,opt,name=kind,proto3" json:"kind,omitempty"`
-	Name          string                 `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
-	Namespace     string                 `protobuf:"bytes,3,opt,name=namespace,proto3" json:"namespace,omitempty"`
-	Path          string                 `protobuf:"bytes,4,opt,name=path,proto3" json:"path,omitempty"`
-	Port          string                 `protobuf:"bytes,5,opt,name=port,proto3" json:"port,omitempty"`
+	Kind          string                 `protobuf:"bytes,420740514,opt,name=kind,proto3" json:"kind,omitempty"`
+	Name          string                 `protobuf:"bytes,221892979,opt,name=name,proto3" json:"name,omitempty"`
+	Namespace     string                 `protobuf:"bytes,181310975,opt,name=namespace,proto3" json:"namespace,omitempty"`
+	Path          string                 `protobuf:"bytes,75980995,opt,name=path,proto3" json:"path,omitempty"`
+	Port          string                 `protobuf:"bytes,467935818,opt,name=port,proto3" json:"port,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -9465,28 +9465,28 @@ func (x *Target) GetPort() string {
 // Ssh is one ssh, by its identity.
 type Ssh struct {
 	state         protoimpl.MessageState    `protogen:"open.v1"`
-	Agent         map[string]*AgentEntry    `protobuf:"bytes,1,rep,name=agent,proto3" json:"agent,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Authorizer    *Authorizer               `protobuf:"bytes,2,opt,name=authorizer,proto3" json:"authorizer,omitempty"`
-	Bus           map[string]*BusEntry      `protobuf:"bytes,3,rep,name=bus,proto3" json:"bus,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Cache         map[string]*CacheEntry    `protobuf:"bytes,4,rep,name=cache,proto3" json:"cache,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Channel       map[string]*ChannelEntry  `protobuf:"bytes,5,rep,name=channel,proto3" json:"channel,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Database      map[string]*DatabaseEntry `protobuf:"bytes,6,rep,name=database,proto3" json:"database,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Description   string                    `protobuf:"bytes,7,opt,name=description,proto3" json:"description,omitempty"`
-	Function      map[string]*FunctionEntry `protobuf:"bytes,8,rep,name=function,proto3" json:"function,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Id            string                    `protobuf:"bytes,9,opt,name=id,proto3" json:"id,omitempty"`
-	Mcp           map[string]*McpEntry      `protobuf:"bytes,10,rep,name=mcp,proto3" json:"mcp,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Model         map[string]*ModelEntry    `protobuf:"bytes,11,rep,name=model,proto3" json:"model,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Name          string                    `protobuf:"bytes,12,opt,name=name,proto3" json:"name,omitempty"`
-	Routes        []*SshRoutesEntry         `protobuf:"bytes,13,rep,name=routes,proto3" json:"routes,omitempty"`
-	Sandbox       map[string]*SandboxEntry  `protobuf:"bytes,14,rep,name=sandbox,proto3" json:"sandbox,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Secret        map[string]*SecretEntry   `protobuf:"bytes,15,rep,name=secret,proto3" json:"secret,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Storage       map[string]*StorageEntry  `protobuf:"bytes,16,rep,name=storage,proto3" json:"storage,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Stream        map[string]*StreamEntry   `protobuf:"bytes,17,rep,name=stream,proto3" json:"stream,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Sync          map[string]*SyncEntry     `protobuf:"bytes,18,rep,name=sync,proto3" json:"sync,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Tags          []string                  `protobuf:"bytes,19,rep,name=tags,proto3" json:"tags,omitempty"`
-	Volume        map[string]*VolumeEntry   `protobuf:"bytes,20,rep,name=volume,proto3" json:"volume,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Worker        map[string]*WorkerEntry   `protobuf:"bytes,21,rep,name=worker,proto3" json:"worker,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Workflow      map[string]*WorkflowEntry `protobuf:"bytes,22,rep,name=workflow,proto3" json:"workflow,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Agent         map[string]*AgentEntry    `protobuf:"bytes,266861921,rep,name=agent,proto3" json:"agent,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Authorizer    *Authorizer               `protobuf:"bytes,313470451,opt,name=authorizer,proto3" json:"authorizer,omitempty"`
+	Bus           map[string]*BusEntry      `protobuf:"bytes,534084020,rep,name=bus,proto3" json:"bus,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Cache         map[string]*CacheEntry    `protobuf:"bytes,106805175,rep,name=cache,proto3" json:"cache,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Channel       map[string]*ChannelEntry  `protobuf:"bytes,29514358,rep,name=channel,proto3" json:"channel,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Database      map[string]*DatabaseEntry `protobuf:"bytes,23459118,rep,name=database,proto3" json:"database,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Description   string                    `protobuf:"bytes,342836027,opt,name=description,proto3" json:"description,omitempty"`
+	Function      map[string]*FunctionEntry `protobuf:"bytes,517363158,rep,name=function,proto3" json:"function,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Id            string                    `protobuf:"bytes,389575346,opt,name=id,proto3" json:"id,omitempty"`
+	Mcp           map[string]*McpEntry      `protobuf:"bytes,195623874,rep,name=mcp,proto3" json:"mcp,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Model         map[string]*ModelEntry    `protobuf:"bytes,277577168,rep,name=model,proto3" json:"model,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Name          string                    `protobuf:"bytes,221892979,opt,name=name,proto3" json:"name,omitempty"`
+	Routes        []*SshRoutesEntry         `protobuf:"bytes,219898962,rep,name=routes,proto3" json:"routes,omitempty"`
+	Sandbox       map[string]*SandboxEntry  `protobuf:"bytes,438301827,rep,name=sandbox,proto3" json:"sandbox,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Secret        map[string]*SecretEntry   `protobuf:"bytes,108820661,rep,name=secret,proto3" json:"secret,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Storage       map[string]*StorageEntry  `protobuf:"bytes,30056015,rep,name=storage,proto3" json:"storage,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Stream        map[string]*StreamEntry   `protobuf:"bytes,527399200,rep,name=stream,proto3" json:"stream,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Sync          map[string]*SyncEntry     `protobuf:"bytes,159044483,rep,name=sync,proto3" json:"sync,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Tags          []string                  `protobuf:"bytes,337054440,rep,name=tags,proto3" json:"tags,omitempty"`
+	Volume        map[string]*VolumeEntry   `protobuf:"bytes,249590113,rep,name=volume,proto3" json:"volume,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Worker        map[string]*WorkerEntry   `protobuf:"bytes,365841124,rep,name=worker,proto3" json:"worker,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Workflow      map[string]*WorkflowEntry `protobuf:"bytes,292387824,rep,name=workflow,proto3" json:"workflow,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -9678,8 +9678,8 @@ func (x *Ssh) GetWorkflow() map[string]*WorkflowEntry {
 // SshRoutesEntry is one entry of "routes" in Ssh, in the order written.
 type SshRoutesEntry struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
-	Target        *Target                `protobuf:"bytes,1,opt,name=target,proto3" json:"target,omitempty"`
-	User          string                 `protobuf:"bytes,2,opt,name=user,proto3" json:"user,omitempty"`
+	Target        *Target                `protobuf:"bytes,308318234,opt,name=target,proto3" json:"target,omitempty"`
+	User          string                 `protobuf:"bytes,7892630,opt,name=user,proto3" json:"user,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -9731,28 +9731,28 @@ func (x *SshRoutesEntry) GetUser() string {
 // Replication is one replication, by its identity.
 type Replication struct {
 	state         protoimpl.MessageState    `protogen:"open.v1"`
-	Agent         map[string]*AgentEntry    `protobuf:"bytes,1,rep,name=agent,proto3" json:"agent,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Between       []string                  `protobuf:"bytes,2,rep,name=between,proto3" json:"between,omitempty"`
-	Bus           map[string]*BusEntry      `protobuf:"bytes,3,rep,name=bus,proto3" json:"bus,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Cache         map[string]*CacheEntry    `protobuf:"bytes,4,rep,name=cache,proto3" json:"cache,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Channel       map[string]*ChannelEntry  `protobuf:"bytes,5,rep,name=channel,proto3" json:"channel,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Database      map[string]*DatabaseEntry `protobuf:"bytes,6,rep,name=database,proto3" json:"database,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Description   string                    `protobuf:"bytes,7,opt,name=description,proto3" json:"description,omitempty"`
-	Function      map[string]*FunctionEntry `protobuf:"bytes,8,rep,name=function,proto3" json:"function,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Id            string                    `protobuf:"bytes,9,opt,name=id,proto3" json:"id,omitempty"`
-	Mcp           map[string]*McpEntry      `protobuf:"bytes,10,rep,name=mcp,proto3" json:"mcp,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Model         map[string]*ModelEntry    `protobuf:"bytes,11,rep,name=model,proto3" json:"model,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Name          string                    `protobuf:"bytes,12,opt,name=name,proto3" json:"name,omitempty"`
-	Of            *ReplicationOf            `protobuf:"bytes,13,opt,name=of,proto3" json:"of,omitempty"`
-	Sandbox       map[string]*SandboxEntry  `protobuf:"bytes,14,rep,name=sandbox,proto3" json:"sandbox,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Secret        map[string]*SecretEntry   `protobuf:"bytes,15,rep,name=secret,proto3" json:"secret,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Storage       map[string]*StorageEntry  `protobuf:"bytes,16,rep,name=storage,proto3" json:"storage,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Stream        map[string]*StreamEntry   `protobuf:"bytes,17,rep,name=stream,proto3" json:"stream,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Sync          map[string]*SyncEntry     `protobuf:"bytes,18,rep,name=sync,proto3" json:"sync,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Tags          []string                  `protobuf:"bytes,19,rep,name=tags,proto3" json:"tags,omitempty"`
-	Volume        map[string]*VolumeEntry   `protobuf:"bytes,20,rep,name=volume,proto3" json:"volume,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Worker        map[string]*WorkerEntry   `protobuf:"bytes,21,rep,name=worker,proto3" json:"worker,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Workflow      map[string]*WorkflowEntry `protobuf:"bytes,22,rep,name=workflow,proto3" json:"workflow,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Agent         map[string]*AgentEntry    `protobuf:"bytes,266861921,rep,name=agent,proto3" json:"agent,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Between       []string                  `protobuf:"bytes,82714341,rep,name=between,proto3" json:"between,omitempty"`
+	Bus           map[string]*BusEntry      `protobuf:"bytes,534084020,rep,name=bus,proto3" json:"bus,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Cache         map[string]*CacheEntry    `protobuf:"bytes,106805175,rep,name=cache,proto3" json:"cache,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Channel       map[string]*ChannelEntry  `protobuf:"bytes,29514358,rep,name=channel,proto3" json:"channel,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Database      map[string]*DatabaseEntry `protobuf:"bytes,23459118,rep,name=database,proto3" json:"database,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Description   string                    `protobuf:"bytes,342836027,opt,name=description,proto3" json:"description,omitempty"`
+	Function      map[string]*FunctionEntry `protobuf:"bytes,517363158,rep,name=function,proto3" json:"function,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Id            string                    `protobuf:"bytes,389575346,opt,name=id,proto3" json:"id,omitempty"`
+	Mcp           map[string]*McpEntry      `protobuf:"bytes,195623874,rep,name=mcp,proto3" json:"mcp,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Model         map[string]*ModelEntry    `protobuf:"bytes,277577168,rep,name=model,proto3" json:"model,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Name          string                    `protobuf:"bytes,221892979,opt,name=name,proto3" json:"name,omitempty"`
+	Of            *ReplicationOf            `protobuf:"bytes,154422284,opt,name=of,proto3" json:"of,omitempty"`
+	Sandbox       map[string]*SandboxEntry  `protobuf:"bytes,438301827,rep,name=sandbox,proto3" json:"sandbox,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Secret        map[string]*SecretEntry   `protobuf:"bytes,108820661,rep,name=secret,proto3" json:"secret,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Storage       map[string]*StorageEntry  `protobuf:"bytes,30056015,rep,name=storage,proto3" json:"storage,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Stream        map[string]*StreamEntry   `protobuf:"bytes,527399200,rep,name=stream,proto3" json:"stream,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Sync          map[string]*SyncEntry     `protobuf:"bytes,159044483,rep,name=sync,proto3" json:"sync,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Tags          []string                  `protobuf:"bytes,337054440,rep,name=tags,proto3" json:"tags,omitempty"`
+	Volume        map[string]*VolumeEntry   `protobuf:"bytes,249590113,rep,name=volume,proto3" json:"volume,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Worker        map[string]*WorkerEntry   `protobuf:"bytes,365841124,rep,name=worker,proto3" json:"worker,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Workflow      map[string]*WorkflowEntry `protobuf:"bytes,292387824,rep,name=workflow,proto3" json:"workflow,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -9944,9 +9944,9 @@ func (x *Replication) GetWorkflow() map[string]*WorkflowEntry {
 // ReplicationOf is the "of" block of Replication.
 type ReplicationOf struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
-	Kind          string                 `protobuf:"bytes,1,opt,name=kind,proto3" json:"kind,omitempty"`
-	Name          string                 `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
-	Namespace     string                 `protobuf:"bytes,3,opt,name=namespace,proto3" json:"namespace,omitempty"`
+	Kind          string                 `protobuf:"bytes,420740514,opt,name=kind,proto3" json:"kind,omitempty"`
+	Name          string                 `protobuf:"bytes,221892979,opt,name=name,proto3" json:"name,omitempty"`
+	Namespace     string                 `protobuf:"bytes,181310975,opt,name=namespace,proto3" json:"namespace,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -10005,32 +10005,32 @@ func (x *ReplicationOf) GetNamespace() string {
 // Stream is one stream, by its identity.
 type Stream struct {
 	state         protoimpl.MessageState    `protogen:"open.v1"`
-	Agent         map[string]*AgentEntry    `protobuf:"bytes,1,rep,name=agent,proto3" json:"agent,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Authorizer    *Authorizer               `protobuf:"bytes,2,opt,name=authorizer,proto3" json:"authorizer,omitempty"`
-	Bus           map[string]*BusEntry      `protobuf:"bytes,3,rep,name=bus,proto3" json:"bus,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Cache         map[string]*CacheEntry    `protobuf:"bytes,4,rep,name=cache,proto3" json:"cache,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Channel       map[string]*ChannelEntry  `protobuf:"bytes,5,rep,name=channel,proto3" json:"channel,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Credentials   *StreamCredentials        `protobuf:"bytes,6,opt,name=credentials,proto3" json:"credentials,omitempty"`
-	Database      map[string]*DatabaseEntry `protobuf:"bytes,7,rep,name=database,proto3" json:"database,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Description   string                    `protobuf:"bytes,8,opt,name=description,proto3" json:"description,omitempty"`
-	Engine        string                    `protobuf:"bytes,9,opt,name=engine,proto3" json:"engine,omitempty"`
-	Function      map[string]*FunctionEntry `protobuf:"bytes,10,rep,name=function,proto3" json:"function,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Host          string                    `protobuf:"bytes,11,opt,name=host,proto3" json:"host,omitempty"`
-	Id            string                    `protobuf:"bytes,12,opt,name=id,proto3" json:"id,omitempty"`
-	Mcp           map[string]*McpEntry      `protobuf:"bytes,13,rep,name=mcp,proto3" json:"mcp,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Model         map[string]*ModelEntry    `protobuf:"bytes,14,rep,name=model,proto3" json:"model,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Name          string                    `protobuf:"bytes,15,opt,name=name,proto3" json:"name,omitempty"`
-	Sandbox       map[string]*SandboxEntry  `protobuf:"bytes,16,rep,name=sandbox,proto3" json:"sandbox,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Sasl          string                    `protobuf:"bytes,17,opt,name=sasl,proto3" json:"sasl,omitempty"`
-	Secret        map[string]*SecretEntry   `protobuf:"bytes,18,rep,name=secret,proto3" json:"secret,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Storage       map[string]*StorageEntry  `protobuf:"bytes,19,rep,name=storage,proto3" json:"storage,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Stream        map[string]*StreamEntry   `protobuf:"bytes,20,rep,name=stream,proto3" json:"stream,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Sync          map[string]*SyncEntry     `protobuf:"bytes,21,rep,name=sync,proto3" json:"sync,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Tags          []string                  `protobuf:"bytes,22,rep,name=tags,proto3" json:"tags,omitempty"`
-	Tls           string                    `protobuf:"bytes,23,opt,name=tls,proto3" json:"tls,omitempty"`
-	Volume        map[string]*VolumeEntry   `protobuf:"bytes,24,rep,name=volume,proto3" json:"volume,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Worker        map[string]*WorkerEntry   `protobuf:"bytes,25,rep,name=worker,proto3" json:"worker,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Workflow      map[string]*WorkflowEntry `protobuf:"bytes,26,rep,name=workflow,proto3" json:"workflow,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Agent         map[string]*AgentEntry    `protobuf:"bytes,266861921,rep,name=agent,proto3" json:"agent,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Authorizer    *Authorizer               `protobuf:"bytes,313470451,opt,name=authorizer,proto3" json:"authorizer,omitempty"`
+	Bus           map[string]*BusEntry      `protobuf:"bytes,534084020,rep,name=bus,proto3" json:"bus,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Cache         map[string]*CacheEntry    `protobuf:"bytes,106805175,rep,name=cache,proto3" json:"cache,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Channel       map[string]*ChannelEntry  `protobuf:"bytes,29514358,rep,name=channel,proto3" json:"channel,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Credentials   *StreamCredentials        `protobuf:"bytes,150846233,opt,name=credentials,proto3" json:"credentials,omitempty"`
+	Database      map[string]*DatabaseEntry `protobuf:"bytes,23459118,rep,name=database,proto3" json:"database,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Description   string                    `protobuf:"bytes,342836027,opt,name=description,proto3" json:"description,omitempty"`
+	Engine        string                    `protobuf:"bytes,235272067,opt,name=engine,proto3" json:"engine,omitempty"`
+	Function      map[string]*FunctionEntry `protobuf:"bytes,517363158,rep,name=function,proto3" json:"function,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Host          string                    `protobuf:"bytes,268352741,opt,name=host,proto3" json:"host,omitempty"`
+	Id            string                    `protobuf:"bytes,389575346,opt,name=id,proto3" json:"id,omitempty"`
+	Mcp           map[string]*McpEntry      `protobuf:"bytes,195623874,rep,name=mcp,proto3" json:"mcp,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Model         map[string]*ModelEntry    `protobuf:"bytes,277577168,rep,name=model,proto3" json:"model,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Name          string                    `protobuf:"bytes,221892979,opt,name=name,proto3" json:"name,omitempty"`
+	Sandbox       map[string]*SandboxEntry  `protobuf:"bytes,438301827,rep,name=sandbox,proto3" json:"sandbox,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Sasl          string                    `protobuf:"bytes,133454037,opt,name=sasl,proto3" json:"sasl,omitempty"`
+	Secret        map[string]*SecretEntry   `protobuf:"bytes,108820661,rep,name=secret,proto3" json:"secret,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Storage       map[string]*StorageEntry  `protobuf:"bytes,30056015,rep,name=storage,proto3" json:"storage,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Stream        map[string]*StreamEntry   `protobuf:"bytes,527399200,rep,name=stream,proto3" json:"stream,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Sync          map[string]*SyncEntry     `protobuf:"bytes,159044483,rep,name=sync,proto3" json:"sync,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Tags          []string                  `protobuf:"bytes,337054440,rep,name=tags,proto3" json:"tags,omitempty"`
+	Tls           string                    `protobuf:"bytes,437767520,opt,name=tls,proto3" json:"tls,omitempty"`
+	Volume        map[string]*VolumeEntry   `protobuf:"bytes,249590113,rep,name=volume,proto3" json:"volume,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Worker        map[string]*WorkerEntry   `protobuf:"bytes,365841124,rep,name=worker,proto3" json:"worker,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Workflow      map[string]*WorkflowEntry `protobuf:"bytes,292387824,rep,name=workflow,proto3" json:"workflow,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -10250,8 +10250,8 @@ func (x *Stream) GetWorkflow() map[string]*WorkflowEntry {
 // StreamCredentials is the "credentials" block of Stream.
 type StreamCredentials struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
-	Name          string                 `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
-	Namespace     string                 `protobuf:"bytes,2,opt,name=namespace,proto3" json:"namespace,omitempty"`
+	Name          string                 `protobuf:"bytes,221892979,opt,name=name,proto3" json:"name,omitempty"`
+	Namespace     string                 `protobuf:"bytes,181310975,opt,name=namespace,proto3" json:"namespace,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -10303,28 +10303,28 @@ func (x *StreamCredentials) GetNamespace() string {
 // Bus is one bus, by its identity.
 type Bus struct {
 	state         protoimpl.MessageState    `protogen:"open.v1"`
-	Agent         map[string]*AgentEntry    `protobuf:"bytes,1,rep,name=agent,proto3" json:"agent,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Authorizer    *Authorizer               `protobuf:"bytes,2,opt,name=authorizer,proto3" json:"authorizer,omitempty"`
-	Bus           map[string]*BusEntry      `protobuf:"bytes,3,rep,name=bus,proto3" json:"bus,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Cache         map[string]*CacheEntry    `protobuf:"bytes,4,rep,name=cache,proto3" json:"cache,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Channel       map[string]*ChannelEntry  `protobuf:"bytes,5,rep,name=channel,proto3" json:"channel,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Database      map[string]*DatabaseEntry `protobuf:"bytes,6,rep,name=database,proto3" json:"database,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Description   string                    `protobuf:"bytes,7,opt,name=description,proto3" json:"description,omitempty"`
-	Function      map[string]*FunctionEntry `protobuf:"bytes,8,rep,name=function,proto3" json:"function,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Id            string                    `protobuf:"bytes,9,opt,name=id,proto3" json:"id,omitempty"`
-	Instances     *Instances                `protobuf:"bytes,10,opt,name=instances,proto3" json:"instances,omitempty"`
-	Mcp           map[string]*McpEntry      `protobuf:"bytes,11,rep,name=mcp,proto3" json:"mcp,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Model         map[string]*ModelEntry    `protobuf:"bytes,12,rep,name=model,proto3" json:"model,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Name          string                    `protobuf:"bytes,13,opt,name=name,proto3" json:"name,omitempty"`
-	Sandbox       map[string]*SandboxEntry  `protobuf:"bytes,14,rep,name=sandbox,proto3" json:"sandbox,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Secret        map[string]*SecretEntry   `protobuf:"bytes,15,rep,name=secret,proto3" json:"secret,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Storage       map[string]*StorageEntry  `protobuf:"bytes,16,rep,name=storage,proto3" json:"storage,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Stream        map[string]*StreamEntry   `protobuf:"bytes,17,rep,name=stream,proto3" json:"stream,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Sync          map[string]*SyncEntry     `protobuf:"bytes,18,rep,name=sync,proto3" json:"sync,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Tags          []string                  `protobuf:"bytes,19,rep,name=tags,proto3" json:"tags,omitempty"`
-	Volume        map[string]*VolumeEntry   `protobuf:"bytes,20,rep,name=volume,proto3" json:"volume,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Worker        map[string]*WorkerEntry   `protobuf:"bytes,21,rep,name=worker,proto3" json:"worker,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Workflow      map[string]*WorkflowEntry `protobuf:"bytes,22,rep,name=workflow,proto3" json:"workflow,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Agent         map[string]*AgentEntry    `protobuf:"bytes,266861921,rep,name=agent,proto3" json:"agent,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Authorizer    *Authorizer               `protobuf:"bytes,313470451,opt,name=authorizer,proto3" json:"authorizer,omitempty"`
+	Bus           map[string]*BusEntry      `protobuf:"bytes,534084020,rep,name=bus,proto3" json:"bus,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Cache         map[string]*CacheEntry    `protobuf:"bytes,106805175,rep,name=cache,proto3" json:"cache,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Channel       map[string]*ChannelEntry  `protobuf:"bytes,29514358,rep,name=channel,proto3" json:"channel,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Database      map[string]*DatabaseEntry `protobuf:"bytes,23459118,rep,name=database,proto3" json:"database,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Description   string                    `protobuf:"bytes,342836027,opt,name=description,proto3" json:"description,omitempty"`
+	Function      map[string]*FunctionEntry `protobuf:"bytes,517363158,rep,name=function,proto3" json:"function,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Id            string                    `protobuf:"bytes,389575346,opt,name=id,proto3" json:"id,omitempty"`
+	Instances     *Instances                `protobuf:"bytes,105447708,opt,name=instances,proto3" json:"instances,omitempty"`
+	Mcp           map[string]*McpEntry      `protobuf:"bytes,195623874,rep,name=mcp,proto3" json:"mcp,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Model         map[string]*ModelEntry    `protobuf:"bytes,277577168,rep,name=model,proto3" json:"model,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Name          string                    `protobuf:"bytes,221892979,opt,name=name,proto3" json:"name,omitempty"`
+	Sandbox       map[string]*SandboxEntry  `protobuf:"bytes,438301827,rep,name=sandbox,proto3" json:"sandbox,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Secret        map[string]*SecretEntry   `protobuf:"bytes,108820661,rep,name=secret,proto3" json:"secret,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Storage       map[string]*StorageEntry  `protobuf:"bytes,30056015,rep,name=storage,proto3" json:"storage,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Stream        map[string]*StreamEntry   `protobuf:"bytes,527399200,rep,name=stream,proto3" json:"stream,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Sync          map[string]*SyncEntry     `protobuf:"bytes,159044483,rep,name=sync,proto3" json:"sync,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Tags          []string                  `protobuf:"bytes,337054440,rep,name=tags,proto3" json:"tags,omitempty"`
+	Volume        map[string]*VolumeEntry   `protobuf:"bytes,249590113,rep,name=volume,proto3" json:"volume,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Worker        map[string]*WorkerEntry   `protobuf:"bytes,365841124,rep,name=worker,proto3" json:"worker,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Workflow      map[string]*WorkflowEntry `protobuf:"bytes,292387824,rep,name=workflow,proto3" json:"workflow,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -10516,28 +10516,28 @@ func (x *Bus) GetWorkflow() map[string]*WorkflowEntry {
 // Mcp is one mcp, by its identity.
 type Mcp struct {
 	state         protoimpl.MessageState    `protogen:"open.v1"`
-	Agent         map[string]*AgentEntry    `protobuf:"bytes,1,rep,name=agent,proto3" json:"agent,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Authorizer    *Authorizer               `protobuf:"bytes,2,opt,name=authorizer,proto3" json:"authorizer,omitempty"`
-	Bus           map[string]*BusEntry      `protobuf:"bytes,3,rep,name=bus,proto3" json:"bus,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Cache         map[string]*CacheEntry    `protobuf:"bytes,4,rep,name=cache,proto3" json:"cache,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Channel       map[string]*ChannelEntry  `protobuf:"bytes,5,rep,name=channel,proto3" json:"channel,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Database      map[string]*DatabaseEntry `protobuf:"bytes,6,rep,name=database,proto3" json:"database,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Description   string                    `protobuf:"bytes,7,opt,name=description,proto3" json:"description,omitempty"`
-	Function      map[string]*FunctionEntry `protobuf:"bytes,8,rep,name=function,proto3" json:"function,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Id            string                    `protobuf:"bytes,9,opt,name=id,proto3" json:"id,omitempty"`
-	Mcp           map[string]*McpEntry      `protobuf:"bytes,10,rep,name=mcp,proto3" json:"mcp,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Model         map[string]*ModelEntry    `protobuf:"bytes,11,rep,name=model,proto3" json:"model,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Name          string                    `protobuf:"bytes,12,opt,name=name,proto3" json:"name,omitempty"`
-	Sandbox       map[string]*SandboxEntry  `protobuf:"bytes,13,rep,name=sandbox,proto3" json:"sandbox,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Secret        map[string]*SecretEntry   `protobuf:"bytes,14,rep,name=secret,proto3" json:"secret,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Storage       map[string]*StorageEntry  `protobuf:"bytes,15,rep,name=storage,proto3" json:"storage,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Stream        map[string]*StreamEntry   `protobuf:"bytes,16,rep,name=stream,proto3" json:"stream,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Sync          map[string]*SyncEntry     `protobuf:"bytes,17,rep,name=sync,proto3" json:"sync,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Tags          []string                  `protobuf:"bytes,18,rep,name=tags,proto3" json:"tags,omitempty"`
-	Tools         *McpTools                 `protobuf:"bytes,19,opt,name=tools,proto3" json:"tools,omitempty"`
-	Volume        map[string]*VolumeEntry   `protobuf:"bytes,20,rep,name=volume,proto3" json:"volume,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Worker        map[string]*WorkerEntry   `protobuf:"bytes,21,rep,name=worker,proto3" json:"worker,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Workflow      map[string]*WorkflowEntry `protobuf:"bytes,22,rep,name=workflow,proto3" json:"workflow,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Agent         map[string]*AgentEntry    `protobuf:"bytes,266861921,rep,name=agent,proto3" json:"agent,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Authorizer    *Authorizer               `protobuf:"bytes,313470451,opt,name=authorizer,proto3" json:"authorizer,omitempty"`
+	Bus           map[string]*BusEntry      `protobuf:"bytes,534084020,rep,name=bus,proto3" json:"bus,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Cache         map[string]*CacheEntry    `protobuf:"bytes,106805175,rep,name=cache,proto3" json:"cache,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Channel       map[string]*ChannelEntry  `protobuf:"bytes,29514358,rep,name=channel,proto3" json:"channel,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Database      map[string]*DatabaseEntry `protobuf:"bytes,23459118,rep,name=database,proto3" json:"database,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Description   string                    `protobuf:"bytes,342836027,opt,name=description,proto3" json:"description,omitempty"`
+	Function      map[string]*FunctionEntry `protobuf:"bytes,517363158,rep,name=function,proto3" json:"function,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Id            string                    `protobuf:"bytes,389575346,opt,name=id,proto3" json:"id,omitempty"`
+	Mcp           map[string]*McpEntry      `protobuf:"bytes,195623874,rep,name=mcp,proto3" json:"mcp,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Model         map[string]*ModelEntry    `protobuf:"bytes,277577168,rep,name=model,proto3" json:"model,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Name          string                    `protobuf:"bytes,221892979,opt,name=name,proto3" json:"name,omitempty"`
+	Sandbox       map[string]*SandboxEntry  `protobuf:"bytes,438301827,rep,name=sandbox,proto3" json:"sandbox,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Secret        map[string]*SecretEntry   `protobuf:"bytes,108820661,rep,name=secret,proto3" json:"secret,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Storage       map[string]*StorageEntry  `protobuf:"bytes,30056015,rep,name=storage,proto3" json:"storage,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Stream        map[string]*StreamEntry   `protobuf:"bytes,527399200,rep,name=stream,proto3" json:"stream,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Sync          map[string]*SyncEntry     `protobuf:"bytes,159044483,rep,name=sync,proto3" json:"sync,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Tags          []string                  `protobuf:"bytes,337054440,rep,name=tags,proto3" json:"tags,omitempty"`
+	Tools         *McpTools                 `protobuf:"bytes,256263332,opt,name=tools,proto3" json:"tools,omitempty"`
+	Volume        map[string]*VolumeEntry   `protobuf:"bytes,249590113,rep,name=volume,proto3" json:"volume,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Worker        map[string]*WorkerEntry   `protobuf:"bytes,365841124,rep,name=worker,proto3" json:"worker,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Workflow      map[string]*WorkflowEntry `protobuf:"bytes,292387824,rep,name=workflow,proto3" json:"workflow,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -10729,8 +10729,8 @@ func (x *Mcp) GetWorkflow() map[string]*WorkflowEntry {
 // McpTools is the "tools" block of Mcp.
 type McpTools struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
-	CacheScope    string                 `protobuf:"bytes,1,opt,name=cache_scope,json=cacheScope,proto3" json:"cache_scope,omitempty"`
-	CacheTtl      *int64                 `protobuf:"varint,2,opt,name=cache_ttl,json=cacheTtl,proto3,oneof" json:"cache_ttl,omitempty"`
+	CacheScope    string                 `protobuf:"bytes,200092905,opt,name=cache_scope,json=cacheScope,proto3" json:"cache_scope,omitempty"`
+	CacheTtl      *int64                 `protobuf:"varint,3651918,opt,name=cache_ttl,json=cacheTtl,proto3,oneof" json:"cache_ttl,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -10782,29 +10782,29 @@ func (x *McpTools) GetCacheTtl() int64 {
 // Channel is one channel, by its identity.
 type Channel struct {
 	state         protoimpl.MessageState    `protogen:"open.v1"`
-	Agent         map[string]*AgentEntry    `protobuf:"bytes,1,rep,name=agent,proto3" json:"agent,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Authorizer    *Authorizer               `protobuf:"bytes,2,opt,name=authorizer,proto3" json:"authorizer,omitempty"`
-	Bus           map[string]*BusEntry      `protobuf:"bytes,3,rep,name=bus,proto3" json:"bus,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Cache         map[string]*CacheEntry    `protobuf:"bytes,4,rep,name=cache,proto3" json:"cache,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Channel       map[string]*ChannelEntry  `protobuf:"bytes,5,rep,name=channel,proto3" json:"channel,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Database      map[string]*DatabaseEntry `protobuf:"bytes,6,rep,name=database,proto3" json:"database,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Description   string                    `protobuf:"bytes,7,opt,name=description,proto3" json:"description,omitempty"`
-	Function      map[string]*FunctionEntry `protobuf:"bytes,8,rep,name=function,proto3" json:"function,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Id            string                    `protobuf:"bytes,9,opt,name=id,proto3" json:"id,omitempty"`
-	Mcp           map[string]*McpEntry      `protobuf:"bytes,10,rep,name=mcp,proto3" json:"mcp,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Model         map[string]*ModelEntry    `protobuf:"bytes,11,rep,name=model,proto3" json:"model,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Name          string                    `protobuf:"bytes,12,opt,name=name,proto3" json:"name,omitempty"`
-	Protocol      string                    `protobuf:"bytes,13,opt,name=protocol,proto3" json:"protocol,omitempty"`
-	Sandbox       map[string]*SandboxEntry  `protobuf:"bytes,14,rep,name=sandbox,proto3" json:"sandbox,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Secret        map[string]*SecretEntry   `protobuf:"bytes,15,rep,name=secret,proto3" json:"secret,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Serve         *ChannelServe             `protobuf:"bytes,16,opt,name=serve,proto3" json:"serve,omitempty"`
-	Storage       map[string]*StorageEntry  `protobuf:"bytes,17,rep,name=storage,proto3" json:"storage,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Stream        map[string]*StreamEntry   `protobuf:"bytes,18,rep,name=stream,proto3" json:"stream,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Sync          map[string]*SyncEntry     `protobuf:"bytes,19,rep,name=sync,proto3" json:"sync,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Tags          []string                  `protobuf:"bytes,20,rep,name=tags,proto3" json:"tags,omitempty"`
-	Volume        map[string]*VolumeEntry   `protobuf:"bytes,21,rep,name=volume,proto3" json:"volume,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Worker        map[string]*WorkerEntry   `protobuf:"bytes,22,rep,name=worker,proto3" json:"worker,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Workflow      map[string]*WorkflowEntry `protobuf:"bytes,23,rep,name=workflow,proto3" json:"workflow,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Agent         map[string]*AgentEntry    `protobuf:"bytes,266861921,rep,name=agent,proto3" json:"agent,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Authorizer    *Authorizer               `protobuf:"bytes,313470451,opt,name=authorizer,proto3" json:"authorizer,omitempty"`
+	Bus           map[string]*BusEntry      `protobuf:"bytes,534084020,rep,name=bus,proto3" json:"bus,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Cache         map[string]*CacheEntry    `protobuf:"bytes,106805175,rep,name=cache,proto3" json:"cache,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Channel       map[string]*ChannelEntry  `protobuf:"bytes,29514358,rep,name=channel,proto3" json:"channel,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Database      map[string]*DatabaseEntry `protobuf:"bytes,23459118,rep,name=database,proto3" json:"database,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Description   string                    `protobuf:"bytes,342836027,opt,name=description,proto3" json:"description,omitempty"`
+	Function      map[string]*FunctionEntry `protobuf:"bytes,517363158,rep,name=function,proto3" json:"function,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Id            string                    `protobuf:"bytes,389575346,opt,name=id,proto3" json:"id,omitempty"`
+	Mcp           map[string]*McpEntry      `protobuf:"bytes,195623874,rep,name=mcp,proto3" json:"mcp,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Model         map[string]*ModelEntry    `protobuf:"bytes,277577168,rep,name=model,proto3" json:"model,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Name          string                    `protobuf:"bytes,221892979,opt,name=name,proto3" json:"name,omitempty"`
+	Protocol      string                    `protobuf:"bytes,455615741,opt,name=protocol,proto3" json:"protocol,omitempty"`
+	Sandbox       map[string]*SandboxEntry  `protobuf:"bytes,438301827,rep,name=sandbox,proto3" json:"sandbox,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Secret        map[string]*SecretEntry   `protobuf:"bytes,108820661,rep,name=secret,proto3" json:"secret,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Serve         *ChannelServe             `protobuf:"bytes,246233661,opt,name=serve,proto3" json:"serve,omitempty"`
+	Storage       map[string]*StorageEntry  `protobuf:"bytes,30056015,rep,name=storage,proto3" json:"storage,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Stream        map[string]*StreamEntry   `protobuf:"bytes,527399200,rep,name=stream,proto3" json:"stream,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Sync          map[string]*SyncEntry     `protobuf:"bytes,159044483,rep,name=sync,proto3" json:"sync,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Tags          []string                  `protobuf:"bytes,337054440,rep,name=tags,proto3" json:"tags,omitempty"`
+	Volume        map[string]*VolumeEntry   `protobuf:"bytes,249590113,rep,name=volume,proto3" json:"volume,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Worker        map[string]*WorkerEntry   `protobuf:"bytes,365841124,rep,name=worker,proto3" json:"worker,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Workflow      map[string]*WorkflowEntry `protobuf:"bytes,292387824,rep,name=workflow,proto3" json:"workflow,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -11003,10 +11003,10 @@ func (x *Channel) GetWorkflow() map[string]*WorkflowEntry {
 // ChannelServe is the "serve" block of Channel.
 type ChannelServe struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
-	Kind          string                 `protobuf:"bytes,1,opt,name=kind,proto3" json:"kind,omitempty"`
-	Name          string                 `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
-	Namespace     string                 `protobuf:"bytes,3,opt,name=namespace,proto3" json:"namespace,omitempty"`
-	Port          string                 `protobuf:"bytes,4,opt,name=port,proto3" json:"port,omitempty"`
+	Kind          string                 `protobuf:"bytes,420740514,opt,name=kind,proto3" json:"kind,omitempty"`
+	Name          string                 `protobuf:"bytes,221892979,opt,name=name,proto3" json:"name,omitempty"`
+	Namespace     string                 `protobuf:"bytes,181310975,opt,name=namespace,proto3" json:"namespace,omitempty"`
+	Port          string                 `protobuf:"bytes,467935818,opt,name=port,proto3" json:"port,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -11072,31 +11072,31 @@ func (x *ChannelServe) GetPort() string {
 // Model is one model, by its identity.
 type Model struct {
 	state         protoimpl.MessageState    `protogen:"open.v1"`
-	Agent         map[string]*AgentEntry    `protobuf:"bytes,1,rep,name=agent,proto3" json:"agent,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Authorizer    *Authorizer               `protobuf:"bytes,2,opt,name=authorizer,proto3" json:"authorizer,omitempty"`
-	Bus           map[string]*BusEntry      `protobuf:"bytes,3,rep,name=bus,proto3" json:"bus,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Cache         map[string]*CacheEntry    `protobuf:"bytes,4,rep,name=cache,proto3" json:"cache,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Channel       map[string]*ChannelEntry  `protobuf:"bytes,5,rep,name=channel,proto3" json:"channel,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Database      map[string]*DatabaseEntry `protobuf:"bytes,6,rep,name=database,proto3" json:"database,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Description   string                    `protobuf:"bytes,7,opt,name=description,proto3" json:"description,omitempty"`
-	Format        string                    `protobuf:"bytes,8,opt,name=format,proto3" json:"format,omitempty"`
-	Function      map[string]*FunctionEntry `protobuf:"bytes,9,rep,name=function,proto3" json:"function,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Id            string                    `protobuf:"bytes,10,opt,name=id,proto3" json:"id,omitempty"`
-	Identifier    string                    `protobuf:"bytes,11,opt,name=identifier,proto3" json:"identifier,omitempty"`
-	Inference     *ModelInference           `protobuf:"bytes,12,opt,name=inference,proto3" json:"inference,omitempty"`
-	Mcp           map[string]*McpEntry      `protobuf:"bytes,13,rep,name=mcp,proto3" json:"mcp,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Model         map[string]*ModelEntry    `protobuf:"bytes,14,rep,name=model,proto3" json:"model,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Name          string                    `protobuf:"bytes,15,opt,name=name,proto3" json:"name,omitempty"`
-	Parameters    *ModelParameters          `protobuf:"bytes,16,opt,name=parameters,proto3" json:"parameters,omitempty"`
-	Sandbox       map[string]*SandboxEntry  `protobuf:"bytes,17,rep,name=sandbox,proto3" json:"sandbox,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Secret        map[string]*SecretEntry   `protobuf:"bytes,18,rep,name=secret,proto3" json:"secret,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Storage       map[string]*StorageEntry  `protobuf:"bytes,19,rep,name=storage,proto3" json:"storage,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Stream        map[string]*StreamEntry   `protobuf:"bytes,20,rep,name=stream,proto3" json:"stream,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Sync          map[string]*SyncEntry     `protobuf:"bytes,21,rep,name=sync,proto3" json:"sync,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Tags          []string                  `protobuf:"bytes,22,rep,name=tags,proto3" json:"tags,omitempty"`
-	Volume        map[string]*VolumeEntry   `protobuf:"bytes,23,rep,name=volume,proto3" json:"volume,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Worker        map[string]*WorkerEntry   `protobuf:"bytes,24,rep,name=worker,proto3" json:"worker,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Workflow      map[string]*WorkflowEntry `protobuf:"bytes,25,rep,name=workflow,proto3" json:"workflow,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Agent         map[string]*AgentEntry    `protobuf:"bytes,266861921,rep,name=agent,proto3" json:"agent,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Authorizer    *Authorizer               `protobuf:"bytes,313470451,opt,name=authorizer,proto3" json:"authorizer,omitempty"`
+	Bus           map[string]*BusEntry      `protobuf:"bytes,534084020,rep,name=bus,proto3" json:"bus,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Cache         map[string]*CacheEntry    `protobuf:"bytes,106805175,rep,name=cache,proto3" json:"cache,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Channel       map[string]*ChannelEntry  `protobuf:"bytes,29514358,rep,name=channel,proto3" json:"channel,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Database      map[string]*DatabaseEntry `protobuf:"bytes,23459118,rep,name=database,proto3" json:"database,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Description   string                    `protobuf:"bytes,342836027,opt,name=description,proto3" json:"description,omitempty"`
+	Format        string                    `protobuf:"bytes,429759688,opt,name=format,proto3" json:"format,omitempty"`
+	Function      map[string]*FunctionEntry `protobuf:"bytes,517363158,rep,name=function,proto3" json:"function,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Id            string                    `protobuf:"bytes,389575346,opt,name=id,proto3" json:"id,omitempty"`
+	Identifier    string                    `protobuf:"bytes,145076240,opt,name=identifier,proto3" json:"identifier,omitempty"`
+	Inference     *ModelInference           `protobuf:"bytes,438114378,opt,name=inference,proto3" json:"inference,omitempty"`
+	Mcp           map[string]*McpEntry      `protobuf:"bytes,195623874,rep,name=mcp,proto3" json:"mcp,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Model         map[string]*ModelEntry    `protobuf:"bytes,277577168,rep,name=model,proto3" json:"model,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Name          string                    `protobuf:"bytes,221892979,opt,name=name,proto3" json:"name,omitempty"`
+	Parameters    *ModelParameters          `protobuf:"bytes,145046164,opt,name=parameters,proto3" json:"parameters,omitempty"`
+	Sandbox       map[string]*SandboxEntry  `protobuf:"bytes,438301827,rep,name=sandbox,proto3" json:"sandbox,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Secret        map[string]*SecretEntry   `protobuf:"bytes,108820661,rep,name=secret,proto3" json:"secret,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Storage       map[string]*StorageEntry  `protobuf:"bytes,30056015,rep,name=storage,proto3" json:"storage,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Stream        map[string]*StreamEntry   `protobuf:"bytes,527399200,rep,name=stream,proto3" json:"stream,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Sync          map[string]*SyncEntry     `protobuf:"bytes,159044483,rep,name=sync,proto3" json:"sync,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Tags          []string                  `protobuf:"bytes,337054440,rep,name=tags,proto3" json:"tags,omitempty"`
+	Volume        map[string]*VolumeEntry   `protobuf:"bytes,249590113,rep,name=volume,proto3" json:"volume,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Worker        map[string]*WorkerEntry   `protobuf:"bytes,365841124,rep,name=worker,proto3" json:"worker,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Workflow      map[string]*WorkflowEntry `protobuf:"bytes,292387824,rep,name=workflow,proto3" json:"workflow,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -11309,13 +11309,13 @@ func (x *Model) GetWorkflow() map[string]*WorkflowEntry {
 // ModelInference is the "inference" block of Model.
 type ModelInference struct {
 	state                      protoimpl.MessageState `protogen:"open.v1"`
-	Kind                       string                 `protobuf:"bytes,1,opt,name=kind,proto3" json:"kind,omitempty"`
-	LocalName                  string                 `protobuf:"bytes,2,opt,name=local_name,json=localName,proto3" json:"local_name,omitempty"`
-	LocalNamespace             string                 `protobuf:"bytes,3,opt,name=local_namespace,json=localNamespace,proto3" json:"local_namespace,omitempty"`
-	LocalPort                  string                 `protobuf:"bytes,4,opt,name=local_port,json=localPort,proto3" json:"local_port,omitempty"`
-	RemoteCredentialsName      string                 `protobuf:"bytes,5,opt,name=remote_credentials_name,json=remoteCredentialsName,proto3" json:"remote_credentials_name,omitempty"`
-	RemoteCredentialsNamespace string                 `protobuf:"bytes,6,opt,name=remote_credentials_namespace,json=remoteCredentialsNamespace,proto3" json:"remote_credentials_namespace,omitempty"`
-	RemoteEndpoint             string                 `protobuf:"bytes,7,opt,name=remote_endpoint,json=remoteEndpoint,proto3" json:"remote_endpoint,omitempty"`
+	Kind                       string                 `protobuf:"bytes,420740514,opt,name=kind,proto3" json:"kind,omitempty"`
+	LocalName                  string                 `protobuf:"bytes,507510645,opt,name=local_name,json=localName,proto3" json:"local_name,omitempty"`
+	LocalNamespace             string                 `protobuf:"bytes,276636198,opt,name=local_namespace,json=localNamespace,proto3" json:"local_namespace,omitempty"`
+	LocalPort                  string                 `protobuf:"bytes,97942490,opt,name=local_port,json=localPort,proto3" json:"local_port,omitempty"`
+	RemoteCredentialsName      string                 `protobuf:"bytes,38730342,opt,name=remote_credentials_name,json=remoteCredentialsName,proto3" json:"remote_credentials_name,omitempty"`
+	RemoteCredentialsNamespace string                 `protobuf:"bytes,248557189,opt,name=remote_credentials_namespace,json=remoteCredentialsNamespace,proto3" json:"remote_credentials_namespace,omitempty"`
+	RemoteEndpoint             string                 `protobuf:"bytes,317182750,opt,name=remote_endpoint,json=remoteEndpoint,proto3" json:"remote_endpoint,omitempty"`
 	unknownFields              protoimpl.UnknownFields
 	sizeCache                  protoimpl.SizeCache
 }
@@ -11402,10 +11402,10 @@ func (x *ModelInference) GetRemoteEndpoint() string {
 // ModelParameters is the "parameters" block of Model.
 type ModelParameters struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
-	MaxTokens     *int64                 `protobuf:"varint,1,opt,name=max_tokens,json=maxTokens,proto3,oneof" json:"max_tokens,omitempty"`
-	Stop          []string               `protobuf:"bytes,2,rep,name=stop,proto3" json:"stop,omitempty"`
-	Temperature   *float64               `protobuf:"fixed64,3,opt,name=temperature,proto3,oneof" json:"temperature,omitempty"`
-	TopP          *float64               `protobuf:"fixed64,4,opt,name=top_p,json=topP,proto3,oneof" json:"top_p,omitempty"`
+	MaxTokens     *int64                 `protobuf:"varint,277167941,opt,name=max_tokens,json=maxTokens,proto3,oneof" json:"max_tokens,omitempty"`
+	Stop          []string               `protobuf:"bytes,190006852,rep,name=stop,proto3" json:"stop,omitempty"`
+	Temperature   *float64               `protobuf:"fixed64,166905981,opt,name=temperature,proto3,oneof" json:"temperature,omitempty"`
+	TopP          *float64               `protobuf:"fixed64,163013226,opt,name=top_p,json=topP,proto3,oneof" json:"top_p,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -11471,36 +11471,36 @@ func (x *ModelParameters) GetTopP() float64 {
 // Agent is one agent, by its identity.
 type Agent struct {
 	state         protoimpl.MessageState     `protogen:"open.v1"`
-	Agent         map[string]*AgentEntry     `protobuf:"bytes,1,rep,name=agent,proto3" json:"agent,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Authorizer    *Authorizer                `protobuf:"bytes,2,opt,name=authorizer,proto3" json:"authorizer,omitempty"`
-	Bus           map[string]*BusEntry       `protobuf:"bytes,3,rep,name=bus,proto3" json:"bus,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Cache         map[string]*CacheEntry     `protobuf:"bytes,4,rep,name=cache,proto3" json:"cache,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Channel       map[string]*ChannelEntry   `protobuf:"bytes,5,rep,name=channel,proto3" json:"channel,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Database      map[string]*DatabaseEntry  `protobuf:"bytes,6,rep,name=database,proto3" json:"database,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Description   string                     `protobuf:"bytes,7,opt,name=description,proto3" json:"description,omitempty"`
-	Egress        []string                   `protobuf:"bytes,8,rep,name=egress,proto3" json:"egress,omitempty"`
-	Function      map[string]*FunctionEntry  `protobuf:"bytes,9,rep,name=function,proto3" json:"function,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Id            string                     `protobuf:"bytes,10,opt,name=id,proto3" json:"id,omitempty"`
-	Instructions  string                     `protobuf:"bytes,11,opt,name=instructions,proto3" json:"instructions,omitempty"`
-	Limits        *AgentLimits               `protobuf:"bytes,12,opt,name=limits,proto3" json:"limits,omitempty"`
-	Mcp           map[string]*McpEntry       `protobuf:"bytes,13,rep,name=mcp,proto3" json:"mcp,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Memory        *AgentMemory               `protobuf:"bytes,14,opt,name=memory,proto3" json:"memory,omitempty"`
-	Model         *AgentModel                `protobuf:"bytes,15,opt,name=model,proto3" json:"model,omitempty"`
-	Name          string                     `protobuf:"bytes,16,opt,name=name,proto3" json:"name,omitempty"`
-	Sandbox       map[string]*SandboxEntry   `protobuf:"bytes,17,rep,name=sandbox,proto3" json:"sandbox,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Secret        map[string]*SecretEntry    `protobuf:"bytes,18,rep,name=secret,proto3" json:"secret,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Source        *AgentSource               `protobuf:"bytes,19,opt,name=source,proto3" json:"source,omitempty"`
-	Storage       map[string]*StorageEntry   `protobuf:"bytes,20,rep,name=storage,proto3" json:"storage,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Stream        map[string]*StreamEntry    `protobuf:"bytes,21,rep,name=stream,proto3" json:"stream,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Sync          map[string]*SyncEntry      `protobuf:"bytes,22,rep,name=sync,proto3" json:"sync,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Tags          []string                   `protobuf:"bytes,23,rep,name=tags,proto3" json:"tags,omitempty"`
-	Variables     map[string]*VariablesEntry `protobuf:"bytes,24,rep,name=variables,proto3" json:"variables,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Volume        map[string]*VolumeEntry    `protobuf:"bytes,25,rep,name=volume,proto3" json:"volume,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Worker        map[string]*WorkerEntry    `protobuf:"bytes,26,rep,name=worker,proto3" json:"worker,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Workflow      map[string]*WorkflowEntry  `protobuf:"bytes,27,rep,name=workflow,proto3" json:"workflow,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	DatabaseHeld  map[string]*Database       `protobuf:"bytes,28,rep,name=database_held,json=databaseHeld,proto3" json:"database_held,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	FunctionHeld  map[string]*Function       `protobuf:"bytes,29,rep,name=function_held,json=functionHeld,proto3" json:"function_held,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Package       map[string]*Package        `protobuf:"bytes,30,rep,name=package,proto3" json:"package,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Agent         map[string]*AgentEntry     `protobuf:"bytes,266861921,rep,name=agent,proto3" json:"agent,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Authorizer    *Authorizer                `protobuf:"bytes,313470451,opt,name=authorizer,proto3" json:"authorizer,omitempty"`
+	Bus           map[string]*BusEntry       `protobuf:"bytes,534084020,rep,name=bus,proto3" json:"bus,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Cache         map[string]*CacheEntry     `protobuf:"bytes,106805175,rep,name=cache,proto3" json:"cache,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Channel       map[string]*ChannelEntry   `protobuf:"bytes,29514358,rep,name=channel,proto3" json:"channel,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Database      map[string]*DatabaseEntry  `protobuf:"bytes,23459118,rep,name=database,proto3" json:"database,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Description   string                     `protobuf:"bytes,342836027,opt,name=description,proto3" json:"description,omitempty"`
+	Egress        []string                   `protobuf:"bytes,386684784,rep,name=egress,proto3" json:"egress,omitempty"`
+	Function      map[string]*FunctionEntry  `protobuf:"bytes,517363158,rep,name=function,proto3" json:"function,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Id            string                     `protobuf:"bytes,389575346,opt,name=id,proto3" json:"id,omitempty"`
+	Instructions  string                     `protobuf:"bytes,509518591,opt,name=instructions,proto3" json:"instructions,omitempty"`
+	Limits        *AgentLimits               `protobuf:"bytes,360978048,opt,name=limits,proto3" json:"limits,omitempty"`
+	Mcp           map[string]*McpEntry       `protobuf:"bytes,195623874,rep,name=mcp,proto3" json:"mcp,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Memory        *AgentMemory               `protobuf:"bytes,82445627,opt,name=memory,proto3" json:"memory,omitempty"`
+	Model         *AgentModel                `protobuf:"bytes,277577168,opt,name=model,proto3" json:"model,omitempty"`
+	Name          string                     `protobuf:"bytes,221892979,opt,name=name,proto3" json:"name,omitempty"`
+	Sandbox       map[string]*SandboxEntry   `protobuf:"bytes,438301827,rep,name=sandbox,proto3" json:"sandbox,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Secret        map[string]*SecretEntry    `protobuf:"bytes,108820661,rep,name=secret,proto3" json:"secret,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Source        *AgentSource               `protobuf:"bytes,466562497,opt,name=source,proto3" json:"source,omitempty"`
+	Storage       map[string]*StorageEntry   `protobuf:"bytes,30056015,rep,name=storage,proto3" json:"storage,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Stream        map[string]*StreamEntry    `protobuf:"bytes,527399200,rep,name=stream,proto3" json:"stream,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Sync          map[string]*SyncEntry      `protobuf:"bytes,159044483,rep,name=sync,proto3" json:"sync,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Tags          []string                   `protobuf:"bytes,337054440,rep,name=tags,proto3" json:"tags,omitempty"`
+	Variables     map[string]*VariablesEntry `protobuf:"bytes,162228884,rep,name=variables,proto3" json:"variables,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Volume        map[string]*VolumeEntry    `protobuf:"bytes,249590113,rep,name=volume,proto3" json:"volume,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Worker        map[string]*WorkerEntry    `protobuf:"bytes,365841124,rep,name=worker,proto3" json:"worker,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Workflow      map[string]*WorkflowEntry  `protobuf:"bytes,292387824,rep,name=workflow,proto3" json:"workflow,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	DatabaseHeld  map[string]*Database       `protobuf:"bytes,453725442,rep,name=database_held,json=databaseHeld,proto3" json:"database_held,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	FunctionHeld  map[string]*Function       `protobuf:"bytes,44118619,rep,name=function_held,json=functionHeld,proto3" json:"function_held,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Package       map[string]*Package        `protobuf:"bytes,289095560,rep,name=package,proto3" json:"package,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -11748,10 +11748,10 @@ func (x *Agent) GetPackage() map[string]*Package {
 // AgentLimits is the "limits" block of Agent.
 type AgentLimits struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
-	Concurrent    *int64                 `protobuf:"varint,1,opt,name=concurrent,proto3,oneof" json:"concurrent,omitempty"`
-	Memory        *int64                 `protobuf:"varint,2,opt,name=memory,proto3,oneof" json:"memory,omitempty"`
-	Steps         int64                  `protobuf:"varint,3,opt,name=steps,proto3" json:"steps,omitempty"`
-	Timeout       *int64                 `protobuf:"varint,4,opt,name=timeout,proto3,oneof" json:"timeout,omitempty"`
+	Concurrent    *int64                 `protobuf:"varint,376085894,opt,name=concurrent,proto3,oneof" json:"concurrent,omitempty"`
+	Memory        *int64                 `protobuf:"varint,82445627,opt,name=memory,proto3,oneof" json:"memory,omitempty"`
+	Steps         int64                  `protobuf:"varint,204847366,opt,name=steps,proto3" json:"steps,omitempty"`
+	Timeout       *int64                 `protobuf:"varint,402036501,opt,name=timeout,proto3,oneof" json:"timeout,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -11817,10 +11817,10 @@ func (x *AgentLimits) GetTimeout() int64 {
 // AgentMemory is the "memory" block of Agent.
 type AgentMemory struct {
 	state             protoimpl.MessageState `protogen:"open.v1"`
-	Dimensions        *int64                 `protobuf:"varint,1,opt,name=dimensions,proto3,oneof" json:"dimensions,omitempty"`
-	EmbedderName      string                 `protobuf:"bytes,2,opt,name=embedder_name,json=embedderName,proto3" json:"embedder_name,omitempty"`
-	EmbedderNamespace string                 `protobuf:"bytes,3,opt,name=embedder_namespace,json=embedderNamespace,proto3" json:"embedder_namespace,omitempty"`
-	Size              *int64                 `protobuf:"varint,4,opt,name=size,proto3,oneof" json:"size,omitempty"`
+	Dimensions        *int64                 `protobuf:"varint,116972559,opt,name=dimensions,proto3,oneof" json:"dimensions,omitempty"`
+	EmbedderName      string                 `protobuf:"bytes,531918568,opt,name=embedder_name,json=embedderName,proto3" json:"embedder_name,omitempty"`
+	EmbedderNamespace string                 `protobuf:"bytes,87880546,opt,name=embedder_namespace,json=embedderNamespace,proto3" json:"embedder_namespace,omitempty"`
+	Size              *int64                 `protobuf:"varint,60875054,opt,name=size,proto3,oneof" json:"size,omitempty"`
 	unknownFields     protoimpl.UnknownFields
 	sizeCache         protoimpl.SizeCache
 }
@@ -11886,8 +11886,8 @@ func (x *AgentMemory) GetSize() int64 {
 // AgentModel is the "model" block of Agent.
 type AgentModel struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
-	Name          string                 `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
-	Namespace     string                 `protobuf:"bytes,2,opt,name=namespace,proto3" json:"namespace,omitempty"`
+	Name          string                 `protobuf:"bytes,221892979,opt,name=name,proto3" json:"name,omitempty"`
+	Namespace     string                 `protobuf:"bytes,181310975,opt,name=namespace,proto3" json:"namespace,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -11939,12 +11939,12 @@ func (x *AgentModel) GetNamespace() string {
 // AgentSource is the "source" block of Agent.
 type AgentSource struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
-	Branch        string                 `protobuf:"bytes,1,opt,name=branch,proto3" json:"branch,omitempty"`
-	Config        string                 `protobuf:"bytes,2,opt,name=config,proto3" json:"config,omitempty"`
-	Git           string                 `protobuf:"bytes,3,opt,name=git,proto3" json:"git,omitempty"`
-	Kind          string                 `protobuf:"bytes,4,opt,name=kind,proto3" json:"kind,omitempty"`
-	Path          string                 `protobuf:"bytes,5,opt,name=path,proto3" json:"path,omitempty"`
-	Value         string                 `protobuf:"bytes,6,opt,name=value,proto3" json:"value,omitempty"`
+	Branch        string                 `protobuf:"bytes,377966779,opt,name=branch,proto3" json:"branch,omitempty"`
+	Config        string                 `protobuf:"bytes,67071641,opt,name=config,proto3" json:"config,omitempty"`
+	Git           string                 `protobuf:"bytes,338348070,opt,name=git,proto3" json:"git,omitempty"`
+	Kind          string                 `protobuf:"bytes,420740514,opt,name=kind,proto3" json:"kind,omitempty"`
+	Path          string                 `protobuf:"bytes,75980995,opt,name=path,proto3" json:"path,omitempty"`
+	Value         string                 `protobuf:"bytes,39772037,opt,name=value,proto3" json:"value,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -12024,35 +12024,35 @@ func (x *AgentSource) GetValue() string {
 // Workflow is one workflow, by its identity.
 type Workflow struct {
 	state         protoimpl.MessageState         `protogen:"open.v1"`
-	Agent         map[string]*AgentEntry         `protobuf:"bytes,1,rep,name=agent,proto3" json:"agent,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Authorizer    *Authorizer                    `protobuf:"bytes,2,opt,name=authorizer,proto3" json:"authorizer,omitempty"`
-	Bus           map[string]*BusEntry           `protobuf:"bytes,3,rep,name=bus,proto3" json:"bus,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Cache         map[string]*CacheEntry         `protobuf:"bytes,4,rep,name=cache,proto3" json:"cache,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Channel       map[string]*ChannelEntry       `protobuf:"bytes,5,rep,name=channel,proto3" json:"channel,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Concurrency   *int64                         `protobuf:"varint,6,opt,name=concurrency,proto3,oneof" json:"concurrency,omitempty"`
-	Database      map[string]*DatabaseEntry      `protobuf:"bytes,7,rep,name=database,proto3" json:"database,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Description   string                         `protobuf:"bytes,8,opt,name=description,proto3" json:"description,omitempty"`
-	Entry         map[string]*WorkflowEntryEntry `protobuf:"bytes,9,rep,name=entry,proto3" json:"entry,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Function      map[string]*FunctionEntry      `protobuf:"bytes,10,rep,name=function,proto3" json:"function,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Id            string                         `protobuf:"bytes,11,opt,name=id,proto3" json:"id,omitempty"`
-	Mcp           map[string]*McpEntry           `protobuf:"bytes,12,rep,name=mcp,proto3" json:"mcp,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Model         map[string]*ModelEntry         `protobuf:"bytes,13,rep,name=model,proto3" json:"model,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Name          string                         `protobuf:"bytes,14,opt,name=name,proto3" json:"name,omitempty"`
-	Sandbox       map[string]*SandboxEntry       `protobuf:"bytes,15,rep,name=sandbox,proto3" json:"sandbox,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Secret        map[string]*SecretEntry        `protobuf:"bytes,16,rep,name=secret,proto3" json:"secret,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Start         string                         `protobuf:"bytes,17,opt,name=start,proto3" json:"start,omitempty"`
-	Steps         []*WorkflowStepsEntry          `protobuf:"bytes,18,rep,name=steps,proto3" json:"steps,omitempty"`
-	Storage       map[string]*StorageEntry       `protobuf:"bytes,19,rep,name=storage,proto3" json:"storage,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Stream        map[string]*StreamEntry        `protobuf:"bytes,20,rep,name=stream,proto3" json:"stream,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Sync          map[string]*SyncEntry          `protobuf:"bytes,21,rep,name=sync,proto3" json:"sync,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Tags          []string                       `protobuf:"bytes,22,rep,name=tags,proto3" json:"tags,omitempty"`
-	Timeout       *int64                         `protobuf:"varint,23,opt,name=timeout,proto3,oneof" json:"timeout,omitempty"`
-	Volume        map[string]*VolumeEntry        `protobuf:"bytes,24,rep,name=volume,proto3" json:"volume,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Worker        map[string]*WorkerEntry        `protobuf:"bytes,25,rep,name=worker,proto3" json:"worker,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Workflow      map[string]*WorkflowEntry      `protobuf:"bytes,26,rep,name=workflow,proto3" json:"workflow,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	FunctionHeld  map[string]*Function           `protobuf:"bytes,27,rep,name=function_held,json=functionHeld,proto3" json:"function_held,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Package       map[string]*Package            `protobuf:"bytes,28,rep,name=package,proto3" json:"package,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	SyncHeld      map[string]*Sync               `protobuf:"bytes,29,rep,name=sync_held,json=syncHeld,proto3" json:"sync_held,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Agent         map[string]*AgentEntry         `protobuf:"bytes,266861921,rep,name=agent,proto3" json:"agent,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Authorizer    *Authorizer                    `protobuf:"bytes,313470451,opt,name=authorizer,proto3" json:"authorizer,omitempty"`
+	Bus           map[string]*BusEntry           `protobuf:"bytes,534084020,rep,name=bus,proto3" json:"bus,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Cache         map[string]*CacheEntry         `protobuf:"bytes,106805175,rep,name=cache,proto3" json:"cache,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Channel       map[string]*ChannelEntry       `protobuf:"bytes,29514358,rep,name=channel,proto3" json:"channel,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Concurrency   *int64                         `protobuf:"varint,245298108,opt,name=concurrency,proto3,oneof" json:"concurrency,omitempty"`
+	Database      map[string]*DatabaseEntry      `protobuf:"bytes,23459118,rep,name=database,proto3" json:"database,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Description   string                         `protobuf:"bytes,342836027,opt,name=description,proto3" json:"description,omitempty"`
+	Entry         map[string]*WorkflowEntryEntry `protobuf:"bytes,180613874,rep,name=entry,proto3" json:"entry,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Function      map[string]*FunctionEntry      `protobuf:"bytes,517363158,rep,name=function,proto3" json:"function,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Id            string                         `protobuf:"bytes,389575346,opt,name=id,proto3" json:"id,omitempty"`
+	Mcp           map[string]*McpEntry           `protobuf:"bytes,195623874,rep,name=mcp,proto3" json:"mcp,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Model         map[string]*ModelEntry         `protobuf:"bytes,277577168,rep,name=model,proto3" json:"model,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Name          string                         `protobuf:"bytes,221892979,opt,name=name,proto3" json:"name,omitempty"`
+	Sandbox       map[string]*SandboxEntry       `protobuf:"bytes,438301827,rep,name=sandbox,proto3" json:"sandbox,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Secret        map[string]*SecretEntry        `protobuf:"bytes,108820661,rep,name=secret,proto3" json:"secret,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Start         string                         `protobuf:"bytes,86709379,opt,name=start,proto3" json:"start,omitempty"`
+	Steps         []*WorkflowStepsEntry          `protobuf:"bytes,204847366,rep,name=steps,proto3" json:"steps,omitempty"`
+	Storage       map[string]*StorageEntry       `protobuf:"bytes,30056015,rep,name=storage,proto3" json:"storage,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Stream        map[string]*StreamEntry        `protobuf:"bytes,527399200,rep,name=stream,proto3" json:"stream,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Sync          map[string]*SyncEntry          `protobuf:"bytes,159044483,rep,name=sync,proto3" json:"sync,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Tags          []string                       `protobuf:"bytes,337054440,rep,name=tags,proto3" json:"tags,omitempty"`
+	Timeout       *int64                         `protobuf:"varint,402036501,opt,name=timeout,proto3,oneof" json:"timeout,omitempty"`
+	Volume        map[string]*VolumeEntry        `protobuf:"bytes,249590113,rep,name=volume,proto3" json:"volume,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Worker        map[string]*WorkerEntry        `protobuf:"bytes,365841124,rep,name=worker,proto3" json:"worker,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Workflow      map[string]*WorkflowEntry      `protobuf:"bytes,292387824,rep,name=workflow,proto3" json:"workflow,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	FunctionHeld  map[string]*Function           `protobuf:"bytes,44118619,rep,name=function_held,json=functionHeld,proto3" json:"function_held,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Package       map[string]*Package            `protobuf:"bytes,289095560,rep,name=package,proto3" json:"package,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	SyncHeld      map[string]*Sync               `protobuf:"bytes,211322411,rep,name=sync_held,json=syncHeld,proto3" json:"sync_held,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -12293,9 +12293,9 @@ func (x *Workflow) GetSyncHeld() map[string]*Sync {
 // WorkflowEntryEntry is one entry of "entry" in Workflow, keyed by name.
 type WorkflowEntryEntry struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
-	As            string                 `protobuf:"bytes,1,opt,name=as,proto3" json:"as,omitempty"`
-	Kind          string                 `protobuf:"bytes,2,opt,name=kind,proto3" json:"kind,omitempty"`
-	Name          string                 `protobuf:"bytes,3,opt,name=name,proto3" json:"name,omitempty"`
+	As            string                 `protobuf:"bytes,505752648,opt,name=as,proto3" json:"as,omitempty"`
+	Kind          string                 `protobuf:"bytes,420740514,opt,name=kind,proto3" json:"kind,omitempty"`
+	Name          string                 `protobuf:"bytes,221892979,opt,name=name,proto3" json:"name,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -12354,13 +12354,13 @@ func (x *WorkflowEntryEntry) GetName() string {
 // WorkflowStepsEntry is one entry of "steps" in Workflow, in the order written.
 type WorkflowStepsEntry struct {
 	state         protoimpl.MessageState     `protogen:"open.v1"`
-	Attempts      *int64                     `protobuf:"varint,1,opt,name=attempts,proto3,oneof" json:"attempts,omitempty"`
-	Backoff       *WorkflowStepsEntryBackoff `protobuf:"bytes,2,opt,name=backoff,proto3" json:"backoff,omitempty"`
-	Call          *WorkflowStepsEntryCall    `protobuf:"bytes,3,opt,name=call,proto3" json:"call,omitempty"`
-	Does          string                     `protobuf:"bytes,4,opt,name=does,proto3" json:"does,omitempty"`
-	Name          string                     `protobuf:"bytes,5,opt,name=name,proto3" json:"name,omitempty"`
-	OnError       string                     `protobuf:"bytes,6,opt,name=on_error,json=onError,proto3" json:"on_error,omitempty"`
-	Wait          string                     `protobuf:"bytes,7,opt,name=wait,proto3" json:"wait,omitempty"`
+	Attempts      *int64                     `protobuf:"varint,236262575,opt,name=attempts,proto3,oneof" json:"attempts,omitempty"`
+	Backoff       *WorkflowStepsEntryBackoff `protobuf:"bytes,332876520,opt,name=backoff,proto3" json:"backoff,omitempty"`
+	Call          *WorkflowStepsEntryCall    `protobuf:"bytes,334601247,opt,name=call,proto3" json:"call,omitempty"`
+	Does          string                     `protobuf:"bytes,14427522,opt,name=does,proto3" json:"does,omitempty"`
+	Name          string                     `protobuf:"bytes,221892979,opt,name=name,proto3" json:"name,omitempty"`
+	OnError       string                     `protobuf:"bytes,456505037,opt,name=on_error,json=onError,proto3" json:"on_error,omitempty"`
+	Wait          string                     `protobuf:"bytes,154034221,opt,name=wait,proto3" json:"wait,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -12447,9 +12447,9 @@ func (x *WorkflowStepsEntry) GetWait() string {
 // WorkflowStepsEntryBackoff is the "backoff" block of WorkflowStepsEntry.
 type WorkflowStepsEntryBackoff struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
-	Ceiling       string                 `protobuf:"bytes,1,opt,name=ceiling,proto3" json:"ceiling,omitempty"`
-	Factor        *float64               `protobuf:"fixed64,2,opt,name=factor,proto3,oneof" json:"factor,omitempty"`
-	Interval      string                 `protobuf:"bytes,3,opt,name=interval,proto3" json:"interval,omitempty"`
+	Ceiling       string                 `protobuf:"bytes,434483190,opt,name=ceiling,proto3" json:"ceiling,omitempty"`
+	Factor        *float64               `protobuf:"fixed64,479199073,opt,name=factor,proto3,oneof" json:"factor,omitempty"`
+	Interval      string                 `protobuf:"bytes,249405655,opt,name=interval,proto3" json:"interval,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -12508,10 +12508,10 @@ func (x *WorkflowStepsEntryBackoff) GetInterval() string {
 // WorkflowStepsEntryCall is the "call" block of WorkflowStepsEntry.
 type WorkflowStepsEntryCall struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
-	Function      string                 `protobuf:"bytes,1,opt,name=function,proto3" json:"function,omitempty"`
-	Input         string                 `protobuf:"bytes,2,opt,name=input,proto3" json:"input,omitempty"`
-	Namespace     string                 `protobuf:"bytes,3,opt,name=namespace,proto3" json:"namespace,omitempty"`
-	Result        string                 `protobuf:"bytes,4,opt,name=result,proto3" json:"result,omitempty"`
+	Function      string                 `protobuf:"bytes,517363158,opt,name=function,proto3" json:"function,omitempty"`
+	Input         string                 `protobuf:"bytes,433622723,opt,name=input,proto3" json:"input,omitempty"`
+	Namespace     string                 `protobuf:"bytes,181310975,opt,name=namespace,proto3" json:"namespace,omitempty"`
+	Result        string                 `protobuf:"bytes,171407885,opt,name=result,proto3" json:"result,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -12577,39 +12577,39 @@ func (x *WorkflowStepsEntryCall) GetResult() string {
 // Namespace is one namespace, by its identity.
 type Namespace struct {
 	state         protoimpl.MessageState  `protogen:"open.v1"`
-	Description   string                  `protobuf:"bytes,1,opt,name=description,proto3" json:"description,omitempty"`
-	Id            string                  `protobuf:"bytes,2,opt,name=id,proto3" json:"id,omitempty"`
-	Name          string                  `protobuf:"bytes,3,opt,name=name,proto3" json:"name,omitempty"`
-	Regions       *Regions                `protobuf:"bytes,4,opt,name=regions,proto3" json:"regions,omitempty"`
-	Tags          []string                `protobuf:"bytes,5,rep,name=tags,proto3" json:"tags,omitempty"`
-	Agent         map[string]*Agent       `protobuf:"bytes,6,rep,name=agent,proto3" json:"agent,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Bus           map[string]*Bus         `protobuf:"bytes,7,rep,name=bus,proto3" json:"bus,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Cache         map[string]*Cache       `protobuf:"bytes,8,rep,name=cache,proto3" json:"cache,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Certificate   map[string]*Certificate `protobuf:"bytes,9,rep,name=certificate,proto3" json:"certificate,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Channel       map[string]*Channel     `protobuf:"bytes,10,rep,name=channel,proto3" json:"channel,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Cron          map[string]*Cron        `protobuf:"bytes,11,rep,name=cron,proto3" json:"cron,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Database      map[string]*Database    `protobuf:"bytes,12,rep,name=database,proto3" json:"database,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Function      map[string]*Function    `protobuf:"bytes,13,rep,name=function,proto3" json:"function,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Gateway       map[string]*Gateway     `protobuf:"bytes,14,rep,name=gateway,proto3" json:"gateway,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Mcp           map[string]*Mcp         `protobuf:"bytes,15,rep,name=mcp,proto3" json:"mcp,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Model         map[string]*Model       `protobuf:"bytes,16,rep,name=model,proto3" json:"model,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Namespace     map[string]*Namespace   `protobuf:"bytes,17,rep,name=namespace,proto3" json:"namespace,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Package       map[string]*Package     `protobuf:"bytes,18,rep,name=package,proto3" json:"package,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Proxy         map[string]*Proxy       `protobuf:"bytes,19,rep,name=proxy,proto3" json:"proxy,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Replication   map[string]*Replication `protobuf:"bytes,20,rep,name=replication,proto3" json:"replication,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Sandbox       map[string]*Sandbox     `protobuf:"bytes,21,rep,name=sandbox,proto3" json:"sandbox,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Secret        map[string]*Secret      `protobuf:"bytes,22,rep,name=secret,proto3" json:"secret,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Service       map[string]*Service     `protobuf:"bytes,23,rep,name=service,proto3" json:"service,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Smtp          map[string]*Smtp        `protobuf:"bytes,24,rep,name=smtp,proto3" json:"smtp,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Ssh           map[string]*Ssh         `protobuf:"bytes,25,rep,name=ssh,proto3" json:"ssh,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Storage       map[string]*Storage     `protobuf:"bytes,26,rep,name=storage,proto3" json:"storage,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Stream        map[string]*Stream      `protobuf:"bytes,27,rep,name=stream,proto3" json:"stream,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Sync          map[string]*Sync        `protobuf:"bytes,28,rep,name=sync,proto3" json:"sync,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Volume        map[string]*Volume      `protobuf:"bytes,29,rep,name=volume,proto3" json:"volume,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Website       map[string]*Website     `protobuf:"bytes,30,rep,name=website,proto3" json:"website,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Worker        map[string]*Worker      `protobuf:"bytes,31,rep,name=worker,proto3" json:"worker,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Workflow      map[string]*Workflow    `protobuf:"bytes,32,rep,name=workflow,proto3" json:"workflow,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Zone          map[string]*Zone        `protobuf:"bytes,33,rep,name=zone,proto3" json:"zone,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Description   string                  `protobuf:"bytes,342836027,opt,name=description,proto3" json:"description,omitempty"`
+	Id            string                  `protobuf:"bytes,389575346,opt,name=id,proto3" json:"id,omitempty"`
+	Name          string                  `protobuf:"bytes,221892979,opt,name=name,proto3" json:"name,omitempty"`
+	Regions       *Regions                `protobuf:"bytes,293474130,opt,name=regions,proto3" json:"regions,omitempty"`
+	Tags          []string                `protobuf:"bytes,337054440,rep,name=tags,proto3" json:"tags,omitempty"`
+	Agent         map[string]*Agent       `protobuf:"bytes,266861921,rep,name=agent,proto3" json:"agent,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Bus           map[string]*Bus         `protobuf:"bytes,534084020,rep,name=bus,proto3" json:"bus,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Cache         map[string]*Cache       `protobuf:"bytes,106805175,rep,name=cache,proto3" json:"cache,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Certificate   map[string]*Certificate `protobuf:"bytes,99380779,rep,name=certificate,proto3" json:"certificate,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Channel       map[string]*Channel     `protobuf:"bytes,29514358,rep,name=channel,proto3" json:"channel,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Cron          map[string]*Cron        `protobuf:"bytes,476261654,rep,name=cron,proto3" json:"cron,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Database      map[string]*Database    `protobuf:"bytes,23459118,rep,name=database,proto3" json:"database,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Function      map[string]*Function    `protobuf:"bytes,517363158,rep,name=function,proto3" json:"function,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Gateway       map[string]*Gateway     `protobuf:"bytes,130703681,rep,name=gateway,proto3" json:"gateway,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Mcp           map[string]*Mcp         `protobuf:"bytes,195623874,rep,name=mcp,proto3" json:"mcp,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Model         map[string]*Model       `protobuf:"bytes,277577168,rep,name=model,proto3" json:"model,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Namespace     map[string]*Namespace   `protobuf:"bytes,181310975,rep,name=namespace,proto3" json:"namespace,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Package       map[string]*Package     `protobuf:"bytes,289095560,rep,name=package,proto3" json:"package,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Proxy         map[string]*Proxy       `protobuf:"bytes,497161727,rep,name=proxy,proto3" json:"proxy,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Replication   map[string]*Replication `protobuf:"bytes,82121974,rep,name=replication,proto3" json:"replication,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Sandbox       map[string]*Sandbox     `protobuf:"bytes,438301827,rep,name=sandbox,proto3" json:"sandbox,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Secret        map[string]*Secret      `protobuf:"bytes,108820661,rep,name=secret,proto3" json:"secret,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Service       map[string]*Service     `protobuf:"bytes,383773215,rep,name=service,proto3" json:"service,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Smtp          map[string]*Smtp        `protobuf:"bytes,425063520,rep,name=smtp,proto3" json:"smtp,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Ssh           map[string]*Ssh         `protobuf:"bytes,507451079,rep,name=ssh,proto3" json:"ssh,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Storage       map[string]*Storage     `protobuf:"bytes,30056015,rep,name=storage,proto3" json:"storage,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Stream        map[string]*Stream      `protobuf:"bytes,527399200,rep,name=stream,proto3" json:"stream,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Sync          map[string]*Sync        `protobuf:"bytes,159044483,rep,name=sync,proto3" json:"sync,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Volume        map[string]*Volume      `protobuf:"bytes,249590113,rep,name=volume,proto3" json:"volume,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Website       map[string]*Website     `protobuf:"bytes,485485586,rep,name=website,proto3" json:"website,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Worker        map[string]*Worker      `protobuf:"bytes,365841124,rep,name=worker,proto3" json:"worker,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Workflow      map[string]*Workflow    `protobuf:"bytes,292387824,rep,name=workflow,proto3" json:"workflow,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Zone          map[string]*Zone        `protobuf:"bytes,59826224,rep,name=zone,proto3" json:"zone,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -12879,84 +12879,83 @@ var File_tau_project_v1_project_proto protoreflect.FileDescriptor
 
 const file_tau_project_v1_project_proto_rawDesc = "" +
 	"\n" +
-	"\x1ctau/project/v1/project.proto\x12\x0etau.project.v1\"\x94\x03\n" +
-	"\bCompiled\x12,\n" +
-	"\x06object\x18\x01 \x01(\v2\x14.tau.project.v1.RootR\x06object\x12?\n" +
-	"\aindexes\x18\x02 \x03(\v2%.tau.project.v1.Compiled.IndexesEntryR\aindexes\x121\n" +
-	"\alowered\x18\x03 \x01(\v2\x17.tau.project.v1.LoweredR\alowered\x12?\n" +
-	"\amounted\x18\x04 \x03(\v2%.tau.project.v1.Compiled.MountedEntryR\amounted\x1aS\n" +
+	"\x1ctau/project/v1/project.proto\x12\x0etau.project.v1\"\xa2\x03\n" +
+	"\bCompiled\x120\n" +
+	"\x06object\x18\xb0Ș\xc6\x01 \x01(\v2\x14.tau.project.v1.RootR\x06object\x12B\n" +
+	"\aindexes\x18\xb1\x9c\x9f\a \x03(\v2%.tau.project.v1.Compiled.IndexesEntryR\aindexes\x125\n" +
+	"\alowered\x18\xd8\xd3\xdf\xe7\x01 \x01(\v2\x17.tau.project.v1.LoweredR\alowered\x12B\n" +
+	"\amounted\x18\x86\xf0\xfa~ \x03(\v2%.tau.project.v1.Compiled.MountedEntryR\amounted\x1aS\n" +
 	"\fIndexesEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12-\n" +
 	"\x05value\x18\x02 \x01(\v2\x17.tau.project.v1.StringsR\x05value:\x028\x01\x1aP\n" +
 	"\fMountedEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12*\n" +
-	"\x05value\x18\x02 \x01(\v2\x14.tau.project.v1.FillR\x05value:\x028\x01\"!\n" +
-	"\aStrings\x12\x16\n" +
-	"\x06values\x18\x01 \x03(\tR\x06values\"\xdc\x01\n" +
-	"\aLowered\x12D\n" +
-	"\tresources\x18\x01 \x03(\v2&.tau.project.v1.Lowered.ResourcesEntryR\tresources\x121\n" +
-	"\aentries\x18\x02 \x03(\v2\x17.tau.project.v1.GrantedR\aentries\x1aX\n" +
+	"\x05value\x18\x02 \x01(\v2\x14.tau.project.v1.FillR\x05value:\x028\x01\"%\n" +
+	"\aStrings\x12\x1a\n" +
+	"\x06values\x18\x8d\xa8\x9d\xa2\x01 \x03(\tR\x06values\"\xe3\x01\n" +
+	"\aLowered\x12H\n" +
+	"\tresources\x18\x96\x9f׆\x01 \x03(\v2&.tau.project.v1.Lowered.ResourcesEntryR\tresources\x124\n" +
+	"\aentries\x18\x97\xa5\xe2z \x03(\v2\x17.tau.project.v1.GrantedR\aentries\x1aX\n" +
 	"\x0eResourcesEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x120\n" +
-	"\x05value\x18\x02 \x01(\v2\x1a.tau.project.v1.ProvenanceR\x05value:\x028\x01\"n\n" +
+	"\x05value\x18\x02 \x01(\v2\x1a.tau.project.v1.ProvenanceR\x05value:\x028\x01\"\x81\x01\n" +
 	"\n" +
-	"Provenance\x12\x12\n" +
-	"\x04from\x18\x01 \x01(\tR\x04from\x12\x0e\n" +
-	"\x02at\x18\x02 \x01(\tR\x02at\x12\x12\n" +
-	"\x04kind\x18\x03 \x01(\tR\x04kind\x12\x12\n" +
-	"\x04name\x18\x04 \x01(\tR\x04name\x12\x14\n" +
-	"\x05scope\x18\x05 \x01(\tR\x05scope\"W\n" +
-	"\aGranted\x12\x0e\n" +
-	"\x02on\x18\x01 \x01(\tR\x02on\x12\x12\n" +
-	"\x04path\x18\x02 \x03(\tR\x04path\x12\x14\n" +
-	"\x05value\x18\x03 \x01(\tR\x05value\x12\x12\n" +
-	"\x04from\x18\x04 \x01(\tR\x04from\"\xa0\x01\n" +
-	"\x04Fill\x12\x12\n" +
-	"\x04repo\x18\x01 \x01(\tR\x04repo\x12\x16\n" +
-	"\x06branch\x18\x02 \x01(\tR\x06branch\x12\x16\n" +
-	"\x06commit\x18\x03 \x01(\tR\x06commit\x12\x16\n" +
-	"\x06config\x18\x04 \x01(\tR\x06config\x12\x12\n" +
-	"\x04kind\x18\x05 \x01(\tR\x04kind\x12\x12\n" +
-	"\x04name\x18\x06 \x01(\tR\x04name\x12\x14\n" +
-	"\x05scope\x18\a \x01(\tR\x05scope\"\xeb!\n" +
-	"\x04Root\x12 \n" +
-	"\vdescription\x18\x01 \x01(\tR\vdescription\x12J\n" +
-	"\fenvironments\x18\x02 \x03(\v2&.tau.project.v1.Root.EnvironmentsEntryR\fenvironments\x12\x0e\n" +
-	"\x02id\x18\x03 \x01(\tR\x02id\x12\x12\n" +
-	"\x04name\x18\x04 \x01(\tR\x04name\x121\n" +
-	"\aregions\x18\x05 \x01(\v2\x17.tau.project.v1.RegionsR\aregions\x12\x12\n" +
-	"\x04tags\x18\x06 \x03(\tR\x04tags\x12\x1d\n" +
+	"Provenance\x12\x16\n" +
+	"\x04from\x18\x82\xa8\xb6\xae\x01 \x01(\tR\x04from\x12\x12\n" +
+	"\x02at\x18\xc3\u0094\xb9\x01 \x01(\tR\x02at\x12\x16\n" +
+	"\x04kind\x18\xa2\xfb\xcf\xc8\x01 \x01(\tR\x04kind\x12\x15\n" +
+	"\x04name\x18\xf3\xa2\xe7i \x01(\tR\x04name\x12\x18\n" +
+	"\x05scope\x18ᖬ\xf1\x01 \x01(\tR\x05scope\"d\n" +
+	"\aGranted\x12\x11\n" +
+	"\x02on\x18\xf4\xfe\xd0\t \x01(\tR\x02on\x12\x15\n" +
+	"\x04path\x18\xc3\xc1\x9d$ \x03(\tR\x04path\x12\x17\n" +
+	"\x05value\x18\x85\xbf\xfb\x12 \x01(\tR\x05value\x12\x16\n" +
+	"\x04from\x18\x82\xa8\xb6\xae\x01 \x01(\tR\x04from\"\xba\x01\n" +
+	"\x04Fill\x12\x16\n" +
+	"\x04repo\x18\xfc\xcbӝ\x01 \x01(\tR\x04repo\x12\x1a\n" +
+	"\x06branch\x18\xbb\xa1\x9d\xb4\x01 \x01(\tR\x06branch\x12\x1a\n" +
+	"\x06commit\x18α\xaf\x9a\x01 \x01(\tR\x06commit\x12\x19\n" +
+	"\x06config\x18\x99\xdd\xfd\x1f \x01(\tR\x06config\x12\x16\n" +
+	"\x04kind\x18\xa2\xfb\xcf\xc8\x01 \x01(\tR\x04kind\x12\x15\n" +
+	"\x04name\x18\xf3\xa2\xe7i \x01(\tR\x04name\x12\x18\n" +
+	"\x05scope\x18ᖬ\xf1\x01 \x01(\tR\x05scope\"\xe6\"\n" +
+	"\x04Root\x12$\n" +
+	"\vdescription\x18\xbb\x86\xbd\xa3\x01 \x01(\tR\vdescription\x12M\n" +
+	"\fenvironments\x18\xfd\xa0\xbag \x03(\v2&.tau.project.v1.Root.EnvironmentsEntryR\fenvironments\x12\x12\n" +
+	"\x02id\x18\xb2\xe5\xe1\xb9\x01 \x01(\tR\x02id\x12\x15\n" +
+	"\x04name\x18\xf3\xa2\xe7i \x01(\tR\x04name\x125\n" +
+	"\aregions\x18Ҟ\xf8\x8b\x01 \x01(\v2\x17.tau.project.v1.RegionsR\aregions\x12\x16\n" +
+	"\x04tags\x18\xe8\x95ܠ\x01 \x03(\tR\x04tags\x12 \n" +
 	"\n" +
-	"zone_label\x18\a \x01(\tR\tzoneLabel\x125\n" +
-	"\x05agent\x18\b \x03(\v2\x1f.tau.project.v1.Root.AgentEntryR\x05agent\x12/\n" +
-	"\x03bus\x18\t \x03(\v2\x1d.tau.project.v1.Root.BusEntryR\x03bus\x125\n" +
-	"\x05cache\x18\n" +
-	" \x03(\v2\x1f.tau.project.v1.Root.CacheEntryR\x05cache\x12G\n" +
-	"\vcertificate\x18\v \x03(\v2%.tau.project.v1.Root.CertificateEntryR\vcertificate\x12;\n" +
-	"\achannel\x18\f \x03(\v2!.tau.project.v1.Root.ChannelEntryR\achannel\x122\n" +
-	"\x04cron\x18\r \x03(\v2\x1e.tau.project.v1.Root.CronEntryR\x04cron\x12>\n" +
-	"\bdatabase\x18\x0e \x03(\v2\".tau.project.v1.Root.DatabaseEntryR\bdatabase\x12>\n" +
-	"\bfunction\x18\x0f \x03(\v2\".tau.project.v1.Root.FunctionEntryR\bfunction\x12;\n" +
-	"\agateway\x18\x10 \x03(\v2!.tau.project.v1.Root.GatewayEntryR\agateway\x12/\n" +
-	"\x03mcp\x18\x11 \x03(\v2\x1d.tau.project.v1.Root.McpEntryR\x03mcp\x125\n" +
-	"\x05model\x18\x12 \x03(\v2\x1f.tau.project.v1.Root.ModelEntryR\x05model\x12A\n" +
-	"\tnamespace\x18\x13 \x03(\v2#.tau.project.v1.Root.NamespaceEntryR\tnamespace\x12;\n" +
-	"\apackage\x18\x14 \x03(\v2!.tau.project.v1.Root.PackageEntryR\apackage\x125\n" +
-	"\x05proxy\x18\x15 \x03(\v2\x1f.tau.project.v1.Root.ProxyEntryR\x05proxy\x12G\n" +
-	"\vreplication\x18\x16 \x03(\v2%.tau.project.v1.Root.ReplicationEntryR\vreplication\x12;\n" +
-	"\asandbox\x18\x17 \x03(\v2!.tau.project.v1.Root.SandboxEntryR\asandbox\x128\n" +
-	"\x06secret\x18\x18 \x03(\v2 .tau.project.v1.Root.SecretEntryR\x06secret\x12;\n" +
-	"\aservice\x18\x19 \x03(\v2!.tau.project.v1.Root.ServiceEntryR\aservice\x122\n" +
-	"\x04smtp\x18\x1a \x03(\v2\x1e.tau.project.v1.Root.SmtpEntryR\x04smtp\x12/\n" +
-	"\x03ssh\x18\x1b \x03(\v2\x1d.tau.project.v1.Root.SshEntryR\x03ssh\x12;\n" +
-	"\astorage\x18\x1c \x03(\v2!.tau.project.v1.Root.StorageEntryR\astorage\x128\n" +
-	"\x06stream\x18\x1d \x03(\v2 .tau.project.v1.Root.StreamEntryR\x06stream\x122\n" +
-	"\x04sync\x18\x1e \x03(\v2\x1e.tau.project.v1.Root.SyncEntryR\x04sync\x128\n" +
-	"\x06volume\x18\x1f \x03(\v2 .tau.project.v1.Root.VolumeEntryR\x06volume\x12;\n" +
-	"\awebsite\x18  \x03(\v2!.tau.project.v1.Root.WebsiteEntryR\awebsite\x128\n" +
-	"\x06worker\x18! \x03(\v2 .tau.project.v1.Root.WorkerEntryR\x06worker\x12>\n" +
-	"\bworkflow\x18\" \x03(\v2\".tau.project.v1.Root.WorkflowEntryR\bworkflow\x122\n" +
-	"\x04zone\x18# \x03(\v2\x1e.tau.project.v1.Root.ZoneEntryR\x04zone\x1af\n" +
+	"zone_label\x18\x83\xdd\xd4X \x01(\tR\tzoneLabel\x128\n" +
+	"\x05agent\x18\xe1\xfa\x9f\x7f \x03(\v2\x1f.tau.project.v1.Root.AgentEntryR\x05agent\x123\n" +
+	"\x03bus\x18\xb4\xf3\xd5\xfe\x01 \x03(\v2\x1d.tau.project.v1.Root.BusEntryR\x03bus\x128\n" +
+	"\x05cache\x18\xb7\xef\xf62 \x03(\v2\x1f.tau.project.v1.Root.CacheEntryR\x05cache\x12J\n" +
+	"\vcertificate\x18\xabܱ/ \x03(\v2%.tau.project.v1.Root.CertificateEntryR\vcertificate\x12>\n" +
+	"\achannel\x18\xf6\xb4\x89\x0e \x03(\v2!.tau.project.v1.Root.ChannelEntryR\achannel\x126\n" +
+	"\x04cron\x18\x96ڌ\xe3\x01 \x03(\v2\x1e.tau.project.v1.Root.CronEntryR\x04cron\x12A\n" +
+	"\bdatabase\x18\xae\xea\x97\v \x03(\v2\".tau.project.v1.Root.DatabaseEntryR\bdatabase\x12B\n" +
+	"\bfunction\x18֫\xd9\xf6\x01 \x03(\v2\".tau.project.v1.Root.FunctionEntryR\bfunction\x12>\n" +
+	"\agateway\x18\xc1©> \x03(\v2!.tau.project.v1.Root.GatewayEntryR\agateway\x122\n" +
+	"\x03mcp\x18\xc2\xf7\xa3] \x03(\v2\x1d.tau.project.v1.Root.McpEntryR\x03mcp\x129\n" +
+	"\x05model\x18\xd0\xfb\xad\x84\x01 \x03(\v2\x1f.tau.project.v1.Root.ModelEntryR\x05model\x12D\n" +
+	"\tnamespace\x18\xff\xab\xbaV \x03(\v2#.tau.project.v1.Root.NamespaceEntryR\tnamespace\x12?\n" +
+	"\apackage\x18\x88\xff\xec\x89\x01 \x03(\v2!.tau.project.v1.Root.PackageEntryR\apackage\x129\n" +
+	"\x05proxy\x18\xff\xab\x88\xed\x01 \x03(\v2\x1f.tau.project.v1.Root.ProxyEntryR\x05proxy\x12J\n" +
+	"\vreplication\x18\xf6\xa9\x94' \x03(\v2%.tau.project.v1.Root.ReplicationEntryR\vreplication\x12?\n" +
+	"\asandbox\x18\x83\xe9\xff\xd0\x01 \x03(\v2!.tau.project.v1.Root.SandboxEntryR\asandbox\x12;\n" +
+	"\x06secret\x18\xb5\xf1\xf13 \x03(\v2 .tau.project.v1.Root.SecretEntryR\x06secret\x12?\n" +
+	"\aservice\x18\x9f\xd4\xff\xb6\x01 \x03(\v2!.tau.project.v1.Root.ServiceEntryR\aservice\x126\n" +
+	"\x04smtp\x18\xe0\xe8\xd7\xca\x01 \x03(\v2\x1e.tau.project.v1.Root.SmtpEntryR\x04smtp\x123\n" +
+	"\x03ssh\x18ǭ\xfc\xf1\x01 \x03(\v2\x1d.tau.project.v1.Root.SshEntryR\x03ssh\x12>\n" +
+	"\astorage\x18ϼ\xaa\x0e \x03(\v2!.tau.project.v1.Root.StorageEntryR\astorage\x12<\n" +
+	"\x06stream\x18\xa0\xf2\xbd\xfb\x01 \x03(\v2 .tau.project.v1.Root.StreamEntryR\x06stream\x125\n" +
+	"\x04sync\x18\x83\xa7\xebK \x03(\v2\x1e.tau.project.v1.Root.SyncEntryR\x04sync\x12;\n" +
+	"\x06volume\x18\xe1\xe2\x81w \x03(\v2 .tau.project.v1.Root.VolumeEntryR\x06volume\x12?\n" +
+	"\awebsite\x18\x92ؿ\xe7\x01 \x03(\v2!.tau.project.v1.Root.WebsiteEntryR\awebsite\x12<\n" +
+	"\x06worker\x18䕹\xae\x01 \x03(\v2 .tau.project.v1.Root.WorkerEntryR\x06worker\x12B\n" +
+	"\bworkflow\x18\xf0\xf7\xb5\x8b\x01 \x03(\v2\".tau.project.v1.Root.WorkflowEntryR\bworkflow\x125\n" +
+	"\x04zone\x18\xb0\xc0\xc3\x1c \x03(\v2\x1e.tau.project.v1.Root.ZoneEntryR\x04zone\x1af\n" +
 	"\x11EnvironmentsEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12;\n" +
 	"\x05value\x18\x02 \x01(\v2%.tau.project.v1.RootEnvironmentsEntryR\x05value:\x028\x01\x1aO\n" +
@@ -13047,52 +13046,51 @@ const file_tau_project_v1_project_proto_rawDesc = "" +
 	"\x05value\x18\x02 \x01(\v2\x18.tau.project.v1.WorkflowR\x05value:\x028\x01\x1aM\n" +
 	"\tZoneEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12*\n" +
-	"\x05value\x18\x02 \x01(\v2\x14.tau.project.v1.ZoneR\x05value:\x028\x01\"\x8a\x02\n" +
-	"\x15RootEnvironmentsEntry\x12\x1a\n" +
-	"\bbranches\x18\x01 \x03(\tR\bbranches\x12\x18\n" +
-	"\aregions\x18\x02 \x03(\tR\aregions\x12L\n" +
-	"\ashadows\x18\x03 \x03(\v22.tau.project.v1.RootEnvironmentsEntry.ShadowsEntryR\ashadows\x1am\n" +
+	"\x05value\x18\x02 \x01(\v2\x14.tau.project.v1.ZoneR\x05value:\x028\x01\"\x95\x02\n" +
+	"\x15RootEnvironmentsEntry\x12\x1e\n" +
+	"\bbranches\x18\xbb\xf9\xbc\x9f\x01 \x03(\tR\bbranches\x12\x1c\n" +
+	"\aregions\x18Ҟ\xf8\x8b\x01 \x03(\tR\aregions\x12O\n" +
+	"\ashadows\x18\xb5\xad\xbdU \x03(\v22.tau.project.v1.RootEnvironmentsEntry.ShadowsEntryR\ashadows\x1am\n" +
 	"\fShadowsEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12G\n" +
-	"\x05value\x18\x02 \x01(\v21.tau.project.v1.RootEnvironmentsEntryShadowsEntryR\x05value:\x028\x01\"?\n" +
-	"!RootEnvironmentsEntryShadowsEntry\x12\x1a\n" +
-	"\bbranches\x18\x01 \x03(\tR\bbranches\"W\n" +
-	"\aRegions\x12\x0e\n" +
-	"\x02in\x18\x01 \x03(\tR\x02in\x12\x17\n" +
-	"\x04mesh\x18\x02 \x01(\bH\x00R\x04mesh\x88\x01\x01\x12\x1a\n" +
-	"\btopology\x18\x03 \x01(\tR\btopologyB\a\n" +
-	"\x05_mesh\"\xdc\x18\n" +
-	"\aService\x128\n" +
-	"\x05agent\x18\x01 \x03(\v2\".tau.project.v1.Service.AgentEntryR\x05agent\x122\n" +
-	"\x03bus\x18\x02 \x03(\v2 .tau.project.v1.Service.BusEntryR\x03bus\x128\n" +
-	"\x05cache\x18\x03 \x03(\v2\".tau.project.v1.Service.CacheEntryR\x05cache\x12>\n" +
-	"\achannel\x18\x04 \x03(\v2$.tau.project.v1.Service.ChannelEntryR\achannel\x12A\n" +
-	"\bdatabase\x18\x05 \x03(\v2%.tau.project.v1.Service.DatabaseEntryR\bdatabase\x12 \n" +
-	"\vdescription\x18\x06 \x01(\tR\vdescription\x12\x16\n" +
-	"\x06egress\x18\a \x03(\tR\x06egress\x12>\n" +
-	"\texecution\x18\b \x01(\v2 .tau.project.v1.ServiceExecutionR\texecution\x12A\n" +
-	"\bfunction\x18\t \x03(\v2%.tau.project.v1.Service.FunctionEntryR\bfunction\x12\x0e\n" +
-	"\x02id\x18\n" +
-	" \x01(\tR\x02id\x125\n" +
-	"\x06limits\x18\v \x01(\v2\x1d.tau.project.v1.ServiceLimitsR\x06limits\x12;\n" +
-	"\bliveness\x18\f \x01(\v2\x1f.tau.project.v1.ServiceLivenessR\bliveness\x122\n" +
-	"\x03mcp\x18\r \x03(\v2 .tau.project.v1.Service.McpEntryR\x03mcp\x128\n" +
-	"\x05model\x18\x0e \x03(\v2\".tau.project.v1.Service.ModelEntryR\x05model\x12\x12\n" +
-	"\x04name\x18\x0f \x01(\tR\x04name\x126\n" +
-	"\apackage\x18\x10 \x01(\v2\x1c.tau.project.v1.PackageBlockR\apackage\x128\n" +
-	"\x05ports\x18\x11 \x03(\v2\".tau.project.v1.Service.PortsEntryR\x05ports\x12>\n" +
-	"\treadiness\x18\x12 \x01(\v2 .tau.project.v1.ServiceReadinessR\treadiness\x12>\n" +
-	"\asandbox\x18\x13 \x03(\v2$.tau.project.v1.Service.SandboxEntryR\asandbox\x122\n" +
-	"\x05scale\x18\x14 \x01(\v2\x1c.tau.project.v1.ServiceScaleR\x05scale\x12;\n" +
-	"\x06secret\x18\x15 \x03(\v2#.tau.project.v1.Service.SecretEntryR\x06secret\x12>\n" +
-	"\astorage\x18\x16 \x03(\v2$.tau.project.v1.Service.StorageEntryR\astorage\x12;\n" +
-	"\x06stream\x18\x17 \x03(\v2#.tau.project.v1.Service.StreamEntryR\x06stream\x125\n" +
-	"\x04sync\x18\x18 \x03(\v2!.tau.project.v1.Service.SyncEntryR\x04sync\x12\x12\n" +
-	"\x04tags\x18\x19 \x03(\tR\x04tags\x12D\n" +
-	"\tvariables\x18\x1a \x03(\v2&.tau.project.v1.Service.VariablesEntryR\tvariables\x12;\n" +
-	"\x06volume\x18\x1b \x03(\v2#.tau.project.v1.Service.VolumeEntryR\x06volume\x12;\n" +
-	"\x06worker\x18\x1c \x03(\v2#.tau.project.v1.Service.WorkerEntryR\x06worker\x12A\n" +
-	"\bworkflow\x18\x1d \x03(\v2%.tau.project.v1.Service.WorkflowEntryR\bworkflow\x1aT\n" +
+	"\x05value\x18\x02 \x01(\v21.tau.project.v1.RootEnvironmentsEntryShadowsEntryR\x05value:\x028\x01\"C\n" +
+	"!RootEnvironmentsEntryShadowsEntry\x12\x1e\n" +
+	"\bbranches\x18\xbb\xf9\xbc\x9f\x01 \x03(\tR\bbranches\"`\n" +
+	"\aRegions\x12\x11\n" +
+	"\x02in\x18ٌ\xe2\t \x03(\tR\x02in\x12\x1a\n" +
+	"\x04mesh\x18\xb2\xac\x83\b \x01(\bH\x00R\x04mesh\x88\x01\x01\x12\x1d\n" +
+	"\btopology\x18\xfa\xc9\xc0= \x01(\tR\btopologyB\a\n" +
+	"\x05_mesh\"\xc2\x19\n" +
+	"\aService\x12;\n" +
+	"\x05agent\x18\xe1\xfa\x9f\x7f \x03(\v2\".tau.project.v1.Service.AgentEntryR\x05agent\x126\n" +
+	"\x03bus\x18\xb4\xf3\xd5\xfe\x01 \x03(\v2 .tau.project.v1.Service.BusEntryR\x03bus\x12;\n" +
+	"\x05cache\x18\xb7\xef\xf62 \x03(\v2\".tau.project.v1.Service.CacheEntryR\x05cache\x12A\n" +
+	"\achannel\x18\xf6\xb4\x89\x0e \x03(\v2$.tau.project.v1.Service.ChannelEntryR\achannel\x12D\n" +
+	"\bdatabase\x18\xae\xea\x97\v \x03(\v2%.tau.project.v1.Service.DatabaseEntryR\bdatabase\x12$\n" +
+	"\vdescription\x18\xbb\x86\xbd\xa3\x01 \x01(\tR\vdescription\x12\x1a\n" +
+	"\x06egress\x18𮱸\x01 \x03(\tR\x06egress\x12A\n" +
+	"\texecution\x18\xf9\xdd\xc7g \x01(\v2 .tau.project.v1.ServiceExecutionR\texecution\x12E\n" +
+	"\bfunction\x18֫\xd9\xf6\x01 \x03(\v2%.tau.project.v1.Service.FunctionEntryR\bfunction\x12\x12\n" +
+	"\x02id\x18\xb2\xe5\xe1\xb9\x01 \x01(\tR\x02id\x129\n" +
+	"\x06limits\x18\x80\xad\x90\xac\x01 \x01(\v2\x1d.tau.project.v1.ServiceLimitsR\x06limits\x12>\n" +
+	"\bliveness\x18\x99\xb0\x99O \x01(\v2\x1f.tau.project.v1.ServiceLivenessR\bliveness\x125\n" +
+	"\x03mcp\x18\xc2\xf7\xa3] \x03(\v2 .tau.project.v1.Service.McpEntryR\x03mcp\x12<\n" +
+	"\x05model\x18\xd0\xfb\xad\x84\x01 \x03(\v2\".tau.project.v1.Service.ModelEntryR\x05model\x12\x15\n" +
+	"\x04name\x18\xf3\xa2\xe7i \x01(\tR\x04name\x12:\n" +
+	"\apackage\x18\x88\xff\xec\x89\x01 \x01(\v2\x1c.tau.project.v1.PackageBlockR\apackage\x12<\n" +
+	"\x05ports\x18\xae\x81\xa7\xe8\x01 \x03(\v2\".tau.project.v1.Service.PortsEntryR\x05ports\x12B\n" +
+	"\treadiness\x18\xf5\xb8\xf4\x95\x01 \x01(\v2 .tau.project.v1.ServiceReadinessR\treadiness\x12B\n" +
+	"\asandbox\x18\x83\xe9\xff\xd0\x01 \x03(\v2$.tau.project.v1.Service.SandboxEntryR\asandbox\x125\n" +
+	"\x05scale\x18\xfe\xdf\xdc\x14 \x01(\v2\x1c.tau.project.v1.ServiceScaleR\x05scale\x12>\n" +
+	"\x06secret\x18\xb5\xf1\xf13 \x03(\v2#.tau.project.v1.Service.SecretEntryR\x06secret\x12A\n" +
+	"\astorage\x18ϼ\xaa\x0e \x03(\v2$.tau.project.v1.Service.StorageEntryR\astorage\x12?\n" +
+	"\x06stream\x18\xa0\xf2\xbd\xfb\x01 \x03(\v2#.tau.project.v1.Service.StreamEntryR\x06stream\x128\n" +
+	"\x04sync\x18\x83\xa7\xebK \x03(\v2!.tau.project.v1.Service.SyncEntryR\x04sync\x12\x16\n" +
+	"\x04tags\x18\xe8\x95ܠ\x01 \x03(\tR\x04tags\x12G\n" +
+	"\tvariables\x18\x94խM \x03(\v2&.tau.project.v1.Service.VariablesEntryR\tvariables\x12>\n" +
+	"\x06volume\x18\xe1\xe2\x81w \x03(\v2#.tau.project.v1.Service.VolumeEntryR\x06volume\x12?\n" +
+	"\x06worker\x18䕹\xae\x01 \x03(\v2#.tau.project.v1.Service.WorkerEntryR\x06worker\x12E\n" +
+	"\bworkflow\x18\xf0\xf7\xb5\x8b\x01 \x03(\v2%.tau.project.v1.Service.WorkflowEntryR\bworkflow\x1aT\n" +
 	"\n" +
 	"AgentEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x120\n" +
@@ -13150,195 +13148,194 @@ const file_tau_project_v1_project_proto_rawDesc = "" +
 	"\x05value\x18\x02 \x01(\v2\x1b.tau.project.v1.WorkerEntryR\x05value:\x028\x01\x1aZ\n" +
 	"\rWorkflowEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x123\n" +
-	"\x05value\x18\x02 \x01(\v2\x1d.tau.project.v1.WorkflowEntryR\x05value:\x028\x01\"{\n" +
+	"\x05value\x18\x02 \x01(\v2\x1d.tau.project.v1.WorkflowEntryR\x05value:\x028\x01\"\x89\x01\n" +
 	"\n" +
-	"AgentEntry\x12\x12\n" +
-	"\x04name\x18\x01 \x01(\tR\x04name\x12\x1c\n" +
-	"\tnamespace\x18\x02 \x01(\tR\tnamespace\x12\x10\n" +
-	"\x03ops\x18\x03 \x03(\tR\x03ops\x12\x1d\n" +
-	"\atimeout\x18\x04 \x01(\x03H\x00R\atimeout\x88\x01\x01B\n" +
+	"AgentEntry\x12\x15\n" +
+	"\x04name\x18\xf3\xa2\xe7i \x01(\tR\x04name\x12\x1f\n" +
+	"\tnamespace\x18\xff\xab\xbaV \x01(\tR\tnamespace\x12\x14\n" +
+	"\x03ops\x18\x91\xe2\x8a\xc1\x01 \x03(\tR\x03ops\x12!\n" +
+	"\atimeout\x18\x95\xaeڿ\x01 \x01(\x03H\x00R\atimeout\x88\x01\x01B\n" +
 	"\n" +
-	"\b_timeout\"\xac\x01\n" +
-	"\bBusEntry\x121\n" +
-	"\adeliver\x18\x01 \x01(\v2\x17.tau.project.v1.DeliverR\adeliver\x12\x12\n" +
-	"\x04name\x18\x02 \x01(\tR\x04name\x12\x1c\n" +
-	"\tnamespace\x18\x03 \x01(\tR\tnamespace\x12\x10\n" +
-	"\x03ops\x18\x04 \x03(\tR\x03ops\x12\x1d\n" +
-	"\atimeout\x18\x05 \x01(\x03H\x00R\atimeout\x88\x01\x01B\n" +
+	"\b_timeout\"\xbd\x01\n" +
+	"\bBusEntry\x124\n" +
+	"\adeliver\x18\xed\x80\xd4\x15 \x01(\v2\x17.tau.project.v1.DeliverR\adeliver\x12\x15\n" +
+	"\x04name\x18\xf3\xa2\xe7i \x01(\tR\x04name\x12\x1f\n" +
+	"\tnamespace\x18\xff\xab\xbaV \x01(\tR\tnamespace\x12\x14\n" +
+	"\x03ops\x18\x91\xe2\x8a\xc1\x01 \x03(\tR\x03ops\x12!\n" +
+	"\atimeout\x18\x95\xaeڿ\x01 \x01(\x03H\x00R\atimeout\x88\x01\x01B\n" +
 	"\n" +
-	"\b_timeout\"1\n" +
-	"\aDeliver\x12\x12\n" +
-	"\x04path\x18\x01 \x01(\tR\x04path\x12\x12\n" +
-	"\x04port\x18\x02 \x01(\tR\x04port\"{\n" +
+	"\b_timeout\"8\n" +
+	"\aDeliver\x12\x15\n" +
+	"\x04path\x18\xc3\xc1\x9d$ \x01(\tR\x04path\x12\x16\n" +
+	"\x04port\x18\xcaĐ\xdf\x01 \x01(\tR\x04port\"\x89\x01\n" +
 	"\n" +
-	"CacheEntry\x12\x12\n" +
-	"\x04name\x18\x01 \x01(\tR\x04name\x12\x1c\n" +
-	"\tnamespace\x18\x02 \x01(\tR\tnamespace\x12\x10\n" +
-	"\x03ops\x18\x03 \x03(\tR\x03ops\x12\x1d\n" +
-	"\atimeout\x18\x04 \x01(\x03H\x00R\atimeout\x88\x01\x01B\n" +
+	"CacheEntry\x12\x15\n" +
+	"\x04name\x18\xf3\xa2\xe7i \x01(\tR\x04name\x12\x1f\n" +
+	"\tnamespace\x18\xff\xab\xbaV \x01(\tR\tnamespace\x12\x14\n" +
+	"\x03ops\x18\x91\xe2\x8a\xc1\x01 \x03(\tR\x03ops\x12!\n" +
+	"\atimeout\x18\x95\xaeڿ\x01 \x01(\x03H\x00R\atimeout\x88\x01\x01B\n" +
 	"\n" +
-	"\b_timeout\"}\n" +
-	"\fChannelEntry\x12\x12\n" +
-	"\x04name\x18\x01 \x01(\tR\x04name\x12\x1c\n" +
-	"\tnamespace\x18\x02 \x01(\tR\tnamespace\x12\x10\n" +
-	"\x03ops\x18\x03 \x03(\tR\x03ops\x12\x1d\n" +
-	"\atimeout\x18\x04 \x01(\x03H\x00R\atimeout\x88\x01\x01B\n" +
+	"\b_timeout\"\x8b\x01\n" +
+	"\fChannelEntry\x12\x15\n" +
+	"\x04name\x18\xf3\xa2\xe7i \x01(\tR\x04name\x12\x1f\n" +
+	"\tnamespace\x18\xff\xab\xbaV \x01(\tR\tnamespace\x12\x14\n" +
+	"\x03ops\x18\x91\xe2\x8a\xc1\x01 \x03(\tR\x03ops\x12!\n" +
+	"\atimeout\x18\x95\xaeڿ\x01 \x01(\x03H\x00R\atimeout\x88\x01\x01B\n" +
 	"\n" +
-	"\b_timeout\"~\n" +
-	"\rDatabaseEntry\x12\x12\n" +
-	"\x04name\x18\x01 \x01(\tR\x04name\x12\x1c\n" +
-	"\tnamespace\x18\x02 \x01(\tR\tnamespace\x12\x10\n" +
-	"\x03ops\x18\x03 \x03(\tR\x03ops\x12\x1d\n" +
-	"\atimeout\x18\x04 \x01(\x03H\x00R\atimeout\x88\x01\x01B\n" +
+	"\b_timeout\"\x8c\x01\n" +
+	"\rDatabaseEntry\x12\x15\n" +
+	"\x04name\x18\xf3\xa2\xe7i \x01(\tR\x04name\x12\x1f\n" +
+	"\tnamespace\x18\xff\xab\xbaV \x01(\tR\tnamespace\x12\x14\n" +
+	"\x03ops\x18\x91\xe2\x8a\xc1\x01 \x03(\tR\x03ops\x12!\n" +
+	"\atimeout\x18\x95\xaeڿ\x01 \x01(\x03H\x00R\atimeout\x88\x01\x01B\n" +
+	"\n" +
+	"\b_timeout\"P\n" +
+	"\x10ServiceExecution\x12\x19\n" +
+	"\x03cpu\x18ѱ\xac\xca\x01 \x01(\x03H\x00R\x03cpu\x88\x01\x01\x12\x19\n" +
+	"\x06memory\x18\xbb\x8a\xa8' \x01(\x03R\x06memoryB\x06\n" +
+	"\x04_cpu\"\x8c\x01\n" +
+	"\rFunctionEntry\x12\x15\n" +
+	"\x04name\x18\xf3\xa2\xe7i \x01(\tR\x04name\x12\x1f\n" +
+	"\tnamespace\x18\xff\xab\xbaV \x01(\tR\tnamespace\x12\x14\n" +
+	"\x03ops\x18\x91\xe2\x8a\xc1\x01 \x03(\tR\x03ops\x12!\n" +
+	"\atimeout\x18\x95\xaeڿ\x01 \x01(\x03H\x00R\atimeout\x88\x01\x01B\n" +
 	"\n" +
 	"\b_timeout\"I\n" +
-	"\x10ServiceExecution\x12\x15\n" +
-	"\x03cpu\x18\x01 \x01(\x03H\x00R\x03cpu\x88\x01\x01\x12\x16\n" +
-	"\x06memory\x18\x02 \x01(\x03R\x06memoryB\x06\n" +
-	"\x04_cpu\"~\n" +
-	"\rFunctionEntry\x12\x12\n" +
-	"\x04name\x18\x01 \x01(\tR\x04name\x12\x1c\n" +
-	"\tnamespace\x18\x02 \x01(\tR\tnamespace\x12\x10\n" +
-	"\x03ops\x18\x03 \x03(\tR\x03ops\x12\x1d\n" +
-	"\atimeout\x18\x04 \x01(\x03H\x00R\atimeout\x88\x01\x01B\n" +
+	"\rServiceLimits\x12(\n" +
+	"\vconcurrency\x18\xbc\xe7\xfbt \x01(\x03H\x00R\vconcurrency\x88\x01\x01B\x0e\n" +
+	"\f_concurrency\"\xf8\x01\n" +
+	"\x0fServiceLiveness\x12#\n" +
+	"\bfailures\x18ܐڿ\x01 \x01(\x03H\x00R\bfailures\x88\x01\x01\x12'\n" +
+	"\rfunction_name\x18ߣ\xbc\xe5\x01 \x01(\tR\ffunctionName\x121\n" +
+	"\x12function_namespace\x18\x94\xd5\xe3\xa1\x01 \x01(\tR\x11functionNamespace\x12\x1f\n" +
+	"\thttp_path\x18\x9b\xb1\x9c\x9b\x01 \x01(\tR\bhttpPath\x12\x1e\n" +
+	"\thttp_port\x18\xfb\xe2\xbeO \x01(\tR\bhttpPort\x12\x16\n" +
+	"\x04kind\x18\xa2\xfb\xcf\xc8\x01 \x01(\tR\x04kindB\v\n" +
+	"\t_failures\"\xa0\x01\n" +
+	"\bMcpEntry\x12\x15\n" +
+	"\x04name\x18\xf3\xa2\xe7i \x01(\tR\x04name\x12\x1f\n" +
+	"\tnamespace\x18\xff\xab\xbaV \x01(\tR\tnamespace\x12\x14\n" +
+	"\x03ops\x18\x91\xe2\x8a\xc1\x01 \x03(\tR\x03ops\x12!\n" +
+	"\atimeout\x18\x95\xaeڿ\x01 \x01(\x03H\x00R\atimeout\x88\x01\x01\x12\x17\n" +
+	"\x05tools\x18\xa4\x89\x99z \x03(\tR\x05toolsB\n" +
+	"\n" +
+	"\b_timeout\"\x89\x01\n" +
+	"\n" +
+	"ModelEntry\x12\x15\n" +
+	"\x04name\x18\xf3\xa2\xe7i \x01(\tR\x04name\x12\x1f\n" +
+	"\tnamespace\x18\xff\xab\xbaV \x01(\tR\tnamespace\x12\x14\n" +
+	"\x03ops\x18\x91\xe2\x8a\xc1\x01 \x03(\tR\x03ops\x12!\n" +
+	"\atimeout\x18\x95\xaeڿ\x01 \x01(\x03H\x00R\atimeout\x88\x01\x01B\n" +
 	"\n" +
 	"\b_timeout\"F\n" +
-	"\rServiceLimits\x12%\n" +
-	"\vconcurrency\x18\x01 \x01(\x03H\x00R\vconcurrency\x88\x01\x01B\x0e\n" +
-	"\f_concurrency\"\xe1\x01\n" +
-	"\x0fServiceLiveness\x12\x1f\n" +
-	"\bfailures\x18\x01 \x01(\x03H\x00R\bfailures\x88\x01\x01\x12#\n" +
-	"\rfunction_name\x18\x02 \x01(\tR\ffunctionName\x12-\n" +
-	"\x12function_namespace\x18\x03 \x01(\tR\x11functionNamespace\x12\x1b\n" +
-	"\thttp_path\x18\x04 \x01(\tR\bhttpPath\x12\x1b\n" +
-	"\thttp_port\x18\x05 \x01(\tR\bhttpPort\x12\x12\n" +
-	"\x04kind\x18\x06 \x01(\tR\x04kindB\v\n" +
-	"\t_failures\"\x8f\x01\n" +
-	"\bMcpEntry\x12\x12\n" +
-	"\x04name\x18\x01 \x01(\tR\x04name\x12\x1c\n" +
-	"\tnamespace\x18\x02 \x01(\tR\tnamespace\x12\x10\n" +
-	"\x03ops\x18\x03 \x03(\tR\x03ops\x12\x1d\n" +
-	"\atimeout\x18\x04 \x01(\x03H\x00R\atimeout\x88\x01\x01\x12\x14\n" +
-	"\x05tools\x18\x05 \x03(\tR\x05toolsB\n" +
+	"\fPackageBlock\x12\x15\n" +
+	"\x04name\x18\xf3\xa2\xe7i \x01(\tR\x04name\x12\x1f\n" +
+	"\tnamespace\x18\xff\xab\xbaV \x01(\tR\tnamespace\"/\n" +
+	"\x11ServicePortsEntry\x12\x1a\n" +
+	"\x06number\x18\x89\xe9\xd9\xde\x01 \x01(\x03R\x06number\"\xc7\x01\n" +
+	"\x10ServiceReadiness\x12'\n" +
+	"\rfunction_name\x18ߣ\xbc\xe5\x01 \x01(\tR\ffunctionName\x121\n" +
+	"\x12function_namespace\x18\x94\xd5\xe3\xa1\x01 \x01(\tR\x11functionNamespace\x12\x1f\n" +
+	"\thttp_path\x18\x9b\xb1\x9c\x9b\x01 \x01(\tR\bhttpPath\x12\x1e\n" +
+	"\thttp_port\x18\xfb\xe2\xbeO \x01(\tR\bhttpPort\x12\x16\n" +
+	"\x04kind\x18\xa2\xfb\xcf\xc8\x01 \x01(\tR\x04kind\"\x8b\x01\n" +
+	"\fSandboxEntry\x12\x15\n" +
+	"\x04name\x18\xf3\xa2\xe7i \x01(\tR\x04name\x12\x1f\n" +
+	"\tnamespace\x18\xff\xab\xbaV \x01(\tR\tnamespace\x12\x14\n" +
+	"\x03ops\x18\x91\xe2\x8a\xc1\x01 \x03(\tR\x03ops\x12!\n" +
+	"\atimeout\x18\x95\xaeڿ\x01 \x01(\x03H\x00R\atimeout\x88\x01\x01B\n" +
 	"\n" +
-	"\b_timeout\"{\n" +
+	"\b_timeout\"9\n" +
+	"\fServiceScale\x12\x14\n" +
+	"\x03max\x18\xf8\xfc\x8b\xbd\x01 \x01(\x03R\x03max\x12\x13\n" +
+	"\x03min\x18\xb6\xc1\xbdL \x01(\x03R\x03min\"\x8a\x01\n" +
+	"\vSecretEntry\x12\x15\n" +
+	"\x04name\x18\xf3\xa2\xe7i \x01(\tR\x04name\x12\x1f\n" +
+	"\tnamespace\x18\xff\xab\xbaV \x01(\tR\tnamespace\x12\x14\n" +
+	"\x03ops\x18\x91\xe2\x8a\xc1\x01 \x03(\tR\x03ops\x12!\n" +
+	"\atimeout\x18\x95\xaeڿ\x01 \x01(\x03H\x00R\atimeout\x88\x01\x01B\n" +
 	"\n" +
-	"ModelEntry\x12\x12\n" +
-	"\x04name\x18\x01 \x01(\tR\x04name\x12\x1c\n" +
-	"\tnamespace\x18\x02 \x01(\tR\tnamespace\x12\x10\n" +
-	"\x03ops\x18\x03 \x03(\tR\x03ops\x12\x1d\n" +
-	"\atimeout\x18\x04 \x01(\x03H\x00R\atimeout\x88\x01\x01B\n" +
+	"\b_timeout\"\x8b\x01\n" +
+	"\fStorageEntry\x12\x15\n" +
+	"\x04name\x18\xf3\xa2\xe7i \x01(\tR\x04name\x12\x1f\n" +
+	"\tnamespace\x18\xff\xab\xbaV \x01(\tR\tnamespace\x12\x14\n" +
+	"\x03ops\x18\x91\xe2\x8a\xc1\x01 \x03(\tR\x03ops\x12!\n" +
+	"\atimeout\x18\x95\xaeڿ\x01 \x01(\x03H\x00R\atimeout\x88\x01\x01B\n" +
 	"\n" +
-	"\b_timeout\"@\n" +
-	"\fPackageBlock\x12\x12\n" +
-	"\x04name\x18\x01 \x01(\tR\x04name\x12\x1c\n" +
-	"\tnamespace\x18\x02 \x01(\tR\tnamespace\"+\n" +
-	"\x11ServicePortsEntry\x12\x16\n" +
-	"\x06number\x18\x01 \x01(\x03R\x06number\"\xb4\x01\n" +
-	"\x10ServiceReadiness\x12#\n" +
-	"\rfunction_name\x18\x01 \x01(\tR\ffunctionName\x12-\n" +
-	"\x12function_namespace\x18\x02 \x01(\tR\x11functionNamespace\x12\x1b\n" +
-	"\thttp_path\x18\x03 \x01(\tR\bhttpPath\x12\x1b\n" +
-	"\thttp_port\x18\x04 \x01(\tR\bhttpPort\x12\x12\n" +
-	"\x04kind\x18\x05 \x01(\tR\x04kind\"}\n" +
-	"\fSandboxEntry\x12\x12\n" +
-	"\x04name\x18\x01 \x01(\tR\x04name\x12\x1c\n" +
-	"\tnamespace\x18\x02 \x01(\tR\tnamespace\x12\x10\n" +
-	"\x03ops\x18\x03 \x03(\tR\x03ops\x12\x1d\n" +
-	"\atimeout\x18\x04 \x01(\x03H\x00R\atimeout\x88\x01\x01B\n" +
+	"\b_timeout\"\xc0\x01\n" +
+	"\vStreamEntry\x124\n" +
+	"\adeliver\x18\xed\x80\xd4\x15 \x01(\v2\x17.tau.project.v1.DeliverR\adeliver\x12\x15\n" +
+	"\x04name\x18\xf3\xa2\xe7i \x01(\tR\x04name\x12\x1f\n" +
+	"\tnamespace\x18\xff\xab\xbaV \x01(\tR\tnamespace\x12\x14\n" +
+	"\x03ops\x18\x91\xe2\x8a\xc1\x01 \x03(\tR\x03ops\x12!\n" +
+	"\atimeout\x18\x95\xaeڿ\x01 \x01(\x03H\x00R\atimeout\x88\x01\x01B\n" +
 	"\n" +
-	"\b_timeout\"2\n" +
-	"\fServiceScale\x12\x10\n" +
-	"\x03max\x18\x01 \x01(\x03R\x03max\x12\x10\n" +
-	"\x03min\x18\x02 \x01(\x03R\x03min\"|\n" +
-	"\vSecretEntry\x12\x12\n" +
-	"\x04name\x18\x01 \x01(\tR\x04name\x12\x1c\n" +
-	"\tnamespace\x18\x02 \x01(\tR\tnamespace\x12\x10\n" +
-	"\x03ops\x18\x03 \x03(\tR\x03ops\x12\x1d\n" +
-	"\atimeout\x18\x04 \x01(\x03H\x00R\atimeout\x88\x01\x01B\n" +
+	"\b_timeout\"\xbe\x01\n" +
+	"\tSyncEntry\x124\n" +
+	"\adeliver\x18\xed\x80\xd4\x15 \x01(\v2\x17.tau.project.v1.DeliverR\adeliver\x12\x15\n" +
+	"\x04name\x18\xf3\xa2\xe7i \x01(\tR\x04name\x12\x1f\n" +
+	"\tnamespace\x18\xff\xab\xbaV \x01(\tR\tnamespace\x12\x14\n" +
+	"\x03ops\x18\x91\xe2\x8a\xc1\x01 \x03(\tR\x03ops\x12!\n" +
+	"\atimeout\x18\x95\xaeڿ\x01 \x01(\x03H\x00R\atimeout\x88\x01\x01B\n" +
 	"\n" +
-	"\b_timeout\"}\n" +
-	"\fStorageEntry\x12\x12\n" +
-	"\x04name\x18\x01 \x01(\tR\x04name\x12\x1c\n" +
-	"\tnamespace\x18\x02 \x01(\tR\tnamespace\x12\x10\n" +
-	"\x03ops\x18\x03 \x03(\tR\x03ops\x12\x1d\n" +
-	"\atimeout\x18\x04 \x01(\x03H\x00R\atimeout\x88\x01\x01B\n" +
+	"\b_timeout\"T\n" +
+	"\x0eVariablesEntry\x12\x12\n" +
+	"\x02as\x18\xc8ؔ\xf1\x01 \x01(\tR\x02as\x12\x15\n" +
+	"\x04path\x18\xc3\xc1\x9d$ \x01(\tR\x04path\x12\x17\n" +
+	"\x05value\x18\x85\xbf\xfb\x12 \x01(\tR\x05value\"\xa1\x01\n" +
+	"\vVolumeEntry\x12\x15\n" +
+	"\x04name\x18\xf3\xa2\xe7i \x01(\tR\x04name\x12\x1f\n" +
+	"\tnamespace\x18\xff\xab\xbaV \x01(\tR\tnamespace\x12\x14\n" +
+	"\x03ops\x18\x91\xe2\x8a\xc1\x01 \x03(\tR\x03ops\x12\x15\n" +
+	"\x04path\x18\xc3\xc1\x9d$ \x01(\tR\x04path\x12!\n" +
+	"\atimeout\x18\x95\xaeڿ\x01 \x01(\x03H\x00R\atimeout\x88\x01\x01B\n" +
 	"\n" +
-	"\b_timeout\"\xaf\x01\n" +
-	"\vStreamEntry\x121\n" +
-	"\adeliver\x18\x01 \x01(\v2\x17.tau.project.v1.DeliverR\adeliver\x12\x12\n" +
-	"\x04name\x18\x02 \x01(\tR\x04name\x12\x1c\n" +
-	"\tnamespace\x18\x03 \x01(\tR\tnamespace\x12\x10\n" +
-	"\x03ops\x18\x04 \x03(\tR\x03ops\x12\x1d\n" +
-	"\atimeout\x18\x05 \x01(\x03H\x00R\atimeout\x88\x01\x01B\n" +
+	"\b_timeout\"\x8a\x01\n" +
+	"\vWorkerEntry\x12\x15\n" +
+	"\x04name\x18\xf3\xa2\xe7i \x01(\tR\x04name\x12\x1f\n" +
+	"\tnamespace\x18\xff\xab\xbaV \x01(\tR\tnamespace\x12\x14\n" +
+	"\x03ops\x18\x91\xe2\x8a\xc1\x01 \x03(\tR\x03ops\x12!\n" +
+	"\atimeout\x18\x95\xaeڿ\x01 \x01(\x03H\x00R\atimeout\x88\x01\x01B\n" +
 	"\n" +
-	"\b_timeout\"\xad\x01\n" +
-	"\tSyncEntry\x121\n" +
-	"\adeliver\x18\x01 \x01(\v2\x17.tau.project.v1.DeliverR\adeliver\x12\x12\n" +
-	"\x04name\x18\x02 \x01(\tR\x04name\x12\x1c\n" +
-	"\tnamespace\x18\x03 \x01(\tR\tnamespace\x12\x10\n" +
-	"\x03ops\x18\x04 \x03(\tR\x03ops\x12\x1d\n" +
-	"\atimeout\x18\x05 \x01(\x03H\x00R\atimeout\x88\x01\x01B\n" +
+	"\b_timeout\"\x8c\x01\n" +
+	"\rWorkflowEntry\x12\x15\n" +
+	"\x04name\x18\xf3\xa2\xe7i \x01(\tR\x04name\x12\x1f\n" +
+	"\tnamespace\x18\xff\xab\xbaV \x01(\tR\tnamespace\x12\x14\n" +
+	"\x03ops\x18\x91\xe2\x8a\xc1\x01 \x03(\tR\x03ops\x12!\n" +
+	"\atimeout\x18\x95\xaeڿ\x01 \x01(\x03H\x00R\atimeout\x88\x01\x01B\n" +
 	"\n" +
-	"\b_timeout\"J\n" +
-	"\x0eVariablesEntry\x12\x0e\n" +
-	"\x02as\x18\x01 \x01(\tR\x02as\x12\x12\n" +
-	"\x04path\x18\x02 \x01(\tR\x04path\x12\x14\n" +
-	"\x05value\x18\x03 \x01(\tR\x05value\"\x90\x01\n" +
-	"\vVolumeEntry\x12\x12\n" +
-	"\x04name\x18\x01 \x01(\tR\x04name\x12\x1c\n" +
-	"\tnamespace\x18\x02 \x01(\tR\tnamespace\x12\x10\n" +
-	"\x03ops\x18\x03 \x03(\tR\x03ops\x12\x12\n" +
-	"\x04path\x18\x04 \x01(\tR\x04path\x12\x1d\n" +
-	"\atimeout\x18\x05 \x01(\x03H\x00R\atimeout\x88\x01\x01B\n" +
+	"\b_timeout\"\xa8\x17\n" +
+	"\bFunction\x12<\n" +
+	"\x05agent\x18\xe1\xfa\x9f\x7f \x03(\v2#.tau.project.v1.Function.AgentEntryR\x05agent\x12>\n" +
 	"\n" +
-	"\b_timeout\"|\n" +
-	"\vWorkerEntry\x12\x12\n" +
-	"\x04name\x18\x01 \x01(\tR\x04name\x12\x1c\n" +
-	"\tnamespace\x18\x02 \x01(\tR\tnamespace\x12\x10\n" +
-	"\x03ops\x18\x03 \x03(\tR\x03ops\x12\x1d\n" +
-	"\atimeout\x18\x04 \x01(\x03H\x00R\atimeout\x88\x01\x01B\n" +
+	"authorizer\x18\xf3ۼ\x95\x01 \x01(\v2\x1a.tau.project.v1.AuthorizerR\n" +
+	"authorizer\x127\n" +
+	"\x03bus\x18\xb4\xf3\xd5\xfe\x01 \x03(\v2!.tau.project.v1.Function.BusEntryR\x03bus\x12<\n" +
+	"\x05cache\x18\xb7\xef\xf62 \x03(\v2#.tau.project.v1.Function.CacheEntryR\x05cache\x12B\n" +
+	"\achannel\x18\xf6\xb4\x89\x0e \x03(\v2%.tau.project.v1.Function.ChannelEntryR\achannel\x12E\n" +
+	"\bdatabase\x18\xae\xea\x97\v \x03(\v2&.tau.project.v1.Function.DatabaseEntryR\bdatabase\x12$\n" +
+	"\vdescription\x18\xbb\x86\xbd\xa3\x01 \x01(\tR\vdescription\x12\x1a\n" +
+	"\x06egress\x18𮱸\x01 \x03(\tR\x06egress\x12B\n" +
+	"\texecution\x18\xf9\xdd\xc7g \x01(\v2!.tau.project.v1.FunctionExecutionR\texecution\x12F\n" +
+	"\bfunction\x18֫\xd9\xf6\x01 \x03(\v2&.tau.project.v1.Function.FunctionEntryR\bfunction\x12\x12\n" +
+	"\x02id\x18\xb2\xe5\xe1\xb9\x01 \x01(\tR\x02id\x12\"\n" +
 	"\n" +
-	"\b_timeout\"~\n" +
-	"\rWorkflowEntry\x12\x12\n" +
-	"\x04name\x18\x01 \x01(\tR\x04name\x12\x1c\n" +
-	"\tnamespace\x18\x02 \x01(\tR\tnamespace\x12\x10\n" +
-	"\x03ops\x18\x03 \x03(\tR\x03ops\x12\x1d\n" +
-	"\atimeout\x18\x04 \x01(\x03H\x00R\atimeout\x88\x01\x01B\n" +
-	"\n" +
-	"\b_timeout\"\xcc\x16\n" +
-	"\bFunction\x129\n" +
-	"\x05agent\x18\x01 \x03(\v2#.tau.project.v1.Function.AgentEntryR\x05agent\x12:\n" +
-	"\n" +
-	"authorizer\x18\x02 \x01(\v2\x1a.tau.project.v1.AuthorizerR\n" +
-	"authorizer\x123\n" +
-	"\x03bus\x18\x03 \x03(\v2!.tau.project.v1.Function.BusEntryR\x03bus\x129\n" +
-	"\x05cache\x18\x04 \x03(\v2#.tau.project.v1.Function.CacheEntryR\x05cache\x12?\n" +
-	"\achannel\x18\x05 \x03(\v2%.tau.project.v1.Function.ChannelEntryR\achannel\x12B\n" +
-	"\bdatabase\x18\x06 \x03(\v2&.tau.project.v1.Function.DatabaseEntryR\bdatabase\x12 \n" +
-	"\vdescription\x18\a \x01(\tR\vdescription\x12\x16\n" +
-	"\x06egress\x18\b \x03(\tR\x06egress\x12?\n" +
-	"\texecution\x18\t \x01(\v2!.tau.project.v1.FunctionExecutionR\texecution\x12B\n" +
-	"\bfunction\x18\n" +
-	" \x03(\v2&.tau.project.v1.Function.FunctionEntryR\bfunction\x12\x0e\n" +
-	"\x02id\x18\v \x01(\tR\x02id\x12\x1e\n" +
-	"\n" +
-	"implements\x18\f \x01(\tR\n" +
-	"implements\x123\n" +
-	"\x03mcp\x18\r \x03(\v2!.tau.project.v1.Function.McpEntryR\x03mcp\x129\n" +
-	"\x05model\x18\x0e \x03(\v2#.tau.project.v1.Function.ModelEntryR\x05model\x12\x12\n" +
-	"\x04name\x18\x0f \x01(\tR\x04name\x126\n" +
-	"\apackage\x18\x10 \x01(\v2\x1c.tau.project.v1.PackageBlockR\apackage\x12?\n" +
-	"\asandbox\x18\x11 \x03(\v2%.tau.project.v1.Function.SandboxEntryR\asandbox\x12<\n" +
-	"\x06secret\x18\x12 \x03(\v2$.tau.project.v1.Function.SecretEntryR\x06secret\x12?\n" +
-	"\astorage\x18\x13 \x03(\v2%.tau.project.v1.Function.StorageEntryR\astorage\x12<\n" +
-	"\x06stream\x18\x14 \x03(\v2$.tau.project.v1.Function.StreamEntryR\x06stream\x126\n" +
-	"\x04sync\x18\x15 \x03(\v2\".tau.project.v1.Function.SyncEntryR\x04sync\x12\x12\n" +
-	"\x04tags\x18\x16 \x03(\tR\x04tags\x12E\n" +
-	"\tvariables\x18\x17 \x03(\v2'.tau.project.v1.Function.VariablesEntryR\tvariables\x12<\n" +
-	"\x06volume\x18\x18 \x03(\v2$.tau.project.v1.Function.VolumeEntryR\x06volume\x12<\n" +
-	"\x06worker\x18\x19 \x03(\v2$.tau.project.v1.Function.WorkerEntryR\x06worker\x12B\n" +
-	"\bworkflow\x18\x1a \x03(\v2&.tau.project.v1.Function.WorkflowEntryR\bworkflow\x1aT\n" +
+	"implements\x18\xac\xeb\xbc\xe8\x01 \x01(\tR\n" +
+	"implements\x126\n" +
+	"\x03mcp\x18\xc2\xf7\xa3] \x03(\v2!.tau.project.v1.Function.McpEntryR\x03mcp\x12=\n" +
+	"\x05model\x18\xd0\xfb\xad\x84\x01 \x03(\v2#.tau.project.v1.Function.ModelEntryR\x05model\x12\x15\n" +
+	"\x04name\x18\xf3\xa2\xe7i \x01(\tR\x04name\x12:\n" +
+	"\apackage\x18\x88\xff\xec\x89\x01 \x01(\v2\x1c.tau.project.v1.PackageBlockR\apackage\x12C\n" +
+	"\asandbox\x18\x83\xe9\xff\xd0\x01 \x03(\v2%.tau.project.v1.Function.SandboxEntryR\asandbox\x12?\n" +
+	"\x06secret\x18\xb5\xf1\xf13 \x03(\v2$.tau.project.v1.Function.SecretEntryR\x06secret\x12B\n" +
+	"\astorage\x18ϼ\xaa\x0e \x03(\v2%.tau.project.v1.Function.StorageEntryR\astorage\x12@\n" +
+	"\x06stream\x18\xa0\xf2\xbd\xfb\x01 \x03(\v2$.tau.project.v1.Function.StreamEntryR\x06stream\x129\n" +
+	"\x04sync\x18\x83\xa7\xebK \x03(\v2\".tau.project.v1.Function.SyncEntryR\x04sync\x12\x16\n" +
+	"\x04tags\x18\xe8\x95ܠ\x01 \x03(\tR\x04tags\x12H\n" +
+	"\tvariables\x18\x94խM \x03(\v2'.tau.project.v1.Function.VariablesEntryR\tvariables\x12?\n" +
+	"\x06volume\x18\xe1\xe2\x81w \x03(\v2$.tau.project.v1.Function.VolumeEntryR\x06volume\x12@\n" +
+	"\x06worker\x18䕹\xae\x01 \x03(\v2$.tau.project.v1.Function.WorkerEntryR\x06worker\x12F\n" +
+	"\bworkflow\x18\xf0\xf7\xb5\x8b\x01 \x03(\v2&.tau.project.v1.Function.WorkflowEntryR\bworkflow\x1aT\n" +
 	"\n" +
 	"AgentEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x120\n" +
@@ -13392,139 +13389,48 @@ const file_tau_project_v1_project_proto_rawDesc = "" +
 	"\x05value\x18\x02 \x01(\v2\x1b.tau.project.v1.WorkerEntryR\x05value:\x028\x01\x1aZ\n" +
 	"\rWorkflowEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x123\n" +
-	"\x05value\x18\x02 \x01(\v2\x1d.tau.project.v1.WorkflowEntryR\x05value:\x028\x01\">\n" +
+	"\x05value\x18\x02 \x01(\v2\x1d.tau.project.v1.WorkflowEntryR\x05value:\x028\x01\"D\n" +
 	"\n" +
-	"Authorizer\x12\x12\n" +
-	"\x04name\x18\x01 \x01(\tR\x04name\x12\x1c\n" +
-	"\tnamespace\x18\x02 \x01(\tR\tnamespace\"x\n" +
-	"\x11FunctionExecution\x12\x12\n" +
-	"\x04call\x18\x01 \x01(\tR\x04call\x12\x15\n" +
-	"\x03cpu\x18\x02 \x01(\x03H\x00R\x03cpu\x88\x01\x01\x12\x16\n" +
-	"\x06memory\x18\x03 \x01(\x03R\x06memory\x12\x18\n" +
-	"\atimeout\x18\x04 \x01(\x03R\atimeoutB\x06\n" +
-	"\x04_cpu\"\xa6\x16\n" +
-	"\x06Worker\x127\n" +
-	"\x05agent\x18\x01 \x03(\v2!.tau.project.v1.Worker.AgentEntryR\x05agent\x12:\n" +
+	"Authorizer\x12\x15\n" +
+	"\x04name\x18\xf3\xa2\xe7i \x01(\tR\x04name\x12\x1f\n" +
+	"\tnamespace\x18\xff\xab\xbaV \x01(\tR\tnamespace\"\x87\x01\n" +
+	"\x11FunctionExecution\x12\x16\n" +
+	"\x04call\x18\x9f\xb8Ɵ\x01 \x01(\tR\x04call\x12\x19\n" +
+	"\x03cpu\x18ѱ\xac\xca\x01 \x01(\x03H\x00R\x03cpu\x88\x01\x01\x12\x19\n" +
+	"\x06memory\x18\xbb\x8a\xa8' \x01(\x03R\x06memory\x12\x1c\n" +
+	"\atimeout\x18\x95\xaeڿ\x01 \x01(\x03R\atimeoutB\x06\n" +
+	"\x04_cpu\"\x82\x17\n" +
+	"\x06Worker\x12:\n" +
+	"\x05agent\x18\xe1\xfa\x9f\x7f \x03(\v2!.tau.project.v1.Worker.AgentEntryR\x05agent\x12>\n" +
 	"\n" +
-	"authorizer\x18\x02 \x01(\v2\x1a.tau.project.v1.AuthorizerR\n" +
-	"authorizer\x121\n" +
-	"\x03bus\x18\x03 \x03(\v2\x1f.tau.project.v1.Worker.BusEntryR\x03bus\x127\n" +
-	"\x05cache\x18\x04 \x03(\v2!.tau.project.v1.Worker.CacheEntryR\x05cache\x12=\n" +
-	"\achannel\x18\x05 \x03(\v2#.tau.project.v1.Worker.ChannelEntryR\achannel\x12@\n" +
-	"\bdatabase\x18\x06 \x03(\v2$.tau.project.v1.Worker.DatabaseEntryR\bdatabase\x12 \n" +
-	"\vdescription\x18\a \x01(\tR\vdescription\x12\x16\n" +
-	"\x06egress\x18\b \x03(\tR\x06egress\x12=\n" +
-	"\texecution\x18\t \x01(\v2\x1f.tau.project.v1.WorkerExecutionR\texecution\x12@\n" +
-	"\bfunction\x18\n" +
-	" \x03(\v2$.tau.project.v1.Worker.FunctionEntryR\bfunction\x12\x0e\n" +
-	"\x02id\x18\v \x01(\tR\x02id\x12\x1e\n" +
+	"authorizer\x18\xf3ۼ\x95\x01 \x01(\v2\x1a.tau.project.v1.AuthorizerR\n" +
+	"authorizer\x125\n" +
+	"\x03bus\x18\xb4\xf3\xd5\xfe\x01 \x03(\v2\x1f.tau.project.v1.Worker.BusEntryR\x03bus\x12:\n" +
+	"\x05cache\x18\xb7\xef\xf62 \x03(\v2!.tau.project.v1.Worker.CacheEntryR\x05cache\x12@\n" +
+	"\achannel\x18\xf6\xb4\x89\x0e \x03(\v2#.tau.project.v1.Worker.ChannelEntryR\achannel\x12C\n" +
+	"\bdatabase\x18\xae\xea\x97\v \x03(\v2$.tau.project.v1.Worker.DatabaseEntryR\bdatabase\x12$\n" +
+	"\vdescription\x18\xbb\x86\xbd\xa3\x01 \x01(\tR\vdescription\x12\x1a\n" +
+	"\x06egress\x18𮱸\x01 \x03(\tR\x06egress\x12@\n" +
+	"\texecution\x18\xf9\xdd\xc7g \x01(\v2\x1f.tau.project.v1.WorkerExecutionR\texecution\x12D\n" +
+	"\bfunction\x18֫\xd9\xf6\x01 \x03(\v2$.tau.project.v1.Worker.FunctionEntryR\bfunction\x12\x12\n" +
+	"\x02id\x18\xb2\xe5\xe1\xb9\x01 \x01(\tR\x02id\x12\"\n" +
 	"\n" +
-	"implements\x18\f \x01(\tR\n" +
-	"implements\x121\n" +
-	"\x03mcp\x18\r \x03(\v2\x1f.tau.project.v1.Worker.McpEntryR\x03mcp\x127\n" +
-	"\x05model\x18\x0e \x03(\v2!.tau.project.v1.Worker.ModelEntryR\x05model\x12\x12\n" +
-	"\x04name\x18\x0f \x01(\tR\x04name\x126\n" +
-	"\apackage\x18\x10 \x01(\v2\x1c.tau.project.v1.PackageBlockR\apackage\x12=\n" +
-	"\asandbox\x18\x11 \x03(\v2#.tau.project.v1.Worker.SandboxEntryR\asandbox\x12:\n" +
-	"\x06secret\x18\x12 \x03(\v2\".tau.project.v1.Worker.SecretEntryR\x06secret\x12=\n" +
-	"\astorage\x18\x13 \x03(\v2#.tau.project.v1.Worker.StorageEntryR\astorage\x12:\n" +
-	"\x06stream\x18\x14 \x03(\v2\".tau.project.v1.Worker.StreamEntryR\x06stream\x124\n" +
-	"\x04sync\x18\x15 \x03(\v2 .tau.project.v1.Worker.SyncEntryR\x04sync\x12\x12\n" +
-	"\x04tags\x18\x16 \x03(\tR\x04tags\x12C\n" +
-	"\tvariables\x18\x17 \x03(\v2%.tau.project.v1.Worker.VariablesEntryR\tvariables\x12:\n" +
-	"\x06volume\x18\x18 \x03(\v2\".tau.project.v1.Worker.VolumeEntryR\x06volume\x12:\n" +
-	"\x06worker\x18\x19 \x03(\v2\".tau.project.v1.Worker.WorkerEntryR\x06worker\x12@\n" +
-	"\bworkflow\x18\x1a \x03(\v2$.tau.project.v1.Worker.WorkflowEntryR\bworkflow\x1aT\n" +
-	"\n" +
-	"AgentEntry\x12\x10\n" +
-	"\x03key\x18\x01 \x01(\tR\x03key\x120\n" +
-	"\x05value\x18\x02 \x01(\v2\x1a.tau.project.v1.AgentEntryR\x05value:\x028\x01\x1aP\n" +
-	"\bBusEntry\x12\x10\n" +
-	"\x03key\x18\x01 \x01(\tR\x03key\x12.\n" +
-	"\x05value\x18\x02 \x01(\v2\x18.tau.project.v1.BusEntryR\x05value:\x028\x01\x1aT\n" +
-	"\n" +
-	"CacheEntry\x12\x10\n" +
-	"\x03key\x18\x01 \x01(\tR\x03key\x120\n" +
-	"\x05value\x18\x02 \x01(\v2\x1a.tau.project.v1.CacheEntryR\x05value:\x028\x01\x1aX\n" +
-	"\fChannelEntry\x12\x10\n" +
-	"\x03key\x18\x01 \x01(\tR\x03key\x122\n" +
-	"\x05value\x18\x02 \x01(\v2\x1c.tau.project.v1.ChannelEntryR\x05value:\x028\x01\x1aZ\n" +
-	"\rDatabaseEntry\x12\x10\n" +
-	"\x03key\x18\x01 \x01(\tR\x03key\x123\n" +
-	"\x05value\x18\x02 \x01(\v2\x1d.tau.project.v1.DatabaseEntryR\x05value:\x028\x01\x1aZ\n" +
-	"\rFunctionEntry\x12\x10\n" +
-	"\x03key\x18\x01 \x01(\tR\x03key\x123\n" +
-	"\x05value\x18\x02 \x01(\v2\x1d.tau.project.v1.FunctionEntryR\x05value:\x028\x01\x1aP\n" +
-	"\bMcpEntry\x12\x10\n" +
-	"\x03key\x18\x01 \x01(\tR\x03key\x12.\n" +
-	"\x05value\x18\x02 \x01(\v2\x18.tau.project.v1.McpEntryR\x05value:\x028\x01\x1aT\n" +
-	"\n" +
-	"ModelEntry\x12\x10\n" +
-	"\x03key\x18\x01 \x01(\tR\x03key\x120\n" +
-	"\x05value\x18\x02 \x01(\v2\x1a.tau.project.v1.ModelEntryR\x05value:\x028\x01\x1aX\n" +
-	"\fSandboxEntry\x12\x10\n" +
-	"\x03key\x18\x01 \x01(\tR\x03key\x122\n" +
-	"\x05value\x18\x02 \x01(\v2\x1c.tau.project.v1.SandboxEntryR\x05value:\x028\x01\x1aV\n" +
-	"\vSecretEntry\x12\x10\n" +
-	"\x03key\x18\x01 \x01(\tR\x03key\x121\n" +
-	"\x05value\x18\x02 \x01(\v2\x1b.tau.project.v1.SecretEntryR\x05value:\x028\x01\x1aX\n" +
-	"\fStorageEntry\x12\x10\n" +
-	"\x03key\x18\x01 \x01(\tR\x03key\x122\n" +
-	"\x05value\x18\x02 \x01(\v2\x1c.tau.project.v1.StorageEntryR\x05value:\x028\x01\x1aV\n" +
-	"\vStreamEntry\x12\x10\n" +
-	"\x03key\x18\x01 \x01(\tR\x03key\x121\n" +
-	"\x05value\x18\x02 \x01(\v2\x1b.tau.project.v1.StreamEntryR\x05value:\x028\x01\x1aR\n" +
-	"\tSyncEntry\x12\x10\n" +
-	"\x03key\x18\x01 \x01(\tR\x03key\x12/\n" +
-	"\x05value\x18\x02 \x01(\v2\x19.tau.project.v1.SyncEntryR\x05value:\x028\x01\x1a\\\n" +
-	"\x0eVariablesEntry\x12\x10\n" +
-	"\x03key\x18\x01 \x01(\tR\x03key\x124\n" +
-	"\x05value\x18\x02 \x01(\v2\x1e.tau.project.v1.VariablesEntryR\x05value:\x028\x01\x1aV\n" +
-	"\vVolumeEntry\x12\x10\n" +
-	"\x03key\x18\x01 \x01(\tR\x03key\x121\n" +
-	"\x05value\x18\x02 \x01(\v2\x1b.tau.project.v1.VolumeEntryR\x05value:\x028\x01\x1aV\n" +
-	"\vWorkerEntry\x12\x10\n" +
-	"\x03key\x18\x01 \x01(\tR\x03key\x121\n" +
-	"\x05value\x18\x02 \x01(\v2\x1b.tau.project.v1.WorkerEntryR\x05value:\x028\x01\x1aZ\n" +
-	"\rWorkflowEntry\x12\x10\n" +
-	"\x03key\x18\x01 \x01(\tR\x03key\x123\n" +
-	"\x05value\x18\x02 \x01(\v2\x1d.tau.project.v1.WorkflowEntryR\x05value:\x028\x01\"v\n" +
-	"\x0fWorkerExecution\x12\x12\n" +
-	"\x04call\x18\x01 \x01(\tR\x04call\x12\x15\n" +
-	"\x03cpu\x18\x02 \x01(\x03H\x00R\x03cpu\x88\x01\x01\x12\x16\n" +
-	"\x06memory\x18\x03 \x01(\x03R\x06memory\x12\x18\n" +
-	"\atimeout\x18\x04 \x01(\x03R\atimeoutB\x06\n" +
-	"\x04_cpu\"\xd6\x16\n" +
-	"\aSandbox\x128\n" +
-	"\x05agent\x18\x01 \x03(\v2\".tau.project.v1.Sandbox.AgentEntryR\x05agent\x12:\n" +
-	"\n" +
-	"authorizer\x18\x02 \x01(\v2\x1a.tau.project.v1.AuthorizerR\n" +
-	"authorizer\x122\n" +
-	"\x03bus\x18\x03 \x03(\v2 .tau.project.v1.Sandbox.BusEntryR\x03bus\x128\n" +
-	"\x05cache\x18\x04 \x03(\v2\".tau.project.v1.Sandbox.CacheEntryR\x05cache\x12>\n" +
-	"\achannel\x18\x05 \x03(\v2$.tau.project.v1.Sandbox.ChannelEntryR\achannel\x12A\n" +
-	"\bdatabase\x18\x06 \x03(\v2%.tau.project.v1.Sandbox.DatabaseEntryR\bdatabase\x12 \n" +
-	"\vdescription\x18\a \x01(\tR\vdescription\x12\x16\n" +
-	"\x06egress\x18\b \x03(\tR\x06egress\x12>\n" +
-	"\texecution\x18\t \x01(\v2 .tau.project.v1.SandboxExecutionR\texecution\x12A\n" +
-	"\bfunction\x18\n" +
-	" \x03(\v2%.tau.project.v1.Sandbox.FunctionEntryR\bfunction\x12\x0e\n" +
-	"\x02id\x18\v \x01(\tR\x02id\x12;\n" +
-	"\blifetime\x18\f \x01(\v2\x1f.tau.project.v1.SandboxLifetimeR\blifetime\x122\n" +
-	"\x03mcp\x18\r \x03(\v2 .tau.project.v1.Sandbox.McpEntryR\x03mcp\x128\n" +
-	"\x05model\x18\x0e \x03(\v2\".tau.project.v1.Sandbox.ModelEntryR\x05model\x12\x12\n" +
-	"\x04name\x18\x0f \x01(\tR\x04name\x126\n" +
-	"\apackage\x18\x10 \x01(\v2\x1c.tau.project.v1.PackageBlockR\apackage\x12>\n" +
-	"\asandbox\x18\x11 \x03(\v2$.tau.project.v1.Sandbox.SandboxEntryR\asandbox\x12;\n" +
-	"\x06secret\x18\x12 \x03(\v2#.tau.project.v1.Sandbox.SecretEntryR\x06secret\x12>\n" +
-	"\astorage\x18\x13 \x03(\v2$.tau.project.v1.Sandbox.StorageEntryR\astorage\x12;\n" +
-	"\x06stream\x18\x14 \x03(\v2#.tau.project.v1.Sandbox.StreamEntryR\x06stream\x125\n" +
-	"\x04sync\x18\x15 \x03(\v2!.tau.project.v1.Sandbox.SyncEntryR\x04sync\x12\x12\n" +
-	"\x04tags\x18\x16 \x03(\tR\x04tags\x12D\n" +
-	"\tvariables\x18\x17 \x03(\v2&.tau.project.v1.Sandbox.VariablesEntryR\tvariables\x12;\n" +
-	"\x06volume\x18\x18 \x03(\v2#.tau.project.v1.Sandbox.VolumeEntryR\x06volume\x12;\n" +
-	"\x06worker\x18\x19 \x03(\v2#.tau.project.v1.Sandbox.WorkerEntryR\x06worker\x12A\n" +
-	"\bworkflow\x18\x1a \x03(\v2%.tau.project.v1.Sandbox.WorkflowEntryR\bworkflow\x1aT\n" +
+	"implements\x18\xac\xeb\xbc\xe8\x01 \x01(\tR\n" +
+	"implements\x124\n" +
+	"\x03mcp\x18\xc2\xf7\xa3] \x03(\v2\x1f.tau.project.v1.Worker.McpEntryR\x03mcp\x12;\n" +
+	"\x05model\x18\xd0\xfb\xad\x84\x01 \x03(\v2!.tau.project.v1.Worker.ModelEntryR\x05model\x12\x15\n" +
+	"\x04name\x18\xf3\xa2\xe7i \x01(\tR\x04name\x12:\n" +
+	"\apackage\x18\x88\xff\xec\x89\x01 \x01(\v2\x1c.tau.project.v1.PackageBlockR\apackage\x12A\n" +
+	"\asandbox\x18\x83\xe9\xff\xd0\x01 \x03(\v2#.tau.project.v1.Worker.SandboxEntryR\asandbox\x12=\n" +
+	"\x06secret\x18\xb5\xf1\xf13 \x03(\v2\".tau.project.v1.Worker.SecretEntryR\x06secret\x12@\n" +
+	"\astorage\x18ϼ\xaa\x0e \x03(\v2#.tau.project.v1.Worker.StorageEntryR\astorage\x12>\n" +
+	"\x06stream\x18\xa0\xf2\xbd\xfb\x01 \x03(\v2\".tau.project.v1.Worker.StreamEntryR\x06stream\x127\n" +
+	"\x04sync\x18\x83\xa7\xebK \x03(\v2 .tau.project.v1.Worker.SyncEntryR\x04sync\x12\x16\n" +
+	"\x04tags\x18\xe8\x95ܠ\x01 \x03(\tR\x04tags\x12F\n" +
+	"\tvariables\x18\x94խM \x03(\v2%.tau.project.v1.Worker.VariablesEntryR\tvariables\x12=\n" +
+	"\x06volume\x18\xe1\xe2\x81w \x03(\v2\".tau.project.v1.Worker.VolumeEntryR\x06volume\x12>\n" +
+	"\x06worker\x18䕹\xae\x01 \x03(\v2\".tau.project.v1.Worker.WorkerEntryR\x06worker\x12D\n" +
+	"\bworkflow\x18\xf0\xf7\xb5\x8b\x01 \x03(\v2$.tau.project.v1.Worker.WorkflowEntryR\bworkflow\x1aT\n" +
 	"\n" +
 	"AgentEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x120\n" +
@@ -13578,43 +13484,131 @@ const file_tau_project_v1_project_proto_rawDesc = "" +
 	"\x05value\x18\x02 \x01(\v2\x1b.tau.project.v1.WorkerEntryR\x05value:\x028\x01\x1aZ\n" +
 	"\rWorkflowEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x123\n" +
-	"\x05value\x18\x02 \x01(\v2\x1d.tau.project.v1.WorkflowEntryR\x05value:\x028\x01\"I\n" +
-	"\x10SandboxExecution\x12\x15\n" +
-	"\x03cpu\x18\x01 \x01(\x03H\x00R\x03cpu\x88\x01\x01\x12\x16\n" +
-	"\x06memory\x18\x02 \x01(\x03R\x06memoryB\x06\n" +
-	"\x04_cpu\"R\n" +
-	"\x0fSandboxLifetime\x12\x17\n" +
-	"\x04idle\x18\x01 \x01(\x03H\x00R\x04idle\x88\x01\x01\x12\x15\n" +
-	"\x03max\x18\x02 \x01(\x03H\x01R\x03max\x88\x01\x01B\a\n" +
+	"\x05value\x18\x02 \x01(\v2\x1d.tau.project.v1.WorkflowEntryR\x05value:\x028\x01\"\x85\x01\n" +
+	"\x0fWorkerExecution\x12\x16\n" +
+	"\x04call\x18\x9f\xb8Ɵ\x01 \x01(\tR\x04call\x12\x19\n" +
+	"\x03cpu\x18ѱ\xac\xca\x01 \x01(\x03H\x00R\x03cpu\x88\x01\x01\x12\x19\n" +
+	"\x06memory\x18\xbb\x8a\xa8' \x01(\x03R\x06memory\x12\x1c\n" +
+	"\atimeout\x18\x95\xaeڿ\x01 \x01(\x03R\atimeoutB\x06\n" +
+	"\x04_cpu\"\xb2\x17\n" +
+	"\aSandbox\x12;\n" +
+	"\x05agent\x18\xe1\xfa\x9f\x7f \x03(\v2\".tau.project.v1.Sandbox.AgentEntryR\x05agent\x12>\n" +
+	"\n" +
+	"authorizer\x18\xf3ۼ\x95\x01 \x01(\v2\x1a.tau.project.v1.AuthorizerR\n" +
+	"authorizer\x126\n" +
+	"\x03bus\x18\xb4\xf3\xd5\xfe\x01 \x03(\v2 .tau.project.v1.Sandbox.BusEntryR\x03bus\x12;\n" +
+	"\x05cache\x18\xb7\xef\xf62 \x03(\v2\".tau.project.v1.Sandbox.CacheEntryR\x05cache\x12A\n" +
+	"\achannel\x18\xf6\xb4\x89\x0e \x03(\v2$.tau.project.v1.Sandbox.ChannelEntryR\achannel\x12D\n" +
+	"\bdatabase\x18\xae\xea\x97\v \x03(\v2%.tau.project.v1.Sandbox.DatabaseEntryR\bdatabase\x12$\n" +
+	"\vdescription\x18\xbb\x86\xbd\xa3\x01 \x01(\tR\vdescription\x12\x1a\n" +
+	"\x06egress\x18𮱸\x01 \x03(\tR\x06egress\x12A\n" +
+	"\texecution\x18\xf9\xdd\xc7g \x01(\v2 .tau.project.v1.SandboxExecutionR\texecution\x12E\n" +
+	"\bfunction\x18֫\xd9\xf6\x01 \x03(\v2%.tau.project.v1.Sandbox.FunctionEntryR\bfunction\x12\x12\n" +
+	"\x02id\x18\xb2\xe5\xe1\xb9\x01 \x01(\tR\x02id\x12?\n" +
+	"\blifetime\x18\xa9\xefʐ\x01 \x01(\v2\x1f.tau.project.v1.SandboxLifetimeR\blifetime\x125\n" +
+	"\x03mcp\x18\xc2\xf7\xa3] \x03(\v2 .tau.project.v1.Sandbox.McpEntryR\x03mcp\x12<\n" +
+	"\x05model\x18\xd0\xfb\xad\x84\x01 \x03(\v2\".tau.project.v1.Sandbox.ModelEntryR\x05model\x12\x15\n" +
+	"\x04name\x18\xf3\xa2\xe7i \x01(\tR\x04name\x12:\n" +
+	"\apackage\x18\x88\xff\xec\x89\x01 \x01(\v2\x1c.tau.project.v1.PackageBlockR\apackage\x12B\n" +
+	"\asandbox\x18\x83\xe9\xff\xd0\x01 \x03(\v2$.tau.project.v1.Sandbox.SandboxEntryR\asandbox\x12>\n" +
+	"\x06secret\x18\xb5\xf1\xf13 \x03(\v2#.tau.project.v1.Sandbox.SecretEntryR\x06secret\x12A\n" +
+	"\astorage\x18ϼ\xaa\x0e \x03(\v2$.tau.project.v1.Sandbox.StorageEntryR\astorage\x12?\n" +
+	"\x06stream\x18\xa0\xf2\xbd\xfb\x01 \x03(\v2#.tau.project.v1.Sandbox.StreamEntryR\x06stream\x128\n" +
+	"\x04sync\x18\x83\xa7\xebK \x03(\v2!.tau.project.v1.Sandbox.SyncEntryR\x04sync\x12\x16\n" +
+	"\x04tags\x18\xe8\x95ܠ\x01 \x03(\tR\x04tags\x12G\n" +
+	"\tvariables\x18\x94խM \x03(\v2&.tau.project.v1.Sandbox.VariablesEntryR\tvariables\x12>\n" +
+	"\x06volume\x18\xe1\xe2\x81w \x03(\v2#.tau.project.v1.Sandbox.VolumeEntryR\x06volume\x12?\n" +
+	"\x06worker\x18䕹\xae\x01 \x03(\v2#.tau.project.v1.Sandbox.WorkerEntryR\x06worker\x12E\n" +
+	"\bworkflow\x18\xf0\xf7\xb5\x8b\x01 \x03(\v2%.tau.project.v1.Sandbox.WorkflowEntryR\bworkflow\x1aT\n" +
+	"\n" +
+	"AgentEntry\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\tR\x03key\x120\n" +
+	"\x05value\x18\x02 \x01(\v2\x1a.tau.project.v1.AgentEntryR\x05value:\x028\x01\x1aP\n" +
+	"\bBusEntry\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\tR\x03key\x12.\n" +
+	"\x05value\x18\x02 \x01(\v2\x18.tau.project.v1.BusEntryR\x05value:\x028\x01\x1aT\n" +
+	"\n" +
+	"CacheEntry\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\tR\x03key\x120\n" +
+	"\x05value\x18\x02 \x01(\v2\x1a.tau.project.v1.CacheEntryR\x05value:\x028\x01\x1aX\n" +
+	"\fChannelEntry\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\tR\x03key\x122\n" +
+	"\x05value\x18\x02 \x01(\v2\x1c.tau.project.v1.ChannelEntryR\x05value:\x028\x01\x1aZ\n" +
+	"\rDatabaseEntry\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\tR\x03key\x123\n" +
+	"\x05value\x18\x02 \x01(\v2\x1d.tau.project.v1.DatabaseEntryR\x05value:\x028\x01\x1aZ\n" +
+	"\rFunctionEntry\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\tR\x03key\x123\n" +
+	"\x05value\x18\x02 \x01(\v2\x1d.tau.project.v1.FunctionEntryR\x05value:\x028\x01\x1aP\n" +
+	"\bMcpEntry\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\tR\x03key\x12.\n" +
+	"\x05value\x18\x02 \x01(\v2\x18.tau.project.v1.McpEntryR\x05value:\x028\x01\x1aT\n" +
+	"\n" +
+	"ModelEntry\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\tR\x03key\x120\n" +
+	"\x05value\x18\x02 \x01(\v2\x1a.tau.project.v1.ModelEntryR\x05value:\x028\x01\x1aX\n" +
+	"\fSandboxEntry\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\tR\x03key\x122\n" +
+	"\x05value\x18\x02 \x01(\v2\x1c.tau.project.v1.SandboxEntryR\x05value:\x028\x01\x1aV\n" +
+	"\vSecretEntry\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\tR\x03key\x121\n" +
+	"\x05value\x18\x02 \x01(\v2\x1b.tau.project.v1.SecretEntryR\x05value:\x028\x01\x1aX\n" +
+	"\fStorageEntry\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\tR\x03key\x122\n" +
+	"\x05value\x18\x02 \x01(\v2\x1c.tau.project.v1.StorageEntryR\x05value:\x028\x01\x1aV\n" +
+	"\vStreamEntry\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\tR\x03key\x121\n" +
+	"\x05value\x18\x02 \x01(\v2\x1b.tau.project.v1.StreamEntryR\x05value:\x028\x01\x1aR\n" +
+	"\tSyncEntry\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\tR\x03key\x12/\n" +
+	"\x05value\x18\x02 \x01(\v2\x19.tau.project.v1.SyncEntryR\x05value:\x028\x01\x1a\\\n" +
+	"\x0eVariablesEntry\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\tR\x03key\x124\n" +
+	"\x05value\x18\x02 \x01(\v2\x1e.tau.project.v1.VariablesEntryR\x05value:\x028\x01\x1aV\n" +
+	"\vVolumeEntry\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\tR\x03key\x121\n" +
+	"\x05value\x18\x02 \x01(\v2\x1b.tau.project.v1.VolumeEntryR\x05value:\x028\x01\x1aV\n" +
+	"\vWorkerEntry\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\tR\x03key\x121\n" +
+	"\x05value\x18\x02 \x01(\v2\x1b.tau.project.v1.WorkerEntryR\x05value:\x028\x01\x1aZ\n" +
+	"\rWorkflowEntry\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\tR\x03key\x123\n" +
+	"\x05value\x18\x02 \x01(\v2\x1d.tau.project.v1.WorkflowEntryR\x05value:\x028\x01\"P\n" +
+	"\x10SandboxExecution\x12\x19\n" +
+	"\x03cpu\x18ѱ\xac\xca\x01 \x01(\x03H\x00R\x03cpu\x88\x01\x01\x12\x19\n" +
+	"\x06memory\x18\xbb\x8a\xa8' \x01(\x03R\x06memoryB\x06\n" +
+	"\x04_cpu\"Y\n" +
+	"\x0fSandboxLifetime\x12\x1a\n" +
+	"\x04idle\x18\xf2Շ\x18 \x01(\x03H\x00R\x04idle\x88\x01\x01\x12\x19\n" +
+	"\x03max\x18\xf8\xfc\x8b\xbd\x01 \x01(\x03H\x01R\x03max\x88\x01\x01B\a\n" +
 	"\x05_idleB\x06\n" +
-	"\x04_max\"\xf5\x13\n" +
-	"\x04Cron\x125\n" +
-	"\x05agent\x18\x01 \x03(\v2\x1f.tau.project.v1.Cron.AgentEntryR\x05agent\x12/\n" +
-	"\x03bus\x18\x02 \x03(\v2\x1d.tau.project.v1.Cron.BusEntryR\x03bus\x125\n" +
-	"\x05cache\x18\x03 \x03(\v2\x1f.tau.project.v1.Cron.CacheEntryR\x05cache\x12;\n" +
-	"\achannel\x18\x04 \x03(\v2!.tau.project.v1.Cron.ChannelEntryR\achannel\x12>\n" +
-	"\bdatabase\x18\x05 \x03(\v2\".tau.project.v1.Cron.DatabaseEntryR\bdatabase\x12 \n" +
-	"\vdescription\x18\x06 \x01(\tR\vdescription\x12>\n" +
-	"\bfunction\x18\a \x03(\v2\".tau.project.v1.Cron.FunctionEntryR\bfunction\x12\x0e\n" +
-	"\x02id\x18\b \x01(\tR\x02id\x12\x1b\n" +
-	"\x06jitter\x18\t \x01(\x03H\x00R\x06jitter\x88\x01\x01\x12/\n" +
-	"\x03mcp\x18\n" +
-	" \x03(\v2\x1d.tau.project.v1.Cron.McpEntryR\x03mcp\x125\n" +
-	"\x05model\x18\v \x03(\v2\x1f.tau.project.v1.Cron.ModelEntryR\x05model\x12\x12\n" +
-	"\x04name\x18\f \x01(\tR\x04name\x12\x1d\n" +
+	"\x04_max\"\xc7\x14\n" +
+	"\x04Cron\x128\n" +
+	"\x05agent\x18\xe1\xfa\x9f\x7f \x03(\v2\x1f.tau.project.v1.Cron.AgentEntryR\x05agent\x123\n" +
+	"\x03bus\x18\xb4\xf3\xd5\xfe\x01 \x03(\v2\x1d.tau.project.v1.Cron.BusEntryR\x03bus\x128\n" +
+	"\x05cache\x18\xb7\xef\xf62 \x03(\v2\x1f.tau.project.v1.Cron.CacheEntryR\x05cache\x12>\n" +
+	"\achannel\x18\xf6\xb4\x89\x0e \x03(\v2!.tau.project.v1.Cron.ChannelEntryR\achannel\x12A\n" +
+	"\bdatabase\x18\xae\xea\x97\v \x03(\v2\".tau.project.v1.Cron.DatabaseEntryR\bdatabase\x12$\n" +
+	"\vdescription\x18\xbb\x86\xbd\xa3\x01 \x01(\tR\vdescription\x12B\n" +
+	"\bfunction\x18֫\xd9\xf6\x01 \x03(\v2\".tau.project.v1.Cron.FunctionEntryR\bfunction\x12\x12\n" +
+	"\x02id\x18\xb2\xe5\xe1\xb9\x01 \x01(\tR\x02id\x12\x1e\n" +
+	"\x06jitter\x18\xbc\xb8\x92\x10 \x01(\x03H\x00R\x06jitter\x88\x01\x01\x122\n" +
+	"\x03mcp\x18\xc2\xf7\xa3] \x03(\v2\x1d.tau.project.v1.Cron.McpEntryR\x03mcp\x129\n" +
+	"\x05model\x18\xd0\xfb\xad\x84\x01 \x03(\v2\x1f.tau.project.v1.Cron.ModelEntryR\x05model\x12\x15\n" +
+	"\x04name\x18\xf3\xa2\xe7i \x01(\tR\x04name\x12 \n" +
 	"\n" +
-	"on_overlap\x18\r \x01(\tR\tonOverlap\x12;\n" +
-	"\asandbox\x18\x0e \x03(\v2!.tau.project.v1.Cron.SandboxEntryR\asandbox\x12\x1a\n" +
-	"\bschedule\x18\x0f \x01(\tR\bschedule\x128\n" +
-	"\x06secret\x18\x10 \x03(\v2 .tau.project.v1.Cron.SecretEntryR\x06secret\x12;\n" +
-	"\astorage\x18\x11 \x03(\v2!.tau.project.v1.Cron.StorageEntryR\astorage\x128\n" +
-	"\x06stream\x18\x12 \x03(\v2 .tau.project.v1.Cron.StreamEntryR\x06stream\x122\n" +
-	"\x04sync\x18\x13 \x03(\v2\x1e.tau.project.v1.Cron.SyncEntryR\x04sync\x12\x12\n" +
-	"\x04tags\x18\x14 \x03(\tR\x04tags\x12\x1a\n" +
-	"\btimezone\x18\x15 \x01(\tR\btimezone\x128\n" +
-	"\x06volume\x18\x16 \x03(\v2 .tau.project.v1.Cron.VolumeEntryR\x06volume\x128\n" +
-	"\x06worker\x18\x17 \x03(\v2 .tau.project.v1.Cron.WorkerEntryR\x06worker\x12>\n" +
-	"\bworkflow\x18\x18 \x03(\v2\".tau.project.v1.Cron.WorkflowEntryR\bworkflow\x1aT\n" +
+	"on_overlap\x18\xcf\xc8\xd5T \x01(\tR\tonOverlap\x12?\n" +
+	"\asandbox\x18\x83\xe9\xff\xd0\x01 \x03(\v2!.tau.project.v1.Cron.SandboxEntryR\asandbox\x12\x1d\n" +
+	"\bschedule\x18\xc2ΛQ \x01(\tR\bschedule\x12;\n" +
+	"\x06secret\x18\xb5\xf1\xf13 \x03(\v2 .tau.project.v1.Cron.SecretEntryR\x06secret\x12>\n" +
+	"\astorage\x18ϼ\xaa\x0e \x03(\v2!.tau.project.v1.Cron.StorageEntryR\astorage\x12<\n" +
+	"\x06stream\x18\xa0\xf2\xbd\xfb\x01 \x03(\v2 .tau.project.v1.Cron.StreamEntryR\x06stream\x125\n" +
+	"\x04sync\x18\x83\xa7\xebK \x03(\v2\x1e.tau.project.v1.Cron.SyncEntryR\x04sync\x12\x16\n" +
+	"\x04tags\x18\xe8\x95ܠ\x01 \x03(\tR\x04tags\x12\x1d\n" +
+	"\btimezone\x18\x98\xcd\xf2Z \x01(\tR\btimezone\x12;\n" +
+	"\x06volume\x18\xe1\xe2\x81w \x03(\v2 .tau.project.v1.Cron.VolumeEntryR\x06volume\x12<\n" +
+	"\x06worker\x18䕹\xae\x01 \x03(\v2 .tau.project.v1.Cron.WorkerEntryR\x06worker\x12B\n" +
+	"\bworkflow\x18\xf0\xf7\xb5\x8b\x01 \x03(\v2\".tau.project.v1.Cron.WorkflowEntryR\bworkflow\x1aT\n" +
 	"\n" +
 	"AgentEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x120\n" +
@@ -13666,35 +13660,34 @@ const file_tau_project_v1_project_proto_rawDesc = "" +
 	"\rWorkflowEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x123\n" +
 	"\x05value\x18\x02 \x01(\v2\x1d.tau.project.v1.WorkflowEntryR\x05value:\x028\x01B\t\n" +
-	"\a_jitter\"\xfa\x15\n" +
-	"\aPackage\x128\n" +
-	"\x05agent\x18\x01 \x03(\v2\".tau.project.v1.Package.AgentEntryR\x05agent\x122\n" +
-	"\x05build\x18\x02 \x01(\v2\x1c.tau.project.v1.PackageBuildR\x05build\x122\n" +
-	"\x03bus\x18\x03 \x03(\v2 .tau.project.v1.Package.BusEntryR\x03bus\x128\n" +
-	"\x05cache\x18\x04 \x03(\v2\".tau.project.v1.Package.CacheEntryR\x05cache\x12>\n" +
-	"\achannel\x18\x05 \x03(\v2$.tau.project.v1.Package.ChannelEntryR\achannel\x12A\n" +
-	"\bdatabase\x18\x06 \x03(\v2%.tau.project.v1.Package.DatabaseEntryR\bdatabase\x12 \n" +
-	"\vdescription\x18\a \x01(\tR\vdescription\x12A\n" +
-	"\bfunction\x18\b \x03(\v2%.tau.project.v1.Package.FunctionEntryR\bfunction\x12\x0e\n" +
-	"\x02id\x18\t \x01(\tR\x02id\x122\n" +
-	"\x03mcp\x18\n" +
-	" \x03(\v2 .tau.project.v1.Package.McpEntryR\x03mcp\x128\n" +
-	"\x05model\x18\v \x03(\v2\".tau.project.v1.Package.ModelEntryR\x05model\x12\x12\n" +
-	"\x04name\x18\f \x01(\tR\x04name\x12\x16\n" +
-	"\x06output\x18\r \x01(\tR\x06output\x12>\n" +
-	"\asandbox\x18\x0e \x03(\v2$.tau.project.v1.Package.SandboxEntryR\asandbox\x12;\n" +
-	"\x06secret\x18\x0f \x03(\v2#.tau.project.v1.Package.SecretEntryR\x06secret\x125\n" +
-	"\x06source\x18\x10 \x01(\v2\x1d.tau.project.v1.PackageSourceR\x06source\x12>\n" +
-	"\astorage\x18\x11 \x03(\v2$.tau.project.v1.Package.StorageEntryR\astorage\x12;\n" +
-	"\x06stream\x18\x12 \x03(\v2#.tau.project.v1.Package.StreamEntryR\x06stream\x125\n" +
-	"\x04sync\x18\x13 \x03(\v2!.tau.project.v1.Package.SyncEntryR\x04sync\x12\x12\n" +
-	"\x04tags\x18\x14 \x03(\tR\x04tags\x12\x12\n" +
-	"\x04type\x18\x15 \x01(\tR\x04type\x12D\n" +
-	"\tvariables\x18\x16 \x03(\v2&.tau.project.v1.Package.VariablesEntryR\tvariables\x12;\n" +
-	"\x06volume\x18\x17 \x03(\v2#.tau.project.v1.Package.VolumeEntryR\x06volume\x12\x14\n" +
-	"\x05watch\x18\x18 \x03(\tR\x05watch\x12;\n" +
-	"\x06worker\x18\x19 \x03(\v2#.tau.project.v1.Package.WorkerEntryR\x06worker\x12A\n" +
-	"\bworkflow\x18\x1a \x03(\v2%.tau.project.v1.Package.WorkflowEntryR\bworkflow\x1aT\n" +
+	"\a_jitter\"\xd6\x16\n" +
+	"\aPackage\x12;\n" +
+	"\x05agent\x18\xe1\xfa\x9f\x7f \x03(\v2\".tau.project.v1.Package.AgentEntryR\x05agent\x125\n" +
+	"\x05build\x18\x82\x9c\xf0\x1c \x01(\v2\x1c.tau.project.v1.PackageBuildR\x05build\x126\n" +
+	"\x03bus\x18\xb4\xf3\xd5\xfe\x01 \x03(\v2 .tau.project.v1.Package.BusEntryR\x03bus\x12;\n" +
+	"\x05cache\x18\xb7\xef\xf62 \x03(\v2\".tau.project.v1.Package.CacheEntryR\x05cache\x12A\n" +
+	"\achannel\x18\xf6\xb4\x89\x0e \x03(\v2$.tau.project.v1.Package.ChannelEntryR\achannel\x12D\n" +
+	"\bdatabase\x18\xae\xea\x97\v \x03(\v2%.tau.project.v1.Package.DatabaseEntryR\bdatabase\x12$\n" +
+	"\vdescription\x18\xbb\x86\xbd\xa3\x01 \x01(\tR\vdescription\x12E\n" +
+	"\bfunction\x18֫\xd9\xf6\x01 \x03(\v2%.tau.project.v1.Package.FunctionEntryR\bfunction\x12\x12\n" +
+	"\x02id\x18\xb2\xe5\xe1\xb9\x01 \x01(\tR\x02id\x125\n" +
+	"\x03mcp\x18\xc2\xf7\xa3] \x03(\v2 .tau.project.v1.Package.McpEntryR\x03mcp\x12<\n" +
+	"\x05model\x18\xd0\xfb\xad\x84\x01 \x03(\v2\".tau.project.v1.Package.ModelEntryR\x05model\x12\x15\n" +
+	"\x04name\x18\xf3\xa2\xe7i \x01(\tR\x04name\x12\x1a\n" +
+	"\x06output\x18\xa8\xbd\xa5\xcd\x01 \x01(\tR\x06output\x12B\n" +
+	"\asandbox\x18\x83\xe9\xff\xd0\x01 \x03(\v2$.tau.project.v1.Package.SandboxEntryR\asandbox\x12>\n" +
+	"\x06secret\x18\xb5\xf1\xf13 \x03(\v2#.tau.project.v1.Package.SecretEntryR\x06secret\x129\n" +
+	"\x06source\x18\xc1ۼ\xde\x01 \x01(\v2\x1d.tau.project.v1.PackageSourceR\x06source\x12A\n" +
+	"\astorage\x18ϼ\xaa\x0e \x03(\v2$.tau.project.v1.Package.StorageEntryR\astorage\x12?\n" +
+	"\x06stream\x18\xa0\xf2\xbd\xfb\x01 \x03(\v2#.tau.project.v1.Package.StreamEntryR\x06stream\x128\n" +
+	"\x04sync\x18\x83\xa7\xebK \x03(\v2!.tau.project.v1.Package.SyncEntryR\x04sync\x12\x16\n" +
+	"\x04tags\x18\xe8\x95ܠ\x01 \x03(\tR\x04tags\x12\x16\n" +
+	"\x04type\x18\x88\xfa\x9f\x89\x01 \x01(\tR\x04type\x12G\n" +
+	"\tvariables\x18\x94խM \x03(\v2&.tau.project.v1.Package.VariablesEntryR\tvariables\x12>\n" +
+	"\x06volume\x18\xe1\xe2\x81w \x03(\v2#.tau.project.v1.Package.VolumeEntryR\x06volume\x12\x18\n" +
+	"\x05watch\x18\xe3\xfb\xde\xfd\x01 \x03(\tR\x05watch\x12?\n" +
+	"\x06worker\x18䕹\xae\x01 \x03(\v2#.tau.project.v1.Package.WorkerEntryR\x06worker\x12E\n" +
+	"\bworkflow\x18\xf0\xf7\xb5\x8b\x01 \x03(\v2%.tau.project.v1.Package.WorkflowEntryR\bworkflow\x1aT\n" +
 	"\n" +
 	"AgentEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x120\n" +
@@ -13748,62 +13741,60 @@ const file_tau_project_v1_project_proto_rawDesc = "" +
 	"\x05value\x18\x02 \x01(\v2\x1b.tau.project.v1.WorkerEntryR\x05value:\x028\x01\x1aZ\n" +
 	"\rWorkflowEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x123\n" +
-	"\x05value\x18\x02 \x01(\v2\x1d.tau.project.v1.WorkflowEntryR\x05value:\x028\x01\"\xdc\x02\n" +
-	"\fPackageBuild\x12'\n" +
-	"\x0fdockerfile_path\x18\x01 \x01(\tR\x0edockerfilePath\x12+\n" +
-	"\x11dockerfile_target\x18\x02 \x01(\tR\x10dockerfileTarget\x12@\n" +
-	"\x06inputs\x18\x03 \x03(\v2(.tau.project.v1.PackageBuild.InputsEntryR\x06inputs\x12\x12\n" +
-	"\x04kind\x18\x04 \x01(\tR\x04kind\x12<\n" +
-	"\x05steps\x18\x05 \x03(\v2&.tau.project.v1.PackageBuildStepsEntryR\x05steps\x1ab\n" +
+	"\x05value\x18\x02 \x01(\v2\x1d.tau.project.v1.WorkflowEntryR\x05value:\x028\x01\"\xef\x02\n" +
+	"\fPackageBuild\x12+\n" +
+	"\x0fdockerfile_path\x18\xf6\xeb\xfe\xe9\x01 \x01(\tR\x0edockerfilePath\x12/\n" +
+	"\x11dockerfile_target\x18\xa9٪\xe3\x01 \x01(\tR\x10dockerfileTarget\x12D\n" +
+	"\x06inputs\x18Ӫ۽\x01 \x03(\v2(.tau.project.v1.PackageBuild.InputsEntryR\x06inputs\x12\x16\n" +
+	"\x04kind\x18\xa2\xfb\xcf\xc8\x01 \x01(\tR\x04kind\x12?\n" +
+	"\x05steps\x18\x86\xf2\xd6a \x03(\v2&.tau.project.v1.PackageBuildStepsEntryR\x05steps\x1ab\n" +
 	"\vInputsEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12=\n" +
-	"\x05value\x18\x02 \x01(\v2'.tau.project.v1.PackageBuildInputsEntryR\x05value:\x028\x01\"K\n" +
-	"\x17PackageBuildInputsEntry\x12\x12\n" +
-	"\x04name\x18\x01 \x01(\tR\x04name\x12\x1c\n" +
-	"\tnamespace\x18\x02 \x01(\tR\tnamespace\"t\n" +
-	"\x16PackageBuildStepsEntry\x12\x14\n" +
-	"\x05cache\x18\x01 \x03(\tR\x05cache\x12\x1a\n" +
-	"\bcommands\x18\x02 \x03(\tR\bcommands\x12\x14\n" +
-	"\x05image\x18\x03 \x01(\tR\x05image\x12\x12\n" +
-	"\x04name\x18\x04 \x01(\tR\x04name\"\xb3\x02\n" +
-	"\rPackageSource\x12\x16\n" +
-	"\x06branch\x18\x01 \x01(\tR\x06branch\x12\x18\n" +
-	"\abuiltin\x18\x02 \x01(\tR\abuiltin\x12\x16\n" +
-	"\x06config\x18\x03 \x01(\tR\x06config\x12\x10\n" +
-	"\x03git\x18\x04 \x01(\tR\x03git\x12\x14\n" +
-	"\x05image\x18\x05 \x01(\tR\x05image\x123\n" +
-	"\x16image_pull_secret_name\x18\x06 \x01(\tR\x13imagePullSecretName\x12=\n" +
-	"\x1bimage_pull_secret_namespace\x18\a \x01(\tR\x18imagePullSecretNamespace\x12\x12\n" +
-	"\x04kind\x18\b \x01(\tR\x04kind\x12\x12\n" +
-	"\x04path\x18\t \x01(\tR\x04path\x12\x14\n" +
-	"\x05value\x18\n" +
-	" \x01(\tR\x05value\"\xbe\x15\n" +
-	"\aWebsite\x128\n" +
-	"\x05agent\x18\x01 \x03(\v2\".tau.project.v1.Website.AgentEntryR\x05agent\x122\n" +
-	"\x03bus\x18\x02 \x03(\v2 .tau.project.v1.Website.BusEntryR\x03bus\x128\n" +
-	"\x05cache\x18\x03 \x03(\v2\".tau.project.v1.Website.CacheEntryR\x05cache\x12>\n" +
-	"\achannel\x18\x04 \x03(\v2$.tau.project.v1.Website.ChannelEntryR\achannel\x12A\n" +
-	"\bdatabase\x18\x05 \x03(\v2%.tau.project.v1.Website.DatabaseEntryR\bdatabase\x12 \n" +
-	"\vdescription\x18\x06 \x01(\tR\vdescription\x12A\n" +
-	"\bfunction\x18\a \x03(\v2%.tau.project.v1.Website.FunctionEntryR\bfunction\x12\x0e\n" +
-	"\x02id\x18\b \x01(\tR\x02id\x122\n" +
-	"\x03mcp\x18\t \x03(\v2 .tau.project.v1.Website.McpEntryR\x03mcp\x128\n" +
-	"\x05model\x18\n" +
-	" \x03(\v2\".tau.project.v1.Website.ModelEntryR\x05model\x12\x12\n" +
-	"\x04name\x18\v \x01(\tR\x04name\x126\n" +
-	"\apackage\x18\f \x01(\v2\x1c.tau.project.v1.PackageBlockR\apackage\x12\x12\n" +
-	"\x04path\x18\r \x01(\tR\x04path\x12>\n" +
-	"\asandbox\x18\x0e \x03(\v2$.tau.project.v1.Website.SandboxEntryR\asandbox\x12;\n" +
-	"\x06secret\x18\x0f \x03(\v2#.tau.project.v1.Website.SecretEntryR\x06secret\x122\n" +
-	"\x05serve\x18\x10 \x01(\v2\x1c.tau.project.v1.WebsiteServeR\x05serve\x12>\n" +
-	"\astorage\x18\x11 \x03(\v2$.tau.project.v1.Website.StorageEntryR\astorage\x12;\n" +
-	"\x06stream\x18\x12 \x03(\v2#.tau.project.v1.Website.StreamEntryR\x06stream\x125\n" +
-	"\x04sync\x18\x13 \x03(\v2!.tau.project.v1.Website.SyncEntryR\x04sync\x12\x12\n" +
-	"\x04tags\x18\x14 \x03(\tR\x04tags\x12;\n" +
-	"\x06volume\x18\x15 \x03(\v2#.tau.project.v1.Website.VolumeEntryR\x06volume\x12;\n" +
-	"\x06worker\x18\x16 \x03(\v2#.tau.project.v1.Website.WorkerEntryR\x06worker\x12A\n" +
-	"\bworkflow\x18\x17 \x03(\v2%.tau.project.v1.Website.WorkflowEntryR\bworkflow\x12>\n" +
-	"\agateway\x18\x18 \x03(\v2$.tau.project.v1.Website.GatewayEntryR\agateway\x1aT\n" +
+	"\x05value\x18\x02 \x01(\v2'.tau.project.v1.PackageBuildInputsEntryR\x05value:\x028\x01\"Q\n" +
+	"\x17PackageBuildInputsEntry\x12\x15\n" +
+	"\x04name\x18\xf3\xa2\xe7i \x01(\tR\x04name\x12\x1f\n" +
+	"\tnamespace\x18\xff\xab\xbaV \x01(\tR\tnamespace\"\x82\x01\n" +
+	"\x16PackageBuildStepsEntry\x12\x17\n" +
+	"\x05cache\x18\xb7\xef\xf62 \x03(\tR\x05cache\x12\x1e\n" +
+	"\bcommands\x18Ɋô\x01 \x03(\tR\bcommands\x12\x18\n" +
+	"\x05image\x18\xf0\x9aŚ\x01 \x01(\tR\x05image\x12\x15\n" +
+	"\x04name\x18\xf3\xa2\xe7i \x01(\tR\x04name\"\xd7\x02\n" +
+	"\rPackageSource\x12\x1a\n" +
+	"\x06branch\x18\xbb\xa1\x9d\xb4\x01 \x01(\tR\x06branch\x12\x1c\n" +
+	"\abuiltin\x18\xe9\x8cׄ\x01 \x01(\tR\abuiltin\x12\x19\n" +
+	"\x06config\x18\x99\xdd\xfd\x1f \x01(\tR\x06config\x12\x14\n" +
+	"\x03git\x18\xa6\x90\xab\xa1\x01 \x01(\tR\x03git\x12\x18\n" +
+	"\x05image\x18\xf0\x9aŚ\x01 \x01(\tR\x05image\x127\n" +
+	"\x16image_pull_secret_name\x18\xb6ģ\x9a\x01 \x01(\tR\x13imagePullSecretName\x12@\n" +
+	"\x1bimage_pull_secret_namespace\x18ᴦ\x15 \x01(\tR\x18imagePullSecretNamespace\x12\x16\n" +
+	"\x04kind\x18\xa2\xfb\xcf\xc8\x01 \x01(\tR\x04kind\x12\x15\n" +
+	"\x04path\x18\xc3\xc1\x9d$ \x01(\tR\x04path\x12\x17\n" +
+	"\x05value\x18\x85\xbf\xfb\x12 \x01(\tR\x05value\"\x91\x16\n" +
+	"\aWebsite\x12;\n" +
+	"\x05agent\x18\xe1\xfa\x9f\x7f \x03(\v2\".tau.project.v1.Website.AgentEntryR\x05agent\x126\n" +
+	"\x03bus\x18\xb4\xf3\xd5\xfe\x01 \x03(\v2 .tau.project.v1.Website.BusEntryR\x03bus\x12;\n" +
+	"\x05cache\x18\xb7\xef\xf62 \x03(\v2\".tau.project.v1.Website.CacheEntryR\x05cache\x12A\n" +
+	"\achannel\x18\xf6\xb4\x89\x0e \x03(\v2$.tau.project.v1.Website.ChannelEntryR\achannel\x12D\n" +
+	"\bdatabase\x18\xae\xea\x97\v \x03(\v2%.tau.project.v1.Website.DatabaseEntryR\bdatabase\x12$\n" +
+	"\vdescription\x18\xbb\x86\xbd\xa3\x01 \x01(\tR\vdescription\x12E\n" +
+	"\bfunction\x18֫\xd9\xf6\x01 \x03(\v2%.tau.project.v1.Website.FunctionEntryR\bfunction\x12\x12\n" +
+	"\x02id\x18\xb2\xe5\xe1\xb9\x01 \x01(\tR\x02id\x125\n" +
+	"\x03mcp\x18\xc2\xf7\xa3] \x03(\v2 .tau.project.v1.Website.McpEntryR\x03mcp\x12<\n" +
+	"\x05model\x18\xd0\xfb\xad\x84\x01 \x03(\v2\".tau.project.v1.Website.ModelEntryR\x05model\x12\x15\n" +
+	"\x04name\x18\xf3\xa2\xe7i \x01(\tR\x04name\x12:\n" +
+	"\apackage\x18\x88\xff\xec\x89\x01 \x01(\v2\x1c.tau.project.v1.PackageBlockR\apackage\x12\x15\n" +
+	"\x04path\x18\xc3\xc1\x9d$ \x01(\tR\x04path\x12B\n" +
+	"\asandbox\x18\x83\xe9\xff\xd0\x01 \x03(\v2$.tau.project.v1.Website.SandboxEntryR\asandbox\x12>\n" +
+	"\x06secret\x18\xb5\xf1\xf13 \x03(\v2#.tau.project.v1.Website.SecretEntryR\x06secret\x125\n" +
+	"\x05serve\x18\xbd\xf4\xb4u \x01(\v2\x1c.tau.project.v1.WebsiteServeR\x05serve\x12A\n" +
+	"\astorage\x18ϼ\xaa\x0e \x03(\v2$.tau.project.v1.Website.StorageEntryR\astorage\x12?\n" +
+	"\x06stream\x18\xa0\xf2\xbd\xfb\x01 \x03(\v2#.tau.project.v1.Website.StreamEntryR\x06stream\x128\n" +
+	"\x04sync\x18\x83\xa7\xebK \x03(\v2!.tau.project.v1.Website.SyncEntryR\x04sync\x12\x16\n" +
+	"\x04tags\x18\xe8\x95ܠ\x01 \x03(\tR\x04tags\x12>\n" +
+	"\x06volume\x18\xe1\xe2\x81w \x03(\v2#.tau.project.v1.Website.VolumeEntryR\x06volume\x12?\n" +
+	"\x06worker\x18䕹\xae\x01 \x03(\v2#.tau.project.v1.Website.WorkerEntryR\x06worker\x12E\n" +
+	"\bworkflow\x18\xf0\xf7\xb5\x8b\x01 \x03(\v2%.tau.project.v1.Website.WorkflowEntryR\bworkflow\x12A\n" +
+	"\agateway\x18\xc1©> \x03(\v2$.tau.project.v1.Website.GatewayEntryR\agateway\x1aT\n" +
 	"\n" +
 	"AgentEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x120\n" +
@@ -13857,46 +13848,45 @@ const file_tau_project_v1_project_proto_rawDesc = "" +
 	"\x05value\x18\x02 \x01(\v2\x1d.tau.project.v1.WorkflowEntryR\x05value:\x028\x01\x1aS\n" +
 	"\fGatewayEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12-\n" +
-	"\x05value\x18\x02 \x01(\v2\x17.tau.project.v1.GatewayR\x05value:\x028\x01\"U\n" +
-	"\fWebsiteServe\x12\x14\n" +
-	"\x05index\x18\x01 \x01(\tR\x05index\x12\x12\n" +
-	"\x04mode\x18\x02 \x01(\tR\x04mode\x12\x1b\n" +
-	"\tnot_found\x18\x03 \x01(\tR\bnotFound\"\xc2\x15\n" +
-	"\x05Cache\x126\n" +
-	"\x05agent\x18\x01 \x03(\v2 .tau.project.v1.Cache.AgentEntryR\x05agent\x12:\n" +
+	"\x05value\x18\x02 \x01(\v2\x17.tau.project.v1.GatewayR\x05value:\x028\x01\"^\n" +
+	"\fWebsiteServe\x12\x17\n" +
+	"\x05index\x18\x94۪H \x01(\tR\x05index\x12\x15\n" +
+	"\x04mode\x18\xda\xfe\xbbc \x01(\tR\x04mode\x12\x1e\n" +
+	"\tnot_found\x18ǂ\xba\x01 \x01(\tR\bnotFound\"\xa1\x16\n" +
+	"\x05Cache\x129\n" +
+	"\x05agent\x18\xe1\xfa\x9f\x7f \x03(\v2 .tau.project.v1.Cache.AgentEntryR\x05agent\x12>\n" +
 	"\n" +
-	"authorizer\x18\x02 \x01(\v2\x1a.tau.project.v1.AuthorizerR\n" +
-	"authorizer\x120\n" +
-	"\x03bus\x18\x03 \x03(\v2\x1e.tau.project.v1.Cache.BusEntryR\x03bus\x126\n" +
-	"\x05cache\x18\x04 \x03(\v2 .tau.project.v1.Cache.CacheEntryR\x05cache\x12<\n" +
-	"\achannel\x18\x05 \x03(\v2\".tau.project.v1.Cache.ChannelEntryR\achannel\x12\x1c\n" +
-	"\tconsensus\x18\x06 \x01(\tR\tconsensus\x12?\n" +
-	"\bdatabase\x18\a \x03(\v2#.tau.project.v1.Cache.DatabaseEntryR\bdatabase\x12 \n" +
-	"\vdescription\x18\b \x01(\tR\vdescription\x12?\n" +
+	"authorizer\x18\xf3ۼ\x95\x01 \x01(\v2\x1a.tau.project.v1.AuthorizerR\n" +
+	"authorizer\x124\n" +
+	"\x03bus\x18\xb4\xf3\xd5\xfe\x01 \x03(\v2\x1e.tau.project.v1.Cache.BusEntryR\x03bus\x129\n" +
+	"\x05cache\x18\xb7\xef\xf62 \x03(\v2 .tau.project.v1.Cache.CacheEntryR\x05cache\x12?\n" +
+	"\achannel\x18\xf6\xb4\x89\x0e \x03(\v2\".tau.project.v1.Cache.ChannelEntryR\achannel\x12 \n" +
+	"\tconsensus\x18Ǿ\xad\xc8\x01 \x01(\tR\tconsensus\x12B\n" +
+	"\bdatabase\x18\xae\xea\x97\v \x03(\v2#.tau.project.v1.Cache.DatabaseEntryR\bdatabase\x12$\n" +
+	"\vdescription\x18\xbb\x86\xbd\xa3\x01 \x01(\tR\vdescription\x12B\n" +
 	"\n" +
-	"encryption\x18\t \x01(\v2\x1f.tau.project.v1.CacheEncryptionR\n" +
-	"encryption\x12?\n" +
-	"\bfunction\x18\n" +
-	" \x03(\v2#.tau.project.v1.Cache.FunctionEntryR\bfunction\x12\x0e\n" +
-	"\x02id\x18\v \x01(\tR\x02id\x127\n" +
-	"\tinstances\x18\f \x01(\v2\x19.tau.project.v1.InstancesR\tinstances\x120\n" +
-	"\x03mcp\x18\r \x03(\v2\x1e.tau.project.v1.Cache.McpEntryR\x03mcp\x126\n" +
-	"\x05model\x18\x0e \x03(\v2 .tau.project.v1.Cache.ModelEntryR\x05model\x12\x12\n" +
-	"\x04name\x18\x0f \x01(\tR\x04name\x12#\n" +
+	"encryption\x18\x85\x90\xef7 \x01(\v2\x1f.tau.project.v1.CacheEncryptionR\n" +
+	"encryption\x12C\n" +
+	"\bfunction\x18֫\xd9\xf6\x01 \x03(\v2#.tau.project.v1.Cache.FunctionEntryR\bfunction\x12\x12\n" +
+	"\x02id\x18\xb2\xe5\xe1\xb9\x01 \x01(\tR\x02id\x12:\n" +
+	"\tinstances\x18\x9c\x82\xa42 \x01(\v2\x19.tau.project.v1.InstancesR\tinstances\x123\n" +
+	"\x03mcp\x18\xc2\xf7\xa3] \x03(\v2\x1e.tau.project.v1.Cache.McpEntryR\x03mcp\x12:\n" +
+	"\x05model\x18\xd0\xfb\xad\x84\x01 \x03(\v2 .tau.project.v1.Cache.ModelEntryR\x05model\x12\x15\n" +
+	"\x04name\x18\xf3\xa2\xe7i \x01(\tR\x04name\x12'\n" +
 	"\n" +
-	"replicated\x18\x10 \x01(\bH\x00R\n" +
-	"replicated\x88\x01\x01\x12<\n" +
-	"\asandbox\x18\x11 \x03(\v2\".tau.project.v1.Cache.SandboxEntryR\asandbox\x129\n" +
-	"\x06secret\x18\x12 \x03(\v2!.tau.project.v1.Cache.SecretEntryR\x06secret\x12\x12\n" +
-	"\x04size\x18\x13 \x01(\x03R\x04size\x12<\n" +
-	"\astorage\x18\x14 \x03(\v2\".tau.project.v1.Cache.StorageEntryR\astorage\x129\n" +
-	"\x06stream\x18\x15 \x03(\v2!.tau.project.v1.Cache.StreamEntryR\x06stream\x123\n" +
-	"\x04sync\x18\x16 \x03(\v2\x1f.tau.project.v1.Cache.SyncEntryR\x04sync\x12\x12\n" +
-	"\x04tags\x18\x17 \x03(\tR\x04tags\x12\x15\n" +
-	"\x03ttl\x18\x18 \x01(\x03H\x01R\x03ttl\x88\x01\x01\x129\n" +
-	"\x06volume\x18\x19 \x03(\v2!.tau.project.v1.Cache.VolumeEntryR\x06volume\x129\n" +
-	"\x06worker\x18\x1a \x03(\v2!.tau.project.v1.Cache.WorkerEntryR\x06worker\x12?\n" +
-	"\bworkflow\x18\x1b \x03(\v2#.tau.project.v1.Cache.WorkflowEntryR\bworkflow\x1aT\n" +
+	"replicated\x18\x9f\xbc\x87\xc9\x01 \x01(\bH\x00R\n" +
+	"replicated\x88\x01\x01\x12@\n" +
+	"\asandbox\x18\x83\xe9\xff\xd0\x01 \x03(\v2\".tau.project.v1.Cache.SandboxEntryR\asandbox\x12<\n" +
+	"\x06secret\x18\xb5\xf1\xf13 \x03(\v2!.tau.project.v1.Cache.SecretEntryR\x06secret\x12\x15\n" +
+	"\x04size\x18\xae\u0083\x1d \x01(\x03R\x04size\x12?\n" +
+	"\astorage\x18ϼ\xaa\x0e \x03(\v2\".tau.project.v1.Cache.StorageEntryR\astorage\x12=\n" +
+	"\x06stream\x18\xa0\xf2\xbd\xfb\x01 \x03(\v2!.tau.project.v1.Cache.StreamEntryR\x06stream\x126\n" +
+	"\x04sync\x18\x83\xa7\xebK \x03(\v2\x1f.tau.project.v1.Cache.SyncEntryR\x04sync\x12\x16\n" +
+	"\x04tags\x18\xe8\x95ܠ\x01 \x03(\tR\x04tags\x12\x19\n" +
+	"\x03ttl\x18ѳ\xad\xe9\x01 \x01(\x03H\x01R\x03ttl\x88\x01\x01\x12<\n" +
+	"\x06volume\x18\xe1\xe2\x81w \x03(\v2!.tau.project.v1.Cache.VolumeEntryR\x06volume\x12=\n" +
+	"\x06worker\x18䕹\xae\x01 \x03(\v2!.tau.project.v1.Cache.WorkerEntryR\x06worker\x12C\n" +
+	"\bworkflow\x18\xf0\xf7\xb5\x8b\x01 \x03(\v2#.tau.project.v1.Cache.WorkflowEntryR\bworkflow\x1aT\n" +
 	"\n" +
 	"AgentEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x120\n" +
@@ -13949,47 +13939,46 @@ const file_tau_project_v1_project_proto_rawDesc = "" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x123\n" +
 	"\x05value\x18\x02 \x01(\v2\x1d.tau.project.v1.WorkflowEntryR\x05value:\x028\x01B\r\n" +
 	"\v_replicatedB\x06\n" +
-	"\x04_ttl\"Q\n" +
-	"\x0fCacheEncryption\x12\x19\n" +
-	"\bkey_name\x18\x01 \x01(\tR\akeyName\x12#\n" +
-	"\rkey_namespace\x18\x02 \x01(\tR\fkeyNamespace\"\xa6\x01\n" +
-	"\tInstances\x12\x1c\n" +
-	"\tadmission\x18\x01 \x01(\tR\tadmission\x12\x19\n" +
-	"\x05limit\x18\x02 \x01(\x03H\x00R\x05limit\x88\x01\x01\x12%\n" +
-	"\x0evalidator_name\x18\x03 \x01(\tR\rvalidatorName\x12/\n" +
-	"\x13validator_namespace\x18\x04 \x01(\tR\x12validatorNamespaceB\b\n" +
-	"\x06_limit\"\x94\x16\n" +
-	"\bDatabase\x129\n" +
-	"\x05agent\x18\x01 \x03(\v2#.tau.project.v1.Database.AgentEntryR\x05agent\x12:\n" +
+	"\x04_ttl\"W\n" +
+	"\x0fCacheEncryption\x12\x1c\n" +
+	"\bkey_name\x18\x98\x93\xb5\x1d \x01(\tR\akeyName\x12&\n" +
+	"\rkey_namespace\x18\xfe\x82\x9ex \x01(\tR\fkeyNamespace\"\xb4\x01\n" +
+	"\tInstances\x12 \n" +
+	"\tadmission\x18\x93\xe4\xa0\xcd\x01 \x01(\tR\tadmission\x12\x1d\n" +
+	"\x05limit\x18\x86\xc2\xeb\x96\x01 \x01(\x03H\x00R\x05limit\x88\x01\x01\x12(\n" +
+	"\x0evalidator_name\x18\xac\x97\x90\x04 \x01(\tR\rvalidatorName\x122\n" +
+	"\x13validator_namespace\x18\x87\x8a\xe0q \x01(\tR\x12validatorNamespaceB\b\n" +
+	"\x06_limit\"\xf4\x16\n" +
+	"\bDatabase\x12<\n" +
+	"\x05agent\x18\xe1\xfa\x9f\x7f \x03(\v2#.tau.project.v1.Database.AgentEntryR\x05agent\x12>\n" +
 	"\n" +
-	"authorizer\x18\x02 \x01(\v2\x1a.tau.project.v1.AuthorizerR\n" +
-	"authorizer\x123\n" +
-	"\x03bus\x18\x03 \x03(\v2!.tau.project.v1.Database.BusEntryR\x03bus\x129\n" +
-	"\x05cache\x18\x04 \x03(\v2#.tau.project.v1.Database.CacheEntryR\x05cache\x12?\n" +
-	"\achannel\x18\x05 \x03(\v2%.tau.project.v1.Database.ChannelEntryR\achannel\x12B\n" +
-	"\bdatabase\x18\x06 \x03(\v2&.tau.project.v1.Database.DatabaseEntryR\bdatabase\x12 \n" +
-	"\vdescription\x18\a \x01(\tR\vdescription\x12<\n" +
-	"\bdocument\x18\b \x01(\v2 .tau.project.v1.DatabaseDocumentR\bdocument\x12B\n" +
-	"\bfunction\x18\t \x03(\v2&.tau.project.v1.Database.FunctionEntryR\bfunction\x12\x0e\n" +
-	"\x02id\x18\n" +
-	" \x01(\tR\x02id\x127\n" +
-	"\tinstances\x18\v \x01(\v2\x19.tau.project.v1.InstancesR\tinstances\x12*\n" +
-	"\x02kv\x18\f \x01(\v2\x1a.tau.project.v1.DatabaseKvR\x02kv\x123\n" +
-	"\x03mcp\x18\r \x03(\v2!.tau.project.v1.Database.McpEntryR\x03mcp\x129\n" +
-	"\x05model\x18\x0e \x03(\v2#.tau.project.v1.Database.ModelEntryR\x05model\x12\x12\n" +
-	"\x04name\x18\x0f \x01(\tR\x04name\x12?\n" +
-	"\asandbox\x18\x10 \x03(\v2%.tau.project.v1.Database.SandboxEntryR\asandbox\x12<\n" +
-	"\x06secret\x18\x11 \x03(\v2$.tau.project.v1.Database.SecretEntryR\x06secret\x12-\n" +
-	"\x03sql\x18\x12 \x01(\v2\x1b.tau.project.v1.DatabaseSqlR\x03sql\x12?\n" +
-	"\astorage\x18\x13 \x03(\v2%.tau.project.v1.Database.StorageEntryR\astorage\x12<\n" +
-	"\x06stream\x18\x14 \x03(\v2$.tau.project.v1.Database.StreamEntryR\x06stream\x126\n" +
-	"\x04sync\x18\x15 \x03(\v2\".tau.project.v1.Database.SyncEntryR\x04sync\x12\x12\n" +
-	"\x04tags\x18\x16 \x03(\tR\x04tags\x12\x12\n" +
-	"\x04type\x18\x17 \x01(\tR\x04type\x126\n" +
-	"\x06vector\x18\x18 \x01(\v2\x1e.tau.project.v1.DatabaseVectorR\x06vector\x12<\n" +
-	"\x06volume\x18\x19 \x03(\v2$.tau.project.v1.Database.VolumeEntryR\x06volume\x12<\n" +
-	"\x06worker\x18\x1a \x03(\v2$.tau.project.v1.Database.WorkerEntryR\x06worker\x12B\n" +
-	"\bworkflow\x18\x1b \x03(\v2&.tau.project.v1.Database.WorkflowEntryR\bworkflow\x1aT\n" +
+	"authorizer\x18\xf3ۼ\x95\x01 \x01(\v2\x1a.tau.project.v1.AuthorizerR\n" +
+	"authorizer\x127\n" +
+	"\x03bus\x18\xb4\xf3\xd5\xfe\x01 \x03(\v2!.tau.project.v1.Database.BusEntryR\x03bus\x12<\n" +
+	"\x05cache\x18\xb7\xef\xf62 \x03(\v2#.tau.project.v1.Database.CacheEntryR\x05cache\x12B\n" +
+	"\achannel\x18\xf6\xb4\x89\x0e \x03(\v2%.tau.project.v1.Database.ChannelEntryR\achannel\x12E\n" +
+	"\bdatabase\x18\xae\xea\x97\v \x03(\v2&.tau.project.v1.Database.DatabaseEntryR\bdatabase\x12$\n" +
+	"\vdescription\x18\xbb\x86\xbd\xa3\x01 \x01(\tR\vdescription\x12@\n" +
+	"\bdocument\x18ᾍ\xb1\x01 \x01(\v2 .tau.project.v1.DatabaseDocumentR\bdocument\x12F\n" +
+	"\bfunction\x18֫\xd9\xf6\x01 \x03(\v2&.tau.project.v1.Database.FunctionEntryR\bfunction\x12\x12\n" +
+	"\x02id\x18\xb2\xe5\xe1\xb9\x01 \x01(\tR\x02id\x12:\n" +
+	"\tinstances\x18\x9c\x82\xa42 \x01(\v2\x19.tau.project.v1.InstancesR\tinstances\x12.\n" +
+	"\x02kv\x18\xcf\xd2\xf4\xc9\x01 \x01(\v2\x1a.tau.project.v1.DatabaseKvR\x02kv\x126\n" +
+	"\x03mcp\x18\xc2\xf7\xa3] \x03(\v2!.tau.project.v1.Database.McpEntryR\x03mcp\x12=\n" +
+	"\x05model\x18\xd0\xfb\xad\x84\x01 \x03(\v2#.tau.project.v1.Database.ModelEntryR\x05model\x12\x15\n" +
+	"\x04name\x18\xf3\xa2\xe7i \x01(\tR\x04name\x12C\n" +
+	"\asandbox\x18\x83\xe9\xff\xd0\x01 \x03(\v2%.tau.project.v1.Database.SandboxEntryR\asandbox\x12?\n" +
+	"\x06secret\x18\xb5\xf1\xf13 \x03(\v2$.tau.project.v1.Database.SecretEntryR\x06secret\x121\n" +
+	"\x03sql\x18\xf5͔\xf2\x01 \x01(\v2\x1b.tau.project.v1.DatabaseSqlR\x03sql\x12B\n" +
+	"\astorage\x18ϼ\xaa\x0e \x03(\v2%.tau.project.v1.Database.StorageEntryR\astorage\x12@\n" +
+	"\x06stream\x18\xa0\xf2\xbd\xfb\x01 \x03(\v2$.tau.project.v1.Database.StreamEntryR\x06stream\x129\n" +
+	"\x04sync\x18\x83\xa7\xebK \x03(\v2\".tau.project.v1.Database.SyncEntryR\x04sync\x12\x16\n" +
+	"\x04tags\x18\xe8\x95ܠ\x01 \x03(\tR\x04tags\x12\x16\n" +
+	"\x04type\x18\x88\xfa\x9f\x89\x01 \x01(\tR\x04type\x129\n" +
+	"\x06vector\x18\x8f\xf7\xa7| \x01(\v2\x1e.tau.project.v1.DatabaseVectorR\x06vector\x12?\n" +
+	"\x06volume\x18\xe1\xe2\x81w \x03(\v2$.tau.project.v1.Database.VolumeEntryR\x06volume\x12@\n" +
+	"\x06worker\x18䕹\xae\x01 \x03(\v2$.tau.project.v1.Database.WorkerEntryR\x06worker\x12F\n" +
+	"\bworkflow\x18\xf0\xf7\xb5\x8b\x01 \x03(\v2&.tau.project.v1.Database.WorkflowEntryR\bworkflow\x1aT\n" +
 	"\n" +
 	"AgentEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x120\n" +
@@ -14040,74 +14029,73 @@ const file_tau_project_v1_project_proto_rawDesc = "" +
 	"\x05value\x18\x02 \x01(\v2\x1b.tau.project.v1.WorkerEntryR\x05value:\x028\x01\x1aZ\n" +
 	"\rWorkflowEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x123\n" +
-	"\x05value\x18\x02 \x01(\v2\x1d.tau.project.v1.WorkflowEntryR\x05value:\x028\x01\"\x8c\x02\n" +
-	"\x10DatabaseDocument\x12\x1c\n" +
-	"\tconsensus\x18\x01 \x01(\tR\tconsensus\x12)\n" +
-	"\x10credentials_name\x18\x02 \x01(\tR\x0fcredentialsName\x123\n" +
-	"\x15credentials_namespace\x18\x03 \x01(\tR\x14credentialsNamespace\x12\x1a\n" +
-	"\bdatabase\x18\x04 \x01(\tR\bdatabase\x12\x16\n" +
-	"\x06engine\x18\x05 \x01(\tR\x06engine\x12\x12\n" +
-	"\x04host\x18\x06 \x01(\tR\x04host\x12\x17\n" +
-	"\x04size\x18\a \x01(\x03H\x00R\x04size\x88\x01\x01\x12\x10\n" +
-	"\x03tls\x18\b \x01(\tR\x03tlsB\a\n" +
-	"\x05_size\"d\n" +
+	"\x05value\x18\x02 \x01(\v2\x1d.tau.project.v1.WorkflowEntryR\x05value:\x028\x01\"\xa7\x02\n" +
+	"\x10DatabaseDocument\x12 \n" +
+	"\tconsensus\x18Ǿ\xad\xc8\x01 \x01(\tR\tconsensus\x12,\n" +
+	"\x10credentials_name\x18\xb0\x93\xfa\x17 \x01(\tR\x0fcredentialsName\x127\n" +
+	"\x15credentials_namespace\x18\x95\ue42f\x01 \x01(\tR\x14credentialsNamespace\x12\x1d\n" +
+	"\bdatabase\x18\xae\xea\x97\v \x01(\tR\bdatabase\x12\x19\n" +
+	"\x06engine\x18\x83\xef\x97p \x01(\tR\x06engine\x12\x15\n" +
+	"\x04host\x18\xe5\xf9\xfa\x7f \x01(\tR\x04host\x12\x1a\n" +
+	"\x04size\x18\xae\u0083\x1d \x01(\x03H\x00R\x04size\x88\x01\x01\x12\x14\n" +
+	"\x03tls\x18\xe0\x9a\xdf\xd0\x01 \x01(\tR\x03tlsB\a\n" +
+	"\x05_size\"n\n" +
 	"\n" +
-	"DatabaseKv\x12\x1c\n" +
-	"\tconsensus\x18\x01 \x01(\tR\tconsensus\x12\x16\n" +
-	"\x06engine\x18\x02 \x01(\tR\x06engine\x12\x17\n" +
-	"\x04size\x18\x03 \x01(\x03H\x00R\x04size\x88\x01\x01B\a\n" +
-	"\x05_size\"\x87\x02\n" +
-	"\vDatabaseSql\x12\x1c\n" +
-	"\tconsensus\x18\x01 \x01(\tR\tconsensus\x12)\n" +
-	"\x10credentials_name\x18\x02 \x01(\tR\x0fcredentialsName\x123\n" +
-	"\x15credentials_namespace\x18\x03 \x01(\tR\x14credentialsNamespace\x12\x1a\n" +
-	"\bdatabase\x18\x04 \x01(\tR\bdatabase\x12\x16\n" +
-	"\x06engine\x18\x05 \x01(\tR\x06engine\x12\x12\n" +
-	"\x04host\x18\x06 \x01(\tR\x04host\x12\x17\n" +
-	"\x04size\x18\a \x01(\x03H\x00R\x04size\x88\x01\x01\x12\x10\n" +
-	"\x03tls\x18\b \x01(\tR\x03tlsB\a\n" +
-	"\x05_size\"\xb4\x01\n" +
-	"\x0eDatabaseVector\x12\x1c\n" +
-	"\tconsensus\x18\x01 \x01(\tR\tconsensus\x12#\n" +
+	"DatabaseKv\x12 \n" +
+	"\tconsensus\x18Ǿ\xad\xc8\x01 \x01(\tR\tconsensus\x12\x19\n" +
+	"\x06engine\x18\x83\xef\x97p \x01(\tR\x06engine\x12\x1a\n" +
+	"\x04size\x18\xae\u0083\x1d \x01(\x03H\x00R\x04size\x88\x01\x01B\a\n" +
+	"\x05_size\"\xa2\x02\n" +
+	"\vDatabaseSql\x12 \n" +
+	"\tconsensus\x18Ǿ\xad\xc8\x01 \x01(\tR\tconsensus\x12,\n" +
+	"\x10credentials_name\x18\xb0\x93\xfa\x17 \x01(\tR\x0fcredentialsName\x127\n" +
+	"\x15credentials_namespace\x18\x95\ue42f\x01 \x01(\tR\x14credentialsNamespace\x12\x1d\n" +
+	"\bdatabase\x18\xae\xea\x97\v \x01(\tR\bdatabase\x12\x19\n" +
+	"\x06engine\x18\x83\xef\x97p \x01(\tR\x06engine\x12\x15\n" +
+	"\x04host\x18\xe5\xf9\xfa\x7f \x01(\tR\x04host\x12\x1a\n" +
+	"\x04size\x18\xae\u0083\x1d \x01(\x03H\x00R\x04size\x88\x01\x01\x12\x14\n" +
+	"\x03tls\x18\xe0\x9a\xdf\xd0\x01 \x01(\tR\x03tlsB\a\n" +
+	"\x05_size\"\xc4\x01\n" +
+	"\x0eDatabaseVector\x12 \n" +
+	"\tconsensus\x18Ǿ\xad\xc8\x01 \x01(\tR\tconsensus\x12&\n" +
 	"\n" +
-	"dimensions\x18\x02 \x01(\x03H\x00R\n" +
-	"dimensions\x88\x01\x01\x12\x16\n" +
-	"\x06engine\x18\x03 \x01(\tR\x06engine\x12\x16\n" +
-	"\x06metric\x18\x04 \x01(\tR\x06metric\x12\x17\n" +
-	"\x04size\x18\x05 \x01(\x03H\x01R\x04size\x88\x01\x01B\r\n" +
+	"dimensions\x18\x8f\xb8\xe37 \x01(\x03H\x00R\n" +
+	"dimensions\x88\x01\x01\x12\x19\n" +
+	"\x06engine\x18\x83\xef\x97p \x01(\tR\x06engine\x12\x19\n" +
+	"\x06metric\x18༽M \x01(\tR\x06metric\x12\x1a\n" +
+	"\x04size\x18\xae\u0083\x1d \x01(\x03H\x01R\x04size\x88\x01\x01B\r\n" +
 	"\v_dimensionsB\a\n" +
-	"\x05_size\"\xfd\x15\n" +
-	"\aStorage\x128\n" +
-	"\x05agent\x18\x01 \x03(\v2\".tau.project.v1.Storage.AgentEntryR\x05agent\x12:\n" +
+	"\x05_size\"\xdc\x16\n" +
+	"\aStorage\x12;\n" +
+	"\x05agent\x18\xe1\xfa\x9f\x7f \x03(\v2\".tau.project.v1.Storage.AgentEntryR\x05agent\x12>\n" +
 	"\n" +
-	"authorizer\x18\x02 \x01(\v2\x1a.tau.project.v1.AuthorizerR\n" +
-	"authorizer\x122\n" +
-	"\x03bus\x18\x03 \x03(\v2 .tau.project.v1.Storage.BusEntryR\x03bus\x128\n" +
-	"\x05cache\x18\x04 \x03(\v2\".tau.project.v1.Storage.CacheEntryR\x05cache\x12>\n" +
-	"\achannel\x18\x05 \x03(\v2$.tau.project.v1.Storage.ChannelEntryR\achannel\x12A\n" +
-	"\bdatabase\x18\x06 \x03(\v2%.tau.project.v1.Storage.DatabaseEntryR\bdatabase\x12 \n" +
-	"\vdescription\x18\a \x01(\tR\vdescription\x12A\n" +
-	"\bfunction\x18\b \x03(\v2%.tau.project.v1.Storage.FunctionEntryR\bfunction\x12\x0e\n" +
-	"\x02id\x18\t \x01(\tR\x02id\x127\n" +
-	"\tinstances\x18\n" +
-	" \x01(\v2\x19.tau.project.v1.InstancesR\tinstances\x12>\n" +
-	"\tlifecycle\x18\v \x01(\v2 .tau.project.v1.StorageLifecycleR\tlifecycle\x122\n" +
-	"\x03mcp\x18\f \x03(\v2 .tau.project.v1.Storage.McpEntryR\x03mcp\x128\n" +
-	"\x05model\x18\r \x03(\v2\".tau.project.v1.Storage.ModelEntryR\x05model\x12\x12\n" +
-	"\x04name\x18\x0e \x01(\tR\x04name\x125\n" +
-	"\x06object\x18\x0f \x01(\v2\x1d.tau.project.v1.StorageObjectR\x06object\x12>\n" +
-	"\asandbox\x18\x10 \x03(\v2$.tau.project.v1.Storage.SandboxEntryR\asandbox\x12;\n" +
-	"\x06secret\x18\x11 \x03(\v2#.tau.project.v1.Storage.SecretEntryR\x06secret\x12\x12\n" +
-	"\x04size\x18\x12 \x01(\x03R\x04size\x12>\n" +
-	"\astorage\x18\x13 \x03(\v2$.tau.project.v1.Storage.StorageEntryR\astorage\x12;\n" +
-	"\x06stream\x18\x14 \x03(\v2#.tau.project.v1.Storage.StreamEntryR\x06stream\x12>\n" +
-	"\tstreaming\x18\x15 \x01(\v2 .tau.project.v1.StorageStreamingR\tstreaming\x125\n" +
-	"\x04sync\x18\x16 \x03(\v2!.tau.project.v1.Storage.SyncEntryR\x04sync\x12\x12\n" +
-	"\x04tags\x18\x17 \x03(\tR\x04tags\x12\x12\n" +
-	"\x04type\x18\x18 \x01(\tR\x04type\x12;\n" +
-	"\x06volume\x18\x19 \x03(\v2#.tau.project.v1.Storage.VolumeEntryR\x06volume\x12;\n" +
-	"\x06worker\x18\x1a \x03(\v2#.tau.project.v1.Storage.WorkerEntryR\x06worker\x12A\n" +
-	"\bworkflow\x18\x1b \x03(\v2%.tau.project.v1.Storage.WorkflowEntryR\bworkflow\x1aT\n" +
+	"authorizer\x18\xf3ۼ\x95\x01 \x01(\v2\x1a.tau.project.v1.AuthorizerR\n" +
+	"authorizer\x126\n" +
+	"\x03bus\x18\xb4\xf3\xd5\xfe\x01 \x03(\v2 .tau.project.v1.Storage.BusEntryR\x03bus\x12;\n" +
+	"\x05cache\x18\xb7\xef\xf62 \x03(\v2\".tau.project.v1.Storage.CacheEntryR\x05cache\x12A\n" +
+	"\achannel\x18\xf6\xb4\x89\x0e \x03(\v2$.tau.project.v1.Storage.ChannelEntryR\achannel\x12D\n" +
+	"\bdatabase\x18\xae\xea\x97\v \x03(\v2%.tau.project.v1.Storage.DatabaseEntryR\bdatabase\x12$\n" +
+	"\vdescription\x18\xbb\x86\xbd\xa3\x01 \x01(\tR\vdescription\x12E\n" +
+	"\bfunction\x18֫\xd9\xf6\x01 \x03(\v2%.tau.project.v1.Storage.FunctionEntryR\bfunction\x12\x12\n" +
+	"\x02id\x18\xb2\xe5\xe1\xb9\x01 \x01(\tR\x02id\x12:\n" +
+	"\tinstances\x18\x9c\x82\xa42 \x01(\v2\x19.tau.project.v1.InstancesR\tinstances\x12A\n" +
+	"\tlifecycle\x18\x8a\xca\xf7> \x01(\v2 .tau.project.v1.StorageLifecycleR\tlifecycle\x125\n" +
+	"\x03mcp\x18\xc2\xf7\xa3] \x03(\v2 .tau.project.v1.Storage.McpEntryR\x03mcp\x12<\n" +
+	"\x05model\x18\xd0\xfb\xad\x84\x01 \x03(\v2\".tau.project.v1.Storage.ModelEntryR\x05model\x12\x15\n" +
+	"\x04name\x18\xf3\xa2\xe7i \x01(\tR\x04name\x129\n" +
+	"\x06object\x18\xb0Ș\xc6\x01 \x01(\v2\x1d.tau.project.v1.StorageObjectR\x06object\x12B\n" +
+	"\asandbox\x18\x83\xe9\xff\xd0\x01 \x03(\v2$.tau.project.v1.Storage.SandboxEntryR\asandbox\x12>\n" +
+	"\x06secret\x18\xb5\xf1\xf13 \x03(\v2#.tau.project.v1.Storage.SecretEntryR\x06secret\x12\x15\n" +
+	"\x04size\x18\xae\u0083\x1d \x01(\x03R\x04size\x12A\n" +
+	"\astorage\x18ϼ\xaa\x0e \x03(\v2$.tau.project.v1.Storage.StorageEntryR\astorage\x12?\n" +
+	"\x06stream\x18\xa0\xf2\xbd\xfb\x01 \x03(\v2#.tau.project.v1.Storage.StreamEntryR\x06stream\x12B\n" +
+	"\tstreaming\x18\xbf\x8f\xb6\xee\x01 \x01(\v2 .tau.project.v1.StorageStreamingR\tstreaming\x128\n" +
+	"\x04sync\x18\x83\xa7\xebK \x03(\v2!.tau.project.v1.Storage.SyncEntryR\x04sync\x12\x16\n" +
+	"\x04tags\x18\xe8\x95ܠ\x01 \x03(\tR\x04tags\x12\x16\n" +
+	"\x04type\x18\x88\xfa\x9f\x89\x01 \x01(\tR\x04type\x12>\n" +
+	"\x06volume\x18\xe1\xe2\x81w \x03(\v2#.tau.project.v1.Storage.VolumeEntryR\x06volume\x12?\n" +
+	"\x06worker\x18䕹\xae\x01 \x03(\v2#.tau.project.v1.Storage.WorkerEntryR\x06worker\x12E\n" +
+	"\bworkflow\x18\xf0\xf7\xb5\x8b\x01 \x03(\v2%.tau.project.v1.Storage.WorkflowEntryR\bworkflow\x1aT\n" +
 	"\n" +
 	"AgentEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x120\n" +
@@ -14158,47 +14146,46 @@ const file_tau_project_v1_project_proto_rawDesc = "" +
 	"\x05value\x18\x02 \x01(\v2\x1b.tau.project.v1.WorkerEntryR\x05value:\x028\x01\x1aZ\n" +
 	"\rWorkflowEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x123\n" +
-	"\x05value\x18\x02 \x01(\v2\x1d.tau.project.v1.WorkflowEntryR\x05value:\x028\x01\":\n" +
-	"\x10StorageLifecycle\x12\x1b\n" +
-	"\x06expire\x18\x01 \x01(\x03H\x00R\x06expire\x88\x01\x01B\t\n" +
-	"\a_expire\"C\n" +
-	"\rStorageObject\x12#\n" +
+	"\x05value\x18\x02 \x01(\v2\x1d.tau.project.v1.WorkflowEntryR\x05value:\x028\x01\"=\n" +
+	"\x10StorageLifecycle\x12\x1e\n" +
+	"\x06expire\x18\xafז\x02 \x01(\x03H\x00R\x06expire\x88\x01\x01B\t\n" +
+	"\a_expire\"G\n" +
+	"\rStorageObject\x12'\n" +
 	"\n" +
-	"versioning\x18\x01 \x01(\bH\x00R\n" +
+	"versioning\x18ʅ\xfe\xbb\x01 \x01(\bH\x00R\n" +
 	"versioning\x88\x01\x01B\r\n" +
-	"\v_versioning\"1\n" +
-	"\x10StorageStreaming\x12\x15\n" +
-	"\x03ttl\x18\x01 \x01(\x03H\x00R\x03ttl\x88\x01\x01B\x06\n" +
-	"\x04_ttl\"\xac\x14\n" +
-	"\x06Volume\x127\n" +
-	"\x05agent\x18\x01 \x03(\v2!.tau.project.v1.Volume.AgentEntryR\x05agent\x12:\n" +
+	"\v_versioning\"5\n" +
+	"\x10StorageStreaming\x12\x19\n" +
+	"\x03ttl\x18ѳ\xad\xe9\x01 \x01(\x03H\x00R\x03ttl\x88\x01\x01B\x06\n" +
+	"\x04_ttl\"\xfd\x14\n" +
+	"\x06Volume\x12:\n" +
+	"\x05agent\x18\xe1\xfa\x9f\x7f \x03(\v2!.tau.project.v1.Volume.AgentEntryR\x05agent\x12>\n" +
 	"\n" +
-	"authorizer\x18\x02 \x01(\v2\x1a.tau.project.v1.AuthorizerR\n" +
-	"authorizer\x121\n" +
-	"\x03bus\x18\x03 \x03(\v2\x1f.tau.project.v1.Volume.BusEntryR\x03bus\x127\n" +
-	"\x05cache\x18\x04 \x03(\v2!.tau.project.v1.Volume.CacheEntryR\x05cache\x12=\n" +
-	"\achannel\x18\x05 \x03(\v2#.tau.project.v1.Volume.ChannelEntryR\achannel\x12@\n" +
+	"authorizer\x18\xf3ۼ\x95\x01 \x01(\v2\x1a.tau.project.v1.AuthorizerR\n" +
+	"authorizer\x125\n" +
+	"\x03bus\x18\xb4\xf3\xd5\xfe\x01 \x03(\v2\x1f.tau.project.v1.Volume.BusEntryR\x03bus\x12:\n" +
+	"\x05cache\x18\xb7\xef\xf62 \x03(\v2!.tau.project.v1.Volume.CacheEntryR\x05cache\x12@\n" +
+	"\achannel\x18\xf6\xb4\x89\x0e \x03(\v2#.tau.project.v1.Volume.ChannelEntryR\achannel\x12D\n" +
 	"\n" +
-	"checkpoint\x18\x06 \x01(\v2 .tau.project.v1.VolumeCheckpointR\n" +
-	"checkpoint\x12@\n" +
-	"\bdatabase\x18\a \x03(\v2$.tau.project.v1.Volume.DatabaseEntryR\bdatabase\x12 \n" +
-	"\vdescription\x18\b \x01(\tR\vdescription\x12@\n" +
-	"\bfunction\x18\t \x03(\v2$.tau.project.v1.Volume.FunctionEntryR\bfunction\x12\x0e\n" +
-	"\x02id\x18\n" +
-	" \x01(\tR\x02id\x121\n" +
-	"\x03mcp\x18\v \x03(\v2\x1f.tau.project.v1.Volume.McpEntryR\x03mcp\x127\n" +
-	"\x05model\x18\f \x03(\v2!.tau.project.v1.Volume.ModelEntryR\x05model\x12\x12\n" +
-	"\x04name\x18\r \x01(\tR\x04name\x12\x14\n" +
-	"\x05quota\x18\x0e \x01(\x03R\x05quota\x12=\n" +
-	"\asandbox\x18\x0f \x03(\v2#.tau.project.v1.Volume.SandboxEntryR\asandbox\x12:\n" +
-	"\x06secret\x18\x10 \x03(\v2\".tau.project.v1.Volume.SecretEntryR\x06secret\x12=\n" +
-	"\astorage\x18\x11 \x03(\v2#.tau.project.v1.Volume.StorageEntryR\astorage\x12:\n" +
-	"\x06stream\x18\x12 \x03(\v2\".tau.project.v1.Volume.StreamEntryR\x06stream\x124\n" +
-	"\x04sync\x18\x13 \x03(\v2 .tau.project.v1.Volume.SyncEntryR\x04sync\x12\x12\n" +
-	"\x04tags\x18\x14 \x03(\tR\x04tags\x12:\n" +
-	"\x06volume\x18\x15 \x03(\v2\".tau.project.v1.Volume.VolumeEntryR\x06volume\x12:\n" +
-	"\x06worker\x18\x16 \x03(\v2\".tau.project.v1.Volume.WorkerEntryR\x06worker\x12@\n" +
-	"\bworkflow\x18\x17 \x03(\v2$.tau.project.v1.Volume.WorkflowEntryR\bworkflow\x1aT\n" +
+	"checkpoint\x18ǉ\x93\xbf\x01 \x01(\v2 .tau.project.v1.VolumeCheckpointR\n" +
+	"checkpoint\x12C\n" +
+	"\bdatabase\x18\xae\xea\x97\v \x03(\v2$.tau.project.v1.Volume.DatabaseEntryR\bdatabase\x12$\n" +
+	"\vdescription\x18\xbb\x86\xbd\xa3\x01 \x01(\tR\vdescription\x12D\n" +
+	"\bfunction\x18֫\xd9\xf6\x01 \x03(\v2$.tau.project.v1.Volume.FunctionEntryR\bfunction\x12\x12\n" +
+	"\x02id\x18\xb2\xe5\xe1\xb9\x01 \x01(\tR\x02id\x124\n" +
+	"\x03mcp\x18\xc2\xf7\xa3] \x03(\v2\x1f.tau.project.v1.Volume.McpEntryR\x03mcp\x12;\n" +
+	"\x05model\x18\xd0\xfb\xad\x84\x01 \x03(\v2!.tau.project.v1.Volume.ModelEntryR\x05model\x12\x15\n" +
+	"\x04name\x18\xf3\xa2\xe7i \x01(\tR\x04name\x12\x17\n" +
+	"\x05quota\x18\x81\x9a\xa2t \x01(\x03R\x05quota\x12A\n" +
+	"\asandbox\x18\x83\xe9\xff\xd0\x01 \x03(\v2#.tau.project.v1.Volume.SandboxEntryR\asandbox\x12=\n" +
+	"\x06secret\x18\xb5\xf1\xf13 \x03(\v2\".tau.project.v1.Volume.SecretEntryR\x06secret\x12@\n" +
+	"\astorage\x18ϼ\xaa\x0e \x03(\v2#.tau.project.v1.Volume.StorageEntryR\astorage\x12>\n" +
+	"\x06stream\x18\xa0\xf2\xbd\xfb\x01 \x03(\v2\".tau.project.v1.Volume.StreamEntryR\x06stream\x127\n" +
+	"\x04sync\x18\x83\xa7\xebK \x03(\v2 .tau.project.v1.Volume.SyncEntryR\x04sync\x12\x16\n" +
+	"\x04tags\x18\xe8\x95ܠ\x01 \x03(\tR\x04tags\x12=\n" +
+	"\x06volume\x18\xe1\xe2\x81w \x03(\v2\".tau.project.v1.Volume.VolumeEntryR\x06volume\x12>\n" +
+	"\x06worker\x18䕹\xae\x01 \x03(\v2\".tau.project.v1.Volume.WorkerEntryR\x06worker\x12D\n" +
+	"\bworkflow\x18\xf0\xf7\xb5\x8b\x01 \x03(\v2$.tau.project.v1.Volume.WorkflowEntryR\bworkflow\x1aT\n" +
 	"\n" +
 	"AgentEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x120\n" +
@@ -14249,41 +14236,40 @@ const file_tau_project_v1_project_proto_rawDesc = "" +
 	"\x05value\x18\x02 \x01(\v2\x1b.tau.project.v1.WorkerEntryR\x05value:\x028\x01\x1aZ\n" +
 	"\rWorkflowEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x123\n" +
-	"\x05value\x18\x02 \x01(\v2\x1d.tau.project.v1.WorkflowEntryR\x05value:\x028\x01\"\xa1\x01\n" +
-	"\x10VolumeCheckpoint\x12\x1f\n" +
-	"\binterval\x18\x01 \x01(\x03H\x00R\binterval\x88\x01\x01\x12,\n" +
-	"\x12on_budget_exceeded\x18\x02 \x01(\tR\x10onBudgetExceeded\x12\"\n" +
+	"\x05value\x18\x02 \x01(\v2\x1d.tau.project.v1.WorkflowEntryR\x05value:\x028\x01\"\xab\x01\n" +
+	"\x10VolumeCheckpoint\x12\"\n" +
+	"\binterval\x18\xd7\xc1\xf6v \x01(\x03H\x00R\binterval\x88\x01\x01\x12/\n" +
+	"\x12on_budget_exceeded\x18\xa7ŗ\x18 \x01(\tR\x10onBudgetExceeded\x12&\n" +
 	"\n" +
-	"rpo_budget\x18\x03 \x01(\x03H\x01R\trpoBudget\x88\x01\x01B\v\n" +
+	"rpo_budget\x18\xed\xf2\x83\xbe\x01 \x01(\x03H\x01R\trpoBudget\x88\x01\x01B\v\n" +
 	"\t_intervalB\r\n" +
-	"\v_rpo_budget\"\x9a\x14\n" +
-	"\x06Secret\x127\n" +
-	"\x05agent\x18\x01 \x03(\v2!.tau.project.v1.Secret.AgentEntryR\x05agent\x12:\n" +
+	"\v_rpo_budget\"\xeb\x14\n" +
+	"\x06Secret\x12:\n" +
+	"\x05agent\x18\xe1\xfa\x9f\x7f \x03(\v2!.tau.project.v1.Secret.AgentEntryR\x05agent\x12>\n" +
 	"\n" +
-	"authorizer\x18\x02 \x01(\v2\x1a.tau.project.v1.AuthorizerR\n" +
-	"authorizer\x121\n" +
-	"\x03bus\x18\x03 \x03(\v2\x1f.tau.project.v1.Secret.BusEntryR\x03bus\x127\n" +
-	"\x05cache\x18\x04 \x03(\v2!.tau.project.v1.Secret.CacheEntryR\x05cache\x12=\n" +
-	"\achannel\x18\x05 \x03(\v2#.tau.project.v1.Secret.ChannelEntryR\achannel\x12@\n" +
-	"\bdatabase\x18\x06 \x03(\v2$.tau.project.v1.Secret.DatabaseEntryR\bdatabase\x12 \n" +
-	"\vdescription\x18\a \x01(\tR\vdescription\x12@\n" +
-	"\bfunction\x18\b \x03(\v2$.tau.project.v1.Secret.FunctionEntryR\bfunction\x12\x0e\n" +
-	"\x02id\x18\t \x01(\tR\x02id\x121\n" +
-	"\x03mcp\x18\n" +
-	" \x03(\v2\x1f.tau.project.v1.Secret.McpEntryR\x03mcp\x127\n" +
-	"\x05model\x18\v \x03(\v2!.tau.project.v1.Secret.ModelEntryR\x05model\x12\x12\n" +
-	"\x04name\x18\f \x01(\tR\x04name\x12\x1f\n" +
-	"\brotation\x18\r \x01(\x03H\x00R\brotation\x88\x01\x01\x12=\n" +
-	"\asandbox\x18\x0e \x03(\v2#.tau.project.v1.Secret.SandboxEntryR\asandbox\x12:\n" +
-	"\x06secret\x18\x0f \x03(\v2\".tau.project.v1.Secret.SecretEntryR\x06secret\x12\x16\n" +
-	"\x06source\x18\x10 \x01(\tR\x06source\x12=\n" +
-	"\astorage\x18\x11 \x03(\v2#.tau.project.v1.Secret.StorageEntryR\astorage\x12:\n" +
-	"\x06stream\x18\x12 \x03(\v2\".tau.project.v1.Secret.StreamEntryR\x06stream\x124\n" +
-	"\x04sync\x18\x13 \x03(\v2 .tau.project.v1.Secret.SyncEntryR\x04sync\x12\x12\n" +
-	"\x04tags\x18\x14 \x03(\tR\x04tags\x12:\n" +
-	"\x06volume\x18\x15 \x03(\v2\".tau.project.v1.Secret.VolumeEntryR\x06volume\x12:\n" +
-	"\x06worker\x18\x16 \x03(\v2\".tau.project.v1.Secret.WorkerEntryR\x06worker\x12@\n" +
-	"\bworkflow\x18\x17 \x03(\v2$.tau.project.v1.Secret.WorkflowEntryR\bworkflow\x1aT\n" +
+	"authorizer\x18\xf3ۼ\x95\x01 \x01(\v2\x1a.tau.project.v1.AuthorizerR\n" +
+	"authorizer\x125\n" +
+	"\x03bus\x18\xb4\xf3\xd5\xfe\x01 \x03(\v2\x1f.tau.project.v1.Secret.BusEntryR\x03bus\x12:\n" +
+	"\x05cache\x18\xb7\xef\xf62 \x03(\v2!.tau.project.v1.Secret.CacheEntryR\x05cache\x12@\n" +
+	"\achannel\x18\xf6\xb4\x89\x0e \x03(\v2#.tau.project.v1.Secret.ChannelEntryR\achannel\x12C\n" +
+	"\bdatabase\x18\xae\xea\x97\v \x03(\v2$.tau.project.v1.Secret.DatabaseEntryR\bdatabase\x12$\n" +
+	"\vdescription\x18\xbb\x86\xbd\xa3\x01 \x01(\tR\vdescription\x12D\n" +
+	"\bfunction\x18֫\xd9\xf6\x01 \x03(\v2$.tau.project.v1.Secret.FunctionEntryR\bfunction\x12\x12\n" +
+	"\x02id\x18\xb2\xe5\xe1\xb9\x01 \x01(\tR\x02id\x124\n" +
+	"\x03mcp\x18\xc2\xf7\xa3] \x03(\v2\x1f.tau.project.v1.Secret.McpEntryR\x03mcp\x12;\n" +
+	"\x05model\x18\xd0\xfb\xad\x84\x01 \x03(\v2!.tau.project.v1.Secret.ModelEntryR\x05model\x12\x15\n" +
+	"\x04name\x18\xf3\xa2\xe7i \x01(\tR\x04name\x12\"\n" +
+	"\brotation\x18\xb1\x92\xb1\r \x01(\x03H\x00R\brotation\x88\x01\x01\x12A\n" +
+	"\asandbox\x18\x83\xe9\xff\xd0\x01 \x03(\v2#.tau.project.v1.Secret.SandboxEntryR\asandbox\x12=\n" +
+	"\x06secret\x18\xb5\xf1\xf13 \x03(\v2\".tau.project.v1.Secret.SecretEntryR\x06secret\x12\x1a\n" +
+	"\x06source\x18\xc1ۼ\xde\x01 \x01(\tR\x06source\x12@\n" +
+	"\astorage\x18ϼ\xaa\x0e \x03(\v2#.tau.project.v1.Secret.StorageEntryR\astorage\x12>\n" +
+	"\x06stream\x18\xa0\xf2\xbd\xfb\x01 \x03(\v2\".tau.project.v1.Secret.StreamEntryR\x06stream\x127\n" +
+	"\x04sync\x18\x83\xa7\xebK \x03(\v2 .tau.project.v1.Secret.SyncEntryR\x04sync\x12\x16\n" +
+	"\x04tags\x18\xe8\x95ܠ\x01 \x03(\tR\x04tags\x12=\n" +
+	"\x06volume\x18\xe1\xe2\x81w \x03(\v2\".tau.project.v1.Secret.VolumeEntryR\x06volume\x12>\n" +
+	"\x06worker\x18䕹\xae\x01 \x03(\v2\".tau.project.v1.Secret.WorkerEntryR\x06worker\x12D\n" +
+	"\bworkflow\x18\xf0\xf7\xb5\x8b\x01 \x03(\v2$.tau.project.v1.Secret.WorkflowEntryR\bworkflow\x1aT\n" +
 	"\n" +
 	"AgentEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x120\n" +
@@ -14335,35 +14321,34 @@ const file_tau_project_v1_project_proto_rawDesc = "" +
 	"\rWorkflowEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x123\n" +
 	"\x05value\x18\x02 \x01(\v2\x1d.tau.project.v1.WorkflowEntryR\x05value:\x028\x01B\v\n" +
-	"\t_rotation\"\xa2\x14\n" +
-	"\x04Sync\x125\n" +
-	"\x05agent\x18\x01 \x03(\v2\x1f.tau.project.v1.Sync.AgentEntryR\x05agent\x12:\n" +
+	"\t_rotation\"\xf8\x14\n" +
+	"\x04Sync\x128\n" +
+	"\x05agent\x18\xe1\xfa\x9f\x7f \x03(\v2\x1f.tau.project.v1.Sync.AgentEntryR\x05agent\x12>\n" +
 	"\n" +
-	"authorizer\x18\x02 \x01(\v2\x1a.tau.project.v1.AuthorizerR\n" +
-	"authorizer\x12/\n" +
-	"\x03bus\x18\x03 \x03(\v2\x1d.tau.project.v1.Sync.BusEntryR\x03bus\x125\n" +
-	"\x05cache\x18\x04 \x03(\v2\x1f.tau.project.v1.Sync.CacheEntryR\x05cache\x12;\n" +
-	"\achannel\x18\x05 \x03(\v2!.tau.project.v1.Sync.ChannelEntryR\achannel\x12>\n" +
-	"\bdatabase\x18\x06 \x03(\v2\".tau.project.v1.Sync.DatabaseEntryR\bdatabase\x12 \n" +
-	"\vdescription\x18\a \x01(\tR\vdescription\x12>\n" +
-	"\bfunction\x18\b \x03(\v2\".tau.project.v1.Sync.FunctionEntryR\bfunction\x12\x0e\n" +
-	"\x02id\x18\t \x01(\tR\x02id\x12)\n" +
-	"\x03log\x18\n" +
-	" \x01(\v2\x17.tau.project.v1.SyncLogR\x03log\x12/\n" +
-	"\x03mcp\x18\v \x03(\v2\x1d.tau.project.v1.Sync.McpEntryR\x03mcp\x125\n" +
-	"\x05model\x18\f \x03(\v2\x1f.tau.project.v1.Sync.ModelEntryR\x05model\x12\x12\n" +
-	"\x04name\x18\r \x01(\tR\x04name\x12/\n" +
-	"\x05queue\x18\x0e \x01(\v2\x19.tau.project.v1.SyncQueueR\x05queue\x12;\n" +
-	"\asandbox\x18\x0f \x03(\v2!.tau.project.v1.Sync.SandboxEntryR\asandbox\x128\n" +
-	"\x06secret\x18\x10 \x03(\v2 .tau.project.v1.Sync.SecretEntryR\x06secret\x12;\n" +
-	"\astorage\x18\x11 \x03(\v2!.tau.project.v1.Sync.StorageEntryR\astorage\x128\n" +
-	"\x06stream\x18\x12 \x03(\v2 .tau.project.v1.Sync.StreamEntryR\x06stream\x122\n" +
-	"\x04sync\x18\x13 \x03(\v2\x1e.tau.project.v1.Sync.SyncEntryR\x04sync\x12\x12\n" +
-	"\x04tags\x18\x14 \x03(\tR\x04tags\x12\x12\n" +
-	"\x04type\x18\x15 \x01(\tR\x04type\x128\n" +
-	"\x06volume\x18\x16 \x03(\v2 .tau.project.v1.Sync.VolumeEntryR\x06volume\x128\n" +
-	"\x06worker\x18\x17 \x03(\v2 .tau.project.v1.Sync.WorkerEntryR\x06worker\x12>\n" +
-	"\bworkflow\x18\x18 \x03(\v2\".tau.project.v1.Sync.WorkflowEntryR\bworkflow\x1aT\n" +
+	"authorizer\x18\xf3ۼ\x95\x01 \x01(\v2\x1a.tau.project.v1.AuthorizerR\n" +
+	"authorizer\x123\n" +
+	"\x03bus\x18\xb4\xf3\xd5\xfe\x01 \x03(\v2\x1d.tau.project.v1.Sync.BusEntryR\x03bus\x128\n" +
+	"\x05cache\x18\xb7\xef\xf62 \x03(\v2\x1f.tau.project.v1.Sync.CacheEntryR\x05cache\x12>\n" +
+	"\achannel\x18\xf6\xb4\x89\x0e \x03(\v2!.tau.project.v1.Sync.ChannelEntryR\achannel\x12A\n" +
+	"\bdatabase\x18\xae\xea\x97\v \x03(\v2\".tau.project.v1.Sync.DatabaseEntryR\bdatabase\x12$\n" +
+	"\vdescription\x18\xbb\x86\xbd\xa3\x01 \x01(\tR\vdescription\x12B\n" +
+	"\bfunction\x18֫\xd9\xf6\x01 \x03(\v2\".tau.project.v1.Sync.FunctionEntryR\bfunction\x12\x12\n" +
+	"\x02id\x18\xb2\xe5\xe1\xb9\x01 \x01(\tR\x02id\x12-\n" +
+	"\x03log\x18\xa3\xb2\xc5\xfa\x01 \x01(\v2\x17.tau.project.v1.SyncLogR\x03log\x122\n" +
+	"\x03mcp\x18\xc2\xf7\xa3] \x03(\v2\x1d.tau.project.v1.Sync.McpEntryR\x03mcp\x129\n" +
+	"\x05model\x18\xd0\xfb\xad\x84\x01 \x03(\v2\x1f.tau.project.v1.Sync.ModelEntryR\x05model\x12\x15\n" +
+	"\x04name\x18\xf3\xa2\xe7i \x01(\tR\x04name\x123\n" +
+	"\x05queue\x18\x80\xb0\xff\xa6\x01 \x01(\v2\x19.tau.project.v1.SyncQueueR\x05queue\x12?\n" +
+	"\asandbox\x18\x83\xe9\xff\xd0\x01 \x03(\v2!.tau.project.v1.Sync.SandboxEntryR\asandbox\x12;\n" +
+	"\x06secret\x18\xb5\xf1\xf13 \x03(\v2 .tau.project.v1.Sync.SecretEntryR\x06secret\x12>\n" +
+	"\astorage\x18ϼ\xaa\x0e \x03(\v2!.tau.project.v1.Sync.StorageEntryR\astorage\x12<\n" +
+	"\x06stream\x18\xa0\xf2\xbd\xfb\x01 \x03(\v2 .tau.project.v1.Sync.StreamEntryR\x06stream\x125\n" +
+	"\x04sync\x18\x83\xa7\xebK \x03(\v2\x1e.tau.project.v1.Sync.SyncEntryR\x04sync\x12\x16\n" +
+	"\x04tags\x18\xe8\x95ܠ\x01 \x03(\tR\x04tags\x12\x16\n" +
+	"\x04type\x18\x88\xfa\x9f\x89\x01 \x01(\tR\x04type\x12;\n" +
+	"\x06volume\x18\xe1\xe2\x81w \x03(\v2 .tau.project.v1.Sync.VolumeEntryR\x06volume\x12<\n" +
+	"\x06worker\x18䕹\xae\x01 \x03(\v2 .tau.project.v1.Sync.WorkerEntryR\x06worker\x12B\n" +
+	"\bworkflow\x18\xf0\xf7\xb5\x8b\x01 \x03(\v2\".tau.project.v1.Sync.WorkflowEntryR\bworkflow\x1aT\n" +
 	"\n" +
 	"AgentEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x120\n" +
@@ -14414,26 +14399,25 @@ const file_tau_project_v1_project_proto_rawDesc = "" +
 	"\x05value\x18\x02 \x01(\v2\x1b.tau.project.v1.WorkerEntryR\x05value:\x028\x01\x1aZ\n" +
 	"\rWorkflowEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x123\n" +
-	"\x05value\x18\x02 \x01(\v2\x1d.tau.project.v1.WorkflowEntryR\x05value:\x028\x01\"\xa2\x01\n" +
-	"\aSyncLog\x12\x1c\n" +
-	"\tconsensus\x18\x01 \x01(\tR\tconsensus\x12(\n" +
-	"\rretention_age\x18\x02 \x01(\x03H\x00R\fretentionAge\x88\x01\x01\x12*\n" +
-	"\x0eretention_size\x18\x03 \x01(\x03H\x01R\rretentionSize\x88\x01\x01B\x10\n" +
+	"\x05value\x18\x02 \x01(\v2\x1d.tau.project.v1.WorkflowEntryR\x05value:\x028\x01\"\xad\x01\n" +
+	"\aSyncLog\x12 \n" +
+	"\tconsensus\x18Ǿ\xad\xc8\x01 \x01(\tR\tconsensus\x12+\n" +
+	"\rretention_age\x18\xcdۃN \x01(\x03H\x00R\fretentionAge\x88\x01\x01\x12.\n" +
+	"\x0eretention_size\x18\x9c\xf2\xa7\xb0\x01 \x01(\x03H\x01R\rretentionSize\x88\x01\x01B\x10\n" +
 	"\x0e_retention_ageB\x11\n" +
-	"\x0f_retention_size\"\xdf\x04\n" +
-	"\tSyncQueue\x12\x1c\n" +
-	"\tconsensus\x18\x01 \x01(\tR\tconsensus\x12(\n" +
-	"\x10dead_letter_name\x18\x02 \x01(\tR\x0edeadLetterName\x122\n" +
-	"\x15dead_letter_namespace\x18\x03 \x01(\tR\x13deadLetterNamespace\x12\x19\n" +
-	"\x05delay\x18\x04 \x01(\x03H\x00R\x05delay\x88\x01\x01\x12&\n" +
-	"\fmax_attempts\x18\x05 \x01(\x03H\x01R\vmaxAttempts\x88\x01\x01\x12(\n" +
-	"\rretention_age\x18\x06 \x01(\x03H\x02R\fretentionAge\x88\x01\x01\x12*\n" +
-	"\x0eretention_size\x18\a \x01(\x03H\x03R\rretentionSize\x88\x01\x01\x12(\n" +
-	"\rretry_ceiling\x18\b \x01(\x03H\x04R\fretryCeiling\x88\x01\x01\x12&\n" +
-	"\fretry_factor\x18\t \x01(\x01H\x05R\vretryFactor\x88\x01\x01\x12*\n" +
-	"\x0eretry_interval\x18\n" +
-	" \x01(\x03H\x06R\rretryInterval\x88\x01\x01\x122\n" +
-	"\x12visibility_timeout\x18\v \x01(\x03H\aR\x11visibilityTimeout\x88\x01\x01B\b\n" +
+	"\x0f_retention_size\"\x86\x05\n" +
+	"\tSyncQueue\x12 \n" +
+	"\tconsensus\x18Ǿ\xad\xc8\x01 \x01(\tR\tconsensus\x12+\n" +
+	"\x10dead_letter_name\x18\xafոo \x01(\tR\x0edeadLetterName\x125\n" +
+	"\x15dead_letter_namespace\x18\x8d\xe7\xf5R \x01(\tR\x13deadLetterNamespace\x12\x1c\n" +
+	"\x05delay\x18\x93\xfb\xc7v \x01(\x03H\x00R\x05delay\x88\x01\x01\x12*\n" +
+	"\fmax_attempts\x18\xe6\xdaӀ\x01 \x01(\x03H\x01R\vmaxAttempts\x88\x01\x01\x12+\n" +
+	"\rretention_age\x18\xcdۃN \x01(\x03H\x02R\fretentionAge\x88\x01\x01\x12.\n" +
+	"\x0eretention_size\x18\x9c\xf2\xa7\xb0\x01 \x01(\x03H\x03R\rretentionSize\x88\x01\x01\x12,\n" +
+	"\rretry_ceiling\x18\xd7\xc0\xdf\xc7\x01 \x01(\x03H\x04R\fretryCeiling\x88\x01\x01\x12)\n" +
+	"\fretry_factor\x18\xbdđO \x01(\x01H\x05R\vretryFactor\x88\x01\x01\x12.\n" +
+	"\x0eretry_interval\x18\x84\x94ޮ\x01 \x01(\x03H\x06R\rretryInterval\x88\x01\x01\x126\n" +
+	"\x12visibility_timeout\x18\xf4\xdaˎ\x01 \x01(\x03H\aR\x11visibilityTimeout\x88\x01\x01B\b\n" +
 	"\x06_delayB\x0f\n" +
 	"\r_max_attemptsB\x10\n" +
 	"\x0e_retention_ageB\x11\n" +
@@ -14441,36 +14425,35 @@ const file_tau_project_v1_project_proto_rawDesc = "" +
 	"\x0e_retry_ceilingB\x0f\n" +
 	"\r_retry_factorB\x11\n" +
 	"\x0f_retry_intervalB\x15\n" +
-	"\x13_visibility_timeout\"\xf6\x14\n" +
-	"\x04Zone\x125\n" +
-	"\x05agent\x18\x01 \x03(\v2\x1f.tau.project.v1.Zone.AgentEntryR\x05agent\x12/\n" +
-	"\x03bus\x18\x02 \x03(\v2\x1d.tau.project.v1.Zone.BusEntryR\x03bus\x125\n" +
-	"\x05cache\x18\x03 \x03(\v2\x1f.tau.project.v1.Zone.CacheEntryR\x05cache\x12;\n" +
-	"\achannel\x18\x04 \x03(\v2!.tau.project.v1.Zone.ChannelEntryR\achannel\x12>\n" +
-	"\bdatabase\x18\x05 \x03(\v2\".tau.project.v1.Zone.DatabaseEntryR\bdatabase\x12 \n" +
-	"\vdescription\x18\x06 \x01(\tR\vdescription\x12\x12\n" +
-	"\x04file\x18\a \x01(\tR\x04file\x12\x12\n" +
-	"\x04fqdn\x18\b \x01(\tR\x04fqdn\x12>\n" +
-	"\bfunction\x18\t \x03(\v2\".tau.project.v1.Zone.FunctionEntryR\bfunction\x12\x0e\n" +
-	"\x02id\x18\n" +
-	" \x01(\tR\x02id\x127\n" +
-	"\x06inject\x18\v \x03(\v2\x1f.tau.project.v1.ZoneInjectEntryR\x06inject\x12/\n" +
-	"\x03mcp\x18\f \x03(\v2\x1d.tau.project.v1.Zone.McpEntryR\x03mcp\x125\n" +
-	"\x05model\x18\r \x03(\v2\x1f.tau.project.v1.Zone.ModelEntryR\x05model\x12\x12\n" +
-	"\x04name\x18\x0e \x01(\tR\x04name\x12\x18\n" +
-	"\arecords\x18\x0f \x03(\tR\arecords\x128\n" +
-	"\bresolver\x18\x10 \x01(\v2\x1c.tau.project.v1.ZoneResolverR\bresolver\x12;\n" +
-	"\asandbox\x18\x11 \x03(\v2!.tau.project.v1.Zone.SandboxEntryR\asandbox\x128\n" +
-	"\x06secret\x18\x12 \x03(\v2 .tau.project.v1.Zone.SecretEntryR\x06secret\x12;\n" +
-	"\astorage\x18\x13 \x03(\v2!.tau.project.v1.Zone.StorageEntryR\astorage\x128\n" +
-	"\x06stream\x18\x14 \x03(\v2 .tau.project.v1.Zone.StreamEntryR\x06stream\x122\n" +
-	"\x04sync\x18\x15 \x03(\v2\x1e.tau.project.v1.Zone.SyncEntryR\x04sync\x12\x12\n" +
-	"\x04tags\x18\x16 \x03(\tR\x04tags\x12\x12\n" +
-	"\x04type\x18\x17 \x01(\tR\x04type\x125\n" +
-	"\aupdater\x18\x18 \x01(\v2\x1b.tau.project.v1.ZoneUpdaterR\aupdater\x128\n" +
-	"\x06volume\x18\x19 \x03(\v2 .tau.project.v1.Zone.VolumeEntryR\x06volume\x128\n" +
-	"\x06worker\x18\x1a \x03(\v2 .tau.project.v1.Zone.WorkerEntryR\x06worker\x12>\n" +
-	"\bworkflow\x18\x1b \x03(\v2\".tau.project.v1.Zone.WorkflowEntryR\bworkflow\x1aT\n" +
+	"\x13_visibility_timeout\"\xd5\x15\n" +
+	"\x04Zone\x128\n" +
+	"\x05agent\x18\xe1\xfa\x9f\x7f \x03(\v2\x1f.tau.project.v1.Zone.AgentEntryR\x05agent\x123\n" +
+	"\x03bus\x18\xb4\xf3\xd5\xfe\x01 \x03(\v2\x1d.tau.project.v1.Zone.BusEntryR\x03bus\x128\n" +
+	"\x05cache\x18\xb7\xef\xf62 \x03(\v2\x1f.tau.project.v1.Zone.CacheEntryR\x05cache\x12>\n" +
+	"\achannel\x18\xf6\xb4\x89\x0e \x03(\v2!.tau.project.v1.Zone.ChannelEntryR\achannel\x12A\n" +
+	"\bdatabase\x18\xae\xea\x97\v \x03(\v2\".tau.project.v1.Zone.DatabaseEntryR\bdatabase\x12$\n" +
+	"\vdescription\x18\xbb\x86\xbd\xa3\x01 \x01(\tR\vdescription\x12\x15\n" +
+	"\x04file\x18\xb9ݩW \x01(\tR\x04file\x12\x15\n" +
+	"\x04fqdn\x18\x89\x85\x80j \x01(\tR\x04fqdn\x12B\n" +
+	"\bfunction\x18֫\xd9\xf6\x01 \x03(\v2\".tau.project.v1.Zone.FunctionEntryR\bfunction\x12\x12\n" +
+	"\x02id\x18\xb2\xe5\xe1\xb9\x01 \x01(\tR\x02id\x12;\n" +
+	"\x06inject\x18ꌰ\xbe\x01 \x03(\v2\x1f.tau.project.v1.ZoneInjectEntryR\x06inject\x122\n" +
+	"\x03mcp\x18\xc2\xf7\xa3] \x03(\v2\x1d.tau.project.v1.Zone.McpEntryR\x03mcp\x129\n" +
+	"\x05model\x18\xd0\xfb\xad\x84\x01 \x03(\v2\x1f.tau.project.v1.Zone.ModelEntryR\x05model\x12\x15\n" +
+	"\x04name\x18\xf3\xa2\xe7i \x01(\tR\x04name\x12\x1b\n" +
+	"\arecords\x18\xff\xf8\xee0 \x03(\tR\arecords\x12<\n" +
+	"\bresolver\x18\xe7\xfc\xd4\xcd\x01 \x01(\v2\x1c.tau.project.v1.ZoneResolverR\bresolver\x12?\n" +
+	"\asandbox\x18\x83\xe9\xff\xd0\x01 \x03(\v2!.tau.project.v1.Zone.SandboxEntryR\asandbox\x12;\n" +
+	"\x06secret\x18\xb5\xf1\xf13 \x03(\v2 .tau.project.v1.Zone.SecretEntryR\x06secret\x12>\n" +
+	"\astorage\x18ϼ\xaa\x0e \x03(\v2!.tau.project.v1.Zone.StorageEntryR\astorage\x12<\n" +
+	"\x06stream\x18\xa0\xf2\xbd\xfb\x01 \x03(\v2 .tau.project.v1.Zone.StreamEntryR\x06stream\x125\n" +
+	"\x04sync\x18\x83\xa7\xebK \x03(\v2\x1e.tau.project.v1.Zone.SyncEntryR\x04sync\x12\x16\n" +
+	"\x04tags\x18\xe8\x95ܠ\x01 \x03(\tR\x04tags\x12\x16\n" +
+	"\x04type\x18\x88\xfa\x9f\x89\x01 \x01(\tR\x04type\x129\n" +
+	"\aupdater\x18ے\x98\xb4\x01 \x01(\v2\x1b.tau.project.v1.ZoneUpdaterR\aupdater\x12;\n" +
+	"\x06volume\x18\xe1\xe2\x81w \x03(\v2 .tau.project.v1.Zone.VolumeEntryR\x06volume\x12<\n" +
+	"\x06worker\x18䕹\xae\x01 \x03(\v2 .tau.project.v1.Zone.WorkerEntryR\x06worker\x12B\n" +
+	"\bworkflow\x18\xf0\xf7\xb5\x8b\x01 \x03(\v2\".tau.project.v1.Zone.WorkflowEntryR\bworkflow\x1aT\n" +
 	"\n" +
 	"AgentEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x120\n" +
@@ -14521,47 +14504,46 @@ const file_tau_project_v1_project_proto_rawDesc = "" +
 	"\x05value\x18\x02 \x01(\v2\x1b.tau.project.v1.WorkerEntryR\x05value:\x028\x01\x1aZ\n" +
 	"\rWorkflowEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x123\n" +
-	"\x05value\x18\x02 \x01(\v2\x1d.tau.project.v1.WorkflowEntryR\x05value:\x028\x01\"j\n" +
-	"\x0fZoneInjectEntry\x12\x12\n" +
-	"\x04name\x18\x01 \x01(\tR\x04name\x12\x10\n" +
-	"\x03srv\x18\x02 \x01(\tR\x03srv\x121\n" +
-	"\x02to\x18\x03 \x01(\v2!.tau.project.v1.ZoneInjectEntryToR\x02to\"\x8f\x01\n" +
-	"\x11ZoneInjectEntryTo\x12\x18\n" +
-	"\agateway\x18\x01 \x01(\tR\agateway\x12\x12\n" +
-	"\x04kind\x18\x02 \x01(\tR\x04kind\x12\x1c\n" +
-	"\tnamespace\x18\x03 \x01(\tR\tnamespace\x12\x14\n" +
-	"\x05proxy\x18\x04 \x01(\tR\x05proxy\x12\x18\n" +
-	"\awebsite\x18\x05 \x01(\tR\awebsite\"@\n" +
-	"\fZoneResolver\x12\x12\n" +
-	"\x04name\x18\x01 \x01(\tR\x04name\x12\x1c\n" +
-	"\tnamespace\x18\x02 \x01(\tR\tnamespace\"?\n" +
-	"\vZoneUpdater\x12\x12\n" +
-	"\x04name\x18\x01 \x01(\tR\x04name\x12\x1c\n" +
-	"\tnamespace\x18\x02 \x01(\tR\tnamespace\"\x9b\x14\n" +
-	"\vCertificate\x12<\n" +
-	"\x05agent\x18\x01 \x03(\v2&.tau.project.v1.Certificate.AgentEntryR\x05agent\x126\n" +
-	"\x03bus\x18\x02 \x03(\v2$.tau.project.v1.Certificate.BusEntryR\x03bus\x12<\n" +
-	"\x05cache\x18\x03 \x03(\v2&.tau.project.v1.Certificate.CacheEntryR\x05cache\x12B\n" +
-	"\achannel\x18\x04 \x03(\v2(.tau.project.v1.Certificate.ChannelEntryR\achannel\x12E\n" +
-	"\bdatabase\x18\x05 \x03(\v2).tau.project.v1.Certificate.DatabaseEntryR\bdatabase\x12 \n" +
-	"\vdescription\x18\x06 \x01(\tR\vdescription\x12E\n" +
-	"\bfunction\x18\a \x03(\v2).tau.project.v1.Certificate.FunctionEntryR\bfunction\x12\x0e\n" +
-	"\x02id\x18\b \x01(\tR\x02id\x126\n" +
-	"\x03mcp\x18\t \x03(\v2$.tau.project.v1.Certificate.McpEntryR\x03mcp\x12<\n" +
-	"\x05model\x18\n" +
-	" \x03(\v2&.tau.project.v1.Certificate.ModelEntryR\x05model\x12\x12\n" +
-	"\x04name\x18\v \x01(\tR\x04name\x12\x14\n" +
-	"\x05names\x18\f \x03(\tR\x05names\x12B\n" +
-	"\asandbox\x18\r \x03(\v2(.tau.project.v1.Certificate.SandboxEntryR\asandbox\x12?\n" +
-	"\x06secret\x18\x0e \x03(\v2'.tau.project.v1.Certificate.SecretEntryR\x06secret\x12\x16\n" +
-	"\x06source\x18\x0f \x01(\tR\x06source\x12B\n" +
-	"\astorage\x18\x10 \x03(\v2(.tau.project.v1.Certificate.StorageEntryR\astorage\x12?\n" +
-	"\x06stream\x18\x11 \x03(\v2'.tau.project.v1.Certificate.StreamEntryR\x06stream\x129\n" +
-	"\x04sync\x18\x12 \x03(\v2%.tau.project.v1.Certificate.SyncEntryR\x04sync\x12\x12\n" +
-	"\x04tags\x18\x13 \x03(\tR\x04tags\x12?\n" +
-	"\x06volume\x18\x14 \x03(\v2'.tau.project.v1.Certificate.VolumeEntryR\x06volume\x12?\n" +
-	"\x06worker\x18\x15 \x03(\v2'.tau.project.v1.Certificate.WorkerEntryR\x06worker\x12E\n" +
-	"\bworkflow\x18\x16 \x03(\v2).tau.project.v1.Certificate.WorkflowEntryR\bworkflow\x1aT\n" +
+	"\x05value\x18\x02 \x01(\v2\x1d.tau.project.v1.WorkflowEntryR\x05value:\x028\x01\"s\n" +
+	"\x0fZoneInjectEntry\x12\x15\n" +
+	"\x04name\x18\xf3\xa2\xe7i \x01(\tR\x04name\x12\x13\n" +
+	"\x03srv\x18\xb1\xd1\xf31 \x01(\tR\x03srv\x124\n" +
+	"\x02to\x18ߧ\x95\x12 \x01(\v2!.tau.project.v1.ZoneInjectEntryToR\x02to\"\xa1\x01\n" +
+	"\x11ZoneInjectEntryTo\x12\x1b\n" +
+	"\agateway\x18\xc1©> \x01(\tR\agateway\x12\x16\n" +
+	"\x04kind\x18\xa2\xfb\xcf\xc8\x01 \x01(\tR\x04kind\x12\x1f\n" +
+	"\tnamespace\x18\xff\xab\xbaV \x01(\tR\tnamespace\x12\x18\n" +
+	"\x05proxy\x18\xff\xab\x88\xed\x01 \x01(\tR\x05proxy\x12\x1c\n" +
+	"\awebsite\x18\x92ؿ\xe7\x01 \x01(\tR\awebsite\"F\n" +
+	"\fZoneResolver\x12\x15\n" +
+	"\x04name\x18\xf3\xa2\xe7i \x01(\tR\x04name\x12\x1f\n" +
+	"\tnamespace\x18\xff\xab\xbaV \x01(\tR\tnamespace\"E\n" +
+	"\vZoneUpdater\x12\x15\n" +
+	"\x04name\x18\xf3\xa2\xe7i \x01(\tR\x04name\x12\x1f\n" +
+	"\tnamespace\x18\xff\xab\xbaV \x01(\tR\tnamespace\"\xe8\x14\n" +
+	"\vCertificate\x12?\n" +
+	"\x05agent\x18\xe1\xfa\x9f\x7f \x03(\v2&.tau.project.v1.Certificate.AgentEntryR\x05agent\x12:\n" +
+	"\x03bus\x18\xb4\xf3\xd5\xfe\x01 \x03(\v2$.tau.project.v1.Certificate.BusEntryR\x03bus\x12?\n" +
+	"\x05cache\x18\xb7\xef\xf62 \x03(\v2&.tau.project.v1.Certificate.CacheEntryR\x05cache\x12E\n" +
+	"\achannel\x18\xf6\xb4\x89\x0e \x03(\v2(.tau.project.v1.Certificate.ChannelEntryR\achannel\x12H\n" +
+	"\bdatabase\x18\xae\xea\x97\v \x03(\v2).tau.project.v1.Certificate.DatabaseEntryR\bdatabase\x12$\n" +
+	"\vdescription\x18\xbb\x86\xbd\xa3\x01 \x01(\tR\vdescription\x12I\n" +
+	"\bfunction\x18֫\xd9\xf6\x01 \x03(\v2).tau.project.v1.Certificate.FunctionEntryR\bfunction\x12\x12\n" +
+	"\x02id\x18\xb2\xe5\xe1\xb9\x01 \x01(\tR\x02id\x129\n" +
+	"\x03mcp\x18\xc2\xf7\xa3] \x03(\v2$.tau.project.v1.Certificate.McpEntryR\x03mcp\x12@\n" +
+	"\x05model\x18\xd0\xfb\xad\x84\x01 \x03(\v2&.tau.project.v1.Certificate.ModelEntryR\x05model\x12\x15\n" +
+	"\x04name\x18\xf3\xa2\xe7i \x01(\tR\x04name\x12\x17\n" +
+	"\x05names\x18ס\x967 \x03(\tR\x05names\x12F\n" +
+	"\asandbox\x18\x83\xe9\xff\xd0\x01 \x03(\v2(.tau.project.v1.Certificate.SandboxEntryR\asandbox\x12B\n" +
+	"\x06secret\x18\xb5\xf1\xf13 \x03(\v2'.tau.project.v1.Certificate.SecretEntryR\x06secret\x12\x1a\n" +
+	"\x06source\x18\xc1ۼ\xde\x01 \x01(\tR\x06source\x12E\n" +
+	"\astorage\x18ϼ\xaa\x0e \x03(\v2(.tau.project.v1.Certificate.StorageEntryR\astorage\x12C\n" +
+	"\x06stream\x18\xa0\xf2\xbd\xfb\x01 \x03(\v2'.tau.project.v1.Certificate.StreamEntryR\x06stream\x12<\n" +
+	"\x04sync\x18\x83\xa7\xebK \x03(\v2%.tau.project.v1.Certificate.SyncEntryR\x04sync\x12\x16\n" +
+	"\x04tags\x18\xe8\x95ܠ\x01 \x03(\tR\x04tags\x12B\n" +
+	"\x06volume\x18\xe1\xe2\x81w \x03(\v2'.tau.project.v1.Certificate.VolumeEntryR\x06volume\x12C\n" +
+	"\x06worker\x18䕹\xae\x01 \x03(\v2'.tau.project.v1.Certificate.WorkerEntryR\x06worker\x12I\n" +
+	"\bworkflow\x18\xf0\xf7\xb5\x8b\x01 \x03(\v2).tau.project.v1.Certificate.WorkflowEntryR\bworkflow\x1aT\n" +
 	"\n" +
 	"AgentEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x120\n" +
@@ -14612,39 +14594,38 @@ const file_tau_project_v1_project_proto_rawDesc = "" +
 	"\x05value\x18\x02 \x01(\v2\x1b.tau.project.v1.WorkerEntryR\x05value:\x028\x01\x1aZ\n" +
 	"\rWorkflowEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x123\n" +
-	"\x05value\x18\x02 \x01(\v2\x1d.tau.project.v1.WorkflowEntryR\x05value:\x028\x01\"\xcd\x15\n" +
-	"\aGateway\x128\n" +
-	"\x05agent\x18\x01 \x03(\v2\".tau.project.v1.Gateway.AgentEntryR\x05agent\x12:\n" +
+	"\x05value\x18\x02 \x01(\v2\x1d.tau.project.v1.WorkflowEntryR\x05value:\x028\x01\"\xab\x16\n" +
+	"\aGateway\x12;\n" +
+	"\x05agent\x18\xe1\xfa\x9f\x7f \x03(\v2\".tau.project.v1.Gateway.AgentEntryR\x05agent\x12>\n" +
 	"\n" +
-	"authorizer\x18\x02 \x01(\v2\x1a.tau.project.v1.AuthorizerR\n" +
-	"authorizer\x122\n" +
-	"\x03bus\x18\x03 \x03(\v2 .tau.project.v1.Gateway.BusEntryR\x03bus\x128\n" +
-	"\acaching\x18\x04 \x01(\v2\x1e.tau.project.v1.GatewayCachingR\acaching\x12>\n" +
-	"\achannel\x18\x05 \x03(\v2$.tau.project.v1.Gateway.ChannelEntryR\achannel\x12/\n" +
-	"\x04cors\x18\x06 \x01(\v2\x1b.tau.project.v1.GatewayCorsR\x04cors\x12A\n" +
-	"\bdatabase\x18\a \x03(\v2%.tau.project.v1.Gateway.DatabaseEntryR\bdatabase\x12 \n" +
-	"\vdescription\x18\b \x01(\tR\vdescription\x12A\n" +
-	"\bfunction\x18\t \x03(\v2%.tau.project.v1.Gateway.FunctionEntryR\bfunction\x12\x0e\n" +
-	"\x02id\x18\n" +
-	" \x01(\tR\x02id\x122\n" +
-	"\x03mcp\x18\v \x03(\v2 .tau.project.v1.Gateway.McpEntryR\x03mcp\x128\n" +
-	"\x05model\x18\f \x03(\v2\".tau.project.v1.Gateway.ModelEntryR\x05model\x12\x12\n" +
-	"\x04name\x18\r \x01(\tR\x04name\x12?\n" +
+	"authorizer\x18\xf3ۼ\x95\x01 \x01(\v2\x1a.tau.project.v1.AuthorizerR\n" +
+	"authorizer\x126\n" +
+	"\x03bus\x18\xb4\xf3\xd5\xfe\x01 \x03(\v2 .tau.project.v1.Gateway.BusEntryR\x03bus\x12;\n" +
+	"\acaching\x18\xa6\x89\xdfh \x01(\v2\x1e.tau.project.v1.GatewayCachingR\acaching\x12A\n" +
+	"\achannel\x18\xf6\xb4\x89\x0e \x03(\v2$.tau.project.v1.Gateway.ChannelEntryR\achannel\x122\n" +
+	"\x04cors\x18\x9c\xb8\xfaz \x01(\v2\x1b.tau.project.v1.GatewayCorsR\x04cors\x12D\n" +
+	"\bdatabase\x18\xae\xea\x97\v \x03(\v2%.tau.project.v1.Gateway.DatabaseEntryR\bdatabase\x12$\n" +
+	"\vdescription\x18\xbb\x86\xbd\xa3\x01 \x01(\tR\vdescription\x12E\n" +
+	"\bfunction\x18֫\xd9\xf6\x01 \x03(\v2%.tau.project.v1.Gateway.FunctionEntryR\bfunction\x12\x12\n" +
+	"\x02id\x18\xb2\xe5\xe1\xb9\x01 \x01(\tR\x02id\x125\n" +
+	"\x03mcp\x18\xc2\xf7\xa3] \x03(\v2 .tau.project.v1.Gateway.McpEntryR\x03mcp\x12<\n" +
+	"\x05model\x18\xd0\xfb\xad\x84\x01 \x03(\v2\".tau.project.v1.Gateway.ModelEntryR\x05model\x12\x15\n" +
+	"\x04name\x18\xf3\xa2\xe7i \x01(\tR\x04name\x12B\n" +
 	"\n" +
-	"rate_limit\x18\x0e \x01(\v2 .tau.project.v1.GatewayRateLimitR\trateLimit\x12.\n" +
-	"\x06router\x18\x0f \x01(\v2\x16.tau.project.v1.RouterR\x06router\x12:\n" +
-	"\x06routes\x18\x10 \x03(\v2\".tau.project.v1.GatewayRoutesEntryR\x06routes\x12\x18\n" +
-	"\arouting\x18\x11 \x01(\tR\arouting\x12>\n" +
-	"\asandbox\x18\x12 \x03(\v2$.tau.project.v1.Gateway.SandboxEntryR\asandbox\x12;\n" +
-	"\x06secret\x18\x13 \x03(\v2#.tau.project.v1.Gateway.SecretEntryR\x06secret\x12>\n" +
-	"\astorage\x18\x14 \x03(\v2$.tau.project.v1.Gateway.StorageEntryR\astorage\x12;\n" +
-	"\x06stream\x18\x15 \x03(\v2#.tau.project.v1.Gateway.StreamEntryR\x06stream\x125\n" +
-	"\x04sync\x18\x16 \x03(\v2!.tau.project.v1.Gateway.SyncEntryR\x04sync\x12\x12\n" +
-	"\x04tags\x18\x17 \x03(\tR\x04tags\x12D\n" +
-	"\vtransformer\x18\x18 \x01(\v2\".tau.project.v1.GatewayTransformerR\vtransformer\x12;\n" +
-	"\x06volume\x18\x19 \x03(\v2#.tau.project.v1.Gateway.VolumeEntryR\x06volume\x12;\n" +
-	"\x06worker\x18\x1a \x03(\v2#.tau.project.v1.Gateway.WorkerEntryR\x06worker\x12A\n" +
-	"\bworkflow\x18\x1b \x03(\v2%.tau.project.v1.Gateway.WorkflowEntryR\bworkflow\x1aT\n" +
+	"rate_limit\x18\xd6\xf6\xbe\\ \x01(\v2 .tau.project.v1.GatewayRateLimitR\trateLimit\x121\n" +
+	"\x06router\x18\xbf\xc5\xed` \x01(\v2\x16.tau.project.v1.RouterR\x06router\x12=\n" +
+	"\x06routes\x18\xd2\xc8\xedh \x03(\v2\".tau.project.v1.GatewayRoutesEntryR\x06routes\x12\x1c\n" +
+	"\arouting\x18\xf6\xaf\xdb\xeb\x01 \x01(\tR\arouting\x12B\n" +
+	"\asandbox\x18\x83\xe9\xff\xd0\x01 \x03(\v2$.tau.project.v1.Gateway.SandboxEntryR\asandbox\x12>\n" +
+	"\x06secret\x18\xb5\xf1\xf13 \x03(\v2#.tau.project.v1.Gateway.SecretEntryR\x06secret\x12A\n" +
+	"\astorage\x18ϼ\xaa\x0e \x03(\v2$.tau.project.v1.Gateway.StorageEntryR\astorage\x12?\n" +
+	"\x06stream\x18\xa0\xf2\xbd\xfb\x01 \x03(\v2#.tau.project.v1.Gateway.StreamEntryR\x06stream\x128\n" +
+	"\x04sync\x18\x83\xa7\xebK \x03(\v2!.tau.project.v1.Gateway.SyncEntryR\x04sync\x12\x16\n" +
+	"\x04tags\x18\xe8\x95ܠ\x01 \x03(\tR\x04tags\x12H\n" +
+	"\vtransformer\x18\xc0\xb6\u074b\x01 \x01(\v2\".tau.project.v1.GatewayTransformerR\vtransformer\x12>\n" +
+	"\x06volume\x18\xe1\xe2\x81w \x03(\v2#.tau.project.v1.Gateway.VolumeEntryR\x06volume\x12?\n" +
+	"\x06worker\x18䕹\xae\x01 \x03(\v2#.tau.project.v1.Gateway.WorkerEntryR\x06worker\x12E\n" +
+	"\bworkflow\x18\xf0\xf7\xb5\x8b\x01 \x03(\v2%.tau.project.v1.Gateway.WorkflowEntryR\bworkflow\x1aT\n" +
 	"\n" +
 	"AgentEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x120\n" +
@@ -14691,76 +14672,75 @@ const file_tau_project_v1_project_proto_rawDesc = "" +
 	"\x05value\x18\x02 \x01(\v2\x1b.tau.project.v1.WorkerEntryR\x05value:\x028\x01\x1aZ\n" +
 	"\rWorkflowEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x123\n" +
-	"\x05value\x18\x02 \x01(\v2\x1d.tau.project.v1.WorkflowEntryR\x05value:\x028\x01\"C\n" +
-	"\x0eGatewayCaching\x12\x15\n" +
-	"\x03ttl\x18\x01 \x01(\x03H\x00R\x03ttl\x88\x01\x01\x12\x12\n" +
-	"\x04vary\x18\x02 \x03(\tR\x04varyB\x06\n" +
-	"\x04_ttl\"t\n" +
-	"\vGatewayCors\x12\"\n" +
+	"\x05value\x18\x02 \x01(\v2\x1d.tau.project.v1.WorkflowEntryR\x05value:\x028\x01\"J\n" +
+	"\x0eGatewayCaching\x12\x19\n" +
+	"\x03ttl\x18ѳ\xad\xe9\x01 \x01(\x03H\x00R\x03ttl\x88\x01\x01\x12\x15\n" +
+	"\x04vary\x18\x80ԯ\x05 \x03(\tR\x04varyB\x06\n" +
+	"\x04_ttl\"\x7f\n" +
+	"\vGatewayCors\x12&\n" +
 	"\n" +
-	"allow_self\x18\x01 \x01(\bH\x00R\tallowSelf\x88\x01\x01\x12\x18\n" +
-	"\amethods\x18\x02 \x03(\tR\amethods\x12\x18\n" +
-	"\aorigins\x18\x03 \x03(\tR\aoriginsB\r\n" +
-	"\v_allow_self\"h\n" +
-	"\x10GatewayRateLimit\x12\x19\n" +
-	"\x05burst\x18\x01 \x01(\x03H\x00R\x05burst\x88\x01\x01\x12\x10\n" +
-	"\x03key\x18\x02 \x01(\tR\x03key\x12\x15\n" +
-	"\x03rpm\x18\x03 \x01(\x03H\x01R\x03rpm\x88\x01\x01B\b\n" +
+	"allow_self\x18\xf8Ⅴ\x01 \x01(\bH\x00R\tallowSelf\x88\x01\x01\x12\x1b\n" +
+	"\amethods\x18\xc1\xbb\x91\x11 \x03(\tR\amethods\x12\x1c\n" +
+	"\aorigins\x18\x81\xc0\xff\xfe\x01 \x03(\tR\aoriginsB\r\n" +
+	"\v_allow_self\"r\n" +
+	"\x10GatewayRateLimit\x12\x1d\n" +
+	"\x05burst\x18\xe9\xbf\xd8\xe9\x01 \x01(\x03H\x00R\x05burst\x88\x01\x01\x12\x13\n" +
+	"\x03key\x18\x90\xb0\xd7@ \x01(\tR\x03key\x12\x18\n" +
+	"\x03rpm\x18\x91\x95\xe3n \x01(\x03H\x01R\x03rpm\x88\x01\x01B\b\n" +
 	"\x06_burstB\x06\n" +
-	"\x04_rpm\":\n" +
-	"\x06Router\x12\x12\n" +
-	"\x04name\x18\x01 \x01(\tR\x04name\x12\x1c\n" +
-	"\tnamespace\x18\x02 \x01(\tR\tnamespace\"\xd6\x01\n" +
-	"\x12GatewayRoutesEntry\x12C\n" +
-	"\ahandler\x18\x01 \x01(\v2).tau.project.v1.GatewayRoutesEntryHandlerR\ahandler\x12\x14\n" +
-	"\x05match\x18\x02 \x01(\tR\x05match\x12\x18\n" +
-	"\amethods\x18\x03 \x03(\tR\amethods\x12\x12\n" +
-	"\x04path\x18\x04 \x01(\tR\x04path\x12&\n" +
-	"\fstrip_prefix\x18\x05 \x01(\bH\x00R\vstripPrefix\x88\x01\x01B\x0f\n" +
-	"\r_strip_prefix\"\xbc\x01\n" +
-	"\x19GatewayRoutesEntryHandler\x12\x14\n" +
-	"\x05index\x18\x01 \x01(\tR\x05index\x12\x12\n" +
-	"\x04kind\x18\x02 \x01(\tR\x04kind\x12\x12\n" +
-	"\x04mode\x18\x03 \x01(\tR\x04mode\x12\x12\n" +
-	"\x04name\x18\x04 \x01(\tR\x04name\x12\x1c\n" +
-	"\tnamespace\x18\x05 \x01(\tR\tnamespace\x12\x1b\n" +
-	"\tnot_found\x18\x06 \x01(\tR\bnotFound\x12\x12\n" +
-	"\x04port\x18\a \x01(\tR\x04port\"F\n" +
-	"\x12GatewayTransformer\x12\x12\n" +
-	"\x04name\x18\x01 \x01(\tR\x04name\x12\x1c\n" +
-	"\tnamespace\x18\x02 \x01(\tR\tnamespace\"\xca\x15\n" +
-	"\x05Proxy\x126\n" +
-	"\x05agent\x18\x01 \x03(\v2 .tau.project.v1.Proxy.AgentEntryR\x05agent\x12:\n" +
+	"\x04_rpm\"@\n" +
+	"\x06Router\x12\x15\n" +
+	"\x04name\x18\xf3\xa2\xe7i \x01(\tR\x04name\x12\x1f\n" +
+	"\tnamespace\x18\xff\xab\xbaV \x01(\tR\tnamespace\"\xe8\x01\n" +
+	"\x12GatewayRoutesEntry\x12G\n" +
+	"\ahandler\x18\xd2Ӷ\xa1\x01 \x01(\v2).tau.project.v1.GatewayRoutesEntryHandlerR\ahandler\x12\x18\n" +
+	"\x05match\x18\xba\xfe\x80\xf1\x01 \x01(\tR\x05match\x12\x1b\n" +
+	"\amethods\x18\xc1\xbb\x91\x11 \x03(\tR\amethods\x12\x15\n" +
+	"\x04path\x18\xc3\xc1\x9d$ \x01(\tR\x04path\x12*\n" +
+	"\fstrip_prefix\x18\xd2\xd0݊\x01 \x01(\bH\x00R\vstripPrefix\x88\x01\x01B\x0f\n" +
+	"\r_strip_prefix\"\xd3\x01\n" +
+	"\x19GatewayRoutesEntryHandler\x12\x17\n" +
+	"\x05index\x18\x94۪H \x01(\tR\x05index\x12\x16\n" +
+	"\x04kind\x18\xa2\xfb\xcf\xc8\x01 \x01(\tR\x04kind\x12\x15\n" +
+	"\x04mode\x18\xda\xfe\xbbc \x01(\tR\x04mode\x12\x15\n" +
+	"\x04name\x18\xf3\xa2\xe7i \x01(\tR\x04name\x12\x1f\n" +
+	"\tnamespace\x18\xff\xab\xbaV \x01(\tR\tnamespace\x12\x1e\n" +
+	"\tnot_found\x18ǂ\xba\x01 \x01(\tR\bnotFound\x12\x16\n" +
+	"\x04port\x18\xcaĐ\xdf\x01 \x01(\tR\x04port\"L\n" +
+	"\x12GatewayTransformer\x12\x15\n" +
+	"\x04name\x18\xf3\xa2\xe7i \x01(\tR\x04name\x12\x1f\n" +
+	"\tnamespace\x18\xff\xab\xbaV \x01(\tR\tnamespace\"\xaa\x16\n" +
+	"\x05Proxy\x129\n" +
+	"\x05agent\x18\xe1\xfa\x9f\x7f \x03(\v2 .tau.project.v1.Proxy.AgentEntryR\x05agent\x12>\n" +
 	"\n" +
-	"authorizer\x18\x02 \x01(\v2\x1a.tau.project.v1.AuthorizerR\n" +
-	"authorizer\x120\n" +
-	"\x03bus\x18\x03 \x03(\v2\x1e.tau.project.v1.Proxy.BusEntryR\x03bus\x126\n" +
-	"\x05cache\x18\x04 \x03(\v2 .tau.project.v1.Proxy.CacheEntryR\x05cache\x12<\n" +
-	"\achannel\x18\x05 \x03(\v2\".tau.project.v1.Proxy.ChannelEntryR\achannel\x12?\n" +
-	"\bdatabase\x18\x06 \x03(\v2#.tau.project.v1.Proxy.DatabaseEntryR\bdatabase\x12 \n" +
-	"\vdescription\x18\a \x01(\tR\vdescription\x126\n" +
-	"\aforward\x18\b \x01(\v2\x1c.tau.project.v1.ProxyForwardR\aforward\x12?\n" +
-	"\bfunction\x18\t \x03(\v2#.tau.project.v1.Proxy.FunctionEntryR\bfunction\x12\x0e\n" +
-	"\x02id\x18\n" +
-	" \x01(\tR\x02id\x120\n" +
-	"\x03mcp\x18\v \x03(\v2\x1e.tau.project.v1.Proxy.McpEntryR\x03mcp\x126\n" +
-	"\x05model\x18\f \x03(\v2 .tau.project.v1.Proxy.ModelEntryR\x05model\x12\x12\n" +
-	"\x04name\x18\r \x01(\tR\x04name\x12=\n" +
+	"authorizer\x18\xf3ۼ\x95\x01 \x01(\v2\x1a.tau.project.v1.AuthorizerR\n" +
+	"authorizer\x124\n" +
+	"\x03bus\x18\xb4\xf3\xd5\xfe\x01 \x03(\v2\x1e.tau.project.v1.Proxy.BusEntryR\x03bus\x129\n" +
+	"\x05cache\x18\xb7\xef\xf62 \x03(\v2 .tau.project.v1.Proxy.CacheEntryR\x05cache\x12?\n" +
+	"\achannel\x18\xf6\xb4\x89\x0e \x03(\v2\".tau.project.v1.Proxy.ChannelEntryR\achannel\x12B\n" +
+	"\bdatabase\x18\xae\xea\x97\v \x03(\v2#.tau.project.v1.Proxy.DatabaseEntryR\bdatabase\x12$\n" +
+	"\vdescription\x18\xbb\x86\xbd\xa3\x01 \x01(\tR\vdescription\x12:\n" +
+	"\aforward\x18\x90\xff\xfe\xa2\x01 \x01(\v2\x1c.tau.project.v1.ProxyForwardR\aforward\x12C\n" +
+	"\bfunction\x18֫\xd9\xf6\x01 \x03(\v2#.tau.project.v1.Proxy.FunctionEntryR\bfunction\x12\x12\n" +
+	"\x02id\x18\xb2\xe5\xe1\xb9\x01 \x01(\tR\x02id\x123\n" +
+	"\x03mcp\x18\xc2\xf7\xa3] \x03(\v2\x1e.tau.project.v1.Proxy.McpEntryR\x03mcp\x12:\n" +
+	"\x05model\x18\xd0\xfb\xad\x84\x01 \x03(\v2 .tau.project.v1.Proxy.ModelEntryR\x05model\x12\x15\n" +
+	"\x04name\x18\xf3\xa2\xe7i \x01(\tR\x04name\x12@\n" +
 	"\n" +
-	"rate_limit\x18\x0e \x01(\v2\x1e.tau.project.v1.ProxyRateLimitR\trateLimit\x12.\n" +
-	"\x06router\x18\x0f \x01(\v2\x16.tau.project.v1.RouterR\x06router\x12\x18\n" +
-	"\arouting\x18\x10 \x01(\tR\arouting\x12<\n" +
-	"\asandbox\x18\x11 \x03(\v2\".tau.project.v1.Proxy.SandboxEntryR\asandbox\x129\n" +
-	"\x06secret\x18\x12 \x03(\v2!.tau.project.v1.Proxy.SecretEntryR\x06secret\x12\x18\n" +
-	"\aservice\x18\x13 \x01(\tR\aservice\x12<\n" +
-	"\astorage\x18\x14 \x03(\v2\".tau.project.v1.Proxy.StorageEntryR\astorage\x129\n" +
-	"\x06stream\x18\x15 \x03(\v2!.tau.project.v1.Proxy.StreamEntryR\x06stream\x123\n" +
-	"\x04sync\x18\x16 \x03(\v2\x1f.tau.project.v1.Proxy.SyncEntryR\x04sync\x12\x12\n" +
-	"\x04tags\x18\x17 \x03(\tR\x04tags\x12*\n" +
-	"\x03tls\x18\x18 \x01(\v2\x18.tau.project.v1.ProxyTlsR\x03tls\x129\n" +
-	"\x06volume\x18\x19 \x03(\v2!.tau.project.v1.Proxy.VolumeEntryR\x06volume\x129\n" +
-	"\x06worker\x18\x1a \x03(\v2!.tau.project.v1.Proxy.WorkerEntryR\x06worker\x12?\n" +
-	"\bworkflow\x18\x1b \x03(\v2#.tau.project.v1.Proxy.WorkflowEntryR\bworkflow\x1aT\n" +
+	"rate_limit\x18\xd6\xf6\xbe\\ \x01(\v2\x1e.tau.project.v1.ProxyRateLimitR\trateLimit\x121\n" +
+	"\x06router\x18\xbf\xc5\xed` \x01(\v2\x16.tau.project.v1.RouterR\x06router\x12\x1c\n" +
+	"\arouting\x18\xf6\xaf\xdb\xeb\x01 \x01(\tR\arouting\x12@\n" +
+	"\asandbox\x18\x83\xe9\xff\xd0\x01 \x03(\v2\".tau.project.v1.Proxy.SandboxEntryR\asandbox\x12<\n" +
+	"\x06secret\x18\xb5\xf1\xf13 \x03(\v2!.tau.project.v1.Proxy.SecretEntryR\x06secret\x12\x1c\n" +
+	"\aservice\x18\x9f\xd4\xff\xb6\x01 \x01(\tR\aservice\x12?\n" +
+	"\astorage\x18ϼ\xaa\x0e \x03(\v2\".tau.project.v1.Proxy.StorageEntryR\astorage\x12=\n" +
+	"\x06stream\x18\xa0\xf2\xbd\xfb\x01 \x03(\v2!.tau.project.v1.Proxy.StreamEntryR\x06stream\x126\n" +
+	"\x04sync\x18\x83\xa7\xebK \x03(\v2\x1f.tau.project.v1.Proxy.SyncEntryR\x04sync\x12\x16\n" +
+	"\x04tags\x18\xe8\x95ܠ\x01 \x03(\tR\x04tags\x12.\n" +
+	"\x03tls\x18\xe0\x9a\xdf\xd0\x01 \x01(\v2\x18.tau.project.v1.ProxyTlsR\x03tls\x12<\n" +
+	"\x06volume\x18\xe1\xe2\x81w \x03(\v2!.tau.project.v1.Proxy.VolumeEntryR\x06volume\x12=\n" +
+	"\x06worker\x18䕹\xae\x01 \x03(\v2!.tau.project.v1.Proxy.WorkerEntryR\x06worker\x12C\n" +
+	"\bworkflow\x18\xf0\xf7\xb5\x8b\x01 \x03(\v2#.tau.project.v1.Proxy.WorkflowEntryR\bworkflow\x1aT\n" +
 	"\n" +
 	"AgentEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x120\n" +
@@ -14811,54 +14791,54 @@ const file_tau_project_v1_project_proto_rawDesc = "" +
 	"\x05value\x18\x02 \x01(\v2\x1b.tau.project.v1.WorkerEntryR\x05value:\x028\x01\x1aZ\n" +
 	"\rWorkflowEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x123\n" +
-	"\x05value\x18\x02 \x01(\v2\x1d.tau.project.v1.WorkflowEntryR\x05value:\x028\x01\"h\n" +
-	"\fProxyForward\x12\x12\n" +
-	"\x04kind\x18\x01 \x01(\tR\x04kind\x12\x12\n" +
-	"\x04name\x18\x02 \x01(\tR\x04name\x12\x1c\n" +
-	"\tnamespace\x18\x03 \x01(\tR\tnamespace\x12\x12\n" +
-	"\x04port\x18\x04 \x01(\tR\x04port\"\xd1\x01\n" +
-	"\x0eProxyRateLimit\x12\x19\n" +
-	"\x05burst\x18\x01 \x01(\x03H\x00R\x05burst\x88\x01\x01\x12#\n" +
+	"\x05value\x18\x02 \x01(\v2\x1d.tau.project.v1.WorkflowEntryR\x05value:\x028\x01\"v\n" +
+	"\fProxyForward\x12\x16\n" +
+	"\x04kind\x18\xa2\xfb\xcf\xc8\x01 \x01(\tR\x04kind\x12\x15\n" +
+	"\x04name\x18\xf3\xa2\xe7i \x01(\tR\x04name\x12\x1f\n" +
+	"\tnamespace\x18\xff\xab\xbaV \x01(\tR\tnamespace\x12\x16\n" +
+	"\x04port\x18\xcaĐ\xdf\x01 \x01(\tR\x04port\"\xdf\x01\n" +
+	"\x0eProxyRateLimit\x12\x1d\n" +
+	"\x05burst\x18\xe9\xbf\xd8\xe9\x01 \x01(\x03H\x00R\x05burst\x88\x01\x01\x12'\n" +
 	"\n" +
-	"concurrent\x18\x02 \x01(\x03H\x01R\n" +
-	"concurrent\x88\x01\x01\x129\n" +
-	"\x16connections_per_minute\x18\x03 \x01(\x03H\x02R\x14connectionsPerMinute\x88\x01\x01\x12\x10\n" +
-	"\x03key\x18\x04 \x01(\tR\x03keyB\b\n" +
+	"concurrent\x18\x86\xbb\xaa\xb3\x01 \x01(\x03H\x01R\n" +
+	"concurrent\x88\x01\x01\x12<\n" +
+	"\x16connections_per_minute\x18\x92\xb0\x8b\n" +
+	" \x01(\x03H\x02R\x14connectionsPerMinute\x88\x01\x01\x12\x13\n" +
+	"\x03key\x18\x90\xb0\xd7@ \x01(\tR\x03keyB\b\n" +
 	"\x06_burstB\r\n" +
 	"\v_concurrentB\x19\n" +
-	"\x17_connections_per_minute\"n\n" +
-	"\bProxyTls\x12!\n" +
-	"\fdefault_name\x18\x01 \x01(\tR\vdefaultName\x12+\n" +
-	"\x11default_namespace\x18\x02 \x01(\tR\x10defaultNamespace\x12\x12\n" +
-	"\x04mode\x18\x03 \x01(\tR\x04mode\"\xb0\x14\n" +
-	"\x04Smtp\x125\n" +
-	"\x05agent\x18\x01 \x03(\v2\x1f.tau.project.v1.Smtp.AgentEntryR\x05agent\x12:\n" +
+	"\x17_connections_per_minute\"y\n" +
+	"\bProxyTls\x12%\n" +
+	"\fdefault_name\x18\xa0ݒ\x99\x01 \x01(\tR\vdefaultName\x12/\n" +
+	"\x11default_namespace\x18\xfd\x85\xba\xdf\x01 \x01(\tR\x10defaultNamespace\x12\x15\n" +
+	"\x04mode\x18\xda\xfe\xbbc \x01(\tR\x04mode\"\x83\x15\n" +
+	"\x04Smtp\x128\n" +
+	"\x05agent\x18\xe1\xfa\x9f\x7f \x03(\v2\x1f.tau.project.v1.Smtp.AgentEntryR\x05agent\x12>\n" +
 	"\n" +
-	"authorizer\x18\x02 \x01(\v2\x1a.tau.project.v1.AuthorizerR\n" +
-	"authorizer\x12/\n" +
-	"\x03bus\x18\x03 \x03(\v2\x1d.tau.project.v1.Smtp.BusEntryR\x03bus\x125\n" +
-	"\x05cache\x18\x04 \x03(\v2\x1f.tau.project.v1.Smtp.CacheEntryR\x05cache\x12;\n" +
-	"\achannel\x18\x05 \x03(\v2!.tau.project.v1.Smtp.ChannelEntryR\achannel\x12>\n" +
-	"\bdatabase\x18\x06 \x03(\v2\".tau.project.v1.Smtp.DatabaseEntryR\bdatabase\x12 \n" +
-	"\vdescription\x18\a \x01(\tR\vdescription\x12\x16\n" +
-	"\x06domain\x18\b \x01(\tR\x06domain\x12>\n" +
-	"\bfunction\x18\t \x03(\v2\".tau.project.v1.Smtp.FunctionEntryR\bfunction\x12\x0e\n" +
-	"\x02id\x18\n" +
-	" \x01(\tR\x02id\x12\x1e\n" +
-	"\bmax_size\x18\v \x01(\x03H\x00R\amaxSize\x88\x01\x01\x12/\n" +
-	"\x03mcp\x18\f \x03(\v2\x1d.tau.project.v1.Smtp.McpEntryR\x03mcp\x125\n" +
-	"\x05model\x18\r \x03(\v2\x1f.tau.project.v1.Smtp.ModelEntryR\x05model\x12\x12\n" +
-	"\x04name\x18\x0e \x01(\tR\x04name\x127\n" +
-	"\x06routes\x18\x0f \x03(\v2\x1f.tau.project.v1.SmtpRoutesEntryR\x06routes\x12;\n" +
-	"\asandbox\x18\x10 \x03(\v2!.tau.project.v1.Smtp.SandboxEntryR\asandbox\x128\n" +
-	"\x06secret\x18\x11 \x03(\v2 .tau.project.v1.Smtp.SecretEntryR\x06secret\x12;\n" +
-	"\astorage\x18\x12 \x03(\v2!.tau.project.v1.Smtp.StorageEntryR\astorage\x128\n" +
-	"\x06stream\x18\x13 \x03(\v2 .tau.project.v1.Smtp.StreamEntryR\x06stream\x122\n" +
-	"\x04sync\x18\x14 \x03(\v2\x1e.tau.project.v1.Smtp.SyncEntryR\x04sync\x12\x12\n" +
-	"\x04tags\x18\x15 \x03(\tR\x04tags\x128\n" +
-	"\x06volume\x18\x16 \x03(\v2 .tau.project.v1.Smtp.VolumeEntryR\x06volume\x128\n" +
-	"\x06worker\x18\x17 \x03(\v2 .tau.project.v1.Smtp.WorkerEntryR\x06worker\x12>\n" +
-	"\bworkflow\x18\x18 \x03(\v2\".tau.project.v1.Smtp.WorkflowEntryR\bworkflow\x1aT\n" +
+	"authorizer\x18\xf3ۼ\x95\x01 \x01(\v2\x1a.tau.project.v1.AuthorizerR\n" +
+	"authorizer\x123\n" +
+	"\x03bus\x18\xb4\xf3\xd5\xfe\x01 \x03(\v2\x1d.tau.project.v1.Smtp.BusEntryR\x03bus\x128\n" +
+	"\x05cache\x18\xb7\xef\xf62 \x03(\v2\x1f.tau.project.v1.Smtp.CacheEntryR\x05cache\x12>\n" +
+	"\achannel\x18\xf6\xb4\x89\x0e \x03(\v2!.tau.project.v1.Smtp.ChannelEntryR\achannel\x12A\n" +
+	"\bdatabase\x18\xae\xea\x97\v \x03(\v2\".tau.project.v1.Smtp.DatabaseEntryR\bdatabase\x12$\n" +
+	"\vdescription\x18\xbb\x86\xbd\xa3\x01 \x01(\tR\vdescription\x12\x19\n" +
+	"\x06domain\x18\xb9\xee\xce< \x01(\tR\x06domain\x12B\n" +
+	"\bfunction\x18֫\xd9\xf6\x01 \x03(\v2\".tau.project.v1.Smtp.FunctionEntryR\bfunction\x12\x12\n" +
+	"\x02id\x18\xb2\xe5\xe1\xb9\x01 \x01(\tR\x02id\x12!\n" +
+	"\bmax_size\x18\xdf\xc3\xd4\x1c \x01(\x03H\x00R\amaxSize\x88\x01\x01\x122\n" +
+	"\x03mcp\x18\xc2\xf7\xa3] \x03(\v2\x1d.tau.project.v1.Smtp.McpEntryR\x03mcp\x129\n" +
+	"\x05model\x18\xd0\xfb\xad\x84\x01 \x03(\v2\x1f.tau.project.v1.Smtp.ModelEntryR\x05model\x12\x15\n" +
+	"\x04name\x18\xf3\xa2\xe7i \x01(\tR\x04name\x12:\n" +
+	"\x06routes\x18\xd2\xc8\xedh \x03(\v2\x1f.tau.project.v1.SmtpRoutesEntryR\x06routes\x12?\n" +
+	"\asandbox\x18\x83\xe9\xff\xd0\x01 \x03(\v2!.tau.project.v1.Smtp.SandboxEntryR\asandbox\x12;\n" +
+	"\x06secret\x18\xb5\xf1\xf13 \x03(\v2 .tau.project.v1.Smtp.SecretEntryR\x06secret\x12>\n" +
+	"\astorage\x18ϼ\xaa\x0e \x03(\v2!.tau.project.v1.Smtp.StorageEntryR\astorage\x12<\n" +
+	"\x06stream\x18\xa0\xf2\xbd\xfb\x01 \x03(\v2 .tau.project.v1.Smtp.StreamEntryR\x06stream\x125\n" +
+	"\x04sync\x18\x83\xa7\xebK \x03(\v2\x1e.tau.project.v1.Smtp.SyncEntryR\x04sync\x12\x16\n" +
+	"\x04tags\x18\xe8\x95ܠ\x01 \x03(\tR\x04tags\x12;\n" +
+	"\x06volume\x18\xe1\xe2\x81w \x03(\v2 .tau.project.v1.Smtp.VolumeEntryR\x06volume\x12<\n" +
+	"\x06worker\x18䕹\xae\x01 \x03(\v2 .tau.project.v1.Smtp.WorkerEntryR\x06worker\x12B\n" +
+	"\bworkflow\x18\xf0\xf7\xb5\x8b\x01 \x03(\v2\".tau.project.v1.Smtp.WorkflowEntryR\bworkflow\x1aT\n" +
 	"\n" +
 	"AgentEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x120\n" +
@@ -14910,362 +14890,41 @@ const file_tau_project_v1_project_proto_rawDesc = "" +
 	"\rWorkflowEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x123\n" +
 	"\x05value\x18\x02 \x01(\v2\x1d.tau.project.v1.WorkflowEntryR\x05value:\x028\x01B\v\n" +
-	"\t_max_size\"Q\n" +
-	"\x0fSmtpRoutesEntry\x12.\n" +
-	"\x06target\x18\x01 \x01(\v2\x16.tau.project.v1.TargetR\x06target\x12\x0e\n" +
-	"\x02to\x18\x02 \x01(\tR\x02to\"v\n" +
-	"\x06Target\x12\x12\n" +
-	"\x04kind\x18\x01 \x01(\tR\x04kind\x12\x12\n" +
-	"\x04name\x18\x02 \x01(\tR\x04name\x12\x1c\n" +
-	"\tnamespace\x18\x03 \x01(\tR\tnamespace\x12\x12\n" +
-	"\x04path\x18\x04 \x01(\tR\x04path\x12\x12\n" +
-	"\x04port\x18\x05 \x01(\tR\x04port\"\xd9\x13\n" +
-	"\x03Ssh\x124\n" +
-	"\x05agent\x18\x01 \x03(\v2\x1e.tau.project.v1.Ssh.AgentEntryR\x05agent\x12:\n" +
+	"\t_max_size\"X\n" +
+	"\x0fSmtpRoutesEntry\x122\n" +
+	"\x06target\x18\x9a\xa0\x82\x93\x01 \x01(\v2\x16.tau.project.v1.TargetR\x06target\x12\x11\n" +
+	"\x02to\x18ߧ\x95\x12 \x01(\tR\x02to\"\x87\x01\n" +
+	"\x06Target\x12\x16\n" +
+	"\x04kind\x18\xa2\xfb\xcf\xc8\x01 \x01(\tR\x04kind\x12\x15\n" +
+	"\x04name\x18\xf3\xa2\xe7i \x01(\tR\x04name\x12\x1f\n" +
+	"\tnamespace\x18\xff\xab\xbaV \x01(\tR\tnamespace\x12\x15\n" +
+	"\x04path\x18\xc3\xc1\x9d$ \x01(\tR\x04path\x12\x16\n" +
+	"\x04port\x18\xcaĐ\xdf\x01 \x01(\tR\x04port\"\xa6\x14\n" +
+	"\x03Ssh\x127\n" +
+	"\x05agent\x18\xe1\xfa\x9f\x7f \x03(\v2\x1e.tau.project.v1.Ssh.AgentEntryR\x05agent\x12>\n" +
 	"\n" +
-	"authorizer\x18\x02 \x01(\v2\x1a.tau.project.v1.AuthorizerR\n" +
-	"authorizer\x12.\n" +
-	"\x03bus\x18\x03 \x03(\v2\x1c.tau.project.v1.Ssh.BusEntryR\x03bus\x124\n" +
-	"\x05cache\x18\x04 \x03(\v2\x1e.tau.project.v1.Ssh.CacheEntryR\x05cache\x12:\n" +
-	"\achannel\x18\x05 \x03(\v2 .tau.project.v1.Ssh.ChannelEntryR\achannel\x12=\n" +
-	"\bdatabase\x18\x06 \x03(\v2!.tau.project.v1.Ssh.DatabaseEntryR\bdatabase\x12 \n" +
-	"\vdescription\x18\a \x01(\tR\vdescription\x12=\n" +
-	"\bfunction\x18\b \x03(\v2!.tau.project.v1.Ssh.FunctionEntryR\bfunction\x12\x0e\n" +
-	"\x02id\x18\t \x01(\tR\x02id\x12.\n" +
-	"\x03mcp\x18\n" +
-	" \x03(\v2\x1c.tau.project.v1.Ssh.McpEntryR\x03mcp\x124\n" +
-	"\x05model\x18\v \x03(\v2\x1e.tau.project.v1.Ssh.ModelEntryR\x05model\x12\x12\n" +
-	"\x04name\x18\f \x01(\tR\x04name\x126\n" +
-	"\x06routes\x18\r \x03(\v2\x1e.tau.project.v1.SshRoutesEntryR\x06routes\x12:\n" +
-	"\asandbox\x18\x0e \x03(\v2 .tau.project.v1.Ssh.SandboxEntryR\asandbox\x127\n" +
-	"\x06secret\x18\x0f \x03(\v2\x1f.tau.project.v1.Ssh.SecretEntryR\x06secret\x12:\n" +
-	"\astorage\x18\x10 \x03(\v2 .tau.project.v1.Ssh.StorageEntryR\astorage\x127\n" +
-	"\x06stream\x18\x11 \x03(\v2\x1f.tau.project.v1.Ssh.StreamEntryR\x06stream\x121\n" +
-	"\x04sync\x18\x12 \x03(\v2\x1d.tau.project.v1.Ssh.SyncEntryR\x04sync\x12\x12\n" +
-	"\x04tags\x18\x13 \x03(\tR\x04tags\x127\n" +
-	"\x06volume\x18\x14 \x03(\v2\x1f.tau.project.v1.Ssh.VolumeEntryR\x06volume\x127\n" +
-	"\x06worker\x18\x15 \x03(\v2\x1f.tau.project.v1.Ssh.WorkerEntryR\x06worker\x12=\n" +
-	"\bworkflow\x18\x16 \x03(\v2!.tau.project.v1.Ssh.WorkflowEntryR\bworkflow\x1aT\n" +
-	"\n" +
-	"AgentEntry\x12\x10\n" +
-	"\x03key\x18\x01 \x01(\tR\x03key\x120\n" +
-	"\x05value\x18\x02 \x01(\v2\x1a.tau.project.v1.AgentEntryR\x05value:\x028\x01\x1aP\n" +
-	"\bBusEntry\x12\x10\n" +
-	"\x03key\x18\x01 \x01(\tR\x03key\x12.\n" +
-	"\x05value\x18\x02 \x01(\v2\x18.tau.project.v1.BusEntryR\x05value:\x028\x01\x1aT\n" +
-	"\n" +
-	"CacheEntry\x12\x10\n" +
-	"\x03key\x18\x01 \x01(\tR\x03key\x120\n" +
-	"\x05value\x18\x02 \x01(\v2\x1a.tau.project.v1.CacheEntryR\x05value:\x028\x01\x1aX\n" +
-	"\fChannelEntry\x12\x10\n" +
-	"\x03key\x18\x01 \x01(\tR\x03key\x122\n" +
-	"\x05value\x18\x02 \x01(\v2\x1c.tau.project.v1.ChannelEntryR\x05value:\x028\x01\x1aZ\n" +
-	"\rDatabaseEntry\x12\x10\n" +
-	"\x03key\x18\x01 \x01(\tR\x03key\x123\n" +
-	"\x05value\x18\x02 \x01(\v2\x1d.tau.project.v1.DatabaseEntryR\x05value:\x028\x01\x1aZ\n" +
-	"\rFunctionEntry\x12\x10\n" +
-	"\x03key\x18\x01 \x01(\tR\x03key\x123\n" +
-	"\x05value\x18\x02 \x01(\v2\x1d.tau.project.v1.FunctionEntryR\x05value:\x028\x01\x1aP\n" +
-	"\bMcpEntry\x12\x10\n" +
-	"\x03key\x18\x01 \x01(\tR\x03key\x12.\n" +
-	"\x05value\x18\x02 \x01(\v2\x18.tau.project.v1.McpEntryR\x05value:\x028\x01\x1aT\n" +
-	"\n" +
-	"ModelEntry\x12\x10\n" +
-	"\x03key\x18\x01 \x01(\tR\x03key\x120\n" +
-	"\x05value\x18\x02 \x01(\v2\x1a.tau.project.v1.ModelEntryR\x05value:\x028\x01\x1aX\n" +
-	"\fSandboxEntry\x12\x10\n" +
-	"\x03key\x18\x01 \x01(\tR\x03key\x122\n" +
-	"\x05value\x18\x02 \x01(\v2\x1c.tau.project.v1.SandboxEntryR\x05value:\x028\x01\x1aV\n" +
-	"\vSecretEntry\x12\x10\n" +
-	"\x03key\x18\x01 \x01(\tR\x03key\x121\n" +
-	"\x05value\x18\x02 \x01(\v2\x1b.tau.project.v1.SecretEntryR\x05value:\x028\x01\x1aX\n" +
-	"\fStorageEntry\x12\x10\n" +
-	"\x03key\x18\x01 \x01(\tR\x03key\x122\n" +
-	"\x05value\x18\x02 \x01(\v2\x1c.tau.project.v1.StorageEntryR\x05value:\x028\x01\x1aV\n" +
-	"\vStreamEntry\x12\x10\n" +
-	"\x03key\x18\x01 \x01(\tR\x03key\x121\n" +
-	"\x05value\x18\x02 \x01(\v2\x1b.tau.project.v1.StreamEntryR\x05value:\x028\x01\x1aR\n" +
-	"\tSyncEntry\x12\x10\n" +
-	"\x03key\x18\x01 \x01(\tR\x03key\x12/\n" +
-	"\x05value\x18\x02 \x01(\v2\x19.tau.project.v1.SyncEntryR\x05value:\x028\x01\x1aV\n" +
-	"\vVolumeEntry\x12\x10\n" +
-	"\x03key\x18\x01 \x01(\tR\x03key\x121\n" +
-	"\x05value\x18\x02 \x01(\v2\x1b.tau.project.v1.VolumeEntryR\x05value:\x028\x01\x1aV\n" +
-	"\vWorkerEntry\x12\x10\n" +
-	"\x03key\x18\x01 \x01(\tR\x03key\x121\n" +
-	"\x05value\x18\x02 \x01(\v2\x1b.tau.project.v1.WorkerEntryR\x05value:\x028\x01\x1aZ\n" +
-	"\rWorkflowEntry\x12\x10\n" +
-	"\x03key\x18\x01 \x01(\tR\x03key\x123\n" +
-	"\x05value\x18\x02 \x01(\v2\x1d.tau.project.v1.WorkflowEntryR\x05value:\x028\x01\"T\n" +
-	"\x0eSshRoutesEntry\x12.\n" +
-	"\x06target\x18\x01 \x01(\v2\x16.tau.project.v1.TargetR\x06target\x12\x12\n" +
-	"\x04user\x18\x02 \x01(\tR\x04user\"\xb6\x14\n" +
-	"\vReplication\x12<\n" +
-	"\x05agent\x18\x01 \x03(\v2&.tau.project.v1.Replication.AgentEntryR\x05agent\x12\x18\n" +
-	"\abetween\x18\x02 \x03(\tR\abetween\x126\n" +
-	"\x03bus\x18\x03 \x03(\v2$.tau.project.v1.Replication.BusEntryR\x03bus\x12<\n" +
-	"\x05cache\x18\x04 \x03(\v2&.tau.project.v1.Replication.CacheEntryR\x05cache\x12B\n" +
-	"\achannel\x18\x05 \x03(\v2(.tau.project.v1.Replication.ChannelEntryR\achannel\x12E\n" +
-	"\bdatabase\x18\x06 \x03(\v2).tau.project.v1.Replication.DatabaseEntryR\bdatabase\x12 \n" +
-	"\vdescription\x18\a \x01(\tR\vdescription\x12E\n" +
-	"\bfunction\x18\b \x03(\v2).tau.project.v1.Replication.FunctionEntryR\bfunction\x12\x0e\n" +
-	"\x02id\x18\t \x01(\tR\x02id\x126\n" +
-	"\x03mcp\x18\n" +
-	" \x03(\v2$.tau.project.v1.Replication.McpEntryR\x03mcp\x12<\n" +
-	"\x05model\x18\v \x03(\v2&.tau.project.v1.Replication.ModelEntryR\x05model\x12\x12\n" +
-	"\x04name\x18\f \x01(\tR\x04name\x12-\n" +
-	"\x02of\x18\r \x01(\v2\x1d.tau.project.v1.ReplicationOfR\x02of\x12B\n" +
-	"\asandbox\x18\x0e \x03(\v2(.tau.project.v1.Replication.SandboxEntryR\asandbox\x12?\n" +
-	"\x06secret\x18\x0f \x03(\v2'.tau.project.v1.Replication.SecretEntryR\x06secret\x12B\n" +
-	"\astorage\x18\x10 \x03(\v2(.tau.project.v1.Replication.StorageEntryR\astorage\x12?\n" +
-	"\x06stream\x18\x11 \x03(\v2'.tau.project.v1.Replication.StreamEntryR\x06stream\x129\n" +
-	"\x04sync\x18\x12 \x03(\v2%.tau.project.v1.Replication.SyncEntryR\x04sync\x12\x12\n" +
-	"\x04tags\x18\x13 \x03(\tR\x04tags\x12?\n" +
-	"\x06volume\x18\x14 \x03(\v2'.tau.project.v1.Replication.VolumeEntryR\x06volume\x12?\n" +
-	"\x06worker\x18\x15 \x03(\v2'.tau.project.v1.Replication.WorkerEntryR\x06worker\x12E\n" +
-	"\bworkflow\x18\x16 \x03(\v2).tau.project.v1.Replication.WorkflowEntryR\bworkflow\x1aT\n" +
-	"\n" +
-	"AgentEntry\x12\x10\n" +
-	"\x03key\x18\x01 \x01(\tR\x03key\x120\n" +
-	"\x05value\x18\x02 \x01(\v2\x1a.tau.project.v1.AgentEntryR\x05value:\x028\x01\x1aP\n" +
-	"\bBusEntry\x12\x10\n" +
-	"\x03key\x18\x01 \x01(\tR\x03key\x12.\n" +
-	"\x05value\x18\x02 \x01(\v2\x18.tau.project.v1.BusEntryR\x05value:\x028\x01\x1aT\n" +
-	"\n" +
-	"CacheEntry\x12\x10\n" +
-	"\x03key\x18\x01 \x01(\tR\x03key\x120\n" +
-	"\x05value\x18\x02 \x01(\v2\x1a.tau.project.v1.CacheEntryR\x05value:\x028\x01\x1aX\n" +
-	"\fChannelEntry\x12\x10\n" +
-	"\x03key\x18\x01 \x01(\tR\x03key\x122\n" +
-	"\x05value\x18\x02 \x01(\v2\x1c.tau.project.v1.ChannelEntryR\x05value:\x028\x01\x1aZ\n" +
-	"\rDatabaseEntry\x12\x10\n" +
-	"\x03key\x18\x01 \x01(\tR\x03key\x123\n" +
-	"\x05value\x18\x02 \x01(\v2\x1d.tau.project.v1.DatabaseEntryR\x05value:\x028\x01\x1aZ\n" +
-	"\rFunctionEntry\x12\x10\n" +
-	"\x03key\x18\x01 \x01(\tR\x03key\x123\n" +
-	"\x05value\x18\x02 \x01(\v2\x1d.tau.project.v1.FunctionEntryR\x05value:\x028\x01\x1aP\n" +
-	"\bMcpEntry\x12\x10\n" +
-	"\x03key\x18\x01 \x01(\tR\x03key\x12.\n" +
-	"\x05value\x18\x02 \x01(\v2\x18.tau.project.v1.McpEntryR\x05value:\x028\x01\x1aT\n" +
-	"\n" +
-	"ModelEntry\x12\x10\n" +
-	"\x03key\x18\x01 \x01(\tR\x03key\x120\n" +
-	"\x05value\x18\x02 \x01(\v2\x1a.tau.project.v1.ModelEntryR\x05value:\x028\x01\x1aX\n" +
-	"\fSandboxEntry\x12\x10\n" +
-	"\x03key\x18\x01 \x01(\tR\x03key\x122\n" +
-	"\x05value\x18\x02 \x01(\v2\x1c.tau.project.v1.SandboxEntryR\x05value:\x028\x01\x1aV\n" +
-	"\vSecretEntry\x12\x10\n" +
-	"\x03key\x18\x01 \x01(\tR\x03key\x121\n" +
-	"\x05value\x18\x02 \x01(\v2\x1b.tau.project.v1.SecretEntryR\x05value:\x028\x01\x1aX\n" +
-	"\fStorageEntry\x12\x10\n" +
-	"\x03key\x18\x01 \x01(\tR\x03key\x122\n" +
-	"\x05value\x18\x02 \x01(\v2\x1c.tau.project.v1.StorageEntryR\x05value:\x028\x01\x1aV\n" +
-	"\vStreamEntry\x12\x10\n" +
-	"\x03key\x18\x01 \x01(\tR\x03key\x121\n" +
-	"\x05value\x18\x02 \x01(\v2\x1b.tau.project.v1.StreamEntryR\x05value:\x028\x01\x1aR\n" +
-	"\tSyncEntry\x12\x10\n" +
-	"\x03key\x18\x01 \x01(\tR\x03key\x12/\n" +
-	"\x05value\x18\x02 \x01(\v2\x19.tau.project.v1.SyncEntryR\x05value:\x028\x01\x1aV\n" +
-	"\vVolumeEntry\x12\x10\n" +
-	"\x03key\x18\x01 \x01(\tR\x03key\x121\n" +
-	"\x05value\x18\x02 \x01(\v2\x1b.tau.project.v1.VolumeEntryR\x05value:\x028\x01\x1aV\n" +
-	"\vWorkerEntry\x12\x10\n" +
-	"\x03key\x18\x01 \x01(\tR\x03key\x121\n" +
-	"\x05value\x18\x02 \x01(\v2\x1b.tau.project.v1.WorkerEntryR\x05value:\x028\x01\x1aZ\n" +
-	"\rWorkflowEntry\x12\x10\n" +
-	"\x03key\x18\x01 \x01(\tR\x03key\x123\n" +
-	"\x05value\x18\x02 \x01(\v2\x1d.tau.project.v1.WorkflowEntryR\x05value:\x028\x01\"U\n" +
-	"\rReplicationOf\x12\x12\n" +
-	"\x04kind\x18\x01 \x01(\tR\x04kind\x12\x12\n" +
-	"\x04name\x18\x02 \x01(\tR\x04name\x12\x1c\n" +
-	"\tnamespace\x18\x03 \x01(\tR\tnamespace\"\xeb\x14\n" +
-	"\x06Stream\x127\n" +
-	"\x05agent\x18\x01 \x03(\v2!.tau.project.v1.Stream.AgentEntryR\x05agent\x12:\n" +
-	"\n" +
-	"authorizer\x18\x02 \x01(\v2\x1a.tau.project.v1.AuthorizerR\n" +
-	"authorizer\x121\n" +
-	"\x03bus\x18\x03 \x03(\v2\x1f.tau.project.v1.Stream.BusEntryR\x03bus\x127\n" +
-	"\x05cache\x18\x04 \x03(\v2!.tau.project.v1.Stream.CacheEntryR\x05cache\x12=\n" +
-	"\achannel\x18\x05 \x03(\v2#.tau.project.v1.Stream.ChannelEntryR\achannel\x12C\n" +
-	"\vcredentials\x18\x06 \x01(\v2!.tau.project.v1.StreamCredentialsR\vcredentials\x12@\n" +
-	"\bdatabase\x18\a \x03(\v2$.tau.project.v1.Stream.DatabaseEntryR\bdatabase\x12 \n" +
-	"\vdescription\x18\b \x01(\tR\vdescription\x12\x16\n" +
-	"\x06engine\x18\t \x01(\tR\x06engine\x12@\n" +
-	"\bfunction\x18\n" +
-	" \x03(\v2$.tau.project.v1.Stream.FunctionEntryR\bfunction\x12\x12\n" +
-	"\x04host\x18\v \x01(\tR\x04host\x12\x0e\n" +
-	"\x02id\x18\f \x01(\tR\x02id\x121\n" +
-	"\x03mcp\x18\r \x03(\v2\x1f.tau.project.v1.Stream.McpEntryR\x03mcp\x127\n" +
-	"\x05model\x18\x0e \x03(\v2!.tau.project.v1.Stream.ModelEntryR\x05model\x12\x12\n" +
-	"\x04name\x18\x0f \x01(\tR\x04name\x12=\n" +
-	"\asandbox\x18\x10 \x03(\v2#.tau.project.v1.Stream.SandboxEntryR\asandbox\x12\x12\n" +
-	"\x04sasl\x18\x11 \x01(\tR\x04sasl\x12:\n" +
-	"\x06secret\x18\x12 \x03(\v2\".tau.project.v1.Stream.SecretEntryR\x06secret\x12=\n" +
-	"\astorage\x18\x13 \x03(\v2#.tau.project.v1.Stream.StorageEntryR\astorage\x12:\n" +
-	"\x06stream\x18\x14 \x03(\v2\".tau.project.v1.Stream.StreamEntryR\x06stream\x124\n" +
-	"\x04sync\x18\x15 \x03(\v2 .tau.project.v1.Stream.SyncEntryR\x04sync\x12\x12\n" +
-	"\x04tags\x18\x16 \x03(\tR\x04tags\x12\x10\n" +
-	"\x03tls\x18\x17 \x01(\tR\x03tls\x12:\n" +
-	"\x06volume\x18\x18 \x03(\v2\".tau.project.v1.Stream.VolumeEntryR\x06volume\x12:\n" +
-	"\x06worker\x18\x19 \x03(\v2\".tau.project.v1.Stream.WorkerEntryR\x06worker\x12@\n" +
-	"\bworkflow\x18\x1a \x03(\v2$.tau.project.v1.Stream.WorkflowEntryR\bworkflow\x1aT\n" +
-	"\n" +
-	"AgentEntry\x12\x10\n" +
-	"\x03key\x18\x01 \x01(\tR\x03key\x120\n" +
-	"\x05value\x18\x02 \x01(\v2\x1a.tau.project.v1.AgentEntryR\x05value:\x028\x01\x1aP\n" +
-	"\bBusEntry\x12\x10\n" +
-	"\x03key\x18\x01 \x01(\tR\x03key\x12.\n" +
-	"\x05value\x18\x02 \x01(\v2\x18.tau.project.v1.BusEntryR\x05value:\x028\x01\x1aT\n" +
-	"\n" +
-	"CacheEntry\x12\x10\n" +
-	"\x03key\x18\x01 \x01(\tR\x03key\x120\n" +
-	"\x05value\x18\x02 \x01(\v2\x1a.tau.project.v1.CacheEntryR\x05value:\x028\x01\x1aX\n" +
-	"\fChannelEntry\x12\x10\n" +
-	"\x03key\x18\x01 \x01(\tR\x03key\x122\n" +
-	"\x05value\x18\x02 \x01(\v2\x1c.tau.project.v1.ChannelEntryR\x05value:\x028\x01\x1aZ\n" +
-	"\rDatabaseEntry\x12\x10\n" +
-	"\x03key\x18\x01 \x01(\tR\x03key\x123\n" +
-	"\x05value\x18\x02 \x01(\v2\x1d.tau.project.v1.DatabaseEntryR\x05value:\x028\x01\x1aZ\n" +
-	"\rFunctionEntry\x12\x10\n" +
-	"\x03key\x18\x01 \x01(\tR\x03key\x123\n" +
-	"\x05value\x18\x02 \x01(\v2\x1d.tau.project.v1.FunctionEntryR\x05value:\x028\x01\x1aP\n" +
-	"\bMcpEntry\x12\x10\n" +
-	"\x03key\x18\x01 \x01(\tR\x03key\x12.\n" +
-	"\x05value\x18\x02 \x01(\v2\x18.tau.project.v1.McpEntryR\x05value:\x028\x01\x1aT\n" +
-	"\n" +
-	"ModelEntry\x12\x10\n" +
-	"\x03key\x18\x01 \x01(\tR\x03key\x120\n" +
-	"\x05value\x18\x02 \x01(\v2\x1a.tau.project.v1.ModelEntryR\x05value:\x028\x01\x1aX\n" +
-	"\fSandboxEntry\x12\x10\n" +
-	"\x03key\x18\x01 \x01(\tR\x03key\x122\n" +
-	"\x05value\x18\x02 \x01(\v2\x1c.tau.project.v1.SandboxEntryR\x05value:\x028\x01\x1aV\n" +
-	"\vSecretEntry\x12\x10\n" +
-	"\x03key\x18\x01 \x01(\tR\x03key\x121\n" +
-	"\x05value\x18\x02 \x01(\v2\x1b.tau.project.v1.SecretEntryR\x05value:\x028\x01\x1aX\n" +
-	"\fStorageEntry\x12\x10\n" +
-	"\x03key\x18\x01 \x01(\tR\x03key\x122\n" +
-	"\x05value\x18\x02 \x01(\v2\x1c.tau.project.v1.StorageEntryR\x05value:\x028\x01\x1aV\n" +
-	"\vStreamEntry\x12\x10\n" +
-	"\x03key\x18\x01 \x01(\tR\x03key\x121\n" +
-	"\x05value\x18\x02 \x01(\v2\x1b.tau.project.v1.StreamEntryR\x05value:\x028\x01\x1aR\n" +
-	"\tSyncEntry\x12\x10\n" +
-	"\x03key\x18\x01 \x01(\tR\x03key\x12/\n" +
-	"\x05value\x18\x02 \x01(\v2\x19.tau.project.v1.SyncEntryR\x05value:\x028\x01\x1aV\n" +
-	"\vVolumeEntry\x12\x10\n" +
-	"\x03key\x18\x01 \x01(\tR\x03key\x121\n" +
-	"\x05value\x18\x02 \x01(\v2\x1b.tau.project.v1.VolumeEntryR\x05value:\x028\x01\x1aV\n" +
-	"\vWorkerEntry\x12\x10\n" +
-	"\x03key\x18\x01 \x01(\tR\x03key\x121\n" +
-	"\x05value\x18\x02 \x01(\v2\x1b.tau.project.v1.WorkerEntryR\x05value:\x028\x01\x1aZ\n" +
-	"\rWorkflowEntry\x12\x10\n" +
-	"\x03key\x18\x01 \x01(\tR\x03key\x123\n" +
-	"\x05value\x18\x02 \x01(\v2\x1d.tau.project.v1.WorkflowEntryR\x05value:\x028\x01\"E\n" +
-	"\x11StreamCredentials\x12\x12\n" +
-	"\x04name\x18\x01 \x01(\tR\x04name\x12\x1c\n" +
-	"\tnamespace\x18\x02 \x01(\tR\tnamespace\"\xda\x13\n" +
-	"\x03Bus\x124\n" +
-	"\x05agent\x18\x01 \x03(\v2\x1e.tau.project.v1.Bus.AgentEntryR\x05agent\x12:\n" +
-	"\n" +
-	"authorizer\x18\x02 \x01(\v2\x1a.tau.project.v1.AuthorizerR\n" +
-	"authorizer\x12.\n" +
-	"\x03bus\x18\x03 \x03(\v2\x1c.tau.project.v1.Bus.BusEntryR\x03bus\x124\n" +
-	"\x05cache\x18\x04 \x03(\v2\x1e.tau.project.v1.Bus.CacheEntryR\x05cache\x12:\n" +
-	"\achannel\x18\x05 \x03(\v2 .tau.project.v1.Bus.ChannelEntryR\achannel\x12=\n" +
-	"\bdatabase\x18\x06 \x03(\v2!.tau.project.v1.Bus.DatabaseEntryR\bdatabase\x12 \n" +
-	"\vdescription\x18\a \x01(\tR\vdescription\x12=\n" +
-	"\bfunction\x18\b \x03(\v2!.tau.project.v1.Bus.FunctionEntryR\bfunction\x12\x0e\n" +
-	"\x02id\x18\t \x01(\tR\x02id\x127\n" +
-	"\tinstances\x18\n" +
-	" \x01(\v2\x19.tau.project.v1.InstancesR\tinstances\x12.\n" +
-	"\x03mcp\x18\v \x03(\v2\x1c.tau.project.v1.Bus.McpEntryR\x03mcp\x124\n" +
-	"\x05model\x18\f \x03(\v2\x1e.tau.project.v1.Bus.ModelEntryR\x05model\x12\x12\n" +
-	"\x04name\x18\r \x01(\tR\x04name\x12:\n" +
-	"\asandbox\x18\x0e \x03(\v2 .tau.project.v1.Bus.SandboxEntryR\asandbox\x127\n" +
-	"\x06secret\x18\x0f \x03(\v2\x1f.tau.project.v1.Bus.SecretEntryR\x06secret\x12:\n" +
-	"\astorage\x18\x10 \x03(\v2 .tau.project.v1.Bus.StorageEntryR\astorage\x127\n" +
-	"\x06stream\x18\x11 \x03(\v2\x1f.tau.project.v1.Bus.StreamEntryR\x06stream\x121\n" +
-	"\x04sync\x18\x12 \x03(\v2\x1d.tau.project.v1.Bus.SyncEntryR\x04sync\x12\x12\n" +
-	"\x04tags\x18\x13 \x03(\tR\x04tags\x127\n" +
-	"\x06volume\x18\x14 \x03(\v2\x1f.tau.project.v1.Bus.VolumeEntryR\x06volume\x127\n" +
-	"\x06worker\x18\x15 \x03(\v2\x1f.tau.project.v1.Bus.WorkerEntryR\x06worker\x12=\n" +
-	"\bworkflow\x18\x16 \x03(\v2!.tau.project.v1.Bus.WorkflowEntryR\bworkflow\x1aT\n" +
-	"\n" +
-	"AgentEntry\x12\x10\n" +
-	"\x03key\x18\x01 \x01(\tR\x03key\x120\n" +
-	"\x05value\x18\x02 \x01(\v2\x1a.tau.project.v1.AgentEntryR\x05value:\x028\x01\x1aP\n" +
-	"\bBusEntry\x12\x10\n" +
-	"\x03key\x18\x01 \x01(\tR\x03key\x12.\n" +
-	"\x05value\x18\x02 \x01(\v2\x18.tau.project.v1.BusEntryR\x05value:\x028\x01\x1aT\n" +
-	"\n" +
-	"CacheEntry\x12\x10\n" +
-	"\x03key\x18\x01 \x01(\tR\x03key\x120\n" +
-	"\x05value\x18\x02 \x01(\v2\x1a.tau.project.v1.CacheEntryR\x05value:\x028\x01\x1aX\n" +
-	"\fChannelEntry\x12\x10\n" +
-	"\x03key\x18\x01 \x01(\tR\x03key\x122\n" +
-	"\x05value\x18\x02 \x01(\v2\x1c.tau.project.v1.ChannelEntryR\x05value:\x028\x01\x1aZ\n" +
-	"\rDatabaseEntry\x12\x10\n" +
-	"\x03key\x18\x01 \x01(\tR\x03key\x123\n" +
-	"\x05value\x18\x02 \x01(\v2\x1d.tau.project.v1.DatabaseEntryR\x05value:\x028\x01\x1aZ\n" +
-	"\rFunctionEntry\x12\x10\n" +
-	"\x03key\x18\x01 \x01(\tR\x03key\x123\n" +
-	"\x05value\x18\x02 \x01(\v2\x1d.tau.project.v1.FunctionEntryR\x05value:\x028\x01\x1aP\n" +
-	"\bMcpEntry\x12\x10\n" +
-	"\x03key\x18\x01 \x01(\tR\x03key\x12.\n" +
-	"\x05value\x18\x02 \x01(\v2\x18.tau.project.v1.McpEntryR\x05value:\x028\x01\x1aT\n" +
-	"\n" +
-	"ModelEntry\x12\x10\n" +
-	"\x03key\x18\x01 \x01(\tR\x03key\x120\n" +
-	"\x05value\x18\x02 \x01(\v2\x1a.tau.project.v1.ModelEntryR\x05value:\x028\x01\x1aX\n" +
-	"\fSandboxEntry\x12\x10\n" +
-	"\x03key\x18\x01 \x01(\tR\x03key\x122\n" +
-	"\x05value\x18\x02 \x01(\v2\x1c.tau.project.v1.SandboxEntryR\x05value:\x028\x01\x1aV\n" +
-	"\vSecretEntry\x12\x10\n" +
-	"\x03key\x18\x01 \x01(\tR\x03key\x121\n" +
-	"\x05value\x18\x02 \x01(\v2\x1b.tau.project.v1.SecretEntryR\x05value:\x028\x01\x1aX\n" +
-	"\fStorageEntry\x12\x10\n" +
-	"\x03key\x18\x01 \x01(\tR\x03key\x122\n" +
-	"\x05value\x18\x02 \x01(\v2\x1c.tau.project.v1.StorageEntryR\x05value:\x028\x01\x1aV\n" +
-	"\vStreamEntry\x12\x10\n" +
-	"\x03key\x18\x01 \x01(\tR\x03key\x121\n" +
-	"\x05value\x18\x02 \x01(\v2\x1b.tau.project.v1.StreamEntryR\x05value:\x028\x01\x1aR\n" +
-	"\tSyncEntry\x12\x10\n" +
-	"\x03key\x18\x01 \x01(\tR\x03key\x12/\n" +
-	"\x05value\x18\x02 \x01(\v2\x19.tau.project.v1.SyncEntryR\x05value:\x028\x01\x1aV\n" +
-	"\vVolumeEntry\x12\x10\n" +
-	"\x03key\x18\x01 \x01(\tR\x03key\x121\n" +
-	"\x05value\x18\x02 \x01(\v2\x1b.tau.project.v1.VolumeEntryR\x05value:\x028\x01\x1aV\n" +
-	"\vWorkerEntry\x12\x10\n" +
-	"\x03key\x18\x01 \x01(\tR\x03key\x121\n" +
-	"\x05value\x18\x02 \x01(\v2\x1b.tau.project.v1.WorkerEntryR\x05value:\x028\x01\x1aZ\n" +
-	"\rWorkflowEntry\x12\x10\n" +
-	"\x03key\x18\x01 \x01(\tR\x03key\x123\n" +
-	"\x05value\x18\x02 \x01(\v2\x1d.tau.project.v1.WorkflowEntryR\x05value:\x028\x01\"\xd1\x13\n" +
-	"\x03Mcp\x124\n" +
-	"\x05agent\x18\x01 \x03(\v2\x1e.tau.project.v1.Mcp.AgentEntryR\x05agent\x12:\n" +
-	"\n" +
-	"authorizer\x18\x02 \x01(\v2\x1a.tau.project.v1.AuthorizerR\n" +
-	"authorizer\x12.\n" +
-	"\x03bus\x18\x03 \x03(\v2\x1c.tau.project.v1.Mcp.BusEntryR\x03bus\x124\n" +
-	"\x05cache\x18\x04 \x03(\v2\x1e.tau.project.v1.Mcp.CacheEntryR\x05cache\x12:\n" +
-	"\achannel\x18\x05 \x03(\v2 .tau.project.v1.Mcp.ChannelEntryR\achannel\x12=\n" +
-	"\bdatabase\x18\x06 \x03(\v2!.tau.project.v1.Mcp.DatabaseEntryR\bdatabase\x12 \n" +
-	"\vdescription\x18\a \x01(\tR\vdescription\x12=\n" +
-	"\bfunction\x18\b \x03(\v2!.tau.project.v1.Mcp.FunctionEntryR\bfunction\x12\x0e\n" +
-	"\x02id\x18\t \x01(\tR\x02id\x12.\n" +
-	"\x03mcp\x18\n" +
-	" \x03(\v2\x1c.tau.project.v1.Mcp.McpEntryR\x03mcp\x124\n" +
-	"\x05model\x18\v \x03(\v2\x1e.tau.project.v1.Mcp.ModelEntryR\x05model\x12\x12\n" +
-	"\x04name\x18\f \x01(\tR\x04name\x12:\n" +
-	"\asandbox\x18\r \x03(\v2 .tau.project.v1.Mcp.SandboxEntryR\asandbox\x127\n" +
-	"\x06secret\x18\x0e \x03(\v2\x1f.tau.project.v1.Mcp.SecretEntryR\x06secret\x12:\n" +
-	"\astorage\x18\x0f \x03(\v2 .tau.project.v1.Mcp.StorageEntryR\astorage\x127\n" +
-	"\x06stream\x18\x10 \x03(\v2\x1f.tau.project.v1.Mcp.StreamEntryR\x06stream\x121\n" +
-	"\x04sync\x18\x11 \x03(\v2\x1d.tau.project.v1.Mcp.SyncEntryR\x04sync\x12\x12\n" +
-	"\x04tags\x18\x12 \x03(\tR\x04tags\x12.\n" +
-	"\x05tools\x18\x13 \x01(\v2\x18.tau.project.v1.McpToolsR\x05tools\x127\n" +
-	"\x06volume\x18\x14 \x03(\v2\x1f.tau.project.v1.Mcp.VolumeEntryR\x06volume\x127\n" +
-	"\x06worker\x18\x15 \x03(\v2\x1f.tau.project.v1.Mcp.WorkerEntryR\x06worker\x12=\n" +
-	"\bworkflow\x18\x16 \x03(\v2!.tau.project.v1.Mcp.WorkflowEntryR\bworkflow\x1aT\n" +
+	"authorizer\x18\xf3ۼ\x95\x01 \x01(\v2\x1a.tau.project.v1.AuthorizerR\n" +
+	"authorizer\x122\n" +
+	"\x03bus\x18\xb4\xf3\xd5\xfe\x01 \x03(\v2\x1c.tau.project.v1.Ssh.BusEntryR\x03bus\x127\n" +
+	"\x05cache\x18\xb7\xef\xf62 \x03(\v2\x1e.tau.project.v1.Ssh.CacheEntryR\x05cache\x12=\n" +
+	"\achannel\x18\xf6\xb4\x89\x0e \x03(\v2 .tau.project.v1.Ssh.ChannelEntryR\achannel\x12@\n" +
+	"\bdatabase\x18\xae\xea\x97\v \x03(\v2!.tau.project.v1.Ssh.DatabaseEntryR\bdatabase\x12$\n" +
+	"\vdescription\x18\xbb\x86\xbd\xa3\x01 \x01(\tR\vdescription\x12A\n" +
+	"\bfunction\x18֫\xd9\xf6\x01 \x03(\v2!.tau.project.v1.Ssh.FunctionEntryR\bfunction\x12\x12\n" +
+	"\x02id\x18\xb2\xe5\xe1\xb9\x01 \x01(\tR\x02id\x121\n" +
+	"\x03mcp\x18\xc2\xf7\xa3] \x03(\v2\x1c.tau.project.v1.Ssh.McpEntryR\x03mcp\x128\n" +
+	"\x05model\x18\xd0\xfb\xad\x84\x01 \x03(\v2\x1e.tau.project.v1.Ssh.ModelEntryR\x05model\x12\x15\n" +
+	"\x04name\x18\xf3\xa2\xe7i \x01(\tR\x04name\x129\n" +
+	"\x06routes\x18\xd2\xc8\xedh \x03(\v2\x1e.tau.project.v1.SshRoutesEntryR\x06routes\x12>\n" +
+	"\asandbox\x18\x83\xe9\xff\xd0\x01 \x03(\v2 .tau.project.v1.Ssh.SandboxEntryR\asandbox\x12:\n" +
+	"\x06secret\x18\xb5\xf1\xf13 \x03(\v2\x1f.tau.project.v1.Ssh.SecretEntryR\x06secret\x12=\n" +
+	"\astorage\x18ϼ\xaa\x0e \x03(\v2 .tau.project.v1.Ssh.StorageEntryR\astorage\x12;\n" +
+	"\x06stream\x18\xa0\xf2\xbd\xfb\x01 \x03(\v2\x1f.tau.project.v1.Ssh.StreamEntryR\x06stream\x124\n" +
+	"\x04sync\x18\x83\xa7\xebK \x03(\v2\x1d.tau.project.v1.Ssh.SyncEntryR\x04sync\x12\x16\n" +
+	"\x04tags\x18\xe8\x95ܠ\x01 \x03(\tR\x04tags\x12:\n" +
+	"\x06volume\x18\xe1\xe2\x81w \x03(\v2\x1f.tau.project.v1.Ssh.VolumeEntryR\x06volume\x12;\n" +
+	"\x06worker\x18䕹\xae\x01 \x03(\v2\x1f.tau.project.v1.Ssh.WorkerEntryR\x06worker\x12A\n" +
+	"\bworkflow\x18\xf0\xf7\xb5\x8b\x01 \x03(\v2!.tau.project.v1.Ssh.WorkflowEntryR\bworkflow\x1aT\n" +
 	"\n" +
 	"AgentEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x120\n" +
@@ -15317,39 +14976,195 @@ const file_tau_project_v1_project_proto_rawDesc = "" +
 	"\rWorkflowEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x123\n" +
 	"\x05value\x18\x02 \x01(\v2\x1d.tau.project.v1.WorkflowEntryR\x05value:\x028\x01\"[\n" +
-	"\bMcpTools\x12\x1f\n" +
-	"\vcache_scope\x18\x01 \x01(\tR\n" +
-	"cacheScope\x12 \n" +
-	"\tcache_ttl\x18\x02 \x01(\x03H\x00R\bcacheTtl\x88\x01\x01B\f\n" +
+	"\x0eSshRoutesEntry\x122\n" +
+	"\x06target\x18\x9a\xa0\x82\x93\x01 \x01(\v2\x16.tau.project.v1.TargetR\x06target\x12\x15\n" +
+	"\x04user\x18\x96\xdd\xe1\x03 \x01(\tR\x04user\"\x82\x15\n" +
+	"\vReplication\x12?\n" +
+	"\x05agent\x18\xe1\xfa\x9f\x7f \x03(\v2&.tau.project.v1.Replication.AgentEntryR\x05agent\x12\x1b\n" +
+	"\abetween\x18彸' \x03(\tR\abetween\x12:\n" +
+	"\x03bus\x18\xb4\xf3\xd5\xfe\x01 \x03(\v2$.tau.project.v1.Replication.BusEntryR\x03bus\x12?\n" +
+	"\x05cache\x18\xb7\xef\xf62 \x03(\v2&.tau.project.v1.Replication.CacheEntryR\x05cache\x12E\n" +
+	"\achannel\x18\xf6\xb4\x89\x0e \x03(\v2(.tau.project.v1.Replication.ChannelEntryR\achannel\x12H\n" +
+	"\bdatabase\x18\xae\xea\x97\v \x03(\v2).tau.project.v1.Replication.DatabaseEntryR\bdatabase\x12$\n" +
+	"\vdescription\x18\xbb\x86\xbd\xa3\x01 \x01(\tR\vdescription\x12I\n" +
+	"\bfunction\x18֫\xd9\xf6\x01 \x03(\v2).tau.project.v1.Replication.FunctionEntryR\bfunction\x12\x12\n" +
+	"\x02id\x18\xb2\xe5\xe1\xb9\x01 \x01(\tR\x02id\x129\n" +
+	"\x03mcp\x18\xc2\xf7\xa3] \x03(\v2$.tau.project.v1.Replication.McpEntryR\x03mcp\x12@\n" +
+	"\x05model\x18\xd0\xfb\xad\x84\x01 \x03(\v2&.tau.project.v1.Replication.ModelEntryR\x05model\x12\x15\n" +
+	"\x04name\x18\xf3\xa2\xe7i \x01(\tR\x04name\x120\n" +
+	"\x02of\x18\x8c\x98\xd1I \x01(\v2\x1d.tau.project.v1.ReplicationOfR\x02of\x12F\n" +
+	"\asandbox\x18\x83\xe9\xff\xd0\x01 \x03(\v2(.tau.project.v1.Replication.SandboxEntryR\asandbox\x12B\n" +
+	"\x06secret\x18\xb5\xf1\xf13 \x03(\v2'.tau.project.v1.Replication.SecretEntryR\x06secret\x12E\n" +
+	"\astorage\x18ϼ\xaa\x0e \x03(\v2(.tau.project.v1.Replication.StorageEntryR\astorage\x12C\n" +
+	"\x06stream\x18\xa0\xf2\xbd\xfb\x01 \x03(\v2'.tau.project.v1.Replication.StreamEntryR\x06stream\x12<\n" +
+	"\x04sync\x18\x83\xa7\xebK \x03(\v2%.tau.project.v1.Replication.SyncEntryR\x04sync\x12\x16\n" +
+	"\x04tags\x18\xe8\x95ܠ\x01 \x03(\tR\x04tags\x12B\n" +
+	"\x06volume\x18\xe1\xe2\x81w \x03(\v2'.tau.project.v1.Replication.VolumeEntryR\x06volume\x12C\n" +
+	"\x06worker\x18䕹\xae\x01 \x03(\v2'.tau.project.v1.Replication.WorkerEntryR\x06worker\x12I\n" +
+	"\bworkflow\x18\xf0\xf7\xb5\x8b\x01 \x03(\v2).tau.project.v1.Replication.WorkflowEntryR\bworkflow\x1aT\n" +
 	"\n" +
-	"_cache_ttl\"\xb5\x14\n" +
-	"\aChannel\x128\n" +
-	"\x05agent\x18\x01 \x03(\v2\".tau.project.v1.Channel.AgentEntryR\x05agent\x12:\n" +
+	"AgentEntry\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\tR\x03key\x120\n" +
+	"\x05value\x18\x02 \x01(\v2\x1a.tau.project.v1.AgentEntryR\x05value:\x028\x01\x1aP\n" +
+	"\bBusEntry\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\tR\x03key\x12.\n" +
+	"\x05value\x18\x02 \x01(\v2\x18.tau.project.v1.BusEntryR\x05value:\x028\x01\x1aT\n" +
 	"\n" +
-	"authorizer\x18\x02 \x01(\v2\x1a.tau.project.v1.AuthorizerR\n" +
+	"CacheEntry\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\tR\x03key\x120\n" +
+	"\x05value\x18\x02 \x01(\v2\x1a.tau.project.v1.CacheEntryR\x05value:\x028\x01\x1aX\n" +
+	"\fChannelEntry\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\tR\x03key\x122\n" +
+	"\x05value\x18\x02 \x01(\v2\x1c.tau.project.v1.ChannelEntryR\x05value:\x028\x01\x1aZ\n" +
+	"\rDatabaseEntry\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\tR\x03key\x123\n" +
+	"\x05value\x18\x02 \x01(\v2\x1d.tau.project.v1.DatabaseEntryR\x05value:\x028\x01\x1aZ\n" +
+	"\rFunctionEntry\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\tR\x03key\x123\n" +
+	"\x05value\x18\x02 \x01(\v2\x1d.tau.project.v1.FunctionEntryR\x05value:\x028\x01\x1aP\n" +
+	"\bMcpEntry\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\tR\x03key\x12.\n" +
+	"\x05value\x18\x02 \x01(\v2\x18.tau.project.v1.McpEntryR\x05value:\x028\x01\x1aT\n" +
+	"\n" +
+	"ModelEntry\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\tR\x03key\x120\n" +
+	"\x05value\x18\x02 \x01(\v2\x1a.tau.project.v1.ModelEntryR\x05value:\x028\x01\x1aX\n" +
+	"\fSandboxEntry\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\tR\x03key\x122\n" +
+	"\x05value\x18\x02 \x01(\v2\x1c.tau.project.v1.SandboxEntryR\x05value:\x028\x01\x1aV\n" +
+	"\vSecretEntry\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\tR\x03key\x121\n" +
+	"\x05value\x18\x02 \x01(\v2\x1b.tau.project.v1.SecretEntryR\x05value:\x028\x01\x1aX\n" +
+	"\fStorageEntry\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\tR\x03key\x122\n" +
+	"\x05value\x18\x02 \x01(\v2\x1c.tau.project.v1.StorageEntryR\x05value:\x028\x01\x1aV\n" +
+	"\vStreamEntry\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\tR\x03key\x121\n" +
+	"\x05value\x18\x02 \x01(\v2\x1b.tau.project.v1.StreamEntryR\x05value:\x028\x01\x1aR\n" +
+	"\tSyncEntry\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\tR\x03key\x12/\n" +
+	"\x05value\x18\x02 \x01(\v2\x19.tau.project.v1.SyncEntryR\x05value:\x028\x01\x1aV\n" +
+	"\vVolumeEntry\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\tR\x03key\x121\n" +
+	"\x05value\x18\x02 \x01(\v2\x1b.tau.project.v1.VolumeEntryR\x05value:\x028\x01\x1aV\n" +
+	"\vWorkerEntry\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\tR\x03key\x121\n" +
+	"\x05value\x18\x02 \x01(\v2\x1b.tau.project.v1.WorkerEntryR\x05value:\x028\x01\x1aZ\n" +
+	"\rWorkflowEntry\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\tR\x03key\x123\n" +
+	"\x05value\x18\x02 \x01(\v2\x1d.tau.project.v1.WorkflowEntryR\x05value:\x028\x01\"_\n" +
+	"\rReplicationOf\x12\x16\n" +
+	"\x04kind\x18\xa2\xfb\xcf\xc8\x01 \x01(\tR\x04kind\x12\x15\n" +
+	"\x04name\x18\xf3\xa2\xe7i \x01(\tR\x04name\x12\x1f\n" +
+	"\tnamespace\x18\xff\xab\xbaV \x01(\tR\tnamespace\"\xc5\x15\n" +
+	"\x06Stream\x12:\n" +
+	"\x05agent\x18\xe1\xfa\x9f\x7f \x03(\v2!.tau.project.v1.Stream.AgentEntryR\x05agent\x12>\n" +
+	"\n" +
+	"authorizer\x18\xf3ۼ\x95\x01 \x01(\v2\x1a.tau.project.v1.AuthorizerR\n" +
+	"authorizer\x125\n" +
+	"\x03bus\x18\xb4\xf3\xd5\xfe\x01 \x03(\v2\x1f.tau.project.v1.Stream.BusEntryR\x03bus\x12:\n" +
+	"\x05cache\x18\xb7\xef\xf62 \x03(\v2!.tau.project.v1.Stream.CacheEntryR\x05cache\x12@\n" +
+	"\achannel\x18\xf6\xb4\x89\x0e \x03(\v2#.tau.project.v1.Stream.ChannelEntryR\achannel\x12F\n" +
+	"\vcredentials\x18\x99\xf6\xf6G \x01(\v2!.tau.project.v1.StreamCredentialsR\vcredentials\x12C\n" +
+	"\bdatabase\x18\xae\xea\x97\v \x03(\v2$.tau.project.v1.Stream.DatabaseEntryR\bdatabase\x12$\n" +
+	"\vdescription\x18\xbb\x86\xbd\xa3\x01 \x01(\tR\vdescription\x12\x19\n" +
+	"\x06engine\x18\x83\xef\x97p \x01(\tR\x06engine\x12D\n" +
+	"\bfunction\x18֫\xd9\xf6\x01 \x03(\v2$.tau.project.v1.Stream.FunctionEntryR\bfunction\x12\x15\n" +
+	"\x04host\x18\xe5\xf9\xfa\x7f \x01(\tR\x04host\x12\x12\n" +
+	"\x02id\x18\xb2\xe5\xe1\xb9\x01 \x01(\tR\x02id\x124\n" +
+	"\x03mcp\x18\xc2\xf7\xa3] \x03(\v2\x1f.tau.project.v1.Stream.McpEntryR\x03mcp\x12;\n" +
+	"\x05model\x18\xd0\xfb\xad\x84\x01 \x03(\v2!.tau.project.v1.Stream.ModelEntryR\x05model\x12\x15\n" +
+	"\x04name\x18\xf3\xa2\xe7i \x01(\tR\x04name\x12A\n" +
+	"\asandbox\x18\x83\xe9\xff\xd0\x01 \x03(\v2#.tau.project.v1.Stream.SandboxEntryR\asandbox\x12\x15\n" +
+	"\x04sasl\x18ձ\xd1? \x01(\tR\x04sasl\x12=\n" +
+	"\x06secret\x18\xb5\xf1\xf13 \x03(\v2\".tau.project.v1.Stream.SecretEntryR\x06secret\x12@\n" +
+	"\astorage\x18ϼ\xaa\x0e \x03(\v2#.tau.project.v1.Stream.StorageEntryR\astorage\x12>\n" +
+	"\x06stream\x18\xa0\xf2\xbd\xfb\x01 \x03(\v2\".tau.project.v1.Stream.StreamEntryR\x06stream\x127\n" +
+	"\x04sync\x18\x83\xa7\xebK \x03(\v2 .tau.project.v1.Stream.SyncEntryR\x04sync\x12\x16\n" +
+	"\x04tags\x18\xe8\x95ܠ\x01 \x03(\tR\x04tags\x12\x14\n" +
+	"\x03tls\x18\xe0\x9a\xdf\xd0\x01 \x01(\tR\x03tls\x12=\n" +
+	"\x06volume\x18\xe1\xe2\x81w \x03(\v2\".tau.project.v1.Stream.VolumeEntryR\x06volume\x12>\n" +
+	"\x06worker\x18䕹\xae\x01 \x03(\v2\".tau.project.v1.Stream.WorkerEntryR\x06worker\x12D\n" +
+	"\bworkflow\x18\xf0\xf7\xb5\x8b\x01 \x03(\v2$.tau.project.v1.Stream.WorkflowEntryR\bworkflow\x1aT\n" +
+	"\n" +
+	"AgentEntry\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\tR\x03key\x120\n" +
+	"\x05value\x18\x02 \x01(\v2\x1a.tau.project.v1.AgentEntryR\x05value:\x028\x01\x1aP\n" +
+	"\bBusEntry\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\tR\x03key\x12.\n" +
+	"\x05value\x18\x02 \x01(\v2\x18.tau.project.v1.BusEntryR\x05value:\x028\x01\x1aT\n" +
+	"\n" +
+	"CacheEntry\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\tR\x03key\x120\n" +
+	"\x05value\x18\x02 \x01(\v2\x1a.tau.project.v1.CacheEntryR\x05value:\x028\x01\x1aX\n" +
+	"\fChannelEntry\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\tR\x03key\x122\n" +
+	"\x05value\x18\x02 \x01(\v2\x1c.tau.project.v1.ChannelEntryR\x05value:\x028\x01\x1aZ\n" +
+	"\rDatabaseEntry\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\tR\x03key\x123\n" +
+	"\x05value\x18\x02 \x01(\v2\x1d.tau.project.v1.DatabaseEntryR\x05value:\x028\x01\x1aZ\n" +
+	"\rFunctionEntry\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\tR\x03key\x123\n" +
+	"\x05value\x18\x02 \x01(\v2\x1d.tau.project.v1.FunctionEntryR\x05value:\x028\x01\x1aP\n" +
+	"\bMcpEntry\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\tR\x03key\x12.\n" +
+	"\x05value\x18\x02 \x01(\v2\x18.tau.project.v1.McpEntryR\x05value:\x028\x01\x1aT\n" +
+	"\n" +
+	"ModelEntry\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\tR\x03key\x120\n" +
+	"\x05value\x18\x02 \x01(\v2\x1a.tau.project.v1.ModelEntryR\x05value:\x028\x01\x1aX\n" +
+	"\fSandboxEntry\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\tR\x03key\x122\n" +
+	"\x05value\x18\x02 \x01(\v2\x1c.tau.project.v1.SandboxEntryR\x05value:\x028\x01\x1aV\n" +
+	"\vSecretEntry\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\tR\x03key\x121\n" +
+	"\x05value\x18\x02 \x01(\v2\x1b.tau.project.v1.SecretEntryR\x05value:\x028\x01\x1aX\n" +
+	"\fStorageEntry\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\tR\x03key\x122\n" +
+	"\x05value\x18\x02 \x01(\v2\x1c.tau.project.v1.StorageEntryR\x05value:\x028\x01\x1aV\n" +
+	"\vStreamEntry\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\tR\x03key\x121\n" +
+	"\x05value\x18\x02 \x01(\v2\x1b.tau.project.v1.StreamEntryR\x05value:\x028\x01\x1aR\n" +
+	"\tSyncEntry\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\tR\x03key\x12/\n" +
+	"\x05value\x18\x02 \x01(\v2\x19.tau.project.v1.SyncEntryR\x05value:\x028\x01\x1aV\n" +
+	"\vVolumeEntry\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\tR\x03key\x121\n" +
+	"\x05value\x18\x02 \x01(\v2\x1b.tau.project.v1.VolumeEntryR\x05value:\x028\x01\x1aV\n" +
+	"\vWorkerEntry\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\tR\x03key\x121\n" +
+	"\x05value\x18\x02 \x01(\v2\x1b.tau.project.v1.WorkerEntryR\x05value:\x028\x01\x1aZ\n" +
+	"\rWorkflowEntry\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\tR\x03key\x123\n" +
+	"\x05value\x18\x02 \x01(\v2\x1d.tau.project.v1.WorkflowEntryR\x05value:\x028\x01\"K\n" +
+	"\x11StreamCredentials\x12\x15\n" +
+	"\x04name\x18\xf3\xa2\xe7i \x01(\tR\x04name\x12\x1f\n" +
+	"\tnamespace\x18\xff\xab\xbaV \x01(\tR\tnamespace\"\xa7\x14\n" +
+	"\x03Bus\x127\n" +
+	"\x05agent\x18\xe1\xfa\x9f\x7f \x03(\v2\x1e.tau.project.v1.Bus.AgentEntryR\x05agent\x12>\n" +
+	"\n" +
+	"authorizer\x18\xf3ۼ\x95\x01 \x01(\v2\x1a.tau.project.v1.AuthorizerR\n" +
 	"authorizer\x122\n" +
-	"\x03bus\x18\x03 \x03(\v2 .tau.project.v1.Channel.BusEntryR\x03bus\x128\n" +
-	"\x05cache\x18\x04 \x03(\v2\".tau.project.v1.Channel.CacheEntryR\x05cache\x12>\n" +
-	"\achannel\x18\x05 \x03(\v2$.tau.project.v1.Channel.ChannelEntryR\achannel\x12A\n" +
-	"\bdatabase\x18\x06 \x03(\v2%.tau.project.v1.Channel.DatabaseEntryR\bdatabase\x12 \n" +
-	"\vdescription\x18\a \x01(\tR\vdescription\x12A\n" +
-	"\bfunction\x18\b \x03(\v2%.tau.project.v1.Channel.FunctionEntryR\bfunction\x12\x0e\n" +
-	"\x02id\x18\t \x01(\tR\x02id\x122\n" +
-	"\x03mcp\x18\n" +
-	" \x03(\v2 .tau.project.v1.Channel.McpEntryR\x03mcp\x128\n" +
-	"\x05model\x18\v \x03(\v2\".tau.project.v1.Channel.ModelEntryR\x05model\x12\x12\n" +
-	"\x04name\x18\f \x01(\tR\x04name\x12\x1a\n" +
-	"\bprotocol\x18\r \x01(\tR\bprotocol\x12>\n" +
-	"\asandbox\x18\x0e \x03(\v2$.tau.project.v1.Channel.SandboxEntryR\asandbox\x12;\n" +
-	"\x06secret\x18\x0f \x03(\v2#.tau.project.v1.Channel.SecretEntryR\x06secret\x122\n" +
-	"\x05serve\x18\x10 \x01(\v2\x1c.tau.project.v1.ChannelServeR\x05serve\x12>\n" +
-	"\astorage\x18\x11 \x03(\v2$.tau.project.v1.Channel.StorageEntryR\astorage\x12;\n" +
-	"\x06stream\x18\x12 \x03(\v2#.tau.project.v1.Channel.StreamEntryR\x06stream\x125\n" +
-	"\x04sync\x18\x13 \x03(\v2!.tau.project.v1.Channel.SyncEntryR\x04sync\x12\x12\n" +
-	"\x04tags\x18\x14 \x03(\tR\x04tags\x12;\n" +
-	"\x06volume\x18\x15 \x03(\v2#.tau.project.v1.Channel.VolumeEntryR\x06volume\x12;\n" +
-	"\x06worker\x18\x16 \x03(\v2#.tau.project.v1.Channel.WorkerEntryR\x06worker\x12A\n" +
-	"\bworkflow\x18\x17 \x03(\v2%.tau.project.v1.Channel.WorkflowEntryR\bworkflow\x1aT\n" +
+	"\x03bus\x18\xb4\xf3\xd5\xfe\x01 \x03(\v2\x1c.tau.project.v1.Bus.BusEntryR\x03bus\x127\n" +
+	"\x05cache\x18\xb7\xef\xf62 \x03(\v2\x1e.tau.project.v1.Bus.CacheEntryR\x05cache\x12=\n" +
+	"\achannel\x18\xf6\xb4\x89\x0e \x03(\v2 .tau.project.v1.Bus.ChannelEntryR\achannel\x12@\n" +
+	"\bdatabase\x18\xae\xea\x97\v \x03(\v2!.tau.project.v1.Bus.DatabaseEntryR\bdatabase\x12$\n" +
+	"\vdescription\x18\xbb\x86\xbd\xa3\x01 \x01(\tR\vdescription\x12A\n" +
+	"\bfunction\x18֫\xd9\xf6\x01 \x03(\v2!.tau.project.v1.Bus.FunctionEntryR\bfunction\x12\x12\n" +
+	"\x02id\x18\xb2\xe5\xe1\xb9\x01 \x01(\tR\x02id\x12:\n" +
+	"\tinstances\x18\x9c\x82\xa42 \x01(\v2\x19.tau.project.v1.InstancesR\tinstances\x121\n" +
+	"\x03mcp\x18\xc2\xf7\xa3] \x03(\v2\x1c.tau.project.v1.Bus.McpEntryR\x03mcp\x128\n" +
+	"\x05model\x18\xd0\xfb\xad\x84\x01 \x03(\v2\x1e.tau.project.v1.Bus.ModelEntryR\x05model\x12\x15\n" +
+	"\x04name\x18\xf3\xa2\xe7i \x01(\tR\x04name\x12>\n" +
+	"\asandbox\x18\x83\xe9\xff\xd0\x01 \x03(\v2 .tau.project.v1.Bus.SandboxEntryR\asandbox\x12:\n" +
+	"\x06secret\x18\xb5\xf1\xf13 \x03(\v2\x1f.tau.project.v1.Bus.SecretEntryR\x06secret\x12=\n" +
+	"\astorage\x18ϼ\xaa\x0e \x03(\v2 .tau.project.v1.Bus.StorageEntryR\astorage\x12;\n" +
+	"\x06stream\x18\xa0\xf2\xbd\xfb\x01 \x03(\v2\x1f.tau.project.v1.Bus.StreamEntryR\x06stream\x124\n" +
+	"\x04sync\x18\x83\xa7\xebK \x03(\v2\x1d.tau.project.v1.Bus.SyncEntryR\x04sync\x12\x16\n" +
+	"\x04tags\x18\xe8\x95ܠ\x01 \x03(\tR\x04tags\x12:\n" +
+	"\x06volume\x18\xe1\xe2\x81w \x03(\v2\x1f.tau.project.v1.Bus.VolumeEntryR\x06volume\x12;\n" +
+	"\x06worker\x18䕹\xae\x01 \x03(\v2\x1f.tau.project.v1.Bus.WorkerEntryR\x06worker\x12A\n" +
+	"\bworkflow\x18\xf0\xf7\xb5\x8b\x01 \x03(\v2!.tau.project.v1.Bus.WorkflowEntryR\bworkflow\x1aT\n" +
 	"\n" +
 	"AgentEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x120\n" +
@@ -15400,45 +15215,32 @@ const file_tau_project_v1_project_proto_rawDesc = "" +
 	"\x05value\x18\x02 \x01(\v2\x1b.tau.project.v1.WorkerEntryR\x05value:\x028\x01\x1aZ\n" +
 	"\rWorkflowEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x123\n" +
-	"\x05value\x18\x02 \x01(\v2\x1d.tau.project.v1.WorkflowEntryR\x05value:\x028\x01\"h\n" +
-	"\fChannelServe\x12\x12\n" +
-	"\x04kind\x18\x01 \x01(\tR\x04kind\x12\x12\n" +
-	"\x04name\x18\x02 \x01(\tR\x04name\x12\x1c\n" +
-	"\tnamespace\x18\x03 \x01(\tR\tnamespace\x12\x12\n" +
-	"\x04port\x18\x04 \x01(\tR\x04port\"\xfa\x14\n" +
-	"\x05Model\x126\n" +
-	"\x05agent\x18\x01 \x03(\v2 .tau.project.v1.Model.AgentEntryR\x05agent\x12:\n" +
+	"\x05value\x18\x02 \x01(\v2\x1d.tau.project.v1.WorkflowEntryR\x05value:\x028\x01\"\x9e\x14\n" +
+	"\x03Mcp\x127\n" +
+	"\x05agent\x18\xe1\xfa\x9f\x7f \x03(\v2\x1e.tau.project.v1.Mcp.AgentEntryR\x05agent\x12>\n" +
 	"\n" +
-	"authorizer\x18\x02 \x01(\v2\x1a.tau.project.v1.AuthorizerR\n" +
-	"authorizer\x120\n" +
-	"\x03bus\x18\x03 \x03(\v2\x1e.tau.project.v1.Model.BusEntryR\x03bus\x126\n" +
-	"\x05cache\x18\x04 \x03(\v2 .tau.project.v1.Model.CacheEntryR\x05cache\x12<\n" +
-	"\achannel\x18\x05 \x03(\v2\".tau.project.v1.Model.ChannelEntryR\achannel\x12?\n" +
-	"\bdatabase\x18\x06 \x03(\v2#.tau.project.v1.Model.DatabaseEntryR\bdatabase\x12 \n" +
-	"\vdescription\x18\a \x01(\tR\vdescription\x12\x16\n" +
-	"\x06format\x18\b \x01(\tR\x06format\x12?\n" +
-	"\bfunction\x18\t \x03(\v2#.tau.project.v1.Model.FunctionEntryR\bfunction\x12\x0e\n" +
-	"\x02id\x18\n" +
-	" \x01(\tR\x02id\x12\x1e\n" +
-	"\n" +
-	"identifier\x18\v \x01(\tR\n" +
-	"identifier\x12<\n" +
-	"\tinference\x18\f \x01(\v2\x1e.tau.project.v1.ModelInferenceR\tinference\x120\n" +
-	"\x03mcp\x18\r \x03(\v2\x1e.tau.project.v1.Model.McpEntryR\x03mcp\x126\n" +
-	"\x05model\x18\x0e \x03(\v2 .tau.project.v1.Model.ModelEntryR\x05model\x12\x12\n" +
-	"\x04name\x18\x0f \x01(\tR\x04name\x12?\n" +
-	"\n" +
-	"parameters\x18\x10 \x01(\v2\x1f.tau.project.v1.ModelParametersR\n" +
-	"parameters\x12<\n" +
-	"\asandbox\x18\x11 \x03(\v2\".tau.project.v1.Model.SandboxEntryR\asandbox\x129\n" +
-	"\x06secret\x18\x12 \x03(\v2!.tau.project.v1.Model.SecretEntryR\x06secret\x12<\n" +
-	"\astorage\x18\x13 \x03(\v2\".tau.project.v1.Model.StorageEntryR\astorage\x129\n" +
-	"\x06stream\x18\x14 \x03(\v2!.tau.project.v1.Model.StreamEntryR\x06stream\x123\n" +
-	"\x04sync\x18\x15 \x03(\v2\x1f.tau.project.v1.Model.SyncEntryR\x04sync\x12\x12\n" +
-	"\x04tags\x18\x16 \x03(\tR\x04tags\x129\n" +
-	"\x06volume\x18\x17 \x03(\v2!.tau.project.v1.Model.VolumeEntryR\x06volume\x129\n" +
-	"\x06worker\x18\x18 \x03(\v2!.tau.project.v1.Model.WorkerEntryR\x06worker\x12?\n" +
-	"\bworkflow\x18\x19 \x03(\v2#.tau.project.v1.Model.WorkflowEntryR\bworkflow\x1aT\n" +
+	"authorizer\x18\xf3ۼ\x95\x01 \x01(\v2\x1a.tau.project.v1.AuthorizerR\n" +
+	"authorizer\x122\n" +
+	"\x03bus\x18\xb4\xf3\xd5\xfe\x01 \x03(\v2\x1c.tau.project.v1.Mcp.BusEntryR\x03bus\x127\n" +
+	"\x05cache\x18\xb7\xef\xf62 \x03(\v2\x1e.tau.project.v1.Mcp.CacheEntryR\x05cache\x12=\n" +
+	"\achannel\x18\xf6\xb4\x89\x0e \x03(\v2 .tau.project.v1.Mcp.ChannelEntryR\achannel\x12@\n" +
+	"\bdatabase\x18\xae\xea\x97\v \x03(\v2!.tau.project.v1.Mcp.DatabaseEntryR\bdatabase\x12$\n" +
+	"\vdescription\x18\xbb\x86\xbd\xa3\x01 \x01(\tR\vdescription\x12A\n" +
+	"\bfunction\x18֫\xd9\xf6\x01 \x03(\v2!.tau.project.v1.Mcp.FunctionEntryR\bfunction\x12\x12\n" +
+	"\x02id\x18\xb2\xe5\xe1\xb9\x01 \x01(\tR\x02id\x121\n" +
+	"\x03mcp\x18\xc2\xf7\xa3] \x03(\v2\x1c.tau.project.v1.Mcp.McpEntryR\x03mcp\x128\n" +
+	"\x05model\x18\xd0\xfb\xad\x84\x01 \x03(\v2\x1e.tau.project.v1.Mcp.ModelEntryR\x05model\x12\x15\n" +
+	"\x04name\x18\xf3\xa2\xe7i \x01(\tR\x04name\x12>\n" +
+	"\asandbox\x18\x83\xe9\xff\xd0\x01 \x03(\v2 .tau.project.v1.Mcp.SandboxEntryR\asandbox\x12:\n" +
+	"\x06secret\x18\xb5\xf1\xf13 \x03(\v2\x1f.tau.project.v1.Mcp.SecretEntryR\x06secret\x12=\n" +
+	"\astorage\x18ϼ\xaa\x0e \x03(\v2 .tau.project.v1.Mcp.StorageEntryR\astorage\x12;\n" +
+	"\x06stream\x18\xa0\xf2\xbd\xfb\x01 \x03(\v2\x1f.tau.project.v1.Mcp.StreamEntryR\x06stream\x124\n" +
+	"\x04sync\x18\x83\xa7\xebK \x03(\v2\x1d.tau.project.v1.Mcp.SyncEntryR\x04sync\x12\x16\n" +
+	"\x04tags\x18\xe8\x95ܠ\x01 \x03(\tR\x04tags\x121\n" +
+	"\x05tools\x18\xa4\x89\x99z \x01(\v2\x18.tau.project.v1.McpToolsR\x05tools\x12:\n" +
+	"\x06volume\x18\xe1\xe2\x81w \x03(\v2\x1f.tau.project.v1.Mcp.VolumeEntryR\x06volume\x12;\n" +
+	"\x06worker\x18䕹\xae\x01 \x03(\v2\x1f.tau.project.v1.Mcp.WorkerEntryR\x06worker\x12A\n" +
+	"\bworkflow\x18\xf0\xf7\xb5\x8b\x01 \x03(\v2!.tau.project.v1.Mcp.WorkflowEntryR\bworkflow\x1aT\n" +
 	"\n" +
 	"AgentEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x120\n" +
@@ -15489,60 +15291,230 @@ const file_tau_project_v1_project_proto_rawDesc = "" +
 	"\x05value\x18\x02 \x01(\v2\x1b.tau.project.v1.WorkerEntryR\x05value:\x028\x01\x1aZ\n" +
 	"\rWorkflowEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x123\n" +
-	"\x05value\x18\x02 \x01(\v2\x1d.tau.project.v1.WorkflowEntryR\x05value:\x028\x01\"\xae\x02\n" +
-	"\x0eModelInference\x12\x12\n" +
-	"\x04kind\x18\x01 \x01(\tR\x04kind\x12\x1d\n" +
+	"\x05value\x18\x02 \x01(\v2\x1d.tau.project.v1.WorkflowEntryR\x05value:\x028\x01\"a\n" +
+	"\bMcpTools\x12\"\n" +
+	"\vcache_scope\x18\xe9ٴ_ \x01(\tR\n" +
+	"cacheScope\x12#\n" +
+	"\tcache_ttl\x18\xce\xf2\xde\x01 \x01(\x03H\x00R\bcacheTtl\x88\x01\x01B\f\n" +
 	"\n" +
-	"local_name\x18\x02 \x01(\tR\tlocalName\x12'\n" +
-	"\x0flocal_namespace\x18\x03 \x01(\tR\x0elocalNamespace\x12\x1d\n" +
+	"_cache_ttl\"\x86\x15\n" +
+	"\aChannel\x12;\n" +
+	"\x05agent\x18\xe1\xfa\x9f\x7f \x03(\v2\".tau.project.v1.Channel.AgentEntryR\x05agent\x12>\n" +
 	"\n" +
-	"local_port\x18\x04 \x01(\tR\tlocalPort\x126\n" +
-	"\x17remote_credentials_name\x18\x05 \x01(\tR\x15remoteCredentialsName\x12@\n" +
-	"\x1cremote_credentials_namespace\x18\x06 \x01(\tR\x1aremoteCredentialsNamespace\x12'\n" +
-	"\x0fremote_endpoint\x18\a \x01(\tR\x0eremoteEndpoint\"\xb3\x01\n" +
-	"\x0fModelParameters\x12\"\n" +
+	"authorizer\x18\xf3ۼ\x95\x01 \x01(\v2\x1a.tau.project.v1.AuthorizerR\n" +
+	"authorizer\x126\n" +
+	"\x03bus\x18\xb4\xf3\xd5\xfe\x01 \x03(\v2 .tau.project.v1.Channel.BusEntryR\x03bus\x12;\n" +
+	"\x05cache\x18\xb7\xef\xf62 \x03(\v2\".tau.project.v1.Channel.CacheEntryR\x05cache\x12A\n" +
+	"\achannel\x18\xf6\xb4\x89\x0e \x03(\v2$.tau.project.v1.Channel.ChannelEntryR\achannel\x12D\n" +
+	"\bdatabase\x18\xae\xea\x97\v \x03(\v2%.tau.project.v1.Channel.DatabaseEntryR\bdatabase\x12$\n" +
+	"\vdescription\x18\xbb\x86\xbd\xa3\x01 \x01(\tR\vdescription\x12E\n" +
+	"\bfunction\x18֫\xd9\xf6\x01 \x03(\v2%.tau.project.v1.Channel.FunctionEntryR\bfunction\x12\x12\n" +
+	"\x02id\x18\xb2\xe5\xe1\xb9\x01 \x01(\tR\x02id\x125\n" +
+	"\x03mcp\x18\xc2\xf7\xa3] \x03(\v2 .tau.project.v1.Channel.McpEntryR\x03mcp\x12<\n" +
+	"\x05model\x18\xd0\xfb\xad\x84\x01 \x03(\v2\".tau.project.v1.Channel.ModelEntryR\x05model\x12\x15\n" +
+	"\x04name\x18\xf3\xa2\xe7i \x01(\tR\x04name\x12\x1e\n" +
+	"\bprotocol\x18\xfdɠ\xd9\x01 \x01(\tR\bprotocol\x12B\n" +
+	"\asandbox\x18\x83\xe9\xff\xd0\x01 \x03(\v2$.tau.project.v1.Channel.SandboxEntryR\asandbox\x12>\n" +
+	"\x06secret\x18\xb5\xf1\xf13 \x03(\v2#.tau.project.v1.Channel.SecretEntryR\x06secret\x125\n" +
+	"\x05serve\x18\xbd\xf4\xb4u \x01(\v2\x1c.tau.project.v1.ChannelServeR\x05serve\x12A\n" +
+	"\astorage\x18ϼ\xaa\x0e \x03(\v2$.tau.project.v1.Channel.StorageEntryR\astorage\x12?\n" +
+	"\x06stream\x18\xa0\xf2\xbd\xfb\x01 \x03(\v2#.tau.project.v1.Channel.StreamEntryR\x06stream\x128\n" +
+	"\x04sync\x18\x83\xa7\xebK \x03(\v2!.tau.project.v1.Channel.SyncEntryR\x04sync\x12\x16\n" +
+	"\x04tags\x18\xe8\x95ܠ\x01 \x03(\tR\x04tags\x12>\n" +
+	"\x06volume\x18\xe1\xe2\x81w \x03(\v2#.tau.project.v1.Channel.VolumeEntryR\x06volume\x12?\n" +
+	"\x06worker\x18䕹\xae\x01 \x03(\v2#.tau.project.v1.Channel.WorkerEntryR\x06worker\x12E\n" +
+	"\bworkflow\x18\xf0\xf7\xb5\x8b\x01 \x03(\v2%.tau.project.v1.Channel.WorkflowEntryR\bworkflow\x1aT\n" +
 	"\n" +
-	"max_tokens\x18\x01 \x01(\x03H\x00R\tmaxTokens\x88\x01\x01\x12\x12\n" +
-	"\x04stop\x18\x02 \x03(\tR\x04stop\x12%\n" +
-	"\vtemperature\x18\x03 \x01(\x01H\x01R\vtemperature\x88\x01\x01\x12\x18\n" +
-	"\x05top_p\x18\x04 \x01(\x01H\x02R\x04topP\x88\x01\x01B\r\n" +
+	"AgentEntry\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\tR\x03key\x120\n" +
+	"\x05value\x18\x02 \x01(\v2\x1a.tau.project.v1.AgentEntryR\x05value:\x028\x01\x1aP\n" +
+	"\bBusEntry\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\tR\x03key\x12.\n" +
+	"\x05value\x18\x02 \x01(\v2\x18.tau.project.v1.BusEntryR\x05value:\x028\x01\x1aT\n" +
+	"\n" +
+	"CacheEntry\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\tR\x03key\x120\n" +
+	"\x05value\x18\x02 \x01(\v2\x1a.tau.project.v1.CacheEntryR\x05value:\x028\x01\x1aX\n" +
+	"\fChannelEntry\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\tR\x03key\x122\n" +
+	"\x05value\x18\x02 \x01(\v2\x1c.tau.project.v1.ChannelEntryR\x05value:\x028\x01\x1aZ\n" +
+	"\rDatabaseEntry\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\tR\x03key\x123\n" +
+	"\x05value\x18\x02 \x01(\v2\x1d.tau.project.v1.DatabaseEntryR\x05value:\x028\x01\x1aZ\n" +
+	"\rFunctionEntry\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\tR\x03key\x123\n" +
+	"\x05value\x18\x02 \x01(\v2\x1d.tau.project.v1.FunctionEntryR\x05value:\x028\x01\x1aP\n" +
+	"\bMcpEntry\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\tR\x03key\x12.\n" +
+	"\x05value\x18\x02 \x01(\v2\x18.tau.project.v1.McpEntryR\x05value:\x028\x01\x1aT\n" +
+	"\n" +
+	"ModelEntry\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\tR\x03key\x120\n" +
+	"\x05value\x18\x02 \x01(\v2\x1a.tau.project.v1.ModelEntryR\x05value:\x028\x01\x1aX\n" +
+	"\fSandboxEntry\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\tR\x03key\x122\n" +
+	"\x05value\x18\x02 \x01(\v2\x1c.tau.project.v1.SandboxEntryR\x05value:\x028\x01\x1aV\n" +
+	"\vSecretEntry\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\tR\x03key\x121\n" +
+	"\x05value\x18\x02 \x01(\v2\x1b.tau.project.v1.SecretEntryR\x05value:\x028\x01\x1aX\n" +
+	"\fStorageEntry\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\tR\x03key\x122\n" +
+	"\x05value\x18\x02 \x01(\v2\x1c.tau.project.v1.StorageEntryR\x05value:\x028\x01\x1aV\n" +
+	"\vStreamEntry\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\tR\x03key\x121\n" +
+	"\x05value\x18\x02 \x01(\v2\x1b.tau.project.v1.StreamEntryR\x05value:\x028\x01\x1aR\n" +
+	"\tSyncEntry\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\tR\x03key\x12/\n" +
+	"\x05value\x18\x02 \x01(\v2\x19.tau.project.v1.SyncEntryR\x05value:\x028\x01\x1aV\n" +
+	"\vVolumeEntry\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\tR\x03key\x121\n" +
+	"\x05value\x18\x02 \x01(\v2\x1b.tau.project.v1.VolumeEntryR\x05value:\x028\x01\x1aV\n" +
+	"\vWorkerEntry\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\tR\x03key\x121\n" +
+	"\x05value\x18\x02 \x01(\v2\x1b.tau.project.v1.WorkerEntryR\x05value:\x028\x01\x1aZ\n" +
+	"\rWorkflowEntry\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\tR\x03key\x123\n" +
+	"\x05value\x18\x02 \x01(\v2\x1d.tau.project.v1.WorkflowEntryR\x05value:\x028\x01\"v\n" +
+	"\fChannelServe\x12\x16\n" +
+	"\x04kind\x18\xa2\xfb\xcf\xc8\x01 \x01(\tR\x04kind\x12\x15\n" +
+	"\x04name\x18\xf3\xa2\xe7i \x01(\tR\x04name\x12\x1f\n" +
+	"\tnamespace\x18\xff\xab\xbaV \x01(\tR\tnamespace\x12\x16\n" +
+	"\x04port\x18\xcaĐ\xdf\x01 \x01(\tR\x04port\"\xd2\x15\n" +
+	"\x05Model\x129\n" +
+	"\x05agent\x18\xe1\xfa\x9f\x7f \x03(\v2 .tau.project.v1.Model.AgentEntryR\x05agent\x12>\n" +
+	"\n" +
+	"authorizer\x18\xf3ۼ\x95\x01 \x01(\v2\x1a.tau.project.v1.AuthorizerR\n" +
+	"authorizer\x124\n" +
+	"\x03bus\x18\xb4\xf3\xd5\xfe\x01 \x03(\v2\x1e.tau.project.v1.Model.BusEntryR\x03bus\x129\n" +
+	"\x05cache\x18\xb7\xef\xf62 \x03(\v2 .tau.project.v1.Model.CacheEntryR\x05cache\x12?\n" +
+	"\achannel\x18\xf6\xb4\x89\x0e \x03(\v2\".tau.project.v1.Model.ChannelEntryR\achannel\x12B\n" +
+	"\bdatabase\x18\xae\xea\x97\v \x03(\v2#.tau.project.v1.Model.DatabaseEntryR\bdatabase\x12$\n" +
+	"\vdescription\x18\xbb\x86\xbd\xa3\x01 \x01(\tR\vdescription\x12\x1a\n" +
+	"\x06format\x18ȹ\xf6\xcc\x01 \x01(\tR\x06format\x12C\n" +
+	"\bfunction\x18֫\xd9\xf6\x01 \x03(\v2#.tau.project.v1.Model.FunctionEntryR\bfunction\x12\x12\n" +
+	"\x02id\x18\xb2\xe5\xe1\xb9\x01 \x01(\tR\x02id\x12!\n" +
+	"\n" +
+	"identifier\x18\x90\xe0\x96E \x01(\tR\n" +
+	"identifier\x12@\n" +
+	"\tinference\x18ʰ\xf4\xd0\x01 \x01(\v2\x1e.tau.project.v1.ModelInferenceR\tinference\x123\n" +
+	"\x03mcp\x18\xc2\xf7\xa3] \x03(\v2\x1e.tau.project.v1.Model.McpEntryR\x03mcp\x12:\n" +
+	"\x05model\x18\xd0\xfb\xad\x84\x01 \x03(\v2 .tau.project.v1.Model.ModelEntryR\x05model\x12\x15\n" +
+	"\x04name\x18\xf3\xa2\xe7i \x01(\tR\x04name\x12B\n" +
+	"\n" +
+	"parameters\x18\x94\xf5\x94E \x01(\v2\x1f.tau.project.v1.ModelParametersR\n" +
+	"parameters\x12@\n" +
+	"\asandbox\x18\x83\xe9\xff\xd0\x01 \x03(\v2\".tau.project.v1.Model.SandboxEntryR\asandbox\x12<\n" +
+	"\x06secret\x18\xb5\xf1\xf13 \x03(\v2!.tau.project.v1.Model.SecretEntryR\x06secret\x12?\n" +
+	"\astorage\x18ϼ\xaa\x0e \x03(\v2\".tau.project.v1.Model.StorageEntryR\astorage\x12=\n" +
+	"\x06stream\x18\xa0\xf2\xbd\xfb\x01 \x03(\v2!.tau.project.v1.Model.StreamEntryR\x06stream\x126\n" +
+	"\x04sync\x18\x83\xa7\xebK \x03(\v2\x1f.tau.project.v1.Model.SyncEntryR\x04sync\x12\x16\n" +
+	"\x04tags\x18\xe8\x95ܠ\x01 \x03(\tR\x04tags\x12<\n" +
+	"\x06volume\x18\xe1\xe2\x81w \x03(\v2!.tau.project.v1.Model.VolumeEntryR\x06volume\x12=\n" +
+	"\x06worker\x18䕹\xae\x01 \x03(\v2!.tau.project.v1.Model.WorkerEntryR\x06worker\x12C\n" +
+	"\bworkflow\x18\xf0\xf7\xb5\x8b\x01 \x03(\v2#.tau.project.v1.Model.WorkflowEntryR\bworkflow\x1aT\n" +
+	"\n" +
+	"AgentEntry\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\tR\x03key\x120\n" +
+	"\x05value\x18\x02 \x01(\v2\x1a.tau.project.v1.AgentEntryR\x05value:\x028\x01\x1aP\n" +
+	"\bBusEntry\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\tR\x03key\x12.\n" +
+	"\x05value\x18\x02 \x01(\v2\x18.tau.project.v1.BusEntryR\x05value:\x028\x01\x1aT\n" +
+	"\n" +
+	"CacheEntry\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\tR\x03key\x120\n" +
+	"\x05value\x18\x02 \x01(\v2\x1a.tau.project.v1.CacheEntryR\x05value:\x028\x01\x1aX\n" +
+	"\fChannelEntry\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\tR\x03key\x122\n" +
+	"\x05value\x18\x02 \x01(\v2\x1c.tau.project.v1.ChannelEntryR\x05value:\x028\x01\x1aZ\n" +
+	"\rDatabaseEntry\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\tR\x03key\x123\n" +
+	"\x05value\x18\x02 \x01(\v2\x1d.tau.project.v1.DatabaseEntryR\x05value:\x028\x01\x1aZ\n" +
+	"\rFunctionEntry\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\tR\x03key\x123\n" +
+	"\x05value\x18\x02 \x01(\v2\x1d.tau.project.v1.FunctionEntryR\x05value:\x028\x01\x1aP\n" +
+	"\bMcpEntry\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\tR\x03key\x12.\n" +
+	"\x05value\x18\x02 \x01(\v2\x18.tau.project.v1.McpEntryR\x05value:\x028\x01\x1aT\n" +
+	"\n" +
+	"ModelEntry\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\tR\x03key\x120\n" +
+	"\x05value\x18\x02 \x01(\v2\x1a.tau.project.v1.ModelEntryR\x05value:\x028\x01\x1aX\n" +
+	"\fSandboxEntry\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\tR\x03key\x122\n" +
+	"\x05value\x18\x02 \x01(\v2\x1c.tau.project.v1.SandboxEntryR\x05value:\x028\x01\x1aV\n" +
+	"\vSecretEntry\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\tR\x03key\x121\n" +
+	"\x05value\x18\x02 \x01(\v2\x1b.tau.project.v1.SecretEntryR\x05value:\x028\x01\x1aX\n" +
+	"\fStorageEntry\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\tR\x03key\x122\n" +
+	"\x05value\x18\x02 \x01(\v2\x1c.tau.project.v1.StorageEntryR\x05value:\x028\x01\x1aV\n" +
+	"\vStreamEntry\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\tR\x03key\x121\n" +
+	"\x05value\x18\x02 \x01(\v2\x1b.tau.project.v1.StreamEntryR\x05value:\x028\x01\x1aR\n" +
+	"\tSyncEntry\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\tR\x03key\x12/\n" +
+	"\x05value\x18\x02 \x01(\v2\x19.tau.project.v1.SyncEntryR\x05value:\x028\x01\x1aV\n" +
+	"\vVolumeEntry\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\tR\x03key\x121\n" +
+	"\x05value\x18\x02 \x01(\v2\x1b.tau.project.v1.VolumeEntryR\x05value:\x028\x01\x1aV\n" +
+	"\vWorkerEntry\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\tR\x03key\x121\n" +
+	"\x05value\x18\x02 \x01(\v2\x1b.tau.project.v1.WorkerEntryR\x05value:\x028\x01\x1aZ\n" +
+	"\rWorkflowEntry\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\tR\x03key\x123\n" +
+	"\x05value\x18\x02 \x01(\v2\x1d.tau.project.v1.WorkflowEntryR\x05value:\x028\x01\"\xc7\x02\n" +
+	"\x0eModelInference\x12\x16\n" +
+	"\x04kind\x18\xa2\xfb\xcf\xc8\x01 \x01(\tR\x04kind\x12!\n" +
+	"\n" +
+	"local_name\x18\xf5\xfe\xff\xf1\x01 \x01(\tR\tlocalName\x12+\n" +
+	"\x0flocal_namespace\x18\xa6\xc4\xf4\x83\x01 \x01(\tR\x0elocalNamespace\x12 \n" +
+	"\n" +
+	"local_port\x18\xda\xf7\xd9. \x01(\tR\tlocalPort\x129\n" +
+	"\x17remote_credentials_name\x18\xe6\xf4\xbb\x12 \x01(\tR\x15remoteCredentialsName\x12C\n" +
+	"\x1cremote_credentials_namespace\x18\x85\xdd\xc2v \x01(\tR\x1aremoteCredentialsNamespace\x12+\n" +
+	"\x0fremote_endpoint\x18\x9e\xa6\x9f\x97\x01 \x01(\tR\x0eremoteEndpoint\"\xc0\x01\n" +
+	"\x0fModelParameters\x12&\n" +
+	"\n" +
+	"max_tokens\x18\xc5\xfe\x94\x84\x01 \x01(\x03H\x00R\tmaxTokens\x88\x01\x01\x12\x15\n" +
+	"\x04stop\x18Č\xcdZ \x03(\tR\x04stop\x12(\n" +
+	"\vtemperature\x18\xfd\x90\xcbO \x01(\x01H\x01R\vtemperature\x88\x01\x01\x12\x1b\n" +
+	"\x05top_p\x18\xea\xc4\xddM \x01(\x01H\x02R\x04topP\x88\x01\x01B\r\n" +
 	"\v_max_tokensB\x0e\n" +
 	"\f_temperatureB\b\n" +
-	"\x06_top_p\"\xc9\x19\n" +
-	"\x05Agent\x126\n" +
-	"\x05agent\x18\x01 \x03(\v2 .tau.project.v1.Agent.AgentEntryR\x05agent\x12:\n" +
+	"\x06_top_p\"\xb4\x1a\n" +
+	"\x05Agent\x129\n" +
+	"\x05agent\x18\xe1\xfa\x9f\x7f \x03(\v2 .tau.project.v1.Agent.AgentEntryR\x05agent\x12>\n" +
 	"\n" +
-	"authorizer\x18\x02 \x01(\v2\x1a.tau.project.v1.AuthorizerR\n" +
-	"authorizer\x120\n" +
-	"\x03bus\x18\x03 \x03(\v2\x1e.tau.project.v1.Agent.BusEntryR\x03bus\x126\n" +
-	"\x05cache\x18\x04 \x03(\v2 .tau.project.v1.Agent.CacheEntryR\x05cache\x12<\n" +
-	"\achannel\x18\x05 \x03(\v2\".tau.project.v1.Agent.ChannelEntryR\achannel\x12?\n" +
-	"\bdatabase\x18\x06 \x03(\v2#.tau.project.v1.Agent.DatabaseEntryR\bdatabase\x12 \n" +
-	"\vdescription\x18\a \x01(\tR\vdescription\x12\x16\n" +
-	"\x06egress\x18\b \x03(\tR\x06egress\x12?\n" +
-	"\bfunction\x18\t \x03(\v2#.tau.project.v1.Agent.FunctionEntryR\bfunction\x12\x0e\n" +
-	"\x02id\x18\n" +
-	" \x01(\tR\x02id\x12\"\n" +
-	"\finstructions\x18\v \x01(\tR\finstructions\x123\n" +
-	"\x06limits\x18\f \x01(\v2\x1b.tau.project.v1.AgentLimitsR\x06limits\x120\n" +
-	"\x03mcp\x18\r \x03(\v2\x1e.tau.project.v1.Agent.McpEntryR\x03mcp\x123\n" +
-	"\x06memory\x18\x0e \x01(\v2\x1b.tau.project.v1.AgentMemoryR\x06memory\x120\n" +
-	"\x05model\x18\x0f \x01(\v2\x1a.tau.project.v1.AgentModelR\x05model\x12\x12\n" +
-	"\x04name\x18\x10 \x01(\tR\x04name\x12<\n" +
-	"\asandbox\x18\x11 \x03(\v2\".tau.project.v1.Agent.SandboxEntryR\asandbox\x129\n" +
-	"\x06secret\x18\x12 \x03(\v2!.tau.project.v1.Agent.SecretEntryR\x06secret\x123\n" +
-	"\x06source\x18\x13 \x01(\v2\x1b.tau.project.v1.AgentSourceR\x06source\x12<\n" +
-	"\astorage\x18\x14 \x03(\v2\".tau.project.v1.Agent.StorageEntryR\astorage\x129\n" +
-	"\x06stream\x18\x15 \x03(\v2!.tau.project.v1.Agent.StreamEntryR\x06stream\x123\n" +
-	"\x04sync\x18\x16 \x03(\v2\x1f.tau.project.v1.Agent.SyncEntryR\x04sync\x12\x12\n" +
-	"\x04tags\x18\x17 \x03(\tR\x04tags\x12B\n" +
-	"\tvariables\x18\x18 \x03(\v2$.tau.project.v1.Agent.VariablesEntryR\tvariables\x129\n" +
-	"\x06volume\x18\x19 \x03(\v2!.tau.project.v1.Agent.VolumeEntryR\x06volume\x129\n" +
-	"\x06worker\x18\x1a \x03(\v2!.tau.project.v1.Agent.WorkerEntryR\x06worker\x12?\n" +
-	"\bworkflow\x18\x1b \x03(\v2#.tau.project.v1.Agent.WorkflowEntryR\bworkflow\x12L\n" +
-	"\rdatabase_held\x18\x1c \x03(\v2'.tau.project.v1.Agent.DatabaseHeldEntryR\fdatabaseHeld\x12L\n" +
-	"\rfunction_held\x18\x1d \x03(\v2'.tau.project.v1.Agent.FunctionHeldEntryR\ffunctionHeld\x12<\n" +
-	"\apackage\x18\x1e \x03(\v2\".tau.project.v1.Agent.PackageEntryR\apackage\x1aT\n" +
+	"authorizer\x18\xf3ۼ\x95\x01 \x01(\v2\x1a.tau.project.v1.AuthorizerR\n" +
+	"authorizer\x124\n" +
+	"\x03bus\x18\xb4\xf3\xd5\xfe\x01 \x03(\v2\x1e.tau.project.v1.Agent.BusEntryR\x03bus\x129\n" +
+	"\x05cache\x18\xb7\xef\xf62 \x03(\v2 .tau.project.v1.Agent.CacheEntryR\x05cache\x12?\n" +
+	"\achannel\x18\xf6\xb4\x89\x0e \x03(\v2\".tau.project.v1.Agent.ChannelEntryR\achannel\x12B\n" +
+	"\bdatabase\x18\xae\xea\x97\v \x03(\v2#.tau.project.v1.Agent.DatabaseEntryR\bdatabase\x12$\n" +
+	"\vdescription\x18\xbb\x86\xbd\xa3\x01 \x01(\tR\vdescription\x12\x1a\n" +
+	"\x06egress\x18𮱸\x01 \x03(\tR\x06egress\x12C\n" +
+	"\bfunction\x18֫\xd9\xf6\x01 \x03(\v2#.tau.project.v1.Agent.FunctionEntryR\bfunction\x12\x12\n" +
+	"\x02id\x18\xb2\xe5\xe1\xb9\x01 \x01(\tR\x02id\x12&\n" +
+	"\finstructions\x18\xff\xc5\xfa\xf2\x01 \x01(\tR\finstructions\x127\n" +
+	"\x06limits\x18\x80\xad\x90\xac\x01 \x01(\v2\x1b.tau.project.v1.AgentLimitsR\x06limits\x123\n" +
+	"\x03mcp\x18\xc2\xf7\xa3] \x03(\v2\x1e.tau.project.v1.Agent.McpEntryR\x03mcp\x126\n" +
+	"\x06memory\x18\xbb\x8a\xa8' \x01(\v2\x1b.tau.project.v1.AgentMemoryR\x06memory\x124\n" +
+	"\x05model\x18\xd0\xfb\xad\x84\x01 \x01(\v2\x1a.tau.project.v1.AgentModelR\x05model\x12\x15\n" +
+	"\x04name\x18\xf3\xa2\xe7i \x01(\tR\x04name\x12@\n" +
+	"\asandbox\x18\x83\xe9\xff\xd0\x01 \x03(\v2\".tau.project.v1.Agent.SandboxEntryR\asandbox\x12<\n" +
+	"\x06secret\x18\xb5\xf1\xf13 \x03(\v2!.tau.project.v1.Agent.SecretEntryR\x06secret\x127\n" +
+	"\x06source\x18\xc1ۼ\xde\x01 \x01(\v2\x1b.tau.project.v1.AgentSourceR\x06source\x12?\n" +
+	"\astorage\x18ϼ\xaa\x0e \x03(\v2\".tau.project.v1.Agent.StorageEntryR\astorage\x12=\n" +
+	"\x06stream\x18\xa0\xf2\xbd\xfb\x01 \x03(\v2!.tau.project.v1.Agent.StreamEntryR\x06stream\x126\n" +
+	"\x04sync\x18\x83\xa7\xebK \x03(\v2\x1f.tau.project.v1.Agent.SyncEntryR\x04sync\x12\x16\n" +
+	"\x04tags\x18\xe8\x95ܠ\x01 \x03(\tR\x04tags\x12E\n" +
+	"\tvariables\x18\x94խM \x03(\v2$.tau.project.v1.Agent.VariablesEntryR\tvariables\x12<\n" +
+	"\x06volume\x18\xe1\xe2\x81w \x03(\v2!.tau.project.v1.Agent.VolumeEntryR\x06volume\x12=\n" +
+	"\x06worker\x18䕹\xae\x01 \x03(\v2!.tau.project.v1.Agent.WorkerEntryR\x06worker\x12C\n" +
+	"\bworkflow\x18\xf0\xf7\xb5\x8b\x01 \x03(\v2#.tau.project.v1.Agent.WorkflowEntryR\bworkflow\x12P\n" +
+	"\rdatabase_held\x18\x82\x9a\xad\xd8\x01 \x03(\v2'.tau.project.v1.Agent.DatabaseHeldEntryR\fdatabaseHeld\x12O\n" +
+	"\rfunction_held\x18\xdb\xe4\x84\x15 \x03(\v2'.tau.project.v1.Agent.FunctionHeldEntryR\ffunctionHeld\x12@\n" +
+	"\apackage\x18\x88\xff\xec\x89\x01 \x03(\v2\".tau.project.v1.Agent.PackageEntryR\apackage\x1aT\n" +
 	"\n" +
 	"AgentEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x120\n" +
@@ -15601,71 +15573,70 @@ const file_tau_project_v1_project_proto_rawDesc = "" +
 	"\x05value\x18\x02 \x01(\v2\x18.tau.project.v1.FunctionR\x05value:\x028\x01\x1aS\n" +
 	"\fPackageEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12-\n" +
-	"\x05value\x18\x02 \x01(\v2\x17.tau.project.v1.PackageR\x05value:\x028\x01\"\xaa\x01\n" +
-	"\vAgentLimits\x12#\n" +
+	"\x05value\x18\x02 \x01(\v2\x17.tau.project.v1.PackageR\x05value:\x028\x01\"\xb8\x01\n" +
+	"\vAgentLimits\x12'\n" +
 	"\n" +
-	"concurrent\x18\x01 \x01(\x03H\x00R\n" +
-	"concurrent\x88\x01\x01\x12\x1b\n" +
-	"\x06memory\x18\x02 \x01(\x03H\x01R\x06memory\x88\x01\x01\x12\x14\n" +
-	"\x05steps\x18\x03 \x01(\x03R\x05steps\x12\x1d\n" +
-	"\atimeout\x18\x04 \x01(\x03H\x02R\atimeout\x88\x01\x01B\r\n" +
+	"concurrent\x18\x86\xbb\xaa\xb3\x01 \x01(\x03H\x00R\n" +
+	"concurrent\x88\x01\x01\x12\x1e\n" +
+	"\x06memory\x18\xbb\x8a\xa8' \x01(\x03H\x01R\x06memory\x88\x01\x01\x12\x17\n" +
+	"\x05steps\x18\x86\xf2\xd6a \x01(\x03R\x05steps\x12!\n" +
+	"\atimeout\x18\x95\xaeڿ\x01 \x01(\x03H\x02R\atimeout\x88\x01\x01B\r\n" +
 	"\v_concurrentB\t\n" +
 	"\a_memoryB\n" +
 	"\n" +
-	"\b_timeout\"\xb7\x01\n" +
-	"\vAgentMemory\x12#\n" +
+	"\b_timeout\"\xc4\x01\n" +
+	"\vAgentMemory\x12&\n" +
 	"\n" +
-	"dimensions\x18\x01 \x01(\x03H\x00R\n" +
-	"dimensions\x88\x01\x01\x12#\n" +
-	"\rembedder_name\x18\x02 \x01(\tR\fembedderName\x12-\n" +
-	"\x12embedder_namespace\x18\x03 \x01(\tR\x11embedderNamespace\x12\x17\n" +
-	"\x04size\x18\x04 \x01(\x03H\x01R\x04size\x88\x01\x01B\r\n" +
+	"dimensions\x18\x8f\xb8\xe37 \x01(\x03H\x00R\n" +
+	"dimensions\x88\x01\x01\x12'\n" +
+	"\rembedder_name\x18\xe8\xdd\xd1\xfd\x01 \x01(\tR\fembedderName\x120\n" +
+	"\x12embedder_namespace\x18\xe2\xe6\xf3) \x01(\tR\x11embedderNamespace\x12\x1a\n" +
+	"\x04size\x18\xae\u0083\x1d \x01(\x03H\x01R\x04size\x88\x01\x01B\r\n" +
 	"\v_dimensionsB\a\n" +
-	"\x05_size\">\n" +
+	"\x05_size\"D\n" +
 	"\n" +
-	"AgentModel\x12\x12\n" +
-	"\x04name\x18\x01 \x01(\tR\x04name\x12\x1c\n" +
-	"\tnamespace\x18\x02 \x01(\tR\tnamespace\"\x8d\x01\n" +
-	"\vAgentSource\x12\x16\n" +
-	"\x06branch\x18\x01 \x01(\tR\x06branch\x12\x16\n" +
-	"\x06config\x18\x02 \x01(\tR\x06config\x12\x10\n" +
-	"\x03git\x18\x03 \x01(\tR\x03git\x12\x12\n" +
-	"\x04kind\x18\x04 \x01(\tR\x04kind\x12\x12\n" +
-	"\x04path\x18\x05 \x01(\tR\x04path\x12\x14\n" +
-	"\x05value\x18\x06 \x01(\tR\x05value\"\x9b\x1a\n" +
-	"\bWorkflow\x129\n" +
-	"\x05agent\x18\x01 \x03(\v2#.tau.project.v1.Workflow.AgentEntryR\x05agent\x12:\n" +
+	"AgentModel\x12\x15\n" +
+	"\x04name\x18\xf3\xa2\xe7i \x01(\tR\x04name\x12\x1f\n" +
+	"\tnamespace\x18\xff\xab\xbaV \x01(\tR\tnamespace\"\xa2\x01\n" +
+	"\vAgentSource\x12\x1a\n" +
+	"\x06branch\x18\xbb\xa1\x9d\xb4\x01 \x01(\tR\x06branch\x12\x19\n" +
+	"\x06config\x18\x99\xdd\xfd\x1f \x01(\tR\x06config\x12\x14\n" +
+	"\x03git\x18\xa6\x90\xab\xa1\x01 \x01(\tR\x03git\x12\x16\n" +
+	"\x04kind\x18\xa2\xfb\xcf\xc8\x01 \x01(\tR\x04kind\x12\x15\n" +
+	"\x04path\x18\xc3\xc1\x9d$ \x01(\tR\x04path\x12\x17\n" +
+	"\x05value\x18\x85\xbf\xfb\x12 \x01(\tR\x05value\"\xff\x1a\n" +
+	"\bWorkflow\x12<\n" +
+	"\x05agent\x18\xe1\xfa\x9f\x7f \x03(\v2#.tau.project.v1.Workflow.AgentEntryR\x05agent\x12>\n" +
 	"\n" +
-	"authorizer\x18\x02 \x01(\v2\x1a.tau.project.v1.AuthorizerR\n" +
-	"authorizer\x123\n" +
-	"\x03bus\x18\x03 \x03(\v2!.tau.project.v1.Workflow.BusEntryR\x03bus\x129\n" +
-	"\x05cache\x18\x04 \x03(\v2#.tau.project.v1.Workflow.CacheEntryR\x05cache\x12?\n" +
-	"\achannel\x18\x05 \x03(\v2%.tau.project.v1.Workflow.ChannelEntryR\achannel\x12%\n" +
-	"\vconcurrency\x18\x06 \x01(\x03H\x00R\vconcurrency\x88\x01\x01\x12B\n" +
-	"\bdatabase\x18\a \x03(\v2&.tau.project.v1.Workflow.DatabaseEntryR\bdatabase\x12 \n" +
-	"\vdescription\x18\b \x01(\tR\vdescription\x129\n" +
-	"\x05entry\x18\t \x03(\v2#.tau.project.v1.Workflow.EntryEntryR\x05entry\x12B\n" +
-	"\bfunction\x18\n" +
-	" \x03(\v2&.tau.project.v1.Workflow.FunctionEntryR\bfunction\x12\x0e\n" +
-	"\x02id\x18\v \x01(\tR\x02id\x123\n" +
-	"\x03mcp\x18\f \x03(\v2!.tau.project.v1.Workflow.McpEntryR\x03mcp\x129\n" +
-	"\x05model\x18\r \x03(\v2#.tau.project.v1.Workflow.ModelEntryR\x05model\x12\x12\n" +
-	"\x04name\x18\x0e \x01(\tR\x04name\x12?\n" +
-	"\asandbox\x18\x0f \x03(\v2%.tau.project.v1.Workflow.SandboxEntryR\asandbox\x12<\n" +
-	"\x06secret\x18\x10 \x03(\v2$.tau.project.v1.Workflow.SecretEntryR\x06secret\x12\x14\n" +
-	"\x05start\x18\x11 \x01(\tR\x05start\x128\n" +
-	"\x05steps\x18\x12 \x03(\v2\".tau.project.v1.WorkflowStepsEntryR\x05steps\x12?\n" +
-	"\astorage\x18\x13 \x03(\v2%.tau.project.v1.Workflow.StorageEntryR\astorage\x12<\n" +
-	"\x06stream\x18\x14 \x03(\v2$.tau.project.v1.Workflow.StreamEntryR\x06stream\x126\n" +
-	"\x04sync\x18\x15 \x03(\v2\".tau.project.v1.Workflow.SyncEntryR\x04sync\x12\x12\n" +
-	"\x04tags\x18\x16 \x03(\tR\x04tags\x12\x1d\n" +
-	"\atimeout\x18\x17 \x01(\x03H\x01R\atimeout\x88\x01\x01\x12<\n" +
-	"\x06volume\x18\x18 \x03(\v2$.tau.project.v1.Workflow.VolumeEntryR\x06volume\x12<\n" +
-	"\x06worker\x18\x19 \x03(\v2$.tau.project.v1.Workflow.WorkerEntryR\x06worker\x12B\n" +
-	"\bworkflow\x18\x1a \x03(\v2&.tau.project.v1.Workflow.WorkflowEntryR\bworkflow\x12O\n" +
-	"\rfunction_held\x18\x1b \x03(\v2*.tau.project.v1.Workflow.FunctionHeldEntryR\ffunctionHeld\x12?\n" +
-	"\apackage\x18\x1c \x03(\v2%.tau.project.v1.Workflow.PackageEntryR\apackage\x12C\n" +
-	"\tsync_held\x18\x1d \x03(\v2&.tau.project.v1.Workflow.SyncHeldEntryR\bsyncHeld\x1aT\n" +
+	"authorizer\x18\xf3ۼ\x95\x01 \x01(\v2\x1a.tau.project.v1.AuthorizerR\n" +
+	"authorizer\x127\n" +
+	"\x03bus\x18\xb4\xf3\xd5\xfe\x01 \x03(\v2!.tau.project.v1.Workflow.BusEntryR\x03bus\x12<\n" +
+	"\x05cache\x18\xb7\xef\xf62 \x03(\v2#.tau.project.v1.Workflow.CacheEntryR\x05cache\x12B\n" +
+	"\achannel\x18\xf6\xb4\x89\x0e \x03(\v2%.tau.project.v1.Workflow.ChannelEntryR\achannel\x12(\n" +
+	"\vconcurrency\x18\xbc\xe7\xfbt \x01(\x03H\x00R\vconcurrency\x88\x01\x01\x12E\n" +
+	"\bdatabase\x18\xae\xea\x97\v \x03(\v2&.tau.project.v1.Workflow.DatabaseEntryR\bdatabase\x12$\n" +
+	"\vdescription\x18\xbb\x86\xbd\xa3\x01 \x01(\tR\vdescription\x12<\n" +
+	"\x05entry\x18\xf2\xe5\x8fV \x03(\v2#.tau.project.v1.Workflow.EntryEntryR\x05entry\x12F\n" +
+	"\bfunction\x18֫\xd9\xf6\x01 \x03(\v2&.tau.project.v1.Workflow.FunctionEntryR\bfunction\x12\x12\n" +
+	"\x02id\x18\xb2\xe5\xe1\xb9\x01 \x01(\tR\x02id\x126\n" +
+	"\x03mcp\x18\xc2\xf7\xa3] \x03(\v2!.tau.project.v1.Workflow.McpEntryR\x03mcp\x12=\n" +
+	"\x05model\x18\xd0\xfb\xad\x84\x01 \x03(\v2#.tau.project.v1.Workflow.ModelEntryR\x05model\x12\x15\n" +
+	"\x04name\x18\xf3\xa2\xe7i \x01(\tR\x04name\x12C\n" +
+	"\asandbox\x18\x83\xe9\xff\xd0\x01 \x03(\v2%.tau.project.v1.Workflow.SandboxEntryR\asandbox\x12?\n" +
+	"\x06secret\x18\xb5\xf1\xf13 \x03(\v2$.tau.project.v1.Workflow.SecretEntryR\x06secret\x12\x17\n" +
+	"\x05start\x18\x83\xa9\xac) \x01(\tR\x05start\x12;\n" +
+	"\x05steps\x18\x86\xf2\xd6a \x03(\v2\".tau.project.v1.WorkflowStepsEntryR\x05steps\x12B\n" +
+	"\astorage\x18ϼ\xaa\x0e \x03(\v2%.tau.project.v1.Workflow.StorageEntryR\astorage\x12@\n" +
+	"\x06stream\x18\xa0\xf2\xbd\xfb\x01 \x03(\v2$.tau.project.v1.Workflow.StreamEntryR\x06stream\x129\n" +
+	"\x04sync\x18\x83\xa7\xebK \x03(\v2\".tau.project.v1.Workflow.SyncEntryR\x04sync\x12\x16\n" +
+	"\x04tags\x18\xe8\x95ܠ\x01 \x03(\tR\x04tags\x12!\n" +
+	"\atimeout\x18\x95\xaeڿ\x01 \x01(\x03H\x01R\atimeout\x88\x01\x01\x12?\n" +
+	"\x06volume\x18\xe1\xe2\x81w \x03(\v2$.tau.project.v1.Workflow.VolumeEntryR\x06volume\x12@\n" +
+	"\x06worker\x18䕹\xae\x01 \x03(\v2$.tau.project.v1.Workflow.WorkerEntryR\x06worker\x12F\n" +
+	"\bworkflow\x18\xf0\xf7\xb5\x8b\x01 \x03(\v2&.tau.project.v1.Workflow.WorkflowEntryR\bworkflow\x12R\n" +
+	"\rfunction_held\x18\xdb\xe4\x84\x15 \x03(\v2*.tau.project.v1.Workflow.FunctionHeldEntryR\ffunctionHeld\x12C\n" +
+	"\apackage\x18\x88\xff\xec\x89\x01 \x03(\v2%.tau.project.v1.Workflow.PackageEntryR\apackage\x12F\n" +
+	"\tsync_held\x18\xab\x8c\xe2d \x03(\v2&.tau.project.v1.Workflow.SyncHeldEntryR\bsyncHeld\x1aT\n" +
 	"\n" +
 	"AgentEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x120\n" +
@@ -15732,65 +15703,64 @@ const file_tau_project_v1_project_proto_rawDesc = "" +
 	"\x05value\x18\x02 \x01(\v2\x14.tau.project.v1.SyncR\x05value:\x028\x01B\x0e\n" +
 	"\f_concurrencyB\n" +
 	"\n" +
-	"\b_timeout\"L\n" +
-	"\x12WorkflowEntryEntry\x12\x0e\n" +
-	"\x02as\x18\x01 \x01(\tR\x02as\x12\x12\n" +
-	"\x04kind\x18\x02 \x01(\tR\x04kind\x12\x12\n" +
-	"\x04name\x18\x03 \x01(\tR\x04name\"\x9a\x02\n" +
-	"\x12WorkflowStepsEntry\x12\x1f\n" +
-	"\battempts\x18\x01 \x01(\x03H\x00R\battempts\x88\x01\x01\x12C\n" +
-	"\abackoff\x18\x02 \x01(\v2).tau.project.v1.WorkflowStepsEntryBackoffR\abackoff\x12:\n" +
-	"\x04call\x18\x03 \x01(\v2&.tau.project.v1.WorkflowStepsEntryCallR\x04call\x12\x12\n" +
-	"\x04does\x18\x04 \x01(\tR\x04does\x12\x12\n" +
-	"\x04name\x18\x05 \x01(\tR\x04name\x12\x19\n" +
-	"\bon_error\x18\x06 \x01(\tR\aonError\x12\x12\n" +
-	"\x04wait\x18\a \x01(\tR\x04waitB\v\n" +
-	"\t_attempts\"y\n" +
-	"\x19WorkflowStepsEntryBackoff\x12\x18\n" +
-	"\aceiling\x18\x01 \x01(\tR\aceiling\x12\x1b\n" +
-	"\x06factor\x18\x02 \x01(\x01H\x00R\x06factor\x88\x01\x01\x12\x1a\n" +
-	"\binterval\x18\x03 \x01(\tR\bintervalB\t\n" +
-	"\a_factor\"\x80\x01\n" +
-	"\x16WorkflowStepsEntryCall\x12\x1a\n" +
-	"\bfunction\x18\x01 \x01(\tR\bfunction\x12\x14\n" +
-	"\x05input\x18\x02 \x01(\tR\x05input\x12\x1c\n" +
-	"\tnamespace\x18\x03 \x01(\tR\tnamespace\x12\x16\n" +
-	"\x06result\x18\x04 \x01(\tR\x06result\"\xa9!\n" +
-	"\tNamespace\x12 \n" +
-	"\vdescription\x18\x01 \x01(\tR\vdescription\x12\x0e\n" +
-	"\x02id\x18\x02 \x01(\tR\x02id\x12\x12\n" +
-	"\x04name\x18\x03 \x01(\tR\x04name\x121\n" +
-	"\aregions\x18\x04 \x01(\v2\x17.tau.project.v1.RegionsR\aregions\x12\x12\n" +
-	"\x04tags\x18\x05 \x03(\tR\x04tags\x12:\n" +
-	"\x05agent\x18\x06 \x03(\v2$.tau.project.v1.Namespace.AgentEntryR\x05agent\x124\n" +
-	"\x03bus\x18\a \x03(\v2\".tau.project.v1.Namespace.BusEntryR\x03bus\x12:\n" +
-	"\x05cache\x18\b \x03(\v2$.tau.project.v1.Namespace.CacheEntryR\x05cache\x12L\n" +
-	"\vcertificate\x18\t \x03(\v2*.tau.project.v1.Namespace.CertificateEntryR\vcertificate\x12@\n" +
-	"\achannel\x18\n" +
-	" \x03(\v2&.tau.project.v1.Namespace.ChannelEntryR\achannel\x127\n" +
-	"\x04cron\x18\v \x03(\v2#.tau.project.v1.Namespace.CronEntryR\x04cron\x12C\n" +
-	"\bdatabase\x18\f \x03(\v2'.tau.project.v1.Namespace.DatabaseEntryR\bdatabase\x12C\n" +
-	"\bfunction\x18\r \x03(\v2'.tau.project.v1.Namespace.FunctionEntryR\bfunction\x12@\n" +
-	"\agateway\x18\x0e \x03(\v2&.tau.project.v1.Namespace.GatewayEntryR\agateway\x124\n" +
-	"\x03mcp\x18\x0f \x03(\v2\".tau.project.v1.Namespace.McpEntryR\x03mcp\x12:\n" +
-	"\x05model\x18\x10 \x03(\v2$.tau.project.v1.Namespace.ModelEntryR\x05model\x12F\n" +
-	"\tnamespace\x18\x11 \x03(\v2(.tau.project.v1.Namespace.NamespaceEntryR\tnamespace\x12@\n" +
-	"\apackage\x18\x12 \x03(\v2&.tau.project.v1.Namespace.PackageEntryR\apackage\x12:\n" +
-	"\x05proxy\x18\x13 \x03(\v2$.tau.project.v1.Namespace.ProxyEntryR\x05proxy\x12L\n" +
-	"\vreplication\x18\x14 \x03(\v2*.tau.project.v1.Namespace.ReplicationEntryR\vreplication\x12@\n" +
-	"\asandbox\x18\x15 \x03(\v2&.tau.project.v1.Namespace.SandboxEntryR\asandbox\x12=\n" +
-	"\x06secret\x18\x16 \x03(\v2%.tau.project.v1.Namespace.SecretEntryR\x06secret\x12@\n" +
-	"\aservice\x18\x17 \x03(\v2&.tau.project.v1.Namespace.ServiceEntryR\aservice\x127\n" +
-	"\x04smtp\x18\x18 \x03(\v2#.tau.project.v1.Namespace.SmtpEntryR\x04smtp\x124\n" +
-	"\x03ssh\x18\x19 \x03(\v2\".tau.project.v1.Namespace.SshEntryR\x03ssh\x12@\n" +
-	"\astorage\x18\x1a \x03(\v2&.tau.project.v1.Namespace.StorageEntryR\astorage\x12=\n" +
-	"\x06stream\x18\x1b \x03(\v2%.tau.project.v1.Namespace.StreamEntryR\x06stream\x127\n" +
-	"\x04sync\x18\x1c \x03(\v2#.tau.project.v1.Namespace.SyncEntryR\x04sync\x12=\n" +
-	"\x06volume\x18\x1d \x03(\v2%.tau.project.v1.Namespace.VolumeEntryR\x06volume\x12@\n" +
-	"\awebsite\x18\x1e \x03(\v2&.tau.project.v1.Namespace.WebsiteEntryR\awebsite\x12=\n" +
-	"\x06worker\x18\x1f \x03(\v2%.tau.project.v1.Namespace.WorkerEntryR\x06worker\x12C\n" +
-	"\bworkflow\x18  \x03(\v2'.tau.project.v1.Namespace.WorkflowEntryR\bworkflow\x127\n" +
-	"\x04zone\x18! \x03(\v2#.tau.project.v1.Namespace.ZoneEntryR\x04zone\x1aO\n" +
+	"\b_timeout\"W\n" +
+	"\x12WorkflowEntryEntry\x12\x12\n" +
+	"\x02as\x18\xc8ؔ\xf1\x01 \x01(\tR\x02as\x12\x16\n" +
+	"\x04kind\x18\xa2\xfb\xcf\xc8\x01 \x01(\tR\x04kind\x12\x15\n" +
+	"\x04name\x18\xf3\xa2\xe7i \x01(\tR\x04name\"\xb2\x02\n" +
+	"\x12WorkflowStepsEntry\x12\"\n" +
+	"\battempts\x18\xaf\xa9\xd4p \x01(\x03H\x00R\battempts\x88\x01\x01\x12G\n" +
+	"\abackoff\x18\xe8\x95ݞ\x01 \x01(\v2).tau.project.v1.WorkflowStepsEntryBackoffR\abackoff\x12>\n" +
+	"\x04call\x18\x9f\xb8Ɵ\x01 \x01(\v2&.tau.project.v1.WorkflowStepsEntryCallR\x04call\x12\x15\n" +
+	"\x04does\x18\x82\xcb\xf0\x06 \x01(\tR\x04does\x12\x15\n" +
+	"\x04name\x18\xf3\xa2\xe7i \x01(\tR\x04name\x12\x1d\n" +
+	"\bon_error\x18\xcd\xed\xd6\xd9\x01 \x01(\tR\aonError\x12\x15\n" +
+	"\x04wait\x18\xad\xc0\xb9I \x01(\tR\x04waitB\v\n" +
+	"\t_attempts\"\x84\x01\n" +
+	"\x19WorkflowStepsEntryBackoff\x12\x1c\n" +
+	"\aceiling\x18\xf6ߖ\xcf\x01 \x01(\tR\aceiling\x12\x1f\n" +
+	"\x06factor\x18\xe1\xfe\xbf\xe4\x01 \x01(\x01H\x00R\x06factor\x88\x01\x01\x12\x1d\n" +
+	"\binterval\x18\xd7\xc1\xf6v \x01(\tR\bintervalB\t\n" +
+	"\a_factor\"\x8e\x01\n" +
+	"\x16WorkflowStepsEntryCall\x12\x1e\n" +
+	"\bfunction\x18֫\xd9\xf6\x01 \x01(\tR\bfunction\x12\x18\n" +
+	"\x05input\x18Ý\xe2\xce\x01 \x01(\tR\x05input\x12\x1f\n" +
+	"\tnamespace\x18\xff\xab\xbaV \x01(\tR\tnamespace\x12\x19\n" +
+	"\x06result\x18\x8d\xf4\xddQ \x01(\tR\x06result\"\x9e\"\n" +
+	"\tNamespace\x12$\n" +
+	"\vdescription\x18\xbb\x86\xbd\xa3\x01 \x01(\tR\vdescription\x12\x12\n" +
+	"\x02id\x18\xb2\xe5\xe1\xb9\x01 \x01(\tR\x02id\x12\x15\n" +
+	"\x04name\x18\xf3\xa2\xe7i \x01(\tR\x04name\x125\n" +
+	"\aregions\x18Ҟ\xf8\x8b\x01 \x01(\v2\x17.tau.project.v1.RegionsR\aregions\x12\x16\n" +
+	"\x04tags\x18\xe8\x95ܠ\x01 \x03(\tR\x04tags\x12=\n" +
+	"\x05agent\x18\xe1\xfa\x9f\x7f \x03(\v2$.tau.project.v1.Namespace.AgentEntryR\x05agent\x128\n" +
+	"\x03bus\x18\xb4\xf3\xd5\xfe\x01 \x03(\v2\".tau.project.v1.Namespace.BusEntryR\x03bus\x12=\n" +
+	"\x05cache\x18\xb7\xef\xf62 \x03(\v2$.tau.project.v1.Namespace.CacheEntryR\x05cache\x12O\n" +
+	"\vcertificate\x18\xabܱ/ \x03(\v2*.tau.project.v1.Namespace.CertificateEntryR\vcertificate\x12C\n" +
+	"\achannel\x18\xf6\xb4\x89\x0e \x03(\v2&.tau.project.v1.Namespace.ChannelEntryR\achannel\x12;\n" +
+	"\x04cron\x18\x96ڌ\xe3\x01 \x03(\v2#.tau.project.v1.Namespace.CronEntryR\x04cron\x12F\n" +
+	"\bdatabase\x18\xae\xea\x97\v \x03(\v2'.tau.project.v1.Namespace.DatabaseEntryR\bdatabase\x12G\n" +
+	"\bfunction\x18֫\xd9\xf6\x01 \x03(\v2'.tau.project.v1.Namespace.FunctionEntryR\bfunction\x12C\n" +
+	"\agateway\x18\xc1©> \x03(\v2&.tau.project.v1.Namespace.GatewayEntryR\agateway\x127\n" +
+	"\x03mcp\x18\xc2\xf7\xa3] \x03(\v2\".tau.project.v1.Namespace.McpEntryR\x03mcp\x12>\n" +
+	"\x05model\x18\xd0\xfb\xad\x84\x01 \x03(\v2$.tau.project.v1.Namespace.ModelEntryR\x05model\x12I\n" +
+	"\tnamespace\x18\xff\xab\xbaV \x03(\v2(.tau.project.v1.Namespace.NamespaceEntryR\tnamespace\x12D\n" +
+	"\apackage\x18\x88\xff\xec\x89\x01 \x03(\v2&.tau.project.v1.Namespace.PackageEntryR\apackage\x12>\n" +
+	"\x05proxy\x18\xff\xab\x88\xed\x01 \x03(\v2$.tau.project.v1.Namespace.ProxyEntryR\x05proxy\x12O\n" +
+	"\vreplication\x18\xf6\xa9\x94' \x03(\v2*.tau.project.v1.Namespace.ReplicationEntryR\vreplication\x12D\n" +
+	"\asandbox\x18\x83\xe9\xff\xd0\x01 \x03(\v2&.tau.project.v1.Namespace.SandboxEntryR\asandbox\x12@\n" +
+	"\x06secret\x18\xb5\xf1\xf13 \x03(\v2%.tau.project.v1.Namespace.SecretEntryR\x06secret\x12D\n" +
+	"\aservice\x18\x9f\xd4\xff\xb6\x01 \x03(\v2&.tau.project.v1.Namespace.ServiceEntryR\aservice\x12;\n" +
+	"\x04smtp\x18\xe0\xe8\xd7\xca\x01 \x03(\v2#.tau.project.v1.Namespace.SmtpEntryR\x04smtp\x128\n" +
+	"\x03ssh\x18ǭ\xfc\xf1\x01 \x03(\v2\".tau.project.v1.Namespace.SshEntryR\x03ssh\x12C\n" +
+	"\astorage\x18ϼ\xaa\x0e \x03(\v2&.tau.project.v1.Namespace.StorageEntryR\astorage\x12A\n" +
+	"\x06stream\x18\xa0\xf2\xbd\xfb\x01 \x03(\v2%.tau.project.v1.Namespace.StreamEntryR\x06stream\x12:\n" +
+	"\x04sync\x18\x83\xa7\xebK \x03(\v2#.tau.project.v1.Namespace.SyncEntryR\x04sync\x12@\n" +
+	"\x06volume\x18\xe1\xe2\x81w \x03(\v2%.tau.project.v1.Namespace.VolumeEntryR\x06volume\x12D\n" +
+	"\awebsite\x18\x92ؿ\xe7\x01 \x03(\v2&.tau.project.v1.Namespace.WebsiteEntryR\awebsite\x12A\n" +
+	"\x06worker\x18䕹\xae\x01 \x03(\v2%.tau.project.v1.Namespace.WorkerEntryR\x06worker\x12G\n" +
+	"\bworkflow\x18\xf0\xf7\xb5\x8b\x01 \x03(\v2'.tau.project.v1.Namespace.WorkflowEntryR\bworkflow\x12:\n" +
+	"\x04zone\x18\xb0\xc0\xc3\x1c \x03(\v2#.tau.project.v1.Namespace.ZoneEntryR\x04zone\x1aO\n" +
 	"\n" +
 	"AgentEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12+\n" +

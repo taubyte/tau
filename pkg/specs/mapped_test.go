@@ -10,6 +10,7 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/spf13/afero"
 	"github.com/stretchr/testify/require"
 	"google.golang.org/protobuf/proto"
 
@@ -174,4 +175,42 @@ func TestEveryKeyOfEveryCorpusProjectIsChecked(t *testing.T) {
 		_, err := specs.Map(obj)
 		require.NoError(t, err, name)
 	}
+}
+
+// A compile that mounted a repository records what it read there, and the record
+// lands field by field in the compiled message.
+func TestAMountedCompileMapsItsRecord(t *testing.T) {
+	fs := afero.NewMemMapFs()
+	require.NoError(t, afero.WriteFile(fs, "/project.yaml",
+		[]byte("environments:\n    prod:\n        branches: [\"*\"]\nname: shop\nregions: [region-1]\n"), 0o644))
+	require.NoError(t, afero.WriteFile(fs, "/package/docs.yaml", []byte("id: ef9d2190-bc23-8f1f-b2bd-795167dbb307\ntype: assets\n"+
+		"source:\n    git: https://github.com/acme/docs\n    branch: main\n    config: taubyte.yaml\n"), 0o644))
+	opts := []schema.Option{schema.WithProject(schema.UnissuedProject), schema.WithVirtual(fs, "/"), schema.WithBranch("main"),
+		schema.WithEnvironments("production", "staging"), schema.WithEnvironment("production")}
+
+	c, err := schema.New(opts...)
+	require.NoError(t, err)
+	mounts, err := c.Mounts(context.Background())
+	require.NoError(t, err)
+	require.Len(t, mounts, 1)
+
+	repo := afero.NewMemMapFs()
+	require.NoError(t, afero.WriteFile(repo, "taubyte.yaml",
+		[]byte("build:\n    steps:\n        - name: site\n          image: node:22\n          commands: [npm run build]\n"), 0o644))
+	c, err = schema.New(append(opts, schema.WithMounted(mounts[0], repo, "def456"))...)
+	require.NoError(t, err)
+	obj, _, err := c.Compile(context.Background())
+	require.NoError(t, err)
+
+	compiled, err := specs.Map(obj)
+	require.NoError(t, err)
+	require.Len(t, compiled.GetMounted(), 1)
+	fill := compiled.GetMounted()[mounts[0].ID]
+	require.True(t, proto.Equal(&projectv1.Fill{
+		Repo: "https://github.com/acme/docs", Branch: "main", Commit: "def456",
+		Config: "taubyte.yaml", Kind: "package", Name: "docs",
+	}, fill), "%v", fill)
+	step := compiled.GetObject().GetPackage()["ef9d2190-bc23-8f1f-b2bd-795167dbb307"].GetBuild().GetSteps()
+	require.Len(t, step, 1)
+	require.Equal(t, "node:22", step[0].GetImage())
 }
