@@ -35,6 +35,8 @@ const (
 	SettingsServiceName = "tau.cm.v1.SettingsService"
 	// DomainServiceName is the fully-qualified name of the DomainService service.
 	DomainServiceName = "tau.cm.v1.DomainService"
+	// AllocatorServiceName is the fully-qualified name of the AllocatorService service.
+	AllocatorServiceName = "tau.cm.v1.AllocatorService"
 )
 
 // These constants are the fully-qualified names of the RPCs defined in this package. They're
@@ -66,6 +68,9 @@ const (
 	DomainServiceClaimProcedure = "/tau.cm.v1.DomainService/Claim"
 	// DomainServiceProveProcedure is the fully-qualified name of the DomainService's Prove RPC.
 	DomainServiceProveProcedure = "/tau.cm.v1.DomainService/Prove"
+	// AllocatorServiceAllocateProcedure is the fully-qualified name of the AllocatorService's Allocate
+	// RPC.
+	AllocatorServiceAllocateProcedure = "/tau.cm.v1.AllocatorService/Allocate"
 )
 
 // CertificateServiceClient is a client for the tau.cm.v1.CertificateService service.
@@ -434,4 +439,78 @@ func (UnimplementedDomainServiceHandler) Claim(context.Context, *connect.Request
 
 func (UnimplementedDomainServiceHandler) Prove(context.Context, *connect.Request[v1.ClaimRequest]) (*connect.Response[v1.Empty], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("tau.cm.v1.DomainService.Prove is not implemented"))
+}
+
+// AllocatorServiceClient is a client for the tau.cm.v1.AllocatorService service.
+type AllocatorServiceClient interface {
+	// Allocate is the complete name of each asked, in the order asked, or a refusal
+	// naming the first that is another project's.
+	Allocate(context.Context, *connect.Request[v1.AllocateRequest]) (*connect.Response[v1.Allocation], error)
+}
+
+// NewAllocatorServiceClient constructs a client for the tau.cm.v1.AllocatorService service. By
+// default, it uses the Connect protocol with the binary Protobuf Codec, asks for gzipped responses,
+// and sends uncompressed requests. To use the gRPC or gRPC-Web protocols, supply the
+// connect.WithGRPC() or connect.WithGRPCWeb() options.
+//
+// The URL supplied here should be the base URL for the Connect or gRPC server (for example,
+// http://api.acme.com or https://acme.com/grpc).
+func NewAllocatorServiceClient(httpClient connect.HTTPClient, baseURL string, opts ...connect.ClientOption) AllocatorServiceClient {
+	baseURL = strings.TrimRight(baseURL, "/")
+	allocatorServiceMethods := v1.File_tau_cm_v1_cm_proto.Services().ByName("AllocatorService").Methods()
+	return &allocatorServiceClient{
+		allocate: connect.NewClient[v1.AllocateRequest, v1.Allocation](
+			httpClient,
+			baseURL+AllocatorServiceAllocateProcedure,
+			connect.WithSchema(allocatorServiceMethods.ByName("Allocate")),
+			connect.WithClientOptions(opts...),
+		),
+	}
+}
+
+// allocatorServiceClient implements AllocatorServiceClient.
+type allocatorServiceClient struct {
+	allocate *connect.Client[v1.AllocateRequest, v1.Allocation]
+}
+
+// Allocate calls tau.cm.v1.AllocatorService.Allocate.
+func (c *allocatorServiceClient) Allocate(ctx context.Context, req *connect.Request[v1.AllocateRequest]) (*connect.Response[v1.Allocation], error) {
+	return c.allocate.CallUnary(ctx, req)
+}
+
+// AllocatorServiceHandler is an implementation of the tau.cm.v1.AllocatorService service.
+type AllocatorServiceHandler interface {
+	// Allocate is the complete name of each asked, in the order asked, or a refusal
+	// naming the first that is another project's.
+	Allocate(context.Context, *connect.Request[v1.AllocateRequest]) (*connect.Response[v1.Allocation], error)
+}
+
+// NewAllocatorServiceHandler builds an HTTP handler from the service implementation. It returns the
+// path on which to mount the handler and the handler itself.
+//
+// By default, handlers support the Connect, gRPC, and gRPC-Web protocols with the binary Protobuf
+// and JSON codecs. They also support gzip compression.
+func NewAllocatorServiceHandler(svc AllocatorServiceHandler, opts ...connect.HandlerOption) (string, http.Handler) {
+	allocatorServiceMethods := v1.File_tau_cm_v1_cm_proto.Services().ByName("AllocatorService").Methods()
+	allocatorServiceAllocateHandler := connect.NewUnaryHandler(
+		AllocatorServiceAllocateProcedure,
+		svc.Allocate,
+		connect.WithSchema(allocatorServiceMethods.ByName("Allocate")),
+		connect.WithHandlerOptions(opts...),
+	)
+	return "/tau.cm.v1.AllocatorService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case AllocatorServiceAllocateProcedure:
+			allocatorServiceAllocateHandler.ServeHTTP(w, r)
+		default:
+			http.NotFound(w, r)
+		}
+	})
+}
+
+// UnimplementedAllocatorServiceHandler returns CodeUnimplemented from all methods.
+type UnimplementedAllocatorServiceHandler struct{}
+
+func (UnimplementedAllocatorServiceHandler) Allocate(context.Context, *connect.Request[v1.AllocateRequest]) (*connect.Response[v1.Allocation], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("tau.cm.v1.AllocatorService.Allocate is not implemented"))
 }

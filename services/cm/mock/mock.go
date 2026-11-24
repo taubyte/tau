@@ -1,8 +1,7 @@
 // Package mock is cm for tests: the region's settings, which a test sets and changes,
-// the certificates it issues and the domain claims it signs, answered the way cm
-// answers them. It runs on a test
-// host or a dream node, so a service reads it through the same client it reads cm
-// through.
+// the certificates it issues, the domain claims it signs and the generated names it
+// allocates, answered the way cm answers them. It runs on a test host or a dream
+// node, so a service reads it through the same client it reads cm through.
 package mock
 
 import (
@@ -25,6 +24,8 @@ type CM struct {
 	failing error
 	certs   certs
 	claims  []string
+	zone    string
+	held    map[string]string
 }
 
 var (
@@ -34,7 +35,7 @@ var (
 
 // New is cm answering region.
 func New(region settings.Region) *CM {
-	return &CM{region: region, certs: certs{
+	return &CM{region: region, held: map[string]string{}, certs: certs{
 		watches: protocolcache.NewServer(protocolcache.DefaultLimits, nil),
 		issued:  map[string]Issued{}, refused: map[string]string{},
 	}}
@@ -86,6 +87,7 @@ func (n *Node) Start(ctx context.Context) error {
 	settings.Serve(mux, n.CM)
 	mux.Handle(cmv1connect.NewCertificateServiceHandler(certificates{c: n.CM}, codec.Option()))
 	mux.Handle(cmv1connect.NewDomainServiceHandler(domains{c: n.CM}, codec.Option()))
+	mux.Handle(cmv1connect.NewAllocatorServiceHandler(names{c: n.CM}, codec.Option()))
 	listener, err := rpc.Listen(ctx, n.h.Peer().Host(), settings.Protocol, mux)
 	if err != nil {
 		return err

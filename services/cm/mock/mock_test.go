@@ -246,3 +246,36 @@ func TestTheMockClaimsWhatItIsAskedAndRefusesTheRest(t *testing.T) {
 	require.Error(t, err)
 	require.Equal(t, []string{project + " shop.example.com", "not a project shop.example.com", project + " ", project + " shop.example.com"}, m.Claims())
 }
+
+// The mock allocates in the zone it was told, to the first project asking, and
+// refuses as a test says.
+func TestTheMockAllocatesWhatItIsAskedAndRefusesTheRest(t *testing.T) {
+	const project, other = "01a1e69d-9222-7cb7-aec1-eadfffd7ac13", "01a1e69d-9222-7cb7-aec1-eadfffd7ac14"
+	m := mock.New(settings.Defaults())
+	mn := peertest.Net(t)
+	in := servicetest.New(t, mn)
+	in.Start(t, service.CM, m.On(in.For(t, service.CM)))
+	reader := servicetest.New(t, mn, in)
+	require.Eventually(t, func() bool { return len(reader.Find(settings.Protocol).Known()) > 0 }, 10*time.Second, 10*time.Millisecond)
+	a, err := cm.NewAllocator(reader.Host(), cm.On(servicetest.As(reader, "reader")))
+	require.NoError(t, err)
+	t.Cleanup(func() { a.Close() })
+
+	_, err = a.Allocate(t.Context(), project, []string{"api.label"})
+	require.ErrorContains(t, err, mock.ErrNoZone.Error(), "a mock told no zone is a cloud naming none")
+
+	m.Zone("Tau.Example.IO.")
+	got, err := a.Allocate(t.Context(), project, []string{"API.label"})
+	require.NoError(t, err)
+	require.Equal(t, []string{"api.label.tau.example.io"}, got)
+	require.Equal(t, project, m.Held("api.label.tau.example.io"))
+
+	m.Hold("shop.label.tau.example.io", other)
+	_, err = a.Allocate(t.Context(), project, []string{"shop.label", "new.label"})
+	require.ErrorIs(t, err, cm.ErrTaken)
+	require.Empty(t, m.Held("new.label.tau.example.io"), "a refused ask holds nothing")
+
+	m.Fail(errors.New("gone"))
+	_, err = a.Allocate(t.Context(), project, []string{"api.label"})
+	require.ErrorContains(t, err, "gone")
+}

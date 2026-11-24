@@ -30,7 +30,6 @@ func TestAServiceWithNothingToRunIsBroken(t *testing.T) {
 		buildDeploy.WithProjects(configures{}),
 		buildDeploy.WithCheckout(corpus{filepath.Join("projects", "refused/service/noartifact")}),
 		buildDeploy.WithManifests(r),
-		buildDeploy.WithCloudFqdn("tau.dream.test"),
 	)
 	require.NoError(t, err)
 	err = planThenRun(t.Context(), d, run.Work{JobID: "j", RepositoryKey: "github.com/acme/" + id,
@@ -56,7 +55,6 @@ func TestAWebsiteOfSomethingThatRunsIsRefusedWhereItWasWritten(t *testing.T) {
 		buildDeploy.WithProjects(configures{}),
 		buildDeploy.WithCheckout(corpus{filepath.Join("projects", "refused/website/notfiles")}),
 		buildDeploy.WithManifests(r),
-		buildDeploy.WithCloudFqdn("tau.dream.test"),
 	)
 	require.NoError(t, err)
 	err = planThenRun(t.Context(), d, run.Work{JobID: "j", RepositoryKey: "github.com/acme/" + id,
@@ -84,7 +82,6 @@ func TestAProjectWithNoEnvironmentsIsRefused(t *testing.T) {
 		buildDeploy.WithProjects(configures{}),
 		buildDeploy.WithCheckout(corpus{dir}),
 		buildDeploy.WithManifests(r),
-		buildDeploy.WithCloudFqdn("tau.dream.test"),
 	)
 	require.NoError(t, err)
 	err = planThenRun(t.Context(), d, run.Work{JobID: "j", RepositoryKey: "github.com/acme/" + id,
@@ -275,7 +272,6 @@ func refusedAtDeploy(t *testing.T, tc refusal) {
 		buildDeploy.WithProjects(configures{}),
 		buildDeploy.WithCheckout(corpus{filepath.Join("projects", tc.project)}),
 		buildDeploy.WithManifests(r),
-		buildDeploy.WithCloudFqdn("tau.dream.test"),
 	)
 	require.NoError(t, err)
 	err = planThenRun(t.Context(), d, run.Work{JobID: "j", RepositoryKey: "github.com/acme/" + tc.id,

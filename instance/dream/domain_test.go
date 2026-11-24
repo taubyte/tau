@@ -21,6 +21,7 @@ import (
 	"github.com/taubyte/tau/instance"
 	nodeDream "github.com/taubyte/tau/instance/dream"
 	cmv1 "github.com/taubyte/tau/pkg/proto/gen/tau/cm/v1"
+	schema "github.com/taubyte/tau/pkg/tcc/taubyte/v2/schema"
 	"github.com/taubyte/tau/services/cm"
 	"github.com/taubyte/tau/services/cm/cmtest"
 	"github.com/taubyte/tau/services/manifests"
@@ -85,6 +86,9 @@ func TestACustomDomainDeploysOnlyOnceProven(t *testing.T) {
 	domains, err := cm.NewDomains(u.Peers()[1].Host(), fleetOf(peers))
 	require.NoError(t, err)
 	t.Cleanup(func() { domains.Close() })
+	names, err := cm.NewAllocator(u.Peers()[1].Host(), fleetOf(peers))
+	require.NoError(t, err)
+	t.Cleanup(func() { names.Close() })
 
 	deployed := func(project, id string) (*manifests.State, error) {
 		r, err := manifests.NewState(manifests.WithStore(manifests.NewMemStore()))
@@ -93,7 +97,7 @@ func TestACustomDomainDeploysOnlyOnceProven(t *testing.T) {
 			buildDeploy.WithProjects(configures{}),
 			buildDeploy.WithCheckout(corpus{filepath.Join("projects", project)}),
 			buildDeploy.WithManifests(r),
-			buildDeploy.WithCloudFqdn("tau.dream.test"),
+			buildDeploy.WithAllocator(names),
 			buildDeploy.WithDomains(domains),
 		)
 		require.NoError(t, err)
@@ -122,6 +126,9 @@ func TestACustomDomainDeploysOnlyOnceProven(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, customDomainID, project)
 	require.Equal(t, "prod", environment)
+	project, _, err = r.ResolveHost(t.Context(), schema.GeneratedHost("front", customDomainID)+".tau.dream.test")
+	require.NoError(t, err, "the gateway's generated name is the one cm allocated")
+	require.Equal(t, customDomainID, project)
 
 	zone.Set(stolenDomainID[:8]+".shop.test", claim.GetToken())
 	_, err = deployed("refused/domain/stolen", stolenDomainID)

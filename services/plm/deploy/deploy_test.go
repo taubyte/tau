@@ -51,6 +51,31 @@ func provenAll() *domains {
 	return &domains{proven: map[string]bool{"example.com": true, "moved.example": true}}
 }
 
+// zoned allocates every generated name in its zone, except those another project
+// holds, and records what it was asked.
+type zoned struct {
+	zone  string
+	taken map[string]bool
+	short bool
+	asked []string
+}
+
+func (z *zoned) Allocate(_ context.Context, project string, names []string) ([]string, error) {
+	z.asked = append(z.asked, project+" "+strings.Join(names, ","))
+	out := make([]string, 0, len(names))
+	for _, name := range names {
+		fqdn := name + "." + z.zone
+		if z.taken[fqdn] {
+			return nil, fmt.Errorf("%s is another project's", fqdn)
+		}
+		out = append(out, fqdn)
+	}
+	if z.short {
+		return out[1:], nil
+	}
+	return out, nil
+}
+
 // checkout hands over a fixture instead of cloning. The clone is tested
 // separately, against a real repository; what this stands in for is the network.
 type checkout struct {
@@ -238,7 +263,7 @@ func TestAnUnchangedPushDoesNotMoveThePointer(t *testing.T) {
 	require.Contains(t, log.String(), "unchanged at revision 1")
 }
 
-func TestAGeneratedNameNeedsTheCloudsZone(t *testing.T) {
+func TestAGeneratedNameIsTheAllocators(t *testing.T) {
 	dir := fixture(t, basicFixture)
 	r := registry(t)
 
@@ -247,9 +272,14 @@ func TestAGeneratedNameNeedsTheCloudsZone(t *testing.T) {
 	require.Contains(t, without.String(), "<cloud fqdn>")
 
 	told := registry(t)
+	names := &zoned{zone: "acme.example"}
 	var with out
 	require.NoError(t, pushed(t.Context(), builder(t, &checkout{dir: dir}, told,
-		deploy.WithCloudFqdn("acme.example")), work(), &with))
+		deploy.WithAllocator(names)), work(), &with))
+	require.Len(t, names.asked, 1, "one ask per deploy, for every generated name")
+	asker, asked, _ := strings.Cut(names.asked[0], " ")
+	require.Equal(t, shopID, asker)
+	require.Contains(t, strings.Split(asked, ","), schema.GeneratedHost("storefront", shopID))
 
 	require.Contains(t, with.String(), "acme.example")
 	require.NotContains(t, with.String(), "<cloud fqdn>")
@@ -556,6 +586,26 @@ func TestAnUnprovenZoneIsRefusedBeforeAnythingPublishes(t *testing.T) {
 
 	_, err = deploy.New(deploy.WithDomains(nil))
 	require.ErrorContains(t, err, "domains must not be nil")
+}
+
+func TestAGeneratedNameTheAllocatorRefusesPublishesNothing(t *testing.T) {
+	dir := fixture(t, basicFixture)
+	held := schema.GeneratedHost("storefront", shopID) + ".acme.example"
+	for name, names := range map[string]*zoned{
+		"held by another project": {zone: "acme.example", taken: map[string]bool{held: true}},
+		"answered short":          {zone: "acme.example", short: true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			r := registry(t)
+			err := pushed(t.Context(), builder(t, &checkout{dir: dir}, r, deploy.WithAllocator(names)), work(), &out{})
+			require.ErrorIs(t, err, deploy.ErrUnallocated)
+			_, err = r.Resolve(t.Context(), shopID, "prod")
+			require.ErrorIs(t, err, manifests.ErrNotPublished, "nothing is published with a name the cloud did not give")
+		})
+	}
+
+	_, err := deploy.New(deploy.WithAllocator(nil))
+	require.ErrorContains(t, err, "allocator must not be nil")
 }
 
 func TestAProvenZonePublishes(t *testing.T) {

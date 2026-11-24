@@ -673,6 +673,104 @@ func (x *DomainClaim) GetToken() string {
 	return ""
 }
 
+type AllocateRequest struct {
+	state   protoimpl.MessageState `protogen:"open.v1"`
+	Project string                 `protobuf:"bytes,1,opt,name=project,proto3" json:"project,omitempty"`
+	// names are the project's own portions, "<label>.<project label>", each under
+	// the label the cloud derives from the project's id.
+	Names         []string `protobuf:"bytes,2,rep,name=names,proto3" json:"names,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *AllocateRequest) Reset() {
+	*x = AllocateRequest{}
+	mi := &file_tau_cm_v1_cm_proto_msgTypes[10]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AllocateRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AllocateRequest) ProtoMessage() {}
+
+func (x *AllocateRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_tau_cm_v1_cm_proto_msgTypes[10]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AllocateRequest.ProtoReflect.Descriptor instead.
+func (*AllocateRequest) Descriptor() ([]byte, []int) {
+	return file_tau_cm_v1_cm_proto_rawDescGZIP(), []int{10}
+}
+
+func (x *AllocateRequest) GetProject() string {
+	if x != nil {
+		return x.Project
+	}
+	return ""
+}
+
+func (x *AllocateRequest) GetNames() []string {
+	if x != nil {
+		return x.Names
+	}
+	return nil
+}
+
+type Allocation struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Fqdns         []string               `protobuf:"bytes,1,rep,name=fqdns,proto3" json:"fqdns,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *Allocation) Reset() {
+	*x = Allocation{}
+	mi := &file_tau_cm_v1_cm_proto_msgTypes[11]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *Allocation) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*Allocation) ProtoMessage() {}
+
+func (x *Allocation) ProtoReflect() protoreflect.Message {
+	mi := &file_tau_cm_v1_cm_proto_msgTypes[11]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use Allocation.ProtoReflect.Descriptor instead.
+func (*Allocation) Descriptor() ([]byte, []int) {
+	return file_tau_cm_v1_cm_proto_rawDescGZIP(), []int{11}
+}
+
+func (x *Allocation) GetFqdns() []string {
+	if x != nil {
+		return x.Fqdns
+	}
+	return nil
+}
+
 var File_tau_cm_v1_cm_proto protoreflect.FileDescriptor
 
 const file_tau_cm_v1_cm_proto_rawDesc = "" +
@@ -722,7 +820,13 @@ const file_tau_cm_v1_cm_proto_rawDesc = "" +
 	"\vDomainClaim\x12\x14\n" +
 	"\x05entry\x18\x01 \x01(\tR\x05entry\x12\x12\n" +
 	"\x04type\x18\x02 \x01(\tR\x04type\x12\x14\n" +
-	"\x05token\x18\x03 \x01(\tR\x05token2\xf2\x02\n" +
+	"\x05token\x18\x03 \x01(\tR\x05token\"A\n" +
+	"\x0fAllocateRequest\x12\x18\n" +
+	"\aproject\x18\x01 \x01(\tR\aproject\x12\x14\n" +
+	"\x05names\x18\x02 \x03(\tR\x05names\"\"\n" +
+	"\n" +
+	"Allocation\x12\x14\n" +
+	"\x05fqdns\x18\x01 \x03(\tR\x05fqdns2\xf2\x02\n" +
 	"\x12CertificateService\x12?\n" +
 	"\vCertificate\x12\x1d.tau.cm.v1.CertificateRequest\x1a\x11.tau.cm.v1.Issued\x127\n" +
 	"\x06Obtain\x12\x18.tau.cm.v1.ObtainRequest\x1a\x13.tau.cm.v1.Obtained\x12<\n" +
@@ -734,7 +838,9 @@ const file_tau_cm_v1_cm_proto_rawDesc = "" +
 	"\aCurrent\x12\x10.tau.cm.v1.Empty\x1a\x13.tau.cm.v1.Settings2}\n" +
 	"\rDomainService\x128\n" +
 	"\x05Claim\x12\x17.tau.cm.v1.ClaimRequest\x1a\x16.tau.cm.v1.DomainClaim\x122\n" +
-	"\x05Prove\x12\x17.tau.cm.v1.ClaimRequest\x1a\x10.tau.cm.v1.EmptyB\x93\x01\n" +
+	"\x05Prove\x12\x17.tau.cm.v1.ClaimRequest\x1a\x10.tau.cm.v1.Empty2Q\n" +
+	"\x10AllocatorService\x12=\n" +
+	"\bAllocate\x12\x1a.tau.cm.v1.AllocateRequest\x1a\x15.tau.cm.v1.AllocationB\x93\x01\n" +
 	"\rcom.tau.cm.v1B\aCmProtoP\x01Z3github.com/taubyte/tau/pkg/proto/gen/tau/cm/v1;cmv1\xa2\x02\x03TCX\xaa\x02\tTau.Cm.V1\xca\x02\tTau\\Cm\\V1\xe2\x02\x15Tau\\Cm\\V1\\GPBMetadata\xea\x02\vTau::Cm::V1b\x06proto3"
 
 var (
@@ -749,7 +855,7 @@ func file_tau_cm_v1_cm_proto_rawDescGZIP() []byte {
 	return file_tau_cm_v1_cm_proto_rawDescData
 }
 
-var file_tau_cm_v1_cm_proto_msgTypes = make([]protoimpl.MessageInfo, 11)
+var file_tau_cm_v1_cm_proto_msgTypes = make([]protoimpl.MessageInfo, 13)
 var file_tau_cm_v1_cm_proto_goTypes = []any{
 	(*Empty)(nil),              // 0: tau.cm.v1.Empty
 	(*Settings)(nil),           // 1: tau.cm.v1.Settings
@@ -761,33 +867,37 @@ var file_tau_cm_v1_cm_proto_goTypes = []any{
 	(*AccountThumbprint)(nil),  // 7: tau.cm.v1.AccountThumbprint
 	(*ClaimRequest)(nil),       // 8: tau.cm.v1.ClaimRequest
 	(*DomainClaim)(nil),        // 9: tau.cm.v1.DomainClaim
-	nil,                        // 10: tau.cm.v1.Settings.ServiceRetentionMsEntry
-	(*v1.WatchRequest)(nil),    // 11: tau.protocolcache.v1.WatchRequest
-	(*v1.ForgetRequest)(nil),   // 12: tau.protocolcache.v1.ForgetRequest
-	(*v1.WatchEvent)(nil),      // 13: tau.protocolcache.v1.WatchEvent
-	(*v1.ForgetResponse)(nil),  // 14: tau.protocolcache.v1.ForgetResponse
+	(*AllocateRequest)(nil),    // 10: tau.cm.v1.AllocateRequest
+	(*Allocation)(nil),         // 11: tau.cm.v1.Allocation
+	nil,                        // 12: tau.cm.v1.Settings.ServiceRetentionMsEntry
+	(*v1.WatchRequest)(nil),    // 13: tau.protocolcache.v1.WatchRequest
+	(*v1.ForgetRequest)(nil),   // 14: tau.protocolcache.v1.ForgetRequest
+	(*v1.WatchEvent)(nil),      // 15: tau.protocolcache.v1.WatchEvent
+	(*v1.ForgetResponse)(nil),  // 16: tau.protocolcache.v1.ForgetResponse
 }
 var file_tau_cm_v1_cm_proto_depIdxs = []int32{
-	10, // 0: tau.cm.v1.Settings.service_retention_ms:type_name -> tau.cm.v1.Settings.ServiceRetentionMsEntry
+	12, // 0: tau.cm.v1.Settings.service_retention_ms:type_name -> tau.cm.v1.Settings.ServiceRetentionMsEntry
 	4,  // 1: tau.cm.v1.Issued.key:type_name -> tau.cm.v1.SecretRef
 	2,  // 2: tau.cm.v1.CertificateService.Certificate:input_type -> tau.cm.v1.CertificateRequest
 	5,  // 3: tau.cm.v1.CertificateService.Obtain:input_type -> tau.cm.v1.ObtainRequest
 	0,  // 4: tau.cm.v1.CertificateService.Thumbprint:input_type -> tau.cm.v1.Empty
-	11, // 5: tau.cm.v1.CertificateService.Watch:input_type -> tau.protocolcache.v1.WatchRequest
-	12, // 6: tau.cm.v1.CertificateService.Forget:input_type -> tau.protocolcache.v1.ForgetRequest
+	13, // 5: tau.cm.v1.CertificateService.Watch:input_type -> tau.protocolcache.v1.WatchRequest
+	14, // 6: tau.cm.v1.CertificateService.Forget:input_type -> tau.protocolcache.v1.ForgetRequest
 	0,  // 7: tau.cm.v1.SettingsService.Current:input_type -> tau.cm.v1.Empty
 	8,  // 8: tau.cm.v1.DomainService.Claim:input_type -> tau.cm.v1.ClaimRequest
 	8,  // 9: tau.cm.v1.DomainService.Prove:input_type -> tau.cm.v1.ClaimRequest
-	3,  // 10: tau.cm.v1.CertificateService.Certificate:output_type -> tau.cm.v1.Issued
-	6,  // 11: tau.cm.v1.CertificateService.Obtain:output_type -> tau.cm.v1.Obtained
-	7,  // 12: tau.cm.v1.CertificateService.Thumbprint:output_type -> tau.cm.v1.AccountThumbprint
-	13, // 13: tau.cm.v1.CertificateService.Watch:output_type -> tau.protocolcache.v1.WatchEvent
-	14, // 14: tau.cm.v1.CertificateService.Forget:output_type -> tau.protocolcache.v1.ForgetResponse
-	1,  // 15: tau.cm.v1.SettingsService.Current:output_type -> tau.cm.v1.Settings
-	9,  // 16: tau.cm.v1.DomainService.Claim:output_type -> tau.cm.v1.DomainClaim
-	0,  // 17: tau.cm.v1.DomainService.Prove:output_type -> tau.cm.v1.Empty
-	10, // [10:18] is the sub-list for method output_type
-	2,  // [2:10] is the sub-list for method input_type
+	10, // 10: tau.cm.v1.AllocatorService.Allocate:input_type -> tau.cm.v1.AllocateRequest
+	3,  // 11: tau.cm.v1.CertificateService.Certificate:output_type -> tau.cm.v1.Issued
+	6,  // 12: tau.cm.v1.CertificateService.Obtain:output_type -> tau.cm.v1.Obtained
+	7,  // 13: tau.cm.v1.CertificateService.Thumbprint:output_type -> tau.cm.v1.AccountThumbprint
+	15, // 14: tau.cm.v1.CertificateService.Watch:output_type -> tau.protocolcache.v1.WatchEvent
+	16, // 15: tau.cm.v1.CertificateService.Forget:output_type -> tau.protocolcache.v1.ForgetResponse
+	1,  // 16: tau.cm.v1.SettingsService.Current:output_type -> tau.cm.v1.Settings
+	9,  // 17: tau.cm.v1.DomainService.Claim:output_type -> tau.cm.v1.DomainClaim
+	0,  // 18: tau.cm.v1.DomainService.Prove:output_type -> tau.cm.v1.Empty
+	11, // 19: tau.cm.v1.AllocatorService.Allocate:output_type -> tau.cm.v1.Allocation
+	11, // [11:20] is the sub-list for method output_type
+	2,  // [2:11] is the sub-list for method input_type
 	2,  // [2:2] is the sub-list for extension type_name
 	2,  // [2:2] is the sub-list for extension extendee
 	0,  // [0:2] is the sub-list for field type_name
@@ -804,9 +914,9 @@ func file_tau_cm_v1_cm_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_tau_cm_v1_cm_proto_rawDesc), len(file_tau_cm_v1_cm_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   11,
+			NumMessages:   13,
 			NumExtensions: 0,
-			NumServices:   3,
+			NumServices:   4,
 		},
 		GoTypes:           file_tau_cm_v1_cm_proto_goTypes,
 		DependencyIndexes: file_tau_cm_v1_cm_proto_depIdxs,

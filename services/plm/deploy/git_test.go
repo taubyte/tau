@@ -154,7 +154,7 @@ func TestAPushOfARealRepositoryDeploys(t *testing.T) {
 		deploy.WithCheckout(clone),
 		deploy.WithManifests(r),
 		deploy.WithDomains(provenAll()),
-		deploy.WithCloudFqdn("acme.example"),
+		deploy.WithAllocator(&zoned{zone: "acme.example"}),
 	)
 	require.NoError(t, err)
 

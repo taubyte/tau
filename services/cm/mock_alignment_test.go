@@ -15,6 +15,7 @@ import (
 	"github.com/taubyte/tau/core/service"
 	"github.com/taubyte/tau/core/service/servicetest"
 	"github.com/taubyte/tau/p2p/peer/peertest"
+	schema "github.com/taubyte/tau/pkg/tcc/taubyte/v2/schema"
 	"github.com/taubyte/tau/services/cm/mock"
 	"github.com/taubyte/tau/services/cm/settings"
 )
@@ -113,4 +114,37 @@ func TestTheMockClaimsAsCmDoes(t *testing.T) {
 	m.Fail(errors.New("cm is down"))
 	_, err = mocked.Claim(t.Context(), project, fqdn)
 	require.Error(t, err)
+}
+
+// The mock allocates as cm does: the same name for the same portion, and a name
+// another project holds refused as cm refuses it.
+func TestTheMockAllocatesAsCmDoes(t *testing.T) {
+	f := newFleet(t, 1, false)
+	real := f.allocator(t)
+
+	m := mock.New(settings.Defaults())
+	m.Zone(zone)
+	mn := peertest.Net(t)
+	node := servicetest.New(t, mn)
+	node.Start(t, service.CM, m.On(node.For(t, service.CM)))
+	reader := servicetest.New(t, mn, node)
+	require.Eventually(t, func() bool { return len(reader.Find(Protocol).Known()) > 0 }, 10*time.Second, 10*time.Millisecond)
+	mocked, err := NewAllocator(reader.Host(), On(servicetest.As(reader, "reader")))
+	require.NoError(t, err)
+	t.Cleanup(func() { mocked.Close() })
+
+	api := []string{schema.GeneratedHost("api", projectID)}
+	want, err := real.Allocate(t.Context(), projectID, api)
+	require.NoError(t, err)
+	got, err := mocked.Allocate(t.Context(), projectID, api)
+	require.NoError(t, err)
+	require.Equal(t, want, got)
+
+	held := schema.GeneratedHost("held", projectID)
+	f.asked(t, held+"."+zone, otherID, 1)
+	m.Hold(held+"."+zone, otherID)
+	_, err = real.Allocate(t.Context(), projectID, []string{held})
+	require.ErrorIs(t, err, ErrTaken)
+	_, err = mocked.Allocate(t.Context(), projectID, []string{held})
+	require.ErrorIs(t, err, ErrTaken)
 }

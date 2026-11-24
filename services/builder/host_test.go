@@ -19,6 +19,8 @@ import (
 	authv1 "github.com/taubyte/tau/pkg/proto/gen/tau/auth/v1"
 	authService "github.com/taubyte/tau/services/auth"
 	authmock "github.com/taubyte/tau/services/auth/mock"
+	cmmock "github.com/taubyte/tau/services/cm/mock"
+	"github.com/taubyte/tau/services/cm/settings"
 	"github.com/taubyte/tau/services/forge/client/drivers"
 	"github.com/taubyte/tau/services/plm/descriptor"
 	"github.com/taubyte/tau/services/plm/run"
@@ -77,6 +79,36 @@ func TestAnUntrustedCloudProvesZonesThroughCM(t *testing.T) {
 	require.NoError(t, err)
 	require.NoError(t, trust.Prove(t.Context(), "anything", "example.com"))
 	require.NoError(t, trust.Close())
+}
+
+func TestAGeneratedNameIsAllocatedThroughCM(t *testing.T) {
+	const project = "0190f3a4-7c1e-7d2a-9b3c-4d5e6f708192"
+	mn := peertest.Net(t)
+	none, err := allocator(lone(t, mn, nil), Config{})
+	require.NoError(t, err)
+	require.Nil(t, none, "a cloud naming no zone has no generated name to allocate")
+
+	names := cmmock.New(settings.Defaults())
+	names.Zone("tau.example.io")
+	held := servicetest.New(t, mn)
+	held.Start(t, service.CM, names.On(held.For(t, service.CM)))
+	in := instance(t, mn, nil, held)
+	h := in.For(t, descriptor.Builder.Name)
+
+	r, err := Open(h, Config{CloudFqdn: "tau.example.io", Domains: Domains{Trusted: true}})
+	require.NoError(t, err)
+	require.NoError(t, r.Close())
+
+	a, err := allocator(h, Config{CloudFqdn: "tau.example.io"})
+	require.NoError(t, err)
+	t.Cleanup(func() { a.Close() })
+	var got []string
+	require.Eventually(t, func() bool {
+		got, err = a.Allocate(t.Context(), project, []string{"api.label"})
+		return err == nil
+	}, 10*time.Second, 10*time.Millisecond, "cm is found by discovery")
+	require.Equal(t, []string{"api.label.tau.example.io"}, got)
+	require.Equal(t, project, names.Held("api.label.tau.example.io"))
 }
 
 func TestABuilderReadsAPrivateRepositoryWithTheDeployKeyALinkStored(t *testing.T) {
