@@ -44,7 +44,7 @@ func TestBothTypeScriptCopiesAreGeneratedAndChecked(t *testing.T) {
 
 	var report strings.Builder
 	PrintReport(&report, generated, drifted)
-	for _, want := range []string{"OK    " + explorer, "DIFF  " + client, "5 generated files checked, 1 with differences"} {
+	for _, want := range []string{"OK    " + explorer, "DIFF  " + client, "7 generated files checked, 1 with differences"} {
 		if !strings.Contains(report.String(), want) {
 			t.Errorf("the report does not say %q:\n%s", want, report.String())
 		}

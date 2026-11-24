@@ -1,6 +1,7 @@
 package interp
 
 import (
+	"reflect"
 	"sort"
 
 	"github.com/taubyte/tau/pkg/tcc/engine"
@@ -52,9 +53,23 @@ type Granted struct {
 // Lowered is everything one compile lowered.
 type Lowered struct {
 	// Resources is every resource the compile produced, by its compiled id.
-	Resources map[string]Provenance
+	Resources map[string]Provenance `json:"resources,omitempty"`
 	// Entries is every access it added to a resource that already existed.
-	Entries []Granted
+	Entries []Granted `json:"entries,omitempty"`
+}
+
+// Record is one record a compile writes beside the object: its key, and the Go type
+// it reads back as, which says its shape to anything mapping it.
+type Record struct {
+	Key  string
+	Type reflect.Type
+}
+
+// Records is every record beside the object.
+var Records = []Record{
+	{Key: IndexesKey, Type: reflect.TypeFor[map[string][]string]()},
+	{Key: LoweredKey, Type: reflect.TypeFor[Lowered]()},
+	{Key: MountedKey, Type: reflect.TypeFor[map[string]Fill]()},
 }
 
 // Of is what one authored resource became: the ids it produced and the entries it added.

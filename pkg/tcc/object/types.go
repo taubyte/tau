@@ -2,6 +2,7 @@ package object
 
 import (
 	"errors"
+	"iter"
 )
 
 type MatchType int
@@ -24,6 +25,10 @@ type DataTypes interface {
 
 type Object[T DataTypes] interface {
 	Children() []string
+	// Values is every value set on this object by name, and Objects every child,
+	// in no order: a reader that maps an object onto a type walks them once.
+	Values() iter.Seq2[string, T]
+	Objects() iter.Seq2[string, Object[T]]
 	Child(any) Selector[T]
 	CreatePath(path ...string) (Object[T], error)
 	Fetch(path ...string) (Object[T], error)

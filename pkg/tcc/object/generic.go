@@ -2,6 +2,7 @@ package object
 
 import (
 	"errors"
+	"iter"
 	"regexp"
 	"strings"
 )
@@ -53,6 +54,26 @@ func (o *object[T]) Children() []string {
 		ret = append(ret, k)
 	}
 	return ret
+}
+
+func (o *object[T]) Values() iter.Seq2[string, T] {
+	return func(yield func(string, T) bool) {
+		for n, v := range o.data {
+			if !yield(n, v) {
+				return
+			}
+		}
+	}
+}
+
+func (o *object[T]) Objects() iter.Seq2[string, Object[T]] {
+	return func(yield func(string, Object[T]) bool) {
+		for n, c := range o.children {
+			if !yield(n, c) {
+				return
+			}
+		}
+	}
 }
 
 func (o *object[T]) Child(sel any) Selector[T] {

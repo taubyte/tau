@@ -44,6 +44,9 @@ type typeDef struct {
 
 	sig   string
 	depth int
+
+	// node is a kind's own node, for what a renderer reads past the fields.
+	node *engine.Node
 }
 
 // member is one field of a typeDef.
@@ -93,16 +96,36 @@ func buildModel(root []*engine.Node, kinds []string, reserved map[string]bool) *
 		m.taken[name] = true
 	}
 
+	var owners []owner
+	for _, kind := range kinds {
+		if n := kindNode(root, kind); n != nil {
+			owners = append(owners, owner{name: kind, node: n})
+		}
+	}
+	m.build(owners, heldKinds(root))
+	return m
+}
+
+// owner is a node the model makes a type of, by the name the type takes.
+type owner struct {
+	name string
+	node *engine.Node
+}
+
+// build makes a type of every owner, with what held holds left out:
+// a group the owner holds rather than has.
+func (m *model) build(owners []owner, held holder) {
 	var all []*typeDef
 	var top []*typeDef
-	for _, kind := range kinds {
-		fields := Locations(root, kind)
+	for _, o := range owners {
+		fields, groups := shapeOf(o.node, held)
 		if len(fields) == 0 {
 			continue
 		}
-		m.kinds = append(m.kinds, kind)
-		t := shape("kind", kind, false, 0, fields, Groups(root, kind), &all)
-		t.name = goIdent(kind)
+		m.kinds = append(m.kinds, o.name)
+		t := shape("kind", o.name, false, 0, fields, groups, &all)
+		t.name = goIdent(o.name)
+		t.node = o.node
 		top = append(top, t)
 	}
 
@@ -207,7 +230,6 @@ func buildModel(root []*engine.Node, kinds []string, reserved map[string]bool) *
 			claim(m.taken, c.name)
 		}
 	}
-	return m
 }
 
 // claim takes a package-level name, and refuses one already taken: two things

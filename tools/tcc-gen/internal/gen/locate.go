@@ -91,8 +91,18 @@ func Groups(root []*engine.Node, kind string) []Group {
 	return groups
 }
 
-func heldKinds(root []*engine.Node) map[string]bool {
-	held := map[string]bool{}
+// holder says which children of a node are groups it holds rather than fields it has.
+type holder interface {
+	holds(c *engine.Node) bool
+}
+
+// named is a set of group names, a child held when its name is in it.
+type named map[string]bool
+
+func (n named) holds(c *engine.Node) bool { return n[childName(c)] }
+
+func heldKinds(root []*engine.Node) named {
+	held := named{}
 	for _, g := range root {
 		if name, ok := g.Match.(string); ok {
 			held[name] = true
@@ -112,7 +122,7 @@ func kindNode(root []*engine.Node, kind string) *engine.Node {
 }
 
 // shapeOf is a node's own fields, and the nested groups beside them.
-func shapeOf(node *engine.Node, held map[string]bool) ([]Located, []Group) {
+func shapeOf(node *engine.Node, held holder) ([]Located, []Group) {
 	seen := map[string]bool{}
 	var fields []Located
 	var groups []Group
@@ -130,7 +140,7 @@ func shapeOf(node *engine.Node, held map[string]bool) ([]Located, []Group) {
 		}
 		for _, c := range n.Children {
 			name := childName(c)
-			if held[name] {
+			if held.holds(c) {
 				continue
 			}
 			// A BLOCK IS MORE FIELDS OF THIS NODE, one key down, and its groups sit

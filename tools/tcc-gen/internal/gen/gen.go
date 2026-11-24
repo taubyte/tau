@@ -13,6 +13,7 @@ import (
 	"sort"
 
 	engine "github.com/taubyte/tau/pkg/tcc/engine"
+	"github.com/taubyte/tau/pkg/tcc/interp"
 	schema "github.com/taubyte/tau/pkg/tcc/taubyte/v2/schema"
 )
 
@@ -33,8 +34,17 @@ const (
 	readersPkg  = "specs"
 )
 
+// v2Wire is where v2's compiled object is generated to.
+var v2Wire = Wire{
+	Proto:         "pkg/proto/tau/project/v1/project.proto",
+	Package:       "tau.project.v1",
+	GoImport:      "github.com/taubyte/tau/pkg/proto/gen/tau/project/v1",
+	Mapper:        "pkg/specs/mapped.go",
+	MapperPackage: readersPkg,
+}
+
 // Generate returns repo-relative path -> content for the TypeScript schema, the JSON
-// schema and the specs readers.
+// schema, the specs readers, and the compiled object's proto and mapper.
 func Generate(root []*engine.Node) (map[string][]byte, error) {
 	out := make(map[string][]byte, 2)
 	ts, err := GenerateTS(schema.CompileRoot())
@@ -62,6 +72,20 @@ func Generate(root []*engine.Node) (map[string][]byte, error) {
 		return nil, err
 	}
 	out[filepath.FromSlash(corePath)] = core
+
+	// THE LOWERED SHAPE is what a compile outputs: a lowering turns a resource
+	// into a scope of resources of its own.
+	lowered := interp.LoweredRoot(schema.CompileRoot())
+	proto, err := RenderProto(lowered, v2Wire)
+	if err != nil {
+		return nil, err
+	}
+	out[filepath.FromSlash(v2Wire.Proto)] = proto
+	mapper, err := RenderMapper(lowered, v2Wire)
+	if err != nil {
+		return nil, err
+	}
+	out[filepath.FromSlash(v2Wire.Mapper)] = mapper
 	return out, nil
 }
 
