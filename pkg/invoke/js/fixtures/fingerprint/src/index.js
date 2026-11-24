@@ -1,4 +1,4 @@
-// Two functions on the js tier, each saying which value of signing_key it was given
+// Two functions on the js tier, each saying which value of signing-key it was given
 // without answering with it: the default export with the fingerprint its build baked
 // in, read through the helper, and reader with one of the value it reads at the call,
 // through the vault module.
@@ -14,6 +14,6 @@ export default {
 
 export const reader = {
   async fetch() {
-    return new Response(sha256(get("signing_key")).slice(0, 16));
+    return new Response(sha256(get("signing-key")).slice(0, 16));
   },
 };

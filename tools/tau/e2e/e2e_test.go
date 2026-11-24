@@ -223,7 +223,7 @@ func TestTheCLIAgainstARealFleet(t *testing.T) {
 
 	dir := t.TempDir()
 	ok(t, "init", "shop", "--dir", dir)
-	ok(t, "new", "secret", "db_url", "--dir", dir)
+	ok(t, "new", "secret", "db-url", "--dir", dir)
 	require.Contains(t, ok(t, "validate", "--dir", dir), "✓ compiles")
 
 	// THE PROJECT IS AUTH'S, made in an org's space, where auth issues its id; its
@@ -356,7 +356,7 @@ func TestTheCLIAgainstARealFleet(t *testing.T) {
 		return r.code == 0 && strings.Contains(r.stdout, jobs[0].ID)
 	}, time.Minute, time.Second, "joining the org never let bob read the jobs")
 	require.Contains(t, ok(t, "projects", "--profile", "bob"), "acme/default/shop")
-	viewer := tau("secrets", "set", "db_url", "y", "--profile", "bob", "--dir", dir, "--project", linked.ProjectID, "--env", "prod")
+	viewer := tau("secrets", "set", "db-url", "y", "--profile", "bob", "--dir", dir, "--project", linked.ProjectID, "--env", "prod")
 	require.NotZero(t, viewer.code)
 	require.Contains(t, viewer.stderr, "not found", "a viewer manages no secrets")
 
@@ -367,10 +367,10 @@ func TestTheCLIAgainstARealFleet(t *testing.T) {
 
 	// Secrets, owner only.
 	require.Eventually(t, func() bool {
-		return tau("secrets", "set", "db_url", "postgres://x", "--profile", "owner", "--dir", dir, "--env", "prod").code == 0
+		return tau("secrets", "set", "db-url", "postgres://x", "--profile", "owner", "--dir", dir, "--env", "prod").code == 0
 	}, time.Minute, time.Second)
-	require.Contains(t, ok(t, "secrets", "list", "--profile", "owner", "--dir", dir, "--env", "prod"), "db_url")
-	ok(t, "secrets", "unset", "db_url", "--profile", "owner", "--dir", dir, "--env", "prod", "--yes")
+	require.Contains(t, ok(t, "secrets", "list", "--profile", "owner", "--dir", dir, "--env", "prod"), "db-url")
+	ok(t, "secrets", "unset", "db-url", "--profile", "owner", "--dir", dir, "--env", "prod", "--yes")
 	require.Contains(t, ok(t, "status", "--profile", "owner", "--dir", dir), linked.ProjectID)
 
 	t.Setenv(config.EnvToken, f.BadTokenString())
