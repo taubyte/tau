@@ -18,22 +18,6 @@ go run ./tools/tcc-gen --wasm --out /some/dir
 
 Then build the TS: `npm install && npm run build`.
 
-### Smaller binary (TinyGo, optional)
-
-For roughly half the size (~3.9MB raw / ~1.3MB gzip vs ~8.2MB / ~2.2MB), build with
-TinyGo in a container instead. It patches `spf13/afero` (which pulls `net/http` and
-uses `os.Chmod`/`Chown` unavailable under TinyGo's wasm target — all dead code in the
-browser) via a throwaway `go mod replace`; the repo is not modified. Requires Docker:
-
-```sh
-pkg/tcc/wasm/tinygo-build.sh                 # -> pkg/tcc/clients/js/assets/
-pkg/tcc/wasm/tinygo-build.sh /some/dir       # or elsewhere
-```
-
-The output drops into the same `assets/` (its own `wasm_exec.js` included), so the
-package works unchanged with either build. The standard `go` build is the default and
-is the more conservative choice.
-
 ## Usage
 
 `fs` is isomorphic-git's [lightning-fs](https://github.com/isomorphic-git/lightning-fs)
