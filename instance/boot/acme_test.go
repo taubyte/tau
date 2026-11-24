@@ -227,7 +227,8 @@ func TestTheZoneIsProvedByDNS01AndItsWildcardAnswersEveryService(t *testing.T) {
 	})
 	require.NoError(t, err)
 
-	// A GENERATED NAME, two labels under the zone, gets its own.
+	// A GENERATED NAME, labels deep under the zone where its wildcard reaches
+	// none, gets its own.
 	res := handshake(t, running.SecureAddress(), name, ca.roots(t))
 	require.Equal(t, []string{name}, res.TLS.PeerCertificates[0].DNSNames)
 

@@ -75,16 +75,13 @@ func fixtureWithHosts(t *testing.T, cloud string) ([]byte, []string, string) {
 
 	p, err := specs.Load(compiled)
 	require.NoError(t, err)
+	at := specs.Place{Project: "shop", Environment: "prod", Org: "acme", Cloud: cloud}
 	var hosts []string
 	var generated string
 	for _, h := range p.Hosts() {
-		if !h.Generated {
-			hosts = append(hosts, h.Fqdn)
-			continue
-		}
-		hosts = append(hosts, h.Fqdn+"."+cloud)
-		if h.Kind == specs.KindGateway {
-			generated = h.Fqdn + "." + cloud
+		hosts = append(hosts, h.In(at))
+		if h.Generated && h.Kind == specs.KindGateway {
+			generated = h.In(at)
 		}
 	}
 	require.NotEmpty(t, generated)

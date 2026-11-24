@@ -90,9 +90,10 @@ func proxying(t *testing.T, mn *taupeer.Mocknet, compiled []byte) *composed {
 	n, _, _, nHas := makeNodeHas(t, mn, cfg)
 	require.NoError(t, n.Start(t.Context()))
 
+	hosts := generatedHosts(t, compiled, cfg.CloudFqdn)
 	_, err := nHas.manifests.Local().Publish(t.Context(), manifests.Publication{
-		Project: "shop", Environment: "prod", Revision: 1, Compiled: compiled,
-		Views: []manifests.View{{Destination: schema.DefaultRegion, Compiled: compiled}},
+		Project: "shop", Environment: "prod", Revision: 1, Compiled: compiled, Hosts: hosts,
+		Views: []manifests.View{{Destination: schema.DefaultRegion, Compiled: compiled, Hosts: hosts}},
 	})
 	require.NoError(t, err)
 

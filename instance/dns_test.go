@@ -42,23 +42,33 @@ func serving(t *testing.T, mn *taupeer.Mocknet, compiled []byte, hosts ...string
 	// them beside the object — see services/plm/deploy — and a zone's apex
 	// is one of them, which is the only reason dns can find the records an
 	// author wrote.
-	// AND THE GENERATED ONES, completed by the zone exactly as a deploy completes them.
-	p, err := specs.Load(compiled)
-	require.NoError(t, err)
-	for _, h := range p.Hosts() {
-		if h.Generated {
-			hosts = append(hosts, h.Fqdn+"."+cfg.CloudFqdn)
-		}
-	}
+	// AND THE GENERATED ONES, completed exactly as a deploy completes them.
+	hosts = append(hosts, generatedHosts(t, compiled, cfg.CloudFqdn)...)
 	// Placed in the node's region, as a deploy places it, which is what the proxy
 	// listens for.
-	_, err = handed.manifests.Local().Publish(t.Context(), manifests.Publication{
+	_, err := handed.manifests.Local().Publish(t.Context(), manifests.Publication{
 		Project: "shop", Environment: "prod", Revision: 1, Compiled: compiled, Hosts: hosts,
-		Views: []manifests.View{{Destination: schema.DefaultRegion, Compiled: compiled}},
+		Views: []manifests.View{{Destination: schema.DefaultRegion, Compiled: compiled, Hosts: hosts}},
 	})
 	require.NoError(t, err)
 
 	return &composed{Instance: n, has: handed}
+}
+
+// generatedHosts is a compiled project's generated names, completed in the default
+// region under cloud as a deploy of shop/prod for acme completes them.
+func generatedHosts(t *testing.T, compiled []byte, cloud string) []string {
+	t.Helper()
+	p, err := specs.Load(compiled)
+	require.NoError(t, err)
+	at := specs.Place{Project: "shop", Environment: "prod", Org: "acme", Region: schema.DefaultRegion, Cloud: cloud}
+	var hosts []string
+	for _, h := range p.Hosts() {
+		if h.Generated {
+			hosts = append(hosts, h.In(at))
+		}
+	}
+	return hosts
 }
 
 // resolver asks this node's own server, over UDP.
