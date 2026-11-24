@@ -159,8 +159,18 @@ func code(err error) error {
 		errors.Is(err, ErrNoID), errors.Is(err, ErrNoKey):
 		return connect.NewError(connect.CodeInvalidArgument, err)
 
-	case errors.Is(err, ErrNotADatabase), errors.Is(err, ErrWrongModel):
+	case errors.Is(err, ErrNotADatabase), errors.Is(err, ErrWrongModel), errors.Is(err, ErrNoSecrets):
 		return connect.NewError(connect.CodeFailedPrecondition, err)
+
+	// The server's own "no" to a statement, fixed by the caller rather than retried.
+	case errors.Is(err, ErrStatementFailed):
+		return connect.NewError(connect.CodeAborted, err)
+
+	case errors.Is(err, ErrMalformed):
+		return connect.NewError(connect.CodeInvalidArgument, err)
+
+	case errors.Is(err, ErrWrongWidth):
+		return connect.NewError(connect.CodeOutOfRange, err)
 
 	// Unimplemented: the fix is a release, not anything the caller can change.
 	case errors.Is(err, ErrModelUnserved), errors.Is(err, ErrConsensusUnserved):

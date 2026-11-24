@@ -14,11 +14,12 @@ import (
 	"github.com/taubyte/tau/core/service"
 	"github.com/taubyte/tau/p2p/peer"
 	"github.com/taubyte/tau/pkg/database"
-	kvengine "github.com/taubyte/tau/pkg/database/engines/kv"
+	"github.com/taubyte/tau/pkg/database/engines/sql/distributed/swarm"
 	wasmtier "github.com/taubyte/tau/pkg/invoke/wasm"
 	pkgkvdb "github.com/taubyte/tau/pkg/kvdb"
 	"github.com/taubyte/tau/pkg/raft"
 	"github.com/taubyte/tau/services/cm/settings"
+	"github.com/taubyte/tau/services/vault"
 )
 
 // Service is the database service as an instance runs it.
@@ -38,6 +39,11 @@ type Config struct {
 	Sweep       time.Duration `yaml:"sweep"`
 	MaxResident int           `yaml:"max_resident"`
 	Idle        time.Duration `yaml:"idle"`
+
+	// Databases is the external engines a workload's `database:` may name, each over
+	// the database/sql driver it connects with. A driver is linked into the binary by
+	// whoever builds it (cmd/taud, dream). Empty is DefaultDatabases.
+	Databases []Database `yaml:"databases"`
 }
 
 // ErrNoConsensus is an instance that opens no raft groups, so no ledger can be
@@ -72,14 +78,28 @@ func (s *server) Start(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	engine, err := kvengine.New(copies.Entries)
-	if err != nil {
-		return fmt.Errorf("database: %w", err)
-	}
 	registry := database.NewRegistry()
-	if err := registry.Register(ctx, engine); err != nil {
-		return fmt.Errorf("database: %w", err)
+	if err := registerOwn(ctx, registry, copies.Entries); err != nil {
+		return err
 	}
+	if err := registerExternal(ctx, registry, cfg.Databases); err != nil {
+		return err
+	}
+	var bus swarm.PubSub
+	if m := h.Peer().Messaging(); m != nil {
+		bus = m
+	}
+	// THE MESH OUTLIVES THE CALL THAT STARTED IT, so it takes no cancellation from it.
+	mesh, err := registerSQL(context.WithoutCancel(ctx), registry, h.Root(), h.Peer().Host(), bus)
+	if err != nil {
+		return err
+	}
+	if mesh != nil {
+		s.owned = append(s.owned, mesh)
+	}
+	secrets := vault.NewClient(h)
+	s.secrets = secrets
+	s.owned = append(s.owned, secrets)
 
 	opts := []option{
 		withEngines(registry),

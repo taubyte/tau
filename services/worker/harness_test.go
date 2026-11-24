@@ -94,9 +94,6 @@ func prebuilt() Option {
 // withKVDB opens the node's databases from a double a test can see into.
 func withKVDB(f opensDatabases) Option { return func(o *options) { o.factory = f } }
 
-// withRaft is the node's consensus groups.
-func withRaft(g raft.Groups) Option { return func(o *options) { o.groups = g } }
-
 // WithClock is the node's clock.
 func WithClock(now func() time.Time) Option { return func(o *options) { o.now = now } }
 

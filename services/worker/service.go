@@ -25,11 +25,9 @@ import (
 	"github.com/taubyte/tau/p2p/rpc"
 	"github.com/taubyte/tau/pkg/bus"
 	"github.com/taubyte/tau/pkg/containers"
-	"github.com/taubyte/tau/pkg/database"
 	"github.com/taubyte/tau/pkg/invoke"
 	"github.com/taubyte/tau/pkg/invoke/js"
 	"github.com/taubyte/tau/pkg/invoke/wasm"
-	"github.com/taubyte/tau/pkg/raft"
 	"github.com/taubyte/tau/pkg/site"
 	"github.com/taubyte/tau/pkg/specs"
 	"github.com/taubyte/tau/services/cm/settings"
@@ -62,11 +60,8 @@ type Service struct {
 	cloud     string
 	container containers.Declared
 
-	dbs     service.Databases
-	region  *settings.Client
-	disk    databaseService.Disk
-	groups  raft.Groups
-	engines *database.Registry
+	dbs    service.Databases
+	region *settings.Client
 	// given and lookup stand in, in this package's tests, for a tier the section
 	// cannot build and for plm's records, which a node always reads (artifacts.go).
 	given  []invoke.Runtime
@@ -154,10 +149,6 @@ func (n *Service) Start(ctx context.Context) error {
 	n.dbs = dbs
 	n.region = settings.On(h)
 	n.closers = append(n.closers, n.region)
-	if n.disk, ok = service.Get[databaseService.Disk](h); !ok {
-		return ErrNoDatabases
-	}
-	n.groups, _ = service.Get[raft.Groups](h)
 	// THE NODE'S ONE BUS: a workload's publish and a browser's attach reach the same
 	// topic, and a second join of it would be a second mesh.
 	if h.Peer().Messaging() != nil {
@@ -255,19 +246,10 @@ func (n *Service) open() error {
 	if err != nil {
 		return err
 	}
-	if err := n.openEngines(); err != nil {
-		return err
-	}
-	if err := n.registerSQL(); err != nil {
-		return err
-	}
-	servers, err := newDatabases(n)
-	if err != nil {
-		return err
-	}
-	n.closers = append(n.closers, servers)
-	kvs := databaseService.KVsOn(n.host)
-	n.closers = append(n.closers, kvs)
+	// EVERY DATABASE MODEL IS THE DATABASE SERVICE'S, reached over its protocol: the
+	// worker opens no engine, no store and no group of its own.
+	databases := databaseService.KVsOn(n.host)
+	n.closers = append(n.closers, databases)
 
 	buckets, err := objects.New(n.store)
 	if err != nil {
@@ -300,13 +282,12 @@ func (n *Service) open() error {
 	self := n.host.Peer().Host().ID().String()
 
 	backed := capabilities{
-		Caches:  stores,
-		streams: publisher,
-		SQL:     servers,
-		// KV goes through the database service; the other models do not yet.
-		KVs:            kvs,
-		DocumentStores: servers,
-		VectorStores:   servers,
+		Caches:         stores,
+		streams:        publisher,
+		SQL:            databases,
+		KVs:            databases,
+		DocumentStores: databases,
+		VectorStores:   databases,
 		// The `sync` kind goes through the primitives service with no local fallback,
 		// which would be two queues that cannot see each other.
 		Queues:      syncs,

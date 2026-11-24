@@ -173,6 +173,103 @@ message Holding {
   bool keeps = 2;
 }
 
+// ---------------------------------------------------------------------- sql
+
+// SQLValue is one argument or one cell, as itself: a number bound as text
+// defeats an index.
+message SQLValue {
+  oneof value {
+    bool null = 1;
+    string text = 2;
+    int64 integer = 3;
+    double real = 4;
+    bool boolean = 5;
+    bytes blob = 6;
+  }
+}
+
+// SQLRequest is one statement on a workload's own database, with its arguments.
+//
+// IT IS THE CUSTOMER'S DATABASE AND NOT A SERVICE'S STATE. A service keeps its
+// own rows behind typed calls; a workload's statement is its author's, so it
+// travels as written.
+message SQLRequest {
+  Ref ref = 1;
+  string statement = 2;
+  repeated SQLValue args = 3;
+}
+
+// SQLRows is one result set, row-major and flat: columns gives the width.
+message SQLRows {
+  repeated string columns = 1;
+  repeated SQLValue values = 2;
+}
+
+// SQLOutcome is what a write changed, 0 when the driver did not say.
+message SQLOutcome {
+  int64 affected = 1;
+  int64 last_insert_id = 2;
+}
+
+// ---------------------------------------------------------------- documents
+
+message DocumentRequest {
+  Ref ref = 1;
+  string id = 2;
+}
+
+message DocumentPutRequest {
+  Ref ref = 1;
+  string id = 2;
+
+  // document is JSON, as the guest wrote it.
+  bytes document = 3;
+}
+
+message DocumentFindRequest {
+  Ref ref = 1;
+
+  // filter is JSON. Empty is everything.
+  bytes filter = 2;
+}
+
+// Document is one document's JSON, or a found set's JSON array.
+message Document {
+  bytes document = 1;
+}
+
+// ------------------------------------------------------------------ vectors
+
+message VectorSearchRequest {
+  Ref ref = 1;
+  repeated float query = 2;
+  uint32 k = 3;
+}
+
+message VectorMatch {
+  string id = 1;
+  float score = 2;
+
+  // meta is JSON. Empty is none.
+  bytes meta = 3;
+}
+
+message VectorMatches {
+  repeated VectorMatch matches = 1;
+}
+
+message VectorUpsertRequest {
+  Ref ref = 1;
+  string id = 2;
+  repeated float embedding = 3;
+  bytes meta = 4;
+}
+
+message VectorDeleteRequest {
+  Ref ref = 1;
+  string id = 2;
+}
+
 // ------------------------------------------------------------------ results
 
 // Empty stays a message rather than google.protobuf.Empty so a field can be
@@ -204,4 +301,31 @@ service DatabaseService {
   // KVDigest without the digest, for the sweep that checks co-holders are
   // still there.
   rpc Hold(Ref) returns (Holding);
+
+  // SQLQuery runs a statement that reads, on a sql database.
+  rpc SQLQuery(SQLRequest) returns (SQLRows);
+
+  // SQLExec runs a statement that writes and answers what it changed.
+  rpc SQLExec(SQLRequest) returns (SQLOutcome);
+
+  // DocumentGet reads one document. NotFound is a miss.
+  rpc DocumentGet(DocumentRequest) returns (Document);
+
+  // DocumentPut writes one, replacing what was there.
+  rpc DocumentPut(DocumentPutRequest) returns (Empty);
+
+  // DocumentDelete removes one. Deleting what is not there succeeds.
+  rpc DocumentDelete(DocumentRequest) returns (Empty);
+
+  // DocumentFind answers the documents a filter matches, as a JSON array.
+  rpc DocumentFind(DocumentFindRequest) returns (Document);
+
+  // VectorSearch answers the k nearest.
+  rpc VectorSearch(VectorSearchRequest) returns (VectorMatches);
+
+  // VectorUpsert writes one embedding and its meta.
+  rpc VectorUpsert(VectorUpsertRequest) returns (Empty);
+
+  // VectorDelete removes one. Deleting what is not there succeeds.
+  rpc VectorDelete(VectorDeleteRequest) returns (Empty);
 }

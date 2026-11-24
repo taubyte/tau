@@ -17,10 +17,7 @@ func TestEveryLazyOpenerAppendsItsCloserSafely(t *testing.T) {
 	openers := []func() error{
 		func() error { _, err := admissionStores{node: n.Service}.Store(); return err },
 		func() error { _, err := volumeStores{node: n.Service}.Store(); return err },
-		func() error {
-			_, err := databaseStores{node: n.Service}.Store("databases/shop/prod/kv/QmA")
-			return err
-		},
+		func() error { _, err := cacheStores{node: n.Service}.Store(); return err },
 	}
 
 	const rounds = 8

@@ -8,7 +8,6 @@ import (
 	schema "github.com/taubyte/tau/pkg/tcc/taubyte/v2/schema"
 	"github.com/taubyte/tau/services/worker/admit"
 	"github.com/taubyte/tau/services/worker/cache"
-	nodeDatabase "github.com/taubyte/tau/services/worker/database"
 	"github.com/taubyte/tau/services/worker/objects"
 	"github.com/taubyte/tau/services/worker/volume"
 )
@@ -23,7 +22,6 @@ func TestEverySettingKeyNamesAnAttribute(t *testing.T) {
 		"sync":     {settingRetryEvery},
 		"channel":  {settingProtocol, settingServeKind, settingServeName, settingServeScope},
 		"function": {settingAuthorizer, settingAuthorizerScope},
-		"database": nodeDatabase.Settings,
 	} {
 		for _, key := range keys {
 			require.True(t, schema.IsAttribute(kind, key),

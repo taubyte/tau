@@ -21,11 +21,12 @@ import (
 // is refused.
 
 const (
-	projectID = "09b83a85-a957-8020-b4be-3f4bc085572b"
-	kvID      = "8746407d-ca47-8679-b1b1-2b8ac435f075"
-	sqlID     = "b16cf21e-9ede-8f18-83fd-0e7d33b752ce"
-	raftID    = "60354a1e-0093-8d8d-89af-7fff31ea3a67"
-	vectorID  = "50efdf6c-3169-846b-9843-e6baa5206070"
+	projectID  = "09b83a85-a957-8020-b4be-3f4bc085572b"
+	kvID       = "8746407d-ca47-8679-b1b1-2b8ac435f075"
+	sqlID      = "b16cf21e-9ede-8f18-83fd-0e7d33b752ce"
+	raftID     = "60354a1e-0093-8d8d-89af-7fff31ea3a67"
+	vectorID   = "50efdf6c-3169-846b-9843-e6baa5206070"
+	documentID = "7d0c4f9e-2b1a-4c3d-8e5f-6a7b8c9d0e1f"
 )
 
 // compiled is a project with four databases: one this service serves, one of a
@@ -42,11 +43,15 @@ func compiled() []byte {
 				},
 				sqlID: map[string]any{
 					"name": "orders", "type": "sql",
-					"sql": map[string]any{"engine": "postgres", "host": "db.example.com:5432", "database": "orders"},
+					"sql": map[string]any{"engine": "postgres", "host": "db.example.com:5432", "database": "orders", "credentials": map[string]any{"name": "dbpass"}},
 				},
 				raftID: map[string]any{
 					"name": "ledger", "type": "kv",
 					"kv": map[string]any{"engine": "distributed", "consensus": "raft", "size": float64(1 << 20)},
+				},
+				documentID: map[string]any{
+					"name": "profiles", "type": "document",
+					"document": map[string]any{"engine": "distributed", "consensus": "crdt"},
 				},
 				vectorID: map[string]any{
 					"name": "knowledge", "type": "vector",
@@ -66,6 +71,8 @@ func compiled() []byte {
 				"branches/main/projects/" + projectID + "/database/" + sqlID},
 			"projects/" + projectID + "/database/ledger/links": []any{
 				"branches/main/projects/" + projectID + "/database/" + raftID},
+			"projects/" + projectID + "/database/profiles/links": []any{
+				"branches/main/projects/" + projectID + "/database/" + documentID},
 			"projects/" + projectID + "/database/knowledge/links": []any{
 				"branches/main/projects/" + projectID + "/database/" + vectorID},
 		},
@@ -143,15 +150,15 @@ func TestADatabaseRoundTripsOverTheWire(t *testing.T) {
 	require.NoError(t, err)
 }
 
-func TestAModelThisServiceDoesNotServeIsRefusedByName(t *testing.T) {
+func TestAnotherModelReachedThroughKVIsTheCallersMistake(t *testing.T) {
 	client, _ := serving(t)
 
 	_, err := client.KVGet(t.Context(), connect.NewRequest(&databasev1.KVGetRequest{
 		Ref: ref(sqlID), Key: "anything",
 	}))
-	require.Equal(t, connect.CodeUnimplemented, connect.CodeOf(err),
-		"a sql database reached through a kv call is not a caller error to retry")
-	require.ErrorContains(t, err, "does not serve that model")
+	require.Equal(t, connect.CodeFailedPrecondition, connect.CodeOf(err),
+		"a sql database reached through a kv call is the caller's mistake, not an outage")
+	require.ErrorContains(t, err, "is a sql")
 }
 
 func TestANodeThatCannotKeepAConsensusRefusesByName(t *testing.T) {

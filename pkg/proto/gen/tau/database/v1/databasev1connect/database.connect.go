@@ -101,6 +101,32 @@ const (
 	DatabaseServiceKVDigestProcedure = "/tau.database.v1.DatabaseService/KVDigest"
 	// DatabaseServiceHoldProcedure is the fully-qualified name of the DatabaseService's Hold RPC.
 	DatabaseServiceHoldProcedure = "/tau.database.v1.DatabaseService/Hold"
+	// DatabaseServiceSQLQueryProcedure is the fully-qualified name of the DatabaseService's SQLQuery
+	// RPC.
+	DatabaseServiceSQLQueryProcedure = "/tau.database.v1.DatabaseService/SQLQuery"
+	// DatabaseServiceSQLExecProcedure is the fully-qualified name of the DatabaseService's SQLExec RPC.
+	DatabaseServiceSQLExecProcedure = "/tau.database.v1.DatabaseService/SQLExec"
+	// DatabaseServiceDocumentGetProcedure is the fully-qualified name of the DatabaseService's
+	// DocumentGet RPC.
+	DatabaseServiceDocumentGetProcedure = "/tau.database.v1.DatabaseService/DocumentGet"
+	// DatabaseServiceDocumentPutProcedure is the fully-qualified name of the DatabaseService's
+	// DocumentPut RPC.
+	DatabaseServiceDocumentPutProcedure = "/tau.database.v1.DatabaseService/DocumentPut"
+	// DatabaseServiceDocumentDeleteProcedure is the fully-qualified name of the DatabaseService's
+	// DocumentDelete RPC.
+	DatabaseServiceDocumentDeleteProcedure = "/tau.database.v1.DatabaseService/DocumentDelete"
+	// DatabaseServiceDocumentFindProcedure is the fully-qualified name of the DatabaseService's
+	// DocumentFind RPC.
+	DatabaseServiceDocumentFindProcedure = "/tau.database.v1.DatabaseService/DocumentFind"
+	// DatabaseServiceVectorSearchProcedure is the fully-qualified name of the DatabaseService's
+	// VectorSearch RPC.
+	DatabaseServiceVectorSearchProcedure = "/tau.database.v1.DatabaseService/VectorSearch"
+	// DatabaseServiceVectorUpsertProcedure is the fully-qualified name of the DatabaseService's
+	// VectorUpsert RPC.
+	DatabaseServiceVectorUpsertProcedure = "/tau.database.v1.DatabaseService/VectorUpsert"
+	// DatabaseServiceVectorDeleteProcedure is the fully-qualified name of the DatabaseService's
+	// VectorDelete RPC.
+	DatabaseServiceVectorDeleteProcedure = "/tau.database.v1.DatabaseService/VectorDelete"
 )
 
 // DatabaseServiceClient is a client for the tau.database.v1.DatabaseService service.
@@ -124,6 +150,24 @@ type DatabaseServiceClient interface {
 	// KVDigest without the digest, for the sweep that checks co-holders are
 	// still there.
 	Hold(context.Context, *connect.Request[v1.Ref]) (*connect.Response[v1.Holding], error)
+	// SQLQuery runs a statement that reads, on a sql database.
+	SQLQuery(context.Context, *connect.Request[v1.SQLRequest]) (*connect.Response[v1.SQLRows], error)
+	// SQLExec runs a statement that writes and answers what it changed.
+	SQLExec(context.Context, *connect.Request[v1.SQLRequest]) (*connect.Response[v1.SQLOutcome], error)
+	// DocumentGet reads one document. NotFound is a miss.
+	DocumentGet(context.Context, *connect.Request[v1.DocumentRequest]) (*connect.Response[v1.Document], error)
+	// DocumentPut writes one, replacing what was there.
+	DocumentPut(context.Context, *connect.Request[v1.DocumentPutRequest]) (*connect.Response[v1.Empty], error)
+	// DocumentDelete removes one. Deleting what is not there succeeds.
+	DocumentDelete(context.Context, *connect.Request[v1.DocumentRequest]) (*connect.Response[v1.Empty], error)
+	// DocumentFind answers the documents a filter matches, as a JSON array.
+	DocumentFind(context.Context, *connect.Request[v1.DocumentFindRequest]) (*connect.Response[v1.Document], error)
+	// VectorSearch answers the k nearest.
+	VectorSearch(context.Context, *connect.Request[v1.VectorSearchRequest]) (*connect.Response[v1.VectorMatches], error)
+	// VectorUpsert writes one embedding and its meta.
+	VectorUpsert(context.Context, *connect.Request[v1.VectorUpsertRequest]) (*connect.Response[v1.Empty], error)
+	// VectorDelete removes one. Deleting what is not there succeeds.
+	VectorDelete(context.Context, *connect.Request[v1.VectorDeleteRequest]) (*connect.Response[v1.Empty], error)
 }
 
 // NewDatabaseServiceClient constructs a client for the tau.database.v1.DatabaseService service. By
@@ -173,17 +217,80 @@ func NewDatabaseServiceClient(httpClient connect.HTTPClient, baseURL string, opt
 			connect.WithSchema(databaseServiceMethods.ByName("Hold")),
 			connect.WithClientOptions(opts...),
 		),
+		sQLQuery: connect.NewClient[v1.SQLRequest, v1.SQLRows](
+			httpClient,
+			baseURL+DatabaseServiceSQLQueryProcedure,
+			connect.WithSchema(databaseServiceMethods.ByName("SQLQuery")),
+			connect.WithClientOptions(opts...),
+		),
+		sQLExec: connect.NewClient[v1.SQLRequest, v1.SQLOutcome](
+			httpClient,
+			baseURL+DatabaseServiceSQLExecProcedure,
+			connect.WithSchema(databaseServiceMethods.ByName("SQLExec")),
+			connect.WithClientOptions(opts...),
+		),
+		documentGet: connect.NewClient[v1.DocumentRequest, v1.Document](
+			httpClient,
+			baseURL+DatabaseServiceDocumentGetProcedure,
+			connect.WithSchema(databaseServiceMethods.ByName("DocumentGet")),
+			connect.WithClientOptions(opts...),
+		),
+		documentPut: connect.NewClient[v1.DocumentPutRequest, v1.Empty](
+			httpClient,
+			baseURL+DatabaseServiceDocumentPutProcedure,
+			connect.WithSchema(databaseServiceMethods.ByName("DocumentPut")),
+			connect.WithClientOptions(opts...),
+		),
+		documentDelete: connect.NewClient[v1.DocumentRequest, v1.Empty](
+			httpClient,
+			baseURL+DatabaseServiceDocumentDeleteProcedure,
+			connect.WithSchema(databaseServiceMethods.ByName("DocumentDelete")),
+			connect.WithClientOptions(opts...),
+		),
+		documentFind: connect.NewClient[v1.DocumentFindRequest, v1.Document](
+			httpClient,
+			baseURL+DatabaseServiceDocumentFindProcedure,
+			connect.WithSchema(databaseServiceMethods.ByName("DocumentFind")),
+			connect.WithClientOptions(opts...),
+		),
+		vectorSearch: connect.NewClient[v1.VectorSearchRequest, v1.VectorMatches](
+			httpClient,
+			baseURL+DatabaseServiceVectorSearchProcedure,
+			connect.WithSchema(databaseServiceMethods.ByName("VectorSearch")),
+			connect.WithClientOptions(opts...),
+		),
+		vectorUpsert: connect.NewClient[v1.VectorUpsertRequest, v1.Empty](
+			httpClient,
+			baseURL+DatabaseServiceVectorUpsertProcedure,
+			connect.WithSchema(databaseServiceMethods.ByName("VectorUpsert")),
+			connect.WithClientOptions(opts...),
+		),
+		vectorDelete: connect.NewClient[v1.VectorDeleteRequest, v1.Empty](
+			httpClient,
+			baseURL+DatabaseServiceVectorDeleteProcedure,
+			connect.WithSchema(databaseServiceMethods.ByName("VectorDelete")),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
 // databaseServiceClient implements DatabaseServiceClient.
 type databaseServiceClient struct {
-	kVGet    *connect.Client[v1.KVGetRequest, v1.KVValue]
-	kVPut    *connect.Client[v1.KVPutRequest, v1.Empty]
-	kVDelete *connect.Client[v1.KVDeleteRequest, v1.Empty]
-	kVList   *connect.Client[v1.KVListRequest, v1.KVKeys]
-	kVDigest *connect.Client[v1.Ref, v1.KVDigestValue]
-	hold     *connect.Client[v1.Ref, v1.Holding]
+	kVGet          *connect.Client[v1.KVGetRequest, v1.KVValue]
+	kVPut          *connect.Client[v1.KVPutRequest, v1.Empty]
+	kVDelete       *connect.Client[v1.KVDeleteRequest, v1.Empty]
+	kVList         *connect.Client[v1.KVListRequest, v1.KVKeys]
+	kVDigest       *connect.Client[v1.Ref, v1.KVDigestValue]
+	hold           *connect.Client[v1.Ref, v1.Holding]
+	sQLQuery       *connect.Client[v1.SQLRequest, v1.SQLRows]
+	sQLExec        *connect.Client[v1.SQLRequest, v1.SQLOutcome]
+	documentGet    *connect.Client[v1.DocumentRequest, v1.Document]
+	documentPut    *connect.Client[v1.DocumentPutRequest, v1.Empty]
+	documentDelete *connect.Client[v1.DocumentRequest, v1.Empty]
+	documentFind   *connect.Client[v1.DocumentFindRequest, v1.Document]
+	vectorSearch   *connect.Client[v1.VectorSearchRequest, v1.VectorMatches]
+	vectorUpsert   *connect.Client[v1.VectorUpsertRequest, v1.Empty]
+	vectorDelete   *connect.Client[v1.VectorDeleteRequest, v1.Empty]
 }
 
 // KVGet calls tau.database.v1.DatabaseService.KVGet.
@@ -216,6 +323,51 @@ func (c *databaseServiceClient) Hold(ctx context.Context, req *connect.Request[v
 	return c.hold.CallUnary(ctx, req)
 }
 
+// SQLQuery calls tau.database.v1.DatabaseService.SQLQuery.
+func (c *databaseServiceClient) SQLQuery(ctx context.Context, req *connect.Request[v1.SQLRequest]) (*connect.Response[v1.SQLRows], error) {
+	return c.sQLQuery.CallUnary(ctx, req)
+}
+
+// SQLExec calls tau.database.v1.DatabaseService.SQLExec.
+func (c *databaseServiceClient) SQLExec(ctx context.Context, req *connect.Request[v1.SQLRequest]) (*connect.Response[v1.SQLOutcome], error) {
+	return c.sQLExec.CallUnary(ctx, req)
+}
+
+// DocumentGet calls tau.database.v1.DatabaseService.DocumentGet.
+func (c *databaseServiceClient) DocumentGet(ctx context.Context, req *connect.Request[v1.DocumentRequest]) (*connect.Response[v1.Document], error) {
+	return c.documentGet.CallUnary(ctx, req)
+}
+
+// DocumentPut calls tau.database.v1.DatabaseService.DocumentPut.
+func (c *databaseServiceClient) DocumentPut(ctx context.Context, req *connect.Request[v1.DocumentPutRequest]) (*connect.Response[v1.Empty], error) {
+	return c.documentPut.CallUnary(ctx, req)
+}
+
+// DocumentDelete calls tau.database.v1.DatabaseService.DocumentDelete.
+func (c *databaseServiceClient) DocumentDelete(ctx context.Context, req *connect.Request[v1.DocumentRequest]) (*connect.Response[v1.Empty], error) {
+	return c.documentDelete.CallUnary(ctx, req)
+}
+
+// DocumentFind calls tau.database.v1.DatabaseService.DocumentFind.
+func (c *databaseServiceClient) DocumentFind(ctx context.Context, req *connect.Request[v1.DocumentFindRequest]) (*connect.Response[v1.Document], error) {
+	return c.documentFind.CallUnary(ctx, req)
+}
+
+// VectorSearch calls tau.database.v1.DatabaseService.VectorSearch.
+func (c *databaseServiceClient) VectorSearch(ctx context.Context, req *connect.Request[v1.VectorSearchRequest]) (*connect.Response[v1.VectorMatches], error) {
+	return c.vectorSearch.CallUnary(ctx, req)
+}
+
+// VectorUpsert calls tau.database.v1.DatabaseService.VectorUpsert.
+func (c *databaseServiceClient) VectorUpsert(ctx context.Context, req *connect.Request[v1.VectorUpsertRequest]) (*connect.Response[v1.Empty], error) {
+	return c.vectorUpsert.CallUnary(ctx, req)
+}
+
+// VectorDelete calls tau.database.v1.DatabaseService.VectorDelete.
+func (c *databaseServiceClient) VectorDelete(ctx context.Context, req *connect.Request[v1.VectorDeleteRequest]) (*connect.Response[v1.Empty], error) {
+	return c.vectorDelete.CallUnary(ctx, req)
+}
+
 // DatabaseServiceHandler is an implementation of the tau.database.v1.DatabaseService service.
 type DatabaseServiceHandler interface {
 	// KVGet reads one key. NotFound is a miss.
@@ -237,6 +389,24 @@ type DatabaseServiceHandler interface {
 	// KVDigest without the digest, for the sweep that checks co-holders are
 	// still there.
 	Hold(context.Context, *connect.Request[v1.Ref]) (*connect.Response[v1.Holding], error)
+	// SQLQuery runs a statement that reads, on a sql database.
+	SQLQuery(context.Context, *connect.Request[v1.SQLRequest]) (*connect.Response[v1.SQLRows], error)
+	// SQLExec runs a statement that writes and answers what it changed.
+	SQLExec(context.Context, *connect.Request[v1.SQLRequest]) (*connect.Response[v1.SQLOutcome], error)
+	// DocumentGet reads one document. NotFound is a miss.
+	DocumentGet(context.Context, *connect.Request[v1.DocumentRequest]) (*connect.Response[v1.Document], error)
+	// DocumentPut writes one, replacing what was there.
+	DocumentPut(context.Context, *connect.Request[v1.DocumentPutRequest]) (*connect.Response[v1.Empty], error)
+	// DocumentDelete removes one. Deleting what is not there succeeds.
+	DocumentDelete(context.Context, *connect.Request[v1.DocumentRequest]) (*connect.Response[v1.Empty], error)
+	// DocumentFind answers the documents a filter matches, as a JSON array.
+	DocumentFind(context.Context, *connect.Request[v1.DocumentFindRequest]) (*connect.Response[v1.Document], error)
+	// VectorSearch answers the k nearest.
+	VectorSearch(context.Context, *connect.Request[v1.VectorSearchRequest]) (*connect.Response[v1.VectorMatches], error)
+	// VectorUpsert writes one embedding and its meta.
+	VectorUpsert(context.Context, *connect.Request[v1.VectorUpsertRequest]) (*connect.Response[v1.Empty], error)
+	// VectorDelete removes one. Deleting what is not there succeeds.
+	VectorDelete(context.Context, *connect.Request[v1.VectorDeleteRequest]) (*connect.Response[v1.Empty], error)
 }
 
 // NewDatabaseServiceHandler builds an HTTP handler from the service implementation. It returns the
@@ -282,6 +452,60 @@ func NewDatabaseServiceHandler(svc DatabaseServiceHandler, opts ...connect.Handl
 		connect.WithSchema(databaseServiceMethods.ByName("Hold")),
 		connect.WithHandlerOptions(opts...),
 	)
+	databaseServiceSQLQueryHandler := connect.NewUnaryHandler(
+		DatabaseServiceSQLQueryProcedure,
+		svc.SQLQuery,
+		connect.WithSchema(databaseServiceMethods.ByName("SQLQuery")),
+		connect.WithHandlerOptions(opts...),
+	)
+	databaseServiceSQLExecHandler := connect.NewUnaryHandler(
+		DatabaseServiceSQLExecProcedure,
+		svc.SQLExec,
+		connect.WithSchema(databaseServiceMethods.ByName("SQLExec")),
+		connect.WithHandlerOptions(opts...),
+	)
+	databaseServiceDocumentGetHandler := connect.NewUnaryHandler(
+		DatabaseServiceDocumentGetProcedure,
+		svc.DocumentGet,
+		connect.WithSchema(databaseServiceMethods.ByName("DocumentGet")),
+		connect.WithHandlerOptions(opts...),
+	)
+	databaseServiceDocumentPutHandler := connect.NewUnaryHandler(
+		DatabaseServiceDocumentPutProcedure,
+		svc.DocumentPut,
+		connect.WithSchema(databaseServiceMethods.ByName("DocumentPut")),
+		connect.WithHandlerOptions(opts...),
+	)
+	databaseServiceDocumentDeleteHandler := connect.NewUnaryHandler(
+		DatabaseServiceDocumentDeleteProcedure,
+		svc.DocumentDelete,
+		connect.WithSchema(databaseServiceMethods.ByName("DocumentDelete")),
+		connect.WithHandlerOptions(opts...),
+	)
+	databaseServiceDocumentFindHandler := connect.NewUnaryHandler(
+		DatabaseServiceDocumentFindProcedure,
+		svc.DocumentFind,
+		connect.WithSchema(databaseServiceMethods.ByName("DocumentFind")),
+		connect.WithHandlerOptions(opts...),
+	)
+	databaseServiceVectorSearchHandler := connect.NewUnaryHandler(
+		DatabaseServiceVectorSearchProcedure,
+		svc.VectorSearch,
+		connect.WithSchema(databaseServiceMethods.ByName("VectorSearch")),
+		connect.WithHandlerOptions(opts...),
+	)
+	databaseServiceVectorUpsertHandler := connect.NewUnaryHandler(
+		DatabaseServiceVectorUpsertProcedure,
+		svc.VectorUpsert,
+		connect.WithSchema(databaseServiceMethods.ByName("VectorUpsert")),
+		connect.WithHandlerOptions(opts...),
+	)
+	databaseServiceVectorDeleteHandler := connect.NewUnaryHandler(
+		DatabaseServiceVectorDeleteProcedure,
+		svc.VectorDelete,
+		connect.WithSchema(databaseServiceMethods.ByName("VectorDelete")),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/tau.database.v1.DatabaseService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case DatabaseServiceKVGetProcedure:
@@ -296,6 +520,24 @@ func NewDatabaseServiceHandler(svc DatabaseServiceHandler, opts ...connect.Handl
 			databaseServiceKVDigestHandler.ServeHTTP(w, r)
 		case DatabaseServiceHoldProcedure:
 			databaseServiceHoldHandler.ServeHTTP(w, r)
+		case DatabaseServiceSQLQueryProcedure:
+			databaseServiceSQLQueryHandler.ServeHTTP(w, r)
+		case DatabaseServiceSQLExecProcedure:
+			databaseServiceSQLExecHandler.ServeHTTP(w, r)
+		case DatabaseServiceDocumentGetProcedure:
+			databaseServiceDocumentGetHandler.ServeHTTP(w, r)
+		case DatabaseServiceDocumentPutProcedure:
+			databaseServiceDocumentPutHandler.ServeHTTP(w, r)
+		case DatabaseServiceDocumentDeleteProcedure:
+			databaseServiceDocumentDeleteHandler.ServeHTTP(w, r)
+		case DatabaseServiceDocumentFindProcedure:
+			databaseServiceDocumentFindHandler.ServeHTTP(w, r)
+		case DatabaseServiceVectorSearchProcedure:
+			databaseServiceVectorSearchHandler.ServeHTTP(w, r)
+		case DatabaseServiceVectorUpsertProcedure:
+			databaseServiceVectorUpsertHandler.ServeHTTP(w, r)
+		case DatabaseServiceVectorDeleteProcedure:
+			databaseServiceVectorDeleteHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -327,4 +569,40 @@ func (UnimplementedDatabaseServiceHandler) KVDigest(context.Context, *connect.Re
 
 func (UnimplementedDatabaseServiceHandler) Hold(context.Context, *connect.Request[v1.Ref]) (*connect.Response[v1.Holding], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("tau.database.v1.DatabaseService.Hold is not implemented"))
+}
+
+func (UnimplementedDatabaseServiceHandler) SQLQuery(context.Context, *connect.Request[v1.SQLRequest]) (*connect.Response[v1.SQLRows], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("tau.database.v1.DatabaseService.SQLQuery is not implemented"))
+}
+
+func (UnimplementedDatabaseServiceHandler) SQLExec(context.Context, *connect.Request[v1.SQLRequest]) (*connect.Response[v1.SQLOutcome], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("tau.database.v1.DatabaseService.SQLExec is not implemented"))
+}
+
+func (UnimplementedDatabaseServiceHandler) DocumentGet(context.Context, *connect.Request[v1.DocumentRequest]) (*connect.Response[v1.Document], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("tau.database.v1.DatabaseService.DocumentGet is not implemented"))
+}
+
+func (UnimplementedDatabaseServiceHandler) DocumentPut(context.Context, *connect.Request[v1.DocumentPutRequest]) (*connect.Response[v1.Empty], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("tau.database.v1.DatabaseService.DocumentPut is not implemented"))
+}
+
+func (UnimplementedDatabaseServiceHandler) DocumentDelete(context.Context, *connect.Request[v1.DocumentRequest]) (*connect.Response[v1.Empty], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("tau.database.v1.DatabaseService.DocumentDelete is not implemented"))
+}
+
+func (UnimplementedDatabaseServiceHandler) DocumentFind(context.Context, *connect.Request[v1.DocumentFindRequest]) (*connect.Response[v1.Document], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("tau.database.v1.DatabaseService.DocumentFind is not implemented"))
+}
+
+func (UnimplementedDatabaseServiceHandler) VectorSearch(context.Context, *connect.Request[v1.VectorSearchRequest]) (*connect.Response[v1.VectorMatches], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("tau.database.v1.DatabaseService.VectorSearch is not implemented"))
+}
+
+func (UnimplementedDatabaseServiceHandler) VectorUpsert(context.Context, *connect.Request[v1.VectorUpsertRequest]) (*connect.Response[v1.Empty], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("tau.database.v1.DatabaseService.VectorUpsert is not implemented"))
+}
+
+func (UnimplementedDatabaseServiceHandler) VectorDelete(context.Context, *connect.Request[v1.VectorDeleteRequest]) (*connect.Response[v1.Empty], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("tau.database.v1.DatabaseService.VectorDelete is not implemented"))
 }

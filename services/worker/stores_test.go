@@ -49,22 +49,7 @@ func TestTheVolumeBackingIsOnePerNode(t *testing.T) {
 	require.Len(t, n.closers, 1)
 }
 
-func TestADatabaseStoreIsOpenedAndReleasedByName(t *testing.T) {
-	ctx := t.Context()
-	refused := errors.New("disk full")
-	broken := databaseStores{node: overDouble(t, &memFactory{err: refused}).Service}
-	_, err := broken.Store("orders")
-	require.ErrorIs(t, err, refused)
-	require.ErrorContains(t, err, "orders")
-	require.ErrorIs(t, broken.Release(ctx, "orders"), refused)
-
-	// A STORE THAT CANNOT BE DESTROYED IS NOT RELEASED QUIETLY: the copy
-	// would stay on disk while the node believed it gone.
-	require.ErrorContains(t, databaseStores{node: overDouble(t, &memFactory{}).Service}.Release(ctx, "orders"),
-		"cannot release")
-}
-
-func TestADatabaseCredentialNeedsAVault(t *testing.T) {
+func TestAStreamCredentialNeedsAVault(t *testing.T) {
 	mn := peertest.Net(t)
 	n, _, _ := makeNode(t, mn, Config{Services: []string{Manifests, Worker}})
 	_, err := vaultSecrets{node: n.Service}.Secret(t.Context(), "shop", "prod", "dbpass")

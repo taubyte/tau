@@ -65,8 +65,8 @@ func TestPerModelDeclarationsTravelAsOptions(t *testing.T) {
 	require.Equal(t, "1536", got.spec.Options["dimensions"])
 	require.Equal(t, "cosine", got.spec.Options["metric"])
 
-	// AND IT IS REFUSED BY NAME when somebody asks this cloud to serve it.
-	require.ErrorIs(t, got.serves(servedConsensus), ErrModelUnserved)
+	// And this cloud serves it.
+	require.NoError(t, got.serves(servedConsensus))
 }
 
 func TestAnUnwrittenConsensusIsTheDefault(t *testing.T) {
@@ -103,8 +103,9 @@ func TestEveryModelsConnectionIsReadOffItsOwnBlock(t *testing.T) {
 	sql := blockOf(specs.Database{Type: specs.DatabaseTypeSql, Sql: specs.DatabaseSql{
 		Engine: specs.DatabaseSqlEnginePostgres, Host: "db:5432", Database: "shop",
 		Consensus: specs.DatabaseSqlConsensusRaft, Tls: specs.DatabaseSqlTlsDisable, Size: &size,
+		CredentialsName: "dbpass",
 	}})
-	require.Equal(t, typeBlock{specs.DatabaseSqlEnginePostgres, "db:5432", "shop", specs.DatabaseSqlConsensusRaft, &size, true}, sql)
+	require.Equal(t, typeBlock{specs.DatabaseSqlEnginePostgres, "db:5432", "shop", specs.DatabaseSqlConsensusRaft, "dbpass", &size, true}, sql)
 
 	document := blockOf(specs.Database{Type: specs.DatabaseTypeDocument, Document: specs.DatabaseDocument{
 		Engine: specs.DatabaseDocumentEngineMongo, Host: "mongo", Database: "docs", Tls: specs.DatabaseDocumentTlsRequire,

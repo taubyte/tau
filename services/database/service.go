@@ -1,11 +1,11 @@
-// Package database serves a project's kv databases, so compute nodes no longer hold
+// Package database serves a project's databases, so compute nodes no longer hold
 // them. A database's engine is costly to open, so it is served where it is already
 // resident (resident.go).
 //
-// One model, kv, on both resolutions: crdt over the replicated store every node has,
-// and raft over a group per database on a node composed with somewhere to open one.
-// Every other model is refused by name, and the refusals are told apart: an unserved
-// model is Unimplemented, a wrong surface FailedPrecondition. A crdt copy answers
+// kv on both resolutions: crdt over the replicated store every node has, and raft
+// over a group per database on a node composed with somewhere to open one. sql,
+// document and vector on crdt alone (models.go). The refusals are told apart: an
+// unserved model is Unimplemented, a wrong surface FailedPrecondition. A crdt copy answers
 // from its own; a raft group is answered by its leader (forward.go). If a namespace
 // ever ends up with two raft groups, pkg/raft merges them last-writer-wins; the
 // promise here is that of one group.
@@ -49,6 +49,9 @@ type server struct {
 	// go of it. Nil on a node composed without one, which answers held=false
 	// to every ask — honest for a node that holds nothing of its own.
 	holdings Holdings
+
+	// secrets reads the credentials an external database declares.
+	secrets Secrets
 
 	// find is the discovery this node asks for the other database nodes.
 	find service.Finder

@@ -324,14 +324,6 @@ func TestTheClaimLoopStopsWhenTheNodeCloses(t *testing.T) {
 	}
 }
 
-func TestAWorkerOnANodeWithNoGroupsSaysSo(t *testing.T) {
-	mn := peertest.Net(t)
-	// A node always has groups; a worker handed none keeps no ledger, and says so
-	// rather than serving a ledger database that cannot order a write.
-	_, _, err := startNode(t, mn, Config{Services: []string{Worker}}, withRaft(nil), WithRuntimes(&answering{name: "wasm", status: 200}))
-	require.ErrorContains(t, err, "no way to open a group")
-}
-
 // errNoAnswer is a tier that could not start an instance at all — the failure a
 // dispatcher must not treat as a consumed item.
 var errNoAnswer = errors.New("this tier answers nothing")

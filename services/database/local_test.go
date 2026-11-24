@@ -75,7 +75,7 @@ func TestTheLocalSurfaceSaysWhyItRefuses(t *testing.T) {
 	wrong, err := kvs.OpenKV(ctx, invoke.Grant{Handle: projectID + "/prod/" + sqlID})
 	require.NoError(t, err)
 	_, err = wrong.Get(ctx, "k")
-	require.ErrorIs(t, err, ErrModelUnserved)
+	require.ErrorIs(t, err, ErrWrongModel)
 
 	// A consensus this cloud does not keep: not the caller's mistake at all.
 	raft, err := kvs.OpenKV(ctx, invoke.Grant{Handle: projectID + "/prod/" + raftID})

@@ -13,6 +13,14 @@ import (
 // The stream backings are services/worker/stream's: the worker decides which invoker
 // and vault a publish and a subscription go through. The bus is its node's.
 
+// vaultSecrets reads the secret a stream's credentials were declared as, through the
+// worker's vault, read when asked since the backings are built before it is.
+type vaultSecrets struct{ node *Service }
+
+func (s vaultSecrets) Secret(ctx context.Context, project, environment, name string) (string, error) {
+	return s.node.vault.Secret(ctx, project, environment, name)
+}
+
 // streamPublisher backs `taubyte:stream/publisher`, and keeps the consumers that
 // deliver a stream on a log to this node's subscribers.
 func (n *Service) streamPublisher() (*stream.Publisher, error) {

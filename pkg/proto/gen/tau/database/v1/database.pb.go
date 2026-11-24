@@ -649,6 +649,821 @@ func (x *Holding) GetKeeps() bool {
 	return false
 }
 
+// SQLValue is one argument or one cell, as itself: a number bound as text
+// defeats an index.
+type SQLValue struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Types that are valid to be assigned to Value:
+	//
+	//	*SQLValue_Null
+	//	*SQLValue_Text
+	//	*SQLValue_Integer
+	//	*SQLValue_Real
+	//	*SQLValue_Boolean
+	//	*SQLValue_Blob
+	Value         isSQLValue_Value `protobuf_oneof:"value"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SQLValue) Reset() {
+	*x = SQLValue{}
+	mi := &file_tau_database_v1_database_proto_msgTypes[9]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SQLValue) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SQLValue) ProtoMessage() {}
+
+func (x *SQLValue) ProtoReflect() protoreflect.Message {
+	mi := &file_tau_database_v1_database_proto_msgTypes[9]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SQLValue.ProtoReflect.Descriptor instead.
+func (*SQLValue) Descriptor() ([]byte, []int) {
+	return file_tau_database_v1_database_proto_rawDescGZIP(), []int{9}
+}
+
+func (x *SQLValue) GetValue() isSQLValue_Value {
+	if x != nil {
+		return x.Value
+	}
+	return nil
+}
+
+func (x *SQLValue) GetNull() bool {
+	if x != nil {
+		if x, ok := x.Value.(*SQLValue_Null); ok {
+			return x.Null
+		}
+	}
+	return false
+}
+
+func (x *SQLValue) GetText() string {
+	if x != nil {
+		if x, ok := x.Value.(*SQLValue_Text); ok {
+			return x.Text
+		}
+	}
+	return ""
+}
+
+func (x *SQLValue) GetInteger() int64 {
+	if x != nil {
+		if x, ok := x.Value.(*SQLValue_Integer); ok {
+			return x.Integer
+		}
+	}
+	return 0
+}
+
+func (x *SQLValue) GetReal() float64 {
+	if x != nil {
+		if x, ok := x.Value.(*SQLValue_Real); ok {
+			return x.Real
+		}
+	}
+	return 0
+}
+
+func (x *SQLValue) GetBoolean() bool {
+	if x != nil {
+		if x, ok := x.Value.(*SQLValue_Boolean); ok {
+			return x.Boolean
+		}
+	}
+	return false
+}
+
+func (x *SQLValue) GetBlob() []byte {
+	if x != nil {
+		if x, ok := x.Value.(*SQLValue_Blob); ok {
+			return x.Blob
+		}
+	}
+	return nil
+}
+
+type isSQLValue_Value interface {
+	isSQLValue_Value()
+}
+
+type SQLValue_Null struct {
+	Null bool `protobuf:"varint,1,opt,name=null,proto3,oneof"`
+}
+
+type SQLValue_Text struct {
+	Text string `protobuf:"bytes,2,opt,name=text,proto3,oneof"`
+}
+
+type SQLValue_Integer struct {
+	Integer int64 `protobuf:"varint,3,opt,name=integer,proto3,oneof"`
+}
+
+type SQLValue_Real struct {
+	Real float64 `protobuf:"fixed64,4,opt,name=real,proto3,oneof"`
+}
+
+type SQLValue_Boolean struct {
+	Boolean bool `protobuf:"varint,5,opt,name=boolean,proto3,oneof"`
+}
+
+type SQLValue_Blob struct {
+	Blob []byte `protobuf:"bytes,6,opt,name=blob,proto3,oneof"`
+}
+
+func (*SQLValue_Null) isSQLValue_Value() {}
+
+func (*SQLValue_Text) isSQLValue_Value() {}
+
+func (*SQLValue_Integer) isSQLValue_Value() {}
+
+func (*SQLValue_Real) isSQLValue_Value() {}
+
+func (*SQLValue_Boolean) isSQLValue_Value() {}
+
+func (*SQLValue_Blob) isSQLValue_Value() {}
+
+// SQLRequest is one statement on a workload's own database, with its arguments.
+//
+// IT IS THE CUSTOMER'S DATABASE AND NOT A SERVICE'S STATE. A service keeps its
+// own rows behind typed calls; a workload's statement is its author's, so it
+// travels as written.
+type SQLRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Ref           *Ref                   `protobuf:"bytes,1,opt,name=ref,proto3" json:"ref,omitempty"`
+	Statement     string                 `protobuf:"bytes,2,opt,name=statement,proto3" json:"statement,omitempty"`
+	Args          []*SQLValue            `protobuf:"bytes,3,rep,name=args,proto3" json:"args,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SQLRequest) Reset() {
+	*x = SQLRequest{}
+	mi := &file_tau_database_v1_database_proto_msgTypes[10]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SQLRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SQLRequest) ProtoMessage() {}
+
+func (x *SQLRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_tau_database_v1_database_proto_msgTypes[10]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SQLRequest.ProtoReflect.Descriptor instead.
+func (*SQLRequest) Descriptor() ([]byte, []int) {
+	return file_tau_database_v1_database_proto_rawDescGZIP(), []int{10}
+}
+
+func (x *SQLRequest) GetRef() *Ref {
+	if x != nil {
+		return x.Ref
+	}
+	return nil
+}
+
+func (x *SQLRequest) GetStatement() string {
+	if x != nil {
+		return x.Statement
+	}
+	return ""
+}
+
+func (x *SQLRequest) GetArgs() []*SQLValue {
+	if x != nil {
+		return x.Args
+	}
+	return nil
+}
+
+// SQLRows is one result set, row-major and flat: columns gives the width.
+type SQLRows struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Columns       []string               `protobuf:"bytes,1,rep,name=columns,proto3" json:"columns,omitempty"`
+	Values        []*SQLValue            `protobuf:"bytes,2,rep,name=values,proto3" json:"values,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SQLRows) Reset() {
+	*x = SQLRows{}
+	mi := &file_tau_database_v1_database_proto_msgTypes[11]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SQLRows) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SQLRows) ProtoMessage() {}
+
+func (x *SQLRows) ProtoReflect() protoreflect.Message {
+	mi := &file_tau_database_v1_database_proto_msgTypes[11]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SQLRows.ProtoReflect.Descriptor instead.
+func (*SQLRows) Descriptor() ([]byte, []int) {
+	return file_tau_database_v1_database_proto_rawDescGZIP(), []int{11}
+}
+
+func (x *SQLRows) GetColumns() []string {
+	if x != nil {
+		return x.Columns
+	}
+	return nil
+}
+
+func (x *SQLRows) GetValues() []*SQLValue {
+	if x != nil {
+		return x.Values
+	}
+	return nil
+}
+
+// SQLOutcome is what a write changed, 0 when the driver did not say.
+type SQLOutcome struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Affected      int64                  `protobuf:"varint,1,opt,name=affected,proto3" json:"affected,omitempty"`
+	LastInsertId  int64                  `protobuf:"varint,2,opt,name=last_insert_id,json=lastInsertId,proto3" json:"last_insert_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SQLOutcome) Reset() {
+	*x = SQLOutcome{}
+	mi := &file_tau_database_v1_database_proto_msgTypes[12]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SQLOutcome) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SQLOutcome) ProtoMessage() {}
+
+func (x *SQLOutcome) ProtoReflect() protoreflect.Message {
+	mi := &file_tau_database_v1_database_proto_msgTypes[12]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SQLOutcome.ProtoReflect.Descriptor instead.
+func (*SQLOutcome) Descriptor() ([]byte, []int) {
+	return file_tau_database_v1_database_proto_rawDescGZIP(), []int{12}
+}
+
+func (x *SQLOutcome) GetAffected() int64 {
+	if x != nil {
+		return x.Affected
+	}
+	return 0
+}
+
+func (x *SQLOutcome) GetLastInsertId() int64 {
+	if x != nil {
+		return x.LastInsertId
+	}
+	return 0
+}
+
+type DocumentRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Ref           *Ref                   `protobuf:"bytes,1,opt,name=ref,proto3" json:"ref,omitempty"`
+	Id            string                 `protobuf:"bytes,2,opt,name=id,proto3" json:"id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *DocumentRequest) Reset() {
+	*x = DocumentRequest{}
+	mi := &file_tau_database_v1_database_proto_msgTypes[13]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *DocumentRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*DocumentRequest) ProtoMessage() {}
+
+func (x *DocumentRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_tau_database_v1_database_proto_msgTypes[13]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use DocumentRequest.ProtoReflect.Descriptor instead.
+func (*DocumentRequest) Descriptor() ([]byte, []int) {
+	return file_tau_database_v1_database_proto_rawDescGZIP(), []int{13}
+}
+
+func (x *DocumentRequest) GetRef() *Ref {
+	if x != nil {
+		return x.Ref
+	}
+	return nil
+}
+
+func (x *DocumentRequest) GetId() string {
+	if x != nil {
+		return x.Id
+	}
+	return ""
+}
+
+type DocumentPutRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	Ref   *Ref                   `protobuf:"bytes,1,opt,name=ref,proto3" json:"ref,omitempty"`
+	Id    string                 `protobuf:"bytes,2,opt,name=id,proto3" json:"id,omitempty"`
+	// document is JSON, as the guest wrote it.
+	Document      []byte `protobuf:"bytes,3,opt,name=document,proto3" json:"document,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *DocumentPutRequest) Reset() {
+	*x = DocumentPutRequest{}
+	mi := &file_tau_database_v1_database_proto_msgTypes[14]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *DocumentPutRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*DocumentPutRequest) ProtoMessage() {}
+
+func (x *DocumentPutRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_tau_database_v1_database_proto_msgTypes[14]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use DocumentPutRequest.ProtoReflect.Descriptor instead.
+func (*DocumentPutRequest) Descriptor() ([]byte, []int) {
+	return file_tau_database_v1_database_proto_rawDescGZIP(), []int{14}
+}
+
+func (x *DocumentPutRequest) GetRef() *Ref {
+	if x != nil {
+		return x.Ref
+	}
+	return nil
+}
+
+func (x *DocumentPutRequest) GetId() string {
+	if x != nil {
+		return x.Id
+	}
+	return ""
+}
+
+func (x *DocumentPutRequest) GetDocument() []byte {
+	if x != nil {
+		return x.Document
+	}
+	return nil
+}
+
+type DocumentFindRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	Ref   *Ref                   `protobuf:"bytes,1,opt,name=ref,proto3" json:"ref,omitempty"`
+	// filter is JSON. Empty is everything.
+	Filter        []byte `protobuf:"bytes,2,opt,name=filter,proto3" json:"filter,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *DocumentFindRequest) Reset() {
+	*x = DocumentFindRequest{}
+	mi := &file_tau_database_v1_database_proto_msgTypes[15]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *DocumentFindRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*DocumentFindRequest) ProtoMessage() {}
+
+func (x *DocumentFindRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_tau_database_v1_database_proto_msgTypes[15]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use DocumentFindRequest.ProtoReflect.Descriptor instead.
+func (*DocumentFindRequest) Descriptor() ([]byte, []int) {
+	return file_tau_database_v1_database_proto_rawDescGZIP(), []int{15}
+}
+
+func (x *DocumentFindRequest) GetRef() *Ref {
+	if x != nil {
+		return x.Ref
+	}
+	return nil
+}
+
+func (x *DocumentFindRequest) GetFilter() []byte {
+	if x != nil {
+		return x.Filter
+	}
+	return nil
+}
+
+// Document is one document's JSON, or a found set's JSON array.
+type Document struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Document      []byte                 `protobuf:"bytes,1,opt,name=document,proto3" json:"document,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *Document) Reset() {
+	*x = Document{}
+	mi := &file_tau_database_v1_database_proto_msgTypes[16]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *Document) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*Document) ProtoMessage() {}
+
+func (x *Document) ProtoReflect() protoreflect.Message {
+	mi := &file_tau_database_v1_database_proto_msgTypes[16]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use Document.ProtoReflect.Descriptor instead.
+func (*Document) Descriptor() ([]byte, []int) {
+	return file_tau_database_v1_database_proto_rawDescGZIP(), []int{16}
+}
+
+func (x *Document) GetDocument() []byte {
+	if x != nil {
+		return x.Document
+	}
+	return nil
+}
+
+type VectorSearchRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Ref           *Ref                   `protobuf:"bytes,1,opt,name=ref,proto3" json:"ref,omitempty"`
+	Query         []float32              `protobuf:"fixed32,2,rep,packed,name=query,proto3" json:"query,omitempty"`
+	K             uint32                 `protobuf:"varint,3,opt,name=k,proto3" json:"k,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *VectorSearchRequest) Reset() {
+	*x = VectorSearchRequest{}
+	mi := &file_tau_database_v1_database_proto_msgTypes[17]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *VectorSearchRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*VectorSearchRequest) ProtoMessage() {}
+
+func (x *VectorSearchRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_tau_database_v1_database_proto_msgTypes[17]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use VectorSearchRequest.ProtoReflect.Descriptor instead.
+func (*VectorSearchRequest) Descriptor() ([]byte, []int) {
+	return file_tau_database_v1_database_proto_rawDescGZIP(), []int{17}
+}
+
+func (x *VectorSearchRequest) GetRef() *Ref {
+	if x != nil {
+		return x.Ref
+	}
+	return nil
+}
+
+func (x *VectorSearchRequest) GetQuery() []float32 {
+	if x != nil {
+		return x.Query
+	}
+	return nil
+}
+
+func (x *VectorSearchRequest) GetK() uint32 {
+	if x != nil {
+		return x.K
+	}
+	return 0
+}
+
+type VectorMatch struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	Id    string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	Score float32                `protobuf:"fixed32,2,opt,name=score,proto3" json:"score,omitempty"`
+	// meta is JSON. Empty is none.
+	Meta          []byte `protobuf:"bytes,3,opt,name=meta,proto3" json:"meta,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *VectorMatch) Reset() {
+	*x = VectorMatch{}
+	mi := &file_tau_database_v1_database_proto_msgTypes[18]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *VectorMatch) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*VectorMatch) ProtoMessage() {}
+
+func (x *VectorMatch) ProtoReflect() protoreflect.Message {
+	mi := &file_tau_database_v1_database_proto_msgTypes[18]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use VectorMatch.ProtoReflect.Descriptor instead.
+func (*VectorMatch) Descriptor() ([]byte, []int) {
+	return file_tau_database_v1_database_proto_rawDescGZIP(), []int{18}
+}
+
+func (x *VectorMatch) GetId() string {
+	if x != nil {
+		return x.Id
+	}
+	return ""
+}
+
+func (x *VectorMatch) GetScore() float32 {
+	if x != nil {
+		return x.Score
+	}
+	return 0
+}
+
+func (x *VectorMatch) GetMeta() []byte {
+	if x != nil {
+		return x.Meta
+	}
+	return nil
+}
+
+type VectorMatches struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Matches       []*VectorMatch         `protobuf:"bytes,1,rep,name=matches,proto3" json:"matches,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *VectorMatches) Reset() {
+	*x = VectorMatches{}
+	mi := &file_tau_database_v1_database_proto_msgTypes[19]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *VectorMatches) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*VectorMatches) ProtoMessage() {}
+
+func (x *VectorMatches) ProtoReflect() protoreflect.Message {
+	mi := &file_tau_database_v1_database_proto_msgTypes[19]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use VectorMatches.ProtoReflect.Descriptor instead.
+func (*VectorMatches) Descriptor() ([]byte, []int) {
+	return file_tau_database_v1_database_proto_rawDescGZIP(), []int{19}
+}
+
+func (x *VectorMatches) GetMatches() []*VectorMatch {
+	if x != nil {
+		return x.Matches
+	}
+	return nil
+}
+
+type VectorUpsertRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Ref           *Ref                   `protobuf:"bytes,1,opt,name=ref,proto3" json:"ref,omitempty"`
+	Id            string                 `protobuf:"bytes,2,opt,name=id,proto3" json:"id,omitempty"`
+	Embedding     []float32              `protobuf:"fixed32,3,rep,packed,name=embedding,proto3" json:"embedding,omitempty"`
+	Meta          []byte                 `protobuf:"bytes,4,opt,name=meta,proto3" json:"meta,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *VectorUpsertRequest) Reset() {
+	*x = VectorUpsertRequest{}
+	mi := &file_tau_database_v1_database_proto_msgTypes[20]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *VectorUpsertRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*VectorUpsertRequest) ProtoMessage() {}
+
+func (x *VectorUpsertRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_tau_database_v1_database_proto_msgTypes[20]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use VectorUpsertRequest.ProtoReflect.Descriptor instead.
+func (*VectorUpsertRequest) Descriptor() ([]byte, []int) {
+	return file_tau_database_v1_database_proto_rawDescGZIP(), []int{20}
+}
+
+func (x *VectorUpsertRequest) GetRef() *Ref {
+	if x != nil {
+		return x.Ref
+	}
+	return nil
+}
+
+func (x *VectorUpsertRequest) GetId() string {
+	if x != nil {
+		return x.Id
+	}
+	return ""
+}
+
+func (x *VectorUpsertRequest) GetEmbedding() []float32 {
+	if x != nil {
+		return x.Embedding
+	}
+	return nil
+}
+
+func (x *VectorUpsertRequest) GetMeta() []byte {
+	if x != nil {
+		return x.Meta
+	}
+	return nil
+}
+
+type VectorDeleteRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Ref           *Ref                   `protobuf:"bytes,1,opt,name=ref,proto3" json:"ref,omitempty"`
+	Id            string                 `protobuf:"bytes,2,opt,name=id,proto3" json:"id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *VectorDeleteRequest) Reset() {
+	*x = VectorDeleteRequest{}
+	mi := &file_tau_database_v1_database_proto_msgTypes[21]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *VectorDeleteRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*VectorDeleteRequest) ProtoMessage() {}
+
+func (x *VectorDeleteRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_tau_database_v1_database_proto_msgTypes[21]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use VectorDeleteRequest.ProtoReflect.Descriptor instead.
+func (*VectorDeleteRequest) Descriptor() ([]byte, []int) {
+	return file_tau_database_v1_database_proto_rawDescGZIP(), []int{21}
+}
+
+func (x *VectorDeleteRequest) GetRef() *Ref {
+	if x != nil {
+		return x.Ref
+	}
+	return nil
+}
+
+func (x *VectorDeleteRequest) GetId() string {
+	if x != nil {
+		return x.Id
+	}
+	return ""
+}
+
 // Empty stays a message rather than google.protobuf.Empty so a field can be
 // added later without every caller recompiling against a different type.
 type Empty struct {
@@ -659,7 +1474,7 @@ type Empty struct {
 
 func (x *Empty) Reset() {
 	*x = Empty{}
-	mi := &file_tau_database_v1_database_proto_msgTypes[9]
+	mi := &file_tau_database_v1_database_proto_msgTypes[22]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -671,7 +1486,7 @@ func (x *Empty) String() string {
 func (*Empty) ProtoMessage() {}
 
 func (x *Empty) ProtoReflect() protoreflect.Message {
-	mi := &file_tau_database_v1_database_proto_msgTypes[9]
+	mi := &file_tau_database_v1_database_proto_msgTypes[22]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -684,7 +1499,7 @@ func (x *Empty) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Empty.ProtoReflect.Descriptor instead.
 func (*Empty) Descriptor() ([]byte, []int) {
-	return file_tau_database_v1_database_proto_rawDescGZIP(), []int{9}
+	return file_tau_database_v1_database_proto_rawDescGZIP(), []int{22}
 }
 
 var File_tau_database_v1_database_proto protoreflect.FileDescriptor
@@ -724,15 +1539,74 @@ const file_tau_database_v1_database_proto_rawDesc = "" +
 	"\x05keeps\x18\x04 \x01(\bR\x05keeps\"3\n" +
 	"\aHolding\x12\x12\n" +
 	"\x04held\x18\x01 \x01(\bR\x04held\x12\x14\n" +
-	"\x05keeps\x18\x02 \x01(\bR\x05keeps\"\a\n" +
-	"\x05Empty2\x96\x03\n" +
+	"\x05keeps\x18\x02 \x01(\bR\x05keeps\"\xa3\x01\n" +
+	"\bSQLValue\x12\x14\n" +
+	"\x04null\x18\x01 \x01(\bH\x00R\x04null\x12\x14\n" +
+	"\x04text\x18\x02 \x01(\tH\x00R\x04text\x12\x1a\n" +
+	"\ainteger\x18\x03 \x01(\x03H\x00R\ainteger\x12\x14\n" +
+	"\x04real\x18\x04 \x01(\x01H\x00R\x04real\x12\x1a\n" +
+	"\aboolean\x18\x05 \x01(\bH\x00R\aboolean\x12\x14\n" +
+	"\x04blob\x18\x06 \x01(\fH\x00R\x04blobB\a\n" +
+	"\x05value\"\x81\x01\n" +
+	"\n" +
+	"SQLRequest\x12&\n" +
+	"\x03ref\x18\x01 \x01(\v2\x14.tau.database.v1.RefR\x03ref\x12\x1c\n" +
+	"\tstatement\x18\x02 \x01(\tR\tstatement\x12-\n" +
+	"\x04args\x18\x03 \x03(\v2\x19.tau.database.v1.SQLValueR\x04args\"V\n" +
+	"\aSQLRows\x12\x18\n" +
+	"\acolumns\x18\x01 \x03(\tR\acolumns\x121\n" +
+	"\x06values\x18\x02 \x03(\v2\x19.tau.database.v1.SQLValueR\x06values\"N\n" +
+	"\n" +
+	"SQLOutcome\x12\x1a\n" +
+	"\baffected\x18\x01 \x01(\x03R\baffected\x12$\n" +
+	"\x0elast_insert_id\x18\x02 \x01(\x03R\flastInsertId\"I\n" +
+	"\x0fDocumentRequest\x12&\n" +
+	"\x03ref\x18\x01 \x01(\v2\x14.tau.database.v1.RefR\x03ref\x12\x0e\n" +
+	"\x02id\x18\x02 \x01(\tR\x02id\"h\n" +
+	"\x12DocumentPutRequest\x12&\n" +
+	"\x03ref\x18\x01 \x01(\v2\x14.tau.database.v1.RefR\x03ref\x12\x0e\n" +
+	"\x02id\x18\x02 \x01(\tR\x02id\x12\x1a\n" +
+	"\bdocument\x18\x03 \x01(\fR\bdocument\"U\n" +
+	"\x13DocumentFindRequest\x12&\n" +
+	"\x03ref\x18\x01 \x01(\v2\x14.tau.database.v1.RefR\x03ref\x12\x16\n" +
+	"\x06filter\x18\x02 \x01(\fR\x06filter\"&\n" +
+	"\bDocument\x12\x1a\n" +
+	"\bdocument\x18\x01 \x01(\fR\bdocument\"a\n" +
+	"\x13VectorSearchRequest\x12&\n" +
+	"\x03ref\x18\x01 \x01(\v2\x14.tau.database.v1.RefR\x03ref\x12\x14\n" +
+	"\x05query\x18\x02 \x03(\x02R\x05query\x12\f\n" +
+	"\x01k\x18\x03 \x01(\rR\x01k\"G\n" +
+	"\vVectorMatch\x12\x0e\n" +
+	"\x02id\x18\x01 \x01(\tR\x02id\x12\x14\n" +
+	"\x05score\x18\x02 \x01(\x02R\x05score\x12\x12\n" +
+	"\x04meta\x18\x03 \x01(\fR\x04meta\"G\n" +
+	"\rVectorMatches\x126\n" +
+	"\amatches\x18\x01 \x03(\v2\x1c.tau.database.v1.VectorMatchR\amatches\"\x7f\n" +
+	"\x13VectorUpsertRequest\x12&\n" +
+	"\x03ref\x18\x01 \x01(\v2\x14.tau.database.v1.RefR\x03ref\x12\x0e\n" +
+	"\x02id\x18\x02 \x01(\tR\x02id\x12\x1c\n" +
+	"\tembedding\x18\x03 \x03(\x02R\tembedding\x12\x12\n" +
+	"\x04meta\x18\x04 \x01(\fR\x04meta\"M\n" +
+	"\x13VectorDeleteRequest\x12&\n" +
+	"\x03ref\x18\x01 \x01(\v2\x14.tau.database.v1.RefR\x03ref\x12\x0e\n" +
+	"\x02id\x18\x02 \x01(\tR\x02id\"\a\n" +
+	"\x05Empty2\xc5\b\n" +
 	"\x0fDatabaseService\x12@\n" +
 	"\x05KVGet\x12\x1d.tau.database.v1.KVGetRequest\x1a\x18.tau.database.v1.KVValue\x12>\n" +
 	"\x05KVPut\x12\x1d.tau.database.v1.KVPutRequest\x1a\x16.tau.database.v1.Empty\x12D\n" +
 	"\bKVDelete\x12 .tau.database.v1.KVDeleteRequest\x1a\x16.tau.database.v1.Empty\x12A\n" +
 	"\x06KVList\x12\x1e.tau.database.v1.KVListRequest\x1a\x17.tau.database.v1.KVKeys\x12@\n" +
 	"\bKVDigest\x12\x14.tau.database.v1.Ref\x1a\x1e.tau.database.v1.KVDigestValue\x126\n" +
-	"\x04Hold\x12\x14.tau.database.v1.Ref\x1a\x18.tau.database.v1.HoldingB\xc3\x01\n" +
+	"\x04Hold\x12\x14.tau.database.v1.Ref\x1a\x18.tau.database.v1.Holding\x12A\n" +
+	"\bSQLQuery\x12\x1b.tau.database.v1.SQLRequest\x1a\x18.tau.database.v1.SQLRows\x12C\n" +
+	"\aSQLExec\x12\x1b.tau.database.v1.SQLRequest\x1a\x1b.tau.database.v1.SQLOutcome\x12J\n" +
+	"\vDocumentGet\x12 .tau.database.v1.DocumentRequest\x1a\x19.tau.database.v1.Document\x12J\n" +
+	"\vDocumentPut\x12#.tau.database.v1.DocumentPutRequest\x1a\x16.tau.database.v1.Empty\x12J\n" +
+	"\x0eDocumentDelete\x12 .tau.database.v1.DocumentRequest\x1a\x16.tau.database.v1.Empty\x12O\n" +
+	"\fDocumentFind\x12$.tau.database.v1.DocumentFindRequest\x1a\x19.tau.database.v1.Document\x12T\n" +
+	"\fVectorSearch\x12$.tau.database.v1.VectorSearchRequest\x1a\x1e.tau.database.v1.VectorMatches\x12L\n" +
+	"\fVectorUpsert\x12$.tau.database.v1.VectorUpsertRequest\x1a\x16.tau.database.v1.Empty\x12L\n" +
+	"\fVectorDelete\x12$.tau.database.v1.VectorDeleteRequest\x1a\x16.tau.database.v1.EmptyB\xc3\x01\n" +
 	"\x13com.tau.database.v1B\rDatabaseProtoP\x01Z?github.com/taubyte/tau/pkg/proto/gen/tau/database/v1;databasev1\xa2\x02\x03TDX\xaa\x02\x0fTau.Database.V1\xca\x02\x0fTau\\Database\\V1\xe2\x02\x1bTau\\Database\\V1\\GPBMetadata\xea\x02\x11Tau::Database::V1b\x06proto3"
 
 var (
@@ -747,41 +1621,82 @@ func file_tau_database_v1_database_proto_rawDescGZIP() []byte {
 	return file_tau_database_v1_database_proto_rawDescData
 }
 
-var file_tau_database_v1_database_proto_msgTypes = make([]protoimpl.MessageInfo, 10)
+var file_tau_database_v1_database_proto_msgTypes = make([]protoimpl.MessageInfo, 23)
 var file_tau_database_v1_database_proto_goTypes = []any{
-	(*Ref)(nil),             // 0: tau.database.v1.Ref
-	(*KVGetRequest)(nil),    // 1: tau.database.v1.KVGetRequest
-	(*KVValue)(nil),         // 2: tau.database.v1.KVValue
-	(*KVPutRequest)(nil),    // 3: tau.database.v1.KVPutRequest
-	(*KVDeleteRequest)(nil), // 4: tau.database.v1.KVDeleteRequest
-	(*KVListRequest)(nil),   // 5: tau.database.v1.KVListRequest
-	(*KVKeys)(nil),          // 6: tau.database.v1.KVKeys
-	(*KVDigestValue)(nil),   // 7: tau.database.v1.KVDigestValue
-	(*Holding)(nil),         // 8: tau.database.v1.Holding
-	(*Empty)(nil),           // 9: tau.database.v1.Empty
+	(*Ref)(nil),                 // 0: tau.database.v1.Ref
+	(*KVGetRequest)(nil),        // 1: tau.database.v1.KVGetRequest
+	(*KVValue)(nil),             // 2: tau.database.v1.KVValue
+	(*KVPutRequest)(nil),        // 3: tau.database.v1.KVPutRequest
+	(*KVDeleteRequest)(nil),     // 4: tau.database.v1.KVDeleteRequest
+	(*KVListRequest)(nil),       // 5: tau.database.v1.KVListRequest
+	(*KVKeys)(nil),              // 6: tau.database.v1.KVKeys
+	(*KVDigestValue)(nil),       // 7: tau.database.v1.KVDigestValue
+	(*Holding)(nil),             // 8: tau.database.v1.Holding
+	(*SQLValue)(nil),            // 9: tau.database.v1.SQLValue
+	(*SQLRequest)(nil),          // 10: tau.database.v1.SQLRequest
+	(*SQLRows)(nil),             // 11: tau.database.v1.SQLRows
+	(*SQLOutcome)(nil),          // 12: tau.database.v1.SQLOutcome
+	(*DocumentRequest)(nil),     // 13: tau.database.v1.DocumentRequest
+	(*DocumentPutRequest)(nil),  // 14: tau.database.v1.DocumentPutRequest
+	(*DocumentFindRequest)(nil), // 15: tau.database.v1.DocumentFindRequest
+	(*Document)(nil),            // 16: tau.database.v1.Document
+	(*VectorSearchRequest)(nil), // 17: tau.database.v1.VectorSearchRequest
+	(*VectorMatch)(nil),         // 18: tau.database.v1.VectorMatch
+	(*VectorMatches)(nil),       // 19: tau.database.v1.VectorMatches
+	(*VectorUpsertRequest)(nil), // 20: tau.database.v1.VectorUpsertRequest
+	(*VectorDeleteRequest)(nil), // 21: tau.database.v1.VectorDeleteRequest
+	(*Empty)(nil),               // 22: tau.database.v1.Empty
 }
 var file_tau_database_v1_database_proto_depIdxs = []int32{
 	0,  // 0: tau.database.v1.KVGetRequest.ref:type_name -> tau.database.v1.Ref
 	0,  // 1: tau.database.v1.KVPutRequest.ref:type_name -> tau.database.v1.Ref
 	0,  // 2: tau.database.v1.KVDeleteRequest.ref:type_name -> tau.database.v1.Ref
 	0,  // 3: tau.database.v1.KVListRequest.ref:type_name -> tau.database.v1.Ref
-	1,  // 4: tau.database.v1.DatabaseService.KVGet:input_type -> tau.database.v1.KVGetRequest
-	3,  // 5: tau.database.v1.DatabaseService.KVPut:input_type -> tau.database.v1.KVPutRequest
-	4,  // 6: tau.database.v1.DatabaseService.KVDelete:input_type -> tau.database.v1.KVDeleteRequest
-	5,  // 7: tau.database.v1.DatabaseService.KVList:input_type -> tau.database.v1.KVListRequest
-	0,  // 8: tau.database.v1.DatabaseService.KVDigest:input_type -> tau.database.v1.Ref
-	0,  // 9: tau.database.v1.DatabaseService.Hold:input_type -> tau.database.v1.Ref
-	2,  // 10: tau.database.v1.DatabaseService.KVGet:output_type -> tau.database.v1.KVValue
-	9,  // 11: tau.database.v1.DatabaseService.KVPut:output_type -> tau.database.v1.Empty
-	9,  // 12: tau.database.v1.DatabaseService.KVDelete:output_type -> tau.database.v1.Empty
-	6,  // 13: tau.database.v1.DatabaseService.KVList:output_type -> tau.database.v1.KVKeys
-	7,  // 14: tau.database.v1.DatabaseService.KVDigest:output_type -> tau.database.v1.KVDigestValue
-	8,  // 15: tau.database.v1.DatabaseService.Hold:output_type -> tau.database.v1.Holding
-	10, // [10:16] is the sub-list for method output_type
-	4,  // [4:10] is the sub-list for method input_type
-	4,  // [4:4] is the sub-list for extension type_name
-	4,  // [4:4] is the sub-list for extension extendee
-	0,  // [0:4] is the sub-list for field type_name
+	0,  // 4: tau.database.v1.SQLRequest.ref:type_name -> tau.database.v1.Ref
+	9,  // 5: tau.database.v1.SQLRequest.args:type_name -> tau.database.v1.SQLValue
+	9,  // 6: tau.database.v1.SQLRows.values:type_name -> tau.database.v1.SQLValue
+	0,  // 7: tau.database.v1.DocumentRequest.ref:type_name -> tau.database.v1.Ref
+	0,  // 8: tau.database.v1.DocumentPutRequest.ref:type_name -> tau.database.v1.Ref
+	0,  // 9: tau.database.v1.DocumentFindRequest.ref:type_name -> tau.database.v1.Ref
+	0,  // 10: tau.database.v1.VectorSearchRequest.ref:type_name -> tau.database.v1.Ref
+	18, // 11: tau.database.v1.VectorMatches.matches:type_name -> tau.database.v1.VectorMatch
+	0,  // 12: tau.database.v1.VectorUpsertRequest.ref:type_name -> tau.database.v1.Ref
+	0,  // 13: tau.database.v1.VectorDeleteRequest.ref:type_name -> tau.database.v1.Ref
+	1,  // 14: tau.database.v1.DatabaseService.KVGet:input_type -> tau.database.v1.KVGetRequest
+	3,  // 15: tau.database.v1.DatabaseService.KVPut:input_type -> tau.database.v1.KVPutRequest
+	4,  // 16: tau.database.v1.DatabaseService.KVDelete:input_type -> tau.database.v1.KVDeleteRequest
+	5,  // 17: tau.database.v1.DatabaseService.KVList:input_type -> tau.database.v1.KVListRequest
+	0,  // 18: tau.database.v1.DatabaseService.KVDigest:input_type -> tau.database.v1.Ref
+	0,  // 19: tau.database.v1.DatabaseService.Hold:input_type -> tau.database.v1.Ref
+	10, // 20: tau.database.v1.DatabaseService.SQLQuery:input_type -> tau.database.v1.SQLRequest
+	10, // 21: tau.database.v1.DatabaseService.SQLExec:input_type -> tau.database.v1.SQLRequest
+	13, // 22: tau.database.v1.DatabaseService.DocumentGet:input_type -> tau.database.v1.DocumentRequest
+	14, // 23: tau.database.v1.DatabaseService.DocumentPut:input_type -> tau.database.v1.DocumentPutRequest
+	13, // 24: tau.database.v1.DatabaseService.DocumentDelete:input_type -> tau.database.v1.DocumentRequest
+	15, // 25: tau.database.v1.DatabaseService.DocumentFind:input_type -> tau.database.v1.DocumentFindRequest
+	17, // 26: tau.database.v1.DatabaseService.VectorSearch:input_type -> tau.database.v1.VectorSearchRequest
+	20, // 27: tau.database.v1.DatabaseService.VectorUpsert:input_type -> tau.database.v1.VectorUpsertRequest
+	21, // 28: tau.database.v1.DatabaseService.VectorDelete:input_type -> tau.database.v1.VectorDeleteRequest
+	2,  // 29: tau.database.v1.DatabaseService.KVGet:output_type -> tau.database.v1.KVValue
+	22, // 30: tau.database.v1.DatabaseService.KVPut:output_type -> tau.database.v1.Empty
+	22, // 31: tau.database.v1.DatabaseService.KVDelete:output_type -> tau.database.v1.Empty
+	6,  // 32: tau.database.v1.DatabaseService.KVList:output_type -> tau.database.v1.KVKeys
+	7,  // 33: tau.database.v1.DatabaseService.KVDigest:output_type -> tau.database.v1.KVDigestValue
+	8,  // 34: tau.database.v1.DatabaseService.Hold:output_type -> tau.database.v1.Holding
+	11, // 35: tau.database.v1.DatabaseService.SQLQuery:output_type -> tau.database.v1.SQLRows
+	12, // 36: tau.database.v1.DatabaseService.SQLExec:output_type -> tau.database.v1.SQLOutcome
+	16, // 37: tau.database.v1.DatabaseService.DocumentGet:output_type -> tau.database.v1.Document
+	22, // 38: tau.database.v1.DatabaseService.DocumentPut:output_type -> tau.database.v1.Empty
+	22, // 39: tau.database.v1.DatabaseService.DocumentDelete:output_type -> tau.database.v1.Empty
+	16, // 40: tau.database.v1.DatabaseService.DocumentFind:output_type -> tau.database.v1.Document
+	19, // 41: tau.database.v1.DatabaseService.VectorSearch:output_type -> tau.database.v1.VectorMatches
+	22, // 42: tau.database.v1.DatabaseService.VectorUpsert:output_type -> tau.database.v1.Empty
+	22, // 43: tau.database.v1.DatabaseService.VectorDelete:output_type -> tau.database.v1.Empty
+	29, // [29:44] is the sub-list for method output_type
+	14, // [14:29] is the sub-list for method input_type
+	14, // [14:14] is the sub-list for extension type_name
+	14, // [14:14] is the sub-list for extension extendee
+	0,  // [0:14] is the sub-list for field type_name
 }
 
 func init() { file_tau_database_v1_database_proto_init() }
@@ -789,13 +1704,21 @@ func file_tau_database_v1_database_proto_init() {
 	if File_tau_database_v1_database_proto != nil {
 		return
 	}
+	file_tau_database_v1_database_proto_msgTypes[9].OneofWrappers = []any{
+		(*SQLValue_Null)(nil),
+		(*SQLValue_Text)(nil),
+		(*SQLValue_Integer)(nil),
+		(*SQLValue_Real)(nil),
+		(*SQLValue_Boolean)(nil),
+		(*SQLValue_Blob)(nil),
+	}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_tau_database_v1_database_proto_rawDesc), len(file_tau_database_v1_database_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   10,
+			NumMessages:   23,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

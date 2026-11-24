@@ -20,6 +20,9 @@ type declared struct {
 	spec     database.Spec
 	revision uint64
 
+	// credentials names the secret an external connection's credentials are.
+	credentials string
+
 	// size is the ceiling the author declared, in bytes. Zero means none was
 	// written, which the vocabulary only allows for a connector.
 	size int64
@@ -27,7 +30,7 @@ type declared struct {
 
 // served is what this service implements, in the schema's own words.
 var (
-	servedModels = []database.Type{database.KV}
+	servedModels = []database.Type{database.KV, database.SQL, database.Document, database.Vector}
 
 	// servedConsensus is what a node keeps when its composer said nothing: crdt, which
 	// every node has. raft needs a group to open in, which a composition may hand this
@@ -115,6 +118,7 @@ func (d *declarations) of(ctx context.Context, ref address) (declared, error) {
 	if n := block.size; n != nil {
 		out.size = *n
 	}
+	out.credentials = block.credentials
 
 	// TLS is on unless the author wrote `disable`. `require` is served as verify-full,
 	// since pkg/database carries a bool and the weaker reading would accept a network
@@ -136,6 +140,7 @@ func (d *declarations) of(ctx context.Context, ref address) (declared, error) {
 // block the type names.
 type typeBlock struct {
 	engine, host, database, consensus string
+	credentials                       string
 	size                              *int64
 
 	// plaintext is the author writing `tls: disable`, the only way off.
@@ -146,10 +151,10 @@ func blockOf(db specs.Database) typeBlock {
 	switch db.Type {
 	case specs.DatabaseTypeSql:
 		s := db.Sql
-		return typeBlock{s.Engine, s.Host, s.Database, s.Consensus, s.Size, s.Tls == specs.DatabaseSqlTlsDisable}
+		return typeBlock{s.Engine, s.Host, s.Database, s.Consensus, s.CredentialsName, s.Size, s.Tls == specs.DatabaseSqlTlsDisable}
 	case specs.DatabaseTypeDocument:
 		d := db.Document
-		return typeBlock{d.Engine, d.Host, d.Database, d.Consensus, d.Size, d.Tls == specs.DatabaseDocumentTlsDisable}
+		return typeBlock{d.Engine, d.Host, d.Database, d.Consensus, d.CredentialsName, d.Size, d.Tls == specs.DatabaseDocumentTlsDisable}
 	case specs.DatabaseTypeKv:
 		return typeBlock{engine: db.Kv.Engine, consensus: db.Kv.Consensus, size: db.Kv.Size}
 	case specs.DatabaseTypeVector:
