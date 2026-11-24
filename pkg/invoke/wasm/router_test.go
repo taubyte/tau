@@ -46,7 +46,7 @@ func TestARouterPicksADestination(t *testing.T) {
 
 	require.Equal(t, "function", out.To.Kind)
 	require.Empty(t, out.To.Namespace, "an empty namespace means the gateway's own scope")
-	require.Equal(t, "saw_orders_42", out.To.Name, "the path it was handed, echoed back")
+	require.Equal(t, "saw-orders-42", out.To.Name, "the path it was handed, echoed back")
 }
 
 func TestARouterCanNameANamespace(t *testing.T) {

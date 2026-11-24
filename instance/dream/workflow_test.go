@@ -71,7 +71,7 @@ func TestAWorkflowRunsEndToEnd(t *testing.T) {
 	// charge invokes charge-card.
 	steps := map[string]string{}
 	for _, step := range []string{"reserve", "settle", "charge"} {
-		steps["checkout_"+step] = handleOf(t, n, r.project, "checkout_"+step)
+		steps["checkout-"+step] = handleOf(t, n, r.project, "checkout-"+step)
 	}
 
 	// A QUEUE NOTHING HAS OPENED HOLDS NOTHING, which is what `ok` reports: the
@@ -94,11 +94,11 @@ func TestAWorkflowRunsEndToEnd(t *testing.T) {
 			}
 		}
 		return depth(steps["checkout-charge"]) == 0 && len(seen) > 0 &&
-			depth(steps["checkout-reserve"]) == 0 && depth(steps["checkout_settle"]) == 0
+			depth(steps["checkout-reserve"]) == 0 && depth(steps["checkout-settle"]) == 0
 	}, 180*time.Second, time.Second, "the run never finished; it was seen in %v", &seenSteps{&seen})
 
 	// Settle is observed because its 30s delay holds the item longer than the poll.
-	require.Contains(t, seen, "checkout_settle", "the run never reached the step that waits")
+	require.Contains(t, seen, "checkout-settle", "the run never reached the step that waits")
 
 	// charge drains as soon as it is claimed, so it is never seen holding anything; the
 	// settle queue emptying with nothing buried shows the run reached it.

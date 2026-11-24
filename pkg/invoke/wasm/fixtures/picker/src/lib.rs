@@ -39,7 +39,7 @@ impl Guest for Component {
                 namespace: String::new(),
                 // The path, minus its leading slash, so a test can see what the
                 // router was handed rather than only which arm it took.
-                name: format!("saw{}", path.replace('/', "_")),
+                name: format!("saw{}", path.replace('/', "-")),
             }),
         }
     }
