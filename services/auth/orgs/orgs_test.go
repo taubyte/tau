@@ -370,7 +370,7 @@ func TestSpacesAreMadeByAdminsAndOnlyEmptyOnesGo(t *testing.T) {
 	require.ErrorIs(t, o.DeleteSpace(ctx, "u1", "u1-name", "default"), ErrLastSpace)
 }
 
-func TestAProjectIsIssuedAUUIDAndANameUniqueInItsSpace(t *testing.T) {
+func TestAProjectIsIssuedAUUIDAndANameUniqueInItsOrg(t *testing.T) {
 	ctx := t.Context()
 	o := openOrgs(t)
 	people(t, o, "u1", "u2", "u3")
@@ -392,8 +392,12 @@ func TestAProjectIsIssuedAUUIDAndANameUniqueInItsSpace(t *testing.T) {
 
 	_, err = o.CreateProject(ctx, "u1", "acme", "default", "shop")
 	require.ErrorIs(t, err, ErrTaken)
-	other, err := o.CreateProject(ctx, "u1", "acme", "web", "shop")
-	require.NoError(t, err, "one name could not be used in two spaces (D73)")
+	_, err = o.CreateProject(ctx, "u1", "acme", "web", "shop")
+	require.ErrorIs(t, err, ErrTaken, "one name was used in two spaces of an org, which a generated name could not tell apart")
+	other, err := o.CreateProject(ctx, "u1", "acme", "web", "store")
+	require.NoError(t, err)
+	_, err = o.CreateProject(ctx, "u1", "acme", "web", "shop_front")
+	require.ErrorIs(t, err, ErrInvalid, "a name that is no DNS label")
 	_, err = o.CreateProject(ctx, "u2", "acme", "web", "mine")
 	require.ErrorIs(t, err, ErrForbidden, "a viewer made a project")
 	_, err = o.CreateProject(ctx, "u1", "acme", "web", "bad name")
@@ -403,7 +407,7 @@ func TestAProjectIsIssuedAUUIDAndANameUniqueInItsSpace(t *testing.T) {
 
 	all, err := o.Projects(ctx, "u2", "", "")
 	require.NoError(t, err)
-	require.Equal(t, []string{"acme/default/shop", "acme/web/shop"}, names(all, func(p Project) string { return p.Org + "/" + p.Space + "/" + p.Name }))
+	require.Equal(t, []string{"acme/default/shop", "acme/web/store"}, names(all, func(p Project) string { return p.Org + "/" + p.Space + "/" + p.Name }))
 	inWeb, err := o.Projects(ctx, "u2", "acme", "web")
 	require.NoError(t, err)
 	require.Equal(t, []Project{other}, inWeb)

@@ -304,17 +304,17 @@ writing:
 
 // lookupName is the request's name in the terms the compiled project uses.
 //
-// A GENERATED NAME LOSES THE CLOUD'S SEGMENT FIRST. The compiled project
-// carries `<label>.<project label>` because the cloud's own fqdn is not in the
-// config; this is the node that knows it, so it takes it off the request rather
-// than putting it into the project.
+// A GENERATED NAME IS ITS FIRST LABEL. The compiled project carries a resource's
+// label alone, since the rest — its project, environment, org and region — is the
+// deploy's to spell; manifests already said which deployment the whole name is.
 func (s *Service) lookupName(name string) string {
-	lookup := strings.ToLower(name)
+	lookup := strings.ToLower(strings.TrimSuffix(name, "."))
 	if s.cfg.CloudFqdn == "" {
 		return lookup
 	}
-	if trimmed, ok := strings.CutSuffix(lookup, "."+strings.ToLower(s.cfg.CloudFqdn)); ok {
-		return trimmed
+	if below, ok := strings.CutSuffix(lookup, "."+strings.ToLower(strings.TrimSuffix(s.cfg.CloudFqdn, "."))); ok {
+		label, _, _ := strings.Cut(below, ".")
+		return label
 	}
 	return lookup
 }

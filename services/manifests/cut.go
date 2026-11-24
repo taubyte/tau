@@ -50,6 +50,8 @@ const (
 type View struct {
 	Destination string
 	Compiled    []byte
+	// Hosts are the names the destination answers on, among the publication's.
+	Hosts []string
 }
 
 // Manifest is one revision of one deployment: the whole object and every view.
@@ -62,6 +64,9 @@ type Manifest struct {
 	Whole bool
 	// Views is each destination's object.
 	Views map[string]ObjectID
+	// Hosts is the names each destination answers on, sorted; a whole publication's
+	// under "".
+	Hosts map[string][]string
 }
 
 // ViewPointer is what one destination of one deployment runs now.
@@ -70,6 +75,8 @@ type ViewPointer struct {
 	Revision uint64
 	// Manifest is the revision's manifest, which names the whole object beside it.
 	Manifest ObjectID
+	// Hosts are the names the destination answers on at this revision.
+	Hosts []string
 }
 
 // Assignment is a deployment a destination holds a view of.
@@ -106,6 +113,20 @@ func encodeManifest(m Manifest) []byte {
 	for _, d := range dests {
 		fmt.Fprintf(&b, "view %s %s\n", d, m.Views[d])
 	}
+	named := make([]string, 0, len(m.Hosts))
+	for d := range m.Hosts {
+		named = append(named, d)
+	}
+	sort.Strings(named)
+	for _, d := range named {
+		for _, h := range m.Hosts[d] {
+			if d == "" {
+				fmt.Fprintf(&b, "host %s\n", h)
+			} else {
+				fmt.Fprintf(&b, "host %s %s\n", d, h)
+			}
+		}
+	}
 	return []byte(b.String())
 }
 
@@ -138,6 +159,18 @@ func decodeManifest(b []byte) (Manifest, error) {
 				return Manifest{}, fmt.Errorf("%w: manifest view %q", ErrMalformedPointer, rest)
 			}
 			m.Views[d] = ObjectID(id)
+		case "host":
+			d, h, ok := strings.Cut(rest, " ")
+			if !ok {
+				d, h = "", rest
+			}
+			if h == "" {
+				return Manifest{}, fmt.Errorf("%w: manifest host %q", ErrMalformedPointer, rest)
+			}
+			if m.Hosts == nil {
+				m.Hosts = map[string][]string{}
+			}
+			m.Hosts[d] = append(m.Hosts[d], h)
 		default:
 			return Manifest{}, fmt.Errorf("%w: manifest line %q", ErrMalformedPointer, line)
 		}
@@ -153,7 +186,16 @@ func decodeManifest(b []byte) (Manifest, error) {
 // manifest behind it.
 func (r *State) publishViews(ctx context.Context, p Publication, object ObjectID) error {
 	m := Manifest{Project: p.Project, Environment: p.Environment, Revision: p.Revision, Object: object,
-		Whole: p.Views == nil, Views: map[string]ObjectID{}}
+		Whole: p.Views == nil, Views: map[string]ObjectID{}, Hosts: map[string][]string{}}
+	if m.Whole {
+		hosts, err := canonicalHosts(p.Hosts)
+		if err != nil {
+			return err
+		}
+		if len(hosts) > 0 {
+			m.Hosts[""] = hosts
+		}
+	}
 	for _, v := range p.Views {
 		if err := checkName(v.Destination, ErrNoDestination); err != nil {
 			return err
@@ -169,6 +211,13 @@ func (r *State) publishViews(ctx context.Context, p Publication, object ObjectID
 			return fmt.Errorf("manifests: storing the view for %s: %w", v.Destination, err)
 		}
 		m.Views[v.Destination] = id
+		hosts, err := canonicalHosts(v.Hosts)
+		if err != nil {
+			return err
+		}
+		if len(hosts) > 0 {
+			m.Hosts[v.Destination] = hosts
+		}
 	}
 
 	body := encodeManifest(m)
@@ -305,8 +354,9 @@ func (r *State) ResolveView(ctx context.Context, project, environment, destinati
 			continue
 		}
 		id, listed := m.Views[destination]
+		hosts := m.Hosts[destination]
 		if m.Whole {
-			id, listed = m.Object, true
+			id, listed, hosts = m.Object, true, m.Hosts[""]
 		}
 		if !decided && !listed {
 			return ViewPointer{}, fmt.Errorf("%w: %s/%s at revision %d does not list %s", ErrNoView, project, environment, m.Revision, destination)
@@ -320,7 +370,7 @@ func (r *State) ResolveView(ctx context.Context, project, environment, destinati
 			return ViewPointer{}, err
 		}
 		if arrived {
-			return ViewPointer{Object: id, Revision: m.Revision, Manifest: e.id}, nil
+			return ViewPointer{Object: id, Revision: m.Revision, Manifest: e.id, Hosts: hosts}, nil
 		}
 	}
 	return ViewPointer{}, fmt.Errorf("%w: %s/%s for %s", ErrNotPublished, project, environment, destination)
@@ -393,7 +443,7 @@ func (v inRegion) Resolve(ctx context.Context, project, environment string) (Poi
 	if err != nil {
 		return Pointer{}, err
 	}
-	return Pointer{Object: p.Object, Revision: p.Revision}, nil
+	return Pointer{Object: p.Object, Revision: p.Revision, Hosts: p.Hosts}, nil
 }
 
 func (v inRegion) Object(ctx context.Context, id ObjectID) ([]byte, error) {

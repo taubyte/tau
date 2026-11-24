@@ -24,6 +24,7 @@ type Links interface {
 	Linked(ctx context.Context, project, repository string) ([]*authv1.RepositoryLink, error)
 	Role(ctx context.Context, project, user string) (orgs.Role, error)
 	Of(ctx context.Context, project, repository string) (*authv1.LinkCredentials, error)
+	Named(ctx context.Context, project string) (org, name string, err error)
 }
 
 // Projects is auth's links as build reads them by project: only proven ones, since
@@ -78,6 +79,14 @@ func (p Projects) Configures(ctx context.Context, projectID, repositoryKey strin
 		return false, err
 	}
 	return slices.ContainsFunc(ls, func(l *authv1.RepositoryLink) bool { return l.GetMain() }), nil
+}
+
+// Named is a project's name and its org's.
+func (p Projects) Named(ctx context.Context, projectID string) (org, project string, err error) {
+	if p.Links == nil {
+		return "", "", ErrNoLinks
+	}
+	return p.Links.Named(ctx, projectID)
 }
 
 // MainRepository is the repository a bare-path resource is built from: the

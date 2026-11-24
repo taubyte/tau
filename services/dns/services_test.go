@@ -70,19 +70,19 @@ func TestAnUnknownServiceIsNXDOMAIN(t *testing.T) {
 	require.Empty(t, reply.Answer)
 }
 
-func TestAnUnknownLabelBesideGeneratedNamesIsAProjectLabel(t *testing.T) {
+func TestAnUnknownLabelBesideGeneratedNamesIsAnOrgLabel(t *testing.T) {
 	l := newLAN(t)
-	published(t, l, "api.p1.tau.servicetest")
+	published(t, l, "api.shop.prod.acme.tau.servicetest")
 	s, _, _ := servicesService(t, l, gateways, hostConfig{CloudFqdn: "tau.servicetest"})
 
 	// The service still wins its name...
 	require.Equal(t, "203.0.113.7", s.Answer(query("build.tau.servicetest", dns.TypeA)).Answer[0].(*dns.A).A.String())
 	// ...and a label that is none is an empty non-terminal, never NXDOMAIN.
-	reply := s.Answer(query("p1.tau.servicetest", dns.TypeA))
+	reply := s.Answer(query("acme.tau.servicetest", dns.TypeA))
 	require.Equal(t, dns.RcodeSuccess, reply.Rcode)
 	require.Empty(t, reply.Answer)
 	// Generated names below are answered as before.
-	require.Len(t, s.Answer(query("api.p1.tau.servicetest", dns.TypeA)).Answer, 2)
+	require.Len(t, s.Answer(query("api.shop.prod.acme.tau.servicetest", dns.TypeA)).Answer, 2)
 }
 
 func TestNamesThatAreNotOneLabelUnderTheZoneAreNotServices(t *testing.T) {
@@ -100,10 +100,10 @@ func TestNamesThatAreNotOneLabelUnderTheZoneAreNotServices(t *testing.T) {
 // however deep.
 func TestGeneratedNamesUnderTheServicesZoneAreTheirs(t *testing.T) {
 	l := newLAN(t)
-	published(t, l, "api.p1.g.tau.servicetest")
+	published(t, l, "api.shop.prod.acme.g.tau.servicetest")
 	s, _, _ := servicesService(t, l, gateways, hostConfig{CloudFqdn: "g.tau.servicetest"})
 
-	require.Len(t, s.Answer(query("api.p1.g.tau.servicetest", dns.TypeA)).Answer, 2)
+	require.Len(t, s.Answer(query("api.shop.prod.acme.g.tau.servicetest", dns.TypeA)).Answer, 2)
 	require.Equal(t, dns.RcodeNameError, s.Answer(query("x.build.tau.servicetest", dns.TypeA)).Rcode)
 	require.Equal(t, dns.RcodeNameError, s.Answer(query("nope.tau.servicetest", dns.TypeA)).Rcode)
 }

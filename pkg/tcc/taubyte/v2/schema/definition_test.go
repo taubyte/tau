@@ -631,7 +631,7 @@ func TestGatewayRoute(t *testing.T) {
 			at = append(at, r.Fqdn)
 		}
 	}
-	assert.DeepEqual(t, at, []string{"shop.example.com", "shop." + schema.ProjectLabel(testProject)})
+	assert.DeepEqual(t, at, []string{schema.GeneratedLabel(idOfName(t, flat, "gateway", "shop")), "shop.example.com"})
 	for _, c := range resources(t, flat, "certificate") {
 		assert.Equal(t, c.(map[string]any)["source"], "acme", "acme unless it is provided")
 	}
@@ -1350,13 +1350,14 @@ func TestConsumersNeedNoHardcodedShapes(t *testing.T) {
 }
 
 func TestReachableNames(t *testing.T) {
-	names := schema.ReachableNames(compileBasic(t))
+	flat := compileBasic(t)
+	names := schema.ReachableNames(flat)
 
 	injected := map[string]string{}
 	generated := map[string]string{}
 	for _, r := range names {
 		if r.Generated {
-			generated[r.Name] = r.Fqdn
+			generated[r.ID] = r.Fqdn
 		} else {
 			injected[r.Name] = r.Fqdn
 		}
@@ -1366,12 +1367,14 @@ func TestReachableNames(t *testing.T) {
 	assert.Equal(t, injected["shop"], "shop.example.com")
 	assert.Equal(t, injected["mcp"], "mcp.example.com", "the label is the zone's, not the gateway's")
 
-	// the cloud's own zone: every resource that answers has its own name there, the
-	// project's half derived from its id, and the cloud's half is NOT here — it is not
-	// in the config and is not the project's to assert
-	assert.Equal(t, generated["shop"], "shop."+schema.ProjectLabel(testProject), "a gateway a zone injects onto keeps its own")
-	assert.Equal(t, generated["postgres"], "postgres."+schema.ProjectLabel(testProject))
-	assert.Assert(t, !strings.Contains(generated["postgres"], "cloud"), "the missing half is left missing, not guessed")
+	// the cloud's own zone: every resource that answers has its own label there,
+	// hashed from its id, and the rest is NOT here — the deployment's place in the
+	// cloud is not in the config and is not the project's to assert
+	shop, postgres := idOfName(t, flat, "gateway", "shop"), idOfName(t, flat, "proxy", "postgres")
+	assert.Equal(t, generated[shop], schema.GeneratedLabel(shop), "a gateway a zone injects onto keeps its own")
+	assert.Equal(t, generated[postgres], schema.GeneratedLabel(postgres))
+	assert.Equal(t, len(generated[postgres]), schema.GeneratedLabelLength)
+	assert.Assert(t, !strings.Contains(generated[postgres], "."), "the missing part is left missing, not guessed")
 
 	// a zone is what ANSWERS FOR, not what answers
 	for _, r := range names {
@@ -1685,9 +1688,11 @@ func TestABusIsAStreamThatCannotBecomeALog(t *testing.T) {
 	assert.Assert(t, nested(chat, "host", "kind") == nil, "a bus owns no name of its own")
 
 	// The reachable name is the gateway's that routes to the bus.
+	basic := compileBasic(t)
+	presence := idOfName(t, basic, "gateway", "presence")
 	found := false
-	for _, r := range schema.ReachableNames(rootOf(compileBasic(t))) {
-		if r.Name == "presence" && r.Generated {
+	for _, r := range schema.ReachableNames(rootOf(basic)) {
+		if r.ID == presence && r.Generated {
 			found = true
 		}
 	}

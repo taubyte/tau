@@ -52,13 +52,6 @@ func Compile(fs afero.Fs, branch, project string, cut Cut) (map[string]any, erro
 	for k, v := range flat {
 		out[k] = v
 	}
-	root, _ := flat["object"].(map[string]any)
-	if root == nil {
-		root = flat
-	}
-	if id, ok := root["id"].(string); ok && id != "" {
-		out["projectLabel"] = schema.ProjectLabel(id)
-	}
 	// The audit runs here, not in the page, so its reasoning is not duplicated in
 	// TypeScript. The stub resolver: what tcc cannot see, a browser cannot either.
 	flatObj := obj.Flat()

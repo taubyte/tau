@@ -285,11 +285,50 @@ func newCloud(t *testing.T, res map[string]any, w *workers) *cloud {
 	return c
 }
 
-// deploy publishes res as the project's next revision.
+// cloudZone is the zone the tests' cloud generates names in, and placed is where
+// the project's deployment sits in it.
+const cloudZone = "tau.example.io"
+
+var placed = specs.Place{Project: "shop", Environment: "prod", Org: "acme", Cloud: cloudZone}
+
+// hostsOf is every name compiled answers on, a generated one completed in placed,
+// as a deploy publishes them.
+func hostsOf(t *testing.T, compiled []byte) []string {
+	t.Helper()
+	p, err := specs.Load(compiled)
+	require.NoError(t, err)
+	var out []string
+	for _, h := range p.Hosts() {
+		if !h.Generated {
+			out = append(out, h.Fqdn)
+		} else if name := h.In(placed); name != "" {
+			out = append(out, name)
+		}
+	}
+	return out
+}
+
+// generatedName is the name the cloud generates for res's proxy.
+func generatedName(t *testing.T, res map[string]any) string {
+	t.Helper()
+	p, err := specs.Load(compiledBytes(t, res))
+	require.NoError(t, err)
+	for _, h := range p.Hosts() {
+		if h.Generated && h.Kind == specs.KindProxy && h.Name == res["name"] {
+			return h.In(placed)
+		}
+	}
+	t.Fatalf("%s has no generated name", res["name"])
+	return ""
+}
+
+// deploy publishes res as the project's next revision, with the names a deploy
+// gives it.
 func (c *cloud) deploy(t *testing.T, res map[string]any) {
 	t.Helper()
 	c.revision++
-	c.register.Publish(t, manifests.Publication{Project: projectID, Environment: "prod", Revision: c.revision, Compiled: compiledBytes(t, res)})
+	compiled := compiledBytes(t, res)
+	c.register.Publish(t, manifests.Publication{Project: projectID, Environment: "prod", Revision: c.revision, Compiled: compiled, Hosts: hostsOf(t, compiled)})
 }
 
 // placing adds placement, which has each proxy carry what carry says.

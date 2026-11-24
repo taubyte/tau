@@ -331,6 +331,21 @@ func (o *Orgs) RoleOn(ctx context.Context, projectID, user string) (Role, error)
 	return projectFor(ctx, o.db, user, projectID)
 }
 
+// NamesOf is a project's name and its org's, for the cloud's own services: what its
+// generated names are spelled with.
+func (o *Orgs) NamesOf(ctx context.Context, projectID string) (org, project string, err error) {
+	if ok, err := o.ready(ctx); err != nil {
+		return "", "", err
+	} else if !ok {
+		return "", "", ErrNotFound
+	}
+	err = o.db.QueryRow(ctx, `SELECT o.name, p.name FROM projects p JOIN spaces s ON s.id = p.space_id JOIN orgs o ON o.id = s.org_id WHERE p.id = ?`, projectID).Scan(&org, &project)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", "", ErrNotFound
+	}
+	return org, project, err
+}
+
 // LinksOf is the links of a project, of a repository, or every one when neither is
 // named, for the cloud's own services.
 func (o *Orgs) LinksOf(ctx context.Context, projectID, key string) ([]Link, error) {

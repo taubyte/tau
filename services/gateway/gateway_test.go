@@ -82,12 +82,12 @@ func TestAGeneratedNameLosesTheCloudsSegment(t *testing.T) {
 	var generated string
 	for _, host := range p.Hosts() {
 		if host.Generated && host.Kind == "gateway" && host.Name == "storefront" {
-			generated = host.Fqdn
+			generated = host.In(placed("tau.example.io"))
 		}
 	}
 	require.NotEmpty(t, generated)
 
-	w := h.do(t, http.MethodGet, "http://"+generated+".tau.example.io/", "")
+	w := h.do(t, http.MethodGet, "http://"+generated+"/", "")
 	require.Equal(t, http.StatusOK, w.Code)
 	require.Equal(t, "<h1>storefront</h1>", w.Body.String(), "the website's files, at its generated name")
 }
@@ -446,12 +446,12 @@ func TestAProxysNameIsNotServedHere(t *testing.T) {
 	var proxy string
 	for _, host := range p.Hosts() {
 		if host.Kind == "proxy" {
-			proxy = host.Fqdn
+			proxy = host.In(placed("tau.example.io"))
 		}
 	}
 	require.NotEmpty(t, proxy)
 
-	w := h.do(t, http.MethodGet, "http://"+proxy+".tau.example.io/", "")
+	w := h.do(t, http.MethodGet, "http://"+proxy+"/", "")
 	require.Equal(t, http.StatusNotFound, w.Code)
 }
 

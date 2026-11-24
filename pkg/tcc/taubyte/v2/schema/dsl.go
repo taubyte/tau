@@ -24,8 +24,6 @@ type (
 
 const GenUUID = engine.GenUUID
 
-const DeriveDNSLabel = engine.DeriveDNSLabel
-
 var (
 	Accessor        = engine.Accessor
 	DefineGroup     = engine.DefineGroup
@@ -69,6 +67,8 @@ var (
 	Icon             = engine.Icon
 	IsUUID           = engine.IsUUID
 	IsFqdn           = engine.IsFqdn
+	IsDNSLabel       = engine.IsDNSLabel
+	IsDNSLabelString = engine.IsDNSLabelString
 	IsVariableName   = engine.IsVariableName
 	Captures         = engine.Captures
 	MinInt           = engine.MinInt

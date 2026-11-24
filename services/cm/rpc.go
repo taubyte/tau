@@ -27,11 +27,10 @@ func (s *Store) mount() http.Handler {
 	return mux
 }
 
-// handle mounts the certificate, domain and allocator services on mux.
+// handle mounts the certificate and domain services on mux.
 func (s *Store) handle(mux *http.ServeMux) {
 	mux.Handle(cmv1connect.NewCertificateServiceHandler(handler{s}, codec.Option()))
 	mux.Handle(cmv1connect.NewDomainServiceHandler(handler{s}, codec.Option()))
-	mux.Handle(cmv1connect.NewAllocatorServiceHandler(handler{s}, codec.Option()))
 }
 
 // handler is the generated surface. Its unary methods have the generated client's
@@ -42,7 +41,6 @@ var (
 	_ cmv1connect.CertificateServiceHandler = handler{}
 	_ cmv1connect.DomainServiceHandler      = handler{}
 	_ cmv1connect.DomainServiceClient       = handler{}
-	_ cmv1connect.AllocatorServiceHandler   = handler{}
 )
 
 func (h handler) Certificate(ctx context.Context, req *connect.Request[cmv1.CertificateRequest]) (*connect.Response[cmv1.Issued], error) {
@@ -112,10 +110,8 @@ func wire(err error) error {
 	switch {
 	case errors.Is(err, ErrNotKept):
 		return connect.NewError(connect.CodeNotFound, err)
-	case errors.Is(err, ErrNotZone), errors.Is(err, ErrBadClaim), errors.Is(err, ErrNotGenerated):
+	case errors.Is(err, ErrNotZone), errors.Is(err, ErrBadClaim):
 		return connect.NewError(connect.CodeInvalidArgument, err)
-	case errors.Is(err, ErrTaken):
-		return connect.NewError(connect.CodeAlreadyExists, err)
 	case errors.Is(err, ErrUnproven):
 		return connect.NewError(connect.CodeFailedPrecondition, err)
 	case errors.Is(err, ErrDisabled):

@@ -21,6 +21,7 @@ type Links struct {
 	all    []*authv1.RepositoryLink
 	roles  map[[2]string]orgs.Role
 	creds  map[[2]string]*authv1.LinkCredentials
+	names  map[string][2]string
 	err    error
 	failOn map[Call]error
 	asked  []Ask
@@ -38,6 +39,7 @@ const (
 	AskRole
 	AskProve
 	AskKeyRead
+	AskNamed
 )
 
 // FailOn makes every ask of call err, as auth refusing that call alone; nil answers
@@ -118,7 +120,7 @@ func (l *Links) Asks() []Ask {
 
 // NewLinks is links with none in them.
 func NewLinks() *Links {
-	return &Links{roles: map[[2]string]orgs.Role{}, creds: map[[2]string]*authv1.LinkCredentials{}, failOn: map[Call]error{}}
+	return &Links{roles: map[[2]string]orgs.Role{}, creds: map[[2]string]*authv1.LinkCredentials{}, names: map[string][2]string{}, failOn: map[Call]error{}}
 }
 
 // Link links repositories to project, the first its main repository when none is,
@@ -214,6 +216,27 @@ func (l *Links) Role(_ context.Context, project, user string) (orgs.Role, error)
 		return orgs.None, connect.NewError(connect.CodeNotFound, orgs.ErrNotFound)
 	}
 	return r, nil
+}
+
+// Name gives project the name name in the org org.
+func (l *Links) Name(project, org, name string) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.names[project] = [2]string{org, name}
+}
+
+// Named is a project's name and its org's; a NotFound for one Name never named.
+func (l *Links) Named(_ context.Context, project string) (org, name string, err error) {
+	l.mu.RLock()
+	defer l.mu.RUnlock()
+	if err := l.failing(AskNamed); err != nil {
+		return "", "", err
+	}
+	n, ok := l.names[project]
+	if !ok {
+		return "", "", connect.NewError(connect.CodeNotFound, orgs.ErrNotFound)
+	}
+	return n[0], n[1], nil
 }
 
 // Prove marks a link proven, as forge does once it has proven it; a NotFound for

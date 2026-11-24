@@ -43,13 +43,20 @@ var (
 )
 
 // validName is an org's, a space's or a project's name, and a username, which
-// shares the orgs' namespace.
-var validName = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]{0,63}$`)
+// shares the orgs' namespace: one DNS label, since a generated name is spelled
+// with the org's and the project's.
+var validName = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$`)
+
+// NameRule is validName in words, for a refusal to say.
+const NameRule = "lowercase letters, digits and '-', starting and ending with a letter or digit, at most 63"
+
+// IsName says whether n, lower-cased, is a valid name.
+func IsName(n string) bool { return validName.MatchString(strings.ToLower(n)) }
 
 func name(kind, n string) (string, error) {
 	n = strings.ToLower(n)
 	if !validName.MatchString(n) {
-		return "", fmt.Errorf("%w: a %s's name is lowercase letters, digits, '.', '_' and '-', starting with a letter or digit, at most 64", ErrInvalid, kind)
+		return "", fmt.Errorf("%w: a %s's name is %s", ErrInvalid, kind, NameRule)
 	}
 	return n, nil
 }

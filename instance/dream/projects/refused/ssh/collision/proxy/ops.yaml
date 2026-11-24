@@ -1,6 +1,0 @@
-id: 182613d1-814f-48b0-96c0-9f521c2f3c7b
-description: answers on the same generated name
-forward:
-    service:
-        name: whoami
-        port: http

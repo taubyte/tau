@@ -885,25 +885,23 @@ func (p *Project) Deployments(branch string) []string {
 // question a gateway asks before it can route anything.
 //
 // THE NAME ITSELF IS COMPUTED BY THE VOCABULARY, not here. A name is either the
-// one the cloud generates for a resource, from its name and the project's label
-// derived from its id, or one a zone injects onto it, under the zone's apex.
+// one the cloud generates for a resource, from the label its id hashes to
+// (schema.GeneratedLabel), or one a zone injects onto it, under the zone's apex.
 // schema.ReachableNames is where they are put together. A second assembly here
 // would agree with that one by coincidence, and diverge on the first edit to
 // either.
 //
-// THE CLOUD'S OWN FQDN IS STILL NOT HERE. It is not in the config and is not
-// the project's to assert, so a generated host carries the part that IS
-// knowable and says the rest is missing. Whoever knows the cloud's name appends
-// it — see Host.Generated.
+// THE REST OF A GENERATED NAME IS NOT HERE. The project's, environment's and
+// org's names and the cloud's zone are not in the config, so a generated host
+// carries its label and the deploy, which knows them, completes it: see Place.
 
 // Host is one name a project answers on, and what answers it.
 type Host struct {
 	// Fqdn is the complete name when the zone is one the project declares, and
-	// the project's own portion — "<label>.<project label>" — when the cloud's
-	// zone supplies the rest.
+	// the resource's label alone when the name is generated: see Place.
 	Fqdn string
 
-	// Generated says the cloud's fqdn still has to be appended.
+	// Generated says the name is the cloud's, completed by Place.Name.
 	Generated bool
 
 	// External says another provider answers for the name's zone: the project
@@ -922,18 +920,76 @@ type Host struct {
 	Name  string
 }
 
-// In is the complete name in a cloud whose zone is cloudFqdn: Fqdn, with the zone
-// appended to a generated one, lower case with no trailing dot as cm spells the
-// names it allocates. Empty for a generated one in a cloud with no zone.
-func (h Host) In(cloudFqdn string) string {
+// Place is where a deployment's generated names sit in a cloud:
+//
+//	<label>.<project>.<environment>.<org>.<region>.<cloud>
+//
+// The region is left out for a cloud with no regions. Each part is spelled as one
+// DNS label, lower case with '_' as '-'.
+type Place struct {
+	Project, Environment, Org, Region, Cloud string
+}
+
+// Name is the complete generated name of the resource labelled label. Empty when
+// the cloud has no zone, or a part is missing or is not one DNS label.
+func (p Place) Name(label string) string {
+	parts := []string{label, p.Project, p.Environment, p.Org}
+	if p.Region != "" && p.Region != schema.DefaultRegion {
+		parts = append(parts, p.Region)
+	}
+	for i, part := range parts {
+		l, ok := dnsLabel(part)
+		if !ok {
+			return ""
+		}
+		parts[i] = l
+	}
+	cloud := strings.ToLower(strings.TrimSuffix(p.Cloud, "."))
+	if cloud == "" {
+		return ""
+	}
+	return strings.Join(append(parts, cloud), ".")
+}
+
+func dnsLabel(s string) (string, bool) {
+	l := strings.ToLower(strings.ReplaceAll(s, "_", "-"))
+	if l == "" || len(l) > 63 || l[0] == '-' || l[len(l)-1] == '-' {
+		return "", false
+	}
+	for _, c := range l {
+		if (c < 'a' || c > 'z') && (c < '0' || c > '9') && c != '-' {
+			return "", false
+		}
+	}
+	return l, true
+}
+
+// In is the complete name in place: Fqdn, or for a generated name place's
+// completion of it.
+func (h Host) In(place Place) string {
 	if !h.Generated {
 		return h.Fqdn
 	}
-	zone := strings.ToLower(strings.TrimSuffix(strings.TrimSpace(cloudFqdn), "."))
-	if zone == "" {
+	return place.Name(h.Fqdn)
+}
+
+// Among is the complete name among the names a deployment was published with, in a
+// cloud whose zone is cloud: Fqdn, or for a generated name the one its label begins
+// under that zone. Empty when the publisher completed none.
+func (h Host) Among(hosts []string, cloud string) string {
+	if !h.Generated {
+		return h.Fqdn
+	}
+	zone := "." + strings.ToLower(strings.TrimSuffix(cloud, "."))
+	if zone == "." {
 		return ""
 	}
-	return strings.ToLower(h.Fqdn) + "." + zone
+	for _, name := range hosts {
+		if strings.HasPrefix(name, h.Fqdn+".") && strings.HasSuffix(name, zone) {
+			return name
+		}
+	}
+	return ""
 }
 
 // Address is where a resource is, in the terms Resource takes. It is here
@@ -1049,7 +1105,7 @@ func (p *Project) walkHosts() ([]Host, map[string][]Host) {
 		case generatedSeg:
 			for _, link := range links {
 				if w, ok := p.located[lastSegment(link)]; ok {
-					out = append(out, Host{Fqdn: schema.GeneratedHost(name, p.id), Generated: true, Kind: w.kind, Scope: w.scope, Name: w.name})
+					out = append(out, Host{Fqdn: name, Generated: true, Kind: w.kind, Scope: w.scope, Name: w.name})
 				}
 			}
 		case hostsSeg:

@@ -25,6 +25,9 @@ import (
 // told it. The fixture holds two: `presence` with no instances block, which is
 // the shape this service can serve, and `chat` with a validator, which it
 // refuses.
+// busCloud is the zone the bus tests' cloud generates names in.
+const busCloud = "tau.example.io"
+
 func busNamed(t testing.TB, name, cloud string) (fqdn, id string) {
 	t.Helper()
 
@@ -53,7 +56,7 @@ func busNamed(t testing.TB, name, cloud string) (fqdn, id string) {
 
 		fqdn = h.Fqdn
 		if h.Generated && cloud != "" {
-			fqdn += "." + cloud
+			fqdn = h.In(placed(cloud))
 		}
 		return fqdn, resolved
 	}
@@ -155,16 +158,16 @@ func meets(t testing.TB, h *harness, fqdn, path, handle string) (*websocket.Conn
 }
 
 func TestABrowserGetsWhatIsPublishedToTheBus(t *testing.T) {
-	h := newHarness(t, Config{})
-	fqdn, id := busNamed(t, "presence", "")
+	h := newHarness(t, Config{CloudFqdn: busCloud})
+	fqdn, id := busNamed(t, "presence", busCloud)
 	meets(t, h, fqdn, "/", specs.Handle("shop", "prod", id))
 }
 
 // The handle a browser attaches to is the one a workload's grant names: what one
 // publishes the other receives, both ways.
 func TestABrowserPublishesToTheBusAWorkloadIsOn(t *testing.T) {
-	h := newHarness(t, Config{})
-	fqdn, id := busNamed(t, "presence", "")
+	h := newHarness(t, Config{CloudFqdn: busCloud})
+	fqdn, id := busNamed(t, "presence", busCloud)
 	conn, at := meets(t, h, fqdn, "/", specs.Handle("shop", "prod", id))
 
 	require.NoError(t, conn.WriteMessage(websocket.BinaryMessage, []byte("i am here")))
@@ -184,8 +187,8 @@ func TestABusIsReachedAtItsGeneratedName(t *testing.T) {
 }
 
 func TestAPlainRequestToABusIsToldToUpgrade(t *testing.T) {
-	h := newHarness(t, Config{})
-	fqdn, _ := busNamed(t, "presence", "")
+	h := newHarness(t, Config{CloudFqdn: busCloud})
+	fqdn, _ := busNamed(t, "presence", busCloud)
 
 	w := recorder()
 	h.Gateway.Handler().ServeHTTP(w, httptestRequest(http.MethodGet, "/", fqdn))
@@ -194,8 +197,8 @@ func TestAPlainRequestToABusIsToldToUpgrade(t *testing.T) {
 }
 
 func TestAnInstanceOfABusIsAttachedToByPath(t *testing.T) {
-	h := newHarness(t, Config{})
-	fqdn, id := busNamed(t, "chat", "")
+	h := newHarness(t, Config{CloudFqdn: busCloud})
+	fqdn, id := busNamed(t, "chat", busCloud)
 
 	// The instance is part of the handle, so a workload publishing to chat/room-42
 	// meets this browser.
@@ -209,11 +212,11 @@ func TestAnInstanceOfABusIsAttachedToByPath(t *testing.T) {
 }
 
 func TestAnInstanceTheValidatorRefusedIsNotAttached(t *testing.T) {
-	h := newHarness(t, Config{})
+	h := newHarness(t, Config{CloudFqdn: busCloud})
 	h.Workers.mu.Lock()
 	h.Workers.refuse = errors.New("may_open refused it")
 	h.Workers.mu.Unlock()
-	fqdn, id := busNamed(t, "chat", "")
+	fqdn, id := busNamed(t, "chat", busCloud)
 
 	w := recorder()
 	r := upgradeRequest(fqdn)
@@ -229,15 +232,15 @@ func TestAnInstanceTheValidatorRefusedIsNotAttached(t *testing.T) {
 }
 
 func TestABusIsAddressedTheWayItsBlockSaysItIs(t *testing.T) {
-	h := newHarness(t, Config{})
+	h := newHarness(t, Config{CloudFqdn: busCloud})
 
-	many, manyID := busNamed(t, "chat", "")
+	many, manyID := busNamed(t, "chat", busCloud)
 	w := recorder()
 	h.Gateway.Handler().ServeHTTP(w, upgradeRequest(many))
 	require.Equal(t, http.StatusNotFound, w.Code)
 	require.Contains(t, w.Body.String(), "holds many instances")
 
-	one, oneID := busNamed(t, "presence", "")
+	one, oneID := busNamed(t, "presence", busCloud)
 	w = recorder()
 	r := upgradeRequest(one)
 	r.URL.Path = "/room-42"
@@ -250,8 +253,8 @@ func TestABusIsAddressedTheWayItsBlockSaysItIs(t *testing.T) {
 }
 
 func TestAPathWithTwoSegmentsIsNotAnInstance(t *testing.T) {
-	h := newHarness(t, Config{})
-	fqdn, id := busNamed(t, "chat", "")
+	h := newHarness(t, Config{CloudFqdn: busCloud})
+	fqdn, id := busNamed(t, "chat", busCloud)
 
 	w := recorder()
 	r := upgradeRequest(fqdn)
@@ -265,8 +268,8 @@ func TestAPathWithTwoSegmentsIsNotAnInstance(t *testing.T) {
 // What a browser attached to a bus sent and was sent is metered when it leaves.
 func TestAnAttachmentIsMeteredAsAnAttach(t *testing.T) {
 	m := &meter{}
-	h := newHarnessWith(t, compiled(t), Config{}, setup{meter: m})
-	fqdn, id := busNamed(t, "presence", "")
+	h := newHarnessWith(t, compiled(t), Config{CloudFqdn: busCloud}, setup{meter: m})
+	fqdn, id := busNamed(t, "presence", busCloud)
 	conn, at := meets(t, h, fqdn, "/", specs.Handle("shop", "prod", id))
 
 	// The browser is sent what it publishes too: a bus is n:n.
@@ -295,7 +298,7 @@ func TestAnAttachmentIsMeteredAsAnAttach(t *testing.T) {
 }
 
 func TestAnUpgradeAtANameWithNoBusIsARequest(t *testing.T) {
-	h := newHarness(t, Config{})
+	h := newHarness(t, Config{CloudFqdn: busCloud})
 
 	w := recorder()
 	h.Gateway.Handler().ServeHTTP(w, upgradeRequest("ask.example.com"))

@@ -76,6 +76,7 @@ func (c *Client) Resolve(ctx context.Context, project, environment string) (Poin
 	return Pointer{
 		Object:   ObjectID(res.Msg.GetObject()),
 		Revision: res.Msg.GetRevision(),
+		Hosts:    res.Msg.GetHosts(),
 	}, nil
 }
 
@@ -146,7 +147,7 @@ func (c *Client) Object(ctx context.Context, id ObjectID) ([]byte, error) {
 func viewsToWire(in []View) []*manifestsv1.View {
 	out := make([]*manifestsv1.View, 0, len(in))
 	for _, v := range in {
-		out = append(out, &manifestsv1.View{Destination: v.Destination, Compiled: v.Compiled})
+		out = append(out, &manifestsv1.View{Destination: v.Destination, Compiled: v.Compiled, Hosts: v.Hosts})
 	}
 	return out
 }
@@ -156,6 +157,7 @@ func viewFromWire(p *manifestsv1.ViewPointer) ViewPointer {
 		Object:   ObjectID(p.GetObject()),
 		Revision: p.GetRevision(),
 		Manifest: ObjectID(p.GetManifest()),
+		Hosts:    p.GetHosts(),
 	}
 }
 
@@ -240,6 +242,12 @@ func (c *Client) Manifest(ctx context.Context, project, environment string) (Man
 	}
 	for d, v := range res.Msg.GetViews() {
 		m.Views[d] = ObjectID(v)
+	}
+	for d, h := range res.Msg.GetHosts() {
+		if m.Hosts == nil {
+			m.Hosts = map[string][]string{}
+		}
+		m.Hosts[d] = h.GetNames()
 	}
 	return m, ObjectID(res.Msg.GetId()), nil
 }

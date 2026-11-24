@@ -14,7 +14,7 @@ type options struct {
 	checkout  Checkout
 	manifests Manifests
 	builder   Builder
-	allocator Allocator
+	cloudFqdn string
 	regions   schema.Regions
 	domains   Domains
 }
@@ -65,15 +65,12 @@ func WithManifests(r Manifests) Option {
 	}
 }
 
-// WithAllocator is what gives a project's generated names their place in the
-// cloud's zone. Without it a generated name is reported rather than published:
-// half a name in a routing table is one no request will ever carry.
-func WithAllocator(a Allocator) Option {
+// WithCloudFqdn is the zone this cloud serves. Without it a generated name is
+// reported rather than published: half a name in a routing table is one no
+// request will ever carry.
+func WithCloudFqdn(fqdn string) Option {
 	return func(o *options) error {
-		if a == nil {
-			return errors.New("allocator must not be nil")
-		}
-		o.allocator = a
+		o.cloudFqdn = fqdn
 		return nil
 	}
 }

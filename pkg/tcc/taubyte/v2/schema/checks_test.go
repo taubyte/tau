@@ -278,13 +278,14 @@ func TestAWebsiteCompilesIntoTheGatewayThatServesItsPackage(t *testing.T) {
 
 	gw := loweredGateway(t, flat)
 	assert.Equal(t, gw["name"], "app", "the gateway is the website's, under its name")
+	app := idOfName(t, flat, "gateway", "app")
 	var at []string
 	for _, r := range schema.ReachableNames(flat) {
-		if r.ID == idOfName(t, flat, "gateway", "app") {
+		if r.ID == app {
 			at = append(at, r.Name)
 		}
 	}
-	assert.DeepEqual(t, at, []string{"app", "www"})
+	assert.DeepEqual(t, at, []string{schema.GeneratedLabel(app), "www"})
 	assert.Equal(t, nested(route(gw), "path"), "/docs")
 	assert.Equal(t, nested(route(gw), "strip_prefix"), true, "a site is built for /")
 	assert.Equal(t, nested(route(gw), "handler", "kind"), "package")

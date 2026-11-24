@@ -1,6 +1,8 @@
 package schema
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"sort"
 	"strings"
 
@@ -27,10 +29,10 @@ type Reachable struct {
 	// name but does not publish it.
 	External bool
 	// Fqdn is the name as far as it is knowable: complete in a zone the project
-	// declares, and the project's own portion in the cloud's.
+	// declares, and the resource's label alone in the cloud's.
 	Fqdn string
-	// Generated says the missing piece is the cloud's fqdn, so a consumer shows that
-	// rather than presenting a partial name as a whole one.
+	// Generated says the rest is the deployment's place in the cloud, so a consumer
+	// shows that rather than presenting a label as a whole name.
 	Generated bool
 	// Srv is the service label the zone publishes an SRV record under beside an
 	// injected name, e.g. "postgres" for _postgres._tcp; empty for none.
@@ -44,8 +46,6 @@ func ReachableNames(obj map[string]any) []Reachable {
 	if inner, ok := obj["object"].(map[string]any); ok {
 		root = inner
 	}
-	projectID, _ := root["id"].(string)
-
 	all := collect(root, "")
 	at := map[string]compiled{}
 	var out []Reachable
@@ -54,11 +54,8 @@ func ReachableNames(obj map[string]any) []Reachable {
 			continue
 		}
 		at[res.kind+"\x00"+res.scope+"\x00"+res.name] = res
-		r := Reachable{ID: res.id, Kind: res.kind, Name: GeneratedLabel(res.name), Generated: true}
-		if projectID != "" {
-			r.Fqdn = GeneratedHost(r.Name, projectID)
-		}
-		out = append(out, r)
+		label := GeneratedLabel(res.id)
+		out = append(out, Reachable{ID: res.id, Kind: res.kind, Name: label, Fqdn: label, Generated: true})
 	}
 
 	for _, zone := range all {
@@ -140,10 +137,16 @@ func InjectionOf(zone map[string]any, fqdn string) (srv string, external bool) {
 	return srv, z.str("type") == externalZone
 }
 
-// GeneratedLabel is the label a resource answers on in the cloud's zone: its name,
-// spelled as a DNS label.
-func GeneratedLabel(name string) string {
-	return strings.ToLower(strings.ReplaceAll(name, "_", "-"))
+// GeneratedLabelLength is how many hex digits of its id's hash a resource's
+// generated label keeps.
+const GeneratedLabelLength = 8
+
+// GeneratedLabel is the label a resource answers on in the cloud's zone: the first
+// GeneratedLabelLength hex digits of its id's sha256, as a commit is shortened. It
+// is unique within a project because the compile refuses two ids sharing one.
+func GeneratedLabel(id string) string {
+	sum := sha256.Sum256([]byte(id))
+	return hex.EncodeToString(sum[:])[:GeneratedLabelLength]
 }
 
 // answers says whether a kind answers on a name, read off the kind.

@@ -98,7 +98,7 @@ func (u *Cloud) agree(ctx context.Context, project, environment string) bool {
 			return false
 		case first == nil:
 			first = &at
-		case at != *first:
+		case at.Object != first.Object || at.Revision != first.Revision:
 			return false
 		}
 		manifest, _, err := n.Manifests().Local().Manifest(ctx, project, environment)

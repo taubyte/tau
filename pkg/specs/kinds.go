@@ -3337,15 +3337,18 @@ const (
 
 // Environments is that kind, read from a compiled object.
 type Environments struct {
-	Branches []string
-	Regions  []string
-	Shadows  map[string]EnvironmentsShadowsEntry
+	Branches    []string
+	Description string
+	Regions     []string
+	Shadows     map[string]EnvironmentsShadowsEntry
+	Title       string
 }
 
 // ReadEnvironments decodes one from a resource.
 func ReadEnvironments(r Resource) Environments {
 	var out Environments
 	out.Branches = r.Strings("branches")
+	out.Description = r.String("description")
 	out.Regions = r.Strings("regions")
 	for _, name := range r.Keys("shadows") {
 		if out.Shadows == nil {
@@ -3353,31 +3356,40 @@ func ReadEnvironments(r Resource) Environments {
 		}
 		out.Shadows[name] = ReadEnvironmentsShadowsEntry(r.Sub("shadows", name))
 	}
+	out.Title = r.String("title")
 	return out
 }
 
 // Environments's keys, and the values its fields may hold.
 const (
-	EnvironmentsKeyBranches = "branches"
-	EnvironmentsKeyRegions  = "regions"
-	EnvironmentsKeyShadows  = "shadows"
+	EnvironmentsKeyBranches    = "branches"
+	EnvironmentsKeyDescription = "description"
+	EnvironmentsKeyRegions     = "regions"
+	EnvironmentsKeyShadows     = "shadows"
+	EnvironmentsKeyTitle       = "title"
 )
 
 // EnvironmentsShadowsEntry is one entry of "shadows" in Environments, keyed by name.
 type EnvironmentsShadowsEntry struct {
-	Branches []string
+	Branches    []string
+	Description string
+	Title       string
 }
 
 // ReadEnvironmentsShadowsEntry decodes one from a resource.
 func ReadEnvironmentsShadowsEntry(r Resource) EnvironmentsShadowsEntry {
 	var out EnvironmentsShadowsEntry
 	out.Branches = r.Strings("branches")
+	out.Description = r.String("description")
+	out.Title = r.String("title")
 	return out
 }
 
 // EnvironmentsShadowsEntry's keys, and the values its fields may hold.
 const (
-	EnvironmentsShadowsEntryKeyBranches = "branches"
+	EnvironmentsShadowsEntryKeyBranches    = "branches"
+	EnvironmentsShadowsEntryKeyDescription = "description"
+	EnvironmentsShadowsEntryKeyTitle       = "title"
 )
 
 // Readers is every kind's reader, by the kind's own name.

@@ -59,7 +59,7 @@ message Root {
   string name = 221892979;
   .tau.project.v1.Regions regions = 293474130;
   repeated string tags = 337054440;
-  string zone_label = 185937539;
+  string title = 409323670;
   map<string, .tau.project.v1.Agent> agent = 266861921;
   map<string, .tau.project.v1.Bus> bus = 534084020;
   map<string, .tau.project.v1.Cache> cache = 106805175;
@@ -93,13 +93,17 @@ message Root {
 // RootEnvironmentsEntry is one entry of "environments" in Root, keyed by name.
 message RootEnvironmentsEntry {
   repeated string branches = 334445755;
+  string description = 342836027;
   repeated string regions = 293474130;
   map<string, .tau.project.v1.RootEnvironmentsEntryShadowsEntry> shadows = 179263157;
+  string title = 409323670;
 }
 
 // RootEnvironmentsEntryShadowsEntry is one entry of "shadows" in RootEnvironmentsEntry, keyed by name.
 message RootEnvironmentsEntryShadowsEntry {
   repeated string branches = 334445755;
+  string description = 342836027;
+  string title = 409323670;
 }
 
 // Regions is the "regions" block of Namespace, Root.

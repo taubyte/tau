@@ -70,6 +70,10 @@ message Pointer {
   // under a NEW revision, so "go back to what we ran on Tuesday" is a forward
   // operation that leaves a trail.
   uint64 revision = 2;
+
+  // hosts are the names the reader's destination answers on at this revision, as
+  // the publisher spelled them.
+  repeated string hosts = 3;
 }
 
 message PublishRequest {
@@ -109,6 +113,8 @@ message PublishRequest {
 message View {
   string destination = 1;
   bytes compiled = 2;
+  // hosts are the names the destination answers on, among the publication's.
+  repeated string hosts = 3;
 }
 
 message ViewRequest {
@@ -123,6 +129,8 @@ message ViewPointer {
   uint64 revision = 2;
   // manifest is the revision's manifest, naming the whole object beside it.
   string manifest = 3;
+  // hosts are the names the destination answers on at this revision.
+  repeated string hosts = 4;
 }
 
 // DeploymentManifest is one revision of one deployment. whole is a publication nobody
@@ -136,6 +144,12 @@ message DeploymentManifest {
   map<string, string> views = 6;
   // id is the manifest's own content address.
   string id = 7;
+  // hosts is the names each destination answers on; a whole publication's under "".
+  map<string, HostNames> hosts = 8;
+}
+
+message HostNames {
+  repeated string names = 1;
 }
 
 message DestinationRequest {

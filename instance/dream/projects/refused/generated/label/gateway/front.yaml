@@ -1,9 +1,9 @@
-id: b6d53128-1f95-4413-bc05-f9f9914e7c5f
-description: the root's name again
+id: 019a0000-0000-7000-8000-00000000fbfe
+description: the one way in
 routes:
     - path: /
       match: prefix
+      methods: [GET, POST]
       handler:
           function:
-              namespace: /
               name: answer

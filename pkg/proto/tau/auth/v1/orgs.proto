@@ -285,6 +285,18 @@ service LinkService {
   // its deploy key: a refusal sets key_refused_unix, keeping the time it was first
   // found; a read clears it. One there is not is NotFound.
   rpc KeyRead(KeyReadRequest) returns (RepositoryLink);
+  // Named is a project's name and its org's, which its generated names are spelled
+  // with. A project there is not is NotFound.
+  rpc Named(NamedRequest) returns (ProjectNames);
+}
+
+message NamedRequest {
+  string project = 1;
+}
+
+message ProjectNames {
+  string org = 1;
+  string project = 2;
 }
 
 message ProveLinkRequest {

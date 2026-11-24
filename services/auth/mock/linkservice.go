@@ -95,6 +95,14 @@ func (s linkService) Role(ctx context.Context, req *connect.Request[authv1.LinkR
 	return connect.NewResponse(&authv1.LinkRoleAnswer{Role: authv1.OrgRole(r)}), nil
 }
 
+func (s linkService) Named(ctx context.Context, req *connect.Request[authv1.NamedRequest]) (*connect.Response[authv1.ProjectNames], error) {
+	org, name, err := s.l.Named(ctx, req.Msg.GetProject())
+	if err != nil {
+		return nil, wired(err)
+	}
+	return connect.NewResponse(&authv1.ProjectNames{Org: org, Project: name}), nil
+}
+
 func (s linkService) Prove(ctx context.Context, req *connect.Request[authv1.ProveLinkRequest]) (*connect.Response[authv1.RepositoryLink], error) {
 	if err := s.l.Prove(ctx, req.Msg.GetProject(), req.Msg.GetRepository()); err != nil {
 		return nil, wired(err)

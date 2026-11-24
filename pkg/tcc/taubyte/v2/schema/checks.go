@@ -6,6 +6,7 @@ import (
 	"regexp"
 	"slices"
 	"sort"
+	"strconv"
 	"strings"
 
 	"github.com/taubyte/tau/pkg/tcc/interp"
@@ -135,6 +136,7 @@ func Audit(obj map[string]any, r Resolver, opts ...AuditOption) []Finding {
 	out = append(out, checkDelegatedFills(obj, all)...)
 	out = append(out, checkMountedSites(all)...)
 	names := ReachableNames(obj)
+	out = append(out, checkGeneratedLabels(all)...)
 	out = append(out, checkInjects(all, byKind, names)...)
 	out = append(out, checkCertificates(all, byKind, names)...)
 	out = append(out, checkServedPackages(all, pkgs, in.lowered)...)
@@ -851,11 +853,37 @@ func bestCertificates(certs []compiled, fqdn string) []string {
 	return best
 }
 
+// checkGeneratedLabels refuses two resources whose ids hash to one generated
+// label. Every resource is checked, not only those answering on a name today, so a
+// resource that starts answering never meets a collision the compile let in.
+func checkGeneratedLabels(all []compiled) []Finding {
+	first := map[string]compiled{}
+	var out []Finding
+	for _, res := range all {
+		if res.id == "" {
+			continue
+		}
+		label := GeneratedLabel(res.id)
+		held, ok := first[label]
+		if !ok {
+			first[label] = res
+			continue
+		}
+		if held.id == res.id {
+			continue
+		}
+		out = append(out, Finding{Broken, res.kind, res.name, res.scope,
+			fmt.Sprintf("has an id hashing to the generated label %s, as %s %s's does", label, held.kind, held.name),
+			"A generated name is the first " + strconv.Itoa(GeneratedLabelLength) + " hex digits of the id's sha256, so two ids sharing them collide. Give one of them a new id.", res.id})
+	}
+	return out
+}
+
 // checkInjects: what a zone's entries can get wrong that no field refuses alone.
 // Each points a name at exactly one resource the project has; a proxy owns its
 // address, so a name pointed at one is pointed at nothing else; an external zone
 // is answered by another provider, so it carries no answers of this cloud's; and
-// no two resources answer on one generated name.
+// no two resources answer on one injected name.
 func checkInjects(all []compiled, byKind map[string][]compiled, names []Reachable) []Finding {
 	answering := map[string]compiled{}
 	for _, res := range all {
@@ -918,11 +946,7 @@ func checkInjects(all []compiled, byKind map[string][]compiled, names []Reachabl
 			continue
 		}
 		if on[0].Generated {
-			res := byID[on[0].ID]
-			out = append(out, Finding{Broken, res.kind, res.name, res.scope,
-				fmt.Sprintf("answers on the same generated name as %s", strings.Join(held[1:], ", ")),
-				"A resource answers on a name generated from its own, so two of one name collide. Rename one.", res.id})
-			continue
+			continue // checkGeneratedLabels names it
 		}
 		sort.Strings(held)
 		zone := byID[on[0].ID]
@@ -1322,7 +1346,7 @@ func resolvedRegions(scopes map[string]scopeAllowance, path string) (topology st
 // and is not checked.
 func checkRegions(root map[string]any, all []compiled, in auditOf) []Finding {
 	scopes := scopeAllowances(root)
-	out := checkEnvironmentRegions(root)
+	out := append(checkEnvironmentNames(root), checkEnvironmentRegions(root)...)
 
 	paths := make([]string, 0, len(scopes))
 	for path := range scopes {
@@ -1389,6 +1413,28 @@ func narrow(regions, environment []string) []string {
 	for _, r := range regions {
 		if slices.Contains(environment, r) {
 			out = append(out, r)
+		}
+	}
+	return out
+}
+
+// checkEnvironmentNames: an environment's name, and a shadow's, is the key it is
+// written under. It is spelled into the names the cloud generates and into file names, so it is one DNS
+// label in lower case.
+func checkEnvironmentNames(root map[string]any) []Finding {
+	var out []Finding
+	refuse := func(name string) {
+		if IsDNSLabelString(name) {
+			return
+		}
+		out = append(out, Finding{Broken, "environments", name, "",
+			"is not one DNS label",
+			"An environment's name is spelled into the names the cloud generates and into file names: lower case letters, digits and '-', starting and ending with a letter or digit, at most 63.", ""})
+	}
+	for _, env := range EnvironmentsIn(root) {
+		refuse(env.Name)
+		for _, shadow := range env.Shadows {
+			refuse(shadow.Name)
 		}
 	}
 	return out

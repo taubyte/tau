@@ -6,7 +6,6 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
-	"regexp"
 	"slices"
 	"strings"
 
@@ -14,6 +13,7 @@ import (
 
 	authv1 "github.com/taubyte/tau/pkg/proto/gen/tau/auth/v1"
 	"github.com/taubyte/tau/pkg/secrets"
+	"github.com/taubyte/tau/services/auth/orgs"
 	"github.com/taubyte/tau/services/auth/password"
 )
 
@@ -56,9 +56,6 @@ func newID() string {
 	return hex.EncodeToString(b)
 }
 
-// validName is a local user's name: what they type to sign in.
-var validName = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]{0,63}$`)
-
 func (s *Service) admin() (user, bool) {
 	a := s.cfg.Admin
 	if a.Name == "" {
@@ -93,7 +90,7 @@ func (s *Service) byName(ctx context.Context, name string) (user, error) {
 	if a, ok := s.admin(); ok && a.Name == name {
 		return a, nil
 	}
-	if !validName.MatchString(name) {
+	if !orgs.IsName(name) {
 		return user{}, ErrNotFound
 	}
 	return s.userWhere(ctx, s.tables, `username = ?`, name)

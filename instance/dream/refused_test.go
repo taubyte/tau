@@ -30,6 +30,7 @@ func TestAServiceWithNothingToRunIsBroken(t *testing.T) {
 		buildDeploy.WithProjects(configures{}),
 		buildDeploy.WithCheckout(corpus{filepath.Join("projects", "refused/service/noartifact")}),
 		buildDeploy.WithManifests(r),
+		buildDeploy.WithCloudFqdn("tau.dream.test"),
 	)
 	require.NoError(t, err)
 	err = planThenRun(t.Context(), d, run.Work{JobID: "j", RepositoryKey: "github.com/acme/" + id,
@@ -55,6 +56,7 @@ func TestAWebsiteOfSomethingThatRunsIsRefusedWhereItWasWritten(t *testing.T) {
 		buildDeploy.WithProjects(configures{}),
 		buildDeploy.WithCheckout(corpus{filepath.Join("projects", "refused/website/notfiles")}),
 		buildDeploy.WithManifests(r),
+		buildDeploy.WithCloudFqdn("tau.dream.test"),
 	)
 	require.NoError(t, err)
 	err = planThenRun(t.Context(), d, run.Work{JobID: "j", RepositoryKey: "github.com/acme/" + id,
@@ -82,6 +84,7 @@ func TestAProjectWithNoEnvironmentsIsRefused(t *testing.T) {
 		buildDeploy.WithProjects(configures{}),
 		buildDeploy.WithCheckout(corpus{dir}),
 		buildDeploy.WithManifests(r),
+		buildDeploy.WithCloudFqdn("tau.dream.test"),
 	)
 	require.NoError(t, err)
 	err = planThenRun(t.Context(), d, run.Work{JobID: "j", RepositoryKey: "github.com/acme/" + id,
@@ -175,7 +178,6 @@ func TestAnSSHGatewayThatDoesNotFitIsRefused(t *testing.T) {
 		{"refused/ssh/unknown", `ssh: sends "files" to storage nobody, which this project does not have`},
 		{"refused/ssh/port", `ssh: reaches port "pg" on service whoami, which declares http`},
 		{"refused/ssh/world", `function: is used as a ssh-handler by ssh/ops user "git", and implements handler`},
-		{"refused/ssh/collision", "proxy: answers on the same generated name as ssh ops"},
 	} {
 		t.Run(c.project, func(t *testing.T) {
 			require.Equal(t, []string{c.says}, brokenIn(t, c.project))
@@ -230,7 +232,7 @@ func TestAZoneInjectingWhatItCannotIsRefused(t *testing.T) {
 	for _, c := range []testCase{
 		{"refused/zone/external", "zone: is external and carries records or a resolver"},
 		{"refused/zone/unknown", "zone: injects js onto gateway back, which this project does not have"},
-		{"refused/zone/collision", "gateway: answers on the same generated name as gateway front"},
+		{"refused/generated/label", "gateway: has an id hashing to the generated label ba786091, as gateway front's does"},
 		{"refused/zone/shared", "zone: points db.example.com at gateway front and proxy db"},
 		{"refused/zone/twogateways", "zone: points www.example.com at gateway back and gateway front"},
 		{"refused/proxy/starttls", "proxy: upgrades http with STARTTLS, whose opening a proxy does not speak"},
@@ -272,6 +274,7 @@ func refusedAtDeploy(t *testing.T, tc refusal) {
 		buildDeploy.WithProjects(configures{}),
 		buildDeploy.WithCheckout(corpus{filepath.Join("projects", tc.project)}),
 		buildDeploy.WithManifests(r),
+		buildDeploy.WithCloudFqdn("tau.dream.test"),
 	)
 	require.NoError(t, err)
 	err = planThenRun(t.Context(), d, run.Work{JobID: "j", RepositoryKey: "github.com/acme/" + tc.id,

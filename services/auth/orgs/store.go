@@ -828,7 +828,8 @@ func (o *Orgs) Decline(ctx context.Context, caller, id string) error {
 }
 
 // CreateProject makes a project in a space, which takes a contributor there, and
-// issues its id, a UUID v7 (D69). Its name is unique in its space (D73).
+// issues its id, a UUID v7 (D69). Its name is unique in its org, not only its
+// space: a generated name is spelled with the org's and the project's names alone.
 func (o *Orgs) CreateProject(ctx context.Context, caller, orgName, spaceName, projectName string) (Project, error) {
 	n, err := name("project", projectName)
 	if err != nil {
@@ -847,7 +848,7 @@ func (o *Orgs) CreateProject(ctx context.Context, caller, orgName, spaceName, pr
 			return err
 		}
 		var taken int
-		if err := tx.QueryRow(ctx, `SELECT count(*) FROM projects WHERE space_id = ? AND name = ?`, sc.space.id, n).Scan(&taken); err != nil {
+		if err := tx.QueryRow(ctx, `SELECT count(*) FROM projects p JOIN spaces s ON s.id = p.space_id WHERE s.org_id = ? AND p.name = ?`, sc.org.id, n).Scan(&taken); err != nil {
 			return err
 		}
 		if taken > 0 {

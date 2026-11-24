@@ -253,18 +253,18 @@ func (s *Service) assemble(cfg Config, p parts) {
 // Serve binds this proxy and carries every connection on it. It answers where it
 // landed, which DNS publishes as an SRV record.
 func (s *Service) Serve(ctx context.Context, b Bind) (Socket, error) {
-	proj, r, id, err := s.resource(ctx, b)
+	proj, hosts, r, id, err := s.resource(ctx, b)
 	if err != nil {
 		return Socket{}, err
 	}
-	l, sock, err := s.listen(proj, r, id, b.Name)
+	l, sock, err := s.listen(proj, hosts, r, id, b.Name)
 	if err != nil {
 		return Socket{}, err
 	}
 
 	// The certificate is resolved after the bind and before anything is accepted, so a
 	// proxy that asked for TLS and cannot have it holds no port.
-	cfg, err := s.certificateFor(proj, r, id)
+	cfg, err := s.certificateFor(proj, hosts, r, id)
 	if err != nil {
 		l.Close()
 		return Socket{}, err
@@ -279,14 +279,15 @@ func (s *Service) Serve(ctx context.Context, b Bind) (Socket, error) {
 	return sock, nil
 }
 
-// resource reads this proxy out of its deployment.
-func (s *Service) resource(ctx context.Context, b Bind) (*specs.Project, specs.Resource, string, error) {
-	proj, _, err := s.reach.projects.At(ctx, manifests.Deployment{Project: b.Project, Environment: b.Environment})
+// resource reads this proxy out of its deployment, with the names the deployment
+// was published with.
+func (s *Service) resource(ctx context.Context, b Bind) (*specs.Project, []string, specs.Resource, string, error) {
+	proj, at, err := s.reach.projects.At(ctx, manifests.Deployment{Project: b.Project, Environment: b.Environment})
 	if err != nil {
-		return nil, nil, "", err
+		return nil, nil, nil, "", err
 	}
 	r, id, err := proj.Resource(b.Scope, specs.KindProxy, b.Name)
-	return proj, r, id, err
+	return proj, at.Hosts, r, id, err
 }
 
 // Accept carries every connection on an already-bound listener. It is what a
@@ -356,7 +357,7 @@ func (s *Service) limitsFor(key string) limits {
 func (s *Service) carry(ctx context.Context, from net.Conn, b Bind) {
 	defer from.Close()
 
-	proj, r, id, err := s.resource(ctx, b)
+	proj, _, r, id, err := s.resource(ctx, b)
 	if err != nil {
 		// A raw socket has no status line, so the reason goes to the operator.
 		s.warn("proxy: %s/%s: %s", b.Environment, b.Name, err)

@@ -26,6 +26,8 @@ type configRepo struct{}
 
 func (configRepo) Configures(context.Context, string, string) (bool, error) { return true, nil }
 
+func (configRepo) Named(context.Context, string) (string, string, error) { return "acme", "views", nil }
+
 type corpusCheckout struct{ dir string }
 
 func (c corpusCheckout) Checkout(context.Context, string, string, string, string) (string, func(), error) {

@@ -331,21 +331,21 @@ func build(t testing.TB, u *nodeDream.Cloud, name, dir string, built map[string]
 }
 
 // importName is the name a project under projects/name, or at the path name, is
-// imported as: what a project's name may hold, the end of it when it is long.
+// imported as: one DNS label, as a project's name is, the end of it when it is long.
 func importName(name string) string {
 	slug := strings.Map(func(r rune) rune {
 		switch {
-		case r >= 'a' && r <= 'z', r >= '0' && r <= '9', r == '.', r == '_', r == '-':
+		case r >= 'a' && r <= 'z', r >= '0' && r <= '9':
 			return r
 		case r >= 'A' && r <= 'Z':
 			return r + 'a' - 'A'
 		}
 		return '-'
 	}, name)
-	if len(slug) > 64 {
-		slug = slug[len(slug)-64:]
+	if len(slug) > 63 {
+		slug = slug[len(slug)-63:]
 	}
-	return strings.TrimLeft(slug, "-._")
+	return strings.Trim(slug, "-")
 }
 
 // built1 is one push built, which succeeds, plan and environments alike.

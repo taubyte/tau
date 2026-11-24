@@ -4392,14 +4392,14 @@ export class ProjectConfig extends ResourceConfig {
     return this.s.binding.delete(this.s.handle, this.res, ["name"]);
   }
 
-  async zone_label(): Promise<string | undefined> {
-    return (await this.s.binding.get(this.s.handle, this.res, ["zone_label"])) as string | undefined;
+  async title(): Promise<string | undefined> {
+    return (await this.s.binding.get(this.s.handle, this.res, ["title"])) as string | undefined;
   }
-  setZone_label(v: string): Promise<void> {
-    return this.s.binding.set(this.s.handle, this.res, ["zone_label"], v);
+  setTitle(v: string): Promise<void> {
+    return this.s.binding.set(this.s.handle, this.res, ["title"], v);
   }
-  unsetZone_label(): Promise<void> {
-    return this.s.binding.delete(this.s.handle, this.res, ["zone_label"]);
+  unsetTitle(): Promise<void> {
+    return this.s.binding.delete(this.s.handle, this.res, ["title"]);
   }
 
   async description(): Promise<string | undefined> {

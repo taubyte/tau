@@ -1,5 +1,0 @@
-name: zonecollision
-description: two gateways of one name in two namespaces, which answer on one generated name, which must be refused
-environments:
-    prod:
-        branches: ["*"]

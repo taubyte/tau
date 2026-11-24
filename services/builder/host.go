@@ -133,16 +133,7 @@ func Open(h service.Host, cfg Config) (*Runs, error) {
 		return nil, errors.Join(err, r.Close())
 	}
 	r.also = append(r.also, domains)
-	names, err := allocator(h, cfg)
-	if err != nil {
-		return nil, errors.Join(err, r.Close())
-	}
-	var options []deploy.Option
-	if names != nil {
-		r.also = append(r.also, names)
-		options = append(options, deploy.WithAllocator(names))
-	}
-	r.exec, err = compose(h.Region(), cfg, linked.Credentials{Projects: linked.Projects{Links: linkedTo}}, table, projectSecrets, domains, options...)
+	r.exec, err = compose(h.Region(), cfg, linked.Credentials{Projects: linked.Projects{Links: linkedTo}}, table, projectSecrets, domains)
 	if err != nil {
 		return nil, errors.Join(err, r.Close())
 	}
@@ -151,7 +142,7 @@ func Open(h service.Host, cfg Config) (*Runs, error) {
 
 // compose is what a push is read and run with: the forge's clone, and the container
 // engine. The section's mirror sits in front of the forge, and uploaded builds in front of both.
-func compose(region string, cfg Config, credentials linked.Credentials, table manifests.Table, secrets artifact.Secrets, domains deploy.Domains, extra ...deploy.Option) (run.Executor, error) {
+func compose(region string, cfg Config, credentials linked.Credentials, table manifests.Table, secrets artifact.Secrets, domains deploy.Domains) (run.Executor, error) {
 	projects := credentials.Projects
 	forges, err := drivers.Registry(cfg.Forges)
 	if err != nil {
@@ -208,10 +199,10 @@ func compose(region string, cfg Config, credentials linked.Credentials, table ma
 		deploy.WithCheckout(checkout),
 		// THE ONLY WRITE PATH TO THE REGISTER: a deploy is what a push became.
 		deploy.WithManifests(table),
+		deploy.WithCloudFqdn(cfg.CloudFqdn),
 		deploy.WithRegions(regions),
 		deploy.WithDomains(domains),
 	}
-	options = append(options, extra...)
 	if engine != nil {
 		builder, err := artifact.New(
 			artifact.WithManifests(table),
@@ -254,14 +245,4 @@ func provers(h service.Host, cfg Config) (prover, error) {
 		return trusted{}, nil
 	}
 	return cm.NewDomains(h.Peer().Host(), cm.On(h))
-}
-
-// allocator is what gives a deploy's generated names their place in the cloud's
-// zone: the cm service, wherever discovery finds one; nil in a cloud that names no
-// zone, where cm holds none.
-func allocator(h service.Host, cfg Config) (*cm.Allocator, error) {
-	if cfg.CloudFqdn == "" {
-		return nil, nil
-	}
-	return cm.NewAllocator(h.Peer().Host(), cm.On(h))
 }

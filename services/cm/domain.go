@@ -35,11 +35,13 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"sync"
 
 	"connectrpc.com/connect"
 	"github.com/libp2p/go-libp2p/core/host"
 	"github.com/libp2p/go-libp2p/core/peer"
 
+	"github.com/taubyte/tau/p2p/rpc"
 	"github.com/taubyte/tau/pkg/proto/codec"
 	cmv1 "github.com/taubyte/tau/pkg/proto/gen/tau/cm/v1"
 	"github.com/taubyte/tau/pkg/proto/gen/tau/cm/v1/cmv1connect"
@@ -314,8 +316,11 @@ func (h handler) Prove(ctx context.Context, req *connect.Request[cmv1.ClaimReque
 
 // Domains issues claims and proves them, against whichever cm nodes answer.
 type Domains struct {
-	*nodes
+	host   host.Host
 	locate Locator
+
+	mu    sync.Mutex
+	conns map[peer.ID]*rpc.Client
 }
 
 // NewDomains builds the domain client over the cm at finds, asked at call time.
@@ -323,13 +328,30 @@ func NewDomains(h host.Host, at Locator) (*Domains, error) {
 	if h == nil {
 		return nil, ErrNoHost
 	}
-	return &Domains{nodes: newNodes(h), locate: at}, nil
+	return &Domains{host: h, locate: at, conns: map[peer.ID]*rpc.Client{}}, nil
+}
+
+// Close releases every stream.
+func (d *Domains) Close() error {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	for id, conn := range d.conns {
+		conn.Close()
+		delete(d.conns, id)
+	}
+	return nil
 }
 
 func (d *Domains) at(p peer.ID) (cmv1connect.DomainServiceClient, error) {
-	conn, err := d.conn(p)
-	if err != nil {
-		return nil, err
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	conn, ok := d.conns[p]
+	if !ok {
+		var err error
+		if conn, err = rpc.NewClient(d.host, p, Protocol); err != nil {
+			return nil, err
+		}
+		d.conns[p] = conn
 	}
 	return cmv1connect.NewDomainServiceClient(conn.HTTP(), conn.URL(), codec.Option()), nil
 }

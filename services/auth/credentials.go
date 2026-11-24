@@ -147,6 +147,19 @@ func (c *Links) Role(ctx context.Context, project, user string) (orgs.Role, erro
 	return out, err
 }
 
+// Named is a project's name and its org's; a connect NotFound for a project there
+// is none of.
+func (c *Links) Named(ctx context.Context, project string) (org, name string, err error) {
+	err = c.reach.Do(ctx, func(api linkClient) error {
+		res, err := api.Named(ctx, connect.NewRequest(&authv1.NamedRequest{Project: project}))
+		if err == nil {
+			org, name = res.Msg.GetOrg(), res.Msg.GetProject()
+		}
+		return err
+	})
+	return org, name, err
+}
+
 // Prove marks a link proven, forge's write once it has seen the repository's hook
 // sign a delivery and read the repository with its deploy key.
 func (c *Links) Prove(ctx context.Context, project, repository string) error {

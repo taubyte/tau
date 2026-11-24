@@ -45,6 +45,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -93,6 +94,10 @@ type Pointer struct {
 
 	// Revision is the deploy counter. It only ever increases.
 	Revision uint64
+
+	// Hosts are the names the reader's destination answers on at this revision, as
+	// the publisher spelled them: a generated one is complete only there.
+	Hosts []string
 }
 
 // Store is the slice of persistence this package needs, declared here and as
@@ -271,6 +276,11 @@ func (r *State) Publish(ctx context.Context, p Publication) (ObjectID, error) {
 	hosts, err := canonicalHosts(p.Hosts)
 	if err != nil {
 		return "", err
+	}
+	for _, v := range p.Views {
+		if _, err := canonicalHosts(v.Hosts); err != nil {
+			return "", err
+		}
 	}
 
 	project, environment, revision, compiled := p.Project, p.Environment, p.Revision, p.Compiled
@@ -526,22 +536,26 @@ func (r *State) claimedSince(ctx context.Context, fqdn string, d Deployment, hel
 	return at, true, nil
 }
 
-// names says whether a revision's pointer holds a name. A pointer listed and gone is
-// an error, not a revision without names.
+// names says whether a revision's pointer holds a name.
 func (r *State) names(ctx context.Context, d Deployment, e entry, fqdn string) (bool, error) {
+	hosts, err := r.pointerHosts(ctx, d, e)
+	return slices.Contains(hosts, fqdn), err
+}
+
+// pointerHosts is the names a revision's pointer holds. A pointer listed and gone is
+// an error, not a revision without names.
+func (r *State) pointerHosts(ctx context.Context, d Deployment, e entry) ([]string, error) {
 	b, found, err := r.store.Get(ctx, pointerKey(d.Project, d.Environment, e.revision, e.id))
 	if err != nil {
-		return false, fmt.Errorf("manifests: reading %s/%s: %w", d.Project, d.Environment, err)
+		return nil, fmt.Errorf("manifests: reading %s/%s: %w", d.Project, d.Environment, err)
 	}
 	if !found {
-		return false, fmt.Errorf("%w: %s/%s's pointer was listed and is gone", ErrMalformedPointer, d.Project, d.Environment)
+		return nil, fmt.Errorf("%w: %s/%s's pointer was listed and is gone", ErrMalformedPointer, d.Project, d.Environment)
 	}
-	for h := range strings.SplitSeq(string(b), hostSep) {
-		if h == fqdn {
-			return true, nil
-		}
+	if len(b) == 0 {
+		return nil, nil
 	}
-	return false, nil
+	return strings.Split(string(b), hostSep), nil
 }
 
 // Publication is one publish.
@@ -646,7 +660,12 @@ func (r *State) pointer(ctx context.Context, project, environment string) (Point
 	if err != nil || i < 0 {
 		return Pointer{}, false, err
 	}
-	return Pointer{Object: entries[i].id, Revision: entries[i].revision}, true, nil
+	d := Deployment{Project: project, Environment: environment}
+	hosts, err := r.pointerHosts(ctx, d, entries[i])
+	if err != nil {
+		return Pointer{}, false, err
+	}
+	return Pointer{Object: entries[i].id, Revision: entries[i].revision, Hosts: hosts}, true, nil
 }
 
 // current is an environment's pointers in entriesUnder's order, and the index of the

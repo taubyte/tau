@@ -16,6 +16,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"slices"
 	"sort"
 	"strings"
 
@@ -59,20 +60,7 @@ var (
 	// be told the names the cloud serves in it; mail received by an smtp resource,
 	// which postmaster does not take yet; and an ssh gateway, which nothing runs.
 	ErrNotServed = errors.New("deploy: this cloud cannot serve the project as declared")
-
-	// ErrUnallocated is a generated name the cloud did not give the project: one
-	// another project holds, or an allocator that did not answer.
-	ErrUnallocated = errors.New("deploy: a generated name was not allocated")
 )
-
-// Allocator gives a project's generated names their place in the cloud's zone:
-// the complete name of each portion asked, in order, the same on every deploy
-// while the project holds it. services/cm's Allocator is one, and its answer is
-// not final for a name two projects asked for at once: the later one is refused
-// once both asks have reached every cm node.
-type Allocator interface {
-	Allocate(ctx context.Context, project string, names []string) ([]string, error)
-}
 
 // Domains proves a custom domain is a project's. services/cm's Domains is one.
 type Domains interface {
@@ -84,6 +72,10 @@ type Projects interface {
 	// Configures reports whether this repository is the project's
 	// configuration — the one whose pushes are deploys.
 	Configures(ctx context.Context, projectID, repositoryKey string) (bool, error)
+
+	// Named is the project's name and its org's, which its generated names are
+	// spelled with.
+	Named(ctx context.Context, projectID string) (org, project string, err error)
 }
 
 // Checkout puts one commit (never just the branch head) of a repository in a
@@ -124,9 +116,9 @@ type Deploy struct {
 	// regions answers where a deployment runs; see WithRegions.
 	regions schema.Regions
 
-	// allocator completes generated names; without one a generated name is
+	// cloudFqdn completes generated names; a name that cannot be completed is
 	// reported rather than published half-formed.
-	allocator Allocator
+	cloudFqdn string
 
 	domains Domains
 }
@@ -161,7 +153,7 @@ func New(opts ...Option) (*Deploy, error) {
 		checkout:  o.checkout,
 		manifests: o.manifests,
 		builder:   o.builder,
-		allocator: o.allocator,
+		cloudFqdn: o.cloudFqdn,
 		regions:   regions,
 		domains:   o.domains,
 	}, nil
@@ -256,10 +248,26 @@ func (d *Deploy) Run(ctx context.Context, w run.Work, out run.Output) error {
 		}
 	}
 
-	hosts, incomplete, err := d.hostsOf(ctx, w.ProjectID, p)
+	org, project, err := d.projects.Named(ctx, w.ProjectID)
 	if err != nil {
-		return err
+		return fmt.Errorf("deploy: naming %s: %w", w.ProjectID, err)
 	}
+	place := specs.Place{Project: project, Environment: name, Org: org, Cloud: d.cloudFqdn}
+	regions := []string{""}
+	if len(views) > 0 {
+		regions = regions[:0]
+		for _, v := range views {
+			regions = append(regions, v.Destination)
+		}
+	}
+	for _, region := range regions {
+		at := place
+		at.Region = region
+		if d.cloudFqdn != "" && at.Name("label") == "" {
+			return fmt.Errorf("%w: %s: a generated name is spelled with project %q, environment %q, org %q and region %q, and one of them is not a DNS label", ErrBroken, name, project, name, org, region)
+		}
+	}
+	hosts, incomplete := hostsOf(p, place, views)
 	object, revision, unchanged, err := d.put(ctx, d.manifests, w.ProjectID, name, compiled, views, hosts)
 	if err != nil {
 		return err
@@ -273,7 +281,7 @@ func (d *Deploy) Run(ctx context.Context, w run.Work, out run.Output) error {
 		say(out, "    %s", host)
 	}
 	for _, host := range incomplete {
-		say(out, "    %s.<cloud fqdn> — not published; this cloud was not told its own zone", host)
+		say(out, "    %s.%s.%s.%s.<cloud fqdn> — not published; this cloud was not told its own zone", host, project, name, org)
 	}
 
 	// A BARE PATH IS IN THIS REPOSITORY, so what it backs is built from this
@@ -315,7 +323,7 @@ func (d *Deploy) put(ctx context.Context, r Manifests, projectID, environment st
 		if err != nil {
 			return "", 0, false, err
 		}
-		if current.Object == manifests.IDOf(compiled) && same {
+		if current.Object == manifests.IDOf(compiled) && same && slices.Equal(current.Hosts, hosts) {
 			return current.Object, current.Revision, true, nil
 		}
 		revision = current.Revision + 1
@@ -476,49 +484,67 @@ func sameViews(ctx context.Context, r Manifests, projectID, environment string, 
 		if id, ok := m.Views[v.Destination]; !ok || id != manifests.IDOf(v.Compiled) {
 			return false, nil
 		}
+		if !slices.Equal(m.Hosts[v.Destination], v.Hosts) {
+			return false, nil
+		}
 	}
 	return true, nil
 }
 
-// hostsOf is the fqdns a deployment answers on, and the generated ones that could
-// not be completed. A zone's apex is included: it is how a DNS query finds the
-// project's records.
-func (d *Deploy) hostsOf(ctx context.Context, projectID string, p *specs.Project) (hosts, incomplete []string, err error) {
-	var generated []string
+// hostsOf gives each view the names its destination answers on, and is every name
+// the deployment answers on and the generated labels that could not be completed.
+// A generated name is one per destination, under its region, or one in place for
+// a publication with no views. A zone's apex is
+// included: it is how a DNS query finds the project's records.
+func hostsOf(p *specs.Project, place specs.Place, views []manifests.View) (hosts, incomplete []string) {
+	var named []string
 	for _, h := range p.Hosts() {
-		if h.Generated {
-			generated = append(generated, h.Fqdn)
+		if !h.Generated {
+			named = append(named, h.Fqdn)
 		}
 	}
-	var allocated []string
-	switch {
-	case len(generated) == 0:
-	case d.allocator == nil:
-		incomplete = generated
-	default:
-		if allocated, err = d.allocator.Allocate(ctx, projectID, generated); err != nil {
-			return nil, nil, fmt.Errorf("%w: %w", ErrUnallocated, err)
-		}
-		if len(allocated) != len(generated) {
-			return nil, nil, fmt.Errorf("%w: %d names for %d asked", ErrUnallocated, len(allocated), len(generated))
-		}
-	}
-
-	for _, h := range p.Hosts() {
-		switch {
-		case !h.Generated:
-			hosts = append(hosts, h.Fqdn)
-		case allocated != nil:
-			hosts = append(hosts, allocated[0])
-			allocated = allocated[1:]
-		}
-	}
-
 	// Never generated: a zone is the author's, delegated here.
 	for _, z := range p.Zones() {
-		hosts = append(hosts, z.Fqdn)
+		named = append(named, z.Fqdn)
 	}
-	return hosts, incomplete, nil
+
+	in := func(at specs.Place) []string {
+		own := append([]string(nil), named...)
+		for _, h := range p.Hosts() {
+			if !h.Generated {
+				continue
+			}
+			if fqdn := h.In(at); fqdn != "" {
+				own = append(own, fqdn)
+			} else {
+				incomplete = append(incomplete, h.Fqdn)
+			}
+		}
+		return canonical(own)
+	}
+	if len(views) == 0 {
+		hosts = in(place)
+	}
+	for i := range views {
+		at := place
+		at.Region = views[i].Destination
+		views[i].Hosts = in(at)
+		hosts = append(hosts, views[i].Hosts...)
+	}
+	slices.Sort(incomplete)
+	return canonical(hosts), slices.Compact(incomplete)
+}
+
+// canonical is names as manifests keeps them: canonical, sorted, without repeats.
+func canonical(names []string) []string {
+	out := make([]string, 0, len(names))
+	for _, n := range names {
+		if n = manifests.CanonicalHost(n); n != "" {
+			out = append(out, n)
+		}
+	}
+	slices.Sort(out)
+	return slices.Compact(out)
 }
 
 // say writes one line of the build log. A write that fails is not a build that

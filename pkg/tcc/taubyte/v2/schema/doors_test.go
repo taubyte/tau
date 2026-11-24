@@ -171,10 +171,12 @@ func TestAnSSHStoragePathFillsOnlyTheUser(t *testing.T) {
 		"fills {id}, which is not one of {user}")
 }
 
+// A generated name is the id's, so an ssh gateway and a proxy of one name answer
+// apart.
 func TestAnSSHGatewayAnswersOnItsOwnGeneratedName(t *testing.T) {
 	docs := sshDocs("routes:\n    - user: a\n      storage: {name: mailbox}\n")
 	docs["/proxy/ops.yaml"] = "id: 8d549006-918a-8c67-b9d7-597d6b1375f6\nforward:\n    service:\n        name: mailer\n        port: smtp\n"
-	has(t, auditDocs(t, nil, docs), schema.Broken, "answers on the same generated name as")
+	hasNo(t, auditDocs(t, nil, docs), "generated")
 }
 
 // A route goes to one place: its target is a choice, so two or none never compile.

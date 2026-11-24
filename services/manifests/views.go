@@ -82,7 +82,7 @@ func (v *Views) Resolve(ctx context.Context, project, environment string) (Point
 	if err != nil {
 		return Pointer{}, err
 	}
-	return Pointer{Object: p.Object, Revision: p.Revision}, nil
+	return Pointer{Object: p.Object, Revision: p.Revision, Hosts: p.Hosts}, nil
 }
 
 // Object is never kept here: an object is immutable, and a cache of compiled

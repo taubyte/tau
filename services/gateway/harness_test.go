@@ -66,18 +66,20 @@ type setup struct {
 	issuing bool
 }
 
+// placed is where the harness's deployment sits in a cloud whose zone is cloud.
+func placed(cloud string) specs.Place {
+	return specs.Place{Project: "shop", Environment: "prod", Org: "acme", Cloud: cloud}
+}
+
 // hosts is the fixture's own names, which is what a publisher would hand the
-// manifests. The generated ones carry the project's portion only: the cloud's
-// fqdn is not in the config, and appending it is the node's job.
+// manifests: a generated one completed in placed's place, as a deploy does.
 func hostsOf(t testing.TB, p *specs.Project, cloud string) []string {
 	t.Helper()
 	var out []string
 	for _, h := range p.Hosts() {
-		if h.Generated && cloud != "" {
-			out = append(out, h.Fqdn+"."+cloud)
-			continue
+		if name := h.In(placed(cloud)); name != "" {
+			out = append(out, name)
 		}
-		out = append(out, h.Fqdn)
 	}
 	return out
 }

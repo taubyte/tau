@@ -63,7 +63,7 @@ func generatedName(t *testing.T) string {
 	require.NoError(t, err)
 	for _, host := range p.Hosts() {
 		if host.Generated && host.Kind == gatewayKind && host.Name == "storefront" {
-			return host.Fqdn + ".tau.example.io"
+			return host.In(placed("tau.example.io"))
 		}
 	}
 	t.Fatal("the fixture's storefront has no generated name")

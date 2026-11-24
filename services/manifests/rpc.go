@@ -63,7 +63,7 @@ func (h *handler) Resolve(ctx context.Context, req *connect.Request[manifestsv1.
 	if err != nil {
 		return nil, protocolcache.Marked(wire(err), bound)
 	}
-	return protocolcache.MarkedResponse(connect.NewResponse(&manifestsv1.Pointer{Object: string(p.Object), Revision: p.Revision}), bound), nil
+	return protocolcache.MarkedResponse(connect.NewResponse(&manifestsv1.Pointer{Object: string(p.Object), Revision: p.Revision, Hosts: p.Hosts}), bound), nil
 }
 
 // Object is one compiled project by its content address. A caller makes this
@@ -105,13 +105,13 @@ func viewsFromWire(cut bool, in []*manifestsv1.View) []View {
 	}
 	out := make([]View, 0, len(in))
 	for _, v := range in {
-		out = append(out, View{Destination: v.GetDestination(), Compiled: v.GetCompiled()})
+		out = append(out, View{Destination: v.GetDestination(), Compiled: v.GetCompiled(), Hosts: v.GetHosts()})
 	}
 	return out
 }
 
 func viewPointer(p ViewPointer) *manifestsv1.ViewPointer {
-	return &manifestsv1.ViewPointer{Object: string(p.Object), Revision: p.Revision, Manifest: string(p.Manifest)}
+	return &manifestsv1.ViewPointer{Object: string(p.Object), Revision: p.Revision, Manifest: string(p.Manifest), Hosts: p.Hosts}
 }
 
 // ResolveView answers which object a destination holds of a deployment.
@@ -207,6 +207,12 @@ func (h *handler) Manifest(ctx context.Context, req *connect.Request[manifestsv1
 	}
 	for d, v := range m.Views {
 		out.Views[d] = string(v)
+	}
+	if len(m.Hosts) > 0 {
+		out.Hosts = map[string]*manifestsv1.HostNames{}
+		for d, h := range m.Hosts {
+			out.Hosts[d] = &manifestsv1.HostNames{Names: h}
+		}
 	}
 	return connect.NewResponse(out), nil
 }

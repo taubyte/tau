@@ -147,8 +147,6 @@ export interface CompileOk {
    * object's shape of them, the yaml. Empty for a project that lowers nothing.
    */
   loweredFiles?: Record<string, string>;
-  /** The project's label in a cloud's generated zone — derived from its id. */
-  projectLabel?: string;
   object: Compiled;
   validations?: { key: string; value: unknown; validator: string }[];
 }

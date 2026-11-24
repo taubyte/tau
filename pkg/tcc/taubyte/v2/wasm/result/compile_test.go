@@ -23,7 +23,7 @@ func compile(t *testing.T, cut result.Cut) map[string]any {
 
 func TestCompileAnswersEveryKey(t *testing.T) {
 	out := compile(t, result.NoRegions{})
-	for _, key := range []string{"object", "indexes", "projectLabel", "findings", "loweredFiles", "lowered",
+	for _, key := range []string{"object", "indexes", "findings", "loweredFiles", "lowered",
 		"names", "resources", "scopes", "relations", "views", "validations"} {
 		_, ok := out[key]
 		assert.Assert(t, ok, "no %s", key)

@@ -50,7 +50,7 @@ func (srv *server) proxies(ctx context.Context) ([]listener, error) {
 	var out []listener
 	seen := map[string]bool{}
 	for _, a := range assigned {
-		p, _, err := srv.projects.At(ctx, manifests.Deployment{Project: a.Project, Environment: a.Environment})
+		p, at, err := srv.projects.At(ctx, manifests.Deployment{Project: a.Project, Environment: a.Environment})
 		switch {
 		case errors.Is(err, manifests.ErrNotPublished), errors.Is(err, manifests.ErrNoView):
 			continue
@@ -58,7 +58,7 @@ func (srv *server) proxies(ctx context.Context) ([]listener, error) {
 			return nil, err
 		}
 		for _, h := range p.Hosts() {
-			l := listener{project: a.Project, environment: a.Environment, scope: h.Scope, name: h.Name, host: h.In(srv.cloud)}
+			l := listener{project: a.Project, environment: a.Environment, scope: h.Scope, name: h.Name, host: h.Among(at.Hosts, srv.cloud)}
 			if h.Kind != specs.KindProxy || l.host == "" || seen[l.key()] {
 				continue
 			}

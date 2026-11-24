@@ -1,0 +1,5 @@
+name: generatedlabel
+description: two gateways whose ids hash to one generated label, which must be refused
+environments:
+    prod:
+        branches: ["*"]

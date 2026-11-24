@@ -100,11 +100,18 @@ func speaks(t *testing.T, sock Socket, pool *x509.CertPool, serverName string) (
 
 func terminated(res map[string]any) { res["tls"] = map[string]any{"mode": "terminate"} }
 
+// terminatedProxy is res terminating TLS.
+func terminatedProxy(res map[string]any) map[string]any {
+	terminated(res)
+	return res
+}
+
 func TestAGeneratedNameTerminatesWithTheCloudsWildcard(t *testing.T) {
 	res := servable()
 	terminated(res)
+	name := generatedName(t, res)
 
-	blob, pool := selfSigned(t, "db.tau.example.io")
+	blob, pool := selfSigned(t, name)
 	cert, key := split(t, blob)
 
 	s, _ := terminating(t, res, Config{
@@ -115,7 +122,7 @@ func TestAGeneratedNameTerminatesWithTheCloudsWildcard(t *testing.T) {
 	sock, err := s.Serve(t.Context(), pgwire())
 	require.NoError(t, err)
 
-	got, err := speaks(t, sock, pool, "db.tau.example.io")
+	got, err := speaks(t, sock, pool, name)
 	require.NoError(t, err)
 	require.Equal(t, "pong:ping", got)
 }
@@ -135,8 +142,9 @@ func TestTerminatingWithNoCertificateIsRefusedAndBindsNothing(t *testing.T) {
 func TestTheWildcardIsNotUsedForAZoneTheProjectDeclares(t *testing.T) {
 	res := injected(servable(), "db")
 	terminated(res)
+	name := generatedName(t, res)
 
-	blob, pool := selfSigned(t, "db.tau.example.io")
+	blob, pool := selfSigned(t, name)
 	cert, key := split(t, blob)
 
 	s, _ := terminating(t, res, Config{
@@ -151,13 +159,13 @@ func TestTheWildcardIsNotUsedForAZoneTheProjectDeclares(t *testing.T) {
 	_, err = speaks(t, sock, pool, "db.shop.example.com")
 	require.Error(t, err, "the injected name is the project's certificate's, which the proxy does not hold")
 
-	got, err := speaks(t, sock, pool, "db.tau.example.io")
+	got, err := speaks(t, sock, pool, name)
 	require.NoError(t, err, "while a name under the cloud's zone is still answered")
 	require.Equal(t, "pong:ping", got)
 }
 
 func TestAHandshakeIsAnsweredByTheCertificateCoveringItsName(t *testing.T) {
-	blob, _ := selfSigned(t, "db.tau.example.io")
+	blob, _ := selfSigned(t, generatedName(t, terminatedProxy(injected(servable(), "db"))))
 	cert, key := split(t, blob)
 	s := &Service{cfg: Config{CloudFqdn: "tau.example.io", Wildcard: Certificate{Certificate: cert, Key: key}}}
 
@@ -172,12 +180,13 @@ func TestAHandshakeIsAnsweredByTheCertificateCoveringItsName(t *testing.T) {
 			res := injected(servable(), "db")
 			terminated(res)
 			res["tls"].(map[string]any)["default"] = map[string]any{"name": c.fallback}
-			proj, err := specs.Load(compiledBytes(t, res))
+			compiled := compiledBytes(t, res)
+			proj, err := specs.Load(compiled)
 			require.NoError(t, err)
 			r, id, err := proj.Resource(nil, specs.KindProxy, "pgwire")
 			require.NoError(t, err)
 
-			cfg, err := s.certificateFor(proj, r, id)
+			cfg, err := s.certificateFor(proj, hostsOf(t, compiled), r, id)
 			require.NoError(t, err)
 			_, err = cfg.GetCertificate(&tls.ClientHelloInfo{ServerName: c.server})
 			require.ErrorIs(t, err, ErrUnservable)

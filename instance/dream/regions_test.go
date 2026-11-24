@@ -211,6 +211,7 @@ func TestADeployReachingAStandbyPublishesNothing(t *testing.T) {
 		buildDeploy.WithProjects(configures{}),
 		buildDeploy.WithCheckout(corpus{filepath.Join("projects", "refused/regions/standby")}),
 		buildDeploy.WithManifests(r),
+		buildDeploy.WithCloudFqdn("tau.dream.test"),
 		buildDeploy.WithRegions(schema.WithRegion("region-2")),
 	)
 	require.NoError(t, err)

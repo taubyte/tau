@@ -1,11 +1,13 @@
 package specs_test
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/require"
 
 	"github.com/taubyte/tau/pkg/specs"
+	schema "github.com/taubyte/tau/pkg/tcc/taubyte/v2/schema"
 )
 
 func TestEveryNameTheProjectAnswersOn(t *testing.T) {
@@ -28,8 +30,8 @@ func TestEveryNameTheProjectAnswersOn(t *testing.T) {
 	require.Contains(t, by, "api.example.com")
 	require.Contains(t, by, "ask.example.com")
 
-	// A generated name: what is here is the project's own portion, and it says
-	// the cloud's fqdn is still missing rather than presenting a partial name
+	// A generated name: what is here is the resource's label alone, and it says
+	// the rest is the deployment's to add rather than presenting a partial name
 	// as a whole one.
 	var generated []specs.Host
 	for _, h := range hosts {
@@ -39,8 +41,8 @@ func TestEveryNameTheProjectAnswersOn(t *testing.T) {
 	}
 	require.NotEmpty(t, generated)
 	for _, h := range generated {
-		require.NotContains(t, h.Fqdn, "example.com")
-		require.Contains(t, h.Fqdn, ".", "a label plus the project's own")
+		require.Len(t, h.Fqdn, schema.GeneratedLabelLength, "%+v", h)
+		require.NotContains(t, h.Fqdn, ".", "%+v", h)
 	}
 
 	// The proxy answers on a name too, which is what makes a postgres
@@ -101,14 +103,43 @@ func TestAHostInsideANamespaceReportsTheScopeByName(t *testing.T) {
 	require.NoError(t, err)
 }
 
-// A host is complete in a cloud: its own name when its zone is the project's, the
-// cloud's zone appended when generated, and nothing when there is no zone to append.
-func TestAHostIsCompleteInACloud(t *testing.T) {
-	require.Equal(t, "db.example.com", specs.Host{Fqdn: "db.example.com"}.In("tau.example.io"))
-	require.Equal(t, "db.shop.tau.example.io", specs.Host{Fqdn: "db.shop", Generated: true}.In("tau.example.io"))
-	require.Empty(t, specs.Host{Fqdn: "db.shop", Generated: true}.In(""))
-	require.Equal(t, "db.shop.tau.example.io", specs.Host{Fqdn: "db.shop", Generated: true}.In(" Tau.Example.IO. "), "spelled as cm allocates it")
-	require.Empty(t, specs.Host{Fqdn: "db.shop", Generated: true}.In("."))
+// A host is complete in a place: its own name when its zone is the project's, and
+// for a generated one its label under the project, environment, org and region,
+// in the cloud's zone. Nothing when a part is missing or is no DNS label.
+func TestAHostIsCompleteInAPlace(t *testing.T) {
+	at := specs.Place{Project: "shop", Environment: "prod_eu", Org: "Acme", Cloud: "tau.example.io."}
+	generated := specs.Host{Fqdn: "1a2b3c4d", Generated: true}
+
+	require.Equal(t, "db.example.com", specs.Host{Fqdn: "db.example.com"}.In(at))
+	require.Equal(t, "1a2b3c4d.shop.prod-eu.acme.tau.example.io", generated.In(at), "a cloud with no regions names none")
+
+	at.Region = schema.DefaultRegion
+	require.Equal(t, "1a2b3c4d.shop.prod-eu.acme.tau.example.io", generated.In(at), "the one region of a build with none is not named")
+	at.Region = "eu-west"
+	require.Equal(t, "1a2b3c4d.shop.prod-eu.acme.eu-west.tau.example.io", generated.In(at))
+
+	for _, broken := range []specs.Place{
+		{Project: "shop", Environment: "prod", Org: "acme"},
+		{Environment: "prod", Org: "acme", Cloud: "tau.example.io"},
+		{Project: "shop", Environment: "prod.eu", Org: "acme", Cloud: "tau.example.io"},
+		{Project: "shop", Environment: "prod", Org: "-acme", Cloud: "tau.example.io"},
+		{Project: strings.Repeat("a", 64), Environment: "prod", Org: "acme", Cloud: "tau.example.io"},
+	} {
+		require.Empty(t, generated.In(broken), "%+v", broken)
+	}
+}
+
+// A generated name is found among the names a deployment was published with: the
+// one its label begins under the cloud's zone, never an injected name that happens
+// to begin with it.
+func TestAHostIsFoundAmongThePublishedNames(t *testing.T) {
+	generated := specs.Host{Fqdn: "1a2b3c4d", Generated: true}
+	published := []string{"1a2b3c4d.example.com", "1a2b3c4d.shop.prod.acme.tau.example.io", "ffffffff.shop.prod.acme.tau.example.io"}
+
+	require.Equal(t, "1a2b3c4d.shop.prod.acme.tau.example.io", generated.Among(published, "tau.example.io."))
+	require.Empty(t, generated.Among(published, ""), "no zone, no generated name")
+	require.Empty(t, generated.Among(published[:1], "tau.example.io"))
+	require.Equal(t, "db.example.com", specs.Host{Fqdn: "db.example.com"}.Among(nil, "tau.example.io"))
 }
 
 func TestAnInjectedNameCarriesTheServiceItsZoneSays(t *testing.T) {

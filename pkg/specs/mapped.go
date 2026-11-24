@@ -277,12 +277,12 @@ func fillRoot(s mapping.Source, at string, out *pb.Root) error {
 				return err
 			}
 			out.Tags = x
-		case "zone_label":
+		case "title":
 			x, err := mapping.Text(v, mapping.Under(at, k))
 			if err != nil {
 				return err
 			}
-			out.ZoneLabel = x
+			out.Title = x
 		default:
 			return mapping.Undeclared(mapping.Under(at, k))
 		}
@@ -667,12 +667,24 @@ func fillRootEnvironmentsEntry(s mapping.Source, at string, out *pb.RootEnvironm
 				return err
 			}
 			out.Branches = x
+		case "description":
+			x, err := mapping.Text(v, mapping.Under(at, k))
+			if err != nil {
+				return err
+			}
+			out.Description = x
 		case "regions":
 			x, err := mapping.Strings(v, mapping.Under(at, k))
 			if err != nil {
 				return err
 			}
 			out.Regions = x
+		case "title":
+			x, err := mapping.Text(v, mapping.Under(at, k))
+			if err != nil {
+				return err
+			}
+			out.Title = x
 		default:
 			return mapping.Undeclared(mapping.Under(at, k))
 		}
@@ -715,6 +727,18 @@ func fillRootEnvironmentsEntryShadowsEntry(s mapping.Source, at string, out *pb.
 				return err
 			}
 			out.Branches = x
+		case "description":
+			x, err := mapping.Text(v, mapping.Under(at, k))
+			if err != nil {
+				return err
+			}
+			out.Description = x
+		case "title":
+			x, err := mapping.Text(v, mapping.Under(at, k))
+			if err != nil {
+				return err
+			}
+			out.Title = x
 		default:
 			return mapping.Undeclared(mapping.Under(at, k))
 		}

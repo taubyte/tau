@@ -66,7 +66,7 @@ func (s *Service) Start(ctx context.Context) error {
 
 	// THE CLOUD'S GENERATED NAMES, when the node knows the cloud's zone, and its own
 	// services by name under tau.<cloud> (D108).
-	p.generated = generatedIn(cfg.CloudFqdn, views, gateway.Descriptor.Name)
+	p.generated = generatedIn(cfg.CloudFqdn, h.Region(), views, gateway.Descriptor.Name)
 	if catalog, ok := service.Get[Catalog](h); ok && h.Cloud() != "" {
 		p.services = servicesIn(service.Zone(h.Cloud()), catalog.ServiceProtocols())
 	}

@@ -31201,6 +31201,18 @@
       "additionalProperties": {
         "description": "The deployments of this project: which branches feed each, and where each keeps its state.",
         "properties": {
+          "title": {
+            "description": "What people call this deployment: free text, shown where it is listed. The key it is written under is its name, one DNS label in lower case.",
+            "title": "Title",
+            "type": "string",
+            "x-tau-section": "deployment"
+          },
+          "description": {
+            "description": "Free-form, human-readable description of this deployment.",
+            "title": "Description",
+            "type": "string",
+            "x-tau-section": "deployment"
+          },
           "branches": {
             "description": "Which branches feed this deployment. Globs allowed: [main, master], [\"release/*\"], or [\"*\"] for everything else.",
             "items": {
@@ -31223,6 +31235,18 @@
             "additionalProperties": {
               "description": "Deployments attached to this environment: their own code and their own address, over its state.",
               "properties": {
+                "title": {
+                  "description": "What people call this deployment: free text, shown where it is listed. The key it is written under is its name, one DNS label in lower case.",
+                  "title": "Title",
+                  "type": "string",
+                  "x-tau-section": "deployment"
+                },
+                "description": {
+                  "description": "Free-form, human-readable description of this deployment.",
+                  "title": "Description",
+                  "type": "string",
+                  "x-tau-section": "deployment"
+                },
                 "branches": {
                   "description": "Which branches feed this deployment. Globs allowed: [main, master], [\"release/*\"], or [\"*\"] for everything else.",
                   "items": {

@@ -162,7 +162,7 @@ func gone(err error) bool {
 // transformers as it arrives, and its limits are read here. A deployment that cannot
 // be read leaves it as it is.
 func (s *Service) follow(ctx context.Context, key string, b Bind) {
-	proj, r, id, err := s.resource(ctx, b)
+	proj, hosts, r, id, err := s.resource(ctx, b)
 	if err != nil && !gone(err) {
 		return
 	}
@@ -174,7 +174,7 @@ func (s *Service) follow(ctx context.Context, key string, b Bind) {
 		return
 	}
 	if err == nil {
-		now := bindingOf(s.socketOf(proj, r, id, b.Name), r)
+		now := bindingOf(s.socketOf(proj, hosts, r, id, b.Name), r)
 		if held.binding == (binding{}) || held.binding == now {
 			held.limits = limitsOf(r)
 			return

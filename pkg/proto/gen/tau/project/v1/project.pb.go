@@ -438,7 +438,7 @@ type Root struct {
 	Name          string                            `protobuf:"bytes,221892979,opt,name=name,proto3" json:"name,omitempty"`
 	Regions       *Regions                          `protobuf:"bytes,293474130,opt,name=regions,proto3" json:"regions,omitempty"`
 	Tags          []string                          `protobuf:"bytes,337054440,rep,name=tags,proto3" json:"tags,omitempty"`
-	ZoneLabel     string                            `protobuf:"bytes,185937539,opt,name=zone_label,json=zoneLabel,proto3" json:"zone_label,omitempty"`
+	Title         string                            `protobuf:"bytes,409323670,opt,name=title,proto3" json:"title,omitempty"`
 	Agent         map[string]*Agent                 `protobuf:"bytes,266861921,rep,name=agent,proto3" json:"agent,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
 	Bus           map[string]*Bus                   `protobuf:"bytes,534084020,rep,name=bus,proto3" json:"bus,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
 	Cache         map[string]*Cache                 `protobuf:"bytes,106805175,rep,name=cache,proto3" json:"cache,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
@@ -543,9 +543,9 @@ func (x *Root) GetTags() []string {
 	return nil
 }
 
-func (x *Root) GetZoneLabel() string {
+func (x *Root) GetTitle() string {
 	if x != nil {
-		return x.ZoneLabel
+		return x.Title
 	}
 	return ""
 }
@@ -750,8 +750,10 @@ func (x *Root) GetZone() map[string]*Zone {
 type RootEnvironmentsEntry struct {
 	state         protoimpl.MessageState                        `protogen:"open.v1"`
 	Branches      []string                                      `protobuf:"bytes,334445755,rep,name=branches,proto3" json:"branches,omitempty"`
+	Description   string                                        `protobuf:"bytes,342836027,opt,name=description,proto3" json:"description,omitempty"`
 	Regions       []string                                      `protobuf:"bytes,293474130,rep,name=regions,proto3" json:"regions,omitempty"`
 	Shadows       map[string]*RootEnvironmentsEntryShadowsEntry `protobuf:"bytes,179263157,rep,name=shadows,proto3" json:"shadows,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Title         string                                        `protobuf:"bytes,409323670,opt,name=title,proto3" json:"title,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -793,6 +795,13 @@ func (x *RootEnvironmentsEntry) GetBranches() []string {
 	return nil
 }
 
+func (x *RootEnvironmentsEntry) GetDescription() string {
+	if x != nil {
+		return x.Description
+	}
+	return ""
+}
+
 func (x *RootEnvironmentsEntry) GetRegions() []string {
 	if x != nil {
 		return x.Regions
@@ -807,10 +816,19 @@ func (x *RootEnvironmentsEntry) GetShadows() map[string]*RootEnvironmentsEntrySh
 	return nil
 }
 
+func (x *RootEnvironmentsEntry) GetTitle() string {
+	if x != nil {
+		return x.Title
+	}
+	return ""
+}
+
 // RootEnvironmentsEntryShadowsEntry is one entry of "shadows" in RootEnvironmentsEntry, keyed by name.
 type RootEnvironmentsEntryShadowsEntry struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Branches      []string               `protobuf:"bytes,334445755,rep,name=branches,proto3" json:"branches,omitempty"`
+	Description   string                 `protobuf:"bytes,342836027,opt,name=description,proto3" json:"description,omitempty"`
+	Title         string                 `protobuf:"bytes,409323670,opt,name=title,proto3" json:"title,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -850,6 +868,20 @@ func (x *RootEnvironmentsEntryShadowsEntry) GetBranches() []string {
 		return x.Branches
 	}
 	return nil
+}
+
+func (x *RootEnvironmentsEntryShadowsEntry) GetDescription() string {
+	if x != nil {
+		return x.Description
+	}
+	return ""
+}
+
+func (x *RootEnvironmentsEntryShadowsEntry) GetTitle() string {
+	if x != nil {
+		return x.Title
+	}
+	return ""
 }
 
 // Regions is the "regions" block of Namespace, Root.
@@ -12918,16 +12950,15 @@ const file_tau_project_v1_project_proto_rawDesc = "" +
 	"\x06config\x18\x99\xdd\xfd\x1f \x01(\tR\x06config\x12\x16\n" +
 	"\x04kind\x18\xa2\xfb\xcf\xc8\x01 \x01(\tR\x04kind\x12\x15\n" +
 	"\x04name\x18\xf3\xa2\xe7i \x01(\tR\x04name\x12\x18\n" +
-	"\x05scope\x18ᖬ\xf1\x01 \x01(\tR\x05scope\"\xe6\"\n" +
+	"\x05scope\x18ᖬ\xf1\x01 \x01(\tR\x05scope\"\xde\"\n" +
 	"\x04Root\x12$\n" +
 	"\vdescription\x18\xbb\x86\xbd\xa3\x01 \x01(\tR\vdescription\x12M\n" +
 	"\fenvironments\x18\xfd\xa0\xbag \x03(\v2&.tau.project.v1.Root.EnvironmentsEntryR\fenvironments\x12\x12\n" +
 	"\x02id\x18\xb2\xe5\xe1\xb9\x01 \x01(\tR\x02id\x12\x15\n" +
 	"\x04name\x18\xf3\xa2\xe7i \x01(\tR\x04name\x125\n" +
 	"\aregions\x18Ҟ\xf8\x8b\x01 \x01(\v2\x17.tau.project.v1.RegionsR\aregions\x12\x16\n" +
-	"\x04tags\x18\xe8\x95ܠ\x01 \x03(\tR\x04tags\x12 \n" +
-	"\n" +
-	"zone_label\x18\x83\xdd\xd4X \x01(\tR\tzoneLabel\x128\n" +
+	"\x04tags\x18\xe8\x95ܠ\x01 \x03(\tR\x04tags\x12\x18\n" +
+	"\x05title\x18\x96\x91\x97\xc3\x01 \x01(\tR\x05title\x128\n" +
 	"\x05agent\x18\xe1\xfa\x9f\x7f \x03(\v2\x1f.tau.project.v1.Root.AgentEntryR\x05agent\x123\n" +
 	"\x03bus\x18\xb4\xf3\xd5\xfe\x01 \x03(\v2\x1d.tau.project.v1.Root.BusEntryR\x03bus\x128\n" +
 	"\x05cache\x18\xb7\xef\xf62 \x03(\v2\x1f.tau.project.v1.Root.CacheEntryR\x05cache\x12J\n" +
@@ -13046,16 +13077,20 @@ const file_tau_project_v1_project_proto_rawDesc = "" +
 	"\x05value\x18\x02 \x01(\v2\x18.tau.project.v1.WorkflowR\x05value:\x028\x01\x1aM\n" +
 	"\tZoneEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12*\n" +
-	"\x05value\x18\x02 \x01(\v2\x14.tau.project.v1.ZoneR\x05value:\x028\x01\"\x95\x02\n" +
+	"\x05value\x18\x02 \x01(\v2\x14.tau.project.v1.ZoneR\x05value:\x028\x01\"\xd5\x02\n" +
 	"\x15RootEnvironmentsEntry\x12\x1e\n" +
-	"\bbranches\x18\xbb\xf9\xbc\x9f\x01 \x03(\tR\bbranches\x12\x1c\n" +
+	"\bbranches\x18\xbb\xf9\xbc\x9f\x01 \x03(\tR\bbranches\x12$\n" +
+	"\vdescription\x18\xbb\x86\xbd\xa3\x01 \x01(\tR\vdescription\x12\x1c\n" +
 	"\aregions\x18Ҟ\xf8\x8b\x01 \x03(\tR\aregions\x12O\n" +
-	"\ashadows\x18\xb5\xad\xbdU \x03(\v22.tau.project.v1.RootEnvironmentsEntry.ShadowsEntryR\ashadows\x1am\n" +
+	"\ashadows\x18\xb5\xad\xbdU \x03(\v22.tau.project.v1.RootEnvironmentsEntry.ShadowsEntryR\ashadows\x12\x18\n" +
+	"\x05title\x18\x96\x91\x97\xc3\x01 \x01(\tR\x05title\x1am\n" +
 	"\fShadowsEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12G\n" +
-	"\x05value\x18\x02 \x01(\v21.tau.project.v1.RootEnvironmentsEntryShadowsEntryR\x05value:\x028\x01\"C\n" +
+	"\x05value\x18\x02 \x01(\v21.tau.project.v1.RootEnvironmentsEntryShadowsEntryR\x05value:\x028\x01\"\x83\x01\n" +
 	"!RootEnvironmentsEntryShadowsEntry\x12\x1e\n" +
-	"\bbranches\x18\xbb\xf9\xbc\x9f\x01 \x03(\tR\bbranches\"`\n" +
+	"\bbranches\x18\xbb\xf9\xbc\x9f\x01 \x03(\tR\bbranches\x12$\n" +
+	"\vdescription\x18\xbb\x86\xbd\xa3\x01 \x01(\tR\vdescription\x12\x18\n" +
+	"\x05title\x18\x96\x91\x97\xc3\x01 \x01(\tR\x05title\"`\n" +
 	"\aRegions\x12\x11\n" +
 	"\x02in\x18ٌ\xe2\t \x03(\tR\x02in\x12\x1a\n" +
 	"\x04mesh\x18\xb2\xac\x83\b \x01(\bH\x00R\x04mesh\x88\x01\x01\x12\x1d\n" +

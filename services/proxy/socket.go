@@ -37,7 +37,7 @@ type Socket struct {
 }
 
 // listen binds this proxy on every address this node has.
-func (s *Service) listen(proj *specs.Project, r specs.Resource, id, name string) (net.Listener, Socket, error) {
+func (s *Service) listen(proj *specs.Project, hosts []string, r specs.Resource, id, name string) (net.Listener, Socket, error) {
 	// THE KERNEL IS THE ALLOCATOR: an empty host is every address, and port
 	// zero is "whichever is free".
 	l, err := net.Listen("tcp", ":0")
@@ -45,13 +45,13 @@ func (s *Service) listen(proj *specs.Project, r specs.Resource, id, name string)
 		return nil, Socket{}, fmt.Errorf("proxy: listening for %s: %w", name, err)
 	}
 
-	sock := s.socketOf(proj, r, id, name)
+	sock := s.socketOf(proj, hosts, r, id, name)
 	if a, ok := l.Addr().(*net.TCPAddr); ok {
 		sock.Port = uint16(a.Port)
 	}
 	if sock.Host == "" {
-		// It listens, and nothing can find it: a generated name needs the
-		// cloud's own zone appended and this node was not told one.
+		// It listens, and nothing can find it: its deployment was published with no
+		// generated name, or this node was told no zone to find one under.
 		s.warn("proxy: %s answers on no name this cloud can spell, so nothing will resolve it", name)
 	}
 	return l, sock, nil
@@ -60,9 +60,9 @@ func (s *Service) listen(proj *specs.Project, r specs.Resource, id, name string)
 // socketOf is how a client looks this proxy up: under the service the zone injecting
 // its name says it speaks, else the one it declares. An omitted service is the
 // resource's own name, not the name it was looked up by through a parent scope.
-func (s *Service) socketOf(proj *specs.Project, r specs.Resource, id, name string) Socket {
+func (s *Service) socketOf(proj *specs.Project, hosts []string, r specs.Resource, id, name string) Socket {
 	declared := specs.ReadProxy(r)
-	host, srv := s.hostOf(proj, id)
+	host, srv := s.hostOf(proj, hosts, id)
 	sock := Socket{
 		Host:      host,
 		Protocol:  srv,
@@ -81,23 +81,23 @@ func (s *Service) socketOf(proj *specs.Project, r specs.Resource, id, name strin
 }
 
 // hostOf is the complete name this proxy publishes, and the SRV label its zone
-// gives it: the first name a hosted zone injects onto it, else its generated one,
-// with the cloud's zone. Empty when a generated name meets a node told no zone,
-// rather than publishing a partial name.
-func (s *Service) hostOf(proj *specs.Project, id string) (fqdn, srv string) {
+// gives it: the first name a hosted zone injects onto it, else its generated one as
+// its deployment was published with it. Empty when there is none.
+func (s *Service) hostOf(proj *specs.Project, hosts []string, id string) (fqdn, srv string) {
 	for _, h := range s.namesOf(proj, id) {
 		if !h.Generated && !h.External {
 			return h.Fqdn, h.Srv
 		}
 	}
-	return s.generatedOf(proj, id), ""
+	return s.generatedOf(proj, hosts, id), ""
 }
 
-// generatedOf is the complete name the cloud generates for this proxy.
-func (s *Service) generatedOf(proj *specs.Project, id string) string {
+// generatedOf is the complete name the cloud generated for this proxy, among the
+// names its deployment was published with.
+func (s *Service) generatedOf(proj *specs.Project, hosts []string, id string) string {
 	for _, h := range s.namesOf(proj, id) {
 		if h.Generated {
-			return h.In(s.cfg.CloudFqdn)
+			return h.Among(hosts, s.cfg.CloudFqdn)
 		}
 	}
 	return ""

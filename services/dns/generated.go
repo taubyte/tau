@@ -7,6 +7,7 @@ import (
 
 	"github.com/miekg/dns"
 
+	schema "github.com/taubyte/tau/pkg/tcc/taubyte/v2/schema"
 	"github.com/taubyte/tau/services/manifests"
 )
 
@@ -19,10 +20,11 @@ import (
 // wildcard a CA would validate. Manifests' host index decides, as it does for
 // the gateway, and a name it does not hold is NXDOMAIN.
 //
-// `<project label>.<cloud>` alone is never NXDOMAIN: a resolver minimising query
-// names (RFC 9156) asks it on the way down, and NXDOMAIN would cut off every name
-// below (RFC 8020). An unpublished name one label under the cloud is NOERROR with no
-// records.
+// A generated name is `<label>.<project>.<environment>.<org>[.<region>].<cloud>`, so
+// every name above that depth is an empty non-terminal: a resolver minimising query
+// names (RFC 9156) asks each on the way down, and NXDOMAIN would cut off every name
+// below (RFC 8020). An unpublished name shallower than a generated one is NOERROR
+// with no records; only one as deep or deeper is NXDOMAIN.
 
 // Hosts is manifests' host index: which project answers on a name.
 // manifests.ErrNoHost is the answer "nobody"; any other error is a manifests node
@@ -43,15 +45,26 @@ type Generated struct {
 
 	// Service is the name the gateway nodes report in discovery.
 	Service string
+
+	// Depth is how many labels below Zone a generated name has.
+	Depth int
 }
 
-// generatedIn is the cloud's names under zone, answered by service; none without a
-// zone.
-func generatedIn(zone string, hosts Hosts, service string) *Generated {
+// GeneratedDepth is the labels below the cloud's zone of a generated name in a cloud
+// with no regions: the resource's, the project's, the environment's and the org's.
+const GeneratedDepth = 4
+
+// generatedIn is the cloud's names under zone in region, answered by service; none
+// without a zone. A named region is one label more.
+func generatedIn(zone, region string, hosts Hosts, service string) *Generated {
 	if zone = zoneName(zone); zone == "" {
 		return nil
 	}
-	return &Generated{Zone: zone, Hosts: hosts, Service: service}
+	depth := GeneratedDepth
+	if region != "" && region != schema.DefaultRegion {
+		depth++
+	}
+	return &Generated{Zone: zone, Hosts: hosts, Service: service, Depth: depth}
 }
 
 // answerGenerated answers a name under the cloud's zone, or reports false when
@@ -70,8 +83,8 @@ func (s *Service) answerGenerated(ctx context.Context, reply *dns.Msg, name stri
 	_, _, err := g.Hosts.ResolveHost(ctx, name)
 	switch {
 	case errors.Is(err, manifests.ErrNoHost):
-		if !strings.Contains(below, ".") {
-			return true // the project label: see the file doc
+		if strings.Count(below, ".")+1 < g.Depth {
+			return true // an empty non-terminal: see the file doc
 		}
 		reply.Rcode = dns.RcodeNameError
 		return true

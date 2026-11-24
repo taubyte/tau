@@ -919,6 +919,21 @@ func (m *Root) MarshalToSizedBufferVT(dAtA []byte) (int, error) {
 			dAtA[i] = 0x82
 		}
 	}
+	if len(m.Title) > 0 {
+		i -= len(m.Title)
+		copy(dAtA[i:], m.Title)
+		i = protohelpers.EncodeVarint(dAtA, i, uint64(len(m.Title)))
+		i--
+		dAtA[i] = 0xc
+		i--
+		dAtA[i] = 0x99
+		i--
+		dAtA[i] = 0xb9
+		i--
+		dAtA[i] = 0x89
+		i--
+		dAtA[i] = 0xb2
+	}
 	if len(m.Id) > 0 {
 		i -= len(m.Id)
 		copy(dAtA[i:], m.Id)
@@ -1268,21 +1283,6 @@ func (m *Root) MarshalToSizedBufferVT(dAtA []byte) (int, error) {
 			i--
 			dAtA[i] = 0x92
 		}
-	}
-	if len(m.ZoneLabel) > 0 {
-		i -= len(m.ZoneLabel)
-		copy(dAtA[i:], m.ZoneLabel)
-		i = protohelpers.EncodeVarint(dAtA, i, uint64(len(m.ZoneLabel)))
-		i--
-		dAtA[i] = 0x5
-		i--
-		dAtA[i] = 0xc5
-		i--
-		dAtA[i] = 0xa5
-		i--
-		dAtA[i] = 0xe8
-		i--
-		dAtA[i] = 0x9a
 	}
 	if len(m.Namespace) > 0 {
 		for k := range m.Namespace {
@@ -1641,6 +1641,36 @@ func (m *RootEnvironmentsEntry) MarshalToSizedBufferVT(dAtA []byte) (int, error)
 		i -= len(m.unknownFields)
 		copy(dAtA[i:], m.unknownFields)
 	}
+	if len(m.Title) > 0 {
+		i -= len(m.Title)
+		copy(dAtA[i:], m.Title)
+		i = protohelpers.EncodeVarint(dAtA, i, uint64(len(m.Title)))
+		i--
+		dAtA[i] = 0xc
+		i--
+		dAtA[i] = 0x99
+		i--
+		dAtA[i] = 0xb9
+		i--
+		dAtA[i] = 0x89
+		i--
+		dAtA[i] = 0xb2
+	}
+	if len(m.Description) > 0 {
+		i -= len(m.Description)
+		copy(dAtA[i:], m.Description)
+		i = protohelpers.EncodeVarint(dAtA, i, uint64(len(m.Description)))
+		i--
+		dAtA[i] = 0xa
+		i--
+		dAtA[i] = 0x9b
+		i--
+		dAtA[i] = 0xe8
+		i--
+		dAtA[i] = 0xb3
+		i--
+		dAtA[i] = 0xda
+	}
 	if len(m.Branches) > 0 {
 		for iNdEx := len(m.Branches) - 1; iNdEx >= 0; iNdEx-- {
 			i -= len(m.Branches[iNdEx])
@@ -1737,6 +1767,36 @@ func (m *RootEnvironmentsEntryShadowsEntry) MarshalToSizedBufferVT(dAtA []byte) 
 	if m.unknownFields != nil {
 		i -= len(m.unknownFields)
 		copy(dAtA[i:], m.unknownFields)
+	}
+	if len(m.Title) > 0 {
+		i -= len(m.Title)
+		copy(dAtA[i:], m.Title)
+		i = protohelpers.EncodeVarint(dAtA, i, uint64(len(m.Title)))
+		i--
+		dAtA[i] = 0xc
+		i--
+		dAtA[i] = 0x99
+		i--
+		dAtA[i] = 0xb9
+		i--
+		dAtA[i] = 0x89
+		i--
+		dAtA[i] = 0xb2
+	}
+	if len(m.Description) > 0 {
+		i -= len(m.Description)
+		copy(dAtA[i:], m.Description)
+		i = protohelpers.EncodeVarint(dAtA, i, uint64(len(m.Description)))
+		i--
+		dAtA[i] = 0xa
+		i--
+		dAtA[i] = 0x9b
+		i--
+		dAtA[i] = 0xe8
+		i--
+		dAtA[i] = 0xb3
+		i--
+		dAtA[i] = 0xda
 	}
 	if len(m.Branches) > 0 {
 		for iNdEx := len(m.Branches) - 1; iNdEx >= 0; iNdEx-- {
@@ -27919,10 +27979,6 @@ func (m *Root) SizeVT() (n int) {
 			n += mapEntrySize + 5 + protohelpers.SizeOfVarint(uint64(mapEntrySize))
 		}
 	}
-	l = len(m.ZoneLabel)
-	if l > 0 {
-		n += 5 + l + protohelpers.SizeOfVarint(uint64(l))
-	}
 	if len(m.Mcp) > 0 {
 		for k, v := range m.Mcp {
 			_ = k
@@ -28059,6 +28115,10 @@ func (m *Root) SizeVT() (n int) {
 		}
 	}
 	l = len(m.Id)
+	if l > 0 {
+		n += 5 + l + protohelpers.SizeOfVarint(uint64(l))
+	}
+	l = len(m.Title)
 	if l > 0 {
 		n += 5 + l + protohelpers.SizeOfVarint(uint64(l))
 	}
@@ -28214,6 +28274,14 @@ func (m *RootEnvironmentsEntry) SizeVT() (n int) {
 			n += 5 + l + protohelpers.SizeOfVarint(uint64(l))
 		}
 	}
+	l = len(m.Description)
+	if l > 0 {
+		n += 5 + l + protohelpers.SizeOfVarint(uint64(l))
+	}
+	l = len(m.Title)
+	if l > 0 {
+		n += 5 + l + protohelpers.SizeOfVarint(uint64(l))
+	}
 	n += len(m.unknownFields)
 	return n
 }
@@ -28229,6 +28297,14 @@ func (m *RootEnvironmentsEntryShadowsEntry) SizeVT() (n int) {
 			l = len(s)
 			n += 5 + l + protohelpers.SizeOfVarint(uint64(l))
 		}
+	}
+	l = len(m.Description)
+	if l > 0 {
+		n += 5 + l + protohelpers.SizeOfVarint(uint64(l))
+	}
+	l = len(m.Title)
+	if l > 0 {
+		n += 5 + l + protohelpers.SizeOfVarint(uint64(l))
 	}
 	n += len(m.unknownFields)
 	return n
@@ -40444,38 +40520,6 @@ func (m *Root) UnmarshalVT(dAtA []byte) error {
 			}
 			m.Namespace[mapkey] = mapvalue
 			iNdEx = postIndex
-		case 185937539:
-			if wireType != 2 {
-				return fmt.Errorf("proto: wrong wireType = %d for field ZoneLabel", wireType)
-			}
-			var stringLen uint64
-			for shift := uint(0); ; shift += 7 {
-				if shift >= 64 {
-					return protohelpers.ErrIntOverflow
-				}
-				if iNdEx >= l {
-					return io.ErrUnexpectedEOF
-				}
-				b := dAtA[iNdEx]
-				iNdEx++
-				stringLen |= uint64(b&0x7F) << shift
-				if b < 0x80 {
-					break
-				}
-			}
-			intStringLen := int(stringLen)
-			if intStringLen < 0 {
-				return protohelpers.ErrInvalidLength
-			}
-			postIndex := iNdEx + intStringLen
-			if postIndex < 0 {
-				return protohelpers.ErrInvalidLength
-			}
-			if postIndex > l {
-				return io.ErrUnexpectedEOF
-			}
-			m.ZoneLabel = string(dAtA[iNdEx:postIndex])
-			iNdEx = postIndex
 		case 195623874:
 			if wireType != 2 {
 				return fmt.Errorf("proto: wrong wireType = %d for field Mcp", wireType)
@@ -41800,6 +41844,38 @@ func (m *Root) UnmarshalVT(dAtA []byte) error {
 				return io.ErrUnexpectedEOF
 			}
 			m.Id = string(dAtA[iNdEx:postIndex])
+			iNdEx = postIndex
+		case 409323670:
+			if wireType != 2 {
+				return fmt.Errorf("proto: wrong wireType = %d for field Title", wireType)
+			}
+			var stringLen uint64
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return protohelpers.ErrIntOverflow
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				stringLen |= uint64(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+			intStringLen := int(stringLen)
+			if intStringLen < 0 {
+				return protohelpers.ErrInvalidLength
+			}
+			postIndex := iNdEx + intStringLen
+			if postIndex < 0 {
+				return protohelpers.ErrInvalidLength
+			}
+			if postIndex > l {
+				return io.ErrUnexpectedEOF
+			}
+			m.Title = string(dAtA[iNdEx:postIndex])
 			iNdEx = postIndex
 		case 425063520:
 			if wireType != 2 {
@@ -43206,6 +43282,70 @@ func (m *RootEnvironmentsEntry) UnmarshalVT(dAtA []byte) error {
 			}
 			m.Branches = append(m.Branches, string(dAtA[iNdEx:postIndex]))
 			iNdEx = postIndex
+		case 342836027:
+			if wireType != 2 {
+				return fmt.Errorf("proto: wrong wireType = %d for field Description", wireType)
+			}
+			var stringLen uint64
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return protohelpers.ErrIntOverflow
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				stringLen |= uint64(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+			intStringLen := int(stringLen)
+			if intStringLen < 0 {
+				return protohelpers.ErrInvalidLength
+			}
+			postIndex := iNdEx + intStringLen
+			if postIndex < 0 {
+				return protohelpers.ErrInvalidLength
+			}
+			if postIndex > l {
+				return io.ErrUnexpectedEOF
+			}
+			m.Description = string(dAtA[iNdEx:postIndex])
+			iNdEx = postIndex
+		case 409323670:
+			if wireType != 2 {
+				return fmt.Errorf("proto: wrong wireType = %d for field Title", wireType)
+			}
+			var stringLen uint64
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return protohelpers.ErrIntOverflow
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				stringLen |= uint64(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+			intStringLen := int(stringLen)
+			if intStringLen < 0 {
+				return protohelpers.ErrInvalidLength
+			}
+			postIndex := iNdEx + intStringLen
+			if postIndex < 0 {
+				return protohelpers.ErrInvalidLength
+			}
+			if postIndex > l {
+				return io.ErrUnexpectedEOF
+			}
+			m.Title = string(dAtA[iNdEx:postIndex])
+			iNdEx = postIndex
 		default:
 			iNdEx = preIndex
 			skippy, err := protohelpers.Skip(dAtA[iNdEx:])
@@ -43288,6 +43428,70 @@ func (m *RootEnvironmentsEntryShadowsEntry) UnmarshalVT(dAtA []byte) error {
 				return io.ErrUnexpectedEOF
 			}
 			m.Branches = append(m.Branches, string(dAtA[iNdEx:postIndex]))
+			iNdEx = postIndex
+		case 342836027:
+			if wireType != 2 {
+				return fmt.Errorf("proto: wrong wireType = %d for field Description", wireType)
+			}
+			var stringLen uint64
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return protohelpers.ErrIntOverflow
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				stringLen |= uint64(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+			intStringLen := int(stringLen)
+			if intStringLen < 0 {
+				return protohelpers.ErrInvalidLength
+			}
+			postIndex := iNdEx + intStringLen
+			if postIndex < 0 {
+				return protohelpers.ErrInvalidLength
+			}
+			if postIndex > l {
+				return io.ErrUnexpectedEOF
+			}
+			m.Description = string(dAtA[iNdEx:postIndex])
+			iNdEx = postIndex
+		case 409323670:
+			if wireType != 2 {
+				return fmt.Errorf("proto: wrong wireType = %d for field Title", wireType)
+			}
+			var stringLen uint64
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return protohelpers.ErrIntOverflow
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				stringLen |= uint64(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+			intStringLen := int(stringLen)
+			if intStringLen < 0 {
+				return protohelpers.ErrInvalidLength
+			}
+			postIndex := iNdEx + intStringLen
+			if postIndex < 0 {
+				return protohelpers.ErrInvalidLength
+			}
+			if postIndex > l {
+				return io.ErrUnexpectedEOF
+			}
+			m.Title = string(dAtA[iNdEx:postIndex])
 			iNdEx = postIndex
 		default:
 			iNdEx = preIndex

@@ -184,7 +184,7 @@ func byHost(ic interp.IndexCtx) ([]interp.IndexEntry, error) {
 
 // byGenerated: the name the cloud generates for a resource that answers on one.
 func byGenerated(ic interp.IndexCtx) ([]interp.IndexEntry, error) {
-	key := strings.Join([]string{generatedSegment, ic.Project, GeneratedLabel(ic.Name), linksSegment}, "/")
+	key := strings.Join([]string{generatedSegment, ic.Project, GeneratedLabel(ic.ID), linksSegment}, "/")
 	return []interp.IndexEntry{interp.Link(key, resourcePath(ic.Branch, ic.Project, ic.Scope, ic.Kind, ic.ID))}, nil
 }
 

@@ -10,7 +10,6 @@
 package schema
 
 import (
-	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -1779,17 +1778,7 @@ func rootAttributes() []*Attribute {
 		String("id", Given(ProjectKey), InSection("identity"), Doc("ID", "The project's id, which the cloud issues when the project is created or imported. Never written in the project.")),
 		String("name", IsVariableName(), InSection("identity"), Doc("Name", "Project name. Must be a valid variable name.")),
 
-		// Declared so a consumer discovers the derivation rather than hard-coding it.
-		// Never authored and never in the compiled object; the validator refuses a
-		// document that sets it, since a stale copy is the drift deriving avoids.
-		String("zone_label", Derived(DeriveDNSLabel, "id"),
-			Validator(func(v string) error {
-				if v == "" {
-					return nil
-				}
-				return errors.New("zone-label is derived from the project id, not authored; remove it")
-			}),
-			Doc("Zone Label", "The project's label in a cloud's generated zone, derived from its id. Read-only.")),
+		String("title", InSection("identity"), Doc("Title", "What people call the project: free text, shown where it is listed.")),
 		String("description", InSection("identity"), Doc("Description", "Free-form, human-readable description of the project.")),
 		StringSlice("tags", WireDrop(), InSection("identity"), Doc("Tags", "Project-level labels.")),
 	}, scopeRegionAttributes("project")...)
@@ -1844,6 +1833,7 @@ var _ = func() any {
 //
 //	environments:
 //	    production:
+//	        title: Production
 //	        branches: [main, master]
 //	        regions: [eu-west]
 //	        shadows:
@@ -1854,6 +1844,7 @@ var _ = func() any {
 func environmentsGroup() *Node {
 	return DefineGroup("environments",
 		DefineIter([]*Attribute{
+			environmentTitle(), environmentDescription(),
 			environmentBranches(),
 
 			// Where this environment's state lives, as a constraint, not a placement; absent
@@ -1876,10 +1867,22 @@ func environmentsGroup() *Node {
 func shadowsGroup() *Node {
 	return DefineGroup("shadows",
 		DefineIter([]*Attribute{
+			environmentTitle(), environmentDescription(),
 			environmentBranches(),
 		},
 			GroupDoc("Deployments attached to this environment: their own code and their own address, over its state.")),
 	)
+}
+
+// environmentTitle is what people call an environment, free text. The key it is
+// written under is its name, which the cloud spells names with.
+func environmentTitle() *Attribute {
+	return String("title", InSection("deployment"),
+		Doc("Title", "What people call this deployment: free text, shown where it is listed. The key it is written under is its name, one DNS label in lower case."))
+}
+
+func environmentDescription() *Attribute {
+	return String("description", InSection("deployment"), Doc("Description", "Free-form, human-readable description of this deployment."))
 }
 
 // environmentBranches is a list of branch patterns, shared by environments and

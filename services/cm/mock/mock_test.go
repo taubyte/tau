@@ -25,7 +25,6 @@ import (
 	"github.com/taubyte/tau/pkg/proto/codec"
 	cmv1 "github.com/taubyte/tau/pkg/proto/gen/tau/cm/v1"
 	"github.com/taubyte/tau/pkg/proto/gen/tau/cm/v1/cmv1connect"
-	schema "github.com/taubyte/tau/pkg/tcc/taubyte/v2/schema"
 	"github.com/taubyte/tau/services/cm"
 	"github.com/taubyte/tau/services/cm/mock"
 	"github.com/taubyte/tau/services/cm/settings"
@@ -246,44 +245,4 @@ func TestTheMockClaimsWhatItIsAskedAndRefusesTheRest(t *testing.T) {
 	_, err = d.Claim(t.Context(), project, "shop.example.com")
 	require.Error(t, err)
 	require.Equal(t, []string{project + " shop.example.com", "not a project shop.example.com", project + " ", project + " shop.example.com"}, m.Claims())
-}
-
-// The mock allocates in the zone it was told, to the first project asking, and
-// refuses as a test says.
-func TestTheMockAllocatesWhatItIsAskedAndRefusesTheRest(t *testing.T) {
-	const project, other = "01a1e69d-9222-7cb7-aec1-eadfffd7ac13", "01a1e69d-9222-7cb7-aec1-eadfffd7ac14"
-	m := mock.New(settings.Defaults())
-	mn := peertest.Net(t)
-	in := servicetest.New(t, mn)
-	in.Start(t, service.CM, m.On(in.For(t, service.CM)))
-	reader := servicetest.New(t, mn, in)
-	require.Eventually(t, func() bool { return len(reader.Find(settings.Protocol).Known()) > 0 }, 10*time.Second, 10*time.Millisecond)
-	a, err := cm.NewAllocator(reader.Host(), cm.On(servicetest.As(reader, "reader")))
-	require.NoError(t, err)
-	t.Cleanup(func() { a.Close() })
-
-	label := schema.ProjectLabel(project)
-	_, err = a.Allocate(t.Context(), project, []string{"api." + label})
-	require.ErrorContains(t, err, mock.ErrNoZone.Error(), "a mock told no zone is a cloud naming none")
-
-	m.Zone("Tau.Example.IO.")
-	got, err := a.Allocate(t.Context(), project, []string{"API." + label})
-	require.NoError(t, err)
-	require.Equal(t, []string{"api." + label + ".tau.example.io"}, got)
-	require.Equal(t, project, m.Held("api."+label+".tau.example.io"))
-
-	m.Hold("shop."+label+".tau.example.io", other)
-	_, err = a.Allocate(t.Context(), project, []string{"new." + label, "shop." + label, "last." + label})
-	require.ErrorIs(t, err, cm.ErrTaken)
-	require.Equal(t, project, m.Held("new."+label+".tau.example.io"), "the names before a refused one are held, as cm holds them")
-	require.Empty(t, m.Held("last."+label+".tau.example.io"), "the names after it are not asked for")
-
-	for asker, name := range map[string]string{"not a project": "api." + label, other: "api." + label, project: "a/b." + label} {
-		_, err = a.Allocate(t.Context(), asker, []string{name})
-		require.ErrorIs(t, err, cm.ErrNotGenerated, name)
-	}
-
-	m.Fail(errors.New("gone"))
-	_, err = a.Allocate(t.Context(), project, []string{"api." + label})
-	require.ErrorContains(t, err, "gone")
 }

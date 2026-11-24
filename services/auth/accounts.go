@@ -133,8 +133,8 @@ var errNameTaken = connect.NewError(connect.CodeAlreadyExists, errors.New("auth:
 // or an email already held is refused.
 func (s *Service) insertUser(ctx context.Context, tx *boost.Tx, n newUser, pw *password.Hash) (string, error) {
 	n.Name, n.Email = strings.ToLower(n.Name), strings.ToLower(strings.TrimSpace(n.Email))
-	if !validName.MatchString(n.Name) {
-		return "", connect.NewError(connect.CodeInvalidArgument, fmt.Errorf("auth: a name is lowercase letters, digits, '.', '_' and '-', starting with a letter or digit"))
+	if !orgs.IsName(n.Name) {
+		return "", connect.NewError(connect.CodeInvalidArgument, fmt.Errorf("auth: a name is %s", orgs.NameRule))
 	}
 	if a, ok := s.admin(); ok && a.Name == n.Name {
 		return "", errNameTaken

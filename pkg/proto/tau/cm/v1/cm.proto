@@ -152,23 +152,3 @@ message DomainClaim {
   // token is the record's value.
   string token = 3;
 }
-
-// AllocatorService hands out the names a project's resources answer on in the
-// cloud's own zone. A name is the first project's to ask for it, and stays that
-// project's on every later deploy.
-service AllocatorService {
-  // Allocate is the complete name of each asked, in the order asked, or a refusal
-  // naming the first that is another project's.
-  rpc Allocate(AllocateRequest) returns (Allocation);
-}
-
-message AllocateRequest {
-  string project = 1;
-  // names are the project's own portions, "<label>.<project label>", each under
-  // the label the cloud derives from the project's id.
-  repeated string names = 2;
-}
-
-message Allocation {
-  repeated string fqdns = 1;
-}

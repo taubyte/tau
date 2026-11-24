@@ -345,6 +345,15 @@ func (h linkHandler) Role(ctx context.Context, req *connect.Request[authv1.LinkR
 	return connect.NewResponse(&authv1.LinkRoleAnswer{Role: authv1.OrgRole(r)}), nil
 }
 
+// Named is a project's name and its org's, for the cloud's own services.
+func (h linkHandler) Named(ctx context.Context, req *connect.Request[authv1.NamedRequest]) (*connect.Response[authv1.ProjectNames], error) {
+	org, project, err := h.s.orgs.NamesOf(ctx, req.Msg.GetProject())
+	if err != nil {
+		return nil, wire(err)
+	}
+	return connect.NewResponse(&authv1.ProjectNames{Org: org, Project: project}), nil
+}
+
 // Prove marks a link proven, for forge, on the node writing the orgs database.
 func (h linkHandler) Prove(ctx context.Context, req *connect.Request[authv1.ProveLinkRequest]) (*connect.Response[authv1.RepositoryLink], error) {
 	conn, err := h.s.leaderConn(req.Header())

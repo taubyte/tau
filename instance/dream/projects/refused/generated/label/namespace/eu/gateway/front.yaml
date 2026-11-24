@@ -1,0 +1,9 @@
+id: 019a0000-0000-7000-8000-00000001244e
+description: an id whose label is the root gateway's
+routes:
+    - path: /
+      match: prefix
+      handler:
+          function:
+              namespace: /
+              name: answer

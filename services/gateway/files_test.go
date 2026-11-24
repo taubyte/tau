@@ -7,7 +7,6 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -44,8 +43,8 @@ func storefront(t *testing.T, cloud string) string {
 	p, err := specs.Load(compiled(t))
 	require.NoError(t, err)
 	for _, host := range p.Hosts() {
-		if host.Generated && strings.HasPrefix(host.Fqdn, "storefront.") {
-			return host.Fqdn + "." + cloud
+		if host.Generated && host.Name == "storefront" {
+			return host.In(placed(cloud))
 		}
 	}
 	t.Fatal("the fixture's website answers on no generated name")

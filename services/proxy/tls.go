@@ -24,14 +24,14 @@ func terminates(r specs.Resource) bool {
 
 // certificateFor is how this proxy answers a handshake, or an error naming why it
 // cannot answer even its generated name.
-func (s *Service) certificateFor(proj *specs.Project, r specs.Resource, id string) (*tls.Config, error) {
+func (s *Service) certificateFor(proj *specs.Project, hosts []string, r specs.Resource, id string) (*tls.Config, error) {
 	if specs.ReadProxy(r).Tls.Mode == specs.ProxyTlsModeStarttls {
 		return nil, fmt.Errorf("%w: it upgrades to TLS with STARTTLS, and a proxy speaks no protocol's opening yet", ErrUnservable)
 	}
 	if !terminates(r) {
 		return nil, nil
 	}
-	wildcard, err := s.wildcardFor(s.generatedOf(proj, id))
+	wildcard, err := s.wildcardFor(s.generatedOf(proj, hosts, id))
 	if err != nil {
 		return nil, err
 	}

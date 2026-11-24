@@ -33,6 +33,10 @@ func (p projects) Configures(_ context.Context, _, repositoryKey string) (bool, 
 	return repositoryKey == p.config, p.err
 }
 
+func (p projects) Named(context.Context, string) (string, string, error) {
+	return "acme", "shop", nil
+}
+
 // domains proves the zones it holds, for any project, and counts the asks.
 type domains struct {
 	proven map[string]bool
@@ -49,31 +53,6 @@ func (d *domains) Prove(_ context.Context, _, fqdn string) error {
 
 func provenAll() *domains {
 	return &domains{proven: map[string]bool{"example.com": true, "moved.example": true}}
-}
-
-// zoned allocates every generated name in its zone, except those another project
-// holds, and records what it was asked.
-type zoned struct {
-	zone  string
-	taken map[string]bool
-	short bool
-	asked []string
-}
-
-func (z *zoned) Allocate(_ context.Context, project string, names []string) ([]string, error) {
-	z.asked = append(z.asked, project+" "+strings.Join(names, ","))
-	out := make([]string, 0, len(names))
-	for _, name := range names {
-		fqdn := name + "." + z.zone
-		if z.taken[fqdn] {
-			return nil, fmt.Errorf("%s is another project's", fqdn)
-		}
-		out = append(out, fqdn)
-	}
-	if z.short {
-		return out[1:], nil
-	}
-	return out, nil
 }
 
 // checkout hands over a fixture instead of cloning. The clone is tested
@@ -263,7 +242,7 @@ func TestAnUnchangedPushDoesNotMoveThePointer(t *testing.T) {
 	require.Contains(t, log.String(), "unchanged at revision 1")
 }
 
-func TestAGeneratedNameIsTheAllocators(t *testing.T) {
+func TestAGeneratedNameNeedsTheCloudsZone(t *testing.T) {
 	dir := fixture(t, basicFixture)
 	r := registry(t)
 
@@ -272,21 +251,63 @@ func TestAGeneratedNameIsTheAllocators(t *testing.T) {
 	require.Contains(t, without.String(), "<cloud fqdn>")
 
 	told := registry(t)
-	names := &zoned{zone: "acme.example"}
 	var with out
 	require.NoError(t, pushed(t.Context(), builder(t, &checkout{dir: dir}, told,
-		deploy.WithAllocator(names)), work(), &with))
-	require.Len(t, names.asked, 1, "one ask per deploy, for every generated name")
-	asker, asked, _ := strings.Cut(names.asked[0], " ")
-	require.Equal(t, shopID, asker)
-	require.Contains(t, strings.Split(asked, ","), schema.GeneratedHost("storefront", shopID))
+		deploy.WithCloudFqdn("acme.example")), work(), &with))
 
 	require.Contains(t, with.String(), "acme.example")
 	require.NotContains(t, with.String(), "<cloud fqdn>")
 
-	// And the completed name is what manifests claims, so a gateway
-	// resolving a Host header finds it.
-	project, environment, err := told.ResolveHost(t.Context(), schema.GeneratedHost("storefront", shopID)+".acme.example")
+	// And the completed name — the label under the project, environment, org and the
+	// region it is placed in, in the cloud's zone — is what manifests claims, so a gateway resolving a Host
+	// header finds it, and what the pointer hands a reader.
+	compiled, err := deploy.Compiled(shopID, dir, "main")
+	require.NoError(t, err)
+	var label string
+	for _, h := range compiled["prod"].Hosts() {
+		if h.Generated && h.Name == "storefront" {
+			label = h.Fqdn
+		}
+	}
+	require.Len(t, label, schema.GeneratedLabelLength)
+	name := label + ".shop.prod.acme.region-1.acme.example"
+
+	project, environment, err := told.ResolveHost(t.Context(), name)
+	require.NoError(t, err, "%s", with.String())
+	require.Equal(t, shopID, project)
+	require.Equal(t, "prod", environment)
+
+	pointer, err := told.Resolve(t.Context(), shopID, "prod")
+	require.NoError(t, err)
+	require.Contains(t, pointer.Hosts, name)
+}
+
+// A cloud with no regions spells a generated name with no region in it.
+func TestAGeneratedNameInACloudWithNoRegionsHasNoRegion(t *testing.T) {
+	const gatewayID = "6c30eb10-4634-8310-8e9c-8870a6c02bc2"
+	co := &checkout{dir: configDir(t, map[string]string{
+		"project.yaml":        viewProject,
+		"package/whoami.yaml": "id: e9c3b134-c408-42d5-9948-860c2fa867b4\ntype: oci\nsource:\n    image: traefik/whoami@sha256:43a68d10b9dfcfc3ffbfe4dd42100dc9aeaf29b3a5636c856337a5940f1b4f1c\n",
+		"service/whoami.yaml": "id: f33f78cd-2b7c-4551-97dc-8964105a2a19\npackage:\n    name: whoami\nports:\n    http:\n        number: 80\nexecution:\n    memory: 64MB\nscale:\n    min: 0\n    max: 1\n",
+		"gateway/front.yaml":  "id: " + gatewayID + "\nroutes:\n    - path: /\n      match: prefix\n      handler:\n          service:\n              name: whoami\n              port: http\n",
+	})}
+	r := registry(t)
+	d, err := deploy.New(
+		deploy.WithProjects(projects{config: "github.com/acme/shop-config"}),
+		deploy.WithCheckout(co),
+		deploy.WithManifests(r),
+		deploy.WithDomains(provenAll()),
+		deploy.WithCloudFqdn("acme.example"))
+	require.NoError(t, err)
+	var log out
+	require.NoError(t, pushed(t.Context(), d, work(), &log))
+
+	name := schema.GeneratedLabel(gatewayID) + ".shop.prod.acme.acme.example"
+	pointer, err := r.Resolve(t.Context(), shopID, "prod")
+	require.NoError(t, err)
+	require.Equal(t, []string{name}, pointer.Hosts, "%s", log.String())
+
+	project, environment, err := r.ResolveHost(t.Context(), name)
 	require.NoError(t, err)
 	require.Equal(t, shopID, project)
 	require.Equal(t, "prod", environment)
@@ -586,26 +607,6 @@ func TestAnUnprovenZoneIsRefusedBeforeAnythingPublishes(t *testing.T) {
 
 	_, err = deploy.New(deploy.WithDomains(nil))
 	require.ErrorContains(t, err, "domains must not be nil")
-}
-
-func TestAGeneratedNameTheAllocatorRefusesPublishesNothing(t *testing.T) {
-	dir := fixture(t, basicFixture)
-	held := schema.GeneratedHost("storefront", shopID) + ".acme.example"
-	for name, names := range map[string]*zoned{
-		"held by another project": {zone: "acme.example", taken: map[string]bool{held: true}},
-		"answered short":          {zone: "acme.example", short: true},
-	} {
-		t.Run(name, func(t *testing.T) {
-			r := registry(t)
-			err := pushed(t.Context(), builder(t, &checkout{dir: dir}, r, deploy.WithAllocator(names)), work(), &out{})
-			require.ErrorIs(t, err, deploy.ErrUnallocated)
-			_, err = r.Resolve(t.Context(), shopID, "prod")
-			require.ErrorIs(t, err, manifests.ErrNotPublished, "nothing is published with a name the cloud did not give")
-		})
-	}
-
-	_, err := deploy.New(deploy.WithAllocator(nil))
-	require.ErrorContains(t, err, "allocator must not be nil")
 }
 
 func TestAProvenZonePublishes(t *testing.T) {

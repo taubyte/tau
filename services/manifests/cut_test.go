@@ -213,7 +213,17 @@ func TestManifestsRoundTrip(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, m, got)
 
-	for _, bad := range []string{"", "nope", "manifest 1\nview a\n", "manifest 1\nwhat\n", "manifest 1\nproject p\n", "manifest 1\nrevision -1\nobject o\n"} {
+	m.Hosts = map[string][]string{"": {"a.example.com", "b.example.com"}}
+	got, err = decodeManifest(encodeManifest(m))
+	require.NoError(t, err)
+	require.Equal(t, m, got, "a whole publication's names")
+	m.Whole, m.Views = false, map[string]ObjectID{"eu": "1"}
+	m.Hosts = map[string][]string{"eu": {"x.eu.cloud"}, "us": {"x.us.cloud", "y.us.cloud"}}
+	got, err = decodeManifest(encodeManifest(m))
+	require.NoError(t, err)
+	require.Equal(t, m, got, "each destination's names")
+
+	for _, bad := range []string{"", "nope", "manifest 1\nview a\n", "manifest 1\nwhat\n", "manifest 1\nproject p\n", "manifest 1\nrevision -1\nobject o\n", "manifest 1\nobject o\nhost eu \n", "manifest 1\nobject o\nhost \n"} {
 		_, err := decodeManifest([]byte(bad))
 		require.ErrorIs(t, err, ErrMalformedPointer, "%q", bad)
 	}
@@ -276,4 +286,42 @@ func (f *failing) List(c context.Context, prefix string) ([]string, error) {
 		return nil, errFailing
 	}
 	return f.MemStore.List(c, prefix)
+}
+
+// Each destination is handed the names it answers on, and a whole publication's
+// pointer the names it was published with: a generated name is complete only there.
+func TestADestinationIsHandedItsOwnNames(t *testing.T) {
+	r, _ := newRegister(t)
+	_, err := r.Publish(ctx, Publication{Project: "shop", Environment: "prod", Revision: 1, Compiled: []byte("whole"),
+		Hosts: []string{"a.eu.cloud", "a.us.cloud", "Shop.Example.com."},
+		Views: []View{
+			{Destination: "eu", Compiled: []byte("eu view"), Hosts: []string{"a.eu.cloud", "shop.example.com"}},
+			{Destination: "us", Compiled: []byte("us view"), Hosts: []string{"A.us.cloud.", "shop.example.com"}},
+		}})
+	require.NoError(t, err)
+
+	eu, err := r.ResolveView(ctx, "shop", "prod", "eu")
+	require.NoError(t, err)
+	require.Equal(t, []string{"a.eu.cloud", "shop.example.com"}, eu.Hosts)
+	us, err := InRegion(r, "us").Resolve(ctx, "shop", "prod")
+	require.NoError(t, err)
+	require.Equal(t, []string{"a.us.cloud", "shop.example.com"}, us.Hosts, "canonical, as every name manifests keeps")
+
+	m, _, err := r.Manifest(ctx, "shop", "prod")
+	require.NoError(t, err)
+	require.Equal(t, map[string][]string{"eu": eu.Hosts, "us": us.Hosts}, m.Hosts)
+
+	pointer, err := r.Resolve(ctx, "shop", "prod")
+	require.NoError(t, err)
+	require.Equal(t, []string{"a.eu.cloud", "a.us.cloud", "shop.example.com"}, pointer.Hosts)
+
+	_, err = r.Publish(ctx, Publication{Project: "shop", Environment: "prod", Revision: 2, Compiled: []byte("whole 2"), Hosts: []string{"b.cloud"}})
+	require.NoError(t, err)
+	whole, err := r.ResolveView(ctx, "shop", "prod", "anywhere")
+	require.NoError(t, err)
+	require.Equal(t, []string{"b.cloud"}, whole.Hosts, "every destination reads a whole publication's names")
+
+	_, err = r.Publish(ctx, Publication{Project: "shop", Environment: "prod", Revision: 3, Compiled: []byte("whole 3"),
+		Views: []View{{Destination: "eu", Compiled: []byte("eu 3"), Hosts: []string{"bad/name"}}}})
+	require.ErrorIs(t, err, ErrSeparator)
 }
