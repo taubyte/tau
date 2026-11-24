@@ -148,7 +148,7 @@ type Config struct {
 	// unbounded allocation on a public listener.
 	MaxBody int64
 
-	// CacheBudget bounds the bytes of answers kept for routes that say `cache:`.
+	// CacheBudget bounds the bytes of answers kept for gateways that say `caching:`.
 	// Default DefaultCacheBudget.
 	CacheBudget int64
 

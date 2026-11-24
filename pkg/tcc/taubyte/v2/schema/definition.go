@@ -12,6 +12,7 @@ package schema
 import (
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"sync"
 
@@ -34,7 +35,8 @@ func resource(attrs []*Attribute, opts ...any) *Node {
 // attachAccess wires access once the vocabulary exists, mutating the nodes the
 // namespace levels share:
 //
-//	every kind          gains the access groups (what it reaches)
+//	every kind          gains the access groups (what it reaches), but those it
+//	                    says it has NoAccessTo
 //	a kind with Ops()   also gains an authorizer (who decides what reaches it)
 func attachAccess() {
 	groups := accessGroups()
@@ -51,7 +53,12 @@ func attachAccess() {
 			continue // a scope container holds resources, not access
 		}
 		iter.Nested = true
-		iter.Children = append(iter.Children, groups...)
+		denied := deniedAccess(iter)
+		for _, group := range groups {
+			if !slices.Contains(denied, group.Match.(string)) {
+				iter.Children = append(iter.Children, group)
+			}
+		}
 
 		if VerbsOfIter(iter) != nil {
 			iter.Attributes = append(iter.Attributes, authz...)
@@ -69,16 +76,17 @@ func attachLowerable() {
 			continue
 		}
 		if iter := g.Children[0]; len(interp.LoweringsOf(iter)) > 0 {
-			children := append([]*Node{}, iter.Children...)
-			// Every kind but its own: with its own group in the after shape, an access entry
-			// naming another agent (`agent: {support: {ops: [invoke]}}`) would also read as a
+			// What it lowers into, and only that: the compiled container keys each by id
+			// under its kind, which an access group of the same kind shares, the engine
+			// merging the two declarations. Never its own kind: an access entry naming
+			// another agent (`agent: {support: {ops: [invoke]}}`) would also read as a
 			// directory of contained agents.
 			own, _ := g.Match.(string)
+			children := append([]*Node{}, iter.Children...)
 			for _, r := range V2Resources {
-				if key, _ := r.Match.(string); key == own {
-					continue
+				if key, _ := r.Match.(string); key != own && slices.Contains(interp.Produces(iter), key) {
+					children = append(children, r)
 				}
-				children = append(children, r)
 			}
 			after := DefineIterGroup(iter.Attributes, children...).With(Leaf("meta"))
 			after.Nested = iter.Nested
@@ -1209,9 +1217,9 @@ var V2Resources = []*Node{
 				// What the gateway keeps of an answer, so a name served in many regions answers
 				// where the caller is without asking a handler that may run in one. A release is
 				// a new key, so a deploy is never answered from the one before.
-				Duration(Key("cache", "ttl"), PerEnv(), InSection("cache"),
+				Duration(Key("caching", "ttl"), PerEnv(), InSection("caching"),
 					Doc("Cache For", "Keep a GET or HEAD answer this long when the handler's Cache-Control does not say; its s-maxage or max-age wins, and no-store, private or a Set-Cookie keeps it out. Omitted keeps nothing.")),
-				StringSlice(Key("cache", "vary"), InSection("cache"),
+				StringSlice(Key("caching", "vary"), InSection("caching"),
 					Doc("Vary On", "Request headers that make two answers different, besides the method, path and query.")),
 
 				String(Key("transformer", "name"), IsVariableName(), Ref("function", ByName()), InSection("transformer"),
@@ -1234,7 +1242,8 @@ var V2Resources = []*Node{
 			Answers(),
 			secIdentity,
 			Section("routes", "Routes", "The paths served, tried in order, and what serves each."),
-			Section("cache", "Cache", "What this name keeps of an answer, and for how long."),
+			Section("caching", "Caching", "What this name keeps of an answer, and for how long."),
+			NoAccessTo("cache"),
 			Section("transformer", "Transformer", "The function every request passes through first."),
 			Section("policy", "Policy", "Who may reach this, and how often — the authorizer, CORS and rate limiting."),
 			Resource("gateway", "Gateway", "Gateway", "gateway"),
@@ -1594,6 +1603,8 @@ var V2Resources = []*Node{
 			GroupDoc("An LLM loop with tools. What it may call is what it declares access to — there is no second list."), Icon("agent"), Category("compute"), Footprint(),
 			secIdentity, secAccess, secConfig, secNetwork, secLimits, secSource,
 			Section("model", "Model", "Which model answers, and what it is told."),
+			// Its `model` names the model it runs, so it has no access group of that name.
+			NoAccessTo("model"),
 			Section("memory", "Memory", "What it remembers, and how wide the vectors are."),
 			Ops(WriteOp("invoke")),
 

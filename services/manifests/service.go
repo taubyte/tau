@@ -129,7 +129,7 @@ func withServerOptions(opts ...rpc.ServerOption) option {
 }
 
 var (
-	ErrNoStore = errors.New("manifests: a register with no store holds nothing")
+	ErrNoStore = errors.New("manifests: manifests with no store holds nothing")
 	ErrNoPeer  = errors.New("manifests: no host to answer on")
 )
 

@@ -57,7 +57,7 @@ func TestWhatMayBeWrittenPerEnvironment(t *testing.T) {
 		"workflow/concurrency", "workflow/timeout",
 
 		// WHAT A NAME KEEPS OF AN ANSWER: preview may keep nothing.
-		"gateway/cache/ttl",
+		"gateway/caching/ttl",
 
 		// THE BRANCH A GIT SOURCE READS, on every kind that can take one.
 		// `environments[].branches` already binds branches to a deployment, and

@@ -28,7 +28,7 @@ func caching(t *testing.T, vary ...string) []byte {
 		for _, route := range gw["routes"].([]any) {
 			delete(route.(map[string]any), "methods")
 		}
-		gw["cache"] = map[string]any{"ttl": int64(time.Minute), "vary": vary}
+		gw["caching"] = map[string]any{"ttl": int64(time.Minute), "vary": vary}
 	}
 	require.True(t, found)
 

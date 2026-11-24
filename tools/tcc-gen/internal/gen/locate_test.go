@@ -48,11 +48,11 @@ func TestACapturedBranchIsReportedAsTheDiscriminator(t *testing.T) {
 	require.Equal(t, []string{"routes", "router"}, routing.Branch,
 		"declaration order, which is the order an author reads them in")
 
-	// A PLAIN SEGMENT IS NOT A BRANCH. `cache/ttl` is authored under literals, so
+	// A PLAIN SEGMENT IS NOT A BRANCH. `caching/ttl` is authored under literals, so
 	// there is nothing to choose and nothing to report.
-	ttl := locationOf(t, "gateway", "cache/ttl")
+	ttl := locationOf(t, "gateway", "caching/ttl")
 	require.Empty(t, ttl.Branch)
-	require.Equal(t, "cache/ttl", strings.Join(ttl.Authored, "/"))
+	require.Equal(t, "caching/ttl", strings.Join(ttl.Authored, "/"))
 }
 
 func TestTheReaderIsChosenByTheDeclaredType(t *testing.T) {

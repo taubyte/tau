@@ -67,7 +67,7 @@ type Service struct {
 	// issuer orders a certificate. See tls.go.
 	issuer Issuer
 
-	// answers is what routes that say `cache:` keep. See cache.go.
+	// answers is what gateways that say `caching:` keep. See cache.go.
 	answers *answers
 
 	// cands memoises gatewayAt, a candKey's candidate: a compiled project never

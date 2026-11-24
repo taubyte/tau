@@ -13,7 +13,7 @@ import (
 	"github.com/taubyte/tau/services/manifests"
 )
 
-// A route that says `cache:` has its GET and HEAD answers kept here, so a name served
+// A gateway that says `caching:` has its GET and HEAD answers kept here, so a name served
 // in many regions answers where the caller is without asking a handler that may run
 // in one. What is kept is bounded by bytes, least recently used out first.
 //
@@ -113,7 +113,7 @@ func (a *answers) drop(e *list.Element) {
 // cacheKey is the key a request's answer is kept under, and whether the gateway keeps
 // answers to it at all.
 func cacheKey(m match, release manifests.ObjectID, host string, r *http.Request, req *invoke.Request) (answerKey, bool) {
-	cache := m.gateway.Cache
+	cache := m.gateway.Caching
 	if cache.Ttl == nil || *cache.Ttl <= 0 {
 		return answerKey{}, false
 	}
@@ -196,4 +196,4 @@ func (s *Service) keep(w http.ResponseWriter, key answerKey, ttl time.Duration, 
 }
 
 // routeTtl is the gateway's ttl; cacheKey has said it is set.
-func routeTtl(g specs.Gateway) time.Duration { return *g.Cache.Ttl }
+func routeTtl(g specs.Gateway) time.Duration { return *g.Caching.Ttl }

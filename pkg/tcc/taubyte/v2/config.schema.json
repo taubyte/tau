@@ -67,50 +67,6 @@
           "x-tau-section": "identity"
         },
         "model": {
-          "additionalProperties": {
-            "description": "A model this resource reaches, and what it may do to it.",
-            "properties": {
-              "name": {
-                "description": "The target's real name, when it differs from the label above — only needed to reach two resources that share a name in different namespaces. Omitted means the label above is the name.",
-                "pattern": "^[a-zA-Z_][a-zA-Z0-9_]*$",
-                "title": "Name",
-                "type": "string",
-                "x-tau-section": "access"
-              },
-              "namespace": {
-                "description": "Where it lives. \"/billing\" is absolute, from the project root; \"eu\" is relative to this resource's own namespace (or the root, for a resource at the root). Omitted means this resource's own scope, then its parents.",
-                "pattern": "^(|/|/?[a-zA-Z_][a-zA-Z0-9_]*(/[a-zA-Z_][a-zA-Z0-9_]*)*)$",
-                "title": "Namespace",
-                "type": "string",
-                "x-tau-section": "access"
-              },
-              "ops": {
-                "description": "What this resource asks to do to it: infer. The target decides what it actually gets — see that resource's authorizer.",
-                "items": {
-                  "enum": [
-                    "infer"
-                  ],
-                  "type": "string"
-                },
-                "title": "Ops",
-                "type": "array",
-                "x-tau-section": "access"
-              },
-              "timeout": {
-                "description": "How long one operation on it may take before it is given up on.",
-                "pattern": "^[-+]?(([0-9]+(\\.[0-9]+)?d([0-9]+(\\.[0-9]+)?(ns|us|µs|ms|s|m|h))*)|([0-9]+(\\.[0-9]+)?(ns|us|µs|ms|s|m|h))+|0)$",
-                "title": "Timeout",
-                "type": "string",
-                "x-tau-scalar": "duration",
-                "x-tau-section": "access"
-              }
-            },
-            "required": [
-              "ops"
-            ],
-            "type": "object"
-          },
-          "description": "A model this resource reaches, and what it may do to it.",
           "properties": {
             "namespace": {
               "description": "Where that model lives. Omitted means this agent's own scope, then its parents.",
@@ -9119,55 +9075,7 @@
           "x-tau-required": true,
           "x-tau-section": "routes"
         },
-        "cache": {
-          "additionalProperties": {
-            "description": "A cache this resource reaches, and what it may do to it.",
-            "properties": {
-              "name": {
-                "description": "The target's real name, when it differs from the label above — only needed to reach two resources that share a name in different namespaces. Omitted means the label above is the name.",
-                "pattern": "^[a-zA-Z_][a-zA-Z0-9_]*$",
-                "title": "Name",
-                "type": "string",
-                "x-tau-section": "access"
-              },
-              "namespace": {
-                "description": "Where it lives. \"/billing\" is absolute, from the project root; \"eu\" is relative to this resource's own namespace (or the root, for a resource at the root). Omitted means this resource's own scope, then its parents.",
-                "pattern": "^(|/|/?[a-zA-Z_][a-zA-Z0-9_]*(/[a-zA-Z_][a-zA-Z0-9_]*)*)$",
-                "title": "Namespace",
-                "type": "string",
-                "x-tau-section": "access"
-              },
-              "ops": {
-                "description": "What this resource asks to do to it: get, list, watch, put, delete. The target decides what it actually gets — see that resource's authorizer.",
-                "items": {
-                  "enum": [
-                    "get",
-                    "list",
-                    "watch",
-                    "put",
-                    "delete"
-                  ],
-                  "type": "string"
-                },
-                "title": "Ops",
-                "type": "array",
-                "x-tau-section": "access"
-              },
-              "timeout": {
-                "description": "How long one operation on it may take before it is given up on.",
-                "pattern": "^[-+]?(([0-9]+(\\.[0-9]+)?d([0-9]+(\\.[0-9]+)?(ns|us|µs|ms|s|m|h))*)|([0-9]+(\\.[0-9]+)?(ns|us|µs|ms|s|m|h))+|0)$",
-                "title": "Timeout",
-                "type": "string",
-                "x-tau-scalar": "duration",
-                "x-tau-section": "access"
-              }
-            },
-            "required": [
-              "ops"
-            ],
-            "type": "object"
-          },
-          "description": "A cache this resource reaches, and what it may do to it.",
+        "caching": {
           "properties": {
             "ttl": {
               "description": "Keep a GET or HEAD answer this long when the handler's Cache-Control does not say; its s-maxage or max-age wins, and no-store, private or a Set-Cookie keeps it out. Omitted keeps nothing.",
@@ -9175,7 +9083,7 @@
               "title": "Cache For",
               "type": "string",
               "x-tau-scalar": "duration",
-              "x-tau-section": "cache"
+              "x-tau-section": "caching"
             },
             "vary": {
               "description": "Request headers that make two answers different, besides the method, path and query.",
@@ -9184,7 +9092,7 @@
               },
               "title": "Vary On",
               "type": "array",
-              "x-tau-section": "cache"
+              "x-tau-section": "caching"
             }
           },
           "type": "object"
@@ -10403,8 +10311,8 @@
         },
         {
           "description": "What this name keeps of an answer, and for how long.",
-          "id": "cache",
-          "title": "Cache"
+          "id": "caching",
+          "title": "Caching"
         },
         {
           "description": "The function every request passes through first.",

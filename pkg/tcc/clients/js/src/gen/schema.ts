@@ -2754,23 +2754,23 @@ export class GatewayConfig extends ResourceConfig {
   }
 
   async ttl(): Promise<string | undefined> {
-    return (await this.s.binding.get(this.s.handle, this.res, ["cache", "ttl"])) as string | undefined;
+    return (await this.s.binding.get(this.s.handle, this.res, ["caching", "ttl"])) as string | undefined;
   }
   setTtl(v: string): Promise<void> {
-    return this.s.binding.set(this.s.handle, this.res, ["cache", "ttl"], v);
+    return this.s.binding.set(this.s.handle, this.res, ["caching", "ttl"], v);
   }
   unsetTtl(): Promise<void> {
-    return this.s.binding.delete(this.s.handle, this.res, ["cache", "ttl"]);
+    return this.s.binding.delete(this.s.handle, this.res, ["caching", "ttl"]);
   }
 
   async vary(): Promise<string[] | undefined> {
-    return (await this.s.binding.get(this.s.handle, this.res, ["cache", "vary"])) as string[] | undefined;
+    return (await this.s.binding.get(this.s.handle, this.res, ["caching", "vary"])) as string[] | undefined;
   }
   setVary(v: string[]): Promise<void> {
-    return this.s.binding.set(this.s.handle, this.res, ["cache", "vary"], v);
+    return this.s.binding.set(this.s.handle, this.res, ["caching", "vary"], v);
   }
   unsetVary(): Promise<void> {
-    return this.s.binding.delete(this.s.handle, this.res, ["cache", "vary"]);
+    return this.s.binding.delete(this.s.handle, this.res, ["caching", "vary"]);
   }
 
   async transformerName(): Promise<string | undefined> {

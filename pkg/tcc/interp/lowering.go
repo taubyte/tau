@@ -362,6 +362,17 @@ func LoweredRoot(root *engine.Node) *engine.Node {
 	return rewrite(root, nil, "")
 }
 
+// Produces is every kind n's lowerings produce, in the order declared.
+func Produces(n *engine.Node) []string {
+	var out []string
+	for _, l := range LoweringsOf(n) {
+		if !slices.Contains(out, l.into) {
+			out = append(out, l.into)
+		}
+	}
+	return out
+}
+
 func produces(container *engine.Node, kind string) bool {
 	return slices.ContainsFunc(LoweringsOf(container), func(l Lowering) bool { return l.into == kind })
 }

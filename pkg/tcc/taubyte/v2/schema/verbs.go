@@ -191,6 +191,18 @@ func accessGroups() []*Node {
 	return out
 }
 
+// NoAccessTo is a kind that never reaches these kinds, so it is given no access
+// group for them: a gateway routes to handlers and keeps its own answers, and
+// has nothing to do to a cache.
+func NoAccessTo(kinds ...string) NodeOption { return GroupAnnotate(noAccessKey, kinds) }
+
+const noAccessKey = "noaccess"
+
+func deniedAccess(iter *Node) []string {
+	denied, _ := iter.Meta[noAccessKey].([]string)
+	return denied
+}
+
 // article prefixes a kind with a capitalized indefinite article.
 func article(kind string) string {
 	if kind != "" && strings.ContainsRune("aeiouAEIOU", rune(kind[0])) {

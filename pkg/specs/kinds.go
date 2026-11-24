@@ -1875,7 +1875,7 @@ const (
 // Gateway is that kind, read from a compiled object.
 type Gateway struct {
 	Authorizer  Authorizer
-	Cache       GatewayCache
+	Caching     GatewayCaching
 	Cors        GatewayCors
 	Description string
 	Id          string
@@ -1892,7 +1892,7 @@ type Gateway struct {
 func ReadGateway(r Resource) Gateway {
 	var out Gateway
 	out.Authorizer = ReadAuthorizer(r)
-	out.Cache = ReadGatewayCache(r)
+	out.Caching = ReadGatewayCaching(r)
 	out.Cors = ReadGatewayCors(r)
 	out.Description = r.String("description")
 	out.Id = r.String("id")
@@ -1911,7 +1911,7 @@ func ReadGateway(r Resource) Gateway {
 // Gateway's keys, and the values its fields may hold.
 const (
 	GatewayKeyAuthorizer  = "authorizer"
-	GatewayKeyCache       = "cache"
+	GatewayKeyCaching     = "caching"
 	GatewayKeyCors        = "cors"
 	GatewayKeyDescription = "description"
 	GatewayKeyId          = "id"
@@ -1926,8 +1926,8 @@ const (
 	GatewayRoutingRouter  = "router"
 )
 
-// GatewayCache is the "cache" block of Gateway, read from a compiled object.
-type GatewayCache struct {
+// GatewayCaching is the "caching" block of Gateway, read from a compiled object.
+type GatewayCaching struct {
 	Ttl  *time.Duration
 	Vary []string
 
@@ -1936,20 +1936,20 @@ type GatewayCache struct {
 	Declared bool
 }
 
-// ReadGatewayCache decodes one from a resource.
-func ReadGatewayCache(r Resource) GatewayCache {
-	var out GatewayCache
-	out.Ttl = present[time.Duration](r.Duration("cache", "ttl"))
-	out.Vary = r.Strings("cache", "vary")
-	out.Declared = r.Has("cache", "ttl") ||
-		r.Has("cache", "vary")
+// ReadGatewayCaching decodes one from a resource.
+func ReadGatewayCaching(r Resource) GatewayCaching {
+	var out GatewayCaching
+	out.Ttl = present[time.Duration](r.Duration("caching", "ttl"))
+	out.Vary = r.Strings("caching", "vary")
+	out.Declared = r.Has("caching", "ttl") ||
+		r.Has("caching", "vary")
 	return out
 }
 
-// GatewayCache's keys, and the values its fields may hold.
+// GatewayCaching's keys, and the values its fields may hold.
 const (
-	GatewayCacheKeyTtl  = "cache/ttl"
-	GatewayCacheKeyVary = "cache/vary"
+	GatewayCachingKeyTtl  = "caching/ttl"
+	GatewayCachingKeyVary = "caching/vary"
 )
 
 // GatewayCors is the "cors" block of Gateway, read from a compiled object.
