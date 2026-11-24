@@ -6,16 +6,11 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	taupeer "github.com/taubyte/tau/p2p/peer"
 	"github.com/taubyte/tau/p2p/peer/peertest"
 	"github.com/taubyte/tau/pkg/invoke"
 	invokesecret "github.com/taubyte/tau/pkg/invoke/secret"
-	wasmtier "github.com/taubyte/tau/pkg/invoke/wasm"
 	"github.com/taubyte/tau/services/worker/cache"
 )
-
-// Only the wiring is tested here: one named database, opened on first need, closed
-// with the node.
 
 // grant is one cache entry as services/worker builds it.
 func grant(handle string, settings map[string]string) invoke.Grant {
@@ -25,47 +20,20 @@ func grant(handle string, settings map[string]string) invoke.Grant {
 	}
 }
 
-func backing(t *testing.T, mn *taupeer.Mocknet) (wasmtier.Caches, *memFactory) {
-	t.Helper()
-
-	n, _, factory := makeNode(t, mn, Config{Services: []string{Worker}})
-	c, err := cache.New(cacheStores{node: n.Service})
-	require.NoError(t, err)
-	return c, factory
-}
-
-func TestEveryCacheSharesOneDatabase(t *testing.T) {
-	mn := peertest.Net(t)
-	c, factory := backing(t, mn)
-	ctx := t.Context()
-
-	for _, handle := range []string{"shop/prod/QmA", "shop/prod/QmB", "other/prod/QmA"} {
-		_, err := c.Open(ctx, grant(handle, nil))
-		require.NoError(t, err)
-	}
-
-	opened, _ := factory.counts()
-	var caches int
-	for _, name := range opened {
-		if name == cacheDatabase {
-			caches++
-		}
-	}
-	require.Equal(t, 1, caches, "three caches, one database: %v", opened)
-}
-
-func TestTheCacheDatabaseIsClosedWithTheNode(t *testing.T) {
+// A cache is the primitives service's: the worker opens no database for one, and a
+// call on it is asked of the primitives service, refused here where none answers.
+func TestACacheIsAskedOfThePrimitivesService(t *testing.T) {
 	mn := peertest.Net(t)
 	n, _, factory := makeNode(t, mn, Config{Services: []string{Worker}})
-
-	c, err := cache.New(cacheStores{node: n.Service})
+	before, _ := factory.counts()
+	c, err := cache.New(n.syncs)
 	require.NoError(t, err)
-	_, err = c.Open(t.Context(), grant("shop/prod/QmA", nil))
+	opened, err := c.Open(t.Context(), grant("shop/prod/QmA", nil))
 	require.NoError(t, err)
-
-	require.NoError(t, n.Close())
-	_, closed := factory.counts()
-	require.Positive(t, closed)
+	_, err = opened.Get(t.Context(), "k")
+	require.Error(t, err, "no primitives service answers")
+	after, _ := factory.counts()
+	require.Equal(t, before, after, "the worker opened a database for a cache")
 }
 
 func TestOneVaultServesTheWorkerAndTheTier(t *testing.T) {

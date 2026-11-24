@@ -102,7 +102,30 @@ func Open(ctx context.Context, store Store, cfg Config, opts ...Option) (*Cache,
 	if store == nil {
 		return nil, ErrNoStore
 	}
+	c := newCache(store, cfg, opts...)
+	if err := c.seed(ctx); err != nil {
+		return nil, err
+	}
+	return c, nil
+}
 
+// OpenReplicated is Open over a replicated copy, told of every write the copy keeps
+// from another node, so this node's listing and ceiling count what the others wrote.
+// It is told before it seeds: a write landing between the two is learnt twice, never
+// missed.
+func OpenReplicated(ctx context.Context, r *Replicated, cfg Config, opts ...Option) (*Cache, error) {
+	if r == nil {
+		return nil, ErrNoStore
+	}
+	c := newCache(r, cfg, opts...)
+	r.hear(c)
+	if err := c.seed(ctx); err != nil {
+		return nil, err
+	}
+	return c, nil
+}
+
+func newCache(store Store, cfg Config, opts ...Option) *Cache {
 	c := &Cache{
 		store:  store,
 		prefix: strings.TrimSuffix(cfg.Prefix, "/") + "/",
@@ -114,11 +137,7 @@ func Open(ctx context.Context, store Store, cfg Config, opts ...Option) (*Cache,
 	for _, apply := range opts {
 		apply(c)
 	}
-
-	if err := c.seed(ctx); err != nil {
-		return nil, err
-	}
-	return c, nil
+	return c
 }
 
 // seed reads what this node already holds.
@@ -145,11 +164,47 @@ func (c *Cache) seed(ctx context.Context) error {
 			continue
 		}
 
-		written, expires, value := decode(raw)
-		c.index[key] = entry{size: sizeOf(key, value), written: written, expires: expires}
-		c.used += c.index[key].size
+		c.learn(key, raw)
 	}
 	return nil
+}
+
+// learn counts one entry as the store holds it, replacing what was counted of it.
+func (c *Cache) learn(key string, raw []byte) {
+	written, expires, value := decode(raw)
+	e := entry{size: sizeOf(key, value), written: written, expires: expires}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if old, ok := c.index[key]; ok {
+		c.used -= old.size
+	}
+	c.index[key] = e
+	c.used += e.size
+}
+
+// Heard counts a write another node made, as its copy kept it (Heard).
+func (c *Cache) Heard(full string, raw []byte, deleted bool) {
+	key, ok := strings.CutPrefix(full, c.prefix)
+	switch {
+	case !ok || key == "":
+	case deleted || len(raw) < headerSize:
+		c.forget(key)
+	default:
+		c.learn(key, raw)
+	}
+}
+
+// Spent reports whether nothing in the cache is live: every entry has expired, or
+// there is none.
+func (c *Cache) Spent() bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	for _, e := range c.index {
+		if !c.expired(e.expires) {
+			return false
+		}
+	}
+	return true
 }
 
 // Get returns a value, or ErrNotFound. An expired entry is a miss and is deleted

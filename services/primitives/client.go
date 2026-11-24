@@ -2,6 +2,7 @@ package primitives
 
 import (
 	"context"
+	"errors"
 	"strconv"
 	"time"
 
@@ -38,6 +39,16 @@ type Consumers interface {
 	Depth(ctx context.Context, grant invoke.Grant) (Depth, error)
 }
 
+// Caches is the cache seam: one entry at a time of the cache a grant names. A miss
+// carries pkg/invoke/wasm's ErrNotFound, a value larger than the whole cache its
+// ErrTooLarge.
+type Caches interface {
+	CacheGet(ctx context.Context, grant invoke.Grant, key string) ([]byte, error)
+	CachePut(ctx context.Context, grant invoke.Grant, key string, value []byte) error
+	CacheDelete(ctx context.Context, grant invoke.Grant, key string) error
+	CacheList(ctx context.Context, grant invoke.Grant, prefix string) ([]string, error)
+}
+
 // Clocks is the tasking seam: one window of the clock, handed to a node that
 // generates and distributes what it owes. *Tier and *Client both answer it.
 type Clocks interface {
@@ -58,6 +69,7 @@ var (
 	_ wasmtier.Logs   = (*Tier)(nil)
 	_ Consumers       = (*Tier)(nil)
 	_ Clocks          = (*Tier)(nil)
+	_ Caches          = (*Tier)(nil)
 )
 
 // CronTask takes one window of the clock in this process, through crons.accept with a
@@ -137,6 +149,66 @@ func (t *Tier) Read(ctx context.Context, grant invoke.Grant, after string, limit
 	return read, tierError(err)
 }
 
+func (t *Tier) CacheGet(ctx context.Context, grant invoke.Grant, key string) ([]byte, error) {
+	at, err := addressFrom(grant.Handle)
+	if err != nil {
+		return nil, cacheArm(tierError(err))
+	}
+	value, err := t.service.cacheGet(ctx, at, key)
+	var leaders []byte
+	if sent, there := t.service.onLeader(ctx, err, func(c *Client) (e error) { leaders, e = c.CacheGet(ctx, grant, key); return e }); sent {
+		return leaders, there
+	}
+	return value, cacheArm(tierError(err))
+}
+
+func (t *Tier) CachePut(ctx context.Context, grant invoke.Grant, key string, value []byte) error {
+	at, err := addressFrom(grant.Handle)
+	if err != nil {
+		return cacheArm(tierError(err))
+	}
+	err = t.service.cachePut(ctx, at, key, value)
+	if sent, there := t.service.onLeader(ctx, err, func(c *Client) error { return c.CachePut(ctx, grant, key, value) }); sent {
+		return there
+	}
+	return cacheArm(tierError(err))
+}
+
+func (t *Tier) CacheDelete(ctx context.Context, grant invoke.Grant, key string) error {
+	at, err := addressFrom(grant.Handle)
+	if err != nil {
+		return cacheArm(tierError(err))
+	}
+	err = t.service.cacheDelete(ctx, at, key)
+	if sent, there := t.service.onLeader(ctx, err, func(c *Client) error { return c.CacheDelete(ctx, grant, key) }); sent {
+		return there
+	}
+	return cacheArm(tierError(err))
+}
+
+func (t *Tier) CacheList(ctx context.Context, grant invoke.Grant, prefix string) ([]string, error) {
+	at, err := addressFrom(grant.Handle)
+	if err != nil {
+		return nil, cacheArm(tierError(err))
+	}
+	keys, err := t.service.cacheList(ctx, at, prefix)
+	var leaders []string
+	if sent, there := t.service.onLeader(ctx, err, func(c *Client) (e error) { leaders, e = c.CacheList(ctx, grant, prefix); return e }); sent {
+		return leaders, there
+	}
+	return keys, cacheArm(tierError(err))
+}
+
+// cacheArm is the cache's own arm for a value too large: a guest's cache has a
+// variant for a value larger than the whole cache, which the record ceiling's arm
+// is not.
+func cacheArm(err error) error {
+	if errors.Is(err, wasmtier.ErrRecordTooLarge) {
+		return armed(wasmtier.ErrTooLarge, err)
+	}
+	return err
+}
+
 // Client reaches a primitives service.
 type Client struct {
 	conn *rpc.Client
@@ -163,6 +235,7 @@ var (
 	_ wasmtier.Logs   = (*Client)(nil)
 	_ Consumers       = (*Client)(nil)
 	_ Clocks          = (*Client)(nil)
+	_ Caches          = (*Client)(nil)
 )
 
 // CronTask hands one window to the node this client reaches.
@@ -270,6 +343,48 @@ func (c *Client) Read(ctx context.Context, grant invoke.Grant, after string, lim
 		})
 	}
 	return records, nil
+}
+
+func (c *Client) CacheGet(ctx context.Context, grant invoke.Grant, key string) ([]byte, error) {
+	ref, err := refOf(grant)
+	if err != nil {
+		return nil, err
+	}
+	out, err := c.svc.CacheGet(ctx, hopped(ctx, &primitivesv1.CacheKey{Ref: ref, Key: key}))
+	if err != nil {
+		return nil, cacheArm(remoteError(err))
+	}
+	return out.Msg.GetValue(), nil
+}
+
+func (c *Client) CachePut(ctx context.Context, grant invoke.Grant, key string, value []byte) error {
+	ref, err := refOf(grant)
+	if err != nil {
+		return err
+	}
+	_, err = c.svc.CachePut(ctx, hopped(ctx, &primitivesv1.CachePutRequest{Ref: ref, Key: key, Value: value}))
+	return cacheArm(remoteError(err))
+}
+
+func (c *Client) CacheDelete(ctx context.Context, grant invoke.Grant, key string) error {
+	ref, err := refOf(grant)
+	if err != nil {
+		return err
+	}
+	_, err = c.svc.CacheDelete(ctx, hopped(ctx, &primitivesv1.CacheKey{Ref: ref, Key: key}))
+	return cacheArm(remoteError(err))
+}
+
+func (c *Client) CacheList(ctx context.Context, grant invoke.Grant, prefix string) ([]string, error) {
+	ref, err := refOf(grant)
+	if err != nil {
+		return nil, err
+	}
+	out, err := c.svc.CacheList(ctx, hopped(ctx, &primitivesv1.CacheListRequest{Ref: ref, Prefix: prefix}))
+	if err != nil {
+		return nil, cacheArm(remoteError(err))
+	}
+	return out.Msg.GetKeys(), nil
 }
 
 // refOf is the grant's handle as a Ref, refused here rather than sent as three

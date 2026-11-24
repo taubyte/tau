@@ -12,12 +12,10 @@ func TestEveryLazyOpenerAppendsItsCloserSafely(t *testing.T) {
 	mn := peertest.Net(t)
 	n, _, factory := makeNode(t, mn, Config{Services: []string{Worker}})
 
-	// Three different adapters appending at once, each holding its own mutex, so none
-	// excludes another; each is reached through its seam.
+	// Opens racing each other, each appending its closer through the node while the
+	// others do.
 	openers := []func() error{
 		func() error { _, err := admissionStores{node: n.Service}.Store(); return err },
-		func() error { _, err := volumeStores{node: n.Service}.Store(); return err },
-		func() error { _, err := cacheStores{node: n.Service}.Store(); return err },
 	}
 
 	const rounds = 8

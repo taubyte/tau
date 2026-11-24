@@ -8,6 +8,7 @@ import (
 	"connectrpc.com/connect"
 
 	"github.com/taubyte/tau/pkg/proto/codec"
+	"github.com/taubyte/tau/pkg/proto/gen/tau/cache/v1/cachev1connect"
 	primitivesv1 "github.com/taubyte/tau/pkg/proto/gen/tau/primitives/v1"
 	"github.com/taubyte/tau/pkg/proto/gen/tau/primitives/v1/primitivesv1connect"
 )
@@ -21,6 +22,7 @@ import (
 func (s *server) mount() http.Handler {
 	mux := http.NewServeMux()
 	mux.Handle(primitivesv1connect.NewPrimitivesServiceHandler(&handler{s}, codec.Option()))
+	mux.Handle(cachev1connect.NewCacheSyncServiceHandler(s.caches.copies, codec.Option()))
 	return counting{h: mux, n: &s.handling}
 }
 
@@ -115,6 +117,60 @@ func (h *handler) LogRead(ctx context.Context, req *connect.Request[primitivesv1
 		})
 	}
 	return connect.NewResponse(&primitivesv1.LogRecords{Records: out}), nil
+}
+
+func (h *handler) CacheGet(ctx context.Context, req *connect.Request[primitivesv1.CacheKey]) (*connect.Response[primitivesv1.CacheValue], error) {
+	ctx = hopsIn(ctx, req.Header())
+	at := addressOf(req.Msg.GetRef())
+	value, err := h.s.cacheGet(ctx, at, req.Msg.GetKey())
+	var leaders []byte
+	if sent, there := h.s.onLeader(ctx, err, func(c *Client) (e error) { leaders, e = c.CacheGet(ctx, at.grant(), req.Msg.GetKey()); return e }); sent {
+		value, err = leaders, there
+	}
+	if err != nil {
+		return nil, wire(err)
+	}
+	return connect.NewResponse(&primitivesv1.CacheValue{Value: value}), nil
+}
+
+func (h *handler) CachePut(ctx context.Context, req *connect.Request[primitivesv1.CachePutRequest]) (*connect.Response[primitivesv1.Empty], error) {
+	ctx = hopsIn(ctx, req.Header())
+	at := addressOf(req.Msg.GetRef())
+	err := h.s.cachePut(ctx, at, req.Msg.GetKey(), req.Msg.GetValue())
+	if sent, there := h.s.onLeader(ctx, err, func(c *Client) error { return c.CachePut(ctx, at.grant(), req.Msg.GetKey(), req.Msg.GetValue()) }); sent {
+		err = there
+	}
+	if err != nil {
+		return nil, wire(err)
+	}
+	return connect.NewResponse(&primitivesv1.Empty{}), nil
+}
+
+func (h *handler) CacheDelete(ctx context.Context, req *connect.Request[primitivesv1.CacheKey]) (*connect.Response[primitivesv1.Empty], error) {
+	ctx = hopsIn(ctx, req.Header())
+	at := addressOf(req.Msg.GetRef())
+	err := h.s.cacheDelete(ctx, at, req.Msg.GetKey())
+	if sent, there := h.s.onLeader(ctx, err, func(c *Client) error { return c.CacheDelete(ctx, at.grant(), req.Msg.GetKey()) }); sent {
+		err = there
+	}
+	if err != nil {
+		return nil, wire(err)
+	}
+	return connect.NewResponse(&primitivesv1.Empty{}), nil
+}
+
+func (h *handler) CacheList(ctx context.Context, req *connect.Request[primitivesv1.CacheListRequest]) (*connect.Response[primitivesv1.CacheKeys], error) {
+	ctx = hopsIn(ctx, req.Header())
+	at := addressOf(req.Msg.GetRef())
+	keys, err := h.s.cacheList(ctx, at, req.Msg.GetPrefix())
+	var leaders []string
+	if sent, there := h.s.onLeader(ctx, err, func(c *Client) (e error) { leaders, e = c.CacheList(ctx, at.grant(), req.Msg.GetPrefix()); return e }); sent {
+		keys, err = leaders, there
+	}
+	if err != nil {
+		return nil, wire(err)
+	}
+	return connect.NewResponse(&primitivesv1.CacheKeys{Keys: keys}), nil
 }
 
 // CronTask takes one window of the clock. The answer is the whole of the

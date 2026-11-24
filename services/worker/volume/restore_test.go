@@ -26,9 +26,9 @@ func restorer(t *testing.T, root string, archive []byte) (*volume.Volumes, *said
 
 	store, index, log := newBlobs(), newRows(), &said{}
 	id := store.put(t, archive)
-	require.NoError(t, index.Put(t.Context(), recordedAt+"shop/prod/QmData", []byte(id)))
+	require.NoError(t, index.Record(t.Context(), "shop/prod/QmData", id))
 
-	v, err := volume.New(root, store, &opening{rows: index}, log)
+	v, err := volume.New(root, store, index, log)
 	require.NoError(t, err)
 	t.Cleanup(func() { v.Close() })
 	return v, log
@@ -174,13 +174,13 @@ func TestWhatElseFillsTheDiskWhileARestoreRunsCounts(t *testing.T) {
 			root := t.TempDir()
 			store, index := newBlobs(), newRows()
 			id := store.put(t, tarOf(t, map[string]string{"rows": noise(8 << 20)}))
-			require.NoError(t, index.Put(t.Context(), recordedAt+"shop/prod/QmData", []byte(id)))
+			require.NoError(t, index.Record(t.Context(), "shop/prod/QmData", id))
 
 			other := func() {}
 			if c.meantime {
 				other = func() { require.NoError(t, os.WriteFile(filepath.Join(root, "other"), []byte(noise(5<<20)), 0o600)) }
 			}
-			v, err := volume.New(root, &arriving{blobs: store, after: 2 << 20, then: other}, &opening{rows: index}, &said{})
+			v, err := volume.New(root, &arriving{blobs: store, after: 2 << 20, then: other}, index, &said{})
 			require.NoError(t, err)
 			t.Cleanup(func() { v.Close() })
 			volume.HoldTo(v, reserve.Floor{Space: 0.5, Measure: disk{root: root, bytes: 60 << 20, inodes: 100}.measure})

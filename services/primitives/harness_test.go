@@ -42,12 +42,17 @@ const (
 	chatterID = "62871793-c057-8eb4-bfd5-885ee6a302cd"
 	boundedID = "c8145734-f32a-84ca-992e-9eab2805b105"
 	sessionID = "d4e2740c-a91a-827f-a8f5-0e4e7b22b42b"
+	pagesID   = "5025e0de-a5af-4076-be30-e8a4f31c2404"
+	hotID     = "9a92a287-94ee-42a9-99e4-7bcccac57bbb"
+	mirrorID  = "0d0b3770-820f-4581-83f9-229eedb5b7e7"
+	rumorsID  = "3e5db10f-81de-4e57-906b-6cfb1d7a243b"
+	oddID     = "184e995c-3508-406b-add9-15e024b250bb"
 )
 
 // compiled is a project with every shape these tests need: two logs that must
 // not see each other, a queue, a queue that gives up after one delivery, a log
-// asking for a consensus this service does not keep, and a database — so a
-// refusal by name can be told from a refusal by type.
+// asking for a consensus this service does not keep, a database — so a refusal
+// by name can be told from a refusal by type — and a cache of every consensus.
 func compiled() []byte {
 	doc := map[string]any{
 		"object": map[string]any{
@@ -95,6 +100,13 @@ func compiled() []byte {
 					},
 				},
 			},
+			"cache": map[string]any{
+				pagesID:  map[string]any{"name": "pages", "consensus": "crdt", "ttl": float64(time.Minute)},
+				rumorsID: map[string]any{"name": "rumors", "consensus": "gossip"},
+				hotID:    map[string]any{"name": "hot", "consensus": "raft", "size": float64(64)},
+				mirrorID: map[string]any{"name": "mirror", "consensus": "raft", "replicated": true},
+				oddID:    map[string]any{"name": "odd", "consensus": "paxos"},
+			},
 			"database": map[string]any{
 				sessionID: map[string]any{
 					"name": "sessions", "type": "kv",
@@ -122,6 +134,16 @@ func compiled() []byte {
 				"branches/main/projects/" + projectID + "/sync/" + chatterID},
 			"projects/" + projectID + "/sync/fragile/links": []any{
 				"branches/main/projects/" + projectID + "/sync/" + deadID},
+			"projects/" + projectID + "/cache/pages/links": []any{
+				"branches/main/projects/" + projectID + "/cache/" + pagesID},
+			"projects/" + projectID + "/cache/hot/links": []any{
+				"branches/main/projects/" + projectID + "/cache/" + hotID},
+			"projects/" + projectID + "/cache/mirror/links": []any{
+				"branches/main/projects/" + projectID + "/cache/" + mirrorID},
+			"projects/" + projectID + "/cache/rumors/links": []any{
+				"branches/main/projects/" + projectID + "/cache/" + rumorsID},
+			"projects/" + projectID + "/cache/odd/links": []any{
+				"branches/main/projects/" + projectID + "/cache/" + oddID},
 			"projects/" + projectID + "/database/sessions/links": []any{
 				"branches/main/projects/" + projectID + "/database/" + sessionID},
 		},
@@ -139,6 +161,7 @@ func compiled() []byte {
 type network struct {
 	mn    *taupeer.Mocknet
 	nodes []*servicetest.Instance
+	reg   *manifeststest.Register
 }
 
 func newNetwork(t *testing.T) *network {
@@ -152,8 +175,8 @@ func newNetworkOf(t *testing.T, object []byte) *network {
 	t.Helper()
 	n := &network{mn: peertest.Net(t)}
 	if object != nil {
-		reg := manifeststest.Serve(t, n.instance(t))
-		reg.Publish(t, manifests.Publication{Project: projectID, Environment: "prod", Revision: 1, Compiled: object})
+		n.reg = manifeststest.Serve(t, n.instance(t))
+		n.reg.Publish(t, manifests.Publication{Project: projectID, Environment: "prod", Revision: 1, Compiled: object})
 	}
 	return n
 }

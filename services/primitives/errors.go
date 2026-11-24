@@ -40,6 +40,15 @@ var (
 	// ErrNotASync is an id that names something else — a database, a bucket.
 	ErrNotASync = errors.New("primitives: that id is not a sync resource")
 
+	// ErrNotACache is a cache call on an id naming something else.
+	ErrNotACache = errors.New("primitives: that id is not a cache")
+
+	// ErrNoEntry is a key the cache does not hold, or holds expired.
+	ErrNoEntry = errors.New("primitives: the cache holds no such entry")
+
+	// ErrNoKey is a cache call naming no key.
+	ErrNoKey = errors.New("primitives: no cache key")
+
 	// ErrWrongType is a queue call on a log, or the other way round. The two
 	// types are two operation surfaces and a log has nothing to claim. It is
 	// the CALLER's mistake, which is why it is told apart from the one below.
@@ -91,6 +100,10 @@ var (
 // never a miss. The group forms in the background rather than blocking a request on
 // raft.New's bootstrap timeout.
 var ErrForming = errors.New("primitives: this node's consensus is still forming")
+
+// ErrNoLinks is a cache whose copies are linked over pubsub, asked of a node with no
+// pubsub to link them over. Another node may serve it.
+var ErrNoLinks = errors.New("primitives: this node has no pubsub to link a cache's copies over")
 
 // ErrClosed is a call on a node that is shutting down. It is NOT ErrForming,
 // which is the distinction a caller acts on: told "forming" it retries here and

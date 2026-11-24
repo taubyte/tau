@@ -39,6 +39,7 @@ var refusals = []refusal{
 	{err: ErrNoEnvironment, code: connect.CodeInvalidArgument},
 	{err: ErrNoID, code: connect.CodeInvalidArgument},
 	{err: ErrNoItemID, code: connect.CodeInvalidArgument},
+	{err: ErrNoKey, code: connect.CodeInvalidArgument},
 
 	// A CURSOR THIS LOG CANNOT READ FROM IS THE CALLER'S TO FIX, by starting
 	// from the beginning — which is what makes it the caller's mistake rather
@@ -51,6 +52,7 @@ var refusals = []refusal{
 	// it — and what is missing is a compute view this node happens not to have,
 	// so the leader's answer is to task somebody else rather than to stop.
 	{err: ErrNotASync, code: connect.CodeFailedPrecondition},
+	{err: ErrNotACache, code: connect.CodeFailedPrecondition},
 	{err: ErrWrongType, code: connect.CodeFailedPrecondition},
 	{err: ErrNoClock, code: connect.CodeFailedPrecondition},
 
@@ -66,6 +68,7 @@ var refusals = []refusal{
 	// the arm is what a caller acts on.
 	{err: ErrNotDeclared, code: connect.CodeNotFound, arm: wasmtier.ErrNotFound},
 	{err: ErrNoSuchDelivery, code: connect.CodeNotFound, arm: wasmtier.ErrNotFound},
+	{err: ErrNoEntry, code: connect.CodeNotFound, arm: wasmtier.ErrNotFound},
 
 	// A STALE DELIVERY IS NOT A MISS AND NOT A RETRY. The item exists and
 	// somebody else has it now; the caller's work was not applied and must not
@@ -86,6 +89,7 @@ var refusals = []refusal{
 	{err: ErrForming, code: connect.CodeUnavailable},
 	{err: ErrUncertain, code: connect.CodeUnavailable},
 	{err: ErrClosed, code: connect.CodeUnavailable},
+	{err: ErrNoLinks, code: connect.CodeUnavailable},
 }
 
 // restores is the sentinel a status comes back as, present only for a status one row
@@ -130,10 +134,14 @@ func wire(err error) error {
 	return connect.NewError(codeOf(err), err)
 }
 
-// codeOf is the status a refusal travels as.
+// codeOf is the status a refusal travels as. One a leader answered a forwarded call
+// with keeps the status it came with, which a row it shares cannot name.
 func codeOf(err error) connect.Code {
 	if r, named := rowOf(err); named {
 		return r.code
+	}
+	if ce := new(connect.Error); errors.As(err, &ce) {
+		return ce.Code()
 	}
 	return connect.CodeUnavailable
 }

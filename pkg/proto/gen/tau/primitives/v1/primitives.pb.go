@@ -5,7 +5,8 @@
 // source: tau/primitives/v1/primitives.proto
 
 // primitives is the service that holds a project's coordination primitives —
-// the `sync` kind's two types, `queue` and `log` — and it exists because
+// the `sync` kind's two types, `queue` and `log`, and the `cache` kind — and it
+// exists because
 // nothing sat between them and the guest.
 //
 // IN V1 THE COMPUTE NODE HELD THEM. node/queue.go opened a raft cluster in the
@@ -792,6 +793,258 @@ func (x *LogRecords) GetRecords() []*LogRecord {
 	return nil
 }
 
+type CacheKey struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Ref           *Ref                   `protobuf:"bytes,1,opt,name=ref,proto3" json:"ref,omitempty"`
+	Key           string                 `protobuf:"bytes,2,opt,name=key,proto3" json:"key,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *CacheKey) Reset() {
+	*x = CacheKey{}
+	mi := &file_tau_primitives_v1_primitives_proto_msgTypes[12]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CacheKey) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CacheKey) ProtoMessage() {}
+
+func (x *CacheKey) ProtoReflect() protoreflect.Message {
+	mi := &file_tau_primitives_v1_primitives_proto_msgTypes[12]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use CacheKey.ProtoReflect.Descriptor instead.
+func (*CacheKey) Descriptor() ([]byte, []int) {
+	return file_tau_primitives_v1_primitives_proto_rawDescGZIP(), []int{12}
+}
+
+func (x *CacheKey) GetRef() *Ref {
+	if x != nil {
+		return x.Ref
+	}
+	return nil
+}
+
+func (x *CacheKey) GetKey() string {
+	if x != nil {
+		return x.Key
+	}
+	return ""
+}
+
+type CacheValue struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Value         []byte                 `protobuf:"bytes,1,opt,name=value,proto3" json:"value,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *CacheValue) Reset() {
+	*x = CacheValue{}
+	mi := &file_tau_primitives_v1_primitives_proto_msgTypes[13]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CacheValue) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CacheValue) ProtoMessage() {}
+
+func (x *CacheValue) ProtoReflect() protoreflect.Message {
+	mi := &file_tau_primitives_v1_primitives_proto_msgTypes[13]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use CacheValue.ProtoReflect.Descriptor instead.
+func (*CacheValue) Descriptor() ([]byte, []int) {
+	return file_tau_primitives_v1_primitives_proto_rawDescGZIP(), []int{13}
+}
+
+func (x *CacheValue) GetValue() []byte {
+	if x != nil {
+		return x.Value
+	}
+	return nil
+}
+
+type CachePutRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Ref           *Ref                   `protobuf:"bytes,1,opt,name=ref,proto3" json:"ref,omitempty"`
+	Key           string                 `protobuf:"bytes,2,opt,name=key,proto3" json:"key,omitempty"`
+	Value         []byte                 `protobuf:"bytes,3,opt,name=value,proto3" json:"value,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *CachePutRequest) Reset() {
+	*x = CachePutRequest{}
+	mi := &file_tau_primitives_v1_primitives_proto_msgTypes[14]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CachePutRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CachePutRequest) ProtoMessage() {}
+
+func (x *CachePutRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_tau_primitives_v1_primitives_proto_msgTypes[14]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use CachePutRequest.ProtoReflect.Descriptor instead.
+func (*CachePutRequest) Descriptor() ([]byte, []int) {
+	return file_tau_primitives_v1_primitives_proto_rawDescGZIP(), []int{14}
+}
+
+func (x *CachePutRequest) GetRef() *Ref {
+	if x != nil {
+		return x.Ref
+	}
+	return nil
+}
+
+func (x *CachePutRequest) GetKey() string {
+	if x != nil {
+		return x.Key
+	}
+	return ""
+}
+
+func (x *CachePutRequest) GetValue() []byte {
+	if x != nil {
+		return x.Value
+	}
+	return nil
+}
+
+type CacheListRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Ref           *Ref                   `protobuf:"bytes,1,opt,name=ref,proto3" json:"ref,omitempty"`
+	Prefix        string                 `protobuf:"bytes,2,opt,name=prefix,proto3" json:"prefix,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *CacheListRequest) Reset() {
+	*x = CacheListRequest{}
+	mi := &file_tau_primitives_v1_primitives_proto_msgTypes[15]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CacheListRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CacheListRequest) ProtoMessage() {}
+
+func (x *CacheListRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_tau_primitives_v1_primitives_proto_msgTypes[15]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use CacheListRequest.ProtoReflect.Descriptor instead.
+func (*CacheListRequest) Descriptor() ([]byte, []int) {
+	return file_tau_primitives_v1_primitives_proto_rawDescGZIP(), []int{15}
+}
+
+func (x *CacheListRequest) GetRef() *Ref {
+	if x != nil {
+		return x.Ref
+	}
+	return nil
+}
+
+func (x *CacheListRequest) GetPrefix() string {
+	if x != nil {
+		return x.Prefix
+	}
+	return ""
+}
+
+type CacheKeys struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Keys          []string               `protobuf:"bytes,1,rep,name=keys,proto3" json:"keys,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *CacheKeys) Reset() {
+	*x = CacheKeys{}
+	mi := &file_tau_primitives_v1_primitives_proto_msgTypes[16]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CacheKeys) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CacheKeys) ProtoMessage() {}
+
+func (x *CacheKeys) ProtoReflect() protoreflect.Message {
+	mi := &file_tau_primitives_v1_primitives_proto_msgTypes[16]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use CacheKeys.ProtoReflect.Descriptor instead.
+func (*CacheKeys) Descriptor() ([]byte, []int) {
+	return file_tau_primitives_v1_primitives_proto_rawDescGZIP(), []int{16}
+}
+
+func (x *CacheKeys) GetKeys() []string {
+	if x != nil {
+		return x.Keys
+	}
+	return nil
+}
+
 // CronTarget is one thing a schedule edges to, as an address whatever fires it
 // can invoke.
 //
@@ -815,7 +1068,7 @@ type CronTarget struct {
 
 func (x *CronTarget) Reset() {
 	*x = CronTarget{}
-	mi := &file_tau_primitives_v1_primitives_proto_msgTypes[12]
+	mi := &file_tau_primitives_v1_primitives_proto_msgTypes[17]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -827,7 +1080,7 @@ func (x *CronTarget) String() string {
 func (*CronTarget) ProtoMessage() {}
 
 func (x *CronTarget) ProtoReflect() protoreflect.Message {
-	mi := &file_tau_primitives_v1_primitives_proto_msgTypes[12]
+	mi := &file_tau_primitives_v1_primitives_proto_msgTypes[17]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -840,7 +1093,7 @@ func (x *CronTarget) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CronTarget.ProtoReflect.Descriptor instead.
 func (*CronTarget) Descriptor() ([]byte, []int) {
-	return file_tau_primitives_v1_primitives_proto_rawDescGZIP(), []int{12}
+	return file_tau_primitives_v1_primitives_proto_rawDescGZIP(), []int{17}
 }
 
 func (x *CronTarget) GetProject() string {
@@ -901,7 +1154,7 @@ type CronStart struct {
 
 func (x *CronStart) Reset() {
 	*x = CronStart{}
-	mi := &file_tau_primitives_v1_primitives_proto_msgTypes[13]
+	mi := &file_tau_primitives_v1_primitives_proto_msgTypes[18]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -913,7 +1166,7 @@ func (x *CronStart) String() string {
 func (*CronStart) ProtoMessage() {}
 
 func (x *CronStart) ProtoReflect() protoreflect.Message {
-	mi := &file_tau_primitives_v1_primitives_proto_msgTypes[13]
+	mi := &file_tau_primitives_v1_primitives_proto_msgTypes[18]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -926,7 +1179,7 @@ func (x *CronStart) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CronStart.ProtoReflect.Descriptor instead.
 func (*CronStart) Descriptor() ([]byte, []int) {
-	return file_tau_primitives_v1_primitives_proto_rawDescGZIP(), []int{13}
+	return file_tau_primitives_v1_primitives_proto_rawDescGZIP(), []int{18}
 }
 
 func (x *CronStart) GetHandle() string {
@@ -979,7 +1232,7 @@ type CronFire struct {
 
 func (x *CronFire) Reset() {
 	*x = CronFire{}
-	mi := &file_tau_primitives_v1_primitives_proto_msgTypes[14]
+	mi := &file_tau_primitives_v1_primitives_proto_msgTypes[19]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -991,7 +1244,7 @@ func (x *CronFire) String() string {
 func (*CronFire) ProtoMessage() {}
 
 func (x *CronFire) ProtoReflect() protoreflect.Message {
-	mi := &file_tau_primitives_v1_primitives_proto_msgTypes[14]
+	mi := &file_tau_primitives_v1_primitives_proto_msgTypes[19]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1004,7 +1257,7 @@ func (x *CronFire) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CronFire.ProtoReflect.Descriptor instead.
 func (*CronFire) Descriptor() ([]byte, []int) {
-	return file_tau_primitives_v1_primitives_proto_rawDescGZIP(), []int{14}
+	return file_tau_primitives_v1_primitives_proto_rawDescGZIP(), []int{19}
 }
 
 func (x *CronFire) GetCron() string {
@@ -1093,7 +1346,7 @@ type CronTaskRequest struct {
 
 func (x *CronTaskRequest) Reset() {
 	*x = CronTaskRequest{}
-	mi := &file_tau_primitives_v1_primitives_proto_msgTypes[15]
+	mi := &file_tau_primitives_v1_primitives_proto_msgTypes[20]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1105,7 +1358,7 @@ func (x *CronTaskRequest) String() string {
 func (*CronTaskRequest) ProtoMessage() {}
 
 func (x *CronTaskRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_tau_primitives_v1_primitives_proto_msgTypes[15]
+	mi := &file_tau_primitives_v1_primitives_proto_msgTypes[20]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1118,7 +1371,7 @@ func (x *CronTaskRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CronTaskRequest.ProtoReflect.Descriptor instead.
 func (*CronTaskRequest) Descriptor() ([]byte, []int) {
-	return file_tau_primitives_v1_primitives_proto_rawDescGZIP(), []int{15}
+	return file_tau_primitives_v1_primitives_proto_rawDescGZIP(), []int{20}
 }
 
 func (x *CronTaskRequest) GetSince() int64 {
@@ -1145,7 +1398,7 @@ type Empty struct {
 
 func (x *Empty) Reset() {
 	*x = Empty{}
-	mi := &file_tau_primitives_v1_primitives_proto_msgTypes[16]
+	mi := &file_tau_primitives_v1_primitives_proto_msgTypes[21]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1157,7 +1410,7 @@ func (x *Empty) String() string {
 func (*Empty) ProtoMessage() {}
 
 func (x *Empty) ProtoReflect() protoreflect.Message {
-	mi := &file_tau_primitives_v1_primitives_proto_msgTypes[16]
+	mi := &file_tau_primitives_v1_primitives_proto_msgTypes[21]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1170,7 +1423,7 @@ func (x *Empty) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Empty.ProtoReflect.Descriptor instead.
 func (*Empty) Descriptor() ([]byte, []int) {
-	return file_tau_primitives_v1_primitives_proto_rawDescGZIP(), []int{16}
+	return file_tau_primitives_v1_primitives_proto_rawDescGZIP(), []int{21}
 }
 
 var File_tau_primitives_v1_primitives_proto protoreflect.FileDescriptor
@@ -1224,7 +1477,22 @@ const file_tau_primitives_v1_primitives_proto_rawDesc = "" +
 	"\x04data\x18\x03 \x01(\fR\x04data\"D\n" +
 	"\n" +
 	"LogRecords\x126\n" +
-	"\arecords\x18\x01 \x03(\v2\x1c.tau.primitives.v1.LogRecordR\arecords\"\x86\x01\n" +
+	"\arecords\x18\x01 \x03(\v2\x1c.tau.primitives.v1.LogRecordR\arecords\"F\n" +
+	"\bCacheKey\x12(\n" +
+	"\x03ref\x18\x01 \x01(\v2\x16.tau.primitives.v1.RefR\x03ref\x12\x10\n" +
+	"\x03key\x18\x02 \x01(\tR\x03key\"\"\n" +
+	"\n" +
+	"CacheValue\x12\x14\n" +
+	"\x05value\x18\x01 \x01(\fR\x05value\"c\n" +
+	"\x0fCachePutRequest\x12(\n" +
+	"\x03ref\x18\x01 \x01(\v2\x16.tau.primitives.v1.RefR\x03ref\x12\x10\n" +
+	"\x03key\x18\x02 \x01(\tR\x03key\x12\x14\n" +
+	"\x05value\x18\x03 \x01(\fR\x05value\"T\n" +
+	"\x10CacheListRequest\x12(\n" +
+	"\x03ref\x18\x01 \x01(\v2\x16.tau.primitives.v1.RefR\x03ref\x12\x16\n" +
+	"\x06prefix\x18\x02 \x01(\tR\x06prefix\"\x1f\n" +
+	"\tCacheKeys\x12\x12\n" +
+	"\x04keys\x18\x01 \x03(\tR\x04keys\"\x86\x01\n" +
 	"\n" +
 	"CronTarget\x12\x18\n" +
 	"\aproject\x18\x01 \x01(\tR\aproject\x12 \n" +
@@ -1245,7 +1513,7 @@ const file_tau_primitives_v1_primitives_proto_rawDesc = "" +
 	"\x0fCronTaskRequest\x12\x14\n" +
 	"\x05since\x18\x01 \x01(\x03R\x05since\x12\x12\n" +
 	"\x04upto\x18\x02 \x01(\x03R\x04upto\"\a\n" +
-	"\x05Empty2\xb3\x04\n" +
+	"\x05Empty2\xdb\x06\n" +
 	"\x11PrimitivesService\x12J\n" +
 	"\tQueueSend\x12#.tau.primitives.v1.QueueSendRequest\x1a\x18.tau.primitives.v1.Empty\x12Q\n" +
 	"\n" +
@@ -1254,7 +1522,11 @@ const file_tau_primitives_v1_primitives_proto_rawDesc = "" +
 	"\n" +
 	"QueueDepth\x12\x16.tau.primitives.v1.Ref\x1a\".tau.primitives.v1.QueueDepthValue\x12N\n" +
 	"\tLogAppend\x12#.tau.primitives.v1.LogAppendRequest\x1a\x1c.tau.primitives.v1.LogCursor\x12K\n" +
-	"\aLogRead\x12!.tau.primitives.v1.LogReadRequest\x1a\x1d.tau.primitives.v1.LogRecords\x12H\n" +
+	"\aLogRead\x12!.tau.primitives.v1.LogReadRequest\x1a\x1d.tau.primitives.v1.LogRecords\x12F\n" +
+	"\bCacheGet\x12\x1b.tau.primitives.v1.CacheKey\x1a\x1d.tau.primitives.v1.CacheValue\x12H\n" +
+	"\bCachePut\x12\".tau.primitives.v1.CachePutRequest\x1a\x18.tau.primitives.v1.Empty\x12D\n" +
+	"\vCacheDelete\x12\x1b.tau.primitives.v1.CacheKey\x1a\x18.tau.primitives.v1.Empty\x12N\n" +
+	"\tCacheList\x12#.tau.primitives.v1.CacheListRequest\x1a\x1c.tau.primitives.v1.CacheKeys\x12H\n" +
 	"\bCronTask\x12\".tau.primitives.v1.CronTaskRequest\x1a\x18.tau.primitives.v1.EmptyB\xd3\x01\n" +
 	"\x15com.tau.primitives.v1B\x0fPrimitivesProtoP\x01ZCgithub.com/taubyte/tau/pkg/proto/gen/tau/primitives/v1;primitivesv1\xa2\x02\x03TPX\xaa\x02\x11Tau.Primitives.V1\xca\x02\x11Tau\\Primitives\\V1\xe2\x02\x1dTau\\Primitives\\V1\\GPBMetadata\xea\x02\x13Tau::Primitives::V1b\x06proto3"
 
@@ -1270,7 +1542,7 @@ func file_tau_primitives_v1_primitives_proto_rawDescGZIP() []byte {
 	return file_tau_primitives_v1_primitives_proto_rawDescData
 }
 
-var file_tau_primitives_v1_primitives_proto_msgTypes = make([]protoimpl.MessageInfo, 17)
+var file_tau_primitives_v1_primitives_proto_msgTypes = make([]protoimpl.MessageInfo, 22)
 var file_tau_primitives_v1_primitives_proto_goTypes = []any{
 	(*Ref)(nil),                // 0: tau.primitives.v1.Ref
 	(*QueueSendRequest)(nil),   // 1: tau.primitives.v1.QueueSendRequest
@@ -1284,11 +1556,16 @@ var file_tau_primitives_v1_primitives_proto_goTypes = []any{
 	(*LogReadRequest)(nil),     // 9: tau.primitives.v1.LogReadRequest
 	(*LogRecord)(nil),          // 10: tau.primitives.v1.LogRecord
 	(*LogRecords)(nil),         // 11: tau.primitives.v1.LogRecords
-	(*CronTarget)(nil),         // 12: tau.primitives.v1.CronTarget
-	(*CronStart)(nil),          // 13: tau.primitives.v1.CronStart
-	(*CronFire)(nil),           // 14: tau.primitives.v1.CronFire
-	(*CronTaskRequest)(nil),    // 15: tau.primitives.v1.CronTaskRequest
-	(*Empty)(nil),              // 16: tau.primitives.v1.Empty
+	(*CacheKey)(nil),           // 12: tau.primitives.v1.CacheKey
+	(*CacheValue)(nil),         // 13: tau.primitives.v1.CacheValue
+	(*CachePutRequest)(nil),    // 14: tau.primitives.v1.CachePutRequest
+	(*CacheListRequest)(nil),   // 15: tau.primitives.v1.CacheListRequest
+	(*CacheKeys)(nil),          // 16: tau.primitives.v1.CacheKeys
+	(*CronTarget)(nil),         // 17: tau.primitives.v1.CronTarget
+	(*CronStart)(nil),          // 18: tau.primitives.v1.CronStart
+	(*CronFire)(nil),           // 19: tau.primitives.v1.CronFire
+	(*CronTaskRequest)(nil),    // 20: tau.primitives.v1.CronTaskRequest
+	(*Empty)(nil),              // 21: tau.primitives.v1.Empty
 }
 var file_tau_primitives_v1_primitives_proto_depIdxs = []int32{
 	0,  // 0: tau.primitives.v1.QueueSendRequest.ref:type_name -> tau.primitives.v1.Ref
@@ -1299,27 +1576,38 @@ var file_tau_primitives_v1_primitives_proto_depIdxs = []int32{
 	0,  // 5: tau.primitives.v1.LogAppendRequest.ref:type_name -> tau.primitives.v1.Ref
 	0,  // 6: tau.primitives.v1.LogReadRequest.ref:type_name -> tau.primitives.v1.Ref
 	10, // 7: tau.primitives.v1.LogRecords.records:type_name -> tau.primitives.v1.LogRecord
-	12, // 8: tau.primitives.v1.CronFire.target:type_name -> tau.primitives.v1.CronTarget
-	13, // 9: tau.primitives.v1.CronFire.start:type_name -> tau.primitives.v1.CronStart
-	1,  // 10: tau.primitives.v1.PrimitivesService.QueueSend:input_type -> tau.primitives.v1.QueueSendRequest
-	2,  // 11: tau.primitives.v1.PrimitivesService.QueueClaim:input_type -> tau.primitives.v1.QueueClaimRequest
-	5,  // 12: tau.primitives.v1.PrimitivesService.QueueSettle:input_type -> tau.primitives.v1.QueueSettleRequest
-	0,  // 13: tau.primitives.v1.PrimitivesService.QueueDepth:input_type -> tau.primitives.v1.Ref
-	7,  // 14: tau.primitives.v1.PrimitivesService.LogAppend:input_type -> tau.primitives.v1.LogAppendRequest
-	9,  // 15: tau.primitives.v1.PrimitivesService.LogRead:input_type -> tau.primitives.v1.LogReadRequest
-	15, // 16: tau.primitives.v1.PrimitivesService.CronTask:input_type -> tau.primitives.v1.CronTaskRequest
-	16, // 17: tau.primitives.v1.PrimitivesService.QueueSend:output_type -> tau.primitives.v1.Empty
-	4,  // 18: tau.primitives.v1.PrimitivesService.QueueClaim:output_type -> tau.primitives.v1.Deliveries
-	16, // 19: tau.primitives.v1.PrimitivesService.QueueSettle:output_type -> tau.primitives.v1.Empty
-	6,  // 20: tau.primitives.v1.PrimitivesService.QueueDepth:output_type -> tau.primitives.v1.QueueDepthValue
-	8,  // 21: tau.primitives.v1.PrimitivesService.LogAppend:output_type -> tau.primitives.v1.LogCursor
-	11, // 22: tau.primitives.v1.PrimitivesService.LogRead:output_type -> tau.primitives.v1.LogRecords
-	16, // 23: tau.primitives.v1.PrimitivesService.CronTask:output_type -> tau.primitives.v1.Empty
-	17, // [17:24] is the sub-list for method output_type
-	10, // [10:17] is the sub-list for method input_type
-	10, // [10:10] is the sub-list for extension type_name
-	10, // [10:10] is the sub-list for extension extendee
-	0,  // [0:10] is the sub-list for field type_name
+	0,  // 8: tau.primitives.v1.CacheKey.ref:type_name -> tau.primitives.v1.Ref
+	0,  // 9: tau.primitives.v1.CachePutRequest.ref:type_name -> tau.primitives.v1.Ref
+	0,  // 10: tau.primitives.v1.CacheListRequest.ref:type_name -> tau.primitives.v1.Ref
+	17, // 11: tau.primitives.v1.CronFire.target:type_name -> tau.primitives.v1.CronTarget
+	18, // 12: tau.primitives.v1.CronFire.start:type_name -> tau.primitives.v1.CronStart
+	1,  // 13: tau.primitives.v1.PrimitivesService.QueueSend:input_type -> tau.primitives.v1.QueueSendRequest
+	2,  // 14: tau.primitives.v1.PrimitivesService.QueueClaim:input_type -> tau.primitives.v1.QueueClaimRequest
+	5,  // 15: tau.primitives.v1.PrimitivesService.QueueSettle:input_type -> tau.primitives.v1.QueueSettleRequest
+	0,  // 16: tau.primitives.v1.PrimitivesService.QueueDepth:input_type -> tau.primitives.v1.Ref
+	7,  // 17: tau.primitives.v1.PrimitivesService.LogAppend:input_type -> tau.primitives.v1.LogAppendRequest
+	9,  // 18: tau.primitives.v1.PrimitivesService.LogRead:input_type -> tau.primitives.v1.LogReadRequest
+	12, // 19: tau.primitives.v1.PrimitivesService.CacheGet:input_type -> tau.primitives.v1.CacheKey
+	14, // 20: tau.primitives.v1.PrimitivesService.CachePut:input_type -> tau.primitives.v1.CachePutRequest
+	12, // 21: tau.primitives.v1.PrimitivesService.CacheDelete:input_type -> tau.primitives.v1.CacheKey
+	15, // 22: tau.primitives.v1.PrimitivesService.CacheList:input_type -> tau.primitives.v1.CacheListRequest
+	20, // 23: tau.primitives.v1.PrimitivesService.CronTask:input_type -> tau.primitives.v1.CronTaskRequest
+	21, // 24: tau.primitives.v1.PrimitivesService.QueueSend:output_type -> tau.primitives.v1.Empty
+	4,  // 25: tau.primitives.v1.PrimitivesService.QueueClaim:output_type -> tau.primitives.v1.Deliveries
+	21, // 26: tau.primitives.v1.PrimitivesService.QueueSettle:output_type -> tau.primitives.v1.Empty
+	6,  // 27: tau.primitives.v1.PrimitivesService.QueueDepth:output_type -> tau.primitives.v1.QueueDepthValue
+	8,  // 28: tau.primitives.v1.PrimitivesService.LogAppend:output_type -> tau.primitives.v1.LogCursor
+	11, // 29: tau.primitives.v1.PrimitivesService.LogRead:output_type -> tau.primitives.v1.LogRecords
+	13, // 30: tau.primitives.v1.PrimitivesService.CacheGet:output_type -> tau.primitives.v1.CacheValue
+	21, // 31: tau.primitives.v1.PrimitivesService.CachePut:output_type -> tau.primitives.v1.Empty
+	21, // 32: tau.primitives.v1.PrimitivesService.CacheDelete:output_type -> tau.primitives.v1.Empty
+	16, // 33: tau.primitives.v1.PrimitivesService.CacheList:output_type -> tau.primitives.v1.CacheKeys
+	21, // 34: tau.primitives.v1.PrimitivesService.CronTask:output_type -> tau.primitives.v1.Empty
+	24, // [24:35] is the sub-list for method output_type
+	13, // [13:24] is the sub-list for method input_type
+	13, // [13:13] is the sub-list for extension type_name
+	13, // [13:13] is the sub-list for extension extendee
+	0,  // [0:13] is the sub-list for field type_name
 }
 
 func init() { file_tau_primitives_v1_primitives_proto_init() }
@@ -1327,7 +1615,7 @@ func file_tau_primitives_v1_primitives_proto_init() {
 	if File_tau_primitives_v1_primitives_proto != nil {
 		return
 	}
-	file_tau_primitives_v1_primitives_proto_msgTypes[14].OneofWrappers = []any{
+	file_tau_primitives_v1_primitives_proto_msgTypes[19].OneofWrappers = []any{
 		(*CronFire_Target)(nil),
 		(*CronFire_Start)(nil),
 	}
@@ -1337,7 +1625,7 @@ func file_tau_primitives_v1_primitives_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_tau_primitives_v1_primitives_proto_rawDesc), len(file_tau_primitives_v1_primitives_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   17,
+			NumMessages:   22,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

@@ -17,6 +17,7 @@ import (
 	"github.com/taubyte/tau/core/kvdb"
 	"github.com/taubyte/tau/core/service"
 	"github.com/taubyte/tau/p2p/rpc"
+	pkgcache "github.com/taubyte/tau/pkg/cache"
 	wasmtier "github.com/taubyte/tau/pkg/invoke/wasm"
 	"github.com/taubyte/tau/pkg/raft"
 	"github.com/taubyte/tau/pkg/specs"
@@ -44,6 +45,7 @@ type server struct {
 
 	records *records
 	work    *work
+	caches  *caches
 
 	// crons is the clock. It fires through the workers discovery finds, and with none
 	// it runs no clock; task hands a minute's window to the node placement advises.
@@ -247,6 +249,7 @@ func (s *server) assemble(h service.Host, opts ...option) error {
 	}
 	s.records = &records{service: s}
 	s.work = &work{service: s}
+	s.caches = &caches{service: s, copies: pkgcache.NewCopies()}
 	s.crons = &crons{service: s}
 	return nil
 }
@@ -271,6 +274,16 @@ func (s *server) serve(ctx context.Context) error {
 	}
 	s.server = server
 	s.form()
+
+	// THE CACHES' COPIES are linked over pubsub for as long as this service runs. A
+	// node with no pubsub holds only caches the leader alone keeps, and refuses the
+	// others by name for a node that can.
+	links, err := pkgcache.Linked(context.WithoutCancel(ctx), s.h.Peer(), Protocol, s.h, s.caches.copies)
+	if err != nil {
+		logger.Errorf("linking cache copies: %v", err)
+	} else {
+		s.caches.link(links)
+	}
 
 	// THE PASS RUNS FOR AS LONG AS THIS SERVICE DOES, not for as long as the
 	// caller's context: a Start whose ctx ends when the caller returns would
@@ -578,6 +591,9 @@ func (s *server) Close() error {
 
 		if s.records != nil {
 			s.closeErr = errors.Join(s.closeErr, s.records.Close())
+		}
+		if s.caches != nil {
+			s.caches.close()
 		}
 		if cluster != nil {
 			s.closeErr = errors.Join(s.closeErr, cluster.Close())

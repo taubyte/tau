@@ -147,75 +147,50 @@ type nopSeekCloser struct{ *bytes.Reader }
 
 func (nopSeekCloser) Close() error { return nil }
 
-// rows is a Rows double: the replicated row a checkpoint's pointer lives in.
+// rows is a Pointers double: where each volume's last checkpoint is recorded.
 type rows struct {
 	mu   sync.Mutex
-	held map[string][]byte
+	held map[string]string
 
 	getErr error
 	putErr error
 	puts   int
 }
 
-func newRows() *rows { return &rows{held: map[string][]byte{}} }
+func newRows() *rows { return &rows{held: map[string]string{}} }
 
-func (r *rows) Get(_ context.Context, key string) ([]byte, bool, error) {
+func (r *rows) Recorded(_ context.Context, handle string) (string, bool, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if r.getErr != nil {
-		return nil, false, r.getErr
+		return "", false, r.getErr
 	}
-	value, held := r.held[key]
+	value, held := r.held[handle]
 	return value, held, nil
 }
 
-func (r *rows) Put(_ context.Context, key string, value []byte) error {
+func (r *rows) Record(_ context.Context, handle, value string) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.puts++
 	if r.putErr != nil {
 		return r.putErr
 	}
-	r.held[key] = value
+	r.held[handle] = value
 	return nil
 }
 
-func (r *rows) at(key string) (string, bool) {
+func (r *rows) at(handle string) (string, bool) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	value, held := r.held[key]
-	return string(value), held
+	value, held := r.held[handle]
+	return value, held
 }
 
 func (r *rows) written() int {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	return r.puts
-}
-
-// opening is a Stores double, and it counts: the database is opened once on the
-// first checkpoint that needs one, not per pass.
-type opening struct {
-	rows  volume.Rows
-	err   error
-	mu    sync.Mutex
-	asked int
-}
-
-func (o *opening) Store() (volume.Rows, error) {
-	o.mu.Lock()
-	o.asked++
-	o.mu.Unlock()
-	if o.err != nil {
-		return nil, o.err
-	}
-	return o.rows, nil
-}
-
-func (o *opening) times() int {
-	o.mu.Lock()
-	defer o.mu.Unlock()
-	return o.asked
 }
 
 // said records what an operator was told. The quota is MEASURED rather than
@@ -251,13 +226,6 @@ func (s *said) told() []string {
 	return append([]string(nil), s.infos...)
 }
 
-// recordedAt is where a checkpoint's pointer lives.
-//
-// IT IS SPELLED OUT HERE rather than read off the package: the key is a
-// replicated row's layout, which every node in a cloud has to agree on, so a
-// test that took it from the code under test could not notice it changing.
-const recordedAt = "volume/at/"
-
 // mountGrant is what services/worker hands a tier for one `volume:` entry.
 func mountGrant(handle string, settings map[string]string) invoke.Grant {
 	return invoke.Grant{
@@ -277,7 +245,7 @@ func holdingAt(t *testing.T, root string) (*volume.Volumes, *blobs, *rows, *said
 	t.Helper()
 
 	store, index, log := newBlobs(), newRows(), &said{}
-	v, err := volume.New(root, store, &opening{rows: index}, log)
+	v, err := volume.New(root, store, index, log)
 	require.NoError(t, err)
 	t.Cleanup(func() { v.Close() })
 	return v, store, index, log
@@ -323,18 +291,18 @@ func headers(t *testing.T, checkpoint []byte) map[string]tar.Header {
 func TestEveryDependencyAVolumeCannotDoWithoutIsRefused(t *testing.T) {
 	store, index, log := newBlobs(), newRows(), &said{}
 
-	_, err := volume.New("", store, &opening{rows: index}, log)
+	_, err := volume.New("", store, index, log)
 	require.ErrorIs(t, err, volume.ErrNoRoot)
 
 	_, err = volume.New(t.TempDir(), store, nil, log)
 	require.ErrorContains(t, err, "nowhere to record")
 
-	_, err = volume.New(t.TempDir(), store, &opening{rows: index}, nil)
+	_, err = volume.New(t.TempDir(), store, index, nil)
 	require.ErrorContains(t, err, "nowhere to say")
 
 	// AND THE BYTE STORE IS THE ONE THAT MAY BE ABSENT: a node with a disk and
 	// no DAG mounts what it holds, and says so on every checkpoint.
-	v, err := volume.New(t.TempDir(), nil, &opening{rows: index}, log)
+	v, err := volume.New(t.TempDir(), nil, index, log)
 	require.NoError(t, err)
 	dir, err := v.Mount(t.Context(), mountGrant("shop/prod/QmData", nil))
 	require.NoError(t, err)
@@ -345,7 +313,7 @@ func TestEveryDependencyAVolumeCannotDoWithoutIsRefused(t *testing.T) {
 
 func TestMountingMakesADirectory(t *testing.T) {
 	root := t.TempDir()
-	v, err := volume.New(root, newBlobs(), &opening{rows: newRows()}, &said{})
+	v, err := volume.New(root, newBlobs(), newRows(), &said{})
 	require.NoError(t, err)
 
 	dir, err := v.Mount(t.Context(), mountGrant("shop/prod/QmData", nil))
@@ -365,7 +333,7 @@ func TestMountingMakesADirectory(t *testing.T) {
 
 func TestAHandleDoesNotBecomeAPathTree(t *testing.T) {
 	root := t.TempDir()
-	v, err := volume.New(root, newBlobs(), &opening{rows: newRows()}, &said{})
+	v, err := volume.New(root, newBlobs(), newRows(), &said{})
 	require.NoError(t, err)
 
 	dir, err := v.Mount(t.Context(), mountGrant("shop/prod/QmData", nil))
@@ -397,7 +365,7 @@ func TestAVolumeDirectoryThatCannotBeMadeIsRefused(t *testing.T) {
 	file := filepath.Join(t.TempDir(), "root")
 	require.NoError(t, os.WriteFile(file, []byte("not a directory"), 0o640))
 
-	v, err := volume.New(file, newBlobs(), &opening{rows: newRows()}, &said{})
+	v, err := volume.New(file, newBlobs(), newRows(), &said{})
 	require.NoError(t, err)
 	_, err = v.Mount(t.Context(), mountGrant("shop/prod/QmData", nil))
 	require.Error(t, err)
@@ -407,7 +375,7 @@ func TestAVolumeDirectoryThatCannotBeMadeIsRefused(t *testing.T) {
 	root := t.TempDir()
 	require.NoError(t, os.Symlink(filepath.Join(root, "nowhere"), filepath.Join(root, "volumes")))
 
-	v, err = volume.New(root, newBlobs(), &opening{rows: newRows()}, &said{})
+	v, err = volume.New(root, newBlobs(), newRows(), &said{})
 	require.NoError(t, err)
 	_, err = v.Mount(t.Context(), mountGrant("shop/prod/QmData", nil))
 	require.ErrorContains(t, err, "making a volume directory")
@@ -423,7 +391,7 @@ func TestACheckpointIsRecorded(t *testing.T) {
 
 	require.Equal(t, 1, v.CheckpointAll(t.Context()))
 
-	recorded, held := index.at(recordedAt + handle)
+	recorded, held := index.at(handle)
 	require.True(t, held, "nothing was recorded for %s", handle)
 
 	store.mu.Lock()
@@ -462,28 +430,11 @@ func TestAnUnchangedVolumeWritesNoPointer(t *testing.T) {
 	require.Equal(t, 2, index.written())
 }
 
-func TestTheStoreIsAskedForOnce(t *testing.T) {
-	store, index, log := newBlobs(), newRows(), &said{}
-	stores := &opening{rows: index}
-
-	v, err := volume.New(t.TempDir(), store, stores, log)
-	require.NoError(t, err)
-	require.Zero(t, stores.times(), "a backing nobody has asked opened a database")
-
-	for _, handle := range []string{"shop/prod/QmA", "shop/prod/QmB"} {
-		_, err := v.Mount(t.Context(), mountGrant(handle, nil))
-		require.NoError(t, err)
-	}
-	v.CheckpointAll(t.Context())
-	v.CheckpointAll(t.Context())
-
-	require.Equal(t, 1, stores.times(), "the database was opened per pass")
-}
-
-func TestAVolumeWithNoRowStillMounts(t *testing.T) {
-	log := &said{}
-	v, err := volume.New(t.TempDir(), newBlobs(),
-		&opening{err: errors.New("no database factory to open a volume with")}, log)
+func TestAVolumeWhosePointerCannotBeReadStillMounts(t *testing.T) {
+	log, index := &said{}, newRows()
+	index.getErr = errors.New("no storage node answered")
+	index.putErr = index.getErr
+	v, err := volume.New(t.TempDir(), newBlobs(), index, log)
 	require.NoError(t, err)
 
 	dir, err := v.Mount(t.Context(), mountGrant("shop/prod/QmData", nil))
@@ -491,14 +442,14 @@ func TestAVolumeWithNoRowStillMounts(t *testing.T) {
 	require.DirExists(t, dir)
 
 	require.Equal(t, 0, v.CheckpointAll(t.Context()))
-	require.Contains(t, strings.Join(log.warned(), "\n"), "no database factory")
+	require.Contains(t, strings.Join(log.warned(), "\n"), "no storage node answered")
 }
 
 func TestAPointerThatCannotBeWrittenIsNotACheckpoint(t *testing.T) {
 	store, index, log := newBlobs(), newRows(), &said{}
 	index.putErr = errors.New("the row was rejected")
 
-	v, err := volume.New(t.TempDir(), store, &opening{rows: index}, log)
+	v, err := volume.New(t.TempDir(), store, index, log)
 	require.NoError(t, err)
 	_, err = v.Mount(t.Context(), mountGrant("shop/prod/QmData", nil))
 	require.NoError(t, err)
@@ -511,7 +462,7 @@ func TestBytesThatCannotBeStoredAreSaid(t *testing.T) {
 	store, index, log := newBlobs(), newRows(), &said{}
 	store.putErr = errors.New("the disk is full")
 
-	v, err := volume.New(t.TempDir(), store, &opening{rows: index}, log)
+	v, err := volume.New(t.TempDir(), store, index, log)
 	require.NoError(t, err)
 	_, err = v.Mount(t.Context(), mountGrant("shop/prod/QmData", nil))
 	require.NoError(t, err)
@@ -537,7 +488,7 @@ func TestAFailingCheckpointDoesNotStopTheOthers(t *testing.T) {
 	require.Equal(t, 1, v.CheckpointAll(t.Context()))
 	require.Contains(t, strings.Join(log.warned(), "\n"), "QmGone")
 
-	_, held := index.at(recordedAt + "shop/prod/QmHere")
+	_, held := index.at("shop/prod/QmHere")
 	require.True(t, held, "the volume that was still there was not checkpointed")
 }
 
@@ -613,7 +564,7 @@ func TestStayingUnderTheQuotaIsSilent(t *testing.T) {
 func TestAVolumeIsRestoredOnAnotherNode(t *testing.T) {
 	store, index := newBlobs(), newRows()
 	node := func() *volume.Volumes {
-		v, err := volume.New(t.TempDir(), store, &opening{rows: index}, &said{})
+		v, err := volume.New(t.TempDir(), store, index, &said{})
 		require.NoError(t, err)
 		return v
 	}
@@ -647,7 +598,7 @@ func TestAnExistingDirectoryIsNotRestoredOver(t *testing.T) {
 	root := t.TempDir()
 	store, index := newBlobs(), newRows()
 	node := func() *volume.Volumes {
-		v, err := volume.New(root, store, &opening{rows: index}, &said{})
+		v, err := volume.New(root, store, index, &said{})
 		require.NoError(t, err)
 		return v
 	}
@@ -676,7 +627,7 @@ func TestTheNodeAWorkloadLeftDoesNotPutItsOldBytesBack(t *testing.T) {
 	store, index := newBlobs(), newRows()
 	grant := mountGrant("shop/prod/QmData", nil)
 	node := func() *volume.Volumes {
-		v, err := volume.New(t.TempDir(), store, &opening{rows: index}, &said{})
+		v, err := volume.New(t.TempDir(), store, index, &said{})
 		require.NoError(t, err)
 		return v
 	}
@@ -722,7 +673,7 @@ func TestARestoreSaysWhereItCameFrom(t *testing.T) {
 	handle := "shop/prod/QmData"
 
 	id := store.put(t, tarOf(t, map[string]string{"PG_VERSION": "16"}))
-	require.NoError(t, index.Put(t.Context(), recordedAt+handle, []byte(id)))
+	require.NoError(t, index.Record(t.Context(), handle, id))
 
 	dir, err := v.Mount(t.Context(), mountGrant(handle, nil))
 	require.NoError(t, err)
@@ -797,7 +748,7 @@ func TestARestoreThatCannotBeCompletedRefusesTheMount(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			v, store, index, _ := holding(t)
 			id := c.setup(t, store, index)
-			require.NoError(t, index.Put(t.Context(), recordedAt+handle, []byte(id)))
+			require.NoError(t, index.Record(t.Context(), handle, id))
 
 			_, err := v.Mount(t.Context(), mountGrant(handle, nil))
 			require.ErrorContains(t, err, c.says)
@@ -826,8 +777,8 @@ func TestAFrameWiderThanACheckpointIsRefusedBeforeItIsAllocated(t *testing.T) {
 			store, index := newBlobs(), newRows()
 			id, err := store.Put(t.Context(), "", bytes.NewReader(slices.Concat(magic, c.header, empty)))
 			require.NoError(t, err)
-			require.NoError(t, index.Put(t.Context(), recordedAt+handle, []byte(id)))
-			v, err := volume.New(root, store, &opening{rows: index}, &said{})
+			require.NoError(t, index.Record(t.Context(), handle, id))
+			v, err := volume.New(root, store, index, &said{})
 			require.NoError(t, err)
 			t.Cleanup(func() { v.Close() })
 
@@ -882,8 +833,8 @@ func TestARestoreThatFailsLeavesNothingALaterMountTakes(t *testing.T) {
 			name: "there is no store to read it from",
 			node: func(t *testing.T, root string) *volume.Volumes {
 				index := newRows()
-				require.NoError(t, index.Put(t.Context(), recordedAt+handle, []byte("QmWhatever")))
-				v, err := volume.New(root, nil, &opening{rows: index}, &said{})
+				require.NoError(t, index.Record(t.Context(), handle, "QmWhatever"))
+				v, err := volume.New(root, nil, index, &said{})
 				require.NoError(t, err)
 				return v
 			},
@@ -914,9 +865,9 @@ func node(t *testing.T, root string, archive []byte) *volume.Volumes {
 
 	store, index := newBlobs(), newRows()
 	id := store.put(t, archive)
-	require.NoError(t, index.Put(t.Context(), recordedAt+"shop/prod/QmData", []byte(id)))
+	require.NoError(t, index.Record(t.Context(), "shop/prod/QmData", id))
 
-	v, err := volume.New(root, store, &opening{rows: index}, &said{})
+	v, err := volume.New(root, store, index, &said{})
 	require.NoError(t, err)
 	t.Cleanup(func() { v.Close() })
 	return v
@@ -941,9 +892,9 @@ func TestARestoreLeftUnfinishedIsClearedByTheNext(t *testing.T) {
 func TestARecordedCheckpointWithNoStoreRefusesTheMount(t *testing.T) {
 	index := newRows()
 	handle := "shop/prod/QmData"
-	require.NoError(t, index.Put(t.Context(), recordedAt+handle, []byte("QmWhatever")))
+	require.NoError(t, index.Record(t.Context(), handle, "QmWhatever"))
 
-	v, err := volume.New(t.TempDir(), nil, &opening{rows: index}, &said{})
+	v, err := volume.New(t.TempDir(), nil, index, &said{})
 	require.NoError(t, err)
 
 	_, err = v.Mount(t.Context(), mountGrant(handle, nil))
@@ -954,7 +905,7 @@ func TestAPointerThatCannotBeReadIsReadAsNoCheckpoint(t *testing.T) {
 	index := newRows()
 	index.getErr = errors.New("the row could not be read")
 
-	v, err := volume.New(t.TempDir(), newBlobs(), &opening{rows: index}, &said{})
+	v, err := volume.New(t.TempDir(), newBlobs(), index, &said{})
 	require.NoError(t, err)
 
 	dir, err := v.Mount(t.Context(), mountGrant("shop/prod/QmData", nil))
@@ -968,7 +919,7 @@ func TestAPointerThatCannotBeReadIsReadAsNoCheckpoint(t *testing.T) {
 func TestAnEmptyPointerIsNoCheckpoint(t *testing.T) {
 	v, store, index, _ := holding(t)
 	handle := "shop/prod/QmData"
-	require.NoError(t, index.Put(t.Context(), recordedAt+handle, nil))
+	require.NoError(t, index.Record(t.Context(), handle, ""))
 
 	_, err := v.Mount(t.Context(), mountGrant(handle, nil))
 	require.NoError(t, err)
@@ -982,7 +933,7 @@ func TestASecondColdStartWaitsForTheRestore(t *testing.T) {
 	handle := "shop/prod/QmData"
 
 	id := store.put(t, tarOf(t, map[string]string{"PG_VERSION": "16"}))
-	require.NoError(t, index.Put(t.Context(), recordedAt+handle, []byte(id)))
+	require.NoError(t, index.Record(t.Context(), handle, id))
 
 	// THE RESTORE IS HELD OPEN, so the second mount arrives while the first is
 	// still unpacking.
@@ -1061,7 +1012,7 @@ func TestTheLoopCheckpointsOnItsTick(t *testing.T) {
 	}()
 
 	require.Eventually(t, func() bool {
-		_, held := index.at(recordedAt + handle)
+		_, held := index.at(handle)
 		return held
 	}, 5*time.Second, time.Millisecond, "the loop never checkpointed")
 
@@ -1097,7 +1048,7 @@ func TestTheLoopWritesOnTheWayOut(t *testing.T) {
 		t.Fatal("the loop did not finish")
 	}
 
-	_, held := index.at(recordedAt + handle)
+	_, held := index.at(handle)
 	require.True(t, held, "the final checkpoint was not written")
 }
 
@@ -1181,7 +1132,7 @@ func (h *handed) Put(ctx context.Context, handle string, content io.Reader) (str
 func TestASparseFileCostsTheStoreWhatItHolds(t *testing.T) {
 	store, index := &handed{blobs: newBlobs()}, newRows()
 	grant := mountGrant("shop/prod/QmData", nil)
-	source, err := volume.New(t.TempDir(), store, &opening{rows: index}, &said{})
+	source, err := volume.New(t.TempDir(), store, index, &said{})
 	require.NoError(t, err)
 	t.Cleanup(func() { source.Close() })
 
@@ -1201,7 +1152,7 @@ func TestASparseFileCostsTheStoreWhatItHolds(t *testing.T) {
 	require.Less(t, store.bytes, int64(length/64), "a %d-byte file holding %d bytes handed the store %d", length, len(data), store.bytes)
 	require.Less(t, store.reads, 64, "the store read %d bytes in %d pieces", store.bytes, store.reads)
 
-	moved, err := volume.New(t.TempDir(), store, &opening{rows: index}, &said{})
+	moved, err := volume.New(t.TempDir(), store, index, &said{})
 	require.NoError(t, err)
 	t.Cleanup(func() { moved.Close() })
 	restored, err := moved.Mount(t.Context(), grant)
@@ -1310,7 +1261,7 @@ func TestARestorePutsBackWhatTheWalkTook(t *testing.T) {
 	store, index := newBlobs(), newRows()
 	grant := mountGrant("shop/prod/QmData", nil)
 	node := func() *volume.Volumes {
-		v, err := volume.New(t.TempDir(), store, &opening{rows: index}, &said{})
+		v, err := volume.New(t.TempDir(), store, index, &said{})
 		require.NoError(t, err)
 		return v
 	}
@@ -1391,7 +1342,7 @@ func TestACheckpointCannotWriteOutsideTheVolume(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			v, store, index, _ := holding(t)
 			id := store.put(t, c.archive(t))
-			require.NoError(t, index.Put(t.Context(), recordedAt+handle, []byte(id)))
+			require.NoError(t, index.Record(t.Context(), handle, id))
 
 			_, err := v.Mount(t.Context(), mountGrant(handle, nil))
 			require.Error(t, err, "the archive was accepted")
@@ -1408,9 +1359,9 @@ func TestAnEscapingEntryWritesNothing(t *testing.T) {
 	store, index := newBlobs(), newRows()
 	handle := "shop/prod/QmData"
 	id := store.put(t, tarOf(t, map[string]string{"../../outside/stolen": "x"}))
-	require.NoError(t, index.Put(t.Context(), recordedAt+handle, []byte(id)))
+	require.NoError(t, index.Record(t.Context(), handle, id))
 
-	v, err := volume.New(filepath.Join(root, "node"), store, &opening{rows: index}, &said{})
+	v, err := volume.New(filepath.Join(root, "node"), store, index, &said{})
 	require.NoError(t, err)
 	_, err = v.Mount(t.Context(), mountGrant(handle, nil))
 	require.ErrorContains(t, err, "outside the volume")
@@ -1585,9 +1536,9 @@ func restoring(t *testing.T, root string, archive []byte) (string, error) {
 	handle := "shop/prod/QmData"
 	store, index := newBlobs(), newRows()
 	id := store.put(t, archive)
-	require.NoError(t, index.Put(t.Context(), recordedAt+handle, []byte(id)))
+	require.NoError(t, index.Record(t.Context(), handle, id))
 
-	v, err := volume.New(root, store, &opening{rows: index}, &said{})
+	v, err := volume.New(root, store, index, &said{})
 	require.NoError(t, err)
 	t.Cleanup(func() { v.Close() })
 	return v.Mount(t.Context(), mountGrant(handle, nil))
@@ -1635,7 +1586,7 @@ func TestACheckpointDoesNotCreateDevices(t *testing.T) {
 	require.NoError(t, archive.Close())
 
 	id := store.put(t, buf.Bytes())
-	require.NoError(t, index.Put(t.Context(), recordedAt+handle, []byte(id)))
+	require.NoError(t, index.Record(t.Context(), handle, id))
 
 	// IT IS SKIPPED AND THE REST OF THE ARCHIVE IS NOT: a device nothing wrote
 	// is not a corrupt checkpoint, it is an entry with nothing to do.
@@ -1661,7 +1612,7 @@ func TestARestoredFileKeepsItsMode(t *testing.T) {
 	require.NoError(t, archive.Close())
 
 	id := store.put(t, buf.Bytes())
-	require.NoError(t, index.Put(t.Context(), recordedAt+handle, []byte(id)))
+	require.NoError(t, index.Record(t.Context(), handle, id))
 
 	dir, err := v.Mount(t.Context(), mountGrant(handle, nil))
 	require.NoError(t, err)
@@ -1726,7 +1677,7 @@ func TestAnArchiveThatCannotBeUnpackedIsRefused(t *testing.T) {
 
 			v, store, index, _ := holding(t)
 			id := store.put(t, buf.Bytes())
-			require.NoError(t, index.Put(t.Context(), recordedAt+handle, []byte(id)))
+			require.NoError(t, index.Record(t.Context(), handle, id))
 
 			_, err := v.Mount(t.Context(), mountGrant(handle, nil))
 			require.ErrorContains(t, err, "restoring "+handle)
@@ -1754,7 +1705,7 @@ func TestAVolumeHoldingASocketIsNotCheckpointed(t *testing.T) {
 	require.Equal(t, 0, v.CheckpointAll(t.Context()))
 	require.Contains(t, strings.Join(log.warned(), "\n"), handle)
 
-	_, held := index.at(recordedAt + handle)
+	_, held := index.at(handle)
 	require.False(t, held, "a checkpoint that could not be walked was recorded anyway")
 
 	// AND THE SOCKET GOING IS ENOUGH: nothing about the volume is poisoned, so
@@ -1768,7 +1719,7 @@ func TestAStoreThatRefusesWithoutReadingIsStillAnError(t *testing.T) {
 	store, index, log := newBlobs(), newRows(), &said{}
 	store.refuseUnread = errors.New("the dag is closed")
 
-	v, err := volume.New(t.TempDir(), store, &opening{rows: index}, log)
+	v, err := volume.New(t.TempDir(), store, index, log)
 	require.NoError(t, err)
 
 	dir, err := v.Mount(t.Context(), mountGrant("shop/prod/QmData", nil))

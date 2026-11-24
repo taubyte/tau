@@ -26,7 +26,7 @@ func TestASparseFileStaysSparseWhereItIsRestored(t *testing.T) {
 	require.NoError(t, file.Close())
 	require.Equal(t, 1, v.CheckpointAll(t.Context()))
 
-	moved, err := volume.New(t.TempDir(), store, &opening{rows: index}, &said{})
+	moved, err := volume.New(t.TempDir(), store, index, &said{})
 	require.NoError(t, err)
 	t.Cleanup(func() { moved.Close() })
 	restored, err := moved.Mount(t.Context(), mountGrant("shop/prod/QmData", nil))
@@ -71,7 +71,7 @@ func TestAWalkReadsAFilesDataAndNotItsHoles(t *testing.T) {
 	require.GreaterOrEqual(t, read, int64(len(at)*run), "the walk read less than the file holds")
 	require.Less(t, read, int64(length/8), "the walk read %d bytes of a %d-byte file holding %d", read, length, len(at)*run)
 
-	moved, err := volume.New(t.TempDir(), store, &opening{rows: index}, &said{})
+	moved, err := volume.New(t.TempDir(), store, index, &said{})
 	require.NoError(t, err)
 	t.Cleanup(func() { moved.Close() })
 	restored, err := moved.Mount(t.Context(), mountGrant("shop/prod/QmData", nil))

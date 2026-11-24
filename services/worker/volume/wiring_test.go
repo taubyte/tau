@@ -1,6 +1,7 @@
 package volume
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 	"testing"
@@ -10,9 +11,12 @@ import (
 	"github.com/taubyte/tau/pkg/containers/reserve"
 )
 
-type noStore struct{}
+type nowhere struct{}
 
-func (noStore) Store() (Rows, error) { return nil, os.ErrNotExist }
+func (nowhere) Recorded(context.Context, string) (string, bool, error) {
+	return "", false, os.ErrNotExist
+}
+func (nowhere) Record(context.Context, string, string) error { return os.ErrNotExist }
 
 type quiet struct{}
 
@@ -20,7 +24,7 @@ func (quiet) Infof(string, ...any) {}
 func (quiet) Warnf(string, ...any) {}
 
 func TestANodesRestoresKeepItsReserveAndSyncThroughTheFile(t *testing.T) {
-	v, err := New(t.TempDir(), nil, noStore{}, quiet{})
+	v, err := New(t.TempDir(), nil, nowhere{}, quiet{})
 	require.NoError(t, err)
 	require.Equal(t, reserve.Default, v.floor)
 

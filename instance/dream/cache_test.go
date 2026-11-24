@@ -13,7 +13,8 @@ import (
 )
 
 // A real component reaching real replicated state across real nodes: the label an
-// author wrote reaches the rows a kvdb replicated, through generated bindings.
+// author wrote reaches the copies the primitives service keeps, through generated
+// bindings.
 // projects/with/cache is compiled.
 
 // cacherWASM is the same fixture pkg/invoke/wasm runs, addressed here by the
@@ -84,8 +85,8 @@ func TestACacheReplicatesBetweenNodes(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, 204, res.Status, string(res.Body))
 
-	// Read on the second node through its own guest, tier and kvdb; eventually, as the
-	// cache declared crdt.
+	// Read on the second node through its own guest and its primitives node's copy;
+	// eventually, as the cache declared crdt.
 	require.Eventually(t, func() bool {
 		res, err := second.onCarrying(t.Context(), second.function("cacher"), http.MethodPost, "/get/sessions/shared", "")
 		return err == nil && res.Status == 200 && string(res.Body) == "crosses"

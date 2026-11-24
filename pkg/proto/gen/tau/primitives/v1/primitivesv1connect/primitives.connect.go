@@ -3,7 +3,8 @@
 // Source: tau/primitives/v1/primitives.proto
 
 // primitives is the service that holds a project's coordination primitives —
-// the `sync` kind's two types, `queue` and `log` — and it exists because
+// the `sync` kind's two types, `queue` and `log`, and the `cache` kind — and it
+// exists because
 // nothing sat between them and the guest.
 //
 // IN V1 THE COMPUTE NODE HELD THEM. node/queue.go opened a raft cluster in the
@@ -91,6 +92,18 @@ const (
 	// PrimitivesServiceLogReadProcedure is the fully-qualified name of the PrimitivesService's LogRead
 	// RPC.
 	PrimitivesServiceLogReadProcedure = "/tau.primitives.v1.PrimitivesService/LogRead"
+	// PrimitivesServiceCacheGetProcedure is the fully-qualified name of the PrimitivesService's
+	// CacheGet RPC.
+	PrimitivesServiceCacheGetProcedure = "/tau.primitives.v1.PrimitivesService/CacheGet"
+	// PrimitivesServiceCachePutProcedure is the fully-qualified name of the PrimitivesService's
+	// CachePut RPC.
+	PrimitivesServiceCachePutProcedure = "/tau.primitives.v1.PrimitivesService/CachePut"
+	// PrimitivesServiceCacheDeleteProcedure is the fully-qualified name of the PrimitivesService's
+	// CacheDelete RPC.
+	PrimitivesServiceCacheDeleteProcedure = "/tau.primitives.v1.PrimitivesService/CacheDelete"
+	// PrimitivesServiceCacheListProcedure is the fully-qualified name of the PrimitivesService's
+	// CacheList RPC.
+	PrimitivesServiceCacheListProcedure = "/tau.primitives.v1.PrimitivesService/CacheList"
 	// PrimitivesServiceCronTaskProcedure is the fully-qualified name of the PrimitivesService's
 	// CronTask RPC.
 	PrimitivesServiceCronTaskProcedure = "/tau.primitives.v1.PrimitivesService/CronTask"
@@ -114,6 +127,14 @@ type PrimitivesServiceClient interface {
 	// LogRead answers the records after a cursor, oldest first. Fewer than limit
 	// means caught up.
 	LogRead(context.Context, *connect.Request[v1.LogReadRequest]) (*connect.Response[v1.LogRecords], error)
+	// CacheGet is one entry; a key the cache does not hold is NotFound.
+	CacheGet(context.Context, *connect.Request[v1.CacheKey]) (*connect.Response[v1.CacheValue], error)
+	// CachePut writes one entry, evicting to make room.
+	CachePut(context.Context, *connect.Request[v1.CachePutRequest]) (*connect.Response[v1.Empty], error)
+	// CacheDelete removes one entry; removing what is not there succeeds.
+	CacheDelete(context.Context, *connect.Request[v1.CacheKey]) (*connect.Response[v1.Empty], error)
+	// CacheList is the live keys under a prefix, sorted.
+	CacheList(context.Context, *connect.Request[v1.CacheListRequest]) (*connect.Response[v1.CacheKeys], error)
 	// CronTask hands one window of the clock to this node: "the window
 	// `(since, upto]` is yours — generate and distribute what it owes."
 	//
@@ -173,6 +194,30 @@ func NewPrimitivesServiceClient(httpClient connect.HTTPClient, baseURL string, o
 			connect.WithSchema(primitivesServiceMethods.ByName("LogRead")),
 			connect.WithClientOptions(opts...),
 		),
+		cacheGet: connect.NewClient[v1.CacheKey, v1.CacheValue](
+			httpClient,
+			baseURL+PrimitivesServiceCacheGetProcedure,
+			connect.WithSchema(primitivesServiceMethods.ByName("CacheGet")),
+			connect.WithClientOptions(opts...),
+		),
+		cachePut: connect.NewClient[v1.CachePutRequest, v1.Empty](
+			httpClient,
+			baseURL+PrimitivesServiceCachePutProcedure,
+			connect.WithSchema(primitivesServiceMethods.ByName("CachePut")),
+			connect.WithClientOptions(opts...),
+		),
+		cacheDelete: connect.NewClient[v1.CacheKey, v1.Empty](
+			httpClient,
+			baseURL+PrimitivesServiceCacheDeleteProcedure,
+			connect.WithSchema(primitivesServiceMethods.ByName("CacheDelete")),
+			connect.WithClientOptions(opts...),
+		),
+		cacheList: connect.NewClient[v1.CacheListRequest, v1.CacheKeys](
+			httpClient,
+			baseURL+PrimitivesServiceCacheListProcedure,
+			connect.WithSchema(primitivesServiceMethods.ByName("CacheList")),
+			connect.WithClientOptions(opts...),
+		),
 		cronTask: connect.NewClient[v1.CronTaskRequest, v1.Empty](
 			httpClient,
 			baseURL+PrimitivesServiceCronTaskProcedure,
@@ -190,6 +235,10 @@ type primitivesServiceClient struct {
 	queueDepth  *connect.Client[v1.Ref, v1.QueueDepthValue]
 	logAppend   *connect.Client[v1.LogAppendRequest, v1.LogCursor]
 	logRead     *connect.Client[v1.LogReadRequest, v1.LogRecords]
+	cacheGet    *connect.Client[v1.CacheKey, v1.CacheValue]
+	cachePut    *connect.Client[v1.CachePutRequest, v1.Empty]
+	cacheDelete *connect.Client[v1.CacheKey, v1.Empty]
+	cacheList   *connect.Client[v1.CacheListRequest, v1.CacheKeys]
 	cronTask    *connect.Client[v1.CronTaskRequest, v1.Empty]
 }
 
@@ -223,6 +272,26 @@ func (c *primitivesServiceClient) LogRead(ctx context.Context, req *connect.Requ
 	return c.logRead.CallUnary(ctx, req)
 }
 
+// CacheGet calls tau.primitives.v1.PrimitivesService.CacheGet.
+func (c *primitivesServiceClient) CacheGet(ctx context.Context, req *connect.Request[v1.CacheKey]) (*connect.Response[v1.CacheValue], error) {
+	return c.cacheGet.CallUnary(ctx, req)
+}
+
+// CachePut calls tau.primitives.v1.PrimitivesService.CachePut.
+func (c *primitivesServiceClient) CachePut(ctx context.Context, req *connect.Request[v1.CachePutRequest]) (*connect.Response[v1.Empty], error) {
+	return c.cachePut.CallUnary(ctx, req)
+}
+
+// CacheDelete calls tau.primitives.v1.PrimitivesService.CacheDelete.
+func (c *primitivesServiceClient) CacheDelete(ctx context.Context, req *connect.Request[v1.CacheKey]) (*connect.Response[v1.Empty], error) {
+	return c.cacheDelete.CallUnary(ctx, req)
+}
+
+// CacheList calls tau.primitives.v1.PrimitivesService.CacheList.
+func (c *primitivesServiceClient) CacheList(ctx context.Context, req *connect.Request[v1.CacheListRequest]) (*connect.Response[v1.CacheKeys], error) {
+	return c.cacheList.CallUnary(ctx, req)
+}
+
 // CronTask calls tau.primitives.v1.PrimitivesService.CronTask.
 func (c *primitivesServiceClient) CronTask(ctx context.Context, req *connect.Request[v1.CronTaskRequest]) (*connect.Response[v1.Empty], error) {
 	return c.cronTask.CallUnary(ctx, req)
@@ -246,6 +315,14 @@ type PrimitivesServiceHandler interface {
 	// LogRead answers the records after a cursor, oldest first. Fewer than limit
 	// means caught up.
 	LogRead(context.Context, *connect.Request[v1.LogReadRequest]) (*connect.Response[v1.LogRecords], error)
+	// CacheGet is one entry; a key the cache does not hold is NotFound.
+	CacheGet(context.Context, *connect.Request[v1.CacheKey]) (*connect.Response[v1.CacheValue], error)
+	// CachePut writes one entry, evicting to make room.
+	CachePut(context.Context, *connect.Request[v1.CachePutRequest]) (*connect.Response[v1.Empty], error)
+	// CacheDelete removes one entry; removing what is not there succeeds.
+	CacheDelete(context.Context, *connect.Request[v1.CacheKey]) (*connect.Response[v1.Empty], error)
+	// CacheList is the live keys under a prefix, sorted.
+	CacheList(context.Context, *connect.Request[v1.CacheListRequest]) (*connect.Response[v1.CacheKeys], error)
 	// CronTask hands one window of the clock to this node: "the window
 	// `(since, upto]` is yours — generate and distribute what it owes."
 	//
@@ -301,6 +378,30 @@ func NewPrimitivesServiceHandler(svc PrimitivesServiceHandler, opts ...connect.H
 		connect.WithSchema(primitivesServiceMethods.ByName("LogRead")),
 		connect.WithHandlerOptions(opts...),
 	)
+	primitivesServiceCacheGetHandler := connect.NewUnaryHandler(
+		PrimitivesServiceCacheGetProcedure,
+		svc.CacheGet,
+		connect.WithSchema(primitivesServiceMethods.ByName("CacheGet")),
+		connect.WithHandlerOptions(opts...),
+	)
+	primitivesServiceCachePutHandler := connect.NewUnaryHandler(
+		PrimitivesServiceCachePutProcedure,
+		svc.CachePut,
+		connect.WithSchema(primitivesServiceMethods.ByName("CachePut")),
+		connect.WithHandlerOptions(opts...),
+	)
+	primitivesServiceCacheDeleteHandler := connect.NewUnaryHandler(
+		PrimitivesServiceCacheDeleteProcedure,
+		svc.CacheDelete,
+		connect.WithSchema(primitivesServiceMethods.ByName("CacheDelete")),
+		connect.WithHandlerOptions(opts...),
+	)
+	primitivesServiceCacheListHandler := connect.NewUnaryHandler(
+		PrimitivesServiceCacheListProcedure,
+		svc.CacheList,
+		connect.WithSchema(primitivesServiceMethods.ByName("CacheList")),
+		connect.WithHandlerOptions(opts...),
+	)
 	primitivesServiceCronTaskHandler := connect.NewUnaryHandler(
 		PrimitivesServiceCronTaskProcedure,
 		svc.CronTask,
@@ -321,6 +422,14 @@ func NewPrimitivesServiceHandler(svc PrimitivesServiceHandler, opts ...connect.H
 			primitivesServiceLogAppendHandler.ServeHTTP(w, r)
 		case PrimitivesServiceLogReadProcedure:
 			primitivesServiceLogReadHandler.ServeHTTP(w, r)
+		case PrimitivesServiceCacheGetProcedure:
+			primitivesServiceCacheGetHandler.ServeHTTP(w, r)
+		case PrimitivesServiceCachePutProcedure:
+			primitivesServiceCachePutHandler.ServeHTTP(w, r)
+		case PrimitivesServiceCacheDeleteProcedure:
+			primitivesServiceCacheDeleteHandler.ServeHTTP(w, r)
+		case PrimitivesServiceCacheListProcedure:
+			primitivesServiceCacheListHandler.ServeHTTP(w, r)
 		case PrimitivesServiceCronTaskProcedure:
 			primitivesServiceCronTaskHandler.ServeHTTP(w, r)
 		default:
@@ -354,6 +463,22 @@ func (UnimplementedPrimitivesServiceHandler) LogAppend(context.Context, *connect
 
 func (UnimplementedPrimitivesServiceHandler) LogRead(context.Context, *connect.Request[v1.LogReadRequest]) (*connect.Response[v1.LogRecords], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("tau.primitives.v1.PrimitivesService.LogRead is not implemented"))
+}
+
+func (UnimplementedPrimitivesServiceHandler) CacheGet(context.Context, *connect.Request[v1.CacheKey]) (*connect.Response[v1.CacheValue], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("tau.primitives.v1.PrimitivesService.CacheGet is not implemented"))
+}
+
+func (UnimplementedPrimitivesServiceHandler) CachePut(context.Context, *connect.Request[v1.CachePutRequest]) (*connect.Response[v1.Empty], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("tau.primitives.v1.PrimitivesService.CachePut is not implemented"))
+}
+
+func (UnimplementedPrimitivesServiceHandler) CacheDelete(context.Context, *connect.Request[v1.CacheKey]) (*connect.Response[v1.Empty], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("tau.primitives.v1.PrimitivesService.CacheDelete is not implemented"))
+}
+
+func (UnimplementedPrimitivesServiceHandler) CacheList(context.Context, *connect.Request[v1.CacheListRequest]) (*connect.Response[v1.CacheKeys], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("tau.primitives.v1.PrimitivesService.CacheList is not implemented"))
 }
 
 func (UnimplementedPrimitivesServiceHandler) CronTask(context.Context, *connect.Request[v1.CronTaskRequest]) (*connect.Response[v1.Empty], error) {

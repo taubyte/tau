@@ -1,10 +1,11 @@
 // Package volume gives a container the filesystem its config declared: an adapter
 // over a root directory, a content-addressed store for checkpoint bytes, a
-// replicated row for each pointer, and a log. A volume is POSIX (fsync, rename,
+// pointer to each volume's last checkpoint, and a log. A volume is POSIX (fsync, rename,
 // locks), the one thing a node keeps as a real directory. Serving it beats refusing
 // it: without one a container's database would vanish with its layer.
 //
-// Any node holding a volume checkpoints it into a kvdb row any node may write. A node
+// Any node holding a volume checkpoints it and records the pointer, which any node may
+// write: services/worker keeps both in the volume's bucket in the storage service. A node
 // whose workload moved keeps the handle, so it writes only a checkpoint whose content
 // differs from what it last wrote: the walk is deterministic and the store
 // content-addressed, so an idle copy produces the same cid and writes nothing.
@@ -58,20 +59,11 @@ type Assets interface {
 	Read(ctx context.Context, id string) (io.ReadCloser, error)
 }
 
-// Rows is where a checkpoint's pointer is recorded: read one row, write one row. "Not
+// Pointers is where each volume's last checkpoint is recorded, by handle. "Not
 // there" is a bool: a never-checkpointed volume is every first mount.
-type Rows interface {
-	Get(ctx context.Context, key string) ([]byte, bool, error)
-	Put(ctx context.Context, key string, value []byte) error
-}
-
-// Stores opens the one place every checkpoint on this node is recorded.
-//
-// ONE METHOD, ASKED LAZILY, so a node that mounts nothing opens no database —
-// and a node whose operator gave it no store at all refuses by name on the first
-// checkpoint rather than at start, for a resource it may never touch.
-type Stores interface {
-	Store() (Rows, error)
+type Pointers interface {
+	Recorded(ctx context.Context, handle string) (string, bool, error)
+	Record(ctx context.Context, handle, id string) error
 }
 
 // Log is where this adapter tells an operator what it found: two methods, and a
@@ -85,10 +77,10 @@ type Log interface {
 // Volumes is the adapter: a directory per handle under this node's root,
 // restored from the store and checkpointed back into it. Construct it with New.
 type Volumes struct {
-	root   string
-	assets Assets
-	stores Stores
-	log    Log
+	root     string
+	assets   Assets
+	pointers Pointers
+	log      Log
 
 	// floor is what a restore leaves free on the disk it writes to, and sync
 	// is how it makes what it wrote durable.
@@ -100,7 +92,6 @@ type Volumes struct {
 	read func(*os.File, []byte, int64) (int, error)
 
 	mu   sync.Mutex
-	rows Rows
 	open map[string]*volume
 
 	// opening is the handles a restore is in flight for, so a second cold
@@ -147,22 +138,22 @@ var (
 // every checkpoint refuses by name — and a handle that HAS a recorded checkpoint
 // refuses to mount at all rather than handing a workload an empty database.
 //
-// root, stores and log may not be. Without a root there is nowhere to put a
+// root, pointers and log may not be. Without a root there is nowhere to put a
 // directory; without somewhere to record a pointer a checkpoint is bytes nothing
 // can find again; and without somewhere to say so, a quota that is measured
 // rather than enforced is measured into nothing.
-func New(root string, assets Assets, stores Stores, log Log) (*Volumes, error) {
+func New(root string, assets Assets, pointers Pointers, log Log) (*Volumes, error) {
 	if root == "" {
 		return nil, ErrNoRoot
 	}
-	if stores == nil {
+	if pointers == nil {
 		return nil, errors.New("volume: nowhere to record where a checkpoint went")
 	}
 	if log == nil {
 		return nil, errors.New("volume: nowhere to say that a volume is over its quota")
 	}
 	return &Volumes{
-		root: root, assets: assets, stores: stores, log: log,
+		root: root, assets: assets, pointers: pointers, log: log,
 		floor: reserve.Default, sync: (*os.File).Sync, read: (*os.File).ReadAt,
 	}, nil
 }
@@ -178,14 +169,9 @@ const (
 // instance/settings_test.go can hold it to the vocabulary.
 var Settings = []string{settingQuota, settingInterval}
 
-const (
-	// checkpointPrefix is where a volume's last checkpoint is recorded.
-	checkpointPrefix = "volume/at/"
-
-	// defaultCheckpoint is what the vocabulary defaults `checkpoint/interval`
-	// to. It is here for a compiled object that carried none.
-	defaultCheckpoint = 60 * time.Second
-)
+// defaultCheckpoint is what the vocabulary defaults `checkpoint/interval` to. It
+// is here for a compiled object that carried none.
+const defaultCheckpoint = 60 * time.Second
 
 // Mount gives back the host directory this grant names, restoring it from the
 // last checkpoint if this node has never held it.
@@ -272,16 +258,9 @@ func (v *Volumes) restore(ctx context.Context, handle, dir string, quota int64) 
 		return fmt.Errorf("volume: clearing an unfinished restore of %s: %w", handle, err)
 	}
 
-	rows, err := v.store()
-	if err != nil {
-		// Nowhere to have recorded one, so there is nothing to read back and an
-		// empty directory is the honest answer rather than a failure.
-		return makeDir(dir)
-	}
-
 	// A failed read is treated as "nothing recorded", giving an empty directory: the
 	// alternative is a mount failing on a transient read.
-	recorded, found, err := rows.Get(ctx, checkpointPrefix+handle)
+	recorded, found, err := v.pointers.Recorded(ctx, handle)
 	if err != nil || !found || len(recorded) == 0 {
 		return makeDir(dir)
 	}
@@ -289,7 +268,7 @@ func (v *Volumes) restore(ctx context.Context, handle, dir string, quota int64) 
 		return ErrNoStore
 	}
 
-	content, err := v.assets.Read(ctx, string(recorded))
+	content, err := v.assets.Read(ctx, recorded)
 	if err != nil {
 		return fmt.Errorf("volume: reading the checkpoint for %s: %w", handle, err)
 	}
@@ -316,7 +295,7 @@ func (v *Volumes) restore(ctx context.Context, handle, dir string, quota int64) 
 	if quota > 0 && unpacked > quota {
 		v.log.Warnf("volume: %s restored %d bytes and declared a quota of %d", handle, unpacked, quota)
 	}
-	v.log.Infof("volume: restored %s from %s", handle, string(recorded))
+	v.log.Infof("volume: restored %s from %s", handle, recorded)
 	return nil
 }
 
@@ -326,10 +305,6 @@ func (v *Volumes) restore(ctx context.Context, handle, dir string, quota int64) 
 func (v *Volumes) checkpoint(ctx context.Context, held *volume) (int64, error) {
 	if v.assets == nil {
 		return 0, ErrNoStore
-	}
-	rows, err := v.store()
-	if err != nil {
-		return 0, err
 	}
 
 	// STREAMED RATHER THAN BUFFERED, because the thing being tarred is a
@@ -370,24 +345,7 @@ func (v *Volumes) checkpoint(ctx context.Context, held *volume) (int64, error) {
 		return size, nil
 	}
 
-	return size, rows.Put(ctx, checkpointPrefix+held.handle, []byte(id))
-}
-
-// store asks for the one place checkpoints are recorded, once. It runs under the
-// same lock as the volumes so two concurrent first-mounts cannot open two.
-func (v *Volumes) store() (Rows, error) {
-	v.mu.Lock()
-	defer v.mu.Unlock()
-
-	if v.rows != nil {
-		return v.rows, nil
-	}
-	rows, err := v.stores.Store()
-	if err != nil {
-		return nil, err
-	}
-	v.rows = rows
-	return rows, nil
+	return size, v.pointers.Record(ctx, held.handle, id)
 }
 
 // Checkpoint walks every volume whose interval has elapsed as of now and

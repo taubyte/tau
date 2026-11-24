@@ -38,6 +38,7 @@ type Replicated struct {
 
 	mu      sync.RWMutex
 	entries map[string]record
+	heard   Heard
 
 	stop chan struct{}
 	done chan struct{}
@@ -65,6 +66,12 @@ func (r record) newer(held record) bool {
 		return r.stamp > held.stamp
 	}
 	return r.origin > held.origin
+}
+
+// Heard is told each write a copy keeps from another copy, so what reads the copy
+// through an index of its own (Cache) counts what other nodes wrote.
+type Heard interface {
+	Heard(key string, value []byte, deleted bool)
 }
 
 // Links is how a replicated cache's copies reach each other. The service that
@@ -180,11 +187,23 @@ func (c *Replicated) Apply(w *cachev1.Write) {
 	}
 	r := recordOf(w)
 	c.mu.Lock()
-	defer c.mu.Unlock()
 	if held, ok := c.entries[w.GetKey()]; ok && !r.newer(held) {
+		c.mu.Unlock()
 		return
 	}
 	c.entries[w.GetKey()] = r
+	heard := c.heard
+	c.mu.Unlock()
+	if heard != nil {
+		heard.Heard(w.GetKey(), slices.Clone(r.value), r.deleted)
+	}
+}
+
+// hear tells h every write the copy keeps from another from now on.
+func (c *Replicated) hear(h Heard) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.heard = h
 }
 
 // Writes is every write the copy holds, deletes included, for another copy.

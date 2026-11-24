@@ -35,6 +35,7 @@ type answering struct {
 	depth    primitives.Depth
 	cursor   string
 	records  []wasmtier.Record
+	cached   []string
 }
 
 type sent struct {
@@ -88,6 +89,26 @@ func (a *answering) Append(_ context.Context, grant invoke.Grant, data []byte) (
 func (a *answering) Read(_ context.Context, grant invoke.Grant, after string, limit uint32) ([]wasmtier.Record, error) {
 	a.reads = append(a.reads, read{grant, after, limit})
 	return a.records, a.err
+}
+
+func (a *answering) CacheGet(_ context.Context, grant invoke.Grant, key string) ([]byte, error) {
+	a.cached = append(a.cached, "get "+key+" "+grant.Handle)
+	return []byte("v"), a.err
+}
+
+func (a *answering) CachePut(_ context.Context, grant invoke.Grant, key string, value []byte) error {
+	a.cached = append(a.cached, "put "+key+"="+string(value)+" "+grant.Handle)
+	return a.err
+}
+
+func (a *answering) CacheDelete(_ context.Context, grant invoke.Grant, key string) error {
+	a.cached = append(a.cached, "delete "+key+" "+grant.Handle)
+	return a.err
+}
+
+func (a *answering) CacheList(_ context.Context, grant invoke.Grant, prefix string) ([]string, error) {
+	a.cached = append(a.cached, "list "+prefix+" "+grant.Handle)
+	return []string{"k"}, a.err
 }
 
 // reaching is a Reach double: the arm it hands back, or a refusal, and a count
@@ -154,6 +175,20 @@ func everyCall() []namedCall {
 			_, err := b.Read(ctx, jobs(), "", 10)
 			return err
 		}},
+		{"cache get", func(ctx context.Context, b *primitive.Backing) error {
+			_, err := b.CacheGet(ctx, jobs(), "k")
+			return err
+		}},
+		{"cache put", func(ctx context.Context, b *primitive.Backing) error {
+			return b.CachePut(ctx, jobs(), "k", []byte("v"))
+		}},
+		{"cache delete", func(ctx context.Context, b *primitive.Backing) error {
+			return b.CacheDelete(ctx, jobs(), "k")
+		}},
+		{"cache list", func(ctx context.Context, b *primitive.Backing) error {
+			_, err := b.CacheList(ctx, jobs(), "")
+			return err
+		}},
 	}
 }
 
@@ -185,6 +220,7 @@ func TestAReachThatRefusesRefusesEveryCall(t *testing.T) {
 			require.Empty(t, service.depths)
 			require.Empty(t, service.appends)
 			require.Empty(t, service.reads)
+			require.Empty(t, service.cached)
 		})
 	}
 }
@@ -274,4 +310,21 @@ func TestAReadCarriesTheCursorAndTheLimit(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, service.records, got)
 	require.Equal(t, []read{{jobs(), "1", 10}}, service.reads)
+}
+
+func TestACacheCallCarriesWhatItWasHanded(t *testing.T) {
+	b, _, service := backing(t)
+	ctx := t.Context()
+
+	v, err := b.CacheGet(ctx, jobs(), "k")
+	require.NoError(t, err)
+	require.Equal(t, "v", string(v))
+	require.NoError(t, b.CachePut(ctx, jobs(), "k", []byte("v")))
+	require.NoError(t, b.CacheDelete(ctx, jobs(), "k"))
+	keys, err := b.CacheList(ctx, jobs(), "p")
+	require.NoError(t, err)
+	require.Equal(t, []string{"k"}, keys)
+	require.Equal(t, []string{
+		"get k shop/prod/QmJobs", "put k=v shop/prod/QmJobs", "delete k shop/prod/QmJobs", "list p shop/prod/QmJobs",
+	}, service.cached)
 }

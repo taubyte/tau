@@ -14,7 +14,8 @@ import (
 )
 
 // Seam is every surface this node reaches the primitives service through: the
-// two the wasm tier asks for, and the claim half the dispatcher drives.
+// queues, logs and caches the wasm tier asks for, and the claim half the dispatcher
+// drives.
 //
 // IT IS ONE INTERFACE BECAUSE BOTH ARMS ANSWER ALL THREE. The service in this
 // process and a stream to one across the swarm each satisfy it, which is what
@@ -23,6 +24,7 @@ type Seam interface {
 	wasmtier.Queues
 	wasmtier.Logs
 	primitives.Consumers
+	primitives.Caches
 }
 
 // Reach answers which arm to use, now.
@@ -45,6 +47,7 @@ var (
 	_ wasmtier.Queues      = (*Backing)(nil)
 	_ wasmtier.Logs        = (*Backing)(nil)
 	_ primitives.Consumers = (*Backing)(nil)
+	_ primitives.Caches    = (*Backing)(nil)
 )
 
 // New wires the backing.
@@ -105,4 +108,36 @@ func (b *Backing) Read(ctx context.Context, grant invoke.Grant, after string, li
 		return nil, err
 	}
 	return seam.Read(ctx, grant, after, limit)
+}
+
+func (b *Backing) CacheGet(ctx context.Context, grant invoke.Grant, key string) ([]byte, error) {
+	seam, err := b.reach.Now(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return seam.CacheGet(ctx, grant, key)
+}
+
+func (b *Backing) CachePut(ctx context.Context, grant invoke.Grant, key string, value []byte) error {
+	seam, err := b.reach.Now(ctx)
+	if err != nil {
+		return err
+	}
+	return seam.CachePut(ctx, grant, key, value)
+}
+
+func (b *Backing) CacheDelete(ctx context.Context, grant invoke.Grant, key string) error {
+	seam, err := b.reach.Now(ctx)
+	if err != nil {
+		return err
+	}
+	return seam.CacheDelete(ctx, grant, key)
+}
+
+func (b *Backing) CacheList(ctx context.Context, grant invoke.Grant, prefix string) ([]string, error) {
+	seam, err := b.reach.Now(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return seam.CacheList(ctx, grant, prefix)
 }

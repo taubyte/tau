@@ -1,6 +1,7 @@
-// Package primitives serves the `sync` kind's two types, `queue` and `log`, and the
-// clock. It owns its raft namespace, the store logs' records live in, the retention
-// that ends them, and the sweep that moves queue work along.
+// Package primitives serves the `sync` kind's two types, `queue` and `log`, the
+// `cache` kind, and the clock. It owns its raft namespace, the store logs' records
+// live in, the retention that ends them, the sweep that moves queue work along, and
+// the caches it holds in memory (cache.go).
 //
 // The clock: once a minute the namespace's raft leader hands one window to one node
 // (CronTask) and does nothing else, so its cost does not grow with the number of
@@ -16,7 +17,8 @@
 // The caller names a primitive and never describes one: visibility timeout, retry
 // budget, dead letter, retention and consensus are read from the compiled project.
 //
-// Every write is ordered by the leader and refused elsewhere, with the leader's name.
+// Every write is ordered by the leader and refused elsewhere, with the leader's name;
+// a cache's are, under raft, and are taken where they arrive otherwise.
 // The clock's tasking is the exception: not a request-path write, it is forwarded
 // once.
 //

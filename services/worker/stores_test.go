@@ -13,9 +13,7 @@ import (
 func TestEveryBackingOpensItsDatabaseByName(t *testing.T) {
 	type opener func(*node) (any, error)
 	for name, open := range map[string]opener{
-		cacheDatabase:     func(n *node) (any, error) { return cacheStores{node: n.Service}.Store() },
 		admissionDatabase: func(n *node) (any, error) { return admissionStores{node: n.Service}.Store() },
-		volumeDatabase:    func(n *node) (any, error) { return volumeStores{node: n.Service}.Store() },
 	} {
 		t.Run(name, func(t *testing.T) {
 			refused := errors.New("disk full")

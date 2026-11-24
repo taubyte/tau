@@ -139,6 +139,15 @@ func TestAnUnnamedFailureIsUnavailableAndNotInternal(t *testing.T) {
 	assert.Nil(t, armIn(err), "an unnamed failure was given a guest's variant")
 }
 
+// A refusal a leader answered a forwarded call with goes on with its status, which a
+// status several rows share could not name: a miss stays a miss at the second hop.
+func TestAForwardedRefusalKeepsItsStatus(t *testing.T) {
+	hop := remoteError(connect.NewError(connect.CodeNotFound, ErrNoEntry))
+	require.Equal(t, connect.CodeNotFound, codeOf(hop))
+	require.Equal(t, connect.CodeNotFound, connect.CodeOf(wire(hop)))
+	require.Equal(t, connect.CodeUnavailable, codeOf(errors.New("the store fell over")))
+}
+
 func TestATaskingKeepsTheNameAndNotTheGuestsArm(t *testing.T) {
 	refused := taskError(wire(NotLeading{Leader: "12D3KooWSomebodyElse"}))
 

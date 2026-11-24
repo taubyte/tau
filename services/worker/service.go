@@ -191,10 +191,9 @@ func (n *Service) Start(ctx context.Context) error {
 		n.subscribeDone = make(chan struct{})
 		go n.subscribe(loopCtx, n.subscribeDone)
 	}
-	// THE CHECKPOINTS, which is what makes a volume survive its node — and which
-	// raft has nothing to do with either: a checkpoint is a row in a replicated kvdb
-	// that ANY node may write, since a volume is mounted wherever placement put the
-	// workload and not on a leader.
+	// THE CHECKPOINTS, which is what makes a volume survive its node: each one and
+	// its pointer go to the storage service, which ANY node may write, since a
+	// volume is mounted wherever placement put the workload and not on a leader.
 	if n.disks != nil {
 		n.checkpointDone = make(chan struct{})
 		go func() {
@@ -255,7 +254,7 @@ func (n *Service) open() error {
 	if err != nil {
 		return err
 	}
-	stores, err := cache.New(cacheStores{node: n})
+	stores, err := cache.New(syncs)
 	if err != nil {
 		return err
 	}

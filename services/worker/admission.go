@@ -10,7 +10,7 @@ import (
 // The decision is services/worker/admit's; the worker reaches its component tier, itself and
 // the database factory, names the database, and registers what it opened to close.
 
-// admissionDatabase is the one database's name, for cacheDatabase's reason.
+// admissionDatabase is the one database the worker opens for its admissions.
 const admissionDatabase = "instances"
 
 // admissions is this node's one admitter, shared by the wasm tier and the gateway so

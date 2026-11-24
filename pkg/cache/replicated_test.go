@@ -239,3 +239,40 @@ func TestACacheOverAReplicatedStore(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, "v", string(v))
 }
+
+// A cache over a copy counts what the other copies write: listed, held to the
+// ceiling, forgotten when deleted, and spent once every entry has expired.
+func TestACacheCountsWhatOtherCopiesWrite(t *testing.T) {
+	ctx := t.Context()
+	w := newWire()
+	clock := &stopped{at: time.Unix(100, 0)}
+	a, b := w.replica(t, "a", clock), w.replica(t, "b", clock)
+	cfg := Config{Prefix: "c", TTL: time.Minute, Size: 64}
+	ca, err := OpenReplicated(ctx, a, cfg, WithClock(clock.Now))
+	require.NoError(t, err)
+	cb, err := OpenReplicated(ctx, b, cfg, WithClock(clock.Now))
+	require.NoError(t, err)
+	require.True(t, cb.Spent(), "a cache holding nothing")
+
+	require.NoError(t, ca.Put(ctx, "k", []byte("v")))
+	keys, err := cb.List(ctx, "")
+	require.NoError(t, err)
+	require.Equal(t, []string{"k"}, keys, "a key another copy wrote")
+	require.Equal(t, int64(2), cb.Used())
+	require.False(t, cb.Spent())
+
+	b.Apply(&cachev1.Write{Cache: "keys", Key: "elsewhere/k", Value: []byte("not ours"), Stamp: 1, Origin: "z"})
+	require.Equal(t, int64(2), cb.Used(), "a key outside the cache's prefix")
+	b.Apply(&cachev1.Write{Cache: "keys", Key: "c/short", Value: []byte("x"), Stamp: clock.Now().UnixNano(), Origin: "z"})
+	require.Equal(t, int64(2), cb.Used(), "a value with no header is nothing the cache counts")
+
+	require.NoError(t, ca.Delete(ctx, "k"))
+	require.Zero(t, cb.Used(), "a key another copy deleted")
+
+	require.NoError(t, ca.Put(ctx, "k", []byte("v")))
+	clock.add(2 * time.Minute)
+	require.True(t, cb.Spent(), "every entry expired")
+
+	_, err = OpenReplicated(ctx, nil, cfg)
+	require.ErrorIs(t, err, ErrNoStore)
+}

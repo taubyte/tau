@@ -1,26 +1,21 @@
 package worker
 
 import (
-	"fmt"
 	"time"
 
-	pkgcache "github.com/taubyte/tau/pkg/cache"
 	"github.com/taubyte/tau/pkg/invoke/container"
 	"github.com/taubyte/tau/services/worker/volume"
 )
 
-// The directories are services/worker/volume's; the worker reaches its node's directory, the asset
-// store and its databases, names the database, and registers it to close.
-
-// volumeDatabase is the one database's name, for cacheDatabase's reason.
-const volumeDatabase = "volumes"
+// The directories are services/worker/volume's; the worker reaches its node's directory
+// and the storage service, which keeps each volume's checkpoints and the pointer to the
+// last one in the volume's own bucket.
 
 // checkpointTick is how often this node asks which volumes are due.
 //
 // IT IS FINER THAN ANY INTERVAL AN AUTHOR CAN DECLARE, because each volume has
 // its own and what a tick decides is which of them have come round. How fine is
-// this node's decision rather than the adapter's, like the name of the database
-// above it.
+// this node's decision rather than the adapter's.
 const checkpointTick = 5 * time.Second
 
 // disksOrNil is this node's volume backing, or nil when it has no root to put
@@ -34,7 +29,8 @@ func (n *Service) disksOrNil() (container.Volumes, error) {
 		return nil, nil
 	}
 	if n.disks == nil {
-		disks, err := volume.New(n.root, volume.Checkpoints(n.store), volumeStores{node: n}, logger)
+		stored := volume.Checkpoints(n.store)
+		disks, err := volume.New(n.root, stored, stored, logger)
 		if err != nil {
 			return nil, err
 		}
@@ -42,22 +38,4 @@ func (n *Service) disksOrNil() (container.Volumes, error) {
 		n.closers = append(n.closers, disks)
 	}
 	return n.disks, nil
-}
-
-// volumeStores opens that database for services/worker/volume, on the first checkpoint that
-// needs it.
-type volumeStores struct{ node *Service }
-
-var _ volume.Stores = volumeStores{}
-
-func (s volumeStores) Store() (volume.Rows, error) {
-	db, err := s.node.shared(volumeDatabase)
-	if err != nil {
-		return nil, fmt.Errorf("worker: opening the volumes database: %w", err)
-	}
-	// THROUGH addCloser AND NOT AN APPEND, because this runs on the request
-	// path: a first mount and another adapter's first request would otherwise
-	// append to one slice at once.
-	s.node.addCloser(closerFunc(db.Close))
-	return pkgcache.Over(db), nil
 }

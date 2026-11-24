@@ -1,0 +1,301 @@
+package primitives
+
+import (
+	"context"
+	"encoding/json"
+	"strings"
+	"testing"
+	"time"
+
+	"connectrpc.com/connect"
+	"github.com/stretchr/testify/require"
+
+	"github.com/taubyte/tau/pkg/invoke"
+	wasmtier "github.com/taubyte/tau/pkg/invoke/wasm"
+	"github.com/taubyte/tau/services/manifests"
+)
+
+// holds reports whether h's node holds the cache called id.
+func holds(h *harness, id string) bool {
+	at := Spec{Project: projectID, Environment: "prod", Type: cacheKind, Name: id}
+	h.caches.mu.Lock()
+	defer h.caches.mu.Unlock()
+	_, ok := h.caches.held[at.Prefix()]
+	return ok
+}
+
+// redeployed publishes the fixture again as revision, with edit made to it first.
+func redeployed(t *testing.T, n *network, revision uint64, edit func(object map[string]any)) {
+	t.Helper()
+	var doc map[string]any
+	require.NoError(t, json.Unmarshal(compiled(), &doc))
+	edit(doc["object"].(map[string]any))
+	raw, err := json.Marshal(doc)
+	require.NoError(t, err)
+	n.reg.Publish(t, manifests.Publication{Project: projectID, Environment: "prod", Revision: revision, Compiled: raw})
+}
+
+// getter is either arm a cache is read through.
+type getter interface {
+	CacheGet(ctx context.Context, grant invoke.Grant, key string) ([]byte, error)
+}
+
+// value is what g answers for key, which it must hold.
+func value(t *testing.T, g getter, grant invoke.Grant, key string) string {
+	t.Helper()
+	got, err := g.CacheGet(t.Context(), grant, key)
+	require.NoError(t, err)
+	return string(got)
+}
+
+// A CRDT CACHE IS A COPY ON EVERY NODE THAT USES IT: a write is taken where it
+// arrives, the node opening it later pulls what the others hold, and what either
+// writes reaches the other.
+func TestACrdtCacheKeepsACopyOnEveryNodeThatUsesIt(t *testing.T) {
+	for _, id := range []string{pagesID, rumorsID} {
+		t.Run(id, func(t *testing.T) {
+			n := newNetwork(t)
+			a := startingIn(t, n, newCluster())
+			b := startingIn(t, n, newCluster())
+			ctx := t.Context()
+			pages := grantFor(id)
+
+			require.NoError(t, a.Local().CachePut(ctx, pages, "home", []byte("<h1>")))
+			require.Equal(t, "<h1>", value(t, b.Local(), pages, "home"), "pulled when b opened its copy")
+
+			require.NoError(t, b.Local().CachePut(ctx, pages, "about", []byte("<h2>")))
+			require.Eventually(t, func() bool {
+				got, err := a.Local().CacheGet(ctx, pages, "about")
+				return err == nil && string(got) == "<h2>"
+			}, 10*time.Second, 10*time.Millisecond, "b's write never reached a")
+
+			require.NoError(t, a.Local().CacheDelete(ctx, pages, "home"))
+			require.Eventually(t, func() bool {
+				_, err := b.Local().CacheGet(ctx, pages, "home")
+				return err != nil
+			}, 10*time.Second, 10*time.Millisecond, "a's delete never reached b")
+			_, err := b.Local().CacheGet(ctx, pages, "home")
+			require.ErrorIs(t, err, ErrNoEntry)
+			require.ErrorIs(t, err, wasmtier.ErrNotFound)
+
+			keys, err := b.Local().CacheList(ctx, pages, "")
+			require.NoError(t, err)
+			require.Equal(t, []string{"about"}, keys)
+			require.True(t, holds(a, id))
+			require.True(t, holds(b, id))
+		})
+	}
+}
+
+// A RAFT CACHE IS HELD BY THE LEADER ALONE: every call made anywhere else is made
+// there, and nothing of it is held where it was asked.
+func TestARaftCacheIsHeldByTheLeaderAlone(t *testing.T) {
+	n := newNetwork(t)
+	writer := startingIn(t, n, newCluster())
+	follows := newCluster()
+	follower := startingIn(t, n, follows)
+	follows.follow(writer.host.ID())
+	ctx := t.Context()
+	hot := grantFor(hotID)
+
+	require.NoError(t, follower.Local().CachePut(ctx, hot, "k", []byte("v")))
+	require.Equal(t, "v", value(t, writer.Local(), hot, "k"))
+	require.Equal(t, "v", value(t, follower.Local(), hot, "k"))
+	keys, err := follower.Local().CacheList(ctx, hot, "")
+	require.NoError(t, err)
+	require.Equal(t, []string{"k"}, keys)
+	require.NoError(t, follower.Local().CacheDelete(ctx, hot, "k"))
+	_, err = writer.Local().CacheGet(ctx, hot, "k")
+	require.ErrorIs(t, err, ErrNoEntry)
+
+	require.True(t, holds(writer, hotID))
+	require.False(t, holds(follower, hotID), "a follower holds nothing of a raft cache")
+
+	// OVER THE WIRE TOO, the follower sending each call on.
+	client, err := NewClient(writer.host, follower.host.ID())
+	require.NoError(t, err)
+	t.Cleanup(func() { client.Close() })
+	require.NoError(t, client.CachePut(ctx, hot, "w", []byte("wire")))
+	require.Equal(t, "wire", value(t, client, hot, "w"))
+	keys, err = client.CacheList(ctx, hot, "w")
+	require.NoError(t, err)
+	require.Equal(t, []string{"w"}, keys)
+	require.NoError(t, client.CacheDelete(ctx, hot, "w"))
+	_, err = client.CacheGet(ctx, hot, "w")
+	require.ErrorIs(t, err, wasmtier.ErrNotFound)
+	require.False(t, holds(follower, hotID))
+}
+
+// A REPLICATED RAFT CACHE IS WRITTEN AT THE LEADER AND READ WHERE IT IS ASKED: the
+// follower keeps a copy, answers reads from it, and sends every write on.
+func TestAReplicatedRaftCacheIsReadWhereItIsAsked(t *testing.T) {
+	n := newNetwork(t)
+	writer := startingIn(t, n, newCluster())
+	follows := newCluster()
+	follower := startingIn(t, n, follows)
+	follows.follow(writer.host.ID())
+	ctx := t.Context()
+	mirror := grantFor(mirrorID)
+
+	require.NoError(t, follower.Local().CachePut(ctx, mirror, "k", []byte("one")))
+	require.Equal(t, "one", value(t, writer.Local(), mirror, "k"))
+	require.Equal(t, "one", value(t, follower.Local(), mirror, "k"), "pulled when the follower opened its copy")
+	require.True(t, holds(follower, mirrorID), "the follower reads from a copy of its own")
+
+	require.NoError(t, writer.Local().CachePut(ctx, mirror, "k", []byte("two")))
+	require.Eventually(t, func() bool {
+		got, err := follower.Local().CacheGet(ctx, mirror, "k")
+		return err == nil && string(got) == "two"
+	}, 10*time.Second, 10*time.Millisecond, "the leader's write never reached the follower's copy")
+
+	// A follower losing a lead it never had keeps its copy: only the holder of a
+	// cache the leader alone answers lets it go.
+	follower.cycle(ctx)
+	require.True(t, holds(follower, mirrorID))
+}
+
+// A NODE THAT NO LONGER LEADS LETS GO OF WHAT IT HELD AS LEADER, at the next pass
+// or the next call, whichever comes first; what every node keeps a copy of stays.
+func TestANodeThatNoLongerLeadsLetsGoOfWhatItHeld(t *testing.T) {
+	ctx := t.Context()
+
+	h := starting(t)
+	require.NoError(t, h.Local().CachePut(ctx, grantFor(hotID), "k", []byte("v")))
+	require.NoError(t, h.Local().CachePut(ctx, grantFor(pagesID), "k", []byte("v")))
+	h.cycle(ctx)
+	require.True(t, holds(h, hotID), "a leader keeps what it holds")
+	h.cluster.stepDown()
+	h.cycle(ctx)
+	require.False(t, holds(h, hotID))
+	require.True(t, holds(h, pagesID), "a copy is no leader's to let go")
+
+	err := h.Local().CachePut(ctx, grantFor(hotID), "k", []byte("v"))
+	require.ErrorIs(t, err, wasmtier.ErrNotWritable, "the leader it names is on no swarm")
+	var named NotLeading
+	require.ErrorAs(t, err, &named)
+	require.Equal(t, elsewhere.String(), named.Leader)
+
+	// Asked before the pass comes round.
+	h = starting(t)
+	require.NoError(t, h.Local().CachePut(ctx, grantFor(hotID), "k", []byte("v")))
+	h.cluster.stepDown()
+	_, err = h.Local().CacheGet(ctx, grantFor(hotID), "k")
+	require.ErrorIs(t, err, wasmtier.ErrNotWritable)
+	require.False(t, holds(h, hotID))
+}
+
+// A CACHE NOTHING IN IS LIVE IS LET GO, and the next call brings it up empty.
+func TestACacheWithNothingLiveIsLetGo(t *testing.T) {
+	h := starting(t)
+	ctx := t.Context()
+	pages := grantFor(pagesID)
+
+	require.NoError(t, h.Local().CachePut(ctx, pages, "k", []byte("v")))
+	h.cycle(ctx)
+	require.True(t, holds(h, pagesID))
+
+	h.clock.advance(2 * time.Minute)
+	h.cycle(ctx)
+	require.False(t, holds(h, pagesID), "every entry expired")
+
+	_, err := h.Local().CacheGet(ctx, pages, "k")
+	require.ErrorIs(t, err, ErrNoEntry)
+	require.True(t, holds(h, pagesID), "brought up again by the call")
+}
+
+// A REDEPLOY THAT CHANGES A CACHE'S CEILING counts the same entries under the new
+// one.
+func TestARedeployCountsTheSameEntriesUnderTheNewCeiling(t *testing.T) {
+	n := newNetwork(t)
+	h := startingIn(t, n, newCluster())
+	ctx := t.Context()
+	hot := grantFor(hotID)
+	big := []byte(strings.Repeat("x", 100))
+
+	require.NoError(t, h.Local().CachePut(ctx, hot, "k", []byte("v")))
+	err := h.Local().CachePut(ctx, hot, "big", big)
+	require.ErrorIs(t, err, ErrTooLarge)
+	require.ErrorIs(t, err, wasmtier.ErrTooLarge, "a cache's own arm for a value larger than it")
+
+	redeployed(t, n, 2, func(object map[string]any) {
+		object["cache"].(map[string]any)[hotID].(map[string]any)["size"] = float64(256)
+	})
+	require.Eventually(t, func() bool { return h.Local().CachePut(ctx, hot, "big", big) == nil },
+		10*time.Second, 10*time.Millisecond, "the new ceiling was never read")
+	require.Equal(t, "v", value(t, h.Local(), hot, "k"), "the entries outlived the redeploy")
+}
+
+// EVERY REFUSAL A CACHE CALL CAN MEET, as the tier and the wire each name it.
+func TestACacheCallIsRefusedByName(t *testing.T) {
+	h := starting(t)
+	ctx := t.Context()
+	pages := grantFor(pagesID)
+
+	_, err := h.Local().CacheGet(ctx, pages, "missing")
+	require.ErrorIs(t, err, ErrNoEntry)
+	require.ErrorIs(t, err, wasmtier.ErrNotFound)
+
+	require.ErrorIs(t, h.Local().CachePut(ctx, pages, "", []byte("v")), ErrNoKey)
+	_, err = h.Local().CacheGet(ctx, pages, "")
+	require.ErrorIs(t, err, ErrNoKey)
+	require.ErrorIs(t, h.Local().CacheDelete(ctx, pages, ""), ErrNoKey)
+
+	_, err = h.Local().CacheGet(ctx, grantFor(jobsID), "k")
+	require.ErrorIs(t, err, ErrNotACache)
+	_, err = h.Local().CacheList(ctx, grantFor("0e5b5d0c-58a6-4b06-a4a8-6a4b3a1a0f53"), "")
+	require.ErrorIs(t, err, ErrNotDeclared)
+	require.ErrorIs(t, err, wasmtier.ErrNotFound)
+	require.ErrorIs(t, h.Local().CacheDelete(ctx, grantFor(oddID), "k"), ErrConsensusUnserved)
+
+	bad := pages
+	bad.Handle = "no-handle"
+	_, err = h.Local().CacheGet(ctx, bad, "k")
+	require.Error(t, err)
+	require.Error(t, h.Local().CachePut(ctx, bad, "k", nil))
+	require.Error(t, h.Local().CacheDelete(ctx, bad, "k"))
+	_, err = h.Local().CacheList(ctx, bad, "")
+	require.Error(t, err)
+
+	// OVER THE WIRE, by status.
+	client, _ := wired(t)
+	_, err = client.CacheGet(ctx, pages, "missing")
+	require.ErrorIs(t, err, wasmtier.ErrNotFound)
+	err = client.CachePut(ctx, grantFor(hotID), "big", []byte(strings.Repeat("x", 100)))
+	require.ErrorIs(t, err, wasmtier.ErrTooLarge)
+	require.Equal(t, connect.CodeInvalidArgument, connect.CodeOf(client.CachePut(ctx, pages, "", nil)))
+	_, err = client.CacheList(ctx, grantFor(jobsID), "")
+	require.Equal(t, connect.CodeFailedPrecondition, connect.CodeOf(err), "a status four rows share names none")
+	_, err = client.CacheGet(ctx, bad, "k")
+	require.Error(t, err)
+	require.Error(t, client.CachePut(ctx, bad, "k", nil))
+	require.Error(t, client.CacheDelete(ctx, bad, "k"))
+	_, err = client.CacheList(ctx, bad, "")
+	require.Error(t, err)
+}
+
+// A NODE WITH NO PUBSUB CANNOT KEEP A COPY, and says so; the leader's own memory
+// needs none.
+func TestACopyNeedsLinks(t *testing.T) {
+	h := starting(t)
+	ctx := t.Context()
+	h.caches.link(nil)
+
+	_, err := h.Local().CacheGet(ctx, grantFor(pagesID), "k")
+	require.ErrorIs(t, err, ErrNoLinks)
+	require.False(t, holds(h, pagesID))
+	require.NoError(t, h.Local().CachePut(ctx, grantFor(hotID), "k", []byte("v")))
+}
+
+// A CLOSED SERVICE answers no cache call and holds none.
+func TestAClosedServiceHoldsNoCache(t *testing.T) {
+	h := starting(t)
+	ctx := t.Context()
+	require.NoError(t, h.Local().CachePut(ctx, grantFor(pagesID), "k", []byte("v")))
+	require.NoError(t, h.Local().CachePut(ctx, grantFor(hotID), "k", []byte("v")))
+
+	require.NoError(t, h.Close())
+	require.False(t, holds(h, pagesID))
+	require.False(t, holds(h, hotID))
+	_, err := h.Local().CacheGet(ctx, grantFor(pagesID), "k")
+	require.ErrorIs(t, err, ErrClosed)
+}

@@ -1,7 +1,8 @@
 syntax = "proto3";
 
 // primitives is the service that holds a project's coordination primitives —
-// the `sync` kind's two types, `queue` and `log` — and it exists because
+// the `sync` kind's two types, `queue` and `log`, and the `cache` kind — and it
+// exists because
 // nothing sat between them and the guest.
 //
 // IN V1 THE COMPUTE NODE HELD THEM. node/queue.go opened a raft cluster in the
@@ -176,6 +177,36 @@ message LogRecords {
   repeated LogRecord records = 1;
 }
 
+// ---------------------------------------------------------------- cache
+
+// A cache is held in memory by the primitives nodes and never persisted: it is
+// brought up on first use and let go once every entry has expired. Its ttl, size
+// and consensus are read from the compiled project, as a queue's are.
+
+message CacheKey {
+  Ref ref = 1;
+  string key = 2;
+}
+
+message CacheValue {
+  bytes value = 1;
+}
+
+message CachePutRequest {
+  Ref ref = 1;
+  string key = 2;
+  bytes value = 3;
+}
+
+message CacheListRequest {
+  Ref ref = 1;
+  string prefix = 2;
+}
+
+message CacheKeys {
+  repeated string keys = 1;
+}
+
 // ---------------------------------------------------------------- cron
 
 // CronTarget is one thing a schedule edges to, as an address whatever fires it
@@ -296,6 +327,18 @@ service PrimitivesService {
   // LogRead answers the records after a cursor, oldest first. Fewer than limit
   // means caught up.
   rpc LogRead(LogReadRequest) returns (LogRecords);
+
+  // CacheGet is one entry; a key the cache does not hold is NotFound.
+  rpc CacheGet(CacheKey) returns (CacheValue);
+
+  // CachePut writes one entry, evicting to make room.
+  rpc CachePut(CachePutRequest) returns (Empty);
+
+  // CacheDelete removes one entry; removing what is not there succeeds.
+  rpc CacheDelete(CacheKey) returns (Empty);
+
+  // CacheList is the live keys under a prefix, sorted.
+  rpc CacheList(CacheListRequest) returns (CacheKeys);
 
   // CronTask hands one window of the clock to this node: "the window
   // `(since, upto]` is yours — generate and distribute what it owes."
