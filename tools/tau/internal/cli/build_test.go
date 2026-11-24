@@ -80,7 +80,7 @@ const issued = "0190f3a4-7c1e-7d2a-9b3c-4d5e6f708192"
 func buildable(t *testing.T, x *tester) {
 	t.Helper()
 	x.ok("init", "shop", "--dir", x.dir)
-	pkg := filepath.Join(x.dir, "package", "hello_code.yaml")
+	pkg := filepath.Join(x.dir, "package", "hello-code.yaml")
 	body, err := os.ReadFile(pkg)
 	require.NoError(t, err)
 	// The starter's own output and build give way to this one; its id stays, wherever
@@ -134,8 +134,8 @@ func TestABuildOnThisMachineIsTheCloudsBuild(t *testing.T) {
 	require.Len(t, out.Built, 1)
 	b := out.Built[0]
 	require.Equal(t, "prod", b.Environment)
-	require.Equal(t, "package/hello_code", b.Kind+"/"+b.Name)
-	require.Equal(t, filepath.Join(OutDir, "prod", "package", "hello_code"), b.File)
+	require.Equal(t, "package/hello-code", b.Kind+"/"+b.Name)
+	require.Equal(t, filepath.Join(OutDir, "prod", "package", "hello-code"), b.File)
 
 	product, err := os.ReadFile(filepath.Join(x.dir, b.File))
 	require.NoError(t, err)
@@ -151,7 +151,7 @@ func TestABuildOnThisMachineIsTheCloudsBuild(t *testing.T) {
 	require.NotContains(t, e.saw[0], ".tau/out/prod/recipes.json", "nothing under .tau is part of the tree")
 
 	text := x.ok("build", x.dir)
-	require.Contains(t, text, "package/hello_code")
+	require.Contains(t, text, "package/hello-code")
 	require.Contains(t, text, b.Recipe[:12])
 }
 
@@ -167,7 +167,7 @@ func TestWhatTreeABuildReads(t *testing.T) {
 	require.NoError(t, os.WriteFile(filepath.Join(x.dir, "services", "untracked"), []byte("new"), 0o644))
 
 	x.ok("build", x.dir)
-	product, err := os.ReadFile(filepath.Join(x.dir, OutDir, "prod", "package", "hello_code"))
+	product, err := os.ReadFile(filepath.Join(x.dir, OutDir, "prod", "package", "hello-code"))
 	require.NoError(t, err)
 	require.Equal(t, "uncommitted", string(product))
 	e := x.engine.(*shell)
@@ -175,7 +175,7 @@ func TestWhatTreeABuildReads(t *testing.T) {
 	require.NotContains(t, e.saw[0], "secret.txt")
 
 	x.ok("build", x.dir, "--clean")
-	product, err = os.ReadFile(filepath.Join(x.dir, OutDir, "prod", "package", "hello_code"))
+	product, err = os.ReadFile(filepath.Join(x.dir, OutDir, "prod", "package", "hello-code"))
 	require.NoError(t, err)
 	require.Equal(t, "hello from the tree", string(product), "--clean builds HEAD")
 	require.NotContains(t, e.saw[1], "services/untracked")
@@ -229,7 +229,7 @@ func TestWhatABuildRefuses(t *testing.T) {
 	require.NoError(t, os.Remove(filepath.Join(x.dir, "services", "shared", "greeting")))
 	r = x.run("build", x.dir)
 	require.NotZero(t, r.code)
-	require.Contains(t, r.stderr, "building package/hello_code for prod")
+	require.Contains(t, r.stderr, "building package/hello-code for prod")
 }
 
 func TestABranchThatFeedsNoDeployment(t *testing.T) {
@@ -249,7 +249,7 @@ func TestABranchThatFeedsNoDeployment(t *testing.T) {
 func TestAPackageFromAnotherRepositoryIsNotBuiltHere(t *testing.T) {
 	x := newTester(t)
 	buildable(t, x)
-	pkg := filepath.Join(x.dir, "package", "hello_code.yaml")
+	pkg := filepath.Join(x.dir, "package", "hello-code.yaml")
 	body, err := os.ReadFile(pkg)
 	require.NoError(t, err)
 	require.NoError(t, os.WriteFile(pkg, bytes.Replace(body, []byte("source: services/hello"), []byte("source:\n    git: https://github.com/acme/hello\n"), 1), 0o644))
@@ -257,7 +257,7 @@ func TestAPackageFromAnotherRepositoryIsNotBuiltHere(t *testing.T) {
 	var out buildOutput
 	require.NoError(t, json.Unmarshal([]byte(x.ok("build", x.dir, "-o", "json")), &out))
 	require.Empty(t, out.Built)
-	require.Equal(t, []string{"package/hello_code is built from https://github.com/acme/hello"}, out.Skipped)
+	require.Equal(t, []string{"package/hello-code is built from https://github.com/acme/hello"}, out.Skipped)
 	text := x.ok("build", x.dir)
 	require.Contains(t, text, "not built here")
 	require.Contains(t, text, "nothing in main's deployments is built from this directory")
@@ -391,7 +391,7 @@ func TestACodeRepositoryBuildsAgainstWhatIsPublished(t *testing.T) {
 	buildable(t, x)
 	x.login()
 	x.f.uploads = true
-	pkg := filepath.Join(x.dir, "package", "hello_code.yaml")
+	pkg := filepath.Join(x.dir, "package", "hello-code.yaml")
 	body, err := os.ReadFile(pkg)
 	require.NoError(t, err)
 	require.NoError(t, os.WriteFile(pkg, bytes.Replace(body, []byte("source: services/hello"), []byte("source:\n    git: https://github.com/acme/lib\n    path: services/hello\n"), 1), 0o644))
@@ -427,7 +427,7 @@ func TestACodeRepositoryBuildsAgainstWhatIsPublished(t *testing.T) {
 	// Another repository's build plans nothing here.
 	require.NoError(t, json.Unmarshal([]byte(x.ok("build", code, "--project", id, "--repo", "github.com/acme/other", "-o", "json")), &out))
 	require.Empty(t, out.Built)
-	require.Equal(t, []string{"package/hello_code is built from https://github.com/acme/lib"}, out.Skipped)
+	require.Equal(t, []string{"package/hello-code is built from https://github.com/acme/lib"}, out.Skipped)
 
 	// A branch the published table does not feed, and a source that is no
 	// repository, are refused.

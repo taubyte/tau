@@ -1,7 +1,7 @@
 id: 9921241a-32ce-897a-985a-ce07d680b2c8
 description: a container with nothing to run - a path in a repository, and no build that turns it into an image
 package:
-    name: nothing_code
+    name: nothing-code
 ports:
     http:
         number: 8080

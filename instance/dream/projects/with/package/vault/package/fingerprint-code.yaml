@@ -1,5 +1,5 @@
 id: 7f12cd5f-36a3-84e7-8232-739b0b9041a9
-description: the build reads signing_key when its step asks, never from its environment, and writes only a fingerprint of it into the bundle; the vault module the reader imports is the host's, so the bundle leaves it out
+description: the build reads signing-key when its step asks, never from its environment, and writes only a fingerprint of it into the bundle; the vault module the reader imports is the host's, so the bundle leaves it out
 type: warp
 source: services/fingerprint
 output: dist/worker.js
@@ -8,9 +8,9 @@ build:
         - name: build
           image: ghcr.io/samyfodil/wazy-build-js:1.39.0-cjs0.23.0-node22.23.4
           commands:
-              - key=$(/.taubyte/secret signing_key)
+              - key=$(/.taubyte/secret signing-key)
               - printf 'export const fingerprint = "%s";\n' "$(printf %s "$key" | sha256sum | cut -c1-16)" > src/fingerprint.js
               - rolldown src/index.js --format esm --platform neutral --external taubyte:secret/vault --file dist/worker.js
 secret:
-    signing_key:
+    signing-key:
         ops: [get]

@@ -1,7 +1,7 @@
 id: 6c407a00-91f1-8005-8832-9872220de8b2
 description: a single-page app mounted at /docs, built for / - every route under it is its one page
 package:
-    name: docs_code
+    name: docs-code
 path: /docs
 serve:
     mode: spa

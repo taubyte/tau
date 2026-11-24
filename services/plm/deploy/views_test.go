@@ -104,8 +104,8 @@ func TestADeployReachingAcrossRegionsIsRefused(t *testing.T) {
 		"namespace/eu/meta.yaml":    "id: f9613ba3-c19c-856b-adf6-74f5a8f900d1\nregions:\n    in: [region-1]\n",
 		"namespace/us/meta.yaml":    "id: e9c478a4-b594-8271-aab8-62fb8a057379\nregions:\n    in: [region-2]\n",
 		"namespace/eu/cache/a.yaml": cacheDoc(cacheA, ""),
-		"package/f_code.yaml":       "id: 66bb8f83-5fe1-8141-a29d-eaccab18ae0b\ntype: wasm\n",
-		"namespace/us/function/f.yaml": "id: " + fnID + "\npackage:\n    name: f_code\n" +
+		"package/f-code.yaml":       "id: 66bb8f83-5fe1-8141-a29d-eaccab18ae0b\ntype: wasm\n",
+		"namespace/us/function/f.yaml": "id: " + fnID + "\npackage:\n    name: f-code\n" +
 			"execution:\n    call: handle\n    timeout: 15s\n    memory: 32MiB\ncache:\n    a:\n        namespace: /eu\n        ops: [get]\n",
 	})}
 	var log out

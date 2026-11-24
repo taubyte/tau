@@ -34,7 +34,7 @@ func outsider(t *testing.T, c *cluster, at Address, lag time.Duration) int {
 // A VERSION READ THROUGH A NODE ADVANCES ITS CLOCK: an overwrite it coordinates next
 // is stamped after what it read, though its own clock is behind the writer's.
 func TestAnOverwriteAfterAReadIsStampedAfterWhatItRead(t *testing.T) {
-	at := assetsOf(t, "site_code")
+	at := assetsOf(t, "site-code")
 	c := newCluster(t, 4, fixedCatalog{at})
 	x := outsider(t, c, at, time.Minute)
 
@@ -56,7 +56,7 @@ func TestAnOverwriteAfterAReadIsStampedAfterWhatItRead(t *testing.T) {
 // A COPY HERE THAT CANNOT BE READ IS NOT THE ANSWER: the read is answered from a
 // holder that can.
 func TestACopyThatCannotBeReadHereIsReadFromAHolder(t *testing.T) {
-	at := assetsOf(t, "site_code")
+	at := assetsOf(t, "site-code")
 	c := newCluster(t, 3, fixedCatalog{at})
 	v, err := c.client(t, 0, 0).Put(t.Context(), at, "page", Object{}, strings.NewReader("the page"))
 	require.NoError(t, err)
@@ -82,7 +82,7 @@ func TestACopyThatCannotBeReadHereIsReadFromAHolder(t *testing.T) {
 // placement just moved the shard to, which has merged nothing yet, sends the read on
 // rather than call every object not found.
 func TestACopyHoldingNothingOfAnInstanceAnswersNothing(t *testing.T) {
-	at := assetsOf(t, "site_code")
+	at := assetsOf(t, "site-code")
 	c := newCluster(t, 3, fixedCatalog{at})
 	_, err := c.client(t, 0, 0).Put(t.Context(), at, "page", Object{}, strings.NewReader("the page"))
 	require.NoError(t, err)
@@ -124,7 +124,7 @@ func TestACopyHoldingNothingOfAnInstanceAnswersNothing(t *testing.T) {
 // A DELETE SUPERSEDES WHAT IT DELETES, from a node whose clock is behind the writer's
 // and that read nothing first.
 func TestADeleteFromABehindClockSupersedesWhatItDeletes(t *testing.T) {
-	at := assetsOf(t, "site_code")
+	at := assetsOf(t, "site-code")
 	c := newCluster(t, 4, fixedCatalog{at})
 	x := outsider(t, c, at, time.Minute)
 
@@ -139,7 +139,7 @@ func TestADeleteFromABehindClockSupersedesWhatItDeletes(t *testing.T) {
 // AN INSTANCE'S SIZE IS ASKED OF ANY NODE: one outside the index asks a holder, and an
 // instance nobody wrote holds nothing.
 func TestAnInstancesSizeIsAnsweredFromAnyNode(t *testing.T) {
-	at := assetsOf(t, "site_code")
+	at := assetsOf(t, "site-code")
 	c := newCluster(t, 4, fixedCatalog{at})
 	x := outsider(t, c, at, 0)
 	_, err := c.client(t, 0, 0).Put(t.Context(), at, "page", Object{Versioned: true}, strings.NewReader("first"))

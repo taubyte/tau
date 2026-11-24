@@ -1,7 +1,7 @@
 id: adc3d8bc-4626-8120-af12-a73dd9298923
 description: the route's handler, in both regions
 package:
-    name: hello_code
+    name: hello-code
 execution:
     call: handle
     timeout: 15s

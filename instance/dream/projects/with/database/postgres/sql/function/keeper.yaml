@@ -1,7 +1,7 @@
 id: b2d2b131-80f6-8bd9-bc09-bff5356a726d
 description: runs the statement it was sent against the sql database it was granted - the path picks query or exec
 package:
-    name: keeper_code
+    name: keeper-code
 execution:
     call: handle
     timeout: 15s

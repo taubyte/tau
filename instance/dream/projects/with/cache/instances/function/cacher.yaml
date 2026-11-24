@@ -1,7 +1,7 @@
 id: 5df0c243-ff40-82e6-b78f-3dd5f2ec2eed
 description: the guest - it names a room in every path, and the room is which instance of the cache it reaches
 package:
-    name: cacher_code
+    name: cacher-code
 execution:
     call: handle
     timeout: 15s

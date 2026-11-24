@@ -1,7 +1,7 @@
 id: 0a53f767-efb6-870a-9d4a-0bf9a0580870
 description: where each request goes, decided rather than written down - this gateway declares no static route, so every path is a question put to this function
 package:
-    name: picker_code
+    name: picker-code
 implements: gateway-router
 execution:
     call: route

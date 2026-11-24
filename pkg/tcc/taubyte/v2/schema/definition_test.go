@@ -123,7 +123,7 @@ func TestAPackageReferenceResolves(t *testing.T) {
 	assert.Assert(t, paylib != "", "no paylib package compiled")
 
 	// two workloads, one artifact
-	for _, name := range []string{"checkout", "edge_router"} {
+	for _, name := range []string{"checkout", "edge-router"} {
 		fn := namedResource(t, resources(t, flat, "function"), name)
 		assert.DeepEqual(t, fn["package"], map[string]any{"name": paylib})
 	}
@@ -164,7 +164,7 @@ func TestACredentialIsNeverAValue(t *testing.T) {
 	assert.Assert(t, resources(t, flat, "secret")[id] != nil, "%q is not a compiled secret", id)
 
 	// AN ACCESS ENTRY: the name, and the verb the kind declares.
-	poller := namedResource(t, resources(t, flat, "function"), "poll_mentions")
+	poller := namedResource(t, resources(t, flat, "function"), "poll-mentions")
 	secrets, _ := poller["secret"].(map[string]any)
 	entry, _ := secrets["slack"].(map[string]any)
 	assert.Assert(t, entry != nil, "the poller reaches no secret: %v", poller["secret"])
@@ -227,14 +227,14 @@ func TestAWorkloadNamesWhatItRuns(t *testing.T) {
 		_, err := compile(kind, limits)
 		assert.ErrorContains(t, err, "required attribute 'package/name'", "%s: what runs has to be named", kind)
 
-		_, err = compile(kind, "runtime: wasm\npackage:\n    name: redact_code\n"+called)
+		_, err = compile(kind, "runtime: wasm\npackage:\n    name: redact-code\n"+called)
 		assert.ErrorContains(t, err, "unknown key 'runtime'", "%s: the tier is the package's", kind)
 
-		res, err := compile(kind, "package:\n    name: redact_code\n"+called)
+		res, err := compile(kind, "package:\n    name: redact-code\n"+called)
 		assert.NilError(t, err)
 		assert.Equal(t, nested(res, "execution", "call"), "handle")
 
-		res, err = compile(kind, "package:\n    name: redact_code\n"+limits)
+		res, err = compile(kind, "package:\n    name: redact-code\n"+limits)
 		assert.NilError(t, err, "%s: an entrypoint is a check, not a load error", kind)
 		_, defaulted := nestedOK(res, "execution", "call")
 		assert.Assert(t, !defaulted, "%s: no tier's convention is written into the object", kind)
@@ -565,7 +565,7 @@ func TestNamespaceScope(t *testing.T) {
 
 	flat := compileBasic(t)
 	app := namedResource(t, resources(t, flat, "service"), "api")
-	image := namedResource(t, resources(t, flat, "package"), "api_image")
+	image := namedResource(t, resources(t, flat, "package"), "api-image")
 	assert.Equal(t, nested(image, "source", "image"), "ghcr.io/acme/api:1.4")
 	assert.Assert(t, nested(app, "package", "name") != nil, "services is a compute kind, not a scope")
 	// what the platform assigns is never authored: the port is handed to the
@@ -605,7 +605,7 @@ func TestAccessIsPerTarget(t *testing.T) {
 	assert.NilError(t, afero.WriteFile(fs, "/function/checkout.yaml", []byte(`
 id: 2dc0e53b-a21a-8576-87ed-bbb7900e9bcb
 package:
-    name: redact_code
+    name: redact-code
 execution: {call: checkout, timeout: 20s, memory: 32MB}
 cache:
     orders:
@@ -811,7 +811,7 @@ func TestSiblingNamespaceIsNameableAndUnchecked(t *testing.T) {
 	assert.NilError(t, afero.WriteFile(fs, "/namespace/shop/function/notify.yaml", []byte(`
 id: d4e2740c-a91a-827f-a8f5-0e4e7b22b42b
 package:
-    name: redact_code
+    name: redact-code
 execution: {call: notify, timeout: 5s, memory: 16MB}
 database:
     ledger:
@@ -901,7 +901,7 @@ func TestNamespacePathForms(t *testing.T) {
 		assert.NilError(t, copyTree(fs, "../fixtures/basic", "/"))
 		assert.NilError(t, afero.WriteFile(fs, "/function/checkout.yaml", []byte(
 			"id: 2dc0e53b-a21a-8576-87ed-bbb7900e9bcb\n"+
-				"package:\n    name: redact_code\n"+
+				"package:\n    name: redact-code\n"+
 				"execution: {call: c, timeout: 1s, memory: 1MB}\n"+
 				"cache:\n    orders:\n        namespace: "+bad+"\n        ops: [get]\n"), 0o644))
 		c, err := schema.New(schema.WithProject(testProject), schema.WithVirtual(fs, "/"), schema.WithBranch("main"))
@@ -929,7 +929,7 @@ func TestTargetOwnsThePolicy(t *testing.T) {
 
 	// the cache being reached carries the authorizer
 	orders := namedResource(t, resources(t, flat, "cache"), "orders")
-	assert.Equal(t, nested(orders, "authorizer", "name"), "tier_check")
+	assert.Equal(t, nested(orders, "authorizer", "name"), "tier-check")
 	assert.Equal(t, nested(orders, "authorizer", "namespace"), "/shop")
 
 	// the caller states what it asks for, and names no authorizer
@@ -962,9 +962,9 @@ func TestPortsAreNamed(t *testing.T) {
 	assert.Equal(t, nested(app, "liveness", "http", "port"), "http")
 
 	// or a function decides, which is a different kind of answer and says so
-	pool := namedResource(t, resources(t, flat, "service"), "worker_pool")
+	pool := namedResource(t, resources(t, flat, "service"), "worker-pool")
 	assert.Equal(t, nested(pool, "readiness", "kind"), "function")
-	assert.Equal(t, nested(pool, "readiness", "function", "name"), "pool_ready")
+	assert.Equal(t, nested(pool, "readiness", "function", "name"), "pool-ready")
 
 	// and a workload that declares no liveness simply has none — the case an
 	// Either()+Captures() switch could not express before
@@ -1150,7 +1150,7 @@ func TestATerminatingProxyNamesItsDefault(t *testing.T) {
 		assert.NilError(t, afero.WriteFile(fs, "/package/img.yaml", []byte(standingPackages["/package/img.yaml"]), 0o644))
 		assert.NilError(t, afero.WriteFile(fs, "/service/a.yaml", []byte(
 			"id: 6dfadd7a-8f79-882d-b5d2-099f33c4c7d8\npackage:\n    name: img\nexecution:\n    memory: 1MB\nscale:\n    min: 1\n    max: 1\nports:\n    p:\n        number: 80\n"), 0o644))
-		assert.NilError(t, afero.WriteFile(fs, "/zone/example_com.yaml", []byte("id: "+idFor("example_com")+"\nfqdn: example.com\n"), 0o644))
+		assert.NilError(t, afero.WriteFile(fs, "/zone/example-com.yaml", []byte("id: "+idFor("example-com")+"\nfqdn: example.com\n"), 0o644))
 		assert.NilError(t, afero.WriteFile(fs, "/certificate/c.yaml", []byte("id: "+idFor("certificate/c")+"\nnames: [example.com]\n"), 0o644))
 		assert.NilError(t, afero.WriteFile(fs, "/proxy/p.yaml", []byte("id: 8d549006-918a-8c67-b9d7-597d6b1375f6\n"+proxy+"forward:\n    service:\n        name: a\n        port: p\n"), 0o644))
 		c, err := schema.New(schema.WithProject(testProject), schema.WithVirtual(fs, "/"), schema.WithBranch("main"))
@@ -1203,15 +1203,15 @@ func TestWorkflowLowers(t *testing.T) {
 	for _, d := range plan {
 		got[d.Kind+"/"+d.Name] = d.Why
 	}
-	assert.Assert(t, got["sync/checkout_reserve"] != "", "one queue per step: %v", got)
-	assert.Assert(t, got["sync/checkout_charge"] != "")
-	assert.Assert(t, got["sync/checkout_settle"] != "", "a wait is a step, so it becomes a queue and a driver like any other: %v", got)
-	assert.Assert(t, got["sync/checkout_failed"] != "", "somewhere for a step that gave up")
+	assert.Assert(t, got["sync/checkout-reserve"] != "", "one queue per step: %v", got)
+	assert.Assert(t, got["sync/checkout-charge"] != "")
+	assert.Assert(t, got["sync/checkout-settle"] != "", "a wait is a step, so it becomes a queue and a driver like any other: %v", got)
+	assert.Assert(t, got["sync/checkout-failed"] != "", "somewhere for a step that gave up")
 
 	// One driver per step, named after the step.
-	assert.Assert(t, got["function/checkout_reserve"] != "", "one driver per step: %v", got)
-	assert.Assert(t, got["function/checkout_charge"] != "")
-	assert.Assert(t, got["function/checkout_settle"] != "")
+	assert.Assert(t, got["function/checkout-reserve"] != "", "one driver per step: %v", got)
+	assert.Assert(t, got["function/checkout-charge"] != "")
+	assert.Assert(t, got["function/checkout-settle"] != "")
 	// And nothing else: no completion stream.
 	for k := range got {
 		assert.Assert(t, !strings.HasPrefix(k, "stream/"),
@@ -1228,10 +1228,10 @@ func TestWorkflowLowers(t *testing.T) {
 	}
 	sort.Strings(produced)
 	assert.DeepEqual(t, produced, []string{
-		"function/checkout_charge", "function/checkout_reserve", "function/checkout_settle",
-		"package/checkout_driver",
-		"sync/checkout_charge", "sync/checkout_failed", "sync/checkout_reserve",
-		"sync/checkout_settle",
+		"function/checkout-charge", "function/checkout-reserve", "function/checkout-settle",
+		"package/checkout-driver",
+		"sync/checkout-charge", "sync/checkout-failed", "sync/checkout-reserve",
+		"sync/checkout-settle",
 	})
 
 	// Every write the plan carries, keyed by what it lands on and where.
@@ -1252,37 +1252,37 @@ func TestWorkflowLowers(t *testing.T) {
 	// A queue nothing receives from is a queue nothing happens in — and what receives is
 	// the step's DRIVER, produced beside it, never the author's function: the function is
 	// invoked and knows no queues at all.
-	assert.Equal(t, writes["function/checkout_reserve sync/checkout_reserve/ops"], "receive")
+	assert.Equal(t, writes["function/checkout-reserve sync/checkout-reserve/ops"], "receive")
 
 	// FORWARD PROGRESS IS ONE GRANT. The driver sends to exactly one queue — the next
 	// step's — so "which of these means next" is not a question anybody has to answer by
 	// reading names. The last step has no next and the write is dropped.
-	assert.Equal(t, writes["function/checkout_reserve sync/checkout_settle/ops"], "send")
-	assert.Equal(t, writes["function/checkout_charge sync/checkout_charge/ops"], "receive")
+	assert.Equal(t, writes["function/checkout-reserve sync/checkout-settle/ops"], "send")
+	assert.Equal(t, writes["function/checkout-charge sync/checkout-charge/ops"], "receive")
 	for k, v := range writes {
-		assert.Assert(t, !strings.HasPrefix(k, "function/checkout_charge sync/") || v != "send",
+		assert.Assert(t, !strings.HasPrefix(k, "function/checkout-charge sync/") || v != "send",
 			"the last step sends nowhere: %s", k)
 	}
 
 	// AND THE WORK ITSELF IS AN INVOKE, out to the function the author wrote. It is the
 	// one edge per step that leaves the box, and it is an ownership boundary: their
 	// function is theirs, and other things may call it too.
-	assert.Equal(t, writes["function/checkout_reserve function/reserve_stock/ops"], "invoke")
+	assert.Equal(t, writes["function/checkout-reserve function/reserve-stock/ops"], "invoke")
 
 	// The author's function gains no pipeline grants.
 	for k := range writes {
-		assert.Assert(t, !strings.HasPrefix(k, "function/reserve_stock ") && !strings.HasPrefix(k, "function/charge_card "),
+		assert.Assert(t, !strings.HasPrefix(k, "function/reserve-stock ") && !strings.HasPrefix(k, "function/charge-card "),
 			"the step's own function was written into: %s", k)
 	}
 
 	// The dead letter is the queue's own field, not an entry.
 	for _, d := range plan {
-		if d.Kind != "sync" || d.Name != "checkout_reserve" {
+		if d.Kind != "sync" || d.Name != "checkout-reserve" {
 			continue
 		}
-		assert.Equal(t, d.Fields["queue/dead_letter/name"], "checkout_failed")
+		assert.Equal(t, d.Fields["queue/dead_letter/name"], "checkout-failed")
 		for _, w := range d.Writes {
-			assert.Assert(t, !strings.Contains(strings.Join(w.Path, "/"), "checkout_failed"),
+			assert.Assert(t, !strings.Contains(strings.Join(w.Path, "/"), "checkout-failed"),
 				"the dead-letter is a field, not an entry")
 		}
 	}
@@ -1378,7 +1378,7 @@ func TestReachableNames(t *testing.T) {
 
 	// a zone is what ANSWERS FOR, not what answers
 	for _, r := range names {
-		assert.Assert(t, r.Name != "example_com" && r.Name != "example-com", "a zone must not be listed as reachable")
+		assert.Assert(t, r.Name != "example-com", "a zone must not be listed as reachable")
 	}
 }
 
@@ -1429,31 +1429,60 @@ func TestACrossNamespaceAccessIsNotAuthorised(t *testing.T) {
 	assert.Assert(t, !resolved, "the cross-scope target now resolves - what authorised it? record that, and delete this test")
 }
 
-func TestAResourceNameIsNotValidated(t *testing.T) {
+// A name and a reference to it, by a route or by an access entry, are held to one
+// rule, a DNS label, so whatever a resource can be called another can name.
+func TestANameAndAReferenceToItAreOneRule(t *testing.T) {
+	compile := func(t *testing.T, name, ref string) error {
+		t.Helper()
+		fs := afero.NewMemMapFs()
+		assert.NilError(t, copyTree(fs, "../fixtures/basic", "/"))
+		assert.NilError(t, afero.WriteFile(fs, "/function/"+name+".yaml", []byte(
+			"id: 14311067-e518-85ae-ac26-1dc5744ae1ee\n"+
+				"package:\n    name: redact-code\n"+
+				"execution: {call: c, timeout: 1s, memory: 1MB}\n"), 0o644))
+		assert.NilError(t, afero.WriteFile(fs, "/gateway/tier.yaml", []byte(
+			"id: 9c8b2666-6ffb-4678-be2d-26e4ad273506\n"+
+				"routes:\n    - path: /\n      handler:\n          function:\n              name: "+ref+"\n"), 0o644))
+		assert.NilError(t, afero.WriteFile(fs, "/mcp/tier.yaml", []byte(
+			"id: 7a102154-23bf-4659-934f-5a6e295686f6\n"+
+				"function:\n    tier:\n        name: "+ref+"\n        ops: [invoke]\n"), 0o644))
+		c, err := schema.New(schema.WithProject(testProject), schema.WithVirtual(fs, "/"), schema.WithBranch("main"))
+		assert.NilError(t, err)
+		_, _, err = c.Compile(context.Background())
+		return err
+	}
+
+	assert.NilError(t, compile(t, "paid-tier", "paid-tier"), "a hyphen is a DNS label at both ends")
+	assert.ErrorContains(t, compile(t, "Paid-Tier", "paid-tier"), "`Paid-Tier` is not one DNS label")
+	assert.ErrorContains(t, compile(t, "paid-tier", "Paid-Tier"), "`Paid-Tier` is not one DNS label")
+	assert.ErrorContains(t, compile(t, "paid_tier", "paid-tier"), "`paid_tier` is not one DNS label")
+}
+
+// An access entry's label is its target's name unless `name` says otherwise.
+func TestAnAccessLabelIsADNSLabel(t *testing.T) {
 	fs := afero.NewMemMapFs()
 	assert.NilError(t, copyTree(fs, "../fixtures/basic", "/"))
-	assert.NilError(t, afero.WriteFile(fs, "/function/paid-tier.yaml", []byte(
-		"id: 14311067-e518-85ae-ac26-1dc5744ae1ee\n"+
-			"package:\n    name: redact_code\n"+
-			"execution: {call: c, timeout: 1s, memory: 1MB}\n"), 0o644))
+	body, err := afero.ReadFile(fs, "/mcp/tools.yaml")
+	assert.NilError(t, err)
+	assert.NilError(t, afero.WriteFile(fs, "/mcp/tools.yaml", []byte(strings.Replace(string(body), "    books:\n", "    Books:\n", 1)), 0o644))
 	c, err := schema.New(schema.WithProject(testProject), schema.WithVirtual(fs, "/"), schema.WithBranch("main"))
 	assert.NilError(t, err)
-	obj, _, err := c.Compile(context.Background())
-	assert.NilError(t, err, "the hyphen is accepted as a name")
+	_, _, err = c.Compile(context.Background())
+	assert.ErrorContains(t, err, "`Books` is not one DNS label")
+}
 
-	fn := namedResource(t, resources(t, obj.Flat(), "function"), "paid-tier")
-	assert.Equal(t, fn["name"], "paid-tier")
-
-	// ...while a REFERENCE to that same name is checked and refused, which is the
-	// disagreement: one end of the vocabulary can write what the other cannot read.
-	assert.NilError(t, afero.WriteFile(fs, "/gateway/tier.yaml", []byte(
-		"id: 8d549006-918a-8c67-b9d7-597d6b1375f6\n"+
-			"routes:\n    - path: /\n      handler:\n          function:\n              name: paid-tier\n"), 0o644))
-	c2, err := schema.New(schema.WithProject(testProject), schema.WithVirtual(fs, "/"), schema.WithBranch("main"))
+// A port is named as a reference to it is, so whatever a service declares a
+// route or a forward can name.
+func TestAPortIsNamedAsItIsReferenced(t *testing.T) {
+	fs := afero.NewMemMapFs()
+	assert.NilError(t, copyTree(fs, "../fixtures/basic", "/"))
+	body, err := afero.ReadFile(fs, "/service/db.yaml")
 	assert.NilError(t, err)
-	_, _, err = c2.Compile(context.Background())
-	assert.ErrorContains(t, err, "variable name",
-		"a reference to a name the driver accepted must still be refused - if this changed, the two ends agree now")
+	assert.NilError(t, afero.WriteFile(fs, "/service/db.yaml", []byte(strings.Replace(string(body), "    pg:\n", "    pg-main:\n", 1)), 0o644))
+	c, err := schema.New(schema.WithProject(testProject), schema.WithVirtual(fs, "/"), schema.WithBranch("main"))
+	assert.NilError(t, err)
+	_, _, err = c.Compile(context.Background())
+	assert.ErrorContains(t, err, "invalid variable name")
 }
 
 func TestInstructionsCannotBeTheRepositoryRoot(t *testing.T) {

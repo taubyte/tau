@@ -92,15 +92,15 @@ func TestABuiltResourceIsRefusedRatherThanGuessedAt(t *testing.T) {
 	h := newBareHarness(t)
 
 	_, err := h.Client.Invoke(t.Context(), connect.NewRequest(&workerv1.InvokeRequest{
-		Target: target("service", "worker_pool"),
+		Target: target("service", "worker-pool"),
 	}))
 	require.Error(t, err)
 	require.Equal(t, connect.CodeFailedPrecondition, connect.CodeOf(err))
-	require.Contains(t, connect.CodeOf(err).String()+err.Error(), "worker_pool")
+	require.Contains(t, connect.CodeOf(err).String()+err.Error(), "worker-pool")
 
 	// With a resolver, the same target runs.
 	with := newHarness(t)
-	invokeOver(t, with, target("service", "worker_pool"))
+	invokeOver(t, with, target("service", "worker-pool"))
 	require.Contains(t, with.Runtime.specs()[0].Artifact, "registry/shop/prod/package@sha256:")
 }
 
@@ -344,7 +344,7 @@ func TestEverySentinelSurvivesTheWireToTheClient(t *testing.T) {
 	_, err = c.Invoke(t.Context(), at("cache", "orders"), nil)
 	require.ErrorIs(t, err, ErrNoRuntime)
 
-	_, err = c.Invoke(t.Context(), at("service", "worker_pool"), nil)
+	_, err = c.Invoke(t.Context(), at("service", "worker-pool"), nil)
 	require.ErrorIs(t, err, ErrNoArtifact)
 
 	// A status this package did not build passes through rather than being
@@ -386,13 +386,13 @@ func TestTheEntrypointAndTheWorldReachTheTier(t *testing.T) {
 func TestTheEgressAllowlistReachesTheTier(t *testing.T) {
 	h := newHarness(t)
 
-	invokeOver(t, h, target("function", "charge_card"))
+	invokeOver(t, h, target("function", "charge-card"))
 	require.Equal(t, []string{"api.stripe.com"}, h.Runtime.specs()[0].Egress)
 
 	// A resource that declared none carries none, which the tier reads as
 	// nowhere rather than as anywhere.
 	h2 := newHarness(t)
-	invokeOver(t, h2, target("function", "reserve_stock"))
+	invokeOver(t, h2, target("function", "reserve-stock"))
 	require.Empty(t, h2.Runtime.specs()[0].Egress)
 }
 

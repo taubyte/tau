@@ -74,8 +74,8 @@ app = "shop"
   memory = "512mb"
 `)
 	doc := docOf(t, r, "shop")
-	require.Equal(t, map[string]any{"name": "shop_code"}, doc["package"])
-	pkg, ok := r.Doc("package", "shop_code")
+	require.Equal(t, map[string]any{"name": "shop-code"}, doc["package"])
+	pkg, ok := r.Doc("package", "shop-code")
 	require.True(t, ok)
 	require.Equal(t, map[string]any{
 		"type": "oci",
@@ -145,17 +145,17 @@ app = "shop"
   web = "npm start"
   worker = "npm run worker"
 `)
-	require.Equal(t, []string{"shop_web", "shop_worker"}, r.Names("service"))
+	require.Equal(t, []string{"shop-web", "shop-worker"}, r.Names("service"))
 	// every process runs the one package
-	for _, process := range []string{"shop_web", "shop_worker"} {
-		require.Equal(t, map[string]any{"name": "shop_image"}, docOf(t, r, process)["package"], process)
+	for _, process := range []string{"shop-web", "shop-worker"} {
+		require.Equal(t, map[string]any{"name": "shop-image"}, docOf(t, r, process)["package"], process)
 	}
-	require.Equal(t, []string{"shop_image"}, r.Names("package"))
-	pkg, _ := r.Doc("package", "shop_image")
+	require.Equal(t, []string{"shop-image"}, r.Names("package"))
+	pkg, _ := r.Doc("package", "shop-image")
 	require.Equal(t, map[string]any{"image": "acme/shop:1"}, pkg["source"])
 
 	// The command is not carried, so N processes become N otherwise identical resources.
-	for _, process := range []string{"shop_web", "shop_worker"} {
+	for _, process := range []string{"shop-web", "shop-worker"} {
 		require.NotContains(t, docOf(t, r, process), "command", process)
 	}
 	require.Equal(t, "NO_TAU_FEATURE:command", finding(t, r, "processes.web").Code)
@@ -358,11 +358,11 @@ func TestAnAppWithNoNameStillImports(t *testing.T) {
 
 func TestAnAppNameIsSanitised(t *testing.T) {
 	r := importOf(t, `
-app = "my-shop"
+app = "My_Shop"
 [build]
   image = "acme/thing:1"
 `)
-	require.Equal(t, []string{"my_shop"}, r.Names("service"))
+	require.Equal(t, []string{"my-shop"}, r.Names("service"))
 
 	f := finding(t, r, "app")
 	require.Equal(t, importer.Approximated, f.Level)

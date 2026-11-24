@@ -56,7 +56,7 @@ func TestAnItemSentByAGuestIsDeliveredToOne(t *testing.T) {
 
 	// The dead letter is read too: a buried item also leaves the source queue empty
 	// (pkg/queue/queue.go). By now the source holds nothing, so a moment suffices.
-	buried, held, ok := r.node.QueueDepth(r.project + "/prod/" + r.idOf(t, "sync", "jobs_dead"))
+	buried, held, ok := r.node.QueueDepth(r.project + "/prod/" + r.idOf(t, "sync", "jobs-dead"))
 	require.True(t, ok, "the dead letter could not be read at all")
 	require.Zero(t, buried, "the item was buried rather than acknowledged")
 	require.Zero(t, held, "something is holding an item in the dead letter")

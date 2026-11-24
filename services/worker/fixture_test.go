@@ -44,7 +44,7 @@ func compiled() []byte {
 			},
 			"zone": {
 				"ef9d2190-bc23-8f1f-b2bd-795167dbb307": {
-					"name": "example_com",
+					"name": "example-com",
 					"fqdn": "example.com",
 					"inject": [{"name": "shop", "to": {"kind": "gateway", "gateway": "shop"}}]
 				}
@@ -57,7 +57,7 @@ func compiled() []byte {
 				"branches/main/projects/` + projectID + `/function/6dfadd7a-8f79-882d-b5d2-099f33c4c7d8"],
 			"projects/` + projectID + `/gateway/shop/links": [
 				"branches/main/projects/` + projectID + `/gateway/2b9fa01e-0ba2-8ba4-810a-df7fc5c1ae45"],
-			"projects/` + projectID + `/zone/example_com/links": [
+			"projects/` + projectID + `/zone/example-com/links": [
 				"branches/main/projects/` + projectID + `/zone/ef9d2190-bc23-8f1f-b2bd-795167dbb307"],
 			"generated/` + projectID + `/shop/links": [
 				"branches/main/projects/` + projectID + `/gateway/2b9fa01e-0ba2-8ba4-810a-df7fc5c1ae45"],

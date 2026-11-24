@@ -1,7 +1,7 @@
 id: 7f34b748-e34a-8d97-bde1-f856620d9d59
 description: who may attach, and with what - it is asked about the REQUEST, because whoever completes the handshake is a browser and a browser has no project, environment or scope for the other authorizer world to be asked about
 package:
-    name: doorman_code
+    name: doorman-code
 # THE ROUTE NAMES THIS, NOT THE BUS. A bus carries an `authorizer:` of its own
 # because it declares Ops(subscribe, publish), but that one is asked
 # `who: caller` about a WORKLOAD. Ingress needs the world that is handed the

@@ -72,7 +72,7 @@ Resources:
       Timeout: 30
 `)
 	require.Equal(t, map[string]any{"memory": "512MB", "timeout": "30s"},
-		docOf(t, sam, "Checkout")["execution"])
+		docOf(t, sam, "checkout")["execution"])
 
 	sls := importOf(t, `
 service: shop
@@ -101,7 +101,7 @@ Resources:
       Handler: worker.handler
 `)
 	require.Equal(t, map[string]any{"memory": "1024MB", "timeout": "60s"},
-		docOf(t, r, "Worker")["execution"])
+		docOf(t, r, "worker")["execution"])
 }
 
 func TestACloudFormationIntrinsicIsNotAValue(t *testing.T) {
@@ -120,10 +120,10 @@ Resources:
           PLAIN: literal
 `)
 	require.Equal(t, map[string]any{"PLAIN": map[string]any{"value": "literal"}},
-		docOf(t, r, "Api")["variables"])
+		docOf(t, r, "api")["variables"])
 
-	require.Equal(t, importer.Blocked, finding(t, r, "Api", "environment.TABLE_NAME").Level)
-	require.Equal(t, "CLOUDFORMATION_INTRINSIC", finding(t, r, "Api", "environment.QUEUE_URL").Code)
+	require.Equal(t, importer.Blocked, finding(t, r, "api", "environment.TABLE_NAME").Level)
+	require.Equal(t, "CLOUDFORMATION_INTRINSIC", finding(t, r, "api", "environment.QUEUE_URL").Code)
 }
 
 func TestAContainerImageIsTheHarderOneNotTheEasier(t *testing.T) {
@@ -135,17 +135,17 @@ Resources:
       PackageType: Image
       ImageUri: 1234.dkr.ecr.us-east-1.amazonaws.com/app:1
 `)
-	f := finding(t, r, "Img", "image")
+	f := finding(t, r, "img", "image")
 	require.Equal(t, importer.Approximated, f.Level, "it runs")
 	require.Equal(t, "IMAGE_INVOKED_OVER_HTTP", f.Code)
 	require.Contains(t, f.Detail, "polls the Lambda Runtime API")
 	require.Contains(t, f.Detail, "runs unmodified")
 	require.Contains(t, f.Detail, "API Gateway payload format 2.0")
 
-	service, ok := r.Doc("service", "Img")
+	service, ok := r.Doc("service", "img")
 	require.True(t, ok)
 	require.Equal(t, map[string]any{"min": 0, "max": 1}, service["scale"], "a Lambda runs nothing until invoked")
-	require.Equal(t, "SCALE_MAX_CHOSEN", finding(t, r, "Img", "scale").Code)
+	require.Equal(t, "SCALE_MAX_CHOSEN", finding(t, r, "img", "scale").Code)
 }
 
 func TestSnapStartIsFlaggedLoudly(t *testing.T) {
@@ -158,7 +158,7 @@ Resources:
       SnapStart:
         ApplyOn: PublishedVersions
 `)
-	f := finding(t, r, "Api", "snapStart")
+	f := finding(t, r, "api", "snapStart")
 	require.Equal(t, importer.Approximated, f.Level)
 	require.Contains(t, f.Detail, "order of magnitude")
 }
@@ -178,13 +178,13 @@ Resources:
         Uploads:
           Type: S3
 `)
-	http := finding(t, r, "Api", "events.HttpApi")
+	http := finding(t, r, "api", "events.HttpApi")
 	require.Equal(t, importer.Approximated, http.Level)
 	require.Contains(t, http.Detail, "the code changes even though the routing carries")
 
-	require.Equal(t, "NO_TAU_FEATURE:cron", finding(t, r, "Api", "events.Schedule").Code)
+	require.Equal(t, "NO_TAU_FEATURE:cron", finding(t, r, "api", "events.Schedule").Code)
 
-	s3 := finding(t, r, "Api", "events.S3")
+	s3 := finding(t, r, "api", "events.S3")
 	require.Equal(t, importer.Blocked, s3.Level)
 	require.Contains(t, s3.Detail, "AWS-shaped event")
 }
@@ -243,7 +243,7 @@ Resources:
       Handler: api.handler
       MemorySize: 128
 `)
-	require.Equal(t, []string{"Api"}, r.Names("function"))
+	require.Equal(t, []string{"api"}, r.Names("function"))
 }
 
 func TestAFileWithNoFunctionsIsRefused(t *testing.T) {
@@ -294,7 +294,7 @@ Resources:
           Type: HttpApi
 `)
 	// Properties absent entirely: Globals still apply, and nothing panics.
-	require.Equal(t, "10s", docOf(t, r, "Bare")["execution"].(map[string]any)["timeout"])
+	require.Equal(t, "10s", docOf(t, r, "bare")["execution"].(map[string]any)["timeout"])
 
 	// One finding per trigger TYPE, not per trigger. Two HTTP routes are one
 	// fact about the handler.
@@ -302,8 +302,8 @@ Resources:
 
 	// A map is not an intrinsic just for being a map — but it is not a string
 	// either, so it is refused for the right reason.
-	require.NotContains(t, docOf(t, r, "Twice"), "variables")
-	require.Equal(t, "ENV_NOT_A_SCALAR", finding(t, r, "Twice", "environment.SHAPE").Code)
+	require.NotContains(t, docOf(t, r, "twice"), "variables")
+	require.Equal(t, "ENV_NOT_A_SCALAR", finding(t, r, "twice", "environment.SHAPE").Code)
 }
 
 func TestScalarEnvValuesCarry(t *testing.T) {
@@ -339,7 +339,7 @@ Resources:
       Handler: api.handler
 `)
 	require.Equal(t, map[string]any{"STAGE": map[string]any{"value": "prod"}},
-		docOf(t, sam, "Api")["variables"])
+		docOf(t, sam, "api")["variables"])
 
 	sls := importOf(t, `
 provider:

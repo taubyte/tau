@@ -64,7 +64,7 @@ func (v v2Viewer) Views(flat map[string]any, environment string) ([]session.View
 // v2FieldValidator runs the vocabulary's per-value checks against one field with
 // no compile, for live editing. No Completer is wired: that would switch on the
 // session's v1-style reference check, which rejects valid scoped references like
-// `authorizer: {name: tier_check, namespace: /shop}`.
+// `authorizer: {name: tier-check, namespace: /shop}`.
 type v2FieldValidator struct{}
 
 // ValidateField checks one value against the field's declared type and validator.

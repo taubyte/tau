@@ -42,7 +42,7 @@ func manyGrant(label, handle string, ops ...string) invoke.Grant {
 		Kind: "cache", Label: label, Handle: handle, Ops: ops,
 		Settings: map[string]string{
 			"instances/admission":      "validator",
-			"instances/validator/name": "may_open",
+			"instances/validator/name": "may-open",
 			"instances/limit":          "5000",
 		},
 	}
@@ -110,12 +110,12 @@ func TestASingleStoreRefusesAnInstance(t *testing.T) {
 }
 
 func TestAnInstanceTheValidatorRefused(t *testing.T) {
-	admit := &admitting{refuse: errors.New("may_open refused \"room-42\" with 403")}
+	admit := &admitting{refuse: errors.New("may-open refused \"room-42\" with 403")}
 	instance, store := instanced(t, admit, "h/room-42")
 
 	res := call(t, instance, "/get/sessions~room-42/k", nil)
 	require.Equal(t, 404, res.Status)
-	require.Contains(t, string(res.Body), "may_open refused")
+	require.Contains(t, string(res.Body), "may-open refused")
 	require.Empty(t, store.seen(), "the store was never opened")
 }
 
@@ -175,7 +175,7 @@ func TestAnUnreachableValidatorIsNotARefusal(t *testing.T) {
 }
 
 func TestARefusedInstanceIsDenied(t *testing.T) {
-	admit := &admitting{refuse: fmt.Errorf("%w: may_open refused it", wasm.ErrNotAdmitted)}
+	admit := &admitting{refuse: fmt.Errorf("%w: may-open refused it", wasm.ErrNotAdmitted)}
 	instance, _ := instanced(t, admit, "h/room")
 
 	res := call(t, instance, "/get/sessions~room/k", nil)

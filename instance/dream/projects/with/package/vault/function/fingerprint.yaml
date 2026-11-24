@@ -1,7 +1,7 @@
 id: 944f2b76-3cf7-8116-b996-4004c3f463eb
 description: answers with the fingerprint its build baked in; it is granted no secret itself
 package:
-    name: fingerprint_code
+    name: fingerprint-code
 execution:
     timeout: 15s
     memory: 64MB

@@ -1,7 +1,7 @@
 id: d1d4c20b-eca2-837c-8b82-5092bf8d445e
 description: answers in Python, through componentize-py
 package:
-    name: python_code
+    name: python-code
 execution:
     call: handle
     timeout: 15s

@@ -47,7 +47,7 @@ func TestTheFixturesServicesAreRefusedByName(t *testing.T) {
 	require.ErrorIs(t, err, ErrUnserved)
 	require.ErrorContains(t, err, "names the pull secret")
 
-	_, err = appliedTo(t, p, runtimeContainer, specs.KindService, "worker_pool")
+	_, err = appliedTo(t, p, runtimeContainer, specs.KindService, "worker-pool")
 	require.ErrorIs(t, err, ErrUnserved)
 	require.ErrorContains(t, err, "readiness asks the function")
 }

@@ -1,7 +1,7 @@
 id: 5df0c243-ff40-82e6-b78f-3dd5f2ec2eed
 description: publishes on the path it is asked on - it declares `publish` and nothing else, so the grant it runs under is the one thing that could put a message on the topic
 package:
-    name: cacher_code
+    name: cacher-code
 execution:
     call: handle
     timeout: 15s

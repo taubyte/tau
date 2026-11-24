@@ -1,7 +1,7 @@
 id: 3c4e335f-b5e1-887f-b491-2a3953ec1d52
 description: what the zone above is asked - it answers `geo` with a record, `quiet` with a name that exists and holds nothing of the type asked for, and everything else with no such name
 package:
-    name: warren_code
+    name: warren-code
 implements: dns-resolver
 execution:
     call: resolve

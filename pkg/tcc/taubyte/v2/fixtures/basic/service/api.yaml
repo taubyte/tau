@@ -1,7 +1,7 @@
 id: fb541c6f-95ab-84b9-9524-aedc777b654c
 description: the storefront api; two listening ports, named so nothing repeats a number
 package:
-    name: api_image
+    name: api-image
 ports:
     http:
         number: 8080

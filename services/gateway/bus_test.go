@@ -208,13 +208,13 @@ func TestAnInstanceOfABusIsAttachedToByPath(t *testing.T) {
 	// only inbound control: the instance name is the caller's, so the project has to
 	// have a point at which it says no.
 	require.Equal(t, []string{"room-42"}, h.Workers.seenInstances())
-	require.Equal(t, "may_open", h.Workers.settings()[0]["instances/validator/name"])
+	require.Equal(t, "may-open", h.Workers.settings()[0]["instances/validator/name"])
 }
 
 func TestAnInstanceTheValidatorRefusedIsNotAttached(t *testing.T) {
 	h := newHarness(t, Config{CloudFqdn: busCloud})
 	h.Workers.mu.Lock()
-	h.Workers.refuse = errors.New("may_open refused it")
+	h.Workers.refuse = errors.New("may-open refused it")
 	h.Workers.mu.Unlock()
 	fqdn, id := busNamed(t, "chat", busCloud)
 
@@ -228,7 +228,7 @@ func TestAnInstanceTheValidatorRefusedIsNotAttached(t *testing.T) {
 
 	// AND THE REFUSAL SAYS NOTHING ABOUT THE DEPLOYMENT. Naming the function
 	// would describe somebody's project to anyone who asked.
-	require.NotContains(t, w.Body.String(), "may_open")
+	require.NotContains(t, w.Body.String(), "may-open")
 }
 
 func TestABusIsAddressedTheWayItsBlockSaysItIs(t *testing.T) {

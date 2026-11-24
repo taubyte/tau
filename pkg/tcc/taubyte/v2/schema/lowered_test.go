@@ -21,42 +21,42 @@ func TestCompileHoldsWhatRuns(t *testing.T) {
 
 	authored, _, err := c.Authored(context.Background())
 	assert.NilError(t, err)
-	assert.Assert(t, !hasResource(authored.Flat(), "sync", "checkout_reserve"),
+	assert.Assert(t, !hasResource(authored.Flat(), "sync", "checkout-reserve"),
 		"what was WRITTEN has only the queues somebody wrote")
 
 	obj, _, err := c.Compile(context.Background())
 	assert.NilError(t, err)
 	flat := obj.Flat()
 
-	for _, name := range []string{"checkout_reserve", "checkout_charge", "checkout_failed"} {
+	for _, name := range []string{"checkout-reserve", "checkout-charge", "checkout-failed"} {
 		assert.Assert(t, hasResource(flat, "sync", name), "sync/%s is not in the object", name)
 	}
 	// the agent's loop and its memory, from the other lowering in the vocabulary
-	assert.Assert(t, hasResource(flat, "function", "support_infer"))
-	assert.Assert(t, hasResource(flat, "database", "support_memory"))
+	assert.Assert(t, hasResource(flat, "function", "support-infer"))
+	assert.Assert(t, hasResource(flat, "database", "support-memory"))
 
 	// A PRODUCED RESOURCE IS AN ORDINARY RESOURCE. It went through the same pipeline, so
 	// `max-attempts` is a number and its dead-letter reference resolved to an id like
 	// anyone else's — which is the whole claim: this is config, not a picture of it.
-	q := resource(t, flat, "sync", "checkout_reserve")
+	q := resource(t, flat, "sync", "checkout-reserve")
 	assert.Equal(t, nested(q, "queue", "max_attempts"), 4)
 	dead, _ := nested(q, "queue", "dead_letter").(map[string]any)
 	name, _ := dead["name"].(string)
-	assert.Assert(t, name != "" && name != "checkout_failed",
+	assert.Assert(t, name != "" && name != "checkout-failed",
 		"the reference resolved like any other: %v", dead)
 
 	// AND THE ACCESS IT IMPLIES IS ON THE RESOURCE THAT DECLARES IT — the entry an author
 	// would have written, on the step's DRIVER, naming the queue it receives from. The
 	// driver is produced in the same scope, so the whole pipeline is inside the box.
-	drv := resource(t, flat, "function", "checkout_reserve")
+	drv := resource(t, flat, "function", "checkout-reserve")
 	queues, _ := drv["sync"].(map[string]any)
 	assert.Assert(t, queues != nil, "the driver declares no queue access at all: %v", drv)
-	entry, _ := queues["checkout_reserve"].(map[string]any)
+	entry, _ := queues["checkout-reserve"].(map[string]any)
 	assert.Assert(t, entry != nil, "nothing says this driver receives from its step's queue: %v", queues)
 	assert.DeepEqual(t, entry["ops"], []string{"receive"})
 
 	// The author's function knows no queues: the driver invokes it.
-	fn := resource(t, flat, "function", "reserve_stock")
+	fn := resource(t, flat, "function", "reserve-stock")
 	_, hasQueues := fn["sync"]
 	assert.Assert(t, !hasQueues, "the step's function carries queue access it should know nothing about: %v", fn)
 }
@@ -69,7 +69,7 @@ func TestCompileLeavesTheProjectAlone(t *testing.T) {
 
 	again, _, err := c.Authored(context.Background())
 	assert.NilError(t, err)
-	assert.Assert(t, !hasResource(again.Flat(), "sync", "checkout_reserve"),
+	assert.Assert(t, !hasResource(again.Flat(), "sync", "checkout-reserve"),
 		"reading the project again found a queue nobody wrote: the view leaked onto disk")
 }
 
@@ -106,11 +106,11 @@ func TestObjectRecordsWhatItLowered(t *testing.T) {
 	for _, g := range added {
 		byWhat[strings.Join(g.Path, "/")+" "+g.Value] = g.On
 	}
-	assert.Equal(t, byWhat["sync/checkout_reserve/ops receive"], idOf(t, flat, "function", "checkout_reserve"))
-	assert.Equal(t, byWhat["sync/checkout_settle/ops send"], idOf(t, flat, "function", "checkout_reserve"))
-	assert.Equal(t, byWhat["sync/checkout_charge/ops receive"], idOf(t, flat, "function", "checkout_charge"))
+	assert.Equal(t, byWhat["sync/checkout-reserve/ops receive"], idOf(t, flat, "function", "checkout-reserve"))
+	assert.Equal(t, byWhat["sync/checkout-settle/ops send"], idOf(t, flat, "function", "checkout-reserve"))
+	assert.Equal(t, byWhat["sync/checkout-charge/ops receive"], idOf(t, flat, "function", "checkout-charge"))
 	// and the one write that lands on something the AUTHOR wrote: where a start goes
-	assert.Equal(t, byWhat["entry/start/name checkout_reserve"], idOf(t, flat, "workflow", "checkout"))
+	assert.Equal(t, byWhat["entry/start/name checkout-reserve"], idOf(t, flat, "workflow", "checkout"))
 
 	// A resource that becomes nothing has no record and answers with nothing.
 	none, alsoNone := schema.Became(flat, idOf(t, flat, "function", "checkout"))
@@ -173,10 +173,10 @@ func TestAContainerKeepsWhatItReachesBesideWhatItHolds(t *testing.T) {
 	assert.DeepEqual(t, tool["ops"], []string{"invoke"})
 
 	// ...and the loop it became is under the same key, as a resource with a name
-	loop := idOf(t, flat, "function", "support_infer")
+	loop := idOf(t, flat, "function", "support-infer")
 	held, _ := functions[loop].(map[string]any)
 	assert.Assert(t, held != nil, "the loop is not held inside the agent: %v", functions)
-	assert.Equal(t, held["name"], "support_infer")
+	assert.Equal(t, held["name"], "support-infer")
 
 	// Nothing that walks the object may report the tool as something the agent holds.
 	for _, r := range schema.Resources(rootOf(flat)) {
@@ -215,12 +215,12 @@ func TestLoweringInsideANamespace(t *testing.T) {
 	assert.Assert(t, !scopeExists(obj.Flat(), "", "ship"), "the scope was placed at the root")
 
 	for _, r := range schema.Resources(rootOf(obj.Flat())) {
-		if r.Kind == "sync" && r.Name == "ship_pack" {
+		if r.Kind == "sync" && r.Name == "ship-pack" {
 			assert.Equal(t, r.Scope, "shop/ship")
 			return
 		}
 	}
-	t.Fatal("sync/ship_pack is not in the compiled object")
+	t.Fatal("sync/ship-pack is not in the compiled object")
 }
 
 func TestTwoLoweringsWriteIntoOneProducedResource(t *testing.T) {
@@ -233,11 +233,11 @@ func TestTwoLoweringsWriteIntoOneProducedResource(t *testing.T) {
 			"steps:\n"+
 			"    - name: first\n"+
 			"      call:\n"+
-			"          function: charge_card\n"+
+			"          function: charge-card\n"+
 			"      attempts: 2\n"+
 			"    - name: second\n"+
 			"      call:\n"+
-			"          function: reserve_stock\n"+
+			"          function: reserve-stock\n"+
 			"      attempts: 1\n"), 0o644))
 
 	c, err := schema.New(schema.WithProject(testProject), schema.WithVirtual(fs, "/"), schema.WithBranch("main"))
@@ -245,20 +245,20 @@ func TestTwoLoweringsWriteIntoOneProducedResource(t *testing.T) {
 	obj, _, err := c.Compile(context.Background())
 	assert.NilError(t, err)
 
-	drv := resource(t, obj.Flat(), "function", "retry_first")
+	drv := resource(t, obj.Flat(), "function", "retry-first")
 	queues, _ := drv["sync"].(map[string]any)
 	assert.Assert(t, queues != nil, "the driver declares no queue access at all: %v", drv)
 
-	mine, _ := queues["retry_first"].(map[string]any)
+	mine, _ := queues["retry-first"].(map[string]any)
 	assert.Assert(t, mine != nil, "the queue's own lowering did not say who consumes it: %v", queues)
 	assert.DeepEqual(t, mine["ops"], []string{"receive"})
 
-	next, _ := queues["retry_second"].(map[string]any)
+	next, _ := queues["retry-second"].(map[string]any)
 	assert.Assert(t, next != nil, "the driver's own lowering did not say where work goes next: %v", queues)
 	assert.DeepEqual(t, next["ops"], []string{"send"})
 
 	fns, _ := drv["function"].(map[string]any)
-	ran, _ := fns["charge_card"].(map[string]any)
+	ran, _ := fns["charge-card"].(map[string]any)
 	assert.Assert(t, ran != nil, "and nothing says it invokes the step's function: %v", fns)
 	assert.DeepEqual(t, ran["ops"], []string{"invoke"})
 }
@@ -272,11 +272,11 @@ func TestAnAuthoredValueIsNotReplaced(t *testing.T) {
 			"start: only\n"+
 			"entry:\n"+
 			"    start:\n"+
-			"        name: somewhere_else\n"+
+			"        name: somewhere-else\n"+
 			"steps:\n"+
 			"    - name: only\n"+
 			"      call:\n"+
-			"          function: charge_card\n"+
+			"          function: charge-card\n"+
 			"      attempts: 1\n"), 0o644))
 
 	c, err := schema.New(schema.WithProject(testProject), schema.WithVirtual(fs, "/"), schema.WithBranch("main"))
@@ -288,7 +288,7 @@ func TestAnAuthoredValueIsNotReplaced(t *testing.T) {
 	entry, _ := wf["entry"].(map[string]any)
 	start, _ := entry["start"].(map[string]any)
 	assert.Assert(t, start != nil, "the record is not there at all: %v", wf["entry"])
-	assert.Equal(t, start["name"], "somewhere_else", "the lowering overwrote what the author wrote")
+	assert.Equal(t, start["name"], "somewhere-else", "the lowering overwrote what the author wrote")
 	// and the fields they left empty are filled in beside it
 	assert.Equal(t, start["kind"], "sync")
 	assert.Equal(t, start["as"], "send")
@@ -362,18 +362,18 @@ func TestAnAuthoredOpIsNotRecordedAsGranted(t *testing.T) {
 			"steps:\n"+
 			"    - name: only\n"+
 			"      call:\n"+
-			"          function: relay_own\n"+
+			"          function: relay-own\n"+
 			"      attempts: 1\n"), 0o644))
-	assert.NilError(t, afero.WriteFile(fs, "/function/relay_own.yaml", []byte(
+	assert.NilError(t, afero.WriteFile(fs, "/function/relay-own.yaml", []byte(
 		"id: 2542c161-ae17-8ca3-884c-0d31dac07ec3\n"+
 			"description: says for itself that it receives from the queue its step will make\n"+
-			"package:\n    name: redact_code\n"+
+			"package:\n    name: redact-code\n"+
 			"execution:\n"+
 			"    call: relay\n"+
 			"    timeout: 5s\n"+
 			"    memory: 16MB\n"+
 			"sync:\n"+
-			"    hand_only:\n"+
+			"    hand-only:\n"+
 			"        ops: [receive]\n"), 0o644))
 
 	c, err := schema.New(schema.WithProject(testProject), schema.WithVirtual(fs, "/"), schema.WithBranch("main"))
@@ -381,7 +381,7 @@ func TestAnAuthoredOpIsNotRecordedAsGranted(t *testing.T) {
 	obj, _, err := c.Compile(context.Background())
 	assert.NilError(t, err)
 
-	fnID := idOf(t, obj.Flat(), "function", "relay_own")
+	fnID := idOf(t, obj.Flat(), "function", "relay-own")
 	for _, g := range interp.LoweredOf(obj.Flat()).Entries {
 		assert.Assert(t, !(g.On == fnID && g.Value == "receive"),
 			"the compiler claims it granted an op the author wrote: %+v", g)
@@ -394,10 +394,10 @@ func TestAnEntryLandsOnAProducedResource(t *testing.T) {
 	obj, _, err := c.Compile(context.Background())
 	assert.NilError(t, err)
 
-	loop := resource(t, obj.Flat(), "function", "support_infer")
+	loop := resource(t, obj.Flat(), "function", "support-infer")
 	vectors, _ := loop["database"].(map[string]any)
 	assert.Assert(t, vectors != nil, "the loop declares no vector access at all: %v", loop)
-	entry, _ := vectors["support_memory"].(map[string]any)
+	entry, _ := vectors["support-memory"].(map[string]any)
 	assert.Assert(t, entry != nil, "nothing says the loop searches the memory: %v", vectors)
 	assert.DeepEqual(t, entry["ops"], []string{"search"})
 }
@@ -445,7 +445,7 @@ func TestSessionAddressesNestedScopes(t *testing.T) {
 func TestAProducedNameCannotTakeAnAuthoredOne(t *testing.T) {
 	free := afero.NewMemMapFs()
 	assert.NilError(t, copyTree(free, "../fixtures/basic", "/"))
-	assert.NilError(t, afero.WriteFile(free, "/sync/checkout_reserve.yaml", []byte(
+	assert.NilError(t, afero.WriteFile(free, "/sync/checkout-reserve.yaml", []byte(
 		"id: 54a290cb-29dd-8612-94fd-653845219e1f\n"+
 			"description: a queue a person wrote, with the name a workflow also produces\n"+
 			"queue:\n    consensus: raft\n"), 0o644))
@@ -457,12 +457,12 @@ func TestAProducedNameCannotTakeAnAuthoredOne(t *testing.T) {
 
 	scopes := map[string]bool{}
 	for _, r := range schema.Resources(rootOf(obj.Flat())) {
-		if r.Kind == "sync" && r.Name == "checkout_reserve" {
+		if r.Kind == "sync" && r.Name == "checkout-reserve" {
 			scopes[r.Scope] = true
 		}
 	}
 	assert.Assert(t, scopes[""] && scopes["checkout"],
-		"both queues called checkout_reserve should exist, in different scopes: %v", scopes)
+		"both queues called checkout-reserve should exist, in different scopes: %v", scopes)
 
 	// The scope's name is still taken: resolution walks scope names, so an authored
 	// `namespace/checkout` and a lowered `workflow/checkout` would be one name.
@@ -497,8 +497,8 @@ func TestAProducedReferenceResolvesInTheProducedScope(t *testing.T) {
 	assert.NilError(t, err)
 	flat := obj.Flat()
 
-	failed := idOf(t, flat, "sync", "checkout_failed")
-	for _, name := range []string{"checkout_reserve", "checkout_charge"} {
+	failed := idOf(t, flat, "sync", "checkout-failed")
+	for _, name := range []string{"checkout-reserve", "checkout-charge"} {
 		q := resource(t, flat, "sync", name)
 		dead, _ := nested(q, "queue", "dead_letter").(map[string]any)
 		assert.Equal(t, dead["name"], failed,
@@ -508,9 +508,9 @@ func TestAProducedReferenceResolvesInTheProducedScope(t *testing.T) {
 	// AND WHAT REACHES IN SAYS WHERE. The driver and its queue are both in the produced
 	// scope, so the entry names it — an author writing the same thing by hand would have
 	// had to write the namespace too.
-	drv := resource(t, flat, "function", "checkout_reserve")
+	drv := resource(t, flat, "function", "checkout-reserve")
 	queues, _ := drv["sync"].(map[string]any)
-	entry, _ := queues["checkout_reserve"].(map[string]any)
+	entry, _ := queues["checkout-reserve"].(map[string]any)
 	assert.Assert(t, entry != nil, "%v", queues)
 	assert.Equal(t, entry["namespace"], "/checkout")
 	assert.DeepEqual(t, entry["ops"], []string{"receive"})
@@ -520,7 +520,7 @@ func TestAProducedReferenceResolvesInTheProducedScope(t *testing.T) {
 	// outward — up out of the produced scope, the same walk every other bare name does.
 	// Writing the produced scope there would have named a function that is not in it.
 	fns, _ := drv["function"].(map[string]any)
-	out, _ := fns["reserve_stock"].(map[string]any)
+	out, _ := fns["reserve-stock"].(map[string]any)
 	assert.Assert(t, out != nil, "the driver does not say it invokes the step's function: %v", fns)
 	_, saidWhere := out["namespace"]
 	assert.Assert(t, !saidWhere, "the entry names a namespace the function is not in: %v", out)
@@ -535,7 +535,7 @@ func TestADriverCanFindTheStepItCameFrom(t *testing.T) {
 	flat := obj.Flat()
 
 	rec := interp.LoweredOf(flat)
-	prov, ok := rec.Resources[idOf(t, flat, "function", "checkout_settle")]
+	prov, ok := rec.Resources[idOf(t, flat, "function", "checkout-settle")]
 	assert.Assert(t, ok, "the driver is not recorded as produced at all")
 	assert.Equal(t, prov.From, idOf(t, flat, "workflow", "checkout"), "it does not say what it came from")
 	assert.Equal(t, prov.At, "steps/1", "it does not say where inside")
@@ -551,9 +551,9 @@ func TestADriverCanFindTheStepItCameFrom(t *testing.T) {
 	// and it is not left as a string for somebody to parse: it lands on the queue's own
 	// `delay`, which is a Duration, so tcc converts it and the pause is a property of
 	// the thing that does the holding
-	q := resource(t, flat, "sync", "checkout_settle")
+	q := resource(t, flat, "sync", "checkout-settle")
 	assert.Equal(t, nested(q, "queue", "delay"), int64(30000000000))
-	before := resource(t, flat, "sync", "checkout_reserve")
+	before := resource(t, flat, "sync", "checkout-reserve")
 	_, delayed := nestedOK(before, "queue", "delay")
 	assert.Assert(t, !delayed, "a step that does not wait produced a delayed queue: %v", before)
 
@@ -564,7 +564,7 @@ func TestADriverCanFindTheStepItCameFrom(t *testing.T) {
 	assert.Equal(t, call["result"], "reservation")
 
 	// and a step that waits invokes nothing: the driver holds no function grant at all
-	drv := resource(t, flat, "function", "checkout_settle")
+	drv := resource(t, flat, "function", "checkout-settle")
 	_, invokes := drv["function"]
 	assert.Assert(t, !invokes, "a wait step's driver was granted a call: %v", drv["function"])
 }
@@ -707,5 +707,5 @@ func TestAnAgentDeclaresNoConversationState(t *testing.T) {
 		}
 	}
 	sort.Strings(became)
-	assert.DeepEqual(t, became, []string{"database/support_memory", "function/support_infer", "package/support_loop"})
+	assert.DeepEqual(t, became, []string{"database/support-memory", "function/support-infer", "package/support-loop"})
 }

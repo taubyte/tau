@@ -67,8 +67,8 @@ func TestAWorkflowRunsEndToEnd(t *testing.T) {
 		return res.Status == 204
 	}, formingBudget, time.Second, "the run could never be started: %s", &lastOf{&last})
 
-	// The pipeline runs itself: reserve invokes reserve_stock, settle waits its 30s,
-	// charge invokes charge_card.
+	// The pipeline runs itself: reserve invokes reserve-stock, settle waits its 30s,
+	// charge invokes charge-card.
 	steps := map[string]string{}
 	for _, step := range []string{"reserve", "settle", "charge"} {
 		steps["checkout_"+step] = handleOf(t, n, r.project, "checkout_"+step)
@@ -93,8 +93,8 @@ func TestAWorkflowRunsEndToEnd(t *testing.T) {
 				seen = append(seen, name)
 			}
 		}
-		return depth(steps["checkout_charge"]) == 0 && len(seen) > 0 &&
-			depth(steps["checkout_reserve"]) == 0 && depth(steps["checkout_settle"]) == 0
+		return depth(steps["checkout-charge"]) == 0 && len(seen) > 0 &&
+			depth(steps["checkout-reserve"]) == 0 && depth(steps["checkout_settle"]) == 0
 	}, 180*time.Second, time.Second, "the run never finished; it was seen in %v", &seenSteps{&seen})
 
 	// Settle is observed because its 30s delay holds the item longer than the poll.
@@ -139,7 +139,7 @@ func deadLetterOf(t *testing.T, n *nodeDream.Node, project string) string {
 
 	spec, err := n.Worker().Resolve(t.Context(), specs.Address{
 		Project: project, Environment: "prod", Scope: []string{"checkout"},
-		Kind: "function", Name: "checkout_charge",
+		Kind: "function", Name: "checkout-charge",
 	})
 	require.NoError(t, err)
 

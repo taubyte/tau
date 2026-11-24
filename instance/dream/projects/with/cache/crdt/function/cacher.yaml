@@ -1,7 +1,7 @@
 id: 5df0c243-ff40-82e6-b78f-3dd5f2ec2eed
 description: reaches the cache on all four verbs, so a refusal in the test is the grant refusing and never the component missing an export
 package:
-    name: cacher_code
+    name: cacher-code
 execution:
     call: handle
     timeout: 15s

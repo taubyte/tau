@@ -19,13 +19,13 @@ import (
 // stepConsumer is a driver as the worker resolves one.
 func stepConsumer(sends bool) engine.Consumer {
 	c := engine.Consumer{
-		Target:  engine.Target{Project: "shop", Environment: "prod", Scope: []string{"checkout"}, Kind: "function", Name: "checkout_reserve"},
-		Queue:   invoke.Grant{Kind: "sync", Label: "checkout_reserve", Handle: "shop/prod/QmReserve", Ops: []string{"receive"}},
+		Target:  engine.Target{Project: "shop", Environment: "prod", Scope: []string{"checkout"}, Kind: "function", Name: "checkout-reserve"},
+		Queue:   invoke.Grant{Kind: "sync", Label: "checkout-reserve", Handle: "shop/prod/QmReserve", Ops: []string{"receive"}},
 		Builtin: stepBuiltin,
-		Invokes: []engine.Target{{Project: "shop", Environment: "prod", Kind: "function", Name: "reserve_stock"}},
+		Invokes: []engine.Target{{Project: "shop", Environment: "prod", Kind: "function", Name: "reserve-stock"}},
 	}
 	if sends {
-		c.Sends = []invoke.Grant{{Kind: "sync", Label: "checkout_charge", Handle: "shop/prod/QmCharge", Ops: []string{"send"}}}
+		c.Sends = []invoke.Grant{{Kind: "sync", Label: "checkout-charge", Handle: "shop/prod/QmCharge", Ops: []string{"send"}}}
 	}
 	return c
 }
@@ -47,18 +47,18 @@ func withStepFunction() []byte {
 			},
 			"function": {
 				"6dfadd7a-8f79-882d-b5d2-099f33c4c7d8": {
-					"name": "reserve_stock",
+					"name": "reserve-stock",
 					"execution": {"call": "handle", "memory": 33554432},
 					"package": {"name": "` + codePackageID + `"}
 				}
 			},
 			"sync": {
 				"QmReserve": {
-					"name": "checkout_reserve", "type": "queue",
+					"name": "checkout-reserve", "type": "queue",
 					"queue": {"consensus": "raft", "visibility_timeout": 60000000000}
 				},
 				"QmCharge": {
-					"name": "checkout_charge", "type": "queue",
+					"name": "checkout-charge", "type": "queue",
 					"queue": {"consensus": "raft", "visibility_timeout": 60000000000}
 				}
 			}
@@ -66,11 +66,11 @@ func withStepFunction() []byte {
 		"indexes": {
 			"projects/` + projectID + `/package/code/links": [
 				"branches/main/projects/` + projectID + `/package/` + codePackageID + `"],
-			"projects/` + projectID + `/function/reserve_stock/links": [
+			"projects/` + projectID + `/function/reserve-stock/links": [
 				"branches/main/projects/` + projectID + `/function/6dfadd7a-8f79-882d-b5d2-099f33c4c7d8"],
-			"projects/` + projectID + `/sync/checkout_reserve/links": [
+			"projects/` + projectID + `/sync/checkout-reserve/links": [
 				"branches/main/projects/` + projectID + `/sync/QmReserve"],
-			"projects/` + projectID + `/sync/checkout_charge/links": [
+			"projects/` + projectID + `/sync/checkout-charge/links": [
 				"branches/main/projects/` + projectID + `/sync/QmCharge"]
 		}
 	}`)
@@ -106,7 +106,7 @@ func TestAStepInvokesThenSends(t *testing.T) {
 	seen := answers.seen()
 	require.Len(t, seen, 1)
 	require.Equal(t, "an order", string(seen[0].Body), "the item is what the function is given")
-	require.Equal(t, []string{"checkout_reserve"}, seen[0].Headers[headerStep])
+	require.Equal(t, []string{"checkout-reserve"}, seen[0].Headers[headerStep])
 	require.Equal(t, []string{"1"}, seen[0].Headers[headerAttempts])
 
 	// AND WHAT CAME BACK IS IN THE NEXT STEP'S QUEUE.
@@ -201,10 +201,10 @@ func TestTheDispatcherRunsTheStepBuiltin(t *testing.T) {
 	d.deliver(t.Context(), consumer, n.syncs, claimed[0])
 
 	// The step's own function ran, and the driver was never started as a
-	// workload: `checkout_reserve` is not a name the tier was asked for.
+	// workload: `checkout-reserve` is not a name the tier was asked for.
 	seen := answers.seen()
 	require.Len(t, seen, 1)
-	require.Equal(t, []string{"checkout_reserve"}, seen[0].Headers[headerStep])
+	require.Equal(t, []string{"checkout-reserve"}, seen[0].Headers[headerStep])
 
 	depth, err := n.syncs.Depth(t.Context(), consumer.Queue)
 	require.NoError(t, err)

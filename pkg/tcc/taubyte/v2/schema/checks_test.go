@@ -197,7 +197,7 @@ func compileWebsite(t *testing.T, website string) map[string]any {
 }
 
 // compileSite compiles one website beside the standing packages and the certificate
-// example_com, covering names, with the zone injecting label onto it; none when label
+// example-com, covering names, with the zone injecting label onto it; none when label
 // is empty.
 func compileSite(t *testing.T, website, names, label string) map[string]any {
 	t.Helper()
@@ -207,12 +207,12 @@ func compileSite(t *testing.T, website, names, label string) map[string]any {
 	for name, body := range standingPackages {
 		assert.NilError(t, afero.WriteFile(fs, name, []byte(body), 0o644))
 	}
-	zone := "id: " + idFor("example_com") + "\nfqdn: example.com\n"
+	zone := "id: " + idFor("example-com") + "\nfqdn: example.com\n"
 	if label != "" {
 		zone += "inject:\n    - name: \"" + label + "\"\n      to:\n          website: app\n"
 	}
-	assert.NilError(t, afero.WriteFile(fs, "/zone/example_com.yaml", []byte(zone), 0o644))
-	assert.NilError(t, afero.WriteFile(fs, "/certificate/example_com.yaml", []byte("id: "+idFor("certificate/example_com")+"\nnames: "+names+"\n"), 0o644))
+	assert.NilError(t, afero.WriteFile(fs, "/zone/example-com.yaml", []byte(zone), 0o644))
+	assert.NilError(t, afero.WriteFile(fs, "/certificate/example-com.yaml", []byte("id: "+idFor("certificate/example-com")+"\nnames: "+names+"\n"), 0o644))
 	assert.NilError(t, afero.WriteFile(fs, "/website/app.yaml", []byte(website), 0o644))
 	c, err := schema.New(schema.WithProject(testProject), schema.WithVirtual(fs, "/"), schema.WithBranch("main"))
 	assert.NilError(t, err)
@@ -499,7 +499,7 @@ func TestAuditReportsALoweringFaultAgainstItsSource(t *testing.T) {
 	assert.Equal(t, f.Kind, "workflow", "the finding names what the author wrote")
 	assert.Equal(t, f.Name, "checkout")
 	assert.Assert(t, strings.Contains(f.Detail, "steps/0"), "and which step: %s", f.Detail)
-	assert.Assert(t, strings.Contains(f.Detail, "function/checkout_reserve"), "and which part of the lowering: %s", f.Detail)
+	assert.Assert(t, strings.Contains(f.Detail, "function/checkout-reserve"), "and which part of the lowering: %s", f.Detail)
 }
 
 func findOne(t *testing.T, found []schema.Finding, contains string) schema.Finding {
@@ -696,12 +696,12 @@ func TestALoweredDatabaseEntryIsCheckedToo(t *testing.T) {
 	assert.NilError(t, err)
 	obj, _, err := c.Compile(context.Background())
 	assert.NilError(t, err)
-	memory := resource(t, obj.Flat(), "database", "a_memory")
+	memory := resource(t, obj.Flat(), "database", "a-memory")
 	assert.Equal(t, memory["type"], "vector", "the lowering picked the block, not a `type:` line")
 	assert.Equal(t, nested(memory, "vector", "dimensions"), 8)
 	assert.Equal(t, nested(memory, "vector", "size"), int64(1000000))
-	loop := resource(t, obj.Flat(), "function", "a_infer")
-	assert.DeepEqual(t, loop["database"].(map[string]any)["a_memory"].(map[string]any)["ops"], []string{"search"})
+	loop := resource(t, obj.Flat(), "function", "a-infer")
+	assert.DeepEqual(t, loop["database"].(map[string]any)["a-memory"].(map[string]any)["ops"], []string{"search"})
 
 	hasNo(t, schema.Audit(obj.Flat(), nil), "which is a vector database")
 }
@@ -890,11 +890,11 @@ func TestANameAnswersForOneResource(t *testing.T) {
 	}
 
 	has(t, auditDocs(t, nil, docs(map[string]string{
-		"example_com": zone("example_com", "example.com", inject("www", "docs"), inject("www", "home")),
+		"example-com": zone("example-com", "example.com", inject("www", "docs"), inject("www", "home")),
 	}, "docs", "home")), schema.Broken, "points www.example.com at gateway docs and gateway home")
 
 	hasNo(t, auditDocs(t, nil, docs(map[string]string{
-		"example_com": zone("example_com", "example.com", inject("www", "home"), inject("shop", "home")),
-		"www_com":     zone("www_com", "www.example.com", inject("@", "home")),
+		"example-com": zone("example-com", "example.com", inject("www", "home"), inject("shop", "home")),
+		"www-com":     zone("www-com", "www.example.com", inject("@", "home")),
 	}, "home")), "points")
 }

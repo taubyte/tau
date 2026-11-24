@@ -34,7 +34,7 @@ func contentSource(section string, branches ...string) []*engine.Attribute {
 		switch b {
 		case "component":
 			attrs = append(attrs,
-				String(Key("source", "component"), Path("source", "component"), IsVariableName(), Ref("component"), InSection(section),
+				String(Key("source", "component"), Path("source", "component"), IsDNSLabel(), Ref("component"), InSection(section),
 					Doc("Component", "A component of this project to build from.")),
 				String(Key("source", "namespace"), IsNamespacePath(), InSection(section), ShowWhen(Key("source", "kind"), "component"),
 					Doc("Component Namespace", "Where that component lives. Omitted means this resource's own scope, then its parents.")))
@@ -50,7 +50,7 @@ func contentSource(section string, branches ...string) []*engine.Attribute {
 				String(Key("source", "image_pull_secret", "namespace"), IsNamespacePath(), InSection(section),
 					ShowWhen(Key("source", "kind"), "image"),
 					Doc("Image Pull Secret Namespace", "Where that secret lives. Omitted means this resource's own scope, then its parents.")),
-				String(Key("source", "image_pull_secret", "name"), IsVariableName(), Ref("secret", Inbound()), InSection(section),
+				String(Key("source", "image_pull_secret", "name"), IsDNSLabel(), Ref("secret", Inbound()), InSection(section),
 					ShowWhen(Key("source", "kind"), "image"),
 					Doc("Image Pull Secret", "Secret holding the registry credential this image is pulled with. Omit for a public registry.")))
 		case "builtin":

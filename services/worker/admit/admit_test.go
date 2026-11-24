@@ -173,18 +173,18 @@ func manyGrant(limit string) invoke.Grant {
 		Ops: []string{"get", "put"},
 		Settings: map[string]string{
 			keyAdmission: "validator",
-			keyValidator: "may_open",
+			keyValidator: "may-open",
 			keyLimit:     limit,
 		},
 	}
 }
 
-// validatorSpec is what a worker answers with for `may_open`: the function's own
+// validatorSpec is what a worker answers with for `may-open`: the function's own
 // spec, with its own artifact and its own limits.
 func validatorSpec() invoke.Spec {
 	return invoke.Spec{
 		Project: "shop", Environment: "prod",
-		Kind: "function", Label: "may_open", Name: "may_open",
+		Kind: "function", Label: "may-open", Name: "may-open",
 		Artifact: "bafybeigdyrztktx5b5m2y4sogf2hf5uq3k5knv5f4hkk7k6wbcnvzmrrfu",
 	}
 }
@@ -286,7 +286,7 @@ func TestAdmittingInvokesTheValidator(t *testing.T) {
 	// access block, its own limits, its own artifact.
 	require.Equal(t, []invoke.Spec{validatorSpec()}, answers.instantiated())
 	require.Equal(t, []engine.Target{{
-		Project: "shop", Environment: "prod", Kind: "function", Name: "may_open",
+		Project: "shop", Environment: "prod", Kind: "function", Name: "may-open",
 	}}, found.asked())
 }
 
@@ -320,7 +320,7 @@ func TestAValidatorThatRefuses(t *testing.T) {
 
 	err := a.Admit(t.Context(), invoke.Spec{}, manyGrant("0"), "room-42")
 	require.ErrorIs(t, err, wasmtier.ErrNotAdmitted)
-	require.ErrorContains(t, err, "may_open")
+	require.ErrorContains(t, err, "may-open")
 	require.ErrorContains(t, err, "over its plan", "the validator's own words reach the caller")
 	require.Empty(t, rows.held, "a refusal was recorded as an admission")
 }

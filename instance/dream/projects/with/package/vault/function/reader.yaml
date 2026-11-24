@@ -1,11 +1,11 @@
 id: a35c0589-23a6-8445-ac3e-9e70bc3046c8
-description: answers with a fingerprint of signing_key as it reads it at the call, through the vault module, so a rotation is seen by the next request
+description: answers with a fingerprint of signing-key as it reads it at the call, through the vault module, so a rotation is seen by the next request
 package:
-    name: fingerprint_code
+    name: fingerprint-code
 execution:
     call: reader
     timeout: 15s
     memory: 64MB
 secret:
-    signing_key:
+    signing-key:
         ops: [get]

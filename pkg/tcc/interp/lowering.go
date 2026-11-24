@@ -60,7 +60,7 @@ type (
 //
 //	Into("queue",
 //	    PerEach("steps"),
-//	    Named(Concat(Attr("name"), Text("_"), Each("name"))),
+//	    Named(Concat(Attr("name"), Text("-"), Each("name"))),
 //	    Carries(Concat(Text("work waiting for step "), Each("name"))),
 //	    Sets("max-attempts", Each("attempts")),
 //	)
@@ -133,7 +133,7 @@ func fieldName[T string | engine.AKey](field T) string { return engine.FieldName
 // Writes puts a value into a resource, at the path an author would write it at:
 //
 //	Writes(Text("receive"), On("function", Each("run"), Each("namespace")),
-//	    At(Text("queue"), Concat(Attr("name"), Text("_"), Each("name")), Text("ops")))
+//	    At(Text("queue"), Concat(Attr("name"), Text("-"), Each("name")), Text("ops")))
 //
 // What those segments mean is the vocabulary's affair. A list gets the value
 // appended when absent; a scalar is set only when empty. An author's own value
@@ -176,8 +176,8 @@ func AtProduced(path ...Term) WriteOption {
 // Lowers declares that a kind lowers into others, on the kind's iterator:
 //
 //	Lowers(
-//	    Into("queue", PerEach("steps"), Named(Concat(Attr("name"), Text("_"), Each("name"))), …),
-//	    Into("entity", Named(Concat(Attr("name"), Text("_run"))), …),
+//	    Into("queue", PerEach("steps"), Named(Concat(Attr("name"), Text("-"), Each("name"))), …),
+//	    Into("entity", Named(Concat(Attr("name"), Text("-run"))), …),
 //	)
 func Lowers(into ...Lowering) engine.NodeOption {
 	return engine.GroupAnnotate("lowers", into)

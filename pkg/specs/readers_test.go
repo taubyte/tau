@@ -66,12 +66,12 @@ func TestTheUnionsReadAcrossKinds(t *testing.T) {
 	require.Equal(t, "git", src.SourceKind)
 	require.Equal(t, "https://github.com/acme/paylib", src.SourceGit)
 
-	image, _, err := p.Resource(nil, "package", "api_image")
+	image, _, err := p.Resource(nil, "package", "api-image")
 	require.NoError(t, err)
 	require.NotEmpty(t, specs.ReadSourceBlock(image).SourceImage)
 
 	// and every workload names what it runs through the same field
-	for _, at := range [][2]string{{"function", "reserve_stock"}, {"service", "api"}} {
+	for _, at := range [][2]string{{"function", "reserve-stock"}, {"service", "api"}} {
 		r, _, err := p.Resource(nil, at[0], at[1])
 		require.NoError(t, err)
 		require.NotEmpty(t, specs.ReadWorkloadBlock(r).PackageName, "%s/%s", at[0], at[1])

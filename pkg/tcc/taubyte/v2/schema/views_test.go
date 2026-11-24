@@ -70,14 +70,14 @@ func viewNamespace(docs map[string]string, path, topology, in string) {
 }
 
 func viewFunction(name, block string) string {
-	return "id: " + idFor("function/"+name) + "\npackage:\n    name: " + name + "_code\n" +
+	return "id: " + idFor("function/"+name) + "\npackage:\n    name: " + name + "-code\n" +
 		"execution:\n    call: handle\n    timeout: 15s\n    memory: 32MiB\n" + block
 }
 
 // viewPackage is what a viewFunction runs. withPackages adds one beside every function,
 // so a test lists the workloads it is about.
 func viewPackage(name string) string {
-	return "id: " + idFor("package/"+name+"_code") + "\ntype: wasm\nsource: services/" + name + "\noutput: x.wasm\n" +
+	return "id: " + idFor("package/"+name+"-code") + "\ntype: wasm\nsource: services/" + name + "\noutput: x.wasm\n" +
 		"build:\n    steps:\n        - name: build\n          image: rust:1.83\n          commands: [cargo build]\n"
 }
 
@@ -87,7 +87,7 @@ func withPackages(docs map[string]string) map[string]string {
 		out[path] = body
 		if _, name, ok := strings.Cut(path, "/function/"); ok && !strings.Contains(name, "/") {
 			name = strings.TrimSuffix(name, ".yaml")
-			out["/package/"+name+"_code.yaml"] = viewPackage(name)
+			out["/package/"+name+"-code.yaml"] = viewPackage(name)
 		}
 	}
 	return out
@@ -111,14 +111,14 @@ func viewGatewayIn(handler, namespace, block string) string {
 		"routes:\n    - path: /\n      match: prefix\n      methods: [GET]\n      handler:\n          function:\n" + ns + "              name: " + handler + "\n" + block
 }
 
-var viewZone = "id: " + idFor("zone/example_com") + "\nfqdn: example.com\n"
+var viewZone = "id: " + idFor("zone/example-com") + "\nfqdn: example.com\n"
 
 // viewZoneInjecting is the zone, injecting the gateway's name onto it.
 func viewZoneInjecting(gateway string) string {
 	return viewZone + "inject:\n    - name: " + gateway + "\n      to:\n          gateway: " + gateway + "\n"
 }
 
-var viewCertificate = "id: " + idFor("certificate/example_com") + "\nnames: [example.com, \"*.example.com\"]\n"
+var viewCertificate = "id: " + idFor("certificate/example-com") + "\nnames: [example.com, \"*.example.com\"]\n"
 
 func viewsOf(t *testing.T, r schema.Regions, docs map[string]string) (map[string]schema.View, []schema.Finding, error) {
 	t.Helper()
@@ -143,8 +143,8 @@ func TestNoRegionsIsOneViewOfEverything(t *testing.T) {
 		"/function/api.yaml":            viewFunction("api", "cache:\n    sessions:\n        ops: [get]\n"),
 		"/cache/sessions.yaml":          viewCache("sessions", ""),
 		"/gateway/api.yaml":             viewGateway("api", ""),
-		"/zone/example_com.yaml":        viewZoneInjecting("api"),
-		"/certificate/example_com.yaml": viewCertificate,
+		"/zone/example-com.yaml":        viewZoneInjecting("api"),
+		"/certificate/example-com.yaml": viewCertificate,
 	}
 	flat := compileDocs(t, "", docs)
 	views, findings, err := schema.Views(flat)
@@ -159,9 +159,9 @@ func TestNoRegionsIsOneViewOfEverything(t *testing.T) {
 		"function/api":            schema.RoleAnywhere,
 		"cache/sessions":          schema.RoleAnywhere,
 		"gateway/api":             schema.RoleAnywhere,
-		"zone/example_com":        schema.RoleFollows,
-		"certificate/example_com": schema.RoleFollows,
-		"package/api_code":        schema.RoleNeeded,
+		"zone/example-com":        schema.RoleFollows,
+		"certificate/example-com": schema.RoleFollows,
+		"package/api-code":        schema.RoleNeeded,
 	}, rolesByName(t, v))
 }
 
@@ -172,12 +172,12 @@ func TestEachTopologyIsHeldInItsRole(t *testing.T) {
 		"/namespace/ha/cache/ha.yaml":     viewCache("ha", ""),
 		"/namespace/edge/cache/edge.yaml": viewCache("edge", ""),
 		"/cache/free.yaml":                viewCache("free", ""),
-		"/zone/example_com.yaml":          viewZone,
+		"/zone/example-com.yaml":          viewZone,
 	}
 	viewNamespace(docs, "eu", "", "[region-1]")
 	viewNamespace(docs, "ha", "failover", "[region-1, region-2]")
 	viewNamespace(docs, "edge", "active", "[region-2, region-3]")
-	docs["/package/api_code.yaml"] = viewPackage("api")
+	docs["/package/api-code.yaml"] = viewPackage("api")
 	views, findings, err := viewsOf(t, several{"region-1", "region-2", "region-3"}, docs)
 	require.NoError(t, err)
 	require.Empty(t, findings)
@@ -185,19 +185,19 @@ func TestEachTopologyIsHeldInItsRole(t *testing.T) {
 		"function/api":     schema.RoleSingle,
 		"cache/ha":         schema.RolePrimary,
 		"cache/free":       schema.RoleAnywhere,
-		"zone/example_com": schema.RoleFollows,
-		"package/api_code": schema.RoleNeeded,
+		"zone/example-com": schema.RoleFollows,
+		"package/api-code": schema.RoleNeeded,
 	}, rolesByName(t, views["region-1"]))
 	require.Equal(t, map[string]schema.Role{
 		"cache/ha":         schema.RoleStandby,
 		"cache/edge":       schema.RoleActive,
 		"cache/free":       schema.RoleAnywhere,
-		"zone/example_com": schema.RoleFollows,
+		"zone/example-com": schema.RoleFollows,
 	}, rolesByName(t, views["region-2"]), "the package goes with the function that runs it, and nowhere else")
 	require.Equal(t, map[string]schema.Role{
 		"cache/edge":       schema.RoleActive,
 		"cache/free":       schema.RoleAnywhere,
-		"zone/example_com": schema.RoleFollows,
+		"zone/example-com": schema.RoleFollows,
 	}, rolesByName(t, views["region-3"]))
 	require.False(t, schema.RoleStandby.Serves())
 	require.True(t, schema.RolePrimary.Serves())
@@ -213,7 +213,7 @@ func TestWhatASingleRegionWorkloadReadsStaysInIt(t *testing.T) {
 	docs := map[string]string{
 		"/project.yaml":                   regionsProject + everyBranch,
 		"/namespace/eu/function/api.yaml": viewFunction("api", "secret:\n    stripe:\n        namespace: /\n        ops: [get]\n"),
-		"/package/api_code.yaml":          viewPackage("api"),
+		"/package/api-code.yaml":          viewPackage("api"),
 		"/secret/stripe.yaml":             "id: " + idFor("secret/stripe") + "\nrotation: 720h\n",
 		"/secret/spare.yaml":              "id: " + idFor("secret/spare") + "\nrotation: 720h\n",
 	}
@@ -223,7 +223,7 @@ func TestWhatASingleRegionWorkloadReadsStaysInIt(t *testing.T) {
 	require.Empty(t, findings)
 	require.Equal(t, map[string]schema.Role{
 		"function/api":     schema.RoleSingle,
-		"package/api_code": schema.RoleNeeded,
+		"package/api-code": schema.RoleNeeded,
 		"secret/stripe":    schema.RoleNeeded,
 		"secret/spare":     schema.RoleFollows,
 	}, rolesByName(t, views["region-1"]))
@@ -252,7 +252,7 @@ func TestAnEdgeAcrossRegionsIsRefused(t *testing.T) {
 	docs := map[string]string{
 		"/project.yaml":                     regionsProject + everyBranch,
 		"/namespace/us/function/api.yaml":   viewFunction("api", "cache:\n    sessions:\n        namespace: /eu\n        ops: [get]\n"),
-		"/package/api_code.yaml":            viewPackage("api"),
+		"/package/api-code.yaml":            viewPackage("api"),
 		"/namespace/eu/cache/sessions.yaml": viewCache("sessions", ""),
 	}
 	viewNamespace(docs, "us", "", "[region-2]")
@@ -299,7 +299,7 @@ func TestWhatServesReachesWhatServes(t *testing.T) {
 			docs := map[string]string{
 				"/project.yaml":                       regionsProject + everyBranch,
 				"/namespace/app/function/api.yaml":    viewFunction("api", "cache:\n    sessions:\n        namespace: /data\n        ops: [get]\n"),
-				"/package/api_code.yaml":              viewPackage("api"),
+				"/package/api-code.yaml":              viewPackage("api"),
 				"/namespace/data/cache/sessions.yaml": viewCache("sessions", ""),
 			}
 			viewNamespace(docs, "app", tc.caller[0], tc.caller[1])
@@ -321,10 +321,10 @@ func TestAGatewayRouteDoesNotReachIntoAnotherNamespacesRegions(t *testing.T) {
 	docs := map[string]string{
 		"/project.yaml":                   regionsProject + regionsBlock("active", "[region-1, region-2, region-3]") + everyBranch,
 		"/namespace/eu/function/api.yaml": viewFunction("api", ""),
-		"/package/api_code.yaml":          viewPackage("api"),
+		"/package/api-code.yaml":          viewPackage("api"),
 		"/gateway/api.yaml":               viewGatewayIn("api", "/eu", ""),
-		"/zone/example_com.yaml":          viewZoneInjecting("api"),
-		"/certificate/example_com.yaml":   viewCertificate,
+		"/zone/example-com.yaml":          viewZoneInjecting("api"),
+		"/certificate/example-com.yaml":   viewCertificate,
 	}
 	viewNamespace(docs, "eu", "", "[region-1]")
 	_, findings, err := viewsOf(t, several{"region-1", "region-2", "region-3"}, docs)
@@ -390,10 +390,10 @@ func TestAReplicationTravelsThroughItsNamespacesMesh(t *testing.T) {
 func TestAnUnplacedResourceReachingTwoRegionsIsRefused(t *testing.T) {
 	docs := map[string]string{
 		"/project.yaml":                     regionsProject + everyBranch,
-		"/namespace/eu/service/db.yaml":     "id: " + idFor("service/db") + "\npackage:\n    name: db_code\n    namespace: /\nports:\n    pg:\n        number: 5432\nexecution:\n    memory: 64MB\nscale:\n    min: 1\n    max: 1\n",
-		"/package/db_code.yaml":             "id: " + idFor("package/db_code") + "\ntype: oci\nsource: services/db\nbuild:\n    dockerfile:\n        target: runtime\n",
+		"/namespace/eu/service/db.yaml":     "id: " + idFor("service/db") + "\npackage:\n    name: db-code\n    namespace: /\nports:\n    pg:\n        number: 5432\nexecution:\n    memory: 64MB\nscale:\n    min: 1\n    max: 1\n",
+		"/package/db-code.yaml":             "id: " + idFor("package/db-code") + "\ntype: oci\nsource: services/db\nbuild:\n    dockerfile:\n        target: runtime\n",
 		"/namespace/us/function/audit.yaml": viewFunction("audit", "implements: proxy-authorizer\n"),
-		"/package/audit_code.yaml":          viewPackage("audit"),
+		"/package/audit-code.yaml":          viewPackage("audit"),
 		"/proxy/db.yaml": "id: " + idFor("proxy/db") + "\nservice: postgres\n" +
 			"authorizer:\n    name: audit\n    namespace: /us\nforward:\n    service:\n        namespace: /eu\n        name: db\n        port: pg\n",
 	}
@@ -411,8 +411,8 @@ func TestAnUnplacedResourceReachingTwoRegionsIsRefused(t *testing.T) {
 func TestWhatFollowsSomethingElsewhereIsNotHeldHere(t *testing.T) {
 	docs := map[string]string{
 		"/project.yaml":                 regionsProject + everyBranch,
-		"/namespace/eu/service/db.yaml": "id: " + idFor("service/db") + "\npackage:\n    name: db_code\n    namespace: /\nports:\n    pg:\n        number: 5432\nexecution:\n    memory: 64MB\nscale:\n    min: 1\n    max: 1\n",
-		"/package/db_code.yaml":         "id: " + idFor("package/db_code") + "\ntype: oci\nsource: services/db\nbuild:\n    dockerfile:\n        target: runtime\n",
+		"/namespace/eu/service/db.yaml": "id: " + idFor("service/db") + "\npackage:\n    name: db-code\n    namespace: /\nports:\n    pg:\n        number: 5432\nexecution:\n    memory: 64MB\nscale:\n    min: 1\n    max: 1\n",
+		"/package/db-code.yaml":         "id: " + idFor("package/db-code") + "\ntype: oci\nsource: services/db\nbuild:\n    dockerfile:\n        target: runtime\n",
 		"/proxy/db.yaml": "id: " + idFor("proxy/db") + "\nservice: postgres\n" +
 			"forward:\n    service:\n        namespace: /eu\n        name: db\n        port: pg\n",
 	}
@@ -676,8 +676,8 @@ func TestALoweredResourceIsPlacedWithItsShell(t *testing.T) {
 			require.Contains(t, []string{byID[id].Scope, own}, res.Scope, "%s/%s", res.Kind, res.Name)
 		}
 	}
-	for _, name := range []string{"function/checkout_charge", "function/checkout_reserve", "function/checkout_settle",
-		"sync/checkout_reserve", "database/support_memory", "function/support_infer"} {
+	for _, name := range []string{"function/checkout-charge", "function/checkout-reserve", "function/checkout-settle",
+		"sync/checkout-reserve", "database/support-memory", "function/support-infer"} {
 		require.True(t, seen[name], name)
 	}
 }

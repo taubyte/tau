@@ -1,7 +1,7 @@
 id: 18274235-5334-8337-ad1c-8fd446a03c83
 description: answers in Rust, through cargo-component
 package:
-    name: rust_code
+    name: rust-code
 execution:
     call: handle
     timeout: 15s

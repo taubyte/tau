@@ -1,7 +1,7 @@
 id: 8235ef36-d623-86bb-a010-e4999f285a95
 description: answers in C, with wit-bindgen's C bindings and wasi-sdk
 package:
-    name: c_code
+    name: c-code
 execution:
     call: handle
     timeout: 15s

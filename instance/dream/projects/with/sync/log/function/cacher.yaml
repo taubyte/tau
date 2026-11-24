@@ -1,7 +1,7 @@
 id: 5df0c243-ff40-82e6-b78f-3dd5f2ec2eed
 description: the appender and the reader are one component - what it is told a record landed at is the cursor it reads forward from, so the two halves cannot disagree about a position
 package:
-    name: cacher_code
+    name: cacher-code
 execution:
     call: handle
     timeout: 15s

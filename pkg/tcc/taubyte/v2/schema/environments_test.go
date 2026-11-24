@@ -176,3 +176,20 @@ func TestOneCompilerReadsEveryEnvironment(t *testing.T) {
 		})
 	}
 }
+
+// An environment's name, and a shadow's, is the key it is written under, spelled
+// into file names and into the names the cloud generates.
+func TestAnEnvironmentIsNamedByOneDNSLabel(t *testing.T) {
+	for doc, bad := range map[string]string{
+		"environments:\n    Prod:\n        branches: [main]\n":                                                                     "Prod",
+		"environments:\n    prod_eu:\n        branches: [main]\n":                                                                  "prod_eu",
+		"environments:\n    prod:\n        branches: [main]\n        shadows:\n            A-B:\n                branches: [ab]\n": "A-B",
+	} {
+		fs := afero.NewMemMapFs()
+		assert.NilError(t, afero.WriteFile(fs, "/project.yaml", []byte("name: p\n"+doc), 0o644))
+		c, err := schema.New(schema.WithProject(testProject), schema.WithVirtual(fs, "/"))
+		assert.NilError(t, err)
+		_, _, err = c.Compile(context.Background())
+		assert.ErrorContains(t, err, "`"+bad+"` is not one DNS label", doc)
+	}
+}

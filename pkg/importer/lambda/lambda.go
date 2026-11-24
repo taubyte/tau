@@ -294,7 +294,7 @@ func importFunction(r *importer.Result, x fn) {
 					Detail: "the value is a structure, and an environment variable can only carry a string"})
 				continue
 			}
-			stem, renamedKey := importer.Name(k)
+			stem, renamedKey := importer.Variable(k)
 			if stem == "" {
 				continue
 			}

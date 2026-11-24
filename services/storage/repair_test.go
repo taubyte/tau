@@ -82,7 +82,7 @@ func readOn(t *testing.T, c *cluster, i int, root cid.Cid) (string, error) {
 }
 
 func TestARootWrittenBeforeTheRegionGrewReachesTheHoldersPlacementNamesNow(t *testing.T) {
-	at := assetsOf(t, "site_code")
+	at := assetsOf(t, "site-code")
 	c := newCluster(t, 4, fixedCatalog{at})
 	v := c.view
 
@@ -110,7 +110,7 @@ func TestARootWrittenBeforeTheRegionGrewReachesTheHoldersPlacementNamesNow(t *te
 }
 
 func TestAHolderThatCouldNotBeAskedIsAskedAgainAndARootProvenEverywhereIsLeftToItsHolders(t *testing.T) {
-	at := assetsOf(t, "site_code")
+	at := assetsOf(t, "site-code")
 	c := newCluster(t, 4, fixedCatalog{at})
 	v := c.view
 
@@ -187,7 +187,7 @@ func peerOf(t *testing.T, id string) libp2ppeer.ID {
 // it, by another holder that proves it: a holder whose disk failed keeps its place,
 // and nothing else would ever notice the copy was gone.
 func TestAHolderThatLostItsCopyIsFoundAndGivenItBack(t *testing.T) {
-	at := assetsOf(t, "site_code")
+	at := assetsOf(t, "site-code")
 	c := newCluster(t, 4, fixedCatalog{at})
 	root, holders := heldBy(t, c, at, "the artifact")
 	prover, lost := c.node(holders[0]), holders[1]
@@ -207,7 +207,7 @@ func TestAHolderThatLostItsCopyIsFoundAndGivenItBack(t *testing.T) {
 // A HOLDER PLACEMENT NAMES THAT LOST ITS OWN COPY TAKES IT BACK, from another holder,
 // and proves the rest against it.
 func TestAHolderThatLostItsOwnCopyTakesItBack(t *testing.T) {
-	at := assetsOf(t, "site_code")
+	at := assetsOf(t, "site-code")
 	c := newCluster(t, 4, fixedCatalog{at})
 	root, holders := heldBy(t, c, at, "the artifact")
 	lost := c.node(holders[0])
@@ -223,7 +223,7 @@ func TestAHolderThatLostItsOwnCopyTakesItBack(t *testing.T) {
 // A CLAIM PROVES NOTHING: a holder whose copy rotted answers a probe, wrongly, and
 // is given the root again.
 func TestACopyThatRottedProvesNothingAndIsReplaced(t *testing.T) {
-	at := assetsOf(t, "site_code")
+	at := assetsOf(t, "site-code")
 	c := newCluster(t, 4, fixedCatalog{at})
 	root, holders := heldBy(t, c, at, "the artifact")
 	prover, rotted := c.node(holders[0]), peerOf(t, holders[1])
@@ -347,7 +347,7 @@ func (unlistable) Query(context.Context, query.Query) (query.Results, error) {
 }
 
 func TestReferencesThatCannotBeListedAreAnError(t *testing.T) {
-	at := assetsOf(t, "site_code")
+	at := assetsOf(t, "site-code")
 	c := newCluster(t, 4, fixedCatalog{at})
 	v := c.view
 
@@ -368,7 +368,7 @@ func TestAShardMovedOffANodeIsKeptUntilItsNewHoldersHaveIt(t *testing.T) {
 	// A shard is a bucket's, so the candidates differ by bucket.
 	var cands []Address
 	for i := range 64 {
-		a, err := NewAddress(fmt.Sprintf("shop%d", i), "prod", AssetsBucket, "site_code")
+		a, err := NewAddress(fmt.Sprintf("shop%d", i), "prod", AssetsBucket, "site-code")
 		require.NoError(t, err)
 		cands = append(cands, a)
 	}
@@ -429,7 +429,7 @@ func TestAShardMovedOffANodeIsKeptUntilItsNewHoldersHaveIt(t *testing.T) {
 // that, the new holders never open it, the old ones never let it go, and a read
 // through a new holder finds nothing.
 func TestAShardEveryHolderOfWhichWasReplacedIsAdoptedByTheNewOnes(t *testing.T) {
-	at := assetsOf(t, "site_code")
+	at := assetsOf(t, "site-code")
 	c := newCluster(t, 9, fixedCatalog{})
 	v := c.view
 	shard, err := shardOf(at.Bucket())

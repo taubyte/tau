@@ -28,7 +28,7 @@ func initStarter(t *testing.T) string {
 // starterFiles is every path init writes: the four documents and the source.
 func starterFiles(t *testing.T) []string {
 	t.Helper()
-	files := []string{"function/hello.yaml", "gateway/front.yaml", "package/hello_code.yaml", "project.yaml"}
+	files := []string{"function/hello.yaml", "gateway/front.yaml", "package/hello-code.yaml", "project.yaml"}
 	require.NoError(t, fs.WalkDir(source, "source", func(path string, d fs.DirEntry, err error) error {
 		if err == nil && !d.IsDir() {
 			files = append(files, strings.TrimPrefix(path, "source/"))
@@ -122,7 +122,7 @@ func TestNewResourceFromTheSchema(t *testing.T) {
 
 	p, err := Open(dir)
 	require.NoError(t, err)
-	res, issues, err := p.New("function", "bye", "", map[string]string{"package.name": "hello_code"})
+	res, issues, err := p.New("function", "bye", "", map[string]string{"package.name": "hello-code"})
 	require.NoError(t, err)
 	require.Equal(t, []string{"function", "bye"}, res)
 	require.NotEmpty(t, issues, "a function owes its execution fields")
@@ -341,7 +341,7 @@ func TestValidateLeavesWhetherARegionIsServedToTheCloud(t *testing.T) {
 	}
 
 	across := corpusProject(t, "refused/views/across").Validate(t.Context(), "prod")
-	require.Equal(t, []string{`function/reader: reaches cache/sessions_r1, which does not run in "region-2" where this does`}, brokenOf(across))
+	require.Equal(t, []string{`function/reader: reaches cache/sessions-r1, which does not run in "region-2" where this does`}, brokenOf(across))
 
 	plain := corpusProject(t, "with/function/wasm").Validate(t.Context(), "prod")
 	require.False(t, plain.Broken(), "a project naming no region is read as one region")

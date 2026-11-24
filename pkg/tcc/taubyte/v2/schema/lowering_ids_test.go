@@ -16,9 +16,9 @@ func TestALoweringsIdsSurvivedTheMoveToTerms(t *testing.T) {
 	assert.NilError(t, err)
 
 	asWritten := map[string]string{
-		"sync/checkout_failed":    "{name}_failed",
-		"function/support_infer":  "{name}_infer",
-		"database/support_memory": "{name}_memory",
+		"sync/checkout-failed":    "{name}-failed",
+		"function/support-infer":  "{name}-infer",
+		"database/support-memory": "{name}-memory",
 	}
 
 	seen := 0

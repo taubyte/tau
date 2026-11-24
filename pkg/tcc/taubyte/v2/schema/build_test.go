@@ -45,7 +45,7 @@ func TestEveryWayOfBuildingCompiles(t *testing.T) {
 	pkgs := resources(t, flat, "package")
 
 	// steps: a toolchain, its commands in order, a cache, and where the artifact landed
-	site := namedResource(t, pkgs, "shop_site")
+	site := namedResource(t, pkgs, "shop-site")
 	assert.Equal(t, nested(site, "build", "kind"), "steps")
 	step := nested(site, "build", "steps").([]any)[0].(map[string]any)
 	assert.Equal(t, step["name"], "site")
@@ -63,14 +63,14 @@ func TestEveryWayOfBuildingCompiles(t *testing.T) {
 	assert.Equal(t, site["type"], "assets")
 
 	// dockerfile: an oci package built HERE rather than pulled
-	pool := namedResource(t, pkgs, "worker_pool_code")
+	pool := namedResource(t, pkgs, "worker-pool-code")
 	assert.Equal(t, nested(pool, "build", "kind"), "dockerfile")
 	assert.Equal(t, nested(pool, "build", "dockerfile", "path"), "Dockerfile", "the path defaults")
 	assert.Equal(t, nested(pool, "build", "dockerfile", "target"), "runtime")
 	assert.Equal(t, pool["source"], "services/pool")
 
 	// and the other answer to the same question: somebody else built it
-	api := namedResource(t, pkgs, "api_image")
+	api := namedResource(t, pkgs, "api-image")
 	assert.Equal(t, nested(api, "source", "kind"), "image")
 	assert.Equal(t, nested(api, "source", "image"), "ghcr.io/acme/api:1.4")
 	_, built := api["build"]
@@ -156,7 +156,7 @@ func TestABuildDiffersPerEnvironment(t *testing.T) {
 		assert.NilError(t, err)
 		obj, _, err := c.Compile(context.Background())
 		assert.NilError(t, err)
-		return namedResource(t, resources(t, obj.Flat(), "package"), "checkout_code")
+		return namedResource(t, resources(t, obj.Flat(), "package"), "checkout-code")
 	}
 
 	prod := at("production")
@@ -278,7 +278,7 @@ func TestAVariableIsALiteral(t *testing.T) {
 	// lifetime to choose: a package's values are its build's, a workload's its own
 	for path, body := range map[string]string{
 		"/package/probe.yaml":  probePkg + "variables:\n    X:\n        secret:\n            name: stripe\n",
-		"/function/probe.yaml": "id: ed862368-e49b-8b10-a15a-1773b3d2068b\npackage:\n    name: redact_code\nexecution:\n    timeout: 1s\n    memory: 1MB\nvariables:\n    X:\n        at: build\n        value: y\n",
+		"/function/probe.yaml": "id: ed862368-e49b-8b10-a15a-1773b3d2068b\npackage:\n    name: redact-code\nexecution:\n    timeout: 1s\n    memory: 1MB\nvariables:\n    X:\n        at: build\n        value: y\n",
 	} {
 		_, err := buildDoc(t, path, body)
 		assert.ErrorContains(t, err, "unknown key", path)

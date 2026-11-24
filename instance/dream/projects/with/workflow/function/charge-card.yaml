@@ -1,7 +1,7 @@
 id: d780548b-c4d7-8932-90ae-de28095bad6d
 description: what the last step calls
 package:
-    name: cacher_code
+    name: cacher-code
 execution:
     call: handle
     timeout: 15s

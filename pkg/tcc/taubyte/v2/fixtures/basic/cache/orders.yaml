@@ -5,5 +5,5 @@ ttl: 24h
 replicated: true
 consensus: gossip
 authorizer:
-    name: tier_check
+    name: tier-check
     namespace: /shop

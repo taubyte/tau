@@ -821,6 +821,9 @@ func loadChildren(n *Node, obj object.Object[object.Refrence], query *yaseer.Que
 		if !matched {
 			return nil
 		}
+		if err := itm.checkKey(l, childQuery); err != nil {
+			return err
+		}
 		cobj, err := load(itm, childQuery, w, claimedUnder(n, l, w.vars))
 		if err != nil {
 			return err

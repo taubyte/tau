@@ -3,4 +3,4 @@ description: checkout asks the stock reserver directly - a function answers this
 protocol: reserve
 serve:
     function:
-        name: reserve_stock
+        name: reserve-stock

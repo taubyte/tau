@@ -1,7 +1,7 @@
 id: b07d948d-e489-87ae-b790-2811e31e9c5c
 description: answers in every region at once
 package:
-    name: hello_code
+    name: hello-code
 execution:
     call: handle
     timeout: 15s

@@ -1,7 +1,7 @@
 id: 42d63380-8957-89be-b441-23c33b3c535e
 description: busybox, whose default command is sh - so what a run is handed on stdin is the script it runs, and its stdout and exit code come from inside the container
 package:
-    name: exporter_code
+    name: exporter-code
 execution:
     timeout: 20s
     memory: 32MB

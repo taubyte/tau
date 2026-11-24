@@ -5,7 +5,7 @@ timeout: 1h
 steps:
     - name: reserve
       call:
-          function: reserve_stock
+          function: reserve-stock
       attempts: 4
       backoff:
           interval: 5s
@@ -15,5 +15,5 @@ steps:
       wait: 30s
     - name: charge
       call:
-          function: charge_card
+          function: charge-card
       attempts: 1

@@ -1,7 +1,7 @@
 id: b2d2b131-80f6-8bd9-bc09-bff5356a726d
 description: who decides - named by all three caches and reached by none of them, because an authorizer is invoked by being pointed at and never by being called
 package:
-    name: keeper_code
+    name: keeper-code
 # THE ONE NON-DEFAULT WORLD IN THIS CORPUS. Every other function here leaves
 # `implements` out and compiles as a handler; a guard that did the same would be
 # refused at resolve rather than instantiated and handed a question it would

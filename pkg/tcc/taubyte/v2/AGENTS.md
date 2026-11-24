@@ -442,13 +442,13 @@ vocabulary declares what it becomes, in terms:
 Lowers(
     Into("queue",
         PerEach("steps"),
-        Named(Concat(Attr("name"), Text("_"), Each("name"))),
+        Named(Concat(Attr("name"), Text("-"), Each("name"))),
         Sets("max-attempts", Each("attempts")),
         // who reaches it, and with which of the target kind's own verbs
         Reaches("receive", From("function", Each("run"), Each("namespace"))),
         Reaches("send",
             From("function", Each("run"), Each("namespace")),
-            To("queue", Concat(Attr("name"), Text("_"), Next("name")))),
+            To("queue", Concat(Attr("name"), Text("-"), Next("name")))),
     ),
 )
 ```
@@ -473,7 +473,7 @@ Three things follow, and the third is why it was worth doing:
 - **a composed value can be read BACKWARDS.** `"{name}_{each.name}"` produced
   `checkout_reserve` and could not be undone — recovering `reserve` meant guessing which
   underscore was the separator, so `reversal.go` declared composition one-way and every
-  composed field stayed in the shell. `Concat(Attr("name"), Text("_"), Each("name"))` still
+  composed field stayed in the shell. `Concat(Attr("name"), Text("-"), Each("name"))` still
   knows which underscore it wrote: the parts around the composed one are filled in, their
   lengths are the cut, and `my_build_run_tests` gives back `run_tests` and not
   `build_run_tests`. Invertibility is a property the DSL states.

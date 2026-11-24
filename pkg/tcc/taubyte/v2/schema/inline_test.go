@@ -35,10 +35,10 @@ func TestUnreachableZoneFileIsNeitherRefusedNorInvented(t *testing.T) {
 	// Pointed elsewhere rather than deleted: a copy-on-write layer cannot remove what
 	// only its read-only base holds.
 	fs := fixtureOver()
-	doc, err := afero.ReadFile(fs, "/zone/example_com.yaml")
+	doc, err := afero.ReadFile(fs, "/zone/example-com.yaml")
 	assert.NilError(t, err)
 	doc = []byte(strings.Replace(string(doc), "file: dns/example.com.zone", "file: dns/elsewhere.zone", 1))
-	assert.NilError(t, afero.WriteFile(fs, "/zone/example_com.yaml", doc, 0o644))
+	assert.NilError(t, afero.WriteFile(fs, "/zone/example-com.yaml", doc, 0o644))
 
 	obj := compileFor(t, schema.WithVirtual(fs, "/"))
 	zone := only(t, resources(t, obj.Flat(), "zone"))

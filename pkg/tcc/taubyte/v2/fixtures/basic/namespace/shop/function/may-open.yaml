@@ -1,7 +1,7 @@
 id: 0b47db4f-ca5a-810a-b192-57f74a8a74c2
 description: decides whether a session cache instance may be opened for a tenant, and with what ttl
 package:
-    name: may_open_code
+    name: may-open-code
 implements: instance-validator
 execution:
     call: admit

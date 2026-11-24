@@ -134,7 +134,7 @@ func Import(data []byte) (importer.Result, error) {
 		// A variable is a block; `at` and `as` are defaulted.
 		variables := map[string]any{}
 		for _, key := range sortedKeys(f.Env) {
-			stem, renamed := importer.Name(key)
+			stem, renamed := importer.Variable(key)
 			if stem == "" {
 				continue
 			}
@@ -170,7 +170,7 @@ func Import(data []byte) (importer.Result, error) {
 		// nothing to emit
 	case len(f.Processes) > 0:
 		for _, p := range sortedKeys(f.Processes) {
-			process, _ := importer.Name(name + "_" + p)
+			process, _ := importer.Name(name + "-" + p)
 			r.Set(appKind, process, clone(base))
 
 			// The command is what distinguished the processes, and a container workload has no

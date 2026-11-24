@@ -36,7 +36,7 @@ const (
 
 func mailDocs(smtp string) map[string]string {
 	return map[string]string{
-		"/zone/example_com.yaml": doorZone,
+		"/zone/example-com.yaml": doorZone,
 		"/service/mailer.yaml":   doorMailer,
 		"/storage/mailbox.yaml":  doorStorage,
 		"/function/intake.yaml":  doorIntake,

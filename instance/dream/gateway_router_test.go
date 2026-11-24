@@ -77,7 +77,7 @@ func TestAGatewayRoutedByAFunctionRunsRealComponents(t *testing.T) {
 	// worlds ran behind one request.
 	res := ask("/whoami")
 	require.Equal(t, http.StatusOK, res.Code, res.Body.String())
-	require.Contains(t, res.Body.String(), routed.project+"/prod/function/saw_whoami",
+	require.Contains(t, res.Body.String(), routed.project+"/prod/function/saw-whoami",
 		"the handler the ROUTER named is the one that ran")
 
 	// THE TRANSFORMER CAN STOP IT, and then neither the router nor the handler

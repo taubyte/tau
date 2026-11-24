@@ -213,7 +213,7 @@ func TestACertificateThatDoesNotFitIsRefused(t *testing.T) {
 		{"refused/certificate/missing", "zone: injects www.example.com onto gateway front, and no certificate of the project covers it"},
 		{"refused/certificate/uncovered", "zone: injects www.example.com onto gateway front, and no certificate of the project covers it"},
 		{"refused/certificate/outside", "certificate: covers shop.example.org, which is in no zone of this project"},
-		{"refused/certificate/ambiguous", "zone: injects www.example.com, which certificates example_com and wildcard cover equally"},
+		{"refused/certificate/ambiguous", "zone: injects www.example.com, which certificates example-com and wildcard cover equally"},
 	} {
 		t.Run(c.project, func(t *testing.T) {
 			require.Equal(t, []string{c.says}, brokenIn(t, c.project))
@@ -243,7 +243,7 @@ func TestAZoneInjectingWhatItCannotIsRefused(t *testing.T) {
 	}
 
 	require.Empty(t, brokenIn(t, "refused/zone/unserved"), "an external zone as written compiles clean")
-	refusedAtDeploy(t, refusal{"refused/zone/unserved", "a06e9aed-82b6-4cd8-9951-53a9af8bf718", "zone example_com is external, and this cloud calls no updater yet"})
+	refusedAtDeploy(t, refusal{"refused/zone/unserved", "a06e9aed-82b6-4cd8-9951-53a9af8bf718", "zone example-com is external, and this cloud calls no updater yet"})
 }
 
 // refusal is a project that must not compile, and why.

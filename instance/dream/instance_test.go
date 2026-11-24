@@ -29,7 +29,7 @@ func instancesAt(t *testing.T) *running {
 	require.NoError(t, err)
 	t.Cleanup(u.Close)
 	pids := u.Pids()
-	return publish(t, u, pids[:1], deployed{name: "with/cache/instances"}, artifacts{"": cacherWASM(t), "may_open": admitterWASM(t)})[0]
+	return publish(t, u, pids[:1], deployed{name: "with/cache/instances"}, artifacts{"": cacherWASM(t), "may-open": admitterWASM(t)})[0]
 }
 
 func TestAnInstanceIsAdmittedByARealFunction(t *testing.T) {

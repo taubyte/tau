@@ -153,7 +153,7 @@ func TestAnUploadedBuildIsWhatTheFunctionRuns(t *testing.T) {
 
 	const repository = "github.com/acme/wasm"
 	push, err := u.Upload(repository, "main", projectDir("with/function/wasm"), map[string]string{
-		"hello_code": filepath.Join("..", "..", "pkg", "invoke", "wasm", "fixtures", "handler.wasm"),
+		"hello-code": filepath.Join("..", "..", "pkg", "invoke", "wasm", "fixtures", "handler.wasm"),
 	})
 	require.NoError(t, err)
 	_, err = u.Import(ctx, "wasm", repository)

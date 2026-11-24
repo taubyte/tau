@@ -67,9 +67,9 @@ func repository(t *testing.T) (path string, first, second string) {
 
 	// The second moves its zone, and the certificate for the zone's names with it,
 	// and is what the branch points at afterwards.
-	require.NoError(t, os.WriteFile(filepath.Join(path, "zone", "example_com.yaml"),
+	require.NoError(t, os.WriteFile(filepath.Join(path, "zone", "example-com.yaml"),
 		[]byte("id: ef9d2190-bc23-8f1f-b2bd-795167dbb307\nfqdn: moved.example\ninject:\n    - name: shop\n      to:\n          gateway: shop\n"), 0o644))
-	require.NoError(t, os.WriteFile(filepath.Join(path, "certificate", "example_com.yaml"),
+	require.NoError(t, os.WriteFile(filepath.Join(path, "certificate", "example-com.yaml"),
 		[]byte("id: acf7165f-ade1-4fc1-b70e-917c900b3cb8\nnames: [moved.example, \"*.moved.example\"]\n"), 0o644))
 	run("add", "-A")
 	run("commit", "-q", "-m", "moved")
@@ -88,7 +88,7 @@ func TestACloneReadsTheCommitAndNotTheBranch(t *testing.T) {
 		dir, done, err := clone.Checkout(t.Context(), testProject, "local/repo", "main", name)
 		require.NoError(t, err)
 
-		zone, err := os.ReadFile(filepath.Join(dir, "zone", "example_com.yaml"))
+		zone, err := os.ReadFile(filepath.Join(dir, "zone", "example-com.yaml"))
 		require.NoError(t, err)
 		require.Contains(t, string(zone), want)
 
@@ -126,7 +126,7 @@ func TestAMirrorIsWhereTheRepositoriesItHoldsAreClonedFrom(t *testing.T) {
 
 	dir, done, err := clone.Checkout(t.Context(), testProject, "github.com/Acme/App", "main", first)
 	require.NoError(t, err)
-	zone, err := os.ReadFile(filepath.Join(dir, "zone", "example_com.yaml"))
+	zone, err := os.ReadFile(filepath.Join(dir, "zone", "example-com.yaml"))
 	require.NoError(t, err)
 	require.Contains(t, string(zone), "example.com", "the commit asked, read from the mirror")
 	done()

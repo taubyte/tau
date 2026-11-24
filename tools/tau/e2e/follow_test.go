@@ -56,7 +56,7 @@ build:
 // recipe writes what the project's one package is built by.
 func recipe(t *testing.T, work, yaml string) {
 	t.Helper()
-	require.NoError(t, os.WriteFile(filepath.Join(work, "package", "hello_code.yaml"), []byte(yaml), 0o644))
+	require.NoError(t, os.WriteFile(filepath.Join(work, "package", "hello-code.yaml"), []byte(yaml), 0o644))
 }
 
 // watched is a writer that says when it first holds want.

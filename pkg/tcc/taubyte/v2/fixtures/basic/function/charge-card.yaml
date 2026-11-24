@@ -1,7 +1,7 @@
 id: f7b64be8-ca2e-8dbd-8dcd-63a2e62fc1c6
 description: takes the money - one attempt, because charging twice is worse than not charging
 package:
-    name: charge_card_code
+    name: charge-card-code
 execution:
     call: charge
     timeout: 30s

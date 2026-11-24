@@ -1346,7 +1346,7 @@ func resolvedRegions(scopes map[string]scopeAllowance, path string) (topology st
 // and is not checked.
 func checkRegions(root map[string]any, all []compiled, in auditOf) []Finding {
 	scopes := scopeAllowances(root)
-	out := append(checkEnvironmentNames(root), checkEnvironmentRegions(root)...)
+	out := checkEnvironmentRegions(root)
 
 	paths := make([]string, 0, len(scopes))
 	for path := range scopes {
@@ -1413,28 +1413,6 @@ func narrow(regions, environment []string) []string {
 	for _, r := range regions {
 		if slices.Contains(environment, r) {
 			out = append(out, r)
-		}
-	}
-	return out
-}
-
-// checkEnvironmentNames: an environment's name, and a shadow's, is the key it is
-// written under. It is spelled into the names the cloud generates and into file names, so it is one DNS
-// label in lower case.
-func checkEnvironmentNames(root map[string]any) []Finding {
-	var out []Finding
-	refuse := func(name string) {
-		if IsDNSLabelString(name) {
-			return
-		}
-		out = append(out, Finding{Broken, "environments", name, "",
-			"is not one DNS label",
-			"An environment's name is spelled into the names the cloud generates and into file names: lower case letters, digits and '-', starting and ending with a letter or digit, at most 63.", ""})
-	}
-	for _, env := range EnvironmentsIn(root) {
-		refuse(env.Name)
-		for _, shadow := range env.Shadows {
-			refuse(shadow.Name)
 		}
 	}
 	return out

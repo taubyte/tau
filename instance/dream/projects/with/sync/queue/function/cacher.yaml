@@ -1,7 +1,7 @@
 id: 5df0c243-ff40-82e6-b78f-3dd5f2ec2eed
 description: sends on the path it is asked on, and receives on the delivery path it declares - so one component is both the producer and the consumer
 package:
-    name: cacher_code
+    name: cacher-code
 execution:
     call: handle
     timeout: 15s

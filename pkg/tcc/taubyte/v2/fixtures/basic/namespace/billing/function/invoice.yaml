@@ -1,7 +1,7 @@
 id: bb1e1c81-94d6-84cb-af91-23d592768734
 description: bills an order; reads a cache, writes the books
 package:
-    name: invoice_code
+    name: invoice-code
 execution:
     call: invoice
     timeout: 10s

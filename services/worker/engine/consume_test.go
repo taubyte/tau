@@ -33,9 +33,9 @@ func TestAnUnheldDeploymentIsNotEnumerated(t *testing.T) {
 
 func TestAContainerConsumerCarriesItsDeclaredPath(t *testing.T) {
 	h := newHarness(t)
-	holding(t, h, "service", "worker_pool")
+	holding(t, h, "service", "worker-pool")
 
-	got := consumersOf(t, h)["worker_pool"]
+	got := consumersOf(t, h)["worker-pool"]
 	require.Equal(t, "service", got.Target.Kind)
 	require.Equal(t, "orders", got.Queue.Label)
 	require.Equal(t, "/work", got.Path, "the path the entry declared")
@@ -63,7 +63,7 @@ func TestTwoConsumersOfOneQueueShareItsHandle(t *testing.T) {
 	holding(t, h, "function", "checkout")
 
 	all := consumersOf(t, h)
-	require.Equal(t, all["relay"].Queue.Handle, all["worker_pool"].Queue.Handle)
+	require.Equal(t, all["relay"].Queue.Handle, all["worker-pool"].Queue.Handle)
 }
 
 func TestAWorkflowsStepDriversAreFound(t *testing.T) {
@@ -71,7 +71,7 @@ func TestAWorkflowsStepDriversAreFound(t *testing.T) {
 	holding(t, h, "function", "checkout")
 
 	all := consumersOf(t, h)
-	for _, step := range []string{"checkout_reserve", "checkout_charge", "checkout_settle"} {
+	for _, step := range []string{"checkout-reserve", "checkout-charge", "checkout-settle"} {
 		got, ok := all[step]
 		require.True(t, ok, "%s was not found: %v", step, all)
 		require.Equal(t, []string{"checkout"}, got.Target.Scope, "it lives inside the workflow")
@@ -79,11 +79,11 @@ func TestAWorkflowsStepDriversAreFound(t *testing.T) {
 	}
 
 	// The retry budget is the step's, which is why each step has its own queue.
-	require.Equal(t, "4", all["checkout_reserve"].Queue.Settings["queue/max_attempts"])
-	require.Equal(t, "1", all["checkout_charge"].Queue.Settings["queue/max_attempts"])
+	require.Equal(t, "4", all["checkout-reserve"].Queue.Settings["queue/max_attempts"])
+	require.Equal(t, "1", all["checkout-charge"].Queue.Settings["queue/max_attempts"])
 
 	// AND A STEP THAT WAITS IS A QUEUE THAT HOLDS ITS WORK BACK.
-	require.Equal(t, "30s", all["checkout_settle"].Queue.Settings["queue/delay"])
+	require.Equal(t, "30s", all["checkout-settle"].Queue.Settings["queue/delay"])
 }
 
 func TestSendingIsNotReceiving(t *testing.T) {

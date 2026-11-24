@@ -58,7 +58,7 @@ func TestAHandleCarriesTheDeployment(t *testing.T) {
 func TestAMapReadsANestedBlock(t *testing.T) {
 	p := load(t)
 
-	fn, _, err := p.Resource(nil, "package", "reserve_stock_code")
+	fn, _, err := p.Resource(nil, "package", "reserve-stock-code")
 	require.NoError(t, err)
 
 	build, ok := fn.Map("build")

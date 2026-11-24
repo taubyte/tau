@@ -1,7 +1,7 @@
 id: 7f34b748-e34a-8d97-bde1-f856620d9d59
 description: the guard, which is not
 package:
-    name: hello_code
+    name: hello-code
 execution:
     call: handle
     timeout: 15s

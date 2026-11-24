@@ -128,7 +128,7 @@ func withValidator() []byte {
 			},
 			"function": {
 				"` + validatorID + `": {
-					"name": "may_open",
+					"name": "may-open",
 					"execution": {"call": "handle", "memory": 33554432},
 					"package": {"name": "` + codePackageID + `"}
 				}
@@ -137,7 +137,7 @@ func withValidator() []byte {
 		"indexes": {
 			"projects/` + projectID + `/package/code/links": [
 				"branches/main/projects/` + projectID + `/package/` + codePackageID + `"],
-			"projects/` + projectID + `/function/may_open/links": [
+			"projects/` + projectID + `/function/may-open/links": [
 				"branches/main/projects/` + projectID + `/function/` + validatorID + `"]
 		}
 	}`)
@@ -178,7 +178,7 @@ func (g *guarding) questions() []wasmtier.Question {
 }
 
 // guardingNode is a node holding the guard's project, with the tier's answer
-// faked. The guard is the same `may_open` function the admission fixture
+// faked. The guard is the same `may-open` function the admission fixture
 // publishes — a guard is resolved like any other function, which is the point.
 func guardingNode(t *testing.T, mn *taupeer.Mocknet, answers *guarding) (*node, *authorizers) {
 	t.Helper()
@@ -209,7 +209,7 @@ func TestTheGuardIsAskedAboutTheCallerAndTheTarget(t *testing.T) {
 	answers := &guarding{decision: wasmtier.Decision{Granted: []string{"get"}}}
 	_, a := guardingNode(t, mn, answers)
 
-	ops, err := a.Ops(t.Context(), caller("r1"), guardedBy("may_open"), "get")
+	ops, err := a.Ops(t.Context(), caller("r1"), guardedBy("may-open"), "get")
 	require.NoError(t, err)
 	require.Equal(t, []string{"get"}, ops)
 
@@ -224,7 +224,7 @@ func TestTheGuardIsAskedAboutTheCallerAndTheTarget(t *testing.T) {
 
 	// AND THE ANSWER IS KEPT per caller and target, which is what keeps a wasm
 	// instantiation off a cache's hot path.
-	ops, err = a.Ops(t.Context(), caller("r1"), guardedBy("may_open"), "get")
+	ops, err = a.Ops(t.Context(), caller("r1"), guardedBy("may-open"), "get")
 	require.NoError(t, err)
 	require.Equal(t, []string{"get"}, ops)
 	require.Len(t, answers.questions(), 1, "the second call was answered from the cache")
@@ -235,11 +235,11 @@ func TestAGuardThatDoesNotDecideIsNotKept(t *testing.T) {
 	answers := &guarding{decision: wasmtier.Decision{Undecided: "the plan service did not answer"}}
 	_, a := guardingNode(t, mn, answers)
 
-	_, err := a.Ops(t.Context(), caller("r1"), guardedBy("may_open"), "get")
+	_, err := a.Ops(t.Context(), caller("r1"), guardedBy("may-open"), "get")
 	require.ErrorIs(t, err, wasmtier.ErrUndecided)
 	require.ErrorContains(t, err, "the plan service did not answer")
 
-	_, err = a.Ops(t.Context(), caller("r1"), guardedBy("may_open"), "get")
+	_, err = a.Ops(t.Context(), caller("r1"), guardedBy("may-open"), "get")
 	require.Error(t, err)
 	require.Len(t, answers.questions(), 2, "nothing was remembered, so it was asked again")
 }
@@ -249,7 +249,7 @@ func TestAGuardThatFailsIsNotADecision(t *testing.T) {
 	answers := &guarding{err: errors.New("the component trapped")}
 	_, a := guardingNode(t, mn, answers)
 
-	_, err := a.Ops(t.Context(), caller("r1"), guardedBy("may_open"), "get")
+	_, err := a.Ops(t.Context(), caller("r1"), guardedBy("may-open"), "get")
 	require.ErrorContains(t, err, "asking the authorizer")
 	require.ErrorContains(t, err, "the component trapped")
 }
@@ -270,7 +270,7 @@ func TestAnUnguardedGrantKeepsItsOwnOps(t *testing.T) {
 	answers := &guarding{}
 	_, a := guardingNode(t, mn, answers)
 
-	grant := guardedBy("may_open")
+	grant := guardedBy("may-open")
 	delete(grant.Settings, settingAuthorizer)
 
 	ops, err := a.Ops(t.Context(), caller("r1"), grant, "get")

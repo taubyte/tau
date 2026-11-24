@@ -147,7 +147,10 @@ type Node struct {
 	// through the same iterator.
 	Sequence bool
 	// Required marks a group that must be authored with at least one entry.
-	Required   bool
+	Required bool
+	// Key is the rule the key an instance is written under is held to, nil for none.
+	// Set by NamedBy.
+	Key        *Attribute
 	Match      StringMatch
 	Attributes []*Attribute
 	Children   []*Node

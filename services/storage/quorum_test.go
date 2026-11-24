@@ -22,7 +22,7 @@ func missed(t *testing.T, c *cluster, i int, at Address, v Version) {
 // A READ SEES A WRITE ITS NODE'S COPY MISSED: it hears two of the three copies, and one
 // of any two confirmed the write.
 func TestAReadSeesAWriteItsCopyMissed(t *testing.T) {
-	at := assetsOf(t, "site_code")
+	at := assetsOf(t, "site-code")
 	c := newCluster(t, 3, fixedCatalog{at})
 	first, err := c.client(t, 0, 0).Put(t.Context(), at, "page", Object{}, strings.NewReader("first"))
 	require.NoError(t, err)
@@ -46,7 +46,7 @@ func TestAReadSeesAWriteItsCopyMissed(t *testing.T) {
 // A DELETE A COPY MISSED STAYS DELETED: the newest row the copies hold is the
 // tombstone, and the copy still holding the version does not bring it back.
 func TestADeleteACopyMissedStaysDeleted(t *testing.T) {
-	at := assetsOf(t, "site_code")
+	at := assetsOf(t, "site-code")
 	c := newCluster(t, 3, fixedCatalog{at})
 	_, err := c.client(t, 0, 0).Put(t.Context(), at, "page", Object{}, strings.NewReader("the page"))
 	require.NoError(t, err)
@@ -67,7 +67,7 @@ func TestADeleteACopyMissedStaysDeleted(t *testing.T) {
 // A READ THAT CANNOT HEAR ENOUGH COPIES FAILS rather than answer from one that may be
 // behind; with one of three down it still answers.
 func TestAReadNeedsEnoughCopies(t *testing.T) {
-	at := assetsOf(t, "site_code")
+	at := assetsOf(t, "site-code")
 	c := newCluster(t, 3, fixedCatalog{at})
 	_, err := c.client(t, 0, 0).Put(t.Context(), at, "page", Object{}, strings.NewReader("the page"))
 	require.NoError(t, err)
@@ -89,7 +89,7 @@ func TestAReadNeedsEnoughCopies(t *testing.T) {
 func TestASmallCloudReadsOneCopy(t *testing.T) {
 	for _, n := range []int{1, 2} {
 		t.Run(fmt.Sprintf("%d nodes", n), func(t *testing.T) {
-			at := assetsOf(t, "site_code")
+			at := assetsOf(t, "site-code")
 			c := newCluster(t, n, fixedCatalog{at})
 			holders, q, err := c.nodes[0].readQuorum(t.Context(), at)
 			require.NoError(t, err)
@@ -106,7 +106,7 @@ func TestASmallCloudReadsOneCopy(t *testing.T) {
 			require.Equal(t, v.Stamp, got.Stamp)
 		})
 	}
-	at := assetsOf(t, "site_code")
+	at := assetsOf(t, "site-code")
 	c := newCluster(t, 4, fixedCatalog{at})
 	holders, q, err := c.nodes[0].readQuorum(t.Context(), at)
 	require.NoError(t, err)
@@ -117,7 +117,7 @@ func TestASmallCloudReadsOneCopy(t *testing.T) {
 // A LISTING PAGES ACROSS COPIES: a page one copy cut short is complete only up to its
 // last name, so every name comes back once, in order, through a copy that missed one.
 func TestAListingPagesAcrossCopies(t *testing.T) {
-	at := assetsOf(t, "site_code")
+	at := assetsOf(t, "site-code")
 	c := newCluster(t, 3, fixedCatalog{at})
 	var written []Version
 	for i := range 7 {
@@ -179,7 +179,7 @@ func TestPagesMergeOnTheNewestOfEachName(t *testing.T) {
 // another's, and a tombstone frees a slot in it; the names past the shorter page wait
 // for the next one rather than be taken now and skip what lies between.
 func TestAListingSkipsNoNameOneCopyMissed(t *testing.T) {
-	at := assetsOf(t, "site_code")
+	at := assetsOf(t, "site-code")
 	c := newCluster(t, 3, fixedCatalog{at})
 	put := func(name string) Version {
 		t.Helper()

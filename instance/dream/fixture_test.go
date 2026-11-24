@@ -30,7 +30,7 @@ func compiled() []byte {
 				}
 			},
 			"package": {
-				"` + checkoutPackageID + `": {"name": "checkout_code", "type": "wasm", "source": "services/checkout"}
+				"` + checkoutPackageID + `": {"name": "checkout-code", "type": "wasm", "source": "services/checkout"}
 			},
 			"gateway": {
 				"2b9fa01e-0ba2-8ba4-810a-df7fc5c1ae45": {
@@ -44,20 +44,20 @@ func compiled() []byte {
 			},
 			"zone": {
 				"` + zoneID + `": {
-					"name": "example_com",
+					"name": "example-com",
 					"fqdn": "example.com",
 					"inject": [{"name": "shop", "to": {"kind": "gateway", "gateway": "shop"}}]
 				}
 			}
 		},
 		"indexes": {
-			"projects/` + projectID + `/package/checkout_code/links": [
+			"projects/` + projectID + `/package/checkout-code/links": [
 				"branches/main/projects/` + projectID + `/package/` + checkoutPackageID + `"],
 			"projects/` + projectID + `/function/checkout/links": [
 				"branches/main/projects/` + projectID + `/function/` + checkoutID + `"],
 			"projects/` + projectID + `/gateway/shop/links": [
 				"branches/main/projects/` + projectID + `/gateway/2b9fa01e-0ba2-8ba4-810a-df7fc5c1ae45"],
-			"projects/` + projectID + `/zone/example_com/links": [
+			"projects/` + projectID + `/zone/example-com/links": [
 				"branches/main/projects/` + projectID + `/zone/` + zoneID + `"],
 			"generated/` + projectID + `/shop/links": [
 				"branches/main/projects/` + projectID + `/gateway/2b9fa01e-0ba2-8ba4-810a-df7fc5c1ae45"],

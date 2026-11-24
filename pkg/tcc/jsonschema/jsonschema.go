@@ -199,7 +199,7 @@ func GenerateJSONSchema(root []*engine.Node, opts JSONSchemaOptions) ([]byte, er
 		iter := node.Children[0]
 		if spec, ok := resourceSpec(iter); ok {
 			defs[spec] = g.objectSchema(iter, nil, spec)
-			props.set(name, resourceMap(spec, name))
+			props.set(name, resourceMap(spec, name, iter))
 			continue
 		}
 		// Container group (applications): a bare common block plus a nested map of
@@ -210,7 +210,7 @@ func GenerateJSONSchema(root []*engine.Node, opts JSONSchemaOptions) ([]byte, er
 				return nil, fmt.Errorf("container group %q has no Singular() declaration", name)
 			}
 			defs[spec] = g.objectSchema(iter, iter.Children, spec)
-			props.set(name, resourceMap(spec, name))
+			props.set(name, resourceMap(spec, name, iter))
 			continue
 		}
 		props.set(name, g.table(node))
@@ -252,11 +252,24 @@ func groupDoc(iter *engine.Node) string {
 	return d
 }
 
-func resourceMap(spec, group string) map[string]any {
-	return map[string]any{
+func resourceMap(spec, group string, iter *engine.Node) map[string]any {
+	m := map[string]any{
 		"type":                 "object",
 		"description":          "Map of name -> " + spec + " (authored under " + group + "/<name>.yaml).",
 		"additionalProperties": map[string]any{"$ref": "#/$defs/" + spec},
+	}
+	keyed(m, iter)
+	return m
+}
+
+// keyed carries the rule a group holds its keys to, as the pattern its NamedBy
+// recorded.
+func keyed(m map[string]any, iter *engine.Node) {
+	if iter.Key == nil {
+		return
+	}
+	if p, ok := iter.Key.Meta["pattern"].(string); ok {
+		m["propertyNames"] = map[string]any{"pattern": p}
 	}
 }
 
@@ -268,6 +281,7 @@ func (g jsonSchemaGen) table(node *engine.Node) map[string]any {
 		"description":          groupDoc(node.Children[0]),
 		"additionalProperties": g.objectSchema(node.Children[0], nil, ""),
 	}
+	keyed(t, node.Children[0])
 	if node.Required {
 		t["minProperties"] = 1
 	}
@@ -309,7 +323,7 @@ func (g jsonSchemaGen) objectSchema(iter *engine.Node, nested []*engine.Node, ti
 			continue
 		}
 		if spec, ok := resourceSpec(node.Children[0]); ok {
-			props.set(name, resourceMap(spec, name))
+			props.set(name, resourceMap(spec, name, node.Children[0]))
 		}
 	}
 	// A nested group with no Resource descriptor (a resource's access block) is data

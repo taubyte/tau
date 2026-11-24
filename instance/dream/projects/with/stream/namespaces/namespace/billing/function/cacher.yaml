@@ -1,7 +1,7 @@
 id: 163085fb-6eaf-4cd2-bb6d-70cce972188f
 description: a subscriber in billing, named as the one in the other namespace is - it writes each message under a key of its own
 package:
-    name: cacher_code
+    name: cacher-code
 execution:
     call: handle
     timeout: 15s

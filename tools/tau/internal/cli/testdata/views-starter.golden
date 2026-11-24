@@ -1,4 +1,4 @@
 default
   anywhere   function/hello
   anywhere   gateway/front
-  needed     package/hello_code
+  needed     package/hello-code

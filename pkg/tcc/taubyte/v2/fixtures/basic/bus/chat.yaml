@@ -4,4 +4,4 @@ instances:
     limit: 200
     validator:
         namespace: /shop
-        name: may_open
+        name: may-open

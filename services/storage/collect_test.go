@@ -82,7 +82,7 @@ func shardOn(t *testing.T, c *cluster, i int, at Address) *orderedMem {
 // A VERSION A LATER ONE SUPERSEDED IS COLLECTED ONCE THE GRACE WINDOW HAS PASSED
 // SINCE THIS NODE FOUND IT SO, and its bytes swept; the current version is untouched.
 func TestAVersionSupersededPastTheGraceIsCollected(t *testing.T) {
-	at := assetsOf(t, "site_code")
+	at := assetsOf(t, "site-code")
 	clk := newFixedClock(1_700_000_000_000)
 	c := newCluster(t, 3, fixedCatalog{at}, withClock(clk.now))
 	old := putOn(t, c, at, "page", "the first page", Object{})
@@ -107,7 +107,7 @@ func TestAVersionSupersededPastTheGraceIsCollected(t *testing.T) {
 
 // A DELETED OBJECT IS COLLECTED: its tombstone supersedes it like any later version.
 func TestADeletedObjectIsCollected(t *testing.T) {
-	at := assetsOf(t, "site_code")
+	at := assetsOf(t, "site-code")
 	clk := newFixedClock(1_700_000_000_000)
 	c := newCluster(t, 3, fixedCatalog{at}, withClock(clk.now))
 	root := putOn(t, c, at, "page", "the page", Object{})
@@ -124,7 +124,7 @@ func TestADeletedObjectIsCollected(t *testing.T) {
 
 // A BUCKET THAT KEEPS VERSIONS KEEPS WHAT IT REPLACED, however long ago.
 func TestAVersionedBucketKeepsWhatItReplaced(t *testing.T) {
-	at := assetsOf(t, "site_code")
+	at := assetsOf(t, "site-code")
 	clk := newFixedClock(1_700_000_000_000)
 	c := newCluster(t, 3, fixedCatalog{at}, withClock(clk.now))
 	old := putOn(t, c, at, "page", "the first page", Object{Versioned: true})
@@ -143,7 +143,7 @@ func TestAVersionedBucketKeepsWhatItReplaced(t *testing.T) {
 // A VERSION PAST ITS BUCKET'S EXPIRY IS GONE AND COLLECTED, current and kept though it
 // is: S5, any version older than the limit goes.
 func TestAnExpiredVersionIsGoneAndCollected(t *testing.T) {
-	at := assetsOf(t, "site_code")
+	at := assetsOf(t, "site-code")
 	clk := newFixedClock(1_700_000_000_000)
 	c := newCluster(t, 3, fixedCatalog{at}, withClock(clk.now))
 	root := putOn(t, c, at, "page", "the page", Object{Versioned: true, Expire: time.Hour})
@@ -169,7 +169,7 @@ func TestAnExpiredVersionIsGoneAndCollected(t *testing.T) {
 // FEWER INDEX HOLDERS THAN A WRITE IS ACKNOWLEDGED ON SAYING A NEWER ROW EXISTS SETTLE
 // NOTHING: a row on one holder may be a write that failed, and go with it.
 func TestAVersionIsSupersededOnlyOnABarrierOfHolders(t *testing.T) {
-	at := assetsOf(t, "site_code")
+	at := assetsOf(t, "site-code")
 	clk := newFixedClock(1_700_000_000_000)
 	c := newCluster(t, 3, fixedCatalog{at}, withClock(clk.now))
 	old := putOn(t, c, at, "page", "the first page", Object{})
@@ -223,7 +223,7 @@ func abandoned(t *testing.T, c *cluster, at Address, content string) (cid.Cid, u
 // A WRITE THAT NEVER BECAME A VERSION IS COLLECTED once every index holder has said,
 // in two passes the grace window apart, that it holds no row of it.
 func TestAnAbandonedWriteIsCollectedOnTwoAbsencesTheGraceApart(t *testing.T) {
-	at := assetsOf(t, "site_code")
+	at := assetsOf(t, "site-code")
 	clk := newFixedClock(1_700_000_000_000)
 	c := newCluster(t, 3, fixedCatalog{at}, withClock(clk.now))
 	root, _ := abandoned(t, c, at, "a write that failed")
@@ -245,7 +245,7 @@ func TestAnAbandonedWriteIsCollectedOnTwoAbsencesTheGraceApart(t *testing.T) {
 // A ROW FOUND SINCE IS PRESENCE, and forgets the absence: a holder that had not merged
 // the row yet answered as if there were none.
 func TestARowFoundAfterAnAbsenceKeepsTheVersion(t *testing.T) {
-	at := assetsOf(t, "site_code")
+	at := assetsOf(t, "site-code")
 	clk := newFixedClock(1_700_000_000_000)
 	c := newCluster(t, 3, fixedCatalog{at}, withClock(clk.now))
 	root, stamp := abandoned(t, c, at, "a row on its way")
@@ -268,7 +268,7 @@ func TestARowFoundAfterAnAbsenceKeepsTheVersion(t *testing.T) {
 // A HOLDER THAT DOES NOT ANSWER IS NOT AN ABSENCE: only every holder placement names
 // saying it holds no row is.
 func TestAHolderThatDoesNotAnswerIsNoAbsence(t *testing.T) {
-	at := assetsOf(t, "site_code")
+	at := assetsOf(t, "site-code")
 	clk := newFixedClock(1_700_000_000_000)
 	c := newCluster(t, 3, fixedCatalog{at}, withClock(clk.now))
 	root, stamp := abandoned(t, c, at, "a write that failed")
@@ -294,7 +294,7 @@ func TestAHolderThatDoesNotAnswerIsNoAbsence(t *testing.T) {
 // THE INDEX HOLDER'S ANSWER: an open shard says what its copy holds of a version, and
 // a shard not open says nothing rather than open an empty copy to answer from.
 func TestOnlyAnOpenShardSaysWhatItHoldsOfAVersion(t *testing.T) {
-	at := assetsOf(t, "site_code")
+	at := assetsOf(t, "site-code")
 	c := newCluster(t, 3, fixedCatalog{at})
 	root := putOn(t, c, at, "page", "the page", Object{})
 	v, err := c.client(t, 0, 0).Current(t.Context(), at, "page")
@@ -349,7 +349,7 @@ func writtenOutside(t *testing.T, c *cluster, at Address) (cid.Cid, []string) {
 // and took its references, then drops it: the holders keep the bytes, and the writer's
 // sweep frees its own.
 func TestAWritersCopyPlacementDoesNotNameIsDroppedOnceItsHoldersProveIt(t *testing.T) {
-	at := assetsOf(t, "site_code")
+	at := assetsOf(t, "site-code")
 	c := newCluster(t, 4, fixedCatalog{at})
 	root, holders := writtenOutside(t, c, at)
 	writer := c.nodes[0]
@@ -377,7 +377,7 @@ func TestAWritersCopyPlacementDoesNotNameIsDroppedOnceItsHoldersProveIt(t *testi
 // holder placement names proved it, and a holder given the root again proved nothing
 // in the pass that gave it.
 func TestAMisplacedCopyIsKeptWhileAHolderCannotProveIt(t *testing.T) {
-	at := assetsOf(t, "site_code")
+	at := assetsOf(t, "site-code")
 	c := newCluster(t, 4, fixedCatalog{at})
 	root, holders := writtenOutside(t, c, at)
 	writer := c.nodes[0]
@@ -400,7 +400,7 @@ func TestAMisplacedCopyIsKeptWhileAHolderCannotProveIt(t *testing.T) {
 // A NODE PLACEMENT DOES NOT NAME THAT LOST ITS COPY gives the holders its references,
 // all it has to give, and drops them.
 func TestABareMisplacedNodeHandsOverItsReferences(t *testing.T) {
-	at := assetsOf(t, "site_code")
+	at := assetsOf(t, "site-code")
 	c := newCluster(t, 4, fixedCatalog{at})
 	root, holders := writtenOutside(t, c, at)
 	writer := c.nodes[0]
@@ -420,7 +420,7 @@ func TestABareMisplacedNodeHandsOverItsReferences(t *testing.T) {
 // A SWEEP RUNS WHEN A REFERENCE WAS DROPPED, OR ONCE resweep HAS PASSED: a pass that
 // dropped nothing walks nothing.
 func TestASweepIsOwedByADropOrResweep(t *testing.T) {
-	at := assetsOf(t, "site_code")
+	at := assetsOf(t, "site-code")
 	clk := newFixedClock(1_700_000_000_000)
 	c := newCluster(t, 3, fixedCatalog{at}, withClock(clk.now))
 	n := c.nodes[0]
@@ -455,7 +455,7 @@ func TestCollectionRefusesWithoutTheRegionsSettings(t *testing.T) {
 // THE ASKING IS BUDGETED AND SPACED: a version found live is not asked about again
 // before reask, and the ones never asked go first.
 func TestAVersionFoundLiveIsAskedAgainOnlyAfterReask(t *testing.T) {
-	at := assetsOf(t, "site_code")
+	at := assetsOf(t, "site-code")
 	clk := newFixedClock(1_700_000_000_000)
 	c := newCluster(t, 3, fixedCatalog{at}, withClock(clk.now))
 	putOn(t, c, at, "page", "the page", Object{})

@@ -163,7 +163,7 @@ func TestAListIsNotAMap(t *testing.T) {
 			"name":"g",
 			"transformers":[
 				{"name":"redact","fail":"closed"},
-				{"name":"tier_header","fail":"open","namespace":"/shop"},
+				{"name":"tier-header","fail":"open","namespace":"/shop"},
 				"not a block"
 			],
 			"ports":{"http":{"number":8080}},

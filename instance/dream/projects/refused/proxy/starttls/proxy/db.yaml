@@ -4,7 +4,7 @@ service: http
 tls:
     mode: starttls
     default:
-        name: example_com
+        name: example-com
 forward:
     service:
         name: whoami

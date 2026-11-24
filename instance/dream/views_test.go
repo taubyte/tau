@@ -72,7 +72,7 @@ func viewHeld(t *testing.T, r *running, region string) (map[string]bool, uint64)
 func TestEachRegionServesItsOwnView(t *testing.T) {
 	r1, _ := inRegion(t, "region-1", "with/views")
 	held, _ := viewHeld(t, r1, "region-1")
-	require.Equal(t, map[string]bool{"function/hello": true, "package/hello_code": true, "gateway/regional": true, "zone/example_com": true, "certificate/example_com": true, "cache/sessions": true}, held)
+	require.Equal(t, map[string]bool{"function/hello": true, "package/hello-code": true, "gateway/regional": true, "zone/example-com": true, "certificate/example-com": true, "cache/sessions": true}, held)
 
 	var said string
 	require.Eventually(t, func() bool {
@@ -87,7 +87,7 @@ func TestEachRegionServesItsOwnView(t *testing.T) {
 	r2, u2 := inRegion(t, "region-2", "with/views")
 	r2Node := r2.node
 	held, _ = viewHeld(t, r2, "region-2")
-	require.Equal(t, map[string]bool{"cache/sessions": true, "certificate/example_com": true}, held)
+	require.Equal(t, map[string]bool{"cache/sessions": true, "certificate/example-com": true}, held)
 	require.Equal(t, http.StatusNotFound, r2.ask(t, http.MethodGet, "/").Code, "region-2 serves no gateway at that name")
 
 	as, err := r2Node.Manifests().Local().Assigned(t.Context(), "region-2")
@@ -104,7 +104,7 @@ func TestEachRegionServesItsOwnView(t *testing.T) {
 	build(t, u2, "with/views", later, built)
 	held, revision := viewHeld(t, r2, "region-2")
 	require.EqualValues(t, 2, revision)
-	require.Equal(t, map[string]bool{"certificate/example_com": true}, held)
+	require.Equal(t, map[string]bool{"certificate/example-com": true}, held)
 }
 
 func TestAProjectReachingAcrossRegionsIsRefused(t *testing.T) {
@@ -121,7 +121,7 @@ func TestAProjectReachingAcrossRegionsIsRefused(t *testing.T) {
 			broken = append(broken, f.Kind+"/"+f.Name+": "+f.Title)
 		}
 	}
-	require.Equal(t, []string{`function/reader: reaches cache/sessions_r1, which does not run in "region-2" where this does`}, broken)
+	require.Equal(t, []string{`function/reader: reaches cache/sessions-r1, which does not run in "region-2" where this does`}, broken)
 
 	// AN EDGE IS JUDGED IN ONE REGION'S VIEW: as region-1, the reader in region-2 is not in it,
 	// so nothing region-1 holds reaches across; as region-2, the reader reaches region-1's cache.

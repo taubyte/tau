@@ -404,7 +404,7 @@ var corpus = []corpusCase{
 	// vault module.
 	{name: "with/package/vault", prepare: func(t *testing.T, work string) {
 		t.Setenv("TAU_SECRET_SIGNING_KEY", signingKey)
-		ok(t, "secrets", "set", "signing_key", signingKey, "--dir", work, "--env", "prod")
+		ok(t, "secrets", "set", "signing-key", signingKey, "--dir", work, "--env", "prod")
 	}, probes: []probe{
 		{host: "vault.example.com", method: http.MethodGet, path: "/", status: 200, answer: fingerprintOf(signingKey)},
 		{host: "reader.example.com", method: http.MethodGet, path: "/", status: 200, answer: fingerprintOf(signingKey)},
@@ -494,7 +494,7 @@ var corpus = []corpusCase{
 		{dns: "geo.example.com", status: 200, contains: "203.0.113.9"},
 	}},
 	{name: "with/gateway/router", probes: []probe{
-		{host: "routed.example.com", method: http.MethodPost, path: "/whoami", body: "body", status: 200, contains: "/prod/function/saw_whoami"},
+		{host: "routed.example.com", method: http.MethodPost, path: "/whoami", body: "body", status: 200, contains: "/prod/function/saw-whoami"},
 		{host: "routed.example.com", method: http.MethodPost, path: "/answer", status: http.StatusFound},
 	}},
 	{name: "with/storage/object", probes: []probe{
@@ -528,7 +528,7 @@ var corpus = []corpusCase{
 	{name: "refused/environments/missing", refused: "declares no environments"},
 	{name: "refused/function/noruntime", refused: "required attribute 'type'"},
 	{name: "refused/function/unknownruntime", refused: "valid values here: wasm, warp, oci, assets"},
-	{name: "refused/views/across", region: "region-2", refused: `reaches cache/sessions_r1, which does not run in "region-2" where this does`},
+	{name: "refused/views/across", region: "region-2", refused: `reaches cache/sessions-r1, which does not run in "region-2" where this does`},
 	// A NAMESPACE SAYS WHERE AND HOW: what serves reaches what serves, and nothing
 	// reaches into another namespace's regions.
 	{name: "refused/regions/standby", region: "region-2", refused: `reaches cache/sessions, which only stands by in "region-2" where this serves`},

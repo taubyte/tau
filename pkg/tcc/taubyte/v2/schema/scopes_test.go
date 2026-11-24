@@ -21,7 +21,7 @@ func TestAnAccessEntryIsNotReportedAsAScope(t *testing.T) {
 				workflowID: map[string]any{
 					"name": "checkout",
 					// what the lowering produced: keyed by id, genuinely held.
-					"sync": map[string]any{queueID: map[string]any{"name": "checkout_reserve", "type": "queue"}},
+					"sync": map[string]any{queueID: map[string]any{"name": "checkout-reserve", "type": "queue"}},
 					// what the resource declares for itself: keyed by the
 					// author's label, and naming a kind that IS a scope.
 					"agent": map[string]any{"helper": map[string]any{

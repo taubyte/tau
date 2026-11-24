@@ -60,7 +60,7 @@ func TestACronsTargetsComeOffItsAccessBlock(t *testing.T) {
 	got := schedulesOf(t, h)["nightly"]
 	require.Len(t, got.Fires, 1, "the workflow is not one this cloud runs: %+v", got.Fires)
 	require.Equal(t, "function", got.Fires[0].Kind)
-	require.Equal(t, "poll_mentions", got.Fires[0].Name)
+	require.Equal(t, "poll-mentions", got.Fires[0].Name)
 	require.Equal(t, "shop", got.Fires[0].Project)
 	require.Equal(t, "prod", got.Fires[0].Environment)
 }
@@ -90,7 +90,7 @@ func TestACronStartsAWorkflow(t *testing.T) {
 
 func TestAnUnrunnableTargetIsReported(t *testing.T) {
 	require.Contains(t,
-		unfireable("zone", specs.Reach{Kind: "zone", Label: "example_com"}),
+		unfireable("zone", specs.Reach{Kind: "zone", Label: "example-com"}),
 		"nothing in this cloud runs a zone")
 }
 

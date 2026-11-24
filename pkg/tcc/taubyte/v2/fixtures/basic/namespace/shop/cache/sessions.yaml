@@ -5,4 +5,4 @@ consensus: raft
 instances:
     limit: 5000
     validator:
-        name: may_open
+        name: may-open

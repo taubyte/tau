@@ -81,14 +81,14 @@ func TestAHandleIsScopedToTheDeployment(t *testing.T) {
 func TestAGuardedCacheCarriesItsGuard(t *testing.T) {
 	h := newHarness(t)
 
-	// checkout reaches `orders`, which is guarded by /shop's tier_check.
+	// checkout reaches `orders`, which is guarded by /shop's tier-check.
 	grants := cacheGrants(t, resolveIn(t, h, nil, "function", "checkout"))
 	require.Contains(t, grants, "orders")
 
 	guarded := grants["orders"]
 	require.Empty(t, guarded.Refused, "a guard is served now, not refused")
 	require.Equal(t, []string{"get", "put"}, guarded.Ops, "what was asked for is still the ceiling")
-	require.Equal(t, "tier_check", guarded.Settings["authorizer/name"])
+	require.Equal(t, "tier-check", guarded.Settings["authorizer/name"])
 	require.Equal(t, "/shop", guarded.Settings["authorizer/namespace"],
 		"resolved where the project is open, not left for the tier to walk")
 }
@@ -119,7 +119,7 @@ func TestAnUnservableTargetIsStillRefusedWhenItIsGuarded(t *testing.T) {
 	both := specs.Resource{
 		"consensus": specs.CacheConsensusRaft,
 		"authorizer": map[string]any{
-			"name": "tier_check",
+			"name": "tier-check",
 		},
 	}
 	require.Contains(t, unservable(reachFor("x"), both), "raft")
@@ -128,8 +128,8 @@ func TestAnUnservableTargetIsStillRefusedWhenItIsGuarded(t *testing.T) {
 func TestAResourceWithNoCacheAccessHasNoCacheGrants(t *testing.T) {
 	h := newHarness(t)
 
-	// charge_card reaches a secret and nothing else.
-	spec := resolveIn(t, h, nil, "function", "charge_card")
+	// charge-card reaches a secret and nothing else.
+	spec := resolveIn(t, h, nil, "function", "charge-card")
 	require.Empty(t, cacheGrants(t, spec))
 
 	// Every kind is carried, not only those a tier serves, so a tier sees what it
@@ -239,7 +239,7 @@ func TestAStoreThatHoldsManyInstancesCarriesItsAdmission(t *testing.T) {
 		require.Empty(t, g.Refused, "%s/%s is servable now", want.kind, want.label)
 
 		require.Equal(t, "validator", g.Settings[settingAdmission])
-		require.Equal(t, "may_open", g.Settings[settingValidator], "which function decides")
+		require.Equal(t, "may-open", g.Settings[settingValidator], "which function decides")
 		require.Equal(t, "/shop", g.Settings[settingValidated], "and where it lives")
 		require.NotEmpty(t, g.Settings[settingLimit], "the ceiling the author wrote")
 	}

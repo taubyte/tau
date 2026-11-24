@@ -107,7 +107,7 @@ func TestAHostInsideANamespaceReportsTheScopeByName(t *testing.T) {
 // for a generated one its label under the project, environment, org and region,
 // in the cloud's zone. Nothing when a part is missing or is no DNS label.
 func TestAHostIsCompleteInAPlace(t *testing.T) {
-	at := specs.Place{Project: "shop", Environment: "prod_eu", Org: "Acme", Cloud: "tau.example.io."}
+	at := specs.Place{Project: "shop", Environment: "prod-eu", Org: "acme", Cloud: "tau.example.io."}
 	generated := specs.Host{Fqdn: "1a2b3c4d", Generated: true}
 
 	require.Equal(t, "db.example.com", specs.Host{Fqdn: "db.example.com"}.In(at))
@@ -123,6 +123,8 @@ func TestAHostIsCompleteInAPlace(t *testing.T) {
 		{Environment: "prod", Org: "acme", Cloud: "tau.example.io"},
 		{Project: "shop", Environment: "prod.eu", Org: "acme", Cloud: "tau.example.io"},
 		{Project: "shop", Environment: "prod", Org: "-acme", Cloud: "tau.example.io"},
+		{Project: "shop", Environment: "prod_eu", Org: "acme", Cloud: "tau.example.io"},
+		{Project: "shop", Environment: "prod", Org: "Acme", Cloud: "tau.example.io"},
 		{Project: strings.Repeat("a", 64), Environment: "prod", Org: "acme", Cloud: "tau.example.io"},
 	} {
 		require.Empty(t, generated.In(broken), "%+v", broken)

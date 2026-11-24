@@ -174,7 +174,7 @@ func accessGroups() []*Node {
 			DefineIter(append([]*Attribute{
 				// Filed under a label, normally the target's name. `name` is only for reaching two
 				// same-named resources in different namespaces; a lowering never sets it.
-				String(accessName, IsVariableName(), InSection("access"),
+				String(accessName, IsDNSLabel(), InSection("access"),
 					Doc("Name", "The target's real name, when it differs from the label above — only needed to reach two resources that share a name in different namespaces. Omitted means the label above is the name.")),
 				String(accessScope, IsNamespacePath(), InSection("access"),
 					Doc("Namespace", "Where it lives. \"/billing\" is absolute, from the project root; \"eu\" is relative to this resource's own namespace (or the root, for a resource at the root). Omitted means this resource's own scope, then its parents.")),
@@ -186,6 +186,8 @@ func accessGroups() []*Node {
 			}, append(deliverAttributes(kind), append(mountAttributes(kind), toolsAttributes(kind)...)...)...),
 				// No Resource(...): an access entry is data under its parent, not a kind.
 				GroupDoc(fmt.Sprintf("%s this resource reaches, and what it may do to it.", article(kind))),
+				// The label is the target's name unless `name` says otherwise.
+				named(),
 			)))
 	}
 	return out
@@ -216,7 +218,7 @@ func article(kind string) string {
 //
 //	Reaches("receive", From("function", Each("run"), Each("namespace")))
 //	Reaches("send", From("function", Each("run")),
-//	    To("queue", Concat(Attr("name"), Text("_"), Next("name"))))
+//	    To("queue", Concat(Attr("name"), Text("-"), Next("name"))))
 //
 // The op must be one the target's kind declares; CheckVerbs says so at build time.
 func Reaches(op string, opts ...ReachOption) interp.LoweringOption {
@@ -378,7 +380,10 @@ func IsURL() engine.Option {
 // the bare project root "/", or an optional leading "/" then "/"-joined segments,
 // each a name starting with a letter or underscore (never a digit) and never
 // trailing in "/".
-const namespacePathPattern = `^(|/|/?[a-zA-Z_][a-zA-Z0-9_]*(/[a-zA-Z_][a-zA-Z0-9_]*)*)$`
+const namespacePathPattern = `^(|/|/?` + labelPattern + `(/` + labelPattern + `)*)$`
+
+// labelPattern is one DNS label in lower case, a namespace's name.
+const labelPattern = `[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?`
 
 func IsNamespacePath() engine.Option {
 	return func(a *engine.Attribute) {
@@ -403,11 +408,8 @@ func namespacePathChecker() engine.Option {
 			if seg == ".." {
 				return fmt.Errorf("namespace path %q climbs with ..; name the namespace instead, or use a leading / for an absolute path", p)
 			}
-			for i, r := range seg {
-				ok := r == '_' || (r >= 'a' && r <= 'z') || (r >= 'A' && r <= 'Z') || (i > 0 && r >= '0' && r <= '9')
-				if !ok {
-					return fmt.Errorf("namespace path %q: %q is not a namespace name", p, seg)
-				}
+			if !IsDNSLabelString(seg) {
+				return fmt.Errorf("namespace path %q: %q is not a namespace name, which is one DNS label in lower case", p, seg)
 			}
 		}
 		return nil
@@ -420,11 +422,11 @@ func namespacePathChecker() engine.Option {
 // declared access alone decides.
 //
 //	authorizer:
-//	    name: tier_check
+//	    name: tier-check
 //	    namespace: /shop
 func authorizerAttributes() []*Attribute {
 	return []*Attribute{
-		String(Key("authorizer", "name"), IsVariableName(), Ref("function", ByName()), InSection("authorizer"),
+		String(Key("authorizer", "name"), IsDNSLabel(), Ref("function", ByName()), InSection("authorizer"),
 			Doc("Authorizer", "A function that decides what a caller may do to this resource, and returns the ops it gets.")),
 		String(Key("authorizer", "namespace"), IsNamespacePath(), InSection("authorizer"),
 			Doc("Authorizer Namespace", "Where that function lives. Omitted means this resource's own scope, then its parents.")),

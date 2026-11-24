@@ -115,7 +115,7 @@ func TestAPruneTheStoreFailsIsAnError(t *testing.T) {
 
 // A NODE PRUNES THE SHARDS IT HOLDS once every resweep.
 func TestANodePrunesItsShardsOnceAResweep(t *testing.T) {
-	at := assetsOf(t, "site_code")
+	at := assetsOf(t, "site-code")
 	clk := newFixedClock(1_700_000_000_000)
 	c := newCluster(t, 3, fixedCatalog{at}, withClock(clk.now))
 	putOn(t, c, at, "page", "the first page", Object{})

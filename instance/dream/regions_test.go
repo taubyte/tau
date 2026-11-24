@@ -60,20 +60,20 @@ func TestNamespacesNestTopologies(t *testing.T) {
 
 	require.Equal(t, map[string]schema.Role{
 		"function/storefront": schema.RoleActive,
-		"package/hello_code":  schema.RoleNeeded,
+		"package/hello-code":  schema.RoleNeeded,
 		"function/charge":     schema.RolePrimary,
 		"database/ledger":     schema.RolePrimary,
 	}, rolesIn(views["region-1"]))
 	require.Equal(t, map[string]schema.Role{
 		"function/storefront": schema.RoleActive,
-		"package/hello_code":  schema.RoleNeeded,
+		"package/hello-code":  schema.RoleNeeded,
 		"function/charge":     schema.RoleStandby,
 		"database/ledger":     schema.RoleStandby,
 		"cache/monthly":       schema.RoleSingle,
 	}, rolesIn(views["region-2"]))
 	require.Equal(t, map[string]schema.Role{
 		"function/storefront": schema.RoleActive,
-		"package/hello_code":  schema.RoleNeeded,
+		"package/hello-code":  schema.RoleNeeded,
 		"cache/events":        schema.RoleSingle,
 	}, rolesIn(views["region-3"]))
 
@@ -89,7 +89,7 @@ func TestNamespacesNestTopologies(t *testing.T) {
 func TestARegionRunsWhatItsNamespacesPlaceThere(t *testing.T) {
 	r, _ := inRegionAt(t, "region-3", "with/regions/topologies", "topologies.example.com")
 	held, _ := viewHeld(t, r, "region-3")
-	require.Equal(t, map[string]bool{"function/storefront": true, "package/hello_code": true, "cache/events": true}, held)
+	require.Equal(t, map[string]bool{"function/storefront": true, "package/hello-code": true, "cache/events": true}, held)
 
 	// What an active namespace runs answers here, reached in its own scope.
 	storefront := specs.Address{Project: r.project, Environment: "prod", Scope: []string{"web"}, Kind: "function", Name: "storefront"}
@@ -160,7 +160,7 @@ func TestAReplicationKeepsCopiesBetweenTheRegionsItNames(t *testing.T) {
 	views, findings, err := schema.Views(flat, schema.WithRegions(threeRegions))
 	require.NoError(t, err, "%v", findings)
 
-	copies := idOf(t, flat, "replication", "ledger_copies")
+	copies := idOf(t, flat, "replication", "ledger-copies")
 	for _, region := range []string{"region-1", "region-2"} {
 		require.Contains(t, views[region].Roles, copies, region)
 	}
@@ -191,9 +191,9 @@ func TestARegionConstraintIsRefused(t *testing.T) {
 		"refused/regions/elsewhere":   {`gateway/www: reaches function/api, which does not run in "region-2" where this does`},
 		"refused/regions/replicateone": {
 			"namespace/billing: is meshed and runs in fewer than two regions, so there is nothing to connect",
-			"replication/ledger_copies: replicates database/ledger, which runs in fewer than two regions",
+			"replication/ledger-copies: replicates database/ledger, which runs in fewer than two regions",
 		},
-		"refused/regions/replicateunmeshed": {"replication/ledger_copies: replicates database/ledger, whose namespace is not meshed"},
+		"refused/regions/replicateunmeshed": {"replication/ledger-copies: replicates database/ledger, whose namespace is not meshed"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			_, findings, err := schema.Views(compiledCorpus(t, name), schema.WithRegions(threeRegions))

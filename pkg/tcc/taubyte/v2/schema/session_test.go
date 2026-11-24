@@ -145,7 +145,7 @@ func TestValidateResourceLooksInsideEveryEntry(t *testing.T) {
 
 	app := []string{"service", "api"}
 	assert.NilError(t, s.Delete(app, []string{"ports", "metrics", "number"}))
-	pkg := []string{"package", "shop_site"}
+	pkg := []string{"package", "shop-site"}
 	assert.NilError(t, s.Delete(pkg, []string{"build", "steps", "0", "image"}))
 
 	found := map[string]bool{}

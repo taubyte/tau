@@ -116,5 +116,5 @@ func TestANamedEntryReferenceDrawsAnEdge(t *testing.T) {
 	// A build input is an entry named by the author, so the edge is named by the entry
 	// rather than by a position, which a map does not have. It sits in a block, and is
 	// addressed through it.
-	assert.DeepEqual(t, found, []string{"shop_site -build/inputs pay-> paylib"})
+	assert.DeepEqual(t, found, []string{"shop-site -build/inputs pay-> paylib"})
 }

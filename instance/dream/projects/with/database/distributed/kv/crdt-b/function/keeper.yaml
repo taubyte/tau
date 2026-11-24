@@ -1,7 +1,7 @@
 id: b898ef5a-21cb-867f-924d-e19ed43db45e
 description: reaches the kv it was granted - the path picks the operation and the body carries the value
 package:
-    name: keeper_code
+    name: keeper-code
 execution:
     call: handle
     timeout: 15s

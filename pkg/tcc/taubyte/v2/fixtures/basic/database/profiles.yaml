@@ -7,5 +7,5 @@ document:
         credentials:
             name: stripe
 authorizer:
-    name: tier_check
+    name: tier-check
     namespace: /shop

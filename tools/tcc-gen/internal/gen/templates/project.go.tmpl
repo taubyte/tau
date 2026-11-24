@@ -930,8 +930,8 @@ type Host struct {
 //
 //	<label>.<project>.<environment>.<org>.<region>.<cloud>
 //
-// The region is left out for a cloud with no regions. Each part is spelled as one
-// DNS label, lower case with '_' as '-'.
+// The region is left out for a cloud with no regions. Each part is one DNS label in
+// lower case, as the schema and auth hold every one of these names to.
 type Place struct {
 	Project, Environment, Org, Region, Cloud string
 }
@@ -943,31 +943,16 @@ func (p Place) Name(label string) string {
 	if p.Region != "" && p.Region != schema.DefaultRegion {
 		parts = append(parts, p.Region)
 	}
-	for i, part := range parts {
-		l, ok := dnsLabel(part)
-		if !ok {
+	for _, part := range parts {
+		if !schema.IsDNSLabelString(part) {
 			return ""
 		}
-		parts[i] = l
 	}
 	cloud := strings.ToLower(strings.TrimSuffix(p.Cloud, "."))
 	if cloud == "" {
 		return ""
 	}
 	return strings.Join(append(parts, cloud), ".")
-}
-
-func dnsLabel(s string) (string, bool) {
-	l := strings.ToLower(strings.ReplaceAll(s, "_", "-"))
-	if l == "" || len(l) > 63 || l[0] == '-' || l[len(l)-1] == '-' {
-		return "", false
-	}
-	for _, c := range l {
-		if (c < 'a' || c > 'z') && (c < '0' || c > '9') && c != '-' {
-			return "", false
-		}
-	}
-	return l, true
 }
 
 // In is the complete name in place: Fqdn, or for a generated name place's

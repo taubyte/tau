@@ -7,5 +7,5 @@ workflow:
     checkout:
         ops: [start]
 function:
-    poll_mentions:
+    poll-mentions:
         ops: [invoke]

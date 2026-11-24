@@ -259,7 +259,7 @@ func TestATransformerCanAnswerInsteadOfForwarding(t *testing.T) {
 func TestARouterRoutedNameAsksItsRouter(t *testing.T) {
 	h := newHarness(t, Config{})
 	h.Workers.routing = map[string]*invoke.Routing{
-		"edge_router": {To: &invoke.Destination{Kind: "function", Name: "picked"}},
+		"edge-router": {To: &invoke.Destination{Kind: "function", Name: "picked"}},
 	}
 
 	w := h.do(t, http.MethodGet, "http://api.example.com/anything", "")
@@ -267,7 +267,7 @@ func TestARouterRoutedNameAsksItsRouter(t *testing.T) {
 
 	asked := h.Workers.asksRouted()
 	require.Len(t, asked, 1, "the router was asked")
-	require.Equal(t, "edge_router", asked[0].at.Name)
+	require.Equal(t, "edge-router", asked[0].at.Name)
 	require.Equal(t, "/anything", asked[0].req.Path, "and it saw the request")
 
 	served := h.Workers.seen()
@@ -278,7 +278,7 @@ func TestARouterRoutedNameAsksItsRouter(t *testing.T) {
 func TestARouterCanAnswerWithoutAHandler(t *testing.T) {
 	h := newHarness(t, Config{})
 	h.Workers.routing = map[string]*invoke.Routing{
-		"edge_router": {Answer: &invoke.Response{
+		"edge-router": {Answer: &invoke.Response{
 			Status:  http.StatusFound,
 			Headers: map[string][]string{"Location": {"/elsewhere"}},
 		}},
@@ -293,13 +293,13 @@ func TestARouterCanAnswerWithoutAHandler(t *testing.T) {
 func TestARouterThatMatchesNothingIs404AndOneThatFailsIsNot(t *testing.T) {
 	h := newHarness(t, Config{})
 	h.Workers.routing = map[string]*invoke.Routing{
-		"edge_router": {None: "no rule matched"},
+		"edge-router": {None: "no rule matched"},
 	}
 	require.Equal(t, http.StatusNotFound,
 		h.do(t, http.MethodGet, "http://api.example.com/anything", "").Code)
 
 	h.Workers.routing = nil
-	h.Workers.routeErr = map[string]error{"edge_router": errors.New("the component would not start")}
+	h.Workers.routeErr = map[string]error{"edge-router": errors.New("the component would not start")}
 	require.Equal(t, http.StatusServiceUnavailable,
 		h.do(t, http.MethodGet, "http://api.example.com/anything", "").Code,
 		"a router that could not be run must not read as a missing path")

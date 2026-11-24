@@ -111,7 +111,7 @@ func TestDecompileAllTheWayWritesWhatWasLowered(t *testing.T) {
 
 	// Written inside the source, under its own kind: a lowered workflow is the scope
 	// its queues are in, so the directory is `workflow/checkout`.
-	for _, name := range []string{"checkout_reserve", "checkout_charge", "checkout_failed"} {
+	for _, name := range []string{"checkout-reserve", "checkout-charge", "checkout-failed"} {
 		_, err := out.Stat("/workflow/checkout/sync/" + name + ".yaml")
 		assert.NilError(t, err)
 	}
@@ -195,14 +195,14 @@ func TestAnEntrypointRoundTripsOnEitherTier(t *testing.T) {
 	for path, doc := range map[string]string{
 		"/package/wasm.yaml":             standingPackages["/package/wasm.yaml"],
 		"/package/warp.yaml":             standingPackages["/package/warp.yaml"],
-		"/function/exports_default.yaml": "id: " + idFor("exports_default") + "\npackage:\n    name: wasm\nexecution:\n    call: default\n    timeout: 1s\n    memory: 1MB\n",
+		"/function/exports-default.yaml": "id: " + idFor("exports-default") + "\npackage:\n    name: wasm\nexecution:\n    call: default\n    timeout: 1s\n    memory: 1MB\n",
 		"/function/module.yaml":          "id: " + idFor("module") + "\npackage:\n    name: warp\nexecution:\n    timeout: 1s\n    memory: 1MB\n",
 	} {
 		assert.NilError(t, afero.WriteFile(fs, path, []byte(doc), 0o644))
 	}
 	out := decompileTo(t, compileFor(t, schema.WithVirtual(fs, "/")))
 
-	component, err := afero.ReadFile(out, "/function/exports_default.yaml")
+	component, err := afero.ReadFile(out, "/function/exports-default.yaml")
 	assert.NilError(t, err)
 	assert.Assert(t, strings.Contains(string(component), "call: default"), "a component's export is the author's:\n%s", component)
 
@@ -211,7 +211,7 @@ func TestAnEntrypointRoundTripsOnEitherTier(t *testing.T) {
 	assert.Assert(t, !strings.Contains(string(module), "call:"), "a module's convention is not written back:\n%s", module)
 
 	fns := resources(t, compileFor(t, schema.WithVirtual(out, "/")).Flat(), "function")
-	assert.Equal(t, nested(namedResource(t, fns, "exports_default"), "execution", "call"), "default")
+	assert.Equal(t, nested(namedResource(t, fns, "exports-default"), "execution", "call"), "default")
 	_, called := nestedOK(namedResource(t, fns, "module"), "execution", "call")
 	assert.Assert(t, !called, "a module's default export is its tier's to know, not written into the object")
 }

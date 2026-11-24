@@ -86,7 +86,7 @@ services:
 	api := docOf(t, r, "api")
 
 	// What runs is a package, and an image is one of its sources.
-	require.Equal(t, map[string]any{"name": "api_image"}, api["package"])
+	require.Equal(t, map[string]any{"name": "api-image"}, api["package"])
 	require.Equal(t, map[string]any{"type": "oci", "source": map[string]any{"image": "acme/api:1.2.3"}}, pkgOf(t, r, "api"))
 
 	// A VARIABLE IS A BLOCK, not a bare value: `at` says build or run and `as`
@@ -640,19 +640,19 @@ services:
 func TestANameThatIsNotAV2NameIsRenamedLoudly(t *testing.T) {
 	r := importOf(t, `
 services:
-  my-api:
+  My_API:
     image: x
     environment:
       MY-VAR: "1"
     volumes:
-      - pg-data:/var/lib/data
+      - pg_data:/var/lib/data
 `)
-	require.Equal(t, []string{"my_api"}, r.Names("service"))
-	require.Equal(t, []string{"pg_data"}, r.Names("volume"))
-	require.Contains(t, docOf(t, r, "my_api")["variables"], "MY_VAR")
+	require.Equal(t, []string{"my-api"}, r.Names("service"))
+	require.Equal(t, []string{"pg-data"}, r.Names("volume"))
+	require.Contains(t, docOf(t, r, "my-api")["variables"], "MY_VAR")
 
 	for _, key := range []string{"services", "environment.MY-VAR"} {
-		f := finding(t, r, "my_api", key)
+		f := finding(t, r, "my-api", key)
 		require.Equal(t, importer.Approximated, f.Level, key)
 		require.Equal(t, "NAME_NOT_A_V2_NAME", f.Code, key)
 	}

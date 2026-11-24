@@ -14,7 +14,7 @@ import (
 func TestABarePathIsAPathInTheProjectsOwnRepository(t *testing.T) {
 	p := load(t)
 
-	r, _, err := p.Resource(nil, "package", "reserve_stock_code")
+	r, _, err := p.Resource(nil, "package", "reserve-stock-code")
 	require.NoError(t, err)
 
 	source := r.Source()
@@ -62,7 +62,7 @@ func TestWhatIsNotBuiltFromSource(t *testing.T) {
 	require.Equal(t, "e4d2bec8-5f61-814e-bc3c-f51ca5e1ad49", specs.ReadWorkloadBlock(r).PackageName)
 
 	// A package of an image somebody else made.
-	r, _, err = p.Resource(nil, "package", "api_image")
+	r, _, err = p.Resource(nil, "package", "api-image")
 	require.NoError(t, err)
 	source := r.Source()
 	require.Equal(t, specs.SourceImage, source.Kind)
@@ -85,9 +85,9 @@ func TestBuildablesAreEveryPackageMadeFromSource(t *testing.T) {
 		require.NotEmpty(t, b.ID, b.Name)
 	}
 
-	require.Contains(t, byName, "reserve_stock_code")
+	require.Contains(t, byName, "reserve-stock-code")
 	require.Contains(t, byName, "paylib")
-	require.Contains(t, byName, "shop_site")
+	require.Contains(t, byName, "shop-site")
 
 	// Nothing but a package is built: a workload runs one.
 	for _, b := range built {
@@ -96,7 +96,7 @@ func TestBuildablesAreEveryPackageMadeFromSource(t *testing.T) {
 		require.Equal(t, specs.KindPackage, kind)
 	}
 	// Nor is a package of a pulled image.
-	require.NotContains(t, byName, "api_image")
+	require.NotContains(t, byName, "api-image")
 
 	// The order is stable across reads, though the source is a map.
 	for i := range 5 {
@@ -110,7 +110,7 @@ func TestABuildableSaysWhichRepositoryItNeeds(t *testing.T) {
 		byName[b.Name] = b
 	}
 
-	own := byName["reserve_stock_code"]
+	own := byName["reserve-stock-code"]
 	require.Empty(t, own.Source.Git, "a bare path is the project's own code repository")
 	require.Equal(t, "services/reserve", own.Source.Path)
 
@@ -130,7 +130,7 @@ func TestAnAbsentSourceIsNotTheRepositoryRoot(t *testing.T) {
 	require.False(t, source.Built())
 
 	// And one that does declare one says so.
-	r, _, err = p.Resource(nil, "package", "reserve_stock_code")
+	r, _, err = p.Resource(nil, "package", "reserve-stock-code")
 	require.NoError(t, err)
 	require.True(t, r.Source().Declared)
 }

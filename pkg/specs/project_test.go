@@ -140,7 +140,7 @@ func TestWalkingTheProject(t *testing.T) {
 
 	names, err := p.Names(nil, "service")
 	require.NoError(t, err)
-	require.ElementsMatch(t, []string{"api", "db", "worker_pool"}, names)
+	require.ElementsMatch(t, []string{"api", "db", "worker-pool"}, names)
 
 	// And the walk reaches every resource it named.
 	for _, kind := range kinds {

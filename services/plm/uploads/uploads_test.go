@@ -206,7 +206,7 @@ func TestAnUploadsProductsAreNamedByTheRecipesACloudWorksOut(t *testing.T) {
 	recipes, err := Recipes(wasm, "main")
 	require.NoError(t, err)
 	require.Len(t, recipes, 1, "the one environment main feeds")
-	require.Regexp(t, digestPattern, recipes["prod"]["hello_code"], "the package it builds, by the recipe a cloud runs")
+	require.Regexp(t, digestPattern, recipes["prod"]["hello-code"], "the package it builds, by the recipe a cloud runs")
 	again, err := Recipes(wasm, "main")
 	require.NoError(t, err)
 	require.Equal(t, recipes, again, "one tree is one set of recipes")

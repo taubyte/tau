@@ -1,7 +1,7 @@
 id: 3f6675a4-aec5-80fa-ac31-a2f916f384f8
 description: echoes the request it was handed, so an answer proves it came from inside the container and not from a constant
 package:
-    name: whoami_code
+    name: whoami-code
 # the port the image already listens on - an off-the-shelf image binds its own
 # number whatever it is told, so the tier maps this rather than handing it $PORT
 ports:

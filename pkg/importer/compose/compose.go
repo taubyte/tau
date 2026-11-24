@@ -301,7 +301,7 @@ func importService(r *importer.Result, kind, source string, s service, volumes m
 	if env := envOf(s.Environment); len(env) > 0 {
 		variables := map[string]any{}
 		for _, key := range sortedKeys(env) {
-			stem, renamed := importer.Name(key)
+			stem, renamed := importer.Variable(key)
 			if stem == "" {
 				continue
 			}

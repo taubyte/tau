@@ -101,7 +101,7 @@ func buildBlock() *Node {
 		DefineGroup("inputs", DefineIter([]*Attribute{
 			String("namespace", IsNamespacePath(), Delegable(), InSection("build"),
 				Doc("Namespace", "Where that package lives. Omitted means this resource's own scope, then its parents.")),
-			String("name", IsVariableName(), Ref("package"), Required(), Delegable(), InSection("build"),
+			String("name", IsDNSLabel(), Ref("package"), Required(), Delegable(), InSection("build"),
 				Doc("Package", "A package whose artifact this build reads, mounted read-only at .inputs/<this entry's key>. It is built first, and a new build of it builds this one again.")),
 		}, GroupDoc("Another package's artifact, read by this build."))),
 	)
@@ -112,7 +112,7 @@ func packageRef() []*Attribute {
 	return []*Attribute{
 		String(Key("package", "namespace"), IsNamespacePath(), InSection("code"),
 			Doc("Package Namespace", "Where that package lives. Omitted means this resource's own scope, then its parents.")),
-		String(Key("package", "name"), IsVariableName(), Ref("package"), Required(), InSection("code"),
+		String(Key("package", "name"), IsDNSLabel(), Ref("package"), Required(), InSection("code"),
 			Doc("Package", "What this runs. The package says what it is, where its code comes from and how it is built.")),
 	}
 }

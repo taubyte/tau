@@ -1,7 +1,7 @@
 id: 30e62ef1-ef82-8cc4-a14c-3a2e2d8daa44
 description: the handler at the end of the chain, named for what reaching it proves
 package:
-    name: saw_whoami_code
+    name: saw-whoami-code
 execution:
     call: handle
     timeout: 15s

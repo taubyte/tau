@@ -80,7 +80,7 @@ func TestIndexCoversWhatALoweringProduced(t *testing.T) {
 	_, asNamespace := idx["projects/"+project+"/namespace/checkout/links"]
 	assert.Assert(t, !asNamespace, "the scope a workflow became is indexed as a namespace")
 
-	for _, name := range []string{"checkout_reserve", "checkout_charge", "checkout_failed"} {
+	for _, name := range []string{"checkout-reserve", "checkout-charge", "checkout-failed"} {
 		value := link(t, idx, "projects/"+project+"/workflow/"+nsID+"/sync/"+name+"/links")
 		assert.Assert(t, strings.HasPrefix(value,
 			"branches/main/projects/"+project+"/workflow/"+nsID+"/sync/"),
@@ -88,7 +88,7 @@ func TestIndexCoversWhatALoweringProduced(t *testing.T) {
 	}
 
 	// and NOT at the project root, where the queues somebody wrote are
-	_, atRoot := idx["projects/"+project+"/sync/checkout_reserve/links"]
+	_, atRoot := idx["projects/"+project+"/sync/checkout-reserve/links"]
 	assert.Assert(t, !atRoot, "a produced queue is still indexed beside the authored ones")
 	link(t, idx, "projects/"+project+"/sync/orders/links")
 }

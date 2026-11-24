@@ -1,7 +1,7 @@
 id: 3f6675a4-aec5-80fa-ac31-a2f916f384f8
 description: echoes the request line it read off its socket, so an answer naming the dialed path came from inside the container
 package:
-    name: whoami_code
+    name: whoami-code
 ports:
     http:
         number: 80

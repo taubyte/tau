@@ -21,7 +21,7 @@ func admitter(t *testing.T) []byte {
 
 func admitterSpec() invoke.Spec {
 	return invoke.Spec{
-		Name:     "may_open",
+		Name:     "may-open",
 		Artifact: "bafyadmitter",
 		Settings: map[string]string{wasm.SettingImplements: wasm.WorldValidator},
 	}

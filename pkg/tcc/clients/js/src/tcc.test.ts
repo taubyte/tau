@@ -131,15 +131,15 @@ test("session: list, namespace-scoped access, and delete", async () => {
   await nsFn.setMemory("99MB");
   assert.equal(await nsFn.memory(), "99MB", "namespace-scoped write");
 
-  await session.function("poll_mentions").delete();
-  assert.ok(!(await session.functionNames()).includes("poll_mentions"), "deleted function is gone");
+  await session.function("poll-mentions").delete();
+  assert.ok(!(await session.functionNames()).includes("poll-mentions"), "deleted function is gone");
 
   // save must persist the deletion (pruned), and the namespace-scoped edit
   const out = fixtureFs();
   await session.save(out, "/");
-  assert.ok(!out.files.has("/function/poll_mentions.yaml"), "save pruned the deleted file");
+  assert.ok(!out.files.has("/function/poll-mentions.yaml"), "save pruned the deleted file");
   const reopened = await open(out, "/");
-  assert.ok(!(await reopened.functionNames()).includes("poll_mentions"), "deletion persisted across reopen");
+  assert.ok(!(await reopened.functionNames()).includes("poll-mentions"), "deletion persisted across reopen");
   await session.close();
   await reopened.close();
 });
@@ -242,7 +242,7 @@ test("session: a git backing is a URL, so no provider is named anywhere", async 
   // github, these read as undefined instead of naming the host.
   write(
     files,
-    "/package/gitlab_lib.yaml",
+    "/package/gitlab-lib.yaml",
     "id: b7d433ce-1198-8649-9e86-65b495af8899\n" +
       "description: a package that lives nowhere near github\n" +
       "type: wasm\n" +
@@ -252,7 +252,7 @@ test("session: a git backing is a URL, so no provider is named anywhere", async 
   );
   const session = await open(memFs(files), "/");
 
-  const elsewhere = session.package("gitlab_lib");
+  const elsewhere = session.package("gitlab-lib");
   assert.equal(await elsewhere.kind(), "git", "the source discriminator, whoever hosts it");
   assert.equal(await elsewhere.git(), "https://gitlab.acme.internal/acme/lib");
   assert.equal(await elsewhere.branch(), "release");
@@ -264,7 +264,7 @@ test("session: a git backing is a URL, so no provider is named anywhere", async 
 
   // A package built from an image is not repo-backed, and says so rather than
   // inventing a host. (Absent reads as null, see the note above.)
-  const image = session.package("api_image");
+  const image = session.package("api-image");
   assert.equal(await image.kind(), "image");
   const unbacked = await image.git();
   assert.ok(unbacked === undefined || unbacked === null, "no git block is not repo-backed");
@@ -367,7 +367,7 @@ test("session: kind-keyed addressing, listing and existence", async () => {
   assert.equal((await fn.serialize()).path, `function/${FN_NAME}.yaml`);
   assert.equal(await fn.exists(), true);
 
-  const fresh = await session.resource("function", "brand_new");
+  const fresh = await session.resource("function", "brand-new");
   assert.equal(await fresh.exists(), false);
   await fresh.setDoc({ id: await fresh.generate(["id"]), implements: "handler" });
   assert.equal(await fresh.exists(), true, "created through the generic path");

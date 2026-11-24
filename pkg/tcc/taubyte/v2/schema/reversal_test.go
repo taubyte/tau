@@ -34,7 +34,7 @@ func TestWorkflowCarriesBackWhatItCarriesAway(t *testing.T) {
 	assert.Equal(t, name.Field, "name")
 	assert.Equal(t, name.In, "steps")
 	assert.Assert(t, name.Composed())
-	assert.Equal(t, name.Before.String(), "{name}_", "what stands before it, as declared")
+	assert.Equal(t, name.Before.String(), "{name}-", "what stands before it, as declared")
 	assert.Equal(t, name.After.String(), "")
 
 	// The step's name lands in the DRIVER's name too, and the driver is what its queue
@@ -110,7 +110,7 @@ func TestWorkflowValuesReadBackFromWhatItBecame(t *testing.T) {
 		want[at+"/attempts"] = strconv.Itoa(attempts)
 		// defaulted, and it comes back from the queue's dead-letter
 		want[at+"/on_error"] = "failed"
-		// the composed one: the queue is called `checkout_reserve`, and `reserve` is what
+		// the composed one: the queue is called `checkout-reserve`, and `reserve` is what
 		// is left once the prefix the lowering declared is taken off it
 		want[at+"/name"] = s.Name
 		if s.Wait != "" {

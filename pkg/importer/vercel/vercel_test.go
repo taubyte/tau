@@ -38,7 +38,7 @@ func TestTheBuildHalfIsWhatTheFileIsFor(t *testing.T) {
 	// vocabulary's own and not Vercel's.
 	doc, ok := r.Doc("website", SiteName)
 	require.True(t, ok, "got %v", r.Resources)
-	built := SiteName + "_code"
+	built := SiteName + "-code"
 	require.Equal(t, map[string]any{"name": built}, doc["package"])
 	require.NotContains(t, doc, "host",
 		"it answers at its generated name, as a Vercel project does before a domain is added, which it names nowhere")
@@ -83,7 +83,7 @@ func TestFunctionLimitsAreTheOneCleanMapping(t *testing.T) {
       }
     }`)
 
-	doc, ok := r.Doc("function", "api_heavy_ts")
+	doc, ok := r.Doc("function", "api-heavy-ts")
 	require.True(t, ok, "got %v", r.Names("function"))
 	// `call` NAMES THE EXPORT THE HOST CALLS and Vercel has no such field: its
 	// Node runtime calls the module's default export, written by convention as
@@ -95,7 +95,7 @@ func TestFunctionLimitsAreTheOneCleanMapping(t *testing.T) {
 
 	// A GLOB IS NOT A RESOURCE. `api/heavy.ts` names a file; a pattern names
 	// however many the repository has, and this file does not say how many.
-	f := finding(t, r, "api_heavy_ts", "functions.api/heavy.ts")
+	f := finding(t, r, "api-heavy-ts", "functions.api/heavy.ts")
 	require.Equal(t, importer.Approximated, f.Level)
 	require.Equal(t, "GLOB_IS_NOT_A_RESOURCE", f.Code)
 }

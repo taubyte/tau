@@ -1,7 +1,7 @@
 id: 7bbf9c96-8e2c-8c92-81b7-1573a50cb342
 description: the far end - no route reaches it and no access block is written for it, because a channel's server is addressed by being named as one and not by being called
 package:
-    name: server_code
+    name: server-code
 execution:
     call: handle
     timeout: 15s

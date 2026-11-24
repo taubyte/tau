@@ -1,7 +1,7 @@
 id: 49b9782d-b1d3-821a-a962-25c2b4e9188b
 description: runs where the eu namespace does, so only region-1's view holds it
 package:
-    name: hello_code
+    name: hello-code
 execution:
     call: handle
     timeout: 15s

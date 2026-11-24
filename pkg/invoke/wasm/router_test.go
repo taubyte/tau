@@ -22,7 +22,7 @@ func picker(t *testing.T) []byte {
 
 func pickerSpec() invoke.Spec {
 	return invoke.Spec{
-		Name:     "edge_router",
+		Name:     "edge-router",
 		Artifact: "bafypicker",
 		Settings: map[string]string{wasm.SettingImplements: wasm.WorldGatewayRouter},
 	}

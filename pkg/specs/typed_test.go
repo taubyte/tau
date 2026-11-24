@@ -47,7 +47,7 @@ func TestEntriesAreReadPerEntry(t *testing.T) {
 	require.Len(t, wf.Steps, 3)
 	reserve := wf.Steps[0]
 	require.Equal(t, "reserve", reserve.Name)
-	require.Equal(t, "reserve_stock", reserve.Call.Function)
+	require.Equal(t, "reserve-stock", reserve.Call.Function)
 	require.Equal(t, "order.lines", reserve.Call.Input)
 	require.Equal(t, "reservation", reserve.Call.Result)
 	require.Equal(t, int64(4), *reserve.Attempts)
@@ -65,7 +65,7 @@ func TestEntriesAreReadPerEntry(t *testing.T) {
 	// WHAT A LOWERING WRITES IS DECLARED, so it reads like anything else.
 	start := wf.Entry["start"]
 	require.Equal(t, specs.KindSync, start.Kind)
-	require.Equal(t, "checkout_reserve", start.Name)
+	require.Equal(t, "checkout-reserve", start.Name)
 	require.Equal(t, "send", start.As)
 
 	env := specs.ReadEnvironments(specs.Resource{"branches": []any{"main"}, "shadows": map[string]any{
@@ -103,7 +103,7 @@ func TestAbsentIsNotZero(t *testing.T) {
 }
 
 func TestADefaultedBlockIsNotADeclaredOne(t *testing.T) {
-	pool := specs.ReadService(resource(t, nil, specs.KindService, "worker_pool"))
+	pool := specs.ReadService(resource(t, nil, specs.KindService, "worker-pool"))
 	require.NotNil(t, pool.Liveness.Failures, "the default is in the object")
 	require.Equal(t, int64(3), *pool.Liveness.Failures)
 	require.False(t, pool.Liveness.Declared, "and is not evidence anybody wrote a probe")
@@ -118,7 +118,7 @@ func TestADefaultedBlockIsNotADeclaredOne(t *testing.T) {
 	site := specs.ReadGateway(resource(t, nil, specs.KindGateway, "api"))
 	require.Equal(t, specs.GatewayRoutingRouter, site.Routing)
 	require.Empty(t, site.Routes, "a router gateway carries no routes")
-	require.Equal(t, "edge_router", site.Router.Name)
+	require.Equal(t, "edge-router", site.Router.Name)
 
 	vol := specs.ReadVolume(resource(t, nil, specs.KindVolume, "pgdata"))
 	require.Equal(t, 15*time.Minute, *vol.Checkpoint.Interval)
@@ -164,14 +164,14 @@ func TestSharedBlocksReadTheSameFromAnyKind(t *testing.T) {
 	cache := specs.ReadCache(resource(t, nil, specs.KindCache, "orders"))
 	db := specs.ReadDatabase(resource(t, nil, specs.KindDatabase, "profiles"))
 	for _, a := range []specs.Authorizer{cache.Authorizer, db.Authorizer} {
-		require.Equal(t, "tier_check", a.Name)
+		require.Equal(t, "tier-check", a.Name)
 		require.Equal(t, "/shop", a.Namespace)
 	}
 	r := resource(t, nil, specs.KindDatabase, "tokens")
 	require.Equal(t, specs.ReadInstances(r), specs.ReadDatabase(r).Instances)
 	require.Equal(t, specs.InstancesAdmissionValidator, specs.ReadInstances(r).Admission)
 
-	pkg := specs.ReadPackage(resource(t, nil, specs.KindPackage, "reserve_stock_code"))
+	pkg := specs.ReadPackage(resource(t, nil, specs.KindPackage, "reserve-stock-code"))
 	require.Equal(t, "services/reserve", pkg.Source.Value, "the short form, at the block's own key")
 	require.Equal(t, specs.PackageBuildKindSteps, pkg.Build.Kind)
 }

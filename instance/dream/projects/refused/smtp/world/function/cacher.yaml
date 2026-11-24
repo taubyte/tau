@@ -1,7 +1,7 @@
 id: 656a9051-7526-442a-923c-6934caeeb062
 description: built as a request handler, not for mail or sessions
 package:
-    name: cacher_code
+    name: cacher-code
 execution:
     call: handle
     timeout: 15s

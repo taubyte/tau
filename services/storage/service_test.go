@@ -361,7 +361,7 @@ func assetsOf(t *testing.T, instance string) Address {
 }
 
 func TestAPutIsHeldByItsHoldersAndReadFromAnyNode(t *testing.T) {
-	at := assetsOf(t, "site_code")
+	at := assetsOf(t, "site-code")
 	c := newCluster(t, 4, fixedCatalog{at})
 
 	v, err := c.client(t, 0, 0).Put(t.Context(), at, "build-1", Object{ContentType: "application/gzip"}, strings.NewReader("the artifact"))
@@ -401,7 +401,7 @@ func TestAPutIsHeldByItsHoldersAndReadFromAnyNode(t *testing.T) {
 }
 
 func TestAPutTooFewNodesTookIsNoVersion(t *testing.T) {
-	at := assetsOf(t, "site_code")
+	at := assetsOf(t, "site-code")
 	c := newCluster(t, 3, fixedCatalog{at})
 
 	// Two of three cannot fetch from anyone: the writer alone holds it, under K.
@@ -421,7 +421,7 @@ func TestAPutTooFewNodesTookIsNoVersion(t *testing.T) {
 // A HOLDER THAT STALLS HOLDS UP NO WRITE: a put returns once as many holders as the
 // cloud promises have it, and the holder still fetching goes on and takes it.
 func TestAHolderThatStallsHoldsUpNoWrite(t *testing.T) {
-	at := assetsOf(t, "site_code")
+	at := assetsOf(t, "site-code")
 	c := newCluster(t, 4, fixedCatalog{at})
 	stall := make(chan struct{})
 	c.swarm.mu.Lock()
@@ -464,7 +464,7 @@ func TestAHolderThatStallsHoldsUpNoWrite(t *testing.T) {
 // A NODE THAT CANNOT MAKE ITS COPY DURABLE DOES NOT COUNT IT: the writer promises
 // copies, and nothing brings back one a crash takes.
 func TestACopyThatCannotBeMadeDurableIsNotHeld(t *testing.T) {
-	at := assetsOf(t, "site_code")
+	at := assetsOf(t, "site-code")
 	c := newCluster(t, 3, fixedCatalog{at})
 	for _, id := range c.ids[1:] {
 		c.swarm.failing[id] = true
@@ -474,7 +474,7 @@ func TestACopyThatCannotBeMadeDurableIsNotHeld(t *testing.T) {
 }
 
 func TestADeleteIsATombstoneAcknowledgedLikeAPut(t *testing.T) {
-	at := assetsOf(t, "site_code")
+	at := assetsOf(t, "site-code")
 	c := newCluster(t, 3, fixedCatalog{at})
 	cl := c.client(t, 0, 1)
 
@@ -500,7 +500,7 @@ func TestADeleteIsATombstoneAcknowledgedLikeAPut(t *testing.T) {
 }
 
 func TestANodeThatHoldsNoIndexAsksOneThatDoes(t *testing.T) {
-	at := assetsOf(t, "site_code")
+	at := assetsOf(t, "site-code")
 	c := newCluster(t, 5, fixedCatalog{at})
 	shard, err := shardOf(at.Bucket())
 	require.NoError(t, err)
@@ -523,7 +523,7 @@ func TestANodeThatHoldsNoIndexAsksOneThatDoes(t *testing.T) {
 }
 
 func TestAShardIsOpenedWhereThePlacementAndTheCatalogPutIt(t *testing.T) {
-	at := assetsOf(t, "site_code")
+	at := assetsOf(t, "site-code")
 	c := newCluster(t, 4, fixedCatalog{at})
 	shard, err := shardOf(at.Bucket())
 	require.NoError(t, err)
@@ -540,7 +540,7 @@ func TestAShardIsOpenedWhereThePlacementAndTheCatalogPutIt(t *testing.T) {
 }
 
 func TestABucketTheCatalogHasNotHeardOfStaysOpenOnceWritten(t *testing.T) {
-	at := assetsOf(t, "site_code")
+	at := assetsOf(t, "site-code")
 	c := newCluster(t, 3, fixedCatalog{})
 
 	_, err := c.client(t, 0, 0).Put(t.Context(), at, "build-1", Object{}, strings.NewReader("one"))
@@ -594,7 +594,7 @@ func TestWhatNewRefuses(t *testing.T) {
 }
 
 func TestAOneNodeStoreIsItsOwnBar(t *testing.T) {
-	at := assetsOf(t, "site_code")
+	at := assetsOf(t, "site-code")
 	c := newCluster(t, 1, fixedCatalog{at})
 
 	w, err := c.client(t, 0, 0).Put(t.Context(), at, "build-1", Object{}, strings.NewReader("alone"))
@@ -625,7 +625,7 @@ func TestASettingChangedInCmIsReadWithNoRestart(t *testing.T) {
 }
 
 func TestANodeThatHasNotHeardTheRegionsSettingsWritesNothing(t *testing.T) {
-	at := assetsOf(t, "site_code")
+	at := assetsOf(t, "site-code")
 	c := newCluster(t, 1, fixedCatalog{at})
 	c.cm.Fail(errors.New("no cm in reach"))
 
@@ -637,7 +637,7 @@ func TestANodeThatHasNotHeardTheRegionsSettingsWritesNothing(t *testing.T) {
 // A HOLDER DISCOVERY NAMES AND NOBODY REACHES takes nothing, so a write it was to
 // hold with this node is not acknowledged as held twice.
 func TestAHolderDiscoveryNamesButNobodyReachesHoldsNothing(t *testing.T) {
-	at := assetsOf(t, "site_code")
+	at := assetsOf(t, "site-code")
 	c := newCluster(t, 1, fixedCatalog{at})
 	gone, err := mocknet.New().GenPeer()
 	require.NoError(t, err)

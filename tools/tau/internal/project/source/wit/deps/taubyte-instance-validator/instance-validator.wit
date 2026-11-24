@@ -2,7 +2,7 @@
 //
 // # A store that holds many says who may open one
 //
-// `instances: {admission: validator, validator: {name: may_open}}` names a
+// `instances: {admission: validator, validator: {name: may-open}}` names a
 // function that decides whether one instance of a store may exist. It is the
 // other half of a ceiling: `instances/limit` says how many there may be, and
 // this says which.
@@ -17,7 +17,7 @@
 //
 // The cost was not the header. It was that a function declaring the world the
 // VOCABULARY names could not start at all: the tier refuses any world it cannot
-// drive, correctly, so `may_open` in the fixture — which declares it — was a
+// drive, correctly, so `may-open` in the fixture — which declares it — was a
 // control that compiled, published and then failed its first cold start.
 //
 // # Refused and undecided are different, and so is the reason

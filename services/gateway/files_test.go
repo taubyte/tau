@@ -89,8 +89,8 @@ func TestWhatAWorkerSaysOfAPackageIsWhatTheCallerIsTold(t *testing.T) {
 		status int
 		says   string
 	}{
-		"not built":               {fmt.Errorf("%w: package shop_site", engine.ErrNoArtifact), http.StatusBadGateway, "has not been built"},
-		"not in this environment": {fmt.Errorf("%w: package/shop_site", specs.ErrNotFound), http.StatusNotFound, "no package"},
+		"not built":               {fmt.Errorf("%w: package shop-site", engine.ErrNoArtifact), http.StatusBadGateway, "has not been built"},
+		"not in this environment": {fmt.Errorf("%w: package/shop-site", specs.ErrNotFound), http.StatusNotFound, "no package"},
 		"unreadable":              {errors.New("no provider for that cid"), http.StatusBadGateway, "could not be read"},
 	} {
 		t.Run(name, func(t *testing.T) {
