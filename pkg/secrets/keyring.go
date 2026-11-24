@@ -128,33 +128,26 @@ func keyAAD(ref *keyringv1.KeyRef, ring string) []byte {
 // store stores key, encrypted to the best ring on offer, as ref's next version. When
 // the keyring kept a version stored moments before instead, that version is what
 // the caller uses, opened here.
+//
+// A ring offered can have been retired on the leader already, by a node that has
+// not applied the retirement or by best preferring it to the newest, and the
+// leader answers that as not found: the key goes to the best ring any node offers
+// of those not refused yet.
 func (k *keyringClient) store(ctx context.Context, ref *keyringv1.KeyRef, key []byte) (*keyringv1.StoredKey, []byte, error) {
-	rings, err := k.offered(ctx)
-	if err != nil {
-		return nil, nil, err
-	}
-	ring := best(rings)
-	if ring == nil {
-		return nil, nil, ErrNoRing
-	}
-	public := tdh.Group.NewElement()
-	if err := public.UnmarshalBinary(ring.GetPublic()); err != nil {
-		return nil, nil, fmt.Errorf("ring %s's public half: %w", ring.GetId(), err)
-	}
-	w, err := tdh.Wrap(public, key, keyAAD(ref, ring.GetId()))
-	if err != nil {
-		return nil, nil, err
-	}
+	refused := map[string]bool{}
 	var stored *keyringv1.Stored
-	err = k.first(func(api keyringv1connect.KeyringServiceClient) error {
-		res, err := api.Store(ctx, connect.NewRequest(&keyringv1.StoreRequest{Ref: ref, Ring: ring.GetId(), R: w.R, Encrypted: w.WrappedDEK}))
-		if err == nil {
-			stored = res.Msg
+	for stored == nil {
+		ring, err := k.bestOffered(ctx, refused)
+		if err != nil {
+			return nil, nil, err
 		}
-		return err
-	})
-	if err != nil {
-		return nil, nil, err
+		stored, err = k.storeTo(ctx, ring, ref, key)
+		switch {
+		case connect.CodeOf(err) == connect.CodeNotFound:
+			refused[ring.GetId()] = true
+		case err != nil:
+			return nil, nil, err
+		}
 	}
 	if stored.GetStored() {
 		return stored.GetNewest(), key, nil
@@ -164,6 +157,67 @@ func (k *keyringClient) store(ctx context.Context, ref *keyringv1.KeyRef, key []
 		return nil, nil, err
 	}
 	return stored.GetNewest(), theirs, nil
+}
+
+// bestOffered is the best ring offered that is not refused: the first node's offer,
+// or once a ring was refused, any node's.
+func (k *keyringClient) bestOffered(ctx context.Context, refused map[string]bool) (*keyringv1.Ring, error) {
+	rings, err := k.offered(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if r := best(without(rings, refused)); r != nil {
+		return r, nil
+	}
+	if len(refused) == 0 {
+		return nil, ErrNoRing
+	}
+	for _, node := range k.nodes.Known() {
+		api, err := k.nodes.At(node)
+		if err != nil {
+			continue
+		}
+		res, err := api.Rings(ctx, connect.NewRequest(&keyringv1.Empty{}))
+		if err != nil {
+			continue
+		}
+		if r := best(without(res.Msg.GetRings(), refused)); r != nil {
+			return r, nil
+		}
+	}
+	return nil, ErrNoRing
+}
+
+// without is rings less those refused.
+func without(rings []*keyringv1.Ring, refused map[string]bool) []*keyringv1.Ring {
+	out := make([]*keyringv1.Ring, 0, len(rings))
+	for _, r := range rings {
+		if !refused[r.GetId()] {
+			out = append(out, r)
+		}
+	}
+	return out
+}
+
+// storeTo asks the keyring to keep key, encrypted to ring, as ref's next version.
+func (k *keyringClient) storeTo(ctx context.Context, ring *keyringv1.Ring, ref *keyringv1.KeyRef, key []byte) (*keyringv1.Stored, error) {
+	public := tdh.Group.NewElement()
+	if err := public.UnmarshalBinary(ring.GetPublic()); err != nil {
+		return nil, fmt.Errorf("ring %s's public half: %w", ring.GetId(), err)
+	}
+	w, err := tdh.Wrap(public, key, keyAAD(ref, ring.GetId()))
+	if err != nil {
+		return nil, err
+	}
+	var stored *keyringv1.Stored
+	err = k.first(func(api keyringv1connect.KeyringServiceClient) error {
+		res, err := api.Store(ctx, connect.NewRequest(&keyringv1.StoreRequest{Ref: ref, Ring: ring.GetId(), R: w.R, Encrypted: w.WrappedDEK}))
+		if err == nil {
+			stored = res.Msg
+		}
+		return err
+	})
+	return stored, err
 }
 
 // key is one version of ref, its newest when v is 0; errNoKey when there is none.
