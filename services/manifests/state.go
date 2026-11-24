@@ -20,16 +20,20 @@
 // two publishes could write with different content. Every pointer and every claim on
 // a name is a key of its own, and what is current is resolved on read:
 //
-//	p/<project>/<env>/<revision>/<object>          one revision's pointer
-//	h/<fqdn>/<project>/<env>/<revision>/<object>   that revision answers on fqdn
+//	p/<project>/<env>/<revision>/<object>              one revision's pointer, holding its names
+//	h/<fqdn>/<project>/<env>/<revision>/<object>/<at>  one publish of it claiming fqdn at a time
 //
-// The revision is zero-padded, so byte order is numeric order. The newest revision
-// wins, the lowest object breaking a tie. A name belongs to the environments whose
-// current pointer claims it, earliest claim first, the claimant breaking a tie, so
-// every node names the same owner whatever order the writes arrived in. A claim
-// carries when it was first made, and a republish that keeps the name carries that
-// forward. A name frees when its owner's current revision drops it: nothing is
-// written to release it.
+// The revision and the time are zero-padded, so byte order is numeric order. The
+// newest revision wins, the lowest object breaking a tie. Nothing written depends on
+// what the publishing node could read: a pointer holds the names its publication
+// declares, and a claim row the time of its own publish, so a retry on another node
+// writes a row of its own rather than another value for one.
+//
+// A name belongs to the environments whose current pointer names it. An environment
+// claimed it when the earliest claim row of its unbroken run of revisions naming it
+// was made, and the earliest claimant owns it, the claimant breaking a tie. Once every
+// row has arrived, every node names the same owner. A name frees when its owner's
+// current revision drops it: nothing is written to release it.
 //
 // Storage and replication belong to the injected store; the bytes are tcc's output
 // and this package does not parse them.
@@ -41,7 +45,6 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
-	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -170,9 +173,9 @@ func pointersOf(project, environment string) string {
 	return pointerPrefix + project + sep + environment + sep
 }
 
-// claimKey is one revision of one environment answering on a name.
-func claimKey(fqdn, project, environment string, revision uint64, id ObjectID) string {
-	return claimsOn(fqdn) + project + sep + environment + sep + revisionSegment(revision) + sep + string(id)
+// claimKey is one publish of one revision of one environment answering on a name.
+func claimKey(fqdn, project, environment string, revision uint64, id ObjectID, at uint64) string {
+	return claimsOn(fqdn) + project + sep + environment + sep + revisionSegment(revision) + sep + string(id) + sep + revisionSegment(at)
 }
 
 func claimsOn(fqdn string) string { return hostPrefix + fqdn + sep }
@@ -184,8 +187,9 @@ func CanonicalHost(fqdn string) string {
 	return strings.TrimSuffix(strings.ToLower(strings.TrimSpace(fqdn)), ".")
 }
 
-// Clock is when a claim is made. A claim's time orders it against others, and
-// nothing depends on two nodes' clocks agreeing: every node orders the same times.
+// Clock is when a claim is made. A claim's time orders it against others' claims, so
+// two nodes whose clocks disagree order two claims made close together by those
+// clocks; every node still orders the same rows the same way.
 type Clock interface{ Now() time.Time }
 
 type wallClock struct{}
@@ -288,10 +292,16 @@ func (r *State) Publish(ctx context.Context, p Publication) (ObjectID, error) {
 
 	// Every name is checked before anything is written, so a refusal takes no names
 	// and leaves the environment on its current revision.
-	at, err := r.claimTimes(ctx, project, environment, hosts)
-	if err != nil {
-		return "", err
+	for _, h := range hosts {
+		c, found, err := r.owner(ctx, h)
+		if err != nil {
+			return "", err
+		}
+		if found && (c.project != project || c.environment != environment) {
+			return "", fmt.Errorf("%w: %s is %s/%s's", ErrHostClaimed, h, c.project, c.environment)
+		}
 	}
+	at := uint64(max(r.clock.Now().UnixNano(), 0))
 
 	// The object first. Writing the same object twice is free and idempotent:
 	// its key is its content.
@@ -301,7 +311,7 @@ func (r *State) Publish(ctx context.Context, p Publication) (ObjectID, error) {
 	// The names before the pointer, so a deploy does not take effect for some requests
 	// and not others: a claim counts once the pointer it names is current.
 	for _, h := range hosts {
-		if err := r.store.Put(ctx, claimKey(h, project, environment, revision, id), at[h]); err != nil {
+		if err := r.store.Put(ctx, claimKey(h, project, environment, revision, id, at), nil); err != nil {
 			return "", fmt.Errorf("manifests: claiming %s: %w", h, err)
 		}
 	}
@@ -310,7 +320,7 @@ func (r *State) Publish(ctx context.Context, p Publication) (ObjectID, error) {
 		return "", err
 	}
 
-	if err := r.store.Put(ctx, pointerKey(project, environment, revision, id), nil); err != nil {
+	if err := r.store.Put(ctx, pointerKey(project, environment, revision, id), []byte(strings.Join(hosts, hostSep))); err != nil {
 		return "", fmt.Errorf("manifests: moving %s/%s: %w", project, environment, err)
 	}
 	return id, nil
@@ -338,28 +348,6 @@ func canonicalHosts(hosts []string) ([]string, error) {
 	return out, nil
 }
 
-// claimTimes refuses a name another environment owns, and says when each name was
-// claimed: when this environment already owns it, since then, else now.
-func (r *State) claimTimes(ctx context.Context, project, environment string, hosts []string) (map[string][]byte, error) {
-	now := r.clock.Now().UnixNano()
-	out := make(map[string][]byte, len(hosts))
-	for _, h := range hosts {
-		c, found, err := r.owner(ctx, h)
-		if err != nil {
-			return nil, err
-		}
-		at := now
-		if found {
-			if c.project != project || c.environment != environment {
-				return nil, fmt.Errorf("%w: %s is %s/%s's", ErrHostClaimed, h, c.project, c.environment)
-			}
-			at = c.at
-		}
-		out[h] = strconv.AppendInt(nil, at, 10)
-	}
-	return out, nil
-}
-
 // ResolveHost is the read a gateway makes: whose is this name. It is
 // case-insensitive, as DNS is.
 func (r *State) ResolveHost(ctx context.Context, fqdn string) (project, environment string, err error) {
@@ -377,10 +365,13 @@ func (r *State) ResolveHost(ctx context.Context, fqdn string) (project, environm
 	return c.project, c.environment, nil
 }
 
+// hostSep separates the names a pointer holds.
+const hostSep = "\n"
+
 // holder is an environment answering on a name, and since when.
 type holder struct {
 	project, environment string
-	at                   int64
+	at                   uint64
 }
 
 func (c holder) before(o holder) bool {
@@ -393,72 +384,164 @@ func (c holder) before(o holder) bool {
 	return c.environment < o.environment
 }
 
-// owner is whose a name is: of the environments whose current pointer claims it, the
+// claimRow is one claim row: which revision made it, and when.
+type claimRow struct {
+	revision uint64
+	id       ObjectID
+	at       uint64
+}
+
+var errClaimInTransit = errors.New("manifests: a claim whose rows have not all arrived")
+
+// owner is whose a name is: of the environments whose current pointer names it, the
 // earliest claim, then the lowest claimant. Every node computes it from the same rows.
+//
+// A claimant whose pointer cannot be read claims nothing, unless one of its claims is
+// no later than the owner's: then it may be the owner, and answering for another
+// project would be worse than failing.
 func (r *State) owner(ctx context.Context, fqdn string) (holder, bool, error) {
 	prefix := claimsOn(fqdn)
 	keys, err := r.store.List(ctx, prefix)
 	if err != nil {
 		return holder{}, false, fmt.Errorf("manifests: reading the claims on %s: %w", fqdn, err)
 	}
-	rows := map[Deployment][]Pointer{}
+	rows := map[Deployment][]claimRow{}
 	for _, key := range keys {
 		// Cut wherever the prefix is: a store answers with its own normalised key.
 		_, rest, found := strings.Cut(key, prefix)
 		if !found {
 			continue
 		}
-		parts := strings.Split(rest, sep)
-		if len(parts) != 4 || parts[0] == "" || parts[1] == "" || parts[3] == "" || len(parts[2]) != revisionWidth {
-			continue
+		d, c, ok := parseClaim(rest)
+		if ok {
+			rows[d] = append(rows[d], c)
 		}
-		rev, err := strconv.ParseUint(parts[2], 10, 64)
-		if err != nil {
-			continue
-		}
-		d := Deployment{Project: parts[0], Environment: parts[1]}
-		rows[d] = append(rows[d], Pointer{Object: ObjectID(parts[3]), Revision: rev})
 	}
 
 	var (
-		best  holder
-		found bool
+		best, broken holder
+		found        bool
+		unreadable   error
 	)
 	for d, held := range rows {
-		p, ok, err := r.pointer(ctx, d.Project, d.Environment)
-		if err != nil {
-			return holder{}, false, err
-		}
-		if !ok || !slices.Contains(held, p) {
+		at, claims, err := r.claimedSince(ctx, fqdn, d, held)
+		if errors.Is(err, ErrMalformedPointer) {
+			c := holder{project: d.Project, environment: d.Environment, at: earliest(held)}
+			if unreadable == nil || c.before(broken) {
+				broken, unreadable = c, err
+			}
 			continue
 		}
-		at, err := r.claimedAt(ctx, fqdn, d, p)
 		if err != nil {
 			return holder{}, false, err
+		}
+		if !claims {
+			continue
 		}
 		c := holder{project: d.Project, environment: d.Environment, at: at}
 		if !found || c.before(best) {
 			best, found = c, true
 		}
 	}
+	if unreadable != nil && (!found || broken.before(best)) {
+		return holder{}, false, unreadable
+	}
 	return best, found, nil
 }
 
-// claimedAt reads when one current claim was made. A row that cannot be read is an
-// error, not a free name: answering on someone else's behalf is worse than failing.
-func (r *State) claimedAt(ctx context.Context, fqdn string, d Deployment, p Pointer) (int64, error) {
-	b, found, err := r.store.Get(ctx, claimKey(fqdn, d.Project, d.Environment, p.Revision, p.Object))
+// parseClaim reads `<project>/<env>/<revision>/<object>/<at>`.
+func parseClaim(rest string) (Deployment, claimRow, bool) {
+	parts := strings.Split(rest, sep)
+	if len(parts) != 5 || parts[0] == "" || parts[1] == "" || parts[3] == "" ||
+		len(parts[2]) != revisionWidth || len(parts[4]) != revisionWidth {
+		return Deployment{}, claimRow{}, false
+	}
+	rev, err := strconv.ParseUint(parts[2], 10, 64)
 	if err != nil {
-		return 0, fmt.Errorf("manifests: reading the claim on %s: %w", fqdn, err)
+		return Deployment{}, claimRow{}, false
+	}
+	at, err := strconv.ParseUint(parts[4], 10, 64)
+	if err != nil {
+		return Deployment{}, claimRow{}, false
+	}
+	return Deployment{Project: parts[0], Environment: parts[1]}, claimRow{revision: rev, id: ObjectID(parts[3]), at: at}, true
+}
+
+func earliest(held []claimRow) uint64 {
+	at := held[0].at
+	for _, c := range held[1:] {
+		at = min(at, c.at)
+	}
+	return at
+}
+
+// claimedSince is when an environment's current claim on a name was made: the
+// earliest claim row of the unbroken run of its revisions, newest first and ending at
+// the current one, whose pointers name it. A revision whose claim row has not arrived
+// is read from its pointer, which holds its names, so a pointer seen before its
+// claims neither frees the name nor moves its claim.
+func (r *State) claimedSince(ctx context.Context, fqdn string, d Deployment, held []claimRow) (uint64, bool, error) {
+	entries, current, err := r.current(ctx, d.Project, d.Environment)
+	if err != nil || current < 0 {
+		return 0, false, err
+	}
+	rowsOf := make(map[entry]uint64, len(held))
+	for _, c := range held {
+		e := entry{revision: c.revision, id: c.id}
+		if at, ok := rowsOf[e]; !ok || c.at < at {
+			rowsOf[e] = c.at
+		}
+	}
+
+	var (
+		at       uint64
+		dated    bool
+		previous uint64
+	)
+	for i, e := range entries[current:] {
+		if i > 0 && e.revision == previous {
+			continue
+		}
+		previous = e.revision
+		if t, rowed := rowsOf[e]; rowed {
+			if !dated || t < at {
+				at, dated = t, true
+			}
+			continue
+		}
+		names, err := r.names(ctx, d, e, fqdn)
+		if err != nil {
+			return 0, false, err
+		}
+		if !names {
+			if i == 0 {
+				return 0, false, nil
+			}
+			break
+		}
+	}
+	if !dated {
+		return 0, false, fmt.Errorf("%w: %s/%s names %s", errClaimInTransit, d.Project, d.Environment, fqdn)
+	}
+	return at, true, nil
+}
+
+// names says whether a revision's pointer holds a name. A pointer listed and gone is
+// an error, not a revision without names.
+func (r *State) names(ctx context.Context, d Deployment, e entry, fqdn string) (bool, error) {
+	b, found, err := r.store.Get(ctx, pointerKey(d.Project, d.Environment, e.revision, e.id))
+	if err != nil {
+		return false, fmt.Errorf("manifests: reading %s/%s: %w", d.Project, d.Environment, err)
 	}
 	if !found {
-		return 0, fmt.Errorf("%w: the claim on %s was listed and is gone", ErrMalformedPointer, fqdn)
+		return false, fmt.Errorf("%w: %s/%s's pointer was listed and is gone", ErrMalformedPointer, d.Project, d.Environment)
 	}
-	at, err := strconv.ParseInt(string(b), 10, 64)
-	if err != nil {
-		return 0, fmt.Errorf("%w: %q claims %s", ErrMalformedPointer, b, fqdn)
+	for h := range strings.SplitSeq(string(b), hostSep) {
+		if h == fqdn {
+			return true, nil
+		}
 	}
-	return at, nil
+	return false, nil
 }
 
 // Publication is one publish.
@@ -559,23 +642,33 @@ func (r *State) Object(ctx context.Context, id ObjectID) ([]byte, error) {
 // "not published" would send the caller to redeploy over a store that is broken
 // underneath.
 func (r *State) pointer(ctx context.Context, project, environment string) (Pointer, bool, error) {
+	entries, i, err := r.current(ctx, project, environment)
+	if err != nil || i < 0 {
+		return Pointer{}, false, err
+	}
+	return Pointer{Object: entries[i].id, Revision: entries[i].revision}, true, nil
+}
+
+// current is an environment's pointers in entriesUnder's order, and the index of the
+// one it runs, -1 when none has arrived.
+func (r *State) current(ctx context.Context, project, environment string) ([]entry, int, error) {
 	entries, listed, err := r.listEntries(ctx, pointersOf(project, environment))
 	if err != nil {
-		return Pointer{}, false, fmt.Errorf("manifests: reading %s/%s: %w", project, environment, err)
+		return nil, -1, fmt.Errorf("manifests: reading %s/%s: %w", project, environment, err)
 	}
 	if len(entries) == 0 && listed > 0 {
-		return Pointer{}, false, fmt.Errorf("%w: none of %s/%s's %d rows is one", ErrMalformedPointer, project, environment, listed)
+		return nil, -1, fmt.Errorf("%w: none of %s/%s's %d rows is one", ErrMalformedPointer, project, environment, listed)
 	}
-	for _, e := range entries {
+	for i, e := range entries {
 		arrived, err := r.has(ctx, e.id)
 		if err != nil {
-			return Pointer{}, false, fmt.Errorf("manifests: reading %s/%s: %w", project, environment, err)
+			return nil, -1, fmt.Errorf("manifests: reading %s/%s: %w", project, environment, err)
 		}
 		if arrived {
-			return Pointer{Object: e.id, Revision: e.revision}, true, nil
+			return entries, i, nil
 		}
 	}
-	return Pointer{}, false, nil
+	return entries, -1, nil
 }
 
 func checkName(s string, empty error) error {

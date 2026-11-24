@@ -18,17 +18,17 @@ func TestAHostReadDependsOnItsClaimsAndTheirClaimantsPointers(t *testing.T) {
 	_, _, err = read.ResolveHost(ctx, "Shop.Example.com.")
 	require.NoError(t, err, "a trailing dot and capitals are the same name")
 	require.Equal(t, protocolcache.Depends{
-		Keys:     []string{objectKey(id), claimKey("shop.example.com", "shop", "prod", 1, id)},
+		Keys:     []string{objectKey(id)},
 		Prefixes: []string{"h/shop.example.com/", "p/shop/prod/"},
 	}, *d)
 	require.True(t, d.Covers(pointerKey("shop", "prod", 2, IDOf([]byte("v2")))), "the owner's next revision is a change it covers")
-	require.True(t, d.Covers(claimKey("shop.example.com", "blog", "prod", 1, id)), "and so is another claim")
+	require.True(t, d.Covers(claimKey("shop.example.com", "blog", "prod", 1, id, 1)), "and so is another claim")
 
 	read, d = r.Recorded()
 	_, _, err = read.ResolveHost(ctx, "nobody.example.com")
 	require.ErrorIs(t, err, ErrNoHost)
 	require.Equal(t, []string{"h/nobody.example.com/"}, d.Prefixes, "a miss depends on the claims that are not there")
-	require.True(t, d.Covers("/"+claimKey("nobody.example.com", "shop", "prod", 1, id)), "and a claim written later is a change it covers")
+	require.True(t, d.Covers("/"+claimKey("nobody.example.com", "shop", "prod", 1, id, 1)), "and a claim written later is a change it covers")
 	require.False(t, d.Covers("h/nobody.example.com.evil/shop/prod/"+revisionSegment(1)+"/x"))
 }
 

@@ -69,3 +69,24 @@ func BenchmarkABoundRead(b *testing.B) {
 		}
 	})
 }
+
+// A name's owner read straight from the state after many revisions that kept it: the
+// work a cache miss does.
+func BenchmarkResolveHostAfterRevisions(b *testing.B) {
+	for _, revisions := range []int{1, 100, 1000} {
+		b.Run(strconv.Itoa(revisions), func(b *testing.B) {
+			ctx := context.Background()
+			r, err := NewState(WithStore(NewMemStore()))
+			require.NoError(b, err)
+			for rev := 1; rev <= revisions; rev++ {
+				_, err := r.Publish(ctx, Publication{Project: "shop", Environment: "prod", Revision: uint64(rev),
+					Compiled: []byte(strconv.Itoa(rev)), Hosts: []string{"shop.example.com"}})
+				require.NoError(b, err)
+			}
+			b.ReportAllocs()
+			for b.Loop() {
+				r.ResolveHost(ctx, "shop.example.com")
+			}
+		})
+	}
+}
