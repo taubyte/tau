@@ -189,18 +189,24 @@ func (r *State) publishViews(ctx context.Context, p Publication, object ObjectID
 	return nil
 }
 
-// entry is one index row, read back.
+// entry is one index row, read back: a revision and the object it names.
 type entry struct {
 	revision uint64
-	manifest ObjectID
+	id       ObjectID
 }
 
-// entriesUnder reads `<prefix><revision>/<manifest>` rows, newest first and, among
-// equal revisions, lowest manifest first — the one order every node agrees on.
+// entriesUnder reads `<prefix><revision>/<id>` rows, newest first and, among equal
+// revisions, lowest id first — the one order every node agrees on.
 func (r *State) entriesUnder(ctx context.Context, prefix string) ([]entry, error) {
+	out, _, err := r.listEntries(ctx, prefix)
+	return out, err
+}
+
+// listEntries is entriesUnder and how many keys the prefix held, rows or not.
+func (r *State) listEntries(ctx context.Context, prefix string) ([]entry, int, error) {
 	keys, err := r.store.List(ctx, prefix)
 	if err != nil {
-		return nil, err
+		return nil, 0, err
 	}
 	var out []entry
 	for _, key := range keys {
@@ -217,15 +223,15 @@ func (r *State) entriesUnder(ctx context.Context, prefix string) ([]entry, error
 		if err != nil {
 			continue
 		}
-		out = append(out, entry{revision: n, manifest: ObjectID(id)})
+		out = append(out, entry{revision: n, id: ObjectID(id)})
 	}
 	sort.Slice(out, func(i, j int) bool {
 		if out[i].revision != out[j].revision {
 			return out[i].revision > out[j].revision
 		}
-		return out[i].manifest < out[j].manifest
+		return out[i].id < out[j].id
 	})
-	return out, nil
+	return out, len(keys), nil
 }
 
 // manifest reads one manifest, reporting whether it has arrived.
@@ -260,12 +266,12 @@ func (r *State) Manifest(ctx context.Context, project, environment string) (Mani
 		return Manifest{}, "", fmt.Errorf("manifests: listing %s/%s's revisions: %w", project, environment, err)
 	}
 	for _, e := range entries {
-		m, ok, err := r.manifest(ctx, e.manifest)
+		m, ok, err := r.manifest(ctx, e.id)
 		if err != nil {
 			return Manifest{}, "", err
 		}
 		if ok {
-			return m, e.manifest, nil
+			return m, e.id, nil
 		}
 	}
 	return Manifest{}, "", fmt.Errorf("%w: %s/%s", ErrNotPublished, project, environment)
@@ -291,7 +297,7 @@ func (r *State) ResolveView(ctx context.Context, project, environment, destinati
 	}
 	decided := false
 	for _, e := range entries {
-		m, ok, err := r.manifest(ctx, e.manifest)
+		m, ok, err := r.manifest(ctx, e.id)
 		if err != nil {
 			return ViewPointer{}, err
 		}
@@ -314,7 +320,7 @@ func (r *State) ResolveView(ctx context.Context, project, environment, destinati
 			return ViewPointer{}, err
 		}
 		if arrived {
-			return ViewPointer{Object: id, Revision: m.Revision, Manifest: e.manifest}, nil
+			return ViewPointer{Object: id, Revision: m.Revision, Manifest: e.id}, nil
 		}
 	}
 	return ViewPointer{}, fmt.Errorf("%w: %s/%s for %s", ErrNotPublished, project, environment, destination)

@@ -85,3 +85,7 @@ var errUnreachable = errors.New("the store is unreachable")
 func (brokenStore) Get(context.Context, string) ([]byte, bool, error) {
 	return nil, false, errUnreachable
 }
+
+func (brokenStore) List(context.Context, string) ([]string, error) {
+	return nil, errUnreachable
+}

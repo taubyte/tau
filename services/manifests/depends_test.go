@@ -8,21 +8,28 @@ import (
 	"github.com/taubyte/tau/pkg/protocolcache"
 )
 
-func TestAHostReadDependsOnItsOneKeyFoundOrNot(t *testing.T) {
+func TestAHostReadDependsOnItsClaimsAndTheirClaimantsPointers(t *testing.T) {
 	r, _ := newRegister(t)
-	publishState(t, r, "shop", "prod", 1, "shop.example.com")
+	id, err := r.Publish(ctx, Publication{Project: "shop", Environment: "prod", Revision: 1,
+		Compiled: []byte("shop"), Hosts: []string{"shop.example.com"}})
+	require.NoError(t, err)
 
 	read, d := r.Recorded()
-	_, _, err := read.ResolveHost(ctx, "Shop.Example.com.")
+	_, _, err = read.ResolveHost(ctx, "Shop.Example.com.")
 	require.NoError(t, err, "a trailing dot and capitals are the same name")
-	require.Equal(t, protocolcache.Depends{Keys: []string{"h/shop.example.com"}}, *d)
+	require.Equal(t, protocolcache.Depends{
+		Keys:     []string{objectKey(id), claimKey("shop.example.com", "shop", "prod", 1, id)},
+		Prefixes: []string{"h/shop.example.com/", "p/shop/prod/"},
+	}, *d)
+	require.True(t, d.Covers(pointerKey("shop", "prod", 2, IDOf([]byte("v2")))), "the owner's next revision is a change it covers")
+	require.True(t, d.Covers(claimKey("shop.example.com", "blog", "prod", 1, id)), "and so is another claim")
 
 	read, d = r.Recorded()
 	_, _, err = read.ResolveHost(ctx, "nobody.example.com")
 	require.ErrorIs(t, err, ErrNoHost)
-	require.Equal(t, []string{"h/nobody.example.com"}, d.Keys, "a miss depends on the key that is not there")
-	require.True(t, d.Covers("/h/nobody.example.com"), "and its claim, written later, is a change it covers")
-	require.False(t, d.Covers("h/nobody.example.com.evil"))
+	require.Equal(t, []string{"h/nobody.example.com/"}, d.Prefixes, "a miss depends on the claims that are not there")
+	require.True(t, d.Covers("/"+claimKey("nobody.example.com", "shop", "prod", 1, id)), "and a claim written later is a change it covers")
+	require.False(t, d.Covers("h/nobody.example.com.evil/shop/prod/"+revisionSegment(1)+"/x"))
 }
 
 func TestAViewDependsOnItsRevisionsAndTheObjectsItLookedFor(t *testing.T) {
@@ -49,5 +56,5 @@ func TestARecordedReadWritesWhatAWriteWould(t *testing.T) {
 	project, _, err := r.ResolveHost(ctx, "shop.example.com")
 	require.NoError(t, err, "the note watches reads and leaves writes as they are")
 	require.Equal(t, "shop", project)
-	require.NotEmpty(t, d.Keys)
+	require.NotEmpty(t, d.Prefixes)
 }

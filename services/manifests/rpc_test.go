@@ -118,14 +118,9 @@ func TestMalformedRequestsAreInvalidArgument(t *testing.T) {
 func TestACorruptedPointerIsDataLoss(t *testing.T) {
 	store := NewMemStore()
 	h := newHarness(t, store)
-	publish(t, h, "shop", "prod", 1, "compiled")
 
-	// Reach past manifests and corrupt the row it wrote.
-	for _, k := range store.Keys() {
-		if k[0] == 'p' {
-			require.NoError(t, store.Put(t.Context(), k, []byte("garbage")))
-		}
-	}
+	// Reach past manifests and write a pointer row that is not one.
+	require.NoError(t, store.Put(t.Context(), pointersOf("shop", "prod")+"garbage", nil))
 
 	_, err := h.Client.Resolve(t.Context(), connect.NewRequest(&manifestsv1.ResolveRequest{
 		Project: "shop", Environment: "prod",

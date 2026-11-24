@@ -11,7 +11,7 @@ import (
 // read is a sequence of store calls, and the note is what they were.
 func (r *State) Recorded() (*State, *protocolcache.Depends) {
 	d := &protocolcache.Depends{}
-	return &State{store: recording{Store: r.store, d: d}}, d
+	return &State{store: recording{Store: r.store, d: d}, clock: r.clock}, d
 }
 
 type recording struct {

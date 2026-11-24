@@ -9,13 +9,27 @@
 // Every runtime value that is not node configuration comes from that read.
 //
 // A compiled project is immutable and named by its content, so a reader may keep it
-// forever. A pointer, one per (project, environment), names the object that
-// environment runs plus its revision; it is small and the only thing a hot reader
-// re-reads.
+// forever. A pointer names the object one revision of one (project, environment)
+// runs; the environment runs its newest pointer whose object has arrived.
 //
-// A pointer refuses a revision not higher than its own: a late publish cannot roll
-// an environment back, and a rollback is an ordinary publish of the previous object
-// under a new revision.
+// A publish refuses a revision not higher than the current one: a late publish cannot
+// roll an environment back, and a rollback is an ordinary publish of the previous
+// object under a new revision.
+//
+// The store is a CRDT that keeps the last write of each key, so nothing here is a key
+// two publishes could write with different content. Every pointer and every claim on
+// a name is a key of its own, and what is current is resolved on read:
+//
+//	p/<project>/<env>/<revision>/<object>          one revision's pointer
+//	h/<fqdn>/<project>/<env>/<revision>/<object>   that revision answers on fqdn
+//
+// The revision is zero-padded, so byte order is numeric order. The newest revision
+// wins, the lowest object breaking a tie. A name belongs to the environments whose
+// current pointer claims it, earliest claim first, the claimant breaking a tie, so
+// every node names the same owner whatever order the writes arrived in. A claim
+// carries when it was first made, and a republish that keeps the name carries that
+// forward. A name frees when its owner's current revision drops it: nothing is
+// written to release it.
 //
 // Storage and replication belong to the injected store; the bytes are tcc's output
 // and this package does not parse them.
@@ -27,9 +41,12 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"slices"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/taubyte/tau/pkg/storekey"
 )
@@ -46,7 +63,9 @@ var (
 
 	// ErrHostClaimed is a name another project already answers on. First claim
 	// wins: otherwise an ordinary deploy could take another project's traffic.
-	// Zone ownership is proved elsewhere, before a name is published.
+	// Zone ownership is proved elsewhere, before a name is published. It is the
+	// answer when the claim is already visible; two claims made at once on two nodes
+	// both land, and the earlier one owns the name.
 	ErrHostClaimed = errors.New("manifests: another project already answers on this name")
 
 	// ErrMalformedPointer is a pointer row that is present and unreadable, distinct
@@ -107,7 +126,6 @@ const (
 	objectPrefix  = "o" + sep
 	pointerPrefix = "p" + sep
 	hostPrefix    = "h" + sep
-	claimsPrefix  = "c" + sep
 )
 
 // guarded is the injected store with the key grammar enforced on the way in.
@@ -144,13 +162,20 @@ func (g guarded) List(ctx context.Context, prefix string) ([]string, error) {
 
 func objectKey(id ObjectID) string { return objectPrefix + string(id) }
 
-func pointerKey(project, environment string) string {
-	return pointerPrefix + project + sep + environment
+func pointerKey(project, environment string, revision uint64, id ObjectID) string {
+	return pointersOf(project, environment) + revisionSegment(revision) + sep + string(id)
 }
 
-// hostKey holds who answers on a name; claimsKey holds which names one
-// environment claimed last time, so a republish can release the ones it dropped.
-func hostKey(fqdn string) string { return hostPrefix + CanonicalHost(fqdn) }
+func pointersOf(project, environment string) string {
+	return pointerPrefix + project + sep + environment + sep
+}
+
+// claimKey is one revision of one environment answering on a name.
+func claimKey(fqdn, project, environment string, revision uint64, id ObjectID) string {
+	return claimsOn(fqdn) + project + sep + environment + sep + revisionSegment(revision) + sep + string(id)
+}
+
+func claimsOn(fqdn string) string { return hostPrefix + fqdn + sep }
 
 // CanonicalHost is a name as every claim, lookup and cache keys it: trimmed,
 // lowercased and without the root's trailing dot, so "Shop.Example.com." and
@@ -159,21 +184,22 @@ func CanonicalHost(fqdn string) string {
 	return strings.TrimSuffix(strings.ToLower(strings.TrimSpace(fqdn)), ".")
 }
 
-func claimsKey(project, environment string) string {
-	return claimsPrefix + project + sep + environment
-}
+// Clock is when a claim is made. A claim's time orders it against others, and
+// nothing depends on two nodes' clocks agreeing: every node orders the same times.
+type Clock interface{ Now() time.Time }
 
-// owner is the value under a host key. An empty value is an unclaimed name: the
-// store has no Delete, so releasing a name writes a tombstone.
-func owner(project, environment string) string { return project + sep + environment }
+type wallClock struct{}
+
+func (wallClock) Now() time.Time { return time.Now() }
 
 // State holds compiled projects and what each environment points at.
 type State struct {
 	store Store
+	clock Clock
 
-	// mu makes a publish atomic against another publish of the same pointer.
-	// The store is a key-value door with no compare-and-set, so the read of the
-	// current revision and the write of the new one have to be one step here.
+	// mu orders the publishes this process makes, so its checks of the current
+	// revision and of a name's owner give a clear refusal. Another node publishes
+	// outside it, which the key layout makes safe.
 	mu sync.Mutex
 }
 
@@ -188,7 +214,11 @@ func NewState(opts ...StateOption) (*State, error) {
 	if o.store == nil {
 		return nil, errors.New("manifests: no store to publish into")
 	}
-	return &State{store: guarded{o.store}}, nil
+	clock := o.clock
+	if clock == nil {
+		clock = wallClock{}
+	}
+	return &State{store: guarded{o.store}, clock: clock}, nil
 }
 
 // StateOption configures a State.
@@ -196,6 +226,7 @@ type StateOption func(*stateOptions) error
 
 type stateOptions struct {
 	store Store
+	clock Clock
 }
 
 // WithStore is where objects and pointers live. Required.
@@ -205,6 +236,17 @@ func WithStore(s Store) StateOption {
 			return errors.New("manifests: no store to publish into")
 		}
 		o.store = s
+		return nil
+	}
+}
+
+// WithClock is when claims are made. The wall clock by default.
+func WithClock(c Clock) StateOption {
+	return func(o *stateOptions) error {
+		if c == nil {
+			return errors.New("manifests: no clock to claim by")
+		}
+		o.clock = c
 		return nil
 	}
 }
@@ -220,6 +262,11 @@ func (r *State) Publish(ctx context.Context, p Publication) (ObjectID, error) {
 	}
 	if len(p.Compiled) == 0 {
 		return "", ErrEmptyObject
+	}
+
+	hosts, err := canonicalHosts(p.Hosts)
+	if err != nil {
+		return "", err
 	}
 
 	project, environment, revision, compiled := p.Project, p.Environment, p.Revision, p.Compiled
@@ -239,105 +286,179 @@ func (r *State) Publish(ctx context.Context, p Publication) (ObjectID, error) {
 			ErrStaleRevision, project, environment, current.Revision, revision)
 	}
 
+	// Every name is checked before anything is written, so a refusal takes no names
+	// and leaves the environment on its current revision.
+	at, err := r.claimTimes(ctx, project, environment, hosts)
+	if err != nil {
+		return "", err
+	}
+
 	// The object first. Writing the same object twice is free and idempotent:
 	// its key is its content.
 	if err := r.store.Put(ctx, objectKey(id), compiled); err != nil {
 		return "", fmt.Errorf("manifests: storing the compiled project: %w", err)
 	}
 	// The names before the pointer, so a deploy does not take effect for some requests
-	// and not others. A refused claim leaves the environment on its current revision.
-	if err := r.claim(ctx, project, environment, p.Hosts); err != nil {
-		return "", err
+	// and not others: a claim counts once the pointer it names is current.
+	for _, h := range hosts {
+		if err := r.store.Put(ctx, claimKey(h, project, environment, revision, id), at[h]); err != nil {
+			return "", fmt.Errorf("manifests: claiming %s: %w", h, err)
+		}
 	}
 	// The views before the pointer too, so its destinations can read the revision.
 	if err := r.publishViews(ctx, p, id); err != nil {
 		return "", err
 	}
 
-	if err := r.store.Put(ctx, pointerKey(project, environment), encodePointer(Pointer{Object: id, Revision: revision})); err != nil {
+	if err := r.store.Put(ctx, pointerKey(project, environment, revision, id), nil); err != nil {
 		return "", fmt.Errorf("manifests: moving %s/%s: %w", project, environment, err)
 	}
 	return id, nil
 }
 
-// claim takes the names this publish declares and releases the ones the last
-// one held and this one does not.
-func (r *State) claim(ctx context.Context, project, environment string, hosts []string) error {
-	mine := owner(project, environment)
-
-	held, err := r.claims(ctx, project, environment)
-	if err != nil {
-		return err
-	}
-
-	wanted := map[string]bool{}
+// canonicalHosts is the names a publish declares, canonical, without blanks or
+// repeats, sorted.
+func canonicalHosts(hosts []string) ([]string, error) {
+	set := map[string]bool{}
 	for _, h := range hosts {
-		if h = CanonicalHost(h); h != "" {
-			wanted[h] = true
-		}
-	}
-
-	// Every claim is checked before any is written, so a refusal takes no names.
-	for _, h := range sortedKeys(wanted) {
-		at, found, err := r.store.Get(ctx, hostKey(h))
-		if err != nil {
-			return fmt.Errorf("manifests: reading the claim on %s: %w", h, err)
-		}
-		if found && len(at) > 0 && string(at) != mine {
-			return fmt.Errorf("%w: %s is %s's", ErrHostClaimed, h, at)
-		}
-	}
-
-	for _, h := range sortedKeys(wanted) {
-		if err := r.store.Put(ctx, hostKey(h), []byte(mine)); err != nil {
-			return fmt.Errorf("manifests: claiming %s: %w", h, err)
-		}
-	}
-	for _, h := range held {
-		if wanted[h] {
+		h = CanonicalHost(h)
+		if h == "" {
 			continue
 		}
-		// A tombstone rather than a deletion: see owner().
-		if err := r.store.Put(ctx, hostKey(h), nil); err != nil {
-			return fmt.Errorf("manifests: releasing %s: %w", h, err)
+		if strings.Contains(h, sep) {
+			return nil, fmt.Errorf("%w: host %q", ErrSeparator, h)
 		}
+		set[h] = true
 	}
-
-	return r.store.Put(ctx, claimsKey(project, environment), []byte(strings.Join(sortedKeys(wanted), "\n")))
+	out := make([]string, 0, len(set))
+	for h := range set {
+		out = append(out, h)
+	}
+	sort.Strings(out)
+	return out, nil
 }
 
-func (r *State) claims(ctx context.Context, project, environment string) ([]string, error) {
-	b, found, err := r.store.Get(ctx, claimsKey(project, environment))
-	if err != nil {
-		return nil, fmt.Errorf("manifests: reading %s/%s's names: %w", project, environment, err)
+// claimTimes refuses a name another environment owns, and says when each name was
+// claimed: when this environment already owns it, since then, else now.
+func (r *State) claimTimes(ctx context.Context, project, environment string, hosts []string) (map[string][]byte, error) {
+	now := r.clock.Now().UnixNano()
+	out := make(map[string][]byte, len(hosts))
+	for _, h := range hosts {
+		c, found, err := r.owner(ctx, h)
+		if err != nil {
+			return nil, err
+		}
+		at := now
+		if found {
+			if c.project != project || c.environment != environment {
+				return nil, fmt.Errorf("%w: %s is %s/%s's", ErrHostClaimed, h, c.project, c.environment)
+			}
+			at = c.at
+		}
+		out[h] = strconv.AppendInt(nil, at, 10)
 	}
-	if !found || len(b) == 0 {
-		return nil, nil
-	}
-	return strings.Split(string(b), "\n"), nil
+	return out, nil
 }
 
 // ResolveHost is the read a gateway makes: whose is this name. It is
 // case-insensitive, as DNS is.
 func (r *State) ResolveHost(ctx context.Context, fqdn string) (project, environment string, err error) {
 	fqdn = CanonicalHost(fqdn)
-	if fqdn == "" {
-		return "", "", ErrNoHost
+	if fqdn == "" || strings.Contains(fqdn, sep) {
+		return "", "", fmt.Errorf("%w: %q", ErrNoHost, fqdn)
 	}
-
-	at, found, err := r.store.Get(ctx, hostKey(fqdn))
+	c, found, err := r.owner(ctx, fqdn)
 	if err != nil {
-		return "", "", fmt.Errorf("manifests: reading the claim on %s: %w", fqdn, err)
+		return "", "", err
 	}
-	if !found || len(at) == 0 {
+	if !found {
 		return "", "", fmt.Errorf("%w: %s", ErrNoHost, fqdn)
 	}
+	return c.project, c.environment, nil
+}
 
-	project, environment, ok := strings.Cut(string(at), sep)
-	if !ok || project == "" || environment == "" {
-		return "", "", fmt.Errorf("%w: %q claims %s", ErrMalformedPointer, at, fqdn)
+// holder is an environment answering on a name, and since when.
+type holder struct {
+	project, environment string
+	at                   int64
+}
+
+func (c holder) before(o holder) bool {
+	if c.at != o.at {
+		return c.at < o.at
 	}
-	return project, environment, nil
+	if c.project != o.project {
+		return c.project < o.project
+	}
+	return c.environment < o.environment
+}
+
+// owner is whose a name is: of the environments whose current pointer claims it, the
+// earliest claim, then the lowest claimant. Every node computes it from the same rows.
+func (r *State) owner(ctx context.Context, fqdn string) (holder, bool, error) {
+	prefix := claimsOn(fqdn)
+	keys, err := r.store.List(ctx, prefix)
+	if err != nil {
+		return holder{}, false, fmt.Errorf("manifests: reading the claims on %s: %w", fqdn, err)
+	}
+	rows := map[Deployment][]Pointer{}
+	for _, key := range keys {
+		// Cut wherever the prefix is: a store answers with its own normalised key.
+		_, rest, found := strings.Cut(key, prefix)
+		if !found {
+			continue
+		}
+		parts := strings.Split(rest, sep)
+		if len(parts) != 4 || parts[0] == "" || parts[1] == "" || parts[3] == "" || len(parts[2]) != revisionWidth {
+			continue
+		}
+		rev, err := strconv.ParseUint(parts[2], 10, 64)
+		if err != nil {
+			continue
+		}
+		d := Deployment{Project: parts[0], Environment: parts[1]}
+		rows[d] = append(rows[d], Pointer{Object: ObjectID(parts[3]), Revision: rev})
+	}
+
+	var (
+		best  holder
+		found bool
+	)
+	for d, held := range rows {
+		p, ok, err := r.pointer(ctx, d.Project, d.Environment)
+		if err != nil {
+			return holder{}, false, err
+		}
+		if !ok || !slices.Contains(held, p) {
+			continue
+		}
+		at, err := r.claimedAt(ctx, fqdn, d, p)
+		if err != nil {
+			return holder{}, false, err
+		}
+		c := holder{project: d.Project, environment: d.Environment, at: at}
+		if !found || c.before(best) {
+			best, found = c, true
+		}
+	}
+	return best, found, nil
+}
+
+// claimedAt reads when one current claim was made. A row that cannot be read is an
+// error, not a free name: answering on someone else's behalf is worse than failing.
+func (r *State) claimedAt(ctx context.Context, fqdn string, d Deployment, p Pointer) (int64, error) {
+	b, found, err := r.store.Get(ctx, claimKey(fqdn, d.Project, d.Environment, p.Revision, p.Object))
+	if err != nil {
+		return 0, fmt.Errorf("manifests: reading the claim on %s: %w", fqdn, err)
+	}
+	if !found {
+		return 0, fmt.Errorf("%w: the claim on %s was listed and is gone", ErrMalformedPointer, fqdn)
+	}
+	at, err := strconv.ParseInt(string(b), 10, 64)
+	if err != nil {
+		return 0, fmt.Errorf("%w: %q claims %s", ErrMalformedPointer, b, fqdn)
+	}
+	return at, nil
 }
 
 // Publication is one publish.
@@ -397,19 +518,21 @@ func (r *State) Environments(ctx context.Context, project string) ([]string, err
 		return nil, fmt.Errorf("manifests: listing %s's deployments: %w", project, err)
 	}
 
+	seen := map[string]bool{}
 	out := make([]string, 0, len(keys))
 	for _, key := range keys {
 		// Cut wherever the prefix is: a store answers with its own normalised key
-		// (`/pointers/shop/prod`), which a front-anchored trim would miss.
-		_, name, found := strings.Cut(key, prefix)
+		// (`/p/shop/prod/...`), which a front-anchored trim would miss.
+		_, rest, found := strings.Cut(key, prefix)
 		if !found {
 			continue
 		}
-		// A separator left in the name means a longer project name sharing this prefix.
-		if name == "" || strings.Contains(name, sep) {
+		parts := strings.Split(rest, sep)
+		if len(parts) != 3 || parts[0] == "" || seen[parts[0]] {
 			continue
 		}
-		out = append(out, name)
+		seen[parts[0]] = true
+		out = append(out, parts[0])
 	}
 	sort.Strings(out)
 	return out, nil
@@ -430,22 +553,29 @@ func (r *State) Object(ctx context.Context, id ObjectID) ([]byte, error) {
 	return b, nil
 }
 
-// pointer reads one pointer. A row that is present but unreadable is an ERROR
-// and not a miss: it is a corrupted deploy, and answering "not published" would
-// send the caller to redeploy over a store that is broken underneath.
+// pointer is what an environment runs: its newest pointer whose object has arrived,
+// since replication delivers rows in any order. Rows present and none of them
+// readable are an ERROR and not a miss: that is a corrupted deploy, and answering
+// "not published" would send the caller to redeploy over a store that is broken
+// underneath.
 func (r *State) pointer(ctx context.Context, project, environment string) (Pointer, bool, error) {
-	b, ok, err := r.store.Get(ctx, pointerKey(project, environment))
+	entries, listed, err := r.listEntries(ctx, pointersOf(project, environment))
 	if err != nil {
 		return Pointer{}, false, fmt.Errorf("manifests: reading %s/%s: %w", project, environment, err)
 	}
-	if !ok {
-		return Pointer{}, false, nil
+	if len(entries) == 0 && listed > 0 {
+		return Pointer{}, false, fmt.Errorf("%w: none of %s/%s's %d rows is one", ErrMalformedPointer, project, environment, listed)
 	}
-	p, err := decodePointer(b)
-	if err != nil {
-		return Pointer{}, false, err
+	for _, e := range entries {
+		arrived, err := r.has(ctx, e.id)
+		if err != nil {
+			return Pointer{}, false, fmt.Errorf("manifests: reading %s/%s: %w", project, environment, err)
+		}
+		if arrived {
+			return Pointer{Object: e.id, Revision: e.revision}, true, nil
+		}
 	}
-	return p, true, nil
+	return Pointer{}, false, nil
 }
 
 func checkName(s string, empty error) error {
@@ -456,27 +586,6 @@ func checkName(s string, empty error) error {
 		return fmt.Errorf("%w: %q", ErrSeparator, s)
 	}
 	return nil
-}
-
-// A pointer is stored as "<revision> <object>". Nothing outside this package
-// decodes it.
-func encodePointer(p Pointer) []byte {
-	return fmt.Appendf(nil, "%d %s", p.Revision, p.Object)
-}
-
-func decodePointer(b []byte) (Pointer, error) {
-	rev, obj, ok := strings.Cut(string(b), " ")
-	if !ok {
-		return Pointer{}, fmt.Errorf("%w: %q", ErrMalformedPointer, b)
-	}
-	var r uint64
-	if _, err := fmt.Sscanf(rev, "%d", &r); err != nil {
-		return Pointer{}, fmt.Errorf("%w: revision %q", ErrMalformedPointer, rev)
-	}
-	if obj == "" {
-		return Pointer{}, fmt.Errorf("%w: it names no object", ErrMalformedPointer)
-	}
-	return Pointer{Object: ObjectID(obj), Revision: r}, nil
 }
 
 // MemStore is an in-memory Store, for tests and for a single-node development
@@ -524,17 +633,6 @@ func (s *MemStore) Keys() []string {
 	defer s.mu.RUnlock()
 	out := make([]string, 0, len(s.m))
 	for k := range s.m {
-		out = append(out, k)
-	}
-	sort.Strings(out)
-	return out
-}
-
-// sortedKeys is a stable order for a set, so a claim list and the writes that
-// build it read the same way every time.
-func sortedKeys(set map[string]bool) []string {
-	out := make([]string, 0, len(set))
-	for k := range set {
 		out = append(out, k)
 	}
 	sort.Strings(out)

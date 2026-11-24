@@ -248,10 +248,9 @@ func TestAFailedPointerWriteIsReported(t *testing.T) {
 }
 
 func TestAMalformedPointerIsNotAnUnpublishedOne(t *testing.T) {
-	r, store := newRegister(t)
-
-	for _, row := range []string{"not a pointer", "notanumber abc", "1 "} {
-		require.NoError(t, store.Put(ctx, pointerKey("shop", "prod"), []byte(row)))
+	for _, row := range []string{"not-a-pointer", "1/abc", revisionSegment(1), "notanumber0000000000/abc", revisionSegment(1) + "/abc/extra"} {
+		r, store := newRegister(t)
+		require.NoError(t, store.Put(ctx, pointersOf("shop", "prod")+row, nil))
 
 		_, err := r.Resolve(ctx, "shop", "prod")
 		require.ErrorIs(t, err, ErrMalformedPointer, "row %q", row)
@@ -259,9 +258,58 @@ func TestAMalformedPointerIsNotAnUnpublishedOne(t *testing.T) {
 	}
 }
 
+func TestAPointerWhoseObjectHasNotArrivedIsNotCurrent(t *testing.T) {
+	r, store := newRegister(t)
+	publishState(t, r, "shop", "prod", 1)
+	require.NoError(t, store.Put(ctx, pointerKey("shop", "prod", 2, IDOf([]byte("still on its way"))), nil))
+
+	p, err := r.Resolve(ctx, "shop", "prod")
+	require.NoError(t, err)
+	require.Equal(t, uint64(1), p.Revision, "the newest revision whose object is here")
+
+	fresh, store := newRegister(t)
+	require.NoError(t, store.Put(ctx, pointerKey("shop", "prod", 1, IDOf([]byte("still on its way"))), nil))
+	_, err = fresh.Resolve(ctx, "shop", "prod")
+	require.ErrorIs(t, err, ErrNotPublished, "a pointer alone is not yet a deployment")
+}
+
+func TestTwoObjectsAtOneRevisionResolveToTheLowest(t *testing.T) {
+	r, store := newRegister(t)
+	a, b := []byte("one"), []byte("two")
+	for _, c := range [][]byte{a, b} {
+		require.NoError(t, store.Put(ctx, objectKey(IDOf(c)), c))
+		require.NoError(t, store.Put(ctx, pointerKey("shop", "prod", 7, IDOf(c)), nil))
+	}
+
+	p, err := r.Resolve(ctx, "shop", "prod")
+	require.NoError(t, err)
+	require.Equal(t, Pointer{Object: min(IDOf(a), IDOf(b)), Revision: 7}, p)
+}
+
+func TestAPointerWhoseObjectCannotBeLookedForSaysSo(t *testing.T) {
+	store := &objectsUnreadable{NewMemStore()}
+	require.NoError(t, store.Put(ctx, pointerKey("shop", "prod", 1, IDOf([]byte("x"))), nil))
+	r, err := NewState(WithStore(store))
+	require.NoError(t, err)
+
+	_, err = r.Resolve(ctx, "shop", "prod")
+	require.Error(t, err)
+	require.NotErrorIs(t, err, ErrNotPublished)
+}
+
+// objectsUnreadable fails only reads of objects.
+type objectsUnreadable struct{ *MemStore }
+
+func (s *objectsUnreadable) Get(ctx context.Context, key string) ([]byte, bool, error) {
+	if strings.HasPrefix(key, objectPrefix) {
+		return nil, false, errors.New("the store is unreachable")
+	}
+	return s.MemStore.Get(ctx, key)
+}
+
 func TestAPublishRepairsAMalformedPointer(t *testing.T) {
 	r, store := newRegister(t)
-	require.NoError(t, store.Put(ctx, pointerKey("shop", "prod"), []byte("garbage")))
+	require.NoError(t, store.Put(ctx, pointersOf("shop", "prod")+"garbage", nil))
 
 	_, err := r.Publish(ctx, Publication{Project: "shop", Environment: "prod", Revision: 1, Compiled: []byte("compiled")})
 	require.NoError(t, err)
@@ -372,18 +420,8 @@ func (s *unreadableStore) Get(context.Context, string) ([]byte, bool, error) {
 	return nil, false, errors.New("the store is unreachable")
 }
 
-// sometimesFailingStore refuses only a tombstone — an empty value under a host
-// key — which is what releasing a name writes.
-type sometimesFailingStore struct {
-	*MemStore
-	fail bool
-}
-
-func (s *sometimesFailingStore) Put(ctx context.Context, key string, value []byte) error {
-	if s.fail && strings.HasPrefix(key, hostPrefix) && len(value) == 0 {
-		return errors.New("the store refused")
-	}
-	return s.MemStore.Put(ctx, key, value)
+func (s *unreadableStore) List(context.Context, string) ([]string, error) {
+	return nil, errors.New("the store is unreachable")
 }
 
 func TestEnvironments(t *testing.T) {

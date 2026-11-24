@@ -59,16 +59,9 @@ func TestACorruptedPointerReachesTheClientAsOne(t *testing.T) {
 	h := newHarness(t, store)
 	c := newClient(t, h)
 
-	_, err := c.Publish(t.Context(), Publication{Project: "shop", Environment: "prod", Revision: 1, Compiled: []byte("compiled")})
-	require.NoError(t, err)
+	require.NoError(t, store.Put(t.Context(), pointersOf("shop", "prod")+"garbage", nil))
 
-	for _, k := range store.Keys() {
-		if k[0] == 'p' {
-			require.NoError(t, store.Put(t.Context(), k, []byte("garbage")))
-		}
-	}
-
-	_, err = c.Resolve(t.Context(), "shop", "prod")
+	_, err := c.Resolve(t.Context(), "shop", "prod")
 	require.ErrorIs(t, err, ErrMalformedPointer)
 }
 

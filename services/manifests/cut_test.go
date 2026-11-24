@@ -138,7 +138,7 @@ func TestConcurrentRevisionsResolveTheSameEverywhere(t *testing.T) {
 	vb, err := b.ResolveView(ctx, "shop", "prod", "region-1")
 	require.NoError(t, err)
 	require.Equal(t, va, vb)
-	require.Equal(t, entries[0].manifest, va.Manifest, "the lowest manifest id wins a tie")
+	require.Equal(t, entries[0].id, va.Manifest, "the lowest manifest id wins a tie")
 }
 
 func TestAnUncutPublicationIsWholeEverywhere(t *testing.T) {
