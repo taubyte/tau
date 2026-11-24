@@ -69,6 +69,7 @@ func TestTheDefaultsAreWhatARegionNobodySetComputesWith(t *testing.T) {
 	require.Equal(t, 2, d.StorageBarrier)
 	require.LessOrEqual(t, d.StorageBarrier, d.StorageReplicas)
 	require.Zero(t, d.Retention, "the database's own T")
+	require.Equal(t, 3, d.Revisions, "a deployment can roll back twice")
 }
 
 func TestCmOnTheSameNodeIsRead(t *testing.T) {
@@ -109,6 +110,7 @@ func TestTheSettingsCrossTheWireToTheMillisecond(t *testing.T) {
 	set.Retention = 72*time.Hour + 250*time.Millisecond
 	set.Retentions = map[string]time.Duration{"manifests": 96*time.Hour + 5*time.Millisecond}
 	set.PlacementStale, set.PlacementGone = 300*time.Millisecond, 600*time.Millisecond
+	set.Revisions = 7
 	cm := cmmock.New(set)
 	far := newNode(t, mn, cm)
 

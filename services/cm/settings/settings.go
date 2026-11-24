@@ -62,6 +62,10 @@ type Region struct {
 	// PlacementLoad is how much one node of a service may be handling before another
 	// takes the same resource as well: a proxy's connections.
 	PlacementLoad int
+
+	// Revisions is how many of a deployment's revisions manifests keeps, the
+	// current one among them; older ones are pruned.
+	Revisions int
 }
 
 // Defaults is what cm answers while nothing has set the region's. Two copies
@@ -71,13 +75,18 @@ type Region struct {
 // three nodes per resource, checks on a service three of its 10-second report
 // intervals late, forgets a node two minutes after it cannot reach it, and has a
 // second node take a resource as well once one is handling a thousand things.
+// Manifests keeps a deployment's last three revisions.
 func Defaults() Region {
 	return Region{
 		Replication: 2, StorageReplicas: 3, StorageBarrier: 2,
 		PlacementCandidates: 3, PlacementStale: 30 * time.Second, PlacementGone: 2 * time.Minute,
-		PlacementLoad: 1000,
+		PlacementLoad: 1000, Revisions: DefaultRevisions,
 	}
 }
+
+// DefaultRevisions is how many revisions of a deployment a region keeps unless its
+// cm is configured otherwise.
+const DefaultRevisions = 3
 
 // Source answers the region's settings: cm, or a test's stand-in for it.
 type Source interface {
@@ -109,6 +118,7 @@ func (h settingsHandler) Current(ctx context.Context, _ *connect.Request[cmv1.Em
 		PlacementStaleMs:    s.PlacementStale.Milliseconds(),
 		PlacementGoneMs:     s.PlacementGone.Milliseconds(),
 		PlacementLoad:       uint32(s.PlacementLoad),
+		Revisions:           uint32(s.Revisions),
 	}), nil
 }
 
@@ -142,6 +152,7 @@ func (a settingsAt) Settings(ctx context.Context) (Region, error) {
 		PlacementStale:      time.Duration(res.Msg.GetPlacementStaleMs()) * time.Millisecond,
 		PlacementGone:       time.Duration(res.Msg.GetPlacementGoneMs()) * time.Millisecond,
 		PlacementLoad:       int(res.Msg.GetPlacementLoad()),
+		Revisions:           int(res.Msg.GetRevisions()),
 	}, nil
 }
 

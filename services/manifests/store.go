@@ -55,3 +55,10 @@ func (s kvStore) Put(ctx context.Context, key string, value []byte) error {
 	}
 	return nil
 }
+
+func (s kvStore) Delete(ctx context.Context, key string) error {
+	if err := s.db.Delete(ctx, key); err != nil {
+		return fmt.Errorf("manifests: deleting %s: %w", key, err)
+	}
+	return nil
+}

@@ -20,6 +20,7 @@ import (
 	pkgcertificate "github.com/taubyte/tau/pkg/certificate"
 	"github.com/taubyte/tau/pkg/genesis"
 	kvdbmock "github.com/taubyte/tau/pkg/kvdb/mock"
+	"github.com/taubyte/tau/services/cm/settings"
 	"github.com/taubyte/tau/services/keyring"
 )
 
@@ -185,4 +186,17 @@ func refusal(t *testing.T, h service.Host) error {
 	}
 	t.Cleanup(func() { s.Close() })
 	return s.Start(t.Context())
+}
+
+func TestARegionKeepsTheRevisionsItsCMIsConfiguredWith(t *testing.T) {
+	mn := peertest.Net(t)
+	for _, c := range []struct {
+		configured, kept int
+	}{{0, settings.DefaultRevisions}, {5, 5}} {
+		s, err := New(zoned(t, mn, Config{Revisions: c.configured}))
+		require.NoError(t, err)
+		region, err := s.(*server).Settings(t.Context())
+		require.NoError(t, err)
+		require.Equal(t, c.kept, region.Revisions)
+	}
 }

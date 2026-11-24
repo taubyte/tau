@@ -121,6 +121,7 @@ type Pointer struct {
 type Store interface {
 	Get(ctx context.Context, key string) ([]byte, bool, error)
 	Put(ctx context.Context, key string, value []byte) error
+	Delete(ctx context.Context, key string) error
 
 	// List is every key under a prefix, in any order. The key grammar puts a
 	// project's pointers under one prefix so its deployments are one range scan.
@@ -157,6 +158,13 @@ func (g guarded) Put(ctx context.Context, key string, value []byte) error {
 		return err
 	}
 	return g.Store.Put(ctx, key, value)
+}
+
+func (g guarded) Delete(ctx context.Context, key string) error {
+	if err := storekey.Canonical(key); err != nil {
+		return err
+	}
+	return g.Store.Delete(ctx, key)
 }
 
 // List checks the prefix without its trailing separator: "p/shop/" scopes the
@@ -205,6 +213,7 @@ func (wallClock) Now() time.Time { return time.Now() }
 type State struct {
 	store Store
 	clock Clock
+	kept  Kept
 
 	// mu orders the publishes this process makes, so its checks of the current
 	// revision and of a name's owner give a clear refusal. Another node publishes
@@ -227,7 +236,7 @@ func NewState(opts ...StateOption) (*State, error) {
 	if clock == nil {
 		clock = wallClock{}
 	}
-	return &State{store: guarded{o.store}, clock: clock}, nil
+	return &State{store: guarded{o.store}, clock: clock, kept: o.kept}, nil
 }
 
 // StateOption configures a State.
@@ -236,6 +245,7 @@ type StateOption func(*stateOptions) error
 type stateOptions struct {
 	store Store
 	clock Clock
+	kept  Kept
 }
 
 // WithStore is where objects and pointers live. Required.
@@ -245,6 +255,18 @@ func WithStore(s Store) StateOption {
 			return errors.New("manifests: no store to publish into")
 		}
 		o.store = s
+		return nil
+	}
+}
+
+// WithKept is how many revisions of a deployment are kept; a publish prunes the
+// rest. Without it every revision is kept.
+func WithKept(k Kept) StateOption {
+	return func(o *stateOptions) error {
+		if k == nil {
+			return errors.New("manifests: no count of revisions to keep")
+		}
+		o.kept = k
 		return nil
 	}
 }
@@ -311,7 +333,19 @@ func (r *State) Publish(ctx context.Context, p Publication) (ObjectID, error) {
 			return "", fmt.Errorf("%w: %s is %s/%s's", ErrHostClaimed, h, c.project, c.environment)
 		}
 	}
-	at := uint64(max(r.clock.Now().UnixNano(), 0))
+	now := uint64(max(r.clock.Now().UnixNano(), 0))
+	d := Deployment{Project: project, Environment: environment}
+	at := make(map[string]uint64, len(hosts))
+	for _, h := range hosts {
+		since, held, err := r.since(ctx, h, d)
+		if err != nil {
+			return "", err
+		}
+		if !held {
+			since = now
+		}
+		at[h] = since
+	}
 
 	// The object first. Writing the same object twice is free and idempotent:
 	// its key is its content.
@@ -321,7 +355,7 @@ func (r *State) Publish(ctx context.Context, p Publication) (ObjectID, error) {
 	// The names before the pointer, so a deploy does not take effect for some requests
 	// and not others: a claim counts once the pointer it names is current.
 	for _, h := range hosts {
-		if err := r.store.Put(ctx, claimKey(h, project, environment, revision, id, at), nil); err != nil {
+		if err := r.store.Put(ctx, claimKey(h, project, environment, revision, id, at[h]), nil); err != nil {
 			return "", fmt.Errorf("manifests: claiming %s: %w", h, err)
 		}
 	}
@@ -332,6 +366,17 @@ func (r *State) Publish(ctx context.Context, p Publication) (ObjectID, error) {
 
 	if err := r.store.Put(ctx, pointerKey(project, environment, revision, id), []byte(strings.Join(hosts, hostSep))); err != nil {
 		return "", fmt.Errorf("manifests: moving %s/%s: %w", project, environment, err)
+	}
+	// The publish is made; pruning what it leaves behind is not part of it, and a
+	// prune that fails is done by the next publish.
+	if r.kept != nil {
+		keep, err := r.kept.Kept(ctx)
+		if err == nil {
+			err = r.prune(ctx, project, environment, keep)
+		}
+		if err != nil {
+			logger.Warnf("pruning %s/%s: %v", project, environment, err)
+		}
 	}
 	return id, nil
 }
@@ -730,6 +775,13 @@ func (s *MemStore) List(_ context.Context, prefix string) ([]string, error) {
 		}
 	}
 	return out, nil
+}
+
+func (s *MemStore) Delete(_ context.Context, key string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	delete(s.m, key)
+	return nil
 }
 
 func (s *MemStore) Put(_ context.Context, key string, value []byte) error {

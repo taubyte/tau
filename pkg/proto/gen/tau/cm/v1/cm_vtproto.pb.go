@@ -81,6 +81,11 @@ func (m *Settings) MarshalToSizedBufferVT(dAtA []byte) (int, error) {
 		i -= len(m.unknownFields)
 		copy(dAtA[i:], m.unknownFields)
 	}
+	if m.Revisions != 0 {
+		i = protohelpers.EncodeVarint(dAtA, i, uint64(m.Revisions))
+		i--
+		dAtA[i] = 0x68
+	}
 	if len(m.ServiceRetentionMs) > 0 {
 		for k := range m.ServiceRetentionMs {
 			v := m.ServiceRetentionMs[k]
@@ -604,6 +609,9 @@ func (m *Settings) SizeVT() (n int) {
 			n += mapEntrySize + 1 + protohelpers.SizeOfVarint(uint64(mapEntrySize))
 		}
 	}
+	if m.Revisions != 0 {
+		n += 1 + protohelpers.SizeOfVarint(uint64(m.Revisions))
+	}
 	n += len(m.unknownFields)
 	return n
 }
@@ -1118,6 +1126,25 @@ func (m *Settings) UnmarshalVT(dAtA []byte) error {
 			}
 			m.ServiceRetentionMs[mapkey] = mapvalue
 			iNdEx = postIndex
+		case 13:
+			if wireType != 0 {
+				return fmt.Errorf("proto: wrong wireType = %d for field Revisions", wireType)
+			}
+			m.Revisions = 0
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return protohelpers.ErrIntOverflow
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				m.Revisions |= uint32(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
 		default:
 			iNdEx = preIndex
 			skippy, err := protohelpers.Skip(dAtA[iNdEx:])

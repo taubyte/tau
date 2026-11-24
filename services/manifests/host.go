@@ -12,6 +12,8 @@ import (
 	"github.com/taubyte/tau/services/cm/settings"
 )
 
+var logger = logging.Logger("tau.manifests")
+
 // retentionPoll is how often manifests' database rereads the region's retention.
 const retentionPoll = time.Minute
 
@@ -27,7 +29,7 @@ func (s *server) Start(ctx context.Context) error {
 	// manifests node as much as written here, so a reader is told either way.
 	s.watches = protocolcache.NewServer(protocolcache.DefaultLimits, answers{})
 	db, err := pkgkvdb.Open(h.Peer(), Descriptor.Name,
-		pkgkvdb.WithLogger(logging.Logger("tau.manifests")),
+		pkgkvdb.WithLogger(logger),
 		pkgkvdb.WithObserver(s.watches),
 		pkgkvdb.WithRetentionFrom(settings.Retention{Source: region, Service: Descriptor.Name}, retentionPoll))
 	if err != nil {
@@ -38,7 +40,7 @@ func (s *server) Start(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	if err := s.assemble(h.Peer().Host(), withStore(store)); err != nil {
+	if err := s.assemble(h.Peer().Host(), withStore(store), withKept(regionKept{region})); err != nil {
 		return err
 	}
 	if err := s.serve(ctx); err != nil {
@@ -46,4 +48,15 @@ func (s *server) Start(ctx context.Context) error {
 	}
 	h.Serve(Protocol, s)
 	return nil
+}
+
+// regionKept is the region's count of revisions to keep.
+type regionKept struct{ settings.Source }
+
+func (k regionKept) Kept(ctx context.Context) (int, error) {
+	r, err := k.Settings(ctx)
+	if err != nil {
+		return 0, err
+	}
+	return r.Revisions, nil
 }

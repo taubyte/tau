@@ -72,6 +72,9 @@ message Settings {
   // placement has another take the same resource as well: a proxy's
   // connections.
   uint32 placement_load = 8;
+  // revisions is how many of a deployment's revisions manifests keeps: the
+  // current one and those before it.
+  uint32 revisions = 13;
 }
 
 message CertificateRequest {

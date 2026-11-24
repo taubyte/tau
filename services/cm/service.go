@@ -216,8 +216,14 @@ func (s *server) Store() *Store { return s.store }
 // retention is the T cm's databases keep, read from cm's own settings.
 func (s *server) retention() settings.Retention { return settings.Retention{Source: s, Service: Name} }
 
-// Settings is the region's: the defaults, until a cloud can set them.
-func (s *server) Settings(context.Context) (settings.Region, error) { return settings.Defaults(), nil }
+// Settings is the region's: the defaults, and what cm's configuration sets of them.
+func (s *server) Settings(context.Context) (settings.Region, error) {
+	r := settings.Defaults()
+	if s.cfg.CM.Revisions > 0 {
+		r.Revisions = s.cfg.CM.Revisions
+	}
+	return r, nil
+}
 
 // Locator is where a caller finds cm: the nodes running it, the caller's own first
 // when it runs cm.

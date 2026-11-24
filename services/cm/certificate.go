@@ -94,6 +94,10 @@ type Config struct {
 	// Resolver is the DNS server, as host:port, a custom domain's proof is looked
 	// up at. Empty is the machine's own resolver.
 	Resolver string `yaml:"resolver,omitempty"`
+
+	// Revisions is how many of a deployment's revisions the region keeps, set
+	// when the region is made. Zero is settings.DefaultRevisions.
+	Revisions int `yaml:"revisions,omitempty"`
 }
 
 // resolver is what a custom domain's TXT proof is looked up through.

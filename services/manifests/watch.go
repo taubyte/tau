@@ -41,6 +41,14 @@ type observed struct {
 	w *protocolcache.Server
 }
 
+func (o observed) Delete(ctx context.Context, key string) error {
+	err := o.Store.Delete(ctx, key)
+	if err == nil {
+		o.w.Changed(key)
+	}
+	return err
+}
+
 func (o observed) Put(ctx context.Context, key string, value []byte) error {
 	err := o.Store.Put(ctx, key, value)
 	if err == nil {

@@ -90,6 +90,7 @@ type option func(*options) error
 
 type options struct {
 	store         Store
+	kept          Kept
 	serverOptions []rpc.ServerOption
 	watchLimits   *protocolcache.Limits
 }
@@ -107,6 +108,14 @@ func withStore(s Store) option {
 			return ErrNoStore
 		}
 		o.store = s
+		return nil
+	}
+}
+
+// withKept is how many revisions of a deployment are kept. Without it, all are.
+func withKept(k Kept) option {
+	return func(o *options) error {
+		o.kept = k
 		return nil
 	}
 }
@@ -163,7 +172,11 @@ func (s *server) assemble(h host.Host, opts ...option) error {
 		}
 		s.watches = protocolcache.NewServer(limits, answers{})
 	}
-	reg, err := NewState(WithStore(observed{Store: o.store, w: s.watches}))
+	stateOpts := []StateOption{WithStore(observed{Store: o.store, w: s.watches})}
+	if o.kept != nil {
+		stateOpts = append(stateOpts, WithKept(o.kept))
+	}
+	reg, err := NewState(stateOpts...)
 	if err != nil {
 		// Unreachable while o.store is checked above. Kept rather than
 		// dropped so a change to pkg/manifests' construction rules cannot
