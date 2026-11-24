@@ -147,4 +147,34 @@ func TestTheMockAllocatesAsCmDoes(t *testing.T) {
 	require.ErrorIs(t, err, ErrTaken)
 	_, err = mocked.Allocate(t.Context(), projectID, []string{held})
 	require.ErrorIs(t, err, ErrTaken)
+
+	before, after := schema.GeneratedHost("before", projectID), schema.GeneratedHost("after", projectID)
+	batch := []string{before, held, after}
+	require.Equal(t, refusedAs(t, real, projectID, batch), refusedAs(t, mocked, projectID, batch))
+	for _, name := range []string{before, after} {
+		holder, _, err := f.nodes[0].holder(t.Context(), name+"."+zone, projectID)
+		require.NoError(t, err)
+		require.Equal(t, holder, m.Held(name+"."+zone), "the names of a refused ask are held alike: %s", name)
+	}
+
+	for asker, names := range map[string][]string{
+		"not a project": api,
+		otherID:         api,
+		projectID:       {"a/b." + schema.GeneratedHost("", projectID)},
+	} {
+		require.Equal(t, refusedAs(t, real, asker, names), refusedAs(t, mocked, asker, names), asker)
+	}
+}
+
+// refusedAs is which of cm's refusals an allocation came back with.
+func refusedAs(t *testing.T, a *Allocator, project string, names []string) error {
+	t.Helper()
+	_, err := a.Allocate(t.Context(), project, names)
+	for _, sentinel := range []error{ErrTaken, ErrNotGenerated} {
+		if errors.Is(err, sentinel) {
+			return sentinel
+		}
+	}
+	require.NoError(t, err)
+	return nil
 }

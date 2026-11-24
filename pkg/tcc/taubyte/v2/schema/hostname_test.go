@@ -52,3 +52,27 @@ func TestGeneratedHost(t *testing.T) {
 	// the apex of the project's own zone
 	assert.Equal(t, schema.GeneratedHost("", id), label)
 }
+
+func TestIsGeneratedHostOf(t *testing.T) {
+	const id, other = "09b83a85-a957-8020-b4be-3f4bc085572b", "f850a44f-567f-8e98-9766-c56dd0de7fcc"
+	label := schema.ProjectLabel(id)
+
+	for _, name := range []string{label, schema.GeneratedHost("db", id), "a-1.b." + label, strings.Repeat("a", 63) + "." + label} {
+		assert.Assert(t, schema.IsGeneratedHostOf(name, id), name)
+	}
+	for _, name := range []string{
+		"",
+		schema.GeneratedHost("db", other),
+		"db" + label,
+		"." + label,
+		"a.." + label,
+		"Db." + label,
+		"-a." + label,
+		"a-." + label,
+		"a_b." + label,
+		strings.Repeat("a", 64) + "." + label,
+		"api." + label + ".tau.io/x/00000000000000000000." + label,
+	} {
+		assert.Assert(t, !schema.IsGeneratedHostOf(name, id), name)
+	}
+}

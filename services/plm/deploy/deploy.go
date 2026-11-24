@@ -66,8 +66,10 @@ var (
 )
 
 // Allocator gives a project's generated names their place in the cloud's zone:
-// the complete name of each portion asked, in order, the same on every deploy.
-// services/cm's Allocator is one.
+// the complete name of each portion asked, in order, the same on every deploy
+// while the project holds it. services/cm's Allocator is one, and its answer is
+// not final for a name two projects asked for at once: the later one is refused
+// once both asks have reached every cm node.
 type Allocator interface {
 	Allocate(ctx context.Context, project string, names []string) ([]string, error)
 }

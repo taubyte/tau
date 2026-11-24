@@ -39,3 +39,30 @@ func GeneratedHost(name, projectID string) string {
 	}
 	return strings.Join([]string{name, label}, ".")
 }
+
+// IsGeneratedHostOf is whether name is one GeneratedHost could spell for projectID:
+// lower-case DNS labels, the last of them the project's.
+func IsGeneratedHostOf(name, projectID string) bool {
+	label := ProjectLabel(projectID)
+	if name != label && !strings.HasSuffix(name, "."+label) {
+		return false
+	}
+	for _, l := range strings.Split(name, ".") {
+		if !isDNSLabel(l) {
+			return false
+		}
+	}
+	return true
+}
+
+func isDNSLabel(l string) bool {
+	if l == "" || len(l) > 63 || l[0] == '-' || l[len(l)-1] == '-' {
+		return false
+	}
+	for _, c := range l {
+		if (c < 'a' || c > 'z') && (c < '0' || c > '9') && c != '-' {
+			return false
+		}
+	}
+	return true
+}

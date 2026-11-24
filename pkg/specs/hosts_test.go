@@ -107,6 +107,8 @@ func TestAHostIsCompleteInACloud(t *testing.T) {
 	require.Equal(t, "db.example.com", specs.Host{Fqdn: "db.example.com"}.In("tau.example.io"))
 	require.Equal(t, "db.shop.tau.example.io", specs.Host{Fqdn: "db.shop", Generated: true}.In("tau.example.io"))
 	require.Empty(t, specs.Host{Fqdn: "db.shop", Generated: true}.In(""))
+	require.Equal(t, "db.shop.tau.example.io", specs.Host{Fqdn: "db.shop", Generated: true}.In(" Tau.Example.IO. "), "spelled as cm allocates it")
+	require.Empty(t, specs.Host{Fqdn: "db.shop", Generated: true}.In("."))
 }
 
 func TestAnInjectedNameCarriesTheServiceItsZoneSays(t *testing.T) {

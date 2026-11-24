@@ -923,15 +923,17 @@ type Host struct {
 }
 
 // In is the complete name in a cloud whose zone is cloudFqdn: Fqdn, with the zone
-// appended to a generated one. Empty for a generated one in a cloud with no zone.
+// appended to a generated one, lower case with no trailing dot as cm spells the
+// names it allocates. Empty for a generated one in a cloud with no zone.
 func (h Host) In(cloudFqdn string) string {
 	if !h.Generated {
 		return h.Fqdn
 	}
-	if cloudFqdn == "" {
+	zone := strings.ToLower(strings.TrimSuffix(strings.TrimSpace(cloudFqdn), "."))
+	if zone == "" {
 		return ""
 	}
-	return h.Fqdn + "." + cloudFqdn
+	return strings.ToLower(h.Fqdn) + "." + zone
 }
 
 // Address is where a resource is, in the terms Resource takes. It is here

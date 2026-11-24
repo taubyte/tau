@@ -83,6 +83,30 @@ func TestAGeneratedNameAskedForTwiceIsHeldByWhoAskedFirst(t *testing.T) {
 	}
 }
 
+// A name that is not DNS labels is refused before anything is written, and a key
+// under a name's prefix that is not one project's ask decides nothing.
+func TestANameThatIsNotLabelsHoldsNothing(t *testing.T) {
+	f := newFleet(t, 1, false)
+	a := f.allocator(t)
+	api := schema.GeneratedHost("api", projectID)
+	planted := api + "." + zone + "/x/00000000000000000000." + schema.GeneratedHost("", otherID)
+
+	for _, name := range []string{planted, "." + api, "a_b." + api} {
+		_, err := a.Allocate(t.Context(), otherID, []string{name})
+		require.ErrorIs(t, err, ErrNotGenerated, name)
+	}
+	keys, err := f.db.List(t.Context(), generatedPrefix)
+	require.NoError(t, err)
+	require.Empty(t, keys)
+
+	for _, rest := range []string{"x/00000000000000000000", otherID + "/1", otherID + "/0000000000000000000x", otherID, "01A1E69D-9222-7CB7-AEC1-EADFFFD7AC13/00000000000000000000"} {
+		require.NoError(t, f.db.Put(t.Context(), generatedPrefix+api+"."+zone+"/"+rest, nil))
+	}
+	got, err := a.Allocate(t.Context(), projectID, []string{api})
+	require.NoError(t, err)
+	require.Equal(t, []string{api + "." + zone}, got)
+}
+
 func TestAnAllocatorWithNoCmAllocatesNothing(t *testing.T) {
 	_, err := NewAllocator(nil, at{})
 	require.ErrorIs(t, err, ErrNoHost)

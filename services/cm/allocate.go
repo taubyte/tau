@@ -22,9 +22,17 @@ import (
 // Each project asking for a name writes a key of its own,
 // /name/generated/<fqdn>/<project>/<when>, and never writes it twice. The holder
 // is the project whose first key is oldest, the project id breaking a tie, so every
-// node reads the same holder from the same replicated keys, and two projects
-// asking at once on two nodes end with one of them refused on its next deploy.
-// A name is never released.
+// node reads the same holder from the same replicated keys.
+//
+// An answer is read on the asking node before the other nodes' asks have reached
+// it, so it is not final: two projects asking for one name at once on two nodes
+// are each told it is theirs, and once both asks have replicated the later one is
+// refused on its next ask. That takes two project ids deriving one label. The
+// holdings are a region's, as cm is, and a name is never released.
+//
+// The project is what the asking peer says it is: a check here refuses a name the
+// project could not have been compiled to answer on, not a peer lying about who
+// it asks for.
 
 const generatedPrefix = "/name/generated/"
 
@@ -47,8 +55,8 @@ func (s *Store) allocate(ctx context.Context, project string, names []string) ([
 	out := make([]string, 0, len(names))
 	for _, name := range names {
 		name = normal(name)
-		if name != label && !strings.HasSuffix(name, "."+label) {
-			return nil, fmt.Errorf("%w: %s is not under %s", ErrNotGenerated, name, label)
+		if !schema.IsGeneratedHostOf(name, id) {
+			return nil, fmt.Errorf("%w: %q is not a name under %s", ErrNotGenerated, name, label)
 		}
 		fqdn := name + "." + s.cfg.Zone
 		if err := s.hold(ctx, fqdn, id); err != nil {
@@ -90,7 +98,7 @@ func (s *Store) holder(ctx context.Context, fqdn, project string) (string, bool,
 	var holder, first string
 	asked := false
 	for _, k := range keys {
-		who, at, ok := strings.Cut(strings.TrimPrefix(k, prefix), "/")
+		who, at, ok := askOf(strings.TrimPrefix(k, prefix))
 		if !ok {
 			continue
 		}
@@ -100,6 +108,19 @@ func (s *Store) holder(ctx context.Context, fqdn, project string) (string, bool,
 		}
 	}
 	return holder, asked, nil
+}
+
+// askOf is the project and the stamp an ask's key ends in, or false for a key
+// that is not one.
+func askOf(rest string) (who, at string, ok bool) {
+	who, at, ok = strings.Cut(rest, "/")
+	if !ok || len(at) != 20 || strings.Trim(at, "0123456789") != "" {
+		return "", "", false
+	}
+	if id, err := asProject(who); err != nil || id != who {
+		return "", "", false
+	}
+	return who, at, true
 }
 
 func (h handler) Allocate(ctx context.Context, req *connect.Request[cmv1.AllocateRequest]) (*connect.Response[cmv1.Allocation], error) {

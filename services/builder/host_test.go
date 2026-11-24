@@ -17,6 +17,7 @@ import (
 	"github.com/taubyte/tau/pkg/containers"
 	"github.com/taubyte/tau/pkg/git/gittest"
 	authv1 "github.com/taubyte/tau/pkg/proto/gen/tau/auth/v1"
+	schema "github.com/taubyte/tau/pkg/tcc/taubyte/v2/schema"
 	authService "github.com/taubyte/tau/services/auth"
 	authmock "github.com/taubyte/tau/services/auth/mock"
 	cmmock "github.com/taubyte/tau/services/cm/mock"
@@ -104,11 +105,12 @@ func TestAGeneratedNameIsAllocatedThroughCM(t *testing.T) {
 	t.Cleanup(func() { a.Close() })
 	var got []string
 	require.Eventually(t, func() bool {
-		got, err = a.Allocate(t.Context(), project, []string{"api.label"})
+		got, err = a.Allocate(t.Context(), project, []string{schema.GeneratedHost("api", project)})
 		return err == nil
 	}, 10*time.Second, 10*time.Millisecond, "cm is found by discovery")
-	require.Equal(t, []string{"api.label.tau.example.io"}, got)
-	require.Equal(t, project, names.Held("api.label.tau.example.io"))
+	api := schema.GeneratedHost("api", project) + ".tau.example.io"
+	require.Equal(t, []string{api}, got)
+	require.Equal(t, project, names.Held(api))
 }
 
 func TestABuilderReadsAPrivateRepositoryWithTheDeployKeyALinkStored(t *testing.T) {
