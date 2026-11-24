@@ -486,34 +486,6 @@ func (t *typeDef) render() []byte {
 	}
 	b.WriteString("}\n\n")
 
-	fmt.Fprintf(&b, "// Read%s decodes one from a resource.\nfunc Read%s(r Resource) %s {\n\tvar out %s\n", t.name, t.name, t.name, t.name)
-	for _, mem := range t.members {
-		call := callArgs(mem.key)
-		switch {
-		case mem.loc != nil && optional(*mem.loc):
-			fmt.Fprintf(&b, "\tout.%s = present[%s](r.%s(%s))\n", mem.name, goTypeFor(mem.loc.Read), mem.loc.Read, call)
-		case mem.loc != nil && scalarPair(mem.loc.Read):
-			fmt.Fprintf(&b, "\tout.%s, _ = r.%s(%s)\n", mem.name, mem.loc.Read, call)
-		case mem.loc != nil:
-			fmt.Fprintf(&b, "\tout.%s = r.%s(%s)\n", mem.name, mem.loc.Read, call)
-		case mem.sub.role == "block":
-			fmt.Fprintf(&b, "\tout.%s = Read%s(r)\n", mem.name, mem.sub.name)
-		case mem.sub.list:
-			fmt.Fprintf(&b, "\tfor _, e := range r.List(%s) {\n\t\tout.%s = append(out.%s, Read%s(e))\n\t}\n", call, mem.name, mem.name, mem.sub.name)
-		default:
-			fmt.Fprintf(&b, "\tfor _, name := range r.Keys(%s) {\n\t\tif out.%s == nil {\n\t\t\tout.%s = map[string]%s{}\n\t\t}\n\t\tout.%s[name] = Read%s(r.Sub(%s, name))\n\t}\n",
-				call, mem.name, mem.name, mem.sub.name, mem.name, mem.sub.name, call)
-		}
-	}
-	if t.hasDeclared {
-		var has []string
-		for _, k := range t.declared {
-			has = append(has, "r.Has("+callArgs(k)+")")
-		}
-		fmt.Fprintf(&b, "\tout.Declared = %s\n", strings.Join(has, " ||\n\t\t"))
-	}
-	b.WriteString("\treturn out\n}\n\n")
-
 	consts := t.constants()
 	fmt.Fprintf(&b, "// %s's keys, and the values its fields may hold.\nconst (\n", t.name)
 	for _, c := range consts {

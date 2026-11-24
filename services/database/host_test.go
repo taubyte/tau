@@ -92,7 +92,7 @@ func TestTheDatabaseServiceRunsFromWhatItsInstanceGivesIt(t *testing.T) {
 	reg, err := manifests.New(as{machine: m, name: manifests.Descriptor.Name})
 	require.NoError(t, err)
 	m.start(t, manifests.Descriptor.Name, reg)
-	_, err = reg.Local().Publish(ctx, manifests.Publication{Project: projectID, Environment: "prod", Revision: 1, Compiled: compiled()})
+	_, err = reg.Local().Publish(ctx, manifests.Publication{Project: projectID, Environment: "prod", Revision: 1, Compiled: compiled(t)})
 	require.NoError(t, err)
 
 	d, err := New(as{machine: m, name: Descriptor.Name})

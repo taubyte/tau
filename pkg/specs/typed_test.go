@@ -1,13 +1,14 @@
 package specs_test
 
 import (
-	"strings"
 	"testing"
 	"time"
 
 	"github.com/stretchr/testify/require"
 
+	pb "github.com/taubyte/tau/pkg/proto/gen/tau/project/v1"
 	"github.com/taubyte/tau/pkg/specs"
+	schema "github.com/taubyte/tau/pkg/tcc/taubyte/v2/schema"
 )
 
 // typed_test reads the vocabulary's own compiled fixture through the generated
@@ -68,10 +69,15 @@ func TestEntriesAreReadPerEntry(t *testing.T) {
 	require.Equal(t, "checkout-reserve", start.Name)
 	require.Equal(t, "send", start.As)
 
-	env := specs.ReadEnvironments(specs.Resource{"branches": []any{"main"}, "shadows": map[string]any{
-		"preview": map[string]any{"branches": []any{"feat"}},
-	}})
-	require.Equal(t, []string{"feat"}, env.Shadows["preview"].Branches)
+	p, err := specs.Of(&pb.Compiled{Object: &pb.Root{Id: "p1", Environments: map[string]*pb.RootEnvironmentsEntry{
+		"prod": {Branches: []string{"main"}, Shadows: map[string]*pb.RootEnvironmentsEntryShadowsEntry{
+			"preview": {Branches: []string{"feat"}},
+		}},
+	}}})
+	require.NoError(t, err)
+	envs := p.Environments()
+	require.Equal(t, []schema.Environment{{Name: "prod", Branches: []string{"main"},
+		Shadows: []schema.Environment{{Name: "preview", Branches: []string{"feat"}, Of: "prod"}}}}, envs)
 }
 
 func TestAbsentIsNotZero(t *testing.T) {
@@ -177,12 +183,7 @@ func TestSharedBlocksReadTheSameFromAnyKind(t *testing.T) {
 }
 
 func TestTheKeysAreTheCompiledPaths(t *testing.T) {
-	r := resource(t, nil, specs.KindSync, "orders")
-	n, ok := r.Int(segments(specs.SyncQueueKeyMaxAttempts)...)
-	require.True(t, ok)
-	require.Equal(t, int64(3), n)
-	require.Equal(t, "postgres", resource(t, nil, specs.KindDatabase, "orders").String(segments(specs.DatabaseSqlKeyEngine)...))
+	require.Equal(t, int64(3), *specs.ReadSync(resource(t, nil, specs.KindSync, "orders")).Queue.MaxAttempts)
+	require.Equal(t, "postgres", specs.ReadDatabase(resource(t, nil, specs.KindDatabase, "orders")).Sql.Engine)
 	require.Equal(t, "number", specs.ServicePortsEntryKeyNumber, "an entry's keys are its own")
 }
-
-func segments(key string) []string { return strings.Split(key, "/") }

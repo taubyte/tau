@@ -4,7 +4,6 @@ import (
 	"bufio"
 	"bytes"
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -28,6 +27,7 @@ import (
 	"github.com/taubyte/tau/p2p/peer/peertest"
 	"github.com/taubyte/tau/pkg/certificate"
 	"github.com/taubyte/tau/pkg/invoke"
+	pb "github.com/taubyte/tau/pkg/proto/gen/tau/project/v1"
 	"github.com/taubyte/tau/pkg/site"
 	"github.com/taubyte/tau/pkg/specs"
 	schema "github.com/taubyte/tau/pkg/tcc/taubyte/v2/schema"
@@ -193,16 +193,32 @@ func (h *harness) do(t testing.TB, method, url string, body string, headers ...s
 func compiled(t testing.TB) []byte {
 	t.Helper()
 
-	c, err := schema.New(
+	comp, err := schema.New(
 		schema.WithLocal("../../pkg/tcc/taubyte/v2/fixtures/basic"),
 		schema.WithBranch("main"),
 		schema.WithProject("shop"))
 	require.NoError(t, err)
 
-	obj, _, err := c.Compile(context.Background())
+	obj, _, err := comp.Compile(context.Background())
 	require.NoError(t, err)
 
-	b, err := json.Marshal(obj.Flat())
+	c, err := specs.Map(obj)
+	require.NoError(t, err)
+	return encoded(t, c)
+}
+
+// decoded is published bytes as their message, for a test to change one.
+func decoded(t testing.TB, b []byte) *pb.Compiled {
+	t.Helper()
+	c := new(pb.Compiled)
+	require.NoError(t, c.UnmarshalVT(b))
+	return c
+}
+
+// encoded is a compiled object as the bytes manifests holds.
+func encoded(t testing.TB, c *pb.Compiled) []byte {
+	t.Helper()
+	b, err := specs.Encode(c)
 	require.NoError(t, err)
 	return b
 }

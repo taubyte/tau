@@ -1,12 +1,17 @@
 package dns
 
 import (
-	"encoding/json"
+	"strconv"
+	"strings"
 	"testing"
 
+	"github.com/google/uuid"
 	"github.com/miekg/dns"
+	"github.com/spf13/afero"
 	"github.com/stretchr/testify/require"
 
+	"github.com/taubyte/tau/pkg/specs"
+	"github.com/taubyte/tau/pkg/tcc/taubyte/v2/schema"
 	"github.com/taubyte/tau/services/manifests"
 	"github.com/taubyte/tau/services/manifests/manifeststest"
 	"github.com/taubyte/tau/services/worker/workertest"
@@ -21,45 +26,63 @@ const (
 	zoneID    = "ef9d2190-bc23-8f1f-b2bd-795167dbb307"
 )
 
-// zoneOf is a zone at apex with lines, and its resolver when one is named.
-func zoneOf(apex, resolver string, lines ...string) map[string]any {
-	z := map[string]any{"name": "own", "fqdn": apex}
-	if len(lines) > 0 {
-		records := make([]any, 0, len(lines))
-		for _, l := range lines {
-			records = append(records, l)
-		}
-		z["records"] = records
-	}
-	if resolver != "" {
-		z["resolver"] = map[string]any{"name": resolver}
-	}
-	return z
+// declaredZone is a zone as an author writes it: at apex, with records, and the
+// function resolving the rest when one is named.
+type declaredZone struct {
+	apex, resolver string
+	records        []string
 }
 
-// compiledWith is a compiled project declaring zone z, as manifests holds it.
-func compiledWith(t testing.TB, z map[string]any) []byte {
+// zoneOf is a zone at apex with lines, and its resolver when one is named.
+func zoneOf(apex, resolver string, lines ...string) declaredZone {
+	return declaredZone{apex: apex, resolver: resolver, records: lines}
+}
+
+// compiledWith is a project declaring zone z, compiled by tcc as a build compiles
+// it, as manifests holds it.
+func compiledWith(t testing.TB, z declaredZone) []byte {
 	t.Helper()
-	raw, err := json.Marshal(map[string]any{
-		"object": map[string]any{
-			"id": projectID, "name": "shop",
-			"zone": map[string]any{zoneID: z},
-		},
-		"indexes": map[string]any{
-			"projects/" + projectID + "/zone/" + z["name"].(string) + "/links": []any{
-				"branches/main/projects/" + projectID + "/zone/" + zoneID},
-		},
-	})
+	zone := "id: " + zoneID + "\nfqdn: " + z.apex + "\n"
+	if len(z.records) > 0 {
+		zone += "records:\n"
+		for _, l := range z.records {
+			zone += "    - " + strconv.Quote(l) + "\n"
+		}
+	}
+	docs := map[string]string{
+		"/project.yaml":  "name: shop\nenvironments:\n    prod:\n        branches: [\"*\"]\n",
+		"/zone/own.yaml": zone,
+	}
+	if z.resolver != "" {
+		docs["/zone/own.yaml"] += "resolver:\n    name: " + z.resolver + "\n"
+		docs["/package/resolver-code.yaml"] = "type: wasm\n"
+		docs["/function/"+z.resolver+".yaml"] = "package:\n    name: resolver-code\nimplements: dns-resolver\nexecution:\n    call: resolve\n    timeout: 1s\n    memory: 8MB\n"
+	}
+
+	fs := afero.NewMemMapFs()
+	for path, doc := range docs {
+		if path != "/project.yaml" && !strings.HasPrefix(doc, "id: ") {
+			doc = "id: " + uuid.NewSHA1(uuid.NameSpaceURL, []byte(path)).String() + "\n" + doc
+		}
+		require.NoError(t, afero.WriteFile(fs, path, []byte(doc), 0o644))
+	}
+	c, err := schema.New(schema.WithVirtual(fs, "/"), schema.WithBranch("main"), schema.WithProject(projectID))
 	require.NoError(t, err)
-	return raw
+	obj, _, err := c.Compile(t.Context())
+	require.NoError(t, err)
+	mapped, err := specs.Map(obj)
+	require.NoError(t, err)
+	b, err := specs.Encode(mapped)
+	require.NoError(t, err)
+	return b
 }
 
 // zoned is dns answering c on a node of its own, a project that declares z published
 // to manifests elsewhere on the network, with a worker answering its resolver from r
 // when there is one: dns reads the zone itself, through manifests.
-func zoned(t *testing.T, c *cloud, z map[string]any, r *asked) *Service {
+func zoned(t *testing.T, c *cloud, z declaredZone, r *asked) *Service {
 	t.Helper()
-	return publishedZone(t, c, z["fqdn"].(string), compiledWith(t, z), r)
+	return publishedZone(t, c, z.apex, compiledWith(t, z), r)
 }
 
 // publishedZone is dns answering c, compiled published for the project that owns

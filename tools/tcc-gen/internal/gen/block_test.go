@@ -44,10 +44,12 @@ func TestABlockIsReadAtItsKey(t *testing.T) {
 	}
 	require.Equal(t, []string{"build/inputs", "build/steps"}, groups)
 
-	out := string(RenderReaders("specs", root, []string{"pkg"}))
-	require.Contains(t, out, `r.String("build", "dockerfile", "path")`)
-	require.Contains(t, out, `r.List("build", "steps")`)
-	require.Contains(t, out, `r.Keys("build", "inputs")`)
-	require.Contains(t, out, `out.Build = ReadPkgBuild(r)`)
-	require.Contains(t, out, `r.Has("build", "steps")`, "a block of groups alone is still declared when written")
+	b, err := RenderReaders("specs", root, []string{"pkg"}, engine.Root(nil, root...).With(engine.Identity("id", "name")))
+	require.NoError(t, err)
+	out := string(b)
+	require.Contains(t, out, `out.DockerfilePath = m.GetDockerfilePath()`, "a block's field is its message's")
+	require.Contains(t, out, "for _, e := range m.GetSteps() {")
+	require.Contains(t, out, "for k, e := range es {")
+	require.Contains(t, out, `out.Build = fromPkgBuild(m.GetBuild())`)
+	require.Contains(t, out, `len(m.GetSteps()) > 0`, "a block of groups alone is still declared when written")
 }

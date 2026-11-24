@@ -2,7 +2,6 @@ package primitives
 
 import (
 	"context"
-	"encoding/json"
 	"testing"
 	"time"
 
@@ -227,8 +226,7 @@ func TestRetentionTruncatesNothingItCannotResolve(t *testing.T) {
 	}
 	require.NoError(t, h.Local().Send(ctx, grantFor(jobsID), "job-1", []byte("work")))
 
-	nothing, err := json.Marshal(map[string]any{"object": map[string]any{"id": projectID, "name": "shop"}})
-	require.NoError(t, err)
+	nothing := compiledFrom(t, map[string]string{"/project.yaml": projectYAML})
 	// No manifests on its network, then one whose project declares nothing.
 	for _, n := range []*network{newNetworkOf(t, nil), newNetworkOf(t, nothing)} {
 		other := startingIn(t, n, h.cluster, withRecords(h.stores.open), withClock(h.clock.now))

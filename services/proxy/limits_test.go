@@ -13,11 +13,11 @@ import (
 // assertion would not notice.
 
 // limited is a proxy whose rate_limit block says what the test needs.
-func limited(t *testing.T, block map[string]any) (*Service, Socket, *workers) {
+func limited(t *testing.T, block string) (*Service, Socket, *workers) {
 	t.Helper()
 
 	res := servable()
-	res["rate_limit"] = block
+	res.rateLimit = "rate_limit:\n" + block
 
 	w := &workers{said: "pong:"}
 	s, _ := served(t, Config{CloudFqdn: "tau.example.io"}, res, w)
@@ -48,9 +48,7 @@ func dial(t *testing.T, sock Socket) bool {
 }
 
 func TestConnectionsPerMinuteAreEnforced(t *testing.T) {
-	_, sock, _ := limited(t, map[string]any{
-		"connections_per_minute": 60, "burst": 2,
-	})
+	_, sock, _ := limited(t, "    connections_per_minute: 60\n    burst: 2\n")
 
 	require.True(t, dial(t, sock), "the first is within the burst")
 	require.True(t, dial(t, sock), "and so is the second")
@@ -58,7 +56,7 @@ func TestConnectionsPerMinuteAreEnforced(t *testing.T) {
 }
 
 func TestConcurrentConnectionsAreEnforcedWhereARateWouldNot(t *testing.T) {
-	_, sock, _ := limited(t, map[string]any{"concurrent": 2})
+	_, sock, _ := limited(t, "    concurrent: 2\n")
 
 	var held []net.Conn
 	for range 2 {
@@ -92,7 +90,7 @@ func TestAProxyWithNoRateLimitBlockRefusesNothing(t *testing.T) {
 
 func TestASweepPicksUpAnEditedLimit(t *testing.T) {
 	res := servable()
-	res["rate_limit"] = map[string]any{"concurrent": 1}
+	res.rateLimit = "rate_limit:\n    concurrent: 1\n"
 
 	c := newCloud(t, res, &workers{said: "pong:"})
 	c.placing(t)
@@ -111,7 +109,7 @@ func TestASweepPicksUpAnEditedLimit(t *testing.T) {
 
 	// The author raises it and deploys. Nothing re-binds; a sweep re-reads the
 	// resource it is already serving.
-	res["rate_limit"] = map[string]any{"concurrent": 4}
+	res.rateLimit = "rate_limit:\n    concurrent: 4\n"
 	c.deploy(t, res)
 
 	require.Eventually(t, func() bool { return dial(t, sock) }, 5*time.Second, 20*time.Millisecond,

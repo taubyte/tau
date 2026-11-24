@@ -2,7 +2,6 @@ package database
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"testing"
 
@@ -13,23 +12,18 @@ import (
 	"github.com/taubyte/tau/services/manifests"
 )
 
-// declaring builds a declarations over one compiled project, so a test can ask
-// what a database IS without standing up a service to ask through.
-func declaring(t *testing.T, root map[string]any) *declarations {
+// declaring builds a declarations over one compiled project of database, declared
+// at path, so a test can ask what a database IS without standing up a service to
+// ask through.
+// declaring is the declarations of a project holding database at path, with the
+// documents beside it, by path.
+func declaring(t *testing.T, path, database string, beside ...string) *declarations {
 	t.Helper()
-
-	doc := map[string]any{
-		"object": root,
-		"indexes": map[string]any{
-			"projects/" + projectID + "/database/sessions/links": []any{
-				"branches/main/projects/" + projectID + "/database/" + kvID},
-			"projects/" + projectID + "/database/knowledge/links": []any{
-				"branches/main/projects/" + projectID + "/database/" + vectorID},
-		},
+	docs := map[string]string{"/project.yaml": projectYAML, path: database}
+	for i := 0; i+1 < len(beside); i += 2 {
+		docs[beside[i]] = beside[i+1]
 	}
-	raw, err := json.Marshal(doc)
-	require.NoError(t, err)
-
+	raw := compiledFrom(t, docs)
 	projects, err := manifests.NewCache(&published{revision: 1, object: raw}, specs.Load)
 	require.NoError(t, err)
 	return &declarations{projects: projects}
@@ -43,19 +37,8 @@ func sessions(t *testing.T, d *declarations) declared {
 }
 
 func TestPerModelDeclarationsTravelAsOptions(t *testing.T) {
-	d := declaring(t, map[string]any{
-		"id": projectID, "name": "shop",
-		"regions": []string{"region-1"},
-		"database": map[string]any{
-			vectorID: map[string]any{
-				"name": "knowledge", "type": "vector",
-				"vector": map[string]any{
-					"engine": "distributed", "consensus": "crdt",
-					"dimensions": float64(1536), "metric": "cosine",
-				},
-			},
-		},
-	})
+	d := declaring(t, "/database/knowledge.yaml",
+		"id: "+vectorID+"\nvector:\n    dimensions: 1536\n    metric: cosine\n    distributed:\n        consensus: crdt\n        size: 64MB\n")
 
 	// Reading a declaration is not agreeing to serve it.
 	got, err := d.of(context.Background(),
@@ -69,14 +52,9 @@ func TestPerModelDeclarationsTravelAsOptions(t *testing.T) {
 	require.NoError(t, got.serves(servedConsensus))
 }
 
-func TestAnUnwrittenConsensusIsTheDefault(t *testing.T) {
-	d := declaring(t, map[string]any{
-		"id": projectID, "name": "shop",
-		"database": map[string]any{kvID: map[string]any{
-			"name": "sessions", "type": "kv",
-			"kv": map[string]any{"engine": "distributed"},
-		}},
-	})
+func TestAConnectorWritesNoConsensusAndGetsTheDefault(t *testing.T) {
+	d := declaring(t, "/database/sessions.yaml", "id: "+kvID+"\nsql:\n    postgres:\n        host: db.example.com:5432\n        database: sessions\n"+
+		"        credentials:\n            name: dbpass\n", "/secret/dbpass.yaml", "id: 5a8d6c43-3b0e-4a34-9d2f-0c6f1e7b9a21\nrotation: 720h\n")
 
 	require.Equal(t, defaultConsensus, sessions(t, d).spec.Consensus)
 	require.Equal(t, defaultConsensus, sessions(t, d).wants())
@@ -84,13 +62,7 @@ func TestAnUnwrittenConsensusIsTheDefault(t *testing.T) {
 }
 
 func TestAConsensusThisNodeWasNotGivenIsRefusedByName(t *testing.T) {
-	d := declaring(t, map[string]any{
-		"id": projectID, "name": "shop",
-		"database": map[string]any{kvID: map[string]any{
-			"name": "ledger", "type": "kv",
-			"kv": map[string]any{"engine": "distributed", "consensus": "raft"},
-		}},
-	})
+	d := declaring(t, "/database/sessions.yaml", "id: "+kvID+"\nkv:\n    distributed:\n        consensus: raft\n        size: 64MB\n")
 
 	ledger := sessions(t, d)
 	require.ErrorIs(t, ledger.serves(servedConsensus), ErrConsensusUnserved)

@@ -2,7 +2,6 @@ package engine
 
 import (
 	"context"
-	"encoding/json"
 	"testing"
 
 	"strings"
@@ -124,8 +123,7 @@ func imported(t *testing.T, results ...importer.Result) *manifests.State {
 	obj, _, err := c.Compile(context.Background())
 	require.NoError(t, err)
 
-	raw, err := json.Marshal(obj.Flat())
-	require.NoError(t, err)
+	raw := encoded(t, mapped(t, obj))
 
 	store := manifests.NewMemStore()
 	reg, err := manifests.NewState(manifests.WithStore(store))

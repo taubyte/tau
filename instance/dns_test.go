@@ -1,7 +1,6 @@
 package instance
 
 import (
-	"encoding/json"
 	"net"
 	"strconv"
 	"testing"
@@ -100,7 +99,7 @@ func resolver(t *testing.T, n *composed) func(string, uint16) *dns.Msg {
 
 func TestAResolverLearnsTheProxysPortOverDns(t *testing.T) {
 	mn := peertest.Net(t)
-	n := serving(t, mn, projectDeclaringAProxy(nil))
+	n := serving(t, mn, projectDeclaringAProxy(t, ""))
 
 	require.Eventually(t, func() bool { return len(n.has.proxy.Serving()) == 1 }, 5*time.Second, 20*time.Millisecond)
 	sock := n.has.proxy.Serving()[0]
@@ -122,7 +121,7 @@ func TestAResolverLearnsTheProxysPortOverDns(t *testing.T) {
 
 func TestTheProxysNameResolvesToTheNodeServingIt(t *testing.T) {
 	mn := peertest.Net(t)
-	n := serving(t, mn, projectDeclaringAProxy(nil))
+	n := serving(t, mn, projectDeclaringAProxy(t, ""))
 
 	require.Eventually(t, func() bool { return len(n.has.proxy.Serving()) == 1 }, 5*time.Second, 20*time.Millisecond)
 	host := n.has.proxy.Serving()[0].Host
@@ -136,7 +135,7 @@ func TestTheProxysNameResolvesToTheNodeServingIt(t *testing.T) {
 
 func TestANameNothingServesIsServfail(t *testing.T) {
 	mn := peertest.Net(t)
-	n := serving(t, mn, projectDeclaringAProxy(nil))
+	n := serving(t, mn, projectDeclaringAProxy(t, ""))
 	ask := resolver(t, n)
 
 	require.Equal(t, dns.RcodeServerFailure, ask("nothing.example.com", dns.TypeA).Rcode)
@@ -151,7 +150,7 @@ func TestANodeRunningDnsAnswersOnItsAddresses(t *testing.T) {
 
 func TestADnsNodeSaysWhereItBound(t *testing.T) {
 	mn := peertest.Net(t)
-	n := serving(t, mn, projectDeclaringAProxy(nil))
+	n := serving(t, mn, projectDeclaringAProxy(t, ""))
 
 	addrs := n.has.dns.Addrs()
 	require.Len(t, addrs, 2, "udp and tcp, always: a truncated answer is retried over tcp")
@@ -183,53 +182,27 @@ func TestTheAddressesAClientIsGivenAreIPs(t *testing.T) {
 	require.LessOrEqual(t, len(addrs), len(h.Addrs()))
 }
 
-// withZone is a project declaring a zone it owns, and the records in it.
-func withZone(apex string, records []any) []byte {
-	doc := map[string]any{
-		"object": map[string]any{
-			"id":   projectID,
-			"name": "shop",
-			// The service is what the worker is asked to hold — see
-			// serving. A zone declares no workload of its own.
-			"package": map[string]any{
-				imagePackageID: map[string]any{"name": "postgres", "type": "oci",
-					"source": map[string]any{"kind": "image", "image": "ghcr.io/acme/postgres:16"}},
-			},
-			"service": map[string]any{
-				proxyAppID: map[string]any{
-					"name":    "db",
-					"package": map[string]any{"name": imagePackageID},
-				},
-			},
-			"zone": map[string]any{
-				zoneResourceID: map[string]any{"name": "own", "fqdn": apex, "records": records},
-			},
-		},
-		"indexes": map[string]any{
-			"projects/" + projectID + "/package/postgres/links": []any{
-				"branches/main/projects/" + projectID + "/package/" + imagePackageID},
-			"projects/" + projectID + "/service/db/links": []any{
-				"branches/main/projects/" + projectID + "/service/" + proxyAppID},
-			"projects/" + projectID + "/zone/own/links": []any{
-				"branches/main/projects/" + projectID + "/zone/" + zoneResourceID},
-		},
-	}
-
-	raw, err := json.Marshal(doc)
-	if err != nil {
-		panic(err)
-	}
-	return raw
+// withZone is a project declaring a zone it owns, and the records in it. The
+// service is what the worker is asked to hold — see serving. A zone declares no
+// workload of its own.
+func withZone(t testing.TB, apex string, records ...string) []byte {
+	t.Helper()
+	return compiledFrom(t, map[string]string{
+		"/project.yaml":       projectYAML,
+		"/package/image.yaml": imageOf("ghcr.io/acme/postgres:16"),
+		"/service/db.yaml":    "id: " + proxyAppID + "\n" + onAnImage(""),
+		"/zone/own.yaml":      "id: " + zoneResourceID + "\nfqdn: " + apex + "\nrecords:\n" + quoted(records),
+	})
 }
 
 const zoneResourceID = "0ce8bbbb-9922-822e-be03-9459185588f3"
 
 func TestAResolverGetsTheRecordsAProjectDeclares(t *testing.T) {
 	mn := peertest.Net(t)
-	n := serving(t, mn, withZone("example.com", []any{
+	n := serving(t, mn, withZone(t, "example.com",
 		"@ 3600 IN MX 10 mail.example.com.",
 		"www 300 IN A 1.2.3.4",
-	}), "example.com")
+	), "example.com")
 
 	ask := resolver(t, n)
 
@@ -245,7 +218,7 @@ func TestAResolverGetsTheRecordsAProjectDeclares(t *testing.T) {
 
 func TestANameDeepInAZoneFindsIt(t *testing.T) {
 	mn := peertest.Net(t)
-	n := serving(t, mn, withZone("example.com", []any{"a.b.c 300 IN TXT \"deep\""}), "example.com")
+	n := serving(t, mn, withZone(t, "example.com", "a.b.c 300 IN TXT \"deep\""), "example.com")
 
 	reply := resolver(t, n)("a.b.c.example.com", dns.TypeTXT)
 	require.Equal(t, dns.RcodeSuccess, reply.Rcode)

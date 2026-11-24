@@ -2,7 +2,6 @@ package worker
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"strconv"
 	"sync"
@@ -17,6 +16,7 @@ import (
 	taupeer "github.com/taubyte/tau/p2p/peer"
 	"github.com/taubyte/tau/p2p/peer/peertest"
 	"github.com/taubyte/tau/pkg/invoke"
+	"github.com/taubyte/tau/pkg/specs"
 	"github.com/taubyte/tau/services/manifests"
 	"github.com/taubyte/tau/services/worker/placement"
 )
@@ -42,64 +42,34 @@ type consumer struct {
 	// that is the branch where the dispatcher must not nack.
 	RetryEvery time.Duration
 
-	// Concurrency is `limits/concurrency` on the workload.
+	// Concurrency is `limits/concurrency`, which only a service declares: a
+	// consumer with one is a service rather than a function.
 	Concurrency int
 }
 
-// withConsumer is a project whose one function receives from one queue.
-func withConsumer(c consumer) []byte {
-	entry := map[string]any{"ops": []any{"receive"}}
-	if c.Path != "" {
-		entry["deliver"] = map[string]any{"path": c.Path}
-	}
-
-	workload := map[string]any{
-		"name":      "checkout",
-		"execution": map[string]any{"call": "handle", "memory": 33554432},
-		"package":   map[string]any{"name": codePackageID},
-		"sync":      map[string]any{"jobs": entry},
-	}
+// withConsumer is a project whose one function receives from one queue. Its
+// visibility timeout is a minute, so nothing expires mid-test.
+func withConsumer(t testing.TB, c consumer) []byte {
+	t.Helper()
+	at, runs, code := "/function/checkout.yaml", runsCode, codeYAML
 	if c.Concurrency > 0 {
-		workload["limits"] = map[string]any{"concurrency": float64(c.Concurrency)}
+		at, runs = "/service/checkout.yaml", servesCode+"limits:\n    concurrency: "+strconv.Itoa(c.Concurrency)+"\n"
+		code = "id: " + codePackageID + "\ntype: warp\n"
 	}
-
-	// A one-minute visibility timeout so nothing expires mid-test. The fields sit under
-	// the type's block, as `sync` is a typed kind.
-	queue := map[string]any{
-		"consensus":          "raft",
-		"visibility_timeout": float64(time.Minute),
-		"max_attempts":       float64(c.Attempts),
+	workload := "id: 6dfadd7a-8f79-882d-b5d2-099f33c4c7d8\n" + runs + "sync:\n    jobs:\n        ops: [receive]\n"
+	if c.Path != "" {
+		workload += "        deliver:\n            path: " + c.Path + "\n"
 	}
+	queue := "id: " + queueID + "\nqueue:\n    consensus: raft\n    visibility_timeout: 1m\n    max_attempts: " + strconv.Itoa(c.Attempts) + "\n"
 	if c.RetryEvery > 0 {
-		queue["retry"] = map[string]any{"interval": float64(c.RetryEvery)}
+		queue += "    retry:\n        interval: " + c.RetryEvery.String() + "\n"
 	}
-	target := map[string]any{"name": "jobs", "type": "queue", "queue": queue}
-
-	doc := map[string]any{
-		"object": map[string]any{
-			"id":      projectID,
-			"name":    "shop",
-			"package": map[string]any{codePackageID: map[string]any{"name": "code", "type": "wasm"}},
-			"function": map[string]any{
-				"6dfadd7a-8f79-882d-b5d2-099f33c4c7d8": workload,
-			},
-			"sync": map[string]any{queueID: target},
-		},
-		"indexes": map[string]any{
-			"projects/" + projectID + "/package/code/links": []any{
-				"branches/main/projects/" + projectID + "/package/" + codePackageID},
-			"projects/" + projectID + "/function/checkout/links": []any{
-				"branches/main/projects/" + projectID + "/function/6dfadd7a-8f79-882d-b5d2-099f33c4c7d8"},
-			"projects/" + projectID + "/sync/jobs/links": []any{
-				"branches/main/projects/" + projectID + "/sync/" + queueID},
-		},
-	}
-
-	raw, err := json.Marshal(doc)
-	if err != nil {
-		panic(err)
-	}
-	return raw
+	return compiledFrom(t, map[string]string{
+		"/project.yaml":      projectYAML,
+		"/package/code.yaml": code,
+		at:                   workload,
+		"/sync/jobs.yaml":    queue,
+	})
 }
 
 // depth is what the fixture's queue holds.
@@ -113,6 +83,12 @@ func depth(t *testing.T, n *node) (ready, claimed int) {
 // consuming is a node with a worker, a queue and a tier that answers.
 func consuming(t *testing.T, mn *taupeer.Mocknet, answers *answering, compiled []byte) (*node, *dispatcher) {
 	t.Helper()
+	return consumingAs(t, mn, answers, compiled, workerTarget())
+}
+
+// consumingAs is consuming, with target the workload resolved.
+func consumingAs(t *testing.T, mn *taupeer.Mocknet, answers *answering, compiled []byte, target specs.Address) (*node, *dispatcher) {
+	t.Helper()
 
 	n, _, _ := makeNode(t, mn, Config{Services: []string{Manifests, Worker, Primitives}},
 		WithRuntimes(answers), prebuilt())
@@ -125,7 +101,7 @@ func consuming(t *testing.T, mn *taupeer.Mocknet, answers *answering, compiled [
 	// The dispatcher drains what the worker HOLDS, and a project is held once
 	// something has resolved it — which is the enumeration rule, stated in
 	// services/worker/engine/consume.go and pinned by TestANodeDrainsOnlyWhatItHolds.
-	_, err = n.Worker().Resolve(t.Context(), workerTarget())
+	_, err = n.Worker().Resolve(t.Context(), target)
 	require.NoError(t, err)
 
 	// Start forms the primitives service's group in the background; the mock
@@ -152,7 +128,7 @@ func push(t *testing.T, n *node, id string, data []byte) {
 func TestAnItemPushedReachesTheConsumer(t *testing.T) {
 	mn := peertest.Net(t)
 	answers := &answering{name: "wasm", status: 200}
-	n, d := consuming(t, mn, answers, withConsumer(consumer{Attempts: 5}))
+	n, d := consuming(t, mn, answers, withConsumer(t, consumer{Attempts: 5}))
 
 	push(t, n, "job-1", []byte("do the thing"))
 	require.Equal(t, 1, d.step(t.Context()))
@@ -170,7 +146,7 @@ func TestAnItemPushedReachesTheConsumer(t *testing.T) {
 func TestTheDeliveryNamesItself(t *testing.T) {
 	mn := peertest.Net(t)
 	answers := &answering{name: "wasm", status: 204}
-	n, d := consuming(t, mn, answers, withConsumer(consumer{Attempts: 5}))
+	n, d := consuming(t, mn, answers, withConsumer(t, consumer{Attempts: 5}))
 
 	push(t, n, "job-7", []byte("x"))
 	require.Equal(t, 1, d.step(t.Context()))
@@ -184,7 +160,7 @@ func TestTheDeliveryNamesItself(t *testing.T) {
 func TestAnItemIsPostedWhereTheEntrySaid(t *testing.T) {
 	mn := peertest.Net(t)
 	answers := &answering{name: "wasm", status: 200}
-	n, d := consuming(t, mn, answers, withConsumer(consumer{Attempts: 5, Path: "/work"}))
+	n, d := consuming(t, mn, answers, withConsumer(t, consumer{Attempts: 5, Path: "/work"}))
 
 	push(t, n, "job-1", []byte("x"))
 	require.Equal(t, 1, d.step(t.Context()))
@@ -194,7 +170,7 @@ func TestAnItemIsPostedWhereTheEntrySaid(t *testing.T) {
 func TestAFailureWithNoIntervalWaitsOutTheVisibilityTimeout(t *testing.T) {
 	mn := peertest.Net(t)
 	answers := &answering{name: "wasm", status: 500}
-	n, d := consuming(t, mn, answers, withConsumer(consumer{Attempts: 5}))
+	n, d := consuming(t, mn, answers, withConsumer(t, consumer{Attempts: 5}))
 
 	push(t, n, "job-1", []byte("x"))
 	require.Equal(t, 1, d.step(t.Context()))
@@ -209,7 +185,7 @@ func TestAFailureWithNoIntervalWaitsOutTheVisibilityTimeout(t *testing.T) {
 func TestAConsumerThatRefusesGetsTheItemAgain(t *testing.T) {
 	mn := peertest.Net(t)
 	answers := &answering{name: "wasm", status: 500}
-	n, d := consuming(t, mn, answers, withConsumer(consumer{Attempts: 3, RetryEvery: time.Nanosecond}))
+	n, d := consuming(t, mn, answers, withConsumer(t, consumer{Attempts: 3, RetryEvery: time.Nanosecond}))
 
 	push(t, n, "job-1", []byte("x"))
 	require.Equal(t, 3, d.step(t.Context()), "an interval of a nanosecond is an author saying 'now'")
@@ -223,7 +199,7 @@ func TestAConsumerThatRefusesGetsTheItemAgain(t *testing.T) {
 func TestAnExhaustedItemStopsBeingDelivered(t *testing.T) {
 	mn := peertest.Net(t)
 	answers := &answering{name: "wasm", status: 500}
-	n, d := consuming(t, mn, answers, withConsumer(consumer{Attempts: 2, RetryEvery: time.Nanosecond}))
+	n, d := consuming(t, mn, answers, withConsumer(t, consumer{Attempts: 2, RetryEvery: time.Nanosecond}))
 
 	push(t, n, "job-1", []byte("x"))
 	for range 4 {
@@ -239,7 +215,7 @@ func TestAnExhaustedItemStopsBeingDelivered(t *testing.T) {
 func TestAnInvocationThatErrorsIsNotAnAcknowledgement(t *testing.T) {
 	mn := peertest.Net(t)
 	answers := &answering{name: "wasm", fail: true}
-	n, d := consuming(t, mn, answers, withConsumer(consumer{Attempts: 5, RetryEvery: time.Hour}))
+	n, d := consuming(t, mn, answers, withConsumer(t, consumer{Attempts: 5, RetryEvery: time.Hour}))
 
 	push(t, n, "job-1", []byte("x"))
 	require.Equal(t, 1, d.step(t.Context()))
@@ -255,7 +231,7 @@ func TestANodeDrainsOnlyWhatItHolds(t *testing.T) {
 		WithRuntimes(answers), prebuilt())
 
 	_, err := n.Manifests().Local().Publish(t.Context(), manifests.Publication{
-		Project: "shop", Environment: "prod", Revision: 1, Compiled: withConsumer(consumer{Attempts: 5}),
+		Project: "shop", Environment: "prod", Revision: 1, Compiled: withConsumer(t, consumer{Attempts: 5}),
 	})
 	require.NoError(t, err)
 
@@ -269,7 +245,7 @@ func TestANodeDrainsOnlyWhatItHolds(t *testing.T) {
 func TestAProjectThatConsumesNothingIsNotWalkedForItems(t *testing.T) {
 	mn := peertest.Net(t)
 	answers := &answering{name: "wasm", status: 200}
-	n, d := consuming(t, mn, answers, compiled())
+	n, d := consuming(t, mn, answers, compiled(t))
 
 	require.Empty(t, n.Worker().Consumers(t.Context()))
 	require.Equal(t, 0, d.step(t.Context()))
@@ -277,8 +253,10 @@ func TestAProjectThatConsumesNothingIsNotWalkedForItems(t *testing.T) {
 
 func TestConcurrencyIsTheWorkloadsOwnNumber(t *testing.T) {
 	mn := peertest.Net(t)
-	answers := &answering{name: "wasm", status: 200, block: make(chan struct{})}
-	n, d := consuming(t, mn, answers, withConsumer(consumer{Attempts: 5, Concurrency: 8}))
+	answers := &answering{name: "warp", status: 200, block: make(chan struct{})}
+	served := workerTarget()
+	served.Kind = specs.KindService
+	n, d := consumingAs(t, mn, answers, withConsumer(t, consumer{Attempts: 5, Concurrency: 8}), served)
 
 	require.Equal(t, 8, n.Worker().Consumers(t.Context())[0].Concurrency)
 
@@ -303,7 +281,7 @@ func TestConcurrencyIsTheWorkloadsOwnNumber(t *testing.T) {
 func TestNoDeclaredConcurrencyIsOneAtATime(t *testing.T) {
 	mn := peertest.Net(t)
 	answers := &answering{name: "wasm", status: 200}
-	n, _ := consuming(t, mn, answers, withConsumer(consumer{Attempts: 5}))
+	n, _ := consuming(t, mn, answers, withConsumer(t, consumer{Attempts: 5}))
 
 	require.Zero(t, n.Worker().Consumers(t.Context())[0].Concurrency)
 }
@@ -404,7 +382,7 @@ func (nowhere) Found() ([]libp2ppeer.ID, error) { return nil, nil }
 func TestADeliveryIsPlacedRatherThanRunWhereItWasClaimed(t *testing.T) {
 	mn := peertest.Net(t)
 	answers := &answering{name: "wasm", status: 200}
-	n, d := consuming(t, mn, answers, withConsumer(consumer{}))
+	n, d := consuming(t, mn, answers, withConsumer(t, consumer{}))
 
 	placed, err := placement.New(n.host.Host(), nowhere{}, nowhere{})
 	require.NoError(t, err)
@@ -424,7 +402,7 @@ func TestADeliveryIsPlacedRatherThanRunWhereItWasClaimed(t *testing.T) {
 func TestANodeThatCanOnlyReachItselfStillRunsWhatItHolds(t *testing.T) {
 	mn := peertest.Net(t)
 	answers := &answering{name: "wasm", status: 200}
-	n, d := consuming(t, mn, answers, withConsumer(consumer{}))
+	n, d := consuming(t, mn, answers, withConsumer(t, consumer{}))
 	n.workers = nil
 
 	push(t, n, "1", []byte("hello"))

@@ -5,7 +5,6 @@ package dream_test
 import (
 	"bytes"
 	"context"
-	"encoding/json"
 	"fmt"
 	"maps"
 	"net/http"
@@ -28,6 +27,7 @@ import (
 	"github.com/taubyte/tau/pkg/git/repokey"
 	"github.com/taubyte/tau/pkg/invoke"
 	plmv1 "github.com/taubyte/tau/pkg/proto/gen/tau/plm/v1"
+	pb "github.com/taubyte/tau/pkg/proto/gen/tau/project/v1"
 	"github.com/taubyte/tau/pkg/raft"
 	"github.com/taubyte/tau/pkg/specs"
 	schema "github.com/taubyte/tau/pkg/tcc/taubyte/v2/schema"
@@ -68,17 +68,16 @@ func (a artifacts) of(label string) []byte {
 	return a[""]
 }
 
-// project compiles a project under projects/ and returns the published bytes, the
-// object they came from (for idOf), and what each package it runs builds to, by
-// package name. The compiled document is not touched.
-func project(t *testing.T, name string, components artifacts) ([]byte, map[string]any, map[string][]byte) {
+// project compiles a project under projects/ and returns what it compiled to (for
+// idOf), and what each package it runs builds to, by package name.
+func project(t *testing.T, name string, components artifacts) (*pb.Compiled, map[string][]byte) {
 	t.Helper()
 	return projectAs(t, name, components, schema.WithNoRegions())
 }
 
 // projectAs is project placed by the Regions given: WithNoRegions for the corpus,
 // or WithRegion("region-1") for one region of a larger cloud.
-func projectAs(t testing.TB, name string, components artifacts, regions schema.Regions) ([]byte, map[string]any, map[string][]byte) {
+func projectAs(t testing.TB, name string, components artifacts, regions schema.Regions) (*pb.Compiled, map[string][]byte) {
 	t.Helper()
 
 	// It is compiled before the cloud issues the project its id.
@@ -91,73 +90,84 @@ func projectAs(t testing.TB, name string, components artifacts, regions schema.R
 	obj, _, err := c.Compile(context.Background())
 	require.NoError(t, err)
 
-	flat := obj.Flat()
-	root, ok := flat["object"].(map[string]any)
-	require.True(t, ok, "%s compiled to something with no object in it", name)
-
 	// Placement is the platform's answer; a corpus project writes no `regions`.
-	for _, f := range schema.Place(flat, schema.WithRegions(regions)) {
+	for _, f := range schema.Place(obj.Flat(), schema.WithRegions(regions)) {
 		require.NotEqual(t, schema.Broken, f.Severity, "%s: %s", name, f)
 	}
 
+	compiled, err := specs.Map(obj)
+	require.NoError(t, err)
+	root := compiled.GetObject()
+	require.NotNil(t, root, "%s compiled to something with no object in it", name)
+
 	// WHAT RUNS IS A PACKAGE, built under the package's name; the workload naming it
 	// is what the author's label says to run.
-	packages, _ := root["package"].(map[string]any)
 	pointed := map[string][]byte{}
 	runs := 0
-	// A NAMESPACE HOLDS WORKLOADS TOO, and runs a package at the project's root.
-	var walk func(scope map[string]any)
-	walk = func(scope map[string]any) {
-		for group, v := range scope {
-			instances, ok := v.(map[string]any)
-			if !ok {
-				continue
-			}
-			for _, v := range instances {
-				res, ok := v.(map[string]any)
-				if !ok {
-					continue
-				}
-				if group == "namespace" {
-					walk(res)
-					continue
-				}
-				ref, ok := res["package"].(map[string]any)
-				if !ok {
-					continue
-				}
-				pkgID, _ := ref["name"].(string)
-				if pkgID == "" {
-					// A shell's reference that names nothing, such as a workflow's: it runs
-					// nothing itself.
-					continue
-				}
-				pkg, ok := packages[pkgID].(map[string]any)
-				require.True(t, ok, "%s: %v runs package %s, which is not at the project's root", name, res["name"], pkgID)
-				// An image is its own artifact, read straight off the package, and a builtin
-				// ships with the runtime, so nothing is staged for either.
-				if src, ok := pkg["source"].(map[string]any); ok && (src["kind"] == "image" || src["kind"] == "builtin") {
-					runs++
-					continue
-				}
-				label, _ := res["name"].(string)
-				code := components.of(label)
-				require.NotEmpty(t, code, "%s names %q and nothing was handed in for it", name, label)
-				pkgName, _ := pkg["name"].(string)
-				if held, built := pointed[pkgName]; built {
-					require.Equal(t, held, code, "%s: two workloads run one package and were handed different builds", name)
-				}
-				pointed[pkgName] = code
-				runs++
-			}
+	for _, w := range runnersIn(root) {
+		pkg, ok := root.GetPackage()[w.pkg]
+		require.True(t, ok, "%s: %s runs package %s, which is not at the project's root", name, w.label, w.pkg)
+		// An image is its own artifact, read straight off the package, and a builtin
+		// ships with the runtime, so nothing is staged for either.
+		if kind := pkg.GetSource().GetKind(); kind == specs.PackageSourceKindImage || kind == specs.PackageSourceKindBuiltin {
+			runs++
+			continue
+		}
+		code := components.of(w.label)
+		require.NotEmpty(t, code, "%s names %q and nothing was handed in for it", name, w.label)
+		if held, built := pointed[pkg.GetName()]; built {
+			require.Equal(t, held, code, "%s: two workloads run one package and were handed different builds", name)
+		}
+		pointed[pkg.GetName()] = code
+		runs++
+	}
+	require.NotZero(t, runs, "%s has nothing to run", name)
+	return compiled, pointed
+}
+
+// runner is a workload as what it runs is named: its label, and its package's id.
+type runner struct{ label, pkg string }
+
+// holder is a scope of a compiled project, the root or a namespace: what holds
+// workloads.
+type holder interface {
+	GetFunction() map[string]*pb.Function
+	GetService() map[string]*pb.Service
+	GetWorker() map[string]*pb.Worker
+	GetSandbox() map[string]*pb.Sandbox
+	GetWebsite() map[string]*pb.Website
+	GetNamespace() map[string]*pb.Namespace
+}
+
+// runnersIn is every workload in scope and the namespaces under it that names a
+// package. A namespace holds workloads too, and runs a package at the project's
+// root.
+func runnersIn(scope holder) []runner {
+	var out []runner
+	add := func(label string, pkg *pb.PackageBlock) {
+		if pkg.GetName() != "" {
+			out = append(out, runner{label, pkg.GetName()})
 		}
 	}
-	walk(root)
-	require.NotZero(t, runs, "%s has nothing to run", name)
-
-	raw, err := json.Marshal(flat)
-	require.NoError(t, err)
-	return raw, root, pointed
+	for _, w := range scope.GetFunction() {
+		add(w.GetName(), w.GetPackage())
+	}
+	for _, w := range scope.GetService() {
+		add(w.GetName(), w.GetPackage())
+	}
+	for _, w := range scope.GetWorker() {
+		add(w.GetName(), w.GetPackage())
+	}
+	for _, w := range scope.GetSandbox() {
+		add(w.GetName(), w.GetPackage())
+	}
+	for _, w := range scope.GetWebsite() {
+		add(w.GetName(), w.GetPackage())
+	}
+	for _, ns := range scope.GetNamespace() {
+		out = append(out, runnersIn(ns)...)
+	}
+	return out
 }
 
 // lastSaid renders whatever the last attempt answered, at the moment the
@@ -175,7 +185,7 @@ type running struct {
 
 	// object is the compiled project this cloud was published, kept so a
 	// test can ask what a label became rather than say it — see idOf.
-	object map[string]any
+	object *pb.Compiled
 }
 
 // function is one of the project's functions, addressed with the fields the gateway
@@ -219,22 +229,11 @@ func (r *running) onCarrying(ctx context.Context, at specs.Address, method, path
 // restated, since a stale id would read like an unready cloud.
 func (r *running) idOf(t *testing.T, group, label string) string {
 	t.Helper()
-
-	in, ok := r.object[group].(map[string]any)
-	require.True(t, ok, "the project compiled no %s at all", group)
-
-	for id, v := range in {
-		res, ok := v.(map[string]any)
-		if !ok {
-			continue
-		}
-		if res["name"] == label {
-			return id
-		}
-	}
-
-	require.FailNowf(t, "nothing compiled under that label", "no %s is named %q", group, label)
-	return ""
+	p, err := specs.Of(r.object)
+	require.NoError(t, err)
+	_, id, err := p.Resource(nil, group, label)
+	require.NoError(t, err, "no %s is named %q", group, label)
+	return id
 }
 
 // deployed names one project for a cloud: the corpus directory, whose
@@ -258,17 +257,16 @@ func publish(t testing.TB, u *nodeDream.Cloud, pids []string, at deployed, compo
 	if regions == nil {
 		regions = schema.WithNoRegions()
 	}
-	_, obj, built := projectAs(t, at.name, components, regions)
+	obj, built := projectAs(t, at.name, components, regions)
 	project, outcome := build(t, u, at.name, at.name, built)
-	packages, _ := obj["package"].(map[string]any)
 
 	out := make([]*running, 0, len(pids))
 	for _, id := range pids {
 		n := nodeOf(t, u, id)
 		// WHAT WAS BUILT REACHES EVERY NODE through what its worker looks it up in, so a
 		// node is handed over once it reads each package's build.
-		for pkgID, v := range packages {
-			if _, ran := built[nameOf(v)]; !ran {
+		for pkgID, pkg := range obj.GetObject().GetPackage() {
+			if _, ran := built[pkg.GetName()]; !ran {
 				continue
 			}
 			require.Eventually(t, func() bool {
@@ -279,12 +277,6 @@ func publish(t testing.TB, u *nodeDream.Cloud, pids []string, at deployed, compo
 		out = append(out, &running{node: n, host: at.host, project: project, object: obj})
 	}
 	return out
-}
-
-func nameOf(v any) string {
-	res, _ := v.(map[string]any)
-	name, _ := res["name"].(string)
-	return name
 }
 
 // build is the project under projects/name, its tree at dir, imported into u and
@@ -371,16 +363,14 @@ func gitSources(t testing.TB, name string) map[string]string {
 	require.NoError(t, err)
 	obj, _, err := c.Compile(context.Background())
 	require.NoError(t, err)
-	root, _ := obj.Flat()["object"].(map[string]any)
-	packages, _ := root["package"].(map[string]any)
+	compiled, err := specs.Map(obj)
+	require.NoError(t, err)
 	out := map[string]string{}
-	for _, v := range packages {
-		pkg, _ := v.(map[string]any)
-		source, _ := pkg["source"].(map[string]any)
-		if git, _ := source["git"].(string); git != "" {
+	for _, pkg := range compiled.GetObject().GetPackage() {
+		if git := pkg.GetSource().GetGit(); git != "" {
 			key, err := repokey.Parse(git)
 			require.NoError(t, err)
-			out[nameOf(pkg)] = key.String()
+			out[pkg.GetName()] = key.String()
 		}
 	}
 	return out

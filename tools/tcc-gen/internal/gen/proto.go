@@ -31,8 +31,9 @@ type Wire struct {
 	Proto, Package string
 	// GoImport is the Go package protoc-gen-go makes of it.
 	GoImport string
-	// Mapper is the Go file the mapper is written to, in package MapperPackage.
-	Mapper, MapperPackage string
+	// Mapper is the Go file the mapper is written to, in package MapperPackage,
+	// and MapperTests its tests.
+	Mapper, MapperPackage, MapperTests string
 }
 
 const (
@@ -445,7 +446,8 @@ func RenderMapper(root *engine.Node, wire Wire) ([]byte, error) {
 		fmt.Fprintf(&objects, "\t\tcase %q:\n", r.Key)
 		w.recordInto(&objects, r.Type, "c", "k", "out."+goFieldName(protoName([]string{r.Key})))
 	}
-	fmt.Fprintf(&b, "// Map is a compiled object as its message.\nfunc Map(o object.Object[object.Refrence]) (*pb.%s, error) {\n\ts := mapping.Object(o)\n\tat := \"\"\n\tout := &pb.%s{}\n", compiledMessage, compiledMessage)
+	fmt.Fprintf(&b, "// Map is a compiled object as its message.\nfunc Map(o object.Object[object.Refrence]) (*pb.%s, error) {\n\treturn MapSource(mapping.Object(o))\n}\n\n", compiledMessage)
+	fmt.Fprintf(&b, "// MapSource is Map over any source of a compiled object: one decoded, or a\n// region's view of one.\nfunc MapSource(s mapping.Source) (*pb.%s, error) {\n\tat := \"\"\n\tout := &pb.%s{}\n", compiledMessage, compiledMessage)
 	writeArms(&b, "", objects.String())
 	b.WriteString("\treturn out, nil\n}\n\n")
 

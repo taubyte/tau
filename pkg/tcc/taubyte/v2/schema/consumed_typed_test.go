@@ -15,7 +15,7 @@ import (
 
 // Follows a consumer through pkg/specs' generated types (`specs.ReadGateway(r)`
 // then `gw.Route.Path`). A named field is a key read, with the key taken off the
-// generated reader. A value is a generated type when a ReadX produced it, it was
+// generated key constants. A value is a generated type when a ReadX produced it, it was
 // declared as one, or it was reached through one; not a type checker, but a
 // missed read surfaces as an unread attribute.
 
@@ -45,78 +45,84 @@ func generatedTypes(t *testing.T, root string) genTypes {
 	return generated
 }
 
+// readGenerated takes each generated type's fields off its struct and the key
+// each is read at off its `<Type>Key<Field>` constant. A block's keys are spelled
+// from the reader it sits in; an entry's from the entry, which is read under its
+// field's key.
 func readGenerated(file *ast.File) genTypes {
-	out := genTypes{}
+	readers := map[string]bool{}
+	keys := map[string]string{}
+	structs := map[string]*ast.StructType{}
 	for _, declared := range file.Decls {
-		function, ok := declared.(*ast.FuncDecl)
-		if !ok || function.Recv != nil || function.Body == nil || !strings.HasPrefix(function.Name.Name, "Read") {
-			continue
-		}
-		name := strings.TrimPrefix(function.Name.Name, "Read")
-		fields := map[string]genField{}
-		lists := map[string][]string{}
-		ast.Inspect(function.Body, func(node ast.Node) bool {
-			if loop, ok := node.(*ast.RangeStmt); ok {
-				if call, ok := loop.X.(*ast.CallExpr); ok {
-					if value, ok := loop.Value.(*ast.Ident); ok {
-						lists[value.Name] = append(literalPath(call), "*")
+		switch value := declared.(type) {
+		case *ast.FuncDecl:
+			if value.Recv == nil && strings.HasPrefix(value.Name.Name, "Read") {
+				readers[strings.TrimPrefix(value.Name.Name, "Read")] = true
+			}
+		case *ast.GenDecl:
+			for _, spec := range value.Specs {
+				switch spec := spec.(type) {
+				case *ast.TypeSpec:
+					if st, ok := spec.Type.(*ast.StructType); ok {
+						structs[spec.Name.Name] = st
+					}
+				case *ast.ValueSpec:
+					for i, name := range spec.Names {
+						if i < len(spec.Values) {
+							if text, ok := stringLit(spec.Values[i]); ok {
+								keys[name.Name] = text
+							}
+						}
 					}
 				}
 			}
-			assign, ok := node.(*ast.AssignStmt)
-			if !ok || len(assign.Lhs) == 0 {
-				return true
+		}
+	}
+
+	out := genTypes{}
+	for name, st := range structs {
+		if !readers[name] {
+			continue
+		}
+		fields := map[string]genField{}
+		for _, field := range st.Fields.List {
+			for _, fieldName := range field.Names {
+				key, ok := keys[name+"Key"+fieldName.Name]
+				if !ok {
+					continue
+				}
+				path := strings.Split(key, "/")
+				sub, many := generatedElem(field.Type, readers)
+				switch {
+				case sub == "":
+					fields[fieldName.Name] = genField{leaf: path}
+				case many:
+					fields[fieldName.Name] = genField{sub: sub, prefix: append(path, "*")}
+				default:
+					fields[fieldName.Name] = genField{sub: sub}
+				}
 			}
-			target := assign.Lhs[0]
-			if index, ok := target.(*ast.IndexExpr); ok {
-				target = index.X
-			}
-			field, ok := target.(*ast.SelectorExpr)
-			if !ok || field.Sel.Name == "Declared" {
-				return true
-			}
-			for _, right := range assign.Rhs {
-				ast.Inspect(right, func(node ast.Node) bool {
-					call, ok := node.(*ast.CallExpr)
-					if !ok {
-						return true
-					}
-					if callee, ok := call.Fun.(*ast.Ident); ok && strings.HasPrefix(callee.Name, "Read") && len(call.Args) == 1 {
-						var prefix []string
-						switch arg := call.Args[0].(type) {
-						case *ast.CallExpr:
-							prefix = pathsOf(arg, nil, nil)[0]
-						case *ast.Ident:
-							prefix = lists[arg.Name]
-						}
-						fields[field.Sel.Name] = genField{sub: strings.TrimPrefix(callee.Name, "Read"), prefix: prefix}
-						return false
-					}
-					method, ok := call.Fun.(*ast.SelectorExpr)
-					if !ok || method.Sel.Name == "Has" {
-						return true
-					}
-					if _, held := fields[field.Sel.Name]; !held {
-						fields[field.Sel.Name] = genField{leaf: pathsOf(call, nil, nil)[0]}
-					}
-					return false
-				})
-			}
-			return true
-		})
+		}
 		out[name] = fields
 	}
 	return out
 }
 
-func literalPath(call *ast.CallExpr) []string {
-	var out []string
-	for _, arg := range call.Args {
-		if text, ok := stringLit(arg); ok {
-			out = append(out, text)
+// generatedElem is the generated type a field holds, and whether it holds many.
+func generatedElem(e ast.Expr, readers map[string]bool) (string, bool) {
+	switch value := e.(type) {
+	case *ast.Ident:
+		if readers[value.Name] {
+			return value.Name, false
 		}
+	case *ast.ArrayType:
+		sub, _ := generatedElem(value.Elt, readers)
+		return sub, sub != ""
+	case *ast.MapType:
+		sub, _ := generatedElem(value.Value, readers)
+		return sub, sub != ""
 	}
-	return out
+	return "", false
 }
 
 // bound is what a name or an expression is: a generated type, read under a
@@ -151,8 +157,8 @@ func typedPackageOf(dir string, types genTypes) typedPackage {
 		if entry.IsDir() || !strings.HasSuffix(entry.Name(), ".go") || strings.HasSuffix(entry.Name(), "_test.go") {
 			continue
 		}
-		file, err := parser.ParseFile(token.NewFileSet(), filepath.Join(dir, entry.Name()), nil, 0)
-		if err != nil {
+		file, err := parser.ParseFile(token.NewFileSet(), filepath.Join(dir, entry.Name()), nil, parser.ParseComments)
+		if err != nil || generatedHeader(file) {
 			continue
 		}
 		alias := specsAlias(file)
@@ -183,8 +189,16 @@ func typedPackageOf(dir string, types genTypes) typedPackage {
 	return out
 }
 
-// specsAlias is the name a file imports pkg/specs under, or "" when it does not.
+// local is the alias of a file in pkg/specs itself, which names its own types and
+// readers unqualified.
+const local = "."
+
+// specsAlias is the name a file imports pkg/specs under, local for a file of
+// pkg/specs, or "" when it does neither.
 func specsAlias(file *ast.File) string {
+	if file.Name.Name == "specs" {
+		return local
+	}
 	for _, imported := range file.Imports {
 		if imported.Path.Value != specsImportPath {
 			continue
@@ -201,6 +215,10 @@ func specsAlias(file *ast.File) string {
 // collection of entries is read the way one entry is.
 func typeName(e ast.Expr, alias string, types genTypes) string {
 	switch value := e.(type) {
+	case *ast.Ident:
+		if _, ok := types[value.Name]; ok && alias == local {
+			return value.Name
+		}
 	case *ast.SelectorExpr:
 		if pkg, ok := value.X.(*ast.Ident); ok && pkg.Name == alias {
 			if _, ok := types[value.Sel.Name]; ok {
@@ -274,6 +292,11 @@ func typedReadsIn(file *ast.File, pkg typedPackage, types genTypes) map[string]b
 						return bound{typ: typ}, true
 					}
 				case *ast.Ident:
+					if typ := strings.TrimPrefix(fun.Name, "Read"); alias == local && typ != fun.Name {
+						if _, ok := types[typ]; ok {
+							return bound{typ: typ}, true
+						}
+					}
 					if typ, ok := pkg.results[fun.Name]; ok {
 						return bound{typ: typ}, true
 					}

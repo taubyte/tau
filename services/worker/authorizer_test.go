@@ -118,29 +118,13 @@ const validatorID = "6dfadd7a-8f79-882d-b5d2-099f33c4c7d8"
 // withValidator is a project whose one function is the control a target names —
 // a store's instance validator, or a route's guard. It is the SAME function
 // either way, which is the property both of those resolve paths rest on.
-func withValidator() []byte {
-	return []byte(`{
-		"object": {
-			"id": "` + projectID + `",
-			"name": "shop",
-			"package": {
-				"` + codePackageID + `": {"name": "code", "type": "wasm"}
-			},
-			"function": {
-				"` + validatorID + `": {
-					"name": "may-open",
-					"execution": {"call": "handle", "memory": 33554432},
-					"package": {"name": "` + codePackageID + `"}
-				}
-			}
-		},
-		"indexes": {
-			"projects/` + projectID + `/package/code/links": [
-				"branches/main/projects/` + projectID + `/package/` + codePackageID + `"],
-			"projects/` + projectID + `/function/may-open/links": [
-				"branches/main/projects/` + projectID + `/function/` + validatorID + `"]
-		}
-	}`)
+func withValidator(t testing.TB) []byte {
+	t.Helper()
+	return compiledFrom(t, map[string]string{
+		"/project.yaml":           projectYAML,
+		"/package/code.yaml":      codeYAML,
+		"/function/may-open.yaml": "id: " + validatorID + "\n" + runsCode,
+	})
 }
 
 // guarding stands in for the component tier here the way services/worker/admit's own double
@@ -188,7 +172,7 @@ func guardingNode(t *testing.T, mn *taupeer.Mocknet, answers *guarding) (*node, 
 	n.decider = answers
 
 	_, err := n.Manifests().Local().Publish(t.Context(), manifests.Publication{
-		Project: "shop", Environment: "prod", Revision: 1, Compiled: withValidator(),
+		Project: "shop", Environment: "prod", Revision: 1, Compiled: withValidator(t),
 	})
 	require.NoError(t, err)
 

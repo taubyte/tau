@@ -2,29 +2,45 @@ package specs_test
 
 import (
 	"testing"
-	"time"
 
 	"github.com/stretchr/testify/require"
 
+	pb "github.com/taubyte/tau/pkg/proto/gen/tau/project/v1"
 	"github.com/taubyte/tau/pkg/specs"
 )
 
 // What a real compile cannot produce: a truncated object, an index entry pointing at
-// nothing, a value of the wrong type. A reader must not panic on them.
+// nothing. A reader must not panic on them.
+
+// published is a compiled object as the bytes manifests holds, read back.
+func published(t *testing.T, doc *pb.Compiled) (*specs.Project, error) {
+	t.Helper()
+	b, err := specs.Encode(doc)
+	require.NoError(t, err)
+	return specs.Load(b)
+}
+
+func indexed(root *pb.Root, index map[string][]string) *pb.Compiled {
+	doc := &pb.Compiled{Object: root, Indexes: map[string]*pb.Strings{}}
+	for k, links := range index {
+		doc.Indexes[k] = &pb.Strings{Values: links}
+	}
+	return doc
+}
 
 func TestBytesThatAreNotACompiledProject(t *testing.T) {
-	_, err := specs.Load([]byte("{not json"))
+	_, err := specs.Load([]byte{0xff})
 	require.Error(t, err)
 
-	_, err = specs.Load([]byte(`{"indexes":{}}`))
+	_, err = published(t, &pb.Compiled{Indexes: map[string]*pb.Strings{}})
 	require.ErrorIs(t, err, specs.ErrNoObject)
 
-	_, err = specs.Load([]byte(`{"object":{"name":"shop"}}`))
+	_, err = published(t, &pb.Compiled{Object: &pb.Root{Name: "shop"}})
 	require.ErrorIs(t, err, specs.ErrNoID, "an object with no id cannot be indexed under one")
 
 	// An object with no index at all loads: it is a project with nothing in it,
 	// which is different from a broken one.
-	p, err := specs.Load([]byte(`{"object":{"id":"p1","name":"shop"}}`))
+	p, err := published(t, &pb.Compiled{Object: &pb.Root{Id: "p1", Name: "shop"}})
 	require.NoError(t, err)
 	require.Equal(t, "p1", p.ID())
 	require.Equal(t, "shop", p.Name())
@@ -35,18 +51,18 @@ func TestBytesThatAreNotACompiledProject(t *testing.T) {
 
 func TestAnIndexEntryThatNamesNothing(t *testing.T) {
 	type testCase struct {
-		name string
-		doc  string
+		name   string
+		target string
 	}
 	for _, c := range []testCase{
-		{"not a path at all", `{"object":{"id":"p1"},"indexes":{"projects/p1/function/f/links":["nonsense"]}}`},
-		{"the wrong prefix", `{"object":{"id":"p1"},"indexes":{"projects/p1/function/f/links":["a/b/c/d/e"]}}`},
-		{"a path into an empty object", `{"object":{"id":"p1"},"indexes":{"projects/p1/function/f/links":["branches/main/projects/p1/function/rid"]}}`},
+		{"not a path at all", "nonsense"},
+		{"the wrong prefix", "a/b/c/d/e"},
+		{"a path into an empty object", "branches/main/projects/p1/function/rid"},
+		{"a path that stops at a kind", "branches/main/projects/p1/function"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
-			p, err := specs.Load([]byte(c.doc))
+			p, err := published(t, indexed(&pb.Root{Id: "p1"}, map[string][]string{"projects/p1/function/f/links": {c.target}}))
 			require.NoError(t, err)
-
 			_, _, err = p.Resource(nil, "function", "f")
 			require.ErrorIs(t, err, specs.ErrBadIndex)
 		})
@@ -54,135 +70,51 @@ func TestAnIndexEntryThatNamesNothing(t *testing.T) {
 }
 
 func TestAMalformedNamespaceLink(t *testing.T) {
-	p, err := specs.Load([]byte(`{"object":{"id":"p1"},"indexes":{"projects/p1/namespace/shop/links":[""]}}`))
+	p, err := published(t, indexed(&pb.Root{Id: "p1"}, map[string][]string{"projects/p1/namespace/shop/links": {""}}))
 	require.NoError(t, err)
-
 	_, _, err = p.Resource([]string{"shop"}, "function", "f")
 	require.ErrorIs(t, err, specs.ErrBadIndex)
 }
 
 func TestAnIndexEntryWithNoLinks(t *testing.T) {
-	p, err := specs.Load([]byte(`{"object":{"id":"p1"},"indexes":{
-		"projects/p1/function/f/links": [],
-		"projects/p1/function/g/links": [17],
-		"projects/p1/function/i/links": "not a list",
-		"projects/p1/function/h":       ["branches/main/projects/p1/function/rid"]
-	}}`))
+	p, err := published(t, indexed(&pb.Root{Id: "p1"}, map[string][]string{
+		"projects/p1/function/f/links": {},
+		"projects/p1/function/h":       {"branches/main/projects/p1/function/rid"},
+	}))
 	require.NoError(t, err)
-
 	names, err := p.Names(nil, "function")
 	require.NoError(t, err)
 	require.Empty(t, names, "an entry with nothing usable in it is not a resource")
 }
 
 func TestTheLastLinkIsTheCurrentOne(t *testing.T) {
-	p, err := specs.Load([]byte(`{
-		"object":{"id":"p1","function":{"old":{"name":"f","source":{"image":"v1"}},"new":{"name":"f","source":{"image":"v2"}}}},
-		"indexes":{"projects/p1/function/f/links":[
-			"branches/main/projects/p1/function/old",
-			"branches/main/projects/p1/function/new"
-		]}}`))
+	p, err := published(t, indexed(&pb.Root{Id: "p1", Package: map[string]*pb.Package{
+		"old": {Name: "f", Source: &pb.PackageSource{Image: "v1"}},
+		"new": {Name: "f", Source: &pb.PackageSource{Image: "v2"}},
+	}}, map[string][]string{"projects/p1/package/f/links": {
+		"branches/main/projects/p1/package/old",
+		"branches/main/projects/p1/package/new",
+	}}))
 	require.NoError(t, err)
-
-	r, id, err := p.Resource(nil, "function", "f")
+	r, id, err := p.Resource(nil, "package", "f")
 	require.NoError(t, err)
 	require.Equal(t, "new", id)
-	require.Equal(t, "v2", r.String("source", "image"))
+	require.Equal(t, "v2", specs.ReadPackage(r).Source.Image)
 }
 
 func TestABranchWithASlashInItStaysOneSegment(t *testing.T) {
-	p, err := specs.Load([]byte(`{
-		"object":{"id":"p1","function":{"rid":{"name":"f"}}},
-		"indexes":{"projects/p1/function/f/links":["branches/release%2F1.2/projects/p1/function/rid"]}}`))
+	p, err := published(t, indexed(&pb.Root{Id: "p1", Function: map[string]*pb.Function{"rid": {Name: "f"}}},
+		map[string][]string{"projects/p1/function/f/links": {"branches/release%2F1.2/projects/p1/function/rid"}}))
 	require.NoError(t, err)
-
 	_, id, err := p.Resource(nil, "function", "f")
 	require.NoError(t, err)
 	require.Equal(t, "rid", id)
 }
 
-func TestTheAccessorsRefuseTheWrongType(t *testing.T) {
-	p, err := specs.Load([]byte(`{
-		"object":{"id":"p1","function":{"rid":{
-			"name":"f",
-			"execution":{"memory":128,"timeout":3000000000,"call":"handle"},
-			"enabled":true,
-			"egress":["a.example.com", 7, "b.example.com"],
-			"ports":{"http":{"number":8080}}
-		}}},
-		"indexes":{"projects/p1/function/f/links":["branches/main/projects/p1/function/rid"]}}`))
-	require.NoError(t, err)
-
-	r, _, err := p.Resource(nil, "function", "f")
-	require.NoError(t, err)
-
-	require.True(t, r.Has("execution", "memory"))
-	require.False(t, r.Has("execution", "nope"))
-	require.False(t, r.Has("name", "deeper", "than", "a", "string"))
-
-	mem, ok := r.Int("execution", "memory")
-	require.True(t, ok)
-	require.Equal(t, int64(128), mem)
-
-	_, ok = r.Int("execution", "call")
-	require.False(t, ok, "a string is not a number")
-
-	_, ok = r.Int("execution", "missing")
-	require.False(t, ok)
-
-	d, ok := r.Duration("execution", "timeout")
-	require.True(t, ok)
-	require.Equal(t, 3*time.Second, d)
-
-	_, ok = r.Duration("execution", "call")
-	require.False(t, ok)
-
-	on, ok := r.Bool("enabled")
-	require.True(t, ok)
-	require.True(t, on)
-
-	_, ok = r.Bool("name")
-	require.False(t, ok)
-
-	// A list with something that is not a string in it keeps the strings and
-	// drops the rest, rather than refusing the whole list or carrying a value
-	// no consumer can use.
-	require.Equal(t, []string{"a.example.com", "b.example.com"}, r.Strings("egress"))
-	require.Nil(t, r.Strings("name"), "a string is not a list of them")
-	require.Nil(t, r.Strings("missing"))
-
-	require.Equal(t, []string{"http"}, r.Keys("ports"))
-	require.Empty(t, r.Keys("missing"))
-	require.Empty(t, r.Sub("name"), "a string has no sub-block")
-	require.Equal(t, "", r.String("execution", "memory"))
-}
-
-func TestAListIsNotAMap(t *testing.T) {
-	p, err := specs.Load([]byte(`{
-		"object":{"id":"p1","gateway":{"rid":{
-			"name":"g",
-			"transformers":[
-				{"name":"redact","fail":"closed"},
-				{"name":"tier-header","fail":"open","namespace":"/shop"},
-				"not a block"
-			],
-			"ports":{"http":{"number":8080}},
-			"name_only":"a string"
-		}}},
-		"indexes":{"projects/p1/gateway/g/links":["branches/main/projects/p1/gateway/rid"]}}`))
-	require.NoError(t, err)
-
-	r, _, err := p.Resource(nil, "gateway", "g")
-	require.NoError(t, err)
-
-	list := r.List("transformers")
-	require.Len(t, list, 2, "the entry that is not a block is dropped, the blocks are kept in order")
-	require.Equal(t, "redact", list[0].String("name"))
-	require.Equal(t, "closed", list[0].String("fail"))
-	require.Equal(t, "/shop", list[1].String("namespace"))
-
-	require.Empty(t, r.Keys("transformers"), "which is exactly why List exists")
-	require.Nil(t, r.List("ports"), "a map is not a list either")
-	require.Nil(t, r.List("name_only"))
-	require.Nil(t, r.List("missing"))
+func TestTheZeroResourceIsNone(t *testing.T) {
+	var r specs.Resource
+	require.False(t, r.Exists())
+	require.Nil(t, r.Reaches("cache"))
+	require.Equal(t, specs.Source{}, r.Source())
+	require.Nil(t, r.Variables())
 }

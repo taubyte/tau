@@ -54,7 +54,7 @@ func TestACodePushIsWhatTheNextRequestRuns(t *testing.T) {
 	require.Equal(t, 200, before.Code, "the first build answered")
 	require.Equal(t, "/", before.Header().Get("x-path"), "and it is the handler")
 
-	_, _, built := project(t, at.name, artifacts{"": fixture("cacher.wasm")})
+	_, built := project(t, at.name, artifacts{"": fixture("cacher.wasm")})
 	build(t, u, at.name, at.name, built)
 
 	var after *httptest.ResponseRecorder

@@ -74,7 +74,7 @@ func dialingNode(t *testing.T, mn *taupeer.Mocknet, answers *answering) *channel
 	t.Helper()
 	n, _, _ := makeNode(t, mn, Config{Services: []string{Manifests, Worker}}, WithRuntimes(answers), prebuilt())
 	_, err := n.Manifests().Local().Publish(t.Context(), manifests.Publication{
-		Project: "shop", Environment: "prod", Revision: 1, Compiled: compiled(),
+		Project: "shop", Environment: "prod", Revision: 1, Compiled: compiled(t),
 	})
 	require.NoError(t, err)
 	return &channels{node: n.Service}
@@ -128,7 +128,7 @@ func TestAFunctionNothingDeploysIsNoAnswer(t *testing.T) {
 
 func TestAPlacedDialToNothingIsNoAnswer(t *testing.T) {
 	mn := peertest.Net(t)
-	n, _ := consuming(t, mn, &answering{name: "wasm", status: 200}, compiled())
+	n, _ := consuming(t, mn, &answering{name: "wasm", status: 200}, compiled(t))
 	require.NotNil(t, n.workers)
 	grant := channelGrant()
 	grant.Settings["serve/kind"] = "service"

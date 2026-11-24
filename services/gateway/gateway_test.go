@@ -2,7 +2,6 @@ package gateway
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -19,6 +18,7 @@ import (
 	"github.com/taubyte/tau/core/service/servicetest"
 	"github.com/taubyte/tau/p2p/peer/peertest"
 	"github.com/taubyte/tau/pkg/invoke"
+	pb "github.com/taubyte/tau/pkg/proto/gen/tau/project/v1"
 	"github.com/taubyte/tau/pkg/specs"
 	"github.com/taubyte/tau/services/manifests"
 )
@@ -187,26 +187,21 @@ func TestATransformerShapesTheRequest(t *testing.T) {
 // rerouting is the basic fixture with a second route on shop, stripping its prefix.
 func rerouting(t *testing.T) []byte {
 	t.Helper()
-	var flat map[string]any
-	require.NoError(t, json.Unmarshal(compiled(t), &flat))
-
+	c := decoded(t, compiled(t))
+	strip := true
 	var found bool
-	for _, v := range flat["object"].(map[string]any)[gatewayKind].(map[string]any) {
-		gw := v.(map[string]any)
-		if gw["name"] != "shop" {
+	for _, gw := range c.GetObject().GetGateway() {
+		if gw.GetName() != "shop" {
 			continue
 		}
 		found = true
-		gw["routes"] = append(gw["routes"].([]any), map[string]any{
-			"path": "/orders", "match": "prefix", "methods": []any{"GET"}, "strip_prefix": true,
-			"handler": map[string]any{"kind": "function", "name": "orders"},
+		gw.Routes = append(gw.Routes, &pb.GatewayRoutesEntry{
+			Path: "/orders", Match: "prefix", Methods: []string{"GET"}, StripPrefix: &strip,
+			Handler: &pb.GatewayRoutesEntryHandler{Kind: "function", Name: "orders"},
 		})
 	}
 	require.True(t, found)
-
-	b, err := json.Marshal(flat)
-	require.NoError(t, err)
-	return b
+	return encoded(t, c)
 }
 
 func TestARewrittenRequestIsRoutedAsRewritten(t *testing.T) {

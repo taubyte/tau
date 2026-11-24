@@ -1,7 +1,6 @@
 package instance
 
 import (
-	"encoding/json"
 	"testing"
 	"time"
 
@@ -27,52 +26,21 @@ const (
 )
 
 // projectDeclaringAProxy is a compiled project declaring one proxy resource, which
-// forwards to one service of the same project.
-func projectDeclaringAProxy(change func(map[string]any)) []byte {
-	res := map[string]any{
-		"name":    "pgwire",
-		"service": "postgres",
-		"host":    map[string]any{"kind": "generated", "name": "db"},
-		"forward": map[string]any{"kind": "service", "name": "db", "port": "pg"},
+// forwards to one service of the same project, with the documents beside it, by
+// path.
+func projectDeclaringAProxy(t testing.TB, tls string, beside ...string) []byte {
+	t.Helper()
+	docs := map[string]string{
+		"/project.yaml":       projectYAML,
+		"/package/image.yaml": imageOf("ghcr.io/acme/postgres:16"),
+		"/service/db.yaml":    "id: " + proxyAppID + "\n" + onAnImage("ports:\n    pg:\n        number: 5432\n"),
+		"/proxy/pgwire.yaml": "id: " + proxyResourceID + "\nservice: postgres\n" +
+			"forward:\n    service:\n        name: db\n        port: pg\n" + tls,
 	}
-	if change != nil {
-		change(res)
+	for i := 0; i+1 < len(beside); i += 2 {
+		docs[beside[i]] = beside[i+1]
 	}
-
-	doc := map[string]any{
-		"object": map[string]any{
-			"id":   projectID,
-			"name": "shop",
-			"package": map[string]any{
-				imagePackageID: map[string]any{"name": "postgres", "type": "oci",
-					"source": map[string]any{"kind": "image", "image": "ghcr.io/acme/postgres:16"}},
-			},
-			"service": map[string]any{
-				proxyAppID: map[string]any{
-					"name":    "db",
-					"package": map[string]any{"name": imagePackageID},
-					"ports":   map[string]any{"pg": map[string]any{"number": 5432}},
-				},
-			},
-			"proxy": map[string]any{proxyResourceID: res},
-		},
-		"indexes": map[string]any{
-			"projects/" + projectID + "/package/postgres/links": []any{
-				"branches/main/projects/" + projectID + "/package/" + imagePackageID},
-			"projects/" + projectID + "/service/db/links": []any{
-				"branches/main/projects/" + projectID + "/service/" + proxyAppID},
-			"projects/" + projectID + "/proxy/pgwire/links": []any{
-				"branches/main/projects/" + projectID + "/proxy/" + proxyResourceID},
-			"generated/" + projectID + "/pgwire/links": []any{
-				"branches/main/projects/" + projectID + "/proxy/" + proxyResourceID},
-		},
-	}
-
-	raw, err := json.Marshal(doc)
-	if err != nil {
-		panic(err)
-	}
-	return raw
+	return compiledFrom(t, docs)
 }
 
 // proxying is a node that runs a proxy and no worker, a deployment that declares one
@@ -102,7 +70,7 @@ func proxying(t *testing.T, mn *taupeer.Mocknet, compiled []byte) *composed {
 
 func TestANodeListensForItsRegionsProxiesAndReportsThem(t *testing.T) {
 	mn := peertest.Net(t)
-	n := proxying(t, mn, projectDeclaringAProxy(nil))
+	n := proxying(t, mn, projectDeclaringAProxy(t, ""))
 
 	require.Eventually(t, func() bool { return len(n.has.proxy.Serving()) == 1 }, 5*time.Second, 20*time.Millisecond,
 		"the sweep did not pick up the placed deployment's proxy")
@@ -123,9 +91,8 @@ func TestANodeListensForItsRegionsProxiesAndReportsThem(t *testing.T) {
 
 func TestANodeDoesNotListenForAProxyItCannotServe(t *testing.T) {
 	mn := peertest.Net(t)
-	n := proxying(t, mn, projectDeclaringAProxy(func(r map[string]any) {
-		r["tls"] = map[string]any{"mode": "terminate"}
-	}))
+	n := proxying(t, mn, projectDeclaringAProxy(t, "tls:\n    mode: terminate\n    default:\n        name: given\n",
+		"/certificate/given.yaml", "names: [db.shop.example.com]\nsource: provided\n"))
 
 	require.Never(t, func() bool { return len(n.has.proxy.Serving()) > 0 }, time.Second, 50*time.Millisecond)
 

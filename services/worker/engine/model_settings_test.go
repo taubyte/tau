@@ -3,6 +3,7 @@ package engine
 import (
 	"testing"
 
+	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
 
 	"github.com/taubyte/tau/pkg/specs"
@@ -43,12 +44,16 @@ func TestALocalModelIsResolvedToItsWorkloadsScope(t *testing.T) {
 }
 
 func TestAModelsStopSequencesArriveWhole(t *testing.T) {
-	got := modelSettings(specs.Resource{"parameters": map[string]any{
-		"top_p": 0.9, "stop": []any{"END", "STOP"},
-	}})
+	got := modelSettings(authored(t, specs.KindModel, "identifier: m\nformat: anthropic\ninference:\n    remote:\n        endpoint: https://api.example.com\n"+
+		"        credentials:\n            name: key\nparameters:\n    top_p: 0.9\n    stop: [END, STOP]\n", "/secret/key.yaml", "rotation: 720h\n"))
 	require.Equal(t, map[string]string{
-		specs.ModelParametersKeyTopP: "0.9",
-		specs.ModelParametersKeyStop: "END\nSTOP",
+		specs.ModelKeyFormat:                         specs.ModelFormatAnthropic,
+		specs.ModelKeyIdentifier:                     "m",
+		specs.ModelInferenceKeyKind:                  specs.ModelInferenceKindRemote,
+		specs.ModelInferenceKeyRemoteEndpoint:        "https://api.example.com",
+		specs.ModelInferenceKeyRemoteCredentialsName: uuid.NewSHA1(uuid.NameSpaceURL, []byte("/secret/key.yaml")).String(),
+		specs.ModelParametersKeyTopP:                 "0.9",
+		specs.ModelParametersKeyStop:                 "END\nSTOP",
 	}, got)
 
 	require.Nil(t, modelSettings(specs.Resource{}))

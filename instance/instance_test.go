@@ -126,7 +126,7 @@ func TestAWorkerAdvertisesWhatItHolds(t *testing.T) {
 	// Publish and resolve through this node's own manifests, which loads the
 	// project into the worker's cache.
 	_, err := nHas.manifests.Local().Publish(t.Context(), manifests.Publication{
-		Project: "shop", Environment: "prod", Revision: 1, Compiled: compiled(),
+		Project: "shop", Environment: "prod", Revision: 1, Compiled: compiled(t),
 	})
 	require.NoError(t, err)
 
@@ -148,7 +148,7 @@ func TestALocalRegisterNeedsNoStream(t *testing.T) {
 	require.NoError(t, n.Start(t.Context()))
 
 	_, err := nHas.manifests.Local().Publish(t.Context(), manifests.Publication{
-		Project: "shop", Environment: "prod", Revision: 1, Compiled: compiled(),
+		Project: "shop", Environment: "prod", Revision: 1, Compiled: compiled(t),
 	})
 	require.NoError(t, err)
 
@@ -205,7 +205,7 @@ func TestAWholeRequestPathOnOneNode(t *testing.T) {
 
 	_, err := nHas.manifests.Local().Publish(t.Context(), manifests.Publication{
 		Project: "shop", Environment: "prod", Revision: 1,
-		Compiled: compiled(), Hosts: []string{"shop.example.com"},
+		Compiled: compiled(t), Hosts: []string{"shop.example.com"},
 	})
 	require.NoError(t, err)
 

@@ -121,20 +121,11 @@ func injected(el map[string]any, scope string, at map[string]compiled) (compiled
 	return compiled{}, false
 }
 
-// InjectionOf is what a zone says about one name it injects: the SRV service it
-// publishes beside the name, and whether another provider answers for the zone.
-func InjectionOf(zone map[string]any, fqdn string) (srv string, external bool) {
-	z := compiled{kind: zoneKind, fields: zone}
-	apex := canonicalName(z.str("fqdn"))
-	fqdn = canonicalName(fqdn)
-	for _, el := range z.elements(injectKey) {
-		name := field(el, "name")
-		if name == "@" && fqdn == apex || strings.ToLower(name)+"."+apex == fqdn {
-			srv = field(el, "srv")
-			break
-		}
-	}
-	return srv, z.str("type") == externalZone
+// Injects says a zone at apex injecting the name written as name answers for
+// fqdn: "@" is the apex itself, anything else a label under it.
+func Injects(apex, name, fqdn string) bool {
+	apex, fqdn = canonicalName(apex), canonicalName(fqdn)
+	return name == "@" && fqdn == apex || strings.ToLower(name)+"."+apex == fqdn
 }
 
 // GeneratedLabelLength is how many hex digits of its id's hash a resource's

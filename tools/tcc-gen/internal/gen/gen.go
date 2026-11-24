@@ -31,7 +31,9 @@ const (
 	// the vocabulary is defined, so generated and defining code stay distinguishable.
 	readersPath = "pkg/specs/kinds.go"
 	corePath    = "pkg/specs/project.go"
-	readersPkg  = "specs"
+	// readerTestsPath is the readers' tests, generated with them.
+	readerTestsPath = "pkg/specs/kinds_test.go"
+	readersPkg      = "specs"
 )
 
 // v2Wire is where v2's compiled object is generated to.
@@ -41,6 +43,7 @@ var v2Wire = Wire{
 	GoImport:      "github.com/taubyte/tau/pkg/proto/gen/tau/project/v1",
 	Mapper:        "pkg/specs/mapped.go",
 	MapperPackage: readersPkg,
+	MapperTests:   "pkg/specs/mapped_test.go",
 }
 
 // Generate returns repo-relative path -> content for the TypeScript schema, the JSON
@@ -65,7 +68,19 @@ func Generate(root []*engine.Node) (map[string][]byte, error) {
 			kinds = append(kinds, name)
 		}
 	}
-	out[filepath.FromSlash(readersPath)] = RenderReaders(readersPkg, root, kinds)
+	// THE LOWERED SHAPE is what a compile outputs: a lowering turns a resource
+	// into a scope of resources of its own.
+	lowered := interp.LoweredRoot(schema.CompileRoot())
+	readers, err := RenderReaders(readersPkg, root, kinds, lowered)
+	if err != nil {
+		return nil, err
+	}
+	out[filepath.FromSlash(readersPath)] = readers
+	tests, err := RenderReaderTests(readersPkg, root, kinds, lowered)
+	if err != nil {
+		return nil, err
+	}
+	out[filepath.FromSlash(readerTestsPath)] = tests
 
 	core, err := RenderCore(readersPkg)
 	if err != nil {
@@ -73,9 +88,6 @@ func Generate(root []*engine.Node) (map[string][]byte, error) {
 	}
 	out[filepath.FromSlash(corePath)] = core
 
-	// THE LOWERED SHAPE is what a compile outputs: a lowering turns a resource
-	// into a scope of resources of its own.
-	lowered := interp.LoweredRoot(schema.CompileRoot())
 	proto, err := RenderProto(lowered, v2Wire)
 	if err != nil {
 		return nil, err
@@ -86,6 +98,11 @@ func Generate(root []*engine.Node) (map[string][]byte, error) {
 		return nil, err
 	}
 	out[filepath.FromSlash(v2Wire.Mapper)] = mapper
+	mapperTests, err := RenderMapperTests(lowered, v2Wire)
+	if err != nil {
+		return nil, err
+	}
+	out[filepath.FromSlash(v2Wire.MapperTests)] = mapperTests
 	return out, nil
 }
 

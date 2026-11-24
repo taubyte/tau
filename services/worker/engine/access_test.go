@@ -102,8 +102,14 @@ func TestTheCanonicalFixtureServesOneCacheAndRefusesTheOther(t *testing.T) {
 	require.NotEmpty(t, grants["sessions"].Refused, "raft, which a CRDT store cannot keep")
 }
 
+// guard is an authorizer called tier-check, for authored to put beside a resource.
+var guard = []string{
+	"/package/guard-code.yaml", "type: wasm\n",
+	"/function/tier-check.yaml", "package:\n    name: guard-code\nimplements: authorizer\nexecution:\n    call: authorize\n    timeout: 5s\n    memory: 8MB\n",
+}
+
 func TestASingleWriterCacheIsRefusedByName(t *testing.T) {
-	reason := unservable(reachFor("ledger"), specs.Resource{"consensus": specs.CacheConsensusRaft})
+	reason := unservable(reachFor("ledger"), authored(t, cacheKind, "size: 1MB\nconsensus: raft\n"))
 
 	require.Contains(t, reason, "raft", "it names what was declared")
 	require.Contains(t, reason, "last-writer-wins", "and what it would have got instead")
@@ -111,17 +117,12 @@ func TestASingleWriterCacheIsRefusedByName(t *testing.T) {
 }
 
 func TestAGossipCacheIsServed(t *testing.T) {
-	require.Empty(t, unservable(reachFor("x"), specs.Resource{"consensus": "gossip"}))
-	require.Empty(t, unservable(reachFor("x"), specs.Resource{"consensus": "crdt"}))
+	require.Empty(t, unservable(reachFor("x"), authored(t, cacheKind, "size: 1MB\nconsensus: gossip\n")))
+	require.Empty(t, unservable(reachFor("x"), authored(t, cacheKind, "size: 1MB\nconsensus: crdt\n")))
 }
 
 func TestAnUnservableTargetIsStillRefusedWhenItIsGuarded(t *testing.T) {
-	both := specs.Resource{
-		"consensus": specs.CacheConsensusRaft,
-		"authorizer": map[string]any{
-			"name": "tier-check",
-		},
-	}
+	both := authored(t, cacheKind, "size: 1MB\nconsensus: raft\nauthorizer:\n    name: tier-check\n", guard...)
 	require.Contains(t, unservable(reachFor("x"), both), "raft")
 }
 
@@ -304,7 +305,8 @@ func TestAStreamAccessEntryBecomesAGrant(t *testing.T) {
 
 func TestAStreamOnALogIsServed(t *testing.T) {
 	for _, engine := range []string{"kafka", "nats"} {
-		require.Empty(t, unservable(specs.Reach{Kind: streamKind, Label: "orders"}, specs.Resource{"engine": engine}),
+		require.Empty(t, unservable(specs.Reach{Kind: streamKind, Label: "orders"}, authored(t, streamKind, engine+":\n    host: broker.example.com:9092\n    credentials:\n        name: creds\n",
+			"/secret/creds.yaml", "rotation: 720h\n")),
 			"this cloud drives %s", engine)
 	}
 }
@@ -312,7 +314,7 @@ func TestAStreamOnALogIsServed(t *testing.T) {
 func TestAStreamOnTheSwarmsOwnEngineIsServed(t *testing.T) {
 	require.Empty(t, unservable(
 		specs.Reach{Kind: streamKind, Label: "orders"},
-		specs.Resource{"engine": schema.TauEngine()}))
+		authored(t, streamKind, schema.TauEngine()+": {}\n")))
 
 	// An engine nobody wrote is the swarm's own — the vocabulary's default.
 	require.Empty(t, unservable(
@@ -334,11 +336,11 @@ func TestAStorageAccessEntryCarriesItsTypeAndSize(t *testing.T) {
 func TestAStreamingStorageIsRefused(t *testing.T) {
 	require.Equal(t, "", unservable(
 		specs.Reach{Kind: storageKind, Label: "receipts"},
-		specs.Resource{"type": "object"}))
+		authored(t, storageKind, "object:\n    size: 1GB\n")))
 
 	why := unservable(
 		specs.Reach{Kind: storageKind, Label: "events"},
-		specs.Resource{"type": "streaming"})
+		authored(t, storageKind, "streaming:\n    size: 1GB\n"))
 	require.Contains(t, why, "streaming")
 	require.Contains(t, why, "object storage")
 }
@@ -346,11 +348,11 @@ func TestAStreamingStorageIsRefused(t *testing.T) {
 func TestALogIsRefusedUnlessItIsRaft(t *testing.T) {
 	reach := specs.Reach{Kind: specs.KindSync, Label: "events"}
 	log := func(consensus string) specs.Resource {
-		return specs.Resource{"type": specs.SyncTypeLog, "log": map[string]any{"consensus": consensus}}
+		return authored(t, specs.KindSync, "log:\n    consensus: "+consensus+"\n")
 	}
 
 	require.Empty(t, unservable(reach, log(specs.SyncLogConsensusRaft)))
 	require.Contains(t, unservable(reach, log(specs.SyncLogConsensusCrdt)), `asks for "crdt" consensus`)
-	require.Empty(t, unservable(reach, specs.Resource{"type": specs.SyncTypeQueue, "queue": map[string]any{"consensus": specs.SyncQueueConsensusCrdt}}),
+	require.Empty(t, unservable(reach, authored(t, specs.KindSync, "queue:\n    consensus: "+specs.SyncQueueConsensusCrdt+"\n")),
 		"a queue is not a log")
 }

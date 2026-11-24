@@ -12,7 +12,6 @@ package deploy
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -23,6 +22,7 @@ import (
 	"github.com/spf13/afero"
 
 	"github.com/taubyte/tau/pkg/specs"
+	"github.com/taubyte/tau/pkg/tcc/mapping"
 	schema "github.com/taubyte/tau/pkg/tcc/taubyte/v2/schema"
 	"github.com/taubyte/tau/services/manifests"
 	"github.com/taubyte/tau/services/plm/run"
@@ -387,7 +387,7 @@ func deployments(fs afero.Fs, dir, branch string) ([]string, error) {
 
 // compileFor compiles a config directory for one deployment of project, with the
 // declared environment set so other environments' suffixed keys are not typos. The
-// bytes are the compiled object's JSON, which pkg/project reads.
+// bytes are the compiled object's message, which pkg/specs reads.
 func compileFor(fs afero.Fs, project, dir, branch, environment string) ([]byte, *specs.Project, map[string]any, error) {
 	declared, err := schema.EnvironmentsOf(fs, dir)
 	if err != nil {
@@ -412,17 +412,19 @@ func compileFor(fs afero.Fs, project, dir, branch, environment string) ([]byte, 
 		return nil, nil, nil, fmt.Errorf("deploy: compiling %s: %w", environment, err)
 	}
 
-	flat := obj.Flat()
-	compiled, err := json.Marshal(flat)
+	msg, err := specs.Map(obj)
 	if err != nil {
 		return nil, nil, nil, fmt.Errorf("deploy: %w", err)
 	}
-
-	p, err := specs.Load(compiled)
+	compiled, err := specs.Encode(msg)
+	if err != nil {
+		return nil, nil, nil, fmt.Errorf("deploy: %w", err)
+	}
+	p, err := specs.Of(msg)
 	if err != nil {
 		return nil, nil, nil, fmt.Errorf("deploy: reading back what was compiled: %w", err)
 	}
-	return compiled, p, flat, nil
+	return compiled, p, obj.Flat(), nil
 }
 
 // cut asks this cloud's Regions where a deployment runs and cuts it into one view
@@ -453,7 +455,11 @@ func (d *Deploy) cut(flat map[string]any, environment string, out run.Output) ([
 	cut := make([]manifests.View, 0, len(regions))
 	for _, region := range regions {
 		v := views[region]
-		b, err := json.Marshal(v.Object)
+		msg, err := specs.MapSource(mapping.Plain(v.Object))
+		if err != nil {
+			return nil, fmt.Errorf("deploy: the %s view: %w", region, err)
+		}
+		b, err := specs.Encode(msg)
 		if err != nil {
 			return nil, fmt.Errorf("deploy: %w", err)
 		}

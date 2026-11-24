@@ -97,14 +97,15 @@ func TestRetryAfterIsAWholeSecondAtLeast(t *testing.T) {
 }
 
 func TestAllowSelf(t *testing.T) {
-	gateway := specs.Resource{"cors": map[string]any{"allow_self": true}}
+	allow := true
+	gateway := specs.Gateway{Cors: specs.GatewayCors{AllowSelf: &allow}}
 
 	for _, origin := range []string{"https://gen.tau.example.io", "http://gen.tau.example.io"} {
 		w := httptest.NewRecorder()
 		r := httptest.NewRequest(http.MethodGet, "/", nil)
 		r.Header.Set("Origin", origin)
 
-		cors(w, r, specs.ReadGateway(gateway).Cors, "gen.tau.example.io")
+		cors(w, r, gateway.Cors, "gen.tau.example.io")
 		require.Equal(t, origin, w.Header().Get("Access-Control-Allow-Origin"))
 	}
 
@@ -112,25 +113,25 @@ func TestAllowSelf(t *testing.T) {
 	w := httptest.NewRecorder()
 	r := httptest.NewRequest(http.MethodGet, "/", nil)
 	r.Header.Set("Origin", "https://evil.example.com")
-	cors(w, r, specs.ReadGateway(gateway).Cors, "gen.tau.example.io")
+	cors(w, r, gateway.Cors, "gen.tau.example.io")
 	require.Empty(t, w.Header().Get("Access-Control-Allow-Origin"))
 
 	// A request with no Origin is not a CORS request at all.
 	w = httptest.NewRecorder()
-	cors(w, httptest.NewRequest(http.MethodGet, "/", nil), specs.ReadGateway(gateway).Cors, "gen.tau.example.io")
+	cors(w, httptest.NewRequest(http.MethodGet, "/", nil), gateway.Cors, "gen.tau.example.io")
 	require.Empty(t, w.Header())
 }
 
 func TestCorsMethodsAreEchoedWhenDeclared(t *testing.T) {
-	gateway := specs.Resource{"cors": map[string]any{
-		"origins": []any{"https://shop.example.com"},
-		"methods": []any{"GET", "POST"},
+	gateway := specs.Gateway{Cors: specs.GatewayCors{
+		Origins: []string{"https://shop.example.com"},
+		Methods: []string{"GET", "POST"},
 	}}
 
 	w := httptest.NewRecorder()
 	r := httptest.NewRequest(http.MethodOptions, "/", nil)
 	r.Header.Set("Origin", "https://shop.example.com")
 
-	cors(w, r, specs.ReadGateway(gateway).Cors, "")
+	cors(w, r, gateway.Cors, "")
 	require.Equal(t, "GET, POST", w.Header().Get("Access-Control-Allow-Methods"))
 }

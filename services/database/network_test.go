@@ -68,7 +68,7 @@ func registered(t *testing.T, mn *peer.Mocknet) libp2ppeer.ID {
 	require.NoError(t, err)
 	t.Cleanup(func() { client.Close() })
 	require.Eventually(t, func() bool {
-		_, err := client.Publish(t.Context(), manifests.Publication{Project: projectID, Environment: "prod", Revision: 1, Compiled: compiled()})
+		_, err := client.Publish(t.Context(), manifests.Publication{Project: projectID, Environment: "prod", Revision: 1, Compiled: compiled(t)})
 		return err == nil
 	}, 10*time.Second, 20*time.Millisecond, "manifests never took the fixture")
 	return m.ID()

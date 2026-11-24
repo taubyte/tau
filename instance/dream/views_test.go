@@ -4,7 +4,6 @@ package dream_test
 
 import (
 	"context"
-	"encoding/json"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -19,6 +18,7 @@ import (
 
 	"github.com/taubyte/tau/instance"
 	nodeDream "github.com/taubyte/tau/instance/dream"
+	"github.com/taubyte/tau/pkg/specs"
 	schema "github.com/taubyte/tau/pkg/tcc/taubyte/v2/schema"
 )
 
@@ -60,13 +60,31 @@ func viewHeld(t *testing.T, r *running, region string) (map[string]bool, uint64)
 	require.NoError(t, err)
 	body, err := n.Manifests().Local().Object(t.Context(), v.Object)
 	require.NoError(t, err)
-	var obj map[string]any
-	require.NoError(t, json.Unmarshal(body, &obj))
+	p, err := specs.Load(body)
+	require.NoError(t, err)
 	out := map[string]bool{}
-	for _, res := range schema.Resources(obj) {
-		out[res.Kind+"/"+res.Name] = true
-	}
+	heldUnder(t, p, nil, out)
 	return out, v.Revision
+}
+
+// heldUnder adds every resource a view holds in scope, and in each namespace
+// under it, by kind and name.
+func heldUnder(t *testing.T, p *specs.Project, scope []string, out map[string]bool) {
+	t.Helper()
+	kinds, err := p.Kinds(scope)
+	require.NoError(t, err)
+	for _, kind := range kinds {
+		names, err := p.Names(scope, kind)
+		require.NoError(t, err)
+		for _, name := range names {
+			out[kind+"/"+name] = true
+		}
+	}
+	namespaces, err := p.Namespaces(scope)
+	require.NoError(t, err)
+	for _, ns := range namespaces {
+		heldUnder(t, p, append(append([]string{}, scope...), ns), out)
+	}
 }
 
 func TestEachRegionServesItsOwnView(t *testing.T) {
@@ -100,7 +118,7 @@ func TestEachRegionServesItsOwnView(t *testing.T) {
 	later := t.TempDir()
 	require.NoError(t, os.CopyFS(later, os.DirFS(projectDir("with/views"))))
 	require.NoError(t, os.Remove(filepath.Join(later, "cache", "sessions.yaml")))
-	_, _, built := projectAs(t, later, artifacts{"": handlerWASM(t)}, schema.WithRegion("region-2"))
+	_, built := projectAs(t, later, artifacts{"": handlerWASM(t)}, schema.WithRegion("region-2"))
 	build(t, u2, "with/views", later, built)
 	held, revision := viewHeld(t, r2, "region-2")
 	require.EqualValues(t, 2, revision)

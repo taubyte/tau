@@ -2,11 +2,11 @@ package specs_test
 
 import (
 	"testing"
-	"time"
 
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
 
+	pb "github.com/taubyte/tau/pkg/proto/gen/tau/project/v1"
 	"github.com/taubyte/tau/pkg/specs"
 )
 
@@ -58,9 +58,11 @@ func TestALoweredResourceIsNotMistakenForAGrant(t *testing.T) {
 	r, _, err := basic(t).Resource(nil, "agent", "support")
 	require.NoError(t, err)
 
-	// The lowered child is visible in the raw document...
-	raw := r.Sub("database")
-	require.Greater(t, len(raw), 2, "the map holds more than the grants")
+	// The lowered child is in the compiled message, held apart from the grants...
+	agent, ok := r.Message().(*pb.Agent)
+	require.True(t, ok)
+	require.NotEmpty(t, agent.GetDatabaseHeld(), "the agent holds its own database")
+	require.Len(t, agent.GetDatabase(), 2, "beside its two grants")
 
 	// ...and is not a grant.
 	for _, reach := range r.Reaches("database") {
@@ -78,8 +80,8 @@ func TestOneLabelResolvesToADifferentCachePerNamespace(t *testing.T) {
 
 	target, mine, err := p.Reached(asker, reach)
 	require.NoError(t, err)
-	require.Equal(t, "sessions", target.String("name"))
-	require.Contains(t, target.String("description"), "billing's sessions")
+	require.Equal(t, "sessions", specs.ReadCache(target).Name)
+	require.Contains(t, specs.ReadCache(target).Description, "billing's sessions")
 
 	// The same entry, asked from another namespace, is another cache.
 	_, theirs, err := p.Reached([]string{"shop"}, reach)
@@ -148,30 +150,6 @@ func TestAnExplicitNameIsWhatIsLookedUp(t *testing.T) {
 	})
 	require.NoError(t, err)
 	require.NotEmpty(t, id)
-}
-
-func TestAnEntryCarriesItsNameNamespaceAndTimeout(t *testing.T) {
-	r := specs.Resource{
-		"cache": map[string]any{
-			"books": map[string]any{
-				"name":      "ledger",
-				"namespace": "/billing",
-				"ops":       []any{"put", "get"},
-				"timeout":   float64(5 * time.Second),
-			},
-			// A lowered child beside it, to prove the ops test still bites on a
-			// hand-built document.
-			"QmSomethingLowered": map[string]any{"name": "not-a-grant"},
-		},
-	}
-
-	reaches := r.Reaches("cache")
-	require.Len(t, reaches, 1)
-	require.Equal(t, "books", reaches[0].Label)
-	require.Equal(t, "ledger", reaches[0].Name)
-	require.Equal(t, "/billing", reaches[0].Namespace)
-	require.Equal(t, []string{"get", "put"}, reaches[0].Ops, "sorted")
-	require.Equal(t, 5*time.Second, reaches[0].Timeout)
 }
 
 func TestAToolBoundTravelsWithTheGrant(t *testing.T) {

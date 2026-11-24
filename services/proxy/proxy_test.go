@@ -2,11 +2,9 @@ package proxy
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
-	"maps"
 	"net"
 	"strconv"
 	"strings"
@@ -14,14 +12,18 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/libp2p/go-libp2p/core/protocol"
+	"github.com/spf13/afero"
 	"github.com/stretchr/testify/require"
 
 	"github.com/taubyte/tau/core/service/servicetest"
 	"github.com/taubyte/tau/p2p/peer"
 	"github.com/taubyte/tau/p2p/peer/peertest"
 	"github.com/taubyte/tau/pkg/invoke"
+	pb "github.com/taubyte/tau/pkg/proto/gen/tau/project/v1"
 	"github.com/taubyte/tau/pkg/specs"
+	"github.com/taubyte/tau/pkg/tcc/taubyte/v2/schema"
 	"github.com/taubyte/tau/services/manifests"
 	"github.com/taubyte/tau/services/manifests/manifeststest"
 	placements "github.com/taubyte/tau/services/placement"
@@ -43,102 +45,117 @@ const (
 	givenID   = "9e7d1a52-3b4c-4d6e-8f70-1a2b3c4d5e6f"
 )
 
-// compiledBytes is a project with one proxy forwarding to one service, as manifests
-// holds it; with no proxy, the project without it.
-func compiledBytes(t *testing.T, proxy map[string]any) []byte {
+// declared is the proxy a test declares, block by block as an author writes it,
+// and how the project's zone names it. A block left empty is not written.
+type declared struct {
+	service    string
+	routing    string
+	tls        string
+	rateLimit  string
+	authorizer string
+
+	// injected is a label the project's zone injects onto the proxy, and srv the
+	// SRV label that entry gives it.
+	injected, srv string
+
+	// uncompilable is what no compile produces, made of the compiled proxy after it.
+	uncompilable []uncompilable
+}
+
+func servable() *declared {
+	return &declared{service: "postgres", routing: forwarding}
+}
+
+const forwarding = "forward:\n    service:\n        name: db\n        port: pg\n"
+
+// injected is d with the project's zone injecting label onto it.
+func injected(d *declared, label string) *declared {
+	d.injected = label
+	return d
+}
+
+// speaking is d injected as label, the zone publishing it under srv.
+func speaking(d *declared, label, srv string) *declared {
+	d.srv = srv
+	return injected(d, label)
+}
+
+func (d *declared) yaml() string {
+	out := "id: " + proxyID + "\n"
+	if d.service != "" {
+		out += "service: " + d.service + "\n"
+	}
+	return out + d.routing + d.tls + d.rateLimit + d.authorizer
+}
+
+// uncompilable is a change to a compiled proxy that no declaration makes: a shape
+// tcc refuses, which the proxy has to refuse as well.
+type uncompilable interface{ apply(*pb.Proxy) }
+
+type withoutForward struct{}
+
+func (withoutForward) apply(p *pb.Proxy) { p.Forward = nil }
+
+type withoutRouter struct{}
+
+func (withoutRouter) apply(p *pb.Proxy) { p.Router = nil }
+
+// defaultOf is a TLS default naming a certificate the project does not hold.
+type defaultOf string
+
+func (d defaultOf) apply(p *pb.Proxy) { p.Tls.DefaultName = string(d) }
+
+// compiledBytes is a project with one proxy forwarding to one service, compiled by
+// tcc as a build compiles it, as manifests holds it; with no proxy, the project
+// without it.
+func compiledBytes(t *testing.T, d *declared) []byte {
 	t.Helper()
 
-	zone := map[string]any{"name": "shop", "fqdn": "shop.example.com"}
-	if label, ok := proxy[injectedAs].(string); ok {
-		proxy = maps.Clone(proxy)
-		delete(proxy, injectedAs)
-		entry := map[string]any{"name": label, "to": map[string]any{"kind": "proxy", "proxy": proxy["name"]}}
-		if srv, ok := proxy[injectedSpeaking].(string); ok {
-			delete(proxy, injectedSpeaking)
-			entry["srv"] = srv
-		}
-		zone["inject"] = []any{entry}
+	zone := "id: " + zoneID + "\nfqdn: shop.example.com\n"
+	docs := map[string]string{
+		"/project.yaml":                             "name: shop\nenvironments:\n    prod:\n        branches: [\"*\"]\n",
+		"/package/db-image.yaml":                    "type: oci\nsource:\n    image: ghcr.io/acme/postgres:16\n",
+		"/service/db.yaml":                          "id: " + appID + "\npackage:\n    name: db-image\nports:\n    pg:\n        number: 5432\nexecution:\n    memory: 64MB\nscale:\n    min: 1\n    max: 1\n",
+		"/package/usher-code.yaml":                  "type: wasm\n",
+		"/function/usher.yaml":                      "package:\n    name: usher-code\nimplements: proxy-router\nexecution:\n    call: route\n    timeout: 5s\n    memory: 8MB\n",
+		"/namespace/edge/meta.yaml":                 "name: edge\n",
+		"/namespace/edge/package/bouncer-code.yaml": "type: wasm\n",
+		"/namespace/edge/function/bouncer.yaml":     "package:\n    name: bouncer-code\nimplements: proxy-authorizer\nexecution:\n    call: authorize\n    timeout: 5s\n    memory: 8MB\n",
+		"/certificate/ordered.yaml":                 "id: " + acmeID + "\nnames: [db.shop.example.com]\n",
+		"/certificate/given.yaml":                   "id: " + givenID + "\nnames: [db.shop.example.com]\nsource: provided\n",
 	}
-
-	doc := map[string]any{
-		"object": map[string]any{
-			"id":   projectID,
-			"name": "shop",
-			"service": map[string]any{
-				appID: map[string]any{
-					"name":   "db",
-					"source": map[string]any{"kind": "image", "image": "ghcr.io/acme/postgres:16"},
-					"ports":  map[string]any{"pg": map[string]any{"number": 5432}},
-				},
-			},
-			"zone": map[string]any{
-				zoneID: zone,
-			},
-			"certificate": map[string]any{
-				acmeID:  map[string]any{"name": "ordered", "names": []any{"db.shop.example.com"}, "source": "acme"},
-				givenID: map[string]any{"name": "given", "names": []any{"db.shop.example.com"}, "source": "provided"},
-			},
-			"proxy": map[string]any{proxyID: proxy},
-		},
-		"indexes": map[string]any{
-			"projects/" + projectID + "/service/db/links": []any{
-				"branches/main/projects/" + projectID + "/service/" + appID},
-			"projects/" + projectID + "/proxy/pgwire/links": []any{
-				"branches/main/projects/" + projectID + "/proxy/" + proxyID},
-			"projects/" + projectID + "/zone/shop/links": []any{
-				"branches/main/projects/" + projectID + "/zone/" + zoneID},
-			"projects/" + projectID + "/certificate/ordered/links": []any{
-				"branches/main/projects/" + projectID + "/certificate/" + acmeID},
-			"projects/" + projectID + "/certificate/given/links": []any{
-				"branches/main/projects/" + projectID + "/certificate/" + givenID},
-		},
-	}
-
-	if proxy == nil {
-		delete(doc["object"].(map[string]any), "proxy")
-		delete(doc["indexes"].(map[string]any), "projects/"+projectID+"/proxy/pgwire/links")
-	} else {
-		at := "branches/main/projects/" + projectID + "/proxy/" + proxyID
-		indexes := doc["indexes"].(map[string]any)
-		indexes["generated/"+projectID+"/pgwire/links"] = []any{at}
-		if inject, ok := zone["inject"].([]any); ok {
-			label := inject[0].(map[string]any)["name"].(string)
-			indexes["hosts/"+projectID+"/com.example.shop."+label+"/links"] = []any{at, "branches/main/projects/" + projectID + "/zone/" + zoneID}
+	if d != nil {
+		docs["/proxy/pgwire.yaml"] = d.yaml()
+		if d.injected != "" {
+			zone += "inject:\n    - name: " + d.injected + "\n      to:\n          proxy: pgwire\n"
+			if d.srv != "" {
+				zone += "      srv: " + d.srv + "\n"
+			}
 		}
 	}
+	docs["/zone/shop.yaml"] = zone
 
-	raw, err := json.Marshal(doc)
+	fs := afero.NewMemMapFs()
+	for path, doc := range docs {
+		if path != "/project.yaml" && !strings.HasPrefix(doc, "id: ") {
+			doc = "id: " + uuid.NewSHA1(uuid.NameSpaceURL, []byte(path)).String() + "\n" + doc
+		}
+		require.NoError(t, afero.WriteFile(fs, path, []byte(doc), 0o644))
+	}
+	comp, err := schema.New(schema.WithVirtual(fs, "/"), schema.WithBranch("main"), schema.WithProject(projectID))
 	require.NoError(t, err)
-	return raw
-}
-
-// injectedAs is where a test says the project's zone injects a name onto its proxy:
-// compiledBytes moves it onto the zone, where a compiled project holds it.
-const injectedAs = "\x00injected as"
-
-// injectedSpeaking is the SRV label that entry gives it.
-const injectedSpeaking = "\x00injected speaking"
-
-// injected is res with the project's zone injecting label onto it.
-func injected(res map[string]any, label string) map[string]any {
-	res[injectedAs] = label
-	return res
-}
-
-// speaking is res injected as label, the zone publishing it under srv.
-func speaking(res map[string]any, label, srv string) map[string]any {
-	res[injectedSpeaking] = srv
-	return injected(res, label)
-}
-
-func servable() map[string]any {
-	return map[string]any{
-		"name":    "pgwire",
-		"service": "postgres",
-		"forward": map[string]any{
-			"kind": "service", "name": "db", "port": "pg",
-		},
+	obj, _, err := comp.Compile(t.Context())
+	require.NoError(t, err)
+	c, err := specs.Map(obj)
+	require.NoError(t, err)
+	if d != nil {
+		for _, change := range d.uncompilable {
+			change.apply(c.Object.Proxy[proxyID])
+		}
 	}
+	b, err := specs.Encode(c)
+	require.NoError(t, err)
+	return b
 }
 
 // workers is the worker a proxy reaches, on an instance of its own: it records what
@@ -275,7 +292,7 @@ type cloud struct {
 }
 
 // newCloud is a cloud deploying res, its worker w.
-func newCloud(t *testing.T, res map[string]any, w *workers) *cloud {
+func newCloud(t *testing.T, res *declared, w *workers) *cloud {
 	t.Helper()
 	mn := peertest.Net(t)
 	reg, worker := servicetest.New(t, mn), servicetest.New(t, mn)
@@ -309,22 +326,22 @@ func hostsOf(t *testing.T, compiled []byte) []string {
 }
 
 // generatedName is the name the cloud generates for res's proxy.
-func generatedName(t *testing.T, res map[string]any) string {
+func generatedName(t *testing.T, res *declared) string {
 	t.Helper()
 	p, err := specs.Load(compiledBytes(t, res))
 	require.NoError(t, err)
 	for _, h := range p.Hosts() {
-		if h.Generated && h.Kind == specs.KindProxy && h.Name == res["name"] {
+		if h.Generated && h.Kind == specs.KindProxy && h.Name == "pgwire" {
 			return h.In(placed)
 		}
 	}
-	t.Fatalf("%s has no generated name", res["name"])
+	t.Fatal("pgwire has no generated name")
 	return ""
 }
 
 // deploy publishes res as the project's next revision, with the names a deploy
 // gives it.
-func (c *cloud) deploy(t *testing.T, res map[string]any) {
+func (c *cloud) deploy(t *testing.T, res *declared) {
 	t.Helper()
 	c.revision++
 	compiled := compiledBytes(t, res)
@@ -377,7 +394,7 @@ func (c *cloud) proxy(t *testing.T, cfg Config) (*Service, *warnings) {
 
 // served is a proxy in a cloud deploying res, with no placement to say what it
 // carries.
-func served(t *testing.T, cfg Config, res map[string]any, w *workers) (*Service, *warnings) {
+func served(t *testing.T, cfg Config, res *declared, w *workers) (*Service, *warnings) {
 	t.Helper()
 	return newCloud(t, res, w).proxy(t, cfg)
 }
@@ -387,7 +404,7 @@ func pgwire() Bind {
 }
 
 // serve is a proxy accepting on a listener of the test's own.
-func serve(t *testing.T, res map[string]any, w *workers) (net.Listener, *warnings) {
+func serve(t *testing.T, res *declared, w *workers) (net.Listener, *warnings) {
 	t.Helper()
 	s, said := served(t, Config{}, res, w)
 
@@ -433,11 +450,11 @@ func TestAnOmittedForwardNamespaceResolvesFromTheProxy(t *testing.T) {
 	require.Empty(t, at.Scope, "the proxy is at the root, so its forward resolves there")
 }
 
-func refusedBy(t *testing.T, change func(map[string]any)) {
+func refusedBy(t *testing.T, change uncompilable) {
 	t.Helper()
 
 	res := servable()
-	change(res)
+	res.uncompilable = append(res.uncompilable, change)
 
 	w := &workers{}
 	l, said := serve(t, res, w)
@@ -493,9 +510,7 @@ func TestServeBindsEveryAddressOnAnAllocatedPort(t *testing.T) {
 	require.NotZero(t, sock.Port, "the kernel allocated one")
 	require.Equal(t, "postgres", sock.Protocol)
 	require.Equal(t, "tcp", sock.Transport)
-	require.True(t, strings.HasSuffix(sock.Host, ".tau.example.io"),
-		"a generated name is completed by the cloud's own zone, got %q", sock.Host)
-	require.True(t, strings.HasPrefix(sock.Host, "pgwire."), "and is the proxy's own name, got %q", sock.Host)
+	require.Equal(t, generatedName(t, servable()), sock.Host, "the proxy's generated name, completed by the cloud's own zone")
 
 	require.Equal(t, []Socket{sock}, s.Serving(), "and that is what this node reports")
 }
@@ -560,7 +575,7 @@ func TestTheZoneInjectingANameSaysWhatItSpeaks(t *testing.T) {
 
 func TestServeRefusesBeforeItBinds(t *testing.T) {
 	res := servable()
-	res["tls"] = map[string]any{"mode": "terminate"}
+	res.tls = terminate
 	s, _ := served(t, Config{CloudFqdn: "tau.example.io"}, res, &workers{})
 
 	_, err := s.Serve(t.Context(), pgwire())
@@ -570,7 +585,7 @@ func TestServeRefusesBeforeItBinds(t *testing.T) {
 
 func TestTheSrvLabelsFallBackToTheVocabularysDefaults(t *testing.T) {
 	res := servable()
-	delete(res, "service")
+	res.service = ""
 	s, _ := served(t, Config{CloudFqdn: "tau.example.io"}, res, &workers{})
 
 	sock, err := s.Serve(t.Context(), pgwire())
@@ -596,7 +611,7 @@ func TestServeFailsForADeploymentNothingPublished(t *testing.T) {
 }
 
 func TestAProxyThatForwardsToNothingClosesTheConnection(t *testing.T) {
-	refusedBy(t, func(r map[string]any) { delete(r, "forward") })
+	refusedBy(t, withoutForward{})
 }
 
 func TestServeAfterCloseBindsNothing(t *testing.T) {

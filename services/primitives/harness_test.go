@@ -2,7 +2,6 @@ package primitives
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"slices"
 	"sync"
@@ -13,6 +12,7 @@ import (
 	"github.com/ipfs/go-log/v2"
 	libp2ppeer "github.com/libp2p/go-libp2p/core/peer"
 	"github.com/libp2p/go-libp2p/core/protocol"
+	"github.com/spf13/afero"
 	"github.com/stretchr/testify/require"
 
 	"github.com/taubyte/tau/core/kvdb"
@@ -22,7 +22,10 @@ import (
 	"github.com/taubyte/tau/p2p/peer/peertest"
 	"github.com/taubyte/tau/pkg/invoke"
 	kvdbmock "github.com/taubyte/tau/pkg/kvdb/mock"
+	pb "github.com/taubyte/tau/pkg/proto/gen/tau/project/v1"
 	"github.com/taubyte/tau/pkg/raft"
+	"github.com/taubyte/tau/pkg/specs"
+	"github.com/taubyte/tau/pkg/tcc/taubyte/v2/schema"
 	"github.com/taubyte/tau/services/manifests"
 	"github.com/taubyte/tau/services/manifests/manifeststest"
 	"github.com/taubyte/tau/services/worker/engine"
@@ -51,108 +54,70 @@ const (
 
 // compiled is a project with every shape these tests need: two logs that must
 // not see each other, a queue, a queue that gives up after one delivery, a log
-// asking for a consensus this service does not keep, a database — so a refusal
-// by name can be told from a refusal by type — and a cache of every consensus.
-func compiled() []byte {
-	doc := map[string]any{
-		"object": map[string]any{
-			"id": projectID, "name": "shop",
-			"sync": map[string]any{
-				auditID: map[string]any{
-					"name": "audit", "type": "log",
-					"log": map[string]any{"consensus": "raft"},
-				},
-				tracesID: map[string]any{
-					"name": "traces", "type": "log",
-					"log": map[string]any{
-						"consensus": "raft",
-						"retention": map[string]any{"age": float64(time.Hour)},
-					},
-				},
-				gossipID: map[string]any{
-					"name": "gossip", "type": "log",
-					"log": map[string]any{"consensus": "crdt"},
-				},
-				jobsID: map[string]any{
-					"name": "jobs", "type": "queue",
-					"queue": map[string]any{
-						"consensus":          "raft",
-						"visibility_timeout": float64(time.Minute),
-					},
-				},
-				chatterID: map[string]any{
-					"name": "chatter", "type": "queue",
-					"queue": map[string]any{"consensus": "crdt"},
-				},
-				boundedID: map[string]any{
-					"name": "bounded", "type": "queue",
-					"queue": map[string]any{
-						"consensus": "raft",
-						"retention": map[string]any{"age": float64(time.Hour), "size": float64(8)},
-					},
-				},
-				deadID: map[string]any{
-					"name": "fragile", "type": "queue",
-					"queue": map[string]any{
-						"consensus":          "raft",
-						"visibility_timeout": float64(time.Second),
-						"max_attempts":       float64(1),
-					},
-				},
-			},
-			"cache": map[string]any{
-				pagesID:  map[string]any{"name": "pages", "consensus": "crdt", "ttl": float64(time.Minute)},
-				rumorsID: map[string]any{"name": "rumors", "consensus": "gossip"},
-				hotID:    map[string]any{"name": "hot", "consensus": "raft", "size": float64(64)},
-				mirrorID: map[string]any{"name": "mirror", "consensus": "raft", "replicated": true},
-				oddID:    map[string]any{"name": "odd", "consensus": "paxos"},
-			},
-			"database": map[string]any{
-				sessionID: map[string]any{
-					"name": "sessions", "type": "kv",
-					"kv": map[string]any{"engine": "distributed", "consensus": "crdt"},
-				},
-			},
-		},
+// under crdt, a database — so a refusal by name can be told from a refusal by
+// type — a cache of every consensus, and one asking for a consensus nothing
+// keeps.
+func compiled(t testing.TB) []byte {
+	t.Helper()
+	return compiledWith(t, "64B")
+}
 
-		// THE INDEX IS WHAT MAKES AN ID ADDRESSABLE. tcc emits
-		// `projects/<pid>/<kind>/<name>/links` per resource, and pkg/specs reads
-		// it backwards to answer "what is this id" — which is the only question
-		// this service asks of a project.
-		"indexes": map[string]any{
-			"projects/" + projectID + "/sync/audit/links": []any{
-				"branches/main/projects/" + projectID + "/sync/" + auditID},
-			"projects/" + projectID + "/sync/traces/links": []any{
-				"branches/main/projects/" + projectID + "/sync/" + tracesID},
-			"projects/" + projectID + "/sync/bounded/links": []any{
-				"branches/main/projects/" + projectID + "/sync/" + boundedID},
-			"projects/" + projectID + "/sync/gossip/links": []any{
-				"branches/main/projects/" + projectID + "/sync/" + gossipID},
-			"projects/" + projectID + "/sync/jobs/links": []any{
-				"branches/main/projects/" + projectID + "/sync/" + jobsID},
-			"projects/" + projectID + "/sync/chatter/links": []any{
-				"branches/main/projects/" + projectID + "/sync/" + chatterID},
-			"projects/" + projectID + "/sync/fragile/links": []any{
-				"branches/main/projects/" + projectID + "/sync/" + deadID},
-			"projects/" + projectID + "/cache/pages/links": []any{
-				"branches/main/projects/" + projectID + "/cache/" + pagesID},
-			"projects/" + projectID + "/cache/hot/links": []any{
-				"branches/main/projects/" + projectID + "/cache/" + hotID},
-			"projects/" + projectID + "/cache/mirror/links": []any{
-				"branches/main/projects/" + projectID + "/cache/" + mirrorID},
-			"projects/" + projectID + "/cache/rumors/links": []any{
-				"branches/main/projects/" + projectID + "/cache/" + rumorsID},
-			"projects/" + projectID + "/cache/odd/links": []any{
-				"branches/main/projects/" + projectID + "/cache/" + oddID},
-			"projects/" + projectID + "/database/sessions/links": []any{
-				"branches/main/projects/" + projectID + "/database/" + sessionID},
-		},
+// compiledWith is the fixture with hot's ceiling at hot.
+func compiledWith(t testing.TB, hot string) []byte {
+	t.Helper()
+	c := mappedFrom(t, map[string]string{
+		"/project.yaml":           projectYAML,
+		"/sync/audit.yaml":        "id: " + auditID + "\nlog:\n    consensus: raft\n",
+		"/sync/traces.yaml":       "id: " + tracesID + "\nlog:\n    consensus: raft\n    retention:\n        age: 1h\n",
+		"/sync/gossip.yaml":       "id: " + gossipID + "\nlog:\n    consensus: crdt\n",
+		"/sync/jobs.yaml":         "id: " + jobsID + "\nqueue:\n    consensus: raft\n    visibility_timeout: 1m\n",
+		"/sync/chatter.yaml":      "id: " + chatterID + "\nqueue:\n    consensus: crdt\n",
+		"/sync/bounded.yaml":      "id: " + boundedID + "\nqueue:\n    consensus: raft\n    retention:\n        age: 1h\n        size: 8B\n",
+		"/sync/fragile.yaml":      "id: " + deadID + "\nqueue:\n    consensus: raft\n    visibility_timeout: 1s\n    max_attempts: 1\n",
+		"/cache/pages.yaml":       "id: " + pagesID + "\nconsensus: crdt\nsize: 1MB\nttl: 1m\n",
+		"/cache/rumors.yaml":      "id: " + rumorsID + "\nconsensus: gossip\nsize: 1MB\n",
+		"/cache/hot.yaml":         "id: " + hotID + "\nconsensus: raft\nsize: " + hot + "\n",
+		"/cache/mirror.yaml":      "id: " + mirrorID + "\nconsensus: raft\nsize: 1MB\nreplicated: true\n",
+		"/database/sessions.yaml": "id: " + sessionID + "\nkv:\n    distributed:\n        consensus: crdt\n        size: 64MB\n",
+	})
+
+	// WHAT NO COMPILE PRODUCES: tcc refuses a consensus outside its set, so a
+	// cache asking for one is added to the compiled object by hand.
+	c.Object.Cache[oddID] = &pb.Cache{Name: "odd", Consensus: "paxos"}
+	c.Indexes["projects/"+projectID+"/cache/odd/links"] = &pb.Strings{
+		Values: []string{"branches/main/projects/" + projectID + "/cache/" + oddID}}
+	return encoded(t, c)
+}
+
+const projectYAML = "name: shop\nenvironments:\n    prod:\n        branches: [\"*\"]\n"
+
+// compiledFrom is a project's yaml, by path, compiled by tcc as a build compiles
+// it, as the bytes manifests holds.
+func compiledFrom(t testing.TB, docs map[string]string) []byte {
+	t.Helper()
+	return encoded(t, mappedFrom(t, docs))
+}
+
+func mappedFrom(t testing.TB, docs map[string]string) *pb.Compiled {
+	t.Helper()
+	fs := afero.NewMemMapFs()
+	for path, doc := range docs {
+		require.NoError(t, afero.WriteFile(fs, path, []byte(doc), 0o644))
 	}
-	raw, err := json.Marshal(doc)
-	if err != nil {
-		panic(err)
-	}
-	return raw
+	comp, err := schema.New(schema.WithVirtual(fs, "/"), schema.WithBranch("main"), schema.WithProject(projectID))
+	require.NoError(t, err)
+	obj, _, err := comp.Compile(t.Context())
+	require.NoError(t, err)
+	c, err := specs.Map(obj)
+	require.NoError(t, err)
+	return c
+}
+
+func encoded(t testing.TB, c *pb.Compiled) []byte {
+	t.Helper()
+	b, err := specs.Encode(c)
+	require.NoError(t, err)
+	return b
 }
 
 // network is a test's swarm: each instance on it connected to those made before it,
@@ -166,7 +131,7 @@ type network struct {
 
 func newNetwork(t *testing.T) *network {
 	t.Helper()
-	return newNetworkOf(t, compiled())
+	return newNetworkOf(t, compiled(t))
 }
 
 // newNetworkOf is a network whose manifests holds object as the fixture's deployment,

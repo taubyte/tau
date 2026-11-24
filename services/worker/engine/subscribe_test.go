@@ -57,15 +57,15 @@ func TestSubscribersOfAnUnknownDeploymentIsAnError(t *testing.T) {
 }
 
 func TestAKafkaStreamCarriesWhatAConsumerNeeds(t *testing.T) {
-	got := streamSettings(specs.Resource{
-		"engine": "kafka", "name": "shipments", "host": "b:9092", "tls": "require", "sasl": "plain",
-		"credentials": map[string]any{"name": "QmSecret", "namespace": "/"},
-	})
+	r := authored(t, streamKind, "kafka:\n    host: b:9092\n    tls: require\n    sasl: plain\n    credentials:\n        name: creds\n        namespace: /\n",
+		"/secret/creds.yaml", "rotation: 720h\n")
+	creds := specs.ReadStream(r).Credentials
+	require.NotEmpty(t, creds.Name)
 	require.Equal(t, map[string]string{
-		specs.StreamKeyEngine: "kafka", specs.StreamKeyName: "shipments", specs.StreamKeyHost: "b:9092",
+		specs.StreamKeyEngine: "kafka", specs.StreamKeyName: "it", specs.StreamKeyHost: "b:9092",
 		specs.StreamKeyTls: "require", specs.StreamKeySasl: "plain",
-		specs.StreamCredentialsKeyName: "QmSecret", specs.StreamCredentialsKeyNamespace: "/",
-	}, got)
+		specs.StreamCredentialsKeyName: creds.Name, specs.StreamCredentialsKeyNamespace: creds.Namespace,
+	}, streamSettings(r))
 }
 
 func TestAWorkloadsNameCarriesItsNamespaces(t *testing.T) {

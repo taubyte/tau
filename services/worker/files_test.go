@@ -79,7 +79,7 @@ func (b builtAs) Artifact(context.Context, string, string, string, string) (stri
 // from store.
 func packageFilesOf(t *testing.T, store *archives, built builtAs) *packageFiles {
 	t.Helper()
-	proj, err := specs.Load(compiled())
+	proj, err := specs.Load(compiled(t))
 	require.NoError(t, err)
 	f := &packageFiles{projects: compiledAt{"shop/prod": proj}, artifacts: built, assets: store, unpacked: newUnpacked(DefaultFilesBudget)}
 	t.Cleanup(func() { f.unpacked.Close() })

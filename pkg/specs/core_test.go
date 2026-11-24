@@ -53,23 +53,21 @@ func TestAHandleCarriesTheDeployment(t *testing.T) {
 		"one resource in two environments is two handles")
 }
 
-// TestAMAPISREADWHERETHEREISONE, and is not one where the value is a scalar —
+// TestABLOCKISREADWHERETHEREISONE, and a bare path where the value is a scalar —
 // which is the difference between a block and a bare path in this vocabulary.
-func TestAMapReadsANestedBlock(t *testing.T) {
+func TestABlockAndABarePathAreTold(t *testing.T) {
 	p := load(t)
 
 	fn, _, err := p.Resource(nil, "package", "reserve-stock-code")
 	require.NoError(t, err)
 
-	build, ok := fn.Map("build")
-	require.True(t, ok)
-	require.Equal(t, "steps", build["kind"])
+	pkg := specs.ReadPackage(fn)
+	require.True(t, pkg.Build.Declared)
+	require.Equal(t, "steps", pkg.Build.Kind)
 
-	_, ok = fn.Map("source")
-	require.False(t, ok, "the fixture writes the bare form, which is a string")
-
-	_, ok = fn.Map("nothing", "here")
-	require.False(t, ok)
+	require.NotEmpty(t, pkg.Source.Value, "the fixture writes the bare form, which is a string")
+	require.Empty(t, pkg.Source.Kind)
+	require.Equal(t, specs.Source{Declared: true, Path: pkg.Source.Value}, fn.Source())
 }
 
 // TestANENTRYSTARGETISITSLABELUNLESSITSAYSOTHERWISE — the one way to reach two

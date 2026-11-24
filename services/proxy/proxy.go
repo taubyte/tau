@@ -284,7 +284,7 @@ func (s *Service) Serve(ctx context.Context, b Bind) (Socket, error) {
 func (s *Service) resource(ctx context.Context, b Bind) (*specs.Project, []string, specs.Resource, string, error) {
 	proj, at, err := s.reach.projects.At(ctx, manifests.Deployment{Project: b.Project, Environment: b.Environment})
 	if err != nil {
-		return nil, nil, nil, "", err
+		return nil, nil, specs.Resource{}, "", err
 	}
 	r, id, err := proj.Resource(b.Scope, specs.KindProxy, b.Name)
 	return proj, at.Hosts, r, id, err

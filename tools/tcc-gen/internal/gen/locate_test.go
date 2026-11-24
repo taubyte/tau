@@ -6,6 +6,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
+	"github.com/taubyte/tau/pkg/tcc/interp"
 	v2 "github.com/taubyte/tau/pkg/tcc/taubyte/v2/schema"
 )
 
@@ -63,14 +64,22 @@ func TestTheReaderIsChosenByTheDeclaredType(t *testing.T) {
 	require.Equal(t, "String", locationOf(t, "storage", "name").Read)
 }
 
-func TestTheRenderedReaderAddressesCompiledKeys(t *testing.T) {
-	out := string(RenderReaders("specs", v2.GenerationRoot(), []string{"storage"}))
+// readers is the readers of these kinds, over the compiled object's messages.
+func readers(t *testing.T, kinds ...string) string {
+	t.Helper()
+	b, err := RenderReaders("specs", v2.GenerationRoot(), kinds, interp.LoweredRoot(v2.CompileRoot()))
+	require.NoError(t, err)
+	return string(b)
+}
 
-	require.Contains(t, out, `out.Size, _ = r.Int("size")`,
+func TestTheRenderedReaderAddressesCompiledKeys(t *testing.T) {
+	out := readers(t, "storage")
+
+	require.Contains(t, out, `out.Size = m.GetSize()`,
 		"the hoisted field is read where it compiles")
-	require.Contains(t, out, `out.Versioning = present[bool](r.Bool("object", "versioning"))`,
+	require.Contains(t, out, "if m.Versioning != nil {\n\t\tv := *m.Versioning\n\t\tout.Versioning = &v",
 		"a nested one is read where it nests, in its block")
-	require.Contains(t, out, `out.Ttl = present[time.Duration](r.Duration("streaming", "ttl"))`)
+	require.Contains(t, out, "v := time.Duration(*m.Ttl)")
 	require.Contains(t, out, `// authored at {object|streaming}/size`,
 		"and the generated source says where the value came from")
 	require.Contains(t, out, `// which of object, streaming was written`)
@@ -101,14 +110,14 @@ func TestAKindsFieldsAreNotWhatItHolds(t *testing.T) {
 }
 
 func TestAUnionCarriesAGroupWhole(t *testing.T) {
-	out := string(RenderReaders("specs", v2.GenerationRoot(), []string{"service", "function"}))
+	out := readers(t, "service", "function")
 
 	require.Contains(t, out, "type WorkloadBlock struct {")
 	require.Contains(t, out, "\tVariables         map[string]VariablesEntry\n")
-	require.Contains(t, out, `out.Variables[name] = ReadVariablesEntry(r.Sub("variables", name))`)
-	require.Contains(t, out, `out.ExecutionCall = r.String("execution", "call")`,
+	require.Contains(t, out, `out.Variables[k] = fromVariablesEntry(e)`)
+	require.Contains(t, out, `out.ExecutionCall = m.GetExecution().GetCall()`,
 		"a field only one of the kinds declares is still the union's")
-	require.Contains(t, out, `out.Ports[name] = ReadServicePortsEntry(r.Sub("ports", name))`)
+	require.Contains(t, out, `out.Ports[k] = fromServicePortsEntry(e)`)
 }
 
 func TestAGroupTwoKindsReadDifferentlyStopsTheGenerator(t *testing.T) {
@@ -119,14 +128,13 @@ func TestAGroupTwoKindsReadDifferentlyStopsTheGenerator(t *testing.T) {
 	require.Equal(t, []unionGroup{{key: "steps", entry: "AStep", list: true}}, m.groupsUnder([]string{"steps"}),
 		"two kinds agreeing is one field")
 	require.Equal(t, "[]AStep", m.groupsUnder([]string{"steps"})[0].goType())
-	require.Contains(t, m.groupsUnder([]string{"steps"})[0].read(), `out.Steps = append(out.Steps, ReadAStep(e))`)
 
 	m.order = append(m.order, kind("BStep", true))
 	require.Panics(t, func() { m.groupsUnder([]string{"steps"}) })
 }
 
 func TestAUnionsDiscriminatorNamesEveryKindsValues(t *testing.T) {
-	out := string(RenderReaders("specs", v2.GenerationRoot(), []string{"package", "agent", "service", "function"}))
+	out := readers(t, "package", "agent", "service", "function")
 
 	require.Contains(t, out, `SourceBlockKeySourceKind`)
 	for _, value := range []string{"Image", "Git", "Builtin"} {

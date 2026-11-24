@@ -104,8 +104,9 @@ var Table = map[string]map[string]Class{
 		"LinkRepository": W, "UnlinkRepository": W, "ListLinks": R,
 	},
 	// A link's credentials are its webhook secret and deploy key; proving a link and
-	// saying whether its key reads are forge's writes.
-	"tau.auth.v1.LinkService": {"Links": R, "Credentials": S, "Role": R, "Prove": W, "KeyRead": W},
+	// saying whether its key reads are forge's writes. A project's names spell its
+	// generated names, which are public.
+	"tau.auth.v1.LinkService": {"Links": R, "Credentials": S, "Role": R, "Prove": W, "KeyRead": W, "Named": R},
 	// The tokens are ciphertexts only a passkey opens, but whose they are is
 	// tenant data.
 	"tau.auth.v1.GitTokenService": {
@@ -126,12 +127,18 @@ var Table = map[string]map[string]Class{
 		"Set": W, "Get": R, "Delete": W, "Keys": R, "ExchangePeers": W,
 		"Offer": R, "JoinVoter": W, "ClusterInfo": R, "ExportFSM": S, "HealAck": W,
 	},
+	// Every model's reads are database contents; a sql query may name a statement
+	// that writes, so it is driven by no outside client either.
 	"tau.database.v1.DatabaseService": {
 		"KVGet": S, "KVPut": W, "KVDelete": W, "KVList": S, "KVDigest": R, "Hold": W,
+		"SQLQuery": W, "SQLExec": W,
+		"DocumentGet": S, "DocumentPut": W, "DocumentDelete": W, "DocumentFind": S,
+		"VectorSearch": S, "VectorUpsert": W, "VectorDelete": W,
 	},
 	"tau.primitives.v1.PrimitivesService": {
 		"QueueSend": W, "QueueClaim": W, "QueueSettle": W, "QueueDepth": R,
 		"LogAppend": W, "LogRead": S, "CronTask": W,
+		"CacheGet": S, "CachePut": W, "CacheDelete": W, "CacheList": S,
 	},
 	// A ring's public half and the keyring's health are metadata; a stored key is
 	// key material, encrypted or not, and so is a partial decryption of one.
@@ -145,6 +152,8 @@ var Table = map[string]map[string]Class{
 	"tau.cm.v1.SettingsService":    {"Current": R},
 	// A claim may mint the cloud's domain key; a proof records its outcome.
 	"tau.cm.v1.DomainService": {"Claim": W, "Prove": W},
+	// A cm node forwards each write of its sealed secrets to the one leading its database.
+	"tau.cm.v1.SealedService": {"Put": W, "Replace": W, "Delete": W},
 	// A secret's name is tenant data too, so List is as sensitive as Get; a session
 	// names entry numbers, never secrets.
 	"tau.vault.v1.VaultService": {
@@ -165,7 +174,7 @@ var Table = map[string]map[string]Class{
 	// as a handler, or serves a package's files as a route says. Crons lists the
 	// schedules a region's deployments declare.
 	"tau.worker.v1.WorkerService": {
-		"Invoke": W, "Transform": W, "Route": W, "Direct": W, "Shape": W,
+		"Invoke": W, "Transform": W, "Route": W, "Direct": W, "Authorize": W,
 		"Lookup": W, "AdmitInstance": W, "AdmitRequest": W, "Files": W,
 		"Crons": R,
 	},

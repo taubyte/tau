@@ -1,7 +1,6 @@
 package placementtest_test
 
 import (
-	"encoding/json"
 	"errors"
 	"path/filepath"
 	"testing"
@@ -12,6 +11,7 @@ import (
 	"github.com/taubyte/tau/core/service"
 	"github.com/taubyte/tau/core/service/servicetest"
 	"github.com/taubyte/tau/p2p/peer/peertest"
+	"github.com/taubyte/tau/pkg/specs"
 	tcc "github.com/taubyte/tau/pkg/tcc/taubyte/v2/schema"
 	cmmock "github.com/taubyte/tau/services/cm/mock"
 	"github.com/taubyte/tau/services/cm/settings"
@@ -142,7 +142,9 @@ func TestTheMockTellsAProxyWhatPlacementDoes(t *testing.T) {
 	require.NoError(t, err)
 	obj, _, err := cc.Compile(t.Context())
 	require.NoError(t, err)
-	compiled, err := json.Marshal(obj.Flat())
+	mapped, err := specs.Map(obj)
+	require.NoError(t, err)
+	compiled, err := specs.Encode(mapped)
 	require.NoError(t, err)
 
 	mn := peertest.Net(t)

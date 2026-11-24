@@ -2,8 +2,18 @@
 
 package dream_test
 
-// The smallest compiled project that exercises the whole path: one function,
-// one gateway, one name.
+import (
+	"testing"
+
+	"github.com/spf13/afero"
+	"github.com/stretchr/testify/require"
+
+	"github.com/taubyte/tau/pkg/specs"
+	schema "github.com/taubyte/tau/pkg/tcc/taubyte/v2/schema"
+)
+
+// The smallest project that exercises the whole path, compiled by tcc as a build
+// compiles it: one function, one gateway, one name.
 const projectID = "09b83a85-a957-8020-b4be-3f4bc085572b"
 
 // zoneID is the project's own zone, `example.com`. It is a constant because
@@ -17,53 +27,27 @@ const (
 	checkoutPackageID = "98df943a-a1dd-8f8c-b462-ee908b5868b9"
 )
 
-func compiled() []byte {
-	return []byte(`{
-		"object": {
-			"id": "` + projectID + `",
-			"name": "shop",
-			"function": {
-				"` + checkoutID + `": {
-					"name": "checkout",
-					"execution": {"call": "handle", "memory": 33554432},
-					"package": {"name": "` + checkoutPackageID + `"}
-				}
-			},
-			"package": {
-				"` + checkoutPackageID + `": {"name": "checkout-code", "type": "wasm", "source": "services/checkout"}
-			},
-			"gateway": {
-				"2b9fa01e-0ba2-8ba4-810a-df7fc5c1ae45": {
-					"name": "shop",
-					"routing": "routes",
-					"routes": [{
-						"path": "/", "match": "prefix",
-						"handler": {"kind": "function", "name": "checkout"}
-					}]
-				}
-			},
-			"zone": {
-				"` + zoneID + `": {
-					"name": "example-com",
-					"fqdn": "example.com",
-					"inject": [{"name": "shop", "to": {"kind": "gateway", "gateway": "shop"}}]
-				}
-			}
-		},
-		"indexes": {
-			"projects/` + projectID + `/package/checkout-code/links": [
-				"branches/main/projects/` + projectID + `/package/` + checkoutPackageID + `"],
-			"projects/` + projectID + `/function/checkout/links": [
-				"branches/main/projects/` + projectID + `/function/` + checkoutID + `"],
-			"projects/` + projectID + `/gateway/shop/links": [
-				"branches/main/projects/` + projectID + `/gateway/2b9fa01e-0ba2-8ba4-810a-df7fc5c1ae45"],
-			"projects/` + projectID + `/zone/example-com/links": [
-				"branches/main/projects/` + projectID + `/zone/` + zoneID + `"],
-			"generated/` + projectID + `/shop/links": [
-				"branches/main/projects/` + projectID + `/gateway/2b9fa01e-0ba2-8ba4-810a-df7fc5c1ae45"],
-			"hosts/` + projectID + `/com.example.shop/links": [
-				"branches/main/projects/` + projectID + `/gateway/2b9fa01e-0ba2-8ba4-810a-df7fc5c1ae45",
-				"branches/main/projects/` + projectID + `/zone/` + zoneID + `"]
-		}
-	}`)
+func compiled(t testing.TB) []byte {
+	t.Helper()
+	fs := afero.NewMemMapFs()
+	for path, doc := range map[string]string{
+		"/project.yaml":               "name: shop\nenvironments:\n    prod:\n        branches: [\"*\"]\n",
+		"/package/checkout-code.yaml": "id: " + checkoutPackageID + "\ntype: wasm\nsource: services/checkout\n",
+		"/function/checkout.yaml": "id: " + checkoutID + "\npackage:\n    name: checkout-code\n" +
+			"execution:\n    call: handle\n    timeout: 5s\n    memory: 32MB\n",
+		"/gateway/shop.yaml": "id: 2b9fa01e-0ba2-8ba4-810a-df7fc5c1ae45\nroutes:\n    - path: /\n      match: prefix\n" +
+			"      handler:\n          function:\n              name: checkout\n",
+		"/zone/example-com.yaml": "id: " + zoneID + "\nfqdn: example.com\ninject:\n    - name: shop\n      to:\n          gateway: shop\n",
+	} {
+		require.NoError(t, afero.WriteFile(fs, path, []byte(doc), 0o644))
+	}
+	c, err := schema.New(schema.WithVirtual(fs, "/"), schema.WithBranch("main"), schema.WithProject(projectID))
+	require.NoError(t, err)
+	obj, _, err := c.Compile(t.Context())
+	require.NoError(t, err)
+	mapped, err := specs.Map(obj)
+	require.NoError(t, err)
+	b, err := specs.Encode(mapped)
+	require.NoError(t, err)
+	return b
 }

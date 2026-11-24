@@ -203,8 +203,8 @@ func (s *Service) handleDeployments(w http.ResponseWriter, r *http.Request, toke
 }
 
 // handlePublished is GET /projects/{projectId}/deployments/{environment}: the
-// compiled object a deployment runs, which `tau build --published` builds
-// against.
+// compiled object a deployment runs, a tau.project.v1.Compiled message, which
+// `tau build --published` builds against.
 func (s *Service) handlePublished(w http.ResponseWriter, r *http.Request, token, projectID string) {
 	environment, err := boundedPath(r, "environment", maxIDLength)
 	if err != nil {
@@ -224,7 +224,7 @@ func (s *Service) handlePublished(w http.ResponseWriter, r *http.Request, token,
 		respond(w, err)
 		return
 	}
-	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Content-Type", "application/x-protobuf")
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.Write(compiled)
 }

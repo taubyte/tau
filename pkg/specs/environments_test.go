@@ -2,7 +2,6 @@ package specs_test
 
 import (
 	"context"
-	"encoding/json"
 	"testing"
 
 	"github.com/spf13/afero"
@@ -32,10 +31,7 @@ func loadFixture(t testing.TB, dir, environment, branch string) *specs.Project {
 	obj, _, err := c.Compile(context.Background())
 	require.NoError(t, err)
 
-	raw, err := json.Marshal(obj.Flat())
-	require.NoError(t, err)
-
-	p, err := specs.Load(raw)
+	p, err := specs.Load(publish(t, obj))
 	require.NoError(t, err)
 	return p
 }

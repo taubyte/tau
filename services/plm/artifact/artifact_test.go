@@ -3,7 +3,6 @@ package artifact_test
 import (
 	"bytes"
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -16,6 +15,7 @@ import (
 	"github.com/spf13/afero"
 	"github.com/stretchr/testify/require"
 
+	"github.com/taubyte/tau/pkg/specs"
 	schema "github.com/taubyte/tau/pkg/tcc/taubyte/v2/schema"
 	"github.com/taubyte/tau/pkg/vault"
 	"github.com/taubyte/tau/services/manifests"
@@ -231,7 +231,9 @@ func deployed(t *testing.T, dir string, environments ...string) *manifests.State
 		obj, _, err := c.Compile(t.Context())
 		require.NoError(t, err)
 
-		compiled, err := json.Marshal(obj.Flat())
+		mapped, err := specs.Map(obj)
+		require.NoError(t, err)
+		compiled, err := specs.Encode(mapped)
 		require.NoError(t, err)
 
 		_, err = r.Publish(t.Context(), manifests.Publication{

@@ -1,7 +1,6 @@
 package gateway
 
 import (
-	"encoding/json"
 	"net/http"
 	"testing"
 	"time"
@@ -9,32 +8,28 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/taubyte/tau/pkg/invoke"
+	pb "github.com/taubyte/tau/pkg/proto/gen/tau/project/v1"
 )
 
 // caching is the basic fixture with its mcp gateway answering any method and keeping
 // answers for a minute, varying on the named headers.
 func caching(t *testing.T, vary ...string) []byte {
 	t.Helper()
-	var flat map[string]any
-	require.NoError(t, json.Unmarshal(compiled(t), &flat))
-
+	c := decoded(t, compiled(t))
 	var found bool
-	for _, v := range flat["object"].(map[string]any)[gatewayKind].(map[string]any) {
-		gw := v.(map[string]any)
-		if gw["name"] != "tools" {
+	for _, gw := range c.GetObject().GetGateway() {
+		if gw.GetName() != "tools" {
 			continue
 		}
 		found = true
-		for _, route := range gw["routes"].([]any) {
-			delete(route.(map[string]any), "methods")
+		for _, route := range gw.GetRoutes() {
+			route.Methods = nil
 		}
-		gw["caching"] = map[string]any{"ttl": int64(time.Minute), "vary": vary}
+		ttl := int64(time.Minute)
+		gw.Caching = &pb.GatewayCaching{Ttl: &ttl, Vary: vary}
 	}
 	require.True(t, found)
-
-	b, err := json.Marshal(flat)
-	require.NoError(t, err)
-	return b
+	return encoded(t, c)
 }
 
 func (w *recordingWorkers) count() int {
@@ -147,12 +142,9 @@ func TestADeployIsNeverAnsweredFromTheOneBefore(t *testing.T) {
 	require.Equal(t, "hit", h.do(t, http.MethodGet, "http://mcp.example.com/tools", "").Header().Get(cacheHeader))
 
 	// The same project, a different object: what a deploy publishes.
-	var flat map[string]any
-	require.NoError(t, json.Unmarshal(bytes, &flat))
-	flat["object"].(map[string]any)["description"] = "the next release"
-	next, err := json.Marshal(flat)
-	require.NoError(t, err)
-	h.publish(t, next, "")
+	c := decoded(t, bytes)
+	c.Object.Description = "the next release"
+	h.publish(t, encoded(t, c), "")
 
 	// The deploy reaches the gateway once manifests says the pointer moved; nothing
 	// it kept from the one before answers after that.

@@ -7,7 +7,6 @@ import (
 	"crypto/tls"
 	"crypto/x509"
 	"crypto/x509/pkix"
-	"encoding/json"
 	"encoding/pem"
 	"io"
 	"math/big"
@@ -73,18 +72,12 @@ func generatedName(t *testing.T) string {
 // providing is the fixture with the certificate its shop gateway names provided.
 func providing(t *testing.T) []byte {
 	t.Helper()
-	var flat map[string]any
-	require.NoError(t, json.Unmarshal(compiled(t), &flat))
-
-	certs, _ := flat["object"].(map[string]any)[specs.KindCertificate].(map[string]any)
-	require.NotEmpty(t, certs)
-	for _, v := range certs {
-		v.(map[string]any)["source"] = specs.CertificateSourceProvided
+	c := decoded(t, compiled(t))
+	require.NotEmpty(t, c.GetObject().GetCertificate())
+	for _, cert := range c.GetObject().GetCertificate() {
+		cert.Source = specs.CertificateSourceProvided
 	}
-
-	b, err := json.Marshal(flat)
-	require.NoError(t, err)
-	return b
+	return encoded(t, c)
 }
 
 func hello(name string) *tls.ClientHelloInfo { return &tls.ClientHelloInfo{ServerName: name} }

@@ -12,7 +12,12 @@ import (
 
 // Map is a compiled object as its message.
 func Map(o object.Object[object.Refrence]) (*pb.Compiled, error) {
-	s := mapping.Object(o)
+	return MapSource(mapping.Object(o))
+}
+
+// MapSource is Map over any source of a compiled object: one decoded, or a
+// region's view of one.
+func MapSource(s mapping.Source) (*pb.Compiled, error) {
 	at := ""
 	out := &pb.Compiled{}
 	if err := mapping.Branch(s, at); err != nil {

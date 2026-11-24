@@ -11,7 +11,7 @@ import (
 )
 
 // sweeping is a proxy sweeping on its own, placement having it carry carried.
-func sweeping(t *testing.T, res map[string]any, carried ...Bind) (*Service, *cloud, *warnings) {
+func sweeping(t *testing.T, res *declared, carried ...Bind) (*Service, *cloud, *warnings) {
 	t.Helper()
 	c := newCloud(t, res, &workers{})
 	c.placing(t)
@@ -73,7 +73,7 @@ func TestAProxyCarriedBetweenSweepsIsPickedUp(t *testing.T) {
 
 func TestAnUnservableProxyIsReportedOnceAndRetriedForever(t *testing.T) {
 	res := servable()
-	res["tls"] = map[string]any{"mode": "terminate"}
+	res.tls = terminate
 	s, _, said := sweeping(t, res, pgwire())
 
 	require.Eventually(t, func() bool { return said.len() == 1 }, 5*time.Second, 5*time.Millisecond)

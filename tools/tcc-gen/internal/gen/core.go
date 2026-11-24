@@ -1,7 +1,6 @@
 package gen
 
 import (
-	"github.com/taubyte/tau/pkg/tcc/interp"
 	v2 "github.com/taubyte/tau/pkg/tcc/taubyte/v2/schema"
 )
 
@@ -12,9 +11,8 @@ import (
 type core struct {
 	Package string
 
-	// The compiled envelope, which tcc calls "a contract and not a convention".
-	ObjectKey  string
-	IndexesKey string
+	// GoImport is the compiled object's generated Go package.
+	GoImport string
 
 	// The three words an index key is written between.
 	ProjectsSeg string
@@ -52,8 +50,7 @@ func RenderCore(pkg string) ([]byte, error) {
 
 	return exec("project.go.tmpl", core{
 		Package:      pkg,
-		ObjectKey:    interp.ProjectKey,
-		IndexesKey:   interp.IndexesKey,
+		GoImport:     v2Wire.GoImport,
 		ProjectsSeg:  shape.Projects,
 		BranchesSeg:  shape.Branches,
 		LinksSeg:     shape.Links,

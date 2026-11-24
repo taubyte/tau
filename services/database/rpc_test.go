@@ -1,11 +1,11 @@
 package database
 
 import (
-	"encoding/json"
 	"testing"
 	"time"
 
 	"connectrpc.com/connect"
+	"github.com/spf13/afero"
 	"github.com/stretchr/testify/require"
 
 	"github.com/taubyte/tau/p2p/peer/peertest"
@@ -13,6 +13,8 @@ import (
 	"github.com/taubyte/tau/pkg/database"
 	databasev1 "github.com/taubyte/tau/pkg/proto/gen/tau/database/v1"
 	"github.com/taubyte/tau/pkg/proto/gen/tau/database/v1/databasev1connect"
+	"github.com/taubyte/tau/pkg/specs"
+	"github.com/taubyte/tau/pkg/tcc/taubyte/v2/schema"
 	cmmock "github.com/taubyte/tau/services/cm/mock"
 	"github.com/taubyte/tau/services/cm/settings"
 )
@@ -29,59 +31,41 @@ const (
 	documentID = "7d0c4f9e-2b1a-4c3d-8e5f-6a7b8c9d0e1f"
 )
 
-// compiled is a project with four databases: one this service serves, one of a
+// compiled is a project with five databases: ones this service serves, one of a
 // model it does not, and one asking for a consensus it does not keep.
-func compiled() []byte {
-	doc := map[string]any{
-		"object": map[string]any{
-			"id":   projectID,
-			"name": "shop",
-			"database": map[string]any{
-				kvID: map[string]any{
-					"name": "sessions", "type": "kv",
-					"kv": map[string]any{"engine": "distributed", "consensus": "crdt", "size": float64(64 << 20)},
-				},
-				sqlID: map[string]any{
-					"name": "orders", "type": "sql",
-					"sql": map[string]any{"engine": "postgres", "host": "db.example.com:5432", "database": "orders", "credentials": map[string]any{"name": "dbpass"}},
-				},
-				raftID: map[string]any{
-					"name": "ledger", "type": "kv",
-					"kv": map[string]any{"engine": "distributed", "consensus": "raft", "size": float64(1 << 20)},
-				},
-				documentID: map[string]any{
-					"name": "profiles", "type": "document",
-					"document": map[string]any{"engine": "distributed", "consensus": "crdt"},
-				},
-				vectorID: map[string]any{
-					"name": "knowledge", "type": "vector",
-					"vector": map[string]any{
-						"engine": "distributed", "consensus": "crdt",
-						"dimensions": float64(1536), "metric": "cosine",
-					},
-				},
-			},
-		},
+func compiled(t testing.TB) []byte {
+	t.Helper()
+	return compiledFrom(t, map[string]string{
+		"/project.yaml":           projectYAML,
+		"/secret/dbpass.yaml":     "id: 5a8d6c43-3b0e-4a34-9d2f-0c6f1e7b9a21\nrotation: 720h\n",
+		"/database/sessions.yaml": "id: " + kvID + "\nkv:\n    distributed:\n        size: 64MB\n        consensus: crdt\n",
+		"/database/orders.yaml": "id: " + sqlID + "\nsql:\n    postgres:\n        host: db.example.com:5432\n        database: orders\n" +
+			"        credentials:\n            name: dbpass\n",
+		"/database/ledger.yaml":    "id: " + raftID + "\nkv:\n    distributed:\n        size: 1MB\n        consensus: raft\n",
+		"/database/profiles.yaml":  "id: " + documentID + "\ndocument:\n    distributed:\n        consensus: crdt\n        size: 64MB\n",
+		"/database/knowledge.yaml": "id: " + vectorID + "\nvector:\n    dimensions: 1536\n    metric: cosine\n    distributed:\n        consensus: crdt\n        size: 64MB\n",
+	})
+}
 
-		// The index makes an id addressable (pkg/specs reads it backwards).
-		"indexes": map[string]any{
-			"projects/" + projectID + "/database/sessions/links": []any{
-				"branches/main/projects/" + projectID + "/database/" + kvID},
-			"projects/" + projectID + "/database/orders/links": []any{
-				"branches/main/projects/" + projectID + "/database/" + sqlID},
-			"projects/" + projectID + "/database/ledger/links": []any{
-				"branches/main/projects/" + projectID + "/database/" + raftID},
-			"projects/" + projectID + "/database/profiles/links": []any{
-				"branches/main/projects/" + projectID + "/database/" + documentID},
-			"projects/" + projectID + "/database/knowledge/links": []any{
-				"branches/main/projects/" + projectID + "/database/" + vectorID},
-		},
+const projectYAML = "name: shop\nenvironments:\n    prod:\n        branches: [\"*\"]\n"
+
+// compiledFrom is a project's yaml, by path, compiled by tcc as a build compiles
+// it, as the bytes manifests holds.
+func compiledFrom(t testing.TB, docs map[string]string) []byte {
+	t.Helper()
+	fs := afero.NewMemMapFs()
+	for path, doc := range docs {
+		require.NoError(t, afero.WriteFile(fs, path, []byte(doc), 0o644))
 	}
-	raw, err := json.Marshal(doc)
-	if err != nil {
-		panic(err)
-	}
-	return raw
+	c, err := schema.New(schema.WithVirtual(fs, "/"), schema.WithBranch("main"), schema.WithProject(projectID))
+	require.NoError(t, err)
+	obj, _, err := c.Compile(t.Context())
+	require.NoError(t, err)
+	mapped, err := specs.Map(obj)
+	require.NoError(t, err)
+	b, err := specs.Encode(mapped)
+	require.NoError(t, err)
+	return b
 }
 
 // floorOf is cm answering a region whose databases are each held by replication

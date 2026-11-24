@@ -45,9 +45,8 @@ func busNamed(t testing.TB, name, cloud string) (fqdn, id string) {
 		if err != nil {
 			continue
 		}
-		if !slices.ContainsFunc(gw.List("routes"), func(r specs.Resource) bool {
-			handler := r.Sub("handler")
-			return handler.String("kind") == busKind && handler.String("name") == name
+		if !slices.ContainsFunc(specs.ReadGateway(gw).Routes, func(r specs.GatewayRoutesEntry) bool {
+			return r.Handler.Kind == busKind && r.Handler.Name == name
 		}) {
 			continue
 		}

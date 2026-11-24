@@ -2,12 +2,14 @@ package specs_test
 
 import (
 	"context"
-	"encoding/json"
+	"maps"
+	"slices"
 	"testing"
 	"time"
 
 	"github.com/stretchr/testify/require"
 
+	"github.com/taubyte/tau/pkg/tcc/object"
 	schema "github.com/taubyte/tau/pkg/tcc/taubyte/v2/schema"
 
 	"github.com/taubyte/tau/pkg/specs"
@@ -18,16 +20,28 @@ import (
 // changed shape.
 func compiled(t testing.TB) []byte {
 	t.Helper()
+	return publish(t, compiledObject(t))
+}
+
+// publish is a compile as the bytes manifests holds.
+func publish(t testing.TB, obj object.Object[object.Refrence]) []byte {
+	t.Helper()
+	msg, err := specs.Map(obj)
+	require.NoError(t, err)
+	b, err := specs.Encode(msg)
+	require.NoError(t, err)
+	return b
+}
+
+func compiledObject(t testing.TB) object.Object[object.Refrence] {
+	t.Helper()
 
 	c, err := schema.New(schema.WithLocal("../tcc/taubyte/v2/fixtures/basic"), schema.WithBranch("main"), schema.WithProject("shop"))
 	require.NoError(t, err)
 
 	obj, _, err := c.Compile(context.Background())
 	require.NoError(t, err)
-
-	b, err := json.Marshal(obj.Flat())
-	require.NoError(t, err)
-	return b
+	return obj
 }
 
 func load(t testing.TB) *specs.Project {
@@ -45,23 +59,17 @@ func TestAResourceIsFoundByName(t *testing.T) {
 	require.NoError(t, err)
 	require.NotEmpty(t, id)
 
-	require.Equal(t, "api", api.String("name"))
+	svc := specs.ReadService(api)
+	require.Equal(t, "api", svc.Name)
 
 	// The values a runtime actually needs, in the units tcc compiled them to.
-	mem, ok := api.Int("execution", "memory")
-	require.True(t, ok)
-	require.Equal(t, int64(512_000_000), mem, "512MB compiled to bytes")
+	require.Equal(t, int64(512_000_000), svc.Execution.Memory, "512MB compiled to bytes")
+	require.NotNil(t, svc.Limits.Concurrency)
+	require.Equal(t, int64(80), *svc.Limits.Concurrency)
+	require.Equal(t, int64(8080), svc.Ports["http"].Number)
 
-	conc, ok := api.Int("limits", "concurrency")
-	require.True(t, ok)
-	require.Equal(t, int64(80), conc)
-
-	port, ok := api.Int("ports", "http", "number")
-	require.True(t, ok)
-	require.Equal(t, int64(8080), port)
-
-	require.ElementsMatch(t, []string{"http", "metrics"}, api.Keys("ports"))
-	require.Equal(t, []string{"api.stripe.com"}, api.Strings("egress"))
+	require.ElementsMatch(t, []string{"http", "metrics"}, slices.Collect(maps.Keys(svc.Ports)))
+	require.Equal(t, []string{"api.stripe.com"}, svc.Egress)
 }
 
 func TestADurationCarriesItsUnit(t *testing.T) {
@@ -70,9 +78,9 @@ func TestADurationCarriesItsUnit(t *testing.T) {
 	fn, _, err := p.Resource(nil, "agent", "support")
 	require.NoError(t, err)
 
-	d, ok := fn.Duration("limits", "timeout")
-	require.True(t, ok)
-	require.Equal(t, 5*time.Minute, d)
+	d := specs.ReadAgent(fn).Limits.Timeout
+	require.NotNil(t, d)
+	require.Equal(t, 5*time.Minute, *d)
 }
 
 func TestANameResolvesOutward(t *testing.T) {
@@ -159,16 +167,17 @@ func TestTheEastWestEdgeIsReadable(t *testing.T) {
 	ch, _, err := p.Resource(nil, "channel", "sync")
 	require.NoError(t, err)
 
-	require.Equal(t, "pgwire", ch.String("protocol"))
-	require.Equal(t, "service", ch.String("serve", "kind"))
-	require.Equal(t, "db", ch.String("serve", "name"))
-	require.Equal(t, "pg", ch.String("serve", "port"))
+	c := specs.ReadChannel(ch)
+	require.Equal(t, "pgwire", c.Protocol)
+	require.Equal(t, "service", c.Serve.Kind)
+	require.Equal(t, "db", c.Serve.Name)
+	require.Equal(t, "pg", c.Serve.Port)
 
 	// And what it names resolves, which is the half that makes it an edge
 	// rather than a string.
-	db, _, err := p.Resource(nil, ch.String("serve", "kind"), ch.String("serve", "name"))
+	db, _, err := p.Resource(nil, c.Serve.Kind, c.Serve.Name)
 	require.NoError(t, err)
-	_, ok := db.Int("ports", ch.String("serve", "port"), "number")
+	_, ok := specs.ReadService(db).Ports[c.Serve.Port]
 	require.True(t, ok, "the channel names a port the workload declares")
 }
 

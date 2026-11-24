@@ -38,7 +38,7 @@ func TestAFleetServesARequestEndToEnd(t *testing.T) {
 
 	_, err = registry.Manifests().Local().Publish(t.Context(), manifests.Publication{
 		Project: "shop", Environment: "prod", Revision: 1,
-		Compiled: compiled(), Hosts: []string{"shop.example.com"},
+		Compiled: compiled(t), Hosts: []string{"shop.example.com"},
 	})
 	require.NoError(t, err)
 

@@ -14,7 +14,13 @@
 // and empty are the same answer.
 package specs
 
-import "time"
+import (
+	"slices"
+	"time"
+
+	pb "github.com/taubyte/tau/pkg/proto/gen/tau/project/v1"
+	"google.golang.org/protobuf/proto"
+)
 
 // The kinds, by the name a compiled object files them under.
 const (
@@ -66,35 +72,6 @@ type Service struct {
 	Variables   map[string]VariablesEntry
 }
 
-// ReadService decodes one from a resource.
-func ReadService(r Resource) Service {
-	var out Service
-	out.Description = r.String("description")
-	out.Egress = r.Strings("egress")
-	out.Execution = ReadServiceExecution(r)
-	out.Id = r.String("id")
-	out.Limits = ReadServiceLimits(r)
-	out.Liveness = ReadServiceLiveness(r)
-	out.Name = r.String("name")
-	out.Package = ReadPackageBlock(r)
-	for _, name := range r.Keys("ports") {
-		if out.Ports == nil {
-			out.Ports = map[string]ServicePortsEntry{}
-		}
-		out.Ports[name] = ReadServicePortsEntry(r.Sub("ports", name))
-	}
-	out.Readiness = ReadServiceReadiness(r)
-	out.Scale = ReadServiceScale(r)
-	out.Tags = r.Strings("tags")
-	for _, name := range r.Keys("variables") {
-		if out.Variables == nil {
-			out.Variables = map[string]VariablesEntry{}
-		}
-		out.Variables[name] = ReadVariablesEntry(r.Sub("variables", name))
-	}
-	return out
-}
-
 // Service's keys, and the values its fields may hold.
 const (
 	ServiceKeyDescription = "description"
@@ -112,6 +89,43 @@ const (
 	ServiceKeyVariables   = "variables"
 )
 
+func fromService(m *pb.Service) Service {
+	var out Service
+	if m == nil {
+		return out
+	}
+	out.Description = m.GetDescription()
+	out.Egress = slices.Clone(m.GetEgress())
+	out.Execution = fromServiceExecution(m.GetExecution())
+	out.Id = m.GetId()
+	out.Limits = fromServiceLimits(m.GetLimits())
+	out.Liveness = fromServiceLiveness(m.GetLiveness())
+	out.Name = m.GetName()
+	out.Package = fromPackageBlock(m.GetPackage())
+	if es := m.GetPorts(); len(es) > 0 {
+		out.Ports = make(map[string]ServicePortsEntry, len(es))
+		for k, e := range es {
+			out.Ports[k] = fromServicePortsEntry(e)
+		}
+	}
+	out.Readiness = fromServiceReadiness(m.GetReadiness())
+	out.Scale = fromServiceScale(m.GetScale())
+	out.Tags = slices.Clone(m.GetTags())
+	if es := m.GetVariables(); len(es) > 0 {
+		out.Variables = make(map[string]VariablesEntry, len(es))
+		for k, e := range es {
+			out.Variables[k] = fromVariablesEntry(e)
+		}
+	}
+	return out
+}
+
+// ReadService decodes one from a resource.
+func ReadService(r Resource) Service {
+	m, _ := r.msg.(*pb.Service)
+	return fromService(m)
+}
+
 // ServiceExecution is the "execution" block of Service, read from a compiled object.
 type ServiceExecution struct {
 	Cpu    *int64
@@ -122,21 +136,34 @@ type ServiceExecution struct {
 	Declared bool
 }
 
-// ReadServiceExecution decodes one from a resource.
-func ReadServiceExecution(r Resource) ServiceExecution {
-	var out ServiceExecution
-	out.Cpu = present[int64](r.Int("execution", "cpu"))
-	out.Memory, _ = r.Int("execution", "memory")
-	out.Declared = r.Has("execution", "cpu") ||
-		r.Has("execution", "memory")
-	return out
-}
-
 // ServiceExecution's keys, and the values its fields may hold.
 const (
 	ServiceExecutionKeyCpu    = "execution/cpu"
 	ServiceExecutionKeyMemory = "execution/memory"
 )
+
+func fromServiceExecution(m *pb.ServiceExecution) ServiceExecution {
+	var out ServiceExecution
+	if m == nil {
+		return out
+	}
+	if m.Cpu != nil {
+		v := *m.Cpu
+		out.Cpu = &v
+	}
+	out.Memory = m.GetMemory()
+	out.Declared = true
+	return out
+}
+
+// ReadServiceExecution decodes one from a resource.
+func ReadServiceExecution(r Resource) ServiceExecution {
+	switch m := r.msg.(type) {
+	case *pb.Service:
+		return fromServiceExecution(m.GetExecution())
+	}
+	return ServiceExecution{}
+}
 
 // ServiceLimits is the "limits" block of Service, read from a compiled object.
 type ServiceLimits struct {
@@ -147,18 +174,32 @@ type ServiceLimits struct {
 	Declared bool
 }
 
-// ReadServiceLimits decodes one from a resource.
-func ReadServiceLimits(r Resource) ServiceLimits {
-	var out ServiceLimits
-	out.Concurrency = present[int64](r.Int("limits", "concurrency"))
-	out.Declared = r.Has("limits", "concurrency")
-	return out
-}
-
 // ServiceLimits's keys, and the values its fields may hold.
 const (
 	ServiceLimitsKeyConcurrency = "limits/concurrency"
 )
+
+func fromServiceLimits(m *pb.ServiceLimits) ServiceLimits {
+	var out ServiceLimits
+	if m == nil {
+		return out
+	}
+	if m.Concurrency != nil {
+		v := *m.Concurrency
+		out.Concurrency = &v
+	}
+	out.Declared = m.Concurrency != nil
+	return out
+}
+
+// ReadServiceLimits decodes one from a resource.
+func ReadServiceLimits(r Resource) ServiceLimits {
+	switch m := r.msg.(type) {
+	case *pb.Service:
+		return fromServiceLimits(m.GetLimits())
+	}
+	return ServiceLimits{}
+}
 
 // ServiceLiveness is the "liveness" block of Service, read from a compiled object.
 type ServiceLiveness struct {
@@ -174,23 +215,6 @@ type ServiceLiveness struct {
 	Declared bool
 }
 
-// ReadServiceLiveness decodes one from a resource.
-func ReadServiceLiveness(r Resource) ServiceLiveness {
-	var out ServiceLiveness
-	out.Failures = present[int64](r.Int("liveness", "failures"))
-	out.FunctionName = r.String("liveness", "function", "name")
-	out.FunctionNamespace = r.String("liveness", "function", "namespace")
-	out.HttpPath = r.String("liveness", "http", "path")
-	out.HttpPort = r.String("liveness", "http", "port")
-	out.Kind = r.String("liveness", "kind")
-	out.Declared = r.Has("liveness", "function", "name") ||
-		r.Has("liveness", "function", "namespace") ||
-		r.Has("liveness", "http", "path") ||
-		r.Has("liveness", "http", "port") ||
-		r.Has("liveness", "kind")
-	return out
-}
-
 // ServiceLiveness's keys, and the values its fields may hold.
 const (
 	ServiceLivenessKeyFailures          = "liveness/failures"
@@ -203,6 +227,37 @@ const (
 	ServiceLivenessKindFunction         = "function"
 )
 
+func fromServiceLiveness(m *pb.ServiceLiveness) ServiceLiveness {
+	var out ServiceLiveness
+	if m == nil {
+		return out
+	}
+	if m.Failures != nil {
+		v := *m.Failures
+		out.Failures = &v
+	}
+	out.FunctionName = m.GetFunctionName()
+	out.FunctionNamespace = m.GetFunctionNamespace()
+	out.HttpPath = m.GetHttpPath()
+	out.HttpPort = m.GetHttpPort()
+	out.Kind = m.GetKind()
+	out.Declared = m.GetFunctionName() != "" ||
+		m.GetFunctionNamespace() != "" ||
+		m.GetHttpPath() != "" ||
+		m.GetHttpPort() != "" ||
+		m.GetKind() != ""
+	return out
+}
+
+// ReadServiceLiveness decodes one from a resource.
+func ReadServiceLiveness(r Resource) ServiceLiveness {
+	switch m := r.msg.(type) {
+	case *pb.Service:
+		return fromServiceLiveness(m.GetLiveness())
+	}
+	return ServiceLiveness{}
+}
+
 // PackageBlock is the "package" block of Function, Sandbox, Service, Website, Worker, read from a compiled object.
 type PackageBlock struct {
 	Name      string
@@ -213,38 +268,65 @@ type PackageBlock struct {
 	Declared bool
 }
 
-// ReadPackageBlock decodes one from a resource.
-func ReadPackageBlock(r Resource) PackageBlock {
-	var out PackageBlock
-	out.Name = r.String("package", "name")
-	out.Namespace = r.String("package", "namespace")
-	out.Declared = r.Has("package", "name") ||
-		r.Has("package", "namespace")
-	return out
-}
-
 // PackageBlock's keys, and the values its fields may hold.
 const (
 	PackageBlockKeyName      = "package/name"
 	PackageBlockKeyNamespace = "package/namespace"
 )
 
+func fromPackageBlock(m *pb.PackageBlock) PackageBlock {
+	var out PackageBlock
+	if m == nil {
+		return out
+	}
+	out.Name = m.GetName()
+	out.Namespace = m.GetNamespace()
+	out.Declared = m.GetName() != "" ||
+		m.GetNamespace() != ""
+	return out
+}
+
+// ReadPackageBlock decodes one from a resource.
+func ReadPackageBlock(r Resource) PackageBlock {
+	switch m := r.msg.(type) {
+	case *pb.Service:
+		return fromPackageBlock(m.GetPackage())
+	case *pb.Function:
+		return fromPackageBlock(m.GetPackage())
+	case *pb.Worker:
+		return fromPackageBlock(m.GetPackage())
+	case *pb.Sandbox:
+		return fromPackageBlock(m.GetPackage())
+	case *pb.Website:
+		return fromPackageBlock(m.GetPackage())
+	}
+	return PackageBlock{}
+}
+
 // ServicePortsEntry is one entry of "ports" in Service, keyed by name.
 type ServicePortsEntry struct {
 	Number int64
-}
-
-// ReadServicePortsEntry decodes one from a resource.
-func ReadServicePortsEntry(r Resource) ServicePortsEntry {
-	var out ServicePortsEntry
-	out.Number, _ = r.Int("number")
-	return out
 }
 
 // ServicePortsEntry's keys, and the values its fields may hold.
 const (
 	ServicePortsEntryKeyNumber = "number"
 )
+
+func fromServicePortsEntry(m *pb.ServicePortsEntry) ServicePortsEntry {
+	var out ServicePortsEntry
+	if m == nil {
+		return out
+	}
+	out.Number = m.GetNumber()
+	return out
+}
+
+// ReadServicePortsEntry decodes one from a resource.
+func ReadServicePortsEntry(r Resource) ServicePortsEntry {
+	m, _ := r.msg.(*pb.ServicePortsEntry)
+	return fromServicePortsEntry(m)
+}
 
 // ServiceReadiness is the "readiness" block of Service, read from a compiled object.
 type ServiceReadiness struct {
@@ -259,22 +341,6 @@ type ServiceReadiness struct {
 	Declared bool
 }
 
-// ReadServiceReadiness decodes one from a resource.
-func ReadServiceReadiness(r Resource) ServiceReadiness {
-	var out ServiceReadiness
-	out.FunctionName = r.String("readiness", "function", "name")
-	out.FunctionNamespace = r.String("readiness", "function", "namespace")
-	out.HttpPath = r.String("readiness", "http", "path")
-	out.HttpPort = r.String("readiness", "http", "port")
-	out.Kind = r.String("readiness", "kind")
-	out.Declared = r.Has("readiness", "function", "name") ||
-		r.Has("readiness", "function", "namespace") ||
-		r.Has("readiness", "http", "path") ||
-		r.Has("readiness", "http", "port") ||
-		r.Has("readiness", "kind")
-	return out
-}
-
 // ServiceReadiness's keys, and the values its fields may hold.
 const (
 	ServiceReadinessKeyFunctionName      = "readiness/function/name"
@@ -286,6 +352,33 @@ const (
 	ServiceReadinessKindFunction         = "function"
 )
 
+func fromServiceReadiness(m *pb.ServiceReadiness) ServiceReadiness {
+	var out ServiceReadiness
+	if m == nil {
+		return out
+	}
+	out.FunctionName = m.GetFunctionName()
+	out.FunctionNamespace = m.GetFunctionNamespace()
+	out.HttpPath = m.GetHttpPath()
+	out.HttpPort = m.GetHttpPort()
+	out.Kind = m.GetKind()
+	out.Declared = m.GetFunctionName() != "" ||
+		m.GetFunctionNamespace() != "" ||
+		m.GetHttpPath() != "" ||
+		m.GetHttpPort() != "" ||
+		m.GetKind() != ""
+	return out
+}
+
+// ReadServiceReadiness decodes one from a resource.
+func ReadServiceReadiness(r Resource) ServiceReadiness {
+	switch m := r.msg.(type) {
+	case *pb.Service:
+		return fromServiceReadiness(m.GetReadiness())
+	}
+	return ServiceReadiness{}
+}
+
 // ServiceScale is the "scale" block of Service, read from a compiled object.
 type ServiceScale struct {
 	Max int64
@@ -296,36 +389,37 @@ type ServiceScale struct {
 	Declared bool
 }
 
-// ReadServiceScale decodes one from a resource.
-func ReadServiceScale(r Resource) ServiceScale {
-	var out ServiceScale
-	out.Max, _ = r.Int("scale", "max")
-	out.Min, _ = r.Int("scale", "min")
-	out.Declared = r.Has("scale", "max") ||
-		r.Has("scale", "min")
-	return out
-}
-
 // ServiceScale's keys, and the values its fields may hold.
 const (
 	ServiceScaleKeyMax = "scale/max"
 	ServiceScaleKeyMin = "scale/min"
 )
 
+func fromServiceScale(m *pb.ServiceScale) ServiceScale {
+	var out ServiceScale
+	if m == nil {
+		return out
+	}
+	out.Max = m.GetMax()
+	out.Min = m.GetMin()
+	out.Declared = true
+	return out
+}
+
+// ReadServiceScale decodes one from a resource.
+func ReadServiceScale(r Resource) ServiceScale {
+	switch m := r.msg.(type) {
+	case *pb.Service:
+		return fromServiceScale(m.GetScale())
+	}
+	return ServiceScale{}
+}
+
 // VariablesEntry is one entry of "variables" in Agent, Function, Package, Sandbox, Service, Worker, keyed by name.
 type VariablesEntry struct {
 	As    string // defaulted
 	Path  string
 	Value string
-}
-
-// ReadVariablesEntry decodes one from a resource.
-func ReadVariablesEntry(r Resource) VariablesEntry {
-	var out VariablesEntry
-	out.As = r.String("as")
-	out.Path = r.String("path")
-	out.Value = r.String("value")
-	return out
 }
 
 // VariablesEntry's keys, and the values its fields may hold.
@@ -336,6 +430,23 @@ const (
 	VariablesEntryAsEnv    = "env"
 	VariablesEntryAsFile   = "file"
 )
+
+func fromVariablesEntry(m *pb.VariablesEntry) VariablesEntry {
+	var out VariablesEntry
+	if m == nil {
+		return out
+	}
+	out.As = m.GetAs()
+	out.Path = m.GetPath()
+	out.Value = m.GetValue()
+	return out
+}
+
+// ReadVariablesEntry decodes one from a resource.
+func ReadVariablesEntry(r Resource) VariablesEntry {
+	m, _ := r.msg.(*pb.VariablesEntry)
+	return fromVariablesEntry(m)
+}
 
 // Function is that kind, read from a compiled object.
 type Function struct {
@@ -349,27 +460,6 @@ type Function struct {
 	Package     PackageBlock
 	Tags        []string
 	Variables   map[string]VariablesEntry
-}
-
-// ReadFunction decodes one from a resource.
-func ReadFunction(r Resource) Function {
-	var out Function
-	out.Authorizer = ReadAuthorizer(r)
-	out.Description = r.String("description")
-	out.Egress = r.Strings("egress")
-	out.Execution = ReadFunctionExecution(r)
-	out.Id = r.String("id")
-	out.Implements = r.String("implements")
-	out.Name = r.String("name")
-	out.Package = ReadPackageBlock(r)
-	out.Tags = r.Strings("tags")
-	for _, name := range r.Keys("variables") {
-		if out.Variables == nil {
-			out.Variables = map[string]VariablesEntry{}
-		}
-		out.Variables[name] = ReadVariablesEntry(r.Sub("variables", name))
-	}
-	return out
 }
 
 // Function's keys, and the values its fields may hold.
@@ -399,6 +489,35 @@ const (
 	FunctionImplementsSshAuthorizer      = "ssh-authorizer"
 )
 
+func fromFunction(m *pb.Function) Function {
+	var out Function
+	if m == nil {
+		return out
+	}
+	out.Authorizer = fromAuthorizer(m.GetAuthorizer())
+	out.Description = m.GetDescription()
+	out.Egress = slices.Clone(m.GetEgress())
+	out.Execution = fromFunctionExecution(m.GetExecution())
+	out.Id = m.GetId()
+	out.Implements = m.GetImplements()
+	out.Name = m.GetName()
+	out.Package = fromPackageBlock(m.GetPackage())
+	out.Tags = slices.Clone(m.GetTags())
+	if es := m.GetVariables(); len(es) > 0 {
+		out.Variables = make(map[string]VariablesEntry, len(es))
+		for k, e := range es {
+			out.Variables[k] = fromVariablesEntry(e)
+		}
+	}
+	return out
+}
+
+// ReadFunction decodes one from a resource.
+func ReadFunction(r Resource) Function {
+	m, _ := r.msg.(*pb.Function)
+	return fromFunction(m)
+}
+
 // Authorizer is the "authorizer" block of Agent, Bus, Cache, Channel, Database, Function, Gateway, Mcp, Model, Proxy, Sandbox, Secret, Smtp, Ssh, Storage, Stream, Sync, Volume, Worker, Workflow, read from a compiled object.
 type Authorizer struct {
 	Name      string
@@ -409,21 +528,70 @@ type Authorizer struct {
 	Declared bool
 }
 
-// ReadAuthorizer decodes one from a resource.
-func ReadAuthorizer(r Resource) Authorizer {
-	var out Authorizer
-	out.Name = r.String("authorizer", "name")
-	out.Namespace = r.String("authorizer", "namespace")
-	out.Declared = r.Has("authorizer", "name") ||
-		r.Has("authorizer", "namespace")
-	return out
-}
-
 // Authorizer's keys, and the values its fields may hold.
 const (
 	AuthorizerKeyName      = "authorizer/name"
 	AuthorizerKeyNamespace = "authorizer/namespace"
 )
+
+func fromAuthorizer(m *pb.Authorizer) Authorizer {
+	var out Authorizer
+	if m == nil {
+		return out
+	}
+	out.Name = m.GetName()
+	out.Namespace = m.GetNamespace()
+	out.Declared = m.GetName() != "" ||
+		m.GetNamespace() != ""
+	return out
+}
+
+// ReadAuthorizer decodes one from a resource.
+func ReadAuthorizer(r Resource) Authorizer {
+	switch m := r.msg.(type) {
+	case *pb.Function:
+		return fromAuthorizer(m.GetAuthorizer())
+	case *pb.Worker:
+		return fromAuthorizer(m.GetAuthorizer())
+	case *pb.Sandbox:
+		return fromAuthorizer(m.GetAuthorizer())
+	case *pb.Cache:
+		return fromAuthorizer(m.GetAuthorizer())
+	case *pb.Database:
+		return fromAuthorizer(m.GetAuthorizer())
+	case *pb.Storage:
+		return fromAuthorizer(m.GetAuthorizer())
+	case *pb.Volume:
+		return fromAuthorizer(m.GetAuthorizer())
+	case *pb.Secret:
+		return fromAuthorizer(m.GetAuthorizer())
+	case *pb.Sync:
+		return fromAuthorizer(m.GetAuthorizer())
+	case *pb.Gateway:
+		return fromAuthorizer(m.GetAuthorizer())
+	case *pb.Proxy:
+		return fromAuthorizer(m.GetAuthorizer())
+	case *pb.Smtp:
+		return fromAuthorizer(m.GetAuthorizer())
+	case *pb.Ssh:
+		return fromAuthorizer(m.GetAuthorizer())
+	case *pb.Stream:
+		return fromAuthorizer(m.GetAuthorizer())
+	case *pb.Bus:
+		return fromAuthorizer(m.GetAuthorizer())
+	case *pb.Mcp:
+		return fromAuthorizer(m.GetAuthorizer())
+	case *pb.Channel:
+		return fromAuthorizer(m.GetAuthorizer())
+	case *pb.Model:
+		return fromAuthorizer(m.GetAuthorizer())
+	case *pb.Agent:
+		return fromAuthorizer(m.GetAuthorizer())
+	case *pb.Workflow:
+		return fromAuthorizer(m.GetAuthorizer())
+	}
+	return Authorizer{}
+}
 
 // FunctionExecution is the "execution" block of Function, read from a compiled object.
 type FunctionExecution struct {
@@ -437,20 +605,6 @@ type FunctionExecution struct {
 	Declared bool
 }
 
-// ReadFunctionExecution decodes one from a resource.
-func ReadFunctionExecution(r Resource) FunctionExecution {
-	var out FunctionExecution
-	out.Call = r.String("execution", "call")
-	out.Cpu = present[int64](r.Int("execution", "cpu"))
-	out.Memory, _ = r.Int("execution", "memory")
-	out.Timeout, _ = r.Duration("execution", "timeout")
-	out.Declared = r.Has("execution", "call") ||
-		r.Has("execution", "cpu") ||
-		r.Has("execution", "memory") ||
-		r.Has("execution", "timeout")
-	return out
-}
-
 // FunctionExecution's keys, and the values its fields may hold.
 const (
 	FunctionExecutionKeyCall    = "execution/call"
@@ -458,6 +612,31 @@ const (
 	FunctionExecutionKeyMemory  = "execution/memory"
 	FunctionExecutionKeyTimeout = "execution/timeout"
 )
+
+func fromFunctionExecution(m *pb.FunctionExecution) FunctionExecution {
+	var out FunctionExecution
+	if m == nil {
+		return out
+	}
+	out.Call = m.GetCall()
+	if m.Cpu != nil {
+		v := *m.Cpu
+		out.Cpu = &v
+	}
+	out.Memory = m.GetMemory()
+	out.Timeout = time.Duration(m.GetTimeout())
+	out.Declared = true
+	return out
+}
+
+// ReadFunctionExecution decodes one from a resource.
+func ReadFunctionExecution(r Resource) FunctionExecution {
+	switch m := r.msg.(type) {
+	case *pb.Function:
+		return fromFunctionExecution(m.GetExecution())
+	}
+	return FunctionExecution{}
+}
 
 // Worker is that kind, read from a compiled object.
 type Worker struct {
@@ -471,27 +650,6 @@ type Worker struct {
 	Package     PackageBlock
 	Tags        []string
 	Variables   map[string]VariablesEntry
-}
-
-// ReadWorker decodes one from a resource.
-func ReadWorker(r Resource) Worker {
-	var out Worker
-	out.Authorizer = ReadAuthorizer(r)
-	out.Description = r.String("description")
-	out.Egress = r.Strings("egress")
-	out.Execution = ReadWorkerExecution(r)
-	out.Id = r.String("id")
-	out.Implements = r.String("implements")
-	out.Name = r.String("name")
-	out.Package = ReadPackageBlock(r)
-	out.Tags = r.Strings("tags")
-	for _, name := range r.Keys("variables") {
-		if out.Variables == nil {
-			out.Variables = map[string]VariablesEntry{}
-		}
-		out.Variables[name] = ReadVariablesEntry(r.Sub("variables", name))
-	}
-	return out
 }
 
 // Worker's keys, and the values its fields may hold.
@@ -521,6 +679,35 @@ const (
 	WorkerImplementsSshAuthorizer      = "ssh-authorizer"
 )
 
+func fromWorker(m *pb.Worker) Worker {
+	var out Worker
+	if m == nil {
+		return out
+	}
+	out.Authorizer = fromAuthorizer(m.GetAuthorizer())
+	out.Description = m.GetDescription()
+	out.Egress = slices.Clone(m.GetEgress())
+	out.Execution = fromWorkerExecution(m.GetExecution())
+	out.Id = m.GetId()
+	out.Implements = m.GetImplements()
+	out.Name = m.GetName()
+	out.Package = fromPackageBlock(m.GetPackage())
+	out.Tags = slices.Clone(m.GetTags())
+	if es := m.GetVariables(); len(es) > 0 {
+		out.Variables = make(map[string]VariablesEntry, len(es))
+		for k, e := range es {
+			out.Variables[k] = fromVariablesEntry(e)
+		}
+	}
+	return out
+}
+
+// ReadWorker decodes one from a resource.
+func ReadWorker(r Resource) Worker {
+	m, _ := r.msg.(*pb.Worker)
+	return fromWorker(m)
+}
+
 // WorkerExecution is the "execution" block of Worker, read from a compiled object.
 type WorkerExecution struct {
 	Call    string
@@ -533,20 +720,6 @@ type WorkerExecution struct {
 	Declared bool
 }
 
-// ReadWorkerExecution decodes one from a resource.
-func ReadWorkerExecution(r Resource) WorkerExecution {
-	var out WorkerExecution
-	out.Call = r.String("execution", "call")
-	out.Cpu = present[int64](r.Int("execution", "cpu"))
-	out.Memory, _ = r.Int("execution", "memory")
-	out.Timeout, _ = r.Duration("execution", "timeout")
-	out.Declared = r.Has("execution", "call") ||
-		r.Has("execution", "cpu") ||
-		r.Has("execution", "memory") ||
-		r.Has("execution", "timeout")
-	return out
-}
-
 // WorkerExecution's keys, and the values its fields may hold.
 const (
 	WorkerExecutionKeyCall    = "execution/call"
@@ -554,6 +727,31 @@ const (
 	WorkerExecutionKeyMemory  = "execution/memory"
 	WorkerExecutionKeyTimeout = "execution/timeout"
 )
+
+func fromWorkerExecution(m *pb.WorkerExecution) WorkerExecution {
+	var out WorkerExecution
+	if m == nil {
+		return out
+	}
+	out.Call = m.GetCall()
+	if m.Cpu != nil {
+		v := *m.Cpu
+		out.Cpu = &v
+	}
+	out.Memory = m.GetMemory()
+	out.Timeout = time.Duration(m.GetTimeout())
+	out.Declared = true
+	return out
+}
+
+// ReadWorkerExecution decodes one from a resource.
+func ReadWorkerExecution(r Resource) WorkerExecution {
+	switch m := r.msg.(type) {
+	case *pb.Worker:
+		return fromWorkerExecution(m.GetExecution())
+	}
+	return WorkerExecution{}
+}
 
 // Sandbox is that kind, read from a compiled object.
 type Sandbox struct {
@@ -567,27 +765,6 @@ type Sandbox struct {
 	Package     PackageBlock
 	Tags        []string
 	Variables   map[string]VariablesEntry
-}
-
-// ReadSandbox decodes one from a resource.
-func ReadSandbox(r Resource) Sandbox {
-	var out Sandbox
-	out.Authorizer = ReadAuthorizer(r)
-	out.Description = r.String("description")
-	out.Egress = r.Strings("egress")
-	out.Execution = ReadSandboxExecution(r)
-	out.Id = r.String("id")
-	out.Lifetime = ReadSandboxLifetime(r)
-	out.Name = r.String("name")
-	out.Package = ReadPackageBlock(r)
-	out.Tags = r.Strings("tags")
-	for _, name := range r.Keys("variables") {
-		if out.Variables == nil {
-			out.Variables = map[string]VariablesEntry{}
-		}
-		out.Variables[name] = ReadVariablesEntry(r.Sub("variables", name))
-	}
-	return out
 }
 
 // Sandbox's keys, and the values its fields may hold.
@@ -604,6 +781,35 @@ const (
 	SandboxKeyVariables   = "variables"
 )
 
+func fromSandbox(m *pb.Sandbox) Sandbox {
+	var out Sandbox
+	if m == nil {
+		return out
+	}
+	out.Authorizer = fromAuthorizer(m.GetAuthorizer())
+	out.Description = m.GetDescription()
+	out.Egress = slices.Clone(m.GetEgress())
+	out.Execution = fromSandboxExecution(m.GetExecution())
+	out.Id = m.GetId()
+	out.Lifetime = fromSandboxLifetime(m.GetLifetime())
+	out.Name = m.GetName()
+	out.Package = fromPackageBlock(m.GetPackage())
+	out.Tags = slices.Clone(m.GetTags())
+	if es := m.GetVariables(); len(es) > 0 {
+		out.Variables = make(map[string]VariablesEntry, len(es))
+		for k, e := range es {
+			out.Variables[k] = fromVariablesEntry(e)
+		}
+	}
+	return out
+}
+
+// ReadSandbox decodes one from a resource.
+func ReadSandbox(r Resource) Sandbox {
+	m, _ := r.msg.(*pb.Sandbox)
+	return fromSandbox(m)
+}
+
 // SandboxExecution is the "execution" block of Sandbox, read from a compiled object.
 type SandboxExecution struct {
 	Cpu    *int64
@@ -614,21 +820,34 @@ type SandboxExecution struct {
 	Declared bool
 }
 
-// ReadSandboxExecution decodes one from a resource.
-func ReadSandboxExecution(r Resource) SandboxExecution {
-	var out SandboxExecution
-	out.Cpu = present[int64](r.Int("execution", "cpu"))
-	out.Memory, _ = r.Int("execution", "memory")
-	out.Declared = r.Has("execution", "cpu") ||
-		r.Has("execution", "memory")
-	return out
-}
-
 // SandboxExecution's keys, and the values its fields may hold.
 const (
 	SandboxExecutionKeyCpu    = "execution/cpu"
 	SandboxExecutionKeyMemory = "execution/memory"
 )
+
+func fromSandboxExecution(m *pb.SandboxExecution) SandboxExecution {
+	var out SandboxExecution
+	if m == nil {
+		return out
+	}
+	if m.Cpu != nil {
+		v := *m.Cpu
+		out.Cpu = &v
+	}
+	out.Memory = m.GetMemory()
+	out.Declared = true
+	return out
+}
+
+// ReadSandboxExecution decodes one from a resource.
+func ReadSandboxExecution(r Resource) SandboxExecution {
+	switch m := r.msg.(type) {
+	case *pb.Sandbox:
+		return fromSandboxExecution(m.GetExecution())
+	}
+	return SandboxExecution{}
+}
 
 // SandboxLifetime is the "lifetime" block of Sandbox, read from a compiled object.
 type SandboxLifetime struct {
@@ -640,21 +859,38 @@ type SandboxLifetime struct {
 	Declared bool
 }
 
-// ReadSandboxLifetime decodes one from a resource.
-func ReadSandboxLifetime(r Resource) SandboxLifetime {
-	var out SandboxLifetime
-	out.Idle = present[time.Duration](r.Duration("lifetime", "idle"))
-	out.Max = present[time.Duration](r.Duration("lifetime", "max"))
-	out.Declared = r.Has("lifetime", "idle") ||
-		r.Has("lifetime", "max")
-	return out
-}
-
 // SandboxLifetime's keys, and the values its fields may hold.
 const (
 	SandboxLifetimeKeyIdle = "lifetime/idle"
 	SandboxLifetimeKeyMax  = "lifetime/max"
 )
+
+func fromSandboxLifetime(m *pb.SandboxLifetime) SandboxLifetime {
+	var out SandboxLifetime
+	if m == nil {
+		return out
+	}
+	if m.Idle != nil {
+		v := time.Duration(*m.Idle)
+		out.Idle = &v
+	}
+	if m.Max != nil {
+		v := time.Duration(*m.Max)
+		out.Max = &v
+	}
+	out.Declared = m.Idle != nil ||
+		m.Max != nil
+	return out
+}
+
+// ReadSandboxLifetime decodes one from a resource.
+func ReadSandboxLifetime(r Resource) SandboxLifetime {
+	switch m := r.msg.(type) {
+	case *pb.Sandbox:
+		return fromSandboxLifetime(m.GetLifetime())
+	}
+	return SandboxLifetime{}
+}
 
 // Cron is that kind, read from a compiled object.
 type Cron struct {
@@ -666,20 +902,6 @@ type Cron struct {
 	Schedule    string
 	Tags        []string
 	Timezone    string // defaulted
-}
-
-// ReadCron decodes one from a resource.
-func ReadCron(r Resource) Cron {
-	var out Cron
-	out.Description = r.String("description")
-	out.Id = r.String("id")
-	out.Jitter = present[time.Duration](r.Duration("jitter"))
-	out.Name = r.String("name")
-	out.OnOverlap = r.String("on_overlap")
-	out.Schedule = r.String("schedule")
-	out.Tags = r.Strings("tags")
-	out.Timezone = r.String("timezone")
-	return out
 }
 
 // Cron's keys, and the values its fields may hold.
@@ -697,6 +919,31 @@ const (
 	CronOnOverlapAllow = "allow"
 )
 
+func fromCron(m *pb.Cron) Cron {
+	var out Cron
+	if m == nil {
+		return out
+	}
+	out.Description = m.GetDescription()
+	out.Id = m.GetId()
+	if m.Jitter != nil {
+		v := time.Duration(*m.Jitter)
+		out.Jitter = &v
+	}
+	out.Name = m.GetName()
+	out.OnOverlap = m.GetOnOverlap()
+	out.Schedule = m.GetSchedule()
+	out.Tags = slices.Clone(m.GetTags())
+	out.Timezone = m.GetTimezone()
+	return out
+}
+
+// ReadCron decodes one from a resource.
+func ReadCron(r Resource) Cron {
+	m, _ := r.msg.(*pb.Cron)
+	return fromCron(m)
+}
+
 // Package is that kind, read from a compiled object.
 type Package struct {
 	Build       PackageBuild
@@ -709,27 +956,6 @@ type Package struct {
 	Type        string
 	Variables   map[string]VariablesEntry
 	Watch       []string
-}
-
-// ReadPackage decodes one from a resource.
-func ReadPackage(r Resource) Package {
-	var out Package
-	out.Build = ReadPackageBuild(r)
-	out.Description = r.String("description")
-	out.Id = r.String("id")
-	out.Name = r.String("name")
-	out.Output = r.String("output")
-	out.Source = ReadPackageSource(r)
-	out.Tags = r.Strings("tags")
-	out.Type = r.String("type")
-	for _, name := range r.Keys("variables") {
-		if out.Variables == nil {
-			out.Variables = map[string]VariablesEntry{}
-		}
-		out.Variables[name] = ReadVariablesEntry(r.Sub("variables", name))
-	}
-	out.Watch = r.Strings("watch")
-	return out
 }
 
 // Package's keys, and the values its fields may hold.
@@ -750,6 +976,35 @@ const (
 	PackageTypeAssets     = "assets"
 )
 
+func fromPackage(m *pb.Package) Package {
+	var out Package
+	if m == nil {
+		return out
+	}
+	out.Build = fromPackageBuild(m.GetBuild())
+	out.Description = m.GetDescription()
+	out.Id = m.GetId()
+	out.Name = m.GetName()
+	out.Output = m.GetOutput()
+	out.Source = fromPackageSource(m.GetSource())
+	out.Tags = slices.Clone(m.GetTags())
+	out.Type = m.GetType()
+	if es := m.GetVariables(); len(es) > 0 {
+		out.Variables = make(map[string]VariablesEntry, len(es))
+		for k, e := range es {
+			out.Variables[k] = fromVariablesEntry(e)
+		}
+	}
+	out.Watch = slices.Clone(m.GetWatch())
+	return out
+}
+
+// ReadPackage decodes one from a resource.
+func ReadPackage(r Resource) Package {
+	m, _ := r.msg.(*pb.Package)
+	return fromPackage(m)
+}
+
 // PackageBuild is the "build" block of Package, read from a compiled object.
 type PackageBuild struct {
 	DockerfilePath   string // defaulted
@@ -763,28 +1018,6 @@ type PackageBuild struct {
 	Declared bool
 }
 
-// ReadPackageBuild decodes one from a resource.
-func ReadPackageBuild(r Resource) PackageBuild {
-	var out PackageBuild
-	out.DockerfilePath = r.String("build", "dockerfile", "path")
-	out.DockerfileTarget = r.String("build", "dockerfile", "target")
-	for _, name := range r.Keys("build", "inputs") {
-		if out.Inputs == nil {
-			out.Inputs = map[string]PackageBuildInputsEntry{}
-		}
-		out.Inputs[name] = ReadPackageBuildInputsEntry(r.Sub("build", "inputs", name))
-	}
-	out.Kind = r.String("build", "kind")
-	for _, e := range r.List("build", "steps") {
-		out.Steps = append(out.Steps, ReadPackageBuildStepsEntry(e))
-	}
-	out.Declared = r.Has("build", "dockerfile", "target") ||
-		r.Has("build", "kind") ||
-		r.Has("build", "inputs") ||
-		r.Has("build", "steps")
-	return out
-}
-
 // PackageBuild's keys, and the values its fields may hold.
 const (
 	PackageBuildKeyDockerfilePath   = "build/dockerfile/path"
@@ -796,18 +1029,43 @@ const (
 	PackageBuildKindDockerfile      = "dockerfile"
 )
 
+func fromPackageBuild(m *pb.PackageBuild) PackageBuild {
+	var out PackageBuild
+	if m == nil {
+		return out
+	}
+	out.DockerfilePath = m.GetDockerfilePath()
+	out.DockerfileTarget = m.GetDockerfileTarget()
+	if es := m.GetInputs(); len(es) > 0 {
+		out.Inputs = make(map[string]PackageBuildInputsEntry, len(es))
+		for k, e := range es {
+			out.Inputs[k] = fromPackageBuildInputsEntry(e)
+		}
+	}
+	out.Kind = m.GetKind()
+	for _, e := range m.GetSteps() {
+		out.Steps = append(out.Steps, fromPackageBuildStepsEntry(e))
+	}
+	out.Declared = m.GetDockerfileTarget() != "" ||
+		m.GetKind() != "" ||
+		len(m.GetInputs()) > 0 ||
+		len(m.GetSteps()) > 0
+	return out
+}
+
+// ReadPackageBuild decodes one from a resource.
+func ReadPackageBuild(r Resource) PackageBuild {
+	switch m := r.msg.(type) {
+	case *pb.Package:
+		return fromPackageBuild(m.GetBuild())
+	}
+	return PackageBuild{}
+}
+
 // PackageBuildInputsEntry is one entry of "inputs" in PackageBuild, keyed by name.
 type PackageBuildInputsEntry struct {
 	Name      string
 	Namespace string
-}
-
-// ReadPackageBuildInputsEntry decodes one from a resource.
-func ReadPackageBuildInputsEntry(r Resource) PackageBuildInputsEntry {
-	var out PackageBuildInputsEntry
-	out.Name = r.String("name")
-	out.Namespace = r.String("namespace")
-	return out
 }
 
 // PackageBuildInputsEntry's keys, and the values its fields may hold.
@@ -815,6 +1073,22 @@ const (
 	PackageBuildInputsEntryKeyName      = "name"
 	PackageBuildInputsEntryKeyNamespace = "namespace"
 )
+
+func fromPackageBuildInputsEntry(m *pb.PackageBuildInputsEntry) PackageBuildInputsEntry {
+	var out PackageBuildInputsEntry
+	if m == nil {
+		return out
+	}
+	out.Name = m.GetName()
+	out.Namespace = m.GetNamespace()
+	return out
+}
+
+// ReadPackageBuildInputsEntry decodes one from a resource.
+func ReadPackageBuildInputsEntry(r Resource) PackageBuildInputsEntry {
+	m, _ := r.msg.(*pb.PackageBuildInputsEntry)
+	return fromPackageBuildInputsEntry(m)
+}
 
 // PackageBuildStepsEntry is one entry of "steps" in PackageBuild, in the order written.
 type PackageBuildStepsEntry struct {
@@ -824,16 +1098,6 @@ type PackageBuildStepsEntry struct {
 	Name     string
 }
 
-// ReadPackageBuildStepsEntry decodes one from a resource.
-func ReadPackageBuildStepsEntry(r Resource) PackageBuildStepsEntry {
-	var out PackageBuildStepsEntry
-	out.Cache = r.Strings("cache")
-	out.Commands = r.Strings("commands")
-	out.Image = r.String("image")
-	out.Name = r.String("name")
-	return out
-}
-
 // PackageBuildStepsEntry's keys, and the values its fields may hold.
 const (
 	PackageBuildStepsEntryKeyCache    = "cache"
@@ -841,6 +1105,24 @@ const (
 	PackageBuildStepsEntryKeyImage    = "image"
 	PackageBuildStepsEntryKeyName     = "name"
 )
+
+func fromPackageBuildStepsEntry(m *pb.PackageBuildStepsEntry) PackageBuildStepsEntry {
+	var out PackageBuildStepsEntry
+	if m == nil {
+		return out
+	}
+	out.Cache = slices.Clone(m.GetCache())
+	out.Commands = slices.Clone(m.GetCommands())
+	out.Image = m.GetImage()
+	out.Name = m.GetName()
+	return out
+}
+
+// ReadPackageBuildStepsEntry decodes one from a resource.
+func ReadPackageBuildStepsEntry(r Resource) PackageBuildStepsEntry {
+	m, _ := r.msg.(*pb.PackageBuildStepsEntry)
+	return fromPackageBuildStepsEntry(m)
+}
 
 // PackageSource is the "source" block of Package, read from a compiled object.
 type PackageSource struct {
@@ -860,32 +1142,6 @@ type PackageSource struct {
 	Declared bool
 }
 
-// ReadPackageSource decodes one from a resource.
-func ReadPackageSource(r Resource) PackageSource {
-	var out PackageSource
-	out.Branch = r.String("source", "branch")
-	out.Builtin = r.String("source", "builtin")
-	out.Config = r.String("source", "config")
-	out.Git = r.String("source", "git")
-	out.Image = r.String("source", "image")
-	out.ImagePullSecretName = r.String("source", "image_pull_secret", "name")
-	out.ImagePullSecretNamespace = r.String("source", "image_pull_secret", "namespace")
-	out.Kind = r.String("source", "kind")
-	out.Path = r.String("source", "path")
-	out.Value = r.String("source")
-	out.Declared = r.Has("source") ||
-		r.Has("source", "branch") ||
-		r.Has("source", "builtin") ||
-		r.Has("source", "config") ||
-		r.Has("source", "git") ||
-		r.Has("source", "image") ||
-		r.Has("source", "image_pull_secret", "name") ||
-		r.Has("source", "image_pull_secret", "namespace") ||
-		r.Has("source", "kind") ||
-		r.Has("source", "path")
-	return out
-}
-
 // PackageSource's keys, and the values its fields may hold.
 const (
 	PackageSourceKeyBranch                   = "source/branch"
@@ -903,6 +1159,43 @@ const (
 	PackageSourceKindBuiltin                 = "builtin"
 )
 
+func fromPackageSource(m *pb.PackageSource) PackageSource {
+	var out PackageSource
+	if m == nil {
+		return out
+	}
+	out.Branch = m.GetBranch()
+	out.Builtin = m.GetBuiltin()
+	out.Config = m.GetConfig()
+	out.Git = m.GetGit()
+	out.Image = m.GetImage()
+	out.ImagePullSecretName = m.GetImagePullSecretName()
+	out.ImagePullSecretNamespace = m.GetImagePullSecretNamespace()
+	out.Kind = m.GetKind()
+	out.Path = m.GetPath()
+	out.Value = m.GetValue()
+	out.Declared = m.GetValue() != "" ||
+		m.GetBranch() != "" ||
+		m.GetBuiltin() != "" ||
+		m.GetConfig() != "" ||
+		m.GetGit() != "" ||
+		m.GetImage() != "" ||
+		m.GetImagePullSecretName() != "" ||
+		m.GetImagePullSecretNamespace() != "" ||
+		m.GetKind() != "" ||
+		m.GetPath() != ""
+	return out
+}
+
+// ReadPackageSource decodes one from a resource.
+func ReadPackageSource(r Resource) PackageSource {
+	switch m := r.msg.(type) {
+	case *pb.Package:
+		return fromPackageSource(m.GetSource())
+	}
+	return PackageSource{}
+}
+
 // Website is that kind, read from a compiled object.
 type Website struct {
 	Description string
@@ -912,19 +1205,6 @@ type Website struct {
 	Path        string // defaulted
 	Serve       WebsiteServe
 	Tags        []string
-}
-
-// ReadWebsite decodes one from a resource.
-func ReadWebsite(r Resource) Website {
-	var out Website
-	out.Description = r.String("description")
-	out.Id = r.String("id")
-	out.Name = r.String("name")
-	out.Package = ReadPackageBlock(r)
-	out.Path = r.String("path")
-	out.Serve = ReadWebsiteServe(r)
-	out.Tags = r.Strings("tags")
-	return out
 }
 
 // Website's keys, and the values its fields may hold.
@@ -938,6 +1218,27 @@ const (
 	WebsiteKeyTags        = "tags"
 )
 
+func fromWebsite(m *pb.Website) Website {
+	var out Website
+	if m == nil {
+		return out
+	}
+	out.Description = m.GetDescription()
+	out.Id = m.GetId()
+	out.Name = m.GetName()
+	out.Package = fromPackageBlock(m.GetPackage())
+	out.Path = m.GetPath()
+	out.Serve = fromWebsiteServe(m.GetServe())
+	out.Tags = slices.Clone(m.GetTags())
+	return out
+}
+
+// ReadWebsite decodes one from a resource.
+func ReadWebsite(r Resource) Website {
+	m, _ := r.msg.(*pb.Website)
+	return fromWebsite(m)
+}
+
 // WebsiteServe is the "serve" block of Website, read from a compiled object.
 type WebsiteServe struct {
 	Index    string // defaulted
@@ -949,16 +1250,6 @@ type WebsiteServe struct {
 	Declared bool
 }
 
-// ReadWebsiteServe decodes one from a resource.
-func ReadWebsiteServe(r Resource) WebsiteServe {
-	var out WebsiteServe
-	out.Index = r.String("serve", "index")
-	out.Mode = r.String("serve", "mode")
-	out.NotFound = r.String("serve", "not_found")
-	out.Declared = r.Has("serve", "not_found")
-	return out
-}
-
 // WebsiteServe's keys, and the values its fields may hold.
 const (
 	WebsiteServeKeyIndex    = "serve/index"
@@ -967,6 +1258,27 @@ const (
 	WebsiteServeModeStatic  = "static"
 	WebsiteServeModeSpa     = "spa"
 )
+
+func fromWebsiteServe(m *pb.WebsiteServe) WebsiteServe {
+	var out WebsiteServe
+	if m == nil {
+		return out
+	}
+	out.Index = m.GetIndex()
+	out.Mode = m.GetMode()
+	out.NotFound = m.GetNotFound()
+	out.Declared = m.GetNotFound() != ""
+	return out
+}
+
+// ReadWebsiteServe decodes one from a resource.
+func ReadWebsiteServe(r Resource) WebsiteServe {
+	switch m := r.msg.(type) {
+	case *pb.Website:
+		return fromWebsiteServe(m.GetServe())
+	}
+	return WebsiteServe{}
+}
 
 // Cache is that kind, read from a compiled object.
 type Cache struct {
@@ -981,23 +1293,6 @@ type Cache struct {
 	Size        int64
 	Tags        []string
 	Ttl         *time.Duration
-}
-
-// ReadCache decodes one from a resource.
-func ReadCache(r Resource) Cache {
-	var out Cache
-	out.Authorizer = ReadAuthorizer(r)
-	out.Consensus = r.String("consensus")
-	out.Description = r.String("description")
-	out.Encryption = ReadCacheEncryption(r)
-	out.Id = r.String("id")
-	out.Instances = ReadInstances(r)
-	out.Name = r.String("name")
-	out.Replicated = present[bool](r.Bool("replicated"))
-	out.Size, _ = r.Int("size")
-	out.Tags = r.Strings("tags")
-	out.Ttl = present[time.Duration](r.Duration("ttl"))
-	return out
 }
 
 // Cache's keys, and the values its fields may hold.
@@ -1018,6 +1313,37 @@ const (
 	CacheConsensusGossip = "gossip"
 )
 
+func fromCache(m *pb.Cache) Cache {
+	var out Cache
+	if m == nil {
+		return out
+	}
+	out.Authorizer = fromAuthorizer(m.GetAuthorizer())
+	out.Consensus = m.GetConsensus()
+	out.Description = m.GetDescription()
+	out.Encryption = fromCacheEncryption(m.GetEncryption())
+	out.Id = m.GetId()
+	out.Instances = fromInstances(m.GetInstances())
+	out.Name = m.GetName()
+	if m.Replicated != nil {
+		v := *m.Replicated
+		out.Replicated = &v
+	}
+	out.Size = m.GetSize()
+	out.Tags = slices.Clone(m.GetTags())
+	if m.Ttl != nil {
+		v := time.Duration(*m.Ttl)
+		out.Ttl = &v
+	}
+	return out
+}
+
+// ReadCache decodes one from a resource.
+func ReadCache(r Resource) Cache {
+	m, _ := r.msg.(*pb.Cache)
+	return fromCache(m)
+}
+
 // CacheEncryption is the "encryption" block of Cache, read from a compiled object.
 type CacheEncryption struct {
 	KeyName      string
@@ -1028,21 +1354,32 @@ type CacheEncryption struct {
 	Declared bool
 }
 
-// ReadCacheEncryption decodes one from a resource.
-func ReadCacheEncryption(r Resource) CacheEncryption {
-	var out CacheEncryption
-	out.KeyName = r.String("encryption", "key", "name")
-	out.KeyNamespace = r.String("encryption", "key", "namespace")
-	out.Declared = r.Has("encryption", "key", "name") ||
-		r.Has("encryption", "key", "namespace")
-	return out
-}
-
 // CacheEncryption's keys, and the values its fields may hold.
 const (
 	CacheEncryptionKeyKeyName      = "encryption/key/name"
 	CacheEncryptionKeyKeyNamespace = "encryption/key/namespace"
 )
+
+func fromCacheEncryption(m *pb.CacheEncryption) CacheEncryption {
+	var out CacheEncryption
+	if m == nil {
+		return out
+	}
+	out.KeyName = m.GetKeyName()
+	out.KeyNamespace = m.GetKeyNamespace()
+	out.Declared = m.GetKeyName() != "" ||
+		m.GetKeyNamespace() != ""
+	return out
+}
+
+// ReadCacheEncryption decodes one from a resource.
+func ReadCacheEncryption(r Resource) CacheEncryption {
+	switch m := r.msg.(type) {
+	case *pb.Cache:
+		return fromCacheEncryption(m.GetEncryption())
+	}
+	return CacheEncryption{}
+}
 
 // Instances is the "instances" block of Bus, Cache, Database, Storage, read from a compiled object.
 type Instances struct {
@@ -1056,20 +1393,6 @@ type Instances struct {
 	Declared bool
 }
 
-// ReadInstances decodes one from a resource.
-func ReadInstances(r Resource) Instances {
-	var out Instances
-	out.Admission = r.String("instances", "admission")
-	out.Limit = present[int64](r.Int("instances", "limit"))
-	out.ValidatorName = r.String("instances", "validator", "name")
-	out.ValidatorNamespace = r.String("instances", "validator", "namespace")
-	out.Declared = r.Has("instances", "admission") ||
-		r.Has("instances", "limit") ||
-		r.Has("instances", "validator", "name") ||
-		r.Has("instances", "validator", "namespace")
-	return out
-}
-
 // Instances's keys, and the values its fields may hold.
 const (
 	InstancesKeyAdmission          = "instances/admission"
@@ -1078,6 +1401,40 @@ const (
 	InstancesKeyValidatorNamespace = "instances/validator/namespace"
 	InstancesAdmissionValidator    = "validator"
 )
+
+func fromInstances(m *pb.Instances) Instances {
+	var out Instances
+	if m == nil {
+		return out
+	}
+	out.Admission = m.GetAdmission()
+	if m.Limit != nil {
+		v := *m.Limit
+		out.Limit = &v
+	}
+	out.ValidatorName = m.GetValidatorName()
+	out.ValidatorNamespace = m.GetValidatorNamespace()
+	out.Declared = m.GetAdmission() != "" ||
+		m.Limit != nil ||
+		m.GetValidatorName() != "" ||
+		m.GetValidatorNamespace() != ""
+	return out
+}
+
+// ReadInstances decodes one from a resource.
+func ReadInstances(r Resource) Instances {
+	switch m := r.msg.(type) {
+	case *pb.Cache:
+		return fromInstances(m.GetInstances())
+	case *pb.Database:
+		return fromInstances(m.GetInstances())
+	case *pb.Storage:
+		return fromInstances(m.GetInstances())
+	case *pb.Bus:
+		return fromInstances(m.GetInstances())
+	}
+	return Instances{}
+}
 
 // Database is that kind, read from a compiled object.
 type Database struct {
@@ -1092,23 +1449,6 @@ type Database struct {
 	Tags        []string
 	Type        string // which of kv, document, sql, vector was written
 	Vector      DatabaseVector
-}
-
-// ReadDatabase decodes one from a resource.
-func ReadDatabase(r Resource) Database {
-	var out Database
-	out.Authorizer = ReadAuthorizer(r)
-	out.Description = r.String("description")
-	out.Document = ReadDatabaseDocument(r)
-	out.Id = r.String("id")
-	out.Instances = ReadInstances(r)
-	out.Kv = ReadDatabaseKv(r)
-	out.Name = r.String("name")
-	out.Sql = ReadDatabaseSql(r)
-	out.Tags = r.Strings("tags")
-	out.Type = r.String("type")
-	out.Vector = ReadDatabaseVector(r)
-	return out
 }
 
 // Database's keys, and the values its fields may hold.
@@ -1130,6 +1470,31 @@ const (
 	DatabaseTypeVector     = "vector"
 )
 
+func fromDatabase(m *pb.Database) Database {
+	var out Database
+	if m == nil {
+		return out
+	}
+	out.Authorizer = fromAuthorizer(m.GetAuthorizer())
+	out.Description = m.GetDescription()
+	out.Document = fromDatabaseDocument(m.GetDocument())
+	out.Id = m.GetId()
+	out.Instances = fromInstances(m.GetInstances())
+	out.Kv = fromDatabaseKv(m.GetKv())
+	out.Name = m.GetName()
+	out.Sql = fromDatabaseSql(m.GetSql())
+	out.Tags = slices.Clone(m.GetTags())
+	out.Type = m.GetType()
+	out.Vector = fromDatabaseVector(m.GetVector())
+	return out
+}
+
+// ReadDatabase decodes one from a resource.
+func ReadDatabase(r Resource) Database {
+	m, _ := r.msg.(*pb.Database)
+	return fromDatabase(m)
+}
+
 // DatabaseDocument is the "document" block of Database, read from a compiled object.
 type DatabaseDocument struct {
 	Consensus            string // authored at document/distributed/consensus
@@ -1144,28 +1509,6 @@ type DatabaseDocument struct {
 	// Declared says the author wrote this block: a field the compiler does not
 	// default is present. A block whose fields are all defaults reads false.
 	Declared bool
-}
-
-// ReadDatabaseDocument decodes one from a resource.
-func ReadDatabaseDocument(r Resource) DatabaseDocument {
-	var out DatabaseDocument
-	out.Consensus = r.String("document", "consensus")
-	out.CredentialsName = r.String("document", "credentials", "name")
-	out.CredentialsNamespace = r.String("document", "credentials", "namespace")
-	out.Database = r.String("document", "database")
-	out.Engine = r.String("document", "engine")
-	out.Host = r.String("document", "host")
-	out.Size = present[int64](r.Int("document", "size"))
-	out.Tls = r.String("document", "tls")
-	out.Declared = r.Has("document", "consensus") ||
-		r.Has("document", "credentials", "name") ||
-		r.Has("document", "credentials", "namespace") ||
-		r.Has("document", "database") ||
-		r.Has("document", "engine") ||
-		r.Has("document", "host") ||
-		r.Has("document", "size") ||
-		r.Has("document", "tls")
-	return out
 }
 
 // DatabaseDocument's keys, and the values its fields may hold.
@@ -1187,6 +1530,42 @@ const (
 	DatabaseDocumentTlsDisable              = "disable"
 )
 
+func fromDatabaseDocument(m *pb.DatabaseDocument) DatabaseDocument {
+	var out DatabaseDocument
+	if m == nil {
+		return out
+	}
+	out.Consensus = m.GetConsensus()
+	out.CredentialsName = m.GetCredentialsName()
+	out.CredentialsNamespace = m.GetCredentialsNamespace()
+	out.Database = m.GetDatabase()
+	out.Engine = m.GetEngine()
+	out.Host = m.GetHost()
+	if m.Size != nil {
+		v := *m.Size
+		out.Size = &v
+	}
+	out.Tls = m.GetTls()
+	out.Declared = m.GetConsensus() != "" ||
+		m.GetCredentialsName() != "" ||
+		m.GetCredentialsNamespace() != "" ||
+		m.GetDatabase() != "" ||
+		m.GetEngine() != "" ||
+		m.GetHost() != "" ||
+		m.Size != nil ||
+		m.GetTls() != ""
+	return out
+}
+
+// ReadDatabaseDocument decodes one from a resource.
+func ReadDatabaseDocument(r Resource) DatabaseDocument {
+	switch m := r.msg.(type) {
+	case *pb.Database:
+		return fromDatabaseDocument(m.GetDocument())
+	}
+	return DatabaseDocument{}
+}
+
 // DatabaseKv is the "kv" block of Database, read from a compiled object.
 type DatabaseKv struct {
 	Consensus string // authored at kv/distributed/consensus
@@ -1198,18 +1577,6 @@ type DatabaseKv struct {
 	Declared bool
 }
 
-// ReadDatabaseKv decodes one from a resource.
-func ReadDatabaseKv(r Resource) DatabaseKv {
-	var out DatabaseKv
-	out.Consensus = r.String("kv", "consensus")
-	out.Engine = r.String("kv", "engine")
-	out.Size = present[int64](r.Int("kv", "size"))
-	out.Declared = r.Has("kv", "consensus") ||
-		r.Has("kv", "engine") ||
-		r.Has("kv", "size")
-	return out
-}
-
 // DatabaseKv's keys, and the values its fields may hold.
 const (
 	DatabaseKvKeyConsensus      = "kv/consensus"
@@ -1219,6 +1586,32 @@ const (
 	DatabaseKvConsensusRaft     = "raft"
 	DatabaseKvEngineDistributed = "distributed"
 )
+
+func fromDatabaseKv(m *pb.DatabaseKv) DatabaseKv {
+	var out DatabaseKv
+	if m == nil {
+		return out
+	}
+	out.Consensus = m.GetConsensus()
+	out.Engine = m.GetEngine()
+	if m.Size != nil {
+		v := *m.Size
+		out.Size = &v
+	}
+	out.Declared = m.GetConsensus() != "" ||
+		m.GetEngine() != "" ||
+		m.Size != nil
+	return out
+}
+
+// ReadDatabaseKv decodes one from a resource.
+func ReadDatabaseKv(r Resource) DatabaseKv {
+	switch m := r.msg.(type) {
+	case *pb.Database:
+		return fromDatabaseKv(m.GetKv())
+	}
+	return DatabaseKv{}
+}
 
 // DatabaseSql is the "sql" block of Database, read from a compiled object.
 type DatabaseSql struct {
@@ -1234,28 +1627,6 @@ type DatabaseSql struct {
 	// Declared says the author wrote this block: a field the compiler does not
 	// default is present. A block whose fields are all defaults reads false.
 	Declared bool
-}
-
-// ReadDatabaseSql decodes one from a resource.
-func ReadDatabaseSql(r Resource) DatabaseSql {
-	var out DatabaseSql
-	out.Consensus = r.String("sql", "consensus")
-	out.CredentialsName = r.String("sql", "credentials", "name")
-	out.CredentialsNamespace = r.String("sql", "credentials", "namespace")
-	out.Database = r.String("sql", "database")
-	out.Engine = r.String("sql", "engine")
-	out.Host = r.String("sql", "host")
-	out.Size = present[int64](r.Int("sql", "size"))
-	out.Tls = r.String("sql", "tls")
-	out.Declared = r.Has("sql", "consensus") ||
-		r.Has("sql", "credentials", "name") ||
-		r.Has("sql", "credentials", "namespace") ||
-		r.Has("sql", "database") ||
-		r.Has("sql", "engine") ||
-		r.Has("sql", "host") ||
-		r.Has("sql", "size") ||
-		r.Has("sql", "tls")
-	return out
 }
 
 // DatabaseSql's keys, and the values its fields may hold.
@@ -1278,6 +1649,42 @@ const (
 	DatabaseSqlTlsDisable              = "disable"
 )
 
+func fromDatabaseSql(m *pb.DatabaseSql) DatabaseSql {
+	var out DatabaseSql
+	if m == nil {
+		return out
+	}
+	out.Consensus = m.GetConsensus()
+	out.CredentialsName = m.GetCredentialsName()
+	out.CredentialsNamespace = m.GetCredentialsNamespace()
+	out.Database = m.GetDatabase()
+	out.Engine = m.GetEngine()
+	out.Host = m.GetHost()
+	if m.Size != nil {
+		v := *m.Size
+		out.Size = &v
+	}
+	out.Tls = m.GetTls()
+	out.Declared = m.GetConsensus() != "" ||
+		m.GetCredentialsName() != "" ||
+		m.GetCredentialsNamespace() != "" ||
+		m.GetDatabase() != "" ||
+		m.GetEngine() != "" ||
+		m.GetHost() != "" ||
+		m.Size != nil ||
+		m.GetTls() != ""
+	return out
+}
+
+// ReadDatabaseSql decodes one from a resource.
+func ReadDatabaseSql(r Resource) DatabaseSql {
+	switch m := r.msg.(type) {
+	case *pb.Database:
+		return fromDatabaseSql(m.GetSql())
+	}
+	return DatabaseSql{}
+}
+
 // DatabaseVector is the "vector" block of Database, read from a compiled object.
 type DatabaseVector struct {
 	Consensus  string // authored at vector/distributed/consensus
@@ -1289,22 +1696,6 @@ type DatabaseVector struct {
 	// Declared says the author wrote this block: a field the compiler does not
 	// default is present. A block whose fields are all defaults reads false.
 	Declared bool
-}
-
-// ReadDatabaseVector decodes one from a resource.
-func ReadDatabaseVector(r Resource) DatabaseVector {
-	var out DatabaseVector
-	out.Consensus = r.String("vector", "consensus")
-	out.Dimensions = present[int64](r.Int("vector", "dimensions"))
-	out.Engine = r.String("vector", "engine")
-	out.Metric = r.String("vector", "metric")
-	out.Size = present[int64](r.Int("vector", "size"))
-	out.Declared = r.Has("vector", "consensus") ||
-		r.Has("vector", "dimensions") ||
-		r.Has("vector", "engine") ||
-		r.Has("vector", "metric") ||
-		r.Has("vector", "size")
-	return out
 }
 
 // DatabaseVector's keys, and the values its fields may hold.
@@ -1322,6 +1713,39 @@ const (
 	DatabaseVectorMetricEuclidean   = "euclidean"
 )
 
+func fromDatabaseVector(m *pb.DatabaseVector) DatabaseVector {
+	var out DatabaseVector
+	if m == nil {
+		return out
+	}
+	out.Consensus = m.GetConsensus()
+	if m.Dimensions != nil {
+		v := *m.Dimensions
+		out.Dimensions = &v
+	}
+	out.Engine = m.GetEngine()
+	out.Metric = m.GetMetric()
+	if m.Size != nil {
+		v := *m.Size
+		out.Size = &v
+	}
+	out.Declared = m.GetConsensus() != "" ||
+		m.Dimensions != nil ||
+		m.GetEngine() != "" ||
+		m.GetMetric() != "" ||
+		m.Size != nil
+	return out
+}
+
+// ReadDatabaseVector decodes one from a resource.
+func ReadDatabaseVector(r Resource) DatabaseVector {
+	switch m := r.msg.(type) {
+	case *pb.Database:
+		return fromDatabaseVector(m.GetVector())
+	}
+	return DatabaseVector{}
+}
+
 // Storage is that kind, read from a compiled object.
 type Storage struct {
 	Authorizer  Authorizer
@@ -1335,23 +1759,6 @@ type Storage struct {
 	Streaming   StorageStreaming
 	Tags        []string
 	Type        string // which of object, streaming was written
-}
-
-// ReadStorage decodes one from a resource.
-func ReadStorage(r Resource) Storage {
-	var out Storage
-	out.Authorizer = ReadAuthorizer(r)
-	out.Description = r.String("description")
-	out.Id = r.String("id")
-	out.Instances = ReadInstances(r)
-	out.Lifecycle = ReadStorageLifecycle(r)
-	out.Name = r.String("name")
-	out.Object = ReadStorageObject(r)
-	out.Size, _ = r.Int("size")
-	out.Streaming = ReadStorageStreaming(r)
-	out.Tags = r.Strings("tags")
-	out.Type = r.String("type")
-	return out
 }
 
 // Storage's keys, and the values its fields may hold.
@@ -1371,6 +1778,31 @@ const (
 	StorageTypeStreaming  = "streaming"
 )
 
+func fromStorage(m *pb.Storage) Storage {
+	var out Storage
+	if m == nil {
+		return out
+	}
+	out.Authorizer = fromAuthorizer(m.GetAuthorizer())
+	out.Description = m.GetDescription()
+	out.Id = m.GetId()
+	out.Instances = fromInstances(m.GetInstances())
+	out.Lifecycle = fromStorageLifecycle(m.GetLifecycle())
+	out.Name = m.GetName()
+	out.Object = fromStorageObject(m.GetObject())
+	out.Size = m.GetSize()
+	out.Streaming = fromStorageStreaming(m.GetStreaming())
+	out.Tags = slices.Clone(m.GetTags())
+	out.Type = m.GetType()
+	return out
+}
+
+// ReadStorage decodes one from a resource.
+func ReadStorage(r Resource) Storage {
+	m, _ := r.msg.(*pb.Storage)
+	return fromStorage(m)
+}
+
 // StorageLifecycle is the "lifecycle" block of Storage, read from a compiled object.
 type StorageLifecycle struct {
 	Expire *time.Duration
@@ -1380,18 +1812,32 @@ type StorageLifecycle struct {
 	Declared bool
 }
 
-// ReadStorageLifecycle decodes one from a resource.
-func ReadStorageLifecycle(r Resource) StorageLifecycle {
-	var out StorageLifecycle
-	out.Expire = present[time.Duration](r.Duration("lifecycle", "expire"))
-	out.Declared = r.Has("lifecycle", "expire")
-	return out
-}
-
 // StorageLifecycle's keys, and the values its fields may hold.
 const (
 	StorageLifecycleKeyExpire = "lifecycle/expire"
 )
+
+func fromStorageLifecycle(m *pb.StorageLifecycle) StorageLifecycle {
+	var out StorageLifecycle
+	if m == nil {
+		return out
+	}
+	if m.Expire != nil {
+		v := time.Duration(*m.Expire)
+		out.Expire = &v
+	}
+	out.Declared = m.Expire != nil
+	return out
+}
+
+// ReadStorageLifecycle decodes one from a resource.
+func ReadStorageLifecycle(r Resource) StorageLifecycle {
+	switch m := r.msg.(type) {
+	case *pb.Storage:
+		return fromStorageLifecycle(m.GetLifecycle())
+	}
+	return StorageLifecycle{}
+}
 
 // StorageObject is the "object" block of Storage, read from a compiled object.
 type StorageObject struct {
@@ -1402,18 +1848,32 @@ type StorageObject struct {
 	Declared bool
 }
 
-// ReadStorageObject decodes one from a resource.
-func ReadStorageObject(r Resource) StorageObject {
-	var out StorageObject
-	out.Versioning = present[bool](r.Bool("object", "versioning"))
-	out.Declared = r.Has("object", "versioning")
-	return out
-}
-
 // StorageObject's keys, and the values its fields may hold.
 const (
 	StorageObjectKeyVersioning = "object/versioning"
 )
+
+func fromStorageObject(m *pb.StorageObject) StorageObject {
+	var out StorageObject
+	if m == nil {
+		return out
+	}
+	if m.Versioning != nil {
+		v := *m.Versioning
+		out.Versioning = &v
+	}
+	out.Declared = m.Versioning != nil
+	return out
+}
+
+// ReadStorageObject decodes one from a resource.
+func ReadStorageObject(r Resource) StorageObject {
+	switch m := r.msg.(type) {
+	case *pb.Storage:
+		return fromStorageObject(m.GetObject())
+	}
+	return StorageObject{}
+}
 
 // StorageStreaming is the "streaming" block of Storage, read from a compiled object.
 type StorageStreaming struct {
@@ -1424,18 +1884,32 @@ type StorageStreaming struct {
 	Declared bool
 }
 
-// ReadStorageStreaming decodes one from a resource.
-func ReadStorageStreaming(r Resource) StorageStreaming {
-	var out StorageStreaming
-	out.Ttl = present[time.Duration](r.Duration("streaming", "ttl"))
-	out.Declared = r.Has("streaming", "ttl")
-	return out
-}
-
 // StorageStreaming's keys, and the values its fields may hold.
 const (
 	StorageStreamingKeyTtl = "streaming/ttl"
 )
+
+func fromStorageStreaming(m *pb.StorageStreaming) StorageStreaming {
+	var out StorageStreaming
+	if m == nil {
+		return out
+	}
+	if m.Ttl != nil {
+		v := time.Duration(*m.Ttl)
+		out.Ttl = &v
+	}
+	out.Declared = m.Ttl != nil
+	return out
+}
+
+// ReadStorageStreaming decodes one from a resource.
+func ReadStorageStreaming(r Resource) StorageStreaming {
+	switch m := r.msg.(type) {
+	case *pb.Storage:
+		return fromStorageStreaming(m.GetStreaming())
+	}
+	return StorageStreaming{}
+}
 
 // Volume is that kind, read from a compiled object.
 type Volume struct {
@@ -1446,19 +1920,6 @@ type Volume struct {
 	Name        string
 	Quota       int64
 	Tags        []string
-}
-
-// ReadVolume decodes one from a resource.
-func ReadVolume(r Resource) Volume {
-	var out Volume
-	out.Authorizer = ReadAuthorizer(r)
-	out.Checkpoint = ReadVolumeCheckpoint(r)
-	out.Description = r.String("description")
-	out.Id = r.String("id")
-	out.Name = r.String("name")
-	out.Quota, _ = r.Int("quota")
-	out.Tags = r.Strings("tags")
-	return out
 }
 
 // Volume's keys, and the values its fields may hold.
@@ -1472,6 +1933,27 @@ const (
 	VolumeKeyTags        = "tags"
 )
 
+func fromVolume(m *pb.Volume) Volume {
+	var out Volume
+	if m == nil {
+		return out
+	}
+	out.Authorizer = fromAuthorizer(m.GetAuthorizer())
+	out.Checkpoint = fromVolumeCheckpoint(m.GetCheckpoint())
+	out.Description = m.GetDescription()
+	out.Id = m.GetId()
+	out.Name = m.GetName()
+	out.Quota = m.GetQuota()
+	out.Tags = slices.Clone(m.GetTags())
+	return out
+}
+
+// ReadVolume decodes one from a resource.
+func ReadVolume(r Resource) Volume {
+	m, _ := r.msg.(*pb.Volume)
+	return fromVolume(m)
+}
+
 // VolumeCheckpoint is the "checkpoint" block of Volume, read from a compiled object.
 type VolumeCheckpoint struct {
 	Interval         *time.Duration // defaulted
@@ -1483,16 +1965,6 @@ type VolumeCheckpoint struct {
 	Declared bool
 }
 
-// ReadVolumeCheckpoint decodes one from a resource.
-func ReadVolumeCheckpoint(r Resource) VolumeCheckpoint {
-	var out VolumeCheckpoint
-	out.Interval = present[time.Duration](r.Duration("checkpoint", "interval"))
-	out.OnBudgetExceeded = r.String("checkpoint", "on_budget_exceeded")
-	out.RpoBudget = present[time.Duration](r.Duration("checkpoint", "rpo_budget"))
-	out.Declared = r.Has("checkpoint", "rpo_budget")
-	return out
-}
-
 // VolumeCheckpoint's keys, and the values its fields may hold.
 const (
 	VolumeCheckpointKeyInterval                  = "checkpoint/interval"
@@ -1501,6 +1973,33 @@ const (
 	VolumeCheckpointOnBudgetExceededAlert        = "alert"
 	VolumeCheckpointOnBudgetExceededFreezeWrites = "freeze-writes"
 )
+
+func fromVolumeCheckpoint(m *pb.VolumeCheckpoint) VolumeCheckpoint {
+	var out VolumeCheckpoint
+	if m == nil {
+		return out
+	}
+	if m.Interval != nil {
+		v := time.Duration(*m.Interval)
+		out.Interval = &v
+	}
+	out.OnBudgetExceeded = m.GetOnBudgetExceeded()
+	if m.RpoBudget != nil {
+		v := time.Duration(*m.RpoBudget)
+		out.RpoBudget = &v
+	}
+	out.Declared = m.RpoBudget != nil
+	return out
+}
+
+// ReadVolumeCheckpoint decodes one from a resource.
+func ReadVolumeCheckpoint(r Resource) VolumeCheckpoint {
+	switch m := r.msg.(type) {
+	case *pb.Volume:
+		return fromVolumeCheckpoint(m.GetCheckpoint())
+	}
+	return VolumeCheckpoint{}
+}
 
 // Secret is that kind, read from a compiled object.
 type Secret struct {
@@ -1511,19 +2010,6 @@ type Secret struct {
 	Rotation    *time.Duration
 	Source      string // defaulted
 	Tags        []string
-}
-
-// ReadSecret decodes one from a resource.
-func ReadSecret(r Resource) Secret {
-	var out Secret
-	out.Authorizer = ReadAuthorizer(r)
-	out.Description = r.String("description")
-	out.Id = r.String("id")
-	out.Name = r.String("name")
-	out.Rotation = present[time.Duration](r.Duration("rotation"))
-	out.Source = r.String("source")
-	out.Tags = r.Strings("tags")
-	return out
 }
 
 // Secret's keys, and the values its fields may hold.
@@ -1539,6 +2025,30 @@ const (
 	SecretSourceOidc     = "oidc"
 )
 
+func fromSecret(m *pb.Secret) Secret {
+	var out Secret
+	if m == nil {
+		return out
+	}
+	out.Authorizer = fromAuthorizer(m.GetAuthorizer())
+	out.Description = m.GetDescription()
+	out.Id = m.GetId()
+	out.Name = m.GetName()
+	if m.Rotation != nil {
+		v := time.Duration(*m.Rotation)
+		out.Rotation = &v
+	}
+	out.Source = m.GetSource()
+	out.Tags = slices.Clone(m.GetTags())
+	return out
+}
+
+// ReadSecret decodes one from a resource.
+func ReadSecret(r Resource) Secret {
+	m, _ := r.msg.(*pb.Secret)
+	return fromSecret(m)
+}
+
 // Sync is that kind, read from a compiled object.
 type Sync struct {
 	Authorizer  Authorizer
@@ -1549,20 +2059,6 @@ type Sync struct {
 	Queue       SyncQueue
 	Tags        []string
 	Type        string // which of queue, log was written
-}
-
-// ReadSync decodes one from a resource.
-func ReadSync(r Resource) Sync {
-	var out Sync
-	out.Authorizer = ReadAuthorizer(r)
-	out.Description = r.String("description")
-	out.Id = r.String("id")
-	out.Log = ReadSyncLog(r)
-	out.Name = r.String("name")
-	out.Queue = ReadSyncQueue(r)
-	out.Tags = r.Strings("tags")
-	out.Type = r.String("type")
-	return out
 }
 
 // Sync's keys, and the values its fields may hold.
@@ -1579,6 +2075,28 @@ const (
 	SyncTypeLog        = "log"
 )
 
+func fromSync(m *pb.Sync) Sync {
+	var out Sync
+	if m == nil {
+		return out
+	}
+	out.Authorizer = fromAuthorizer(m.GetAuthorizer())
+	out.Description = m.GetDescription()
+	out.Id = m.GetId()
+	out.Log = fromSyncLog(m.GetLog())
+	out.Name = m.GetName()
+	out.Queue = fromSyncQueue(m.GetQueue())
+	out.Tags = slices.Clone(m.GetTags())
+	out.Type = m.GetType()
+	return out
+}
+
+// ReadSync decodes one from a resource.
+func ReadSync(r Resource) Sync {
+	m, _ := r.msg.(*pb.Sync)
+	return fromSync(m)
+}
+
 // SyncLog is the "log" block of Sync, read from a compiled object.
 type SyncLog struct {
 	Consensus     string
@@ -1590,18 +2108,6 @@ type SyncLog struct {
 	Declared bool
 }
 
-// ReadSyncLog decodes one from a resource.
-func ReadSyncLog(r Resource) SyncLog {
-	var out SyncLog
-	out.Consensus = r.String("log", "consensus")
-	out.RetentionAge = present[time.Duration](r.Duration("log", "retention", "age"))
-	out.RetentionSize = present[int64](r.Int("log", "retention", "size"))
-	out.Declared = r.Has("log", "consensus") ||
-		r.Has("log", "retention", "age") ||
-		r.Has("log", "retention", "size")
-	return out
-}
-
 // SyncLog's keys, and the values its fields may hold.
 const (
 	SyncLogKeyConsensus     = "log/consensus"
@@ -1610,6 +2116,35 @@ const (
 	SyncLogConsensusCrdt    = "crdt"
 	SyncLogConsensusRaft    = "raft"
 )
+
+func fromSyncLog(m *pb.SyncLog) SyncLog {
+	var out SyncLog
+	if m == nil {
+		return out
+	}
+	out.Consensus = m.GetConsensus()
+	if m.RetentionAge != nil {
+		v := time.Duration(*m.RetentionAge)
+		out.RetentionAge = &v
+	}
+	if m.RetentionSize != nil {
+		v := *m.RetentionSize
+		out.RetentionSize = &v
+	}
+	out.Declared = m.GetConsensus() != "" ||
+		m.RetentionAge != nil ||
+		m.RetentionSize != nil
+	return out
+}
+
+// ReadSyncLog decodes one from a resource.
+func ReadSyncLog(r Resource) SyncLog {
+	switch m := r.msg.(type) {
+	case *pb.Sync:
+		return fromSyncLog(m.GetLog())
+	}
+	return SyncLog{}
+}
 
 // SyncQueue is the "queue" block of Sync, read from a compiled object.
 type SyncQueue struct {
@@ -1630,30 +2165,6 @@ type SyncQueue struct {
 	Declared bool
 }
 
-// ReadSyncQueue decodes one from a resource.
-func ReadSyncQueue(r Resource) SyncQueue {
-	var out SyncQueue
-	out.Consensus = r.String("queue", "consensus")
-	out.DeadLetterName = r.String("queue", "dead_letter", "name")
-	out.DeadLetterNamespace = r.String("queue", "dead_letter", "namespace")
-	out.Delay = present[time.Duration](r.Duration("queue", "delay"))
-	out.MaxAttempts = present[int64](r.Int("queue", "max_attempts"))
-	out.RetentionAge = present[time.Duration](r.Duration("queue", "retention", "age"))
-	out.RetentionSize = present[int64](r.Int("queue", "retention", "size"))
-	out.RetryCeiling = present[time.Duration](r.Duration("queue", "retry", "ceiling"))
-	out.RetryFactor = present[float64](r.Float("queue", "retry", "factor"))
-	out.RetryInterval = present[time.Duration](r.Duration("queue", "retry", "interval"))
-	out.VisibilityTimeout = present[time.Duration](r.Duration("queue", "visibility_timeout"))
-	out.Declared = r.Has("queue", "consensus") ||
-		r.Has("queue", "dead_letter", "name") ||
-		r.Has("queue", "dead_letter", "namespace") ||
-		r.Has("queue", "delay") ||
-		r.Has("queue", "retry", "ceiling") ||
-		r.Has("queue", "retry", "factor") ||
-		r.Has("queue", "retry", "interval")
-	return out
-}
-
 // SyncQueue's keys, and the values its fields may hold.
 const (
 	SyncQueueKeyConsensus           = "queue/consensus"
@@ -1671,6 +2182,65 @@ const (
 	SyncQueueConsensusRaft          = "raft"
 )
 
+func fromSyncQueue(m *pb.SyncQueue) SyncQueue {
+	var out SyncQueue
+	if m == nil {
+		return out
+	}
+	out.Consensus = m.GetConsensus()
+	out.DeadLetterName = m.GetDeadLetterName()
+	out.DeadLetterNamespace = m.GetDeadLetterNamespace()
+	if m.Delay != nil {
+		v := time.Duration(*m.Delay)
+		out.Delay = &v
+	}
+	if m.MaxAttempts != nil {
+		v := *m.MaxAttempts
+		out.MaxAttempts = &v
+	}
+	if m.RetentionAge != nil {
+		v := time.Duration(*m.RetentionAge)
+		out.RetentionAge = &v
+	}
+	if m.RetentionSize != nil {
+		v := *m.RetentionSize
+		out.RetentionSize = &v
+	}
+	if m.RetryCeiling != nil {
+		v := time.Duration(*m.RetryCeiling)
+		out.RetryCeiling = &v
+	}
+	if m.RetryFactor != nil {
+		v := *m.RetryFactor
+		out.RetryFactor = &v
+	}
+	if m.RetryInterval != nil {
+		v := time.Duration(*m.RetryInterval)
+		out.RetryInterval = &v
+	}
+	if m.VisibilityTimeout != nil {
+		v := time.Duration(*m.VisibilityTimeout)
+		out.VisibilityTimeout = &v
+	}
+	out.Declared = m.GetConsensus() != "" ||
+		m.GetDeadLetterName() != "" ||
+		m.GetDeadLetterNamespace() != "" ||
+		m.Delay != nil ||
+		m.RetryCeiling != nil ||
+		m.RetryFactor != nil ||
+		m.RetryInterval != nil
+	return out
+}
+
+// ReadSyncQueue decodes one from a resource.
+func ReadSyncQueue(r Resource) SyncQueue {
+	switch m := r.msg.(type) {
+	case *pb.Sync:
+		return fromSyncQueue(m.GetQueue())
+	}
+	return SyncQueue{}
+}
+
 // Zone is that kind, read from a compiled object.
 type Zone struct {
 	Description string
@@ -1684,25 +2254,6 @@ type Zone struct {
 	Tags        []string
 	Type        string // defaulted
 	Updater     ZoneUpdater
-}
-
-// ReadZone decodes one from a resource.
-func ReadZone(r Resource) Zone {
-	var out Zone
-	out.Description = r.String("description")
-	out.File = r.String("file")
-	out.Fqdn = r.String("fqdn")
-	out.Id = r.String("id")
-	for _, e := range r.List("inject") {
-		out.Inject = append(out.Inject, ReadZoneInjectEntry(e))
-	}
-	out.Name = r.String("name")
-	out.Records = r.Strings("records")
-	out.Resolver = ReadZoneResolver(r)
-	out.Tags = r.Strings("tags")
-	out.Type = r.String("type")
-	out.Updater = ReadZoneUpdater(r)
-	return out
 }
 
 // Zone's keys, and the values its fields may hold.
@@ -1722,20 +2273,38 @@ const (
 	ZoneTypeExternal   = "external"
 )
 
+func fromZone(m *pb.Zone) Zone {
+	var out Zone
+	if m == nil {
+		return out
+	}
+	out.Description = m.GetDescription()
+	out.File = m.GetFile()
+	out.Fqdn = m.GetFqdn()
+	out.Id = m.GetId()
+	for _, e := range m.GetInject() {
+		out.Inject = append(out.Inject, fromZoneInjectEntry(e))
+	}
+	out.Name = m.GetName()
+	out.Records = slices.Clone(m.GetRecords())
+	out.Resolver = fromZoneResolver(m.GetResolver())
+	out.Tags = slices.Clone(m.GetTags())
+	out.Type = m.GetType()
+	out.Updater = fromZoneUpdater(m.GetUpdater())
+	return out
+}
+
+// ReadZone decodes one from a resource.
+func ReadZone(r Resource) Zone {
+	m, _ := r.msg.(*pb.Zone)
+	return fromZone(m)
+}
+
 // ZoneInjectEntry is one entry of "inject" in Zone, in the order written.
 type ZoneInjectEntry struct {
 	Name string
 	Srv  string
 	To   ZoneInjectEntryTo
-}
-
-// ReadZoneInjectEntry decodes one from a resource.
-func ReadZoneInjectEntry(r Resource) ZoneInjectEntry {
-	var out ZoneInjectEntry
-	out.Name = r.String("name")
-	out.Srv = r.String("srv")
-	out.To = ReadZoneInjectEntryTo(r)
-	return out
 }
 
 // ZoneInjectEntry's keys, and the values its fields may hold.
@@ -1744,6 +2313,23 @@ const (
 	ZoneInjectEntryKeySrv  = "srv"
 	ZoneInjectEntryKeyTo   = "to"
 )
+
+func fromZoneInjectEntry(m *pb.ZoneInjectEntry) ZoneInjectEntry {
+	var out ZoneInjectEntry
+	if m == nil {
+		return out
+	}
+	out.Name = m.GetName()
+	out.Srv = m.GetSrv()
+	out.To = fromZoneInjectEntryTo(m.GetTo())
+	return out
+}
+
+// ReadZoneInjectEntry decodes one from a resource.
+func ReadZoneInjectEntry(r Resource) ZoneInjectEntry {
+	m, _ := r.msg.(*pb.ZoneInjectEntry)
+	return fromZoneInjectEntry(m)
+}
 
 // ZoneInjectEntryTo is the "to" block of ZoneInjectEntry, read from a compiled object.
 type ZoneInjectEntryTo struct {
@@ -1758,22 +2344,6 @@ type ZoneInjectEntryTo struct {
 	Declared bool
 }
 
-// ReadZoneInjectEntryTo decodes one from a resource.
-func ReadZoneInjectEntryTo(r Resource) ZoneInjectEntryTo {
-	var out ZoneInjectEntryTo
-	out.Gateway = r.String("to", "gateway")
-	out.Kind = r.String("to", "kind")
-	out.Namespace = r.String("to", "namespace")
-	out.Proxy = r.String("to", "proxy")
-	out.Website = r.String("to", "website")
-	out.Declared = r.Has("to", "gateway") ||
-		r.Has("to", "kind") ||
-		r.Has("to", "namespace") ||
-		r.Has("to", "proxy") ||
-		r.Has("to", "website")
-	return out
-}
-
 // ZoneInjectEntryTo's keys, and the values its fields may hold.
 const (
 	ZoneInjectEntryToKeyGateway   = "to/gateway"
@@ -1786,6 +2356,33 @@ const (
 	ZoneInjectEntryToKindProxy    = "proxy"
 )
 
+func fromZoneInjectEntryTo(m *pb.ZoneInjectEntryTo) ZoneInjectEntryTo {
+	var out ZoneInjectEntryTo
+	if m == nil {
+		return out
+	}
+	out.Gateway = m.GetGateway()
+	out.Kind = m.GetKind()
+	out.Namespace = m.GetNamespace()
+	out.Proxy = m.GetProxy()
+	out.Website = m.GetWebsite()
+	out.Declared = m.GetGateway() != "" ||
+		m.GetKind() != "" ||
+		m.GetNamespace() != "" ||
+		m.GetProxy() != "" ||
+		m.GetWebsite() != ""
+	return out
+}
+
+// ReadZoneInjectEntryTo decodes one from a resource.
+func ReadZoneInjectEntryTo(r Resource) ZoneInjectEntryTo {
+	switch m := r.msg.(type) {
+	case *pb.ZoneInjectEntry:
+		return fromZoneInjectEntryTo(m.GetTo())
+	}
+	return ZoneInjectEntryTo{}
+}
+
 // ZoneResolver is the "resolver" block of Zone, read from a compiled object.
 type ZoneResolver struct {
 	Name      string
@@ -1796,21 +2393,32 @@ type ZoneResolver struct {
 	Declared bool
 }
 
-// ReadZoneResolver decodes one from a resource.
-func ReadZoneResolver(r Resource) ZoneResolver {
-	var out ZoneResolver
-	out.Name = r.String("resolver", "name")
-	out.Namespace = r.String("resolver", "namespace")
-	out.Declared = r.Has("resolver", "name") ||
-		r.Has("resolver", "namespace")
-	return out
-}
-
 // ZoneResolver's keys, and the values its fields may hold.
 const (
 	ZoneResolverKeyName      = "resolver/name"
 	ZoneResolverKeyNamespace = "resolver/namespace"
 )
+
+func fromZoneResolver(m *pb.ZoneResolver) ZoneResolver {
+	var out ZoneResolver
+	if m == nil {
+		return out
+	}
+	out.Name = m.GetName()
+	out.Namespace = m.GetNamespace()
+	out.Declared = m.GetName() != "" ||
+		m.GetNamespace() != ""
+	return out
+}
+
+// ReadZoneResolver decodes one from a resource.
+func ReadZoneResolver(r Resource) ZoneResolver {
+	switch m := r.msg.(type) {
+	case *pb.Zone:
+		return fromZoneResolver(m.GetResolver())
+	}
+	return ZoneResolver{}
+}
 
 // ZoneUpdater is the "updater" block of Zone, read from a compiled object.
 type ZoneUpdater struct {
@@ -1822,21 +2430,32 @@ type ZoneUpdater struct {
 	Declared bool
 }
 
-// ReadZoneUpdater decodes one from a resource.
-func ReadZoneUpdater(r Resource) ZoneUpdater {
-	var out ZoneUpdater
-	out.Name = r.String("updater", "name")
-	out.Namespace = r.String("updater", "namespace")
-	out.Declared = r.Has("updater", "name") ||
-		r.Has("updater", "namespace")
-	return out
-}
-
 // ZoneUpdater's keys, and the values its fields may hold.
 const (
 	ZoneUpdaterKeyName      = "updater/name"
 	ZoneUpdaterKeyNamespace = "updater/namespace"
 )
+
+func fromZoneUpdater(m *pb.ZoneUpdater) ZoneUpdater {
+	var out ZoneUpdater
+	if m == nil {
+		return out
+	}
+	out.Name = m.GetName()
+	out.Namespace = m.GetNamespace()
+	out.Declared = m.GetName() != "" ||
+		m.GetNamespace() != ""
+	return out
+}
+
+// ReadZoneUpdater decodes one from a resource.
+func ReadZoneUpdater(r Resource) ZoneUpdater {
+	switch m := r.msg.(type) {
+	case *pb.Zone:
+		return fromZoneUpdater(m.GetUpdater())
+	}
+	return ZoneUpdater{}
+}
 
 // Certificate is that kind, read from a compiled object.
 type Certificate struct {
@@ -1846,18 +2465,6 @@ type Certificate struct {
 	Names       []string
 	Source      string // defaulted
 	Tags        []string
-}
-
-// ReadCertificate decodes one from a resource.
-func ReadCertificate(r Resource) Certificate {
-	var out Certificate
-	out.Description = r.String("description")
-	out.Id = r.String("id")
-	out.Name = r.String("name")
-	out.Names = r.Strings("names")
-	out.Source = r.String("source")
-	out.Tags = r.Strings("tags")
-	return out
 }
 
 // Certificate's keys, and the values its fields may hold.
@@ -1871,6 +2478,26 @@ const (
 	CertificateSourceAcme     = "acme"
 	CertificateSourceProvided = "provided"
 )
+
+func fromCertificate(m *pb.Certificate) Certificate {
+	var out Certificate
+	if m == nil {
+		return out
+	}
+	out.Description = m.GetDescription()
+	out.Id = m.GetId()
+	out.Name = m.GetName()
+	out.Names = slices.Clone(m.GetNames())
+	out.Source = m.GetSource()
+	out.Tags = slices.Clone(m.GetTags())
+	return out
+}
+
+// ReadCertificate decodes one from a resource.
+func ReadCertificate(r Resource) Certificate {
+	m, _ := r.msg.(*pb.Certificate)
+	return fromCertificate(m)
+}
 
 // Gateway is that kind, read from a compiled object.
 type Gateway struct {
@@ -1886,26 +2513,6 @@ type Gateway struct {
 	Routing     string // which of routes, router was written
 	Tags        []string
 	Transformer GatewayTransformer
-}
-
-// ReadGateway decodes one from a resource.
-func ReadGateway(r Resource) Gateway {
-	var out Gateway
-	out.Authorizer = ReadAuthorizer(r)
-	out.Caching = ReadGatewayCaching(r)
-	out.Cors = ReadGatewayCors(r)
-	out.Description = r.String("description")
-	out.Id = r.String("id")
-	out.Name = r.String("name")
-	out.RateLimit = ReadGatewayRateLimit(r)
-	out.Router = ReadRouter(r)
-	for _, e := range r.List("routes") {
-		out.Routes = append(out.Routes, ReadGatewayRoutesEntry(e))
-	}
-	out.Routing = r.String("routing")
-	out.Tags = r.Strings("tags")
-	out.Transformer = ReadGatewayTransformer(r)
-	return out
 }
 
 // Gateway's keys, and the values its fields may hold.
@@ -1926,6 +2533,34 @@ const (
 	GatewayRoutingRouter  = "router"
 )
 
+func fromGateway(m *pb.Gateway) Gateway {
+	var out Gateway
+	if m == nil {
+		return out
+	}
+	out.Authorizer = fromAuthorizer(m.GetAuthorizer())
+	out.Caching = fromGatewayCaching(m.GetCaching())
+	out.Cors = fromGatewayCors(m.GetCors())
+	out.Description = m.GetDescription()
+	out.Id = m.GetId()
+	out.Name = m.GetName()
+	out.RateLimit = fromGatewayRateLimit(m.GetRateLimit())
+	out.Router = fromRouter(m.GetRouter())
+	for _, e := range m.GetRoutes() {
+		out.Routes = append(out.Routes, fromGatewayRoutesEntry(e))
+	}
+	out.Routing = m.GetRouting()
+	out.Tags = slices.Clone(m.GetTags())
+	out.Transformer = fromGatewayTransformer(m.GetTransformer())
+	return out
+}
+
+// ReadGateway decodes one from a resource.
+func ReadGateway(r Resource) Gateway {
+	m, _ := r.msg.(*pb.Gateway)
+	return fromGateway(m)
+}
+
 // GatewayCaching is the "caching" block of Gateway, read from a compiled object.
 type GatewayCaching struct {
 	Ttl  *time.Duration
@@ -1936,21 +2571,35 @@ type GatewayCaching struct {
 	Declared bool
 }
 
-// ReadGatewayCaching decodes one from a resource.
-func ReadGatewayCaching(r Resource) GatewayCaching {
-	var out GatewayCaching
-	out.Ttl = present[time.Duration](r.Duration("caching", "ttl"))
-	out.Vary = r.Strings("caching", "vary")
-	out.Declared = r.Has("caching", "ttl") ||
-		r.Has("caching", "vary")
-	return out
-}
-
 // GatewayCaching's keys, and the values its fields may hold.
 const (
 	GatewayCachingKeyTtl  = "caching/ttl"
 	GatewayCachingKeyVary = "caching/vary"
 )
+
+func fromGatewayCaching(m *pb.GatewayCaching) GatewayCaching {
+	var out GatewayCaching
+	if m == nil {
+		return out
+	}
+	if m.Ttl != nil {
+		v := time.Duration(*m.Ttl)
+		out.Ttl = &v
+	}
+	out.Vary = slices.Clone(m.GetVary())
+	out.Declared = m.Ttl != nil ||
+		len(m.GetVary()) > 0
+	return out
+}
+
+// ReadGatewayCaching decodes one from a resource.
+func ReadGatewayCaching(r Resource) GatewayCaching {
+	switch m := r.msg.(type) {
+	case *pb.Gateway:
+		return fromGatewayCaching(m.GetCaching())
+	}
+	return GatewayCaching{}
+}
 
 // GatewayCors is the "cors" block of Gateway, read from a compiled object.
 type GatewayCors struct {
@@ -1961,18 +2610,6 @@ type GatewayCors struct {
 	// Declared says the author wrote this block: a field the compiler does not
 	// default is present. A block whose fields are all defaults reads false.
 	Declared bool
-}
-
-// ReadGatewayCors decodes one from a resource.
-func ReadGatewayCors(r Resource) GatewayCors {
-	var out GatewayCors
-	out.AllowSelf = present[bool](r.Bool("cors", "allow_self"))
-	out.Methods = r.Strings("cors", "methods")
-	out.Origins = r.Strings("cors", "origins")
-	out.Declared = r.Has("cors", "allow_self") ||
-		r.Has("cors", "methods") ||
-		r.Has("cors", "origins")
-	return out
 }
 
 // GatewayCors's keys, and the values its fields may hold.
@@ -1991,6 +2628,32 @@ const (
 	GatewayCorsMethodsPATCH   = "PATCH"
 )
 
+func fromGatewayCors(m *pb.GatewayCors) GatewayCors {
+	var out GatewayCors
+	if m == nil {
+		return out
+	}
+	if m.AllowSelf != nil {
+		v := *m.AllowSelf
+		out.AllowSelf = &v
+	}
+	out.Methods = slices.Clone(m.GetMethods())
+	out.Origins = slices.Clone(m.GetOrigins())
+	out.Declared = m.AllowSelf != nil ||
+		len(m.GetMethods()) > 0 ||
+		len(m.GetOrigins()) > 0
+	return out
+}
+
+// ReadGatewayCors decodes one from a resource.
+func ReadGatewayCors(r Resource) GatewayCors {
+	switch m := r.msg.(type) {
+	case *pb.Gateway:
+		return fromGatewayCors(m.GetCors())
+	}
+	return GatewayCors{}
+}
+
 // GatewayRateLimit is the "rate_limit" block of Gateway, read from a compiled object.
 type GatewayRateLimit struct {
 	Burst *int64
@@ -2002,24 +2665,41 @@ type GatewayRateLimit struct {
 	Declared bool
 }
 
-// ReadGatewayRateLimit decodes one from a resource.
-func ReadGatewayRateLimit(r Resource) GatewayRateLimit {
-	var out GatewayRateLimit
-	out.Burst = present[int64](r.Int("rate_limit", "burst"))
-	out.Key = r.String("rate_limit", "key")
-	out.Rpm = present[int64](r.Int("rate_limit", "rpm"))
-	out.Declared = r.Has("rate_limit", "burst") ||
-		r.Has("rate_limit", "key") ||
-		r.Has("rate_limit", "rpm")
-	return out
-}
-
 // GatewayRateLimit's keys, and the values its fields may hold.
 const (
 	GatewayRateLimitKeyBurst = "rate_limit/burst"
 	GatewayRateLimitKeyKey   = "rate_limit/key"
 	GatewayRateLimitKeyRpm   = "rate_limit/rpm"
 )
+
+func fromGatewayRateLimit(m *pb.GatewayRateLimit) GatewayRateLimit {
+	var out GatewayRateLimit
+	if m == nil {
+		return out
+	}
+	if m.Burst != nil {
+		v := *m.Burst
+		out.Burst = &v
+	}
+	out.Key = m.GetKey()
+	if m.Rpm != nil {
+		v := *m.Rpm
+		out.Rpm = &v
+	}
+	out.Declared = m.Burst != nil ||
+		m.GetKey() != "" ||
+		m.Rpm != nil
+	return out
+}
+
+// ReadGatewayRateLimit decodes one from a resource.
+func ReadGatewayRateLimit(r Resource) GatewayRateLimit {
+	switch m := r.msg.(type) {
+	case *pb.Gateway:
+		return fromGatewayRateLimit(m.GetRateLimit())
+	}
+	return GatewayRateLimit{}
+}
 
 // Router is the "router" block of Gateway, Proxy, read from a compiled object.
 type Router struct {
@@ -2031,21 +2711,34 @@ type Router struct {
 	Declared bool
 }
 
-// ReadRouter decodes one from a resource.
-func ReadRouter(r Resource) Router {
-	var out Router
-	out.Name = r.String("router", "name")
-	out.Namespace = r.String("router", "namespace")
-	out.Declared = r.Has("router", "name") ||
-		r.Has("router", "namespace")
-	return out
-}
-
 // Router's keys, and the values its fields may hold.
 const (
 	RouterKeyName      = "router/name"
 	RouterKeyNamespace = "router/namespace"
 )
+
+func fromRouter(m *pb.Router) Router {
+	var out Router
+	if m == nil {
+		return out
+	}
+	out.Name = m.GetName()
+	out.Namespace = m.GetNamespace()
+	out.Declared = m.GetName() != "" ||
+		m.GetNamespace() != ""
+	return out
+}
+
+// ReadRouter decodes one from a resource.
+func ReadRouter(r Resource) Router {
+	switch m := r.msg.(type) {
+	case *pb.Gateway:
+		return fromRouter(m.GetRouter())
+	case *pb.Proxy:
+		return fromRouter(m.GetRouter())
+	}
+	return Router{}
+}
 
 // GatewayRoutesEntry is one entry of "routes" in Gateway, in the order written.
 type GatewayRoutesEntry struct {
@@ -2054,17 +2747,6 @@ type GatewayRoutesEntry struct {
 	Methods     []string
 	Path        string
 	StripPrefix *bool
-}
-
-// ReadGatewayRoutesEntry decodes one from a resource.
-func ReadGatewayRoutesEntry(r Resource) GatewayRoutesEntry {
-	var out GatewayRoutesEntry
-	out.Handler = ReadGatewayRoutesEntryHandler(r)
-	out.Match = r.String("match")
-	out.Methods = r.Strings("methods")
-	out.Path = r.String("path")
-	out.StripPrefix = present[bool](r.Bool("strip_prefix"))
-	return out
 }
 
 // GatewayRoutesEntry's keys, and the values its fields may hold.
@@ -2088,6 +2770,28 @@ const (
 	GatewayRoutesEntryMethodsPATCH   = "PATCH"
 )
 
+func fromGatewayRoutesEntry(m *pb.GatewayRoutesEntry) GatewayRoutesEntry {
+	var out GatewayRoutesEntry
+	if m == nil {
+		return out
+	}
+	out.Handler = fromGatewayRoutesEntryHandler(m.GetHandler())
+	out.Match = m.GetMatch()
+	out.Methods = slices.Clone(m.GetMethods())
+	out.Path = m.GetPath()
+	if m.StripPrefix != nil {
+		v := *m.StripPrefix
+		out.StripPrefix = &v
+	}
+	return out
+}
+
+// ReadGatewayRoutesEntry decodes one from a resource.
+func ReadGatewayRoutesEntry(r Resource) GatewayRoutesEntry {
+	m, _ := r.msg.(*pb.GatewayRoutesEntry)
+	return fromGatewayRoutesEntry(m)
+}
+
 // GatewayRoutesEntryHandler is the "handler" block of GatewayRoutesEntry, read from a compiled object.
 type GatewayRoutesEntryHandler struct {
 	Index     string // authored at handler/package/index
@@ -2101,26 +2805,6 @@ type GatewayRoutesEntryHandler struct {
 	// Declared says the author wrote this block: a field the compiler does not
 	// default is present. A block whose fields are all defaults reads false.
 	Declared bool
-}
-
-// ReadGatewayRoutesEntryHandler decodes one from a resource.
-func ReadGatewayRoutesEntryHandler(r Resource) GatewayRoutesEntryHandler {
-	var out GatewayRoutesEntryHandler
-	out.Index = r.String("handler", "index")
-	out.Kind = r.String("handler", "kind")
-	out.Mode = r.String("handler", "mode")
-	out.Name = r.String("handler", "name")
-	out.Namespace = r.String("handler", "namespace")
-	out.NotFound = r.String("handler", "not_found")
-	out.Port = r.String("handler", "port")
-	out.Declared = r.Has("handler", "index") ||
-		r.Has("handler", "kind") ||
-		r.Has("handler", "mode") ||
-		r.Has("handler", "name") ||
-		r.Has("handler", "namespace") ||
-		r.Has("handler", "not_found") ||
-		r.Has("handler", "port")
-	return out
 }
 
 // GatewayRoutesEntryHandler's keys, and the values its fields may hold.
@@ -2143,6 +2827,37 @@ const (
 	GatewayRoutesEntryHandlerModeSpa      = "spa"
 )
 
+func fromGatewayRoutesEntryHandler(m *pb.GatewayRoutesEntryHandler) GatewayRoutesEntryHandler {
+	var out GatewayRoutesEntryHandler
+	if m == nil {
+		return out
+	}
+	out.Index = m.GetIndex()
+	out.Kind = m.GetKind()
+	out.Mode = m.GetMode()
+	out.Name = m.GetName()
+	out.Namespace = m.GetNamespace()
+	out.NotFound = m.GetNotFound()
+	out.Port = m.GetPort()
+	out.Declared = m.GetIndex() != "" ||
+		m.GetKind() != "" ||
+		m.GetMode() != "" ||
+		m.GetName() != "" ||
+		m.GetNamespace() != "" ||
+		m.GetNotFound() != "" ||
+		m.GetPort() != ""
+	return out
+}
+
+// ReadGatewayRoutesEntryHandler decodes one from a resource.
+func ReadGatewayRoutesEntryHandler(r Resource) GatewayRoutesEntryHandler {
+	switch m := r.msg.(type) {
+	case *pb.GatewayRoutesEntry:
+		return fromGatewayRoutesEntryHandler(m.GetHandler())
+	}
+	return GatewayRoutesEntryHandler{}
+}
+
 // GatewayTransformer is the "transformer" block of Gateway, read from a compiled object.
 type GatewayTransformer struct {
 	Name      string
@@ -2153,21 +2868,32 @@ type GatewayTransformer struct {
 	Declared bool
 }
 
-// ReadGatewayTransformer decodes one from a resource.
-func ReadGatewayTransformer(r Resource) GatewayTransformer {
-	var out GatewayTransformer
-	out.Name = r.String("transformer", "name")
-	out.Namespace = r.String("transformer", "namespace")
-	out.Declared = r.Has("transformer", "name") ||
-		r.Has("transformer", "namespace")
-	return out
-}
-
 // GatewayTransformer's keys, and the values its fields may hold.
 const (
 	GatewayTransformerKeyName      = "transformer/name"
 	GatewayTransformerKeyNamespace = "transformer/namespace"
 )
+
+func fromGatewayTransformer(m *pb.GatewayTransformer) GatewayTransformer {
+	var out GatewayTransformer
+	if m == nil {
+		return out
+	}
+	out.Name = m.GetName()
+	out.Namespace = m.GetNamespace()
+	out.Declared = m.GetName() != "" ||
+		m.GetNamespace() != ""
+	return out
+}
+
+// ReadGatewayTransformer decodes one from a resource.
+func ReadGatewayTransformer(r Resource) GatewayTransformer {
+	switch m := r.msg.(type) {
+	case *pb.Gateway:
+		return fromGatewayTransformer(m.GetTransformer())
+	}
+	return GatewayTransformer{}
+}
 
 // Proxy is that kind, read from a compiled object.
 type Proxy struct {
@@ -2182,23 +2908,6 @@ type Proxy struct {
 	Service     string
 	Tags        []string
 	Tls         ProxyTls
-}
-
-// ReadProxy decodes one from a resource.
-func ReadProxy(r Resource) Proxy {
-	var out Proxy
-	out.Authorizer = ReadAuthorizer(r)
-	out.Description = r.String("description")
-	out.Forward = ReadProxyForward(r)
-	out.Id = r.String("id")
-	out.Name = r.String("name")
-	out.RateLimit = ReadProxyRateLimit(r)
-	out.Router = ReadRouter(r)
-	out.Routing = r.String("routing")
-	out.Service = r.String("service")
-	out.Tags = r.Strings("tags")
-	out.Tls = ReadProxyTls(r)
-	return out
 }
 
 // Proxy's keys, and the values its fields may hold.
@@ -2218,6 +2927,31 @@ const (
 	ProxyRoutingRouter  = "router"
 )
 
+func fromProxy(m *pb.Proxy) Proxy {
+	var out Proxy
+	if m == nil {
+		return out
+	}
+	out.Authorizer = fromAuthorizer(m.GetAuthorizer())
+	out.Description = m.GetDescription()
+	out.Forward = fromProxyForward(m.GetForward())
+	out.Id = m.GetId()
+	out.Name = m.GetName()
+	out.RateLimit = fromProxyRateLimit(m.GetRateLimit())
+	out.Router = fromRouter(m.GetRouter())
+	out.Routing = m.GetRouting()
+	out.Service = m.GetService()
+	out.Tags = slices.Clone(m.GetTags())
+	out.Tls = fromProxyTls(m.GetTls())
+	return out
+}
+
+// ReadProxy decodes one from a resource.
+func ReadProxy(r Resource) Proxy {
+	m, _ := r.msg.(*pb.Proxy)
+	return fromProxy(m)
+}
+
 // ProxyForward is the "forward" block of Proxy, read from a compiled object.
 type ProxyForward struct {
 	Kind      string // which of service was written
@@ -2230,20 +2964,6 @@ type ProxyForward struct {
 	Declared bool
 }
 
-// ReadProxyForward decodes one from a resource.
-func ReadProxyForward(r Resource) ProxyForward {
-	var out ProxyForward
-	out.Kind = r.String("forward", "kind")
-	out.Name = r.String("forward", "name")
-	out.Namespace = r.String("forward", "namespace")
-	out.Port = r.String("forward", "port")
-	out.Declared = r.Has("forward", "kind") ||
-		r.Has("forward", "name") ||
-		r.Has("forward", "namespace") ||
-		r.Has("forward", "port")
-	return out
-}
-
 // ProxyForward's keys, and the values its fields may hold.
 const (
 	ProxyForwardKeyKind      = "forward/kind"
@@ -2252,6 +2972,31 @@ const (
 	ProxyForwardKeyPort      = "forward/port"
 	ProxyForwardKindService  = "service"
 )
+
+func fromProxyForward(m *pb.ProxyForward) ProxyForward {
+	var out ProxyForward
+	if m == nil {
+		return out
+	}
+	out.Kind = m.GetKind()
+	out.Name = m.GetName()
+	out.Namespace = m.GetNamespace()
+	out.Port = m.GetPort()
+	out.Declared = m.GetKind() != "" ||
+		m.GetName() != "" ||
+		m.GetNamespace() != "" ||
+		m.GetPort() != ""
+	return out
+}
+
+// ReadProxyForward decodes one from a resource.
+func ReadProxyForward(r Resource) ProxyForward {
+	switch m := r.msg.(type) {
+	case *pb.Proxy:
+		return fromProxyForward(m.GetForward())
+	}
+	return ProxyForward{}
+}
 
 // ProxyRateLimit is the "rate_limit" block of Proxy, read from a compiled object.
 type ProxyRateLimit struct {
@@ -2265,19 +3010,6 @@ type ProxyRateLimit struct {
 	Declared bool
 }
 
-// ReadProxyRateLimit decodes one from a resource.
-func ReadProxyRateLimit(r Resource) ProxyRateLimit {
-	var out ProxyRateLimit
-	out.Burst = present[int64](r.Int("rate_limit", "burst"))
-	out.Concurrent = present[int64](r.Int("rate_limit", "concurrent"))
-	out.ConnectionsPerMinute = present[int64](r.Int("rate_limit", "connections_per_minute"))
-	out.Key = r.String("rate_limit", "key")
-	out.Declared = r.Has("rate_limit", "burst") ||
-		r.Has("rate_limit", "concurrent") ||
-		r.Has("rate_limit", "connections_per_minute")
-	return out
-}
-
 // ProxyRateLimit's keys, and the values its fields may hold.
 const (
 	ProxyRateLimitKeyBurst                = "rate_limit/burst"
@@ -2287,6 +3019,39 @@ const (
 	ProxyRateLimitKeyIp                   = "ip"
 	ProxyRateLimitKeySubnet               = "subnet"
 )
+
+func fromProxyRateLimit(m *pb.ProxyRateLimit) ProxyRateLimit {
+	var out ProxyRateLimit
+	if m == nil {
+		return out
+	}
+	if m.Burst != nil {
+		v := *m.Burst
+		out.Burst = &v
+	}
+	if m.Concurrent != nil {
+		v := *m.Concurrent
+		out.Concurrent = &v
+	}
+	if m.ConnectionsPerMinute != nil {
+		v := *m.ConnectionsPerMinute
+		out.ConnectionsPerMinute = &v
+	}
+	out.Key = m.GetKey()
+	out.Declared = m.Burst != nil ||
+		m.Concurrent != nil ||
+		m.ConnectionsPerMinute != nil
+	return out
+}
+
+// ReadProxyRateLimit decodes one from a resource.
+func ReadProxyRateLimit(r Resource) ProxyRateLimit {
+	switch m := r.msg.(type) {
+	case *pb.Proxy:
+		return fromProxyRateLimit(m.GetRateLimit())
+	}
+	return ProxyRateLimit{}
+}
 
 // ProxyTls is the "tls" block of Proxy, read from a compiled object.
 type ProxyTls struct {
@@ -2299,17 +3064,6 @@ type ProxyTls struct {
 	Declared bool
 }
 
-// ReadProxyTls decodes one from a resource.
-func ReadProxyTls(r Resource) ProxyTls {
-	var out ProxyTls
-	out.DefaultName = r.String("tls", "default", "name")
-	out.DefaultNamespace = r.String("tls", "default", "namespace")
-	out.Mode = r.String("tls", "mode")
-	out.Declared = r.Has("tls", "default", "name") ||
-		r.Has("tls", "default", "namespace")
-	return out
-}
-
 // ProxyTls's keys, and the values its fields may hold.
 const (
 	ProxyTlsKeyDefaultName      = "tls/default/name"
@@ -2319,6 +3073,28 @@ const (
 	ProxyTlsModeTerminate       = "terminate"
 	ProxyTlsModeStarttls        = "starttls"
 )
+
+func fromProxyTls(m *pb.ProxyTls) ProxyTls {
+	var out ProxyTls
+	if m == nil {
+		return out
+	}
+	out.DefaultName = m.GetDefaultName()
+	out.DefaultNamespace = m.GetDefaultNamespace()
+	out.Mode = m.GetMode()
+	out.Declared = m.GetDefaultName() != "" ||
+		m.GetDefaultNamespace() != ""
+	return out
+}
+
+// ReadProxyTls decodes one from a resource.
+func ReadProxyTls(r Resource) ProxyTls {
+	switch m := r.msg.(type) {
+	case *pb.Proxy:
+		return fromProxyTls(m.GetTls())
+	}
+	return ProxyTls{}
+}
 
 // Smtp is that kind, read from a compiled object.
 type Smtp struct {
@@ -2330,22 +3106,6 @@ type Smtp struct {
 	Name        string
 	Routes      []SmtpRoutesEntry
 	Tags        []string
-}
-
-// ReadSmtp decodes one from a resource.
-func ReadSmtp(r Resource) Smtp {
-	var out Smtp
-	out.Authorizer = ReadAuthorizer(r)
-	out.Description = r.String("description")
-	out.Domain = r.String("domain")
-	out.Id = r.String("id")
-	out.MaxSize = present[int64](r.Int("max_size"))
-	out.Name = r.String("name")
-	for _, e := range r.List("routes") {
-		out.Routes = append(out.Routes, ReadSmtpRoutesEntry(e))
-	}
-	out.Tags = r.Strings("tags")
-	return out
 }
 
 // Smtp's keys, and the values its fields may hold.
@@ -2360,18 +3120,37 @@ const (
 	SmtpKeyTags        = "tags"
 )
 
+func fromSmtp(m *pb.Smtp) Smtp {
+	var out Smtp
+	if m == nil {
+		return out
+	}
+	out.Authorizer = fromAuthorizer(m.GetAuthorizer())
+	out.Description = m.GetDescription()
+	out.Domain = m.GetDomain()
+	out.Id = m.GetId()
+	if m.MaxSize != nil {
+		v := *m.MaxSize
+		out.MaxSize = &v
+	}
+	out.Name = m.GetName()
+	for _, e := range m.GetRoutes() {
+		out.Routes = append(out.Routes, fromSmtpRoutesEntry(e))
+	}
+	out.Tags = slices.Clone(m.GetTags())
+	return out
+}
+
+// ReadSmtp decodes one from a resource.
+func ReadSmtp(r Resource) Smtp {
+	m, _ := r.msg.(*pb.Smtp)
+	return fromSmtp(m)
+}
+
 // SmtpRoutesEntry is one entry of "routes" in Smtp, in the order written.
 type SmtpRoutesEntry struct {
 	Target Target
 	To     string
-}
-
-// ReadSmtpRoutesEntry decodes one from a resource.
-func ReadSmtpRoutesEntry(r Resource) SmtpRoutesEntry {
-	var out SmtpRoutesEntry
-	out.Target = ReadTarget(r)
-	out.To = r.String("to")
-	return out
 }
 
 // SmtpRoutesEntry's keys, and the values its fields may hold.
@@ -2379,6 +3158,22 @@ const (
 	SmtpRoutesEntryKeyTarget = "target"
 	SmtpRoutesEntryKeyTo     = "to"
 )
+
+func fromSmtpRoutesEntry(m *pb.SmtpRoutesEntry) SmtpRoutesEntry {
+	var out SmtpRoutesEntry
+	if m == nil {
+		return out
+	}
+	out.Target = fromTarget(m.GetTarget())
+	out.To = m.GetTo()
+	return out
+}
+
+// ReadSmtpRoutesEntry decodes one from a resource.
+func ReadSmtpRoutesEntry(r Resource) SmtpRoutesEntry {
+	m, _ := r.msg.(*pb.SmtpRoutesEntry)
+	return fromSmtpRoutesEntry(m)
+}
 
 // Target is the "target" block of SmtpRoutesEntry, SshRoutesEntry, read from a compiled object.
 type Target struct {
@@ -2391,22 +3186,6 @@ type Target struct {
 	// Declared says the author wrote this block: a field the compiler does not
 	// default is present. A block whose fields are all defaults reads false.
 	Declared bool
-}
-
-// ReadTarget decodes one from a resource.
-func ReadTarget(r Resource) Target {
-	var out Target
-	out.Kind = r.String("target", "kind")
-	out.Name = r.String("target", "name")
-	out.Namespace = r.String("target", "namespace")
-	out.Path = r.String("target", "path")
-	out.Port = r.String("target", "port")
-	out.Declared = r.Has("target", "kind") ||
-		r.Has("target", "name") ||
-		r.Has("target", "namespace") ||
-		r.Has("target", "path") ||
-		r.Has("target", "port")
-	return out
 }
 
 // Target's keys, and the values its fields may hold.
@@ -2422,6 +3201,35 @@ const (
 	TargetKindStorage  = "storage"
 )
 
+func fromTarget(m *pb.Target) Target {
+	var out Target
+	if m == nil {
+		return out
+	}
+	out.Kind = m.GetKind()
+	out.Name = m.GetName()
+	out.Namespace = m.GetNamespace()
+	out.Path = m.GetPath()
+	out.Port = m.GetPort()
+	out.Declared = m.GetKind() != "" ||
+		m.GetName() != "" ||
+		m.GetNamespace() != "" ||
+		m.GetPath() != "" ||
+		m.GetPort() != ""
+	return out
+}
+
+// ReadTarget decodes one from a resource.
+func ReadTarget(r Resource) Target {
+	switch m := r.msg.(type) {
+	case *pb.SmtpRoutesEntry:
+		return fromTarget(m.GetTarget())
+	case *pb.SshRoutesEntry:
+		return fromTarget(m.GetTarget())
+	}
+	return Target{}
+}
+
 // Ssh is that kind, read from a compiled object.
 type Ssh struct {
 	Authorizer  Authorizer
@@ -2430,20 +3238,6 @@ type Ssh struct {
 	Name        string
 	Routes      []SshRoutesEntry
 	Tags        []string
-}
-
-// ReadSsh decodes one from a resource.
-func ReadSsh(r Resource) Ssh {
-	var out Ssh
-	out.Authorizer = ReadAuthorizer(r)
-	out.Description = r.String("description")
-	out.Id = r.String("id")
-	out.Name = r.String("name")
-	for _, e := range r.List("routes") {
-		out.Routes = append(out.Routes, ReadSshRoutesEntry(e))
-	}
-	out.Tags = r.Strings("tags")
-	return out
 }
 
 // Ssh's keys, and the values its fields may hold.
@@ -2456,18 +3250,32 @@ const (
 	SshKeyTags        = "tags"
 )
 
+func fromSsh(m *pb.Ssh) Ssh {
+	var out Ssh
+	if m == nil {
+		return out
+	}
+	out.Authorizer = fromAuthorizer(m.GetAuthorizer())
+	out.Description = m.GetDescription()
+	out.Id = m.GetId()
+	out.Name = m.GetName()
+	for _, e := range m.GetRoutes() {
+		out.Routes = append(out.Routes, fromSshRoutesEntry(e))
+	}
+	out.Tags = slices.Clone(m.GetTags())
+	return out
+}
+
+// ReadSsh decodes one from a resource.
+func ReadSsh(r Resource) Ssh {
+	m, _ := r.msg.(*pb.Ssh)
+	return fromSsh(m)
+}
+
 // SshRoutesEntry is one entry of "routes" in Ssh, in the order written.
 type SshRoutesEntry struct {
 	Target Target
 	User   string
-}
-
-// ReadSshRoutesEntry decodes one from a resource.
-func ReadSshRoutesEntry(r Resource) SshRoutesEntry {
-	var out SshRoutesEntry
-	out.Target = ReadTarget(r)
-	out.User = r.String("user")
-	return out
 }
 
 // SshRoutesEntry's keys, and the values its fields may hold.
@@ -2475,6 +3283,22 @@ const (
 	SshRoutesEntryKeyTarget = "target"
 	SshRoutesEntryKeyUser   = "user"
 )
+
+func fromSshRoutesEntry(m *pb.SshRoutesEntry) SshRoutesEntry {
+	var out SshRoutesEntry
+	if m == nil {
+		return out
+	}
+	out.Target = fromTarget(m.GetTarget())
+	out.User = m.GetUser()
+	return out
+}
+
+// ReadSshRoutesEntry decodes one from a resource.
+func ReadSshRoutesEntry(r Resource) SshRoutesEntry {
+	m, _ := r.msg.(*pb.SshRoutesEntry)
+	return fromSshRoutesEntry(m)
+}
 
 // Replication is that kind, read from a compiled object.
 type Replication struct {
@@ -2484,18 +3308,6 @@ type Replication struct {
 	Name        string
 	Of          ReplicationOf
 	Tags        []string
-}
-
-// ReadReplication decodes one from a resource.
-func ReadReplication(r Resource) Replication {
-	var out Replication
-	out.Between = r.Strings("between")
-	out.Description = r.String("description")
-	out.Id = r.String("id")
-	out.Name = r.String("name")
-	out.Of = ReadReplicationOf(r)
-	out.Tags = r.Strings("tags")
-	return out
 }
 
 // Replication's keys, and the values its fields may hold.
@@ -2508,6 +3320,26 @@ const (
 	ReplicationKeyTags        = "tags"
 )
 
+func fromReplication(m *pb.Replication) Replication {
+	var out Replication
+	if m == nil {
+		return out
+	}
+	out.Between = slices.Clone(m.GetBetween())
+	out.Description = m.GetDescription()
+	out.Id = m.GetId()
+	out.Name = m.GetName()
+	out.Of = fromReplicationOf(m.GetOf())
+	out.Tags = slices.Clone(m.GetTags())
+	return out
+}
+
+// ReadReplication decodes one from a resource.
+func ReadReplication(r Resource) Replication {
+	m, _ := r.msg.(*pb.Replication)
+	return fromReplication(m)
+}
+
 // ReplicationOf is the "of" block of Replication, read from a compiled object.
 type ReplicationOf struct {
 	Kind      string // which of database, volume was written
@@ -2519,18 +3351,6 @@ type ReplicationOf struct {
 	Declared bool
 }
 
-// ReadReplicationOf decodes one from a resource.
-func ReadReplicationOf(r Resource) ReplicationOf {
-	var out ReplicationOf
-	out.Kind = r.String("of", "kind")
-	out.Name = r.String("of", "name")
-	out.Namespace = r.String("of", "namespace")
-	out.Declared = r.Has("of", "kind") ||
-		r.Has("of", "name") ||
-		r.Has("of", "namespace")
-	return out
-}
-
 // ReplicationOf's keys, and the values its fields may hold.
 const (
 	ReplicationOfKeyKind      = "of/kind"
@@ -2539,6 +3359,29 @@ const (
 	ReplicationOfKindDatabase = "database"
 	ReplicationOfKindVolume   = "volume"
 )
+
+func fromReplicationOf(m *pb.ReplicationOf) ReplicationOf {
+	var out ReplicationOf
+	if m == nil {
+		return out
+	}
+	out.Kind = m.GetKind()
+	out.Name = m.GetName()
+	out.Namespace = m.GetNamespace()
+	out.Declared = m.GetKind() != "" ||
+		m.GetName() != "" ||
+		m.GetNamespace() != ""
+	return out
+}
+
+// ReadReplicationOf decodes one from a resource.
+func ReadReplicationOf(r Resource) ReplicationOf {
+	switch m := r.msg.(type) {
+	case *pb.Replication:
+		return fromReplicationOf(m.GetOf())
+	}
+	return ReplicationOf{}
+}
 
 // Stream is that kind, read from a compiled object.
 type Stream struct {
@@ -2552,22 +3395,6 @@ type Stream struct {
 	Sasl        string // authored at kafka/sasl
 	Tags        []string
 	Tls         string // authored at {kafka|nats}/tls
-}
-
-// ReadStream decodes one from a resource.
-func ReadStream(r Resource) Stream {
-	var out Stream
-	out.Authorizer = ReadAuthorizer(r)
-	out.Credentials = ReadStreamCredentials(r)
-	out.Description = r.String("description")
-	out.Engine = r.String("engine")
-	out.Host = r.String("host")
-	out.Id = r.String("id")
-	out.Name = r.String("name")
-	out.Sasl = r.String("sasl")
-	out.Tags = r.Strings("tags")
-	out.Tls = r.String("tls")
-	return out
 }
 
 // Stream's keys, and the values its fields may hold.
@@ -2593,6 +3420,30 @@ const (
 	StreamTlsDisable        = "disable"
 )
 
+func fromStream(m *pb.Stream) Stream {
+	var out Stream
+	if m == nil {
+		return out
+	}
+	out.Authorizer = fromAuthorizer(m.GetAuthorizer())
+	out.Credentials = fromStreamCredentials(m.GetCredentials())
+	out.Description = m.GetDescription()
+	out.Engine = m.GetEngine()
+	out.Host = m.GetHost()
+	out.Id = m.GetId()
+	out.Name = m.GetName()
+	out.Sasl = m.GetSasl()
+	out.Tags = slices.Clone(m.GetTags())
+	out.Tls = m.GetTls()
+	return out
+}
+
+// ReadStream decodes one from a resource.
+func ReadStream(r Resource) Stream {
+	m, _ := r.msg.(*pb.Stream)
+	return fromStream(m)
+}
+
 // StreamCredentials is the "credentials" block of Stream, read from a compiled object.
 type StreamCredentials struct {
 	Name      string // authored at {kafka|nats}/credentials/name
@@ -2603,21 +3454,32 @@ type StreamCredentials struct {
 	Declared bool
 }
 
-// ReadStreamCredentials decodes one from a resource.
-func ReadStreamCredentials(r Resource) StreamCredentials {
-	var out StreamCredentials
-	out.Name = r.String("credentials", "name")
-	out.Namespace = r.String("credentials", "namespace")
-	out.Declared = r.Has("credentials", "name") ||
-		r.Has("credentials", "namespace")
-	return out
-}
-
 // StreamCredentials's keys, and the values its fields may hold.
 const (
 	StreamCredentialsKeyName      = "credentials/name"
 	StreamCredentialsKeyNamespace = "credentials/namespace"
 )
+
+func fromStreamCredentials(m *pb.StreamCredentials) StreamCredentials {
+	var out StreamCredentials
+	if m == nil {
+		return out
+	}
+	out.Name = m.GetName()
+	out.Namespace = m.GetNamespace()
+	out.Declared = m.GetName() != "" ||
+		m.GetNamespace() != ""
+	return out
+}
+
+// ReadStreamCredentials decodes one from a resource.
+func ReadStreamCredentials(r Resource) StreamCredentials {
+	switch m := r.msg.(type) {
+	case *pb.Stream:
+		return fromStreamCredentials(m.GetCredentials())
+	}
+	return StreamCredentials{}
+}
 
 // Bus is that kind, read from a compiled object.
 type Bus struct {
@@ -2627,18 +3489,6 @@ type Bus struct {
 	Instances   Instances
 	Name        string
 	Tags        []string
-}
-
-// ReadBus decodes one from a resource.
-func ReadBus(r Resource) Bus {
-	var out Bus
-	out.Authorizer = ReadAuthorizer(r)
-	out.Description = r.String("description")
-	out.Id = r.String("id")
-	out.Instances = ReadInstances(r)
-	out.Name = r.String("name")
-	out.Tags = r.Strings("tags")
-	return out
 }
 
 // Bus's keys, and the values its fields may hold.
@@ -2651,6 +3501,26 @@ const (
 	BusKeyTags        = "tags"
 )
 
+func fromBus(m *pb.Bus) Bus {
+	var out Bus
+	if m == nil {
+		return out
+	}
+	out.Authorizer = fromAuthorizer(m.GetAuthorizer())
+	out.Description = m.GetDescription()
+	out.Id = m.GetId()
+	out.Instances = fromInstances(m.GetInstances())
+	out.Name = m.GetName()
+	out.Tags = slices.Clone(m.GetTags())
+	return out
+}
+
+// ReadBus decodes one from a resource.
+func ReadBus(r Resource) Bus {
+	m, _ := r.msg.(*pb.Bus)
+	return fromBus(m)
+}
+
 // Mcp is that kind, read from a compiled object.
 type Mcp struct {
 	Authorizer  Authorizer
@@ -2659,18 +3529,6 @@ type Mcp struct {
 	Name        string
 	Tags        []string
 	Tools       McpTools
-}
-
-// ReadMcp decodes one from a resource.
-func ReadMcp(r Resource) Mcp {
-	var out Mcp
-	out.Authorizer = ReadAuthorizer(r)
-	out.Description = r.String("description")
-	out.Id = r.String("id")
-	out.Name = r.String("name")
-	out.Tags = r.Strings("tags")
-	out.Tools = ReadMcpTools(r)
-	return out
 }
 
 // Mcp's keys, and the values its fields may hold.
@@ -2683,6 +3541,26 @@ const (
 	McpKeyTools       = "tools"
 )
 
+func fromMcp(m *pb.Mcp) Mcp {
+	var out Mcp
+	if m == nil {
+		return out
+	}
+	out.Authorizer = fromAuthorizer(m.GetAuthorizer())
+	out.Description = m.GetDescription()
+	out.Id = m.GetId()
+	out.Name = m.GetName()
+	out.Tags = slices.Clone(m.GetTags())
+	out.Tools = fromMcpTools(m.GetTools())
+	return out
+}
+
+// ReadMcp decodes one from a resource.
+func ReadMcp(r Resource) Mcp {
+	m, _ := r.msg.(*pb.Mcp)
+	return fromMcp(m)
+}
+
 // McpTools is the "tools" block of Mcp, read from a compiled object.
 type McpTools struct {
 	CacheScope string // defaulted
@@ -2691,15 +3569,6 @@ type McpTools struct {
 	// Declared says the author wrote this block: a field the compiler does not
 	// default is present. A block whose fields are all defaults reads false.
 	Declared bool
-}
-
-// ReadMcpTools decodes one from a resource.
-func ReadMcpTools(r Resource) McpTools {
-	var out McpTools
-	out.CacheScope = r.String("tools", "cache_scope")
-	out.CacheTtl = present[time.Duration](r.Duration("tools", "cache_ttl"))
-	out.Declared = r.Has("tools", "cache_ttl")
-	return out
 }
 
 // McpTools's keys, and the values its fields may hold.
@@ -2711,6 +3580,29 @@ const (
 	McpToolsCacheScopePrincipal = "principal"
 )
 
+func fromMcpTools(m *pb.McpTools) McpTools {
+	var out McpTools
+	if m == nil {
+		return out
+	}
+	out.CacheScope = m.GetCacheScope()
+	if m.CacheTtl != nil {
+		v := time.Duration(*m.CacheTtl)
+		out.CacheTtl = &v
+	}
+	out.Declared = m.CacheTtl != nil
+	return out
+}
+
+// ReadMcpTools decodes one from a resource.
+func ReadMcpTools(r Resource) McpTools {
+	switch m := r.msg.(type) {
+	case *pb.Mcp:
+		return fromMcpTools(m.GetTools())
+	}
+	return McpTools{}
+}
+
 // Channel is that kind, read from a compiled object.
 type Channel struct {
 	Authorizer  Authorizer
@@ -2720,19 +3612,6 @@ type Channel struct {
 	Protocol    string
 	Serve       ChannelServe
 	Tags        []string
-}
-
-// ReadChannel decodes one from a resource.
-func ReadChannel(r Resource) Channel {
-	var out Channel
-	out.Authorizer = ReadAuthorizer(r)
-	out.Description = r.String("description")
-	out.Id = r.String("id")
-	out.Name = r.String("name")
-	out.Protocol = r.String("protocol")
-	out.Serve = ReadChannelServe(r)
-	out.Tags = r.Strings("tags")
-	return out
 }
 
 // Channel's keys, and the values its fields may hold.
@@ -2746,6 +3625,27 @@ const (
 	ChannelKeyTags        = "tags"
 )
 
+func fromChannel(m *pb.Channel) Channel {
+	var out Channel
+	if m == nil {
+		return out
+	}
+	out.Authorizer = fromAuthorizer(m.GetAuthorizer())
+	out.Description = m.GetDescription()
+	out.Id = m.GetId()
+	out.Name = m.GetName()
+	out.Protocol = m.GetProtocol()
+	out.Serve = fromChannelServe(m.GetServe())
+	out.Tags = slices.Clone(m.GetTags())
+	return out
+}
+
+// ReadChannel decodes one from a resource.
+func ReadChannel(r Resource) Channel {
+	m, _ := r.msg.(*pb.Channel)
+	return fromChannel(m)
+}
+
 // ChannelServe is the "serve" block of Channel, read from a compiled object.
 type ChannelServe struct {
 	Kind      string // which of service, function was written
@@ -2758,20 +3658,6 @@ type ChannelServe struct {
 	Declared bool
 }
 
-// ReadChannelServe decodes one from a resource.
-func ReadChannelServe(r Resource) ChannelServe {
-	var out ChannelServe
-	out.Kind = r.String("serve", "kind")
-	out.Name = r.String("serve", "name")
-	out.Namespace = r.String("serve", "namespace")
-	out.Port = r.String("serve", "port")
-	out.Declared = r.Has("serve", "kind") ||
-		r.Has("serve", "name") ||
-		r.Has("serve", "namespace") ||
-		r.Has("serve", "port")
-	return out
-}
-
 // ChannelServe's keys, and the values its fields may hold.
 const (
 	ChannelServeKeyKind      = "serve/kind"
@@ -2781,6 +3667,31 @@ const (
 	ChannelServeKindService  = "service"
 	ChannelServeKindFunction = "function"
 )
+
+func fromChannelServe(m *pb.ChannelServe) ChannelServe {
+	var out ChannelServe
+	if m == nil {
+		return out
+	}
+	out.Kind = m.GetKind()
+	out.Name = m.GetName()
+	out.Namespace = m.GetNamespace()
+	out.Port = m.GetPort()
+	out.Declared = m.GetKind() != "" ||
+		m.GetName() != "" ||
+		m.GetNamespace() != "" ||
+		m.GetPort() != ""
+	return out
+}
+
+// ReadChannelServe decodes one from a resource.
+func ReadChannelServe(r Resource) ChannelServe {
+	switch m := r.msg.(type) {
+	case *pb.Channel:
+		return fromChannelServe(m.GetServe())
+	}
+	return ChannelServe{}
+}
 
 // Model is that kind, read from a compiled object.
 type Model struct {
@@ -2793,21 +3704,6 @@ type Model struct {
 	Name        string
 	Parameters  ModelParameters
 	Tags        []string
-}
-
-// ReadModel decodes one from a resource.
-func ReadModel(r Resource) Model {
-	var out Model
-	out.Authorizer = ReadAuthorizer(r)
-	out.Description = r.String("description")
-	out.Format = r.String("format")
-	out.Id = r.String("id")
-	out.Identifier = r.String("identifier")
-	out.Inference = ReadModelInference(r)
-	out.Name = r.String("name")
-	out.Parameters = ReadModelParameters(r)
-	out.Tags = r.Strings("tags")
-	return out
 }
 
 // Model's keys, and the values its fields may hold.
@@ -2826,6 +3722,29 @@ const (
 	ModelFormatOllama    = "ollama"
 )
 
+func fromModel(m *pb.Model) Model {
+	var out Model
+	if m == nil {
+		return out
+	}
+	out.Authorizer = fromAuthorizer(m.GetAuthorizer())
+	out.Description = m.GetDescription()
+	out.Format = m.GetFormat()
+	out.Id = m.GetId()
+	out.Identifier = m.GetIdentifier()
+	out.Inference = fromModelInference(m.GetInference())
+	out.Name = m.GetName()
+	out.Parameters = fromModelParameters(m.GetParameters())
+	out.Tags = slices.Clone(m.GetTags())
+	return out
+}
+
+// ReadModel decodes one from a resource.
+func ReadModel(r Resource) Model {
+	m, _ := r.msg.(*pb.Model)
+	return fromModel(m)
+}
+
 // ModelInference is the "inference" block of Model, read from a compiled object.
 type ModelInference struct {
 	Kind                       string // which of remote, local was written
@@ -2841,26 +3760,6 @@ type ModelInference struct {
 	Declared bool
 }
 
-// ReadModelInference decodes one from a resource.
-func ReadModelInference(r Resource) ModelInference {
-	var out ModelInference
-	out.Kind = r.String("inference", "kind")
-	out.LocalName = r.String("inference", "local", "name")
-	out.LocalNamespace = r.String("inference", "local", "namespace")
-	out.LocalPort = r.String("inference", "local", "port")
-	out.RemoteCredentialsName = r.String("inference", "remote", "credentials", "name")
-	out.RemoteCredentialsNamespace = r.String("inference", "remote", "credentials", "namespace")
-	out.RemoteEndpoint = r.String("inference", "remote", "endpoint")
-	out.Declared = r.Has("inference", "kind") ||
-		r.Has("inference", "local", "name") ||
-		r.Has("inference", "local", "namespace") ||
-		r.Has("inference", "local", "port") ||
-		r.Has("inference", "remote", "credentials", "name") ||
-		r.Has("inference", "remote", "credentials", "namespace") ||
-		r.Has("inference", "remote", "endpoint")
-	return out
-}
-
 // ModelInference's keys, and the values its fields may hold.
 const (
 	ModelInferenceKeyKind                       = "inference/kind"
@@ -2874,6 +3773,37 @@ const (
 	ModelInferenceKindLocal                     = "local"
 )
 
+func fromModelInference(m *pb.ModelInference) ModelInference {
+	var out ModelInference
+	if m == nil {
+		return out
+	}
+	out.Kind = m.GetKind()
+	out.LocalName = m.GetLocalName()
+	out.LocalNamespace = m.GetLocalNamespace()
+	out.LocalPort = m.GetLocalPort()
+	out.RemoteCredentialsName = m.GetRemoteCredentialsName()
+	out.RemoteCredentialsNamespace = m.GetRemoteCredentialsNamespace()
+	out.RemoteEndpoint = m.GetRemoteEndpoint()
+	out.Declared = m.GetKind() != "" ||
+		m.GetLocalName() != "" ||
+		m.GetLocalNamespace() != "" ||
+		m.GetLocalPort() != "" ||
+		m.GetRemoteCredentialsName() != "" ||
+		m.GetRemoteCredentialsNamespace() != "" ||
+		m.GetRemoteEndpoint() != ""
+	return out
+}
+
+// ReadModelInference decodes one from a resource.
+func ReadModelInference(r Resource) ModelInference {
+	switch m := r.msg.(type) {
+	case *pb.Model:
+		return fromModelInference(m.GetInference())
+	}
+	return ModelInference{}
+}
+
 // ModelParameters is the "parameters" block of Model, read from a compiled object.
 type ModelParameters struct {
 	MaxTokens   *int64
@@ -2886,20 +3816,6 @@ type ModelParameters struct {
 	Declared bool
 }
 
-// ReadModelParameters decodes one from a resource.
-func ReadModelParameters(r Resource) ModelParameters {
-	var out ModelParameters
-	out.MaxTokens = present[int64](r.Int("parameters", "max_tokens"))
-	out.Stop = r.Strings("parameters", "stop")
-	out.Temperature = present[float64](r.Float("parameters", "temperature"))
-	out.TopP = present[float64](r.Float("parameters", "top_p"))
-	out.Declared = r.Has("parameters", "max_tokens") ||
-		r.Has("parameters", "stop") ||
-		r.Has("parameters", "temperature") ||
-		r.Has("parameters", "top_p")
-	return out
-}
-
 // ModelParameters's keys, and the values its fields may hold.
 const (
 	ModelParametersKeyMaxTokens   = "parameters/max_tokens"
@@ -2907,6 +3823,40 @@ const (
 	ModelParametersKeyTemperature = "parameters/temperature"
 	ModelParametersKeyTopP        = "parameters/top_p"
 )
+
+func fromModelParameters(m *pb.ModelParameters) ModelParameters {
+	var out ModelParameters
+	if m == nil {
+		return out
+	}
+	if m.MaxTokens != nil {
+		v := *m.MaxTokens
+		out.MaxTokens = &v
+	}
+	out.Stop = slices.Clone(m.GetStop())
+	if m.Temperature != nil {
+		v := *m.Temperature
+		out.Temperature = &v
+	}
+	if m.TopP != nil {
+		v := *m.TopP
+		out.TopP = &v
+	}
+	out.Declared = m.MaxTokens != nil ||
+		len(m.GetStop()) > 0 ||
+		m.Temperature != nil ||
+		m.TopP != nil
+	return out
+}
+
+// ReadModelParameters decodes one from a resource.
+func ReadModelParameters(r Resource) ModelParameters {
+	switch m := r.msg.(type) {
+	case *pb.Model:
+		return fromModelParameters(m.GetParameters())
+	}
+	return ModelParameters{}
+}
 
 // Agent is that kind, read from a compiled object.
 type Agent struct {
@@ -2922,29 +3872,6 @@ type Agent struct {
 	Source       AgentSource
 	Tags         []string
 	Variables    map[string]VariablesEntry
-}
-
-// ReadAgent decodes one from a resource.
-func ReadAgent(r Resource) Agent {
-	var out Agent
-	out.Authorizer = ReadAuthorizer(r)
-	out.Description = r.String("description")
-	out.Egress = r.Strings("egress")
-	out.Id = r.String("id")
-	out.Instructions = r.String("instructions")
-	out.Limits = ReadAgentLimits(r)
-	out.Memory = ReadAgentMemory(r)
-	out.Model = ReadAgentModel(r)
-	out.Name = r.String("name")
-	out.Source = ReadAgentSource(r)
-	out.Tags = r.Strings("tags")
-	for _, name := range r.Keys("variables") {
-		if out.Variables == nil {
-			out.Variables = map[string]VariablesEntry{}
-		}
-		out.Variables[name] = ReadVariablesEntry(r.Sub("variables", name))
-	}
-	return out
 }
 
 // Agent's keys, and the values its fields may hold.
@@ -2963,6 +3890,37 @@ const (
 	AgentKeyVariables    = "variables"
 )
 
+func fromAgent(m *pb.Agent) Agent {
+	var out Agent
+	if m == nil {
+		return out
+	}
+	out.Authorizer = fromAuthorizer(m.GetAuthorizer())
+	out.Description = m.GetDescription()
+	out.Egress = slices.Clone(m.GetEgress())
+	out.Id = m.GetId()
+	out.Instructions = m.GetInstructions()
+	out.Limits = fromAgentLimits(m.GetLimits())
+	out.Memory = fromAgentMemory(m.GetMemory())
+	out.Model = fromAgentModel(m.GetModel())
+	out.Name = m.GetName()
+	out.Source = fromAgentSource(m.GetSource())
+	out.Tags = slices.Clone(m.GetTags())
+	if es := m.GetVariables(); len(es) > 0 {
+		out.Variables = make(map[string]VariablesEntry, len(es))
+		for k, e := range es {
+			out.Variables[k] = fromVariablesEntry(e)
+		}
+	}
+	return out
+}
+
+// ReadAgent decodes one from a resource.
+func ReadAgent(r Resource) Agent {
+	m, _ := r.msg.(*pb.Agent)
+	return fromAgent(m)
+}
+
 // AgentLimits is the "limits" block of Agent, read from a compiled object.
 type AgentLimits struct {
 	Concurrent *int64
@@ -2975,18 +3933,6 @@ type AgentLimits struct {
 	Declared bool
 }
 
-// ReadAgentLimits decodes one from a resource.
-func ReadAgentLimits(r Resource) AgentLimits {
-	var out AgentLimits
-	out.Concurrent = present[int64](r.Int("limits", "concurrent"))
-	out.Memory = present[int64](r.Int("limits", "memory"))
-	out.Steps, _ = r.Int("limits", "steps")
-	out.Timeout = present[time.Duration](r.Duration("limits", "timeout"))
-	out.Declared = r.Has("limits", "concurrent") ||
-		r.Has("limits", "steps")
-	return out
-}
-
 // AgentLimits's keys, and the values its fields may hold.
 const (
 	AgentLimitsKeyConcurrent = "limits/concurrent"
@@ -2994,6 +3940,37 @@ const (
 	AgentLimitsKeySteps      = "limits/steps"
 	AgentLimitsKeyTimeout    = "limits/timeout"
 )
+
+func fromAgentLimits(m *pb.AgentLimits) AgentLimits {
+	var out AgentLimits
+	if m == nil {
+		return out
+	}
+	if m.Concurrent != nil {
+		v := *m.Concurrent
+		out.Concurrent = &v
+	}
+	if m.Memory != nil {
+		v := *m.Memory
+		out.Memory = &v
+	}
+	out.Steps = m.GetSteps()
+	if m.Timeout != nil {
+		v := time.Duration(*m.Timeout)
+		out.Timeout = &v
+	}
+	out.Declared = true
+	return out
+}
+
+// ReadAgentLimits decodes one from a resource.
+func ReadAgentLimits(r Resource) AgentLimits {
+	switch m := r.msg.(type) {
+	case *pb.Agent:
+		return fromAgentLimits(m.GetLimits())
+	}
+	return AgentLimits{}
+}
 
 // AgentMemory is the "memory" block of Agent, read from a compiled object.
 type AgentMemory struct {
@@ -3007,20 +3984,6 @@ type AgentMemory struct {
 	Declared bool
 }
 
-// ReadAgentMemory decodes one from a resource.
-func ReadAgentMemory(r Resource) AgentMemory {
-	var out AgentMemory
-	out.Dimensions = present[int64](r.Int("memory", "dimensions"))
-	out.EmbedderName = r.String("memory", "embedder", "name")
-	out.EmbedderNamespace = r.String("memory", "embedder", "namespace")
-	out.Size = present[int64](r.Int("memory", "size"))
-	out.Declared = r.Has("memory", "dimensions") ||
-		r.Has("memory", "embedder", "name") ||
-		r.Has("memory", "embedder", "namespace") ||
-		r.Has("memory", "size")
-	return out
-}
-
 // AgentMemory's keys, and the values its fields may hold.
 const (
 	AgentMemoryKeyDimensions        = "memory/dimensions"
@@ -3028,6 +3991,37 @@ const (
 	AgentMemoryKeyEmbedderNamespace = "memory/embedder/namespace"
 	AgentMemoryKeySize              = "memory/size"
 )
+
+func fromAgentMemory(m *pb.AgentMemory) AgentMemory {
+	var out AgentMemory
+	if m == nil {
+		return out
+	}
+	if m.Dimensions != nil {
+		v := *m.Dimensions
+		out.Dimensions = &v
+	}
+	out.EmbedderName = m.GetEmbedderName()
+	out.EmbedderNamespace = m.GetEmbedderNamespace()
+	if m.Size != nil {
+		v := *m.Size
+		out.Size = &v
+	}
+	out.Declared = m.Dimensions != nil ||
+		m.GetEmbedderName() != "" ||
+		m.GetEmbedderNamespace() != "" ||
+		m.Size != nil
+	return out
+}
+
+// ReadAgentMemory decodes one from a resource.
+func ReadAgentMemory(r Resource) AgentMemory {
+	switch m := r.msg.(type) {
+	case *pb.Agent:
+		return fromAgentMemory(m.GetMemory())
+	}
+	return AgentMemory{}
+}
 
 // AgentModel is the "model" block of Agent, read from a compiled object.
 type AgentModel struct {
@@ -3039,21 +4033,32 @@ type AgentModel struct {
 	Declared bool
 }
 
-// ReadAgentModel decodes one from a resource.
-func ReadAgentModel(r Resource) AgentModel {
-	var out AgentModel
-	out.Name = r.String("model", "name")
-	out.Namespace = r.String("model", "namespace")
-	out.Declared = r.Has("model", "name") ||
-		r.Has("model", "namespace")
-	return out
-}
-
 // AgentModel's keys, and the values its fields may hold.
 const (
 	AgentModelKeyName      = "model/name"
 	AgentModelKeyNamespace = "model/namespace"
 )
+
+func fromAgentModel(m *pb.AgentModel) AgentModel {
+	var out AgentModel
+	if m == nil {
+		return out
+	}
+	out.Name = m.GetName()
+	out.Namespace = m.GetNamespace()
+	out.Declared = m.GetName() != "" ||
+		m.GetNamespace() != ""
+	return out
+}
+
+// ReadAgentModel decodes one from a resource.
+func ReadAgentModel(r Resource) AgentModel {
+	switch m := r.msg.(type) {
+	case *pb.Agent:
+		return fromAgentModel(m.GetModel())
+	}
+	return AgentModel{}
+}
 
 // AgentSource is the "source" block of Agent, read from a compiled object.
 type AgentSource struct {
@@ -3069,24 +4074,6 @@ type AgentSource struct {
 	Declared bool
 }
 
-// ReadAgentSource decodes one from a resource.
-func ReadAgentSource(r Resource) AgentSource {
-	var out AgentSource
-	out.Branch = r.String("source", "branch")
-	out.Config = r.String("source", "config")
-	out.Git = r.String("source", "git")
-	out.Kind = r.String("source", "kind")
-	out.Path = r.String("source", "path")
-	out.Value = r.String("source")
-	out.Declared = r.Has("source") ||
-		r.Has("source", "branch") ||
-		r.Has("source", "config") ||
-		r.Has("source", "git") ||
-		r.Has("source", "kind") ||
-		r.Has("source", "path")
-	return out
-}
-
 // AgentSource's keys, and the values its fields may hold.
 const (
 	AgentSourceKeyBranch = "source/branch"
@@ -3097,6 +4084,35 @@ const (
 	AgentSourceKeyValue  = "source"
 	AgentSourceKindGit   = "git"
 )
+
+func fromAgentSource(m *pb.AgentSource) AgentSource {
+	var out AgentSource
+	if m == nil {
+		return out
+	}
+	out.Branch = m.GetBranch()
+	out.Config = m.GetConfig()
+	out.Git = m.GetGit()
+	out.Kind = m.GetKind()
+	out.Path = m.GetPath()
+	out.Value = m.GetValue()
+	out.Declared = m.GetValue() != "" ||
+		m.GetBranch() != "" ||
+		m.GetConfig() != "" ||
+		m.GetGit() != "" ||
+		m.GetKind() != "" ||
+		m.GetPath() != ""
+	return out
+}
+
+// ReadAgentSource decodes one from a resource.
+func ReadAgentSource(r Resource) AgentSource {
+	switch m := r.msg.(type) {
+	case *pb.Agent:
+		return fromAgentSource(m.GetSource())
+	}
+	return AgentSource{}
+}
 
 // Workflow is that kind, read from a compiled object.
 type Workflow struct {
@@ -3110,29 +4126,6 @@ type Workflow struct {
 	Steps       []WorkflowStepsEntry
 	Tags        []string
 	Timeout     *time.Duration
-}
-
-// ReadWorkflow decodes one from a resource.
-func ReadWorkflow(r Resource) Workflow {
-	var out Workflow
-	out.Authorizer = ReadAuthorizer(r)
-	out.Concurrency = present[int64](r.Int("concurrency"))
-	out.Description = r.String("description")
-	for _, name := range r.Keys("entry") {
-		if out.Entry == nil {
-			out.Entry = map[string]WorkflowEntryEntry{}
-		}
-		out.Entry[name] = ReadWorkflowEntryEntry(r.Sub("entry", name))
-	}
-	out.Id = r.String("id")
-	out.Name = r.String("name")
-	out.Start = r.String("start")
-	for _, e := range r.List("steps") {
-		out.Steps = append(out.Steps, ReadWorkflowStepsEntry(e))
-	}
-	out.Tags = r.Strings("tags")
-	out.Timeout = present[time.Duration](r.Duration("timeout"))
-	return out
 }
 
 // Workflow's keys, and the values its fields may hold.
@@ -3149,20 +4142,48 @@ const (
 	WorkflowKeyTimeout     = "timeout"
 )
 
+func fromWorkflow(m *pb.Workflow) Workflow {
+	var out Workflow
+	if m == nil {
+		return out
+	}
+	out.Authorizer = fromAuthorizer(m.GetAuthorizer())
+	if m.Concurrency != nil {
+		v := *m.Concurrency
+		out.Concurrency = &v
+	}
+	out.Description = m.GetDescription()
+	if es := m.GetEntry(); len(es) > 0 {
+		out.Entry = make(map[string]WorkflowEntryEntry, len(es))
+		for k, e := range es {
+			out.Entry[k] = fromWorkflowEntryEntry(e)
+		}
+	}
+	out.Id = m.GetId()
+	out.Name = m.GetName()
+	out.Start = m.GetStart()
+	for _, e := range m.GetSteps() {
+		out.Steps = append(out.Steps, fromWorkflowStepsEntry(e))
+	}
+	out.Tags = slices.Clone(m.GetTags())
+	if m.Timeout != nil {
+		v := time.Duration(*m.Timeout)
+		out.Timeout = &v
+	}
+	return out
+}
+
+// ReadWorkflow decodes one from a resource.
+func ReadWorkflow(r Resource) Workflow {
+	m, _ := r.msg.(*pb.Workflow)
+	return fromWorkflow(m)
+}
+
 // WorkflowEntryEntry is one entry of "entry" in Workflow, keyed by name.
 type WorkflowEntryEntry struct {
 	As   string
 	Kind string
 	Name string
-}
-
-// ReadWorkflowEntryEntry decodes one from a resource.
-func ReadWorkflowEntryEntry(r Resource) WorkflowEntryEntry {
-	var out WorkflowEntryEntry
-	out.As = r.String("as")
-	out.Kind = r.String("kind")
-	out.Name = r.String("name")
-	return out
 }
 
 // WorkflowEntryEntry's keys, and the values its fields may hold.
@@ -3171,6 +4192,23 @@ const (
 	WorkflowEntryEntryKeyKind = "kind"
 	WorkflowEntryEntryKeyName = "name"
 )
+
+func fromWorkflowEntryEntry(m *pb.WorkflowEntryEntry) WorkflowEntryEntry {
+	var out WorkflowEntryEntry
+	if m == nil {
+		return out
+	}
+	out.As = m.GetAs()
+	out.Kind = m.GetKind()
+	out.Name = m.GetName()
+	return out
+}
+
+// ReadWorkflowEntryEntry decodes one from a resource.
+func ReadWorkflowEntryEntry(r Resource) WorkflowEntryEntry {
+	m, _ := r.msg.(*pb.WorkflowEntryEntry)
+	return fromWorkflowEntryEntry(m)
+}
 
 // WorkflowStepsEntry is one entry of "steps" in Workflow, in the order written.
 type WorkflowStepsEntry struct {
@@ -3181,19 +4219,6 @@ type WorkflowStepsEntry struct {
 	Name     string
 	OnError  string // defaulted
 	Wait     string
-}
-
-// ReadWorkflowStepsEntry decodes one from a resource.
-func ReadWorkflowStepsEntry(r Resource) WorkflowStepsEntry {
-	var out WorkflowStepsEntry
-	out.Attempts = present[int64](r.Int("attempts"))
-	out.Backoff = ReadWorkflowStepsEntryBackoff(r)
-	out.Call = ReadWorkflowStepsEntryCall(r)
-	out.Does = r.String("does")
-	out.Name = r.String("name")
-	out.OnError = r.String("on_error")
-	out.Wait = r.String("wait")
-	return out
 }
 
 // WorkflowStepsEntry's keys, and the values its fields may hold.
@@ -3209,6 +4234,30 @@ const (
 	WorkflowStepsEntryDoesWait    = "wait"
 )
 
+func fromWorkflowStepsEntry(m *pb.WorkflowStepsEntry) WorkflowStepsEntry {
+	var out WorkflowStepsEntry
+	if m == nil {
+		return out
+	}
+	if m.Attempts != nil {
+		v := *m.Attempts
+		out.Attempts = &v
+	}
+	out.Backoff = fromWorkflowStepsEntryBackoff(m.GetBackoff())
+	out.Call = fromWorkflowStepsEntryCall(m.GetCall())
+	out.Does = m.GetDoes()
+	out.Name = m.GetName()
+	out.OnError = m.GetOnError()
+	out.Wait = m.GetWait()
+	return out
+}
+
+// ReadWorkflowStepsEntry decodes one from a resource.
+func ReadWorkflowStepsEntry(r Resource) WorkflowStepsEntry {
+	m, _ := r.msg.(*pb.WorkflowStepsEntry)
+	return fromWorkflowStepsEntry(m)
+}
+
 // WorkflowStepsEntryBackoff is the "backoff" block of WorkflowStepsEntry, read from a compiled object.
 type WorkflowStepsEntryBackoff struct {
 	Ceiling  string
@@ -3220,24 +4269,38 @@ type WorkflowStepsEntryBackoff struct {
 	Declared bool
 }
 
-// ReadWorkflowStepsEntryBackoff decodes one from a resource.
-func ReadWorkflowStepsEntryBackoff(r Resource) WorkflowStepsEntryBackoff {
-	var out WorkflowStepsEntryBackoff
-	out.Ceiling = r.String("backoff", "ceiling")
-	out.Factor = present[float64](r.Float("backoff", "factor"))
-	out.Interval = r.String("backoff", "interval")
-	out.Declared = r.Has("backoff", "ceiling") ||
-		r.Has("backoff", "factor") ||
-		r.Has("backoff", "interval")
-	return out
-}
-
 // WorkflowStepsEntryBackoff's keys, and the values its fields may hold.
 const (
 	WorkflowStepsEntryBackoffKeyCeiling  = "backoff/ceiling"
 	WorkflowStepsEntryBackoffKeyFactor   = "backoff/factor"
 	WorkflowStepsEntryBackoffKeyInterval = "backoff/interval"
 )
+
+func fromWorkflowStepsEntryBackoff(m *pb.WorkflowStepsEntryBackoff) WorkflowStepsEntryBackoff {
+	var out WorkflowStepsEntryBackoff
+	if m == nil {
+		return out
+	}
+	out.Ceiling = m.GetCeiling()
+	if m.Factor != nil {
+		v := *m.Factor
+		out.Factor = &v
+	}
+	out.Interval = m.GetInterval()
+	out.Declared = m.GetCeiling() != "" ||
+		m.Factor != nil ||
+		m.GetInterval() != ""
+	return out
+}
+
+// ReadWorkflowStepsEntryBackoff decodes one from a resource.
+func ReadWorkflowStepsEntryBackoff(r Resource) WorkflowStepsEntryBackoff {
+	switch m := r.msg.(type) {
+	case *pb.WorkflowStepsEntry:
+		return fromWorkflowStepsEntryBackoff(m.GetBackoff())
+	}
+	return WorkflowStepsEntryBackoff{}
+}
 
 // WorkflowStepsEntryCall is the "call" block of WorkflowStepsEntry, read from a compiled object.
 type WorkflowStepsEntryCall struct {
@@ -3251,20 +4314,6 @@ type WorkflowStepsEntryCall struct {
 	Declared bool
 }
 
-// ReadWorkflowStepsEntryCall decodes one from a resource.
-func ReadWorkflowStepsEntryCall(r Resource) WorkflowStepsEntryCall {
-	var out WorkflowStepsEntryCall
-	out.Function = r.String("call", "function")
-	out.Input = r.String("call", "input")
-	out.Namespace = r.String("call", "namespace")
-	out.Result = r.String("call", "result")
-	out.Declared = r.Has("call", "function") ||
-		r.Has("call", "input") ||
-		r.Has("call", "namespace") ||
-		r.Has("call", "result")
-	return out
-}
-
 // WorkflowStepsEntryCall's keys, and the values its fields may hold.
 const (
 	WorkflowStepsEntryCallKeyFunction  = "call/function"
@@ -3272,6 +4321,31 @@ const (
 	WorkflowStepsEntryCallKeyNamespace = "call/namespace"
 	WorkflowStepsEntryCallKeyResult    = "call/result"
 )
+
+func fromWorkflowStepsEntryCall(m *pb.WorkflowStepsEntryCall) WorkflowStepsEntryCall {
+	var out WorkflowStepsEntryCall
+	if m == nil {
+		return out
+	}
+	out.Function = m.GetFunction()
+	out.Input = m.GetInput()
+	out.Namespace = m.GetNamespace()
+	out.Result = m.GetResult()
+	out.Declared = m.GetFunction() != "" ||
+		m.GetInput() != "" ||
+		m.GetNamespace() != "" ||
+		m.GetResult() != ""
+	return out
+}
+
+// ReadWorkflowStepsEntryCall decodes one from a resource.
+func ReadWorkflowStepsEntryCall(r Resource) WorkflowStepsEntryCall {
+	switch m := r.msg.(type) {
+	case *pb.WorkflowStepsEntry:
+		return fromWorkflowStepsEntryCall(m.GetCall())
+	}
+	return WorkflowStepsEntryCall{}
+}
 
 // Namespace is that kind, read from a compiled object.
 type Namespace struct {
@@ -3282,17 +4356,6 @@ type Namespace struct {
 	Tags        []string
 }
 
-// ReadNamespace decodes one from a resource.
-func ReadNamespace(r Resource) Namespace {
-	var out Namespace
-	out.Description = r.String("description")
-	out.Id = r.String("id")
-	out.Name = r.String("name")
-	out.Regions = ReadNamespaceRegions(r)
-	out.Tags = r.Strings("tags")
-	return out
-}
-
 // Namespace's keys, and the values its fields may hold.
 const (
 	NamespaceKeyDescription = "description"
@@ -3301,6 +4364,25 @@ const (
 	NamespaceKeyRegions     = "regions"
 	NamespaceKeyTags        = "tags"
 )
+
+func fromNamespace(m *pb.Namespace) Namespace {
+	var out Namespace
+	if m == nil {
+		return out
+	}
+	out.Description = m.GetDescription()
+	out.Id = m.GetId()
+	out.Name = m.GetName()
+	out.Regions = fromNamespaceRegions(m.GetRegions())
+	out.Tags = slices.Clone(m.GetTags())
+	return out
+}
+
+// ReadNamespace decodes one from a resource.
+func ReadNamespace(r Resource) Namespace {
+	m, _ := r.msg.(*pb.Namespace)
+	return fromNamespace(m)
+}
 
 // NamespaceRegions is the "regions" block of Namespace, read from a compiled object.
 type NamespaceRegions struct {
@@ -3313,18 +4395,6 @@ type NamespaceRegions struct {
 	Declared bool
 }
 
-// ReadNamespaceRegions decodes one from a resource.
-func ReadNamespaceRegions(r Resource) NamespaceRegions {
-	var out NamespaceRegions
-	out.In = r.Strings("regions", "in")
-	out.Mesh = present[bool](r.Bool("regions", "mesh"))
-	out.Topology = r.String("regions", "topology")
-	out.Declared = r.Has("regions", "in") ||
-		r.Has("regions", "mesh") ||
-		r.Has("regions", "topology")
-	return out
-}
-
 // NamespaceRegions's keys, and the values its fields may hold.
 const (
 	NamespaceRegionsKeyIn            = "regions/in"
@@ -3335,6 +4405,32 @@ const (
 	NamespaceRegionsTopologyActive   = "active"
 )
 
+func fromNamespaceRegions(m *pb.Regions) NamespaceRegions {
+	var out NamespaceRegions
+	if m == nil {
+		return out
+	}
+	out.In = slices.Clone(m.GetIn())
+	if m.Mesh != nil {
+		v := *m.Mesh
+		out.Mesh = &v
+	}
+	out.Topology = m.GetTopology()
+	out.Declared = len(m.GetIn()) > 0 ||
+		m.Mesh != nil ||
+		m.GetTopology() != ""
+	return out
+}
+
+// ReadNamespaceRegions decodes one from a resource.
+func ReadNamespaceRegions(r Resource) NamespaceRegions {
+	switch m := r.msg.(type) {
+	case *pb.Namespace:
+		return fromNamespaceRegions(m.GetRegions())
+	}
+	return NamespaceRegions{}
+}
+
 // Environments is that kind, read from a compiled object.
 type Environments struct {
 	Branches    []string
@@ -3342,22 +4438,6 @@ type Environments struct {
 	Regions     []string
 	Shadows     map[string]EnvironmentsShadowsEntry
 	Title       string
-}
-
-// ReadEnvironments decodes one from a resource.
-func ReadEnvironments(r Resource) Environments {
-	var out Environments
-	out.Branches = r.Strings("branches")
-	out.Description = r.String("description")
-	out.Regions = r.Strings("regions")
-	for _, name := range r.Keys("shadows") {
-		if out.Shadows == nil {
-			out.Shadows = map[string]EnvironmentsShadowsEntry{}
-		}
-		out.Shadows[name] = ReadEnvironmentsShadowsEntry(r.Sub("shadows", name))
-	}
-	out.Title = r.String("title")
-	return out
 }
 
 // Environments's keys, and the values its fields may hold.
@@ -3369,20 +4449,35 @@ const (
 	EnvironmentsKeyTitle       = "title"
 )
 
+func fromEnvironments(m *pb.RootEnvironmentsEntry) Environments {
+	var out Environments
+	if m == nil {
+		return out
+	}
+	out.Branches = slices.Clone(m.GetBranches())
+	out.Description = m.GetDescription()
+	out.Regions = slices.Clone(m.GetRegions())
+	if es := m.GetShadows(); len(es) > 0 {
+		out.Shadows = make(map[string]EnvironmentsShadowsEntry, len(es))
+		for k, e := range es {
+			out.Shadows[k] = fromEnvironmentsShadowsEntry(e)
+		}
+	}
+	out.Title = m.GetTitle()
+	return out
+}
+
+// ReadEnvironments decodes one from a resource.
+func ReadEnvironments(r Resource) Environments {
+	m, _ := r.msg.(*pb.RootEnvironmentsEntry)
+	return fromEnvironments(m)
+}
+
 // EnvironmentsShadowsEntry is one entry of "shadows" in Environments, keyed by name.
 type EnvironmentsShadowsEntry struct {
 	Branches    []string
 	Description string
 	Title       string
-}
-
-// ReadEnvironmentsShadowsEntry decodes one from a resource.
-func ReadEnvironmentsShadowsEntry(r Resource) EnvironmentsShadowsEntry {
-	var out EnvironmentsShadowsEntry
-	out.Branches = r.Strings("branches")
-	out.Description = r.String("description")
-	out.Title = r.String("title")
-	return out
 }
 
 // EnvironmentsShadowsEntry's keys, and the values its fields may hold.
@@ -3391,6 +4486,23 @@ const (
 	EnvironmentsShadowsEntryKeyDescription = "description"
 	EnvironmentsShadowsEntryKeyTitle       = "title"
 )
+
+func fromEnvironmentsShadowsEntry(m *pb.RootEnvironmentsEntryShadowsEntry) EnvironmentsShadowsEntry {
+	var out EnvironmentsShadowsEntry
+	if m == nil {
+		return out
+	}
+	out.Branches = slices.Clone(m.GetBranches())
+	out.Description = m.GetDescription()
+	out.Title = m.GetTitle()
+	return out
+}
+
+// ReadEnvironmentsShadowsEntry decodes one from a resource.
+func ReadEnvironmentsShadowsEntry(r Resource) EnvironmentsShadowsEntry {
+	m, _ := r.msg.(*pb.RootEnvironmentsEntryShadowsEntry)
+	return fromEnvironmentsShadowsEntry(m)
+}
 
 // Readers is every kind's reader, by the kind's own name.
 var Readers = map[string]func(Resource) any{
@@ -3438,22 +4550,9 @@ type SourceBlock struct {
 	SourceImagePullSecretNamespace string
 	SourceKind                     string // which of git, image, builtin was written
 	SourcePath                     string
-}
 
-// ReadSourceBlock decodes one from a resource.
-func ReadSourceBlock(r Resource) SourceBlock {
-	var out SourceBlock
-	out.Source = r.String("source")
-	out.SourceBranch = r.String("source", "branch")
-	out.SourceBuiltin = r.String("source", "builtin")
-	out.SourceConfig = r.String("source", "config")
-	out.SourceGit = r.String("source", "git")
-	out.SourceImage = r.String("source", "image")
-	out.SourceImagePullSecretName = r.String("source", "image_pull_secret", "name")
-	out.SourceImagePullSecretNamespace = r.String("source", "image_pull_secret", "namespace")
-	out.SourceKind = r.String("source", "kind")
-	out.SourcePath = r.String("source", "path")
-	return out
+	// Declared says the resource carries any of it, in any form.
+	Declared bool
 }
 
 // SourceBlock's keys, and the values its fields may hold.
@@ -3476,6 +4575,40 @@ const (
 	SourceBlockSourceKindImage                   = "image"
 	SourceBlockSourceKindBuiltin                 = "builtin"
 )
+
+// ReadSourceBlock decodes one from a resource.
+func ReadSourceBlock(r Resource) SourceBlock {
+	var out SourceBlock
+	switch m := r.msg.(type) {
+	case *pb.Package:
+		out.Source = m.GetSource().GetValue()
+		out.SourceBranch = m.GetSource().GetBranch()
+		out.SourceBuiltin = m.GetSource().GetBuiltin()
+		out.SourceConfig = m.GetSource().GetConfig()
+		out.SourceGit = m.GetSource().GetGit()
+		out.SourceImage = m.GetSource().GetImage()
+		out.SourceImagePullSecretName = m.GetSource().GetImagePullSecretName()
+		out.SourceImagePullSecretNamespace = m.GetSource().GetImagePullSecretNamespace()
+		out.SourceKind = m.GetSource().GetKind()
+		out.SourcePath = m.GetSource().GetPath()
+		out.Declared = m.GetSource() != nil
+	case *pb.Secret:
+		out.Source = m.GetSource()
+		out.Declared = m.GetSource() != ""
+	case *pb.Certificate:
+		out.Source = m.GetSource()
+		out.Declared = m.GetSource() != ""
+	case *pb.Agent:
+		out.Source = m.GetSource().GetValue()
+		out.SourceBranch = m.GetSource().GetBranch()
+		out.SourceConfig = m.GetSource().GetConfig()
+		out.SourceGit = m.GetSource().GetGit()
+		out.SourceKind = m.GetSource().GetKind()
+		out.SourcePath = m.GetSource().GetPath()
+		out.Declared = m.GetSource() != nil
+	}
+	return out
+}
 
 // WorkloadBlock is every field any kind declares under these keys, read from a
 // compiled object: "egress", "execution", "implements", "limits", "name", "package", "ports", "serve", "variables".
@@ -3504,45 +4637,6 @@ type WorkloadBlock struct {
 	ServeNotFound     string
 	ServePort         string // authored at serve/{service|function}/port
 	Variables         map[string]VariablesEntry
-}
-
-// ReadWorkloadBlock decodes one from a resource.
-func ReadWorkloadBlock(r Resource) WorkloadBlock {
-	var out WorkloadBlock
-	out.Egress = r.Strings("egress")
-	out.ExecutionCall = r.String("execution", "call")
-	out.ExecutionCpu = present[int64](r.Int("execution", "cpu"))
-	out.ExecutionMemory, _ = r.Int("execution", "memory")
-	out.ExecutionTimeout, _ = r.Duration("execution", "timeout")
-	out.Implements = r.String("implements")
-	out.LimitsConcurrency = present[int64](r.Int("limits", "concurrency"))
-	out.LimitsConcurrent = present[int64](r.Int("limits", "concurrent"))
-	out.LimitsMemory = present[int64](r.Int("limits", "memory"))
-	out.LimitsSteps, _ = r.Int("limits", "steps")
-	out.LimitsTimeout = present[time.Duration](r.Duration("limits", "timeout"))
-	out.Name = r.String("name")
-	out.PackageName = r.String("package", "name")
-	out.PackageNamespace = r.String("package", "namespace")
-	for _, name := range r.Keys("ports") {
-		if out.Ports == nil {
-			out.Ports = map[string]ServicePortsEntry{}
-		}
-		out.Ports[name] = ReadServicePortsEntry(r.Sub("ports", name))
-	}
-	out.ServeIndex = r.String("serve", "index")
-	out.ServeKind = r.String("serve", "kind")
-	out.ServeMode = r.String("serve", "mode")
-	out.ServeName = r.String("serve", "name")
-	out.ServeNamespace = r.String("serve", "namespace")
-	out.ServeNotFound = r.String("serve", "not_found")
-	out.ServePort = r.String("serve", "port")
-	for _, name := range r.Keys("variables") {
-		if out.Variables == nil {
-			out.Variables = map[string]VariablesEntry{}
-		}
-		out.Variables[name] = ReadVariablesEntry(r.Sub("variables", name))
-	}
-	return out
 }
 
 // WorkloadBlock's keys, and the values its fields may hold.
@@ -3589,10 +4683,3361 @@ const (
 	WorkloadBlockServeModeSpa                 = "spa"
 )
 
-// present is a value the object may not carry: nil when it does not.
-func present[T any](v T, ok bool) *T {
-	if !ok {
+// ReadWorkloadBlock decodes one from a resource.
+func ReadWorkloadBlock(r Resource) WorkloadBlock {
+	var out WorkloadBlock
+	switch m := r.msg.(type) {
+	case *pb.Service:
+		out.Egress = slices.Clone(m.GetEgress())
+		if o := m.GetExecution(); o != nil && o.Cpu != nil {
+			v := *o.Cpu
+			out.ExecutionCpu = &v
+		}
+		out.ExecutionMemory = m.GetExecution().GetMemory()
+		if o := m.GetLimits(); o != nil && o.Concurrency != nil {
+			v := *o.Concurrency
+			out.LimitsConcurrency = &v
+		}
+		out.Name = m.GetName()
+		out.PackageName = m.GetPackage().GetName()
+		out.PackageNamespace = m.GetPackage().GetNamespace()
+		if es := m.GetPorts(); len(es) > 0 {
+			out.Ports = make(map[string]ServicePortsEntry, len(es))
+			for k, e := range es {
+				out.Ports[k] = fromServicePortsEntry(e)
+			}
+		}
+		if es := m.GetVariables(); len(es) > 0 {
+			out.Variables = make(map[string]VariablesEntry, len(es))
+			for k, e := range es {
+				out.Variables[k] = fromVariablesEntry(e)
+			}
+		}
+	case *pb.Function:
+		out.Egress = slices.Clone(m.GetEgress())
+		out.ExecutionCall = m.GetExecution().GetCall()
+		if o := m.GetExecution(); o != nil && o.Cpu != nil {
+			v := *o.Cpu
+			out.ExecutionCpu = &v
+		}
+		out.ExecutionMemory = m.GetExecution().GetMemory()
+		out.ExecutionTimeout = time.Duration(m.GetExecution().GetTimeout())
+		out.Implements = m.GetImplements()
+		out.Name = m.GetName()
+		out.PackageName = m.GetPackage().GetName()
+		out.PackageNamespace = m.GetPackage().GetNamespace()
+		if es := m.GetVariables(); len(es) > 0 {
+			out.Variables = make(map[string]VariablesEntry, len(es))
+			for k, e := range es {
+				out.Variables[k] = fromVariablesEntry(e)
+			}
+		}
+	case *pb.Worker:
+		out.Egress = slices.Clone(m.GetEgress())
+		out.ExecutionCall = m.GetExecution().GetCall()
+		if o := m.GetExecution(); o != nil && o.Cpu != nil {
+			v := *o.Cpu
+			out.ExecutionCpu = &v
+		}
+		out.ExecutionMemory = m.GetExecution().GetMemory()
+		out.ExecutionTimeout = time.Duration(m.GetExecution().GetTimeout())
+		out.Implements = m.GetImplements()
+		out.Name = m.GetName()
+		out.PackageName = m.GetPackage().GetName()
+		out.PackageNamespace = m.GetPackage().GetNamespace()
+		if es := m.GetVariables(); len(es) > 0 {
+			out.Variables = make(map[string]VariablesEntry, len(es))
+			for k, e := range es {
+				out.Variables[k] = fromVariablesEntry(e)
+			}
+		}
+	case *pb.Sandbox:
+		out.Egress = slices.Clone(m.GetEgress())
+		if o := m.GetExecution(); o != nil && o.Cpu != nil {
+			v := *o.Cpu
+			out.ExecutionCpu = &v
+		}
+		out.ExecutionMemory = m.GetExecution().GetMemory()
+		out.Name = m.GetName()
+		out.PackageName = m.GetPackage().GetName()
+		out.PackageNamespace = m.GetPackage().GetNamespace()
+		if es := m.GetVariables(); len(es) > 0 {
+			out.Variables = make(map[string]VariablesEntry, len(es))
+			for k, e := range es {
+				out.Variables[k] = fromVariablesEntry(e)
+			}
+		}
+	case *pb.Cron:
+		out.Name = m.GetName()
+	case *pb.Package:
+		out.Name = m.GetName()
+		if es := m.GetVariables(); len(es) > 0 {
+			out.Variables = make(map[string]VariablesEntry, len(es))
+			for k, e := range es {
+				out.Variables[k] = fromVariablesEntry(e)
+			}
+		}
+	case *pb.Website:
+		out.Name = m.GetName()
+		out.PackageName = m.GetPackage().GetName()
+		out.PackageNamespace = m.GetPackage().GetNamespace()
+		out.ServeIndex = m.GetServe().GetIndex()
+		out.ServeMode = m.GetServe().GetMode()
+		out.ServeNotFound = m.GetServe().GetNotFound()
+	case *pb.Cache:
+		out.Name = m.GetName()
+	case *pb.Database:
+		out.Name = m.GetName()
+	case *pb.Storage:
+		out.Name = m.GetName()
+	case *pb.Volume:
+		out.Name = m.GetName()
+	case *pb.Secret:
+		out.Name = m.GetName()
+	case *pb.Sync:
+		out.Name = m.GetName()
+	case *pb.Zone:
+		out.Name = m.GetName()
+	case *pb.Certificate:
+		out.Name = m.GetName()
+	case *pb.Gateway:
+		out.Name = m.GetName()
+	case *pb.Proxy:
+		out.Name = m.GetName()
+	case *pb.Smtp:
+		out.Name = m.GetName()
+	case *pb.Ssh:
+		out.Name = m.GetName()
+	case *pb.Replication:
+		out.Name = m.GetName()
+	case *pb.Stream:
+		out.Name = m.GetName()
+	case *pb.Bus:
+		out.Name = m.GetName()
+	case *pb.Mcp:
+		out.Name = m.GetName()
+	case *pb.Channel:
+		out.Name = m.GetName()
+		out.ServeKind = m.GetServe().GetKind()
+		out.ServeName = m.GetServe().GetName()
+		out.ServeNamespace = m.GetServe().GetNamespace()
+		out.ServePort = m.GetServe().GetPort()
+	case *pb.Model:
+		out.Name = m.GetName()
+	case *pb.Agent:
+		out.Egress = slices.Clone(m.GetEgress())
+		if o := m.GetLimits(); o != nil && o.Concurrent != nil {
+			v := *o.Concurrent
+			out.LimitsConcurrent = &v
+		}
+		if o := m.GetLimits(); o != nil && o.Memory != nil {
+			v := *o.Memory
+			out.LimitsMemory = &v
+		}
+		out.LimitsSteps = m.GetLimits().GetSteps()
+		if o := m.GetLimits(); o != nil && o.Timeout != nil {
+			v := time.Duration(*o.Timeout)
+			out.LimitsTimeout = &v
+		}
+		out.Name = m.GetName()
+		if es := m.GetVariables(); len(es) > 0 {
+			out.Variables = make(map[string]VariablesEntry, len(es))
+			for k, e := range es {
+				out.Variables[k] = fromVariablesEntry(e)
+			}
+		}
+	case *pb.Workflow:
+		out.Name = m.GetName()
+	case *pb.Namespace:
+		out.Name = m.GetName()
+	}
+	return out
+}
+
+// childOf is the resource of kind and id a scope holds, or nil.
+func childOf(m proto.Message, kind, id string) proto.Message {
+	switch m := m.(type) {
+	case *pb.Agent:
+		switch kind {
+		case "database":
+			if c, ok := m.GetDatabaseHeld()[id]; ok {
+				return c
+			}
+		case "function":
+			if c, ok := m.GetFunctionHeld()[id]; ok {
+				return c
+			}
+		case "package":
+			if c, ok := m.GetPackage()[id]; ok {
+				return c
+			}
+		}
+	case *pb.Namespace:
+		switch kind {
+		case "agent":
+			if c, ok := m.GetAgent()[id]; ok {
+				return c
+			}
+		case "bus":
+			if c, ok := m.GetBus()[id]; ok {
+				return c
+			}
+		case "cache":
+			if c, ok := m.GetCache()[id]; ok {
+				return c
+			}
+		case "certificate":
+			if c, ok := m.GetCertificate()[id]; ok {
+				return c
+			}
+		case "channel":
+			if c, ok := m.GetChannel()[id]; ok {
+				return c
+			}
+		case "cron":
+			if c, ok := m.GetCron()[id]; ok {
+				return c
+			}
+		case "database":
+			if c, ok := m.GetDatabase()[id]; ok {
+				return c
+			}
+		case "function":
+			if c, ok := m.GetFunction()[id]; ok {
+				return c
+			}
+		case "gateway":
+			if c, ok := m.GetGateway()[id]; ok {
+				return c
+			}
+		case "mcp":
+			if c, ok := m.GetMcp()[id]; ok {
+				return c
+			}
+		case "model":
+			if c, ok := m.GetModel()[id]; ok {
+				return c
+			}
+		case "namespace":
+			if c, ok := m.GetNamespace()[id]; ok {
+				return c
+			}
+		case "package":
+			if c, ok := m.GetPackage()[id]; ok {
+				return c
+			}
+		case "proxy":
+			if c, ok := m.GetProxy()[id]; ok {
+				return c
+			}
+		case "replication":
+			if c, ok := m.GetReplication()[id]; ok {
+				return c
+			}
+		case "sandbox":
+			if c, ok := m.GetSandbox()[id]; ok {
+				return c
+			}
+		case "secret":
+			if c, ok := m.GetSecret()[id]; ok {
+				return c
+			}
+		case "service":
+			if c, ok := m.GetService()[id]; ok {
+				return c
+			}
+		case "smtp":
+			if c, ok := m.GetSmtp()[id]; ok {
+				return c
+			}
+		case "ssh":
+			if c, ok := m.GetSsh()[id]; ok {
+				return c
+			}
+		case "storage":
+			if c, ok := m.GetStorage()[id]; ok {
+				return c
+			}
+		case "stream":
+			if c, ok := m.GetStream()[id]; ok {
+				return c
+			}
+		case "sync":
+			if c, ok := m.GetSync()[id]; ok {
+				return c
+			}
+		case "volume":
+			if c, ok := m.GetVolume()[id]; ok {
+				return c
+			}
+		case "website":
+			if c, ok := m.GetWebsite()[id]; ok {
+				return c
+			}
+		case "worker":
+			if c, ok := m.GetWorker()[id]; ok {
+				return c
+			}
+		case "workflow":
+			if c, ok := m.GetWorkflow()[id]; ok {
+				return c
+			}
+		case "zone":
+			if c, ok := m.GetZone()[id]; ok {
+				return c
+			}
+		}
+	case *pb.Root:
+		switch kind {
+		case "agent":
+			if c, ok := m.GetAgent()[id]; ok {
+				return c
+			}
+		case "bus":
+			if c, ok := m.GetBus()[id]; ok {
+				return c
+			}
+		case "cache":
+			if c, ok := m.GetCache()[id]; ok {
+				return c
+			}
+		case "certificate":
+			if c, ok := m.GetCertificate()[id]; ok {
+				return c
+			}
+		case "channel":
+			if c, ok := m.GetChannel()[id]; ok {
+				return c
+			}
+		case "cron":
+			if c, ok := m.GetCron()[id]; ok {
+				return c
+			}
+		case "database":
+			if c, ok := m.GetDatabase()[id]; ok {
+				return c
+			}
+		case "function":
+			if c, ok := m.GetFunction()[id]; ok {
+				return c
+			}
+		case "gateway":
+			if c, ok := m.GetGateway()[id]; ok {
+				return c
+			}
+		case "mcp":
+			if c, ok := m.GetMcp()[id]; ok {
+				return c
+			}
+		case "model":
+			if c, ok := m.GetModel()[id]; ok {
+				return c
+			}
+		case "namespace":
+			if c, ok := m.GetNamespace()[id]; ok {
+				return c
+			}
+		case "package":
+			if c, ok := m.GetPackage()[id]; ok {
+				return c
+			}
+		case "proxy":
+			if c, ok := m.GetProxy()[id]; ok {
+				return c
+			}
+		case "replication":
+			if c, ok := m.GetReplication()[id]; ok {
+				return c
+			}
+		case "sandbox":
+			if c, ok := m.GetSandbox()[id]; ok {
+				return c
+			}
+		case "secret":
+			if c, ok := m.GetSecret()[id]; ok {
+				return c
+			}
+		case "service":
+			if c, ok := m.GetService()[id]; ok {
+				return c
+			}
+		case "smtp":
+			if c, ok := m.GetSmtp()[id]; ok {
+				return c
+			}
+		case "ssh":
+			if c, ok := m.GetSsh()[id]; ok {
+				return c
+			}
+		case "storage":
+			if c, ok := m.GetStorage()[id]; ok {
+				return c
+			}
+		case "stream":
+			if c, ok := m.GetStream()[id]; ok {
+				return c
+			}
+		case "sync":
+			if c, ok := m.GetSync()[id]; ok {
+				return c
+			}
+		case "volume":
+			if c, ok := m.GetVolume()[id]; ok {
+				return c
+			}
+		case "website":
+			if c, ok := m.GetWebsite()[id]; ok {
+				return c
+			}
+		case "worker":
+			if c, ok := m.GetWorker()[id]; ok {
+				return c
+			}
+		case "workflow":
+			if c, ok := m.GetWorkflow()[id]; ok {
+				return c
+			}
+		case "zone":
+			if c, ok := m.GetZone()[id]; ok {
+				return c
+			}
+		}
+	case *pb.Website:
+		switch kind {
+		case "gateway":
+			if c, ok := m.GetGateway()[id]; ok {
+				return c
+			}
+		}
+	case *pb.Workflow:
+		switch kind {
+		case "function":
+			if c, ok := m.GetFunctionHeld()[id]; ok {
+				return c
+			}
+		case "package":
+			if c, ok := m.GetPackage()[id]; ok {
+				return c
+			}
+		case "sync":
+			if c, ok := m.GetSyncHeld()[id]; ok {
+				return c
+			}
+		}
+	}
+	return nil
+}
+
+// rootEnvironments is every "environments" entry of the project's root, by name.
+func rootEnvironments(m *pb.Root) map[string]Environments {
+	es := m.GetEnvironments()
+	if len(es) == 0 {
 		return nil
 	}
-	return &v
+	out := make(map[string]Environments, len(es))
+	for k, e := range es {
+		out[k] = fromEnvironments(e)
+	}
+	return out
+}
+
+// reachesOf is a resource's access entries of one kind, in no order.
+func reachesOf(m proto.Message, kind string) []Reach {
+	var out []Reach
+	switch m := m.(type) {
+	case *pb.Agent:
+		switch kind {
+		case "agent":
+			for label, e := range m.GetAgent() {
+				if r, ok := reachOfAgentEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "bus":
+			for label, e := range m.GetBus() {
+				if r, ok := reachOfBusEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "cache":
+			for label, e := range m.GetCache() {
+				if r, ok := reachOfCacheEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "channel":
+			for label, e := range m.GetChannel() {
+				if r, ok := reachOfChannelEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "database":
+			for label, e := range m.GetDatabase() {
+				if r, ok := reachOfDatabaseEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "function":
+			for label, e := range m.GetFunction() {
+				if r, ok := reachOfFunctionEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "mcp":
+			for label, e := range m.GetMcp() {
+				if r, ok := reachOfMcpEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "sandbox":
+			for label, e := range m.GetSandbox() {
+				if r, ok := reachOfSandboxEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "secret":
+			for label, e := range m.GetSecret() {
+				if r, ok := reachOfSecretEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "storage":
+			for label, e := range m.GetStorage() {
+				if r, ok := reachOfStorageEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "stream":
+			for label, e := range m.GetStream() {
+				if r, ok := reachOfStreamEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "sync":
+			for label, e := range m.GetSync() {
+				if r, ok := reachOfSyncEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "volume":
+			for label, e := range m.GetVolume() {
+				if r, ok := reachOfVolumeEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "worker":
+			for label, e := range m.GetWorker() {
+				if r, ok := reachOfWorkerEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "workflow":
+			for label, e := range m.GetWorkflow() {
+				if r, ok := reachOfWorkflowEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		}
+	case *pb.Bus:
+		switch kind {
+		case "agent":
+			for label, e := range m.GetAgent() {
+				if r, ok := reachOfAgentEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "bus":
+			for label, e := range m.GetBus() {
+				if r, ok := reachOfBusEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "cache":
+			for label, e := range m.GetCache() {
+				if r, ok := reachOfCacheEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "channel":
+			for label, e := range m.GetChannel() {
+				if r, ok := reachOfChannelEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "database":
+			for label, e := range m.GetDatabase() {
+				if r, ok := reachOfDatabaseEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "function":
+			for label, e := range m.GetFunction() {
+				if r, ok := reachOfFunctionEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "mcp":
+			for label, e := range m.GetMcp() {
+				if r, ok := reachOfMcpEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "model":
+			for label, e := range m.GetModel() {
+				if r, ok := reachOfModelEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "sandbox":
+			for label, e := range m.GetSandbox() {
+				if r, ok := reachOfSandboxEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "secret":
+			for label, e := range m.GetSecret() {
+				if r, ok := reachOfSecretEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "storage":
+			for label, e := range m.GetStorage() {
+				if r, ok := reachOfStorageEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "stream":
+			for label, e := range m.GetStream() {
+				if r, ok := reachOfStreamEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "sync":
+			for label, e := range m.GetSync() {
+				if r, ok := reachOfSyncEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "volume":
+			for label, e := range m.GetVolume() {
+				if r, ok := reachOfVolumeEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "worker":
+			for label, e := range m.GetWorker() {
+				if r, ok := reachOfWorkerEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "workflow":
+			for label, e := range m.GetWorkflow() {
+				if r, ok := reachOfWorkflowEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		}
+	case *pb.Cache:
+		switch kind {
+		case "agent":
+			for label, e := range m.GetAgent() {
+				if r, ok := reachOfAgentEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "bus":
+			for label, e := range m.GetBus() {
+				if r, ok := reachOfBusEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "cache":
+			for label, e := range m.GetCache() {
+				if r, ok := reachOfCacheEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "channel":
+			for label, e := range m.GetChannel() {
+				if r, ok := reachOfChannelEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "database":
+			for label, e := range m.GetDatabase() {
+				if r, ok := reachOfDatabaseEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "function":
+			for label, e := range m.GetFunction() {
+				if r, ok := reachOfFunctionEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "mcp":
+			for label, e := range m.GetMcp() {
+				if r, ok := reachOfMcpEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "model":
+			for label, e := range m.GetModel() {
+				if r, ok := reachOfModelEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "sandbox":
+			for label, e := range m.GetSandbox() {
+				if r, ok := reachOfSandboxEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "secret":
+			for label, e := range m.GetSecret() {
+				if r, ok := reachOfSecretEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "storage":
+			for label, e := range m.GetStorage() {
+				if r, ok := reachOfStorageEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "stream":
+			for label, e := range m.GetStream() {
+				if r, ok := reachOfStreamEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "sync":
+			for label, e := range m.GetSync() {
+				if r, ok := reachOfSyncEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "volume":
+			for label, e := range m.GetVolume() {
+				if r, ok := reachOfVolumeEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "worker":
+			for label, e := range m.GetWorker() {
+				if r, ok := reachOfWorkerEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "workflow":
+			for label, e := range m.GetWorkflow() {
+				if r, ok := reachOfWorkflowEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		}
+	case *pb.Certificate:
+		switch kind {
+		case "agent":
+			for label, e := range m.GetAgent() {
+				if r, ok := reachOfAgentEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "bus":
+			for label, e := range m.GetBus() {
+				if r, ok := reachOfBusEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "cache":
+			for label, e := range m.GetCache() {
+				if r, ok := reachOfCacheEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "channel":
+			for label, e := range m.GetChannel() {
+				if r, ok := reachOfChannelEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "database":
+			for label, e := range m.GetDatabase() {
+				if r, ok := reachOfDatabaseEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "function":
+			for label, e := range m.GetFunction() {
+				if r, ok := reachOfFunctionEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "mcp":
+			for label, e := range m.GetMcp() {
+				if r, ok := reachOfMcpEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "model":
+			for label, e := range m.GetModel() {
+				if r, ok := reachOfModelEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "sandbox":
+			for label, e := range m.GetSandbox() {
+				if r, ok := reachOfSandboxEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "secret":
+			for label, e := range m.GetSecret() {
+				if r, ok := reachOfSecretEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "storage":
+			for label, e := range m.GetStorage() {
+				if r, ok := reachOfStorageEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "stream":
+			for label, e := range m.GetStream() {
+				if r, ok := reachOfStreamEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "sync":
+			for label, e := range m.GetSync() {
+				if r, ok := reachOfSyncEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "volume":
+			for label, e := range m.GetVolume() {
+				if r, ok := reachOfVolumeEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "worker":
+			for label, e := range m.GetWorker() {
+				if r, ok := reachOfWorkerEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "workflow":
+			for label, e := range m.GetWorkflow() {
+				if r, ok := reachOfWorkflowEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		}
+	case *pb.Channel:
+		switch kind {
+		case "agent":
+			for label, e := range m.GetAgent() {
+				if r, ok := reachOfAgentEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "bus":
+			for label, e := range m.GetBus() {
+				if r, ok := reachOfBusEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "cache":
+			for label, e := range m.GetCache() {
+				if r, ok := reachOfCacheEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "channel":
+			for label, e := range m.GetChannel() {
+				if r, ok := reachOfChannelEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "database":
+			for label, e := range m.GetDatabase() {
+				if r, ok := reachOfDatabaseEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "function":
+			for label, e := range m.GetFunction() {
+				if r, ok := reachOfFunctionEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "mcp":
+			for label, e := range m.GetMcp() {
+				if r, ok := reachOfMcpEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "model":
+			for label, e := range m.GetModel() {
+				if r, ok := reachOfModelEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "sandbox":
+			for label, e := range m.GetSandbox() {
+				if r, ok := reachOfSandboxEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "secret":
+			for label, e := range m.GetSecret() {
+				if r, ok := reachOfSecretEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "storage":
+			for label, e := range m.GetStorage() {
+				if r, ok := reachOfStorageEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "stream":
+			for label, e := range m.GetStream() {
+				if r, ok := reachOfStreamEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "sync":
+			for label, e := range m.GetSync() {
+				if r, ok := reachOfSyncEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "volume":
+			for label, e := range m.GetVolume() {
+				if r, ok := reachOfVolumeEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "worker":
+			for label, e := range m.GetWorker() {
+				if r, ok := reachOfWorkerEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "workflow":
+			for label, e := range m.GetWorkflow() {
+				if r, ok := reachOfWorkflowEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		}
+	case *pb.Cron:
+		switch kind {
+		case "agent":
+			for label, e := range m.GetAgent() {
+				if r, ok := reachOfAgentEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "bus":
+			for label, e := range m.GetBus() {
+				if r, ok := reachOfBusEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "cache":
+			for label, e := range m.GetCache() {
+				if r, ok := reachOfCacheEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "channel":
+			for label, e := range m.GetChannel() {
+				if r, ok := reachOfChannelEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "database":
+			for label, e := range m.GetDatabase() {
+				if r, ok := reachOfDatabaseEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "function":
+			for label, e := range m.GetFunction() {
+				if r, ok := reachOfFunctionEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "mcp":
+			for label, e := range m.GetMcp() {
+				if r, ok := reachOfMcpEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "model":
+			for label, e := range m.GetModel() {
+				if r, ok := reachOfModelEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "sandbox":
+			for label, e := range m.GetSandbox() {
+				if r, ok := reachOfSandboxEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "secret":
+			for label, e := range m.GetSecret() {
+				if r, ok := reachOfSecretEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "storage":
+			for label, e := range m.GetStorage() {
+				if r, ok := reachOfStorageEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "stream":
+			for label, e := range m.GetStream() {
+				if r, ok := reachOfStreamEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "sync":
+			for label, e := range m.GetSync() {
+				if r, ok := reachOfSyncEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "volume":
+			for label, e := range m.GetVolume() {
+				if r, ok := reachOfVolumeEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "worker":
+			for label, e := range m.GetWorker() {
+				if r, ok := reachOfWorkerEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "workflow":
+			for label, e := range m.GetWorkflow() {
+				if r, ok := reachOfWorkflowEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		}
+	case *pb.Database:
+		switch kind {
+		case "agent":
+			for label, e := range m.GetAgent() {
+				if r, ok := reachOfAgentEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "bus":
+			for label, e := range m.GetBus() {
+				if r, ok := reachOfBusEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "cache":
+			for label, e := range m.GetCache() {
+				if r, ok := reachOfCacheEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "channel":
+			for label, e := range m.GetChannel() {
+				if r, ok := reachOfChannelEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "database":
+			for label, e := range m.GetDatabase() {
+				if r, ok := reachOfDatabaseEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "function":
+			for label, e := range m.GetFunction() {
+				if r, ok := reachOfFunctionEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "mcp":
+			for label, e := range m.GetMcp() {
+				if r, ok := reachOfMcpEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "model":
+			for label, e := range m.GetModel() {
+				if r, ok := reachOfModelEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "sandbox":
+			for label, e := range m.GetSandbox() {
+				if r, ok := reachOfSandboxEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "secret":
+			for label, e := range m.GetSecret() {
+				if r, ok := reachOfSecretEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "storage":
+			for label, e := range m.GetStorage() {
+				if r, ok := reachOfStorageEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "stream":
+			for label, e := range m.GetStream() {
+				if r, ok := reachOfStreamEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "sync":
+			for label, e := range m.GetSync() {
+				if r, ok := reachOfSyncEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "volume":
+			for label, e := range m.GetVolume() {
+				if r, ok := reachOfVolumeEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "worker":
+			for label, e := range m.GetWorker() {
+				if r, ok := reachOfWorkerEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "workflow":
+			for label, e := range m.GetWorkflow() {
+				if r, ok := reachOfWorkflowEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		}
+	case *pb.Function:
+		switch kind {
+		case "agent":
+			for label, e := range m.GetAgent() {
+				if r, ok := reachOfAgentEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "bus":
+			for label, e := range m.GetBus() {
+				if r, ok := reachOfBusEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "cache":
+			for label, e := range m.GetCache() {
+				if r, ok := reachOfCacheEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "channel":
+			for label, e := range m.GetChannel() {
+				if r, ok := reachOfChannelEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "database":
+			for label, e := range m.GetDatabase() {
+				if r, ok := reachOfDatabaseEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "function":
+			for label, e := range m.GetFunction() {
+				if r, ok := reachOfFunctionEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "mcp":
+			for label, e := range m.GetMcp() {
+				if r, ok := reachOfMcpEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "model":
+			for label, e := range m.GetModel() {
+				if r, ok := reachOfModelEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "sandbox":
+			for label, e := range m.GetSandbox() {
+				if r, ok := reachOfSandboxEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "secret":
+			for label, e := range m.GetSecret() {
+				if r, ok := reachOfSecretEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "storage":
+			for label, e := range m.GetStorage() {
+				if r, ok := reachOfStorageEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "stream":
+			for label, e := range m.GetStream() {
+				if r, ok := reachOfStreamEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "sync":
+			for label, e := range m.GetSync() {
+				if r, ok := reachOfSyncEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "volume":
+			for label, e := range m.GetVolume() {
+				if r, ok := reachOfVolumeEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "worker":
+			for label, e := range m.GetWorker() {
+				if r, ok := reachOfWorkerEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "workflow":
+			for label, e := range m.GetWorkflow() {
+				if r, ok := reachOfWorkflowEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		}
+	case *pb.Gateway:
+		switch kind {
+		case "agent":
+			for label, e := range m.GetAgent() {
+				if r, ok := reachOfAgentEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "bus":
+			for label, e := range m.GetBus() {
+				if r, ok := reachOfBusEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "channel":
+			for label, e := range m.GetChannel() {
+				if r, ok := reachOfChannelEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "database":
+			for label, e := range m.GetDatabase() {
+				if r, ok := reachOfDatabaseEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "function":
+			for label, e := range m.GetFunction() {
+				if r, ok := reachOfFunctionEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "mcp":
+			for label, e := range m.GetMcp() {
+				if r, ok := reachOfMcpEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "model":
+			for label, e := range m.GetModel() {
+				if r, ok := reachOfModelEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "sandbox":
+			for label, e := range m.GetSandbox() {
+				if r, ok := reachOfSandboxEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "secret":
+			for label, e := range m.GetSecret() {
+				if r, ok := reachOfSecretEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "storage":
+			for label, e := range m.GetStorage() {
+				if r, ok := reachOfStorageEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "stream":
+			for label, e := range m.GetStream() {
+				if r, ok := reachOfStreamEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "sync":
+			for label, e := range m.GetSync() {
+				if r, ok := reachOfSyncEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "volume":
+			for label, e := range m.GetVolume() {
+				if r, ok := reachOfVolumeEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "worker":
+			for label, e := range m.GetWorker() {
+				if r, ok := reachOfWorkerEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "workflow":
+			for label, e := range m.GetWorkflow() {
+				if r, ok := reachOfWorkflowEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		}
+	case *pb.Mcp:
+		switch kind {
+		case "agent":
+			for label, e := range m.GetAgent() {
+				if r, ok := reachOfAgentEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "bus":
+			for label, e := range m.GetBus() {
+				if r, ok := reachOfBusEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "cache":
+			for label, e := range m.GetCache() {
+				if r, ok := reachOfCacheEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "channel":
+			for label, e := range m.GetChannel() {
+				if r, ok := reachOfChannelEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "database":
+			for label, e := range m.GetDatabase() {
+				if r, ok := reachOfDatabaseEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "function":
+			for label, e := range m.GetFunction() {
+				if r, ok := reachOfFunctionEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "mcp":
+			for label, e := range m.GetMcp() {
+				if r, ok := reachOfMcpEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "model":
+			for label, e := range m.GetModel() {
+				if r, ok := reachOfModelEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "sandbox":
+			for label, e := range m.GetSandbox() {
+				if r, ok := reachOfSandboxEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "secret":
+			for label, e := range m.GetSecret() {
+				if r, ok := reachOfSecretEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "storage":
+			for label, e := range m.GetStorage() {
+				if r, ok := reachOfStorageEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "stream":
+			for label, e := range m.GetStream() {
+				if r, ok := reachOfStreamEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "sync":
+			for label, e := range m.GetSync() {
+				if r, ok := reachOfSyncEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "volume":
+			for label, e := range m.GetVolume() {
+				if r, ok := reachOfVolumeEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "worker":
+			for label, e := range m.GetWorker() {
+				if r, ok := reachOfWorkerEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "workflow":
+			for label, e := range m.GetWorkflow() {
+				if r, ok := reachOfWorkflowEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		}
+	case *pb.Model:
+		switch kind {
+		case "agent":
+			for label, e := range m.GetAgent() {
+				if r, ok := reachOfAgentEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "bus":
+			for label, e := range m.GetBus() {
+				if r, ok := reachOfBusEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "cache":
+			for label, e := range m.GetCache() {
+				if r, ok := reachOfCacheEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "channel":
+			for label, e := range m.GetChannel() {
+				if r, ok := reachOfChannelEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "database":
+			for label, e := range m.GetDatabase() {
+				if r, ok := reachOfDatabaseEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "function":
+			for label, e := range m.GetFunction() {
+				if r, ok := reachOfFunctionEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "mcp":
+			for label, e := range m.GetMcp() {
+				if r, ok := reachOfMcpEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "model":
+			for label, e := range m.GetModel() {
+				if r, ok := reachOfModelEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "sandbox":
+			for label, e := range m.GetSandbox() {
+				if r, ok := reachOfSandboxEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "secret":
+			for label, e := range m.GetSecret() {
+				if r, ok := reachOfSecretEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "storage":
+			for label, e := range m.GetStorage() {
+				if r, ok := reachOfStorageEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "stream":
+			for label, e := range m.GetStream() {
+				if r, ok := reachOfStreamEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "sync":
+			for label, e := range m.GetSync() {
+				if r, ok := reachOfSyncEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "volume":
+			for label, e := range m.GetVolume() {
+				if r, ok := reachOfVolumeEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "worker":
+			for label, e := range m.GetWorker() {
+				if r, ok := reachOfWorkerEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "workflow":
+			for label, e := range m.GetWorkflow() {
+				if r, ok := reachOfWorkflowEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		}
+	case *pb.Package:
+		switch kind {
+		case "agent":
+			for label, e := range m.GetAgent() {
+				if r, ok := reachOfAgentEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "bus":
+			for label, e := range m.GetBus() {
+				if r, ok := reachOfBusEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "cache":
+			for label, e := range m.GetCache() {
+				if r, ok := reachOfCacheEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "channel":
+			for label, e := range m.GetChannel() {
+				if r, ok := reachOfChannelEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "database":
+			for label, e := range m.GetDatabase() {
+				if r, ok := reachOfDatabaseEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "function":
+			for label, e := range m.GetFunction() {
+				if r, ok := reachOfFunctionEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "mcp":
+			for label, e := range m.GetMcp() {
+				if r, ok := reachOfMcpEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "model":
+			for label, e := range m.GetModel() {
+				if r, ok := reachOfModelEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "sandbox":
+			for label, e := range m.GetSandbox() {
+				if r, ok := reachOfSandboxEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "secret":
+			for label, e := range m.GetSecret() {
+				if r, ok := reachOfSecretEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "storage":
+			for label, e := range m.GetStorage() {
+				if r, ok := reachOfStorageEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "stream":
+			for label, e := range m.GetStream() {
+				if r, ok := reachOfStreamEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "sync":
+			for label, e := range m.GetSync() {
+				if r, ok := reachOfSyncEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "volume":
+			for label, e := range m.GetVolume() {
+				if r, ok := reachOfVolumeEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "worker":
+			for label, e := range m.GetWorker() {
+				if r, ok := reachOfWorkerEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "workflow":
+			for label, e := range m.GetWorkflow() {
+				if r, ok := reachOfWorkflowEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		}
+	case *pb.Proxy:
+		switch kind {
+		case "agent":
+			for label, e := range m.GetAgent() {
+				if r, ok := reachOfAgentEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "bus":
+			for label, e := range m.GetBus() {
+				if r, ok := reachOfBusEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "cache":
+			for label, e := range m.GetCache() {
+				if r, ok := reachOfCacheEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "channel":
+			for label, e := range m.GetChannel() {
+				if r, ok := reachOfChannelEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "database":
+			for label, e := range m.GetDatabase() {
+				if r, ok := reachOfDatabaseEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "function":
+			for label, e := range m.GetFunction() {
+				if r, ok := reachOfFunctionEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "mcp":
+			for label, e := range m.GetMcp() {
+				if r, ok := reachOfMcpEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "model":
+			for label, e := range m.GetModel() {
+				if r, ok := reachOfModelEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "sandbox":
+			for label, e := range m.GetSandbox() {
+				if r, ok := reachOfSandboxEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "secret":
+			for label, e := range m.GetSecret() {
+				if r, ok := reachOfSecretEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "storage":
+			for label, e := range m.GetStorage() {
+				if r, ok := reachOfStorageEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "stream":
+			for label, e := range m.GetStream() {
+				if r, ok := reachOfStreamEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "sync":
+			for label, e := range m.GetSync() {
+				if r, ok := reachOfSyncEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "volume":
+			for label, e := range m.GetVolume() {
+				if r, ok := reachOfVolumeEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "worker":
+			for label, e := range m.GetWorker() {
+				if r, ok := reachOfWorkerEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "workflow":
+			for label, e := range m.GetWorkflow() {
+				if r, ok := reachOfWorkflowEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		}
+	case *pb.Replication:
+		switch kind {
+		case "agent":
+			for label, e := range m.GetAgent() {
+				if r, ok := reachOfAgentEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "bus":
+			for label, e := range m.GetBus() {
+				if r, ok := reachOfBusEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "cache":
+			for label, e := range m.GetCache() {
+				if r, ok := reachOfCacheEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "channel":
+			for label, e := range m.GetChannel() {
+				if r, ok := reachOfChannelEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "database":
+			for label, e := range m.GetDatabase() {
+				if r, ok := reachOfDatabaseEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "function":
+			for label, e := range m.GetFunction() {
+				if r, ok := reachOfFunctionEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "mcp":
+			for label, e := range m.GetMcp() {
+				if r, ok := reachOfMcpEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "model":
+			for label, e := range m.GetModel() {
+				if r, ok := reachOfModelEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "sandbox":
+			for label, e := range m.GetSandbox() {
+				if r, ok := reachOfSandboxEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "secret":
+			for label, e := range m.GetSecret() {
+				if r, ok := reachOfSecretEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "storage":
+			for label, e := range m.GetStorage() {
+				if r, ok := reachOfStorageEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "stream":
+			for label, e := range m.GetStream() {
+				if r, ok := reachOfStreamEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "sync":
+			for label, e := range m.GetSync() {
+				if r, ok := reachOfSyncEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "volume":
+			for label, e := range m.GetVolume() {
+				if r, ok := reachOfVolumeEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "worker":
+			for label, e := range m.GetWorker() {
+				if r, ok := reachOfWorkerEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "workflow":
+			for label, e := range m.GetWorkflow() {
+				if r, ok := reachOfWorkflowEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		}
+	case *pb.Sandbox:
+		switch kind {
+		case "agent":
+			for label, e := range m.GetAgent() {
+				if r, ok := reachOfAgentEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "bus":
+			for label, e := range m.GetBus() {
+				if r, ok := reachOfBusEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "cache":
+			for label, e := range m.GetCache() {
+				if r, ok := reachOfCacheEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "channel":
+			for label, e := range m.GetChannel() {
+				if r, ok := reachOfChannelEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "database":
+			for label, e := range m.GetDatabase() {
+				if r, ok := reachOfDatabaseEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "function":
+			for label, e := range m.GetFunction() {
+				if r, ok := reachOfFunctionEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "mcp":
+			for label, e := range m.GetMcp() {
+				if r, ok := reachOfMcpEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "model":
+			for label, e := range m.GetModel() {
+				if r, ok := reachOfModelEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "sandbox":
+			for label, e := range m.GetSandbox() {
+				if r, ok := reachOfSandboxEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "secret":
+			for label, e := range m.GetSecret() {
+				if r, ok := reachOfSecretEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "storage":
+			for label, e := range m.GetStorage() {
+				if r, ok := reachOfStorageEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "stream":
+			for label, e := range m.GetStream() {
+				if r, ok := reachOfStreamEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "sync":
+			for label, e := range m.GetSync() {
+				if r, ok := reachOfSyncEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "volume":
+			for label, e := range m.GetVolume() {
+				if r, ok := reachOfVolumeEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "worker":
+			for label, e := range m.GetWorker() {
+				if r, ok := reachOfWorkerEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "workflow":
+			for label, e := range m.GetWorkflow() {
+				if r, ok := reachOfWorkflowEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		}
+	case *pb.Secret:
+		switch kind {
+		case "agent":
+			for label, e := range m.GetAgent() {
+				if r, ok := reachOfAgentEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "bus":
+			for label, e := range m.GetBus() {
+				if r, ok := reachOfBusEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "cache":
+			for label, e := range m.GetCache() {
+				if r, ok := reachOfCacheEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "channel":
+			for label, e := range m.GetChannel() {
+				if r, ok := reachOfChannelEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "database":
+			for label, e := range m.GetDatabase() {
+				if r, ok := reachOfDatabaseEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "function":
+			for label, e := range m.GetFunction() {
+				if r, ok := reachOfFunctionEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "mcp":
+			for label, e := range m.GetMcp() {
+				if r, ok := reachOfMcpEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "model":
+			for label, e := range m.GetModel() {
+				if r, ok := reachOfModelEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "sandbox":
+			for label, e := range m.GetSandbox() {
+				if r, ok := reachOfSandboxEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "secret":
+			for label, e := range m.GetSecret() {
+				if r, ok := reachOfSecretEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "storage":
+			for label, e := range m.GetStorage() {
+				if r, ok := reachOfStorageEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "stream":
+			for label, e := range m.GetStream() {
+				if r, ok := reachOfStreamEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "sync":
+			for label, e := range m.GetSync() {
+				if r, ok := reachOfSyncEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "volume":
+			for label, e := range m.GetVolume() {
+				if r, ok := reachOfVolumeEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "worker":
+			for label, e := range m.GetWorker() {
+				if r, ok := reachOfWorkerEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "workflow":
+			for label, e := range m.GetWorkflow() {
+				if r, ok := reachOfWorkflowEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		}
+	case *pb.Service:
+		switch kind {
+		case "agent":
+			for label, e := range m.GetAgent() {
+				if r, ok := reachOfAgentEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "bus":
+			for label, e := range m.GetBus() {
+				if r, ok := reachOfBusEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "cache":
+			for label, e := range m.GetCache() {
+				if r, ok := reachOfCacheEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "channel":
+			for label, e := range m.GetChannel() {
+				if r, ok := reachOfChannelEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "database":
+			for label, e := range m.GetDatabase() {
+				if r, ok := reachOfDatabaseEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "function":
+			for label, e := range m.GetFunction() {
+				if r, ok := reachOfFunctionEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "mcp":
+			for label, e := range m.GetMcp() {
+				if r, ok := reachOfMcpEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "model":
+			for label, e := range m.GetModel() {
+				if r, ok := reachOfModelEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "sandbox":
+			for label, e := range m.GetSandbox() {
+				if r, ok := reachOfSandboxEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "secret":
+			for label, e := range m.GetSecret() {
+				if r, ok := reachOfSecretEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "storage":
+			for label, e := range m.GetStorage() {
+				if r, ok := reachOfStorageEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "stream":
+			for label, e := range m.GetStream() {
+				if r, ok := reachOfStreamEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "sync":
+			for label, e := range m.GetSync() {
+				if r, ok := reachOfSyncEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "volume":
+			for label, e := range m.GetVolume() {
+				if r, ok := reachOfVolumeEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "worker":
+			for label, e := range m.GetWorker() {
+				if r, ok := reachOfWorkerEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "workflow":
+			for label, e := range m.GetWorkflow() {
+				if r, ok := reachOfWorkflowEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		}
+	case *pb.Smtp:
+		switch kind {
+		case "agent":
+			for label, e := range m.GetAgent() {
+				if r, ok := reachOfAgentEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "bus":
+			for label, e := range m.GetBus() {
+				if r, ok := reachOfBusEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "cache":
+			for label, e := range m.GetCache() {
+				if r, ok := reachOfCacheEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "channel":
+			for label, e := range m.GetChannel() {
+				if r, ok := reachOfChannelEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "database":
+			for label, e := range m.GetDatabase() {
+				if r, ok := reachOfDatabaseEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "function":
+			for label, e := range m.GetFunction() {
+				if r, ok := reachOfFunctionEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "mcp":
+			for label, e := range m.GetMcp() {
+				if r, ok := reachOfMcpEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "model":
+			for label, e := range m.GetModel() {
+				if r, ok := reachOfModelEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "sandbox":
+			for label, e := range m.GetSandbox() {
+				if r, ok := reachOfSandboxEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "secret":
+			for label, e := range m.GetSecret() {
+				if r, ok := reachOfSecretEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "storage":
+			for label, e := range m.GetStorage() {
+				if r, ok := reachOfStorageEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "stream":
+			for label, e := range m.GetStream() {
+				if r, ok := reachOfStreamEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "sync":
+			for label, e := range m.GetSync() {
+				if r, ok := reachOfSyncEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "volume":
+			for label, e := range m.GetVolume() {
+				if r, ok := reachOfVolumeEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "worker":
+			for label, e := range m.GetWorker() {
+				if r, ok := reachOfWorkerEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "workflow":
+			for label, e := range m.GetWorkflow() {
+				if r, ok := reachOfWorkflowEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		}
+	case *pb.Ssh:
+		switch kind {
+		case "agent":
+			for label, e := range m.GetAgent() {
+				if r, ok := reachOfAgentEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "bus":
+			for label, e := range m.GetBus() {
+				if r, ok := reachOfBusEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "cache":
+			for label, e := range m.GetCache() {
+				if r, ok := reachOfCacheEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "channel":
+			for label, e := range m.GetChannel() {
+				if r, ok := reachOfChannelEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "database":
+			for label, e := range m.GetDatabase() {
+				if r, ok := reachOfDatabaseEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "function":
+			for label, e := range m.GetFunction() {
+				if r, ok := reachOfFunctionEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "mcp":
+			for label, e := range m.GetMcp() {
+				if r, ok := reachOfMcpEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "model":
+			for label, e := range m.GetModel() {
+				if r, ok := reachOfModelEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "sandbox":
+			for label, e := range m.GetSandbox() {
+				if r, ok := reachOfSandboxEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "secret":
+			for label, e := range m.GetSecret() {
+				if r, ok := reachOfSecretEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "storage":
+			for label, e := range m.GetStorage() {
+				if r, ok := reachOfStorageEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "stream":
+			for label, e := range m.GetStream() {
+				if r, ok := reachOfStreamEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "sync":
+			for label, e := range m.GetSync() {
+				if r, ok := reachOfSyncEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "volume":
+			for label, e := range m.GetVolume() {
+				if r, ok := reachOfVolumeEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "worker":
+			for label, e := range m.GetWorker() {
+				if r, ok := reachOfWorkerEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "workflow":
+			for label, e := range m.GetWorkflow() {
+				if r, ok := reachOfWorkflowEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		}
+	case *pb.Storage:
+		switch kind {
+		case "agent":
+			for label, e := range m.GetAgent() {
+				if r, ok := reachOfAgentEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "bus":
+			for label, e := range m.GetBus() {
+				if r, ok := reachOfBusEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "cache":
+			for label, e := range m.GetCache() {
+				if r, ok := reachOfCacheEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "channel":
+			for label, e := range m.GetChannel() {
+				if r, ok := reachOfChannelEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "database":
+			for label, e := range m.GetDatabase() {
+				if r, ok := reachOfDatabaseEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "function":
+			for label, e := range m.GetFunction() {
+				if r, ok := reachOfFunctionEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "mcp":
+			for label, e := range m.GetMcp() {
+				if r, ok := reachOfMcpEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "model":
+			for label, e := range m.GetModel() {
+				if r, ok := reachOfModelEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "sandbox":
+			for label, e := range m.GetSandbox() {
+				if r, ok := reachOfSandboxEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "secret":
+			for label, e := range m.GetSecret() {
+				if r, ok := reachOfSecretEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "storage":
+			for label, e := range m.GetStorage() {
+				if r, ok := reachOfStorageEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "stream":
+			for label, e := range m.GetStream() {
+				if r, ok := reachOfStreamEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "sync":
+			for label, e := range m.GetSync() {
+				if r, ok := reachOfSyncEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "volume":
+			for label, e := range m.GetVolume() {
+				if r, ok := reachOfVolumeEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "worker":
+			for label, e := range m.GetWorker() {
+				if r, ok := reachOfWorkerEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "workflow":
+			for label, e := range m.GetWorkflow() {
+				if r, ok := reachOfWorkflowEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		}
+	case *pb.Stream:
+		switch kind {
+		case "agent":
+			for label, e := range m.GetAgent() {
+				if r, ok := reachOfAgentEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "bus":
+			for label, e := range m.GetBus() {
+				if r, ok := reachOfBusEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "cache":
+			for label, e := range m.GetCache() {
+				if r, ok := reachOfCacheEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "channel":
+			for label, e := range m.GetChannel() {
+				if r, ok := reachOfChannelEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "database":
+			for label, e := range m.GetDatabase() {
+				if r, ok := reachOfDatabaseEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "function":
+			for label, e := range m.GetFunction() {
+				if r, ok := reachOfFunctionEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "mcp":
+			for label, e := range m.GetMcp() {
+				if r, ok := reachOfMcpEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "model":
+			for label, e := range m.GetModel() {
+				if r, ok := reachOfModelEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "sandbox":
+			for label, e := range m.GetSandbox() {
+				if r, ok := reachOfSandboxEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "secret":
+			for label, e := range m.GetSecret() {
+				if r, ok := reachOfSecretEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "storage":
+			for label, e := range m.GetStorage() {
+				if r, ok := reachOfStorageEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "stream":
+			for label, e := range m.GetStream() {
+				if r, ok := reachOfStreamEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "sync":
+			for label, e := range m.GetSync() {
+				if r, ok := reachOfSyncEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "volume":
+			for label, e := range m.GetVolume() {
+				if r, ok := reachOfVolumeEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "worker":
+			for label, e := range m.GetWorker() {
+				if r, ok := reachOfWorkerEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "workflow":
+			for label, e := range m.GetWorkflow() {
+				if r, ok := reachOfWorkflowEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		}
+	case *pb.Sync:
+		switch kind {
+		case "agent":
+			for label, e := range m.GetAgent() {
+				if r, ok := reachOfAgentEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "bus":
+			for label, e := range m.GetBus() {
+				if r, ok := reachOfBusEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "cache":
+			for label, e := range m.GetCache() {
+				if r, ok := reachOfCacheEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "channel":
+			for label, e := range m.GetChannel() {
+				if r, ok := reachOfChannelEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "database":
+			for label, e := range m.GetDatabase() {
+				if r, ok := reachOfDatabaseEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "function":
+			for label, e := range m.GetFunction() {
+				if r, ok := reachOfFunctionEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "mcp":
+			for label, e := range m.GetMcp() {
+				if r, ok := reachOfMcpEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "model":
+			for label, e := range m.GetModel() {
+				if r, ok := reachOfModelEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "sandbox":
+			for label, e := range m.GetSandbox() {
+				if r, ok := reachOfSandboxEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "secret":
+			for label, e := range m.GetSecret() {
+				if r, ok := reachOfSecretEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "storage":
+			for label, e := range m.GetStorage() {
+				if r, ok := reachOfStorageEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "stream":
+			for label, e := range m.GetStream() {
+				if r, ok := reachOfStreamEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "sync":
+			for label, e := range m.GetSync() {
+				if r, ok := reachOfSyncEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "volume":
+			for label, e := range m.GetVolume() {
+				if r, ok := reachOfVolumeEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "worker":
+			for label, e := range m.GetWorker() {
+				if r, ok := reachOfWorkerEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "workflow":
+			for label, e := range m.GetWorkflow() {
+				if r, ok := reachOfWorkflowEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		}
+	case *pb.Volume:
+		switch kind {
+		case "agent":
+			for label, e := range m.GetAgent() {
+				if r, ok := reachOfAgentEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "bus":
+			for label, e := range m.GetBus() {
+				if r, ok := reachOfBusEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "cache":
+			for label, e := range m.GetCache() {
+				if r, ok := reachOfCacheEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "channel":
+			for label, e := range m.GetChannel() {
+				if r, ok := reachOfChannelEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "database":
+			for label, e := range m.GetDatabase() {
+				if r, ok := reachOfDatabaseEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "function":
+			for label, e := range m.GetFunction() {
+				if r, ok := reachOfFunctionEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "mcp":
+			for label, e := range m.GetMcp() {
+				if r, ok := reachOfMcpEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "model":
+			for label, e := range m.GetModel() {
+				if r, ok := reachOfModelEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "sandbox":
+			for label, e := range m.GetSandbox() {
+				if r, ok := reachOfSandboxEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "secret":
+			for label, e := range m.GetSecret() {
+				if r, ok := reachOfSecretEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "storage":
+			for label, e := range m.GetStorage() {
+				if r, ok := reachOfStorageEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "stream":
+			for label, e := range m.GetStream() {
+				if r, ok := reachOfStreamEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "sync":
+			for label, e := range m.GetSync() {
+				if r, ok := reachOfSyncEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "volume":
+			for label, e := range m.GetVolume() {
+				if r, ok := reachOfVolumeEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "worker":
+			for label, e := range m.GetWorker() {
+				if r, ok := reachOfWorkerEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "workflow":
+			for label, e := range m.GetWorkflow() {
+				if r, ok := reachOfWorkflowEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		}
+	case *pb.Website:
+		switch kind {
+		case "agent":
+			for label, e := range m.GetAgent() {
+				if r, ok := reachOfAgentEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "bus":
+			for label, e := range m.GetBus() {
+				if r, ok := reachOfBusEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "cache":
+			for label, e := range m.GetCache() {
+				if r, ok := reachOfCacheEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "channel":
+			for label, e := range m.GetChannel() {
+				if r, ok := reachOfChannelEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "database":
+			for label, e := range m.GetDatabase() {
+				if r, ok := reachOfDatabaseEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "function":
+			for label, e := range m.GetFunction() {
+				if r, ok := reachOfFunctionEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "mcp":
+			for label, e := range m.GetMcp() {
+				if r, ok := reachOfMcpEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "model":
+			for label, e := range m.GetModel() {
+				if r, ok := reachOfModelEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "sandbox":
+			for label, e := range m.GetSandbox() {
+				if r, ok := reachOfSandboxEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "secret":
+			for label, e := range m.GetSecret() {
+				if r, ok := reachOfSecretEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "storage":
+			for label, e := range m.GetStorage() {
+				if r, ok := reachOfStorageEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "stream":
+			for label, e := range m.GetStream() {
+				if r, ok := reachOfStreamEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "sync":
+			for label, e := range m.GetSync() {
+				if r, ok := reachOfSyncEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "volume":
+			for label, e := range m.GetVolume() {
+				if r, ok := reachOfVolumeEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "worker":
+			for label, e := range m.GetWorker() {
+				if r, ok := reachOfWorkerEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "workflow":
+			for label, e := range m.GetWorkflow() {
+				if r, ok := reachOfWorkflowEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		}
+	case *pb.Worker:
+		switch kind {
+		case "agent":
+			for label, e := range m.GetAgent() {
+				if r, ok := reachOfAgentEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "bus":
+			for label, e := range m.GetBus() {
+				if r, ok := reachOfBusEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "cache":
+			for label, e := range m.GetCache() {
+				if r, ok := reachOfCacheEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "channel":
+			for label, e := range m.GetChannel() {
+				if r, ok := reachOfChannelEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "database":
+			for label, e := range m.GetDatabase() {
+				if r, ok := reachOfDatabaseEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "function":
+			for label, e := range m.GetFunction() {
+				if r, ok := reachOfFunctionEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "mcp":
+			for label, e := range m.GetMcp() {
+				if r, ok := reachOfMcpEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "model":
+			for label, e := range m.GetModel() {
+				if r, ok := reachOfModelEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "sandbox":
+			for label, e := range m.GetSandbox() {
+				if r, ok := reachOfSandboxEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "secret":
+			for label, e := range m.GetSecret() {
+				if r, ok := reachOfSecretEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "storage":
+			for label, e := range m.GetStorage() {
+				if r, ok := reachOfStorageEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "stream":
+			for label, e := range m.GetStream() {
+				if r, ok := reachOfStreamEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "sync":
+			for label, e := range m.GetSync() {
+				if r, ok := reachOfSyncEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "volume":
+			for label, e := range m.GetVolume() {
+				if r, ok := reachOfVolumeEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "worker":
+			for label, e := range m.GetWorker() {
+				if r, ok := reachOfWorkerEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "workflow":
+			for label, e := range m.GetWorkflow() {
+				if r, ok := reachOfWorkflowEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		}
+	case *pb.Workflow:
+		switch kind {
+		case "agent":
+			for label, e := range m.GetAgent() {
+				if r, ok := reachOfAgentEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "bus":
+			for label, e := range m.GetBus() {
+				if r, ok := reachOfBusEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "cache":
+			for label, e := range m.GetCache() {
+				if r, ok := reachOfCacheEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "channel":
+			for label, e := range m.GetChannel() {
+				if r, ok := reachOfChannelEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "database":
+			for label, e := range m.GetDatabase() {
+				if r, ok := reachOfDatabaseEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "function":
+			for label, e := range m.GetFunction() {
+				if r, ok := reachOfFunctionEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "mcp":
+			for label, e := range m.GetMcp() {
+				if r, ok := reachOfMcpEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "model":
+			for label, e := range m.GetModel() {
+				if r, ok := reachOfModelEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "sandbox":
+			for label, e := range m.GetSandbox() {
+				if r, ok := reachOfSandboxEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "secret":
+			for label, e := range m.GetSecret() {
+				if r, ok := reachOfSecretEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "storage":
+			for label, e := range m.GetStorage() {
+				if r, ok := reachOfStorageEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "stream":
+			for label, e := range m.GetStream() {
+				if r, ok := reachOfStreamEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "sync":
+			for label, e := range m.GetSync() {
+				if r, ok := reachOfSyncEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "volume":
+			for label, e := range m.GetVolume() {
+				if r, ok := reachOfVolumeEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "worker":
+			for label, e := range m.GetWorker() {
+				if r, ok := reachOfWorkerEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "workflow":
+			for label, e := range m.GetWorkflow() {
+				if r, ok := reachOfWorkflowEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		}
+	case *pb.Zone:
+		switch kind {
+		case "agent":
+			for label, e := range m.GetAgent() {
+				if r, ok := reachOfAgentEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "bus":
+			for label, e := range m.GetBus() {
+				if r, ok := reachOfBusEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "cache":
+			for label, e := range m.GetCache() {
+				if r, ok := reachOfCacheEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "channel":
+			for label, e := range m.GetChannel() {
+				if r, ok := reachOfChannelEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "database":
+			for label, e := range m.GetDatabase() {
+				if r, ok := reachOfDatabaseEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "function":
+			for label, e := range m.GetFunction() {
+				if r, ok := reachOfFunctionEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "mcp":
+			for label, e := range m.GetMcp() {
+				if r, ok := reachOfMcpEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "model":
+			for label, e := range m.GetModel() {
+				if r, ok := reachOfModelEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "sandbox":
+			for label, e := range m.GetSandbox() {
+				if r, ok := reachOfSandboxEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "secret":
+			for label, e := range m.GetSecret() {
+				if r, ok := reachOfSecretEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "storage":
+			for label, e := range m.GetStorage() {
+				if r, ok := reachOfStorageEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "stream":
+			for label, e := range m.GetStream() {
+				if r, ok := reachOfStreamEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "sync":
+			for label, e := range m.GetSync() {
+				if r, ok := reachOfSyncEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "volume":
+			for label, e := range m.GetVolume() {
+				if r, ok := reachOfVolumeEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "worker":
+			for label, e := range m.GetWorker() {
+				if r, ok := reachOfWorkerEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		case "workflow":
+			for label, e := range m.GetWorkflow() {
+				if r, ok := reachOfWorkflowEntry(kind, label, e); ok {
+					out = append(out, r)
+				}
+			}
+		}
+	}
+	return out
+}
+
+// reachOfAgentEntry is one entry as a grant; one asking for no verb is none.
+func reachOfAgentEntry(kind, label string, m *pb.AgentEntry) (Reach, bool) {
+	if len(m.GetOps()) == 0 {
+		return Reach{}, false
+	}
+	r := Reach{Kind: kind, Label: label}
+	r.Ops = slices.Clone(m.GetOps())
+	r.Name = m.GetName()
+	r.Namespace = m.GetNamespace()
+	r.Timeout = time.Duration(m.GetTimeout())
+	slices.Sort(r.Ops)
+	return r, true
+}
+
+// reachOfBusEntry is one entry as a grant; one asking for no verb is none.
+func reachOfBusEntry(kind, label string, m *pb.BusEntry) (Reach, bool) {
+	if len(m.GetOps()) == 0 {
+		return Reach{}, false
+	}
+	r := Reach{Kind: kind, Label: label}
+	r.Ops = slices.Clone(m.GetOps())
+	r.Name = m.GetName()
+	r.Namespace = m.GetNamespace()
+	r.Timeout = time.Duration(m.GetTimeout())
+	r.DeliverPort = m.GetDeliver().GetPort()
+	r.DeliverPath = m.GetDeliver().GetPath()
+	slices.Sort(r.Ops)
+	return r, true
+}
+
+// reachOfCacheEntry is one entry as a grant; one asking for no verb is none.
+func reachOfCacheEntry(kind, label string, m *pb.CacheEntry) (Reach, bool) {
+	if len(m.GetOps()) == 0 {
+		return Reach{}, false
+	}
+	r := Reach{Kind: kind, Label: label}
+	r.Ops = slices.Clone(m.GetOps())
+	r.Name = m.GetName()
+	r.Namespace = m.GetNamespace()
+	r.Timeout = time.Duration(m.GetTimeout())
+	slices.Sort(r.Ops)
+	return r, true
+}
+
+// reachOfChannelEntry is one entry as a grant; one asking for no verb is none.
+func reachOfChannelEntry(kind, label string, m *pb.ChannelEntry) (Reach, bool) {
+	if len(m.GetOps()) == 0 {
+		return Reach{}, false
+	}
+	r := Reach{Kind: kind, Label: label}
+	r.Ops = slices.Clone(m.GetOps())
+	r.Name = m.GetName()
+	r.Namespace = m.GetNamespace()
+	r.Timeout = time.Duration(m.GetTimeout())
+	slices.Sort(r.Ops)
+	return r, true
+}
+
+// reachOfDatabaseEntry is one entry as a grant; one asking for no verb is none.
+func reachOfDatabaseEntry(kind, label string, m *pb.DatabaseEntry) (Reach, bool) {
+	if len(m.GetOps()) == 0 {
+		return Reach{}, false
+	}
+	r := Reach{Kind: kind, Label: label}
+	r.Ops = slices.Clone(m.GetOps())
+	r.Name = m.GetName()
+	r.Namespace = m.GetNamespace()
+	r.Timeout = time.Duration(m.GetTimeout())
+	slices.Sort(r.Ops)
+	return r, true
+}
+
+// reachOfFunctionEntry is one entry as a grant; one asking for no verb is none.
+func reachOfFunctionEntry(kind, label string, m *pb.FunctionEntry) (Reach, bool) {
+	if len(m.GetOps()) == 0 {
+		return Reach{}, false
+	}
+	r := Reach{Kind: kind, Label: label}
+	r.Ops = slices.Clone(m.GetOps())
+	r.Name = m.GetName()
+	r.Namespace = m.GetNamespace()
+	r.Timeout = time.Duration(m.GetTimeout())
+	slices.Sort(r.Ops)
+	return r, true
+}
+
+// reachOfMcpEntry is one entry as a grant; one asking for no verb is none.
+func reachOfMcpEntry(kind, label string, m *pb.McpEntry) (Reach, bool) {
+	if len(m.GetOps()) == 0 {
+		return Reach{}, false
+	}
+	r := Reach{Kind: kind, Label: label}
+	r.Ops = slices.Clone(m.GetOps())
+	r.Name = m.GetName()
+	r.Namespace = m.GetNamespace()
+	r.Timeout = time.Duration(m.GetTimeout())
+	r.Tools = slices.Clone(m.GetTools())
+	slices.Sort(r.Ops)
+	return r, true
+}
+
+// reachOfModelEntry is one entry as a grant; one asking for no verb is none.
+func reachOfModelEntry(kind, label string, m *pb.ModelEntry) (Reach, bool) {
+	if len(m.GetOps()) == 0 {
+		return Reach{}, false
+	}
+	r := Reach{Kind: kind, Label: label}
+	r.Ops = slices.Clone(m.GetOps())
+	r.Name = m.GetName()
+	r.Namespace = m.GetNamespace()
+	r.Timeout = time.Duration(m.GetTimeout())
+	slices.Sort(r.Ops)
+	return r, true
+}
+
+// reachOfSandboxEntry is one entry as a grant; one asking for no verb is none.
+func reachOfSandboxEntry(kind, label string, m *pb.SandboxEntry) (Reach, bool) {
+	if len(m.GetOps()) == 0 {
+		return Reach{}, false
+	}
+	r := Reach{Kind: kind, Label: label}
+	r.Ops = slices.Clone(m.GetOps())
+	r.Name = m.GetName()
+	r.Namespace = m.GetNamespace()
+	r.Timeout = time.Duration(m.GetTimeout())
+	slices.Sort(r.Ops)
+	return r, true
+}
+
+// reachOfSecretEntry is one entry as a grant; one asking for no verb is none.
+func reachOfSecretEntry(kind, label string, m *pb.SecretEntry) (Reach, bool) {
+	if len(m.GetOps()) == 0 {
+		return Reach{}, false
+	}
+	r := Reach{Kind: kind, Label: label}
+	r.Ops = slices.Clone(m.GetOps())
+	r.Name = m.GetName()
+	r.Namespace = m.GetNamespace()
+	r.Timeout = time.Duration(m.GetTimeout())
+	slices.Sort(r.Ops)
+	return r, true
+}
+
+// reachOfStorageEntry is one entry as a grant; one asking for no verb is none.
+func reachOfStorageEntry(kind, label string, m *pb.StorageEntry) (Reach, bool) {
+	if len(m.GetOps()) == 0 {
+		return Reach{}, false
+	}
+	r := Reach{Kind: kind, Label: label}
+	r.Ops = slices.Clone(m.GetOps())
+	r.Name = m.GetName()
+	r.Namespace = m.GetNamespace()
+	r.Timeout = time.Duration(m.GetTimeout())
+	slices.Sort(r.Ops)
+	return r, true
+}
+
+// reachOfStreamEntry is one entry as a grant; one asking for no verb is none.
+func reachOfStreamEntry(kind, label string, m *pb.StreamEntry) (Reach, bool) {
+	if len(m.GetOps()) == 0 {
+		return Reach{}, false
+	}
+	r := Reach{Kind: kind, Label: label}
+	r.Ops = slices.Clone(m.GetOps())
+	r.Name = m.GetName()
+	r.Namespace = m.GetNamespace()
+	r.Timeout = time.Duration(m.GetTimeout())
+	r.DeliverPort = m.GetDeliver().GetPort()
+	r.DeliverPath = m.GetDeliver().GetPath()
+	slices.Sort(r.Ops)
+	return r, true
+}
+
+// reachOfSyncEntry is one entry as a grant; one asking for no verb is none.
+func reachOfSyncEntry(kind, label string, m *pb.SyncEntry) (Reach, bool) {
+	if len(m.GetOps()) == 0 {
+		return Reach{}, false
+	}
+	r := Reach{Kind: kind, Label: label}
+	r.Ops = slices.Clone(m.GetOps())
+	r.Name = m.GetName()
+	r.Namespace = m.GetNamespace()
+	r.Timeout = time.Duration(m.GetTimeout())
+	r.DeliverPort = m.GetDeliver().GetPort()
+	r.DeliverPath = m.GetDeliver().GetPath()
+	slices.Sort(r.Ops)
+	return r, true
+}
+
+// reachOfVolumeEntry is one entry as a grant; one asking for no verb is none.
+func reachOfVolumeEntry(kind, label string, m *pb.VolumeEntry) (Reach, bool) {
+	if len(m.GetOps()) == 0 {
+		return Reach{}, false
+	}
+	r := Reach{Kind: kind, Label: label}
+	r.Ops = slices.Clone(m.GetOps())
+	r.Name = m.GetName()
+	r.Namespace = m.GetNamespace()
+	r.Timeout = time.Duration(m.GetTimeout())
+	r.Path = m.GetPath()
+	slices.Sort(r.Ops)
+	return r, true
+}
+
+// reachOfWorkerEntry is one entry as a grant; one asking for no verb is none.
+func reachOfWorkerEntry(kind, label string, m *pb.WorkerEntry) (Reach, bool) {
+	if len(m.GetOps()) == 0 {
+		return Reach{}, false
+	}
+	r := Reach{Kind: kind, Label: label}
+	r.Ops = slices.Clone(m.GetOps())
+	r.Name = m.GetName()
+	r.Namespace = m.GetNamespace()
+	r.Timeout = time.Duration(m.GetTimeout())
+	slices.Sort(r.Ops)
+	return r, true
+}
+
+// reachOfWorkflowEntry is one entry as a grant; one asking for no verb is none.
+func reachOfWorkflowEntry(kind, label string, m *pb.WorkflowEntry) (Reach, bool) {
+	if len(m.GetOps()) == 0 {
+		return Reach{}, false
+	}
+	r := Reach{Kind: kind, Label: label}
+	r.Ops = slices.Clone(m.GetOps())
+	r.Name = m.GetName()
+	r.Namespace = m.GetNamespace()
+	r.Timeout = time.Duration(m.GetTimeout())
+	slices.Sort(r.Ops)
+	return r, true
 }

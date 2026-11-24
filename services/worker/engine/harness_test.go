@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/libp2p/go-libp2p/core/host"
 	mocknet "github.com/libp2p/go-libp2p/p2p/net/mock"
 	"github.com/spf13/afero"
@@ -20,7 +21,9 @@ import (
 	"github.com/taubyte/tau/p2p/rpc"
 	"github.com/taubyte/tau/pkg/invoke"
 	"github.com/taubyte/tau/pkg/proto/codec"
+	pb "github.com/taubyte/tau/pkg/proto/gen/tau/project/v1"
 	"github.com/taubyte/tau/pkg/specs"
+	"github.com/taubyte/tau/pkg/tcc/object"
 	schema "github.com/taubyte/tau/pkg/tcc/taubyte/v2/schema"
 	"github.com/taubyte/tau/services/manifests"
 
@@ -152,14 +155,28 @@ func newHost(t testing.TB, mn mocknet.Mocknet) host.Host {
 func compiled(t testing.TB) []byte {
 	t.Helper()
 
-	b, err := json.Marshal(servable(t, catalogue(t)))
+	return encoded(t, servable(t, catalogue(t)))
+}
+
+// encoded is a compiled object as the bytes manifests holds.
+func encoded(t testing.TB, c *pb.Compiled) []byte {
+	t.Helper()
+	b, err := specs.Encode(c)
 	require.NoError(t, err)
 	return b
 }
 
+// mapped is a compile as its message.
+func mapped(t testing.TB, obj object.Object[object.Refrence]) *pb.Compiled {
+	t.Helper()
+	c, err := specs.Map(obj)
+	require.NoError(t, err)
+	return c
+}
+
 // catalogue is the fixture compiled and nothing else: what an author wrote,
 // including what this cloud refuses.
-func catalogue(t testing.TB) map[string]any {
+func catalogue(t testing.TB) *pb.Compiled {
 	t.Helper()
 
 	c, err := schema.New(
@@ -170,12 +187,23 @@ func catalogue(t testing.TB) map[string]any {
 
 	obj, _, err := c.Compile(context.Background())
 	require.NoError(t, err)
-	return obj.Flat()
+	return mapped(t, obj)
 }
 
 // publishedDocs is a project of its own, compiled by tcc from the documents given and
 // published as shop/prod, for a test about something the fixture does not hold.
 func publishedDocs(t testing.TB, docs map[string]string) *manifests.State {
+	t.Helper()
+
+	reg, err := manifests.NewState(manifests.WithStore(manifests.NewMemStore()))
+	require.NoError(t, err)
+	_, err = reg.Publish(t.Context(), manifests.Publication{Project: "shop", Environment: "prod", Revision: 1, Compiled: encoded(t, compiledDocs(t, docs))})
+	require.NoError(t, err)
+	return reg
+}
+
+// compiledDocs is a project of its own, compiled by tcc from the documents given.
+func compiledDocs(t testing.TB, docs map[string]string) *pb.Compiled {
 	t.Helper()
 
 	fs := afero.NewMemMapFs()
@@ -188,50 +216,53 @@ func publishedDocs(t testing.TB, docs map[string]string) *manifests.State {
 	require.NoError(t, err)
 	obj, _, err := c.Compile(context.Background())
 	require.NoError(t, err)
-	compiled, err := json.Marshal(obj.Flat())
-	require.NoError(t, err)
+	return mapped(t, obj)
+}
 
-	reg, err := manifests.NewState(manifests.WithStore(manifests.NewMemStore()))
+// authored is the resource of kind called "it", as an author declares it in
+// body, compiled with the documents beside it. A document carries no id: each is
+// given its own, from its path.
+func authored(t testing.TB, kind, body string, beside ...string) specs.Resource {
+	t.Helper()
+	docs := map[string]string{"/" + kind + "/it.yaml": body}
+	for i := 0; i+1 < len(beside); i += 2 {
+		docs[beside[i]] = beside[i+1]
+	}
+	for path, doc := range docs {
+		if !strings.HasSuffix(path, ".yaml") || path == "/project.yaml" {
+			continue
+		}
+		docs[path] = "id: " + uuid.NewSHA1(uuid.NameSpaceURL, []byte(path)).String() + "\n" + doc
+	}
+	p, err := specs.Of(compiledDocs(t, docs))
 	require.NoError(t, err)
-	_, err = reg.Publish(t.Context(), manifests.Publication{Project: "shop", Environment: "prod", Revision: 1, Compiled: compiled})
+	r, _, err := p.Resource(nil, kind, "it")
 	require.NoError(t, err)
-	return reg
+	return r
 }
 
 // servable removes what this cloud refuses of the fixture's services (instance
 // ceilings, liveness checks, a readiness function, a registry credential), so tests
 // can exercise ports, grants, scopes and the cache. unserved_test asserts the
 // refusals against the untouched fixture.
-func servable(t testing.TB, flat map[string]any) map[string]any {
+func servable(t testing.TB, c *pb.Compiled) *pb.Compiled {
 	t.Helper()
-
-	root, ok := flat["object"].(map[string]any)
-	require.True(t, ok)
-	services, ok := root[specs.KindService].(map[string]any)
-	require.True(t, ok)
+	root := c.GetObject()
+	require.NotEmpty(t, root.GetService())
 
 	// a registry credential is the package's, which every workload naming it carries
-	if packages, ok := root[specs.KindPackage].(map[string]any); ok {
-		for _, v := range packages {
-			if pkg, ok := v.(map[string]any); ok {
-				if source, ok := pkg["source"].(map[string]any); ok {
-					delete(source, "image_pull_secret")
-				}
-			}
+	for _, pkg := range root.GetPackage() {
+		if source := pkg.GetSource(); source != nil {
+			source.ImagePullSecretName, source.ImagePullSecretNamespace = "", ""
 		}
 	}
-
-	for _, v := range services {
-		app, ok := v.(map[string]any)
-		if !ok {
-			continue
-		}
-		delete(app, specs.ServiceKeyLiveness)
-		if readiness, ok := app[specs.ServiceKeyReadiness].(map[string]any); ok && readiness["kind"] == specs.ServiceReadinessKindFunction {
-			delete(app, specs.ServiceKeyReadiness)
+	for _, svc := range root.GetService() {
+		svc.Liveness = nil
+		if svc.GetReadiness().GetKind() == specs.ServiceReadinessKindFunction {
+			svc.Readiness = nil
 		}
 	}
-	return flat
+	return c
 }
 
 // countingManifests is manifests with a tally, so a test can say how many

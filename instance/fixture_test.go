@@ -1,12 +1,22 @@
 package instance
 
 import (
+	"strconv"
+	"strings"
+	"testing"
+
+	"github.com/google/uuid"
+	"github.com/spf13/afero"
+	"github.com/stretchr/testify/require"
+
 	"github.com/taubyte/tau/pkg/specs"
+	"github.com/taubyte/tau/pkg/tcc/taubyte/v2/schema"
 )
 
-// The smallest compiled project exercising the whole path, hand-written so the
-// wiring is readable in one screen. Its workload is a service on an image, which
-// somebody else built, so nothing has to build it for a node to resolve it.
+// The smallest projects exercising the whole path, declared as an author declares
+// them and compiled by tcc as a build compiles them. The workload of the first is a
+// service on an image, which somebody else built, so nothing has to build it for a
+// node to resolve it.
 
 const (
 	projectID = "09b83a85-a957-8020-b4be-3f4bc085572b"
@@ -18,56 +28,51 @@ const (
 	imagePackageID = "6e012f95-c051-8882-b456-e9d2e405fcd9"
 )
 
-func compiled() []byte {
-	return []byte(`{
-		"object": {
-			"id": "` + projectID + `",
-			"name": "shop",
-			"package": {
-				"` + imagePackageID + `": {"name": "image", "type": "oci",
-					"source": {"kind": "image", "image": "ghcr.io/acme/checkout:1"}}
-			},
-			"service": {
-				"6dfadd7a-8f79-882d-b5d2-099f33c4c7d8": {
-					"name": "checkout",
-					"package": {"name": "` + imagePackageID + `"},
-					"ports": {"http": {"number": 8080}}
-				}
-			},
-			"gateway": {
-				"2b9fa01e-0ba2-8ba4-810a-df7fc5c1ae45": {
-					"name": "shop",
-					"routing": "routes",
-					"routes": [{
-						"path": "/", "match": "prefix",
-						"handler": {"kind": "service", "name": "checkout", "port": "http"}
-					}]
-				}
-			},
-			"zone": {
-				"ef9d2190-bc23-8f1f-b2bd-795167dbb307": {
-					"name": "example-com",
-					"fqdn": "example.com",
-					"inject": [{"name": "shop", "to": {"kind": "gateway", "gateway": "shop"}}]
-				}
-			}
-		},
-		"indexes": {
-			"projects/` + projectID + `/package/image/links": [
-				"branches/main/projects/` + projectID + `/package/` + imagePackageID + `"],
-			"projects/` + projectID + `/service/checkout/links": [
-				"branches/main/projects/` + projectID + `/service/6dfadd7a-8f79-882d-b5d2-099f33c4c7d8"],
-			"projects/` + projectID + `/gateway/shop/links": [
-				"branches/main/projects/` + projectID + `/gateway/2b9fa01e-0ba2-8ba4-810a-df7fc5c1ae45"],
-			"projects/` + projectID + `/zone/example-com/links": [
-				"branches/main/projects/` + projectID + `/zone/ef9d2190-bc23-8f1f-b2bd-795167dbb307"],
-			"generated/` + projectID + `/shop/links": [
-				"branches/main/projects/` + projectID + `/gateway/2b9fa01e-0ba2-8ba4-810a-df7fc5c1ae45"],
-			"hosts/` + projectID + `/com.example.shop/links": [
-				"branches/main/projects/` + projectID + `/gateway/2b9fa01e-0ba2-8ba4-810a-df7fc5c1ae45",
-				"branches/main/projects/` + projectID + `/zone/ef9d2190-bc23-8f1f-b2bd-795167dbb307"]
+const projectYAML = "name: shop\nenvironments:\n    prod:\n        branches: [\"*\"]\n"
+
+// compiledFrom is a project's yaml, by path, compiled by tcc as a build compiles
+// it, as the bytes manifests holds. A document that names no id is given one of
+// its path's.
+func compiledFrom(t testing.TB, docs map[string]string) []byte {
+	t.Helper()
+	fs := afero.NewMemMapFs()
+	for path, doc := range docs {
+		if path != "/project.yaml" && !strings.HasPrefix(doc, "id: ") {
+			doc = "id: " + uuid.NewSHA1(uuid.NameSpaceURL, []byte(path)).String() + "\n" + doc
 		}
-	}`)
+		require.NoError(t, afero.WriteFile(fs, path, []byte(doc), 0o644))
+	}
+	c, err := schema.New(schema.WithVirtual(fs, "/"), schema.WithBranch("main"), schema.WithProject(projectID))
+	require.NoError(t, err)
+	obj, _, err := c.Compile(t.Context())
+	require.NoError(t, err)
+	mapped, err := specs.Map(obj)
+	require.NoError(t, err)
+	b, err := specs.Encode(mapped)
+	require.NoError(t, err)
+	return b
+}
+
+// onAnImage is a service on the image package, its ports as written.
+func onAnImage(ports string) string {
+	return "package:\n    name: image\n" + ports + "execution:\n    memory: 64MB\nscale:\n    min: 1\n    max: 1\n"
+}
+
+func imageOf(image string) string {
+	return "id: " + imagePackageID + "\ntype: oci\nsource:\n    image: " + image + "\n"
+}
+
+func compiled(t testing.TB) []byte {
+	t.Helper()
+	return compiledFrom(t, map[string]string{
+		"/project.yaml":          projectYAML,
+		"/package/image.yaml":    imageOf("ghcr.io/acme/checkout:1"),
+		"/service/checkout.yaml": "id: 6dfadd7a-8f79-882d-b5d2-099f33c4c7d8\n" + onAnImage("ports:\n    http:\n        number: 8080\n"),
+		"/gateway/shop.yaml": "id: 2b9fa01e-0ba2-8ba4-810a-df7fc5c1ae45\nroutes:\n    - path: /\n      match: prefix\n" +
+			"      handler:\n          service:\n              name: checkout\n              port: http\n",
+		"/zone/example-com.yaml": "id: ef9d2190-bc23-8f1f-b2bd-795167dbb307\nfqdn: example.com\ninject:\n" +
+			"    - name: shop\n      to:\n          gateway: shop\n",
+	})
 }
 
 func workerTarget() specs.Address {
@@ -76,27 +81,20 @@ func workerTarget() specs.Address {
 
 // builtByThePlatform is a project whose one function runs a package the platform
 // builds, so the only seam it needs is the plm service's.
-func builtByThePlatform() []byte {
-	return []byte(`{
-		"object": {
-			"id": "` + projectID + `",
-			"name": "shop",
-			"package": {
-				"` + codePackageID + `": {"name": "code", "type": "wasm"}
-			},
-			"function": {
-				"6dfadd7a-8f79-882d-b5d2-099f33c4c7d8": {
-					"name": "built",
-					"execution": {"call": "handle", "memory": 33554432},
-					"package": {"name": "` + codePackageID + `"}
-				}
-			}
-		},
-		"indexes": {
-			"projects/` + projectID + `/package/code/links": [
-				"branches/main/projects/` + projectID + `/package/` + codePackageID + `"],
-			"projects/` + projectID + `/function/built/links": [
-				"branches/main/projects/` + projectID + `/function/6dfadd7a-8f79-882d-b5d2-099f33c4c7d8"]
-		}
-	}`)
+func builtByThePlatform(t testing.TB) []byte {
+	t.Helper()
+	return compiledFrom(t, map[string]string{
+		"/project.yaml":        projectYAML,
+		"/package/code.yaml":   "id: " + codePackageID + "\ntype: wasm\n",
+		"/function/built.yaml": "id: 6dfadd7a-8f79-882d-b5d2-099f33c4c7d8\npackage:\n    name: code\nexecution:\n    call: handle\n    timeout: 5s\n    memory: 32MB\n",
+	})
+}
+
+// quoted is lines as a yaml list, each quoted.
+func quoted(lines []string) string {
+	var out strings.Builder
+	for _, l := range lines {
+		out.WriteString("    - " + strconv.Quote(l) + "\n")
+	}
+	return out.String()
 }

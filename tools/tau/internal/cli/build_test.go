@@ -17,6 +17,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	plmv1 "github.com/taubyte/tau/pkg/proto/gen/tau/plm/v1"
+	projectpb "github.com/taubyte/tau/pkg/proto/gen/tau/project/v1"
 	"github.com/taubyte/tau/pkg/vault"
 	"github.com/taubyte/tau/services/plm/artifact"
 	"github.com/taubyte/tau/tools/tau/internal/project"
@@ -324,9 +325,8 @@ func TestABuildAgainstThePublishedConfiguration(t *testing.T) {
 	r := x.run("build", x.dir, "--published")
 	require.NotZero(t, r.code, "nothing is published yet")
 
-	compiled := compiledOf(t, x)
 	x.link(issued)
-	x.f.published[issued+"/prod"] = []byte(strings.Replace(string(compiled), "cat ../shared/greeting", "printf published", 1))
+	x.f.published[issued+"/prod"] = compiledDeclaring(t, x, "cat ../shared/greeting", "printf published")
 	var out buildOutput
 	require.NoError(t, json.Unmarshal([]byte(x.ok("build", x.dir, "--published", "-o", "json")), &out))
 	product, err := os.ReadFile(filepath.Join(x.dir, out.Built[0].File))
@@ -334,7 +334,7 @@ func TestABuildAgainstThePublishedConfiguration(t *testing.T) {
 	require.Equal(t, "published", string(product))
 	require.Empty(t, x.f.queued, "and it is handed to nothing")
 
-	x.f.published["other/prod"] = []byte("not json")
+	x.f.published["other/prod"] = []byte("not a compiled object")
 	r = x.run("build", x.dir, "--published", "--project", "other")
 	require.NotZero(t, r.code)
 	require.Contains(t, r.stderr, "reading prod's compiled configuration")
@@ -352,6 +352,33 @@ func compiledOf(t *testing.T, x *tester) []byte {
 	compiled, err := p.Compiled(t.Context(), "main", "prod")
 	require.NoError(t, err)
 	return compiled
+}
+
+// compiledDeclaring is the project compiled with its package declaring was as
+// now, the tree on disk left as it was.
+func compiledDeclaring(t *testing.T, x *tester, was, now string) []byte {
+	t.Helper()
+	pkg := filepath.Join(x.dir, "package", "hello-code.yaml")
+	body, err := os.ReadFile(pkg)
+	require.NoError(t, err)
+	require.Contains(t, string(body), was)
+	require.NoError(t, os.WriteFile(pkg, []byte(strings.Replace(string(body), was, now, 1)), 0o644))
+	defer func() { require.NoError(t, os.WriteFile(pkg, body, 0o644)) }()
+	return compiledOf(t, x)
+}
+
+// sourcedFrom is compiled with every package's git source replaced by git: one
+// no compile produces, since the vocabulary refuses a source that is no URL.
+func sourcedFrom(t *testing.T, compiled []byte, git string) []byte {
+	t.Helper()
+	c := &projectpb.Compiled{}
+	require.NoError(t, c.UnmarshalVT(compiled))
+	for _, p := range c.GetObject().GetPackage() {
+		p.GetSource().Git = git
+	}
+	out, err := c.MarshalVT()
+	require.NoError(t, err)
+	return out
 }
 
 func TestABuildWhoseEngineFails(t *testing.T) {
@@ -441,7 +468,7 @@ func TestACodeRepositoryBuildsAgainstWhatIsPublished(t *testing.T) {
 	require.Contains(t, r.stderr, `"feature" feeds no deployment`)
 	x.ok("build", code, "--project", id, "--branch", "feature", "--env", "prod")
 
-	x.f.published[id+"/prod"] = []byte(strings.Replace(string(compiledOf(t, x)), "https://github.com/acme/lib", "not a url", 1))
+	x.f.published[id+"/prod"] = sourcedFrom(t, compiledOf(t, x), "not a url")
 	r = x.run("build", code, "--project", id)
 	require.NotZero(t, r.code)
 	require.Contains(t, r.stderr, "which is not a repository")

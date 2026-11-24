@@ -1,7 +1,6 @@
 package instance
 
 import (
-	"encoding/json"
 	"slices"
 	"testing"
 	"time"
@@ -119,7 +118,7 @@ func TestAWorkerFindsARegisterOnAnotherNode(t *testing.T) {
 	_, compute := nodes[0], nodes[1]
 
 	_, err := held[0].manifests.Local().Publish(t.Context(), manifests.Publication{
-		Project: "shop", Environment: "prod", Revision: 1, Compiled: compiled(),
+		Project: "shop", Environment: "prod", Revision: 1, Compiled: compiled(t),
 	})
 	require.NoError(t, err)
 
@@ -141,7 +140,7 @@ func TestAGatewayReachesAWorkerOnAnotherNode(t *testing.T) {
 
 	_, err := held[0].manifests.Local().Publish(t.Context(), manifests.Publication{
 		Project: "shop", Environment: "prod", Revision: 1,
-		Compiled: compiled(), Hosts: []string{"shop.example.com"},
+		Compiled: compiled(t), Hosts: []string{"shop.example.com"},
 	})
 	require.NoError(t, err)
 
@@ -169,7 +168,7 @@ func TestAWarmWorkerIsAdvertised(t *testing.T) {
 	registry, compute := nodes[0], nodes[1]
 
 	_, err := held[0].manifests.Local().Publish(t.Context(), manifests.Publication{
-		Project: "shop", Environment: "prod", Revision: 1, Compiled: compiled(),
+		Project: "shop", Environment: "prod", Revision: 1, Compiled: compiled(t),
 	})
 	require.NoError(t, err)
 	finds(t, compute, manifests.Protocol)
@@ -191,7 +190,7 @@ func TestOneNodeRunningEverythingNeedsNoStream(t *testing.T) {
 	_, held := fleet(t, mn, Config{})
 
 	_, err := held[0].manifests.Local().Publish(t.Context(), manifests.Publication{
-		Project: "shop", Environment: "prod", Revision: 1, Compiled: compiled(),
+		Project: "shop", Environment: "prod", Revision: 1, Compiled: compiled(t),
 	})
 	require.NoError(t, err)
 
@@ -207,7 +206,7 @@ func TestABuiltResourceNothingHasBuiltIsRefused(t *testing.T) {
 	require.NoError(t, n.Start(t.Context()))
 
 	_, err := nHas.manifests.Local().Publish(t.Context(), manifests.Publication{
-		Project: "shop", Environment: "prod", Revision: 1, Compiled: builtByThePlatform(),
+		Project: "shop", Environment: "prod", Revision: 1, Compiled: builtByThePlatform(t),
 	})
 	require.NoError(t, err)
 
@@ -232,27 +231,12 @@ const kvDatabaseID = "8746407d-ca47-8679-b1b1-2b8ac435f075"
 
 // withKvDatabase is a compiled project holding one, so the service reads a real
 // declaration rather than being told what it is.
-func withKvDatabase() []byte {
-	doc := map[string]any{
-		"object": map[string]any{
-			"id": "09b83a85-a957-8020-b4be-3f4bc085572b", "name": "shop",
-			"database": map[string]any{
-				kvDatabaseID: map[string]any{
-					"name": "sessions", "type": "kv",
-					"kv": map[string]any{"engine": "distributed", "consensus": "crdt"},
-				},
-			},
-		},
-		"indexes": map[string]any{
-			"projects/09b83a85-a957-8020-b4be-3f4bc085572b/database/sessions/links": []any{
-				"branches/main/projects/09b83a85-a957-8020-b4be-3f4bc085572b/database/" + kvDatabaseID},
-		},
-	}
-	raw, err := json.Marshal(doc)
-	if err != nil {
-		panic(err)
-	}
-	return raw
+func withKvDatabase(t testing.TB) []byte {
+	t.Helper()
+	return compiledFrom(t, map[string]string{
+		"/project.yaml":           projectYAML,
+		"/database/sessions.yaml": "id: " + kvDatabaseID + "\nkv:\n    distributed:\n        consensus: crdt\n        size: 64MB\n",
+	})
 }
 
 func TestADatabaseServiceIsReachableFromAnotherNode(t *testing.T) {
@@ -264,7 +248,7 @@ func TestADatabaseServiceIsReachableFromAnotherNode(t *testing.T) {
 	holder, caller := nodes[0], nodes[1]
 
 	_, err := held[0].manifests.Local().Publish(t.Context(), manifests.Publication{
-		Project: "shop", Environment: "prod", Revision: 1, Compiled: withKvDatabase(),
+		Project: "shop", Environment: "prod", Revision: 1, Compiled: withKvDatabase(t),
 	})
 	require.NoError(t, err)
 

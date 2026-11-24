@@ -2,7 +2,6 @@ package primitives
 
 import (
 	"context"
-	"encoding/json"
 	"strings"
 	"testing"
 	"time"
@@ -24,15 +23,10 @@ func holds(h *harness, id string) bool {
 	return ok
 }
 
-// redeployed publishes the fixture again as revision, with edit made to it first.
-func redeployed(t *testing.T, n *network, revision uint64, edit func(object map[string]any)) {
+// redeployed publishes compiled as revision.
+func redeployed(t *testing.T, n *network, revision uint64, compiled []byte) {
 	t.Helper()
-	var doc map[string]any
-	require.NoError(t, json.Unmarshal(compiled(), &doc))
-	edit(doc["object"].(map[string]any))
-	raw, err := json.Marshal(doc)
-	require.NoError(t, err)
-	n.reg.Publish(t, manifests.Publication{Project: projectID, Environment: "prod", Revision: revision, Compiled: raw})
+	n.reg.Publish(t, manifests.Publication{Project: projectID, Environment: "prod", Revision: revision, Compiled: compiled})
 }
 
 // getter is either arm a cache is read through.
@@ -217,9 +211,7 @@ func TestARedeployCountsTheSameEntriesUnderTheNewCeiling(t *testing.T) {
 	require.ErrorIs(t, err, ErrTooLarge)
 	require.ErrorIs(t, err, wasmtier.ErrTooLarge, "a cache's own arm for a value larger than it")
 
-	redeployed(t, n, 2, func(object map[string]any) {
-		object["cache"].(map[string]any)[hotID].(map[string]any)["size"] = float64(256)
-	})
+	redeployed(t, n, 2, compiledWith(t, "256B"))
 	require.Eventually(t, func() bool { return h.Local().CachePut(ctx, hot, "big", big) == nil },
 		10*time.Second, 10*time.Millisecond, "the new ceiling was never read")
 	require.Equal(t, "v", value(t, h.Local(), hot, "k"), "the entries outlived the redeploy")

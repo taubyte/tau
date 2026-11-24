@@ -71,13 +71,9 @@ var (
 
 	sshRefused = excuse{handled, "a session an ssh gateway routes. plm refuses a project declaring one by name (ErrNotServed): nothing runs an ssh gateway yet, so its name would answer and nothing would."}
 
-	certificateNamesAudited = excuse{notServed, "the names a certificate covers. Nothing orders by the resource yet: cm orders one name at a time, as a gateway serves it, and the audit has checked each served name is one of these (checkCertificates). Every name is still ordered before it is served, one order each: slower, never wrong."}
-
 	deadLetterScopeConsumed = excuse{handled, "the namespace half of a dead-letter reference. The compile resolved the name to another queue's ID, so the scope was consumed resolving it."}
 
 	streamingStorageRefused = excuse{handled, "the lifetime of a streaming storage's entries. worker refuses any storage whose type is not `object` by name (unservableKind), so this branch's only field is never served weaker than written — it is never served."}
-
-	replicationRaftOnly = excuse{handled, "whether a cache keeps a copy on every peer. The vocabulary says it is only a question under raft consensus, because crdt and gossip both put a copy on every peer whatever it says - and worker refuses a raft cache by name (unservableKind), so the one branch where this field decides anything is never served."}
 
 	agentLowered = excuse{handled, "consumed by the agent's lowering: limits/timeout and limits/memory become the loop function's execution/timeout and execution/memory, and the memory block becomes a vector database's dimensions and size. The interpreter keeps its lowering terms unexported, so this test cannot see that consumption."}
 
@@ -110,14 +106,12 @@ var unread = map[string]excuse{
 
 	"sync/queue/dead_letter/namespace": deadLetterScopeConsumed,
 	"proxy/tls/default/namespace":      certificateScopeConsumed,
-	"certificate/names":                certificateNamesAudited,
 
 	"zone/to/kind":           injectWalked,
 	"zone/to/gateway":        injectWalked,
 	"zone/to/website":        injectWalked,
 	"zone/to/proxy":          injectWalked,
 	"zone/to/namespace":      injectWalked,
-	"zone/srv":               injectWalked,
 	"zone/updater/name":      externalZoneRefused,
 	"zone/updater/namespace": externalZoneRefused,
 	"smtp/domain":            smtpRefused,
@@ -135,7 +129,6 @@ var unread = map[string]excuse{
 	"ssh/target/port":        sshRefused,
 	"ssh/user":               sshRefused,
 
-	"cache/replicated":      replicationRaftOnly,
 	"storage/streaming/ttl": streamingStorageRefused,
 
 	"agent/limits/timeout":            agentLowered,
@@ -191,6 +184,7 @@ var readers = map[string][]string{
 	// its own kind - see the file docs, which say why.
 	"services/database/declarations.go":   {"database"},
 	"services/primitives/declarations.go": {"sync"},
+	"services/primitives/cache.go":        {"cache"},
 
 	// A gateway's server. bus.go is the arm that serves a bus reached through
 	// one, and it reads the bus.
@@ -964,7 +958,7 @@ func nameOf(e ast.Expr) (string, bool) {
 
 // typedFields is the compiled keys a kind's generated reader decodes AND a
 // consumer of that reader names. The field-to-key map comes out of the generated
-// ReadX itself, so a regenerated reader moves both halves at once.
+// types and their key constants, so a regeneration moves both halves at once.
 func typedFields(t *testing.T, root, kind string) map[string]bool {
 	consumers, ok := exposed[kind]
 	if !ok {
@@ -1010,99 +1004,31 @@ func typedFields(t *testing.T, root, kind string) map[string]bool {
 
 // generatedKeys is every compiled key a generated reader decodes, by the field
 // a consumer names it through: `Fqdn` for a kind's own field, `Resolver.Name`
-// for one inside a block, and the same for an entry's. It follows the reader
-// into the block and entry readers it calls, carrying the prefix an entry is
-// read under (`r.Sub("ports", name)`, `range r.List("steps")`).
+// for one inside a block, and the same for an entry's, which is read under its
+// field's key.
 func generatedKeys(file *ast.File, reader string) map[string]string {
-	funcs := map[string]*ast.FuncDecl{}
-	for _, declared := range file.Decls {
-		if function, ok := declared.(*ast.FuncDecl); ok {
-			funcs[function.Name.Name] = function
-		}
-	}
-	literal := func(call *ast.CallExpr) []string {
-		var out []string
-		for _, arg := range call.Args {
-			if text, ok := stringLit(arg); ok {
-				out = append(out, text)
-			}
-		}
-		return out
-	}
-
+	types := readGenerated(file)
 	keys := map[string]string{}
-	var walk func(name string, prefix []string, qualifier string, depth int)
-	walk = func(name string, prefix []string, qualifier string, depth int) {
-		function, ok := funcs[name]
-		if !ok || depth > 8 {
+	var walk func(typ string, prefix []string, qualifier string, depth int)
+	walk = func(typ string, prefix []string, qualifier string, depth int) {
+		if depth > 8 {
 			return
 		}
-		lists := map[string][]string{}
-		ast.Inspect(function, func(node ast.Node) bool {
-			if loop, ok := node.(*ast.RangeStmt); ok {
-				if call, ok := loop.X.(*ast.CallExpr); ok {
-					if value, ok := loop.Value.(*ast.Ident); ok {
-						lists[value.Name] = literal(call)
-					}
-				}
+		for name, field := range types[typ] {
+			if field.leaf == nil {
+				walk(field.sub, append(append([]string{}, prefix...), field.prefix...), qualifier+name+".", depth+1)
+				continue
 			}
-			assign, ok := node.(*ast.AssignStmt)
-			if !ok || len(assign.Lhs) == 0 {
-				return true
+			key := strings.Join(append(append([]string{}, prefix...), field.leaf...), "/")
+			qualified := strings.Split(qualifier+name, ".")
+			keys[strings.Join(qualified, ".")] = key
+			if n := len(qualified); n > 2 {
+				// What a consumer can spell in one selector chain.
+				keys[strings.Join(qualified[n-2:], ".")] = key
 			}
-			target := assign.Lhs[0]
-			if index, ok := target.(*ast.IndexExpr); ok {
-				target = index.X
-			}
-			field, ok := target.(*ast.SelectorExpr)
-			if !ok {
-				return true
-			}
-			for _, right := range assign.Rhs {
-				ast.Inspect(right, func(node ast.Node) bool {
-					call, ok := node.(*ast.CallExpr)
-					if !ok {
-						return true
-					}
-					callee, ok := call.Fun.(*ast.Ident)
-					if ok && strings.HasPrefix(callee.Name, "Read") && len(call.Args) == 1 {
-						inner := prefix
-						switch arg := call.Args[0].(type) {
-						case *ast.CallExpr:
-							inner = append(append([]string{}, prefix...), literal(arg)...)
-						case *ast.Ident:
-							if under, ok := lists[arg.Name]; ok {
-								inner = append(append([]string{}, prefix...), under...)
-							}
-						}
-						walk(callee.Name, inner, qualifier+field.Sel.Name+".", depth+1)
-						return false
-					}
-					method, ok := call.Fun.(*ast.SelectorExpr)
-					if !ok {
-						return true
-					}
-					// A PRESENCE TEST IS NOT A VALUE: Declared says a block was
-					// written, and naming it reads none of the block's fields.
-					if method.Sel.Name == "Has" {
-						return false
-					}
-					for _, path := range pathsOf(call, nil, nil) {
-						key := strings.Join(append(append([]string{}, prefix...), path...), "/")
-						qualified := strings.Split(qualifier+field.Sel.Name, ".")
-						keys[strings.Join(qualified, ".")] = key
-						if n := len(qualified); n > 2 {
-							// What a consumer can spell in one selector chain.
-							keys[strings.Join(qualified[n-2:], ".")] = key
-						}
-					}
-					return false
-				})
-			}
-			return true
-		})
+		}
 	}
-	walk(reader, nil, "", 0)
+	walk(strings.TrimPrefix(reader, "Read"), nil, "", 0)
 	return keys
 }
 

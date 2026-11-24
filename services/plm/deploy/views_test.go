@@ -2,14 +2,16 @@ package deploy_test
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
+	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 
 	"github.com/stretchr/testify/require"
 
+	pb "github.com/taubyte/tau/pkg/proto/gen/tau/project/v1"
 	schema "github.com/taubyte/tau/pkg/tcc/taubyte/v2/schema"
 	"github.com/taubyte/tau/services/manifests"
 	"github.com/taubyte/tau/services/plm/deploy"
@@ -44,11 +46,21 @@ func heldIn(t *testing.T, r *manifests.State, region string) []string {
 	require.NoError(t, err)
 	body, err := r.Object(t.Context(), v.Object)
 	require.NoError(t, err)
-	var obj map[string]any
-	require.NoError(t, json.Unmarshal(body, &obj))
-	var out []string
-	for _, res := range schema.Resources(obj) {
-		out = append(out, res.ID)
+	c := new(pb.Compiled)
+	require.NoError(t, c.UnmarshalVT(body))
+	return cachesIn(c.GetObject())
+}
+
+// cacheHolder is a scope of a compiled project: the root, or a namespace.
+type cacheHolder interface {
+	GetCache() map[string]*pb.Cache
+	GetNamespace() map[string]*pb.Namespace
+}
+
+func cachesIn(scope cacheHolder) []string {
+	out := slices.Collect(maps.Keys(scope.GetCache()))
+	for _, ns := range scope.GetNamespace() {
+		out = append(out, cachesIn(ns)...)
 	}
 	return out
 }

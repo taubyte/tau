@@ -1,13 +1,12 @@
 package engine
 
 import (
-	"encoding/json"
 	"testing"
-	"time"
 
 	"github.com/stretchr/testify/require"
 
 	"github.com/taubyte/tau/pkg/invoke"
+	pb "github.com/taubyte/tau/pkg/proto/gen/tau/project/v1"
 	"github.com/taubyte/tau/pkg/specs"
 )
 
@@ -17,9 +16,7 @@ import (
 // untouched is the fixture as the author wrote it, servable or not.
 func untouched(t *testing.T) *specs.Project {
 	t.Helper()
-	b, err := json.Marshal(catalogue(t))
-	require.NoError(t, err)
-	p, err := specs.Load(b)
+	p, err := specs.Of(catalogue(t))
 	require.NoError(t, err)
 	return p
 }
@@ -82,38 +79,43 @@ func judge(t *testing.T, runtime, kind string, r specs.Resource) (invoke.Spec, e
 // judgeRunning is judge for a workload whose package says something of its own.
 func judgeRunning(t *testing.T, runtime, kind string, r specs.Resource, pkg ranPackage) (invoke.Spec, error) {
 	t.Helper()
-	p, err := specs.Load([]byte(`{"object":{"id":"Qmp"}}`))
+	p, err := specs.Of(&pb.Compiled{Object: &pb.Root{Id: "Qmp"}})
 	require.NoError(t, err)
 	spec := invoke.Spec{Runtime: runtime}
 	return spec, appliedWith(&spec, Target{Kind: kind, Name: "x"}, p, r, pkg, specs.ReadWorkloadBlock(r))
 }
 
 func TestACPUCeilingOnTheWasmTierIsRefused(t *testing.T) {
-	_, err := judge(t, "wasm", specs.KindFunction, specs.Resource{"execution": map[string]any{"cpu": float64(250)}})
+	_, err := judge(t, "wasm", specs.KindFunction, authored(t, specs.KindFunction, "package:\n    name: code\nexecution:\n    timeout: 5s\n    cpu: 250\n    memory: 8MB\n", wasmCode...))
 	require.ErrorIs(t, err, ErrUnserved)
 	require.ErrorContains(t, err, "execution.cpu is 250 millicores, and the wasm tier")
 
-	_, err = judge(t, "wasm", specs.KindFunction, specs.Resource{"execution": map[string]any{"memory": float64(1 << 20)}})
+	_, err = judge(t, "wasm", specs.KindFunction, authored(t, specs.KindFunction, "package:\n    name: code\nexecution:\n    timeout: 5s\n    memory: 1MB\n", wasmCode...))
 	require.NoError(t, err, "no ceiling, nothing to refuse")
 }
 
+// serviceYAML is a service with nothing beyond what one must declare.
+const serviceYAML = "package:\n    name: code\nexecution:\n    memory: 8MB\nscale:\n    min: 1\n    max: 1\n"
+
+// THE COMPILER WRITES A LIVENESS BLOCK NOBODY DID: its failures default to 3.
 func TestADefaultedLivenessBlockIsNotRefused(t *testing.T) {
-	_, err := judge(t, runtimeContainer, specs.KindService, specs.Resource{
-		"liveness": map[string]any{"failures": float64(3)},
-	})
+	plain := authored(t, specs.KindService, serviceYAML, warpCode...)
+	liveness := specs.ReadService(plain).Liveness
+	require.Equal(t, int64(3), *liveness.Failures)
+	require.False(t, liveness.Declared)
+	_, err := judge(t, runtimeContainer, specs.KindService, plain)
 	require.NoError(t, err)
 
-	_, err = judge(t, runtimeContainer, specs.KindService, specs.Resource{
-		"liveness": map[string]any{"failures": float64(3), "kind": "function", "function": map[string]any{"name": "Qmcheck", "namespace": "/ops"}},
-	})
+	_, err = judge(t, runtimeContainer, specs.KindService, authored(t, specs.KindService, serviceYAML+"liveness:\n    function:\n        name: check\n        namespace: /ops\n",
+		append(warpCode, "/namespace/ops/meta.yaml", "name: ops\n",
+			"/namespace/ops/package/check-code.yaml", "type: wasm\n",
+			"/namespace/ops/function/check.yaml", "package:\n    name: check-code\nexecution:\n    timeout: 5s\n    memory: 8MB\n")...))
 	require.ErrorIs(t, err, ErrUnserved)
-	require.ErrorContains(t, err, "liveness (the function Qmcheck in /ops, replaced after 3 failures)")
+	require.ErrorContains(t, err, "liveness (the function check in /ops, replaced after 3 failures)")
 }
 
 func TestASandboxsOwnClockIsRefused(t *testing.T) {
-	_, err := judge(t, runtimeContainer, specs.KindSandbox, specs.Resource{
-		"lifetime": map[string]any{"idle": float64(10 * time.Minute)},
-	})
+	_, err := judge(t, runtimeContainer, specs.KindSandbox, authored(t, specs.KindSandbox, "package:\n    name: code\nexecution:\n    memory: 8MB\nlifetime:\n    idle: 10m\n", warpCode...))
 	require.ErrorIs(t, err, ErrUnserved)
 	require.ErrorContains(t, err, "lifetime (idle 10m0s, max none)")
 
@@ -135,37 +137,45 @@ func refusal(kind string, target specs.Resource) string {
 }
 
 func TestACheckpointBudgetIsRefusedAndTheDefaultsAreNot(t *testing.T) {
-	defaults := map[string]any{"interval": float64(time.Minute), "on_budget_exceeded": "alert"}
-	require.Empty(t, refusal(volumeKind, specs.Resource{"checkpoint": defaults}))
+	require.Empty(t, refusal(volumeKind, authored(t, volumeKind, "quota: 1GB\ncheckpoint:\n    interval: 1m\n    on_budget_exceeded: alert\n")))
 
-	budgeted := map[string]any{"interval": float64(time.Minute), "on_budget_exceeded": "freeze-writes", "rpo_budget": float64(5 * time.Minute)}
-	why := refusal(volumeKind, specs.Resource{"checkpoint": budgeted})
+	why := refusal(volumeKind, authored(t, volumeKind, "quota: 1GB\ncheckpoint:\n    interval: 1m\n    on_budget_exceeded: freeze-writes\n    rpo_budget: 5m\n"))
 	require.Contains(t, why, "rpo_budget of 5m0s")
 	require.Contains(t, why, "never freeze-writes")
 }
 
 func TestAnEncryptedCacheIsRefused(t *testing.T) {
-	require.Empty(t, refusal(cacheKind, specs.Resource{"consensus": "crdt"}))
-	why := refusal(cacheKind, specs.Resource{"consensus": "crdt", "encryption": map[string]any{"key": map[string]any{"name": "Qmkey"}}})
-	require.Contains(t, why, "encrypted with the secret Qmkey")
+	require.Empty(t, refusal(cacheKind, authored(t, cacheKind, "size: 1MB\nconsensus: crdt\n")))
+	encrypted := authored(t, cacheKind, "size: 1MB\nconsensus: crdt\nencryption:\n    key:\n        name: key\n", "/secret/key.yaml", "rotation: 720h\n")
+	key := specs.ReadCache(encrypted).Encryption.KeyName
+	require.NotEmpty(t, key)
+	require.Contains(t, refusal(cacheKind, encrypted), "encrypted with the secret "+key)
 }
 
 func TestWhatAWorkflowsDriversDoNotDoIsRefused(t *testing.T) {
 	reach := specs.Reach{Kind: workflowKind, Label: "checkout"}
-	step := func(call map[string]any) specs.Resource {
-		return specs.Resource{"steps": []any{map[string]any{"name": "reserve", "call": call}}}
+	workflow := func(top, call string) specs.Resource {
+		return authored(t, workflowKind, "start: reserve\n"+top+"steps:\n    - name: reserve\n      call:\n          function: f\n"+call,
+			append(wasmCode, "/function/f.yaml", "package:\n    name: code\nexecution:\n    timeout: 5s\n    memory: 8MB\n")...)
 	}
 
-	require.Empty(t, unservableWorkflow(reach, specs.ReadWorkflow(step(map[string]any{"function": "Qmf"}))))
-	require.Contains(t, unservableWorkflow(reach, specs.ReadWorkflow(specs.Resource{"concurrency": float64(50)})), "allows 50 runs in flight")
-	require.Contains(t, unservableWorkflow(reach, specs.ReadWorkflow(step(map[string]any{"function": "Qmf", "input": "order.lines"}))),
+	require.Empty(t, unservableWorkflow(reach, specs.ReadWorkflow(workflow("", ""))))
+	require.Contains(t, unservableWorkflow(reach, specs.ReadWorkflow(workflow("concurrency: 50\n", ""))), "allows 50 runs in flight")
+	require.Contains(t, unservableWorkflow(reach, specs.ReadWorkflow(workflow("", "          input: order.lines\n"))),
 		`hands step "reserve" the input "order.lines"`)
-	require.Contains(t, unservableWorkflow(reach, specs.ReadWorkflow(step(map[string]any{"function": "Qmf", "result": "reservation"}))),
+	require.Contains(t, unservableWorkflow(reach, specs.ReadWorkflow(workflow("", "          result: reservation\n"))),
 		`keeps step "reserve"'s answer as "reservation"`)
 
 	// AND THROUGH THE ONE DOOR A GRANT IS DECIDED AT.
-	require.Contains(t, refusal(workflowKind, specs.Resource{"concurrency": float64(2)}), "runs in flight")
+	require.Contains(t, refusal(workflowKind, workflow("concurrency: 2\n", "")), "runs in flight")
 }
+
+// wasmCode and warpCode are a package called code, for authored to put beside a
+// workload.
+var (
+	wasmCode = []string{"/package/code.yaml", "type: wasm\n"}
+	warpCode = []string{"/package/code.yaml", "type: warp\n"}
+)
 
 func fixture(t *testing.T) *specs.Project {
 	t.Helper()

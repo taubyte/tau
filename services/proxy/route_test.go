@@ -18,11 +18,7 @@ import (
 // The peek loop is the interesting part: the proxy reads what the router asked for,
 // replays it to the workload, then splices.
 
-func routed(r map[string]any) {
-	r["routing"] = "router"
-	r["router"] = map[string]any{"name": "usher"}
-	delete(r, "forward")
-}
+func routed(r *declared) { r.routing = "router:\n    name: usher\n" }
 
 // steering is a router fake that records every peek it was shown.
 type steering struct {
@@ -211,7 +207,7 @@ func TestARouterCanNameANamespace(t *testing.T) {
 func TestARouterRoutedProxyThatNamesNoRouterIsRefused(t *testing.T) {
 	res := servable()
 	routed(res)
-	delete(res, "router")
+	res.uncompilable = append(res.uncompilable, withoutRouter{})
 
 	s, said := served(t, Config{CloudFqdn: "tau.example.io"}, res, &workers{})
 

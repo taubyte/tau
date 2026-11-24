@@ -6,6 +6,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
+	pb "github.com/taubyte/tau/pkg/proto/gen/tau/project/v1"
 	"github.com/taubyte/tau/pkg/specs"
 	schema "github.com/taubyte/tau/pkg/tcc/taubyte/v2/schema"
 )
@@ -60,7 +61,7 @@ func TestAHostAddressesSomethingThatCanBeLookedUp(t *testing.T) {
 	for _, h := range p.Hosts() {
 		r, _, err := p.Resource(h.Scope, h.Kind, h.Name)
 		require.NoError(t, err, "%+v", h)
-		require.Equal(t, h.Name, r.String("name"))
+		require.Equal(t, h.Name, nameOf(h.Kind, r))
 	}
 }
 
@@ -68,30 +69,31 @@ func TestAHostAddressesSomethingThatCanBeLookedUp(t *testing.T) {
 // so a made-up one is walked past and the object reads as empty.
 
 func TestANameInjectedOntoNothingIsNotReported(t *testing.T) {
-	p, err := specs.Load([]byte(`{
-		"object":{"id":"09b83a85-a957-8020-b4be-3f4bc085572b","zone":{"6dfadd7a-8f79-882d-b5d2-099f33c4c7d8":{
-			"name":"shop","fqdn":"shop.example",
-			"inject":[{"name":"www","to":{"kind":"gateway","gateway":"a-gateway-not-in-this-project"}}]
-		}}},
-		"indexes":{"projects/09b83a85-a957-8020-b4be-3f4bc085572b/zone/shop/links":[
-			"branches/main/projects/09b83a85-a957-8020-b4be-3f4bc085572b/zone/6dfadd7a-8f79-882d-b5d2-099f33c4c7d8"]}}`))
+	const project, zone = "09b83a85-a957-8020-b4be-3f4bc085572b", "6dfadd7a-8f79-882d-b5d2-099f33c4c7d8"
+	p, err := published(t, indexed(&pb.Root{Id: project, Zone: map[string]*pb.Zone{zone: {
+		Name: "shop", Fqdn: "shop.example",
+		Inject: []*pb.ZoneInjectEntry{{Name: "www", To: &pb.ZoneInjectEntryTo{Kind: "gateway", Gateway: "a-gateway-not-in-this-project"}}},
+	}}}, map[string][]string{"projects/" + project + "/zone/shop/links": {"branches/main/projects/" + project + "/zone/" + zone}}))
 	require.NoError(t, err)
 	require.Empty(t, p.Hosts())
 	require.Len(t, p.Zones(), 1, "while the zone is still answered")
 }
 
 func TestAHostInsideANamespaceReportsTheScopeByName(t *testing.T) {
-	p, err := specs.Load([]byte(`{
-		"object":{"id":"09b83a85-a957-8020-b4be-3f4bc085572b",
-			"namespace":{"56e6b10b-ecca-8776-839b-68694a98fe30":{"name":"shop","gateway":{"6dfadd7a-8f79-882d-b5d2-099f33c4c7d8":{
-				"name":"inner"}}}}},
-		"indexes":{
-			"projects/09b83a85-a957-8020-b4be-3f4bc085572b/namespace/shop/links":[
-				"branches/main/projects/09b83a85-a957-8020-b4be-3f4bc085572b/namespace/56e6b10b-ecca-8776-839b-68694a98fe30"],
-			"projects/09b83a85-a957-8020-b4be-3f4bc085572b/namespace/56e6b10b-ecca-8776-839b-68694a98fe30/gateway/inner/links":[
-				"branches/main/projects/09b83a85-a957-8020-b4be-3f4bc085572b/namespace/56e6b10b-ecca-8776-839b-68694a98fe30/gateway/6dfadd7a-8f79-882d-b5d2-099f33c4c7d8"],
-			"generated/09b83a85-a957-8020-b4be-3f4bc085572b/inner/links":[
-				"branches/main/projects/09b83a85-a957-8020-b4be-3f4bc085572b/namespace/56e6b10b-ecca-8776-839b-68694a98fe30/gateway/6dfadd7a-8f79-882d-b5d2-099f33c4c7d8"]}}`))
+	const (
+		project   = "09b83a85-a957-8020-b4be-3f4bc085572b"
+		namespace = "56e6b10b-ecca-8776-839b-68694a98fe30"
+		gateway   = "6dfadd7a-8f79-882d-b5d2-099f33c4c7d8"
+	)
+	p, err := published(t, indexed(&pb.Root{Id: project, Namespace: map[string]*pb.Namespace{namespace: {
+		Name: "shop", Gateway: map[string]*pb.Gateway{gateway: {Name: "inner"}},
+	}}}, map[string][]string{
+		"projects/" + project + "/namespace/shop/links": {"branches/main/projects/" + project + "/namespace/" + namespace},
+		"projects/" + project + "/namespace/" + namespace + "/gateway/inner/links": {
+			"branches/main/projects/" + project + "/namespace/" + namespace + "/gateway/" + gateway},
+		"generated/" + project + "/inner/links": {
+			"branches/main/projects/" + project + "/namespace/" + namespace + "/gateway/" + gateway},
+	}))
 	require.NoError(t, err)
 
 	hosts := p.Hosts()

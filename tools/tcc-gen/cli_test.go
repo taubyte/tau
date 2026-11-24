@@ -45,7 +45,9 @@ func TestTheCommandWritesEveryGeneratedFileWhereItBelongs(t *testing.T) {
 	require.ElementsMatch(t, []string{
 		"pkg/proto/tau/project/v1/project.proto",
 		"pkg/specs/kinds.go",
+		"pkg/specs/kinds_test.go",
 		"pkg/specs/mapped.go",
+		"pkg/specs/mapped_test.go",
 		"pkg/specs/project.go",
 		"pkg/tcc/clients/js/src/gen/schema.ts",
 		"pkg/tcc/taubyte/v2/config.schema.json",
@@ -84,7 +86,9 @@ func TestTheDriftReportNamesEveryFileItChecked(t *testing.T) {
 	for _, rel := range []string{
 		"pkg/proto/tau/project/v1/project.proto",
 		"pkg/specs/kinds.go",
+		"pkg/specs/kinds_test.go",
 		"pkg/specs/mapped.go",
+		"pkg/specs/mapped_test.go",
 		"pkg/specs/project.go",
 		"pkg/tcc/clients/js/src/gen/schema.ts",
 		"pkg/tcc/taubyte/v2/config.schema.json",
@@ -92,7 +96,7 @@ func TestTheDriftReportNamesEveryFileItChecked(t *testing.T) {
 	} {
 		require.Contains(t, out, "OK    "+filepath.FromSlash(rel))
 	}
-	require.Contains(t, out, "7 generated files checked, 0 with differences")
+	require.Contains(t, out, "9 generated files checked, 0 with differences")
 	require.NotContains(t, out, "DIFF")
 }
 
@@ -114,8 +118,8 @@ func TestAFileThatIsNotThereIsDrift(t *testing.T) {
 	require.NoError(t, err)
 	require.NoError(t, runErr)
 
-	require.Equal(t, 7, strings.Count(report.String(), "DIFF  "))
-	require.Contains(t, report.String(), "7 generated files checked, 7 with differences")
+	require.Equal(t, 9, strings.Count(report.String(), "DIFF  "))
+	require.Contains(t, report.String(), "9 generated files checked, 9 with differences")
 }
 
 func TestAVocabularyThatIsNotOneIsRefused(t *testing.T) {
@@ -153,7 +157,7 @@ func TestTheRootIsFoundFromWhereTheCommandRuns(t *testing.T) {
 	_, err = report.ReadFrom(r)
 	require.NoError(t, err)
 	require.NoError(t, runErr)
-	require.Contains(t, report.String(), "7 generated files checked, 0 with differences")
+	require.Contains(t, report.String(), "9 generated files checked, 0 with differences")
 
 	t.Chdir(t.TempDir())
 	require.ErrorContains(t, newApp().Run([]string{"tcc-gen", "--check"}), "could not locate tau module root")

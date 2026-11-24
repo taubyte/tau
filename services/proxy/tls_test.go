@@ -61,7 +61,7 @@ func selfSigned(t *testing.T, host string) (blob string, pool *x509.CertPool) {
 }
 
 // terminating is a proxy that answers the handshake itself.
-func terminating(t *testing.T, res map[string]any, cfg Config) (*Service, *workers) {
+func terminating(t *testing.T, res *declared, cfg Config) (*Service, *workers) {
 	t.Helper()
 
 	w := &workers{said: "pong:"}
@@ -98,10 +98,12 @@ func speaks(t *testing.T, sock Socket, pool *x509.CertPool, serverName string) (
 	return string(body), nil
 }
 
-func terminated(res map[string]any) { res["tls"] = map[string]any{"mode": "terminate"} }
+const terminate = "tls:\n    mode: terminate\n    default:\n        name: given\n"
+
+func terminated(res *declared) { res.tls = terminate }
 
 // terminatedProxy is res terminating TLS.
-func terminatedProxy(res map[string]any) map[string]any {
+func terminatedProxy(res *declared) *declared {
 	terminated(res)
 	return res
 }
@@ -169,17 +171,22 @@ func TestAHandshakeIsAnsweredByTheCertificateCoveringItsName(t *testing.T) {
 	cert, key := split(t, blob)
 	s := &Service{cfg: Config{CloudFqdn: "tau.example.io", Wildcard: Certificate{Certificate: cert, Key: key}}}
 
-	type testCase struct{ name, fallback, server, says string }
+	type testCase struct {
+		name, server, says string
+		foreign            bool
+	}
 	for _, c := range []testCase{
-		{"a name one cm orders covers", givenID, "db.shop.example.com", "covered by certificate " + acmeID + ", which is ordered by cm"},
-		{"a name none covers", givenID, "db.example.org", "no certificate of the project covers db.example.org"},
-		{"no name, with an uploaded default", givenID, "", "its default certificate is uploaded to cm"},
-		{"no name, with a default the project does not hold", proxyID, "", "is not one this project holds"},
+		{"a name one cm orders covers", "db.shop.example.com", "covered by certificate " + acmeID + ", which is ordered by cm", false},
+		{"a name none covers", "db.example.org", "no certificate of the project covers db.example.org", false},
+		{"no name, with an uploaded default", "", "its default certificate is uploaded to cm", false},
+		{"no name, with a default the project does not hold", "", "is not one this project holds", true},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			res := injected(servable(), "db")
-			terminated(res)
-			res["tls"].(map[string]any)["default"] = map[string]any{"name": c.fallback}
+			res.tls = terminate
+			if c.foreign {
+				res.uncompilable = append(res.uncompilable, defaultOf(proxyID))
+			}
 			compiled := compiledBytes(t, res)
 			proj, err := specs.Load(compiled)
 			require.NoError(t, err)
@@ -197,7 +204,7 @@ func TestAHandshakeIsAnsweredByTheCertificateCoveringItsName(t *testing.T) {
 
 func TestAStartTLSProxyIsRefusedAndBindsNothing(t *testing.T) {
 	res := servable()
-	res["tls"] = map[string]any{"mode": "starttls", "default": map[string]any{"name": acmeID}}
+	res.tls = "tls:\n    mode: starttls\n    default:\n        name: ordered\n"
 
 	s, _ := terminating(t, res, Config{CloudFqdn: "tau.example.io"})
 

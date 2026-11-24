@@ -9,7 +9,6 @@ package project
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -23,6 +22,7 @@ import (
 	"github.com/spf13/afero"
 	"gopkg.in/yaml.v3"
 
+	"github.com/taubyte/tau/pkg/specs"
 	"github.com/taubyte/tau/pkg/tcc/engine"
 	"github.com/taubyte/tau/pkg/tcc/interp"
 	"github.com/taubyte/tau/pkg/tcc/session"
@@ -366,5 +366,9 @@ func (p *Project) Compiled(ctx context.Context, branch, environment string) ([]b
 	if err != nil {
 		return nil, err
 	}
-	return json.Marshal(obj.Flat())
+	msg, err := specs.Map(obj)
+	if err != nil {
+		return nil, err
+	}
+	return specs.Encode(msg)
 }

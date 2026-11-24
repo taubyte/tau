@@ -1,7 +1,6 @@
 package {{.Package}}
 
 import (
-	"encoding/json"
 	"errors"
 	"fmt"
 	"slices"
@@ -10,7 +9,9 @@ import (
 	"sync"
 	"time"
 
+	pb "{{.GoImport}}"
 	schema "github.com/taubyte/tau/pkg/tcc/taubyte/v2/schema"
+	"google.golang.org/protobuf/proto"
 )
 // Package project reads a compiled project — the bytes manifests holds — and
 // answers the one question the runtime asks of it: what is the resource called
@@ -29,16 +30,14 @@ import (
 //
 // # Nothing here knows a kind
 //
-// There is no `Function`, no `Service`, no field called `memory`. A
-// resource is the map tcc produced and this package hands it over with typed
-// accessors, because the vocabulary is pkg/tcc/taubyte/v2/schema's and it
-// changes there. A reader that mirrored the kinds would be a copy of the
-// vocabulary that drifts silently — the failure would be a field that stopped
-// arriving, not a compile error.
+// The core holds no field list. A resource is one message of the compiled
+// object, read through the readers generated beside this file from the
+// vocabulary, because the vocabulary is pkg/tcc/taubyte/v2/schema's and it
+// changes there. A hand-kept reader would be a copy of it that drifts silently.
 //
 // # The shape it reads, which is tcc's and not this package's
 //
-// A compiled object is three trees:
+// A compiled object is a tau.project.v1.Compiled message, three trees:
 //
 //	object   the project itself: kinds at the root, namespaces nesting under
 //	         `namespace/<id>`, resources keyed by id
@@ -80,8 +79,6 @@ var (
 // were guessed, correctly, for as long as nobody changed one, and the failure
 // would have been an empty index and a node that serves nothing.
 const (
-	objectKey   = "{{.ObjectKey}}"
-	indexesKey  = "{{.IndexesKey}}"
 	projectsSeg = "{{.ProjectsSeg}}"
 	branchesSeg = "{{.BranchesSeg}}"
 	linksSeg    = "{{.LinksSeg}}"
@@ -106,7 +103,7 @@ type Project struct {
 	id   string
 	name string
 
-	root map[string]any
+	root *pb.Root
 
 	// environments is the deployment table, read once. A compiled project is
 	// immutable, so a consumer may ask per push without paying for the walk
@@ -142,30 +139,38 @@ type Project struct {
 
 // Load parses the bytes manifests holds.
 func Load(compiled []byte) (*Project, error) {
-	var doc map[string]any
-	if err := json.Unmarshal(compiled, &doc); err != nil {
+	doc := new(pb.Compiled)
+	if err := doc.UnmarshalVT(compiled); err != nil {
 		return nil, fmt.Errorf("project: reading the compiled object: %w", err)
 	}
+	return Of(doc)
+}
 
-	root, _ := doc[objectKey].(map[string]any)
+// Encode is the bytes a compiled object is published as.
+//
+// DETERMINISTIC, because manifests names an object by its bytes: map entries in
+// any other order are another object, and a push that changed nothing would
+// move every pointer.
+func Encode(doc *pb.Compiled) ([]byte, error) {
+	return proto.MarshalOptions{Deterministic: true}.Marshal(doc)
+}
+
+// Of reads a compiled object already decoded.
+func Of(doc *pb.Compiled) (*Project, error) {
+	root := doc.GetObject()
 	if root == nil {
 		return nil, ErrNoObject
 	}
-	id, _ := root["id"].(string)
+	id := root.GetId()
 	if id == "" {
 		return nil, ErrNoID
 	}
-	name, _ := root["name"].(string)
-
-	flat, _ := doc[indexesKey].(map[string]any)
-
-	index := readIndex(flat)
-	return &Project{id: id, name: name, root: root, index: index, located: locate(index, id), filled: readFilled(doc)}, nil
+	index := readIndex(doc.GetIndexes())
+	return &Project{id: id, name: root.GetName(), root: root, index: index, located: locate(index, id), filled: readFilled(doc.GetMounted())}, nil
 }
 
 // readFilled is the compiler's record of the delegated blocks it read.
-func readFilled(doc map[string]any) map[string]bool {
-	record, _ := doc[schema.MountedKey].(map[string]any)
+func readFilled(record map[string]*pb.Fill) map[string]bool {
 	if len(record) == 0 {
 		return nil
 	}
@@ -187,24 +192,14 @@ func (p *Project) Filled(id string) bool { return p.filled[id] }
 // readIndex takes the trailing `links` off every key and keeps the values as
 // strings. It runs once per object, and an object is content-addressed, so it
 // runs once per deploy and never on a request.
-func readIndex(flat map[string]any) map[string][]string {
+func readIndex(flat map[string]*pb.Strings) map[string][]string {
 	out := make(map[string][]string, len(flat))
 	for key, v := range flat {
 		path, ok := strings.CutSuffix(key, "/"+linksSeg)
 		if !ok {
 			continue
 		}
-		list, ok := v.([]any)
-		if !ok {
-			continue
-		}
-		links := make([]string, 0, len(list))
-		for _, item := range list {
-			if s, ok := item.(string); ok {
-				links = append(links, s)
-			}
-		}
-		if len(links) > 0 {
+		if links := v.GetValues(); len(links) > 0 {
 			out[path] = links
 		}
 	}
@@ -224,7 +219,7 @@ func (p *Project) Name() string { return p.name }
 // Consumers WALK UP to find those rather than reading a copy, because nothing
 // lowers them into the resources: a fact nobody authored is a fact decompile
 // cannot give back.
-func (p *Project) Root() Resource { return Resource(p.root) }
+func (p *Project) Root() Resource { return Resource{msg: p.root} }
 
 // Resource resolves a name the way the vocabulary does: in the scope that
 // asked, then in each parent.
@@ -243,12 +238,12 @@ func (p *Project) Resource(scope []string, kind, name string) (Resource, string,
 // apart; the scope does.
 func (p *Project) Found(scope []string, kind, name string) (Resource, string, []string, error) {
 	if kind == "" || name == "" {
-		return nil, "", nil, fmt.Errorf("%w: %s/%s", ErrNotFound, kind, name)
+		return Resource{}, "", nil, fmt.Errorf("%w: %s/%s", ErrNotFound, kind, name)
 	}
 
 	cursor, err := p.scopeCursor(scope)
 	if err != nil {
-		return nil, "", nil, err
+		return Resource{}, "", nil, err
 	}
 
 	// Outward: this scope, then each parent, by dropping the `namespace/<id>`
@@ -257,10 +252,10 @@ func (p *Project) Found(scope []string, kind, name string) (Resource, string, []
 		if r, id, err := p.at(cursor, kind, name); err == nil {
 			return r, id, scope[:max(len(cursor)-2, 0)/2], nil
 		} else if !errors.Is(err, ErrNotFound) {
-			return nil, "", nil, err
+			return Resource{}, "", nil, err
 		}
 		if len(cursor) < 2 {
-			return nil, "", nil, fmt.Errorf("%w: %s/%s", ErrNotFound, kind, name)
+			return Resource{}, "", nil, fmt.Errorf("%w: %s/%s", ErrNotFound, kind, name)
 		}
 		cursor = cursor[:len(cursor)-2]
 	}
@@ -420,7 +415,7 @@ func (p *Project) at(cursor []string, kind, name string) (Resource, string, erro
 	var buf [256]byte
 	links := p.index[string(appendKey(buf[:0], cursor, kind, name))]
 	if len(links) == 0 {
-		return nil, "", notFound{kind: kind, name: name}
+		return Resource{}, "", notFound{kind: kind, name: name}
 	}
 
 	// The bucket accumulates one entry per publish and the current one is the
@@ -461,32 +456,25 @@ func (p *Project) targetOf(target string) (Resource, string, error) {
 		var found bool
 		seg[i], rest, found = strings.Cut(rest, "/")
 		if !found {
-			return nil, "", fmt.Errorf("%w: %q", ErrBadIndex, target)
+			return Resource{}, "", fmt.Errorf("%w: %q", ErrBadIndex, target)
 		}
 	}
 	if seg[0] != branchesSeg || seg[2] != projectsSeg {
-		return nil, "", fmt.Errorf("%w: %q", ErrBadIndex, target)
+		return Resource{}, "", fmt.Errorf("%w: %q", ErrBadIndex, target)
 	}
 
-	var cur any = p.root
-	var step string
-	for more := true; more; {
-		step, rest, more = strings.Cut(rest, "/")
-		next, ok := cur.(map[string]any)
-		if !ok {
-			cur = nil
-			break
-		}
-		if cur, ok = next[step]; !ok {
-			cur = nil
-			break
-		}
+	// THE REST IS kind/id PAIRS, each a resource the one before holds.
+	var cur proto.Message = p.root
+	var kind, step string
+	for rest != "" && cur != nil {
+		kind, rest, _ = strings.Cut(rest, "/")
+		step, rest, _ = strings.Cut(rest, "/")
+		cur = childOf(cur, kind, step)
 	}
-	r, ok := cur.(map[string]any)
-	if !ok {
-		return nil, "", fmt.Errorf("%w: %s names nothing in the object", ErrBadIndex, target)
+	if cur == nil || step == "" {
+		return Resource{}, "", fmt.Errorf("%w: %s names nothing in the object", ErrBadIndex, target)
 	}
-	return Resource(r), step, nil
+	return Resource{msg: cur}, step, nil
 }
 
 func lastSegment(path string) string {
@@ -496,144 +484,18 @@ func lastSegment(path string) string {
 	return path
 }
 
-func descend(m map[string]any, path ...string) any {
-	var cur any = m
-	for _, step := range path {
-		next, ok := cur.(map[string]any)
-		if !ok {
-			return nil
-		}
-		cur, ok = next[step]
-		if !ok {
-			return nil
-		}
-	}
-	return cur
+// Resource is one compiled resource: whatever the vocabulary put in it, read
+// through the generated readers. The zero Resource is none, and reads as the
+// zero value of every reader.
+type Resource struct {
+	msg proto.Message
 }
 
-// Resource is one compiled resource: whatever the vocabulary put in it.
-//
-// It is handed over as the map tcc produced rather than a struct per kind, for
-// the reason in the package doc — and the accessors below exist so a consumer
-// does not write the same type assertion twenty times, not so it can pretend
-// the shape is known here.
-type Resource map[string]any
+// Message is the resource's compiled message.
+func (r Resource) Message() proto.Message { return r.msg }
 
-// Has reports whether anything is at the path.
-func (r Resource) Has(path ...string) bool { return descend(r, path...) != nil }
-
-// String reads a string. A missing value and an empty one are the same answer,
-// because a compiled resource omits what was not written.
-func (r Resource) String(path ...string) string {
-	s, _ := descend(r, path...).(string)
-	return s
-}
-
-// Int reads a number.
-//
-// JSON HAS ONE NUMERIC TYPE, so every integer in a compiled object arrives as a
-// float64 — a memory limit, a port, a concurrency. Converting it here is the
-// alternative to twenty call sites each remembering that, and one of them
-// forgetting.
-func (r Resource) Int(path ...string) (int64, bool) {
-	v, ok := descend(r, path...).(float64)
-	if !ok {
-		return 0, false
-	}
-	return int64(v), true
-}
-
-// Float reads a number that is not a whole one.
-//
-// IT IS NOT Int. A vocabulary Float — a retry factor, a similarity threshold —
-// compiles to a JSON number, and reading one with Int truncates 1.5 to 1 while
-// reading it with String answers nothing at all. Both are silent.
-func (r Resource) Float(path ...string) (float64, bool) {
-	v, ok := descend(r, path...).(float64)
-	return v, ok
-}
-
-// Duration reads a duration. tcc compiles one to NANOSECONDS, so this is Int
-// with the unit put back on — and the unit is stated here rather than assumed
-// at four call sites that could each assume a different one.
-func (r Resource) Duration(path ...string) (time.Duration, bool) {
-	n, ok := r.Int(path...)
-	if !ok {
-		return 0, false
-	}
-	return time.Duration(n), true
-}
-
-// Bool reads a flag.
-func (r Resource) Bool(path ...string) (bool, bool) {
-	b, ok := descend(r, path...).(bool)
-	return b, ok
-}
-
-// Strings reads a list of strings, e.g. an `ops` or an `egress` allowlist.
-func (r Resource) Strings(path ...string) []string {
-	list, ok := descend(r, path...).([]any)
-	if !ok {
-		return nil
-	}
-	out := make([]string, 0, len(list))
-	for _, v := range list {
-		if s, ok := v.(string); ok {
-			out = append(out, s)
-		}
-	}
-	return out
-}
-
-// Sub is a nested block — `ports`, `variables`, an access block keyed by name.
-func (r Resource) Sub(path ...string) Resource {
-	m, _ := descend(r, path...).(map[string]any)
-	return Resource(m)
-}
-
-// List is an ordered list of blocks, e.g. a gateway's routes.
-//
-// IT IS NOT Sub. The vocabulary has both shapes and they are not
-// interchangeable: `ports` is keyed by name and `routes` is a sequence,
-// because the order routes are tried in is what they mean. Reading a list with
-// Keys returns nothing and silently drops every entry — every route of a
-// gateway, which then serves nothing.
-// Map reads a block as it stands, for a consumer that wants the whole of one
-// rather than a named field inside it.
-//
-// IT IS RAW ON PURPOSE. What is in a block is the vocabulary's, and a caller
-// that hands one onwards — a worker giving a tier its serving settings — should
-// not be re-typing every field a kind might grow.
-func (r Resource) Map(path ...string) (map[string]any, bool) {
-	m, ok := descend(r, path...).(map[string]any)
-	return m, ok
-}
-
-func (r Resource) List(path ...string) []Resource {
-	items, ok := descend(r, path...).([]any)
-	if !ok {
-		return nil
-	}
-	out := make([]Resource, 0, len(items))
-	for _, item := range items {
-		if m, ok := item.(map[string]any); ok {
-			out = append(out, Resource(m))
-		}
-	}
-	return out
-}
-
-// Keys lists the names in a nested block, e.g. every port a workload declares.
-func (r Resource) Keys(path ...string) []string {
-	m := r.Sub(path...)
-	out := make([]string, 0, len(m))
-	for k := range m {
-		out = append(out, k)
-	}
-	return out
-}
-
-
+// Exists says the resource is one.
+func (r Resource) Exists() bool { return r.msg != nil }
 
 // access.go reads a resource's access block: what it declared it may reach, and
 // what it asked to do to it.
@@ -713,83 +575,18 @@ func (r Reach) target() string {
 	return r.Label
 }
 
-// accessShape is the vocabulary's access entry shape, with the nested paths split
-// once.
-var accessShape = sync.OnceValue(func() splitShape {
-	shape := schema.AccessEntryShape()
-	return splitShape{
-		AccessShape: shape,
-		deliverPort: strings.Split(shape.DeliverPort, "/"),
-		deliverPath: strings.Split(shape.DeliverPath, "/"),
-	}
-})
-
-type splitShape struct {
-	schema.AccessShape
-	deliverPort, deliverPath []string
-}
-
 // Reaches are the access entries of one kind, sorted by label.
 //
 // A kind with no block is an empty slice and not an error: most resources
-// reach nothing.
+// reach nothing. AN ENTRY WITHOUT `ops` IS NOT A GRANT: it is a resource lowered
+// into this one, and reads as none. Which field is `ops` came off the vocabulary
+// when the readers were generated (schema.AccessEntryShape), so a rename there is
+// a regeneration and not every workload silently reaching nothing.
 func (r Resource) Reaches(kind string) []Reach {
-	entries := r.Sub(kind)
-	if len(entries) == 0 {
-		return nil
-	}
-
-	// THE THREE FIELDS COME OFF THE VOCABULARY, not off this file's memory of
-	// them. schema.AccessEntryShape exists for this consumer and says so — "so a
-	// consumer recognises an access block without knowing that the word is
-	// ops" — and until now the only callers were inside the schema package.
-	//
-	// IT IS THE HIGHEST-CONSEQUENCE STRING IN THIS PACKAGE. Rename the ops field
-	// in the vocabulary and every entry below reads as empty, Reaches answers nil
-	// for every kind, and every workload in the cloud resolves with no grants at
-	// all — and starts, because a resource that reaches nothing is a legal
-	// resource. There is no error anywhere in that.
-	shape := accessShape()
-
-	out := make([]Reach, 0, len(entries))
-	for label := range entries {
-		entry := entries.Sub(label)
-
-		// AN ENTRY WITHOUT `ops` IS NOT A GRANT. It is a resource lowered into
-		// this one, which the compiler files in the same map under its id.
-		ops := entry.Strings(shape.Ops)
-		if len(ops) == 0 {
-			continue
-		}
-		sort.Strings(ops)
-
-		reach := Reach{
-			Kind:      kind,
-			Label:     label,
-			Name:      entry.String(shape.Name),
-			Namespace: entry.String(shape.Namespace),
-			Ops:       ops,
-		}
-		// THE PER-USE FIELDS COME OFF THE VOCABULARY TOO. They were the three
-		// this file still spelled after the entry's own three stopped being
-		// spelled, which is the same rot one layer in: a renamed `deliver/path`
-		// reads as empty, a container consumer is posted at "/" instead of where
-		// its author said, and nothing anywhere reports it.
-		reach.Timeout, _ = entry.Duration(shape.Timeout)
-		reach.Path = entry.String(shape.MountPath)
-		reach.DeliverPort = entry.String(shape.deliverPort...)
-		reach.DeliverPath = entry.String(shape.deliverPath...)
-		reach.Tools = entry.Strings(shape.Tools)
-		out = append(out, reach)
-	}
-
+	out := reachesOf(r.msg, kind)
 	if len(out) == 0 {
 		return nil
 	}
-
-	// SORTED, because Resource.Keys walks a map and does not sort — so two
-	// reads of one resource returned its grants in different orders, which is
-	// a spec that differs between two resolves of the same revision.
 	slices.SortFunc(out, func(a, b Reach) int { return strings.Compare(a.Label, b.Label) })
 	return out
 }
@@ -803,7 +600,7 @@ func (r Resource) Reaches(kind string) []Reach {
 func (p *Project) Reached(asker []string, reach Reach) (Resource, string, error) {
 	resource, id, err := p.Resource(scopeOf(asker, reach.Namespace), reach.Kind, reach.target())
 	if err != nil {
-		return nil, "", fmt.Errorf("%s %q: %w", reach.Kind, reach.Label, err)
+		return Resource{}, "", fmt.Errorf("%s %q: %w", reach.Kind, reach.Label, err)
 	}
 	return resource, id, nil
 }
@@ -872,7 +669,17 @@ func segments(path string) []string {
 // here, so this is empty — inventing one would be this package naming a
 // deployment the author did not.
 func (p *Project) Environments() []schema.Environment {
-	p.environmentsOnce.Do(func() { p.environments = schema.EnvironmentsIn(p.root) })
+	p.environmentsOnce.Do(func() {
+		for name, e := range rootEnvironments(p.root) {
+			env := schema.Environment{Name: name, Branches: e.Branches, Regions: e.Regions}
+			for shadow, s := range e.Shadows {
+				env.Shadows = append(env.Shadows, schema.Environment{Name: shadow, Branches: s.Branches, Of: name})
+			}
+			sort.Slice(env.Shadows, func(i, j int) bool { return env.Shadows[i].Name < env.Shadows[j].Name })
+			p.environments = append(p.environments, env)
+		}
+		sort.Slice(p.environments, func(i, j int) bool { return p.environments[i].Name < p.environments[j].Name })
+	})
 	return p.environments
 }
 
@@ -1144,8 +951,15 @@ func (p *Project) injected(fqdn string, links []string) []Host {
 		if err != nil {
 			continue
 		}
-		srv, external := schema.InjectionOf(zone, fqdn)
-		out = append(out, Host{Fqdn: fqdn, External: external, Srv: srv, Kind: answering.kind, Scope: answering.scope, Name: answering.name})
+		z := ReadZone(zone)
+		var srv string
+		for _, e := range z.Inject {
+			if schema.Injects(z.Fqdn, e.Name, fqdn) {
+				srv = e.Srv
+				break
+			}
+		}
+		out = append(out, Host{Fqdn: fqdn, External: z.Type == ZoneTypeExternal, Srv: srv, Kind: answering.kind, Scope: answering.scope, Name: answering.name})
 	}
 	return out
 }
@@ -1367,26 +1181,23 @@ func (s Source) Built() bool {
 
 // Source reads a resource's source block.
 func (r Resource) Source() Source {
-	// A BARE PATH IS A STRING WHERE THE OTHERS ARE OBJECTS, which is the
-	// vocabulary letting the common case be written the short way. Reading it
-	// as an object would find nothing and report a resource with no source.
-	switch v := descend(r, "source").(type) {
-	case string:
-		return Source{Declared: true, Path: v}
-	case map[string]any:
-	default:
-		// No source block at all.
+	b := ReadSourceBlock(r)
+	if !b.Declared {
 		return Source{}
 	}
-
+	// A BARE PATH IS A STRING WHERE THE OTHERS ARE OBJECTS, which is the
+	// vocabulary letting the common case be written the short way.
+	if b.Source != "" {
+		return Source{Declared: true, Path: b.Source}
+	}
 	return Source{
-		Declared:  true,
-		Kind:      r.String("source", "kind"),
-		Path:      r.String("source", "path"),
-		Git:       r.String("source", "git"),
-		Branch:    r.String("source", "branch"),
-		Image:     r.String("source", "image"),
-		Config:    r.String("source", "config"),
+		Declared: true,
+		Kind:     b.SourceKind,
+		Path:     b.SourcePath,
+		Git:      b.SourceGit,
+		Branch:   b.SourceBranch,
+		Image:    b.SourceImage,
+		Config:   b.SourceConfig,
 	}
 }
 
@@ -1399,23 +1210,14 @@ type Variable struct {
 
 // Variables are a resource's declared environment, sorted by name.
 func (r Resource) Variables() []Variable {
-	declared, ok := descend(r, "variables").(map[string]any)
-	if !ok {
+	declared := ReadWorkloadBlock(r).Variables
+	if len(declared) == 0 {
 		return nil
 	}
-
 	out := make([]Variable, 0, len(declared))
-	for name, raw := range declared {
-		at, ok := raw.(map[string]any)
-		if !ok {
-			continue
-		}
-
-		v := Variable{Name: name}
-		v.Value, _ = at["value"].(string)
-		out = append(out, v)
+	for name, v := range declared {
+		out = append(out, Variable{Name: name, Value: v.Value})
 	}
-
 	sort.Slice(out, func(i, j int) bool { return out[i].Name < out[j].Name })
 	return out
 }

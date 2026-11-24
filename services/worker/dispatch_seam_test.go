@@ -86,7 +86,7 @@ func TestARefusedSettlementIsNotRetried(t *testing.T) {
 
 func TestAHandleThatNamesNoQueueHasNoDepth(t *testing.T) {
 	mn := peertest.Net(t)
-	n, _ := consuming(t, mn, &answering{name: "wasm", status: 200}, compiled())
+	n, _ := consuming(t, mn, &answering{name: "wasm", status: 200}, compiled(t))
 	require.NotNil(t, n.syncs)
 	ready, claimed, ok := n.QueueDepth("not a handle")
 	require.False(t, ok)

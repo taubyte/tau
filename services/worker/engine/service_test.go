@@ -155,12 +155,9 @@ func TestHeadersSurviveTheRoundTrip(t *testing.T) {
 }
 
 func TestOnlyEnvironmentVariablesAreHandedOverAsEnvironment(t *testing.T) {
-	env := envOf(specs.ReadWorkloadBlock(specs.Resource{
-		"variables": map[string]any{
-			"LOG_LEVEL": map[string]any{"as": "env", "value": "info"},
-			"CERT":      map[string]any{"as": "file", "value": "-----BEGIN"},
-		},
-	}).Variables)
+	env := envOf(specs.ReadWorkloadBlock(authored(t, specs.KindService, "package:\n    name: code\nexecution:\n    memory: 32MB\nscale:\n    min: 1\n    max: 1\nvariables:\n"+
+		"    LOG_LEVEL:\n        as: env\n        value: info\n"+
+		"    CERT:\n        as: file\n        value: -----BEGIN\n", "/package/code.yaml", "type: warp\n")).Variables)
 	require.Equal(t, map[string]string{"LOG_LEVEL": "info"}, env)
 
 	// No variables at all is nil rather than an empty map, so a spec with no

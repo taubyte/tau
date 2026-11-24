@@ -2,14 +2,17 @@ package zone_test
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
+	"strings"
 	"testing"
 
+	"github.com/google/uuid"
+	"github.com/spf13/afero"
 	"github.com/stretchr/testify/require"
 
 	"github.com/taubyte/tau/pkg/invoke"
 	"github.com/taubyte/tau/pkg/specs"
+	"github.com/taubyte/tau/pkg/tcc/taubyte/v2/schema"
 	"github.com/taubyte/tau/services/dns/zone"
 	"github.com/taubyte/tau/services/manifests"
 	"github.com/taubyte/tau/services/worker/engine"
@@ -63,31 +66,40 @@ func (w *workers) Lookup(_ context.Context, t engine.Target, q invoke.Question) 
 	return w.answer, w.err
 }
 
-// projectWith builds a compiled project holding the zone described, through the
-// real reader — so a renamed attribute fails here rather than passing against a
-// struct this test filled in itself.
-//
-// THE INDEXES ARE THE PART THAT MATTERS. Project.Zones walks the index and not
-// the object map, so a document with the zone in it and no link is a project
-// that declares no zones — which is exactly what this test asserted against for
-// one confusing run.
-func projectWith(t *testing.T, zone map[string]any) *specs.Project {
+// projectWith is a project holding a zone at apex, its own lines extra written
+// beside the fqdn, compiled by tcc as a build compiles it and read through the real
+// reader — so a renamed attribute fails here rather than passing against a struct
+// this test filled in itself. Its resolvers are warren at the root and in
+// /billing/dns.
+func projectWith(t *testing.T, apex, extra string) *specs.Project {
 	t.Helper()
 
 	const projectID = "09b83a85-a957-8020-b4be-3f4bc085572b"
-	const zoneID = "ef9d2190-bc23-8f1f-b2bd-795167dbb307"
-
-	raw, err := json.Marshal(map[string]any{
-		"object": map[string]any{
-			"id":   projectID,
-			"name": "shop",
-			"zone": map[string]any{zoneID: zone},
-		},
-		"indexes": map[string]any{
-			"projects/" + projectID + "/zone/" + zone["name"].(string) + "/links": []any{
-				"branches/main/projects/" + projectID + "/zone/" + zoneID},
-		},
-	})
+	resolver := "implements: dns-resolver\nexecution:\n    call: resolve\n    timeout: 1s\n    memory: 8MB\n"
+	docs := map[string]string{
+		"/project.yaml":                                             "name: shop\nenvironments:\n    prod:\n        branches: [\"*\"]\n",
+		"/zone/own.yaml":                                            "fqdn: " + apex + "\n" + extra,
+		"/package/warren-code.yaml":                                 "type: wasm\n",
+		"/function/warren.yaml":                                     "package:\n    name: warren-code\n" + resolver,
+		"/namespace/billing/meta.yaml":                              "name: billing\n",
+		"/namespace/billing/namespace/dns/meta.yaml":                "name: dns\n",
+		"/namespace/billing/namespace/dns/package/warren-code.yaml": "type: wasm\n",
+		"/namespace/billing/namespace/dns/function/warren.yaml":     "package:\n    name: warren-code\n" + resolver,
+	}
+	fs := afero.NewMemMapFs()
+	for path, doc := range docs {
+		if path != "/project.yaml" {
+			doc = "id: " + uuid.NewSHA1(uuid.NameSpaceURL, []byte(path)).String() + "\n" + doc
+		}
+		require.NoError(t, afero.WriteFile(fs, path, []byte(doc), 0o644))
+	}
+	c, err := schema.New(schema.WithVirtual(fs, "/"), schema.WithBranch("main"), schema.WithProject(projectID))
+	require.NoError(t, err)
+	obj, _, err := c.Compile(t.Context())
+	require.NoError(t, err)
+	mapped, err := specs.Map(obj)
+	require.NoError(t, err)
+	raw, err := specs.Encode(mapped)
 	require.NoError(t, err)
 
 	p, err := specs.Load(raw)
@@ -96,17 +108,10 @@ func projectWith(t *testing.T, zone map[string]any) *specs.Project {
 	return p
 }
 
-func zoning(t *testing.T, apex string, extra ...map[string]any) (*index, *held) {
+func zoning(t *testing.T, apex string, extra ...string) (*index, *held) {
 	t.Helper()
-
-	z := map[string]any{"name": "own", "fqdn": apex}
-	for _, e := range extra {
-		for k, v := range e {
-			z[k] = v
-		}
-	}
 	return &index{at: map[string][2]string{apex: {"shop", "prod"}}},
-		&held{projects: map[string]*specs.Project{"shop/prod": projectWith(t, z)}}
+		&held{projects: map[string]*specs.Project{"shop/prod": projectWith(t, apex, strings.Join(extra, ""))}}
 }
 
 func TestTheAdapterNeedsAnIndexProjectsAndWorkers(t *testing.T) {
@@ -194,9 +199,7 @@ func TestANameNoZoneCoversAnswersNothing(t *testing.T) {
 }
 
 func TestRecordsComeOffTheZoneThatCoversTheName(t *testing.T) {
-	i, h := zoning(t, "example.com", map[string]any{
-		"records": []any{"@ 3600 IN MX 10 mail.example.com.", "www 300 IN A 1.2.3.4"},
-	})
+	i, h := zoning(t, "example.com", "records:\n    - \"@ 3600 IN MX 10 mail.example.com.\"\n    - \"www 300 IN A 1.2.3.4\"\n")
 	z, err := zone.New(i, h, &workers{})
 	require.NoError(t, err)
 
@@ -207,9 +210,7 @@ func TestRecordsComeOffTheZoneThatCoversTheName(t *testing.T) {
 }
 
 func TestTheResolverIsAskedOnAWorkerAsAnyOtherFunction(t *testing.T) {
-	i, h := zoning(t, "example.com", map[string]any{
-		"resolver": map[string]any{"name": "warren", "namespace": "/billing/dns"},
-	})
+	i, h := zoning(t, "example.com", "resolver:\n    name: warren\n    namespace: /billing/dns\n")
 	w := &workers{answer: &invoke.Resolution{Exists: true, Records: []string{"geo 60 IN A 203.0.113.9"}}}
 
 	z, err := zone.New(i, h, w)
@@ -229,9 +230,7 @@ func TestTheResolverIsAskedOnAWorkerAsAnyOtherFunction(t *testing.T) {
 
 func TestNobodyIsAskedWhenThereIsNothingToAsk(t *testing.T) {
 	t.Run("no zone covers it", func(t *testing.T) {
-		i, h := zoning(t, "example.com", map[string]any{
-			"resolver": map[string]any{"name": "warren"},
-		})
+		i, h := zoning(t, "example.com", "resolver:\n    name: warren\n")
 		w := &workers{}
 		z, err := zone.New(i, h, w)
 		require.NoError(t, err)
@@ -256,9 +255,7 @@ func TestNobodyIsAskedWhenThereIsNothingToAsk(t *testing.T) {
 }
 
 func TestAResolverThatFailedIsReportedAndNotSwallowed(t *testing.T) {
-	i, h := zoning(t, "example.com", map[string]any{
-		"resolver": map[string]any{"name": "warren"},
-	})
+	i, h := zoning(t, "example.com", "resolver:\n    name: warren\n")
 	w := &workers{err: errors.New("no worker took it")}
 
 	z, err := zone.New(i, h, w)

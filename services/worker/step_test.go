@@ -20,12 +20,12 @@ import (
 func stepConsumer(sends bool) engine.Consumer {
 	c := engine.Consumer{
 		Target:  engine.Target{Project: "shop", Environment: "prod", Scope: []string{"checkout"}, Kind: "function", Name: "checkout-reserve"},
-		Queue:   invoke.Grant{Kind: "sync", Label: "checkout-reserve", Handle: "shop/prod/QmReserve", Ops: []string{"receive"}},
+		Queue:   invoke.Grant{Kind: "sync", Label: "checkout-reserve", Handle: "shop/prod/" + reserveID, Ops: []string{"receive"}},
 		Builtin: stepBuiltin,
 		Invokes: []engine.Target{{Project: "shop", Environment: "prod", Kind: "function", Name: "reserve-stock"}},
 	}
 	if sends {
-		c.Sends = []invoke.Grant{{Kind: "sync", Label: "checkout-charge", Handle: "shop/prod/QmCharge", Ops: []string{"send"}}}
+		c.Sends = []invoke.Grant{{Kind: "sync", Label: "checkout-charge", Handle: "shop/prod/" + chargeID, Ops: []string{"send"}}}
 	}
 	return c
 }
@@ -34,46 +34,24 @@ func delivery(id string, body []byte) primitivesService.Delivery {
 	return primitivesService.Delivery{ID: id, Data: body, Attempt: 1, Deadline: time.Now().Add(time.Minute)}
 }
 
+// The two queues the lowering gave the step.
+const (
+	reserveID = "673f49c5-b1f2-571e-928b-7338659813a8"
+	chargeID  = "94821b08-158d-5386-9c06-54cd91341ab1"
+)
+
 // withStepFunction is a project holding the author's half of a step: the function the
 // driver invokes and the two queues the lowering gave it, declared because the
 // primitives service refuses undeclared resources.
-func withStepFunction() []byte {
-	return []byte(`{
-		"object": {
-			"id": "` + projectID + `",
-			"name": "shop",
-			"package": {
-				"` + codePackageID + `": {"name": "code", "type": "wasm"}
-			},
-			"function": {
-				"6dfadd7a-8f79-882d-b5d2-099f33c4c7d8": {
-					"name": "reserve-stock",
-					"execution": {"call": "handle", "memory": 33554432},
-					"package": {"name": "` + codePackageID + `"}
-				}
-			},
-			"sync": {
-				"QmReserve": {
-					"name": "checkout-reserve", "type": "queue",
-					"queue": {"consensus": "raft", "visibility_timeout": 60000000000}
-				},
-				"QmCharge": {
-					"name": "checkout-charge", "type": "queue",
-					"queue": {"consensus": "raft", "visibility_timeout": 60000000000}
-				}
-			}
-		},
-		"indexes": {
-			"projects/` + projectID + `/package/code/links": [
-				"branches/main/projects/` + projectID + `/package/` + codePackageID + `"],
-			"projects/` + projectID + `/function/reserve-stock/links": [
-				"branches/main/projects/` + projectID + `/function/6dfadd7a-8f79-882d-b5d2-099f33c4c7d8"],
-			"projects/` + projectID + `/sync/checkout-reserve/links": [
-				"branches/main/projects/` + projectID + `/sync/QmReserve"],
-			"projects/` + projectID + `/sync/checkout-charge/links": [
-				"branches/main/projects/` + projectID + `/sync/QmCharge"]
-		}
-	}`)
+func withStepFunction(t testing.TB) []byte {
+	t.Helper()
+	return compiledFrom(t, map[string]string{
+		"/project.yaml":                projectYAML,
+		"/package/code.yaml":           codeYAML,
+		"/function/reserve-stock.yaml": "id: 6dfadd7a-8f79-882d-b5d2-099f33c4c7d8\n" + runsCode,
+		"/sync/checkout-reserve.yaml":  "id: " + reserveID + "\nqueue:\n    consensus: raft\n    visibility_timeout: 1m\n",
+		"/sync/checkout-charge.yaml":   "id: " + chargeID + "\nqueue:\n    consensus: raft\n    visibility_timeout: 1m\n",
+	})
 }
 
 // stepping is a node whose worker answers, and the dispatcher over it.
@@ -84,7 +62,7 @@ func stepping(t *testing.T, mn *taupeer.Mocknet, answers *answering) (*node, *di
 		WithRuntimes(answers), prebuilt())
 
 	_, err := n.Manifests().Local().Publish(t.Context(), manifests.Publication{
-		Project: "shop", Environment: "prod", Revision: 1, Compiled: withStepFunction(),
+		Project: "shop", Environment: "prod", Revision: 1, Compiled: withStepFunction(t),
 	})
 	require.NoError(t, err)
 	require.NoError(t, n.Primitives().WaitForLeader(t.Context()))
@@ -110,7 +88,7 @@ func TestAStepInvokesThenSends(t *testing.T) {
 	require.Equal(t, []string{"1"}, seen[0].Headers[headerAttempts])
 
 	// AND WHAT CAME BACK IS IN THE NEXT STEP'S QUEUE.
-	ready, _, ok := n.QueueDepth("shop/prod/QmCharge")
+	ready, _, ok := n.QueueDepth("shop/prod/" + chargeID)
 	require.True(t, ok)
 	require.Equal(t, 1, ready)
 }
@@ -124,7 +102,7 @@ func TestTheRunKeepsItsIdAcrossSteps(t *testing.T) {
 	require.NoError(t, d.runStep(t.Context(), consumer, delivery("order-1", []byte("x"))))
 	require.NoError(t, d.runStep(t.Context(), consumer, delivery("order-1", []byte("x"))))
 
-	ready, _, _ := n.QueueDepth("shop/prod/QmCharge")
+	ready, _, _ := n.QueueDepth("shop/prod/" + chargeID)
 	require.Equal(t, 1, ready, "a redelivered step queued the same work twice")
 }
 
@@ -146,7 +124,7 @@ func TestAFailedStepIsTheQueuesBusiness(t *testing.T) {
 	require.Error(t, err)
 	require.ErrorContains(t, err, "answered 500")
 
-	ready, claimed, _ := n.QueueDepth("shop/prod/QmCharge")
+	ready, claimed, _ := n.QueueDepth("shop/prod/" + chargeID)
 	require.Zero(t, ready+claimed, "nothing was handed on")
 }
 

@@ -25,29 +25,13 @@ const (
 
 // withPrimitives is a project declaring one of each type; the service reads their
 // settings from it.
-func withPrimitives() []byte {
-	return []byte(`{
-		"object": {
-			"id": "` + projectID + `",
-			"name": "shop",
-			"sync": {
-				"` + primJobsID + `": {
-					"name": "jobs", "type": "queue",
-					"queue": {"consensus": "raft", "visibility_timeout": 60000000000}
-				},
-				"` + primAuditID + `": {
-					"name": "audit", "type": "log",
-					"log": {"consensus": "raft"}
-				}
-			}
-		},
-		"indexes": {
-			"projects/` + projectID + `/sync/jobs/links": [
-				"branches/main/projects/` + projectID + `/sync/` + primJobsID + `"],
-			"projects/` + projectID + `/sync/audit/links": [
-				"branches/main/projects/` + projectID + `/sync/` + primAuditID + `"]
-		}
-	}`)
+func withPrimitives(t testing.TB) []byte {
+	t.Helper()
+	return compiledFrom(t, map[string]string{
+		"/project.yaml":    projectYAML,
+		"/sync/jobs.yaml":  "id: " + primJobsID + "\nqueue:\n    consensus: raft\n    visibility_timeout: 1m\n",
+		"/sync/audit.yaml": "id: " + primAuditID + "\nlog:\n    consensus: raft\n",
+	})
 }
 
 // handleOf is what a grant carries: the deployment and the resource id, and
@@ -65,7 +49,7 @@ func holdingSync(t *testing.T, mn *taupeer.Mocknet, cfg Config) *composed {
 	require.NoError(t, n.Start(t.Context()))
 
 	_, err := nHas.manifests.Local().Publish(t.Context(), manifests.Publication{
-		Project: "shop", Environment: "prod", Revision: 1, Compiled: withPrimitives(),
+		Project: "shop", Environment: "prod", Revision: 1, Compiled: withPrimitives(t),
 	})
 	require.NoError(t, err)
 
@@ -112,7 +96,7 @@ func TestAWorkerReachesAPrimitivesServiceOnAnotherNode(t *testing.T) {
 	_, compute := nodes[0], nodes[1]
 
 	_, err := held[0].manifests.Local().Publish(t.Context(), manifests.Publication{
-		Project: "shop", Environment: "prod", Revision: 1, Compiled: withPrimitives(),
+		Project: "shop", Environment: "prod", Revision: 1, Compiled: withPrimitives(t),
 	})
 	require.NoError(t, err)
 	require.NoError(t, held[0].primitives.WaitForLeader(t.Context()))

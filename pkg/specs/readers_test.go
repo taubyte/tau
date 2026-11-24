@@ -1,6 +1,7 @@
 package specs_test
 
 import (
+	"reflect"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -11,6 +12,11 @@ import (
 // The readers are generated, so they are right or wrong together. This walks the
 // fixture and reads every resource with its own kind's reader; a new kind arrives
 // here with no edit.
+
+// nameOf is the name a resource of kind reads as: the one field every kind carries.
+func nameOf(kind string, r specs.Resource) string {
+	return reflect.ValueOf(specs.Readers[kind](r)).FieldByName("Name").String()
+}
 
 func TestEveryGeneratedReaderReadsItsOwnKind(t *testing.T) {
 	p := load(t)
@@ -38,7 +44,7 @@ func TestEveryGeneratedReaderReadsItsOwnKind(t *testing.T) {
 
 				// The name is the one field every kind carries in the object. The id is not: a
 				// resource is keyed by it, and it comes back from the lookup.
-				require.Equal(t, name, r.String("name"), "%s/%s", kind, name)
+				require.Equal(t, name, nameOf(kind, r), "%s/%s", kind, name)
 				require.NotEmpty(t, id, "%s/%s has no id in the index", kind, name)
 				read++
 			}

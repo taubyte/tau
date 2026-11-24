@@ -8,7 +8,6 @@ import (
 	"crypto/tls"
 	"crypto/x509"
 	"crypto/x509/pkix"
-	"encoding/json"
 	"encoding/pem"
 	"io"
 	"math/big"
@@ -70,7 +69,9 @@ func fixtureWithHosts(t *testing.T, cloud string) ([]byte, []string, string) {
 	require.NoError(t, err)
 	obj, _, err := c.Compile(context.Background())
 	require.NoError(t, err)
-	compiled, err := json.Marshal(obj.Flat())
+	mapped, err := specs.Map(obj)
+	require.NoError(t, err)
+	compiled, err := specs.Encode(mapped)
 	require.NoError(t, err)
 
 	p, err := specs.Load(compiled)

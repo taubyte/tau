@@ -12,6 +12,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/taubyte/tau/pkg/invoke"
+	pb "github.com/taubyte/tau/pkg/proto/gen/tau/project/v1"
 	"github.com/taubyte/tau/pkg/specs"
 	"github.com/taubyte/tau/services/manifests"
 
@@ -259,20 +260,14 @@ func TestTheCodeTable(t *testing.T) {
 func withAPIMemory(t *testing.T, base []byte, memory int64) []byte {
 	t.Helper()
 
-	var doc map[string]any
-	require.NoError(t, json.Unmarshal(base, &doc))
-
-	object := doc["object"].(map[string]any)
-	for _, r := range object["service"].(map[string]any) {
-		res := r.(map[string]any)
-		if res["name"] == "api" {
-			res["execution"].(map[string]any)["memory"] = memory
+	doc := new(pb.Compiled)
+	require.NoError(t, doc.UnmarshalVT(base))
+	for _, svc := range doc.GetObject().GetService() {
+		if svc.GetName() == "api" {
+			svc.Execution.Memory = memory
 		}
 	}
-
-	out, err := json.Marshal(doc)
-	require.NoError(t, err)
-	return out
+	return encoded(t, doc)
 }
 
 var errRefused = errors.New("the secrets service refused")

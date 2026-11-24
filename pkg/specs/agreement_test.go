@@ -1,7 +1,6 @@
 package specs_test
 
 import (
-	"encoding/json"
 	"sort"
 	"strings"
 	"testing"
@@ -61,15 +60,11 @@ func index(t *testing.T, p *specs.Project) []string {
 }
 
 func TestTheTreeWalkAndTheIndexWalkAgree(t *testing.T) {
-	raw := compiled(t)
-
-	var flat map[string]any
-	require.NoError(t, json.Unmarshal(raw, &flat))
-
-	p, err := specs.Load(raw)
+	obj := compiledObject(t)
+	p, err := specs.Load(publish(t, obj))
 	require.NoError(t, err)
 
-	require.Equal(t, tree(t, flat), index(t, p),
+	require.Equal(t, tree(t, obj.Flat()), index(t, p),
 		"the object walk and the index walk disagree about what this project contains - "+
 			"one of them is what the explorer draws and the other is what the cloud serves")
 }

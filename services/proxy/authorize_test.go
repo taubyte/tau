@@ -37,16 +37,16 @@ func (b *bouncing) asked() ([]specs.Address, []*invoke.Connection) {
 	return append([]specs.Address(nil), b.at...), append([]*invoke.Connection(nil), b.conns...)
 }
 
-// guarded is a proxy whose connections the authorizer named `bouncer` is asked about;
-// shape changes the resource first.
-func guarded(t *testing.T, b *bouncing, shape func(map[string]any)) (Socket, *workers, *warnings) {
-	t.Helper()
-
+// guardedProxy is a proxy the function bouncer in /edge guards.
+func guardedProxy() *declared {
 	res := servable()
-	res["authorizer"] = map[string]any{"name": "bouncer", "namespace": "/edge"}
-	if shape != nil {
-		shape(res)
-	}
+	res.authorizer = "authorizer:\n    name: bouncer\n    namespace: /edge\n"
+	return res
+}
+
+// guarded is res served, with b answering for its authorizer.
+func guarded(t *testing.T, b *bouncing, res *declared) (Socket, *workers, *warnings) {
+	t.Helper()
 
 	w := &workers{said: "pong:", authorize: b.authorize}
 	s, said := served(t, Config{CloudFqdn: "tau.example.io"}, res, w)
@@ -58,7 +58,7 @@ func guarded(t *testing.T, b *bouncing, shape func(map[string]any)) (Socket, *wo
 
 func TestAnAllowedConnectionIsCarried(t *testing.T) {
 	b := &bouncing{answer: func(*invoke.Connection) (*invoke.Verdict, error) { return &invoke.Verdict{}, nil }}
-	sock, w, _ := guarded(t, b, nil)
+	sock, w, _ := guarded(t, b, guardedProxy())
 
 	require.Equal(t, "pong:ping", says(t, sock, "ping"))
 
@@ -76,7 +76,7 @@ func TestAnAllowedConnectionIsCarried(t *testing.T) {
 
 func TestTheAuthorizerIsToldTheServiceItsSocketIsPublishedUnder(t *testing.T) {
 	b := &bouncing{answer: func(*invoke.Connection) (*invoke.Verdict, error) { return &invoke.Verdict{}, nil }}
-	sock, _, _ := guarded(t, b, func(res map[string]any) { speaking(res, "db", "postgresql") })
+	sock, _, _ := guarded(t, b, speaking(guardedProxy(), "db", "postgresql"))
 
 	require.Equal(t, "pong:ping", says(t, sock, "ping"))
 	_, conns := b.asked()
@@ -89,7 +89,7 @@ func TestARefusedConnectionReachesNothing(t *testing.T) {
 	b := &bouncing{answer: func(*invoke.Connection) (*invoke.Verdict, error) {
 		return &invoke.Verdict{Refused: "not from there"}, nil
 	}}
-	sock, w, said := guarded(t, b, nil)
+	sock, w, said := guarded(t, b, guardedProxy())
 
 	require.Empty(t, says(t, sock, "ping"))
 	require.Eventually(t, func() bool { return said.len() > 0 }, 2*time.Second, 10*time.Millisecond)
@@ -102,7 +102,7 @@ func TestARefusedConnectionReachesNothing(t *testing.T) {
 
 func TestAnAuthorizerThatCannotRunRefuses(t *testing.T) {
 	b := &bouncing{answer: func(*invoke.Connection) (*invoke.Verdict, error) { return nil, errNotHere }}
-	sock, w, said := guarded(t, b, nil)
+	sock, w, said := guarded(t, b, guardedProxy())
 
 	require.Empty(t, says(t, sock, "ping"))
 	require.Eventually(t, func() bool { return said.len() > 0 }, 2*time.Second, 10*time.Millisecond)
@@ -119,9 +119,9 @@ func TestTheAuthorizerGuardsARoutedProxyBeforeTheRouterIsAsked(t *testing.T) {
 	st := &steering{answer: func([]byte) *invoke.Direction {
 		return &invoke.Direction{To: &invoke.Endpoint{Kind: "service", Name: "db", Port: "pg"}}
 	}}
-	sock, w, _ := guarded(t, b, func(res map[string]any) {
-		routed(res)
-	})
+	res := guardedProxy()
+	routed(res)
+	sock, w, _ := guarded(t, b, res)
 	w.mu.Lock()
 	w.direct = st.direct
 	w.mu.Unlock()
@@ -132,7 +132,7 @@ func TestTheAuthorizerGuardsARoutedProxyBeforeTheRouterIsAsked(t *testing.T) {
 
 func TestAProxyNamingNoAuthorizerAsksNone(t *testing.T) {
 	b := &bouncing{answer: func(*invoke.Connection) (*invoke.Verdict, error) { return &invoke.Verdict{Refused: "no"}, nil }}
-	sock, _, _ := guarded(t, b, func(res map[string]any) { delete(res, "authorizer") })
+	sock, _, _ := guarded(t, b, servable())
 
 	require.Equal(t, "pong:ping", says(t, sock, "ping"))
 	at, _ := b.asked()

@@ -2,7 +2,6 @@ package schema_test
 
 import (
 	"context"
-	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
@@ -218,9 +217,9 @@ func TestAnEntrypointRoundTripsOnEitherTier(t *testing.T) {
 
 // A DURATION WRITTEN IN DAYS COMPILES TO ITS NANOSECONDS AND DECOMPILES TO DAYS.
 func TestADurationInDaysRoundTrips(t *testing.T) {
-	raw, err := json.Marshal(compileFor(t, schema.WithLocal("../fixtures/basic")).Flat())
+	compiled, err := specs.Map(compileFor(t, schema.WithLocal("../fixtures/basic")))
 	assert.NilError(t, err)
-	p, err := specs.Load(raw)
+	p, err := specs.Of(compiled)
 	assert.NilError(t, err)
 	receipts, _, err := p.Resource(nil, "storage", "receipts")
 	assert.NilError(t, err)

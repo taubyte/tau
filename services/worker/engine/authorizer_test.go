@@ -1,12 +1,13 @@
 package engine
 
 import (
-	"encoding/json"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/require"
 
 	"github.com/taubyte/tau/pkg/invoke"
+	pb "github.com/taubyte/tau/pkg/proto/gen/tau/project/v1"
 	"github.com/taubyte/tau/pkg/specs"
 )
 
@@ -27,63 +28,50 @@ const (
 // guardedProject is one cache guarded by `authorizer`, plus a second cache one
 // namespace down guarded by the SAME name with no namespace written — which is
 // what proves the walk goes outward from the target.
-func guardedProject(t *testing.T, guard map[string]any) *specs.Project {
+func guardedProject(t *testing.T, guard *pb.Authorizer) *specs.Project {
 	t.Helper()
 
-	doc := map[string]any{
-		"object": map[string]any{
-			"id":   guardProject,
-			"name": "shop",
-			"function": map[string]any{
-				guardFuncID: map[string]any{
-					"name": "keeper", "implements": "authorizer",
-					"package":   map[string]any{"name": guardPackageID},
-					"execution": map[string]any{"call": "authorize", "memory": 8388608},
+	link := func(path ...string) *pb.Strings {
+		return &pb.Strings{Values: []string{"branches/main/projects/" + guardProject + "/" + strings.Join(path, "/")}}
+	}
+	proj, err := specs.Of(&pb.Compiled{
+		Object: &pb.Root{
+			Id:   guardProject,
+			Name: "shop",
+			Function: map[string]*pb.Function{
+				guardFuncID: {
+					Name: "keeper", Implements: "authorizer",
+					Package:   &pb.PackageBlock{Name: guardPackageID},
+					Execution: &pb.FunctionExecution{Call: "authorize", Memory: 8388608},
 				},
-				plainFuncID: map[string]any{
-					"name": "plain", "implements": "handler",
-					"package":   map[string]any{"name": guardPackageID},
-					"execution": map[string]any{"call": "handle", "memory": 8388608},
-				},
-			},
-			"package": map[string]any{
-				guardPackageID: map[string]any{"name": "code", "type": "wasm"},
-			},
-			"cache": map[string]any{
-				cacheOneID: map[string]any{
-					"name": "one", "size": 1000, "consensus": "crdt", "authorizer": guard,
+				plainFuncID: {
+					Name: "plain", Implements: "handler",
+					Package:   &pb.PackageBlock{Name: guardPackageID},
+					Execution: &pb.FunctionExecution{Call: "handle", Memory: 8388608},
 				},
 			},
-			"namespace": map[string]any{
-				nestedNSID: map[string]any{
-					"name": "local",
-					"cache": map[string]any{
-						nestedCache: map[string]any{
-							// No namespace written, so the guard must be found in the parent.
-							"name": "deep", "size": 1000, "consensus": "crdt",
-							"authorizer": map[string]any{"name": "keeper"},
-						},
+			Package: map[string]*pb.Package{guardPackageID: {Name: "code", Type: "wasm"}},
+			Cache: map[string]*pb.Cache{
+				cacheOneID: {Name: "one", Size: 1000, Consensus: "crdt", Authorizer: guard},
+			},
+			Namespace: map[string]*pb.Namespace{
+				nestedNSID: {
+					Name: "local",
+					Cache: map[string]*pb.Cache{
+						// No namespace written, so the guard must be found in the parent.
+						nestedCache: {Name: "deep", Size: 1000, Consensus: "crdt", Authorizer: &pb.Authorizer{Name: "keeper"}},
 					},
 				},
 			},
 		},
-		"indexes": map[string]any{
-			"projects/" + guardProject + "/function/keeper/links": []any{
-				"branches/main/projects/" + guardProject + "/function/" + guardFuncID},
-			"projects/" + guardProject + "/function/plain/links": []any{
-				"branches/main/projects/" + guardProject + "/function/" + plainFuncID},
-			"projects/" + guardProject + "/cache/one/links": []any{
-				"branches/main/projects/" + guardProject + "/cache/" + cacheOneID},
-			"projects/" + guardProject + "/namespace/local/links": []any{
-				"branches/main/projects/" + guardProject + "/namespace/" + nestedNSID},
-			"projects/" + guardProject + "/namespace/" + nestedNSID + "/cache/deep/links": []any{
-				"branches/main/projects/" + guardProject + "/namespace/" + nestedNSID + "/cache/" + nestedCache},
+		Indexes: map[string]*pb.Strings{
+			"projects/" + guardProject + "/function/keeper/links":                         link("function", guardFuncID),
+			"projects/" + guardProject + "/function/plain/links":                          link("function", plainFuncID),
+			"projects/" + guardProject + "/cache/one/links":                               link("cache", cacheOneID),
+			"projects/" + guardProject + "/namespace/local/links":                         link("namespace", nestedNSID),
+			"projects/" + guardProject + "/namespace/" + nestedNSID + "/cache/deep/links": link("namespace", nestedNSID, "cache", nestedCache),
 		},
-	}
-
-	raw, err := json.Marshal(doc)
-	require.NoError(t, err)
-	proj, err := specs.Load(raw)
+	})
 	require.NoError(t, err)
 	return proj
 }
@@ -100,7 +88,7 @@ func guardOf(t *testing.T, proj *specs.Project, scope []string, name, id string)
 }
 
 func TestAGuardResolvesToAnAuthorizer(t *testing.T) {
-	proj := guardedProject(t, map[string]any{"name": "keeper"})
+	proj := guardedProject(t, &pb.Authorizer{Name: "keeper"})
 
 	grant := guardOf(t, proj, nil, "one", cacheOneID)
 	require.Empty(t, grant.Refused)
@@ -110,7 +98,7 @@ func TestAGuardResolvesToAnAuthorizer(t *testing.T) {
 }
 
 func TestAnOmittedGuardNamespaceWalksOutFromTheTarget(t *testing.T) {
-	proj := guardedProject(t, map[string]any{"name": "keeper"})
+	proj := guardedProject(t, &pb.Authorizer{Name: "keeper"})
 
 	grant := guardOf(t, proj, []string{"local"}, "deep", nestedCache)
 	require.Empty(t, grant.Refused, "the guard is in the parent and the walk goes outward")
@@ -120,7 +108,7 @@ func TestAnOmittedGuardNamespaceWalksOutFromTheTarget(t *testing.T) {
 }
 
 func TestAGuardThatImplementsTheHandlerIsRefused(t *testing.T) {
-	proj := guardedProject(t, map[string]any{"name": "plain"})
+	proj := guardedProject(t, &pb.Authorizer{Name: "plain"})
 
 	grant := guardOf(t, proj, nil, "one", cacheOneID)
 	require.Contains(t, grant.Refused, "plain")
@@ -130,7 +118,7 @@ func TestAGuardThatImplementsTheHandlerIsRefused(t *testing.T) {
 }
 
 func TestAGuardThatResolvesToNothingIsRefused(t *testing.T) {
-	proj := guardedProject(t, map[string]any{"name": "ghost"})
+	proj := guardedProject(t, &pb.Authorizer{Name: "ghost"})
 
 	grant := guardOf(t, proj, nil, "one", cacheOneID)
 	require.Contains(t, grant.Refused, "ghost")
@@ -146,7 +134,7 @@ func TestAnUnguardedTargetCarriesNoGuard(t *testing.T) {
 }
 
 func TestAGuardDoesNotOverwriteAnExistingRefusal(t *testing.T) {
-	proj := guardedProject(t, map[string]any{"name": "ghost"})
+	proj := guardedProject(t, &pb.Authorizer{Name: "ghost"})
 	target, _, err := proj.Resource(nil, "cache", "one")
 	require.NoError(t, err)
 

@@ -1,10 +1,8 @@
 package worker
 
 import (
-	"encoding/json"
 	"testing"
 
-	"github.com/spf13/afero"
 	"github.com/stretchr/testify/require"
 
 	taupeer "github.com/taubyte/tau/p2p/peer"
@@ -27,29 +25,13 @@ const (
 
 // withPrimitives is a project declaring one of each type; the service reads their
 // settings from it.
-func withPrimitives() []byte {
-	return []byte(`{
-		"object": {
-			"id": "` + projectID + `",
-			"name": "shop",
-			"sync": {
-				"` + primJobsID + `": {
-					"name": "jobs", "type": "queue",
-					"queue": {"consensus": "raft", "visibility_timeout": 60000000000}
-				},
-				"` + primAuditID + `": {
-					"name": "audit", "type": "log",
-					"log": {"consensus": "raft"}
-				}
-			}
-		},
-		"indexes": {
-			"projects/` + projectID + `/sync/jobs/links": [
-				"branches/main/projects/` + projectID + `/sync/` + primJobsID + `"],
-			"projects/` + projectID + `/sync/audit/links": [
-				"branches/main/projects/` + projectID + `/sync/` + primAuditID + `"]
-		}
-	}`)
+func withPrimitives(t testing.TB) []byte {
+	t.Helper()
+	return compiledFrom(t, map[string]string{
+		"/project.yaml":    projectYAML,
+		"/sync/jobs.yaml":  "id: " + primJobsID + "\nqueue:\n    consensus: raft\n    visibility_timeout: 1m\n",
+		"/sync/audit.yaml": "id: " + primAuditID + "\nlog:\n    consensus: raft\n",
+	})
 }
 
 // handleOf is what a grant carries: the deployment and the resource id, and
@@ -66,7 +48,7 @@ func holdingSync(t *testing.T, mn *taupeer.Mocknet, cfg Config) *node {
 	n, _, _ := makeNode(t, mn, cfg)
 
 	_, err := n.Manifests().Local().Publish(t.Context(), manifests.Publication{
-		Project: "shop", Environment: "prod", Revision: 1, Compiled: withPrimitives(),
+		Project: "shop", Environment: "prod", Revision: 1, Compiled: withPrimitives(t),
 	})
 	require.NoError(t, err)
 
@@ -136,22 +118,12 @@ func TestALogAppendedThroughTheNodeIsReadBackFromTheService(t *testing.T) {
 // a build compiles one.
 func cronProject(t *testing.T) []byte {
 	t.Helper()
-	fs := afero.NewMemMapFs()
-	for path, doc := range map[string]string{
-		"/project.yaml":           "name: shop\nenvironments:\n    prod:\n        branches: [\"*\"]\n",
+	return compiledFrom(t, map[string]string{
+		"/project.yaml":           projectYAML,
 		"/package/code.yaml":      "id: 7a1b7561-cb3d-8210-accc-7163dcf4c182\ntype: wasm\n",
 		"/function/checkout.yaml": "id: 6dfadd7a-8f79-882d-b5d2-099f33c4c7d8\npackage:\n    name: code\nexecution:\n    call: handle\n    timeout: 5s\n    memory: 16MB\n",
 		"/cron/nightly.yaml":      "id: 77e85e92-9e5f-8558-b825-473440db8f14\nschedule: \"0 3 * * *\"\nfunction:\n    checkout:\n        ops: [invoke]\n",
-	} {
-		require.NoError(t, afero.WriteFile(fs, path, []byte(doc), 0o644))
-	}
-	c, err := schema.New(schema.WithVirtual(fs, "/"), schema.WithBranch("main"), schema.WithProject(projectID))
-	require.NoError(t, err)
-	obj, _, err := c.Compile(t.Context())
-	require.NoError(t, err)
-	raw, err := json.Marshal(obj.Flat())
-	require.NoError(t, err)
-	return raw
+	})
 }
 
 // A worker lists every cron in the deployments placed in its region over its protocol,

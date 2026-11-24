@@ -20,6 +20,8 @@ import (
 	authv1 "github.com/taubyte/tau/pkg/proto/gen/tau/auth/v1"
 	"github.com/taubyte/tau/pkg/proto/gen/tau/auth/v1/authv1connect"
 	plmv1 "github.com/taubyte/tau/pkg/proto/gen/tau/plm/v1"
+	pb "github.com/taubyte/tau/pkg/proto/gen/tau/project/v1"
+	"github.com/taubyte/tau/pkg/specs"
 )
 
 func server(t *testing.T, h http.HandlerFunc) *Client {
@@ -411,6 +413,8 @@ func TestTheStreamSaysHowTheRunEnded(t *testing.T) {
 }
 
 func TestBuildsByHandAndByUpload(t *testing.T) {
+	published, err := specs.Encode(&pb.Compiled{Object: &pb.Root{Id: "p", Name: "shop"}})
+	require.NoError(t, err)
 	var got []string
 	c := server(t, func(w http.ResponseWriter, r *http.Request) {
 		body, _ := io.ReadAll(r.Body)
@@ -421,7 +425,7 @@ func TestBuildsByHandAndByUpload(t *testing.T) {
 		case "/projects/p/deployments":
 			w.Write([]byte(`["prod"]`))
 		case "/projects/p/deployments/prod":
-			w.Write([]byte(`{"object":{}}`))
+			w.Write(published)
 		default:
 			w.WriteHeader(http.StatusAccepted)
 			w.Write([]byte(`{"job_id":"j1"}`))
@@ -447,7 +451,7 @@ func TestBuildsByHandAndByUpload(t *testing.T) {
 
 	compiled, err := c.Published(t.Context(), "p", "prod")
 	require.NoError(t, err)
-	require.Equal(t, `{"object":{}}`, string(compiled))
+	require.Equal(t, published, compiled)
 
 	require.Equal(t, "POST /build/p  "+`{"commit_sha":"abc","ref":"refs/heads/main","repository_key":"git.test/a/b"}`, got[1])
 	require.Equal(t, "POST /upload/p ref=refs%2Fheads%2Fmain bundle", got[2])

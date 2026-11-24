@@ -17,6 +17,8 @@ import (
 	"github.com/taubyte/tau/core/service/servicetest"
 	"github.com/taubyte/tau/p2p/peer/peertest"
 	plmv1 "github.com/taubyte/tau/pkg/proto/gen/tau/plm/v1"
+	pb "github.com/taubyte/tau/pkg/proto/gen/tau/project/v1"
+	"github.com/taubyte/tau/pkg/specs"
 	authmock "github.com/taubyte/tau/services/auth/mock"
 	"github.com/taubyte/tau/services/auth/orgs"
 	"github.com/taubyte/tau/services/plm/artifact"
@@ -290,13 +292,15 @@ func TestNewRefusesWhatItCannotServeWith(t *testing.T) {
 
 func TestAViewerReadsWhatADeploymentRuns(t *testing.T) {
 	h := newHarness(t, Config{})
-	h.publishing(t, map[string]string{testProject + "/prod": `{"object":{}}`})
+	compiled, err := specs.Encode(&pb.Compiled{Object: &pb.Root{Id: testProject, Name: "shop"}})
+	require.NoError(t, err)
+	h.publishing(t, map[string]string{testProject + "/prod": string(compiled)})
 	h.links.Grant(testProject, testUser, orgs.Viewer)
 
 	w := h.do(t, authed(http.MethodGet, "/projects/"+testProject+"/deployments/prod", testToken))
 	require.Equal(t, http.StatusOK, w.Code)
-	require.Equal(t, `{"object":{}}`, w.Body.String())
-	require.Equal(t, "application/json", w.Header().Get("Content-Type"))
+	require.Equal(t, compiled, w.Body.Bytes())
+	require.Equal(t, "application/x-protobuf", w.Header().Get("Content-Type"))
 
 	w = h.do(t, authed(http.MethodGet, "/projects/"+testProject+"/deployments/preview", testToken))
 	require.Equal(t, http.StatusNotFound, w.Code)

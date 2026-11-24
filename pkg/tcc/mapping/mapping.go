@@ -62,6 +62,10 @@ func (n node) Objects() iter.Seq2[string, Source] {
 	}
 }
 
+// Plain is a decoded document as a Source: every nested map an object, the rest
+// values.
+func Plain(m map[string]any) Source { return plain(m) }
+
 type plain map[string]any
 
 func (p plain) Values() iter.Seq2[string, any] {
@@ -141,6 +145,13 @@ func mistyped(at, want string, v any) error {
 
 // Entries is a list of entries, each a node.
 func Entries(v any, at string) ([]Source, error) {
+	if l, ok := v.([]map[string]any); ok {
+		out := make([]Source, len(l))
+		for i, m := range l {
+			out[i] = plain(m)
+		}
+		return out, nil
+	}
 	l, ok := v.([]any)
 	if !ok {
 		return nil, mistyped(at, "a list", v)

@@ -2,12 +2,12 @@ package placement
 
 import (
 	"crypto/sha256"
-	"encoding/json"
 	"path/filepath"
 	"testing"
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/spf13/afero"
 	"github.com/stretchr/testify/require"
 
 	"github.com/taubyte/tau/core/service"
@@ -36,17 +36,26 @@ func shop(t *testing.T) project {
 
 func (p project) compiled(t *testing.T) []byte {
 	t.Helper()
-	doc := map[string]any{
-		"object": map[string]any{
-			"id": p.id, "name": "shop",
-			"sync": map[string]any{p.log: map[string]any{"name": "audit", "type": "log", "log": map[string]any{"consensus": "raft"}}},
-		},
-		// The index tcc emits is what makes an id addressable.
-		"indexes": map[string]any{
-			"projects/" + p.id + "/sync/audit/links": []any{"branches/main/projects/" + p.id + "/sync/" + p.log},
-		},
+	fs := afero.NewMemMapFs()
+	for path, doc := range map[string]string{
+		"/project.yaml":    "name: shop\nenvironments:\n    prod:\n        branches: [\"*\"]\n",
+		"/sync/audit.yaml": "id: " + p.log + "\nlog:\n    consensus: raft\n",
+	} {
+		require.NoError(t, afero.WriteFile(fs, path, []byte(doc), 0o644))
 	}
-	b, err := json.Marshal(doc)
+	return compile(t, tcc.WithVirtual(fs, "/"), tcc.WithProject(p.id))
+}
+
+// compile is what tcc makes of a project, as the bytes manifests holds.
+func compile(t *testing.T, opts ...tcc.Option) []byte {
+	t.Helper()
+	c, err := tcc.New(append([]tcc.Option{tcc.WithBranch("main")}, opts...)...)
+	require.NoError(t, err)
+	obj, _, err := c.Compile(t.Context())
+	require.NoError(t, err)
+	mapped, err := specs.Map(obj)
+	require.NoError(t, err)
+	b, err := specs.Encode(mapped)
 	require.NoError(t, err)
 	return b
 }
@@ -125,13 +134,7 @@ func (c *cloud) publishViews(id string, revision uint64, compiled []byte, views 
 // the way manifests is handed it.
 func corpus(t *testing.T, project, dir string) []byte {
 	t.Helper()
-	c, err := tcc.New(tcc.WithLocal(filepath.Join("..", "..", "instance", "dream", "projects", dir)), tcc.WithBranch("main"), tcc.WithProject(project))
-	require.NoError(t, err)
-	obj, _, err := c.Compile(t.Context())
-	require.NoError(t, err)
-	b, err := json.Marshal(obj.Flat())
-	require.NoError(t, err)
-	return b
+	return compile(t, tcc.WithLocal(filepath.Join("..", "..", "instance", "dream", "projects", dir)), tcc.WithProject(project))
 }
 
 // leader is the placement node leading the group, or nil.
