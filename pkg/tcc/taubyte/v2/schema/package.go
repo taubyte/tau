@@ -51,12 +51,12 @@ const (
 func packageAttributes() []*Attribute {
 	return append(contentSource("source", "git", "image", "builtin"),
 		String("type", InSet(packageTypes...), Required(), InSection("source"),
-			Doc("Type", "What the artifact is. wasm: a component-model component. warp: a JS bundle. oci: a container image. assets: a directory of files, served as they are.")),
+			Doc("Type", "What the artifact is. wasm: a component-model component. warp: JavaScript or Python, run on warp, the language its entry module's extension says. oci: a container image. assets: a directory of files, served as they are.")),
 
 		// IsRepoLocation because omitted and `.` differ: omitted is the source as it is,
 		// `.` the whole of it once built.
 		String("output", IsRepoLocation(), PerEnv(), InSection("build"),
-			Doc("Output", "Where the build leaves the artifact, relative to the source, e.g. \"dist\" or \"target/release/app.wasm\". A Dockerfile build's artifact is its image, so it has none.")),
+			Doc("Output", "Where the build leaves the artifact, relative to the source, e.g. \"dist\" or \"target/release/app.wasm\". For warp it is the entry module, e.g. \"src/main.py\", and its directory is packed whole. A Dockerfile build's artifact is its image, so it has none.")),
 
 		// Globs, not one path: a monorepo app is rebuilt by a change to what it imports
 		// as well as to itself.

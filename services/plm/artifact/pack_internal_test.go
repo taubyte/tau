@@ -14,8 +14,8 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/taubyte/tau/pkg/invoke"
-	"github.com/taubyte/tau/pkg/invoke/js"
-	"github.com/taubyte/tau/pkg/invoke/js/archive"
+	"github.com/taubyte/tau/pkg/invoke/warp"
+	"github.com/taubyte/tau/pkg/invoke/warp/archive"
 	"github.com/taubyte/tau/pkg/specs"
 )
 
@@ -66,13 +66,15 @@ func TestAJSBundleIsPackedIntoTheArchiveTheTierRuns(t *testing.T) {
 	dir := t.TempDir()
 	writeFile(t, dir, "dist/worker.js", echoBundle)
 	writeFile(t, dir, "dist/worker.js.map", `{"version":3,"sources":["../src/index.js"]}`)
-	writeFile(t, dir, "dist/stale.js", "an earlier build's leftovers")
+	writeFile(t, dir, "dist/chunks/a.js", "export const a = 1")
+	writeFile(t, dir, "src/index.js", "the source, outside the entry's directory")
 
 	archived := packed(t, dir, "dist/worker.js")
 	got := members(t, archived)
-	require.Len(t, got, 3)
+	require.Len(t, got, 4, "the entry's directory, whole, and nothing outside it")
 	require.Equal(t, echoBundle, got["worker.js"])
 	require.Contains(t, got["worker.js.map"], `"version":3`)
+	require.Equal(t, "export const a = 1", got["chunks/a.js"])
 
 	var manifest archive.Manifest
 	require.NoError(t, json.Unmarshal([]byte(got[archive.ManifestName]), &manifest))
@@ -81,9 +83,9 @@ func TestAJSBundleIsPackedIntoTheArchiveTheTierRuns(t *testing.T) {
 
 	require.Equal(t, archived, packed(t, dir, "dist/worker.js"), "one build packs to one digest")
 
-	tier, err := js.New(held(archived), unread{})
+	tier, err := warp.New(held(archived), unread{})
 	require.NoError(t, err)
-	instance, err := tier.Start(t.Context(), invoke.Spec{Name: "shop/prod/function/echo", Runtime: js.Name, Artifact: "bafyarchive"})
+	instance, err := tier.Start(t.Context(), invoke.Spec{Name: "shop/prod/function/echo", Runtime: warp.Name, Artifact: "bafyarchive"})
 	require.NoError(t, err)
 	t.Cleanup(func() { instance.Close() })
 	res, err := instance.Serve(t.Context(), &invoke.Request{Method: "POST", Path: "/", Body: []byte("ping")})
@@ -102,7 +104,28 @@ func TestABundleWithNoSourceMapIsPackedAlone(t *testing.T) {
 	require.Contains(t, got, archive.ManifestName)
 }
 
-func TestOnlyAJSProductIsPacked(t *testing.T) {
+func TestAPythonPackageIsPackedWithEveryModuleBesideItsEntry(t *testing.T) {
+	dir := t.TempDir()
+	writeFile(t, dir, "src/main.py", "from tau import Response\nfrom answer import answer\n\nasync def on_fetch(request):\n    return Response(answer(request.method, await request.text()))\n")
+	writeFile(t, dir, "src/answer.py", "def answer(method, body):\n    return f\"{method} {body}\"\n")
+	writeFile(t, dir, "src/.git/HEAD", "a repository's own files are never packed")
+
+	archived := packed(t, dir, "src/main.py")
+	got := members(t, archived)
+	require.Len(t, got, 3)
+	require.Contains(t, got, "answer.py")
+
+	tier, err := warp.New(held(archived), unread{})
+	require.NoError(t, err)
+	instance, err := tier.Start(t.Context(), invoke.Spec{Name: "shop/prod/function/echo", Runtime: warp.Name, Artifact: "bafyarchive"})
+	require.NoError(t, err)
+	t.Cleanup(func() { instance.Close() })
+	res, err := instance.Serve(t.Context(), &invoke.Request{Method: "POST", Path: "/", Body: []byte("ping")})
+	require.NoError(t, err)
+	require.Equal(t, "POST ping", string(res.Body))
+}
+
+func TestOnlyAWarpProductIsPacked(t *testing.T) {
 	dir := t.TempDir()
 	writeFile(t, dir, "app.wasm", "\x00asm")
 
@@ -116,7 +139,7 @@ func TestOnlyAJSProductIsPacked(t *testing.T) {
 	}
 }
 
-func TestWhatAJSBuildCannotBePackedFrom(t *testing.T) {
+func TestWhatAWarpBuildCannotBePackedFrom(t *testing.T) {
 	type testCase struct {
 		prepare func(t *testing.T, dir string)
 		output  string
@@ -129,13 +152,6 @@ func TestWhatAJSBuildCannotBePackedFrom(t *testing.T) {
 		"a directory at the output": {
 			func(t *testing.T, dir string) { writeFile(t, dir, "dist/worker.js", "") },
 			"dist", `left a directory at "dist"`,
-		},
-		"a directory where the source map goes": {
-			func(t *testing.T, dir string) {
-				writeFile(t, dir, "worker.js", echoBundle)
-				writeFile(t, dir, "worker.js.map/inside", "")
-			},
-			"worker.js", `left a directory at "worker.js.map"`,
 		},
 		"a link at the output": {
 			func(t *testing.T, dir string) {
@@ -158,7 +174,7 @@ func TestWhatAJSBuildCannotBePackedFrom(t *testing.T) {
 			},
 			"worker.js", `"worker.js" makes the archive larger`,
 		},
-		"a source map that makes it larger": {
+		"a module that makes it larger": {
 			func(t *testing.T, dir string) {
 				writeFile(t, dir, "worker.js", echoBundle)
 				writeFile(t, dir, "worker.js.map", "")

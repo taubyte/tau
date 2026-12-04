@@ -1,4 +1,4 @@
-package js
+package warp
 
 import (
 	"errors"

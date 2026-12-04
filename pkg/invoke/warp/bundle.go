@@ -1,4 +1,4 @@
-package js
+package warp
 
 import (
 	"archive/zip"
@@ -7,17 +7,19 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"path"
 	"strings"
 
 	engine "github.com/samyfodil/warp/js"
 
-	"github.com/taubyte/tau/pkg/invoke/js/archive"
+	"github.com/taubyte/tau/pkg/invoke/warp/archive"
 )
 
-// bundle.go reads the archive an artifact is and serves its modules to a realm.
-// Every module loads from source, since no build makes a `.warp` yet, but the
-// reader still requires each `.warp` to ship beside its source.
+// bundle.go reads the archive an artifact is and serves its modules to an engine.
+// A JS module loads compiled when its unit ships beside it and this engine wrote
+// it, and from source otherwise. Python sees the archive as a read-only
+// directory and imports from it as CPython imports from a folder.
 
 // DefaultMaxArchive bounds an archive, packed and unpacked, unless WithMaxArchive
 // says otherwise.
@@ -25,22 +27,36 @@ const DefaultMaxArchive = archive.DefaultMax
 
 var (
 	// ErrBadArchive is an artifact that is not an archive this tier can read.
-	ErrBadArchive = errors.New("js: the artifact is not a function archive")
+	ErrBadArchive = errors.New("warp: the artifact is not a function archive")
 
 	// ErrArchiveFormat is an archive written in a layout this tier does not
 	// know, which a newer node may.
-	ErrArchiveFormat = errors.New("js: the archive is in a format this tier does not read")
+	ErrArchiveFormat = errors.New("warp: the archive is in a format this tier does not read")
 
 	// ErrNoEntry is an archive whose manifest names an entry it does not hold.
-	ErrNoEntry = errors.New("js: the archive does not hold its entry module")
+	ErrNoEntry = errors.New("warp: the archive does not hold its entry module")
 
 	// ErrNoModule is an import of something the archive does not hold.
 	ErrNoModule = errors.New("js: no such module in the archive")
+
+	// ErrCompiled is a compiled form that is not one this engine can run for
+	// a reason other than another engine having written it.
+	ErrCompiled = errors.New("warp: a compiled form in the archive does not load")
 )
 
+// bundle is an archive, read and checked.
 type bundle struct {
-	entry   string
-	modules map[string]string
+	entry string
+	lang  string
+
+	// files is every member but the manifest; dir is the archive itself, as
+	// the directory a Python program sees.
+	files map[string][]byte
+	dir   fs.FS
+
+	// broken is the first compiled form that did not load. The engine hands
+	// the module a TypeError in its place, so a start that fails reports this.
+	broken error
 }
 
 func readBundle(data []byte, max int64) (*bundle, error) {
@@ -82,18 +98,16 @@ func readBundle(data []byte, max int64) (*bundle, error) {
 		return nil, fmt.Errorf("%w: format %d, and this tier reads %d", ErrArchiveFormat, m.Format, archive.Format)
 	}
 
-	b := &bundle{entry: m.Entry, modules: map[string]string{}}
-	for name, body := range members {
-		if source, ok := strings.CutSuffix(name, archive.CompiledExt); ok {
+	delete(members, archive.ManifestName)
+	for name := range members {
+		if source, ok := archive.SourceOf(name); ok {
 			if _, has := members[source]; !has {
 				return nil, fmt.Errorf("%w: %v: %q has no %q", ErrBadArchive, archive.ErrOrphanCompile, name, source)
 			}
 		}
-		if isModule(name) {
-			b.modules[name] = string(body)
-		}
 	}
-	if _, ok := b.modules[m.Entry]; !ok {
+	b := &bundle{entry: m.Entry, lang: archive.Language(m.Entry), files: members, dir: z}
+	if _, ok := members[m.Entry]; !ok || b.lang == "" {
 		return nil, fmt.Errorf("%w: %q", ErrNoEntry, m.Entry)
 	}
 	return b, nil
@@ -120,12 +134,8 @@ func readMember(f *zip.File, budget *int64) ([]byte, error) {
 	return body, nil
 }
 
-func isModule(name string) bool {
-	return strings.HasSuffix(name, ".js") || strings.HasSuffix(name, ".mjs")
-}
-
 func (b *bundle) host() engine.ModuleHost {
-	return engine.ModuleHost{Resolve: b.resolve, Load: b.load}
+	return engine.ModuleHost{Resolve: b.resolve, Load: b.load, LoadProgram: b.loadProgram}
 }
 
 // resolve finds a module in the archive: relative to the importer, or from the
@@ -145,10 +155,34 @@ func (b *bundle) resolve(req engine.ModuleRequest) (string, error) {
 	default:
 		return "", fmt.Errorf("%w: %q is a package or a built-in, and this tier serves only what the archive holds", ErrNoModule, spec)
 	}
-	if _, ok := b.modules[name]; !ok {
+	if _, ok := b.files[name]; !ok || archive.Language(name) != archive.JS {
 		return "", fmt.Errorf("%w: %q, imported from %q", ErrNoModule, req.Specifier, req.Referrer)
 	}
 	return name, nil
 }
 
-func (b *bundle) load(key string) (string, error) { return b.modules[key], nil }
+func (b *bundle) load(key string) (string, error) { return string(b.files[key]), nil }
+
+// loadProgram is key's compiled form, or nil to load its source: when none
+// ships, or another engine wrote it.
+func (b *bundle) loadProgram(key string) (*engine.Program, error) {
+	unit, ok := b.files[archive.Compiled(key)]
+	if !ok {
+		return nil, nil
+	}
+	p, err := engine.LoadProgram(unit)
+	switch {
+	case errors.Is(err, engine.ErrBytecodeVersion):
+		return nil, nil
+	case err != nil:
+		err = fmt.Errorf("%w: %s: %w", ErrCompiled, archive.Compiled(key), err)
+	case !p.IsModule():
+		err = fmt.Errorf("%w: %s was compiled as a script, and %s is imported as a module", ErrCompiled, archive.Compiled(key), key)
+	default:
+		return p, nil
+	}
+	if b.broken == nil {
+		b.broken = err
+	}
+	return nil, err
+}

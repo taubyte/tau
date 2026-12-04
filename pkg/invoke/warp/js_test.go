@@ -1,4 +1,4 @@
-package js_test
+package warp_test
 
 import (
 	"archive/zip"
@@ -15,20 +15,20 @@ import (
 	engine "github.com/samyfodil/warp/js"
 
 	"github.com/taubyte/tau/pkg/invoke"
-	js "github.com/taubyte/tau/pkg/invoke/js"
-	"github.com/taubyte/tau/pkg/invoke/js/archive"
+	"github.com/taubyte/tau/pkg/invoke/warp"
+	"github.com/taubyte/tau/pkg/invoke/warp/archive"
 )
 
 const hello = `export default { fetch(request) { return new Response("hello " + request.method); } };`
 
 func TestBothModesServe(t *testing.T) {
-	modes := []js.Mode{js.ModeBytecode}
+	modes := []warp.Mode{warp.ModeBytecode}
 	if engine.NativeSupported() {
-		modes = append(modes, js.ModeNative, js.ModeJIT)
+		modes = append(modes, warp.ModeNative, warp.ModeJIT)
 	}
 	for _, mode := range modes {
 		t.Run(string(mode), func(t *testing.T) {
-			f := newFixture(t, hello, js.WithMode(mode))
+			f := newFixture(t, hello, warp.WithMode(mode))
 			require.Equal(t, mode, f.tier.Mode())
 			require.Equal(t, "hello GET", string(serve(t, f.start(), get("/")).Body))
 		})
@@ -36,33 +36,33 @@ func TestBothModesServe(t *testing.T) {
 }
 
 func TestTheDefaultModeFollowsTheArch(t *testing.T) {
-	want := js.ModeBytecode
+	want := warp.ModeBytecode
 	if engine.NativeSupported() {
-		want = js.DefaultNativeMode
+		want = warp.DefaultNativeMode
 	}
-	require.Equal(t, want, js.DefaultMode())
-	tier, err := js.New(&store{}, reader{})
+	require.Equal(t, want, warp.DefaultMode())
+	tier, err := warp.New(&store{}, reader{})
 	require.NoError(t, err)
 	require.Equal(t, want, tier.Mode())
-	require.Equal(t, js.Name, tier.Name())
+	require.Equal(t, warp.Name, tier.Name())
 
 	// A config that names no mode is one that asks for the default.
-	tier, err = js.New(&store{}, reader{}, js.WithMode(""))
+	tier, err = warp.New(&store{}, reader{}, warp.WithMode(""))
 	require.NoError(t, err)
 	require.Equal(t, want, tier.Mode())
 }
 
 func TestNewRefusesWhatItCannotUse(t *testing.T) {
-	_, err := js.New(nil, reader{})
-	require.ErrorIs(t, err, js.ErrNoAssets)
-	_, err = js.New(&store{}, nil)
-	require.ErrorIs(t, err, js.ErrNoSecrets)
+	_, err := warp.New(nil, reader{})
+	require.ErrorIs(t, err, warp.ErrNoAssets)
+	_, err = warp.New(&store{}, nil)
+	require.ErrorIs(t, err, warp.ErrNoSecrets)
 
-	_, err = js.New(&store{}, reader{}, js.WithMode("turbo"))
-	require.ErrorIs(t, err, js.ErrUnknownMode)
+	_, err = warp.New(&store{}, reader{}, warp.WithMode("turbo"))
+	require.ErrorIs(t, err, warp.ErrUnknownMode)
 
-	_, err = js.New(&store{}, reader{}, js.WithMaxArchive(0))
-	require.ErrorIs(t, err, js.ErrNoRoom)
+	_, err = warp.New(&store{}, reader{}, warp.WithMaxArchive(0))
+	require.ErrorIs(t, err, warp.ErrNoRoom)
 }
 
 func TestStartRefusesBeforeFetchingAnything(t *testing.T) {
@@ -73,13 +73,13 @@ func TestStartRefusesBeforeFetchingAnything(t *testing.T) {
 	}
 	cases := map[string]testCase{
 		"another tier's spec": {func(s *invoke.Spec) { s.Runtime = "wasm" }, invoke.ErrNoRuntime},
-		"no artifact":         {func(s *invoke.Spec) { s.Artifact = "" }, js.ErrNoArtifact},
+		"no artifact":         {func(s *invoke.Spec) { s.Artifact = "" }, warp.ErrNoArtifact},
 		"another world": {func(s *invoke.Spec) {
-			s.Settings = map[string]string{js.SettingImplements: "gateway-router"}
-		}, js.ErrUnsupportedWorld},
+			s.Settings = map[string]string{warp.SettingImplements: "gateway-router"}
+		}, warp.ErrUnsupportedWorld},
 		"a mount": {func(s *invoke.Spec) {
 			s.Reaches = []invoke.Grant{{Kind: invoke.MountKind, Label: "data"}}
-		}, js.ErrNoMounts},
+		}, warp.ErrNoMounts},
 	}
 	for name, c := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -91,7 +91,7 @@ func TestStartRefusesBeforeFetchingAnything(t *testing.T) {
 	}
 
 	spec := f.spec
-	spec.Settings = map[string]string{js.SettingImplements: js.WorldHandler}
+	spec.Settings = map[string]string{warp.SettingImplements: warp.WorldHandler}
 	inst, err := f.tier.Start(t.Context(), spec)
 	require.NoError(t, err, "the handler world, said out loud, is this tier's")
 	require.NoError(t, inst.Close())
@@ -115,7 +115,7 @@ type readerStore struct{ r io.ReadCloser }
 func (s readerStore) Read(context.Context, string) (io.ReadCloser, error) { return s.r, nil }
 
 func TestStartSaysWhenTheAssetCannotBeRead(t *testing.T) {
-	tier, err := js.New(readerStore{broken{}}, reader{})
+	tier, err := warp.New(readerStore{broken{}}, reader{})
 	require.NoError(t, err)
 	_, err = tier.Start(t.Context(), invoke.Spec{Name: "x", Revision: "r1", Artifact: "asset"})
 	require.ErrorContains(t, err, "the disk went away")
@@ -123,7 +123,7 @@ func TestStartSaysWhenTheAssetCannotBeRead(t *testing.T) {
 
 func TestUnservedGrantsAreSaidOutLoud(t *testing.T) {
 	var said []string
-	f := newFixture(t, hello, js.WithWarn(func(format string, args ...any) {
+	f := newFixture(t, hello, warp.WithWarn(func(format string, args ...any) {
 		said = append(said, format)
 		for _, a := range args {
 			said = append(said, a.(string))
@@ -158,17 +158,17 @@ func TestAnEntryWithoutAHandlerIsRefusedByName(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			f := newFixture(t, c.worker)
 			if c.call != "" {
-				f.spec.Settings = map[string]string{js.SettingCall: c.call}
+				f.spec.Settings = map[string]string{warp.SettingCall: c.call}
 			}
 			_, err := f.tier.Start(t.Context(), f.spec)
-			require.ErrorIs(t, err, js.ErrNoHandler)
+			require.ErrorIs(t, err, warp.ErrNoHandler)
 			require.ErrorContains(t, err, c.want)
 			require.ErrorContains(t, err, "worker.js")
 		})
 	}
 
 	f := newFixture(t, `export const api = { fetch() { return new Response("named"); } };`)
-	f.spec.Settings = map[string]string{js.SettingCall: "api"}
+	f.spec.Settings = map[string]string{warp.SettingCall: "api"}
 	require.Equal(t, "named", string(serve(t, f.start(), get("/")).Body), "execution/call names the export")
 }
 
@@ -199,7 +199,7 @@ func TestAModuleThatNeverFinishesLoadingHitsTheDeadline(t *testing.T) {
 			f.spec.Timeout = 100 * time.Millisecond
 			began := time.Now()
 			_, err := f.tier.Start(t.Context(), f.spec)
-			require.ErrorIs(t, err, js.ErrDeadline)
+			require.ErrorIs(t, err, warp.ErrDeadline)
 			require.Less(t, time.Since(began), time.Second)
 		})
 	}
@@ -212,14 +212,14 @@ func TestARealmTooSmallToStartIsRefused(t *testing.T) {
 	f := newFixture(t, hello)
 	f.spec.Memory = 256 << 10
 	inst, err := f.tier.Start(t.Context(), f.spec)
-	require.ErrorIs(t, err, js.ErrEngine)
+	require.ErrorIs(t, err, warp.ErrEngine)
 	require.ErrorContains(t, err, "262144 bytes")
 	require.True(t, inst == nil, "a failed start is a nil Instance, not a nil *instance inside one")
 
 	f = newFixture(t, `const big = "x".repeat(1 << 20) + "y".repeat(1 << 20); export default { fetch() { return new Response(big); } };`)
 	f.spec.Memory = 1 << 20
 	inst, err = f.tier.Start(t.Context(), f.spec)
-	require.ErrorIs(t, err, js.ErrOutOfMemory)
+	require.ErrorIs(t, err, warp.ErrOutOfMemory)
 	require.True(t, inst == nil)
 }
 
@@ -305,17 +305,17 @@ func TestACorruptArchiveIsRefusedByName(t *testing.T) {
 		says string
 	}
 	cases := map[string]testCase{
-		"not a zip":            {[]byte("this is not a zip"), js.ErrBadArchive, "zip"},
-		"no manifest":          {zipOf(t, map[string][]byte{"worker.js": worker}, zip.Deflate), js.ErrBadArchive, "no manifest.json"},
-		"a manifest not JSON":  {zipOf(t, map[string][]byte{archive.ManifestName: []byte("{"), "worker.js": worker}, zip.Deflate), js.ErrBadArchive, "its manifest"},
-		"a newer format":       {zipOf(t, map[string][]byte{archive.ManifestName: manifest("worker.js", 2), "worker.js": worker}, zip.Deflate), js.ErrArchiveFormat, "format 2"},
-		"no entry":             {zipOf(t, map[string][]byte{archive.ManifestName: manifest("main.js", 1), "worker.js": worker}, zip.Deflate), js.ErrNoEntry, `"main.js"`},
-		"an entry not JS":      {zipOf(t, map[string][]byte{archive.ManifestName: manifest("worker.txt", 1), "worker.txt": worker}, zip.Deflate), js.ErrNoEntry, `"worker.txt"`},
-		"an orphaned compile":  {zipOf(t, map[string][]byte{archive.ManifestName: manifest("worker.js", 1), "worker.js": worker, "gone.js.warp": nil}, zip.Deflate), js.ErrBadArchive, "compiled form"},
-		"a climbing member":    {zipOf(t, map[string][]byte{archive.ManifestName: manifest("worker.js", 1), "worker.js": worker, "../x.js": nil}, zip.Deflate), js.ErrBadArchive, "clean relative path"},
-		"a damaged member":     {flipped, js.ErrBadArchive, "worker.js"},
-		"an unknown method":    {raw(99, 1), js.ErrBadArchive, "algorithm"},
-		"a member past budget": {raw(zip.Store, 1<<40), js.ErrBadArchive, "unpacks to more than"},
+		"not a zip":            {[]byte("this is not a zip"), warp.ErrBadArchive, "zip"},
+		"no manifest":          {zipOf(t, map[string][]byte{"worker.js": worker}, zip.Deflate), warp.ErrBadArchive, "no manifest.json"},
+		"a manifest not JSON":  {zipOf(t, map[string][]byte{archive.ManifestName: []byte("{"), "worker.js": worker}, zip.Deflate), warp.ErrBadArchive, "its manifest"},
+		"a newer format":       {zipOf(t, map[string][]byte{archive.ManifestName: manifest("worker.js", 2), "worker.js": worker}, zip.Deflate), warp.ErrArchiveFormat, "format 2"},
+		"no entry":             {zipOf(t, map[string][]byte{archive.ManifestName: manifest("main.js", 1), "worker.js": worker}, zip.Deflate), warp.ErrNoEntry, `"main.js"`},
+		"an entry not JS":      {zipOf(t, map[string][]byte{archive.ManifestName: manifest("worker.txt", 1), "worker.txt": worker}, zip.Deflate), warp.ErrNoEntry, `"worker.txt"`},
+		"an orphaned compile":  {zipOf(t, map[string][]byte{archive.ManifestName: manifest("worker.js", 1), "worker.js": worker, "gone.js.wjs": nil}, zip.Deflate), warp.ErrBadArchive, "compiled form"},
+		"a climbing member":    {zipOf(t, map[string][]byte{archive.ManifestName: manifest("worker.js", 1), "worker.js": worker, "../x.js": nil}, zip.Deflate), warp.ErrBadArchive, "clean relative path"},
+		"a damaged member":     {flipped, warp.ErrBadArchive, "worker.js"},
+		"an unknown method":    {raw(99, 1), warp.ErrBadArchive, "algorithm"},
+		"a member past budget": {raw(zip.Store, 1<<40), warp.ErrBadArchive, "unpacks to more than"},
 	}
 	for name, c := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -329,16 +329,16 @@ func TestACorruptArchiveIsRefusedByName(t *testing.T) {
 }
 
 func TestAnArchiveLargerThanTheCeilingIsRefused(t *testing.T) {
-	f := newFixture(t, hello, js.WithMaxArchive(64))
+	f := newFixture(t, hello, warp.WithMaxArchive(64))
 	_, err := f.tier.Start(t.Context(), f.spec)
-	require.ErrorIs(t, err, js.ErrBadArchive)
+	require.ErrorIs(t, err, warp.ErrBadArchive)
 	require.ErrorContains(t, err, "larger than 64 bytes")
 
 	members := map[string][]byte{archive.ManifestName: manifest("worker.js", 1), "worker.js": []byte(hello + strings.Repeat(" ", 4096))}
-	f = newFixture(t, hello, js.WithMaxArchive(1024))
+	f = newFixture(t, hello, warp.WithMaxArchive(1024))
 	f.store.put("asset", zipOf(t, members, zip.Deflate))
 	_, err = f.tier.Start(t.Context(), f.spec)
-	require.ErrorIs(t, err, js.ErrBadArchive, "it packs small and unpacks past the ceiling")
+	require.ErrorIs(t, err, warp.ErrBadArchive, "it packs small and unpacks past the ceiling")
 	require.ErrorContains(t, err, "unpacks to more than")
 }
 
@@ -374,28 +374,51 @@ func TestAnArchiveFromAnotherToolStillReads(t *testing.T) {
 	require.NoError(t, z.Close())
 	f.store.put("asset", buf.Bytes())
 	_, err := f.tier.Start(t.Context(), f.spec)
-	require.ErrorIs(t, err, js.ErrBadArchive)
+	require.ErrorIs(t, err, warp.ErrBadArchive)
 	require.ErrorContains(t, err, `"worker.js" twice`)
 }
 
-func TestACompiledFormShipsBesideItsSource(t *testing.T) {
-	prog, err := engine.Compile("worker.js", `1 + 1`)
-	require.NoError(t, err)
-	compiled, err := prog.Marshal()
-	require.NoError(t, err)
-
+// packCompiled is an archive of worker.js whose compiled form is unit.
+func packCompiled(t *testing.T, unit []byte) []byte {
+	t.Helper()
 	var buf bytes.Buffer
 	require.NoError(t, archive.Write(&buf, "worker.js", map[string][]byte{
-		"worker.js": []byte(hello), "worker.js.warp": compiled, "worker.js.map": []byte(`{"version":3}`),
+		"worker.js": []byte(hello), "worker.js.wjs": unit, "worker.js.map": []byte(`{"version":3}`),
 	}))
+	return buf.Bytes()
+}
+
+func TestAModuleRunsFromItsCompiledFormWhenOneShips(t *testing.T) {
+	prog, err := engine.CompileModule("worker.js", strings.Replace(hello, "hello", "compiled", 1))
+	require.NoError(t, err)
+	unit, err := prog.Marshal()
+	require.NoError(t, err)
+
 	f := newFixture(t, hello)
-	f.store.put("asset", buf.Bytes())
-	require.Equal(t, "hello GET", string(serve(t, f.start(), get("/")).Body))
+	f.store.put("asset", packCompiled(t, unit))
+	require.Equal(t, "compiled GET", string(serve(t, f.start(), get("/")).Body), "the unit ran, not the source beside it")
+}
+
+func TestACompiledFormThatDoesNotLoadStopsTheStart(t *testing.T) {
+	script, err := engine.Compile("worker.js", `1 + 1`)
+	require.NoError(t, err)
+	asScript, err := script.Marshal()
+	require.NoError(t, err)
+
+	for name, unit := range map[string][]byte{"a script": asScript, "not a unit": []byte("not bytecode")} {
+		t.Run(name, func(t *testing.T) {
+			f := newFixture(t, hello)
+			f.store.put("asset", packCompiled(t, unit))
+			_, err := f.tier.Start(t.Context(), f.spec)
+			require.ErrorIs(t, err, warp.ErrCompiled)
+			require.ErrorContains(t, err, "worker.js.wjs")
+		})
+	}
 }
 
 func TestARealmHookThatFailsStopsTheStart(t *testing.T) {
 	refused := errors.New("the host refused the realm")
-	f := newFixture(t, hello, js.WithRealm(func(*engine.Runtime) error { return refused }))
+	f := newFixture(t, hello, warp.WithRealm(func(*engine.Runtime) error { return refused }))
 	_, err := f.tier.Start(t.Context(), f.spec)
 	require.ErrorIs(t, err, refused)
 }

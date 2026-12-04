@@ -1,4 +1,4 @@
-package js_test
+package warp_test
 
 import (
 	"bytes"
@@ -15,8 +15,8 @@ import (
 	engine "github.com/samyfodil/warp/js"
 
 	"github.com/taubyte/tau/pkg/invoke"
-	js "github.com/taubyte/tau/pkg/invoke/js"
-	"github.com/taubyte/tau/pkg/invoke/js/archive"
+	"github.com/taubyte/tau/pkg/invoke/warp"
+	"github.com/taubyte/tau/pkg/invoke/warp/archive"
 )
 
 // store is an asset store holding archives by id.
@@ -93,8 +93,8 @@ func (l *logs) err() string {
 	return l.stderr.String()
 }
 
-func (l *logs) option() js.Option {
-	return js.WithOutput(func(invoke.Spec) (io.Writer, io.Writer) {
+func (l *logs) option() warp.Option {
+	return warp.WithOutput(func(invoke.Spec) (io.Writer, io.Writer) {
 		return sink{l, &l.stdout}, sink{l, &l.stderr}
 	})
 }
@@ -125,7 +125,7 @@ func later(rt *engine.Runtime) error {
 type fixture struct {
 	t     testing.TB
 	store *store
-	tier  *js.Runtime
+	tier  *warp.Runtime
 	logs  *logs
 	spec  invoke.Spec
 	// hold is closed when the test lets every held() promise resolve.
@@ -174,26 +174,26 @@ func (f *fixture) letGo() { f.letGoes.Do(func() { close(f.hold) }) }
 
 // tier is a js tier over one archive holding worker.js, with later() in every
 // realm.
-func newFixture(t testing.TB, worker string, opts ...js.Option) *fixture {
+func newFixture(t testing.TB, worker string, opts ...warp.Option) *fixture {
 	t.Helper()
 	return newFixtureFiles(t, map[string]string{"worker.js": worker}, opts...)
 }
 
-func newFixtureFiles(t testing.TB, files map[string]string, opts ...js.Option) *fixture {
+func newFixtureFiles(t testing.TB, files map[string]string, opts ...warp.Option) *fixture {
 	t.Helper()
 	return newFixtureReading(t, files, reader{}, opts...)
 }
 
 // newFixtureReading is newFixtureFiles with its secrets read through secrets.
-func newFixtureReading(t testing.TB, files map[string]string, secrets reader, opts ...js.Option) *fixture {
+func newFixtureReading(t testing.TB, files map[string]string, secrets reader, opts ...warp.Option) *fixture {
 	t.Helper()
 	f := &fixture{t: t, store: &store{}, logs: &logs{}, hold: make(chan struct{}), arrivals: make(chan struct{}, 64)}
 	t.Cleanup(f.letGo)
 	f.store.put("asset", pack(t, files))
-	tier, err := js.New(f.store, secrets, append([]js.Option{f.logs.option(), js.WithRealm(f.realm)}, opts...)...)
+	tier, err := warp.New(f.store, secrets, append([]warp.Option{f.logs.option(), warp.WithRealm(f.realm)}, opts...)...)
 	require.NoError(t, err)
 	f.tier = tier
-	f.spec = invoke.Spec{Runtime: js.Name, Name: "shop/worker", Revision: "r1", Artifact: "asset"}
+	f.spec = invoke.Spec{Runtime: warp.Name, Name: "shop/worker", Revision: "r1", Artifact: "asset"}
 	return f
 }
 

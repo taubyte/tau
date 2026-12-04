@@ -33,13 +33,15 @@ func unpack(t *testing.T, data []byte) (*zip.Reader, map[string][]byte) {
 
 func TestAnArchiveCarriesItsManifestAndEveryFile(t *testing.T) {
 	files := map[string][]byte{
-		"worker.js":          []byte(`export default { fetch() {} }`),
-		"chunks/a.js":        []byte(`export const a = 1`),
-		"worker.js.map":      []byte(`{"version":3}`),
-		"chunks/a.js.warp":   []byte("compiled"),
-		"assets/readme.txt":  []byte("anything else the bundle needs"),
-		"chunks/a.js.map":    []byte(`{}`),
-		"worker.js.map.warp": []byte("a compiled form of any member"),
+		"worker.js":         []byte(`export default { fetch() {} }`),
+		"chunks/a.js":       []byte(`export const a = 1`),
+		"worker.js.map":     []byte(`{"version":3}`),
+		"chunks/a.js.wjs":   []byte("compiled"),
+		"lib/report.py":     []byte("x = 1"),
+		"lib/report.py.wpy": []byte("compiled"),
+		"assets/readme.txt": []byte("anything else the bundle needs"),
+		"chunks/a.js.map":   []byte(`{}`),
+		"worker.js.map.wjs": []byte("a file of any name"),
 	}
 	var buf bytes.Buffer
 	require.NoError(t, Write(&buf, "worker.js", files))
@@ -55,6 +57,23 @@ func TestAnArchiveCarriesItsManifestAndEveryFile(t *testing.T) {
 	require.Equal(t, Manifest{Format: Format, Entry: "worker.js", Engine: Current()}, m)
 	delete(got, ManifestName)
 	require.Equal(t, files, got)
+}
+
+func TestTheEntrysExtensionIsItsLanguage(t *testing.T) {
+	for name, want := range map[string]string{"a.js": JS, "a/b.mjs": JS, "main.py": Python, "a.ts": "", "a.js.wjs": "", "README": ""} {
+		require.Equal(t, want, Language(name), name)
+	}
+	require.Equal(t, "a.js.wjs", Compiled("a.js"))
+	require.Equal(t, "main.py.wpy", Compiled("main.py"))
+	for name, want := range map[string]string{"a.js.wjs": "a.js", "a.mjs.wjs": "a.mjs", "main.py.wpy": "main.py"} {
+		got, ok := SourceOf(name)
+		require.True(t, ok, name)
+		require.Equal(t, want, got)
+	}
+	for _, name := range []string{"a.js", "a.py.wjs", "a.js.wpy", "a.map.wjs"} {
+		_, ok := SourceOf(name)
+		require.False(t, ok, name)
+	}
 }
 
 func TestOneBuildIsOneDigest(t *testing.T) {
@@ -80,8 +99,10 @@ func TestWriteRefusesWhatAReaderCouldNotUse(t *testing.T) {
 	}
 	cases := map[string]testCase{
 		"no entry":            {"worker.js", map[string][]byte{"other.js": nil}, ErrNoEntry},
-		"a compiled entry":    {"worker.js.warp", map[string][]byte{"worker.js": nil, "worker.js.warp": nil}, ErrCompiledEntry},
-		"an orphaned compile": {"worker.js", map[string][]byte{"worker.js": nil, "gone.js.warp": nil}, ErrOrphanCompile},
+		"a compiled entry":    {"worker.js.wjs", map[string][]byte{"worker.js": nil, "worker.js.wjs": nil}, ErrCompiledEntry},
+		"no language":         {"worker.txt", map[string][]byte{"worker.txt": nil}, ErrNoLanguage},
+		"an orphaned compile": {"worker.js", map[string][]byte{"worker.js": nil, "gone.js.wjs": nil}, ErrOrphanCompile},
+		"an orphaned unit":    {"main.py", map[string][]byte{"main.py": nil, "gone.py.wpy": nil}, ErrOrphanCompile},
 		"the manifest's name": {"worker.js", map[string][]byte{"worker.js": nil, ManifestName: nil}, ErrBadName},
 		"an absolute name":    {"worker.js", map[string][]byte{"worker.js": nil, "/etc/x.js": nil}, ErrBadName},
 		"a backslash":         {"worker.js", map[string][]byte{"worker.js": nil, `a\b.js`: nil}, ErrBadName},

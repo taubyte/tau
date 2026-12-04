@@ -1,4 +1,4 @@
-package js
+package warp
 
 import (
 	engine "github.com/samyfodil/warp/js"

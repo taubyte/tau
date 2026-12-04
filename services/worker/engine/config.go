@@ -65,7 +65,7 @@ type Config struct {
 // engine's default for this arch; an unknown value is refused when the node starts.
 type Engines struct {
 	// JS is how warp runs a js function: "bytecode", "native" or
-	// "native+jit". Empty is pkg/invoke/js's DefaultMode, and a native mode on
+	// "native+jit". Empty is pkg/invoke/warp's DefaultMode, and a native mode on
 	// an arch with no native backend runs bytecode.
 	JS string
 

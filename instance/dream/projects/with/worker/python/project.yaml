@@ -1,0 +1,5 @@
+name: pythonworker
+description: a worker in Python on the warp tier - invoked with what it is handed, answering on_fetch
+environments:
+    prod:
+        branches: ["*"]

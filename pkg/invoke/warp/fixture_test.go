@@ -1,4 +1,4 @@
-package js_test
+package warp_test
 
 import (
 	"bytes"
@@ -10,8 +10,8 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/taubyte/tau/pkg/invoke"
-	js "github.com/taubyte/tau/pkg/invoke/js"
-	"github.com/taubyte/tau/pkg/invoke/js/archive"
+	"github.com/taubyte/tau/pkg/invoke/warp"
+	"github.com/taubyte/tau/pkg/invoke/warp/archive"
 )
 
 func TestTheCorpusFixtureAnswersTheMethodAndTheBody(t *testing.T) {
@@ -26,9 +26,9 @@ func TestTheCorpusFixtureAnswersTheMethodAndTheBody(t *testing.T) {
 
 	assets := &store{}
 	assets.put("answer", packed.Bytes())
-	tier, err := js.New(assets, reader{})
+	tier, err := warp.New(assets, reader{})
 	require.NoError(t, err)
-	instance, err := tier.Start(context.Background(), invoke.Spec{Runtime: js.Name, Name: "shop/prod/function/answer", Artifact: "answer"})
+	instance, err := tier.Start(context.Background(), invoke.Spec{Runtime: warp.Name, Name: "shop/prod/function/answer", Artifact: "answer"})
 	require.NoError(t, err)
 	t.Cleanup(func() { instance.Close() })
 

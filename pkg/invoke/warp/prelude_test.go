@@ -1,4 +1,4 @@
-package js_test
+package warp_test
 
 import (
 	"strings"
@@ -6,7 +6,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	js "github.com/taubyte/tau/pkg/invoke/js"
+	"github.com/taubyte/tau/pkg/invoke/warp"
 )
 
 // checks runs in a realm and answers with every check that failed, one per
@@ -164,10 +164,10 @@ export default {
 `
 
 func TestThePreludeBehavesAsTheWebPlatformDoes(t *testing.T) {
-	modes := []js.Mode{js.ModeBytecode, js.DefaultMode()}
+	modes := []warp.Mode{warp.ModeBytecode, warp.DefaultMode()}
 	for _, mode := range modes {
 		t.Run(string(mode), func(t *testing.T) {
-			f := newFixture(t, checks, js.WithMode(mode))
+			f := newFixture(t, checks, warp.WithMode(mode))
 			resp := serve(t, f.start(), get("/"))
 			require.Equal(t, 200, resp.Status, f.logs.err())
 			require.Equal(t, "ok", string(resp.Body))

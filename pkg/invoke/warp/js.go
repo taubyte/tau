@@ -1,4 +1,4 @@
-package js
+package warp
 
 import (
 	"context"
@@ -7,7 +7,6 @@ import (
 	"io"
 	"sort"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/samyfodil/warp/hostmod"
@@ -25,9 +24,8 @@ const (
 
 // instance is one realm, serving one request at a time.
 type instance struct {
-	name    string
-	rt      *engine.Runtime
-	timeout time.Duration
+	slot
+	rt *engine.Runtime
 
 	// serve is the handler, bound by the prelude; answer and settleWork are the
 	// request's answer and its waitUntil work; guard races a promise against
@@ -46,21 +44,6 @@ type instance struct {
 	seq      int
 	response *invoke.Response
 	waits    bool
-
-	// gate is held by whatever uses the realm: a request, the waitUntil work
-	// it left running, or Close, which takes it for good. alarm is used under
-	// it.
-	gate  chan struct{}
-	alarm alarm
-
-	// life ends when Close starts, and ends whatever holds the gate with it.
-	life    context.Context
-	end     context.CancelFunc
-	closing sync.Once
-
-	// dead is why this instance serves nothing more. It is read and written
-	// under the gate.
-	dead error
 }
 
 var _ invoke.Instance = (*instance)(nil)
@@ -79,8 +62,8 @@ func (r *Runtime) instantiate(ctx context.Context, spec invoke.Spec, b *bundle, 
 		return nil, fmt.Errorf("%w: %s, with %d bytes: %w", ErrEngine, spec.Name, memory, err)
 	}
 
-	life, end := context.WithCancel(context.Background())
-	i := &instance{name: spec.Name, rt: rt, timeout: timeoutOf(spec), gate: make(chan struct{}, 1), life: life, end: end}
+	i := &instance{slot: newSlot(spec), rt: rt}
+	i.engine = rt
 
 	var stdout, stderr io.Writer
 	if r.output != nil {
@@ -98,7 +81,7 @@ func (r *Runtime) instantiate(ctx context.Context, spec invoke.Spec, b *bundle, 
 		err = engine.ErrTimeout
 	}
 	if err != nil {
-		end()
+		i.end()
 		rt.Close()
 		return nil, i.fault(err)
 	}
@@ -154,6 +137,9 @@ func (i *instance) boot(r *Runtime, b *bundle, modules *hostmod.Registry, export
 	}
 	ns, err := i.wait(ctx, imported, deadline)
 	if err != nil {
+		if b.broken != nil {
+			err = b.broken
+		}
 		return fmt.Errorf("evaluating %s: %w", b.entry, err)
 	}
 
@@ -337,40 +323,16 @@ func (i *instance) pending(v engine.Value) (bool, error) {
 	return ok && state == engine.PromisePending, err
 }
 
-// enter takes the gate: one request at a time, whatever concurrency the spec
-// asks for, since a realm is used from one goroutine at a time.
-func (i *instance) enter(ctx context.Context) error {
-	select {
-	case i.gate <- struct{}{}:
-	case <-ctx.Done():
-		return ctx.Err()
-	case <-i.life.Done():
-		return fmt.Errorf("%w: %s is closed", invoke.ErrNotServable, i.name)
-	}
-	if i.life.Err() != nil {
-		<-i.gate
-		return fmt.Errorf("%w: %s is closed", invoke.ErrNotServable, i.name)
-	}
-	if i.dead != nil {
-		<-i.gate
-		return fmt.Errorf("%w: %w", invoke.ErrNotServable, i.dead)
-	}
-	return nil
-}
-
-// leave gives the gate back. A call that failed, or whose alarm went off,
-// retires the instance: a realm interrupted mid-mutation is not reused, and an
-// interrupt that lands after the call would kill the next one.
+// leave gives the gate back, retiring the instance when the call failed or its
+// alarm went off.
 func (i *instance) leave(err error, a *alarm) error {
 	if a.disarm() && err == nil {
 		err = engine.ErrTimeout
 	}
 	if err != nil {
 		err = i.fault(err)
-		i.dead = err
 	}
-	<-i.gate
-	return err
+	return i.release(err)
 }
 
 // fault names what ended a call.
@@ -388,65 +350,11 @@ func (i *instance) fault(err error) error {
 	return fmt.Errorf("%s: %w", i.name, err)
 }
 
-// deadlineOf is the caller's deadline or the spec's timeout, whichever is
-// sooner.
-func (i *instance) deadlineOf(ctx context.Context) time.Time {
-	deadline := time.Now().Add(i.timeout)
-	if d, ok := ctx.Deadline(); ok && d.Before(deadline) {
-		return d
-	}
-	return deadline
-}
-
-// bound is ctx ended by the deadline and by Close.
-func (i *instance) bound(ctx context.Context, deadline time.Time) (context.Context, func()) {
-	ctx, cancel := context.WithDeadline(ctx, deadline)
-	stop := context.AfterFunc(i.life, cancel)
-	return ctx, func() {
-		stop()
-		cancel()
-	}
-}
-
-// alarm interrupts the realm at the deadline, whatever is running in it. An
-// instance has one, armed again for every call: an alarm that went off
-// retires the instance, so it never goes off twice.
-type alarm struct {
-	timer *time.Timer
-	fired chan struct{}
-}
-
-func (i *instance) arm(deadline time.Time) *alarm {
-	a := &i.alarm
-	if a.timer != nil {
-		a.timer.Reset(time.Until(deadline))
-		return a
-	}
-	a.fired = make(chan struct{})
-	a.timer = time.AfterFunc(time.Until(deadline), func() {
-		i.rt.Interrupt()
-		close(a.fired)
-	})
-	return a
-}
-
-// disarm reports whether the alarm went off, and once it has, waits for its
-// interrupt to land, so nothing reaches the realm after the gate is given back.
-func (a *alarm) disarm() bool {
-	if a.timer.Stop() {
-		return false
-	}
-	<-a.fired
-	return true
-}
-
 // Close ends whatever is running, waits for it, and closes the realm. It is
 // safe to call more than once.
 func (i *instance) Close() error {
-	i.closing.Do(func() {
-		i.end()
-		i.gate <- struct{}{}
+	if i.shut() {
 		i.rt.Close()
-	})
+	}
 	return nil
 }

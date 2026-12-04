@@ -1,4 +1,4 @@
-package js_test
+package warp_test
 
 import (
 	"bytes"
@@ -12,7 +12,7 @@ import (
 	engine "github.com/samyfodil/warp/js"
 
 	"github.com/taubyte/tau/pkg/invoke"
-	js "github.com/taubyte/tau/pkg/invoke/js"
+	"github.com/taubyte/tau/pkg/invoke/warp"
 )
 
 // The benchmarks measure four things apart:
@@ -46,10 +46,10 @@ func bundle() string {
 	return b.String()
 }
 
-func modes() []js.Mode {
-	out := []js.Mode{js.ModeBytecode}
+func modes() []warp.Mode {
+	out := []warp.Mode{warp.ModeBytecode}
 	if engine.NativeSupported() {
-		out = append(out, js.ModeNative, js.ModeJIT)
+		out = append(out, warp.ModeNative, warp.ModeJIT)
 	}
 	return out
 }
@@ -61,7 +61,7 @@ func BenchmarkColdStart(b *testing.B) {
 	for _, size := range []testCase{{"small", workers}, {"150KiB", bundle()}} {
 		for _, mode := range modes() {
 			b.Run(size.name+"/"+string(mode), func(b *testing.B) {
-				f := newFixture(b, size.src, js.WithMode(mode))
+				f := newFixture(b, size.src, warp.WithMode(mode))
 				req := get("/")
 				b.ResetTimer()
 				for range b.N {
@@ -207,8 +207,8 @@ type realm struct {
 	replaced int
 }
 
-func newRealm(b *testing.B, mode js.Mode, kernel string, n int, run context.Context) *realm {
-	r := &realm{f: newFixture(b, kernels, js.WithMode(mode)), run: run, kernel: kernel, n: n}
+func newRealm(b *testing.B, mode warp.Mode, kernel string, n int, run context.Context) *realm {
+	r := &realm{f: newFixture(b, kernels, warp.WithMode(mode)), run: run, kernel: kernel, n: n}
 	r.start(b)
 	return r
 }
@@ -234,7 +234,7 @@ func (r *realm) start(b *testing.B) {
 		if err != nil {
 			b.Fatal(err)
 		}
-		r.inst, r.rt = inst, js.Realm(inst)
+		r.inst, r.rt = inst, warp.Realm(inst)
 		r.bind(b, r.kernel, r.n)
 		least := minWarm
 		if r.replaced > 0 {
@@ -435,7 +435,7 @@ func BenchmarkServe(b *testing.B) {
 			var s *server
 			b.Run(c.name+"/"+string(mode), func(b *testing.B) {
 				if s == nil {
-					s = &server{f: newFixture(b, c.src, js.WithMode(mode)), req: c.req, echo: c.echo}
+					s = &server{f: newFixture(b, c.src, warp.WithMode(mode)), req: c.req, echo: c.echo}
 					s.start(b)
 				}
 				before := s.replaced
@@ -470,7 +470,7 @@ func BenchmarkWarmup(b *testing.B) {
 			if b.N != 1 {
 				b.Skip(onceOnly)
 			}
-			f := newFixture(b, workers, js.WithMode(mode))
+			f := newFixture(b, workers, warp.WithMode(mode))
 			req := get("/")
 			for k := range 3 {
 				t0 := time.Now()
@@ -499,9 +499,9 @@ func BenchmarkWarmup(b *testing.B) {
 			if b.N != 1 {
 				b.Skip(onceOnly)
 			}
-			f := newFixture(b, kernels, js.WithMode(mode))
+			f := newFixture(b, kernels, warp.WithMode(mode))
 			inst := f.start()
-			r := &realm{inst: inst, rt: js.Realm(inst)}
+			r := &realm{inst: inst, rt: warp.Realm(inst)}
 			r.bind(b, "loop", loopN)
 			took := make([]time.Duration, 500)
 			for i := range took {

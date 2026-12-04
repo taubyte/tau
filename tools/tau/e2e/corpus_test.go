@@ -54,7 +54,7 @@ import (
 // cloud's CI builds the pushed commit). Each must deploy and serve, a refused
 // project must be refused by name both ways, and both must build the same recipe.
 // Sources are the fixture crates (and pkg/invoke/wasm/fixtures/languages,
-// pkg/invoke/js/fixtures), placed under services/ with the world at wit/.
+// pkg/invoke/warp/fixtures), placed under services/ with the world at wit/.
 
 // crateOf is the fixture crate a source path is: by its own name, unless named here.
 var crateOf = map[string]string{"hello": "handler", "keeper": "cacher", "reader": "cacher"}
@@ -97,7 +97,7 @@ func assemble(t *testing.T, name string) string {
 		if named, ok := crateOf[base]; ok {
 			crate = named
 		}
-		if script := filepath.Join(root, "pkg", "invoke", "js", "fixtures", base); dirExists(script) {
+		if script := filepath.Join(root, "pkg", "invoke", "warp", "fixtures", base); dirExists(script) {
 			require.NoError(t, copyTree(script, filepath.Join(dir, source)))
 			continue
 		}
@@ -392,11 +392,17 @@ var corpus = []corpusCase{
 		{host: "hello.example.com", method: http.MethodGet, path: "/", status: 200},
 		{host: "hello.example.com", method: http.MethodPost, path: "/orders", status: 201},
 	}},
-	// THE JS TIER answers with the method and the body, from a bundle the
+	// THE WARP TIER answers in JavaScript with the method and the body, from a bundle the
 	// author's build made and the platform packed.
 	{name: "with/function/js", probes: []probe{
 		{host: "js.example.com", method: http.MethodPost, path: "/", body: "ping", status: 200, answer: "POST ping"},
 		{host: "js.example.com", method: http.MethodGet, path: "/orders", status: 200, answer: "GET "},
+	}},
+	// THE SAME FUNCTION IN PYTHON, on the same tier: an entry module that imports
+	// another beside it, the two packed from the entry's directory.
+	{name: "with/function/python", probes: []probe{
+		{host: "py.example.com", method: http.MethodPost, path: "/", body: "ping", status: 200, answer: "POST ping"},
+		{host: "py.example.com", method: http.MethodGet, path: "/orders", status: 200, answer: "GET "},
 	}},
 	// A BUILD READS A SECRET through the helper, set the way a developer sets one: both
 	// builds bake in the fingerprint of the value set, and neither has it in its
@@ -467,6 +473,14 @@ var corpus = []corpusCase{
 	}},
 	{name: "with/worker/container", probes: []probe{
 		{kind: "worker", function: "exporter", method: http.MethodPost, path: "/", body: "echo rows=$((40+2))", status: 200, contains: "rows=42", budget: 3 * time.Minute},
+	}},
+	// A WORKER ON THE WARP TIER, in each language it runs, handed what it is
+	// invoked with as a request's body.
+	{name: "with/worker/js", probes: []probe{
+		{kind: "worker", function: "answerer", method: http.MethodPost, path: "/", body: "ping", status: 200, answer: "POST ping"},
+	}},
+	{name: "with/worker/python", probes: []probe{
+		{kind: "worker", function: "answerer", method: http.MethodPost, path: "/", body: "ping", status: 200, answer: "POST ping"},
 	}},
 	{name: "with/cron/queue"},
 	{name: "with/cron/skip"},

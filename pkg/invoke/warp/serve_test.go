@@ -1,4 +1,4 @@
-package js_test
+package warp_test
 
 import (
 	"context"
@@ -12,7 +12,7 @@ import (
 	engine "github.com/samyfodil/warp/js"
 
 	"github.com/taubyte/tau/pkg/invoke"
-	js "github.com/taubyte/tau/pkg/invoke/js"
+	"github.com/taubyte/tau/pkg/invoke/warp"
 )
 
 const counter = `
@@ -254,12 +254,12 @@ func TestAnEndlessLoopHitsTheDeadlineAndRetires(t *testing.T) {
 			defer cancel()
 			began := time.Now()
 			_, err := inst.Serve(ctx, get(path))
-			require.ErrorIs(t, err, js.ErrDeadline)
+			require.ErrorIs(t, err, warp.ErrDeadline)
 			require.Less(t, time.Since(began), time.Second)
 
 			_, err = inst.Serve(context.Background(), get("/"))
 			require.ErrorIs(t, err, invoke.ErrNotServable, "a realm stopped mid-call is not reused")
-			require.ErrorIs(t, err, js.ErrDeadline, "and says why")
+			require.ErrorIs(t, err, warp.ErrDeadline, "and says why")
 
 			p := f.pool()
 			resp, err := p.Do(t.Context(), f.spec, get("/"))
@@ -270,7 +270,7 @@ func TestAnEndlessLoopHitsTheDeadlineAndRetires(t *testing.T) {
 			ctx, cancel = context.WithTimeout(t.Context(), 100*time.Millisecond)
 			defer cancel()
 			_, err = p.Do(ctx, f.spec, get(path))
-			require.ErrorIs(t, err, js.ErrDeadline)
+			require.ErrorIs(t, err, warp.ErrDeadline)
 			require.Zero(t, p.Warm(f.spec), "the warm realm it stopped is retired")
 			resp, err = p.Do(t.Context(), f.spec, get("/"))
 			require.NoError(t, err)
@@ -286,7 +286,7 @@ func TestTheSpecsTimeoutBoundsADirectCall(t *testing.T) {
 	f.spec.Timeout = time.Second
 	inst := f.start()
 	_, err := inst.Serve(context.Background(), get("/spin"))
-	require.ErrorIs(t, err, js.ErrDeadline)
+	require.ErrorIs(t, err, warp.ErrDeadline)
 }
 
 func TestACancelledCallerStopsTheWait(t *testing.T) {
@@ -321,7 +321,7 @@ func TestAMemoryBlowUpIsTypedAndRetires(t *testing.T) {
 	require.Equal(t, "fine", string(serve(t, inst, get("/small")).Body))
 
 	_, err := inst.Serve(context.Background(), get("/hog"))
-	require.ErrorIs(t, err, js.ErrOutOfMemory)
+	require.ErrorIs(t, err, warp.ErrOutOfMemory)
 	require.ErrorIs(t, err, engine.ErrOutOfMemory)
 
 	_, err = inst.Serve(context.Background(), get("/small"))
@@ -329,7 +329,7 @@ func TestAMemoryBlowUpIsTypedAndRetires(t *testing.T) {
 
 	p := f.pool()
 	_, err = p.Do(t.Context(), f.spec, get("/hog"))
-	require.ErrorIs(t, err, js.ErrOutOfMemory)
+	require.ErrorIs(t, err, warp.ErrOutOfMemory)
 	require.Zero(t, p.Warm(f.spec))
 }
 
@@ -339,7 +339,7 @@ func TestARequestTooBigForTheArenaIsRefused(t *testing.T) {
 	inst := f.start()
 
 	_, err := inst.Serve(context.Background(), &invoke.Request{Method: "POST", Path: "/small", Body: make([]byte, 32<<20)})
-	require.ErrorIs(t, err, js.ErrOutOfMemory)
+	require.ErrorIs(t, err, warp.ErrOutOfMemory)
 	require.ErrorContains(t, err, "the request does not fit")
 	_, err = inst.Serve(context.Background(), get("/small"))
 	require.ErrorIs(t, err, invoke.ErrNotServable)
@@ -460,7 +460,7 @@ func TestWaitUntilIsBoundedByTheDeadline(t *testing.T) {
 
 			inst := f.start()
 			_, err = inst.Serve(context.Background(), get(path))
-			require.ErrorIs(t, err, js.ErrDeadline)
+			require.ErrorIs(t, err, warp.ErrDeadline)
 		})
 	}
 }
@@ -539,7 +539,7 @@ export default {
 func TestAFunctionWithNowhereToLogStillRuns(t *testing.T) {
 	f := &fixture{t: t, store: &store{}, logs: &logs{}}
 	f.store.put("asset", pack(t, map[string]string{"worker.js": `export default { fetch() { console.log("x"); console.error("y"); return new Response("ok"); } };`}))
-	tier, err := js.New(f.store, reader{})
+	tier, err := warp.New(f.store, reader{})
 	require.NoError(t, err)
 	f.tier = tier
 	f.spec = invoke.Spec{Name: "quiet", Revision: "r1", Artifact: "asset"}

@@ -4,53 +4,69 @@ import (
 	"bytes"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"path"
 	"path/filepath"
 
-	"github.com/taubyte/tau/pkg/invoke/js/archive"
+	"github.com/taubyte/tau/pkg/invoke/warp/archive"
 	"github.com/taubyte/tau/pkg/specs"
 )
 
-// The js tier reads a zip whose manifest names the entry module
-// (pkg/invoke/js/archive), so a js bundle is packed into one with its source map.
-// The compiled `.warp` form is not made yet.
+// The warp tier reads a zip whose manifest names the entry module
+// (pkg/invoke/warp/archive). Output names the entry, and the archive is the
+// entry's directory, whole: a Python package's modules, a bundle's chunks and
+// source maps, and any compiled forms the author's build left beside them.
 
 // product is what a build in dir left behind for spec, as the tier that runs it
 // reads it.
 func product(dir string, spec Spec) (io.ReadCloser, error) {
 	if spec.Type == specs.PackageTypeWarp {
-		return packJS(dir, spec.Output)
+		return packWarp(dir, spec.Output)
 	}
 	return collect(dir, spec.Output)
 }
 
-// mapExt is where a bundler writes a bundle's source map: beside it, named
-// after it.
-const mapExt = ".map"
-
-// packJS packs the bundle at output, and its source map if there is one, into a
-// js archive whose entry is the bundle.
-func packJS(dir, output string) (io.ReadCloser, error) {
-	bundle := joinWithin(dir, output)
-	entry := path.Base(filepath.ToSlash(bundle))
+// packWarp packs the directory of the entry at output into a warp archive.
+func packWarp(dir, output string) (io.ReadCloser, error) {
+	entryPath := joinWithin(dir, output)
+	info, err := os.Lstat(entryPath)
+	switch {
+	case os.IsNotExist(err):
+		return nil, fmt.Errorf("artifact: the build left nothing at %q", output)
+	case err != nil:
+		return nil, fmt.Errorf("artifact: reading %q: %w", output, err)
+	case info.IsDir():
+		return nil, fmt.Errorf("artifact: the build left a directory at %q, and a warp package's output is its entry module", output)
+	}
+	root := filepath.Dir(entryPath)
+	entry := filepath.Base(entryPath)
 
 	files := map[string][]byte{}
 	budget := int64(archive.DefaultMax)
-	body, err := readProduct(bundle, output, &budget)
-	if os.IsNotExist(err) {
-		return nil, fmt.Errorf("artifact: the build left nothing at %q", output)
-	}
+	err = filepath.WalkDir(root, func(file string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if d.IsDir() {
+			if d.Name() == ".git" {
+				return filepath.SkipDir
+			}
+			return nil
+		}
+		rel, err := filepath.Rel(root, file)
+		if err != nil {
+			return err
+		}
+		named := path.Join(path.Dir(filepath.ToSlash(output)), filepath.ToSlash(rel))
+		body, err := readProduct(file, named, &budget)
+		if err != nil {
+			return err
+		}
+		files[filepath.ToSlash(rel)] = body
+		return nil
+	})
 	if err != nil {
-		return nil, err
-	}
-	files[entry] = body
-
-	sourceMap, err := readProduct(bundle+mapExt, output+mapExt, &budget)
-	switch {
-	case err == nil:
-		files[entry+mapExt] = sourceMap
-	case !os.IsNotExist(err):
 		return nil, err
 	}
 
@@ -71,12 +87,10 @@ func readProduct(file, named string, budget *int64) ([]byte, error) {
 		return nil, fmt.Errorf("artifact: reading %q: %w", named, err)
 	}
 	switch {
-	case info.IsDir():
-		return nil, fmt.Errorf("artifact: the build left a directory at %q, and a js function's bundle and its source map are files", named)
 	case !info.Mode().IsRegular():
 		return nil, fmt.Errorf("artifact: the build left %q as a link or a device, and only a file it wrote is packed", named)
 	case info.Size() > *budget:
-		return nil, fmt.Errorf("artifact: %q makes the archive larger than the %d bytes the js tier reads", named, archive.DefaultMax)
+		return nil, fmt.Errorf("artifact: %q makes the archive larger than the %d bytes the warp tier reads", named, archive.DefaultMax)
 	}
 
 	body, err := os.ReadFile(file)

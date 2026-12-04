@@ -26,7 +26,7 @@ import (
 	"github.com/taubyte/tau/pkg/bus"
 	"github.com/taubyte/tau/pkg/containers"
 	"github.com/taubyte/tau/pkg/invoke"
-	"github.com/taubyte/tau/pkg/invoke/js"
+	"github.com/taubyte/tau/pkg/invoke/warp"
 	"github.com/taubyte/tau/pkg/invoke/wasm"
 	"github.com/taubyte/tau/pkg/site"
 	"github.com/taubyte/tau/pkg/specs"
@@ -322,10 +322,10 @@ func (n *Service) open() error {
 	// A JS function reaches what is written as a host module, the vault so far, and
 	// the tier warns for each other capability a workload declares rather than
 	// refusing it.
-	script, err := js.New(n.store, n.vault,
-		js.WithMode(js.Mode(n.cfg.Engines.JS)),
-		js.WithOutput(workloadLog),
-		js.WithWarn(func(format string, args ...any) { logger.Warnf(format, args...) }))
+	script, err := warp.New(n.store, n.vault,
+		warp.WithMode(warp.Mode(n.cfg.Engines.JS)),
+		warp.WithOutput(workloadLog),
+		warp.WithWarn(func(format string, args ...any) { logger.Warnf(format, args...) }))
 	if err != nil {
 		return err
 	}

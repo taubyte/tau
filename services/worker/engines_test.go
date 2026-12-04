@@ -10,17 +10,17 @@ import (
 
 	"github.com/taubyte/tau/p2p/peer/peertest"
 	"github.com/taubyte/tau/pkg/invoke"
-	"github.com/taubyte/tau/pkg/invoke/js"
+	"github.com/taubyte/tau/pkg/invoke/warp"
 	"github.com/taubyte/tau/pkg/invoke/wasm"
 	"github.com/taubyte/tau/services/worker/engine"
 )
 
 func TestAJSFunctionRunsOnEveryInstance(t *testing.T) {
 	mn := peertest.Net(t)
-	greet := invoke.Spec{Name: "shop/prod/function/greet", Runtime: js.Name, Artifact: "bafyarchive", Revision: "r1"}
+	greet := invoke.Spec{Name: "shop/prod/function/greet", Runtime: warp.Name, Artifact: "bafyarchive", Revision: "r1"}
 
 	n, _, _ := makeNode(t, mn, Config{Services: []string{Worker}})
-	require.Contains(t, tierNames(n), js.Name)
+	require.Contains(t, tierNames(n), warp.Name)
 
 	// The archive is asked of this instance's own blocks, which have nothing under
 	// that id: refused by the tier, not for want of one.
@@ -33,12 +33,12 @@ func TestAJSFunctionRunsOnEveryInstance(t *testing.T) {
 
 func TestTheWorkersEnginesAreTheOperators(t *testing.T) {
 	mn := peertest.Net(t)
-	modes := func(n *node) (js.Mode, wasm.Mode) {
-		var script js.Mode
+	modes := func(n *node) (warp.Mode, wasm.Mode) {
+		var script warp.Mode
 		var component wasm.Mode
 		for _, rt := range n.Tiers() {
 			switch tier := rt.(type) {
-			case *js.Runtime:
+			case *warp.Runtime:
 				script = tier.Mode()
 			case *wasm.Runtime:
 				component = tier.Mode()
@@ -49,19 +49,19 @@ func TestTheWorkersEnginesAreTheOperators(t *testing.T) {
 
 	chosen, _, _ := makeNode(t, mn, Config{
 		Services: []string{Worker},
-		Worker:   engine.Config{Engines: engine.Engines{JS: string(js.ModeBytecode), Wasm: string(wasm.ModeInterpreter)}},
+		Worker:   engine.Config{Engines: engine.Engines{JS: string(warp.ModeBytecode), Wasm: string(wasm.ModeInterpreter)}},
 	})
 	script, component := modes(chosen)
-	require.Equal(t, js.ModeBytecode, script)
+	require.Equal(t, warp.ModeBytecode, script)
 	require.Equal(t, wasm.ModeInterpreter, component)
 
 	unset, _, _ := makeNode(t, mn, Config{Services: []string{Worker}})
 	script, component = modes(unset)
-	require.Equal(t, js.DefaultMode(), script)
+	require.Equal(t, warp.DefaultMode(), script)
 	require.Equal(t, wasm.ModeCompiler, component)
 
 	for engines, want := range map[engine.Engines]error{
-		{JS: "turbo"}: js.ErrUnknownMode,
+		{JS: "turbo"}: warp.ErrUnknownMode,
 		{Wasm: "jit"}: wasm.ErrUnknownMode,
 	} {
 		_, _, err := startNode(t, mn, Config{Services: []string{Worker}, Worker: engine.Config{Engines: engines}})

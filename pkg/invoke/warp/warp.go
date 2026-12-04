@@ -1,27 +1,34 @@
-// Package js runs a JavaScript function on warp in the worker's own process, as
-// pkg/invoke/wasm runs a component on wazy.
+// Package warp runs a JavaScript or Python function on warp in the worker's own
+// process, as pkg/invoke/wasm runs a component on wazy. The archive's entry module
+// says which: `.js` or `.mjs` is JavaScript, `.py` is Python.
 //
-// An instance is one realm with its own arena, serving one request at a time;
+// An instance is one engine with its own arena, serving one request at a time;
 // concurrency comes from the pool. Module state persists across requests, as per
-// isolate on Workers, and a realm only runs one revision of one resource.
+// isolate on Workers, and an instance only runs one revision of one resource.
+// `execution/memory` is the arena cap and `execution/timeout` the deadline; a call
+// hitting either retires the instance.
 //
-// The handler is the Workers shape: the entry's default export (or the one
+// JavaScript is the Workers shape: the entry's default export (or the one
 // `execution/call` names) is an object with `fetch(request, env, ctx)`. The prelude
 // supplies Request, Response, Headers, TextEncoder, TextDecoder and console. A host
 // capability written as a host module is an ES module the function imports by its
 // WIT name (`import { get } from "taubyte:secret/vault"`), with jco's binding
 // profile; `env` is empty. `ctx.waitUntil` keeps the instance checked out until its
-// work settles or the deadline hits.
-//
-// `execution/memory` is the arena cap and `execution/timeout` the deadline; a call
-// hitting either retires the instance. The deadline is armed three ways until
-// warp bounds its job drains: automatic drains at the end of each outermost
-// call, RunContext per request, and a timer interrupt (a fired timer retires the
+// work settles or the deadline hits. The deadline is armed three ways until warp
+// bounds its job drains: automatic drains at the end of each outermost call,
+// RunContext per request, and a timer interrupt (a fired timer retires the
 // instance even if the call finished).
 //
-// Nothing of the host reaches a tenant realm: no nodejs Registry, no `process`,
-// and every specifier the archive does not hold is refused.
-package js
+// Python is the same shape as Cloudflare's Python Workers: the entry module's
+// `on_fetch(request)` (or the function `execution/call` names), plain or async,
+// returns a Response. The `tau` module supplies Request, Response and Headers. A
+// host module is imported as componentize-py names it
+// (`from wit_world.imports import vault`).
+//
+// Nothing of the host reaches a tenant: no nodejs Registry and no `process` in
+// JavaScript, every specifier the archive does not hold refused; and in Python
+// no filesystem but the archive, read-only, no environment and no sockets.
+package warp
 
 import (
 	"context"
@@ -39,6 +46,7 @@ import (
 
 	"github.com/taubyte/tau/pkg/invoke"
 	"github.com/taubyte/tau/pkg/invoke/secret"
+	"github.com/taubyte/tau/pkg/invoke/warp/archive"
 	"github.com/taubyte/tau/pkg/specs"
 )
 
@@ -62,6 +70,9 @@ const WorldHandler = specs.WorkloadBlockImplementsHandler
 // DefaultExport is the export a Workers module is: `export default { fetch }`.
 const DefaultExport = "default"
 
+// DefaultFunction is the function a Python module answers with.
+const DefaultFunction = "on_fetch"
+
 // DefaultMemory is the arena of a spec that sets no `execution/memory`: the
 // engine's own default.
 const DefaultMemory = 256 << 20
@@ -72,36 +83,36 @@ const DefaultMemory = 256 << 20
 const maxStack = 1 << 20
 
 var (
-	ErrNoAssets    = errors.New("js: nothing to fetch an archive from")
-	ErrNoArtifact  = errors.New("js: the spec names no artifact")
+	ErrNoAssets    = errors.New("warp: nothing to fetch an archive from")
+	ErrNoArtifact  = errors.New("warp: the spec names no artifact")
 	ErrUnknownMode = errors.New("js: unknown engine mode")
-	ErrNoRoom      = errors.New("js: an archive ceiling must be positive")
+	ErrNoRoom      = errors.New("warp: an archive ceiling must be positive")
 
 	// ErrUnsupportedWorld is a function written against a host interface this
 	// tier does not serve yet.
-	ErrUnsupportedWorld = errors.New("js: this tier serves the handler interface and no other yet")
+	ErrUnsupportedWorld = errors.New("warp: this tier serves the handler interface and no other yet")
 
-	// ErrNoMounts is a function that declared a filesystem. A realm has none,
-	// so what it wrote would vanish with the instance.
-	ErrNoMounts = errors.New("js: a realm is given no filesystem, and the workload declared a mount")
+	// ErrNoMounts is a function that declared a filesystem. An instance has
+	// none it may write, so what it wrote would vanish with the instance.
+	ErrNoMounts = errors.New("warp: an instance is given no filesystem of its own, and the workload declared a mount")
 
 	// ErrNoSecrets is a tier composed with nothing to read a secret with.
-	ErrNoSecrets = errors.New("js: nothing to read a secret with")
+	ErrNoSecrets = errors.New("warp: nothing to read a secret with")
 
 	// ErrNoHandler is an entry module that does not export a handler.
-	ErrNoHandler = errors.New("js: the entry exports no handler")
+	ErrNoHandler = errors.New("warp: the entry exports no handler")
 
 	// ErrEngine is the engine refusing to start a realm.
-	ErrEngine = errors.New("js: the engine did not start")
+	ErrEngine = errors.New("warp: the engine did not start")
 
 	// ErrDeadline is a call that ran past its deadline. The instance is retired.
-	ErrDeadline = errors.New("js: the call ran past its deadline")
+	ErrDeadline = errors.New("warp: the call ran past its deadline")
 
 	// ErrOutOfMemory is a call that ran out of arena. The instance is retired.
-	ErrOutOfMemory = errors.New("js: the instance ran out of memory")
+	ErrOutOfMemory = errors.New("warp: the instance ran out of memory")
 )
 
-// Mode is how the engine runs code: warp's three tiers.
+// Mode is how the JavaScript engine runs code: warp's three tiers.
 type Mode string
 
 const (
@@ -109,11 +120,12 @@ const (
 	// backend.
 	ModeBytecode Mode = "bytecode"
 
-	// ModeNative compiles a function to machine code, on the calling
-	// goroutine, when it goes hot.
+	// ModeNative links machine code for every function of a module as the
+	// module first runs.
 	ModeNative Mode = "native"
 
-	// ModeJIT is native with the compile on a background goroutine.
+	// ModeJIT links machine code only for the functions that go hot, and runs
+	// the rest as bytecode.
 	ModeJIT Mode = "native+jit"
 )
 
@@ -151,7 +163,7 @@ var preludeSource string
 // preludeName is the file name the prelude's stack frames report.
 const preludeName = "tau:prelude"
 
-// Runtime is the js tier.
+// Runtime is the warp tier.
 type Runtime struct {
 	assets Assets
 	mode   Mode
@@ -254,8 +266,8 @@ func (r *Runtime) say(format string, args ...any) {
 	}
 }
 
-// Start fetches an archive, starts a realm, evaluates the entry module and
-// finds its handler. Its latency IS the cold start.
+// Start fetches an archive, starts an engine in the entry's language, runs the
+// entry module and finds its handler. Its latency IS the cold start.
 func (r *Runtime) Start(ctx context.Context, spec invoke.Spec) (invoke.Instance, error) {
 	if spec.Runtime != "" && spec.Runtime != Name {
 		return nil, fmt.Errorf("%w: %s runs on the %q tier, and this is the %s tier",
@@ -278,10 +290,20 @@ func (r *Runtime) Start(ctx context.Context, spec invoke.Spec) (invoke.Instance,
 	}
 
 	export := spec.Settings[SettingCall]
+	// Neither is returned directly: a nil pointer in an Instance is not nil.
+	if b.lang == archive.Python {
+		if export == "" {
+			export = DefaultFunction
+		}
+		inst, err := r.startPython(ctx, spec, b, export)
+		if err != nil {
+			return nil, err
+		}
+		return inst, nil
+	}
 	if export == "" {
 		export = DefaultExport
 	}
-	// Not returned directly: a nil *instance in an Instance is not nil.
 	inst, err := r.instantiate(ctx, spec, b, export)
 	if err != nil {
 		return nil, err
@@ -292,13 +314,13 @@ func (r *Runtime) Start(ctx context.Context, spec invoke.Spec) (invoke.Instance,
 func (r *Runtime) fetch(ctx context.Context, artifact string) (*bundle, error) {
 	content, err := r.assets.Read(ctx, artifact)
 	if err != nil {
-		return nil, fmt.Errorf("js: fetching %s: %w", artifact, err)
+		return nil, fmt.Errorf("warp: fetching %s: %w", artifact, err)
 	}
 	defer content.Close()
 
 	data, err := io.ReadAll(io.LimitReader(content, r.maxArchive+1))
 	if err != nil {
-		return nil, fmt.Errorf("js: reading %s: %w", artifact, err)
+		return nil, fmt.Errorf("warp: reading %s: %w", artifact, err)
 	}
 	if int64(len(data)) > r.maxArchive {
 		return nil, fmt.Errorf("%w: %s is larger than %d bytes", ErrBadArchive, artifact, r.maxArchive)
@@ -319,7 +341,7 @@ func (r *Runtime) modules(spec invoke.Spec) (*hostmod.Registry, error) {
 // served is every kind a host module here answers.
 var served = map[string]bool{specs.KindSecret: true}
 
-// unserved says which of the workload's grants have no host module in JS yet.
+// unserved says which of the workload's grants have no host module yet.
 func (r *Runtime) unserved(spec invoke.Spec) {
 	kinds := map[string]bool{}
 	for _, g := range spec.Reaches {
@@ -335,7 +357,7 @@ func (r *Runtime) unserved(spec invoke.Spec) {
 		names = append(names, kind)
 	}
 	sort.Strings(names)
-	r.say("js: %s declares access this tier has no host module for yet (%s)",
+	r.say("warp: %s declares access this tier has no host module for yet (%s)",
 		spec.Name, strings.Join(names, ", "))
 }
 

@@ -1,0 +1,5 @@
+name: pyfunction
+description: the smallest project in Python on the warp tier - one function behind one route, its modules packed by the platform from the entry's directory
+environments:
+    prod:
+        branches: ["*"]

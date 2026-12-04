@@ -15,7 +15,7 @@ import (
 	"github.com/taubyte/tau/pkg/importer/fly"
 	"github.com/taubyte/tau/pkg/importer/vercel"
 	"github.com/taubyte/tau/pkg/invoke/container"
-	"github.com/taubyte/tau/pkg/invoke/js"
+	"github.com/taubyte/tau/pkg/invoke/warp"
 	"github.com/taubyte/tau/pkg/invoke/wasm"
 	schema "github.com/taubyte/tau/pkg/tcc/taubyte/v2/schema"
 )
@@ -28,7 +28,7 @@ import (
 // without a tier, is what the test below is about.
 var implemented = map[string]bool{
 	container.Name: true,
-	js.Name:        true,
+	warp.Name:      true,
 	wasm.Name:      true,
 }
 

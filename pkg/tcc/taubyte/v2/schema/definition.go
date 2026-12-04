@@ -400,7 +400,7 @@ func topologyRoot(scope string) string {
 // one word (package.go):
 //
 //	wasm    a component-model component; WIT is the author contract
-//	warp    a JS bundle, run by the JS engine embedded in the worker
+//	warp    JavaScript or Python, run by warp embedded in the worker
 //	oci     an OCI image, so a workload built elsewhere arrives unchanged
 //	assets  a directory of files, served rather than executed
 //

@@ -1,4 +1,4 @@
-package js_test
+package warp_test
 
 import (
 	"context"

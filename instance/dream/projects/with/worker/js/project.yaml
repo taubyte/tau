@@ -1,0 +1,5 @@
+name: jsworker
+description: a worker in JavaScript on the warp tier - its bundle made by the author's build, invoked with what it is handed
+environments:
+    prod:
+        branches: ["*"]
