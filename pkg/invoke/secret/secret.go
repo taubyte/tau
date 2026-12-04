@@ -10,7 +10,7 @@ import (
 	"fmt"
 	"slices"
 
-	"github.com/samyfodil/warpjs/hostmod"
+	"github.com/samyfodil/warp/hostmod"
 	"github.com/samyfodil/wazy/component"
 	"github.com/samyfodil/wazy/component/wit"
 

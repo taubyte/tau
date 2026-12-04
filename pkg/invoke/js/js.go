@@ -1,4 +1,4 @@
-// Package js runs a JavaScript function on warpjs in the worker's own process, as
+// Package js runs a JavaScript function on warp in the worker's own process, as
 // pkg/invoke/wasm runs a component on wazy.
 //
 // An instance is one realm with its own arena, serving one request at a time;
@@ -15,7 +15,7 @@
 //
 // `execution/memory` is the arena cap and `execution/timeout` the deadline; a call
 // hitting either retires the instance. The deadline is armed three ways until
-// warpjs bounds its job drains: automatic drains at the end of each outermost
+// warp bounds its job drains: automatic drains at the end of each outermost
 // call, RunContext per request, and a timer interrupt (a fired timer retires the
 // instance even if the call finished).
 //
@@ -32,8 +32,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/samyfodil/warpjs/engine"
-	"github.com/samyfodil/warpjs/hostmod"
+	"github.com/samyfodil/warp/hostmod"
+	engine "github.com/samyfodil/warp/js"
 
 	_ "embed"
 
@@ -101,7 +101,7 @@ var (
 	ErrOutOfMemory = errors.New("js: the instance ran out of memory")
 )
 
-// Mode is how the engine runs code: warpjs's three tiers.
+// Mode is how the engine runs code: warp's three tiers.
 type Mode string
 
 const (
@@ -133,11 +133,11 @@ func DefaultMode() Mode {
 func (m Mode) options() []engine.Option {
 	switch m {
 	case ModeNative:
-		return []engine.Option{engine.WithNative()}
+		return nil
 	case ModeJIT:
-		return []engine.Option{engine.WithNative(), engine.WithJITCompile()}
+		return []engine.Option{engine.WithJIT()}
 	}
-	return nil
+	return []engine.Option{engine.WithInterpreterOnly()}
 }
 
 // Assets is where a built archive is fetched from.

@@ -14,7 +14,7 @@ import (
 
 // The js tier reads a zip whose manifest names the entry module
 // (pkg/invoke/js/archive), so a js bundle is packed into one with its source map.
-// The compiled `.warp` form is not made yet: warpjs cannot compile an ES module.
+// The compiled `.warp` form is not made yet.
 
 // product is what a build in dir left behind for spec, as the tier that runs it
 // reads it.

@@ -10,8 +10,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/samyfodil/warpjs/engine"
-	"github.com/samyfodil/warpjs/hostmod"
+	"github.com/samyfodil/warp/hostmod"
+	engine "github.com/samyfodil/warp/js"
 
 	"github.com/taubyte/tau/pkg/invoke"
 )
@@ -74,7 +74,7 @@ func (r *Runtime) instantiate(ctx context.Context, spec invoke.Spec, b *bundle, 
 	if memory <= 0 {
 		memory = DefaultMemory
 	}
-	rt, err := newRealm(append(r.mode.options(), engine.WithMemory(int(memory)), engine.WithStack(stackFor(memory)))...)
+	rt, err := newRealm(append(r.mode.options(), engine.WithMemoryLimit(int(memory)), engine.WithStackLimit(stackFor(memory)))...)
 	if err != nil {
 		return nil, fmt.Errorf("%w: %s, with %d bytes: %w", ErrEngine, spec.Name, memory, err)
 	}

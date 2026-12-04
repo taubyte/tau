@@ -10,13 +10,13 @@ import (
 	"path"
 	"strings"
 
-	"github.com/samyfodil/warpjs/engine"
+	engine "github.com/samyfodil/warp/js"
 
 	"github.com/taubyte/tau/pkg/invoke/js/archive"
 )
 
 // bundle.go reads the archive an artifact is and serves its modules to a realm.
-// Every module loads from source (warpjs cannot compile an ES module yet), but the
+// Every module loads from source, since no build makes a `.warp` yet, but the
 // reader still requires each `.warp` to ship beside its source.
 
 // DefaultMaxArchive bounds an archive, packed and unpacked, unless WithMaxArchive

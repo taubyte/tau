@@ -1,7 +1,7 @@
 package js
 
 import (
-	"github.com/samyfodil/warpjs/engine"
+	engine "github.com/samyfodil/warp/js"
 
 	"github.com/taubyte/tau/pkg/invoke"
 )

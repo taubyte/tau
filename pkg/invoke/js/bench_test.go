@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/samyfodil/warpjs/engine"
+	engine "github.com/samyfodil/warp/js"
 
 	"github.com/taubyte/tau/pkg/invoke"
 	js "github.com/taubyte/tau/pkg/invoke/js"
@@ -35,7 +35,7 @@ export default {
 };
 `
 
-// bundle is a module of about 150 KiB, the size the warpjs survey measured:
+// bundle is a module of about 150 KiB, the size the warp survey measured:
 // stage 1 compiles it from source in every new realm.
 func bundle() string {
 	var b strings.Builder
@@ -104,7 +104,7 @@ func warm(f func() error, least time.Duration) error {
 	}
 }
 
-// engineFault is warpjs failing inside a call (a collector panic, or a runtime
+// engineFault is warp failing inside a call (a collector panic, or a runtime
 // error from a corrupted arena), which the tier turns into a retired instance. The
 // benchmark replaces the instance with the timer stopped and reports the count as
 // "replaced".

@@ -1,4 +1,4 @@
-// The platform prelude. warpjs gives a realm the ECMAScript builtins and
+// The platform prelude. warp gives a realm the ECMAScript builtins and
 // nothing else; a Workers-shape handler also expects Request, Response,
 // Headers, TextEncoder, TextDecoder and console. This runs once per realm,
 // before the bundle, and evaluates to a function the Go side calls with its

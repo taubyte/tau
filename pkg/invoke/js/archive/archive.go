@@ -2,7 +2,7 @@
 // chunks, source maps and any compiled `.warp` forms, with a manifest naming the
 // entry module and the engine that compiled. The source always ships beside a
 // compiled form, since a `.warp` loads only on the engine that wrote it. The cache
-// key is the warpjs module version plus engine.BytecodeVersion; a "(devel)" build
+// key is the warp module version plus engine.BytecodeVersion; a "(devel)" build
 // identifies no code.
 package archive
 
@@ -17,7 +17,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/samyfodil/warpjs/engine"
+	engine "github.com/samyfodil/warp/js"
 )
 
 const (
@@ -37,7 +37,7 @@ const (
 	DefaultMax = 64 << 20
 
 	// modulePath is the engine's module path in a binary's build info.
-	modulePath = "github.com/samyfodil/warpjs"
+	modulePath = "github.com/samyfodil/warp"
 )
 
 var (
@@ -56,16 +56,16 @@ type Manifest struct {
 
 // Engine is what compiled an archive's `.warp` members.
 type Engine struct {
-	Warpjs   string `json:"warpjs"`
+	Warp     string `json:"warp"`
 	Bytecode string `json:"bytecode"`
 }
 
 // Current is the engine this binary runs.
 func Current() Engine {
-	return Engine{Warpjs: warpjsVersion(), Bytecode: engine.BytecodeVersion()}
+	return Engine{Warp: warpVersion(), Bytecode: engine.BytecodeVersion()}
 }
 
-func warpjsVersion() string {
+func warpVersion() string {
 	if info, ok := debug.ReadBuildInfo(); ok {
 		return versionIn(info.Deps)
 	}

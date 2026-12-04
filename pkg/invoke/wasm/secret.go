@@ -1,7 +1,7 @@
 package wasm
 
 import (
-	"github.com/samyfodil/warpjs/hostmod"
+	"github.com/samyfodil/warp/hostmod"
 
 	"github.com/taubyte/tau/pkg/invoke"
 	"github.com/taubyte/tau/pkg/invoke/secret"

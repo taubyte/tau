@@ -5,7 +5,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/samyfodil/warpjs/hostmod"
+	"github.com/samyfodil/warp/hostmod"
 	"github.com/samyfodil/wazy/component"
 
 	"github.com/taubyte/tau/pkg/invoke"

@@ -12,7 +12,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/samyfodil/warpjs/engine"
+	engine "github.com/samyfodil/warp/js"
 )
 
 func unpack(t *testing.T, data []byte) (*zip.Reader, map[string][]byte) {
@@ -119,8 +119,8 @@ func TestTheEngineIsTheOneThisBinaryLinks(t *testing.T) {
 	require.True(t, ok)
 	got := Current()
 	require.Equal(t, engine.BytecodeVersion(), got.Bytecode)
-	require.Equal(t, versionIn(info.Deps), got.Warpjs)
-	require.NotEmpty(t, got.Warpjs, "this binary links warpjs")
+	require.Equal(t, versionIn(info.Deps), got.Warp)
+	require.NotEmpty(t, got.Warp, "this binary links warp")
 }
 
 func TestTheVersionComesFromTheModuleThatIsBuilt(t *testing.T) {
@@ -128,6 +128,6 @@ func TestTheVersionComesFromTheModuleThatIsBuilt(t *testing.T) {
 	require.Empty(t, versionIn([]*debug.Module{{Path: "other", Version: "v1.0.0"}}))
 	require.Equal(t, "v0.1.0", versionIn([]*debug.Module{{Path: modulePath, Version: "v0.1.0"}}))
 	require.Equal(t, "(devel)", versionIn([]*debug.Module{{
-		Path: modulePath, Version: "v0.0.0", Replace: &debug.Module{Path: "./.deps/warpjs", Version: "(devel)"},
+		Path: modulePath, Version: "v0.0.0", Replace: &debug.Module{Path: "../warp", Version: "(devel)"},
 	}}))
 }

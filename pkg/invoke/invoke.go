@@ -1,5 +1,5 @@
 // Package invoke is the seam a compute runtime plugs into, and the invocation
-// model every runtime shares (wasm components, containers, warpjs).
+// model every runtime shares (wasm components, containers, warp).
 //
 // An engine starts things and serves requests. When to start them, how many to
 // keep, when to stop and how many requests one takes at a time are the same for
