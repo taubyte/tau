@@ -60,7 +60,7 @@ func pack(t testing.TB, files map[string]string) []byte {
 		raw[name] = []byte(src)
 	}
 	var buf bytes.Buffer
-	require.NoError(t, archive.Write(&buf, "worker.js", raw))
+	require.NoError(t, archive.Write(&buf, archive.JavaScript, "worker.js", raw))
 	return buf.Bytes()
 }
 

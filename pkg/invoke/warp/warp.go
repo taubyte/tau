@@ -1,6 +1,6 @@
 // Package warp runs a JavaScript or Python function on warp in the worker's own
-// process, as pkg/invoke/wasm runs a component on wazy. The archive's entry module
-// says which: `.js` or `.mjs` is JavaScript, `.py` is Python.
+// process, as pkg/invoke/wasm runs a component on wazy. The package declares which,
+// and its entry module, and the archive's manifest carries both.
 //
 // An instance is one engine with its own arena, serving one request at a time;
 // concurrency comes from the pool. Module state persists across requests, as per

@@ -44,7 +44,7 @@ func TestAnArchiveCarriesItsManifestAndEveryFile(t *testing.T) {
 		"worker.js.map.wjs": []byte("a file of any name"),
 	}
 	var buf bytes.Buffer
-	require.NoError(t, Write(&buf, "worker.js", files))
+	require.NoError(t, Write(&buf, JavaScript, "worker.js", files))
 
 	z, got := unpack(t, buf.Bytes())
 	require.Equal(t, ManifestName, z.File[0].Name)
@@ -54,23 +54,25 @@ func TestAnArchiveCarriesItsManifestAndEveryFile(t *testing.T) {
 
 	var m Manifest
 	require.NoError(t, json.Unmarshal(got[ManifestName], &m))
-	require.Equal(t, Manifest{Format: Format, Entry: "worker.js", Engine: Current()}, m)
+	require.Equal(t, Manifest{Format: Format, Language: JavaScript, Entry: "worker.js", Engine: Current()}, m)
 	delete(got, ManifestName)
 	require.Equal(t, files, got)
 }
 
-func TestTheEntrysExtensionIsItsLanguage(t *testing.T) {
-	for name, want := range map[string]string{"a.js": JS, "a/b.mjs": JS, "main.py": Python, "a.ts": "", "a.js.wjs": "", "README": ""} {
-		require.Equal(t, want, Language(name), name)
-	}
-	require.Equal(t, "a.js.wjs", Compiled("a.js"))
-	require.Equal(t, "main.py.wpy", Compiled("main.py"))
-	for name, want := range map[string]string{"a.js.wjs": "a.js", "a.mjs.wjs": "a.mjs", "main.py.wpy": "main.py"} {
+func TestACompiledFormIsNamedAsWarpNamesItsLanguagesUnits(t *testing.T) {
+	require.True(t, Known(JavaScript))
+	require.True(t, Known(Python))
+	require.False(t, Known("js"), "the package's word, not warp's")
+	require.False(t, Known(""))
+
+	require.Equal(t, "a.js.wjs", Compiled(JavaScript, "a.js"))
+	require.Equal(t, "main.py.wpy", Compiled(Python, "main.py"))
+	for name, want := range map[string]string{"a.js.wjs": "a.js", "a.mjs.wjs": "a.mjs", "main.py.wpy": "main.py", "a.map.wjs": "a.map"} {
 		got, ok := SourceOf(name)
 		require.True(t, ok, name)
 		require.Equal(t, want, got)
 	}
-	for _, name := range []string{"a.js", "a.py.wjs", "a.js.wpy", "a.map.wjs"} {
+	for _, name := range []string{"a.js", "main.py", ".wjs", "a.wjs.map"} {
 		_, ok := SourceOf(name)
 		require.False(t, ok, name)
 	}
@@ -79,8 +81,8 @@ func TestTheEntrysExtensionIsItsLanguage(t *testing.T) {
 func TestOneBuildIsOneDigest(t *testing.T) {
 	files := map[string][]byte{"b.js": []byte("b"), "a.js": []byte("a"), "worker.js": []byte("w")}
 	var one, two bytes.Buffer
-	require.NoError(t, Write(&one, "worker.js", files))
-	require.NoError(t, Write(&two, "worker.js", files))
+	require.NoError(t, Write(&one, JavaScript, "worker.js", files))
+	require.NoError(t, Write(&two, JavaScript, "worker.js", files))
 	require.Equal(t, one.Bytes(), two.Bytes())
 
 	z, _ := unpack(t, one.Bytes())
@@ -93,27 +95,28 @@ func TestOneBuildIsOneDigest(t *testing.T) {
 
 func TestWriteRefusesWhatAReaderCouldNotUse(t *testing.T) {
 	type testCase struct {
-		entry string
-		files map[string][]byte
-		want  error
+		language string
+		entry    string
+		files    map[string][]byte
+		want     error
 	}
 	cases := map[string]testCase{
-		"no entry":            {"worker.js", map[string][]byte{"other.js": nil}, ErrNoEntry},
-		"a compiled entry":    {"worker.js.wjs", map[string][]byte{"worker.js": nil, "worker.js.wjs": nil}, ErrCompiledEntry},
-		"no language":         {"worker.txt", map[string][]byte{"worker.txt": nil}, ErrNoLanguage},
-		"an orphaned compile": {"worker.js", map[string][]byte{"worker.js": nil, "gone.js.wjs": nil}, ErrOrphanCompile},
-		"an orphaned unit":    {"main.py", map[string][]byte{"main.py": nil, "gone.py.wpy": nil}, ErrOrphanCompile},
-		"the manifest's name": {"worker.js", map[string][]byte{"worker.js": nil, ManifestName: nil}, ErrBadName},
-		"an absolute name":    {"worker.js", map[string][]byte{"worker.js": nil, "/etc/x.js": nil}, ErrBadName},
-		"a backslash":         {"worker.js", map[string][]byte{"worker.js": nil, `a\b.js`: nil}, ErrBadName},
-		"an unclean name":     {"worker.js", map[string][]byte{"worker.js": nil, "a//b.js": nil}, ErrBadName},
-		"a climbing name":     {"worker.js", map[string][]byte{"worker.js": nil, "../x.js": nil}, ErrBadName},
-		"a parent name":       {"worker.js", map[string][]byte{"worker.js": nil, "..": nil}, ErrBadName},
-		"an empty name":       {"", map[string][]byte{"": nil}, ErrBadName},
+		"no entry":            {JavaScript, "worker.js", map[string][]byte{"other.js": nil}, ErrNoEntry},
+		"a compiled entry":    {JavaScript, "worker.js.wjs", map[string][]byte{"worker.js": nil, "worker.js.wjs": nil}, ErrCompiledEntry},
+		"no language":         {"typescript", "worker.ts", map[string][]byte{"worker.ts": nil}, ErrNoLanguage},
+		"an orphaned compile": {JavaScript, "worker.js", map[string][]byte{"worker.js": nil, "gone.js.wjs": nil}, ErrOrphanCompile},
+		"an orphaned unit":    {Python, "main.py", map[string][]byte{"main.py": nil, "gone.py.wpy": nil}, ErrOrphanCompile},
+		"the manifest's name": {JavaScript, "worker.js", map[string][]byte{"worker.js": nil, ManifestName: nil}, ErrBadName},
+		"an absolute name":    {JavaScript, "worker.js", map[string][]byte{"worker.js": nil, "/etc/x.js": nil}, ErrBadName},
+		"a backslash":         {JavaScript, "worker.js", map[string][]byte{"worker.js": nil, `a\b.js`: nil}, ErrBadName},
+		"an unclean name":     {JavaScript, "worker.js", map[string][]byte{"worker.js": nil, "a//b.js": nil}, ErrBadName},
+		"a climbing name":     {JavaScript, "worker.js", map[string][]byte{"worker.js": nil, "../x.js": nil}, ErrBadName},
+		"a parent name":       {JavaScript, "worker.js", map[string][]byte{"worker.js": nil, "..": nil}, ErrBadName},
+		"an empty name":       {JavaScript, "", map[string][]byte{"": nil}, ErrBadName},
 	}
 	for name, c := range cases {
 		t.Run(name, func(t *testing.T) {
-			require.ErrorIs(t, Write(io.Discard, c.entry, c.files), c.want)
+			require.ErrorIs(t, Write(io.Discard, c.language, c.entry, c.files), c.want)
 		})
 	}
 }
@@ -124,14 +127,14 @@ func (failing) Write([]byte) (int, error) { return 0, errors.New("disk full") }
 
 func TestAWriteThatFailsSaysSo(t *testing.T) {
 	small := map[string][]byte{"worker.js": []byte("w")}
-	require.ErrorContains(t, Write(failing{}, "worker.js", small), "disk full", "failing when the archive is finished")
+	require.ErrorContains(t, Write(failing{}, JavaScript, "worker.js", small), "disk full", "failing when the archive is finished")
 
 	noise := make([]byte, 1<<20)
 	random := rand.New(rand.NewPCG(1, 2))
 	for i := range noise {
 		noise[i] = byte(random.Uint32())
 	}
-	require.ErrorContains(t, Write(failing{}, "worker.js", map[string][]byte{"worker.js": noise}), "disk full",
+	require.ErrorContains(t, Write(failing{}, JavaScript, "worker.js", map[string][]byte{"worker.js": noise}), "disk full",
 		"failing while a member that does not compress is written")
 }
 

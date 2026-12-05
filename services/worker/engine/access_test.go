@@ -104,7 +104,7 @@ func TestTheCanonicalFixtureServesOneCacheAndRefusesTheOther(t *testing.T) {
 
 // guard is an authorizer called tier-check, for authored to put beside a resource.
 var guard = []string{
-	"/package/guard-code.yaml", "type: wasm\n",
+	"/package/guard-code.yaml", "wasm: {}\n",
 	"/function/tier-check.yaml", "package:\n    name: guard-code\nimplements: authorizer\nexecution:\n    call: authorize\n    timeout: 5s\n    memory: 8MB\n",
 }
 

@@ -516,6 +516,7 @@ message Package {
   string type = 287833352;
   map<string, .tau.project.v1.VariablesEntry> variables = 162228884;
   map<string, .tau.project.v1.VolumeEntry> volume = 249590113;
+  .tau.project.v1.PackageWarp warp = 251301436;
   repeated string watch = 532135395;
   map<string, .tau.project.v1.WorkerEntry> worker = 365841124;
   map<string, .tau.project.v1.WorkflowEntry> workflow = 292387824;
@@ -556,6 +557,12 @@ message PackageSource {
   string kind = 420740514;
   string path = 75980995;
   string value = 39772037;
+}
+
+// PackageWarp is the "warp" block of Package.
+message PackageWarp {
+  string entry = 180613874;
+  string language = 435113969;
 }
 
 // Website is one website, by its identity.

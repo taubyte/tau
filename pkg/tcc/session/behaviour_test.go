@@ -248,10 +248,10 @@ func TestValidateFieldAndResource(t *testing.T) {
 		"/job/j1.yaml":            "id: j1\n",
 		"/apps/a/job/j2.yaml":     "id: j2\n",
 		"/apps/b/job/j3.yaml":     "id: j3\n",
-		"/pipeline/ok.yaml":       "mode: fast\njob: j1\n",
+		"/pipeline/ok.yaml":       "mode: fast\njob: j1\ninline: {}\n",
 		"/pipeline/bad.yaml":      "mode: medium\njob: ghost\ntrigger: pubsub\nstreaming: {}\nbuild:\n  commands: {}\n",
-		"/pipeline/empty.yaml":    "mode: ''\ntrigger: 3\nobject:\n  size: 1\n",
-		"/apps/a/pipeline/p.yaml": "mode: slow\njob: [j1, j2, 7, '']\n",
+		"/pipeline/empty.yaml":    "mode: ''\ntrigger: 3\nobject:\n  size: 1\nremote: {}\n",
+		"/apps/a/pipeline/p.yaml": "mode: slow\njob: [j1, j2, 7, '']\ninline: {}\n",
 	})
 
 	assert.NilError(t, s.ValidateField([]string{"pipeline", "ok"}, []string{"mode"}, "slow"))
@@ -272,6 +272,7 @@ func TestValidateFieldAndResource(t *testing.T) {
 		"build/commands/run": `required field "build/commands/run" is missing`,
 		"mode":               "mode medium is not fast or slow",
 		"job":                `no job named "ghost" in scope`,
+		"inline":             "one of inline or remote is required",
 	})
 
 	var empty []string
@@ -291,7 +292,11 @@ func TestValidateFieldAndResource(t *testing.T) {
 func TestAuthoredAtFallsBack(t *testing.T) {
 	s := newSession(t, fullBindings(), map[string]string{"/pipeline/p.yaml": "id: x\n"})
 	f := FieldRef{Path: []string{"object", "size"}, AnyOf: [][]string{{"object", "size"}, {"x"}}}
-	assert.DeepEqual(t, s.authoredAt([]string{"pipeline", "p"}, f), []string{"object", "size"})
+	at, opened := s.authoredAt([]string{"pipeline", "p"}, f)
+	assert.DeepEqual(t, at, []string{"object", "size"})
+	assert.Assert(t, !opened, "no branch of it is written")
+	assert.Equal(t, alternatives([][]string{{"x"}}), "x")
+	assert.Equal(t, alternatives([][]string{{"a"}, {"b", "c"}, {}, {"d"}}), "a, b/c or d")
 	assert.Assert(t, !s.branchIn([]string{"pipeline", "p"}, []string{"id"}, []string{"x"}), "a scalar is no branch")
 }
 

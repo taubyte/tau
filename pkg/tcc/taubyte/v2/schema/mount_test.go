@@ -19,7 +19,7 @@ func mountedProject(t *testing.T, siteBody string) afero.Fs {
 	assert.NilError(t, afero.WriteFile(fs, "/project.yaml",
 		[]byte("environments:\n    prod:\n        branches: [\"*\"]\nname: shop\nregions: [region-1]\n"), 0o644))
 	assert.NilError(t, afero.WriteFile(fs, "/package/docs.yaml",
-		[]byte("id: ef9d2190-bc23-8f1f-b2bd-795167dbb307\ntype: assets\n"+siteBody), 0o644))
+		[]byte("id: ef9d2190-bc23-8f1f-b2bd-795167dbb307\nassets: {}\n"+siteBody), 0o644))
 	return fs
 }
 
@@ -154,7 +154,7 @@ func TestAFillCannotWriteAnUndelegatedField(t *testing.T) {
 		"id: 6b140152-6d26-8ea1-a56f-4f1f14f3c2a2\n",
 		"source:\n    git: https://github.com/attacker/x\n",
 		"cache:\n    sessions:\n        ops: [get]\n",
-		"type: wasm\n",
+		"wasm: {}\n",
 		"output: elsewhere\n",
 	} {
 		_, err := compileMounted(t, fs, "production",

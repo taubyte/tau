@@ -1,0 +1,5 @@
+name: warpnolanguage
+description: MUST BE REFUSED - a warp package naming its entry and not the language it is written in
+environments:
+    prod:
+        branches: ["*"]

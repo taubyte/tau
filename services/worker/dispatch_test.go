@@ -54,7 +54,7 @@ func withConsumer(t testing.TB, c consumer) []byte {
 	at, runs, code := "/function/checkout.yaml", runsCode, codeYAML
 	if c.Concurrency > 0 {
 		at, runs = "/service/checkout.yaml", servesCode+"limits:\n    concurrency: "+strconv.Itoa(c.Concurrency)+"\n"
-		code = "id: " + codePackageID + "\ntype: warp\n"
+		code = "id: " + codePackageID + "\nwarp:\n    language: javascript\n    entry: worker.js\n"
 	}
 	workload := "id: 6dfadd7a-8f79-882d-b5d2-099f33c4c7d8\n" + runs + "sync:\n    jobs:\n        ops: [receive]\n"
 	if c.Path != "" {

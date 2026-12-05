@@ -106,10 +106,13 @@ func readBundle(data []byte, max int64) (*bundle, error) {
 			}
 		}
 	}
-	b := &bundle{entry: m.Entry, lang: archive.Language(m.Entry), files: members, dir: z}
-	if _, ok := members[m.Entry]; !ok || b.lang == "" {
+	if !archive.Known(m.Language) {
+		return nil, fmt.Errorf("%w: %v: %q", ErrBadArchive, archive.ErrNoLanguage, m.Language)
+	}
+	if _, ok := members[m.Entry]; !ok {
 		return nil, fmt.Errorf("%w: %q", ErrNoEntry, m.Entry)
 	}
+	b := &bundle{entry: m.Entry, lang: m.Language, files: members, dir: z}
 	return b, nil
 }
 
@@ -155,10 +158,16 @@ func (b *bundle) resolve(req engine.ModuleRequest) (string, error) {
 	default:
 		return "", fmt.Errorf("%w: %q is a package or a built-in, and this tier serves only what the archive holds", ErrNoModule, spec)
 	}
-	if _, ok := b.files[name]; !ok || archive.Language(name) != archive.JS {
+	if _, ok := b.files[name]; !ok || !jsModule(name) {
 		return "", fmt.Errorf("%w: %q, imported from %q", ErrNoModule, req.Specifier, req.Referrer)
 	}
 	return name, nil
+}
+
+// jsModule is whether name is a file JavaScript imports as a module.
+func jsModule(name string) bool {
+	ext := path.Ext(name)
+	return ext == ".js" || ext == ".mjs"
 }
 
 func (b *bundle) load(key string) (string, error) { return string(b.files[key]), nil }
@@ -166,7 +175,7 @@ func (b *bundle) load(key string) (string, error) { return string(b.files[key]),
 // loadProgram is key's compiled form, or nil to load its source: when none
 // ships, or another engine wrote it.
 func (b *bundle) loadProgram(key string) (*engine.Program, error) {
-	unit, ok := b.files[archive.Compiled(key)]
+	unit, ok := b.files[archive.Compiled(b.lang, key)]
 	if !ok {
 		return nil, nil
 	}
@@ -175,9 +184,9 @@ func (b *bundle) loadProgram(key string) (*engine.Program, error) {
 	case errors.Is(err, engine.ErrBytecodeVersion):
 		return nil, nil
 	case err != nil:
-		err = fmt.Errorf("%w: %s: %w", ErrCompiled, archive.Compiled(key), err)
+		err = fmt.Errorf("%w: %s: %w", ErrCompiled, archive.Compiled(b.lang, key), err)
 	case !p.IsModule():
-		err = fmt.Errorf("%w: %s was compiled as a script, and %s is imported as a module", ErrCompiled, archive.Compiled(key), key)
+		err = fmt.Errorf("%w: %s was compiled as a script, and %s is imported as a module", ErrCompiled, archive.Compiled(b.lang, key), key)
 	default:
 		return p, nil
 	}

@@ -1,0 +1,11 @@
+id: 16ab4cc3-b5ef-49bb-a91a-ed51f065eb38
+source: services/answer_py
+output: src
+warp:
+    entry: main.py
+build:
+    steps:
+        - name: check
+          image: ghcr.io/samyfodil/wazy-build-python:0.25.1-py3.13.9
+          commands:
+              - python3 -c 'import ast, pathlib; [ast.parse(p.read_text(), str(p)) for p in pathlib.Path("src").rglob("*.py")]'

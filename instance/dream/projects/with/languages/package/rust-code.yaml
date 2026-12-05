@@ -1,5 +1,5 @@
 id: 00b69d18-1114-8439-a914-3cc29e23d2d9
-type: wasm
+wasm: {}
 source: services/rust
 output: target/wasm32-wasip1/release/rusty.wasm
 build:

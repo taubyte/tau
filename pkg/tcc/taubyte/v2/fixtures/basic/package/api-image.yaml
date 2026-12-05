@@ -1,5 +1,5 @@
 id: b8154179-c456-8bbe-8179-7b8c059fab0b
 description: the storefront api's image, built somewhere else
-type: oci
+oci: {}
 source:
     image: "ghcr.io/acme/api:1.4"

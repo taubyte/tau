@@ -1,0 +1,5 @@
+name: warpnoentry
+description: MUST BE REFUSED - a warp package naming its language and not the module warp runs first
+environments:
+    prod:
+        branches: ["*"]

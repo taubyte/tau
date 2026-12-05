@@ -99,9 +99,21 @@ func TestAProjectWithNoEnvironmentsIsRefused(t *testing.T) {
 
 func TestAFunctionWithoutATierItRunsOnIsRefused(t *testing.T) {
 	refusedAtCompile(t, []refusal{
-		{"refused/function/noruntime", "40b9cfdb-1f3e-8c98-a7d0-7fc4dbe8a227", "required attribute 'type'"},
-		{"refused/function/unknownruntime", "642cc886-16d1-8c20-84ad-10b465d7e3b6", `invalid value "nodejs"; valid values here: wasm, warp, oci, assets`},
+		{"refused/function/noruntime", "40b9cfdb-1f3e-8c98-a7d0-7fc4dbe8a227", "attribute type has an empty key: write one of wasm, warp, oci or assets"},
+		{"refused/function/unknownruntime", "642cc886-16d1-8c20-84ad-10b465d7e3b6", "unknown key 'nodejs'"},
 	})
+}
+
+// A warp package says what it is written in and which module runs first; a directory
+// of modules says neither.
+func TestAWarpPackageThatDoesNotSayHowItRunsIsRefused(t *testing.T) {
+	refusedAtCompile(t, []refusal{
+		{"refused/warp/nolanguage", "2a0f6c43-9a0e-4c55-8f6e-0b4f3b0c7d11", "required attribute 'warp/language'"},
+		{"refused/warp/noentry", "7c5e2d1b-4f3a-4b8e-9d0c-6a1b2c3d4e5f", "required attribute 'warp/entry'"},
+		{"refused/warp/twotypes", "c3b9e8a1-5d2f-4e6c-8a7b-9f0e1d2c3b4a", "only one may be set"},
+	})
+	require.Contains(t, brokenIn(t, "refused/warp/mismatch"), "package: is written in python and its entry is main.js")
+	require.Empty(t, brokenIn(t, "with/function/python"), "the package that runs has nothing broken")
 }
 
 func TestAStreamDeclaredWronglyIsRefused(t *testing.T) {

@@ -70,7 +70,7 @@ func TestAProjectWithNothingMissingCompiles(t *testing.T) {
 
 	complete := importer.Result{Source: "hand"}
 	api := map[string]any{"execution": map[string]any{"memory": "512MB"}, "scale": map[string]any{"min": 1, "max": 1}}
-	complete.Runs(api, "api", map[string]any{"type": "oci", "source": map[string]any{"image": "ghcr.io/acme/api:1.4"}})
+	complete.Runs(api, "api", map[string]any{"oci": map[string]any{}, "source": map[string]any{"image": "ghcr.io/acme/api:1.4"}})
 	complete.Set("service", "api", api)
 
 	report, err := emit.To(fs, "/project", "shop", complete)

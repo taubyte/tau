@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"strings"
 	"testing"
@@ -278,13 +279,13 @@ func zipOf(t *testing.T, members map[string][]byte, method uint16) []byte {
 	return buf.Bytes()
 }
 
-func manifest(entry string, format int) []byte {
-	return []byte(`{"format":` + string(rune('0'+format)) + `,"entry":"` + entry + `"}`)
+func manifest(language, entry string, format int) []byte {
+	return fmt.Appendf(nil, `{"format":%d,"language":%q,"entry":%q}`, format, language, entry)
 }
 
 func TestACorruptArchiveIsRefusedByName(t *testing.T) {
 	worker := []byte(hello)
-	good := zipOf(t, map[string][]byte{archive.ManifestName: manifest("worker.js", 1), "worker.js": worker}, zip.Deflate)
+	good := zipOf(t, map[string][]byte{archive.ManifestName: manifest(archive.JavaScript, "worker.js", archive.Format), "worker.js": worker}, zip.Deflate)
 	flipped := bytes.Clone(good)
 	flipped[bytes.Index(flipped, []byte("worker.js"))+len("worker.js")+20] ^= 0xff
 
@@ -308,11 +309,11 @@ func TestACorruptArchiveIsRefusedByName(t *testing.T) {
 		"not a zip":            {[]byte("this is not a zip"), warp.ErrBadArchive, "zip"},
 		"no manifest":          {zipOf(t, map[string][]byte{"worker.js": worker}, zip.Deflate), warp.ErrBadArchive, "no manifest.json"},
 		"a manifest not JSON":  {zipOf(t, map[string][]byte{archive.ManifestName: []byte("{"), "worker.js": worker}, zip.Deflate), warp.ErrBadArchive, "its manifest"},
-		"a newer format":       {zipOf(t, map[string][]byte{archive.ManifestName: manifest("worker.js", 2), "worker.js": worker}, zip.Deflate), warp.ErrArchiveFormat, "format 2"},
-		"no entry":             {zipOf(t, map[string][]byte{archive.ManifestName: manifest("main.js", 1), "worker.js": worker}, zip.Deflate), warp.ErrNoEntry, `"main.js"`},
-		"an entry not JS":      {zipOf(t, map[string][]byte{archive.ManifestName: manifest("worker.txt", 1), "worker.txt": worker}, zip.Deflate), warp.ErrNoEntry, `"worker.txt"`},
-		"an orphaned compile":  {zipOf(t, map[string][]byte{archive.ManifestName: manifest("worker.js", 1), "worker.js": worker, "gone.js.wjs": nil}, zip.Deflate), warp.ErrBadArchive, "compiled form"},
-		"a climbing member":    {zipOf(t, map[string][]byte{archive.ManifestName: manifest("worker.js", 1), "worker.js": worker, "../x.js": nil}, zip.Deflate), warp.ErrBadArchive, "clean relative path"},
+		"a newer format":       {zipOf(t, map[string][]byte{archive.ManifestName: manifest(archive.JavaScript, "worker.js", archive.Format+1), "worker.js": worker}, zip.Deflate), warp.ErrArchiveFormat, fmt.Sprintf("format %d", archive.Format+1)},
+		"no entry":             {zipOf(t, map[string][]byte{archive.ManifestName: manifest(archive.JavaScript, "main.js", archive.Format), "worker.js": worker}, zip.Deflate), warp.ErrNoEntry, `"main.js"`},
+		"an unknown language":  {zipOf(t, map[string][]byte{archive.ManifestName: manifest("typescript", "worker.ts", archive.Format), "worker.ts": worker}, zip.Deflate), warp.ErrBadArchive, `"typescript"`},
+		"an orphaned compile":  {zipOf(t, map[string][]byte{archive.ManifestName: manifest(archive.JavaScript, "worker.js", archive.Format), "worker.js": worker, "gone.js.wjs": nil}, zip.Deflate), warp.ErrBadArchive, "compiled form"},
+		"a climbing member":    {zipOf(t, map[string][]byte{archive.ManifestName: manifest(archive.JavaScript, "worker.js", archive.Format), "worker.js": worker, "../x.js": nil}, zip.Deflate), warp.ErrBadArchive, "clean relative path"},
 		"a damaged member":     {flipped, warp.ErrBadArchive, "worker.js"},
 		"an unknown method":    {raw(99, 1), warp.ErrBadArchive, "algorithm"},
 		"a member past budget": {raw(zip.Store, 1<<40), warp.ErrBadArchive, "unpacks to more than"},
@@ -334,7 +335,7 @@ func TestAnArchiveLargerThanTheCeilingIsRefused(t *testing.T) {
 	require.ErrorIs(t, err, warp.ErrBadArchive)
 	require.ErrorContains(t, err, "larger than 64 bytes")
 
-	members := map[string][]byte{archive.ManifestName: manifest("worker.js", 1), "worker.js": []byte(hello + strings.Repeat(" ", 4096))}
+	members := map[string][]byte{archive.ManifestName: manifest(archive.JavaScript, "worker.js", archive.Format), "worker.js": []byte(hello + strings.Repeat(" ", 4096))}
 	f = newFixture(t, hello, warp.WithMaxArchive(1024))
 	f.store.put("asset", zipOf(t, members, zip.Deflate))
 	_, err = f.tier.Start(t.Context(), f.spec)
@@ -347,7 +348,7 @@ func TestAnArchiveFromAnotherToolStillReads(t *testing.T) {
 	z := zip.NewWriter(&buf)
 	type testCase struct{ name, body string }
 	for _, m := range []testCase{
-		{"lib/", ""}, {archive.ManifestName, string(manifest("worker.js", 1))}, {"worker.js", hello},
+		{"lib/", ""}, {archive.ManifestName, string(manifest(archive.JavaScript, "worker.js", archive.Format))}, {"worker.js", hello},
 	} {
 		w, err := z.Create(m.name)
 		require.NoError(t, err)
@@ -366,7 +367,7 @@ func TestAnArchiveFromAnotherToolStillReads(t *testing.T) {
 		require.NoError(t, err)
 		body := hello
 		if m == archive.ManifestName {
-			body = string(manifest("worker.js", 1))
+			body = string(manifest(archive.JavaScript, "worker.js", archive.Format))
 		}
 		_, err = w.Write([]byte(body))
 		require.NoError(t, err)
@@ -382,7 +383,7 @@ func TestAnArchiveFromAnotherToolStillReads(t *testing.T) {
 func packCompiled(t *testing.T, unit []byte) []byte {
 	t.Helper()
 	var buf bytes.Buffer
-	require.NoError(t, archive.Write(&buf, "worker.js", map[string][]byte{
+	require.NoError(t, archive.Write(&buf, archive.JavaScript, "worker.js", map[string][]byte{
 		"worker.js": []byte(hello), "worker.js.wjs": unit, "worker.js.map": []byte(`{"version":3}`),
 	}))
 	return buf.Bytes()

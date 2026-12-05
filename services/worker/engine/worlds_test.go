@@ -104,7 +104,7 @@ func worldsHarness(t *testing.T) (*harness, *Client) {
 	}
 	h := build(t, Config{}, resolvers()...)
 	h.Manifests.State = publishedDocs(t, map[string]string{
-		"/package/code.yaml":     "id: 7a1b7561-cb3d-8210-accc-7163dcf4c182\ntype: wasm\n",
+		"/package/code.yaml":     "id: 7a1b7561-cb3d-8210-accc-7163dcf4c182\nwasm: {}\n",
 		"/function/redact.yaml":  fn("3a65f0e1-20b4-84dd-82a4-795e74d32712", "gateway-transformer", "transform"),
 		"/function/edge.yaml":    fn("5f541f51-cda8-8b93-9cce-e66a827cf714", "gateway-router", "route"),
 		"/function/picker.yaml":  fn("0a53f767-efb6-870a-9d4a-0bf9a0580870", "proxy-router", "direct"),

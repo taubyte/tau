@@ -1,11 +1,11 @@
 package schema
 
 // A package is what a workload runs and the only kind that builds. One package is
-// one artifact: `type` says what the artifact is, `source` where its code is, and
-// `build` how it is made. A function, worker, service or sandbox names a
-// package and says nothing about any of the three.
+// one artifact: the one type block written says what the artifact is, `source`
+// where its code is, and `build` how it is made. A function, worker, service or
+// sandbox names a package and says nothing about any of the three.
 //
-//	type: assets                     type: oci
+//	assets: {}                       oci: {}
 //	source: .                        source: api
 //	output: web/dist                 variables:
 //	build:                               MODE: {value: production}
@@ -32,6 +32,20 @@ const (
 
 var packageTypes = []string{wasmPackage, warpPackage, ociPackage, assetsPackage}
 
+// The languages a warp package is written in, and the extensions its entry may
+// have in each.
+const (
+	javascriptLanguage = "javascript"
+	pythonLanguage     = "python"
+)
+
+var warpLanguages = []string{javascriptLanguage, pythonLanguage}
+
+var languageExtensions = map[string][]string{
+	javascriptLanguage: {".js", ".mjs"},
+	pythonLanguage:     {".py"},
+}
+
 // How an assets package's files are served, by what an unmatched path returns.
 const (
 	staticServing = "static"
@@ -50,13 +64,21 @@ const (
 
 func packageAttributes() []*Attribute {
 	return append(contentSource("source", "git", "image", "builtin"),
-		String("type", InSet(packageTypes...), Required(), InSection("source"),
-			Doc("Type", "What the artifact is. wasm: a component-model component. warp: JavaScript or Python, run on warp, the language its entry module's extension says. oci: a container image. assets: a directory of files, served as they are.")),
+		// The type is the block that is written, so a package is of one type, never two
+		// or none, and what only one type says lives in its block.
+		String("type", Path(Either(packageTypes...)), Captures(), Required(), InSection("source"),
+			Doc("Type", "What the artifact is, as the one block written. wasm: a component-model component. warp: JavaScript or Python modules, run on warp. oci: a container image. assets: a directory of files, served as they are.")),
+		// A component names its own exports; a directory of modules does not say which
+		// one runs, or in what.
+		String(Key(warpPackage, "language"), Path(warpPackage, "language"), InSet(warpLanguages...), RequiredWhen("type", warpPackage), ShowWhen("type", warpPackage), InSection("source"),
+			Doc("Language", "What a warp package is written in: javascript or python.")),
+		String(Key(warpPackage, "entry"), Path(warpPackage, "entry"), IsRepoPath(), RequiredWhen("type", warpPackage), ShowWhen("type", warpPackage), InSection("source"),
+			Doc("Entry", "The module warp runs first, relative to the output, e.g. \"worker.js\" or \"main.py\". Its extension is its language's: .js or .mjs, or .py.")),
 
 		// IsRepoLocation because omitted and `.` differ: omitted is the source as it is,
 		// `.` the whole of it once built.
 		String("output", IsRepoLocation(), PerEnv(), InSection("build"),
-			Doc("Output", "Where the build leaves the artifact, relative to the source, e.g. \"dist\" or \"target/release/app.wasm\". For warp it is the entry module, e.g. \"src/main.py\", and its directory is packed whole. A Dockerfile build's artifact is its image, so it has none.")),
+			Doc("Output", "Where the build leaves the artifact, relative to the source, e.g. \"dist\" or \"target/release/app.wasm\". For warp it is the directory of modules, packed whole. A Dockerfile build's artifact is its image, so it has none.")),
 
 		// Globs, not one path: a monorepo app is rebuilt by a change to what it imports
 		// as well as to itself.

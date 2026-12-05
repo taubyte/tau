@@ -79,7 +79,7 @@ Resources:
 // filled is a value for each field an import could not supply; the point is that
 // the to-do list is complete.
 var filled = map[string]any{
-	"type":              "wasm",
+	"wasm":              map[string]any{},
 	"execution/call":    "handler",
 	"execution/memory":  "512MB",
 	"execution/timeout": "30s",

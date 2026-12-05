@@ -418,6 +418,18 @@ func requiredName(attr *Attribute, resolved []string) string {
 	return attr.Name
 }
 
+// branchesOf names the keys a switch is written as, for a document that wrote none.
+func branchesOf(attr *Attribute) string {
+	var named []string
+	for _, p := range fieldPaths(attr) {
+		named = append(named, strings.Join(p, "/"))
+	}
+	if len(named) < 2 {
+		return ""
+	}
+	return ": write one of " + strings.Join(named[:len(named)-1], ", ") + " or " + named[len(named)-1]
+}
+
 // variantOf is which of this attribute's variant keys the document writes, nil
 // for none. Variables are tried in the root's Varying order. Two variants
 // written at once is a conflict, as ambiguousPath is for a switch. There is no
@@ -499,7 +511,7 @@ func setAttributes(n *Node, obj object.Object[object.Refrence], query *yaseer.Qu
 			// it is absent, an optional switch is a legitimate document (a workload with no
 			// liveness probe).
 			if attr.Required || parentExists(n, attr.Path, query) {
-				return errorWithLocation(aq, "attribute %s has an empty key", attr.Name)
+				return errorWithLocation(aq, "attribute %s has an empty key%s", attr.Name, branchesOf(attr))
 			}
 			continue
 		}

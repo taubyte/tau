@@ -28,15 +28,15 @@ func TestAResourceIdIsAUUIDOfItsOwn(t *testing.T) {
 	assert.NilError(t, err)
 	id := string(checkout[len("id: "):len("id: 00000000-0000-0000-0000-000000000000")])
 
-	err = compile("/package/again.yaml", "id: "+id+"\ntype: wasm\n")
+	err = compile("/package/again.yaml", "id: "+id+"\nwasm: {}\n")
 	assert.ErrorIs(t, err, interp.ErrDuplicateID)
 	assert.ErrorContains(t, err, id+" is the id of both")
 	assert.ErrorContains(t, err, "function/checkout")
 	assert.ErrorContains(t, err, "package/again")
 
-	assert.ErrorContains(t, compile("/package/again.yaml", "id: QmYwAPJzv5CZsnA625s3Xf2nemtYgPpHdWEz79ojWnPbdG\ntype: wasm\n"),
+	assert.ErrorContains(t, compile("/package/again.yaml", "id: QmYwAPJzv5CZsnA625s3Xf2nemtYgPpHdWEz79ojWnPbdG\nwasm: {}\n"),
 		"is not a uuid")
-	assert.ErrorContains(t, compile("/package/again.yaml", "id: 0190F3A4-7C1E-7D2A-9B3C-4D5E6F708192\ntype: wasm\n"),
+	assert.ErrorContains(t, compile("/package/again.yaml", "id: 0190F3A4-7C1E-7D2A-9B3C-4D5E6F708192\nwasm: {}\n"),
 		"write it 0190f3a4-7c1e-7d2a-9b3c-4d5e6f708192")
-	assert.NilError(t, compile("/package/again.yaml", "id: 0190f3a4-7c1e-7d2a-9b3c-4d5e6f708192\ntype: wasm\n"))
+	assert.NilError(t, compile("/package/again.yaml", "id: 0190f3a4-7c1e-7d2a-9b3c-4d5e6f708192\nwasm: {}\n"))
 }

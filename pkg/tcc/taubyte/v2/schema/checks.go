@@ -3,6 +3,7 @@ package schema
 import (
 	"fmt"
 	"maps"
+	"path"
 	"regexp"
 	"slices"
 	"sort"
@@ -622,6 +623,11 @@ func checkPackages(all []compiled) []Finding {
 		case typ == ociPackage && way == "" && from != "image" && from != "builtin":
 			broken(res, "is of type oci and names no image and no build",
 				"An oci package is an image: point source at one somebody built, or declare the build that makes it.")
+		}
+		if language, entry := res.at(warpPackage, "language"), res.at(warpPackage, "entry"); typ == warpPackage && language != "" && entry != "" &&
+			!slices.Contains(languageExtensions[language], path.Ext(entry)) {
+			broken(res, fmt.Sprintf("is written in %s and its entry is %s", language, entry),
+				fmt.Sprintf("An entry in %s ends in %s. Name the module warp runs first, or the language it is in.", language, strings.Join(languageExtensions[language], " or ")))
 		}
 		switch output := res.str("output"); {
 		case way == stepsBuild && output == "":

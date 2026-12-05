@@ -157,7 +157,7 @@ func runnableAttributes() []*Attribute {
 	base = append(base, packageRef()...)
 	base = append(base,
 		String(Key("execution", "call"), InSection("code"),
-			Doc("Entrypoint", "The export the host calls: a symbol of a wasm package's component, or an export of a warp package's module. Required for wasm; a warp package defaults to its default export.")),
+			Doc("Entrypoint", "The export the host calls: a symbol of a wasm package's component, or a function of a warp package's entry module. Required for wasm; a warp package defaults to the entry's default export in javascript and to on_fetch in python.")),
 		// A ceiling is what an environment differs in; identity never carries an
 		// environment mark.
 		Duration(Key("execution", "timeout"), Required(), PerEnv(), InSection("limits"), Doc("Timeout", "Maximum execution time, as a human string (e.g. \"30s\").")),

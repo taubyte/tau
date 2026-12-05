@@ -24,7 +24,7 @@ func packPython(t testing.TB, files map[string]string) []byte {
 		raw[name] = []byte(src)
 	}
 	var buf bytes.Buffer
-	require.NoError(t, archive.Write(&buf, "main.py", raw))
+	require.NoError(t, archive.Write(&buf, archive.Python, "main.py", raw))
 	return buf.Bytes()
 }
 
@@ -50,7 +50,7 @@ func TestThePythonFixtureAnswersTheMethodAndTheBody(t *testing.T) {
 		files[name] = body
 	}
 	var packed bytes.Buffer
-	require.NoError(t, archive.Write(&packed, "src/main.py", files))
+	require.NoError(t, archive.Write(&packed, archive.Python, "src/main.py", files))
 
 	assets := &store{}
 	assets.put("answer", packed.Bytes())
@@ -252,12 +252,12 @@ def on_fetch(request):
 
 	f := newPython(t, map[string]string{"main.py": echoPy}, reader{})
 	var buf bytes.Buffer
-	require.NoError(t, archive.Write(&buf, "main.py", map[string][]byte{"main.py": []byte(echoPy), "main.py.wpy": unit}))
+	require.NoError(t, archive.Write(&buf, archive.Python, "main.py", map[string][]byte{"main.py": []byte(echoPy), "main.py.wpy": unit}))
 	f.store.put("asset", buf.Bytes())
 	require.Equal(t, "compiled", string(serve(t, f.start(), get("/")).Body))
 
 	buf.Reset()
-	require.NoError(t, archive.Write(&buf, "main.py", map[string][]byte{"main.py": []byte(echoPy), "main.py.wpy": []byte("not bytecode")}))
+	require.NoError(t, archive.Write(&buf, archive.Python, "main.py", map[string][]byte{"main.py": []byte(echoPy), "main.py.wpy": []byte("not bytecode")}))
 	f.store.put("asset", buf.Bytes())
 	_, err = f.tier.Start(t.Context(), f.spec)
 	require.ErrorIs(t, err, warp.ErrCompiled)

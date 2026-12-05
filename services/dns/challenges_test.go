@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"testing"
+	"time"
 
 	"github.com/miekg/dns"
 	"github.com/stretchr/testify/require"
@@ -37,9 +38,13 @@ func TestADNS01ChallengeIsAnsweredFromTheCertificateNodes(t *testing.T) {
 		}
 	}
 
-	reply := s.Answer(query("_acme-challenge.Build.tau.example.io", dns.TypeTXT))
+	// The reader answers once any value has reached its copy; wait for both.
+	var reply *dns.Msg
+	require.Eventually(t, func() bool {
+		reply = s.Answer(query("_acme-challenge.Build.tau.example.io", dns.TypeTXT))
+		return len(reply.Answer) == 2
+	}, 5*time.Second, 10*time.Millisecond)
 	require.Equal(t, dns.RcodeSuccess, reply.Rcode)
-	require.Len(t, reply.Answer, 2)
 	var txt []string
 	for _, rr := range reply.Answer {
 		txt = append(txt, rr.(*dns.TXT).Txt...)

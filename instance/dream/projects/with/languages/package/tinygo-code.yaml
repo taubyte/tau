@@ -1,5 +1,5 @@
 id: bf18fd0b-a134-8459-8125-e405511468d0
-type: wasm
+wasm: {}
 source: services/tinygo
 output: function.wasm
 build:

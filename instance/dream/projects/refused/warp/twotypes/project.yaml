@@ -1,0 +1,5 @@
+name: warptwotypes
+description: MUST BE REFUSED - a package written both as a wasm component and as warp modules, which is two types
+environments:
+    prod:
+        branches: ["*"]

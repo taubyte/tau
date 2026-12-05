@@ -326,11 +326,11 @@ func mappedWantCron() *pb.Cron {
 }
 
 func mappedDocPackage() map[string]any {
-	return map[string]any{"agent": map[string]any{"k": mappedDocAgentEntry()}, "build": mappedDocPackageBuild(), "bus": map[string]any{"k": mappedDocBusEntry()}, "cache": map[string]any{"k": mappedDocCacheEntry()}, "channel": map[string]any{"k": mappedDocChannelEntry()}, "database": map[string]any{"k": mappedDocDatabaseEntry()}, "description": "Package.Description", "function": map[string]any{"k": mappedDocFunctionEntry()}, "id": "Package.Id", "mcp": map[string]any{"k": mappedDocMcpEntry()}, "model": map[string]any{"k": mappedDocModelEntry()}, "name": "Package.Name", "output": "Package.Output", "sandbox": map[string]any{"k": mappedDocSandboxEntry()}, "secret": map[string]any{"k": mappedDocSecretEntry()}, "source": mappedDocPackageSource(), "storage": map[string]any{"k": mappedDocStorageEntry()}, "stream": map[string]any{"k": mappedDocStreamEntry()}, "sync": map[string]any{"k": mappedDocSyncEntry()}, "tags": []string{"Package.Tags.0", "Package.Tags.1"}, "type": "Package.Type", "variables": map[string]any{"k": mappedDocVariablesEntry()}, "volume": map[string]any{"k": mappedDocVolumeEntry()}, "watch": []string{"Package.Watch.0", "Package.Watch.1"}, "worker": map[string]any{"k": mappedDocWorkerEntry()}, "workflow": map[string]any{"k": mappedDocWorkflowEntry()}}
+	return map[string]any{"agent": map[string]any{"k": mappedDocAgentEntry()}, "build": mappedDocPackageBuild(), "bus": map[string]any{"k": mappedDocBusEntry()}, "cache": map[string]any{"k": mappedDocCacheEntry()}, "channel": map[string]any{"k": mappedDocChannelEntry()}, "database": map[string]any{"k": mappedDocDatabaseEntry()}, "description": "Package.Description", "function": map[string]any{"k": mappedDocFunctionEntry()}, "id": "Package.Id", "mcp": map[string]any{"k": mappedDocMcpEntry()}, "model": map[string]any{"k": mappedDocModelEntry()}, "name": "Package.Name", "output": "Package.Output", "sandbox": map[string]any{"k": mappedDocSandboxEntry()}, "secret": map[string]any{"k": mappedDocSecretEntry()}, "source": mappedDocPackageSource(), "storage": map[string]any{"k": mappedDocStorageEntry()}, "stream": map[string]any{"k": mappedDocStreamEntry()}, "sync": map[string]any{"k": mappedDocSyncEntry()}, "tags": []string{"Package.Tags.0", "Package.Tags.1"}, "type": "Package.Type", "variables": map[string]any{"k": mappedDocVariablesEntry()}, "volume": map[string]any{"k": mappedDocVolumeEntry()}, "warp": mappedDocPackageWarp(), "watch": []string{"Package.Watch.0", "Package.Watch.1"}, "worker": map[string]any{"k": mappedDocWorkerEntry()}, "workflow": map[string]any{"k": mappedDocWorkflowEntry()}}
 }
 
 func mappedWantPackage() *pb.Package {
-	return &pb.Package{Agent: map[string]*pb.AgentEntry{"k": mappedWantAgentEntry()}, Build: mappedWantPackageBuild(), Bus: map[string]*pb.BusEntry{"k": mappedWantBusEntry()}, Cache: map[string]*pb.CacheEntry{"k": mappedWantCacheEntry()}, Channel: map[string]*pb.ChannelEntry{"k": mappedWantChannelEntry()}, Database: map[string]*pb.DatabaseEntry{"k": mappedWantDatabaseEntry()}, Description: "Package.Description", Function: map[string]*pb.FunctionEntry{"k": mappedWantFunctionEntry()}, Id: "Package.Id", Mcp: map[string]*pb.McpEntry{"k": mappedWantMcpEntry()}, Model: map[string]*pb.ModelEntry{"k": mappedWantModelEntry()}, Name: "Package.Name", Output: "Package.Output", Sandbox: map[string]*pb.SandboxEntry{"k": mappedWantSandboxEntry()}, Secret: map[string]*pb.SecretEntry{"k": mappedWantSecretEntry()}, Source: mappedWantPackageSource(), Storage: map[string]*pb.StorageEntry{"k": mappedWantStorageEntry()}, Stream: map[string]*pb.StreamEntry{"k": mappedWantStreamEntry()}, Sync: map[string]*pb.SyncEntry{"k": mappedWantSyncEntry()}, Tags: []string{"Package.Tags.0", "Package.Tags.1"}, Type: "Package.Type", Variables: map[string]*pb.VariablesEntry{"k": mappedWantVariablesEntry()}, Volume: map[string]*pb.VolumeEntry{"k": mappedWantVolumeEntry()}, Watch: []string{"Package.Watch.0", "Package.Watch.1"}, Worker: map[string]*pb.WorkerEntry{"k": mappedWantWorkerEntry()}, Workflow: map[string]*pb.WorkflowEntry{"k": mappedWantWorkflowEntry()}}
+	return &pb.Package{Agent: map[string]*pb.AgentEntry{"k": mappedWantAgentEntry()}, Build: mappedWantPackageBuild(), Bus: map[string]*pb.BusEntry{"k": mappedWantBusEntry()}, Cache: map[string]*pb.CacheEntry{"k": mappedWantCacheEntry()}, Channel: map[string]*pb.ChannelEntry{"k": mappedWantChannelEntry()}, Database: map[string]*pb.DatabaseEntry{"k": mappedWantDatabaseEntry()}, Description: "Package.Description", Function: map[string]*pb.FunctionEntry{"k": mappedWantFunctionEntry()}, Id: "Package.Id", Mcp: map[string]*pb.McpEntry{"k": mappedWantMcpEntry()}, Model: map[string]*pb.ModelEntry{"k": mappedWantModelEntry()}, Name: "Package.Name", Output: "Package.Output", Sandbox: map[string]*pb.SandboxEntry{"k": mappedWantSandboxEntry()}, Secret: map[string]*pb.SecretEntry{"k": mappedWantSecretEntry()}, Source: mappedWantPackageSource(), Storage: map[string]*pb.StorageEntry{"k": mappedWantStorageEntry()}, Stream: map[string]*pb.StreamEntry{"k": mappedWantStreamEntry()}, Sync: map[string]*pb.SyncEntry{"k": mappedWantSyncEntry()}, Tags: []string{"Package.Tags.0", "Package.Tags.1"}, Type: "Package.Type", Variables: map[string]*pb.VariablesEntry{"k": mappedWantVariablesEntry()}, Volume: map[string]*pb.VolumeEntry{"k": mappedWantVolumeEntry()}, Warp: mappedWantPackageWarp(), Watch: []string{"Package.Watch.0", "Package.Watch.1"}, Worker: map[string]*pb.WorkerEntry{"k": mappedWantWorkerEntry()}, Workflow: map[string]*pb.WorkflowEntry{"k": mappedWantWorkflowEntry()}}
 }
 
 func mappedDocPackageBuild() map[string]any {
@@ -367,6 +367,14 @@ func mappedWantPackageSource() *pb.PackageSource {
 
 func mappedValuePackageSource() (any, *pb.PackageSource) {
 	return "PackageSource.Value", &pb.PackageSource{Value: "PackageSource.Value"}
+}
+
+func mappedDocPackageWarp() map[string]any {
+	return map[string]any{"entry": "PackageWarp.Entry", "language": "PackageWarp.Language"}
+}
+
+func mappedWantPackageWarp() *pb.PackageWarp {
+	return &pb.PackageWarp{Entry: "PackageWarp.Entry", Language: "PackageWarp.Language"}
 }
 
 func mappedDocWebsite() map[string]any {
@@ -1090,6 +1098,10 @@ var mappedBy = map[string]func(map[string]any) error{
 		_, err := mapPackageSource(mapping.Plain(doc), "x")
 		return err
 	},
+	"PackageWarp": func(doc map[string]any) error {
+		_, err := mapPackageWarp(mapping.Plain(doc), "x")
+		return err
+	},
 	"Website": func(doc map[string]any) error {
 		_, err := mapWebsite(mapping.Plain(doc), "x")
 		return err
@@ -1434,6 +1446,7 @@ func TestEveryMessageMapsEveryField(t *testing.T) {
 			return mapPackageBuildStepsEntry(mapping.Plain(mappedDocPackageBuildStepsEntry()), "x")
 		}, mappedWantPackageBuildStepsEntry()},
 		{"PackageSource", func() (proto.Message, error) { return mapPackageSource(mapping.Plain(mappedDocPackageSource()), "x") }, mappedWantPackageSource()},
+		{"PackageWarp", func() (proto.Message, error) { return mapPackageWarp(mapping.Plain(mappedDocPackageWarp()), "x") }, mappedWantPackageWarp()},
 		{"Website", func() (proto.Message, error) { return mapWebsite(mapping.Plain(mappedDocWebsite()), "x") }, mappedWantWebsite()},
 		{"WebsiteServe", func() (proto.Message, error) { return mapWebsiteServe(mapping.Plain(mappedDocWebsiteServe()), "x") }, mappedWantWebsiteServe()},
 		{"Cache", func() (proto.Message, error) { return mapCache(mapping.Plain(mappedDocCache()), "x") }, mappedWantCache()},
@@ -2132,6 +2145,7 @@ func TestEveryArmRefusesWhatItCannotMap(t *testing.T) {
 		{"Package", []string{"variables"}, map[string]any{"k": map[string]any{"zz_undeclared": map[string]any{}}}},
 		{"Package", []string{"volume"}, map[string]any{"v": "x"}},
 		{"Package", []string{"volume"}, map[string]any{"k": map[string]any{"zz_undeclared": map[string]any{}}}},
+		{"Package", []string{"warp"}, map[string]any{"zz_undeclared": map[string]any{}}},
 		{"Package", []string{"watch"}, struct{}{}},
 		{"Package", []string{"watch"}, []any{1}},
 		{"Package", []string{"worker"}, map[string]any{"v": "x"}},
@@ -2175,6 +2189,10 @@ func TestEveryArmRefusesWhatItCannotMap(t *testing.T) {
 		{"PackageSource", []string{"image_pull_secret", "namespace"}, struct{}{}},
 		{"PackageSource", []string{"kind"}, struct{}{}},
 		{"PackageSource", []string{"path"}, struct{}{}},
+		{"PackageWarp", []string{"zz_undeclared"}, "x"},
+		{"PackageWarp", []string{"zz_undeclared"}, map[string]any{}},
+		{"PackageWarp", []string{"entry"}, struct{}{}},
+		{"PackageWarp", []string{"language"}, struct{}{}},
 		{"Website", []string{"zz_undeclared"}, "x"},
 		{"Website", []string{"zz_undeclared"}, map[string]any{}},
 		{"Website", []string{"agent"}, map[string]any{"v": "x"}},
@@ -3507,6 +3525,7 @@ func TestEveryArmRefusesWhatItCannotMap(t *testing.T) {
 			"PackageBuildInputsEntry":           mappedDocPackageBuildInputsEntry,
 			"PackageBuildStepsEntry":            mappedDocPackageBuildStepsEntry,
 			"PackageSource":                     mappedDocPackageSource,
+			"PackageWarp":                       mappedDocPackageWarp,
 			"Website":                           mappedDocWebsite,
 			"WebsiteServe":                      mappedDocWebsiteServe,
 			"Cache":                             mappedDocCache,

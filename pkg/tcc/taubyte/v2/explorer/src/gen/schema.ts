@@ -21,8 +21,9 @@ export type FunctionImplements = "handler" | "authorizer" | "http-authorizer" | 
 export type WorkerImplements = "handler" | "authorizer" | "http-authorizer" | "dns-resolver" | "instance-validator" | "gateway-transformer" | "gateway-router" | "proxy-router" | "proxy-authorizer" | "smtp-handler" | "smtp-authorizer" | "ssh-handler" | "ssh-authorizer";
 export type CronOn_overlap = "skip" | "queue" | "allow";
 export type PackageKind = "git" | "image" | "builtin";
-export type PackageBuildKind = "steps" | "dockerfile";
 export type PackageType = "wasm" | "warp" | "oci" | "assets";
+export type PackageBuildKind = "steps" | "dockerfile";
+export type PackageLanguage = "javascript" | "python";
 export type WebsiteMode = "static" | "spa";
 export type CacheInstancesAdmission = "validator";
 export type CacheConsensus = "raft" | "crdt" | "gossip";
@@ -1240,14 +1241,32 @@ export class PackageConfig extends ResourceConfig {
     return this.s.binding.delete(this.s.handle, this.res, ["source", "builtin"]);
   }
 
+  /** Which package this is — the key its settings live under. */
   async type(): Promise<PackageType | undefined> {
-    return (await this.s.binding.get(this.s.handle, this.res, ["type"])) as PackageType | undefined;
+    const at = await this.s.binding.get(this.s.handle, this.res, []).catch(() => null);
+    const block = at && typeof at === "object" && !Array.isArray(at) ? (at as Record<string, unknown>) : {};
+    for (const k of ["wasm", "warp", "oci", "assets"] as readonly string[]) if (k in block) return k as PackageType;
+    return undefined;
   }
-  setType(v: PackageType): Promise<void> {
-    return this.s.binding.set(this.s.handle, this.res, ["type"], v);
+
+  async language(): Promise<PackageLanguage | undefined> {
+    return (await this.s.binding.get(this.s.handle, this.res, ["warp", "language"])) as PackageLanguage | undefined;
   }
-  unsetType(): Promise<void> {
-    return this.s.binding.delete(this.s.handle, this.res, ["type"]);
+  setLanguage(v: PackageLanguage): Promise<void> {
+    return this.s.binding.set(this.s.handle, this.res, ["warp", "language"], v);
+  }
+  unsetLanguage(): Promise<void> {
+    return this.s.binding.delete(this.s.handle, this.res, ["warp", "language"]);
+  }
+
+  async entry(): Promise<string | undefined> {
+    return (await this.s.binding.get(this.s.handle, this.res, ["warp", "entry"])) as string | undefined;
+  }
+  setEntry(v: string): Promise<void> {
+    return this.s.binding.set(this.s.handle, this.res, ["warp", "entry"], v);
+  }
+  unsetEntry(): Promise<void> {
+    return this.s.binding.delete(this.s.handle, this.res, ["warp", "entry"]);
   }
 
   async output(): Promise<string | undefined> {
@@ -4546,7 +4565,9 @@ export interface Package {
   image?: string;
   namespace?: string;
   builtin?: string;
-  type?: PackageType;
+  type?: string;
+  language?: PackageLanguage;
+  entry?: string;
   output?: string;
   watch?: string[];
 }

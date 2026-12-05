@@ -312,7 +312,7 @@ func importFunction(r *importer.Result, x fn) {
 	if x.container {
 		kind = containerKind
 		if x.image != "" {
-			r.Runs(doc, name, map[string]any{"type": "oci", "source": map[string]any{"image": x.image}})
+			r.Runs(doc, name, map[string]any{"oci": map[string]any{}, "source": map[string]any{"image": x.image}})
 		}
 
 		// A service is not invoked per request and has no timeout, so a Lambda's Timeout

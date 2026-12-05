@@ -178,10 +178,12 @@ func TestMakeRunsTheBuildConfined(t *testing.T) {
 
 func TestMakePacksAJSFunctionsBundle(t *testing.T) {
 	body, _, err := runBuild(t, &hostBackend{}, artifact.Spec{
-		Dir:    t.TempDir(),
-		Steps:  []artifact.Step{{Name: "build", Image: "node:22", Commands: []string{"mkdir -p dist", "echo 'export default {}' > dist/worker.js"}}},
-		Output: "dist/worker.js",
-		Type:   "warp",
+		Dir:      t.TempDir(),
+		Steps:    []artifact.Step{{Name: "build", Image: "node:22", Commands: []string{"mkdir -p dist", "echo 'export default {}' > dist/worker.js"}}},
+		Output:   "dist",
+		Type:     "warp",
+		Language: "javascript",
+		Entry:    "worker.js",
 	})
 	require.NoError(t, err)
 
@@ -421,6 +423,8 @@ func TestARecipesDigest(t *testing.T) {
 		"variable": func(s *artifact.Spec) { s.Variables = map[string]string{"A": "2"} },
 		"output":   func(s *artifact.Spec) { s.Output = "other.wasm" },
 		"type":     func(s *artifact.Spec) { s.Type = "warp" },
+		"language": func(s *artifact.Spec) { s.Language = "python" },
+		"entry":    func(s *artifact.Spec) { s.Entry = "main.py" },
 	} {
 		changed := base
 		change(&changed)

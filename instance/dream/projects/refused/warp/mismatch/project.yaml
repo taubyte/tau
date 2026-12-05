@@ -1,0 +1,5 @@
+name: warpmismatch
+description: MUST BE REFUSED - a warp package written in python whose entry is a javascript module
+environments:
+    prod:
+        branches: ["*"]

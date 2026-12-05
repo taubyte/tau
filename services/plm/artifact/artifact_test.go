@@ -172,10 +172,10 @@ func oneEnvironment(t *testing.T) string {
 	return projectConfig(t, everyBranch, map[string]string{
 		"function/reserve.yaml": "id: 8c90b87c-bf37-86b5-b34d-1e86b1eeea2b\npackage:\n    name: reserve-code\n" +
 			"execution:\n    call: reserve\n    timeout: 15s\n    memory: 32MB\n",
-		"package/reserve-code.yaml": "id: 9e8d979a-aea2-8466-a7fb-4f98ebd0071b\ntype: wasm\n" +
+		"package/reserve-code.yaml": "id: 9e8d979a-aea2-8466-a7fb-4f98ebd0071b\nwasm: {}\n" +
 			"source: services/reserve\noutput: target/release/reserve.wasm\n" +
 			steps("rust:1.83", "cargo fetch --locked", "cargo build --release"),
-		"package/paylib.yaml": "id: e4d2bec8-5f61-814e-bc3c-f51ca5e1ad49\ntype: wasm\n" +
+		"package/paylib.yaml": "id: e4d2bec8-5f61-814e-bc3c-f51ca5e1ad49\nwasm: {}\n" +
 			"source:\n    git: https://github.com/acme/paylib\n    branch: main\noutput: paylib.wasm\n" +
 			steps("taubyte/go-wasi:v2", ".taubyte/build.sh"),
 	})
@@ -194,7 +194,7 @@ func perEnvironment(t *testing.T) string {
 		map[string]string{
 			"function/reserve.yaml": "id: 8c90b87c-bf37-86b5-b34d-1e86b1eeea2b\npackage:\n    name: reserve-code\n" +
 				"execution:\n    call: reserve\n    timeout: 15s\n    memory: 32MB\n",
-			"package/reserve-code.yaml": "id: 9e8d979a-aea2-8466-a7fb-4f98ebd0071b\ntype: wasm\n" +
+			"package/reserve-code.yaml": "id: 9e8d979a-aea2-8466-a7fb-4f98ebd0071b\nwasm: {}\n" +
 				"source: services/reserve\n" +
 				"output: target/release/reserve.wasm\noutput_preview: target/debug/reserve.wasm\n" +
 				"variables:\n    PROFILE:\n        value: release\n        value_preview: dev\n" +
@@ -325,11 +325,11 @@ func TestAPushBuildsWhatTheConfigurationSaysItMakes(t *testing.T) {
 
 func TestTheBuildIsToldWhatThePackageIs(t *testing.T) {
 	dir := projectConfig(t, everyBranch, map[string]string{
-		"package/reserve-code.yaml": "id: 9e8d979a-aea2-8466-a7fb-4f98ebd0071b\ntype: wasm\n" +
+		"package/reserve-code.yaml": "id: 9e8d979a-aea2-8466-a7fb-4f98ebd0071b\nwasm: {}\n" +
 			"source: services/reserve\noutput: target/release/reserve.wasm\n" +
 			steps("rust:1.83", "cargo build --release"),
-		"package/answer-code.yaml": "id: d95354ec-3365-82b2-b6be-393cecd9c89b\ntype: warp\n" +
-			"source: services/answer\noutput: dist/worker.js\n" +
+		"package/answer-code.yaml": "id: d95354ec-3365-82b2-b6be-393cecd9c89b\n" +
+			"source: services/answer\noutput: dist\nwarp:\n    language: javascript\n    entry: worker.js\n" +
 			steps("node:22", "npx esbuild src/index.js --bundle --format=esm --outfile=dist/worker.js"),
 	})
 	e := &engine{}
@@ -337,18 +337,18 @@ func TestTheBuildIsToldWhatThePackageIs(t *testing.T) {
 
 	types := map[string]string{}
 	for _, spec := range e.seen() {
-		types[spec.Output] = spec.Type
+		types[spec.Output] = strings.Join([]string{spec.Type, spec.Language, spec.Entry}, " ")
 	}
 	require.Equal(t, map[string]string{
-		"target/release/reserve.wasm": "wasm",
-		"dist/worker.js":              "warp",
+		"target/release/reserve.wasm": "wasm  ",
+		"dist":                        "warp javascript worker.js",
 	}, types)
 }
 
 // One package, a step per toolchain, in order over one checkout.
 func TestEachStepNamesItsOwnToolchain(t *testing.T) {
 	dir := projectConfig(t, everyBranch, map[string]string{
-		"package/reserve-code.yaml": "id: 9e8d979a-aea2-8466-a7fb-4f98ebd0071b\ntype: wasm\n" +
+		"package/reserve-code.yaml": "id: 9e8d979a-aea2-8466-a7fb-4f98ebd0071b\nwasm: {}\n" +
 			"source: services/reserve\noutput: out.wasm\n" +
 			"build:\n    steps:\n" +
 			"        - name: generate\n          image: bufbuild/buf:1.47\n          commands: [buf generate]\n" +
@@ -513,9 +513,9 @@ func TestWhatItCannotBeBuiltWithout(t *testing.T) {
 func TestADockerfileBuildIsRefusedByName(t *testing.T) {
 	e := &engine{}
 	config := projectConfig(t, everyBranch, map[string]string{
-		"package/reserve-code.yaml": "id: 9e8d979a-aea2-8466-a7fb-4f98ebd0071b\ntype: wasm\n" +
+		"package/reserve-code.yaml": "id: 9e8d979a-aea2-8466-a7fb-4f98ebd0071b\nwasm: {}\n" +
 			"source: services/reserve\noutput: out.wasm\n" + steps("rust:1.83", "cargo build"),
-		"package/worker-pool-code.yaml": "id: d9a3beab-acba-814a-86b2-c2d0d4b6c355\ntype: oci\n" +
+		"package/worker-pool-code.yaml": "id: d9a3beab-acba-814a-86b2-c2d0d4b6c355\noci: {}\n" +
 			"source: services/pool\nbuild:\n    dockerfile:\n        target: runtime\n",
 	})
 
@@ -535,7 +535,7 @@ func TestAPackageWithNoSourceIsNotBuilt(t *testing.T) {
 
 func TestAPathThatClimbsOutIsRefusedAtCompileTime(t *testing.T) {
 	escaping := projectConfig(t, everyBranch, map[string]string{
-		"package/escape-code.yaml": "id: 66bb8f83-5fe1-8141-a29d-eaccab18ae0b\ntype: wasm\n" +
+		"package/escape-code.yaml": "id: 66bb8f83-5fe1-8141-a29d-eaccab18ae0b\nwasm: {}\n" +
 			"source: ../../../../etc\noutput: out\n" + steps("rust:1.83", "cat shadow"),
 	})
 
@@ -610,7 +610,7 @@ func TestABranchThatFeedsNoDeployment(t *testing.T) {
 
 func TestAPackagesValuesAreItsBuildsEnvironment(t *testing.T) {
 	config := projectConfig(t, everyBranch, map[string]string{
-		"package/reserve-code.yaml": "id: 9e8d979a-aea2-8466-a7fb-4f98ebd0071b\ntype: wasm\n" +
+		"package/reserve-code.yaml": "id: 9e8d979a-aea2-8466-a7fb-4f98ebd0071b\nwasm: {}\n" +
 			"source: services/reserve\noutput: out.wasm\n" +
 			"variables:\n    GOPRIVATE:\n        value: github.com/acme/*\n" +
 			steps("rust:1.83", "cargo build"),
@@ -718,9 +718,9 @@ func TestAGrantedPackageInACloudWithNoSecretsIsRefused(t *testing.T) {
 
 func TestAnInputIsRefusedByName(t *testing.T) {
 	config := projectConfig(t, everyBranch, map[string]string{
-		"package/paylib.yaml": "id: e4d2bec8-5f61-814e-bc3c-f51ca5e1ad49\ntype: wasm\n" +
+		"package/paylib.yaml": "id: e4d2bec8-5f61-814e-bc3c-f51ca5e1ad49\nwasm: {}\n" +
 			"source:\n    git: https://github.com/acme/paylib\noutput: paylib.wasm\n" + steps("go:1.23", "make"),
-		"package/reserve-code.yaml": "id: 9e8d979a-aea2-8466-a7fb-4f98ebd0071b\ntype: assets\n" +
+		"package/reserve-code.yaml": "id: 9e8d979a-aea2-8466-a7fb-4f98ebd0071b\nassets: {}\n" +
 			"source: services/reserve\noutput: dist\n" +
 			"build:\n    inputs:\n        pay:\n            name: paylib\n" +
 			"    steps:\n        - name: site\n          image: node:22\n          commands: [npm run build]\n",
@@ -745,7 +745,7 @@ func TestASecretsResolverMustNotBeNil(t *testing.T) {
 
 func TestAnUnreadDelegatedBlockIsRefusedByName(t *testing.T) {
 	delegated := projectConfig(t, everyBranch, map[string]string{
-		"package/paylib.yaml": "id: e4d2bec8-5f61-814e-bc3c-f51ca5e1ad49\ntype: wasm\n" +
+		"package/paylib.yaml": "id: e4d2bec8-5f61-814e-bc3c-f51ca5e1ad49\nwasm: {}\n" +
 			"source:\n    git: https://github.com/acme/paylib\n    branch: main\n    config: taubyte.yaml\noutput: paylib.wasm\n" +
 			steps("taubyte/go-wasi:v2", ".taubyte/build.sh"),
 	})

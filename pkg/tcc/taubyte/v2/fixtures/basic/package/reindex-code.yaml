@@ -1,5 +1,5 @@
 id: f6f4d4e4-9f36-839a-a414-e37133f63e20
-type: wasm
+wasm: {}
 output: reindex.wasm
 build:
     steps:

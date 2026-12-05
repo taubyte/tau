@@ -1,5 +1,5 @@
 id: 8e2b28fd-ae8d-8d8e-b0ba-1b7444e2561d
-type: wasm
+wasm: {}
 source: services/keeper
 output: target/wasm32-wasip1/release/cacher.wasm
 build:

@@ -1,5 +1,5 @@
 id: 0d57cd2d-e256-8aa3-a0a7-fb1d0a3eddc6
-type: wasm
+wasm: {}
 source: services/python
 output: function.wasm
 build:

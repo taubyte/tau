@@ -13,34 +13,33 @@ import (
 	"github.com/taubyte/tau/pkg/specs"
 )
 
-// The warp tier reads a zip whose manifest names the entry module
-// (pkg/invoke/warp/archive). Output names the entry, and the archive is the
-// entry's directory, whole: a Python package's modules, a bundle's chunks and
-// source maps, and any compiled forms the author's build left beside them.
+// The warp tier reads a zip whose manifest names the package's language and its
+// entry module (pkg/invoke/warp/archive). The archive is the output directory,
+// whole: a Python package's modules, a bundle's chunks and source maps, and any
+// compiled forms the author's build left beside them.
 
 // product is what a build in dir left behind for spec, as the tier that runs it
 // reads it.
 func product(dir string, spec Spec) (io.ReadCloser, error) {
 	if spec.Type == specs.PackageTypeWarp {
-		return packWarp(dir, spec.Output)
+		return packWarp(dir, spec)
 	}
 	return collect(dir, spec.Output)
 }
 
-// packWarp packs the directory of the entry at output into a warp archive.
-func packWarp(dir, output string) (io.ReadCloser, error) {
-	entryPath := joinWithin(dir, output)
-	info, err := os.Lstat(entryPath)
+// packWarp packs the output directory into a warp archive.
+func packWarp(dir string, spec Spec) (io.ReadCloser, error) {
+	output := spec.Output
+	root := joinWithin(dir, output)
+	info, err := os.Lstat(root)
 	switch {
 	case os.IsNotExist(err):
 		return nil, fmt.Errorf("artifact: the build left nothing at %q", output)
 	case err != nil:
 		return nil, fmt.Errorf("artifact: reading %q: %w", output, err)
-	case info.IsDir():
-		return nil, fmt.Errorf("artifact: the build left a directory at %q, and a warp package's output is its entry module", output)
+	case !info.IsDir():
+		return nil, fmt.Errorf("artifact: the build left a file at %q, and a warp package's output is the directory of its modules", output)
 	}
-	root := filepath.Dir(entryPath)
-	entry := filepath.Base(entryPath)
 
 	files := map[string][]byte{}
 	budget := int64(archive.DefaultMax)
@@ -58,8 +57,7 @@ func packWarp(dir, output string) (io.ReadCloser, error) {
 		if err != nil {
 			return err
 		}
-		named := path.Join(path.Dir(filepath.ToSlash(output)), filepath.ToSlash(rel))
-		body, err := readProduct(file, named, &budget)
+		body, err := readProduct(file, path.Join(filepath.ToSlash(output), filepath.ToSlash(rel)), &budget)
 		if err != nil {
 			return err
 		}
@@ -71,7 +69,7 @@ func packWarp(dir, output string) (io.ReadCloser, error) {
 	}
 
 	var packed bytes.Buffer
-	if err := archive.Write(&packed, entry, files); err != nil {
+	if err := archive.Write(&packed, spec.Language, spec.Entry, files); err != nil {
 		return nil, fmt.Errorf("artifact: packing %q: %w", output, err)
 	}
 	return io.NopCloser(&packed), nil

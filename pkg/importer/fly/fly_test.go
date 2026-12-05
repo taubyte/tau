@@ -78,7 +78,7 @@ app = "shop"
 	pkg, ok := r.Doc("package", "shop-code")
 	require.True(t, ok)
 	require.Equal(t, map[string]any{
-		"type": "oci",
+		"oci": map[string]any{},
 		"build": map[string]any{"dockerfile": map[string]any{
 			"path":   "Dockerfile.prod",
 			"target": "release",

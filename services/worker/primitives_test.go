@@ -120,7 +120,7 @@ func cronProject(t *testing.T) []byte {
 	t.Helper()
 	return compiledFrom(t, map[string]string{
 		"/project.yaml":           projectYAML,
-		"/package/code.yaml":      "id: 7a1b7561-cb3d-8210-accc-7163dcf4c182\ntype: wasm\n",
+		"/package/code.yaml":      "id: 7a1b7561-cb3d-8210-accc-7163dcf4c182\nwasm: {}\n",
 		"/function/checkout.yaml": "id: 6dfadd7a-8f79-882d-b5d2-099f33c4c7d8\npackage:\n    name: code\nexecution:\n    call: handle\n    timeout: 5s\n    memory: 16MB\n",
 		"/cron/nightly.yaml":      "id: 77e85e92-9e5f-8558-b825-473440db8f14\nschedule: \"0 3 * * *\"\nfunction:\n    checkout:\n        ops: [invoke]\n",
 	})

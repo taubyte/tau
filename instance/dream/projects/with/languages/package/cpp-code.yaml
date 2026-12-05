@@ -1,5 +1,5 @@
 id: 062473be-b211-8fcf-85d1-4b83296f6bd8
-type: wasm
+wasm: {}
 source: services/cpp
 output: function.wasm
 build:

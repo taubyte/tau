@@ -77,7 +77,7 @@ func viewFunction(name, block string) string {
 // viewPackage is what a viewFunction runs. withPackages adds one beside every function,
 // so a test lists the workloads it is about.
 func viewPackage(name string) string {
-	return "id: " + idFor("package/"+name+"-code") + "\ntype: wasm\nsource: services/" + name + "\noutput: x.wasm\n" +
+	return "id: " + idFor("package/"+name+"-code") + "\nwasm: {}\nsource: services/" + name + "\noutput: x.wasm\n" +
 		"build:\n    steps:\n        - name: build\n          image: rust:1.83\n          commands: [cargo build]\n"
 }
 
@@ -391,7 +391,7 @@ func TestAnUnplacedResourceReachingTwoRegionsIsRefused(t *testing.T) {
 	docs := map[string]string{
 		"/project.yaml":                     regionsProject + everyBranch,
 		"/namespace/eu/service/db.yaml":     "id: " + idFor("service/db") + "\npackage:\n    name: db-code\n    namespace: /\nports:\n    pg:\n        number: 5432\nexecution:\n    memory: 64MB\nscale:\n    min: 1\n    max: 1\n",
-		"/package/db-code.yaml":             "id: " + idFor("package/db-code") + "\ntype: oci\nsource: services/db\nbuild:\n    dockerfile:\n        target: runtime\n",
+		"/package/db-code.yaml":             "id: " + idFor("package/db-code") + "\noci: {}\nsource: services/db\nbuild:\n    dockerfile:\n        target: runtime\n",
 		"/namespace/us/function/audit.yaml": viewFunction("audit", "implements: proxy-authorizer\n"),
 		"/package/audit-code.yaml":          viewPackage("audit"),
 		"/proxy/db.yaml": "id: " + idFor("proxy/db") + "\nservice: postgres\n" +
@@ -412,7 +412,7 @@ func TestWhatFollowsSomethingElsewhereIsNotHeldHere(t *testing.T) {
 	docs := map[string]string{
 		"/project.yaml":                 regionsProject + everyBranch,
 		"/namespace/eu/service/db.yaml": "id: " + idFor("service/db") + "\npackage:\n    name: db-code\n    namespace: /\nports:\n    pg:\n        number: 5432\nexecution:\n    memory: 64MB\nscale:\n    min: 1\n    max: 1\n",
-		"/package/db-code.yaml":         "id: " + idFor("package/db-code") + "\ntype: oci\nsource: services/db\nbuild:\n    dockerfile:\n        target: runtime\n",
+		"/package/db-code.yaml":         "id: " + idFor("package/db-code") + "\noci: {}\nsource: services/db\nbuild:\n    dockerfile:\n        target: runtime\n",
 		"/proxy/db.yaml": "id: " + idFor("proxy/db") + "\nservice: postgres\n" +
 			"forward:\n    service:\n        namespace: /eu\n        name: db\n        port: pg\n",
 	}

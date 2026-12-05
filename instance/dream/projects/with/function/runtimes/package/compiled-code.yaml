@@ -1,5 +1,5 @@
 id: 730ff7c1-0524-88f7-9515-fae10f24861d
-type: wasm
+wasm: {}
 source: services/js
 output: function.wasm
 build:

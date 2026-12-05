@@ -118,6 +118,11 @@ type Spec struct {
 	// the platform packs it into the archive that tier reads (see pack.go).
 	Type string
 
+	// Language and Entry are a warp package's: what it is written in, and the
+	// module warp runs first, relative to Output.
+	Language string
+	Entry    string
+
 	// Secrets are the labels of the secrets the package is granted, sorted. A step
 	// reads one with /.taubyte/secret <label>; none is ever in its environment.
 	Secrets []string
@@ -143,9 +148,11 @@ func (s Spec) Digest() string {
 		Variables map[string]string `json:"variables"`
 		Output    string            `json:"output"`
 		Type      string            `json:"type,omitempty"`
+		Language  string            `json:"language,omitempty"`
+		Entry     string            `json:"entry,omitempty"`
 		Secrets   []string          `json:"secrets,omitempty"`
 	}
-	named, _ := json.Marshal(digestInput{filepath.ToSlash(s.Path), s.Steps, s.Variables, s.Output, s.Type, s.Secrets})
+	named, _ := json.Marshal(digestInput{filepath.ToSlash(s.Path), s.Steps, s.Variables, s.Output, s.Type, s.Language, s.Entry, s.Secrets})
 	sum := sha256.Sum256(named)
 	return hex.EncodeToString(sum[:])
 }
@@ -473,10 +480,12 @@ func Recipe(i Item, checkout string) (Spec, error) {
 	}
 
 	spec := Spec{
-		Dir:    checkout,
-		Path:   within(i.Path),
-		Output: i.Package.Output,
-		Type:   i.Package.Type,
+		Dir:      checkout,
+		Path:     within(i.Path),
+		Output:   i.Package.Output,
+		Type:     i.Package.Type,
+		Language: i.Package.Warp.Language,
+		Entry:    i.Package.Warp.Entry,
 	}
 	for _, step := range build.Steps {
 		if step.Image == "" {

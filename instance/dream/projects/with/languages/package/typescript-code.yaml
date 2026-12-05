@@ -1,5 +1,5 @@
 id: f46245c1-b2b5-83da-83cc-ab03bc3605cb
-type: wasm
+wasm: {}
 source: services/typescript
 output: function.wasm
 build:

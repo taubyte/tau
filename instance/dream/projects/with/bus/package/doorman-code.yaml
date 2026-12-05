@@ -1,5 +1,5 @@
 id: 15bd1149-d38a-8c14-910e-92d19c365d69
-type: wasm
+wasm: {}
 source: services/doorman
 output: target/wasm32-wasip1/release/doorman.wasm
 build:

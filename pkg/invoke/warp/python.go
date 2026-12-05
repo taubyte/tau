@@ -132,13 +132,13 @@ func (i *pyInstance) boot(b *bundle, function string) error {
 }
 
 func (i *pyInstance) runEntry(b *bundle) error {
-	if unit, ok := b.files[archive.Compiled(b.entry)]; ok {
+	if unit, ok := b.files[archive.Compiled(b.lang, b.entry)]; ok {
 		p, err := python.LoadProgram(unit)
 		switch {
 		case err == nil:
 			return i.rt.RunProgram(p)
 		case !errors.Is(err, python.ErrBytecodeVersion):
-			return fmt.Errorf("%w: %s: %w", ErrCompiled, archive.Compiled(b.entry), err)
+			return fmt.Errorf("%w: %s: %w", ErrCompiled, archive.Compiled(b.lang, b.entry), err)
 		}
 	}
 	return i.rt.RunFile(path.Join(appDir, b.entry))

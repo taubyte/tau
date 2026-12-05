@@ -1,5 +1,5 @@
 id: b6bae851-b49e-8a0e-920f-fa07d6a26ea3
-type: wasm
+wasm: {}
 source: services/golang
 output: function.wasm
 build:

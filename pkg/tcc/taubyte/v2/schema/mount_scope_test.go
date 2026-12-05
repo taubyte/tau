@@ -15,7 +15,7 @@ func TestABuildIsReadForAPackageInANamespace(t *testing.T) {
 	assert.NilError(t, afero.WriteFile(fs, "/namespace/local/meta.yaml",
 		[]byte("id: 83295dc0-cb85-832b-bd34-372677d90ad3\n"), 0o644))
 	assert.NilError(t, afero.WriteFile(fs, "/namespace/local/package/docs.yaml",
-		[]byte("id: ef9d2190-bc23-8f1f-b2bd-795167dbb307\ntype: assets\n"+delegating), 0o644))
+		[]byte("id: ef9d2190-bc23-8f1f-b2bd-795167dbb307\nassets: {}\n"+delegating), 0o644))
 
 	mounts := mountsOf(t, fs, "production")
 	assert.Equal(t, len(mounts), 1)

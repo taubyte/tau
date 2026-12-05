@@ -420,12 +420,14 @@ func (s *Session) ValidateResource(res []string) []FieldIssue {
 			if !s.requiredNow(res, rf) || s.hasValue(res, rf.FieldRef) {
 				continue
 			}
-			at := s.authoredAt(res, rf.FieldRef)
+			at, opened := s.authoredAt(res, rf.FieldRef)
 			msg := fmt.Sprintf("required field %q is missing", strings.Join(at, "/"))
 			switch {
 			case rf.When != nil:
 				msg = fmt.Sprintf("%s is required when %s is %s", strings.Join(at, "/"),
 					strings.Join(rf.When.Path, "/"), strings.Join(rf.WhenIn, " or "))
+			case len(rf.AnyOf) > 1 && !opened:
+				msg = "one of " + alternatives(rf.AnyOf) + " is required"
 			}
 			issues = append(issues, FieldIssue{Field: at, Message: msg})
 		}
@@ -516,23 +518,39 @@ func (f FieldRef) locations() [][]string {
 	return [][]string{f.Path}
 }
 
-// authoredAt is where to report a missing field. With one location that is the
-// path; with several it is the branch the author actually opened — a storage
-// that says `streaming:` is missing streaming/size, not object/size — so an
-// editor marks a field the document actually has a place for.
-func (s *Session) authoredAt(res []string, f FieldRef) []string {
+// authoredAt is where to report a missing field, and whether the author opened a
+// branch of it. With one location that is the path; with several it is the branch
+// the author actually opened — a storage that says `streaming:` is missing
+// streaming/size, not object/size — so an editor marks a field the document
+// actually has a place for.
+func (s *Session) authoredAt(res []string, f FieldRef) ([]string, bool) {
 	if len(f.AnyOf) == 0 {
-		return f.Path
+		return f.Path, true
 	}
 	for _, p := range f.AnyOf {
 		if len(p) < 2 {
 			continue
 		}
 		if _, err := s.Get(res, p[:len(p)-1]); err == nil {
-			return p
+			return p, true
 		}
 	}
-	return f.Path
+	return f.Path, false
+}
+
+// alternatives names every location a field may be authored at, for a document
+// that opened none of them: "a, b or c".
+func alternatives(paths [][]string) string {
+	var named []string
+	for _, p := range paths {
+		if len(p) > 0 {
+			named = append(named, strings.Join(p, "/"))
+		}
+	}
+	if len(named) < 2 {
+		return strings.Join(named, "")
+	}
+	return strings.Join(named[:len(named)-1], ", ") + " or " + named[len(named)-1]
 }
 
 // isBlank reports a value that carries no information. Only strings and lists

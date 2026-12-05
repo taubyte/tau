@@ -68,6 +68,7 @@ func (fakeValidator) RequiredFields(group string) []RequiredField {
 			WhenIn:       []string{"object", "streaming"},
 		},
 		{FieldRef: FieldRef{Path: []string{"build", "commands", "run"}}, WhenBranch: true, WhenBranchAt: []string{"build"}, WhenIn: []string{"commands"}},
+		{FieldRef: FieldRef{Path: []string{"inline"}, AnyOf: [][]string{{"inline"}, {"remote"}}}},
 	}
 }
 

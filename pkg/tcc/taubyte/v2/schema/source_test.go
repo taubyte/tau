@@ -18,7 +18,7 @@ func sourceOf(t *testing.T, doc string) (any, error) {
 	fs := afero.NewMemMapFs()
 	assert.NilError(t, copyTree(fs, "../fixtures/basic", "/"))
 	assert.NilError(t, afero.WriteFile(fs, "/package/probe.yaml", []byte(
-		"id: 2dc0e53b-a21a-8576-87ed-bbb7900e9bcb\ntype: wasm\n"+doc), 0o644))
+		"id: 2dc0e53b-a21a-8576-87ed-bbb7900e9bcb\nwasm: {}\n"+doc), 0o644))
 	c, err := schema.New(schema.WithProject(testProject), schema.WithVirtual(fs, "/"), schema.WithBranch("main"))
 	assert.NilError(t, err)
 	obj, _, err := c.Compile(context.Background())

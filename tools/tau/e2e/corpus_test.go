@@ -540,8 +540,12 @@ var corpus = []corpusCase{
 	{name: "with/placement", refused: "which this build does not serve"},
 	{name: "refused/service/noartifact", refused: "is of type oci and names no image and no build"},
 	{name: "refused/environments/missing", refused: "declares no environments"},
-	{name: "refused/function/noruntime", refused: "required attribute 'type'"},
-	{name: "refused/function/unknownruntime", refused: "valid values here: wasm, warp, oci, assets"},
+	{name: "refused/function/noruntime", refused: "attribute type has an empty key: write one of wasm, warp, oci or assets"},
+	{name: "refused/function/unknownruntime", refused: "unknown key 'nodejs'"},
+	{name: "refused/warp/nolanguage", refused: "required attribute 'warp/language'"},
+	{name: "refused/warp/noentry", refused: "required attribute 'warp/entry'"},
+	{name: "refused/warp/mismatch", refused: "is written in python and its entry is main.js"},
+	{name: "refused/warp/twotypes", refused: "only one may be set"},
 	{name: "refused/views/across", region: "region-2", refused: `reaches cache/sessions-r1, which does not run in "region-2" where this does`},
 	// A NAMESPACE SAYS WHERE AND HOW: what serves reaches what serves, and nothing
 	// reaches into another namespace's regions.

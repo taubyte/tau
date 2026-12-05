@@ -1,6 +1,6 @@
 id: e4d2bec8-5f61-814e-bc3c-f51ca5e1ad49
 description: payment helpers
-type: wasm
+wasm: {}
 source:
     git: https://github.com/acme/paylib
     branch: main

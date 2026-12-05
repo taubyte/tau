@@ -108,7 +108,7 @@ func TestADefaultedLivenessBlockIsNotRefused(t *testing.T) {
 
 	_, err = judge(t, runtimeContainer, specs.KindService, authored(t, specs.KindService, serviceYAML+"liveness:\n    function:\n        name: check\n        namespace: /ops\n",
 		append(warpCode, "/namespace/ops/meta.yaml", "name: ops\n",
-			"/namespace/ops/package/check-code.yaml", "type: wasm\n",
+			"/namespace/ops/package/check-code.yaml", "wasm: {}\n",
 			"/namespace/ops/function/check.yaml", "package:\n    name: check-code\nexecution:\n    timeout: 5s\n    memory: 8MB\n")...))
 	require.ErrorIs(t, err, ErrUnserved)
 	require.ErrorContains(t, err, "liveness (the function check in /ops, replaced after 3 failures)")
@@ -173,8 +173,8 @@ func TestWhatAWorkflowsDriversDoNotDoIsRefused(t *testing.T) {
 // wasmCode and warpCode are a package called code, for authored to put beside a
 // workload.
 var (
-	wasmCode = []string{"/package/code.yaml", "type: wasm\n"}
-	warpCode = []string{"/package/code.yaml", "type: warp\n"}
+	wasmCode = []string{"/package/code.yaml", "wasm: {}\n"}
+	warpCode = []string{"/package/code.yaml", "warp:\n    language: javascript\n    entry: worker.js\n"}
 )
 
 func fixture(t *testing.T) *specs.Project {

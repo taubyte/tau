@@ -35,10 +35,10 @@ func auditDocs(t *testing.T, r schema.Resolver, docs map[string]string) []schema
 // standingPackages are one package per tier, so a probe workload names what it runs
 // without each test declaring it.
 var standingPackages = map[string]string{
-	"/package/img.yaml":  "id: " + idFor("img") + "\ntype: oci\nsource:\n    image: img\n",
-	"/package/wasm.yaml": "id: " + idFor("wasm") + "\ntype: wasm\n",
-	"/package/warp.yaml": "id: " + idFor("warp") + "\ntype: warp\n",
-	"/package/site.yaml": "id: " + idFor("site") + "\ntype: assets\n",
+	"/package/img.yaml":  "id: " + idFor("img") + "\noci: {}\nsource:\n    image: img\n",
+	"/package/wasm.yaml": "id: " + idFor("wasm") + "\nwasm: {}\n",
+	"/package/warp.yaml": "id: " + idFor("warp") + "\nwarp:\n    language: javascript\n    entry: worker.js\n",
+	"/package/site.yaml": "id: " + idFor("site") + "\nassets: {}\n",
 }
 
 func has(t *testing.T, found []schema.Finding, sev schema.Severity, substr string) {
@@ -568,7 +568,7 @@ func TestAuditAuthoredBuiltin(t *testing.T) {
 	assert.NilError(t, copyTree(fs, "../fixtures/basic", "/"))
 	assert.NilError(t, afero.WriteFile(fs, "/package/loop.yaml", []byte(
 		"id: 2dc0e53b-a21a-8576-87ed-bbb7900e9bcb\n"+
-			"type: wasm\n"+
+			"wasm: {}\n"+
 			"source:\n    builtin: does_not_exist\n"), 0o644))
 	c, err := schema.New(schema.WithProject(testProject), schema.WithVirtual(fs, "/"), schema.WithBranch("main"))
 	assert.NilError(t, err)

@@ -1,4 +1,4 @@
 id: ba84180e-7066-8b98-85d6-7f38990731c1
-type: oci
+oci: {}
 source:
     image: docker.io/acme/exporter:2.1

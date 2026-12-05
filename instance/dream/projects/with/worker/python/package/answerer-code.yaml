@@ -1,7 +1,9 @@
 id: 614bacf4-d5c2-4687-8079-f8c514890fee
-type: warp
 source: services/answer_py
-output: src/main.py
+output: src
+warp:
+    language: python
+    entry: main.py
 build:
     steps:
         - name: check

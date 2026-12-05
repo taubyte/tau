@@ -1,5 +1,5 @@
 description: what the function runs - the crate at services/hello, built into a component
-type: wasm
+wasm: {}
 source: services/hello
 output: target/wasm32-wasip2/release/hello.wasm
 build:

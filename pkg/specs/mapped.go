@@ -3821,6 +3821,12 @@ func fillPackage(s mapping.Source, at string, out *pb.Package) error {
 				}
 				out.Volume[key] = x
 			}
+		case "warp":
+			x, err := mapPackageWarp(c, mapping.Under(at, k))
+			if err != nil {
+				return err
+			}
+			out.Warp = x
 		case "worker":
 			if err := mapping.Branch(c, mapping.Under(at, k)); err != nil {
 				return err
@@ -4107,6 +4113,39 @@ func fillPackageSourceImagePullSecret(s mapping.Source, at string, out *pb.Packa
 				return err
 			}
 			out.ImagePullSecretNamespace = x
+		default:
+			return mapping.Undeclared(mapping.Under(at, k))
+		}
+	}
+	if err := mapping.Leaf(s, at); err != nil {
+		return err
+	}
+	return nil
+}
+
+func mapPackageWarp(s mapping.Source, at string) (*pb.PackageWarp, error) {
+	out := &pb.PackageWarp{}
+	if err := fillPackageWarp(s, at, out); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func fillPackageWarp(s mapping.Source, at string, out *pb.PackageWarp) error {
+	for k, v := range s.Values() {
+		switch k {
+		case "entry":
+			x, err := mapping.Text(v, mapping.Under(at, k))
+			if err != nil {
+				return err
+			}
+			out.Entry = x
+		case "language":
+			x, err := mapping.Text(v, mapping.Under(at, k))
+			if err != nil {
+				return err
+			}
+			out.Language = x
 		default:
 			return mapping.Undeclared(mapping.Under(at, k))
 		}

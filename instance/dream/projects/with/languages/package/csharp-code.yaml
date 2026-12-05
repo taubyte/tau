@@ -1,5 +1,5 @@
 id: 474a0c86-633f-8f0f-90ce-0a9788e791e9
-type: wasm
+wasm: {}
 source: services/csharp
 output: bin/Release/net10.0/wasi-wasm/native/function.wasm
 build:

@@ -1,5 +1,5 @@
 id: a1ab6051-6c87-89db-8e95-3ecf7752b659
-type: wasm
+wasm: {}
 source: services/reserve
 output: target/wasm32-wasip2/release/reserve.wasm
 build:

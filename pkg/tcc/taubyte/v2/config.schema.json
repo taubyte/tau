@@ -8321,7 +8321,7 @@
         "execution": {
           "properties": {
             "call": {
-              "description": "The export the host calls: a symbol of a wasm package's component, or an export of a warp package's module. Required for wasm; a warp package defaults to its default export.",
+              "description": "The export the host calls: a symbol of a wasm package's component, or a function of a warp package's entry module. Required for wasm; a warp package defaults to the entry's default export in javascript and to on_fetch in python.",
               "title": "Entrypoint",
               "type": "string",
               "x-tau-section": "code"
@@ -13888,65 +13888,97 @@
       ]
     },
     "Package": {
-      "description": "What a workload runs: one artifact, where its code comes from and how it is built. Nothing else builds.",
-      "oneOf": [
+      "allOf": [
         {
-          "properties": {
-            "source": {
-              "type": "string"
+          "oneOf": [
+            {
+              "properties": {
+                "source": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "source"
+              ]
+            },
+            {
+              "properties": {
+                "source": {
+                  "required": [
+                    "git"
+                  ],
+                  "type": "object"
+                }
+              },
+              "required": [
+                "source"
+              ]
+            },
+            {
+              "properties": {
+                "source": {
+                  "required": [
+                    "image"
+                  ],
+                  "type": "object"
+                }
+              },
+              "required": [
+                "source"
+              ]
+            },
+            {
+              "properties": {
+                "source": {
+                  "required": [
+                    "builtin"
+                  ],
+                  "type": "object"
+                }
+              },
+              "required": [
+                "source"
+              ]
+            },
+            {
+              "not": {
+                "required": [
+                  "source"
+                ]
+              }
             }
-          },
-          "required": [
-            "source"
           ]
         },
         {
-          "properties": {
-            "source": {
+          "oneOf": [
+            {
               "required": [
-                "git"
+                "wasm"
+              ],
+              "type": "object"
+            },
+            {
+              "required": [
+                "warp"
+              ],
+              "type": "object"
+            },
+            {
+              "required": [
+                "oci"
+              ],
+              "type": "object"
+            },
+            {
+              "required": [
+                "assets"
               ],
               "type": "object"
             }
-          },
-          "required": [
-            "source"
           ]
-        },
-        {
-          "properties": {
-            "source": {
-              "required": [
-                "image"
-              ],
-              "type": "object"
-            }
-          },
-          "required": [
-            "source"
-          ]
-        },
-        {
-          "properties": {
-            "source": {
-              "required": [
-                "builtin"
-              ],
-              "type": "object"
-            }
-          },
-          "required": [
-            "source"
-          ]
-        },
-        {
-          "not": {
-            "required": [
-              "source"
-            ]
-          }
         }
       ],
+      "description": "What a workload runs: one artifact, where its code comes from and how it is built. Nothing else builds.",
       "properties": {
         "id": {
           "description": "This resource's UUID, unique within its project. Stable across renames.",
@@ -14095,19 +14127,62 @@
           "x-tau-section": "source"
         },
         "type": {
-          "description": "What the artifact is. wasm: a component-model component. warp: JavaScript or Python, run on warp, the language its entry module's extension says. oci: a container image. assets: a directory of files, served as they are.",
-          "enum": [
-            "wasm",
-            "warp",
-            "oci",
-            "assets"
-          ],
+          "description": "What the artifact is, as the one block written. wasm: a component-model component. warp: JavaScript or Python modules, run on warp. oci: a container image. assets: a directory of files, served as they are.",
           "title": "Type",
           "type": "string",
+          "x-tau-dynamic": true,
+          "x-tau-path": "{wasm|warp|oci|assets}",
+          "x-tau-required": true,
           "x-tau-section": "source"
         },
+        "warp": {
+          "properties": {
+            "language": {
+              "description": "What a warp package is written in: javascript or python.",
+              "enum": [
+                "javascript",
+                "python"
+              ],
+              "title": "Language",
+              "type": "string",
+              "x-tau-required-when": {
+                "field": "type",
+                "in": [
+                  "warp"
+                ]
+              },
+              "x-tau-section": "source",
+              "x-tau-show-when": {
+                "field": "type",
+                "in": [
+                  "warp"
+                ]
+              }
+            },
+            "entry": {
+              "description": "The module warp runs first, relative to the output, e.g. \"worker.js\" or \"main.py\". Its extension is its language's: .js or .mjs, or .py.",
+              "pattern": "^[A-Za-z0-9._-]*[A-Za-z0-9_-][A-Za-z0-9._-]*(/[A-Za-z0-9._-]*[A-Za-z0-9_-][A-Za-z0-9._-]*)*$",
+              "title": "Entry",
+              "type": "string",
+              "x-tau-required-when": {
+                "field": "type",
+                "in": [
+                  "warp"
+                ]
+              },
+              "x-tau-section": "source",
+              "x-tau-show-when": {
+                "field": "type",
+                "in": [
+                  "warp"
+                ]
+              }
+            }
+          },
+          "type": "object"
+        },
         "output": {
-          "description": "Where the build leaves the artifact, relative to the source, e.g. \"dist\" or \"target/release/app.wasm\". For warp it is the entry module, e.g. \"src/main.py\", and its directory is packed whole. A Dockerfile build's artifact is its image, so it has none.",
+          "description": "Where the build leaves the artifact, relative to the source, e.g. \"dist\" or \"target/release/app.wasm\". For warp it is the directory of modules, packed whole. A Dockerfile build's artifact is its image, so it has none.",
           "pattern": "^(\\.|[A-Za-z0-9._-]*[A-Za-z0-9_-][A-Za-z0-9._-]*(/[A-Za-z0-9._-]*[A-Za-z0-9_-][A-Za-z0-9._-]*)*)$",
           "title": "Output",
           "type": "string",
@@ -15202,8 +15277,7 @@
         }
       },
       "required": [
-        "id",
-        "type"
+        "id"
       ],
       "title": "Package",
       "type": "object",
@@ -28950,7 +29024,7 @@
         "execution": {
           "properties": {
             "call": {
-              "description": "The export the host calls: a symbol of a wasm package's component, or an export of a warp package's module. Required for wasm; a warp package defaults to its default export.",
+              "description": "The export the host calls: a symbol of a wasm package's component, or a function of a warp package's entry module. Required for wasm; a warp package defaults to the entry's default export in javascript and to on_fetch in python.",
               "title": "Entrypoint",
               "type": "string",
               "x-tau-section": "code"

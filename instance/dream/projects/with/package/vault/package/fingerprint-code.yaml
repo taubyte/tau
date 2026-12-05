@@ -1,8 +1,10 @@
 id: 7f12cd5f-36a3-84e7-8232-739b0b9041a9
 description: the build reads signing-key when its step asks, never from its environment, and writes only a fingerprint of it into the bundle; the vault module the reader imports is the host's, so the bundle leaves it out
-type: warp
 source: services/fingerprint
-output: dist/worker.js
+output: dist
+warp:
+    language: javascript
+    entry: worker.js
 build:
     steps:
         - name: build

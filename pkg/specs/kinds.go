@@ -953,8 +953,9 @@ type Package struct {
 	Output      string
 	Source      PackageSource
 	Tags        []string
-	Type        string
+	Type        string // which of wasm, warp, oci, assets was written
 	Variables   map[string]VariablesEntry
+	Warp        PackageWarp
 	Watch       []string
 }
 
@@ -969,6 +970,7 @@ const (
 	PackageKeyTags        = "tags"
 	PackageKeyType        = "type"
 	PackageKeyVariables   = "variables"
+	PackageKeyWarp        = "warp"
 	PackageKeyWatch       = "watch"
 	PackageTypeWasm       = "wasm"
 	PackageTypeWarp       = "warp"
@@ -995,6 +997,7 @@ func fromPackage(m *pb.Package) Package {
 			out.Variables[k] = fromVariablesEntry(e)
 		}
 	}
+	out.Warp = fromPackageWarp(m.GetWarp())
 	out.Watch = slices.Clone(m.GetWatch())
 	return out
 }
@@ -1194,6 +1197,45 @@ func ReadPackageSource(r Resource) PackageSource {
 		return fromPackageSource(m.GetSource())
 	}
 	return PackageSource{}
+}
+
+// PackageWarp is the "warp" block of Package, read from a compiled object.
+type PackageWarp struct {
+	Entry    string
+	Language string
+
+	// Declared says the author wrote this block: a field the compiler does not
+	// default is present. A block whose fields are all defaults reads false.
+	Declared bool
+}
+
+// PackageWarp's keys, and the values its fields may hold.
+const (
+	PackageWarpKeyEntry           = "warp/entry"
+	PackageWarpKeyLanguage        = "warp/language"
+	PackageWarpLanguageJavascript = "javascript"
+	PackageWarpLanguagePython     = "python"
+)
+
+func fromPackageWarp(m *pb.PackageWarp) PackageWarp {
+	var out PackageWarp
+	if m == nil {
+		return out
+	}
+	out.Entry = m.GetEntry()
+	out.Language = m.GetLanguage()
+	out.Declared = m.GetEntry() != "" ||
+		m.GetLanguage() != ""
+	return out
+}
+
+// ReadPackageWarp decodes one from a resource.
+func ReadPackageWarp(r Resource) PackageWarp {
+	switch m := r.msg.(type) {
+	case *pb.Package:
+		return fromPackageWarp(m.GetWarp())
+	}
+	return PackageWarp{}
 }
 
 // Website is that kind, read from a compiled object.

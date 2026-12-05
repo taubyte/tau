@@ -1,5 +1,5 @@
 id: bffc12a6-7a3e-8a42-84a4-18d5290d68fc
-type: oci
+oci: {}
 source: services/pool
 build:
     dockerfile:

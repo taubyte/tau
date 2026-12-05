@@ -110,11 +110,19 @@ func TestCorpusPackageWithoutATypeIsRefused(t *testing.T) {
 	r := published(t)
 	docs := projects(t, "refused/function")
 
-	missing := docs["refused/function/noruntime"]
-	assert.Assert(t, missing != nil)
-	assert.ErrorContains(t, r.Validate(missing), `missing properties: ["type"]`)
+	for name, pkg := range map[string]string{
+		"refused/function/noruntime":      "hello-code",
+		"refused/function/unknownruntime": "hello-code",
+	} {
+		doc := docs[name]
+		assert.Assert(t, doc != nil, name)
+		assert.ErrorContains(t, r.Validate(doc), "oneOf: did not validate against any", name)
 
-	unknown := docs["refused/function/unknownruntime"]
-	assert.Assert(t, unknown != nil)
-	assert.ErrorContains(t, r.Validate(unknown), "properties/type: enum: nodejs does not equal any of: [wasm warp oci assets]")
+		packages, ok := doc["package"].(map[string]any)
+		assert.Assert(t, ok, name)
+		written, ok := packages[pkg].(map[string]any)
+		assert.Assert(t, ok, name)
+		written["wasm"] = map[string]any{}
+		assert.NilError(t, r.Validate(doc), "%s is refused for its type alone", name)
+	}
 }

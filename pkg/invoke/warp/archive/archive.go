@@ -1,11 +1,10 @@
-// Package archive is the artifact a warp package ships as: a zip of its JS or
-// Python modules, their resources and any compiled forms, with a manifest naming
-// the entry module and the engine that packed it. The entry's extension is the
-// language the package runs in. A compiled form is warp's unit for one module,
-// named as warp names it ("<module>.wjs", "<module>.wpy"), and always ships beside
-// its source, since a unit loads only on the engine that wrote it. The cache key is
-// the warp module version plus engine.BytecodeVersion; a "(devel)" build
-// identifies no code.
+// Package archive is the artifact a warp package ships as: a zip of its modules,
+// their resources and any compiled forms, with a manifest naming the language the
+// package declares, its entry module and the engine that packed it. A compiled
+// form is warp's unit for one module, named as warp names it ("<module>.wjs",
+// "<module>.wpy"), and always ships beside its source, since a unit loads only on
+// the engine that wrote it. The cache key is the warp module version plus
+// engine.BytecodeVersion; a "(devel)" build identifies no code.
 package archive
 
 import (
@@ -21,6 +20,8 @@ import (
 
 	warparchive "github.com/samyfodil/warp/archive"
 	engine "github.com/samyfodil/warp/js"
+
+	"github.com/taubyte/tau/pkg/specs"
 )
 
 const (
@@ -29,7 +30,7 @@ const (
 
 	// Format is the version of this layout. A reader refuses one it does not
 	// know rather than guessing at it.
-	Format = 1
+	Format = 2
 
 	// DefaultMax bounds an archive, packed and unpacked: what the tier reads
 	// unless told otherwise, and so what a build packs at most.
@@ -44,34 +45,34 @@ var (
 	ErrNoEntry       = errors.New("archive: the entry is not one of the files")
 	ErrCompiledEntry = errors.New("archive: the entry must be a source module, not a compiled form")
 	ErrOrphanCompile = errors.New("archive: a compiled form must ship beside its source")
-	ErrNoLanguage    = errors.New("archive: the entry is in no language warp runs (.js, .mjs or .py)")
+	ErrNoLanguage    = errors.New("archive: a warp package is in javascript or python")
 )
 
-// The languages a package runs in, as warp's archive spells them.
+// The languages a package runs in, as it declares them.
 const (
-	JS     = "js"
-	Python = "py"
+	JavaScript = specs.PackageWarpLanguageJavascript
+	Python     = specs.PackageWarpLanguagePython
 )
 
-// Language is the language a source module is written in, by its extension, or
-// "" for a file that is no module.
-func Language(name string) string {
-	switch path.Ext(name) {
-	case ".js", ".mjs":
-		return JS
-	case ".py":
-		return Python
-	}
-	return ""
+// unitExt is the extension of a compiled form in each language, as warp names it.
+var unitExt = map[string]string{
+	JavaScript: warparchive.UnitExt["js"],
+	Python:     warparchive.UnitExt["py"],
 }
 
-// Compiled is the name of name's compiled form, in name's language.
-func Compiled(name string) string { return name + warparchive.UnitExt[Language(name)] }
+// Known says whether warp runs language.
+func Known(language string) bool {
+	_, ok := unitExt[language]
+	return ok
+}
+
+// Compiled is the name of the compiled form of the module name, in language.
+func Compiled(language, name string) string { return name + unitExt[language] }
 
 // SourceOf is the module a compiled form was compiled from, if name is one.
 func SourceOf(name string) (string, bool) {
-	for lang, ext := range warparchive.UnitExt {
-		if source, ok := strings.CutSuffix(name, ext); ok && Language(source) == lang {
+	for _, ext := range unitExt {
+		if source, ok := strings.CutSuffix(name, ext); ok && source != "" {
 			return source, true
 		}
 	}
@@ -80,9 +81,10 @@ func SourceOf(name string) (string, bool) {
 
 // Manifest is what manifest.json holds.
 type Manifest struct {
-	Format int    `json:"format"`
-	Entry  string `json:"entry"`
-	Engine Engine `json:"engine"`
+	Format   int    `json:"format"`
+	Language string `json:"language"`
+	Entry    string `json:"entry"`
+	Engine   Engine `json:"engine"`
 }
 
 // Engine is what compiled an archive's compiled forms. JS and Python share
@@ -128,14 +130,17 @@ func CheckName(name string) error {
 	return nil
 }
 
-// Write packs files as an archive whose entry module is entry, stamped with
-// this binary's engine. Whether a module ships compiled is the author's build's
-// choice; a compiled form another engine wrote is not refused, since the tier
-// runs its source instead.
+// Write packs files as an archive in language whose entry module is entry,
+// stamped with this binary's engine. Whether a module ships compiled is the
+// author's build's choice; a compiled form another engine wrote is not refused,
+// since the tier runs its source instead.
 //
 // The output is deterministic: members are sorted and carry no timestamps, so
 // one build produces one digest.
-func Write(w io.Writer, entry string, files map[string][]byte) error {
+func Write(w io.Writer, language, entry string, files map[string][]byte) error {
+	if !Known(language) {
+		return fmt.Errorf("%w: %q", ErrNoLanguage, language)
+	}
 	if _, ok := files[entry]; !ok {
 		return fmt.Errorf("%w: %q", ErrNoEntry, entry)
 	}
@@ -154,12 +159,9 @@ func Write(w io.Writer, entry string, files map[string][]byte) error {
 	if _, compiled := SourceOf(entry); compiled {
 		return fmt.Errorf("%w: %q", ErrCompiledEntry, entry)
 	}
-	if Language(entry) == "" {
-		return fmt.Errorf("%w: %q", ErrNoLanguage, entry)
-	}
 	sort.Strings(names)
 
-	manifest, err := json.Marshal(Manifest{Format: Format, Entry: entry, Engine: Current()})
+	manifest, err := json.Marshal(Manifest{Format: Format, Language: language, Entry: entry, Engine: Current()})
 	if err != nil {
 		return err
 	}

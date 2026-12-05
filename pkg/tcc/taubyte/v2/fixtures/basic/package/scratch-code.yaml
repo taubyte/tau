@@ -1,4 +1,4 @@
 id: 37288e50-842e-89df-84ae-a1792e5b6955
-type: oci
+oci: {}
 source:
     image: ghcr.io/acme/sandbox:1

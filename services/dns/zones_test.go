@@ -55,7 +55,7 @@ func compiledWith(t testing.TB, z declaredZone) []byte {
 	}
 	if z.resolver != "" {
 		docs["/zone/own.yaml"] += "resolver:\n    name: " + z.resolver + "\n"
-		docs["/package/resolver-code.yaml"] = "type: wasm\n"
+		docs["/package/resolver-code.yaml"] = "wasm: {}\n"
 		docs["/function/"+z.resolver+".yaml"] = "package:\n    name: resolver-code\nimplements: dns-resolver\nexecution:\n    call: resolve\n    timeout: 1s\n    memory: 8MB\n"
 	}
 

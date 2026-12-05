@@ -59,7 +59,7 @@ func onAnImage(ports string) string {
 }
 
 func imageOf(image string) string {
-	return "id: " + imagePackageID + "\ntype: oci\nsource:\n    image: " + image + "\n"
+	return "id: " + imagePackageID + "\noci: {}\nsource:\n    image: " + image + "\n"
 }
 
 func compiled(t testing.TB) []byte {
@@ -85,7 +85,7 @@ func builtByThePlatform(t testing.TB) []byte {
 	t.Helper()
 	return compiledFrom(t, map[string]string{
 		"/project.yaml":        projectYAML,
-		"/package/code.yaml":   "id: " + codePackageID + "\ntype: wasm\n",
+		"/package/code.yaml":   "id: " + codePackageID + "\nwasm: {}\n",
 		"/function/built.yaml": "id: 6dfadd7a-8f79-882d-b5d2-099f33c4c7d8\npackage:\n    name: code\nexecution:\n    call: handle\n    timeout: 5s\n    memory: 32MB\n",
 	})
 }

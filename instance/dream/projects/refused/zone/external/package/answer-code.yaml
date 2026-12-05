@@ -1,7 +1,9 @@
 id: 0fc0264e-6f8f-478f-8bdb-7dad408565d3
-type: warp
 source: services/answer
-output: dist/worker.js
+output: dist
+warp:
+    language: javascript
+    entry: worker.js
 build:
     steps:
         - name: build

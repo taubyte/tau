@@ -1,5 +1,5 @@
 id: 2ebd05f0-1f05-8eb2-9b36-20fdaf00fe98
-type: wasm
+wasm: {}
 source: services/shaper
 output: target/wasm32-wasip1/release/shaper.wasm
 build:

@@ -22,7 +22,7 @@ func TestTheCorpusFixtureAnswersTheMethodAndTheBody(t *testing.T) {
 		files[name] = body
 	}
 	var packed bytes.Buffer
-	require.NoError(t, archive.Write(&packed, "src/index.js", files))
+	require.NoError(t, archive.Write(&packed, archive.JavaScript, "src/index.js", files))
 
 	assets := &store{}
 	assets.put("answer", packed.Bytes())

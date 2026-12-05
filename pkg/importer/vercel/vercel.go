@@ -103,7 +103,7 @@ func Import(data []byte) (importer.Result, error) {
 		output = *f.OutputDirectory
 	}
 	if len(commands) > 0 || output != "" {
-		pkg := map[string]any{"type": "assets"}
+		pkg := map[string]any{"assets": map[string]any{}}
 		if output != "" {
 			pkg["output"] = output
 		}

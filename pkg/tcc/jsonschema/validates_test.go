@@ -37,7 +37,7 @@ func TestSchemaRefusesWhatTheCompilerRefuses(t *testing.T) {
 		body := map[string]any{
 			"id":          "2dc0e53b-a21a-8576-87ed-bbb7900e9bcb",
 			"description": "x",
-			"type":        "wasm",
+			"wasm":        map[string]any{},
 		}
 		if source != nil {
 			body["source"] = source

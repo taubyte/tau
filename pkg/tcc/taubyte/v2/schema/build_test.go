@@ -28,7 +28,7 @@ func buildDoc(t *testing.T, path, body string) (map[string]any, error) {
 	return obj.Flat(), nil
 }
 
-const probePkg = "id: ed328ede-4e41-81d8-a759-f7b19fade357\ntype: wasm\n"
+const probePkg = "id: ed328ede-4e41-81d8-a759-f7b19fade357\nwasm: {}\n"
 
 const probeSteps = "output: out.wasm\nbuild:\n    steps:\n        - name: b\n          image: g\n          commands: [make]\n"
 
@@ -105,10 +105,22 @@ func TestAWrongPairIsRefusedByShape(t *testing.T) {
 			"must not end in /"},
 		{"an empty output is not one of the three states", probePkg + "output: \"\"\n",
 			"empty: write a path, or \".\" for the repository root"},
-		{"a type nothing runs", "id: ed328ede-4e41-81d8-a759-f7b19fade357\ntype: nodejs\n",
-			`invalid value "nodejs"; valid values here: wasm, warp, oci, assets`},
+		{"a type nothing runs", "id: ed328ede-4e41-81d8-a759-f7b19fade357\nnodejs: {}\n",
+			"unknown key 'nodejs'"},
+		{"the type is a block, not a line", "id: ed328ede-4e41-81d8-a759-f7b19fade357\ntype: wasm\n",
+			"unknown key 'type'"},
+		{"a package is of one type", "id: ed328ede-4e41-81d8-a759-f7b19fade357\nwasm: {}\nwarp:\n    language: python\n    entry: main.py\n",
+			"only one may be set"},
 		{"a package says what it is", "id: ed328ede-4e41-81d8-a759-f7b19fade357\n",
-			"required attribute 'type'"},
+			"attribute type has an empty key: write one of wasm, warp, oci or assets"},
+		{"a warp package says what it is written in", "id: ed328ede-4e41-81d8-a759-f7b19fade357\nwarp:\n    entry: worker.js\n",
+			"language"},
+		{"and which module runs first", "id: ed328ede-4e41-81d8-a759-f7b19fade357\nwarp:\n    language: python\n",
+			"entry"},
+		{"a language warp does not run", "id: ed328ede-4e41-81d8-a759-f7b19fade357\nwarp:\n    language: typescript\n    entry: worker.ts\n",
+			`invalid value "typescript"; valid values here: javascript, python`},
+		{"the entry is a path", "id: ed328ede-4e41-81d8-a759-f7b19fade357\nwarp:\n    language: python\n    entry: ../main.py\n",
+			"climbs out of the repository"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			_, err := buildDoc(t, "/package/probe.yaml", tc.body)
@@ -118,7 +130,7 @@ func TestAWrongPairIsRefusedByShape(t *testing.T) {
 }
 
 func TestABuildMayPublishToTheRoot(t *testing.T) {
-	const head = "id: 2f6cc16e-0145-81c2-8fb1-480ba41786d5\ntype: assets\n"
+	const head = "id: 2f6cc16e-0145-81c2-8fb1-480ba41786d5\nassets: {}\n"
 	const steps = "build:\n    steps:\n        - name: b\n          image: node:22\n          commands: [npm ci, npm run build]\n"
 
 	flat, err := buildDoc(t, "/package/publishroot.yaml", head+steps+"output: \".\"\n")
@@ -207,6 +219,9 @@ func TestTheEngineSeamIsAValue(t *testing.T) {
 	}
 }
 
+// warpJS is what a warp package says of a JavaScript bundle.
+const warpJS = "warp:\n    language: javascript\n    entry: worker.js\n"
+
 func TestAuditPackages(t *testing.T) {
 	audit := func(doc string) []schema.Finding {
 		t.Helper()
@@ -214,23 +229,30 @@ func TestAuditPackages(t *testing.T) {
 	}
 	const id = "id: 841677b2-280e-82c5-96be-f0acb94c116a\n"
 
-	has(t, audit(id+"type: oci\nsource:\n    image: img\nbuild:\n    dockerfile:\n        path: Dockerfile\n"),
+	has(t, audit(id+"oci: {}\nsource:\n    image: img\nbuild:\n    dockerfile:\n        path: Dockerfile\n"),
 		schema.Broken, "takes its artifact from an image and also declares a build")
-	has(t, audit(id+"type: wasm\nsource:\n    image: img\n"), schema.Broken, "names an image and is of type wasm")
-	has(t, audit(id+"type: assets\nsource: s\nbuild:\n    dockerfile:\n        path: Dockerfile\n"),
+	has(t, audit(id+"wasm: {}\nsource:\n    image: img\n"), schema.Broken, "names an image and is of type wasm")
+	has(t, audit(id+"assets: {}\nsource: s\nbuild:\n    dockerfile:\n        path: Dockerfile\n"),
 		schema.Broken, "is built from a Dockerfile and is of type assets")
-	has(t, audit(id+"type: oci\nsource: s\n"), schema.Broken, "is of type oci and names no image and no build")
-	has(t, audit(id+"type: wasm\nbuild:\n    steps:\n        - name: b\n          image: g\n          commands: [make]\n"),
+	has(t, audit(id+"oci: {}\nsource: s\n"), schema.Broken, "is of type oci and names no image and no build")
+	has(t, audit(id+"wasm: {}\nbuild:\n    steps:\n        - name: b\n          image: g\n          commands: [make]\n"),
 		schema.Broken, "is built with steps and names no output")
-	has(t, audit(id+"type: oci\noutput: dist\nbuild:\n    dockerfile:\n        path: Dockerfile\n"),
+	has(t, audit(id+"oci: {}\noutput: dist\nbuild:\n    dockerfile:\n        path: Dockerfile\n"),
 		schema.Broken, "is built from a Dockerfile and names an output")
+	has(t, audit(id+"warp:\n    language: python\n    entry: worker.js\n"),
+		schema.Broken, "is written in python and its entry is worker.js")
+	has(t, audit(id+"warp:\n    language: javascript\n    entry: main.py\n"),
+		schema.Broken, "is written in javascript and its entry is main.py")
 
 	// each alone is fine
 	for _, ok := range []string{
-		id + "type: oci\nsource:\n    image: img\n",
-		id + "type: oci\nsource: api\nbuild:\n    dockerfile:\n        path: Dockerfile\n",
-		id + "type: wasm\n" + probeSteps,
-		id + "type: assets\nsource: site\n",
+		id + "oci: {}\nsource:\n    image: img\n",
+		id + "oci: {}\nsource: api\nbuild:\n    dockerfile:\n        path: Dockerfile\n",
+		id + "wasm: {}\n" + probeSteps,
+		id + "assets: {}\nsource: site\n",
+		id + warpJS,
+		id + "warp:\n    language: javascript\n    entry: lib/worker.mjs\n",
+		id + "warp:\n    language: python\n    entry: main.py\n",
 	} {
 		found := audit(ok)
 		for _, f := range found {
@@ -243,14 +265,14 @@ func TestAWorkloadRunsWhatItsKindCanRun(t *testing.T) {
 	const fn = "id: ed862368-e49b-8b10-a15a-1773b3d2068b\npackage:\n    name: p\nexecution:\n    timeout: 1s\n    memory: 1MB\n"
 	const pkg = "id: 841677b2-280e-82c5-96be-f0acb94c116a\n"
 
-	found := auditDocs(t, nil, map[string]string{"/function/f.yaml": fn, "/package/p.yaml": pkg + "type: oci\nsource:\n    image: img\n"})
+	found := auditDocs(t, nil, map[string]string{"/function/f.yaml": fn, "/package/p.yaml": pkg + "oci: {}\nsource:\n    image: img\n"})
 	has(t, found, schema.Broken, "runs package p, which is of type oci")
 
-	found = auditDocs(t, nil, map[string]string{"/function/f.yaml": fn, "/package/p.yaml": pkg + "type: wasm\n"})
+	found = auditDocs(t, nil, map[string]string{"/function/f.yaml": fn, "/package/p.yaml": pkg + "wasm: {}\n"})
 	has(t, found, schema.Broken, "runs the wasm package p and names no entrypoint")
 
 	// a warp module has a default export, so it needs none
-	found = auditDocs(t, nil, map[string]string{"/function/f.yaml": fn, "/package/p.yaml": pkg + "type: warp\n"})
+	found = auditDocs(t, nil, map[string]string{"/function/f.yaml": fn, "/package/p.yaml": pkg + warpJS})
 	hasNo(t, found, "names no entrypoint")
 	hasNo(t, found, "which is of type")
 }
@@ -258,7 +280,7 @@ func TestAWorkloadRunsWhatItsKindCanRun(t *testing.T) {
 func TestAContainerIsKnownByItsPackageNotByAnImage(t *testing.T) {
 	found := auditDocs(t, nil, map[string]string{
 		"/sync/work.yaml": "id: b7d433ce-1198-8649-9e86-65b495af8899\nqueue:\n    consensus: raft\n    visibility_timeout: 30s\n",
-		"/package/w.yaml": "id: 841677b2-280e-82c5-96be-f0acb94c116a\ntype: oci\nsource: services/w\nbuild:\n    dockerfile:\n        path: Dockerfile\n",
+		"/package/w.yaml": "id: 841677b2-280e-82c5-96be-f0acb94c116a\noci: {}\nsource: services/w\nbuild:\n    dockerfile:\n        path: Dockerfile\n",
 		"/worker/w.yaml": "id: ed862368-e49b-8b10-a15a-1773b3d2068b\npackage:\n    name: w\nexecution:\n    timeout: 1s\n    memory: 1MB\n" +
 			"sync:\n    work:\n        ops: [receive]\n",
 	})

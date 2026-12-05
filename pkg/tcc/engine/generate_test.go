@@ -124,7 +124,8 @@ func TestKeySwitchOnAnOptionalBlock(t *testing.T) {
 		{"optional block absent", "id: one\nround: {}\n", "", ""},
 		{"optional block present", "id: one\nround: {}\nprobe:\n    http:\n        path: /x\n", "", "http"},
 		{"optional block present, unlisted key", "id: one\nround: {}\nprobe:\n    telepathy: {}\n", "unknown key 'telepathy'", ""},
-		{"top-level switch, nothing matched", "id: one\n", "empty key", ""},
+		{"top-level switch, nothing matched", "id: one\n", "attribute shape has an empty key: write one of round or square", ""},
+		{"optional block present, nothing matched", "id: one\nround: {}\nprobe: {}\n", "attribute probe has an empty key: write one of probe/http or probe/function", ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			fs := afero.NewMemMapFs()

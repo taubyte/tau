@@ -1,6 +1,6 @@
 id: 98df943a-a1dd-8f8c-b462-ee908b5868b9
 description: one recipe, and what differs per deployment is a value the recipe reads
-type: wasm
+wasm: {}
 output: target/release/checkout.wasm
 output_preview: target/debug/checkout.wasm
 variables:

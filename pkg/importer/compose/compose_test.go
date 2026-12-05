@@ -87,7 +87,7 @@ services:
 
 	// What runs is a package, and an image is one of its sources.
 	require.Equal(t, map[string]any{"name": "api-image"}, api["package"])
-	require.Equal(t, map[string]any{"type": "oci", "source": map[string]any{"image": "acme/api:1.2.3"}}, pkgOf(t, r, "api"))
+	require.Equal(t, map[string]any{"oci": map[string]any{}, "source": map[string]any{"image": "acme/api:1.2.3"}}, pkgOf(t, r, "api"))
 
 	// A VARIABLE IS A BLOCK, not a bare value: `at` says build or run and `as`
 	// says how it is delivered, both defaulted by the vocabulary.

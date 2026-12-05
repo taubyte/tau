@@ -245,7 +245,7 @@ test("session: a git backing is a URL, so no provider is named anywhere", async 
     "/package/gitlab-lib.yaml",
     "id: b7d433ce-1198-8649-9e86-65b495af8899\n" +
       "description: a package that lives nowhere near github\n" +
-      "type: wasm\n" +
+      "wasm: {}\n" +
       "source:\n  git: https://gitlab.acme.internal/acme/lib\n  branch: release\n" +
       "output: lib.wasm\n" +
       "build:\n  steps:\n    - name: build\n      image: taubyte/go-wasi:v2\n      commands: [.taubyte/build.sh]\n",

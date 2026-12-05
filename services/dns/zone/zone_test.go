@@ -79,11 +79,11 @@ func projectWith(t *testing.T, apex, extra string) *specs.Project {
 	docs := map[string]string{
 		"/project.yaml":                                             "name: shop\nenvironments:\n    prod:\n        branches: [\"*\"]\n",
 		"/zone/own.yaml":                                            "fqdn: " + apex + "\n" + extra,
-		"/package/warren-code.yaml":                                 "type: wasm\n",
+		"/package/warren-code.yaml":                                 "wasm: {}\n",
 		"/function/warren.yaml":                                     "package:\n    name: warren-code\n" + resolver,
 		"/namespace/billing/meta.yaml":                              "name: billing\n",
 		"/namespace/billing/namespace/dns/meta.yaml":                "name: dns\n",
-		"/namespace/billing/namespace/dns/package/warren-code.yaml": "type: wasm\n",
+		"/namespace/billing/namespace/dns/package/warren-code.yaml": "wasm: {}\n",
 		"/namespace/billing/namespace/dns/function/warren.yaml":     "package:\n    name: warren-code\n" + resolver,
 	}
 	fs := afero.NewMemMapFs()

@@ -224,7 +224,7 @@ const appKind = "service"
 func importBuild(r *importer.Result, b *build) map[string]any {
 	switch {
 	case b.Image != "":
-		return map[string]any{"type": ociPackage, "source": map[string]any{"image": b.Image}}
+		return map[string]any{ociPackage: map[string]any{}, "source": map[string]any{"image": b.Image}}
 	case b.Builder != "":
 		// A CNB builder is a whole lifecycle, not a Dockerfile.
 		r.Add(importer.Finding{Key: "build.builder", Level: importer.Blocked,
@@ -246,7 +246,7 @@ func importBuild(r *importer.Result, b *build) map[string]any {
 	if d["path"] == nil {
 		d["path"] = "Dockerfile"
 	}
-	pkg := map[string]any{"type": ociPackage, "build": map[string]any{"dockerfile": d}}
+	pkg := map[string]any{ociPackage: map[string]any{}, "build": map[string]any{"dockerfile": d}}
 	if len(b.Args) > 0 {
 		args := map[string]any{}
 		for k, v := range b.Args {

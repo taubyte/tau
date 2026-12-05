@@ -1,0 +1,7 @@
+id: 6c4fc928-81ac-423f-b294-fcc670841382
+description: the zone this project answers for
+fqdn: example.com
+inject:
+    - name: py
+      to:
+          gateway: front

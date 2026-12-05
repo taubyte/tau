@@ -114,12 +114,12 @@ func compiledBytes(t *testing.T, d *declared) []byte {
 	zone := "id: " + zoneID + "\nfqdn: shop.example.com\n"
 	docs := map[string]string{
 		"/project.yaml":                             "name: shop\nenvironments:\n    prod:\n        branches: [\"*\"]\n",
-		"/package/db-image.yaml":                    "type: oci\nsource:\n    image: ghcr.io/acme/postgres:16\n",
+		"/package/db-image.yaml":                    "oci: {}\nsource:\n    image: ghcr.io/acme/postgres:16\n",
 		"/service/db.yaml":                          "id: " + appID + "\npackage:\n    name: db-image\nports:\n    pg:\n        number: 5432\nexecution:\n    memory: 64MB\nscale:\n    min: 1\n    max: 1\n",
-		"/package/usher-code.yaml":                  "type: wasm\n",
+		"/package/usher-code.yaml":                  "wasm: {}\n",
 		"/function/usher.yaml":                      "package:\n    name: usher-code\nimplements: proxy-router\nexecution:\n    call: route\n    timeout: 5s\n    memory: 8MB\n",
 		"/namespace/edge/meta.yaml":                 "name: edge\n",
-		"/namespace/edge/package/bouncer-code.yaml": "type: wasm\n",
+		"/namespace/edge/package/bouncer-code.yaml": "wasm: {}\n",
 		"/namespace/edge/function/bouncer.yaml":     "package:\n    name: bouncer-code\nimplements: proxy-authorizer\nexecution:\n    call: authorize\n    timeout: 5s\n    memory: 8MB\n",
 		"/certificate/ordered.yaml":                 "id: " + acmeID + "\nnames: [db.shop.example.com]\n",
 		"/certificate/given.yaml":                   "id: " + givenID + "\nnames: [db.shop.example.com]\nsource: provided\n",

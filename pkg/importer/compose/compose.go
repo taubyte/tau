@@ -250,10 +250,10 @@ func importService(r *importer.Result, kind, source string, s service, volumes m
 	// Dockerfile. A build's context is the package's source.
 	switch {
 	case s.Image != "":
-		r.Runs(doc, name, map[string]any{"type": ociPackage, "source": map[string]any{"image": s.Image}})
+		r.Runs(doc, name, map[string]any{ociPackage: map[string]any{}, "source": map[string]any{"image": s.Image}})
 	case !s.Build.IsZero():
 		build, args := buildToDockerfile(s.Build)
-		pkg := map[string]any{"type": ociPackage}
+		pkg := map[string]any{ociPackage: map[string]any{}}
 		if context, ok := build["context"].(string); ok && context != "" && context != "." {
 			pkg["source"] = strings.TrimPrefix(context, "./")
 		}
