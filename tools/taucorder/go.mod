@@ -235,7 +235,7 @@ require (
 	github.com/rogpeppe/go-internal v1.14.1 // indirect
 	github.com/russross/blackfriday/v2 v2.1.0 // indirect
 	github.com/samyfodil/musql v0.7.0 // indirect
-	github.com/samyfodil/warp v0.0.0-20261204170508-34aa74449136 // indirect
+	github.com/samyfodil/warp v0.0.0-20261205100220-db0ac07c453e // indirect
 	github.com/samyfodil/wazy v0.8.2 // indirect
 	github.com/sergi/go-diff v1.3.2-0.20230802210424-5b0b94c5c0d3 // indirect
 	github.com/sirupsen/logrus v1.9.3 // indirect
