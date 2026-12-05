@@ -1,12 +1,15 @@
 package kvdb
 
 import (
+	"fmt"
 	"sync"
 	"testing"
 	"time"
 
 	libp2ppeer "github.com/libp2p/go-libp2p/core/peer"
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"github.com/taubyte/tau/core/kvdb"
 	"github.com/taubyte/tau/p2p/peer/peertest"
 )
 
@@ -66,11 +69,24 @@ func TestAnObserverHearsWhatThisNodeWritesAndWhatItMerges(t *testing.T) {
 	require.Equal(t, "written here", got)
 
 	require.NoError(t, there.Put(t.Context(), "h/remote", []byte("written there")))
-	require.Eventually(t, func() bool {
+	if !assert.Eventually(t, func() bool {
 		got, ok := here.value("h/remote")
 		return ok && got == "written there"
-	}, 30*time.Second, 50*time.Millisecond, "a write merged from another node is heard too")
+	}, 30*time.Second, 50*time.Millisecond, "a write merged from another node is heard too") {
+		t.Fatalf("writer: %s\nreader: %s", replicaState(t, there), replicaState(t, mine))
+	}
 
 	require.NoError(t, mine.Delete(t.Context(), "h/local"))
 	require.True(t, here.gone("h/local"))
+}
+
+// replicaState is what decides whether a replica walks what it hears, for a test
+// that waited on a merge in vain.
+func replicaState(t *testing.T, db kvdb.Instance) string {
+	d := db.(*kvDatabase).datastore
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	heads, _ := d.heads.List()
+	return fmt.Sprintf("rejoining=%t since=%d up=%s heard(live=%s any=%s fleet=%s last=%s) heads=%v dirty=%t",
+		d.rejoining, d.since, d.times.up(), d.liveHeard, d.anyHeard, d.fleetHeard, d.lastHeard, heads, d.IsDirty(t.Context()))
 }
