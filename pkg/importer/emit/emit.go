@@ -107,6 +107,9 @@ func To(dst afero.Fs, dir, name string, results ...importer.Result) (Report, err
 		return Report{}, err
 	}
 
+	// Every resource is written before any is checked: a reference reaches what the
+	// project holds, and a result may name something another one produces.
+	var written []placed
 	for _, r := range results {
 		report.Findings = append(report.Findings, r.Findings...)
 
@@ -114,12 +117,15 @@ func To(dst afero.Fs, dir, name string, results ...importer.Result) (Report, err
 			if resource.Kind == "" {
 				return Report{}, fmt.Errorf("emit: %s produced %q and did not say what kind it is", r.Source, resource.Name)
 			}
-			missing, err := write(s, resource.Kind, resource.Name, resource.Doc)
+			at, err := write(s, resource.Kind, resource.Name, resource.Doc)
 			if err != nil {
 				return Report{}, err
 			}
-			report.Missing = append(report.Missing, missing...)
+			written = append(written, placed{resource.Kind, resource.Name, at})
 		}
+	}
+	for _, p := range written {
+		report.Missing = append(report.Missing, p.missing(s)...)
 	}
 
 	// THE WHOLE-CONFIG PASS SEES WHAT A PER-RESOURCE ONE CANNOT: a reference to
@@ -173,9 +179,8 @@ func identify(s *session.Session, name string) error {
 	return nil
 }
 
-// write puts one imported resource into the session and reports what it left
-// empty.
-func write(s *session.Session, kind, name string, doc map[string]any) ([]Missing, error) {
+// write puts one imported resource into the session and says where.
+func write(s *session.Session, kind, name string, doc map[string]any) ([]string, error) {
 	at, err := s.Address(kind, name, "")
 	if err != nil {
 		return nil, fmt.Errorf("emit: addressing %s/%s: %w", kind, name, err)
@@ -183,20 +188,27 @@ func write(s *session.Session, kind, name string, doc map[string]any) ([]Missing
 	if err := s.SetResource(at, doc); err != nil {
 		return nil, fmt.Errorf("emit: writing %s/%s: %w", kind, name, err)
 	}
-	if err := mint(s, at, kind, name); err != nil {
-		return nil, err
-	}
+	return at, mint(s, at, kind, name)
+}
 
+// placed is one resource written into the session.
+type placed struct {
+	kind, name string
+	at         []string
+}
+
+// missing is what the resource left empty or got wrong.
+func (p placed) missing(s *session.Session) []Missing {
 	var out []Missing
-	for _, issue := range s.ValidateResource(at) {
+	for _, issue := range s.ValidateResource(p.at) {
 		out = append(out, Missing{
-			Kind:  kind,
-			Name:  name,
+			Kind:  p.kind,
+			Name:  p.name,
 			Field: strings.Join(issue.Field, "/"),
 			Why:   issue.Message,
 		})
 	}
-	return out, nil
+	return out
 }
 
 // mint asks the schema's own generator for an id.

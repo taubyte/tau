@@ -294,3 +294,25 @@ func sortedCopy(in []string) []string {
 	sort.Strings(out)
 	return out
 }
+
+func TestAReferenceReachesWhatALaterResultProduces(t *testing.T) {
+	fs := afero.NewMemMapFs()
+
+	first := importer.Result{Source: "hand"}
+	first.Set("service", "web", map[string]any{"package": map[string]any{"name": "web-code"}})
+	later := importer.Result{Source: "hand"}
+	later.Set("package", "web-code", map[string]any{"source": map[string]any{"image": "nginx:1"}})
+	stray := importer.Result{Source: "hand"}
+	stray.Set("service", "lost", map[string]any{"package": map[string]any{"name": "nowhere"}})
+
+	report, err := emit.To(fs, "/project", "shop", first, later, stray)
+	require.NoError(t, err)
+
+	var refused []string
+	for _, m := range report.Missing {
+		if m.Field == "package/name" {
+			refused = append(refused, m.Name)
+		}
+	}
+	require.Equal(t, []string{"lost"}, refused, "%v", report.Missing)
+}
