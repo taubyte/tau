@@ -60,10 +60,14 @@ func TestGenerateTSAccessors(t *testing.T) {
 	ts := string(out)
 
 	for _, want := range []string{
-		`export type PackageKind = "git" | "image" | "builtin";`,                       // a closed set becomes a union
-		`export type PackageBuildKind = "steps" | "dockerfile";`,                       // and so does a block's switch
-		`function(name: string, app?: string): FunctionConfig {`,                       // Session factory (app-scoped)
-		`super(s, app ? ["namespace", app, "function", name] : ["function", name]);`,   // resource address
+		`export type PackageKind = "git" | "image" | "builtin";`,    // a closed set becomes a union
+		`export type PackageBuildKind = "steps" | "dockerfile";`,    // and so does a block's switch
+		`function(name: string, app?: string): FunctionConfig {`,    // Session factory (app-scoped)
+		`super(s, [...scopeOf(app), "function", name]);`,            // resource address, in a scope that may nest
+		`path.split("/").flatMap((level) => ["namespace", level]);`, // one container level per segment
+		`setText(yaml: string): Promise<void> {`,                    // a YAML editor's save, as typed
+		`async moveTo(to: string[]): Promise<ResourceConfig> {`,     // rename or rescope
+		`move(from: string[], to: string[]): Promise<void> {`,
 		`functionNames(app?: string): Promise<string[]> {`,                             // list
 		`delete(): Promise<void> {`,                                                    // delete
 		`serviceNames(app?: string): Promise<string[]> {`,                              // a kind's list, named like every other lister

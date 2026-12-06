@@ -74,16 +74,37 @@ func (fakeValidator) RequiredFields(group string) []RequiredField {
 
 type fakeCompleter struct{}
 
-func (fakeCompleter) Field(group string, field []string) ([]string, string, bool) {
+func (fakeCompleter) Field(group string, field []string) (FieldValues, bool) {
 	switch strings.Join(field, "/") {
 	case "mode":
-		return []string{"fast", "slow"}, "", true
+		return FieldValues{Values: []string{"fast", "slow"}}, true
 	case "job":
-		return nil, "job", true
-	case "note":
-		return nil, "", true
+		return FieldValues{Ref: &Reference{Group: "job"}}, true
+	case "target/name":
+		return FieldValues{Ref: &Reference{KindFrom: []string{"target", "kind"}, Scope: []string{"target", "in"}}}, true
+	case "note", "target/kind", "target/in":
+		return FieldValues{}, true
 	}
-	return nil, "", false
+	return FieldValues{}, false
+}
+
+// Scopes is the scope written when it says one, from the project; else the reference's
+// own scope, then each scope around it.
+func (fakeCompleter) Scopes(own, written string) []string {
+	if written != "" {
+		return []string{written}
+	}
+	out := []string{own}
+	for own != "" {
+		cut := strings.LastIndex(own, "/")
+		if cut < 0 {
+			own = ""
+		} else {
+			own = own[:cut]
+		}
+		out = append(out, own)
+	}
+	return out
 }
 
 type fakeGenerator struct{ seeds []any }

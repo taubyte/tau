@@ -103,9 +103,11 @@ func TestExists(t *testing.T) {
 
 func TestKindsAddressNamesRoot(t *testing.T) {
 	s := newSession(t, fullBindings(), map[string]string{
-		"/pipeline/build.yaml":    "id: one\n",
-		"/apps/a/config.yaml":     "id: appa\n",
-		"/apps/a/pipeline/p.yaml": "id: pa\n",
+		"/pipeline/build.yaml":          "id: one\n",
+		"/apps/a/config.yaml":           "id: appa\n",
+		"/apps/a/pipeline/p.yaml":       "id: pa\n",
+		"/apps/a/apps/in/config.yaml":   "id: in\n",
+		"/apps/a/apps/in/job/deep.yaml": "id: deep\n",
 	})
 	assert.Equal(t, len(s.Kinds()), 5)
 	assert.DeepEqual(t, s.Root(), []string{"project"})
@@ -124,8 +126,12 @@ func TestKindsAddressNamesRoot(t *testing.T) {
 	assert.ErrorContains(t, err, `unknown kind "nope" (have apps, pipeline, job, log, misc)`)
 	_, err = s.Address("job", "", "")
 	assert.ErrorContains(t, err, "needs a name")
-	_, err = s.Address("app", "a", "b")
-	assert.ErrorContains(t, err, "container kind")
+	addr, err = s.Address("app", "a", "b")
+	assert.NilError(t, err)
+	assert.DeepEqual(t, addr, []string{"apps", "b", "apps", "a"})
+	addr, err = s.Address("job", "j", "/shop")
+	assert.NilError(t, err)
+	assert.DeepEqual(t, addr, []string{"apps", "shop", "job", "j"})
 	_, err = s.Address("job", "j", "shop//x")
 	assert.ErrorContains(t, err, "not a scope path")
 
@@ -138,8 +144,14 @@ func TestKindsAddressNamesRoot(t *testing.T) {
 	names, err = s.Names("job", "")
 	assert.NilError(t, err)
 	assert.DeepEqual(t, names, []string{})
-	_, err = s.Names("apps", "a")
-	assert.ErrorContains(t, err, "container kind")
+	names, err = s.Names("apps", "a")
+	assert.NilError(t, err)
+	assert.DeepEqual(t, names, []string{"in"})
+	names, err = s.Names("job", "a/in")
+	assert.NilError(t, err)
+	assert.DeepEqual(t, names, []string{"deep"})
+	_, err = s.Names("job", "a//in")
+	assert.ErrorContains(t, err, "not a scope path")
 	_, err = s.Names("nope", "")
 	assert.ErrorContains(t, err, "unknown kind")
 
@@ -239,8 +251,16 @@ func TestLocationAndSerialize(t *testing.T) {
 	assert.ErrorContains(t, err, "not a resource address")
 	_, _, err = s.Serialize([]string{"pipeline"})
 	assert.ErrorContains(t, err, "not a resource address")
-	_, err = s.Location([]string{"pipeline", "ghost"})
-	assert.ErrorContains(t, err, "no document")
+	p, err = s.Location([]string{"pipeline", "ghost"})
+	assert.NilError(t, err)
+	assert.Equal(t, p, "pipeline/ghost.yaml", "where it will be")
+	p, err = s.Location([]string{"apps", "new", "apps", "inner"})
+	assert.NilError(t, err)
+	assert.Equal(t, p, "apps/new/apps/inner/config.yaml")
+	assert.NilError(t, s.Set([]string{"pipeline", "ghost"}, []string{"id"}, "g"))
+	p, _, err = s.Serialize([]string{"pipeline", "ghost"})
+	assert.NilError(t, err)
+	assert.Equal(t, p, "pipeline/ghost.yaml", "and where the first write put it")
 }
 
 func TestValidateFieldAndResource(t *testing.T) {

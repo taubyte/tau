@@ -346,14 +346,26 @@ test("session: kind-keyed addressing, listing and existence", async () => {
   ]);
   assert.deepEqual(await session.address(CONTAINER, "web"), [CONTAINER, "web"]);
   await assert.rejects(() => session.address("functionz", "x"), /unknown kind/);
-  // containers don't nest, and saying so beats silently building a bad address
-  await assert.rejects(() => session.address(CONTAINER, "web", "other"), /container kind/);
+  // scopes nest, a scope inside a scope included
+  assert.deepEqual(await session.address(CONTAINER, "web", "other"), [CONTAINER, "other", CONTAINER, "web"]);
+  assert.deepEqual(await session.address("function", "f", "shop/local"), [
+    CONTAINER,
+    "shop",
+    CONTAINER,
+    "local",
+    "function",
+    "f",
+  ]);
 
   // listing by kind, project scope and namespace scope
   assert.ok((await session.names("function")).includes(FN_NAME));
   assert.ok((await session.names("function", NS)).includes("notify"));
   assert.ok((await session.names(CONTAINER)).includes(NS));
   assert.deepEqual(await session.names("function", "no_such_namespace"), []);
+  assert.deepEqual(await session.names("function", `${NS}/local`), ["relay"]);
+  assert.deepEqual(await session.names(CONTAINER, NS), ["local"]);
+  assert.deepEqual(await session.functionNames(`${NS}/local`), ["relay"]);
+  assert.deepEqual(await session.function("relay", `${NS}/local`).exists(), true);
 
   // existence — what tells an editor a resource is new
   assert.equal(await session.exists(["function", FN_NAME]), true);
@@ -439,8 +451,26 @@ test("kinds needs no session, and location needs no document read", async () => 
   assert.equal(await fn.location(), path);
   assert.equal(await session.namespace(NS).location(), `${CONTAINER}/${NS}/meta.yaml`);
 
-  // and it still refuses to invent a path for a resource that has no document
-  await assert.rejects(() => session.function("no_such_function").location());
+  // a resource not written yet is where its first write will put it
+  assert.equal(await session.function("no_such_function").location(), "function/no_such_function.yaml");
+  await session.close();
+});
+
+test("a YAML editor's text is saved as typed, and a resource moves whole", async () => {
+  const session = await open(fixtureFs(), "/");
+  const fn = session.function(FN_NAME);
+  const { yaml } = await fn.serialize();
+  const typed = `# typed in the editor\n${yaml}`;
+  await fn.setText(typed);
+  assert.equal((await fn.serialize()).yaml, typed);
+  await assert.rejects(() => fn.setText("- not\n- a mapping\n"), /mapping/);
+
+  const moved = await fn.moveTo([CONTAINER, NS, "function", "redacted"]);
+  assert.equal(await fn.exists(), false);
+  const { path, yaml: after } = await moved.serialize();
+  assert.equal(path, `${CONTAINER}/${NS}/function/redacted.yaml`);
+  assert.equal(after, typed);
+  await assert.rejects(() => moved.moveTo(["package", "redacted"]), /changes its kind/);
   await session.close();
 });
 

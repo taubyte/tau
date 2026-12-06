@@ -1,0 +1,191 @@
+package session
+
+import (
+	"testing"
+
+	"github.com/spf13/afero"
+	"gotest.tools/v3/assert"
+)
+
+func TestCompleteAReferenceByWhereItLooks(t *testing.T) {
+	s := newSession(t, fullBindings(), map[string]string{
+		"/job/top.yaml":                   "id: t\n",
+		"/apps/a/job/near.yaml":           "id: n\n",
+		"/apps/a/apps/in/job/deep.yaml":   "id: d\n",
+		"/apps/a/apps/in/log/l.yaml":      "id: l\n",
+		"/apps/a/apps/in/pipeline/p.yaml": "target:\n  kind: job\n",
+		"/apps/b/job/far.yaml":            "id: f\n",
+		"/pipeline/k.yaml":                "target:\n  kind: log\n  in: a/in\n",
+		"/pipeline/unchosen.yaml":         "target: {}\n",
+		"/pipeline/alien.yaml":            "target:\n  kind: nothing\n",
+	})
+	inner := []string{"apps", "a", "apps", "in", "pipeline", "p"}
+
+	got, err := s.Complete(inner, []string{"target", "name"}, "")
+	assert.NilError(t, err)
+	assert.DeepEqual(t, got, []string{"deep", "near", "top"})
+
+	got, err = s.Complete([]string{"pipeline", "k"}, []string{"target", "name"}, "")
+	assert.NilError(t, err)
+	assert.DeepEqual(t, got, []string{"l"})
+
+	for _, nothing := range []string{"unchosen", "alien"} {
+		got, err = s.Complete([]string{"pipeline", nothing}, []string{"target", "name"}, "")
+		assert.NilError(t, err)
+		assert.DeepEqual(t, got, []string{})
+	}
+
+	assert.NilError(t, s.ValidateField(inner, []string{"target", "name"}, "near"))
+	assert.ErrorContains(t, s.ValidateField(inner, []string{"target", "name"}, "far"), `no job named "far" in scope`)
+	assert.NilError(t, s.ValidateField([]string{"pipeline", "k"}, []string{"target", "name"}, "l"))
+	assert.ErrorContains(t, s.ValidateField([]string{"pipeline", "k"}, []string{"target", "name"}, "deep"), `no log named "deep"`)
+	assert.NilError(t, s.ValidateField([]string{"pipeline", "unchosen"}, []string{"target", "name"}, "anything"),
+		"no kind chosen is nothing to check against")
+}
+
+func TestOwnScope(t *testing.T) {
+	s := newSession(t, fullBindings(), nil)
+	assert.Equal(t, s.ownScope([]string{"job", "j"}), "")
+	assert.Equal(t, s.ownScope([]string{"apps", "a", "job", "j"}), "a")
+	assert.Equal(t, s.ownScope([]string{"apps", "a", "apps", "b", "job", "j"}), "a/b")
+	assert.Equal(t, newSession(t, Bindings{}, nil).ownScope([]string{"apps", "a", "job", "j"}), "")
+}
+
+func TestSetResourceWritesKeysInDeclaredOrder(t *testing.T) {
+	doc := map[string]any{"zeta": 1, "job": "j", "alpha": 2, "mode": "fast", "absent": map[string]any{"b": 1, "a": 2}}
+	var first string
+	for range 20 {
+		s := newSession(t, fullBindings(), nil)
+		res := []string{"pipeline", "fresh"}
+		assert.NilError(t, s.SetResource(res, doc))
+		_, data, err := s.Serialize(res)
+		assert.NilError(t, err)
+		if first == "" {
+			first = string(data)
+			continue
+		}
+		assert.Equal(t, string(data), first)
+	}
+	assert.Equal(t, first, "mode: fast\njob: j\nabsent:\n    a: 2\n    b: 1\nalpha: 2\nzeta: 1\n")
+}
+
+func TestKeysInOrder(t *testing.T) {
+	declared := [][]string{{"b", "y"}, {"a"}, {"b", "x"}, {"b"}}
+	m := map[string]any{"a": 1, "b": 1, "c": 1, "0": 1}
+	assert.DeepEqual(t, keysInOrder(m, nil, declared), []string{"b", "a", "0", "c"})
+	assert.DeepEqual(t, keysInOrder(map[string]any{"x": 1, "y": 1, "z": 1}, []string{"b"}, declared), []string{"y", "x", "z"})
+	assert.DeepEqual(t, keysInOrder(map[string]any{"q": 1, "p": 1}, nil, nil), []string{"p", "q"})
+}
+
+type moveCase struct {
+	from, to []string
+	want     string
+}
+
+func TestMove(t *testing.T) {
+	const text = "# who runs it\nmode: fast # the quick one\nid: one\n"
+	s := newSession(t, fullBindings(), map[string]string{
+		"/pipeline/p.yaml":      text,
+		"/pipeline/taken.yaml":  "id: t\n",
+		"/apps/a/config.yaml":   "id: a\n",
+		"/apps/a/job/j.yaml":    "id: j\n",
+		"/apps/b/config.yaml":   "id: b\n",
+		"/job/stays.yaml":       "id: s\n",
+		"/apps/a/apps/c/x.yaml": "id: x\n",
+	})
+	assert.NilError(t, s.Set([]string{"job", "stays"}, []string{"name"}, "pending"), "an edit not yet flushed survives")
+
+	assert.NilError(t, s.Move([]string{"pipeline", "p"}, []string{"apps", "a", "pipeline", "q"}))
+	assert.Assert(t, !s.Exists([]string{"pipeline", "p"}))
+	at, data, err := s.Serialize([]string{"apps", "a", "pipeline", "q"})
+	assert.NilError(t, err)
+	assert.Equal(t, at, "apps/a/pipeline/q.yaml")
+	assert.Equal(t, string(data), text)
+	v, err := s.Get([]string{"job", "stays"}, []string{"name"})
+	assert.NilError(t, err)
+	assert.Equal(t, v, "pending")
+
+	assert.NilError(t, s.Move([]string{"apps", "a"}, []string{"apps", "b", "apps", "a2"}))
+	assert.Assert(t, !s.Exists([]string{"apps", "a"}))
+	v, err = s.Get([]string{"apps", "b", "apps", "a2", "job", "j"}, []string{"id"})
+	assert.NilError(t, err)
+	assert.Equal(t, v, "j", "a scope moves with what it holds")
+	names, err := s.Names("pipeline", "b/a2")
+	assert.NilError(t, err)
+	assert.DeepEqual(t, names, []string{"q"})
+
+	for _, c := range []moveCase{
+		{[]string{"pipeline", "ghost"}, []string{"pipeline", "g2"}, "does not exist"},
+		{[]string{"pipeline", "taken"}, []string{"job", "stays"}, "already exists"},
+		{[]string{"pipeline", "taken"}, []string{"job", "t"}, "changes its kind"},
+		{[]string{"pipeline", "taken"}, []string{"apps", "nowhere", "pipeline", "t"}, `no scope "apps/nowhere"`},
+		{[]string{"apps", "b"}, []string{"apps", "b", "apps", "b2"}, "inside itself"},
+		{[]string{"pipeline"}, []string{"pipeline", "x"}, "not a resource address"},
+		{[]string{"pipeline", "taken"}, []string{"pipeline"}, "not a resource address"},
+		{[]string{"project"}, []string{"pipeline", "x"}, "does not exist"},
+	} {
+		assert.ErrorContains(t, s.Move(c.from, c.to), c.want)
+	}
+
+	fork, err := s.Fork()
+	assert.NilError(t, err)
+	assert.ErrorContains(t, fork.Move([]string{"pipeline", "taken"}, []string{"pipeline", "t2"}), "a fork cannot")
+}
+
+func TestSetResourceText(t *testing.T) {
+	s := newSession(t, fullBindings(), map[string]string{
+		"/pipeline/p.yaml": "id: one\nmode: slow\n",
+	})
+	res := []string{"pipeline", "p"}
+	assert.NilError(t, s.Set(res, []string{"mode"}, "fast"), "pending, then replaced")
+
+	const text = "# typed in the editor\nmode: fast # kept\n\nid: one\n"
+	assert.NilError(t, s.SetResourceText(res, []byte(text)))
+	_, data, err := s.Serialize(res)
+	assert.NilError(t, err)
+	assert.Equal(t, string(data), text)
+	v, err := s.Get(res, []string{"mode"})
+	assert.NilError(t, err)
+	assert.Equal(t, v, "fast", "the session reads what was written")
+
+	fresh := []string{"apps", "n", "pipeline", "f"}
+	assert.NilError(t, s.SetResourceText(fresh, []byte("id: f\n")))
+	at, data, err := s.Serialize(fresh)
+	assert.NilError(t, err)
+	assert.Equal(t, at, "apps/n/pipeline/f.yaml")
+	assert.Equal(t, string(data), "id: f\n")
+
+	assert.NilError(t, s.SetResourceText(res, nil), "an empty document is one")
+	ok, err := afero.Exists(s.FS(), "/pipeline/p.yaml")
+	assert.NilError(t, err)
+	assert.Assert(t, ok)
+
+	assert.ErrorContains(t, s.SetResourceText(res, []byte("- a\n- b\n")), "is a mapping")
+	assert.ErrorContains(t, s.SetResourceText(res, []byte("id: p\n---\nid: q\n")), "one YAML document")
+	assert.ErrorContains(t, s.SetResourceText(res, []byte("id: p\n---\n- x\n")), "one YAML document")
+	_, data, err = s.Serialize(res)
+	assert.NilError(t, err)
+	assert.Equal(t, string(data), "", "a refused text leaves the document as it was")
+	assert.ErrorContains(t, s.SetResourceText(res, []byte("a: [\n")), "session: yaml")
+	assert.ErrorContains(t, s.SetResourceText([]string{"pipeline"}, []byte("id: x\n")), "not a resource address")
+
+	fork, err := s.Fork()
+	assert.NilError(t, err)
+	assert.ErrorContains(t, fork.SetResourceText(res, []byte("id: x\n")), "a fork cannot")
+}
+
+func TestAnAddressHasNoEmptySegment(t *testing.T) {
+	s := newSession(t, fullBindings(), map[string]string{"/apps/a/config.yaml": "id: a\n"})
+	for _, res := range [][]string{{"apps", "", "job", "j"}, {"job", ""}, {"", "j"}} {
+		_, err := s.Location(res)
+		assert.ErrorContains(t, err, "an empty segment")
+		assert.ErrorContains(t, s.Set(res, []string{"id"}, "x"), "an empty segment")
+	}
+}
+
+func TestResGroupThroughNestedScopes(t *testing.T) {
+	s := newSession(t, fullBindings(), nil)
+	assert.Equal(t, s.resGroup([]string{"apps", "a", "apps", "b", "config"}), "apps")
+	assert.Equal(t, s.resGroup([]string{"apps", "a", "apps", "b", "job", "config"}), "job")
+	assert.Equal(t, s.resGroup([]string{"apps", "a", "apps", "b"}), "apps")
+}

@@ -187,7 +187,7 @@ func accessGroups() []*Node {
 				// No Resource(...): an access entry is data under its parent, not a kind.
 				GroupDoc(fmt.Sprintf("%s this resource reaches, and what it may do to it.", article(kind))),
 				// The label is the target's name unless `name` says otherwise.
-				named(),
+				NamedBy(IsDNSLabel(), Ref(kind, NameFrom(accessName))),
 			)))
 	}
 	return out

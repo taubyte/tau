@@ -69,6 +69,8 @@ func main() {
 	api.Set("sessionSerialize", js.FuncOf(b.sessionSerializeFn))
 	api.Set("sessionLocation", js.FuncOf(b.sessionLocationFn))
 	api.Set("sessionSetResource", js.FuncOf(b.sessionSetResourceFn))
+	api.Set("sessionSetResourceText", js.FuncOf(b.sessionSetResourceTextFn))
+	api.Set("sessionMove", js.FuncOf(b.sessionMoveFn))
 	api.Set("sessionResourceAt", js.FuncOf(b.sessionResourceAtFn))
 	api.Set("sessionKinds", js.FuncOf(b.sessionKindsFn))
 	api.Set("sessionAddress", js.FuncOf(b.sessionAddressFn))

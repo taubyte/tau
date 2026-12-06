@@ -5,9 +5,13 @@
 package session
 
 import (
+	"bytes"
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
+	"io"
+	"maps"
 	"os"
 	"path"
 	"slices"
@@ -18,6 +22,7 @@ import (
 	"github.com/spf13/afero"
 	"github.com/taubyte/tau/pkg/tcc/interp"
 	yaseer "github.com/taubyte/tau/pkg/yaseer"
+	"gopkg.in/yaml.v3"
 )
 
 // CompilerFor builds a compiler over an afero filesystem for the given compile
@@ -73,13 +78,33 @@ type RequiredField struct {
 }
 
 // Completer supplies a DSL's field completion sources: the fixed candidates (enum
-// members) and, for a reference field, the resource group whose
-// in-scope instances are candidates. Injected by the binding.
+// members) and, for a reference field, what it names and where that is looked for.
+// Injected by the binding.
 type Completer interface {
-	// Field returns a field's fixed candidates and, if it references a resource
-	// group, that group. found is false when the field is unknown (no such
-	// attribute path).
-	Field(group string, field []string) (values []string, refGroup string, found bool)
+	// Field returns what a field may hold. found is false when the field is unknown
+	// (no such attribute path).
+	Field(group string, field []string) (values FieldValues, found bool)
+	// Scopes is where a name written in scope own is looked for, given what the
+	// reference's scope field says (empty when it says nothing): the scopes to try, in
+	// order, each a slash path, "" being the project.
+	Scopes(own, written string) []string
+}
+
+// FieldValues is what a field may hold: fixed candidates, and for a reference what it
+// names.
+type FieldValues struct {
+	Values []string
+	Ref    *Reference
+}
+
+// Reference is what a reference field names. Paths are authored, from the resource.
+type Reference struct {
+	// Group is the kind named; empty when KindFrom's value says it.
+	Group    string
+	KindFrom []string
+	// Scope is the field saying which scope the target is in; nil when the reference
+	// has none.
+	Scope []string
 }
 
 // Layout maps a resource address to its document. nil means every address is a
@@ -191,6 +216,9 @@ func (s *Session) FS() afero.Fs { return s.fs }
 func (s *Session) docPath(res []string) ([]string, error) {
 	if len(res) == 0 {
 		return nil, errors.New("session: empty resource address")
+	}
+	if slices.Contains(res, "") {
+		return nil, fmt.Errorf("session: %q is not a resource address (an empty segment)", strings.Join(res, "/"))
 	}
 	l := s.bind.Layout
 	if l == nil {
@@ -340,9 +368,9 @@ func (s *Session) compiler(opts CompileOptions) (*interp.Compiler, error) {
 }
 
 // ValidateField checks one field against value without compiling: the DSL's
-// single-value validator and, for a reference, that the name exists in scope
-// (the resource's own app, then root). nil when partial validation is not wired
-// or the field has no constraint.
+// single-value validator and, for a reference, that the name exists where the
+// reference looks for it. nil when partial validation is not wired or the field has
+// no constraint.
 func (s *Session) ValidateField(res, field []string, value any) error {
 	group := s.resGroup(res)
 	if s.bind.FieldValidator != nil {
@@ -351,8 +379,8 @@ func (s *Session) ValidateField(res, field []string, value any) error {
 		}
 	}
 	if s.bind.Completer != nil {
-		if _, refGroup, _ := s.bind.Completer.Field(group, field); refGroup != "" {
-			if err := s.checkRef(res, refGroup, value); err != nil {
+		if fv, _ := s.bind.Completer.Field(group, field); fv.Ref != nil {
+			if err := s.checkRef(res, *fv.Ref, value); err != nil {
 				return err
 			}
 		}
@@ -360,19 +388,24 @@ func (s *Session) ValidateField(res, field []string, value any) error {
 	return nil
 }
 
-// checkRef verifies that every referenced name in value names a refGroup resource
-// visible from res (its app + root).
-func (s *Session) checkRef(res []string, refGroup string, value any) error {
-	inScope := map[string]bool{}
-	for _, n := range s.scopedNames(res, refGroup) {
-		inScope[n] = true
+// checkRef verifies that every name in value names a resource ref can reach from res.
+// A reference whose kind is not chosen yet, or names no kind of this DSL, has nothing
+// to be checked against.
+func (s *Session) checkRef(res []string, ref Reference, value any) error {
+	k, ok := s.refKind(res, ref)
+	if !ok {
+		return nil
+	}
+	reachable := map[string]bool{}
+	for _, n := range s.refNames(res, k, ref) {
+		reachable[n] = true
 	}
 	for _, name := range asStrings(value) {
 		if name == "" {
 			continue
 		}
-		if !inScope[name] {
-			return fmt.Errorf("no %s named %q in scope", refGroup, name)
+		if !reachable[name] {
+			return fmt.Errorf("no %s named %q in scope", k.Name, name)
 		}
 	}
 	return nil
@@ -611,7 +644,7 @@ func (s *Session) branchIn(res []string, at, in []string) bool {
 }
 
 // Location reports where a resource's document lives, the path Serialize returns,
-// without flushing or reading it.
+// without flushing or reading it. A resource not written yet is where it will be.
 func (s *Session) Location(res []string) (string, error) {
 	q, err := s.query(res, nil)
 	if err != nil {
@@ -619,14 +652,18 @@ func (s *Session) Location(res []string) (string, error) {
 	}
 	// Resolve as a read so yaseer populates the document's path. An empty
 	// document resolves to no value but still has one, so the read error is
-	// not fatal — an absent path is the honest "no such document".
+	// not fatal.
 	var v any
 	q.Value(&v)
-	fp := q.FilePath()
-	if fp == "" {
-		return "", fmt.Errorf("session: no document for %q", strings.Join(res, "/"))
+	if fp := q.FilePath(); fp != "" {
+		return strings.TrimPrefix(fp, "/"), nil
 	}
-	return strings.TrimPrefix(fp, "/"), nil
+	// Not written yet: where it will be, which is where the first write creates it.
+	doc, err := s.docPath(res)
+	if err != nil {
+		return "", err
+	}
+	return strings.Join(doc, "/") + ".yaml", nil
 }
 
 // Serialize flushes pending edits and returns one resource's document: its
@@ -654,7 +691,11 @@ func (s *Session) SetResource(res []string, doc map[string]any) error {
 	}
 	prev, _ := s.Get(res, nil) // absent resource -> no previous fields, all sets
 	prevDoc, _ := prev.(map[string]any)
-	ops := diffOps(prevDoc, doc, nil)
+	var declared [][]string
+	if s.bind.FieldValidator != nil {
+		declared = s.bind.FieldValidator.Fields(s.resGroup(res))
+	}
+	ops := diffOps(prevDoc, doc, nil, declared)
 	if len(ops) == 0 {
 		return nil
 	}
@@ -683,11 +724,13 @@ type fieldOp struct {
 }
 
 // diffOps is the minimal set/delete ops turning prev into next. Maps recurse;
-// arrays and scalars are leaves; keys gone from next become deletes.
-func diffOps(prev, next map[string]any, base []string) []fieldOp {
+// arrays and scalars are leaves; keys gone from next become deletes. A key new to a
+// document lands where its set puts it, so the sets run in declared's order.
+func diffOps(prev, next map[string]any, base []string, declared [][]string) []fieldOp {
 	var ops []fieldOp
 	at := func(k string) []string { return append(append([]string{}, base...), k) }
-	for k, nv := range next {
+	for _, k := range keysInOrder(next, base, declared) {
+		nv := next[k]
 		if nm, ok := nv.(map[string]any); ok {
 			pm, had := prev[k].(map[string]any)
 			// An empty block has no leaves to set and is still written: choosing a
@@ -696,19 +739,154 @@ func diffOps(prev, next map[string]any, base []string) []fieldOp {
 				ops = append(ops, fieldOp{path: at(k), value: map[string]any{}})
 				continue
 			}
-			ops = append(ops, diffOps(pm, nm, at(k))...)
+			ops = append(ops, diffOps(pm, nm, at(k), declared)...)
 			continue
 		}
 		if pv, had := prev[k]; !had || !sameValue(pv, nv) {
 			ops = append(ops, fieldOp{path: at(k), value: nv})
 		}
 	}
-	for k := range prev {
+	for _, k := range keysInOrder(prev, base, declared) {
 		if _, ok := next[k]; !ok {
 			ops = append(ops, fieldOp{path: at(k), del: true})
 		}
 	}
 	return ops
+}
+
+// keysInOrder is m's keys in the order declared names the fields under base, then the
+// rest by name. A map has none, and a document written from one came out different on
+// every run.
+func keysInOrder(m map[string]any, base []string, declared [][]string) []string {
+	rank := map[string]int{}
+	for _, f := range declared {
+		if len(f) <= len(base) || !slices.Equal(f[:len(base)], base) {
+			continue
+		}
+		if _, ok := rank[f[len(base)]]; !ok {
+			rank[f[len(base)]] = len(rank)
+		}
+	}
+	keys := slices.Collect(maps.Keys(m))
+	slices.SortFunc(keys, func(a, b string) int {
+		ra, aok := rank[a]
+		rb, bok := rank[b]
+		switch {
+		case aok && bok:
+			return cmp.Compare(ra, rb)
+		case aok:
+			return -1
+		case bok:
+			return 1
+		}
+		return strings.Compare(a, b)
+	})
+	return keys
+}
+
+// Move gives a resource a new address — another name, another scope or both — keeping its
+// document byte for byte, comments and key order included. A container instance moves
+// with everything it holds. The kind does not change, the target must not exist, and the
+// scope it moves into must. References to it elsewhere are not rewritten.
+func (s *Session) Move(from, to []string) error {
+	if err := s.raw(); err != nil {
+		return err
+	}
+	if _, err := s.docPath(from); err != nil {
+		return err
+	}
+	if _, err := s.docPath(to); err != nil {
+		return err
+	}
+	if !s.Exists(from) {
+		return fmt.Errorf("session: %q does not exist", strings.Join(from, "/"))
+	}
+	if s.Exists(to) {
+		return fmt.Errorf("session: %q already exists", strings.Join(to, "/"))
+	}
+	if len(to) > len(from) && slices.Equal(to[:len(from)], from) {
+		return fmt.Errorf("session: %q cannot move inside itself", strings.Join(from, "/"))
+	}
+	if len(from) < 2 || len(to) < 2 || from[len(from)-2] != to[len(to)-2] {
+		return fmt.Errorf("session: moving %q to %q changes its kind", strings.Join(from, "/"), strings.Join(to, "/"))
+	}
+	if scope := to[:len(to)-2]; len(scope) > 0 && !s.Exists(scope) {
+		return fmt.Errorf("session: no scope %q to move into", strings.Join(scope, "/"))
+	}
+	if err := s.seer.Sync(); err != nil {
+		return err
+	}
+	src, dst := "/"+strings.Join(from, "/"), "/"+strings.Join(to, "/")
+	if isDir, err := afero.IsDir(s.fs, src); err != nil || !isDir {
+		src, dst = src+".yaml", dst+".yaml"
+	}
+	if err := s.fs.MkdirAll(path.Dir(dst), 0o755); err != nil {
+		return err
+	}
+	if err := copyTree(s.fs, src, s.fs, dst); err != nil {
+		return err
+	}
+	if err := s.fs.RemoveAll(src); err != nil {
+		return err
+	}
+	return s.reopen()
+}
+
+// SetResourceText makes res's document exactly text, comments and order as written —
+// what an editor's YAML mode saves, which SetResource cannot carry. text must be one YAML
+// mapping, or empty.
+func (s *Session) SetResourceText(res []string, text []byte) error {
+	if err := s.raw(); err != nil {
+		return err
+	}
+	// One document: the seer reads only the first, and its next write of the file would
+	// drop the rest.
+	dec := yaml.NewDecoder(bytes.NewReader(text))
+	var doc any
+	if err := dec.Decode(&doc); err != nil && !errors.Is(err, io.EOF) {
+		return fmt.Errorf("session: %w", err)
+	}
+	if _, isMap := doc.(map[string]any); doc != nil && !isMap {
+		return errors.New("session: a resource's document is a mapping")
+	}
+	var more any
+	if err := dec.Decode(&more); !errors.Is(err, io.EOF) {
+		return errors.New("session: a resource's document is one YAML document")
+	}
+	at, err := s.Location(res)
+	if err != nil {
+		return err
+	}
+	if err := s.seer.Sync(); err != nil {
+		return err
+	}
+	file := "/" + at
+	if err := s.fs.MkdirAll(path.Dir(file), 0o755); err != nil {
+		return err
+	}
+	if err := afero.WriteFile(s.fs, file, text, 0o644); err != nil {
+		return err
+	}
+	return s.reopen()
+}
+
+// raw refuses a fork: Move and SetResourceText write files rather than edits, and Merge
+// carries only edits back to the parent.
+func (s *Session) raw() error {
+	if s.parent != nil {
+		return errors.New("session: a fork cannot move a resource or set its text; do it on the session it was forked from")
+	}
+	return nil
+}
+
+// reopen drops what the seer holds of files changed beneath it.
+func (s *Session) reopen() error {
+	sr, err := yaseer.New(yaseer.VirtualFS(s.fs, "/"))
+	if err != nil {
+		return err
+	}
+	s.seer = sr
+	return nil
 }
 
 func sameValue(a, b any) bool {
@@ -793,9 +971,9 @@ func (s *Session) Root() []string {
 	return []string{s.bind.Layout.RootDoc()}
 }
 
-// Address is the canonical address of one resource by kind. A container kind is
-// addressed like any other; passing app for one is an error, since containers do
-// not nest. An empty app means project scope.
+// Address is the canonical address of one resource by kind, inside the scope app
+// names. A container kind is addressed like any other, a scope inside a scope included.
+// An empty app means project scope.
 func (s *Session) Address(kind, name, app string) ([]string, error) {
 	k, err := s.kind(kind)
 	if err != nil {
@@ -804,21 +982,26 @@ func (s *Session) Address(kind, name, app string) ([]string, error) {
 	if name == "" {
 		return nil, fmt.Errorf("session: a %s needs a name", k.Group)
 	}
-	if k.Container {
-		if app != "" {
-			return nil, fmt.Errorf("session: %s is a container kind and cannot be scoped to %q", k.Group, app)
-		}
-		return []string{k.Group, name}, nil
+	scope, err := s.scopePath(app)
+	if err != nil {
+		return nil, err
 	}
+	return append(scope, k.Group, name), nil
+}
+
+// scopePath is the address of the scope app names. Scopes nest, so app is a path:
+// "shop/local" is two of them, and taking it as one named a scope literally called
+// "shop/local" that exists nowhere. An empty app is the project, and a leading "/" says
+// the same path from it.
+func (s *Session) scopePath(app string) ([]string, error) {
+	app = strings.TrimPrefix(app, "/")
 	if app == "" {
-		return []string{k.Group, name}, nil
+		return []string{}, nil
 	}
 	c, ok := s.container()
 	if !ok {
 		return nil, fmt.Errorf("session: this DSL has no container kind to scope %q under", app)
 	}
-	// Scopes NEST, so the scope is a path: "shop/local" is two of them, and addressing it as
-	// one produced a scope literally called "shop/local" that exists nowhere.
 	out := []string{}
 	for _, level := range strings.Split(app, "/") {
 		if level == "" {
@@ -826,29 +1009,21 @@ func (s *Session) Address(kind, name, app string) ([]string, error) {
 		}
 		out = append(out, c.Group, level)
 	}
-	return append(out, k.Group, name), nil
+	return out, nil
 }
 
-// Names lists a kind's instances in scope: the project when app is empty, one
-// application's own otherwise. Scoping a container kind is an error, as in
-// Address.
+// Names lists a kind's instances in the scope app names, as Address reads it: the
+// project when app is empty. A scope holding none of the kind lists none.
 func (s *Session) Names(kind, app string) ([]string, error) {
 	k, err := s.kind(kind)
 	if err != nil {
 		return nil, err
 	}
-	dir := []string{k.Group}
-	if app != "" {
-		if k.Container {
-			return nil, fmt.Errorf("session: %s is a container kind and cannot be scoped to %q", k.Group, app)
-		}
-		c, ok := s.container()
-		if !ok {
-			return nil, fmt.Errorf("session: this DSL has no container kind to scope %q under", app)
-		}
-		dir = []string{c.Group, app, k.Group}
+	scope, err := s.scopePath(app)
+	if err != nil {
+		return nil, err
 	}
-	names, err := s.List(dir)
+	names, err := s.List(append(scope, k.Group))
 	if err != nil {
 		return []string{}, nil
 	}
@@ -951,12 +1126,12 @@ func (s *Session) Generate(res, field []string, seed ...any) (string, error) {
 
 // resGroup is the resource-kind name in a resource address: res[len-2] — the
 // folder above the instance name, whether or not the address is
-// application-scoped. A container instance's legacy config-suffixed address
+// application-scoped. A container instance's explicit config-suffixed address, at any depth,
 // names the CONTAINER, not the instance ([applications, x, config] ->
 // "applications"), so partial validation of an application works either way.
 func (s *Session) resGroup(res []string) string {
-	if l := s.bind.Layout; l != nil && len(res) == 3 && res[2] == l.ContainerDoc(res[0]) {
-		return res[0]
+	if l := s.bind.Layout; l != nil && len(res) >= 3 && res[len(res)-1] == l.ContainerDoc(res[len(res)-3]) {
+		return res[len(res)-3]
 	}
 	if len(res) < 2 {
 		return ""
@@ -973,28 +1148,45 @@ func (s *Session) Complete(res, field []string, partial string) ([]string, error
 		return nil, nil
 	}
 	group := s.resGroup(res)
-	values, refGroup, found := s.bind.Completer.Field(group, field)
+	fv, found := s.bind.Completer.Field(group, field)
 	if !found {
 		return nil, fmt.Errorf("unknown field %q on %q", strings.Join(field, "/"), group)
 	}
-	cands := append([]string{}, values...)
-	if refGroup != "" {
-		for _, name := range s.scopedNames(res, refGroup) {
-			cands = append(cands, name)
+	cands := append([]string{}, fv.Values...)
+	if fv.Ref != nil {
+		if k, ok := s.refKind(res, *fv.Ref); ok {
+			cands = append(cands, s.refNames(res, k, *fv.Ref)...)
 		}
 	}
 	return filterPrefix(cands, partial), nil
 }
 
-// scopedNames lists the instances of refGroup visible from res: its own
-// application scope (if application-scoped) then root/global, deduped.
-func (s *Session) scopedNames(res []string, refGroup string) []string {
+// refKind is the kind ref names from res: its own, or the one its KindFrom field holds.
+func (s *Session) refKind(res []string, ref Reference) (Kind, bool) {
+	name := ref.Group
+	if name == "" {
+		name = s.stringAt(res, ref.KindFrom)
+	}
+	if name == "" {
+		return Kind{}, false
+	}
+	k, err := s.kind(name)
+	return k, err == nil
+}
+
+// refNames is every name of kind k that ref, written in res, can reach: the instances in
+// each scope it is looked for in, nearest first, each name once.
+func (s *Session) refNames(res []string, k Kind, ref Reference) []string {
 	seen := map[string]bool{}
 	var out []string
-	add := func(path []string) {
-		names, err := s.List(path)
+	for _, scope := range s.bind.Completer.Scopes(s.ownScope(res), s.stringAt(res, ref.Scope)) {
+		at, err := s.scopePath(scope)
 		if err != nil {
-			return
+			continue
+		}
+		names, err := s.List(append(at, k.Group))
+		if err != nil {
+			continue
 		}
 		for _, n := range names {
 			if !seen[n] {
@@ -1003,11 +1195,34 @@ func (s *Session) scopedNames(res []string, refGroup string) []string {
 			}
 		}
 	}
-	if len(res) >= 4 { // [container, app, group, name] -> the app's own scope
-		add([]string{res[0], res[1], refGroup})
-	}
-	add([]string{refGroup}) // root/global
 	return out
+}
+
+// stringAt is the string res holds at field, "" when it holds none there.
+func (s *Session) stringAt(res, field []string) string {
+	if len(field) == 0 {
+		return ""
+	}
+	v, err := s.Get(res, field)
+	if err != nil {
+		return ""
+	}
+	str, _ := v.(string)
+	return str
+}
+
+// ownScope is the scope res sits in, as a slash path: the instance names of the
+// container levels its address passes through.
+func (s *Session) ownScope(res []string) string {
+	l := s.bind.Layout
+	if l == nil {
+		return ""
+	}
+	var levels []string
+	for rest := res; len(rest) >= 2 && l.ContainerDoc(rest[0]) != ""; rest = rest[2:] {
+		levels = append(levels, rest[1])
+	}
+	return strings.Join(levels, "/")
 }
 
 func filterPrefix(cands []string, partial string) []string {

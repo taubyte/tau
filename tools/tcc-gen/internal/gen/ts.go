@@ -339,6 +339,17 @@ export class ResourceConfig {
   setDoc(doc: Record<string, unknown>): Promise<void> {
     return this.s.binding.setResource(this.s.handle, this.res, doc);
   }
+  /** Make the document exactly yaml, comments and key order as written — what a
+   *  YAML editor saves. */
+  setText(yaml: string): Promise<void> {
+    return this.s.binding.setResourceText(this.s.handle, this.res, yaml);
+  }
+  /** Give this resource another name or scope, its document unchanged, and return
+   *  it at its new address. */
+  async moveTo(to: string[]): Promise<ResourceConfig> {
+    await this.s.binding.move(this.s.handle, this.res, to);
+    return new ResourceConfig(this.s, to);
+  }
   /** This resource's repo-relative path and exact YAML. Never assert the path
    *  yourself — where a document lives is the DSL's to decide. */
   serialize(): Promise<SerializedResource> {
@@ -515,20 +526,20 @@ func GenerateTS(rootNode *engine.Node) ([]byte, error) {
 	for _, r := range resources {
 		// accessor factory (optionally application-scoped) + name lister
 		fmt.Fprintf(&b, "  %s(name: string, app?: string): %sConfig {\n    return new %sConfig(this, name, app);\n  }\n", tsName(r.spec), r.spec, r.spec)
-		fmt.Fprintf(&b, "  %sNames(app?: string): Promise<string[]> {\n    return this.binding.list(this.handle, app ? [%q, app, %q] : [%q]);\n  }\n", tsName(r.spec), container, r.group, r.group)
+		fmt.Fprintf(&b, "  %sNames(app?: string): Promise<string[]> {\n    return this.binding.names(this.handle, %q, app);\n  }\n", tsName(r.spec), r.group)
 	}
 	b.WriteString("\n")
 	// The container group and the project root are resources too: their own
 	// fields live in a document like everything else, so they get the same
 	// accessor class rather than the caller hand-addressing them.
 	if cSpec != "" {
-		fmt.Fprintf(&b, "  %s(name: string): %sConfig {\n    return new %sConfig(this, name);\n  }\n", tsName(cSpec), cSpec, cSpec)
+		fmt.Fprintf(&b, "  %s(name: string, app?: string): %sConfig {\n    return new %sConfig(this, name, app);\n  }\n", tsName(cSpec), cSpec, cSpec)
 	}
 	fmt.Fprintf(&b, "  project(): %sConfig {\n    return new %sConfig(this);\n  }\n", projectSpec, projectSpec)
 	// The container's lister is <spec>Names(), like every other lister, so it cannot
 	// collide with the accessor.
 	if cSpec != "" {
-		fmt.Fprintf(&b, "  %sNames(): Promise<string[]> {\n    return this.binding.list(this.handle, [%q]);\n  }\n", tsName(cSpec), container)
+		fmt.Fprintf(&b, "  %sNames(app?: string): Promise<string[]> {\n    return this.binding.names(this.handle, %q, app);\n  }\n", tsName(cSpec), container)
 	}
 	// path -> canonical address, the inverse of a resource's serialize().
 	b.WriteString("  resourceAt(path: string): Promise<string[] | null> {\n    return this.binding.resourceAt(this.handle, path);\n  }\n")
@@ -546,9 +557,15 @@ func GenerateTS(rootNode *engine.Node) ([]byte, error) {
   address(kind: string, name: string, app?: string): Promise<string[]> {
     return this.binding.address(this.handle, kind, name, app);
   }
-  /** The instances of a kind in scope — the project, or one application's own. */
+  /** The instances of a kind in a scope — the project, or the scope app names,
+   *  which may be nested ("shop/eu"). */
   names(kind: string, app?: string): Promise<string[]> {
     return this.binding.names(this.handle, kind, app);
+  }
+  /** Give a resource another name or scope, its document unchanged. The kind stays,
+   *  and references to it elsewhere are not rewritten. */
+  move(from: string[], to: string[]): Promise<void> {
+    return this.binding.move(this.handle, from, to);
   }
   /** Is this resource already in the config, or is it being created? */
   exists(res: string[]): Promise<boolean> {
@@ -574,16 +591,24 @@ func GenerateTS(rootNode *engine.Node) ([]byte, error) {
 	b.WriteString("}\n\n")
 
 	b.WriteString(resourceBase)
+	// Scopes nest, so an app is a path, one container level per segment.
+	fmt.Fprintf(&b, `/** The address of the scope app names, one level per segment ("shop/eu"). */
+function scopeOf(app?: string): string[] {
+  const path = app?.startsWith("/") ? app.slice(1) : (app ?? "");
+  return path === "" ? [] : path.split("/").flatMap((level) => [%q, level]);
+}
+
+`, container)
 
 	// One accessor class per resource, plus one for the container group and one
 	// for the project root — every document the DSL defines is addressed the
 	// same way, so no caller has to build an address by hand.
 	for _, r := range resources {
-		writeTSClass(&b, r, fmt.Sprintf("constructor(s: Session, name: string, app?: string) {\n    super(s, app ? [%q, app, %q, name] : [%q, name]);\n  }", container, r.group, r.group))
+		writeTSClass(&b, r, fmt.Sprintf("constructor(s: Session, name: string, app?: string) {\n    super(s, [...scopeOf(app), %q, name]);\n  }", r.group))
 	}
 	if cSpec != "" {
 		writeTSClass(&b, tsResource{spec: cSpec, group: container, fields: cFields},
-			fmt.Sprintf("constructor(s: Session, name: string) {\n    super(s, [%q, name]);\n  }", container))
+			fmt.Sprintf("constructor(s: Session, name: string, app?: string) {\n    super(s, [...scopeOf(app), %q, name]);\n  }", container))
 	}
 	writeTSClass(&b, tsResource{spec: projectSpec, group: "", fields: projectFields},
 		fmt.Sprintf("constructor(s: Session) {\n    super(s, [%q]);\n  }", engine.LeafOf(rootNode)))

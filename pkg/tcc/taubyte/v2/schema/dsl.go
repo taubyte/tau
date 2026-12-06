@@ -55,6 +55,7 @@ var (
 	Either           = engine.Either
 	Answers          = engine.Answers
 	ByName           = engine.ByName
+	NameFrom         = engine.NameFrom
 	Serves           = engine.Serves
 	Inbound          = engine.Inbound
 	EmitValidation   = engine.EmitValidation

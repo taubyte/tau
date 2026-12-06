@@ -90,9 +90,6 @@ func TestValidateResourceFindsNothingInAConfigThatCompiles(t *testing.T) {
 		}
 		rel, _ := filepath.Rel(base, p)
 		res := strings.Split(strings.TrimSuffix(rel, ".yaml"), string(filepath.Separator))
-		if len(res) == 1 {
-			return nil // the project's own document, not a resource
-		}
 		for _, issue := range s.ValidateResource(res) {
 			t.Errorf("%s: %s: %s", strings.Join(res, "/"), strings.Join(issue.Field, "/"), issue.Message)
 		}

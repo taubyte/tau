@@ -3,6 +3,7 @@ package schema
 import (
 	"slices"
 	"strings"
+	"sync"
 
 	"github.com/spf13/afero"
 	"github.com/taubyte/tau/pkg/tcc/engine"
@@ -20,9 +21,8 @@ type (
 )
 
 // bindings wires the generic session to this vocabulary: compile, compile-free
-// field checks, document layout and id minting. Every binding is optional to the
-// session, so an unwired one silently reads as "no rule". Completer stays unset;
-// see v2FieldValidator.
+// field checks, completion, document layout and id minting. Every binding is optional
+// to the session, so an unwired one silently reads as "no rule".
 var bindings = bindingsIn(nil)
 
 // bindingsIn is the bindings with the Regions a session's views are cut by; nil is
@@ -31,6 +31,7 @@ func bindingsIn(r Regions) session.Bindings {
 	return session.Bindings{
 		CompilerFor:    v2CompilerFor,
 		FieldValidator: v2FieldValidator{},
+		Completer:      v2Completer{},
 		Layout:         v2Layout{},
 		Generator:      v2Generator{},
 		Viewer:         v2Viewer{regions: r},
@@ -62,10 +63,22 @@ func (v v2Viewer) Views(flat map[string]any, environment string) ([]session.View
 }
 
 // v2FieldValidator runs the vocabulary's per-value checks against one field with
-// no compile, for live editing. No Completer is wired: that would switch on the
-// session's v1-style reference check, which rejects valid scoped references like
-// `authorizer: {name: tier-check, namespace: /shop}`.
+// no compile, for live editing.
 type v2FieldValidator struct{}
+
+// partialRoot is where group's fields are declared, and the group to ask for: the
+// resource groups, or for the project's own document the compile root's attributes,
+// which no group holds.
+func partialRoot(group string) ([]*engine.Node, string) {
+	if group == "" || group == engine.LeafOf(CompileRoot()) {
+		return projectGroup(), ""
+	}
+	return GenerationRoot(), group
+}
+
+var projectGroup = sync.OnceValue(func() []*engine.Node {
+	return []*engine.Node{{Match: "", Children: []*engine.Node{{Attributes: CompileRoot().Attributes}}}}
+})
 
 // ValidateField checks one value against the field's declared type and validator.
 // A mapping under a key that also has block forms (`source`) is that block,
@@ -75,7 +88,8 @@ func (v v2FieldValidator) ValidateField(group string, field []string, value any)
 	if _, isBlock := value.(map[string]any); isBlock && v.holdsBlock(group, field) {
 		return nil
 	}
-	return engine.ValidateField(GenerationRoot(), group, field, stringList(value))
+	root, group := partialRoot(group)
+	return engine.ValidateField(root, group, field, stringList(value))
 }
 
 // holdsBlock reports whether the vocabulary declares fields BENEATH this one, which is
@@ -114,14 +128,14 @@ func stringList(value any) any {
 }
 
 func (v2FieldValidator) Fields(group string) [][]string {
-	return engine.CheckFields(GenerationRoot(), group)
+	return engine.CheckFields(partialRoot(group))
 }
 
 // RequiredFields projects the vocabulary's required fields — the conditional ones
 // included — into the session's terms, so the session never has to look a discriminator
 // up by name.
 func (v2FieldValidator) RequiredFields(group string) []session.RequiredField {
-	src := engine.RequiredFields(GenerationRoot(), group)
+	src := engine.RequiredFields(partialRoot(group))
 	out := make([]session.RequiredField, 0, len(src))
 	for _, r := range src {
 		rf := session.RequiredField{
@@ -140,6 +154,64 @@ func (v2FieldValidator) RequiredFields(group string) []session.RequiredField {
 	}
 	return out
 }
+
+// v2Completer says what a field may hold: an enum's members, and for a reference the
+// kind it names and the field saying where that lives.
+type v2Completer struct{}
+
+func (v2Completer) Field(group string, field []string) (session.FieldValues, bool) {
+	root, group := partialRoot(group)
+	a, element := engine.FieldAt(root, group, field)
+	if a == nil {
+		return session.FieldValues{}, false
+	}
+	var fv session.FieldValues
+	if e, ok := a.Meta["enum"].([]string); ok {
+		fv.Values = slices.Clone(e)
+	}
+	spec, ok := a.Meta["ref"].(engine.RefSpec)
+	if !ok {
+		return fv, true
+	}
+	ref := &session.Reference{Group: spec.Group}
+	if spec.KindFrom != "" {
+		ref.Group, ref.KindFrom = kindFrom(root, group, spec.KindFrom, field)
+	}
+	if element {
+		field = field[:len(field)-1]
+	}
+	// A reference kept by name is looked for where the sibling called `namespace` says,
+	// as collectReferences reads it. One resolved to an id is looked for outward from
+	// its own scope, which is all the compiler does with it.
+	if !spec.ByName {
+		fv.Ref = ref
+		return fv, true
+	}
+	for _, at := range [][]string{append(slices.Clone(field[:len(field)-1]), accessScope), {accessScope}} {
+		if b, _ := engine.FieldAt(root, group, at); b != nil && b != a {
+			ref.Scope = at
+			break
+		}
+	}
+	fv.Ref = ref
+	return fv, true
+}
+
+// kindFrom is how a reference whose kind another field holds learns it: the key the
+// document wrote, when that field is a switch's (`forward: {function: …}`), or else the
+// path to read.
+func kindFrom(root []*engine.Node, group, name string, field []string) (string, []string) {
+	k := engine.GroupAttribute(root, group, name)
+	if k == nil {
+		return "", nil
+	}
+	if n := len(k.Path); k.Captures && n > 0 && n <= len(field) {
+		return field[n-1], nil
+	}
+	return "", engine.AuthoredPath(k)
+}
+
+func (v2Completer) Scopes(own, written string) []string { return scopeChain(own, written) }
 
 // v2Generator mints the values nobody authors: a resource's id.
 type v2Generator struct{}

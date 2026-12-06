@@ -76,173 +76,173 @@ export class Session {
     return new ServiceConfig(this, name, app);
   }
   serviceNames(app?: string): Promise<string[]> {
-    return this.binding.list(this.handle, app ? ["namespace", app, "service"] : ["service"]);
+    return this.binding.names(this.handle, "service", app);
   }
   function(name: string, app?: string): FunctionConfig {
     return new FunctionConfig(this, name, app);
   }
   functionNames(app?: string): Promise<string[]> {
-    return this.binding.list(this.handle, app ? ["namespace", app, "function"] : ["function"]);
+    return this.binding.names(this.handle, "function", app);
   }
   worker(name: string, app?: string): WorkerConfig {
     return new WorkerConfig(this, name, app);
   }
   workerNames(app?: string): Promise<string[]> {
-    return this.binding.list(this.handle, app ? ["namespace", app, "worker"] : ["worker"]);
+    return this.binding.names(this.handle, "worker", app);
   }
   sandbox(name: string, app?: string): SandboxConfig {
     return new SandboxConfig(this, name, app);
   }
   sandboxNames(app?: string): Promise<string[]> {
-    return this.binding.list(this.handle, app ? ["namespace", app, "sandbox"] : ["sandbox"]);
+    return this.binding.names(this.handle, "sandbox", app);
   }
   cron(name: string, app?: string): CronConfig {
     return new CronConfig(this, name, app);
   }
   cronNames(app?: string): Promise<string[]> {
-    return this.binding.list(this.handle, app ? ["namespace", app, "cron"] : ["cron"]);
+    return this.binding.names(this.handle, "cron", app);
   }
   package(name: string, app?: string): PackageConfig {
     return new PackageConfig(this, name, app);
   }
   packageNames(app?: string): Promise<string[]> {
-    return this.binding.list(this.handle, app ? ["namespace", app, "package"] : ["package"]);
+    return this.binding.names(this.handle, "package", app);
   }
   website(name: string, app?: string): WebsiteConfig {
     return new WebsiteConfig(this, name, app);
   }
   websiteNames(app?: string): Promise<string[]> {
-    return this.binding.list(this.handle, app ? ["namespace", app, "website"] : ["website"]);
+    return this.binding.names(this.handle, "website", app);
   }
   cache(name: string, app?: string): CacheConfig {
     return new CacheConfig(this, name, app);
   }
   cacheNames(app?: string): Promise<string[]> {
-    return this.binding.list(this.handle, app ? ["namespace", app, "cache"] : ["cache"]);
+    return this.binding.names(this.handle, "cache", app);
   }
   database(name: string, app?: string): DatabaseConfig {
     return new DatabaseConfig(this, name, app);
   }
   databaseNames(app?: string): Promise<string[]> {
-    return this.binding.list(this.handle, app ? ["namespace", app, "database"] : ["database"]);
+    return this.binding.names(this.handle, "database", app);
   }
   storage(name: string, app?: string): StorageConfig {
     return new StorageConfig(this, name, app);
   }
   storageNames(app?: string): Promise<string[]> {
-    return this.binding.list(this.handle, app ? ["namespace", app, "storage"] : ["storage"]);
+    return this.binding.names(this.handle, "storage", app);
   }
   volume(name: string, app?: string): VolumeConfig {
     return new VolumeConfig(this, name, app);
   }
   volumeNames(app?: string): Promise<string[]> {
-    return this.binding.list(this.handle, app ? ["namespace", app, "volume"] : ["volume"]);
+    return this.binding.names(this.handle, "volume", app);
   }
   secret(name: string, app?: string): SecretConfig {
     return new SecretConfig(this, name, app);
   }
   secretNames(app?: string): Promise<string[]> {
-    return this.binding.list(this.handle, app ? ["namespace", app, "secret"] : ["secret"]);
+    return this.binding.names(this.handle, "secret", app);
   }
   sync(name: string, app?: string): SyncConfig {
     return new SyncConfig(this, name, app);
   }
   syncNames(app?: string): Promise<string[]> {
-    return this.binding.list(this.handle, app ? ["namespace", app, "sync"] : ["sync"]);
+    return this.binding.names(this.handle, "sync", app);
   }
   zone(name: string, app?: string): ZoneConfig {
     return new ZoneConfig(this, name, app);
   }
   zoneNames(app?: string): Promise<string[]> {
-    return this.binding.list(this.handle, app ? ["namespace", app, "zone"] : ["zone"]);
+    return this.binding.names(this.handle, "zone", app);
   }
   certificate(name: string, app?: string): CertificateConfig {
     return new CertificateConfig(this, name, app);
   }
   certificateNames(app?: string): Promise<string[]> {
-    return this.binding.list(this.handle, app ? ["namespace", app, "certificate"] : ["certificate"]);
+    return this.binding.names(this.handle, "certificate", app);
   }
   gateway(name: string, app?: string): GatewayConfig {
     return new GatewayConfig(this, name, app);
   }
   gatewayNames(app?: string): Promise<string[]> {
-    return this.binding.list(this.handle, app ? ["namespace", app, "gateway"] : ["gateway"]);
+    return this.binding.names(this.handle, "gateway", app);
   }
   proxy(name: string, app?: string): ProxyConfig {
     return new ProxyConfig(this, name, app);
   }
   proxyNames(app?: string): Promise<string[]> {
-    return this.binding.list(this.handle, app ? ["namespace", app, "proxy"] : ["proxy"]);
+    return this.binding.names(this.handle, "proxy", app);
   }
   smtp(name: string, app?: string): SMTPConfig {
     return new SMTPConfig(this, name, app);
   }
   smtpNames(app?: string): Promise<string[]> {
-    return this.binding.list(this.handle, app ? ["namespace", app, "smtp"] : ["smtp"]);
+    return this.binding.names(this.handle, "smtp", app);
   }
   ssh(name: string, app?: string): SSHConfig {
     return new SSHConfig(this, name, app);
   }
   sshNames(app?: string): Promise<string[]> {
-    return this.binding.list(this.handle, app ? ["namespace", app, "ssh"] : ["ssh"]);
+    return this.binding.names(this.handle, "ssh", app);
   }
   replication(name: string, app?: string): ReplicationConfig {
     return new ReplicationConfig(this, name, app);
   }
   replicationNames(app?: string): Promise<string[]> {
-    return this.binding.list(this.handle, app ? ["namespace", app, "replication"] : ["replication"]);
+    return this.binding.names(this.handle, "replication", app);
   }
   stream(name: string, app?: string): StreamConfig {
     return new StreamConfig(this, name, app);
   }
   streamNames(app?: string): Promise<string[]> {
-    return this.binding.list(this.handle, app ? ["namespace", app, "stream"] : ["stream"]);
+    return this.binding.names(this.handle, "stream", app);
   }
   bus(name: string, app?: string): BusConfig {
     return new BusConfig(this, name, app);
   }
   busNames(app?: string): Promise<string[]> {
-    return this.binding.list(this.handle, app ? ["namespace", app, "bus"] : ["bus"]);
+    return this.binding.names(this.handle, "bus", app);
   }
   mcp(name: string, app?: string): MCPConfig {
     return new MCPConfig(this, name, app);
   }
   mcpNames(app?: string): Promise<string[]> {
-    return this.binding.list(this.handle, app ? ["namespace", app, "mcp"] : ["mcp"]);
+    return this.binding.names(this.handle, "mcp", app);
   }
   channel(name: string, app?: string): ChannelConfig {
     return new ChannelConfig(this, name, app);
   }
   channelNames(app?: string): Promise<string[]> {
-    return this.binding.list(this.handle, app ? ["namespace", app, "channel"] : ["channel"]);
+    return this.binding.names(this.handle, "channel", app);
   }
   model(name: string, app?: string): ModelConfig {
     return new ModelConfig(this, name, app);
   }
   modelNames(app?: string): Promise<string[]> {
-    return this.binding.list(this.handle, app ? ["namespace", app, "model"] : ["model"]);
+    return this.binding.names(this.handle, "model", app);
   }
   agent(name: string, app?: string): AgentConfig {
     return new AgentConfig(this, name, app);
   }
   agentNames(app?: string): Promise<string[]> {
-    return this.binding.list(this.handle, app ? ["namespace", app, "agent"] : ["agent"]);
+    return this.binding.names(this.handle, "agent", app);
   }
   workflow(name: string, app?: string): WorkflowConfig {
     return new WorkflowConfig(this, name, app);
   }
   workflowNames(app?: string): Promise<string[]> {
-    return this.binding.list(this.handle, app ? ["namespace", app, "workflow"] : ["workflow"]);
+    return this.binding.names(this.handle, "workflow", app);
   }
 
-  namespace(name: string): NamespaceConfig {
-    return new NamespaceConfig(this, name);
+  namespace(name: string, app?: string): NamespaceConfig {
+    return new NamespaceConfig(this, name, app);
   }
   project(): ProjectConfig {
     return new ProjectConfig(this);
   }
-  namespaceNames(): Promise<string[]> {
-    return this.binding.list(this.handle, ["namespace"]);
+  namespaceNames(app?: string): Promise<string[]> {
+    return this.binding.names(this.handle, "namespace", app);
   }
   resourceAt(path: string): Promise<string[] | null> {
     return this.binding.resourceAt(this.handle, path);
@@ -257,9 +257,15 @@ export class Session {
   address(kind: string, name: string, app?: string): Promise<string[]> {
     return this.binding.address(this.handle, kind, name, app);
   }
-  /** The instances of a kind in scope — the project, or one application's own. */
+  /** The instances of a kind in a scope — the project, or the scope app names,
+   *  which may be nested ("shop/eu"). */
   names(kind: string, app?: string): Promise<string[]> {
     return this.binding.names(this.handle, kind, app);
+  }
+  /** Give a resource another name or scope, its document unchanged. The kind stays,
+   *  and references to it elsewhere are not rewritten. */
+  move(from: string[], to: string[]): Promise<void> {
+    return this.binding.move(this.handle, from, to);
   }
   /** Is this resource already in the config, or is it being created? */
   exists(res: string[]): Promise<boolean> {
@@ -317,6 +323,17 @@ export class ResourceConfig {
   setDoc(doc: Record<string, unknown>): Promise<void> {
     return this.s.binding.setResource(this.s.handle, this.res, doc);
   }
+  /** Make the document exactly yaml, comments and key order as written — what a
+   *  YAML editor saves. */
+  setText(yaml: string): Promise<void> {
+    return this.s.binding.setResourceText(this.s.handle, this.res, yaml);
+  }
+  /** Give this resource another name or scope, its document unchanged, and return
+   *  it at its new address. */
+  async moveTo(to: string[]): Promise<ResourceConfig> {
+    await this.s.binding.move(this.s.handle, this.res, to);
+    return new ResourceConfig(this.s, to);
+  }
   /** This resource's repo-relative path and exact YAML. Never assert the path
    *  yourself — where a document lives is the DSL's to decide. */
   serialize(): Promise<SerializedResource> {
@@ -346,10 +363,16 @@ export class ResourceConfig {
   }
 }
 
+/** The address of the scope app names, one level per segment ("shop/eu"). */
+function scopeOf(app?: string): string[] {
+  const path = app?.startsWith("/") ? app.slice(1) : (app ?? "");
+  return path === "" ? [] : path.split("/").flatMap((level) => ["namespace", level]);
+}
+
 /** Typed accessors for a service's config. */
 export class ServiceConfig extends ResourceConfig {
   constructor(s: Session, name: string, app?: string) {
-    super(s, app ? ["namespace", app, "service", name] : ["service", name]);
+    super(s, [...scopeOf(app), "service", name]);
   }
 
   async id(): Promise<string | undefined> {
@@ -582,7 +605,7 @@ export class ServiceConfig extends ResourceConfig {
 /** Typed accessors for a function's config. */
 export class FunctionConfig extends ResourceConfig {
   constructor(s: Session, name: string, app?: string) {
-    super(s, app ? ["namespace", app, "function", name] : ["function", name]);
+    super(s, [...scopeOf(app), "function", name]);
   }
 
   async id(): Promise<string | undefined> {
@@ -729,7 +752,7 @@ export class FunctionConfig extends ResourceConfig {
 /** Typed accessors for a worker's config. */
 export class WorkerConfig extends ResourceConfig {
   constructor(s: Session, name: string, app?: string) {
-    super(s, app ? ["namespace", app, "worker", name] : ["worker", name]);
+    super(s, [...scopeOf(app), "worker", name]);
   }
 
   async id(): Promise<string | undefined> {
@@ -876,7 +899,7 @@ export class WorkerConfig extends ResourceConfig {
 /** Typed accessors for a sandbox's config. */
 export class SandboxConfig extends ResourceConfig {
   constructor(s: Session, name: string, app?: string) {
-    super(s, app ? ["namespace", app, "sandbox", name] : ["sandbox", name]);
+    super(s, [...scopeOf(app), "sandbox", name]);
   }
 
   async id(): Promise<string | undefined> {
@@ -1013,7 +1036,7 @@ export class SandboxConfig extends ResourceConfig {
 /** Typed accessors for a cron's config. */
 export class CronConfig extends ResourceConfig {
   constructor(s: Session, name: string, app?: string) {
-    super(s, app ? ["namespace", app, "cron", name] : ["cron", name]);
+    super(s, [...scopeOf(app), "cron", name]);
   }
 
   async id(): Promise<string | undefined> {
@@ -1100,7 +1123,7 @@ export class CronConfig extends ResourceConfig {
 /** Typed accessors for a package's config. */
 export class PackageConfig extends ResourceConfig {
   constructor(s: Session, name: string, app?: string) {
-    super(s, app ? ["namespace", app, "package", name] : ["package", name]);
+    super(s, [...scopeOf(app), "package", name]);
   }
 
   async id(): Promise<string | undefined> {
@@ -1321,7 +1344,7 @@ export class PackageConfig extends ResourceConfig {
 /** Typed accessors for a website's config. */
 export class WebsiteConfig extends ResourceConfig {
   constructor(s: Session, name: string, app?: string) {
-    super(s, app ? ["namespace", app, "website", name] : ["website", name]);
+    super(s, [...scopeOf(app), "website", name]);
   }
 
   async id(): Promise<string | undefined> {
@@ -1428,7 +1451,7 @@ export class WebsiteConfig extends ResourceConfig {
 /** Typed accessors for a cache's config. */
 export class CacheConfig extends ResourceConfig {
   constructor(s: Session, name: string, app?: string) {
-    super(s, app ? ["namespace", app, "cache", name] : ["cache", name]);
+    super(s, [...scopeOf(app), "cache", name]);
   }
 
   async id(): Promise<string | undefined> {
@@ -1595,7 +1618,7 @@ export class CacheConfig extends ResourceConfig {
 /** Typed accessors for a database's config. */
 export class DatabaseConfig extends ResourceConfig {
   constructor(s: Session, name: string, app?: string) {
-    super(s, app ? ["namespace", app, "database", name] : ["database", name]);
+    super(s, [...scopeOf(app), "database", name]);
   }
 
   async id(): Promise<string | undefined> {
@@ -1952,7 +1975,7 @@ export class DatabaseConfig extends ResourceConfig {
 /** Typed accessors for a storage's config. */
 export class StorageConfig extends ResourceConfig {
   constructor(s: Session, name: string, app?: string) {
-    super(s, app ? ["namespace", app, "storage", name] : ["storage", name]);
+    super(s, [...scopeOf(app), "storage", name]);
   }
 
   async id(): Promise<string | undefined> {
@@ -2108,7 +2131,7 @@ export class StorageConfig extends ResourceConfig {
 /** Typed accessors for a volume's config. */
 export class VolumeConfig extends ResourceConfig {
   constructor(s: Session, name: string, app?: string) {
-    super(s, app ? ["namespace", app, "volume", name] : ["volume", name]);
+    super(s, [...scopeOf(app), "volume", name]);
   }
 
   async id(): Promise<string | undefined> {
@@ -2215,7 +2238,7 @@ export class VolumeConfig extends ResourceConfig {
 /** Typed accessors for a secret's config. */
 export class SecretConfig extends ResourceConfig {
   constructor(s: Session, name: string, app?: string) {
-    super(s, app ? ["namespace", app, "secret", name] : ["secret", name]);
+    super(s, [...scopeOf(app), "secret", name]);
   }
 
   async id(): Promise<string | undefined> {
@@ -2302,7 +2325,7 @@ export class SecretConfig extends ResourceConfig {
 /** Typed accessors for a sync's config. */
 export class SyncConfig extends ResourceConfig {
   constructor(s: Session, name: string, app?: string) {
-    super(s, app ? ["namespace", app, "sync", name] : ["sync", name]);
+    super(s, [...scopeOf(app), "sync", name]);
   }
 
   async id(): Promise<string | undefined> {
@@ -2507,7 +2530,7 @@ export class SyncConfig extends ResourceConfig {
 /** Typed accessors for a zone's config. */
 export class ZoneConfig extends ResourceConfig {
   constructor(s: Session, name: string, app?: string) {
-    super(s, app ? ["namespace", app, "zone", name] : ["zone", name]);
+    super(s, [...scopeOf(app), "zone", name]);
   }
 
   async id(): Promise<string | undefined> {
@@ -2634,7 +2657,7 @@ export class ZoneConfig extends ResourceConfig {
 /** Typed accessors for a certificate's config. */
 export class CertificateConfig extends ResourceConfig {
   constructor(s: Session, name: string, app?: string) {
-    super(s, app ? ["namespace", app, "certificate", name] : ["certificate", name]);
+    super(s, [...scopeOf(app), "certificate", name]);
   }
 
   async id(): Promise<string | undefined> {
@@ -2701,7 +2724,7 @@ export class CertificateConfig extends ResourceConfig {
 /** Typed accessors for a gateway's config. */
 export class GatewayConfig extends ResourceConfig {
   constructor(s: Session, name: string, app?: string) {
-    super(s, app ? ["namespace", app, "gateway", name] : ["gateway", name]);
+    super(s, [...scopeOf(app), "gateway", name]);
   }
 
   async id(): Promise<string | undefined> {
@@ -2896,7 +2919,7 @@ export class GatewayConfig extends ResourceConfig {
 /** Typed accessors for a proxy's config. */
 export class ProxyConfig extends ResourceConfig {
   constructor(s: Session, name: string, app?: string) {
-    super(s, app ? ["namespace", app, "proxy", name] : ["proxy", name]);
+    super(s, [...scopeOf(app), "proxy", name]);
   }
 
   async id(): Promise<string | undefined> {
@@ -3112,7 +3135,7 @@ export class ProxyConfig extends ResourceConfig {
 /** Typed accessors for a smtp's config. */
 export class SMTPConfig extends ResourceConfig {
   constructor(s: Session, name: string, app?: string) {
-    super(s, app ? ["namespace", app, "smtp", name] : ["smtp", name]);
+    super(s, [...scopeOf(app), "smtp", name]);
   }
 
   async id(): Promise<string | undefined> {
@@ -3199,7 +3222,7 @@ export class SMTPConfig extends ResourceConfig {
 /** Typed accessors for a ssh's config. */
 export class SSHConfig extends ResourceConfig {
   constructor(s: Session, name: string, app?: string) {
-    super(s, app ? ["namespace", app, "ssh", name] : ["ssh", name]);
+    super(s, [...scopeOf(app), "ssh", name]);
   }
 
   async id(): Promise<string | undefined> {
@@ -3266,7 +3289,7 @@ export class SSHConfig extends ResourceConfig {
 /** Typed accessors for a replication's config. */
 export class ReplicationConfig extends ResourceConfig {
   constructor(s: Session, name: string, app?: string) {
-    super(s, app ? ["namespace", app, "replication", name] : ["replication", name]);
+    super(s, [...scopeOf(app), "replication", name]);
   }
 
   async id(): Promise<string | undefined> {
@@ -3353,7 +3376,7 @@ export class ReplicationConfig extends ResourceConfig {
 /** Typed accessors for a stream's config. */
 export class StreamConfig extends ResourceConfig {
   constructor(s: Session, name: string, app?: string) {
-    super(s, app ? ["namespace", app, "stream", name] : ["stream", name]);
+    super(s, [...scopeOf(app), "stream", name]);
   }
 
   async id(): Promise<string | undefined> {
@@ -3482,7 +3505,7 @@ export class StreamConfig extends ResourceConfig {
 /** Typed accessors for a bus's config. */
 export class BusConfig extends ResourceConfig {
   constructor(s: Session, name: string, app?: string) {
-    super(s, app ? ["namespace", app, "bus", name] : ["bus", name]);
+    super(s, [...scopeOf(app), "bus", name]);
   }
 
   async id(): Promise<string | undefined> {
@@ -3589,7 +3612,7 @@ export class BusConfig extends ResourceConfig {
 /** Typed accessors for a mcp's config. */
 export class MCPConfig extends ResourceConfig {
   constructor(s: Session, name: string, app?: string) {
-    super(s, app ? ["namespace", app, "mcp", name] : ["mcp", name]);
+    super(s, [...scopeOf(app), "mcp", name]);
   }
 
   async id(): Promise<string | undefined> {
@@ -3676,7 +3699,7 @@ export class MCPConfig extends ResourceConfig {
 /** Typed accessors for a channel's config. */
 export class ChannelConfig extends ResourceConfig {
   constructor(s: Session, name: string, app?: string) {
-    super(s, app ? ["namespace", app, "channel", name] : ["channel", name]);
+    super(s, [...scopeOf(app), "channel", name]);
   }
 
   async id(): Promise<string | undefined> {
@@ -3794,7 +3817,7 @@ export class ChannelConfig extends ResourceConfig {
 /** Typed accessors for a model's config. */
 export class ModelConfig extends ResourceConfig {
   constructor(s: Session, name: string, app?: string) {
-    super(s, app ? ["namespace", app, "model", name] : ["model", name]);
+    super(s, [...scopeOf(app), "model", name]);
   }
 
   async id(): Promise<string | undefined> {
@@ -3969,7 +3992,7 @@ export class ModelConfig extends ResourceConfig {
 /** Typed accessors for a agent's config. */
 export class AgentConfig extends ResourceConfig {
   constructor(s: Session, name: string, app?: string) {
-    super(s, app ? ["namespace", app, "agent", name] : ["agent", name]);
+    super(s, [...scopeOf(app), "agent", name]);
   }
 
   async id(): Promise<string | undefined> {
@@ -4214,7 +4237,7 @@ export class AgentConfig extends ResourceConfig {
 /** Typed accessors for a workflow's config. */
 export class WorkflowConfig extends ResourceConfig {
   constructor(s: Session, name: string, app?: string) {
-    super(s, app ? ["namespace", app, "workflow", name] : ["workflow", name]);
+    super(s, [...scopeOf(app), "workflow", name]);
   }
 
   async id(): Promise<string | undefined> {
@@ -4310,8 +4333,8 @@ export class WorkflowConfig extends ResourceConfig {
 
 /** Typed accessors for a namespace's config. */
 export class NamespaceConfig extends ResourceConfig {
-  constructor(s: Session, name: string) {
-    super(s, ["namespace", name]);
+  constructor(s: Session, name: string, app?: string) {
+    super(s, [...scopeOf(app), "namespace", name]);
   }
 
   async id(): Promise<string | undefined> {

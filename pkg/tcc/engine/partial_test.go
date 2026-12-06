@@ -47,3 +47,34 @@ func TestValidatedFields(t *testing.T) {
 		t.Error("returned validator should reject an out-of-set value")
 	}
 }
+
+func switchRoot() []*Node {
+	return []*Node{
+		DefineGroup("doors", DefineIter([]*Attribute{
+			String("kind", Path("to", Either("room", "hall")), Captures()),
+			String("target", Path("to", Either("room", "hall"), "name")),
+			String("note", Path("about", "note")),
+		})),
+	}
+}
+
+func TestAFieldUnderASwitchIsAddressable(t *testing.T) {
+	root := switchRoot()
+	for _, branch := range []string{"room", "hall"} {
+		if a, _ := FieldAt(root, "doors", []string{"to", branch, "name"}); a == nil || a.Name != "target" {
+			t.Errorf("to/%s/name: got %v", branch, a)
+		}
+	}
+	if a, _ := FieldAt(root, "doors", []string{"to", "attic", "name"}); a != nil {
+		t.Errorf("a branch the switch does not have matched %s", a.Name)
+	}
+	if got := AuthoredPath(GroupAttribute(root, "doors", "note")); len(got) != 2 || got[0] != "about" || got[1] != "note" {
+		t.Errorf("AuthoredPath(note) = %v", got)
+	}
+	if got := AuthoredPath(GroupAttribute(root, "doors", "kind")); got != nil {
+		t.Errorf("a switch's path is no plain path, got %v", got)
+	}
+	if GroupAttribute(root, "doors", "ghost") != nil {
+		t.Error("an attribute the group lacks")
+	}
+}

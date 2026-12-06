@@ -95,11 +95,14 @@ type JSONSchemaOptions struct {
 	// Root is the root's own attributes. Where one names a root field the resources
 	// share, it decides that field: a project's id the compile is given, for one.
 	Root []*engine.Attribute
+	// IDField and NameField are what a resource's id and name are called (see
+	// engine.IdentityOf); each kind's are marked <ext>identity. Empty marks none.
+	IDField, NameField string
 }
 
 // jsonSchemaGen holds the resolved extension prefix so the per-attribute helpers
 // emit vendor keys without threading it through every call.
-type jsonSchemaGen struct{ ext string }
+type jsonSchemaGen struct{ ext, idField, nameField string }
 
 // omap is an insertion-ordered map for `properties`, so fields appear in DSL
 // order rather than alphabetized by Go's map marshaling.
@@ -169,7 +172,7 @@ func GenerateJSONSchema(root []*engine.Node, opts JSONSchemaOptions) ([]byte, er
 	if desc == "" {
 		desc = "The DSL and its constraints. " + ext + "ref / " + ext + "validation mark checks the compiler enforces that a plain JSON Schema validator cannot."
 	}
-	g := jsonSchemaGen{ext: ext}
+	g := jsonSchemaGen{ext: ext, idField: opts.IDField, nameField: opts.NameField}
 
 	defs := map[string]any{}
 	props := newOmap()
@@ -199,6 +202,7 @@ func GenerateJSONSchema(root []*engine.Node, opts JSONSchemaOptions) ([]byte, er
 		iter := node.Children[0]
 		if spec, ok := resourceSpec(iter); ok {
 			defs[spec] = g.objectSchema(iter, nil, spec)
+			g.markIdentity(defs[spec].(map[string]any))
 			props.set(name, resourceMap(spec, name, iter))
 			continue
 		}
@@ -210,6 +214,7 @@ func GenerateJSONSchema(root []*engine.Node, opts JSONSchemaOptions) ([]byte, er
 				return nil, fmt.Errorf("container group %q has no Singular() declaration", name)
 			}
 			defs[spec] = g.objectSchema(iter, iter.Children, spec)
+			g.markIdentity(defs[spec].(map[string]any))
 			props.set(name, resourceMap(spec, name, iter))
 			continue
 		}
@@ -282,6 +287,7 @@ func (g jsonSchemaGen) table(node *engine.Node) map[string]any {
 		"additionalProperties": g.objectSchema(node.Children[0], nil, ""),
 	}
 	keyed(t, node.Children[0])
+	g.keyRef(t, node.Children[0])
 	if node.Required {
 		t["minProperties"] = 1
 	}
@@ -797,13 +803,7 @@ func (g jsonSchemaGen) attrSchema(a *engine.Attribute) map[string]any {
 		s["minimum"] = m
 	}
 	if r, ok := a.Meta["ref"].(engine.RefSpec); ok {
-		ref := map[string]any{"group": r.Group}
-		// A reference whose target kind is another field's value names that field, so a
-		// consumer reads its value to know which group to look in.
-		if r.KindFrom != "" {
-			ref["kind-from"] = r.KindFrom
-		}
-		s[g.ext+"ref"] = ref // value(s) must name a defined <group>; compiler-enforced
+		s[g.ext+"ref"] = refSchema(r) // value(s) must name a defined <group>; compiler-enforced
 	}
 	if v, ok := a.Meta["emitValidation"].(engine.ValidationEmit); ok {
 		s[g.ext+"validation"] = v.Validator // deferred external check (e.g. "dns")
@@ -818,6 +818,70 @@ func (g jsonSchemaGen) attrSchema(a *engine.Attribute) map[string]any {
 		}
 	}
 	return s
+}
+
+// refSchema is what a reference names. One whose target kind is another field's value
+// names that field, so a consumer reads its value to know which group to look in.
+func refSchema(r engine.RefSpec) map[string]any {
+	ref := map[string]any{"group": r.Group}
+	if r.KindFrom != "" {
+		ref["kind-from"] = r.KindFrom
+	}
+	if r.NameFrom != "" {
+		ref["name-from"] = r.NameFrom
+	}
+	return ref
+}
+
+// keyRef marks a group whose keys name resources (`database: {orders: …}` reaches the
+// database called orders) with <ext>ref on its propertyNames, and the entry attribute
+// that names the target instead, when the group has one, with a plain <ext>ref.
+func (g jsonSchemaGen) keyRef(m map[string]any, iter *engine.Node) {
+	if iter.Key == nil {
+		return
+	}
+	r, ok := iter.Key.Meta["ref"].(engine.RefSpec)
+	if !ok {
+		return
+	}
+	names, _ := m["propertyNames"].(map[string]any)
+	if names == nil {
+		names = map[string]any{}
+		m["propertyNames"] = names
+	}
+	names[g.ext+"ref"] = refSchema(r)
+	if r.NameFrom == "" {
+		return
+	}
+	entry, _ := m["additionalProperties"].(map[string]any)
+	props, _ := entry["properties"].(*omap)
+	if props == nil {
+		return
+	}
+	if v, ok := props.get(r.NameFrom); ok {
+		if leaf, ok := v.(map[string]any); ok {
+			leaf[g.ext+"ref"] = refSchema(engine.RefSpec{Group: r.Group})
+		}
+	}
+}
+
+// markIdentity marks a kind's id and name fields <ext>identity, so a consumer finds them
+// without knowing what this DSL calls them.
+func (g jsonSchemaGen) markIdentity(kind map[string]any) {
+	props, _ := kind["properties"].(*omap)
+	if props == nil {
+		return
+	}
+	for role, field := range map[string]string{"id": g.idField, "name": g.nameField} {
+		if field == "" {
+			continue
+		}
+		if v, ok := props.get(field); ok {
+			if leaf, ok := v.(map[string]any); ok {
+				leaf[g.ext+"identity"] = role
+			}
+		}
+	}
 }
 
 // condition renders a static visibility condition (show when Field ∈ In).

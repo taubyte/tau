@@ -1,6 +1,9 @@
 package schema
 
-import "github.com/taubyte/tau/pkg/tcc/jsonschema"
+import (
+	"github.com/taubyte/tau/pkg/tcc/engine"
+	"github.com/taubyte/tau/pkg/tcc/jsonschema"
+)
 
 // jsonSchemaOptions labels the generic emitter for this vocabulary. ExtPrefix is
 // stated because an empty one falls back to a bare `x-`; `x-tau-` is also what v1
@@ -19,5 +22,6 @@ var jsonSchemaOptions = jsonschema.JSONSchemaOptions{
 func JSONSchema() ([]byte, error) {
 	opts := jsonSchemaOptions
 	opts.Root = CompileRoot().Attributes
+	opts.IDField, opts.NameField = engine.IdentityOf(CompileRoot())
 	return jsonschema.GenerateJSONSchema(GenerationRoot(), opts)
 }

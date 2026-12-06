@@ -1,5 +1,7 @@
 package engine
 
+import "slices"
+
 // findAttr locates the attribute of a resource group addressed by field (see
 // matchField); nil for an unknown path.
 func findAttr(root []*Node, group string, field []string) *Attribute {
@@ -26,18 +28,68 @@ func matchField(root []*Node, group string, field []string) (a *Attribute, eleme
 }
 
 func matchAttr(root []*Node, group string, field []string) *Attribute {
-	for _, g := range root {
-		name, _ := g.Match.(string)
-		if name != group || len(g.Children) == 0 {
-			continue
+	attrs := groupAttributes(root, group)
+	for _, a := range attrs {
+		if fieldPathEq(fieldPath(a), field) {
+			return a
 		}
-		for _, a := range g.Children[0].Attributes {
-			if fieldPathEq(fieldPath(a), field) {
-				return a
-			}
+	}
+	// A field under a switch (`forward: {function: {name: …}}`) is addressed by the key
+	// the document wrote. The switch's own attribute is that key rather than a value under
+	// it, so it is not a field there.
+	for _, a := range attrs {
+		if !a.Captures && pathAdmits(a.Path, field) {
+			return a
 		}
 	}
 	return nil
+}
+
+func groupAttributes(root []*Node, group string) []*Attribute {
+	for _, g := range root {
+		name, _ := g.Match.(string)
+		if name == group && len(g.Children) > 0 {
+			return g.Children[0].Attributes
+		}
+	}
+	return nil
+}
+
+// pathAdmits reports whether an authored path is one of the locations path names: a plain
+// segment by equality, a finite one by membership.
+func pathAdmits(path []StringMatch, field []string) bool {
+	if len(path) == 0 || len(path) != len(field) {
+		return false
+	}
+	for i, seg := range path {
+		switch m := seg.(type) {
+		case string:
+			if m != field[i] {
+				return false
+			}
+		case FiniteMatcher:
+			if !slices.Contains(m.Values(), field[i]) {
+				return false
+			}
+		default:
+			return false
+		}
+	}
+	return true
+}
+
+// FieldAt is the attribute an authored field path addresses in group, and whether the
+// path names one element of a list field rather than the list; nil for an unknown path.
+func FieldAt(root []*Node, group string, field []string) (*Attribute, bool) {
+	return matchField(root, group, field)
+}
+
+// AuthoredPath is where an attribute is written, nil when that is not one plain path.
+func AuthoredPath(a *Attribute) []string { return fieldPath(a) }
+
+// GroupAttribute is group's attribute called name, nil when it has none.
+func GroupAttribute(root []*Node, group, name string) *Attribute {
+	return attrByName(groupAttributes(root, group), name)
 }
 
 func isIndex(s string) bool {

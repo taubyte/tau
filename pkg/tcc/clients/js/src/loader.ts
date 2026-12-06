@@ -143,6 +143,8 @@ export interface TccGlobal {
   sessionSerialize(handle: number, resource: string[]): SerializedResource | { error: string };
   sessionLocation(handle: number, resource: string[]): string | { error: string };
   sessionSetResource(handle: number, resource: string[], doc: Record<string, unknown>): null | { error: string };
+  sessionSetResourceText(handle: number, resource: string[], yaml: string): null | { error: string };
+  sessionMove(handle: number, from: string[], to: string[]): null | { error: string };
   sessionResourceAt(handle: number, path: string): string[] | null | { error: string };
   sessionKinds(handle: number): Kind[] | { error: string };
   sessionAddress(handle: number, kind: string, name: string, app?: string): string[] | { error: string };
@@ -177,6 +179,8 @@ export interface SessionBinding {
   serialize(handle: number, resource: string[]): Promise<SerializedResource>;
   location(handle: number, resource: string[]): Promise<string>;
   setResource(handle: number, resource: string[], doc: Record<string, unknown>): Promise<void>;
+  setResourceText(handle: number, resource: string[], yaml: string): Promise<void>;
+  move(handle: number, from: string[], to: string[]): Promise<void>;
   resourceAt(handle: number, path: string): Promise<string[] | null>;
   kinds(handle: number): Promise<Kind[]>;
   address(handle: number, kind: string, name: string, app?: string): Promise<string[]>;
@@ -236,6 +240,12 @@ export function makeBinding(tcc: TccGlobal): SessionBinding {
     },
     async setResource(handle, resource, doc) {
       orThrow(tcc.sessionSetResource(handle, resource, doc));
+    },
+    async setResourceText(handle, resource, yaml) {
+      orThrow(tcc.sessionSetResourceText(handle, resource, yaml));
+    },
+    async move(handle, from, to) {
+      orThrow(tcc.sessionMove(handle, from, to));
     },
     async resourceAt(handle, path) {
       return orThrow(tcc.sessionResourceAt(handle, path));

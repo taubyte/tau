@@ -324,6 +324,46 @@ func (b *bridge) sessionLocationFn(_ js.Value, args []js.Value) any {
 	return js.ValueOf(p)
 }
 
+// sessionSetResourceText(handle, resourcePath[], yaml) : make the document exactly
+// yaml, comments and order as written — what an editor's YAML mode saves.
+func (b *bridge) sessionSetResourceTextFn(_ js.Value, args []js.Value) any {
+	s, e := b.lookup(args)
+	if e != nil {
+		return e
+	}
+	if len(args) < 3 || args[2].Type() != js.TypeString {
+		return errResult("setResourceText: expected (handle, resourcePath, yaml)")
+	}
+	res := jsToPath(args[1])
+	if len(res) == 0 {
+		return errResult("setResourceText: empty resource path")
+	}
+	if err := s.SetResourceText(res, []byte(args[2].String())); err != nil {
+		return errFrom(err)
+	}
+	return js.Null()
+}
+
+// sessionMove(handle, fromPath[], toPath[]) : give a resource another name or scope,
+// its document unchanged.
+func (b *bridge) sessionMoveFn(_ js.Value, args []js.Value) any {
+	s, e := b.lookup(args)
+	if e != nil {
+		return e
+	}
+	if len(args) < 3 {
+		return errResult("move: expected (handle, fromPath, toPath)")
+	}
+	from, to := jsToPath(args[1]), jsToPath(args[2])
+	if len(from) == 0 || len(to) == 0 {
+		return errResult("move: empty resource path")
+	}
+	if err := s.Move(from, to); err != nil {
+		return errFrom(err)
+	}
+	return js.Null()
+}
+
 // sessionSetResource(handle, resourcePath[], doc) : make the document equal doc, as
 // the minimal set/delete ops, so untouched YAML — comments included — survives.
 func (b *bridge) sessionSetResourceFn(_ js.Value, args []js.Value) any {

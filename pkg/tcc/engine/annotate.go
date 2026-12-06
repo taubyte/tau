@@ -197,6 +197,11 @@ type RefSpec struct {
 	// whose kind is chosen in the document rather than fixed by the schema — a gateway
 	// route's handler, a proxy's forward, a stream's serve. Group is empty then.
 	KindFrom string
+
+	// NameFrom is, for a reference that is a group's key, the attribute of the entry
+	// that names the target instead when it is written: an access entry filed under a
+	// label of its own.
+	NameFrom string
 }
 
 type RefOpt func(*RefSpec)
@@ -215,6 +220,10 @@ func KindFrom[T string | AKey](field T) RefOpt {
 	name := FieldName(field)
 	return func(s *RefSpec) { s.KindFrom = name }
 }
+
+// NameFrom marks a key reference whose entry may name its target in an attribute of its
+// own. See RefSpec.NameFrom.
+func NameFrom(attr string) RefOpt { return func(s *RefSpec) { s.NameFrom = attr } }
 
 // Serves declares that traffic GOES to the referenced resource — a handoff rather than a
 // dependency. See RefSpec.Serves.

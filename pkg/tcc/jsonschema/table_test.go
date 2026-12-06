@@ -64,3 +64,37 @@ func TestARequiredTableMustHoldAnEntry(t *testing.T) {
 		})
 	}
 }
+
+func TestAKeyThatNamesAResourceIsMarked(t *testing.T) {
+	root := []*engine.Node{
+		engine.DefineGroup("links", engine.DefineIter(
+			[]*engine.Attribute{engine.String("name"), engine.String("note")},
+			engine.NamedBy(engine.Ref("things", engine.NameFrom("name"))),
+		)),
+		engine.DefineGroup("plain", engine.DefineIter(
+			[]*engine.Attribute{engine.String("size")},
+			engine.NamedBy(engine.Ref("things")),
+		)),
+		engine.DefineGroup("loose", engine.DefineIter(
+			[]*engine.Attribute{engine.String("size")},
+			engine.NamedBy(engine.Ref("things", engine.NameFrom("absent"))),
+		)),
+	}
+	raw, err := GenerateJSONSchema(root, JSONSchemaOptions{ExtPrefix: "x-t-"})
+	assert.NilError(t, err)
+	var doc map[string]any
+	assert.NilError(t, json.Unmarshal(raw, &doc))
+	props := doc["properties"].(map[string]any)
+
+	links := props["links"].(map[string]any)
+	assert.DeepEqual(t, links["propertyNames"], map[string]any{"x-t-ref": map[string]any{"group": "things", "name-from": "name"}})
+	entry := links["additionalProperties"].(map[string]any)["properties"].(map[string]any)
+	assert.DeepEqual(t, entry["name"].(map[string]any)["x-t-ref"], map[string]any{"group": "things"})
+	assert.Equal(t, entry["note"].(map[string]any)["x-t-ref"], nil)
+
+	plain := props["plain"].(map[string]any)
+	assert.DeepEqual(t, plain["propertyNames"], map[string]any{"x-t-ref": map[string]any{"group": "things"}})
+
+	loose := props["loose"].(map[string]any)
+	assert.DeepEqual(t, loose["propertyNames"], map[string]any{"x-t-ref": map[string]any{"group": "things", "name-from": "absent"}})
+}
