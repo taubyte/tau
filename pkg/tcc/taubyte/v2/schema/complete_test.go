@@ -124,6 +124,67 @@ func TestCompleteReachesIntoEntries(t *testing.T) {
 	assert.ErrorContains(t, err, "unknown field", "a list is addressed by position")
 }
 
+// With nothing typed, a reference in a scope of its own is offered "/", the project,
+// when something it can name sits outside that scope; never when nothing does.
+func TestCompleteOffersTheWayOutOfAScope(t *testing.T) {
+	fs := scopedFS(t)
+	assert.NilError(t, fs.WriteFile("/namespace/shop/namespace/eu/proxy/inner.yaml", []byte("forward:\n  service:\n    name: rates\n"), 0o644))
+	assert.NilError(t, fs.WriteFile("/namespace/shop/proxy/mid.yaml", []byte("forward:\n  service:\n    name: eu/rates\n"), 0o644))
+	s, err := schema.NewSession(fs, "/")
+	assert.NilError(t, err)
+	vat := []string{"namespace", "shop", "namespace", "eu", "function", "vat"}
+	tier := []string{"namespace", "shop", "function", "tier-check"}
+	service := []string{"forward", "service", "name"}
+
+	type outCase struct {
+		res, field []string
+		partial    string
+		want       []string
+	}
+	for _, c := range []outCase{
+		{vat, []string{"package"}, "", []string{"/"}},
+		{tier, []string{"package"}, "", []string{"shoplib", "eu/", "/"}},
+		{tier, []string{"package"}, "s", []string{"shoplib"}},
+		{[]string{"function", "checkout"}, []string{"package"}, "", []string{"paylib", "shop/"}},
+		{[]string{"namespace", "shop", "namespace", "eu", "proxy", "inner"}, service, "", []string{"rates"}},
+		{[]string{"namespace", "shop", "proxy", "mid"}, service, "", []string{"eu/"}},
+	} {
+		got, err := s.Complete(c.res, c.field, c.partial)
+		assert.NilError(t, err)
+		assert.DeepEqual(t, got, c.want)
+	}
+}
+
+// A key being typed has no colon yet, so its document does not parse; the position
+// still names the mapping the key goes in, and that mapping completes.
+func TestAKeyBeingTypedIsPlaced(t *testing.T) {
+	fs := scopedFS(t)
+	typed := "package: paylib\ndatabase:\n    orders: {}\n    le\nauthorizer: /shop/tier-check\n"
+	assert.NilError(t, fs.WriteFile("/function/checkout.yaml", []byte(typed), 0o644))
+	s, err := schema.NewSession(fs, "/")
+	assert.NilError(t, err)
+	fn := []string{"function", "checkout"}
+
+	type atCase struct {
+		line, column int
+		want         []string
+	}
+	for _, c := range []atCase{
+		{4, 7, []string{"database"}},
+		{4, 5, []string{"database"}},
+		{3, 6, []string{"database", "orders"}},
+		{1, 3, []string{"package"}},
+		{5, 1, []string{}},
+	} {
+		at, err := s.FieldAt(fn, c.line, c.column)
+		assert.NilError(t, err)
+		assert.DeepEqual(t, at, c.want)
+	}
+	got, err := s.Complete(fn, []string{"database"}, "le")
+	assert.NilError(t, err)
+	assert.DeepEqual(t, got, []string{"ledger"})
+}
+
 // A document that does not parse says so where it breaks, rather than reading as an
 // empty one that misses every required field, which a form would then save over it.
 func TestADocumentThatDoesNotParseSaysWhere(t *testing.T) {
@@ -139,6 +200,7 @@ func TestADocumentThatDoesNotParseSaysWhere(t *testing.T) {
 	assert.Assert(t, errors.As(err, &bad), "%v", err)
 	assert.Equal(t, bad.FilePath, "/function/checkout.yaml")
 	assert.Equal(t, bad.Line, 3, "the line the broken value is on")
+	assert.Equal(t, bad.Error(), "error parsing YAML file '/function/checkout.yaml' at line 3: did not find expected ',' or ']'", "the message names the line it carries")
 
 	issues := s.ValidateResource(fn)
 	assert.Equal(t, len(issues), 1, "%v", issues)

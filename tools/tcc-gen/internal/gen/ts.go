@@ -340,7 +340,8 @@ export class ResourceConfig {
     return this.s.binding.setResource(this.s.handle, this.res, doc);
   }
   /** Make the document exactly yaml, comments and key order as written — what a
-   *  YAML editor saves. */
+   *  YAML editor saves. Text that does not parse is kept as typed: doc() then throws
+   *  for it and validate() places the failure. */
   setText(yaml: string): Promise<void> {
     return this.s.binding.setResourceText(this.s.handle, this.res, yaml);
   }
@@ -379,7 +380,9 @@ export class ResourceConfig {
   }
   /** The field written at a line and column of this resource's document (both from
    *  one): a key, its value, or a line indented under the key is that key's; a line
-   *  indented no deeper than a key is the mapping holding it, where a new key goes. */
+   *  indented no deeper than a key is the mapping holding it, where a new key goes.
+   *  A line is judged by its indentation. On a document that does not parse it answers
+   *  from the lines before the break, so a key being typed is placed. */
   fieldAt(line: number, column: number): Promise<string[]> {
     return this.s.binding.fieldAt(this.s.handle, this.res, line, column);
   }

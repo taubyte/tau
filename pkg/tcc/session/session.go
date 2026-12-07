@@ -542,6 +542,27 @@ func (s *Session) ValidateResource(res []string) []FieldIssue {
 	return issues
 }
 
+// oneMapping refuses text that parses as anything but one YAML mapping.
+func oneMapping(text []byte) error {
+	dec := yaml.NewDecoder(bytes.NewReader(text))
+	var node yaml.Node
+	if err := dec.Decode(&node); err != nil || node.Kind == 0 {
+		return nil
+	}
+	var doc any
+	if err := node.Decode(&doc); err != nil {
+		return nil
+	}
+	if _, isMap := doc.(map[string]any); doc != nil && !isMap {
+		return errors.New("session: a resource's document is a mapping")
+	}
+	var more any
+	if err := dec.Decode(&more); !errors.Is(err, io.EOF) {
+		return errors.New("session: a resource's document is one YAML document")
+	}
+	return nil
+}
+
 // placed is issue at where its field is written, or, for a field that is missing, at
 // the nearest value on its path the document holds.
 func (s *Session) placed(res []string, issue FieldIssue) FieldIssue {
@@ -557,16 +578,14 @@ func (s *Session) placed(res []string, issue FieldIssue) FieldIssue {
 // FieldAt is the field written at a line and column of a resource's document,
 // counting both from one: a key, its value or a line indented under the key is that
 // key's, and a line indented no deeper than a key is the mapping holding it, where a
-// new key would go. It is empty for the resource's own top level.
+// new key would go. It is empty for the resource's own top level. A document that does
+// not parse answers from the lines before its break, so a key being typed is placed.
 func (s *Session) FieldAt(res []string, line, column int) ([]string, error) {
 	if err := s.seer.Sync(); err != nil {
 		return nil, err
 	}
 	q, err := s.query(res, nil)
 	if err != nil {
-		return nil, err
-	}
-	if err := q.Unreadable(); err != nil {
 		return nil, err
 	}
 	at := q.At(line, column)
@@ -1044,30 +1063,14 @@ func (s *Session) moveRewrites(from, to []string) ([]edit, error) {
 	return s.rewrites(renaming{from: was, to: now, fromAt: from, at: to, scope: scoped && was.kind == c.Group})
 }
 
-// SetResourceText makes res's document exactly text, comments and order as written —
-// what an editor's YAML mode saves, which SetResource cannot carry. text must be one YAML
-// mapping, or empty. A fork takes its values as edits, which is what Merge carries: the
-// parent keeps its own comments and order, and the text's own are not carried.
+// SetResourceText makes res's document exactly text, comments and order as written:
+// what an editor's YAML mode saves, which SetResource cannot carry, in a fork as in the
+// session. Text that parses must be one YAML mapping, or empty. Text that does not parse
+// is taken as it is, the way a file that does not is read: the document then fails to
+// read, and validating it says where.
 func (s *Session) SetResourceText(res []string, text []byte) error {
-	// One document: the seer reads only the first, and its next write of the file would
-	// drop the rest.
-	dec := yaml.NewDecoder(bytes.NewReader(text))
-	var node yaml.Node
-	if err := dec.Decode(&node); err != nil && !errors.Is(err, io.EOF) {
-		return fmt.Errorf("session: %w", err)
-	}
-	var doc any
-	if node.Kind != 0 {
-		if err := node.Decode(&doc); err != nil {
-			return fmt.Errorf("session: %w", err)
-		}
-	}
-	if _, isMap := doc.(map[string]any); doc != nil && !isMap {
-		return errors.New("session: a resource's document is a mapping")
-	}
-	var more any
-	if err := dec.Decode(&more); !errors.Is(err, io.EOF) {
-		return errors.New("session: a resource's document is one YAML document")
+	if err := oneMapping(text); err != nil {
+		return err
 	}
 	if s.parent != nil {
 		return s.writeDocument(res, text)
@@ -1416,23 +1419,51 @@ func (s *Session) refKind(res []string, ref Reference) (Kind, bool) {
 
 // refPaths is what a reference of kind k written in res may say next, given the path
 // typed so far: each name in the scope its directory names, and each scope below that
-// one with a "/" after it, both spelled with that directory in front.
+// one with a "/" after it, both spelled with that directory in front. With nothing
+// typed yet in a scope of its own, it is "/" too, the project, when something of k
+// sits outside that scope.
 func (s *Session) refPaths(res []string, k Kind, partial string) []string {
 	dir := ""
 	if cut := strings.LastIndex(partial, "/"); cut >= 0 {
 		dir = partial[:cut+1]
 	}
-	scope, _ := engine.RefPath(s.ownScope(res), dir+"x")
+	own := s.ownScope(res)
+	scope, _ := engine.RefPath(own, dir+"x")
 	var out []string
 	for _, name := range s.namesIn(scope, k.Group) {
 		out = append(out, dir+name)
 	}
-	if c, ok := s.container(); ok {
+	c, scoped := s.container()
+	if scoped {
 		for _, name := range s.namesIn(scope, c.Group) {
 			out = append(out, dir+name+"/")
 		}
 	}
+	if dir == "" && own != "" && scoped && s.heldOutside(own, "", k.Group, c.Group) {
+		out = append(out, "/")
+	}
 	return out
+}
+
+// heldOutside says whether scope, or a scope below it, holds an instance of group
+// without being own or below own.
+func (s *Session) heldOutside(own, scope, group, container string) bool {
+	if scope == own {
+		return false
+	}
+	if len(s.namesIn(scope, group)) > 0 {
+		return true
+	}
+	for _, name := range s.namesIn(scope, container) {
+		below := name
+		if scope != "" {
+			below = scope + "/" + name
+		}
+		if s.heldOutside(own, below, group, container) {
+			return true
+		}
+	}
+	return false
 }
 
 // namesIn is every instance of group in one scope, a slash path with "" the project.

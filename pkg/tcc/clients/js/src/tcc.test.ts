@@ -203,6 +203,30 @@ test("a fork keeps text as typed, and an issue says where its field is written",
   await session.close();
 });
 
+test("text being typed is kept, placed and completed, and a scope offers its way out", async () => {
+  const session = await open(fixtureFs(), "/");
+  const fork = await session.fork();
+  const fn = fork.function(FN_NAME);
+  const good = (await fn.serialize()).yaml;
+  const typed = `${good}desc\n`;
+  await fn.setText(typed);
+  assert.equal((await fn.serialize()).yaml, typed, "text that does not parse is kept as typed");
+  const line = typed.split("\n").length - 1;
+  const [issue] = await fn.validate();
+  assert.deepEqual(issue.field, []);
+  assert.equal(issue.line, line);
+  assert.ok(!/yaml: line/.test(issue.message), issue.message);
+  await assert.rejects(() => fn.doc());
+  assert.deepEqual(await fn.fieldAt(line, 3), [], "a key being typed at the top is the document's");
+  await fn.setText(good);
+  assert.deepEqual(await fn.validate(), []);
+
+  const scoped = session.function("notify", NS);
+  assert.ok((await scoped.complete(["package"], "")).includes("/"), "the project is offered from a namespace");
+  assert.ok(!(await session.function(FN_NAME).complete(["package"], "")).includes("/"));
+  await session.close();
+});
+
 test("moveTo writes again every reference the move would break", async () => {
   const session = await open(fixtureFs(), "/");
   const pkg = await session.resource("package", "redact-code");

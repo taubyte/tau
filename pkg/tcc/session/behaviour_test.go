@@ -344,7 +344,7 @@ func TestComplete(t *testing.T) {
 	got, err = s.Complete([]string{"apps", "a", "pipeline", "p"}, []string{"job"}, "")
 	assert.NilError(t, err)
 	sort.Strings(got)
-	assert.DeepEqual(t, got, []string{"al", "beta"})
+	assert.DeepEqual(t, got, []string{"/", "al", "beta"})
 
 	got, err = s.Complete([]string{"apps", "a", "pipeline", "p"}, []string{"job"}, "/")
 	assert.NilError(t, err)

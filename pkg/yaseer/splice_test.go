@@ -304,6 +304,7 @@ func TestAParseErrorNamesTheLineThatBreaks(t *testing.T) {
 		var parse *YAMLError
 		assert.Assert(t, errors.As(s.Get("bad").Document().Get("id").Unreadable(), &parse), c.text)
 		assert.Equal(t, parse.Line, c.line, "%q: %v", c.text, parse.Err)
+		assert.Assert(t, !strings.Contains(parse.Error(), "yaml:"), "the message names no line of its own: %s", parse.Error())
 	}
 }
 
@@ -350,6 +351,68 @@ func TestAPositionIsTheValueWrittenThere(t *testing.T) {
 		assert.DeepEqual(t, doc.At(c.line, c.column), c.want)
 	}
 	assert.Assert(t, s.Get("nothing").Document().At(1, 1) == nil)
+}
+
+// A line is placed by where its text starts, not where the cursor is on it: a comment
+// or a key being typed at a key's indentation is a sibling of that key.
+func TestALineIsPlacedByItsIndentation(t *testing.T) {
+	type atCase struct {
+		line, column int
+		want         []string
+	}
+	fs := fsys.NewMem()
+	assert.NilError(t, fs.WriteFile("/f.yaml", []byte(
+		"database:\n"+ // 1
+			"    orders: {}\n"+ // 2
+			"    # a note\n"+ // 3
+			"cache:\n"+ // 4
+			"steps:\n"+ // 5
+			"  - name: a\n"+ // 6
+			"  # next\n"), 0o644)) // 7
+	s, err := New(VirtualFS(fs, "/"))
+	assert.NilError(t, err)
+	doc := s.Get("f").Document()
+	for _, c := range []atCase{
+		{3, 9, []string{"database"}},
+		{3, 5, []string{"database"}},
+		{2, 7, []string{"database", "orders"}},
+		{4, 8, []string{"cache"}},
+		{7, 5, []string{"steps"}},
+	} {
+		assert.DeepEqual(t, doc.At(c.line, c.column), c.want)
+	}
+}
+
+// A document that does not parse is placed from the lines before its break that do: a
+// key being typed, with no colon yet, is in the mapping it is indented in.
+func TestAPositionInADocumentThatDoesNotParse(t *testing.T) {
+	type brokenCase struct {
+		text         string
+		line, column int
+		want         []string
+	}
+	for _, c := range []brokenCase{
+		{"id: x\ndatabase:\n    orders: {}\n    or\ncache: {}\n", 4, 7, []string{"database"}},
+		{"id: x\ndatabase:\n    orders: {}\n    or\ncache: {}\n", 3, 7, []string{"database", "orders"}},
+		{"id: x\ndatabase:\n    or\n", 3, 7, []string{"database"}},
+		{"id: x\npackage: [api\nname: y\n", 1, 2, []string{"id"}},
+		{"id: x\npackage: [api\nname: y\n", 2, 3, []string{}},
+		{"id: x\nna\n", 2, 2, []string{}},
+		{"[\n", 1, 1, []string{}},
+		{"# only a note\n[\n", 2, 1, []string{}},
+	} {
+		fs := fsys.NewMem()
+		assert.NilError(t, fs.WriteFile("/bad.yaml", []byte(c.text), 0o644))
+		s, err := New(VirtualFS(fs, "/"))
+		assert.NilError(t, err)
+		assert.DeepEqual(t, s.Get("bad").Document().At(c.line, c.column), c.want)
+	}
+	fs := fsys.NewMem()
+	assert.NilError(t, fs.WriteFile("/bad.yaml", []byte("id: x\nna\n"), 0o644))
+	s, err := New(VirtualFS(fs, "/"))
+	assert.NilError(t, err)
+	assert.Assert(t, s.Get("bad").Document().Get("id").At(1, 1) == nil, "a query into a broken document reaches nothing")
+	assert.Assert(t, s.Get("missing").Document().At(1, 1) == nil)
 }
 
 // A value changed deep inside a list item rewrites that value alone: the item keeps its

@@ -132,7 +132,14 @@ func (e *YAMLError) Unwrap() error {
 var (
 	reYAMLLineColumn = regexp.MustCompile(`line (\d+):\s*column (\d+)`)
 	reYAMLLine       = regexp.MustCompile(`line (\d+)`)
+	reYAMLPlace      = regexp.MustCompile(`^yaml: (line \d+:\s*(column \d+:\s*)?)?`)
 )
+
+// problem is what yaml says is wrong, without the place it names: its line counts from
+// zero for some errors, and the YAMLError carries the place counted right.
+func problem(err error) error {
+	return errors.New(reYAMLPlace.ReplaceAllString(err.Error(), ""))
+}
 
 func parseYAMLError(err error) (line, column int) {
 	if err == nil {
@@ -208,7 +215,7 @@ func (s *Seer) loadYamlDocument(path string) (*yaml.Node, error) {
 			FilePath: path,
 			Line:     line,
 			Column:   column,
-			Err:      err,
+			Err:      problem(err),
 		}
 	}
 	if s.parsed != nil {
