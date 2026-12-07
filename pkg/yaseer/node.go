@@ -31,8 +31,38 @@ func (n *Query) Delete() *Query {
 	return n.child(op{kind: kindDelete})
 }
 
+// manyGets is how many gets a query lists before it indexes them.
+const manyGets = 8
+
 func (n *Query) Get(name string) *Query {
-	return n.child(op{kind: kindGetOrCreate, name: name})
+	n.seer.lock.Lock()
+	defer n.seer.lock.Unlock()
+	if n.getIndex != nil {
+		if q, ok := n.getIndex[name]; ok {
+			return q
+		}
+	} else {
+		for q := n.firstGet; q != nil; q = q.nextGet {
+			if q.op.name == name {
+				return q
+			}
+		}
+	}
+	q := n.child(op{kind: kindGetOrCreate, name: name})
+	n.gets++
+	switch {
+	case n.getIndex != nil:
+		n.getIndex[name] = q
+	case n.gets > manyGets:
+		n.getIndex = make(map[string]*Query, n.gets)
+		for k := n.firstGet; k != nil; k = k.nextGet {
+			n.getIndex[k.op.name] = k
+		}
+		n.getIndex[name] = q
+	default:
+		q.nextGet, n.firstGet = n.firstGet, q
+	}
+	return q
 }
 
 // Document reinterprets the last Get as a document boundary: it replaces that op

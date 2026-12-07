@@ -32,7 +32,11 @@ type FS interface {
 
 // Clean is name as every implementation keys it: rooted, slash-separated, cleaned.
 func Clean(name string) string {
-	return path.Clean("/" + strings.ReplaceAll(name, "\\", "/"))
+	name = strings.ReplaceAll(name, "\\", "/")
+	if !strings.HasPrefix(name, "/") {
+		name = "/" + name
+	}
+	return path.Clean(name)
 }
 
 // WalkFunc is called for every file and directory Walk visits.

@@ -208,35 +208,35 @@ func isResourceKind(kind string) bool {
 // at reads a value nested under a key — a reference is a block, so its id sits at
 // <field>/name rather than on the field itself.
 func (r compiled) at(segments ...string) string {
-	// A caller may hand a joined key — InboundBlocks yields "route/handler" — so the
-	// segments are flattened first. A field's identity IS its key joined, so the two
-	// spellings have to mean the same walk.
-	var flat []string
-	for _, seg := range segments {
-		flat = append(flat, strings.Split(seg, "/")...)
-	}
-	s, _ := valueAt(r.fields, flat...).(string)
+	// A caller may hand a joined key — InboundBlocks yields "route/handler" — and a
+	// field's identity IS its key joined, so valueAt walks both spellings the same.
+	s, _ := valueAt(r.fields, segments...).(string)
 	return s
 }
 
-// valueAt walks one level of an object per segment. An attribute's identity is its key
-// joined by "/", so `fieldValue(fields, "memory/embedder/name")` and this are the same
-// question asked two ways.
+// valueAt walks one level of an object per segment, and a segment holding "/" is a
+// joined key walked a level per part. An attribute's identity is its key joined by
+// "/", so `fieldValue(fields, "memory/embedder/name")` and this are the same question
+// asked two ways.
 func valueAt(fields map[string]any, segments ...string) any {
-	cur := fields
-	for _, seg := range segments[:len(segments)-1] {
-		next, ok := cur[seg].(map[string]any)
-		if !ok {
-			return nil
+	var cur any = fields
+	for _, seg := range segments {
+		for more := true; more; {
+			m, ok := cur.(map[string]any)
+			if !ok {
+				return nil
+			}
+			var head string
+			head, seg, more = strings.Cut(seg, "/")
+			cur = m[head]
 		}
-		cur = next
 	}
-	return cur[segments[len(segments)-1]]
+	return cur
 }
 
 // fieldValue reads a field by its identity — the key, joined.
 func fieldValue(fields map[string]any, field string) any {
-	return valueAt(fields, strings.Split(field, "/")...)
+	return valueAt(fields, field)
 }
 
 func (r compiled) str(key string) string {

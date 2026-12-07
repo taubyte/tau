@@ -17,11 +17,20 @@ type sub struct {
 }
 
 func (s sub) at(op, name string) (string, error) {
-	rel := path.Clean(strings.TrimLeft(strings.ReplaceAll(name, "\\", "/"), "/"))
-	if rel == ".." || strings.HasPrefix(rel, "../") {
+	name = strings.ReplaceAll(name, "\\", "/")
+	rel := path.Clean(strings.TrimLeft(name, "/"))
+	switch {
+	case rel == ".." || strings.HasPrefix(rel, "../"):
 		return "", pathError(op, name, fs.ErrPermission)
+	case rel == ".":
+		return s.dir, nil
+	case s.dir != "/":
+		return s.dir + "/" + rel, nil
+	case len(name) == len(rel)+1 && name[1:] == rel:
+		return name, nil
+	default:
+		return "/" + rel, nil
 	}
-	return path.Join(s.dir, rel), nil
 }
 
 func (s sub) Stat(name string) (fs.FileInfo, error) {

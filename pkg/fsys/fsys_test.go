@@ -182,3 +182,12 @@ func TestMemRefusesWhatAFilesystemRefuses(t *testing.T) {
 	assert.NilError(t, err)
 	assert.Assert(t, exists)
 }
+
+func TestCleaningACleanNameDoesNotAllocate(t *testing.T) {
+	if n := testing.AllocsPerRun(100, func() { fsys.Clean("/a/b.yaml") }); n != 0 {
+		t.Errorf("Clean allocated %v times", n)
+	}
+	for in, want := range map[string]string{"a/b": "/a/b", `a\b`: "/a/b", "/a/../b": "/b", "": "/"} {
+		assert.Equal(t, fsys.Clean(in), want)
+	}
+}

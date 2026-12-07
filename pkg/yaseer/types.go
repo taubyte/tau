@@ -106,6 +106,13 @@ type Query struct {
 	filePath string
 	line     int
 	column   int
+
+	// gets are the queries Get made from this one, kept so asking for one name twice
+	// hands back the query that already resolved it. A short list threads through
+	// nextGet, and a map takes over once it grows. Guarded by seer.lock.
+	firstGet, nextGet *Query
+	gets              int
+	getIndex          map[string]*Query
 }
 
 type Batch struct {
