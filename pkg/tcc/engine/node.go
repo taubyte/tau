@@ -718,7 +718,7 @@ func loadRead(n *Node, query *yaseer.Query, w walk, claimed ...map[string]bool) 
 // declaration arriving at the same key.
 func mergeInto(into, from object.Object[object.Refrence]) {
 	for key, val := range from.Flat() {
-		if child, err := from.Fetch(key); err == nil {
+		if child, err := from.At(key); err == nil {
 			existing, err := into.CreatePath(key)
 			if err != nil {
 				continue
@@ -833,7 +833,7 @@ func loadChildren(n *Node, obj object.Object[object.Refrence], query *yaseer.Que
 		}
 		// Merge, never replace: two declarations can land at one key, and adding over
 		// the top kept only whichever ran second.
-		if into, err := obj.Fetch(match); err == nil {
+		if into, err := obj.At(match); err == nil {
 			mergeInto(into, cobj)
 			return nil
 		}
@@ -888,7 +888,7 @@ func loadChildren(n *Node, obj object.Object[object.Refrence], query *yaseer.Que
 
 func requireEntries(itm *Node, obj object.Object[object.Refrence], at *yaseer.Query) error {
 	name := literalOf(itm.Match)
-	group, err := obj.Fetch(name)
+	group, err := obj.At(name)
 	if err != nil {
 		return errorWithLocation(at, "required group '%s'", name)
 	}

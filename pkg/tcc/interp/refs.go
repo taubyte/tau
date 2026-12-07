@@ -201,7 +201,7 @@ func (r *resolveRefs) resolveGroups(ct transform.Context[object.Refrence], scope
 			continue
 		}
 
-		groupObj, err := scope.Fetch(groupKey)
+		groupObj, err := scope.At(groupKey)
 		if err == object.ErrNotExist {
 			continue
 		}

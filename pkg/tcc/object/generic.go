@@ -101,6 +101,14 @@ func (o *object[T]) Fetch(path ...string) (Object[T], error) {
 	return co, nil
 }
 
+func (o *object[T]) At(name string) (Object[T], error) {
+	child, err := o.getObjectByName(name)
+	if err != nil {
+		return nil, err
+	}
+	return child, nil
+}
+
 func (o *object[T]) CreatePath(path ...string) (Object[T], error) {
 	co := o
 	for _, p := range path {

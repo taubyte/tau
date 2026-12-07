@@ -112,7 +112,7 @@ func (r *decompileRefs) Process(ct transform.Context[object.Refrence], scope obj
 			continue
 		}
 
-		groupObj, err := scope.Fetch(groupKey)
+		groupObj, err := scope.At(groupKey)
 		if err == object.ErrNotExist {
 			continue
 		}
@@ -224,7 +224,7 @@ func invertNestedRefs(inst object.Object[object.Refrence], children, groups []*e
 		if len(inner) == 0 {
 			continue
 		}
-		entries, err := inst.Fetch(key)
+		entries, err := inst.At(key)
 		if err == object.ErrNotExist {
 			continue
 		}
@@ -262,7 +262,7 @@ func buildIdToPathMap(ct transform.Context[object.Refrence], containers []string
 	}
 	var walk func(o object.Object[object.Refrence], scope string)
 	walk = func(o object.Object[object.Refrence], scope string) {
-		if groupObj, err := o.Fetch(group); err == nil {
+		if groupObj, err := o.At(group); err == nil {
 			for _, id := range groupObj.Children() {
 				if name, err := groupObj.Child(id).GetString(nameField); err == nil {
 					paths[id] = path.Join(scope, name)
@@ -270,12 +270,12 @@ func buildIdToPathMap(ct transform.Context[object.Refrence], containers []string
 			}
 		}
 		for _, c := range containers {
-			scopes, err := o.Fetch(c)
+			scopes, err := o.At(c)
 			if err != nil {
 				continue
 			}
 			for _, id := range scopes.Children() {
-				inner, err := scopes.Fetch(id)
+				inner, err := scopes.At(id)
 				if err != nil {
 					continue
 				}
@@ -363,7 +363,7 @@ type decompileApps struct {
 
 func (a *decompileApps) Process(ct transform.Context[object.Refrence], o object.Object[object.Refrence]) (object.Object[object.Refrence], error) {
 	for _, container := range a.containers {
-		apps, err := o.Fetch(container)
+		apps, err := o.At(container)
 		if err == object.ErrNotExist {
 			continue
 		}
@@ -405,7 +405,7 @@ type decompileResource struct {
 }
 
 func (ri *decompileResource) Process(ct transform.Context[object.Refrence], o object.Object[object.Refrence]) (object.Object[object.Refrence], error) {
-	groupObj, err := o.Fetch(ri.groupKey)
+	groupObj, err := o.At(ri.groupKey)
 	if err == object.ErrNotExist {
 		return o, nil
 	}
@@ -459,7 +459,7 @@ func applyNestedInverse(inst object.Object[object.Refrence], children, groups []
 		if g.Sequence {
 			continue
 		}
-		groupObj, err := inst.Fetch(key)
+		groupObj, err := inst.At(key)
 		if err == object.ErrNotExist {
 			continue
 		}

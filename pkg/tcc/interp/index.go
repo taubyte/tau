@@ -237,7 +237,7 @@ func (gi *groupIndexer) Process(ct transform.Context[object.Refrence], config ob
 		scope = scopeOf(configRoot, config, gi.containers)
 	}
 
-	groupObj, err := config.Fetch(gi.groupKey)
+	groupObj, err := config.At(gi.groupKey)
 	if err == object.ErrNotExist {
 		return config, nil
 	}
@@ -261,7 +261,7 @@ func (gi *groupIndexer) Process(ct transform.Context[object.Refrence], config ob
 		if !keyedByIdentity(gi.iter, gi.idField, id) {
 			continue
 		}
-		instObj, err := groupObj.Fetch(id)
+		instObj, err := groupObj.At(id)
 		if err != nil {
 			return nil, fmt.Errorf("fetching %s object for %s failed with %w", gi.groupKey, id, err)
 		}
@@ -310,12 +310,12 @@ func appendLink(index object.Object[object.Refrence], key, val string) {
 // level, since scopes nest and of either kind.
 func scopeOf(from, target object.Object[object.Refrence], containers []string) ScopeChain {
 	for _, container := range containers {
-		scopes, err := from.Fetch(container)
+		scopes, err := from.At(container)
 		if err != nil {
 			continue
 		}
 		for _, id := range scopes.Children() {
-			scope, err := scopes.Fetch(id)
+			scope, err := scopes.At(id)
 			if err != nil {
 				continue
 			}
@@ -334,18 +334,18 @@ func scopeOf(from, target object.Object[object.Refrence], containers []string) S
 // locateIn is the chain from a scope down to where a resource of group with id
 // lives, searching every container at every level.
 func locateIn(from object.Object[object.Refrence], group, id string, containers []string) (ScopeChain, bool) {
-	if g, err := from.Fetch(group); err == nil {
-		if _, err := g.Fetch(id); err == nil {
+	if g, err := from.At(group); err == nil {
+		if _, err := g.At(id); err == nil {
 			return nil, true
 		}
 	}
 	for _, container := range containers {
-		scopes, err := from.Fetch(container)
+		scopes, err := from.At(container)
 		if err != nil {
 			continue
 		}
 		for _, sid := range scopes.Children() {
-			scope, err := scopes.Fetch(sid)
+			scope, err := scopes.At(sid)
 			if err != nil {
 				continue
 			}

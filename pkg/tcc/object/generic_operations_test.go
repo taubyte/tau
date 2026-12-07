@@ -154,3 +154,20 @@ func TestObject_Flat(t *testing.T) {
 	childFlat := flat["child"].(map[string]any)
 	assert.Equal(t, childFlat["childAttr"].(string), "childValue")
 }
+
+func TestAtIsFetchOfOneName(t *testing.T) {
+	root := New[Refrence]()
+	child, err := root.CreatePath("a")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, err := root.At("a"); err != nil || got != child {
+		t.Errorf("At(a) = %v, %v; want the child", got, err)
+	}
+	if got, err := root.At("b"); err != ErrNotExist || got != nil {
+		t.Errorf("At(b) = %v, %v; want nothing", got, err)
+	}
+	if n := testing.AllocsPerRun(100, func() { root.At("a") }); n != 0 {
+		t.Errorf("At allocated %v times", n)
+	}
+}

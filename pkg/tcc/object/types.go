@@ -32,6 +32,9 @@ type Object[T DataTypes] interface {
 	Child(any) Selector[T]
 	CreatePath(path ...string) (Object[T], error)
 	Fetch(path ...string) (Object[T], error)
+	// At is Fetch of one name, which a variadic call through this interface cannot be
+	// without allocating its argument.
+	At(name string) (Object[T], error)
 	Set(string, T)
 	Get(string) T
 	GetString(string) (string, error)

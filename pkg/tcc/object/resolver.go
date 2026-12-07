@@ -16,7 +16,7 @@ func (r *resolver[T]) Resolve(path ...string) (Object[T], error) {
 	var err error
 	cur := r.root
 	for _, p := range path {
-		cur, err = cur.Fetch(p)
+		cur, err = cur.At(p)
 		if err != nil {
 			return nil, err
 		}

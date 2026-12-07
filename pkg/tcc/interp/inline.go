@@ -171,7 +171,7 @@ func resourceIn(root *engine.Node, obj Object, at, kind, id string) (Object, err
 	held := obj
 	// The same wrapper Flat() is unwrapped for: a compiled object nests everything
 	// under the project.
-	if inner, err := obj.Fetch(ProjectKey); err == nil {
+	if inner, err := obj.At(ProjectKey); err == nil {
 		held = inner
 	}
 	containers := ContainerKeys(root)
@@ -186,7 +186,7 @@ func resourceIn(root *engine.Node, obj Object, at, kind, id string) (Object, err
 		}
 		held = inner
 	}
-	byID, err := held.Fetch(kind)
+	byID, err := held.At(kind)
 	if err != nil {
 		return nil, fmt.Errorf("kind %q: %w", kind, err)
 	}
@@ -202,12 +202,12 @@ func resourceIn(root *engine.Node, obj Object, at, kind, id string) (Object, err
 
 func containerNamed(held Object, containers []string, nameField, name string) Object {
 	for _, key := range containers {
-		group, err := held.Fetch(key)
+		group, err := held.At(key)
 		if err != nil {
 			continue
 		}
 		for _, id := range group.Children() {
-			inst, err := group.Fetch(id)
+			inst, err := group.At(id)
 			if err != nil {
 				continue
 			}
