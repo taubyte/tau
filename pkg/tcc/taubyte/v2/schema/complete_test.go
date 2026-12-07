@@ -147,6 +147,47 @@ func TestADocumentThatDoesNotParseSaysWhere(t *testing.T) {
 	assert.Assert(t, !strings.Contains(err.Error(), "required attribute"), err.Error())
 }
 
+// A compile error names the file and the field: a reference that names nothing, which
+// the compile meets where it has no source, as much as a value the loader refused.
+func TestACompileErrorNamesItsFileAndField(t *testing.T) {
+	type compileCase struct {
+		file, was, is string
+		field         []string
+		reference     bool
+	}
+	for _, c := range []compileCase{
+		{"/function/checkout.yaml", "package: paylib\n", "package: nothing-here\n", []string{"package"}, true},
+		{"/namespace/shop/function/notify.yaml", "package: notify-code\n", "package: nothing\n", []string{"package"}, true},
+		{"/function/checkout.yaml", "timeout: 20s\n", "timeout: banana\n", []string{"execution", "timeout"}, false},
+		{"/function/checkout.yaml", "package: paylib\n", "", []string{"package"}, false},
+	} {
+		t.Run(c.file+" "+c.is, func(t *testing.T) {
+			fs := fsys.NewMem()
+			assert.NilError(t, copyTree(fs, "../fixtures/basic", "/"))
+			was, err := fs.ReadFile(c.file)
+			assert.NilError(t, err)
+			assert.Assert(t, strings.Contains(string(was), c.was))
+			assert.NilError(t, fs.WriteFile(c.file, []byte(strings.Replace(string(was), c.was, c.is, 1)), 0o644))
+			s, err := schema.NewSession(fs, "/")
+			assert.NilError(t, err)
+
+			_, err = s.Validate(context.Background(), schema.CompileOptions{Project: testProject, Branch: "main"})
+			var at *engine.LocatedError
+			assert.Assert(t, errors.As(err, &at), "%v", err)
+			assert.Equal(t, at.File, c.file, "%v", err)
+			assert.DeepEqual(t, at.Field, c.field)
+			if !c.reference {
+				return
+			}
+			err = schema.Locate(errors.Unwrap(at))
+			assert.Assert(t, errors.As(err, &at), "%v", err)
+			assert.Equal(t, at.File, c.file, "without a session, from the address alone")
+		})
+	}
+	plain := errors.New("plain")
+	assert.Equal(t, schema.Locate(plain), plain)
+}
+
 func TestValidateFieldChecksAReferenceWhereItLooks(t *testing.T) {
 	s := scoped(t)
 	fn := []string{"function", "checkout"}

@@ -236,3 +236,16 @@ func TestAQueryNamesTheDocumentThatDoesNotParse(t *testing.T) {
 	assert.NilError(t, s.Get("good").Document().Get("id").Unreadable())
 	assert.NilError(t, s.Get("good").Document().Get("nope").Unreadable(), "absent is no parse error")
 }
+
+func TestAQuerySaysItsPathInsideItsDocument(t *testing.T) {
+	fs := fsys.NewMem()
+	assert.NilError(t, fs.MkdirAll("/function", 0o755))
+	assert.NilError(t, fs.WriteFile("/function/f.yaml", []byte("execution:\n    timeout: 5s\n"), 0o644))
+	s, err := New(VirtualFS(fs, "/"))
+	assert.NilError(t, err)
+
+	assert.DeepEqual(t, s.Get("function").Get("f").Get("execution").Get("timeout").Keys(), []string{"execution", "timeout"})
+	assert.Assert(t, s.Get("function").Get("f").Keys() == nil, "the document itself is at no key")
+	assert.Assert(t, s.Get("function").Keys() == nil, "a folder is in no document")
+	assert.Assert(t, s.Get("function").Get("f").Get("nope").Keys() == nil, "what does not resolve has no path")
+}

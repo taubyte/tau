@@ -205,12 +205,23 @@ export interface SerializedResource {
 
 /** A repo-relative wasm error carrying the source position it was found at, so
  *  a caller attributes it to a file without substring-matching the message. */
+/** A failure as the wasm reports it: what went wrong, and where when it knows. */
+export interface LocatedFailure {
+  error: string;
+  file?: string;
+  line?: number;
+  column?: number;
+  field?: string[];
+}
+
 export class TccError extends Error {
   constructor(
     message: string,
     readonly file?: string,
     readonly line?: number,
     readonly column?: number,
+    /** The authored path of the value at fault, from its document. */
+    readonly field?: string[],
   ) {
     super(message);
     this.name = "TccError";
@@ -218,7 +229,7 @@ export class TccError extends Error {
 }
 
 export interface TccGlobal {
-  compile(fs: SyncFs, opts?: ViewsOptions): ProjectCompileResult | { error: string; file?: string; line?: number; column?: number };
+  compile(fs: SyncFs, opts?: ViewsOptions): ProjectCompileResult | LocatedFailure;
   decompile(obj: unknown, fs: SyncFs): null | { error: string };
   /** The config JSON Schema (Draft 2020-12), generated from this wasm's own DSL. */
   schema(): Record<string, unknown> | { error: string };
@@ -290,8 +301,8 @@ export interface SessionBinding {
 
 function orThrow<T>(r: T | { error: string }): T {
   if (r && typeof r === "object" && "error" in r) {
-    const e = r as { error: string; file?: string; line?: number; column?: number };
-    throw new TccError(e.error, e.file, e.line, e.column);
+    const e = r as LocatedFailure;
+    throw new TccError(e.error, e.file, e.line, e.column, e.field);
   }
   return r as T;
 }

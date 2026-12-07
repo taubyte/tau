@@ -58,6 +58,9 @@ func errFrom(err error) any {
 	switch {
 	case errors.As(err, &le) && le.File != "":
 		located(o, le.File, le.Line, le.Column)
+		if le.Field != nil {
+			o.Set("field", toJS(le.Field))
+		}
 	case errors.As(err, &bad):
 		located(o, bad.FilePath, bad.Line, bad.Column)
 	}

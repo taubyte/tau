@@ -32,7 +32,7 @@ export async function compile(
 ): Promise<ProjectCompileResult> {
   const tcc = await loadWasm(assets);
   const res = tcc.compile(makeSyncFs(await hydrate(fs, dir)), opts);
-  if ("error" in res) throw new TccError(res.error, res.file, res.line, res.column);
+  if ("error" in res) throw new TccError(res.error, res.file, res.line, res.column, res.field);
   return res;
 }
 

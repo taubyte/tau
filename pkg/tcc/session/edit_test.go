@@ -1,9 +1,13 @@
 package session
 
 import (
+	"errors"
+	"fmt"
 	"testing"
 
 	"github.com/taubyte/tau/pkg/fsys"
+	"github.com/taubyte/tau/pkg/tcc/engine"
+	"github.com/taubyte/tau/pkg/tcc/interp"
 	"gotest.tools/v3/assert"
 )
 
@@ -231,4 +235,27 @@ func TestResGroupThroughNestedScopes(t *testing.T) {
 	assert.Equal(t, s.resGroup([]string{"apps", "a", "apps", "b", "config"}), "apps")
 	assert.Equal(t, s.resGroup([]string{"apps", "a", "apps", "b", "job", "config"}), "job")
 	assert.Equal(t, s.resGroup([]string{"apps", "a", "apps", "b"}), "apps")
+}
+
+// A reference the compile could not resolve comes back as its resource and field, and
+// the session finds the document.
+func TestLocatePlacesAReferenceByItsResource(t *testing.T) {
+	s := newSession(t, fullBindings(), map[string]string{"/apps/a/config.yaml": "id: a\n", "/apps/a/job/near.yaml": "id: n\n"})
+	ref := &interp.ReferenceError{Kind: "job", Scope: "a", Name: "near", Field: []string{"target", "name"}, Err: errors.New("no job")}
+
+	var at *engine.LocatedError
+	assert.Assert(t, errors.As(s.Locate(fmt.Errorf("compiling: %w", ref)), &at))
+	assert.Equal(t, at.File, "/apps/a/job/near.yaml")
+	assert.DeepEqual(t, at.Field, []string{"target", "name"})
+	assert.ErrorContains(t, at, "no job")
+
+	for _, unplaced := range []*interp.ReferenceError{
+		{Kind: "nothing", Name: "near", Err: errors.New("x")},
+		{Kind: "job", Err: errors.New("x")},
+	} {
+		assert.Equal(t, s.Locate(unplaced), error(unplaced))
+	}
+	plain := errors.New("plain")
+	assert.Equal(t, s.Locate(plain), plain)
+	assert.NilError(t, s.Locate(nil))
 }

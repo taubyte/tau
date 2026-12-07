@@ -52,6 +52,8 @@ func (r *resolveRefs) refsOf(n *engine.Node) []refAttr {
 type refAttr struct {
 	// segments is the compiled key, one level of the object per entry.
 	segments []string
+	// authored is where it is written, for an error to point at.
+	authored []string
 	// list says the field holds MANY names rather than one — which is the attribute's
 	// own type, not a second thing to declare.
 	list bool
@@ -122,6 +124,18 @@ func (v mapValues) at(segments []string) any {
 	return cur[segments[len(segments)-1]]
 }
 
+// ReferenceError is a reference naming nothing where it looks, said with the resource
+// that wrote it: its kind, the scope it sits in and its name, and the field.
+type ReferenceError struct {
+	Kind, Scope, Name string
+	Field             []string
+	Err               error
+}
+
+func (e *ReferenceError) Error() string { return e.Err.Error() }
+
+func (e *ReferenceError) Unwrap() error { return e.Err }
+
 // holder is what wrote a reference the walk meets: a resource, or an entry of one of
 // its groups or lists, and the blocks between that and the attribute. from is empty at
 // a scope, where every instance met is a resource.
@@ -129,6 +143,9 @@ type holder struct {
 	from, in, entry string
 	ordered         bool
 	blocks          []string
+	// kind and res are the resource's, for an error to say whose reference it was.
+	kind string
+	res  object.Selector[object.Refrence]
 }
 
 // group is where a group under this holder sits, from the resource.
@@ -147,7 +164,16 @@ func (h holder) block(key string) holder {
 }
 
 func (h holder) entryOf(group, key string, ordered bool) holder {
-	return holder{from: h.from, in: h.group(group), entry: key, ordered: ordered}
+	return holder{from: h.from, in: h.group(group), entry: key, ordered: ordered, kind: h.kind, res: h.res}
+}
+
+// authored is where a field is written, from the resource's document.
+func (h holder) authored(field []string) []string {
+	var out []string
+	if h.in != "" {
+		out = append(strings.Split(h.in, "/"), h.entry)
+	}
+	return append(append(out, h.blocks...), field...)
 }
 
 func (h holder) field(segments []string) string {
@@ -228,7 +254,7 @@ func (r *resolveRefs) resolveGroups(ct transform.Context[object.Refrence], scope
 			if !keyedByIdentity(iter, r.idField, instName) {
 				continue
 			}
-			at := holder{from: instName}
+			at := holder{from: instName, kind: groupKey, res: groupObj.Child(instName)}
 			if h.from != "" {
 				// Under a key a container's resources share, those are not entries.
 				if heldUnder(r.groups, r.idField, groupKey, instName) {
@@ -353,6 +379,16 @@ func (r *resolveRefs) follow(ct transform.Context[object.Refrence], names []stri
 	}
 }
 
+// nameOf is what the resource at res is called.
+func (r *resolveRefs) nameOf(res object.Selector[object.Refrence]) string {
+	o, err := res.Object()
+	if err != nil {
+		return ""
+	}
+	name, _ := o.Get(r.nameField).(string)
+	return name
+}
+
 // keyRefOf is the reference an iterator's key is, when its entries are filed under
 // what they point at.
 func keyRefOf(iter *engine.Node) (engine.RefSpec, bool) {
@@ -371,7 +407,12 @@ func refAttrsOf(attrs []*engine.Attribute) []refAttr {
 		if !ok {
 			continue
 		}
-		out = append(out, refAttr{segments: engine.CompiledSegments(a), list: a.Type == engine.TypeStringSlice, spec: spec})
+		segments := engine.CompiledSegments(a)
+		authored := engine.AuthoredPath(a)
+		if authored == nil {
+			authored = segments
+		}
+		out = append(out, refAttr{segments: segments, authored: authored, list: a.Type == engine.TypeStringSlice, spec: spec})
 	}
 	return out
 }
@@ -425,7 +466,8 @@ func (r *resolveRefs) resolveRefAttr(ct transform.Context[object.Refrence], sel 
 		scope, name := engine.RefPath(own, written)
 		id, err := utils.ResolveName(ct.Store(), scope, ra.spec.Group, name)
 		if err != nil {
-			return fmt.Errorf("resolving %s: %w", ra.name(), err)
+			return &ReferenceError{Kind: h.kind, Scope: own, Name: r.nameOf(h.res), Field: h.authored(ra.authored),
+				Err: fmt.Errorf("resolving %s: %w", ra.name(), err)}
 		}
 		ids = append(ids, id)
 		if h.from != "" {

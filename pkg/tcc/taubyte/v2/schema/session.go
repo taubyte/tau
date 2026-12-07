@@ -65,6 +65,16 @@ func NewSessionIn(fs fsys.FS, dir string, r Regions) (*Session, error) {
 // owns a private filesystem.
 func AdoptSession(fs fsys.FS) (*Session, error) { return session.Adopt(fs, bindings) }
 
+// Locate is Session.Locate for a compile no session ran: where a document is follows
+// from its address alone.
+func Locate(err error) error {
+	s, e := AdoptSession(fsys.NewMem())
+	if e != nil {
+		return err
+	}
+	return s.Locate(err)
+}
+
 func v2CompilerFor(fs fsys.FS, o session.CompileOptions) (*interp.Compiler, error) {
 	opts := []Option{WithVirtual(fs, "/")}
 	if o.Branch != "" {

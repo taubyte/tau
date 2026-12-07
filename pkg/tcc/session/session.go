@@ -341,7 +341,27 @@ func (s *Session) Compile(ctx context.Context, opts CompileOptions) (interp.Obje
 	if err != nil {
 		return nil, nil, err
 	}
-	return c.Compile(ctx)
+	obj, validations, err := c.Compile(ctx)
+	return obj, validations, s.Locate(err)
+}
+
+// Locate says where a compile error is written when the compile could only say whose it
+// was: a reference naming nothing comes back from the compile as its resource and field,
+// and this finds the resource's document.
+func (s *Session) Locate(err error) error {
+	var ref *interp.ReferenceError
+	if !errors.As(err, &ref) {
+		return err
+	}
+	res, e := s.Address(ref.Kind, ref.Name, ref.Scope)
+	if e != nil {
+		return err
+	}
+	at, e := s.Location(res)
+	if e != nil {
+		return err
+	}
+	return &engine.LocatedError{File: "/" + at, Field: ref.Field, Err: err}
 }
 
 // Authored is the configuration as it was WRITTEN — no lowerings applied. It is what an
@@ -352,7 +372,8 @@ func (s *Session) Authored(ctx context.Context, opts CompileOptions) (interp.Obj
 	if err != nil {
 		return nil, nil, err
 	}
-	return c.Authored(ctx)
+	obj, validations, err := c.Authored(ctx)
+	return obj, validations, s.Locate(err)
 }
 
 // Validate compiles for diagnostics only, validating what runs: a lowering that

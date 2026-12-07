@@ -531,11 +531,8 @@ func setAttributes(n *Node, obj object.Object[object.Refrence], query *yaseer.Qu
 	if len(n.Attributes) == 0 {
 		return nil
 	}
-	// A document that does not parse has no attributes to miss: its first required one
-	// would be reported absent, and the syntax error nowhere.
-	var bad *yaseer.YAMLError
-	if errors.As(query.Unreadable(), &bad) {
-		return located(bad.FilePath, bad.Line, bad.Column, bad.Err)
+	if err := unparsed(query); err != nil {
+		return err
 	}
 
 	for _, attr := range n.Attributes {
@@ -596,15 +593,12 @@ func setAttributes(n *Node, obj object.Object[object.Refrence], query *yaseer.Qu
 		// A value present but of the wrong type is a mistake: coercion already accepted
 		// every difference of mere notation.
 		if err != nil && present && hasScalar(origAq) {
-			filePath, line, column := origAq.Location()
-			return located(filePath, line, column,
-				fmt.Errorf("attribute '%s' has a value of the wrong type", requiredName(attr, path, resolves, query)))
+			return locatedValue(origAq, fmt.Errorf("attribute '%s' has a value of the wrong type", requiredName(attr, path, resolves, query)))
 		}
 
 		if err != nil {
 			if attr.Required || requiredHere(n, attr, query) {
-				filePath, line, column := aq.Location()
-				return located(filePath, line, column, fmt.Errorf("required attribute '%s'", requiredName(attr, path, resolves, query)))
+				return locatedMissing(aq, path, fmt.Errorf("required attribute '%s'", requiredName(attr, path, resolves, query)))
 			}
 			if attr.Default != nil && defaultHere(n, attr, query) {
 				switch o := obj.(type) {
@@ -617,20 +611,17 @@ func setAttributes(n *Node, obj object.Object[object.Refrence], query *yaseer.Qu
 
 		if (attr.Required || requiredHere(n, attr, query)) && isBlank(val) {
 			// Present but empty: an empty list says nothing.
-			filePath, line, column := aq.Location()
-			return located(filePath, line, column, fmt.Errorf("required attribute '%s' is empty", requiredName(attr, path, resolves, query)))
+			return locatedValue(aq, fmt.Errorf("required attribute '%s' is empty", requiredName(attr, path, resolves, query)))
 		}
 
 		if attr.Validator != nil {
 			if err = attr.Validator(val); err != nil {
-				filePath, line, column := aq.Location()
-				return located(filePath, line, column, err)
+				return locatedValue(aq, err)
 			}
 		}
 
 		if err := notBelow(n, attr, val, query, w); err != nil {
-			filePath, line, column := aq.Location()
-			return located(filePath, line, column, err)
+			return locatedValue(aq, err)
 		}
 
 		switch o := obj.(type) {
@@ -962,6 +953,9 @@ func requireEntries(itm *Node, obj object.Object[object.Refrence], at *yaseer.Qu
 	name := literalOf(itm.Match)
 	group, err := obj.At(name)
 	if err != nil {
+		if err := unparsed(at); err != nil {
+			return err
+		}
 		return errorWithLocation(at, "required group '%s'", name)
 	}
 	if len(group.Children()) == 0 {

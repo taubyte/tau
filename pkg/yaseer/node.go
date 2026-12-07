@@ -221,6 +221,22 @@ func (f failed) Error() string { return f.prefix + f.err.Error() }
 
 func (f failed) Unwrap() error { return f.err }
 
+// Keys is the path the query takes inside the document it reaches, from that document's
+// root; nil when it reaches no document.
+func (n *Query) Keys() []string {
+	n.seer.lock.Lock()
+	defer n.seer.lock.Unlock()
+	if _, _, err := n.resolve(false); err != nil {
+		return nil
+	}
+	var keys []string
+	for q := n; q.parent != nil && q.parent.node.this != nil; q = q.parent {
+		keys = append(keys, q.op.name)
+	}
+	slices.Reverse(keys)
+	return keys
+}
+
 // Unreadable is the parse error of a document the query passes through, nil when every
 // document on its way parses or it reaches none.
 func (n *Query) Unreadable() error {

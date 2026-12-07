@@ -107,6 +107,14 @@ test("a compile that fails where a file says so throws a TccError naming it", as
     assert.ok(e instanceof TccError, String(e));
     assert.equal(e.file, path);
     assert.ok((e.line ?? 0) > 0);
+    assert.deepEqual(e.field, ["execution", "timeout"]);
+    return true;
+  });
+  write(files, path, body.replace(/package: \S+/, "package: nothing-here"));
+  await assert.rejects(compile(memFs(files), "/", { branch: "main" }), (e: unknown) => {
+    assert.ok(e instanceof TccError, String(e));
+    assert.equal(e.file, path, "a reference naming nothing is placed in its file");
+    assert.deepEqual(e.field, ["package"]);
     return true;
   });
 });

@@ -25,7 +25,7 @@ func Compile(fs fsys.FS, branch, project string, cut Cut) (*CompileResult, error
 	// uneditable resources into what was written.
 	obj, loweredObj, validations, err := c.AuthoredAndCompiled(context.Background())
 	if err != nil {
-		return nil, err
+		return nil, schema.Locate(err)
 	}
 	lowered := loweredObj.Flat()
 	flat := obj.Flat()

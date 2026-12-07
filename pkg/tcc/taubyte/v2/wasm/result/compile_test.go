@@ -3,13 +3,15 @@ package result_test
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io/fs"
 	"path/filepath"
 	"sort"
+	"strings"
 	"testing"
 
-	"github.com/taubyte/tau/pkg/fsys"
+	"github.com/taubyte/tau/pkg/tcc/engine"
 	"github.com/taubyte/tau/pkg/tcc/interp"
 	"github.com/taubyte/tau/pkg/tcc/taubyte/v2/schema"
 	"github.com/taubyte/tau/pkg/tcc/taubyte/v2/wasm/result"
@@ -164,10 +166,23 @@ func unordered(notes []result.Finding) []string {
 }
 
 func TestCompileRefusesBrokenConfig(t *testing.T) {
-	fs := fsys.NewMem()
-	assert.NilError(t, fs.WriteFile("/project.yaml", []byte("name: [unclosed"), 0o644))
-	_, err := result.Compile(fs, "main", schema.UnissuedProject, result.NoRegions{})
-	assert.ErrorContains(t, err, "")
+	in := files(t)
+	in["project.yaml"] = "name: [unclosed"
+	_, err := result.Compile(memFs(t, in), "main", schema.UnissuedProject, result.NoRegions{})
+	var at *engine.LocatedError
+	assert.Assert(t, errors.As(err, &at), "%v", err)
+	assert.Equal(t, at.File, "/project.yaml")
+}
+
+// The page compiles with no session, and a reference naming nothing is still placed.
+func TestAReferenceNamingNothingIsPlaced(t *testing.T) {
+	in := files(t)
+	in["function/checkout.yaml"] = strings.Replace(in["function/checkout.yaml"], "package: paylib\n", "package: nothing-here\n", 1)
+	_, err := result.Compile(memFs(t, in), "main", schema.UnissuedProject, result.NoRegions{})
+	var at *engine.LocatedError
+	assert.Assert(t, errors.As(err, &at), "%v", err)
+	assert.Equal(t, at.File, "/function/checkout.yaml")
+	assert.DeepEqual(t, at.Field, []string{"package"})
 }
 
 // A project refused for more than one reason is refused for the same one every time.
