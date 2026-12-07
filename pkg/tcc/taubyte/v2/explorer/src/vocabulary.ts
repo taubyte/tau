@@ -267,7 +267,7 @@ function detailMarkup(): string {
       ? verbs
           .map(
             (v) =>
-              `<span class="verb ${esc(v.effect)}" title="${esc(v.effect)}${v.delivered ? ", delivered: the platform hands the work over" : ""}">${esc(v.name)}</span>`,
+              `<span class="verb"${v.delivered ? ` title="delivered: the platform hands the work over"` : ""}>${esc(v.name)}</span>`,
           )
           .join("")
       : `<span class="hint">Nothing reaches a ${esc(k.group)} by access, and that absence is the statement.</span>`,

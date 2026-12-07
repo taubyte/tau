@@ -1,0 +1,5 @@
+name: unreached
+description: a function whose access entries name databases the project does not have - one by its label, one by a path
+environments:
+    prod:
+        branches: ["*"]

@@ -716,9 +716,9 @@ the artifact rather than of the config.
 
 ## 10. Two rules learned the hard way
 
-**Declare a thing once, on the thing.** A kind's verbs are `Ops(ReadOp("get"),
-WriteOp("put"))` on the kind itself, and the access block, the load-time check, the
-JSON-Schema enum and the effect classes are all read back off it. A parallel table
+**Declare a thing once, on the thing.** A kind's verbs are `Ops(Op("get"),
+Op("put"))` on the kind itself, and the access block, the load-time check and the
+JSON-Schema enum are all read back off it. A parallel table
 listing kinds and their verbs drifts the day someone adds a verb.
 
 A check that needs a second resource is declared the same way: `checks(...)` on the kind

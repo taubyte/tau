@@ -2,10 +2,8 @@
 // browser — the same compiler the Go tests use, over the same schema declaration.
 // Nothing here reimplements the DSL; if a field compiles here it compiles on a node.
 
-export type Effect = "read" | "write" | "admin";
 export interface Verb {
   name: string;
-  effect: Effect;
   // the platform hands the work over, rather than the resource going to get it — a
   // container consuming one of these needs a port for the items to land on
   delivered: boolean;
@@ -79,8 +77,6 @@ export interface Relation {
   to: string;
   kind: string;
   verb: string;
-  /** read | write | admin for a use; empty for a reference, which grants nothing. */
-  effect?: string;
   class: "use" | "handoff" | "policy" | "reference";
 }
 

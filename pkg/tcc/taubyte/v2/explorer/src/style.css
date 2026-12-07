@@ -1,7 +1,7 @@
 :root {
   --bg: #fbfbfa; --fg: #1a1a18; --mut: #6f6e69; --line: #e2e0da; --card: #fff;
   --code: #f4f3ef; --acc: #b4531f;
-  --read: #2563eb; --write: #be123c; --admin: #9333ea;
+  --use: #2563eb; --err: #be123c;
   --internet: #7c3aed; --trigger: #0891b2; --compute: #0f766e; --data: #b45309; --code-cat: #64748b;
   --sb: rgba(0, 0, 0, .16); --sb-on: rgba(0, 0, 0, .3);
 }
@@ -9,7 +9,7 @@
   :root {
     --bg: #141418; --fg: #e9e7e2; --mut: #97948c; --line: #2b2b32; --card: #1c1c21;
     --code: #212127; --acc: #e8905a;
-    --read: #7cadf5; --write: #f4788f; --admin: #c084fc;
+    --use: #7cadf5; --err: #f4788f;
     --internet: #b191f7; --trigger: #56c7de; --compute: #4fd0c1; --data: #e0a458; --code-cat: #9aa5b4;
     --sb: rgba(255, 255, 255, .14); --sb-on: rgba(255, 255, 255, .28);
   }
@@ -40,7 +40,7 @@ code, pre, textarea, .fields { font-family: ui-monospace, SFMono-Regular, Menlo,
 }
 .tabs button.on { background: var(--fg); color: var(--bg); border-color: var(--fg); }
 .err {
-  margin-top: .8rem; border-left: 3px solid var(--write); background: var(--code);
+  margin-top: .8rem; border-left: 3px solid var(--err); background: var(--code);
   padding: .6rem .9rem; border-radius: 0 5px 5px 0; font-size: .85rem;
 }
 .err pre { margin: .3rem 0 0; white-space: pre-wrap; }
@@ -95,8 +95,7 @@ code, pre, textarea, .fields { font-family: ui-monospace, SFMono-Regular, Menlo,
 /* graph */
 .legend { display: flex; align-items: center; gap: 1rem; font-size: .8rem; color: var(--mut); margin-bottom: .5rem; }
 .legend .sw { display: inline-block; width: 18px; height: 3px; border-radius: 2px; margin-right: .35rem; vertical-align: middle; }
-.legend .sw.read { background: var(--read); }
-.legend .sw.write { background: var(--write); }
+.legend .sw.use { background: var(--use); }
 .legend .sw.policy { background: repeating-linear-gradient(90deg, var(--acc) 0 2px, transparent 2px 6px); }
 .legend .sw.ref { background: repeating-linear-gradient(90deg, var(--mut) 0 4px, transparent 4px 8px); }
 .legend .hint { margin-left: auto; }
@@ -181,8 +180,7 @@ code, pre, textarea, .fields { font-family: ui-monospace, SFMono-Regular, Menlo,
 .node:hover .box { stroke: var(--acc); }
 .edge { fill: none; stroke-width: 1.6; }
 .mk.policy { fill: var(--acc); }
-.mk.read { fill: var(--read); }
-.mk.write { fill: var(--write); }
+.mk.use { fill: var(--use); }
 .mk.ref { fill: var(--mut); }
 .mk.dim { fill: var(--line); }
 
@@ -198,10 +196,8 @@ code, pre, textarea, .fields { font-family: ui-monospace, SFMono-Regular, Menlo,
 .verb {
   display: inline-block; font-family: ui-monospace, monospace; font-size: .74rem;
   padding: .05em .4em; border-radius: 3px; margin-right: .3em;
+  background: color-mix(in srgb, var(--use) 16%, transparent); color: var(--use);
 }
-.verb.read { background: color-mix(in srgb, var(--read) 16%, transparent); color: var(--read); }
-.verb.write { background: color-mix(in srgb, var(--write) 16%, transparent); color: var(--write); }
-.verb.admin { background: color-mix(in srgb, var(--admin) 16%, transparent); color: var(--admin); }
 
 /* json tree — the rail is what makes "inside" visible */
 .jt { font-family: ui-monospace, monospace; font-size: .8rem; }

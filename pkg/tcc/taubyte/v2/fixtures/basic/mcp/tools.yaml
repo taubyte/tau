@@ -6,6 +6,6 @@ tools:
 function:
     checkout:
         ops: [invoke]
-    books:
-        name: /billing/ledger
+    invoice:
+        name: /billing/invoice
         ops: [invoke]

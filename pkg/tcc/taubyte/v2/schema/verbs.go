@@ -13,18 +13,10 @@ import (
 	"github.com/taubyte/tau/pkg/tcc/interp"
 )
 
-// Effect classes are fixed at three (read, write, admin); verbs are per kind,
-// because a standard set breaks on `invoke` and collapsing publish/subscribe into
-// `write` erases a security boundary.
-const (
-	Read  = "read"
-	Write = "write"
-	Admin = "admin"
-)
-
+// Verbs are per kind, because a standard set breaks on `invoke` and collapsing
+// publish/subscribe into one word erases a security boundary.
 type Verb struct {
-	Name   string
-	Effect string
+	Name string
 	// Delivered marks a verb where the platform hands the work over (`receive`,
 	// `subscribe`). A wasm consumer is dispatched; a container has to be posted to,
 	// which is what puts a `deliver` block on these entries.
@@ -47,13 +39,11 @@ func Mounts(v Verb) Verb { v.Mounted = true; return v }
 // which states the same fact about a reference.
 func Arrives(v Verb) Verb { v.Inbound = true; return v }
 
-// Read/Write name a verb and its effect class in one term, so a verb cannot be
-// declared without one.
-func ReadOp(name string) Verb  { return Verb{Name: name, Effect: Read} }
-func WriteOp(name string) Verb { return Verb{Name: name, Effect: Write} }
+// Op is a verb.
+func Op(name string) Verb { return Verb{Name: name} }
 
-// DeliveredOp is a read whose data ARRIVES. See Verb.Delivered.
-func DeliveredOp(name string) Verb { return Verb{Name: name, Effect: Read, Delivered: true} }
+// DeliveredOp is a verb whose data ARRIVES. See Verb.Delivered.
+func DeliveredOp(name string) Verb { return Verb{Name: name, Delivered: true} }
 
 // isMounted reports whether any of a kind's verbs attaches a filesystem.
 func isMounted(kind string) bool {
@@ -134,14 +124,9 @@ var kinds = sync.OnceValue(func() []string {
 	return out
 })
 
-// EffectOf reports a verb's effect class for one kind.
-func EffectOf(kind, verb string) (string, bool) {
-	for _, v := range OpsOf(kind) {
-		if v.Name == verb {
-			return v.Effect, true
-		}
-	}
-	return "", false
+// IsVerbOf reports whether a kind does verb.
+func IsVerbOf(kind, verb string) bool {
+	return slices.ContainsFunc(OpsOf(kind), func(v Verb) bool { return v.Name == verb })
 }
 
 // accessGroups is what every resource declares about what it reaches: one group per
@@ -299,7 +284,7 @@ func AreVerbsOf(kind string) engine.Option {
 func verbsOfChecker(kind string) engine.Option {
 	return Validator(func(ops []string) error {
 		for _, op := range ops {
-			if _, ok := EffectOf(kind, op); !ok {
+			if !IsVerbOf(kind, op) {
 				return fmt.Errorf("%q is not something a %s does; it has %s",
 					op, kind, strings.Join(opNames(kind), ", "))
 			}

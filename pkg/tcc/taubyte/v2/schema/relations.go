@@ -16,14 +16,11 @@ import (
 
 // Relation is one resolved relationship.
 type Relation struct {
-	From string // resource id
-	To   string // resource id
-	Kind string // the target's kind
-	Verb string // what to call it
-	// Effect is the vocabulary's own class — read, write, admin — for a use. Empty for
-	// a reference, which grants nothing.
-	Effect string
-	Class  Class
+	From  string // resource id
+	To    string // resource id
+	Kind  string // the target's kind
+	Verb  string // what to call it
+	Class Class
 }
 
 // Class is what kind of relationship it is, which is as far as this goes toward
@@ -99,7 +96,7 @@ func declaredRelations(edges []interp.Edge, all []compiled) []declared {
 
 	slices.SortStableFunc(out, func(a, b declared) int {
 		return cmp.Or(cmp.Compare(a.From, b.From), cmp.Compare(a.To, b.To), cmp.Compare(a.Verb, b.Verb),
-			cmp.Compare(a.Kind, b.Kind), cmp.Compare(a.Class, b.Class), cmp.Compare(a.Effect, b.Effect))
+			cmp.Compare(a.Kind, b.Kind), cmp.Compare(a.Class, b.Class))
 	})
 	return out
 }
@@ -111,8 +108,7 @@ func uses(from compiled, e interp.Edge) []declared {
 	entry, _ := valueAt(from.fields, append(strings.Split(e.In, "/"), e.Entry)...).(map[string]any)
 	var out []declared
 	for _, op := range ops(entry) {
-		effect, _ := EffectOf(e.Kind, op)
-		r := declared{Relation: Relation{From: e.From, To: e.To, Kind: e.Kind, Verb: op, Effect: effect, Class: Use}}
+		r := declared{Relation: Relation{From: e.From, To: e.To, Kind: e.Kind, Verb: op, Class: Use}}
 		if inbound(e.Kind, op) {
 			r.From, r.To, r.turned = e.To, e.From, true
 		}

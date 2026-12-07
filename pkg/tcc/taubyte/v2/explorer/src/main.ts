@@ -554,8 +554,7 @@ function reveal(sel: string): void {
 function legend(): HTMLElement {
   const l = div("legend");
   l.innerHTML = `
-    <span><i class="sw read"></i>read</span>
-    <span><i class="sw write"></i>write</span>
+    <span><i class="sw use"></i>uses</span>
     <span><i class="sw ref"></i>reference</span>
     <span><i class="sw policy"></i>a function it names</span>
     <span class="hint">click a resource for its blast radius · click it again for what can reach it</span>`;
@@ -607,8 +606,8 @@ function detail(): HTMLElement {
   const of = (id: string) => graph!.byId.get(id)?.of ?? id;
   const outs = graph.arrows.filter((a) => of(a.from) === n.of);
   const ins = graph.arrows.filter((a) => of(a.to) === n.of);
-  const line = (a: { verb: string; effect: string }, other: string) =>
-    `<li><span class="verb ${a.effect}">${esc(a.verb)}</span> ${esc(other)}</li>`;
+  const line = (a: { verb: string }, other: string) =>
+    `<li><span class="verb">${esc(a.verb)}</span> ${esc(other)}</li>`;
   // THE COLUMNS ARE THE ARROW, NOT OWNERSHIP. An edge points the way the action goes,
   // which is not always away from the resource that declared it: a queue delivers to its
   // worker, and a secret delivers its value to whoever named it. Headed "uses"/"used by"

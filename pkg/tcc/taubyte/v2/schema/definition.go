@@ -453,7 +453,7 @@ var syncTypes = []syncType{
 	// Claim, visibility timeout, ack and dead letter, not pop-and-delete (pkg/queue).
 	{
 		name:  queueSync,
-		ops:   Verbs{DeliveredOp("receive"), WriteOp("send")},
+		ops:   Verbs{DeliveredOp("receive"), Op("send")},
 		extra: queueAttributes,
 		doc:   "Work handed from one workload to another. A claim is exclusive, an unacknowledged item comes back, and one that gives up lands in a dead letter.",
 	},
@@ -462,7 +462,7 @@ var syncTypes = []syncType{
 	// pull from a cursor; a follow would be a delivered op like a queue's `receive`.
 	{
 		name:  "log",
-		ops:   Verbs{WriteOp("append"), ReadOp("read")},
+		ops:   Verbs{Op("append"), Op("read")},
 		extra: logAttributes,
 		doc:   "Records appended to the end and read forward. Nothing rewrites what is already there.",
 	},
@@ -618,7 +618,7 @@ var databaseTypes = []databaseType{
 	// compare-and-swap; design keys per AGENTS.md (one writer per key).
 	{
 		name: "kv",
-		ops:  Verbs{ReadOp("get"), ReadOp("list"), ReadOp("watch"), WriteOp("put"), WriteOp("delete")},
+		ops:  Verbs{Op("get"), Op("list"), Op("watch"), Op("put"), Op("delete")},
 		doc:  "Keys and values, kept until something deletes them.",
 	},
 
@@ -627,7 +627,7 @@ var databaseTypes = []databaseType{
 	{
 		name:     "document",
 		external: []string{"mongo"},
-		ops:      Verbs{ReadOp("get"), ReadOp("query"), WriteOp("put"), WriteOp("delete")},
+		ops:      Verbs{Op("get"), Op("query"), Op("put"), Op("delete")},
 		doc:      "Documents, fetched by id or found by a query over their fields.",
 	},
 
@@ -635,14 +635,14 @@ var databaseTypes = []databaseType{
 	{
 		name:     "sql",
 		external: []string{"postgres", "mysql"},
-		ops:      Verbs{ReadOp("query"), WriteOp("exec")},
+		ops:      Verbs{Op("query"), Op("exec")},
 		doc:      "Tables, rows and SQL.",
 	},
 
 	// Verbs differ per type; typedOps holds an entry to its target's type.
 	{
 		name:  "vector",
-		ops:   Verbs{ReadOp("search"), WriteOp("upsert"), WriteOp("delete")},
+		ops:   Verbs{Op("search"), Op("upsert"), Op("delete")},
 		extra: vectorIndexAttributes,
 		doc:   "Embeddings, searched by nearest neighbour. What an agent remembers, and what a retrieval step searches.",
 	},
@@ -681,8 +681,7 @@ func databaseTypeOf(name string) (databaseType, bool) {
 }
 
 // databaseOps is every verb any type declares, deduplicated in table order. It
-// panics when two types give one verb different effect classes, since the effect
-// is what cross-cutting queries group by.
+// panics when two types declare one verb two ways.
 func databaseOps() []Verb {
 	seen := map[string]Verb{}
 	out := []Verb{}
@@ -810,7 +809,7 @@ var V2Resources = []*Node{
 			Nested(variablesGroup()),
 			GroupDoc("A serverless function. It declares no trigger: what may reach it is an inbound edge."), Icon("bolt"), Category("compute"), Footprint(), Engines(functionEngines...),
 			secIdentity, secAccess, secConfig, secNetwork, secCode, secLimits,
-			Ops(WriteOp("invoke")), // invoke is write: a call may do anything the callee can
+			Ops(Op("invoke")),
 			Resource("function", "Function", "Function", "function"),
 			checks(worldsMatch{}),
 		)),
@@ -822,7 +821,7 @@ var V2Resources = []*Node{
 			Nested(variablesGroup()),
 			GroupDoc("An on-demand workload that runs to completion. Not HTTP-listening."), Icon("gear"), Category("compute"), Footprint(), Completes(), Engines(workerEngines...),
 			secIdentity, secAccess, secConfig, secNetwork, secCode, secLimits,
-			Ops(WriteOp("invoke")),
+			Ops(Op("invoke")),
 			Resource("worker", "Worker", "Worker", "worker"),
 		)),
 
@@ -840,7 +839,7 @@ var V2Resources = []*Node{
 			Nested(variablesGroup()),
 			GroupDoc("An interactive container with exec and filesystem access, for agent and build sessions."), Icon("terminal"), Category("compute"), Footprint(), Engines(ociPackage),
 			secIdentity, secAccess, secConfig, secNetwork, secCode, secLimits,
-			Ops(WriteOp("exec"), ReadOp("read"), WriteOp("write")),
+			Ops(Op("exec"), Op("read"), Op("write")),
 			Resource("sandbox", "Sandbox", "Sandbox", "sandbox"),
 		)),
 
@@ -962,7 +961,7 @@ var V2Resources = []*Node{
 			Section("keys", "Keys", "Capacity, lifetime, where the data lives, and what happens to two writes at one key."),
 			secInstances,
 			Section("encryption", "Encryption", "Encryption at rest."),
-			Ops(ReadOp("get"), ReadOp("list"), ReadOp("watch"), WriteOp("put"), WriteOp("delete")),
+			Ops(Op("get"), Op("list"), Op("watch"), Op("put"), Op("delete")),
 			Resource("cache", "Cache", "Cache", "cache"),
 		)),
 
@@ -996,7 +995,7 @@ var V2Resources = []*Node{
 			secIdentity, secAccess,
 			Section("storage", "Storage", "Storage kind and capacity."),
 			secInstances,
-			Ops(ReadOp("get"), ReadOp("list"), ReadOp("head"), WriteOp("put"), WriteOp("delete")),
+			Ops(Op("get"), Op("list"), Op("head"), Op("put"), Op("delete")),
 			Resource("storage", "Storage", "Storage", "storage"),
 		)),
 
@@ -1018,7 +1017,7 @@ var V2Resources = []*Node{
 			secIdentity, secAccess,
 			Section("storage", "Storage", "Capacity."),
 			Section("checkpoint", "Checkpoint", "Durability out of band from the write path. A snapshot is crash-consistent, not quiesced."),
-			Ops(Mounts(ReadOp("mount-ro")), Mounts(WriteOp("mount-rw"))),
+			Ops(Mounts(Op("mount-ro")), Mounts(Op("mount-rw"))),
 			Resource("volume", "Volume", "Volume", "volume"),
 		)),
 
@@ -1033,7 +1032,7 @@ var V2Resources = []*Node{
 			GroupDoc("A named reference to a secret value held outside git. The config never carries the value."), Icon("key"), Category("data"),
 			secIdentity, secAccess,
 			// No write verb from a workload, ever; the value flows out to whoever named it.
-			Ops(Arrives(ReadOp("get"))),
+			Ops(Arrives(Op("get"))),
 			Resource("secret", "Secret", "Secret", "secret"),
 		)),
 
@@ -1343,7 +1342,7 @@ var V2Resources = []*Node{
 			GroupDoc("A pubsub stream: what is published to it reaches every subscriber. On the swarm itself, or on an external Kafka or NATS cluster."), Icon("message"), Category("trigger"),
 			secIdentity, secAccess,
 			Section("engine", "Engine", "Which engine holds the topic, and its settings."),
-			Ops(DeliveredOp("subscribe"), WriteOp("publish")), // never collapse these into "write"
+			Ops(DeliveredOp("subscribe"), Op("publish")), // never collapse these into one
 			Resource("stream", "Stream", "Stream", "stream"),
 		)),
 
@@ -1359,7 +1358,7 @@ var V2Resources = []*Node{
 			GroupDoc("An ephemeral n:n message bus: everything attached gets what is sent, and nothing is kept. Point a gateway route at it and a browser can attach over websocket."), Icon("cable"), Category("trigger"),
 			secIdentity, secAccess,
 			secInstances,
-			Ops(DeliveredOp("subscribe"), WriteOp("publish")), // never collapse these into "write"
+			Ops(DeliveredOp("subscribe"), Op("publish")), // never collapse these into one
 			Resource("bus", "Bus", "Bus", "bus"),
 		)),
 
@@ -1385,7 +1384,7 @@ var V2Resources = []*Node{
 			// The protocol's own methods: `tools/list` reads the catalogue, `tools/call` may
 			// do anything the tool can. No resources/read or prompts/get: nothing here
 			// publishes either.
-			Ops(ReadOp("list"), WriteOp("call")),
+			Ops(Op("list"), Op("call")),
 			Resource("mcp", "MCP", "MCP", "mcp"),
 		)),
 
@@ -1412,7 +1411,7 @@ var V2Resources = []*Node{
 			GroupDoc("A named byte channel between two workloads inside the project, over libp2p. The way in that is not an ingress."), Icon("stream"), Category("compute"),
 			secIdentity, secAccess,
 			Section("channel", "Channel", "The name it answers to, and what answers it."),
-			Ops(WriteOp("dial")), // dial is write: what travels is opaque
+			Ops(Op("dial")),
 			Resource("channel", "Channel", "Channel", "channel"),
 		)),
 
@@ -1455,7 +1454,7 @@ var V2Resources = []*Node{
 			secIdentity, secAccess,
 			Section("model", "Model", "What it is, what it speaks, and where it is served."),
 			Section("parameters", "Parameters", "How it is called."),
-			Ops(WriteOp("infer")), // infer is write: it costs money and answers differently every time
+			Ops(Op("infer")),
 			Resource("model", "Model", "Model", "model"),
 		)),
 
@@ -1515,7 +1514,7 @@ var V2Resources = []*Node{
 			// Its `model` names the model it runs, so it has no access group of that name.
 			NoAccessTo("model"),
 			Section("memory", "Memory", "What it remembers, and how wide the vectors are."),
-			Ops(WriteOp("invoke")),
+			Ops(Op("invoke")),
 
 			// An agent lowers: the loop is a function running the platform's `agent`
 			// package, and memory a vector index. An agent whose loop is the author's code is
@@ -1588,7 +1587,7 @@ var V2Resources = []*Node{
 			secIdentity, secAccess,
 			Section("run", "Run", "Ceilings on one run and on all of them."),
 			Section("steps", "Steps", "What runs, in order."),
-			Ops(WriteOp("start")),
+			Ops(Op("start")),
 
 			// What a workflow becomes; tcc expands it (interp/lowering.go).
 			Lowers(
@@ -1807,7 +1806,7 @@ var v2Root = Root(
 	// The checks that hold the whole project rather than one kind, every resource
 	// handed to each.
 	checks(reachable{}, delivery{}, variables{}, workloadPackages{}, delegatedFills{}, generatedLabels{},
-		handlerPorts{}, accessDuplicates{}, scopeRegions{}, meshes{}, authoredBuiltins{},
+		handlerPorts{}, accessTargets{}, accessDuplicates{}, scopeRegions{}, meshes{}, authoredBuiltins{},
 		loweringCollisions{}, loweredLinks{}, pullableImages{}))
 
 var TaubyteProject = SchemaDefinition(v2Root)

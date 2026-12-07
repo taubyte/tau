@@ -474,9 +474,9 @@ func TestAVolumeMayBeSharedByManyWriters(t *testing.T) {
 	for _, v := range schema.OpsOf("volume") {
 		switch v.Name {
 		case "mount-ro":
-			ro = v.Mounted && v.Effect == schema.Read
+			ro = v.Mounted
 		case "mount-rw":
-			rw = v.Mounted && v.Effect == schema.Write
+			rw = v.Mounted
 		}
 	}
 	assert.Assert(t, ro && rw, "a volume declares a read mount and a write mount: %v", schema.OpsOf("volume"))
@@ -673,6 +673,26 @@ func TestDatabaseOpsAreItsTypesNotTheUnion(t *testing.T) {
 	assert.NilError(t, err)
 	_, _, err = c.Compile(context.Background())
 	assert.ErrorContains(t, err, `"fetch" is not something a database does`)
+}
+
+func TestAnAccessEntryHasToNameSomething(t *testing.T) {
+	const fn = "id: 2dc0e53b-a21a-8576-87ed-bbb7900e9bcb\npackage: /wasm\nexecution: {call: c, timeout: 1s, memory: 1MB}\n"
+	const kv = "id: 2a36498e-808b-8101-a0fd-38cc074805ad\nkv:\n    distributed:\n        size: 1MB\n        consensus: crdt\n"
+	const meta = "id: 6d4f607e-e1c2-81dd-8b10-06df3d28cee3\nname: shop\n"
+
+	found := auditDocs(t, nil, map[string]string{
+		"/database/orders.yaml": kv,
+		"/function/f.yaml":      fn + "database:\n    orders:\n        ops: [get]\n    nowhere:\n        ops: [get]\n",
+	})
+	assert.DeepEqual(t, brokenTitles(found), []string{`reaches the database "nowhere", which does not exist`})
+
+	// A bare name never walks outward; written from the root, the same entry resolves.
+	found = auditDocs(t, nil, map[string]string{
+		"/database/orders.yaml":           kv,
+		"/namespace/shop/meta.yaml":       meta,
+		"/namespace/shop/function/f.yaml": fn + "database:\n    orders:\n        ops: [get]\n    rooted:\n        name: /orders\n        ops: [put]\n",
+	})
+	assert.DeepEqual(t, brokenTitles(found), []string{`reaches the database "orders", which does not exist`})
 }
 
 func TestALoweredDatabaseEntryIsCheckedToo(t *testing.T) {

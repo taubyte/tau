@@ -1523,6 +1523,54 @@ func accessorScope(d interp.Derived, w interp.Written) string {
 	return w.On.Scope
 }
 
+// accessTargets: an access entry has to name something. interp follows an entry
+// filed under its target and draws nothing for one that names nothing, so without
+// this the entry compiled clean and its relation silently disappeared. A lowered
+// entry is loweredLinks', which names the trail.
+type accessTargets struct{}
+
+func (accessTargets) Check(a *audit, _ []interp.Instance) []Finding {
+	exists := make(map[string]bool, len(a.all))
+	held := make(map[string]bool, len(a.all))
+	for _, res := range a.all {
+		exists[res.kind+"\x00"+res.scope+"\x00"+res.name] = true
+		held[res.id] = true
+	}
+	// An entry a lowering wrote into a resource somebody wrote is the lowering's.
+	lowered := map[string]bool{}
+	for _, d := range LoweringPlan(a.root) {
+		for _, w := range d.Writes {
+			if len(w.Path) == 3 && w.Path[2] == accessOps {
+				lowered[w.On.Scope+"\x00"+w.On.Kind+"\x00"+w.On.Name+"\x00"+w.Path[0]+"\x00"+w.Path[1]] = true
+			}
+		}
+	}
+	var out []Finding
+	for _, res := range a.all {
+		if a.Lowered.Produced(res.id) {
+			continue
+		}
+		for _, kind := range Kinds() {
+			for label, e := range res.block(kind) {
+				entry, ok := e.(map[string]any)
+				// A container files what it holds under the kind's key too, by id.
+				if !ok || held[label] || lowered[res.scope+"\x00"+res.kind+"\x00"+res.name+"\x00"+kind+"\x00"+label] {
+					continue
+				}
+				written := entryName(label, entry)
+				if exists[refKey(kind, res.scope, written)] {
+					continue
+				}
+				_, name := RefPath(res.scope, written)
+				out = append(out, Finding{Broken, res.kind, res.name, res.scope,
+					fmt.Sprintf("reaches the %s %q, which does not exist", kind, written),
+					"An access entry names its target by its label, or by `name` when it has one, looked up in this resource's own namespace; a path never walks outward, so one at the project root is written /" + name + ". Naming nothing, it grants nothing and draws no relation.", res.id})
+			}
+		}
+	}
+	return out
+}
+
 // accessDuplicates: two labels in one access group resolving to the same
 // target. Map order is not the author's, so whichever entry's ops are visited
 // last would silently win.
@@ -1986,7 +2034,7 @@ func CheckLoweredOps(root *Node) []string {
 		if !fixed {
 			continue // a value the plan fills in is not a verb anybody wrote
 		}
-		if _, ok := EffectOf(kind, op); !ok {
+		if !IsVerbOf(kind, op) {
 			problems = append(problems, fmt.Sprintf(
 				"%s lowers into %s and asks for %q on a %s, which does not do that; it has %s",
 				w.From, w.Into, op, kind, strings.Join(opNames(kind), ", ")))

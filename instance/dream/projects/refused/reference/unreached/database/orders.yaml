@@ -1,0 +1,6 @@
+id: 087e3a1e-b3a8-41c9-af5c-93d72fc8eb25
+description: the one database there is
+kv:
+    distributed:
+        size: 1GB
+        consensus: crdt

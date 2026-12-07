@@ -2,8 +2,8 @@
 //
 // Nothing here infers anything, and by now nothing here CAN: tcc hands over the
 // resources and the relationships between them, already resolved and already pointing
-// the way the action goes. A node is a resource, an arrow is a relation, and the arrow's
-// colour is the effect the vocabulary gave that verb.
+// the way the action goes. A node is a resource, an arrow is a relation, and its verbs
+// are the ones the resource asked for.
 //
 // This file used to do the resolving — which name means which resource, which map of
 // maps is a group of resources, which way a delivered verb runs. Every one of those is
@@ -12,7 +12,7 @@
 // dropped a use whose namespace was relative, both of which read as facts about the
 // config. What is left is layout and paint.
 
-import type { Compiled, Effect, Instance, LoweredProject, Relation, Shapes } from "./wasm";
+import type { Compiled, Instance, LoweredProject, Relation, Shapes } from "./wasm";
 
 export interface Node {
   id: string;
@@ -67,7 +67,6 @@ export interface Arrow {
   to: string;
   kind: string;
   verb: string;
-  effect: Effect;
   // The target's own authorizer: policy, not access. Drawn apart from both because
   // it runs in the other direction from everything else — it is what decides what
   // the arrows INTO this resource are actually worth.
@@ -234,7 +233,6 @@ export function buildGraph(
       to: r.to,
       kind: r.kind,
       verb: r.verb,
-      effect: (r.effect || "read") as Effect,
       policy: r.class === "policy" || undefined,
       handoff: r.class === "handoff" || undefined,
       ref: r.class === "reference" || undefined,
@@ -368,7 +366,6 @@ export function buildGraph(
       to: r.to,
       kind: r.kind,
       verb: r.verb,
-      effect: (r.effect || "read") as Effect,
       policy: r.class === "policy" || undefined,
       ref: r.class === "reference" || undefined,
     });
@@ -464,14 +461,10 @@ export const NODE_H = 46;
 // fact, and on a real project the duplicates are most of what makes the picture hard
 // to read.
 //
-// The verbs merge into the tooltip and the EFFECT takes the strongest of them, which
-// is the honest colour for a blast-radius view: if a caller may put, the edge is a
-// write edge no matter how many reads sit beside it.
+// The verbs merge into the tooltip.
 //
 // A reference and a policy arrow never merge into a use, because they are not one:
 // they carry no verb and they are excluded from the blast radius.
-const RANK: Record<Effect, number> = { read: 0, write: 1, admin: 2 };
-
 function merge(arrows: Arrow[]): Arrow[] {
   const out = new Map<string, Arrow>();
   for (const a of arrows) {
@@ -482,7 +475,6 @@ function merge(arrows: Arrow[]): Arrow[] {
       continue;
     }
     if (!seen.verb.split(", ").includes(a.verb)) seen.verb += `, ${a.verb}`;
-    if (RANK[a.effect] > RANK[seen.effect]) seen.effect = a.effect;
   }
   return [...out.values()];
 }

@@ -1,0 +1,15 @@
+id: d3a00f68-4290-40f9-a54d-c061db2301a8
+description: reaches one database that exists and two that do not
+package: hello-code
+execution:
+    call: handle
+    timeout: 15s
+    memory: 32MB
+database:
+    orders:
+        ops: [get]
+    nowhere:
+        ops: [get, put]
+    ledger:
+        name: /billing/ledger
+        ops: [get]

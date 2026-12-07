@@ -70,12 +70,11 @@ type Instance struct {
 
 // Relation is one relationship, already resolved.
 type Relation struct {
-	From   string       `json:"from"`
-	To     string       `json:"to"`
-	Kind   string       `json:"kind"`
-	Verb   string       `json:"verb"`
-	Effect string       `json:"effect"`
-	Class  schema.Class `json:"class"`
+	From  string       `json:"from"`
+	To    string       `json:"to"`
+	Kind  string       `json:"kind"`
+	Verb  string       `json:"verb"`
+	Class schema.Class `json:"class"`
 }
 
 // Name is what a resource is reached at.
@@ -131,7 +130,7 @@ func instances(in []schema.Instance) []Instance {
 func relations(in []schema.Relation) []Relation {
 	out := make([]Relation, 0, len(in))
 	for _, r := range in {
-		out = append(out, Relation{From: r.From, To: r.To, Kind: r.Kind, Verb: r.Verb, Effect: r.Effect, Class: r.Class})
+		out = append(out, Relation{From: r.From, To: r.To, Kind: r.Kind, Verb: r.Verb, Class: r.Class})
 	}
 	return out
 }

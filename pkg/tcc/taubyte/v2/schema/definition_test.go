@@ -714,43 +714,26 @@ func TestDeepNamespaceRefsAreNotResolved(t *testing.T) {
 	assert.Equal(t, len(local["cache"].(map[string]any)), 1)
 }
 
-func TestEffectClasses(t *testing.T) {
-	type testCase struct {
-		kind, verb, effect string
-	}
+func TestTheVerbsEachKindDoes(t *testing.T) {
+	type testCase struct{ kind, verb string }
 	for _, c := range []testCase{
-		{"cache", "get", schema.Read},
-		{"cache", "put", schema.Write},
-		{"cache", "watch", schema.Read}, // observes writes it cannot cause
-		{"database", "query", schema.Read},
-		{"database", "exec", schema.Write}, // the host cannot classify arbitrary SQL
-		{"database", "get", schema.Read},   // kv, and document
-		{"database", "put", schema.Write},
-		{"database", "watch", schema.Read},   // kv only, and nothing implements it yet
-		{"database", "search", schema.Read},  // vector
-		{"database", "upsert", schema.Write}, // vector
-		{"database", "delete", schema.Write}, // kv, document AND vector, one effect
-		{"stream", "publish", schema.Write},
-		{"stream", "subscribe", schema.Read},
-		{"channel", "dial", schema.Write}, // opaque bytes, so it can be anything
-		{"function", "invoke", schema.Write},
-		{"secret", "get", schema.Read},
+		{"cache", "get"}, {"cache", "put"}, {"cache", "watch"},
+		{"database", "query"}, {"database", "exec"}, {"database", "get"}, {"database", "put"},
+		{"database", "watch"}, {"database", "search"}, {"database", "upsert"}, {"database", "delete"},
+		{"stream", "publish"}, {"stream", "subscribe"},
+		{"channel", "dial"}, {"function", "invoke"}, {"secret", "get"},
 	} {
-		got, ok := schema.EffectOf(c.kind, c.verb)
-		assert.Assert(t, ok, "%s/%s has no effect class", c.kind, c.verb)
-		assert.Equal(t, got, c.effect, "%s/%s", c.kind, c.verb)
+		assert.Assert(t, schema.IsVerbOf(c.kind, c.verb), "%s/%s", c.kind, c.verb)
 	}
 
 	// there is no write verb on a secret from a workload, ever
-	_, ok := schema.EffectOf("secret", "put")
-	assert.Assert(t, !ok, "secrets must have no write verb")
+	assert.Assert(t, !schema.IsVerbOf("secret", "put"), "secrets must have no write verb")
 
 	// and an HTTP method is a route's, never a kind's: a workload nameable by GET
 	// would be a second door into it that no gateway knows about
 	for _, kind := range []string{"function", "service", "package", "gateway", "mcp"} {
 		for _, m := range []string{"GET", "POST"} {
-			_, ok := schema.EffectOf(kind, m)
-			assert.Assert(t, !ok, "%s must not carry the HTTP method %q as an op", kind, m)
+			assert.Assert(t, !schema.IsVerbOf(kind, m), "%s must not carry the HTTP method %q as an op", kind, m)
 		}
 	}
 }
@@ -860,8 +843,7 @@ func TestZoneIsNotRouting(t *testing.T) {
 
 	// Nothing points at a zone: it is an ingress, so no verbs and no authorizer. A
 	// record unknown at deploy is the resolver's.
-	_, ok := schema.EffectOf("zone", "get")
-	assert.Assert(t, !ok, "zones must not be a target kind")
+	assert.Assert(t, !schema.IsVerbOf("zone", "get"), "zones must not be a target kind")
 
 	// and the zone injects the gateway's name onto it, by the gateway's name
 	var injects []string
@@ -1462,11 +1444,11 @@ func TestAnAccessLabelIsADNSLabel(t *testing.T) {
 	assert.NilError(t, copyTree(fs, "../fixtures/basic", "/"))
 	body, err := fs.ReadFile("/mcp/tools.yaml")
 	assert.NilError(t, err)
-	assert.NilError(t, fs.WriteFile("/mcp/tools.yaml", []byte(strings.Replace(string(body), "    books:\n", "    Books:\n", 1)), 0o644))
+	assert.NilError(t, fs.WriteFile("/mcp/tools.yaml", []byte(strings.Replace(string(body), "    invoice:\n", "    Invoice:\n", 1)), 0o644))
 	c, err := schema.New(schema.WithProject(testProject), schema.WithVirtual(fs, "/"), schema.WithBranch("main"))
 	assert.NilError(t, err)
 	_, _, err = c.Compile(context.Background())
-	assert.ErrorContains(t, err, "`Books` is not one DNS label")
+	assert.ErrorContains(t, err, "`Invoice` is not one DNS label")
 }
 
 // A port is named as a reference to it is, so whatever a service declares a
@@ -1557,7 +1539,6 @@ func TestChannelIsOneToOneAndStreamFansOut(t *testing.T) {
 	dial := schema.OpsOf("channel")
 	assert.Equal(t, len(dial), 1)
 	assert.Equal(t, dial[0].Name, "dial")
-	assert.Equal(t, dial[0].Effect, schema.Write)
 	assert.Assert(t, !dial[0].Delivered, "nothing is pushed to a dialler")
 
 	fan := schema.OpsOf("stream")
@@ -1565,7 +1546,6 @@ func TestChannelIsOneToOneAndStreamFansOut(t *testing.T) {
 	assert.Equal(t, fan[0].Name, "subscribe")
 	assert.Assert(t, fan[0].Delivered, "a subscriber is handed the message; it does not go and ask")
 	assert.Equal(t, fan[1].Name, "publish")
-	assert.Equal(t, fan[1].Effect, schema.Write)
 }
 
 func TestStreamEngineIsClosedAndBranchScoped(t *testing.T) {
@@ -1735,7 +1715,7 @@ func opsOf(t *testing.T, kind string) []string {
 	t.Helper()
 	var out []string
 	for _, v := range schema.OpsOf(kind) {
-		out = append(out, v.Name+":"+v.Effect)
+		out = append(out, v.Name)
 	}
 	return out
 }
@@ -1872,8 +1852,7 @@ func TestALogIsAppendOnlyAndOtherwiseUnspecified(t *testing.T) {
 	assert.DeepEqual(t, ops.Names(), []string{"append", "read"})
 
 	for _, gone := range []string{"put", "delete", "exec", "upsert"} {
-		_, has := schema.EffectOf("sync", gone)
-		assert.Assert(t, !has, "an append-only log must not declare %q", gone)
+		assert.Assert(t, !schema.IsVerbOf("sync", gone), "an append-only log must not declare %q", gone)
 	}
 
 	// A FIELD BELONGS TO ONE TYPE'S BLOCK AND TO NO OTHER. A log has no delivery

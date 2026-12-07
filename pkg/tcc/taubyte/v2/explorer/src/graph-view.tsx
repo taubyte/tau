@@ -247,9 +247,7 @@ const CATEGORY_COLOR: Record<string, string> = {
 };
 
 const EDGE_COLOR: Record<string, string> = {
-  read: "var(--read)",
-  write: "var(--write)",
-  admin: "var(--admin)",
+  use: "var(--use)",
   ref: "var(--mut)",
   policy: "var(--acc)",
 };
@@ -276,9 +274,7 @@ export function GraphView({
   // Read once per render rather than per edge; a theme flip re-renders the page.
   const ink = useMemo(
     () => ({
-      read: cssVar("--read"),
-      write: cssVar("--write"),
-      admin: cssVar("--admin"),
+      use: cssVar("--use"),
       ref: cssVar("--mut"),
       policy: cssVar("--acc"),
       internet: cssVar("--internet"),
@@ -504,7 +500,7 @@ export function GraphView({
 
     return out.concat(
       graph.arrows.filter(shownFace).map((a) => {
-        const cls = a.policy ? "policy" : a.ref ? "ref" : a.effect;
+        const cls = a.policy ? "policy" : a.ref ? "ref" : "use";
         const faded = lit !== null && (!lit.has(a.from) || !lit.has(a.to));
         // The verb is written only on the edges of whatever is selected. Labelling
         // all thirty at once buries the boxes under text that is unreadable at any

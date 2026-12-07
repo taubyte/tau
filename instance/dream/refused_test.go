@@ -134,6 +134,16 @@ func TestAReferenceThatNamesNothingIsRefused(t *testing.T) {
 	})
 }
 
+// An access entry is a reference too: one naming nothing used to compile clean, its
+// relation silently gone. The audit refuses it, by its label or by its path.
+func TestAnAccessEntryThatNamesNothingIsBroken(t *testing.T) {
+	broken := brokenIn(t, "refused/reference/unreached")
+	require.ElementsMatch(t, broken, []string{
+		`function: reaches the database "nowhere", which does not exist`,
+		`function: reaches the database "/billing/ledger", which does not exist`,
+	})
+}
+
 // A warp package says what it is written in and which module runs first; a directory
 // of modules says neither.
 func TestAWarpPackageThatDoesNotSayHowItRunsIsRefused(t *testing.T) {

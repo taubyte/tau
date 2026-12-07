@@ -170,7 +170,7 @@ func schemaFn(js.Value, []js.Value) any {
 	return js.Global().Get("JSON").Call("parse", string(b))
 }
 
-// verbs() -> [{kind, verbs: [{name, effect, delivered, inbound}]}] — read back off each
+// verbs() -> [{kind, verbs: [{name, delivered, inbound}]}] — read back off each
 // kind's own Ops() declaration, so the UI cannot show a verb the compiler would reject.
 // `delivered` and `inbound` are two facts, not one: delivered says the platform PUSHES
 // (so a container needs a port), inbound says the edge points at the declarer.
@@ -182,7 +182,7 @@ func verbsFn(js.Value, []js.Value) any {
 		vs := make([]map[string]any, 0, len(ops))
 		for _, v := range ops {
 			vs = append(vs, map[string]any{
-				"name": v.Name, "effect": v.Effect,
+				"name":      v.Name,
 				"delivered": v.Delivered, "inbound": v.Delivered || v.Inbound,
 			})
 		}
