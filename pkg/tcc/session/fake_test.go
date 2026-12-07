@@ -75,7 +75,16 @@ func (fakeValidator) RequiredFields(group string) []RequiredField {
 type fakeCompleter struct{}
 
 func (fakeCompleter) Field(group string, field []string) (FieldValues, bool) {
+	switch {
+	case len(field) == 3 && field[0] == "uses" && field[2] == "name",
+		len(field) == 3 && field[0] == "steps" && field[2] == "job":
+		return FieldValues{Ref: &Reference{Group: "job"}}, true
+	}
 	switch strings.Join(field, "/") {
+	case "jobs":
+		return FieldValues{Ref: &Reference{Group: "job"}}, true
+	case "uses":
+		return FieldValues{Key: true, Ref: &Reference{Group: "job", NameFrom: "name"}}, true
 	case "mode":
 		return FieldValues{Values: []string{"fast", "slow"}}, true
 	case "job":

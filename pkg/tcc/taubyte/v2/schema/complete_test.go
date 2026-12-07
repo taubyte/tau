@@ -188,6 +188,56 @@ func TestACompileErrorNamesItsFileAndField(t *testing.T) {
 	assert.Equal(t, schema.Locate(plain), plain)
 }
 
+// A move writes again every reference it would break: those naming what moves or
+// something inside it, and the relative ones what moves writes itself.
+func TestAMoveRewritesWhatItWouldBreak(t *testing.T) {
+	type moved struct {
+		res, field []string
+		is         any
+	}
+	type moveCase struct {
+		name     string
+		from, to []string
+		want     []moved
+	}
+	checkout := []string{"function", "checkout"}
+	for _, c := range []moveCase{
+		{"into a scope", []string{"package", "paylib"}, []string{"namespace", "shop", "package", "paylib"}, []moved{
+			{checkout, []string{"package"}, "shop/paylib"},
+		}},
+		{"an access entry filed under the old name gains one", []string{"database", "orders"}, []string{"database", "books"}, []moved{
+			{checkout, []string{"database", "orders", "name"}, "books"},
+			{checkout, []string{"database", "orders", "ops"}, []any{"get"}},
+		}},
+		{"a scope, and everything named inside it", []string{"namespace", "shop"}, []string{"namespace", "store"}, []moved{
+			{checkout, []string{"authorizer"}, "/store/tier-check"},
+			{[]string{"proxy", "edge"}, []string{"forward", "service", "name"}, "/store/eu/rates"},
+			{[]string{"namespace", "store", "namespace", "eu", "function", "vat"}, []string{"package"}, "/store/shoplib"},
+			{[]string{"namespace", "store", "function", "tier-check"}, []string{"package"}, "shoplib"},
+		}},
+		{"out of a scope, its own relative references with it", []string{"namespace", "shop", "function", "tier-check"}, []string{"function", "tier-check"}, []moved{
+			{[]string{"function", "tier-check"}, []string{"package"}, "shop/shoplib"},
+			{checkout, []string{"authorizer"}, "/tier-check"},
+		}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			s := scoped(t)
+			assert.NilError(t, s.Set(checkout, []string{"database"}, map[string]any{"orders": map[string]any{"ops": []any{"get"}}}))
+			assert.NilError(t, s.Move(c.from, c.to))
+			for _, m := range c.want {
+				got, err := s.Get(m.res, m.field)
+				assert.NilError(t, err, "%v %v", m.res, m.field)
+				assert.DeepEqual(t, got, m.is)
+			}
+			for _, res := range [][]string{checkout, {"proxy", "edge"}} {
+				for _, issue := range s.ValidateResource(res) {
+					assert.Assert(t, !strings.HasPrefix(issue.Message, "no "), "%v: %v", res, issue)
+				}
+			}
+		})
+	}
+}
+
 func TestValidateFieldChecksAReferenceWhereItLooks(t *testing.T) {
 	s := scoped(t)
 	fn := []string{"function", "checkout"}

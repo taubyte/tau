@@ -186,6 +186,13 @@ test("a fork takes typed text as edits, validates it in its project, and Merge c
   assert.equal(await session.function(FN_NAME).memory(), "32MB");
 });
 
+test("moveTo writes again every reference the move would break", async () => {
+  const session = await open(fixtureFs(), "/");
+  const pkg = await session.resource("package", "redact-code");
+  await pkg.moveTo(["package", "redact-pkg"]);
+  assert.equal((await session.function(FN_NAME).doc()).package, "redact-pkg");
+});
+
 test("session: list, namespace-scoped access, and delete", async () => {
   const session = await open(fixtureFs(), "/");
 
@@ -536,7 +543,9 @@ test("a YAML editor's text is saved as typed, and a resource moves whole", async
   assert.equal(await fn.exists(), false);
   const { path, yaml: after } = await moved.serialize();
   assert.equal(path, `${CONTAINER}/${NS}/function/redacted.yaml`);
-  assert.equal(after, typed);
+  // as typed, comment included, but for the one reference that no longer reaches from
+  // inside the namespace: a path never walks outward, so it is written from the root
+  assert.equal(after, typed.replace("package: redact-code", "package: /redact-code"));
   await assert.rejects(() => moved.moveTo(["package", "redacted"]), /changes its kind/);
   await session.close();
 });

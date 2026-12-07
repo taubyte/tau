@@ -259,3 +259,57 @@ func TestLocatePlacesAReferenceByItsResource(t *testing.T) {
 	assert.Equal(t, s.Locate(plain), plain)
 	assert.NilError(t, s.Locate(nil))
 }
+
+// A move writes again what it would break: a reference, a list of them, an entry filed
+// under the old name, one in a list of blocks, a switch's, and what the moved writes.
+func TestAMoveRewritesTheReferencesItWouldBreak(t *testing.T) {
+	files := map[string]string{
+		"/apps/a/config.yaml":           "id: a\n",
+		"/apps/a/job/near.yaml":         "id: n\n",
+		"/apps/a/pipeline/q.yaml":       "job: near\n",
+		"/apps/a/apps/in/config.yaml":   "id: i\n",
+		"/apps/a/apps/in/job/deep.yaml": "id: d\n",
+		"/job/top.yaml":                 "id: t\n",
+		"/pipeline/p.yaml": "job: top\njobs: [top, a/near, 7]\nuses:\n    top: {}\n    other: {name: a/near}\n    deep: {name: /a/in/deep}\n" +
+			"steps:\n    - job: /a/near\n    - plain\ntarget: {kind: job, name: a/near}\nnote: x\n",
+	}
+	type want struct {
+		res, field []string
+		is         any
+	}
+	type moveCase struct {
+		name     string
+		from, to []string
+		want     []want
+	}
+	p := []string{"pipeline", "p"}
+	for _, c := range []moveCase{
+		{"a scope", []string{"apps", "a"}, []string{"apps", "b"}, []want{
+			{p, []string{"jobs"}, []any{"top", "b/near", 7}},
+			{p, []string{"uses", "other", "name"}, "b/near"},
+			{p, []string{"uses", "deep", "name"}, "/b/in/deep"},
+			{p, []string{"steps", "0", "job"}, "/b/near"},
+			{p, []string{"target", "name"}, "b/near"},
+			{p, []string{"job"}, "top"},
+			{[]string{"apps", "b", "pipeline", "q"}, []string{"job"}, "near"},
+		}},
+		{"a resource", []string{"job", "top"}, []string{"job", "peak"}, []want{
+			{p, []string{"job"}, "peak"},
+			{p, []string{"jobs"}, []any{"peak", "a/near", 7}},
+			{p, []string{"uses", "top", "name"}, "peak"},
+		}},
+		{"what the moved writes", []string{"apps", "a", "pipeline", "q"}, []string{"pipeline", "q"}, []want{
+			{[]string{"pipeline", "q"}, []string{"job"}, "a/near"},
+		}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			s := newSession(t, fullBindings(), files)
+			assert.NilError(t, s.Move(c.from, c.to))
+			for _, w := range c.want {
+				got, err := s.Get(w.res, w.field)
+				assert.NilError(t, err, "%v %v", w.res, w.field)
+				assert.DeepEqual(t, got, w.is)
+			}
+		})
+	}
+}

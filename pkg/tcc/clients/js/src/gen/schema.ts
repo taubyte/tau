@@ -263,7 +263,7 @@ export class Session {
     return this.binding.names(this.handle, kind, app);
   }
   /** Give a resource another name or scope, its document unchanged. The kind stays,
-   *  and references to it elsewhere are not rewritten. */
+   *  and every reference the move would break is written again to reach it. */
   move(from: string[], to: string[]): Promise<void> {
     return this.binding.move(this.handle, from, to);
   }
@@ -329,7 +329,7 @@ export class ResourceConfig {
     return this.s.binding.setResourceText(this.s.handle, this.res, yaml);
   }
   /** Give this resource another name or scope, its document unchanged, and return
-   *  it at its new address. */
+   *  it at its new address. Every reference the move would break is written again. */
   async moveTo(to: string[]): Promise<ResourceConfig> {
     await this.s.binding.move(this.s.handle, this.res, to);
     return new ResourceConfig(this.s, to);

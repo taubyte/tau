@@ -107,6 +107,9 @@ type Reference struct {
 	// Group is the kind named; empty when KindFrom's value says it.
 	Group    string
 	KindFrom []string
+	// NameFrom is, for a group's entries filed under their target's name, the field of
+	// an entry that names the target instead.
+	NameFrom string
 }
 
 // Layout maps a resource address to its document. nil means every address is a
@@ -853,7 +856,8 @@ func keysInOrder(m map[string]any, base []string, declared [][]string) []string 
 // Move gives a resource a new address — another name, another scope or both — keeping its
 // document byte for byte, comments and key order included. A container instance moves
 // with everything it holds. The kind does not change, the target must not exist, and the
-// scope it moves into must. References to it elsewhere are not rewritten.
+// scope it moves into must. Every reference the move would break is written again to
+// reach the same resource: one naming it or something in it, and a relative one it writes.
 func (s *Session) Move(from, to []string) error {
 	if err := s.raw(); err != nil {
 		return err
@@ -882,6 +886,10 @@ func (s *Session) Move(from, to []string) error {
 	if err := s.seer.Sync(); err != nil {
 		return err
 	}
+	edits, err := s.moveRewrites(from, to)
+	if err != nil {
+		return err
+	}
 	// A resource is its document, a folder of the same name beside it (a website's
 	// assets), or a folder alone (a container): whichever are there move together.
 	src, dst := "/"+strings.Join(from, "/"), "/"+strings.Join(to, "/")
@@ -903,7 +911,29 @@ func (s *Session) Move(from, to []string) error {
 			return err
 		}
 	}
-	return s.reopen()
+	if err := s.reopen(); err != nil {
+		return err
+	}
+	for _, e := range edits {
+		if err := s.Set(e.res, e.field, e.value); err != nil {
+			return err
+		}
+	}
+	return s.seer.Sync()
+}
+
+// moveRewrites is the references moving from to to would break, written again.
+func (s *Session) moveRewrites(from, to []string) ([]edit, error) {
+	was, err := s.placeOf(from)
+	if err != nil {
+		return nil, err
+	}
+	now, err := s.placeOf(to)
+	if err != nil {
+		return nil, err
+	}
+	c, scoped := s.container()
+	return s.rewrites(renaming{from: was, to: now, fromAt: from, at: to, scope: scoped && was.kind == c.Group})
 }
 
 // SetResourceText makes res's document exactly text, comments and order as written —

@@ -95,7 +95,7 @@ func (s schemaBinding) keyOf(groups []*engine.Node, group string, field []string
 		return fv, true
 	}
 	if spec, ok := engine.RefOf(key); ok && spec.Group != "" {
-		fv.Ref = &Reference{Group: spec.Group}
+		fv.Ref = &Reference{Group: spec.Group, NameFrom: spec.NameFrom}
 	}
 	return fv, true
 }
